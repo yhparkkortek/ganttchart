@@ -1493,7 +1493,7 @@
         box.innerHTML = '<div id="pl-popup-head" style="display:flex; align-items:center; gap:8px; padding:13px 18px; background:#e0f5f7;'
                       + ' border-bottom:1px solid #a3d9e0; border-radius:10px 10px 0 0; font-weight:bold; color:#00707d; font-size:14px; flex-shrink:0;">'
                       + '<span style="flex:1;">' + title + '</span>'
-                      + '<button onclick="window.plClosePopup()"'
+                      + '<button onclick="window.plClosePopup()" title="' + _esc(_t('닫기', 'Close')) + '"'
                       + ' style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text);'
                       + ' font-size:16px; cursor:pointer; width:28px; height:28px; padding:0; line-height:1; flex-shrink:0; display:flex; align-items:center; justify-content:center; transition:0.15s;"'
                       + ' onmouseover="this.style.background=\'var(--modal-icon-hover-bg)\'; this.style.borderColor=\'#adb5bd\';"'
@@ -1542,7 +1542,8 @@
     /** opts: size('sm'=목록 행 안 아이콘 버튼 / 기본=팝업 하단 액션 버튼) · title · id · disabled · extraStyle(block 메뉴 등) */
     var _plBtn = function (role, html, onclick, opts) {
         opts = opts || {};
-        var dims = opts.size === 'sm' ? 'padding:3px 8px; border-radius:5px; font-size:11px;' : 'padding:6px 12px; border-radius:6px; font-size:12px;';
+        // 📏 [2026-11-30 "Project list 모달 통일"] 모달 안 동작 버튼 한 벌 — 28px · 12px · 굵게 (전엔 29px·보통 / sm 11px)
+        var dims = opts.size === 'sm' ? 'height:28px; box-sizing:border-box; padding:0 8px; border-radius:6px; font-size:12px; font-weight:bold;' : 'height:28px; box-sizing:border-box; padding:0 12px; border-radius:6px; font-size:12px; font-weight:bold;';
         return '<button' + (opts.id ? ' id="' + opts.id + '"' : '')
              + (opts.title ? ' title="' + _esc(opts.title) + '"' : '')
              + ' onclick="' + onclick + '"'
@@ -3051,7 +3052,7 @@
         };
 
         var pickSel = (docs && docs.length > 1)
-            ? '<select onchange="window.plOpenRevisions(\'' + id + '\', this.value)" style="padding:3px 6px; border:1px solid #cfe3e5; border-radius:5px; font-size:11.5px;">'
+            ? '<select onchange="window.plOpenRevisions(\'' + id + '\', this.value)" style="height:28px; box-sizing:border-box; padding:0 6px; border:1px solid var(--ui-cell-line); border-radius:6px; font-size:12.5px; color:#333;">'
               + docs.slice().sort(function (a, b) { return String(b.rev).localeCompare(String(a.rev), 'en'); }).map(function (d) {
                   return '<option value="' + _esc(d.name) + '"' + (d.name === pick ? ' selected' : '') + '>'
                        + (d.rev ? 'REV ' + _esc(d.rev) + ' · ' : '') + _esc(d.name) + '</option>';
@@ -3700,7 +3701,7 @@
         }).join('');
         var pickerHtml = '<div style="margin-bottom:10px; display:flex; align-items:center; gap:6px;">'
             + '<span style="font-size:11.5px; color:#567; white-space:nowrap;">' + _t('비교 대상 프로젝트', 'Compare against') + '</span>'
-            + '<select onchange="window.plCheckAgainstProjects(this.value)" style="flex:1; padding:4px 6px; border:1px solid #cfe3e5; border-radius:5px; font-size:12px;">' + optionsHtml + '</select></div>';
+            + '<select onchange="window.plCheckAgainstProjects(this.value)" style="flex:1; height:28px; box-sizing:border-box; padding:0 6px; border:1px solid var(--ui-cell-line); border-radius:6px; font-size:12.5px; color:#333;">' + optionsHtml + '</select></div>';
 
         _popup(PL_CHECK_TITLE(), pickerHtml + '<div style="color:#888; padding:6px 0;">⏳ ' + _t('불러오는 중…', 'Loading…') + '</div>', true);
 
@@ -3839,14 +3840,14 @@
                              // 📝 [2026-11-16 사용자 요청] 양쪽 다 편집 가능한 입력칸 — 어느 쪽이든 고쳐서
                              //  "통일화"한 글을 만든 뒤 화살표로 그 방향에 적용한다.
                              plCell = '<td style="padding:3px 6px;"><input id="pl-check-pl-' + cid + '" value="' + _esc(df.pl)
-                                    + '" style="width:100%; box-sizing:border-box; border:1px solid #d7e4e6; border-radius:4px; padding:2px 5px; font-size:11.5px;"></td>';
+                                    + '" style="width:100%; box-sizing:border-box; height:20px; border:1px solid var(--ui-cell-line); border-radius:4px; padding:0 5px; font-size:11.5px; color:#333;"></td>';
                              fileCell = '<td style="padding:3px 6px;"><input id="pl-check-file-' + cid + '" value="' + _esc(df.proj)
-                                      + '" style="width:100%; box-sizing:border-box; border:1px solid #d7e4e6; border-radius:4px; padding:2px 5px; font-size:11.5px; color:#b1432f;"></td>';
+                                      + '" style="width:100%; box-sizing:border-box; height:20px; border:1px solid var(--ui-cell-line); border-radius:4px; padding:0 5px; font-size:11.5px; color:#b1432f;"></td>';
                              var canToFile = isOpenProject && !!_plCheckFileWriteTarget(df.plKey);
                              var toFileBtn = canToFile
-                                 ? '<button class="pl-check-to-file" data-check-id="' + cid + '" title="' + _esc(_t('왼쪽(Project list) 값을 프로젝트 파일에 적용', 'Apply the Project list value to the project file')) + '" style="padding:2px 6px; border-radius:5px; font-size:11px; ' + PL_BTN_ROLE.primary + ' cursor:pointer;">▶</button>'
+                                 ? '<button class="pl-check-to-file" data-check-id="' + cid + '" title="' + _esc(_t('왼쪽(Project list) 값을 프로젝트 파일에 적용', 'Apply the Project list value to the project file')) + '" style="height:20px; min-width:20px; box-sizing:border-box; padding:0 5px; border:1px solid #cfd8e3; border-radius:4px; background:#fff; color:var(--ui-accent); font-size:11px; line-height:1; cursor:pointer;">▶</button>'
                                  : '<span title="' + _esc(isOpenProject ? _t('이 항목은 프로젝트 파일 자동 반영을 지원하지 않습니다', 'Auto-apply to the project file isn\'t supported for this field') : _t('이 프로젝트를 열어야 반영할 수 있습니다', 'Open this project first to apply here')) + '" style="color:#ccc; font-size:11px;">▶</span>';
-                             var toListBtn = '<button class="pl-check-to-list" data-check-id="' + cid + '" title="' + _esc(_t('오른쪽(프로젝트 파일) 값을 Project list 에 적용', 'Apply the project-file value to Project list')) + '" style="padding:2px 6px; border-radius:5px; font-size:11px; ' + PL_BTN_ROLE.primary + ' cursor:pointer;">◀</button>';
+                             var toListBtn = '<button class="pl-check-to-list" data-check-id="' + cid + '" title="' + _esc(_t('오른쪽(프로젝트 파일) 값을 Project list 에 적용', 'Apply the project-file value to Project list')) + '" style="height:20px; min-width:20px; box-sizing:border-box; padding:0 5px; border:1px solid #cfd8e3; border-radius:4px; background:#fff; color:var(--ui-accent); font-size:11px; line-height:1; cursor:pointer;">◀</button>';
                              arrowsCell = '<td style="padding:3px 2px; text-align:center; white-space:nowrap;">' + toListBtn + ' ' + toFileBtn + '</td>';
                          } else {
                              plCell = '<td style="padding:5px 6px; word-break:break-word;">' + _esc(df.pl) + '</td>';
