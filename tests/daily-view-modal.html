@@ -79,6 +79,18 @@ f.onload = async function () {
     chk(/아직 작성하지 않았습니다/.test(noneTxt) && /안쓴이/.test(noneTxt), '안 쓴 사람 열람 → "아직 작성하지 않았습니다"');
     W.dailyCloseView();
     chk(W.PAGE_PARK_MODALS.indexOf('daily-view-modal') !== -1, '다른 페이지로 가면 열람 창도 숨는다(PAGE_PARK_MODALS)');
+    // 📐 [2026-11-30] 열람 창도 쓰기 창처럼 페이지 오른쪽 여백을 채워 맞춤으로 연다(js/19 MODAL_FIT_WIDE)
+    try { W.localStorage.removeItem(W.MODAL_POS_POLICY.key); } catch (e) { /* 저장된 위치가 이기니 비우고 */ }
+    chk(W.MODAL_FIT_WIDE.indexOf('daily-view-box') !== -1, '열람 창이 여백 맞춤 목록에 있다');
+    W.dailyOpenView('other1', DATE); await sleep(1500);
+    var vbx = D.getElementById('daily-view-box'), want = W._modalFitRect(), vr = vbx.getBoundingClientRect();
+    chk(vbx.dataset.fitDocked === '1' && Math.abs(vr.left - want.l) <= 2 && Math.abs(vr.top - want.t) <= 2 && Math.abs(vr.width - want.w) <= 2 && Math.abs(vr.height - want.h) <= 2,
+        '열람 창이 여백 맞춤 자리·크기로 열린다 — ' + [vr.left, vr.top, vr.width, vr.height].map(Math.round).join(',') + ' vs ' + [want.l, want.t, want.w, want.h].join(','));
+    W.dailyOpenModal(DATE); await sleep(1500);
+    var wr2 = D.getElementById('daily-box').getBoundingClientRect();
+    chk(Math.abs(wr2.left - vr.left) <= 2 && Math.abs(wr2.width - vr.width) <= 2, '쓰기 창과 같은 자리·폭 — ' + Math.round(wr2.left) + '/' + Math.round(wr2.width));
+    W.dailyCloseModal(); W.dailyCloseView(); await sleep(300); W._modalDockSync(); await sleep(200);
+    chk(D.getElementById('app-main').style.paddingRight === '', '둘 다 닫으면 페이지가 원래 폭으로');
     try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message); }
   out.push(pass + '/' + (pass + fail));
