@@ -1661,21 +1661,16 @@ tr.bm-selected > td:last-child { border-right:2px solid #ffc107 !important; }
    고른 업무 칩 .cal-selected 와 같은 색) 4px 선 + 시작/끝은 흰 속 테두리 고리(타임라인 표시). 그림자 없음.
    월(96px)/주(420px, 확대 셀) 모드 모두 day-num 아래 적당한 위치에 오도록 top값을 분리 */
 .cal-dur-bar { position:absolute; left:0; right:0; top:14px; height:4px; background:var(--ui-accent, #00707d); opacity:.85; border-radius:2px; z-index:1; pointer-events:none; }
-.cal-dur-bar.cal-dur-start { left:50%; border-radius:2px 0 0 2px; }
-.cal-dur-bar.cal-dur-end { right:50%; border-radius:0 2px 2px 0; }
-.cal-dur-bar.cal-dur-single { left:20%; right:20%; border-radius:2px; }
-.cal-dur-bar.cal-dur-start::before,
-.cal-dur-bar.cal-dur-single::before,
-.cal-dur-bar.cal-dur-end::after,
-.cal-dur-bar.cal-dur-single::after {
-    content:''; position:absolute; top:50%; width:6px; height:6px; background:#fff;
-    border:2px solid var(--ui-accent, #00707d); border-radius:50%;
-}
-.cal-dur-bar.cal-dur-start::before,
-.cal-dur-bar.cal-dur-single::before { left:0; transform:translate(-50%,-50%); }
-.cal-dur-bar.cal-dur-end::after,
-.cal-dur-bar.cal-dur-single::after { right:0; transform:translate(50%,-50%); }
+/* 🔗 [2026-11-30 사용자 요청 "날짜와 날짜를 연결해야 하는 것 아닌가"] 시작·끝 칸에서 선이 칸 **가운데(50%)** 에서
+   시작·끝나 날짜 숫자(칸 왼쪽 위 알약)에 안 닿고 빈 고리가 떠 있었다 → 선은 **날짜 알약 가운데**에서 시작·끝난다
+   (알약이 선 위에 그려져 선이 알약 뒤로 들어가 보인다). 끝점 표시는 테두리 알약 자체라 고리는 없앴다.
+   알약 가운데 = 칸 안쪽 여백 + 알약 반 폭(월 4+12px · 주 8+14px). 하루짜리는 알약만으로 충분해 선을 안 그린다 */
+.cal-dur-bar.cal-dur-start { left:16px; border-radius:0; }
+.cal-dur-bar.cal-dur-end { right:calc(100% - 16px); border-radius:0; }
+.cal-dur-bar.cal-dur-single { display:none; }
 .cal-day-cell-tall .cal-dur-bar { top:17px; height:5px; }
+.cal-day-cell-tall .cal-dur-bar.cal-dur-start { left:22px; }
+.cal-day-cell-tall .cal-dur-bar.cal-dur-end { right:calc(100% - 22px); }
 /* 📍 [2026-11-30 사용자 요청] 선은 날짜 숫자 높이(가운데)에 맞추고, 숫자는 항상 선 위로 —
    숫자 바탕을 칸 색으로 물려받아(inherit: 주말·오늘·hover 칸 색 그대로) 선이 숫자 뒤로 지나가게 */
 .cal-day-cell > .cal-day-num { position:relative; z-index:2; background-color:inherit; }
