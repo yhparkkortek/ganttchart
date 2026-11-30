@@ -390,17 +390,25 @@
                 //    여기 다시 만들지 않는다(시제품 제작의뢰서와 같은 재사용).
                 { title: '# 5. RESOLUTION SPEC', kind: 'resolution' },
                 {
+                    // 📎 [2026-11-30 사용자 요청] NOTE 왼쪽에 Attachment 열 — 펌웨어 파일을 그 줄에서 바로 NAS 로 올리고 지운다
+                    //    (`{ attach: 키 }` 칸, 저장은 다른 첨부와 같은 `att[키]`). 터치 F/W 는 표를 따로 뗐다 — 칸 키는 그대로라 적어 둔 값이 이어진다.
                     title: '6. SOFTWARE SPEC — F/W VERSION', kind: 'table',
-                    columns: ['항목', 'Factory Date', 'Firmware Name', 'NOTE'],
+                    columns: ['항목', 'Factory Date', 'Firmware Name', 'Attachment', 'NOTE'],
                     rows: [
                         { cells: [{ fixed: 'AD F/W VER1' }, { key: 'swAdDate1', date: true },
-                                  { key: 'swAdFile1', from: 'specFw' }, { key: 'swAdNote1' }] },
+                                  { key: 'swAdFile1', from: 'specFw' }, { attach: 'att_swAd1' }, { key: 'swAdNote1' }] },
                         { cells: [{ fixed: 'AD F/W VER2' }, { key: 'swAdDate2', date: true },
-                                  { key: 'swAdFile2' }, { key: 'swAdNote2' }] },
+                                  { key: 'swAdFile2' }, { attach: 'att_swAd2' }, { key: 'swAdNote2' }] }
+                    ]
+                },
+                {
+                    title: '6. SOFTWARE SPEC — TOUCH F/W VERSION', kind: 'table',
+                    columns: ['항목', 'Factory Date', 'Firmware Name', 'Attachment', 'NOTE'],
+                    rows: [
                         { cells: [{ fixed: 'TSP F/W VER1' }, { key: 'swTspDate1', date: true },
-                                  { key: 'swTspFile1' }, { key: 'swTspNote1' }] },
+                                  { key: 'swTspFile1' }, { attach: 'att_swTsp1' }, { key: 'swTspNote1' }] },
                         { cells: [{ fixed: 'TSP F/W VER2' }, { key: 'swTspDate2', date: true },
-                                  { key: 'swTspFile2' }, { key: 'swTspNote2' }] }
+                                  { key: 'swTspFile2' }, { attach: 'att_swTsp2' }, { key: 'swTspNote2' }] }
                     ]
                 },
                 {
@@ -4162,15 +4170,71 @@
         }
         window._docRender();
     };
-    window._docAttachRemove = function (id, key, idx) {
+    // 🔗 이 프로젝트 문서 전체에서 같은 NAS 파일(폴더+이름)을 가리키는 첨부가 몇 개인가.
+    //    ⚠️ 첨부 참조는 **복사된다** — 리비전 추가(이전 리비전 복사)·모델 분리 이관이 `att` 를 통째로 베껴서
+    //       R1·R2(또는 MVD·TVD)가 **같은 파일 하나**를 가리킨다. 한쪽에서 뗐다고 바로 지우면 다른 쪽 그림이 깨진다.
+    var _attRefCount = function (folder, name) {
+        var n = 0, seen = [];
+        var walk = function (o) {
+            if (!o || typeof o !== 'object' || seen.indexOf(o) >= 0) return;
+            seen.push(o);
+            if (Array.isArray(o)) { o.forEach(walk); return; }
+            if (o.name === name && typeof o.at === 'string') {
+                var f = o.folder || (_projFolder(_ctx()) + '/attach');
+                if (f === folder) n++;
+            }
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) walk(o[k]);
+        };
+        walk((window.tabData || {}).documents);
+        return n;
+    };
+    window._docAttRefCount = _attRefCount;
+    window._docAttachRemove = async function (id, key, idx) {
         var d = _docData(id);
         var list = d.att[key] || [];
         if (idx < 0 || idx >= list.length) return;
-        // ⚠️ NAS 파일은 지우지 않는다 — 문서에서 뗄 뿐이다(팀 공유라 되돌릴 수 없다).
-        if (!confirm(_t('이 문서에서 첨부를 뗍니다(NAS 파일은 그대로 둡니다):\n\n' + (list[idx].orig || list[idx].name),
-                        'Remove this attachment from the document?'))) return;
+        var a = list[idx];
+        var folder = a.folder || (_projFolder(_ctx()) + '/attach');
+        // 🗑️ [2026-11-30 사용자 결정] 문서에서 떼면 NAS 파일도 지운다 — 단 **다른 문서(리비전·모델)가 아직 그 파일을
+        //    가리키면 남긴다**(위 `_attRefCount`). 예전엔 "팀 공유라 되돌릴 수 없다" 며 항상 남겨서 고아 파일이 쌓였다.
+        var others = _attRefCount(folder, a.name) - 1;
+        var label = a.orig || a.name;
+        var msg = others > 0
+            ? _t('이 문서에서 첨부를 뗍니다:\n\n' + label + '\n\n다른 리비전·모델 문서 ' + others + '곳이 같은 파일을 쓰고 있어 NAS 파일은 남겨 둡니다.',
+                 'Remove this attachment? The NAS file stays (used by ' + others + ' other document(s)).')
+            : _t('이 첨부를 삭제합니다 — NAS 파일도 같이 지워지고 되돌릴 수 없습니다:\n\n' + label,
+                 'Delete this attachment? The NAS file is deleted too and cannot be restored.');
+        if (!confirm(msg)) return;
         list.splice(idx, 1);
         _markDirty(); window._docRender();
+        if (others > 0) return;
+        try {
+            var r = await fetch(BACKEND + '/doc/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ folder: folder, name: a.name }) });
+            var j = await r.json().catch(function () { return {}; });
+            if (r.ok && j.ok) _toast('🗑️ ' + _t('NAS 에서도 지웠습니다: ', 'Deleted from NAS: ') + label, 'success');
+            else if (r.status === 404) _toast('ℹ️ ' + _t('NAS 에 이미 없는 파일입니다: ', 'Already gone from NAS: ') + label, 'info');
+            else _toast('⚠️ ' + _t('문서에서는 뗐지만 NAS 파일을 지우지 못했습니다: ', 'Removed, but NAS delete failed: ') + (j.error || r.status), 'error');
+        } catch (e) {
+            _toast('⚠️ ' + _t('문서에서는 뗐지만 NAS 에 닿지 못했습니다: ', 'Removed, but could not reach NAS: ') + (e.message || e), 'error');
+        }
+    };
+    // 📎 표 안 Attachment 칸 — 파일 이름(열기) · ✕ 삭제 · 📎 올리기. 저장은 `att[키]`(다른 첨부와 같은 길).
+    var _attCellHtml = function (id, key) {
+        var list = (_docData(id).att[key]) || [];
+        var h = '<td data-doc-att-cell="' + _esc(key) + '" style="min-width:150px;">';
+        list.forEach(function (a, i) {
+            h += '<div style="display:flex; align-items:center; gap:4px; font-size:11.5px; line-height:1.5;">'
+               + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" title="' + _esc(_t('열기', 'Open')) + '"'
+               + ' style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📄 ' + _esc(a.orig || a.name) + '</a>'
+               + '<a href="#" class="doc-noprint" title="' + _esc(_t('삭제(NAS 파일도)', 'Delete (NAS file too)')) + '"'
+               + ' onclick="window._docAttachRemove(\'' + _esc(id) + '\',\'' + _esc(key) + '\',' + i + ');return false;"'
+               + ' style="color:#b1432f; text-decoration:none;">✕</a></div>';
+        });
+        h += '<a href="#" class="doc-noprint" title="' + _esc(_t('파일 올리기(NAS 저장) — 끌어다 놓아도 됩니다', 'Upload to NAS — drag & drop works too')) + '"'
+           + ' onclick="window._docAttachPick(\'' + _esc(id) + '\',\'' + _esc(key) + '\');return false;"'
+           + ' style="font-size:11.5px;">📎 ' + _esc(list.length ? _t('추가', 'Add') : _t('파일 올리기', 'Upload')) + '</a>';
+        return h + '</td>';
     };
     // ⚠️ 체부 주소는 **그 파일을 올렸던 폴더**로 만든다. 폴더 규칙이 바뀜기 전에 올린 것은
     //    `folder` 가 없으므로 **옷 자리**(`DOCUMENT/<프로젝트>/attach`)를 본다.
@@ -5927,6 +5991,7 @@
                     h += '<tr>';
                     r.cells.forEach(function (c) {
                         if (c.fixed !== undefined) { h += '<td class="doc-lab" style="text-align:center;">' + _esc(c.fixed) + '</td>'; return; }
+                        if (c.attach) { h += _attCellHtml(form.id, c.attach); return; }
                         var own = _hasOwn(form.id, c.key), a = _autoOf(ctx, c.from);
                         h += _inputCell(form.id, c.key, own ? _docData(form.id).fields[c.key] : a.v, own, a.src, c.hint, 0, !!c.date);
                     });
@@ -6250,6 +6315,15 @@
             zone.addEventListener('drop', function (ev) {
                 ev.preventDefault(); ev.stopPropagation(); zone.style.background = '';
                 window._docAttachAdd(form.id, zone.getAttribute('data-doc-att'), ev.dataTransfer.files);
+            });
+        });
+        // 📎 표 안 Attachment 칸 — 붙여넣기(Ctrl+V)의 '첫 첨부 구역' 에 안 잡히게 속성을 따로 쓴다
+        [].slice.call(body.querySelectorAll('[data-doc-att-cell]')).forEach(function (zone) {
+            zone.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.stopPropagation(); zone.style.background = '#eef7ff'; });
+            zone.addEventListener('dragleave', function () { zone.style.background = ''; });
+            zone.addEventListener('drop', function (ev) {
+                ev.preventDefault(); ev.stopPropagation(); zone.style.background = '';
+                window._docAttachAdd(form.id, zone.getAttribute('data-doc-att-cell'), ev.dataTransfer.files);
             });
         });
         // 🗺️📦 부착 위치 — 도면 위 표시 끌기·크기조절. 제품·포장 박스 **두 섹션이 동시에** 보일
@@ -6967,7 +7041,11 @@
             } else if (s.kind === 'table') {
                 push(s.columns.slice(), 'thead');
                 s.rows.forEach(function (r) {
-                    push(r.cells.map(function (c) { return c.fixed !== undefined ? c.fixed : val(c.key, c.from); }), 'tdata');
+                    push(r.cells.map(function (c) {
+                        if (c.fixed !== undefined) return c.fixed;
+                        if (c.attach) return ((_docData(form.id).att[c.attach]) || []).map(function (a) { return a.orig || a.name; }).join(', ');
+                        return val(c.key, c.from);
+                    }), 'tdata');
                 });
             } else if (s.kind === 'optical') {
                 // 🔬 이 문서(=이 회차)의 측정 이력만 — 전체 회차 집계는 화면 전용(인쇄물은 한 회차 보고서다)
