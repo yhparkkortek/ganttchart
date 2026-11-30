@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📷 열람 창 첨부 사진 — 누르면 크게(공용 라이트박스)</title></head><body style="margin:0">
+<!-- 📷 [2026-11-30] 사용자 요청 "열람 창 첨부 사진 클릭하면 크게 보여줘". 진짜 kortek_pm.html·진짜 열람 창·진짜 카드 클릭·진짜 js/22e 라이트박스.
+     가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad`·`dailyLoadDay`·`nasAppFile.getBlob`·`nasAppFile.openNative`)뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-view-photo.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dvphoto=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  var saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    var DATE = '2026-11-27', P = 'App_Config/DailyReport/2026_11/files/';
+    // 1×1 PNG
+    var b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    var png = function () { var s = atob(b64), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new W.Blob([u], { type: 'image/png' }); };
+    var gets = [], natives = [];
+    saved.getBlob = W.nasAppFile.getBlob; saved.openNative = W.nasAppFile.openNative;
+    W.nasAppFile.getBlob = async function (rel) { gets.push(rel); return /\.png$/.test(rel) ? png() : new W.Blob(['%PDF'], { type: 'application/pdf' }); };
+    W.nasAppFile.openNative = async function (rel) { natives.push(rel); return { ok: true }; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }, { key: 'u2', name: '둘' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function (d, k) {
+      return { key: k, name: '둘', date: DATE, dayType: 'work', items: [{ name: '업무 사진', project: 'P.json', note: 'n' }, { name: '업무 둘', project: 'P.json', note: 'm' }],
+               files: [{ rel: P + 'a1.png', name: 'a1.png', task: '업무 사진' }, { rel: P + 'a2.png', name: 'a2.png', task: '업무 사진' },
+                       { rel: P + 'doc.pdf', name: 'doc.pdf', task: '업무 사진' }, { rel: P + 'b1.png', name: 'b1.png', task: '업무 둘' }] };
+    };
+    W.switchTab('daily'); await sleep(400);
+    await W.dailyOpenView('u2', DATE); await sleep(900);
+    var vb = D.getElementById('daily-view-box');
+    var card = function (nm) { return [].slice.call(vb.querySelectorAll('[onclick*="dailyOpenViewFile"]')).filter(function (c) { return c.getAttribute('title') === nm; })[0]; };
+    chk(!!card('a1.png') && !!card('a2.png') && !!card('doc.pdf') && !!card('b1.png'), '(준비) 열람 창에 사진 카드 넷');
+    var lb = function () { return D.getElementById('ep-lightbox-modal'); };
+    var lbShown = function () { return !!lb() && W.getComputedStyle(lb()).display !== 'none'; };
+    card('a2.png').click(); await sleep(500);
+    chk(lbShown(), '사진 카드를 누르면 크게 보기 창이 뜬다');
+    chk(natives.length === 0, '사진은 연결 프로그램으로 안 넘긴다');
+    var img = D.getElementById('ep-lightbox-img');
+    chk(!!img && /^blob:/.test(img.src), '크게 보기에 그 사진이 들어간다');
+    chk(/a2\.png/.test(D.getElementById('ep-lightbox-title').textContent) && D.getElementById('ep-lightbox-counter').textContent === '2 / 2', '누른 사진부터 · 같은 업무 사진 2장만(PDF·다른 업무 사진 제외) — ' + D.getElementById('ep-lightbox-counter').textContent);
+    chk((+W.getComputedStyle(lb()).zIndex) > (+W.getComputedStyle(D.getElementById('daily-view-modal')).zIndex), '열람 창보다 위에 뜬다');
+    W._epLightboxNav(1); await sleep(100);
+    chk(/a1\.png/.test(D.getElementById('ep-lightbox-title').textContent) && D.getElementById('ep-lightbox-counter').textContent === '1 / 2', '‹ › 로 넘기면 제목도 그 사진 이름으로');
+    D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape' })); await sleep(100);
+    chk(!lbShown(), 'Esc 로 닫힌다');
+    card('b1.png').click(); await sleep(400);
+    chk(lbShown() && D.getElementById('ep-lightbox-counter').textContent === '' && /b1\.png/.test(D.getElementById('ep-lightbox-title').textContent), '다른 업무 사진은 그 업무 것만(한 장이면 넘기기 없음)');
+    lb().style.display = 'none';
+    card('doc.pdf').click(); await sleep(400);
+    chk(natives.length === 1 && /doc\.pdf$/.test(natives[0]) && !lbShown(), '사진이 아닌 첨부는 예전처럼 연결 프로그램으로');
+    W.dailyCloseView && W.dailyCloseView();
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if (saved.getBlob) { W.nasAppFile.getBlob = saved.getBlob; W.nasAppFile.openNative = saved.openNative; }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

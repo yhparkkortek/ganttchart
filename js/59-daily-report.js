@@ -2012,9 +2012,35 @@
     //      열어 둔 창의 칩이 엉뚱한 파일을 가리키게 된다.
     window._dailyViewFiles = [];
     window._dailyViewMailRaw = [];
-    window.dailyOpenViewFile = function (i) {
-        var f = (window._dailyViewFiles || [])[i];
-        if (f) return window.dailyOpenRel(f.rel, f.name);
+    // 📷 [2026-11-30 사용자 요청 "열람 창 첨부 사진 클릭하면 크게 보여줘"] 사진은 앱 안에서 크게 — 공용 라이트박스(js/22e
+    //    `_openImageLightbox`, PARTS 사진과 같은 창: 끌기·‹ ›·←→·Esc). 같은 업무에 붙은 사진끼리 넘긴다.
+    //    사진이 아니거나 그림을 못 받으면 예전처럼 연결 프로그램(dailyOpenRel).
+    window.dailyOpenViewFile = async function (i) {
+        var all = window._dailyViewFiles || [], f = all[i];
+        if (!f) return;
+        if (f.grp && isImg(f.name) && window._openImageLightbox) {
+            var seen = {}, same = all.filter(function (x) {
+                if (x.grp !== f.grp || !isImg(x.name) || seen[x.rel]) return false;
+                seen[x.rel] = 1; return true;
+            });
+            try {
+                var urls = await Promise.all(same.map(function (x) { return fileUrl(x.rel, x.name).catch(function () { return null; }); }));
+                var imgs = [], start = 0;
+                same.forEach(function (x, k) {
+                    if (!urls[k]) return;
+                    if (x.rel === f.rel) start = imgs.length;
+                    imgs.push({ data: urls[k], name: x.name });
+                });
+                if (imgs.length) {
+                    window._openImageLightbox(imgs, start, f.name, function (ix) {
+                        var t = document.getElementById('ep-lightbox-title');
+                        if (t && imgs[ix]) t.textContent = '📷 ' + imgs[ix].name;
+                    });
+                    return true;
+                }
+            } catch (e) { console.warn('[일일보고] 사진을 크게 못 보여 연결 프로그램으로 엽니다:', e.message); }
+        }
+        return window.dailyOpenRel(f.rel, f.name);
     };
     window.dailyOpenViewMailRaw = function (i) {
         var r = (window._dailyViewMailRaw || [])[i];
@@ -2060,9 +2086,11 @@
     // 📖 [2026-11-30 사용자 요청 "열람 창도 내 보고 쓰기처럼 Detail 한 정보 모두 — 수정·삭제만 안 되게"]
     //    첨부는 쓰기 창과 같은 **사진 카드**(썸네일·파일 이름) — 지우기 ✕·업무 고르기·파일 고르기는 없다.
     //    번호는 열람 창 전용 배열(`_dailyViewFiles`) — 표가 다시 그려져도 제 파일을 연다.
+    var _viewGrp = 0;   // 카드 묶음(한 업무의 사진들) — 크게 보기에서 ‹ › 로 넘길 범위
     function viewFileCards(list) {
+        var grp = ++_viewGrp;
         return list.map(function (f) {
-            var gi = window._dailyViewFiles.push({ rel: f.rel, name: f.name }) - 1;
+            var gi = window._dailyViewFiles.push({ rel: f.rel, name: f.name, grp: grp }) - 1;
             var th = isImg(f.name) && !f.missing
                 ? '<div id="daily-vth-' + gi + '" data-vth="' + gi + '" style="width:100%; height:46px; border-radius:5px 5px 0 0; background:#f1f3f5 center/cover no-repeat; display:flex; align-items:center; justify-content:center; font-size:16px; color:#bbb;">🖼️</div>'
                 : '<div style="width:100%; height:46px; border-radius:5px 5px 0 0; background:#f6f7f9; display:flex; align-items:center; justify-content:center; font-size:18px;">' + (f.missing ? '⚠️' : fileIcon(f.name)) + '</div>';

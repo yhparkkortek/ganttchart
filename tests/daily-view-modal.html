@@ -76,7 +76,7 @@ f.onload = async function () {
     // 첨부 — 표가 다시 그려져도(표 배열 초기화) 열람 창의 칩은 제 파일을 연다
     await W.dailyRenderTab(); await sleep(600);
     var chip = vb.querySelector('[onclick*="dailyOpenViewFile"]');
-    chip && chip.click();
+    chip && chip.click(); await sleep(400);   // 사진은 크게 보기를 먼저 시도(async) — 그림을 못 받으면 연결 프로그램
     chk(opened[0] === 'App_Config/DailyReport/2026_11/files/x.png', '표를 다시 그린 뒤에도 열람 창 첨부가 그 파일을 연다 — ' + opened.join(','));
 
     // ② 열람 창이 떠 있어도 내 행 더블클릭 → 쓰기 창(따로 뜬다, 열람 창을 덮어쓰지 않는다)
