@@ -1035,8 +1035,16 @@
             const el = document.getElementById(id) || document.querySelector(`.${id}`);
             if (!el) return;
             const t = text.replace('{name}', name);
-            el.textContent = t;
+            // 🐛 [2026-11-30] id 가 달린 자식(예: AI 업무 보관함의 건수 배지 #inbox-badge)이 있으면 textContent 로
+            //    통째 덮지 않고 **첫 글자 노드만** 바꾼다 — 덮으면 배지가 사라져 js/14c updateInboxBadge 가 못 찾고 건수가 영영 안 떴다.
+            if (el.querySelector('[id]')) {
+                const tn = Array.prototype.find.call(el.childNodes, function(n) { return n.nodeType === 3 && n.nodeValue.trim(); });
+                if (tn) tn.nodeValue = t; else el.insertBefore(document.createTextNode(t), el.firstChild);
+            } else {
+                el.textContent = t;
+            }
         });
+        if (window.updateInboxBadge) { try { window.updateInboxBadge(); } catch (e) { /* 배지 실패가 언어 전환을 막지 않게 */ } }
         // 🎨 [2026-11-30] 상단바 메뉴 버튼 아이콘은 Tabler 선 아이콘 — 글자는 위 맵이 그대로 쓰고, 맨 앞 이모지만 갈아 끼운다.
         if (window._topbarPaintIcons) window._topbarPaintIcons();
         // 👤 로그인 배지(js/64)도 언어를 따라 다시 그린다 — 전엔 영어로 바꾼 뒤 되돌려도 'Sign in' 으로 남았다(실측).
