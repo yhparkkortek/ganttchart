@@ -170,7 +170,8 @@
     // ── 🎨 분류별 색(데이터) — 2026-09-21, 사용자 지시: 자동=파랑(현재색) / 프로젝트=초록 / 추론=살구 / SAP=빨강 (기본 파스텔 R·G·B + 살구) ──
     // userBg/userFg: 내 질문 말풍선, aiBg: 답변 말풍선(더 연하게), accent: 테두리, sel*: 분류 선택 상자. 색을 바꾸고 싶으면 이 표만 고치면 된다.
     window._qaClassPalette = window._qaClassPalette || {
-        auto:    { userBg: '#e7f3ff', userFg: '#0056b3', aiBg: '#f1f3f5', accent: '#a5c8f0', selBg: '#e7f3ff', selFg: '#1971c2', selBorder: '#a5c8f0' },
+        // 🎨 [2026-11-30 "문답 모달 UI 통일"] 자동 = '현재 테마색'(그때 파랑이라 파랑으로 박혀 있었다) → 팔레트 변수. 나머지 셋은 사용자가 정한 역할색이라 그대로.
+        auto:    { userBg: 'var(--modal-hdr-bg)', userFg: 'var(--modal-hdr-text)', aiBg: '#f1f3f5', accent: 'var(--modal-hdr-line)', selBg: 'var(--modal-hdr-bg)', selFg: 'var(--modal-hdr-text)', selBorder: 'var(--modal-hdr-line)' },
         project: { userBg: '#dff3e4', userFg: '#1f6b3a', aiBg: '#f0faf2', accent: '#9ccfab', selBg: '#e6f6ea', selFg: '#1f7a3d', selBorder: '#a8dab8' },
         general: { userBg: '#ffe6d1', userFg: '#9a4a12', aiBg: '#fff4ea', accent: '#f2b98a', selBg: '#ffeedd', selFg: '#a24a12', selBorder: '#f2b98a' },
         sap:     { userBg: '#fde3e1', userFg: '#a8322a', aiBg: '#fff1f0', accent: '#eea59f', selBg: '#fbe4e2', selFg: '#b1432f', selBorder: '#eeb0ac' }

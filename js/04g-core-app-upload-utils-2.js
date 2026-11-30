@@ -2162,8 +2162,9 @@ ${question}
             //    배경과 뚜렷이 구분되게 한다(선택 안 된 상태에서도 읽기 편함은 그대로 유지).
             // 🎨 [2026-09-21] 질문 분류별 말풍선 색(SAP=빨강/프로젝트=초록/추론=살구, 자동=기존 파랑·회색) — 팔레트는 js/33 _qaClassPalette(데이터). 오류 메시지는 항상 빨강 그대로.
             const _pal = (!m.error && m.route && window._qaPaletteFor) ? window._qaPaletteFor(m.route.cls) : null;
-            const bg = _pal ? (isUser ? _pal.userBg : _pal.aiBg) : (isUser ? '#e7f3ff' : (m.error ? '#fff0f0' : '#f1f3f5'));
-            const fg = (_pal && isUser) ? _pal.userFg : (isUser ? '#0056b3' : (m.error ? '#c92a2a' : '#333'));
+            // 🎨 [2026-11-30] 자동(분류 없음) 내 질문 말풍선도 테마색 — js/33 `_qaClassPalette.auto` 와 같은 변수
+            const bg = _pal ? (isUser ? _pal.userBg : _pal.aiBg) : (isUser ? 'var(--modal-hdr-bg)' : (m.error ? '#fff0f0' : '#f1f3f5'));
+            const fg = (_pal && isUser) ? _pal.userFg : (isUser ? 'var(--modal-hdr-text)' : (m.error ? '#c92a2a' : '#333'));
             const _bd = _pal ? 'border:1px solid ' + _pal.accent + ';' : '';
             // 접힌 상태 — 시퀀스번호 클릭으로 토글
             const _msgKey = isUser ? (m._qIdx ? 'Q' + m._qIdx : null) : (m._aIdx ? 'A' + m._aIdx : null);
