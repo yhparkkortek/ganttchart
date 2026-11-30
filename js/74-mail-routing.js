@@ -424,6 +424,71 @@
         while ((m = re.exec(txt))) out[String(parseFloat(m[2]))] = 1;
         return out;
     }
+    // <adjMatcher> — tests/mail-inch-adj-linear.test.js 가 이 구간을 잘라 옛 정규식과 대조한다(표식 지우지 말 것)
+    /** ⚡ [2026-11-30] 크기 앞뒤 낱말 찾기(④)의 **선형** 판 — 판정은 예전 정규식과 한 글자도 같다.
+     *  예전: new RegExp('([A-Za-z][A-Za-z0-9]*)?[^A-Za-z0-9.]{0,2}' + iv + 뒤) 를 'g' 로 exec.
+     *  앞쪽 낱말 묶음이 긴 영숫자 덩어리(본문에 섞인 base64 그림·긴 링크 토큰)에서 **시작 위치마다 덩어리 끝까지
+     *  갔다 되돌아와** 길이의 제곱으로 느려졌다 — 실측 4만 자 9.8초, 시작 측정기(js/85)가 잡은 20초·16.6초 화면 멈춤이
+     *  이것이었다(msCallGemini 의 AI 전 사전 판정 + AI 뒤 판정, 메일 한 통에 두 번).
+     *  같은 규칙(가장 왼쪽 시작 · 앞 낱말은 덩어리의 첫 글자부터 탐욕 · 같은 시작이면 더 뒤의 크기)을 미리 계산한 표로 따라 한다.
+     *  뒤쪽(단위·뒤 낱말)은 한 방향이라 예전 정규식 조각을 그대로 sticky 로 쓴다 — 문자열 조각도 예전 것과 글자까지 같게 둔다
+     *  ('\s' 가 문자열에서 's' 가 되는 등 옛 버릇까지 — 판정을 바꾸지 않으려고. 버릇 자체는 docs/improvements.md 0절). */
+    var ADJ_SUFFIX = '\s*(?:["”″]|인치|inch)?[^A-Za-z0-9가-힣]{0,2}([A-Za-z][A-Za-z0-9]*)?';
+    function adjMatcher(raw, ivEsc) {
+        raw = String(raw || '');
+        var n = raw.length, i;
+        var code = function (j) { return raw.charCodeAt(j); };
+        var isLet = function (c) { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122); };
+        var isAl = function (c) { return isLet(c) || (c >= 48 && c <= 57); };
+        var isSep = function (c) { return !isAl(c) && c !== 46; };              // [^A-Za-z0-9.]
+        var runStart = new Int32Array(n), runEnd = new Int32Array(n), nextLetter = new Int32Array(n + 1);
+        for (i = 0; i < n; i++) runStart[i] = isAl(code(i)) ? ((i > 0 && isAl(code(i - 1))) ? runStart[i - 1] : i) : -1;
+        nextLetter[n] = n;
+        for (i = n - 1; i >= 0; i--) {
+            nextLetter[i] = isLet(code(i)) ? i : nextLetter[i + 1];
+            runEnd[i] = isAl(code(i)) ? ((i + 1 < n && isAl(code(i + 1))) ? runEnd[i + 1] : i + 1) : -1;
+        }
+        var reQ = new RegExp('(?=' + ivEsc + ')', 'gi');
+        var reS = new RegExp('(?:' + ivEsc + ')' + ADJ_SUFFIX, 'iy');
+        var pos = 0;
+        function startOf(q) {                                                     // 이 크기 자리에서 예전 정규식이 시작했을 곳
+            var k = 0;
+            while (k < 2 && q - k - 1 >= pos && isSep(code(q - k - 1))) k++;
+            var e = q - k;
+            if (e - 1 >= pos && isAl(code(e - 1))) {
+                var w = nextLetter[Math.max(runStart[e - 1], pos)];
+                if (w < e) return { start: w, word: raw.slice(w, e), q: q };
+            }
+            return { start: e, word: undefined, q: q };
+        }
+        return {
+            exec: function () {
+                if (pos > n) return null;
+                var best = null, from = pos, mq;
+                while (true) {
+                    reQ.lastIndex = from;
+                    mq = reQ.exec(raw);
+                    if (!mq) break;
+                    var q = mq.index, c = startOf(q);
+                    from = q + 1;
+                    if (!best || c.start < best.start) { best = c; }
+                    else if (c.start === best.start && c.word !== undefined) { best = c; }   // 같은 시작 = 같은 앞 낱말 덩어리, 탐욕이라 뒤쪽 크기
+                    if (best.word === undefined) break;                                     // 낱말 없는 시작은 뒤에서 같아질 수 없다
+                    if (q > runEnd[best.start] + 2) break;                                  // 덩어리를 벗어나면 같은 시작이 더 없다
+                }
+                if (!best) { pos = n + 1; return null; }
+                reS.lastIndex = best.q;
+                var sm = reS.exec(raw);
+                if (!sm) { pos = n + 1; return null; }                                     // 일어나지 않는다(크기 뒤는 전부 선택) — 안전하게 끝
+                var end = best.q + sm[0].length;
+                var out = [raw.slice(best.start, end), best.word, sm[1]];
+                out.index = best.start;
+                pos = end;
+                return out;
+            }
+        };
+    }
+    // </adjMatcher>
     function customerInchPick(raw, grp, allCands) {
         var gIn = grp.filter(function (c) { return !isCatchAll(c) && /^\d+(\.\d+)?$/.test(String(c.inch || '').trim()); });
         var gHit = gIn.filter(function (c) { return inchHit(raw, c.inch); });
@@ -436,12 +501,11 @@
         var reCode = /(^|[^A-Za-z0-9])([A-Za-z]{1,8})(\d{1,3}(?:\.\d+)?)(?![0-9.])/g, m;                                 // ③
         while ((m = reCode.exec(raw))) { if (String(parseFloat(m[3])) === iv && !okWord(m[2] + m[3])) return null; }
         var ivEsc = iv.replace('.', '\.') + (iv.indexOf('.') === -1 ? '(?:\.0)?' : '');                               // ④
-        var reAdj = new RegExp('([A-Za-z][A-Za-z0-9]*)?[^A-Za-z0-9.]{0,2}' + ivEsc + '\s*(?:["”″]|인치|inch)?[^A-Za-z0-9가-힣]{0,2}([A-Za-z][A-Za-z0-9]*)?', 'gi');
         var reUnit = new RegExp('(^|[^0-9A-Za-z.\-])' + ivEsc + '\s*(["”″]|인치|inch)', 'i');
-        while ((m = reAdj.exec(raw))) {
+        var adj = adjMatcher(raw, ivEsc);                                           // ⚡ 예전 reAdj 정규식과 같은 일치, 선형
+        while ((m = adj.exec())) {
             if (!reUnit.test(m[0]) && iv.indexOf('.') === -1) continue;            // 단위 없는 정수는 크기 언급이 아니다
             if (!okWord(m[1]) || !okWord(m[2])) return null;
-            if (reAdj.lastIndex === m.index) reAdj.lastIndex++;
         }
         var known = {}; (allCands || grp).forEach(function (c) {                              // ⑤
             (c.keywords || []).forEach(function (k) { (String(k).match(/\d{6}/g) || []).forEach(function (x) { known[x] = 1; }); }); });
