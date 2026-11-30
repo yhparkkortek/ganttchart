@@ -1212,7 +1212,7 @@
         _emptiedByUser = false;      // 날짜가 바뀌면 "사람이 비웠다" 는 표시도 처음부터
         _deleted = null;
         _candProj = '';              // 📒 프로젝트 좁히기도 풀고 연다(좁힌 채 열면 "없다" 로 보인다)
-        try { window._ft.reset('daily-cand'); } catch (e) { /* 표 정렬·필터도 처음부터 */ }
+        try { window._ft.reset('daily-cand'); window._ft.reset('daily-mine'); } catch (e) { /* 표 정렬·필터도 처음부터 */ }
         _candShowDone = false; window._fdup.reset('daily-cand');   // 펼친 묶음은 닫는다(켬/끔은 그대로)
         _candPeriod = { mode: 'today', start: '', end: '' };
         _candQuery = '';
@@ -1465,7 +1465,7 @@
         if (el) el.innerHTML = candHtml();
     }
     window._dailyRepaint = function () {
-        if (_doc) paintCands();
+        if (_doc) { paintCands(); paintMine(); }
         var vt = document.getElementById('daily-view-tbl');   // 📖 열람 창 표도(붉은 바·현황이 간트를 따른다)
         if (vt && _viewDoc) vt.innerHTML = viewTableHtml(_viewDoc);
     };   // js/80 — 간트 현황·삭제·핀셋이 바뀌면 후보 목록도 다시
@@ -1518,6 +1518,82 @@
         paintCands();
     };
 
+
+    // 📋 [2026-11-30 사용자 요청 "내 보고 쓰기 창 담은 업무 표도 동일하게"] 담은 업무를 카드 대신 **후보·열람 표와 같은 엔진·같은 열**로.
+    //    쓰기 창이라 고칠 칸은 그대로 고칠 수 있다 — 구분(고르기) · 내용 칸 안의 오늘 한 일/해야 할 일/막힌 일 입력 · 첨부(사진 카드·고르기) · ✕ 빼기.
+    //    ⚠️ 버튼·입력은 표의 정렬 순서가 아니라 **`_doc.items` 의 진짜 자리(r.i)** 로 부른다 — 정렬해도 엉뚱한 업무를 고치지 않게.
+    //    ⚠️ 줄에 `data-daily-item` 을 단다 — 사진 끌어놓기가 이걸로 어느 업무인지 찾는다.
+    function mineTableHtml(ganttNames) {
+        var openName = projName(), gdNow = window.globalData || [];
+        var rows = _doc.items.map(function (it, i) {
+            var pj = String(it.project || '').replace(/\.json$/i, '').trim();
+            var live = (pj && pj === openName) ? liveRowOf(it) : null;
+            return { i: i, it: it, cat: it.cat || '', project: pj, name: it.name || '',
+                     start: (live && live.start) || it.start || 0, end: (live && live.end) || it.end || 0,
+                     status: live ? live.status : String(it.status || ''), rows: live ? [live.idx] : [] };
+        });
+        var inp = 'flex:1; min-width:0; padding:2px 6px; border:1px solid #e3e6ea; border-radius:4px; font-size:11.5px;';
+        var cfg = {
+            repaint: paintMine,
+            rowAttr: function (r) { return 'data-daily-item="' + r.i + '"'; },
+            rowClass: function (r) { return r.rows.some(function (ri) { return gdNow[ri] && gdNow[ri]._알림; }) ? 'rp-on' : ''; },
+            cols: [
+                // 후보 표 첫 칸의 + (담기) 자리에 ✕ (빼기) — 열 수를 후보 표와 같은 7칸으로
+                { id: 'pin', label: '', w: '30px', align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
+                  thHtml: function (view) { return window._rr.headHtml([].concat.apply([], view.map(function (r) { return r.rows; }))); },
+                  html: function (r) {
+                      return window._rr.barHtml(r.rows) + '<button onclick="window._dailyDropItem(' + r.i + ')" title="' + esc(T('빼기', 'Remove')) + '" style="width:18px; height:18px; border:1px solid #eeb0ac; background:#fbe4e2; color:#b1432f; border-radius:4px; cursor:pointer; font-size:10px; line-height:1; padding:0;">✕</button>';
+                  } },
+                { id: 'cat', label: T('구분', 'Role'), w: '64px', nowrap: true, sort: function (r) { return r.cat || '~'; }, opt: function (r) { return r.cat; },
+                  html: function (r) { return catSelect(r.i, r.cat); } },
+                { id: 'proj', label: T('프로젝트', 'Project'), sort: function (r) { return r.project; }, opt: function (r) { return r.project; },
+                  html: function (r) {
+                      var also = r.it.alsoProjects && r.it.alsoProjects.length
+                          ? ' <span title="' + esc(r.it.alsoProjects.join('\n')) + '" style="color:#888;">' + esc(T('외 ' + r.it.alsoProjects.length, '+' + r.it.alsoProjects.length)) + '</span>' : '';
+                      return r.project ? '<span style="font-size:11.5px;">' + (r.project === openName ? '<span title="' + esc(T('지금 열린 프로젝트 — 붉은 바가 간트에 바로 반영됩니다', 'Open project')) + '">📂</span> ' : '') + esc(r.project) + also + '</span>' : '';
+                  } },
+                { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (r) { return r.name; }, html: function (r) {
+                    var it = r.it;
+                    return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' +
+                        (it.mailRaw ? ' <span onclick="event.stopPropagation(); window._dailyShowMailRaw(' + r.i + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '') +
+                        (it.manual && !ganttNames[it.name]
+                            ? ' <span title="' + esc(T('직접 추가한 업무 이름이 오늘 간트 일정 어디에도 없습니다 — 오타이거나 다른 프로젝트일 수 있습니다.', 'This manually-typed name does not match any task on today\'s Gantt schedule.')) +
+                              '" style="color:#a23b2e; font-size:10.5px;">⚠️ ' + esc(T('간트에 없음', 'Not on Gantt')) + '</span>' : '');
+                } },
+                { id: 'text', label: T('내용', 'Content'), w: '40%', sort: function (r) { return r.it.core || r.it.note || ''; }, html: function (r) {
+                    var it = r.it;
+                    return (it.core ? '<div style="color:#222; margin-bottom:3px;">' + esc(it.core) + '</div>' : '') +
+                        window.DAILY_FIELDS.map(function (f) {
+                            return '<div style="display:flex; align-items:center; gap:5px; margin-top:2px;">' +
+                                '<span style="flex-shrink:0; width:52px; font-size:10.5px; text-align:right; color:' + (f.key === 'issue' ? '#b1432f' : (f.key === 'next' ? '#1971c2' : '#8a8a8a')) + ';">' +
+                                  esc(window._currentLang === 'en' ? f.en : f.ko) + '</span>' +
+                                '<input size="1" value="' + esc(it[f.itemKey] || '') + '" oninput="window._dailyItemField(' + r.i + ', \'' + f.itemKey + '\', this.value)" style="' + inp + '">' +
+                                (f.key === 'issue'
+                                    ? '<button onclick="window.dailyPromoteIssue(' + r.i + ')" title="' + esc(T('이 막힌 일을 그 업무의 [문제점] 줄로 넣습니다 — 주간보고 문제점 표에 올라옵니다', 'Writes this blocker into the task as a [문제점] line')) +
+                                      '" style="flex-shrink:0; padding:1px 6px; border:1px solid #cfe3e5; background:#eef6f7; color:#2c5f8a; border-radius:4px; font-size:10.5px; cursor:pointer;">↗️</button>'
+                                    : '') +
+                                '</div>';
+                        }).join('') +
+                        filesHtml(it.name, true);   // 📎 첨부(사진 카드·고르기)는 내용 칸 아래 — 열을 늘리지 않는다
+                } },
+                { id: 'when', label: T('기간', 'Period'), w: '78px', nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
+                  html: function (r) {
+                      if (!r.start) return '<span style="color:#ccc;">-</span>';
+                      return (r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '~' + esc(md(r.end)) : esc(md(r.start));
+                  } },
+                { id: 'stat', label: T('현황', 'Status'), w: '66px', nowrap: true, align: 'center',
+                  sort: function (r) { return window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status; },
+                  opt: function (r) { return r.status ? (window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status) : ''; },
+                  html: function (r) { return (r.status && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(r.status) : '<span style="color:#ccc;">-</span>'; } },
+            ]
+        };
+        return window._ft.build('daily-mine', cfg, rows).html;
+    }
+    function paintMine() {
+        var el = document.getElementById('daily-mine-tbl');
+        if (el && _doc) { el.innerHTML = mineTableHtml(todayGanttNameSet()); paintThumbs(); }
+    }
+
     function render() {
         var wrap = document.getElementById('daily-modal');
         if (!wrap) {
@@ -1543,49 +1619,9 @@
         //    배지로 알려준다 — 저장을 막지 않는다(오타일 수도, 그냥 간트에 없는 업무일 수도 있다).
         var ganttNames = todayGanttNameSet();
 
-        var chk = _doc.items.map(function (it, i) {
-            // 📝 업무 하나가 카드 하나 — 오늘 한 일 / 해야 할 일 / 막힌 일 / 📎 를 **그 업무 밑에** 둔다.
-            //    [2026-11-05 요청] 전엔 셋이 보고 전체에 하나씩이라, 업무가 여럿이면 누구 것인지 몰랐다.
-            var fields = window.DAILY_FIELDS.map(function (f) {
-                return '<div style="display:flex; align-items:center; gap:6px; margin-top:3px;">' +
-                       '<span style="flex-shrink:0; width:58px; font-size:10.5px; color:#8a8a8a; text-align:right;">' +
-                         esc(window._currentLang === 'en' ? f.en : f.ko) + '</span>' +
-                       '<input value="' + esc(it[f.itemKey] || '') + '" ' +
-                         'oninput="window._dailyItemField(' + i + ', \'' + f.itemKey + '\', this.value)" ' +
-                         'style="flex:1; min-width:0; padding:3px 7px; border:1px solid #e3e6ea; border-radius:5px; font-size:11.5px;">' +
-                       (f.key === 'issue'
-                         ? '<button onclick="window.dailyPromoteIssue(' + i + ')" title="' +
-                             esc(T('이 막힌 일을 그 업무의 [문제점] 줄로 넣습니다 — 주간보고 문제점 표에 올라옵니다',
-                                   'Writes this blocker into the task as a [문제점] line — it shows up in the Weekly Report')) +
-                           '" style="flex-shrink:0; padding:2px 7px; border:1px solid #cfe3e5; background:#eef6f7; color:#2c5f8a; border-radius:5px; font-size:10.5px; cursor:pointer;">↗️</button>'
-                         : '') +
-                       '</div>';
-            }).join('');
-            return '<div data-daily-item="' + i + '" style="display:flex; gap:7px; align-items:flex-start; padding:7px 0; border-bottom:1px solid #f2f2f2;">' +
-                   '<button onclick="window._dailyDropItem(' + i + ')" title="' + esc(T('빼기', 'Remove')) + '" style="flex-shrink:0; width:20px; height:20px; border:1px solid #eeb0ac; background:#fbe4e2; color:#b1432f; border-radius:4px; cursor:pointer; font-size:11px; line-height:1;">✕</button>' +
-                   '<div style="flex:1; min-width:0;">' +
-                     '<div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">' +
-                       catSelect(i, it.cat) +
-                       '<span style="font-size:12.5px; font-weight:bold; color:#222;">' + esc(it.name) + '</span>' +
-                       (it.project ? '<span style="color:#888; font-size:11px;">(' + esc(String(it.project).replace(/\.json$/i, '')) + ')</span>' : '') +
-                       (it.alsoProjects && it.alsoProjects.length ? '<span title="' + esc(it.alsoProjects.join('\n')) + '" style="color:#888; font-size:10.5px;">🔗 ' + esc(T('같은 메일 외 ' + it.alsoProjects.length + '개 프로젝트', '+' + it.alsoProjects.length + ' projects')) + '</span>' : '') +
-                       (it.mailRaw
-                         ? '<button onclick="window._dailyShowMailRaw(' + i + ')" title="' +
-                             esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) +
-                             '" style="padding:1px 7px; border:1px solid #ffe08a; background:#fff8e6; color:#7a5210; border-radius:4px; font-size:10.5px; cursor:pointer;">📧 ' +
-                             esc(T('원문보기', 'Source')) + '</button>'
-                         : '') +
-                       (it.manual && !ganttNames[it.name]
-                         ? '<span title="' + esc(T('직접 추가한 업무 이름이 오늘 간트 일정 어디에도 없습니다 — 오타이거나 다른 프로젝트일 수 있습니다.',
-                                                   'This manually-typed name does not match any task on today\'s Gantt schedule — check for a typo or a different project.')) +
-                             '" style="padding:1px 7px; border:1px solid #f0b8b0; background:#fdeeec; color:#a23b2e; border-radius:4px; font-size:10.5px;">⚠️ ' +
-                             esc(T('간트에 없음', 'Not on Gantt')) + '</span>'
-                         : '') +
-                     '</div>' +
-                     fields +
-                     filesHtml(it.name, true) +
-                   '</div></div>';
-        }).join('') || '<div style="color:#aaa; font-size:12px;">' + esc(T('아래에서 골라 담거나 직접 추가하세요.', 'Pick below or add manually.')) + '</div>';
+        var chk = _doc.items.length
+            ? '<div id="daily-mine-tbl">' + mineTableHtml(ganttNames) + '</div>'
+            : '<div style="color:#aaa; font-size:12px;">' + esc(T('아래에서 골라 담거나 직접 추가하세요.', 'Pick below or add manually.')) + '</div>';
 
 
         wrap.innerHTML =
@@ -1630,8 +1666,8 @@
     //    목록 전용 스크롤 영역 하나로.
     // 📏 [2026-11-26 사용자 요청 "빈 안내 상자를 아래 박스 높이와 통일(줄여줘)"] 업무가 하나도 없을 땐 안내 한 줄뿐이라 아래 `직접 추가` 줄(28px)과 같은 높이로 줄인다.
     //    높이는 한 값(`DAILY_ROW_H`, 위 `직접 추가` 입력칸·추가 버튼도 같은 값)에서 나온다 — 따로 적으면 한쪽만 고쳐 다시 어긋난다.
-    '<div style="border:1px solid #e8e8e8; border-radius:7px; margin-bottom:6px; ' + (_doc.items.length
-        ? 'padding:7px 10px; max-height:420px; overflow-y:auto;'
+    '<div style="' + (_doc.items.length ? '' : 'border:1px solid #e8e8e8; border-radius:7px; ') + 'margin-bottom:6px; ' + (_doc.items.length
+        ? 'max-height:420px; overflow-y:auto;'
         : 'height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 10px; display:flex; align-items:center;') + '">' + chk + '</div>' +
     // 🪐 [2026-11-17 사용자 요청] "JIRA 연동"의 일일보고 쪼각 — 연결된 JIRA 프로젝트가
     //    있으면 **참고용으로만** 보여준다(items[]에는 안 쓴다). 과거 "자동 적립이 No./851/
