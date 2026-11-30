@@ -3191,3 +3191,22 @@ tr.jira-zebra-b { background: #e8f2f3; }
     height: 34px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12.5px !important; border-radius: 6px !important;
 }
 :is(#as-modal-close-btn, #nm-cancel-btn) { color: #555 !important; }
+
+/* 🖥 [2026-11-30 "Customer SPEC 모달 UI 통일"] 지원 해상도 고르기(#respick-*) · EDID 로 채우기(#resedid-*) · AI 가 읽은 내용 미리보기(#px-ai-*) — 크기·글자 한 벌 */
+/* 제목 13px → 14px (다른 모달 머리와 같다) */
+:is(#respick-head, #resedid-head, #px-ai-head) { font-size: 14px !important; }
+/* 한 줄 입력칸·드롭다운 18~24px · 12px · 검정 → 28px · 12.5px · #333 */
+:is(#respick-q, #px-ai-col) {
+    height: 28px !important; box-sizing: border-box; padding: 0 8px !important;
+    border: 1px solid var(--ui-cell-line) !important; border-radius: 6px !important; font-size: 12.5px !important; color: #333;
+}
+/* 위 줄 버튼(고른 것만·EDID 불러오기) 11.5px · 둥글기 5 → 28px · 12px · 굵게 · 6 */
+#respick-bar button {
+    height: 28px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important;
+    font-size: 12px !important; font-weight: bold !important; border-radius: 6px !important;
+}
+/* 아래 버튼 26~29px · 11.5~12px · 둥글기 5 → 34px · 12.5px · 6 (프롬프트 편집·알람 창과 같다) */
+:is(#respick-foot, #resedid-foot) > button, #px-ai-box > div:last-child > button {
+    height: 34px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important;
+    font-size: 12.5px !important; border-radius: 6px !important;
+}

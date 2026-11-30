@@ -278,7 +278,7 @@
                 + '<div id="respick-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
                 + ' padding:9px 12px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d;'
                 + ' font-weight:bold; font-size:13px; cursor:grab;"><span id="respick-title"></span>'
-                + '<button onclick="window.resClosePicker()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + '<button onclick="window.resClosePicker()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
                 + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div id="respick-bar" style="flex-shrink:0; padding:8px 12px; border-bottom:1px solid #cfe3e5;'
                 + ' display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px;"></div>'
@@ -784,7 +784,7 @@
                 + ' background:#fff; border:1px solid #a3d9e0; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); overflow:hidden;">'
                 + '<div id="resedid-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
                 + ' padding:9px 12px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold; font-size:13px; cursor:grab;">'
-                + '<span id="resedid-title"></span><button onclick="window.resEdidClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + '<span id="resedid-title"></span><button onclick="window.resEdidClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
                 + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div id="resedid-body" style="flex:1; min-height:0; overflow-y:auto; padding:10px 12px; font-size:12px;"></div>'
                 + '<div id="resedid-foot" style="flex-shrink:0; padding:8px 12px; border-top:1px solid #cfe3e5; background:#eef6f7;'
@@ -919,9 +919,9 @@
                      'Turn on ' + nNew + ', add ' + nAdd + ' to CUSTOMER.')
                 : _t('포트를 고르면 적용할 수 있습니다.', 'Choose a port to apply.')) + '</span>'
             + '<button onclick="window.resEdidClose()" style="margin-left:auto; padding:5px 14px; font-size:12px; cursor:pointer;'
-            + ' border:1px solid #ced4da; background:#fff; color:#495057; border-radius:5px;">' + _esc(_t('취소', 'Cancel')) + '</button>'
+            + ' border:1px solid #dee2e6; background:#f1f3f5; color:#555; border-radius:5px; font-weight:bold;">' + _esc(_t('취소', 'Cancel')) + '</button>'
             + '<button id="resedid-apply" onclick="window.resEdidApply()"' + (P.port ? '' : ' disabled')
-            + ' style="padding:5px 14px; font-size:12px; cursor:pointer; border:1px solid #00707d; background:#00707d; color:#fff;'
+            + ' style="padding:5px 14px; font-size:12px; cursor:pointer; border:1px solid #a8dab8; background:#e6f6ea; color:#1f7a3d;'
             + ' border-radius:5px; font-weight:bold;">' + _esc(_t('적용', 'Apply')) + '</button>';
     };
 
