@@ -300,8 +300,9 @@ window._cpApplyLive = function(hex, skipSave) {
         + '.ep-theme-hover-btn { background-color: ' + gen.bg + ' !important; border-color: ' + gen.hoverBg + ' !important; color: ' + gen.darkText + ' !important; }\n'
         + '.ep-theme-hover-btn:hover { background-color: ' + gen.hoverBg + ' !important; border-color: ' + gen.hoverBorder + ' !important; color: ' + gen.darkText + ' !important; }\n'
         + '#app-topbar .tb-logo { background-color: ' + genLogo + ' !important; }\n'
-        + '.concept-header-box, .concept-header-box h2, #table-info, #table-info-text { color: ' + gen.darkText + ' !important; }\n'
-        + '.concept-header-box, #table-info { background-color: ' + gen.bg + ' !important; border-color: ' + gen.hoverBg + ' !important; }\n'
+        // 🎨 [2026-11-30] 페이지 헤더(.concept-header-box·#table-info)는 Tabler 모양 — 흰 바탕·회색 선·진한 회색 제목(styles.css).
+        //    테마색을 깔지 않는다(헤더 안 버튼·칩이 테마색을 맡는다).
+        + ''
         + '.concept-table th, .concept-table td, #myTable th, #myTable td { border-color: ' + gen.border + ' !important; }\n';
 
     // 💡 [2026-08-30] 탭마다 "sticky 헤더는 별도로 재선언해야 함" 패턴이 반복돼서(각 탭 .concept-table
