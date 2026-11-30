@@ -1701,7 +1701,7 @@
     '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px;">' +
       '<input id="daily-cand-search" value="' + esc(_candQuery) + '" placeholder="' + esc(T('업무 검색', 'Search tasks')) + '" ' +
         'onkeydown="if(event.key===\'Enter\'){window._dailyApplyCandSearch();}" ' +
-        'style="' + window._uiInputStyle() + ' flex:1; min-width:0;">' +
+        'style="' + window._uiInputStyle() + ' width:130px;">' +   // 📐 2026-11-30 Review '업무 검색' 칸과 같은 폭(전엔 flex:1 로 줄 끝까지 늘어났다)
       '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="' + window._uiBtnStyle('accent', true) + '">🔍</button>' +
       (_candQuery
         ? '<button onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 초기화', 'Reset search')) + '" style="' + window._uiBtnStyle('danger', true) + '">↺</button>'
