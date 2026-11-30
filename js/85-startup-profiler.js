@@ -30,7 +30,7 @@
         slowFetchMs: 1000,   // 이보다 오래 걸린 fetch 만 적는다
         heapEveryMs: 2000,
         backendEveryMs: 5000,
-        keepRuns: 5,
+        keepRuns: 1,         // 이 PC 브라우저 저장 공간엔 마지막 1회만(2026-11-30 사용자 요청 — 5회가 190KB). 지난 기록은 NAS App_Config/StartupProfile
         maxEvents: 300,      // 목록마다 상한(넘으면 세기만 한다)
         // 감쌀 작업 — 이름만 적는다(정의가 없으면 건너뛴다, 늦게 정의되면 30초 동안 다시 찾는다)
         jobs: [
@@ -54,6 +54,11 @@
             '_psFactDate', '_extractMailSenderReceiver', '_mailContentOwnerFrom', '_addrFindByName', '_addrStripTitleSuffix', '_addrSplitNames', '_dailyCatAssignee', '_normalizeWbsDiscipline', 'wrExtractIssue'
         ]
     }, window.STARTUP_PROFILE || {});
+    // 지난 기록이 keepRuns 보다 많이 남아 있으면 지금 바로 줄인다(다음 측정이 끝날 때까지 6분을 기다리지 않게)
+    try {
+        var _old = localStorage.getItem('gantt_startup_prof_v1');
+        if (_old) { var _h = JSON.parse(_old); if (Array.isArray(_h) && _h.length > P.keepRuns) localStorage.setItem('gantt_startup_prof_v1', JSON.stringify(_h.slice(-P.keepRuns))); }
+    } catch (e) { /* 줄이기 실패는 무시 — 다음 측정이 끝날 때 다시 줄인다 */ }
 
     var now = function () { return performance.now(); };
     var sec = function (t) { return Math.round(t / 100) / 10; }; // 페이지 연 시점부터 초(소수 1자리)
