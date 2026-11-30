@@ -1648,7 +1648,8 @@
         var viewBar = tg(T('📋 회의 브리핑', '📋 Briefing'), isBrief, "{view:'brief'}") + tg(T('📊 행 목록', '📊 Rows'), !isBrief, "{view:'rows'}") +
             (isBrief ? '<span style="display:inline-block; width:1px; height:16px; background:#cfd8e3; margin:0 4px;"></span>' +
                 tg(T('프로젝트별', 'By project'), _psTbl.by !== 'who', "{by:'proj'}") + tg(T('담당자별', 'By person'), _psTbl.by === 'who', "{by:'who'}") +
-                tg(T('🔎 크게', '🔎 Large'), !!_psTbl.big, '{big:' + (!_psTbl.big) + '}') : '') +
+                // 🔣 [2026-11-30 "표 위 버튼 아이콘 통일"] 🔎 는 검색 아이콘(ti-search)으로 바뀌어 '업무 검색' 🔍 와 같아 보였다 — 크게 보기는 확대(zoom-in)
+                '<button onclick="window._psTblSet({big:' + (!_psTbl.big) + '})" style="' + window._uiPillStyle(!!_psTbl.big) + '"><i class="ti ti-zoom-in mbtn-ico" aria-hidden="true"></i>' + esc(T('크게', 'Large')) + '</button>' : '') +
             '<span style="display:inline-block; width:1px; height:16px; background:#cfd8e3; margin:0 4px;"></span>';
         return banner +
             '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:5px;">' + viewBar + (isBrief ? '' : chips) +

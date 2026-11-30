@@ -532,6 +532,10 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
 - ⌨️ **(2026-11-30) 표 위 입력칸 재측정** — 페이지 표 위 입력칸은 Project Review `업무 검색`·기간설정 날짜 두 칸뿐(나머지는 헤더 🔍 검색으로 옮겼다),
   일일보고 '간트에서 불러오기'(검색·날짜)와 함께 전부 `_uiInputStyle`(22px·11px·둥글기 11·#333). 날짜 칸 폭 120px·안쪽 여백 0 4px 도 같다.
   어긋난 것은 Project Review 날짜 묶음 안 간격(2px) 하나 → 4px. Summary 입력칸은 표 위 줄이 아니라 양식 칸이라 대상이 아니다.
+- 🔣 **(2026-11-30) 표 위 버튼 아이콘 재측정** — 이모지는 이미 Tabler 선 아이콘(js/19 `MODAL_HDR_ICONS`)으로 바뀌어 있었고 크기 12px(글자의 1.1배)·
+  글자와 4px(`.mbtn-ico`)로 같다(체크박스 이름표 안 아이콘 `.eico` 만 글자 쪽 3px+띄어쓰기 — 본문 글자 규칙). ↺·✕·≈ 는 **글자 자체가 뜻**이라 일부러 글자로 둔다(js/19 규칙).
+  어긋난 것 하나: Project Review `🔎 크게` 가 검색 아이콘(ti-search)으로 바뀌어 바로 옆 업무 검색 🔍 와 같아 보였다 → 확대 `ti-zoom-in`.
+  ⚠️ 뜻이 '찾기'가 아닌 버튼에 🔍/🔎 를 쓰지 말 것 — 둘 다 같은 검색 아이콘이 된다.
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —
