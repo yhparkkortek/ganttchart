@@ -3223,3 +3223,19 @@ tr.jira-zebra-b { background: #e8f2f3; }
     height: 34px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important;
     font-size: 12.5px !important; border-radius: 6px !important;
 }
+
+/* 🧾 [2026-11-30 "M.C Table 모달 UI 통일"] M.C 불러오기 선택(#mc-imp-*) · 제품구분자 추가(#mc-add-unit-*) — 크기·글자·표 색 한 벌 */
+#mc-imp-head { font-size: 14px !important; }
+/* 표 머리 고정 노랑(#fff8e6)·줄 #fcfaf7·선 #e9ecef → 팔레트(머리 tint · 제브라 · 칸 선) */
+#mc-imp-body th { background: var(--ui-head-tint) !important; border-color: var(--ui-cell-line) !important; color: var(--modal-hdr-text); }
+#mc-imp-body td { border-color: var(--ui-cell-line) !important; }
+#mc-imp-body tbody tr:nth-child(even) { background: var(--ui-zebra) !important; }
+/* 표 안 입력칸(리비전·넣을 제품구분자) 20px 층 그대로 — 글자 검정 → #333, 선 팔레트 */
+#mc-imp-body input[type=text] { border-color: var(--ui-cell-line) !important; color: #333; }
+/* 아래 버튼 31·35px · 12·13px → 34px · 12.5px (프롬프트 편집·알람 창과 같다) */
+#mc-imp-box > div:last-child > button, #mc-add-unit-overlay button {
+    height: 34px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12.5px !important; border-radius: 6px !important;
+}
+/* 제품구분자 이름칸 33px · 13px · 검정 → 28px · 12.5px · #333, 상자 둥글기 8 → 10(모달 한 벌) */
+#mc-add-unit-input { height: 28px !important; padding: 0 10px !important; font-size: 12.5px !important; color: #333; border-color: var(--ui-cell-line) !important; }
+#mc-add-unit-overlay > div { border-radius: 10px !important; }
