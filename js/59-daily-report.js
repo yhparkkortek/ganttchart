@@ -2699,13 +2699,70 @@
     // ── 📊 엑셀 출력 (1·2단계는 **출력만** — 되돌려 넣지 않는다) ─────────────
     // ⚠️ 되돌려 넣기를 만들면 **남의 하루 파일을 내 브라우저가 쓰게** 되어
     //    "한 파일에 쓰는 사람은 한 명" 불변식이 깨진다. 그래서 일부러 단방향이다.
-    window.dailyExportExcel = async function () {
+
+    // ══ 📊 엑셀 출력 창 (2026-11-30 사용자 요청 "엑셀 출력 버튼도 모달 열고 닫기") ══════════════
+    //    전엔 버튼이 창 없이 **누르는 즉시** 지금 보기(하루/월)대로 파일을 받았다. 이제 버튼은 이 창을 열고/닫기만,
+    //    받기는 창 안 [📊 엑셀로 받기]. 범위(그 날 / 그 달)를 고를 수 있고 기본은 지금 보기다. 출력 내용은 그대로 dailyExportExcel 한 곳.
+    window.dailyToggleExport = function () {
+        var m = document.getElementById('daily-xlsx-modal');
+        if (m && getComputedStyle(m).display !== 'none') { m.style.display = 'none'; return; }
+        renderExport();
+    };
+    window.dailyCloseExport = function () {
+        var m = document.getElementById('daily-xlsx-modal');
+        if (m) m.style.display = 'none';
+    };
+    window._dailyExportScope = null;
+    window._dailyExportRun = async function () {
+        var ok = await window.dailyExportExcel(window._dailyExportScope || (window._dailyView === 'month' ? 'month' : 'day'));
+        if (ok) window.dailyCloseExport();
+    };
+    function renderExport() {
+        var wrap = document.getElementById('daily-xlsx-modal');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'daily-xlsx-modal';
+            wrap.style.cssText = 'display:flex; position:fixed; inset:0; z-index:9370; pointer-events:none; background:none;';
+            document.body.appendChild(wrap);
+            if (window._bindClickToFront) window._bindClickToFront('daily-xlsx-modal');
+        }
+        var date = window._dailyTabDate || ymd();
+        var scope = window._dailyExportScope = (window._dailyView === 'month') ? 'month' : 'day';
+        var monthTxt = T(date.slice(0, 4) + '년 ' + (+date.slice(5, 7)) + '월', date.slice(0, 7));
+        var opt = function (v, title, sub) {
+            return '<label style="display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border:1px solid #dde3ea; border-radius:6px; margin-bottom:8px; cursor:pointer;">' +
+                '<input type="radio" name="daily-xlsx-scope" value="' + v + '" ' + (scope === v ? 'checked ' : '') + 'onchange="window._dailyExportScope=this.value" style="margin-top:3px;">' +
+                '<span><b style="font-size:12.5px;">' + esc(title) + '</b><br><span style="font-size:11.5px; color:#777;">' + esc(sub) + '</span></span></label>';
+        };
+        wrap.innerHTML =
+'<div id="daily-xlsx-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(520px,94vw); max-height:88vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
+  '<div id="daily-xlsx-drag" style="flex-shrink:0; padding:13px 18px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; cursor:grab; user-select:none;">' +
+    '<span>📊 ' + esc(T('엑셀 출력', 'Excel export')) + '</span>' +
+    '<button onclick="window.dailyCloseExport()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button>' +
+  '</div>' +
+  '<div style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;">' +
+    '<div style="font-size:12px; color:#555; margin-bottom:10px;">' + esc(T('받을 범위를 고르세요. 기준 날짜는 지금 보고 있는 날입니다(◀ ▶ 로 바꿉니다).', 'Pick the range. The base date is the day you are viewing (change it with ◀ ▶).')) + '</div>' +
+    opt('day', T('하루 — ', 'Day — ') + dayLabel(date), T('그 날 모든 사람의 보고 · 한 업무가 한 줄(이름·종류·구분·업무·프로젝트·세 칸·첨부·작성 시각)', 'Everyone\'s report for that day · one task per row')) +
+    opt('month', T('한 달 — ', 'Month — ') + monthTxt, T('그 달 사람별 작성 현황(O 작성 · X 미작성 · 쉬는 날은 빈칸)', 'Who wrote each day of that month (O / X, off-days blank)')) +
+    '<div style="display:flex; justify-content:flex-end; margin-top:6px;">' +
+      '<button onclick="window._dailyExportRun()" style="height:31px; padding:0 16px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer;">📊 ' + esc(T('엑셀로 받기', 'Download Excel')) + '</button>' +
+    '</div>' +
+  '</div>' +
+'</div>';
+        wrap.style.display = 'flex';      // 닫을 땐 none 이므로 열 때마다 켠다
+        if (window._makeDraggable) window._makeDraggable('daily-xlsx-box', 'daily-xlsx-drag');
+        if (window.bringModalToFront) window.bringModalToFront('daily-xlsx-modal');
+    }
+
+    /** `scope` = 'day' | 'month' (없으면 지금 보기). 성공하면 true — 출력 창이 그걸 보고 닫는다. */
+    window.dailyExportExcel = async function (scope) {
+        var monthMode = scope ? scope === 'month' : window._dailyView === 'month';
         if (typeof XLSX === 'undefined') { toast(T('엑셀 라이브러리를 불러오지 못했습니다.', 'Excel library not loaded.'), 'error'); return; }
         var date = window._dailyTabDate || ymd();
         var en = window._currentLang === 'en';
         var wb = XLSX.utils.book_new();
         try {
-            if (window._dailyView === 'month') {
+            if (monthMode) {
                 var by = await window.dailyLoadMonth(date);
                 var roster = await window.dailyLoadRoster();
                 var people = (roster && roster.length) ? roster.filter(function (m) { return m.active !== false; })
@@ -2757,9 +2814,10 @@
                                 { wch: 34 }, { wch: 26 }, { wch: 26 }, { wch: 22 }, { wch: 19 }];
                 XLSX.utils.book_append_sheet(wb, ws2, en ? 'Daily' : '일일보고');
             }
-            var fn = (en ? 'DailyReport_' : '일일업무보고_') + (window._dailyView === 'month' ? date.slice(0, 7) : date) + '.xlsx';
+            var fn = (en ? 'DailyReport_' : '일일업무보고_') + (monthMode ? date.slice(0, 7) : date) + '.xlsx';
             XLSX.writeFile(wb, fn);
             toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn), 'success');
+            return true;
         } catch (e) {
             toast('⚠️ ' + T('엑셀 출력 실패: ', 'Excel export failed: ') + e.message, 'error', 8000);
         }

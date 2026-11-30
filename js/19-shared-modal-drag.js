@@ -508,6 +508,8 @@ window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-moda
                          'daily-view-box',
                          // 🔔 [2026-11-30] 일일보고 알림 확인 창도 같은 자리
                          'daily-notify-box',
+                         // 📊 [2026-11-30] 일일보고 엑셀 출력 창도 같은 자리
+                         'daily-xlsx-box',
                          // 📐 [2026-11-26 사용자 요청] 페이지에서 여는 내용 모달 — 캘린더 날짜 목록 · 알람 상세 · 알람 일정 ·
                          //    공지 등록 · 주간 보고 AI 미리보기. 설정 폼(알람 설정 등)은 좁은 게 맞아 넣지 않는다.
                          'cal-day-popup-modal', 'alarm-modal', 'alarm-schedule-modal', 'notice-modal', 'wr-pv-box',

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📊 일일보고 엑셀 출력 창 — 열고 닫기</title></head><body style="margin:0">
+<!-- 📔 [2026-11-30] 사용자 요청 "엑셀 출력 버튼도 모달 열고 닫기". 전엔 버튼이 창 없이 누르는 즉시 지금 보기대로 파일을 받았다.
+     이제 버튼은 창을 열고/닫기만, 받기는 창 안 [📊 엑셀로 받기](범위: 하루 / 한 달). 진짜 kortek_pm.html·진짜 버튼.
+     가짜는 `XLSX.writeFile`(파일 이름만 기록 — 실제로 안 받는다)과 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadDay`·`dailyLoadMonth`).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-xlsx-modal.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dxlsx=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko';
+    W.DAILY_SCAN.otherProjects = false;
+    var DATE = '2026-11-27';
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'a1', name: '가나다', active: true }]; };
+    W.dailyLoadDay = async function () { return [{ key: 'a1', name: '가나다', date: DATE, dayType: 'work', items: [{ name: '업무1', note: '한 일' }], files: [] }]; };
+    W.dailyLoadMonth = async function () { return { a1: { '2026-11-27': 1 } }; };
+    var written = [], sheets = [];
+    var realWrite = W.XLSX.writeFile;
+    W.XLSX.writeFile = function (wb, fn) { written.push(fn); sheets.push(wb.SheetNames.join(',')); };
+    try { W.localStorage.removeItem(W.MODAL_POS_POLICY.key); } catch (e) { /* 무시 */ }
+    W.switchTab('daily'); await sleep(400);
+    W._dailyTabDate = DATE; W._dailyView = 'day'; await W.dailyRenderTab(); await sleep(500);
+    var btn = D.querySelector('[data-i18n="btn-daily-excel"]');
+    var shown = function () { var m = D.getElementById('daily-xlsx-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
+    chk(!!btn && /dailyToggleExport/.test(btn.getAttribute('onclick')), '엑셀 출력 버튼이 토글 함수를 부른다 — ' + (btn && btn.getAttribute('onclick')));
+    btn.click(); await sleep(600);
+    chk(shown(), '누르면 엑셀 출력 창이 열린다');
+    chk(written.length === 0, '창을 여는 것만으로는 파일을 안 받는다');
+    var checked = D.querySelector('#daily-xlsx-box input[name="daily-xlsx-scope"]:checked');
+    chk(checked && checked.value === 'day', '하루 보기에서 열면 기본 범위는 하루 — ' + (checked && checked.value));
+    chk(/2026-11-27/.test(D.getElementById('daily-xlsx-box').textContent) && /2026년 11월/.test(D.getElementById('daily-xlsx-box').textContent), '범위 설명에 기준 날짜·달이 보인다');
+    var box = D.getElementById('daily-xlsx-box'), want = W._modalFitRect(), r = box.getBoundingClientRect();
+    chk(box.dataset.fitDocked === '1' && Math.abs(r.left - want.l) <= 2 && Math.abs(r.width - want.w) <= 2, '다른 일일보고 창처럼 여백 맞춤으로 열린다 — ' + Math.round(r.left) + '/' + Math.round(r.width));
+    btn.click(); await sleep(300);
+    chk(!shown(), '다시 누르면 닫힌다');
+    // 하루 받기
+    btn.click(); await sleep(600);
+    D.querySelector('#daily-xlsx-box button[onclick*="_dailyExportRun"]').click(); await sleep(800);
+    chk(written[0] === '일일업무보고_2026-11-27.xlsx' && sheets[0] === '일일보고', '[엑셀로 받기] → 그 날 파일 — ' + written[0] + ' [' + sheets[0] + ']');
+    chk(!shown(), '받고 나면 창이 닫힌다');
+    // 한 달 고르고 받기(하루 보기 그대로인데도 고른 범위대로)
+    btn.click(); await sleep(600);
+    var mr = D.querySelector('#daily-xlsx-box input[value="month"]'); mr.click(); await sleep(100);
+    D.querySelector('#daily-xlsx-box button[onclick*="_dailyExportRun"]').click(); await sleep(800);
+    chk(written[1] === '일일업무보고_2026-11.xlsx' && sheets[1] === '월간', '한 달을 고르면 그 달 파일(하루 보기 중이어도) — ' + written[1] + ' [' + sheets[1] + ']');
+    chk(W._dailyView === 'day', '받기가 화면 보기(하루/월)를 바꾸지 않는다');
+    // 월 보기에서 열면 기본이 한 달
+    W._dailyView = 'month'; btn.click(); await sleep(600);
+    var c2 = D.querySelector('#daily-xlsx-box input[name="daily-xlsx-scope"]:checked');
+    chk(c2 && c2.value === 'month', '월 보기에서 열면 기본 범위는 한 달 — ' + (c2 && c2.value));
+    D.querySelector('#daily-xlsx-box button[onclick*="dailyCloseExport"]').click(); await sleep(200);
+    chk(!shown(), '✕ 로 닫는다');
+    W._dailyView = 'day';
+    chk(W.PAGE_PARK_MODALS.indexOf('daily-xlsx-modal') !== -1, '다른 페이지로 가면 이 창도 숨는다(PAGE_PARK_MODALS)');
+    W.XLSX.writeFile = realWrite;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
