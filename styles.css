@@ -3074,3 +3074,24 @@ tr.jira-zebra-b { background: #e8f2f3; }
 
 /* 🔍 [2026-11-25] 검색 AND/OR 전환 버튼(js/04a) — OR 일 때 채워서 "지금 느슨하게 찾는 중" 이 보이게 */
 .search-mode-btn.is-or { background: var(--ui-accent, #00707d) !important; color: #fff !important; border-color: var(--ui-accent, #00707d) !important; }
+
+/* 📧 [2026-11-30 "메일 분석 모달 UI 통일"] AI 업무 분석 창 — 인라인으로 박힌 회색·옛 파랑을 이 창 안에서만 팔레트로 읽는다.
+   ⚠️ 세 입력 방식 탭(직접 입력 파랑 · 파일 첨부 초록 · 메일 서버 주황)의 색은 **예외로 둔다**(입력 방식별 색, docs/ui-conventions.md).
+   입력칸: 선 --ui-cell-line · 글자 #333 · 12px · 둥글기 6 (JIRA·문답 모달과 같다) */
+#mail-analyzer-modal :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select) {
+    border-color: var(--ui-cell-line, #ced4da) !important; border-radius: 6px !important; color: #333; font-size: 12px !important;
+}
+/* 메일 서버 탭 — 날짜 두 칸·가져오기 버튼·서버 설정 버튼은 28px 한 줄(27·28px, 둥글기 4 로 갈려 있었다) */
+#mail-analyzer-modal #ms-start-date, #mail-analyzer-modal #ms-end-date { height: 28px; padding-top: 0 !important; padding-bottom: 0 !important; }
+#mail-analyzer-modal #ms-fetch-btn,
+#mail-analyzer-modal button[data-i18n="ms-email-server-btn"] { height: 28px; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12px !important; border-radius: 6px !important; }
+/* 세 탭 30 → 28px(창 안 다른 컨트롤과 같은 키) — 색은 그대로 */
+#mail-analyzer-modal [id^="mail-tab-"][onclick] { height: 28px; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; display: flex; align-items: center; justify-content: center; }
+/* 왼쪽·오른쪽 칸 나눔선 2px 고정 회색 → 1px 팔레트 선 */
+#mail-analyzer-modal div[style*="width:360px"][style*="border-right"] { border-right: 1px solid var(--ui-cell-line, #dee2e6) !important; }
+/* 상자·목록 테두리(#dee2e6)와 머리 띠 바탕(#f8f9fa) → 팔레트(표 칸 선 · 머리 연한 색) */
+#mail-analyzer-modal [style*="#dee2e6"] { border-color: var(--ui-cell-line, #dee2e6) !important; }
+#mail-analyzer-modal div[style*="background:#f8f9fa"]:not(#mf-dropzone) { background: var(--ui-head-tint, #f8f9fa) !important; }
+/* 파일 끌어놓는 칸 — 점선·글자가 옛 파랑(#2c5f8a) 고정 → 테마색 */
+#mail-analyzer-modal #mf-dropzone { border-color: var(--ui-accent, #2c5f8a) !important; }
+#mail-analyzer-modal #mf-drop-label { color: var(--ui-accent, #2c5f8a) !important; }
