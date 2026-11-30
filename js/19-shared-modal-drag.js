@@ -265,6 +265,8 @@ window._pageHdrBtnWatchAll = function() {
 //    ⚠️ **편집 중인 칸(contenteditable)은 칠하지 않는다**. 간트 표도 칠한다(같은 날 2차) — 간트 칸 편집은 화면 글자가 아니라
 //    저장된 원래 값(`data-raw`)으로 칸을 다시 채우고(js/04i editCell), 저장(blurCell)은 편집을 끝낸 그 자리에서 동기로 글자를 읽는다 —
 //    칠하기는 다음 프레임이라 그 사이에 끼지 않는다. 그래서 화면의 아이콘이 데이터로 새지 않는다. 입력칸(input·textarea) 값은 안 건드린다.
+// 📅 [같은 날 3차] "칸" 은 표 칸만이 아니다 — 캘린더 날짜 칸·날짜 팝업 항목은 div 로 그려진다(js/24). 칸으로 볼 선택자는 여기 한 곳(데이터).
+window.CELL_ICON_SELECTOR = 'td, th, .cal-day-cell, .cal-day-popup-item';
 window._cellIcoPaint = function(td) {
     if (!td || !td.isConnected) return;
     if (td.isContentEditable || td.closest('[contenteditable="true"]')) return;
@@ -301,9 +303,9 @@ window._pageBodyBtnWatch = function(panel) {
         if (root.tagName === 'BUTTON') { try { window._modalBtnPaint(root); } catch (e) {} return; }
         // 🎨 [2026-11-30] 표 **칸 글자**의 맨 앞 이모지도(버튼이 아닌 칸) — 간트 표·직접 편집하는 칸은 뺀다(_cellIcoPaint)
         if (window._cellIcoPaint) {
-            const own = root.closest && root.closest('td, th');
+            const own = root.closest && root.closest(window.CELL_ICON_SELECTOR);
             if (own) window._cellIcoPaint(own);
-            else Array.from(root.querySelectorAll('td, th')).forEach(window._cellIcoPaint);
+            else Array.from(root.querySelectorAll(window.CELL_ICON_SELECTOR)).forEach(window._cellIcoPaint);
         }
         // ⚠️ 목록은 한 번 복사해서 돈다 — 살아 있는 HTMLCollection 은 아이콘을 넣을 때마다 다시 세어져 버튼 2,000개에 400ms 가 났다(복사하면 ≈30ms, 실측)
         const bs = Array.from(root.getElementsByTagName('button'));
@@ -322,9 +324,9 @@ window._pageBodyBtnWatch = function(panel) {
     panel._pbtnObs = new MutationObserver(function(recs) {
         recs.forEach(function(r) {
             if (r.type === 'childList') {
-                r.addedNodes.forEach(function(n) { if (n.nodeType === 1) queue.add(n); else if (n.parentElement) { const b = n.parentElement.closest('button, td, th'); if (b) queue.add(b); } });
+                r.addedNodes.forEach(function(n) { if (n.nodeType === 1) queue.add(n); else if (n.parentElement) { const b = n.parentElement.closest('button, ' + window.CELL_ICON_SELECTOR); if (b) queue.add(b); } });
             } else {
-                const b = r.target.parentElement && r.target.parentElement.closest('button, td, th'); if (b) queue.add(b);
+                const b = r.target.parentElement && r.target.parentElement.closest('button, ' + window.CELL_ICON_SELECTOR); if (b) queue.add(b);
             }
         });
         if (!queue.size || panel._pbtnPending) return;
