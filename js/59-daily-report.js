@@ -2411,9 +2411,12 @@
         return window.dailyOpenRel(f.rel, f.name);
     };
     /** 남의 보고 첨부 — 인덱스로만 받는다(파일 이름이 onclick 에 들어가지 않게). */
-    window.dailyOpenDayFile = function (i) {
-        var f = (window._dailyDayFiles || [])[i];
-        if (f) return window.dailyOpenRel(f.rel, f.name);
+    // 📷 [2026-11-30 사용자 요청 "하루 보기 표 첨부 사진도 크게 보여줘"] 열람·쓰기 창과 같은 크게 보기(showPhotos) — 한 칸(그 업무)의 사진끼리 넘긴다.
+    window.dailyOpenDayFile = async function (i) {
+        var all = window._dailyDayFiles || [], f = all[i];
+        if (!f) return;
+        if (f.grp && await showPhotos(all.filter(function (x) { return x.grp === f.grp; }), f)) return true;
+        return window.dailyOpenRel(f.rel, f.name);
     };
     // 📧 [2026-11-11 요청] 하루 보기 표에도 메일 원문보기를 — 모달 안 항목과 같은 이유로
     //    **인덱스로만** 받는다(`_dailyDayFiles` 와 같은 패턴). `showMailRawModal()` 하나만
@@ -2781,9 +2784,11 @@
     }
 
     /** 파일 칩 — **인덱스로만** 연다(파일 이름이 onclick 속성에 들어가지 않게). */
+    var _dayGrp = 0;   // 칸 묶음(한 업무의 첨부) — 크게 보기에서 넘길 범위
     function fileChips(list) {
+        var grp = ++_dayGrp;
         return list.map(function (f) {
-            var gi = window._dailyDayFiles.push({ rel: f.rel, name: f.name }) - 1;
+            var gi = window._dailyDayFiles.push({ rel: f.rel, name: f.name, grp: grp }) - 1;
             return '<span onclick="window.dailyOpenDayFile(' + gi + ')" title="' + esc(f.name) + '" ' +
                    'style="cursor:pointer; margin:0 1px; font-size:13px;">' + fileIcon(f.name) + '</span>';
         }).join('');
