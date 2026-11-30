@@ -4196,6 +4196,7 @@
                 d.att[key].push({ name: r.name || nm, orig: f.name || '', size: r.size || f.size || 0,
                                   type: f.type || '', at: new Date().toISOString(),
                                   folder: _attFolder(_ctx()) });
+                _pmPrevSeed(d.att[key][d.att[key].length - 1], f);
                 _markDirty();
             } else if (!r.skipped) {
                 // 조용히 넘기지 않는다 — 첨부가 "들어간 줄 알았는데 없는" 게 제일 나쁘다.
@@ -4276,6 +4277,50 @@
         var folder = (a && a.folder) || (_projFolder(_ctx()) + '/attach');
         var name = (a && a.name) || a;
         return BACKEND + '/doc/get?folder=' + encodeURIComponent(folder) + '&name=' + encodeURIComponent(name);
+    };
+
+    // 🖼 [2026-11-30 사용자 요청] 모델명세서 7~11(사진 칸)은 올리면 **바로** 페이지에 미리보기.
+    //    ① 그림은 올린 그 파일(로컬)로 곧장 보여 준다 — NAS 에서 다시 받기를 기다리지 않는다.
+    //    ② PDF(2D 도면 등)는 pdf.js 로 1쪽을 그림으로 그려 보여 준다(그 그림 위에 📍 표시도 된다).
+    //       그린 결과는 이 탭 메모리에만 두고(저장 안 함), 다시 그릴 때마다 받지 않게 열쇠로 기억한다.
+    var _pmPrev = {}, _pmPrevBusy = {}, _pmPrevFail = {};
+    var _pmPrevKey = function (a) { return ((a && a.folder) || '') + '|' + ((a && a.name) || ''); };
+    var _pmIsPdf = function (a) { return /pdf/i.test((a && a.type) || '') || /\.pdf$/i.test((a && (a.name || a.orig)) || ''); };
+    var _pmPdfToSrc = async function (buf) {
+        var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        var page = await pdf.getPage(1);
+        var vp1 = page.getViewport({ scale: 1 });
+        var vp = page.getViewport({ scale: Math.max(1, Math.min(3, 1400 / (vp1.width || 1400))) });
+        var cv = document.createElement('canvas');
+        cv.width = vp.width; cv.height = vp.height;
+        await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        return cv.toDataURL('image/png');
+    };
+    var _pmPrevLoad = async function (a, file) {
+        var k = _pmPrevKey(a);
+        if (_pmPrev[k] || _pmPrevBusy[k] || _pmPrevFail[k]) return;
+        if (!window.pdfjsLib) { _pmPrevFail[k] = _t('PDF 기능을 불러오지 못했습니다', 'PDF support unavailable'); return; }
+        _pmPrevBusy[k] = true;
+        try {
+            var buf;
+            if (file) buf = await file.arrayBuffer();
+            else {
+                var r = await fetch(_attUrl(a));
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                buf = await r.arrayBuffer();
+            }
+            _pmPrev[k] = await _pmPdfToSrc(buf);
+        } catch (e) {
+            _pmPrevFail[k] = (e && e.message) || String(e);
+        } finally {
+            delete _pmPrevBusy[k];
+        }
+        if (document.querySelector('#doc-page-body [data-doc-pm-wait]')) window._docRender();
+    };
+    var _pmPrevSeed = function (a, file) {
+        if (!a || !file) return;
+        if (/^image\//.test(file.type || '')) { try { _pmPrev[_pmPrevKey(a)] = URL.createObjectURL(file); } catch (e) {} }
+        else if (_pmIsPdf(a)) _pmPrevLoad(a, file);
     };
 
     // ── 📍 [2026-11-19, 모델명세서] 사진 위에 번호 표시 — 라벨사양서의 `labelattach`는 미리
@@ -5483,18 +5528,33 @@
                 }
                 pmList.forEach(function (a, i) {
                     var isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || '');
+                    var pmKey = _pmPrevKey(a), pmSrc = _pmPrev[pmKey] || '';
+                    var isPdfPM = !isImg && _pmIsPdf(a);
+                    if (isPdfPM && !pmSrc) _pmPrevLoad(a);
+                    if (isPdfPM && pmSrc) isImg = true;   // 그린 1쪽은 그림처럼 다룬다(📍 표시 포함)
                     var armedPM = !!(window._docPhotoMarkPlacing && window._docPhotoMarkPlacing.id === form.id
                         && window._docPhotoMarkPlacing.key === s.key && window._docPhotoMarkPlacing.idx === i);
                     h += '<div style="margin-bottom:16px; max-width:480px;">';
                     if (isImg) {
                         h += '<div style="position:relative; display:inline-block; max-width:100%;">'
-                           + '<img src="' + _esc(_attUrl(a)) + '" style="max-width:100%; display:block; border:1px solid #dee2e6;'
+                           + '<img src="' + _esc(pmSrc || _attUrl(a)) + '" style="max-width:100%; display:block; border:1px solid #dee2e6;'
                            + ' border-radius:3px;' + (armedPM ? ' cursor:crosshair;' : ' cursor:default;') + '"'
                            + ' onclick="window._docPhotoMarkImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i + ')">'
                            + _docPhotoMarkMarkersHtml(a.marks)
                            + '</div>';
+                    } else if (isPdfPM) {
+                        var pmFail = _pmPrevFail[pmKey];
+                        h += '<div' + (pmFail ? '' : ' data-doc-pm-wait="1"') + ' style="height:120px; display:flex; flex-direction:column;'
+                           + ' align-items:center; justify-content:center; gap:4px; border:1px dashed #ced4da; border-radius:4px; color:#868e96; font-size:11.5px;">'
+                           + '<span style="font-size:26px;">📄</span>'
+                           + _esc(pmFail ? _t('PDF 미리보기를 못 만들었습니다 — 열기로 확인해 주세요 (', 'Preview failed — use Open (') + pmFail + ')'
+                                         : _t('PDF 미리보기 준비 중…', 'Preparing PDF preview…')) + '</div>';
                     } else {
-                        h += '<div style="height:76px; display:flex; align-items:center; justify-content:center; font-size:26px;">📄</div>';
+                        var pmExt = ((a.orig || a.name || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '';
+                        h += '<div style="height:76px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;'
+                           + ' border:1px dashed #ced4da; border-radius:4px; color:#868e96; font-size:11px;">'
+                           + '<span style="font-size:26px;">📄</span>'
+                           + _esc((pmExt ? pmExt.toUpperCase() + ' — ' : '') + _t('미리보기가 없는 파일입니다 · 열기로 확인', 'no preview — use Open')) + '</div>';
                     }
                     h += '<div style="font-size:10px; word-break:break-all; margin-top:3px;">' + _esc(a.orig || a.name) + '</div>';
                     if ((a.marks || []).length) {
