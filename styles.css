@@ -2843,6 +2843,9 @@ tr.jira-zebra-b { background: #e8f2f3; }
 .ui-round-wrap > table { margin: -1px; width: calc(100% + 2px) !important; }
 /* 📌 [2026-11-26] Daily 표는 스크롤 상자(.concept-section, 위 여백 12px) 바로 안에 있어 top:0 이면 머리글 위 12px 틈으로 지나가는 줄이 비쳤다 → 여백만큼 올려 가장자리에 붙인다 */
 #daily-report-page .ui-round-wrap thead th { top: -12px; }
+/* 📌 [2026-11-30 "표 헤더 위쪽으로 투과"] 하루·월 보기 표가 공용 표 엔진(js/79)으로 바뀌면서 .ui-round-wrap 밖에 있고 머리글에 top:0 이 인라인으로 붙는다 →
+   같은 이유(스크롤 상자 위 여백 12px)로 그 틈에 지나가는 줄이 비쳤다. 엔진 표도 여백만큼 올린다(인라인을 이기려고 !important) */
+#daily-report-page #daily-day-tbl thead th { top: -12px !important; }
 .ui-round-tbl { border-radius: 6px; }
 .ui-round-tbl > thead > tr:first-child > th:first-child { border-top-left-radius: 6px; }
 .ui-round-tbl > thead > tr:first-child > th:last-child { border-top-right-radius: 6px; }
