@@ -9945,6 +9945,52 @@ _SR_MARK_COLS_RES = {'점검요청': 7, '해당없음': 8, '합격': 9, '불합�
 _SR_MARK_COLS2_RES = {'합격': 12, '불합격': 13, 'N/A': 14}
 
 
+def _sr_label_table(cell, labels, ref=''):
+    """🔖 [2026-11-30] '시제품 라벨 사양' 칸 안에 라벨 표(No·도안·규격·코드·부착위치·비고)를 넣는다.
+    도안은 공용 라벨도안 라이브러리(`_label_spec_art_path`)에서 — 없으면 빈 칸. 넣은 줄 수를 돌려준다."""
+    from docx.shared import Inches, Pt
+    cell.text = ''
+    p0 = cell.paragraphs[0]
+    if ref:
+        r0 = p0.add_run('라벨사양서 ' + str(ref))
+        r0.font.size = Pt(8)
+    heads = ['No', '도안', '라벨규격', '라벨품목코드', '부착위치', '비고']
+    widths = [0.4, 1.6, 1.2, 1.0, 1.6, 1.1]
+    tb = cell.add_table(rows=1, cols=len(heads))
+    try:
+        tb.style = 'Table Grid'
+    except Exception:
+        pass
+    def put(c, text, bold=False):
+        c.text = ''
+        run = c.paragraphs[0].add_run(str(text or ''))
+        run.font.size = Pt(9)
+        run.bold = bold
+    for i, h in enumerate(heads):
+        put(tb.rows[0].cells[i], h, True)
+    n = 0
+    for i, it in enumerate(labels[:30]):
+        it = it if isinstance(it, dict) else {}
+        row = tb.add_row().cells
+        put(row[0], i + 1)
+        put(row[2], it.get('size'))
+        put(row[3], it.get('code'))
+        put(row[4], it.get('position'))
+        put(row[5], it.get('note'))
+        art = _label_spec_art_path(it.get('code'))
+        row[1].text = ''
+        if art:
+            try:
+                row[1].paragraphs[0].add_run().add_picture(art, width=Inches(1.4))
+            except Exception:
+                pass
+        n += 1
+    for r in tb.rows:
+        for i, w in enumerate(widths):
+            r.cells[i].width = Inches(w)
+    return n
+
+
 def _sr_set(tbl, addr, value):
     if value not in (None, ''):
         r, c = addr
@@ -10033,6 +10079,11 @@ def doc_sample_report_docx():
         lbl_text = fields.get('라벨 인쇄 사양') or ''
         pos_text = fields.get('부착 위치') or ''
         combo = ' / '.join([x for x in (lbl_text, pos_text) if x])
+        labels = req.get('labels') or []
+        if isinstance(labels, list) and labels:
+            # 🔖 라벨 표가 있으면 첫 '라벨 인쇄 사양' 칸에 표로 — 글 한 줄(combo)은 이때 안 넣는다(같은 내용 두 번)
+            _sr_label_table(t[3].cell(2, 0), labels, req.get('labelsRef') or '')
+            combo = ''
         if combo:
             for ti, r, c in _SR_T34_CONTENT:
                 t[ti].cell(r, c).text = combo

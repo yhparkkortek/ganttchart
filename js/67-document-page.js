@@ -7358,7 +7358,13 @@
         ['att_out', 'att_in', 'att_issue'].forEach(function (key) {
             attachments[key] = (d.att[key] || []).map(function (a) { return { folder: a.folder, name: a.name }; });
         });
-        return { fields: fields, checksheets: checksheets, attachments: attachments };
+        // 🔖 [2026-11-30] 라벨 표 — 같은 회차 라벨사양서(화면의 '라벨 사양 (라벨사양서)' 표와 같은 것)
+        var lsR = window._labelSpecOfRound ? window._labelSpecOfRound() : { items: [] };
+        var labels = (lsR.items || []).map(function (it) {
+            return { size: it.size || '', code: String(it.code || '').trim(), position: it.position || '', note: it.note || '' };
+        });
+        return { fields: fields, checksheets: checksheets, attachments: attachments,
+                 labels: labels, labelsRef: lsR.items && lsR.items.length ? (lsR.round + ' · ' + lsR.rev) : '' };
     };
 
     // 📊 [2026-11-19] DR/DVR 발표자료 전용 — `_dgBuildStageDeck`(js/66, 기존 pptxgenjs 조립기)와
