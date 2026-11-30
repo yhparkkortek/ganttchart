@@ -2057,12 +2057,39 @@
         var s = row._calcStartTs || 0, e = row._calcPlanTs || 0;
         return { idx: ri, start: s, end: e, status: (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '') : '' };
     }
+    // 📖 [2026-11-30 사용자 요청 "열람 창도 내 보고 쓰기처럼 Detail 한 정보 모두 — 수정·삭제만 안 되게"]
+    //    첨부는 쓰기 창과 같은 **사진 카드**(썸네일·파일 이름) — 지우기 ✕·업무 고르기·파일 고르기는 없다.
+    //    번호는 열람 창 전용 배열(`_dailyViewFiles`) — 표가 다시 그려져도 제 파일을 연다.
+    function viewFileCards(list) {
+        return list.map(function (f) {
+            var gi = window._dailyViewFiles.push({ rel: f.rel, name: f.name }) - 1;
+            var th = isImg(f.name) && !f.missing
+                ? '<div id="daily-vth-' + gi + '" data-vth="' + gi + '" style="width:100%; height:46px; border-radius:5px 5px 0 0; background:#f1f3f5 center/cover no-repeat; display:flex; align-items:center; justify-content:center; font-size:16px; color:#bbb;">🖼️</div>'
+                : '<div style="width:100%; height:46px; border-radius:5px 5px 0 0; background:#f6f7f9; display:flex; align-items:center; justify-content:center; font-size:18px;">' + (f.missing ? '⚠️' : fileIcon(f.name)) + '</div>';
+            return '<div onclick="window.dailyOpenViewFile(' + gi + ')" title="' + esc(f.name) + '" style="cursor:pointer; width:78px; border:1px solid #e4e7ea; border-radius:6px; overflow:hidden; background:#fff;">' + th +
+                     '<div style="padding:3px 4px; font-size:9.5px; color:#333; line-height:1.2; word-break:break-all; max-height:22px; overflow:hidden;">' + esc(f.name) + '</div>' +
+                   '</div>';
+        }).join('');
+    }
+    function paintViewThumbs() {
+        var host = document.getElementById('daily-view-body');
+        if (!host) return;
+        [].forEach.call(host.querySelectorAll('[data-vth]'), function (el) {
+            if (el.getAttribute('data-done')) return;
+            var f = window._dailyViewFiles[+el.getAttribute('data-vth')];
+            if (!f) return;
+            el.setAttribute('data-done', '1');
+            fileUrl(f.rel, f.name).then(function (u) {
+                if (u) { el.style.backgroundImage = 'url("' + u + '")'; el.textContent = ''; }
+            }).catch(function () { /* 썸네일 하나 못 그려도 목록은 쓴다 */ });
+        });
+    }
     function viewTableHtml(d) {
         var openName = projName();
         var rows = (d.items || []).filter(function (it) { return it && it.name; }).map(function (it) {
             var pj = String(it.project || '').replace(/\.json$/i, '').trim();
             var live = (pj && pj === openName) ? liveRowOf(it) : null;   // 지금 열린 프로젝트면 간트의 지금 값
-            return { cat: it.cat || '', project: pj, name: it.name,
+            return { cat: it.cat || '', project: pj, name: it.name, also: it.alsoProjects || [],
                      mailRaw: it.mailRaw || null, core: String(it.core || '').trim(), note: String(it.note || '').trim(), next: String(it.next || '').trim(),
                      issue: String(it.issue || '').trim(), files: filesOf(d, it.name),
                      start: (live && live.start) || it.start || 0, end: (live && live.end) || it.end || 0,
@@ -2079,7 +2106,7 @@
         var cfg = {
             empty: T('적은 업무가 없습니다.', 'No tasks.'),
             rowClass: function (r) { return r.rows.some(function (ri) { return gdNow[ri] && gdNow[ri]._알림; }) ? 'rp-on' : ''; },
-            repaint: function () { var el = document.getElementById('daily-view-tbl'); if (el && _viewDoc) el.innerHTML = viewTableHtml(_viewDoc); },
+            repaint: function () { var el = document.getElementById('daily-view-tbl'); if (el && _viewDoc) { el.innerHTML = viewTableHtml(_viewDoc); paintViewThumbs(); } },
             cols: [
                 // 🚩 [2026-11-30 "열람 창 첫 칸에도 붉은 바"] 후보 표 첫 칸과 같은 바 — 열린 프로젝트 업무만 눌러진다(그 외는 이유 말풍선)
                 { id: 'pin', label: '', w: '18px', align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
@@ -2089,18 +2116,27 @@
                   html: function (r) { return catBadge(r.cat); } },
                 { id: 'proj', label: T('프로젝트', 'Project'), sort: function (r) { return r.project; }, opt: function (r) { return r.project; },
                   html: function (r) {
-                      return r.project ? '<span style="font-size:11.5px;">' + (r.project === openName ? '<span title="' + esc(T('지금 열린 프로젝트', 'Open project')) + '">📂</span> ' : '') + esc(r.project) + '</span>' : '';
+                      var also = r.also.length ? ' <span title="' + esc(r.also.join('\n')) + '" style="color:#888;">' + esc(T('외 ' + r.also.length, '+' + r.also.length)) + '</span>' : '';
+                      return r.project ? '<span style="font-size:11.5px;">' + (r.project === openName ? '<span title="' + esc(T('지금 열린 프로젝트', 'Open project')) + '">📂</span> ' : '') + esc(r.project) + also + '</span>' : '';
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (r) { return r.name; }, html: function (r) {
                     return '<b style="color:#2c5f8a;">' + esc(r.name) + '</b>' +
                         (r.mailRaw ? ' <span onclick="event.stopPropagation(); window.dailyOpenViewMailRaw(' + (window._dailyViewMailRaw.push(r.mailRaw) - 1) + ')" title="' +
                                      esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '');
                 } },
-                { id: 'text', label: T('내용', 'Content'), w: '40%', sort: function (r) { return r.note || r.next || r.issue; }, html: function (r) {
-                    return (r.core ? '<div style="color:#222;">' + esc(r.core) + '</div>' : '') +
-                           (r.note ? '<div style="color:#222; white-space:pre-line;' + (r.core ? ' margin-top:2px;' : '') + '">' + esc(r.note) + '</div>' : '') +
-                           (r.next ? '<div style="color:#1971c2; margin-top:2px; white-space:pre-line;">To do: ' + esc(r.next) + '</div>' : '') +
-                           (r.issue ? '<div style="color:#b1432f; margin-top:2px; white-space:pre-line;">⚠️ ' + esc(r.issue) + '</div>' : '');
+                // 📖 쓰기 창과 같은 칸 — 메일 핵심내용 + 한 일·해야 할 일·막힌 일(이름표 붙은 줄, 읽기 전용 글) + 사진 카드
+                { id: 'text', label: T('내용', 'Content'), w: '46%', sort: function (r) { return r.core || r.note || r.next || r.issue; }, html: function (r) {
+                    return (r.core ? '<div style="color:#222; margin-bottom:3px;">' + esc(r.core) + '</div>' : '') +
+                        window.DAILY_FIELDS.map(function (f) {
+                            var v = String(r[f.itemKey] || '').trim();
+                            var col = f.key === 'issue' ? '#b1432f' : (f.key === 'next' ? '#1971c2' : '#222');
+                            return '<div style="display:flex; align-items:flex-start; gap:5px; margin-top:2px;">' +
+                                '<span style="flex-shrink:0; width:52px; font-size:10.5px; text-align:right; padding-top:1px; color:' + (f.key === 'issue' ? '#b1432f' : (f.key === 'next' ? '#1971c2' : '#8a8a8a')) + ';">' +
+                                  esc(window._currentLang === 'en' ? f.en : f.ko) + '</span>' +
+                                '<div class="daily-v-val" data-field="' + f.key + '" style="flex:1; min-width:0; white-space:pre-line; color:' + (v ? col : '#ccc') + ';">' + esc(v || '-') + '</div>' +
+                                '</div>';
+                        }).join('') +
+                        (r.files.length ? '<div style="display:flex; flex-wrap:wrap; gap:5px; margin:4px 0 0 57px;">' + viewFileCards(r.files) + '</div>' : '');
                 } },
                 // 📋 후보 표와 같은 기간·현황 — 열람이라 현황은 읽기 전용 칩(간트와 같은 이름·색)
                 { id: 'when', label: T('기간', 'Period'), w: '84px', nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
@@ -2111,9 +2147,7 @@
                 { id: 'stat', label: T('현황', 'Status'), w: '72px', nowrap: true, align: 'center',
                   sort: function (r) { return window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status; },
                   opt: function (r) { return r.status ? (window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status) : ''; },
-                  html: function (r) { return (r.status && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(r.status) : '<span style="color:#ccc;">-</span>'; } },
-                { id: 'files', label: T('첨부', 'Files'), w: '52px', align: 'center', nowrap: true, sort: function (r) { return r.files.length; },
-                  html: function (r) { return r.files.length ? chips(r.files) : '<span style="color:#ccc;">-</span>'; } }
+                  html: function (r) { return (r.status && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(r.status) : '<span style="color:#ccc;">-</span>'; } }
             ]
         };
         return window._ft.build('daily-view', cfg, rows).html;
@@ -2156,7 +2190,7 @@
                 ? '<div style="margin-top:10px; padding:8px 10px; border:1px dashed #d9dee3; border-radius:6px; font-size:12.5px;">' +
                     '<div style="color:#888; font-size:11.5px; margin-bottom:4px;">' + esc(T('(기타) 업무에 안 붙은 글·첨부', '(other) text/files not tied to a task')) + '</div>' +
                     (etcTxt ? '<div style="white-space:pre-line; color:#333;">' + esc(etcTxt) + '</div>' : '') +
-                    (etcFiles.length ? '<div style="margin-top:4px;">📎 ' + chips(etcFiles) + '</div>' : '') +
+                    (etcFiles.length ? '<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:5px;">' + viewFileCards(etcFiles) + '</div>' : '') +
                   '</div>'
                 : '';
             body =
@@ -2184,6 +2218,7 @@
         wrap.style.display = 'flex';      // 닫을 땐 none 이므로 열 때마다 켠다
         if (window._makeDraggable) window._makeDraggable('daily-view-box', 'daily-view-drag');
         if (window.bringModalToFront) window.bringModalToFront('daily-view-modal');
+        paintViewThumbs();
     }
 
     /** 모달이 열릴 때 부르는 그 함수 그대로 — 하네스도 이걸 부른다(두 벌로 두지 않는다). */
@@ -3880,8 +3915,8 @@
             var peopleM = (roster && roster.length) ? roster.filter(function (m) { return m && m.active !== false; })
                 : Object.keys(byKeyM).map(function (k) { return { key: k, name: k }; });
             var daysM = monthDays(date);
-            var gridOpen = !!window._dailyMonthGridOpen;
-            var gridHead = '<div style="margin:2px 0 6px;"><span onclick="window._dailyMonthGridOpen=!window._dailyMonthGridOpen; window._dailySearchRerender=true; window.dailyRenderTab();" ' +
+            var gridOpen = window._dailyMonthGridOpen !== false;   // 기본은 펼침(2026-11-30 요청) — 접으면 false
+            var gridHead = '<div style="margin:2px 0 6px;"><span onclick="window._dailyMonthGridOpen=(window._dailyMonthGridOpen===false); window._dailySearchRerender=true; window.dailyRenderTab();" ' +
                 'style="cursor:pointer; font-size:12.5px; color:var(--ui-accent, #00707d); font-weight:600;" title="' +
                 esc(T('누가 어느 날 보고를 썼는지 — 칸을 누르면 그 날 하루 보기로 갑니다', 'Who wrote on which day — click a cell to open that day')) + '">' +
                 (gridOpen ? '▾ ' : '▸ ') + esc(T('작성 현황 (사람 × 날짜)', 'Written status (person × day)')) + '</span></div>';

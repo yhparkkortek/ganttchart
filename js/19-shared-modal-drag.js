@@ -602,7 +602,7 @@ window._modalFitRect = function() {
 };
 // 📏 [2026-11-30 사용자 요청 "엑셀 출력 창도 여백 맞춤 크기 줄여줘"] 내용이 짧은 창은 맞춤 자리·폭은 그대로 두고
 //    **높이만 내용만큼**(최대 = 맞춤 높이) — 화면 높이 전체로 열면 아래가 텅 빈다. 대상은 데이터 한 줄.
-window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-notify-box', 'daily-roster-box', 'daily-view-box'];   // 🔔 알림 확인 · 👥 명단 · 📖 열람 창도(2026-11-30 요청) — ✏️ 내 보고 쓰기 창은 여백을 채워 연다(요청 없이 넣었다가 되돌림)
+window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-notify-box', 'daily-roster-box'];   // 🔔 알림 확인 · 👥 명단 창(2026-11-30 요청) — ✏️ 내 보고 쓰기·📖 열람 창은 여백을 채워 연다(열람은 2026-11-30 2차 요청)
 window._modalFitWide = function(boxId) {
     if ((window.MODAL_FIT_WIDE || []).indexOf(boxId) < 0) return false;
     const box = document.getElementById(boxId);

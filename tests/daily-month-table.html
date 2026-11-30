@@ -32,7 +32,7 @@ f.onload = async function () {
       'u2|2026-11-04': { key: 'u2', name: '둘', date: '2026-11-04', dayType: 'work', files: [], items: [{ name: '업무 사일', project: 'P_A.json', cat: 'ME', issue: '사일 막힘' }] }
     };
     W.dailyLoad = async function (d, k) { reads++; return JSON.parse(JSON.stringify(DOCS[k + '|' + d])); };
-    W._dailyView = 'month'; W._dailyMonthGridOpen = false;
+    W._dailyView = 'month'; delete W._dailyMonthGridOpen;
     W._dailyTabDate = '2026-11-15';
     W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
     reads = 0;
@@ -52,8 +52,11 @@ f.onload = async function () {
     chk(/_dailyRowDbl\('u2', '2026-11-04'\)/.test(trs[1].getAttribute('ondblclick') || ''), '더블클릭은 그 줄의 날짜로');
     chk(!!trs[1].querySelector('span[onclick*="dailyOpenView(\'u2\', \'2026-11-04\')"]'), '이름 클릭 열람도 그 줄의 날짜로');
     chk(/이 달 보고 <b>3<\/b>건/.test(D.getElementById('daily-report-page').innerHTML), '"이 달 보고 3건" 표시');
-    chk(!D.getElementById('daily-month-grid') && /작성 현황/.test(D.getElementById('daily-report-page').textContent), '작성 현황 격자는 접혀 있다(머리만)');
+    chk(!!D.getElementById('daily-month-grid'), '작성 현황(V) 격자는 기본으로 펼쳐 표 위에 같이 보인다');
     var tog = [].slice.call(D.querySelectorAll('#daily-report-page span[onclick*="_dailyMonthGridOpen"]'))[0];
+    tog.click(); await sleep(400);
+    chk(!D.getElementById('daily-month-grid'), '누르면 접힌다');
+    tog = [].slice.call(D.querySelectorAll('#daily-report-page span[onclick*="_dailyMonthGridOpen"]'))[0];
     reads = 0; tog.click(); await sleep(500);
     var grid = D.getElementById('daily-month-grid');
     chk(!!grid && grid.querySelectorAll('thead th').length === 31 && grid.querySelectorAll('.daily-mcell-has').length === 3, '펼치면 사람×날짜 격자(30일 + 이름, ✓ 3칸)');
