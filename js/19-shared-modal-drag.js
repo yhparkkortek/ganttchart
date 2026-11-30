@@ -109,6 +109,9 @@ window._makeDraggable = function(modalId, handleId) {
     // 💡 [2026-09-02 신규] 모달 최소화(하단 taskbar) — 드래그를 등록하는 모든 모달에 자동으로 함께
     //    적용된다(별도로 각 모달마다 등록할 필요 없음. 새 모달을 추가해도 _makeDraggable만 호출하면
     //    자동으로 최소화 버튼이 붙는다).
+    // 🔝 [2026-11-30 사용자 요청 "모든 모달이 처음 열릴 때 맨 위로, 누르면 맨 앞으로"] 드래그를 등록한 상자를 기억한다 —
+    //    아래 공용 '맨 앞으로'(열릴 때·누를 때)가 이 목록으로 작은 창(여백 맞춤·떠 있는 창)도 모달로 알아본다.
+    (window._modalDragIds = window._modalDragIds || new Set()).add(modalId);
     window._makeMinimizable(modalId, handleId);
 
     // 💡 [2026-10-21 신규] 상하좌우 8방향 크기조절 + 화면 밖 이탈 방지.
@@ -599,7 +602,7 @@ window._modalFitRect = function() {
 };
 // 📏 [2026-11-30 사용자 요청 "엑셀 출력 창도 여백 맞춤 크기 줄여줘"] 내용이 짧은 창은 맞춤 자리·폭은 그대로 두고
 //    **높이만 내용만큼**(최대 = 맞춤 높이) — 화면 높이 전체로 열면 아래가 텅 빈다. 대상은 데이터 한 줄.
-window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-notify-box', 'daily-roster-box', 'daily-view-box', 'daily-box'];   // 🔔 알림 확인 · 👥 명단 · 📖 열람 · ✏️ 내 보고 쓰기 창도(2026-11-30 요청)
+window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-notify-box', 'daily-roster-box', 'daily-view-box'];   // 🔔 알림 확인 · 👥 명단 · 📖 열람 창도(2026-11-30 요청) — ✏️ 내 보고 쓰기 창은 여백을 채워 연다(요청 없이 넣었다가 되돌림)
 window._modalFitWide = function(boxId) {
     if ((window.MODAL_FIT_WIDE || []).indexOf(boxId) < 0) return false;
     const box = document.getElementById(boxId);
@@ -1774,12 +1777,38 @@ window._makeDraggable('cal-day-popup-modal', 'cal-day-popup-drag');
 (function() {
     // 모달 오버레이 판별: body의 직계 자식 + position:fixed + 뷰포트를 거의 다 덮는 크기
     // (토스트·배너처럼 작은 고정요소는 제외하기 위한 크기 조건)
+    // 🔝 [2026-11-30] 드래그 등록된 상자(_makeDraggable)를 품은 고정 요소도 모달 — 화면을 덮지 않는 작은 창(일일보고 창들처럼
+    //    여백에 붙는 창, 떠 있는 창)은 크기 조건에 걸리지 않아 열려도 뒤에 깔렸다.
+    function _hasDragBox(el) {
+        var ids = window._modalDragIds;
+        if (!ids || !ids.size) return false;
+        var hit = false;
+        ids.forEach(function (id) {
+            if (hit) return;
+            var bx = document.getElementById(id);
+            if (bx && (bx === el || el.contains(bx))) hit = true;
+        });
+        return hit;
+    }
     function _looksLikeModalRoot(el) {
         if (!el || el.nodeType !== 1 || el.parentElement !== document.body) return false;
         var cs = getComputedStyle(el);
         if (cs.position !== 'fixed') return false;
         var r = el.getBoundingClientRect();
-        return r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9;
+        if (r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9) return true;
+        return _hasDragBox(el);
+    }
+    // 모달의 바깥 고정 요소 — body 직계면 그 자신, 드래그 등록된 상자면 겹친 고정 오버레이의 맨 바깥(_modalStackingRoot)
+    function _modalRootOf(el) {
+        if (!el || el.nodeType !== 1) return null;
+        if (el.parentElement === document.body) return _looksLikeModalRoot(el) ? el : null;
+        if (el.id && window._modalDragIds && window._modalDragIds.has(el.id)) return _modalStackingRoot(el);
+        return null;
+    }
+    function _raise(root) {
+        if (String(root.style.zIndex) === String(window._topModalZ)) return;   // 이미 맨 앞 — 숫자를 쓸데없이 키우지 않는다
+        if (root.id && window.bringModalToFront) window.bringModalToFront(root.id);
+        else { window._topModalZ = (window._topModalZ || 9999) + 1; root.style.zIndex = String(window._topModalZ); }
     }
     function _isVisible(el) {
         var d = el.style.display || getComputedStyle(el).display;
@@ -1787,19 +1816,27 @@ window._makeDraggable('cal-day-popup-modal', 'cal-day-popup-drag');
     }
     var _wasVisible = new WeakSet(); // 안 보임 → 보임으로 "전환되는 순간"에만 올리기 위한 기억
     function _handle(el) {
-        if (!_looksLikeModalRoot(el)) return;
-        var vis = _isVisible(el);
-        if (vis && !_wasVisible.has(el)) {
-            _wasVisible.add(el);
-            if (window.bringModalToFront) {
-                // bringModalToFront는 id로 찾으므로 id가 없는 동적 요소는 즉석에서 직접 처리
-                if (el.id) window.bringModalToFront(el.id);
-                else { window._topModalZ = (window._topModalZ || 9999) + 1; el.style.zIndex = String(window._topModalZ); }
-            }
+        var root = _modalRootOf(el);
+        if (!root) return;
+        var vis = _isVisible(root) && (root === el || _isVisible(el));
+        if (vis && !_wasVisible.has(root)) {
+            _wasVisible.add(root);
+            _raise(root);
         } else if (!vis) {
-            _wasVisible.delete(el);
+            _wasVisible.delete(root);
         }
     }
+    // 🔝 [2026-11-30 사용자 요청] 모달 어디를 눌러도 맨 앞으로 — 모달마다 _bindClickToFront 를 달던 방식은 빠진 창이 많았다.
+    //    문서 한 곳(capture)에서 누른 곳의 모달을 찾는다. 모달이 아닌 곳(간트·드롭다운·토스트)은 건드리지 않는다.
+    document.addEventListener('mousedown', function (e) {
+        var n = e.target, root = null;
+        while (n && n.nodeType === 1 && n !== document.body) {
+            if (n.id && window._modalDragIds && window._modalDragIds.has(n.id)) { root = _modalStackingRoot(n); break; }
+            if (n.parentElement === document.body) { if (_looksLikeModalRoot(n)) root = n; break; }
+            n = n.parentElement;
+        }
+        if (root && _isVisible(root)) _raise(root);
+    }, true);
     new MutationObserver(function(mutations) {
         mutations.forEach(function(m) {
             if (m.type === 'attributes') {

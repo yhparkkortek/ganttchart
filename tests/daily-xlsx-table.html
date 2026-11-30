@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📊 일일보고 엑셀 = 화면 표(같은 열·같은 줄·같은 순서)</title></head><body style="margin:0">
+<!-- 📊 [2026-11-30] 사용자 요청 "엑셀 출력도 표와 동일하게". 진짜 kortek_pm.html·진짜 dailyRenderTab·진짜 dailyExportExcel.
+     가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadDay`·`dailyLoadMonth`·`dailyLoad`)와 `XLSX.writeFile`(받은 책을 잡아 둔다)뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-xlsx-table.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dxt=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko';
+    W._appUserKey = 'me1';
+    var DATE = '2026-11-05';
+    var DOCS = {
+      'me1|2026-11-05': { key: 'me1', name: '나', date: DATE, dayType: 'work', files: [{ rel: 'x/a.png', name: 'a.png', task: '업무 가' }],
+        items: [{ name: '업무 가', project: 'P_A.json', cat: 'HW', core: '핵심 가', note: '한 일 가', next: '할 일 가', status: '진행',
+                  start: new Date(2026, 10, 5).getTime(), end: new Date(2026, 10, 7).getTime() },
+                { name: '업무 나', project: 'P_B.json', cat: 'SW', issue: '막힘 나' }] },
+      'u2|2026-11-05': { key: 'u2', name: '둘', date: DATE, dayType: 'work', files: [], items: [{ name: '업무 다', project: 'P_A.json', cat: 'ME', note: '다 한 일' }] },
+      'u2|2026-11-03': { key: 'u2', name: '둘', date: '2026-11-03', dayType: 'work', files: [], items: [{ name: '업무 라', project: 'P_B.json', cat: 'ME', note: '라' }] }
+    };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyRosterSyncIfNotifier = function () {};
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }, { key: 'u2', name: '둘' }, { key: 'u3', name: '셋' }]; };
+    W.dailyLoadDay = async function (d) { return Object.keys(DOCS).filter(function (k) { return k.split('|')[1] === d; }).map(function (k) { return JSON.parse(JSON.stringify(DOCS[k])); }); };
+    W.dailyLoadMonth = async function () { return { me1: { '2026-11-05': 3 }, u2: { '2026-11-05': 4, '2026-11-03': 5 } }; };
+    W.dailyLoad = async function (d, k) { return JSON.parse(JSON.stringify(DOCS[k + '|' + d])); };
+    var books = [], names = [];
+    var realWrite = W.XLSX.writeFile;
+    W.XLSX.writeFile = function (wb, fn) { books.push(wb); names.push(fn); };
+    var aoaOf = function (ws) { return W.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }); };
+    var screenHeads = function () { return [].slice.call(D.querySelectorAll('#daily-day-tbl th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); }).filter(Boolean); };
+    var screenNames = function () { return [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr')).map(function (tr) { return tr.cells[1].textContent.trim(); }); };
+    W._dailyView = 'day'; W._dailyTabDate = DATE; W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
+    W.switchTab('daily'); await sleep(600);
+    await W.dailyRenderTab(); await sleep(300);
+    // 화면에서 이름 머리글로 정렬(내림차순까지)
+    var th = function () { return [].slice.call(D.querySelectorAll('#daily-day-tbl th')).filter(function (t) { return /이름/.test(t.textContent); })[0]; };
+    th().click(); await sleep(300); th().click(); await sleep(300);
+    var sn = screenNames();
+    var trs = [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr'));
+    chk(trs.some(function (t) { return t.classList.contains('daily-zebra-b'); }) && W.getComputedStyle(D.querySelector('#daily-day-tbl tr.daily-zebra-b td')).backgroundColor !== 'rgb(255, 255, 255)', '하루 보기 표에 줄 색(사람 단위 제브라)이 보인다');
+    chk(trs.filter(function (t) { return /나/.test(t.cells[1].textContent); }).every(function (t, i, a) { return t.classList.contains('daily-zebra-b') === a[0].classList.contains('daily-zebra-b'); }), '같은 사람 줄은 같은 색');
+    var ok = await W.dailyExportExcel('day'); await sleep(300);
+    chk(ok === true && names[0] === '일일업무보고_2026-11-05.xlsx', '하루 받기 — ' + names[0]);
+    var a1 = aoaOf(books[0].Sheets[books[0].SheetNames[0]]);
+    chk(a1[0].join('|') === screenHeads().join('|'), '엑셀 머리글 = 화면 표 머리글 — ' + a1[0].join('|'));
+    chk(a1.length - 1 === sn.length && a1.slice(1).map(function (r) { return r[0]; }).join(',') === sn.join(','), '엑셀 줄·순서 = 화면(정렬 그대로) — ' + a1.slice(1).map(function (r) { return r[0]; }).join(','));
+    var rowA = a1.filter(function (r) { return r[4] === '업무 가'; })[0] || [];
+    chk(/핵심 가/.test(rowA[5]) && /To do: 할 일 가/.test(rowA[5]) && rowA[6] === '11/5~11/7' && rowA[7] && rowA[8] === 'a.png', '내용·기간·현황·첨부가 화면과 같은 글 — ' + JSON.stringify(rowA.slice(5)));
+    chk(a1.some(function (r) { return r[0] === '셋' && r[1] === '미작성'; }), '미작성 줄도 화면처럼');
+    var ws1 = books[0].Sheets[books[0].SheetNames[0]];
+    chk(ws1.A1.s && ws1.A1.s.font && ws1.A1.s.font.bold && ws1.A1.s.fill, '머리글 띠(굵게·바탕색)');
+    var filled = 0; for (var ri = 2; ri <= a1.length; ri++) { var c = ws1['A' + ri]; if (c && c.s && c.s.fill) filled++; }
+    var zbScreen = trs.filter(function (t) { return t.classList.contains('daily-zebra-b'); }).length;
+    chk(filled === zbScreen && filled > 0, '엑셀 줄 색 = 화면 줄 색 (' + filled + ' / ' + zbScreen + ')');
+    // 필터 걸린 그대로
+    W.dailySetFilter('proj', 'P_A'); await sleep(400);
+    await W.dailyExportExcel('day'); await sleep(300);
+    var a2 = aoaOf(books[1].Sheets[books[1].SheetNames[0]]);
+    chk(a2.length - 1 === 2 && a2.slice(1).every(function (r) { return r[3] === 'P_A'; }), '필터 건 화면 그대로 — ' + (a2.length - 1) + '줄');
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' }; W._ft.reset('daily-day');
+    // 한 달 — 하루 보기 중에 골라도 같은 월 보기 표로, 화면 보기는 그대로
+    await W.dailyRenderTab(); await sleep(300);
+    await W.dailyExportExcel('month'); await sleep(600);
+    chk(names[2] === '일일업무보고_2026-11.xlsx' && books[2].SheetNames.join(',') === '월간,작성 현황', '한 달 받기 — 시트 ' + books[2].SheetNames.join(','));
+    var a3 = aoaOf(books[2].Sheets['월간']);
+    chk(a3[0][1] === '날짜' && a3.length - 1 === 4 && /^2026-11-03 \(화\)$/.test(a3[1][1]), '월간 시트 = 월 보기 표(날짜 열·날짜 순) — ' + a3.slice(1).map(function (r) { return r[1]; }).join(','));
+    var g = aoaOf(books[2].Sheets['작성 현황']);
+    chk(g[0][0] === '이름' && g.length === 4, '작성 현황 시트(사람 × 날짜)');
+    await sleep(400);
+    chk(W._dailyView === 'day' && !!D.querySelector('#daily-day-tbl') && !/날짜/.test(screenHeads().join('|')), '받은 뒤 화면은 하루 보기 그대로');
+    W.XLSX.writeFile = realWrite;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

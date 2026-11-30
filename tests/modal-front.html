@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🔝 모달 — 열릴 때 맨 위, 누르면 맨 앞</title></head><body style="margin:0">
+<!-- 🔝 [2026-11-30] 사용자 요청 "모든 모달이 처음 열릴 때 맨 위로 열려야 하고 모달을 클릭하면 맨 앞으로". 진짜 kortek_pm.html·진짜 js/19.
+     ① 화면을 덮지 않는 작은 창(드래그 등록만 한 상자) ② 일일보고 쓰기·열람 창(여백 맞춤) — 둘 다 진짜 열기/누르기 경로.
+     가짜는 일일보고 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad`·`dailyLoadDay`)뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/modal-front.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?mfront=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  var z = function (el) { return +(W.getComputedStyle(el).zIndex) || 0; };
+  var down = function (el) { el.dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); };
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    // ① 작은 창 둘 — 화면의 30% 남짓, 드래그 등록만(_bindClickToFront·bringModalToFront 를 부르지 않는다)
+    var mk = function (id, left) {
+      var b = D.createElement('div'); b.id = id + '-box';
+      b.style.cssText = 'display:none; position:fixed; left:' + left + 'px; top:120px; width:420px; height:260px; background:#fff; border:1px solid #999; z-index:9300;';
+      b.innerHTML = '<div id="' + id + '-drag" style="padding:8px;">' + id + '</div><div class="body" style="padding:8px;">본문</div>';
+      D.body.appendChild(b); W._makeDraggable(id + '-box', id + '-drag'); return b;
+    };
+    var A = mk('mfa', 200), B = mk('mfb', 400);
+    chk(W._modalDragIds && W._modalDragIds.has('mfa-box'), '드래그 등록한 상자를 모달로 기억한다');
+    A.style.display = 'block'; await sleep(150);
+    var zA1 = z(A);
+    chk(zA1 >= W._topModalZ && zA1 > 9300, '작은 창도 열리는 순간 맨 위로 — z ' + zA1);
+    B.style.display = 'block'; await sleep(150);
+    chk(z(B) > z(A), '나중에 연 창이 위 — ' + z(B) + ' > ' + z(A));
+    down(A.querySelector('.body')); await sleep(50);
+    chk(z(A) > z(B), '아래 창 본문을 누르면 맨 앞으로 — ' + z(A) + ' > ' + z(B));
+    var top0 = W._topModalZ; down(A.querySelector('.body')); down(A.querySelector('.body')); await sleep(50);
+    chk(W._topModalZ === top0, '이미 맨 앞인 창을 다시 눌러도 숫자를 키우지 않는다');
+    var gantt = D.getElementById('app-main') || D.body.firstElementChild;
+    var topB = W._topModalZ; down(gantt); await sleep(50);
+    chk(W._topModalZ === topB && z(A) > z(B), '모달 밖(본문)을 눌러도 아무 창도 안 움직인다');
+    A.style.display = 'none'; B.style.display = 'none'; await sleep(100);
+    A.style.display = 'block'; await sleep(150);
+    chk(z(A) >= z(B) && z(A) === W._topModalZ, '닫았다 다시 열면 또 맨 위');
+    A.remove(); B.remove();
+    // ② 일일보고 쓰기·열람 창(여백 맞춤 창)
+    W._currentLang = 'ko'; W._appUserKey = 'me1'; W.DAILY_SCAN.otherProjects = false;
+    var DATE = '2026-11-27';
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }, { key: 'u2', name: '둘' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function (d, k) { return { key: k, date: DATE, dayType: 'work', files: [], items: [{ name: '업무 ' + k, project: 'P.json', note: 'n' }] }; };
+    W.switchTab('daily'); await sleep(400);
+    await W.dailyOpenView('u2', DATE); await sleep(500);
+    await W.dailyOpenModal(DATE); await sleep(800);
+    var vm = D.getElementById('daily-view-modal'), wm = D.getElementById('daily-modal');
+    chk(z(wm) > z(vm), '쓰기 창을 나중에 열면 열람 창 위 — ' + z(wm) + ' > ' + z(vm));
+    down(D.getElementById('daily-view-box')); await sleep(50);
+    chk(z(vm) > z(wm), '열람 창을 누르면 맨 앞으로 — ' + z(vm) + ' > ' + z(wm));
+    down(D.getElementById('daily-box')); await sleep(50);
+    chk(z(wm) > z(vm), '쓰기 창을 누르면 다시 맨 앞으로');
+    W.dailyCloseModal && W.dailyCloseModal(); W.dailyCloseView && W.dailyCloseView();
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

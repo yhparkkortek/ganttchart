@@ -2905,62 +2905,86 @@
         var date = window._dailyTabDate || ymd();
         var en = window._currentLang === 'en';
         var wb = XLSX.utils.book_new();
+        var filtered = false;
         try {
+            // 📊 [2026-11-30 사용자 요청 "엑셀 출력도 표와 동일하게"] 화면 표가 만든 **같은 줄·같은 열**(정렬·필터·찾기 그대로).
+            //    표 엔진의 줄(`_dailyTableSnap`)을 그대로 쓴다 — 엑셀용으로 줄을 따로 모으면 곧 화면과 갈라진다.
+            //    화면이 다른 범위(하루↔한 달)면 그 범위로 표를 한 번 만들고 화면 보기는 되돌린다.
+            var want = monthMode ? 'M:' + date.slice(0, 7) : date;
+            var snap = window._dailyTableSnap;
+            if (!snap || snap.key !== want) {
+                var prevView = window._dailyView;
+                window._dailyView = monthMode ? 'month' : 'day';
+                try { await window.dailyRenderTab(); } finally { window._dailyView = prevView; }
+                snap = window._dailyTableSnap;
+                window.dailyRenderTab();   // 화면은 원래 보기로(기다리지 않는다)
+            }
+            if (!snap || snap.key !== want) throw new Error(T('표를 만들지 못했습니다.', 'Could not build the table.'));
+            filtered = !!snap.filtered;
+            var WK = en ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['일', '월', '화', '수', '목', '금', '토'];
+            var hdr = [T('이름', 'Name')].concat(monthMode ? [T('날짜', 'Date')] : [])
+                .concat([T('종류', 'Type'), T('구분', 'Role'), T('프로젝트', 'Project'), T('업무', 'Task'), T('내용', 'Content'),
+                         T('기간', 'Period'), T('현황', 'Status'), T('첨부', 'Files')]);
+            var aoa = [hdr], zb = [false];
+            (snap.rows || []).forEach(function (r) {
+                var dd = String(r.date || '');
+                var dTxt = dd.length >= 10 ? dd + ' (' + WK[new Date(+dd.slice(0, 4), +dd.slice(5, 7) - 1, +dd.slice(8, 10)).getDay()] + ')' : '';
+                var content = r.kind === 'etc' ? (r.etcTxt || '')
+                    : r.kind === 'item' ? [r.core, r.note, r.next ? 'To do: ' + r.next : '', r.issue ? '⚠ ' + r.issue : ''].filter(Boolean).join('\n') : '';
+                var period = (r.kind === 'item' && r.start) ? ((r.end && md(r.start) !== md(r.end)) ? md(r.start) + '~' + md(r.end) : md(r.start)) : '';
+                var st = (r.kind === 'item' && r.status) ? (window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status) : '';
+                aoa.push([r.who || r.key || ''].concat(monthMode ? [dTxt] : []).concat([
+                    r.kind === 'none' ? T('미작성', 'Not written') : (r.typeTxt || ''),
+                    r.kind === 'item' ? (r.cat || '') : '',
+                    r.project || '',
+                    r.kind === 'item' ? (r.name || '') : (r.kind === 'etc' ? T('(기타)', '(other)') : ''),
+                    content, period, st,
+                    (r.files || []).map(function (f) { return f.name; }).join(', ')]));
+                zb.push(!!r._zb);
+            });
+            var ws = XLSX.utils.aoa_to_sheet(aoa);
+            var widths = [11].concat(monthMode ? [14] : []).concat([7, 7, 20, 32, 50, 12, 8, 18]);
+            ws['!cols'] = widths.map(function (w) { return { wch: w }; });
+            // 🎨 화면과 같은 모양 — 머리글 띠·줄 색(같은 사람끼리 같은 색)·칸 선, 긴 글은 줄바꿈
+            var role = function (k, fb) { try { return (window._cpXlsxRole && window._cpXlsxRole(k)) || fb; } catch (e) { return fb; } };
+            var line = { style: 'thin', color: { rgb: role('border', 'CFE3E5') } };
+            var box = { top: line, bottom: line, left: line, right: line };
+            var nameCol = 0, contentCol = monthMode ? 6 : 5;
+            for (var ri = 0; ri < aoa.length; ri++) {
+                for (var ci = 0; ci < hdr.length; ci++) {
+                    var ref = XLSX.utils.encode_cell({ r: ri, c: ci });
+                    if (!ws[ref]) ws[ref] = { t: 's', v: '' };
+                    ws[ref].s = ri === 0
+                        ? { font: { bold: true, color: { rgb: role('darkText', '00707D') } }, fill: { patternType: 'solid', fgColor: { rgb: role('headerTint', 'EEF6F7') } },
+                            alignment: { horizontal: 'center', vertical: 'center' }, border: box }
+                        : { font: { bold: ci === nameCol || ci === contentCol - 1 }, border: box,
+                            fill: zb[ri] ? { patternType: 'solid', fgColor: { rgb: role('zebraB', 'E8F2F3') } } : undefined,
+                            alignment: { vertical: 'top', wrapText: ci === contentCol || ci === contentCol - 1, horizontal: (ci === nameCol || ci === 1 || hdr[ci] === T('현황', 'Status')) ? 'center' : 'left' } };
+                }
+            }
+            ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+            XLSX.utils.book_append_sheet(wb, ws, monthMode ? (en ? 'Monthly' : '월간') : (en ? 'Daily' : '일일보고'));
             if (monthMode) {
-                var by = await window.dailyLoadMonth(date);
-                var roster = await window.dailyLoadRoster();
-                var people = (roster && roster.length) ? roster.filter(function (m) { return m.active !== false; })
-                                                      : Object.keys(by).map(function (k) { return { key: k, name: k }; });
+                // 사람 × 날짜 작성 현황 — 화면에서 접어 둔 격자와 같은 것(둘째 시트)
+                var by = snap.byM || {};
+                var rosterX = snap.roster;
+                var people = (rosterX && rosterX.length) ? rosterX.filter(function (m) { return m && m.active !== false; })
+                                                        : Object.keys(by).map(function (k) { return { key: k, name: k }; });
                 var days = monthDays(date);
                 var head = [en ? 'Name' : '이름'].concat(days.map(function (d) { return +d.slice(8); }));
-                var aoa = [head].concat(people.map(function (p) {
+                var grid = [head].concat(people.map(function (p) {
                     return [p.name || p.key].concat(days.map(function (d) {
                         if (offDay(d)) return '';
                         return (by[p.key] && by[p.key][d]) ? 'O' : 'X';
                     }));
                 }));
-                var ws = XLSX.utils.aoa_to_sheet(aoa);
-                ws['!cols'] = [{ wch: 12 }].concat(days.map(function () { return { wch: 3 }; }));
-                XLSX.utils.book_append_sheet(wb, ws, en ? 'Monthly' : '월간');
-            } else {
-                var docs = await window.dailyLoadDay(date);
-                // 📊 보고가 업무별이 됐으니 **한 업무가 한 줄**이다(2026-11-05).
-                //    전엔 사람 한 줄에 업무를 전부 뭉쳐 넣어, 엑셀에서 거르거나 정렬할 수가 없었다.
-                var hdr = [en ? 'Name' : '이름', en ? 'Type' : '종류', en ? 'Cat.' : '구분',
-                           en ? 'Task' : '업무', en ? 'Project' : '프로젝트'];
-                window.DAILY_FIELDS.forEach(function (f) { hdr.push(en ? f.en : f.ko); });
-                hdr.push(en ? 'Attachments' : '첨부', en ? 'Saved' : '작성시각');
-                var rows = [hdr];
-                docs.forEach(function (d) {
-                    var ty = window.DAILY_DAY_TYPES.filter(function (x) { return x.key === d.dayType; })[0] || {};
-                    var who = d.name || d.key, tyTxt = (en ? ty.en : ty.ko) || '';
-                    var when = d.savedAt ? new Date(d.savedAt).toLocaleString('ko-KR') : '';
-                    var att = function (task) {
-                        return ((d.files || []).filter(function (f) { return String((f && f.task) || '') === task; })
-                            .map(function (f) { return f.name; }).join(', '));
-                    };
-                    (d.items || []).forEach(function (it) {
-                        var r = [who, tyTxt, it.cat || '', it.name || '',
-                                 String(it.project || '').replace(/\.json$/i, '')];
-                        window.DAILY_FIELDS.forEach(function (f) { r.push(it[f.itemKey] || ''); });
-                        r.push(att(it.name), when);
-                        rows.push(r);
-                    });
-                    // 업무에 안 붙는 것(옛 보고의 보고-단위 글 포함)은 한 줄로 따로.
-                    var etc = [String(d.next || '').trim(), String(d.issue || '').trim()].filter(Boolean);
-                    if (etc.length || att('') || !(d.items || []).length) {
-                        rows.push([who, tyTxt, '', en ? '(other)' : '(기타)', '',
-                                   String(d.aiDone || '').trim(), d.next || '', d.issue || '', att(''), when]);
-                    }
-                });
-                var ws2 = XLSX.utils.aoa_to_sheet(rows);
-                ws2['!cols'] = [{ wch: 11 }, { wch: 7 }, { wch: 6 }, { wch: 30 }, { wch: 20 },
-                                { wch: 34 }, { wch: 26 }, { wch: 26 }, { wch: 22 }, { wch: 19 }];
-                XLSX.utils.book_append_sheet(wb, ws2, en ? 'Daily' : '일일보고');
+                var ws2 = XLSX.utils.aoa_to_sheet(grid);
+                ws2['!cols'] = [{ wch: 12 }].concat(days.map(function () { return { wch: 3 }; }));
+                XLSX.utils.book_append_sheet(wb, ws2, en ? 'Written' : '작성 현황');
             }
             var fn = (en ? 'DailyReport_' : '일일업무보고_') + (monthMode ? date.slice(0, 7) : date) + '.xlsx';
             XLSX.writeFile(wb, fn);
-            toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn), 'success');
+            toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn) + (filtered ? T(' — 화면 필터·찾기가 걸린 그대로', ' — with the current filters') : ''), 'success');
             return true;
         } catch (e) {
             toast('⚠️ ' + T('엑셀 출력 실패: ', 'Excel export failed: ') + e.message, 'error', 8000);
@@ -3986,6 +4010,7 @@
             people.forEach(function (p) { pushDoc(p, byKey[String(p.key || '').toLowerCase()]); });
         }
         var dash = '<span style="color:#ccc;">-</span>';
+        var zbLast = null, zbOn = true;
         var dayCfg = {
             empty: (F.who || F.proj || F.cat || F.q)
                 ? T('조건에 맞는 업무가 없습니다 — 필터 해제로 전부 볼 수 있습니다.', 'No task matches — use Clear to see all.')
@@ -3997,9 +4022,17 @@
                     esc(mine ? T('더블클릭하면 내 보고 쓰기가 열립니다 · 이름을 누르면 열람', 'Double-click to edit your report · click the name to view')
                              : T('더블클릭하거나 이름을 누르면 이 보고를 열람합니다(읽기 전용)', 'Double-click or click the name to view this report (read-only)')) + '"';
             },
-            rowClass: function (r) {
-                if (r.kind === 'none') return 'daily-none-row';
-                return r.rows.some(function (ri) { return gdNowD[ri] && gdNowD[ri]._알림; }) ? 'rp-on' : '';
+            rowClass: function (r, i) {
+                // 🦓 [2026-11-30 "제브라?"] 줄 색은 사람(월 보기는 날짜+사람) 단위로 번갈아 — 예전 하루 보기 표와 같다.
+                //    ⚠️ 이 페이지는 칸(td)을 흰색으로 칠해서(styles.css `#daily-report-page tbody > tr > td`) 엔진의 줄 색(ft-zebra-b)이
+                //       안 보인다 → 이 페이지 전용 `daily-zebra-b`(styles.css·js/21 두 곳에 이미 있다).
+                var gk = monthView ? r.date + '|' + r.key : r.key;
+                if (i === 0) { zbLast = null; zbOn = true; }
+                if (gk !== zbLast) { zbOn = !zbOn; zbLast = gk; }
+                r._zb = zbOn;   // 엑셀도 같은 줄 색
+                var cls = zbOn ? 'daily-zebra-b' : '';
+                if (r.kind === 'none') return (cls + ' daily-none-row').trim();
+                return (cls + (r.rows.some(function (ri) { return gdNowD[ri] && gdNowD[ri]._알림; }) ? ' rp-on' : '')).trim();
             },
             cols: [
                 { id: 'pin', label: '', w: '18px', align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
@@ -4059,7 +4092,11 @@
                     return '<span class="' + esc(dc) + '">' + (+dd.slice(5, 7)) + '/' + (+dd.slice(8, 10)) + ' (' + wd + ')</span>';
                 } });
         }
-        var dayTableHtml = window._ft.build(monthView ? 'daily-month' : 'daily-day', dayCfg, erows).html;
+        var dayBuilt = window._ft.build(monthView ? 'daily-month' : 'daily-day', dayCfg, erows);
+        var dayTableHtml = dayBuilt.html;
+        // 📊 [2026-11-30 "엑셀 출력도 표와 동일하게"] 엑셀이 **화면 표의 줄 그대로**(정렬·필터·찾기 포함) 쓰도록 남긴다
+        window._dailyTableSnap = { key: cacheKey, rows: dayBuilt.view || erows, byM: byM, roster: roster,
+                                   filtered: !!(F.who || F.proj || F.cat || F.q) };
 
         var written = people.filter(function (p) { return byKey[String(p.key || '').toLowerCase()]; }).length;
         // 🔍 헤더 🔍 버튼에 보일 개수 — 걸린 업무 수(사람 수가 아니라)
