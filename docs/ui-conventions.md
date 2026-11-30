@@ -577,6 +577,9 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
 - 🔲 **(2026-11-30) 표 위 줄 테두리** — 세 페이지 모두 같은 공용 함수(js/04a)라 서로는 같았다: 1px solid · 꺼짐 #cfd8e3 · 켜짐/강조 테마색 · ↺ 빨강 #eeb0ac · 📚 보관본 노랑(역할).
   다만 **꺼짐 #cfd8e3 은 고정 청회색이라 테마를 안 따라갔다**(웜그레이에서 혼자 푸르게) → 표 칸 선과 같은 `var(--ui-cell-line, #cfd8e3)`(js/04a `LN`, 팔레트 없으면 예전 값).
   실측: 웜그레이 #e0dedc · 파랑 테마로 잠깐 바꾸면 #d5dde6 으로 같이 바뀐다(프로젝트 목록·일일보고·Review 꺼진 칩·드롭다운·입력칸 전부). 켜짐·↺·보관본 색은 그대로.
+- 🎨 **(2026-11-30) 표 위 줄 버튼 바탕색** — 이미 한 벌: 꺼짐 흰색 · 켜진 칩 테마색 채움(흰 글자) · 고른 드롭다운·강조 버튼(적용·🔍) 테마 연한 색(`--ui-accent-bg`) · ↺ 연분홍 #fbe4e2(해제 역할).
+  어긋난 것 둘 → 고침: ① Review **📚 보관함 고르기** #fffbea/#e0c97a 가 바로 옆 **보관본 띠** #fff9db/#ffe066/#8f5a00 와 다른 노랑(같은 뜻) → 띠와 같은 세 색 ·
+  ② Review 묶음 **구분선**(1px 세로 막대 세 곳) 고정 #cfd8e3 → `var(--ui-cell-line)`(테두리와 같은 이유). ⚠️ 이 드롭다운은 `select.sel-ico-on` 이라 글자는 겹친 `.sel-ico-face` 가 그린다 — 색은 select 인라인 color 를 물려받는다(실측 #8f5a00).
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —
