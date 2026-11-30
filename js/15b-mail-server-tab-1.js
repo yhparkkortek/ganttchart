@@ -40,17 +40,32 @@ const MS_LAST_AUTO_FETCH_KEY   = 'ms_last_auto_fetch_at';
 //    registered 가 아니라 **project 표시만** 달린다(자동배치·보관함행 — 15c 분석 때 r.project 를 채운다), 그래서
 //    '등록 완료' 줄이기에 안 걸리고 본문 8,000자를 통째로 들고 예산(1.2MB)까지 찼다. 본문은 보관함 카드·NAS .eml 에 있다.
 //    → 처리 끝남 = registered **또는** project, 본문은 doneBodyMax 자, 예산도 줄인다(수치는 데이터).
-window.MS_QUEUE_SLIM_POLICY = window.MS_QUEUE_SLIM_POLICY || { maxItems: 300, doneBodyMax: 300, budgetKB: 500 };
+//    (같은 날 2차, 사용자 "메일 대기열도 더 줄여줘") 처리 끝난 건은 본문을 **두 번** 들고 있었다 — r.body 는 줄였지만
+//    r.mailRaw.body2000(원문 보기용, 최대 8,000자)이 통째로 남아 예산 500KB 를 그대로 채웠다 → 둘 다 줄이고 예산도 낮춘다.
+//    원문은 보관함 카드·프로젝트 행의 mailRaw·NAS .eml 에 있다(_mbFullBody). 검토 대기(처리 안 된) 건은 그대로 보존.
+window.MS_QUEUE_SLIM_POLICY = window.MS_QUEUE_SLIM_POLICY || { maxItems: 300, doneBodyMax: 300, budgetKB: 250 };
+window.MS_QUEUE_SAME_BODY = '=body';
+window._msQueueRestoreBody = function(list) {
+    (list || []).forEach(function(r) { if (r && r.mailRaw && r.mailRaw.body2000 === window.MS_QUEUE_SAME_BODY) r.mailRaw.body2000 = r.body || ''; });
+    return list;
+};
 window._msSlimQueue = function(list, opts) {
     opts = opts || {};
     const P = window.MS_QUEUE_SLIM_POLICY;
     const maxItems = opts.maxItems || P.maxItems, bodyMax = opts.bodyMax || P.doneBodyMax, budget = opts.budget || P.budgetKB * 1024;
     const isDone = function(r) { return !!(r && (r.registered || r.project)); };
+    const cut = function(t) { return (typeof t === 'string' && t.length > bodyMax) ? t.slice(0, bodyMax) + ' …(처리 끝난 메일 — 원문은 보관함 카드·.eml)' : t; };
     let out = (list || []).slice(0, maxItems).map(function(r) {
-        if (isDone(r) && typeof r.body === 'string' && r.body.length > bodyMax) {
-            return Object.assign({}, r, { body: r.body.slice(0, bodyMax) + ' …(처리 끝난 메일 — 원문은 보관함 카드·.eml)' });
+        const done = isDone(r);
+        const o = Object.assign({}, r);
+        if (done) o.body = cut(r.body);
+        const mr = r.mailRaw;
+        if (mr && typeof mr.body2000 === 'string' && mr.body2000) {
+            const raw = done ? cut(mr.body2000) : mr.body2000;
+            // 원문 보기용 사본이 본문과 같으면 저장 땐 한 번만 쓴다 — 불러올 때 _msQueueRestoreBody 가 다시 채운다
+            o.mailRaw = Object.assign({}, mr, { body2000: raw === o.body ? window.MS_QUEUE_SAME_BODY : raw });
         }
-        return r;
+        return o;
     });
     const sizes = out.map(function(r) { return JSON.stringify(r).length + 1; });
     let total = sizes.reduce(function(a, b) { return a + b; }, 2);
@@ -126,7 +141,7 @@ window._msLoadQueueFromStorage = function() {
     try {
         const raw = localStorage.getItem(MS_QUEUE_STORAGE_KEY);
         if (!raw) return;
-        const saved = JSON.parse(raw);
+        const saved = window._msQueueRestoreBody(JSON.parse(raw));
         if (Array.isArray(saved) && saved.length) {
             window._msResults = saved;
             // 🧹 옛 규칙으로 저장된 큰 큐를 열자마자 한 번 줄여 둔다(다음 저장을 기다리면 그 사이 다른 저장이 실패한다)
@@ -1237,7 +1252,7 @@ window._msHeadlessWriteBatch = async function (driveFileId, jobs, attempt) {
             });
             saveData.changeLogs.push({
                 time: new Date().toLocaleString('ko-KR'), userName: userName,
-                rowName: pos, colName: '행 조작', oldVal: '없음',
+                rowName: pos, colName: '행 조작', rowNameIsIndex: true, oldVal: '없음',
                 newVal: `메일 자동처리(커트라인)로 자동 배치: ${built.taskName}`
             });
             inserted++;
