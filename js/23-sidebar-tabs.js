@@ -577,3 +577,32 @@
         if (lastTab && document.getElementById('tab-' + lastTab)) window.switchTab(lastTab);
     } catch(e) {}
 })();
+
+// 🏷 [2026-11-30 사용자 요청 "사이드바 하단 위치에 VER 표시"] — 버전 이름은 데이터 한 줄(APP_VERSION),
+//    빌드 날짜는 손으로 안 적는다: js 를 고치면 늘 올리는 캐시버스터(?v=YYYYMMDD…) 중 가장 늦은 날짜가 곧
+//    "이 화면이 받은 코드가 언제 것인가"다(옛 탭·캐시 때문에 사람마다 다를 수 있어 문의받을 때 쓸모가 있다).
+window.APP_VERSION = window.APP_VERSION || 'Beta 1.0';
+window._appBuildDate = function () {
+    // ⚠️ 캐시버스터는 엄밀한 날짜가 아니다 — 같은 날 여러 번 올리며 뒷자리를 계속 늘려 '20261131…' 같은
+    //    없는 날짜가 섞인다(실측). 진짜 달력 날짜이고 오늘보다 늦지 않은 값만 센다.
+    var best = '', now = new Date(), today = '' + now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
+    document.querySelectorAll('script[src*="?v="]').forEach(function (el) {
+        var m = /[?&]v=(\d{8})/.exec(el.getAttribute('src') || '');
+        if (!m || m[1] <= best || m[1] > today) return;
+        var y = +m[1].slice(0, 4), mo = +m[1].slice(4, 6), d = +m[1].slice(6, 8), dt = new Date(y, mo - 1, d);
+        if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) best = m[1];
+    });
+    return best ? best.slice(0, 4) + '-' + best.slice(4, 6) + '-' + best.slice(6, 8) : '';
+};
+window._renderAppVersion = function () {
+    var el = document.getElementById('sb-ver');
+    if (!el) return;
+    var v = window.APP_VERSION, b = window._appBuildDate();
+    var en = window._currentLang === 'en';
+    var short = 'v' + String(v).replace(/^[^0-9]*/, '');
+    el.innerHTML = '<span class="sb-ver-long">VER ' + v + (b ? '<br>' + b : '') + '</span>'
+        + '<span class="sb-ver-short">' + short + '</span>';
+    el.title = (en ? 'Version ' : '버전 ') + v + (b ? (en ? ' · build ' : ' · 빌드 ') + b : '');
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window._renderAppVersion);
+else window._renderAppVersion();

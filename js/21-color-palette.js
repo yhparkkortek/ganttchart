@@ -287,6 +287,7 @@ window._cpApplyLive = function(hex, skipSave) {
         + '#app-sidebar .sb-item:hover { background: ' + genNav.hover + ' !important; }\n'
         + '#app-sidebar .sb-item.active { background: ' + genNav.active + ' !important; }\n'
         + '#app-sidebar .sb-toggle-btn { color: ' + genNav.text + ' !important; }\n'
+        + '#app-sidebar .sb-ver { color: ' + genNav.text + ' !important; }\n'
         + '#app-sidebar .sb-toggle-btn:hover { background: ' + genNav.hover + ' !important; }\n'
         + '.topbar-btn { color: ' + genNav.text + ' !important; }\n'
         + '.topbar-btn:hover { background: ' + genNav.hover + ' !important; }\n'

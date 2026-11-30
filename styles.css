@@ -939,6 +939,14 @@ select.sel-ico-on option { color: #333; }
 #app-sidebar .sb-item.sb-dragging { opacity: 0.4; cursor: grabbing; }
 #app-sidebar.collapsed { width: var(--sb-w-collapsed); }
 #app-sidebar.collapsed .sb-label { opacity: 0; max-width: 0; }
+/* 🏷 [2026-11-30] 사이드바 맨 아래 버전 표시(js/23 APP_VERSION) — 메뉴와 같은 색을 흐리게, 접히면 짧은 글자만 */
+#app-sidebar .sb-ver {
+    flex-shrink: 0; padding: 8px 0 10px; text-align: center; white-space: nowrap; overflow: hidden;
+    font-size: 11px; line-height: 1.35; color: #00636e; opacity: 0.6; cursor: default; user-select: text;
+}
+#app-sidebar .sb-ver .sb-ver-short { display: none; }
+#app-sidebar.collapsed .sb-ver .sb-ver-long { display: none; }
+#app-sidebar.collapsed .sb-ver .sb-ver-short { display: inline; }
 
 #app-main {
     margin-left: var(--sb-w-expanded);
