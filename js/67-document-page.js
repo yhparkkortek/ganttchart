@@ -95,11 +95,13 @@
             { title: '# 지원 해상도 (RESOLUTION SPEC)', kind: 'resolution' },
             {
                 title: '# 주요자재', kind: 'table',
-                columns: ['항목', '코드', '부품 명', '비고'],
+                // 📎 [2026-11-30 사용자 요청] 비고 왼쪽에 Attachment 열(모델명세서 F/W 표와 같은 칸 — NAS 저장·✕ 삭제)
+                columns: ['항목', '코드', '부품 명', 'Attachment', '비고'],
                 rows: MAT_ROWS.map(function (m) {
                     return { cells: [{ fixed: m.item },
                                      { key: m.item + '|코드',  from: 'mat:' + m.cat + ':pn' },
                                      { key: m.item + '|부품명', from: 'mat:' + m.cat + ':desc' },
+                                     { attach: 'att_mat_' + m.item },
                                      { key: m.item + '|비고' }] };
                 })
             },
@@ -186,11 +188,12 @@
                 },
                 {
                     title: '광학 측정 데이터', kind: 'table',
-                    columns: ['Items', 'DP_1', 'DP_2', '비고'],
+                    // 📎 [2026-11-30 사용자 요청] 비고 왼쪽에 Attachment 열
+                    columns: ['Items', 'DP_1', 'DP_2', 'Attachment', '비고'],
                     rows: [
-                        { cells: [{ fixed: 'White Color x' }, { key: 'opt|x1' }, { key: 'opt|x2' }, { key: 'opt|xn' }] },
-                        { cells: [{ fixed: 'White Color y' }, { key: 'opt|y1' }, { key: 'opt|y2' }, { key: 'opt|yn' }] },
-                        { cells: [{ fixed: 'Luminance Lv' }, { key: 'opt|lv1' }, { key: 'opt|lv2' }, { key: 'opt|lvn' }] }
+                        { cells: [{ fixed: 'White Color x' }, { key: 'opt|x1' }, { key: 'opt|x2' }, { attach: 'att_opt_x' }, { key: 'opt|xn' }] },
+                        { cells: [{ fixed: 'White Color y' }, { key: 'opt|y1' }, { key: 'opt|y2' }, { attach: 'att_opt_y' }, { key: 'opt|yn' }] },
+                        { cells: [{ fixed: 'Luminance Lv' }, { key: 'opt|lv1' }, { key: 'opt|lv2' }, { attach: 'att_opt_lv' }, { key: 'opt|lvn' }] }
                     ]
                 },
                 // 🔬 [2026-11-12 요청] "Gamma tuning 로그로 샘플 광학 측정 이력을 남기고 싶다" —
