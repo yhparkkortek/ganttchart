@@ -25,7 +25,7 @@ f.onload = async function () {
     var bar = chip && chip.parentNode;
     chk(!!chip && !!bar && bar.querySelectorAll('.modal-taskbar-chip').length >= 2, '하단 바에 일일 업무보고 칩이 있다(다른 고정 칩과 같은 줄)');
     chk(!!chip && /일일 업무보고/.test(chip.textContent) && !chip.querySelector('.ti-x'), '이름은 "일일 업무보고", 닫기 ✕ 는 없다(늘 있다)');
-    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 4, '다른 고정 칩 뒤에 붙는다(그 뒤는 열람·명단·알림 확인 칩)');
+    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 5, '다른 고정 칩 뒤에 붙는다(그 뒤는 열람·명단·알림 확인·엑셀 출력 칩)');
     var shown = function () { var m = D.getElementById('daily-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var arrowUp = function () { return !!chip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
     chk(!shown() && arrowUp(), '처음엔 창이 닫혀 있고 칩은 ▲(누르면 열림)');
@@ -88,6 +88,19 @@ f.onload = async function () {
     chk(!nshown() && nUp() && bar.querySelectorAll('.modal-taskbar-chip').length === chips3, '알림 확인 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
     nchip.click(); await sleep(800); nchip.click(); await sleep(400);
     chk(!nshown() && nUp(), '다시 누르면 닫힌다(알림 확인)');
+    // 📊 엑셀 출력 칩 — 헤더 '엑셀 출력' 단추와 같은 여닫기
+    var xchip = D.getElementById('mtl-daily-xlsx');
+    var xshown = function () { var m = D.getElementById('daily-xlsx-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
+    var xUp = function () { return !!xchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
+    chk(!!xchip && xchip.parentNode === bar && /엑셀 출력/.test(xchip.textContent) && !xchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(xchip) === [].slice.call(bar.children).indexOf(nchip) + 1, '하단 바에 엑셀 출력 칩(알림 확인 칩 바로 뒤, ✕ 없음)');
+    xchip.click(); await sleep(900);
+    chk(xshown() && !xUp(), '누르면 엑셀 출력 창이 열린다(칩 ▼)');
+    var xmin = D.querySelector('#daily-xlsx-drag .modal-min-btn');
+    var chips4 = bar.querySelectorAll('.modal-taskbar-chip').length;
+    xmin && xmin.click(); await sleep(400);
+    chk(!xshown() && xUp() && bar.querySelectorAll('.modal-taskbar-chip').length === chips4, '엑셀 출력 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
+    xchip.click(); await sleep(800); xchip.click(); await sleep(400);
+    chk(!xshown() && xUp(), '다시 누르면 닫힌다(엑셀 출력)');
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');
