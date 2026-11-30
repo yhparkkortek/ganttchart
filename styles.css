@@ -3131,3 +3131,23 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #task-inbox-modal span[onclick*="inboxMultiToggleAll"] { border-color: var(--modal-hdr-line) !important; color: var(--modal-hdr-text) !important; }
 /* 업무 끼워 넣을 자리 고르기 — 회색 선·검정 글자 → 팔레트 선·#333 */
 #task-inbox-modal select { border-color: var(--ui-cell-line, #ced4da) !important; color: #333; border-radius: 6px !important; }
+
+/* ✏️ [2026-11-30 "요약 모달 UI 통일"] AI 요약 프롬프트 편집 창 묶음 — 편집(#ai-summary-prompt-box) · 변경 이력(#ps-prompt-log-box) ·
+   개선 요청(#ps-improve-comment-box) · 개선 제안(#ps-improve-box). 인라인 고정 회색·파랑회색을 이 창들 안에서만 팔레트로 읽는다. */
+#ai-summary-prompt-notice { background: var(--ui-head-tint, #eef3f8) !important; color: #555 !important; }
+:is(#ai-summary-prompt-textarea, #ai-summary-save-memo, #ps-improve-comment-input, #ps-improve-prompt-textarea, #ps-improve-analysis-text, #ps-improve-diff-view) { border-color: var(--ui-cell-line, #ced4da) !important; }
+#ps-improve-comment-input { color: #333; font-size: 12.5px !important; }
+#ps-improve-analysis-text { background: var(--ui-head-tint, #f8f9fb) !important; }
+:is(#ai-summary-prompt-box, #ps-prompt-log-box, #ps-improve-box) > div:last-child { border-top-color: var(--ui-cell-line, #eee) !important; }
+#ai-summary-history-btn { font-size: 12px !important; }   /* 머리 버튼 글자 12px(다른 모달 머리 버튼과 같다) */
+/* 기본값으로 초기화 = 초기화 역할(빨강) — 전엔 초록 · 일괄개선(주황, 역할 없음) → 주 동작 팔레트 */
+#ai-summary-reset-btn { background: #fbe4e2 !important; color: #b1432f !important; border-color: #eeb0ac !important; }
+#ai-summary-reset-btn:hover { background: #f5c2bd !important; }
+#ai-summary-batch-improve-btn { background: var(--modal-hdr-bg) !important; color: var(--modal-hdr-text) !important; border-color: var(--modal-hdr-line) !important; }
+#ai-summary-batch-improve-btn:hover { background: var(--modal-hdr-line) !important; }
+/* 아래 동작 버튼 34px · 12.5px 한 벌(35·39px · 12·13px 로 갈려 있었다). 요청(초록=확인)·취소(회색)·삭제(빨강) 역할색은 그대로 */
+:is(#ai-summary-prompt-box, #ps-prompt-log-box, #ps-improve-box) > div:last-child button,
+#ps-improve-comment-box button[onclick*="submitPsImproveComment"],
+#ps-improve-comment-box button[onclick*="ps-improve-comment-modal"]:not([style*="modal-icon"]) {
+    height: 34px; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12.5px !important;
+}
