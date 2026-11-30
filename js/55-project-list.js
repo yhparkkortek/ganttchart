@@ -1184,7 +1184,7 @@
             }).join('');
         }
         var rs = document.getElementById('pl-btn-reset');
-        if (rs) rs.style.cssText = window._uiBtnStyle('danger') + ' margin:0;';
+        if (rs) rs.style.cssText = window._uiBtnStyle('danger', true) + ' margin:0;';   // ↺ 아이콘만 — 폭 28px 한 벌
         var fb = document.getElementById('pl-filter-box');
         if (fb) {
             fb.innerHTML = window.PL_FILTER_KEYS.map(function (k) {

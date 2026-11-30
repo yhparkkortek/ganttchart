@@ -236,10 +236,11 @@ ${mailText}`;
                _UI_BOX + ' padding:0 9px; line-height:20px; font-weight:bold; cursor:pointer; white-space:nowrap;';
     };
     /** 동작 버튼(엑셀·새로 생성·🔍·↺). kind: 'danger'(해제·초기화) | 'accent'(검색) | 기본. */
-    window._uiBtnStyle = function (kind) {
+    //  📐 [2026-11-30 "표 위 칩 크기 통일"] iconOnly — 아이콘·기호만인 버튼(🔍·↺)은 폭 28px 한 벌(전엔 글자 폭대로 🔍 32.1 · ↺ 28.6px).
+    window._uiBtnStyle = function (kind, iconOnly) {
         var k = { danger: ['#eeb0ac', '#fbe4e2', '#b1432f'], accent: [ACC_LN, ACC_BG, ACC] }[kind] || [LN, '#fff', ACC];
         return 'border:1px solid ' + k[0] + '; background:' + k[1] + '; color:' + k[2] + ';' +
-               _UI_BOX + ' padding:0 9px; line-height:20px; cursor:pointer; white-space:nowrap;';
+               _UI_BOX + (iconOnly ? ' width:28px; padding:0; text-align:center;' : ' padding:0 9px;') + ' line-height:20px; cursor:pointer; white-space:nowrap;';
     };
     window._uiSelectStyle = function (active) {
         // 🎨 [2026-11-26 "필터 통일"] 글자색을 적는다 — 없으면 브라우저 기본 #000 이고 Daily 만 #50616f 를 따로 줬다

@@ -636,6 +636,10 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
   Review 기간설정·회의 브리핑·행 목록은 `.eico`, 일일보고 기간설정·Review 크게는 `.mbtn-ico`, 아이콘만인 🔍 는 `.eico` 여백 때문에 1px 치우쳤다.
   → `_icoPaintAll`(js/19)도 **버튼 맨 앞 이모지면** `.mbtn-ico`(아이콘만이면 `.mbtn-ico-only`)로 — 글 가운데 이모지는 그대로 `.eico`. 실측: 두 순서(전체 먼저·버튼 먼저) 모두 앞 9·뒤 4px, 🔍 좌우차 0.
   ⚠️ 칠하기는 다음 프레임(rAF)에 돈다 — 브라우저 창이 숨어 있으면 안 돌아 이모지가 그대로 보인다(잴 땐 `_icoPaintAll(root)` 를 직접 불러 확인).
+- 📐 **(2026-11-30) 표 위 줄 칩 크기 재측정** — 높이는 칩·버튼·드롭다운·입력칸·날짜칸 전부 22px · 폭은 글자대로(안쪽 9px, 드롭다운 최대 150px·보관함 180px) — 한 벌이었다.
+  어긋난 것 하나 → 고침: **아이콘·기호만인 버튼 폭** — 🔍 32.1px · ↺ 28.6px 로 글자 폭에 따라 달랐다 → `_uiBtnStyle(kind, true)`(js/04a, 둘째 인자 iconOnly)가 **28px 고정·여백 0·가운데**.
+  쓰는 곳 8: 프로젝트 목록 ↺ · 일일보고 필터 ↺ · 쓰기 창 🔍·↺ · Review 기간 줄 🔍·↺ · AI 표 줄 ↺ · 근거 사실 표 ↺(js/79). JIRA '↺ 전체 해제' 처럼 글자가 붙은 버튼은 그대로(글자 폭).
+  실측(1600px): 여섯 곳 모두 28×22, 🔍 아이콘 좌우 차 0. 새 아이콘만 버튼은 `_uiBtnStyle(kind, true)` 로.
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —
