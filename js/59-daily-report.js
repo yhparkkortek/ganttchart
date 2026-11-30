@@ -1701,10 +1701,11 @@
       '<input id="daily-manual" placeholder="' + esc(T('직접 추가 — 업무명', 'Add manually — task name')) + '" style="flex:1; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 8px; border:1px solid #ddd; border-radius:5px; font-size:12px;" onkeydown="if(event.key===\'Enter\'){window._dailyAddManual();}">' +
       '<button onclick="window._dailyAddManual()" style="height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer;">+ ' + esc(T('추가', 'Add')) + '</button>' +
     '</div>' +
-    // 🗜 [2026-11-30 사용자 요청 "1행으로 / 공간 활용도 높게"] '간트에서 불러오기' 표 위를 **한 줄**로 — 이름표 · 기간 칩 · 업무 검색 · 🔍 ↺ (여기까지 정적: 타이핑이 안 날아간다)
+    // 🗜 [2026-11-30 사용자 요청 "한 줄 띄고" — 두 줄: ① 간트에서 불러오기 | 기간 칩 | 업무 검색 🔍 ↺ ② 완료 숨김 · ≈ 비슷 · 훑는 중 · 열 필터 · 건수(#daily-cand-bar 가 한 줄을 다 쓴다)] 예전 '한 줄' — 이름표 · 기간 칩 · 업무 검색 · 🔍 ↺ (여기까지 정적: 타이핑이 안 날아간다)
     //    + #daily-cand-bar(배경 훑기가 다시 그리는 부분: 완료 숨김 · 🔗≈ 칩 · 훑는 중 안내 · 열 필터 · 건수). 폭이 모자라면 줄이 넘어간다(flex-wrap).
     '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
       '<span style="font-size:11px; color:#888; white-space:nowrap; margin-right:2px;">' + esc(T('간트에서 불러오기', 'From Gantt')) + '</span>' +
+      '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 4px;"></span>' +   // | 구분선(사용자 요청 줄 모양: 간트에서 불러오기 | 기간 | 검색)
       // 💊 [2026-11-23 사용자 요청] 드롭다운 → AI 요약과 같은 칩 줄(전일·금일·전주·금주·기간설정). 칩·입력칸·버튼은 공용 22px 한 벌(js/04a) + 사이 4px
       [['yesterday', '어제', 'Yesterday'], ['today', '오늘', 'Today'], ['lastweek', '지난주', 'Last week'], ['week', '이번주', 'This week'], ['range', '📅 기간설정', '📅 Range']].map(function (m) {
           return '<button onclick="window._dailySetCandPeriodMode(\'' + m[0] + '\')" style="' + uiPill(_candPeriod.mode === m[0]) + '">' + esc(T(m[1], m[2])) + '</button>';
@@ -1721,7 +1722,7 @@
       '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="' + window._uiBtnStyle('accent', true) + '">🔍</button>' +
       // 🐛 [2026-11-30] ↺ 는 늘 그려 두고 검색어 유무로 보이기만 바꾼다(syncCandReset)
       '<button id="daily-cand-search-reset" onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 초기화', 'Reset search')) + '" style="' + window._uiBtnStyle('danger', true) + (_candQuery ? '' : ' display:none;') + '">↺</button>' +
-      '<div id="daily-cand-bar" style="flex:1 1 300px; min-width:0;"></div>' +
+      '<div id="daily-cand-bar" style="flex:1 1 100%; min-width:0; margin-top:2px;"></div>' +
     '</div>' +
     '</div>' +
     // 🔧 [2026-11-11 요청] 간트 업무 후보 목록은 **모달을 키운 만큼 같이 커진다** — 위아래는
