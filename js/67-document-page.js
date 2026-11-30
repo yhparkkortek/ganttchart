@@ -4499,6 +4499,18 @@
         _markDirty(); window._docRender();
         _toast('🔗 ' + _t('같은 파일을 이 칸에서도 씁니다 — 보일 쪽은 이 칸에서 따로 고르세요.', 'Linked — pick pages for this section.'), 'success');
     };
+    // 🔢 쪽 하나 켜고 끄기 — 지금 고른 쪽들에 더하거나 뺀다(하나도 안 남으면 그대로 둔다).
+    window._docPhotoPageToggle = function (id, key, idx, pg) {
+        var a = (_docData(id).att[key] || [])[idx];
+        if (!a) return;
+        var n = _pmPages[_pmPrevKey(a)] || pg;
+        var sel = _pmParsePages(a.pages, n);
+        var at = sel.indexOf(pg);
+        if (at >= 0) { if (sel.length === 1) return; sel.splice(at, 1); }
+        else sel.push(pg);
+        sel.sort(function (x, y) { return x - y; });
+        window._docPhotoPagesSet(id, key, idx, sel.length === n && n > 1 ? '전부' : sel.join(','));
+    };
     // 이미 다른 곳(화면 그리기)에서 읽는/그리는 중이면 끝날 때까지 기다린다(최대 20초)
     var _pmWaitIdle = async function (key) {
         for (var t = 0; t < 200 && _pmPrevBusy[key]; t++) await new Promise(function (r) { setTimeout(r, 100); });
@@ -5859,9 +5871,16 @@
                                    + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + pmN + _t('쪽', '')) + '</span>';
                                 var pmQuick = [['1', '1'], [_t('전부', 'All'), '전부']];
                                 for (var q = 2; q <= Math.min(pmN, 5); q++) pmQuick.splice(q - 1, 0, [String(q), String(q)]);
+                                // 🔢 [2026-11-30] 쪽 번호 버튼은 **켜고 끄기**(여러 개) — 1·3 또는 2·4 처럼. '전부'만 한 번에 바꾼다.
+                                var pmSel = _pmParsePages(a.pages, pmN);
+                                var pmAll = pmSel.length === pmN;
                                 pmQuick.forEach(function (qq) {
-                                    var on = (_pmParsePages(a.pages, pmN).join(',') === _pmParsePages(qq[1], pmN).join(','));
-                                    h += '<button type="button" onclick="window._docPhotoPagesSet(' + pmArgs + ',\'' + _esc(qq[1]) + '\')"'
+                                    var isAll = qq[1] === '전부';
+                                    var on = isAll ? pmAll : pmSel.indexOf(+qq[1]) >= 0;
+                                    h += '<button type="button" onclick="'
+                                       + (isAll ? 'window._docPhotoPagesSet(' + pmArgs + ',\'전부\')'
+                                                : 'window._docPhotoPageToggle(' + pmArgs + ',' + (+qq[1]) + ')') + '"'
+                                       + ' title="' + _esc(isAll ? _t('모든 쪽', 'All pages') : _t('누를 때마다 이 쪽을 켜고 끕니다(여러 쪽 고르기)', 'Toggle this page')) + '"'
                                        + ' style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + _esc(qq[0]) + '</button>';
                                 });
                                 h += '</div>';
