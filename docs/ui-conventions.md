@@ -613,6 +613,9 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
   어긋난 것 하나 → 고침: **글꼴**. `<button>`·`<select>`·`<input>` 은 글꼴을 안 물려받아 **Arial** 로 나왔고(일일보고·Review 칩·드롭다운·입력칸), 프로젝트 목록 열 묶음 칩만 `<span>` 이라 **맑은 고딕**이었다
   — 숫자·영문 모양이 칩마다 달랐다('한 일 8'·'PROTO'). → 공용 `_UI_BOX`(js/04a)에 `font-family:inherit`, 네 함수(`_uiPillStyle`/`_uiBtnStyle`/`_uiSelectStyle`/`_uiInputStyle`) 전부 따라온다.
   실측: 프로젝트 목록·일일보고 쓰기 창·Review 의 22px 칩·버튼·드롭다운·입력칸 전부 맑은 고딕, Review 기간 줄 높이 그대로(48px, 원래 두 줄). 📚 보관본 띠는 누르는 칩이 아닌 표시라 커서·줄 높이가 다른 게 맞다.
+- 🎨 **(2026-11-30) 표 위 줄 칩 색 재측정 — 고칠 것 없음.** 꺼짐 = 흰 바탕 · 테마 칸 선 테두리 · 테마색 글자(아이콘도 같은 색) / 켜짐 = 테마색 채움 · 흰 글자(아이콘도 흰색).
+  역할색 칩(Review 분류 한 일·할 일·막힌 일·결정·요청)은 꺼짐 = 연한 역할 바탕 + 역할색 테두리·글자, 켜짐 = 역할색 채움 + 흰 글자 — 값은 간트 상태 칩 `GANTT_STATUS_COLORS` 와 같다.
+  프로젝트 목록 열 묶음·일일보고 쓰기 창(일 종류·기간·완료 숨김·묶음)·Review(기간·보기 전환·분류) 실측 전부 이 짝, 파랑 테마로 잠깐 바꾸면 같이 바뀐다(#004280 / 칸 선 #d5dee6).
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —
