@@ -696,6 +696,9 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
 - 💬 **(2026-11-30) 표 위 줄 입력칸 안내 글(placeholder) 재측정 — 고칠 것 없음.** 표 위 줄 글 입력칸은 둘(일일보고 쓰기 창 `#daily-cand-search` · Review `#ps-q`)이고 둘 다 같은 일을 해서 **같은 말** —
   '업무 검색' / 'Search tasks'(같은 `T()` 짝). 색은 둘 다 브라우저 기본 #757575(따로 칠한 곳 없음 — 앱 전체 `::placeholder` 규칙은 Document 작성 보기 하나뿐). 날짜칸은 안내 글 없이 날짜가 채워져 있다.
   쓰기 창 '직접 추가 — 업무명' 칸은 표 위 줄이 아니라 담은 업무 입력 줄이라 대상 밖.
+- 🔲 **(2026-11-30) 표 위 줄 입력칸 테두리 재측정 — 고칠 것 없음.** 평소: 여섯 칸 전부(일일보고 쓰기 창 날짜 둘·업무 검색 / Review 날짜 둘·업무 검색) **1px 실선 · 네 변 같은 색 테마 칸 선 #e0dedc · 둥글기 11px**(`_uiInputStyle`).
+  포커스: 앱 전체 규칙(styles.css 맨 위 — 테마 연한 선 2px `outline`, `!important`) 하나가 걸린다 — 이 칸들은 빼는 목록(간트 칸 편집기·Customer SPEC 열 이름)에 없고 인라인 `outline:none` 도 없다(코드로 확인).
+  ⚠️ 포커스 모양은 이번엔 **화면으로 못 쟀다** — 브라우저 창이 숨어 있으면 `:focus` 가 안 걸린다(`document.hasFocus()` false).
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —
