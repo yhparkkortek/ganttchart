@@ -1125,6 +1125,7 @@ const ADDR_KO_TITLE_WORDS = [
 const ADDR_EN_TITLE_WORDS = ['mr','mrs','ms','miss','dr','prof','manager','director','leader','president','vp','ceo','cto','coo'];
 
 // 이름 뒤(또는 앞)에 붙은 흔한 직함/존칭을 반복적으로 떼어낸 결과를 돌려줌 (원본과 다를 때만 폴백 매칭에 사용)
+const _ADDR_EN_TITLE_RE = Object.create(null);
 window._addrStripTitleSuffix = function(name) {
     let n = String(name || '').trim();
     let changed = true;
@@ -1139,8 +1140,9 @@ window._addrStripTitleSuffix = function(name) {
         for (const t of ADDR_EN_TITLE_WORDS) {
             // ⚠️ [2026-11-25] 낱말 경계 필수 — 예전엔 경계 없이 떼어 "Adams"→"Ada"(ms), "Drew"→"ew"(dr)처럼
             //    이름 글자를 먹었고, 그 잘린 이름이 주소록의 다른 사람과 맞으면 그 사람에게 알람이 갔다.
-            const reSuf = new RegExp('(?:[.,]\\s*|\\s+)' + t + '\\.?$', 'i');
-            const rePre = new RegExp('^' + t + '(?:\\.\\s*|\\s+)', 'i');
+            // ⚡ [2026-11-30] 정규식은 낱말마다 한 번만 만든다(부를 때마다 28개를 새로 만들었다 — 6분에 3만 번)
+            const re = _ADDR_EN_TITLE_RE[t] || (_ADDR_EN_TITLE_RE[t] = { suf: new RegExp('(?:[.,]\\s*|\\s+)' + t + '\\.?$', 'i'), pre: new RegExp('^' + t + '(?:\\.\\s*|\\s+)', 'i') });
+            const reSuf = re.suf, rePre = re.pre;
             if (reSuf.test(n)) { n = n.replace(reSuf, '').trim(); break; }
             if (rePre.test(n)) { n = n.replace(rePre, '').trim(); break; }
         }
@@ -1164,14 +1166,30 @@ window._addrSplitNames = function(str) {
 
 // 💡 이름으로 주소록에서 사람 찾기 — 한글 이름으로 먼저 찾고, 없으면 영문 이름으로 폴백.
 //    정확히 일치하는 게 없으면 직함/존칭을 뗀 이름으로 한 번 더 시도.
+// ⚡ [2026-11-30 시작 측정] 이름마다 주소록 전체를 두 번씩 훑었다 — Project Review 가 다른 프로젝트 사실을 모을 때
+//    6분에 24,540번 · 합 23.6초(한 번에 ~1ms). 이름 → 사람 색인을 **동기 실행 한 덩어리 안에서만** 재사용한다
+//    (마이크로태스크 끝에 버림 — 주소록을 고치면 다음 호출은 새로 만든다). 규칙은 그대로: 한글 이름 정확히 → 영문 이름(대소문자 무시),
+//    같은 이름이 여럿이면 **앞의 사람**(예전 find 와 같다).
+let _afbIx = null;
+function _afbIndex(book) {
+    if (_afbIx && _afbIx.book === book && _afbIx.len === book.length) return _afbIx;
+    const ix = { book: book, len: book.length, name: new Map(), en: new Map() };
+    for (let i = 0; i < book.length; i++) {
+        const p = book[i];
+        if (p && p.name) { const k = p.name.trim(); if (!ix.name.has(k)) ix.name.set(k, p); }
+        if (p && p.nameEn) { const k = p.nameEn.trim().toLowerCase(); if (!ix.en.has(k)) ix.en.set(k, p); }
+    }
+    _afbIx = ix;
+    Promise.resolve().then(function() { _afbIx = null; });
+    return ix;
+}
 window._addrFindByName = function(name) {
     if (!name) return null;
     const addressBook = (window.tabData || {}).addressBook || [];
     const tryExact = function(n) {
         if (!n) return null;
-        let found = addressBook.find(p => p.name && p.name.trim() === n);
-        if (!found) found = addressBook.find(p => p.nameEn && p.nameEn.trim().toLowerCase() === n.toLowerCase());
-        return found || null;
+        const ix = _afbIndex(addressBook);
+        return ix.name.get(n) || ix.en.get(n.toLowerCase()) || null;
     };
     const trimmed = String(name).trim();
     let found = tryExact(trimmed);
