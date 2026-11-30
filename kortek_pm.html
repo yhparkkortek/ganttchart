@@ -1152,14 +1152,7 @@
                  보여 헷갈린다는 신고로 하나로 합쳤다. -->
             <!-- 💡 [2026-08-30 삭제] "🔤 이름순"/"🏢 부서순" 버튼 — 표 헤더 클릭 정렬(sortAddressByHeader)로
                  대체되어 더 이상 필요 없어짐(모든 열을 클릭 정렬 가능하고 오름차순/내림차순도 토글됨). -->
-            <div style="position:relative; display:inline-flex; align-items:center;">
-                <input id="addr-search-input" type="text" placeholder="🔍 검색 (이름/부서/직함/이메일/전화 등)" data-i18n-placeholder="addr-search" oninput="window.filterAddressRows(this.value)"
-                    style="width:220px; height:31px; padding:0 28px 0 10px; border:1px solid #ccc; border-radius:16px; font-size:12px; box-sizing:border-box;">
-                <span id="addr-search-clear" onclick="document.getElementById('addr-search-input').value=''; window.filterAddressRows('');"
-                    style="display:none; position:absolute; right:8px; cursor:pointer; color:#999; font-size:13px;">✕</span>
-            </div>
-            <button type="button" class="search-mode-btn" data-for="addr-search-input" onclick="event.stopPropagation(); window._searchToggleMode()" style="height:31px; box-sizing:border-box; padding:0 9px; min-width:44px; border:1px solid #cfd8e3; border-radius:16px; background:#fff; color:var(--ui-accent,#00707d); font-size:12px; font-weight:bold; cursor:pointer; margin-left:4px;">AND</button>
-            <span id="addr-search-count" style="font-size:12px; color:#888;"></span>
+            <!-- 🔍 [2026-11-30 "헤더 검색 통일"] 검색칸·AND/OR·개수는 다른 페이지와 같은 헤더 🔍 검색 버튼(js/22b `_hdrFindWidget`)으로 — js/22f 가 붙인다 -->
             <!-- 💡 [2026-08-31 버그 수정] 다른 탭들은 이 빈 .btn-group(margin-left:auto)으로 인쇄 버튼을
                  헤더 박스 맨 오른쪽에 고정시키는데, Address 탭에만 이게 빠져 있어서 인쇄 버튼이 검색창
                  바로 옆에 붙어 있었다 — 다른 페이지와 동일하게 오른쪽 끝으로 이동. -->
@@ -1214,14 +1207,7 @@
             <select id="pl-team" onchange="window.plSwitchTeam(this.value)"
                 style="margin-left:10px; height:31px; box-sizing:border-box; padding:0 8px; border:1px solid #a3d9e0; border-radius:6px; font-size:12px; font-weight:bold; color:#00707d; background:#fff; cursor:pointer;"></select>
             <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 10px;"></span>
-            <input id="pl-search" type="text" oninput="window.plSearch(this.value)"
-                onkeydown="if(event.key==='Enter'){event.preventDefault();window.plSearchNow();}"
-                style="width:170px; height:31px; padding:0 10px; border:1px solid #ccc; border-radius:16px; font-size:12px; box-sizing:border-box; margin-right:4px;">
-            <!-- 🔍 [2026-11-25] AND/OR 전환(js/04a, 앱 전체 한 값) -->
-            <button type="button" class="search-mode-btn" data-for="pl-search" data-run="plSearchNow" onclick="event.stopPropagation(); window._searchToggleMode()" style="height:31px; box-sizing:border-box; padding:0 9px; min-width:44px; border:1px solid #cfd8e3; border-radius:16px; background:#fff; color:var(--ui-accent,#00707d); font-size:12px; font-weight:bold; cursor:pointer; margin-right:4px;">AND</button>
-            <button id="pl-btn-search" class="concept-add-row-btn" onclick="window.plSearchNow()"
-                style="margin:0 6px 0 0; height:31px; box-sizing:border-box; padding:0 12px; display:inline-flex; align-items:center; border:none; border-radius:6px; white-space:nowrap; font-size:13px;">🔍</button>
-            <span id="pl-count" style="font-size:12px; color:#888; margin-right:8px;"></span>
+            <!-- 🔍 [2026-11-30 "헤더 검색 통일"] 검색칸·AND/OR·개수는 다른 페이지와 같은 헤더 🔍 검색 버튼(js/22b `_hdrFindWidget`)으로 — js/55 가 붙인다(Enter 로 검색) -->
             <div class="btn-group" style="margin-left:auto;">
                 <button id="pl-btn-check" class="concept-add-row-btn" onclick="window.plCheckAgainstProjects && window.plCheckAgainstProjects()" style="margin:0 4px 0 0; padding:6px 12px; border:none; border-radius:6px; font-size:13px; white-space:nowrap;"></button>
                 <button id="pl-btn-export" class="concept-add-row-btn" onclick="window.plExportExcel()" style="margin:0 4px 0 0; padding:6px 12px; border:none; border-radius:6px; font-size:13px; white-space:nowrap;"></button>
@@ -2734,11 +2720,11 @@
 
 <!-- 22-tabs-summary-mctable.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
 <script src="js/22a-summary-mctable-parse.js?v=2026112596"></script>
-<script src="js/22b-summary-mctable-core1.js?v=2026113030e"></script>
+<script src="js/22b-summary-mctable-core1.js?v=2026113031a"></script>
 <script src="js/22c-summary-mctable-core2.js?v=2026112701x"></script>
 <script src="js/22d-summary-mctable-core3.js?v=2026112801"></script>
 <script src="js/22e-summary-mctable-core4.js?v=2026112735"></script>
-<script src="js/22f-address-book.js?v=2026112811"></script>
+<script src="js/22f-address-book.js?v=2026113031a"></script>
 <script src="js/22g-name-autocomplete.js?v=2026112699q"></script>
 <script src="js/22h-brief-mc-common-1.js?v=2026112701"></script>
 <script src="js/22i-brief-mc-common-2.js?v=2026112891"></script>
@@ -2788,7 +2774,7 @@
     <script src="js/53-page-nas.js?v=20261124a4a"></script>
     <script src="js/52-approval-doctypes.js?v=2026112531"></script>
     <script src="js/54-mail-body-store.js?v=20261124a4"></script>
-    <script src="js/55-project-list.js?v=2026113006"></script>
+    <script src="js/55-project-list.js?v=2026113031a"></script>
     <!-- 🔍 BOM 에서 특정 부품 찾기(패널·터치…) — 사내 자점그룹표 R100 기반 -->
     <script src="js/56-bom-part-lookup.js?v=2026112531"></script>
     <!-- 🔀 저장소 어댑터(Drive ↔ 사내 NAS). 플래그 OFF 기본 — 아무것도 감싸지 않는다 -->

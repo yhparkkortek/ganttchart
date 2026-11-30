@@ -1521,7 +1521,7 @@ window._hdrFindWidget = function (o) {
         + '<div class="hdr-find-pop" style="display:none; position:fixed; z-index:9000; background:#fff; border:1px solid #cfe3e5; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.15); padding:6px; gap:4px; align-items:center; white-space:nowrap;">'
         +   '<input id="' + o.inputId + '" type="search" autocomplete="off" style="width:' + (o.width || 230) + 'px; height:28px; box-sizing:border-box; padding:0 10px; border:1px solid #ccc; border-radius:14px; font-size:12px; outline:none;">'
         // 🔍 [2026-11-25] AND/OR 전환(js/04a, 앱 전체 한 값) — 바꾸면 이 칸의 검색이 다시 돈다
-        +   window._searchModeBtnHtml(o.inputId, navBtn + ' font-weight:bold; min-width:42px;')
+        +   window._searchModeBtnHtml(o.inputId, navBtn + ' font-weight:bold; min-width:42px;', o.run)
         // 📅 [2026-11-25] 달력으로 날짜·기간 골라 찾기(js/04a) — 글에 적힌 날짜와 겹치는 줄이 걸린다.
         //    날짜가 있는 페이지만 `dates:true` 로 켠다(사용자 요청 — BOM·M.C 처럼 날짜가 없는 곳엔 안 단다)
         +   ((o.dates && window._searchCalBtnsHtml) ? window._searchCalBtnsHtml(o.inputId, navBtn) : '')

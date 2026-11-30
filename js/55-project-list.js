@@ -4113,6 +4113,22 @@
         });
     };
 
+    // 🔍 [2026-11-30 사용자 요청 "프로젝트 목록·주소록 헤더 검색도 같게"] 헤더에 박혀 있던 검색칸·[🔍 지금 검색] 대신 다른 페이지와
+    //    같은 헤더 🔍 검색 버튼(js/22b `_hdrFindWidget`) — 오른쪽 버튼 묶음 맨 앞. 입력칸·개수 id(pl-search·pl-count)는 그대로.
+    //    ⚠️ 타이핑만으론 그리지 않는다(2026-11-11 실측 112ms/회) — Enter 로 검색, AND/OR 전환도 plSearchNow 로.
+    (function () {
+        var hdr = document.getElementById('pl-header-box');
+        if (!hdr || !window._hdrFindWidget || document.getElementById('pl-search')) return;
+        var w = window._hdrFindWidget({ inputId: 'pl-search', countId: 'pl-count', run: 'plSearchNow',
+            ko: '🔍 검색 — 모든 칸 · 여러 낱말 (Enter)', en: '🔍 Search all cells — several words OK (Enter)',
+            inputTitle: _t('여러 낱말 가능 — Enter 를 누르면 검색합니다', 'Several words OK — press Enter to search') });
+        w.input.addEventListener('input', function () { window.plSearch(w.input.value); });
+        w.input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); window.plSearchNow(); }
+            else if (e.key === 'Escape' && w.input.value) { w.input.value = ''; window.plSearch(''); window.plSearchNow(); w.sync(); }
+        });
+        window._hdrFindMount(hdr, w.el);
+    })();
     document.addEventListener('DOMContentLoaded', function () {
         var si = document.getElementById('pl-search');
         if (si) si.value = _view.search || '';

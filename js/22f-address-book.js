@@ -546,4 +546,15 @@ window._abEnsureVersionBtn = function() {
     }, true);
 })();
 
-
+// 🔍 [2026-11-30 사용자 요청 "프로젝트 목록·주소록 헤더 검색도 같게"] 헤더에 박혀 있던 검색칸 대신 다른 페이지와 같은
+//    헤더 🔍 검색 버튼(js/22b `_hdrFindWidget`) — 오른쪽 버튼 묶음 맨 앞. 입력칸·개수 id 는 그대로라 거르는 로직(filterAddressRows)은 손대지 않는다.
+(function () {
+    var hdr = document.querySelector('#tab-address .concept-header-box');
+    if (!hdr || !window._hdrFindWidget || document.getElementById('addr-search-input')) return;
+    var w = window._hdrFindWidget({ inputId: 'addr-search-input', countId: 'addr-search-count',
+        ko: '🔍 검색 (이름/부서/직함/이메일/전화 등)', en: '🔍 Search (name/dept/title/email/phone, etc.)',
+        inputTitle: '여러 낱말 가능 — 한 사람 행에 낱말이 모두 있으면 걸립니다' });
+    w.input.addEventListener('input', function () { window.filterAddressRows(w.input.value); });
+    w.input.addEventListener('keydown', function (e) { if (e.key === 'Escape' && w.input.value) { w.input.value = ''; window.filterAddressRows(''); w.sync(); } });
+    window._hdrFindMount(hdr, w.el);
+})();
