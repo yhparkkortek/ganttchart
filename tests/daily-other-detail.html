@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🔎 다른 사람 보고도 자세히 — 프로젝트 파일에서 핵심내용·기간·현황·메일 원문</title></head><body style="margin:0">
+<!-- 🔎 [2026-11-30] 사용자 요청 "다른 사용자 일일 보고는 내 보고와 같이 자세하게 볼 수 없어?".
+     보고 파일엔 업무 이름·프로젝트만 있는(예전에 담았거나 옛 앱에서 담은) 업무 — 진짜 하루 보기·진짜 열람 창이
+     그 프로젝트 파일을 진짜 훑기(scanProjectFile)로 읽어 칸을 채우는지. 남의 보고 파일엔 아무것도 안 쓰는지.
+     가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadDay`·`dailyLoad`·`_msLoadProjectIndex`·`nasAppFile.get/put`)뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-other-detail.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dodetail=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  var saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    var DATE = '2026-11-27';
+    var PROJ = { colIdx: { content: 2, status: 3 }, projectMeta: {}, globalData: [
+      { data: ['h', 'h', 'h', 'h'] },
+      { data: ['', '', '[출처] 메일\n[핵심내용] 고객이 X 시료를 요청함\n[To do] 회신', '진행'], _level: 4, _origT4: '업무 X',
+        _calcStartTs: new Date(2026, 10, 26).getTime(), _calcPlanTs: new Date(2026, 10, 28).getTime(), _mailRaw: { subject: '시료 요청 메일' } },
+      { data: ['', '', '', '완료'], _level: 4, _origT4: '업무 Y', _calcStartTs: new Date(2026, 10, 20).getTime(), _calcPlanTs: new Date(2026, 10, 20).getTime() }
+    ] };
+    var gets = [], puts = [];
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put;
+    W.nasAppFile.get = async function (rel, o) { gets.push(rel); if (rel === '개발3팀/P_X.json') return JSON.parse(JSON.stringify(PROJ)); return null; };
+    W.nasAppFile.put = async function (rel) { puts.push(rel); return { ok: true }; };
+    saved.idx = W._msLoadProjectIndex;
+    W._msLoadProjectIndex = async function () { return [{ file_name: 'P_X.json', team: '개발3팀', updated_at: 'u1', assignee: '남' }]; };
+    var DOC = { key: 'u2', name: '둘', date: DATE, dayType: 'work', files: [],
+      items: [{ name: '업무 X', project: 'P_X.json', cat: 'HW', note: '한 일 X' }, { name: '업무 Y', project: 'P_X.json', cat: 'SW', note: '' }] };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyRosterSyncIfNotifier = function () {};
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }, { key: 'u2', name: '둘' }]; };
+    W.dailyLoadDay = async function () { return [JSON.parse(JSON.stringify(DOC))]; };
+    W.dailyLoad = async function () { return JSON.parse(JSON.stringify(DOC)); };
+    W._dailyView = 'day'; W._dailyTabDate = DATE; W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
+    W.switchTab('daily'); await sleep(600);
+    await W.dailyRenderTab(); await sleep(1200);
+    var rowOf = function (root, nm) { return [].slice.call(root.querySelectorAll('tbody tr')).filter(function (t) { var b = t.querySelector('b'); return b && b.textContent === nm; })[0]; };
+    var day = D.getElementById('daily-day-tbl');
+    var rx = rowOf(day, '업무 X'), ry = rowOf(day, '업무 Y');
+    chk(gets.indexOf('개발3팀/P_X.json') !== -1, '그 업무의 프로젝트 파일을 읽었다');
+    chk(!!rx && /고객이 X 시료를 요청함/.test(rx.textContent) && /한 일 X/.test(rx.textContent), '하루 보기: 프로젝트 파일의 핵심내용이 같이 보인다');
+    chk(!!rx && /11\/26~11\/28/.test(rx.textContent) && !!rx.querySelector('.gantt-status-chip'), '하루 보기: 기간·현황 칩');
+    chk(!!rx && !!rx.querySelector('span[onclick*="dailyOpenDayMailRaw"]'), '하루 보기: 메일 원문(📧)');
+    chk(!!ry && /11\/20/.test(ry.textContent) && ry.querySelector('.gantt-status-chip') && ry.querySelector('.gantt-status-chip').textContent === W._ganttStatusLabel('완료'), '메일 아닌 업무도 기간·현황');
+    var g1 = gets.length;
+    await W.dailyOpenView('u2', DATE); await sleep(800);
+    var vt = D.getElementById('daily-view-tbl');
+    var vx = rowOf(vt, '업무 X');
+    chk(!!vx && /고객이 X 시료를 요청함/.test(vx.textContent) && /11\/26~11\/28/.test(vx.textContent) && !!vx.querySelector('.gantt-status-chip') && !!vx.querySelector('span[onclick*="dailyOpenViewMailRaw"]'), '열람 창도 같은 상세(핵심내용·기간·현황·📧)');
+    chk(gets.length === g1, '같은 프로젝트는 다시 안 읽는다(5분)');
+    chk(puts.length === 0, '남의 보고·프로젝트 파일엔 아무것도 안 쓴다');
+    W.dailyCloseView && W.dailyCloseView();
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W._msLoadProjectIndex = saved.idx; }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

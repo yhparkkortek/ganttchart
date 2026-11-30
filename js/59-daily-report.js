@@ -2088,6 +2088,76 @@
     // 📖 [2026-11-30 사용자 요청 "열람 창도 내 보고 쓰기처럼 Detail 한 정보 모두 — 수정·삭제만 안 되게"]
     //    첨부는 쓰기 창과 같은 **사진 카드**(썸네일·파일 이름) — 지우기 ✕·업무 고르기·파일 고르기는 없다.
     //    번호는 열람 창 전용 배열(`_dailyViewFiles`) — 표가 다시 그려져도 제 파일을 연다.
+    // 🔎 [2026-11-30 사용자 요청 "다른 사용자 일일 보고는 내 보고와 같이 자세하게 볼 수 없어?"]
+    //    보고 파일엔 담을 때 적어 둔 것만 있다 — 오늘 이전에 담았거나 아직 새 앱이 아닌 PC 에서 담은 업무는
+    //    핵심내용·기간·현황·메일 원문이 비어 있다. 그 업무의 **프로젝트 파일**(간트에서 불러오기와 같은 훑기 `scanProjectFile`)에서
+    //    같은 업무를 찾아 채운다 — 화면에만 쓰고 남의 보고 파일엔 안 쓴다(쓰는 사람은 본인 하나).
+    //    열린 프로젝트는 지금 간트(`liveRowOf`)가 이긴다. 프로젝트 파일은 `updated_at` 이 그대로면 다시 안 읽는다, 5분마다 새로 본다.
+    var _pdState = {};                       // 프로젝트 → { at, byName, byIdx } | { at, loading:true }
+    var PD_TTL = 5 * 60 * 1000;
+    function projKeyOf(it) { return String((it && it.project) || '').replace(/\.json$/i, '').trim(); }
+    function collectDetail(ctx) {
+        var gd = (ctx && ctx.rows) || [], ci = (ctx && ctx.ci) || {}, byName = {}, byIdx = {};
+        for (var i = 1; i < gd.length; i++) {
+            var row = gd[i];
+            if (!row) continue;
+            var nm = rowName(row);
+            if (!nm) continue;
+            var s = row._calcStartTs, e = row._calcPlanTs;
+            if (!s && ci.start != null && ci.start !== -1) s = tsOf(row[ci.start]);
+            if (!e && ci.plan != null && ci.plan !== -1) e = tsOf(row[ci.plan]);
+            var content = (ci.content != null && ci.content !== -1) ? String(row[ci.content] || '') : '';
+            var p = window._mailContentParse ? window._mailContentParse(content) : {};
+            var dt = { core: oneLine(p.core || '', 140), start: s || 0, end: e || 0,
+                       status: (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '') : '',
+                       mailRaw: row._mailRaw || null };
+            byIdx[i] = { name: nm, d: dt };
+            if (!byName[nm]) byName[nm] = dt;
+        }
+        return { byName: byName, byIdx: byIdx };
+    }
+    function detailOf(it) {
+        var st = _pdState[projKeyOf(it)];
+        if (!st || !st.byName || !it) return null;
+        var x = (it.rowIdx != null) ? st.byIdx[it.rowIdx] : null;
+        if (x && x.name === it.name) return x.d;
+        return st.byName[it.name] || null;
+    }
+    /** 아직 안 읽은(또는 5분 지난) 프로젝트만 읽는다. 새로 읽은 게 있으면 true — 부르는 쪽이 한 번 다시 그린다. */
+    async function ensureProjDetails(items) {
+        var open = projName(), now = Date.now(), want = {};
+        (items || []).forEach(function (it) {
+            var pj = projKeyOf(it);
+            if (!pj || pj === open || !it || !it.name) return;
+            var st = _pdState[pj];
+            if (st && (st.loading || now - st.at < PD_TTL)) return;
+            want[pj] = 1;
+        });
+        var pjs = Object.keys(want);
+        if (!pjs.length) return false;
+        pjs.forEach(function (pj) { _pdState[pj] = { at: now, loading: true }; });
+        var list = [];
+        try {
+            list = (typeof window._msLoadProjectIndex === 'function') ? await window._msLoadProjectIndex()
+                 : (((await window.nasAppFile.get('App_Config/project_index.json', { json: true })) || {}).projects || []);
+        } catch (e) { list = []; }
+        var changed = false;
+        for (var i = 0; i < pjs.length; i++) {
+            var pj = pjs[i];
+            var entry = (list || []).filter(function (p) { return p && String(p.file_name || '').replace(/\.json$/i, '').trim() === pj; })[0];
+            var st = { at: Date.now(), byName: {}, byIdx: {} };
+            if (entry) {
+                try {
+                    var got = await scanProjectFile(entry, 'detail', collectDetail, false);
+                    if (got && got.byName) { st.byName = got.byName; st.byIdx = got.byIdx; changed = true; }
+                } catch (e) { console.warn('[일일보고] 업무 상세를 못 읽은 프로젝트:', pj, e.message); }
+            }
+            _pdState[pj] = st;
+        }
+        return changed;
+    }
+    window._dailyProjDetailState = _pdState;   // 진단용(읽기만)
+
     var _viewGrp = 0;   // 카드 묶음(한 업무의 사진들) — 크게 보기에서 ‹ › 로 넘길 범위
     function viewFileCards(list) {
         var grp = ++_viewGrp;
@@ -2119,11 +2189,12 @@
         var rows = (d.items || []).filter(function (it) { return it && it.name; }).map(function (it) {
             var pj = String(it.project || '').replace(/\.json$/i, '').trim();
             var live = (pj && pj === openName) ? liveRowOf(it) : null;   // 지금 열린 프로젝트면 간트의 지금 값
+            var dt = live ? null : detailOf(it);                            // 아니면 그 프로젝트 파일의 값(ensureProjDetails)
             return { cat: it.cat || '', project: pj, name: it.name, also: it.alsoProjects || [],
-                     mailRaw: it.mailRaw || null, core: String(it.core || '').trim(), note: String(it.note || '').trim(), next: String(it.next || '').trim(),
+                     mailRaw: it.mailRaw || (dt && dt.mailRaw) || null, core: String(it.core || (dt && dt.core) || '').trim(), note: String(it.note || '').trim(), next: String(it.next || '').trim(),
                      issue: String(it.issue || '').trim(), files: filesOf(d, it.name),
-                     start: (live && live.start) || it.start || 0, end: (live && live.end) || it.end || 0,
-                     status: live ? live.status : String(it.status || ''),
+                     start: (live && live.start) || (dt && dt.start) || it.start || 0, end: (live && live.end) || (dt && dt.end) || it.end || 0,
+                     status: live ? live.status : ((dt && dt.status) || String(it.status || '')),
                      rows: live ? [live.idx] : [] };
         });
         var chips = function (list) {
@@ -2249,6 +2320,11 @@
         if (window._makeDraggable) window._makeDraggable('daily-view-box', 'daily-view-drag');
         if (window.bringModalToFront) window.bringModalToFront('daily-view-modal');
         paintViewThumbs();
+        if (d) ensureProjDetails(d.items).then(function (ch) {
+            if (!ch || _viewDoc !== d) return;
+            var el = document.getElementById('daily-view-tbl');
+            if (el) { el.innerHTML = viewTableHtml(d); paintViewThumbs(); }
+        });
     }
 
     /** 모달이 열릴 때 부르는 그 함수 그대로 — 하네스도 이걸 부른다(두 벌로 두지 않는다). */
@@ -4053,10 +4129,12 @@
             items.forEach(function (it) {
                 var pj = String((it && it.project) || '').replace(/\.json$/i, '').trim();
                 var live = (pj && pj === openNameD) ? liveRowOf(it) : null;
+                var dt = live ? null : detailOf(it);   // 다른 프로젝트 업무 — 그 프로젝트 파일의 핵심내용·기간·현황·메일 원문
                 erows.push(Object.assign({ kind: 'item', typeTxt: typeTxt, it: it, cat: it.cat || '', project: pj, name: it.name || '',
-                    core: cleanD(it.core), note: cleanD(it.note), next: cleanD(it.next), issue: cleanD(it.issue), files: filesOf(d, it.name),
-                    start: (live && live.start) || it.start || 0, end: (live && live.end) || it.end || 0,
-                    status: live ? live.status : String(it.status || ''), rows: live ? [live.idx] : [] }, base));
+                    core: cleanD(it.core || (dt && dt.core)), note: cleanD(it.note), next: cleanD(it.next), issue: cleanD(it.issue), files: filesOf(d, it.name),
+                    mailRaw: it.mailRaw || (dt && dt.mailRaw) || null,
+                    start: (live && live.start) || (dt && dt.start) || it.start || 0, end: (live && live.end) || (dt && dt.end) || it.end || 0,
+                    status: live ? live.status : ((dt && dt.status) || String(it.status || '')), rows: live ? [live.idx] : [] }, base));
             });
             var etcTxt = [cleanD(d.aiDone), cleanD(d.next), cleanD(d.issue)].filter(Boolean).join('\n');
             var etcFiles = filesOf(d, '');
@@ -4131,7 +4209,7 @@
                     if (r.kind !== 'item') return r.kind === 'type' ? dash : '';
                     var it = r.it;
                     return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' +
-                        (it.mailRaw ? ' <span onclick="event.stopPropagation(); window.dailyOpenDayMailRaw(' + (window._dailyDayMailRaw.push(it.mailRaw) - 1) + ')" title="' +
+                        (r.mailRaw ? ' <span onclick="event.stopPropagation(); window.dailyOpenDayMailRaw(' + (window._dailyDayMailRaw.push(r.mailRaw) - 1) + ')" title="' +
                                       esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '');
                 } },
                 { id: 'text', label: T('내용', 'Content'), w: '34%', sort: function (r) { return r.core || r.note || r.etcTxt || ''; }, html: function (r) {
@@ -4193,6 +4271,12 @@
           '</div>' +
           monthGridBlock +
           '<div id="daily-day-tbl">' + dayTableHtml + '</div>';
+        // 🔎 다른 프로젝트 업무의 상세(핵심내용·기간·현황·메일 원문)를 그 프로젝트 파일에서 — 새로 읽은 게 있으면 방금 읽은 보고로 한 번 다시 그린다
+        ensureProjDetails([].concat.apply([], (docs || []).map(function (dd) { return (dd && dd.items) || []; }))).then(function (ch) {
+            if (ch && _dailyDayCache && _dailyDayCache.date === cacheKey && document.getElementById('daily-day-tbl')) {
+                window._dailySearchRerender = true; window.dailyRenderTab();
+            }
+        });
         // 🔍 걸린 칸 강조 — 첨부 칸(마지막)은 파일 이름 칩이라 뺀다
         if (sToks.length) {
             Array.prototype.forEach.call(box.querySelectorAll('tbody tr'), function (tr) {
