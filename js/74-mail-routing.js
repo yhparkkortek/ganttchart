@@ -1276,6 +1276,7 @@
             if (n) window.TaskInbox.save(fresh);
         };
         var yieldUi = function () { return new Promise(function (r2) { setTimeout(r2, 0); }); };
+        var waits = [];   // 배치 약속들 — 끝에서 한 번에 기다린다(⚡ 2026-11-30)
         for (var i = 0; i < pend.length && tried < max; i++) {
             var it = pend[i];
             var mp = it.matchedProject || null;
@@ -1343,19 +1344,25 @@
             if (String(t['시작일'] || '').indexOf('날짜확인필요') !== -1 || String(t['완료일'] || '').indexOf('날짜확인필요') !== -1) { res.skipped.date = (res.skipped.date || 0) + 1; continue; }
             tried++;
             t._routing = { basis: j.basis, decision: j.decision, reason: j.reason };
-            try {
-                var r = await window._msAutoRegisterToProject(it.uid, t, j.target.drive_file_id, j.target.file_name, it.mailRaw, 0, !!it.alarmWorthy, { coalesce: false, noTopicRegen: true });
-                if (r && r.ok) {
-                    window.TaskInbox.setStatus(it.uid, '자동배치됨', { type: '재판정 배치(' + j.basis + ')', target: j.target.file_name, at: new Date().toISOString() });
-                    res.placed++;
-                    placeExtras(j, t, it.mailRaw, '🧭 재판정(' + j.basis + ')', !!it.alarmWorthy, res);
-                } else {
-                    res.failed++;
-                    if (window._ibMarkAutoPlaceFail) window._ibMarkAutoPlaceFail(it.uid, (r && r.reason) || 'rejudge_failed');
-                }
-            } catch (e) { res.failed++; }
-            await new Promise(function (r2) { setTimeout(r2, 400); });
+            // ⚡ [2026-11-30] 한 건씩 기다리지 않는다 — 배치는 파일마다 줄을 세워 묶어 쓴다(js/15b _msHeadlessEnqueue, 같은 파일 동시 쓰기 없음).
+            //    예전엔 건마다 기다리고 400ms 쉬어서, 같은 프로젝트로 가는 카드 N장이 받기·쓰기 N번(5.8MB 파일이면 건마다 수백 ms 화면 멈춤)이었다
+            //    — 시작 측정(js/85) 10:00 실측: 재판정+스윕이 1분에 배치 103번, 그 구간 멈춤 17.8초. 결과 처리는 건마다 그대로.
+            (function (uid, task, jj, mailRaw, alarm) {
+                waits.push(Promise.resolve()
+                    .then(function () { return window._msAutoRegisterToProject(uid, task, jj.target.drive_file_id, jj.target.file_name, mailRaw, 0, alarm, { coalesce: false, noTopicRegen: true }); })
+                    .then(function (r) {
+                        if (r && r.ok) {
+                            window.TaskInbox.setStatus(uid, '자동배치됨', { type: '재판정 배치(' + jj.basis + ')', target: jj.target.file_name, at: new Date().toISOString() });
+                            res.placed++;
+                            placeExtras(jj, task, mailRaw, '🧭 재판정(' + jj.basis + ')', alarm, res);
+                        } else {
+                            res.failed++;
+                            if (window._ibMarkAutoPlaceFail) window._ibMarkAutoPlaceFail(uid, (r && r.reason) || 'rejudge_failed');
+                        }
+                    }, function () { res.failed++; }));
+            })(it.uid, t, j, it.mailRaw, !!it.alarmWorthy);
         }
+        await Promise.all(waits);
         flushTags();
         try { console.info('[메일 배분] 대기 재판정:', JSON.stringify(res)); } catch (e) { /* 무시 */ }
         if (typeof window.renderTaskInbox === 'function') { try { window.renderTaskInbox(); } catch (e) { /* 무시 */ } }

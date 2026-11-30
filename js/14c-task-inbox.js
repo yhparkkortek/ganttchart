@@ -1473,42 +1473,57 @@ window._ibAutoPlaceSweep = async function(opts) {
     window._ibSweepRunning = true;
     let ok = 0; const fails = []; const deferredUids = [];
     try {
+        // ⚡ [2026-11-30] 다른 프로젝트로 가는 건은 한 건씩 기다리지 않는다 — 배치가 파일마다 줄을 세워 묶어 쓰므로(js/15b _msHeadlessEnqueue)
+        //    한꺼번에 넣으면 같은 파일 N건이 받기·쓰기 1번이 된다. 예전엔 건마다 기다리고 gapMs 쉬어 N번이었다(시작 측정 10:00: 1분에 103번).
+        //    지금 열린 프로젝트로 가는 건(deferRefresh — 메모리에 넣기만)은 원래대로 차례로. 결과 처리는 건마다 그대로(handleResult).
+        const handleResult = function(it, target, result) {
+                if (result && result.ok) {
+                    // 👨‍👩‍👧 [2026-11-24 실측 — SHUFFLER 3.0·4.3 신청서가 4.3 에만 들어감] 판정이 형제 여럿(extraCandidates)을 정했으면
+                    //    스윕도 나머지에 같이 넣는다 — 재판정(js/74 placeExtras)과 같은 길. 예전엔 첫 후보만 넣고 나머지는 조용히 빠졌다.
+                    const ex = ((it.matchedProject && it.matchedProject.extraCandidates) || [])
+                        .filter(function(c) { return c && c.drive_file_id && c.drive_file_id !== target.drive_file_id; });
+                    if (ex.length && typeof window._msRegisterToProjectTargets === 'function') {
+                        try {
+                            window._msRegisterToProjectTargets([null].concat(ex), Object.assign({}, it.task, { _routing: { basis: 'extra', decision: 'auto', reason: 'sweep extra' } }),
+                                it.mailRaw, '🔁 자동배치 스윕', !!it.alarmWorthy, '형제 모두 배치(스윕)');
+                        } catch (eEx) { console.warn('[자동배치 스윕] 형제 추가 배치 실패:', eEx && eEx.message); }
+                    }
+                    if (result.deferred) {
+                        // 저장이 끝난 뒤에 상태를 확정한다(저장 실패 시 '대기'로 남겨야 하므로)
+                        deferredUids.push({ uid: it.uid, name: target.file_name, task: it.task, fileId: target.drive_file_id, raw: it.mailRaw });
+                    } else {
+                        window.TaskInbox.setStatus(it.uid, '자동배치됨', {
+                            type: (it.autoPlace ? '자동배치 재시도' : '자동배치 스윕'),
+                            target: target.file_name, at: new Date().toISOString()
+                        });
+                        if (window._tpAppendMailSignal) window._tpAppendMailSignal(target.drive_file_id, it.task, it.mailRaw);
+                        ok++;
+                    }
+                } else {
+                    window._ibMarkAutoPlaceFail(it.uid, result && result.reason);
+                    fails.push(`${(it.task && it.task['업무명']) || it.uid}: ${(result && result.reason) || 'unknown'}`);
+                }
+        };
+        const waits = [];
         for (const it of targets) {
             const target = it.matchedProject.candidates[0];
             const isCurrent = target.drive_file_id === window.currentDriveFileId;
+            if (!isCurrent) {
+                waits.push(Promise.resolve()
+                    .then(function() { return window._msAutoRegisterToProject(it.uid, it.task, target.drive_file_id, target.file_name, it.mailRaw, 0, !!it.alarmWorthy, { deferRefresh: false }); })
+                    .catch(function(e) { return { ok: false, reason: e.message }; })
+                    .then(function(result) { handleResult(it, target, result); }));
+                continue;
+            }
             let result;
             try {
                 result = await window._msAutoRegisterToProject(it.uid, it.task, target.drive_file_id,
                     target.file_name, it.mailRaw, 0, !!it.alarmWorthy, { deferRefresh: isCurrent });
             } catch (e) { result = { ok: false, reason: e.message }; }
-            if (result && result.ok) {
-                // 👨‍👩‍👧 [2026-11-24 실측 — SHUFFLER 3.0·4.3 신청서가 4.3 에만 들어감] 판정이 형제 여럿(extraCandidates)을 정했으면
-                //    스윕도 나머지에 같이 넣는다 — 재판정(js/74 placeExtras)과 같은 길. 예전엔 첫 후보만 넣고 나머지는 조용히 빠졌다.
-                const ex = ((it.matchedProject && it.matchedProject.extraCandidates) || [])
-                    .filter(function(c) { return c && c.drive_file_id && c.drive_file_id !== target.drive_file_id; });
-                if (ex.length && typeof window._msRegisterToProjectTargets === 'function') {
-                    try {
-                        window._msRegisterToProjectTargets([null].concat(ex), Object.assign({}, it.task, { _routing: { basis: 'extra', decision: 'auto', reason: 'sweep extra' } }),
-                            it.mailRaw, '🔁 자동배치 스윕', !!it.alarmWorthy, '형제 모두 배치(스윕)');
-                    } catch (eEx) { console.warn('[자동배치 스윕] 형제 추가 배치 실패:', eEx && eEx.message); }
-                }
-                if (result.deferred) {
-                    // 저장이 끝난 뒤에 상태를 확정한다(저장 실패 시 '대기'로 남겨야 하므로)
-                    deferredUids.push({ uid: it.uid, name: target.file_name, task: it.task, fileId: target.drive_file_id, raw: it.mailRaw });
-                } else {
-                    window.TaskInbox.setStatus(it.uid, '자동배치됨', {
-                        type: (it.autoPlace ? '자동배치 재시도' : '자동배치 스윕'),
-                        target: target.file_name, at: new Date().toISOString()
-                    });
-                    if (window._tpAppendMailSignal) window._tpAppendMailSignal(target.drive_file_id, it.task, it.mailRaw);
-                    ok++;
-                }
-            } else {
-                window._ibMarkAutoPlaceFail(it.uid, result && result.reason);
-                fails.push(`${(it.task && it.task['업무명']) || it.uid}: ${(result && result.reason) || 'unknown'}`);
-            }
+            handleResult(it, target, result);
             await new Promise(function(r) { setTimeout(r, cfg.gapMs); });
         }
+        await Promise.all(waits);
 
         // ⭐ 미뤄둔 현재 프로젝트 건들 — 재계산 1회 + 저장 1회로 마무리
         if (deferredUids.length) {

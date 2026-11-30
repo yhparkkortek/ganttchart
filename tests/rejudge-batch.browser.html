@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>대기 재판정 묶음 쓰기 하네스</title></head>
+<body>
+<pre id="out">돌리는 중…</pre>
+<script>
+// ⚡ js/74 mailRouteRejudgePending — 대기 카드 재판정이 배치를 **한 건씩 기다리지 않고** 묶어 쓰는지, 2026-11-30.
+//    진짜 코드: js/04a·04d·04i·04k·14b·14c(보관함)·15b(배치·묶음 큐)·74(판정·재판정).
+//    가짜는 경계뿐: gapi(getToken·drive.files.get) · Drive 업로드/동기화 fetch · 색인 읽기(_msLoadProjectIndex) · 자동배치 모드 · 화면 문구.
+//    보관함 localStorage(gantt_task_inbox)를 쓰므로 이 브라우저 것을 저장했다가 끝나면 되돌린다.
+//    프로젝트 파일은 로컬 백엔드에서 **읽기만**(진짜 데이터 모양).
+var SAVED = { inbox: localStorage.getItem('gantt_task_inbox'), off: localStorage.getItem('gantt_mail_routing_off') };
+localStorage.removeItem('gantt_mail_routing_off');
+window._t = function (ko) { return ko; };
+window.showToast = function () {};
+var STORE = {}, LOG = { media: 0, uploads: 0, byFile: {} };
+window.gapi = { client: {
+    getToken: function () { return { access_token: 'fake' }; },
+    drive: { files: { get: async function (q) {
+        await new Promise(function (r) { setTimeout(r, 30); });
+        var f = STORE[q.fileId];
+        if (q.alt === 'media') { LOG.media++; return { result: JSON.parse(f.text) }; }
+        return { result: { modifiedTime: f.mtime } };
+    } } }
+} };
+var _realFetch = window.fetch.bind(window);
+window.fetch = async function (url, init) {
+    var u = String(url);
+    var m = /upload\/drive\/v3\/files\/([^?]+)\?/.exec(u);
+    if (m && init && init.method === 'PATCH' && STORE[decodeURIComponent(m[1])]) {
+        var fid = decodeURIComponent(m[1]);
+        LOG.uploads++; LOG.byFile[fid] = (LOG.byFile[fid] || 0) + 1;
+        await new Promise(function (r) { setTimeout(r, 120); });
+        var json = String(init.body).split('\r\n--ms_auto_register_boundary')[2].split('\r\n\r\n').slice(1).join('\r\n\r\n');
+        STORE[fid].text = json; STORE[fid].mtime = 'm' + Date.now();
+        return new Response(JSON.stringify({ id: fid }), { status: 200 });
+    }
+    if (/googleapis\.com/.test(u)) return new Response('{"error":"harness"}', { status: 404 });   // 보관함 드라이브 동기화 등은 막는다
+    return _realFetch(url, init);
+};
+['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
+ '../js/14b-ai-mail-analysis-2.js', '../js/14c-task-inbox.js', '../js/15b-mail-server-tab-1.js', '../js/74-mail-routing.js'].forEach(function (s) {
+    document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>');
+});
+</script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    try {
+        var rel = new URLSearchParams(location.search).get('rel') || '개발3팀/ZITRO_SPLENDIDUM49_49.0.json';
+        var res = await _realFetch('http://127.0.0.1:5000/nas/app/get?rel=' + encodeURIComponent(rel) + '&_cb=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('프로젝트 파일 읽기 실패 HTTP ' + res.status);
+        var BASE = await res.text();
+        STORE.S1 = { text: BASE, mtime: 'm1' }; STORE.S2 = { text: BASE, mtime: 'm1' };
+        var base = JSON.parse(BASE);
+        // 경계: 색인·모드
+        var IDX = [
+            { drive_file_id: 'S1', file_name: 'HB_S1.json', model: 'HBZETA77', customer: 'HBCUSTA', keywords: ['HBZETA77'], assignee: '하네스', team: '개발3팀' },
+            { drive_file_id: 'S2', file_name: 'HB_S2.json', model: 'HBOMEGA55', customer: 'HBCUSTB', keywords: ['HBOMEGA55'], assignee: '하네스', team: '개발3팀' }
+        ];
+        window._msLoadProjectIndex = async function () { return IDX.slice(); };
+        window._msFilterCandidateProjects = function (l) { return l; };
+        window.isAutoRegisterEnabled = function () { return true; };
+        var stamp = Date.now();
+        var card = function (i, model, fid) {
+            return { uid: 'hbrj_' + stamp + '_' + i, status: '대기', createdAt: new Date().toISOString(),
+                task: { '업무명': model + ' 일정 확인 ' + i, '시작일': '2026-11-2' + i, '완료일': '2026-11-2' + (i + 1), '상세내용': '[출처] 하네스재판정-' + stamp + '-' + i + '\n[핵심내용] ' + model, '담당구분': 'LCM', 'wbs레벨': 4 },
+                mailRaw: { subject: '[' + model + '] 일정 확인 ' + i, sender: 'hb@example.com', date: '2026-11-2' + i + 'T09:00:00Z', key: 'hbrj' + stamp + i, body2000: model + ' 관련 일정 공유' },
+                matchedProject: null };
+        };
+        var cards = [card(0, 'HBZETA77'), card(1, 'HBZETA77'), card(2, 'HBOMEGA55'), card(3, 'HBZETA77'), card(4, 'HBZETA77'), card(5, 'HBOMEGA55')];
+        window.TaskInbox.save(cards, true);
+        var t0 = performance.now();
+        var r = await window.mailRouteRejudgePending({ force: true, toast: false });
+        var ms = Math.round(performance.now() - t0);
+        ok(r && r.placed === 6, '재판정이 6장 모두 배치: ' + JSON.stringify(r));
+        ok(LOG.uploads <= 3, '올리기 ' + LOG.uploads + '번 (파일 2개 — 예전엔 카드마다 6번) · 파일별 ' + JSON.stringify(LOG.byFile));
+        var srcIn = function (fid, i) { return JSON.parse(STORE[fid].text).globalData.filter(function (o) { return o.data.some(function (c) { return String(c).indexOf('하네스재판정-' + stamp + '-' + i) !== -1; }); }).length; };
+        ok([0, 1, 3, 4].every(function (i) { return srcIn('S1', i) === 1; }) && [2, 5].every(function (i) { return srcIn('S2', i) === 1; }), '카드가 제 프로젝트에 한 번씩 들어갔다');
+        ok([2, 5].every(function (i) { return srcIn('S1', i) === 0; }), '다른 프로젝트 카드는 안 섞였다');
+        var st = window.TaskInbox.load().filter(function (x) { return String(x.uid).indexOf('hbrj_' + stamp) === 0; });
+        ok(st.length === 6 && st.every(function (x) { return x.status === '자동배치됨'; }), '보관함 상태 6장 모두 자동배치됨');
+        ok(ms < 8000, '걸린 시간 ' + ms + 'ms (예전: 건마다 기다림 + 400ms 쉼)');
+        ok(JSON.parse(STORE.S1.text).globalData.length === base.globalData.length + 4, 'S1 행 +4');
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    if (SAVED.inbox == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED.inbox);
+    if (SAVED.off != null) localStorage.setItem('gantt_mail_routing_off', SAVED.off);
+    var pass = R.filter(function (x) { return x[0] === '✅'; }).length;
+    document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n');
+    window.__rjResult = { pass: pass, total: R.length, lines: R };
+})();
+</script>
+</body></html>
