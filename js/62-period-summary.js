@@ -1701,10 +1701,11 @@
         var cond = [f.pm, f.proj, f.who].filter(Boolean).join(' / ');
         // 📐 [2026-11-30 "표 위 칩 간격 통일"] 아이콘 → 글자 4px(버튼 .mbtn-ico 와 같게) · 글자 → 안쪽 버튼 4px · 왼쪽 여백 9px(칩과 같게).
         //    전엔 📚 가 flex 항목으로 따로 떨어져 gap 6 + eico 여백 3 = 9px 였다.
-        return '<span style="display:inline-flex; align-items:center; gap:4px; height:22px; box-sizing:border-box; padding:0 3px 0 9px; border:1px solid #ffe066; background:#fff9db; border-radius:11px; font-size:11px; color:#8f5a00; white-space:nowrap; max-width:100%; overflow:hidden;" title="' + esc((v.label || '') + (cond ? ' · ' + cond : '')) + '">' +
+        return '<span style="display:inline-flex; align-items:center; gap:4px; height:22px; box-sizing:border-box; padding:0 1px 0 9px; border:1px solid #ffe066; background:#fff9db; border-radius:11px; font-size:11px; color:#8f5a00; white-space:nowrap; max-width:100%; overflow:hidden;" title="' + esc((v.label || '') + (cond ? ' · ' + cond : '')) + '">' +
             '<span style="min-width:0; overflow:hidden; text-overflow:ellipsis;"><i class="ti ti-books mbtn-ico" aria-hidden="true"></i>' +
             esc(T('보관본: ', 'Archived: ') + (v.label || '') + (cond ? ' · ' + cond : '')) + '</span>' +
-            '<button onclick="window._psCloseArchive()" style="' + window._uiBtnStyle() + ' height:18px; line-height:16px; padding:0 8px;">✕ ' + esc(T('현재 조건으로', 'Back to current')) + '</button></span>';
+            // 📐 [2026-11-30 "표 위 칩 여백 통일"] 18px 작은 버튼은 js/81 작은 칩(🔗 ×N·≈ 비슷 N)과 한 벌 — 여백 6px·글자 10.5px(전엔 8px·11px)
+            '<button onclick="window._psCloseArchive()" style="' + window._uiBtnStyle() + ' height:18px; line-height:16px; padding:0 6px; font-size:10.5px;">✕ ' + esc(T('현재 조건으로', 'Back to current')) + '</button></span>';
     }
     function archiveSelectHtml() {
         return '<select id="ps-arch-sel" onchange="if(this.value) window._psOpenArchive(this.value)" title="' + esc(T('보관된 AI 요약 — 골라서 다시 보기(AI 0회)', 'Archived summaries')) + '" style="' + window._uiSelectStyle(false) + ' max-width:180px; background:#fff9db; border-color:#ffe066; color:#8f5a00;' + '"><option value="">📚 ' + esc(T('보관함', 'Archive')) + '</option></select>';
