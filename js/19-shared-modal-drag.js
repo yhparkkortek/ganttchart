@@ -262,11 +262,12 @@ window._pageHdrBtnWatchAll = function() {
     });
 };
 // 🎨 [2026-11-30] 표 칸 글자 아이콘 — 칸 안에서 맨 앞이 이모지인 글자 노드를 같은 표(MODAL_HDR_ICONS)로 바꾼다(버튼 안은 버튼 칠하기가 맡는다).
-//    ⚠️ **간트 표(#myTable)와 직접 편집하는 칸(contenteditable)은 뺀다** — 간트 칸은 편집하면 `td.innerText` 를 그대로 저장하므로
-//    (js/04i) 이모지를 아이콘으로 바꾸면 사람이 고친 순간 그 이모지가 데이터에서 사라진다. 입력칸(input·textarea) 값은 글자 노드가 아니라 안 건드린다.
+//    ⚠️ **편집 중인 칸(contenteditable)은 칠하지 않는다**. 간트 표도 칠한다(같은 날 2차) — 간트 칸 편집은 화면 글자가 아니라
+//    저장된 원래 값(`data-raw`)으로 칸을 다시 채우고(js/04i editCell), 저장(blurCell)은 편집을 끝낸 그 자리에서 동기로 글자를 읽는다 —
+//    칠하기는 다음 프레임이라 그 사이에 끼지 않는다. 그래서 화면의 아이콘이 데이터로 새지 않는다. 입력칸(input·textarea) 값은 안 건드린다.
 window._cellIcoPaint = function(td) {
     if (!td || !td.isConnected) return;
-    if (td.closest('#myTable') || td.isContentEditable || td.closest('[contenteditable="true"]')) return;
+    if (td.isContentEditable || td.closest('[contenteditable="true"]')) return;
     const w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT, { acceptNode: function(n) {
         return n.parentElement && n.parentElement.closest('button, select, textarea, [contenteditable="true"]') ? 3 : 1; } });
     const hits = [];
