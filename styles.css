@@ -798,6 +798,8 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
 /* 🎨 [2026-11-30] 상단바 아이콘 = Tabler 선 아이콘(js/04j TOPBAR_ICONS) — 글자보다 조금 크게, 글자색을 따라간다 */
 .tb-ico { font-size: 1.2em; line-height: 1; margin-right: 4px; }
 /* 메뉴 항목의 켜짐/꺼짐 스위치 아이콘(js/04j TOPBAR_MENU_STATE_ICONS) — 예전 🟢/🔴 와 같은 뜻의 색 */
+/* 🎨 [2026-11-30] 모달 제목 아이콘 = Tabler 선 아이콘(js/19 MODAL_HDR_ICONS) — 제목 글자색을 따라간다 */
+.mhdr-ico { font-size: 1.15em; line-height: 1; vertical-align: -0.12em; margin-right: 5px; }
 .tb-ico.tb-ico-on { color: #2f9e44; }
 .tb-ico.tb-ico-off { color: #e03131; }
 .topbar-menu-item .tb-ico, .tb-menu-label .tb-ico { font-size: 1.15em; width: 1.2em; text-align: center; }

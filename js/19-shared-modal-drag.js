@@ -128,7 +128,47 @@ window._makeDraggable = function(modalId, handleId) {
 //    ⚠️ 템플릿의 인라인 헤더 색은 이 규칙(!important)에 진다 — 새 모달에 색을 박아도 소용없으니 박지 말 것.
 //    🤖 AI 모달 구분은 색이 아니라 제목의 아이콘(🤖·🏭·🪐)으로 한다.
 window._modalHdrIds = window._modalHdrIds || [];
+// 🎨 [2026-11-30] 모달 제목 아이콘 = Tabler 선 아이콘 — 제목 맨 앞 이모지 → 아이콘 이름(데이터).
+//    72개 템플릿을 고치지 않고 헤더를 등록하는 이 자리에서 칠한다. 제목을 다시 쓰는 모달(언어 전환·건수·이름)이
+//    많아서 헤더를 지켜보다(MutationObserver) 이모지가 돌아오면 다시 칠한다. 표에 없는 이모지는 그대로 둔다.
+//    새 모달 제목에 처음 보는 이모지를 쓰면 여기 한 줄.
+window.MODAL_HDR_ICONS = {
+    '⚙': 'settings', '🤖': 'robot', '✏': 'pencil', '📂': 'folder-open', '📁': 'folder', '📧': 'mail', '✉': 'mail',
+    '📋': 'clipboard-list', '🕒': 'clock', '📦': 'inbox', '🔍': 'search', '🔎': 'search', '🧹': 'checklist',
+    '👥': 'users', '👤': 'user', '🔑': 'key', '🖥': 'device-desktop', '⚡': 'cpu', '📢': 'speakerphone', '🔗': 'link',
+    '📬': 'mailbox', '📭': 'mailbox', '📤': 'send', '📥': 'download', '🎨': 'palette', '🗂': 'folders', '💬': 'message-chatbot',
+    '📝': 'file-description', '🔄': 'refresh', '📇': 'address-book', '🪪': 'address-book', '📊': 'chart-bar', '📈': 'trending-up',
+    '📷': 'camera', '🖼': 'photo', '🔌': 'plug', '➕': 'plus', '🏭': 'building-factory', '🏢': 'building', '🧺': 'basket',
+    '🛒': 'shopping-cart', '🧩': 'puzzle', '🏷': 'tag', '📔': 'notebook', '📒': 'list-details', '📄': 'file-text',
+    '📑': 'report-analytics', '🪐': 'bug', '🎫': 'ticket', '📅': 'calendar', '🗓': 'calendar-event', '🔔': 'bell',
+    '🧾': 'receipt', '📎': 'paperclip', '🧬': 'dna', '📐': 'ruler-2', '🧱': 'stack-2', '💰': 'coin', '🛠': 'tool',
+    '🌐': 'world', '✅': 'circle-check', '⚠': 'alert-triangle', '🗑': 'trash', '💾': 'device-floppy', '🪟': 'app-window',
+    '🆚': 'arrows-diff', '🧭': 'compass', '📚': 'books', '🗄': 'server', '📜': 'history', '🔬': 'microscope', '📌': 'pin',
+};
+window._modalHdrEmojiRe = /^\s*(\p{Extended_Pictographic})[️‍\p{Extended_Pictographic}]*\s*/u;
+window._modalHdrPaint = function(h) {
+    if (!h) return;
+    const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT, { acceptNode: function(n) {
+        return n.nodeValue.trim() && !(n.parentElement && n.parentElement.closest('button, select, textarea')) ? 1 : 3; } });
+    const tn = w.nextNode(); if (!tn) return;
+    const m = tn.nodeValue.match(window._modalHdrEmojiRe); if (!m) return;
+    const ti = window.MODAL_HDR_ICONS[m[1]]; if (!ti) return;
+    tn.nodeValue = tn.nodeValue.slice(m[0].length);
+    const prev = tn.previousSibling;
+    if (prev && prev.nodeType === 1 && prev.classList.contains('mhdr-ico')) { prev.className = 'ti ti-' + ti + ' mhdr-ico'; return; }
+    const ic = document.createElement('i');
+    ic.className = 'ti ti-' + ti + ' mhdr-ico'; ic.setAttribute('aria-hidden', 'true');
+    tn.parentNode.insertBefore(ic, tn);
+};
+window._modalHdrWatch = function(handleId) {
+    const h = document.getElementById(handleId); if (!h) return;
+    try { window._modalHdrPaint(h); } catch (e) { /* 아이콘 실패가 모달을 막지 않게 */ }
+    if (h._mhdrObs || !window.MutationObserver) return;
+    h._mhdrObs = new MutationObserver(function() { try { window._modalHdrPaint(h); } catch (e) {} });
+    h._mhdrObs.observe(h, { childList: true, characterData: true, subtree: true });
+};
 window._modalHdrRegister = function(handleId) {
+    if (handleId) window._modalHdrWatch(handleId);
     if (!handleId || window._modalHdrIds.indexOf(handleId) !== -1) return;
     window._modalHdrIds.push(handleId);
     let st = document.getElementById('modal-hdr-style');
