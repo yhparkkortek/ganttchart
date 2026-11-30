@@ -321,7 +321,7 @@ window._cpApplyLive = function(hex, skipSave) {
     const headerSelectors = [
         '.concept-table th', '#myTable th', '#tab-notice thead th',
         '#tab-address .concept-table thead th', '#tab-summary .concept-table thead th',
-        '#tab-briefspec .concept-table thead th', '#tab-elecparts .concept-table thead th',
+        '#tab-briefspec .concept-table thead th', '#tab-elecparts .concept-table thead th', '#elec-bom-box .concept-table thead th',
         '#tab-mctable .concept-table thead th', '#mc-comparison-table thead th',
         // 💡 [2026-08-30 추가] 주요 자재 표(2개, 좌/우)는 .concept-table 클래스가 아닌 일반 table이라
         // 위 목록 어디에도 안 걸려서 전역 `th{background:#f4f6f8}` 회색 규칙이 그대로 이겼음.
@@ -338,7 +338,7 @@ window._cpApplyLive = function(hex, skipSave) {
     const zebraBSelectors = [
         '#tab-alarm .concept-table tbody tr.mc-zebra-b',
         '#tab-address .concept-table tbody tr.mc-zebra-b', '#tab-address .concept-table tbody tr.mc-zebra-b input',
-        '#tab-elecparts .concept-table tbody tr.mc-zebra-b',
+        '#tab-elecparts .concept-table tbody tr.mc-zebra-b', '#elec-bom-box .concept-table tbody tr.mc-zebra-b',
         '#tab-mctable .concept-table tbody tr.mc-zebra-b', '#tab-mctable .concept-table tbody tr.mc-zebra-b input',
         '#tab-briefspec .concept-table tbody tr.mc-zebra-b', '#tab-briefspec .concept-table tbody tr.mc-zebra-b input'
     ];

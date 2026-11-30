@@ -42,7 +42,7 @@
         'respick-overlay', 'resedid-overlay',
         // 🗂 PARTS
         'pc-add-modal', 'pc-spec-modal', 'ep-lightbox-modal', 'ep-add-modal', 'ep-pinmap-modal',
-        'ep-spec-modal', 'pp-pick-modal',
+        'ep-spec-modal', 'pp-pick-modal', 'elec-bom-overlay',
         // 🧾 M.C Table · 📘 Summary
         'mc-imp-overlay', 'mnb-modal',
         // 📊 Gantt

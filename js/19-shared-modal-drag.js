@@ -553,7 +553,9 @@ window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-moda
                          // 📧 메일 원문 — 보관함·알람 상세 등에서 여는 '메일 원문'(js/14c) · 간트 원문 링크의 '원본 메일'(js/04g)
                          'inbox-mailraw-box', 'ai-mail-view-box',
                          // 📄 Document 페이지(js/67·69) — 라벨 도안 · 리비전 VS · 광학 측정 불러오기 · 그룹웨어 의뢰서 찾기 · 문서 불러오기 미리보기 · 지원 해상도 · EDID
-                         'doclabelart-box', 'docrevvs-box', 'docopt-box', 'docgw-box', 'docimp-box', 'respick-box', 'resedid-box'];
+                         'doclabelart-box', 'docrevvs-box', 'docopt-box', 'docgw-box', 'docimp-box', 'respick-box', 'resedid-box',
+                         // 🧱 PARTS ▸ BOM(js/38, 2026-11-30) — SPEC 비교표와 나란히 보게
+                         'elec-bom-box'];
 window.MODAL_FIT_POLICY = { side: 'right', minHalfW: 640, gapDefault: 10, minW: 600 };
 // 붙은 모달이 있어도 페이지를 비키지 않는 탭 — 탭 이름은 사이드바 data-tab.
 //    [2026-11-25 사용자 결정 번복] 처음엔 화면 전체를 쓰는 페이지(간트·목록·캘린더·주간 보고)를 넣었는데, 그러면

@@ -490,6 +490,9 @@
         }
         try { localStorage.setItem('gantt_elec_view', view); localStorage.setItem('gantt_elec_mode', 'spec'); } catch(e) {}
         if (window._elecUpdateModeToggle) window._elecUpdateModeToggle('spec');
+        // 🪟 [2026-11-30] BOM 은 이제 여백 모달(js/38)이라 SPEC 화면과 같이 떠 있다 — 열린 채 구분을 바꾸면
+        //    모달도 새 구분의 BOM 으로 따라간다(토글도 다시 BOM 으로).
+        if (window._elecBomIsOpen && window._elecBomIsOpen() && window._elecBomOpen) window._elecBomOpen(view);
     };
 
     // 🎨 [2026-10-19] 색을 JS에서 직접 칠하지 않는다 — 활성 클래스만 토글하고 색은

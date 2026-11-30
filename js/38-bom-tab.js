@@ -1352,22 +1352,67 @@
         return '';
     };
 
+    // 🪟 [2026-11-30 사용자 요청 "BOM 버튼을 누르면 여백 모달로 — SPEC 과 BOM 을 비교해서 볼 수 있도록"]
+    //    예전엔 BOM 을 누르면 SPEC 비교표를 **숨기고** 그 자리에 BOM 을 그렸고 제목도 'PANEL BOM' 으로 바꿨다.
+    //    이제 SPEC 화면·제목('PANEL')은 그대로 두고, BOM 은 페이지 여백 맞춤 모달(js/19 MODAL_FIT_WIDE —
+    //    오른쪽 절반에 붙고 페이지가 왼쪽으로 비킨다)에 띄운다.
+    //    ⚠️ BOM 코드를 복제하지 않는다 — HTML 의 `#eh-bom-btns`(자재번호·다단계·SAP 조회·환율·🔍·엑셀)와
+    //    `#elec-view-bom`(표) 요소를 **id 그대로 모달 안으로 옮긴다**. 그래서 `_elecBomRender`·`_elecBomFetch`·
+    //    `_elecBomExportExcel`·검색(`_BOM_SEARCH.elec`)·뷰 상태 줄기(`_bomVisibleRows`)가 손 안 대고 그대로 돈다.
+    //    ⚠️ 옮긴 뒤엔 `#tab-elecparts` 밖이라 그 탭 범위 CSS 가 안 닿는다 → styles.css·js/21 에 `#elec-bom-box` 를 같이 적었다.
+    var _ELEC_BOM_OV = 'elec-bom-overlay';
+    window._elecBomIsOpen = function () {
+        var ov = document.getElementById(_ELEC_BOM_OV);
+        return !!(ov && ov.style.display !== 'none' && !ov.classList.contains('page-parked'));
+    };
+    var _elecBomEnsureModal = function () {
+        var ov = document.getElementById(_ELEC_BOM_OV);
+        if (ov) return ov;
+        ov = document.createElement('div');
+        ov.id = _ELEC_BOM_OV;
+        ov.style.cssText = 'display:none; position:fixed; inset:0; z-index:9500; pointer-events:none; background:none;';
+        ov.innerHTML = '<div id="elec-bom-box" style="pointer-events:all; position:fixed; left:50%; top:8%;'
+            + ' transform:translateX(-50%); width:min(1100px,94vw); height:80vh; display:flex; flex-direction:column;'
+            + ' background:#fff; border:1px solid #a3d9e0; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); overflow:hidden;">'
+            + '<div id="elec-bom-drag" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
+            + ' padding:13px 18px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold; font-size:15px; cursor:grab;">'
+            + '<span id="elec-bom-title"></span>'
+            + '<button onclick="window._elecBomClose()" title="' + _t('닫기', 'Close') + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+            + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+            + '<div id="elec-bom-tools" style="flex-shrink:0; padding:8px 12px; border-bottom:1px solid #e3eef0;"></div>'
+            + '<div id="elec-bom-mbody" style="flex:1; min-height:0; display:flex; flex-direction:column; padding:8px 12px 12px;"></div></div>';
+        document.body.appendChild(ov);
+        // 헤더의 BOM 도구 묶음과 표를 **그대로** 옮긴다(id·이벤트·입력값 유지)
+        var btns = document.getElementById('eh-bom-btns');
+        if (btns) {
+            document.getElementById('elec-bom-tools').appendChild(btns);
+            btns.style.cssText = 'display:flex; align-items:center; flex-wrap:wrap; gap:0;';
+        }
+        var view = document.getElementById('elec-view-bom');
+        if (view) {
+            document.getElementById('elec-bom-mbody').appendChild(view);
+            view.style.flex = '1';
+            view.style.minHeight = '0';
+        }
+        if (window._makeDraggable) { try { window._makeDraggable('elec-bom-box', 'elec-bom-drag'); } catch (e) { /* 모달 틀 실패가 BOM 을 막지 않게 */ } }
+        if (window._bindClickToFront) { try { window._bindClickToFront(_ELEC_BOM_OV); } catch (e) { /* 〃 */ } }
+        return ov;
+    };
+
     window._elecBomOpen = function (type) {
         window._elecBomType = type;
-        // ⚠️ [2026-10-22] 화면/버튼 목록을 코드에 박지 않는다 — 부품 구분이 런타임에 늘어난다
-        //    (js/50이 AD BD 화면을 복제한다). 네 개만 숨기면 새 구분의 비교표가 BOM 아래
-        //    그대로 남아 두 화면이 겹친다. js/23 `_switchElecView`와 같은 선택자를 쓴다.
-        document.querySelectorAll('.elec-spec-view').forEach(function (el) { el.style.display = 'none'; });
+        var ov = _elecBomEnsureModal();
+        // ⚠️ 옮긴 뒤에도 `_switchElecView`(js/23)의 선택자(`#elec-view-bom`·`[id^="eh-"][id$="-btns"]`)에 걸려
+        //    숨겨질 수 있다 — 열 때마다 다시 보이게 한다.
         var bomEl = document.getElementById('elec-view-bom');
         if (bomEl) bomEl.style.display = 'flex';
-        document.querySelectorAll('[id^="eh-"][id$="-btns"]').forEach(function (el) { el.style.display = 'none'; });
         var bomBtns = document.getElementById('eh-bom-btns');
-        if (bomBtns) bomBtns.style.display = 'contents';
+        if (bomBtns) bomBtns.style.display = 'flex';
         // 전용 도표가 없는 구분은 ELEC_VIEW_META에 없다 — 등록된 부품 종류에서 받는다(js/50).
         var meta = (window.ELEC_VIEW_META && window.ELEC_VIEW_META[type])
                 || (window.ELEC_PART_TYPES && window.ELEC_PART_TYPES[type]);
-        var label = document.getElementById('elec-view-trigger-label');
-        if (label && meta) label.textContent = meta.icon + ' ' + meta.label + ' BOM';
+        var tEl = document.getElementById('elec-bom-title');
+        if (tEl) tEl.textContent = '🧱 BOM — ' + (meta ? (meta.icon + ' ' + meta.label) : String(type || '').toUpperCase());
         var matEl = document.getElementById('ep-bom-material');
         if (matEl) {
             var st = window._elecBomGetStore(type);
@@ -1385,16 +1430,25 @@
 
             matEl.value = saved || itemCode || legacyAuto || '';
         }
+        ov.classList.remove('page-parked');
+        ov.style.display = 'block';
+        if (window.bringModalToFront) { try { window.bringModalToFront(_ELEC_BOM_OV); } catch (e) { /* 무시 */ } }
         window._elecBomRender();
         if (window._elecUpdateModeToggle) window._elecUpdateModeToggle('bom');
         // 🧭 [2026-11-26] PARTS 에 다시 들어오면 BOM 으로 열리게(js/23 switchTab 이 읽는다)
         try { localStorage.setItem('gantt_elec_mode', 'bom'); } catch (e) { /* 무시 */ }
     };
 
+    // 닫기 — SPEC 화면은 원래 뒤에 그대로 있으므로 모달만 닫고 토글을 SPEC 으로 돌린다.
     window._elecBomClose = function () {
-        var type = window._elecBomType || 'panel';
         window._elecBomType = null;
-        if (window._switchElecView) window._switchElecView(type);
+        var ov = document.getElementById(_ELEC_BOM_OV);
+        if (ov) ov.style.display = 'none';
+        // js/04c 의 '보이는 BOM 이면 다시 그린다' 판정이 닫힌 모달을 열린 것으로 보지 않게
+        var bomEl = document.getElementById('elec-view-bom');
+        if (bomEl) bomEl.style.display = 'none';
+        if (window._elecUpdateModeToggle) window._elecUpdateModeToggle('spec');
+        try { localStorage.setItem('gantt_elec_mode', 'spec'); } catch (e) { /* 무시 */ }
     };
 
     window._elecBomSetStatus = function (msg, kind) {

@@ -1861,6 +1861,19 @@ tr.alarm-on > td:first-child { border-left: 3px solid #2c5f8a !important; }
                 #tab-elecparts #elec-view-bom .concept-table td.bom-al-left { text-align: left !important; }
                 #tab-elecparts #elec-view-bom .concept-table td.bom-al-right { text-align: right !important; }
                 #tab-elecparts #elec-view-bom .concept-table td.bom-al-center { text-align: center !important; }
+                /* 🪟 [2026-11-30] PARTS ▸ BOM 은 여백 모달(#elec-bom-box, js/38)로 옮겨져 #tab-elecparts 밖이다 —
+                   위 탭 범위 규칙이 안 닿으므로 같은 모습을 모달 범위로 한 번 더 적는다(팔레트는 js/21 목록에도). */
+                #elec-bom-box .concept-table th { text-align: center !important; vertical-align: middle !important; }
+                #elec-bom-box .concept-table td { vertical-align: middle !important; }
+                #elec-bom-box .concept-table td.bom-al-left { text-align: left !important; }
+                #elec-bom-box .concept-table td.bom-al-right { text-align: right !important; }
+                #elec-bom-box .concept-table td.bom-al-center { text-align: center !important; }
+                #elec-bom-box .concept-table thead { position: sticky !important; top: 0 !important; z-index: 16; }
+                #elec-bom-box .concept-table thead th { background-color: #eef6f7 !important; }
+                #elec-bom-box .concept-table tbody tr.mc-zebra-a { background-color: #ffffff !important; }
+                #elec-bom-box .concept-table tbody tr.mc-zebra-b { background-color: #e8f2f3 !important; }
+                #elec-bom-box td.search-hit { background-color:#fff3bf !important; }
+                #elec-bom-box .hdr-find-pop { z-index: 2147483000 !important; }
 
 /* ───── 7. Gantt 필터/날짜점선 스타일 (원래 JS로 head에 동적 주입) (원본 줄 14716~14741) ───── */
         /* 날짜 밑줄 점선 완전히 제거 */
