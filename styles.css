@@ -755,9 +755,11 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
 }
 #app-topbar {
     position: fixed; top: 0; left: 0; width: 100%; height: var(--topbar-h);
-    background: #aec9e0; color: #003c6e; z-index: 700; /* 💡 [2026-09-04] teal→blue FOUC 방지 */
+    /* 🎨 [2026-11-30] Tabler 상단바 모양 — 흰 바탕 + 아래 1px 선(그림자 없음), 사이드바와 한 벌.
+       테마는 로고색과 고른 언어 표시만 칠한다(js/21). */
+    background: #fff; color: #3a4250; z-index: 700;
+    border-bottom: 1px solid #e6e8eb;
     display: flex; align-items: center; gap: 0; padding: 0 18px 0 0;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
     box-sizing: border-box;
 }
 /* 💡 로고 자체 색상을 원래 배경색이었던 청록(#00a1b6)으로 칠함 — 로고 PNG를 CSS mask로 사용해서
@@ -773,7 +775,7 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
     -webkit-mask-size: contain; mask-size: contain;
 }
 #app-topbar .tb-btns { display:flex; align-items:center; margin-left: 15px; gap:0px; flex-wrap:nowrap; }
-#app-topbar .tb-sep { width:1px; height:22px; background:rgba(0,113,125,0.3); margin:0 4px; }
+#app-topbar .tb-sep { width:1px; height:22px; background:#e6e8eb; margin:0 6px; }
 #app-topbar .tb-lang { margin-left:auto; flex-shrink:0; }
 .topbar-btn {
     display: inline-flex;       /* 수직/수평 중앙 정렬을 위해 변경 */
@@ -783,17 +785,18 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
     box-sizing: border-box;     /* 테두리 두께를 30px 안에 포함시킴 */
     padding: 0 12px;            /* 🎯 상하 패딩을 0으로 지우고 좌우 여백만 유지 */
     font-size: 14px;            /* 🎯 글자 크기 13px */
-    font-weight: bold;
+    font-weight: 500;           /* 🎨 [2026-11-30] Tabler 처럼 보통 굵기 — 사이드바와 같게 */
     font-family: inherit;       /* 🔤 [2026-11-25] 버튼은 글꼴을 안 물려받아 Arial 로 나왔다 — 사이드바(맑은 고딕)와 같게 */
 
     background: transparent;
     border: none;
-    color: #00636e;
+    color: #3a4250;
     border-radius: 6px;
     cursor: pointer;
     white-space: nowrap;
+    transition: background 0.15s ease;
 }
-.topbar-btn:hover { background: #90cdd5; }
+.topbar-btn:hover { background: #f1f3f5; }
 .topbar-btn:disabled { opacity:0.5; cursor:default; }
 /* 💡 [2026-08-30 신규 → 같은 날 두 차례 재수정] 언어 토글이 "영문 선택됨" 상태일 때의 표시 —
    처음엔 진한 배경+흰 글자, 그다음엔 사이드바 "선택됨"과 같은 옅은 파스텔 배경(genNav.active)으로
@@ -801,8 +804,8 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
    지적("배경이 한 가지 색이 되도록") — 최종적으로 상단바 자기 배경색과 완전히 같은 색(genNav.base)을
    써서, 평소엔 버튼 박스 자체가 상단바에 묻혀 안 보이고 "한글"/"ENG" 글자로만 상태가 구분되게 한다.
    호버 시에는 다른 상단바 버튼과 동일하게 살짝 진해지는 피드백만 남긴다. */
-.topbar-btn.lang-active { background:#aedae0; color:#00636e; }
-.topbar-btn.lang-active:hover { background:#90cdd5; }
+.topbar-btn.lang-active { background:#e0f5f7; color:#00636e; font-weight:600; }
+.topbar-btn.lang-active:hover { background:#e0f5f7; }
 /* 💡 [2026-08-30 신규] Elec Parts "🔌 핀맵 보기"/"🔌 보기" 버튼 호버가 다른 액션 버튼들과 같은
    고정 하늘색(#cfe6fa)이라 테마가 안 먹혔음 — 호버만 "펼치기"(.concept-add-row-btn)와 같은
    테마색으로 통일(평소 색은 다른 액션 버튼과 통일감 있게 그대로 유지). */
@@ -818,7 +821,7 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
    청록 고정색(rgba(0,113,125,0.12))을 직접 칠했는데, 그러면 _cpApplyLive의 !important 규칙이
    있어도 JS가 매번 다시 덮어써서 테마가 안 먹혔음. CSS :hover로 바꿔서 _cpApplyLive가 이길 수
    있게 함(#current-project-filename:hover, 아래 참고) — 정적 기본값은 기존과 동일한 청록. */
-#current-project-filename:hover { background:rgba(0,113,125,0.12) !important; }
+#current-project-filename:hover { background:#f1f3f5 !important; }
 /* 💡 [2026-08-30 신규] "변경/수정 이력 확인" 박스(Gantt/Address/Summary/Brief SPEC/M.C Table/
    Panel Compare/Elec Parts adbd·convbd — 8개 탭 + 세션 히스토리 모달 공통) 디자인 통일 — 예전엔
    회색 헤더 배경에 파란 글자만 있었는데, 흰 배경 + 강조 밑줄로 정리하고 시작일/종료일/삭제비밀번호
