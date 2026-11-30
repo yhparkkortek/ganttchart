@@ -279,18 +279,26 @@ window._cpApplyLive = function(hex, skipSave) {
     //    위 규칙만으로는 안 바뀐다. 이 세션에서 실제로 찾아낸 그 규칙들을 여기서 직접 다시 선언해
     //    덮어쓴다(동일 특이도 + !important면 나중에 로드된 이 <style>이 이김 — 이 태그는 항상 런타임에
     //    body 맨 끝에 추가되므로 항상 나중임).
-    // 🎨 [2026-11-30] 상단바·사이드바는 Tabler 모양 — 바탕·평소 글자·호버는 테마와 무관한 흰색/회색(styles.css).
-    // 테마가 칠하는 건 로고색·고른 사이드바 항목·고른 언어·파일명 글자뿐(연한 테마 배경 + 진한 테마 글자).
-    css += '#app-sidebar .sb-item.active { background: ' + gen.bg + ' !important; color: ' + gen.darkText + ' !important; }\n'
+    css += '#app-topbar { background: ' + genNav.base + ' !important; color: ' + genNav.text + ' !important; }\n'
+        + '#app-sidebar { background: ' + genNav.base + ' !important; }\n'
+        + '#app-sidebar .sb-item { color: ' + genNav.text + ' !important; }\n'
+        + '#app-sidebar .sb-item:hover { background: ' + genNav.hover + ' !important; }\n'
+        + '#app-sidebar .sb-item.active { background: ' + genNav.active + ' !important; }\n'
+        + '#app-sidebar .sb-toggle-btn { color: ' + genNav.text + ' !important; }\n'
+        + '#app-sidebar .sb-toggle-btn:hover { background: ' + genNav.hover + ' !important; }\n'
+        + '.topbar-btn { color: ' + genNav.text + ' !important; }\n'
+        + '.topbar-btn:hover { background: ' + genNav.hover + ' !important; }\n'
         // 💡 [2026-08-30 추가 → 같은 날 세 차례 수정] 언어 토글 "영문 선택됨" 강조 — 진한 배경+흰 글자
         // → 사이드바 .sb-item.active와 같은 옅은 파스텔(genNav.active) 순으로 바꿔봤지만, 상단바
         // 자체 배경(genNav.base)과는 여전히 다른 톤이라 버튼이 박스처럼 튀어 보인다는 지적("배경이
         // 한 가지 색이 되도록")으로, 최종적으로 상단바 자기 배경과 완전히 같은 색(genNav.base)을 써서
         // 평소엔 버튼 박스 자체가 상단바에 묻혀 안 보이고 "한글"/"ENG" 글자로만 상태가 구분되게 한다.
-        + '.topbar-btn.lang-active, .topbar-btn.lang-active:hover { background: ' + gen.bg + ' !important; color: ' + gen.darkText + ' !important; }\n'
+        + '.topbar-btn.lang-active { background: ' + genNav.base + ' !important; color: ' + genNav.text + ' !important; }\n'
+        + '.topbar-btn.lang-active:hover { background: ' + genNav.hover + ' !important; }\n'
         // 💡 [2026-08-30 추가] 상단바의 "📜 현재 프로젝트 파일명" 표시가 옛 고정 청록(글자/호버 배경
         // 둘 다)이라 테마가 안 먹혔음 — 같은 상단바 안의 .topbar-btn과 같은 톤(genNav)으로 통일.
-        + '#current-project-filename { color: ' + gen.darkText + ' !important; }\n'
+        + '#current-project-filename { color: ' + genNav.text + ' !important; }\n'
+        + '#current-project-filename:hover { background: ' + genNav.hover + ' !important; }\n'
         // 💡 [2026-08-30 추가 → 2026-09-08 버그수정] Elec Parts "🔌 핀맵 보기"/"🔌 보기" 버튼 —
         // 호버 상태만 여기 있고 평소(rest) 상태는 HTML에 박힌 하드코딩 인라인(#e8f4fd/#a5c8f0/#1a4f7a,
         // 22e-summary-mctable-core4.js)에만 의존하고 있었다. 호버는 클래스 선택자(:hover, !important)라
@@ -300,9 +308,8 @@ window._cpApplyLive = function(hex, skipSave) {
         + '.ep-theme-hover-btn { background-color: ' + gen.bg + ' !important; border-color: ' + gen.hoverBg + ' !important; color: ' + gen.darkText + ' !important; }\n'
         + '.ep-theme-hover-btn:hover { background-color: ' + gen.hoverBg + ' !important; border-color: ' + gen.hoverBorder + ' !important; color: ' + gen.darkText + ' !important; }\n'
         + '#app-topbar .tb-logo { background-color: ' + genLogo + ' !important; }\n'
-        // 🎨 [2026-11-30] 페이지 헤더(.concept-header-box·#table-info)는 Tabler 모양 — 흰 바탕·회색 선·진한 회색 제목(styles.css).
-        //    테마색을 깔지 않는다(헤더 안 버튼·칩이 테마색을 맡는다).
-        + ''
+        + '.concept-header-box, .concept-header-box h2, #table-info, #table-info-text { color: ' + gen.darkText + ' !important; }\n'
+        + '.concept-header-box, #table-info { background-color: ' + gen.bg + ' !important; border-color: ' + gen.hoverBg + ' !important; }\n'
         + '.concept-table th, .concept-table td, #myTable th, #myTable td { border-color: ' + gen.border + ' !important; }\n';
 
     // 💡 [2026-08-30] 탭마다 "sticky 헤더는 별도로 재선언해야 함" 패턴이 반복돼서(각 탭 .concept-table
