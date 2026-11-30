@@ -65,7 +65,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-11-30a';
+    var RULE_V = '2026-11-30b';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -165,6 +165,8 @@
         // [2026-11-30 실측] 표면처리(AG/AR/AF)·부품 업체(HiDeep Touch IC)·일반 낱말(양산 제품·Profile) — 'LNW K27 UPR FA 샘플' 이 AG/AR/AF 로
         //  OBSIDIAN27, 'LNW K27 iDeck Touch Controller' 가 HiDeep 로 KONAMI BTN, 'P06_LNW_K27 Topper' 가 '양산제품' 으로 KONAMI 에 갈 판정이었다.
         'agaraf', 'agar', 'araf', 'arag', 'hideep', 'hideeptouch', 'hideeptouchic', '양산제품', '양산제품list', 'profile', 'touchic', '제품list', 'list',
+        // [2026-11-30 실측] 견적 낱말 — 광고 메일 'One-Stop Machining' 이 'quotation' 하나로 Zitro Console BTN 에 갈 판정이었다.
+        'quotation', 'quotations', 'quote', 'quotes', 'newquotation',
         // 고객 PN 의 변형 꼬리(1570975-ALT3·1604319-VAR2_ALT1) — 어느 제품 PN 에나 붙는다. 사람 배치에서 'alt3' 를 배워 SSBT 단서로 쓰고 있었다.
         'alt1', 'alt2', 'alt3', 'alt4', 'alt5', 'var1', 'var2', 'var3', 'var4', 'var5', 'rev', 'ver',
         // [2026-11-25 실측] 제품 형태 이름 — 새 프로젝트 'UNIDESA>BTN' 의 'btn' 이 "Dual MVD, TOPPER, BTN" 이 적힌 L&W 공통 메일 3건을 끌고 갔다.
