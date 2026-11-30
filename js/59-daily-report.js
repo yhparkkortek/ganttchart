@@ -1466,6 +1466,8 @@
     }
     window._dailyRepaint = function () {
         if (_doc) { paintCands(); paintMine(); }
+        var dp = document.getElementById('daily-day-tbl');
+        if (dp && dp.offsetWidth && window._dailyView !== 'month') { window._dailySearchRerender = true; window.dailyRenderTab(); }
         var vt = document.getElementById('daily-view-tbl');   // 📖 열람 창 표도(붉은 바·현황이 간트를 따른다)
         if (vt && _viewDoc) vt.innerHTML = viewTableHtml(_viewDoc);
     };   // js/80 — 간트 현황·삭제·핀셋이 바뀌면 후보 목록도 다시
@@ -2620,7 +2622,7 @@
     }
     function dailyItemHay(it, personName) {
         it = it || {};
-        return [personName || '', it.cat || '', it.name || '', String(it.project || '').replace(/\.json$/i, '')]
+        return [personName || '', it.cat || '', it.name || '', String(it.project || '').replace(/\.json$/i, ''), it.core || '']
             .concat((window.DAILY_FIELDS || []).map(function (f) { return it[f.itemKey] || ''; }))
             .join(' \u0001 ');
     }
@@ -3897,89 +3899,101 @@
             });
         }
 
-        // 📋 [2026-11-05 요청] 안쪽 표를 없애고 **한 겹**으로 편다 —
-        //    업무 하나가 한 줄이고, 이름·종류는 `rowspan` 으로 묶는다.
-        //    ⚠️ 그래서 `rows` 는 사람당 **여러 줄**이다(전엔 한 줄이었다).
-        var td = 'padding:6px 8px; border:1px solid #e3e6ea; vertical-align:top; font-size:12.5px;';
-        // 🎨 [2026-11-05 요청] 구분 열은 **모든 줄에서 같은 배경**, 그리고 **회색이 아니라 팔레트 테마색**.
-        //    ⚠️ 색을 여기 인라인으로 박으면 팔레트를 바꿔도 이 표만 안 바뀐다(표를 다시 그려야 하니까).
-        //    → 클래스만 달고 색은 styles.css(기본 청록) + js/21 `_cpApplyLive`(라이브)가 정한다.
-        var rows = people.map(function (p, pi) {
+        // 📋 [2026-11-30 사용자 요청 "하루 보기 표도 동일하게"] 후보·열람·내 보고 쓰기 표와 **같은 엔진(js/79)·같은 칸 모양**.
+        //    업무 하나가 한 줄(이름·종류는 줄마다 — 정렬해도 누구 것인지 보이게), 미작성은 사람당 한 줄, 업무에 안 붙은 글은 (기타) 한 줄.
+        //    ⚠️ 엔진의 열 필터는 안 쓴다 — 이 페이지 위에 담당자·프로젝트·구분 필터와 🔍 찾기가 이미 있다(두 벌이면 헷갈린다). 정렬만.
+        //    ⚠️ 줄에 ondblclick(내 행=쓰기, 남의 행=열람)·이름 칸 클릭(열람)을 그대로 단다.
+        var openNameD = projName(), gdNowD = window.globalData || [];
+        var erows = [];
+        var cleanD = function (v) { return String(v || '').trim(); };
+        people.forEach(function (p) {
             var d = byKey[String(p.key || '').toLowerCase()];
-            // 🦓 [2026-11-24] 다른 표와 같은 흰색/제브라 — 사람 단위로 번갈아(업무 여러 줄이 한 색)
-            var zc = (pi % 2) ? ' class="daily-zebra-b"' : '';
-            var pMine = String(p.key || '').toLowerCase() === String(myKey() || '').toLowerCase();
-            var dbl = ' ondblclick="window._dailyRowDbl(\'' + esc(String(p.key || '')) + '\')"'
-                    + ' title="' + esc(pMine ? T('더블클릭하면 내 보고 쓰기가 열립니다 · 이름을 누르면 열람', 'Double-click to edit your report · click the name to view')
-                                             : T('더블클릭하거나 이름을 누르면 이 보고를 열람합니다(읽기 전용)', 'Double-click or click the name to view this report (read-only)')) + '"';
-            var nameTd = function (span) {
-                // 📖 이름을 누르면 누구 보고든 열람 창(읽기 전용) — 더블클릭은 위 dbl(내 행=쓰기, 남의 행=열람)
-                return '<td rowspan="' + span + '" style="' + td + ' white-space:nowrap; font-weight:bold; text-align:center;">' +
-                       '<span onclick="event.stopPropagation(); window.dailyOpenView(\'' + esc(String(p.key || '')) + '\')" style="cursor:pointer; text-decoration:underline dotted;">' +
-                       esc(p.name || p.key) + '</span></td>';
-            };
-            if (!d) {
-                // 🎨 '미작성' 은 테마색이 아니라 그 **보색** — 한눈에 테마와 갈려 보여야 한다(js/21).
-                return '<tr' + (zc ? ' class="daily-none-row daily-zebra-b"' : ' class="daily-none-row"') + ' style="cursor:pointer;"' + dbl + '>' + nameTd(1) +
-                       '<td style="' + td + '" colspan="' + (DAY_COLS.length - 1) + '">' +
-                       '<span class="daily-none-txt" style="font-weight:bold;">' + esc(T('미작성', 'Not written')) + '</span></td></tr>';
-            }
+            var base = { key: String(p.key || ''), who: p.name || p.key || '' };
+            if (!d) { erows.push(Object.assign({ kind: 'none', typeTxt: '', rows: [] }, base)); return; }
             var typ = window.DAILY_DAY_TYPES.filter(function (x) { return x.key === d.dayType; })[0] || {};
-            var typeTxt = window._currentLang === 'en' ? (typ.en || '') : (typ.ko || '');
+            var typeTxt = (window._currentLang === 'en' ? typ.en : typ.ko) || '';
             var items = keepItems(d.items, p.name || p.key);
-
-            // 🧺 기타 = 업무에 안 붙는 것(옛 보고의 보고-단위 글·꼬리표 없는 사진).
-            //    ⚠️ 필터가 켜져 있으면 기타는 안 보여 준다 — 어느 업무에도 안 걸리니까.
-            var etcTxt = [String(d.aiDone || '').trim(), String(d.next || '').trim(), String(d.issue || '').trim()]
-                .filter(Boolean).join('\n');
+            items.forEach(function (it) {
+                var pj = String((it && it.project) || '').replace(/\.json$/i, '').trim();
+                var live = (pj && pj === openNameD) ? liveRowOf(it) : null;
+                erows.push(Object.assign({ kind: 'item', typeTxt: typeTxt, it: it, cat: it.cat || '', project: pj, name: it.name || '',
+                    core: cleanD(it.core), note: cleanD(it.note), next: cleanD(it.next), issue: cleanD(it.issue), files: filesOf(d, it.name),
+                    start: (live && live.start) || it.start || 0, end: (live && live.end) || it.end || 0,
+                    status: live ? live.status : String(it.status || ''), rows: live ? [live.idx] : [] }, base));
+            });
+            var etcTxt = [cleanD(d.aiDone), cleanD(d.next), cleanD(d.issue)].filter(Boolean).join('\n');
             var etcFiles = filesOf(d, '');
             var hasEtc = !(window._dailyFilter && (window._dailyFilter.proj || window._dailyFilter.cat))
                       && !!(etcTxt || etcFiles.length)
-                      && (!sToks.length || etcHit(p, d));   // 🔍 찾는 중이면 기타도 걸릴 때만
-
-            var span = items.length + (hasEtc ? 1 : 0);
-            if (!span) {   // 일 종류만 적고 넘어간 날(휴가 등)
-                return '<tr' + zc + ' style="cursor:pointer;"' + dbl + '>' + nameTd(1) +
-                       '<td style="' + td + ' white-space:nowrap; text-align:center;">' + esc(typeTxt) + '</td>' +
-                       '<td style="' + td + '" colspan="' + (DAY_COLS.length - 2) + '">-</td></tr>';
-            }
-
-            var out = [];
-            items.forEach(function (it, n) {
-                var pj = String((it && it.project) || '').replace(/\.json$/i, '');
-                var fs = filesOf(d, it.name);
-                out.push('<tr' + zc + ' style="cursor:pointer;"' + dbl + '>' +
-                    (n === 0 ? nameTd(span) + '<td rowspan="' + span + '" style="' + td + ' white-space:nowrap; text-align:center;">' + esc(typeTxt) + '</td>' : '') +
-                    '<td class="daily-cat-cell" style="' + td + '">' + esc(it.cat || '-') + '</td>' +
-                    '<td style="' + td + '"><b>' + esc(it.name) + '</b>' +
-                      (it.mailRaw
-                        ? (function () {
-                            var gi = window._dailyDayMailRaw.push(it.mailRaw) - 1;
-                            return ' <span onclick="event.stopPropagation(); window.dailyOpenDayMailRaw(' + gi + ')" title="' +
-                                   esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) +
-                                   '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>';
-                          })()
-                        : '') +
-                      (pj ? '<div style="color:#9aa3ab; font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(pj) + '">' + esc(pj) + '</div>' : '') +
-                    '</td>' +
-                    window.DAILY_FIELDS.map(function (f) {
-                        var v = String(it[f.itemKey] || '').trim();
-                        return '<td style="' + td + ' white-space:pre-line;' + (f.key === 'issue' && v ? ' background:#fffaf0;' : '') + '">' + esc(v || '-') + '</td>';
-                    }).join('') +
-                    '<td style="' + td + ' text-align:center;">' + (fs.length ? fileChips(fs) : '<span style="color:#ccc;">-</span>') + '</td>' +
-                '</tr>');
-            });
-            if (hasEtc) {
-                out.push('<tr' + zc + ' style="cursor:pointer;"' + dbl + '>' +
-                    (items.length ? '' : nameTd(span) + '<td rowspan="' + span + '" style="' + td + ' white-space:nowrap; text-align:center;">' + esc(typeTxt) + '</td>') +
-                    '<td class="daily-cat-cell" style="' + td + '">-</td>' +
-                    '<td style="' + td + ' color:#888;">' + esc(T('(기타)', '(other)')) + '</td>' +
-                    '<td style="' + td + ' white-space:pre-line;" colspan="' + window.DAILY_FIELDS.length + '">' + esc(etcTxt || '-') + '</td>' +
-                    '<td style="' + td + ' text-align:center;">' + (etcFiles.length ? fileChips(etcFiles) : '<span style="color:#ccc;">-</span>') + '</td>' +
-                '</tr>');
-            }
-            return out.join('');
-        }).join('');
+                      && (!sToks.length || etcHit(p, d));
+            if (hasEtc) erows.push(Object.assign({ kind: 'etc', typeTxt: typeTxt, etcTxt: etcTxt, files: etcFiles, rows: [] }, base));
+            if (!items.length && !hasEtc) erows.push(Object.assign({ kind: 'type', typeTxt: typeTxt, rows: [] }, base));   // 일 종류만 적은 날(휴가 등)
+        });
+        var dash = '<span style="color:#ccc;">-</span>';
+        var dayCfg = {
+            empty: (F.who || F.proj || F.cat || F.q)
+                ? T('조건에 맞는 업무가 없습니다 — 필터 해제로 전부 볼 수 있습니다.', 'No task matches — use Clear to see all.')
+                : T('이 날짜에 작성된 보고가 없습니다.', 'No reports for this date.'),
+            repaint: function () { window._dailySearchRerender = true; window.dailyRenderTab(); },   // 정렬 — 방금 읽은 것으로 다시 그린다(NAS 안 읽음)
+            rowAttr: function (r) {
+                var mine = r.key.toLowerCase() === String(myKey() || '').toLowerCase();
+                return 'ondblclick="window._dailyRowDbl(\'' + esc(r.key) + '\')" style="cursor:pointer;" title="' +
+                    esc(mine ? T('더블클릭하면 내 보고 쓰기가 열립니다 · 이름을 누르면 열람', 'Double-click to edit your report · click the name to view')
+                             : T('더블클릭하거나 이름을 누르면 이 보고를 열람합니다(읽기 전용)', 'Double-click or click the name to view this report (read-only)')) + '"';
+            },
+            rowClass: function (r) {
+                if (r.kind === 'none') return 'daily-none-row';
+                return r.rows.some(function (ri) { return gdNowD[ri] && gdNowD[ri]._알림; }) ? 'rp-on' : '';
+            },
+            cols: [
+                { id: 'pin', label: '', w: '18px', align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
+                  thHtml: function (view) { return window._rr.headHtml([].concat.apply([], view.map(function (r) { return r.rows; }))); },
+                  html: function (r) { return r.kind === 'item' ? window._rr.barHtml(r.rows) : ''; } },
+                { id: 'who', label: T('이름', 'Name'), w: '74px', nowrap: true, align: 'center', sort: function (r) { return r.who; },
+                  html: function (r) {
+                      return '<span onclick="event.stopPropagation(); window.dailyOpenView(\'' + esc(r.key) + '\')" style="cursor:pointer; font-weight:bold; text-decoration:underline dotted;">' + esc(r.who) + '</span>';
+                  } },
+                { id: 'type', label: T('종류', 'Type'), w: '56px', nowrap: true, align: 'center', sort: function (r) { return r.kind === 'none' ? '~' : r.typeTxt; },
+                  html: function (r) {
+                      return r.kind === 'none' ? '<span class="daily-none-txt" style="font-weight:bold;">' + esc(T('미작성', 'Not written')) + '</span>' : esc(r.typeTxt);
+                  } },
+                { id: 'cat', label: T('구분', 'Role'), w: '58px', nowrap: true, sort: function (r) { return r.cat || '~'; },
+                  html: function (r) { return r.kind === 'item' ? catBadge(r.cat) : ''; } },
+                { id: 'proj', label: T('프로젝트', 'Project'), sort: function (r) { return r.project || ''; },
+                  html: function (r) {
+                      return r.project ? '<span style="font-size:11.5px;">' + (r.project === openNameD ? '<span title="' + esc(T('지금 열린 프로젝트', 'Open project')) + '">📂</span> ' : '') + esc(r.project) + '</span>' : '';
+                  } },
+                { id: 'task', label: T('업무', 'Task'), w: '24%', sort: function (r) { return r.name || ''; }, html: function (r) {
+                    if (r.kind === 'etc') return '<span style="color:#888;">' + esc(T('(기타)', '(other)')) + '</span>';
+                    if (r.kind !== 'item') return r.kind === 'type' ? dash : '';
+                    var it = r.it;
+                    return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' +
+                        (it.mailRaw ? ' <span onclick="event.stopPropagation(); window.dailyOpenDayMailRaw(' + (window._dailyDayMailRaw.push(it.mailRaw) - 1) + ')" title="' +
+                                      esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '');
+                } },
+                { id: 'text', label: T('내용', 'Content'), w: '34%', sort: function (r) { return r.core || r.note || r.etcTxt || ''; }, html: function (r) {
+                    if (r.kind === 'etc') return '<div style="white-space:pre-line; color:#333;">' + esc(r.etcTxt || '-') + '</div>';
+                    if (r.kind !== 'item') return '';
+                    return (r.core ? '<div style="color:#222;">' + esc(r.core) + '</div>' : '') +
+                           (r.note ? '<div style="color:#222; white-space:pre-line;' + (r.core ? ' margin-top:2px;' : '') + '">' + esc(r.note) + '</div>' : '') +
+                           (r.next ? '<div style="color:#1971c2; margin-top:2px; white-space:pre-line;">To do: ' + esc(r.next) + '</div>' : '') +
+                           (r.issue ? '<div style="color:#b1432f; margin-top:2px; white-space:pre-line;">⚠️ ' + esc(r.issue) + '</div>' : '') +
+                           ((r.core || r.note || r.next || r.issue) ? '' : dash);
+                } },
+                { id: 'when', label: T('기간', 'Period'), w: '78px', nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
+                  html: function (r) {
+                      if (r.kind !== 'item') return '';
+                      if (!r.start) return dash;
+                      return (r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '~' + esc(md(r.end)) : esc(md(r.start));
+                  } },
+                { id: 'stat', label: T('현황', 'Status'), w: '66px', nowrap: true, align: 'center',
+                  sort: function (r) { return window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : (r.status || ''); },
+                  html: function (r) { return r.kind !== 'item' ? '' : ((r.status && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(r.status) : dash); } },
+                { id: 'files', label: T('첨부', 'Files'), w: '52px', nowrap: true, align: 'center', sort: function (r) { return (r.files || []).length; },
+                  html: function (r) { return (r.files && r.files.length) ? fileChips(r.files) : ((r.kind === 'item' || r.kind === 'etc') ? dash : ''); } }
+            ]
+        };
+        var dayTableHtml = window._ft.build('daily-day', dayCfg, erows).html;
 
         var written = people.filter(function (p) { return byKey[String(p.key || '').toLowerCase()]; }).length;
         // 🔍 헤더 🔍 버튼에 보일 개수 — 걸린 업무 수(사람 수가 아니라)
@@ -3999,18 +4013,7 @@
             ((F.who || F.proj || F.cat || F.q) ? ' <span style="color:#1971c2;">' + esc(T('(필터 적용 중)', '(filtered)')) + '</span>' : '') +
             (roster && roster.length ? '' : ' <span style="color:#b1432f;">' + esc(T('(명단 파일이 없어 쓴 사람만 보입니다)', '(no roster file — showing authors only)')) + '</span>') +
           '</div>' +
-          // ⭕ [2026-11-24] 모서리 둥글게 — collapse 표라 칸에 R 이 안 먹는다 → 둥근 상자(.ui-round-wrap)로 감싼다
-          '<div class="ui-round-wrap"><table class="ui-line-tbl" style="width:100%; border-collapse:collapse; table-layout:fixed;">' +
-            '<colgroup>' + DAY_COLS.map(function (c) { return '<col' + (c.w ? ' style="width:' + c.w + ';"' : '') + '>'; }).join('') + '</colgroup>' +
-            '<thead><tr style="background:#eef6f7;">' +
-              DAY_COLS.map(function (c) {
-                  return '<th style="padding:6px 8px; border:1px solid #cfe3e5; font-size:12.5px; font-weight:600; text-align:center; background:#eef6f7; color:#00707d;">' +
-                         esc(window._currentLang === 'en' ? c.en : c.ko) + '</th>';
-              }).join('') +
-            '</tr></thead><tbody>' + (rows || '<tr><td colspan="' + DAY_COLS.length + '" style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' +
-                esc((F.who || F.proj || F.cat || F.q)
-                    ? T('조건에 맞는 업무가 없습니다 — 필터 해제로 전부 볼 수 있습니다.', 'No task matches — use Clear to see all.')
-                    : T('이 날짜에 작성된 보고가 없습니다.', 'No reports for this date.')) + '</td></tr>') + '</tbody></table></div>';
+          '<div id="daily-day-tbl">' + dayTableHtml + '</div>';
         // 🔍 걸린 칸 강조 — 첨부 칸(마지막)은 파일 이름 칩이라 뺀다
         if (sToks.length) {
             Array.prototype.forEach.call(box.querySelectorAll('tbody tr'), function (tr) {

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📔 하루 보기 표 — 후보·열람·쓰기 표와 같은 엔진·같은 열</title></head><body style="margin:0">
+<!-- 📔 [2026-11-30] 사용자 요청 "하루 보기 표도 동일하게". 일일보고 탭 하루 보기 → js/79 엔진(정렬)·붉은 바·같은 칸 모양.
+     진짜 kortek_pm.html·진짜 dailyRenderTab. 가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadDay`)뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-dayview-table.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dday=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko';
+    W._appUserKey = 'me1';
+    var DATE = '2026-11-27';
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }, { key: 'u2', name: '둘' }, { key: 'u3', name: '셋' }]; };
+    W.dailyLoadDay = async function () {
+      return [
+        { key: 'me1', name: '나', date: DATE, dayType: 'work', files: [{ rel: 'x/a.png', name: 'a.png', task: '업무 가' }], items: [
+          { name: '업무 가', project: 'P_A.json', cat: 'HW', core: '핵심내용 가', note: '한 일 가', next: '할 일 가', issue: '', mailRaw: { subject: 's' },
+            start: new Date(2026, 10, 27).getTime(), end: new Date(2026, 10, 29).getTime(), status: '진행' },
+          { name: '업무 나', project: 'P_B.json', cat: '', note: '', next: '', issue: '막힘 나' } ] },
+        { key: 'u2', name: '둘', date: DATE, dayType: 'work', aiDone: '기타 적은 글', files: [], items: [] }
+      ];
+    };
+    W._dailyView = 'day';
+    W._dailyTabDate = DATE;
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
+    W.switchTab('daily'); await sleep(600);
+    await W.dailyRenderTab(); await sleep(400);
+    var wrap = D.getElementById('daily-day-tbl');
+    chk(!!wrap && !!wrap.querySelector('table'), '하루 보기가 공용 엔진 표(#daily-day-tbl)로 그려진다');
+    var heads = [].slice.call(wrap.querySelectorAll('th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
+    chk(['이름', '종류', '구분', '프로젝트', '업무', '내용', '기간', '현황', '첨부'].every(function (h) { return heads.indexOf(h) !== -1; }) && heads.length === 10,
+        '열은 바·이름·종류·구분·프로젝트·업무·내용·기간·현황·첨부 — ' + heads.join('|'));
+    chk(!!wrap.querySelector('th .rp-bar-head') && wrap.querySelectorAll('td.rp-cell .rp-bar').length === 2, '첫 칸 붉은 바(업무 줄마다) + 머리글 전체 바');
+    var trs = [].slice.call(wrap.querySelectorAll('tbody tr'));
+    chk(trs.length === 4, '업무 2줄 + 기타 1줄 + 미작성 1줄 = 4줄 (' + trs.length + ')');
+    var rowA = trs.filter(function (t) { return /업무 가/.test(t.textContent); })[0];
+    chk(!!rowA && /핵심내용 가/.test(rowA.textContent) && /To do: 할 일 가/.test(rowA.textContent) && /11\/27~11\/29/.test(rowA.textContent), '내용(핵심·To do)·기간이 보인다');
+    chk(!!rowA && !!rowA.querySelector('.gantt-status-chip'), '현황 칩');
+    chk(!!rowA && !!rowA.querySelector('span[onclick*="dailyOpenDayMailRaw"]'), '메일에서 온 업무엔 📧');
+    chk(!!rowA && !!rowA.querySelector('span[onclick*="dailyOpenDayFile"]'), '그 업무 첨부 칩');
+    var rowB = trs.filter(function (t) { return /업무 나/.test(t.textContent); })[0];
+    chk(!!rowB && /막힘 나/.test(rowB.textContent), '막힌 일');
+    var none = trs.filter(function (t) { return t.classList.contains('daily-none-row'); });
+    chk(none.length === 1 && /셋/.test(none[0].textContent) && /미작성/.test(none[0].textContent), '미작성 사람은 한 줄(daily-none-row)');
+    var etc = trs.filter(function (t) { return /\(기타\)/.test(t.textContent); })[0];
+    chk(!!etc && /기타 적은 글/.test(etc.textContent), '업무에 안 붙은 글은 (기타) 줄');
+    chk(trs.every(function (t) { return /_dailyRowDbl/.test(t.getAttribute('ondblclick') || ''); }), '줄마다 더블클릭(내 행=쓰기·남의 행=열람)');
+    chk(!!wrap.querySelector('span[onclick*="dailyOpenView(\'u2\')"]'), '이름을 누르면 열람');
+    chk(/작성 <b>2<\/b> \/ 3/.test(D.getElementById('daily-tab-body') ? D.getElementById('daily-tab-body').innerHTML : wrap.parentNode.innerHTML), '작성 수 2 / 3 줄은 그대로');
+    // 정렬 — 이름 머리글을 눌러 다시 그려지는지
+    var nameTh = [].slice.call(wrap.querySelectorAll('th')).filter(function (t) { return /이름/.test(t.textContent); })[0];
+    nameTh.click(); await sleep(300); nameTh = [].slice.call(D.querySelectorAll('#daily-day-tbl th')).filter(function (t) { return /이름/.test(t.textContent); })[0];
+    var firstA = D.querySelector('#daily-day-tbl tbody tr td:nth-child(2)').textContent.trim();
+    nameTh.click(); await sleep(300);
+    var firstB = D.querySelector('#daily-day-tbl tbody tr td:nth-child(2)').textContent.trim();
+    chk(firstA !== firstB, '이름 머리글로 정렬이 뒤집힌다 (' + firstA + ' → ' + firstB + ')');
+    // 찾기 강조는 그대로
+    W._dailyFilter.q = '핵심내용'; W._dailySearchRerender = true; await W.dailyRenderTab(); await sleep(300);
+    chk(D.querySelectorAll('#daily-day-tbl td.search-hit').length >= 1 && D.querySelectorAll('#daily-day-tbl tbody tr').length === 1, '찾기: 걸린 업무 한 줄만 + 칸 강조');
+    W._dailyFilter.q = '';
+    W._ft && W._ft.reset && W._ft.reset('daily-day');
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
