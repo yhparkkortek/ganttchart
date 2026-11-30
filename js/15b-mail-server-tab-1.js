@@ -1373,11 +1373,32 @@ window._msMailAlreadyInInbox = function(mailLike) {
     const fn = mailLike.fileName || '';
     // 🪶 [2026-11-30] 처리 끝난 지 오래돼 보관함에서 뺀 카드도 메일 열쇠는 남아 있다(js/14c _compactDone) — 다시 넣지 않는다
     if (window.TaskInbox.hasDoneKey && window.TaskInbox.hasDoneKey(key, fn)) return true;
-    return window.TaskInbox.load().some(function(it) {
-        const mr = it.mailRaw; if (!mr) return false;
-        if (key && mr.key) return mr.key === key;
-        return !!fn && mr.fileName === fn;
+    // ⚡ [2026-11-30 시작 측정] 메일마다 보관함 전체(1.8~5MB)를 JSON.parse 했다 — 앱을 켜고 1초 안에 150~220번,
+    //    합 2.7~5초 화면 멈춤. 열쇠 목록을 한 번 만들어 두고 **보관함이 바뀌면 버린다**(save 를 감싼 판 · 다른 탭은
+    //    storage 이벤트 · 그래도 놓친 쓰기를 위해 3초 수명). 판정 규칙은 위 그대로: 열쇠가 양쪽에 있으면 열쇠로, 아니면 fileName.
+    const ix = window._msInboxMailIndex();
+    if (key && ix.keys.has(key)) return true;
+    return !!fn && ix.noKeyNames.has(fn) || (!key && !!fn && ix.names.has(fn));
+};
+window._msInboxMailIndex = function() {
+    const TI = window.TaskInbox;
+    if (!TI._mailIxWrapped && typeof TI.save === 'function') {
+        const orig = TI.save;
+        TI.save = function() { window._msInboxMailIx = null; try { return orig.apply(this, arguments); } finally { window._msInboxMailIx = null; } };
+        TI._mailIxWrapped = true;
+        window.addEventListener('storage', function(e) { if (!e.key || e.key === TI.KEY) window._msInboxMailIx = null; });
+    }
+    const c = window._msInboxMailIx;
+    if (c && (Date.now() - c.at) < 3000) return c;
+    // keys: 열쇠 있는 카드의 열쇠 · names: 모든 카드의 fileName · noKeyNames: 열쇠 **없는** 카드의 fileName
+    const ix = { at: Date.now(), keys: new Set(), names: new Set(), noKeyNames: new Set() };
+    TI.load().forEach(function(it) {
+        const mr = it && it.mailRaw; if (!mr) return;
+        if (mr.key) ix.keys.add(mr.key);
+        if (mr.fileName) { ix.names.add(mr.fileName); if (!mr.key) ix.noKeyNames.add(mr.fileName); }
     });
+    window._msInboxMailIx = ix;
+    return ix;
 };
 // 🧭 [2026-11-21] 보관함에 새로 넣은 항목을 **같은 규칙**으로 바로 배치한다 — 일괄재분석·단건재분석 경로가
 //    "상" 이어도 자동배치하지 않아 대기 97건 중 87건이 거기서 나왔다(실측). 자동틱과 같은 조건(완전자동 모드·

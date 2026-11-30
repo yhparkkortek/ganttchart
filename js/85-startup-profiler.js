@@ -47,7 +47,9 @@
             'approvalIntakeRun', '_pcSweep', '_storageDoctorCheck', '_listProjectFiles',
             // 화면 쪽 무거운 것
             'executeLoadFile', 'saveToGoogleDrive', 'recalculateSchedules', 'pushUndoSnapshot',
-            'renderTable', 'applyFilters'
+            'renderTable', 'applyFilters',
+            // 다른 프로젝트 훑기 안쪽(2026-11-30 3차 측정: 첫 30초 멈춤 대부분이 dailyScanMyProjects 진행 중이었다)
+            '_deserializeGlobalDataForMerge', '_mailContentParse', '_psScan', '_psCollectFacts', 'dailyLoadRoster', '_msMailAlreadyInInbox'
         ]
     }, window.STARTUP_PROFILE || {});
 
@@ -246,7 +248,7 @@
             // 어느 코드가 돌았나 — 고친 뒤 측정이 정말 새 코드였는지 가린다(2026-11-30: 첫 재측정 셋이 전부 옛 코드였다)
             버전: (function () { var o = {}; try { document.querySelectorAll('script[src*="js/"]').forEach(function (s) { var m = /js\/(\d+[a-z]?)-[^?]*\?v=([^&]+)/.exec(s.getAttribute('src') || ''); if (m && /^(14c|15b|15c|30|74|85)$/.test(m[1])) o[m[1]] = m[2]; }); } catch (e) { /* 무시 */ } return o; })(),
             묶음쓰기: window._msHlStats || null,
-            환경: { 저장소: (window._storageMode ? window._storageMode() : '?'), 열린프로젝트행: (typeof globalData !== 'undefined' && globalData ? globalData.length : null), hw: navigator.hardwareConcurrency || null, 메모리GB: navigator.deviceMemory || null }
+            환경: { 저장소: (window._storageMode ? window._storageMode() : '?'), 시작탭: localStorage.getItem('gantt_active_tab'), 열린프로젝트행: (typeof globalData !== 'undefined' && globalData ? globalData.length : null), hw: navigator.hardwareConcurrency || null, 메모리GB: navigator.deviceMemory || null }
         };
     }
     window._startupProfile = report;
