@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>메일 판정 시간 재기</title></head>
+<body>
+<pre id="out">돌리는 중…</pre>
+<script>
+// ⏱ js/74 mailRouteJudge 를 **실제 데이터로** 카드마다 돌려 시간을 잰다 — 2026-11-30, 시작 측정(js/85)이
+//    판정 한 번에 15.7초·8.2초를 잡아서. 아무것도 쓰지 않는다: 색인·보관함 백업을 로컬 백엔드에서 **읽기만** 하고 판정만 부른다.
+//    여는 법: http://localhost:8934/tests/route-judge-timing.browser.html?acct=<계정id>  (백엔드 5000 필요)
+//    옵션: book=0(주소록 없이) · routes=0(배치 기록 없이) · compare=1(같은 데이터로 옛 js/74 와 판정 비교 — 먼저
+//      `git show <옛 커밋>:js/74-mail-routing.js > tests/_tmp_74_old.js` 로 임시본을 만들고, 끝나면 지울 것. 커밋하지 않는다)
+//    ⚠️ 두 번 따로 돌려 비교하지 말 것 — 그 사이 쓰는 앱이 보관함에 카드를 더해 가짜 차이가 난다(실제로 한 번 그랬다). compare=1 은 한 페이지 안에서 같은 데이터로 돈다.
+window._t = function (ko) { return ko; };
+// 배치 기록(App_Config/MailRoutes)·가족 설정을 진짜로 들이려고 nasAppFile 을 **읽기 전용**으로 둔다 — put 은 아무것도 안 쓰고 센다
+window.__nasWrites = 0;
+window.nasAppFile = {
+    get: async function (rel, o) { var r = await fetch('http://127.0.0.1:5000/nas/app/get?rel=' + encodeURIComponent(rel) + '&_cb=' + Date.now(), { cache: 'no-store' }); if (r.status === 404) return null; if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; } var tx = await r.text(); return (o && o.json) ? JSON.parse(tx) : tx; },
+    list: async function (rel) { var r = await fetch('http://127.0.0.1:5000/nas/app/list?rel=' + encodeURIComponent(rel), { cache: 'no-store' }); var d = await r.json(); return (d.items || []).filter(function (i) { return !i.isdir; }); },
+    put: async function () { window.__nasWrites++; return { ok: true }; }
+};
+['../js/04a-core-app-globals.js', '../js/04c-core-app-mail-pipeline.js', '../js/22f-address-book.js', '../js/26-topic-profile.js', '../js/74-mail-routing.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(async function () {
+    var out = document.getElementById('out');
+    var get = async function (rel) { var r = await fetch('http://127.0.0.1:5000/nas/app/get?rel=' + encodeURIComponent(rel) + '&_cb=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error(rel + ' HTTP ' + r.status); return r.json(); };
+    try {
+        var acct = new URLSearchParams(location.search).get('acct') || 'yhpark';
+        var idx = await get('App_Config/project_index.json');
+        var inbox = await get('TaskInbox_Backups/TaskInbox_' + acct + '.json');
+        // 진짜 주소록(공유본) — 사람 이름 판정(js/04c·26)이 이걸 본다. 이 브라우저의 주소록 키를 잠깐 바꾸고 끝나면 되돌린다
+        var withBook = new URLSearchParams(location.search).get('book') !== '0';
+        var savedBook = localStorage.getItem('gantt_address_book_shared');
+        if (withBook) { var ab = await get('App_Config/AddressBook_Shared.json'); localStorage.setItem('gantt_address_book_shared', JSON.stringify(ab.addressBook || [])); }
+        else localStorage.removeItem('gantt_address_book_shared');
+        var cands = (idx.projects || []).filter(function (p) { return p && p.drive_file_id && !p.completed; });
+        var cards = (inbox.inbox || []).filter(function (x) { return x && x.task; });
+        var withRoutes = new URLSearchParams(location.search).get('routes') !== '0';
+        if (withRoutes) { await window.mailRoutingLoadConfig(); await window._mailRoutesReload(); }
+        var nRoutes = window._mailRoutes().length;
+        var rows = [];
+        cards.forEach(function (it) {
+            var mr = it.mailRaw || {};
+            var mail = { subject: mr.subject || it.task['업무명'] || '', sender: mr.sender || '', body: mr.body2000 || it.task['상세내용'] || '', refs: mr.refs || [] };
+            var t0 = performance.now(), j = null, err = '';
+            try { j = window.mailRouteJudge(mail, cands, null); } catch (e) { err = e.message; }
+            var ms = performance.now() - t0;
+            rows.push({ ms: Math.round(ms), status: it.status, uid: it.uid, subj: String(mail.subject).slice(0, 60), bodyLen: mail.body.length, decision: j && j.decision, basis: j && j.basis, target: j && j.target && j.target.drive_file_id, cands: j && (j.candidates || []).map(function (c) { return c && c.drive_file_id; }).join(','), err: err });
+        });
+        // 판정 결과 서명 — 고치기 전/후 같은지 비교용(카드 순서 그대로, 시간 빼고)
+        var sig = JSON.stringify(rows.map(function (r) { return [r.uid, r.decision, r.basis, r.target, r.cands, r.err]; }));
+        var h = 0; for (var q = 0; q < sig.length; q++) h = (h * 31 + sig.charCodeAt(q)) | 0;
+        window.__jtSig = sig;
+        rows.sort(function (a, b) { return b.ms - a.ms; });
+        var total = rows.reduce(function (s, r) { return s + r.ms; }, 0);
+        if (savedBook == null) localStorage.removeItem('gantt_address_book_shared'); else localStorage.setItem('gantt_address_book_shared', savedBook);
+        // ── 같은 데이터로 옛 판정 코드와 비교(?compare=1): 옛 js/74(tests/_tmp_74_old.js — 커밋하지 않는 임시본)를 새로 읽어
+        //    새 클로저로 다시 정의한 뒤 같은 카드·색인으로 다시 돌린다. 배치 기록은 다시 읽는다(그 사이 늘었으면 건수로 드러난다).
+        var cmp = null;
+        if (new URLSearchParams(location.search).get('compare') === '1') {
+            var newSig = sig;
+            if (withBook) localStorage.setItem('gantt_address_book_shared', JSON.stringify(ab.addressBook || []));
+            await new Promise(function (res2, rej2) { var s = document.createElement('script'); s.src = '_tmp_74_old.js?v=' + Date.now(); s.onload = res2; s.onerror = rej2; document.head.appendChild(s); });
+            if (withRoutes) { await window.mailRoutingLoadConfig(); await window._mailRoutesReload(); }
+            var nRoutes2 = window._mailRoutes().length, rows2 = [], t1 = performance.now(), first2 = null;
+            cards.forEach(function (it) {
+                var mr = it.mailRaw || {};
+                var mail = { subject: mr.subject || it.task['업무명'] || '', sender: mr.sender || '', body: mr.body2000 || it.task['상세내용'] || '', refs: mr.refs || [] };
+                var a0 = performance.now(), j = null, err = '';
+                try { j = window.mailRouteJudge(mail, cands, null); } catch (e) { err = e.message; }
+                if (first2 == null) first2 = Math.round(performance.now() - a0);
+                rows2.push([it.uid, j && j.decision, j && j.basis, j && j.target && j.target.drive_file_id, j && (j.candidates || []).map(function (c) { return c && c.drive_file_id; }).join(','), err]);
+            });
+            if (savedBook == null) localStorage.removeItem('gantt_address_book_shared'); else localStorage.setItem('gantt_address_book_shared', savedBook);
+            var oldSig = JSON.stringify(rows2), diffs = [];
+            var A = JSON.parse(newSig), B = rows2;
+            for (var z = 0; z < A.length; z++) if (JSON.stringify(A[z]) !== JSON.stringify(B[z])) diffs.push({ i: z, neu: A[z], old: B[z] });
+            cmp = { same: oldSig === newSig, routesNew: nRoutes, routesOld: nRoutes2, oldTotalMs: Math.round(performance.now() - t1), oldFirstMs: first2, diffs: diffs.slice(0, 5), nDiff: diffs.length };
+        }
+        window.__jt = { compare: cmp, book: withBook ? (window.AddressBook ? 'yes' : 'no AddressBook') : 'off', routes: nRoutes, decisionsHash: h, nasWrites: window.__nasWrites, cands: cands.length, cards: rows.length, totalMs: total, top: rows.slice(0, 5) };
+        out.textContent = JSON.stringify(window.__jt, null, 1);
+    } catch (e) { out.textContent = '예외: ' + (e && e.stack || e); window.__jt = { error: String(e) }; }
+})();
+</script>
+</body></html>

@@ -145,10 +145,11 @@
     //    목록"을 만드는 지점(buildProjectIndexEntry) 자체에서 주소록에 등록된 이름과 겹치는 키워드를
     //    걸러내서, 어떤 경로로 이름이 끼어들었든(수동 입력·붙여넣기·향후 다른 자동 제안 경로) 매칭에는
     //    절대 안 쓰이게 막는다. Summary 탭의 "메일키워드" 입력값 자체는 지우지 않음 — 매칭에서만 뺀다.
-    window._msIsKnownPersonName = function(token) {
+    // ⚡ [2026-11-30] book 을 넘기면 주소록을 다시 읽지 않는다(js/74 판정이 낱말마다 부른다 — 부를 때마다 localStorage JSON 을 풀었다).
+    window._msIsKnownPersonName = function(token, book) {
         const t = String(token || '').trim().toLowerCase();
         if (!t) return false;
-        const book = (window.AddressBook && window.AddressBook.load) ? window.AddressBook.load() : [];
+        if (!Array.isArray(book)) book = (window.AddressBook && window.AddressBook.load) ? window.AddressBook.load() : [];
         for (let i = 0; i < book.length; i++) {
             const p = book[i];
             for (const n of [p.name, p.nameEn]) {

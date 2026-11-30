@@ -90,6 +90,9 @@
         });
         return set;
     }
+    // ⚡ [2026-11-30] 밖에서 이름 목록을 한 번 만들어 _tpIsPersonName(kw, nameSet) 에 넘길 수 있게 — js/74 판정이 낱말마다
+    //    주소록을 새로 읽던 것(시작 측정: 판정 한 번 8~16초)을 막는다. 만드는 법은 그대로.
+    window._tpPersonNameSet = _tpPersonNameSet;
     window._tpIsPersonName = function(kw, nameSet) {
         var s = String(kw || '').trim();
         if (!s) return false;

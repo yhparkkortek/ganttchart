@@ -113,10 +113,29 @@
         var s = String(k || '');
         return (s.indexOf('>') !== -1 && s.indexOf(',') !== -1) || (s.length > 28 && /[,=]/.test(s));
     }
+    /** ⚡ [2026-11-30] 사람 이름 판정 — 판정 한 번(동기 실행 한 덩어리) 안에선 주소록·이름 목록을 **한 번만** 읽고 같은 낱말은 다시 안 본다.
+     *  예전엔 낱말마다 두 함수가 주소록(394명, localStorage JSON)을 새로 풀고 이름 목록을 새로 만들었다 — 후보 33개 식별자 +
+     *  배치 기록 1,130건의 제목 낱말(배운 단서)이라 수천 번. 시작 측정(js/85): 판정 한 번 15.7초·8.2초, 실데이터 재현 3.1초.
+     *  주소록은 동기 실행 중간에 못 바뀌므로 결과는 같다. 실행이 끝나면(마이크로태스크) 버린다 — 다음 판정은 새로 읽는다.
+     *  검증 tests/route-judge-timing.browser.html(실데이터 129장, 고치기 전/후 판정 서명 같음). */
+    var _pctx = null;
+    function personCtx() {
+        if (_pctx) return _pctx;
+        var book, nameSet;
+        try { book = (window.AddressBook && window.AddressBook.load) ? window.AddressBook.load() : []; } catch (e) { book = undefined; }
+        try { nameSet = window._tpPersonNameSet ? window._tpPersonNameSet() : undefined; } catch (e) { nameSet = undefined; }
+        _pctx = { book: book, nameSet: nameSet, memo: Object.create(null) };
+        Promise.resolve().then(function () { _pctx = null; });
+        return _pctx;
+    }
     function isPerson(k) {
-        try { if (window._msIsKnownPersonName && window._msIsKnownPersonName(k)) return true; } catch (e) { /* 무시 */ }
-        try { if (window._tpIsPersonName && window._tpIsPersonName(k)) return true; } catch (e) { /* 무시 */ }
-        return false;
+        var c = personCtx(), key = String(k);
+        if (key in c.memo) return c.memo[key];
+        var r = false;
+        try { if (window._msIsKnownPersonName && window._msIsKnownPersonName(k, c.book)) r = true; } catch (e) { /* 무시 */ }
+        if (!r) { try { if (window._tpIsPersonName && window._tpIsPersonName(k, c.nameSet)) r = true; } catch (e) { /* 무시 */ } }
+        c.memo[key] = r;
+        return r;
     }
     function isGeneric(k) { try { return !!(window._tpIsGenericKeyword && window._tpIsGenericKeyword(k)); } catch (e) { return false; } }
     // 모델명 낱말 조각에서 식별자로 삼지 않는 범용어(소문자·정규화). 데이터 — 늘려도 코드는 그대로.
