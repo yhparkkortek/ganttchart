@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🖱️ 하단 바 칩 — 끌어서 자리 옮기기(저장·새로고침 뒤 유지)</title></head><body style="margin:0">
+<!-- 🖱️ [2026-11-30] 사용자 요청 "칩 위치를 마우스로 잡아서 위치 이동 가능하게". 진짜 kortek_pm.html·진짜 하단 바·진짜 끌기 이벤트(DragEvent).
+     가짜 없음. 저장 키 `gantt_taskbar_order_v1` 은 시험 전에 비우고 끝나면 지운다(이 브라우저 프로필 안에서만).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/taskbar-reorder.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?mtorder=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0, round = 0, KEY = 'gantt_taskbar_order_v1';
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+function ids(D) { var b = D.getElementById('modal-taskbar'); return b ? [].map.call(b.children, function (c) { return c.getAttribute('data-mt-id'); }) : []; }
+function drag(W, src, tgt, before) {
+  var dt = new W.DataTransfer();
+  src.dispatchEvent(new W.DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+  var r = tgt.getBoundingClientRect(), x = before ? r.left + 3 : r.right - 3;
+  tgt.dispatchEvent(new W.DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: r.top + 5 }));
+  tgt.dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: r.top + 5 }));
+  src.dispatchEvent(new W.DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+}
+var before0 = null, moved = null;
+f.onload = async function () {
+  await sleep(3000);
+  var W = f.contentWindow, D = f.contentDocument;
+  round++;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    if (round === 1) {
+      if (W.localStorage.getItem(KEY)) { W.localStorage.removeItem(KEY); f.contentWindow.location.reload(); return; }
+      var bar = D.getElementById('modal-taskbar');
+      before0 = ids(D);
+      chk(before0.length >= 4 && before0.every(Boolean), '(준비) 하단 바 칩 ' + before0.length + '개, 모두 이름표(data-mt-id) — ' + before0.join(','));
+      chk([].every.call(bar.children, function (c) { return c.getAttribute('draggable') === 'true'; }), '칩마다 끌 수 있다(draggable)');
+      var last = bar.lastElementChild, first = bar.firstElementChild;
+      moved = last.getAttribute('data-mt-id');
+      drag(W, last, first, true); await sleep(200);
+      var now = ids(D);
+      chk(now[0] === moved && now.length === before0.length, '맨 끝 칩을 맨 앞 칩의 왼쪽에 놓으면 맨 앞으로 — ' + now.join(','));
+      var saved = JSON.parse(W.localStorage.getItem(KEY) || '[]');
+      chk(saved[0] === moved && saved.length >= now.length, '놓을 때 순서가 저장된다');
+      var second = bar.children[1];
+      drag(W, bar.children[0], second, false); await sleep(200);
+      chk(ids(D)[1] === moved, '오른쪽 절반에 놓으면 그 칩 뒤로 — ' + ids(D).join(','));
+      // 끌기 뒤에도 누르기는 그대로 — 일일 업무보고 고정 칩을 누르면 창이 열린다
+      W._appUserKey = 'me1'; W.DAILY_SCAN.otherProjects = false;
+      W.dailyEnsureIdentity = async function () { return true; };
+      W.dailyLoadRoster = async function () { return []; };
+      W.dailyLoadDay = async function () { return []; };
+      W.dailyLoad = async function (d) { return { key: 'me1', date: d, dayType: 'work', files: [], items: [] }; };
+      D.getElementById('mtl-daily').click(); await sleep(1200);
+      var dm = D.getElementById('daily-modal');
+      chk(!!dm && W.getComputedStyle(dm).display !== 'none', '끌기 뒤에도 칩을 누르면 그대로 열린다');
+      W.dailyCloseModal && W.dailyCloseModal();
+      window._afterFirst = ids(D);
+      f.contentWindow.location.reload();   // 새로고침 뒤에도 그 순서인가
+      return;
+    }
+    var again = ids(D);
+    chk(again.join(',') === window._afterFirst.join(','), '새로고침해도 옮긴 순서 그대로 — ' + again.join(','));
+    W.localStorage.removeItem(KEY);
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

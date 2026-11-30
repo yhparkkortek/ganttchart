@@ -1381,7 +1381,64 @@ function _syncTaskbarBounds(bar) {
 //    맞도록 각 박스 폭을 촘촘히 줄여간다(상단 시트탭 바의 자동 축소 로직과 동일한 방식). 기본 폭
 //    (MT_TAB_W)으로 다 안 들어가면 MT_TAB_MIN_W까지 균등하게 줄이고, 그 축소 모드에서는 복원(▲)
 //    버튼을 숨기고(더블클릭으로 복원 가능) 글자 크기도 줄여서 좁은 폭에서도 제목이 최대한 보이게 한다.
+// 🖱️ [2026-11-30 사용자 요청 "칩 위치를 마우스로 잡아서 위치 이동 가능하게"] 하단 바 칩 순서 — 드롭다운·사이드바 끌기(js/19b `_ddReorder`)와 **같은 방식**
+//    (끌어서 다른 칩의 왼쪽/오른쪽 절반에 걸치면 바로 옮기고, 놓을 때 이 PC 의 브라우저에 저장, 저장 뒤 새로 생긴 칩은 끝에).
+//    칩은 생겼다 사라졌다 하므로 끌기는 칩마다가 아니라 **바 하나**에 건다(_mtBindReorder). 칩 이름표는 `data-mt-id`(최소화 칩 = 모달 id, 고정 칩 = mtl-…).
+//    기본 순서로 되돌리기: `localStorage.removeItem('gantt_taskbar_order_v1')`.
+var MT_ORDER_KEY = 'gantt_taskbar_order_v1';
+function _mtChipId(c) { return (c && c.getAttribute && c.getAttribute('data-mt-id')) || ''; }
+function _mtApplyOrder(bar) {
+    if (!window._ddReorder || bar._mtDragging) return;
+    const kids = Array.prototype.slice.call(bar.children);
+    const ord = window._ddReorder.order(MT_ORDER_KEY, kids, _mtChipId);
+    if (ord.some(function(c, i) { return c !== kids[i]; })) ord.forEach(function(c) { bar.appendChild(c); });
+}
+function _mtSaveOrder(bar) {
+    // 지금 보이는 칩 순서 + 지금 없는 칩(최소화 안 한 창)은 저장돼 있던 앞 칩 뒤에 그대로 끼워 둔다 — 다음에 생기면 제자리로
+    const now = Array.prototype.map.call(bar.children, _mtChipId).filter(Boolean);
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem(MT_ORDER_KEY) || '[]') || []; } catch (e) { saved = []; }
+    const out = now.slice();
+    saved.forEach(function(id, i) {
+        if (out.indexOf(id) !== -1) return;
+        let at = 0;
+        for (let k = i - 1; k >= 0; k--) { const p = out.indexOf(saved[k]); if (p !== -1) { at = p + 1; break; } }
+        out.splice(at, 0, id);
+    });
+    try { localStorage.setItem(MT_ORDER_KEY, JSON.stringify(out)); } catch (e) { /* 저장 못 해도 이번 화면 순서는 바뀐 채다 */ }
+}
+function _mtBindReorder(bar) {
+    if (bar._mtReorderOn) return;
+    bar._mtReorderOn = true;
+    let dragEl = null;
+    const chipOf = function(t) { return t && t.closest ? t.closest('.modal-taskbar-chip') : null; };
+    const place = function(e) {
+        const c = chipOf(e.target);
+        if (!dragEl || !c || c === dragEl) return;
+        const r = c.getBoundingClientRect();
+        bar.insertBefore(dragEl, (e.clientX - r.left) < r.width / 2 ? c : c.nextSibling);   // 걸친 칩의 왼쪽/오른쪽으로 바로(자리표시자 없이)
+    };
+    bar.addEventListener('dragstart', function(e) {
+        const c = chipOf(e.target);
+        if (!c) return;
+        dragEl = c; bar._mtDragging = true;
+        c.style.opacity = '0.4';
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', _mtChipId(c)); } catch (err) { /* ignore */ }
+    });
+    bar.addEventListener('dragover', function(e) { if (!dragEl) return; e.preventDefault(); place(e); });
+    bar.addEventListener('drop', function(e) { if (!dragEl) return; e.preventDefault(); place(e); });   // 빠르게 휙 놓으면 마지막 자리 dragover 가 안 뜰 수 있다(js/19b 와 같은 이유)
+    bar.addEventListener('dragend', function() {
+        if (!dragEl) return;
+        dragEl.style.opacity = '';
+        dragEl = null; bar._mtDragging = false;
+        _mtSaveOrder(bar);
+    });
+}
+
 function _relayoutTaskbarChips(bar) {
+    _mtApplyOrder(bar);
+    Array.prototype.forEach.call(bar.children, function(c) { if (c.getAttribute('draggable') !== 'true') c.setAttribute('draggable', 'true'); });
     const chips = Array.prototype.slice.call(bar.children);
     const n = chips.length;
     if (!n) { _updateTaskbarReserve(bar); return; }
@@ -1458,6 +1515,7 @@ function _modalTaskbarEl() {
         bar.id = 'modal-taskbar';
         bar.style.cssText = 'position:fixed; bottom:0; z-index:99999; display:flex; gap:' + MT_GAP + 'px; flex-wrap:nowrap; overflow:hidden; pointer-events:none;';
         document.body.appendChild(bar);
+        _mtBindReorder(bar);   // 🖱️ 칩 끌어서 순서 바꾸기
     }
     _syncTaskbarBounds(bar);
     if (!_mtBoundsSynced) {
@@ -1539,10 +1597,11 @@ window._minimizeModal = function(modalId, handleId, closeBtn, handle) {
     const bar = _modalTaskbarEl();
     const chip = document.createElement('div');
     chip.className = 'modal-taskbar-chip';
+    chip.setAttribute('data-mt-id', modalId);   // 🖱️ 순서 저장용 이름표
     chip.style.cssText = 'pointer-events:all; display:flex; align-items:center; gap:6px; background:' + tabBg + '; border:1px solid ' + tabBorder + '; border-bottom:none; border-radius:8px 8px 0 0; box-shadow:0 -2px 10px rgba(0,0,0,.15); padding:6px 6px 6px 12px; font-size:12.5px; color:' + tabText + '; font-weight:bold; box-sizing:border-box;';
     chip.style.setProperty('--mtc-hover-bg', tabHoverBg);
     chip.style.setProperty('--mtc-hover-border', tabHoverBorder);
-    chip.title = (window._currentLang === 'en') ? 'Double-click to restore' : '더블클릭하면 원래대로 복원됩니다';
+    chip.title = (window._currentLang === 'en') ? 'Double-click to restore · drag to move' : '더블클릭하면 원래대로 복원됩니다 · 끌어서 자리 옮기기';
 
     // 💡 [2026-09-02 신규] 상자 기본 폭을 상단 시트탭과 같은 값(MT_TAB_W)으로 — 제목이 잘려도
     //    title 속성(말풍선)으로 전체를 볼 수 있으니 자르는 걸 허용.
@@ -1785,6 +1844,7 @@ window._taskbarLauncher = function (o) {
         chip = document.createElement('div');
         chip.id = 'mtl-' + o.id;
         chip.className = 'modal-taskbar-chip modal-taskbar-launcher';
+        chip.setAttribute('data-mt-id', 'mtl-' + o.id);   // 🖱️ 순서 저장용 이름표
         chip.style.cssText = 'pointer-events:all; display:flex; align-items:center; gap:6px; background:' + _cpHex('bg') + '; border:1px solid ' + _cpHex('border') + '; border-bottom:none; border-radius:8px 8px 0 0; box-shadow:0 -2px 10px rgba(0,0,0,.15); padding:6px 6px 6px 12px; font-size:12.5px; color:' + _cpHex('darkText') + '; font-weight:bold; box-sizing:border-box; cursor:pointer;';
         chip.style.setProperty('--mtc-hover-bg', _cpHex('hoverBg'));
         chip.style.setProperty('--mtc-hover-border', _cpHex('hoverBorder'));
@@ -1805,7 +1865,7 @@ window._taskbarLauncher = function (o) {
             try { open = !!o.isOpen(); } catch (e) { open = false; }
             btn.innerHTML = open ? '<i class="ti ti-chevron-down"></i>' : '<i class="ti ti-chevron-up"></i>';   // ▼ = 지금 열려 있음(누르면 닫힘), ▲ = 닫혀 있음(누르면 열림) — 다른 칩과 같은 뜻
             btn.title = open ? (en ? 'Close' : '닫기') : (en ? 'Open' : '열기');
-            chip.title = (o.label || '') + ' — ' + (open ? (en ? 'click to close' : '누르면 닫힙니다') : (en ? 'click to open' : '누르면 엽니다'));
+            chip.title = (o.label || '') + ' — ' + (open ? (en ? 'click to close' : '누르면 닫힙니다') : (en ? 'click to open' : '누르면 엽니다')) + (en ? ' · drag to move' : ' · 끌어서 자리 옮기기');
         };
         bar.appendChild(chip);
         _relayoutTaskbarChips(bar);
