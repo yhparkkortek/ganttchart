@@ -4111,10 +4111,10 @@
         }
         box.innerHTML =
           filterBar(allPeople, docs) +
-          '<div style="margin-bottom:6px; font-size:11px; color:#555;">' +   // 📐 2026-11-30 표 위 줄 글자 11px·아래 6px 한 벌
+          '<div style="margin-bottom:6px; font-size:11px; color:#888;">' +   // 📐 2026-11-30 표 위 줄 글자 11px·아래 6px 한 벌
             (monthView ? esc(T('이 달 보고 ', 'Reports this month ')) + '<b>' + docs.length + '</b>' + esc(T('건 · ', ' · ')) : '') +
             esc(T('작성 ', 'Written ')) + '<b>' + written + '</b> / ' + people.length +
-            ((F.who || F.proj || F.cat || F.q) ? ' <span style="color:#1971c2;">' + esc(T('(필터 적용 중)', '(filtered)')) + '</span>' : '') +
+            ((F.who || F.proj || F.cat || F.q) ? ' <span style="color:var(--ui-accent, #00707d);">' + esc(T('(필터 적용 중)', '(filtered)')) + '</span>' : '') +
             (roster && roster.length ? '' : ' <span style="color:#b1432f;">' + esc(T('(명단 파일이 없어 쓴 사람만 보입니다)', '(no roster file — showing authors only)')) + '</span>') +
           '</div>' +
           monthGridBlock +
