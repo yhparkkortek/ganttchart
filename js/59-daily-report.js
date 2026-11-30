@@ -1371,12 +1371,13 @@
             ? '<div style="font-size:11px; color:#b1432f; margin-bottom:4px;">⚠️ ' +
               esc(T('못 읽은 프로젝트 ', 'Could not read ') + o.errs.length + T('개', '')) + ' — ' + esc(o.errs[0]) + '</div>'
             : '';
-        var noteTxt = note ? '<div style="font-size:11px; color:#aaa; margin-bottom:4px;">' + esc(note) + '</div>' : '';
+        var noteTxt = note ? '<span title="' + esc(note) + '" style="font-size:11px; color:#aaa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:260px;">' + esc(note) + '</span>' : '';   // 🗜 한 줄 안(#daily-cand-bar)에
 
         var carryTxt = carryOverHtml();
         if (!cand.length) {
             window._dailyCand = [];
-            return carryTxt + noteTxt + errTxt + '<div style="color:#aaa; font-size:11.5px;">' +
+            _candBarHtml = noteTxt ? '<div style="display:flex; gap:4px; align-items:center;">' + noteTxt + '</div>' : '';
+            return carryTxt + errTxt + '<div style="color:#aaa; font-size:11.5px;">' +
                    esc(T('오늘 날짜가 걸린 업무가 없습니다.', 'No tasks dated today.')) + '</div>';
         }
         var max = +(window.DAILY_SCAN || {}).maxCandidates || 80;
@@ -1404,7 +1405,7 @@
         var doneChip = doneAll ? '<button onclick="window._dailyToggleDone()" title="' + esc(T('간트 상태가 완료인 업무 — 회의에서 정리된 것', 'Gantt status = Done')) + '" style="' + uiPill(_candShowDone) + '">✅ ' +
             esc(_candShowDone ? T('완료 ' + doneAll + '건 포함 중 — 숨기기', 'Done ' + doneAll + ' shown — hide') : T('완료 ' + doneAll + '건 숨김 — 보기', 'Done ' + doneAll + ' hidden — show')) + '</button>' : '';
         var dupChips = window._fdup.chipsHtml('daily-cand');
-        doneChip = (doneChip || dupChips) ? '<div style="margin:0 0 6px; display:flex; gap:4px; flex-wrap:wrap;">' + doneChip + dupChips + '</div>' : '';   // 칩 사이 4px(다른 표 위 줄과 같다)
+        var barPre = doneChip + dupChips + noteTxt;   // 🗜 [2026-11-30 "1행으로"] 완료 숨김·🔗≈ 칩·훑는 중 안내를 열 필터와 **같은 줄**(엔진 cfg.barPre)
         var cfg = {
             children: function (c) { return window._fdup.children('daily-cand', c); },
             childAttr: function (m) { return 'onclick="window._dailyAddC(' + m._cid + ')" title="' + esc(T('눌러서 이 프로젝트 것만 오늘 보고에 담기', 'Click to add only this project\'s task')) + '" style="cursor:pointer; background:#f6f9fb;"'; },
@@ -1454,15 +1455,26 @@
                   html: function (c) { return window._rr.opsHtml(candRows(c), c.status); } }
             ]
         };
+        cfg.barPre = barPre;
         var built = window._ft.build('daily-cand', cfg, engineRows);
         // ⚠️ 정렬·필터가 끝난 순서 그대로 — `_dailyAdd(i)`·`_dailyCandShowMailRaw(i)` 가 이 배열의 자리로 집는다.
         window._dailyCand = built.view;
-        return carryTxt + noteTxt + errTxt + doneChip + built.html;
+        _candBarHtml = built.bar;   // 표 위 줄은 정적 줄 끝의 #daily-cand-bar 로(paintCandBar)
+        return carryTxt + errTxt + built.table;
     }
 
+    var _candBarHtml = '';
+    /** 후보 표 위 줄(완료 숨김·🔗≈·훑는 중·열 필터·건수)을 정적 줄 끝 #daily-cand-bar 에 — candHtml() 이 _candBarHtml 을 채운 뒤에 부른다. */
+    function paintCandBar() {
+        var b = document.getElementById('daily-cand-bar');
+        if (!b) return;
+        b.innerHTML = _candBarHtml;
+        var d = b.firstElementChild;
+        if (d && d.tagName === 'DIV') d.style.margin = '0';   // 엔진 줄의 아래 여백(6px)은 바깥 줄이 이미 갖고 있다
+    }
     function paintCands() {
         var el = document.getElementById('daily-cand');
-        if (el) el.innerHTML = candHtml();
+        if (el) { el.innerHTML = candHtml(); paintCandBar(); }
     }
     window._dailyRepaint = function () {
         if (_doc) { paintCands(); paintMine(); }
@@ -1689,12 +1701,11 @@
       '<input id="daily-manual" placeholder="' + esc(T('직접 추가 — 업무명', 'Add manually — task name')) + '" style="flex:1; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 8px; border:1px solid #ddd; border-radius:5px; font-size:12px;" onkeydown="if(event.key===\'Enter\'){window._dailyAddManual();}">' +
       '<button onclick="window._dailyAddManual()" style="height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer;">+ ' + esc(T('추가', 'Add')) + '</button>' +
     '</div>' +
-    '<div style="font-size:11px; color:#888; margin-bottom:4px;">' + esc(T('간트에서 불러오기', 'From Gantt')) + '</div>' +
-    // 📅 [2026-11-12 요청] 기본은 오늘, 필요하면 기간으로 넓힌다 — 정적 영역(배경 스캔이
-    //    `#daily-cand` 만 다시 그리므로 여기 둬야 검색칸 타이핑이 안 날아간다).
-    // 📐 [2026-11-30 "표 위 칩 통일"] 칩·입력칸·버튼은 공용 22px 한 벌(js/04a) + 사이 4px — Project Review 기간 줄·업무 검색과 같다
+    // 🗜 [2026-11-30 사용자 요청 "1행으로 / 공간 활용도 높게"] '간트에서 불러오기' 표 위를 **한 줄**로 — 이름표 · 기간 칩 · 업무 검색 · 🔍 ↺ (여기까지 정적: 타이핑이 안 날아간다)
+    //    + #daily-cand-bar(배경 훑기가 다시 그리는 부분: 완료 숨김 · 🔗≈ 칩 · 훑는 중 안내 · 열 필터 · 건수). 폭이 모자라면 줄이 넘어간다(flex-wrap).
     '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
-      // 💊 [2026-11-23 사용자 요청] 드롭다운 → AI 요약과 같은 칩 줄(전일·금일·전주·금주·기간설정).
+      '<span style="font-size:11px; color:#888; white-space:nowrap; margin-right:2px;">' + esc(T('간트에서 불러오기', 'From Gantt')) + '</span>' +
+      // 💊 [2026-11-23 사용자 요청] 드롭다운 → AI 요약과 같은 칩 줄(전일·금일·전주·금주·기간설정). 칩·입력칸·버튼은 공용 22px 한 벌(js/04a) + 사이 4px
       [['yesterday', '어제', 'Yesterday'], ['today', '오늘', 'Today'], ['lastweek', '지난주', 'Last week'], ['week', '이번주', 'This week'], ['range', '📅 기간설정', '📅 Range']].map(function (m) {
           return '<button onclick="window._dailySetCandPeriodMode(\'' + m[0] + '\')" style="' + uiPill(_candPeriod.mode === m[0]) + '">' + esc(T(m[1], m[2])) + '</button>';
       }).join('') +
@@ -1703,15 +1714,14 @@
           '<span style="color:#aaa; font-size:11px;">~</span>' +
           '<input type="date" value="' + esc(_candPeriod.end) + '" onchange="window._dailySetCandPeriodDate(\'end\', this.value)" style="' + window._uiInputStyle() + ' width:120px; padding:0 4px;">'
         : '') +
-    '</div>' +
-    '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px;">' +
+      '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 4px;"></span>' +
       '<input id="daily-cand-search" value="' + esc(_candQuery) + '" placeholder="' + esc(T('업무 검색', 'Search tasks')) + '" ' +
         'onkeydown="if(event.key===\'Enter\'){window._dailyApplyCandSearch();}" ' +
-        'style="' + window._uiInputStyle() + ' width:130px;">' +   // 📐 2026-11-30 Review '업무 검색' 칸과 같은 폭(전엔 flex:1 로 줄 끝까지 늘어났다)
+        'style="' + window._uiInputStyle() + ' width:130px;">' +
       '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="' + window._uiBtnStyle('accent', true) + '">🔍</button>' +
-      // 🐛 [2026-11-30] ↺ 는 늘 그려 두고 검색어 유무로 보이기만 바꾼다(syncCandReset) — 검색은 후보 목록만 다시 그려서
-      //    예전엔 검색해도 ↺ 가 안 나타났다(창 전체를 다시 그릴 때만 생겼다).
+      // 🐛 [2026-11-30] ↺ 는 늘 그려 두고 검색어 유무로 보이기만 바꾼다(syncCandReset)
       '<button id="daily-cand-search-reset" onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 초기화', 'Reset search')) + '" style="' + window._uiBtnStyle('danger', true) + (_candQuery ? '' : ' display:none;') + '">↺</button>' +
+      '<div id="daily-cand-bar" style="flex:1 1 300px; min-width:0;"></div>' +
     '</div>' +
     '</div>' +
     // 🔧 [2026-11-11 요청] 간트 업무 후보 목록은 **모달을 키운 만큼 같이 커진다** — 위아래는
@@ -1735,6 +1745,7 @@
 '</div>';
 
         paintThumbs();
+        paintCandBar();   // 🗜 후보 표 위 줄(한 줄의 오른쪽 부분)
         if (window._makeDraggable) window._makeDraggable('daily-box', 'daily-drag');
         if (window._bindClickToFront) window._bindClickToFront('daily-modal');
         if (window.bringModalToFront) window.bringModalToFront('daily-modal');
