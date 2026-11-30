@@ -65,7 +65,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-11-25e';
+    var RULE_V = '2026-11-30a';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -162,6 +162,9 @@
         '환경대응', '신뢰성시험', '분쟁광물', '제품인정시험', 'fai샘플', 'rohs', 'reach', 'ecpanel', 'adbd',
         // [2026-11-25 3차 실측] 'Unidesa Harlem 14inch **Button Deck**' 의 낱말 조각 — 광고 메일 본문의 'button' 으로 테크포럼 뉴스레터 7건이 UNIDESA 로 갈 판정이었다.
         'button', 'buttons', 'deck', 'btns',
+        // [2026-11-30 실측] 표면처리(AG/AR/AF)·부품 업체(HiDeep Touch IC)·일반 낱말(양산 제품·Profile) — 'LNW K27 UPR FA 샘플' 이 AG/AR/AF 로
+        //  OBSIDIAN27, 'LNW K27 iDeck Touch Controller' 가 HiDeep 로 KONAMI BTN, 'P06_LNW_K27 Topper' 가 '양산제품' 으로 KONAMI 에 갈 판정이었다.
+        'agaraf', 'agar', 'araf', 'arag', 'hideep', 'hideeptouch', 'hideeptouchic', '양산제품', '양산제품list', 'profile', 'touchic', '제품list', 'list',
         // 고객 PN 의 변형 꼬리(1570975-ALT3·1604319-VAR2_ALT1) — 어느 제품 PN 에나 붙는다. 사람 배치에서 'alt3' 를 배워 SSBT 단서로 쓰고 있었다.
         'alt1', 'alt2', 'alt3', 'alt4', 'alt5', 'var1', 'var2', 'var3', 'var4', 'var5', 'rev', 'ver',
         // [2026-11-25 실측] 제품 형태 이름 — 새 프로젝트 'UNIDESA>BTN' 의 'btn' 이 "Dual MVD, TOPPER, BTN" 이 적힌 L&W 공통 메일 3건을 끌고 갔다.
@@ -542,10 +545,10 @@
             if (js.decision === 'auto' && SUBJECT_FIRST_BASES[js.basis]) {
                 js.basis = 'subject_' + js.basis;
                 js.reason = T('제목: ', 'subject: ') + js.reason;
-                return sizeGuard(js, mail);
+                return customerGuard(sizeGuard(js, mail), mail, cands);
             }
         }
-        return sizeGuard(commonToCustomer(judgeCore(mail, cands, aiTag), mail, cands), mail);
+        return customerGuard(sizeGuard(commonToCustomer(judgeCore(mail, cands, aiTag), mail, cands), mail), mail, cands);
     };
     /** 📐 [2026-11-25 실측] 제목에 크기가 적혀 있는데 자동 대상의 크기와 하나도 안 맞으면 대기 — 결재 가져오기(js/75)에만 있던
      *  크기 가드를 판정기 자체에 둔다. 배경 재판정은 이 함수만 거치므로, 없으면 'KONAMI>75" C Curved' 결재가
@@ -563,6 +566,26 @@
             reason: T('제목의 크기(' + ss.join('·') + '")가 ' + (j.target.file_name || '') + '(' + tin + '")와 다름 — 사람이 고른다',
                 'subject size (' + ss.join('/') + '") differs from ' + (j.target.file_name || '') + ' (' + tin + '") — needs a person') };
     }
+    /** 🏢 [2026-11-30 실측] 제목에 고객사 이름이 적혀 있는데 자동 대상이 다른 고객사 프로젝트면 대기 — 'LNW K27 iDeck … Touch Controller'
+     *  결재가 부품 이름 하나로 KONAMI 프로젝트에 갈 판정이었다. 고객사 이름은 후보들의 customer 첫 칸(customerRoot)에서 모은다(목록을 박지 않는다).
+     *  'LNW' 와 'LNW(SG)' 처럼 한쪽이 다른 쪽으로 시작하면 같은 고객으로 본다. 우리 회사(SELF_ORG)는 안 센다. */
+    function customerGuard(j, mail, cands) {
+        if (!j || j.decision !== 'auto' || !j.target || P.customerGuard === false) return j;
+        var troot = customerRoot(j.target.customer); if (!troot) return j;
+        var subj = ' ' + String((mail && mail.subject) || '').toLowerCase().replace(/[^a-z0-9가-힣]+/g, ' ') + ' ';
+        var roots = {}; (cands || []).forEach(function (c) { var r = customerRoot(c && c.customer); if (r && r.length >= 3 && !SELF[r]) roots[r] = 1; });
+        var named = Object.keys(roots).filter(function (r) { return subj.indexOf(' ' + r + ' ') !== -1; });
+        if (!named.length) return j;
+        var same = function (a, b) { return a === b || a.indexOf(b) === 0 || b.indexOf(a) === 0; };
+        if (named.some(function (r) { return same(r, troot); })) return j;
+        // 계열사·별칭(KONAMI 프로젝트 키워드의 'KGI 19" 1/2')처럼 대상 프로젝트가 그 이름을 스스로 들고 있으면 같은 고객으로 본다
+        var own = ' ' + [j.target.customer, j.target.model, j.target.file_name].concat(j.target.keywords || []).join(' ').toLowerCase().replace(/[^a-z0-9가-힣]+/g, ' ') + ' ';
+        if (named.some(function (r) { return own.indexOf(' ' + r + ' ') !== -1; })) return j;
+        return { decision: 'wait', target: null, candidates: [j.target].concat(j.candidates || []).filter(function (c, i, a) { return a.indexOf(c) === i; }).slice(0, 6),
+            basis: 'customer_mismatch', family: j.family || null, hits: j.hits,
+            reason: T('제목의 고객사(' + named.join('·').toUpperCase() + ')와 ' + (j.target.file_name || '') + ' 의 고객사가 다름 — 사람이 고른다',
+                'subject customer (' + named.join('/').toUpperCase() + ') differs from ' + (j.target.file_name || '') + ' — needs a person') };
+    }
     /** 📋 [2026-11-23 사용자 결정 "회의록·Road map 같은 공통 건은 고객사 형제 프로젝트로"] 결정론 판정이 '여러 프로젝트라 대기'
      *  (conflict·customer_only·family_unresolved)로 끝났고, 제목이 공통 건 어휘이고, 걸린 후보가 **한 고객사**뿐이면
      *  그 고객사의 프로젝트 **전부**에 배치한다. 고객사가 둘 이상이면 그대로 대기(사람이 카드에서 '팀 전체 배분' 등으로 정한다).
@@ -573,6 +596,16 @@
         // 가족을 고를 때 **다른 고객**의 단어도 있었으면(로드맵 표에 LNW·AMUSNET 이 같이) 한 고객사 건이 아니다 — 하네스 9-6c
         if (j.otherCustomer) return j;
         if (!mail || !isCommonSubject(mail.subject)) return j;
+        // [2026-11-30 실측] '[회의록] LNW>L7 Jackpot Wheel>31.5MVD(502582)_BOM 정합성…' 이 회의록이라는 이유로 LNW 20곳 전부에 갈 판정이었다.
+        //  제목의 강한 숫자(제품 관리번호·고객 PN, strongNumRe)가 정확히 한 프로젝트의 키워드면 그 프로젝트 하나로 보낸다.
+        var nums = String(mail.subject || '').match(/\d{5,}/g) || [];
+        var sre = new RegExp(P.strongNumRe || '^\\d{5,}$');
+        nums = nums.filter(function (n) { return sre.test(n); });
+        if (nums.length) {
+            var own = (cands || []).filter(function (c) { return c && c.drive_file_id && !isCatchAll(c) && (c.keywords || []).some(function (k) { return nums.indexOf(String(k).replace(/\D/g, '')) !== -1 && /^\s*#?\d+\s*$/.test(String(k)); }); });
+            if (own.length === 1) return { decision: 'auto', target: own[0], candidates: [own[0]], basis: 'common_identifier', family: null, hits: j.hits,
+                reason: T('공통 건이지만 제목의 관리번호(' + nums.join(',') + ')가 이 프로젝트 하나를 가리킴', 'common mail but its product number points to this project') };
+        }
         var roots = {};
         (j.candidates || []).forEach(function (c) { var r = customerRoot(c && c.customer); if (r) roots[r] = 1; });
         var rk = Object.keys(roots);
@@ -591,7 +624,7 @@
     /** 🧭 [2026-11-23 사용자 지시 "결정론 판정 먼저 하고 AI 는 업무 정리만"] AI 호출 **전에** 부른다(js/15c msCallGemini).
      *  AI 없이(aiTag=null) 판정해 결정론 근거로 한 곳이 확정되면 {target, basis, reason, family}, 아니면 null.
      *  null 이면 호출부가 예전처럼 후보 목록을 주고 AI 에게 고르게 한다. 끄기: P.deterministicFirst=false 또는 offKey. */
-    var PRE_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, thread: 1, family_all: 1, family_named: 1, common_customer: 1, customer_inch: 1 };
+    var PRE_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, thread: 1, family_all: 1, family_named: 1, common_customer: 1, common_identifier: 1, customer_inch: 1 };
     window.mailRoutePreJudge = function (mail, cands) {
         if (off() || P.deterministicFirst === false || !cands || !cands.length || !mail) return null;
         var j = window.mailRouteJudge(mail, cands, null);

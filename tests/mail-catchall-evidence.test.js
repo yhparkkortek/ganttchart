@@ -119,5 +119,20 @@ ok('Harlem 메일은 그대로 UNIDESA', !!(j.target && j.target.drive_file_id =
 j = ctx.mailRouteJudge({ subject: 'Drawing Review #1604319-VAR2_ALT3 panel', sender: 'x@lnw.com', body: '', refs: [] }, [SB, ST, KG], null);
 ok('PN 꼬리 ALT3 로 SSBT 에 안 간다', !(j.target && j.target.drive_file_id === 'SB'), j);
 
+console.log('\n[9] 표면처리·부품 업체 낱말 · 고객사 가드 · 공통 건의 관리번호 (2026-11-30 실측)');
+const OB9 = { drive_file_id: 'OB9', file_name: 'LNW_OBSIDIAN27_DB_27.0.json', model: 'OBSIDIAN27_DB', customer: 'LNW>OBSIDIAN27_DB', inch: '27', keywords: ['OBSIDIAN AG/AR/AF', 'AGARAF', '502627'] };
+const KB9 = { drive_file_id: 'KB9', file_name: 'KONAMI_BTN 19 12_R1.5.json', model: 'BTN 19" 1/2', customer: 'KONAMI>BTN 19" 1/2', inch: '19', keywords: ['KGI 19" 1/2', '502267', 'HiDeep Touch IC', '양산 제품 List'] };
+const L79 = { drive_file_id: 'L79', file_name: 'LNW_L7 Jackpot Wheel_31.5.json', model: 'L7 Jackpot Wheel', customer: 'LNW>L7 Jackpot Wheel', inch: '31.5', keywords: ['L7 Jackpot Wheel', '502582'] };
+const S9 = { drive_file_id: 'S9', file_name: 'LNW_STELLAR32_32.0.json', model: 'STELLAR32', customer: 'LNW>STELLAR32', inch: '32', keywords: ['STELLAR32'] };
+const C9 = [OB9, KB9, L79, S9];
+j = ctx.mailRouteJudge({ subject: 'LNW K27 UPR (#502246) Rev. F.1 FA 샘플 의뢰서', sender: 'x@kortek.co.kr', body: 'AG/AR/AF Glass 적용', refs: [] }, C9, null);
+ok('AG/AR/AF 표면처리로 OBSIDIAN27 에 안 간다', !(j.target && j.target.drive_file_id === 'OB9'), j);
+j = ctx.mailRouteJudge({ subject: '[LNW K27 iDeck 19.4"]_Touch Controller 및 FW 변경', sender: 'x@kortek.co.kr', body: 'HiDeep Touch IC 적용', refs: [] }, C9, null);
+ok('제목이 LNW 인데 부품 업체 이름으로 KONAMI 에 안 간다', !(j.target && j.target.drive_file_id === 'KB9'), j);
+j = ctx.mailRouteJudge({ subject: '[KGI(KAP)_19" 1/2 BTN] 502267 Touch FW 변경', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
+ok('계열사 이름(KGI)을 키워드에 가진 KONAMI 프로젝트는 그대로 간다', !!(j.target && j.target.drive_file_id === 'KB9'), j);
+j = ctx.mailRouteJudge({ subject: '[회의록] LNW>L7 Jackpot Wheel>31.5MVD(502582)_BOM 정합성 점검회의', sender: 'x@kortek.co.kr', body: '', refs: [] }, C9, null);
+ok('회의록이라도 제목의 관리번호가 가리키는 한 프로젝트로', !!(j.target && j.target.drive_file_id === 'L79') && !(j.extra && j.extra.length), j);
+
 console.log('\n결과: ' + pass + '/' + (pass + fail) + ' 통과');
 process.exit(fail ? 1 : 0);
