@@ -804,6 +804,12 @@
                 if (want && want !== '__END__' && want !== sectionOf(gd, w)) wrong.push(gd[w]);
             }
             if (!wrong.length) return;
+            // 🔁 [2026-11-30 실측 STELLAR32 — 열 때마다 "3건 옮김" + 4.5MB 저장] 판정은 결재 행을 **뺀** 표로, 다시 넣을 자리는
+            //    결재 행이 **든** 표로 고르다 보니 둘이 다르면 같은 자리에 도로 넣고도 '옮김' 으로 셌다(PLASTIC* 결재 3건,
+            //    판정 RELIABILITY · 넣기 TOOLING 2ND). → 순서·단계 값이 실제로 바뀐 경우만 센다(안 바뀌면 저장도 안 한다).
+            var orderBefore = gd.slice();
+            var stageBefore = ci.devStage !== -1 ? wrong.map(function (x) { return x[ci.devStage]; }) : null;
+            var movedHere = 0;
             wrong.forEach(function (x) { var at = gd.indexOf(x); if (at > 0) gd.splice(at, 1); });
             try { if (window.computeCalcDatesForRows) window.computeCalcDatesForRows(gd.slice(1), ci); } catch (e) { /* 셀 값으로 비교 */ }
             wrong.sort(function (a, b) { return String(a[ci.start]).localeCompare(String(b[ci.start])); });
@@ -815,8 +821,11 @@
                 var pv = (typeof parseDateValue === 'function') ? parseDateValue(ds) : null;
                 if (pv) x._calcStartTs = pv.ts;
                 gd.splice(pos, 0, x);
-                out.moved++;
+                movedHere++;
             });
+            var sameOrder = orderBefore.length === gd.length && orderBefore.every(function (x, i) { return x === gd[i]; });
+            var sameStage = !stageBefore || wrong.every(function (x, i) { return x[ci.devStage] === stageBefore[i]; });
+            if (!(sameOrder && sameStage)) out.moved += movedHere;
         })();
         if (!out.moved && !out.relinked && !out.renamed && !out.removed && !out.noticeRemoved) return out;
         // 💬 [2026-11-24 사용자 요청 "쉬운 말로"] '자동배치 자리' 같은 내부 말 대신 무엇을 했는지만 — 화면 알림·수정이력 같은 문장
