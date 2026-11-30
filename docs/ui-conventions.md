@@ -525,6 +525,10 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
   - '간트에서 불러오기' 기간 칩 줄·완료/중복 칩 줄 사이 6·5px → 4px, 날짜·업무 검색 칸(5px 각진 칸)·🔍 → `_uiInputStyle`/`_uiBtnStyle('accent')`,
     검색 지우기 ✕ → 공용 ↺(danger) — Project Review 기간 줄·업무 검색과 같은 모양.
   - 칩이 아닌 것: 캘린더 '오늘' 날짜 배지·주간보고 타임라인 점(모양만 둥글다).
+- 🔽 **(2026-11-30) 표 위 드롭다운 재측정** — 프로젝트 목록 5·Project Review 3(+근거 사실 표 열 필터)·일일보고 3 모두 `_uiSelectStyle` 한 벌
+  (22px·11px·둥글기 11·글자 #333, 고르면 테마 연한 배경+선 — 고른 상태까지 실측으로 같음). **최대 폭만 갈렸다**: 130 / 95·150·220 / 제한 없음
+  → 전부 **150px**(근거 사실 표 열 필터 `js/79` 와 같은 값). 📚 보관함 고르기(노랑, 180px)는 필터가 아니라 다른 물건이라 그대로.
+  - 1366px 에서 프로젝트 목록·Project Review 표 위 줄이 두 줄로 접히는 건 **옛 폭에서도 같았다**(옛 값으로 되돌려 실측).
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —

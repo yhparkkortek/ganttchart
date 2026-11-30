@@ -1173,7 +1173,7 @@
                     return '<option value="' + _esc(v) + '"' + ((_view.filters || {})[k] === v ? ' selected' : '') + '>' + _esc(v) + ' (' + vals[v] + ')</option>';
                 }).join('');
                 return '<select onchange="window.plSetFilter(\'' + k + '\', this.value)" title="' + _esc(window._currentLang === 'en' ? c.en : c.ko) + '"'
-                     + ' style="' + window._uiSelectStyle(!!(_view.filters || {})[k]) + ' max-width:130px;">'
+                     + ' style="' + window._uiSelectStyle(!!(_view.filters || {})[k]) + ' max-width:150px;">'   /* 📐 2026-11-30 표 위 드롭다운 최대 폭 150px 한 벌 */
                      + '<option value="">' + _esc(window._currentLang === 'en' ? c.en : c.ko) + ' ' + _t('전체', 'All') + '</option>' + opts + '</select>';
             }).join('');
         }

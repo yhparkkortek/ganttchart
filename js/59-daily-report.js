@@ -2652,7 +2652,7 @@
         });
         function sel(key, label, opts, cur) {
             return '<select onchange="window.dailySetFilter(\'' + key + '\', this.value)" ' +
-                'style="' + uiSel(!!cur) + '">' +
+                'style="' + uiSel(!!cur) + ' max-width:150px;">' +   // 📐 2026-11-30 표 위 드롭다운 최대 폭 150px 한 벌(전엔 제한 없음)
                 '<option value="">' + esc(label) + '</option>' +
                 opts.map(function (o) {
                     return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>';

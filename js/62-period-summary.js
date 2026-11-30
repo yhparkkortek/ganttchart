@@ -932,7 +932,7 @@
             // 💡 캐스케이딩 — 상위 선택이 바뀌면 그 아래(하위) 선택은 더 이상 안 맞을 수 있어 같이 비운다.
             var patch = '{' + id + ': this.value' + (resetKeys || []).map(function (k) { return ', ' + k + ": ''"; }).join('') + '}';
             return '<select onchange="window._psSetFilter(' + patch + ')" title="' + esc(label) + '" ' +
-                   'style="' + window._uiSelectStyle(!!cur2) + ' max-width:220px;' + (extraStyle || '') + '">' + o + '</select>';
+                   'style="' + window._uiSelectStyle(!!cur2) + ' max-width:150px;' + (extraStyle || '') + '">'   /* 📐 2026-11-30 표 위 드롭다운 최대 폭 150px 한 벌(사람 95·프로젝트 150 으로 갈려 있었다) */ + o + '</select>';
         };
         var sc = (col && col.scan) || {};
         // 💡 [2026-11-23 사용자 요청] 1줄 = 기간(전일~금월·기간설정+달력), 2줄 = 필터.
@@ -953,11 +953,11 @@
         var lab = function (s) { return '<span style="font-size:11px; color:#666; white-space:nowrap;">' + esc(s) + '</span>'; };
         var slash = '<span style="color:#bbb;">/</span>';
         var f2 = lab(T('프로젝트 담당자', 'Project owner')) +
-             sel('pm', T('프로젝트 담당자', 'Project owner'), F.pm, (col && col.pms) || [], T('전체', 'All'), ['proj', 'who'], ' max-width:95px;') + slash +
+             sel('pm', T('프로젝트 담당자', 'Project owner'), F.pm, (col && col.pms) || [], T('전체', 'All'), ['proj', 'who']) + slash +
              lab(T('프로젝트', 'Project')) +
-             sel('proj', T('프로젝트', 'Project'), F.proj, (col && col.projects) || [], T('전체', 'All'), [], ' max-width:150px;') + slash +
+             sel('proj', T('프로젝트', 'Project'), F.proj, (col && col.projects) || [], T('전체', 'All'), []) + slash +
              lab(T('업무 담당자', 'Task assignee')) +
-             sel('who', T('업무 담당자', 'Task assignee'), F.who, (col && col.people) || [], T('전체', 'All'), [], ' max-width:95px;') +
+             sel('who', T('업무 담당자', 'Task assignee'), F.who, (col && col.people) || [], T('전체', 'All'), []) +
              // 🔍 업무 검색 — 일일보고와 같은 모양(입력칸 + 🔍), Enter 나 🔍 로 적용(타자마다 다시 그리면 포커스가 날아간다).
              '<input id="ps-q" value="' + esc(F.q || '') + '" placeholder="' + esc(T('업무 검색', 'Search tasks')) + '" onkeydown="if(event.key===\'Enter\') window._psSetFilter({q:this.value.trim()})" style="' + window._uiInputStyle() + ' width:130px;' + '">' +
              '<button onclick="window._psSetFilter({q:(document.getElementById(\'ps-q\')||{}).value.trim()})" title="' + esc(T('업무 검색', 'Search tasks')) + '" style="' + window._uiBtnStyle('accent') + '">🔍</button>' +
