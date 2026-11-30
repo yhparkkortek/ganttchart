@@ -39,7 +39,8 @@
     };
     // 📎 [2026-11-30 사용자 요청] 표에 Attachment 열을 끼울 자리(데이터) — 모델명세서 F/W·EDID 표와 같은 칸({ attach: 키 },
     //    js/67 `_attCellHtml`, NAS 저장·✕ 삭제). `at` = 끼울 열 번호(0부터). Parts 는 Firmware version 바로 오른쪽.
-    window.PS_ATTACH_COLS = window.PS_ATTACH_COLS || { parts: { at: 3 } };
+    //    `rows` = 칸을 둘 줄 번호(머리글 0 제외, 없으면 전부) — 사용자 결정: 펌웨어가 있는 Scaler PCB Assy(2)·Touch Controller(5) 줄만.
+    window.PS_ATTACH_COLS = window.PS_ATTACH_COLS || { parts: { at: 3, rows: [2, 5] } };
     window.PS_AUTO = window.PS_AUTO || {
         hasTouch: ['fn:hasTouch'],
         refSummary: ['fn:refSummary'],
@@ -429,7 +430,8 @@
                         return { fixed: c.merged ? '〃' : (c.fixed || '') };
                     });
                     // 📎 화면(·엑셀) 전용 Attachment 칸 — 원본 .docx 양식엔 없는 열이라 원본저장엔 안 나간다
-                    if (attCol) cells.splice(attCol.at, 0, ri === 0 ? { fixed: 'Attachment' } : { attach: 'att_' + it.key + '_r' + ri });
+                    if (attCol) cells.splice(attCol.at, 0, ri === 0 ? { fixed: 'Attachment' }
+                        : (!attCol.rows || attCol.rows.indexOf(ri) >= 0) ? { attach: 'att_' + it.key + '_r' + ri } : { fixed: '' });
                     return { cells: cells };
                 });
                 out.push({ title: (head ? head + ' · ' : '') + it.info.title, kind: 'table', columns: [], rows: rows,

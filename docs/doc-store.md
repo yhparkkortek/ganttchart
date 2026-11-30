@@ -819,7 +819,7 @@ zip 을 다시 가져오면 바코드 16개×(report+log) = **최대 32개 파�
 
 - 모델명세서 `6. SOFTWARE SPEC` 의 F/W 표에 **Attachment 열**(NOTE 왼쪽). 칸 정의는 `{ attach: 키 }`(js/67 `_attCellHtml`), 저장은 다른 첨부와 같은 `att[키]` → NAS `DOCUMENT/<프로젝트>/모델명세서/attach`. 파일 이름(열기)·✕ 삭제·📎 올리기, 칸에 끌어다 놓기. ⚠️ 끌어놓기 속성은 `data-doc-att-cell` — `data-doc-att` 를 쓰면 Ctrl+V 가 "첫 첨부 구역" 으로 이 칸을 집는다.
 - (같은 날) **EDID 표에도 같은 Attachment 열**(`att_edidAnalog/Dvi/Dp`) — EDID 파일을 그 줄에서 NAS 로.
-- (같은 날) **PRODUCT SPEC `Parts (Description · F/W · Vendor)` 표에도 Attachment 열**(Firmware version 오른쪽, `att_parts_r1..5`) — 자리는 js/76 `PS_ATTACH_COLS`(데이터). 화면·엑셀 전용이라 원본저장(.docx)엔 안 나간다(`_psPayload` 는 그림 칸만 보낸다).
+- (같은 날) **PRODUCT SPEC `Parts (Description · F/W · Vendor)` 표에도 Attachment 열**(Firmware version 오른쪽) — 칸은 **Scaler PCB Assy·Touch Controller 줄에만**(`att_parts_r2`·`att_parts_r5`, 사용자 결정 — 펌웨어 있는 줄). 자리·줄은 js/76 `PS_ATTACH_COLS`(데이터, `rows`). 화면·엑셀 전용이라 원본저장(.docx)엔 안 나간다(`_psPayload` 는 그림 칸만 보낸다).
 - (같은 날) Sample Report 주요자재·광학 측정 데이터 표에도 넣었다가 **되돌렸다** — 사용자 결정: Attachment 열은 **펌웨어·EDID 첨부만**, 다른 첨부는 화면을 보면서 따로 정한다.
 - 터치 F/W 는 **표를 따로**(`TOUCH F/W VERSION`) 뗐다. 칸 키(`swTsp*`)는 그대로라 적어 둔 값·엑셀 원본 양식 칸이 이어진다.
 - 🗑️ **떼면 NAS 파일도 지운다**(사용자 결정) — 예전엔 "팀 공유라 되돌릴 수 없다" 며 항상 남겼다. 단 첨부 참조는 **복사된다**(리비전 추가의 이전 리비전 복사·모델 분리 이관이 `att` 를 통째로 베낀다) — 그래서 `_attRefCount` 가 이 프로젝트 `tabData.documents` 전체에서 같은 폴더+이름을 가리키는 곳을 세고, **다른 곳이 남아 있으면 NAS 파일은 남긴다**(확인창이 그 사실을 말한다). 실패는 토스트로 드러낸다.
