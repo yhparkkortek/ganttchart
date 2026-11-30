@@ -563,16 +563,20 @@ window._modalFitRect = function() {
     if (P.side !== 'right' || w < Math.min(P.minHalfW, P.minW || 600)) { w = Math.round(fullW); l = fullL; }
     return { l: Math.round(l), t: Math.round(top), w: w, h: Math.round(bottom - top) };
 };
+// 📏 [2026-11-30 사용자 요청 "엑셀 출력 창도 여백 맞춤 크기 줄여줘"] 내용이 짧은 창은 맞춤 자리·폭은 그대로 두고
+//    **높이만 내용만큼**(최대 = 맞춤 높이) — 화면 높이 전체로 열면 아래가 텅 빈다. 대상은 데이터 한 줄.
+window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box'];
 window._modalFitWide = function(boxId) {
     if ((window.MODAL_FIT_WIDE || []).indexOf(boxId) < 0) return false;
     const box = document.getElementById(boxId);
     const r = window._modalFitRect();
     if (!box || !r || r.w < 200 || r.h < 200) return false;
     // 크기조절·위치 기억과 **같은 방식**: max-* 를 풀고 px 로 못박고, 가운데 정렬 transform 을 푼다
+    const autoH = (window.MODAL_FIT_AUTO_H || []).indexOf(boxId) >= 0;
     box.style.maxWidth = 'none';
-    box.style.maxHeight = 'none';
+    box.style.maxHeight = autoH ? (r.h + 'px') : 'none';
     box.style.width  = r.w + 'px';
-    box.style.height = r.h + 'px';
+    box.style.height = autoH ? 'auto' : (r.h + 'px');
     box.style.transform = 'none';
     box.style.left = r.l + 'px';
     box.style.top  = r.t + 'px';

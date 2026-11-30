@@ -42,6 +42,8 @@ f.onload = async function () {
     chk(/2026-11-27/.test(D.getElementById('daily-xlsx-box').textContent) && /2026년 11월/.test(D.getElementById('daily-xlsx-box').textContent), '범위 설명에 기준 날짜·달이 보인다');
     var box = D.getElementById('daily-xlsx-box'), want = W._modalFitRect(), r = box.getBoundingClientRect();
     chk(box.dataset.fitDocked === '1' && Math.abs(r.left - want.l) <= 2 && Math.abs(r.width - want.w) <= 2, '다른 일일보고 창처럼 여백 맞춤으로 열린다 — ' + Math.round(r.left) + '/' + Math.round(r.width));
+    chk(Math.abs(r.top - want.t) <= 2 && r.height < want.h - 100 && r.height < 420, '높이는 내용만큼(맞춤 높이 전체가 아니다) — ' + Math.round(r.height) + ' < ' + want.h);
+    chk(W.MODAL_FIT_AUTO_H.indexOf('daily-xlsx-box') !== -1 && W.MODAL_FIT_AUTO_H.indexOf('daily-box') === -1, '내용만큼 높이는 엑셀 창만(쓰기 창은 그대로 맞춤 높이)');
     btn.click(); await sleep(300);
     chk(!shown(), '다시 누르면 닫힌다');
     // 하루 받기
