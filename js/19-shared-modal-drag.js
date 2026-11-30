@@ -153,6 +153,8 @@ Object.assign(window.MODAL_HDR_ICONS, {
     '🚫': 'ban', '➡': 'arrow-right', '⬆': 'arrow-up', '↗': 'arrow-up-right', '↩': 'arrow-back-up', '☁': 'cloud',
     '🎛': 'adjustments-horizontal', '📣': 'speakerphone', '🚩': 'flag', '🐛': 'bug', '🔇': 'volume-off',
     '🧪': 'flask', '🚨': 'alert-octagon', '♻': 'recycle', '🔀': 'arrows-shuffle', '📱': 'device-mobile',
+    // 페이지 헤더 버튼(같은 날) — ◀ 이전 / ▶ 다음 · ✍️ 작성 보기 · 🔁 열 바꾸기
+    '◀': 'chevron-left', '▶': 'chevron-right', '✍': 'writing', '🔁': 'repeat',
 });
 window._modalHdrEmojiRe =/^\s*(\p{Extended_Pictographic})[️‍\p{Extended_Pictographic}]*\s*/u;
 window._modalHdrPaint = function(h) {
@@ -210,6 +212,27 @@ window._modalBtnWatch = function(box) {
     });
     box._mbtnObs.observe(box, { childList: true, characterData: true, subtree: true });
 };
+// 🎨 [2026-11-30] 페이지 헤더(.concept-header-box · 간트 #table-info) 버튼도 같은 표·같은 칠하기 — 헤더는 HTML 에 있지만
+//    버튼은 뒤늦게 붙는 것이 많다(js/42 엑셀·js/53 NAS·탭별 렌더) → 헤더마다 _modalBtnWatch 로 지켜본다.
+//    탭을 옮길 때 새로 생긴 헤더(PARTS 구분 복제 등)도 잡도록 switchTab 뒤에 한 번 더 훑는다(이미 본 헤더는 건너뛴다).
+window._pageHdrBtnWatchAll = function() {
+    document.querySelectorAll('.concept-header-box, #table-info').forEach(function(h) {
+        try { window._modalBtnWatch(h); } catch (e) { /* 아이콘 실패가 화면을 막지 않게 */ }
+    });
+};
+window.addEventListener('load', function() {
+    window._pageHdrBtnWatchAll();
+    const orig = window.switchTab;
+    if (typeof orig === 'function' && !orig._pageHdrIco) {
+        const wrapped = function() {
+            const r = orig.apply(this, arguments);
+            setTimeout(window._pageHdrBtnWatchAll, 0);
+            return r;
+        };
+        wrapped._pageHdrIco = true;
+        window.switchTab = wrapped;
+    }
+});
 window._modalHdrRegister = function(handleId) {
     if (handleId) window._modalHdrWatch(handleId);
     if (!handleId || window._modalHdrIds.indexOf(handleId) !== -1) return;
