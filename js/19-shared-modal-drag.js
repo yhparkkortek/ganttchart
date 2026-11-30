@@ -219,6 +219,31 @@ window._pageHdrBtnWatchAll = function() {
     document.querySelectorAll('.concept-header-box, #table-info').forEach(function(h) {
         try { window._modalBtnWatch(h); } catch (e) { /* 아이콘 실패가 화면을 막지 않게 */ }
     });
+    document.querySelectorAll('#app-main .tab-panel').forEach(function(p) {
+        try { window._pageBodyBtnWatch(p); } catch (e) { /* 아이콘 실패가 화면을 막지 않게 */ }
+    });
+};
+// 🎨 [2026-11-30] 표 위 줄(필터·칩·찾기·↺ 등 페이지 본문 버튼)도 같은 표로 — 탭 패널 하나씩 지켜보되 **표 안 버튼은 안 건드린다**
+//    (`button:not(table button)`). 간트처럼 표가 매 스크롤 다시 그려지는 패널에서 헛돌지 않게, 바뀐 곳이 전부 표 안이면 건너뛴다.
+window._pageBodyBtnWatch = function(panel) {
+    if (!panel || panel._pbtnObs) return;
+    const run = function() {
+        panel._pbtnPending = false;
+        panel.querySelectorAll('button:not(table button)').forEach(function(b) { try { window._modalBtnPaint(b); } catch (e) {} });
+    };
+    run();
+    if (!window.MutationObserver) return;
+    panel._pbtnObs = new MutationObserver(function(recs) {
+        if (panel._pbtnPending) return;
+        const outside = recs.some(function(r) {
+            const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+            return !(t && t.closest && t.closest('table'));
+        });
+        if (!outside) return;
+        panel._pbtnPending = true;
+        requestAnimationFrame(run);
+    });
+    panel._pbtnObs.observe(panel, { childList: true, characterData: true, subtree: true });
 };
 window.addEventListener('load', function() {
     window._pageHdrBtnWatchAll();
