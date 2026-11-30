@@ -1627,7 +1627,9 @@
         var cnt = {}; all.forEach(function (r) { cnt[r.cat] = (cnt[r.cat] || 0) + 1; });
         var chips = P.summaryCats.map(function (c) {
             var on = !!_psTbl.cats[c.id];
-            return '<button onclick="window._psTblSet({toggleCat:\'' + c.id + '\'})" style="' + window._uiPillStyle(on, { color: c.color, bg: c.bg }) + '">' + esc(catName(c.id)) + ' ' + (cnt[c.id] || 0) + '</button>';
+            // 💬 [2026-11-30 "표 위 칩 말풍선 통일"] 이름+개수만으론 누르면 거른다는 게 안 보인다(개수 배지처럼 보인다) — 프로젝트 목록 열 묶음 칩처럼 하는 일을 말풍선으로
+            var tip = window._currentLang === 'en' ? ('Show only \u201c' + catName(c.id) + '\u201d rows / show all \u2014 you can pick several') : ('\u2018' + catName(c.id) + '\u2019 행만 보기/모두 보기 \u2014 여러 개 고를 수 있습니다');
+            return '<button onclick="window._psTblSet({toggleCat:\'' + c.id + '\'})" title="' + esc(tip) + '" style="' + window._uiPillStyle(on, { color: c.color, bg: c.bg }) + '">' + esc(catName(c.id)) + ' ' + (cnt[c.id] || 0) + '</button>';
         }).join('');
         var nCommon = all.filter(function (r) { return r.common; }).length;
         var projs = uniq([].concat.apply([], all.map(function (r) { return r.projects; }))).sort();

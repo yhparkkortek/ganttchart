@@ -124,7 +124,8 @@
         }
         sim = S.simOn
             ? (S.sims.length ? '<button onclick="window._fdupMode(\'' + id + '\', \'sim\')" title="' + esc(T('같은 프로젝트에서 업무명이 비슷한 항목을 알립니다(자동으로 합치지는 않습니다) — 줄 안의 ≈ 로 펼칩니다 · 이 단추를 누르면 알림을 끕니다', 'Flags similar task names in the same project (never merged automatically)')) + '" style="' + pill(true) + '">≈ ' + esc(T('비슷 ' + S.sims.length + '묶음', S.sims.length + ' similar')) + '</button>' : '')
-            : '<button onclick="window._fdupMode(\'' + id + '\', \'sim\')" style="' + pill(false) + '">≈ ' + esc(T('비슷한 업무 알림 켜기', 'Flag similar tasks')) + '</button>';
+            // 💬 [2026-11-30 "표 위 칩 말풍선 통일"] 꺼진 상태에도 말풍선 — 옆 🔗 묶기 칩은 켜짐·꺼짐 둘 다 있었다
+            : '<button onclick="window._fdupMode(\'' + id + '\', \'sim\')" title="' + esc(T('같은 프로젝트에서 업무명이 비슷한 항목을 알립니다(자동으로 합치지는 않습니다) — 이 단추를 누르면 알림을 켭니다', 'Flags similar task names in the same project (never merged automatically) — click to turn on')) + '" style="' + pill(false) + '">≈ ' + esc(T('비슷한 업무 알림 켜기', 'Flag similar tasks')) + '</button>';
         return grp + sim;
     }
     function repaint(id) { var S = st(id); if (S.o && typeof S.o.repaint === 'function') S.o.repaint(); }
