@@ -3132,27 +3132,32 @@ tr.jira-zebra-b { background: #e8f2f3; }
 /* 업무 끼워 넣을 자리 고르기 — 회색 선·검정 글자 → 팔레트 선·#333 */
 #task-inbox-modal select { border-color: var(--ui-cell-line, #ced4da) !important; color: #333; border-radius: 6px !important; }
 
-/* ✏️ [2026-11-30 "요약 모달 UI 통일" · "문답 프롬프트 편집 모달도"] 프롬프트 편집 창 두 묶음 — 한 벌 규칙.
+/* ✏️ [2026-11-30 "요약 모달 UI 통일" · "문답·메일 분석 프롬프트 편집 모달도"] 프롬프트 편집 창 세 묶음 — 한 벌 규칙.
    AI 요약: 편집(#ai-summary-prompt-box) · 변경 이력(#ps-prompt-log-box) · 개선 요청(#ps-improve-comment-box) · 개선 제안(#ps-improve-box)
    AI 문답: 편집(#gantt-qa-prompt-box) · 변경 이력(#gantt-qa-prompt-log-box) · 개선 요청(#gantt-qa-improve-comment-box) · 개선 제안(#gantt-qa-improve-box)
+   메일 분석: 편집(#prompt-edit-modal-box) · 변경 이력(#prompt-log-box) · 개선 요청(#improve-comment-box) · 개선 제안(#prompt-improve-box)
    인라인 고정 회색·파랑회색을 이 창들 안에서만 팔레트로 읽는다. 새 프롬프트 편집 창은 아래 선택자 목록에 id 를 더할 것. */
-:is(#ai-summary-prompt-notice, #gantt-qa-prompt-notice) { background: var(--ui-head-tint, #eef3f8) !important; color: #555 !important; }
+:is(#ai-summary-prompt-notice, #gantt-qa-prompt-notice, #prompt-edit-notice) { background: var(--ui-head-tint, #eef3f8) !important; color: #555 !important; }
 :is(#ai-summary-prompt-textarea, #ai-summary-save-memo, #ps-improve-comment-input, #ps-improve-prompt-textarea, #ps-improve-analysis-text, #ps-improve-diff-view,
-    #gantt-qa-prompt-textarea, #gantt-qa-save-memo, #gantt-qa-improve-comment-input, #gantt-qa-improve-prompt-textarea, #gantt-qa-improve-analysis-text, #gantt-qa-improve-diff-view) { border-color: var(--ui-cell-line, #ced4da) !important; }
-:is(#ps-improve-comment-input, #gantt-qa-improve-comment-input) { color: #333; font-size: 12.5px !important; }
-:is(#ps-improve-analysis-text, #gantt-qa-improve-analysis-text) { background: var(--ui-head-tint, #f8f9fb) !important; }
-:is(#ai-summary-prompt-box, #ps-prompt-log-box, #ps-improve-box, #gantt-qa-prompt-box, #gantt-qa-prompt-log-box, #gantt-qa-improve-box) > div:last-child { border-top-color: var(--ui-cell-line, #eee) !important; }
-:is(#ai-summary-history-btn, #gantt-qa-history-btn) { font-size: 12px !important; }   /* 머리 버튼 글자 12px(다른 모달 머리 버튼과 같다) */
+    #gantt-qa-prompt-textarea, #gantt-qa-save-memo, #gantt-qa-improve-comment-input, #gantt-qa-improve-prompt-textarea, #gantt-qa-improve-analysis-text, #gantt-qa-improve-diff-view,
+    #prompt-edit-textarea, #prompt-save-memo, #improve-comment-input, #improve-prompt-textarea, #improve-analysis-text, #improve-diff-view) { border-color: var(--ui-cell-line, #ced4da) !important; }
+:is(#ps-improve-comment-input, #gantt-qa-improve-comment-input, #improve-comment-input) { color: #333; font-size: 12.5px !important; }
+#prompt-edit-textarea { font-size: 12px !important; }   /* 메일 쪽만 13px 이었다 — 다른 두 편집 창과 같게 */
+:is(#ps-improve-analysis-text, #gantt-qa-improve-analysis-text, #improve-analysis-text) { background: var(--ui-head-tint, #f8f9fb) !important; }
+:is(#ai-summary-prompt-box, #ps-prompt-log-box, #ps-improve-box, #gantt-qa-prompt-box, #gantt-qa-prompt-log-box, #gantt-qa-improve-box, #prompt-edit-modal-box, #prompt-log-box, #prompt-improve-box) > div:last-child { border-top-color: var(--ui-cell-line, #eee) !important; }
+:is(#ai-summary-history-btn, #gantt-qa-history-btn, #prompt-history-btn) { font-size: 12px !important; }   /* 머리 버튼 글자 12px(다른 모달 머리 버튼과 같다) */
 /* 기본값으로 초기화 = 초기화 역할(빨강) — 전엔 초록 · 일괄개선(주황, 역할 없음) → 주 동작 팔레트 */
-:is(#ai-summary-reset-btn, #gantt-qa-prompt-reset-btn) { background: #fbe4e2 !important; color: #b1432f !important; border-color: #eeb0ac !important; }
-:is(#ai-summary-reset-btn, #gantt-qa-prompt-reset-btn):hover { background: #f5c2bd !important; }
-:is(#ai-summary-batch-improve-btn, #gantt-qa-batch-improve-btn) { background: var(--modal-hdr-bg) !important; color: var(--modal-hdr-text) !important; border-color: var(--modal-hdr-line) !important; }
-:is(#ai-summary-batch-improve-btn, #gantt-qa-batch-improve-btn):hover { background: var(--modal-hdr-line) !important; }
+:is(#ai-summary-reset-btn, #gantt-qa-prompt-reset-btn, #prompt-reset-btn) { background: #fbe4e2 !important; color: #b1432f !important; border-color: #eeb0ac !important; }
+:is(#ai-summary-reset-btn, #gantt-qa-prompt-reset-btn, #prompt-reset-btn):hover { background: #f5c2bd !important; }
+:is(#ai-summary-batch-improve-btn, #gantt-qa-batch-improve-btn, #prompt-ai-improve-btn) { background: var(--modal-hdr-bg) !important; color: var(--modal-hdr-text) !important; border-color: var(--modal-hdr-line) !important; }
+:is(#ai-summary-batch-improve-btn, #gantt-qa-batch-improve-btn, #prompt-ai-improve-btn):hover { background: var(--modal-hdr-line) !important; }
 /* 아래 동작 버튼 34px · 12.5px 한 벌(35·39px · 12·13px 로 갈려 있었다). 요청(초록=확인)·취소(회색)·삭제(빨강) 역할색은 그대로 */
-:is(#ai-summary-prompt-box, #ps-prompt-log-box, #ps-improve-box, #gantt-qa-prompt-box, #gantt-qa-prompt-log-box, #gantt-qa-improve-box) > div:last-child button,
+:is(#ai-summary-prompt-box, #ps-prompt-log-box, #ps-improve-box, #gantt-qa-prompt-box, #gantt-qa-prompt-log-box, #gantt-qa-improve-box, #prompt-edit-modal-box, #prompt-log-box, #prompt-improve-box) > div:last-child button,
 #ps-improve-comment-box button[onclick*="submitPsImproveComment"],
 #ps-improve-comment-box button[onclick*="ps-improve-comment-modal"]:not([style*="modal-icon"]),
 #gantt-qa-improve-comment-box button[onclick*="submitQaImproveComment"],
-#gantt-qa-improve-comment-box button[onclick*="gantt-qa-improve-comment-modal"]:not([style*="modal-icon"]) {
+#gantt-qa-improve-comment-box button[onclick*="gantt-qa-improve-comment-modal"]:not([style*="modal-icon"]),
+#improve-comment-box button[onclick*="submitImproveComment"],
+#improve-comment-box button[onclick*="improve-comment-modal"]:not([style*="modal-icon"]) {
     height: 34px; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12.5px !important;
 }
