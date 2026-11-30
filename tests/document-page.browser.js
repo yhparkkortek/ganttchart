@@ -602,6 +602,8 @@
             LOG.push(''); LOG.push('── H. 라벨사양서 리비전 + VS 비교 ──');
             window.mcActiveUnit = '';   // 앞 절(G)이 남긴 BRANDNEW 모델에서 빠져나온다
             window._docPick('label-spec'); await sleep(30);
+            // 📦 (2026-11-30) 라벨사양서는 회차 × 리비전 — 문서 열쇠가 `label-spec@<회차>[#모델]`
+            var _lsDoc = function () { var u = window.mcActiveUnit || ''; return window.tabData.documents['label-spec@' + window._docState.round + (u ? '#' + u : '')]; };
             var revBtn = document.getElementById('doc-rev-bar');
             ok('리비전 바가 보인다(라벨사양서는 perRevision)', !!revBtn, document.getElementById('doc-header-tools').textContent);
             ok('기본값은 R1', revBtn && /R1/.test(revBtn.textContent), revBtn && revBtn.textContent);
@@ -618,7 +620,7 @@
             qlit('0|code').value = '124291'; qlit('0|code').dispatchEvent(new Event('input', { bubbles: true }));
             qlit('0|position').value = '제품'; qlit('0|position').dispatchEvent(new Event('input', { bubbles: true }));
             eq('R1 라벨이 실제 입력 경로로 저장된다',
-               (window.tabData.documents['label-spec'].revisions.R1.labelItems[0] || {}).code, '124291');
+               (_lsDoc().revisions.R1.labelItems[0] || {}).code, '124291');
 
             // ➕ 리비전 추가 — 복사 확인(기존 confirmAnswer 스위치 재사용)
             // 🐛 [2026-11-17, __docPageTest() 전체(A~H)를 처음부터 끝까지 돌려서 발견] A~G 를 먼저
@@ -632,7 +634,7 @@
             revBtn = document.getElementById('doc-rev-bar');
             ok('추가하면 R2 로 전환되고 바에도 R2 가 보인다', revBtn && /R2/.test(revBtn.textContent), revBtn && revBtn.textContent);
             eq('R2 는 R1 내용을 복사해서 시작한다(라벨 1개)',
-               window.tabData.documents['label-spec'].revisions.R2.labelItems.length, 1);
+               _lsDoc().revisions.R2.labelItems.length, 1);
 
             // R2 에서 부착위치를 고치고 라벨 1개 추가 — 전부 실제 입력 경로
             qlit('0|position').value = '후면'; qlit('0|position').dispatchEvent(new Event('input', { bubbles: true }));
@@ -679,6 +681,35 @@
 
             window._docRevVsClose();
             ok('닫으면 모달이 숨는다', document.getElementById('docrevvs-overlay').style.display === 'none');
+
+            // ── I. 📦 라벨사양서 회차(PROTO A·B…) × 리비전 + Sample Report 가 같은 회차를 읽는다 (2026-11-30) ──
+            LOG.push(''); LOG.push('── I. 라벨사양서 회차 + Sample Report 연결 ──');
+            window.tabData.documents = {
+                'proto-req': { fields: {}, att: {}, history: [{ stage: 'PROTO A', seq: '1' }, { stage: 'PROTO B', seq: '1' }] },
+                'label-spec': { revisions: { R1: { fields: {}, att: {}, labelItems: [{ size: '75X70', code: '111111', position: '후면', note: '' }] } } }
+            };
+            window.mcActiveUnit = '';
+            window._docState.round = 'PROTO A'; window._docState.revision = null;
+            window._docPick('label-spec'); await sleep(30);
+            var dA = window.tabData.documents['label-spec@PROTO A'];
+            ok('회차 전 문서가 처음 연 회차(PROTO A)로 옮겨진다', dA && dA.revisions && dA.revisions.R1.labelItems[0].code === '111111');
+            ok('옛 문서엔 옮긴 표시만 남는다', window.tabData.documents['label-spec']._roundMoved === 'label-spec@PROTO A');
+            window._docPick('sample-report'); await sleep(30);
+            var lsIn = document.querySelector('#doc-page-body input[data-doc-key="라벨 인쇄 사양"]');
+            ok('Sample Report 라벨 인쇄 사양 = 같은 회차 라벨사양서', lsIn && lsIn.value === '75X70 · 111111', lsIn && lsIn.value);
+            ok('Sample Report 에 라벨 표가 보인다', /111111/.test(document.getElementById('doc-page-body').textContent));
+            window._docPick('label-spec'); await sleep(30);
+            window._docRoundGo(1); await sleep(30);
+            ok('PROTO B 로 넘어간다', window._docState.round === 'PROTO B');
+            ok('빈 회차엔 이전 회차 가져오기가 뜬다', /PROTO A 라벨 사양 가져오기/.test(document.getElementById('doc-page-body').textContent));
+            window._docLabelRoundCopy('PROTO A'); await sleep(30);
+            var dB = window.tabData.documents['label-spec@PROTO B'];
+            ok('가져오면 PROTO B 에 같은 라벨', dB && dB.revisions.R1.labelItems[0].code === '111111');
+            dB.revisions.R1.labelItems[0].position = 'B 자리';
+            ok('PROTO B 를 고쳐도 PROTO A 는 그대로', window.tabData.documents['label-spec@PROTO A'].revisions.R1.labelItems[0].position === '후면');
+            window._docPick('sample-report'); await sleep(30);
+            var posB = document.querySelector('#doc-page-body input[data-doc-key="부착 위치"]');
+            ok('PROTO B Sample Report 는 PROTO B 라벨을 읽는다', posB && posB.value === 'B 자리', posB && posB.value);
         } catch (e) {
             ok('예외 없이 끝남', false, String(e && e.stack || e));
         } finally {

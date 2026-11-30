@@ -157,10 +157,12 @@
                 {
                     title: '시제품 라벨 사양', cols: 1,
                     fields: [
-                        { key: '라벨 인쇄 사양', hint: '라벨에 들어갈 내용(규격·인증 표시 등)' },
-                        { key: '부착 위치',      hint: '예: 후면 Back cover 우측 하단' }
+                        // 🔖 [2026-11-30] 같은 회차 라벨사양서에서 자동(고치면 그 값이 이긴다)
+                        { key: '라벨 인쇄 사양', from: 'labelspec:print', hint: '라벨에 들어갈 내용(규격·인증 표시 등)' },
+                        { key: '부착 위치',      from: 'labelspec:pos', hint: '예: 후면 Back cover 우측 하단' }
                     ]
                 },
+                { title: '라벨 사양 (라벨사양서)', kind: 'labelref' },
                 { title: '라벨 도면 · 이미지', kind: 'attach', key: 'att_label',
                   hint: '라벨 도면이나 부착 위치 사진을 올려 주세요.' },
                 {
@@ -275,9 +277,18 @@
             // 🏷🏷 [2026-11-13 요청] M.C Table 과 같은 R1/R2/R3… 리비전 관리 — 라벨 목록·인증 표가
             //    리비전마다 완전히 갈린다(`_docData` 가 그 통을 고른다, 위 `perRevision` 분기).
             perRevision: true,
+            // 📦 [2026-11-30 사용자 요청] "라벨 사양서도 PROTO A,B,C / R1,R2,R3… — SAMPLE REPORT 에서 라벨 사양을
+            //    가져다 써야 하니까" — 회차(샘플 출고 이력, Sample Report 와 같은 목록) 안에 리비전을 둔다.
+            //    저장 열쇠 `label-spec@PROTO B#모델` → 그 안 `.revisions[R1..]`. Sample Report 는 **같은 회차**의
+            //    라벨 사양을 읽는다(`_labelSpecOfRound`). 회차를 쓰기 전 적어 둔 문서는 처음 연 회차로 한 번 옮겨 온다.
+            perRound: true,
             note: '라벨마다 규격·라벨품목코드(6자리)·부착위치를 적으면, 그 코드로 SAP 원자재승인원'
-                + ' 폴더에서 라벨 도안을 바로 찾아 엽니다. M.C Table 과 같은 R1/R2/R3… 리비전 관리가 됩니다.',
-            nameOf: function (ctx) { return _projKey(ctx) + '_라벨사양서_' + _today(); },
+                + ' 폴더에서 라벨 도안을 바로 찾아 엽니다. 회차(PROTO A·B…)마다, 그 안에서 R1/R2/R3… 리비전으로'
+                + ' 관리되고, 같은 회차의 Sample Report 가 이 라벨 사양을 가져다 씁니다.',
+            nameOf: function (ctx) {
+                var rd = (window._docState && window._docState.round) || '';
+                return _projKey(ctx) + (rd ? '_' + rd : '') + '_라벨사양서_' + _today();
+            },
             sections: [
                 {
                     title: '라벨사양서', cols: 2,
@@ -621,6 +632,18 @@
             var pad = function (n) { return (n < 10 ? '0' : '') + n; };
             return { v: aD + ' ~ ' + e.getFullYear() + '-' + pad(e.getMonth() + 1) + '-' + pad(e.getDate()), src: how };
         }
+        // 🔖 [2026-11-30] Sample Report 의 라벨 칸 — 같은 회차 라벨사양서(라벨이 있는 가장 최근 리비전)
+        if (from === 'labelspec:print' || from === 'labelspec:pos') {
+            var ls = window._labelSpecOfRound();
+            if (!ls.items.length) return { v: '', src: _t('🔖 라벨사양서 ▸ ' + ls.round + ' 에 라벨이 아직 없음', 'no labels in label spec') };
+            var lv = ls.items.map(function (it, i) {
+                var a = from === 'labelspec:print'
+                    ? [String(it.size || '').trim(), String(it.code || '').trim()].filter(Boolean).join(' · ')
+                    : String(it.position || '').trim();
+                return a ? (ls.items.length > 1 ? (i + 1) + ') ' : '') + a : '';
+            }).filter(Boolean).join('  ');
+            return { v: lv, src: _t('🔖 라벨사양서 ▸ ' + ls.round + ' · ' + ls.rev, 'Label spec ▸ ' + ls.round + ' · ' + ls.rev) };
+        }
         // 📘 [2026-11-19] perRevision 서식의 "REV. NO" — 지금 보고 있는 리비전(R1→00, R2→01…).
         //    label-spec 과 같은 R1/R2/R3 통을 그대로 쓰므로 번호만 0-인덱스로 바꿔 보여준다.
         if (from === 'revision') {
@@ -715,7 +738,71 @@
                 if (legacy.revisions) d.revisions = JSON.parse(JSON.stringify(legacy.revisions));
             }
         }
+        // 📦 [2026-11-30] 회차·리비전을 같이 쓰는 서식(라벨사양서)이 회차를 쓰기 **전에** 적어 둔 문서
+        //    (`label-spec` / `label-spec#모델`)는 처음 연 회차로 **한 번만** 베껴 온다(옛 열쇠는 남기고
+        //    `_roundMoved` 표시 — 다른 회차는 빈 채로 시작하고 [이전 회차에서 가져오기]로 채운다).
+        var fm = _formById(id);
+        if (isNew && fm && fm.perRound && fm.perRevision && !d.revisions) {
+            var u0 = window.mcActiveUnit || '';
+            [u0 ? id + '#' + u0 : null, id].some(function (lk) {
+                var lg = lk && window.tabData.documents[lk];
+                if (!lg || lg._roundMoved || !(lg.revisions || lg.fields)) return false;
+                if (lg.revisions) d.revisions = JSON.parse(JSON.stringify(lg.revisions));
+                if (lg.fields) d.fields = JSON.parse(JSON.stringify(lg.fields));
+                if (lg.att) d.att = JSON.parse(JSON.stringify(lg.att));
+                lg._roundMoved = k;
+                return true;
+            });
+        }
         return d;
+    };
+    // 다른 회차의 문서 통(읽기·베끼기용 — 없으면 null, 만들지 않는다)
+    var _containerAt = function (id, round) {
+        var u = window.mcActiveUnit || '';
+        var k = id + '@' + round + (u ? '#' + u : '');
+        return ((window.tabData || {}).documents || {})[k] || null;
+    };
+    var _revsHaveData = function (c) {
+        var revs = (c && c.revisions) || {};
+        return Object.keys(revs).some(function (r) {
+            var x = revs[r] || {};
+            return (x.labelItems || []).length || Object.keys(x.fields || {}).some(function (f) { return String(x.fields[f] || '').trim(); });
+        });
+    };
+    // 🔖 Sample Report 가 쓰는 입구 — **지금 회차**의 라벨사양서에서 라벨이 있는 가장 최근 리비전.
+    window._labelSpecOfRound = function () {
+        var round = (window._docState && window._docState.round) || _docRounds()[0] || '';
+        var c = _containerAt('label-spec', round);
+        var revs = (c && c.revisions) || {};
+        var list = Object.keys(revs).filter(function (r) { return /^R\d+$/.test(r); })
+            .sort(function (a, b) { return parseInt(b.slice(1), 10) - parseInt(a.slice(1), 10); });
+        for (var i = 0; i < list.length; i++) {
+            var items = (revs[list[i]].labelItems || []).filter(function (it) {
+                return String(it.size || '').trim() || String(it.code || '').trim() || String(it.position || '').trim();
+            });
+            if (items.length) return { round: round, rev: list[i], items: items };
+        }
+        return { round: round, rev: '', items: [] };
+    };
+    // 이 회차가 비어 있을 때 — 이전 회차(목록에서 앞쪽 중 가장 가까운, 없으면 아무 회차) 내용을 통째로 베낀다.
+    var _labelRoundCopySource = function () {
+        var rounds = _docRounds(), cur = (window._docState && window._docState.round) || rounds[0];
+        if (_revsHaveData(_containerAt('label-spec', cur))) return '';
+        var at = rounds.indexOf(cur);
+        for (var i = at - 1; i >= 0; i--) if (_revsHaveData(_containerAt('label-spec', rounds[i]))) return rounds[i];
+        for (var j = rounds.length - 1; j > at; j--) if (_revsHaveData(_containerAt('label-spec', rounds[j]))) return rounds[j];
+        return '';
+    };
+    window._docLabelRoundCopy = function (from) {
+        var src = _containerAt('label-spec', from);
+        if (!src || !src.revisions) return;
+        var d = _docContainer('label-spec');
+        d.revisions = JSON.parse(JSON.stringify(src.revisions));
+        if (src.fields) d.fields = JSON.parse(JSON.stringify(src.fields));
+        window._docState.revision = null;
+        _markDirty(); window._docRender();
+        _toast('📋 ' + _t(from + ' 라벨 사양을 이 회차로 가져왔습니다 — 여기서 고쳐도 ' + from + ' 은 그대로입니다.',
+                          'Copied from ' + from + '.'), 'success');
     };
     // 🏷🏷 [2026-11-13 요청] "라벨 사양서는 M.C Table 처럼 R1,2,3… 관리가 필요함" — `perRevision`
     //    서식은 리비전마다 완전히 **따로** 라벨 목록·인증 표를 둔다(M.C 가 `mcRevisions[R1..]`로
@@ -5685,6 +5772,33 @@
                    + '<span style="margin-left:8px; font-size:11px; color:#868e96;">'
                    + _esc(_t('끌어다 놓기 · Ctrl+V 붙여넣기도 됩니다. 파일은 NAS 에 올라가고 문서엔 참조만 남습니다.',
                              'Drag & drop or paste.')) + '</span></div></td></tr>';
+            } else if (s.kind === 'labelref') {
+                // 🔖 [2026-11-30] 같은 회차 라벨사양서의 라벨 목록(읽기만) — 고치는 곳은 라벨사양서 하나다.
+                var lsr = window._labelSpecOfRound();
+                var lsArt = window._docLabelArtIndex || {};
+                if (window._docLabelArtIndex === null && !window._docLabelArtLoading && window._docLabelArtLoad
+                    && (Date.now() - (window._docLabelArtLoadFailedAt || 0)) > 5000) window._docLabelArtLoad();
+                h += '<tr><td style="padding:8px;">';
+                if (!lsr.items.length) {
+                    h += '<div style="color:#868e96; font-size:11.5px; padding:6px;">'
+                       + _esc(_t('라벨사양서의 ' + lsr.round + ' 회차에 라벨이 아직 없습니다.', 'No labels for ' + lsr.round + ' yet.')) + '</div>';
+                } else {
+                    h += '<div style="font-size:11px; color:#888; margin-bottom:4px;">🔖 ' + _esc(lsr.round + ' · ' + lsr.rev) + '</div>'
+                       + '<table class="doc-t" style="width:100%;"><thead><tr><th style="width:36px;">No</th><th style="width:90px;">'
+                       + _esc(_t('도안', 'Art')) + '</th><th>' + _esc(_t('라벨규격', 'Size')) + '</th><th>' + _esc(_t('라벨품목코드', 'Code'))
+                       + '</th><th>' + _esc(_t('부착위치', 'Position')) + '</th><th>' + _esc(_t('비고', 'Note')) + '</th></tr></thead><tbody>';
+                    lsr.items.forEach(function (it, i) {
+                        var cd = String(it.code || '').trim(), art = cd && lsArt[cd];
+                        h += '<tr><td style="text-align:center;">' + (i + 1) + '</td><td style="text-align:center;">'
+                           + (art ? '<img src="' + _esc(BACKEND + '/doc/get?folder=' + encodeURIComponent('라벨도안') + '&name=' + encodeURIComponent(art))
+                                  + '" style="max-width:80px; max-height:60px; display:inline-block;">' : '')
+                           + '</td><td>' + _esc(it.size || '') + '</td><td>' + _esc(cd) + '</td><td>' + _esc(it.position || '')
+                           + '</td><td>' + _esc(it.note || '') + '</td></tr>';
+                    });
+                    h += '</tbody></table>';
+                }
+                h += '<div class="doc-noprint" style="margin-top:6px;"><a href="#" onclick="window._docPick(\'label-spec\');return false;" style="font-size:11.5px;">🔖 '
+                   + _esc(_t('라벨사양서에서 보기·고치기 (' + lsr.round + ')', 'Open label spec (' + lsr.round + ')')) + '</a></div></td></tr>';
             } else if (s.kind === 'photomark') {
                 // 📍 [2026-11-19, 모델명세서] 사진 올리기는 'attach'와 같은 저장소(`att[key]`)를
                 //    그대로 쓰고(`_docAttachAdd`/`_docAttachPick`/`_docAttachRemove` 재사용),
@@ -6086,6 +6200,13 @@
                 //    찾아 저장하면 **다른 프로젝트에서도 같은 코드면 바로 보인다**(재검색 불필요).
                 //    ⚠️ 한 파일에 로고·치수도면 등 10개 넘게 섞여 있어 자동으로 고르지 않는다.
                 var litems = _docData(form.id).labelItems = _docData(form.id).labelItems || [];
+                var lsFrom = form.perRound ? _labelRoundCopySource() : '';
+                if (lsFrom) {
+                    h += '<tr><td class="doc-noprint" style="padding:6px 8px; background:#fff8e1; font-size:12px;">'
+                       + _esc(_t('이 회차(' + ((window._docState && window._docState.round) || '') + ')는 아직 비어 있습니다.', 'This stage is empty.'))
+                       + ' <a href="#" onclick="window._docLabelRoundCopy(\'' + _esc(lsFrom) + '\');return false;">📋 '
+                       + _esc(_t(lsFrom + ' 라벨 사양 가져오기', 'Copy from ' + lsFrom)) + '</a></td></tr>';
+                }
                 if (window._docLabelArtIndex === null && !window._docLabelArtLoading
                     && (Date.now() - window._docLabelArtLoadFailedAt) > 5000) window._docLabelArtLoad();
                 // ⚠️⚠️ [2026-11-13, 사용자 신고 "붉은색 표시 항목들이 열 너비에 맞춰지지 않고 넘침"] 이
@@ -7422,6 +7543,13 @@
                 var list = (d.att[s.key] || []);
                 push([_t('첨부', 'attachments') + ' ' + list.length + _t('건', '')], 'subsect');
                 list.forEach(function (a) { push(['', a.orig || a.name], 'tdata'); });
+            } else if (s.kind === 'labelref') {
+                var lsr2 = window._labelSpecOfRound();
+                push([lsr2.round + (lsr2.rev ? ' · ' + lsr2.rev : '')], 'subsect');
+                push(['No', _t('라벨규격', 'Size'), _t('라벨품목코드', 'Code'), _t('부착위치', 'Position'), _t('비고', 'Note')], 'thead');
+                lsr2.items.forEach(function (it, i) {
+                    push([String(i + 1), it.size || '', it.code || '', it.position || '', it.note || ''], 'tdata');
+                });
             } else if (s.kind === 'photomark') {
                 var pmList3 = (d.att[s.key] || []);
                 push([_t('사진', 'Photos') + ' ' + pmList3.length + _t('장', '')], 'subsect');
