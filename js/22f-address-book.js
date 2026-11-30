@@ -468,15 +468,18 @@ window.openAddressBookVersionModal = async function() {
     );
     var _actionSlot = document.getElementById('drive-modal-action-slot');
     if (_actionSlot) _actionSlot.innerHTML = '';
+    // 🔍 [2026-11-30 "주소록 모달 통일"] 프로젝트 불러오기 창의 검색칸은 프로젝트 목록 전용 — 여기서 치면 목록이 프로젝트로 바뀌어 버렸다
+    var _sb = document.getElementById('drive-modal-search'); if (_sb) _sb.style.display = 'none';
 
     files.forEach(function(file) {
         var d = new Date(file.createdTime || file.modifiedTime);
         var dateStr = isNaN(d.getTime()) ? file.name : (d.toLocaleDateString() + ' ' + d.toLocaleTimeString());
         var row = document.createElement('div');
-        row.style.cssText = 'padding:9px 14px; border:1px solid #a5c8f0; border-radius:8px; cursor:pointer; '
-            + 'transition:background .15s, border-color .15s; display:flex; justify-content:space-between; align-items:center; background:#e8f4fd;';
-        row.onmouseover = function() { row.style.background = '#cfe6fa'; row.style.borderColor = '#7fb0dd'; };
-        row.onmouseout  = function() { row.style.background = '#e8f4fd'; row.style.borderColor = '#a5c8f0'; };
+        // 🎨 [2026-11-30 "주소록 모달 통일"] 고정 하늘색 → 팔레트(모달 헤더와 같은 색)
+        row.style.cssText = 'padding:9px 14px; border:1px solid; border-color:var(--modal-hdr-line); border-radius:8px; cursor:pointer; '
+            + 'transition:background .15s, border-color .15s; display:flex; justify-content:space-between; align-items:center; background-color:var(--modal-hdr-bg);';
+        row.onmouseover = function() { row.style.backgroundColor = 'var(--ui-zebra)'; row.style.borderColor = 'var(--modal-hdr-text)'; };
+        row.onmouseout  = function() { row.style.backgroundColor = 'var(--modal-hdr-bg)'; row.style.borderColor = 'var(--modal-hdr-line)'; };
         row.onclick = function() { window._abOpenVersion(file.id, file.name); };
         row.innerHTML = '<div style="font-weight:bold; color:#333; font-size:14px;">📜 ' + dateStr + '</div>'
                       + '<div style="font-size:12px; color:#868e96;">' + file.name + '</div>';

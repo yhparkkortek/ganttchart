@@ -1455,6 +1455,8 @@
         if (_desc) _desc.textContent = _en ? 'Select a backup to restore. Opens as a new sheet — press [Save] to apply.' : '복원할 백업 시점을 선택해 주세요. 새 시트로 열리며, 확인 후 [저장]을 눌러야 드라이브에 반영됩니다.';
         const _actionSlot = document.getElementById('drive-modal-action-slot');
         if (_actionSlot) _actionSlot.innerHTML = ''; // 복원 모달엔 액션 버튼 없음
+        // 🔍 [2026-11-30 "주소록 모달 통일"] 프로젝트 불러오기 창의 검색칸은 프로젝트 목록 전용 — 여기서 치면 목록이 프로젝트로 바뀌어 버렸다
+        const _sbHide = document.getElementById('drive-modal-search'); if (_sbHide) _sbHide.style.display = 'none';
 
         // ── 팀 팔레트 (showDriveFileModal과 동일한 상수) ─────────────────────────────────
         const _TEAM_PAL = [
@@ -2547,6 +2549,7 @@
             _searchBar.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin-bottom:12px;';
             listContainer.parentNode.insertBefore(_searchBar, listContainer);
         }
+        _searchBar.style.display = 'flex'; // 복원·주소록 이전 버전 창이 숨겨 둔 것을 되살린다
         const _st = window._driveModalSearchState = window._driveModalSearchState || { q: '', field: 'all' };
         _searchBar.innerHTML =
             '<div style="display:flex; gap:6px; align-items:center;">' +
