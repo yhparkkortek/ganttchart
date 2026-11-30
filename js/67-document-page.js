@@ -413,13 +413,14 @@
                 },
                 {
                     title: '6. SOFTWARE SPEC — EDID', kind: 'table',
-                    columns: ['항목', 'Check Sum', 'File', 'NOTE'],
+                    // 📎 [2026-11-30 사용자 요청] F/W 표와 같이 NOTE 왼쪽에 Attachment 열 — EDID 파일(.bin/.ddc 등)을 그 줄에서 NAS 로
+                    columns: ['항목', 'Check Sum', 'File', 'Attachment', 'NOTE'],
                     rows: [
                         // 🧬 [2026-11-25] 이 모델에 불러 둔 포트별 EDID(js/69 `DOC_AUTO_HOOKS.edid`) — 없으면 체크섬만 Customer SPEC 에서
                         //    Analog = 지원 해상도의 RGB 포트(D-Sub). HDMI 줄은 원본 양식에 없다.
-                        { cells: [{ fixed: 'EDID (Analog)' }, { key: 'edidAnalogSum', from: 'edid:RGB:sum' }, { key: 'edidAnalogFile', from: 'edid:RGB:file' }, { key: 'edidAnalogNote', from: 'edid:RGB:note' }] },
-                        { cells: [{ fixed: 'EDID (DVI)' }, { key: 'edidDviSum', from: 'edid:DVI:sum' }, { key: 'edidDviFile', from: 'edid:DVI:file' }, { key: 'edidDviNote', from: 'edid:DVI:note' }] },
-                        { cells: [{ fixed: 'EDID (DP)' }, { key: 'edidDpSum', from: 'edid:DP:sum' }, { key: 'edidDpFile', from: 'edid:DP:file' }, { key: 'edidDpNote', from: 'edid:DP:note' }] }
+                        { cells: [{ fixed: 'EDID (Analog)' }, { key: 'edidAnalogSum', from: 'edid:RGB:sum' }, { key: 'edidAnalogFile', from: 'edid:RGB:file' }, { attach: 'att_edidAnalog' }, { key: 'edidAnalogNote', from: 'edid:RGB:note' }] },
+                        { cells: [{ fixed: 'EDID (DVI)' }, { key: 'edidDviSum', from: 'edid:DVI:sum' }, { key: 'edidDviFile', from: 'edid:DVI:file' }, { attach: 'att_edidDvi' }, { key: 'edidDviNote', from: 'edid:DVI:note' }] },
+                        { cells: [{ fixed: 'EDID (DP)' }, { key: 'edidDpSum', from: 'edid:DP:sum' }, { key: 'edidDpFile', from: 'edid:DP:file' }, { attach: 'att_edidDp' }, { key: 'edidDpNote', from: 'edid:DP:note' }] }
                     ]
                 },
                 { title: "# 7. SAMPLE PICTURE", kind: 'photomark', key: 'att_pic_sample',

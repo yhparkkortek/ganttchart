@@ -818,6 +818,7 @@ zip 을 다시 가져오면 바코드 16개×(report+log) = **최대 32개 파�
 ## 📎 Document 첨부 — 표 안 Attachment 칸 · 떼면 NAS 도 삭제 (2026-11-30)
 
 - 모델명세서 `6. SOFTWARE SPEC` 의 F/W 표에 **Attachment 열**(NOTE 왼쪽). 칸 정의는 `{ attach: 키 }`(js/67 `_attCellHtml`), 저장은 다른 첨부와 같은 `att[키]` → NAS `DOCUMENT/<프로젝트>/모델명세서/attach`. 파일 이름(열기)·✕ 삭제·📎 올리기, 칸에 끌어다 놓기. ⚠️ 끌어놓기 속성은 `data-doc-att-cell` — `data-doc-att` 를 쓰면 Ctrl+V 가 "첫 첨부 구역" 으로 이 칸을 집는다.
+- (같은 날) **EDID 표에도 같은 Attachment 열**(`att_edidAnalog/Dvi/Dp`) — EDID 파일을 그 줄에서 NAS 로.
 - 터치 F/W 는 **표를 따로**(`TOUCH F/W VERSION`) 뗐다. 칸 키(`swTsp*`)는 그대로라 적어 둔 값·엑셀 원본 양식 칸이 이어진다.
 - 🗑️ **떼면 NAS 파일도 지운다**(사용자 결정) — 예전엔 "팀 공유라 되돌릴 수 없다" 며 항상 남겼다. 단 첨부 참조는 **복사된다**(리비전 추가의 이전 리비전 복사·모델 분리 이관이 `att` 를 통째로 베낀다) — 그래서 `_attRefCount` 가 이 프로젝트 `tabData.documents` 전체에서 같은 폴더+이름을 가리키는 곳을 세고, **다른 곳이 남아 있으면 NAS 파일은 남긴다**(확인창이 그 사실을 말한다). 실패는 토스트로 드러낸다.
 - 검증: 실제 앱(프로젝트 미연결)에서 진짜 drop 이벤트·✕ 클릭 경로로 업로드/공유 중 떼기(삭제 0)/마지막 참조 떼기(`/doc/delete` 1회)/엑셀 내용에 파일 이름 — 가짜는 `_dgUploadBlob`·`/doc/delete` fetch·confirm 경계뿐. ⚠️ 진짜 NAS 업로드·삭제는 안 돌렸다.
