@@ -1371,6 +1371,8 @@ window._msMailAlreadyInInbox = function(mailLike) {
     if (!window.TaskInbox || !mailLike) return false;
     const key = mailLike.key || '';
     const fn = mailLike.fileName || '';
+    // 🪶 [2026-11-30] 처리 끝난 지 오래돼 보관함에서 뺀 카드도 메일 열쇠는 남아 있다(js/14c _compactDone) — 다시 넣지 않는다
+    if (window.TaskInbox.hasDoneKey && window.TaskInbox.hasDoneKey(key, fn)) return true;
     return window.TaskInbox.load().some(function(it) {
         const mr = it.mailRaw; if (!mr) return false;
         if (key && mr.key) return mr.key === key;

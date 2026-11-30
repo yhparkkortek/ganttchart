@@ -54,6 +54,7 @@ window.TaskInbox = {
     //    이 상태에서 setItem이 그대로 throw하면 이후의 모든 add/setStatus 호출(메일 자동처리 파이프라인
     //    포함)이 연쇄로 실패해 화면엔 브라우저 원문 에러만 노출됐다 — 자동 경량화 후 재시도하도록 방어.
     save: function(list, skipSync) {
+        try { list = this._compactDone(list); } catch (eC) { console.warn('[업무 보관함] 처리 끝난 카드 정리 실패(그대로 저장):', eC.message); }
         try {
             localStorage.setItem(this.KEY, JSON.stringify(list));
         } catch (e) {
@@ -102,6 +103,87 @@ window.TaskInbox = {
     //       본문(mailRaw.body2000 — mailRaw 중 가장 큰 필드)만 정리한다. 최근 KEEP_PENDING_RAW_MAX개는
     //       아직 처리 전이라 "원문 보기"가 계속 필요할 가능성이 커서 그대로 둔다.
     KEEP_PENDING_RAW_MAX: 200,
+
+    // 🪶 [2026-11-30 사용자 결정 "배치 끝난 카드를 줄여줘"] 실측: 보관함 백업 5.9MB 중 5.2MB(87%)가 자동배치 끝난 카드 564장이었다
+    //    (메일 원문 2.8MB · 후보 목록 1.2MB). 그 카드가 남는 이유는 셋뿐이다 — ① 같은 메일 다시 안 넣기(메일 열쇠)
+    //    ② 🚨 오매칭 신고(업무·배치된 프로젝트) ③ 원문 보기(원본 .eml 을 fileName 으로 NAS 에서 읽는다 — 카드의 본문이 아니다).
+    //    → ① 처리 끝난 카드는 저장할 때마다 가볍게(본문·받는 사람·후보 상세를 비우고 열쇠·제목·배치된 곳만)
+    //      ② 처리 끝난 지 keepDays 가 지나면 카드를 빼고 메일 열쇠만 이 PC 의 작은 목록(doneKeys)에 남긴다(①을 계속 지키려고).
+    //    규칙이 날짜로 정해져 있어 어느 기기에서 돌아도 같은 결과라 삭제 묘비가 필요 없다 — 다른 곳이 옛 카드를 다시 올려도
+    //    다음 저장에서 같은 규칙으로 다시 빠진다. '대기' 카드는 건드리지 않는다. 수치는 데이터, 끄기는 enabled:false.
+    DONE_POLICY: (window.TI_DONE_POLICY = window.TI_DONE_POLICY || { enabled: true, keepDays: 14, ledgerDays: 120, ledgerMax: 5000 }),
+    DONE_KEYS_KEY: 'gantt_task_inbox_donekeys',
+    _doneAt: function(it) {
+        const h = it && it.history && it.history.length ? it.history[it.history.length - 1] : null;
+        const s = (h && h.at) || (it && it.addedAt) || '';
+        const t = s ? new Date(s).getTime() : 0;
+        return isNaN(t) ? 0 : t;
+    },
+    _slimCard: function(it) {
+        if (!it || it.status === '대기' || it._slim) return it;
+        const o = Object.assign({}, it);
+        const mr = it.mailRaw;
+        if (mr) {
+            const m = { subject: mr.subject || '', sender: mr.sender || '', date: mr.date || '', key: mr.key || '', fileName: mr.fileName || '' };
+            if (mr.bodyRef) m.bodyRef = mr.bodyRef;
+            if (mr.bodyFetchedAt) m.bodyFetchedAt = mr.bodyFetchedAt;
+            o.mailRaw = m;
+        }
+        const mp = it.matchedProject;
+        if (mp) {
+            const c = function(x) { return x ? { drive_file_id: x.drive_file_id || '', file_name: x.file_name || '', model: x.model || '', customer: x.customer || '', inch: x.inch || '' } : x; };
+            const r = mp.routing ? { basis: mp.routing.basis, decision: mp.routing.decision, v: mp.routing.v } : undefined;
+            o.matchedProject = { status: mp.status, confidence: mp.confidence || '', matchBasis: String(mp.matchBasis || '').slice(0, 300),
+                multiCount: mp.multiCount || (mp.candidates || []).length || 0,
+                candidates: (mp.candidates || []).slice(0, 3).map(c), extraCandidates: (mp.extraCandidates || []).slice(0, 3).map(c) };
+            if (r) o.matchedProject.routing = r;
+        }
+        o._slim = 1;
+        return o;
+    },
+    loadDoneKeys: function() {
+        try { const o = JSON.parse(localStorage.getItem(this.DONE_KEYS_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+    },
+    /** 빼낸 카드의 메일이 다시 들어오면 막는다(_msMailAlreadyInInbox, js/15b) */
+    hasDoneKey: function(key, fileName) {
+        const m = this.loadDoneKeys();
+        // 메일 열쇠가 있으면 열쇠로만 — 파일 이름(날짜+제목 앞부분)은 서로 다른 메일끼리 겹친다(실측 8.5%)
+        if (key) return !!m['k:' + key];
+        return !!(fileName && m['f:' + fileName]);
+    },
+    _compactDone: function(list) {
+        const P = this.DONE_POLICY || {};
+        if (!P.enabled || !Array.isArray(list)) return list;
+        const days = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : (P.keepDays || 14);
+        const cut = Date.now() - days * 86400000;
+        const self = this, add = {};
+        let changed = false;
+        const out = [];
+        list.forEach(function(it) {
+            if (!it || it.status === '대기') { out.push(it); return; }
+            const at = self._doneAt(it);
+            if (at && at < cut) {
+                const mr = it.mailRaw || {};
+                if (mr.key) add['k:' + mr.key] = at;
+                if (mr.fileName) add['f:' + mr.fileName] = at;
+                changed = true;
+                return;
+            }
+            const s = self._slimCard(it);
+            if (s !== it) changed = true;
+            out.push(s);
+        });
+        if (Object.keys(add).length) {
+            const m = this.loadDoneKeys(), lcut = Date.now() - (P.ledgerDays || 120) * 86400000;
+            Object.keys(add).forEach(function(k) { m[k] = add[k]; });
+            let ents = Object.keys(m).map(function(k) { return [k, m[k]]; }).filter(function(e) { return e[1] >= lcut; });
+            ents.sort(function(a, b) { return a[1] - b[1]; });
+            if (ents.length > (P.ledgerMax || 5000)) ents = ents.slice(-(P.ledgerMax || 5000));
+            const nm = {}; ents.forEach(function(e) { nm[e[0]] = e[1]; });
+            try { localStorage.setItem(this.DONE_KEYS_KEY, JSON.stringify(nm)); } catch (e) { console.warn('[업무 보관함] 처리 끝난 메일 열쇠 저장 실패(무시):', e.message); }
+        }
+        return changed ? out : list;
+    },
     _shrinkForQuota: function(list) {
         const KEEP_DONE_MAX = 300;
         let shrunk = list.map(function(it) {
@@ -2547,6 +2629,12 @@ window.inboxPlaceToCurrent = function(uid) {
 //    설정 → ⏱️ 수집설정)의 체크박스(mac-cleanup-auto)로 이동함 — 값은 그대로 localStorage 사용.
 window.getInboxCleanupMode = function() {
     return localStorage.getItem('inbox_cleanup_mode') || 'keep'; // 기본값: 보관(기존 동작 유지)
+};
+// 🪶 [2026-11-30] 처리 끝난 카드 보관 기간(일) — 설정 ▸ ⏱️ 수집설정(mac-done-keep-days)에서 바꾼다, 이 PC 에만 적용
+window.getInboxDoneKeepDays = function() {
+    const n = parseInt(localStorage.getItem('inbox_done_keep_days'), 10);
+    const P = (window.TaskInbox && window.TaskInbox.DONE_POLICY) || window.TI_DONE_POLICY || {};
+    return (n >= 1 && n <= 365) ? n : (P.keepDays || 14);
 };
 
 // 💡 [2026-09-07] 사용자가 직접 누르는 "🧹 저장공간 정리" — quota 초과로 저장이 막히기 전에

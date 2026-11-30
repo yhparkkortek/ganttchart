@@ -2027,7 +2027,7 @@
                 style="display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:8px 8px 0 0; cursor:pointer; font-size:12px; white-space:nowrap; max-width:${tabW}px; transition:background .15s, border-color .15s;
                        background:${bg}; color:${_cpHexFor('darkText', sheetThemeHex)}; font-weight:${active ? 'bold' : 'normal'};
                        border:1px solid ${border}; border-bottom:1px solid ${bg}; margin-bottom:-1px;">
-                <span style="overflow:hidden; text-overflow:ellipsis; max-width:${labelW}px;">📜 ${escapeHtml(label)}</span>
+                <span style="overflow:hidden; text-overflow:ellipsis; max-width:${labelW}px;"><i class="ti ti-file-text sheet-tab-ico" aria-hidden="true"></i> ${escapeHtml(label)}</span>
                 <span onclick="event.stopPropagation(); window.closeSheet('${s.key}');"
                     onmouseover="event.stopPropagation(); this.style.background='${hoverBg}'; this.style.color='${_cpHexFor('darkText', sheetThemeHex)}';"
                     onmouseout="this.style.background='transparent'; this.style.color='${hoverBorder}';"
@@ -2036,7 +2036,7 @@
         }).join('') + `<div onclick="window.selectProject()" title="새 시트로 프로젝트 열기"
                 onmouseover="this.style.background='${_cpHex('bg')}';"
                 onmouseout="this.style.background='transparent';"
-                style="display:flex; align-items:center; justify-content:center; width:28px; flex-shrink:0; padding:6px 4px; cursor:pointer; font-size:14px; color:${_cpHex('darkText')}; font-weight:bold; border-radius:6px; transition:background .15s;">+</div>`;
+                style="display:flex; align-items:center; justify-content:center; width:28px; flex-shrink:0; padding:6px 4px; cursor:pointer; font-size:14px; color:${_cpHex('darkText')}; font-weight:bold; border-radius:6px; transition:background .15s;"><i class="ti ti-plus" aria-hidden="true"></i></div>`;
     };
 
     // 💡 [버그 수정 v2] 탭 폭 자동조정은 지금까지 시트가 새로 열리거나 닫힐 때, 그리고(직전 수정으로)
