@@ -1941,13 +1941,140 @@
      */
     window._dailyRowDbl = function (key) {
         var mine = String(key || '').toLowerCase() === String(myKey() || '').toLowerCase();
-        if (!mine) {
-            toast(T('내 보고만 쓸 수 있습니다 — 하루 파일 하나에 쓰는 사람은 한 명입니다.',
-                    'You can only edit your own report — one writer per daily file.'), 'info', 6000);
-            return;
-        }
+        // 📖 [2026-11-30] 남의 행은 쓰기 대신 **열람 창**으로 — 고칠 수 없다는 건 열람 창이 '열람 전용' 으로 말한다
+        if (!mine) { window.dailyOpenView(key, window._dailyTabDate || ymd()); return; }
         window.dailyOpenModal(window._dailyTabDate || ymd());
     };
+
+    // ══ 📖 열람 창 — 누구 보고든 **읽기만** (2026-11-30 사용자 요청) ═════════════════════════
+    //    "작성·수정은 로그인한 본인만, 열람은 모두. 열람 창은 내 보고 쓰기와 따로 — 남이 눌러도 쓰기 창과 겹치지 않게."
+    //    · 쓰기 창(#daily-modal)은 처음부터 **내 계정 파일만** 연다(dailyOpenModal 이 myKey() 로만 경로를 만든다) — 그건 그대로.
+    //    · 이 창은 별도 DOM(#daily-view-modal)이고 입력칸이 하나도 없다 — 저장 경로를 아예 안 탄다.
+    //    · 첨부·메일 원문은 **이 창 전용 배열**로 연다 — 표의 `_dailyDayFiles` 는 60초 자동 갱신 때 비워져
+    //      열어 둔 창의 칩이 엉뚱한 파일을 가리키게 된다.
+    window._dailyViewFiles = [];
+    window._dailyViewMailRaw = [];
+    window.dailyOpenViewFile = function (i) {
+        var f = (window._dailyViewFiles || [])[i];
+        if (f) return window.dailyOpenRel(f.rel, f.name);
+    };
+    window.dailyOpenViewMailRaw = function (i) {
+        var r = (window._dailyViewMailRaw || [])[i];
+        if (r && window.showMailRawModal) window.showMailRawModal(r);
+    };
+    window.dailyCloseView = function () {
+        var m = document.getElementById('daily-view-modal');
+        if (m) m.style.display = 'none';
+    };
+
+    /** 누구 보고든 그 날 것을 읽기 전용 창으로. 하루 보기에서 막 읽은 것이 있으면 그걸 쓴다(NAS 를 또 안 읽는다). */
+    window.dailyOpenView = async function (key, dateStr) {
+        key = String(key || '').trim();
+        if (!key) return;
+        var date = dateStr || window._dailyTabDate || ymd();
+        var lk = key.toLowerCase();
+        var cache = (_dailyDayCache && _dailyDayCache.date === date) ? _dailyDayCache : null;
+        var d = cache ? ((cache.docs || []).filter(function (x) { return String((x && x.key) || '').toLowerCase() === lk; })[0] || null) : undefined;
+        if (d === undefined) {
+            try { d = await window.dailyLoad(date, key); }
+            catch (e) { toast('⚠️ ' + T('보고를 읽지 못했습니다: ', 'Could not read the report: ') + e.message, 'error', 7000); return; }
+        }
+        var who = (cache && (cache.roster || []).filter(function (m) { return String(m.key || '').toLowerCase() === lk; })[0]) || null;
+        var name = (d && d.name) || (who && who.name) || key;
+        var mine = lk === String(myKey() || '').toLowerCase();
+        renderView({ key: key, date: date, name: name, mine: mine, d: d });
+    };
+
+    function renderView(v) {
+        var wrap = document.getElementById('daily-view-modal');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'daily-view-modal';
+            wrap.style.cssText = 'display:flex; position:fixed; inset:0; z-index:9390; pointer-events:none; background:none;';
+            document.body.appendChild(wrap);
+            if (window._bindClickToFront) window._bindClickToFront('daily-view-modal');
+        }
+        window._dailyViewFiles = [];
+        window._dailyViewMailRaw = [];
+        var d = v.d;
+        var td = 'padding:6px 8px; border:1px solid var(--ui-cell-line, #e3e6ea); vertical-align:top; font-size:12.5px;';
+        var th = 'padding:10px 8px; border:1px solid var(--ui-cell-line, #cfe3e5); font-size:12.5px; font-weight:600; text-align:center; background:#eef6f7; color:#00707d;';
+        var chips = function (list) {
+            return list.map(function (f) {
+                var gi = window._dailyViewFiles.push({ rel: f.rel, name: f.name }) - 1;
+                return '<span onclick="window.dailyOpenViewFile(' + gi + ')" title="' + esc(f.name) + '" style="cursor:pointer; margin:0 2px; font-size:13px;">' + fileIcon(f.name) + '</span>';
+            }).join('');
+        };
+        var body;
+        if (!d) {
+            body = '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' +
+                   esc(T('이 날은 아직 작성하지 않았습니다.', 'Not written for this day yet.')) + '</div>';
+        } else {
+            var typ = window.DAILY_DAY_TYPES.filter(function (x) { return x.key === d.dayType; })[0] || {};
+            var typeTxt = (window._currentLang === 'en' ? typ.en : typ.ko) || '-';
+            var when = d.savedAt ? new Date(d.savedAt).toLocaleString('ko-KR') : '';
+            var items = (d.items || []).filter(function (it) { return it && it.name; });
+            var rows = items.map(function (it) {
+                var pj = String(it.project || '').replace(/\.json$/i, '');
+                var fs = filesOf(d, it.name);
+                var mail = it.mailRaw
+                    ? ' <span onclick="window.dailyOpenViewMailRaw(' + (window._dailyViewMailRaw.push(it.mailRaw) - 1) + ')" title="' +
+                      esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>'
+                    : '';
+                return '<tr>' +
+                    '<td class="daily-cat-cell" style="' + td + ' text-align:center;">' + esc(it.cat || '-') + '</td>' +
+                    '<td style="' + td + '"><b>' + esc(it.name) + '</b>' + mail +
+                      (pj ? '<div style="color:#9aa3ab; font-size:10.5px;">' + esc(pj) + '</div>' : '') + '</td>' +
+                    window.DAILY_FIELDS.map(function (f) {
+                        var val = String(it[f.itemKey] || '').trim();
+                        return '<td style="' + td + ' white-space:pre-line;' + (f.key === 'issue' && val ? ' background:#fffaf0;' : '') + '">' + esc(val || '-') + '</td>';
+                    }).join('') +
+                    '<td style="' + td + ' text-align:center;">' + (fs.length ? chips(fs) : '<span style="color:#ccc;">-</span>') + '</td>' +
+                '</tr>';
+            }).join('');
+            var etcTxt = [String(d.aiDone || '').trim(), String(d.next || '').trim(), String(d.issue || '').trim()].filter(Boolean).join('\n');
+            var etcFiles = filesOf(d, '');
+            var etc = (etcTxt || etcFiles.length)
+                ? '<div style="margin-top:10px; padding:8px 10px; border:1px dashed #d9dee3; border-radius:6px; font-size:12.5px;">' +
+                    '<div style="color:#888; font-size:11.5px; margin-bottom:4px;">' + esc(T('(기타) 업무에 안 붙은 글·첨부', '(other) text/files not tied to a task')) + '</div>' +
+                    (etcTxt ? '<div style="white-space:pre-line; color:#333;">' + esc(etcTxt) + '</div>' : '') +
+                    (etcFiles.length ? '<div style="margin-top:4px;">📎 ' + chips(etcFiles) + '</div>' : '') +
+                  '</div>'
+                : '';
+            body =
+              '<div style="display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; color:#555; margin-bottom:10px;">' +
+                '<span>' + esc(T('일 종류', 'Day type')) + ' <b style="color:#333;">' + esc(typeTxt) + '</b></span>' +
+                (when ? '<span>' + esc(T('마지막 저장', 'Saved')) + ' ' + esc(when) + '</span>' : '') +
+                '<span>' + esc(T('업무', 'Tasks')) + ' <b style="color:#333;">' + items.length + '</b></span>' +
+              '</div>' +
+              (items.length
+                ? '<div class="ui-round-wrap"><table class="ui-line-tbl" style="width:100%; border-collapse:collapse; table-layout:fixed;">' +
+                    '<colgroup><col style="width:58px;"><col style="width:24%;">' + window.DAILY_FIELDS.map(function () { return '<col>'; }).join('') + '<col style="width:52px;"></colgroup>' +
+                    '<thead><tr>' +
+                      '<th style="' + th + '">' + esc(T('구분', 'Cat.')) + '</th>' +
+                      '<th style="' + th + '">' + esc(T('업무', 'Task')) + '</th>' +
+                      window.DAILY_FIELDS.map(function (f) { return '<th style="' + th + '">' + esc(window._currentLang === 'en' ? f.en : f.ko) + '</th>'; }).join('') +
+                      '<th style="' + th + '">' + esc(T('첨부', 'Files')) + '</th>' +
+                    '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+                : '<div style="padding:16px 10px; text-align:center; color:#999; font-size:12.5px;">' + esc(T('적은 업무가 없습니다.', 'No tasks.')) + '</div>') +
+              etc;
+        }
+        wrap.innerHTML =
+'<div id="daily-view-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(900px,94vw); max-height:88vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
+  '<div id="daily-view-drag" style="flex-shrink:0; padding:13px 18px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">' +
+    '<span>📖 ' + esc(T('일일 업무보고', 'Daily report')) + ' — ' + esc(v.name) + ' · ' + esc(dayLabel(v.date)) +
+      ' <span style="margin-left:6px; padding:1px 8px; border:1px solid currentColor; border-radius:8px; font-size:10.5px; font-weight:normal; opacity:.8;">' + esc(T('열람 전용', 'Read-only')) + '</span></span>' +
+    '<span style="display:flex; gap:6px; align-items:center;">' +
+      (v.mine ? '<button onclick="window.dailyCloseView(); window.dailyOpenModal(\'' + esc(v.date) + '\')" title="' + esc(T('내 보고라 고칠 수 있습니다', 'This is your report — you can edit it')) + '" style="height:28px; padding:0 10px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">✏️ ' + esc(T('고치기', 'Edit')) + '</button>' : '') +
+      '<button onclick="window.dailyCloseView()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button>' +
+    '</span>' +
+  '</div>' +
+  '<div id="daily-view-body" style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;">' + body + '</div>' +
+'</div>';
+        wrap.style.display = 'flex';      // 닫을 땐 none 이므로 열 때마다 켠다
+        if (window._makeDraggable) window._makeDraggable('daily-view-box', 'daily-view-drag');
+        if (window.bringModalToFront) window.bringModalToFront('daily-view-modal');
+    }
 
     /** 모달이 열릴 때 부르는 그 함수 그대로 — 하네스도 이걸 부른다(두 벌로 두지 않는다). */
     window.dailyMarkMissingFiles = markMissing;
@@ -3563,11 +3690,15 @@
             var d = byKey[String(p.key || '').toLowerCase()];
             // 🦓 [2026-11-24] 다른 표와 같은 흰색/제브라 — 사람 단위로 번갈아(업무 여러 줄이 한 색)
             var zc = (pi % 2) ? ' class="daily-zebra-b"' : '';
+            var pMine = String(p.key || '').toLowerCase() === String(myKey() || '').toLowerCase();
             var dbl = ' ondblclick="window._dailyRowDbl(\'' + esc(String(p.key || '')) + '\')"'
-                    + ' title="' + esc(T('더블클릭하면 내 보고 쓰기가 열립니다', 'Double-click to open your report')) + '"';
+                    + ' title="' + esc(pMine ? T('더블클릭하면 내 보고 쓰기가 열립니다 · 이름을 누르면 열람', 'Double-click to edit your report · click the name to view')
+                                             : T('더블클릭하거나 이름을 누르면 이 보고를 열람합니다(읽기 전용)', 'Double-click or click the name to view this report (read-only)')) + '"';
             var nameTd = function (span) {
+                // 📖 이름을 누르면 누구 보고든 열람 창(읽기 전용) — 더블클릭은 위 dbl(내 행=쓰기, 남의 행=열람)
                 return '<td rowspan="' + span + '" style="' + td + ' white-space:nowrap; font-weight:bold; text-align:center;">' +
-                       esc(p.name || p.key) + '</td>';
+                       '<span onclick="event.stopPropagation(); window.dailyOpenView(\'' + esc(String(p.key || '')) + '\')" style="cursor:pointer; text-decoration:underline dotted;">' +
+                       esc(p.name || p.key) + '</span></td>';
             };
             if (!d) {
                 // 🎨 '미작성' 은 테마색이 아니라 그 **보색** — 한눈에 테마와 갈려 보여야 한다(js/21).

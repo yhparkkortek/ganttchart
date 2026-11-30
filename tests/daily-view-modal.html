@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📖 일일보고 열람 창 — 작성은 본인만, 열람은 모두</title></head><body style="margin:0">
+<!-- 📔 [2026-11-30] 사용자 요청 "작성·수정은 로그인 담당자만, 열람은 모두 / 열람 모달은 내 보고 쓰기와 따로".
+     진짜 kortek_pm.html 을 iframe 으로 띄워 진짜 하루 보기 표를 그리고 진짜 행·이름을 누른다.
+     가짜는 NAS 경계 넷뿐(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadDay`·`dailyLoad`) + 첨부 열기(`dailyOpenRel`, 누른 파일만 기록).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-view-modal.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dview=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko';
+    W._appUserKey = 'me1';
+    var DATE = '2026-11-27';
+    var docs = [
+      { key: 'me1', name: '나본인', date: DATE, dayType: 'work', savedAt: '2026-11-27T09:00:00Z',
+        items: [{ name: '내 업무 A', project: 'P_X.json', cat: 'HW', note: '내가 한 일', next: '', issue: '' }], files: [] },
+      { key: 'other1', name: '남동료', date: DATE, dayType: 'work', savedAt: '2026-11-27T10:00:00Z',
+        items: [{ name: '남의 업무 B', project: 'P_Y.json', cat: 'ME', note: '동료가 한 일', next: '내일 할 일', issue: '막힌 일 하나' }],
+        files: [{ rel: 'App_Config/DailyReport/2026_11/files/x.png', name: 'x.png', task: '남의 업무 B' }] }
+    ];
+    var roster = [{ key: 'me1', name: '나본인', active: true }, { key: 'other1', name: '남동료', active: true }, { key: 'none1', name: '안쓴이', active: true }];
+    var loadCalls = [];
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return roster; };
+    W.dailyLoadDay = async function () { return JSON.parse(JSON.stringify(docs)); };
+    W.dailyLoad = async function (d, k) { loadCalls.push(k || '(mine)'); var x = docs.filter(function (z) { return z.key === (k || 'me1'); })[0]; return x ? JSON.parse(JSON.stringify(x)) : null; };
+    var opened = []; W.dailyOpenRel = function (rel, name) { opened.push(rel); return true; };
+    W.DAILY_SCAN.otherProjects = false;
+    W.switchTab('daily'); await sleep(400);
+    W._dailyTabDate = DATE; await W.dailyRenderTab(); await sleep(800);
+    var shown = function (id) { var m = D.getElementById(id); return !!m && W.getComputedStyle(m).display !== 'none'; };
+    var rowOf = function (k) { return [].slice.call(D.querySelectorAll('#daily-report-page tr[ondblclick]')).filter(function (tr) { return tr.getAttribute('ondblclick').indexOf("'" + k + "'") !== -1; })[0]; };
+    var dbl = function (el) { el.dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true })); };
+    chk(!!rowOf('other1') && !!rowOf('me1'), '(준비) 하루 보기 표에 내 행·남의 행이 있다');
+
+    // ① 남의 행 더블클릭 → 열람 창(쓰기 창 아님)
+    dbl(rowOf('other1')); await sleep(500);
+    var vb = D.getElementById('daily-view-box');
+    chk(shown('daily-view-modal') && !shown('daily-modal'), '남의 행 더블클릭 → 열람 창이 열리고 쓰기 창은 안 열린다');
+    chk(!!vb && /남동료/.test(vb.textContent) && /열람 전용/.test(vb.textContent), '열람 창 제목에 그 사람 이름과 "열람 전용"');
+    chk(!!vb && /동료가 한 일/.test(vb.textContent) && /내일 할 일/.test(vb.textContent) && /막힌 일 하나/.test(vb.textContent), '그 사람의 오늘 한 일·해야 할 일·막힌 일이 보인다');
+    chk(!!vb && vb.querySelectorAll('input, textarea, select').length === 0, '열람 창엔 입력칸이 하나도 없다');
+    chk(!!vb && !vb.querySelector('button[onclick*="dailyOpenModal"]'), '남의 보고엔 고치기 버튼이 없다');
+    // 첨부 — 표가 다시 그려져도(표 배열 초기화) 열람 창의 칩은 제 파일을 연다
+    await W.dailyRenderTab(); await sleep(600);
+    var chip = vb.querySelector('span[onclick*="dailyOpenViewFile"]');
+    chip && chip.click();
+    chk(opened[0] === 'App_Config/DailyReport/2026_11/files/x.png', '표를 다시 그린 뒤에도 열람 창 첨부가 그 파일을 연다 — ' + opened.join(','));
+
+    // ② 열람 창이 떠 있어도 내 행 더블클릭 → 쓰기 창(따로 뜬다, 열람 창을 덮어쓰지 않는다)
+    dbl(rowOf('me1')); await sleep(1500);
+    chk(shown('daily-modal') && shown('daily-view-modal'), '내 행 더블클릭 → 쓰기 창이 따로 뜨고 열람 창은 그대로');
+    chk(loadCalls.every(function (k) { return k === '(mine)' || k === 'me1'; }), '쓰기 창은 내 파일만 읽는다(남의 키로 안 연다) — ' + loadCalls.join(','));
+    W.dailyCloseModal(); W.dailyCloseView(); await sleep(200);
+
+    // ③ 이름 누르기 = 누구든 열람. 내 이름이면 [고치기] → 쓰기 창으로 넘어간다
+    var nameSpan = function (k) { return [].slice.call(D.querySelectorAll('#daily-report-page span[onclick*="dailyOpenView"]')).filter(function (s) { return s.getAttribute('onclick').indexOf("'" + k + "'") !== -1; })[0]; };
+    nameSpan('me1').click(); await sleep(500);
+    chk(shown('daily-view-modal') && !shown('daily-modal') && /나본인/.test(D.getElementById('daily-view-box').textContent), '내 이름 누르기 → 내 보고 열람 창');
+    var edit = D.querySelector('#daily-view-box button[onclick*="dailyOpenModal"]');
+    chk(!!edit, '내 보고 열람 창엔 [고치기] 가 있다');
+    edit.click(); await sleep(1500);
+    chk(shown('daily-modal') && !shown('daily-view-modal'), '[고치기] → 열람 창은 닫히고 쓰기 창이 열린다');
+    W.dailyCloseModal(); await sleep(200);
+
+    // ④ 안 쓴 사람
+    nameSpan('none1') && nameSpan('none1').click(); await sleep(500);
+    var noneTxt = D.getElementById('daily-view-box').textContent;
+    chk(/아직 작성하지 않았습니다/.test(noneTxt) && /안쓴이/.test(noneTxt), '안 쓴 사람 열람 → "아직 작성하지 않았습니다"');
+    W.dailyCloseView();
+    chk(W.PAGE_PARK_MODALS.indexOf('daily-view-modal') !== -1, '다른 페이지로 가면 열람 창도 숨는다(PAGE_PARK_MODALS)');
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
