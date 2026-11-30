@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🔔 일일보고 알림 확인 창 — 열고 닫기</title></head><body style="margin:0">
+<!-- 📔 [2026-11-30] 사용자 요청 "알림 확인 버튼도 모달 열고 닫기". 전엔 버튼이 창 없이 누르는 즉시 `/daily/tick`(force)을 돌렸다.
+     이제 버튼은 창을 열고/닫기만, 돌리기는 창 안 [▶ 지금 한 번 돌리기]. 진짜 kortek_pm.html·진짜 버튼을 누른다.
+     가짜는 백엔드 fetch 둘(`/daily/tick`·`/notify/status` — 부른 횟수만 센다)과 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadDay`).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-notify-modal.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dnotify=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko';
+    W.DAILY_SCAN.otherProjects = false;
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return []; };
+    W.dailyLoadDay = async function () { return []; };
+    var calls = { tick: 0, status: 0 };
+    var of = W.fetch;
+    W.fetch = function (u, o) {
+      var url = String(u && u.url || u);
+      if (/\/daily\/tick/.test(url)) { calls.tick++; return Promise.resolve(new W.Response(JSON.stringify({ ok: true, notify: { sent: [] }, inbound: { handled: 0 } }), { status: 200 })); }
+      if (/\/notify\/status/.test(url)) { calls.status++; return Promise.resolve(new W.Response(JSON.stringify({ ok: true, pc: { isNotifier: false, notifiers: ['someone'] }, scheduler: {}, channels: [{ label: '미작성 알림', key: 'daily_notify' }] }), { status: 200 })); }
+      return of.apply(this, arguments);
+    };
+    try { W.localStorage.removeItem(W.MODAL_POS_POLICY.key); } catch (e) { /* 무시 */ }
+    W.switchTab('daily'); await sleep(600);
+    var btn = D.querySelector('[data-i18n="btn-daily-notify"]');
+    var shown = function () { var m = D.getElementById('daily-notify-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
+    chk(!!btn && /dailyToggleNotify/.test(btn.getAttribute('onclick')), '알림 확인 버튼이 토글 함수를 부른다 — ' + (btn && btn.getAttribute('onclick')));
+    btn.click(); await sleep(1200);
+    chk(shown(), '누르면 알림 확인 창이 열린다');
+    chk(calls.tick === 0, '창을 여는 것만으로는 알림을 돌리지 않는다(발송 0) — tick ' + calls.tick);
+    chk(calls.status >= 1 && /미작성 알림/.test(D.getElementById('daily-notify-modal-status').textContent), '창 안에 알림 채널 상태판이 그려진다');
+    var box = D.getElementById('daily-notify-box'), want = W._modalFitRect(), r = box.getBoundingClientRect();
+    chk(box.dataset.fitDocked === '1' && Math.abs(r.left - want.l) <= 2 && Math.abs(r.width - want.w) <= 2, '다른 일일보고 창처럼 여백 맞춤으로 열린다 — ' + Math.round(r.left) + '/' + Math.round(r.width));
+    btn.click(); await sleep(400);
+    chk(!shown(), '다시 누르면 닫힌다');
+    btn.click(); await sleep(1200);
+    chk(shown(), '또 누르면 다시 열린다');
+    D.querySelector('#daily-notify-box button[onclick*="dailyNotifyTest"]').click(); await sleep(800);
+    chk(calls.tick === 1, '창 안 [▶ 지금 한 번 돌리기] 를 눌러야 한 번 돈다 — tick ' + calls.tick);
+    D.querySelector('#daily-notify-box button[onclick*="dailyCloseNotify"]').click(); await sleep(300);
+    chk(!shown(), '✕ 로 닫는다');
+    btn.click(); await sleep(1200);
+    chk(shown(), '✕ 로 닫은 뒤 버튼을 누르면 바로 열린다');
+    btn.click(); await sleep(300);
+    chk(W.PAGE_PARK_MODALS.indexOf('daily-notify-modal') !== -1, '다른 페이지로 가면 이 창도 숨는다(PAGE_PARK_MODALS)');
+    W.fetch = of;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

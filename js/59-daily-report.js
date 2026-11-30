@@ -3107,6 +3107,54 @@
         }
     };
 
+
+    // ══ 🔔 알림 확인 창 (2026-11-30 사용자 요청 "알림 확인 버튼도 모달 열고 닫기") ══════════════
+    //    전엔 버튼이 창 없이 **누르는 즉시** 백엔드 알림 점검(`/daily/tick` force)을 돌렸다 — 📣 담당 PC 면
+    //    미작성 알림이 실제로 나간다. 이제 버튼은 이 창을 **열고/닫기만** 하고, 돌리는 건 창 안 [▶ 지금 한 번 돌리기].
+    //    상태판은 명단 창의 것과 **같은 함수**(dailyNotifyStatusLoad)가 두 곳에 같이 그린다(두 벌 금지).
+    window.dailyToggleNotify = function () {
+        var m = document.getElementById('daily-notify-modal');
+        if (m && getComputedStyle(m).display !== 'none') { m.style.display = 'none'; return; }
+        renderNotify();
+    };
+    window.dailyCloseNotify = function () {
+        var m = document.getElementById('daily-notify-modal');
+        if (m) m.style.display = 'none';
+    };
+    function renderNotify() {
+        var wrap = document.getElementById('daily-notify-modal');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'daily-notify-modal';
+            wrap.style.cssText = 'display:flex; position:fixed; inset:0; z-index:9380; pointer-events:none; background:none;';
+            document.body.appendChild(wrap);
+            if (window._bindClickToFront) window._bindClickToFront('daily-notify-modal');
+        }
+        var btn = 'height:28px; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;';
+        wrap.innerHTML =
+'<div id="daily-notify-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(760px,94vw); max-height:88vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
+  '<div id="daily-notify-drag" style="flex-shrink:0; padding:13px 18px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; cursor:grab; user-select:none;">' +
+    '<span>🔔 ' + esc(T('알림 확인', 'Notification check')) + '</span>' +
+    '<button onclick="window.dailyCloseNotify()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button>' +
+  '</div>' +
+  '<div style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;">' +
+    '<div style="font-size:12px; color:#555; line-height:1.6; margin-bottom:10px;">' +
+      esc(T('이 PC 백엔드가 보는 알림 채널 상태입니다. [▶ 지금 한 번 돌리기] 는 미작성 알림 발송·텔레그램으로 온 보고 받기를 지금 한 번 실행합니다 — 📣 담당 PC 에서만 실제로 보냅니다.',
+            'Notification channels as this PC\'s backend sees them. [▶ Run once now] sends not-written reminders and pulls Telegram reports now — only the 📣 PC actually sends.')) +
+    '</div>' +
+    '<div style="display:flex; gap:6px; margin-bottom:10px;">' +
+      '<button onclick="window.dailyNotifyTest()" style="' + btn + '">▶ ' + esc(T('지금 한 번 돌리기', 'Run once now')) + '</button>' +
+      '<button onclick="window.dailyNotifyStatusLoad()" style="' + btn + '">🔄 ' + esc(T('상태 다시 읽기', 'Reload status')) + '</button>' +
+    '</div>' +
+    '<div id="daily-notify-modal-status" style="font-size:11.5px; color:#777;">⏳ ' + esc(T('읽는 중…', 'Loading…')) + '</div>' +
+  '</div>' +
+'</div>';
+        wrap.style.display = 'flex';      // 닫을 땐 none 이므로 열 때마다 켠다
+        if (window._makeDraggable) window._makeDraggable('daily-notify-box', 'daily-notify-drag');
+        if (window.bringModalToFront) window.bringModalToFront('daily-notify-modal');
+        if (window.dailyNotifyStatusLoad) window.dailyNotifyStatusLoad();
+    }
+
     window.dailyNotifyTest = async function () {
         try {
             var r = await fetch('http://127.0.0.1:5000/daily/tick',
@@ -3202,8 +3250,11 @@
         return '';
     }
     window.dailyNotifyStatusLoad = async function () {
-        var body = document.getElementById('daily-notify-status-body');
-        if (!body) return;
+        // 📋 그리는 자리가 둘 — 명단 창 아래 상태판 · 🔔 알림 확인 창(2026-11-30). 열려 있는 곳에 같이 그린다.
+        var targets = ['daily-notify-status-body', 'daily-notify-modal-status']
+            .map(function (id) { return document.getElementById(id); }).filter(Boolean);
+        if (!targets.length) return;
+        var body = { set innerHTML(h) { targets.forEach(function (t) { t.innerHTML = h; }); } };
         var j;
         try {
             var r = await fetch('http://127.0.0.1:5000/notify/status?_cb=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(8000) });

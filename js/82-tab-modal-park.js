@@ -26,7 +26,7 @@
         // 🪐 JIRA
         'jira-search-modal', 'jira-link-modal', 'jira-issue-modal', 'jira-create-modal',
         // 📔 일일 업무 보고
-        'daily-modal', 'daily-roster-modal', 'daily-view-modal',
+        'daily-modal', 'daily-roster-modal', 'daily-view-modal', 'daily-notify-modal',
         // 📅 캘린더
         'cal-day-popup-overlay', 'cal-sync-help-overlay',
         // 🔔 알람/공지

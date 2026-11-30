@@ -450,6 +450,8 @@ window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-moda
                          'daily-roster-box',
                          // 📖 [2026-11-30 사용자 요청] 일일보고 열람 창도 같은 자리(여백 맞춤) — 쓰기 창과 둘 다 열면 나중 것이 위
                          'daily-view-box',
+                         // 🔔 [2026-11-30] 일일보고 알림 확인 창도 같은 자리
+                         'daily-notify-box',
                          // 📐 [2026-11-26 사용자 요청] 페이지에서 여는 내용 모달 — 캘린더 날짜 목록 · 알람 상세 · 알람 일정 ·
                          //    공지 등록 · 주간 보고 AI 미리보기. 설정 폼(알람 설정 등)은 좁은 게 맞아 넣지 않는다.
                          'cal-day-popup-modal', 'alarm-modal', 'alarm-schedule-modal', 'notice-modal', 'wr-pv-box',
@@ -1108,6 +1110,25 @@ function _findModalCloseBtn(handle) {
 //    <span>💬 <span id="qa-title">AI 문답</span></span> 구조에서 "💬" 이모지만
 //    잡고 멈췄다(서브 span 텍스트 누락) → 칩 라벨이 이모지 하나만 나오는 버그.
 //    cloneNode로 버튼·말풍선 도움말 요소를 제거한 뒤 전체 textContent를 읽어 정확한 제목을 추출.
+// 🎨 [2026-11-30] 하단 최소화 탭의 라벨 — 제목 앞 아이콘도 Tabler 로. 제목 이모지가 남아 있으면 표(MODAL_HDR_ICONS)로 바꾸고,
+//    이미 헤더가 아이콘으로 칠해졌으면(글자엔 이모지가 없다) 헤더의 그 아이콘을 따라 단다. 말풍선(title)은 글자만.
+function _mtcSetLabel(label, handle, modalId) {
+    let text = _modalTitleFor(handle, modalId);
+    let ti = null;
+    const m = text.match(window._modalHdrEmojiRe || /$^/);
+    if (m && window.MODAL_HDR_ICONS && window.MODAL_HDR_ICONS[m[1]]) { ti = window.MODAL_HDR_ICONS[m[1]]; text = text.slice(m[0].length); }
+    if (!ti && handle) {
+        const hi = handle.querySelector('.mhdr-ico');
+        if (hi) { const mm = hi.className.match(/\bti-([\w-]+)/); if (mm) ti = mm[1]; }
+    }
+    label.textContent = text;
+    label.title = text;
+    if (ti) {
+        const ic = document.createElement('i');
+        ic.className = 'ti ti-' + ti + ' mtc-ico'; ic.setAttribute('aria-hidden', 'true');
+        label.insertBefore(ic, label.firstChild);
+    }
+}
 function _modalTitleFor(handle, modalId) {
     if (!handle) return modalId;
     const cand = handle.querySelector('span, h3, strong');
@@ -1424,8 +1445,7 @@ window._minimizeModal = function(modalId, handleId, closeBtn, handle) {
     //    title 속성(말풍선)으로 전체를 볼 수 있으니 자르는 걸 허용.
     const label = document.createElement('span');
     label.className = 'mtc-label';
-    label.textContent = _modalTitleFor(handle, modalId);
-    label.title = label.textContent;
+    _mtcSetLabel(label, handle, modalId);
     label.style.cssText = 'flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
 
     // 💡 [2026-09-11 UX 수정] 칩 화살표가 현재 상태를 직관적으로 표시하도록 통일:
@@ -1500,9 +1520,7 @@ window._refreshMinimizedChipLabels = function() {
         if (!info || !info.chip || !info.handle) return;
         const label = info.chip.querySelector('.mtc-label');
         if (!label) return;
-        const text = _modalTitleFor(info.handle, modalId);
-        label.textContent = text;
-        label.title = text;
+        _mtcSetLabel(label, info.handle, modalId);
     });
 };
 

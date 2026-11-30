@@ -1969,7 +1969,7 @@
             </div>
             <button id="daily-write-btn" data-i18n="btn-daily-write" onclick="window.dailyToggleModal()" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer;">✏️ 내 보고 쓰기</button>
             <button data-i18n="btn-daily-roster" onclick="window.dailyToggleRoster()" title="명단을 채워야 미작성 표시와 텔레그램 입력이 동작합니다" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:8px;">👥 명단</button>
-            <button data-i18n="btn-daily-notify" onclick="window.dailyNotifyTest()" title="알림·텔레그램 수신을 지금 한 번 돌려봅니다(담당 PC 전용)" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:8px;">📣 알림 확인</button>
+            <button data-i18n="btn-daily-notify" onclick="window.dailyToggleNotify()" title="알림 채널 상태를 보고, 필요하면 지금 한 번 돌립니다(담당 PC 만 실제 발송) — 다시 누르면 닫힘" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:8px;">📣 알림 확인</button>
             <button id="daily-view-btn" onclick="window.dailyToggleView()" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:8px;">🗓️ 월 보기</button>
             <button data-i18n="btn-daily-excel" onclick="window.dailyExportExcel()" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:8px;">📊 엑셀 출력</button>
         </div>
@@ -2686,7 +2686,7 @@
 
 <script src="js/18-mail-analyzer-modal-drag.js?v=20261124a4"></script>
 
-<script src="js/19-shared-modal-drag.js?v=2026113020"></script>
+<script src="js/19-shared-modal-drag.js?v=2026113021"></script>
 <script src="js/19b-dropdown-reorder.js?v=20261125abs"></script>
 
 <script src="js/20-weekly-report.js?v=2026112701"></script>
@@ -2794,7 +2794,7 @@
     <!-- 🔀 저장소 어댑터(Drive ↔ 사내 NAS). 플래그 OFF 기본 — 아무것도 감싸지 않는다 -->
     <script src="js/57-storage-adapter.js?v=2026112591"></script>
     <!-- 📦 Drive → NAS 일괄 이사. 미러는 "쓸 때만" 옮기므로 이게 한 번은 돌아야 한다 -->
-    <script src="js/59-daily-report.js?v=2026113001"></script>
+    <script src="js/59-daily-report.js?v=2026113002"></script>
     <script src="js/60-telegram-qa-bridge.js?v=20261124a4"></script>
     <script src="js/61-mail-evidence.js?v=20261125a1"></script>
     <script src="js/62-period-summary.js?v=2026112910"></script>
@@ -2802,7 +2802,7 @@
     <script src="js/79-fact-table.js?v=2026112910"></script>
     <script src="js/80-report-row-ops.js?v=2026112604"></script>
     <script src="js/81-fact-dup.js?v=2026112910"></script>
-    <script src="js/82-tab-modal-park.js?v=2026113001"></script>
+    <script src="js/82-tab-modal-park.js?v=2026113002"></script>
     <script src="js/83-nav-return.js?v=2026112601"></script>
     <script src="js/84-report-match-setting.js?v=2026112701"></script>
     <script src="js/63-daily-draft-qa.js?v=20261124a4"></script>
