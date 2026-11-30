@@ -25,7 +25,7 @@ f.onload = async function () {
     var bar = chip && chip.parentNode;
     chk(!!chip && !!bar && bar.querySelectorAll('.modal-taskbar-chip').length >= 2, '하단 바에 일일 업무보고 칩이 있다(다른 고정 칩과 같은 줄)');
     chk(!!chip && /일일 업무보고/.test(chip.textContent) && !chip.querySelector('.ti-x'), '이름은 "일일 업무보고", 닫기 ✕ 는 없다(늘 있다)');
-    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 3, '다른 고정 칩 뒤에 붙는다(그 뒤는 열람·명단 칩)');
+    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 4, '다른 고정 칩 뒤에 붙는다(그 뒤는 열람·명단·알림 확인 칩)');
     var shown = function () { var m = D.getElementById('daily-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var arrowUp = function () { return !!chip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
     chk(!shown() && arrowUp(), '처음엔 창이 닫혀 있고 칩은 ▲(누르면 열림)');
@@ -75,6 +75,19 @@ f.onload = async function () {
     chk(!rshown() && rUp() && bar.querySelectorAll('.modal-taskbar-chip').length === chips2, '명단 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
     rchip.click(); await sleep(800); rchip.click(); await sleep(400);
     chk(!rshown() && rUp(), '다시 누르면 닫힌다');
+    // 🔔 알림 확인 칩 — 헤더 '알림 확인' 단추와 같은 여닫기
+    var nchip = D.getElementById('mtl-daily-notify');
+    var nshown = function () { var m = D.getElementById('daily-notify-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
+    var nUp = function () { return !!nchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
+    chk(!!nchip && nchip.parentNode === bar && /알림 확인/.test(nchip.textContent) && !nchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(nchip) === [].slice.call(bar.children).indexOf(rchip) + 1, '하단 바에 알림 확인 칩(명단 칩 바로 뒤, ✕ 없음)');
+    nchip.click(); await sleep(900);
+    chk(nshown() && !nUp(), '누르면 알림 확인 창이 열린다(칩 ▼)');
+    var nmin = D.querySelector('#daily-notify-drag .modal-min-btn');
+    var chips3 = bar.querySelectorAll('.modal-taskbar-chip').length;
+    nmin && nmin.click(); await sleep(400);
+    chk(!nshown() && nUp() && bar.querySelectorAll('.modal-taskbar-chip').length === chips3, '알림 확인 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
+    nchip.click(); await sleep(800); nchip.click(); await sleep(400);
+    chk(!nshown() && nUp(), '다시 누르면 닫힌다(알림 확인)');
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');

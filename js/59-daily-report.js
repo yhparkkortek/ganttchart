@@ -1770,13 +1770,17 @@
         window._taskbarLauncher({ id: 'daily-roster', label: T('일일 업무보고 명단', 'Daily report roster'), ti: 'users',
                                   isOpen: function () { var m = document.getElementById('daily-roster-modal'); return !!m && getComputedStyle(m).display !== 'none'; },
                                   toggle: function () { return window.dailyToggleRoster(); } });
-        // 창이 다른 길(✕·헤더 버튼·다른 페이지로 가서 숨김)로 열리고 닫혀도 칩 화살표가 따라오게 — 창(#daily-modal·#daily-view-modal·#daily-roster-modal)은 처음 열 때 생긴다
+        // 🔔 [2026-11-30 사용자 요청 "알림 확인 창도 하단에 고정"] 알림 확인 칩 — 헤더 '알림 확인' 단추와 같은 여닫기(dailyToggleNotify)
+        window._taskbarLauncher({ id: 'daily-notify', label: T('일일 업무보고 알림 확인', 'Daily report notifications'), ti: 'bell',
+                                  isOpen: function () { var m = document.getElementById('daily-notify-modal'); return !!m && getComputedStyle(m).display !== 'none'; },
+                                  toggle: function () { return window.dailyToggleNotify(); } });
+        // 창이 다른 길(✕·헤더 버튼·다른 페이지로 가서 숨김)로 열리고 닫혀도 칩 화살표가 따라오게 — 창(#daily-modal·#daily-view-modal·#daily-roster-modal·#daily-notify-modal)은 처음 열 때 생긴다
         var watch = function (m) {
             if (!m || m._mtlObs) return;
             m._mtlObs = new MutationObserver(window._dailyLauncherRefresh);
             m._mtlObs.observe(m, { attributes: true, attributeFilter: ['style', 'class'] });
         };
-        var watchAll = function () { watch(document.getElementById('daily-modal')); watch(document.getElementById('daily-view-modal')); watch(document.getElementById('daily-roster-modal')); };
+        var watchAll = function () { watch(document.getElementById('daily-modal')); watch(document.getElementById('daily-view-modal')); watch(document.getElementById('daily-roster-modal')); watch(document.getElementById('daily-notify-modal')); };
         watchAll();
         new MutationObserver(watchAll).observe(document.body, { childList: true });
     }
@@ -1786,7 +1790,7 @@
         return !!m && getComputedStyle(m).display !== 'none';
     }
     window._dailyLauncherRefresh = function () {
-        ['mtl-daily', 'mtl-daily-view', 'mtl-daily-roster'].forEach(function (id) { var c = document.getElementById(id); if (c && c._mtlRefresh) c._mtlRefresh(); });
+        ['mtl-daily', 'mtl-daily-view', 'mtl-daily-roster', 'mtl-daily-notify'].forEach(function (id) { var c = document.getElementById(id); if (c && c._mtlRefresh) c._mtlRefresh(); });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(dailyLauncherInit, 450); });
     else setTimeout(dailyLauncherInit, 450);
