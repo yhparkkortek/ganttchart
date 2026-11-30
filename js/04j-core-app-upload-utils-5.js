@@ -939,6 +939,27 @@
     //    js/19 가 모달이 열리는 순간 `_applyLangLight()` 를 부른다. light 는 페이지 재그리기
     //    (간트 표·캘린더·주간보고·Summary 모델 카드 등)를 건너뛴다 — 모달마다 그걸 돌리면 느리다.
     window._applyLangLight = function() { window._applyLang({ light: true }); };
+    // 🎨 [2026-11-30] 상단바 버튼 → Tabler 아이콘 이름(데이터). 버튼 글자의 맨 앞 이모지를 이 아이콘으로 바꾼다.
+    //    글자(한/영)는 LANG.ui·btnText 가 정하고, 아이콘은 여기 한 곳. 새 상단바 버튼은 한 줄 추가.
+    window.TOPBAR_ICONS = {
+        'file-menu-btn':     'folder',
+        'ai-menu-btn':       'robot',
+        'settings-menu-btn': 'settings',
+        'lang-toggle-btn':   'world',
+    };
+    window._tbIconHtml = function(ti) { return '<i class="ti ti-' + ti + ' tb-ico" aria-hidden="true"></i>'; };
+    window._tbStripLeadEmoji = function(s) { return String(s || '').replace(/^[\s\p{Extended_Pictographic}‍️]+/u, ''); };
+    window._topbarPaintIcons = function() {
+        Object.keys(window.TOPBAR_ICONS).forEach(function(id) {
+            const el = document.getElementById(id); if (!el) return;
+            const ti = window.TOPBAR_ICONS[id];
+            if (el.querySelector('.ti-' + ti)) return;   // 이미 칠했다
+            const txt = window._tbStripLeadEmoji(el.textContent);
+            el.textContent = '';
+            el.insertAdjacentHTML('afterbegin', window._tbIconHtml(ti));
+            el.appendChild(document.createTextNode(' ' + txt));
+        });
+    };
     window._applyLang = function(opts) {
         const _light = !!(opts && opts.light);
         const btn = document.getElementById('lang-toggle-btn');
@@ -965,6 +986,10 @@
             const t = text.replace('{name}', name);
             el.textContent = t;
         });
+        // 🎨 [2026-11-30] 상단바 메뉴 버튼 아이콘은 Tabler 선 아이콘 — 글자는 위 맵이 그대로 쓰고, 맨 앞 이모지만 갈아 끼운다.
+        if (window._topbarPaintIcons) window._topbarPaintIcons();
+        // 👤 로그인 배지(js/64)도 언어를 따라 다시 그린다 — 전엔 영어로 바꾼 뒤 되돌려도 'Sign in' 으로 남았다(실측).
+        if (window._appUserPaintBadge) { try { window._appUserPaintBadge(); } catch (e) { /* 배지 실패가 언어 전환을 막지 않게 */ } }
 
         // alarm-toggle-btn 상태 언어 동기화
         const cfg  = window.loadAlarmSettings ? window.loadAlarmSettings() : {};

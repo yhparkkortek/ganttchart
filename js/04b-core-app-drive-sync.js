@@ -553,7 +553,9 @@
         if (!el) return;
         if (window.currentDriveFileName) {
             const bare = String(window.currentDriveFileName).replace(/\.json$/i, '');
-            el.textContent = '💾 ' + window._t('프로젝트 저장', 'Save Project') + ' : ' + bare;
+            // 🎨 [2026-11-30] 아이콘은 Tabler 선 아이콘(device-floppy) — 파일명은 글자 노드로(이름에 < & 가 있어도 안전)
+            el.textContent = window._t('프로젝트 저장', 'Save Project') + ' : ' + bare;
+            el.insertAdjacentHTML('afterbegin', (window._tbIconHtml ? window._tbIconHtml('device-floppy') : '💾') + ' ');
             el.style.display = 'inline-flex';
             if (sep) sep.style.display = 'block';
         } else {

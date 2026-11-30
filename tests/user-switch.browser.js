@@ -131,7 +131,7 @@
         ok('같은 계정이면 새로고침하지 않는다', reloaded === 0, reloaded);
         ok('신원이 그 계정으로 선다', window._dailyMyKey() === String(me).toLowerCase(),
            window._dailyMyKey() + ' vs ' + me);
-        ok('배지가 그 사람을 보여 준다', badge().indexOf('👤') === 0 && badge().length > 2, badge());
+        ok('배지가 그 사람을 보여 준다', !!document.querySelector('#app-user-badge .ti-user') && badge().trim().length > 1, badge());
 
         // ── 다른 계정으로 들어오면 화면을 새로 연다(앞사람 자동저장 방지) ───
         if (other) {
@@ -156,7 +156,7 @@
         // ── 🪪 배지 = 접속자 + 로그아웃 버튼 ───────────────────────────────
         window.appUserSet(me, undefined, true);
         var bEl = document.getElementById(U.badgeId);
-        ok('배지가 접속자를 보여 준다', bEl.textContent.indexOf('👤') === 0 && bEl.textContent.length > 3, bEl.textContent);
+        ok('배지가 접속자를 보여 준다', !!bEl.querySelector('.ti-user') && bEl.textContent.trim().length > 2, bEl.textContent);
         // ⚠️ 이름만 있으면 "내 정보" 처럼 보인다 — 누르면 무슨 일이 나는지도 **글자로** 같이 보여야 한다.
         //    아이콘만 붙였더니 머리줄 글꼴에서 흑백 막대처럼 보여 아무 뜻도 전하지 못했다(실측).
         ok('배지에 로그아웃이 글자로 같이 있다', /로그아웃|Sign out/.test(bEl.textContent), bEl.textContent);

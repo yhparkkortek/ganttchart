@@ -795,6 +795,8 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
 }
 .topbar-btn:hover { background: #90cdd5; }
 .topbar-btn:disabled { opacity:0.5; cursor:default; }
+/* 🎨 [2026-11-30] 상단바 아이콘 = Tabler 선 아이콘(js/04j TOPBAR_ICONS) — 글자보다 조금 크게, 글자색을 따라간다 */
+.tb-ico { font-size: 1.2em; line-height: 1; margin-right: 4px; }
 /* 💡 [2026-08-30 신규 → 같은 날 두 차례 재수정] 언어 토글이 "영문 선택됨" 상태일 때의 표시 —
    처음엔 진한 배경+흰 글자, 그다음엔 사이드바 "선택됨"과 같은 옅은 파스텔 배경(genNav.active)으로
    바꿨는데, 그것도 상단바 자체 배경(genNav.base)과는 다른 톤이라 버튼이 박스처럼 튀어 보인다는

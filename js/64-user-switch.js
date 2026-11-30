@@ -309,7 +309,9 @@
         //    (실측: 확대해 보고서야 알았다) → 글자로 적는다. 이모지 렌더링에 기대지 않는다.
         var inLabel = u ? ('👤 ' + u.name + ' · ' + T('로그아웃', 'Sign out'))
                         : ('👤 ' + T('로그인', 'Sign in'));
-        b.textContent = inLabel;
+        // 🎨 [2026-11-30] 화면엔 Tabler 선 아이콘(user) — `inLabel`(👤 글자)은 말풍선·비교용으로 그대로 둔다.
+        b.textContent = inLabel.replace(/^👤\s*/, '');
+        b.insertAdjacentHTML('afterbegin', (window._tbIconHtml ? window._tbIconHtml('user') : '👤') + ' ');
         b.dataset.inLabel = inLabel;
         b.title = u
             ? T(u.name + ' 으로 보고 있습니다 — 누르면 로그아웃합니다', 'Signed in as ' + u.name + ' — click to sign out')

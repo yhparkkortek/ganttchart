@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 
-<link rel="stylesheet" href="styles.css?v=2026113006">
+<link rel="stylesheet" href="styles.css?v=2026113007">
 <!-- 💡 [2026-09-04] FOUC 방지: 저장된 테마 CSS를 첫 렌더 전에 즉시 주입.
      styles.css가 파싱된 직후, <body>가 렌더되기 전에 실행되므로
      "청록 → 파랑" 깜빡임 없이 바로 올바른 테마색이 적용된다.
@@ -43,7 +43,7 @@
     <div class="tb-btns">
         <!-- ☁️ Drive — 파일/드라이브/프로젝트 통합 -->
         <div style="position:relative; display:inline-block;">
-            <button id="file-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('file-menu-popup', this);">📁 프로젝트</button>
+            <button id="file-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('file-menu-popup', this);"><i class="ti ti-folder tb-ico" aria-hidden="true"></i> 프로젝트</button>
             <div id="file-menu-popup" class="topbar-popup" style="display:none;">
                 <button id="auth_button" class="topbar-menu-item" onclick="handleAuthClick(event)" title="💡 구글 동기화에 문제가 있는 경우 키보드의 [CTRL + F5]를 눌러주세요. | Shift+클릭: 계정 전환" data-i18n-title="drive-sync-issue-hint">🔵 드라이브 연동하기</button>
                 <button id="drive_load_btn" class="topbar-menu-item" onclick="window.selectProject()" disabled>📂 프로젝트 열기</button>
@@ -69,7 +69,7 @@
         </div>
         <!-- 🤖 AI 도구 — AI 업무분석/AI 업무 보관함/AI 요약/AI 문답/설정 통합 메뉴 -->
         <div style="position:relative; display:inline-block;">
-            <button id="ai-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('ai-menu-popup', this)">🤖 AI 도구</button>
+            <button id="ai-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('ai-menu-popup', this)"><i class="ti ti-robot tb-ico" aria-hidden="true"></i> AI 도구</button>
             <div id="ai-menu-popup" class="topbar-popup" style="display:none;">
                 <button id="mail-btn" class="topbar-menu-item" onclick="window.showMailAnalyzer()">🤖 AI 업무 분석</button>
                 <button id="inbox-btn" class="topbar-menu-item" onclick="window.openTaskInbox()">
@@ -87,7 +87,7 @@
         </div>
         <!-- ⚙️ 설정 — 기타 기능 통합 -->
         <div style="position:relative; display:inline-block;">
-            <button id="settings-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('settings-menu-popup', this)">⚙️ 설정</button>
+            <button id="settings-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('settings-menu-popup', this)"><i class="ti ti-settings tb-ico" aria-hidden="true"></i> 설정</button>
             <div id="settings-menu-popup" class="topbar-popup" style="display:none;">
                 <!-- ⚙️ [2026-11-04] 성격별로 묶은 설정 메뉴 — 예전엔 12개가 한 줄로 섞여
                      있어(계정·알림·메일·일정·진단이 번갈아 들어가 있었다) 찾는 데 시간이 걸렸다.
@@ -136,7 +136,7 @@
         <span id="drive-conn-badge" style="display:none; flex-shrink:0; font-size:15px; margin-left:6px; align-items:center;"></span>
     </div>
     <div id="file-status" style="display:none;"></div>
-    <button id="lang-toggle-btn" class="topbar-btn tb-lang" onclick="window.toggleLang()" title="한글/영어 전환" data-i18n-title="lang-toggle-hint">🌐 ENG</button>
+    <button id="lang-toggle-btn" class="topbar-btn tb-lang" onclick="window.toggleLang()" title="한글/영어 전환" data-i18n-title="lang-toggle-hint"><i class="ti ti-world tb-ico" aria-hidden="true"></i> ENG</button>
 </div>
 
 <div id="app-sidebar">
@@ -2080,7 +2080,7 @@
 
 <!-- 04-core-app.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
 <script src="js/04a-core-app-globals.js?v=2026112900"></script>
-<script src="js/04b-core-app-drive-sync.js?v=2026112531"></script>
+<script src="js/04b-core-app-drive-sync.js?v=2026113007"></script>
 <script src="js/04c-core-app-mail-pipeline.js?v=2026112591"></script>
 <script src="js/04d-core-app-gantt-core.js?v=2026112591"></script>
 <script src="js/04e-core-app-undo-redo.js?v=2026112704b"></script>
@@ -2088,7 +2088,7 @@
 <script src="js/04g-core-app-upload-utils-2.js?v=2026112872"></script>
 <script src="js/04h-core-app-upload-utils-3.js?v=2026112702o"></script>
 <script src="js/04i-core-app-upload-utils-4.js?v=2026112801"></script>
-<script src="js/04j-core-app-upload-utils-5.js?v=2026112627"></script>
+<script src="js/04j-core-app-upload-utils-5.js?v=2026113008"></script>
 <script src="js/04k-core-app-filter-export.js?v=2026112501k"></script>
 
 <script src="js/05-drive-sync-optimize.js?v=20261124a4"></script>
@@ -2806,7 +2806,7 @@
     <script src="js/83-nav-return.js?v=2026112601"></script>
     <script src="js/84-report-match-setting.js?v=2026112701"></script>
     <script src="js/63-daily-draft-qa.js?v=20261124a4"></script>
-    <script src="js/64-user-switch.js?v=20261124a4"></script>
+    <script src="js/64-user-switch.js?v=2026113007"></script>
     <script src="js/65-overdue-cleanup.js?v=2026112571"></script>
     <script src="js/66-index-selfheal.js?v=2026112591"></script>
     <script src="js/66-doc-generate.js?v=20261124a4"></script>
