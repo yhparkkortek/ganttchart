@@ -299,7 +299,7 @@
         window.changeLogs.push({
             time: new Date().toLocaleString('ko-KR'),
             userName: window.currentUserName || '비로그인',
-            rowName: index, colName: '행 조작',
+            rowName: index, colName: '행 조작', rowNameIsIndex: true,
             oldVal: name, newVal: '삭제됨(AI피드백)'
         });
         window.recalculateSchedules();
@@ -599,7 +599,7 @@
                 window.changeLogs.push({
                     time: new Date().toLocaleString('ko-KR'),
                     userName: window.currentUserName || '비로그인',
-                    rowName: globalData.length, colName: '행 조작',
+                    rowName: globalData.length, colName: '행 조작', rowNameIsIndex: true,
                     oldVal: '없음', newVal: '재배치: ' + built.taskName
                 });
             } catch(e) { console.warn('[재배치] 삽입 실패:', e); }

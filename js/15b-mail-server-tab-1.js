@@ -1237,7 +1237,7 @@ window._msHeadlessWriteBatch = async function (driveFileId, jobs, attempt) {
             });
             saveData.changeLogs.push({
                 time: new Date().toLocaleString('ko-KR'), userName: userName,
-                rowName: pos, colName: '행 조작', oldVal: '없음',
+                rowName: pos, colName: '행 조작', rowNameIsIndex: true, oldVal: '없음',
                 newVal: `메일 자동처리(커트라인)로 자동 배치: ${built.taskName}`
             });
             inserted++;

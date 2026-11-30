@@ -453,7 +453,7 @@ window.inboxDistExecute = async function(attempt) {
         ctx.saveData.changeLogs = ctx.saveData.changeLogs || [];
         ctx.saveData.changeLogs.push({
             time: new Date().toLocaleString('ko-KR'), userName: userName,
-            rowName: pos, colName: '행 조작', oldVal: '없음',
+            rowName: pos, colName: '행 조작', rowNameIsIndex: true, oldVal: '없음',
             newVal: `보관함에서 배분 추가: ${built.taskName}`
         });
 
@@ -592,7 +592,7 @@ window.distSendTaskToTargets = async function(task, targets, opts) {
             saveData.changeLogs = saveData.changeLogs || [];
             saveData.changeLogs.push({
                 time: new Date().toLocaleString('ko-KR'), userName: userName,
-                rowName: pos, colName: '행 조작', oldVal: '없음',
+                rowName: pos, colName: '행 조작', rowNameIsIndex: true, oldVal: '없음',
                 newVal: `${opts.source || '다중전송'}: ${built.taskName}`
             });
 
@@ -759,7 +759,7 @@ window.mergeRemoteDistributions = async function(fileId) {
             window.changeLogs.push({
                 time: new Date().toLocaleString('ko-KR'),
                 userName: '자동 병합',
-                rowName: pos, colName: '행 조작', oldVal: '없음',
+                rowName: pos, colName: '행 조작', rowNameIsIndex: true, oldVal: '없음',
                 newVal: `배분 업무 자동 병합: ${built.taskName} (배분자: ${d.by || '알수없음'})`
             });
             mergedNames.push(built.taskName);

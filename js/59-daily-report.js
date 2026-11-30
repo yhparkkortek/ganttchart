@@ -729,6 +729,14 @@
             // ⚠️ 행 자체를 만지는 기록은 `rowName` 에 **인덱스**가 들어온다 — 번호로 오인하면
             //    엉뚱한 업무를 담는다. 그 종류는 통째로 건너뛴다(`DAILY_TOUCH_SKIP_COLS`, 데이터).
             if (window.DAILY_TOUCH_SKIP_COLS.indexOf(String(L.colName || '').trim()) >= 0) continue;
+            // 🚨 [2026-11-30 재발 수정] colName 스킵 목록은 "이 종류의 기록은 늘 인덱스다"를 미리
+            //    안 경우에만 통하는 덧셈식 목록이다 — `logChange`(js/04i, 모든 일반 칸 편집이 지나는
+            //    곳)는 **가상 스크롤로 화면 밖 행의 No. 칸을 못 읽으면** colName 과 무관하게 인덱스로
+            //    때웠고, 그 colName(예 '상태'·'핵심내용')은 이 목록에 없어 그대로 샜다(신고: "아무
+            //    것도 안 했는데 간트 업무를 가져와서 일일 보고 자동 기입"). 이제 `logChange` 가
+            //    그 경우를 직접 표시해 주므로(`rowNameIsIndex`), colName 을 안 보고 그 표시만 믿는다
+            //    — 더 안전하고, 새 기록 종류가 생겨도 이 목록을 또 늘릴 필요가 없다.
+            if (L.rowNameIsIndex) continue;
             var no = String(L.rowName == null ? '' : L.rowName).trim();
             var hitRow = byNo[no];
             if (!hitRow) continue;                       // 간트에서 못 찾으면 담지 않는다

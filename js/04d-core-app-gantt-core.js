@@ -707,7 +707,7 @@
                 window.changeLogs.push({
                     time: new Date().toLocaleString('ko-KR'),
                     userName: window.currentUserName || '비로그인 (로컬)',
-                    rowName: i, colName: '일정 재계산',
+                    rowName: i, colName: '일정 재계산', rowNameIsIndex: true,
                     oldVal: oldTxt, newVal: newTxt, reason: reason
                 });
             }

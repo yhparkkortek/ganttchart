@@ -634,19 +634,34 @@
     function logChange(rowIndex, colIndex, oldVal, newVal, reason) {
         if (!globalData || globalData.length === 0) return;
         let colName = colIndex === -1 ? "행 조작" : (globalData[0][colIndex] || `Col ${colIndex}`);
-        let rowName = rowIndex; 
-        let tr = document.querySelector(`tr[data-row-index="${rowIndex}"]`);
-        if (tr) {
-            let noTd = tr.querySelector('.no-td');
-            if (noTd) {
-                let span = noTd.querySelector('.row-num-span');
-                if (span && span.textContent) rowName = span.textContent.trim();
-                else if (noTd.textContent) rowName = noTd.textContent.replace(/➕|➖|◀|▶/g, '').trim() || rowIndex;
+        // 🚨 [2026-11-30 재발 수정] No. 칸 값을 **데이터에서 먼저** 구한다 — 예전엔 DOM 의
+        //    `.no-td` 를 먼저 보고 못 찾을 때만 데이터로 갔는데, 가상 스크롤(2026-11-05)로
+        //    화면 밖 행은 `<tr data-lazy>` 빈 자리표시라 `.no-td` 자체가 없다. 그러면 `tr` 은
+        //    있는데 `noTd` 가 없어 **두 분기 다 안 타고** rowName 이 그냥 rowIndex 로 남았다 —
+        //    그 상태로 일반 칸(상태·핵심내용 등, 스킵 목록에 없는 colName)을 편집하면 일일보고
+        //    자동 적립(js/59 `byNo` 조회)이 그 인덱스를 **엉뚱한 행의 No. 값**으로 오인해
+        //    "아무것도 안 했는데 간트 업무가 자동으로 담긴다"가 재발한다(처음 몇 개 No.=작은
+        //    정수인 행이 걸리기 쉽다). 데이터 쪽 No. 가 더 믿을 만하므로 그걸 우선한다.
+        let noVal = (colIdx && colIdx.no != null && colIdx.no !== -1 && globalData[rowIndex])
+            ? String(globalData[rowIndex][colIdx.no] == null ? '' : globalData[rowIndex][colIdx.no]).trim() : '';
+        if (!noVal) {
+            let tr = document.querySelector(`tr[data-row-index="${rowIndex}"]`);
+            if (tr) {
+                let noTd = tr.querySelector('.no-td');
+                if (noTd) {
+                    let span = noTd.querySelector('.row-num-span');
+                    if (span && span.textContent) noVal = span.textContent.trim();
+                    else if (noTd.textContent) noVal = noTd.textContent.replace(/➕|➖|◀|▶/g, '').trim();
+                }
             }
-        } else if (globalData[rowIndex]) { rowName = globalData[rowIndex][colIdx.no] || rowIndex; }
-        
-        window.changeLogs.push({ 
-            time: new Date().toLocaleString('ko-KR'), userName: window.currentUserName || "비로그인 (로컬)", rowName: rowName, colName: colName, oldVal: oldVal, newVal: newVal, reason: reason || ''
+        }
+        let rowName = noVal || rowIndex;
+
+        window.changeLogs.push({
+            time: new Date().toLocaleString('ko-KR'), userName: window.currentUserName || "비로그인 (로컬)", rowName: rowName, colName: colName, oldVal: oldVal, newVal: newVal, reason: reason || '',
+            // ⚠️ No. 를 못 구해 인덱스로 때운 기록 — js/59 일일보고 자동 적립은 이 표시가 있으면
+            //    (colName 과 무관하게) byNo 조회를 건너뛴다.
+            rowNameIsIndex: !noVal
         });
     }
 
@@ -1154,7 +1169,7 @@
             if (deleted[0]) {
                 let l = deleted[0]._level; taskName = (l===0?deleted[0]._origDev:(l===1?deleted[0]._origT1:(l===2?deleted[0]._origT2:(l===3?deleted[0]._origT3:deleted[0]._origT4)))) || "빈 업무";
             }
-            window.changeLogs.push({ time: new Date().toLocaleString('ko-KR'), userName: window.currentUserName || "비로그인", rowName: rowName, colName: "행 조작", oldVal: taskName, newVal: "삭제됨" });
+            window.changeLogs.push({ time: new Date().toLocaleString('ko-KR'), userName: window.currentUserName || "비로그인", rowName: rowName, colName: "행 조작", rowNameIsIndex: (typeof rowName === 'number'), oldVal: taskName, newVal: "삭제됨" });
             window.recalculateSchedules();
             // 💡 삭제 확정 후 "이동 대기" 상태로 복귀 — 삭제된 자리엔 다음 행이 당겨오므로 같은
             //    인덱스(단, 마지막 행이었으면 그만큼 줄어든 마지막 인덱스)로 셀 포커스를 되돌린다.

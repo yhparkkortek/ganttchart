@@ -2477,6 +2477,7 @@ ${question}
             userName: window.currentUserName || '비로그인',
             rowName: rowIndex,
             colName: '행 조작',
+            rowNameIsIndex: true,   // ⚠️ js/59 일일보고 자동 적립이 byNo 로 오인하지 않도록(2026-11-30)
             oldVal: label,
             newVal: 'AI 문답으로 삭제됨'
         });

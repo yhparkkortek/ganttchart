@@ -936,7 +936,7 @@
             window.changeLogs && window.changeLogs.push({
                 time: new Date().toLocaleString('ko-KR'),
                 userName: window.currentUserName || '비로그인',
-                rowName: idx, colName: '행 조작',
+                rowName: idx, colName: '행 조작', rowNameIsIndex: true,
                 oldVal: taskName, newVal: '일괄삭제' + (withLearning ? '(AI학습)' : '')
             });
         });

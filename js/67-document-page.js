@@ -5703,11 +5703,7 @@
                        + '<div class="doc-src doc-noprint">'
                        + '<a href="#" onclick="window._docGwPick(' + i + ');return false;" style="color:var(--ui-accent, #00707d);">🔍 '
                        + _esc(_t('그룹웨어에서 찾기', 'find in groupware')) + '</a>'
-                       // 💬 [2026-11-30 사용자 요청] 의뢰서 제목은 20자까지만 — 전체는 말풍선(title)
-                       + (r.docTitle ? (function (tt) {
-                             var ch = Array.from(String(tt)), cut = ch.length > 20 ? ch.slice(0, 20).join('') + '…' : String(tt);
-                             return ' <span style="opacity:.8;" title="' + _esc(tt) + '">' + _esc(cut) + '</span>';
-                         })(r.docTitle) : '')
+                       + (r.docTitle ? ' <span style="opacity:.8;">' + _esc(r.docTitle) + '</span>' : '')
                        + '</div></td>'
                        // 📦 이 회차의 Sample Report 로 — 회차마다 보고서가 따로 생긴다
                        // 🔗 그룹웨어에서 그 의뢰서를 연다 (전용 크롬 — 사람이 로그인해 둔 곳)
