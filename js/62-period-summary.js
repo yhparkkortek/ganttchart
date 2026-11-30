@@ -1668,6 +1668,8 @@
             '<select onchange="window._psTblSet({proj:this.value})" title="' + esc(T('프로젝트', 'Project')) + '" style="' + selS(_psTbl.proj) + '">' + opt(projs, _psTbl.proj, T('프로젝트 전체', 'All projects')) + '</select>' +
             '<select onchange="window._psTblSet({who:this.value})" title="' + esc(T('업무 담당자', 'Assignee')) + '" style="' + selS(_psTbl.who) + '">' + opt(people, _psTbl.who, T('담당자 전체', 'All assignees')) + '</select>' +
             '<button onclick="window._psTblSet({reset:1})" title="' + esc(T('표 필터·정렬 초기화', 'Reset table filters')) + '" style="' + window._uiBtnStyle('danger', true) + '">↺</button>' +
+            // 📋 [2026-11-30 사용자 요청 "위 고정 영역에 근거 사실 목록 바로가기 단추"] AI 표 맨 아래 접힌 목록으로 바로 — 거기서 한 번 더 누르면 AI 표 맨 위로
+            '<button id="ps-go-facts" onclick="window._psGoFactsList()" title="' + esc(T('AI 요약 표 아래 근거 사실 목록(AI 없이 만든 원본)으로 갑니다 · 목록에서 다시 누르면 AI 요약 표 맨 위로', 'Jump to the source fact list below the AI table · press again to go back to the top')) + '" style="' + window._uiPillStyle(false) + '">📋 ' + esc(T('근거 사실 ' + ((_psLast && _psLast.col && _psLast.col.facts) || []).length + '건', 'Source facts ' + ((_psLast && _psLast.col && _psLast.col.facts) || []).length)) + '</button>' +
             '<span style="flex:1;"></span>' +
             (s.archiveView ? '' : '<button onclick="window._psRegenerate()" style="' + smallBtn + '" title="' + esc(T('보관본을 두고 AI 로 새로 만든다', 'Generate again with AI')) + '">🔄 ' + esc(T('새로 생성', 'Regenerate')) + '</button>') +
             archiveSelectHtml() +
@@ -1801,6 +1803,17 @@
     document.addEventListener('mousedown', function (ev) {
         if (_psHold && !(ev.target && _psHold.contains(ev.target))) unflash();
     }, true);
+    // 📋 근거 사실 목록 바로가기(고정 머리 단추) — 접힌 목록을 펴고 스크롤 상자 맨 위로 올린다. 이미 거기 있으면 AI 표 맨 위로 돌아간다.
+    window._psGoFactsList = function () {
+        var det = document.getElementById('ps-facts-det'), sc = document.getElementById('ps-scroll');
+        if (!det || !sc) return;
+        var off = det.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+        if (det.open && Math.abs(off) < 4) { sc.scrollTop = 0; return; }
+        det.open = true;
+        sc.scrollTop += det.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+        var sm = det.querySelector('summary');
+        if (sm) { sm.style.transition = 'background .4s'; sm.style.background = '#fff3bf'; setTimeout(function () { sm.style.background = ''; }, 900); }
+    };
     window._psGoFact = function (key, rowI) {
         var det = document.getElementById('ps-facts-det');
         if (det) det.open = true;

@@ -68,6 +68,15 @@ f.onload = async function () {
     // 칩을 눌러 다시 그려도 칩 줄은 고정 머리에
     var chip = slot.querySelector('button, span[onclick]'); if (chip) { chip.click(); await sleep(400); }
     chk(!!D.getElementById('ps-tblbar-slot') && D.getElementById('ps-sticky').contains(D.getElementById('ps-tblbar-slot')) && !D.querySelector('#ps-ai-tbl > div > button, #ps-ai-tbl > div > span[onclick]'), '칩을 눌러 다시 그려도 칩 줄은 고정 머리에');
+    // 📋 근거 사실 목록 바로가기 — 고정 머리 단추로 접힌 목록을 펴고 그 자리로, 다시 누르면 맨 위로
+    var go = D.getElementById('ps-go-facts');
+    chk(!!go && D.getElementById('ps-sticky').contains(go) && /근거 사실 \d+건/.test(go.textContent), '고정 머리에 근거 사실 바로가기 단추 — ' + (go ? go.textContent.trim() : ''));
+    sc = D.getElementById('ps-scroll'); sc.scrollTop = 0; await sleep(100);
+    go.click(); await sleep(300);
+    var det = D.getElementById('ps-facts-det');
+    chk(!!det && det.open && Math.abs(det.getBoundingClientRect().top - sc.getBoundingClientRect().top) < 4 && sc.scrollTop > 100, '누르면 근거 사실 목록이 펴지고 스크롤 상자 맨 위로 온다');
+    D.getElementById('ps-go-facts').click(); await sleep(300);
+    chk(sc.scrollTop === 0, '목록에서 다시 누르면 AI 요약 표 맨 위로');
     if (!/알림 켜기/.test((D.getElementById('ps-tblbar-slot') || {}).textContent || '')) W._fdupMode('ps-brief', 'sim');   // 켜 둔 상태로 되돌린다
     W._psTblSet({ reset: 1 });
     gd.length = 0;
