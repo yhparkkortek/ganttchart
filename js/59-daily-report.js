@@ -1985,6 +1985,51 @@
         renderView({ key: key, date: date, name: name, mine: mine, d: d });
     };
 
+
+    // 📋 [2026-11-30 사용자 요청 "열람 정보 표시의 통일성"] 열람 창 표는 '간트에서 불러오기' 후보 표와 **같은 엔진·같은 칸 모양**
+    //    (js/79 `_ft` — 구분 배지 · 프로젝트(📂=열린 프로젝트) · 업무 굵은 파랑 + 📧 · 내용 = 한 일 검정 / To do 파랑 / ⚠️ 막힌 일 빨강 + 첨부).
+    //    정렬·열 필터도 같이 딸려 온다. 상태는 표 id 'daily-view' 에 모이고 창을 열 때마다 비운다.
+    var _viewDoc = null;
+    function viewTableHtml(d) {
+        var openName = projName();
+        var rows = (d.items || []).filter(function (it) { return it && it.name; }).map(function (it) {
+            return { cat: it.cat || '', project: String(it.project || '').replace(/\.json$/i, '').trim(), name: it.name,
+                     mailRaw: it.mailRaw || null, note: String(it.note || '').trim(), next: String(it.next || '').trim(),
+                     issue: String(it.issue || '').trim(), files: filesOf(d, it.name) };
+        });
+        var chips = function (list) {
+            return list.map(function (f) {
+                var gi = window._dailyViewFiles.push({ rel: f.rel, name: f.name }) - 1;
+                return '<span onclick="window.dailyOpenViewFile(' + gi + ')" title="' + esc(f.name) + '" style="cursor:pointer; margin:0 2px; font-size:13px;">' + fileIcon(f.name) + '</span>';
+            }).join('');
+        };
+        var cfg = {
+            empty: T('적은 업무가 없습니다.', 'No tasks.'),
+            repaint: function () { var el = document.getElementById('daily-view-tbl'); if (el && _viewDoc) el.innerHTML = viewTableHtml(_viewDoc); },
+            cols: [
+                { id: 'cat', label: T('구분', 'Role'), w: '58px', nowrap: true, sort: function (r) { return r.cat || '~'; }, opt: function (r) { return r.cat; },
+                  html: function (r) { return catBadge(r.cat); } },
+                { id: 'proj', label: T('프로젝트', 'Project'), sort: function (r) { return r.project; }, opt: function (r) { return r.project; },
+                  html: function (r) {
+                      return r.project ? '<span style="font-size:11.5px;">' + (r.project === openName ? '<span title="' + esc(T('지금 열린 프로젝트', 'Open project')) + '">📂</span> ' : '') + esc(r.project) + '</span>' : '';
+                  } },
+                { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (r) { return r.name; }, html: function (r) {
+                    return '<b style="color:#2c5f8a;">' + esc(r.name) + '</b>' +
+                        (r.mailRaw ? ' <span onclick="event.stopPropagation(); window.dailyOpenViewMailRaw(' + (window._dailyViewMailRaw.push(r.mailRaw) - 1) + ')" title="' +
+                                     esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '');
+                } },
+                { id: 'text', label: T('내용', 'Content'), w: '40%', sort: function (r) { return r.note || r.next || r.issue; }, html: function (r) {
+                    return (r.note ? '<div style="color:#222; white-space:pre-line;">' + esc(r.note) + '</div>' : '') +
+                           (r.next ? '<div style="color:#1971c2; margin-top:2px; white-space:pre-line;">To do: ' + esc(r.next) + '</div>' : '') +
+                           (r.issue ? '<div style="color:#b1432f; margin-top:2px; white-space:pre-line;">⚠️ ' + esc(r.issue) + '</div>' : '');
+                } },
+                { id: 'files', label: T('첨부', 'Files'), w: '52px', align: 'center', nowrap: true, sort: function (r) { return r.files.length; },
+                  html: function (r) { return r.files.length ? chips(r.files) : '<span style="color:#ccc;">-</span>'; } }
+            ]
+        };
+        return window._ft.build('daily-view', cfg, rows).html;
+    }
+
     function renderView(v) {
         var wrap = document.getElementById('daily-view-modal');
         if (!wrap) {
@@ -1997,6 +2042,8 @@
         window._dailyViewFiles = [];
         window._dailyViewMailRaw = [];
         var d = v.d;
+        _viewDoc = d;
+        try { window._ft.reset('daily-view'); } catch (e) { /* 정렬·필터도 처음부터 */ }
         var td = 'padding:6px 8px; border:1px solid var(--ui-cell-line, #e3e6ea); vertical-align:top; font-size:12.5px;';
         var th = 'padding:10px 8px; border:1px solid var(--ui-cell-line, #cfe3e5); font-size:12.5px; font-weight:600; text-align:center; background:#eef6f7; color:#00707d;';
         var chips = function (list) {
@@ -2014,24 +2061,6 @@
             var typeTxt = (window._currentLang === 'en' ? typ.en : typ.ko) || '-';
             var when = d.savedAt ? new Date(d.savedAt).toLocaleString('ko-KR') : '';
             var items = (d.items || []).filter(function (it) { return it && it.name; });
-            var rows = items.map(function (it) {
-                var pj = String(it.project || '').replace(/\.json$/i, '');
-                var fs = filesOf(d, it.name);
-                var mail = it.mailRaw
-                    ? ' <span onclick="window.dailyOpenViewMailRaw(' + (window._dailyViewMailRaw.push(it.mailRaw) - 1) + ')" title="' +
-                      esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>'
-                    : '';
-                return '<tr>' +
-                    '<td class="daily-cat-cell" style="' + td + ' text-align:center;">' + esc(it.cat || '-') + '</td>' +
-                    '<td style="' + td + '"><b>' + esc(it.name) + '</b>' + mail +
-                      (pj ? '<div style="color:#9aa3ab; font-size:10.5px;">' + esc(pj) + '</div>' : '') + '</td>' +
-                    window.DAILY_FIELDS.map(function (f) {
-                        var val = String(it[f.itemKey] || '').trim();
-                        return '<td style="' + td + ' white-space:pre-line;' + (f.key === 'issue' && val ? ' background:#fffaf0;' : '') + '">' + esc(val || '-') + '</td>';
-                    }).join('') +
-                    '<td style="' + td + ' text-align:center;">' + (fs.length ? chips(fs) : '<span style="color:#ccc;">-</span>') + '</td>' +
-                '</tr>';
-            }).join('');
             var etcTxt = [String(d.aiDone || '').trim(), String(d.next || '').trim(), String(d.issue || '').trim()].filter(Boolean).join('\n');
             var etcFiles = filesOf(d, '');
             var etc = (etcTxt || etcFiles.length)
@@ -2047,15 +2076,7 @@
                 (when ? '<span>' + esc(T('마지막 저장', 'Saved')) + ' ' + esc(when) + '</span>' : '') +
                 '<span>' + esc(T('업무', 'Tasks')) + ' <b style="color:#333;">' + items.length + '</b></span>' +
               '</div>' +
-              (items.length
-                ? '<div class="ui-round-wrap"><table class="ui-line-tbl" style="width:100%; border-collapse:collapse; table-layout:fixed;">' +
-                    '<colgroup><col style="width:58px;"><col style="width:24%;">' + window.DAILY_FIELDS.map(function () { return '<col>'; }).join('') + '<col style="width:52px;"></colgroup>' +
-                    '<thead><tr>' +
-                      '<th style="' + th + '">' + esc(T('구분', 'Cat.')) + '</th>' +
-                      '<th style="' + th + '">' + esc(T('업무', 'Task')) + '</th>' +
-                      window.DAILY_FIELDS.map(function (f) { return '<th style="' + th + '">' + esc(window._currentLang === 'en' ? f.en : f.ko) + '</th>'; }).join('') +
-                      '<th style="' + th + '">' + esc(T('첨부', 'Files')) + '</th>' +
-                    '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+              (items.length ? '<div id="daily-view-tbl">' + viewTableHtml(d) + '</div>'
                 : '<div style="padding:16px 10px; text-align:center; color:#999; font-size:12.5px;">' + esc(T('적은 업무가 없습니다.', 'No tasks.')) + '</div>') +
               etc;
         }

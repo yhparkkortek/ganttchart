@@ -42,6 +42,7 @@ f.onload = async function () {
     chk(calls.status >= 1 && /미작성 알림/.test(D.getElementById('daily-notify-modal-status').textContent), '창 안에 알림 채널 상태판이 그려진다');
     var box = D.getElementById('daily-notify-box'), want = W._modalFitRect(), r = box.getBoundingClientRect();
     chk(box.dataset.fitDocked === '1' && Math.abs(r.left - want.l) <= 2 && Math.abs(r.width - want.w) <= 2, '다른 일일보고 창처럼 여백 맞춤으로 열린다 — ' + Math.round(r.left) + '/' + Math.round(r.width));
+    chk(r.height < want.h - 100, '높이는 내용만큼(화면 높이 전체가 아니다) — ' + Math.round(r.height) + ' < ' + want.h);
     btn.click(); await sleep(400);
     chk(!shown(), '다시 누르면 닫힌다');
     btn.click(); await sleep(1200);
