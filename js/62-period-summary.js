@@ -957,7 +957,7 @@
             var inp = function (id, v) {
                 return '<input id="' + id + '" type="date" value="' + esc(v) + '" style="' + window._uiInputStyle() + ' width:120px; padding:0 4px;' + '">';
             };
-            b += '<span style="display:inline-flex; gap:2px; align-items:center; font-size:11px; color:#555; white-space:nowrap;">' +
+            b += '<span style="display:inline-flex; gap:4px; align-items:center; font-size:11px; color:#555; white-space:nowrap;">' +   // 📐 2026-11-30 표 위 줄 사이 4px 한 벌
                  inp('ps-from', F.from || ymd(R.from)) + '~' + inp('ps-to', F.to || ymd(R.to)) +
                  '<button onclick="window._psApplyCustom()" style="' + window._uiBtnStyle('accent') + '">' +
                    esc(T('적용', 'Apply')) + '</button></span>';
