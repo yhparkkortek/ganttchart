@@ -4368,6 +4368,90 @@
         if (v) a.pages = v; else delete a.pages;
         _markDirty(); window._docRender();
     };
+    // 이미 다른 곳(화면 그리기)에서 읽는/그리는 중이면 끝날 때까지 기다린다(최대 20초)
+    var _pmWaitIdle = async function (key) {
+        for (var t = 0; t < 200 && _pmPrevBusy[key]; t++) await new Promise(function (r) { setTimeout(r, 100); });
+    };
+    // 📗🖼 [2026-11-30 사용자 요청] 엑셀 원본저장에도 사진 미리보기 — 화면에 보이는 그대로(고른 쪽·📍 번호·설명 글)
+    //    한 장씩 그림으로 만들어 백엔드(`/doc/model-spec-xlsx` 의 photos)에 보낸다. 백엔드는 양식 빈 자리에 놓기만 한다.
+    //    미리보기가 없는 파일(엑셀 등)은 보내지 않는다. 그리지 못한 그림은 빼고 그 수를 돌려준다.
+    var _pmLoadImg = function (src) {
+        return new Promise(function (res, rej) {
+            var im = new Image();
+            if (!/^(blob|data):/.test(src)) im.crossOrigin = 'anonymous';   // ⚠️ src 보다 먼저 — 아니면 캔버스가 오염돼 내보내기가 막힌다
+            im.onload = function () { res(im); };
+            im.onerror = function () { rej(new Error('image load failed')); };
+            im.src = src;
+        });
+    };
+    var _pmComposeOne = function (im, marks, pg) {
+        var maxW = 1600;
+        var sc = Math.min(1, maxW / (im.naturalWidth || maxW));
+        var w = Math.max(1, Math.round((im.naturalWidth || 1) * sc)), hImg = Math.max(1, Math.round((im.naturalHeight || 1) * sc));
+        var mine = [];
+        (marks || []).forEach(function (m, mi) { if ((m.p || 1) === pg) mine.push({ m: m, n: mi + 1 }); });
+        var fs = Math.max(16, Math.round(w / 55)), lh = Math.round(fs * 1.45);
+        var cv = document.createElement('canvas'), g = cv.getContext('2d');
+        g.font = fs + 'px sans-serif';
+        // 설명 글은 그림 아래 띠에 — 폭을 넘으면 줄을 바꾼다
+        var lines = [];
+        mine.forEach(function (o) {
+            var words = (o.n + '. ' + String(o.m.text || '')).split(''), cur = '';
+            words.forEach(function (ch) {
+                if (g.measureText(cur + ch).width > w - 2 * fs && cur) { lines.push(cur); cur = '   ' + ch; } else cur += ch;
+            });
+            lines.push(cur);
+        });
+        var band = lines.length ? lines.length * lh + fs : 0;
+        cv.width = w; cv.height = hImg + band;
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+        g.drawImage(im, 0, 0, w, hImg);
+        var rr = Math.max(12, Math.round(w / 70));
+        mine.forEach(function (o) {
+            var x = o.m.x * w, y = o.m.y * hImg;
+            g.beginPath(); g.arc(x, y, rr + 3, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+            g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fillStyle = '#e03131'; g.fill();
+            g.fillStyle = '#fff'; g.font = 'bold ' + Math.round(rr * 1.1) + 'px sans-serif';
+            g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(o.n), x, y + 1);
+        });
+        if (lines.length) {
+            g.textAlign = 'left'; g.textBaseline = 'top'; g.fillStyle = '#222'; g.font = fs + 'px sans-serif';
+            lines.forEach(function (t, i) { g.fillText(t, fs, hImg + fs / 2 + i * lh); });
+        }
+        return cv.toDataURL('image/jpeg', 0.9);
+    };
+    window._docPhotoExportPngs = async function (formId) {
+        var form = _formById(formId);
+        var out = {}, want = 0, got = 0;
+        var secs = ((form && form.sections) || []).filter(function (s) { return s.kind === 'photomark'; });
+        for (var si = 0; si < secs.length; si++) {
+            var key = secs[si].key, list = (_docData(formId).att[key]) || [];
+            for (var i = 0; i < list.length; i++) {
+                var a = list[i], k = _pmPrevKey(a);
+                var isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || '');
+                var pages = [];
+                if (isImg) pages = [1];
+                else if (_pmIsPdf(a)) {
+                    await _pmWaitIdle(k); await _pmPrevLoad(a); await _pmWaitIdle(k);
+                    if (!_pmPages[k]) { want++; continue; }
+                    pages = _pmParsePages(a.pages, _pmPages[k]).slice(0, PM_MAX_PAGES);
+                } else continue;
+                for (var pi = 0; pi < pages.length; pi++) {
+                    var pg = pages[pi];
+                    want++;
+                    try {
+                        var src = _pmPrev[k + '#' + pg];
+                        if (!src && !isImg) { await _pmWaitIdle(k + '#' + pg); await _pmRenderPage(k, pg); await _pmWaitIdle(k + '#' + pg); src = _pmPrev[k + '#' + pg]; }
+                        if (!src) src = _attUrl(a);
+                        var im = await _pmLoadImg(src);
+                        (out[key] = out[key] || []).push(_pmComposeOne(im, a.marks, pg));
+                        got++;
+                    } catch (e) { /* 아래에서 수로 알린다 */ }
+                }
+            }
+        }
+        return { photos: out, want: want, got: got };
+    };
 
     // ── 📍 [2026-11-19, 모델명세서] 사진 위에 번호 표시 — 라벨사양서의 `labelattach`는 미리
     //    만들어 둔 "라벨 목록" 위의 항목을 도면에 배치하는 기능이라, 라벨 목록이 없는 사진
@@ -7534,7 +7618,13 @@
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
-                if (res.ok) { blob = await res.blob(); }
+                if (res.ok) {
+                    blob = await res.blob();
+                    // 🖼 사진 칸 — 백엔드가 놓은 수/보낸 수(또는 Pillow 없음)를 알려 준다. 조용히 빠지지 않게.
+                    var pn = res.headers.get('X-Doc-Photo-Note') || '';
+                    if (/^no-pillow/.test(pn)) _toast('⚠️ ' + _t('이 PC 백엔드에 Pillow 가 없어 사진을 넣지 못했습니다 — 명령창에서 pip install pillow 후 백엔드를 다시 켜 주세요.', 'Photos skipped: install Pillow on the backend.'), 'error');
+                    else if (/^\d+\/\d+$/.test(pn) && pn.split('/')[0] !== pn.split('/')[1]) _toast('⚠️ ' + _t('사진 ' + pn + '장만 넣었습니다(일부 그림을 읽지 못함).', 'Placed ' + pn + ' photos.'), 'error');
+                }
                 else { try { why = (await res.json()).error || ''; } catch (e0) { /* HTML 404 */ } }
             } catch (e1) { why = (e1 && e1.message) || String(e1); }
             if (!blob) return why || _t('백엔드 응답 없음', 'no backend response');
@@ -7556,7 +7646,16 @@
             return true;
         };
         if (form.id === 'model-spec') {
-            var msR2 = await _tplFill('/doc/model-spec-xlsx', { name: name, fields: window._docModelSpecFields(form.id) });
+            var msPay = { name: name, fields: window._docModelSpecFields(form.id) };
+            try {
+                _toast('⏳ ' + _t('사진 미리보기를 그림으로 만드는 중…', 'Preparing photos…'), 'info');
+                var msPh = await window._docPhotoExportPngs(form.id);
+                msPay.photos = msPh.photos;
+                if (msPh.got < msPh.want) _toast('⚠️ ' + _t('사진 ' + (msPh.want - msPh.got) + '장은 그리지 못해 빠졌습니다.', (msPh.want - msPh.got) + ' photo(s) skipped.'), 'error');
+            } catch (ePh) {
+                _toast('⚠️ ' + _t('사진을 만들지 못해 사진 없이 저장합니다: ', 'Saving without photos: ') + ((ePh && ePh.message) || ePh), 'error');
+            }
+            var msR2 = await _tplFill('/doc/model-spec-xlsx', msPay);
             if (msR2 === true) return;
             _toast('ℹ️ ' + _t('원본 양식을 못 써서(' + msR2 + ') 일반 엑셀로 대신 만듭니다.',
                               'Could not use the original template — falling back to a plain export.'), 'info');

@@ -99,7 +99,7 @@ def add_cors_headers(resp):
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
         resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
         # 📦 /doc/export-zip 이 내려주는 파일 개수 — 기본값은 커스텀 헤더를 JS에서 못 읽는다.
-        resp.headers["Access-Control-Expose-Headers"] = "X-File-Count"
+        resp.headers["Access-Control-Expose-Headers"] = "X-File-Count, X-Doc-Photo-Note"
     return resp
 
 # ── 공통 상수 ─────────────────────────────────────────────────
@@ -9660,6 +9660,78 @@ _MODEL_SPEC_CELLS = {
 # CERTIFICATION 체크(○) — 원본은 CE/CB/UL/FCC/RoHS II/SABS 여섯 칸짜리 체크 그리드다.
 # 프런트는 자유 텍스트 한 칸(elecCert, 예 "CE, CB, UL, FCC")만 받으므로 그 글자로 가른다.
 _MODEL_SPEC_CERT_CELLS = {'CE': 'J146', 'CB': 'L146', 'UL': 'N146', 'FCC': 'P146', 'ROHS': 'R146', 'SABS': 'T146'}
+# 🖼 [2026-11-30 사용자 요청] 사진 칸(화면 7~11 = 양식 5~9) — 그림을 넣을 **빈 자리**(양식 실측, 칸 범위).
+#    화면 미리보기 그대로(📍 표시·설명 글 포함)를 프런트가 그림으로 만들어 보내고, 여기선 자리에 맞춰 놓기만 한다.
+#    SAMPLE PICTURE 는 원본의 'PICTURE FILE' 상자(H193:Q196 — 높이 80px 뿐이라 그림이 있으면 셋째 값만큼 키운다),
+#    나머지는 표 위 빈 영역(Pallet 은 오른쪽 작은 표를 피한다).
+_MODEL_SPEC_PHOTO_AREAS = {
+    'att_pic_sample': ('H193', 'Q196', 360),
+    'att_pic_packing': ('B203', 'AF227'),
+    'att_pic_pallet': ('B253', 'V274'),
+    'att_pic_container': ('B303', 'AF325'),
+    'att_pic_2d': ('B353', 'AF399'),
+}
+
+
+def _xlsx_place_photos(ws, area, blobs, XLImage):
+    """그림 여러 장을 칸 범위 안에 격자로(비율 유지·가운데) 놓는다. 놓은 장 수를 돌려준다."""
+    import base64, math
+    from openpyxl.utils import column_index_from_string, coordinate_to_tuple
+    from openpyxl.drawing.spreadsheet_drawing import OneCellAnchor, AnchorMarker
+    from openpyxl.drawing.xdr import XDRPositiveSize2D
+    from openpyxl.utils.units import pixels_to_EMU
+    r1, c1 = coordinate_to_tuple(area[0])
+    r2, c2 = coordinate_to_tuple(area[1])
+    if len(area) > 2 and area[2] and blobs:
+        each_pt = round(area[2] * 0.75 / float(r2 - r1 + 1), 2)   # px → pt, 줄마다 똑같이
+        for r in range(r1, r2 + 1):
+            if (ws.row_dimensions[r].height or 15) < each_pt:
+                ws.row_dimensions[r].height = each_pt
+    def col_px(c):
+        from openpyxl.utils import get_column_letter
+        w = ws.column_dimensions[get_column_letter(c)].width
+        return int((w if w else 8.43) * 7 + 5)
+    def row_px(r):
+        h = ws.row_dimensions[r].height
+        return int(round((h if h else (ws.sheet_format.defaultRowHeight or 15)) * 4 / 3))
+    cws = [col_px(c) for c in range(c1, c2 + 1)]
+    rhs = [row_px(r) for r in range(r1, r2 + 1)]
+    W, H = sum(cws), sum(rhs)
+    imgs = []
+    for b in blobs:
+        try:
+            raw = base64.b64decode(str(b).split(',', 1)[-1])
+            im = XLImage(io.BytesIO(raw))
+            if im.width and im.height:
+                imgs.append(im)
+        except Exception:
+            continue
+    n = len(imgs)
+    if not n:
+        return 0
+    cols = 1 if n == 1 else (2 if n <= 4 else 3)
+    rows = int(math.ceil(n / float(cols)))
+    pad = 4
+    cw, ch = W / float(cols), H / float(rows)
+    def locate(px, sizes, start):
+        i, acc = 0, 0
+        while i < len(sizes) - 1 and acc + sizes[i] <= px:
+            acc += sizes[i]; i += 1
+        return start + i - 1, int(px - acc)   # 0-기준 칸 번호, 그 칸 안 오프셋(px)
+    for k, im in enumerate(imgs):
+        gx, gy = k % cols, k // cols
+        bw, bh = max(10, cw - 2 * pad), max(10, ch - 2 * pad)
+        sc = min(bw / float(im.width), bh / float(im.height))
+        w, h = max(1, int(im.width * sc)), max(1, int(im.height * sc))
+        x = gx * cw + pad + (bw - w) / 2.0
+        y = gy * ch + pad + (bh - h) / 2.0
+        col0, cof = locate(x, cws, c1)
+        row0, rof = locate(y, rhs, r1)
+        im.width, im.height = w, h
+        im.anchor = OneCellAnchor(_from=AnchorMarker(col=col0, colOff=pixels_to_EMU(cof), row=row0, rowOff=pixels_to_EMU(rof)),
+                                  ext=XDRPositiveSize2D(pixels_to_EMU(w), pixels_to_EMU(h)))
+        ws.add_image(im)
+    return n
 
 
 @app.route('/doc/model-spec-xlsx', methods=['POST'])
@@ -9688,6 +9760,24 @@ def doc_model_spec_xlsx():
         for cname, addr in _MODEL_SPEC_CERT_CELLS.items():
             if cname in cert_text:
                 ws[addr] = '○'
+        photos = req.get('photos') or {}
+        photo_note = ''
+        if isinstance(photos, dict) and any(photos.get(k) for k in _MODEL_SPEC_PHOTO_AREAS):
+            try:
+                from openpyxl.drawing.image import Image as XLImage
+                import PIL  # noqa: F401 — openpyxl 그림 넣기에 필요(없으면 이유를 알린다)
+            except Exception as e:
+                XLImage = None
+                photo_note = 'no-pillow: %s' % e
+            if XLImage:
+                want = placed = 0
+                for key, area in _MODEL_SPEC_PHOTO_AREAS.items():
+                    lst = photos.get(key) or []
+                    if not isinstance(lst, list):
+                        continue
+                    want += len(lst)
+                    placed += _xlsx_place_photos(ws, area, lst, XLImage)
+                photo_note = '%d/%d' % (placed, want)
         bio = io.BytesIO()
         wb.save(bio)
         bio.seek(0)
@@ -9696,8 +9786,11 @@ def doc_model_spec_xlsx():
     name = _docstore_safe_name(req.get('name') or '모델명세서') or '모델명세서'
     if not name.lower().endswith('.xlsx'):
         name += '.xlsx'
-    return send_file(bio, as_attachment=True, download_name=name,
+    resp = send_file(bio, as_attachment=True, download_name=name,
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    if photo_note:
+        resp.headers['X-Doc-Photo-Note'] = photo_note
+    return resp
 
 
 # ── 🏷 라벨사양서 — 원본처럼 라벨마다 도안 이미지를 박아서 (2026-11-19) ──────────────────
