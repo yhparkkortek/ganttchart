@@ -1817,3 +1817,102 @@ window._makeDraggable('cal-day-popup-modal', 'cal-day-popup-drag');
     //    스타일 등)에 대한 추가 비용은 사실상 없다.
     }).observe(document.body, { attributes: true, attributeFilter: ['style', 'class'], childList: true, subtree: true });
 })();
+
+// ══════════════════════════════════════════════════════════════════════
+// 🎨 [2026-11-30 사용자 요청 "물어보지 말고 아이콘 전부 변경"] 화면 **전체** 글자의 이모지 → Tabler 선 아이콘.
+//    지금까지는 자리마다(헤더·버튼·칸·드롭다운…) 맨 앞 이모지만 바꿨다. 이제 남은 곳 전부 — 글 가운데 이모지도 —
+//    같은 표(MODAL_HDR_ICONS)로 바꾼다. 몸통(body)을 한 번 훑고, 이후엔 **새로 붙은 곳·글자가 바뀐 곳만** 한 프레임에 한 번.
+//    ⚠️ 빼는 곳(ICON_SKIP_SELECTOR, 데이터): 입력칸·선택상자(option 은 HTML 을 못 담는다)·편집 중인 칸·코드 블록(복사용 글)·
+//       상단바와 그 메뉴(전용 칠하기가 따로 있고, js/04f 가 메뉴 글자의 🟢/🔄 를 읽는다)·`data-no-ico` 를 단 곳.
+//    ⚠️ 표에 없는 이모지는 그대로 둔다. 상태를 색으로 말하던 점·네모(🟢🔴🔵🟡🟠🟣⚪⬜🟩🟨)는 같은 색의 채운 아이콘으로.
+// ══════════════════════════════════════════════════════════════════════
+Object.assign(window.MODAL_HDR_ICONS, {
+    '⏳': 'hourglass', '🆕': 'circle-plus', '↔': 'arrows-horizontal', '↕': 'arrows-vertical', '⭐': 'star', '🌟': 'star',
+    '🎯': 'target', 'ℹ': 'info-circle', '📍': 'map-pin', '🔧': 'tool', '📏': 'ruler', '🔢': 'numbers', '🛑': 'hand-stop',
+    '🔤': 'letter-case', '⏱': 'stopwatch', '⬇': 'arrow-down', '🎙': 'microphone', '🎤': 'microphone', '🛡': 'shield',
+    '🧑': 'user', '👨': 'user', '👩': 'user', '👧': 'user', '🖱': 'mouse', '⛔': 'ban', '🎉': 'confetti', '🦓': 'layout-rows',
+    '🔊': 'volume', '🙈': 'eye-off', '🪞': 'copy', '🩹': 'bandage', '⌨': 'keyboard', '💼': 'briefcase', '🗺': 'map',
+    '🧠': 'brain', '☀': 'sun', '📉': 'trending-down', '↪': 'arrow-forward-up', '☑': 'square-check', '⏰': 'alarm',
+    '💊': 'pill', '➖': 'minus', '📖': 'book-2', '⏸': 'player-pause', '🧮': 'calculator', '🙋': 'user-question',
+    '📡': 'antenna', '🚪': 'door-exit', '🗜': 'arrows-minimize', '🆔': 'id', '📰': 'news', '🗣': 'speakerphone',
+    '🪶': 'feather', '📛': 'id-badge', '🏁': 'flag', '🤔': 'help', '🔘': 'circle-dot', '🧲': 'magnet', '🐞': 'bug',
+    '⭕': 'circle', '👷': 'user-cog', '🔳': 'square', '✔': 'check', '❓': 'help', '🚧': 'barrier-block', '🎓': 'school',
+    '🫳': 'hand-grab', '🕐': 'clock', '🕰': 'clock', '🔕': 'bell-off', '👔': 'shirt', '💵': 'cash', '💸': 'cash',
+    '🚚': 'truck', '⏪': 'player-track-prev', '⏩': 'player-track-next', '🔃': 'refresh', '🌳': 'tree', '🏗': 'crane',
+    '👀': 'eye', '💻': 'device-laptop', '🅿': 'parking', '🔝': 'arrow-bar-to-up', '🖤': 'heart', '💓': 'heart',
+    '🔺': 'triangle', '🔻': 'triangle-inverted', '🧷': 'paperclip', '🌏': 'world', '🪦': 'trash-x', '🛟': 'lifebuoy',
+    '🔹': 'diamond', '◻': 'square', '📮': 'mailbox', '🪗': 'music', '🪢': 'link', '📕': 'book', '📙': 'book',
+    '🎬': 'movie', '🌙': 'moon', '🛌': 'bed', '✨': 'sparkles', '📺': 'device-tv', '🪂': 'parachute',
+    '🔣': 'math-symbols', '🤝': 'heart-handshake', '🅰': 'letter-a', '🅱': 'letter-b',
+    // 색이 곧 뜻인 점·네모 — 같은 색 아이콘(글꼴에 채운 아이콘이 없어 circle-dot·square-rounded)(아래 ICON_TINT)
+    '🟢': 'circle-dot', '🔴': 'circle-dot', '🔵': 'circle-dot', '🟡': 'circle-dot', '🟠': 'circle-dot',
+    '🟣': 'circle-dot', '⚪': 'circle', '⬜': 'square', '🟩': 'square-rounded', '🟨': 'square-rounded',
+});
+window.ICON_TINT = { '🟢': '#2f9e44', '🔴': '#e03131', '🔵': '#1971c2', '🟡': '#f59f00', '🟠': '#f76707', '🟣': '#7048e8',
+    '⚪': '#adb5bd', '🟩': '#2f9e44', '🟨': '#f59f00' };
+window.ICON_SKIP_SELECTOR = 'input, textarea, select, option, script, style, pre, code, svg, canvas, '
+    + '[contenteditable="true"], [data-no-ico], #app-topbar, .topbar-popup';
+window._icoAllRe = /(\p{Extended_Pictographic})[️‍\p{Extended_Pictographic}]*/gu;
+window._icoPaintAll = function(root) {
+    if (!root) return;
+    if (root.nodeType === 3) root = root.parentElement;
+    if (!root || root.nodeType !== 1) return;
+    if (root.closest && root.closest(window.ICON_SKIP_SELECTOR)) return;
+    const map = window.MODAL_HDR_ICONS, tint = window.ICON_TINT, skip = window.ICON_SKIP_SELECTOR;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function(n) {
+        const p = n.parentElement;
+        if (!p || !/\p{Extended_Pictographic}/u.test(n.nodeValue)) return 3;
+        return p.closest(skip) ? 3 : 1;
+    } });
+    const nodes = [];
+    let n;
+    while ((n = w.nextNode())) nodes.push(n);
+    nodes.forEach(function(tn) {
+        const s = tn.nodeValue;
+        const re = window._icoAllRe; re.lastIndex = 0;
+        let m, last = 0, frag = null;
+        while ((m = re.exec(s))) {
+            const ti = map[m[1]];
+            if (!ti) continue;
+            if (!frag) frag = document.createDocumentFragment();
+            if (m.index > last) frag.appendChild(document.createTextNode(s.slice(last, m.index)));
+            const ic = document.createElement('i');
+            ic.className = 'ti ti-' + ti + ' eico';
+            if (tint[m[1]]) ic.style.color = tint[m[1]];
+            ic.setAttribute('aria-hidden', 'true');
+            frag.appendChild(ic);
+            last = m.index + m[0].length;
+            // 아이콘 바로 뒤 한 칸 띄움은 지운다 — 아이콘 여백(CSS)이 대신한다
+            if (s.charAt(last) === ' ') last++;
+        }
+        if (!frag) return;
+        if (last < s.length) frag.appendChild(document.createTextNode(s.slice(last)));
+        tn.parentNode.replaceChild(frag, tn);
+    });
+};
+(function() {
+    const queue = new Set();
+    let pending = false, obs = null;
+    const flush = function() {
+        pending = false;
+        const roots = Array.from(queue); queue.clear();
+        roots.forEach(function(r) { if (r.isConnected) { try { window._icoPaintAll(r); } catch (e) {} } });
+        if (obs) obs.takeRecords();   // 방금 내가 바꾼 기록은 버린다
+    };
+    const start = function() {
+        try { window._icoPaintAll(document.body); } catch (e) {}
+        if (!window.MutationObserver) return;
+        obs = new MutationObserver(function(recs) {
+            recs.forEach(function(r) {
+                if (r.type === 'childList') r.addedNodes.forEach(function(nd) { if (nd.nodeType === 1 || nd.nodeType === 3) queue.add(nd.nodeType === 3 ? nd.parentElement : nd); });
+                else if (r.target.parentElement) queue.add(r.target.parentElement);
+            });
+            queue.delete(null);
+            if (!queue.size || pending) return;
+            pending = true;
+            requestAnimationFrame(flush);
+        });
+        obs.observe(document.body, { childList: true, characterData: true, subtree: true });
+    };
+    if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
+})();
