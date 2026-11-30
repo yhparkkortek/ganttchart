@@ -1852,7 +1852,7 @@
                      + (isCur ? '<span title="' + _esc(_t('표의 REV와 같은 도면', 'matches the REV in the table')) + '">✅</span>' : '')
                      + '<span style="flex:1; word-break:break-all; color:#444;">' + _esc(f.name) + '</span>'
                      + _plBtn('primary', _t('열기', 'Open'), 'window._dsOpenInNewTab(\'' + NAS_FOLDER + '\',\'' + _esc(f.name) + '\')', { size: 'sm' })
-                     + _plBtn('neutral', '🖥️', 'window._dsOpenNative && window._dsOpenNative(\'' + NAS_FOLDER + '\',\'' + _esc(f.name) + '\')', { size: 'sm', title: _t('NAS 원본을 연결 프로그램으로', 'Open the NAS original in its app') })
+                     + _plBtn('neutral', '🌐', 'window._dsOpenInNewTab(\'' + NAS_FOLDER + '\',\'' + _esc(f.name) + '\',{noNative:true})', { size: 'sm', title: _t('브라우저 새 탭에서 보기 (열기는 연결 프로그램)', 'View in a browser tab (Open uses the local app)') })
                      // 💾 이 파일 하나를 내 PC 로 받는다 — 열기/연결프로그램/분석과 같은 줄에 둔다(사용자 지적: 위치가 틀렸다)
                      + _plBtn('success', '💾', 'window.plDownloadDoc(\'' + _esc(f.name) + '\')', { size: 'sm', title: _t('이 파일을 내 PC에 저장', 'Save this file to my PC') })
                      // 🔍 분석은 **AI 를 안 쓰는** 결정론 추출이라 팔레트 색을 따른다. 보라색은

@@ -5303,6 +5303,57 @@ def sap_save_export():
                     'message': f'"{actual_name}" 파일을 {_SAP_EXPORT_OUT_DIR} 폴더에 저장했습니다. 엑셀로 열었습니다.'})
 
 
+# 📂 [2026-11-30 사용자 요청 "파일 저장 및 열기 기능에서 연결 프로그램으로 열어줬으면"]
+#    앱이 만드는 엑셀·워드·PPT·PDF 는 그동안 브라우저 다운로드로만 떨어져서, 사람이 다운로드 줄을
+#    다시 눌러야 열렸다. 프런트(js/86)가 그 바이트를 여기로 보내면 **브라우저가 두던 곳과 같은
+#    다운로드 폴더**에 쓰고 바로 연결 프로그램(os.startfile)으로 연다.
+#    ⚠️ 같은 이름이 있으면 **덮어쓰지 않고** "이름 (1).xlsx" 로(브라우저 다운로드와 같은 규칙 —
+#       앞서 받은 파일을 사람이 고쳐 두었을 수 있다).
+#    ⚠️ 이 라우트가 없으면(재시작 전 404) 프런트가 원래 다운로드로 돌아간다 — 저장이 막히지 않는다.
+_SAVE_OPEN_DIR = os.path.join(os.path.expanduser('~'), 'Downloads')
+
+
+def _save_open_unique_path(folder, name):
+    base, ext = os.path.splitext(name)
+    path = os.path.join(folder, name)
+    n = 1
+    while os.path.exists(path):
+        path = os.path.join(folder, f'{base} ({n}){ext}')
+        n += 1
+    return path
+
+
+@app.route('/file/save-open', methods=['POST'])
+def file_save_open():
+    data = request.get_json(force=True, silent=True) or {}
+    file_name = (data.get('fileName') or '').strip()
+    data_base64 = data.get('dataBase64') or ''
+    if not file_name or not data_base64:
+        return jsonify({'ok': False, 'error': 'fileName/dataBase64가 필요합니다.'}), 400
+    # 경로 조각을 못 넣게 이름만 남긴다(폴더는 서버가 정한다).
+    safe_name = re.sub(r'[\\/:*?"<>|\r\n\t]', '_', os.path.basename(file_name)).strip(' .') or 'file'
+    try:
+        raw = base64.b64decode(data_base64, validate=False)
+    except Exception as e:
+        return jsonify({'ok': False, 'error': f'파일 내용을 읽지 못했습니다: {e}'}), 400
+    try:
+        os.makedirs(_SAVE_OPEN_DIR, exist_ok=True)
+        out_path = _save_open_unique_path(_SAVE_OPEN_DIR, safe_name)
+        with open(out_path, 'wb') as f:
+            f.write(raw)
+    except Exception as e:
+        return jsonify({'ok': False, 'error': f'저장하지 못했습니다({_SAVE_OPEN_DIR}): {e}'}), 500
+    opened, open_error = False, ''
+    if data.get('open', True) and hasattr(os, 'startfile'):
+        try:
+            os.startfile(out_path)  # noqa: S606 — 방금 이 라우트가 다운로드 폴더에 쓴 파일
+            opened = True
+        except Exception as e:
+            open_error = str(e)
+    return jsonify({'ok': True, 'path': out_path, 'name': os.path.basename(out_path),
+                    'folder': _SAVE_OPEN_DIR, 'opened': opened, 'openError': open_error})
+
+
 @app.route('/sap-where-used', methods=['GET'])
 def sap_where_used():
     # 💡 [2026-09-15 신규] "SAP에서 303410 역전개/사용처 보여줘"처럼 질문에 "역전개"/"사용처"와

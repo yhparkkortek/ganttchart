@@ -1024,7 +1024,7 @@
                 + '<div id="docrevvs-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
                 + ' padding:9px 12px; background:#fdeaea; border-bottom:1px solid #e3a8a8; color:#a83232; font-weight:bold;'
                 + ' font-size:13px; cursor:grab;"><span id="docrevvs-title"></span>'
-                + '<button onclick="window._docRevVsClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + '<button onclick="window._docRevVsClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
                 + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div id="docrevvs-body" style="flex:1; min-height:0; overflow:auto; padding:14px;"></div></div>';
             document.body.appendChild(ov);
@@ -2662,7 +2662,7 @@
                 + '<div id="doclabelart-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
                 + ' padding:9px 12px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold;'
                 + ' font-size:13px; cursor:grab;"><span id="doclabelart-title"></span>'
-                + '<button onclick="window._docLabelArtModalClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + '<button onclick="window._docLabelArtModalClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
                 + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div id="doclabelart-body" style="flex:1; min-height:0; overflow:auto; padding:14px; text-align:center;"></div></div>';
             document.body.appendChild(ov);
@@ -3392,7 +3392,7 @@
             + '<div id="doclabelcp-drag" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; padding:13px 18px;'
             + ' background:#fff8e6; border-bottom:1px solid #ffe08a; color:#7a5210; font-weight:bold; font-size:14px; cursor:grab;">'
             + '<span>📂 ' + _esc(_t('다른 프로젝트 라벨 불러오기', 'Import label from another project')) + '</span>'
-            + '<button onclick="window._docLabelCrossProjectClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+            + '<button onclick="window._docLabelCrossProjectClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
             + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
             // 🏷 [2026-11-19, 사용자 요청] "검색된 라벨을 프로젝트명 드롭다운으로 — 더 빨리 찾게" —
             //    슬라이드로 하나씩 넘기지 않고 프로젝트를 바로 골라 그 프로젝트 라벨들만 본다.
@@ -3414,7 +3414,7 @@
             + '<div style="flex-shrink:0; padding:10px 12px; border-top:1px solid #e9ecef; text-align:center;">'
             + (cur && !needLoad
                 ? '<button onclick="window._docLabelCrossProjectImport()" style="padding:7px 16px; font-size:12.5px; font-weight:bold;'
-                  + ' cursor:pointer; border:1px solid #2f9e44; background:#ebfbee; color:#2f9e44; border-radius:6px;">'
+                  + ' cursor:pointer; border:1px solid #a8dab8; background:#e6f6ea; color:#1f7a3d; border-radius:6px;">'
                   + '📥 ' + _esc(_t('이 라벨 불러오기', 'Import this label')) + '</button>'
                 : '')
             + '</div></div>';
@@ -4597,11 +4597,11 @@
                 + '<div id="docopt-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
                 + ' padding:9px 12px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d;'
                 + ' font-weight:bold; font-size:13px; cursor:grab;"><span id="docopt-title"></span>'
-                + '<button onclick="window._docOpticalCancel()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + '<button onclick="window._docOpticalCancel()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
                 + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div id="docopt-body" style="flex:1; min-height:0; overflow-y:auto; padding:10px 12px;"></div>'
                 + '<div style="flex-shrink:0; display:flex; justify-content:flex-end; gap:6px; padding:9px 12px; border-top:1px solid #e9ecef;">'
-                + '<button onclick="window._docOpticalCancel()" style="padding:6px 12px; background:#f1f3f5; color:#495057;'
+                + '<button onclick="window._docOpticalCancel()" style="padding:6px 12px; background:#f1f3f5; color:#555;'
                 + ' border:1px solid #dee2e6; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">'
                 + _esc(_t('취소', 'Cancel')) + '</button>'
                 + '<button id="docopt-apply-btn" onclick="window._docOpticalApply()" style="padding:6px 12px; background:#e6f6ea; color:#1f7a3d;'
@@ -4884,7 +4884,7 @@
                 + '<div id="doccie-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
                 + ' padding:9px 12px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold; font-size:13px; cursor:grab;">'
                 + '<span id="doccie-title"></span>'
-                + '<button onclick="document.getElementById(\'doccie-overlay\').style.display=\'none\'" style="background:var(--modal-icon-bg);'
+                + '<button onclick="document.getElementById(\'doccie-overlay\').style.display=\'none\'" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg);'
                 + ' border:1px solid var(--modal-icon-border); color:var(--modal-icon-text); border-radius:6px; font-size:16px;'
                 + ' cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div style="flex:1; min-height:0; overflow:auto; padding:12px; text-align:center;">'
@@ -6613,7 +6613,7 @@
                 + '<div id="docgw-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
                 + ' padding:9px 12px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d;'
                 + ' font-weight:bold; font-size:13px; cursor:grab;"><span id="docgw-title"></span>'
-                + '<button onclick="window._docGwClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + '<button onclick="window._docGwClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
                 + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div id="docgw-body" style="flex:1; min-height:0; overflow-y:auto; padding:10px 12px;"></div></div>';
             document.body.appendChild(ov);
@@ -6812,11 +6812,11 @@
                 + '<div id="docimp-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
                 + ' padding:9px 12px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2;'
                 + ' font-weight:bold; font-size:13px; cursor:grab;"><span id="docimp-title"></span>'
-                + '<button onclick="window._docImportClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + '<button onclick="window._docImportClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
                 + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div id="docimp-body" style="flex:1; min-height:0; overflow-y:auto; padding:10px 12px;"></div>'
                 + '<div style="flex-shrink:0; display:flex; justify-content:flex-end; gap:6px; padding:9px 12px; border-top:1px solid #e9ecef;">'
-                + '<button onclick="window._docImportClose()" style="padding:6px 12px; background:#f1f3f5; color:#495057;'
+                + '<button onclick="window._docImportClose()" style="padding:6px 12px; background:#f1f3f5; color:#555;'
                 + ' border:1px solid #dee2e6; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">'
                 + _esc(_t('취소', 'Cancel')) + '</button>'
                 + '<button onclick="window._docImportApply()" style="padding:6px 12px; background:#e6f6ea; color:#1f7a3d;'

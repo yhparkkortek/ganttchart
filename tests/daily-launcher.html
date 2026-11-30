@@ -25,7 +25,7 @@ f.onload = async function () {
     var bar = chip && chip.parentNode;
     chk(!!chip && !!bar && bar.querySelectorAll('.modal-taskbar-chip').length >= 2, '하단 바에 일일 업무보고 칩이 있다(다른 고정 칩과 같은 줄)');
     chk(!!chip && /일일 업무보고/.test(chip.textContent) && !chip.querySelector('.ti-x'), '이름은 "일일 업무보고", 닫기 ✕ 는 없다(늘 있다)');
-    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 5, '다른 고정 칩 뒤에 붙는다(그 뒤는 열람·명단·알림 확인·엑셀 출력 칩)');
+    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 1, '다른 고정 칩 뒤(맨 끝)에 붙는다');
     var shown = function () { var m = D.getElementById('daily-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var arrowUp = function () { return !!chip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
     chk(!shown() && arrowUp(), '처음엔 창이 닫혀 있고 칩은 ▲(누르면 열림)');
@@ -42,65 +42,17 @@ f.onload = async function () {
     await W.dailyOpenModal(); await sleep(1200);
     W.dailyCloseModal(); await sleep(400);
     chk(arrowUp() && !!D.getElementById('mtl-daily'), '창을 ✕ 로 닫아도 칩은 그대로(▲)');
-    // 📖 열람 창 칩 — 처음 누르면 그 날 내 보고, 남의 보고를 한 번 열어 본 뒤엔 그 보고를 다시 연다
-    var vchip = D.getElementById('mtl-daily-view');
-    var vshown = function () { var m = D.getElementById('daily-view-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
-    var vUp = function () { return !!vchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
-    chk(!!vchip && vchip.parentNode === bar && /열람/.test(vchip.textContent) && !vchip.querySelector('.ti-x'), '하단 바에 일일 업무보고 열람 칩(✕ 없음)');
-    chk([].slice.call(bar.children).indexOf(vchip) === [].slice.call(bar.children).indexOf(chip) + 1, '일일 업무보고 칩 바로 뒤');
-    W.dailyLoad = async function (d, k) { return { key: k, name: k === 'u2' ? '둘' : '나', date: d, dayType: 'work', files: [], items: [{ name: '업무 ' + k, project: 'P.json', note: 'n' }] }; };
-    vchip.click(); await sleep(900);
-    chk(vshown() && !vUp() && /me1|나/.test(D.getElementById('daily-view-box').textContent), '처음 누르면 그 날 내 보고 열람(칩 ▼)');
-    vchip.click(); await sleep(400);
-    chk(!vshown() && vUp(), '다시 누르면 닫힌다');
-    await W.dailyOpenView('u2', '2026-11-27'); await sleep(700);
+    // ↩ [2026-11-30 사용자 요청 "고정 해제"] 열람·명단·알림 확인·엑셀 출력 칩은 없다 — 그 창들의 ∨ 는 보통 최소화(✕ 있는 칩)
+    chk(!D.getElementById('mtl-daily-view') && !D.getElementById('mtl-daily-roster') && !D.getElementById('mtl-daily-notify') && !D.getElementById('mtl-daily-xlsx'), '열람·명단·알림·엑셀 고정 칩은 없다');
+    await W.dailyOpenView('me1', '2026-11-27'); await sleep(700);
+    var c0 = bar.querySelectorAll('.modal-taskbar-chip').length;
     var vmin = D.querySelector('#daily-view-drag .modal-min-btn');
-    var chips1 = bar.querySelectorAll('.modal-taskbar-chip').length;
-    vmin && vmin.click(); await sleep(400);
-    chk(!vshown() && bar.querySelectorAll('.modal-taskbar-chip').length === chips1, '열람 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
-    vchip.click(); await sleep(800);
-    chk(vshown() && /둘/.test(D.getElementById('daily-view-box').textContent) && /2026-11-27/.test(D.getElementById('daily-view-box').textContent), '칩은 마지막으로 본 보고(둘 · 11/27)를 다시 연다');
-    W.dailyCloseView(); await sleep(300);
-    chk(vUp(), '✕ 로 닫으면 칩 ▲');
-    // 👥 명단 칩 — 헤더 '명단' 단추와 같은 여닫기
-    var rchip = D.getElementById('mtl-daily-roster');
-    var rshown = function () { var m = D.getElementById('daily-roster-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
-    var rUp = function () { return !!rchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
-    chk(!!rchip && rchip.parentNode === bar && /명단/.test(rchip.textContent) && !rchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(rchip) === [].slice.call(bar.children).indexOf(vchip) + 1, '하단 바에 일일 업무보고 명단 칩(열람 칩 바로 뒤, ✕ 없음)');
-    rchip.click(); await sleep(900);
-    chk(rshown() && !rUp(), '누르면 명단 창이 열린다(칩 ▼)');
-    var rmin = D.querySelector('#daily-roster-drag .modal-min-btn');
-    var chips2 = bar.querySelectorAll('.modal-taskbar-chip').length;
-    rmin && rmin.click(); await sleep(400);
-    chk(!rshown() && rUp() && bar.querySelectorAll('.modal-taskbar-chip').length === chips2, '명단 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
-    rchip.click(); await sleep(800); rchip.click(); await sleep(400);
-    chk(!rshown() && rUp(), '다시 누르면 닫힌다');
-    // 🔔 알림 확인 칩 — 헤더 '알림 확인' 단추와 같은 여닫기
-    var nchip = D.getElementById('mtl-daily-notify');
-    var nshown = function () { var m = D.getElementById('daily-notify-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
-    var nUp = function () { return !!nchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
-    chk(!!nchip && nchip.parentNode === bar && /알림/.test(nchip.textContent) && !nchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(nchip) === [].slice.call(bar.children).indexOf(rchip) + 1, '하단 바에 알림 확인 칩(명단 칩 바로 뒤, ✕ 없음)');
-    nchip.click(); await sleep(900);
-    chk(nshown() && !nUp(), '누르면 알림 확인 창이 열린다(칩 ▼)');
-    var nmin = D.querySelector('#daily-notify-drag .modal-min-btn');
-    var chips3 = bar.querySelectorAll('.modal-taskbar-chip').length;
-    nmin && nmin.click(); await sleep(400);
-    chk(!nshown() && nUp() && bar.querySelectorAll('.modal-taskbar-chip').length === chips3, '알림 확인 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
-    nchip.click(); await sleep(800); nchip.click(); await sleep(400);
-    chk(!nshown() && nUp(), '다시 누르면 닫힌다(알림 확인)');
-    // 📊 엑셀 출력 칩 — 헤더 '엑셀 출력' 단추와 같은 여닫기
-    var xchip = D.getElementById('mtl-daily-xlsx');
-    var xshown = function () { var m = D.getElementById('daily-xlsx-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
-    var xUp = function () { return !!xchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
-    chk(!!xchip && xchip.parentNode === bar && /엑셀/.test(xchip.textContent) && !xchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(xchip) === [].slice.call(bar.children).indexOf(nchip) + 1, '하단 바에 엑셀 출력 칩(알림 확인 칩 바로 뒤, ✕ 없음)');
-    xchip.click(); await sleep(900);
-    chk(xshown() && !xUp(), '누르면 엑셀 출력 창이 열린다(칩 ▼)');
-    var xmin = D.querySelector('#daily-xlsx-drag .modal-min-btn');
-    var chips4 = bar.querySelectorAll('.modal-taskbar-chip').length;
-    xmin && xmin.click(); await sleep(400);
-    chk(!xshown() && xUp() && bar.querySelectorAll('.modal-taskbar-chip').length === chips4, '엑셀 출력 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
-    xchip.click(); await sleep(800); xchip.click(); await sleep(400);
-    chk(!xshown() && xUp(), '다시 누르면 닫힌다(엑셀 출력)');
+    vmin && vmin.click(); await sleep(500);
+    var vm = D.getElementById('daily-view-modal'), vbox = D.getElementById('daily-view-box');
+    chk(bar.querySelectorAll('.modal-taskbar-chip').length === c0 + 1 && !!bar.querySelector('.modal-taskbar-chip .ti-x'), '열람 창의 ∨ 는 보통 최소화 — 닫을 수 있는(✕) 칩이 생긴다');
+    var xb = [].slice.call(bar.querySelectorAll('.modal-taskbar-chip')).filter(function (c) { return /열람|일일 업무보고 —/.test(c.textContent) && c.querySelector('.ti-x'); })[0];
+    if (xb) { xb.querySelector('.ti-x').closest('button').click(); await sleep(400); }
+    chk(bar.querySelectorAll('.modal-taskbar-chip').length === c0 && !!D.getElementById('mtl-daily'), '그 칩의 ✕ 로 닫으면 칩이 사라지고 일일 업무보고 고정 칩은 그대로');
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');

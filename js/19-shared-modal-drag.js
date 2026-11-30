@@ -1774,7 +1774,7 @@ window._makeDraggable('cal-day-popup-modal', 'cal-day-popup-drag');
 //    (부팅 때 열면 비동기 읽기가 끝난 뒤 다시 그려져 창이 저절로 떠 버린다). 그래서 이런 창은 **누르면 여닫는 고정 칩**으로 둔다.
 //    `o` = { id, label, ti(Tabler 아이콘), isOpen(), toggle() } — 칩은 다른 고정 칩과 같은 모양·같은 줄, ✕ 없음(늘 있다).
 //    창 쪽은 `MODAL_MIN_AS_CLOSE` 에 상자 id 를 적어 ∨(최소화)가 '닫기' 가 되게 한다(칩이 두 개 생기지 않게).
-window.MODAL_MIN_AS_CLOSE = window.MODAL_MIN_AS_CLOSE || ['daily-box', 'daily-view-box', 'daily-roster-box', 'daily-notify-box', 'daily-xlsx-box'];
+window.MODAL_MIN_AS_CLOSE = window.MODAL_MIN_AS_CLOSE || ['daily-box'];   // 고정 칩이 있는 창만(2026-11-30 열람·명단·알림·엑셀 칩은 고정 해제)
 window._taskbarLauncher = function (o) {
     if (!o || !o.id) return null;
     const bar = _modalTaskbarEl();

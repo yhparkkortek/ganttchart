@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>저장·열기 → 연결 프로그램 시험</title></head><body style="margin:0">
+<!-- 📂 [2026-11-30] js/86(저장 → 연결 프로그램) + js/48 `_dsOpenInNewTab`(NAS 열기 → 연결 프로그램 먼저).
+     진짜 kortek_pm.html 을 띄우고 가짜는 경계 둘뿐: fetch(/file/save-open·/doc/open-native) 와 window.open.
+     실제 다운로드가 안 일어나게 a[download] 클릭은 문서 capture 에서 기록만 하고 막는다.
+     실행: chrome --headless=new --allow-file-access-from-files --window-size=1400,800 --virtual-time-budget=30000
+           --dump-dom file:///.../tests/save-open-native.html → <pre id="out"> -->
+<iframe id="f" src="../kortek_pm.html?saveopen=1" style="border:0;width:1400px;height:800px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    var calls = [], mode = 'ok', downloads = [], opened = [];
+    W.fetch = async function (url, init) {
+      url = String(url);
+      if (/\/file\/save-open/.test(url)) {
+        var b = JSON.parse(init.body); calls.push({ url: url, name: b.fileName, head: atob(b.dataBase64).slice(0, 2) });
+        if (mode === '404') return new W.Response('nf', { status: 404 });
+        return new W.Response(JSON.stringify({ ok: true, opened: true, name: b.fileName, path: 'X\\' + b.fileName }), { status: 200 });
+      }
+      if (/\/doc\/open-native/.test(url)) {
+        calls.push({ url: url, body: init.body });
+        if (mode === 'nativefail') return new W.Response(JSON.stringify({ ok: false, error: 'nope' }), { status: 500 });
+        return new W.Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new W.Response('{}', { status: 200 });
+    };
+    W.open = function (u) { opened.push(String(u)); return {}; };
+    D.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest && e.target.closest('a[download]');
+      if (a) { downloads.push(a.getAttribute('download')); e.preventDefault(); }
+    }, true);
+    function reset() { calls.length = 0; downloads.length = 0; opened.length = 0; }
+
+    // ① 엑셀
+    var wb = W.XLSX.utils.book_new(); W.XLSX.utils.book_append_sheet(wb, W.XLSX.utils.aoa_to_sheet([['a', 1]]), 'S');
+    W.XLSX.writeFile(wb, '보고서.xlsx'); await sleep(300);
+    chk(calls.length === 1 && calls[0].name === '보고서.xlsx' && calls[0].head === 'PK' && downloads.length === 0,
+        '① XLSX.writeFile → 백엔드로(PK 바이트), 내려받기 없음');
+
+    // ② PPT
+    reset();
+    var pp = new W.PptxGenJS(); pp.addSlide().addText('hi', { x: 1, y: 1 });
+    var r = await pp.writeFile({ fileName: '발표' }); await sleep(200);
+    chk(calls.length === 1 && calls[0].name === '발표.pptx' && calls[0].head === 'PK' && downloads.length === 0 && r === '발표.pptx',
+        '② PptxGenJS#writeFile → 백엔드로');
+
+    // ③ <a download> blob, 클릭 직후 revoke
+    reset();
+    var u = W.URL.createObjectURL(new W.Blob(['PKdoc'])), a = D.createElement('a');
+    a.href = u; a.download = '사양서.docx'; D.body.appendChild(a); a.click(); a.remove(); W.URL.revokeObjectURL(u);
+    await sleep(300);
+    chk(calls.length === 1 && calls[0].name === '사양서.docx' && calls[0].head === 'PK' && downloads.length === 0,
+        '③ <a download> blob(곧바로 revoke) → 백엔드로');
+
+    // ④ 대상 아닌 확장자(.json)는 그대로 내려받기
+    reset();
+    u = W.URL.createObjectURL(new W.Blob(['{}'])); a = D.createElement('a');
+    a.href = u; a.download = 'backup.json'; D.body.appendChild(a); a.click(); a.remove();
+    await sleep(200);
+    chk(calls.length === 0 && downloads.join() === 'backup.json', '④ .json 은 원래대로 내려받기');
+
+    // ⑤ 백엔드 재시작 전(404) → 원래 다운로드 한 번(백엔드는 한 번만)
+    reset(); mode = '404';
+    W.XLSX.writeFile(wb, '옛백엔드.xlsx'); await sleep(400);
+    chk(calls.length === 1 && downloads.join() === '옛백엔드.xlsx', '⑤ 404 → 원래 다운로드로(재귀 없음) — fetch ' + calls.length + ' · dl ' + downloads.join());
+    reset();
+    var pp2 = new W.PptxGenJS(); pp2.addSlide();
+    await pp2.writeFile({ fileName: 'x.pptx' }); await sleep(300);
+    chk(calls.length === 1 && downloads.join() === 'x.pptx', '⑥ PPT 404 → 원래 다운로드 — fetch ' + calls.length + ' · dl ' + downloads.join());
+
+    // ⑦ 끄기
+    reset(); mode = 'ok'; W.localStorage.setItem('gantt_save_native_off', '1');
+    W.XLSX.writeFile(wb, 'off.xlsx'); await sleep(300);
+    chk(calls.length === 0 && downloads.join() === 'off.xlsx', '⑦ 끄기 스위치 → 예전 그대로');
+    W.localStorage.removeItem('gantt_save_native_off');
+
+    // ⑧ NAS 열기: 연결 프로그램 먼저
+    reset();
+    var ret = W._dsOpenInNewTab('CUSTOMER', 'a.pdf'); await sleep(200);
+    chk(ret === false && calls.length === 1 && /open-native/.test(calls[0].url) && opened.length === 0, '⑧ NAS 열기 → 연결 프로그램(새 탭 없음)');
+    // ⑨ 브라우저 보기 명시
+    reset();
+    ret = W._dsOpenInNewTab('CUSTOMER', 'a.pdf', { noNative: true });
+    chk(ret === true && calls.length === 0 && opened.length === 1, '⑨ {noNative:true} → 새 탭');
+    // ⑩ 연결 프로그램 실패 → 새 탭(무한 재귀 없음)
+    reset(); mode = 'nativefail';
+    W._dsOpenInNewTab('CUSTOMER', 'a.pdf'); await sleep(300);
+    chk(calls.length === 1 && opened.length === 1, '⑩ 못 열면 새 탭으로 한 번 — native ' + calls.length + ' · tab ' + opened.length);
+  } catch (e) { out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

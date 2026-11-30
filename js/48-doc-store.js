@@ -103,6 +103,16 @@ window._dsFileUrl = function (folder, name) {
  * @returns {boolean} 새 창으로 열렸으면 true, 연결 프로그램으로 넘겼으면 false.
  */
 window._dsOpenInNewTab = function (folder, name, opts) {
+    // 🖥️ [2026-11-30 사용자 요청 "열기는 연결 프로그램으로"] 이제 **연결 프로그램이 먼저**다 —
+    //    새 탭은 PDF 보기만 되고 엑셀·워드는 내려받기로 떨어졌다. 백엔드가 못 열면 `_dsOpenNative`
+    //    가 새 탭(noNative)으로 돌아온다. 브라우저 보기를 일부러 원하면 `{noNative:true}`.
+    //    ⚠️ 반환값 false = "새 창이 아니라 연결 프로그램으로 넘겼다"(js/56 이 그걸로 문구를 고른다).
+    var nativeOff = false;
+    try { nativeOff = localStorage.getItem('gantt_save_native_off') === '1'; } catch (e) { /* noop */ }
+    if (!(opts && (opts.noNative || opts.preferTab)) && !nativeOff && window._dsOpenNative) {
+        window._dsOpenNative(folder, name);
+        return false;
+    }
     var w = null;
     try { w = window.open(window._dsFileUrl(folder, name), '_blank'); } catch (e) { w = null; }
     if (w) return true;
