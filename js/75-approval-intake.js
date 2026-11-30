@@ -91,7 +91,8 @@
         //    자동배치하지 않고 대기. 실측 오배치 3건: HORIZON 23.8" → 75" 프로젝트 · KGI>32TPR → 75" · KONAMI 75" → 55" KGP-4.
         //    단위 없는 숫자는 크기로 안 본다 — 단, 아래 접미어가 바로 붙으면 크기다(32TPR·75MVD).
         sizeGuard: true,
-        sizeSuffixes: ['TPR', 'MVD', 'TVD', 'BTN', 'UPR', 'LWR', 'MAIN', 'TOP'],
+        //    (2026-11-30) 'LCM'·'LCD' 추가 + 숫자와 접미어 사이 한 칸 띄움도 크기로 — '[내재화 27 LCM] 회의' 답장 4통이 HORIZON 75" 에 들어갔다.
+        sizeSuffixes: ['TPR', 'MVD', 'TVD', 'BTN', 'UPR', 'LWR', 'MAIN', 'TOP', 'LCM', 'LCD'],
         // 🧱 원자재 코드 연결(2026-11-24 사용자 결정 "넣어줘") — 제목에 원자재 코드만 있는 승인원(Customer Approval Sheet[133152])은
         //    판정기가 못 잡는다. 그 코드가 **저장된 BOM**(tabData.bomByUnit·elecBomByType) 중 정확히 한 프로젝트에만 있을 때만 그 프로젝트로.
         //    실측: BOM 코드 763개 중 34% 가 여러 프로젝트 공용 → 공용 코드가 하나라도 있으면 아무것도 안 한다(대기도 안 만든다).
@@ -243,7 +244,7 @@
         while ((m = re1.exec(s))) out[String(parseFloat(m[2]))] = 1;
         var suf = (P.sizeSuffixes || []).join('|');
         if (suf) {
-            var re2 = new RegExp('(^|[^0-9.A-Za-z])(\\d{2}(?:\\.\\d)?)(?:' + suf + ')(?![a-z])', 'gi');
+            var re2 = new RegExp('(^|[^0-9.A-Za-z])(\\d{2}(?:\\.\\d)?) ?(?:' + suf + ')(?![a-z])', 'gi');
             while ((m = re2.exec(s))) out[String(parseFloat(m[2]))] = 1;
         }
         return Object.keys(out);
