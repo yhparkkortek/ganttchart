@@ -643,6 +643,9 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
   어긋난 것 하나 → 고침: **아이콘·기호만인 버튼 폭** — 🔍 32.1px · ↺ 28.6px 로 글자 폭에 따라 달랐다 → `_uiBtnStyle(kind, true)`(js/04a, 둘째 인자 iconOnly)가 **28px 고정·여백 0·가운데**.
   쓰는 곳 8: 프로젝트 목록 ↺ · 일일보고 필터 ↺ · 쓰기 창 🔍·↺ · Review 기간 줄 🔍·↺ · AI 표 줄 ↺ · 근거 사실 표 ↺(js/79). JIRA '↺ 전체 해제' 처럼 글자가 붙은 버튼은 그대로(글자 폭).
   실측(1600px): 여섯 곳 모두 28×22, 🔍 아이콘 좌우 차 0. 새 아이콘만 버튼은 `_uiBtnStyle(kind, true)` 로.
+- ↕ **(2026-11-30) 표 위 줄 칩 정렬 재측정 — 고칠 것 없음.** ① 줄 안 세로 가운데: 칩·버튼·드롭다운·입력칸·이름표가 한 줄에서 전부 같은 높이에 선다(흩어짐 0px — `align-items:center`) ·
+  ② 칩 안 글자: 좌우 가운데(차 0), 위아래는 글자 상자가 1px 위(맑은 고딕 글꼴 높이 때문 — 모든 칩이 같아 보이는 차이 없음), 아이콘만인 🔍 는 0.9px(아이콘 `vertical-align:-0.12em`) ·
+  ③ 📚 보관본 띠는 오른쪽에 안쪽 버튼이 있어 여백 9/3px(일부러). 프로젝트 목록·일일보고 쓰기 창·Review(브리핑) 실측 1600px.
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —
