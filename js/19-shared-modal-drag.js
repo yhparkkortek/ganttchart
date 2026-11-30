@@ -197,21 +197,8 @@ window._modalBtnPaint = function(btn) {
     tn.parentNode.insertBefore(ic, tn);
 };
 // 모달 상자 하나 — 본문 버튼은 열 때마다·목록마다 다시 그려지므로 상자를 지켜본다(한 프레임에 한 번만 칠한다).
-window._modalBtnWatch = function(box) {
-    if (!box || box._mbtnObs) return;
-    const run = function() {
-        box._mbtnPending = false;
-        box.querySelectorAll('button').forEach(function(b) { try { window._modalBtnPaint(b); } catch (e) {} });
-    };
-    run();
-    if (!window.MutationObserver) return;
-    box._mbtnObs = new MutationObserver(function() {
-        if (box._mbtnPending) return;
-        box._mbtnPending = true;
-        requestAnimationFrame(run);
-    });
-    box._mbtnObs.observe(box, { childList: true, characterData: true, subtree: true });
-};
+//    칠하는 방식은 페이지 본문과 같다(아래 _pageBodyBtnWatch — 바뀐 곳만 모아 한 프레임에 한 번).
+window._modalBtnWatch = function(box) { window._pageBodyBtnWatch(box); };
 // 🎨 [2026-11-30] 페이지 헤더(.concept-header-box · 간트 #table-info) 버튼도 같은 표·같은 칠하기 — 헤더는 HTML 에 있지만
 //    버튼은 뒤늦게 붙는 것이 많다(js/42 엑셀·js/53 NAS·탭별 렌더) → 헤더마다 _modalBtnWatch 로 지켜본다.
 //    탭을 옮길 때 새로 생긴 헤더(PARTS 구분 복제 등)도 잡도록 switchTab 뒤에 한 번 더 훑는다(이미 본 헤더는 건너뛴다).
@@ -223,25 +210,39 @@ window._pageHdrBtnWatchAll = function() {
         try { window._pageBodyBtnWatch(p); } catch (e) { /* 아이콘 실패가 화면을 막지 않게 */ }
     });
 };
-// 🎨 [2026-11-30] 표 위 줄(필터·칩·찾기·↺ 등 페이지 본문 버튼)도 같은 표로 — 탭 패널 하나씩 지켜보되 **표 안 버튼은 안 건드린다**
-//    (`button:not(table button)`). 간트처럼 표가 매 스크롤 다시 그려지는 패널에서 헛돌지 않게, 바뀐 곳이 전부 표 안이면 건너뛴다.
+// 🎨 [2026-11-30] 페이지 본문 버튼(표 위 줄·표 안)도 같은 표로 — 탭 패널 하나씩 지켜본다.
+// 🎨 [같은 날 2차] **표 안 버튼도** 칠한다 — 다만 표는 행마다·스크롤마다 다시 그려지므로 패널 전체를 다시 훑지 않고
+//    **바뀐 곳(새로 붙은 요소·글자가 바뀐 버튼)만** 모아 한 프레임에 한 번 칠한다. 처음 한 번만 전체.
 window._pageBodyBtnWatch = function(panel) {
     if (!panel || panel._pbtnObs) return;
-    const run = function() {
-        panel._pbtnPending = false;
-        panel.querySelectorAll('button:not(table button)').forEach(function(b) { try { window._modalBtnPaint(b); } catch (e) {} });
+    const paintIn = function(root) {
+        if (!root || root.nodeType !== 1) return;
+        if (root.tagName === 'BUTTON') { try { window._modalBtnPaint(root); } catch (e) {} return; }
+        // ⚠️ 목록은 한 번 복사해서 돈다 — 살아 있는 HTMLCollection 은 아이콘을 넣을 때마다 다시 세어져 버튼 2,000개에 400ms 가 났다(복사하면 ≈30ms, 실측)
+        const bs = Array.from(root.getElementsByTagName('button'));
+        for (let i = 0; i < bs.length; i++) { try { window._modalBtnPaint(bs[i]); } catch (e) {} }
     };
-    run();
+    paintIn(panel);
     if (!window.MutationObserver) return;
+    const queue = new Set();
+    const flush = function() {
+        panel._pbtnPending = false;
+        const roots = Array.from(queue); queue.clear();
+        roots.forEach(function(r) { if (r.isConnected) paintIn(r); });
+        // 방금 내가 넣은 아이콘·지운 이모지가 만든 기록은 버린다(안 버리면 같은 버튼을 한 번 더 본다 — 실측 호출 2배)
+        if (panel._pbtnObs) panel._pbtnObs.takeRecords();
+    };
     panel._pbtnObs = new MutationObserver(function(recs) {
-        if (panel._pbtnPending) return;
-        const outside = recs.some(function(r) {
-            const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-            return !(t && t.closest && t.closest('table'));
+        recs.forEach(function(r) {
+            if (r.type === 'childList') {
+                r.addedNodes.forEach(function(n) { if (n.nodeType === 1) queue.add(n); else if (n.parentElement) { const b = n.parentElement.closest('button'); if (b) queue.add(b); } });
+            } else {
+                const b = r.target.parentElement && r.target.parentElement.closest('button'); if (b) queue.add(b);
+            }
         });
-        if (!outside) return;
+        if (!queue.size || panel._pbtnPending) return;
         panel._pbtnPending = true;
-        requestAnimationFrame(run);
+        requestAnimationFrame(flush);
     });
     panel._pbtnObs.observe(panel, { childList: true, characterData: true, subtree: true });
 };
