@@ -31,8 +31,9 @@ f.onload = async function () {
     var box = D.getElementById('daily-roster-box'), want = W._modalFitRect();
     chk(!!box && box.dataset.fitDocked === '1', '명단 모달이 맞춤 자리에 붙어 열린다(fitDocked)');
     var r = box.getBoundingClientRect();
-    chk(Math.abs(r.left - want.l) <= 2 && Math.abs(r.top - want.t) <= 2 && Math.abs(r.width - want.w) <= 2 && Math.abs(r.height - want.h) <= 2,
-        '위치·크기가 여백 맞춤 값과 같다 — ' + [r.left, r.top, r.width, r.height].map(Math.round).join(',') + ' vs ' + [want.l, want.t, want.w, want.h].join(','));
+    // 📏 [2026-11-30 "명단 창도 높이 줄여줘"] 자리·폭은 맞춤 그대로, 높이는 내용만큼(최대 맞춤 높이) — MODAL_FIT_AUTO_H
+    chk(Math.abs(r.left - want.l) <= 2 && Math.abs(r.top - want.t) <= 2 && Math.abs(r.width - want.w) <= 2 && r.height <= want.h + 2 && r.height < want.h - 50,
+        '자리·폭은 여백 맞춤, 높이는 내용만큼(맞춤 높이보다 작다) — ' + [r.left, r.top, r.width, r.height].map(Math.round).join(',') + ' vs ' + [want.l, want.t, want.w, want.h].join(','));
     chk(box.style.transform === 'none' && box.style.maxWidth === 'none', '가운데 정렬 transform·max 제한이 풀렸다');
     var page = D.querySelector('#tab-daily .concept-header-box').getBoundingClientRect();
     chk(r.left >= page.right - 2 || r.left >= 600, '페이지(헤더 상자) 오른쪽 여백에 열린다 — 모달 left ' + Math.round(r.left) + ' · 페이지 right ' + Math.round(page.right));
