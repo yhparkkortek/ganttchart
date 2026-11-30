@@ -140,10 +140,15 @@ def main():
     spy = Spy(); spy.install(tabs=[main_tab, dict(doc_tab, url=G + '/app/approval/document/220176')])
     gw_bridge.open_document(doc_id='220176')
     ok(not spy.navs and spy.acts == ['D'], u'같은 문서를 다시 불렀다: %s %s' % (spy.navs, spy.acts))
-    # 결재 문서 탭이 없으면(그룹웨어 홈만) 홈 탭은 건드리지 않고 새 탭
+    # 결재 문서 탭이 없으면(그룹웨어 홈만) 그 홈 탭을 옮긴다 — 창은 하나로(2026-11-30 실사용)
     spy = Spy(); spy.install(tabs=[main_tab])
     gw_bridge.open_document(doc_id='220176')
-    ok(len(spy.urls) == 1 and not spy.navs, u'홈 탭을 옮겼거나 새 탭을 안 열었다: %s %s' % (spy.urls, spy.navs))
+    ok(not spy.urls and spy.navs and spy.navs[0][0] == 'ws-M' and spy.acts == ['M'],
+       u'홈 탭을 안 옮기고 새 탭을 열었다: %s %s' % (spy.urls, spy.navs))
+    # 그룹웨어 탭이 아예 없으면 새 탭
+    spy = Spy(); spy.install(tabs=[{'id': 'X', 'type': 'page', 'url': 'http://insa.example/x', 'webSocketDebuggerUrl': 'ws-X'}])
+    gw_bridge.open_document(doc_id='220176')
+    ok(len(spy.urls) == 1 and not spy.navs, u'그룹웨어 탭이 없는데 다른 사이트 탭을 옮겼다: %s %s' % (spy.urls, spy.navs))
     # 자동화가 쓰는 첫 그룹웨어 탭이 문서 탭이면, 다른 문서 탭을 고른다
     d1 = dict(doc_tab, id='D1', webSocketDebuggerUrl='ws-D1')
     d2 = dict(doc_tab, id='D2', webSocketDebuggerUrl='ws-D2', url=G + '/app/approval/document/222')

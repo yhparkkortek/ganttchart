@@ -3253,7 +3253,11 @@ def _reuse_doc_tab(url):
     gw = [t for t in tabs if t.get('type') == 'page' and 'gw.kortek.co.kr' in (t.get('url') or '')]
     docs = [t for t in gw if _DOC_TAB_PATH in (t.get('url') or '')]
     if not docs:
-        return False
+        # [2026-11-30 실사용] 홈 탭만 있을 때 새 탭을 열어 결국 2개가 됐다 — 창은 하나로 쓰고 싶다는 요청.
+        #   결재 문서 탭이 없으면 그 그룹웨어 탭(홈 등)을 그대로 옮긴다. 같은 출처라 배경 조회(eval)는 그대로 돈다.
+        if not gw:
+            return False
+        docs = [gw[0]]
     main_id = gw[0].get('id') if gw else None          # _gw_page() 가 집는 탭
     pick = next((t for t in docs if t.get('id') != main_id), docs[0])
     try:
