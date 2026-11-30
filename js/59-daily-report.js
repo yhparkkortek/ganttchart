@@ -1666,7 +1666,7 @@
         'style="' + window._uiInputStyle() + ' flex:1; min-width:0;">' +
       '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="' + window._uiBtnStyle('accent') + '">🔍</button>' +
       (_candQuery
-        ? '<button onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 지우기', 'Clear search')) + '" style="' + window._uiBtnStyle('danger') + '">↺</button>'
+        ? '<button onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 초기화', 'Reset search')) + '" style="' + window._uiBtnStyle('danger') + '">↺</button>'
         : '') +
     '</div>' +
     '</div>' +
@@ -2699,7 +2699,9 @@
             });
         });
         function sel(key, label, opts, cur) {
-            return '<select onchange="window.dailySetFilter(\'' + key + '\', this.value)" ' +
+            // 💬 [2026-11-30 "표 위 말풍선 통일"] 다른 페이지 드롭다운처럼 무엇을 거르는지 말풍선(전엔 없었다)
+            var tip = { who: T('담당자', 'Person'), proj: T('프로젝트', 'Project'), cat: T('구분', 'Discipline') }[key] || '';
+            return '<select onchange="window.dailySetFilter(\'' + key + '\', this.value)" title="' + esc(tip) + '" ' +
                 'style="' + uiSel(!!cur) + ' max-width:150px;">' +   // 📐 2026-11-30 표 위 드롭다운 최대 폭 150px 한 벌(전엔 제한 없음)
                 '<option value="">' + esc(label) + '</option>' +
                 opts.map(function (o) {
@@ -2716,7 +2718,7 @@
             // 🔍 찾기칸은 헤더의 🔍 버튼으로 옮겼다(2026-11-24, dailyEnsureSearchWidget) — 여기선 해제만 같이
             ((F.who || F.proj || F.cat || F.q)
                 ? '<button onclick="window._dailyFilter={who:\'\',proj:\'\',cat:\'\',q:\'\'}; var _si=document.getElementById(\'daily-search-input\'); if(_si) _si.value=\'\'; window.dailyRenderTab();" ' +
-                  'title="' + esc(T('필터 해제', 'Clear filters')) + '" style="' + window._uiBtnStyle('danger') + '">↺</button>'
+                  'title="' + esc(T('필터 초기화', 'Reset filters')) + '" style="' + window._uiBtnStyle('danger') + '">↺</button>'
                 : '') +
         '</div>';
     }

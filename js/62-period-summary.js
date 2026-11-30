@@ -973,7 +973,7 @@
              // 🔍 업무 검색 — 일일보고와 같은 모양(입력칸 + 🔍), Enter 나 🔍 로 적용(타자마다 다시 그리면 포커스가 날아간다).
              '<input id="ps-q" value="' + esc(F.q || '') + '" placeholder="' + esc(T('업무 검색', 'Search tasks')) + '" onkeydown="if(event.key===\'Enter\') window._psSetFilter({q:this.value.trim()})" style="' + window._uiInputStyle() + ' width:130px;' + '">' +
              '<button onclick="window._psSetFilter({q:(document.getElementById(\'ps-q\')||{}).value.trim()})" title="' + esc(T('업무 검색', 'Search tasks')) + '" style="' + window._uiBtnStyle('accent') + '">🔍</button>' +
-             (col && col.filtered ? '<button onclick="window._psSetFilter({pm:\'\', who:\'\', proj:\'\', q:\'\'})" title="' + esc(T('필터 해제', 'Clear filters')) + '" style="' + window._uiBtnStyle('danger') + '">↺</button>' : '') +
+             (col && col.filtered ? '<button onclick="window._psSetFilter({pm:\'\', who:\'\', proj:\'\', q:\'\'})" title="' + esc(T('필터 초기화', 'Reset filters')) + '" style="' + window._uiBtnStyle('danger') + '">↺</button>' : '') +
              (sc.busy ? '<span style="font-size:11px; color:#aaa;">' + esc(T('개발팀 전체 ' + sc.done + '/' + sc.total + ' 확인 중…', 'Scanning ' + sc.done + '/' + sc.total + '…')) + '</span>' : '') +
              ((sc.errs && sc.errs.length) ? '<span style="font-size:11px; color:#b1432f;">⚠️ ' + esc(T('못 읽은 프로젝트 ' + sc.errs.length + '건', sc.errs.length + ' unreadable')) + '</span>' : '');
 
@@ -1649,11 +1649,11 @@
             (isBrief ? '<span style="display:inline-block; width:1px; height:16px; background:#cfd8e3; margin:0 4px;"></span>' +
                 tg(T('프로젝트별', 'By project'), _psTbl.by !== 'who', "{by:'proj'}") + tg(T('담당자별', 'By person'), _psTbl.by === 'who', "{by:'who'}") +
                 // 🔣 [2026-11-30 "표 위 버튼 아이콘 통일"] 🔎 는 검색 아이콘(ti-search)으로 바뀌어 '업무 검색' 🔍 와 같아 보였다 — 크게 보기는 확대(zoom-in)
-                '<button onclick="window._psTblSet({big:' + (!_psTbl.big) + '})" style="' + window._uiPillStyle(!!_psTbl.big) + '"><i class="ti ti-zoom-in mbtn-ico" aria-hidden="true"></i>' + esc(T('크게', 'Large')) + '</button>' : '') +
+                '<button onclick="window._psTblSet({big:' + (!_psTbl.big) + '})" title="' + esc(T('회의 화면용 — 표 글자를 크게', 'For meetings — larger table text')) + '" style="' + window._uiPillStyle(!!_psTbl.big) + '"><i class="ti ti-zoom-in mbtn-ico" aria-hidden="true"></i>' + esc(T('크게', 'Large')) + '</button>' : '') +
             '<span style="display:inline-block; width:1px; height:16px; background:#cfd8e3; margin:0 4px;"></span>';
         return banner +
             '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:5px;">' + viewBar + (isBrief ? '' : chips) +
-            (nCommon ? '<label style="font-size:11px; color:#8f5a00; display:inline-flex; align-items:center; gap:2px; cursor:pointer; margin-left:2px;"><input type="checkbox"' + (_psTbl.common ? ' checked' : '') + ' onchange="window._psTblSet({common:this.checked})">🔗 ' + esc(T('공통 이슈만', 'Common only')) + ' ' + nCommon + '</label>' : '') +
+            (nCommon ? '<label title="' + esc(T('여러 프로젝트에 같이 걸린 이슈만 — 표와 아래 사실 목록 둘 다', 'Issues shared by several projects only (table and fact list)')) + '" style="font-size:11px; color:#8f5a00; display:inline-flex; align-items:center; gap:2px; cursor:pointer; margin-left:2px;"><input type="checkbox"' + (_psTbl.common ? ' checked' : '') + ' onchange="window._psTblSet({common:this.checked})">🔗 ' + esc(T('공통 이슈만', 'Common only')) + ' ' + nCommon + '</label>' : '') +
             pinFilterHtml(all.filter(rowPinned).length) +
             '<select onchange="window._psTblSet({proj:this.value})" title="' + esc(T('프로젝트', 'Project')) + '" style="' + selS(_psTbl.proj) + '">' + opt(projs, _psTbl.proj, T('프로젝트 전체', 'All projects')) + '</select>' +
             '<select onchange="window._psTblSet({who:this.value})" title="' + esc(T('업무 담당자', 'Assignee')) + '" style="' + selS(_psTbl.who) + '">' + opt(people, _psTbl.who, T('담당자 전체', 'All assignees')) + '</select>' +

@@ -1156,7 +1156,8 @@
         if (box) {
             box.innerHTML = window.PL_GROUPS.map(function (g) {
                 var on = !!_view.groups[g.k];
-                return '<span onclick="window.plToggleGroup(\'' + g.k + '\')" style="' + window._uiPillStyle(on)
+                // 💬 [2026-11-30 "표 위 말풍선 통일"] 칩 이름만으론 '열 묶음을 보이고 숨긴다'는 걸 알 수 없다
+                return '<span onclick="window.plToggleGroup(\'' + g.k + '\')" title="' + _esc(window._currentLang === 'en' ? ('Show/hide the ' + g.en + ' columns') : (g.ko + ' 열 보이기/숨기기')) + '" style="' + window._uiPillStyle(on)
                      + ' display:inline-block; user-select:none;">'
                      + _esc(window._currentLang === 'en' ? g.en : g.ko) + '</span>';
             }).join('');
