@@ -1567,6 +1567,10 @@ tr.bm-selected > td:last-child { border-right:2px solid #ffc107 !important; }
     border: 1px solid #a3d9e0; border-radius: 6px; box-sizing: border-box; min-height: 50px;
 }
 .concept-header-box h2 { margin: 0; font-size: 15px; display: flex; align-items: center; color: #00707d; }
+/* 📏 [2026-11-30 사용자 요청 "공간 확보해서 캘린더 1줄로"] 페이지 제목은 접히지 않는다 — 폭이 모자라면 다른 칸보다 제목이 먼저
+   줄어 '캘린더' 가 두 줄로 깨졌다(헤더 1,150px 아래). 제목을 고정하면 넘침을 공용 찾기(js/22b fit)가 알아채
+   🔍 '검색' 글자를 접어 자리를 낸다 */
+.concept-header-box h2 { white-space: nowrap; flex-shrink: 0; }
 .concept-header-box .btn-group { margin-left: auto; display: flex; gap: 6px; }
 /* 🎨 [2026-11-30] 페이지 제목 아이콘 = Tabler 선 아이콘(js/23 _pageTitleHtml) — 글자보다 조금 크게, 글자 색을 따라간다 */
 .page-title-ico { font-size: 1.15em; line-height: 1; vertical-align: -0.12em; margin-right: 1px; }

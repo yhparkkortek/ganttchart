@@ -719,6 +719,7 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
   - ⚠️ **헤더 자리가 모자라면 글자만 접는다**(`.hdr-find-tight`, js/22b `fit`) — 캘린더 헤더는 1366px 에서 글자 없이도 여유 1px 뿐이라
     글자를 늘 두면 날짜 이동 버튼과 겹쳤다(실측). 판정: 글자를 편 채 헤더나 그 바로 아래 칸이 넘치면(scrollWidth>clientWidth) 접는다, 헤더 폭이 바뀔 때만 다시 잰다(ResizeObserver).
     실측: 1600·1366px 에서 12페이지 중 접힌 곳은 1366 캘린더 하나. 1280px 의 캘린더 겹침·Daily 두 줄은 **글자 전에도 같았다**(1366 이상 보장 규칙 그대로).
+  - 📏 **(2026-11-30) 페이지 제목(`.concept-header-box h2`)은 접히지 않는다**(`nowrap`·`flex-shrink:0`) — 헤더 1,150px 아래에서 다른 칸보다 제목이 먼저 줄어 '캘린더' 가 두 줄로 깨졌다. 제목을 고정하면 넘침을 위 `fit` 이 알아채 '검색' 글자를 먼저 접는다. 점검 `tests/hdr-layout.html` 이 이제 1180 폭과 제목 두 줄(`제목:`)도 본다
   - 🌐 언어를 바꾸면 글자도 바꾼다(`_applyLang` 을 감싼다) + 헤더를 다시 그리는 페이지(Document)가 들고 있던 위젯을 다시 붙일 때도(`_hdrFindMount`).
   - 📒📇 **(2026-11-30) 프로젝트 목록·주소록도 같은 위젯** — 헤더에 박혀 있던 검색칸(31px·둥글기 16)·AND/OR·개수(·프로젝트 목록 [🔍 지금 검색])를 지우고
     `🔍 검색` 버튼으로(js/55·js/22f 가 붙인다). 입력칸·개수 id(`pl-search`/`pl-count`, `addr-search-input`/`addr-search-count`)는 그대로라

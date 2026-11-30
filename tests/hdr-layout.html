@@ -8,7 +8,7 @@
 <pre id="out">running…</pre>
 <script>
 var TABS = ['summary','briefspec','mctable','bom','elecparts','document','jira','calendar','weekly','psummary','daily','alarm','projectlist','address','gantt'];
-var WIDTHS = [1280, 1366, 1920], out = [], f = document.getElementById('f');
+var WIDTHS = [1180, 1280, 1366, 1920], out = [], f = document.getElementById('f');
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 async function runWidth(w) {
   f.style.width = w + 'px';
@@ -37,6 +37,8 @@ async function runWidth(w) {
       var r = b.getBoundingClientRect(); return r.width > 0 && r.height > 34 && !b.closest('.hdr-find-pop');
     }).map(function (b) { return (b.id || b.textContent.trim().slice(0, 8)) + ':' + Math.round(b.getBoundingClientRect().height); });
     var finds = hdr.querySelectorAll('.hdr-find').length;
+    // 제목이 두 줄로 접혔나(2026-11-30 — 캘린더 제목이 1,150px 아래에서 '캘린/더' 로 깨졌다)
+    var h2 = hdr.querySelector('h2'); if (h2 && h2.getBoundingClientRect().height > 24) tall.push('제목:' + Math.round(h2.getBoundingClientRect().height));
     var hr = hdr.getBoundingClientRect();
     out.push(w + ' ' + t + ' 넘침=' + over + 'px 높이=' + Math.round(hr.height) + ' 🔍=' + finds + (tall.length ? ' 두줄=' + tall.join(',') : ''));
   }
