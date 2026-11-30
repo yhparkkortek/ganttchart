@@ -44,7 +44,73 @@ window.TaskInbox = {
         if (r.mailRaw && r.mailRaw.bodyFetchedAt && !(it.mailRaw && it.mailRaw.bodyFetchedAt)) { it.mailRaw = r.mailRaw; ch = true; }
         return ch;
     },
+    // 🗄️ [2026-11-30 사용자 결정 "업무 보관함도 NAS 본체로"] NAS 모드에선 보관함의 본체가 **이 탭의 메모리 + NAS 파일**
+    //    (TaskInbox_<계정>.json)이다. 브라우저 저장 공간(5MB, 실측 574KB 를 이 키가 차지)엔 통째 사본을 안 둔다.
+    //    · load()/save() 계약은 그대로 — 예전에도 load() 는 문자열을 매번 새로 풀었으므로, 메모리에 **문자열**로 들고
+    //      매번 풀어 준다(호출부가 받은 배열을 고치고 save 하는 방식이 그대로 돈다).
+    //    · 잃지 않게: NAS 에 올리기 전 바뀐 카드만 작은 일지(JOURNAL_KEY)에 남긴다 — 창이 닫혀도 다음에 열 때 되살린다.
+    //    · NAS 를 한 번 읽기 전엔 올리지 않는다(빈 목록이 NAS 를 덮지 않게) · 메일 자동수집도 그때까지 기다린다(js/15b).
+    //    · 같은 브라우저의 다른 탭과는 BroadcastChannel 로 나눈다(예전엔 localStorage 를 같이 봤다).
+    //    Drive 모드(비상 탈출구)는 예전 그대로 localStorage 가 본체다.
+    JOURNAL_KEY: 'gantt_task_inbox_unsynced',
+    _memJson: null,
+    _syncedSig: null,
+    _loadedOk: false,
+    _nasBody: function() { try { return !!(window._storageMode && window._storageMode() === 'nas'); } catch (e) { return false; } },
+    isReady: function() { return !this._nasBody() || this._loadedOk; },
+    _memInit: function() {
+        if (this._memJson !== null) return;
+        let base = [], jr = [];
+        try { base = JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch (e) { base = []; }   // 옛 사본(한 번 옮겨 담는다)
+        try { jr = JSON.parse(localStorage.getItem(this.JOURNAL_KEY) || '[]'); } catch (e) { jr = []; }
+        if (!Array.isArray(base)) base = [];
+        if (Array.isArray(jr) && jr.length) {
+            const by = {}; base.forEach(function(x) { if (x && x.uid) by[x.uid] = x; });
+            jr.forEach(function(x) { if (x && x.uid) { if (!by[x.uid]) base.push(x); by[x.uid] = x; } });
+            base = base.map(function(x) { return (x && x.uid && by[x.uid]) || x; });
+            base.sort(function(a, b) { return String((b && b.addedAt) || '').localeCompare(String((a && a.addedAt) || '')); });
+        }
+        this._memJson = JSON.stringify(base);
+    },
+    /** 올린 목록을 기준으로 "아직 안 올린 카드" 일지를 다시 쓴다(바뀐 카드만 — 보통 몇 KB) */
+    _writeJournal: function(parts, list) {
+        const sig = this._syncedSig || {};
+        const ch = [];
+        for (let i = 0; i < list.length; i++) { const it = list[i]; if (it && it.uid && sig[it.uid] !== parts[i]) ch.push(parts[i]); }
+        try {
+            if (ch.length) localStorage.setItem(this.JOURNAL_KEY, '[' + ch.join(',') + ']');
+            else localStorage.removeItem(this.JOURNAL_KEY);
+        } catch (e) { console.warn('[업무 보관함] 올리기 전 일지 저장 실패(메모리·NAS 에는 있음):', e.message); }
+    },
+    _setSynced: function(list) {
+        const sig = {};
+        (list || []).forEach(function(it) { if (it && it.uid) sig[it.uid] = JSON.stringify(it); });
+        this._syncedSig = sig;
+    },
+    _bc: null,
+    _bcInit: function() {
+        if (this._bc || typeof BroadcastChannel === 'undefined') return;
+        const self = this;
+        try {
+            this._bc = new BroadcastChannel('gantt_task_inbox');
+            this._bc.onmessage = function(ev) {
+                const d = ev && ev.data;
+                if (!d || typeof d.json !== 'string' || !self._nasBody()) return;
+                self._memJson = d.json;
+                if (d.loadedOk) self._loadedOk = true;
+                window._msInboxMailIx = null;
+                try { if (window.updateInboxBadge) window.updateInboxBadge(); } catch (e) { /* 화면 없음 */ }
+                const ov = document.getElementById('task-inbox-overlay');
+                if (ov && ov.style.display === 'flex' && window.renderTaskInbox) window.renderTaskInbox();
+            };
+        } catch (e) { this._bc = null; }
+    },
     load: function() {
+        if (this._nasBody()) {
+            this._memInit();
+            this._bcInit();
+            try { return JSON.parse(this._memJson || '[]'); } catch (e) { return []; }
+        }
         try { return JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch(e) { return []; }
     },
     // 🐛 [2026-09-07 버그수정] "Setting the value of 'gantt_task_inbox' exceeded the quota" —
@@ -55,6 +121,14 @@ window.TaskInbox = {
     //    포함)이 연쇄로 실패해 화면엔 브라우저 원문 에러만 노출됐다 — 자동 경량화 후 재시도하도록 방어.
     save: function(list, skipSync) {
         try { list = this._compactDone(list); } catch (eC) { console.warn('[업무 보관함] 처리 끝난 카드 정리 실패(그대로 저장):', eC.message); }
+        if (this._nasBody()) {
+            this._memInit();
+            const parts = (list || []).map(function(it) { return JSON.stringify(it); });
+            this._memJson = '[' + parts.join(',') + ']';
+            this._writeJournal(parts, list || []);
+            this._bcInit();
+            if (this._bc) { try { this._bc.postMessage({ json: this._memJson, loadedOk: this._loadedOk }); } catch (e) { /* 다른 탭 없음 */ } }
+        } else
         try {
             localStorage.setItem(this.KEY, JSON.stringify(list));
         } catch (e) {
@@ -355,6 +429,8 @@ window.TaskInbox = {
     syncToDrive: async function() {
         const fname = this._fileName(); const token = this._token();
         if (!fname || !token) return 'skipped'; // 비로그인: localStorage 단독 동작
+        // 🗄️ NAS 본체: NAS 를 한 번도 못 읽었으면 올리지 않는다(이 탭의 빈·일부 목록이 NAS 원본을 덮는다) — 대신 다시 읽어 본다
+        if (this._nasBody() && !this._loadedOk) { if (!this._loadInflight) this.loadFromDrive(); return 'skipped'; }
         try {
             const folderId = await window.getOrCreateTaskInboxFolder(token);
             if (this._driveFileName !== fname) { this._driveFileId = null; this._driveFileName = fname; }
@@ -408,9 +484,17 @@ window.TaskInbox = {
             if (!this._driveFileId) metadata.parents = [folderId];
             const body = "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify({ inbox: this.load(), deleted: this.loadTombs(), savedAt: new Date().toISOString() }) + "\r\n--" + boundary + "--";
             const url = 'https://www.googleapis.com/upload/drive/v3/files' + (this._driveFileId ? '/' + this._driveFileId : '') + '?uploadType=multipart&supportsAllDrives=true';
+            const _upList = this._nasBody() ? JSON.parse(this._memJson || '[]') : null;
             const resp = await fetch(url, { method: this._driveFileId ? 'PATCH' : 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary="' + boundary + '"' }, body: body });
             const file = await resp.json();
             if (resp.ok && file && file.id) this._driveFileId = file.id;
+            if (resp.ok && _upList) {
+                // 올린 것이 이제 기준 — 그 사이 바뀐 카드만 일지에 남는다. 옛 통째 사본은 이제 필요 없다.
+                this._setSynced(_upList);
+                const cur = this.load();
+                this._writeJournal(cur.map(function(it) { return JSON.stringify(it); }), cur);
+                try { localStorage.removeItem(this.KEY); } catch (e) { /* 무시 */ }
+            }
             return resp.ok ? 'ok' : 'failed';
         } catch (e) { console.warn('보관함 드라이브 동기화 실패(로컬에는 저장됨):', e); return 'failed'; }
     },
@@ -424,6 +508,12 @@ window.TaskInbox = {
         return await this.syncToDrive();
     },
     loadFromDrive: async function() {
+        if (this._loadInflight) return this._loadInflight;
+        const self0 = this;
+        this._loadInflight = this._loadFromDriveInner().finally(function() { self0._loadInflight = null; });
+        return this._loadInflight;
+    },
+    _loadFromDriveInner: async function() {
         const fname = this._fileName(); const token = this._token();
         if (!fname || !token) return;
         try {
@@ -431,11 +521,12 @@ window.TaskInbox = {
             this._driveFileName = fname;
             this._driveFileId = await window._findOrMigrateFile(token, fname, folderId);
             await this._mergeLegacyFiles(token, folderId);
-            if (!this._driveFileId) { this.scheduleDriveSync(); return; } // 첫 사용: 로컬 내용을 드라이브로 업로드
+            if (!this._driveFileId) { this._loadedOk = true; this.scheduleDriveSync(); return; } // 첫 사용: 로컬 내용을 드라이브로 업로드
             const resp = await fetch('https://www.googleapis.com/drive/v3/files/' + this._driveFileId + '?alt=media&supportsAllDrives=true', { headers: { 'Authorization': 'Bearer ' + token } });
             if (!resp.ok) return;
             const data = await resp.json();
             const remote = (data && data.inbox) || [];
+            if (this._nasBody()) this._setSynced(remote);   // NAS 에 이미 있는 카드는 일지에 안 남긴다
             // ⭐ [2026-09-23] 삭제 묘비 — 로컬+원격 묘비를 합쳐 저장하고, 그 uid는 양쪽 어디에 있든 지운다.
             //    이게 없으면 병합이 삭제를 표현하지 못해 다른 기기에 남은 항목이 계속 되살아난다.
             const tombSet = this._mergeTombs((data && data.deleted) || []);
@@ -447,7 +538,10 @@ window.TaskInbox = {
             const merged = Object.keys(byUid)
                 .filter(function(k) { return !tombSet[k]; }) // ⭐ 지운 건은 다시 살리지 않는다
                 .map(function(k) { return byUid[k]; }).sort(function(a, b) { return (b.addedAt || '').localeCompare(a.addedAt || ''); });
+            this._loadedOk = true;
             this.save(merged, true);
+            // NAS 를 못 읽은 사이 같은 메일로 따로 생긴 대기 카드가 있으면 하나로(같은 열쇠·같은 출처)
+            if (this._nasBody()) { try { this.dedupePending(); } catch (e) { /* 다음에 */ } }
             this.scheduleDriveSync();
             const ov = document.getElementById('task-inbox-overlay');
             if (window.renderTaskInbox && ov && ov.style.display === 'flex') window.renderTaskInbox();

@@ -52,7 +52,8 @@
             gw_not_ready:  ['그룹웨어 창이 꺼져 있거나 로그인 안 됨', 'groupware window closed or signed out'],
             gw_login:      ['그룹웨어 자동 로그인 실패(잠금 방지로 다시 시도 안 함 — 🔑에서 직접 로그인)', 'groupware auto sign-in failed (no retry — sign in via 🔑)'],
             no_candidates: ['후보 프로젝트 목록을 못 읽음', 'could not load candidate projects'],
-            no_router:     ['판정기 준비 안 됨', 'router not ready']
+            no_router:     ['판정기 준비 안 됨', 'router not ready'],
+            inbox_loading: ['업무 보관함을 NAS 에서 아직 불러오는 중', 'Task Inbox still loading from NAS']
         },
         // 양식 이름에 이 말이 있으면 가져오지 않는다 — 프로젝트와 무관한 개인 근무·인사 결재
         //  (2026-11-24 사용자 지적 "연장근로·근무계획은 왜 배치되나" → 근무시간 계열 추가)
@@ -452,6 +453,8 @@
         if (off()) { res.skipped = 'off'; return res; }
         if (_busy) { res.skipped = 'busy'; return res; }
         if (!window.TaskInbox || typeof window.mailRouteJudge !== 'function') { res.skipped = 'no_router'; return res; }
+        // 🗄️ [2026-11-30] 보관함 본체가 NAS — 불러오기 전엔 이미 있는 카드를 몰라 같은 결재를 또 넣는다
+        if (window.TaskInbox.isReady && !window.TaskInbox.isReady()) { res.skipped = 'inbox_loading'; return res; }
         _busy = true;
         if (window.renderTaskInbox && document.getElementById('task-inbox-overlay') && document.getElementById('task-inbox-overlay').style.display === 'flex') window.renderTaskInbox();
         try {

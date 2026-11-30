@@ -82,6 +82,8 @@ window._msUnmatchedToInbox = function() {
     const P = window.MS_UNMATCHED_TO_INBOX;
     if (!P.enabled || localStorage.getItem(P.offKey) === '1') return 0;
     if (!window.TaskInbox || !Array.isArray(window._msResults)) return 0;
+    // 🗄️ 보관함을 NAS 에서 불러오기 전이면 중복 검사가 비어 있다 — 조금 뒤에 다시
+    if (window.TaskInbox.isReady && !window.TaskInbox.isReady()) { setTimeout(function() { try { window._msUnmatchedToInbox(); } catch (e) { /* 다음 저장 때 */ } }, 10000); return 0; }
     const rows = window._msResults.filter(function(r) { return r && !r.project && !r.registered && r.task; });
     if (!rows.length) return 0;
     const _en = window._currentLang === 'en';
@@ -1548,6 +1550,11 @@ window._autoMailFetchTick = async function() {
     //    하려던 mail_mode를 실제로 완전히 존중하도록 통일).
     if (window.isMailAutoProcessEnabled && !window.isMailAutoProcessEnabled()) {
         return _skip('메일 자동배치가 꺼져 있음(🔴 OFF)', 'mail_mode=' + (localStorage.getItem('mail_mode') || '(기본 full)'));
+    }
+    // 🗄️ [2026-11-30] 보관함 본체가 NAS 로 옮겨져, 불러오기 전엔 이 탭의 보관함이 비어 있다 — 그때 수집하면
+    //    "이미 보관함에 있는 메일"을 몰라 같은 카드를 또 만든다. 불러올 때까지(보통 몇 초) 기다린다.
+    if (window.TaskInbox && window.TaskInbox.isReady && !window.TaskInbox.isReady()) {
+        return _skip('업무 보관함을 NAS 에서 아직 불러오는 중');
     }
     window._msAutoTickRunning = true;
     try {
