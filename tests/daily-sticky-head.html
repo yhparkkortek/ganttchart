@@ -30,11 +30,24 @@ f.onload = async function () {
     W.dailyLoad = async function (ds) { return mk(ds); };
     W.dailyLoadDay = async function (ds) { var x = mk(ds); x.items = x.items.concat(x.items.map(function (it, i) { return { name: it.name + ' 추가' + i, note: 'n' }; })).concat(x.items.map(function (it, i) { return { name: it.name + ' 더' + i, note: 'n' }; })); x.items = x.items.concat(x.items, x.items, x.items).map(function (it, i) { return { name: it.name + ' #' + i, note: it.note }; }); return [x]; };
     W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
-    var check = async function (label) {
+    var check = async function (label, split) {
       var pg = D.getElementById('daily-report-page');
-      chk(pg.scrollHeight > pg.clientHeight + 200, '(준비) ' + label + ' — 스크롤할 만큼 길다 ' + pg.scrollHeight + '/' + pg.clientHeight);
+      if (!split) chk(pg.scrollHeight > pg.clientHeight + 200, '(준비) ' + label + ' — 스크롤할 만큼 길다 ' + pg.scrollHeight + '/' + pg.clientHeight);
       pg.scrollTop = Math.min(pg.scrollHeight, 900); await sleep(250);
       var th = D.querySelector('#daily-day-tbl thead th:nth-child(3)');
+      if (split) {   // 월 보기: 위는 고정, 아래 표 상자만 스크롤 — 그 상자 위 가장자리에 머리글이 붙는지 본다
+        var box = D.getElementById('daily-day-tbl'), grid = D.getElementById('daily-month-grid') || pg.firstElementChild;
+        pg.scrollTop = 0; await sleep(100);
+        var g0 = grid.getBoundingClientRect().top;
+        chk(W.getComputedStyle(pg).overflowY === 'hidden' && box.scrollHeight > box.clientHeight + 200, label + ' — 페이지는 안 움직이고 아래 표 상자가 스크롤한다');
+        box.scrollTop = 900; await sleep(250);
+        chk(Math.abs(grid.getBoundingClientRect().top - g0) < 1, label + ' — 표를 내려도 위(V 격자)는 그 자리');
+        var br = box.getBoundingClientRect(), tr2 = th.getBoundingClientRect();
+        chk(Math.abs(tr2.top - br.top) <= 1.5, label + ' — 머리글이 표 상자 위 가장자리에 붙는다 ' + Math.round(tr2.top) + ' vs ' + Math.round(br.top));
+        var pr2 = D.elementFromPoint(tr2.left + 10, br.top + 4);
+        chk(!!pr2 && !!pr2.closest('thead'), label + ' — 머리글 위로 지나가는 줄이 안 비친다 — ' + (pr2 ? pr2.tagName : 'null'));
+        return;
+      }
       var pr = pg.getBoundingClientRect(), tr = th.getBoundingClientRect();
       var inner = pr.top + parseFloat(W.getComputedStyle(pg).borderTopWidth);
       chk(Math.abs(tr.top - inner) <= 1.5, label + ' — 머리글이 스크롤 상자 위 가장자리에 붙는다(틈 없음) ' + Math.round(tr.top) + ' vs ' + Math.round(inner));
@@ -44,10 +57,11 @@ f.onload = async function () {
     W._dailyView = 'month'; W._dailyMonthGridOpen = false; W._dailyTabDate = '2026-11-15';
     W.switchTab('daily'); await sleep(600);
     await W.dailyRenderTab(); await sleep(600);
-    await check('월 보기');
+    W._dailyMonthGridOpen = true; await W.dailyRenderTab(); await sleep(500);
+    await check('월 보기', true);
     W._dailyView = 'day'; W._dailyTabDate = '2026-11-27';
     await W.dailyRenderTab(); await sleep(500);
-    await check('하루 보기');
+    await check('하루 보기', true);
     D.getElementById('daily-report-page').scrollTop = 0;
     delete W._dailyMonthGridOpen;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }

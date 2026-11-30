@@ -3965,6 +3965,7 @@
         var date = window._dailyTabDate || ymd();
         var lbl = document.getElementById('daily-day-label');
         var monthView = window._dailyView === 'month';
+        box.classList.add('daily-split');   // 📌 하루·월 보기 모두: 위(필터·건수·V 격자) 고정, 아래 표만 스크롤(styles.css)
         // ◀ ▶ 라벨 — 월 보기에선 이전달·다음달(HTML 에 data-i18n 을 달지 않았다: i18n 맵이 HTML 라벨을 덮어쓴다. 언어를 바꾸면 이 탭이 다시 그려져 여기서 맞춘다)
         var pb = document.getElementById('daily-prev-btn'), nb = document.getElementById('daily-next-btn');
         if (pb) pb.textContent = monthView ? '◀ ' + T('이전달', 'Prev Month') : '◀ ' + T('이전날', 'Prev Day');
