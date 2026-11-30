@@ -187,6 +187,7 @@ window._modalBtnPaint = function(btn) {
         })();
     if (!tn) return;
     const m = tn.nodeValue.match(window._modalHdrEmojiRe); if (!m) return;
+    if (window.ICON_TINT && window.ICON_TINT[m[1]]) return;   // 색이 뜻인 점 — 색·토글을 아는 전체 칠하기(_icoPaintAll)에 맡긴다
     const ti = window.MODAL_HDR_ICONS[m[1]]; if (!ti) return;
     const rest = tn.nodeValue.slice(m[0].length);
     tn.nodeValue = rest;
@@ -213,7 +214,7 @@ window._ddTextPaint = function(root) {
     let n;
     while ((n = w.nextNode())) {
         const m = n.nodeValue.match(window._modalHdrEmojiRe);
-        if (m && window.MODAL_HDR_ICONS[m[1]]) hits.push([n, m]);
+        if (m && window.MODAL_HDR_ICONS[m[1]] && !(window.ICON_TINT && window.ICON_TINT[m[1]])) hits.push([n, m]);
     }
     hits.forEach(function(h) {
         const tn = h[0], m = h[1], ti = window.MODAL_HDR_ICONS[m[1]];
@@ -276,7 +277,7 @@ window._cellIcoPaint = function(td) {
     let n;
     while ((n = w.nextNode())) {
         const m = n.nodeValue.match(window._modalHdrEmojiRe);
-        if (m && window.MODAL_HDR_ICONS[m[1]]) hits.push([n, m]);
+        if (m && window.MODAL_HDR_ICONS[m[1]] && !(window.ICON_TINT && window.ICON_TINT[m[1]])) hits.push([n, m]);
     }
     hits.forEach(function(h) {
         const tn = h[0], m = h[1];
@@ -1850,6 +1851,8 @@ Object.assign(window.MODAL_HDR_ICONS, {
 });
 window.ICON_TINT = { '🟢': '#2f9e44', '🔴': '#e03131', '🔵': '#1971c2', '🟡': '#f59f00', '🟠': '#f76707', '🟣': '#7048e8',
     '⚪': '#adb5bd', '🟩': '#2f9e44', '🟨': '#f59f00' };
+window.TOGGLE_ICONS = { '🟢': 'toggle-right', '🔴': 'toggle-left', '⚪': 'toggle-left' };
+window.TOGGLE_WORDS = /\b(ON|OFF|On|Off)\b|켜짐|꺼짐|켜져|꺼져|사용 ?중|사용 ?안 ?함/;
 window.ICON_SKIP_SELECTOR = 'input, textarea, select, option, script, style, pre, code, svg, canvas, '
     + '[contenteditable="true"], [data-no-ico], #app-topbar, .topbar-popup';
 window._icoAllRe = /(\p{Extended_Pictographic})[️‍\p{Extended_Pictographic}]*/gu;
@@ -1872,8 +1875,11 @@ window._icoPaintAll = function(root) {
         const re = window._icoAllRe; re.lastIndex = 0;
         let m, last = 0, frag = null;
         while ((m = re.exec(s))) {
-            const ti = map[m[1]];
+            let ti = map[m[1]];
             if (!ti) continue;
+            // 🔀 토글 스위치 — 색 점 뒤에 켜짐/꺼짐 글이 오면 점 대신 스위치(켜짐 초록 toggle-right · 꺼짐 빨강 toggle-left). 낱말은 TOGGLE_WORDS(데이터)
+            const sw = window.TOGGLE_ICONS && window.TOGGLE_ICONS[m[1]];
+            if (sw && window.TOGGLE_WORDS.test(s.slice(m.index + m[0].length, m.index + m[0].length + 40))) ti = sw;
             if (!frag) frag = document.createDocumentFragment();
             if (m.index > last) frag.appendChild(document.createTextNode(s.slice(last, m.index)));
             const ic = document.createElement('i');
