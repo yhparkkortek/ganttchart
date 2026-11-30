@@ -923,7 +923,7 @@
             + '<span style="flex:1;"></span>'
             + '<button onclick="document.getElementById(\'jira-search-modal\').style.display=\'none\'"'
             + ' style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); color:var(--modal-icon-text);'
-            + ' border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+            + ' border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;" title="' + T('닫기', 'Close') + '">✕</button></div>'
             + '<div style="flex:0 0 auto; padding:12px 14px 6px;">'
             + '<div style="font-size:11px; color:#888; margin-bottom:6px;">' + T('지금 연결된 프로젝트와 상관없이 JIRA 전체에서 찾습니다 — 예: 노이즈, 번들림, 외관불량, 신뢰성 · 이슈 키(예: GABJO-2)를 넣으면 그 이슈와 비슷한 이슈를 찾습니다', 'Searches across all of JIRA, not just the linked project — e.g. noise, warping, cosmetic defect, reliability · enter an issue key (e.g. GABJO-2) to find issues similar to it') + '</div>'
             + '<div style="display:flex; gap:6px;">'
@@ -1351,7 +1351,7 @@
                 + '<span style="flex:1;"></span>'
                 + '<button onclick="document.getElementById(\'jira-link-modal\').style.display=\'none\'"'
                 + ' style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); color:var(--modal-icon-text);'
-                + ' border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+                + ' border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;" title="' + T('닫기', 'Close') + '">✕</button></div>'
                 + '<div style="padding:14px 16px; flex:1; min-height:0; overflow-y:auto; font-size:12px;">'
                 + '<div style="margin-bottom:10px; color:#777; line-height:1.5;">'
                 + T('지금 모델(위 배지)과 연결할 JIRA 이슈를 네 가지 방법으로 모읍니다 — 모델마다 따로 저장됩니다. 📁 프로젝트만 탭을 열 때 자동으로 조회되고, 나머지(🔗🔍📧)는 표 아래 "🔍 더 찾기" 버튼을 눌러야 돕니다(다른 모델 이슈가 섞이는 걸 막기 위한 안전장치).', 'Collects linked JIRA issues for the current model (badge above) four ways — saved separately per model. Only 📁 project auto-runs when the tab opens; the rest (🔗🔍📧) need the "🔍 Search these too" button below the table (a safeguard against pulling in another model\'s issues).')
@@ -1822,7 +1822,7 @@
             + '<span style="flex:1;"></span>'
             + '<button onclick="document.getElementById(\'jira-issue-modal\').style.display=\'none\'"'
             + ' style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); color:var(--modal-icon-text);'
-            + ' border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+            + ' border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;" title="' + T('닫기', 'Close') + '">✕</button></div>'
             + '<div id="jira-issue-body" style="padding:14px 16px; flex:1; min-height:0; overflow-y:auto; font-size:12px;">'
             + '<div style="text-align:center; color:#999; padding:30px;">' + T('불러오는 중...', 'Loading...') + '</div>'
             + '</div></div>';
@@ -2223,7 +2223,7 @@
                 + '<span style="flex:1;"></span>'
                 + '<button onclick="document.getElementById(\'jira-create-modal\').style.display=\'none\'"'
                 + ' style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); color:var(--modal-icon-text);'
-                + ' border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+                + ' border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;" title="' + T('닫기', 'Close') + '">✕</button></div>'
                 + '<div id="jira-create-body" style="padding:14px 16px; flex:1; min-height:0; overflow-y:auto; font-size:12px;"></div>'
                 + '</div>';
             document.body.appendChild(wrap);
