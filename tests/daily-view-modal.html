@@ -25,7 +25,8 @@ f.onload = async function () {
       { key: 'me1', name: '나본인', date: DATE, dayType: 'work', savedAt: '2026-11-27T09:00:00Z',
         items: [{ name: '내 업무 A', project: 'P_X.json', cat: 'HW', note: '내가 한 일', next: '', issue: '' }], files: [] },
       { key: 'other1', name: '남동료', date: DATE, dayType: 'work', savedAt: '2026-11-27T10:00:00Z',
-        items: [{ name: '남의 업무 B', project: 'P_Y.json', cat: 'ME', note: '동료가 한 일', next: '내일 할 일', issue: '막힌 일 하나' }],
+        items: [{ name: '남의 업무 B', project: 'P_Y.json', cat: 'ME', core: '메일 핵심내용', note: '동료가 한 일', next: '내일 할 일', issue: '막힌 일 하나',
+                  start: new Date(2026, 10, 27).getTime(), end: new Date(2026, 10, 28).getTime(), status: '완료' }],
         files: [{ rel: 'App_Config/DailyReport/2026_11/files/x.png', name: 'x.png', task: '남의 업무 B' }] }
     ];
     var roster = [{ key: 'me1', name: '나본인', active: true }, { key: 'other1', name: '남동료', active: true }, { key: 'none1', name: '안쓴이', active: true }];
@@ -51,9 +52,13 @@ f.onload = async function () {
     chk(!!vb && /동료가 한 일/.test(vb.textContent) && /내일 할 일/.test(vb.textContent) && /막힌 일 하나/.test(vb.textContent), '그 사람의 오늘 한 일·해야 할 일·막힌 일이 보인다');
     chk(!!vb && vb.querySelectorAll('input, textarea, select').length === 0, '열람 창엔 입력칸이 하나도 없다');
     // 📋 [2026-11-30 "열람 정보 표시의 통일성"] 후보 표(간트에서 불러오기)와 같은 엔진·같은 열·같은 칸 모양
-    var heads = [].slice.call(vb.querySelectorAll('#daily-view-tbl th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
-    chk(['구분', '프로젝트', '업무', '내용', '첨부'].every(function (h) { return heads.indexOf(h) !== -1; }), '열은 후보 표와 같은 구분·프로젝트·업무·내용(+첨부) — ' + heads.join('|'));
     var trow = vb.querySelector('#daily-view-tbl tbody tr');
+    var heads = [].slice.call(vb.querySelectorAll('#daily-view-tbl th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
+    chk(['구분', '프로젝트', '업무', '내용', '기간', '현황', '첨부'].every(function (h) { return heads.indexOf(h) !== -1; }), '열은 후보 표와 같은 구분·프로젝트·업무·내용·기간·현황(+첨부) — ' + heads.join('|'));
+    chk(/11\/27~11\/28/.test(trow.textContent), '기간이 후보 표처럼 M/D~M/D — ' + trow.textContent.slice(0, 120));
+    var chipEl = trow.querySelector('.gantt-status-chip');
+    chk(!!chipEl && chipEl.textContent === W._ganttStatusLabel('완료'), '현황은 간트와 같은 이름의 칩(읽기 전용) — ' + (chipEl && chipEl.textContent));
+    chk(/메일 핵심내용/.test(trow.textContent), '내용에 담을 때 적어 둔 메일 핵심내용도 보인다');
     chk(!!trow && /ME/.test(trow.textContent) && /P_Y/.test(trow.textContent), '구분 배지·프로젝트 칸이 보인다');
     var todo = [].slice.call(vb.querySelectorAll('#daily-view-tbl div')).filter(function (x) { return /^To do: 내일 할 일/.test(x.textContent); })[0];
     var iss = [].slice.call(vb.querySelectorAll('#daily-view-tbl div')).filter(function (x) { return !x.querySelector('div') && /막힌 일 하나/.test(x.textContent); })[0];   // 가장 안쪽 div — ⚠️ 글자는 공용 아이콘 치환(js/19)으로 선 아이콘이 될 수 있어 글자로 안 본다

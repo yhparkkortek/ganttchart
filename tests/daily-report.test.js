@@ -99,6 +99,8 @@ new Function('window', 'document', 'localStorage',
 // ── 진짜 js/80(간트 행 조작 — 붉은 바·현황·삭제, 2026-11-26)과 js/81(같은 메일 묶기·비슷한 업무) — js/59 가 후보 표를 그릴 때 쓴다 ──
 ['80-report-row-ops.js', '81-fact-dup.js'].forEach((f) => new Function('window', 'document', 'localStorage',
     fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'))(win, global.document, global.localStorage));
+// 화면 모양 헬퍼(js/04a)는 브라우저에서만 로드된다 — 여기선 빈 모양으로(동작은 안 바뀐다). js/59 가 감싸지 않고 부르는 것만.
+['_uiInputStyle', '_uiBtnStyle', '_uiBadgeStyle'].forEach((k) => { if (!win[k]) win[k] = () => ''; });
 // ── 진짜 js/59 로드 ─────────────────────────────────────────────────────────
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', '59-daily-report.js'), 'utf8');
 new Function('window', 'document', 'localStorage', src)(win, global.document, global.localStorage);

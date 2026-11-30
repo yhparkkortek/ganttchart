@@ -1725,6 +1725,11 @@
         var it = { name: c.name, project: c.project, cat: c.cat || '',
                    note: c.todo || '', fromMail: !!c.isMail, rowIdx: c.idx,
                    mailRaw: c.mailRaw || null };
+        // 📋 [2026-11-30 "열람용도 동일하게"] 후보 표의 내용·기간·현황을 같이 적어 둔다(열람 창이 같은 칸을 보인다)
+        if (c.core) it.core = c.core;
+        if (c.start) it.start = c.start;
+        if (c.end) it.end = c.end;
+        if (c.status) it.status = c.status;
         // 🔗 같은 메일 묶음의 대표를 담으면 **한 건**으로 담고, 같이 묶여 있던 다른 프로젝트는 적어 둔다(그 프로젝트 후보도 이미 담긴 것으로 친다)
         var also = c._g ? c._g.projects.filter(function (p) { return p !== String(c.project || '').trim(); }) : [];
         if (also.length) it.alsoProjects = also;
@@ -1992,12 +1997,25 @@
     //    (js/79 `_ft` — 구분 배지 · 프로젝트(📂=열린 프로젝트) · 업무 굵은 파랑 + 📧 · 내용 = 한 일 검정 / To do 파랑 / ⚠️ 막힌 일 빨강 + 첨부).
     //    정렬·열 필터도 같이 딸려 온다. 상태는 표 id 'daily-view' 에 모이고 창을 열 때마다 비운다.
     var _viewDoc = null;
+    function liveRowOf(it) {
+        var gd = window.globalData || [], ci = window.colIdx || {};
+        var row = null;
+        if (it.rowIdx != null && gd[it.rowIdx] && rowName(gd[it.rowIdx]) === it.name) row = gd[it.rowIdx];
+        if (!row) for (var i = 1; i < gd.length; i++) { if (gd[i] && rowName(gd[i]) === it.name) { row = gd[i]; break; } }
+        if (!row) return null;
+        var s = row._calcStartTs || 0, e = row._calcPlanTs || 0;
+        return { start: s, end: e, status: (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '') : '' };
+    }
     function viewTableHtml(d) {
         var openName = projName();
         var rows = (d.items || []).filter(function (it) { return it && it.name; }).map(function (it) {
-            return { cat: it.cat || '', project: String(it.project || '').replace(/\.json$/i, '').trim(), name: it.name,
-                     mailRaw: it.mailRaw || null, note: String(it.note || '').trim(), next: String(it.next || '').trim(),
-                     issue: String(it.issue || '').trim(), files: filesOf(d, it.name) };
+            var pj = String(it.project || '').replace(/\.json$/i, '').trim();
+            var live = (pj && pj === openName) ? liveRowOf(it) : null;   // 지금 열린 프로젝트면 간트의 지금 값
+            return { cat: it.cat || '', project: pj, name: it.name,
+                     mailRaw: it.mailRaw || null, core: String(it.core || '').trim(), note: String(it.note || '').trim(), next: String(it.next || '').trim(),
+                     issue: String(it.issue || '').trim(), files: filesOf(d, it.name),
+                     start: (live && live.start) || it.start || 0, end: (live && live.end) || it.end || 0,
+                     status: live ? live.status : String(it.status || '') };
         });
         var chips = function (list) {
             return list.map(function (f) {
@@ -2021,10 +2039,21 @@
                                      esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '');
                 } },
                 { id: 'text', label: T('내용', 'Content'), w: '40%', sort: function (r) { return r.note || r.next || r.issue; }, html: function (r) {
-                    return (r.note ? '<div style="color:#222; white-space:pre-line;">' + esc(r.note) + '</div>' : '') +
+                    return (r.core ? '<div style="color:#222;">' + esc(r.core) + '</div>' : '') +
+                           (r.note ? '<div style="color:#222; white-space:pre-line;' + (r.core ? ' margin-top:2px;' : '') + '">' + esc(r.note) + '</div>' : '') +
                            (r.next ? '<div style="color:#1971c2; margin-top:2px; white-space:pre-line;">To do: ' + esc(r.next) + '</div>' : '') +
                            (r.issue ? '<div style="color:#b1432f; margin-top:2px; white-space:pre-line;">⚠️ ' + esc(r.issue) + '</div>' : '');
                 } },
+                // 📋 후보 표와 같은 기간·현황 — 열람이라 현황은 읽기 전용 칩(간트와 같은 이름·색)
+                { id: 'when', label: T('기간', 'Period'), w: '84px', nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
+                  html: function (r) {
+                      if (!r.start) return '<span style="color:#ccc;">-</span>';
+                      return (r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '~' + esc(md(r.end)) : esc(md(r.start));
+                  } },
+                { id: 'stat', label: T('현황', 'Status'), w: '72px', nowrap: true, align: 'center',
+                  sort: function (r) { return window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status; },
+                  opt: function (r) { return r.status ? (window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status) : ''; },
+                  html: function (r) { return (r.status && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(r.status) : '<span style="color:#ccc;">-</span>'; } },
                 { id: 'files', label: T('첨부', 'Files'), w: '52px', align: 'center', nowrap: true, sort: function (r) { return r.files.length; },
                   html: function (r) { return r.files.length ? chips(r.files) : '<span style="color:#ccc;">-</span>'; } }
             ]
