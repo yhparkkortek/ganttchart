@@ -1885,6 +1885,15 @@ tr.alarm-on > td:first-child { border-left: 3px solid #2c5f8a !important; }
                 #elec-bom-tools button { padding: 4px 9px !important; font-size: 12px !important; height: 28px; box-sizing: border-box; }
                 #elec-bom-tools input, #elec-bom-tools select { height: 28px; box-sizing: border-box; font-size: 12px !important; }
                 #elec-bom-tools label { margin-left: 6px !important; }
+                /* 🎨 [2026-11-30 사용자 요청 "BOM / SAP 조회 버튼 팔레트 통일"] 머리 줄 바탕(--modal-hdr-bg)과 같은 색이라
+                   버튼이 글자처럼 보였다 → 흰 바탕 + 머리 줄 선(--modal-hdr-line) + 테마 글자, 올리면 테마 연한 색.
+                   인라인 onmouseover 의 옛 청록(#a3d9e0·#b8e0e8)보다 이기게 !important. 입력칸·선택상자도 같은 선 */
+                #elec-bom-tools button { background: #fff !important; border: 1px solid var(--modal-hdr-line) !important;
+                    color: var(--modal-hdr-text) !important; border-radius: 6px !important; }
+                #elec-bom-tools button:hover { background: var(--modal-hdr-bg) !important; border-color: var(--modal-hdr-text) !important; }
+                #elec-bom-tools input, #elec-bom-tools select { background: #fff !important; border: 1px solid var(--modal-hdr-line) !important;
+                    color: #333 !important; border-radius: 6px !important; }
+                #elec-bom-tools label { color: var(--modal-hdr-text) !important; }
 
 /* ───── 7. Gantt 필터/날짜점선 스타일 (원래 JS로 head에 동적 주입) (원본 줄 14716~14741) ───── */
         /* 날짜 밑줄 점선 완전히 제거 */
