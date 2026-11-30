@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 
-<link rel="stylesheet" href="styles.css?v=2026112907">
+<link rel="stylesheet" href="styles.css?v=2026113001">
 <!-- 💡 [2026-09-04] FOUC 방지: 저장된 테마 CSS를 첫 렌더 전에 즉시 주입.
      styles.css가 파싱된 직후, <body>가 렌더되기 전에 실행되므로
      "청록 → 파랑" 깜빡임 없이 바로 올바른 테마색이 적용된다.
@@ -141,24 +141,24 @@
 
 <div id="app-sidebar">
     <div class="sb-header" style="justify-content:flex-start;">
-        <button class="sb-toggle-btn" id="sb-toggle-btn" onclick="window.toggleSidebar()" title="메뉴 접기/펴기" data-i18n-title="sidebar-toggle-hint">☰</button>
+        <button class="sb-toggle-btn" id="sb-toggle-btn" onclick="window.toggleSidebar()" title="메뉴 접기/펴기" data-i18n-title="sidebar-toggle-hint"><i class="ti ti-menu-2"></i></button>
     </div>
     <div class="sb-nav" id="sb-nav">
-        <div class="sb-item" data-tab="projectlist" onclick="window.switchTab('projectlist')"><span class="sb-ico">📒</span><span class="sb-label">프로젝트 목록</span></div>
-        <div class="sb-item" data-tab="summary" onclick="window.switchTab('summary')"><span class="sb-ico">📝</span><span class="sb-label">프로젝트 개요</span></div>
-        <div class="sb-item" data-tab="briefspec" onclick="window.switchTab('briefspec')"><span class="sb-ico">📐</span><span class="sb-label">고객 사양</span></div>
-        <div class="sb-item" data-tab="bom" onclick="window.switchTab('bom')"><span class="sb-ico">🧱</span><span class="sb-label">BOM</span></div>
-        <div class="sb-item" data-tab="elecparts" onclick="window.switchTab('elecparts')"><span class="sb-ico">⚡</span><span class="sb-label">주요부품</span></div>
-        <div class="sb-item" data-tab="mctable" onclick="window.switchTab('mctable')"><span class="sb-ico">💰</span><span class="sb-label">재료비(M.C)</span></div>
-        <div class="sb-item" data-tab="document" onclick="window.switchTab('document')"><span class="sb-ico">📄</span><span class="sb-label">문서</span></div>
-        <div class="sb-item" data-tab="jira" onclick="window.switchTab('jira')"><span class="sb-ico">🪐</span><span class="sb-label">JIRA</span></div>
-        <div class="sb-item active" data-tab="gantt" onclick="window.switchTab('gantt')"><span class="sb-ico">📊</span><span class="sb-label">간트차트</span></div>
-        <div class="sb-item" data-tab="calendar" onclick="window.switchTab('calendar')"><span class="sb-ico">📅</span><span class="sb-label">캘린더</span></div>
-        <div class="sb-item" data-tab="weekly" onclick="window.switchTab('weekly')"><span class="sb-ico">📋</span><span class="sb-label">주간 보고</span></div>
-                <div class="sb-item" data-tab="daily" onclick="window.switchTab('daily')"><span class="sb-ico">📔</span><span class="sb-label">일일 보고</span></div>
-        <div class="sb-item" data-tab="psummary" onclick="window.switchTab('psummary')"><span class="sb-ico">📑</span><span class="sb-label">프로젝트 리뷰</span></div>
-        <div class="sb-item" data-tab="alarm" onclick="window.switchTab('alarm')"><span class="sb-ico">🔔</span><span class="sb-label">알람/공지</span></div>
-        <div class="sb-item" data-tab="address" onclick="window.switchTab('address')"><span class="sb-ico">🪪</span><span class="sb-label">주소록</span></div>
+        <div class="sb-item" data-tab="projectlist" onclick="window.switchTab('projectlist')"><span class="sb-ico"><i class="ti ti-list-details"></i></span><span class="sb-label">프로젝트 목록</span></div>
+        <div class="sb-item" data-tab="summary" onclick="window.switchTab('summary')"><span class="sb-ico"><i class="ti ti-file-description"></i></span><span class="sb-label">프로젝트 개요</span></div>
+        <div class="sb-item" data-tab="briefspec" onclick="window.switchTab('briefspec')"><span class="sb-ico"><i class="ti ti-ruler-2"></i></span><span class="sb-label">고객 사양</span></div>
+        <div class="sb-item" data-tab="bom" onclick="window.switchTab('bom')"><span class="sb-ico"><i class="ti ti-stack-2"></i></span><span class="sb-label">BOM</span></div>
+        <div class="sb-item" data-tab="elecparts" onclick="window.switchTab('elecparts')"><span class="sb-ico"><i class="ti ti-cpu"></i></span><span class="sb-label">주요부품</span></div>
+        <div class="sb-item" data-tab="mctable" onclick="window.switchTab('mctable')"><span class="sb-ico"><i class="ti ti-coin"></i></span><span class="sb-label">재료비(M.C)</span></div>
+        <div class="sb-item" data-tab="document" onclick="window.switchTab('document')"><span class="sb-ico"><i class="ti ti-file-text"></i></span><span class="sb-label">문서</span></div>
+        <div class="sb-item" data-tab="jira" onclick="window.switchTab('jira')"><span class="sb-ico"><i class="ti ti-bug"></i></span><span class="sb-label">JIRA</span></div>
+        <div class="sb-item active" data-tab="gantt" onclick="window.switchTab('gantt')"><span class="sb-ico"><i class="ti ti-timeline"></i></span><span class="sb-label">간트차트</span></div>
+        <div class="sb-item" data-tab="calendar" onclick="window.switchTab('calendar')"><span class="sb-ico"><i class="ti ti-calendar"></i></span><span class="sb-label">캘린더</span></div>
+        <div class="sb-item" data-tab="weekly" onclick="window.switchTab('weekly')"><span class="sb-ico"><i class="ti ti-clipboard-list"></i></span><span class="sb-label">주간 보고</span></div>
+                <div class="sb-item" data-tab="daily" onclick="window.switchTab('daily')"><span class="sb-ico"><i class="ti ti-notebook"></i></span><span class="sb-label">일일 보고</span></div>
+        <div class="sb-item" data-tab="psummary" onclick="window.switchTab('psummary')"><span class="sb-ico"><i class="ti ti-report-analytics"></i></span><span class="sb-label">프로젝트 리뷰</span></div>
+        <div class="sb-item" data-tab="alarm" onclick="window.switchTab('alarm')"><span class="sb-ico"><i class="ti ti-bell"></i></span><span class="sb-label">알람/공지</span></div>
+        <div class="sb-item" data-tab="address" onclick="window.switchTab('address')"><span class="sb-ico"><i class="ti ti-address-book"></i></span><span class="sb-label">주소록</span></div>
     </div>
 </div>
 
@@ -2730,7 +2730,7 @@
     </div>
 </div>
 
-<script src="js/21-color-palette.js?v=2026112867u"></script>
+<script src="js/21-color-palette.js?v=2026113001"></script>
 
 <!-- 22-tabs-summary-mctable.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
 <script src="js/22a-summary-mctable-parse.js?v=2026112596"></script>
@@ -2743,7 +2743,7 @@
 <script src="js/22h-brief-mc-common-1.js?v=2026112701"></script>
 <script src="js/22i-brief-mc-common-2.js?v=2026112891"></script>
 
-<script src="js/23-sidebar-tabs.js?v=2026112691"></script>
+<script src="js/23-sidebar-tabs.js?v=2026113001"></script>
 
 <script src="js/24-calendar-tab.js?v=2026112593"></script>
 
@@ -2824,6 +2824,7 @@
     <script src="js/75-approval-intake.js?v=2026112601c"></script>
     <script src="js/76-product-spec.js?v=2026112524"></script>
     <script src="js/77-edid-parse.js?v=2026112501e"></script>
+    <script src="js/85-startup-profiler.js?v=2026113001"></script>
 
 </body>
 </html>

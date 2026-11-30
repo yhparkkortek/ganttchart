@@ -280,12 +280,9 @@ window._cpApplyLive = function(hex, skipSave) {
     //    덮어쓴다(동일 특이도 + !important면 나중에 로드된 이 <style>이 이김 — 이 태그는 항상 런타임에
     //    body 맨 끝에 추가되므로 항상 나중임).
     css += '#app-topbar { background: ' + genNav.base + ' !important; color: ' + genNav.text + ' !important; }\n'
-        + '#app-sidebar { background: ' + genNav.base + ' !important; }\n'
-        + '#app-sidebar .sb-item { color: ' + genNav.text + ' !important; }\n'
-        + '#app-sidebar .sb-item:hover { background: ' + genNav.hover + ' !important; }\n'
-        + '#app-sidebar .sb-item.active { background: ' + genNav.active + ' !important; }\n'
-        + '#app-sidebar .sb-toggle-btn { color: ' + genNav.text + ' !important; }\n'
-        + '#app-sidebar .sb-toggle-btn:hover { background: ' + genNav.hover + ' !important; }\n'
+        // 🎨 [2026-11-30] 사이드바는 Tabler 모양 — 바탕·평소 글자·호버는 테마와 무관한 흰색/회색(styles.css),
+        // 테마가 칠하는 건 고른 항목(연한 테마 배경 + 진한 테마 글자) 하나뿐.
+        + '#app-sidebar .sb-item.active { background: ' + gen.bg + ' !important; color: ' + gen.darkText + ' !important; }\n'
         + '.topbar-btn { color: ' + genNav.text + ' !important; }\n'
         + '.topbar-btn:hover { background: ' + genNav.hover + ' !important; }\n'
         // 💡 [2026-08-30 추가 → 같은 날 세 차례 수정] 언어 토글 "영문 선택됨" 강조 — 진한 배경+흰 글자

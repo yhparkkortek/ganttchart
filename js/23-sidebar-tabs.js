@@ -9,7 +9,8 @@
         if (!sidebar || !main) return;
         sidebar.classList.toggle('collapsed', collapsed);
         main.classList.toggle('sb-collapsed', collapsed);
-        if (btn) btn.textContent = collapsed ? '☰' : '☰';
+        // 🎨 [2026-11-30] 버튼 안은 Tabler 아이콘(<i class="ti ti-menu-2">) — 글자로 덮어쓰면 아이콘이 사라진다.
+        if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     }
 
     window.toggleSidebar = function() {
