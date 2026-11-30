@@ -4281,24 +4281,59 @@
 
     // 🖼 [2026-11-30 사용자 요청] 모델명세서 7~11(사진 칸)은 올리면 **바로** 페이지에 미리보기.
     //    ① 그림은 올린 그 파일(로컬)로 곧장 보여 준다 — NAS 에서 다시 받기를 기다리지 않는다.
-    //    ② PDF(2D 도면 등)는 pdf.js 로 1쪽을 그림으로 그려 보여 준다(그 그림 위에 📍 표시도 된다).
-    //       그린 결과는 이 탭 메모리에만 두고(저장 안 함), 다시 그릴 때마다 받지 않게 열쇠로 기억한다.
-    var _pmPrev = {}, _pmPrevBusy = {}, _pmPrevFail = {};
+    //    ② PDF(2D 도면 등)는 pdf.js 로 쪽을 그림으로 그려 보여 준다(그 그림 위에 📍 표시도 된다).
+    //       어느 쪽을 보일지는 첨부마다 `a.pages`('1' 기본 · '1,3,5-7' · '전부')로 고른다(저장됨).
+    //       그린 결과·읽은 PDF 는 이 탭 메모리에만 둔다(저장 안 함) — 다시 그릴 때마다 받지 않게 열쇠로 기억.
+    var _pmPrev = {}, _pmPrevBusy = {}, _pmPrevFail = {}, _pmPdf = {}, _pmPages = {};
+    var PM_MAX_PAGES = 40;   // '전부'라도 한 번에 그리는 상한(넘으면 앞에서부터 이만큼 — 화면에 적는다)
     var _pmPrevKey = function (a) { return ((a && a.folder) || '') + '|' + ((a && a.name) || ''); };
     var _pmIsPdf = function (a) { return /pdf/i.test((a && a.type) || '') || /\.pdf$/i.test((a && (a.name || a.orig)) || ''); };
-    var _pmPdfToSrc = async function (buf) {
-        var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-        var page = await pdf.getPage(1);
-        var vp1 = page.getViewport({ scale: 1 });
-        var vp = page.getViewport({ scale: Math.max(1, Math.min(3, 1400 / (vp1.width || 1400))) });
-        var cv = document.createElement('canvas');
-        cv.width = vp.width; cv.height = vp.height;
-        await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-        return cv.toDataURL('image/png');
+    // 쪽 고르기 글 → 쪽 번호 목록. 비면 1쪽, '전부/전체/all/*' 는 모든 쪽, '1,3,5-7' 은 그대로.
+    var _pmParsePages = function (spec, n) {
+        var t = String(spec == null ? '' : spec).trim();
+        n = n || 1;
+        if (!t) return [1];
+        if (/^(전부|전체|모두|all|\*)$/i.test(t)) { var all = []; for (var i = 1; i <= n; i++) all.push(i); return all; }
+        var out = [];
+        t.split(/[,\s、，]+/).forEach(function (tok) {
+            if (!tok) return;
+            var m = tok.match(/^(\d+)\s*[-~]\s*(\d*)$/);
+            if (m) {
+                var a = +m[1], b = m[2] ? +m[2] : n;
+                if (a > b) { var x = a; a = b; b = x; }
+                for (var j = Math.max(1, a); j <= Math.min(n, b); j++) out.push(j);
+            } else if (/^\d+$/.test(tok)) {
+                var v = +tok; if (v >= 1 && v <= n) out.push(v);
+            }
+        });
+        out = out.filter(function (v, i2) { return out.indexOf(v) === i2; }).sort(function (a2, b2) { return a2 - b2; });
+        return out.length ? out : [1];
+    };
+    var _pmRepaint = function () {
+        if (document.querySelector('#doc-page-body [data-doc-pm-wait]')) window._docRender();
+    };
+    var _pmRenderPage = async function (k, p) {
+        var pk = k + '#' + p;
+        if (_pmPrev[pk] || _pmPrevBusy[pk] || _pmPrevFail[pk] || !_pmPdf[k]) return;
+        _pmPrevBusy[pk] = true;
+        try {
+            var page = await _pmPdf[k].getPage(p);
+            var vp1 = page.getViewport({ scale: 1 });
+            var vp = page.getViewport({ scale: Math.max(1, Math.min(3, 1600 / (vp1.width || 1600))) });
+            var cv = document.createElement('canvas');
+            cv.width = vp.width; cv.height = vp.height;
+            await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+            _pmPrev[pk] = cv.toDataURL('image/png');
+        } catch (e) {
+            _pmPrevFail[pk] = (e && e.message) || String(e);
+        } finally {
+            delete _pmPrevBusy[pk];
+        }
+        _pmRepaint();
     };
     var _pmPrevLoad = async function (a, file) {
         var k = _pmPrevKey(a);
-        if (_pmPrev[k] || _pmPrevBusy[k] || _pmPrevFail[k]) return;
+        if (_pmPdf[k] || _pmPrevBusy[k] || _pmPrevFail[k]) return;
         if (!window.pdfjsLib) { _pmPrevFail[k] = _t('PDF 기능을 불러오지 못했습니다', 'PDF support unavailable'); return; }
         _pmPrevBusy[k] = true;
         try {
@@ -4309,18 +4344,29 @@
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 buf = await r.arrayBuffer();
             }
-            _pmPrev[k] = await _pmPdfToSrc(buf);
+            _pmPdf[k] = await window.pdfjsLib.getDocument({ data: buf }).promise;
+            _pmPages[k] = _pmPdf[k].numPages || 1;
         } catch (e) {
             _pmPrevFail[k] = (e && e.message) || String(e);
         } finally {
             delete _pmPrevBusy[k];
         }
-        if (document.querySelector('#doc-page-body [data-doc-pm-wait]')) window._docRender();
+        _pmRepaint();
     };
     var _pmPrevSeed = function (a, file) {
         if (!a || !file) return;
-        if (/^image\//.test(file.type || '')) { try { _pmPrev[_pmPrevKey(a)] = URL.createObjectURL(file); } catch (e) {} }
+        if (/^image\//.test(file.type || '')) { try { _pmPrev[_pmPrevKey(a) + '#1'] = URL.createObjectURL(file); } catch (e) {} }
         else if (_pmIsPdf(a)) _pmPrevLoad(a, file);
+    };
+    // 쪽 고르기 — 칸에 적은 글을 그대로 저장한다(다시 열 때 같은 쪽).
+    window._docPhotoPagesSet = function (id, key, idx, val) {
+        var a = (_docData(id).att[key] || [])[idx];
+        if (!a) return;
+        var v = String(val == null ? '' : val).trim();
+        if (v === '1') v = '';
+        if ((a.pages || '') === v) return;
+        if (v) a.pages = v; else delete a.pages;
+        _markDirty(); window._docRender();
     };
 
     // ── 📍 [2026-11-19, 모델명세서] 사진 위에 번호 표시 — 라벨사양서의 `labelattach`는 미리
@@ -4337,7 +4383,7 @@
         window._docPhotoMarkPlacing = null;
         window._docRender();
     };
-    window._docPhotoMarkImgClick = function (ev, id, key, idx) {
+    window._docPhotoMarkImgClick = function (ev, id, key, idx, pg) {
         var p = window._docPhotoMarkPlacing;
         if (!p || p.id !== id || p.key !== key || p.idx !== idx) return;   // 그냥 보는 중이면 클릭은 아무 일도 안 한다
         var rect = ev.target.getBoundingClientRect();
@@ -4350,7 +4396,9 @@
         var a = list[idx];
         if (!a) { window._docRender(); return; }
         a.marks = a.marks || [];
-        a.marks.push({ x: x, y: y, text: text.trim() });
+        var mk = { x: x, y: y, text: text.trim() };
+        if (pg && pg > 1) mk.p = pg;   // PDF 여러 쪽 — 어느 쪽 위 표시인지(1쪽은 안 적는다: 옛 표시와 같다)
+        a.marks.push(mk);
         _markDirty(); window._docRender();
     };
     window._docPhotoMarkNoteDel = function (id, key, idx, mi) {
@@ -4361,8 +4409,9 @@
         a.marks.splice(mi, 1);
         _markDirty(); window._docRender();
     };
-    var _docPhotoMarkMarkersHtml = function (marks) {
+    var _docPhotoMarkMarkersHtml = function (marks, pg) {
         return (marks || []).map(function (m, mi) {
+            if (pg && (m.p || 1) !== pg) return '';
             return '<span style="position:absolute; left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%;'
                 + ' transform:translate(-50%,-50%); display:flex; width:20px; height:20px; border-radius:50%;'
                 + ' background:#e03131; color:#fff; font-weight:bold; align-items:center; justify-content:center;'
@@ -5527,51 +5576,96 @@
                        + _esc(s.hint || _t('사진을 끌어다 놓거나 아래 버튼으로 올려 주세요.', 'Drop photos here.')) + '</div>';
                 }
                 pmList.forEach(function (a, i) {
+                    // 🖼 [2026-11-30] 미리보기는 칸 폭을 **꽉 채운다**(세로는 비율대로) · PDF 는 고른 쪽들을 차례로.
                     var isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || '');
-                    var pmKey = _pmPrevKey(a), pmSrc = _pmPrev[pmKey] || '';
+                    var pmKey = _pmPrevKey(a);
                     var isPdfPM = !isImg && _pmIsPdf(a);
-                    if (isPdfPM && !pmSrc) _pmPrevLoad(a);
-                    if (isPdfPM && pmSrc) isImg = true;   // 그린 1쪽은 그림처럼 다룬다(📍 표시 포함)
                     var armedPM = !!(window._docPhotoMarkPlacing && window._docPhotoMarkPlacing.id === form.id
                         && window._docPhotoMarkPlacing.key === s.key && window._docPhotoMarkPlacing.idx === i);
-                    h += '<div style="margin-bottom:16px; max-width:480px;">';
+                    var pmArgs = '\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i;
+                    var pmImg = function (src, pg) {
+                        return '<div style="position:relative; width:100%;">'
+                             + '<img src="' + _esc(src) + '" draggable="false" style="width:100%; height:auto; display:block; border:1px solid #dee2e6;'
+                             + ' border-radius:3px;' + (armedPM ? ' cursor:crosshair;' : ' cursor:default;') + '"'
+                             + ' onclick="window._docPhotoMarkImgClick(event,' + pmArgs + ',' + pg + ')">'
+                             + _docPhotoMarkMarkersHtml(a.marks, pg)
+                             + '</div>';
+                    };
+                    var pmBox = function (msg, wait, hgt) {
+                        return '<div' + (wait ? ' data-doc-pm-wait="1"' : '') + ' style="height:' + (hgt || 120) + 'px; display:flex; flex-direction:column;'
+                             + ' align-items:center; justify-content:center; gap:4px; border:1px dashed #ced4da; border-radius:4px;'
+                             + ' color:#868e96; font-size:11.5px; text-align:center; padding:0 8px;">'
+                             + '<span style="font-size:26px;">📄</span>' + _esc(msg) + '</div>';
+                    };
+                    var pmMulti = false, pmN = 0;
+                    h += '<div style="margin-bottom:16px; width:100%;">';
                     if (isImg) {
-                        h += '<div style="position:relative; display:inline-block; max-width:100%;">'
-                           + '<img src="' + _esc(pmSrc || _attUrl(a)) + '" style="max-width:100%; display:block; border:1px solid #dee2e6;'
-                           + ' border-radius:3px;' + (armedPM ? ' cursor:crosshair;' : ' cursor:default;') + '"'
-                           + ' onclick="window._docPhotoMarkImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i + ')">'
-                           + _docPhotoMarkMarkersHtml(a.marks)
-                           + '</div>';
+                        h += pmImg(_pmPrev[pmKey + '#1'] || _attUrl(a), 1);
                     } else if (isPdfPM) {
                         var pmFail = _pmPrevFail[pmKey];
-                        h += '<div' + (pmFail ? '' : ' data-doc-pm-wait="1"') + ' style="height:120px; display:flex; flex-direction:column;'
-                           + ' align-items:center; justify-content:center; gap:4px; border:1px dashed #ced4da; border-radius:4px; color:#868e96; font-size:11.5px;">'
-                           + '<span style="font-size:26px;">📄</span>'
-                           + _esc(pmFail ? _t('PDF 미리보기를 못 만들었습니다 — 열기로 확인해 주세요 (', 'Preview failed — use Open (') + pmFail + ')'
-                                         : _t('PDF 미리보기 준비 중…', 'Preparing PDF preview…')) + '</div>';
+                        pmN = _pmPages[pmKey] || 0;
+                        if (pmFail) {
+                            h += pmBox(_t('PDF 미리보기를 못 만들었습니다 — 열기로 확인해 주세요 (', 'Preview failed — use Open (') + pmFail + ')', false);
+                        } else if (!pmN) {
+                            _pmPrevLoad(a);
+                            h += pmBox(_t('PDF 미리보기 준비 중…', 'Preparing PDF preview…'), true);
+                        } else {
+                            var pmPgs = _pmParsePages(a.pages, pmN);
+                            var pmCut = pmPgs.length > PM_MAX_PAGES;
+                            if (pmCut) pmPgs = pmPgs.slice(0, PM_MAX_PAGES);
+                            pmMulti = pmN > 1;
+                            if (pmMulti) {
+                                h += '<div class="doc-noprint" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
+                                   + '<span>' + _esc(_t('미리보기 쪽', 'Pages')) + '</span>'
+                                   + '<input type="text" class="doc-in" value="' + _esc(a.pages || '1') + '"'
+                                   + ' title="' + _esc(_t('예) 1 · 1,3 · 2-5 · 전부 — Enter 또는 칸을 떠나면 적용', 'e.g. 1 · 1,3 · 2-5 · all')) + '"'
+                                   + ' style="width:110px;" data-doc-pm-pages="1"'
+                                   + ' onkeydown="if(event.key===\'Enter\'){this.blur();}"'
+                                   + ' onchange="window._docPhotoPagesSet(' + pmArgs + ',this.value)">'
+                                   + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + pmN + _t('쪽', '')) + '</span>';
+                                var pmQuick = [['1', '1'], [_t('전부', 'All'), '전부']];
+                                for (var q = 2; q <= Math.min(pmN, 5); q++) pmQuick.splice(q - 1, 0, [String(q), String(q)]);
+                                pmQuick.forEach(function (qq) {
+                                    var on = (_pmParsePages(a.pages, pmN).join(',') === _pmParsePages(qq[1], pmN).join(','));
+                                    h += '<button type="button" onclick="window._docPhotoPagesSet(' + pmArgs + ',\'' + _esc(qq[1]) + '\')"'
+                                       + ' style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + _esc(qq[0]) + '</button>';
+                                });
+                                h += '</div>';
+                            }
+                            pmPgs.forEach(function (pg) {
+                                var src = _pmPrev[pmKey + '#' + pg];
+                                if (pmMulti && pmPgs.length > 1) {
+                                    h += '<div style="font-size:10.5px; color:#888; margin:' + (pg === pmPgs[0] ? '0' : '10px') + ' 0 2px;">'
+                                       + _esc(pg + _t('쪽', ' p') + ' / ' + pmN) + '</div>';
+                                }
+                                if (src) h += pmImg(src, pg);
+                                else if (_pmPrevFail[pmKey + '#' + pg]) h += pmBox(pg + _t('쪽을 그리지 못했습니다: ', ' p failed: ') + _pmPrevFail[pmKey + '#' + pg], false);
+                                else { _pmRenderPage(pmKey, pg); h += pmBox(pg + _t('쪽 그리는 중…', ' p rendering…'), true); }
+                            });
+                            if (pmCut) h += '<div style="font-size:11px; color:#b1432f; margin-top:4px;">'
+                                + _esc(_t('한 번에 ' + PM_MAX_PAGES + '쪽까지만 보여 줍니다 — 쪽 번호로 골라 주세요.', 'Showing the first ' + PM_MAX_PAGES + ' pages only.')) + '</div>';
+                        }
                     } else {
                         var pmExt = ((a.orig || a.name || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '';
-                        h += '<div style="height:76px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;'
-                           + ' border:1px dashed #ced4da; border-radius:4px; color:#868e96; font-size:11px;">'
-                           + '<span style="font-size:26px;">📄</span>'
-                           + _esc((pmExt ? pmExt.toUpperCase() + ' — ' : '') + _t('미리보기가 없는 파일입니다 · 열기로 확인', 'no preview — use Open')) + '</div>';
+                        h += pmBox((pmExt ? pmExt.toUpperCase() + ' — ' : '') + _t('미리보기가 없는 파일입니다 · 열기로 확인', 'no preview — use Open'), false, 76);
                     }
+                    var pmCanMark = isImg || (isPdfPM && pmN > 0 && !_pmPrevFail[pmKey]);
                     h += '<div style="font-size:10px; word-break:break-all; margin-top:3px;">' + _esc(a.orig || a.name) + '</div>';
                     if ((a.marks || []).length) {
                         h += '<div style="margin-top:4px; font-size:11px;">' + a.marks.map(function (m, mi) {
                             return '<div style="padding-left:1.1em; text-indent:-1.1em; display:flex; justify-content:space-between; gap:6px;">'
-                                 + '<span>' + (mi + 1) + '. ' + _esc(m.text) + '</span>'
-                                 + '<a href="#" class="doc-noprint" onclick="window._docPhotoMarkNoteDel(\'' + _esc(form.id) + '\',\''
-                                 + _esc(s.key) + '\',' + i + ',' + mi + ');return false;" style="color:#b1432f;">✕</a></div>';
+                                 + '<span>' + (mi + 1) + '. ' + (pmMulti ? '<span style="color:#888;">(' + (m.p || 1) + _esc(_t('쪽', 'p')) + ')</span> ' : '')
+                                 + _esc(m.text) + '</span>'
+                                 + '<a href="#" class="doc-noprint" onclick="window._docPhotoMarkNoteDel(' + pmArgs + ',' + mi + ');return false;" style="color:#b1432f;">✕</a></div>';
                         }).join('') + '</div>';
                     }
                     h += '<div class="doc-noprint" style="margin-top:4px;">'
-                       + (isImg ? ('<a href="#" onclick="window._docPhotoMarkArm(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\','
-                            + i + ');return false;" style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">📍 '
+                       + (pmCanMark ? ('<a href="#" onclick="window._docPhotoMarkArm(' + pmArgs + ');return false;"'
+                            + ' style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">📍 '
                             + _esc(_t('표시 추가', 'Add mark')) + '</a>') : '')
                        + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">'
                        + _esc(_t('열기', 'Open')) + '</a>'
-                       + '<a href="#" onclick="window._docAttachRemove(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i + ');return false;"'
+                       + '<a href="#" onclick="window._docAttachRemove(' + pmArgs + ');return false;"'
                        + ' style="font-size:10px; color:#b1432f;">' + _esc(_t('떼기', 'Remove')) + '</a>'
                        + '</div></div>';
                 });
