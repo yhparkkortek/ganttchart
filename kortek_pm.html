@@ -1220,9 +1220,9 @@
             ondragover="event.preventDefault(); event.stopPropagation(); this.style.outline='3px dashed #52a5af'; this.style.outlineOffset='-3px';"
             ondragleave="this.style.outline='none';"
             ondrop="window.plDropImport(event)">
-            <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
-                <span id="pl-group-chips"></span>
-                <span id="pl-filter-box" style="display:inline-flex; align-items:center; flex-wrap:wrap; row-gap:4px;"></span>
+            <div style="display:flex; align-items:center; gap:4px; margin-bottom:6px; flex-wrap:wrap;">
+                <span id="pl-group-chips" style="display:inline-flex; align-items:center; gap:4px; margin-right:6px;"></span>
+                <span id="pl-filter-box" style="display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px;"></span>
                 <button id="pl-btn-reset" onclick="window.plClearFilters()" style="margin:0; box-sizing:border-box; height:22px; border-radius:11px; font-size:11px; padding:0 9px; border:1px solid #eeb0ac; background:#fbe4e2; color:#b1432f; cursor:pointer; white-space:nowrap;"></button>
                 <span style="flex:1;"></span>
                 <span id="pl-saved-mark" style="font-size:11px; color:#789;"></span>
@@ -2065,7 +2065,7 @@
 <script src="js/03-drive-modal-drag.js?v=20261124a4"></script>
 
 <!-- 04-core-app.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
-<script src="js/04a-core-app-globals.js?v=2026112900"></script>
+<script src="js/04a-core-app-globals.js?v=2026113032a"></script>
 <script src="js/04b-core-app-drive-sync.js?v=2026113007"></script>
 <script src="js/04c-core-app-mail-pipeline.js?v=2026113020"></script>
 <script src="js/04d-core-app-gantt-core.js?v=2026112591"></script>
@@ -2774,16 +2774,16 @@
     <script src="js/53-page-nas.js?v=20261124a4a"></script>
     <script src="js/52-approval-doctypes.js?v=2026112531"></script>
     <script src="js/54-mail-body-store.js?v=20261124a4"></script>
-    <script src="js/55-project-list.js?v=2026113031a"></script>
+    <script src="js/55-project-list.js?v=2026113032a"></script>
     <!-- 🔍 BOM 에서 특정 부품 찾기(패널·터치…) — 사내 자점그룹표 R100 기반 -->
     <script src="js/56-bom-part-lookup.js?v=2026112531"></script>
     <!-- 🔀 저장소 어댑터(Drive ↔ 사내 NAS). 플래그 OFF 기본 — 아무것도 감싸지 않는다 -->
     <script src="js/57-storage-adapter.js?v=2026112591"></script>
     <!-- 📦 Drive → NAS 일괄 이사. 미러는 "쓸 때만" 옮기므로 이게 한 번은 돌아야 한다 -->
-    <script src="js/59-daily-report.js?v=2026113004"></script>
+    <script src="js/59-daily-report.js?v=2026113032a"></script>
     <script src="js/60-telegram-qa-bridge.js?v=20261124a4"></script>
     <script src="js/61-mail-evidence.js?v=20261125a1"></script>
-    <script src="js/62-period-summary.js?v=2026112910"></script>
+    <script src="js/62-period-summary.js?v=2026113032a"></script>
     <script src="js/78-report-tabs.js?v=2026113006"></script>
     <script src="js/79-fact-table.js?v=2026112910"></script>
     <script src="js/80-report-row-ops.js?v=2026112604"></script>
@@ -2805,7 +2805,7 @@
     <script src="js/71-selection-to-ai.js?v=20261124a4"></script>
     <script src="js/73-clipboard-paste.js?v=20261124a4"></script>
     <!-- 🧭 메일 배분 판정·쓰기 훅·팀 공용 기록 — 15b/14c/14d/61 을 감싸므로 그 뒤에 로드 -->
-    <script src="js/74-mail-routing.js?v=20261130a1"></script>
+    <script src="js/74-mail-routing.js?v=2026113031"></script>
     <!-- 📋 전자결재 문서 → 프로젝트 배치(74 의 판정기를 쓴다) -->
     <script src="js/75-approval-intake.js?v=2026112601c"></script>
     <script src="js/76-product-spec.js?v=2026112524"></script>

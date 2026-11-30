@@ -254,7 +254,7 @@ ${mailText}`;
     };
     /** 입력칸(검색 등) — 칩과 같은 높이. */
     window._uiInputStyle = function () {
-        return 'padding:0 9px; border:1px solid #cfd8e3; background:#fff;' + _UI_BOX;
+        return 'padding:0 9px; border:1px solid #cfd8e3; background:#fff; color:#333;' + _UI_BOX;   // 글자색 — 드롭다운(#333)과 같게(없으면 브라우저 기본 #000)
     };
 
     // 🔍 [2026-11-24] 목록 검색 규칙 한 벌 — 프로젝트 불러오기(js/04c)·Project list(js/55)가 같이 쓴다.

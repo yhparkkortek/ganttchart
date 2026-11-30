@@ -510,6 +510,12 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
 - ⚠️ 정적 HTML 에 둔 버튼(예 `#pl-btn-reset`)은 처음 그릴 때도 같은 값이 되도록 인라인 style 을 맞춰 두고,
   렌더 때 `el.style.cssText = _uiBtnStyle(...)` 로 다시 씌운다(값의 원본은 함수 하나).
 - 헤더(31px)와 표 위 줄(22px)은 **다른 층**이다 — 헤더 버튼을 22px 로, 표 위 줄을 31px 로 섞지 말 것.
+- 📐 **(2026-11-30 재측정) 표 위 줄 간격·자리** — 그 줄이 있는 페이지는 프로젝트 목록·Project Review·일일보고 셋(나머지는 헤더 🔍 검색으로 옮겨 줄이 없다).
+  모양(22px·11px·둥글기 11)은 이미 한 벌이었고 **간격만 갈렸다**: 항목 사이 4/3/6px → **4px**, 묶음(칩 ↔ 드롭다운) 사이 10px, ↺ 해제는 앞 항목과 4px.
+  상자 안 시작 자리는 셋 다 왼쪽 19px·위 13px(프로젝트 목록 칩 묶음이 block 이라 2px 내려가 있던 것 → inline-flex).
+  - 줄 앞의 🔍 표시(일일보고·Project Review 필터 앞)는 뺐다 — 찾기는 헤더 `🔍 검색` 으로 옮겼으니 남으면 검색칸처럼 보인다.
+  - 일일보고 `필터 해제`(옛 5px 각진 버튼) → 공용 `↺`(`_uiBtnStyle('danger')`, 말풍선 "필터 해제") — 프로젝트 목록·Project Review 와 같다.
+  - `_uiInputStyle` 에 글자색 #333(드롭다운과 같게 — 없으면 #000).
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —

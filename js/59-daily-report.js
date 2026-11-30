@@ -2657,16 +2657,16 @@
                 }).join('') + '</select>';
         }
         var who = (people || []).map(function (p) { return [String(p.key || ''), String(p.name || p.key || '')]; });
-        return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">' +
-            '<span style="font-size:11.5px; color:#888;">🔍</span>' +
+        // 📐 [2026-11-30 "표 위 줄 통일"] 항목 사이 4px(프로젝트 목록·Project Review 와 같다), 앞의 🔍 표시는 뺐다
+        //    (찾기는 헤더 🔍 검색으로 옮겼다 — 남아 있으면 검색칸처럼 보인다). 해제는 공용 ↺(danger).
+        return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">' +
             sel('who', T('담당자 전체', 'All people'), who, F.who || '') +
             sel('proj', T('프로젝트 전체', 'All projects'), Object.keys(projs).sort().map(function (k) { return [k, k]; }), F.proj || '') +
             sel('cat', T('구분 전체', 'All disciplines'), Object.keys(cats).sort().map(function (k) { return [k, k]; }), F.cat || '') +
             // 🔍 찾기칸은 헤더의 🔍 버튼으로 옮겼다(2026-11-24, dailyEnsureSearchWidget) — 여기선 해제만 같이
             ((F.who || F.proj || F.cat || F.q)
                 ? '<button onclick="window._dailyFilter={who:\'\',proj:\'\',cat:\'\',q:\'\'}; var _si=document.getElementById(\'daily-search-input\'); if(_si) _si.value=\'\'; window.dailyRenderTab();" ' +
-                  'style="padding:3px 9px; border:1px solid #eeb0ac; background:#fbe4e2; color:#b1432f; border-radius:5px; font-size:11px; cursor:pointer;">' +
-                  esc(T('필터 해제', 'Clear')) + '</button>'
+                  'title="' + esc(T('필터 해제', 'Clear filters')) + '" style="' + window._uiBtnStyle('danger') + '">↺</button>'
                 : '') +
         '</div>';
     }

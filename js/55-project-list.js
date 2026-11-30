@@ -1157,7 +1157,7 @@
             box.innerHTML = window.PL_GROUPS.map(function (g) {
                 var on = !!_view.groups[g.k];
                 return '<span onclick="window.plToggleGroup(\'' + g.k + '\')" style="' + window._uiPillStyle(on)
-                     + ' display:inline-block; user-select:none; margin-right:4px;">'
+                     + ' display:inline-block; user-select:none;">'
                      + _esc(window._currentLang === 'en' ? g.en : g.ko) + '</span>';
             }).join('');
         }
@@ -1173,7 +1173,7 @@
                     return '<option value="' + _esc(v) + '"' + ((_view.filters || {})[k] === v ? ' selected' : '') + '>' + _esc(v) + ' (' + vals[v] + ')</option>';
                 }).join('');
                 return '<select onchange="window.plSetFilter(\'' + k + '\', this.value)" title="' + _esc(window._currentLang === 'en' ? c.en : c.ko) + '"'
-                     + ' style="' + window._uiSelectStyle(!!(_view.filters || {})[k]) + ' margin-right:4px; max-width:130px;">'
+                     + ' style="' + window._uiSelectStyle(!!(_view.filters || {})[k]) + ' max-width:130px;">'
                      + '<option value="">' + _esc(window._currentLang === 'en' ? c.en : c.ko) + ' ' + _t('전체', 'All') + '</option>' + opts + '</select>';
             }).join('');
         }

@@ -952,8 +952,7 @@
         }
         var lab = function (s) { return '<span style="font-size:11px; color:#666; white-space:nowrap;">' + esc(s) + '</span>'; };
         var slash = '<span style="color:#bbb;">/</span>';
-        var f2 = '<span style="font-size:11px; color:#888;">🔍</span>' +
-             lab(T('프로젝트 담당자', 'Project owner')) +
+        var f2 = lab(T('프로젝트 담당자', 'Project owner')) +
              sel('pm', T('프로젝트 담당자', 'Project owner'), F.pm, (col && col.pms) || [], T('전체', 'All'), ['proj', 'who'], ' max-width:95px;') + slash +
              lab(T('프로젝트', 'Project')) +
              sel('proj', T('프로젝트', 'Project'), F.proj, (col && col.projects) || [], T('전체', 'All'), [], ' max-width:150px;') + slash +
@@ -967,7 +966,8 @@
              ((sc.errs && sc.errs.length) ? '<span style="font-size:11px; color:#b1432f;">⚠️ ' + esc(T('못 읽은 프로젝트 ' + sc.errs.length + '건', sc.errs.length + ' unreadable')) + '</span>' : '');
 
         // 📐 [2026-11-23 사용자 요청] 필터 줄을 기간 칩 줄 **오른쪽**으로 — 한 줄로(좁으면 접힌다).
-        return '<div id="ps-period-toolbar" style="display:flex; gap:3px; align-items:center; margin-bottom:8px; flex-wrap:wrap; row-gap:5px;">' + b +
+        // 📐 [2026-11-30 "표 위 줄 통일"] 항목 사이 4px(프로젝트 목록·일일보고와 같다), 필터 묶음 앞의 🔍 표시는 뺐다(찾기는 헤더 🔍 검색)
+        return '<div id="ps-period-toolbar" style="display:flex; gap:4px; align-items:center; margin-bottom:8px; flex-wrap:wrap; row-gap:5px;">' + b +
                '<span style="display:inline-block; width:1px; height:16px; background:#cfd8e3; margin:0 8px;"></span>' +
                '<span id="ps-filter-toolbar" style="display:contents;">' + f2 + '</span></div>';   // contents — 묶음째 다음 줄로 밀리지 않고 항목별로 흐른다
     }
