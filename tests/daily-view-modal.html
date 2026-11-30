@@ -95,8 +95,8 @@ f.onload = async function () {
     chk(W.MODAL_FIT_WIDE.indexOf('daily-view-box') !== -1, '열람 창이 여백 맞춤 목록에 있다');
     W.dailyOpenView('other1', DATE); await sleep(1500);
     var vbx = D.getElementById('daily-view-box'), want = W._modalFitRect(), vr = vbx.getBoundingClientRect();
-    chk(vbx.dataset.fitDocked === '1' && Math.abs(vr.left - want.l) <= 2 && Math.abs(vr.top - want.t) <= 2 && Math.abs(vr.width - want.w) <= 2 && Math.abs(vr.height - want.h) <= 2,
-        '열람 창이 여백 맞춤 자리·크기로 열린다 — ' + [vr.left, vr.top, vr.width, vr.height].map(Math.round).join(',') + ' vs ' + [want.l, want.t, want.w, want.h].join(','));
+    chk(vbx.dataset.fitDocked === '1' && Math.abs(vr.left - want.l) <= 2 && Math.abs(vr.top - want.t) <= 2 && Math.abs(vr.width - want.w) <= 2 && vr.height <= want.h + 2 && vr.height < want.h - 50,
+        '열람 창은 여백 맞춤 자리·폭, 높이는 내용만큼(MODAL_FIT_AUTO_H) — ' + [vr.left, vr.top, vr.width, vr.height].map(Math.round).join(',') + ' vs ' + [want.l, want.t, want.w, want.h].join(','));
     W.dailyOpenModal(DATE); await sleep(1500);
     var wr2 = D.getElementById('daily-box').getBoundingClientRect();
     chk(Math.abs(wr2.left - vr.left) <= 2 && Math.abs(wr2.width - vr.width) <= 2, '쓰기 창과 같은 자리·폭 — ' + Math.round(wr2.left) + '/' + Math.round(wr2.width));
