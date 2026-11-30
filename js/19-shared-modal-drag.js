@@ -199,6 +199,57 @@ window._modalBtnPaint = function(btn) {
 // 모달 상자 하나 — 본문 버튼은 열 때마다·목록마다 다시 그려지므로 상자를 지켜본다(한 프레임에 한 번만 칠한다).
 //    칠하는 방식은 페이지 본문과 같다(아래 _pageBodyBtnWatch — 바뀐 곳만 모아 한 프레임에 한 번).
 window._modalBtnWatch = function(box) { window._pageBodyBtnWatch(box); };
+// 🎨 [2026-11-30] 드롭다운 메뉴(.row-action-popup · id 가 -dropdown 으로 끝나는 것) 항목도 같은 표 — 항목이 div·span·button 으로
+//    제각각이라 "버튼"이 아니라 **맨 앞이 이모지인 글자 노드**를 찾아 바꾼다. 팝업은 열 때마다 다시 그려지므로 지켜본다.
+//    PARTS 구분·Document 서식 드롭다운에서 실측한 이모지를 표에 더했다.
+Object.assign(window.MODAL_HDR_ICONS, {
+    '✂': 'scissors', '🖐': 'hand-stop', '👆': 'hand-finger', '🔲': 'square', '🔋': 'battery-2', '🔩': 'nut',
+    '🗃': 'archive', '🔖': 'bookmark', '📘': 'book', '📗': 'book-2',
+});
+window._ddTextPaint = function(root) {
+    if (!root || root.nodeType !== 1) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    let n;
+    while ((n = w.nextNode())) {
+        const m = n.nodeValue.match(window._modalHdrEmojiRe);
+        if (m && window.MODAL_HDR_ICONS[m[1]]) hits.push([n, m]);
+    }
+    hits.forEach(function(h) {
+        const tn = h[0], m = h[1], ti = window.MODAL_HDR_ICONS[m[1]];
+        tn.nodeValue = tn.nodeValue.slice(m[0].length);
+        const ic = document.createElement('i');
+        ic.className = 'ti ti-' + ti + ' ddi-ico'; ic.setAttribute('aria-hidden', 'true');
+        tn.parentNode.insertBefore(ic, tn);
+    });
+};
+window._ddWatch = function(pop) {
+    if (!pop || pop._ddiObs) return;
+    window._ddTextPaint(pop);
+    if (!window.MutationObserver) return;
+    pop._ddiObs = new MutationObserver(function() {
+        if (pop._ddiPending) return;
+        pop._ddiPending = true;
+        requestAnimationFrame(function() {
+            pop._ddiPending = false;
+            window._ddTextPaint(pop);
+            pop._ddiObs.takeRecords();   // 방금 내가 넣은 아이콘이 만든 기록은 버린다
+        });
+    });
+    pop._ddiObs.observe(pop, { childList: true, characterData: true, subtree: true });
+};
+window._ddWatchAll = function() {
+    document.querySelectorAll('.row-action-popup, [id$="-dropdown"]').forEach(function(p) { try { window._ddWatch(p); } catch (e) {} });
+};
+window.addEventListener('load', function() {
+    window._ddWatchAll();
+    // 열 때 새로 만들어 body 에 붙이는 팝업(간트 행 메뉴 등) — body 의 **바로 아래**만 본다(하위 전체를 보면 비싸다)
+    if (window.MutationObserver) new MutationObserver(function(recs) {
+        recs.forEach(function(r) { r.addedNodes.forEach(function(nd) {
+            if (nd.nodeType === 1 && (nd.classList.contains('row-action-popup') || /-dropdown$/.test(nd.id || ''))) window._ddWatch(nd);
+        }); });
+    }).observe(document.body, { childList: true });
+});
 // 🎨 [2026-11-30] 페이지 헤더(.concept-header-box · 간트 #table-info) 버튼도 같은 표·같은 칠하기 — 헤더는 HTML 에 있지만
 //    버튼은 뒤늦게 붙는 것이 많다(js/42 엑셀·js/53 NAS·탭별 렌더) → 헤더마다 _modalBtnWatch 로 지켜본다.
 //    탭을 옮길 때 새로 생긴 헤더(PARTS 구분 복제 등)도 잡도록 switchTab 뒤에 한 번 더 훑는다(이미 본 헤더는 건너뛴다).
@@ -217,6 +268,11 @@ window._pageBodyBtnWatch = function(panel) {
     if (!panel || panel._pbtnObs) return;
     const paintIn = function(root) {
         if (!root || root.nodeType !== 1) return;
+        // 페이지·모달 안에서 뒤늦게 만들어지는 드롭다운(Document 서식 고르기 등)도 여기서 잡아 지켜본다
+        if (window._ddWatch) {
+            if (root.matches && root.matches('.row-action-popup, [id$="-dropdown"]')) window._ddWatch(root);
+            root.querySelectorAll && root.querySelectorAll('.row-action-popup, [id$="-dropdown"]').forEach(function(p) { window._ddWatch(p); });
+        }
         if (root.tagName === 'BUTTON') { try { window._modalBtnPaint(root); } catch (e) {} return; }
         // ⚠️ 목록은 한 번 복사해서 돈다 — 살아 있는 HTMLCollection 은 아이콘을 넣을 때마다 다시 세어져 버튼 2,000개에 400ms 가 났다(복사하면 ≈30ms, 실측)
         const bs = Array.from(root.getElementsByTagName('button'));
