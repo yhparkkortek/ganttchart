@@ -1426,9 +1426,15 @@
             ].forEach(function (d) {
                 var b = document.createElement('button');
                 b.id = d[0]; b.setAttribute('onclick', d[1]); b.textContent = d[2]; b.title = d[3]; b.style.cssText = BTN;
-                b.onmouseover = function () { b.style.background = '#a3d9e0'; };
-                b.onmouseout = function () { b.style.background = '#e0f5f7'; };
                 btns.appendChild(b);
+            });
+            // 🎨 [2026-11-30 사용자 요청 "SAP 조회 호버가 여전히 파랑"] 모달로 옮긴 버튼의 hover 는 인라인 onmouseover 가
+            //    옛 청록(#b8e0e8·#a3d9e0)을 칠했는데, 그걸 팔레트로 바꾸는 규칙이 페이지 헤더 범위라 모달 안엔 안 닿았다
+            //    → 앱 공용 hover 클래스(ep-theme-hover-btn — js/21 이 테마색을 준다)로 바꾸고 인라인 hover 는 뗀다.
+            Array.prototype.forEach.call(btns.querySelectorAll('button'), function (bt) {
+                bt.classList.add('ep-theme-hover-btn');
+                bt.removeAttribute('onmouseover'); bt.removeAttribute('onmouseout');
+                bt.onmouseover = null; bt.onmouseout = null;
             });
         }
         var view = document.getElementById('elec-view-bom');
