@@ -852,7 +852,11 @@ window.populateTabData = function() {
                 if (parseNum(r.mpNre)) hasMpNre = true;
             });
             const expanded = !!(window._bmExpanded && window._bmExpanded.mc);
-            const hidePnSpec = !expanded; // 💡 접힌 상태에서는 P/N, Specification 열도 통째로 숨김
+            const hidePnSpec = !expanded; // 💡 접힌 상태에서는 P/N 열을 숨김
+            // 📝 (2026-11-30 사용자 요청) 접혀도 Specification 은 보인다 — 30자까지, 나머지는 말풍선(title). 접힌 칸은 읽기 전용 표시라 저장값은 숨은 input 이 그대로 든다
+            const MC_SPEC_COLLAPSED_MAX = 30;
+            const _mcSpecShort = function(v) { const t = String(v == null ? '' : v); return t.length > MC_SPEC_COLLAPSED_MAX ? t.slice(0, MC_SPEC_COLLAPSED_MAX) + '…' : t; };
+            const _mcLeadCols = hidePnSpec ? 5 : 6;
             const hidePairs = {
                 protoA: !(hasProtoCost || hasProtoNre) && !expanded,
                 protoB: !(hasProtoBCost || hasProtoBNre) && !expanded,
@@ -865,6 +869,7 @@ window.populateTabData = function() {
             if (colgroupEl) {
                 let cg = '<col style="width:40px;"><col style="width:90px;"><col style="width:160px;"><col style="width:140px;">';
                 if (!hidePnSpec) cg += '<col style="width:90px;"><col style="width:280px;">';
+                else cg += '<col style="width:230px;">';
                 if (!hidePairs.protoB) cg += '<col style="width:70px;"><col style="width:90px;">';
                 if (!hidePairs.protoA) cg += '<col style="width:70px;"><col style="width:90px;">';
                 if (!hidePairs.mp) cg += '<col style="width:70px;"><col style="width:90px;">';
@@ -880,6 +885,7 @@ window.populateTabData = function() {
                     + '<th rowspan="2" style="width:160px;" title="💡 ITEM 칸에 &#39;etc.&#39;를 입력한 행이 그룹의 마지막 행이 됩니다 — 이 지점에서 TYPE 구분과 SUBTOTAL이 계산됩니다.">ITEM</th>'
                     + '<th rowspan="2" style="width:140px;">GROUP</th>';
                 if (!hidePnSpec) row1 += '<th rowspan="2" style="width:90px;">P/N</th><th rowspan="2" style="min-width:280px;">Specification</th>';
+                else row1 += '<th rowspan="2" style="width:230px;">Specification</th>';
                 const _mcUnitTag = window.mcActiveUnit ? '[' + escapeHtml(window.mcActiveUnit) + ']' : '';
                 if (!hidePairs.protoB) row1 += '<th colspan="2">' + _mcUnitTag + 'PROTO B</th>';
                 if (!hidePairs.protoA) row1 += '<th colspan="2">' + _mcUnitTag + 'PROTO A</th>';
@@ -904,7 +910,7 @@ window.populateTabData = function() {
                     return '<td' + (border ? ' style="border-left:2px solid #2c5f8a;"' : '') + '><input type="text" class="u-input" style="background-color:transparent; font-weight:bold; color:#333; text-align:center;" value="' + fmtCurSummary(v) + '" readonly></td>';
                 };
                 let html = '<tr class="mc-summary-row" style="background-color:' + bgColor + '; font-weight:bold;">'
-                    + '<td colspan="' + (hidePnSpec ? 4 : 6) + '" style="text-align:right; padding-right:15px; font-size:12.5px; color:#333;">' + label + '</td>';
+                    + '<td colspan="' + _mcLeadCols + '" style="text-align:right; padding-right:15px; font-size:12.5px; color:#333;">' + label + '</td>';
                 // 🔁 [2026-10-21] PROTO B 를 A 앞에 — 머리글(HTML)과 같은 순서를 지켜야 칸이 안 밀린다.
                 if (!hidePairs.protoB) html += valCell(sums.protoBCost, true) + valCell(sums.protoBNre);
                 if (!hidePairs.protoA) html += valCell(sums.protoCost, true) + valCell(sums.protoNre);
@@ -986,8 +992,14 @@ window.populateTabData = function() {
                     + '</td>'
                     + '<td><input type="text" data-field="item" value="' + _escTabVal(r.item) + '" style="color:' + otherColor + ';"></td>'
                     + '<td><input type="text" data-field="group" value="' + _escTabVal(r.group) + '" style="color:' + otherColor + ';">'
-                    + (hidePnSpec ? '<input type="hidden" data-field="pn" value="' + _escTabVal(r.pn) + '"><input type="hidden" data-field="spec" value="' + _escTabVal(r.spec) + '">' : '')
+                    + (hidePnSpec ? '<input type="hidden" data-field="pn" value="' + _escTabVal(r.pn) + '">' : '')
                     + '</td>';
+                if (hidePnSpec) {
+                    const _specFull = String(r.spec == null ? '' : r.spec);
+                    rowHtml += '<td class="mc-spec-short"' + (_specFull.length > MC_SPEC_COLLAPSED_MAX ? ' title="' + _escTabVal(_specFull) + '"' : '') + ' style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:' + otherColor + ';">'
+                        + escapeHtml(_mcSpecShort(_specFull))
+                        + '<input type="hidden" data-field="spec" value="' + _escTabVal(r.spec) + '"></td>';
+                }
 
                 if (!hidePnSpec) {
                     rowHtml += '<td><input type="text" data-field="pn" value="' + _escTabVal(r.pn) + '" style="color:' + otherColor + ';"></td>'
@@ -1030,7 +1042,7 @@ window.populateTabData = function() {
                 const display = raw ? '$' + parseNum(raw).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
                 return '<td' + (border ? ' style="border-left:2px solid #2c5f8a;"' : '') + '><input type="text" class="u-input" value="' + _escTabVal(display) + '" onchange="window.mcUpdateSalesPriceDetail(\'' + curRev + '\', \'' + field + '\', this.value, this)" style="background-color:transparent; font-weight:bold; color:#1f7a3d; text-align:center;"></td>';
             };
-            let salesHtml = '<tr class="mc-summary-row" style="background-color:#e6f6ea; font-weight:bold;"><td colspan="' + (hidePnSpec ? 4 : 6) + '" style="text-align:right; padding-right:15px; font-size:12.5px; color:#333;">영업판가</td>';
+            let salesHtml = '<tr class="mc-summary-row" style="background-color:#e6f6ea; font-weight:bold;"><td colspan="' + _mcLeadCols + '" style="text-align:right; padding-right:15px; font-size:12.5px; color:#333;">영업판가</td>';
             if (!hidePairs.protoB) salesHtml += spCell('protoBCost', true) + spCell('protoBNre');
             if (!hidePairs.protoA) salesHtml += spCell('protoCost', true) + spCell('protoNre');
             if (!hidePairs.mp) salesHtml += spCell('mpCost', true) + spCell('mpNre');
@@ -1044,7 +1056,7 @@ window.populateTabData = function() {
                 const text = spVal > 0 ? (totalVal / spVal * 100).toFixed(1) + '%' : '-';
                 return '<td' + (border ? ' style="border-left:2px solid #2c5f8a; text-align:center; font-weight:bold; color:#b1432f;"' : ' style="text-align:center; font-weight:bold; color:#b1432f;"') + '>' + text + '</td>';
             };
-            let ratioHtml = '<tr class="mc-summary-row" style="background-color:#fbe4e2; font-weight:bold;"><td colspan="' + (hidePnSpec ? 4 : 6) + '" style="text-align:right; padding-right:15px; font-size:12.5px; color:#333;">재료비율 (M.C ÷ 영업판가) [%]</td>';
+            let ratioHtml = '<tr class="mc-summary-row" style="background-color:#fbe4e2; font-weight:bold;"><td colspan="' + _mcLeadCols + '" style="text-align:right; padding-right:15px; font-size:12.5px; color:#333;">재료비율 (M.C ÷ 영업판가) [%]</td>';
             if (!hidePairs.protoB) ratioHtml += ratioCell('protoBCost', grandtotal.protoBCost, true) + ratioCell('protoBNre', grandtotal.protoBNre);
             if (!hidePairs.protoA) ratioHtml += ratioCell('protoCost', grandtotal.protoCost, true) + ratioCell('protoNre', grandtotal.protoNre);
             if (!hidePairs.mp) ratioHtml += ratioCell('mpCost', grandtotal.mpCost, true) + ratioCell('mpNre', grandtotal.mpNre);

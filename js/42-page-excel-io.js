@@ -1054,8 +1054,7 @@
             onForeignFile: function (file) { return !!(window._pcpAiFromFile && window._pcpAiFromFile(file)); },
             // 이 탭엔 인쇄 버튼이 없다 — 헤더 맨 끝의 빈 자리표를 가리킨다.
             anchorSelector: '#eh-pxio-anchor',
-            // BOM 모드에선 비교표가 화면에 없다(`_elecBomType`이 켜져 있으면 BOM).
-            visibleWhen: function () { return !window._elecBomType; },
+            // 🪟 [2026-11-30] BOM 은 여백 모달이라 비교표가 늘 화면에 있다 — 숨기지 않는다(예전: BOM 모드면 숨김)
             repaint: ['_elecRepaintCurrent'],
             blocks: [{ sheet: 'Elec Parts', kind: 'aoa',
                 // 📚 [2026-10-22] 이 페이지 시트가 아니면서 **회사 패널 비교표**인 경우

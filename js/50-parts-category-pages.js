@@ -280,8 +280,8 @@
             var b = document.getElementById('eh-search'); if (b) b.style.display = 'inline-flex';
             window._partsSearchApply();
         });
-        // BOM 화면에는 비교표가 없다 — 검색칸을 숨긴다(BOM 헤더는 여유가 7px 뿐이다)
-        after('_elecBomOpen', function () { var b = document.getElementById('eh-search'); if (b) b.style.display = 'none'; });
+        // 🪟 [2026-11-30] BOM 은 여백 모달(js/38)이라 SPEC 비교표가 뒤에 그대로 있다 — 검색칸을 숨기지 않는다
+        //    (예전엔 BOM 화면에 비교표가 없어 숨겼다. BOM 의 🔍 는 모달 머리 줄에 따로 있다)
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();

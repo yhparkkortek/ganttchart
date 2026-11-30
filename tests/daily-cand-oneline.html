@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🗜 내 보고 쓰기 — '간트에서 불러오기' 표 위 두 줄(① 이름표|기간|검색 ② 칩·필터·건수)</title></head><body style="margin:0">
+<!-- 🗜 [2026-11-30] 사용자 요청 "1행으로 / 공간 활용도 높게" → "한 줄 띄고: ① 간트에서 불러오기 | 기간 | 검색 ② 완료 숨김 · ≈ 비슷 · 필터 · 건수". 진짜 kortek_pm.html·진짜 쓰기 창·진짜 후보 수집(빈 앱 globalData 에 합성 행).
+     가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad`·`dailyLoadDay`)뿐. 다른 프로젝트 훑기는 끈다.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-cand-oneline.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dcand1=1" style="border:0;width:1700px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko'; W._appUserKey = 'me1'; W.DAILY_SCAN.otherProjects = false;
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    var now = new Date(), ymd = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    var gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
+    var cats = ['HW', 'SW', 'ME'];
+    for (var i = 0; i < 8; i++) {
+      var r = ['', '', '[출처] 메일 _' + ymd + '_\n[핵심내용] 합성 핵심 ' + i + '\n[To do] 할 일 ' + i, '진행', ''];
+      r._level = 4; r._origT4 = '합성 업무 ' + i; r._calcStartTs = now.getTime(); r._calcPlanTs = now.getTime(); r._담당구분 = cats[i % 3];
+      gd.push(r);
+    }
+    Object.assign(W.colIdx, { content: 2, status: 3, start: 4 });
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function (d) { return { key: 'me1', date: d, dayType: 'work', files: [], items: [] }; };
+    W.switchTab('daily'); await sleep(400);
+    await W.dailyOpenModal(); await sleep(1500);
+    var box = D.getElementById('daily-box');
+    // 폭 600px(여백 맞춤 최소) — 첫 줄이 넘쳐 세 줄까지는 괜찮다(예전엔 다섯 줄)
+    var row0 = D.getElementById('daily-cand-bar').parentNode;
+    chk(row0.getBoundingClientRect().height < 90, '폭 ' + Math.round(box.getBoundingClientRect().width) + 'px 에선 많아야 세 줄 — 높이 ' + Math.round(row0.getBoundingClientRect().height));
+    // 사용자 화면처럼 창 폭 860px — 두 줄
+    box.style.width = '860px'; await sleep(300);
+    var bar = D.getElementById('daily-cand-bar');
+    var label = [].slice.call(box.querySelectorAll('span')).filter(function (s) { return s.textContent.trim() === '간트에서 불러오기'; })[0];
+    var search = D.getElementById('daily-cand-search');
+    var today = [].slice.call(box.querySelectorAll('button')).filter(function (b) { return b.textContent.trim() === '오늘'; })[0];
+    chk(!!bar && !!label && !!search && !!today, '(준비) 이름표·기간 칩·검색·표 위 줄 자리(#daily-cand-bar)');
+    chk(!!bar.querySelector('select') && /\d+ \/ \d+건/.test(bar.textContent), '열 필터·건수가 한 줄 안(#daily-cand-bar)에 있다 — ' + bar.textContent.trim().slice(0, 60));
+    var mid = function (el) { var r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    var sel = bar.querySelector('select');
+    chk(Math.abs(mid(label) - mid(today)) < 6 && Math.abs(mid(today) - mid(search)) < 6, '첫 줄: 이름표·기간 칩·검색이 같은 줄 — ' + [label, today, search].map(function (e) { return Math.round(mid(e)); }).join(','));
+    var dupBtn = [].slice.call(bar.querySelectorAll('button')).filter(function (b) { return /비슷/.test(b.textContent); })[0];
+    var cntEl = [].slice.call(bar.querySelectorAll('span')).filter(function (x) { return /\d+ \/ \d+건/.test(x.textContent); })[0];
+    chk(mid(sel) > mid(search) + 12 && !!dupBtn && Math.abs(mid(dupBtn) - mid(sel)) < 6 && !!cntEl && Math.abs(mid(cntEl) - mid(sel)) < 6, '둘째 줄: ≈ 비슷·열 필터·건수가 첫 줄 아래 한 줄 — ' + [search, dupBtn, sel, cntEl].map(function (e) { return e ? Math.round(mid(e)) : 'x'; }).join(','));
+    var seps = [].slice.call(bar.parentNode.children).filter(function (x) { return x.tagName === 'SPAN' && x.getBoundingClientRect().width <= 2 && x.getBoundingClientRect().height >= 12; });
+    chk(seps.length >= 2 && seps[0].getBoundingClientRect().left > label.getBoundingClientRect().right - 1 && seps[0].getBoundingClientRect().right < today.getBoundingClientRect().left + 1, '첫 줄 구분선(|): 이름표 뒤·검색 앞');
+    var tbl = D.querySelector('#daily-cand table');
+    chk(!!tbl && tbl.getBoundingClientRect().top - sel.getBoundingClientRect().bottom < 20, '둘째 줄 바로 아래가 후보 표(사이에 다른 줄이 없다)');
+    chk(!box.querySelector('#daily-cand > div > div[style*="margin:0 0 6px"] select'), '후보 칸 안에 따로 도는 필터 줄이 남아 있지 않다');
+    // 타이핑하던 검색어는 후보가 다시 그려져도 그대로(정적 부분)
+    search.value = '합성 3';
+    W._dailyRepaint(); await sleep(300);
+    chk(D.getElementById('daily-cand-search').value === '합성 3' && !!D.getElementById('daily-cand-bar').querySelector('select'), '후보를 다시 그려도 검색칸 글자·필터 줄 그대로');
+    // 필터를 고르면 그 줄에서 걸린다(엔진 그대로)
+    var s2 = D.getElementById('daily-cand-bar').querySelector('select');
+    var opt = [].slice.call(s2.options).filter(function (o) { return o.value; })[0];
+    s2.value = opt.value; s2.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(300);
+    var cnt = /(\d+) \/ (\d+)건/.exec(D.getElementById('daily-cand-bar').textContent);
+    chk(!!cnt && +cnt[1] < +cnt[2], '열 필터가 그대로 걸린다 — ' + (cnt && cnt[0]));
+    W._ft.reset('daily-cand');
+    W.dailyCloseModal();
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

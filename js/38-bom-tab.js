@@ -744,9 +744,12 @@
     };
 
     // 버튼 하나로 "레벨2 이하 모두 접기 ↔ 모두 펼치기"
+    //    🪟 [2026-11-30] 규칙은 `_bomCollapseAll(st, collapse)` 한 벌 — 메인 BOM 탭과 PARTS ▸ BOM 모달이 같이 쓴다.
     window.bomToggleAll = function (collapse) {
-        var st = window._bomStore();
-        if (!st || !st.rows) return;
+        if (window._bomCollapseAll(window._bomStore(), collapse)) window.bomRender();
+    };
+    window._bomCollapseAll = function (st, collapse) {
+        if (!st || !st.rows) return false;
         if (collapse === undefined) {
             collapse = !Object.keys(st._collapsed || {}).some(function (k) { return st._collapsed[k]; });
         }
@@ -762,7 +765,32 @@
                 st.rows.forEach(function (r) { if (r._level > 1) st._collapsed[r._level] = true; });
             }
         }
-        window.bomRender();
+        return true;
+    };
+    // 🪟 [2026-11-30 사용자 요청 "BOM 에도 SPEC 있던 기능 상속"] PARTS ▸ BOM 모달의 🔽 펼치기 — SPEC 헤더의 펼치기와 같은 자리·모양
+    window._elecBomToggleAll = function (collapse) {
+        var type = window._elecBomType;
+        if (!type) return;
+        if (window._bomCollapseAll(window._elecBomGetStore(type), collapse)) window._elecBomRender();
+        window._elecBomSyncToggleBtn();
+    };
+    window._elecBomSyncToggleBtn = function () {
+        var btn = document.getElementById('ep-bom-toggle-btn');
+        if (!btn) return;
+        var st = window._elecBomType ? window._elecBomGetStore(window._elecBomType) : null;
+        var anyCollapsed = !!(st && st._collapsed && Object.keys(st._collapsed).some(function (k) { return st._collapsed[k]; }));
+        btn.textContent = anyCollapsed ? _t('🔽 펼치기', '🔽 Expand') : _t('🔼 접기', '🔼 Collapse');
+        btn.title = anyCollapsed ? _t('하위 레벨 모두 펼치기', 'Expand all levels') : _t('하위 레벨 모두 접기', 'Collapse lower levels');
+    };
+    // 📁 NAS — SPEC 헤더 📁 NAS 와 같은 폴더(PARTS/<구분>)를 연다. BOM 은 불러오기가 없어 열기·올리기만(js/48 탐색기)
+    window._elecBomOpenNas = function () {
+        var type = window._elecBomType;
+        if (!window._dsOpenBrowser || !window._elecNasFolder) {
+            if (window.showToast) window.showToast('⚠️ ' + _t('문서 저장소 기능을 불러오지 못했습니다.', 'The document store is not available.'), 'error');
+            return;
+        }
+        var opt = window._elecOptionOf ? window._elecOptionOf(type) : null;
+        window._dsOpenBrowser(window._elecNasFolder(type), { title: 'PARTS · ' + ((opt && opt.label) || String(type || '').toUpperCase()) });
     };
 
     // 토글 버튼의 글자/툴팁을 현재 상태에 맞춘다(렌더 끝에서 호출)
@@ -1376,17 +1404,32 @@
             + ' background:#fff; border:1px solid #a3d9e0; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); overflow:hidden;">'
             + '<div id="elec-bom-drag" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
             + ' padding:13px 18px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold; font-size:15px; cursor:grab;">'
-            + '<span id="elec-bom-title"></span>'
+            + '<span id="elec-bom-title" style="flex-shrink:0; white-space:nowrap;"></span>'
+            // 🪟 [2026-11-30 사용자 요청 "이동 배치"] 자재번호·전개·SAP 조회·환율·🔍·엑셀 줄은 따로 한 줄을 두지 않고
+            //    머리 줄(제목과 ✕ 사이)에 둔다 — 표에 세로 자리를 더 준다. 입력칸·선택상자 위에서 누르면 창이 안 끌린다(js/19).
+            + '<div id="elec-bom-tools" style="flex:1; min-width:0; display:flex; align-items:center; margin:0 10px 0 14px;'
+            + ' font-weight:normal; font-size:13px; color:#333; cursor:default;"></div>'
             + '<button onclick="window._elecBomClose()" title="' + _t('닫기', 'Close') + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
             + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
-            + '<div id="elec-bom-tools" style="flex-shrink:0; padding:8px 12px; border-bottom:1px solid #e3eef0;"></div>'
             + '<div id="elec-bom-mbody" style="flex:1; min-height:0; display:flex; flex-direction:column; padding:8px 12px 12px;"></div></div>';
         document.body.appendChild(ov);
         // 헤더의 BOM 도구 묶음과 표를 **그대로** 옮긴다(id·이벤트·입력값 유지)
         var btns = document.getElementById('eh-bom-btns');
         if (btns) {
             document.getElementById('elec-bom-tools').appendChild(btns);
-            btns.style.cssText = 'display:flex; align-items:center; flex-wrap:wrap; gap:0;';
+            btns.style.cssText = 'display:flex; align-items:center; flex-wrap:wrap; row-gap:4px; flex:1; min-width:0;';
+            // SPEC 헤더에 있던 🔽 펼치기·📁 NAS 를 같은 모양으로(엑셀 저장 뒤에 — 🔍 는 엑셀 바로 앞에 붙는다)
+            var BTN = 'padding:6px 12px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; font-size:13px;'
+                    + ' font-weight:bold; cursor:pointer; transition:background .15s; margin-left:4px; white-space:nowrap;';
+            [['ep-bom-toggle-btn', 'window._elecBomToggleAll()', _t('🔼 접기', '🔼 Collapse'), _t('하위 레벨 모두 접기', 'Collapse lower levels')],
+             ['ep-bom-nas-btn', 'window._elecBomOpenNas()', '📁 NAS', _t('이 부품 구분의 NAS 폴더(PARTS)', 'NAS folder of this part category (PARTS)')]
+            ].forEach(function (d) {
+                var b = document.createElement('button');
+                b.id = d[0]; b.setAttribute('onclick', d[1]); b.textContent = d[2]; b.title = d[3]; b.style.cssText = BTN;
+                b.onmouseover = function () { b.style.background = '#a3d9e0'; };
+                b.onmouseout = function () { b.style.background = '#e0f5f7'; };
+                btns.appendChild(b);
+            });
         }
         var view = document.getElementById('elec-view-bom');
         if (view) {
@@ -1434,6 +1477,7 @@
         ov.style.display = 'block';
         if (window.bringModalToFront) { try { window.bringModalToFront(_ELEC_BOM_OV); } catch (e) { /* 무시 */ } }
         window._elecBomRender();
+        if (window._elecBomSyncToggleBtn) window._elecBomSyncToggleBtn();
         if (window._elecUpdateModeToggle) window._elecUpdateModeToggle('bom');
         // 🧭 [2026-11-26] PARTS 에 다시 들어오면 BOM 으로 열리게(js/23 switchTab 이 읽는다)
         try { localStorage.setItem('gantt_elec_mode', 'bom'); } catch (e) { /* 무시 */ }
@@ -1561,6 +1605,7 @@
         st._collapsed = st._collapsed || {};
         st._collapsed[idx] = !st._collapsed[idx];
         window._elecBomRender();
+        if (window._elecBomSyncToggleBtn) window._elecBomSyncToggleBtn();
     };
 
     // 전자부품 BOM 전용 ALV 레이아웃 — 설치지점(EBORT)과 레벨(STUFE)을 같이 주는 레이아웃.
