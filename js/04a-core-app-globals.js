@@ -218,7 +218,9 @@ ${mailText}`;
         var hol = (wd === 0) || !!(window.isHoliday && window.isHoliday(m[1] + '-' + m[2] + '-' + m[3]));
         return hol ? 'date-day-hol' : (wd === 6 ? 'date-day-sat' : 'date-day-wk');
     };
-    var _UI_BOX = ' box-sizing:border-box; height:22px; border-radius:11px; font-size:11px; vertical-align:middle;';
+    // 🔤 [2026-11-30 "표 위 칩 모양 통일"] font-family:inherit — <button>·<select>·<input> 는 글꼴을 안 물려받아 Arial 로 나왔다
+    //    (프로젝트 목록 열 묶음 칩은 <span> 이라 맑은 고딕). 숫자·영문 모양이 칩마다 달랐다('한 일 8'·'PROTO').
+    var _UI_BOX = ' box-sizing:border-box; height:22px; border-radius:11px; font-size:11px; vertical-align:middle; font-family:inherit;';
     // 🎨 [2026-11-24 "배지·칩 색 통일"] 기본 색은 **팔레트**(`--ui-accent*`, styles.css :root — 모달 헤더와 같은 세 색).
     //    예전엔 켜진 칩이 고정 파랑 #1971c2 인데 꺼진 칩 글자(#2c5f8a)는 js/21 이 테마색으로 갈아 끼워, 한 줄에 파랑·초록이 섞였다.
     //    `tone` 을 준 칩(분류 칩 등)은 역할색이라 그대로. 빨강(danger)도 역할색.

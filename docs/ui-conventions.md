@@ -609,6 +609,10 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
   어긋난 것 둘 → 고침: ① 일일보고 쓰기 창 **'일 종류' 칩**(근무·휴가…) 사이 6px·이름표 뒤 `margin-right:4px` → 4px 한 벌(js/59) ·
   ② Review **📚 보관본 띠** — 📚 가 flex 항목으로 따로 떨어져 아이콘 → 글자가 9px(gap 6 + `.eico` 3), 왼쪽 여백 10px → 아이콘을 글자 묶음 안 `.mbtn-ico` 로 넣어 4px, 왼쪽 9px, 글자 → 안쪽 버튼 4px(js/62).
   ⚠️ 표 **안** 칸의 작은 칩(18px, 🔗 ×N·≈ 비슷 N)은 표 위 줄이 아니라 대상 밖이다.
+- 🔤 **(2026-11-30) 표 위 줄 칩 모양 재측정** — 높이 22px · 둥글기 11px(알약) · 테두리 1px · 글자 11px · 줄 높이 20px · 안쪽 9px · 칩은 굵게(켜짐·꺼짐 모두)·동작 버튼은 보통 — 세 페이지 모두 한 벌이었다.
+  어긋난 것 하나 → 고침: **글꼴**. `<button>`·`<select>`·`<input>` 은 글꼴을 안 물려받아 **Arial** 로 나왔고(일일보고·Review 칩·드롭다운·입력칸), 프로젝트 목록 열 묶음 칩만 `<span>` 이라 **맑은 고딕**이었다
+  — 숫자·영문 모양이 칩마다 달랐다('한 일 8'·'PROTO'). → 공용 `_UI_BOX`(js/04a)에 `font-family:inherit`, 네 함수(`_uiPillStyle`/`_uiBtnStyle`/`_uiSelectStyle`/`_uiInputStyle`) 전부 따라온다.
+  실측: 프로젝트 목록·일일보고 쓰기 창·Review 의 22px 칩·버튼·드롭다운·입력칸 전부 맑은 고딕, Review 기간 줄 높이 그대로(48px, 원래 두 줄). 📚 보관본 띠는 누르는 칩이 아닌 표시라 커서·줄 높이가 다른 게 맞다.
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —
