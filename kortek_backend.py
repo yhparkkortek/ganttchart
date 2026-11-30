@@ -503,6 +503,20 @@ def health():
     })
 
 
+# ── ⏱ 이 프로세스의 CPU 사용량 (2026-11-30, js/85 시작 측정기) ─────────────
+#    "앱을 켜면 PC 가 멈춘다" 가 브라우저 탓인지 이 파이썬 프로세스 탓인지 가르려고 둔다.
+#    누적 CPU 초(모든 스레드 합)와 벽시계만 준다 — 사용률은 받는 쪽이 두 번 읽은 차이로 계산한다.
+#    읽기만 하고 아무것도 바꾸지 않는다. SAP 브릿지(별도 32비트 프로세스)는 여기 안 들어간다.
+@app.route('/perf/self', methods=['GET'])
+def perf_self():
+    return jsonify({
+        'ok':      True,
+        'cpuSec':  time.process_time(),
+        'wall':    time.time(),
+        'threads': threading.active_count(),
+    })
+
+
 # ── SMTP 설정 저장 ────────────────────────────────────────────
 @app.route('/config', methods=['POST'])
 def update_smtp_config():

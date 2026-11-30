@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>시작 측정기 하네스</title></head>
+<body>
+<pre id="out">돌리는 중… (약 15초)</pre>
+<script>
+// ⏱ js/85 시작 측정기 하네스 — 측정기 코드는 진짜로 불러 돌리고, 재는 "대상"만 합성 작업으로 둔다.
+//    앱 전체를 띄우지 않는 이유: 쓰고 있는 앱과 같은 계정으로 하나 더 띄우면 보관함 백업을 서로 덮어쓴다.
+//    백엔드 CPU 칸은 진짜 로컬 백엔드(127.0.0.1:5000/perf/self)를 부른다 — 재시작 전이면 'outdated' 가 맞다.
+//    여는 법: python -m http.server 8934 → http://127.0.0.1:8934/tests/startup-profiler.html
+localStorage.removeItem('gantt_startup_prof_v1');
+window.STARTUP_PROFILE = { minutes: 0.2, slowFetchMs: 0, backendEveryMs: 1500, heapEveryMs: 500 };
+function busy(ms) { var t = performance.now(); while (performance.now() - t < ms) { /* 일부러 막는다 */ } }
+var BIG = JSON.stringify({ rows: Array.from({ length: 40000 }, function (_, i) { return ['행' + i, '2026-11-30', '진행', 'x'.repeat(30)]; }) });
+// 합성 작업 1 — 앞에서 300ms 막고, 기다렸다가, 큰 JSON 을 푼다(자동배치의 모양)
+window._autoMailFetchTick = async function (x) {
+    busy(300);
+    await new Promise(function (r) { setTimeout(r, 200); });
+    var o = JSON.parse(BIG);
+    return { ok: true, n: o.rows.length, x: x };
+};
+window._autoMailFetchTick.someProp = 42; // 붙은 속성도 따라가야 한다
+// 합성 작업 2 — 던지는 함수(예외가 그대로 나가야 한다)
+window._mbOffloadSweep = function () { throw new Error('boom'); };
+// 합성 작업 3 — 늦게 정의되는 함수(측정기가 다시 찾아 감싸야 한다)
+setTimeout(function () { window.dailyScanMyProjects = function () { busy(450); return 7; }; }, 1500);
+</script>
+<script src="../js/85-startup-profiler.js?v=h2"></script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    await sleep(600);
+    var r1 = await window._autoMailFetchTick('a');
+    ok(r1 && r1.n === 40000 && r1.x === 'a', '감싼 함수가 같은 값을 돌려준다');
+    ok(window._autoMailFetchTick.someProp === 42 && window._autoMailFetchTick.__sprof, '붙은 속성 복사 + 감쌈 표시');
+    var threw = null; try { window._mbOffloadSweep(); } catch (e) { threw = e.message; }
+    ok(threw === 'boom', '던지는 함수는 그대로 던진다');
+    await sleep(3000);
+    ok(window.dailyScanMyProjects && window.dailyScanMyProjects.__sprof, '늦게 정의된 함수도 다시 찾아 감쌌다');
+    ok(window.dailyScanMyProjects() === 7, '늦게 감싼 함수도 같은 값');
+    var fr = await fetch('../tests/startup-profiler.html'); ok(fr.ok && (await fr.text()).length > 100, 'fetch 는 같은 응답');
+    var p = JSON.parse('{"a":1}'); ok(p.a === 1, '작은 JSON 은 그대로');
+    var mid = window._startupProfile();
+    ok(mid.done === false, '도중에도 보고서를 볼 수 있다');
+    await sleep(9000); // 12초 측정이 끝나기를
+    var rep = window._startupProfile();
+    ok(rep.done === true, '정한 시간이 지나면 끝난다');
+    var j = rep.작업.find(function (x) { return x.작업 === '_autoMailFetchTick'; });
+    ok(j && j.횟수 === 1 && j['동기최대ms'] >= 280 && j['전체최대초'] >= 0.4, '작업별 동기·전체 시간: ' + JSON.stringify(j));
+    var e = rep.작업.find(function (x) { return x.작업 === '_mbOffloadSweep'; });
+    ok(e && e.실패 === 1, '실패 횟수 센다');
+    ok(rep.요약['화면 멈춤 횟수'] >= 2, '화면 멈춤 감지: ' + rep.요약['화면 멈춤 횟수'] + '회');
+    var hit = rep.멈춤.some(function (l) { return l.justRan.some(function (s) { return s.indexOf('_autoMailFetchTick') === 0; }); });
+    ok(hit, '멈춤의 범인으로 _autoMailFetchTick 을 지목: ' + JSON.stringify(rep.멈춤.slice(0, 4)));
+    var jh = rep.큰JSON.some(function (x) { return x.kind === 'JSON.parse' && x.kb > 1000 && x.active.indexOf('_autoMailFetchTick') !== -1; });
+    ok(jh, '큰 JSON.parse 와 그때 돌던 작업: ' + JSON.stringify(rep.큰JSON.slice(0, 3)));
+    ok(rep.느린요청.length >= 1 && rep.느린요청.every(function (f) { return f.url.indexOf('?') === -1; }), '요청 기록(쿼리 없이)');
+    ok(Array.isArray(rep.요약['JS 힙(MB) 시작/최대/끝']) || !performance.memory, '힙 기록: ' + JSON.stringify(rep.요약['JS 힙(MB) 시작/최대/끝']));
+    ok(/outdated|absent|ok/.test(String(rep.요약['백엔드 CPU%(평균/최대)'])) || Array.isArray(rep.요약['백엔드 CPU%(평균/최대)']), '백엔드 CPU 칸: ' + JSON.stringify(rep.요약['백엔드 CPU%(평균/최대)']));
+    var hist = window._startupProfileHistory();
+    ok(hist.length === 1 && hist[0].done, '끝나면 로컬에 한 부 남긴다');
+    var t = performance.now(); var r2 = await window._autoMailFetchTick('b');
+    ok(r2.x === 'b' && rep.작업.find(function (x) { return x.작업 === '_autoMailFetchTick'; }).횟수 === 1, '끝난 뒤엔 세지 않고 그냥 넘긴다');
+    var pass = R.filter(function (x) { return x[0] === '✅'; }).length;
+    document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n');
+    window.__spResult = { pass: pass, total: R.length, lines: R };
+})();
+</script>
+</body></html>
