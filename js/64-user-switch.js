@@ -147,7 +147,9 @@
             warn = '<div style="padding:9px 11px; background:#fbead9; border:1px solid #edbf85; border-radius:7px; font-size:11.5px; color:#a85d0a; text-align:left; margin-bottom:10px;">' +
                    esc(_msg) + (left !== null ? ' (' + esc(T(left + '번 더 시도할 수 있습니다', left + ' attempt(s) left')) + ')' : '') + '</div>';
         }
-        var inp = 'width:100%; box-sizing:border-box; padding:11px 12px; border:1px solid #2aa5b5; border-radius:6px; font-size:14px; background:#eef8fa; margin-bottom:8px;';
+        // 🎨 [2026-11-30 사용자 요청 "로그인 화면도 웜그레이로"] 고정 청록(#2aa5b5·#eef8fa·#19b4c8·#00707d) → 팔레트 변수.
+        //    앱을 켤 때는 아직 프로젝트가 없어 기본색(CP_DEFAULT_HEX 웜그레이)으로 칠해진다. 버튼은 '고른 쪽 = 진한 테마색 채움' 규칙.
+        var inp = 'width:100%; box-sizing:border-box; padding:11px 12px; border:1px solid var(--ui-accent-line, #c7c0b8); border-radius:6px; font-size:14px; background:var(--ui-head-tint, #f3f2f1); margin-bottom:8px;';
         return '' +
         '<div style="width:min(430px,92vw); background:#fff; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,.25); padding:28px 26px 22px; text-align:center;">' +
           // 🖼 로고는 **회사 로고 파일**(`assets/kortek-logo.png`, 300×150 투명 PNG —
@@ -157,7 +159,7 @@
           '<img src="assets/kortek-logo.png" alt="KORTEK" ' +
             'style="width:170px; max-width:62%; height:auto; display:block; margin:0 auto 2px;" ' +
             'onerror="this.style.display=\'none\'; var f=document.getElementById(\'app-user-logo-fb\'); if(f){f.style.display=\'block\';}">' +
-          '<div id="app-user-logo-fb" style="display:none; font-size:30px; font-weight:900; letter-spacing:-1px; color:#00707d; margin-bottom:4px;">kortek</div>' +
+          '<div id="app-user-logo-fb" style="display:none; font-size:30px; font-weight:900; letter-spacing:-1px; color:var(--ui-accent, #4f4131); margin-bottom:4px;">kortek</div>' +
           '<div style="font-size:12px; color:#888; margin-bottom:18px;">' + esc(T('업무 관리', 'Project Manager')) + '</div>' +
           warn +
           '<input id="app-user-id" value="' + esc(idv) + '" autocomplete="username" placeholder="' + esc(T('아이디', 'ID')) + '" style="' + inp + '">' +
@@ -176,7 +178,7 @@
               '</div>'
             : '') +
           '<button id="app-user-go" onclick="window._appUserLogin()"' + (blocked ? ' disabled' : '') +
-            ' style="width:100%; box-sizing:border-box; padding:11px 0; border:none; border-radius:6px; background:' + (blocked ? '#bbb' : '#19b4c8') + '; color:#fff; font-size:15px; font-weight:bold; cursor:' + (blocked ? 'default' : 'pointer') + ';">' +
+            ' style="width:100%; box-sizing:border-box; padding:11px 0; border:none; border-radius:6px; background:' + (blocked ? '#bbb' : 'var(--ui-accent, #4f4131)') + '; color:#fff; font-size:15px; font-weight:bold; cursor:' + (blocked ? 'default' : 'pointer') + ';">' +
             esc(_busy ? T('로그인 중…', 'Signing in…') : T('로그인', 'Sign in')) + '</button>' +
           '<label style="display:flex; align-items:center; gap:6px; margin-top:12px; font-size:12px; color:#666; cursor:pointer;">' +
             '<input type="checkbox" id="app-user-remember"' + (remembered() ? ' checked' : '') + '> ' +
