@@ -37,15 +37,29 @@ class Spy(object):
         self.urls = []
         self.launched = 0
         self.lists = []
+        self.navs = []
+        self.acts = []
 
-    def install(self, doclist_result=None, launch=(True, 'ok')):
+    def install(self, doclist_result=None, launch=(True, 'ok'), tabs=None):
         spy = self
+        tabs = tabs or []
 
         def _put(url, **kw):
-            spy.urls.append(url)
             class R(object):
                 status_code = 200
+                def json(self):
+                    return tabs
+            # 탭 목록 조회·앞으로 가져오기는 '새 탭 열기'가 아니다 — 따로 센다
+            if url.endswith('/json/list'):
+                return R()
+            if '/json/activate/' in url:
+                spy.acts.append(url.rsplit('/', 1)[-1]); return R()
+            spy.urls.append(url)
             return R()
+
+        async def _nav(ws, url):
+            spy.navs.append((ws, url))
+        gw_bridge._navigate = _nav
 
         def _launch(wait=15):
             spy.launched += 1

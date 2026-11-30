@@ -3289,6 +3289,12 @@ def open_document(doc_id=None, doc_num=None):
     if not ok:
         return {'ok': False, 'message': msg}
     url = '%s/app/approval/document/%s' % (GW_ORIGIN, did)
+    # 🪟 [2026-11-30 사용자 요청] 누를 때마다 새 탭이 쌓였다 — 이미 열어 둔 결재 문서 탭이 있으면
+    #    그 탭을 이 문서로 옮기고 앞으로 가져온다. 자동화가 쓰는 첫 그룹웨어 탭(`_gw_page`)은
+    #    되도록 피한다(다른 결재 문서 탭이 있으면 그쪽을 쓴다). 못 옮기면 예전처럼 새 탭.
+    reused = _reuse_doc_tab(url)
+    if reused:
+        return {'ok': True, 'url': url, 'docId': did, 'reused': True}
     try:
         requests.put('%s/json/new?%s' % (CDP_BASE, url), timeout=8)
     except Exception:
