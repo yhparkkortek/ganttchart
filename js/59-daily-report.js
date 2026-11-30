@@ -1648,8 +1648,8 @@
   '</div>' +
   '<div style="flex:1; min-height:0; overflow-y:auto; padding:14px 17px; display:flex; flex-direction:column;">' +
     '<div style="flex-shrink:0;">' + deletedBandHtml() +
-    '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">' +
-      '<span style="font-size:12px; color:#555; margin-right:4px;">' + esc(T('일 종류', 'Day type')) + '</span>' + types +
+    '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">' +   // 📐 2026-11-30 칩 사이 4px(다른 표 위 줄과 같다, 전엔 6px)
+      '<span style="font-size:12px; color:#555;">' + esc(T('일 종류', 'Day type')) + '</span>' + types +
       // 🔧 [2026-11-11 3차 요청] "저장" 버튼을 "오늘 한 일" 박스 밖 — 이 줄로, 오른쪽 정렬.
       // 크기는 일 종류 버튼과 통일(padding:5px 12px; font-size:12.5px; border-radius:6px).
       '<button id="daily-save-btn" onclick="window._dailySave()" style="margin-left:auto; padding:5px 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12.5px; font-weight:bold; cursor:pointer;">✅ ' + esc(T('저장', 'Save')) + '</button>' +

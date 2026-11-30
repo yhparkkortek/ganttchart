@@ -1689,8 +1689,11 @@
         if (!v) return '';
         var f = v.filter || {};
         var cond = [f.pm, f.proj, f.who].filter(Boolean).join(' / ');
-        return '<span style="display:inline-flex; align-items:center; gap:6px; height:22px; box-sizing:border-box; padding:0 3px 0 10px; border:1px solid #ffe066; background:#fff9db; border-radius:11px; font-size:11px; color:#8f5a00; white-space:nowrap; max-width:100%; overflow:hidden;" title="' + esc((v.label || '') + (cond ? ' · ' + cond : '')) + '">📚 ' +
-            esc(T('보관본: ', 'Archived: ') + (v.label || '') + (cond ? ' · ' + cond : '')) +
+        // 📐 [2026-11-30 "표 위 칩 간격 통일"] 아이콘 → 글자 4px(버튼 .mbtn-ico 와 같게) · 글자 → 안쪽 버튼 4px · 왼쪽 여백 9px(칩과 같게).
+        //    전엔 📚 가 flex 항목으로 따로 떨어져 gap 6 + eico 여백 3 = 9px 였다.
+        return '<span style="display:inline-flex; align-items:center; gap:4px; height:22px; box-sizing:border-box; padding:0 3px 0 9px; border:1px solid #ffe066; background:#fff9db; border-radius:11px; font-size:11px; color:#8f5a00; white-space:nowrap; max-width:100%; overflow:hidden;" title="' + esc((v.label || '') + (cond ? ' · ' + cond : '')) + '">' +
+            '<span style="min-width:0; overflow:hidden; text-overflow:ellipsis;"><i class="ti ti-books mbtn-ico" aria-hidden="true"></i>' +
+            esc(T('보관본: ', 'Archived: ') + (v.label || '') + (cond ? ' · ' + cond : '')) + '</span>' +
             '<button onclick="window._psCloseArchive()" style="' + window._uiBtnStyle() + ' height:18px; line-height:16px; padding:0 8px;">✕ ' + esc(T('현재 조건으로', 'Back to current')) + '</button></span>';
     }
     function archiveSelectHtml() {

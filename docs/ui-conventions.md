@@ -604,6 +604,11 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
   어긋난 것 셋 → 고침(js/62): ① Review 구분선 여백이 기간 줄 8px(양쪽 12)·AI 줄 4px(양쪽 8)로 갈라져 있었다 → 둘 다 6px ·
   ② 체크박스 이름표(🔗 공통 이슈만·📌 핀셋만) 앞 `margin-left:2px` → 이름표끼리 6px 였다, 지워서 4px · ③ 근거 사실 표 위 묶음 칩 줄 gap 5px·위 2px → 일일보고 같은 칩 줄과 같은 gap 4px·`margin:0 0 6px`.
   실측(1600px): 프로젝트 목록 칩 4·필터 앞 10·↺ 4 / 일일보고 필터·쓰기 창 기간·검색 줄 전부 4 / Review 기간·AI 줄 구분선 양쪽 10·나머지 4.
+- 💊 **(2026-11-30) 표 위 줄 칩 간격 재측정** — 칩 사이 4px · 이름표 → 첫 칩 4px · 칩 안 아이콘 → 글자 4px(`.mbtn-ico`) · 안쪽 여백 9px · 구분선 건너 묶음은 양쪽 각 10px.
+  프로젝트 목록 열 묶음 칩·일일보고 쓰기 창 기간 칩·후보 표 위 완료/묶음 칩·Review 기간 칩·보기 전환·분류 칩 전부 이 값(실측 1600px).
+  어긋난 것 둘 → 고침: ① 일일보고 쓰기 창 **'일 종류' 칩**(근무·휴가…) 사이 6px·이름표 뒤 `margin-right:4px` → 4px 한 벌(js/59) ·
+  ② Review **📚 보관본 띠** — 📚 가 flex 항목으로 따로 떨어져 아이콘 → 글자가 9px(gap 6 + `.eico` 3), 왼쪽 여백 10px → 아이콘을 글자 묶음 안 `.mbtn-ico` 로 넣어 4px, 왼쪽 9px, 글자 → 안쪽 버튼 4px(js/62).
+  ⚠️ 표 **안** 칸의 작은 칩(18px, 🔗 ×N·≈ 비슷 N)은 표 위 줄이 아니라 대상 밖이다.
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —
