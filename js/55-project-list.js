@@ -387,14 +387,21 @@
             return { rows: base, history: hist.slice(-3000), savedAt: new Date().toISOString() };
         } },
 
+        // 🧹 [2026-11-30 사용자: "브라우저 저장 공간을 쓰면 안 되는 거 아니냐"] NAS 가 원본이면 이 PC 사본은 안 둔다.
+        //    실측 이 사본이 333KB + 옛 팀 키 259KB(5MB 중 12%). 읽는 쪽(plEnsureLoaded)은 원래 사본이 아니라 NAS·Drive 중
+        //    savedAt 이 늦은 쪽을 쓰므로 사본은 열자마자 덮이는 첫 화면용뿐이었다. 편집은 3초 뒤 NAS 로 간다(그대로).
+        //    Drive 모드(비상 탈출구)에선 예전처럼 사본을 둔다.
+        _noLocalCopy: function () { try { return window._storageMode && window._storageMode() === 'nas'; } catch (e) { return false; } },
         load: function () {
+            if (this._noLocalCopy()) return { rows: [], history: [] };
             try {
                 var o = JSON.parse(localStorage.getItem(this.KEY) || '{}');
                 return { rows: Array.isArray(o.rows) ? o.rows : [], history: Array.isArray(o.history) ? o.history : [] };
             } catch (e) { return { rows: [], history: [] }; }
         },
         save: function (data, skipSync) {
-            try { localStorage.setItem(this.KEY, JSON.stringify({ rows: data.rows || [], history: (data.history || []).slice(-3000) })); }
+            if (this._noLocalCopy()) { try { for (var _i = localStorage.length - 1; _i >= 0; _i--) { var _k = localStorage.key(_i); if (_k && _k.indexOf('gantt_project_list_') === 0) localStorage.removeItem(_k); } } catch (e) { /* 비공개 모드 */ } }
+            else try { localStorage.setItem(this.KEY, JSON.stringify({ rows: data.rows || [], history: (data.history || []).slice(-3000) })); }
             catch (e) { console.warn('[Project list] 로컬 저장 실패(용량?):', e.message); }
             if (!skipSync) this.scheduleDriveSync(data);
         },
@@ -619,6 +626,20 @@
             // 낙관적 동시성 — 내가 마지막으로 본 savedAt 과 지금 파일의 savedAt 이 다르면
             // 그 사이 다른 팀원이 저장한 것이다. 내 화면으로 덮지 않고 최신본을 가져온다.
             var mine = window._plNasSavedAtMine;
+            // 🛡 [2026-11-30] 이 PC 사본을 안 두게 된 뒤로, NAS 를 한 번도 못 읽은 채(빈 목록) 편집하면 빈 쪽이 NAS 를 덮을 수 있다
+            //    → 처음 쓰기 전에 NAS 를 보고, 거기가 훨씬 많으면 덮지 않고 그걸 들인다(주소록 빈-덮어쓰기 가드와 같은 규칙).
+            if (!mine) {
+                var cur0 = await window.plLoadFromNas();
+                var n0 = (cur0 && cur0.rows || []).length, n1 = (data.rows || []).length;
+                if (n0 > 5 && n1 < n0 / 2) {
+                    _toast('⚠️ ' + _t('NAS 의 목록(' + n0 + '행)을 아직 못 불러온 상태라 덮어쓰지 않고 그 목록을 불러왔습니다. 방금 바꾼 내용은 다시 입력해주세요.',
+                                      'The NAS list (' + n0 + ' rows) had not loaded yet — loaded it instead of overwriting. Please re-enter your change.'), 'warning', 8000);
+                    window._plData = cur0; window._plNasSavedAtMine = window._plNasSavedAt;
+                    window.plRender();
+                    return false;
+                }
+                if (cur0) window._plNasSavedAtMine = mine = window._plNasSavedAt;
+            }
             if (mine) {
                 var cur = await window.plLoadFromNas();      // _plNasSavedAt 을 지금 값으로 갱신한다
                 if (cur && window._plNasSavedAt && window._plNasSavedAt !== mine) {

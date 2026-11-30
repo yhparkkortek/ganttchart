@@ -23,9 +23,30 @@
     function _getStore() {
         try { return JSON.parse(localStorage.getItem(_AL_KEY)) || {}; } catch(e) { return {}; }
     }
-    function _saveStore(store) {
-        try { localStorage.setItem(_AL_KEY, JSON.stringify(store)); } catch(e) {}
+    // 🧹 [2026-11-30 실측 488KB — 브라우저 저장소 94% 토스트] 열어 본 모든 프로젝트의 학습 기록을 200건씩 무기한 들고 있었다.
+    //    원본은 프로젝트 파일(saveData.aiLearning, 200건)이고, 아직 못 올린 건 보류 큐(_PQ_KEY)에 따로 있다.
+    //    → 지금 열린 프로젝트는 그대로(저장 때 이 배열이 파일로 간다 — 줄이면 파일 기록이 준다),
+    //      다른 프로젝트는 최근 otherKeep 건, 프로젝트 수는 최근 maxProjects 개만 이 PC 에 남긴다. 열면 파일에서 다시 합쳐진다.
+    window.AI_LEARNING_LOCAL_POLICY = window.AI_LEARNING_LOCAL_POLICY || { otherKeep: 40, maxProjects: 15 };
+    function _slimStore(store) {
+        var P = window.AI_LEARNING_LOCAL_POLICY, cur = window.currentDriveFileId || window.currentDriveFileName || '';
+        var keys = Object.keys(store || {}).filter(function(k) { return Array.isArray(store[k]); });
+        var lastTs = function(k) { var a = store[k]; return (a && a[0] && a[0].ts) || ''; };
+        keys.sort(function(a, b) { return lastTs(b) > lastTs(a) ? 1 : -1; });
+        var out = {};
+        keys.forEach(function(k, i) {
+            if (k === cur) { out[k] = store[k]; return; }
+            if (i >= P.maxProjects) return;
+            out[k] = store[k].slice(0, P.otherKeep);
+        });
+        return out;
     }
+    window._alSlimStore = _slimStore;
+    function _saveStore(store) {
+        try { localStorage.setItem(_AL_KEY, JSON.stringify(_slimStore(store))); } catch(e) {}
+    }
+    // 옛 규칙으로 쌓인 것을 한 번 줄여 둔다(프로젝트가 열리기 전이라 '지금 프로젝트' 없음 — 그 프로젝트는 열 때 파일에서 다시 합쳐진다)
+    setTimeout(function() { try { var raw = localStorage.getItem(_AL_KEY); if (raw && raw.length > 100 * 1024) _saveStore(JSON.parse(raw)); } catch(e) {} }, 30000);
     function _getPQ() {
         try { return JSON.parse(localStorage.getItem(_PQ_KEY)) || []; } catch(e) { return []; }
     }
