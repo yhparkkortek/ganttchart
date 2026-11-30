@@ -49,6 +49,7 @@
         defaultMode: 'week',
         modeKey: 'gantt_ps_mode',
         filterKey: 'gantt_ps_filter',          // 담당자·프로젝트·직접 기간 — 이 브라우저에 기억
+        scanRepaintMs: 4000,                   // ⚡ 다른 프로젝트 훑는 중 화면 다시 그리기 최소 간격(끝나면 바로 그린다)
         scanProjects: true,                    // 🗂 내가 맡은 **다른** 프로젝트도 모은다(js/59 공용 스캐너)
         // 🪐 [2026-11-17 사용자 요청] JIRA 변경사항도 같은 사실 목록에 — **열린 프로젝트의
         //    결정론 연결(프로젝트 코드, js/70)만** 쓴다. 수동 키·검색어·메일 추정은 모델끼리
@@ -341,7 +342,18 @@
                      done: 0, total: 0, errs: [] };
         window._psOtherScan = _psOther;
         var mine = _psOther;
-        function repaint() {
+        // ⚡ [2026-11-30 시작 측정] 훑는 중엔 다시 그리기를 **몇 초에 한 번**으로 묶는다 — 프로젝트 하나 끝날 때마다
+        //    화면 전체(사실 표 수천 줄·중복 묶기)를 다시 그려서 Project Review 로 앱을 켜면 첫 30초에 1~3.7초 멈춤이 열 번 넘게 났다.
+        //    끝났을 때(성공·실패)는 바로 그린다. 간격은 데이터 `PERIOD_SUMMARY.scanRepaintMs`.
+        var _rpAt = 0, _rpTimer = null;
+        function repaint(now) {
+            var gap = +P.scanRepaintMs || 4000, left = gap - (Date.now() - _rpAt);
+            if (!now && left > 0) { if (!_rpTimer) _rpTimer = setTimeout(function () { _rpTimer = null; repaint(true); }, left); return; }
+            if (_rpTimer) { clearTimeout(_rpTimer); _rpTimer = null; }
+            _rpAt = Date.now();
+            repaintNow();
+        }
+        function repaintNow() {
             if (window._renderAiProjectSummaryBody && mode() !== P.legacyId) window._renderAiProjectSummaryBody();
         }
         // 번호 대역은 훑기가 거듭돼도 겹치지 않게 계속 늘린다(캐시로 돌아온 옛 사실의 번호와 부딪히지 않게).
@@ -378,11 +390,11 @@
             mine.entries = r.entries || [];
             mine.busy = false;
             mine.loaded = true;
-            repaint();
+            repaint(true);
         }).catch(function (e) {
             mine.errs.push(String(e && e.message || e));
             mine.busy = false;
-            repaint();
+            repaint(true);
         });
     };
 

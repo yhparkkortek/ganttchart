@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>보관함 그리기 parse 횟수 하네스</title></head>
+<body>
+<div id="inbox-summary"></div><div id="inbox-list"></div><div id="dist-step2"></div>
+<pre id="out">돌리는 중…</pre>
+<script>
+// ⚡ js/14c renderTaskInbox — 카드마다 미리보기(inboxRecomputePreview)가 보관함 전체를 다시 parse 하지 않는지, 2026-11-30.
+//    시작 측정(js/85)에서 켜자마자 1.8MB 보관함 JSON.parse 가 150번 잡혔다.
+//    진짜 코드: js/04a·04d·04i·04k·14b·14c. 가짜는 경계뿐: 이 브라우저의 보관함 localStorage(시험 전후로 되돌림)·드라이브 동기화(fetch 막음).
+var SAVED = localStorage.getItem('gantt_task_inbox');
+window._t = function (ko) { return ko; };
+window.showToast = function () {};
+var _realFetch = window.fetch.bind(window);
+window.fetch = async function (u) { if (/googleapis|127\.0\.0\.1:5000/.test(String(u))) return new Response('{}', { status: 404 }); return _realFetch.apply(null, arguments); };
+['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
+ '../js/14b-ai-mail-analysis-2.js', '../js/14c-task-inbox.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    try {
+        // 열린 프로젝트(행 몇 개) — 미리보기 칸이 그려지게
+        window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, end: 4, status: 5, content: 6 };
+        window.globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용']];
+        for (var i = 0; i < 6; i++) { var r = [i + 1, 0, 'L0-' + i, '2026-1' + (i % 3) + '-01', '2026-12-28', '진행', '']; r._level = 0; globalData.push(r); }
+        var cards = [];
+        for (var k = 0; k < 120; k++) cards.push({ uid: 'hbir_' + k, status: '대기', createdAt: new Date().toISOString(),
+            task: { '업무명': '하네스 카드 ' + k, '시작일': '2026-11-' + (10 + k % 18), '완료일': '2026-11-28', '상세내용': '[출처] hb ' + k, '담당구분': 'LCM' },
+            mailRaw: { subject: 's' + k, sender: 'hb@example.com', date: '2026-11-20T09:00:00Z', key: 'hbk' + k, body2000: 'x'.repeat(1500) },
+            matchedProject: null });
+        localStorage.setItem('gantt_task_inbox', JSON.stringify(cards));
+        var parses = 0, origParse = JSON.parse, KEYLEN = localStorage.getItem('gantt_task_inbox').length;
+        JSON.parse = function (t) { if (typeof t === 'string' && t.length === KEYLEN) parses++; return origParse.apply(this, arguments); };
+        var t0 = performance.now();
+        window.renderTaskInbox();
+        var ms = Math.round(performance.now() - t0);
+        JSON.parse = origParse;
+        var prev = document.querySelectorAll('[id^="inbox-preview-hbir_"]');
+        var filled = [].filter.call(prev, function (e) { return e.textContent.trim(); }).length;
+        ok(prev.length > 0, '미리보기 칸이 그려졌다(' + prev.length + '개) — 이 경로를 실제로 지났다');
+        ok(filled === prev.length, '미리보기가 전부 채워졌다(' + filled + '/' + prev.length + ')');
+        ok(parses <= 3, '그리기 한 번에 보관함 parse ' + parses + '번 (예전엔 카드마다 — ' + cards.length + '번 넘게)');
+        // 사람이 칸을 바꿨을 때(onchange)는 지금처럼 보관함에서 다시 찾는다
+        var sel = document.getElementById('inbox-l0-hbir_0');
+        if (sel && sel.options.length > 1) { sel.selectedIndex = 1; window.inboxRecomputePreview('hbir_0'); }
+        ok(!!document.getElementById('inbox-preview-hbir_0').textContent.trim(), '칸을 바꾼 뒤 미리보기 다시 계산됨');
+        ok(true, '걸린 시간 ' + ms + 'ms');
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);
+    var pass = R.filter(function (x) { return x[0] === '✅'; }).length;
+    document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n');
+    window.__irResult = { pass: pass, total: R.length, lines: R };
+})();
+</script>
+</body></html>

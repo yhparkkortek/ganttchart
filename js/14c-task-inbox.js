@@ -1167,7 +1167,8 @@ window.renderTaskInbox = function() {
         </div>`;
     });
     listEl.innerHTML = html;
-    filteredItems.forEach(function(it) { window.inboxRecomputePreview(it.uid); }); // 초기 미리보기 계산
+    // ⚡ [2026-11-30 시작 측정] 방금 읽은 카드를 그대로 넘긴다 — 카드마다 보관함 전체(1.8MB)를 다시 parse 해 켜자마자 150번(합 ~3초) 멈췄다
+    filteredItems.forEach(function(it) { window.inboxRecomputePreview(it.uid, it); }); // 초기 미리보기 계산
 };
 
 // 💡 [2026-09-07 신규] "복수 프로젝트 — 공통 이슈" 매칭(_msResolveAiProjectMatch 참고) — AI가 "이 메일은
@@ -2583,13 +2584,14 @@ window.restoreAiTaskDateAll = function() {
     else if (confirm(confirmMsg)) doRestore();
 };
 
-window.inboxRecomputePreview = function(uid) {
-    const it = window.TaskInbox.load().find(function(x) { return x.uid === uid; });
-    if (!it) return;
+window.inboxRecomputePreview = function(uid, given) {
+    // 칸이 없는 카드(지금 프로젝트 배치 줄이 없는 카드)는 보관함을 읽을 필요도 없다 — DOM 먼저 본다
     const sel = document.getElementById('inbox-l0-' + uid);
     const autoEl = document.getElementById('inbox-auto-' + uid);
     const previewEl = document.getElementById('inbox-preview-' + uid);
     if (!sel || !previewEl) return;
+    const it = (given && given.uid === uid) ? given : window.TaskInbox.load().find(function(x) { return x.uid === uid; });
+    if (!it) return;
     const info = window.computeL0InsertPos(globalData, colIdx, sel.value, it.task['시작일'], autoEl ? autoEl.checked : true, it.mailRaw && it.mailRaw.date);
     previewEl.textContent = info.previewLabel;
 };

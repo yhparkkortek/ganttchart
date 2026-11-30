@@ -49,7 +49,7 @@
             'executeLoadFile', 'saveToGoogleDrive', 'recalculateSchedules', 'pushUndoSnapshot',
             'renderTable', 'applyFilters',
             // 다른 프로젝트 훑기 안쪽(2026-11-30 3차 측정: 첫 30초 멈춤 대부분이 dailyScanMyProjects 진행 중이었다)
-            '_deserializeGlobalDataForMerge', '_mailContentParse', '_psScan', '_psCollectFacts', 'dailyLoadRoster', '_msMailAlreadyInInbox'
+            '_deserializeGlobalDataForMerge', '_mailContentParse', '_psScan', '_psCollectFacts', 'dailyLoadRoster', '_msMailAlreadyInInbox', '_renderAiProjectSummaryBody', '_dailyRenderCands'
         ]
     }, window.STARTUP_PROFILE || {});
 
