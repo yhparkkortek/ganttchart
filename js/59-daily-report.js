@@ -1683,7 +1683,7 @@
       '<input id="daily-manual" placeholder="' + esc(T('직접 추가 — 업무명', 'Add manually — task name')) + '" style="flex:1; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 8px; border:1px solid #ddd; border-radius:5px; font-size:12px;" onkeydown="if(event.key===\'Enter\'){window._dailyAddManual();}">' +
       '<button onclick="window._dailyAddManual()" style="height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer;">+ ' + esc(T('추가', 'Add')) + '</button>' +
     '</div>' +
-    '<div style="font-size:11.5px; color:#888; margin-bottom:4px;">' + esc(T('간트에서 불러오기', 'From Gantt')) + '</div>' +
+    '<div style="font-size:11px; color:#888; margin-bottom:4px;">' + esc(T('간트에서 불러오기', 'From Gantt')) + '</div>' +
     // 📅 [2026-11-12 요청] 기본은 오늘, 필요하면 기간으로 넓힌다 — 정적 영역(배경 스캔이
     //    `#daily-cand` 만 다시 그리므로 여기 둬야 검색칸 타이핑이 안 날아간다).
     // 📐 [2026-11-30 "표 위 칩 통일"] 칩·입력칸·버튼은 공용 22px 한 벌(js/04a) + 사이 4px — Project Review 기간 줄·업무 검색과 같다
@@ -4074,7 +4074,7 @@
         }
         box.innerHTML =
           filterBar(allPeople, docs) +
-          '<div style="margin-bottom:9px; font-size:12.5px; color:#555;">' +
+          '<div style="margin-bottom:6px; font-size:11px; color:#555;">' +   // 📐 2026-11-30 표 위 줄 글자 11px·아래 6px 한 벌
             (monthView ? esc(T('이 달 보고 ', 'Reports this month ')) + '<b>' + docs.length + '</b>' + esc(T('건 · ', ' · ')) : '') +
             esc(T('작성 ', 'Written ')) + '<b>' + written + '</b> / ' + people.length +
             ((F.who || F.proj || F.cat || F.q) ? ' <span style="color:#1971c2;">' + esc(T('(필터 적용 중)', '(filtered)')) + '</span>' : '') +

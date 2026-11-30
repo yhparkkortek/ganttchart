@@ -963,7 +963,7 @@
                    esc(T('적용', 'Apply')) + '</button></span>';
         }
         var lab = function (s) { return '<span style="font-size:11px; color:#666; white-space:nowrap;">' + esc(s) + '</span>'; };
-        var slash = '<span style="color:#bbb;">/</span>';
+        var slash = '<span style="color:#bbb; font-size:11px;">/</span>';   // 📐 2026-11-30 표 위 줄 글자 11px(전엔 상속 16px)
         var f2 = lab(T('프로젝트 담당자', 'Project owner')) +
              sel('pm', T('프로젝트 담당자', 'Project owner'), F.pm, (col && col.pms) || [], T('전체', 'All'), ['proj', 'who']) + slash +
              lab(T('프로젝트', 'Project')) +
