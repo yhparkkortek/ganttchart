@@ -517,6 +517,12 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
   - 줄 앞의 🔍 표시(일일보고·Project Review 필터 앞)는 뺐다 — 찾기는 헤더 `🔍 검색` 으로 옮겼으니 남으면 검색칸처럼 보인다.
   - 일일보고 `필터 해제`(옛 5px 각진 버튼) → 공용 `↺`(`_uiBtnStyle('danger')`, 말풍선 "필터 해제") — 프로젝트 목록·Project Review 와 같다.
   - `_uiInputStyle` 에 글자색 #333(드롭다운과 같게 — 없으면 #000).
+- 💊 **(2026-11-30) 표 위 칩 재측정** — 보이는 칩(프로젝트 목록 열 묶음 11개·Project Review 기간 7개·같은 메일 묶음·완료 숨김·분류 칩)은 전부 공용 `_uiPillStyle`
+  (22px·11px·굵게·둥글기 11) 한 벌이었다. 어긋난 곳은 일일보고 '내 보고 쓰기' 창 둘:
+  - ↩️ 이월 후보 칩(24px·둥글기 12·보통 굵기) → `_uiPillStyle(false, {color:'#8a5a00', bg:'#fff4e0'})` — 색(주황, 이월 표시)만 남기고 모양은 공용.
+  - '간트에서 불러오기' 기간 칩 줄·완료/중복 칩 줄 사이 6·5px → 4px, 날짜·업무 검색 칸(5px 각진 칸)·🔍 → `_uiInputStyle`/`_uiBtnStyle('accent')`,
+    검색 지우기 ✕ → 공용 ↺(danger) — Project Review 기간 줄·업무 검색과 같은 모양.
+  - 칩이 아닌 것: 캘린더 '오늘' 날짜 배지·주간보고 타임라인 점(모양만 둥글다).
 - 🔍 **검색칸도 자기 층을 따른다**(2026-11-24): 헤더 안 검색칸(Project list `#pl-search`·Address Book `#addr-search-input`)은
   `height:31px; border-radius:16px; padding:0 10px` — 옆 헤더 버튼과 같은 키(전엔 28px 라 3px 어긋났다), 딸린 🔍 버튼도 31px.
   간트 🔍 AI검색 바(js/26, 표 바로 위)는 22px·둥근 11px·11px 글자(`_GS_BOX`), 색은 테마색(`_updateSearchBarColors` 가 칠한다 —

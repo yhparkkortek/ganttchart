@@ -838,7 +838,8 @@
         return '<div style="margin-bottom:6px;">' + pend.map(function (c, i) {
             return '<span onclick="window._dailyAddCarryOver(' + i + ')" title="' +
                    esc(T('클릭하면 오늘 업무로 담습니다 — \'해야 할 일\': ', "Click to add as today's task — \"To do\": ") + c.next) +
-                   '" style="cursor:pointer; display:inline-block; margin:0 5px 5px 0; padding:4px 9px; border:1px solid #ffd27a; background:#fff4e0; color:#8a5a00; border-radius:12px; font-size:11px;">↩️ ' +
+                   // 💊 [2026-11-30 "표 위 칩 통일"] 공용 칩 한 벌(22px·둥글기 11·굵게) — 색만 주황 tone(이월이라는 표시). 전엔 24px·둥글기 12·보통
+                   '" style="' + (window._uiPillStyle ? window._uiPillStyle(false, { color: '#8a5a00', bg: '#fff4e0' }) : '') + ' display:inline-block; margin:0 4px 4px 0;">↩️ ' +
                    esc(T('어제 적어둔 ', "Carried over: ")) + '\'' + esc(c.name) + '\' ' +
                    esc(T('오늘 없음', 'missing today')) + '</span>';
         }).join('') + '</div>';
@@ -1395,7 +1396,7 @@
         var doneChip = doneAll ? '<button onclick="window._dailyToggleDone()" title="' + esc(T('간트 상태가 완료인 업무 — 회의에서 정리된 것', 'Gantt status = Done')) + '" style="' + uiPill(_candShowDone) + '">✅ ' +
             esc(_candShowDone ? T('완료 ' + doneAll + '건 포함 중 — 숨기기', 'Done ' + doneAll + ' shown — hide') : T('완료 ' + doneAll + '건 숨김 — 보기', 'Done ' + doneAll + ' hidden — show')) + '</button>' : '';
         var dupChips = window._fdup.chipsHtml('daily-cand');
-        doneChip = (doneChip || dupChips) ? '<div style="margin:0 0 5px; display:flex; gap:5px; flex-wrap:wrap;">' + doneChip + dupChips + '</div>' : '';
+        doneChip = (doneChip || dupChips) ? '<div style="margin:0 0 5px; display:flex; gap:4px; flex-wrap:wrap;">' + doneChip + dupChips + '</div>' : '';   // 칩 사이 4px(다른 표 위 줄과 같다)
         var cfg = {
             children: function (c) { return window._fdup.children('daily-cand', c); },
             childAttr: function (m) { return 'onclick="window._dailyAddC(' + m._cid + ')" title="' + esc(T('눌러서 이 프로젝트 것만 오늘 보고에 담기', 'Click to add only this project\'s task')) + '" style="cursor:pointer; background:#f6f9fb;"'; },
@@ -1635,24 +1636,25 @@
     '<div style="font-size:11.5px; color:#888; margin-bottom:4px;">' + esc(T('간트에서 불러오기', 'From Gantt')) + '</div>' +
     // 📅 [2026-11-12 요청] 기본은 오늘, 필요하면 기간으로 넓힌다 — 정적 영역(배경 스캔이
     //    `#daily-cand` 만 다시 그리므로 여기 둬야 검색칸 타이핑이 안 날아간다).
-    '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
+    // 📐 [2026-11-30 "표 위 칩 통일"] 칩·입력칸·버튼은 공용 22px 한 벌(js/04a) + 사이 4px — Project Review 기간 줄·업무 검색과 같다
+    '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
       // 💊 [2026-11-23 사용자 요청] 드롭다운 → AI 요약과 같은 칩 줄(전일·금일·전주·금주·기간설정).
       [['yesterday', '어제', 'Yesterday'], ['today', '오늘', 'Today'], ['lastweek', '지난주', 'Last week'], ['week', '이번주', 'This week'], ['range', '📅 기간설정', '📅 Range']].map(function (m) {
           return '<button onclick="window._dailySetCandPeriodMode(\'' + m[0] + '\')" style="' + uiPill(_candPeriod.mode === m[0]) + '">' + esc(T(m[1], m[2])) + '</button>';
       }).join('') +
       (_candPeriod.mode === 'range'
-        ? '<input type="date" value="' + esc(_candPeriod.start) + '" onchange="window._dailySetCandPeriodDate(\'start\', this.value)" style="padding:1px 2px; border:1px solid #cfd8e3; border-radius:5px; font-size:10.5px; width:100px; box-sizing:border-box;">' +
+        ? '<input type="date" value="' + esc(_candPeriod.start) + '" onchange="window._dailySetCandPeriodDate(\'start\', this.value)" style="' + window._uiInputStyle() + ' width:120px; padding:0 4px;">' +
           '<span style="color:#aaa; font-size:11px;">~</span>' +
-          '<input type="date" value="' + esc(_candPeriod.end) + '" onchange="window._dailySetCandPeriodDate(\'end\', this.value)" style="padding:1px 2px; border:1px solid #cfd8e3; border-radius:5px; font-size:10.5px; width:100px; box-sizing:border-box;">'
+          '<input type="date" value="' + esc(_candPeriod.end) + '" onchange="window._dailySetCandPeriodDate(\'end\', this.value)" style="' + window._uiInputStyle() + ' width:120px; padding:0 4px;">'
         : '') +
     '</div>' +
-    '<div style="display:flex; gap:6px; margin-bottom:6px;">' +
+    '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px;">' +
       '<input id="daily-cand-search" value="' + esc(_candQuery) + '" placeholder="' + esc(T('업무 검색', 'Search tasks')) + '" ' +
         'onkeydown="if(event.key===\'Enter\'){window._dailyApplyCandSearch();}" ' +
-        'style="flex:1; min-width:0; padding:4px 8px; border:1px solid #ddd; border-radius:5px; font-size:11.5px;">' +
-      '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="padding:4px 9px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:12.5px; cursor:pointer;">🔍</button>' +
+        'style="' + window._uiInputStyle() + ' flex:1; min-width:0;">' +
+      '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="' + window._uiBtnStyle('accent') + '">🔍</button>' +
       (_candQuery
-        ? '<button onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 지우기', 'Clear search')) + '" style="padding:4px 9px; border:1px solid #eee; background:#fafbfc; color:#888; border-radius:5px; font-size:11.5px; cursor:pointer;">✕</button>'
+        ? '<button onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 지우기', 'Clear search')) + '" style="' + window._uiBtnStyle('danger') + '">↺</button>'
         : '') +
     '</div>' +
     '</div>' +
