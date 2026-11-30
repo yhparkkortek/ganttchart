@@ -1771,11 +1771,11 @@
                                   isOpen: function () { var m = document.getElementById('daily-roster-modal'); return !!m && getComputedStyle(m).display !== 'none'; },
                                   toggle: function () { return window.dailyToggleRoster(); } });
         // 🔔 [2026-11-30 사용자 요청 "알림 확인 창도 하단에 고정"] 알림 확인 칩 — 헤더 '알림 확인' 단추와 같은 여닫기(dailyToggleNotify)
-        window._taskbarLauncher({ id: 'daily-notify', label: T('일일보고 알림 확인', 'Daily alerts'), ti: 'bell',
+        window._taskbarLauncher({ id: 'daily-notify', label: T('일일보고 알림', 'Daily alerts'), ti: 'bell',
                                   isOpen: function () { var m = document.getElementById('daily-notify-modal'); return !!m && getComputedStyle(m).display !== 'none'; },
                                   toggle: function () { return window.dailyToggleNotify(); } });
         // 📊 [2026-11-30 사용자 요청 "엑셀 출력 창도 하단에 고정"] 엑셀 출력 칩 — 헤더 '엑셀 출력' 단추와 같은 여닫기(dailyToggleExport). 이것으로 일일보고 창 다섯이 전부 하단 바에 있다.
-        window._taskbarLauncher({ id: 'daily-xlsx', label: T('일일보고 엑셀 출력', 'Daily Excel'), ti: 'file-spreadsheet',
+        window._taskbarLauncher({ id: 'daily-xlsx', label: T('일일보고 엑셀', 'Daily Excel'), ti: 'file-spreadsheet',
                                   isOpen: function () { var m = document.getElementById('daily-xlsx-modal'); return !!m && getComputedStyle(m).display !== 'none'; },
                                   toggle: function () { return window.dailyToggleExport(); } });
         // 창이 다른 길(✕·헤더 버튼·다른 페이지로 가서 숨김)로 열리고 닫혀도 칩 화살표가 따라오게 — 일일보고 창 다섯(#daily-modal·-view·-roster·-notify·-xlsx)은 처음 열 때 생긴다

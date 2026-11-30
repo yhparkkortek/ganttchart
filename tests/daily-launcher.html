@@ -79,7 +79,7 @@ f.onload = async function () {
     var nchip = D.getElementById('mtl-daily-notify');
     var nshown = function () { var m = D.getElementById('daily-notify-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var nUp = function () { return !!nchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
-    chk(!!nchip && nchip.parentNode === bar && /알림 확인/.test(nchip.textContent) && !nchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(nchip) === [].slice.call(bar.children).indexOf(rchip) + 1, '하단 바에 알림 확인 칩(명단 칩 바로 뒤, ✕ 없음)');
+    chk(!!nchip && nchip.parentNode === bar && /알림/.test(nchip.textContent) && !nchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(nchip) === [].slice.call(bar.children).indexOf(rchip) + 1, '하단 바에 알림 확인 칩(명단 칩 바로 뒤, ✕ 없음)');
     nchip.click(); await sleep(900);
     chk(nshown() && !nUp(), '누르면 알림 확인 창이 열린다(칩 ▼)');
     var nmin = D.querySelector('#daily-notify-drag .modal-min-btn');
@@ -92,7 +92,7 @@ f.onload = async function () {
     var xchip = D.getElementById('mtl-daily-xlsx');
     var xshown = function () { var m = D.getElementById('daily-xlsx-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var xUp = function () { return !!xchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
-    chk(!!xchip && xchip.parentNode === bar && /엑셀 출력/.test(xchip.textContent) && !xchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(xchip) === [].slice.call(bar.children).indexOf(nchip) + 1, '하단 바에 엑셀 출력 칩(알림 확인 칩 바로 뒤, ✕ 없음)');
+    chk(!!xchip && xchip.parentNode === bar && /엑셀/.test(xchip.textContent) && !xchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(xchip) === [].slice.call(bar.children).indexOf(nchip) + 1, '하단 바에 엑셀 출력 칩(알림 확인 칩 바로 뒤, ✕ 없음)');
     xchip.click(); await sleep(900);
     chk(xshown() && !xUp(), '누르면 엑셀 출력 창이 열린다(칩 ▼)');
     var xmin = D.querySelector('#daily-xlsx-drag .modal-min-btn');

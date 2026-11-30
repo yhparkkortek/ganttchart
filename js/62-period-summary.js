@@ -1805,6 +1805,28 @@
         if (_psHold && !(ev.target && _psHold.contains(ev.target))) unflash();
     }, true);
     // 📋 근거 사실 목록 바로가기(고정 머리 단추) — 접힌 목록을 펴고 스크롤 상자 맨 위로 올린다. 이미 거기 있으면 AI 표 맨 위로 돌아간다.
+    // 📑 [2026-11-30 사용자 요청 "Project Review 창들도 하단에 고정"] Project Review 는 창이 아니라 페이지라 — 하단 바에 **바로가기 칩**(js/19 `_taskbarLauncher`).
+    //    누르면 이 페이지로, 여기서 다시 누르면 누르기 전에 보던 페이지로 돌아간다. 예전 'AI 요약' 칩 자리(일일보고 칩들 앞)에 둔다.
+    (function () {
+        var prevTab = null;
+        function curTab() { var a = document.querySelector('.tab-panel.active'); return a ? a.id.replace(/^tab-/, '') : ''; }
+        function init() {
+            if (!window._taskbarLauncher) return;
+            window._taskbarLauncher({ id: 'psummary', label: T('프로젝트 리뷰', 'Project Review'), ti: 'report-analytics',
+                isOpen: function () { return curTab() === 'psummary'; },
+                toggle: function () {
+                    var cur = curTab();
+                    if (cur === 'psummary') { window.switchTab(prevTab && prevTab !== 'psummary' ? prevTab : 'gantt'); return; }
+                    prevTab = cur;
+                    window.switchTab('psummary');
+                } });
+            var p = document.getElementById('tab-psummary');
+            if (p && window.MutationObserver) new MutationObserver(function () { var c = document.getElementById('mtl-psummary'); if (c && c._mtlRefresh) c._mtlRefresh(); })
+                .observe(p, { attributes: true, attributeFilter: ['class'] });
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 420); });
+        else setTimeout(init, 420);
+    })();
     window._psGoFactsList = function () {
         var det = document.getElementById('ps-facts-det'), sc = document.getElementById('ps-scroll');
         if (!det || !sc) return;
