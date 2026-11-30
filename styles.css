@@ -3111,3 +3111,23 @@ tr.jira-zebra-b { background: #e8f2f3; }
 /* 파일 끌어놓는 칸 — 점선·글자가 옛 파랑(#2c5f8a) 고정 → 테마색 */
 #mail-analyzer-modal #mf-dropzone { border-color: var(--ui-accent, #2c5f8a) !important; }
 #mail-analyzer-modal #mf-drop-label { color: var(--ui-accent, #2c5f8a) !important; }
+
+/* 📥 [2026-11-30 "업무 보관함 모달 UI 통일"] 업무 보관함 카드 버튼 — 역할 없는 고정색(원문 보기 파랑 · 추출사유 보라 · 새 Proj 생성/분석 Proj 전송/신규발신자 초록 ·
+   다른 Proj 선택 주황 · ♻️ 연초록)을 다른 모달 주 동작 버튼과 같은 팔레트로. 색이 아니라 **onclick 함수 이름**으로 잡는다 —
+   hover 가 인라인 색을 바꿔 쓰면 색 선택자는 그 순간 풀려 옛 색으로 돌아간다(js/19 주석과 같은 함정).
+   ⛔ 그대로 둔 것: 🗑️ 삭제(빨강, 삭제 역할) · 대기/처리됨 상태 표시(상태 역할색) · 새 프로젝트 제안 노란 띠(알림). */
+#task-inbox-modal :is(button[onclick*="showInboxMailRaw"], button[onclick*="extractInboxForAI"], button[onclick*="inboxCreateNewProjectFromPending"],
+    button[onclick*="inboxOpenDistribute"], button[onclick*="inboxPlaceToCandidate"], button[onclick*="'오매칭'"], button[onclick*="msShowNewSenderModal"]) {
+    background: var(--modal-hdr-bg) !important; color: var(--modal-hdr-text) !important; border-color: var(--modal-hdr-line) !important;
+}
+#task-inbox-modal :is(button[onclick*="showInboxMailRaw"], button[onclick*="extractInboxForAI"], button[onclick*="inboxCreateNewProjectFromPending"],
+    button[onclick*="inboxOpenDistribute"], button[onclick*="inboxPlaceToCandidate"], button[onclick*="'오매칭'"], button[onclick*="msShowNewSenderModal"]):hover {
+    background: var(--modal-hdr-line) !important;
+}
+#task-inbox-modal button[onclick*="showInboxMailRaw"] { font-weight: bold !important; }   /* 혼자 보통 굵기였다 */
+/* 미분류·신규발신자 26 → 28px(창 안 다른 버튼과 같은 키) */
+#task-inbox-modal button:is([onclick*="msShowUnmatchedModal"], [onclick*="msShowNewSenderModal"]) { height: 28px !important; box-sizing: border-box; }
+/* 후보 '전체 해제' 칩 — 고정 파랑 선·글자 → 팔레트 */
+#task-inbox-modal span[onclick*="inboxMultiToggleAll"] { border-color: var(--modal-hdr-line) !important; color: var(--modal-hdr-text) !important; }
+/* 업무 끼워 넣을 자리 고르기 — 회색 선·검정 글자 → 팔레트 선·#333 */
+#task-inbox-modal select { border-color: var(--ui-cell-line, #ced4da) !important; color: #333; border-radius: 6px !important; }
