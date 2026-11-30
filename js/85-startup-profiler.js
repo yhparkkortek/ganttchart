@@ -49,7 +49,9 @@
             'executeLoadFile', 'saveToGoogleDrive', 'recalculateSchedules', 'pushUndoSnapshot',
             'renderTable', 'applyFilters',
             // 다른 프로젝트 훑기 안쪽(2026-11-30 3차 측정: 첫 30초 멈춤 대부분이 dailyScanMyProjects 진행 중이었다)
-            '_deserializeGlobalDataForMerge', '_mailContentParse', '_psScan', '_psCollectFacts', 'dailyLoadRoster', '_msMailAlreadyInInbox', '_renderAiProjectSummaryBody', '_dailyRenderCands'
+            '_deserializeGlobalDataForMerge', '_mailContentParse', '_psScan', '_psCollectFacts', 'dailyLoadRoster', '_msMailAlreadyInInbox', '_renderAiProjectSummaryBody', '_dailyRenderCands',
+            // 사실 모으기 안쪽(4차: 앱에선 STELLAR32 한 번에 2.65초, 같은 파일을 하네스로는 0.09초 — 앱에서만 느린 함수를 찾는다)
+            '_psFactDate', '_extractMailSenderReceiver', '_mailContentOwnerFrom', '_addrFindByName', '_addrStripTitleSuffix', '_addrSplitNames', '_dailyCatAssignee', '_normalizeWbsDiscipline', 'wrExtractIssue'
         ]
     }, window.STARTUP_PROFILE || {});
 
