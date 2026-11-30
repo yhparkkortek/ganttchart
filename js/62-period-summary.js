@@ -980,7 +980,7 @@
         // 📐 [2026-11-23 사용자 요청] 필터 줄을 기간 칩 줄 **오른쪽**으로 — 한 줄로(좁으면 접힌다).
         // 📐 [2026-11-30 "표 위 줄 통일"] 항목 사이 4px(프로젝트 목록·일일보고와 같다), 필터 묶음 앞의 🔍 표시는 뺐다(찾기는 헤더 🔍 검색)
         return '<div id="ps-period-toolbar" style="display:flex; gap:4px; align-items:center; margin-bottom:6px; flex-wrap:wrap; row-gap:4px;">' + b +   /* 📐 2026-11-30 줄 아래 6px·접힌 줄 4px */
-               '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 8px;"></span>' +
+               '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 6px;"></span>' +   // 📐 2026-11-30 구분선 양쪽 10px(사이 4 + 여백 6 = 묶음 사이 10px)
                '<span id="ps-filter-toolbar" style="display:contents;">' + f2 + '</span></div>';   // contents — 묶음째 다음 줄로 밀리지 않고 항목별로 흐른다
     }
     function link(idx) {
@@ -1268,7 +1268,7 @@
     window._psFactPinned = factPinned;   // 하네스용
     /** 📌 핀셋만 체크 — 표가 없을 때도(사실 목록만) 보인다. 열린 프로젝트 것만 셀 수 있다. */
     function pinFilterHtml(n) {
-        return '<label title="' + esc(T('핀셋(알람)을 켠 업무만 — 표와 아래 사실 목록 둘 다. 열린 프로젝트의 업무만 알 수 있습니다', 'Pinned tasks only (table and fact list) — open project only')) + '" style="font-size:11px; color:#c25e00; display:inline-flex; align-items:center; gap:2px; cursor:pointer; margin-left:2px; white-space:nowrap;"><input type="checkbox"' + (_psTbl.pinned ? ' checked' : '') + ' onchange="window._psTblSet({pinned:this.checked})">📌 ' + esc(T('핀셋만', 'Pinned only')) + ' ' + n + '</label>';
+        return '<label title="' + esc(T('핀셋(알람)을 켠 업무만 — 표와 아래 사실 목록 둘 다. 열린 프로젝트의 업무만 알 수 있습니다', 'Pinned tasks only (table and fact list) — open project only')) + '" style="font-size:11px; color:#c25e00; display:inline-flex; align-items:center; gap:2px; cursor:pointer; white-space:nowrap;"><input type="checkbox"' + (_psTbl.pinned ? ' checked' : '') + ' onchange="window._psTblSet({pinned:this.checked})">📌 ' + esc(T('핀셋만', 'Pinned only')) + ' ' + n + '</label>';
     }
     window._psPinRow = function (ai) {
         var r = _psLast && _psLast.shown && _psLast.shown.rows && _psLast.shown.rows[ai];
@@ -1554,7 +1554,7 @@
         }
         meetBox();
         _psMeetHtml = box;   // 📌 회의 상자는 표와 같이 스크롤하지 않는다 — 고정 머리(#ps-meet-slot)에 따로 그린다(paintMeet)
-        return (dupChips ? '<div style="margin:2px 0 5px; display:flex; gap:5px; flex-wrap:wrap;">' + dupChips + '</div>' : '') + '<table class="ui-round-tbl" style="width:100%; border-collapse:separate; border-spacing:0; border-left:1px solid var(--ui-cell-line, #cfe3e5); border-top:1px solid var(--ui-cell-line, #cfe3e5); table-layout:fixed; background:#fff;"><thead><tr>' +
+        return (dupChips ? '<div style="margin:0 0 6px; display:flex; gap:4px; flex-wrap:wrap;">' + dupChips + '</div>' : '') + '<table class="ui-round-tbl" style="width:100%; border-collapse:separate; border-spacing:0; border-left:1px solid var(--ui-cell-line, #cfe3e5); border-top:1px solid var(--ui-cell-line, #cfe3e5); table-layout:fixed; background:#fff;"><thead><tr>' +
             th(T('업무', 'Task'), '22%', window._rr.headHtml(allRg)) + th(T('지금 상태', 'Status'), '25%') + th(T('이슈·막힌 점', 'Issues'), '21%') + th(T('필요한 조치', 'Next actions'), '23%') + th(T('근거', 'Source'), '9%') +
             '</tr></thead><tbody>' + body + '</tbody></table>' +
             '<div style="font-size:11px; color:#888; margin-top:4px;">' + esc(T(rows.length + ' / ' + all.length + '행 · 문장마다 근거(#번호)가 있고 근거 없는 문장은 제거됩니다 · 담당자·경과일은 코드가 계산 · 담당자 변경은 📊 행 목록에서', rows.length + ' / ' + all.length + ' rows')) + '</div>';
@@ -1646,14 +1646,14 @@
         var isBrief = _psTbl.view !== 'rows';
         var tg = function (label, on, call) { return '<button onclick="window._psTblSet(' + call + ')" style="' + window._uiPillStyle(on) + '">' + esc(label) + '</button>'; };
         var viewBar = tg(T('📋 회의 브리핑', '📋 Briefing'), isBrief, "{view:'brief'}") + tg(T('📊 행 목록', '📊 Rows'), !isBrief, "{view:'rows'}") +
-            (isBrief ? '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 4px;"></span>' +
+            (isBrief ? '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 6px;"></span>' +
                 tg(T('프로젝트별', 'By project'), _psTbl.by !== 'who', "{by:'proj'}") + tg(T('담당자별', 'By person'), _psTbl.by === 'who', "{by:'who'}") +
                 // 🔣 [2026-11-30 "표 위 버튼 아이콘 통일"] 🔎 는 검색 아이콘(ti-search)으로 바뀌어 '업무 검색' 🔍 와 같아 보였다 — 크게 보기는 확대(zoom-in)
                 '<button onclick="window._psTblSet({big:' + (!_psTbl.big) + '})" title="' + esc(T('회의 화면용 — 표 글자를 크게', 'For meetings — larger table text')) + '" style="' + window._uiPillStyle(!!_psTbl.big) + '"><i class="ti ti-zoom-in mbtn-ico" aria-hidden="true"></i>' + esc(T('크게', 'Large')) + '</button>' : '') +
-            '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 4px;"></span>';   // 📐 2026-11-30 구분선도 테마 칸 선
+            '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 6px;"></span>';   // 📐 2026-11-30 구분선도 테마 칸 선 · 양쪽 10px(기간 줄과 같게)
         return banner +
             '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' + viewBar + (isBrief ? '' : chips) +
-            (nCommon ? '<label title="' + esc(T('여러 프로젝트에 같이 걸린 이슈만 — 표와 아래 사실 목록 둘 다', 'Issues shared by several projects only (table and fact list)')) + '" style="font-size:11px; color:#8f5a00; display:inline-flex; align-items:center; gap:2px; cursor:pointer; margin-left:2px;"><input type="checkbox"' + (_psTbl.common ? ' checked' : '') + ' onchange="window._psTblSet({common:this.checked})">🔗 ' + esc(T('공통 이슈만', 'Common only')) + ' ' + nCommon + '</label>' : '') +
+            (nCommon ? '<label title="' + esc(T('여러 프로젝트에 같이 걸린 이슈만 — 표와 아래 사실 목록 둘 다', 'Issues shared by several projects only (table and fact list)')) + '" style="font-size:11px; color:#8f5a00; display:inline-flex; align-items:center; gap:2px; cursor:pointer;"><input type="checkbox"' + (_psTbl.common ? ' checked' : '') + ' onchange="window._psTblSet({common:this.checked})">🔗 ' + esc(T('공통 이슈만', 'Common only')) + ' ' + nCommon + '</label>' : '') +
             pinFilterHtml(all.filter(rowPinned).length) +
             '<select onchange="window._psTblSet({proj:this.value})" title="' + esc(T('프로젝트', 'Project')) + '" style="' + selS(_psTbl.proj) + '">' + opt(projs, _psTbl.proj, T('프로젝트 전체', 'All projects')) + '</select>' +
             '<select onchange="window._psTblSet({who:this.value})" title="' + esc(T('업무 담당자', 'Assignee')) + '" style="' + selS(_psTbl.who) + '">' + opt(people, _psTbl.who, T('담당자 전체', 'All assignees')) + '</select>' +
