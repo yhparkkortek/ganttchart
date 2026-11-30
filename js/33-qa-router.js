@@ -207,6 +207,7 @@
             sel.innerHTML = CHIPS.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === cur ? ' selected' : '') + '>' + esc(T(c[1], c[2])) + '</option>'; }).join('');
             var pal = window._qaClassPalette[cur || 'auto'] || window._qaClassPalette.auto;      // 🎨 값별 파스텔(자동=파랑/SAP=빨강/프로젝트=초록/추론=살구)
             sel.style.borderColor = pal.selBorder; sel.style.background = pal.selBg; sel.style.color = pal.selFg; sel.style.fontWeight = 'bold';
+            if (sel._selFace) sel._selFace.style.color = pal.selFg;   // 아이콘 겉면(js/19)은 처음 색만 베껴 둔다 — 분류를 바꾸면 같이 칠한다
             Array.prototype.forEach.call(sel.options, function (o) { var op = window._qaClassPalette[o.value || 'auto']; o.style.background = op.selBg; o.style.color = op.selFg; });
         } catch (e) { /* ignore */ }
     }
