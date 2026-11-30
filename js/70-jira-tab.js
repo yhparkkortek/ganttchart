@@ -288,7 +288,9 @@
             titleKo: '연결 이슈에서 찾기 (받아 둔 목록만 — JIRA 전체는 오른쪽 🔍)', titleEn: 'Find in linked issues (loaded list only — whole JIRA: 🔍 on the right)',
             inputTitle: T('이미 불러온 연결 이슈만 거릅니다(여러 낱말 가능). JIRA 전체는 오른쪽 🔍 전체 검색.',
                           'Filters the linked issues already loaded (several words OK). Whole JIRA: 🔍 search on the right.') });
-        anchor.parentNode.insertBefore(w.el, anchor.nextSibling);
+        // 📐 [2026-11-30 "정렬 위치 통일"] 다른 페이지처럼 오른쪽 버튼 묶음 맨 앞(🔍 전체 검색 왼쪽) — 글자 '검색' 과 말풍선으로 가른다
+        var rg = anchor.parentNode.querySelector(':scope > .btn-group');
+        if (rg) anchor.parentNode.insertBefore(w.el, rg); else anchor.parentNode.insertBefore(w.el, anchor.nextSibling);
         var inp = w.input;
         var t = null;
         inp.oninput = function () { clearTimeout(t); t = setTimeout(function () { _tables.main.q = inp.value; renderFilteredSortedTable(); }, 150); };

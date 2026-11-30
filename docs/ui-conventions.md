@@ -514,6 +514,17 @@ window.bringModalToFront('outer-wrap-id');                  // 열릴 때 즉시
 - 🔁 2026-11-26 재측정(1600px, 계산값): 헤더 🔍 위젯 11곳(Summary·Customer SPEC·BOM·PARTS·M.C·JIRA·Calendar·주간·Daily·Project Review·Alarm)
   모두 같은 상자(28px·230px·둥글기 14·12px·테두리 #ccc) + 같은 🔍 버튼(31px) · 헤더 안 검색칸 Project list·Address 둘 다 31px·둥글기 16 ·
   Project Review `업무 검색`(#ps-q)만 22px(요약 범위 조건이라 일부러 표 위 줄 — 위 "보고 페이지 헤더") → **고칠 것 없음**.
+- 🔤📐 **(2026-11-30 사용자 요청) 헤더 🔍 버튼은 `🔍 검색` — 글자를 같이 쓰고, 자리는 어느 페이지든 오른쪽 버튼 묶음의 맨 앞**
+  (바로 뒤가 📊 엑셀·NAS·작성 같은 그 페이지 주 버튼, 틈 6px). 전엔 Summary·Customer SPEC·M.C·PARTS·JIRA·Alarm·Project Review·Document 는
+  왼쪽 칸들 바로 뒤(화면 가운데쯤)에, BOM·Calendar·주간·Daily 는 오른쪽에 있었다.
+  - 규칙은 한 곳: `.hdr-find:has(+ .btn-group)` 가 `.btn-group` 의 margin-left:auto 를 넘겨받는다(styles.css). 위젯을 `.btn-group` 바로 앞에
+    붙이는 페이지(`_hdrFindMount` 기본값)는 저절로 오른쪽으로 간다. 예외 둘만 따로: JIRA 는 상태 글 뒤에 붙이던 것을 `.btn-group` 앞으로
+    (js/70, '전체 검색' 왼쪽 — 글자 '검색'/'전체 검색' 과 말풍선으로 가른다), PARTS 는 구분마다 버튼 묶음이 따로라 `#eh-search` 를 옮기지 않고 `order` 로.
+  - 글자는 `<span class="hdr-find-lab">`(아이콘과 4px — 다른 헤더 버튼 `.mbtn-ico` 와 같다), 찾는 중이면 그 뒤에 개수(`🔍 검색 1 / 3`).
+  - ⚠️ **헤더 자리가 모자라면 글자만 접는다**(`.hdr-find-tight`, js/22b `fit`) — 캘린더 헤더는 1366px 에서 글자 없이도 여유 1px 뿐이라
+    글자를 늘 두면 날짜 이동 버튼과 겹쳤다(실측). 판정: 글자를 편 채 헤더나 그 바로 아래 칸이 넘치면(scrollWidth>clientWidth) 접는다, 헤더 폭이 바뀔 때만 다시 잰다(ResizeObserver).
+    실측: 1600·1366px 에서 12페이지 중 접힌 곳은 1366 캘린더 하나. 1280px 의 캘린더 겹침·Daily 두 줄은 **글자 전에도 같았다**(1366 이상 보장 규칙 그대로).
+  - 🌐 언어를 바꾸면 글자도 바꾼다(`_applyLang` 을 감싼다) + 헤더를 다시 그리는 페이지(Document)가 들고 있던 위젯을 다시 붙일 때도(`_hdrFindMount`).
 
 #### 모달 크기 조절 / 이동 / 배경 조작
 - 위 구조(투명 래퍼 + `resize:both`)를 따르면 자동으로 적용됨

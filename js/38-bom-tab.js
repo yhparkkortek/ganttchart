@@ -1895,7 +1895,7 @@
             inputTitle: _t('여러 낱말 가능 — 한 부품 행에 낱말이 모두 있으면 걸리고, 그 상위 부품도 같이 보입니다. 엑셀도 이 결과대로 저장됩니다.',
                            'Several words OK — a part matches when all words appear; its parents stay visible. Excel export follows this view.') });
         w.el.style.marginLeft = 'auto';
-        w.el.style.marginRight = '4px';
+        w.el.style.marginRight = '6px';   // 📐 [2026-11-30] 다른 페이지와 같은 6px 틈
         excel.parentNode.insertBefore(w.el, excel);
         excel.style.marginLeft = '0';
         var inp = w.input;

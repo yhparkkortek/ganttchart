@@ -1517,7 +1517,7 @@ window._hdrFindWidget = function (o) {
     wrap.style.cssText = 'display:inline-flex; align-items:center; flex-shrink:0; margin:0 6px;';
     var navBtn = 'height:28px; box-sizing:border-box; padding:0 8px; border:1px solid #cfe3e5; border-radius:6px; background:#fff; color:#00707d; cursor:pointer; font-size:12px;';
     wrap.innerHTML =
-        '<button type="button" class="hdr-find-btn ep-theme-hover-btn" style="height:31px; box-sizing:border-box; padding:0 10px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; white-space:nowrap;">🔍</button>'
+        '<button type="button" class="hdr-find-btn ep-theme-hover-btn" style="height:31px; box-sizing:border-box; padding:0 10px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; white-space:nowrap;">🔍<span class="hdr-find-lab">' + (en ? 'Search' : '검색') + '</span></button>'
         + '<div class="hdr-find-pop" style="display:none; position:fixed; z-index:9000; background:#fff; border:1px solid #cfe3e5; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.15); padding:6px; gap:4px; align-items:center; white-space:nowrap;">'
         +   '<input id="' + o.inputId + '" type="search" autocomplete="off" style="width:' + (o.width || 230) + 'px; height:28px; box-sizing:border-box; padding:0 10px; border:1px solid #ccc; border-radius:14px; font-size:12px; outline:none;">'
         // 🔍 [2026-11-25] AND/OR 전환(js/04a, 앱 전체 한 값) — 바꾸면 이 칸의 검색이 다시 돈다
@@ -1546,8 +1546,39 @@ window._hdrFindWidget = function (o) {
     function sync() {
         var on = !!String(input.value || '').trim();
         var c = String(count.textContent || '').trim();
-        btn.textContent = on ? ('🔍 ' + (c || '…')) : '🔍';
+        // 🔤 [2026-11-30 사용자 요청] 아이콘 옆에 '검색' 글자 — 찾는 중이면 그 뒤에 개수.
+        //    글자는 span 에 따로 둔다 — 헤더 자리가 모자랄 때 그 글자만 접는다(아래 fit).
+        var lab = '<span class="hdr-find-lab">' + ((window._currentLang === 'en') ? 'Search' : '검색') + '</span>';
+        btn.innerHTML = '🔍' + lab + (on ? ' ' + String(c || '…').replace(/[<&]/g, '') : '');
+        fit();
     }
+    // 📐 [2026-11-30] '검색' 글자는 헤더 자리가 모자랄 때만 접는다(아이콘만) — 캘린더 헤더는 1366px 에서
+    //    글자 없이도 1px 여유뿐이라, 글자를 늘 두면 날짜 이동 버튼과 겹쳤다. 판정: 글자를 편 채로 재서 헤더나
+    //    그 바로 아래 칸 중 하나라도 내용이 넘치면(scrollWidth > clientWidth) 접는다. 같은 폭이면 다시 안 잰다.
+    var _fitW = -1;
+    function fit(force) {
+        var hdr = wrap.closest('.concept-header-box') || wrap.parentNode;
+        if (!hdr || !hdr.getClientRects().length) return;
+        var w = hdr.clientWidth;
+        if (!force && w === _fitW && !wrap.classList.contains('hdr-find-tight')) return;
+        _fitW = w;
+        wrap.classList.remove('hdr-find-tight');
+        var tight = hdr.scrollWidth > hdr.clientWidth + 1;
+        if (!tight) {
+            var kids = hdr.querySelectorAll(':scope > *, :scope > [style*="contents"] > *');
+            for (var i = 0; i < kids.length && !tight; i++) {
+                var k = kids[i];
+                if (k === wrap || k.contains(wrap) || !k.getClientRects().length) continue;
+                if (k.scrollWidth > k.clientWidth + 1 && k.clientWidth > 0) tight = true;
+            }
+        }
+        if (tight) wrap.classList.add('hdr-find-tight');
+    }
+    if (window.ResizeObserver) setTimeout(function () {
+        var hdr = wrap.closest('.concept-header-box') || wrap.parentNode;
+        if (hdr) new ResizeObserver(function () { fit(); }).observe(hdr);
+    }, 0);
+    wrap._hdrFit = fit;
     btn.onclick = function (e) { e.stopPropagation(); if (pop.style.display === 'none') open(); else close(); };
     wrap.querySelector('.hdr-find-x').onclick = function (e) { e.stopPropagation(); close(); };
     pop.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -1556,13 +1587,36 @@ window._hdrFindWidget = function (o) {
     input.addEventListener('input', sync);
     if (window.MutationObserver) new MutationObserver(sync).observe(count, { childList: true, characterData: true, subtree: true });
     window.addEventListener('resize', function () { if (pop.style.display !== 'none') place(); });
-    return { el: wrap, input: input, count: count, open: open, close: close, sync: sync };
+    return { el: wrap, input: input, count: count, open: open, close: close, sync: sync, fit: fit };
 };
-/** 헤더 안 붙일 자리 — `.btn-group`(오른쪽 끝 버튼 묶음) 바로 앞, 없으면 끝. */
+// 🌐 [2026-11-30] 언어를 바꾸면 헤더 🔍 의 '검색' 글자도 바꾼다(위젯은 한 번 만들어 두고 다시 쓰므로 만들 때 언어로 굳는다).
+//    글자 폭이 달라지니(검색 ↔ Search) 자리 판정(fit)도 다시 한다.
+(function () {
+    var orig = window._applyLang;
+    if (typeof orig !== 'function' || orig._hdrFindWrapped) return;
+    var wrapped = function () {
+        var r = orig.apply(this, arguments);
+        try {
+            var en = window._currentLang === 'en';
+            document.querySelectorAll('.hdr-find-lab').forEach(function (s) { s.textContent = en ? 'Search' : '검색'; });
+            document.querySelectorAll('.hdr-find').forEach(function (w) { if (w._hdrFit) w._hdrFit(true); });
+        } catch (e) { /* 글자 바꾸기 실패가 언어 전환을 막지 않게 */ }
+        return r;
+    };
+    wrapped._hdrFindWrapped = true;
+    window._applyLang = wrapped;
+})();
+/** 헤더 안 붙일 자리 — `.btn-group`(오른쪽 끝 버튼 묶음) 바로 앞, 없으면 끝.
+ *  📐 [2026-11-30 "정렬 위치 통일"] 🔍 검색은 어느 페이지든 **오른쪽 버튼 묶음의 맨 앞**이다 —
+ *  `.btn-group` 바로 앞에 붙으면 그 묶음이 갖던 margin-left:auto 를 🔍 가 넘겨받는다(styles.css `.hdr-find:has(+ .btn-group)`). */
 window._hdrFindMount = function (hdr, el, before) {
     if (!hdr) return false;
     var anchor = before || hdr.querySelector(':scope > .btn-group');
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(el, anchor); else hdr.appendChild(el);
+    // 🌐 헤더를 다시 그리는 페이지(Document)는 들고 있던 위젯을 **다시 붙인다** — 떨어져 있던 사이 언어가 바뀌었을 수 있다
+    var lab = el.querySelector && el.querySelector('.hdr-find-lab');
+    if (lab) lab.textContent = (window._currentLang === 'en') ? 'Search' : '검색';
+    if (el._hdrFit) setTimeout(function () { el._hdrFit(true); }, 0);
     return true;
 };
 

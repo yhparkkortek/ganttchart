@@ -3001,6 +3001,17 @@ tr.jira-zebra-b { background: #e8f2f3; }
 
 /* 🔍 [2026-11-24] 헤더 찾기 위젯(js/22b _hdrFindWidget) — 인쇄엔 안 찍는다. */
 @media print { .hdr-find, .hdr-find-pop { display:none !important; } }
+/* 📐 [2026-11-30 "정렬 위치 통일"] 🔍 검색은 어느 페이지든 오른쪽 버튼 묶음의 맨 앞.
+   .btn-group 바로 앞에 붙으면 그 묶음이 갖던 margin-left:auto 를 🔍 가 넘겨받는다(인라인 margin 을 이기려고 !important). */
+.hdr-find:has(+ .btn-group) { margin-left: auto !important; }
+.hdr-find + .btn-group { margin-left: 0 !important; }
+/* 헤더 자리가 모자라면 '검색' 글자만 접는다(js/22b fit) */
+.hdr-find-lab { margin-left: 4px; }   /* 아이콘과 글자 사이 = 다른 헤더 버튼(.mbtn-ico 4px)과 같게 */
+.hdr-find.hdr-find-tight .hdr-find-lab { display: none; }
+/* PARTS 헤더는 구분마다 버튼 묶음(span display:contents)이 따로라 🔍(하나)를 옮기지 않고 순서(order)로 오른쪽 묶음 앞에 세운다 */
+#eh-search { order: 1; margin-left: auto; }
+#eh-search ~ span > .btn-group { order: 2; margin-left: 0 !important; }
+#eh-search ~ [id^="px-btns"], #eh-search ~ #eh-pxio-anchor, #eh-search ~ [id^="pn-nas"] { order: 2; }
 
 /* 🔍 [2026-11-25] 검색 AND/OR 전환 버튼(js/04a) — OR 일 때 채워서 "지금 느슨하게 찾는 중" 이 보이게 */
 .search-mode-btn.is-or { background: var(--ui-accent, #00707d) !important; color: #fff !important; border-color: var(--ui-accent, #00707d) !important; }
