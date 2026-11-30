@@ -1511,6 +1511,8 @@ window._makeMinimizable = function(modalId, handleId) {
 };
 
 window._minimizeModal = function(modalId, handleId, closeBtn, handle) {
+    // 📌 하단 고정 바로가기 칩이 따로 있는 창(MODAL_MIN_AS_CLOSE)은 ∨ 가 '닫기' — 칩이 두 개 생기지 않게(_taskbarLauncher)
+    if ((window.MODAL_MIN_AS_CLOSE || []).indexOf(modalId) !== -1) { if (closeBtn) closeBtn.click(); return; }
     if (window._modalMinimized[modalId]) {
         // 💡 칩이 있는 상태에서 모달의 ▼를 다시 누르면 → _restoreModal이 재최소화 처리
         if (window._modalMinimized[modalId].isRestored) window._restoreModal(modalId);
@@ -1763,6 +1765,53 @@ window._makeDraggable('cal-day-popup-modal', 'cal-day-popup-drag');
         }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     });
 })();
+
+// ── 📌 하단 고정 바로가기(런처) 칩 ──────────────────────────────────────────
+// 💡 [2026-11-30 사용자 요청 "일일 업무보고 모달 탭을 하단에 고정"] 위 고정 4개는 "열고 바로 최소화" 로 만든다 — 그런데
+//    일일 업무보고 창(js/59)은 그릴 때마다 창 안쪽을 통째로 새로 만들어서, 최소화가 붙잡은 요소가 금방 낡는다
+//    (부팅 때 열면 비동기 읽기가 끝난 뒤 다시 그려져 창이 저절로 떠 버린다). 그래서 이런 창은 **누르면 여닫는 고정 칩**으로 둔다.
+//    `o` = { id, label, ti(Tabler 아이콘), isOpen(), toggle() } — 칩은 다른 고정 칩과 같은 모양·같은 줄, ✕ 없음(늘 있다).
+//    창 쪽은 `MODAL_MIN_AS_CLOSE` 에 상자 id 를 적어 ∨(최소화)가 '닫기' 가 되게 한다(칩이 두 개 생기지 않게).
+window.MODAL_MIN_AS_CLOSE = window.MODAL_MIN_AS_CLOSE || ['daily-box'];
+window._taskbarLauncher = function (o) {
+    if (!o || !o.id) return null;
+    const bar = _modalTaskbarEl();
+    let chip = document.getElementById('mtl-' + o.id);
+    const _cpHex = window._cpRoleHex || function (k) { return { bg: '#e0f5f7', border: '#cfe3e5', hoverBg: '#a3d9e0', hoverBorder: '#52a5af', darkText: '#00707d' }[k]; };
+    const en = window._currentLang === 'en';
+    if (!chip) {
+        chip = document.createElement('div');
+        chip.id = 'mtl-' + o.id;
+        chip.className = 'modal-taskbar-chip modal-taskbar-launcher';
+        chip.style.cssText = 'pointer-events:all; display:flex; align-items:center; gap:6px; background:' + _cpHex('bg') + '; border:1px solid ' + _cpHex('border') + '; border-bottom:none; border-radius:8px 8px 0 0; box-shadow:0 -2px 10px rgba(0,0,0,.15); padding:6px 6px 6px 12px; font-size:12.5px; color:' + _cpHex('darkText') + '; font-weight:bold; box-sizing:border-box; cursor:pointer;';
+        chip.style.setProperty('--mtc-hover-bg', _cpHex('hoverBg'));
+        chip.style.setProperty('--mtc-hover-border', _cpHex('hoverBorder'));
+        const label = document.createElement('span');
+        label.className = 'mtc-label';
+        label.style.cssText = 'flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
+        label.textContent = o.label || o.id;
+        if (o.ti) { const ic = document.createElement('i'); ic.className = 'ti ti-' + o.ti + ' mtc-ico'; ic.setAttribute('aria-hidden', 'true'); label.insertBefore(ic, label.firstChild); }
+        const btn = _modalIconBtn('<i class="ti ti-chevron-up"></i>', en ? 'Open' : '열기');
+        btn.className += ' mtc-restore-btn';
+        const run = function (e) { e.stopPropagation(); try { o.toggle(); } catch (err) { console.warn('[modal-taskbar] 바로가기 실패:', o.id, err); } setTimeout(chip._mtlRefresh, 350); setTimeout(chip._mtlRefresh, 1200); };
+        btn.addEventListener('click', run);
+        chip.addEventListener('click', run);
+        chip.appendChild(label);
+        chip.appendChild(btn);
+        chip._mtlRefresh = function () {
+            let open = false;
+            try { open = !!o.isOpen(); } catch (e) { open = false; }
+            btn.innerHTML = open ? '<i class="ti ti-chevron-down"></i>' : '<i class="ti ti-chevron-up"></i>';   // ▼ = 지금 열려 있음(누르면 닫힘), ▲ = 닫혀 있음(누르면 열림) — 다른 칩과 같은 뜻
+            btn.title = open ? (en ? 'Close' : '닫기') : (en ? 'Open' : '열기');
+            chip.title = (o.label || '') + ' — ' + (open ? (en ? 'click to close' : '누르면 닫힙니다') : (en ? 'click to open' : '누르면 엽니다'));
+        };
+        bar.appendChild(chip);
+        _relayoutTaskbarChips(bar);
+        try { _syncTaskbarBounds(bar); } catch (e) { /* 자리 맞춤 실패가 칩을 막지 않게 */ }
+    }
+    chip._mtlRefresh();
+    return chip;
+};
 
 // ── 공통: 새로 열리는 모달을 무조건 최상단으로 ──────────────────────────────
 // 💡 [2026-09-06 신규] 사용자 제보 — "새 모달을 열었는데 안 열린 것처럼 보인다"는 증상이 반복됨

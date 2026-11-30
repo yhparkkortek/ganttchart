@@ -1747,6 +1747,28 @@
     };
     /** ✏️ 내 보고 쓰기 버튼 — 안 열려 있으면 열고, **열려 있으면 닫는다**(2026-11-26 요청 "다시 누르면 모달 닫히도록").
      *  닫기는 ✕ 와 같은 경로(`dailyCloseModal`)라 초안 저장·사진 URL 반환이 똑같이 돈다. 열려 있는지는 **계산된 display** 로 본다(인라인 style 이 비어 있어도 맞게). */
+    // 📌 [2026-11-30 사용자 요청 "일일 업무보고 모달 탭을 하단에 고정"] 하단 바에 늘 있는 바로가기 칩(js/19 `_taskbarLauncher`) —
+    //    누르면 내 보고 쓰기 창을 여닫는다. 다른 고정 칩(AI 문답·분석·보관함)이 놓인 뒤에 붙는다(그 줄이 DOMContentLoaded+300ms 에 만들어진다).
+    function dailyLauncherOpen() {
+        var m = document.getElementById('daily-modal');
+        return !!m && getComputedStyle(m).display !== 'none';
+    }
+    function dailyLauncherInit() {
+        if (!window._taskbarLauncher) return;
+        window._taskbarLauncher({ id: 'daily', label: T('일일 업무보고', 'Daily report'), ti: 'notebook',
+                                  isOpen: dailyLauncherOpen, toggle: function () { return window.dailyToggleModal(); } });
+        // 창이 다른 길(✕·헤더 버튼·다른 페이지로 가서 숨김)로 열리고 닫혀도 칩 화살표가 따라오게 — 창(#daily-modal)은 처음 열 때 생긴다
+        var watch = function (m) {
+            if (!m || m._mtlObs) return;
+            m._mtlObs = new MutationObserver(window._dailyLauncherRefresh);
+            m._mtlObs.observe(m, { attributes: true, attributeFilter: ['style', 'class'] });
+        };
+        watch(document.getElementById('daily-modal'));
+        new MutationObserver(function () { watch(document.getElementById('daily-modal')); }).observe(document.body, { childList: true });
+    }
+    window._dailyLauncherRefresh = function () { var c = document.getElementById('mtl-daily'); if (c && c._mtlRefresh) c._mtlRefresh(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(dailyLauncherInit, 450); });
+    else setTimeout(dailyLauncherInit, 450);
     window.dailyToggleModal = function () {
         var m = document.getElementById('daily-modal');
         var shown = !!m && getComputedStyle(m).display !== 'none';

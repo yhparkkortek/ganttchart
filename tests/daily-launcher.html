@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📌 하단 바 '일일 업무보고' 고정 칩 — 누르면 여닫기</title></head><body style="margin:0">
+<!-- 📌 [2026-11-30] 사용자 요청 "일일 업무보고 모달 탭을 하단에 고정". 진짜 kortek_pm.html·진짜 하단 바·진짜 칩 클릭·진짜 내 보고 쓰기 창.
+     가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad`·`dailyLoadDay`)뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-launcher.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dlaunch=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(3000);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    W._currentLang = 'ko'; W._appUserKey = 'me1'; W.DAILY_SCAN.otherProjects = false;
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function (d) { return { key: 'me1', date: d, dayType: 'work', files: [], items: [] }; };
+    var chip = D.getElementById('mtl-daily');
+    var bar = chip && chip.parentNode;
+    chk(!!chip && !!bar && bar.querySelectorAll('.modal-taskbar-chip').length >= 2, '하단 바에 일일 업무보고 칩이 있다(다른 고정 칩과 같은 줄)');
+    chk(!!chip && /일일 업무보고/.test(chip.textContent) && !chip.querySelector('.ti-x'), '이름은 "일일 업무보고", 닫기 ✕ 는 없다(늘 있다)');
+    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 1, '다른 고정 칩 뒤에 붙는다');
+    var shown = function () { var m = D.getElementById('daily-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
+    var arrowUp = function () { return !!chip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
+    chk(!shown() && arrowUp(), '처음엔 창이 닫혀 있고 칩은 ▲(누르면 열림)');
+    chip.click(); await sleep(1500);
+    chk(shown() && !arrowUp(), '칩을 누르면 내 보고 쓰기 창이 열리고 칩은 ▼');
+    chip.click(); await sleep(600);
+    chk(!shown() && arrowUp(), '다시 누르면 닫힌다');
+    await W.dailyOpenModal(); await sleep(1200);
+    var chips0 = bar.querySelectorAll('.modal-taskbar-chip').length;
+    var minBtn = D.querySelector('#daily-drag .modal-min-btn');
+    chk(!!minBtn, '(준비) 창 머리에 ∨(최소화) 단추');
+    minBtn && minBtn.click(); await sleep(500);
+    chk(!shown() && bar.querySelectorAll('.modal-taskbar-chip').length === chips0 && arrowUp(), '창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
+    await W.dailyOpenModal(); await sleep(1200);
+    W.dailyCloseModal(); await sleep(400);
+    chk(arrowUp() && !!D.getElementById('mtl-daily'), '창을 ✕ 로 닫아도 칩은 그대로(▲)');
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
