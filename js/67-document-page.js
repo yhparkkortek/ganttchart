@@ -68,14 +68,17 @@
                     { key: '제품 코드',     from: 'meta.제품코드' },
                     { key: '모 델 명',      from: 'meta.모델풀네임' },
                     { key: 'B U Y E R',   from: 'meta.고객사' },
-                    { key: '출고 요청일', label: '출고 요청 일자',
-                      hint: '예: 2026-02-13 X 2 SET / 2026-03-12 X 22 SET' },
+                    // 📅 [2026-11-30 사용자 요청] 일자·기간은 전부 달력으로 고친다 · 자동값도 전부 고칠 수 있다(고치면 그 값이 이긴다)
+                    //    출고 요청 일자·출고 수량은 샘플/시제품 의뢰서(그룹웨어)에 있다 — 지금은 사람이 적고, 칸 아래 [🔗 의뢰서 열기]로 본다(`reqLink`).
+                    { key: '출고 요청일', label: '출고 요청 일자', date: true, reqLink: true },
                     { key: '총 제작수량',   hint: '예: 36 (24고객 + 12개발검토)' },
                     { key: '조립 예상일', label: '조립 예상 일자', date: true },
-                    { key: '출고 수량',     hint: '예: 24 (USA X 1 + UK X 1 + CTR X 22)' },
-                    { key: '제작 기간',     hint: '예: 2026-02-02 ~ 2026-02-13' },
-                    { key: '개발 단계',     hint: 'Proto A / Proto B / ES / PP' },
-                    { key: '제작 회차',     hint: '예: 1' }
+                    { key: '출고 수량',     hint: '예: 24 (USA X 1 + UK X 1 + CTR X 22)', reqLink: true },
+                    // 제작 기간 = 조립 예상 일자 ~ (출고 요청 일자 − 3일) — 규칙은 `DOC_MAKE_PERIOD`(데이터)
+                    { key: '제작 기간',     from: 'calc:period', range: true },
+                    // 개발 단계·제작 회차 = 지금 보는 회차의 샘플 출고 이력 줄
+                    { key: '개발 단계',     from: 'round:stage', hint: 'Proto A / Proto B / ES / PP' },
+                    { key: '제작 회차',     from: 'round:seq',   hint: '예: 1' }
                 ]
             },
             {
@@ -147,7 +150,7 @@
                         { key: 'Model Name',   from: 'meta.KTK모델명' },
                         // 📦 이 보고서가 **몇 회차의 샘플**인지 — 실측 원본 파일 이름에도 들어 있다
                         { key: 'Sample Stage', from: 'round' },
-                        { key: 'ISSUE DATE',   from: 'today' }
+                        { key: 'ISSUE DATE',   from: 'today', date: true }   // 기본은 오늘, 달력으로 고친다
                     ]
                 }
             ].concat(_protoReqSections()).concat([
@@ -580,6 +583,17 @@
         return _SRC_WHERE[String(from).split('.')[0]] || from;
     };
 
+    // 📅 제작 기간 계산 규칙(데이터) — 어느 칸에서 어느 칸까지, 끝에서 며칠 당기나
+    window.DOC_MAKE_PERIOD = window.DOC_MAKE_PERIOD || { startKey: '조립 예상일', endKey: '출고 요청일', minusDays: 3 };
+    var _firstYmd = function (v) { var m = String(v || '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : ''; };
+    // 지금 보는 회차(헤더 회차 바)의 출고 이력 줄과 그 번호
+    var _curHistRow = function () {
+        var rd = (window._docState && window._docState.round) || '';
+        if (!rd) return null;
+        var list = _hist() || [];
+        for (var i = 0; i < list.length; i++) if (_roundLabel(list[i]) === rd) return { row: list[i], i: i };
+        return null;
+    };
     var _autoOf = function (ctx, from) {
         if (!from) return { v: '', src: '' };
         if (from === 'today') return { v: _todayDash(), src: _srcLabel(from) };
@@ -587,6 +601,25 @@
         if (from === 'round') {
             return { v: (window._docState && window._docState.round) || '',
                      src: _t('샘플 출고 이력 ▸ 회차', 'Shipping history ▸ stage') };
+        }
+        // 📦 [2026-11-30] 지금 보는 회차의 출고 이력 줄 — 개발 단계(stage)·제작 회차(seq)
+        if (from === 'round:stage' || from === 'round:seq') {
+            var rr = _curHistRow();
+            if (!rr) return { v: '', src: _t('샘플 출고 이력에 지금 회차 줄이 없음', 'no shipping-history row') };
+            var rv = from === 'round:stage' ? String(rr.row.stage || '').trim() : (String(rr.row.seq || '').trim() || '1');
+            return { v: rv, src: _t('샘플 출고 이력 ▸ ' + (from === 'round:stage' ? '단계' : '회차'), 'Shipping history') };
+        }
+        // 📅 [2026-11-30] 제작 기간 = 조립 예상 일자 ~ (출고 요청 일자 − N일)
+        if (from === 'calc:period') {
+            var P = window.DOC_MAKE_PERIOD;
+            var fid = (window._docState && window._docState.formId) || '';
+            var fd = fid ? (_docData(fid).fields || {}) : {};
+            var aD = _firstYmd(fd[P.startKey]), bD = _firstYmd(fd[P.endKey]);
+            var how = _t('조립 예상 일자 ~ 출고 요청 일자 − ' + P.minusDays + '일', 'assembly ~ ship request − ' + P.minusDays + 'd');
+            if (!aD || !bD) return { v: '', src: _t('조립 예상 일자·출고 요청 일자를 적으면 자동 계산 (', 'fill both dates (') + how + ')' };
+            var e = new Date(bD + 'T00:00:00'); e.setDate(e.getDate() - P.minusDays);
+            var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+            return { v: aD + ' ~ ' + e.getFullYear() + '-' + pad(e.getMonth() + 1) + '-' + pad(e.getDate()), src: how };
         }
         // 📘 [2026-11-19] perRevision 서식의 "REV. NO" — 지금 보고 있는 리비전(R1→00, R2→01…).
         //    label-spec 과 같은 R1/R2/R3 통을 그대로 쓰므로 번호만 0-인덱스로 바꿔 보여준다.
@@ -4932,6 +4965,28 @@
             + _srcFieldHtml(id, key, own, src)
             + '</div>' + _cellCheckHtml(id, key, value) + '</td>';
     };
+    // 📅 [2026-11-30] 기간 칸 — 시작·끝 두 날짜를 앱 공용 달력으로(값은 'YYYY-MM-DD ~ YYYY-MM-DD' 한 줄로 저장)
+    var _rangeCell = function (id, key, value, own, src, span) {
+        var pr = String(value || '').split('~');
+        var one = function (i) {
+            return '<input type="date" value="' + _esc(_firstYmd(pr[i])) + '"' + _dateAttrs()
+                 + ' data-doc-range="' + _esc(key) + '|' + i + '" class="doc-in' + (own ? ' own' : '') + '" style="cursor:pointer; width:46%;">';
+        };
+        return '<td' + (span ? ' colspan="' + span + '"' : '') + ' data-doc-range-td="' + _esc(key) + '">'
+            + '<div style="display:flex; align-items:center; gap:4px;">' + one(0) + '<span>~</span>' + one(1) + '</div>'
+            + '<div class="doc-src doc-src-field' + (own ? ' own' : '') + '" data-doc-src="' + _esc(src || '') + '">'
+            + _srcFieldHtml(id, key, own, src) + '</div></td>';
+    };
+    // 🔗 [2026-11-30] 출고 요청 일자·출고 수량은 의뢰서에 있다 — 지금 회차 줄의 의뢰서를 그 자리에서 연다
+    var _reqLinkHtml = function () {
+        var rr = _curHistRow();
+        var has = rr && (String(rr.row.doc || '').trim() || rr.row.docId);
+        return '<div class="doc-src doc-noprint">'
+            + (has ? '<a href="#" onclick="window._docOpenReq(' + rr.i + ');return false;" style="color:var(--ui-accent, #00707d);">🔗 '
+                     + _esc(_t('의뢰서 열기', 'Open request')) + '</a> ' + _esc(_t('— 의뢰서에서 확인해 적어 주세요', '— copy from the request'))
+                   : _esc(_t('샘플 출고 이력에서 이 회차의 의뢰서를 고르면 여기서 열 수 있습니다', 'Pick the request in the shipping history')))
+            + '</div>';
+    };
     // ✍️ [2026-11-26] 칸 아래 출처 글 — 그릴 때와 **고친 직후**(여백 메모 갱신, `_docDeskSetup`)가 같은 글을 쓴다.
     var _srcFieldHtml = function (id, key, own, src) {
         return own
@@ -4973,6 +5028,22 @@
         var sp = sec.querySelector('span');
         if (!sp) return (sec.textContent || '').trim();
         return ((sp.firstChild && sp.firstChild.nodeType === 3) ? sp.firstChild.textContent : sp.textContent).trim();
+    };
+    // 📅 [2026-11-30] 다른 칸으로 계산되는 기간 칸(사람이 안 고친 것)을 그 자리에서 다시 채운다 — 통째로 다시 그리면 포커스가 날아간다
+    var _docRefreshCalc = function (body, formId) {
+        var ctx0 = null;
+        [].slice.call(body.querySelectorAll('[data-doc-range-td]')).forEach(function (td) {
+            var k = td.getAttribute('data-doc-range-td');
+            var f = _findField(formId, k);
+            if (!f || !f.from || _hasOwn(formId, k)) return;
+            if (!ctx0) ctx0 = window._dgCollect ? window._dgCollect() : {};
+            var a = _autoOf(ctx0, f.from), pr = String(a.v || '').split('~');
+            var ins = td.querySelectorAll('[data-doc-range]');
+            if (ins[0] && document.activeElement !== ins[0]) ins[0].value = _firstYmd(pr[0]);
+            if (ins[1] && document.activeElement !== ins[1]) ins[1].value = _firstYmd(pr[1]);
+            var sd = td.querySelector('[data-doc-src]');
+            if (sd) { sd.setAttribute('data-doc-src', a.src || ''); sd.innerHTML = _srcFieldHtml(formId, k, false, a.src); }
+        });
     };
     var _docDeskSetup = function (body, formId) {
         var paper = body.querySelector('.doc-paper');
@@ -5615,7 +5686,7 @@
                        + '<td><input type="text" class="doc-in' + (ron ? ' doc-hist-now-txt' : '')
                        + '" data-doc-hist="' + i + '|stage" value="' + _esc(r.stage || '') + '">'
                        + (ron ? '<div class="doc-src doc-hist-now-txt">● '
-                                + _esc(_t('지금 보고 있는 문서', 'current document')) + '</div>' : '')
+                                + _esc(_t('현재 문서', 'current document')) + '</div>' : '')
                        + (rlab && labCount[rlab] > 1
                           ? '<div class="doc-src" style="color:#b1432f;">⚠️ '
                             + _esc(_t('같은 단계·회차가 둘 — 문서가 하나로 합쳐집니다', 'duplicate stage/run')) + '</div>'
@@ -6202,9 +6273,11 @@
                     var wide = f.wide || cols === 1;
                     if (i === 0 || wide || (i % cols) === 0) h += '<tr>';
                     var own = _hasOwn(form.id, f.key), a = _autoOf(ctx, f.from);
-                    h += '<td class="doc-lab">' + _esc(f.label || f.key) + '</td>'
-                       + _inputCell(form.id, f.key, own ? _docData(form.id).fields[f.key] : a.v, own, a.src, f.hint,
-                                    wide ? (cols * 2 - 1) : 0, !!f.date);
+                    var fv = own ? _docData(form.id).fields[f.key] : a.v;
+                    var cellH = f.range ? _rangeCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0)
+                                        : _inputCell(form.id, f.key, fv, own, a.src, f.hint, wide ? (cols * 2 - 1) : 0, !!f.date);
+                    if (f.reqLink) cellH = cellH.replace(/<\/td>$/, _reqLinkHtml() + '</td>');
+                    h += '<td class="doc-lab">' + _esc(f.label || f.key) + '</td>' + cellH;
                     if (wide || (i % cols) === cols - 1 || i === s.fields.length - 1) h += '</tr>';
                 }
             }
@@ -6219,8 +6292,17 @@
         body.oninput = function (e) {
             var el = e.target;
             if (!el || !el.getAttribute) return;
+            var rk = el.getAttribute('data-doc-range');
+            if (rk) {
+                var rKey = rk.split('|')[0], td0 = el.closest('td');
+                var ins = td0 ? td0.querySelectorAll('[data-doc-range]') : [];
+                var va = ins[0] ? ins[0].value : '', vb = ins[1] ? ins[1].value : '';
+                window._docSetField(form.id, rKey, (va || vb) ? (va + ' ~ ' + vb) : '');
+                _docRefreshCalc(body, form.id);
+                return;
+            }
             var key = el.getAttribute('data-doc-key');
-            if (key) { window._docSetField(form.id, key, el.value); return; }
+            if (key) { window._docSetField(form.id, key, el.value); _docRefreshCalc(body, form.id); return; }
             // ➕ 사람이 보탠 점검 내역 — 그 줄 자체에 적는다(기본값이 없다)
             var ak = el.getAttribute('data-doc-add');
             if (ak) {
@@ -6805,7 +6887,7 @@
             '제품 코드': val('제품 코드', 'meta.제품코드'), '모 델 명': val('모 델 명', 'meta.모델풀네임'),
             'B U Y E R': val('B U Y E R', 'meta.고객사'), '출고 요청일': val('출고 요청일'),
             '총 제작수량': val('총 제작수량'), '조립 예상일': val('조립 예상일'), '출고 수량': val('출고 수량'),
-            '제작 기간': val('제작 기간'), '개발 단계': val('개발 단계', 'round'), '제작 회차': val('제작 회차'),
+            '제작 기간': val('제작 기간', 'calc:period'), '개발 단계': val('개발 단계', 'round:stage'), '제작 회차': val('제작 회차', 'round:seq'),
             X: val('X', 'specX'), Y: val('Y', 'specY'), Lv: val('Lv', 'specLv'),
             'FW Ver': val('FW Ver', 'specFw'), 'EDID CHECK SUM': val('EDID CHECK SUM', 'edid:ALL:sum'),
             '요청사항': val('요청사항'), '라벨 인쇄 사양': val('라벨 인쇄 사양'), '부착 위치': val('부착 위치'),
