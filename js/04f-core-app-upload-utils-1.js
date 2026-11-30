@@ -237,7 +237,8 @@
 
                         // ✅ 파일 로드 시 이름 확인
                         const authBtn = document.getElementById('auth_button');
-                        const isGoogleLoggedIn = authBtn && authBtn.innerText.includes('🟢');
+                        // 🎨 [2026-11-30] 🟢 는 이제 메뉴에서 Tabler 스위치 아이콘(.tb-ico-on, js/04j)으로 바뀐다 — 둘 다 본다.
+                        const isGoogleLoggedIn = authBtn && (authBtn.innerText.includes('🟢') || !!authBtn.querySelector('.tb-ico-on'));
                         
                         if (!isGoogleLoggedIn) {
                             let savedName = localStorage.getItem('gantt_local_user') || "";

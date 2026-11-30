@@ -145,7 +145,16 @@ window.MODAL_HDR_ICONS = {
     '🌐': 'world', '✅': 'circle-check', '⚠': 'alert-triangle', '🗑': 'trash', '💾': 'device-floppy', '🪟': 'app-window',
     '🆚': 'arrows-diff', '🧭': 'compass', '📚': 'books', '🗄': 'server', '📜': 'history', '🔬': 'microscope', '📌': 'pin',
 };
-window._modalHdrEmojiRe = /^\s*(\p{Extended_Pictographic})[️‍\p{Extended_Pictographic}]*\s*/u;
+// 🎨 [2026-11-30] 모달 **본문 버튼**도 같은 표로 — 실측 버튼 첫 글자 이모지 90종 중 상태·기호가 아닌 것을 더했다.
+//    ✕·✓·화살표 글자(↺ ↻ ← ↑ ↓ ⇄)와 상태 점(🟢 🔴 🔵)은 **일부러 뺐다**(글자 자체가 뜻이거나 색이 상태다).
+Object.assign(window.MODAL_HDR_ICONS, {
+    '🔽': 'chevrons-down', '🔼': 'chevrons-up', '🚀': 'rocket', '👎': 'thumb-down', '👍': 'thumb-up',
+    '📨': 'mail-forward', '⏹': 'player-stop', '💡': 'bulb', '🔒': 'lock', '🔓': 'lock-open', '❌': 'x', '✖': 'x', '🖨': 'printer',
+    '🚫': 'ban', '➡': 'arrow-right', '⬆': 'arrow-up', '↗': 'arrow-up-right', '↩': 'arrow-back-up', '☁': 'cloud',
+    '🎛': 'adjustments-horizontal', '📣': 'speakerphone', '🚩': 'flag', '🐛': 'bug', '🔇': 'volume-off',
+    '🧪': 'flask', '🚨': 'alert-octagon', '♻': 'recycle', '🔀': 'arrows-shuffle', '📱': 'device-mobile',
+});
+window._modalHdrEmojiRe =/^\s*(\p{Extended_Pictographic})[️‍\p{Extended_Pictographic}]*\s*/u;
 window._modalHdrPaint = function(h) {
     if (!h) return;
     const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT, { acceptNode: function(n) {
@@ -166,6 +175,40 @@ window._modalHdrWatch = function(handleId) {
     if (h._mhdrObs || !window.MutationObserver) return;
     h._mhdrObs = new MutationObserver(function() { try { window._modalHdrPaint(h); } catch (e) {} });
     h._mhdrObs.observe(h, { childList: true, characterData: true, subtree: true });
+};
+// 버튼 하나 — 첫 글자 노드의 맨 앞 이모지만 아이콘으로(뒤 글자·자식 요소는 그대로). 이미 칠한 버튼은 앞 아이콘 이름만 맞춘다.
+window._modalBtnPaint = function(btn) {
+    const tn = Array.prototype.find.call(btn.childNodes, function(n) { return n.nodeType === 3 && n.nodeValue.trim(); })
+        || (function() {   // <span>📊 엑셀</span> 처럼 한 겹 안에 든 글자
+            const w = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT, { acceptNode: function(n) { return n.nodeValue.trim() ? 1 : 3; } });
+            return w.nextNode();
+        })();
+    if (!tn) return;
+    const m = tn.nodeValue.match(window._modalHdrEmojiRe); if (!m) return;
+    const ti = window.MODAL_HDR_ICONS[m[1]]; if (!ti) return;
+    const rest = tn.nodeValue.slice(m[0].length);
+    tn.nodeValue = rest;
+    const prev = tn.previousSibling;
+    if (prev && prev.nodeType === 1 && prev.classList.contains('mbtn-ico')) { prev.className = 'ti ti-' + ti + ' mbtn-ico'; return; }
+    const ic = document.createElement('i');
+    ic.className = 'ti ti-' + ti + ' mbtn-ico' + (rest.trim() ? '' : ' mbtn-ico-only'); ic.setAttribute('aria-hidden', 'true');
+    tn.parentNode.insertBefore(ic, tn);
+};
+// 모달 상자 하나 — 본문 버튼은 열 때마다·목록마다 다시 그려지므로 상자를 지켜본다(한 프레임에 한 번만 칠한다).
+window._modalBtnWatch = function(box) {
+    if (!box || box._mbtnObs) return;
+    const run = function() {
+        box._mbtnPending = false;
+        box.querySelectorAll('button').forEach(function(b) { try { window._modalBtnPaint(b); } catch (e) {} });
+    };
+    run();
+    if (!window.MutationObserver) return;
+    box._mbtnObs = new MutationObserver(function() {
+        if (box._mbtnPending) return;
+        box._mbtnPending = true;
+        requestAnimationFrame(run);
+    });
+    box._mbtnObs.observe(box, { childList: true, characterData: true, subtree: true });
 };
 window._modalHdrRegister = function(handleId) {
     if (handleId) window._modalHdrWatch(handleId);
@@ -507,6 +550,8 @@ window._makeResizable = function(boxId, _retry, handleId) {
         if (!_retry) setTimeout(function() { window._makeResizable(boxId, true, handleId); }, 300);
         return;
     }
+    // 🎨 [2026-11-30] 본문 버튼 이모지 → Tabler 아이콘(위 _modalBtnWatch). 상자를 새로 만드는 모달도 있어 이른 return 보다 먼저.
+    try { window._modalBtnWatch(box); } catch (e) { /* 아이콘 실패가 모달을 막지 않게 */ }
     if (box.dataset.mresz === '1') return;
     box.dataset.mresz = '1';
     if (window._resizableBoxIds.indexOf(boxId) === -1) window._resizableBoxIds.push(boxId);
