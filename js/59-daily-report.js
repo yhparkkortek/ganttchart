@@ -1508,15 +1508,21 @@
     // 🔍 디바운스 없음 — Enter 나 버튼을 눌러야만 적용된다(js/26 간트 내 검색과 같은 결정,
     //    2026-11-11 사용자 지시: "지금 검색으로 실행"). 입력칸 값은 DOM 에서 직접 읽는다(정적
     //    영역이라 타이핑 중 다시 그려지지 않으므로 그 사이 값이 안전하다).
+    function syncCandReset() {   // ↺ 는 검색어가 있을 때만 보인다
+        var b = document.getElementById('daily-cand-search-reset');
+        if (b) b.style.display = _candQuery ? '' : 'none';
+    }
     window._dailyApplyCandSearch = function () {
         var el = document.getElementById('daily-cand-search');
         _candQuery = el ? el.value.trim() : '';
+        syncCandReset();
         paintCands();
     };
     window._dailyClearCandSearch = function () {
         _candQuery = '';
         var el = document.getElementById('daily-cand-search');
         if (el) el.value = '';
+        syncCandReset();
         paintCands();
     };
 
@@ -1703,9 +1709,9 @@
         'onkeydown="if(event.key===\'Enter\'){window._dailyApplyCandSearch();}" ' +
         'style="' + window._uiInputStyle() + ' width:130px;">' +   // 📐 2026-11-30 Review '업무 검색' 칸과 같은 폭(전엔 flex:1 로 줄 끝까지 늘어났다)
       '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="' + window._uiBtnStyle('accent', true) + '">🔍</button>' +
-      (_candQuery
-        ? '<button onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 초기화', 'Reset search')) + '" style="' + window._uiBtnStyle('danger', true) + '">↺</button>'
-        : '') +
+      // 🐛 [2026-11-30] ↺ 는 늘 그려 두고 검색어 유무로 보이기만 바꾼다(syncCandReset) — 검색은 후보 목록만 다시 그려서
+      //    예전엔 검색해도 ↺ 가 안 나타났다(창 전체를 다시 그릴 때만 생겼다).
+      '<button id="daily-cand-search-reset" onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 초기화', 'Reset search')) + '" style="' + window._uiBtnStyle('danger', true) + (_candQuery ? '' : ' display:none;') + '">↺</button>' +
     '</div>' +
     '</div>' +
     // 🔧 [2026-11-11 요청] 간트 업무 후보 목록은 **모달을 키운 만큼 같이 커진다** — 위아래는
