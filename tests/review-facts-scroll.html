@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📌 Project Review 근거 사실 표 — 위 고정, 아래 표만 스크롤</title></head><body style="margin:0">
+<!-- 📌 [2026-11-30] 사용자 요청 "Project Review 근거 사실 표도 위 고정, 아래 표만 스크롤". 진짜 kortek_pm.html·진짜 Project Review 페이지·진짜 사실 수집(_psCollectFacts).
+     데이터는 빈 앱의 globalData 에 합성 메일 행을 넣는다(다른 프로젝트 훑기·JIRA 는 끈다). AI·NAS 호출 없음.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,800
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/review-facts-scroll.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?rfscroll=1" style="border:0;width:1500px;height:720px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko';
+    W.PERIOD_SUMMARY.scanProjects = false; W.PERIOD_SUMMARY.jiraEnabled = false;
+    var now = new Date(), ymd = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    var gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
+    for (var i = 0; i < 40; i++) {
+      var r = ['', '', '[출처] 메일 _' + ymd + '_\n[핵심내용] 합성 핵심내용 ' + i + ' — 길게 적어 줄이 넘치도록 내용을 채운다\n[To do] 할 일 ' + i, '진행', ''];
+      r._level = 4; r._origT4 = '합성 업무 ' + i; r._calcStartTs = now.getTime(); r._calcPlanTs = now.getTime();
+      gd.push(r);
+    }
+    Object.assign(W.colIdx, { content: 2, status: 3, start: 4 });
+    W.switchTab('psummary'); await sleep(800);
+    W._psSetMode('week'); await sleep(1500);
+    var sc = D.getElementById('ps-scroll');
+    var bar = D.querySelector('#ps-facts-body .ps-facts-bar'), box = D.querySelector('#ps-facts-body .ps-facts-scroll');
+    chk(!!sc && sc.classList.contains('ps-facts-only'), '근거 사실만 있을 때 #ps-scroll 이 위 고정 모드');
+    chk(!!bar && !!box && !!box.querySelector('table'), '표 위 줄과 표가 따로 담긴다');
+    chk(W.getComputedStyle(sc).overflowY === 'hidden' && box.scrollHeight > box.clientHeight + 200, '바깥은 안 움직이고 표 상자가 스크롤한다 — ' + box.scrollHeight + '/' + box.clientHeight);
+    var st = D.getElementById('ps-sticky');
+    var b0 = bar.getBoundingClientRect().top, s0 = st.getBoundingClientRect().top;
+    box.scrollTop = 800; await sleep(250);
+    chk(Math.abs(bar.getBoundingClientRect().top - b0) < 1 && Math.abs(st.getBoundingClientRect().top - s0) < 1, '표를 내려도 위(조작 영역·표 위 줄)는 그 자리');
+    var th = box.querySelector('thead th:nth-child(3)'), br = box.getBoundingClientRect(), tr = th.getBoundingClientRect();
+    chk(Math.abs(tr.top - br.top) <= 1.5, '머리글이 표 상자 위 가장자리에 붙는다 ' + Math.round(tr.top) + ' vs ' + Math.round(br.top));
+    var p = D.elementFromPoint(tr.left + 10, br.top + 3);
+    chk(!!p && !!p.closest('thead'), '머리글 위로 지나가는 줄이 안 비친다 — ' + (p ? p.tagName : 'null'));
+    // 정렬로 다시 그려도 같은 모양
+    th.click(); await sleep(300);
+    chk(!!D.querySelector('#ps-facts-body .ps-facts-bar') && !!D.querySelector('#ps-facts-body .ps-facts-scroll table'), '정렬로 다시 그려도 위 줄·표 상자 그대로');
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

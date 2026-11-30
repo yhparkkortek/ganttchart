@@ -2853,6 +2853,15 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #daily-report-page.daily-split > * { flex-shrink: 0; }
 #daily-report-page.daily-split > #daily-day-tbl { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 #daily-report-page.daily-split #daily-day-tbl thead th { top: 0 !important; }
+/* 📌 [2026-11-30 사용자 요청 "Project Review 근거 사실 표도 위 고정, 아래 표만 스크롤"] 근거 사실만 있을 때(AI 표 없음)
+   표 위 줄(완료 숨김·🔗·≈·열 필터·건수)은 고정, 표만 자기 상자(.ps-facts-scroll)에서 스크롤 — 머리글은 그 상자 위에 붙는다.
+   AI 표가 위에 있을 땐(근거는 접는 목록) 예전처럼 #ps-scroll 이 통째로 스크롤한다. 인쇄는 원래대로 펼친다. */
+#ps-scroll.ps-facts-only { overflow: hidden !important; display: flex; flex-direction: column; }
+#ps-scroll.ps-facts-only > #ai-summary-report-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#ps-scroll.ps-facts-only #ps-facts-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#ps-scroll.ps-facts-only .ps-facts-bar { flex-shrink: 0; }
+#ps-scroll.ps-facts-only .ps-facts-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+@media print { #ps-scroll.ps-facts-only, #ps-scroll.ps-facts-only > #ai-summary-report-content, #ps-scroll.ps-facts-only #ps-facts-body, #ps-scroll.ps-facts-only .ps-facts-scroll { display: block !important; overflow: visible !important; } }
 .ui-round-tbl { border-radius: 6px; }
 .ui-round-tbl > thead > tr:first-child > th:first-child { border-top-left-radius: 6px; }
 .ui-round-tbl > thead > tr:first-child > th:last-child { border-top-right-radius: 6px; }

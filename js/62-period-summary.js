@@ -1079,7 +1079,7 @@
         if (body.id === 'psummary-page') { body.style.display = 'flex'; body.style.flexDirection = 'column'; body.style.overflow = 'hidden'; body.style.minHeight = '0'; }
         body.innerHTML = '<div id="ps-sticky" style="flex-shrink:0; position:relative; z-index:6; background:#e0f5f7; padding-bottom:4px; margin-bottom:6px; border-bottom:1px solid #a3d9e0;">' +
             toolbarHtml(kind, col) + headHtml.replace('<!--psmeta-->', summaryMetaHtml(shown)) + secHtml + '<div id="ps-meet-slot"></div></div>' +
-            '<div id="ps-scroll" style="flex:1; min-height:0; overflow:auto;">' + h.join('') + '</div>';
+            '<div id="ps-scroll"' + ((body.id === 'psummary-page' && !(shown && shown.rows.length)) ? ' class="ps-facts-only"' : '') + ' style="flex:1; min-height:0; overflow:auto;">' + h.join('') + '</div>';
         if (!(shown && shown.rows.length)) _psMeetHtml = '';   // 표가 없으면 회의 상자도 없다(지난번 것이 남지 않게)
         paintMeet();
         syncHeadH();
@@ -1357,7 +1357,9 @@
         });
         var cfg = factsCfg();
         cfg.barPre = _psFactsPre + window._fdup.chipsHtml('ps-facts');   // 한 줄: 완료 숨김 · 🔗 같은 메일 · ≈ 비슷한 업무 · 열 필터 · 건수
-        return window._ft.build('ps-facts', cfg, dup.rows).html;
+        // 📌 [2026-11-30] 표 위 줄과 표를 나눠 담는다 — 근거 사실만 있을 땐 위 줄은 고정, 표만 스크롤(styles.css `.ps-facts-only`)
+        var built = window._ft.build('ps-facts', cfg, dup.rows);
+        return '<div class="ps-facts-bar">' + built.bar + '</div><div class="ps-facts-scroll">' + built.table + '</div>';
     }
     function paintFacts() {
         var el = document.getElementById('ps-facts-body');
