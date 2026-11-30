@@ -59,6 +59,10 @@ f.onload = async function () {
     var chipEl = trow.querySelector('.gantt-status-chip');
     chk(!!chipEl && chipEl.textContent === W._ganttStatusLabel('완료'), '현황은 간트와 같은 이름의 칩(읽기 전용) — ' + (chipEl && chipEl.textContent));
     chk(/메일 핵심내용/.test(trow.textContent), '내용에 담을 때 적어 둔 메일 핵심내용도 보인다');
+    // 🚩 첫 칸 붉은 바 — 후보 표와 같은 바(열린 프로젝트가 아니면 꺼진 채, 이유 말풍선)
+    var barEl = trow.querySelector('td.rp-cell .rp-bar');
+    chk(!!barEl && /closed/.test(barEl.className) && /열면/.test(barEl.getAttribute('title') || ''), '첫 칸에 붉은 바(열린 프로젝트가 아니면 꺼진 바 + 이유) — ' + (barEl && barEl.className));
+    chk(!!vb.querySelector('#daily-view-tbl th .rp-bar-head'), '머리글에도 전체 바');
     chk(!!trow && /ME/.test(trow.textContent) && /P_Y/.test(trow.textContent), '구분 배지·프로젝트 칸이 보인다');
     var todo = [].slice.call(vb.querySelectorAll('#daily-view-tbl div')).filter(function (x) { return /^To do: 내일 할 일/.test(x.textContent); })[0];
     var iss = [].slice.call(vb.querySelectorAll('#daily-view-tbl div')).filter(function (x) { return !x.querySelector('div') && /막힌 일 하나/.test(x.textContent); })[0];   // 가장 안쪽 div — ⚠️ 글자는 공용 아이콘 치환(js/19)으로 선 아이콘이 될 수 있어 글자로 안 본다

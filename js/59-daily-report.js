@@ -1464,7 +1464,11 @@
         var el = document.getElementById('daily-cand');
         if (el) el.innerHTML = candHtml();
     }
-    window._dailyRepaint = function () { if (_doc) paintCands(); };   // js/80 — 간트 현황·삭제·핀셋이 바뀌면 후보 목록도 다시
+    window._dailyRepaint = function () {
+        if (_doc) paintCands();
+        var vt = document.getElementById('daily-view-tbl');   // 📖 열람 창 표도(붉은 바·현황이 간트를 따른다)
+        if (vt && _viewDoc) vt.innerHTML = viewTableHtml(_viewDoc);
+    };   // js/80 — 간트 현황·삭제·핀셋이 바뀌면 후보 목록도 다시
     window._dailyToggleDone = function () { _candShowDone = !_candShowDone; paintCands(); };
 
     /** 📒 후보 목록을 한 프로젝트로 좁힌다(빈 값 = 전체). 목록만 다시 그린다 — 모달 전체를
@@ -2007,12 +2011,12 @@
     var _viewDoc = null;
     function liveRowOf(it) {
         var gd = window.globalData || [], ci = window.colIdx || {};
-        var row = null;
-        if (it.rowIdx != null && gd[it.rowIdx] && rowName(gd[it.rowIdx]) === it.name) row = gd[it.rowIdx];
-        if (!row) for (var i = 1; i < gd.length; i++) { if (gd[i] && rowName(gd[i]) === it.name) { row = gd[i]; break; } }
+        var row = null, ri = -1;
+        if (it.rowIdx != null && gd[it.rowIdx] && rowName(gd[it.rowIdx]) === it.name) { row = gd[it.rowIdx]; ri = it.rowIdx; }
+        if (!row) for (var i = 1; i < gd.length; i++) { if (gd[i] && rowName(gd[i]) === it.name) { row = gd[i]; ri = i; break; } }
         if (!row) return null;
         var s = row._calcStartTs || 0, e = row._calcPlanTs || 0;
-        return { start: s, end: e, status: (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '') : '' };
+        return { idx: ri, start: s, end: e, status: (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '') : '' };
     }
     function viewTableHtml(d) {
         var openName = projName();
@@ -2023,7 +2027,8 @@
                      mailRaw: it.mailRaw || null, core: String(it.core || '').trim(), note: String(it.note || '').trim(), next: String(it.next || '').trim(),
                      issue: String(it.issue || '').trim(), files: filesOf(d, it.name),
                      start: (live && live.start) || it.start || 0, end: (live && live.end) || it.end || 0,
-                     status: live ? live.status : String(it.status || '') };
+                     status: live ? live.status : String(it.status || ''),
+                     rows: live ? [live.idx] : [] };
         });
         var chips = function (list) {
             return list.map(function (f) {
@@ -2031,10 +2036,16 @@
                 return '<span onclick="window.dailyOpenViewFile(' + gi + ')" title="' + esc(f.name) + '" style="cursor:pointer; margin:0 2px; font-size:13px;">' + fileIcon(f.name) + '</span>';
             }).join('');
         };
+        var gdNow = window.globalData || [];
         var cfg = {
             empty: T('적은 업무가 없습니다.', 'No tasks.'),
+            rowClass: function (r) { return r.rows.some(function (ri) { return gdNow[ri] && gdNow[ri]._알림; }) ? 'rp-on' : ''; },
             repaint: function () { var el = document.getElementById('daily-view-tbl'); if (el && _viewDoc) el.innerHTML = viewTableHtml(_viewDoc); },
             cols: [
+                // 🚩 [2026-11-30 "열람 창 첫 칸에도 붉은 바"] 후보 표 첫 칸과 같은 바 — 열린 프로젝트 업무만 눌러진다(그 외는 이유 말풍선)
+                { id: 'pin', label: '', w: '18px', align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
+                  thHtml: function (view) { return window._rr.headHtml([].concat.apply([], view.map(function (r) { return r.rows; }))); },
+                  html: function (r) { return window._rr.barHtml(r.rows); } },
                 { id: 'cat', label: T('구분', 'Role'), w: '58px', nowrap: true, sort: function (r) { return r.cat || '~'; }, opt: function (r) { return r.cat; },
                   html: function (r) { return catBadge(r.cat); } },
                 { id: 'proj', label: T('프로젝트', 'Project'), sort: function (r) { return r.project; }, opt: function (r) { return r.project; },
