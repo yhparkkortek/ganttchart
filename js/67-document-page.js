@@ -4948,19 +4948,41 @@
     var _ensureCss = function () { /* styles.css 가 맡는다 */ };
 
     // ── 그리기 ─────────────────────────────────────────────────────────
-    // 📅 [2026-11-09 요청] 날짜 칸은 **앱 공용 달력 모달**로 고른다 — `readonly` + `showGenericCalendar`.
+    // 📅 [2026-11-09 요청] 날짜 칸은 **앱 공용 달력 모달**로 고른다 — `showGenericCalendar`.
     //   ⚠️ 새 달력을 만들지 않는다. 앱 전체가 이 하나(js/04i)를 쓴다(간트·Summary·공휴일…).
-    //   ⚠️ 타이핑도 되게 더블클릭 보조를 같이 건다(`_msEnableDirectEdit`, 마일스톤 칸과 같은 규칙).
+    // ⌨️ [2026-11-30 사용자 요청] 날짜는 직접 쳐 넣고(글자 칸 — 다른 칸과 같은 글꼴), 옆 📅 로 앱 공용 달력.
+    //    쳐 넣은 글은 칸을 떠날 때 YYYY-MM-DD 로 맞춘다(`_docNormDate`, 2026.11.30 · 20261130 · 26-11-30 · 11/30).
+    //    예전엔 type=date + readonly(클릭=달력, 더블클릭=직접 입력)라 직접 쓰기 어렵고 글꼴도 달랐다.
     var _dateAttrs = function () {
-        return ' readonly onclick="window.showGenericCalendar && window.showGenericCalendar(this)"'
-             + ' ondblclick="window._msEnableDirectEdit && window._msEnableDirectEdit(this)"'
-             + ' style="cursor:pointer;"';
+        return ' data-doc-date="1" placeholder="YYYY-MM-DD" autocomplete="off" maxlength="10"';
+    };
+    // 날짜 칸 = 글자 칸 + 📅 버튼(.ms-cal-btn — 달력의 '바깥 클릭 닫기'가 이 버튼은 빼 준다)
+    var _dateWrap = function (inputHtml, wrapStyle) {
+        return '<span class="doc-date-wrap"' + (wrapStyle ? ' style="' + wrapStyle + '"' : '') + '>' + inputHtml
+            + '<button type="button" class="ms-cal-btn doc-cal-btn doc-noprint" tabindex="-1" title="' + _esc(_t('달력', 'Calendar')) + '"'
+            + ' onclick="window.showGenericCalendar && window.showGenericCalendar(this.previousElementSibling)">📅</button></span>';
+    };
+    window._docNormDate = function (v) {
+        var t = String(v || '').trim(); if (!t) return '';
+        var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        var ok = function (y, m, d) {
+            var dt = new Date(y, m - 1, d);
+            return (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) ? y + '-' + pad(m) + '-' + pad(d) : null;
+        };
+        var m;
+        if ((m = t.match(/^(\d{4})(\d{2})(\d{2})$/))) return ok(+m[1], +m[2], +m[3]) || t;
+        if ((m = t.match(/^(\d{2}|\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?\.?$/))) {
+            var y = +m[1]; if (y < 100) y += 2000; return ok(y, +m[2], +m[3]) || t;
+        }
+        if ((m = t.match(/^(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?$/))) return ok(new Date().getFullYear(), +m[1], +m[2]) || t;
+        return t;   // 못 읽으면 쓴 그대로 둔다(지어내지 않는다)
     };
     var _inputCell = function (id, key, value, own, src, hint, span, isDate) {
-        return '<td' + (span ? ' colspan="' + span + '"' : '') + '>'
-            + '<input type="' + (isDate ? 'date' : 'text') + '" value="' + _esc(value) + '"'
+        var inp = '<input type="text" value="' + _esc(value) + '"'
             + (isDate ? _dateAttrs() : ' placeholder="' + _esc(hint || '') + '"')
-            + ' data-doc-key="' + _esc(key) + '" class="doc-in' + (own ? ' own' : '') + '">'
+            + ' data-doc-key="' + _esc(key) + '" class="doc-in' + (own ? ' own' : '') + '">';
+        return '<td' + (span ? ' colspan="' + span + '"' : '') + '>'
+            + (isDate ? _dateWrap(inp) : inp)
             + '<div class="doc-src doc-src-field' + (own ? ' own' : '') + '" data-doc-src="' + _esc(src || '') + '">'
             + _srcFieldHtml(id, key, own, src)
             + '</div>' + _cellCheckHtml(id, key, value) + '</td>';
@@ -4969,8 +4991,8 @@
     var _rangeCell = function (id, key, value, own, src, span) {
         var pr = String(value || '').split('~');
         var one = function (i) {
-            return '<input type="date" value="' + _esc(_firstYmd(pr[i])) + '"' + _dateAttrs()
-                 + ' data-doc-range="' + _esc(key) + '|' + i + '" class="doc-in' + (own ? ' own' : '') + '" style="cursor:pointer; width:46%;">';
+            return _dateWrap('<input type="text" value="' + _esc(_firstYmd(pr[i])) + '"' + _dateAttrs()
+                 + ' data-doc-range="' + _esc(key) + '|' + i + '" class="doc-in' + (own ? ' own' : '') + '">', 'flex:1; min-width:0;');
         };
         return '<td' + (span ? ' colspan="' + span + '"' : '') + ' data-doc-range-td="' + _esc(key) + '">'
             + '<div style="display:flex; align-items:center; gap:4px;">' + one(0) + '<span>~</span>' + one(1) + '</div>'
@@ -5652,15 +5674,15 @@
                 //      고르는 목록으로 막으면 새 거래선이 못 들어온다(사용자 결정 2026-11-09).
                 var hist = _hist();
                 // 📦 단계(PROTO A…) 와 회차(1,2,3…)는 **다른 것**이다 — 한 단계에서 여러 번 만든다.
-                h += '<tr><th style="width:110px;">' + _esc(_t('단계', 'Stage')) + '</th>'
-                   + '<th style="width:66px;">' + _esc(_t('회차', 'Run')) + '</th>'
-                   + '<th style="width:140px;">' + _esc(_t('출고 일자', 'Shipped')) + '</th>'
-                   + '<th style="width:100px;">' + _esc(_t('수량', 'Qty')) + '</th>'
+                h += '<tr><th style="width:90px;">' + _esc(_t('단계', 'Stage')) + '</th>'
+                   + '<th style="width:50px;">' + _esc(_t('회차', 'Run')) + '</th>'
+                   + '<th style="width:120px;">' + _esc(_t('출고 일자', 'Shipped')) + '</th>'
+                   + '<th style="width:80px;">' + _esc(_t('수량', 'Qty')) + '</th>'
                    + '<th>' + _esc(_t('샘플/시제품 의뢰서', 'Sample request')) + '</th>'
                    // 🔗 [2026-11-09 요청] 여기는 원래 `보고서`(지금 보고 있는 그 리포트)라 뜻이 없었다
                    //    — 의뢰서를 **그룹웨어에서 바로 여는 자리**로 바꿨다.
-                   + '<th class="doc-noprint" style="width:110px;">' + _esc(_t('열람', 'Open')) + '</th>'
-                   + '<th class="doc-noprint" style="width:56px;"></th></tr>';
+                   + '<th class="doc-noprint" style="width:90px;">' + _esc(_t('열람', 'Open')) + '</th>'
+                   + '<th class="doc-noprint" style="width:44px;"></th></tr>';
                 if (!hist.length) {
                     h += '<tr><td colspan="7" style="color:#868e96;">'
                        + _esc(_t('아직 출고 이력이 없습니다 — 아래 [＋ 단계 추가]를 누르세요.', 'No shipping history yet.'))
@@ -5695,7 +5717,7 @@
                        // 📦 회차 — 비우거나 1 이면 단계 이름이 곧 문서 이름이다(옛 문서가 그대로 열린다)
                        + '<td><input type="text" class="doc-in" data-doc-hist="' + i + '|seq" value="' + _esc(r.seq || '') + '"'
                        + ' placeholder="1" style="text-align:center;"></td>'
-                       + '<td><input type="date" class="doc-in" data-doc-hist="' + i + '|date" value="' + _esc(r.date || '') + '"' + _dateAttrs() + '></td>'
+                       + '<td>' + _dateWrap('<input type="text" class="doc-in" data-doc-hist="' + i + '|date" value="' + _esc(r.date || '') + '"' + _dateAttrs() + '>') + '</td>'
                        + '<td><input type="text" class="doc-in" data-doc-hist="' + i + '|qty" value="' + _esc(r.qty || '') + '"'
                        + ' placeholder="' + _esc(_t('예: 24', 'e.g. 24')) + '"></td>'
                        + '<td><input type="text" class="doc-in" data-doc-hist="' + i + '|doc" value="' + _esc(r.doc || '') + '"'
@@ -5703,7 +5725,11 @@
                        + '<div class="doc-src doc-noprint">'
                        + '<a href="#" onclick="window._docGwPick(' + i + ');return false;" style="color:var(--ui-accent, #00707d);">🔍 '
                        + _esc(_t('그룹웨어에서 찾기', 'find in groupware')) + '</a>'
-                       + (r.docTitle ? ' <span style="opacity:.8;">' + _esc(r.docTitle) + '</span>' : '')
+                       // 💬 [2026-11-30 사용자 요청] 의뢰서 제목은 20자까지만 — 전체는 말풍선(title)
+                       + (r.docTitle ? (function (tt) {
+                             var ch = Array.from(String(tt)), cut = ch.length > 20 ? ch.slice(0, 20).join('') + '…' : String(tt);
+                             return ' <span style="opacity:.8;" title="' + _esc(tt) + '">' + _esc(cut) + '</span>';
+                         })(r.docTitle) : '')
                        + '</div></td>'
                        // 📦 이 회차의 Sample Report 로 — 회차마다 보고서가 따로 생긴다
                        // 🔗 그룹웨어에서 그 의뢰서를 연다 (전용 크롬 — 사람이 로그인해 둔 곳)
@@ -7450,7 +7476,7 @@
     var _dateCols = ['date-day-hol', 'date-day-sat', 'date-day-wk'];
     var _colorizeDates = function () {
         var host = document.getElementById('doc-page-body'); if (!host || !window._dateDayCls) return;
-        host.querySelectorAll('input[type="date"]').forEach(function (inp) {
+        host.querySelectorAll('input[data-doc-date]').forEach(function (inp) {
             var c = window._dateDayCls(inp.value);
             _dateCols.forEach(function (x) { if (x !== c) inp.classList.remove(x); });
             if (c && !inp.classList.contains(c)) inp.classList.add(c);
@@ -7461,6 +7487,12 @@
         var host = document.getElementById('doc-page-body'), pend = false;
         var later = function () { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; try { _colorizeDates(); } catch (e) { /* 색만 */ } }); };
         ['input', 'change'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target && e.target.closest && e.target.closest('#doc-page-body')) later(); }, true); });
+        document.addEventListener('change', function (e) {
+            var el = e.target;
+            if (!el || !el.hasAttribute || !el.hasAttribute('data-doc-date') || !el.closest('#doc-page-body')) return;
+            var nv = window._docNormDate(el.value);
+            if (nv !== el.value) { el.value = nv; el.dispatchEvent(new Event('input', { bubbles: true })); }
+        }, true);
         var hook = function () {
             var h = document.getElementById('doc-page-body'); if (!h || h._dateObs) return;
             h._dateObs = new MutationObserver(later); h._dateObs.observe(h, { childList: true, subtree: true }); later();

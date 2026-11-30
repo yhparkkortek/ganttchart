@@ -2930,7 +2930,13 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body table.doc-t td.doc-lab.doc-grp { white-space:normal; word-break:keep-all;
     overflow-wrap:anywhere; line-height:1.35; padding:4px 5px; }
 #doc-page-body .doc-in { width:100%; box-sizing:border-box; padding:3px 5px; border:1px solid #ced4da;
-    border-radius:5px; font-size:12px; background:#fff; }
+    border-radius:5px; font-size:12px; background:#fff; font-family:inherit; color:inherit; }
+/* ⌨️ 날짜 칸 = 글자 칸 + 📅 버튼 (2026-11-30) */
+#doc-page-body .doc-date-wrap { display:flex; align-items:center; gap:2px; }
+#doc-page-body .doc-date-wrap .doc-in { flex:1; min-width:0; }
+#doc-page-body .doc-cal-btn { flex:none; border:none; background:none; padding:0 2px; cursor:pointer; font-size:12px; line-height:1; opacity:.55; }
+#doc-page-body .doc-cal-btn:hover { opacity:1; }
+#doc-page-body textarea.doc-in { font-family:inherit; }
 #doc-page-body .doc-in.own { border-color:#e6a817; background:#fffbe6; font-weight:bold; }
 #doc-page-body .doc-src { margin-top:2px; font-size:10px; color:#868e96; }
 #doc-page-body .doc-src.own { color:#7a5210; }
