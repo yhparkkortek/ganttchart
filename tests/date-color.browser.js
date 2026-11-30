@@ -133,10 +133,10 @@
                     if (!good) dd.bad.push([s, e, cs.color, cs.fontWeight]);
                 }
                 report('Daily Report 하루 보기 헤더 라벨(92일)', dd);
-                var dm = newTally(); window._dailyView = 'month';
+                var dm = newTally(); window._dailyView = 'month'; window._dailyMonthGridOpen = true;
                 for (var mm = 0; mm < 12; mm++) {
                     var s2 = '2026-' + String(mm + 1).padStart(2, '0') + '-15'; window._dailyTabDate = s2; await window.dailyRenderTab();
-                    var ths = [].slice.call(document.querySelectorAll('#daily-report-page thead th')).slice(1);
+                    var ths = [].slice.call(document.querySelectorAll('#daily-month-grid thead th')).slice(1);   // 2026-11-30 월 보기 = 업무 표 + 접힌 작성 현황 격자
                     var last = new Date(2026, mm + 1, 0).getDate();
                     var widths = [];
                     if (ths.length !== last) dm.bad.push(['칸 수', s2, ths.length, last]);

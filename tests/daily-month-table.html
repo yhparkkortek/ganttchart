@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📔 월 보기 표 — 하루 보기와 같은 업무 표(날짜 열 추가) + 접힌 작성 현황 격자</title></head><body style="margin:0">
+<!-- 📔 [2026-11-30] 사용자 요청 "월 보기 표도 동일하게" → "업무 표로(날짜 열 추가)". 진짜 kortek_pm.html·진짜 dailyRenderTab·진짜 dailyLoadMonthDocs.
+     가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadMonth`(목록)·`dailyLoad`(파일 하나))뿐 — 읽은 횟수를 센다.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
+        --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-month-table.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dmtbl=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko';
+    W._appUserKey = 'me1';
+    var reads = 0, mt = 5;
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyRosterSyncIfNotifier = function () {};
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }, { key: 'u2', name: '둘' }, { key: 'u3', name: '셋' }]; };
+    W.dailyLoadMonth = async function () { return { me1: { '2026-11-05': mt, '2026-11-03': 4 }, u2: { '2026-11-04': 6 } }; };
+    var DOCS = {
+      'me1|2026-11-03': { key: 'me1', name: '나', date: '2026-11-03', dayType: 'work', files: [], items: [{ name: '업무 삼일', project: 'P_A.json', cat: 'HW', note: '삼일에 한 일' }] },
+      'me1|2026-11-05': { key: 'me1', name: '나', date: '2026-11-05', dayType: 'work', files: [{ rel: 'x/a.png', name: 'a.png', task: '업무 오일' }],
+                          items: [{ name: '업무 오일', project: 'P_B.json', cat: 'SW', core: '핵심 오일', next: '할 일 오일', status: '진행', mailRaw: { subject: 's' },
+                                    start: new Date(2026, 10, 5).getTime(), end: new Date(2026, 10, 6).getTime() }] },
+      'u2|2026-11-04': { key: 'u2', name: '둘', date: '2026-11-04', dayType: 'work', files: [], items: [{ name: '업무 사일', project: 'P_A.json', cat: 'ME', issue: '사일 막힘' }] }
+    };
+    W.dailyLoad = async function (d, k) { reads++; return JSON.parse(JSON.stringify(DOCS[k + '|' + d])); };
+    W._dailyView = 'month'; W._dailyMonthGridOpen = false;
+    W._dailyTabDate = '2026-11-15';
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
+    reads = 0;
+    W.switchTab('daily'); await sleep(600);
+    await W.dailyRenderTab(); await sleep(400);
+    var wrap = D.getElementById('daily-day-tbl');
+    chk(!!wrap && !!wrap.querySelector('table'), '월 보기가 하루 보기와 같은 엔진 표(#daily-day-tbl)로 그려진다');
+    var heads = [].slice.call(wrap.querySelectorAll('th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
+    chk(heads.join('|') === '|이름|날짜|종류|구분|프로젝트|업무|내용|기간|현황|첨부', '열 = 하루 보기 + 날짜 — ' + heads.join('|'));
+    chk(reads === 3, '그 달 보고 파일 3개를 한 번씩만 읽었다(탭 열기 + 다시 그리기 합쳐서) (' + reads + ')');
+    var trs = [].slice.call(wrap.querySelectorAll('tbody tr'));
+    var names = trs.map(function (t) { var b = t.querySelector('b'); return b ? b.textContent : ''; });
+    chk(names.join(',') === '업무 삼일,업무 사일,업무 오일', '날짜 순으로 한 줄씩 — ' + names.join(','));
+    chk(trs.length === 3 && !trs.some(function (t) { return t.classList.contains('daily-none-row'); }), '월 보기엔 미작성 줄이 없다(격자가 말한다)');
+    chk(/11\/4 \(수\)/.test(trs[1].textContent), '날짜 열 "11/4 (수)"');
+    chk(/핵심 오일/.test(trs[2].textContent) && /To do: 할 일 오일/.test(trs[2].textContent) && !!trs[2].querySelector('.gantt-status-chip') && !!trs[2].querySelector('span[onclick*="dailyOpenDayFile"]'), '내용·현황 칩·첨부가 하루 보기와 같다');
+    chk(/_dailyRowDbl\('u2', '2026-11-04'\)/.test(trs[1].getAttribute('ondblclick') || ''), '더블클릭은 그 줄의 날짜로');
+    chk(!!trs[1].querySelector('span[onclick*="dailyOpenView(\'u2\', \'2026-11-04\')"]'), '이름 클릭 열람도 그 줄의 날짜로');
+    chk(/이 달 보고 <b>3<\/b>건/.test(D.getElementById('daily-report-page').innerHTML), '"이 달 보고 3건" 표시');
+    chk(!D.getElementById('daily-month-grid') && /작성 현황/.test(D.getElementById('daily-report-page').textContent), '작성 현황 격자는 접혀 있다(머리만)');
+    var tog = [].slice.call(D.querySelectorAll('#daily-report-page span[onclick*="_dailyMonthGridOpen"]'))[0];
+    reads = 0; tog.click(); await sleep(500);
+    var grid = D.getElementById('daily-month-grid');
+    chk(!!grid && grid.querySelectorAll('thead th').length === 31 && grid.querySelectorAll('.daily-mcell-has').length === 3, '펼치면 사람×날짜 격자(30일 + 이름, ✓ 3칸)');
+    chk(reads === 0, '접기/펼치기는 NAS 를 다시 안 읽는다 (' + reads + ')');
+    // 다시 그려도 바뀐 파일만 — 오일 파일 수정 시각을 바꾸면 그것 하나만 다시 읽는다
+    mt = 9; reads = 0; await W.dailyRenderTab(); await sleep(300);
+    chk(reads === 1, '달을 다시 열면 바뀐 파일만 읽는다 (' + reads + ')');
+    // 필터 — 프로젝트 P_A 만
+    W.dailySetFilter('proj', 'P_A'); await sleep(500);
+    var n2 = [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr b')).map(function (b) { return b.textContent; });
+    chk(n2.join(',') === '업무 삼일,업무 사일', '프로젝트 필터 — ' + n2.join(','));
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
+    // 찾기
+    await W.dailySearch('막힘'); await sleep(400);
+    var n3 = [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr b')).map(function (b) { return b.textContent; });
+    chk(n3.join(',') === '업무 사일' && D.querySelectorAll('#daily-day-tbl td.search-hit').length >= 1, '찾기 — ' + n3.join(','));
+    await W.dailySearch('');
+    // 정렬 — 날짜 머리글
+    var dth = [].slice.call(D.querySelectorAll('#daily-day-tbl th')).filter(function (t) { return /날짜/.test(t.textContent); })[0];
+    dth.click(); await sleep(300); dth = [].slice.call(D.querySelectorAll('#daily-day-tbl th')).filter(function (t) { return /날짜/.test(t.textContent); })[0]; dth.click(); await sleep(300);
+    var n4 = [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr b')).map(function (b) { return b.textContent; });
+    chk(n4.length === 3 && (n4[0] === '업무 오일' || n4[2] === '업무 오일'), '날짜 머리글로 정렬 — ' + n4.join(','));
+    W._ft.reset('daily-month'); W._dailyView = 'day'; W._dailyMonthGridOpen = false;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

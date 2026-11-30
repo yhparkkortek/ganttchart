@@ -56,7 +56,7 @@ f.onload = async function () {
     var etc = trs.filter(function (t) { return /\(기타\)/.test(t.textContent); })[0];
     chk(!!etc && /기타 적은 글/.test(etc.textContent), '업무에 안 붙은 글은 (기타) 줄');
     chk(trs.every(function (t) { return /_dailyRowDbl/.test(t.getAttribute('ondblclick') || ''); }), '줄마다 더블클릭(내 행=쓰기·남의 행=열람)');
-    chk(!!wrap.querySelector('span[onclick*="dailyOpenView(\'u2\')"]'), '이름을 누르면 열람');
+    chk(!!wrap.querySelector('span[onclick*="dailyOpenView(\'u2\', \'2026-11-27\')"]'), '이름을 누르면 열람');
     chk(/작성 <b>2<\/b> \/ 3/.test(D.getElementById('daily-tab-body') ? D.getElementById('daily-tab-body').innerHTML : wrap.parentNode.innerHTML), '작성 수 2 / 3 줄은 그대로');
     // 정렬 — 이름 머리글을 눌러 다시 그려지는지
     var nameTh = [].slice.call(wrap.querySelectorAll('th')).filter(function (t) { return /이름/.test(t.textContent); })[0];
