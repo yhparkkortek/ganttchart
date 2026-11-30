@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 
-<link rel="stylesheet" href="styles.css?v=2026113104">
+<link rel="stylesheet" href="styles.css?v=2026113105">
 <!-- 💡 [2026-09-04] FOUC 방지: 저장된 테마 CSS를 첫 렌더 전에 즉시 주입.
      styles.css가 파싱된 직후, <body>가 렌더되기 전에 실행되므로
      "청록 → 파랑" 깜빡임 없이 바로 올바른 테마색이 적용된다.
@@ -1715,9 +1715,9 @@
                 <!-- 🎨 색은 인라인으로 박지 않는다 — styles.css의 .elec-mode-btn + 팔레트
                      오버라이드(js/21 _cpApplyLive)가 테마를 따라가게 한다. -->
                 <button id="elec-mode-spec-btn" class="elec-mode-btn elec-mode-btn-l elec-mode-btn-active"
-                        onclick="window._elecModeSpec()">&#9660; SPEC</button>
+                        onclick="window._elecModeSpec()">📒 SPEC</button>
                 <button id="elec-mode-bom-btn" class="elec-mode-btn elec-mode-btn-r"
-                        onclick="window._elecBomOpen(window._elecView || 'panel')">&#9658; BOM</button>
+                        onclick="window._elecBomOpen(window._elecView || 'panel')">🧱 BOM</button>
             </div>
             <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 12px;"></span>
             <span id="eh-panel-btns" style="display:contents;">
@@ -1885,8 +1885,8 @@
                  두 줄로 접혀서 "월/주 ◀이전" / "2026년 10월 다음▶ 오늘"로 갈라졌다(사용자 지적). -->
             <div class="btn-group" style="flex:1 1 auto; justify-content:center; gap:6px; margin-left:8px; flex-wrap:nowrap; white-space:nowrap; min-width:0;">
                 <div class="cal-view-toggle">
-                    <button type="button" id="cal-view-month-btn" class="cal-view-btn cal-view-btn-active" onclick="window.calSetViewMode('month')">월</button>
-                    <button type="button" id="cal-view-week-btn" class="cal-view-btn" onclick="window.calSetViewMode('week')">주</button>
+                    <button type="button" id="cal-view-month-btn" class="cal-view-btn cal-view-btn-active" onclick="window.calSetViewMode('month')">📅 월</button>
+                    <button type="button" id="cal-view-week-btn" class="cal-view-btn" onclick="window.calSetViewMode('week')">🗓️ 주</button>
                 </div>
                 <button data-i18n="btn-prev" onmouseover="this.style.background=(window._cpRoleHex?window._cpRoleHex('hoverBg'):'#a3d9e0');" onmouseout="this.style.background=(window._cpRoleHex?window._cpRoleHex('bg'):'#e0f5f7');" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; transition:background .15s; white-space:nowrap;" onclick="window.calChangePeriod(-1)">◀ 이전</button>
                 <span id="cal-header-label" style="font-size:13px; font-weight:bold; color:#444; padding:0 4px; min-width:80px; text-align:center;"></span>
@@ -2074,7 +2074,7 @@
 <script src="js/04g-core-app-upload-utils-2.js?v=2026112872"></script>
 <script src="js/04h-core-app-upload-utils-3.js?v=2026112702o"></script>
 <script src="js/04i-core-app-upload-utils-4.js?v=2026112801"></script>
-<script src="js/04j-core-app-upload-utils-5.js?v=2026113010"></script>
+<script src="js/04j-core-app-upload-utils-5.js?v=2026113105"></script>
 <script src="js/04k-core-app-filter-export.js?v=2026112501k"></script>
 
 <script src="js/05-drive-sync-optimize.js?v=20261124a4"></script>

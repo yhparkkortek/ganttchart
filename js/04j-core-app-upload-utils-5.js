@@ -232,8 +232,8 @@
                 'ep-convbd-toggle-btn': '🔽 펼치기',
                 'ep-convbd-export-btn': '🟩 엑셀로 내보내기',
                 'ep-save-btn': '💾 저장',
-                'cal-view-month-btn': '월',
-                'cal-view-week-btn':  '주',
+                'cal-view-month-btn': '📅 월',
+                'cal-view-week-btn':  '🗓️ 주',
             },
             filterLabel: {
                 'LEVEL(WBS)': 'LEVEL(WBS)',
@@ -539,8 +539,8 @@
                 'ep-convbd-toggle-btn': '🔽 Expand',
                 'ep-convbd-export-btn': '🟩 Export to Excel',
                 'ep-save-btn': '💾 Save',
-                'cal-view-month-btn': 'Month',
-                'cal-view-week-btn':  'Week',
+                'cal-view-month-btn': '📅 Month',
+                'cal-view-week-btn':  '🗓️ Week',
             },
             filterLabel: {
                 'LEVEL(WBS)': 'LEVEL(WBS)',
