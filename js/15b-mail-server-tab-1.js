@@ -36,12 +36,19 @@ const MS_LAST_AUTO_FETCH_KEY   = 'ms_last_auto_fetch_at';
 //    브라우저 저장소(약 5MB)의 절반(2.4MB)을 이 큐 하나가 차지했다("업무 보관함 저장 공간이 가득" 경고의 실제 원인).
 //    → 최신 300건을 앞에서부터 남기고, 등록 완료(registered) 건은 본문을 1500자로 줄이며(중복 수신 방지에는 fileName만 필요),
 //    전체가 예산(약 1.2MB)을 넘으면 가장 오래된 것부터 뺀다. 미등록(검토 대기) 건의 본문은 그대로 보존.
+// 🧹 [2026-11-30 실측 — 토스트 "브라우저 저장 공간 94%"] 이 큐가 1,193KB 로 가장 컸다. 처리 끝난 메일 대부분은
+//    registered 가 아니라 **project 표시만** 달린다(자동배치·보관함행 — 15c 분석 때 r.project 를 채운다), 그래서
+//    '등록 완료' 줄이기에 안 걸리고 본문 8,000자를 통째로 들고 예산(1.2MB)까지 찼다. 본문은 보관함 카드·NAS .eml 에 있다.
+//    → 처리 끝남 = registered **또는** project, 본문은 doneBodyMax 자, 예산도 줄인다(수치는 데이터).
+window.MS_QUEUE_SLIM_POLICY = window.MS_QUEUE_SLIM_POLICY || { maxItems: 300, doneBodyMax: 300, budgetKB: 500 };
 window._msSlimQueue = function(list, opts) {
     opts = opts || {};
-    const maxItems = opts.maxItems || 300, bodyMax = opts.bodyMax || 1500, budget = opts.budget || 1200 * 1024;
+    const P = window.MS_QUEUE_SLIM_POLICY;
+    const maxItems = opts.maxItems || P.maxItems, bodyMax = opts.bodyMax || P.doneBodyMax, budget = opts.budget || P.budgetKB * 1024;
+    const isDone = function(r) { return !!(r && (r.registered || r.project)); };
     let out = (list || []).slice(0, maxItems).map(function(r) {
-        if (r && r.registered && typeof r.body === 'string' && r.body.length > bodyMax) {
-            return Object.assign({}, r, { body: r.body.slice(0, bodyMax) + ' …(저장 공간 절약을 위해 등록 완료된 메일의 본문은 일부만 보관)' });
+        if (isDone(r) && typeof r.body === 'string' && r.body.length > bodyMax) {
+            return Object.assign({}, r, { body: r.body.slice(0, bodyMax) + ' …(처리 끝난 메일 — 원문은 보관함 카드·.eml)' });
         }
         return r;
     });
@@ -49,7 +56,7 @@ window._msSlimQueue = function(list, opts) {
     let total = sizes.reduce(function(a, b) { return a + b; }, 2);
     while (total > budget && out.length > 30) {   // 등록 완료 건 중 가장 오래된 것부터, 없으면 맨 뒤(가장 오래된 검토 대기 건)
         let di = -1;
-        for (let i = out.length - 1; i >= 0; i--) { if (out[i] && out[i].registered) { di = i; break; } }
+        for (let i = out.length - 1; i >= 0; i--) { if (isDone(out[i])) { di = i; break; } }
         if (di < 0) di = out.length - 1;
         total -= sizes[di]; out.splice(di, 1); sizes.splice(di, 1);
     }
@@ -120,6 +127,8 @@ window._msLoadQueueFromStorage = function() {
         const saved = JSON.parse(raw);
         if (Array.isArray(saved) && saved.length) {
             window._msResults = saved;
+            // 🧹 옛 규칙으로 저장된 큰 큐를 열자마자 한 번 줄여 둔다(다음 저장을 기다리면 그 사이 다른 저장이 실패한다)
+            try { const _sl = window._msSlimQueue(saved).json; if (_sl.length < raw.length) localStorage.setItem(MS_QUEUE_STORAGE_KEY, _sl); } catch (e) { /* 다음 저장 때 */ }
             if (typeof msRenderList === 'function') msRenderList(window._msResults);
             // 📥 쌓여 있던 미분류도 보관함으로 — 보관함이 NAS 에서 들어올 시간을 준다(중복 검사가 보관함 목록을 본다)
             setTimeout(function() { try { window._msUnmatchedToInbox && window._msUnmatchedToInbox(); } catch (e) { console.warn('[미분류→보관함] 실패:', e.message); } }, 15000);
@@ -635,7 +644,9 @@ window._msSaveDiscardQueue = function(list) {
         //    _autoMailFetchTick의 중복확인 범위를 넓혀 고쳤지만, 여기서도 한 번 더 막아 이중 방어).
         const existingNames = new Set(existing.map(r => r.fileName));
         const freshOnly = list.filter(function(r) { return !existingNames.has(r.fileName); });
-        const merged = freshOnly.concat(existing).slice(0, 200);
+        // 🧹 [2026-11-30] 폐기 목록은 "잘못 걸러졌나" 훑어보는 용도라 본문 앞부분이면 된다(실측 254KB — 광고 본문 통째)
+        const _cut = function(r) { return (r && typeof r.body === 'string' && r.body.length > 300) ? Object.assign({}, r, { body: r.body.slice(0, 300) + ' …' }) : r; };
+        const merged = freshOnly.concat(existing).slice(0, 200).map(_cut);
         localStorage.setItem(MS_DISCARD_QUEUE_KEY, JSON.stringify(merged));
     } catch(e) { console.warn('자동폐기 큐 저장 실패:', e); }
 };
