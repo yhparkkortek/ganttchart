@@ -1757,16 +1757,33 @@
         if (!window._taskbarLauncher) return;
         window._taskbarLauncher({ id: 'daily', label: T('일일 업무보고', 'Daily report'), ti: 'notebook',
                                   isOpen: dailyLauncherOpen, toggle: function () { return window.dailyToggleModal(); } });
-        // 창이 다른 길(✕·헤더 버튼·다른 페이지로 가서 숨김)로 열리고 닫혀도 칩 화살표가 따라오게 — 창(#daily-modal)은 처음 열 때 생긴다
+        // 📖 [2026-11-30 사용자 요청 "열람 창도 하단에 고정"] 열람 창 칩 — 누르면 **마지막으로 본 보고**를 다시 연다(본 적이 없으면 그 날 내 보고).
+        //    열람 창은 누구·어느 날을 볼지 정해야 열리므로, 처음 보는 사람은 하루·월 보기 표에서 이름을 누르면 된다(그 뒤엔 칩으로 다시 연다).
+        window._taskbarLauncher({ id: 'daily-view', label: T('일일 업무보고 열람', 'Daily report (view)'), ti: 'book-2',
+                                  isOpen: dailyViewLauncherOpen,
+                                  toggle: function () {
+                                      if (dailyViewLauncherOpen()) { window.dailyCloseView(); return; }
+                                      var lv = _dailyLastView;
+                                      return lv ? window.dailyOpenView(lv.key, lv.date) : window.dailyOpenView(myKey(), window._dailyTabDate || ymd());
+                                  } });
+        // 창이 다른 길(✕·헤더 버튼·다른 페이지로 가서 숨김)로 열리고 닫혀도 칩 화살표가 따라오게 — 창(#daily-modal·#daily-view-modal)은 처음 열 때 생긴다
         var watch = function (m) {
             if (!m || m._mtlObs) return;
             m._mtlObs = new MutationObserver(window._dailyLauncherRefresh);
             m._mtlObs.observe(m, { attributes: true, attributeFilter: ['style', 'class'] });
         };
-        watch(document.getElementById('daily-modal'));
-        new MutationObserver(function () { watch(document.getElementById('daily-modal')); }).observe(document.body, { childList: true });
+        var watchAll = function () { watch(document.getElementById('daily-modal')); watch(document.getElementById('daily-view-modal')); };
+        watchAll();
+        new MutationObserver(watchAll).observe(document.body, { childList: true });
     }
-    window._dailyLauncherRefresh = function () { var c = document.getElementById('mtl-daily'); if (c && c._mtlRefresh) c._mtlRefresh(); };
+    var _dailyLastView = null;   // 📖 열람 창 칩이 다시 열 보고 { key, date } — dailyOpenView 가 적는다
+    function dailyViewLauncherOpen() {
+        var m = document.getElementById('daily-view-modal');
+        return !!m && getComputedStyle(m).display !== 'none';
+    }
+    window._dailyLauncherRefresh = function () {
+        ['mtl-daily', 'mtl-daily-view'].forEach(function (id) { var c = document.getElementById(id); if (c && c._mtlRefresh) c._mtlRefresh(); });
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(dailyLauncherInit, 450); });
     else setTimeout(dailyLauncherInit, 450);
     window.dailyToggleModal = function () {
@@ -2080,6 +2097,7 @@
         key = String(key || '').trim();
         if (!key) return;
         var date = dateStr || window._dailyTabDate || ymd();
+        _dailyLastView = { key: key, date: date };   // 📖 하단 열람 칩이 다시 열 보고
         var lk = key.toLowerCase();
         var cache = (_dailyDayCache && _dailyDayCache.date === date) ? _dailyDayCache : null;
         var d = cache ? ((cache.docs || []).filter(function (x) { return String((x && x.key) || '').toLowerCase() === lk; })[0] || null) : undefined;
