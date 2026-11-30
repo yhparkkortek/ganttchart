@@ -25,7 +25,7 @@ f.onload = async function () {
     var bar = chip && chip.parentNode;
     chk(!!chip && !!bar && bar.querySelectorAll('.modal-taskbar-chip').length >= 2, '하단 바에 일일 업무보고 칩이 있다(다른 고정 칩과 같은 줄)');
     chk(!!chip && /일일 업무보고/.test(chip.textContent) && !chip.querySelector('.ti-x'), '이름은 "일일 업무보고", 닫기 ✕ 는 없다(늘 있다)');
-    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 2, '다른 고정 칩 뒤에 붙는다(그 뒤는 열람 칩)');
+    chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 3, '다른 고정 칩 뒤에 붙는다(그 뒤는 열람·명단 칩)');
     var shown = function () { var m = D.getElementById('daily-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var arrowUp = function () { return !!chip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
     chk(!shown() && arrowUp(), '처음엔 창이 닫혀 있고 칩은 ▲(누르면 열림)');
@@ -62,6 +62,19 @@ f.onload = async function () {
     chk(vshown() && /둘/.test(D.getElementById('daily-view-box').textContent) && /2026-11-27/.test(D.getElementById('daily-view-box').textContent), '칩은 마지막으로 본 보고(둘 · 11/27)를 다시 연다');
     W.dailyCloseView(); await sleep(300);
     chk(vUp(), '✕ 로 닫으면 칩 ▲');
+    // 👥 명단 칩 — 헤더 '명단' 단추와 같은 여닫기
+    var rchip = D.getElementById('mtl-daily-roster');
+    var rshown = function () { var m = D.getElementById('daily-roster-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
+    var rUp = function () { return !!rchip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
+    chk(!!rchip && rchip.parentNode === bar && /명단/.test(rchip.textContent) && !rchip.querySelector('.ti-x') && [].slice.call(bar.children).indexOf(rchip) === [].slice.call(bar.children).indexOf(vchip) + 1, '하단 바에 일일 업무보고 명단 칩(열람 칩 바로 뒤, ✕ 없음)');
+    rchip.click(); await sleep(900);
+    chk(rshown() && !rUp(), '누르면 명단 창이 열린다(칩 ▼)');
+    var rmin = D.querySelector('#daily-roster-drag .modal-min-btn');
+    var chips2 = bar.querySelectorAll('.modal-taskbar-chip').length;
+    rmin && rmin.click(); await sleep(400);
+    chk(!rshown() && rUp() && bar.querySelectorAll('.modal-taskbar-chip').length === chips2, '명단 창의 ∨ 는 닫기 — 칩이 하나 더 생기지 않는다');
+    rchip.click(); await sleep(800); rchip.click(); await sleep(400);
+    chk(!rshown() && rUp(), '다시 누르면 닫힌다');
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');
