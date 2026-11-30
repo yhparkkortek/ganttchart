@@ -4360,6 +4360,58 @@
         if (v) a.pages = v; else delete a.pages;
         _markDirty(); window._docRender();
     };
+    // 🔗 [2026-11-30 사용자 요청] 다른 칸 파일 쓰기 — 8~11 이 **한 PDF** 에 들어 있는 문서가 있어서,
+    //    한 칸에 올린 파일을 다른 칸이 **참조만** 붙여 함께 쓴다(다시 올리지 않는다). 칸마다 보일 쪽(`pages`)·
+    //    📍 표시는 따로다. 떼기는 `_attRefCount` 가 다른 칸이 쓰는 걸 보고 NAS 파일을 남긴다.
+    //    후보 = 같은 문서의 **다른 사진 칸** 파일(폴더+이름으로 중복 제거), 이 칸에 이미 있는 건 뺀다.
+    var _pmLinkCandidates = function (id, key) {
+        var form = _formById(id), d = _docData(id), seen = {}, out = [];
+        var here = {};
+        ((d.att || {})[key] || []).forEach(function (a) { here[_pmPrevKey(a)] = 1; });
+        ((form && form.sections) || []).forEach(function (s) {
+            if (s.kind !== 'photomark' || s.key === key) return;
+            ((d.att || {})[s.key] || []).forEach(function (a) {
+                var k = _pmPrevKey(a);
+                if (here[k] || seen[k]) return;
+                seen[k] = 1;
+                out.push({ a: a, from: String(s.title || s.key).replace(/^#\s*/, '') });
+            });
+        });
+        return out;
+    };
+    window._docPhotoLinkOpen = window._docPhotoLinkOpen || null;   // 'id|key' — 목록이 펼쳐진 칸
+    window._docPhotoLinkToggle = function (id, key) {
+        var k = id + '|' + key;
+        window._docPhotoLinkOpen = window._docPhotoLinkOpen === k ? null : k;
+        window._docRender();
+    };
+    var _pmLinkListHtml = function (id, key) {
+        if (window._docPhotoLinkOpen !== id + '|' + key) return '';
+        var c = _pmLinkCandidates(id, key);
+        if (!c.length) return '';
+        var h = '<div style="margin-top:6px; border:1px solid #ced4da; border-radius:6px; padding:4px; background:#fff; max-width:560px;">';
+        c.forEach(function (o, i) {
+            h += '<div onclick="window._docPhotoLinkPick(\'' + _esc(id) + '\',\'' + _esc(key) + '\',' + i + ')"'
+               + ' class="ui-hover-rows" style="display:flex; gap:8px; align-items:center; padding:5px 8px; cursor:pointer; border-radius:4px; font-size:12px;">'
+               + '<span>' + (_pmIsPdf(o.a) ? '📄' : '🖼') + '</span>'
+               + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + _esc(o.a.orig || o.a.name) + '</span>'
+               + '<span style="color:#888; font-size:11px; white-space:nowrap;">' + _esc(o.from) + '</span></div>';
+        });
+        return h + '</div>';
+    };
+    window._docPhotoLinkPick = function (id, key, i) {
+        var o = _pmLinkCandidates(id, key)[i];
+        window._docPhotoLinkOpen = null;
+        if (!o) { window._docRender(); return; }
+        var src = o.a, d = _docData(id);
+        d.att[key] = d.att[key] || [];
+        // 참조만 — 같은 NAS 파일(폴더+이름). 표시·쪽은 이 칸 것으로 새로 시작한다.
+        var ref = { name: src.name, orig: src.orig || '', size: src.size || 0, type: src.type || '',
+                    at: new Date().toISOString(), folder: src.folder || (_projFolder(_ctx()) + '/attach') };
+        d.att[key].push(ref);
+        _markDirty(); window._docRender();
+        _toast('🔗 ' + _t('같은 파일을 이 칸에서도 씁니다 — 보일 쪽은 이 칸에서 따로 고르세요.', 'Linked — pick pages for this section.'), 'success');
+    };
     // 이미 다른 곳(화면 그리기)에서 읽는/그리는 중이면 끝날 때까지 기다린다(최대 20초)
     var _pmWaitIdle = async function (key) {
         for (var t = 0; t < 200 && _pmPrevBusy[key]; t++) await new Promise(function (r) { setTimeout(r, 100); });
@@ -5742,9 +5794,19 @@
                    + ' style="padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
                    + ' background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📎 '
                    + _esc(_t('사진 올리기', 'Upload photo')) + '</button>'
+                   + (_pmLinkCandidates(form.id, s.key).length
+                       ? '<button onclick="window._docPhotoLinkToggle(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
+                         + ' title="' + _esc(_t('다른 칸에 이미 올린 파일(예: 8~11 이 한 PDF 인 문서)을 다시 올리지 않고 함께 씁니다 — 이 칸에서 보일 쪽은 따로 고릅니다.',
+                                               'Reuse a file already uploaded in another section — pick pages per section.')) + '"'
+                         + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
+                         + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">🔗 '
+                         + _esc(_t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>'
+                       : '')
                    + '<span style="margin-left:8px; font-size:11px; color:#868e96;">'
                    + _esc(_t('끌어다 놓기 · Ctrl+V 붙여넣기도 됩니다. 사진을 누르면 위치 표시(📍)를 추가합니다.',
-                             'Drag & drop or paste. Click a photo to add a numbered mark.')) + '</span></div></td></tr>';
+                             'Drag & drop or paste. Click a photo to add a numbered mark.')) + '</span>'
+                   + _pmLinkListHtml(form.id, s.key)
+                   + '</div></td></tr>';
             } else if (s.kind === 'check') {
                 // ✅ SPL Check sheet — 6장·167항목. 체크는 **라디오가 아니라 칸 클릭**이다
                 //    (원본이 O 를 손으로 적는 표라, 같은 모양으로 눌러 O 를 켠다).
