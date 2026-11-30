@@ -105,6 +105,7 @@ f.onload = async function () {
     W.dailyOpenModal(DATE); await sleep(1500);
     var wr2 = D.getElementById('daily-box').getBoundingClientRect();
     chk(Math.abs(wr2.left - vr.left) <= 2 && Math.abs(wr2.width - vr.width) <= 2, '쓰기 창과 같은 자리·폭 — ' + Math.round(wr2.left) + '/' + Math.round(wr2.width));
+    chk(wr2.height <= want.h + 2 && Math.abs(wr2.top - want.t) <= 2, '쓰기 창도 맞춤 자리에서 높이는 내용만큼(최대 맞춤 높이) — ' + Math.round(wr2.height) + ' ≤ ' + want.h);
     W.dailyCloseModal(); W.dailyCloseView(); await sleep(300); W._modalDockSync(); await sleep(200);
     chk(D.getElementById('app-main').style.paddingRight === '', '둘 다 닫으면 페이지가 원래 폭으로');
     try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
