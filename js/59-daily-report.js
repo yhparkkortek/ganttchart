@@ -1428,7 +1428,7 @@
                       // 📒 어느 프로젝트 것인지 **언제나** 적는다(2026-11-09 신고) — 열린 프로젝트는 📂 로 구분만 해 준다.
                       var more = (!isChild && c._g && c._g.projects.length > 1) ? ' <span style="color:#888;" title="' + esc(c._g.projects.join('\n')) + '">' + esc(T('외 ' + (c._g.projects.length - 1), '+' + (c._g.projects.length - 1))) + '</span>' : '';
                       // 📂 = 지금 열린 프로젝트(프로젝트 리뷰 표의 📂 와 같은 말풍선) — 붉은 바·현황·삭제가 이 프로젝트 줄에서만 간트에 반영된다
-                      return pj ? '<span style="font-size:11.5px;">' + (pj === openName ? '<span title="' + esc(T('지금 열린 프로젝트 — 붉은 바·현황·삭제가 간트에 바로 반영됩니다', 'Open project — red bar, status and delete apply to the Gantt right away')) + '">📂</span> ' : '') + esc(pj) + more + '</span>' : '';
+                      return pj ? window._rr.projHtml(pj, pj === openName, T('지금 열린 프로젝트 — 붉은 바·현황·삭제가 간트에 바로 반영됩니다', 'Open project — red bar, status and delete apply to the Gantt right away'), more) : '';
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (c) { return c.name || ''; }, html: function (c, i, isChild) {
                     return (isChild ? window._fdup.childMark(c) : '') + '<b style="color:#2c5f8a;">' + esc(c.name) + '</b>' + window._fdup.cellHtml('daily-cand', c, isChild) +
@@ -1570,7 +1570,7 @@
                   html: function (r) {
                       var also = r.it.alsoProjects && r.it.alsoProjects.length
                           ? ' <span title="' + esc(r.it.alsoProjects.join('\n')) + '" style="color:#888;">' + esc(T('외 ' + r.it.alsoProjects.length, '+' + r.it.alsoProjects.length)) + '</span>' : '';
-                      return r.project ? '<span style="font-size:11.5px;">' + (r.project === openName ? '<span title="' + esc(T('지금 열린 프로젝트 — 붉은 바가 간트에 바로 반영됩니다', 'Open project')) + '">📂</span> ' : '') + esc(r.project) + also + '</span>' : '';
+                      return r.project ? window._rr.projHtml(r.project, r.project === openName, T('지금 열린 프로젝트 — 붉은 바가 간트에 바로 반영됩니다', 'Open project'), also) : '';
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (r) { return r.name; }, html: function (r) {
                     var it = r.it;
@@ -2262,7 +2262,7 @@
                 { id: 'proj', label: T('프로젝트', 'Project'), sort: function (r) { return r.project; }, opt: function (r) { return r.project; },
                   html: function (r) {
                       var also = r.also.length ? ' <span title="' + esc(r.also.join('\n')) + '" style="color:#888;">' + esc(T('외 ' + r.also.length, '+' + r.also.length)) + '</span>' : '';
-                      return r.project ? '<span style="font-size:11.5px;">' + (r.project === openName ? '<span title="' + esc(T('지금 열린 프로젝트', 'Open project')) + '">📂</span> ' : '') + esc(r.project) + also + '</span>' : '';
+                      return r.project ? window._rr.projHtml(r.project, r.project === openName, T('지금 열린 프로젝트', 'Open project'), also) : '';
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (r) { return r.name; }, html: function (r) {
                     return '<b style="color:#2c5f8a;">' + esc(r.name) + '</b>' +
@@ -4247,7 +4247,7 @@
                   html: function (r) { return r.kind === 'item' ? catBadge(r.cat) : ''; } },
                 { id: 'proj', label: T('프로젝트', 'Project'), sort: function (r) { return r.project || ''; },
                   html: function (r) {
-                      return r.project ? '<span style="font-size:11.5px;">' + (r.project === openNameD ? '<span title="' + esc(T('지금 열린 프로젝트', 'Open project')) + '">📂</span> ' : '') + esc(r.project) + '</span>' : '';
+                      return r.project ? window._rr.projHtml(r.project, r.project === openNameD, T('지금 열린 프로젝트', 'Open project'), '') : '';
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '24%', sort: function (r) { return r.name || ''; }, html: function (r) {
                     if (r.kind === 'etc') return '<span style="color:#888;">' + esc(T('(기타)', '(other)')) + '</span>';

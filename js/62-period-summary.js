@@ -1319,7 +1319,7 @@
                 { id: 'proj', label: T('프로젝트', 'Project'), sort: function (f) { return f.project || ''; }, opt: function (f) { return f._g ? f._g.projects : (f.project || ''); },
                   html: function (f, i, isChild) {
                       var more = (!isChild && f._g && f._g.projects.length > 1) ? ' <span style="color:#888;" title="' + esc(f._g.projects.join('\n')) + '">' + esc(T('외 ' + (f._g.projects.length - 1), '+' + (f._g.projects.length - 1))) + '</span>' : '';
-                      return '<span style="font-size:11.5px;">' + esc(f.project || '') + (f.project && f.project === thisProj ? ' <span title="' + esc(T('지금 열린 프로젝트', 'Open project')) + '">📂</span>' : '') + more + '</span>';
+                      return window._rr.projHtml(f.project || '', !!f.project && f.project === thisProj, T('지금 열린 프로젝트', 'Open project'), more);
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '24%', sort: function (f) { return f.task || ''; }, html: function (f, i, isChild) {
                     return (isChild ? window._fdup.childMark(f) : '') + (f.local ? link(f.idx) : '<span style="color:#bbb;">#G' + f.idx + '</span>') + ' <b>' + esc(f.task) + '</b>' + window._fdup.cellHtml('ps-facts', f, isChild) +

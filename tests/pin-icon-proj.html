@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📌 현황·삭제 칸 핀셋 아이콘(붉은 바와 같은 동작) · 📂 프로젝트 칸 아이콘 자리 통일</title></head><body style="margin:0">
+<!-- 📌 [2026-11-30] 사용자 요청 "일일보고·프로젝트 리뷰에서 핀셋 걸 수 있는 아이콘 — 첫 열 붉은 바와 동일 기능 / 프로젝트 폴더 아이콘 위치 통일".
+     진짜 kortek_pm.html·진짜 Project Review 근거 사실 표·진짜 일일보고 후보 표(빈 앱 globalData 에 합성 메일 행, 열린 프로젝트 이름 PX).
+     가짜는 일일보고 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad`·`dailyLoadDay`)뿐. 프로젝트 파일 저장은 없다(파일 id 를 안 준다).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,900
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/pin-icon-proj.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?pinicon=1" style="border:0;width:1700px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    W.PERIOD_SUMMARY.scanProjects = false; W.PERIOD_SUMMARY.jiraEnabled = false; W.DAILY_SCAN.otherProjects = false;
+    var now = new Date(), ymd = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    var gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
+    for (var i = 0; i < 4; i++) {
+      var r = ['', '', '[출처] 메일 _' + ymd + '_\n[핵심내용] 핵심 ' + i + '\n[To do] 할 일 ' + i, '진행', ''];
+      r._level = 4; r._origT4 = '업무 ' + i; r._calcStartTs = now.getTime(); r._calcPlanTs = now.getTime(); r._담당구분 = 'HW';
+      gd.push(r);
+    }
+    Object.assign(W.colIdx, { content: 2, status: 3, start: 4 });
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'LNW_VERY_LONG_PROJECT_NAME_STELLAR32_32.0.json';
+    var PJ = 'LNW_VERY_LONG_PROJECT_NAME_STELLAR32_32.0';
+    // 📂 아이콘 자리: 이름 앞, 같은 줄(아이콘 세로 중심이 이름 첫 줄 안)
+    var iconBefore = function (cell) {
+      var ico = cell && cell.querySelector('[title*="지금 열린 프로젝트"]');
+      var nameEl = ico && ico.nextElementSibling;
+      if (!ico || !nameEl) return 'none';
+      var a = ico.getBoundingClientRect(), b = nameEl.getBoundingClientRect();
+      var lineH = parseFloat(W.getComputedStyle(nameEl).lineHeight) || 16;
+      return (a.right <= b.left + 1 && a.top + a.height / 2 >= b.top && a.top + a.height / 2 <= b.top + lineH + 2) ? 'ok' : ('pos ' + [a.left, a.top, b.left, b.top].map(Math.round).join(','));
+    };
+    // ① 프로젝트 리뷰 근거 사실 표
+    W.switchTab('psummary'); await sleep(800);
+    W._psSetMode('day'); await sleep(1500);
+    var rowR = D.querySelector('#ps-facts-body tbody tr');
+    var cells = rowR ? [].slice.call(rowR.cells) : [];
+    var heads = [].slice.call(D.querySelectorAll('#ps-facts-body thead th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
+    var projCellR = cells[heads.indexOf('프로젝트')], opsCellR = cells[heads.indexOf('현황·삭제')];
+    chk(iconBefore(projCellR) === 'ok', '리뷰: 📂 가 프로젝트 이름 앞·같은 줄 — ' + iconBefore(projCellR));
+    var pinR = opsCellR && opsCellR.querySelector('.rr-pin-btn');
+    chk(!!pinR && !!opsCellR.querySelector('select') && !!opsCellR.querySelector('button[onclick*="_rrDelete"]'), '리뷰: 현황·삭제 칸에 핀셋 아이콘(현황·삭제와 같이)');
+    var rowIdxOf = function () { for (var k = 1; k < gd.length; k++) if (gd[k]._알림) return k; return -1; };
+    pinR.click(); await sleep(500);
+    var on1 = rowIdxOf();
+    chk(on1 > 0, '리뷰: 핀셋 아이콘을 누르면 간트 행 핀셋(_알림)이 켜진다 — 행 ' + on1);
+    var pinR2 = D.querySelector('#ps-facts-body .rr-pin-btn.on');
+    chk(!!pinR2, '리뷰: 다시 그린 뒤 그 아이콘이 켜진 모양(붉은색)');
+    pinR2.click(); await sleep(500);
+    chk(rowIdxOf() < 0, '리뷰: 다시 누르면 꺼진다');
+    // ② 일일보고 후보 표 — 첫 칸 붉은 바와 같은 동작
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function (d) { return { key: 'me1', date: d, dayType: 'work', files: [], items: [] }; };
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    W.switchTab('daily'); await sleep(400);
+    await W.dailyOpenModal(); await sleep(1500);
+    var tr = D.querySelector('#daily-cand tbody tr');
+    var dheads = [].slice.call(D.querySelectorAll('#daily-cand thead th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
+    var dproj = tr && tr.cells[dheads.indexOf('프로젝트')], dops = tr && tr.cells[dheads.indexOf('현황·삭제')];
+    chk(iconBefore(dproj) === 'ok', '일일보고: 📂 가 프로젝트 이름 앞·같은 줄(리뷰와 같다) — ' + iconBefore(dproj));
+    var dpin = dops && dops.querySelector('.rr-pin-btn');
+    chk(!!dpin, '일일보고: 현황·삭제 칸에 핀셋 아이콘');
+    dpin.click(); await sleep(500);
+    var tr2 = D.querySelector('#daily-cand tbody tr');
+    chk(rowIdxOf() > 0 && !!tr2.querySelector('td.rp-cell .rp-bar.on') && !!tr2.querySelector('.rr-pin-btn.on'), '일일보고: 아이콘을 누르면 첫 칸 붉은 바도 켜진다(같은 동작)');
+    tr2.querySelector('td.rp-cell .rp-bar').click(); await sleep(500);
+    var tr3 = D.querySelector('#daily-cand tbody tr');
+    chk(rowIdxOf() < 0 && !tr3.querySelector('.rr-pin-btn.on'), '첫 칸 붉은 바로 끄면 아이콘도 꺼진다');
+    W.dailyCloseModal();
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

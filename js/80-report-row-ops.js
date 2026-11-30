@@ -160,7 +160,21 @@
             (cur ? '' : '<option value="" selected>' + esc(T('혼합', 'Mixed')) + '</option>') +
             STATUSES.map(function (s) { return '<option value="' + s + '"' + (s === cur ? ' selected' : '') + ' style="background:#fff; color:#333; font-weight:normal;">' + esc(stLabel(s)) + '</option>'; }).join('') + '</select>';
         var del = '<button onclick="event.stopPropagation(); window._rrDelete(' + id + ')" title="' + esc(T('간트 행까지 삭제 (Ctrl+Z 로 되돌리기)', 'Delete the Gantt row (Ctrl+Z to undo)')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger') : '') + ' height:20px; padding:0 5px; line-height:18px;">🗑️</button>';
-        return '<span style="display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + sel + del + '</span>';
+        // 📌 [2026-11-30 사용자 요청 "핀셋 걸 수 있는 아이콘 — 첫 열 붉은 바와 동일 기능"] 같은 _rrPin(간트 `_알림`) — 켜지면 붉은 바와 같은 색
+        var g = gd(), pinOn = rows.filter(function (ri) { return g[ri] && g[ri]._알림; }).length, pinAll = pinOn === rows.length;
+        var pin = '<button class="rr-pin-btn' + (pinAll ? ' on' : pinOn ? ' some' : '') + '" onclick="event.stopPropagation(); window._rrPin(' + id + ')" title="' +
+            esc(pinAll ? T('🚩 핀셋(하이라이트) 켜짐 — 누르면 끄기 (첫 칸 붉은 바와 같음)', 'Pinned — click to unpin (same as the red bar)')
+                       : T('눌러서 핀셋(하이라이트) 켜기 — 첫 칸 붉은 바·간트 No. 칸 막대와 같음', 'Click to pin (same as the red bar)')) +
+            '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' height:20px; padding:0 5px; line-height:18px;' +
+            (pinAll ? ' background:#fff5f5; border-color:#f5a3a3; color:#e03131;' : pinOn ? ' color:#f08c8c;' : '') + '"><i class="ti ti-pin" aria-hidden="true"></i></button>';
+        return '<span style="display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + pin + sel + del + '</span>';
+    }
+    /** 📁 [2026-11-30 사용자 요청 "프로젝트 폴더 아이콘 위치 통일"] 프로젝트 칸 한 벌 — 열린 프로젝트면 📂 를 **이름 앞 같은 줄**에(이름이 길어 줄이 넘어가도 아이콘은 왼쪽에 남는다).
+     *  쓰는 곳: 일일보고 후보·쓰기·열람·하루/월 표(js/59) · 프로젝트 리뷰 근거 사실 표(js/62). moreHtml = '외 N' 같은 꼬리(이미 이스케이프된 HTML). */
+    function projHtml(name, isOpen, tip, moreHtml) {
+        return '<span style="display:inline-flex; align-items:flex-start; gap:3px; font-size:11.5px;">' +
+            (isOpen ? '<span title="' + esc(tip || T('지금 열린 프로젝트', 'Open project')) + '" style="flex:0 0 auto;">📂</span>' : '') +
+            '<span style="min-width:0;">' + esc(name) + (moreHtml || '') + '</span></span>';
     }
     function uniqStatuses(rows) {
         var o = {}; rows.forEach(function (ri) { o[rowStatus(ri)] = 1; });
@@ -168,7 +182,7 @@
     }
 
     window._rr = {
-        STATUSES: STATUSES, barHtml: barHtml, headHtml: headHtml, opsHtml: opsHtml, koStatus: koStatus, rowStatus: rowStatus, nameOf: nameOf, register: register, resolve: resolve,
+        STATUSES: STATUSES, barHtml: barHtml, headHtml: headHtml, opsHtml: opsHtml, projHtml: projHtml, koStatus: koStatus, rowStatus: rowStatus, nameOf: nameOf, register: register, resolve: resolve,
         /** 완료인가 — 열린 프로젝트 행이면 **지금 간트 값**, 아니면 사실에 적혀 있던 값. */
         isDone: function (ri, fallbackStatus) { return (ri != null && ri >= 0 ? rowStatus(ri) : koStatus(fallbackStatus)) === '완료'; },
         /** ▾ [2026-11-26 "상태 필터"] 표 엔진(js/79) 현황 열의 필터 값 — 간트와 같은 이름(한 일/할 일/막힌 일/결정·요청).
