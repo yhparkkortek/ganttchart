@@ -80,6 +80,30 @@ TI.save([card('d9', '자동배치됨', 40, 'K-9')]);
 ok('끄면 오래된 카드도 본문째 그대로', TI.load()[0].uid === 'd9' && TI.load()[0].mailRaw.body2000.length === 2000);
 TI.DONE_POLICY.enabled = true;
 
+(async () => {
+console.log('\n[7] 올릴 때 다른 곳에서 들어온 대기 카드를 잃지 않는다(진짜 syncToDrive, 가짜는 네트워크 경계뿐)');
+TI.save([card('mine', '대기', 0, 'K-MINE')]);
+const remote = { inbox: [card('mine', '대기', 0, 'K-MINE'), card('theirs', '대기', 0, 'K-THEIRS'), card('gone', '대기', 0, 'K-GONE'), card('olddone', '자동배치됨', 1, 'K-OD')],
+    deleted: [{ uid: 'gone', at: new Date().toISOString() }] };
+let uploaded = null;
+TI._fileName = () => 'TaskInbox_t.json'; TI._token = () => 'tok'; TI._driveFileId = 'FID'; TI._driveFileName = 'TaskInbox_t.json';
+ctx.getOrCreateTaskInboxFolder = async () => 'FOLDER';
+ctx.fetch = async (url, opt) => {
+    if (opt && (opt.method === 'PATCH' || opt.method === 'POST')) {
+        const parts = String(opt.body).split('Content-Type: application/json; charset=UTF-8');
+        uploaded = JSON.parse(parts[2].split('\r\n--')[0].trim());
+        return { ok: true, json: async () => ({ id: 'FID' }) };
+    }
+    return { ok: true, json: async () => JSON.parse(JSON.stringify(remote)) };
+};
+const r = await TI.syncToDrive();
+const up = (uploaded && uploaded.inbox || []).map((x) => x.uid);
+ok('올리기 성공', r === 'ok', r);
+ok('다른 곳에서 들어온 대기 카드를 받아서 올렸다', up.indexOf('theirs') !== -1, up);
+ok('묘비 난 대기 카드는 되살리지 않는다', up.indexOf('gone') === -1, up);
+ok('원격에만 있는 처리 끝난 카드는 받지 않는다', up.indexOf('olddone') === -1, up);
+ok('이 기기 목록에도 들어왔다', TI.load().some((x) => x.uid === 'theirs'));
+
 const real = process.argv[2];
 if (real) {
     console.log('\n[실데이터] ' + path.basename(real) + ' — 읽기만');
@@ -95,3 +119,4 @@ if (real) {
 
 console.log('\n결과: ' + pass + '/' + (pass + fail) + ' 통과');
 process.exit(fail ? 1 : 0);
+})();

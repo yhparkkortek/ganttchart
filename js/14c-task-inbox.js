@@ -381,6 +381,18 @@ window.TaskInbox = {
                         let adopted = 0;
                         const selfTI = this;
                         kept.forEach(function(it) { if (it && selfTI._adoptFrom(it, remoteBy[it.uid])) adopted++; });
+                        // 🛟 [2026-11-30 실측 — 새로고침 직후 올리기에서 대기 카드 29장이 묘비 없이 사라졌다]
+                        //    다른 곳(다른 탭·PC·결재 가져오기)이 넣은 **대기** 카드가 이 기기 목록에 아직 없으면, 그대로 올리는 순간
+                        //    원격에서 지워진다. 대기 카드는 사람이 처리해야 할 일이라 잃으면 안 된다 → 묘비 없는 원격 전용 대기 카드는 받아서 올린다.
+                        //    처리 끝난 카드는 받지 않는다('처리됨 정리'를 되돌리지 않게 — 날짜 규칙 _compactDone 이 어차피 정리한다).
+                        const localUids = {}; kept.forEach(function(it) { if (it && it.uid) localUids[it.uid] = 1; });
+                        const revive = ((rd && rd.inbox) || []).filter(function(x) { return x && x.uid && x.status === '대기' && !localUids[x.uid] && !tombSet[x.uid]; });
+                        if (revive.length) {
+                            revive.forEach(function(x) { kept.push(x); });
+                            kept.sort(function(a, b) { return String((b && b.addedAt) || '').localeCompare(String((a && a.addedAt) || '')); });
+                            adopted += revive.length;
+                            console.info('[업무 보관함] 다른 곳에서 들어온 대기 카드 ' + revive.length + '장을 올리기 전에 받았습니다');
+                        }
                         if (kept.length !== cur.length || adopted) {
                             if (kept.length !== cur.length) console.info('[업무 보관함] 다른 곳에서 지운 카드 ' + (cur.length - kept.length) + '장을 올리기 전에 뺐습니다');
                             if (adopted) console.info('[업무 보관함] 다른 곳에서 처리·보강된 카드 ' + adopted + '건을 올리기 전에 받았습니다');
