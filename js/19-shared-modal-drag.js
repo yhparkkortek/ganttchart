@@ -2007,3 +2007,151 @@ window.TIP_POLICY = { delayMs: 450, maxW: 380, gap: 14 };
         (ev === 'blur' ? window : document).addEventListener(ev, hide, true);
     });
 })();
+
+// ══════════════════════════════════════════════════════════════════════
+// 🔽 [2026-11-30 사용자 요청 "선택상자 아이콘도 Tabler"] 브라우저 선택상자(<select>)는 칸과 목록에 글자만 그려 아이콘을 못 넣는다 →
+//    **선택상자는 그대로 두고**(값·onchange·키보드·코드의 .value 읽기/쓰기 전부 그대로) 겉면과 마우스로 여는 목록만 앱이 그린다.
+//    ① 겉면: 선택상자 바로 뒤에 같은 자리·같은 글꼴로 "아이콘 + 고른 글" 을 겹쳐 두고 선택상자 글자는 투명하게(0.4초마다 자리 맞춤).
+//    ② 목록: 마우스로 누르면 브라우저 목록 대신 앱 목록(.row-action-popup 모양)을 열고, 고르면 select.value 를 바꾸고 change 를 쏜다.
+//    대상은 **보기 중 하나라도 표의 이모지로 시작하는 선택상자뿐**(실측 5개 — 나머지는 손대지 않는다). option 글자 자체는 안 바꾼다.
+// ══════════════════════════════════════════════════════════════════════
+(function() {
+    const esc = function(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    const lead = function(text) {
+        const m = String(text || '').match(window._modalHdrEmojiRe);
+        const ti = m && window.MODAL_HDR_ICONS[m[1]];
+        return ti ? { ti: ti, tint: (window.ICON_TINT || {})[m[1]] || '', rest: String(text).slice(m[0].length) } : null;
+    };
+    const iconHtml = function(l) {
+        return '<i class="ti ti-' + l.ti + ' eico" aria-hidden="true"' + (l.tint ? ' style="color:' + l.tint + '"' : '') + '></i>';
+    };
+    const labelHtml = function(text) { const l = lead(text); return l ? iconHtml(l) + esc(l.rest) : esc(text); };
+    const wants = function(sel) {
+        return Array.prototype.some.call(sel.options, function(o) { return !!lead(o.text); });
+    };
+    const enhanced = [];
+    const placeFace = function(sel) {
+        const face = sel._selFace; if (!face) return;
+        if (!sel.offsetParent) { face.style.display = 'none'; return; }
+        face.style.display = 'flex';
+        const L = sel.offsetLeft + 'px', T = sel.offsetTop + 'px', W = sel.offsetWidth + 'px', H = sel.offsetHeight + 'px';
+        if (face.style.left !== L) face.style.left = L;
+        if (face.style.top !== T) face.style.top = T;
+        if (face.style.width !== W) face.style.width = W;
+        if (face.style.height !== H) face.style.height = H;
+    };
+    const paintFace = function(sel) {
+        const face = sel._selFace; if (!face) return;
+        placeFace(sel);
+        const o = sel.options[sel.selectedIndex];
+        const txt = o ? o.text : '';
+        if (face._last === txt) return;
+        face._last = txt;
+        face.innerHTML = labelHtml(txt);
+    };
+    let pop = null, popFor = null;
+    const closePop = function() { if (pop) pop.style.display = 'none'; popFor = null; };
+    const openPop = function(sel) {
+        if (!pop) {
+            pop = document.createElement('div');
+            pop.className = 'row-action-popup sel-ico-pop';
+            pop.setAttribute('data-no-ico', '');   // 이 목록은 내가 아이콘으로 그린다 — 전체 칠하기가 다시 손대지 않게
+            document.body.appendChild(pop);
+            pop.addEventListener('mousedown', function(e) { e.preventDefault(); });
+            pop.addEventListener('click', function(e) {
+                const it = e.target.closest('[data-idx]'); if (!it || !popFor) return;
+                const s = popFor, i = +it.getAttribute('data-idx');
+                closePop();
+                if (s.selectedIndex !== i) {
+                    s.selectedIndex = i;
+                    s.dispatchEvent(new Event('input', { bubbles: true }));
+                    s.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                paintFace(s);
+                try { s.focus(); } catch (er) {}
+            });
+        }
+        popFor = sel;
+        let html = '';
+        Array.prototype.forEach.call(sel.options, function(o, i) {
+            if (o.hidden) return;
+            const on = i === sel.selectedIndex;
+            html += '<div data-idx="' + i + '" class="sel-ico-item' + (on ? ' on' : '') + (o.disabled ? ' off' : '') + '">' + labelHtml(o.text) + '</div>';
+        });
+        pop.innerHTML = html;
+        const r = sel.getBoundingClientRect();
+        pop.style.minWidth = Math.max(r.width, 120) + 'px';
+        pop.style.display = 'block';
+        const ph = pop.getBoundingClientRect().height;
+        const below = r.bottom + 4 + ph <= window.innerHeight - 6;
+        pop.style.left = Math.min(r.left, window.innerWidth - pop.offsetWidth - 6) + 'px';
+        pop.style.top = (below ? r.bottom + 4 : Math.max(6, r.top - 4 - ph)) + 'px';
+        const onEl = pop.querySelector('.on'); if (onEl && onEl.scrollIntoView) onEl.scrollIntoView({ block: 'nearest' });
+    };
+    const enhance = function(sel) {
+        if (!sel || sel._selFace || sel.multiple || sel.size > 1 || !sel.isConnected) return;
+        if (!wants(sel)) return;
+        // 감싸지 않는다 — 감싸면 CSS 로 정해진 여백(margin-left:auto 등)을 못 옮겨 자리가 바뀐다(실측: 틀이 화면 폭만큼 늘었다).
+        //    겉면을 선택상자 **바로 뒤 형제**로 두고, 같은 offsetParent 기준 자리·크기를 그대로 베낀다(absolute 라 flex 줄에 영향 없음).
+        const face = document.createElement('span');
+        face.className = 'sel-ico-face';
+        face.setAttribute('data-no-ico', '');
+        const cs = getComputedStyle(sel);
+        face.style.paddingLeft = (parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth) + 1) + 'px';
+        face.style.paddingRight = '18px';
+        face.style.font = cs.font;
+        face.style.color = cs.color;
+        sel.insertAdjacentElement('afterend', face);
+        sel._selFace = face;
+        sel.classList.add('sel-ico-on');
+        paintFace(sel);
+        sel.addEventListener('change', function() { paintFace(sel); });
+        sel.addEventListener('input', function() { paintFace(sel); });
+        sel.addEventListener('mousedown', function(e) {
+            if (e.button !== 0 || sel.disabled) return;
+            e.preventDefault();
+            try { sel.focus(); } catch (er) {}
+            if (popFor === sel && pop && pop.style.display === 'block') closePop(); else openPop(sel);
+        });
+        enhanced.push(sel);
+    };
+    window._selIcoEnhanceIn = function(root) {
+        if (!root || root.nodeType !== 1) return;
+        const s = root.closest && root.closest('select');
+        if (s) { enhance(s); return; }
+        if (root.tagName === 'SELECT') { enhance(root); return; }
+        if (root.querySelectorAll) root.querySelectorAll('select').forEach(enhance);
+    };
+    document.addEventListener('mousedown', function(e) { if (pop && !pop.contains(e.target) && e.target !== popFor) closePop(); }, true);
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closePop(); }, true);
+    window.addEventListener('scroll', function(e) { if (pop && !pop.contains(e.target)) closePop(); }, true);
+    window.addEventListener('blur', closePop);
+    // 코드가 .value 를 직접 바꾸면 이벤트가 안 온다 — 대상이 몇 개뿐이라 0.4초마다 겉면만 맞춘다(바뀐 게 없으면 아무것도 안 한다)
+    setInterval(function() {
+        for (let i = enhanced.length - 1; i >= 0; i--) {
+            const s = enhanced[i];
+            if (!s.isConnected) { if (s._selFace) s._selFace.remove(); enhanced.splice(i, 1); continue; }
+            paintFace(s);
+        }
+    }, 400);
+    const startSel = function() {
+        window._selIcoEnhanceIn(document.body);
+        if (!window.MutationObserver) return;
+        let q = new Set(), pend = false;
+        new MutationObserver(function(recs) {
+            recs.forEach(function(r) {
+                const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+                if (t && (t.tagName === 'SELECT' || t.tagName === 'OPTION' || t.tagName === 'OPTGROUP')) q.add(t);
+                r.addedNodes.forEach(function(n) { if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.getElementsByTagName('select').length)) q.add(n); });
+            });
+            if (!q.size || pend) return;
+            pend = true;
+            requestAnimationFrame(function() {
+                pend = false;
+                const roots = Array.from(q); q.clear();
+                roots.forEach(function(r) { if (r.isConnected) { const s = r.closest('select'); if (s) { enhance(s); paintFace(s); } else window._selIcoEnhanceIn(r); } });
+            });
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    };
+    if (document.readyState === 'complete') startSel(); else window.addEventListener('load', startSel);
+})();
