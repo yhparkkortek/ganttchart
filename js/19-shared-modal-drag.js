@@ -1911,16 +1911,26 @@ window._icoPaintAll = function(root) {
         const s = tn.nodeValue;
         const re = window._icoAllRe; re.lastIndex = 0;
         let m, last = 0, frag = null;
+        // 🔣 [2026-11-30 "표 위 칩 아이콘 통일"] 버튼 맨 앞 이모지는 버튼 칠하기(_modalBtnPaint)와 **같은 모양**(.mbtn-ico — 앞 0·뒤 4px,
+        //    아이콘만이면 .mbtn-ico-only). 둘 중 먼저 도는 쪽이 정하던 탓에 같은 칩이 화면마다 .eico(앞 1·뒤 3px)·.mbtn-ico 로 갈렸다
+        //    (Review 기간설정·회의 브리핑 = eico / 일일보고 기간설정·크게 = mbtn-ico, 아이콘만인 🔍 는 eico 여백으로 1px 치우쳤다).
+        const btn = tn.parentElement && tn.parentElement.closest('button');
+        let lead = false;
+        if (btn) {
+            const fw = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT, { acceptNode: function(x) { return x.nodeValue.trim() ? 1 : 3; } });
+            lead = fw.nextNode() === tn;
+        }
         while ((m = re.exec(s))) {
             let ti = map[m[1]];
             if (!ti) continue;
+            const isLead = lead && !frag && !s.slice(0, m.index).trim();
             // 🔀 토글 스위치 — 색 점 뒤에 켜짐/꺼짐 글이 오면 점 대신 스위치(켜짐 초록 toggle-right · 꺼짐 빨강 toggle-left). 낱말은 TOGGLE_WORDS(데이터)
             const sw = window.TOGGLE_ICONS && window.TOGGLE_ICONS[m[1]];
             if (sw && window.TOGGLE_WORDS.test(s.slice(m.index + m[0].length, m.index + m[0].length + 40))) ti = sw;
             if (!frag) frag = document.createDocumentFragment();
-            if (m.index > last) frag.appendChild(document.createTextNode(s.slice(last, m.index)));
+            if (m.index > last && !isLead) frag.appendChild(document.createTextNode(s.slice(last, m.index)));
             const ic = document.createElement('i');
-            ic.className = 'ti ti-' + ti + ' eico';
+            ic.className = 'ti ti-' + ti + (isLead ? ' mbtn-ico' + (s.slice(m.index + m[0].length).trim() || tn.nextSibling ? '' : ' mbtn-ico-only') : ' eico');
             if (tint[m[1]]) ic.style.color = tint[m[1]];
             ic.setAttribute('aria-hidden', 'true');
             frag.appendChild(ic);
