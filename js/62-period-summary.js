@@ -1078,9 +1078,9 @@
         //    ② 머리에 불투명 팔레트 배경(#e0f5f7 — js/21 이 테마색으로 바꾼다)과 쌓임 순서.
         if (body.id === 'psummary-page') { body.style.display = 'flex'; body.style.flexDirection = 'column'; body.style.overflow = 'hidden'; body.style.minHeight = '0'; }
         body.innerHTML = '<div id="ps-sticky" style="flex-shrink:0; position:relative; z-index:6; background:#e0f5f7; padding-bottom:4px; margin-bottom:6px; border-bottom:1px solid #a3d9e0;">' +
-            toolbarHtml(kind, col) + headHtml.replace('<!--psmeta-->', summaryMetaHtml(shown)) + secHtml + '<div id="ps-meet-slot"></div></div>' +
+            toolbarHtml(kind, col) + headHtml.replace('<!--psmeta-->', summaryMetaHtml(shown)) + secHtml + '<div id="ps-meet-slot"></div><div id="ps-tblbar-slot"></div></div>' +
             '<div id="ps-scroll"' + ((body.id === 'psummary-page' && !(shown && shown.rows.length)) ? ' class="ps-facts-only"' : '') + ' style="flex:1; min-height:0; overflow:auto;">' + h.join('') + '</div>';
-        if (!(shown && shown.rows.length)) _psMeetHtml = '';   // 표가 없으면 회의 상자도 없다(지난번 것이 남지 않게)
+        if (!(shown && shown.rows.length)) { _psMeetHtml = ''; _psTblBarHtml = ''; }   // 표가 없으면 회의 상자도 없다(지난번 것이 남지 않게)
         paintMeet();
         syncHeadH();
         fillArchiveSelect();
@@ -1556,7 +1556,10 @@
         }
         meetBox();
         _psMeetHtml = box;   // 📌 회의 상자는 표와 같이 스크롤하지 않는다 — 고정 머리(#ps-meet-slot)에 따로 그린다(paintMeet)
-        return (dupChips ? '<div style="margin:0 0 6px; display:flex; gap:4px; flex-wrap:wrap;">' + dupChips + '</div>' : '') + '<table class="ui-round-tbl" style="width:100%; border-collapse:separate; border-spacing:0; border-left:1px solid var(--ui-cell-line, #cfe3e5); border-top:1px solid var(--ui-cell-line, #cfe3e5); table-layout:fixed; background:#fff;"><thead><tr>' +
+        // 📌 [2026-11-30 사용자 요청 "AI 요약 표 있을 때도 위 고정, 아래 표만 스크롤"] 표 위 칩 줄(🔗 같은 메일·≈ 비슷한 업무)은 회의 상자처럼
+        //    스크롤 밖 고정 머리(#ps-sticky 안 #ps-tblbar-slot)에 그린다(paintMeet) — 표만 #ps-scroll 에서 스크롤한다.
+        _psTblBarHtml = dupChips ? '<div style="margin:0 0 6px; display:flex; gap:4px; flex-wrap:wrap;">' + dupChips + '</div>' : '';
+        return '<table class="ui-round-tbl" style="width:100%; border-collapse:separate; border-spacing:0; border-left:1px solid var(--ui-cell-line, #cfe3e5); border-top:1px solid var(--ui-cell-line, #cfe3e5); table-layout:fixed; background:#fff;"><thead><tr>' +
             th(T('업무', 'Task'), '22%', window._rr.headHtml(allRg)) + th(T('지금 상태', 'Status'), '25%') + th(T('이슈·막힌 점', 'Issues'), '21%') + th(T('필요한 조치', 'Next actions'), '23%') + th(T('근거', 'Source'), '9%') +
             '</tr></thead><tbody>' + body + '</tbody></table>' +
             '<div style="font-size:11px; color:#888; margin-top:4px;">' + esc(T(rows.length + ' / ' + all.length + '행 · 문장마다 근거(#번호)가 있고 근거 없는 문장은 제거됩니다 · 담당자·경과일은 코드가 계산 · 담당자 변경은 📊 행 목록에서', rows.length + ' / ' + all.length + ' rows')) + '</div>';
@@ -1570,10 +1573,13 @@
     }
     // 📌 [2026-11-26 사용자 요청 "오늘 회의에서 정할 것은 고정"] 브리핑의 회의 상자는 스크롤 밖 고정 머리(#ps-sticky 안 #ps-meet-slot)에 둔다.
     //    표를 다시 그리는 모든 길이 tableHtml() 을 지나므로 여기서 같이 칠한다(첫 그리기는 body 를 만든 뒤 한 번 더 — paintMeet).
-    var _psMeetHtml = '';
-    function paintMeet() { var s = document.getElementById('ps-meet-slot'); if (s) s.innerHTML = _psMeetHtml; }
+    var _psMeetHtml = '', _psTblBarHtml = '';
+    function paintMeet() {
+        var s = document.getElementById('ps-meet-slot'); if (s) s.innerHTML = _psMeetHtml;
+        var t = document.getElementById('ps-tblbar-slot'); if (t) t.innerHTML = _psTblBarHtml;   // 표 위 칩 줄(고정)
+    }
     function tableHtml() {
-        _psMeetHtml = '';
+        _psMeetHtml = ''; _psTblBarHtml = '';
         var html = _psTbl.view === 'rows' ? rowsTableHtml() : briefHtml();
         paintMeet();
         return html;

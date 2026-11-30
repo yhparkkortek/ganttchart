@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📌 Project Review AI 요약 표 — 위 고정(칩 줄 포함), 아래 표만 스크롤</title></head><body style="margin:0">
+<!-- 📌 [2026-11-30] 사용자 요청 "AI 요약 표 있을 때도 위 고정, 아래 표만 스크롤". 진짜 kortek_pm.html·진짜 Project Review·진짜 사실 수집·접지·브리핑 표.
+     데이터는 빈 앱의 globalData 에 합성 메일 행. 가짜는 경계 셋: getActiveAiKey·callAiBackend(프롬프트의 사실 줄 **내용**으로 응답)·nasAppFile.put(보관함 저장).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,800
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/review-ai-scroll.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?raiscroll=1" style="border:0;width:1500px;height:720px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko';
+    W.PERIOD_SUMMARY.scanProjects = false; W.PERIOD_SUMMARY.jiraEnabled = false;
+    var now = new Date(), ymd = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    var names = [];
+    for (var i = 0; i < 30; i++) names.push('Q' + i + 'alpha Q' + i + 'beta');
+    names.push('Noise 분석 Zeta', 'Noise 분석 Omega', 'Noise 분석 Sigma');
+    var gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
+    names.forEach(function (nm, i) {
+      var r = ['', '', '[출처] 메일 _' + ymd + '_\n[핵심내용] 핵심 ' + i + ' 진행 상황을 길게 적어 줄을 채운다\n[To do] 할 일 ' + i, '진행', ''];
+      r._level = 4; r._origT4 = nm; r._calcStartTs = now.getTime(); r._calcPlanTs = now.getTime();
+      gd.push(r);
+    });
+    Object.assign(W.colIdx, { content: 2, status: 3, start: 4 });
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';   // 프로젝트 이름만(파일 id 는 안 줌 — 자동 저장 안 돈다) — 비슷한 업무는 같은 프로젝트 안에서만 묶인다
+    saved.key = W.getActiveAiKey; saved.call = W.callAiBackend; saved.put = W.nasAppFile && W.nasAppFile.put;
+    if (W.nasAppFile) W.nasAppFile.put = function () { return Promise.resolve({ ok: true }); };
+    W.getActiveAiKey = function () { return 'fake'; };
+    W.callAiBackend = async function (k, prompt) {
+      var items = [];
+      (prompt.match(/^- #G\d+ .*$/mg) || []).forEach(function (l) {
+        var g = (l.match(/#G(\d+)/) || [])[1], core = (l.match(/핵심: ([^|]+)/) || [])[1], todo = (l.match(/To do: ([^|]+)/) || [])[1];
+        if (core) items.push({ 분류: '한 일', 내용: core.trim().slice(0, 60), 근거: ['#G' + g] });
+        if (todo) items.push({ 분류: '할 일', 내용: todo.trim().slice(0, 60), 근거: ['#G' + g] });
+      });
+      return { ok: true, data: { result: { candidates: [{ content: { parts: [{ text: JSON.stringify({ items: items }) }] } }] } } };
+    };
+    W._psTblSet({ reset: 1, view: 'brief', by: 'proj', big: false });
+    W.switchTab('psummary'); await sleep(800);
+    W._psSetMode('week'); await sleep(1200);
+    var made = await W.generatePeriodSummary(W._psMode(), { force: true }); await sleep(800);
+    chk(!!made && made.rows.length > 10, '(준비) AI 요약 표가 만들어졌다 — ' + (made && made.rows.length) + '행');
+    var sc = D.getElementById('ps-scroll'), st = D.getElementById('ps-sticky'), tbl = D.getElementById('ps-ai-tbl');
+    chk(!!tbl && !!tbl.querySelector('table') && !sc.classList.contains('ps-facts-only'), 'AI 표 모드(근거 사실만 모드 아님)');
+    // 비슷한 업무 알림을 끄면 칩 줄에 늘 '≈ 비슷한 업무 알림 켜기' 단추가 있다 — 그걸로 칩 줄이 어디에 그려지는지 본다
+    W._fdupMode('ps-brief', 'sim'); await sleep(400);
+    tbl = D.getElementById('ps-ai-tbl');
+    var slot = D.getElementById('ps-tblbar-slot');
+    chk(!!slot && st.contains(slot) && /비슷/.test(slot.textContent), '표 위 칩 줄(≈ 비슷한 업무)이 고정 머리 안에 있다 — "' + (slot ? slot.textContent.trim().slice(0, 40) : '') + '"');
+    chk(!tbl.querySelector('table').previousElementSibling, 'AI 표 위에는 스크롤되는 칩 줄이 없다(표가 첫 요소)');
+    chk(sc.scrollHeight > sc.clientHeight + 200, '(준비) 표가 스크롤할 만큼 길다 ' + sc.scrollHeight + '/' + sc.clientHeight);
+    var s0 = st.getBoundingClientRect().top, c0 = slot.getBoundingClientRect().top;
+    sc.scrollTop = 700; await sleep(250);
+    chk(Math.abs(st.getBoundingClientRect().top - s0) < 1 && Math.abs(slot.getBoundingClientRect().top - c0) < 1, '표를 내려도 위(조작 영역·칩 줄)는 그 자리');
+    var th = tbl.querySelector('thead th:nth-child(2)'), sr = sc.getBoundingClientRect(), tr = th.getBoundingClientRect();
+    chk(Math.abs(tr.top - sr.top) <= 1.5, 'AI 표 머리글이 스크롤 상자 위 가장자리에 붙는다 ' + Math.round(tr.top) + ' vs ' + Math.round(sr.top));
+    var p = D.elementFromPoint(tr.left + 10, sr.top + 3);
+    chk(!!p && !!p.closest('thead'), '머리글 위로 지나가는 줄이 안 비친다 — ' + (p ? p.tagName : 'null'));
+    // 칩을 눌러 다시 그려도 칩 줄은 고정 머리에
+    var chip = slot.querySelector('button, span[onclick]'); if (chip) { chip.click(); await sleep(400); }
+    chk(!!D.getElementById('ps-tblbar-slot') && D.getElementById('ps-sticky').contains(D.getElementById('ps-tblbar-slot')) && !D.querySelector('#ps-ai-tbl > div > button, #ps-ai-tbl > div > span[onclick]'), '칩을 눌러 다시 그려도 칩 줄은 고정 머리에');
+    if (!/알림 켜기/.test((D.getElementById('ps-tblbar-slot') || {}).textContent || '')) W._fdupMode('ps-brief', 'sim');   // 켜 둔 상태로 되돌린다
+    W._psTblSet({ reset: 1 });
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  if (saved.key) { W.getActiveAiKey = saved.key; W.callAiBackend = saved.call; if (saved.put) W.nasAppFile.put = saved.put; }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
