@@ -2015,31 +2015,33 @@
     // 📷 [2026-11-30 사용자 요청 "열람 창 첨부 사진 클릭하면 크게 보여줘"] 사진은 앱 안에서 크게 — 공용 라이트박스(js/22e
     //    `_openImageLightbox`, PARTS 사진과 같은 창: 끌기·‹ ›·←→·Esc). 같은 업무에 붙은 사진끼리 넘긴다.
     //    사진이 아니거나 그림을 못 받으면 예전처럼 연결 프로그램(dailyOpenRel).
+    //    열람 창·쓰기 창이 같은 함수(`showPhotos`)를 쓴다 — 두 벌이면 한쪽만 고쳐진다.
+    async function showPhotos(group, f) {
+        if (!f || !isImg(f.name) || f.missing || !window._openImageLightbox) return false;
+        var seen = {}, same = (group || []).filter(function (x) {
+            if (!x || !isImg(x.name) || x.missing || seen[x.rel]) return false;
+            seen[x.rel] = 1; return true;
+        });
+        try {
+            var urls = await Promise.all(same.map(function (x) { return fileUrl(x.rel, x.name).catch(function () { return null; }); }));
+            var imgs = [], start = 0;
+            same.forEach(function (x, k) {
+                if (!urls[k]) return;
+                if (x.rel === f.rel) start = imgs.length;
+                imgs.push({ data: urls[k], name: x.name });
+            });
+            if (!imgs.length) return false;
+            window._openImageLightbox(imgs, start, f.name, function (ix) {
+                var t = document.getElementById('ep-lightbox-title');
+                if (t && imgs[ix]) t.textContent = '📷 ' + imgs[ix].name;
+            });
+            return true;
+        } catch (e) { console.warn('[일일보고] 사진을 크게 못 보여 연결 프로그램으로 엽니다:', e.message); return false; }
+    }
     window.dailyOpenViewFile = async function (i) {
         var all = window._dailyViewFiles || [], f = all[i];
         if (!f) return;
-        if (f.grp && isImg(f.name) && window._openImageLightbox) {
-            var seen = {}, same = all.filter(function (x) {
-                if (x.grp !== f.grp || !isImg(x.name) || seen[x.rel]) return false;
-                seen[x.rel] = 1; return true;
-            });
-            try {
-                var urls = await Promise.all(same.map(function (x) { return fileUrl(x.rel, x.name).catch(function () { return null; }); }));
-                var imgs = [], start = 0;
-                same.forEach(function (x, k) {
-                    if (!urls[k]) return;
-                    if (x.rel === f.rel) start = imgs.length;
-                    imgs.push({ data: urls[k], name: x.name });
-                });
-                if (imgs.length) {
-                    window._openImageLightbox(imgs, start, f.name, function (ix) {
-                        var t = document.getElementById('ep-lightbox-title');
-                        if (t && imgs[ix]) t.textContent = '📷 ' + imgs[ix].name;
-                    });
-                    return true;
-                }
-            } catch (e) { console.warn('[일일보고] 사진을 크게 못 보여 연결 프로그램으로 엽니다:', e.message); }
-        }
+        if (f.grp && await showPhotos(all.filter(function (x) { return x.grp === f.grp; }), f)) return true;
         return window.dailyOpenRel(f.rel, f.name);
     };
     window.dailyOpenViewMailRaw = function (i) {
@@ -2400,9 +2402,13 @@
             return false;
         }
     };
-    window.dailyOpenFile = function (i) {
-        var f = (_doc && _doc.files || [])[i];
-        if (f) return window.dailyOpenRel(f.rel, f.name);
+    // 📷 [2026-11-30 사용자 요청 "내 보고 쓰기 창 사진도 크게 보여줘"] 열람 창과 같은 크게 보기 — 같은 업무(task 꼬리표)의 사진끼리 넘긴다.
+    window.dailyOpenFile = async function (i) {
+        var all = (_doc && _doc.files) || [], f = all[i];
+        if (!f) return;
+        var task = String(f.task || '');
+        if (await showPhotos(all.filter(function (x) { return x && String(x.task || '') === task; }), f)) return true;
+        return window.dailyOpenRel(f.rel, f.name);
     };
     /** 남의 보고 첨부 — 인덱스로만 받는다(파일 이름이 onclick 에 들어가지 않게). */
     window.dailyOpenDayFile = function (i) {
