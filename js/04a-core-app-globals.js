@@ -223,22 +223,25 @@ ${mailText}`;
     //    예전엔 켜진 칩이 고정 파랑 #1971c2 인데 꺼진 칩 글자(#2c5f8a)는 js/21 이 테마색으로 갈아 끼워, 한 줄에 파랑·초록이 섞였다.
     //    `tone` 을 준 칩(분류 칩 등)은 역할색이라 그대로. 빨강(danger)도 역할색.
     var ACC = 'var(--ui-accent, #00707d)', ACC_BG = 'var(--ui-accent-bg, #e0f5f7)', ACC_LN = 'var(--ui-accent-line, #a3d9e0)';
+    // 🎨 [2026-11-30 "표 위 줄 테두리 통일"] 꺼진 칩·버튼·드롭다운·입력칸의 테두리 — 고정 청회색 #cfd8e3 은 테마를 안 따라가
+    //    웜그레이 등에서 혼자 푸르게 보였다. 표 칸 선과 같은 테마 변수로(팔레트 없을 땐 예전 값 그대로).
+    var LN = 'var(--ui-cell-line, #cfd8e3)';
     /** 칩(켜고 끄는 것). `tone`={color,bg} 를 주면 그 색 칩(분류 칩 등), 없으면 테마색. */
     window._uiPillStyle = function (on, tone) {
         var c = (tone && tone.color) || ACC;
-        var offBg = (tone && tone.bg) || '#fff', offBd = tone ? c : '#cfd8e3', offFg = tone ? c : ACC;
+        var offBg = (tone && tone.bg) || '#fff', offBd = tone ? c : LN, offFg = tone ? c : ACC;
         return 'border:1px solid ' + (on ? c : offBd) + '; background:' + (on ? c : offBg) + '; color:' + (on ? '#fff' : offFg) + ';' +
                _UI_BOX + ' padding:0 9px; line-height:20px; font-weight:bold; cursor:pointer; white-space:nowrap;';
     };
     /** 동작 버튼(엑셀·새로 생성·🔍·↺). kind: 'danger'(해제·초기화) | 'accent'(검색) | 기본. */
     window._uiBtnStyle = function (kind) {
-        var k = { danger: ['#eeb0ac', '#fbe4e2', '#b1432f'], accent: [ACC_LN, ACC_BG, ACC] }[kind] || ['#cfd8e3', '#fff', ACC];
+        var k = { danger: ['#eeb0ac', '#fbe4e2', '#b1432f'], accent: [ACC_LN, ACC_BG, ACC] }[kind] || [LN, '#fff', ACC];
         return 'border:1px solid ' + k[0] + '; background:' + k[1] + '; color:' + k[2] + ';' +
                _UI_BOX + ' padding:0 9px; line-height:20px; cursor:pointer; white-space:nowrap;';
     };
     window._uiSelectStyle = function (active) {
         // 🎨 [2026-11-26 "필터 통일"] 글자색을 적는다 — 없으면 브라우저 기본 #000 이고 Daily 만 #50616f 를 따로 줬다
-        return 'padding:0 6px; border:1px solid ' + (active ? ACC_LN : '#cfd8e3') + '; background:' + (active ? ACC_BG : '#fff') + '; color:#333;' + _UI_BOX;
+        return 'padding:0 6px; border:1px solid ' + (active ? ACC_LN : LN) + '; background:' + (active ? ACC_BG : '#fff') + '; color:#333;' + _UI_BOX;
     };
     /** 🏷 [2026-11-24 "배지 통일"] 작은 배지(상태·출처·담당자 표시) 모양 한 벌 — 크기·둥글기만, 색은 부르는 쪽이 붙인다.
      *  실측: JIRA 상태 11px·패딩 2/8·둥글기 10(19px) · JIRA 출처 10px·1/5·8(15px) · Project Review 담당자 10.5px·1/6·8(16px) 로 제각각이었다.
@@ -254,7 +257,7 @@ ${mailText}`;
     };
     /** 입력칸(검색 등) — 칩과 같은 높이. */
     window._uiInputStyle = function () {
-        return 'padding:0 9px; border:1px solid #cfd8e3; background:#fff; color:#333;' + _UI_BOX;   // 글자색 — 드롭다운(#333)과 같게(없으면 브라우저 기본 #000)
+        return 'padding:0 9px; border:1px solid ' + LN + '; background:#fff; color:#333;' + _UI_BOX;   // 글자색 — 드롭다운(#333)과 같게(없으면 브라우저 기본 #000)
     };
 
     // 🔍 [2026-11-24] 목록 검색 규칙 한 벌 — 프로젝트 불러오기(js/04c)·Project list(js/55)가 같이 쓴다.
