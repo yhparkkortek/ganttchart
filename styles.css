@@ -1489,6 +1489,8 @@ tr.bm-selected > td:last-child { border-right:2px solid #ffc107 !important; }
 }
 .concept-header-box h2 { margin: 0; font-size: 15px; display: flex; align-items: center; color: #00707d; }
 .concept-header-box .btn-group { margin-left: auto; display: flex; gap: 6px; }
+/* 🎨 [2026-11-30] 페이지 제목 아이콘 = Tabler 선 아이콘(js/23 _pageTitleHtml) — 글자보다 조금 크게, 글자 색을 따라간다 */
+.page-title-ico { font-size: 1.15em; line-height: 1; vertical-align: -0.12em; margin-right: 1px; }
 /* ========================================= */
 
 /* ── Calendar 탭 ───────────────────────── */

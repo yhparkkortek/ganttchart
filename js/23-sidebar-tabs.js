@@ -126,8 +126,8 @@
     // 💡 [2026-08-29 변경] Alarm/Notice 밑줄탭 2개 고정 대신, Elec Parts(🖥️ PANEL ▾)와 동일한
     //    "단일 트리거 + 드롭다운" 구성으로 통일 — window._toggleAlarmViewDropdown 참고.
     window.ALARM_VIEW_META = {
-        alarm:  { label: 'Alarm',  ko: '알람', icon: '🔔' },
-        notice: { label: 'Notice', ko: '공지', icon: '📢' },
+        alarm:  { label: 'Alarm',  ko: '알람', icon: '🔔', ti: 'bell' },
+        notice: { label: 'Notice', ko: '공지', icon: '📢', ti: 'speakerphone' },
     };
     window._alarmViewLabel = function(m) { return m ? ((window._currentLang === 'en' || !m.ko) ? m.label : m.ko) : ''; };
 
@@ -135,26 +135,39 @@
     //    (예전엔 둘 다 영어로 박혀 있어 언어를 바꿔도 그대로였다.) 새 페이지는 여기 한 줄 + 사이드바
     //    `.sb-item[data-tab]` + 헤더 제목에 `data-page-title="<탭>"` 을 달면 따라온다.
     window.PAGE_TITLES = {
-        projectlist: { icon: '📒', ko: '프로젝트 목록', en: 'Project list' },
-        summary:     { icon: '📝', ko: '프로젝트 개요', en: 'Summary' },
-        briefspec:   { icon: '📐', ko: '고객 사양',     en: 'Customer SPEC' },
-        bom:         { icon: '🧱', ko: 'BOM',           en: 'BOM' },
-        elecparts:   { icon: '⚡', ko: '주요부품',      en: 'PARTS' },
-        mctable:     { icon: '💰', ko: '재료비(M.C)',   en: 'M.C Table' },
-        document:    { icon: '📄', ko: '문서',          en: 'Document' },
-        jira:        { icon: '🪐', ko: 'JIRA',          en: 'JIRA' },
-        gantt:       { icon: '📊', ko: '간트차트',      en: 'Gantt chart' },
-        calendar:    { icon: '📅', ko: '캘린더',        en: 'Calendar' },
-        weekly:      { icon: '📋', ko: '주간 보고',     en: 'Weekly Report' },
-        daily:       { icon: '📔', ko: '일일 보고',     en: 'Daily Report' },
-        psummary:    { icon: '📑', ko: '프로젝트 리뷰', en: 'Project Review' },
-        alarm:       { icon: '🔔', ko: '알람/공지',     en: 'Alarm/Notice' },
-        address:     { icon: '🪪', ko: '주소록',        en: 'Address' },
+        projectlist: { icon: '📒', ti: 'list-details', ko: '프로젝트 목록', en: 'Project list' },
+        summary:     { icon: '📝', ti: 'file-description', ko: '프로젝트 개요', en: 'Summary' },
+        briefspec:   { icon: '📐', ti: 'ruler-2', ko: '고객 사양',     en: 'Customer SPEC' },
+        bom:         { icon: '🧱', ti: 'stack-2', ko: 'BOM',           en: 'BOM' },
+        elecparts:   { icon: '⚡', ti: 'cpu', ko: '주요부품',      en: 'PARTS' },
+        mctable:     { icon: '💰', ti: 'coin', ko: '재료비(M.C)',   en: 'M.C Table' },
+        document:    { icon: '📄', ti: 'file-text', ko: '문서',          en: 'Document' },
+        jira:        { icon: '🪐', ti: 'bug', ko: 'JIRA',          en: 'JIRA' },
+        gantt:       { icon: '📊', ti: 'timeline', ko: '간트차트',      en: 'Gantt chart' },
+        calendar:    { icon: '📅', ti: 'calendar', ko: '캘린더',        en: 'Calendar' },
+        weekly:      { icon: '📋', ti: 'clipboard-list', ko: '주간 보고',     en: 'Weekly Report' },
+        daily:       { icon: '📔', ti: 'notebook', ko: '일일 보고',     en: 'Daily Report' },
+        psummary:    { icon: '📑', ti: 'report-analytics', ko: '프로젝트 리뷰', en: 'Project Review' },
+        alarm:       { icon: '🔔', ti: 'bell', ko: '알람/공지',     en: 'Alarm/Notice' },
+        address:     { icon: '🪪', ti: 'address-book', ko: '주소록',        en: 'Address' },
     };
     window._pageTitle = function(tab, withIcon) {
         var m = window.PAGE_TITLES[tab]; if (!m) return '';
         var t = window._currentLang === 'en' ? m.en : m.ko;
         return withIcon ? m.icon + ' ' + t : t;
+    };
+    // 🎨 [2026-11-30] 화면에 그리는 아이콘은 Tabler 선 아이콘(`ti`) — 사이드바·페이지 헤더 제목·보고/알람 드롭다운이 이걸 쓴다.
+    //    `icon`(이모지)은 글자로만 쓰는 자리(말풍선·토스트·엑셀)를 위해 남겨 둔다. 새 페이지는 `ti` 도 같이 적을 것.
+    window._pageIconHtml = function(ti) {
+        return ti ? '<i class="ti ti-' + ti + ' page-title-ico" aria-hidden="true"></i>' : '';
+    };
+    var _escT = function(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    window._pageTitleHtml = function(tab) {
+        var m = window.PAGE_TITLES[tab]; if (!m) return '';
+        return (m.ti ? window._pageIconHtml(m.ti) + ' ' : _escT(m.icon) + ' ') + _escT(window._pageTitle(tab));
+    };
+    window._alarmViewLabelHtml = function(m) {
+        return m ? ((m.ti ? window._pageIconHtml(m.ti) : _escT(m.icon)) + ' ' + _escT(window._alarmViewLabel(m))) : '';
     };
     // 🌐 [2026-11-25] 모달 제목 한/영 — **한 번만 만들어 두고 다시 쓰는** 모달은 만들 때의 언어로
     //    제목이 굳는다(만든 뒤 언어를 바꾸면 그대로였다). 그런 모달의 **고정 제목**만 여기 적는다:
@@ -208,15 +221,17 @@
         document.querySelectorAll('#sb-nav .sb-item[data-tab]').forEach(function (el) {
             var lab = el.querySelector('.sb-label'), t = window._pageTitle(el.dataset.tab);
             if (lab && t) lab.textContent = t;
+            var ico = el.querySelector('.sb-ico'), pm = window.PAGE_TITLES[el.dataset.tab];
+            if (ico && pm && pm.ti && !ico.querySelector('.ti-' + pm.ti)) ico.innerHTML = '<i class="ti ti-' + pm.ti + '"></i>';
             if (t) el.title = t;   // 사이드바를 접었을 때 이름이 안 보이므로 말풍선으로
         });
         document.querySelectorAll('[data-page-title]').forEach(function (el) {
-            var t = window._pageTitle(el.getAttribute('data-page-title'), true);
-            if (t) el.textContent = t;
+            var t = window._pageTitleHtml(el.getAttribute('data-page-title'));
+            if (t && el.innerHTML !== t) el.innerHTML = t;
         });
         var al = document.getElementById('alarm-view-trigger-label');
         var am = window.ALARM_VIEW_META[window._alarmView || 'alarm'];
-        if (al && am) al.textContent = am.icon + ' ' + window._alarmViewLabel(am);
+        if (al && am) al.innerHTML = window._alarmViewLabelHtml(am);
     };
     window._applyPageTitles();
     window._alarmView = window._alarmView || 'alarm';
@@ -233,7 +248,7 @@
         if (toggleEl && targetBox && targetBox.firstElementChild !== toggleEl) targetBox.insertBefore(toggleEl, targetBox.firstChild);
         const meta = window.ALARM_VIEW_META[view];
         const label = document.getElementById('alarm-view-trigger-label');
-        if (label && meta) label.textContent = meta.icon + ' ' + window._alarmViewLabel(meta);
+        if (label && meta) label.innerHTML = window._alarmViewLabelHtml(meta);
         if (view === 'alarm'  && window.renderAlarmTab)  window.renderAlarmTab();
         if (view === 'notice' && window.renderNoticeTab) window.renderNoticeTab();
         try { localStorage.setItem('gantt_alarm_view', view); } catch(e) {}
@@ -251,7 +266,7 @@
         popup.innerHTML = options.map(function(o) {
             return window._ddReorder.itemHtml({ id: o.key, active: o.key === window._alarmView,
                 onclick: "window._switchAlarmView('" + o.key + "'); document.getElementById('alarm-view-dropdown').style.display='none';",
-                labelHtml: o.icon + ' ' + window._alarmViewLabel(o) });
+                labelHtml: window._alarmViewLabelHtml(o) });
         }).join('');
         window._ddReorder.init(popup, 'gantt_alarmview_order_v1');
         const rect = btn.getBoundingClientRect();

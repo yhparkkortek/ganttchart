@@ -83,7 +83,7 @@
         popup.innerHTML = window._ddReorder.order('gantt_rptview_order_v1', VIEWS, function (k) { return k; }).map(function (key) {
             return window._ddReorder.itemHtml({ id: key, active: key === cur,
                 onclick: "document.getElementById('rpt-view-dropdown-" + cur + "').style.display='none'; window.switchTab('" + key + "');",
-                labelHtml: window._pageTitle ? window._pageTitle(key, true) : key });
+                labelHtml: window._pageTitleHtml ? window._pageTitleHtml(key) : key });
         }).join('');
         window._ddReorder.init(popup, 'gantt_rptview_order_v1');
         var rect = btn.getBoundingClientRect();
