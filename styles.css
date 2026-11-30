@@ -3239,3 +3239,26 @@ tr.jira-zebra-b { background: #e8f2f3; }
 /* 제품구분자 이름칸 33px · 13px · 검정 → 28px · 12.5px · #333, 상자 둥글기 8 → 10(모달 한 벌) */
 #mc-add-unit-input { height: 28px !important; padding: 0 10px !important; font-size: 12.5px !important; color: #333; border-color: var(--ui-cell-line) !important; }
 #mc-add-unit-overlay > div { border-radius: 10px !important; }
+
+/* 🧩 [2026-11-30 "PARTS 모달 UI 통일"] 패널·부품 추가(#pc-add-* · #ep-add-*) · 사양서 보기(#pc-spec-* · #ep-spec-*) — 크기·글자 한 벌
+   (머리·틀·✕ 는 js/19 가 이미 맞춘다. 사진 확대·핀맵은 ✕ 말풍선만. BOM 모달 #elec-bom-* 는 같은 날 새로 만드는 중이라 제외) */
+/* 라이브러리 찾기칸 33px · 13px · 검정 → 28px · 12.5px · #333 */
+:is(#pc-add-search, #ep-add-search) {
+    height: 28px !important; box-sizing: border-box; padding: 0 10px !important;
+    border-color: var(--ui-cell-line) !important; border-radius: 6px !important; font-size: 12.5px !important; color: #333;
+}
+:is(#pc-add-paste, #ep-add-paste) { color: #333; border-color: var(--ui-cell-line) !important; }
+/* 파일 고르기·NAS에서 30px · 11.5px → 28px · 12px (모달 안 동작 버튼 한 벌) */
+:is(#pc-add-file-btn, #ep-add-file-btn), :is(#pc-add-box, #ep-add-box) button[onclick*="_pcpPickNasForAi"],
+:is(#pc-spec-box, #ep-spec-box) button[onclick*="Reextract"] {
+    height: 28px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12px !important; font-weight: bold !important; border-radius: 6px !important;
+}
+/* NAS에서 — 고정 초록(확인 아님) → 옆 '파일 고르기' 와 같은 주 동작 팔레트 */
+:is(#pc-add-box, #ep-add-box) button[onclick*="_pcpPickNasForAi"] {
+    background: var(--modal-hdr-bg) !important; color: var(--modal-hdr-text) !important; border-color: var(--modal-hdr-line) !important;
+}
+:is(#pc-add-box, #ep-add-box) button[onclick*="_pcpPickNasForAi"]:hover { background: var(--modal-hdr-line) !important; }
+/* AI로 추출 37px · 저장(글자 크기 없음) → 34px · 12.5px (아래 버튼 한 벌) */
+:is(#pc-add-extract-btn, #ep-add-extract-btn, #pc-save-btn, #ep-save-btn) {
+    height: 34px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12.5px !important; border-radius: 6px !important;
+}
