@@ -979,7 +979,7 @@
 
         // 📐 [2026-11-23 사용자 요청] 필터 줄을 기간 칩 줄 **오른쪽**으로 — 한 줄로(좁으면 접힌다).
         // 📐 [2026-11-30 "표 위 줄 통일"] 항목 사이 4px(프로젝트 목록·일일보고와 같다), 필터 묶음 앞의 🔍 표시는 뺐다(찾기는 헤더 🔍 검색)
-        return '<div id="ps-period-toolbar" style="display:flex; gap:4px; align-items:center; margin-bottom:8px; flex-wrap:wrap; row-gap:5px;">' + b +
+        return '<div id="ps-period-toolbar" style="display:flex; gap:4px; align-items:center; margin-bottom:6px; flex-wrap:wrap; row-gap:4px;">' + b +   /* 📐 2026-11-30 줄 아래 6px·접힌 줄 4px */
                '<span style="display:inline-block; width:1px; height:16px; background:#cfd8e3; margin:0 8px;"></span>' +
                '<span id="ps-filter-toolbar" style="display:contents;">' + f2 + '</span></div>';   // contents — 묶음째 다음 줄로 밀리지 않고 항목별로 흐른다
     }
@@ -1652,7 +1652,7 @@
                 '<button onclick="window._psTblSet({big:' + (!_psTbl.big) + '})" title="' + esc(T('회의 화면용 — 표 글자를 크게', 'For meetings — larger table text')) + '" style="' + window._uiPillStyle(!!_psTbl.big) + '"><i class="ti ti-zoom-in mbtn-ico" aria-hidden="true"></i>' + esc(T('크게', 'Large')) + '</button>' : '') +
             '<span style="display:inline-block; width:1px; height:16px; background:#cfd8e3; margin:0 4px;"></span>';
         return banner +
-            '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:5px;">' + viewBar + (isBrief ? '' : chips) +
+            '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' + viewBar + (isBrief ? '' : chips) +
             (nCommon ? '<label title="' + esc(T('여러 프로젝트에 같이 걸린 이슈만 — 표와 아래 사실 목록 둘 다', 'Issues shared by several projects only (table and fact list)')) + '" style="font-size:11px; color:#8f5a00; display:inline-flex; align-items:center; gap:2px; cursor:pointer; margin-left:2px;"><input type="checkbox"' + (_psTbl.common ? ' checked' : '') + ' onchange="window._psTblSet({common:this.checked})">🔗 ' + esc(T('공통 이슈만', 'Common only')) + ' ' + nCommon + '</label>' : '') +
             pinFilterHtml(all.filter(rowPinned).length) +
             '<select onchange="window._psTblSet({proj:this.value})" title="' + esc(T('프로젝트', 'Project')) + '" style="' + selS(_psTbl.proj) + '">' + opt(projs, _psTbl.proj, T('프로젝트 전체', 'All projects')) + '</select>' +

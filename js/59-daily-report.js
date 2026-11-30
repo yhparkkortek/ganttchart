@@ -1404,7 +1404,7 @@
         var doneChip = doneAll ? '<button onclick="window._dailyToggleDone()" title="' + esc(T('간트 상태가 완료인 업무 — 회의에서 정리된 것', 'Gantt status = Done')) + '" style="' + uiPill(_candShowDone) + '">✅ ' +
             esc(_candShowDone ? T('완료 ' + doneAll + '건 포함 중 — 숨기기', 'Done ' + doneAll + ' shown — hide') : T('완료 ' + doneAll + '건 숨김 — 보기', 'Done ' + doneAll + ' hidden — show')) + '</button>' : '';
         var dupChips = window._fdup.chipsHtml('daily-cand');
-        doneChip = (doneChip || dupChips) ? '<div style="margin:0 0 5px; display:flex; gap:4px; flex-wrap:wrap;">' + doneChip + dupChips + '</div>' : '';   // 칩 사이 4px(다른 표 위 줄과 같다)
+        doneChip = (doneChip || dupChips) ? '<div style="margin:0 0 6px; display:flex; gap:4px; flex-wrap:wrap;">' + doneChip + dupChips + '</div>' : '';   // 칩 사이 4px(다른 표 위 줄과 같다)
         var cfg = {
             children: function (c) { return window._fdup.children('daily-cand', c); },
             childAttr: function (m) { return 'onclick="window._dailyAddC(' + m._cid + ')" title="' + esc(T('눌러서 이 프로젝트 것만 오늘 보고에 담기', 'Click to add only this project\'s task')) + '" style="cursor:pointer; background:#f6f9fb;"'; },
@@ -2747,7 +2747,7 @@
         var who = (people || []).map(function (p) { return [String(p.key || ''), String(p.name || p.key || '')]; });
         // 📐 [2026-11-30 "표 위 줄 통일"] 항목 사이 4px(프로젝트 목록·Project Review 와 같다), 앞의 🔍 표시는 뺐다
         //    (찾기는 헤더 🔍 검색으로 옮겼다 — 남아 있으면 검색칸처럼 보인다). 해제는 공용 ↺(danger).
-        return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">' +
+        return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +   // 📐 2026-11-30 표 위 줄 아래 6px 한 벌
             sel('who', T('담당자 전체', 'All people'), who, F.who || '') +
             sel('proj', T('프로젝트 전체', 'All projects'), Object.keys(projs).sort().map(function (k) { return [k, k]; }), F.proj || '') +
             sel('cat', T('구분 전체', 'All disciplines'), Object.keys(cats).sort().map(function (k) { return [k, k]; }), F.cat || '') +
