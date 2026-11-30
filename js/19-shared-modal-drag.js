@@ -1916,3 +1916,94 @@ window._icoPaintAll = function(root) {
     };
     if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
+
+// ══════════════════════════════════════════════════════════════════════
+// 💬 [2026-11-30 사용자 요청 "말풍선 아이콘도 Tabler"] 브라우저 기본 말풍선(title)은 글자만 그릴 수 있어 아이콘을 못 넣는다 →
+//    마우스를 올린 동안만 title 을 잠깐 떼어(data-tip-t) **앱이 그리는 말풍선**(#app-tip)으로 보여 주고, 떠나면 title 을 그대로 돌려놓는다.
+//    안의 이모지는 같은 표(MODAL_HDR_ICONS)로 아이콘이 된다. 지연 시간·폭은 TIP_POLICY(데이터).
+//    ⚠️ title 값을 바꾸는 코드가 올려 둔 사이에 새 값을 쓰면 그 값을 존중한다(돌려놓을 때 덮지 않는다).
+//    ⚠️ 끄기: localStorage 'gantt_app_tip_off' = '1' → 예전처럼 브라우저 말풍선.
+// ══════════════════════════════════════════════════════════════════════
+window.TIP_POLICY = { delayMs: 450, maxW: 380, gap: 14 };
+(function() {
+    try { if (localStorage.getItem('gantt_app_tip_off') === '1') return; } catch (e) {}
+    let cur = null, timer = null, tip = null, lastX = 0, lastY = 0;
+    const esc = function(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    const toHtml = function(text) {
+        const map = window.MODAL_HDR_ICONS || {}, tint = window.ICON_TINT || {};
+        const re = /(\p{Extended_Pictographic})[️‍\p{Extended_Pictographic}]*/gu;
+        let out = '', last = 0, m;
+        while ((m = re.exec(text))) {
+            const ti = map[m[1]];
+            if (!ti) continue;
+            out += esc(text.slice(last, m.index))
+                + '<i class="ti ti-' + ti + ' eico" aria-hidden="true"' + (tint[m[1]] ? ' style="color:' + tint[m[1]] + '"' : '') + '></i>';
+            last = m.index + m[0].length;
+            if (text.charAt(last) === ' ') last++;
+        }
+        return (out + esc(text.slice(last))).replace(/\n/g, '<br>');
+    };
+    const ensureTip = function() {
+        if (tip && tip.isConnected) return tip;
+        tip = document.createElement('div');
+        tip.id = 'app-tip';
+        tip.setAttribute('role', 'tooltip');
+        document.body.appendChild(tip);
+        return tip;
+    };
+    const place = function() {
+        if (!tip) return;
+        const P = window.TIP_POLICY, r = tip.getBoundingClientRect();
+        let x = lastX + P.gap, y = lastY + P.gap + 4;
+        if (x + r.width > window.innerWidth - 6) x = Math.max(6, window.innerWidth - 6 - r.width);
+        if (y + r.height > window.innerHeight - 6) y = Math.max(6, lastY - P.gap - r.height);
+        tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    };
+    const hide = function() {
+        clearTimeout(timer); timer = null;
+        if (tip) tip.style.display = 'none';
+        if (cur) {
+            // 올려 둔 사이에 코드가 새 title 을 썼으면 그 값을 둔다
+            if (!cur.hasAttribute('title') && cur.dataset.tipT != null) cur.setAttribute('title', cur.dataset.tipT);
+            delete cur.dataset.tipT;
+            cur = null;
+        }
+    };
+    const show = function() {
+        timer = null;
+        if (!cur || !cur.isConnected) return;
+        const text = cur.dataset.tipT;
+        if (!text) return;
+        const t = ensureTip();
+        t.style.maxWidth = window.TIP_POLICY.maxW + 'px';
+        t.innerHTML = toHtml(text);
+        t.style.display = 'block';
+        place();
+    };
+    document.addEventListener('mouseover', function(e) {
+        const el = e.target && e.target.closest ? e.target.closest('[title]') : null;
+        if (el === cur) return;
+        hide();
+        if (!el) return;
+        const t = el.getAttribute('title');
+        if (!t || !t.trim()) return;
+        cur = el;
+        el.dataset.tipT = t;
+        el.removeAttribute('title');   // 브라우저 말풍선이 같이 뜨지 않게
+        lastX = e.clientX; lastY = e.clientY;
+        timer = setTimeout(show, window.TIP_POLICY.delayMs);
+    }, true);
+    document.addEventListener('mousemove', function(e) {
+        lastX = e.clientX; lastY = e.clientY;
+        if (tip && tip.style.display === 'block') place();
+    }, true);
+    document.addEventListener('mouseout', function(e) {
+        if (!cur) return;
+        const to = e.relatedTarget;
+        if (to && cur.contains(to)) return;
+        hide();
+    }, true);
+    ['mousedown', 'wheel', 'keydown', 'blur'].forEach(function(ev) {
+        (ev === 'blur' ? window : document).addEventListener(ev, hide, true);
+    });
+})();
