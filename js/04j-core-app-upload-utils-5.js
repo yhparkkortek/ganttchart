@@ -949,7 +949,58 @@
     };
     window._tbIconHtml = function(ti) { return '<i class="ti ti-' + ti + ' tb-ico" aria-hidden="true"></i>'; };
     window._tbStripLeadEmoji = function(s) { return String(s || '').replace(/^[\s\p{Extended_Pictographic}‍️]+/u, ''); };
+    // 🎨 [2026-11-30] 상단 메뉴를 열었을 때의 **항목** 아이콘도 Tabler — 항목 id → 아이콘 이름(데이터).
+    //    글자는 여러 곳이 다시 쓴다(LANG.ui · 켜고 끄는 버튼의 refresh 함수 · js/57 저장소 배지 등) →
+    //    다시 쓸 때마다 맨 앞 이모지가 돌아오므로 메뉴를 **지켜보다가**(MutationObserver) 다시 칠한다.
+    //    상태를 이모지 색으로 말하던 항목(🟢 켜짐 / 🔴 꺼짐 · 🗄️ NAS / 🔵 드라이브)은 그 이모지로 아이콘을 고른다.
+    window.TOPBAR_MENU_ICONS = {
+        'drive_load_btn': 'folder-open', 'drive_save_btn': 'device-floppy', 'backup_restore_btn': 'history',
+        'doc-export-zip-btn': 'file-zip', 'new-project-btn': 'plus', 'delete-project-btn': 'trash',
+        'mail-btn': 'mail-search', 'inbox-btn': 'inbox', 'ai-summary-menu-btn': 'sparkles',
+        'ai-qa-menu-btn': 'message-chatbot', 'ai-analysis-settings-btn': 'adjustments',
+        'settings-group-account': 'user', 'my-team-menu-btn': 'users', 'login-settings-btn': 'key',
+        'admin-pw-change-btn': 'lock', 'add-user-btn': 'user-plus',
+        'settings-group-alarm': 'bell', 'alarm-settings-menu-btn': 'settings',
+        'settings-group-mail': 'mail', 'mail-auto-config-menu-btn': 'mail-cog',
+        'settings-group-schedule': 'calendar-event', 'overdue-cleanup-btn': 'checklist',
+        'holiday-btn': 'calendar-off', 'report-match-btn': 'calendar-stats',
+        'settings-group-help': 'tool', 'modal-pos-reset-btn': 'app-window', 'issue-report-menu-btn': 'bug',
+    };
+    window.TOPBAR_MENU_STATE_ICONS = { '🟢': ['toggle-right', 'on'], '🔴': ['toggle-left', 'off'], '🗄': ['server', ''], '🔵': ['plug', ''] };
+    window._topbarMenuPaintItem = function(el) {
+        const tn = Array.prototype.find.call(el.childNodes, function(n) { return n.nodeType === 3 && n.nodeValue.trim(); });
+        if (!tn) return;
+        const m = tn.nodeValue.match(/^[\s\p{Extended_Pictographic}‍️\u{1F7E0}-\u{1F7EB}]+/u);
+        const em = m ? m[0] : '';
+        let ti = null, st = '';
+        Object.keys(window.TOPBAR_MENU_STATE_ICONS).some(function(k) {
+            if (em.indexOf(k) >= 0) { ti = window.TOPBAR_MENU_STATE_ICONS[k][0]; st = window.TOPBAR_MENU_STATE_ICONS[k][1]; return true; }
+            return false;
+        });
+        const ic0 = el.querySelector(':scope > i.tb-ico');
+        if (!ti) ti = window.TOPBAR_MENU_ICONS[el.id];
+        if (!ti) { if (!ic0) return; ti = (ic0.className.match(/ti-([\w-]+)/) || [])[1]; st = ic0.classList.contains('tb-ico-on') ? 'on' : ic0.classList.contains('tb-ico-off') ? 'off' : ''; }
+        if (m) tn.nodeValue = tn.nodeValue.slice(m[0].length);
+        const cls = 'ti ti-' + ti + ' tb-ico' + (st ? ' tb-ico-' + st : '');
+        let ic = ic0;
+        if (!ic) { ic = document.createElement('i'); ic.setAttribute('aria-hidden', 'true'); el.insertBefore(ic, el.firstChild); }
+        if (ic.className !== cls) ic.className = cls;
+    };
+    window._topbarMenuPaintAll = function() {
+        ['file-menu-popup', 'ai-menu-popup', 'settings-menu-popup'].forEach(function(pid) {
+            const p = document.getElementById(pid); if (!p) return;
+            p.querySelectorAll('.topbar-menu-item, .tb-menu-label').forEach(window._topbarMenuPaintItem);
+            if (!p._tbIcoObs && window.MutationObserver) {
+                p._tbIcoObs = new MutationObserver(function() { window._topbarMenuPaintAll(); });
+                p._tbIcoObs.observe(p, { childList: true, characterData: true, subtree: true });
+            }
+        });
+    };
+    // 처음 한 번 — 언어 전환(_applyLang)을 기다리지 않고 칠한다(메뉴 DOM 은 이미 있다).
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function() { window._topbarMenuPaintAll(); });
+    else setTimeout(function() { window._topbarMenuPaintAll(); }, 0);
     window._topbarPaintIcons = function() {
+        try { window._topbarMenuPaintAll(); } catch (e) { /* 아이콘 실패가 언어 전환을 막지 않게 */ }
         Object.keys(window.TOPBAR_ICONS).forEach(function(id) {
             const el = document.getElementById(id); if (!el) return;
             const ti = window.TOPBAR_ICONS[id];
