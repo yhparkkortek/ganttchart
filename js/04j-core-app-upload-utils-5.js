@@ -816,12 +816,14 @@
      *  업무필터의 '업무상태' 와 **같은 필터 상태**(`currentFilters[colIdx.status]`)를 고친다. 그래서 둘 중
      *  어디서 바꿔도 같고, 업무필터 버튼의 (N) 표시·초기화도 그대로 먹는다. 값은 저장값(완료/진행/지연/대기). */
     window._ganttStatusFilterSet = function () {
-        if (typeof colIdx === 'undefined' || colIdx.status === -1) return null;
+        // 🐛 [2026-11-30] 필터 상태가 아직 없을 때(프로젝트를 불러오는 중·시트 되살리기 중 — currentFilters 가 null) 그대로 읽으면
+        //    "Cannot read properties of null" 로 renderTable 이 멈추고 프로젝트 불러오기가 중간에 끊겼다 → 없으면 아무 것도 안 한다.
+        if (typeof colIdx === 'undefined' || !colIdx || colIdx.status === -1 || typeof currentFilters === 'undefined' || !currentFilters) return null;
         if (!currentFilters[colIdx.status]) currentFilters[colIdx.status] = new Set(['All']);
         return currentFilters[colIdx.status];
     };
     window._ganttStatusFilterActive = function () {
-        if (typeof colIdx === 'undefined' || colIdx.status === -1 || typeof currentFilters === 'undefined') return false;
+        if (typeof colIdx === 'undefined' || !colIdx || colIdx.status === -1 || typeof currentFilters === 'undefined' || !currentFilters) return false;
         var s = currentFilters[colIdx.status];
         return !!(s && !s.has('All'));
     };
