@@ -261,6 +261,30 @@ window._pageHdrBtnWatchAll = function() {
         try { window._pageBodyBtnWatch(p); } catch (e) { /* 아이콘 실패가 화면을 막지 않게 */ }
     });
 };
+// 🎨 [2026-11-30] 표 칸 글자 아이콘 — 칸 안에서 맨 앞이 이모지인 글자 노드를 같은 표(MODAL_HDR_ICONS)로 바꾼다(버튼 안은 버튼 칠하기가 맡는다).
+//    ⚠️ **간트 표(#myTable)와 직접 편집하는 칸(contenteditable)은 뺀다** — 간트 칸은 편집하면 `td.innerText` 를 그대로 저장하므로
+//    (js/04i) 이모지를 아이콘으로 바꾸면 사람이 고친 순간 그 이모지가 데이터에서 사라진다. 입력칸(input·textarea) 값은 글자 노드가 아니라 안 건드린다.
+window._cellIcoPaint = function(td) {
+    if (!td || !td.isConnected) return;
+    if (td.closest('#myTable') || td.isContentEditable || td.closest('[contenteditable="true"]')) return;
+    const w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT, { acceptNode: function(n) {
+        return n.parentElement && n.parentElement.closest('button, select, textarea, [contenteditable="true"]') ? 3 : 1; } });
+    const hits = [];
+    let n;
+    while ((n = w.nextNode())) {
+        const m = n.nodeValue.match(window._modalHdrEmojiRe);
+        if (m && window.MODAL_HDR_ICONS[m[1]]) hits.push([n, m]);
+    }
+    hits.forEach(function(h) {
+        const tn = h[0], m = h[1];
+        const rest = tn.nodeValue.slice(m[0].length);
+        tn.nodeValue = rest;
+        const ic = document.createElement('i');
+        ic.className = 'ti ti-' + window.MODAL_HDR_ICONS[m[1]] + ' cell-ico' + (rest.trim() ? '' : ' cell-ico-only');
+        ic.setAttribute('aria-hidden', 'true');
+        tn.parentNode.insertBefore(ic, tn);
+    });
+};
 // 🎨 [2026-11-30] 페이지 본문 버튼(표 위 줄·표 안)도 같은 표로 — 탭 패널 하나씩 지켜본다.
 // 🎨 [같은 날 2차] **표 안 버튼도** 칠한다 — 다만 표는 행마다·스크롤마다 다시 그려지므로 패널 전체를 다시 훑지 않고
 //    **바뀐 곳(새로 붙은 요소·글자가 바뀐 버튼)만** 모아 한 프레임에 한 번 칠한다. 처음 한 번만 전체.
@@ -274,6 +298,12 @@ window._pageBodyBtnWatch = function(panel) {
             root.querySelectorAll && root.querySelectorAll('.row-action-popup, [id$="-dropdown"]').forEach(function(p) { window._ddWatch(p); });
         }
         if (root.tagName === 'BUTTON') { try { window._modalBtnPaint(root); } catch (e) {} return; }
+        // 🎨 [2026-11-30] 표 **칸 글자**의 맨 앞 이모지도(버튼이 아닌 칸) — 간트 표·직접 편집하는 칸은 뺀다(_cellIcoPaint)
+        if (window._cellIcoPaint) {
+            const own = root.closest && root.closest('td, th');
+            if (own) window._cellIcoPaint(own);
+            else Array.from(root.querySelectorAll('td, th')).forEach(window._cellIcoPaint);
+        }
         // ⚠️ 목록은 한 번 복사해서 돈다 — 살아 있는 HTMLCollection 은 아이콘을 넣을 때마다 다시 세어져 버튼 2,000개에 400ms 가 났다(복사하면 ≈30ms, 실측)
         const bs = Array.from(root.getElementsByTagName('button'));
         for (let i = 0; i < bs.length; i++) { try { window._modalBtnPaint(bs[i]); } catch (e) {} }
@@ -291,9 +321,9 @@ window._pageBodyBtnWatch = function(panel) {
     panel._pbtnObs = new MutationObserver(function(recs) {
         recs.forEach(function(r) {
             if (r.type === 'childList') {
-                r.addedNodes.forEach(function(n) { if (n.nodeType === 1) queue.add(n); else if (n.parentElement) { const b = n.parentElement.closest('button'); if (b) queue.add(b); } });
+                r.addedNodes.forEach(function(n) { if (n.nodeType === 1) queue.add(n); else if (n.parentElement) { const b = n.parentElement.closest('button, td, th'); if (b) queue.add(b); } });
             } else {
-                const b = r.target.parentElement && r.target.parentElement.closest('button'); if (b) queue.add(b);
+                const b = r.target.parentElement && r.target.parentElement.closest('button, td, th'); if (b) queue.add(b);
             }
         });
         if (!queue.size || panel._pbtnPending) return;

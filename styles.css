@@ -807,6 +807,9 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
 .sheet-tab-ico, .mtc-ico { font-size: 1.15em; line-height: 1; vertical-align: -0.12em; margin-right: 3px; }
 /* 드롭다운 메뉴 항목 아이콘(js/19 _ddTextPaint) — 항목 글자색을 따라간다(고른 항목은 흰 글자) */
 .ddi-ico { font-size: 1.15em; line-height: 1; vertical-align: -0.12em; margin-right: 4px; }
+/* 표 칸 글자 아이콘(js/19 _cellIcoPaint) — 칸 글자색을 따라간다, 아이콘만 있는 칸은 여백 없이 */
+.cell-ico { font-size: 1.1em; line-height: 1; vertical-align: -0.12em; margin-right: 3px; }
+.cell-ico.cell-ico-only { margin-right: 0; }
 .tb-ico.tb-ico-on { color: #2f9e44; }
 .tb-ico.tb-ico-off { color: #e03131; }
 .topbar-menu-item .tb-ico, .tb-menu-label .tb-ico { font-size: 1.15em; width: 1.2em; text-align: center; }
