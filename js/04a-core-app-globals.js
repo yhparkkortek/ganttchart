@@ -244,7 +244,8 @@ ${mailText}`;
     };
     window._uiSelectStyle = function (active) {
         // 🎨 [2026-11-26 "필터 통일"] 글자색을 적는다 — 없으면 브라우저 기본 #000 이고 Daily 만 #50616f 를 따로 줬다
-        return 'padding:0 6px; border:1px solid ' + (active ? ACC_LN : LN) + '; background:' + (active ? ACC_BG : '#fff') + '; color:#333;' + _UI_BOX;
+        // 🖱 [2026-11-30 "표 위 칩 통일"] cursor:pointer — 누르면 열리는 것은 손가락(옆 칩·버튼, 헤더 드롭다운 #pl-team·#sum-project-status 와 같게). 전엔 브라우저 기본 화살표
+        return 'padding:0 6px; border:1px solid ' + (active ? ACC_LN : LN) + '; background:' + (active ? ACC_BG : '#fff') + '; color:#333; cursor:pointer;' + _UI_BOX;
     };
     /** 🏷 [2026-11-24 "배지 통일"] 작은 배지(상태·출처·담당자 표시) 모양 한 벌 — 크기·둥글기만, 색은 부르는 쪽이 붙인다.
      *  실측: JIRA 상태 11px·패딩 2/8·둥글기 10(19px) · JIRA 출처 10px·1/5·8(15px) · Project Review 담당자 10.5px·1/6·8(16px) 로 제각각이었다.
