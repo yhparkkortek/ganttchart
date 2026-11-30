@@ -3797,21 +3797,13 @@
         window._docRender();
     };
     window._docSetStage = function (v) { window._docState.stage = v; window._docRender(); };
-    // ✍️🔍 [2026-11-26 사용자 요청 "문서 작성하는 페이지처럼"] 보기 둘 — 같은 데이터·같은 출력.
-    //   write(기본) = 책상 위 종이 한 장: 칸 테두리·출처 글을 숨기고(출처는 그 칸에 커서가 있을 때만
-    //                 작은 쪽지로), 장 제목은 테마 띠가 아니라 문서 제목 모양.
-    //   check       = 예전 화면 그대로(출처 전부 펼침·직접 고친 칸 노란 상자) — 결재 전에 훑는 용도.
-    //   ⚠️ 바뀌는 건 `#doc-page-body` 의 클래스 하나(`doc-mode-write`)뿐이다 — 칸·저장 열쇠·
-    //      `_docToAoa`(엑셀·워드 출력)는 손대지 않는다. 모양은 styles.css 의 write 블록이 정한다.
-    window._docView = function () {
-        var v = '';
-        try { v = localStorage.getItem('gantt_doc_view_v1') || ''; } catch (e) { /* 무시 */ }
-        return v === 'check' ? 'check' : 'write';
-    };
-    window._docSetView = function (v) {
-        try { localStorage.setItem('gantt_doc_view_v1', v === 'check' ? 'check' : 'write'); } catch (e) { /* 무시 */ }
-        window._docRender();
-    };
+    // ✍️ [2026-11-30 사용자 결정 "점검 보기는 빼고 작성 보기 하나로"] 보기는 이제 **작성 하나**뿐이다.
+    //    출처는 커서가 간 칸의 여백 메모(폭이 모자라면 칸 아래 쪽지)로 보고, 직접 고친 칸은 노란 막대 + 여백 모아보기로 찾는다.
+    //    두 함수는 남겨 둔다(하네스·옛 호출이 부른다) — 무엇을 넘겨도 'write'. 옛 설정 열쇠는 지운다.
+    //    ⚠️ 모양은 여전히 `#doc-page-body.doc-mode-write`(styles.css) 가 정한다 — 클래스는 늘 붙는다.
+    try { localStorage.removeItem('gantt_doc_view_v1'); } catch (e) { /* 무시 */ }
+    window._docView = function () { return 'write'; };
+    window._docSetView = function () { window._docRender(); };
     // 🏷 모델(제품구분자) 전환 — BOM·Customer SPEC 과 같은 "누를 때마다 다음 모델" 버튼.
     //    같은 전환 함수(`mcSwitchUnit`)를 쓴다 — 저장 열쇠(`_dataKey`)가 바로 그 값을 본다.
     window.docCycleUnit = function () {
@@ -5537,19 +5529,6 @@
             //    장치인 `.btn-group`(styles.css 에서 `margin-left:auto`)을 그대로 쓴다.
             //    ⚠️ 직접 `margin-left:auto` 를 쓰지 않는다 — 한 곳에서 정하게 둔다.
             + '<span class="btn-group">'
-            // ✍️🔍 보기 전환 — PARTS SPEC/BOM 과 같은 한 쌍 버튼(`.elec-mode-btn`, 팔레트는 js/21 이 칠한다)
-            + (function () {
-                var w = window._docView() === 'write';
-                return '<span style="display:inline-flex; margin-right:8px;">'
-                    + '<button class="elec-mode-btn elec-mode-btn-l' + (w ? ' elec-mode-btn-active' : '') + '"'
-                    + ' onclick="window._docSetView(\'write\')" style="height:31px;"'
-                    + ' title="' + _esc(_t('문서처럼 보며 적습니다 — 출처는 그 칸을 누르면 보입니다 · Enter = 다음 칸, Shift+Enter = 앞 칸, 긴 글 칸은 Ctrl+Enter', 'Write like a document — sources show when a field is focused · Enter = next field, Shift+Enter = previous, Ctrl+Enter in long text')) + '">'
-                    + '✍️ ' + _esc(_t('작성', 'Write')) + '</button>'
-                    + '<button class="elec-mode-btn elec-mode-btn-r' + (w ? '' : ' elec-mode-btn-active') + '"'
-                    + ' onclick="window._docSetView(\'check\')" style="height:31px;"'
-                    + ' title="' + _esc(_t('모든 칸의 출처·직접 고친 칸을 펼쳐 봅니다', 'Show every source and edited field')) + '">'
-                    + '🔍 ' + _esc(_t('점검', 'Check')) + '</button></span>';
-            })()
             // 💾 [2026-11-09 요청] 인쇄 버튼은 **없앴다** — 브라우저 인쇄(Ctrl+P)로 대체.
             //    대신 **원본 문서 모양(.docx)** 으로 저장한다(실측 원본과 같은 Word 파일).
             + '<button onclick="window._docSaveDocx()" style="' + OPT + '">💾 ' + _esc(_t('원본저장', 'Save as Word')) + '</button>'
