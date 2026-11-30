@@ -37,6 +37,9 @@
         fw: 'spec:F/W Version|FW Version|Firmware|펌웨어',
         power: 'spec:Power|Input voltage|입력 전압|Power estimation'
     };
+    // 📎 [2026-11-30 사용자 요청] 표에 Attachment 열을 끼울 자리(데이터) — 모델명세서 F/W·EDID 표와 같은 칸({ attach: 키 },
+    //    js/67 `_attCellHtml`, NAS 저장·✕ 삭제). `at` = 끼울 열 번호(0부터). Parts 는 Firmware version 바로 오른쪽.
+    window.PS_ATTACH_COLS = window.PS_ATTACH_COLS || { parts: { at: 3 } };
     window.PS_AUTO = window.PS_AUTO || {
         hasTouch: ['fn:hasTouch'],
         refSummary: ['fn:refSummary'],
@@ -419,11 +422,15 @@
                                         from: window.PS_AUTO[it.key] ? 'ps:' + it.key : null, wide: long });
             } else if (it.kind === 'table') {
                 curFields = null;
-                var rows = (it.info.rows || []).map(function (r) {
-                    return { cells: (r.cells || []).map(function (c) {
+                var attCol = window.PS_ATTACH_COLS[it.key];
+                var rows = (it.info.rows || []).map(function (r, ri) {
+                    var cells = (r.cells || []).map(function (c) {
                         if (c.key) return { key: c.key, from: window.PS_AUTO[c.key] ? 'ps:' + c.key : null };
                         return { fixed: c.merged ? '〃' : (c.fixed || '') };
-                    }) };
+                    });
+                    // 📎 화면(·엑셀) 전용 Attachment 칸 — 원본 .docx 양식엔 없는 열이라 원본저장엔 안 나간다
+                    if (attCol) cells.splice(attCol.at, 0, ri === 0 ? { fixed: 'Attachment' } : { attach: 'att_' + it.key + '_r' + ri });
+                    return { cells: cells };
                 });
                 out.push({ title: (head ? head + ' · ' : '') + it.info.title, kind: 'table', columns: [], rows: rows,
                            __touch: touchOnly });
