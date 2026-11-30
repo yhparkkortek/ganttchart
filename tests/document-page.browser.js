@@ -199,7 +199,10 @@
                 // 칸을 고치고 나가면 그 자리에서 '직접 고침' 표시와 모아보기 숫자가 바뀐다(다시 그리지 않고)
                 var wKey = wIn.getAttribute('data-doc-key');
                 wIn.value = '하네스값-작성보기'; wIn.dispatchEvent(new Event('input', { bubbles: true }));
-                wIn.blur(); await sleep(20);
+                wIn.blur();
+                // ⚠️ 창에 포커스가 없으면(미리보기 창이 숨어 있을 때) blur() 가 focusout 을 안 낸다(실측) — 사람이 칸을 떠난 것과 같은 이벤트를 직접 보낸다
+                if (!document.hasFocus()) wIn.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+                await sleep(20);
                 ok('[작성] 고치고 나가면 그 칸에 own 표시가 붙는다', wIn.classList.contains('own'));
                 if (hasMemo) {
                     var sumOwn = body.querySelector('.doc-mg-sum [data-doc-jump="own"] b');
@@ -380,7 +383,20 @@
                (window.DOC_SAMPLE_STAGES || []).slice(0, 3).join(','));
             var qi = document.querySelector('#doc-page-body input[data-doc-hist="0|qty"]');
             var di = document.querySelector('#doc-page-body input[data-doc-hist="0|date"]');
-            ok('출고 일자 칸이 날짜 입력이다', di && di.type === 'date', di && di.type);
+            // 📅 [2026-11-30] 날짜 칸은 type=date 가 아니라 **직접 쳐 넣는 글자 칸 + 📅 달력 버튼**이다(js/67 `_dateWrap`).
+            //    쳐 넣은 글은 칸을 떠날 때(change) YYYY-MM-DD 로 맞춰져 이력에 저장된다(`_docNormDate`).
+            ok('출고 일자 칸이 날짜 칸이다(글자 칸 + data-doc-date)', di && di.type === 'text' && di.hasAttribute('data-doc-date'), di && di.type);
+            var dcal = di && di.parentNode && di.parentNode.querySelector('button.doc-cal-btn');
+            ok('출고 일자 칸 옆에 📅 달력 버튼이 있다', !!dcal && /showGenericCalendar/.test(dcal.getAttribute('onclick') || ''));
+            if (di) {
+                di.value = '2026.8.5'; di.dispatchEvent(new Event('input', { bubbles: true }));
+                di.dispatchEvent(new Event('change', { bubbles: true }));
+                await sleep(20);
+                eq('쳐 넣은 날짜가 YYYY-MM-DD 로 맞춰져 저장된다', (window.tabData.documents['proto-req'].history[0] || {}).date, '2026-08-05');
+                di = document.querySelector('#doc-page-body input[data-doc-hist="0|date"]');
+                if (di) { di.value = ''; di.dispatchEvent(new Event('input', { bubbles: true })); }
+                await sleep(20);
+            }
             qi.value = '24'; qi.dispatchEvent(new Event('input', { bubbles: true }));
             eq('수량이 저장된다', (window.tabData.documents['proto-req'].history[0] || {}).qty, '24');
             // 회차를 자유롭게 고칠 수 있다(ES/PP 등)
