@@ -314,7 +314,7 @@ window._nmAddRecipientRow = function(name='', email='', telegramId='', emailOn=t
         <button type="button" class="nm-rr-tg-btn" onclick="window._nmToggleChannel(this)"
                 title="텔레그램 발송 on/off"
                 style="width:28px; height:26px; border:1px solid ${tgOn?'#27ae60':'#ccc'}; background:${tgOn?'#e8f7ee':'#fff'}; color:${tgOn?'#27ae60':'#aaa'}; border-radius:3px; cursor:pointer; font-size:12px; padding:0;">💬</button>
-        <button type="button" onclick="this.closest('.nm-recipient-row').remove(); window._asSyncRecipHeaderPad('nm-recipient-list');"
+        <button type="button" title="받는 사람에서 빼기" data-en-title="Remove recipient" onclick="this.closest('.nm-recipient-row').remove(); window._asSyncRecipHeaderPad('nm-recipient-list');"
                 style="width:26px; height:26px; border:none; background:none; color:#e03131; cursor:pointer; font-size:15px; padding:0;">✕</button>`;
     row.querySelector('.nm-rr-email-btn').dataset.on = emailOn ? '1' : '0';
     row.querySelector('.nm-rr-tg-btn').dataset.on = tgOn ? '1' : '0';
@@ -1040,7 +1040,7 @@ window._asRecipAddRow = function(containerId, r) {
                 style="width:28px; height:26px; border:1px solid ${row0.emailOn?'#27ae60':'#ccc'}; background:${row0.emailOn?'#e8f7ee':'#fff'}; color:${row0.emailOn?'#27ae60':'#aaa'}; border-radius:3px; cursor:pointer; font-size:12px; padding:0;">📧</button>
         <button type="button" class="as-recip-tg-btn" onclick="window._asRecipToggleChannel(this)" title="텔레그램 발송 on/off"
                 style="width:28px; height:26px; border:1px solid ${row0.tgOn?'#27ae60':'#ccc'}; background:${row0.tgOn?'#e8f7ee':'#fff'}; color:${row0.tgOn?'#27ae60':'#aaa'}; border-radius:3px; cursor:pointer; font-size:12px; padding:0;">💬</button>
-        <button type="button" onclick="this.closest('.as-recip-row').remove(); window._asSyncRecipHeaderPad('${containerId}');"
+        <button type="button" title="받는 사람에서 빼기" data-en-title="Remove recipient" onclick="this.closest('.as-recip-row').remove(); window._asSyncRecipHeaderPad('${containerId}');"
                 style="width:26px; height:26px; border:none; background:none; color:#e03131; cursor:pointer; font-size:15px; padding:0;">✕</button>`;
     row.querySelector('.as-recip-email-btn').dataset.on = row0.emailOn ? '1' : '0';
     row.querySelector('.as-recip-tg-btn').dataset.on = row0.tgOn ? '1' : '0';
