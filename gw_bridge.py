@@ -3241,6 +3241,34 @@ def insa_annual_plan_status():
 #  ⚠️ 주소를 밖에서 받아 그대로 열지 않는다 — **문서 id 로 우리가 만든다**(GW_ORIGIN 고정).
 #     그래야 이 통로로 아무 주소나 열리지 않는다.
 #  ⚠️ 읽기 전용이다 — 여는 것 말고 아무 것도 하지 않는다(로그인도 시도하지 않는다).
+_DOC_TAB_PATH = '/app/approval/document/'
+
+
+def _reuse_doc_tab(url):
+    """열려 있는 결재 문서 탭을 url 로 옮기고 앞으로. 성공하면 True, 탭이 없거나 실패하면 False."""
+    try:
+        tabs = requests.get(f'{CDP_BASE}/json/list', timeout=5).json()
+    except Exception:
+        return False
+    gw = [t for t in tabs if t.get('type') == 'page' and 'gw.kortek.co.kr' in (t.get('url') or '')]
+    docs = [t for t in gw if _DOC_TAB_PATH in (t.get('url') or '')]
+    if not docs:
+        # [2026-11-30 실사용] 홈 탭만 있을 때 새 탭을 열어 결국 2개가 됐다 — 창은 하나로 쓰고 싶다는 요청.
+        #   결재 문서 탭이 없으면 그 그룹웨어 탭(홈 등)을 그대로 옮긴다. 같은 출처라 배경 조회(eval)는 그대로 돈다.
+        if not gw:
+            return False
+        docs = [gw[0]]
+    main_id = gw[0].get('id') if gw else None          # _gw_page() 가 집는 탭
+    pick = next((t for t in docs if t.get('id') != main_id), docs[0])
+    try:
+        if (pick.get('url') or '').split('#')[0].split('?')[0] != url:
+            asyncio.run(_navigate(pick['webSocketDebuggerUrl'], url))
+        requests.get(f"{CDP_BASE}/json/activate/{pick.get('id')}", timeout=5)
+        return True
+    except Exception:
+        return False
+
+
 def open_document(doc_id=None, doc_num=None):
     did = str(doc_id or '').strip()
     if not did and doc_num:

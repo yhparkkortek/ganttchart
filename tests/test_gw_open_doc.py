@@ -112,6 +112,36 @@ def main():
        u'크롬 실패 사유를 안 돌려준다: %s' % r)
     ok(not spy.urls, u'크롬이 없는데 탭을 열려 했다')
 
+    # ── 4-1. 🪟 이미 열린 결재 문서 탭이 있으면 새 탭 없이 그 탭을 옮긴다(2026-11-30) ─
+    G = gw_bridge.GW_ORIGIN
+    main_tab = {'id': 'M', 'type': 'page', 'url': G + '/app/home', 'webSocketDebuggerUrl': 'ws-M'}
+    doc_tab = {'id': 'D', 'type': 'page', 'url': G + '/app/approval/document/111', 'webSocketDebuggerUrl': 'ws-D'}
+    spy = Spy(); spy.install(tabs=[main_tab, doc_tab])
+    r = gw_bridge.open_document(doc_id='220176')
+    ok(r.get('ok') is True and r.get('reused') is True, u'열린 탭을 다시 쓰지 않았다: %s' % r)
+    ok(not spy.urls, u'열린 탭이 있는데 새 탭을 열었다: %s' % spy.urls)
+    ok(spy.navs == [('ws-D', G + '/app/approval/document/220176')], u'문서 탭을 옮기지 않았다: %s' % spy.navs)
+    ok(spy.acts == ['D'], u'옮긴 탭을 앞으로 가져오지 않았다: %s' % spy.acts)
+    # 같은 문서면 다시 불러오지 않고 앞으로만
+    spy = Spy(); spy.install(tabs=[main_tab, dict(doc_tab, url=G + '/app/approval/document/220176')])
+    gw_bridge.open_document(doc_id='220176')
+    ok(not spy.navs and spy.acts == ['D'], u'같은 문서를 다시 불렀다: %s %s' % (spy.navs, spy.acts))
+    # 결재 문서 탭이 없으면(그룹웨어 홈만) 그 홈 탭을 옮긴다 — 창은 하나로(2026-11-30 실사용)
+    spy = Spy(); spy.install(tabs=[main_tab])
+    gw_bridge.open_document(doc_id='220176')
+    ok(not spy.urls and spy.navs and spy.navs[0][0] == 'ws-M' and spy.acts == ['M'],
+       u'홈 탭을 안 옮기고 새 탭을 열었다: %s %s' % (spy.urls, spy.navs))
+    # 그룹웨어 탭이 아예 없으면 새 탭
+    spy = Spy(); spy.install(tabs=[{'id': 'X', 'type': 'page', 'url': 'http://insa.example/x', 'webSocketDebuggerUrl': 'ws-X'}])
+    gw_bridge.open_document(doc_id='220176')
+    ok(len(spy.urls) == 1 and not spy.navs, u'그룹웨어 탭이 없는데 다른 사이트 탭을 옮겼다: %s %s' % (spy.urls, spy.navs))
+    # 자동화가 쓰는 첫 그룹웨어 탭이 문서 탭이면, 다른 문서 탭을 고른다
+    d1 = dict(doc_tab, id='D1', webSocketDebuggerUrl='ws-D1')
+    d2 = dict(doc_tab, id='D2', webSocketDebuggerUrl='ws-D2', url=G + '/app/approval/document/222')
+    spy = Spy(); spy.install(tabs=[d1, d2])
+    gw_bridge.open_document(doc_id='220176')
+    ok(spy.navs and spy.navs[0][0] == 'ws-D2', u'자동화 탭을 옮겼다: %s' % spy.navs)
+
     # ── 5. 라우트 — 진짜 Flask 앱으로 (5000번 프로세스는 안 건드린다) ───
     import kortek_backend
     spy = Spy(); spy.install()
