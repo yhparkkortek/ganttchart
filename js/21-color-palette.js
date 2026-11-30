@@ -105,7 +105,9 @@ window.CP_PRESETS = window.CP_PRESET_DEFS.map(function(d) { return d.hex; });
 // 💡 [2026-08-31 신규] 프로젝트에 저장된 테마색이 없을 때(=새 프로젝트, 또는 아직 팔레트를 한 번도
 //    안 건드린 프로젝트) 적용할 기본값 — 기존엔 이게 없어서 "아무 것도 안 하면" HTML/CSS에 하드코딩된
 //    청록(#00707d)이 그대로 보였다. 청록 → 파랑 프리셋으로 기본값을 바꾼다(아래 _cpApplyStoredTheme 참고).
-window.CP_DEFAULT_HEX = '#2c5f8a';
+// 🎨 [2026-11-30 사용자 요청 "팔레트 디폴트 색상 웜그레이로"] 파랑(#2c5f8a, 연한 바탕이 하늘색으로 보였다) → 웜그레이 프리셋.
+//    저장된 테마색이 없는 프로젝트·프로젝트를 열기 전 화면에만 해당 — 색을 골라 저장한 프로젝트는 그대로다.
+window.CP_DEFAULT_HEX = '#8a7f72';
 
 window._cpSwatch = function(hex, label) {
     const textColor = (window._cpHexToHsl(hex).l < 55) ? '#fff' : '#333';
@@ -790,8 +792,8 @@ window.openColorPaletteModal = function() {
     // 그려지며(아래 _cpRenderPreview가 라이브 모드일 때 자동 재적용) 실제 테마가 조용히 바뀌었었다.
     // 지금 실제로 적용 중인 색이 있으면 그 색으로 칸을 먼저 맞춰서, 아무것도 새로 고르지 않았으면
     // 정말 아무 변화도 없도록 한다.
-    document.getElementById('cp-custom-color').value = window._cpLiveAppliedHex || '#2c5f8a';
-    window._cpRenderPreview(window._cpLiveAppliedHex || document.getElementById('cp-custom-color').value || '#2c5f8a');
+    document.getElementById('cp-custom-color').value = window._cpLiveAppliedHex || window.CP_DEFAULT_HEX;
+    window._cpRenderPreview(window._cpLiveAppliedHex || document.getElementById('cp-custom-color').value || window.CP_DEFAULT_HEX);
     window._cpUpdateApplyStatus();
     // 🐛 [2026-09-08 버그수정] "이색저색 눌러보다가 아무것도 안 하고 X로 닫으면 원래 색으로 안 돌아가고
     //    마지막으로 눌러본 색 그대로 남는다"는 제보 — 원인은 프리셋/직접선택을 누르는 즉시 _cpApplyLive가

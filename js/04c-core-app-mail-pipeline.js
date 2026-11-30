@@ -2015,7 +2015,8 @@
             const active = s.key === window._activeSheetKey;
             const label = s.fileName || '(새 프로젝트)';
             const sheetOwnTabData = active ? window.tabData : (s.snapshot && s.snapshot.tabData);
-            const sheetThemeHex = sheetOwnTabData ? sheetOwnTabData.themeColor : null; // 없으면 기본 청록
+            // 🎨 [2026-11-30] 테마색이 없는 시트는 화면과 같은 기본색(CP_DEFAULT_HEX) — 전엔 옛 청록이라 화면(파랑)과 탭 색이 달랐다
+            const sheetThemeHex = (sheetOwnTabData && sheetOwnTabData.themeColor) || window.CP_DEFAULT_HEX || null;
             const bg = active ? _cpHexFor('bg', sheetThemeHex) : '#fff';
             const border = _cpHexFor('hoverBg', sheetThemeHex);
             const hoverBg = active ? _cpHexFor('zebraB', sheetThemeHex) : _cpHexFor('bg', sheetThemeHex);
