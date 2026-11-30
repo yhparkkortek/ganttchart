@@ -22,6 +22,12 @@
     var OUTBOX_MAX = 300;
     var FLUSH_DELAY_MS = 30000;
     var FLUSH_INTERVAL_MS = 10 * 60 * 1000;
+    // ⚡ [2026-11-30] 자동 올리기는 이 간격보다 자주 안 한다 — 올릴 때마다 그달 기록 파일 전체(실측 1.4MB, 3,000건)를
+    //    받아 합치고 통째로 다시 쓰는데, 이벤트마다 30초 뒤 예약 + 창을 숨길 때마다 올려서 시작 측정(js/85) 22분에 15번(≈20MB) 썼다.
+    //    기록은 아웃박스(localStorage)·백엔드 우편함에 남아 있으니 늦춰도 잃지 않는다. 사람이 🚩 신고한 건(force)·
+    //    아웃박스가 많이 찬 경우(OUTBOX_MAX 의 2/3)는 기다리지 않는다.
+    var FLUSH_MIN_GAP_MS = 5 * 60 * 1000;
+    var _lastFlushAt = 0;
     var SHARD_MAX_EVENTS = 3000;
     var API = 'http://127.0.0.1:5000';
     var SAP_URL_RE = /^https?:\/\/(127\.0\.0\.1|localhost):5000\/(sap|po)-/;
@@ -84,7 +90,12 @@
     function writeOutbox(arr) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(arr.slice(-OUTBOX_MAX))); } catch (e) { /* 용량 초과 등 — 무시 */ } }
 
     var _flushTimer = null;
-    function scheduleFlush(delay) { clearTimeout(_flushTimer); _flushTimer = setTimeout(flush, delay || FLUSH_DELAY_MS); }
+    var _flushForce = false;   // 사람이 신고한 예약이 뒤 예약에 덮여 늦어지지 않게 — 한 번 force 면 그 예약이 끝날 때까지 force
+    function scheduleFlush(delay, force) {
+        if (force) _flushForce = true;
+        clearTimeout(_flushTimer);
+        _flushTimer = setTimeout(function () { _flushTimer = null; var f = _flushForce; _flushForce = false; flush(f); }, delay || FLUSH_DELAY_MS);
+    }
 
     /** 이벤트 기록 진입점. 기본 필드를 채우고 마스킹한 뒤 아웃박스에 쌓는다. */
     window._issueLog = function (evt) {
@@ -203,9 +214,15 @@
     }
 
     var _flushing = false;
-    async function flush() {
+    async function flush(force) {
         if (_flushing || off()) return;
+        if (force !== true && Date.now() - _lastFlushAt < FLUSH_MIN_GAP_MS && readOutbox().length < Math.floor(OUTBOX_MAX * 2 / 3)) {
+            // 너무 이르다 — 간격이 찰 때 한 번 하도록 다시 예약만(이미 더 이른 예약이 있으면 그대로 둔다)
+            if (!_flushTimer) scheduleFlush(FLUSH_MIN_GAP_MS - (Date.now() - _lastFlushAt) + 1000);
+            return;
+        }
         _flushing = true;
+        _lastFlushAt = Date.now();
         try {
             var token = getToken();
             if (!token) return;                       // 로그인 전 — 아웃박스에 보관, 다음 기회에
@@ -236,7 +253,7 @@
             console.warn('[이슈 수집] 업로드 실패(무시, 다음에 재시도):', e);
         } finally { _flushing = false; }
     }
-    window._issueFlushNow = flush;
+    window._issueFlushNow = function () { return flush(true); };
     window._issueStatus = function () {
         return { off: off(), outbox: readOutbox().length, hasToken: !!getToken(), recentSap: (window._issueRecentSap || []).length };
     };
@@ -395,7 +412,7 @@
                     var kindMap = { flag: 'user_flag', route: 'route_wrong', feature: 'sap_feature_request', app: 'feature_request' };
                     window._issueLogQa(kindMap[cat] || 'user_flag', { uid: uid, note: note, cat: cat });
                 }
-                scheduleFlush(3000);
+                scheduleFlush(3000, true);   // 사람이 신고한 건은 간격과 무관하게 바로
                 if (window.showToast) window.showToast(t('✅ 기록되었습니다. 팀 이슈 리포트에 반영됩니다.', '✅ Logged. It will appear in the team issue report.'), 'info');
             };
             modal.style.display = 'block';

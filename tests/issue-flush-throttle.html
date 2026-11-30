@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>이슈 기록 올리기 간격 하네스</title></head>
+<body>
+<pre id="out">돌리는 중… (약 40초)</pre>
+<script>
+// ⚡ js/30 이슈 수집기 — 자동 올리기 간격(FLUSH_MIN_GAP_MS 5분) 하네스, 2026-11-30.
+//    진짜 코드: js/30 전부(기록 → 아웃박스 → 예약 → 올리기). 가짜는 경계뿐: 토큰 · Drive 왕복(_issueRawFetch 이음새) · 백업 폴더.
+//    아웃박스 localStorage 키를 쓰므로 시험 전후로 비우고 되돌린다(이 브라우저 것만 — 앱과 다른 브라우저면 영향 없음).
+var SAVED = localStorage.getItem('gantt_issue_outbox_v1');
+localStorage.removeItem('gantt_issue_outbox_v1');
+localStorage.removeItem('gantt_issue_collect_off');
+window.currentUserName = 'hb';
+window.gapi = { client: { getToken: function () { return { access_token: 'fake' }; } } };
+window.getOrCreateBackupFolder = async function () { return 'backups'; };
+var UP = { shardWrites: 0, gets: 0 };
+var SHARD = [];
+window.__fakeDrive = async function (url, init) {
+    var u = String(url);
+    if (u.indexOf('127.0.0.1:5000') !== -1) return new Response('{}', { status: 404 });           // 백엔드 우편함 없음
+    if (/drive\/v3\/files\?q=/.test(u)) return new Response(JSON.stringify({ files: u.indexOf('issues_') !== -1 ? [{ id: 'shard' }] : [{ id: 'folder' }] }), { status: 200 });
+    if (/files\/shard\?alt=media/.test(u)) { UP.gets++; return new Response(JSON.stringify(SHARD), { status: 200 }); }
+    if (/upload\/drive\/v3\/files\/shard/.test(u)) { UP.shardWrites++; SHARD = JSON.parse(init.body); return new Response('{"id":"shard"}', { status: 200 }); }
+    return new Response('{}', { status: 200 });
+};
+</script>
+<script>document.write('<script src="../js/30-issue-collector.js?v=' + Date.now() + '"><\/script>');</script>
+<script>
+window._issueRawFetch = window.__fakeDrive;
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var log = function (k) { window._issueLog({ domain: 'sap', kind: 'hb_' + k, rid: 'r' + k, route: 'x', result: { ok: false, http: 500, durMs: 1, errorRaw: 'e' } }); };
+    try {
+        log(1);
+        await window._issueFlushNow();
+        ok(UP.shardWrites === 1 && SHARD.length === 1, '바로 올리기(사람이 부름) → 1번 · 기록 1건');
+        log(2); log(3);
+        await sleep(32000);                                          // 이벤트 뒤 30초 예약이 돈다 — 그러나 5분 안이라 올리지 않아야
+        ok(UP.shardWrites === 1, '이벤트 뒤 30초 자동 예약은 5분 간격 안이라 안 올린다(올리기 ' + UP.shardWrites + '번)');
+        var ob = JSON.parse(localStorage.getItem('gantt_issue_outbox_v1') || '[]');
+        ok(ob.length === 2, '안 올린 기록은 아웃박스에 남아 있다(' + ob.length + '건)');
+        // 창을 숨길 때 도는 자동 올리기도 간격을 지킨다
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return 'hidden'; } });
+        document.dispatchEvent(new Event('visibilitychange'));
+        await sleep(300);
+        ok(UP.shardWrites === 1, '창 숨김 자동 올리기도 간격을 지킨다(올리기 ' + UP.shardWrites + '번)');
+        delete document.visibilityState;
+        // 사람이 🚩 신고한 경로(scheduleFlush(3000, true))는 간격과 무관 — 같은 이음새 _issueFlushNow 로 확인
+        await window._issueFlushNow();
+        ok(UP.shardWrites === 2 && SHARD.length === 3, '사람이 부른 올리기는 간격과 무관하게 바로 · 기록 합 3건');
+        ok(JSON.parse(localStorage.getItem('gantt_issue_outbox_v1') || '[]').length === 0, '올린 뒤 아웃박스가 비었다');
+        // 아웃박스가 많이 차면(OUTBOX_MAX 300 의 2/3 = 200) 간격과 무관하게 자동으로도 올린다
+        for (var i = 0; i < 205; i++) log('b' + i);
+        await sleep(31000);
+        ok(UP.shardWrites === 3, '아웃박스가 200건 넘으면 자동으로도 바로(올리기 ' + UP.shardWrites + '번)');
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    if (SAVED == null) localStorage.removeItem('gantt_issue_outbox_v1'); else localStorage.setItem('gantt_issue_outbox_v1', SAVED);
+    var pass = R.filter(function (x) { return x[0] === '✅'; }).length;
+    document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n');
+    window.__ifResult = { pass: pass, total: R.length, lines: R };
+})();
+</script>
+</body></html>

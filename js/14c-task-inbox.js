@@ -262,7 +262,11 @@ window.TaskInbox = {
     scheduleDriveSync: function() {
         const self = this;
         if (self._syncTimer) clearTimeout(self._syncTimer);
-        self._syncTimer = setTimeout(function() { self.syncToDrive(); }, 3000);
+        // ⚡ [2026-11-30] 3초 → TI_SYNC_DEBOUNCE_MS(20초). 올릴 때마다 원격(≈1MB)을 받아 합치고 통째로 다시 쓰는데,
+        //    자동 배치 중엔 카드 상태가 몇 초마다 바뀌어 시작 측정(js/85) 22분 동안 31번 올렸다(≈25MB).
+        //    로컬(localStorage)엔 즉시 저장되므로 늦춰도 잃는 건 없다 — 다른 기기에 보이는 게 조금 늦을 뿐.
+        //    "반영됐는지"가 중요한 조작(삭제 등)은 원래대로 syncNow()(즉시), 창을 떠날 때도 밀린 것을 바로 올린다(아래 visibilitychange).
+        self._syncTimer = setTimeout(function() { self._syncTimer = null; self.syncToDrive(); }, window.TI_SYNC_DEBOUNCE_MS || 20000);
     },
     // ⭐ [2026-09-23] 호출부가 "드라이브까지 반영됐는지"를 알 수 있게 결과를 돌려준다.
     //    'ok'(업로드 성공) | 'skipped'(비로그인 — 로컬에만 저장) | 'failed'(시도했지만 실패)
@@ -391,6 +395,10 @@ window.TaskInbox = {
         if (total) this.scheduleDriveSync();
     }
 };
+// ⚡ [2026-11-30] 백업 올리기를 20초 모아 하므로, 창을 떠날 때(숨김) 밀린 것이 있으면 바로 올린다 — 다른 기기가 늦게 보지 않게.
+document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden' && window.TaskInbox && window.TaskInbox._syncTimer) { try { window.TaskInbox.syncNow(); } catch (e) { /* 무시 */ } }
+});
 
 // 🩺 [2026-11-11 요청] 저장소 닥터(js/34)의 "🧹 저장공간 정리" 창은 **등록된 키만** 보여주는데
 //    `gantt_task_inbox` 는 레지스트리에 없어서 — 정작 가장 큰 항목인데도 그 창에서 손을 못 댔다

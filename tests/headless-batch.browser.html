@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>헤드리스 묶음 쓰기 하네스</title></head>
+<body>
+<pre id="out">돌리는 중…</pre>
+<script>
+// ⚡ js/15b _msAutoRegisterToProject(열려 있지 않은 프로젝트) 묶음 쓰기 하네스 — 2026-11-30
+//    진짜 코드: js/04a·04d·14b·15b (행 만들기·자리 정하기·중복 검사·묶음 큐 전부).
+//    가짜는 경계 셋뿐: gapi.client(getToken·drive.files.get) · 업로드 fetch(PATCH) · 화면 문구 _t.
+//    프로젝트 파일은 로컬 백엔드에서 **읽기만** 해서(진짜 데이터 모양) 메모리 저장소에 넣는다 — NAS 에 아무것도 안 쓴다.
+//    앱 전체를 띄우지 않는 이유: 쓰고 있는 앱과 같은 계정으로 하나 더 띄우면 자동 작업이 같이 돈다.
+//    여는 법: python -m http.server 8934 → http://localhost:8934/tests/headless-batch.browser.html (백엔드 5000 필요)
+window.__HB = { rel: new URLSearchParams(location.search).get('rel') || '개발3팀/ZITRO_SPLENDIDUM49_49.0.json' };
+window._t = function (ko) { return ko; };
+// ── 가짜 저장소(경계) ──
+var STORE = {};   // fid → { text, mtime }
+var LOG = { gets: 0, media: 0, uploads: 0, inflight: 0, maxInflight: 0, conflictOnce: 0, conflictAlways: false, failUpload: false };
+function bump(fid) { STORE[fid].mtime = 'm' + (Number(String(STORE[fid].mtime).slice(1)) + 1); }
+window.gapi = { client: {
+    getToken: function () { return { access_token: 'fake' }; },
+    drive: { files: { get: async function (q) {
+        await new Promise(function (r) { setTimeout(r, 30); });
+        var f = STORE[q.fileId];
+        if (q.alt === 'media') { LOG.media++; return { result: JSON.parse(f.text) }; }
+        LOG.gets++;
+        // 충돌 흉내: 받은 뒤 '직전 확인' 때 다른 쪽이 고친 것처럼
+        if (LOG.conflictAlways || (LOG.conflictOnce > 0 && q._phase === undefined && LOG.gets % 2 === 0 && LOG.conflictOnce--)) bump(q.fileId);
+        return { result: { modifiedTime: f.mtime } };
+    } } }
+} };
+var _realFetch = window.fetch.bind(window);
+window.fetch = async function (url, init) {
+    var u = String(url);
+    var m = /upload\/drive\/v3\/files\/([^?]+)\?/.exec(u);
+    if (!m || !init || init.method !== 'PATCH') return _realFetch(url, init);
+    var fid = decodeURIComponent(m[1]);
+    LOG.uploads++; LOG.inflight++; if (LOG.inflight > LOG.maxInflight) LOG.maxInflight = LOG.inflight;
+    await new Promise(function (r) { setTimeout(r, 120); });
+    LOG.inflight--;
+    if (LOG.failUpload) return new Response('{"error":1}', { status: 500 });
+    var parts = String(init.body).split('\r\n--ms_auto_register_boundary');
+    var json = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n');
+    JSON.parse(json); // 깨진 JSON 이면 여기서 던진다
+    STORE[fid].text = json; bump(fid);
+    return new Response(JSON.stringify({ id: fid }), { status: 200 });
+};
+</script>
+<script>
+// 캐시를 피하려고 매번 새 주소로 — 돌연변이 시험이 옛 파일을 집으면 가짜 통과가 난다(실제로 한 번 그랬다)
+['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js', '../js/14b-ai-mail-analysis-2.js', '../js/15b-mail-server-tab-1.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var out = document.getElementById('out');
+    try {
+        var res = await _realFetch('http://127.0.0.1:5000/nas/app/get?rel=' + encodeURIComponent(__HB.rel) + '&_cb=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('프로젝트 파일 읽기 실패 HTTP ' + res.status);
+        var BASE = await res.text();
+        var base = JSON.parse(BASE);
+        ok(base.globalData && base.globalData.length > 5, '진짜 프로젝트 파일(읽기만): 행 ' + base.globalData.length + ' · ' + Math.round(BASE.length / 1024) + 'KB');
+        var reset = function (fid) { STORE[fid] = { text: BASE, mtime: 'm1' }; };
+        var stamp = Date.now();
+        var job = function (i, tag) {
+            var src = '[출처] 하네스메일-' + stamp + '-' + tag + '-' + i;
+            return {
+                uid: 'hb_' + tag + '_' + i,
+                task: { '업무명': '하네스 업무 ' + i, '시작일': '2026-11-' + String(10 + i).padStart(2, '0'), '완료일': '2026-11-' + String(12 + i).padStart(2, '0'),
+                        '상세내용': src + '\n[핵심내용] 묶음 쓰기 시험 ' + i, '담당구분': 'LCM', 'wbs레벨': 4, '개발단계': '' },
+                mailRaw: { subject: '하네스 ' + tag + ' ' + i, sender: 'hb@example.com', date: '2026-11-' + String(10 + i).padStart(2, '0') + 'T09:00:00Z', key: 'hbkey' + stamp + tag + i, body2000: 'x' }
+            };
+        };
+        var call = function (fid, j, opts) { return window._msAutoRegisterToProject(j.uid, j.task, fid, 'f.json', j.mailRaw, 0, false, opts); };
+        var rowsOf = function (fid) { return JSON.parse(STORE[fid].text).globalData; };
+        var hasSrc = function (fid, j) { var s = j.task['상세내용'].split('\n')[0]; return rowsOf(fid).filter(function (o) { return o.data.some(function (c) { return String(c).indexOf(s) !== -1; }); }).length; };
+
+        // 1) 같은 파일에 6건을 한꺼번에(메일 자동수집처럼 기다리지 않고) → 받기 1 · 올리기 1
+        reset('A'); Object.assign(LOG, { gets: 0, media: 0, uploads: 0 });
+        var jobsA = [0, 1, 2, 3, 4, 5].map(function (i) { return job(i, 'A'); });
+        var t0 = performance.now();
+        var rA = await Promise.all(jobsA.map(function (j) { return call('A', j); }));
+        ok(rA.every(function (r) { return r && r.ok && !r.alreadyPlaced; }), '6건 모두 성공: ' + JSON.stringify(rA.map(function (r) { return r.ok; })));
+        ok(LOG.media === 1 && LOG.uploads === 1, '받기 ' + LOG.media + '회 · 올리기 ' + LOG.uploads + '회 (예전엔 6·6)');
+        ok(jobsA.every(function (j) { return hasSrc('A', j) === 1; }), '6건이 파일에 한 번씩 들어갔다');
+        ok(rowsOf('A').length === base.globalData.length + 6, '행 수 +6');
+        var dA = JSON.parse(STORE.A.text).distributions || [];
+        ok(jobsA.every(function (j) { return dA.some(function (d) { return d.inboxUid === j.uid; }); }), '배분 원장에 6건');
+        ok(performance.now() - t0 >= 2400, '자동 건은 모아서 쓴다(기다린 ' + Math.round(performance.now() - t0) + 'ms)');
+
+        // 2) 한 건씩 차례로 쓴 결과와 같은가 — 행 자리·내용(시각·uid 같은 바뀌는 값 빼고)
+        reset('B'); window.MS_HEADLESS_BATCH_MS = 1;
+        for (var i = 0; i < jobsA.length; i++) await call('B', jobsA[i]);
+        window.MS_HEADLESS_BATCH_MS = 2500;
+        var norm = function (gd) { return JSON.stringify(gd.map(function (o) { var c = Object.assign({}, o); return c; })); };
+        var same = norm(rowsOf('A')) === norm(rowsOf('B'));
+        if (!same) {
+            var a = rowsOf('A'), b = rowsOf('B'), k;
+            for (k = 0; k < Math.max(a.length, b.length); k++) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) break;
+            console.log('첫 차이 행', k, a[k], b[k]);
+        }
+        ok(same, '묶어 쓴 결과 = 한 건씩 쓴 결과 (행 순서·내용 전부)');
+
+        // 3) 같은 메일이 한 묶음에 두 번 → 둘째는 이미 배치됨(묶음 안에서 방금 넣은 행을 본다)
+        reset('C'); var jd = job(9, 'C');
+        var rC = await Promise.all([call('C', jd), call('C', jd)]);
+        ok(rC[0].ok && !rC[0].alreadyPlaced && rC[1].ok && rC[1].alreadyPlaced && hasSrc('C', jd) === 1, '같은 메일 두 번 → 한 번만 들어가고 둘째는 이미 배치됨');
+
+        // 4) 사람이 누른 건(coalesce:false)은 기다리지 않는다
+        reset('D'); var t1 = performance.now();
+        var rD = await call('D', job(1, 'D'), { coalesce: false, byHuman: true });
+        ok(rD.ok && performance.now() - t1 < 1500, '사람이 누른 건은 바로 쓴다(' + Math.round(performance.now() - t1) + 'ms)');
+
+        // 5) 파일 여러 개를 동시에 — 동시에 올리는 수는 2개까지
+        ['E1', 'E2', 'E3', 'E4'].forEach(reset); LOG.maxInflight = 0;
+        await Promise.all(['E1', 'E2', 'E3', 'E4'].map(function (f) { return call(f, job(1, f)); }));
+        ok(LOG.maxInflight <= 2 && LOG.maxInflight >= 1, '동시에 올리는 파일 최대 ' + LOG.maxInflight + '개 (상한 2)');
+
+        // 6) 쓰는 중에 온 건은 다음 묶음으로(같은 파일을 동시에 쓰지 않는다)
+        reset('F'); Object.assign(LOG, { media: 0, uploads: 0, inflight: 0, maxInflight: 0 });
+        var p1 = call('F', job(1, 'F'));
+        await sleep(2560);                          // 첫 묶음이 쓰는 중(받기·올리기 ≈250ms)
+        var p2 = call('F', job(2, 'F'), { coalesce: false });   // 바로 쓰기 건이 끼어든다
+        var rF = await Promise.all([p1, p2]);
+        // 같은 파일을 동시에 쓰면 둘째가 같은 옛 내용을 받고 → 충돌 → 다시 받는다(받기 3). 줄을 세우면 받기 2.
+        ok(rF[0].ok && rF[1].ok && LOG.media === 2 && LOG.uploads === 2 && hasSrc('F', job(1, 'F')) === 1 && hasSrc('F', job(2, 'F')) === 1,
+           '쓰는 중 온 건 → 앞 묶음이 끝난 뒤 다음 묶음(받기 ' + LOG.media + '·올리기 ' + LOG.uploads + ', 동시에 쓰면 받기 3)');
+
+        // 7) 충돌 한 번 → 처음부터 다시 받아 성공 · 계속 충돌 → conflict_retry_exhausted
+        reset('G'); Object.assign(LOG, { gets: 0, media: 0, uploads: 0, conflictOnce: 1 });
+        var rG = await Promise.all([call('G', job(1, 'G')), call('G', job(2, 'G'))]);
+        ok(rG.every(function (r) { return r.ok; }) && LOG.media === 2 && LOG.uploads === 1, '충돌 1번 → 다시 받아 성공(받기 ' + LOG.media + '·올리기 ' + LOG.uploads + ')');
+        reset('H'); LOG.conflictAlways = true; LOG.uploads = 0;
+        var rH = await call('H', job(1, 'H'), { coalesce: false });
+        LOG.conflictAlways = false;
+        ok(!rH.ok && rH.reason === 'conflict_retry_exhausted' && LOG.uploads === 0, '계속 충돌 → 안 쓰고 conflict_retry_exhausted');
+
+        // 8) 올리기 실패 → 넣은 건은 실패, 이미 배치된 건은 그대로
+        reset('I'); var ji = job(1, 'I');
+        await call('I', ji, { coalesce: false });
+        LOG.failUpload = true;
+        var rI = await Promise.all([call('I', ji), call('I', job(2, 'I'))]);
+        LOG.failUpload = false;
+        ok(rI[0].alreadyPlaced && !rI[1].ok && rI[1].reason === 'upload_failed', '올리기 실패 → 새 건만 upload_failed, 이미 배치된 건은 그대로');
+
+        ok(window._msHlStats && window._msHlStats.calls > window._msHlStats.uploads, '집계: ' + JSON.stringify(window._msHlStats));
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    var pass = R.filter(function (x) { return x[0] === '✅'; }).length;
+    out.textContent = pass + '/' + R.length + '\n' + R.join('\n');
+    window.__hbResult = { pass: pass, total: R.length, lines: R };
+})();
+</script>
+</body></html>

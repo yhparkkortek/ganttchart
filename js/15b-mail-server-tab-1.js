@@ -1120,6 +1120,162 @@ document.addEventListener('visibilitychange', function() {
 //    saveToGoogleDrive()(프로젝트 통째 업로드)가 돌아 화면이 통째로 멈추는 문제가 있었다
 //    (사용자 제보: "다른 기능을 쓸 수 없을 정도로 무거움"). true면 행 삽입만 하고
 //    재계산·렌더·저장은 호출부가 마지막에 "한 번"만 하도록 단단히 미룬다.
+// ⚡ [2026-11-30] 열려 있지 않은 프로젝트에 넣는 배치 — **같은 파일은 묶어서 한 번 받아 한 번 쓴다.**
+//    시작 측정기(js/85) 첫 실측: 메일 자동수집이 _msAutoRegisterToProject 를 6분에 59번 불렀고, 건마다
+//    그 프로젝트 파일 전체(STELLAR32 5.8MB)를 받아 풀고 → 행 하나 넣고 → 통째로 다시 올렸다(올리기 36회 합계 696초,
+//    여러 개가 동시에 — 백엔드 CPU 최대 215%). 같은 파일을 동시에 고쳐 쓰면 나중 것이 앞 것을 덮을 수도 있었다
+//    (충돌 검사 → 다시 받기로 겨우 막았다).
+//    → 파일마다 줄을 세운다: 짧게(MS_HEADLESS_BATCH_MS) 모은 뒤 한 번 받고, 모인 건을 **차례대로** 넣고, 한 번 올린다.
+//      그 파일에 쓰는 중에 온 건은 다음 묶음으로(같은 파일을 동시에 쓰지 않는다). 사람이 누른 건(coalesce:false)은 안 기다린다.
+//    각 건을 넣는 방식은 예전 한 건 경로와 같다 — 넣기 전마다 날짜 재계산·중복 검사를 그 묶음에서 방금 넣은 행까지 보고 한다
+//    (예전엔 파일을 다시 받아서 보던 것). 파일 여러 개를 동시에 쓰는 수는 MS_HEADLESS_MAX_PARALLEL 로 막는다.
+//    집계: window._msHlStats (calls = 부른 수, uploads = 실제 올린 수). 검증 tests/headless-batch.browser.js
+window.MS_HEADLESS_BATCH_MS = window.MS_HEADLESS_BATCH_MS || 2500;
+window.MS_HEADLESS_MAX_PARALLEL = window.MS_HEADLESS_MAX_PARALLEL || 2;
+window.MS_HEADLESS_MAX_JOBS = window.MS_HEADLESS_MAX_JOBS || 40;   // 한 묶음 상한(넘으면 다음 묶음)
+window._msHlQueues = window._msHlQueues || {};
+window._msHlStats = window._msHlStats || { calls: 0, batches: 0, uploads: 0, maxBatch: 0 };
+(function () {
+    let running = 0;
+    const waiters = [];
+    function acquire() { if (running < window.MS_HEADLESS_MAX_PARALLEL) { running++; return Promise.resolve(); } return new Promise(function (r) { waiters.push(r); }); }
+    function release() { const w = waiters.shift(); if (w) w(); else running = Math.max(0, running - 1); }
+    function schedule(fid, q) {
+        if (q.timer || q.busy || !q.pending.length) return;
+        const urgent = q.pending.some(function (j) { return j.opts && j.opts.coalesce === false; });
+        q.timer = setTimeout(function () { q.timer = null; flush(fid, q); }, urgent ? 0 : window.MS_HEADLESS_BATCH_MS);
+    }
+    async function flush(fid, q) {
+        if (q.busy || !q.pending.length) return;
+        q.busy = true;
+        const jobs = q.pending.splice(0, window.MS_HEADLESS_MAX_JOBS);
+        await acquire();
+        let results;
+        try { results = await window._msHeadlessWriteBatch(fid, jobs); }
+        catch (e) { results = jobs.map(function () { return { ok: false, reason: (e && e.message) || String(e) }; }); }
+        finally { release(); }
+        jobs.forEach(function (j, i) { try { j.resolve(results[i] || { ok: false, reason: 'no_result' }); } catch (e) { /* 무시 */ } });
+        q.busy = false;
+        schedule(fid, q);
+    }
+    window._msHeadlessEnqueue = function (fid, job) {
+        window._msHlStats.calls++;
+        const q = window._msHlQueues[fid] || (window._msHlQueues[fid] = { pending: [], timer: null, busy: false });
+        return new Promise(function (resolve) {
+            job.resolve = resolve;
+            q.pending.push(job);
+            // 사람이 누른 건이 이미 걸린 타이머 뒤에서 기다리지 않게 — 급한 건이 오면 타이머를 지금으로 당긴다
+            if (q.timer && job.opts && job.opts.coalesce === false) { clearTimeout(q.timer); q.timer = null; }
+            schedule(fid, q);
+        });
+    };
+})();
+
+// 한 묶음 쓰기: 받기 1회 → 건마다 넣기(예전 한 건 경로와 같은 순서) → 충돌 검사 → 올리기 1회.
+// 충돌(그 사이 다른 쪽이 파일을 고침)이면 예전처럼 **한 번만** 처음부터 다시 받는다.
+window._msHeadlessWriteBatch = async function (driveFileId, jobs, attempt) {
+    attempt = attempt || 0;
+    const tokenObj = gapi.client.getToken();
+    const token = (tokenObj ? tokenObj.access_token : null) || window.googleAccessToken;
+    if (!token) return jobs.map(function () { return { ok: false, reason: 'no_token' }; });
+    window._msHlStats.batches++;
+    if (jobs.length > window._msHlStats.maxBatch) window._msHlStats.maxBatch = jobs.length;
+
+    const metaResp    = await gapi.client.drive.files.get({ fileId: driveFileId, fields: 'modifiedTime', supportsAllDrives: true });
+    const contentResp = await gapi.client.drive.files.get({ fileId: driveFileId, alt: 'media', supportsAllDrives: true });
+    const saveData = contentResp.result;
+    if (!saveData || !saveData.globalData || !saveData.colIdx) return jobs.map(function () { return { ok: false, reason: 'bad_structure' }; });
+
+    const rows = saveData.globalData.map(function(obj) {
+        let row = obj.data;
+        for (let k in obj) { if (k !== 'data') row[k] = obj[k]; }
+        return row;
+    });
+    saveData.distributions = saveData.distributions || [];
+    saveData.changeLogs = saveData.changeLogs || [];
+
+    const results = [];
+    let inserted = 0, wantRegen = false;
+    for (const j of jobs) {
+        try {
+            const task = j.task, mailRaw = j.mailRaw;
+            // 넣기 전마다 다시 계산 — 이 묶음에서 방금 넣은 행까지 보고 자리를 정한다(예전엔 파일을 다시 받아서 보던 것)
+            window.computeCalcDatesForRows(rows.slice(1), saveData.colIdx);
+            const l0s = window.buildL0SectionInfo(rows, saveData.colIdx);
+            const chosenL0 = window.pickL0SectionByDate(l0s, task['시작일'] || '') || '__END__';
+            const built = window.buildMailTaskRow(task, rows, saveData.colIdx, mailRaw,
+                { projectMeta: saveData.projectMeta, members3: (saveData.tabData && saveData.tabData.projectMembers3) || [] });
+            if (!built.row) { results.push({ ok: true, label: window._t('이미 배치됨', 'already placed'), alreadyPlaced: true }); continue; }
+            if (j.setAlarm) built.row._알림 = true; // 💡 커트라인 이상일 때만 자동알람(D-7/3/1) 대상으로 설정
+            const posInfo = window.computeL0InsertPos(rows, saveData.colIdx, chosenL0, task['시작일'], true, mailRaw && mailRaw.date);
+            const pos = posInfo.pos;
+            if (chosenL0 !== '__END__' && saveData.colIdx.devStage !== -1) built.row[saveData.colIdx.devStage] = chosenL0;
+            rows.splice(pos, 0, built.row);
+
+            const nowIso = new Date().toISOString();
+            const userName = window.currentUserName || '비로그인 (로컬)';
+            const distUid = 'd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+            saveData.distributions.push({
+                uid: distUid, inboxUid: j.uid,
+                task: JSON.parse(JSON.stringify(task)),
+                taskName: built.taskName, targetL0: chosenL0,
+                insertedAt: nowIso, by: userName, source: '메일자동처리(커트라인)', processed: false,
+                mailRaw: mailRaw || null // 🐛 [2026-09-12] 다른 팀원 세션의 자동 병합 경로도 "원문 보기"를 살리도록 원장에 보존
+            });
+            saveData.changeLogs.push({
+                time: new Date().toLocaleString('ko-KR'), userName: userName,
+                rowName: pos, colName: '행 조작', oldVal: '없음',
+                newVal: `메일 자동처리(커트라인)로 자동 배치: ${built.taskName}`
+            });
+            inserted++;
+            if (!(j.opts && j.opts.noTopicRegen)) wantRegen = true;
+            results.push({ ok: true, label: posInfo.previewLabel, targetL0: chosenL0 });
+        } catch (e) {
+            results.push({ ok: false, reason: (e && e.message) || String(e) });
+        }
+    }
+    if (!inserted) return results; // 넣은 게 없으면 올리지 않는다(이미 배치됨·실패만)
+
+    // ✅ [A: 토픽 자동갱신 - 헤드리스] — 묶음당 한 번. 기본은 끔(MAIL_ROUTING_POLICY.headlessTopicRegen, 2026-11-23:
+    //    배치 한 건이 AI 재생성에 몇 분씩 묶였다). 일괄 처리(opts.noTopicRegen)만 모인 묶음은 건너뛴다.
+    const _hlRegen = !!(window.MAIL_ROUTING_POLICY && window.MAIL_ROUTING_POLICY.headlessTopicRegen);
+    if (window._tpMaybeAutoRegen && wantRegen && _hlRegen) {
+        try {
+            const _tpProfile = await window._tpMaybeAutoRegen(driveFileId, rows, saveData.colIdx, saveData.projectMeta || {});
+            if (_tpProfile) saveData.topicProfile = _tpProfile;
+        } catch (_tpErr) { console.warn('[토픽 자동갱신] 헤드리스 갱신 실패(무시):', _tpErr); }
+    }
+
+    saveData.globalData = rows.map(function(row) {
+        let o = { data: Array.from(row) };
+        for (let k in row) { if (k.startsWith('_')) o[k] = row[k]; }
+        return o;
+    });
+
+    // 💡 충돌 검사 — PATCH 직전 재확인, 충돌 시 1회만 처음부터 다시
+    const checkResp = await gapi.client.drive.files.get({ fileId: driveFileId, fields: 'modifiedTime', supportsAllDrives: true });
+    if (checkResp.result.modifiedTime !== metaResp.result.modifiedTime) {
+        if (attempt >= 1) return results.map(function (r) { return (r.ok && !r.alreadyPlaced) ? { ok: false, reason: 'conflict_retry_exhausted' } : r; });
+        return await window._msHeadlessWriteBatch(driveFileId, jobs, attempt + 1);
+    }
+
+    const boundary = 'ms_auto_register_boundary';
+    // 🧾 [2026-11-23] 다른 프로젝트 파일에 **내용만** 쓴다 — 이름(name)은 보내지 않는다(옛 이름으로 파일이 둘로 갈라졌다, LNW_SHUFFLER_04.3).
+    const metadata = { mimeType: 'application/json' };
+    const body = "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata)
+               + "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(saveData)
+               + "\r\n--" + boundary + "--";
+    window._msHlStats.uploads++;
+    const resp = await fetch('https://www.googleapis.com/upload/drive/v3/files/' + driveFileId + '?uploadType=multipart&supportsAllDrives=true', {
+        method: 'PATCH',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary="' + boundary + '"' },
+        body: body
+    });
+    const file = await resp.json().catch(function () { return null; });
+    if (resp.ok && file && file.id) return results;
+    return results.map(function (r) { return (r.ok && !r.alreadyPlaced) ? { ok: false, reason: 'upload_failed' } : r; });
+};
+
 window._msAutoRegisterToProject = async function(uid, task, driveFileId, fileName, mailRaw, attempt, setAlarm, opts) {
     opts = opts || {};
     try {
@@ -1187,98 +1343,9 @@ window._msAutoRegisterToProject = async function(uid, task, driveFileId, fileNam
         const tokenObj = gapi.client.getToken();
         const token = (tokenObj ? tokenObj.access_token : null) || window.googleAccessToken;
         if (!token) return { ok: false, reason: 'no_token' };
-
-        const metaResp    = await gapi.client.drive.files.get({ fileId: driveFileId, fields: 'modifiedTime', supportsAllDrives: true });
-        const contentResp = await gapi.client.drive.files.get({ fileId: driveFileId, alt: 'media', supportsAllDrives: true });
-        const saveData = contentResp.result;
-        if (!saveData || !saveData.globalData || !saveData.colIdx) return { ok: false, reason: 'bad_structure' };
-
-        const rows = saveData.globalData.map(function(obj) {
-            let row = obj.data;
-            for (let k in obj) { if (k !== 'data') row[k] = obj[k]; }
-            return row;
-        });
-        window.computeCalcDatesForRows(rows.slice(1), saveData.colIdx);
-
-        const l0s = window.buildL0SectionInfo(rows, saveData.colIdx);
-        const chosenL0 = window.pickL0SectionByDate(l0s, task['시작일'] || '') || '__END__';
-
-        const built = window.buildMailTaskRow(task, rows, saveData.colIdx, mailRaw,
-            { projectMeta: saveData.projectMeta, members3: (saveData.tabData && saveData.tabData.projectMembers3) || [] });
-        if (!built.row) return { ok: true, label: window._t('이미 배치됨', 'already placed'), alreadyPlaced: true };
-        if (setAlarm) built.row._알림 = true; // 💡 커트라인 이상일 때만 자동알람(D-7/3/1) 대상으로 설정
-
-        const posInfo = window.computeL0InsertPos(rows, saveData.colIdx, chosenL0, task['시작일'], true, mailRaw && mailRaw.date);
-        const pos = posInfo.pos;
-        if (chosenL0 !== '__END__' && saveData.colIdx.devStage !== -1) {
-            built.row[saveData.colIdx.devStage] = chosenL0;
-        }
-        rows.splice(pos, 0, built.row);
-
-        const nowIso = new Date().toISOString();
-        const userName = window.currentUserName || '비로그인 (로컬)';
-        saveData.distributions = saveData.distributions || [];
-        const distUid = 'd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-        saveData.distributions.push({
-            uid: distUid, inboxUid: uid,
-            task: JSON.parse(JSON.stringify(task)),
-            taskName: built.taskName, targetL0: chosenL0,
-            insertedAt: nowIso, by: userName, source: '메일자동처리(커트라인)', processed: false,
-            mailRaw: mailRaw || null // 🐛 [2026-09-12] 다른 팀원 세션의 자동 병합 경로도 "원문 보기"를 살리도록 원장에 보존
-        });
-        saveData.changeLogs = saveData.changeLogs || [];
-        saveData.changeLogs.push({
-            time: new Date().toLocaleString('ko-KR'), userName: userName,
-            rowName: pos, colName: '행 조작', oldVal: '없음',
-            newVal: `메일 자동처리(커트라인)로 자동 배치: ${built.taskName}`
-        });
-
-        // ✅ [A: 토픽 자동갱신 - 헤드리스] 지금 열려있지 않은 프로젝트라도 AI 업무가 충분히 늘었으면
-        //    프로파일을 갱신해서 이 PATCH 한 번에 같이 실어 보낸다(별도 Drive 왕복 없음 — js/26-topic-profile.js
-        //    _tpMaybeAutoRegen 참고). 실패해도 업무 자동배치 자체는 막지 않도록 조용히 무시.
-        // ⏩ [2026-11-23] 일괄 처리(대기 재판정 등)는 opts.noTopicRegen 으로 건너뛴다 — 건마다 AI 재생성이 끼어
-        //    한 건에 몇 분씩 걸렸고(실측: 25건에 38분, 그 사이 토픽 프로파일이 건마다 새로 생성됨) 무료 한도도 먹었다.
-        //    재생성은 다음 평소 배치 때 AI 업무 수를 보고 따라잡는다(_tpShouldRegen).
-        // ⏩ [2026-11-23] 평소 자동배치(헤드리스)도 기본으로 건너뛴다 — MAIL_ROUTING_POLICY.headlessTopicRegen(데이터, 기본 false).
-        //    배치 한 건이 AI 재생성(시간제한 없는 호출)에 몇 분씩 묶여 "앱을 쓸 수 없을 만큼 느림"의 한 원인이었다.
-        //    프로파일은 그 프로젝트가 **열려 있을 때** 배치되면 _tpCheckAutoRegen(기다리지 않음)이 따라잡는다.
-        const _hlRegen = !!(window.MAIL_ROUTING_POLICY && window.MAIL_ROUTING_POLICY.headlessTopicRegen);
-        if (window._tpMaybeAutoRegen && !opts.noTopicRegen && _hlRegen) {
-            try {
-                const _tpProfile = await window._tpMaybeAutoRegen(driveFileId, rows, saveData.colIdx, saveData.projectMeta || {});
-                if (_tpProfile) saveData.topicProfile = _tpProfile;
-            } catch (_tpErr) { console.warn('[토픽 자동갱신] 헤드리스 갱신 실패(무시):', _tpErr); }
-        }
-
-        saveData.globalData = rows.map(function(row) {
-            let o = { data: Array.from(row) };
-            for (let k in row) { if (k.startsWith('_')) o[k] = row[k]; }
-            return o;
-        });
-
-        // 💡 충돌 검사 — PATCH 직전 재확인, 충돌 시 1회만 재시도
-        const checkResp = await gapi.client.drive.files.get({ fileId: driveFileId, fields: 'modifiedTime', supportsAllDrives: true });
-        if (checkResp.result.modifiedTime !== metaResp.result.modifiedTime) {
-            if ((attempt || 0) >= 1) return { ok: false, reason: 'conflict_retry_exhausted' };
-            return await window._msAutoRegisterToProject(uid, task, driveFileId, fileName, mailRaw, (attempt || 0) + 1, setAlarm, opts);
-        }
-
-        const boundary = 'ms_auto_register_boundary';
-        // 🧾 [2026-11-23] 다른 프로젝트 파일에 **내용만** 쓴다 — 이름(name)은 보내지 않는다. 그 이름은 색인·보관함이 기억하던 값이라
-        //    프로젝트가 이름을 바꾼 뒤엔 **옛 이름**이고, NAS 에선 이름 바꾸기 = 복사+삭제라 파일이 둘로 갈라졌다(실측: LNW_SHUFFLER_04.3).
-        //    파일 이름은 그 프로젝트 자신의 저장(js/04c)만 정한다.
-        const metadata = { mimeType: 'application/json' };
-        const body = "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata)
-                   + "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(saveData)
-                   + "\r\n--" + boundary + "--";
-        const resp = await fetch('https://www.googleapis.com/upload/drive/v3/files/' + driveFileId + '?uploadType=multipart&supportsAllDrives=true', {
-            method: 'PATCH',
-            headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary="' + boundary + '"' },
-            body: body
-        });
-        const file = await resp.json();
-        if (resp.ok && file && file.id) return { ok: true, label: posInfo.previewLabel, targetL0: chosenL0 };
-        return { ok: false, reason: 'upload_failed' };
+        // ⚡ [2026-11-30] 같은 파일로 가는 배치는 묶어서 **한 번 받아 한 번 쓴다** — _msHeadlessEnqueue 참고.
+        //    결과는 예전처럼 이 호출 한 건의 것만 돌려준다(부르는 쪽 계약 그대로).
+        return await window._msHeadlessEnqueue(driveFileId, { uid: uid, task: task, mailRaw: mailRaw, setAlarm: setAlarm, opts: opts, fileName: fileName });
     } catch (e) { return { ok: false, reason: e.message }; }
 };
 
