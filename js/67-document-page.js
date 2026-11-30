@@ -5246,7 +5246,12 @@
 
         // ── 목차 ──
         var secs = [].slice.call(paper.querySelectorAll('.doc-sec'));
-        var oh = '<div class="doc-ol-head">' + _esc(_t('목차', 'Contents')) + '</div>'
+        // ⌨️ [2026-11-30 사용자 요청] 단축키 안내는 목차 머리에 — 예전엔 없앤 ✍️ 작성 버튼의 말풍선에만 있었다.
+        var oh = '<div class="doc-ol-head">' + _esc(_t('목차', 'Contents'))
+               + '<div class="doc-ol-keys" title="' + _esc(_t('Enter = 다음 칸 · Shift+Enter = 앞 칸 · 긴 글 칸은 Ctrl+Enter 로 다음 칸(Enter 는 줄바꿈) · 출처는 칸에 커서를 두면 오른쪽 여백에',
+                   'Enter = next field · Shift+Enter = previous · in long text Ctrl+Enter moves on (Enter = new line) · sources show in the right margin for the focused field')) + '">'
+               + _esc(_t('Enter 다음 칸 · Shift+Enter 앞 칸', 'Enter next · Shift+Enter prev')) + '<br>'
+               + _esc(_t('긴 글 칸은 Ctrl+Enter', 'Ctrl+Enter in long text')) + '</div></div>'
                + '<div class="doc-ol-row"><span class="doc-ol-caret"></span>'
                + '<a href="#" class="doc-ol-item doc-ol-top" data-doc-ol="-1">' + _esc(_t('문서 처음', 'Top')) + '</a></div>';
         secs.forEach(function (sec, i) {

@@ -3054,6 +3054,7 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body .doc-ol-head { font-weight:bold; color:var(--ui-accent, #00707d); background:var(--ui-head-tint, #eef6f7);
     padding:7px 8px 6px 22px; border-bottom:1px solid var(--ui-cell-line, #cfe3e5); margin-bottom:4px;
     position:sticky; top:0; z-index:1; }
+#doc-page-body .doc-ol-keys { font-weight:normal; color:#888; font-size:10.5px; line-height:1.4; margin-top:3px; cursor:help; }
 #doc-page-body .doc-ol-row { display:flex; align-items:flex-start; gap:2px; padding:0 4px; }
 #doc-page-body .doc-ol-row.sub { padding-left:16px; }
 #doc-page-body .doc-ol-caret { width:16px; height:20px; flex-shrink:0; border:none; background:none; padding:0;
