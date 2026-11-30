@@ -1002,7 +1002,9 @@
                         catch (e2) { /* 기록 실패가 훑기를 막지는 않는다 */ }
                     }
                 }
+                var _tS = performance.now();
                 if (onStep) onStep({ done: i + 1, total: st.total, kept: st.kept });
+                _dailyScanTime({ tag: tag, f: p.file_name, step: Math.round(performance.now() - _tS) });
             }
         } catch (e) {
             st.errs.push(T('프로젝트 목록을 못 읽었습니다: ', 'Could not read the project index: ') + e.message);
@@ -1017,6 +1019,9 @@
      *     사고 다수). 그 옛 이름으로 바로 읽으면 404 → "내용을 읽지 못했습니다"로 조용히 빠진다.
      *     → id 로 지금 경로를 다시 풀어(`_storageRelOfId`, js/57·js/15b·js/66 과 같은 방법) 한 번 더
      *     시도한다. 그래도 없으면 **진짜** 못 읽은 것이다. */
+    // ⏱ [2026-11-30 시작 측정] 다른 프로젝트 훑기 안쪽 단계 시간(행 복원·수집·화면 갱신) — 재기만 한다. 측정기(js/85)가 보고서에 싣는다.
+    //    첫 30초 0.7~7초 멈춤이 이 훑기 중에 나는데 감싼 함수들(_mailContentParse·_deserialize…)은 합쳐도 1초 남짓이라 어디인지 몰랐다.
+    function _dailyScanTime(o) { var a = window._dailyScanTimings = window._dailyScanTimings || []; if (a.length < 200) { o.at = Math.round(performance.now() / 100) / 10; a.push(o); } }
     async function scanProjectFile(entry, tag, collect, onlyMyProjectsOverride) {
         var onlyMine = (onlyMyProjectsOverride != null) ? onlyMyProjectsOverride : (window.DAILY_SCAN || {}).onlyMyProjects;
         // ⚠️ [2026-11-26] 후보 기준(`matchBy`)도 열쇠에 — 설정(js/84)에서 바꿨을 때 옛 기준으로 모은 후보를 재사용하면 안 된다.
@@ -1037,9 +1042,11 @@
             _projCache[key] = { _skipped: true };
             return _projCache[key];
         }
+        var _t0 = performance.now();
         var rows = (typeof window._deserializeGlobalDataForMerge === 'function')
             ? window._deserializeGlobalDataForMerge(d.globalData) : null;
         if (!rows) throw new Error(T('행을 복원하지 못했습니다', 'cannot restore rows'));
+        var _t1 = performance.now();
         var got = collect({
             rows: rows,
             ci: d.colIdx || {},
@@ -1049,6 +1056,7 @@
             project: String(entry.file_name).replace(/\.json$/i, ''),
             entry: entry
         });
+        _dailyScanTime({ tag: tag, f: entry.file_name, rows: rows.length, deser: Math.round(_t1 - _t0), collect: Math.round(performance.now() - _t1) });
         _projCache[key] = got;
         return got;
     }
