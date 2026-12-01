@@ -575,9 +575,11 @@
     var _specGroupRows = function (ctx, s) {
         var G = window.DOC_SPEC_GROUPS[s.specGroup] || { groups: [], items: [] };
         var gi = G.groups.map(_norm), it = G.items.map(_norm), lastG = null;
-        // 📋 all = 고객사양 표 **전부** + 고객사양과 **같은 접기 상태**(`_bmExpanded.bs`): 접혀 있으면 빈 줄·우클릭 숨김 줄을
-        //    빼고, 펼치면 전부(숨김 줄은 흐리게). 상태가 하나라 어느 쪽에서 접고 펴도 둘 다 따라간다.
-        var expanded = !!(window._bmExpanded && window._bmExpanded.bs);
+        // 📋 all = 고객사양 표 **전부**(순서도 고객사양 표 그대로 — js/43 `BS_DEFAULT_LAYOUT`). 접혀 있으면 빈 줄·우클릭 숨김 줄을
+        //    빼고, 펼치면 전부(숨김 줄은 흐리게).
+        //    🗂 [2026-12-01 사용자 결정 "표준 보기 상태로 표시"] 문서는 **늘 접힌(표준) 보기로 열린다** — 고객사양 페이지를 펼쳐 둬도
+        //    문서는 값 있는 줄만. 펼치기는 이 문서 안에서만(`_docSpecExpanded`, 저장 안 함). 우클릭 숨김 표시는 고객사양과 같은 데이터.
+        var expanded = !!window._docSpecExpanded;
         var isEmpty = function (r) { return !String(r.value || '').trim() && !String(r.note || '').trim(); };
         var out = (ctx.spec || []).filter(function (r) {
             if (G.all) return expanded || !(isEmpty(r) || r.fold);
@@ -597,9 +599,8 @@
         return out;
     };
     window._docSpecToggle = function () {
-        // 고객사양 페이지의 🔽 펼치기 버튼과 **같은 함수** — 상태(localStorage)·고객사양 표·버튼 글자가 함께 바뀐다
-        if (window.bmToggleHidden) window.bmToggleHidden('bs', document.getElementById('bs-toggle-hidden-btn'));
-        else { window._bmExpanded = window._bmExpanded || {}; window._bmExpanded.bs = !window._bmExpanded.bs; }
+        // 문서 안에서만 펼치고 접는다(고객사양 페이지 상태는 안 바꾼다) — 다시 열면 표준(접힌) 보기
+        window._docSpecExpanded = !window._docSpecExpanded;
         if (window._docRender) window._docRender();
     };
     window._docSpecFold = function (idx) {
@@ -8733,6 +8734,7 @@
     })();
 
     window._docOnTabShown = function () {
+        window._docSpecExpanded = false;   // 🗂 탭에 들어올 때마다 고객사양 구역은 표준(접힌) 보기로
         try { window._docRender(); } catch (e) { /* 그리기 실패가 탭을 막지 않게 */ }
         // 🗂 탭에 들어오면 이 프로젝트의 문서 폴더들을 만들어 둔다(없으면 NAS 가 텅 비어 보인다).
         //   ⚠️ 기다리지 않는다 — 폴더 만들기가 화면을 붙잡으면 안 된다.
