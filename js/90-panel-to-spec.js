@@ -32,7 +32,7 @@
     // 📋 짝(데이터) — spec: Customer SPEC 항목(ITEM=sub, 없으면 TYPE) 이름 후보, panel: 라이브러리 칸 · fn: 값 만들기
     window.PANEL_TO_SPEC = window.PANEL_TO_SPEC || [
         { spec: ['Panel'], fn: 'panelName' },
-        { spec: ['Native Resolution'], panel: 'Dot Resolution' },
+        { spec: ['Number of Pixel', 'Native Resolution'], panel: 'Dot Resolution' },
         { spec: ['Viewing Angle (typ.)', 'Viewing Angle'], panel: 'Viewing Angle (L/R/U/D)' },
         { spec: ['Contrast Ratio'], panel: 'Transmissive Contrast Ratio' },
         { spec: ['Color Temperature(K)', 'Color Temperature'], panel: 'Color Temperature' },

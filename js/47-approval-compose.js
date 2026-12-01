@@ -202,7 +202,7 @@
             '모델(Model)':   { from: 'meta', key: 'KTK모델명', fallback: 'meta2', key2: '모델명' },
             '의뢰부서':       { from: 'meta', key: '팀' },
             '의뢰자 (회로, 기구담당포함)': { from: 'metaJoin', keys: ['HW담당자', '기구담당자'], fmt: '{0}, {1}' },
-            '해상도':         { from: 'spec', label: ['해상도', 'Resolution', 'Native Resolution'] },
+            '해상도':         { from: 'spec', label: ['해상도', 'Resolution', 'Number of Pixel', 'Native Resolution'] },
             '품명(Serial No.)': { from: 'mat', matCat: 'PANEL', matKey: 'description' },
             // 시료수·시험기간·접수일은 이번 의뢰의 값이다 — 지난 값이 올라가면 안 된다.
             '시료수(Q\'ty)':  { from: 'blank', why: '시료 수량은 사람이 정해주세요' },

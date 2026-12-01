@@ -329,12 +329,72 @@
     //      TSP/Glass         ≡ Touch Sensor                 (프로젝트가 직접 만든 이름 — 보탬 항목 이름을 그쪽으로 바꿨다)
     //    ⚠️ 이미 생긴 줄은 **값·비고가 비었을 때만** 지운다(사람이 적은 값은 안 잃는다 — 남은 줄은 사람이 옮기거나 지운다).
     window.BS_RETIRED_ITEMS = window.BS_RETIRED_ITEMS || [
-        { sub: 'Number of Pixel', same: 'Native Resolution' },
+        // 🔁 [2026-12-01 2차, 기본 배치 개편] 해상도는 Panel 묶음의 'Number of Pixel' 로 모았고 'Datum point' 는 기본에서 뺐다
+        { sub: 'Native Resolution', same: 'Panel ▸ Number of Pixel', to: 'Number of Pixel' },
+        { sub: 'Datum point', same: '(기본 배치에서 뺌 — Brightness 줄 비고에)' },
         { sub: 'Touch Technology', same: 'Touch or Glass' },
         { sub: 'Cover Glass Type', same: 'Thickness of Glass' },
         { sub: 'Touch Current', same: 'Power estimation ▸ Touch' },
         { sub: 'TSP/Glass', same: 'Touch Sensor' }
     ];
+
+    // 🗂 [2026-12-01 사용자 요청 "회로 기구 그룹 정리했으니 기본값 변경해줘"] **고객 사양 표의 기본 배치**(데이터).
+    //    사용자가 LNW_S32_LOWER 에서 정리해 보낸 엑셀(Brief SPEC 내보내기) 순서 그대로 — 회로(개발 단계·터치·패널·광학·보드·
+    //    펌웨어·백라이트) → 기구(외곽·두께·케이스·마운팅·베젤) → 인증·환경·전원.
+    //    · 문자열 = TYPE 만 있는 한 줄 · {g, items} = 묶음(첫 줄 TYPE=g, 나머지 TYPE 은 빈 칸).
+    //      첫 줄 이름이 묶음 이름과 같으면 TYPE 만 쓴다(Certification) — `headSub:true` 면 TYPE2 에도 쓴다(사용자 파일의 Panel ▸ Panel).
+    //    · 줄은 **이름(TYPE2∥TYPE)으로** 찾는다 — 옛 'Screen ▸ Display Area' 도 Panel 묶음 아래로 옮겨진다.
+    //    · 여기 없는 줄(프로젝트가 직접 만든 줄)은 **바로 앞에 있던 줄을 따라** 함께 움직인다(지우지 않는다).
+    //    ⚠️ 자리를 바꾸려면 이 목록만 고친다. 비우면(`[]`) 예전 `before` 규칙으로 돌아간다.
+    window.BS_DEFAULT_LAYOUT = window.BS_DEFAULT_LAYOUT || [
+        'Development Stage',
+        'Radius / Orientation',
+        'Touch or Glass',
+        { g: 'Touch Spec', items: ['Touch Controller', 'Touch Sensor', 'Glass Surface Hardness', 'Transmittance', 'Haze',
+            'Touch Interface', 'Multi touch', 'Scan speed', 'Touch Response time', 'Linearity', 'Accuracy',
+            'Accuracy at edge', 'Touch Voltage'] },
+        { g: 'Panel', headSub: true, items: ['Panel', 'Number of Pixel', 'Display Area', 'Display Colors', 'Pixel Arrangement',
+            'Pixel Pitch', 'Display Mode', 'Response Time'] },
+        'Color coordinate(x/y)',
+        'Color Temperature(K)',
+        'Brightness(Centre. Min)',
+        'Color Gamut',
+        'Viewing Angle (typ.)',
+        'Contrast Ratio',
+        'Uniformity(%)',
+        'AD Board',
+        'Video input',
+        { g: 'OSD Default', items: ['OSD Brightness', 'OSD Contrast', 'OSD Color Temp', 'OSD R/G/B Setting'] },
+        'F/W Version',
+        'EDID Check Sum',
+        { g: 'Back Light', items: ['LED String Current', 'LED String Voltage', 'LED Life Time', 'Converter'] },
+        'LED Lighting',
+        'Black Border (L/R/Top/Bottom)',
+        'Thickness of Monitor',
+        'Thickness of Glass',
+        'AIR GAP',
+        'Casing',
+        'Casing  color',
+        'Mounting points',
+        'Bezel Options',
+        { g: 'Certification', items: ['Certification', 'ESD (Air)', 'ESD (Contact)', 'Leakage Current', 'Hi-Pot Test'] },
+        { g: 'Environment', items: ['Storage temperature', 'Operating temperature'] },
+        'Input voltage',
+        { g: 'Power estimation (Max. W)', items: ['LCD Monitor', 'Light', 'Total', 'Touch'] }
+    ];
+    /** 기본 배치를 [{type, sub}] 줄 목록으로 펼친다 — 묶음 이름과 첫 줄 이름이 같으면(Panel·Certification) 그 줄의 ITEM 은 빈다 */
+    window._bsLayoutRows = function () {
+        var out = [];
+        (window.BS_DEFAULT_LAYOUT || []).forEach(function (x) {
+            if (typeof x === 'string') { out.push({ type: x, sub: '' }); return; }
+            (x.items || []).forEach(function (it, i) {
+                var head = i === 0;
+                if (head && it === x.g) out.push({ type: x.g, sub: x.headSub ? it : '' });
+                else out.push({ type: head ? x.g : '', sub: it });
+            });
+        });
+        return out;
+    };
 
     /**
      * 보탬 항목을 행 배열 `rows` 의 제자리에 놓는다 — 없으면 끼워 넣고, 있으면 **그 자리로 옮긴다**.
@@ -387,6 +447,55 @@
         //    묶음 여럿이 차례로 맨 뒤로 갔다가 돌아오는 동안 매번 '바뀜'으로 세어 **부를 때마다 0 이 아니었다**
         //    (최종 순서는 같은데 18~36 을 돌려줌 — 멱등 약속 위반, 하네스가 잡았다).
         var orig = rows.slice();
+        // 🗂 기본 배치(`BS_DEFAULT_LAYOUT`)가 있으면 그 순서로 줄을 세운다 — 배치에 있는 보탬 항목은 아래 `before` 규칙에서 뺀다.
+        var lay = window._bsLayoutRows ? window._bsLayoutRows() : [];
+        if (lay.length) {
+            var layLab = {};
+            lay.forEach(function (x) { layLab[label(x)] = 1; });
+            groups = groups.map(function (g) {
+                return { at: g.at, before: g.before, list: g.list.filter(function (x) { return !layLab[label(x)]; }) };
+            }).filter(function (g) { return g.list.length; });
+            // 이름만 바뀐 줄(`BS_RETIRED_ITEMS[].to`) — 새 이름 줄이 없고 값이 있는 옛 줄이 있으면 그 줄을 새 이름으로(값이 따라온다)
+            (window.BS_RETIRED_ITEMS || []).forEach(function (x) {
+                if (!x.to) return;
+                var toL = label({ sub: x.to }), fromL = label({ sub: x.sub });
+                if (rows.some(function (r) { return r && label(r) === toL; })) return;
+                for (var i = 0; i < rows.length; i++) {
+                    if (rows[i] && label(rows[i]) === fromL) { rows[i].type = ''; rows[i].sub = x.to; changed++; break; }
+                }
+            });
+            var used = [], placed = [];
+            lay.forEach(function (x) {
+                var lk = label(x), got = null;
+                for (var i = 0; i < rows.length; i++) {
+                    if (rows[i] && used.indexOf(rows[i]) < 0 && label(rows[i]) === lk) { got = rows[i]; break; }
+                }
+                if (got) {
+                    if (String(got.type || '') !== x.type || String(got.sub || '') !== x.sub) { got.type = x.type; got.sub = x.sub; changed++; }
+                } else {
+                    got = { type: x.type, sub: x.sub, modelA: '', note: '' };
+                }
+                used.push(got); placed.push(got);
+            });
+            // 배치에 없는 줄은 원래 바로 앞에 있던 줄 뒤에 붙는다(맨 앞이었으면 맨 앞)
+            var result = placed.slice();
+            var lead = [];
+            rows.forEach(function (r, i) {
+                if (used.indexOf(r) >= 0) return;
+                var prev = null;
+                for (var k = i - 1; k >= 0; k--) { prev = rows[k]; if (prev) break; }
+                if (!prev) { lead.push(r); return; }
+                var at = result.indexOf(prev);
+                if (at < 0) { result.push(r); return; }
+                result.splice(at + 1, 0, r);
+            });
+            result = lead.concat(result);
+            rows.length = 0;
+            result.forEach(function (r) { rows.push(r); });
+            if (rows.length !== orig.length) changed++;
+            else for (var oi = 0; oi < rows.length; oi++) { if (rows[oi] !== orig[oi]) { changed++; break; } }
+            orig = rows.slice();
+        }
         groups.forEach(function (g) {
             // ① 덩어리 항목을 꺼낸다 (없으면 빈 행을 만든다 — 값 칸은 비운다)
             var picked = g.list.map(function (x) {
@@ -580,7 +689,8 @@
         window._bsIsExtraRow = function (type, sub) {
             var lab = norm(sub) || norm(type);
             if (!lab) return false;
-            return (window.BS_EXTRA_ITEMS || []).some(function (it) { return (norm(it.sub) || norm(it.type)) === lab; });
+            var lay = window._bsLayoutRows ? window._bsLayoutRows() : [];
+            return lay.concat(window.BS_EXTRA_ITEMS || []).some(function (it) { return (norm(it.sub) || norm(it.type)) === lab; });
         };
 
         var css = document.createElement('style');

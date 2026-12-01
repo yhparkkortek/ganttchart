@@ -44,7 +44,7 @@ window.__panelToSpecTest = async function (opts) {
     var specRows = function () {
         return [
             { type: 'Panel', sub: '', modelA: '', note: '' },
-            { type: 'Native Resolution', sub: '', modelA: '', note: '' },
+            { type: '', sub: 'Number of Pixel', modelA: '', note: '' },   // 2026-12-01 기본 배치: 해상도 = Panel ▸ Number of Pixel
             { type: 'Viewing Angle (typ.)', sub: '', modelA: '', note: '' },
             { type: 'Contrast Ratio', sub: '', modelA: '사람 5000:1', note: '' },
             { type: 'Color coordinate(x/y)', sub: '', modelA: '-', note: '' },
@@ -52,7 +52,7 @@ window.__panelToSpecTest = async function (opts) {
             { type: 'Screen', sub: 'Display Area', modelA: '', note: '' },
             { type: '', sub: 'Display Mode', modelA: '', note: '' },
             { type: 'Response Time', sub: '', modelA: '', note: '' },   // 프로젝트가 직접 만든 모양(TYPE 칸) — 둘로 늘면 안 된다
-            { type: '', sub: 'Number of Pixel', modelA: '1920x1080', note: '' },   // 뺀 항목이지만 값이 있다 — 남아야 한다
+            { type: 'Native Resolution', sub: '', modelA: '1920x1080', note: '' },   // 뺀 항목이지만 값이 있다 — 남아야 한다
             { type: 'Back Light', sub: 'LED String Current', modelA: '', note: '' },
             { type: '', sub: 'LED String Voltage', modelA: '', note: '' },
             { type: '', sub: 'LED Life Time', modelA: '', note: '' },
@@ -115,7 +115,7 @@ window.__panelToSpecTest = async function (opts) {
         var labCount = function (lab) { return td.briefSpec.filter(function (x) { return (String(x.sub || '').trim() || String(x.type || '').trim()) === lab; }).length; };
         ok('⓪ 뺀 항목의 빈 줄은 지움(Touch Technology·TSP/Glass·Cover Glass Type)', labCount('Touch Technology') + labCount('TSP/Glass') + labCount('Cover Glass Type') === 0,
            [labCount('Touch Technology'), labCount('TSP/Glass'), labCount('Cover Glass Type')]);
-        ok('⓪ 뺀 항목이라도 값이 있으면 남김(Number of Pixel)', labCount('Number of Pixel') === 1 && val('MVD', 'Number of Pixel') === '1920x1080', labCount('Number of Pixel'));
+        ok('⓪ 뺀 항목이라도 값이 있으면 남김(Native Resolution)', labCount('Native Resolution') === 1 && val('MVD', 'Native Resolution') === '1920x1080', labCount('Native Resolution'));
         ok('⓪ 프로젝트가 만든 Response Time 줄을 그대로 씀(둘로 안 늘어남)', labCount('Response Time') === 1, labCount('Response Time'));
         ok('⓪ 프로젝트가 만든 Touch Sensor 줄을 그대로 씀', labCount('Touch Sensor') === 1, labCount('Touch Sensor'));
         ok('⓪ 화면에도 Touch Technology 줄 없음', domVal('Touch Technology') === undefined, domVal('Touch Technology'));
@@ -125,18 +125,18 @@ window.__panelToSpecTest = async function (opts) {
         await type(0, 'ktkPn', '301782');
         await type(0, 'description', 'MV315QHM-N41');
         ok('① Panel = 패널 이름', val('MVD', 'Panel') === 'MV315QHM-N41', val('MVD', 'Panel'));
-        ok('① Native Resolution ← Dot Resolution', val('MVD', 'Native Resolution') === '2560x1440', val('MVD', 'Native Resolution'));
-        ok('① 화면 칸도 바뀌었다(저장이 화면을 읽는다)', domVal('Native Resolution') === '2560x1440', domVal('Native Resolution'));
+        ok('① Number of Pixel ← Dot Resolution', val('MVD', 'Number of Pixel') === '2560x1440', val('MVD', 'Number of Pixel'));
+        ok('① 화면 칸도 바뀌었다(저장이 화면을 읽는다)', domVal('Number of Pixel') === '2560x1440', domVal('Number of Pixel'));
         ok('① 사람이 적은 Contrast Ratio 는 그대로', val('MVD', 'Contrast Ratio') === '사람 5000:1', val('MVD', 'Contrast Ratio'));
         ok('① "-" 칸은 빈 칸으로 보고 채움 + x / y 모양', val('MVD', 'Color coordinate(x/y)') === '0.313 / 0.329', val('MVD', 'Color coordinate(x/y)'));
         ok('① Screen ITEM(Display Area) 도 채움', val('MVD', 'Display Area') === '697.3 x 392.2', val('MVD', 'Display Area'));
         ok('① 라이브러리 값이 "-" 면 안 씀', val('MVD', 'Response Time') === '', val('MVD', 'Response Time'));
-        ok('① 다른 모델(TVD)은 안 건드림', val('TVD', 'Native Resolution') === '', val('TVD', 'Native Resolution'));
+        ok('① 다른 모델(TVD)은 안 건드림', val('TVD', 'Number of Pixel') === '', val('TVD', 'Number of Pixel'));
         ok('① 토스트로 알렸다', toasts.some(function (m) { return /채움/.test(m) && /그대로/.test(m); }), toasts);
 
         // ② collectTabData(자동저장 경로) 뒤에도 남는다
         window.collectTabData();
-        ok('② 저장 경로를 지나도 값이 남음', window.tabData.briefSpec.filter(function (r) { return r.type === 'Native Resolution'; })[0].modelA === '2560x1440');
+        ok('② 저장 경로를 지나도 값이 남음', window.tabData.briefSpec.filter(function (r) { return r.sub === 'Number of Pixel'; })[0].modelA === '2560x1440');
 
         // ③ 사람이 채운 칸 하나를 고친 뒤 패널 교체 → 앱이 채운 칸은 따라가고, 고친 칸은 그대로
         (function () {
@@ -148,7 +148,7 @@ window.__panelToSpecTest = async function (opts) {
         })();
         await type(0, 'ktkPn', '');
         await type(0, 'description', 'LM270WQ1-SSA1');
-        ok('③ 앞 패널이 채운 Native Resolution 은 새 패널 값으로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        ok('③ 앞 패널이 채운 Number of Pixel 은 새 패널 값으로', val('MVD', 'Number of Pixel') === '1920x1080', val('MVD', 'Number of Pixel'));
         ok('③ Panel 이름도 따라감 — 제조사를 알면 [LGD] 모양', val('MVD', 'Panel') === '[LGD] LM270WQ1-SSA1', val('MVD', 'Panel'));
         ok('③ 사람이 고친 Color Gamut 은 그대로', val('MVD', 'Color Gamut') === '사람 75%', val('MVD', 'Color Gamut'));
         ok('③ 새 패널에 없는 칸(Display Area)은 앞 값 유지', val('MVD', 'Display Area') === '697.3 x 392.2', val('MVD', 'Display Area'));
@@ -156,21 +156,21 @@ window.__panelToSpecTest = async function (opts) {
         // ④ 모델 #2(TVD, 지금 안 보는 모델) — 그 모델 칸에만
         window._toggleMaterialsCollapse(1, true);
         await type(1, 'description', '301782_MV315QHM-N41');
-        ok('④ TVD Native Resolution 채움', val('TVD', 'Native Resolution') === '2560x1440', val('TVD', 'Native Resolution'));
+        ok('④ TVD Number of Pixel 채움', val('TVD', 'Number of Pixel') === '2560x1440', val('TVD', 'Number of Pixel'));
         ok('④ TVD Panel 은 코드 꼬리표를 뗀 이름', val('TVD', 'Panel') === 'MV315QHM-N41', val('TVD', 'Panel'));
-        ok('④ MVD 는 그대로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
-        ok('④ 화면(MVD)은 TVD 값으로 안 바뀜', domVal('Native Resolution') === '1920x1080', domVal('Native Resolution'));
+        ok('④ MVD 는 그대로', val('MVD', 'Number of Pixel') === '1920x1080', val('MVD', 'Number of Pixel'));
+        ok('④ 화면(MVD)은 TVD 값으로 안 바뀜', domVal('Number of Pixel') === '1920x1080', domVal('Number of Pixel'));
 
         // ⑤ 라이브러리에 없는 패널 — 아무것도 안 바꾸고 알린다
         toasts.length = 0;
         await type(0, 'description', 'NOPE-PANEL-999');
-        ok('⑤ 없는 패널이면 값 그대로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        ok('⑤ 없는 패널이면 값 그대로', val('MVD', 'Number of Pixel') === '1920x1080', val('MVD', 'Number of Pixel'));
         ok('⑤ 없다고 알렸다', toasts.some(function (m) { return /라이브러리/.test(m); }), toasts);
 
         // ⑥ 끄기 스위치
         localStorage.setItem('gantt_panel_to_spec_off', '1');
         await type(0, 'description', 'MV315QHM-N41');
-        ok('⑥ 끄면 안 돈다', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        ok('⑥ 끄면 안 돈다', val('MVD', 'Number of Pixel') === '1920x1080', val('MVD', 'Number of Pixel'));
         localStorage.removeItem('gantt_panel_to_spec_off');
 
         // ⑦ AD BOARD — 고객사양 'AD Board' 줄
@@ -180,7 +180,7 @@ window.__panelToSpecTest = async function (opts) {
         ok('⑦ 라이브러리에 없어도 주요자재 이름으로 채움', val('MVD', 'AD Board') === 'KTL-ADB-NEW', val('MVD', 'AD Board'));
         ok('⑦ 화면 칸도', domVal('AD Board') === 'KTL-ADB-NEW', domVal('AD Board'));
         ok('⑦ AD 라이브러리(adbd)를 봤다', elibCalls.indexOf('adbd') >= 0, elibCalls);
-        ok('⑦ 패널 칸은 그대로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        ok('⑦ 패널 칸은 그대로', val('MVD', 'Number of Pixel') === '1920x1080', val('MVD', 'Number of Pixel'));
         await type(0, 'description', '', 'AD BOARD');
         await type(0, 'ktkPn', '412345', 'AD BOARD');
         ok('⑦ 코드만 적으면 라이브러리 Part Name 으로 따라감', val('MVD', 'AD Board') === 'KTL-ADB-77', val('MVD', 'AD Board'));
@@ -202,7 +202,7 @@ window.__panelToSpecTest = async function (opts) {
         alerts.length = 0; toasts.length = 0;
         btn.click();
         await sleep(200);
-        ok('⑧ 버튼으로 패널 값 반영(앞 패널 값 → MV315)', val('MVD', 'Native Resolution') === '2560x1440', val('MVD', 'Native Resolution'));
+        ok('⑧ 버튼으로 패널 값 반영(앞 패널 값 → MV315)', val('MVD', 'Number of Pixel') === '2560x1440', val('MVD', 'Number of Pixel'));
         ok('⑧ LED String Current ← 패널 Lamp Current', val('MVD', 'LED String Current') === '120mA (Typ.)', val('MVD', 'LED String Current'));
         ok('⑧ 결과를 알렸다(토스트나 창)', alerts.length + toasts.length > 0, [alerts, toasts]);
 

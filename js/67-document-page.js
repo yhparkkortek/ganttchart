@@ -538,7 +538,7 @@
         specFw:   { names: ['F/W Version', 'FW Version', 'Firmware', '펌웨어'] },
         specEdid: { names: ['EDID Check Sum', 'EDID CHECK SUM', 'EDID'] },
         specTemp: { names: ['Color Temperature(K)', 'Color Temp'] },
-        specRes:  { names: ['Native Resolution', '해상도', 'Resolution'] },
+        specRes:  { names: ['Number of Pixel', 'Native Resolution', '해상도', 'Resolution'] },
         specPanel:{ names: ['Panel'] },
         specVolt: { names: ['Input voltage', '입력 전압'] },
         // 📘 [2026-11-19] 모델명세서(js/67 'model-spec') Optical Spec 가 쓴다 — js/55

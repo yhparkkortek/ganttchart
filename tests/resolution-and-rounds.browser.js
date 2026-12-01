@@ -182,7 +182,9 @@
             var order = function (rows) { return rows.map(function (r) { return r.type; }).join(' > '); };
             // ⚠️ [2026-12-01] 보탬 항목 목록(BS_EXTRA_ITEMS)은 데이터라 늘어난다(2 → 약 40개). **놓는 규칙**은 늘 같은 두 항목으로
             //    보고(아래 a~e), 진짜 목록으로는 '두 번 불러도 0'(멱등)만 본다(맨 아래). 안 그러면 데이터가 늘 때마다 가짜 실패.
-            var realExtra = window.BS_EXTRA_ITEMS, realRetired = window.BS_RETIRED_ITEMS;
+            // 🗂 [2026-12-01] 기본 배치(BS_DEFAULT_LAYOUT)가 있으면 그 순서가 먼저다 — `before` 규칙은 배치를 비우고 본다
+            var realExtra = window.BS_EXTRA_ITEMS, realRetired = window.BS_RETIRED_ITEMS, realLayout = window.BS_DEFAULT_LAYOUT;
+            window.BS_DEFAULT_LAYOUT = [];
             window.BS_EXTRA_ITEMS = [
                 { type: 'F/W Version', sub: '', before: ['Power estimation', 'Power'] },
                 { type: 'EDID Check Sum', sub: '', before: ['Power estimation', 'Power'] }];
@@ -220,7 +222,7 @@
             var e = [{ type: 'Panel', sub: '' }, { type: 'Touch', sub: '' }];
             window._bsPlaceExtraItems(e);
             ok(order(e) === 'Panel > Touch > F/W Version > EDID Check Sum', 'Power 가 없을 때 자리가 이상하다: ' + order(e));
-            } finally { window.BS_EXTRA_ITEMS = realExtra; window.BS_RETIRED_ITEMS = realRetired; }
+            } finally { window.BS_EXTRA_ITEMS = realExtra; window.BS_RETIRED_ITEMS = realRetired; window.BS_DEFAULT_LAYOUT = realLayout; }
             // 진짜 목록 — 기준 행이 일부 없는 표에서도 두 번째부터는 0 (기준 없는 묶음이 여럿이면 매번 0 이 아니었다, 2026-12-01)
             [[{ type: 'Panel', sub: '' }, { type: 'Touch', sub: '' }],
              [{ type: 'Panel', sub: '' }, { type: 'Power estimation', sub: 'LCD Monitor' }, { type: 'Touch', sub: '' }]

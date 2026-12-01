@@ -1046,12 +1046,15 @@ ${issRaw}
             s1.addText('❖  제품  SPEC', { x: RX+PAD, y: rY, w: RW-PAD*2, h: 0.28, fontSize: 11, bold: true, color: '333333', ...rOpt });
             rY += 0.28;
             const SPEC_TYPES = [
-                'Video input', 'Panel', 'Native Resolution', 'Viewing Angle (typ.)',
+                'Video input', 'Panel', ['Native Resolution', 'Number of Pixel'], 'Viewing Angle (typ.)',
                 'White Luminance', 'Color Temperature(K)', 'Contrast Ratio',
                 'Color Gamut', 'Thickness of Glass', 'Casing'
             ];
-            const specLines = SPEC_TYPES.map(key => {
-                const row = bsRows.find(r => r.type && r.type.trim().toLowerCase() === key.toLowerCase());
+            const specLines = SPEC_TYPES.map(k => {
+                // [표시 이름, 다른 이름…] — 2026-12-01 기본 배치에서 해상도는 Panel ▸ Number of Pixel(TYPE2) 줄이다
+                const names = [].concat(k).map(x => x.toLowerCase()), key = [].concat(k)[0];
+                const lab = r => String((r.sub || '').trim() || r.type || '').trim().toLowerCase();
+                const row = bsRows.find(r => names.includes(lab(r))) || bsRows.find(r => r.type && names.includes(r.type.trim().toLowerCase()));
                 const val = row ? (row.modelA || '') : '';
                 return `- ${key}${val ? ' : ' + val : ''}`;
             });

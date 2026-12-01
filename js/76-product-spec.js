@@ -736,7 +736,7 @@
     var _nativeRes = function (ctx) {
         var rec = _libRec(ctx, 'panel');
         var fromLib = rec && rec.specs['Dot Resolution'];
-        var nat = fromLib || ((_specVal(ctx, ['Native Resolution', '해상도', 'Resolution']) || {}).v) || '';
+        var nat = fromLib || ((_specVal(ctx, ['Number of Pixel', 'Native Resolution', '해상도', 'Resolution']) || {}).v) || '';
         var m = String(nat).match(/(\d{3,5})\D{1,8}?(\d{3,5})/);
         if (!m) return null;
         return { w: +m[1], h: +m[2], src: fromLib ? 'PARTS ▸ PANEL ▸ Dot Resolution' + _libSrcTail(rec, 'Dot Resolution') : 'Customer SPEC ▸ Native Resolution' };
@@ -1261,7 +1261,7 @@
             //   그걸 집어 'Supports up to <4K>, 30Hz' 가 됐다(원본은 패널 원래 해상도·60Hz).
             var r = null, src = '';
             var rec = _libRec(ctx, 'panel');
-            var nat = (rec && rec.specs['Dot Resolution']) || ((_specVal(ctx, ['Native Resolution', '해상도', 'Resolution']) || {}).v) || '';
+            var nat = (rec && rec.specs['Dot Resolution']) || ((_specVal(ctx, ['Number of Pixel', 'Native Resolution', '해상도', 'Resolution']) || {}).v) || '';
             var nm = String(nat).match(/(\d{3,5})\D{1,8}?(\d{3,5})/);
             if (nm) {
                 r = { w: nm[1], h: nm[2], hz: 60 };

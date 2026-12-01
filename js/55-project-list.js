@@ -3471,7 +3471,7 @@
     /** Customer SPEC TYPE(실측 고정 문자열, 지어내지 않음) → Project list 열 매핑. */
     var PL_CHECK_SPEC_FIELDS = [
         { plKey: 'panel',       specType: 'Panel' },
-        { plKey: 'resolution',  specType: 'Native Resolution' },
+        { plKey: 'resolution',  specType: ['Number of Pixel', 'Native Resolution'] },  // 2026-12-01 기본 배치: Panel ▸ Number of Pixel
         { plKey: 'colorTemp',   specType: 'Color Temperature(K)' },
         { plKey: 'uniformity',  specType: 'Uniformity(%)' },
         { plKey: 'colorGamut',  specType: 'Color Gamut' },
@@ -3489,10 +3489,14 @@
      *  이 "Native Resolution"처럼 수식어가 붙어 있어 조용히 0건으로 떨어뜨린 적이 있다(실측). */
     var _plCheckSpecValue = function (bs, exactType) {
         if (!Array.isArray(bs)) return '';
-        var want = String(exactType).trim().toLowerCase();
-        for (var i = 0; i < bs.length; i++) {
-            var t = String((bs[i] && bs[i].type) || '').trim().toLowerCase();
-            if (t === want) return String((bs[i] && bs[i].modelA) || '').trim();
+        // 이름 여럿(옛 이름 포함)을 받는다 — 앞 이름이 먼저. 줄 이름 = TYPE2 가 있으면 TYPE2, 없으면 TYPE(묶음 아래 줄은 TYPE 이 빈다)
+        var wants = [].concat(exactType).map(function (x) { return String(x).trim().toLowerCase(); });
+        for (var w = 0; w < wants.length; w++) {
+            for (var i = 0; i < bs.length; i++) {
+                var r = bs[i] || {};
+                var t = String(r.type || '').trim().toLowerCase(), s = String(r.sub || '').trim().toLowerCase();
+                if (s === wants[w] || (!s && t === wants[w]) || (t === wants[w] && s === wants[w])) return String(r.modelA || '').trim();
+            }
         }
         return '';
     };
