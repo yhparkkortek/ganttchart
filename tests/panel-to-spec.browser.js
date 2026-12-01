@@ -1,0 +1,138 @@
+// 🖥→📋 주요자재 PANEL → Customer SPEC 채우기(js/90) 하네스 — 빈 앱(프로젝트 안 연 상태)에서 콘솔에 붙여넣고
+//   await __panelToSpecTest()
+// 진짜 경로: Summary 주요자재 PANEL 입력칸에 값을 넣고 change 이벤트 → 인라인 onchange(다시 그리기) → js/90 → Customer SPEC
+// 가짜는 경계 하나 — 패널 라이브러리 읽기(`loadPanelLibrary`). 저장 함수는 건드리지 않는다(프로젝트가 안 열려 있어야 돈다).
+window.__panelToSpecTest = async function (opts) {
+    opts = opts || {};
+    if (window.currentDriveFileId && !opts.force) throw new Error('프로젝트가 열려 있습니다 — 빈 앱에서 돌리세요(합성 데이터로 tabData 를 바꿉니다).');
+    var out = [], pass = 0, fail = 0;
+    var ok = function (name, cond, info) { if (cond) pass++; else fail++; out.push((cond ? '✅ ' : '❌ ') + name + (cond ? '' : '  ← ' + JSON.stringify(info))); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var saved = { lib: window.loadPanelLibrary, td: window.tabData, unit: window.mcActiveUnit, toast: window.showToast };
+    var toasts = [];
+    window.showToast = function (m, k) { toasts.push(String(m)); };
+    var LIB = { panels: [
+        { model: '301782_MV315QHM-N41', specs: { 'Item Code': '301782', 'Part Name': 'MV315QHM-N41', 'Dot Resolution': '2560x1440',
+            'Viewing Angle (L/R/U/D)': '89/89/89/89', 'Transmissive Contrast Ratio': '3000:1', 'Color Temperature': '6500K',
+            'White Color Coordinates': '(0.313, 0.329)', 'NTSC Ratio': '72%', 'Active Area (HxV)': '697.3 x 392.2',
+            'Pixel Configuration': 'RGB Vertical Stripe', 'Response Time': '-', 'Display Mode': 'VA' } },
+        { model: 'LM270WQ1-SSA1', specs: { 'Part Name': 'LM270WQ1-SSA1', 'Dot Resolution': '1920x1080', 'Viewing Angle (L/R/U/D)': '85/85/85/85',
+            'Transmissive Contrast Ratio': '1000:1', 'White Color Coordinates': '0.300 / 0.320', 'NTSC Ratio': '68%', 'Display Mode': 'IPS' } }
+    ] };
+    window.loadPanelLibrary = async function () { return LIB; };
+    var specRows = function () {
+        return [
+            { type: 'Panel', sub: '', modelA: '', note: '' },
+            { type: 'Native Resolution', sub: '', modelA: '', note: '' },
+            { type: 'Viewing Angle (typ.)', sub: '', modelA: '', note: '' },
+            { type: 'Contrast Ratio', sub: '', modelA: '사람 5000:1', note: '' },
+            { type: 'Color coordinate(x/y)', sub: '', modelA: '-', note: '' },
+            { type: 'Color Gamut', sub: '', modelA: '', note: '' },
+            { type: 'Screen', sub: 'Display Area', modelA: '', note: '' },
+            { type: '', sub: 'Display Mode', modelA: '', note: '' },
+            { type: '', sub: 'Response Time', modelA: '', note: '' }
+        ];
+    };
+    try {
+        window.tabData = {
+            mcUnits: ['MVD', 'TVD'],
+            projectModels: [{ unitId: 'MVD', 고객모델명: 'A', materials: [] }, { unitId: 'TVD', 고객모델명: 'B', materials: [] }],
+            briefSpecByUnit: { MVD: specRows(), TVD: specRows() }
+        };
+        window.mcActiveUnit = 'MVD';
+        window.tabData.briefSpec = window.tabData.briefSpecByUnit.MVD;
+        window.populateTabData();
+        await sleep(50);
+        var td = window.tabData;
+        var val = function (u, lab) {
+            var rows = u === 'MVD' ? td.briefSpec : td.briefSpecByUnit[u];
+            var r = rows.filter(function (x) { return (x.sub || x.type) === lab; })[0];
+            return r ? r.modelA : undefined;
+        };
+        var domVal = function (lab) {
+            var trs = document.querySelectorAll('#briefspec-body tr');
+            for (var i = 0; i < trs.length; i++) {
+                var t = trs[i].querySelector('input[data-field="type"]'), s = trs[i].querySelector('input[data-field="sub"]');
+                var l = (s && s.value) || (t && t.value);
+                if (l === lab) { var m = trs[i].querySelector('input[data-field="modelA"]'); return m ? m.value : null; }
+            }
+            return undefined;
+        };
+        var panelInput = function (mi, field) {
+            var idx = window.MATERIAL_FIXED_CATEGORIES.indexOf('PANEL');
+            return document.querySelector('#sum-materials-rows-a-' + mi + ' input[data-idx="' + idx + '"][data-field="' + field + '"]');
+        };
+        var type = async function (mi, field, v) {
+            var el = panelInput(mi, field);
+            el.value = v;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            await sleep(120);
+        };
+        ok('주요자재 PANEL 입력칸이 그려졌다', !!panelInput(0, 'description'));
+        ok('Customer SPEC 화면에 Panel 줄이 있다', domVal('Panel') !== undefined, domVal('Panel'));
+
+        // ① 모델 #1(지금 보는 MVD) — 코드 + 이름
+        await type(0, 'ktkPn', '301782');
+        await type(0, 'description', 'MV315QHM-N41');
+        ok('① Panel = 패널 이름', val('MVD', 'Panel') === 'MV315QHM-N41', val('MVD', 'Panel'));
+        ok('① Native Resolution ← Dot Resolution', val('MVD', 'Native Resolution') === '2560x1440', val('MVD', 'Native Resolution'));
+        ok('① 화면 칸도 바뀌었다(저장이 화면을 읽는다)', domVal('Native Resolution') === '2560x1440', domVal('Native Resolution'));
+        ok('① 사람이 적은 Contrast Ratio 는 그대로', val('MVD', 'Contrast Ratio') === '사람 5000:1', val('MVD', 'Contrast Ratio'));
+        ok('① "-" 칸은 빈 칸으로 보고 채움 + x / y 모양', val('MVD', 'Color coordinate(x/y)') === '0.313 / 0.329', val('MVD', 'Color coordinate(x/y)'));
+        ok('① Screen ITEM(Display Area) 도 채움', val('MVD', 'Display Area') === '697.3 x 392.2', val('MVD', 'Display Area'));
+        ok('① 라이브러리 값이 "-" 면 안 씀', val('MVD', 'Response Time') === '', val('MVD', 'Response Time'));
+        ok('① 다른 모델(TVD)은 안 건드림', val('TVD', 'Native Resolution') === '', val('TVD', 'Native Resolution'));
+        ok('① 토스트로 알렸다', toasts.some(function (m) { return /채움/.test(m) && /그대로/.test(m); }), toasts);
+
+        // ② collectTabData(자동저장 경로) 뒤에도 남는다
+        window.collectTabData();
+        ok('② 저장 경로를 지나도 값이 남음', window.tabData.briefSpec.filter(function (r) { return r.type === 'Native Resolution'; })[0].modelA === '2560x1440');
+
+        // ③ 사람이 채운 칸 하나를 고친 뒤 패널 교체 → 앱이 채운 칸은 따라가고, 고친 칸은 그대로
+        (function () {
+            var trs = document.querySelectorAll('#briefspec-body tr');
+            for (var i = 0; i < trs.length; i++) {
+                var t = trs[i].querySelector('input[data-field="type"]');
+                if (t && t.value === 'Color Gamut') trs[i].querySelector('input[data-field="modelA"]').value = '사람 75%';
+            }
+        })();
+        await type(0, 'ktkPn', '');
+        await type(0, 'description', 'LM270WQ1-SSA1');
+        ok('③ 앞 패널이 채운 Native Resolution 은 새 패널 값으로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        ok('③ Panel 이름도 따라감', val('MVD', 'Panel') === 'LM270WQ1-SSA1', val('MVD', 'Panel'));
+        ok('③ 사람이 고친 Color Gamut 은 그대로', val('MVD', 'Color Gamut') === '사람 75%', val('MVD', 'Color Gamut'));
+        ok('③ 새 패널에 없는 칸(Display Area)은 앞 값 유지', val('MVD', 'Display Area') === '697.3 x 392.2', val('MVD', 'Display Area'));
+
+        // ④ 모델 #2(TVD, 지금 안 보는 모델) — 그 모델 칸에만
+        window._toggleMaterialsCollapse(1, true);
+        await type(1, 'description', '301782_MV315QHM-N41');
+        ok('④ TVD Native Resolution 채움', val('TVD', 'Native Resolution') === '2560x1440', val('TVD', 'Native Resolution'));
+        ok('④ TVD Panel 은 코드 꼬리표를 뗀 이름', val('TVD', 'Panel') === 'MV315QHM-N41', val('TVD', 'Panel'));
+        ok('④ MVD 는 그대로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        ok('④ 화면(MVD)은 TVD 값으로 안 바뀜', domVal('Native Resolution') === '1920x1080', domVal('Native Resolution'));
+
+        // ⑤ 라이브러리에 없는 패널 — 아무것도 안 바꾸고 알린다
+        toasts.length = 0;
+        await type(0, 'description', 'NOPE-PANEL-999');
+        ok('⑤ 없는 패널이면 값 그대로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        ok('⑤ 없다고 알렸다', toasts.some(function (m) { return /라이브러리/.test(m); }), toasts);
+
+        // ⑥ 끄기 스위치
+        localStorage.setItem('gantt_panel_to_spec_off', '1');
+        await type(0, 'description', 'MV315QHM-N41');
+        ok('⑥ 끄면 안 돈다', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        localStorage.removeItem('gantt_panel_to_spec_off');
+    } catch (e) {
+        fail++; out.push('❌ 예외: ' + (e && e.stack || e));
+    } finally {
+        localStorage.removeItem('gantt_panel_to_spec_off');
+        window.loadPanelLibrary = saved.lib;
+        window.showToast = saved.toast;
+        window.tabData = saved.td || {};
+        window.mcActiveUnit = saved.unit;
+        try { window.populateTabData(); } catch (e) { /* 원상 복구 실패는 무시 */ }
+    }
+    var summary = pass + '/' + (pass + fail);
+    console.log(out.join('\n') + '\n' + summary);
+    return { summary: summary, out: out };
+};
