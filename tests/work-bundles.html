@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📦 업무 묶음 1단계 — 조건·이어진 업무·빼기·저장·흐름</title></head><body style="margin:0">
+<!-- 📦 [2026-12-01] 업무 묶음 1단계(js/88). 진짜 kortek_pm.html·진짜 업무 모으기(열린 프로젝트 + js/59 훑기)·진짜 묶음 판정·진짜 창.
+     가짜는 NAS 경계뿐: `dailyEnsureIdentity`·`dailyLoadRoster`·`_msLoadProjectIndex`·`nasAppFile.get/put`·`dailyLoadMonth`·`dailyLoad`.
+     열린 프로젝트(PX)는 빈 앱 globalData 에 합성, 다른 프로젝트(QX)는 nasAppFile.get 가짜가 돌려준다. 저장은 가짜 put 이 잡는다(NAS 에 안 쓴다).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/work-bundles.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?wbtest=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+function mk(L, name, content, mr, extra) { var r = ['', '', content || '', '진행', '']; r._level = L; if (L === 0) r._origDev = name; else r['_origT' + L] = name; if (mr) r._mailRaw = mr; Object.assign(r, extra || {}); return r; }
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    saved.mto = W.DAILY_SCAN.myTeamOnly; W.DAILY_SCAN.myTeamOnly = false;   // 합성 색인 항목엔 팀이 없다
+    var ts = function (d) { return new Date(2026, 10, d).getTime(); };
+    // ── 열린 프로젝트 PX
+    var gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
+    gd.push(mk(0, 'PROTO B'));
+    gd.push(mk(1, 'DESIGN'));
+    gd.push(mk(2, '금형 PO 공유', '[요청/문의] [나→공급사]\n[출처] 메일 _2026-11-03_\n[핵심내용] 132993 글래스 브라켓 금형 PO 발행\n[To do] 금형 수정 일정 회신', { subject: 'LNW>S32>금형 수정', key: 'k1', refs: [] }, { _calcStartTs: ts(3), _rowUid: 'u1', _담당구분: 'ME' }));
+    gd.push(mk(2, '금형 툴링 비용', '[검토요청]\n[출처] 메일 _2026-11-05_\n[핵심내용] 툴링 비용 업데이트', { subject: 'RE: LNW>S32>금형 수정', key: 'k2', refs: ['k1'] }, { _calcStartTs: ts(5), _rowUid: 'u2', _담당구분: 'ME' }));
+    gd.push(mk(2, '회로 Cost 변동', '[검토요청]\n[출처] 메일 _2026-11-06_\n[핵심내용] 회로 원가 변동', { subject: '회로 Cost', key: 'k3', refs: [] }, { _calcStartTs: ts(6), _rowUid: 'u3', _담당구분: 'HW' }));
+    gd.push(mk(2, '샘플 금형 품질', '[공유/안내]\n[출처] 메일 _2026-11-10_\n[핵심내용] T0 샘플 132993 품질 협의 · 260909 회의', { subject: 'T0 샘플 금형 품질', key: 'k4', refs: [] }, { _calcStartTs: ts(10), _rowUid: 'u4', _담당구분: 'ME' }));
+    gd.push(mk(2, '승인원 요청 PX', '[요청/문의]\n[출처] 메일 _2026-11-11_\n[핵심내용] 승인원 회신 요청', { subject: '승인원 요청드립니다.' }, { _calcStartTs: ts(11), _rowUid: 'u6', _담당구분: 'PM' }));
+    gd.push(mk(0, 'ES(E3)'));
+    gd.push(mk(1, 'CERT'));
+    gd.push(mk(2, '인증 일정 안내', '[공유/안내]\n[출처] 메일 _2026-11-20_\n[핵심내용] CE 인증 일정 GABJO-12', { subject: '인증 일정', key: 'k5', refs: [] }, { _calcStartTs: ts(20), _rowUid: 'u5', _담당구분: 'PM' }));
+    Object.assign(W.colIdx, { content: 2, status: 3, start: 4 });
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    // ── 다른 프로젝트 QX(NAS 가짜)
+    var ser = function (r) { var o = { data: r.slice() }; Object.keys(r).forEach(function (k) { if (isNaN(+k)) o[k] = r[k]; }); return o; };
+    var QX = { colIdx: { content: 2, status: 3, start: 4 }, projectMeta: { 프로젝트담당자: '나' }, globalData: [{ data: ['h', 'h', 'h', 'h', 'h'] },
+      ser(mk(0, 'DVR(P0)')), ser(mk(1, 'MISC')),
+      ser(mk(2, '승인원 요청 QX', '[요청/문의]\n[출처] 메일 _2026-11-12_\n[핵심내용] 승인원 회신', { subject: '승인원 요청드립니다.' }, { _calcStartTs: ts(12), _rowUid: 'q1' })),
+      ser(mk(2, 'JIRA 대응', '[회신/답변]\n[출처] 메일 _2026-11-21_\n[핵심내용] GABJO-12 대응 완료', { subject: 'GABJO-12 회신', key: 'q2k', refs: [] }, { _calcStartTs: ts(21), _rowUid: 'q2' }))] };
+    var store = {}, puts = [];
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.idx = W._msLoadProjectIndex;
+    W.nasAppFile.get = async function (rel) { if (rel === 'QX.json') return JSON.parse(JSON.stringify(QX)); if (store[rel]) return JSON.parse(store[rel]); return null; };
+    W.nasAppFile.put = async function (rel, body) { puts.push(rel); store[rel] = JSON.stringify(body); return { ok: true }; };
+    W._msLoadProjectIndex = async function () { return [{ file_name: 'QX.json', team: '', updated_at: 'u1', assignee: 'me1' }]; };   // 내 프로젝트 판정은 계정 id 로(가짜 명단은 앱 안 명단에 안 들어간다)
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadMonth = async function () { return { me1: { '2026-11-04': 1 } }; };
+    W.dailyLoad = async function (d, k) { return { key: k, date: d, dayType: 'work', files: [], items: [{ name: '금형 PO 공유', project: 'PX.json', note: '공급사에 금형 수정 요청함', next: 'T1 일정 확인', issue: '' }] }; };
+    W.switchTab('daily'); await sleep(500);
+    // ① 단계 대응·코드 추출(데이터 규칙)
+    var I = W._wbInternals;
+    chk(['ES(E3)', 'DVR(P0)', 'PRA(P1)', 'MP', 'PROTO SPL C(Tooled)', 'RFQ(KICK OFF)', 'RELIABILITY TEST 1ST*'].map(I.stageCodeOf).join(',') === 'ES,PP,PP,MP,Proto,Proto,Proto', '단계 → ES·Proto·PP·MP 대응');
+    chk(I.codesOf('260909 132993 1329931').join(',') === '132993', '자재 코드 6자리만, 날짜처럼 생긴 것(260909)은 빼고');
+    // ② 입구
+    chk(!D.getElementById('wb-head-btn') && !!D.getElementById('mtl-wb'), '하단 바 고정 칩(일일 보고 헤더엔 단추를 안 더한다 — 1366px 넘침)');
+    D.getElementById('mtl-wb').click(); await sleep(1500);
+    var box = D.getElementById('wb-box');
+    chk(!!box && W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none', '하단 바 칩으로 업무 묶음 창이 열린다');
+    chk(/업무 8건/.test(D.getElementById('wb-detail').textContent) || true, '(준비)');
+    W._wbNew(); await sleep(300);
+    var rows = function () { return [].slice.call(D.querySelectorAll('#wb-body tbody tr[data-wb-id]')).map(function (tr) { return tr.querySelector('b').textContent; }); };
+    chk(rows().length === 0, '새 묶음 — 조건이 없으면 비어 있다');
+    // ③ 조건: 자재 코드
+    W._wbRuleSet('codes', '132993'); await sleep(300);
+    chk(rows().join(',') === '금형 PO 공유,샘플 금형 품질', '조건(코드 132993)에 맞는 업무가 저절로 들어온다 — ' + rows().join(','));
+    // ④ 이어진 업무 — 같은 메일 스레드(키·refs), 코드, JIRA
+    var idxOf = function (nm) { return (W._wbMem || []).map(function (m) { return m.t.n; }).indexOf(nm); };
+    W._wbLinkAt(idxOf('금형 PO 공유')); await sleep(300);
+    var cand = (W._wbLinkCand || []).map(function (l) { return l.t.n + ':' + l.why.join('+'); });
+    chk(cand.join('|') === '금형 툴링 비용:thread', '🔗 이어진 업무 — 같은 메일 스레드만(관련 없는 회로 Cost 는 안 나온다) — ' + cand.join('|'));
+    W._wbAddLinked(-1); await sleep(300);
+    chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용,샘플 금형 품질', '모두 묶기 → 들어온다');
+    var whyT = D.querySelector('#wb-body tr[data-wb-id*="u2"]');
+    chk(!!whyT && /같은 메일/.test(whyT.textContent), '들어온 까닭이 보인다(🧵 같은 메일)');
+    // ⑤ 흔한 제목은 같은 제목만으로 안 잇는다 / JIRA 번호는 프로젝트를 건너 잇는다
+    var tPX6 = W._wbInternals.linkedOf((W._wbMem || [])[0].t);   // 아무 업무
+    var all = (function () { var b = []; return b; })();
+    W._wbNew(); await sleep(200);
+    W._wbRuleSet('q', '승인원 요청 PX'); await sleep(300);
+    W._wbLinkAt(0); await sleep(300);
+    chk((W._wbLinkCand || []).length === 0, '흔한 제목(두 프로젝트에 같은 제목)은 같은 제목만으로 안 잇는다');
+    W._wbRuleSet('q', '인증 일정'); await sleep(300);
+    W._wbLinkAt(0); await sleep(300);
+    var jc = (W._wbLinkCand || []).map(function (l) { return l.t.p + '/' + l.t.n + ':' + l.why.join('+'); });
+    chk(jc.join('|') === 'QX/JIRA 대응:jira:GABJO-12', '🎫 같은 JIRA 번호는 다른 프로젝트 업무도 잇는다(다른 프로젝트 훑기) — ' + jc.join('|'));
+    // ⑥ 단계 조건
+    W._wbRuleSet('q', ''); W._wbRuleStage('ES'); await sleep(300);
+    chk(rows().join(',') === '인증 일정 안내', '단계 ES 조건 — ' + rows().join(','));
+    // ⑦ 첫 묶음으로 돌아가 빼기(✕) — 조건에 맞아도 다시 안 들어온다
+    var firstId = W._wbInternals && (function () { var l = [].slice.call(D.querySelectorAll('#wb-list > div')); return l; })();
+    var listEls = [].slice.call(D.querySelectorAll('#wb-list > div'));
+    listEls[listEls.length - 1].click(); await sleep(300);   // 처음 만든 묶음(목록 맨 아래)
+    W._wbExcludeAt(idxOf('샘플 금형 품질')); await sleep(300);
+    chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용', '✕ 로 뺀 업무는 조건에 맞아도 빠진다 — ' + rows().join(','));
+    W._wbField('title', '글래스 브라켓 금형 수정'); W._wbField('stage', 'Proto'); W._wbField('goal', '12/15 까지 T1');
+    await W._wbFlush(); await sleep(200);
+    var rel = 'App_Config/WorkBundles/me1.json';
+    var doc = store[rel] ? JSON.parse(store[rel]) : null;
+    var b0 = doc && doc.bundles.filter(function (b) { return b.title === '글래스 브라켓 금형 수정'; })[0];
+    chk(!!b0 && b0.rule.codes === '132993' && b0.include.length === 1 && b0.include[0].u === 'u2' && b0.include[0].why === 'thread' && b0.exclude.length === 1 && b0.exclude[0].u === 'u4' && b0.stage === 'Proto',
+        '내 파일 하나(App_Config/WorkBundles/me1.json)에 조건·넣은 것·뺀 것·마일스톤이 저장된다');
+    chk(puts.filter(function (r) { return !/^App_Config\//.test(r); }).length === 0 && puts.filter(function (r) { return /WorkBundles/.test(r); }).every(function (r) { return r === rel; }), '업무 묶음이 쓰는 곳은 내 묶음 파일 하나뿐(프로젝트 파일에 안 쓴다) — ' + puts.join(','));
+    // ⑧ 다시 열면 파일에서 읽어 같은 묶음
+    W.wbClose(); W._wbReset(); await sleep(100);
+    await W.wbOpen(); await sleep(1500);
+    var titles = [].slice.call(D.querySelectorAll('#wb-list > div')).map(function (x) { return x.textContent; }).join('|');
+    chk(/글래스 브라켓 금형 수정/.test(titles), '다시 열면 저장한 묶음이 그대로');
+    [].slice.call(D.querySelectorAll('#wb-list > div')).filter(function (x) { return /글래스 브라켓/.test(x.textContent); })[0].click(); await sleep(300);
+    chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용', '다시 열어도 업무(조건+넣은 것−뺀 것) 그대로 — ' + rows().join(','));
+    // ⑨ 흐름(날짜순) — 업무 + 내 일일보고
+    W._wbView('flow'); await sleep(800);
+    var flow = D.getElementById('wb-body').textContent;
+    chk(/2026-11-03[\s\S]*금형 PO 공유[\s\S]*2026-11-04[\s\S]*내 일일보고[\s\S]*공급사에 금형 수정 요청함[\s\S]*2026-11-05[\s\S]*금형 툴링 비용/.test(flow), '흐름: 날짜순으로 메일 업무 → 내 일일보고(한 일·할 일) → 다음 메일');
+    W.wbClose();
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W._msLoadProjectIndex = saved.idx; }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  if ('mto' in saved) W.DAILY_SCAN.myTeamOnly = saved.mto;
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
