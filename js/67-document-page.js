@@ -971,6 +971,33 @@
         d.labelItems.push({ size: '', code: '', position: '', note: '' });
         _markDirty(); window._docRender();
     };
+    // 🧩 [2026-12-01] 라벨 행 ↑↓＋− (NO 칸 팝업) — 찾기 결과는 자리(행 번호)로 저장돼 있어 순서가 바뀌면 비운다
+    var _labelFindClear = function (formId) {
+        if (!window._docLabelFindResult) return;
+        Object.keys(window._docLabelFindResult).forEach(function (k) {
+            if (k.indexOf(formId + '|') === 0) delete window._docLabelFindResult[k];
+        });
+    };
+    var _labelRowOps = function (formId, i) {
+        return function () {
+            var list = _docData(formId).labelItems || [];
+            if (!list[i]) return {};
+            var key = function (j) { return 'l:' + formId + ':' + j; };
+            var swap = function (j) {
+                var t = list[i]; list[i] = list[j]; list[j] = t;
+                _labelFindClear(formId); _markDirty(); window._docRender(); return key(j);
+            };
+            return {
+                up: i > 0 ? function () { return swap(i - 1); } : null,
+                down: i < list.length - 1 ? function () { return swap(i + 1); } : null,
+                add: function () {
+                    list.splice(i + 1, 0, { size: '', code: '', position: '', note: '' });
+                    _labelFindClear(formId); _markDirty(); window._docRender(); return key(i + 1);
+                },
+                del: function () { window._docLabelItemDel(formId, i); return null; }
+            };
+        };
+    };
     window._docLabelItemDel = function (formId, idx) {
         var list = _docData(formId).labelItems || [], it = list[idx];
         if (!it) return;
@@ -5400,16 +5427,35 @@
               + ' style="color:var(--ui-accent, #00707d);">↺ ' + _esc(_t('앱 값으로', 'reset')) + '</a>'
             : (src ? (/없음|empty|not in/.test(src) ? '⚠️ ' : '📘 ') + _esc(src) : '&nbsp;');
     };
-    // ── ➕ 행 추가 공통 모양 (라벨 목록과 같은 것) — NO 칸 = [✕ 상자][번호], 표 아래 '＋ 추가' 링크 ──
-    //   ✕ 는 인쇄 때 사라지고 번호는 남는다(doc-noprint 는 버튼에만).
-    var _rowNoHtml = function (n, delOnclick, delTitle) {
-        return '<td style="text-align:center; vertical-align:middle; font-weight:bold;">'
-            + '<span style="display:inline-flex; align-items:center; justify-content:center; gap:4px;">'
-            + (delOnclick ? '<a href="#" class="doc-noprint" onclick="' + delOnclick + ';return false;" title="' + _esc(delTitle || '') + '"'
-              + ' style="display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px;'
-              + ' border:1px solid #b1432f; border-radius:3px; color:#b1432f; text-decoration:none;'
-              + ' font-weight:bold; font-size:10px; line-height:1; flex-shrink:0;">✕</a>' : '')
-            + '<span>' + _esc(String(n)) + '</span></span></td>';
+    // ── ➕ 행 추가·삭제·이동 공통 모양 — [2026-12-01 사용자 요청 "첨부 UI 계승 · 다음부터 같은 UI 로 통일"]
+    //   NO 칸을 누르면 ↑↓＋− 팝업(js/22h `_rowOpsOpen`, Customer SPEC·M.C No. 칸 메뉴와 같은 모양).
+    //   동작은 `_rowOpsReg[열쇠]` = 누른 그 순간의 데이터로 {up,down,add,del} 을 만드는 함수(없는 동작은 흐리게).
+    //   각 동작은 다시 그린 뒤 **다시 고를 행의 열쇠**를 돌려주면 팝업이 따라가고, 없으면 닫힌다.
+    //   표 아래 '＋ 추가' 링크는 **행이 하나도 없을 때만**(누를 NO 칸이 없으니).
+    var _rowOpsReg = {};
+    var _rowNoHtml = function (n, opsKey) {
+        if (!opsKey) return '<td style="text-align:center; vertical-align:middle; font-weight:bold;">' + _esc(String(n)) + '</td>';
+        return '<td data-rowops="' + _esc(opsKey) + '" onclick="window._docRowOpsClick(this)"'
+            + ' title="' + _esc(_t('눌러서 행 이동·추가·삭제', 'Click to move / add / delete row')) + '"'
+            + ' style="text-align:center; vertical-align:middle; font-weight:bold; cursor:pointer; user-select:none;">' + _esc(String(n)) + '</td>';
+    };
+    var _rowOpsFor = function (key) {
+        var f = _rowOpsReg[key];
+        if (typeof f !== 'function') return null;
+        var o = f() || {}, wrap = {};
+        ['up', 'down', 'add', 'del'].forEach(function (n) {
+            if (!o[n]) return;
+            wrap[n] = function () {
+                var nk = o[n]();
+                return nk ? document.querySelector('[data-rowops="' + String(nk).replace(/"/g, '') + '"]') : null;
+            };
+        });
+        wrap.refresh = function (el) { return _rowOpsFor(el.getAttribute('data-rowops')); };
+        return wrap;
+    };
+    window._docRowOpsClick = function (td) {
+        if (!td || !window._rowOpsOpen) return;
+        window._rowOpsOpen(td, _rowOpsFor(td.getAttribute('data-rowops')));
     };
     var _rowAddHtml = function (colspan, onclick, label) {
         return '<tr class="doc-noprint"><td colspan="' + colspan + '" style="border:none; padding:6px 0 0;">'
@@ -5436,9 +5482,18 @@
         revs.forEach(function (rv, i) {
             var f = window._docRevisionFields(id, rv) || {};
             var on = rv === cur;
+            // 리비전 순서는 번호(R1·R2…)라 이동은 없다 — ＋ = 다음 리비전, − = 이 리비전(마지막 하나는 못 지움)
+            var rk = 'r:' + id + ':' + rv;
+            _rowOpsReg[rk] = (function (rv0) {
+                return function () {
+                    return {
+                        add: function () { window._docRevAdd(id); return null; },
+                        del: window._docRevisions(id).length > 1 ? function () { window._docRevDelete(id, rv0); return null; } : null
+                    };
+                };
+            })(rv);
             h += '<tr' + (on ? ' class="doc-hist-now"' : '') + '>'
-               + _rowNoHtml(i + 1, revs.length > 1 ? "window._docRevDelete('" + _esc(id) + "','" + rv + "')" : '',
-                            _t(rv + ' 리비전 삭제', 'Delete ' + rv))
+               + _rowNoHtml(i + 1, rk)
                + '<td style="text-align:center;"><a href="#" onclick="window._docSetRevision(\'' + _esc(id) + '\',\'' + rv + '\');return false;"'
                + ' title="' + _esc(_t('이 리비전으로 넘기기', 'Switch to this revision')) + '"'
                + ' style="font-weight:' + (on ? 'bold' : 'normal') + '; text-decoration:' + (on ? 'none' : 'underline dotted') + ';">'
@@ -5461,7 +5516,6 @@
             });
             h += '</tr>';
         });
-        h += _rowAddHtml(2 + cols.length, "window._docRevAdd('" + _esc(id) + "')", _t('리비전 추가', 'Add revision'));
         return h;
     };
     // 리비전 이력 칸 쓰기 — 지금 보는 리비전이 아니어도 그 줄의 리비전에 적는다(빈 값은 지운다)
@@ -5768,8 +5822,9 @@
         var xid = s.addRows.id, list = _xrowsList(form.id, xid, false), base = _xrowsBaseNo(s), d = _docData(form.id);
         var h = '';
         list.forEach(function (rid, i) {
-            h += '<tr>' + _rowNoHtml(base + i + 1, "window._docXrowDel('" + _esc(form.id) + "','" + xid + "','" + rid + "')",
-                                     _t('이 줄 빼기', 'Remove row'));
+            var xk = 'x:' + form.id + ':' + xid + ':' + rid;
+            _rowOpsReg[xk] = _xrowOps(form.id, xid, rid);
+            h += '<tr>' + _rowNoHtml(base + i + 1, xk);
             for (var ci = 1; ci < s.columns.length; ci++) {
                 var k = 'x|' + xid + '|' + rid + '|' + ci;
                 var v = d.fields[k] == null ? '' : d.fields[k];
@@ -5777,7 +5832,25 @@
             }
             h += '</tr>';
         });
-        return h + _rowAddHtml(s.columns.length, "window._docXrowAdd('" + _esc(form.id) + "','" + xid + "')", _t(s.addRows.label || '행 추가', 'Add row'));
+        return h + (list.length ? '' : _rowAddHtml(s.columns.length, "window._docXrowAdd('" + _esc(form.id) + "','" + xid + "')", _t(s.addRows.label || '행 추가', 'Add row')));
+    };
+    // 사람이 더한 줄의 ↑↓＋− — 줄 열쇠(rid)는 그대로라 칸 값이 따라 움직인다
+    var _xrowOps = function (formId, xid, rid) {
+        return function () {
+            var list = _xrowsList(formId, xid, false), i = list.indexOf(rid);
+            if (i < 0) return {};
+            var key = function (r) { return 'x:' + formId + ':' + xid + ':' + r; };
+            var swap = function (j) { var t = list[i]; list[i] = list[j]; list[j] = t; _markDirty(); window._docRender(); return key(rid); };
+            return {
+                up: i > 0 ? function () { return swap(i - 1); } : null,
+                down: i < list.length - 1 ? function () { return swap(i + 1); } : null,
+                add: function () {
+                    var nr = 'r' + Date.now().toString(36);
+                    list.splice(i + 1, 0, nr); _markDirty(); window._docRender(); return key(nr);
+                },
+                del: function () { window._docXrowDel(formId, xid, rid); return null; }
+            };
+        };
     };
     window._docXrowAdd = function (formId, xid) {
         var list = _xrowsList(formId, xid, true);
@@ -6845,15 +6918,11 @@
                     //    위아래 쌓기 대신 가로로 [✕ 박스] [번호] 로, ✕ 는 테두리 있는 작은 박스로.
                     // ⚠️ NO 숫자는 인쇄에도 남아야 하니 `<td>` 자체엔 doc-noprint 를 안 주고,
                     //    ✕ 버튼에만 준다(인쇄 땐 버튼만 사라지고 번호는 그대로).
+                    // 🧩 [2026-12-01] ✕ 상자 → NO 칸 ↑↓＋− 팝업(앱 공용 모양, `_rowNoHtml`)
+                    var lk = 'l:' + form.id + ':' + i;
+                    _rowOpsReg[lk] = _labelRowOps(form.id, i);
                     h += '<tr>'
-                       + '<td style="text-align:center; vertical-align:middle; font-weight:bold;">'
-                       + '<span style="display:inline-flex; align-items:center; justify-content:center; gap:4px;">'
-                       + '<a href="#" class="doc-noprint" onclick="window._docLabelItemDel(\'' + _esc(form.id) + '\',' + i
-                       + ');return false;" title="' + _esc(_t('이 라벨 빼기', 'remove')) + '"'
-                       + ' style="display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px;'
-                       + ' border:1px solid #b1432f; border-radius:3px; color:#b1432f; text-decoration:none;'
-                       + ' font-weight:bold; font-size:10px; line-height:1; flex-shrink:0;">✕</a>'
-                       + '<span>' + (i + 1) + '</span></span></td>'
+                       + _rowNoHtml(i + 1, lk)
                        + '<td class="doc-noprint" style="text-align:center; vertical-align:middle; padding:5px;">' + artCell + '</td>'
                        // 📋 [2026-11-13, 사용자 요청] "라벨 규격은 자동으로 내역이 적용되는 구조이니
                        //    돋보기는 필요 없을것 같은데 사용자 작성란은 아래로 이동 배치해줘" — 코드로
@@ -6910,9 +6979,9 @@
                     }
                 });
                 h += '</table><div class="doc-noprint" style="margin-top:6px; display:flex; align-items:center; gap:14px;">'
-                   + '<a href="#" onclick="window._docLabelItemAdd(\'' + _esc(form.id) + '\');return false;"'
+                   + (litems.length ? '' : '<a href="#" onclick="window._docLabelItemAdd(\'' + _esc(form.id) + '\');return false;"'
                    + ' style="color:var(--ui-accent, #00707d); font-size:11.5px; font-weight:bold;">＋ ' + _esc(_t('라벨 추가', 'Add label'))
-                   + '</a>'
+                   + '</a>')
                    // 📐 [2026-11-13, 사용자 요청] 썸네일을 끌어서 늘일 때 비율을 지킬지 — 모달의 체크와
                    //    같은 전역 값을 공유한다(둘 다 같은 `_docLabelAspectLock` 을 본다).
                    + '<label style="font-size:11px; color:#495057; cursor:pointer; font-weight:normal;">'

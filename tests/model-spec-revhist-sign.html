@@ -64,9 +64,17 @@ f.onload = async function () {
     var inp = revRows()[0]; inp.value = '최초 등록'; inp.dispatchEvent(new W.Event('input', { bubbles: true }));
     chk((W._docRevisionFields('model-spec', 'R1') || {})['변경 내용'] === '최초 등록', '② R1 줄 변경 내용 → R1 리비전에 저장');
     // ③ ＋ 리비전 추가 = 헤더 리비전 추가와 같은 것
-    var addA = [].slice.call(body.querySelectorAll('a')).filter(function (a) { return /리비전 추가/.test(a.textContent); })[0];
-    chk(!!addA, '③ ＋ 리비전 추가 링크가 있다');
-    addA && addA.click(); await sleep(400);
+    // 🧩 행 추가·삭제·이동 = NO 칸 ↑↓＋− 팝업(앱 공용 모양) — 리비전은 이동 없음
+    var pop = function () { return D.getElementById('row-ops-popup'); };
+    var popOn = function () { return !!pop() && pop().style.display === 'block'; };
+    var opOn = function (k) { var b = pop() && pop().querySelector('[data-op="' + k + '"]'); return !!b && b.style.pointerEvents !== 'none'; };
+    var opClick = function (k) { pop().querySelector('[data-op="' + k + '"]').click(); };
+    var r1No = body.querySelector('[data-rowops="r:model-spec:R1"]');
+    chk(!!r1No && !/리비전 추가/.test(body.textContent), '③ 리비전 줄 NO 칸이 팝업 입구, ＋ 리비전 추가 링크는 없다');
+    r1No && r1No.click(); await sleep(100);
+    chk(popOn() && !opOn('up') && !opOn('down') && opOn('add') && !opOn('del') && r1No.closest('tr').classList.contains('bm-selected'),
+        '③ 팝업: 이동 흐림·＋ 켜짐·− 흐림(하나뿐)·행 노랑');
+    opClick('add'); await sleep(400);
     body = D.getElementById('doc-page-body');
     chk(revRows().length === 2 && W._docRevisions('model-spec').join() === 'R1,R2', '③ 추가 후 R1·R2 두 줄 (헤더 리비전과 같은 목록)');
     chk(W._docActiveRevision('model-spec') === 'R2', '③ 새 리비전으로 넘어갔다');
@@ -101,11 +109,28 @@ f.onload = async function () {
     var elecSec = W.DOC_FORMS.filter(function (x) { return x.id === 'model-spec'; })[0].sections.filter(function (s) { return s.addRows; })[0];
     var xv = W._docXrowsValues('model-spec', elecSec);
     chk(xv.length === 1 && xv[0][0] === '6' && xv[0][1] === 'Inrush Current', '⑥ 내보내기 값에도 새 줄');
-    var xdel = xnoCell && xnoCell.querySelector('a');
-    W.confirm = function () { return true; };
-    xdel && xdel.click(); await sleep(300);
+    chk(!/항목 추가/.test(body.textContent), '⑥ 줄이 생기면 ＋ 항목 추가 링크는 숨는다(NO 칸 팝업으로)');
+    xnoCell.click(); await sleep(100);
+    chk(popOn() && !opOn('up') && !opOn('down') && opOn('add') && opOn('del'), '⑥ 한 줄뿐 → 이동 흐림, ＋·− 켜짐');
+    opClick('add'); await sleep(300);
     body = D.getElementById('doc-page-body');
-    chk(body.querySelectorAll('input[data-doc-key^="x|elec|"]').length === 0 && W._docXrowsValues('model-spec', elecSec).length === 0, '⑥ ✕ → 줄과 값이 같이 빠진다');
+    xin = [].slice.call(body.querySelectorAll('input[data-doc-key^="x|elec|"]'));
+    chk(xin.length === 6 && popOn() && opOn('up') && !opOn('down'), '⑥ ＋ → 아래에 새 줄, 팝업이 새 줄로 따라가 ↑만 켜짐');
+    xin[3].value = 'Power'; xin[3].dispatchEvent(new W.Event('input', { bubbles: true }));
+    opClick('up'); await sleep(300);
+    xv = W._docXrowsValues('model-spec', elecSec);
+    chk(xv.length === 2 && xv[0][1] === 'Power' && xv[1][1] === 'Inrush Current' && xv[0][0] === '6' && popOn() && !opOn('up') && opOn('down'),
+        '⑥ ↑ → 순서 바뀜(값 따라감·번호 6,7), 팝업 따라감');
+    W.confirm = function () { return true; };
+    opClick('del'); await sleep(300);
+    xv = W._docXrowsValues('model-spec', elecSec);
+    chk(xv.length === 1 && xv[0][1] === 'Inrush Current' && !popOn(), '⑥ − → 그 줄만 빠지고 팝업 닫힘');
+    body = D.getElementById('doc-page-body');
+    var lastNo = body.querySelector('[data-rowops^="x:model-spec:elec:"]');
+    lastNo.click(); await sleep(100); opClick('del'); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    chk(body.querySelectorAll('input[data-doc-key^="x|elec|"]').length === 0 && W._docXrowsValues('model-spec', elecSec).length === 0
+        && /항목 추가/.test(body.textContent), '⑥ 마지막 줄까지 빼면 값도 빠지고 ＋ 항목 추가 링크가 돌아온다');
     W.confirm = function () { return false; };
 
     // ⑦ → 예시 채우기(js/87)
@@ -138,9 +163,9 @@ f.onload = async function () {
     chk(!!(W._docSignImages('model-spec').apv1), '⑧ 엑셀로 보낼 서명(apv1)');
     // ⑨ 그룹웨어에서 서명 모으기 → NAS 에 합쳐 저장
     await W._docSignHarvest(); await sleep(200);
-    var last = puts[puts.length - 1];
+    var sp = puts.filter(function (x) { return x.rel === W.DOC_SIGN_STORE; }), last = sp[sp.length - 1];   // 다른 파일 쓰기(앱 자동 저장 등)는 빼고 본다
     chk(signerCalls === 1 && !!last && last.rel === W.DOC_SIGN_STORE && last.body.people['4'] && last.body.people['1'] && last.body.scanned.length === 2,
-        '⑨ 모으기 → 새 사람(이영희) 추가 + 기존 3명 유지 + 훑은 문서 기록');
+        '⑨ 모으기 → 새 사람(이영희) 추가 + 기존 3명 유지 + 훑은 문서 기록 (calls=' + signerCalls + ' puts=' + puts.map(function (x) { return x.rel; }).join(',') + ' people=' + (last ? Object.keys(last.body.people).join(',') : '-') + ' scanned=' + (last ? last.body.scanned.length : '-') + ')');
     var nm2 = q('input[data-doc-key="apv2|성명"]');
     nm2.value = '이영희'; nm2.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
     chk(!!body.querySelector('[data-sign-of="apv2|성명"] img'), '⑨ 새로 모은 사람도 바로 서명');
@@ -186,6 +211,28 @@ f.onload = async function () {
     n3 = body.querySelector('input[data-doc-key="apv3|성명"]');
     var s3b = body.querySelector('[data-sign-of="apv3|성명"] img');
     chk(n3.value === '김철수 개발1팀' && !!s3b && /개발1팀/.test(s3b.title), '⑪ 마우스로 고르기 → "' + n3.value + '" + 서명');
+    // ⑫ 라벨사양서 라벨 목록도 같은 NO 칸 ↑↓＋− 팝업
+    W._docPick('label-spec'); await sleep(500);
+    body = D.getElementById('doc-page-body');
+    chk(/라벨 추가/.test(body.textContent), '⑫ 라벨이 없으면 ＋ 라벨 추가 링크');
+    W._docLabelItemAdd('label-spec'); await sleep(200);
+    body = D.getElementById('doc-page-body');
+    var lc = function (i) { return body.querySelector('input[data-doc-litem="' + i + '|code"]'); };
+    lc(0).value = '111111'; lc(0).dispatchEvent(new W.Event('input', { bubbles: true }));
+    chk(!/라벨 추가/.test(body.textContent) && !body.querySelector('a[title="이 라벨 빼기"]'), '⑫ 줄이 생기면 링크·✕ 상자 없음');
+    body.querySelector('[data-rowops="l:label-spec:0"]').click(); await sleep(100);
+    opClick('add'); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    lc(1).value = '222222'; lc(1).dispatchEvent(new W.Event('input', { bubbles: true }));
+    opClick('up'); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    var li = function () { return [lc(0) && lc(0).value, lc(1) && lc(1).value].join(','); };
+    chk(li() === '222222,111111' && popOn() && !opOn('up'), '⑫ ＋ 뒤 ↑ → 순서 ' + li() + ', 팝업 따라감');
+    W.confirm = function () { return true; };
+    opClick('del'); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    chk(!lc(1) && lc(0) && lc(0).value === '111111' && !popOn(), '⑫ − → 그 라벨만 빠짐');
+    W.confirm = function () { return false; };
   } catch (e) { fail++; out.push('FAIL 예외: ' + (e && e.stack || e)); }
   if (prevMode === null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', prevMode);
   out.unshift(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' PASS'));

@@ -930,3 +930,87 @@ window.mcNormalizeAfterLoad = function() {
     setTimeout(window.mcCheckNeedsNaming, 300);
 };
 
+
+// =========================================================
+// 🧩 [2026-12-01 사용자 요청 "행 추가 삭제 이동은 첨부 UI 계승 — 다음부터 같은 UI 로 통일"]
+//    데이터로 다시 그리는 표(Document 페이지 등)용 ↑↓＋− 팝업 — 위 bmOpenPopup(Customer SPEC·M.C·주소록 No. 칸)과
+//    **같은 모양·같은 클래스**(bm-row-popup / bm-pop-btn). bm 쪽은 DOM 행을 직접 옮기지만, 이쪽은 동작을 함수로 받는다.
+//    _rowOpsOpen(No.칸, { up, down, add, del }) — 각 함수는 동작 뒤 **다시 고를 칸**(요소)을 돌려주면 팝업이 따라가고,
+//    없으면 닫힌다. 없는 동작(null)은 흐리게·눌러지지 않게. 새 표의 행 추가·삭제·이동은 이것을 쓴다(✕ 상자·추가 링크 대신).
+// =========================================================
+(function () {
+    var _ops = null, _anchor = null;
+    var _mark = function (el, on) {
+        var tr = el && el.closest && el.closest('tr');
+        if (tr) tr.classList.toggle('bm-selected', !!on);
+    };
+    var _place = function (popup, el) {
+        var r = el.getBoundingClientRect();
+        popup.style.display = 'block';
+        var w = popup.offsetWidth, h = popup.offsetHeight;
+        var top = r.top + window.scrollY, left = r.right + window.scrollX + 5;
+        if (left + w > window.innerWidth) left = r.left + window.scrollX - w - 5;
+        if (top + h > window.innerHeight + window.scrollY) top = r.bottom + window.scrollY - h;
+        popup.style.top = top + 'px'; popup.style.left = left + 'px';
+    };
+    var _paint = function (popup) {
+        ['up', 'down', 'add', 'del'].forEach(function (k) {
+            var b = popup.querySelector('[data-op="' + k + '"]');
+            var on = !!(_ops && _ops[k]);
+            b.style.opacity = on ? '' : '0.35';
+            b.style.cursor = on ? 'pointer' : 'default';
+            b.style.pointerEvents = on ? '' : 'none';
+        });
+    };
+    window._rowOpsClose = function () {
+        var p = document.getElementById('row-ops-popup');
+        if (p) p.style.display = 'none';
+        _mark(_anchor, false);
+        _ops = null; _anchor = null;
+    };
+    window._rowOpsOpen = function (el, ops) {
+        if (!el) return;
+        var popup = document.getElementById('row-ops-popup');
+        if (!popup) {
+            popup = document.createElement('div');
+            popup.id = 'row-ops-popup';
+            popup.className = 'bm-row-popup doc-noprint';
+            popup.innerHTML =
+                '<div style="display:grid; grid-template-columns:repeat(2,33px); grid-template-rows:repeat(2,33px); gap:4px; align-items:center; justify-items:center;">'
+                + '<span data-op="up" class="bm-pop-btn" title="위로 이동"><i class="ti ti-chevron-up"></i></span>'
+                + '<span data-op="down" class="bm-pop-btn" title="아래로 이동"><i class="ti ti-chevron-down"></i></span>'
+                + '<span data-op="add" class="bm-pop-btn bm-pop-add" title="행 추가(아래에)"><i class="ti ti-plus"></i></span>'
+                + '<span data-op="del" class="bm-pop-btn bm-pop-del bm-pop-danger" title="행 삭제"><i class="ti ti-minus"></i></span>'
+                + '</div>';
+            document.body.appendChild(popup);
+            if (typeof _makeFloatingPopupDraggable === 'function') _makeFloatingPopupDraggable(popup);
+            popup.addEventListener('click', function (e) {
+                var b = e.target.closest('[data-op]');
+                if (!b || !_ops || !_ops[b.getAttribute('data-op')]) return;
+                var fn = _ops[b.getAttribute('data-op')], ops = _ops;
+                _mark(_anchor, false);
+                var next = null;
+                try { next = fn(); } catch (err) { console.error('[rowOps]', err); }
+                if (next && next.nodeType === 1 && ops === _ops) {
+                    _anchor = next; _mark(next, true);
+                    if (typeof ops.refresh === 'function') { var o2 = ops.refresh(next); if (o2) _ops = o2; }   // 맨 위·맨 아래가 바뀌면 버튼도
+                    _paint(popup); _place(popup, next);
+                }
+                else if (ops === _ops) window._rowOpsClose();
+            });
+            document.addEventListener('click', function (e) {
+                if (!_ops) return;
+                if (popup.contains(e.target) || (_anchor && _anchor.contains && _anchor.contains(e.target))) return;
+                if (e.target.closest && e.target.closest('[data-rowops]')) return;
+                window._rowOpsClose();
+            });
+        }
+        // 같은 칸을 다시 누르면 닫기(bm 팝업과 같은 동작)
+        if (_anchor === el && popup.style.display === 'block') { window._rowOpsClose(); return; }
+        _mark(_anchor, false);
+        _ops = ops || {}; _anchor = el;
+        _mark(el, true);
+        _paint(popup);
+        _place(popup, el);
+    };
+})();
