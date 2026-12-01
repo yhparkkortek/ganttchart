@@ -160,6 +160,44 @@ f.onload = async function () {
     chk(!brokenBtns(h).length && !over(h) && !grpWrap(h), '쓰기 창만 닫아도(엑셀 출력 창은 남음) 헤더가 맞다');
     W.dailyToggleExport(); await sleep(800);
     chk(W.getComputedStyle(xm).display === 'none' && h.className === before && !bad(h), '엑셀 출력 창을 닫으면(버튼 토글) 헤더가 창 열기 전 모습으로 — ' + h.className);
+    // ⑨ 📦 업무 묶음 창(js/88) — 페이지 모달이 아니라 하단 바 칩으로 여는 창. 여백 맞춤 + 창별 최소 폭(920px)이라 페이지가 더 많이 비킨다.
+    //    가짜는 NAS 경계뿐(읽기는 빈 묶음, 쓰기는 잡기만) — 실제 NAS 에 안 쓴다.
+    var wbWrites = 0, origNas = W.nasAppFile;
+    W.nasAppFile = Object.assign({}, origNas, {
+      get: async function () { return { bundles: [] }; },
+      put: async function () { wbWrites++; return { ok: true }; },
+      list: async function () { return []; }
+    });
+    W._msLoadProjectIndex = async function () { return { projects: [] }; };
+    W.dailyLoadMonth = async function () { return []; };
+    if (W._wbReset) W._wbReset();
+    var bRect0 = Math.round(h.getBoundingClientRect().width);
+    await W.wbOpen(); await sleep(1500);
+    var wbox = D.getElementById('wb-box');
+    chk(wbox && wbox.dataset.fitDocked === '1', '(준비) 업무 묶음 창이 오른쪽에 붙어 열림 — 창 ' + (wbox ? Math.round(wbox.getBoundingClientRect().width) : 0) + 'px · 페이지 헤더 폭 ' + bRect0 + ' → ' + Math.round(h.getBoundingClientRect().width) + 'px');
+    var wb = brokenBtns(h);
+    chk(!wb.length && !over(h) && !grpWrap(h), '업무 묶음 창이 붙어도 일일 보고 헤더가 안 깨진다' + (wb.length ? ' — 깨짐: ' + wb.join(' / ') : over(h) ? ' — 넘침' : grpWrap(h) ? ' — 날짜 묶음 흩어짐' : ''));
+    var hb5 = [].slice.call(h.querySelectorAll('button')).filter(function (b) { return b.getClientRects().length && !b.closest('.row-action-popup'); });
+    chk(hb5.every(function (b) { return b.getBoundingClientRect().right <= wbox.getBoundingClientRect().left + 1; }), '헤더 단추가 업무 묶음 창 밑으로 숨지 않는다');
+    out.push('…   업무 묶음 창: 단계 ' + (h.classList.contains('hfit-2') ? '2(두 줄)' : h.classList.contains('hfit-1') ? '1(아이콘만)' : '0') + ' · 헤더 높이 ' + Math.round(h.getBoundingClientRect().height) + 'px');
+    // 하단 바 칩 창이라 탭을 옮겨도 떠 있다 — 다른 페이지 헤더도 맞는지
+    var tabs2 = ['psummary', 'calendar', 'alarm', 'projectlist'];
+    for (var k = 0; k < tabs2.length; k++) {
+      W.switchTab(tabs2[k]); await sleep(700);
+      var h2 = hdr(tabs2[k]);
+      if (!h2 || !h2.getClientRects().length) { out.push('…   ' + tabs2[k] + ' 헤더 없음(건너뜀)'); continue; }
+      var shown = W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none';
+      chk(shown && !bad(h2), '업무 묶음 창을 연 채 ' + tabs2[k] + ' 로 옮겨도 헤더가 안 깨진다 — 헤더 폭 ' + Math.round(h2.getBoundingClientRect().width) + 'px · ' + h2.className.replace('concept-header-box', '').trim() + (bad(h2) ? ' / ' + bad(h2) : ''));
+    }
+    W.switchTab('daily'); await sleep(500);
+    await W.dailyOpenModal(); await sleep(1200);
+    chk(!brokenBtns(h).length && !over(h) && !grpWrap(h), '업무 묶음 + 쓰기 창을 같이 열어도 헤더가 안 깨진다');
+    W.dailyCloseModal(); await sleep(600);
+    chk(!brokenBtns(h).length && !over(h) && !grpWrap(h), '쓰기 창만 닫아도(업무 묶음 창은 남음) 헤더가 맞다');
+    W.wbClose(); await sleep(800);
+    chk(W.getComputedStyle(D.getElementById('wb-modal')).display === 'none' && h.className === before && !bad(h), '업무 묶음 창을 닫으면 헤더가 창 열기 전 모습으로 — ' + h.className);
+    chk(wbWrites === 0, '(안전) 시험 중 업무 묶음 저장 0회');
+    W.nasAppFile = origNas;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
   out.push(pass + '/' + (pass + fail));
