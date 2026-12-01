@@ -9714,12 +9714,20 @@ def _xlsx_place_photos(ws, area, blobs, XLImage):
         for r in range(r1, r2 + 1):
             if (ws.row_dimensions[r].height or 15) < each_pt:
                 ws.row_dimensions[r].height = each_pt
+    # ⚠️ column_dimensions[x] / row_dimensions[r] 는 **없으면 새로 만든다**(열은 너비 13짜리) — 읽기만 해도
+    #    양식 열 너비가 바뀌어 표가 넓어졌다(2026-12-01 서명 칸 R~V). 그래서 있는 것만 훑어 읽는다.
     def col_px(c):
-        from openpyxl.utils import get_column_letter
-        w = ws.column_dimensions[get_column_letter(c)].width
-        return int((w if w else 8.43) * 7 + 5)
+        w = None
+        for d in ws.column_dimensions.values():
+            lo, hi = (d.min or 0), (d.max or 0)
+            if lo <= c <= hi and d.width:
+                w = d.width
+        if not w:
+            w = ws.sheet_format.defaultColWidth or 8.43
+        return int(w * 7 + 5)
     def row_px(r):
-        h = ws.row_dimensions[r].height
+        d = ws.row_dimensions.get(r) if hasattr(ws.row_dimensions, 'get') else None
+        h = d.height if d is not None else None
         return int(round((h if h else (ws.sheet_format.defaultRowHeight or 15)) * 4 / 3))
     cws = [col_px(c) for c in range(c1, c2 + 1)]
     rhs = [row_px(r) for r in range(r1, r2 + 1)]
