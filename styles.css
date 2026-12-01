@@ -2232,6 +2232,11 @@ tr.alarm-on > td:first-child { border-left: 3px solid #2c5f8a !important; }
         body.printing-tab-briefspec #tab-print-area td.bm-no { color: #868e96 !important; text-align: center !important; }
         body.printing-tab-briefspec #tab-print-area thead th:first-child { width: 32px !important; padding: 3px 2px !important; }
         body.printing-tab-briefspec #tab-print-area td.bm-no { padding: 3px 2px !important; }
+        /* 🦓 [2026-12-01 사용자 요청] 줄무늬 — 문서 모양이라 테마색 대신 옅은 회색(흑백 인쇄에서도 보이는 정도) */
+        body.printing-tab-briefspec #tab-print-area tbody tr.mc-zebra-b > td {
+            background: #f1f3f5 !important;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        }
         /* 입력칸 대신 찍는 값(js/04f bs-print-val) — 긴 값은 칸 안에서 줄을 바꾼다 */
         body.printing-tab-briefspec #tab-print-area .bs-print-val {
             white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
