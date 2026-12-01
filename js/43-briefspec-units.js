@@ -270,7 +270,20 @@
     //     ⚠️ 자리를 다시 옮기려면 이 **한 줄**만 고친다(옛 프로젝트도 다음에 열 때 따라온다).
     window.BS_EXTRA_ITEMS = window.BS_EXTRA_ITEMS || [
         { type: 'F/W Version', sub: '', before: ['Power estimation', 'Power'] },
-        { type: 'EDID Check Sum', sub: '', before: ['Power estimation', 'Power'] }
+        { type: 'EDID Check Sum', sub: '', before: ['Power estimation', 'Power'] },
+        // 🔗 [2026-12-01 사용자 요청 "흩어진 정보는 통일 — 고객사양을 가져다 쓰고, 고객사양에 없는 SPEC 은 양쪽 보완"]
+        //    모델명세서 3. ELECTRIC SPEC 의 ESD·Leakage Current·Hi-Pot Test 는 참조 엑셀에 없었다 →
+        //    Certification **바로 뒤에 한 묶음**(TYPE 은 첫 줄에만 — Power estimation 묶음과 같은 모양).
+        //    값 칸 열쇠(ITEM)가 곧 모델명세서가 찾는 이름이다(js/67 `_SPEC_ALIAS`).
+        { type: 'ESD / Safety', sub: 'ESD (Air)', before: ['Viewing Angle'] },
+        { type: '', sub: 'ESD (Contact)', before: ['Viewing Angle'] },
+        { type: '', sub: 'Leakage Current', before: ['Viewing Angle'] },
+        { type: '', sub: 'Hi-Pot Test', before: ['Viewing Angle'] },
+        //    4. OPTICAL SPECIFICATION 의 OSD 기본값도 참조 엑셀에 없었다 → Certification 앞(광학 항목 끝)에 한 묶음.
+        { type: 'OSD Default', sub: 'OSD Brightness', before: ['Certification'] },
+        { type: '', sub: 'OSD Contrast', before: ['Certification'] },
+        { type: '', sub: 'OSD Color Temp', before: ['Certification'] },
+        { type: '', sub: 'OSD R/G/B Setting', before: ['Certification'] }
     ];
 
     /**

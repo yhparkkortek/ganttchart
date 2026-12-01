@@ -196,6 +196,33 @@ f.onload = async function () {
     var nmTd = body.querySelector('input[data-doc-key="apv1|성명"]').closest('td'), sgTd = body.querySelector('[data-sign-of="apv1|성명"]');
     chk(Math.abs(nmTd.getBoundingClientRect().width - sgTd.getBoundingClientRect().width) <= 1,
         '⑬ 승인란 성명·서명 같은 폭 (' + Math.round(nmTd.getBoundingClientRect().width) + '/' + Math.round(sgTd.getBoundingClientRect().width) + 'px)');
+    // ⑭ 고객사양 ↔ 모델명세서 통일 — 고객사양에 없던 ESD·Leakage·Hi-Pot·OSD 를 보태고, 모델명세서가 그 값을 읽는다
+    var bs = [{ type: 'Input voltage', sub: '', modelA: 'DC 24V / 2A', note: '' },
+              { type: 'Uniformity(%)', sub: '', modelA: '80', note: '' },
+              { type: 'Certification', sub: '', modelA: 'CE, UL, FCC', note: '' },
+              { type: 'Viewing Angle (typ.)', sub: '', modelA: '178/178', note: '' },
+              { type: 'Contrast Ratio', sub: '', modelA: '1000:1', note: '' }];
+    W._bsPlaceExtraItems(bs);
+    var lab = bs.map(function (r) { return r.sub || r.type; });
+    var iU = lab.indexOf('Uniformity(%)'), iC = lab.indexOf('Certification'), iV = lab.indexOf('Viewing Angle (typ.)');
+    chk(lab.slice(iU + 1, iC).join() === 'OSD Brightness,OSD Contrast,OSD Color Temp,OSD R/G/B Setting'
+        && lab.slice(iC + 1, iV).join() === 'ESD (Air),ESD (Contact),Leakage Current,Hi-Pot Test'
+        && bs[iC + 1].type === 'ESD / Safety' && bs[iC + 2].type === '', '⑭ 고객사양에 ESD·Leakage·Hi-Pot 묶음(Certification 뒤)·OSD 묶음(앞): ' + lab.join(' | '));
+    W._bsPlaceExtraItems(bs);
+    chk(bs.map(function (r) { return r.sub || r.type; }).join() === lab.join(), '⑭ 다시 불러도 그대로(멱등)');
+    bs[iC + 1].modelA = '±15kV'; bs[iC + 3].modelA = '0.25mA'; bs[iU + 1].modelA = '80';
+    W.tabData.briefSpec = bs; W.tabData.briefSpecByUnit = { '': bs };
+    W._docPick('model-spec'); await sleep(400); W._docRender(); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    var kv = function (k) { var e = body.querySelector('input[data-doc-key="' + k + '"]'); return e ? e.value : '(없음)'; };
+    chk(kv('elecPower') === 'DC 24V / 2A' && kv('elecCert') === 'CE, UL, FCC' && kv('elecEsdAir') === '±15kV' && kv('elecLeakage') === '0.25mA',
+        '⑭ ELECTRIC = 고객사양 값 (' + [kv('elecPower'), kv('elecCert'), kv('elecEsdAir'), kv('elecLeakage')].join(' / ') + ')');
+    chk(kv('OSD Brightness') === '80' && kv('Contrast Ratio') === '1000:1' && kv('Viewing Angle') === '178/178',
+        '⑭ OPTICAL = 고객사양 값 (OSD ' + kv('OSD Brightness') + ' · ' + kv('Contrast Ratio') + ' · ' + kv('Viewing Angle') + ')');
+    var esdSrc = body.querySelector('input[data-doc-key="elecEsdAir"]').closest('td').querySelector('.doc-src');
+    chk(!!esdSrc && /Customer SPEC/.test(esdSrc.getAttribute('data-doc-src') || esdSrc.textContent), '⑭ 출처 = Customer SPEC');
+    var mf = W._docModelSpecFields('model-spec');
+    chk(mf.elecEsdAir === '±15kV' && mf.elecLeakage === '0.25mA' && mf.elecCert === 'CE, UL, FCC' && mf.osdBrightness === '80', '⑭ 엑셀로도 같은 값');
     // ⑪ 동명이인 자동완성 — 치면 목록, ↓·Enter 로 고르면 부서까지 들어가 그 사람 서명
     var ac = function () { return D.getElementById('doc-sign-ac'); };
     var acOpen = function () { return !!ac() && ac().style.display === 'block'; };

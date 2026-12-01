@@ -375,21 +375,21 @@
                     addRows: { id: 'elec', label: '항목 추가' },
                     rows: [
                         { cells: [{ fixed: '1' }, { fixed: 'POWER RATING' },
-                                  { key: 'elecPower', hint: '예: DC 24V / 2A' },
+                                  { key: 'elecPower', from: 'specVolt', hint: '예: DC 24V / 2A' },
                                   { key: 'elecPowerNote', hint: '예: Monitor (1EA)' }] },
                         { cells: [{ fixed: '' }, { fixed: 'POWER RATING2' }, { key: 'elecPower2' }, { key: 'elecPower2Note' }] },
                         { cells: [{ fixed: '' }, { fixed: 'POWER RATING3' }, { key: 'elecPower3' }, { key: 'elecPower3Note' }] },
                         { cells: [{ fixed: '2' }, { fixed: 'CERTIFICATION' },
-                                  { key: 'elecCert', hint: '예: CE, CB, UL, FCC, RoHS II, SABS' },
+                                  { key: 'elecCert', from: 'specCert', hint: '예: CE, CB, UL, FCC, RoHS II, SABS' },
                                   { key: 'elecCertNote', hint: '예: CB safety(EN62368-1), CE EMC(EN55032/24/35)' }] },
                         { cells: [{ fixed: '3' }, { fixed: 'ESD (Air)' },
-                                  { key: 'elecEsdAir', hint: '예: ±20kV No Effect / ±27kV Recoverable' },
+                                  { key: 'elecEsdAir', from: 'specEsdAir', hint: '예: ±20kV No Effect / ±27kV Recoverable' },
                                   { key: 'elecEsdAirNote' }] },
                         { cells: [{ fixed: '' }, { fixed: 'ESD (Contact)' },
-                                  { key: 'elecEsdContact', hint: '예: ±8kV No Effect / ±10kV Recoverable' },
+                                  { key: 'elecEsdContact', from: 'specEsdContact', hint: '예: ±8kV No Effect / ±10kV Recoverable' },
                                   { key: 'elecEsdContactNote' }] },
-                        { cells: [{ fixed: '4' }, { fixed: 'Leakage Current' }, { key: 'elecLeakage' }, { key: 'elecLeakageNote' }] },
-                        { cells: [{ fixed: '5' }, { fixed: 'Hi-Pot Test' }, { key: 'elecHipot' }, { key: 'elecHipotNote' }] }
+                        { cells: [{ fixed: '4' }, { fixed: 'Leakage Current' }, { key: 'elecLeakage', from: 'specLeakage' }, { key: 'elecLeakageNote' }] },
+                        { cells: [{ fixed: '5' }, { fixed: 'Hi-Pot Test' }, { key: 'elecHipot', from: 'specHipot' }, { key: 'elecHipotNote' }] }
                     ]
                 },
                 {
@@ -403,10 +403,13 @@
                         { key: 'Luminance (min~max)', from: 'specLv' },
                         { key: 'Uniformity(%)', from: 'specUniformity' },
                         { key: 'Color Gamut(NTSC)', from: 'specGamut' },
-                        { key: 'OSD Brightness', hint: '예: 75' },
-                        { key: 'OSD Contrast', hint: '예: 50' },
-                        { key: 'OSD Color Temp', hint: '예: 6500K' },
-                        { key: 'OSD R/G/B Setting', hint: '예: 128 / 128 / 128' }
+                        // 🔗 [2026-12-01] 고객사양에 있던 항목을 모델명세서에도(양쪽 보완) — 원본 엑셀 양식엔 칸이 없어 화면·DATA 엑셀에만
+                        { key: 'Contrast Ratio', from: 'specContrast' },
+                        { key: 'Viewing Angle', from: 'specViewAngle' },
+                        { key: 'OSD Brightness', from: 'specOsdBright', hint: '예: 75' },
+                        { key: 'OSD Contrast', from: 'specOsdContrast', hint: '예: 50' },
+                        { key: 'OSD Color Temp', from: 'specOsdTemp', hint: '예: 6500K' },
+                        { key: 'OSD R/G/B Setting', from: 'specOsdRgb', hint: '예: 128 / 128 / 128' }
                     ]
                 },
                 // 🖥 이미 있는 "지원 해상도" 선택(js/69)을 그대로 쓴다 — 137줄 카탈로그를
@@ -581,7 +584,20 @@
         // 📘 [2026-11-19] 모델명세서(js/67 'model-spec') Optical Spec 가 쓴다 — js/55
         //    `PL_CHECK_SPEC_FIELDS` 가 실측해 둔 이름과 같다('Uniformity(%)'/'Color Gamut').
         specUniformity: { names: ['Uniformity(%)', 'Uniformity'] },
-        specGamut:      { names: ['Color Gamut', 'Color Gamut(NTSC)', 'Color Gamut(%/NTSC)'] }
+        specGamut:      { names: ['Color Gamut', 'Color Gamut(NTSC)', 'Color Gamut(%/NTSC)'] },
+        // 🔗 [2026-12-01 사용자 요청 "흩어진 정보는 통일 — 고객사양을 가져다 쓰자"] 모델명세서 ELECTRIC·OPTICAL·CERTIFICATION 이
+        //    Customer SPEC 을 읽는다. ESD·Leakage·Hi-Pot·OSD 는 참조 엑셀에 없어서 js/43 `BS_EXTRA_ITEMS` 로 보탰다(같은 이름).
+        specCert:       { names: ['Certification', '인증'] },
+        specEsdAir:     { names: ['ESD (Air)', 'ESD Air', 'ESD(Air)'] },
+        specEsdContact: { names: ['ESD (Contact)', 'ESD Contact', 'ESD(Contact)'] },
+        specLeakage:    { names: ['Leakage Current', 'Leakage'] },
+        specHipot:      { names: ['Hi-Pot Test', 'Hi-Pot', 'Hipot', 'HiPot Test'] },
+        specContrast:   { names: ['Contrast Ratio', 'Contrast'] },
+        specViewAngle:  { names: ['Viewing Angle (typ.)', 'Viewing Angle'] },
+        specOsdBright:  { names: ['OSD Brightness'] },
+        specOsdContrast:{ names: ['OSD Contrast'] },
+        specOsdTemp:    { names: ['OSD Color Temp'] },
+        specOsdRgb:     { names: ['OSD R/G/B Setting', 'OSD RGB Setting'] }
     };
     var _norm = function (s) { return String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase(); };
     var _SRC_WHERE = { meta: 'Summary ▸ 프로젝트 정보', overview: 'Summary ▸ 프로젝트 개요' };
@@ -8389,11 +8405,17 @@
             mdProductCode: pn, mdReportDate: reportDate,
             mdBuyer: val('BUYER NAME', 'meta.고객사'), mdDrafterHwFw: val('DRAFTER (HW/FW)', 'members:프로젝트담당자/FW담당자/기구담당자'),
             mdDesign: val('DESIGN', 'meta.기구담당자'), mdNote: val('NOTE'),
-            elecPower: val('elecPower'), elecPowerNote: val('elecPowerNote'), elecCert: val('elecCert'),
+            elecPower: val('elecPower', 'specVolt'), elecPowerNote: val('elecPowerNote'), elecCert: val('elecCert', 'specCert'),
+            // 🔗 [2026-12-01] 나머지 전기 칸도 원본 양식 자리에(비면 양식 글 그대로)
+            elecPower2: val('elecPower2'), elecPower2Note: val('elecPower2Note'), elecPower3: val('elecPower3'), elecPower3Note: val('elecPower3Note'),
+            elecEsdAir: val('elecEsdAir', 'specEsdAir'), elecEsdContact: val('elecEsdContact', 'specEsdContact'),
+            elecLeakage: val('elecLeakage', 'specLeakage'), elecLeakageNote: val('elecLeakageNote'),
+            elecHipot: val('elecHipot', 'specHipot'), elecHipotNote: val('elecHipotNote'),
             optX: val('White x', 'specX'), optY: val('White y', 'specY'),
             optTemp: val('Color Temp(K)', 'specTemp'), optLv: val('Luminance (min~max)', 'specLv'),
             optUniformity: val('Uniformity(%)', 'specUniformity'), optGamut: val('Color Gamut(NTSC)', 'specGamut'),
-            osdBrightness: val('OSD Brightness'), osdContrast: val('OSD Contrast'), osdColorTemp: val('OSD Color Temp'),
+            osdBrightness: val('OSD Brightness', 'specOsdBright'), osdContrast: val('OSD Contrast', 'specOsdContrast'),
+            osdColorTemp: val('OSD Color Temp', 'specOsdTemp'), osdRgb: val('OSD R/G/B Setting', 'specOsdRgb'),
             swAdDate1: val('swAdDate1'), swAdFile1: val('swAdFile1', 'specFw'),
             swTspDate1: val('swTspDate1'), swTspFile1: val('swTspFile1'),
             edidAnalogSum: val('edidAnalogSum', 'edid:RGB:sum'), edidAnalogFile: val('edidAnalogFile', 'edid:RGB:file'), edidAnalogNote: val('edidAnalogNote', 'edid:RGB:note'),

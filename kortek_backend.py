@@ -9666,9 +9666,13 @@ _MODEL_SPEC_CELLS = {
     'mdProductCode': 'G104', 'mdReportDate': 'W104',
     'mdBuyer': 'G105', 'mdDrafterHwFw': 'AB105', 'mdDesign': 'AB106', 'mdNote': 'G107',
     'elecPower': 'J142', 'elecPowerNote': 'AB142',
+    # 🔗 [2026-12-01] 전기 나머지(값이 올 때만 쓴다 — ESD 칸은 비면 양식의 표준 글이 남는다)
+    'elecPower2': 'J143', 'elecPower2Note': 'AB143', 'elecPower3': 'J144', 'elecPower3Note': 'AB144',
+    'elecEsdAir': 'M147', 'elecEsdContact': 'M148',
+    'elecLeakage': 'J149', 'elecLeakageNote': 'AB149', 'elecHipot': 'J150', 'elecHipotNote': 'AB150',
     'optX': 'V155', 'optY': 'V156', 'optTemp': 'V157', 'optLv': 'V158',
     'optUniformity': 'V159', 'optGamut': 'V160',
-    'osdBrightness': 'P161', 'osdContrast': 'P162', 'osdColorTemp': 'P163',
+    'osdBrightness': 'P161', 'osdContrast': 'P162', 'osdColorTemp': 'P163', 'osdRgb': 'P164',
     'swAdDate1': 'H169', 'swAdFile1': 'M169',
     'swTspDate1': 'H175', 'swTspFile1': 'M175',
     # EDID — 줄: Analog 182 · DVI 185 · DP 188 / 열: M Check sum · R FILE · W NOTE (원본 양식 병합 칸의 왼쪽 위)
