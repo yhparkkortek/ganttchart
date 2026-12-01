@@ -695,6 +695,8 @@
             + '#briefspec-body .bs-std-dot:hover { box-shadow:0 0 0 3px rgba(47,158,68,.25); }'
             + '#briefspec-body .bs-std-dot.bs-extra-dot { background:#1c7ed6; border-color:#1c7ed6; }'
             + '#briefspec-body .bs-std-dot.bs-extra-dot:hover { box-shadow:0 0 0 3px rgba(28,126,214,.25); }'
+            + '#briefspec-body .bs-std-dot.bs-own-dot { background:#868e96; border-color:#868e96; }'
+            + '#briefspec-body .bs-std-dot.bs-own-dot:hover { box-shadow:0 0 0 3px rgba(134,142,150,.25); }'
             + '#briefspec-body tr[data-fold="1"] .bs-std-dot { background:#fff; border-color:#adb5bd; }';
         document.head.appendChild(css);
 
@@ -707,7 +709,10 @@
                 var si = tr.querySelector('input[data-field="sub"]');
                 var td = ti.closest('td');
                 var tv = ti.value, sv = si ? si.value : '';
-                var kind = window._bsIsStandardRow(tv, sv) ? 'std' : (window._bsIsExtraRow(tv, sv) ? 'extra' : '');
+                // ⚪ [2026-12-01 사용자 결정 "회색 점 달기"] 표준·보탬 목록에 없는 줄(프로젝트가 만든 줄)은 회색 점 — 우클릭 숨김을 뺀 뒤
+                //    그 줄만 숨길 길이 없었다. 이름이 하나도 없는 줄은 점 없음.
+                var kind = window._bsIsStandardRow(tv, sv) ? 'std' : (window._bsIsExtraRow(tv, sv) ? 'extra'
+                    : ((String(tv || '').trim() || String(sv || '').trim()) ? 'own' : ''));
                 var dot = td.querySelector('.bs-std-dot');
                 if (!kind) { if (dot) dot.remove(); td.classList.remove('bs-std-td'); return; }
                 td.classList.add('bs-std-td');
@@ -717,7 +722,9 @@
                     td.insertBefore(dot, td.firstChild);
                 }
                 dot.classList.toggle('bs-extra-dot', kind === 'extra');
-                var what = kind === 'std' ? _t('표준 항목(참조 엑셀)', 'Standard item') : _t('보탬 항목(앱이 더한 줄)', 'Added item');
+                dot.classList.toggle('bs-own-dot', kind === 'own');
+                var what = kind === 'std' ? _t('표준 항목(참조 엑셀)', 'Standard item')
+                    : kind === 'extra' ? _t('보탬 항목(앱이 더한 줄)', 'Added item') : _t('이 프로젝트가 만든 줄', 'Project row');
                 dot.title = tr.getAttribute('data-fold') === '1'
                     ? what + _t(' — 접으면 숨김 중. 누르면 다시 보입니다', ' — hidden when collapsed. Click to show')
                     : what + _t(' — 누르면 접을 때 숨깁니다', ' — click to hide when collapsed');
