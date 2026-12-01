@@ -9798,6 +9798,21 @@ def doc_model_spec_xlsx():
                 ws[addr] = v
         for addr, text in _MODEL_SPEC_LABELS.items():
             ws[addr] = text        # 값만 바꾼다 — 칸 서식(글꼴·테두리·병합)은 openpyxl 이 그대로 둔다
+        # 👥 [2026-12-01 사용자 요청 "DRAFTER (PM/FW/ME) … 표 줄여줘"] 화면처럼 DRAFTER 한 칸에 세 사람 — 양식의
+        #    HW/FW·DESIGN 두 줄(W105/W106, AB105/AB106)을 두 줄 높이 한 칸으로 합친다(한 줄 칸엔 세 이름이 잘렸다).
+        try:
+            from openpyxl.styles import Alignment
+            for rng in ('W105:AA105', 'W106:AA106', 'AB105:AF105', 'AB106:AF106'):
+                if rng in [str(m) for m in ws.merged_cells.ranges]:
+                    ws.unmerge_cells(rng)
+            ws['W106'] = None
+            ws['AB106'] = None
+            ws.merge_cells('W105:AA106')
+            ws.merge_cells('AB105:AF106')
+            ws['W105'].alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+            ws['AB105'].alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        except Exception as e:
+            app.logger.warning('model-spec DRAFTER 칸 합치기 실패: %s', e)
         rev_rows = fields.get('revRows')
         if not isinstance(rev_rows, list):
             rev_rows = [{'date': fields.get('revDate'), 'page': fields.get('revPage'), 'desc': fields.get('revDesc'),
