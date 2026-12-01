@@ -2103,13 +2103,14 @@ tr.alarm-on > td:first-child { border-left: 3px solid #2c5f8a !important; }
             margin: 10mm !important;
         }
 
-        /* 🎯 [Brief SPEC 탭 전용] A4 가로 + 1페이지 축소 */
+        /* 🎯 [Brief SPEC 탭 전용] 📄 [2026-12-01 사용자 요청] A4 세로 · 여백 15mm — Document 페이지 인쇄와 같은 종이.
+           한 장 축소는 그만두고 여러 장에 잇는다(js/04f fitOnePage 에서 뺐다). */
         body.printing-tab-briefspec {
-            page: briefspecLandscapePage !important;
+            page: briefspecPortraitPage !important;
         }
-        @page briefspecLandscapePage {
-            size: A4 landscape !important;
-            margin: 10mm !important;
+        @page briefspecPortraitPage {
+            size: A4 portrait !important;
+            margin: 15mm !important;
         }
         /* 💡 [버그 수정] "펼치기" 상태는 숨겨져 있던 빈 행까지 전부 나오면서 전체 높이가 커져서,
            1페이지 축소 배율(printTabSection의 zoom 계산)이 극단적으로 작아지거나 실측 오차로
@@ -2139,14 +2140,10 @@ tr.alarm-on > td:first-child { border-left: 3px solid #2c5f8a !important; }
         }
         /* 📌 제브라 줄무늬(한 줄씩 흰색/연회색)는 화면용 선택자(#tab-briefspec/#tab-mctable)라 인쇄 사본엔
            안 먹히므로 인쇄 전용으로 재선언 — 위 투명화 규칙 뒤에 와야 줄무늬 색이 제대로 덮어씀 */
-        body.printing-tab-briefspec #tab-print-area tbody tr.mc-zebra-a,
-        body.printing-tab-briefspec #tab-print-area tbody tr.mc-zebra-a input.u-input,
         body.printing-tab-mctable #tab-print-area tbody tr.mc-zebra-a,
         body.printing-tab-mctable #tab-print-area tbody tr.mc-zebra-a input.u-input {
             background-color: #ffffff !important;
         }
-        body.printing-tab-briefspec #tab-print-area tbody tr.mc-zebra-b,
-        body.printing-tab-briefspec #tab-print-area tbody tr.mc-zebra-b input.u-input,
         body.printing-tab-mctable #tab-print-area tbody tr.mc-zebra-b,
         body.printing-tab-mctable #tab-print-area tbody tr.mc-zebra-b input.u-input {
             background-color: #efefef !important;
@@ -2197,19 +2194,44 @@ tr.alarm-on > td:first-child { border-left: 3px solid #2c5f8a !important; }
         /* 표/행 단위 쪽나눔 방지 (M.C Table은 표 전체가 아니라 행 단위만 — 여러 페이지로 이어져야 하므로) */
         body.printing-tab-summary #tab-print-area table,
         body.printing-tab-summary #tab-print-area tr,
-        body.printing-tab-briefspec #tab-print-area table,
         body.printing-tab-briefspec #tab-print-area tr,
         body.printing-tab-mctable #tab-print-area tr {
             page-break-inside: avoid !important;
             break-inside: avoid !important;
         }
-        /* 📄 [2026-12-01] Customer SPEC 이 한 장에 읽을 크기로 안 들어가면 여러 장에 잇는다(js/04f bsMulti) —
-           표 통째 쪽나눔 방지를 풀고, 머리글은 장마다 반복한다. 행 단위 방지는 그대로. */
-        body.printing-tab-briefspec.printing-bs-multipage #tab-print-area table {
-            page-break-inside: auto !important;
-            break-inside: auto !important;
+        /* 📄 [2026-12-01] Customer SPEC 인쇄 = Document 페이지 모양(종이 안은 검정·회색, 테마색·줄무늬 없음).
+           표는 여러 장에 이어지고 머리글은 장마다 반복한다. 제목·정보 줄은 js/04f 가 사본 맨 위에 넣는다(.bs-print-head). */
+        body.printing-tab-briefspec #tab-print-area .concept-section {
+            border: none !important; border-radius: 0 !important; box-shadow: none !important;
+            background: #fff !important; padding: 0 !important; margin: 0 !important;
+        }
+        body.printing-tab-briefspec #tab-print-area .bs-print-head { margin: 0 0 14px; color: #212529; }
+        body.printing-tab-briefspec #tab-print-area .bs-print-title {
+            font-size: 20px; font-weight: bold; text-align: center; letter-spacing: 3px;
+            padding: 0 0 10px; border-bottom: 2px solid #212529; margin-bottom: 8px;
+        }
+        body.printing-tab-briefspec #tab-print-area .bs-print-info {
+            display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; font-size: 10.5px; color: #495057;
+        }
+        body.printing-tab-briefspec #tab-print-area .bs-print-info b { color: #212529; margin-right: 3px; }
+        body.printing-tab-briefspec #tab-print-area table {
+            width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important;
+            border: 1px solid #868e96 !important; border-radius: 0 !important; font-size: 10.5px !important;
+            page-break-inside: auto !important; break-inside: auto !important;
         }
         body.printing-tab-briefspec #tab-print-area thead { display: table-header-group !important; }
+        body.printing-tab-briefspec #tab-print-area th,
+        body.printing-tab-briefspec #tab-print-area td {
+            border: 1px solid #adb5bd !important; color: #212529 !important;
+            background: #fff !important; padding: 3px 6px !important; line-height: 1.35 !important;
+        }
+        body.printing-tab-briefspec #tab-print-area th {
+            background: #f1f3f5 !important; color: #343a40 !important; font-weight: bold !important;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        }
+        body.printing-tab-briefspec #tab-print-area td.bm-no { color: #868e96 !important; text-align: center !important; }
+        body.printing-tab-briefspec #tab-print-area thead th:first-child { width: 32px !important; padding: 3px 2px !important; }
+        body.printing-tab-briefspec #tab-print-area td.bm-no { padding: 3px 2px !important; }
         /* 입력칸 대신 찍는 값(js/04f bs-print-val) — 긴 값은 칸 안에서 줄을 바꾼다 */
         body.printing-tab-briefspec #tab-print-area .bs-print-val {
             white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;

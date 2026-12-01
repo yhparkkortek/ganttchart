@@ -417,7 +417,8 @@
         // 💡 [버그 수정] Weekly Report는 원래 여기 포함돼서 무조건 1페이지로 욱여넣었는데, 업무가 많으면
         //    글자가 안 보일 정도로 축소되거나 억지로 잘렸다. "적당한 위치에서 페이지가 나뉘길" 원하므로
         //    1페이지 강제축소 대상에서 빼고, 대신 wr-print-block 단위로 자연스럽게 여러 페이지로 흐르게 함.
-        const fitOnePage = isSummary || isBriefSpec; // 💡 1페이지 축소 대상 탭
+        // 📄 [2026-12-01 사용자 요청] Customer SPEC 은 한 장 축소를 그만두고 Document 처럼 A4 세로로 여러 장에 잇는다.
+        const fitOnePage = isSummary; // 💡 1페이지 축소 대상 탭
 
         if (isBriefSpec) {
             // 🖨️ [2026-12-01] 입력칸은 한 줄이라 긴 값이 칸 폭에서 잘려 찍힌다 — 그래서 예전엔 표를 3,000px 까지
@@ -431,12 +432,31 @@
             // 화면 전용 표시(표준/보탬 점·접힘 표시)는 종이에 안 찍는다
             clone.querySelectorAll('.bs-std-dot').forEach(function(el) { el.remove(); });
             clone.querySelectorAll('tr[data-fold]').forEach(function(el) { el.removeAttribute('data-fold'); });
+            // 📄 [2026-12-01] Document 페이지 인쇄처럼 — 문서 제목 + 어느 프로젝트·모델의 사양인지 한 줄(머리 상자는 위에서 지웠다)
+            try {
+                const pm = window.projectMeta || {};
+                const unit = String(window.mcActiveUnit || '');
+                const card = (Array.isArray(pm.models) ? pm.models : []).find(function(m) { return m && unit && m.unitId === unit; });
+                const esc = function(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function(ch) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[ch]; }); };
+                const d = new Date();
+                const info = [
+                    ['Project', pm.고객사 || pm.프로젝트명 || ''],
+                    ['Model', unit],
+                    ['KTK PN', (card && card.KTKPN) || pm.KTKPN || pm.KTK모델명 || ''],
+                    ['Date', d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')]
+                ].filter(function(x) { return String(x[1]).trim(); });
+                const head = document.createElement('div');
+                head.className = 'bs-print-head';
+                head.innerHTML = '<div class="bs-print-title">CUSTOMER SPECIFICATION</div>'
+                    + (info.length ? '<div class="bs-print-info">' + info.map(function(x) { return '<span><b>' + esc(x[0]) + '</b> ' + esc(x[1]) + '</span>'; }).join('') + '</div>' : '');
+                clone.insertBefore(head, clone.firstChild);
+            } catch (e) { /* 제목이 없어도 표는 찍는다 */ }
         }
         if (isSummary) {
             // 📷 제품 사진 섹션은 인쇄에서 제외
             clone.querySelectorAll('#product-images-section').forEach(function(el) { el.remove(); });
         }
-        if (fitOnePage || isMcTable || isCalendar || isWeekly || isRowPagedPortrait) {
+        if (fitOnePage || isBriefSpec || isMcTable || isCalendar || isWeekly || isRowPagedPortrait) {
             // 💡 화면용 내부 스크롤 제한(overflow-y:auto/max-height) 해제 → 전체 내용이 실제 높이로 측정되도록
             clone.querySelectorAll('[style*="overflow-y"]').forEach(function(el) {
                 el.style.overflow = 'visible';
@@ -488,7 +508,7 @@
 
         if (fitOnePage) {
             // 📐 탭별 실제 @page 방향에 맞는 표준 여백 기준 페이지 폭/높이(px)
-            //    Brief SPEC = A4 가로(briefspecLandscapePage),
+            //    (Brief SPEC 은 2026-12-01 부터 여기 안 온다 — A4 세로 여러 장, briefspecPortraitPage)
             //    Summary/Weekly Report = A4 세로(summaryPortraitPage/weeklyPortraitPage)
             // 💡 SAFETY: 실측과 실제 인쇄 렌더링 간의 미세한 오차로 경계선에서 다음 페이지로
             //    넘어가는 것을 막기 위한 여유 마진 (6% — 예전 4%에서 확대, 표 하나로 안 끝나는
@@ -511,21 +531,6 @@
             // 💡 Brief SPEC은 내용이 페이지보다 짧을 때도 확대해서 페이지를 꽉 채움 (Summary/Weekly는 1배율 상한 유지)
             const maxScale = isBriefSpec ? 999 : 1;
 
-            // 📄 [2026-12-01] Customer SPEC 을 한 장에 담으려다 글자가 읽을 수 없을 만큼 줄었다
-            //    (실측: 보이는 행 53줄 → 0.33배, 글자 약 4px). 종이 폭에서 한 장에 담는 배율이
-            //    PRINT_FIT_MIN_SCALE(데이터, 기본 0.7)보다 작으면 한 장을 포기하고 원래 크기로 여러 장에 잇는다(머리글은 장마다 반복).
-            let bsMulti = false;
-            if (isBriefSpec) {
-                clone.style.zoom = 1;
-                clone.style.width = pageWidthPx + 'px';
-                const oneScale = pageHeightPx / Math.max(1, clone.scrollHeight);
-                if (oneScale < (window.PRINT_FIT_MIN_SCALE || 0.7)) {
-                    bsMulti = true;
-                    clone.style.width = ((297 - 20) * 96 / 25.4 * 0.98) + 'px';
-                    document.body.classList.add('printing-bs-multipage');
-                }
-            }
-            if (!bsMulti) {
             let width = pageWidthPx;
             let scale = 1;
             for (let i = 0; i < 4; i++) {
@@ -556,7 +561,6 @@
                 clone.style.width = width + 'px';
                 clone.style.zoom = scale;
             }
-            } // if (!bsMulti)
 
             printArea.style.position = '';
             printArea.style.left = '';
@@ -792,7 +796,6 @@
         document.body.classList.remove('tab-printing-mode');
         document.body.classList.remove('printing-tab-summary');
         document.body.classList.remove('printing-tab-briefspec');
-        document.body.classList.remove('printing-bs-multipage');
         document.body.classList.remove('printing-tab-mctable');
         document.body.classList.remove('printing-tab-calendar');
         document.body.classList.remove('printing-tab-weekly');
