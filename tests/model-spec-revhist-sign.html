@@ -192,7 +192,8 @@ f.onload = async function () {
     var nmIn = body.querySelector('input[data-doc-key="apv1|성명"]');
     chk(W.getComputedStyle(nmIn).textAlign === 'center', '⑬ 성명 가운데 정렬');
     // ⑭ 고객사양 ↔ 모델명세서 통일 — 고객사양에 없던 ESD·Leakage·Hi-Pot·OSD 를 보태고, 모델명세서가 그 값을 읽는다
-    var bs = [{ type: 'Input voltage', sub: '', modelA: 'DC 24V / 2A', note: '' },
+    var bs = [{ type: 'Panel', sub: '', modelA: '[BOE] MV315QHM-N41', note: '' }, { type: 'Casing', sub: '', modelA: '', note: '' },
+              { type: 'Input voltage', sub: '', modelA: 'DC 24V / 2A', note: '' },
               { type: 'Uniformity(%)', sub: '', modelA: '80', note: '' },
               { type: 'Certification', sub: '', modelA: 'CE, UL, FCC', note: '' },
               { type: 'Viewing Angle (typ.)', sub: '', modelA: '178/178', note: '' },
@@ -216,10 +217,11 @@ f.onload = async function () {
     var rowOf = function (item) { return specRows.filter(function (r) { return r[2] === item || (r[2] === '' && r[1] === item); })[0] || []; };
     chk(!body.querySelector('input[data-doc-key="elecPower"]') && !body.querySelector('input[data-doc-key="White x"]'), '⑭ 따로 적던 ELECTRIC·OPTICAL 칸은 없다');
     chk(rowOf('Input voltage')[3] === 'DC 24V / 2A' && rowOf('ESD (Air)')[3] === '±15kV' && rowOf('ESD (Air)')[1] === 'ESD / Safety'
-        && rowOf('ESD (Contact)')[1] === '' && rowOf('Leakage Current')[3] === '0.25mA' && rowOf('Certification')[3] === 'CE, UL, FCC'
+        && rowOf('Leakage Current')[1] === '' && rowOf('Leakage Current')[3] === '0.25mA' && !rowOf('ESD (Contact)').length && rowOf('Certification')[3] === 'CE, UL, FCC'
         && rowOf('OSD Brightness')[3] === '80' && rowOf('Contrast Ratio')[3] === '1000:1',
         '⑭ Customer SPEC 표를 그대로 (TYPE 묶음·값): ' + specRows.map(function (r) { return r[1] + '/' + r[2] + '=' + r[3]; }).join(' | '));
     chk(/고객 사양에서 고치기/.test(body.textContent), '⑭ 고치는 곳 = 고객 사양 링크');
+    chk(rowOf('Panel')[3] === '[BOE] MV315QHM-N41' && !rowOf('Casing').length && /값 없는 항목 \d+개/.test(body.textContent), '⑭ 고객사양 전부(값 있는 줄) — Panel 도 나오고 빈 Casing 은 빠짐·빈 항목 수 안내');
     var mf = W._docModelSpecFields('model-spec');
     chk(mf.elecEsdAir === '±15kV' && mf.elecLeakage === '0.25mA' && mf.elecCert === 'CE, UL, FCC' && mf.osdBrightness === '80', '⑭ 엑셀로도 같은 값');
     // ⑮ 고객 사양 — 확장 SPEC 항목(빈 줄은 접으면 숨음) · 우클릭 '접으면 숨김'

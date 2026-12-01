@@ -563,7 +563,9 @@
     // 🔗 [2026-12-01 사용자 요청] 문서가 Customer SPEC 표에서 **그대로** 가져올 줄 묶음(데이터) — 줄 이름(ITEM, 없으면 TYPE)으로 고른다.
     //    순서는 Customer SPEC 표의 순서 그대로. 묶음(TYPE)에 속한 줄은 묶음 이름이 목록에 있으면 전부 온다.
     window.DOC_SPEC_GROUPS = window.DOC_SPEC_GROUPS || {
+        // 📋 [2026-12-01 사용자 요청 "3. ELECTRIC · OPTICAL SPEC 으로 고객사양을 전부"] all — 고객사양 표의 **모든 줄**(값 있는 줄)
         modelSpec: {
+            all: true,
             groups: ['Power estimation', 'ESD / Safety', 'OSD Default'],
             items: ['Input voltage', 'Certification', 'ESD (Air)', 'ESD (Contact)', 'Leakage Current', 'Hi-Pot Test',
                     'Color coordinate(x/y)', 'Color Temperature(K)', 'Brightness(Centre. Min)', 'Color Gamut', 'Contrast Ratio',
@@ -574,6 +576,8 @@
         var G = window.DOC_SPEC_GROUPS[s.specGroup] || { groups: [], items: [] };
         var gi = G.groups.map(_norm), it = G.items.map(_norm), lastG = null;
         var out = (ctx.spec || []).filter(function (r) {
+            // all = 고객사양 표 전부. 단 값·Note 가 다 빈 줄은 뺀다(고객사양에서도 접으면 숨는 줄 — 수가 늘어 화면이 길어진다)
+            if (G.all) return !!(String(r.value || '').trim() || String(r.note || '').trim());
             var g = _norm(r.group || '');
             return it.indexOf(_norm(r.label)) >= 0 || gi.some(function (x) { return g.indexOf(x) === 0; });
         }).map(function (r) {
@@ -582,8 +586,9 @@
             o.showGroup = o.group !== lastG; lastG = o.group;
             return o;
         });
-        // 목록에 있는데 Customer SPEC 에 값이 빈 줄 — 화면에 알린다(어디를 채울지)
-        out.missing = out.filter(function (r) { return !String(r.value || '').trim(); }).map(function (r) { return r.label; });
+        // 목록에 있는데 Customer SPEC 에 값이 빈 줄 — 화면에 알린다(어디를 채울지). all 이면 빼 둔 빈 줄의 수만
+        out.missing = G.all ? [] : out.filter(function (r) { return !String(r.value || '').trim(); }).map(function (r) { return r.label; });
+        out.emptyCount = G.all ? (ctx.spec || []).filter(function (r) { return !String(r.value || '').trim() && !String(r.note || '').trim(); }).length : 0;
         return out;
     };
     var _SRC_WHERE = { meta: 'Summary ▸ 프로젝트 정보', overview: 'Summary ▸ 프로젝트 개요' };
@@ -7371,6 +7376,7 @@
                    + '<a href="#" onclick="window.switchTab(\'briefspec\');return false;" style="color:var(--ui-accent, #00707d);">'
                    + _esc(_t('고객 사양에서 고치기', 'Edit in Customer SPEC')) + '</a>'
                    + (sg.missing.length ? ' · <span style="color:#b1432f;">' + _esc(_t('고객 사양에 값 없음: ', 'Empty in Customer SPEC: ') + sg.missing.join(', ')) + '</span>' : '')
+                   + (sg.emptyCount ? ' · ' + _esc(_t('값 없는 항목 ' + sg.emptyCount + '개는 고객 사양에서 채우면 여기 나옵니다', sg.emptyCount + ' empty items — fill them in Customer SPEC')) : '')
                    + '</td></tr>';
             } else if (s.kind === 'spec') {
                 h += '<tr><th style="width:50px;">NO</th><th>TYPE</th><th>Description</th><th>KTK Note</th></tr>';
