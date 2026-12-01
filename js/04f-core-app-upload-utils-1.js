@@ -426,6 +426,8 @@
         if (isSummary) document.body.classList.add('printing-tab-summary');
         if (isBriefSpec) document.body.classList.add('printing-tab-briefspec');
         if (isWeekly) document.body.classList.add('printing-tab-weekly');
+        // 📄 [2026-12-01] Document 는 Word 문서처럼 — 회색 틀 없이 종이 여백(15mm)만 (styles.css printing-tab-document)
+        if (tabId === 'tab-document') document.body.classList.add('printing-tab-document');
 
         // 🖨️ [2026-12-01] 오른쪽 잘림 방지 — 배율 계산이 따로 없는 탭(Document·Project list·Daily·JIRA·PARTS…)은
         //    사본을 그대로 찍어서, 표가 종이 폭(A4 세로 180mm ≈ 680px)보다 넓으면 오른쪽이 잘렸다
@@ -756,6 +758,7 @@
         //    인쇄가 기본이 된 지금은 사람이 Ctrl+P 를 누를 때마다 걸릴 수 있어 더 눈에 띈다.
         document.body.classList.remove('printing-tab-notice');
         document.body.classList.remove('printing-tab-address');
+        document.body.classList.remove('printing-tab-document');
 
         // 💡 Gantt 인쇄 전용 사본도 같이 정리 (안 지우면 다음 인쇄 때 다른 탭과 겹쳐 보임)
         const ganttPrintArea = document.getElementById('gantt-print-area');

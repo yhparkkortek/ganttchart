@@ -3099,6 +3099,16 @@ tr.jira-zebra-b { background: #e8f2f3; }
 @media print {
     #doc-page-body .doc-desk { display:block !important; }
     #doc-page-body .doc-outline, #doc-page-body .doc-margin { display:none !important; }
+    /* 📄 [2026-12-01 사용자 지적 "문서 여백이 없는데"] Document 인쇄는 Word 문서처럼 — 화면용 본문 상자의
+       회색 틀·둥근 모서리·배경을 없애고, 여백은 종이 쪽(@page 15mm 사방)이 맡는다. 종이 안쪽 폭 180mm 는
+       js/04f 폭 맞춤 계산(680px)과 같은 값이다. */
+    body.printing-tab-document { page: docPortraitPage; }
+    @page docPortraitPage { size: A4 portrait; margin: 15mm; }
+    body.printing-tab-document #tab-print-area .concept-section,
+    body.printing-tab-document #tab-print-area #doc-page-body {
+        border: none !important; border-radius: 0 !important; box-shadow: none !important;
+        background: #fff !important; padding: 0 !important; margin: 0 !important;
+    }
 }
 
 /* 🔍 [2026-11-24] 주소록 검색 — 걸린 칸 강조(js/22f filterAddressRows). 색은 프로젝트 불러오기·Project list 의 <mark> 와 같다(js/04a _searchMarkHtml). */
