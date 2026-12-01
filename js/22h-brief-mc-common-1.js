@@ -111,7 +111,8 @@ const BM_CONF = {
 
     bs: {
         tbodyId: 'briefspec-body',
-        isSkip: function() { return false; },
+        // 🗂 구역 제목 줄(js/43 `_bsRenderSections`, 화면 전용)은 번호·행 조작·제브라에서 뺀다
+        isSkip: function(tr) { return tr.classList.contains('bs-sec-row'); },
         rowHtml: function() {
             return '<td class="bm-no"></td>'
                 + '<td><input type="text" data-field="type"></td>'

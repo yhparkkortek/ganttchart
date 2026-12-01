@@ -756,6 +756,8 @@ window.populateTabData = function() {
                     + '<td><input type="text" class="u-input" data-field="note" value="' + _escTabVal(r.note) + '"></td></tr>');
             });
             tbody.innerHTML = bsChunks.join('');
+            // 🗂 [2026-12-01 사용자 요청 "주요부품처럼 구분"] 구역 제목 줄([Touch]·[Panel]…) — 화면 전용, 저장 안 됨(js/43)
+            if (window._bsRenderSections) window._bsRenderSections();
             if (window.bmSetupAllRows) window.bmSetupAllRows('bs');
             if (window.bsRefreshColumnVisibility) window.bsRefreshColumnVisibility();
         }

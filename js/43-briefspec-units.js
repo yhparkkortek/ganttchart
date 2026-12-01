@@ -648,7 +648,77 @@
                 ? _t('"' + name + '" — 접으면 숨깁니다(펼친 상태에서 점을 다시 누르면 풀립니다).', 'Hidden when collapsed — click the dot again to undo.')
                 : _t('"' + name + '" — 접어도 보입니다.', 'Shown when collapsed.'), 'info');
             if (window._bsPaintStdDots) window._bsPaintStdDots();
+            if (window._bsSectionVisibility) window._bsSectionVisibility();
         };
+    })();
+
+    // 🗂 [2026-12-01 사용자 요청 "주요부품처럼 구분하면 좋겠는데"] 고객 사양 표의 **구역 제목 줄** — PARTS 비교표의 [Basic Information]
+    //    줄과 같은 모양(`pc-section-row` 색). 기본 배치(`BS_DEFAULT_LAYOUT`) 순서를 따라 `start` 줄 바로 앞에 한 줄을 넣는다(데이터).
+    //    ⚠️ **화면 전용** — `mc-summary-row` 클래스라 저장(`_readRowsFromTbody`)·검색이 건너뛰고, `bs-sec-row` 라 번호·행 조작·제브라도 건너뛴다.
+    //    접은 상태에서 그 구역 줄이 하나도 안 보이면 제목 줄도 숨긴다.
+    window.BS_SECTIONS = window.BS_SECTIONS || [
+        { title: 'General', start: 'Development Stage' },
+        { title: 'Touch', start: 'Touch Controller' },
+        { title: 'Panel', start: 'Panel' },
+        { title: 'Optical', start: 'Color coordinate(x/y)' },
+        { title: 'Board · Firmware', start: 'AD Board' },
+        { title: 'Back Light', start: 'LED String Current' },
+        { title: 'Mechanical', start: 'Black Border (L/R/Top/Bottom)' },
+        { title: 'Certification · Environment', start: 'Certification' },
+        { title: 'Power', start: 'Input voltage' }
+    ];
+    (function () {
+        var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
+        var labOf = function (tr) {
+            var t = tr.querySelector('input[data-field="type"]'), s = tr.querySelector('input[data-field="sub"]');
+            return norm((s && String(s.value || '').trim()) || (t && t.value));
+        };
+        window._bsRenderSections = function () {
+            var tb = document.getElementById('briefspec-body');
+            if (!tb) return;
+            Array.prototype.slice.call(tb.querySelectorAll('tr.bs-sec-row')).forEach(function (r) { r.remove(); });
+            var starts = {};
+            (window.BS_SECTIONS || []).forEach(function (s) { starts[norm(s.start)] = s.title; });
+            var used = {};
+            Array.prototype.slice.call(tb.rows).forEach(function (tr) {
+                if (!tr.querySelector('input[data-field="type"]')) return;
+                var title = starts[labOf(tr)];
+                if (!title || used[title]) return;
+                used[title] = 1;
+                var cols = tr.cells.length || 5;
+                var h = document.createElement('tr');
+                h.className = 'mc-summary-row bs-sec-row';
+                h.innerHTML = '<td colspan="' + cols + '" style="background:#fff8e6; color:#7a5210; font-weight:bold; padding:5px 10px; border:1px solid #e3e6ea; text-align:left;">['
+                    + String(title).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }) + ']</td>';
+                tr.parentNode.insertBefore(h, tr);
+            });
+            window._bsSectionVisibility();
+        };
+        /** 구역 안 줄이 하나도 안 보이면 그 제목 줄도 숨긴다(접기·펼치기·숨김 점 뒤에 다시 부른다) */
+        window._bsSectionVisibility = function () {
+            var tb = document.getElementById('briefspec-body');
+            if (!tb) return;
+            var heads = tb.querySelectorAll('tr.bs-sec-row');
+            Array.prototype.forEach.call(heads, function (h) {
+                var any = false;
+                for (var r = h.nextElementSibling; r && !r.classList.contains('bs-sec-row'); r = r.nextElementSibling) {
+                    if (r.style.display !== 'none') { any = true; break; }
+                }
+                h.style.display = any ? '' : 'none';
+            });
+        };
+        // 접기·펼치기 뒤에도 맞춘다
+        var _wrapToggle = function () {
+            var orig = window.bmToggleHidden;
+            if (typeof orig !== 'function' || orig._bsSecWrapped) return;
+            window.bmToggleHidden = function (key) {
+                var r = orig.apply(this, arguments);
+                if (key === 'bs') window._bsSectionVisibility();
+                return r;
+            };
+            window.bmToggleHidden._bsSecWrapped = true;
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _wrapToggle); else _wrapToggle();
     })();
 
     // ⚡ [2026-12-01 사용자 요청 "Power rating(Max) 로 바꾸고, 전압·전류를 적으면 소비전력은 계산해서"] 묶음 아래 줄
