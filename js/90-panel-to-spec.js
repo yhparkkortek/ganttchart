@@ -3,6 +3,7 @@
 //  Summary ▸ 모델별 주요자재의 PANEL 칸(KTK PN·Description)을 사람이 바꾸면, PARTS 패널 라이브러리
 //  (`loadPanelLibrary`/`findPanelInLibrary`, js/22d)에서 그 패널 기록을 찾아 **그 모델(제품구분자)의
 //  Customer SPEC** 칸을 채운다. AI 0회.
+//  (같은 날) AD BOARD 도 — 고객사양 'AD Board' 줄. 구분별 라이브러리·짝은 `MAT_TO_SPEC_SOURCES`(데이터).
 //
 //  규칙
 //   - 짝(데이터) `PANEL_TO_SPEC` — Customer SPEC 항목 이름 ↔ 패널 라이브러리 칸. 항목 이름은 지어내지 않고
@@ -30,7 +31,7 @@
 
     // 📋 짝(데이터) — spec: Customer SPEC 항목(ITEM=sub, 없으면 TYPE) 이름 후보, panel: 라이브러리 칸 · fn: 값 만들기
     window.PANEL_TO_SPEC = window.PANEL_TO_SPEC || [
-        { spec: ['Panel'], fn: 'panelName' },
+        { spec: ['Panel'], fn: 'partName' },
         { spec: ['Native Resolution'], panel: 'Dot Resolution' },
         { spec: ['Viewing Angle (typ.)', 'Viewing Angle'], panel: 'Viewing Angle (L/R/U/D)' },
         { spec: ['Contrast Ratio'], panel: 'Transmissive Contrast Ratio' },
@@ -53,6 +54,18 @@
     // 라이브러리에서 그대로 못 찾으면 떼어 볼 이름 꼬리(데이터) — js/76 `PS_LIB_NAME_TRIM` 이 있으면 그걸 쓴다
     var _trims = function () { return window.PS_LIB_NAME_TRIM || [/\s*\([^()]*\)\s*$/]; };
 
+    // 🧩 [2026-12-01 사용자 요청 "AD BOARD 선정하면 고객사양 AD Board도 채워줘"] AD 보드 — 항목은 실측 TYPE 'AD Board'
+    //    (js/55 `PL_CHECK_SPEC_FIELDS`). 값은 주요자재에 적은 보드 이름(라이브러리에 없어도 쓴다).
+    window.AD_TO_SPEC = window.AD_TO_SPEC || [
+        { spec: ['AD Board', 'A/D Board', 'AD BD'], fn: 'partName' }
+    ];
+    // 📋 주요자재 구분 → 어느 라이브러리·어느 짝(데이터). needLib = 라이브러리 기록이 없으면 아무것도 안 채운다.
+    //    새 구분은 한 줄(lib 은 'panel' 이거나 Elec Parts 타입 — js/22c `_epRowType` 과 같은 이름).
+    window.MAT_TO_SPEC_SOURCES = window.MAT_TO_SPEC_SOURCES || {
+        'PANEL': { lib: 'panel', maps: function () { return window.PANEL_TO_SPEC; }, needLib: true, ko: '패널', en: 'Panel' },
+        'AD BOARD': { lib: 'adbd', maps: function () { return window.AD_TO_SPEC; }, needLib: false, ko: 'AD 보드', en: 'AD board' }
+    };
+
     var _fillStore = function (unit) {
         var td = _td();
         td.briefSpecPanelFill = td.briefSpecPanelFill || {};
@@ -63,9 +76,9 @@
     // 값 만들기
     var FN = {
         // 패널 이름 — 주요자재 Description 그대로(앞의 '301782_' 같은 코드 꼬리표만 뗀다). 없으면 라이브러리 Part Name
-        panelName: function (rec, mat) {
+        partName: function (rec, mat) {
             var d = String((mat && mat.description) || '').trim().replace(/^\d{6}_/, '');
-            return d || String((rec.specs && rec.specs['Part Name']) || '').trim();
+            return d || String((rec.specs && rec.specs['Part Name']) || '').trim() || String((mat && mat.ktkPn) || '').trim();
         },
         // 색좌표 — 두 소수를 'x / y' 로(Customer SPEC 실측 모양 '0.305 / 0.335'), 못 찾으면 원문
         xy: function (rec) {
@@ -81,13 +94,17 @@
     };
 
     // 이 주요자재 행으로 라이브러리 기록 찾기 → { rec, via } | null
-    var _findRec = function (lib, mat) {
+    var _findRec = function (lib, mat, which) {
         var pn = String(mat.ktkPn || '').trim(), d = String(mat.description || '').trim();
         var names = [];
         if (pn && d && d.indexOf(pn) !== 0) names.push(pn + '_' + d);
         if (d) names.push(d);
         if (pn) names.push(pn);
-        var find = function (nm) { var x = window.findPanelInLibrary ? window.findPanelInLibrary(lib, nm) : null; return (x && x.specs) ? x : null; };
+        var find = function (nm) {
+            var x = which === 'panel' ? (window.findPanelInLibrary ? window.findPanelInLibrary(lib, nm) : null)
+                                      : (window.findElecPartInLibrary ? window.findElecPartInLibrary(lib, nm) : null);
+            return (x && x.specs) ? x : null;
+        };
         for (var i = 0; i < names.length; i++) { var r = find(names[i]); if (r) return { rec: r, via: '' }; }
         for (var j = 0; j < names.length; j++) {
             var base = names[j];
@@ -121,18 +138,22 @@
     };
 
     /**
-     * 모델 카드 mi 의 주요자재 PANEL 로 Customer SPEC 채우기 → { ok, filled, kept, missing, unit, panel, reason }
+     * 모델 카드 mi 의 주요자재 `cat`(PANEL·AD BOARD…, `MAT_TO_SPEC_SOURCES`)으로 Customer SPEC 채우기
+     *   → { ok, filled, kept, missing, unit, panel, reason }
      * opts.quiet = 토스트 없이(하네스용)
      */
-    window.panelToSpecApply = async function (mi, opts) {
+    window.matToSpecApply = async function (mi, cat, opts) {
         opts = opts || {};
+        var SRC = (window.MAT_TO_SPEC_SOURCES || {})[cat];
+        if (!SRC) return { ok: false, reason: 'unknown_category' };
+        var kindName = _t(SRC.ko, SRC.en);
         var res = { ok: false, filled: [], kept: [], missing: [], unit: '', panel: '', reason: '' };
         var say = function (msg, kind) { if (!opts.quiet && window.showToast) window.showToast(msg, kind || 'info'); };
         var td = _td();
         var models = td.projectModels || [];
         var card = models[mi || 0];
         if (!card) { res.reason = 'no_model'; return res; }
-        var mat = (card.materials || []).filter(function (m) { return m && m.category === 'PANEL'; })[0];
+        var mat = (card.materials || []).filter(function (m) { return m && m.category === cat; })[0];
         if (!mat || (_isNone(mat.description) && _isNone(mat.ktkPn))) { res.reason = 'no_panel'; return res; }
         res.panel = String(mat.description || mat.ktkPn).trim();
 
@@ -150,14 +171,19 @@
         res.unit = unit;
 
         var lib = null;
-        try { lib = await window.loadPanelLibrary(); } catch (e) { lib = null; }
-        var hit = (lib && lib.panels && lib.panels.length) ? _findRec(lib, mat) : null;
-        if (!hit) {
+        try {
+            lib = SRC.lib === 'panel' ? await window.loadPanelLibrary()
+                                      : (window.loadElecPartLibrary ? await window.loadElecPartLibrary(SRC.lib) : null);
+        } catch (e) { lib = null; }
+        var items = lib ? (SRC.lib === 'panel' ? lib.panels : lib.items) : null;
+        var hit = (items && items.length) ? _findRec(lib, mat, SRC.lib) : null;
+        if (!hit && SRC.needLib) {
             res.reason = 'not_in_library';
-            say(_t('🖥 PARTS 패널 라이브러리에 "' + res.panel + '" 이(가) 없어 Customer SPEC 을 채우지 못했습니다 — 주요자재 🔍 로 사양을 먼저 등록하세요.',
-                   '🖥 "' + res.panel + '" is not in the PARTS panel library — register it via 🔍 first.'), 'warning');
+            say(_t('🖥 PARTS ' + kindName + ' 라이브러리에 "' + res.panel + '" 이(가) 없어 Customer SPEC 을 채우지 못했습니다 — 주요자재 🔍 로 사양을 먼저 등록하세요.',
+                   '🖥 "' + res.panel + '" is not in the PARTS ' + kindName + ' library — register it via 🔍 first.'), 'warning');
             return res;
         }
+        if (!hit) hit = { rec: { specs: {} }, via: '' };   // 라이브러리 없어도 되는 구분(주요자재 이름만 쓴다)
 
         // 지금 보는 모델이면 화면이 진실이다 — 먼저 화면 → 데이터(자동저장이 쓰는 그 함수)
         var active = (window.bsActiveUnit ? window.bsActiveUnit() : '') === unit;
@@ -176,7 +202,7 @@
         }
         var last = _fillStore(unit);
         var needRepaint = false;
-        (window.PANEL_TO_SPEC || []).forEach(function (map) {
+        (SRC.maps() || []).forEach(function (map) {
             var key = map.spec[0];
             var v = _valueOf(map, hit.rec, mat);
             if (!v) return;
@@ -207,17 +233,18 @@
         }
         res.ok = true;
         if (res.filled.length || res.kept.length) {
-            var msg = _t('🖥 패널 ' + res.panel + (hit.via ? ' (라이브러리 ' + hit.via + ')' : '') + ' → Customer SPEC' + (unit ? ' [' + unit + ']' : '')
+            var msg = _t('🖥 ' + kindName + ' ' + res.panel + (hit.via ? ' (라이브러리 ' + hit.via + ')' : '') + ' → Customer SPEC' + (unit ? ' [' + unit + ']' : '')
                          + ' ' + res.filled.length + '칸 채움'
                          + (res.kept.length ? ' · 사람이 적은 ' + res.kept.length + '칸(' + res.kept.join(', ') + ')은 그대로' : ''),
-                         '🖥 Panel ' + res.panel + ' → Customer SPEC' + (unit ? ' [' + unit + ']' : '') + ': filled ' + res.filled.length
+                         '🖥 ' + kindName + ' ' + res.panel + ' → Customer SPEC' + (unit ? ' [' + unit + ']' : '') + ': filled ' + res.filled.length
                          + (res.kept.length ? ', kept ' + res.kept.length + ' edited (' + res.kept.join(', ') + ')' : ''));
             say(msg, res.filled.length ? 'success' : 'info');
         }
         return res;
     };
+    window.panelToSpecApply = function (mi, opts) { return window.matToSpecApply(mi, 'PANEL', opts); };
 
-    // 사람이 PANEL 칸을 바꿨을 때만 — capture 단계(인라인 onchange 가 표를 다시 그리기 전)에 어느 모델인지 잡아 둔다
+    // 사람이 PANEL·AD BOARD… 칸을 바꿨을 때만 — capture 단계(인라인 onchange 가 표를 다시 그리기 전)에 어느 모델인지 잡아 둔다
     document.addEventListener('change', function (e) {
         try {
             if (localStorage.getItem('gantt_panel_to_spec_off') === '1') return;
@@ -226,12 +253,13 @@
             var tr = el.closest && el.closest('tr[data-model-idx]');
             if (!tr || !el.closest('#sum-materials-models-container')) return;
             var idx = Number(el.dataset.idx);
-            if ((window.MATERIAL_FIXED_CATEGORIES || [])[idx] !== 'PANEL') return;
+            var cat = (window.MATERIAL_FIXED_CATEGORIES || [])[idx];
+            if (!(window.MAT_TO_SPEC_SOURCES || {})[cat]) return;
             var mi = Number(tr.getAttribute('data-model-idx')) || 0;
             // 인라인 onchange(다시 그리기 + 데이터 반영)가 끝난 뒤에 돈다
             setTimeout(function () {
                 if (window._syncMaterialsFromDom) { try { window._syncMaterialsFromDom(); } catch (er) { /* 〃 */ } }
-                window.panelToSpecApply(mi);
+                window.matToSpecApply(mi, cat);
             }, 0);
         } catch (err) { console.warn('[panel→spec]', err); }
     }, true);

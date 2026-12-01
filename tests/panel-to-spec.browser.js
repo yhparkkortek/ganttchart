@@ -8,7 +8,7 @@ window.__panelToSpecTest = async function (opts) {
     var out = [], pass = 0, fail = 0;
     var ok = function (name, cond, info) { if (cond) pass++; else fail++; out.push((cond ? '✅ ' : '❌ ') + name + (cond ? '' : '  ← ' + JSON.stringify(info))); };
     var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-    var saved = { lib: window.loadPanelLibrary, td: window.tabData, unit: window.mcActiveUnit, toast: window.showToast };
+    var saved = { lib: window.loadPanelLibrary, elib: window.loadElecPartLibrary, td: window.tabData, unit: window.mcActiveUnit, toast: window.showToast };
     var toasts = [];
     window.showToast = function (m, k) { toasts.push(String(m)); };
     var LIB = { panels: [
@@ -20,6 +20,9 @@ window.__panelToSpecTest = async function (opts) {
             'Transmissive Contrast Ratio': '1000:1', 'White Color Coordinates': '0.300 / 0.320', 'NTSC Ratio': '68%', 'Display Mode': 'IPS' } }
     ] };
     window.loadPanelLibrary = async function () { return LIB; };
+    var ELIB = { items: [ { model: '412345_KTL-ADB-77', specs: { 'Item Code': '412345', 'Part Name': 'KTL-ADB-77' } } ] };
+    var elibCalls = [];
+    window.loadElecPartLibrary = async function (type) { elibCalls.push(type); return type === 'adbd' ? ELIB : { items: [] }; };
     var specRows = function () {
         return [
             { type: 'Panel', sub: '', modelA: '', note: '' },
@@ -30,7 +33,8 @@ window.__panelToSpecTest = async function (opts) {
             { type: 'Color Gamut', sub: '', modelA: '', note: '' },
             { type: 'Screen', sub: 'Display Area', modelA: '', note: '' },
             { type: '', sub: 'Display Mode', modelA: '', note: '' },
-            { type: '', sub: 'Response Time', modelA: '', note: '' }
+            { type: '', sub: 'Response Time', modelA: '', note: '' },
+            { type: 'AD Board', sub: '', modelA: '', note: '' }
         ];
     };
     try {
@@ -58,12 +62,12 @@ window.__panelToSpecTest = async function (opts) {
             }
             return undefined;
         };
-        var panelInput = function (mi, field) {
-            var idx = window.MATERIAL_FIXED_CATEGORIES.indexOf('PANEL');
+        var panelInput = function (mi, field, cat) {
+            var idx = window.MATERIAL_FIXED_CATEGORIES.indexOf(cat || 'PANEL');
             return document.querySelector('#sum-materials-rows-a-' + mi + ' input[data-idx="' + idx + '"][data-field="' + field + '"]');
         };
-        var type = async function (mi, field, v) {
-            var el = panelInput(mi, field);
+        var type = async function (mi, field, v, cat) {
+            var el = panelInput(mi, field, cat);
             el.value = v;
             el.dispatchEvent(new Event('change', { bubbles: true }));
             await sleep(120);
@@ -122,11 +126,35 @@ window.__panelToSpecTest = async function (opts) {
         await type(0, 'description', 'MV315QHM-N41');
         ok('⑥ 끄면 안 돈다', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
         localStorage.removeItem('gantt_panel_to_spec_off');
+
+        // ⑦ AD BOARD — 고객사양 'AD Board' 줄
+        ok('⑦ 패널 바꿀 땐 AD Board 안 건드림', val('MVD', 'AD Board') === '', val('MVD', 'AD Board'));
+        ok('⑦ AD BOARD 입력칸이 있다', !!panelInput(0, 'description', 'AD BOARD'));
+        await type(0, 'description', 'KTL-ADB-NEW', 'AD BOARD');
+        ok('⑦ 라이브러리에 없어도 주요자재 이름으로 채움', val('MVD', 'AD Board') === 'KTL-ADB-NEW', val('MVD', 'AD Board'));
+        ok('⑦ 화면 칸도', domVal('AD Board') === 'KTL-ADB-NEW', domVal('AD Board'));
+        ok('⑦ AD 라이브러리(adbd)를 봤다', elibCalls.indexOf('adbd') >= 0, elibCalls);
+        ok('⑦ 패널 칸은 그대로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
+        await type(0, 'description', '', 'AD BOARD');
+        await type(0, 'ktkPn', '412345', 'AD BOARD');
+        ok('⑦ 코드만 적으면 라이브러리 Part Name 으로 따라감', val('MVD', 'AD Board') === 'KTL-ADB-77', val('MVD', 'AD Board'));
+        (function () {
+            var trs = document.querySelectorAll('#briefspec-body tr');
+            for (var i = 0; i < trs.length; i++) {
+                var t = trs[i].querySelector('input[data-field="type"]');
+                if (t && t.value === 'AD Board') trs[i].querySelector('input[data-field="modelA"]').value = '사람 보드';
+            }
+        })();
+        await type(0, 'description', 'KTL-ADB-OTHER', 'AD BOARD');
+        ok('⑦ 사람이 고친 AD Board 는 그대로', val('MVD', 'AD Board') === '사람 보드', val('MVD', 'AD Board'));
+        await type(1, 'description', 'KTL-ADB-TVD', 'AD BOARD');
+        ok('⑦ 모델 #2(TVD) AD Board 는 그 모델에만', val('TVD', 'AD Board') === 'KTL-ADB-TVD' && val('MVD', 'AD Board') === '사람 보드', [val('TVD', 'AD Board'), val('MVD', 'AD Board')]);
     } catch (e) {
         fail++; out.push('❌ 예외: ' + (e && e.stack || e));
     } finally {
         localStorage.removeItem('gantt_panel_to_spec_off');
         window.loadPanelLibrary = saved.lib;
+        window.loadElecPartLibrary = saved.elib;
         window.showToast = saved.toast;
         window.tabData = saved.td || {};
         window.mcActiveUnit = saved.unit;
