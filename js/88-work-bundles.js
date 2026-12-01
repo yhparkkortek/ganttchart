@@ -424,7 +424,8 @@
         var ev = flowEvents(mem);
         if (!ev.length) return '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(T('흐름에 보일 것이 없습니다.', 'Nothing to show.')) + '</div>';
         var lastD = '';
-        return ev.map(function (e) {
+        // 📐 [2026-12-01] 끊김 없는 긴 글(파일 이름·코드·주소)도 줄을 바꾼다 — 600px 창(1366·1280)에서 옆 스크롤이 생기지 않게
+        return '<div style="overflow-wrap:anywhere;">' + ev.map(function (e) {
             var head = e.d !== lastD ? '<div style="margin-top:10px; font-weight:bold; color:#555; font-size:12px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea); padding-bottom:2px;">' + esc(e.d || T('(날짜 없음)', '(no date)')) + '</div>' : '';
             lastD = e.d;
             if (e.kind === 'task') {
@@ -436,7 +437,7 @@
             var it = e.it, f = function (lab, v, col) { return v ? '<div style="color:' + col + '; margin-left:18px;">' + esc(lab) + ' ' + esc(v) + '</div>' : ''; };
             return head + '<div style="padding:4px 0 2px 10px; font-size:12px;">📔 <b style="color:#2f9e44;">' + esc(_who ? T('일일보고', 'Daily report') : T('내 일일보고', 'My daily report')) + '</b> · ' + esc(it.name) +
                 f(T('한 일:', 'Done:'), it.note, '#222') + f(T('할 일:', 'To do:'), it.next, '#1971c2') + f(T('막힌 일:', 'Blocked:'), it.issue, '#b1432f') + '</div>';
-        }).join('');
+        }).join('') + '</div>';
     }
     function scanText() {
         if (_scan.busy) return '⏳ ' + T('내 프로젝트 업무를 모으는 중… ', 'Gathering tasks… ') + _scan.done + ' / ' + _scan.total;
@@ -600,7 +601,7 @@
     async function loadFlowDaily() {
         _flowDaily = [];
         var k = _who || myKey(); if (!k || !window.dailyLoadMonth || !window.dailyLoad) return;
-        var now = new Date();
+        var now = new Date(), got = {};   // 같은 날짜는 한 번만(달 목록이 겹쳐 와도 흐름에 두 번 안 보이게)
         for (var mi = 0; mi < P.flowMonths; mi++) {
             var d = new Date(now.getFullYear(), now.getMonth() - mi, 1);
             var ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
@@ -609,6 +610,7 @@
                 var mine = Object.keys(by || {}).filter(function (x) { return x.toLowerCase() === k.toLowerCase(); })[0];
                 var dates = mine ? Object.keys(by[mine]) : [];
                 for (var j = 0; j < dates.length; j++) {
+                    if (got[dates[j]]) continue; got[dates[j]] = 1;
                     try { var doc = await window.dailyLoad(dates[j], mine); if (doc) { if (!doc.date) doc.date = dates[j]; _flowDaily.push(doc); } } catch (e) { /* 한 날짜 실패는 건너뛴다 */ }
                 }
             } catch (e) { /* 그 달 목록 실패 — 다른 달은 계속 */ }

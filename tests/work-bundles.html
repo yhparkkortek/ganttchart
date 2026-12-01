@@ -153,6 +153,21 @@ f.onload = async function () {
     W._wbView('flow'); await sleep(800);
     var flow = D.getElementById('wb-body').textContent;
     chk(/2026-11-03[\s\S]*금형 PO 공유[\s\S]*2026-11-04[\s\S]*내 일일보고[\s\S]*공급사에 금형 수정 요청함[\s\S]*2026-11-05[\s\S]*금형 툴링 비용/.test(flow), '흐름: 날짜순으로 메일 업무 → 내 일일보고(한 일·할 일) → 다음 메일');
+    chk((flow.match(/내 일일보고/g) || []).length === 1, '같은 날 일일보고는 흐름에 한 번만(가짜 달 목록이 석 달 모두 11-04 를 돌려줘도) — ' + (flow.match(/내 일일보고/g) || []).length + '번');
+    // ⑨-1 📐 [2026-12-01 요청 "흐름 보기도 1366에서"] 600px 창(1366·1280 의 여백 맞춤)에서도 옆 스크롤 없이 — 끊김 없는 긴 글(코드·주소)도 줄을 바꾼다
+    box = D.getElementById('wb-box');   // ⚠️ wbOpen 이 창을 새로 만든다 — 위에서 잡은 box 는 떨어져 나간 옛 창
+    var bw0 = box.style.width;
+    box.style.width = '600px'; await waitFor(function () { return W._wbIsCompact() === true; }); await sleep(200);
+    var fb = D.getElementById('wb-body'), fd = D.getElementById('wb-detail');
+    chk(fb.scrollWidth <= fb.clientWidth + 1, '600px 창 흐름 보기 — 옆 스크롤 없음 (흐름 ' + fb.scrollWidth + ' / 자리 ' + fb.clientWidth + ')');
+    chk(fd.scrollWidth <= fd.clientWidth + 1, '600px 창 — 위쪽 칸(이름·조건 줄)도 옆으로 안 넘친다 (' + fd.scrollWidth + ' / ' + fd.clientWidth + ')');
+    var longTok = 'LNW_STELLAR32_32.0_ECO_REQUEST_' + new Array(12).join('ABCDEFGHIJ');
+    var fdiv = fb.querySelector('div[style*="margin-left:18px"]');
+    chk(!!fdiv, '(준비) 흐름 안 내용 줄');
+    if (fdiv) { var keep = fdiv.textContent; fdiv.textContent = longTok; chk(fb.scrollWidth <= fb.clientWidth + 1, '끊김 없는 긴 글(' + longTok.length + '자)도 줄을 바꿔 옆 스크롤 없음 (' + fb.scrollWidth + ' / ' + fb.clientWidth + ')'); fdiv.textContent = keep; }
+    var vb = [].slice.call(fd.querySelectorAll('button')).filter(function (x) { return /^(흐름|업무 \d)/.test(x.textContent.trim()) || /_wbExcel\('one'\)|_wbRescan/.test(x.getAttribute('onclick') || ''); }).map(function (x) { return Math.round(x.getBoundingClientRect().top); });
+    chk(vb.length >= 4 && vb.every(function (t) { return Math.abs(t - vb[0]) < 4; }), '600px 창 — [업무 N]·[흐름]·📊·🔄 한 줄 그대로 — ' + vb.join(','));
+    box.style.width = bw0; await waitFor(function () { return W._wbIsCompact() === false; });
     W.wbClose();
     gd.length = 0;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
