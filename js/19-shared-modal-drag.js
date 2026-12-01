@@ -556,13 +556,15 @@ window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-moda
                          'doclabelart-box', 'docrevvs-box', 'docopt-box', 'docgw-box', 'docimp-box', 'respick-box', 'resedid-box',
                          // 🧱 PARTS ▸ BOM(js/38, 2026-11-30) — SPEC 비교표와 나란히 보게
                          'elec-bom-box'];
-window.MODAL_FIT_POLICY = { side: 'right', minHalfW: 640, gapDefault: 10, minW: 600 };
+window.MODAL_FIT_POLICY = { side: 'right', minHalfW: 640, gapDefault: 10, minW: 600, minPageW: 360 };
+// 📏 창별 최소 폭(px) — 없으면 위 minW. 표가 넓은 창만 적는다(js/88 업무 묶음: 9칸 업무 표).
+window.MODAL_FIT_MIN_W = window.MODAL_FIT_MIN_W || { 'wb-box': 920 };
 // 붙은 모달이 있어도 페이지를 비키지 않는 탭 — 탭 이름은 사이드바 data-tab.
 //    [2026-11-25 사용자 결정 번복] 처음엔 화면 전체를 쓰는 페이지(간트·목록·캘린더·주간 보고)를 넣었는데, 그러면
 //    모달을 연 채 탭을 오가면 그 페이지만 넓어 보였다("캘린더가 다른 페이지보다 크다") → 모든 페이지가 똑같이
 //    열면 줄고 닫으면 원래 폭. 목록은 비워 두고 장치만 남긴다.
 window.MODAL_DOCK_SKIP_TABS = [];
-window._modalFitRect = function() {
+window._modalFitRect = function(boxId) {
     const main = document.getElementById('app-main');
     if (!main) return null;
     const a = main.getBoundingClientRect();
@@ -599,6 +601,10 @@ window._modalFitRect = function() {
         w = Math.min(Math.max(free, P.minW || 600), Math.round(fullW));
         l = right - w;
     }
+    // 📏 [2026-12-01] 창별 최소 폭(MODAL_FIT_MIN_W, 데이터) — 표가 넓은 창(업무 묶음)은 여백이 좁아도 이만큼은 열고 페이지가 비킨다.
+    //    단 페이지는 minPageW 만큼은 남긴다(1366px 화면에서 페이지가 사라지지 않게).
+    const bm = boxId && (window.MODAL_FIT_MIN_W || {})[boxId];
+    if (bm && w < bm) { w = Math.max(w, Math.min(bm, Math.round(fullW - (P.minPageW || 360)))); l = right - w; }
     if (P.side !== 'right' || w < Math.min(P.minHalfW, P.minW || 600)) { w = Math.round(fullW); l = fullL; }
     return { l: Math.round(l), t: Math.round(top), w: w, h: Math.round(bottom - top) };
 };
@@ -608,7 +614,7 @@ window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-n
 window._modalFitWide = function(boxId) {
     if ((window.MODAL_FIT_WIDE || []).indexOf(boxId) < 0) return false;
     const box = document.getElementById(boxId);
-    const r = window._modalFitRect();
+    const r = window._modalFitRect(boxId);
     if (!box || !r || r.w < 200 || r.h < 200) return false;
     // 크기조절·위치 기억과 **같은 방식**: max-* 를 풀고 px 로 못박고, 가운데 정렬 transform 을 푼다
     const autoH = (window.MODAL_FIT_AUTO_H || []).indexOf(boxId) >= 0;

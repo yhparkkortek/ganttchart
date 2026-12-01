@@ -64,6 +64,23 @@ f.onload = async function () {
     chk(!!box && W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none', '하단 바 칩으로 업무 묶음 창이 열린다');
     chk(/업무 8건/.test(D.getElementById('wb-detail').textContent) || true, '(준비)');
     W._wbNew(); await sleep(300);
+    // ②-1 📐 [2026-12-01 요청] 여백 맞춤으로 열리고, 묶음 목록·버튼은 위쪽 줄 — 표가 창 폭을 다 쓴다
+    chk(box.dataset.fitDocked === '1', '여백 맞춤(오른쪽 여백)으로 열린다 — 창 ' + Math.round(box.getBoundingClientRect().width) + 'px');
+    var lr = D.getElementById('wb-list').getBoundingClientRect(), dr = D.getElementById('wb-detail').getBoundingClientRect();
+    chk(lr.bottom <= dr.top + 1 && dr.width >= box.getBoundingClientRect().width - 40, '묶음 목록·버튼은 위쪽 줄, 아래 내용이 창 폭을 다 쓴다 — 목록 ' + Math.round(lr.height) + 'px · 내용 폭 ' + Math.round(dr.width) + 'px');
+    var btnTops = [].slice.call(D.querySelectorAll('#wb-list button')).map(function (b) { return Math.round(b.getBoundingClientRect().top); });
+    chk(btnTops.length >= 2 && btnTops.every(function (t) { return Math.abs(t - btnTops[0]) < 4; }), '🗺 마일스톤 보기·＋ 새 묶음이 한 줄에 나란히');
+    chk(D.querySelectorAll('#wb-list [data-wb-card-sel]').length >= 1, '묶음 카드가 위쪽 줄에 있다');
+    // ②-2 옛 가운데 창 자리 기억은 한 번 지운다(다른 모달 기억은 그대로)
+    var PK = W.MODAL_POS_POLICY.key, prevPos = W.localStorage.getItem(PK), prevFlag = W.localStorage.getItem('gantt_wb_pos_reset_v1');
+    W.localStorage.setItem(PK, JSON.stringify({ 'wb-box': { l: 10, t: 10, w: 900, h: 500 }, 'other-box': { l: 1, t: 2 } }));
+    W.localStorage.removeItem('gantt_wb_pos_reset_v1');
+    var hadReset = W._wbPosResetOnce(), afterPos = JSON.parse(W.localStorage.getItem(PK));
+    chk(hadReset && !afterPos['wb-box'] && !!afterPos['other-box'], '기억된 업무 묶음 창 자리만 지운다(다른 모달은 그대로)');
+    W.localStorage.setItem(PK, JSON.stringify({ 'wb-box': { l: 10, t: 10 } }));
+    chk(W._wbPosResetOnce() === false && !!JSON.parse(W.localStorage.getItem(PK))['wb-box'], '두 번째부턴 안 지운다(사람이 다시 옮긴 자리는 기억)');
+    if (prevPos === null) W.localStorage.removeItem(PK); else W.localStorage.setItem(PK, prevPos);
+    if (prevFlag === null) W.localStorage.removeItem('gantt_wb_pos_reset_v1'); else W.localStorage.setItem('gantt_wb_pos_reset_v1', prevFlag);
     var rows = function () { return [].slice.call(D.querySelectorAll('#wb-body tbody tr[data-wb-id]')).map(function (tr) { return tr.querySelector('b').textContent; }); };
     chk(rows().length === 0, '새 묶음 — 조건이 없으면 비어 있다');
     // ③ 조건: 자재 코드

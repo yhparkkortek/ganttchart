@@ -34,7 +34,8 @@
         dateLikeCode: /^(2[0-9]|3[0-5])(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/,   // YYMMDD 처럼 생긴 6자리는 코드가 아니라 날짜(260909)
         jiraRe: /\b([A-Z][A-Z0-9]{2,9}-\d{1,6})\b/g,
         rescanMs: 5 * 60 * 1000,
-        flowMonths: 3                   // 흐름 보기에서 내 일일보고를 읽을 달 수(최근)
+        flowMonths: 3,                  // 흐름 보기에서 내 일일보고를 읽을 달 수(최근)
+        tableMinW: 700                  // 업무 표 최소 폭(px) — 여백 맞춤 창이 이보다 좁으면 표가 짓눌리지 않고 옆으로 스크롤
     };
     var P = window.WORK_BUNDLE_POLICY;
     var STATUSES = ['진행', '대기', '완료'];
@@ -265,7 +266,8 @@
         var items = bs.map(function (b) {
             var mem = membersOf(b), seen = b.seen || [], nNew = _tasks ? mem.filter(function (m) { return seen.indexOf(m.t.id) < 0; }).length : 0;
             var on = !_board && b.id === _sel;
-            return '<div onclick="window._wbSelect(\'' + b.id + '\')" style="cursor:pointer; padding:7px 9px; border-radius:6px; margin-bottom:4px; border:1px solid ' + (on ? 'var(--ui-accent, #00707d)' : 'var(--ui-cell-line, #e3e6ea)') + '; background:' + (on ? 'var(--modal-hdr-bg, #e0f5f7)' : '#fff') + ';">' +
+            // 📐 [2026-12-01 사용자 요청 "버튼 위치 이동 배치"] 왼쪽 칸 → 위쪽 줄 — 카드는 옆으로 늘어서고 폭은 제목만큼(최대 240px)
+            return '<div data-wb-card-sel="' + esc(b.id) + '" onclick="window._wbSelect(\'' + b.id + '\')" style="cursor:pointer; padding:5px 9px; border-radius:6px; flex:0 1 auto; min-width:120px; max-width:240px; box-sizing:border-box; border:1px solid ' + (on ? 'var(--ui-accent, #00707d)' : 'var(--ui-cell-line, #e3e6ea)') + '; background:' + (on ? 'var(--modal-hdr-bg, #e0f5f7)' : '#fff') + ';">' +
                 '<div style="font-weight:bold; font-size:12.5px; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</div>' +
                 '<div style="font-size:11px; color:#888; margin-top:2px; display:flex; gap:6px; flex-wrap:wrap;">' +
                   (b.stage ? '<span>' + esc(b.stage) + '</span>' : '') + '<span>' + esc(b.status || '진행') + '</span>' +
@@ -275,12 +277,15 @@
                   ((b.jira || []).length ? '<span title="' + esc(b.jira.join(', ')) + '">🎫 ' + b.jira.length + '</span>' : '') +
                 '</div></div>';
         }).join('');
-        return whoSelHtml() +
-            '<button onclick="window._wbBoard()" title="' + esc(T('묶음을 마일스톤(ES·Proto·PP·MP) 칸에 카드로 — 프로젝트로 거르기·엑셀 리포트', 'Bundles by milestone — filter by project, Excel report')) + '" style="' + pill(_board, ' width:100%; margin-bottom:6px;') + '">🗺 ' + esc(T('마일스톤 보기', 'Milestones')) + '</button>' +
-            (_who ? '<div style="font-size:11px; color:#888; margin:0 0 8px; line-height:1.5;">👀 ' + esc(T('읽기 전용 — 고치는 건 그 사람이', 'Read-only')) + '</div>'
-                  : '<button onclick="window._wbNew()" style="' + btnSt('accent') + ' width:100%; margin-bottom:8px;">＋ ' + esc(T('새 묶음', 'New bundle')) + '</button>') +
-            (_who && _whoErr ? '<div style="color:#b1432f; font-size:12px;">⚠️ ' + esc(_whoErr) + '</div>' : '') +
-            (items || '<div style="color:#999; font-size:12px; padding:12px 4px; text-align:center;">' + esc(T('아직 묶음이 없습니다', 'No bundles yet')) + '</div>');
+        // 📐 위쪽 줄: [누구 것] [🗺 마일스톤 보기] [＋ 새 묶음] | 묶음 카드들(옆으로, 넘치면 다음 줄)
+        return '<div style="display:flex; gap:6px; align-items:center; flex:0 0 auto;">' +
+            whoSelHtml() +
+            '<button onclick="window._wbBoard()" title="' + esc(T('묶음을 마일스톤(ES·Proto·PP·MP) 칸에 카드로 — 프로젝트로 거르기·엑셀 리포트', 'Bundles by milestone — filter by project, Excel report')) + '" style="' + pill(_board, ' white-space:nowrap;') + '">🗺 ' + esc(T('마일스톤 보기', 'Milestones')) + '</button>' +
+            (_who ? '<span style="font-size:11px; color:#888; white-space:nowrap;">👀 ' + esc(T('읽기 전용 — 고치는 건 그 사람이', 'Read-only')) + '</span>'
+                  : '<button onclick="window._wbNew()" style="' + btnSt('accent') + ' white-space:nowrap;">＋ ' + esc(T('새 묶음', 'New bundle')) + '</button>') +
+            '</div>' + SEP +
+            (_who && _whoErr ? '<span style="color:#b1432f; font-size:12px;">⚠️ ' + esc(_whoErr) + '</span>' : '') +
+            (items || '<span style="color:#999; font-size:12px;">' + esc(T('아직 묶음이 없습니다', 'No bundles yet')) + '</span>');
     }
     function ruleBarHtml(b) {
         var r = b.rule || (b.rule = {});
@@ -349,7 +354,8 @@
         };
         if (_who) cfg.cols = cfg.cols.filter(function (c) { return c.id !== 'ops'; });
         window._wbMem = mem;   // 🔗·✕ 는 이 배열의 자리로 집는다(업무 이름에 따옴표가 있을 수 있어 onclick 에 이름을 안 싣는다)
-        return window._ft.build('wb-members', cfg, mem).html;
+        // 좁은 창(여백 맞춤 ≈600px)에서 9칸이 짓눌리지 않게 — 최소 폭을 주고 넘치면 옆으로 스크롤(#wb-body overflow:auto)
+        return '<div style="min-width:' + P.tableMinW + 'px;">' + window._ft.build('wb-members', cfg, mem).html + '</div>';
     }
     function linkPanelHtml(b, mem) {
         if (!_linkFor) return '';
@@ -423,7 +429,7 @@
         if (_board) return boardHtml();
         var b = cur();
         if (!b) return '<div style="color:#888; font-size:12.5px; padding:30px 10px; text-align:center; line-height:1.8;">' +
-            esc(_who ? T('왼쪽에서 묶음을 고르세요.', 'Pick a bundle on the left.') : T('왼쪽에서 묶음을 고르거나 ＋ 새 묶음을 만드세요.', 'Pick a bundle on the left or create a new one.')) + '<br>' +
+            esc(_who ? T('위에서 묶음을 고르세요.', 'Pick a bundle above.') : T('위에서 묶음을 고르거나 ＋ 새 묶음을 만드세요.', 'Pick a bundle above or create a new one.')) + '<br>' +
             '<span style="font-size:11.5px;">' + esc(T('조건(기간·종류·코드…)을 고르면 업무가 저절로 모이고, 아닌 것만 ✕ 로 빼면 됩니다.', 'Pick conditions; matching tasks gather by themselves — remove the odd ones with ✕.')) + '</span></div>';
         var mem = membersOf(b);
         var nNew = (b.seen || []).length ? mem.filter(function (m) { return (b.seen || []).indexOf(m.t.id) < 0; }).length : 0;
@@ -477,9 +483,10 @@
     '<span>📦 ' + esc(T('업무 묶음', 'Work bundles')) + ' <span id="wb-save" style="margin-left:8px; font-size:11px; font-weight:normal; opacity:.75;"></span></span>' +
     '<button onclick="window.wbClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button>' +
   '</div>' +
-  '<div style="flex:1; min-height:0; display:flex; gap:10px; padding:10px 14px;">' +
-    '<div id="wb-list" style="flex:0 0 200px; overflow-y:auto;"></div>' +
-    '<div id="wb-detail" style="flex:1 1 auto; min-width:0; display:flex; flex-direction:column;"></div>' +
+  // 📐 [2026-12-01 사용자 요청] 묶음 목록·버튼은 위쪽 줄(#wb-list), 아래는 통째로 내용 — 표가 창 폭을 다 쓴다
+  '<div style="flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; padding:8px 14px 10px;">' +
+    '<div id="wb-list" style="flex:0 0 auto; max-height:96px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-bottom:8px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea);"></div>' +
+    '<div id="wb-detail" style="flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column;"></div>' +
   '</div>' +
 '</div>';
         wrap.style.display = 'flex';
@@ -781,7 +788,7 @@
     }
     function whoSelHtml() {
         if (!_people || !_people.length) return '';
-        return '<select onchange="window._wbWho(this.value)" title="' + esc(T('누구의 묶음을 볼까', 'Whose bundles')) + '" style="' + selSt(!!_who) + ' width:100%; max-width:none; margin-bottom:6px;">' +
+        return '<select onchange="window._wbWho(this.value)" title="' + esc(T('누구의 묶음을 볼까', 'Whose bundles')) + '" style="' + selSt(!!_who) + ' max-width:160px;">' +
             '<option value="">' + esc(T('📦 내 묶음', '📦 My bundles')) + '</option>' +
             _people.map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === _who ? ' selected' : '') + '>👀 ' + esc(p.name) + '</option>'; }).join('') + '</select>';
     }
@@ -1006,7 +1013,23 @@
     };
 
     // ── 입구: 하단 바 고정 칩 ────────────────────
-    // ⚠️ 여백 맞춤(MODAL_FIT_WIDE)에는 넣지 않는다 — 오른쪽 절반(1366px 화면에서 ≈600px)에선 9칸 표가 짓눌려 업무 칸이 한 글자 폭이 됐다(실측). 가운데 넓은 창으로 연다.
+    // 📐 [2026-12-01 사용자 요청 "여백 채워서 모달 열리게 · 모달 위치 초기화"] 여백 맞춤(MODAL_FIT_WIDE)으로 연다.
+    //    전엔 오른쪽 절반에서 9칸 표가 짓눌려(업무 칸 한 글자 폭) 빼 두었는데, 이제 목록을 위쪽 줄로 올려 표가 창 폭을 다 쓰고
+    //    그래도 좁으면 표에 최소 폭(P.tableMinW)을 줘 옆으로 스크롤한다.
+    if (Array.isArray(window.MODAL_FIT_WIDE) && window.MODAL_FIT_WIDE.indexOf('wb-box') < 0) window.MODAL_FIT_WIDE.push('wb-box');
+    // 가운데 창이던 때 사람이 옮기거나 키운 자리가 기억돼 있으면 그게 맞춤을 이긴다 — 한 번만 지운다(이 PC 표시 설정뿐)
+    window._wbPosResetOnce = function () {
+        try {
+            if (localStorage.getItem('gantt_wb_pos_reset_v1')) return false;
+            var pk = (window.MODAL_POS_POLICY && window.MODAL_POS_POLICY.key) || 'gantt_modal_pos_v1';
+            var pa = JSON.parse(localStorage.getItem(pk) || '{}') || {};
+            var had = !!pa['wb-box'];
+            if (had) { delete pa['wb-box']; localStorage.setItem(pk, JSON.stringify(pa)); }
+            localStorage.setItem('gantt_wb_pos_reset_v1', '1');
+            return had;
+        } catch (e) { return false; }   // 저장소를 못 쓰면 지울 것도 없다
+    };
+    window._wbPosResetOnce();
     if (Array.isArray(window.MODAL_MIN_AS_CLOSE) && window.MODAL_MIN_AS_CLOSE.indexOf('wb-box') < 0) window.MODAL_MIN_AS_CLOSE.push('wb-box');
     function init() {
         // ⚠️ 일일 보고 헤더에 단추를 두지 않는다 — 1366px 에서 헤더가 넘쳐 다른 단추 글자가 세로로 깨졌다(실측). 입구는 하단 바 칩 하나.
