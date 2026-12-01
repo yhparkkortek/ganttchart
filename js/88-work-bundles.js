@@ -35,7 +35,9 @@
         jiraRe: /\b([A-Z][A-Z0-9]{2,9}-\d{1,6})\b/g,
         rescanMs: 5 * 60 * 1000,
         flowMonths: 3,                  // 흐름 보기에서 내 일일보고를 읽을 달 수(최근)
-        tableMinW: 700                  // 업무 표 9칸이 다 들어가는 폭(px) — 표 자리가 이보다 좁으면 칸을 합친 좁은 표(5칸)로 그린다(옆 스크롤 없음)
+        tableMinW: 700,                 // 업무 표 9칸이 다 들어가는 폭(px) — 표 자리가 이보다 좁으면 칸을 합친 좁은 표(5칸)로 그린다(옆 스크롤 없음)
+        // 📈 전개 요약 — 주마다 대표 줄 수 · 줄 길이 · '지금' 이 보는 날 수(마지막 움직임 기준) · 오래 조용하면 주황 · AI 에 넘길 사건 상한
+        story: { perWeek: 3, lineMax: 90, nowDays: 14, nowMax: 3, staleDays: 14, aiMaxEvents: 80, aiLineMax: 220 }
     };
     var P = window.WORK_BUNDLE_POLICY;
     var STATUSES = ['진행', '대기', '완료'];
@@ -426,7 +428,7 @@
         var lastD = '';
         // 📐 [2026-12-01] 끊김 없는 긴 글(파일 이름·코드·주소)도 줄을 바꾼다 — 600px 창(1366·1280)에서 옆 스크롤이 생기지 않게
         return '<div style="overflow-wrap:anywhere;">' + ev.map(function (e) {
-            var head = e.d !== lastD ? '<div style="margin-top:10px; font-weight:bold; color:#555; font-size:12px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea); padding-bottom:2px;">' + esc(e.d || T('(날짜 없음)', '(no date)')) + '</div>' : '';
+            var head = e.d !== lastD ? '<div data-wb-d="' + esc(e.d) + '" style="margin-top:10px; font-weight:bold; color:#555; font-size:12px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea); padding-bottom:2px;">' + esc(e.d || T('(날짜 없음)', '(no date)')) + '</div>' : '';
             lastD = e.d;
             if (e.kind === 'task') {
                 var t = e.m.t;
@@ -439,6 +441,242 @@
                 f(T('한 일:', 'Done:'), it.note, '#222') + f(T('할 일:', 'To do:'), it.next, '#1971c2') + f(T('막힌 일:', 'Blocked:'), it.issue, '#b1432f') + '</div>';
         }).join('') + '</div>';
     }
+    // ── 📈 전개 요약 (2026-12-01 사용자 요청 "업무가 시간 순서로 어떻게 전개되고 있는지 요약해서 볼 수 있는 기능") ──
+    // 흐름 보기는 사건을 **전부** 늘어놓는다 — 몇 달짜리 묶음은 길어서 "어떻게 흘러왔나"가 안 보인다.
+    // ① 결정론(AI 0회): 흐름 사건(flowEvents — 화면 흐름·엑셀 흐름과 같은 줄기)을 **주(월~일)** 로 묶어
+    //    주마다 몇 건 · 단계가 바뀌었나 · 대표 줄 몇 개(막힌 일 → 메일 핵심 → 한 일 순). 조용했던 주는 한 줄로 접는다.
+    //    맨 위 '한눈에'(기간·건수·단계 흐름·주별 막대), 맨 아래 '지금'(마지막 움직임·최근 할 일·최근 막힌 일·기한).
+    // ② AI 는 [🤖 한 문단으로] 을 **눌렀을 때만 1회** — 사건 번호(#E)를 단 문장만 남긴다(js/62 _psGround 와 같은 접지),
+    //    결과는 묶음에 보관(b.story) — 사건이 그대로면 다시 열어도 AI 0회, 바뀌면 "다시 만들 수 있다"고만 말한다.
+    // ⚠️ 새 판정을 만들지 않는다 — 묶음 업무는 membersOf, 사건은 flowEvents 그대로.
+    function storyNorm(e, i) {
+        if (e.kind === 'task') {
+            var t = e.m.t;
+            return { i: i, d: e.d, kind: 'task', title: t.n, p: t.p, text: t.core, todo: t.todo, issue: t.issue, stage: t.stageCode, label: t.kind };
+        }
+        var it = e.it;
+        return { i: i, d: e.d, kind: 'daily', title: it.name, p: String(it.project || '').replace(/\.json$/i, ''), text: it.note || '', todo: it.next || '', issue: it.issue || '', stage: '', label: '' };
+    }
+    function mondayOf(ymd) {
+        var ts = tsOf(ymd); if (!ts) return '';
+        var d = new Date(ts), w = (d.getDay() + 6) % 7;   // 월=0
+        return ymdOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - w).getTime());
+    }
+    function addDays(ymd, n) { var d = new Date(tsOf(ymd)); return ymdOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime()); }
+    // 대표 줄 고르기: 막힌 일 > 메일 핵심 > 한 일, 할 일까지 적힌 것에 반 점 더 — 같으면 **이른 것**(그 주에 무엇이 시작됐나가 전개의 줄기다)
+    function storyScore(x) { return (x.issue ? 3 : (x.kind === 'task' && x.text) ? 2 : x.text ? 1 : 0) + (x.todo ? 0.5 : 0); }
+    function topStage(list) {
+        var c = {}; list.forEach(function (x) { if (x.stage) c[x.stage] = (c[x.stage] || 0) + 1; });
+        return Object.keys(c).sort(function (a, b) { return c[b] - c[a] || P.stages.indexOf(a) - P.stages.indexOf(b); })[0] || '';
+    }
+    function hashStr(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+    /** 묶음 하나의 전개 — 화면과 하네스가 같이 쓴다. */
+    function storyOf(b, mem) {
+        var S = P.story;
+        var all = flowEvents(mem).map(storyNorm);
+        var ev = all.filter(function (x) { return x.d; }), undated = all.length - ev.length;
+        var r = { ev: ev, all: all, undated: undated, nTask: 0, nDaily: 0, projs: [], weeks: [], stagePath: [], now: null,
+                  sig: all.length + '|' + hashStr(all.map(function (x) { return x.d + x.kind + x.title + x.text + x.todo + x.issue; }).join('\u0001')) };
+        ev.forEach(function (x) { if (x.kind === 'task') r.nTask++; else r.nDaily++; if (x.p && r.projs.indexOf(x.p) < 0) r.projs.push(x.p); });
+        if (!ev.length) return r;
+        r.first = ev[0].d; r.last = ev[ev.length - 1].d;
+        var byW = {}; ev.forEach(function (x) { var k = mondayOf(x.d); (byW[k] = byW[k] || []).push(x); });
+        var prevStage = '';
+        for (var wk = mondayOf(r.first), guard = 0; wk && wk <= r.last && guard < 520; wk = addDays(wk, 7), guard++) {
+            var list = byW[wk] || [];
+            var w = { key: wk, to: addDays(wk, 6), n: list.length, nTask: 0, nDaily: 0, blocked: 0, picks: [], more: 0, stage: '', shift: '' };
+            list.forEach(function (x) { if (x.kind === 'task') w.nTask++; else w.nDaily++; if (x.issue) w.blocked++; });
+            if (list.length) {
+                w.stage = topStage(list);
+                if (w.stage && w.stage !== prevStage) { w.shift = prevStage ? prevStage + ' → ' + w.stage : w.stage; r.stagePath.push(w.stage); prevStage = w.stage; }
+                // 같은 업무가 한 주에 여러 번(메일 + 일일보고) — 이름당 가장 말이 많은 하나만 후보로
+                var best = {};
+                list.forEach(function (x) { var k = x.p + '\u0001' + x.title; if (!best[k] || storyScore(x) > storyScore(best[k])) best[k] = x; });
+                var cands = Object.keys(best).map(function (k) { return best[k]; });
+                cands.sort(function (a, b2) { return storyScore(b2) - storyScore(a) || (a.d < b2.d ? -1 : a.d > b2.d ? 1 : a.i - b2.i); });
+                w.picks = cands.slice(0, S.perWeek).sort(function (a, b2) { return a.d < b2.d ? -1 : a.d > b2.d ? 1 : a.i - b2.i; });
+                w.more = cands.length - w.picks.length;
+            }
+            r.weeks.push(w);
+        }
+        // 지금 — 마지막 움직임 기준 nowDays 안의 할 일·막힌 일(최근 것부터, 같은 글은 한 번)
+        var since = addDays(r.last, -S.nowDays), seenTodo = {}, seenIss = {}, todo = [], blocked = [];
+        for (var i = ev.length - 1; i >= 0 && ev[i].d >= since; i--) {
+            var x = ev[i];
+            if (x.todo && !seenTodo[x.todo] && todo.length < S.nowMax) { seenTodo[x.todo] = 1; todo.push(x); }
+            if (x.issue && !seenIss[x.issue] && blocked.length < S.nowMax) { seenIss[x.issue] = 1; blocked.push(x); }
+        }
+        var today = todayYmd();
+        r.now = { last: r.last, ago: daysBetween(r.last, today), todo: todo, blocked: blocked, stage: prevStage,
+                  due: b.due || '', dLeft: b.due ? daysBetween(today, b.due) : null, status: b.status || '진행' };
+        return r;
+    }
+    var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); n = n || P.story.lineMax; return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+    function mmdd(ymd) { return String(ymd || '').slice(5).replace('-', '/'); }
+    function storyLine(x) {
+        var ico = x.kind === 'task' ? '📧' : '📔';
+        var body = x.issue ? '<span style="color:#b1432f;">🔴 ' + esc(cut(x.issue)) + '</span>' : esc(cut(x.text || x.todo));
+        return '<div style="padding:2px 0; font-size:12px; line-height:1.5;">' +
+            '<span style="color:#888; font-size:11px;">' + esc(mmdd(x.d)) + '</span> ' + ico + ' ' +
+            '<b style="color:' + (x.kind === 'task' ? '#2c5f8a' : '#2f9e44') + ';">' + esc(cut(x.title, 40)) + '</b>' +
+            (body ? ' — ' + body : '') + '</div>';
+    }
+    function storyAiHtml(b, st) {
+        var s = b.story, busy = _storyBusy === b.id;
+        var btn = _who ? '' : '<button onclick="window._wbStoryAi()" ' + (busy ? 'disabled ' : '') + 'title="' + esc(T('사건 목록만 보고 한 문단으로 — AI 1회, 문장마다 근거 번호(#E)가 붙고 근거 없는 문장은 버린다', 'One paragraph from the events — 1 AI call, every sentence cites #E')) + '" style="' + btnSt() + '">' +
+            (busy ? '⏳ ' + esc(T('만드는 중…', 'Working…')) : '🤖 ' + esc(s ? T('다시 만들기', 'Regenerate') : T('한 문단으로', 'As a paragraph'))) + '</button>';
+        if (!s) return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:8px 0 2px;">' + btn +
+            '<span style="font-size:11px; color:#888;">' + esc(T('아래 주별 요약은 AI 없이 만든 것입니다. 문장으로 읽고 싶으면 눌러 주세요(AI 1회).', 'The weekly view below uses no AI. Press for a written paragraph (1 AI call).')) + '</span></div>';
+        var chipE = function (txt) {
+            return esc(txt).replace(/#E(\d+)/g, function (m0, n) {
+                var x = (_storyEv || [])[+n - 1];
+                return x ? '<span onclick="window._wbStoryGo(\'' + esc(x.d) + '\')" title="' + esc(x.title) + '" style="cursor:pointer; color:var(--ui-accent, #00707d); font-size:10.5px; border-bottom:1px dotted currentColor;">' + esc(mmdd(x.d)) + '</span>' : '';
+            });
+        };
+        var stale = s.sig !== _storySig;
+        return '<div style="margin:8px 0 4px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fafbfc;">' +
+            '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px;">' +
+              '<b style="font-size:12px; color:#555;">🤖 ' + esc(T('한 문단 요약', 'Summary')) + '</b>' +
+              '<span style="font-size:11px; color:#888;">' + esc(String(s.at || '').slice(0, 10)) + (s.dropped ? ' · ' + esc(T('근거 없는 문장 ' + s.dropped + '개 버림', s.dropped + ' ungrounded dropped')) : '') + '</span>' +
+              (stale ? '<span style="font-size:11px; color:#e8590c;">' + esc(T('그 뒤로 업무가 바뀌었습니다 — 다시 만들 수 있습니다', 'Tasks changed since — you can regenerate')) + '</span>' : '') +
+              '<span style="flex:1;"></span>' + btn +
+            '</div>' +
+            (s.lines || []).map(function (l) { return '<div style="font-size:12.5px; line-height:1.6; color:#333;">' + chipE(l) + '</div>'; }).join('') +
+            ((s.now || []).length ? '<div style="font-size:12.5px; line-height:1.6; color:#1971c2; margin-top:4px;">▶ ' + (s.now || []).map(chipE).join(' ') + '</div>' : '') +
+            '</div>';
+    }
+    var _storyEv = null, _storySig = '', _storyBusy = '';
+    function storyHtml(b, mem) {
+        var st = storyOf(b, mem);
+        _storyEv = st.all; _storySig = st.sig;
+        if (!st.ev.length) return '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(T('요약할 사건이 없습니다(날짜가 있는 업무·일일보고가 없음).', 'Nothing to summarize.')) + '</div>';
+        var nW = st.weeks.length, maxN = 1; st.weeks.forEach(function (w) { if (w.n > maxN) maxN = w.n; });
+        // 한눈에
+        var bars = st.weeks.map(function (w) {
+            var h = w.n ? Math.max(4, Math.round(26 * w.n / maxN)) : 1;
+            return '<div title="' + esc(mmdd(w.key) + '~' + mmdd(w.to) + ' · ' + w.n + T('건', '') + (w.blocked ? T(' · 막힌 일 ', ' · blocked ') + w.blocked : '')) + '" style="flex:1 1 0; min-width:2px; max-width:22px; height:' + h + 'px; border-radius:2px 2px 0 0; background:' +
+                (w.blocked ? '#e8590c' : w.n ? 'var(--ui-accent, #00707d)' : 'var(--ui-cell-line, #e3e6ea)') + ';"></div>';
+        }).join('');
+        var path = st.stagePath.length ? st.stagePath.join(' → ') : '';
+        var head = '<div style="padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fff;">' +
+            '<div style="font-size:12.5px; color:#333; line-height:1.6;">' +
+              '<b>' + esc(st.first) + '</b> ' + esc(T('시작', 'start')) + ' → <b>' + esc(st.last) + '</b> ' + esc(T('마지막', 'last')) +
+              ' <span style="color:#888;">(' + esc(T((daysBetween(st.first, st.last) + 1) + '일 · ' + nW + '주', (daysBetween(st.first, st.last) + 1) + ' days · ' + nW + ' wks')) + ')</span>' +
+            '</div>' +
+            '<div style="font-size:11.5px; color:#555; line-height:1.6;">' +
+              esc(T('메일 업무 ' + st.nTask + ' · 일일보고 ' + st.nDaily + ' · 프로젝트 ' + st.projs.length, 'Mail tasks ' + st.nTask + ' · daily ' + st.nDaily + ' · projects ' + st.projs.length)) +
+              (path ? ' · ' + esc(T('단계 ', 'stage ')) + '<b>' + esc(path) + '</b>' : '') +
+              (st.undated ? ' · <span style="color:#888;">' + esc(T('날짜 없는 ' + st.undated + '건 뺌', st.undated + ' undated skipped')) + '</span>' : '') +
+            '</div>' +
+            '<div title="' + esc(T('주별 움직임(주황 = 막힌 일이 있던 주)', 'Activity per week (orange = blocked)')) + '" style="display:flex; align-items:flex-end; gap:2px; height:28px; margin-top:4px;">' + bars + '</div>' +
+            '</div>';
+        // 주별 줄기 — 조용한 주는 이어 붙여 한 줄
+        var rows = [], quiet = null;
+        var flushQuiet = function () {
+            if (!quiet) return;
+            rows.push('<div style="padding:3px 0 3px 90px; font-size:11px; color:#aaa;">· ' + esc(T(quiet.n + '주 조용함', quiet.n + ' quiet week(s)')) + ' (' + esc(mmdd(quiet.from) + '~' + mmdd(quiet.to)) + ')</div>');
+            quiet = null;
+        };
+        st.weeks.forEach(function (w) {
+            if (!w.n) { if (!quiet) quiet = { n: 0, from: w.key }; quiet.n++; quiet.to = w.to; return; }
+            flushQuiet();
+            rows.push('<div style="display:flex; gap:8px; padding:6px 0; border-top:1px solid var(--ui-cell-line, #eef0f3);">' +
+                '<div style="flex:0 0 82px; white-space:nowrap;">' +
+                  '<div onclick="window._wbStoryGo(\'' + esc(w.key) + '\')" title="' + esc(T('흐름 보기에서 이 주로', 'Open this week in Flow')) + '" style="cursor:pointer; font-weight:bold; font-size:12px; color:var(--ui-accent, #00707d);">' + esc(mmdd(w.key) + '~' + mmdd(w.to)) + '</div>' +
+                  '<div style="font-size:10.5px; color:#888;">' + esc(T(w.n + '건', w.n + '')) + (w.blocked ? ' · <span style="color:#e8590c;">' + esc(T('막힘 ', 'blk ') + w.blocked) + '</span>' : '') + '</div>' +
+                  (w.shift ? '<div style="margin-top:2px;"><span style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' background:#f3f0ff; color:#5f3dc4; border:1px solid #d0bfff;">' + esc(w.shift) + '</span></div>' : '') +
+                '</div>' +
+                '<div style="flex:1 1 auto; min-width:0;">' + w.picks.map(storyLine).join('') +
+                  (w.more ? '<div onclick="window._wbStoryGo(\'' + esc(w.key) + '\')" style="cursor:pointer; font-size:11px; color:#888;">' + esc(T('+ ' + w.more + '건 더 — 흐름에서 보기', '+ ' + w.more + ' more — in Flow')) + '</div>' : '') +
+                '</div></div>');
+        });
+        flushQuiet();
+        // 지금
+        var n = st.now, nowHtml = '<div style="margin-top:6px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-left:3px solid var(--ui-accent, #00707d); border-radius:6px; background:#fff;">' +
+            '<div style="font-size:12.5px; color:#333;"><b>' + esc(T('지금', 'Now')) + '</b> · ' + esc(T('마지막 움직임 ', 'last activity ') + mmdd(n.last)) +
+              ' <span style="color:' + (n.ago > P.story.staleDays ? '#e8590c' : '#888') + ';">(' + esc(n.ago <= 0 ? T('오늘', 'today') : T(n.ago + '일 전', n.ago + ' days ago')) + ')</span>' +
+              (n.stage ? ' · ' + esc(T('단계 ', 'stage ')) + '<b>' + esc(n.stage) + '</b>' : '') + ' · ' + esc(n.status) +
+              (n.due ? ' · ' + esc(T('기한 ', 'due ')) + esc(mmdd(n.due)) + (n.dLeft != null ? ' <span style="color:' + (n.dLeft < 0 && n.status !== '완료' ? '#e03131' : '#888') + ';">(' + esc(n.dLeft < 0 ? T(-n.dLeft + '일 지남', -n.dLeft + 'd over') : T(n.dLeft + '일 남음', n.dLeft + 'd left')) + ')</span>' : '') : '') +
+            '</div>' +
+            (n.todo.length ? '<div style="font-size:12px; margin-top:4px;"><span style="color:#1971c2; font-weight:bold;">' + esc(T('최근 할 일', 'Recent to-do')) + '</span>' +
+                n.todo.map(function (x) { return '<div style="padding-left:10px; color:#333;">· ' + esc(cut(x.todo)) + ' <span style="color:#888; font-size:11px;">' + esc(mmdd(x.d) + ' ' + cut(x.title, 30)) + '</span></div>'; }).join('') + '</div>' : '') +
+            (n.blocked.length ? '<div style="font-size:12px; margin-top:4px;"><span style="color:#b1432f; font-weight:bold;">' + esc(T('최근 막힌 일', 'Recently blocked')) + '</span> <span style="color:#888; font-size:11px;">' + esc(T('(풀렸는지는 업무·일일보고에서 확인)', '(check whether resolved)')) + '</span>' +
+                n.blocked.map(function (x) { return '<div style="padding-left:10px; color:#333;">· ' + esc(cut(x.issue)) + ' <span style="color:#888; font-size:11px;">' + esc(mmdd(x.d) + ' ' + cut(x.title, 30)) + '</span></div>'; }).join('') + '</div>' : '') +
+            (!n.todo.length && !n.blocked.length ? '<div style="font-size:11.5px; color:#888; margin-top:4px;">' + esc(T('최근 ' + P.story.nowDays + '일 사이 적힌 할 일·막힌 일이 없습니다.', 'No to-do or blocker in the last ' + P.story.nowDays + ' days.')) + '</div>' : '') +
+            '</div>';
+        return '<div style="overflow-wrap:anywhere;">' + head + storyAiHtml(b, st) + '<div style="margin-top:6px;">' + rows.join('') + '</div>' + nowHtml + '</div>';
+    }
+    /** 🤖 한 문단 — 사건 목록만 주고, #E 를 단 문장만 남긴다. 눌렀을 때만 1회. */
+    function storyPrompt(b, st) {
+        var S = P.story, list = st.all.map(function (x, k) { return { x: x, n: k + 1 }; }).filter(function (o) { return o.x.d; });
+        if (list.length > S.aiMaxEvents) {   // 많으면 주별로 고른 줄 + 지금 줄만(그래도 넘으면 최근 것)
+            var keep = {};
+            st.weeks.forEach(function (w) { w.picks.forEach(function (x) { keep[x.i] = 1; }); });
+            st.now.todo.concat(st.now.blocked).forEach(function (x) { keep[x.i] = 1; });
+            list = list.filter(function (o) { return keep[o.x.i]; }).slice(-S.aiMaxEvents);
+        }
+        var lines = list.map(function (o) {
+            var x = o.x, parts = [];
+            if (x.text) parts.push(x.kind === 'task' ? '핵심: ' + x.text : '한 일: ' + x.text);
+            if (x.todo) parts.push('할 일: ' + x.todo);
+            if (x.issue) parts.push('막힌 일: ' + x.issue);
+            return '#E' + o.n + ' ' + x.d + ' [' + (x.kind === 'task' ? '메일' : '일일보고') + (x.stage ? '·' + x.stage : '') + '] ' + x.p + ' · ' + x.title + (parts.length ? ' — ' + cut(parts.join(' / '), S.aiLineMax) : '');
+        });
+        return '아래는 업무 묶음 "' + (b.title || '') + '" 에 든 사건 목록이다(날짜순, 메일로 들어온 업무와 담당자의 일일보고).\n' +
+            '이 일이 시간 순서로 어떻게 전개되어 왔는지 한국어로 짧게 요약하라.\n' +
+            '규칙:\n- 목록에 없는 사실·날짜·이름·숫자를 지어내지 말 것.\n- 문장마다 근거 사건 번호를 #E번호 로 붙일 것(예: "금형 수정이 요청되었다 #E2 #E3").\n' +
+            '- 전개는 3~6문장, 시간 순서대로. 지금 상태(남은 할 일·막힌 일)는 1~3문장.\n- 반드시 JSON 하나로만 답할 것: {"전개":["문장", ...], "지금":["문장", ...]}\n\n' +
+            '사건 목록:\n' + lines.join('\n');
+    }
+    function storyGround(arr, max) {
+        var kept = [], dropped = 0;
+        (Array.isArray(arr) ? arr : []).forEach(function (s) {
+            var refs = String(s || '').match(/#E(\d+)/g) || [];
+            if (refs.some(function (r) { var k = +r.slice(2); return k >= 1 && k <= max && (_storyEv[k - 1] || {}).d; })) kept.push(String(s).trim()); else dropped++;
+        });
+        return { kept: kept, dropped: dropped };
+    }
+    window._wbStoryGround = function (arr, max) { return storyGround(arr, max); };   // 하네스가 같은 접지를 쓴다
+    window._wbStoryInfo = function () { var b = cur(); return b ? storyOf(b, membersOf(b)) : null; };
+    window._wbStoryAi = async function () {
+        if (_who) return;
+        var b = cur(); if (!b || _storyBusy) return;
+        var st = storyOf(b, membersOf(b));
+        if (!st.ev.length) { toast(T('요약할 사건이 없습니다.', 'Nothing to summarize.'), 'info'); return; }
+        var key = window.getActiveAiKey ? window.getActiveAiKey() : null;
+        if (!key) { alert(T('먼저 [🤖 AI 도구 → ⚙️ 설정 → AI 분석 설정]에서 AI API 키를 입력하고 저장해주세요.', 'Please set your AI API key first.')); return; }
+        _storyEv = st.all; _storyBusy = b.id; paint();
+        try {
+            var res = await window.callAiBackend(key, storyPrompt(b, st), { feature: 'work-bundle-story' });
+            if (!res || !res.ok) throw (res && res.error) || new Error(T('알 수 없는 오류', 'Unknown error'));
+            var text = window._extractGanttQaAiText ? window._extractGanttQaAiText(res) : '';
+            var m = String(text).replace(/```json|```/g, '').match(/\{[\s\S]*\}/);
+            if (!m) throw new Error(T('AI 응답에서 JSON 을 찾지 못했습니다.', 'No JSON in the AI response.'));
+            var j = JSON.parse(m[0]);
+            var a = storyGround(j['전개'] || j.story, st.all.length), c = storyGround(j['지금'] || j.now, st.all.length);
+            if (!a.kept.length && !c.kept.length) throw new Error(T('근거 번호(#E)를 단 문장이 하나도 없습니다 — 버렸습니다.', 'No sentence cited an event (#E).'));
+            b.story = { sig: st.sig, at: new Date().toISOString(), by: myKey(), lines: a.kept, now: c.kept, dropped: a.dropped + c.dropped, n: st.all.length };
+            b.updatedAt = b.story.at;
+            saveSoon();
+            toast('🤖 ' + T('전개 요약을 만들었습니다 — 묶음에 보관(업무가 그대로면 다시 열어도 AI 0회)', 'Summary saved with the bundle') + (b.story.dropped ? T(' · 근거 없는 문장 ' + b.story.dropped + '개 버림', ' · ' + b.story.dropped + ' dropped') : ''), 'success');
+        } catch (e) {
+            toast('⚠️ ' + T('전개 요약 실패: ', 'Summary failed: ') + (e && e.message ? e.message : e), 'error', 8000);
+            if (window._issueLog) { try { window._issueLog({ domain: 'ai', kind: 'wb_story_fail', rid: '', route: '', params: { msg: String(e && e.message || e).slice(0, 200) } }); } catch (e2) { /* 무시 */ } }
+        } finally {
+            _storyBusy = ''; if (isOpen()) paint();
+        }
+    };
+    /** 주·사건 날짜를 누르면 흐름 보기에서 그 날(없으면 그 뒤 첫 날)로. */
+    window._wbStoryGo = function (ymd) {
+        var go = function () {
+            var body = document.getElementById('wb-body'); if (!body) return;
+            var hs = [].slice.call(body.querySelectorAll('[data-wb-d]'));
+            var h = hs.filter(function (x) { return x.getAttribute('data-wb-d') >= ymd; })[0] || hs[hs.length - 1];
+            if (h) { body.scrollTop += h.getBoundingClientRect().top - body.getBoundingClientRect().top - 4; h.style.background = 'var(--modal-hdr-bg, #e0f5f7)'; setTimeout(function () { h.style.background = ''; }, 1500); }
+        };
+        window._wbView('flow');
+        setTimeout(go, 0);
+    };
     function scanText() {
         if (_scan.busy) return '⏳ ' + T('내 프로젝트 업무를 모으는 중… ', 'Gathering tasks… ') + _scan.done + ' / ' + _scan.total;
         if (!_tasks) return '';
@@ -459,6 +697,7 @@
             '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
               '<button onclick="window._wbView(\'list\')" style="' + pill(_view === 'list') + '">' + esc(T('업무 ', 'Tasks ') + mem.length) + '</button>' +
               '<button onclick="window._wbView(\'flow\')" style="' + pill(_view === 'flow') + '">' + esc(T('흐름(날짜순)', 'Flow')) + '</button>' +
+              '<button onclick="window._wbView(\'story\')" title="' + esc(T('시간 순서로 어떻게 전개됐나 — 주별 요약 + 지금 상태(AI 없이)', 'How it unfolded — weekly summary + now (no AI)')) + '" style="' + pill(_view === 'story') + '">' + esc(T('전개 요약', 'Story')) + '</button>' +
               (nNew ? '<span style="color:#e03131; font-size:11px; font-weight:bold;">' + esc(T('새로 들어옴 ' + nNew, nNew + ' new')) + '</span>' : '') +
               '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
               '<span style="flex:1;"></span>' +
@@ -466,7 +705,7 @@
               '<button onclick="window._wbRescan()" title="' + esc(T('프로젝트 업무를 다시 모은다', 'Gather again')) + '" style="' + btnSt() + '">🔄</button>' +
             '</div>' +
             linkPanelHtml(b, mem) +
-            '<div id="wb-body" style="flex:1 1 auto; min-height:0; overflow:auto;">' + (_view === 'flow' ? flowHtml(b, mem) : membersTableHtml(b, mem)) + '</div>';
+            '<div id="wb-body" style="flex:1 1 auto; min-height:0; overflow:auto;">' + (_view === 'flow' ? flowHtml(b, mem) : _view === 'story' ? storyHtml(b, mem) : membersTableHtml(b, mem)) + '</div>';
     }
     function paintScan() { var s = document.getElementById('wb-scan'); if (s) s.textContent = scanText(); }
     function paintSave() {
@@ -568,11 +807,11 @@
     window._wbRuleClear = function () { if (_who) return; var b = cur(); if (!b) return; b.rule = {}; saveSoon(); paint(); };
     window._wbView = function (v) {
         _view = v; paint();
-        if (v === 'flow' && !_flowDaily) loadFlowDaily().then(function () { if (_view === 'flow') paint(); });
+        if ((v === 'flow' || v === 'story') && !_flowDaily) loadFlowDaily().then(function () { if (_view === 'flow' || _view === 'story') paint(); });
     };
     window._wbRescan = function () {   // 🔄 업무와 일일보고를 다시 — 그동안 쓴 보고가 흐름(화면·엑셀)에 들어온다
         _flowDaily = null; collectTasks(true);
-        if (_view === 'flow') loadFlowDaily().then(function () { if (_view === 'flow') paint(); });
+        if (_view === 'flow' || _view === 'story') loadFlowDaily().then(function () { if (_view === 'flow' || _view === 'story') paint(); });
     };
     /** 하네스용 — 읽어 둔 것을 버려 다음 열기에서 파일부터 다시 읽게 한다(화면 동작과 무관). */
     window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; _idx = null; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = false; _boardProj = ''; };
