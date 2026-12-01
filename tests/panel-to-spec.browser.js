@@ -31,7 +31,13 @@ window.__panelToSpecTest = async function (opts) {
         { model: 'TC-500', specs: { 'Part Name': 'TC-500', 'Interface': 'USB', 'Multi Touch': '10 points', 'Input Voltage': '5V',
             'Accuracy': '±1.5mm', 'Operating Temperature (Min/Max)': '-20~70℃' } }
     ] };
-    window.loadElecPartLibrary = async function (type) { elibCalls.push(type); return type === 'adbd' ? ELIB : type === 'convbd' ? CLIB : type === 'touchctrl' ? TLIB : { items: [] }; };
+    var GLIB = { items: [
+        { model: 'GL-18', specs: { 'Part Name': 'GL-18', 'Item Description': 'GLASS CHEM>GL-18,1.8T', 'Thickness (Tolerance)': '1.8±0.1mm',
+            'Surface Hardness': '7H', 'Transmittance': '≥90%', 'Haze': '-' } },
+        { model: 'TSP-32', specs: { 'Part Name': 'TSP-32', 'Item Description': 'TSP PCT>TSP-32,G+G', 'Touch Type': 'PCT', 'Interface': 'I2C',
+            'Thickness (Tolerance)': '2.5mm', 'Operating Voltage': '3.3V' } }
+    ] };
+    window.loadElecPartLibrary = async function (type) { elibCalls.push(type); return type === 'adbd' ? ELIB : type === 'convbd' ? CLIB : type === 'touchctrl' ? TLIB : type === 'tspglass' ? GLIB : { items: [] }; };
     var alerts = [];
     saved.alert = window.alert;
     window.alert = function (m) { alerts.push(String(m)); };
@@ -57,7 +63,13 @@ window.__panelToSpecTest = async function (opts) {
             { type: '', sub: 'Touch Controller', modelA: '', note: '' },
             { type: '', sub: 'Touch Interface', modelA: '', note: '' },
             { type: '', sub: 'Multi touch', modelA: '', note: '' },
-            { type: '', sub: 'Touch Voltage', modelA: '', note: '' }
+            { type: '', sub: 'Touch Voltage', modelA: '', note: '' },
+            { type: '', sub: 'TSP/Glass', modelA: '', note: '' },
+            { type: '', sub: 'Glass Surface Hardness', modelA: '', note: '' },
+            { type: '', sub: 'Transmittance', modelA: '', note: '' },
+            { type: '', sub: 'Haze', modelA: '', note: '' },
+            { type: '', sub: 'Cover Glass Type', modelA: '', note: '' },
+            { type: 'Thickness of Glass', sub: '', modelA: '', note: '' }
         ];
     };
     try {
@@ -223,6 +235,23 @@ window.__panelToSpecTest = async function (opts) {
         await type(0, 'description', 'TC-UNKNOWN', 'TOUCH CTRL');
         ok('⑪ 라이브러리에 없는 컨트롤러 — 이름만 따라가고', val('MVD', 'Touch Controller') === 'TC-UNKNOWN', val('MVD', 'Touch Controller'));
         ok('⑪ 앞 컨트롤러가 채운 Interface 는 남는다(새 값이 없음)', val('MVD', 'Touch Interface') === 'USB', val('MVD', 'Touch Interface'));
+
+        // ⑫ TSP/GLASS — 커버유리면 유리 칸, TSP 면 Touch Technology. Interface·전압은 컨트롤러가 주인
+        ok('⑫ TSP/GLASS 입력칸이 있다', !!panelInput(0, 'description', 'TSP/GLASS'));
+        await type(0, 'description', 'GL-18', 'TSP/GLASS');
+        ok('⑫ TSP/Glass = 이름', val('MVD', 'TSP/Glass') === 'GL-18', val('MVD', 'TSP/Glass'));
+        ok('⑫ 유리 → Cover Glass Type = 강화 종류', val('MVD', 'Cover Glass Type') === 'Chemically strengthened', val('MVD', 'Cover Glass Type'));
+        ok('⑫ 유리 → Thickness of Glass', val('MVD', 'Thickness of Glass') === '1.8±0.1mm', val('MVD', 'Thickness of Glass'));
+        ok('⑫ Glass Surface Hardness · Transmittance', val('MVD', 'Glass Surface Hardness') === '7H' && val('MVD', 'Transmittance') === '≥90%', [val('MVD', 'Glass Surface Hardness'), val('MVD', 'Transmittance')]);
+        ok('⑫ "-" 값(Haze)은 안 씀', val('MVD', 'Haze') === '', val('MVD', 'Haze'));
+        ok('⑫ 유리엔 Touch Type 이 없어 Touch Technology 그대로', val('MVD', 'Touch Technology') === '', val('MVD', 'Touch Technology'));
+        await type(0, 'description', 'TSP-32', 'TSP/GLASS');
+        ok('⑫ TSP → Touch Technology = PCT', val('MVD', 'Touch Technology') === 'PCT', val('MVD', 'Touch Technology'));
+        ok('⑫ TSP 두께로 Thickness of Glass 를 덮지 않음', val('MVD', 'Thickness of Glass') === '1.8±0.1mm', val('MVD', 'Thickness of Glass'));
+        ok('⑫ TSP Interface(I2C)로 Touch Interface 안 바꿈(컨트롤러 값)', val('MVD', 'Touch Interface') === 'USB', val('MVD', 'Touch Interface'));
+        ok('⑫ TSP 전압으로 Touch Voltage 안 바꿈', val('MVD', 'Touch Voltage') === '5V', val('MVD', 'Touch Voltage'));
+        ok('⑫ 이름은 따라감', val('MVD', 'TSP/Glass') === 'TSP-32', val('MVD', 'TSP/Glass'));
+        ok('⑫ 라이브러리(tspglass)를 봤다', elibCalls.indexOf('tspglass') >= 0, elibCalls);
     } catch (e) {
         fail++; out.push('❌ 예외: ' + (e && e.stack || e));
     } finally {

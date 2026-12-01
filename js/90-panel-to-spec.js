@@ -83,13 +83,36 @@
         { spec: ['Accuracy at edge'], panel: 'Accuracy at Edge' },
         { spec: ['Touch Voltage'], panel: 'Input Voltage' }
     ];
+    // 🖐️ [2026-12-01 사용자 요청 "TSP/GLASS 선정하면 고객사양에도"] 터치센서(TSP)·커버유리(GLASS) — 한 라이브러리(tspglass)에
+    //    섞여 있고 어느 쪽인지는 Item Description 앞머리('TSP PCT>' · 'GLASS SEMI>')로 가른다(`TSP_GLASS_KIND`, 데이터).
+    //    `only:'glass'` = 커버유리일 때만(TSP 두께는 센서 적층 두께라 'Thickness of Glass' 와 다른 값).
+    //    ⚠️ 안 넣는 것: Interface·Operating Voltage(센서↔컨트롤러 연결 — 제품 터치 인터페이스는 TOUCH CTRL 이 주인)
+    //       · ESD·온도/습도(부품 값 ≠ 완제품 칸).
+    window.TSP_GLASS_KIND = window.TSP_GLASS_KIND || [
+        { re: /^\s*GLASS\b/i, kind: 'glass' },
+        { re: /^\s*TSP\b/i, kind: 'tsp' }
+    ];
+    // 커버유리 강화 종류(데이터) — SAP 구분자 둘째 낱말 → 문서에 적을 말
+    window.GLASS_TYPE_WORDS = window.GLASS_TYPE_WORDS || {
+        TEMP: 'Tempered', CHEM: 'Chemically strengthened', SEMI: 'Semi-tempered', NON: 'Non-strengthened'
+    };
+    window.TSPGLASS_TO_SPEC = window.TSPGLASS_TO_SPEC || [
+        { spec: ['TSP/Glass'], fn: 'partName' },
+        { spec: ['Touch Technology'], panel: 'Touch Type' },
+        { spec: ['Cover Glass Type'], fn: 'glassType', only: 'glass' },
+        { spec: ['Thickness of Glass'], panel: 'Thickness (Tolerance)', only: 'glass' },
+        { spec: ['Glass Surface Hardness'], panel: 'Surface Hardness' },
+        { spec: ['Transmittance'], panel: 'Transmittance' },
+        { spec: ['Haze'], panel: 'Haze' }
+    ];
     // 📋 주요자재 구분 → 어느 라이브러리·어느 짝(데이터). needLib = 라이브러리 기록이 없으면 아무것도 안 채운다.
     //    새 구분은 한 줄(lib 은 'panel' 이거나 Elec Parts 타입 — js/22c `_epRowType` 과 같은 이름).
     window.MAT_TO_SPEC_SOURCES = window.MAT_TO_SPEC_SOURCES || {
         'PANEL': { lib: 'panel', maps: function () { return window.PANEL_TO_SPEC; }, needLib: true, ko: '패널', en: 'Panel' },
         'AD BOARD': { lib: 'adbd', maps: function () { return window.AD_TO_SPEC; }, needLib: false, ko: 'AD 보드', en: 'AD board' },
         'CONVERTER': { lib: 'convbd', maps: function () { return window.CONV_TO_SPEC; }, needLib: false, ko: '컨버터', en: 'Converter' },
-        'TOUCH CTRL': { lib: 'touchctrl', maps: function () { return window.TOUCH_TO_SPEC; }, needLib: false, ko: '터치 컨트롤러', en: 'Touch controller' }
+        'TOUCH CTRL': { lib: 'touchctrl', maps: function () { return window.TOUCH_TO_SPEC; }, needLib: false, ko: '터치 컨트롤러', en: 'Touch controller' },
+        'TSP/GLASS': { lib: 'tspglass', maps: function () { return window.TSPGLASS_TO_SPEC; }, needLib: false, ko: 'TSP/GLASS', en: 'TSP/GLASS' }
     };
     // 🔌 패널 LED ↔ 컨버터 출력 대조(데이터) — 패널 칸(요구값)이 컨버터 칸(가능 범위) 안에 드는가
     window.LED_DRIVE_CHECKS = window.LED_DRIVE_CHECKS || [
@@ -118,7 +141,26 @@
             return (m && m.length >= 2) ? (m[0] + ' / ' + m[1]) : raw.trim();
         }
     };
+    // TSP/GLASS 어느 쪽인가 — 라이브러리 Item Description → 주요자재 Description 순서. 모르면 ''
+    var _tgKind = function (rec, mat) {
+        var texts = [rec && rec.specs && rec.specs['Item Description'], mat && mat.description];
+        for (var i = 0; i < texts.length; i++) {
+            var s = String(texts[i] || '');
+            var hit = (window.TSP_GLASS_KIND || []).filter(function (k) { return k.re.test(s); })[0];
+            if (hit) return hit.kind;
+        }
+        return '';
+    };
+    FN.glassType = function (rec, mat) {
+        var texts = [rec && rec.specs && rec.specs['Item Description'], mat && mat.description];
+        for (var i = 0; i < texts.length; i++) {
+            var m = String(texts[i] || '').match(/^\s*GLASS\s+([A-Z]+)/i);
+            if (m) { var w = (window.GLASS_TYPE_WORDS || {})[m[1].toUpperCase()]; if (w) return w; }
+        }
+        return '';
+    };
     var _valueOf = function (map, rec, mat) {
+        if (map.only && _tgKind(rec, mat) !== map.only) return '';
         var v = map.fn && FN[map.fn] ? FN[map.fn](rec, mat) : (rec.specs ? rec.specs[map.panel] : '');
         v = String(v == null ? '' : v).trim();
         return _isNone(v) ? '' : v;
