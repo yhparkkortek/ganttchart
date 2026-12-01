@@ -9911,6 +9911,9 @@ _SR_T2_CELLS = {
     'X': (8, 3), 'Y': (9, 3), 'Lv': (10, 3), 'FW Ver': (8, 10), 'EDID CHECK SUM': (10, 10),
     '요청사항': (19, 0),
 }
+# 👤 [2026-12-01 사용자 결정] 표2 라벨 칸 고쳐 쓰기 — 양식의 '모델 담당자' 는 **PM**(제품 담당자)이다.
+#    값은 프런트가 `모델 담당자` 열쇠로 PM(프로젝트담당자) 이름을 보낸다(js/67). 글자만 바꾸고 서식(굵기·크기)은 첫 글자 조각 것을 쓴다.
+_SR_T2_LABELS = {(1, 9): 'PM'}
 _SR_T2_MAT_ROWS = [('LCM(Panel)', 13), ('A/D Board', 14), ('Converter', 15), ('TSP(Glass)', 16), ('TSP CTRL', 17)]
 # 표3/4 "시제품 라벨 사양" — 모델별 소제목은 양식에 그대로 두고(실제 모델코드는 뺐다), 내용줄만 채운다.
 _SR_T34_CONTENT = [(3, 2, 0), (4, 2, 0), (4, 4, 0)]   # (table_idx, row, col) × 3모델분
@@ -9989,6 +9992,19 @@ def _sr_label_table(cell, labels, ref=''):
         for i, w in enumerate(widths):
             r.cells[i].width = Inches(w)
     return n
+
+
+def _sr_relabel(tbl, addr, text):
+    """라벨 칸 글자만 바꾼다 — `cell.text =` 는 글자 조각(run)을 새로 만들어 굵기·크기를 잃는다."""
+    r, c = addr
+    cell = tbl.cell(r, c)
+    for para in cell.paragraphs:
+        if para.runs:
+            para.runs[0].text = text
+            for run in para.runs[1:]:
+                run.text = ''
+            return
+    cell.text = text
 
 
 def _sr_set(tbl, addr, value):
@@ -10070,6 +10086,8 @@ def doc_sample_report_docx():
             t[0].cell(2, 1).text = str(fields['modelName'])
         for k, addr in _SR_T2_CELLS.items():
             _sr_set(t[2], addr, fields.get(k))
+        for addr, text in _SR_T2_LABELS.items():
+            _sr_relabel(t[2], addr, text)
         for cat, row in _SR_T2_MAT_ROWS:
             mat = (fields.get('mat') or {}).get(cat) or {}
             if mat.get('code'):

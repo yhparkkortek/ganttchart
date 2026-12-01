@@ -62,7 +62,10 @@
                 title: '시제품 제작의뢰서', cols: 2,
                 fields: [
                     { key: '프로젝트 코드', from: 'meta.프로젝트코드' },
-                    { key: '모델 담당자',   from: 'meta.HW담당자' },
+                    // 👤 [2026-12-01 사용자 결정] 이 칸은 **제품(모델) 담당자 = PM** 이다 — 예전엔 HW 담당자 이름을 넣어
+                    //    PM 과 HW 담당자가 섞였다. 저장 열쇠(`key`)는 그대로 두고(적어 둔 값 보존) 보이는 이름·값만 PM 으로.
+                    //    HW 담당자는 모델명세서 `DRAFTER (HW/FW)` 처럼 HW 를 묻는 칸에서만 쓴다.
+                    { key: '모델 담당자', label: 'PM',  from: 'meta.프로젝트담당자' },
                     { key: '기구 담당자',   from: 'meta.기구담당자' },
                     { key: 'FW 담당자',    from: 'meta.FW담당자' },
                     { key: '제품 코드',     from: 'meta.제품코드' },
@@ -7332,7 +7335,7 @@
         var fields = {
             customer: val('Customer', 'meta.고객사'), projectName: val('Project Name', 'meta.프로젝트명'),
             modelName: val('Model Name', 'meta.KTK모델명'),
-            '프로젝트 코드': val('프로젝트 코드', 'meta.프로젝트코드'), '모델 담당자': val('모델 담당자', 'meta.HW담당자'),
+            '프로젝트 코드': val('프로젝트 코드', 'meta.프로젝트코드'), '모델 담당자': val('모델 담당자', 'meta.프로젝트담당자'),
             '기구 담당자': val('기구 담당자', 'meta.기구담당자'), 'FW 담당자': val('FW 담당자', 'meta.FW담당자'),
             '제품 코드': val('제품 코드', 'meta.제품코드'), '모 델 명': val('모 델 명', 'meta.모델풀네임'),
             'B U Y E R': val('B U Y E R', 'meta.고객사'), '출고 요청일': val('출고 요청일'),

@@ -183,7 +183,10 @@
             ok('[작성] 칸 출처 글은 평소엔 숨는다', ![].slice.call(body.querySelectorAll('.doc-src-field')).filter(function (e) { return e.offsetHeight > 0; }).length);
             var wIn = body.querySelector('td > input.doc-in[data-doc-key]');
             if (wIn) {
-                wIn.focus(); await sleep(20);
+                wIn.focus();
+                // 창에 포커스가 없으면(미리보기 창이 숨어 있을 때) focus() 가 focusin 을 안 낸다 — 직접 보낸다.
+                if (!document.hasFocus()) wIn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+                await sleep(20);
                 var wSrc = wIn.parentNode.querySelector('.doc-src-field');
                 // ✍️ 2단계: 폭이 되면 출처는 **오른쪽 여백 메모**로, 안 되면 칸 아래 쪽지로 뜬다 — 둘 중 하나.
                 var hasMemo = body.classList.contains('doc-has-memo');
@@ -193,6 +196,10 @@
                     ok('[작성] 칸에 커서가 가면 여백 메모에 그 칸 출처가 뜬다', !!wMemo && wMemo.style.display === 'block'
                        && wMemo.innerText.indexOf((wSrc.textContent || '').replace(/\u00a0/g, '').trim().slice(0, 6)) !== -1, wMemo && wMemo.innerText);
                     ok('[작성] 여백 메모가 있을 땐 칸 아래 쪽지는 안 뜬다', wSrc.offsetHeight === 0);
+                } else if (!document.hasFocus()) {
+                    // 쪽지는 CSS `td:focus-within` 으로 뜬다 — 창에 포커스가 없으면 이벤트로도 흉내 낼 수 없다.
+                    //    실패로 세지 않고 "못 봤다" 고 남긴다(창이 보이는 상태에서 다시 돌리면 본다).
+                    LOG.push('  ℹ️ [작성] 칸 아래 출처 쪽지 — 창에 포커스가 없어 확인 못 함(창을 보이게 하고 다시 돌릴 것)');
                 } else {
                     ok('[작성] 칸에 커서가 가면 그 칸의 출처가 뜬다', !!wSrc && wSrc.offsetHeight > 0);
                 }
@@ -263,7 +270,10 @@
             eq('모 델 명', q('모 델 명').value, 'BTN-P>KTTEST01,TEST@VINA');
             eq('B U Y E R', q('B U Y E R').value, 'TESTBUYER');
             // ⚠️ 담당자는 `_dgCollect` 가 meta 로 꺼내 줘야 채워진다(처음에 안 꺼내 3칸이 비었다)
-            eq('모델 담당자(HW)', q('모델 담당자').value, '회로자');
+            // 👤 [2026-12-01] 모델 담당자 칸은 PM(제품 담당자)이다 — HW 담당자('회로자')가 들어오면 안 된다.
+            eq('모델 담당자 = PM', q('모델 담당자').value, '총괄자');
+            (function () { var td = q('모델 담당자').closest('td'), lab = td && td.previousElementSibling;
+                eq('모델 담당자 칸 이름은 PM', lab ? lab.textContent.trim() : '(이름 칸 없음)', 'PM'); })();
             eq('기구 담당자', q('기구 담당자').value, '기구자');
             eq('FW 담당자', q('FW 담당자').value, '펌웨어자');
             eq('Lv (Customer SPEC)', q('Lv').value, '500~550');
