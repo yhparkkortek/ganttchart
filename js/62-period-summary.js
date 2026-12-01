@@ -1322,7 +1322,7 @@
                       return window._rr.projHtml(f.project || '', !!f.project && f.project === thisProj, T('지금 열린 프로젝트', 'Open project'), more);
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '24%', sort: function (f) { return f.task || ''; }, html: function (f, i, isChild) {
-                    return (isChild ? window._fdup.childMark(f) : '') + (f.local ? link(f.idx) : '<span style="color:#bbb;">#G' + f.idx + '</span>') + ' <b>' + esc(f.task) + '</b>' + window._fdup.cellHtml('ps-facts', f, isChild) +
+                    return (isChild ? window._fdup.childMark(f) : '') + (f.local ? link(f.idx) : '<span style="color:#bbb;">#G' + f.idx + '</span>') + ' <b>' + esc(f.task) + '</b>' + window._fdup.cellHtml('ps-facts', f, isChild) + (window.wbCellHtml ? window.wbCellHtml(f.project, f.task) : '') +
                            ((f.sender || f.receiver) ? '<div style="color:#888; font-size:11px;">' + esc(f.sender || '?') + ' → ' + esc(f.receiver || '?') + '</div>' : '');
                 } },
                 { id: 'text', label: T('내용', 'Content'), w: '38%', sort: function (f) { return f.core || f.todo || f.issue || ''; }, html: function (f) {
@@ -1356,7 +1356,8 @@
             repaint: paintFacts
         });
         var cfg = factsCfg();
-        cfg.barPre = _psFactsPre + window._fdup.chipsHtml('ps-facts');   // 한 줄: 완료 숨김 · 🔗 같은 메일 · ≈ 비슷한 업무 · 열 필터 · 건수
+        cfg.barPre = _psFactsPre + window._fdup.chipsHtml('ps-facts');
+        if (window.wbFilterCol) cfg.filters = [window.wbFilterCol(function (f) { return window._fdup.members(f).map(function (m) { return [m.project, m.task]; }); })];   // 📦 묶음으로 거르기   // 한 줄: 완료 숨김 · 🔗 같은 메일 · ≈ 비슷한 업무 · 열 필터 · 건수
         // 📌 [2026-11-30] 표 위 줄과 표를 나눠 담는다 — 근거 사실만 있을 땐 위 줄은 고정, 표만 스크롤(styles.css `.ps-facts-only`)
         var built = window._ft.build('ps-facts', cfg, dup.rows);
         return '<div class="ps-facts-bar">' + built.bar + '</div><div class="ps-facts-scroll">' + built.table + '</div>';

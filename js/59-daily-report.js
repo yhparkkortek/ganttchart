@@ -1440,6 +1440,7 @@
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (c) { return c.name || ''; }, html: function (c, i, isChild) {
                     return (isChild ? window._fdup.childMark(c) : '') + '<b style="color:#2c5f8a;">' + esc(c.name) + '</b>' + window._fdup.cellHtml('daily-cand', c, isChild) +
+                        (window.wbCellHtml ? window.wbCellHtml(c.project, c.name) : '') +
                         (c.mailRaw
                             ? ' <span onclick="event.stopPropagation(); window._dailyCandShowMailRawC(' + c._cid + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>'
                             : (c.isMail ? ' <span title="' + esc(T('메일 분석에서 온 업무', 'From mail analysis')) + '">📧</span>' : '')) +
@@ -1464,6 +1465,8 @@
             ]
         };
         cfg.barPre = barPre;
+        // 📦 [2026-12-01 업무 묶음 2단계] 묶음으로 거르기(칸 없이 상자만) — 묶음 대표 줄이면 안의 업무 전부
+        if (window.wbFilterCol) cfg.filters = [window.wbFilterCol(function (c) { return (c._g ? c._g.members : [c]).map(function (m) { return [m.project, m.name]; }); })];
         var built = window._ft.build('daily-cand', cfg, engineRows);
         // ⚠️ 정렬·필터가 끝난 순서 그대로 — `_dailyAdd(i)`·`_dailyCandShowMailRaw(i)` 가 이 배열의 자리로 집는다.
         window._dailyCand = built.view;
@@ -4261,7 +4264,7 @@
                     if (r.kind === 'etc') return '<span style="color:#888;">' + esc(T('(기타)', '(other)')) + '</span>';
                     if (r.kind !== 'item') return r.kind === 'type' ? dash : '';
                     var it = r.it;
-                    return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' +
+                    return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' + (window.wbCellHtml ? window.wbCellHtml(r.project, it.name) : '') +
                         (r.mailRaw ? ' <span onclick="event.stopPropagation(); window.dailyOpenDayMailRaw(' + (window._dailyDayMailRaw.push(r.mailRaw) - 1) + ')" title="' +
                                       esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '');
                 } },
@@ -4297,6 +4300,7 @@
                     return '<span class="' + esc(dc) + '">' + (+dd.slice(5, 7)) + '/' + (+dd.slice(8, 10)) + ' (' + wd + ')</span>';
                 } });
         }
+        if (window.wbFilterCol) dayCfg.filters = [window.wbFilterCol(function (r) { return r.kind === 'item' ? [[r.project, r.it && r.it.name]] : []; })];   // 📦 묶음으로 거르기
         var dayBuilt = window._ft.build(monthView ? 'daily-month' : 'daily-day', dayCfg, erows);
         var dayTableHtml = dayBuilt.html;
         // 📊 [2026-11-30 "엑셀 출력도 표와 동일하게"] 엑셀이 **화면 표의 줄 그대로**(정렬·필터·찾기 포함) 쓰도록 남긴다

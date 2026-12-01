@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📦 업무 묶음 2단계 — 표에 묶음 표시·거르기 · 📦 묶기 · JIRA 연결 · 팀원 묶음 보기</title></head><body style="margin:0">
+<!-- 📦 [2026-12-01] 업무 묶음 2단계(js/88 + js/59·62·79). 진짜 kortek_pm.html·진짜 일일보고 후보 표·진짜 프로젝트 리뷰 근거 표·진짜 표 엔진·진짜 묶음 창.
+     가짜는 경계뿐: NAS(`nasAppFile.get/put/list`·`_msLoadProjectIndex`·`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad`·`dailyLoadDay`) · JIRA(`fetch` 의 /jira/issue/ 만).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=90000 --dump-dom file:///.../tests/work-bundles-2.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?wbtest2=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+function mk(L, name, content, mr, extra) { var r = ['', '', content || '', '진행', '']; r._level = L; if (L === 0) r._origDev = name; else r['_origT' + L] = name; if (mr) r._mailRaw = mr; Object.assign(r, extra || {}); return r; }
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    saved.mto = W.DAILY_SCAN.myTeamOnly; W.DAILY_SCAN.myTeamOnly = false;
+    W.PERIOD_SUMMARY.scanProjects = false; W.PERIOD_SUMMARY.jiraEnabled = false;
+    var now = new Date(), today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    var ts = function (d) { return new Date(2026, 10, d).getTime(); };
+    // ── 열린 프로젝트 PX — '금형 PO 공유'·'회로 Cost 변동' 은 오늘 업무(후보 표·리뷰 일일에 뜬다)
+    var gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
+    gd.push(mk(0, 'PROTO B')); gd.push(mk(1, 'DESIGN'));
+    gd.push(mk(2, '금형 PO 공유', '[요청/문의]\n[출처] 메일 _' + today + '_\n[핵심내용] 132993 글래스 브라켓 금형 PO 발행\n[To do] 금형 수정 일정 회신', { subject: 'LNW>S32>금형 수정', key: 'k1', refs: [] }, { _calcStartTs: now.getTime(), _calcPlanTs: now.getTime(), _rowUid: 'u1', _담당구분: 'ME' }));
+    gd.push(mk(2, '회로 Cost 변동', '[검토요청]\n[출처] 메일 _' + today + '_\n[핵심내용] 회로 원가 변동', { subject: '회로 Cost', key: 'k3', refs: [] }, { _calcStartTs: now.getTime(), _calcPlanTs: now.getTime(), _rowUid: 'u3', _담당구분: 'HW' }));
+    gd.push(mk(2, '샘플 금형 품질', '[공유/안내]\n[출처] 메일 _2026-11-10_\n[핵심내용] T0 샘플 132993 품질 협의', { subject: 'T0 샘플 금형 품질', key: 'k4', refs: [] }, { _calcStartTs: ts(10), _rowUid: 'u4', _담당구분: 'ME' }));
+    gd.push(mk(0, 'ES(E3)')); gd.push(mk(1, 'CERT'));
+    gd.push(mk(2, '인증 일정 안내', '[공유/안내]\n[출처] 메일 _2026-11-20_\n[핵심내용] CE 인증 일정 GABJO-12', { subject: '인증 일정', key: 'k5', refs: [] }, { _calcStartTs: ts(20), _rowUid: 'u5', _담당구분: 'PM' }));
+    Object.assign(W.colIdx, { content: 2, status: 3, start: 4 });
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    var ser = function (r) { var o = { data: r.slice() }; Object.keys(r).forEach(function (k) { if (isNaN(+k)) o[k] = r[k]; }); return o; };
+    var QX = { colIdx: { content: 2, status: 3, start: 4 }, projectMeta: { 프로젝트담당자: '나' }, globalData: [{ data: ['h', 'h', 'h', 'h', 'h'] },
+      ser(mk(0, 'DVR(P0)')), ser(mk(1, 'MISC')),
+      ser(mk(2, 'JIRA 대응', '[회신/답변]\n[출처] 메일 _2026-11-21_\n[핵심내용] GABJO-12 대응 완료', { subject: 'GABJO-12 회신', key: 'q2k', refs: [] }, { _calcStartTs: ts(21), _rowUid: 'q2' }))] };
+    var MY = 'App_Config/WorkBundles/me1.json', KIM = 'App_Config/WorkBundles/kim.json';
+    var store = {}, puts = [];
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [
+      { id: 'bA', title: '금형 수정', stage: 'Proto', status: '진행', rule: { codes: '132993' }, include: [], exclude: [], seen: [], jira: [] },
+      { id: 'bB', title: '인증', stage: 'ES', status: '진행', rule: { q: '인증 일정' }, include: [], exclude: [], seen: [], jira: [] }] });
+    store[KIM] = JSON.stringify({ v: 1, key: 'kim', bundles: [{ id: 'k1', title: '김 금형 묶음', rule: { codes: '132993' }, include: [], exclude: [], seen: [], jira: ['GABJO-12'] }] });
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.list = W.nasAppFile.list; saved.idx = W._msLoadProjectIndex; saved.fetch = W.fetch;
+    W.nasAppFile.get = async function (rel) { if (rel === 'QX.json') return JSON.parse(JSON.stringify(QX)); if (store[rel]) return JSON.parse(store[rel]); return null; };
+    W.nasAppFile.put = async function (rel, body) { puts.push(rel); store[rel] = JSON.stringify(body); return { ok: true }; };
+    W.nasAppFile.list = async function (rel) { return rel === 'App_Config/WorkBundles' ? [{ name: 'me1.json' }, { name: 'kim.json' }] : []; };
+    W._msLoadProjectIndex = async function () { return [{ file_name: 'QX.json', team: '', updated_at: 'u1', assignee: 'me1' }]; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }, { key: 'kim', name: '김팀원' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function (d, k) { return { key: k || 'me1', date: d, dayType: 'work', files: [], items: [] }; };
+    W.dailyLoadMonth = async function () { return {}; };
+    var jiraCalls = [];
+    W.fetch = function (url, o) {
+      var u = String(url);
+      if (/\/jira\/issue\//.test(u)) {
+        jiraCalls.push(u);
+        var key = decodeURIComponent(u.split('/jira/issue/')[1]);
+        var body = key === 'GABJO-12' ? { ok: true, issue: { key: key, status: '진행 중', summary: 'CE 인증 일정 지연', assignee: '김팀원' } } : { ok: false, message: 'Issue Does Not Exist' };
+        return Promise.resolve(new W.Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return saved.fetch.call(W, url, o);
+    };
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    if (W._wbReset) W._wbReset();
+    // ① 일일보고 후보 표 — 묶음 표시·거르기
+    W.switchTab('daily'); await sleep(400);
+    await W.dailyOpenModal(); await sleep(3500);
+    var candRow = function (nm) { return [].slice.call(D.querySelectorAll('#daily-cand tbody tr')).filter(function (tr) { var b = tr.querySelector('b'); return b && b.textContent === nm; })[0]; };
+    var r1 = candRow('금형 PO 공유'), r3 = candRow('회로 Cost 변동');
+    chk(!!r1 && !!r3, '(준비) 후보 표에 오늘 업무 두 줄');
+    chk(!!r1 && /금형 수정/.test((r1.querySelector('.wb-tag') || {}).textContent || ''), '조건(코드 132993)으로 묶인 업무 줄에 📦 묶음 이름표');
+    chk(!!r3 && !r3.querySelector('.wb-tag') && !!r3.querySelector('.wb-pick-btn'), '묶음에 안 든 업무 줄엔 이름표 없이 📦 단추만');
+    var bar = D.getElementById('daily-cand-bar');
+    var wsel = bar && [].slice.call(bar.querySelectorAll('select')).filter(function (s) { return /묶음 전체/.test(s.options[0].textContent); })[0];
+    chk(!!wsel && [].slice.call(wsel.options).some(function (o) { return o.value === '금형 수정'; }), '표 위 줄에 "묶음" 거르기 상자(묶음이 하나여도 뜬다)');
+    wsel.value = '금형 수정'; wsel.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(300);
+    var names = [].slice.call(D.querySelectorAll('#daily-cand tbody tr b')).map(function (b) { return b.textContent; });
+    chk(names.join(',') === '금형 PO 공유', '묶음으로 거르면 그 묶음 업무만 — ' + names.join(','));
+    W._ft.reset('daily-cand'); W._dailyRepaint(); await sleep(300);
+    // ② 📦 단추 — 넣기 / 빼기 / 조건으로 든 업무 빼기 / 새 묶음
+    var pickOn = async function (nm) { var tr = candRow(nm); tr.querySelector('.wb-pick-btn').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 })); await sleep(300); return D.getElementById('wb-pick-pop'); };
+    var pop = await pickOn('회로 Cost 변동');
+    chk(!!pop && /금형 수정/.test(pop.textContent) && /인증/.test(pop.textContent) && /새 묶음/.test(pop.textContent), '📦 단추 → 내 묶음 목록 + 새 묶음 창');
+    pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
+    chk(/금형 수정/.test((candRow('회로 Cost 변동').querySelector('.wb-tag') || {}).textContent || ''), '고르면 그 묶음에 들어가 이름표가 바로 붙는다');
+    await W._wbFlush();
+    var bA = JSON.parse(store[MY]).bundles.filter(function (b) { return b.id === 'bA'; })[0];
+    chk(bA.include.length === 1 && bA.include[0].u === 'u3' && bA.include[0].p === 'PX' && bA.include[0].why === 'manual', '내 묶음 파일에 넣은 업무(u3·직접)로 저장');
+    pop = await pickOn('회로 Cost 변동');
+    chk(/✓/.test(pop.querySelector('[data-wb-i="0"]').textContent), '든 묶음엔 ✓ 표시');
+    pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
+    chk(!candRow('회로 Cost 변동').querySelector('.wb-tag'), '다시 고르면 뺀다(이름표 없어짐)');
+    pop = await pickOn('금형 PO 공유');
+    pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
+    await W._wbFlush();
+    bA = JSON.parse(store[MY]).bundles.filter(function (b) { return b.id === 'bA'; })[0];
+    chk(!candRow('금형 PO 공유').querySelector('.wb-tag') && bA.exclude.some(function (r) { return r.u === 'u1'; }) && !bA.include.length, '조건으로 든 업무를 빼면 "뺀 것" 으로 기억(조건이 다시 넣지 않는다)');
+    pop = await pickOn('금형 PO 공유');
+    pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
+    chk(/금형 수정/.test((candRow('금형 PO 공유').querySelector('.wb-tag') || {}).textContent || ''), '다시 넣으면 "뺀 것" 에서 풀려 돌아온다');
+    pop = await pickOn('회로 Cost 변동');
+    pop.querySelector('[data-wb-i="new"]').click(); await sleep(500);
+    await W._wbFlush();
+    var docNow = JSON.parse(store[MY]);
+    chk(docNow.bundles[0].title === '회로 Cost 변동' && docNow.bundles[0].include[0].u === 'u3' && docNow.bundles[0].stage === 'Proto', '"이 업무로 새 묶음" — 업무 이름·단계(Proto)로 묶음이 생긴다');
+    D.body.dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true })); await sleep(100);
+    // ③ 프로젝트 리뷰 근거 사실 표에도 같은 이름표·거르기
+    W.dailyCloseModal();
+    W.switchTab('psummary'); await sleep(800);
+    W._psSetMode('day'); await sleep(2500);
+    var fRow = [].slice.call(D.querySelectorAll('#ps-facts-body tbody tr')).filter(function (tr) { return /금형 PO 공유/.test(tr.textContent); })[0];
+    chk(!!fRow && /금형 수정/.test((fRow.querySelector('.wb-tag') || {}).textContent || ''), '프로젝트 리뷰 근거 사실 표에도 📦 이름표');
+    var psel = [].slice.call(D.querySelectorAll('#ps-facts-body select')).filter(function (s) { return /묶음 전체/.test(s.options[0].textContent); })[0];
+    chk(!!psel, '리뷰 표 위 줄에도 "묶음" 거르기 상자');
+    // ④ 이름표를 누르면 그 묶음이 열린다 + 🎫 JIRA 연결
+    fRow.querySelector('.wb-tag').click(); await sleep(1500);
+    chk(W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none' && /금형 수정/.test((D.querySelector('#wb-detail input') || {}).value || ''), '이름표를 누르면 그 묶음이 열린 창');
+    [].slice.call(D.querySelectorAll('#wb-list > div')).filter(function (x) { return /^인증/.test(x.textContent); })[0].click(); await sleep(400);
+    var sugBtn = [].slice.call(D.querySelectorAll('#wb-detail button')).filter(function (b) { return /＋ GABJO-12/.test(b.textContent); })[0];
+    chk(!!sugBtn, '묶음 업무 글에 나온 JIRA 번호를 연결 후보로 보여 준다(저절로 달지 않는다)');
+    sugBtn.click(); await sleep(800);
+    var det = D.getElementById('wb-detail').textContent;
+    chk(/GABJO-12/.test(det) && /진행 중/.test(det) && /CE 인증 일정 지연/.test(det), '연결한 이슈의 상태·요약을 JIRA 에서 읽어 보여 준다');
+    var nCalls = jiraCalls.length;
+    W._wbJiraAdd('abc'); await sleep(200);
+    W._wbJiraAdd('zzz-9'); await sleep(800);
+    det = D.getElementById('wb-detail').textContent;
+    var zz = D.querySelector('#wb-detail [data-wb-jira="ZZZ-9"]');
+    chk(!D.querySelector('#wb-detail [data-wb-jira="ABC"]') && !!zz && zz.getAttribute('data-wb-jira-state') === 'err' && D.querySelector('#wb-detail [data-wb-jira="GABJO-12"]').getAttribute('data-wb-jira-state') === 'ok', '모양이 틀린 번호는 안 받고, 없는 이슈는 ⚠️(err) 로 드러낸다');
+    W._wbField('title', '인증'); await sleep(300);
+    chk(jiraCalls.length === nCalls + 1, '다시 그려도 JIRA 를 또 부르지 않는다(10분 보관) — 호출 ' + (jiraCalls.length - nCalls));
+    await W._wbFlush();
+    var bB = JSON.parse(store[MY]).bundles.filter(function (b) { return b.id === 'bB'; })[0];
+    chk(bB.jira.join(',') === 'GABJO-12,ZZZ-9', '연결한 번호는 묶음에 저장');
+    // ⑤ 👀 팀원 묶음 — 읽기 전용
+    var whoSel = [].slice.call(D.querySelectorAll('#wb-list select'))[0];
+    chk(!!whoSel && [].slice.call(whoSel.options).some(function (o) { return o.value === 'kim' && /김팀원/.test(o.textContent); }) && ![].slice.call(whoSel.options).some(function (o) { return o.value === 'me1'; }), '묶음 주인 고르기 — 팀원(명단 이름), 나는 "내 묶음"');
+    var wbPuts = function () { return puts.filter(function (r) { return /WorkBundles/.test(r); }); }; var putsBefore = wbPuts().length;
+    await W._wbWho('kim'); await sleep(2500);
+    chk(/김 금형 묶음/.test(D.getElementById('wb-list').textContent) && /읽기 전용/.test(D.getElementById('wb-list').textContent), '팀원 묶음 목록 + 읽기 전용 안내');
+    var fs = D.querySelector('#wb-detail fieldset');
+    chk(!!fs && fs.disabled && !D.querySelector('#wb-body button[onclick*="_wbExcludeAt"]'), '팀원 묶음은 칸이 잠기고 ✕·🔗 가 없다');
+    var krows = [].slice.call(D.querySelectorAll('#wb-body tbody tr[data-wb-id] b')).map(function (b) { return b.textContent; });
+    chk(krows.join(',') === '샘플 금형 품질,금형 PO 공유', '팀원 묶음의 업무(그 사람 조건으로, 날짜순) — ' + krows.join(','));
+    W._wbNew(); W._wbField('title', 'X'); W._wbJiraAdd('GABJO-1'); W._wbRuleSet('q', 'x'); await sleep(900);
+    chk(/김 금형 묶음/.test(D.getElementById('wb-list').textContent) && !D.querySelector('#wb-detail [data-wb-jira="GABJO-1"]') && W._wbMem.length === 2, '팀원 묶음 화면도 그대로(이름·JIRA·조건이 안 바뀐다)');
+    await W._wbFlush(); var myAfter = JSON.parse(store[MY]);
+    chk(puts.indexOf(KIM) < 0 && JSON.parse(store[KIM]).bundles.length === 1 && !myAfter.bundles.some(function (b) { return b.title === 'X' || (b.rule && b.rule.q === 'x') || (b.jira || []).indexOf('GABJO-1') >= 0; }) && myAfter.bundles.length === 3, '팀원 묶음에선 무엇을 눌러도 그 사람 파일·내 묶음 둘 다 안 바뀐다');
+    await W._wbWho(''); await sleep(500);
+    chk(/금형 수정/.test(D.getElementById('wb-list').textContent) && !/읽기 전용/.test(D.getElementById('wb-list').textContent), '"내 묶음" 으로 돌아오면 다시 고칠 수 있다');
+    chk(wbPuts().every(function (r) { return r === MY; }) && !puts.some(function (r) { return /\.json$/.test(r) && !/^App_Config\//.test(r); }), '업무 묶음이 쓴 곳은 내 묶음 파일 하나 · 프로젝트 파일엔 아무도 안 썼다');
+    W.wbClose();
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.fetch = saved.fetch; }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  if ('mto' in saved) W.DAILY_SCAN.myTeamOnly = saved.mto;
+  try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

@@ -38,10 +38,12 @@
             var e = ent(id); e.cfg = cfg;
             rows = rows || [];
             var cols = cfg.cols || [];
+            // 📦 [2026-12-01] cfg.filters — 칸은 안 그리고 **거르기 상자만** 있는 가짜 열(예: 업무 묶음). 열과 같은 모양 { id, label, opt, minOpts }.
+            var fcols = cols.concat(cfg.filters || []);
 
             // 🔽 필터 상자의 목록은 **거르기 전** 전체 행으로 만든다(거른 뒤로 만들면 한 번 고르는 순간 다른 값이 사라져 되돌릴 수 없다).
             var optList = {};
-            cols.forEach(function (c) {
+            fcols.forEach(function (c) {
                 if (!c.opt) return;
                 var cnt = {};
                 rows.forEach(function (r) { optVals(c, r).forEach(function (v) { cnt[v] = (cnt[v] || 0) + 1; }); });
@@ -50,7 +52,7 @@
             });
 
             var view = rows.filter(function (r) {
-                return cols.every(function (c) {
+                return fcols.every(function (c) {
                     var v = c.opt && e.f[c.id];
                     return !v || optVals(c, r).indexOf(v) >= 0;
                 });
@@ -67,10 +69,10 @@
 
             // ── 필터 줄 ──
             var sel = '';
-            cols.forEach(function (c) {
+            fcols.forEach(function (c) {
                 if (!c.opt) return;
                 var cnt = optList[c.id] || {}, keys = Object.keys(cnt).sort();
-                if (keys.length < 2 && !e.f[c.id]) return;   // 고를 게 하나뿐이면 상자를 안 만든다
+                if (keys.length < (c.minOpts || 2) && !e.f[c.id]) return;   // 고를 게 하나뿐이면 상자를 안 만든다(묶음처럼 하나만 있어도 거를 뜻이 있으면 minOpts:1)
                 sel += '<select onchange="window._ftSet(\'' + id + '\', \'' + c.id + '\', this.value)" title="' + esc(c.label) + '" style="' +
                        (window._uiSelectStyle ? window._uiSelectStyle(!!e.f[c.id]) : '') + ' max-width:150px;">' +
                        '<option value="">' + esc(c.label + ' ' + T('전체', 'All')) + '</option>' +

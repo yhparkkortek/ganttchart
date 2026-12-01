@@ -118,9 +118,12 @@
             if (Object.keys(by[s]).length >= P.genericSubjectMinProjects || s.length < P.genericSubjectMinLen) _gen[s] = 1;
         });
     }
+    var _scope = 'mine';   // 'team' — 팀원 묶음을 볼 땐 팀 프로젝트까지 모은다(그 사람 프로젝트가 내 것이 아닐 수 있다)
+    var _again = false;
     async function collectTasks(force) {
-        if (_scan.busy) return;
+        if (_scan.busy) { if (force) _again = true; return; }   // 모으는 중에 다시 요청(예: 팀원 묶음으로 바꿈) — 끝나면 한 번 더
         if (!force && _tasks && Date.now() - _tasksAt < P.rescanMs) return;
+        var scope = _scope;
         _scan = { busy: true, done: 0, total: 0, errs: [] };
         var open = openProject(), all = [];
         var gd = (typeof globalData !== 'undefined' && globalData) ? globalData : (window.globalData || []);
@@ -129,15 +132,17 @@
         _tasks = all; _tasksAt = Date.now(); buildGeneric(all); paint();
         if (typeof window.dailyScanMyProjects === 'function') {
             try {
-                var st = await window.dailyScanMyProjects('wb', function (ctx) { return tasksFromCtx(ctx); },
-                    function (o) { _scan.done = o.done; _scan.total = o.total; paintScan(); });
+                var st = await window.dailyScanMyProjects(scope === 'team' ? 'wbteam' : 'wb', function (ctx) { return tasksFromCtx(ctx); },
+                    function (o) { _scan.done = o.done; _scan.total = o.total; paintScan(); }, scope === 'team' ? { onlyMyProjects: false } : undefined);
                 (st.results || []).forEach(function (r) { if (Array.isArray(r)) all = all.concat(r.filter(function (t) { return t.p !== open; })); });
                 _scan.errs = st.errs || [];
             } catch (e) { _scan.errs = [e.message]; }
         }
         _tasks = all; _tasksAt = Date.now(); buildGeneric(all);
         _scan.busy = false;
-        paint();
+        _idx = null;
+        paint(); notifyTables();
+        if (_again) { _again = false; collectTasks(true); }
     }
 
     // ── 묶음 판정 ──────────────────────────────────────────────────────────────
@@ -211,11 +216,12 @@
         try {
             var d = await window.nasAppFile.get(relOf(k), { json: true });
             _doc = (d && Array.isArray(d.bundles)) ? d : { v: 1, key: k, bundles: [] };
-            _doc.key = k;
+            _doc.key = k; _idx = null;
         } catch (e) { _loadErr = T('내 묶음을 읽지 못했습니다: ', 'Could not read bundles: ') + e.message; _doc = null; }
     }
     function saveSoon() {
         if (!_doc) return;
+        _idx = null; notifyTables();
         clearTimeout(_saveT);
         _saveState = 'dirty'; paintSave();
         _saveT = setTimeout(saveNow, 700);
@@ -237,7 +243,9 @@
 
     // ── 화면 ──────────────────────────────────────────────────────────────────
     var _sel = null, _view = 'list', _linkFor = null, _flowDaily = null;
-    function cur() { return (_doc && _doc.bundles || []).filter(function (b) { return b.id === _sel; })[0] || null; }
+    var _who = '', _whoDoc = null, _whoErr = '', _people = null;   // 👀 팀원 묶음 보기(읽기 전용) — _who = 그 사람 계정, '' = 나
+    function shownDoc() { return _who ? _whoDoc : _doc; }
+    function cur() { var d = shownDoc(); return (d && d.bundles || []).filter(function (b) { return b.id === _sel; })[0] || null; }
     function newId() { return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
     var pill = function (on, extra) { return (window._uiPillStyle ? window._uiPillStyle(!!on) : '') + (extra || ''); };
     var selSt = function (on) { return (window._uiSelectStyle ? window._uiSelectStyle(!!on) : '') + ' max-width:150px;'; };
@@ -253,7 +261,7 @@
     function distinct(f) { var o = {}; (_tasks || []).forEach(function (t) { var v = f(t); if (v) o[v] = (o[v] || 0) + 1; }); return Object.keys(o).sort(); }
 
     function listHtml() {
-        var bs = (_doc && _doc.bundles) || [];
+        var bs = (shownDoc() && shownDoc().bundles) || [];
         var items = bs.map(function (b) {
             var mem = membersOf(b), seen = b.seen || [], nNew = _tasks ? mem.filter(function (m) { return seen.indexOf(m.t.id) < 0; }).length : 0;
             var on = b.id === _sel;
@@ -264,9 +272,13 @@
                   (_tasks ? '<span>' + T('업무 ', '') + mem.length + T('건', ' tasks') + '</span>' : '') +
                   (nNew && seen.length ? '<span style="color:#e03131; font-weight:bold;">' + T('새로 ', 'new ') + nNew + '</span>' : '') +
                   (b.due ? '<span>~' + esc(b.due.slice(5)) + '</span>' : '') +
+                  ((b.jira || []).length ? '<span title="' + esc(b.jira.join(', ')) + '">🎫 ' + b.jira.length + '</span>' : '') +
                 '</div></div>';
         }).join('');
-        return '<button onclick="window._wbNew()" style="' + btnSt('accent') + ' width:100%; margin-bottom:8px;">＋ ' + esc(T('새 묶음', 'New bundle')) + '</button>' +
+        return whoSelHtml() +
+            (_who ? '<div style="font-size:11px; color:#888; margin:0 0 8px; line-height:1.5;">👀 ' + esc(T('읽기 전용 — 고치는 건 그 사람이', 'Read-only')) + '</div>'
+                  : '<button onclick="window._wbNew()" style="' + btnSt('accent') + ' width:100%; margin-bottom:8px;">＋ ' + esc(T('새 묶음', 'New bundle')) + '</button>') +
+            (_who && _whoErr ? '<div style="color:#b1432f; font-size:12px;">⚠️ ' + esc(_whoErr) + '</div>' : '') +
             (items || '<div style="color:#999; font-size:12px; padding:12px 4px; text-align:center;">' + esc(T('아직 묶음이 없습니다', 'No bundles yet')) + '</div>');
     }
     function ruleBarHtml(b) {
@@ -334,6 +346,7 @@
                 } }
             ]
         };
+        if (_who) cfg.cols = cfg.cols.filter(function (c) { return c.id !== 'ops'; });
         window._wbMem = mem;   // 🔗·✕ 는 이 배열의 자리로 집는다(업무 이름에 따옴표가 있을 수 있어 onclick 에 이름을 안 싣는다)
         return window._ft.build('wb-members', cfg, mem).html;
     }
@@ -390,7 +403,7 @@
                     (t.todo ? '<div style="color:#1971c2; margin-left:18px;">To do: ' + esc(t.todo) + '</div>' : '') + '</div>';
             }
             var it = e.it, f = function (lab, v, col) { return v ? '<div style="color:' + col + '; margin-left:18px;">' + esc(lab) + ' ' + esc(v) + '</div>' : ''; };
-            return head + '<div style="padding:4px 0 2px 10px; font-size:12px;">📔 <b style="color:#2f9e44;">' + esc(T('내 일일보고', 'My daily report')) + '</b> · ' + esc(it.name) +
+            return head + '<div style="padding:4px 0 2px 10px; font-size:12px;">📔 <b style="color:#2f9e44;">' + esc(_who ? T('일일보고', 'Daily report') : T('내 일일보고', 'My daily report')) + '</b> · ' + esc(it.name) +
                 f(T('한 일:', 'Done:'), it.note, '#222') + f(T('할 일:', 'To do:'), it.next, '#1971c2') + f(T('막힌 일:', 'Blocked:'), it.issue, '#b1432f') + '</div>';
         }).join('');
     }
@@ -400,14 +413,16 @@
         return T('업무 ', 'Tasks ') + _tasks.length + T('건에서', '') + (_scan.errs && _scan.errs.length ? ' · ⚠️ ' + T('못 읽은 프로젝트 ', 'unreadable ') + _scan.errs.length : '');
     }
     function detailHtml() {
-        if (_loadErr) return '<div style="color:#b1432f; padding:20px;">⚠️ ' + esc(_loadErr) + '</div>';
+        if (_loadErr && !_who) return '<div style="color:#b1432f; padding:20px;">⚠️ ' + esc(_loadErr) + '</div>';
         var b = cur();
         if (!b) return '<div style="color:#888; font-size:12.5px; padding:30px 10px; text-align:center; line-height:1.8;">' +
-            esc(T('왼쪽에서 묶음을 고르거나 ＋ 새 묶음을 만드세요.', 'Pick a bundle on the left or create a new one.')) + '<br>' +
+            esc(_who ? T('왼쪽에서 묶음을 고르세요.', 'Pick a bundle on the left.') : T('왼쪽에서 묶음을 고르거나 ＋ 새 묶음을 만드세요.', 'Pick a bundle on the left or create a new one.')) + '<br>' +
             '<span style="font-size:11.5px;">' + esc(T('조건(기간·종류·코드…)을 고르면 업무가 저절로 모이고, 아닌 것만 ✕ 로 빼면 됩니다.', 'Pick conditions; matching tasks gather by themselves — remove the odd ones with ✕.')) + '</span></div>';
         var mem = membersOf(b);
         var nNew = (b.seen || []).length ? mem.filter(function (m) { return (b.seen || []).indexOf(m.t.id) < 0; }).length : 0;
-        return headFormHtml(b) + ruleBarHtml(b) +
+        var form = headFormHtml(b) + jiraRowHtml(b, mem) + ruleBarHtml(b);
+        if (_who) form = '<fieldset disabled style="border:0; padding:0; margin:0; min-width:0;">' + form + '</fieldset>';
+        return form +
             '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
               '<button onclick="window._wbView(\'list\')" style="' + pill(_view === 'list') + '">' + esc(T('업무 ', 'Tasks ') + mem.length) + '</button>' +
               '<button onclick="window._wbView(\'flow\')" style="' + pill(_view === 'flow') + '">' + esc(T('흐름(날짜순)', 'Flow')) + '</button>' +
@@ -433,7 +448,7 @@
     }
     function markSeen() {
         var b = cur();
-        if (!b || !_tasks || _scan.busy) return;
+        if (_who || !b || !_tasks || _scan.busy) return;
         var ids = membersOf(b).map(function (m) { return m.t.id; });
         var seen = b.seen || [];
         if (ids.length === seen.length && ids.every(function (x) { return seen.indexOf(x) >= 0; })) return;
@@ -468,6 +483,7 @@
     // ── 동작 ──────────────────────────────────────────────────────────────────
     window.wbOpen = async function () {
         render();
+        if (!_people) loadPeople();
         if (!_doc) { await load(); if (!_sel && _doc && _doc.bundles.length) _sel = _doc.bundles[0].id; paint(); }
         collectTasks(false);
     };
@@ -476,36 +492,37 @@
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
     window._wbSelect = function (id) { _sel = id; _linkFor = null; paint(); };
     window._wbNew = function () {
+        if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 묶음 파일을 아직 못 읽었습니다.', 'Bundles not loaded.'), 'warning'); return; }
-        var b = { id: newId(), title: '', goal: '', stage: '', due: '', status: '진행', rule: {}, include: [], exclude: [], seen: [], createdAt: new Date().toISOString() };
+        var b = { id: newId(), title: '', goal: '', stage: '', due: '', status: '진행', rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
         _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _view = 'list';
         saveSoon(); paint();
         var inp = document.querySelector('#wb-detail input'); if (inp) inp.focus();
     };
     window._wbDelete = function () {
-        var b = cur(); if (!b) return;
+        if (_who) return; var b = cur(); if (!b) return;
         if (!confirm(T('이 묶음을 지울까요? 묶여 있던 업무(간트·일일보고)는 그대로 남습니다.', 'Delete this bundle? Tasks stay as they are.'))) return;
         _doc.bundles = _doc.bundles.filter(function (x) { return x.id !== b.id; });
         _sel = _doc.bundles[0] ? _doc.bundles[0].id : null; saveSoon(); paint();
     };
-    window._wbField = function (k, v) { var b = cur(); if (!b) return; b[k] = String(v || '').trim(); b.updatedAt = new Date().toISOString(); saveSoon(); paint(); };
-    window._wbRuleSet = function (k, v) { var b = cur(); if (!b) return; (b.rule = b.rule || {})[k] = v; b.updatedAt = new Date().toISOString(); saveSoon(); paint(); };
+    window._wbField = function (k, v) { if (_who) return; var b = cur(); if (!b) return; b[k] = String(v || '').trim(); b.updatedAt = new Date().toISOString(); saveSoon(); paint(); };
+    window._wbRuleSet = function (k, v) { if (_who) return; var b = cur(); if (!b) return; (b.rule = b.rule || {})[k] = v; b.updatedAt = new Date().toISOString(); saveSoon(); paint(); };
     window._wbRuleStage = function (s) {
-        var b = cur(); if (!b) return; var r = b.rule = b.rule || {}; var a = r.stages = r.stages || [];
+        if (_who) return; var b = cur(); if (!b) return; var r = b.rule = b.rule || {}; var a = r.stages = r.stages || [];
         var i = a.indexOf(s); if (i >= 0) a.splice(i, 1); else a.push(s);
         saveSoon(); paint();
     };
-    window._wbRuleClear = function () { var b = cur(); if (!b) return; b.rule = {}; saveSoon(); paint(); };
+    window._wbRuleClear = function () { if (_who) return; var b = cur(); if (!b) return; b.rule = {}; saveSoon(); paint(); };
     window._wbView = function (v) {
         _view = v; paint();
         if (v === 'flow' && !_flowDaily) loadFlowDaily().then(function () { if (_view === 'flow') paint(); });
     };
     window._wbRescan = function () { collectTasks(true); };
     /** 하네스용 — 읽어 둔 것을 버려 다음 열기에서 파일부터 다시 읽게 한다(화면 동작과 무관). */
-    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; };
+    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; _idx = null; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; };
     function taskById(id) { return (_tasks || []).filter(function (t) { return t.id === id; })[0]; }
     window._wbExclude = function (id) {
-        var b = cur(), t = taskById(id); if (!b || !t) return;
+        if (_who) return; var b = cur(), t = taskById(id); if (!b || !t) return;
         (b.exclude = b.exclude || []).push(refOf(t));
         b.include = (b.include || []).filter(function (r) { return !sameRef(r, t); });
         saveSoon(); paint();
@@ -514,7 +531,7 @@
     window._wbLinkAt = function (n) { var m = (window._wbMem || [])[n]; if (m) window._wbLink(m.t.id); };
     window._wbExcludeAt = function (n) { var m = (window._wbMem || [])[n]; if (m) window._wbExclude(m.t.id); };
     window._wbAddLinked = function (i) {
-        var b = cur(); if (!b) return;
+        if (_who) return; var b = cur(); if (!b) return;
         var list = window._wbLinkCand || [];
         (i < 0 ? list : [list[i]]).forEach(function (l) {
             if (!l) return;
@@ -527,7 +544,7 @@
     /** 흐름 보기 — 내 일일보고(최근 P.flowMonths 달). 목록 1콜 + 그 달 내 파일만 읽는다. */
     async function loadFlowDaily() {
         _flowDaily = [];
-        var k = myKey(); if (!k || !window.dailyLoadMonth || !window.dailyLoad) return;
+        var k = _who || myKey(); if (!k || !window.dailyLoadMonth || !window.dailyLoad) return;
         var now = new Date();
         for (var mi = 0; mi < P.flowMonths; mi++) {
             var d = new Date(now.getFullYear(), now.getMonth() - mi, 1);
@@ -542,6 +559,234 @@
             } catch (e) { /* 그 달 목록 실패 — 다른 달은 계속 */ }
         }
     }
+
+    // ══ 2단계 — 다른 표(일일보고·프로젝트 리뷰)에서 묶음 보이기·거르기·📦 묶기 · JIRA · 팀원 묶음 ══════════
+    // ⚠️ 표마다 따로 만들지 않는다 — 표는 `wbCellHtml(프로젝트, 업무명)`·`wbFilterCol(…)` 두 개만 부른다.
+    //    묶음 판정은 위 membersOf 한 곳(조건 ∪ 넣은 것 − 뺀 것). 업무는 **프로젝트 + 업무 이름**으로 맞춘다(표의 행엔 _rowUid 가 없다).
+    var _idx = null, _bg = 0, _notifyT = null;
+    function pnKey(p, n) { return String(p || '').replace(/\.json$/i, '').trim() + '\u0001' + String(n || '').trim(); }
+    function buildIdx() {
+        _idx = {};
+        if (!_doc || !_tasks) return _idx;
+        (_doc.bundles || []).forEach(function (b) {
+            membersOf(b).forEach(function (m) { var k = pnKey(m.t.p, m.t.n); (_idx[k] = _idx[k] || []).push(b); });
+        });
+        return _idx;
+    }
+    /** 표가 처음 그려질 때 한 번 — 내 묶음 파일을 읽고, 묶음이 하나라도 있을 때만 업무를 모은다(묶음이 없으면 훑지 않는다). */
+    async function ensureBg() {
+        if (_bg) return;
+        _bg = 1;
+        try {
+            if (!_doc) await load();
+            if (_doc && (_doc.bundles || []).length && !_tasks) await collectTasks(false);
+        } catch (e) { /* 표는 묶음 없이도 그려진다 */ }
+        _bg = 2; _idx = null; notifyTables();
+    }
+    /** 내 묶음이 바뀌면(넣기·빼기·조건·업무 다시 모음) 열려 있는 표를 다시 그린다. 짧게 모아 한 번. */
+    function notifyTables() {
+        clearTimeout(_notifyT);
+        _notifyT = setTimeout(function () {
+            if (typeof window._dailyRepaint === 'function') { try { window._dailyRepaint(); } catch (e) { /* 다른 표는 계속 */ } }
+            var ps = document.getElementById('tab-psummary');
+            if (ps && ps.classList.contains('active') && window._renderAiProjectSummaryBody) { try { window._renderAiProjectSummaryBody(); } catch (e) { /* 무시 */ } }
+        }, 120);
+    }
+    /** 이 업무가 든 내 묶음들. 아직 못 읽었으면 [] 를 주고 뒤에서 읽는다(다 읽으면 표를 다시 그린다). */
+    window.wbTagsOf = function (p, n) {
+        if (_bg !== 2) { ensureBg(); if (!_doc || !_tasks) return []; }
+        if (!_idx) buildIdx();
+        return (_idx && _idx[pnKey(p, n)]) || [];
+    };
+    var _reg = {}, _regArr = [];
+    function regId(p, n) {
+        var k = pnKey(p, n);
+        if (_reg[k] == null) { _reg[k] = _regArr.length; _regArr.push({ p: String(p || '').replace(/\.json$/i, '').trim(), n: String(n || '').trim() }); }
+        return _reg[k];
+    }
+    /** 업무 칸 꼬리 — 든 묶음 이름표(누르면 그 묶음 열기) + 📦 단추(묶음에 넣기·빼기). onclick 엔 이름을 안 싣고 자리 번호만(따옴표 사고 방지). */
+    window.wbCellHtml = function (p, n) {
+        if (!p || !n) return '';
+        var tags = window.wbTagsOf(p, n), rid = regId(p, n);
+        var badge = window._uiBadgeStyle ? window._uiBadgeStyle() : '';
+        return tags.map(function (b) {
+            return ' <span class="wb-tag" onclick="event.stopPropagation(); window.wbOpenBundle(\'' + b.id + '\')" title="' + esc(T('업무 묶음 — 눌러서 열기', 'Work bundle — click to open')) + '" style="' + badge +
+                ' cursor:pointer; background:#f3f0ff; color:#5f3dc4; border:1px solid #d0bfff; max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle;">📦 ' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</span>';
+        }).join('') +
+            ' <span class="wb-pick-btn" onclick="event.stopPropagation(); window.wbPick(event, ' + rid + ')" title="' + esc(T('업무 묶음에 넣기·빼기', 'Add to / remove from a work bundle')) + '" style="cursor:pointer; opacity:' + (tags.length ? '.9' : '.45') + '; font-size:11px;">📦</span>';
+    };
+    /** 표 엔진의 거르기 상자(칸 없이) — members(row) → [[프로젝트, 업무명], …](묶음 대표 줄이면 안의 업무 전부). */
+    window.wbFilterCol = function (members) {
+        return { id: 'wb', label: T('묶음', 'Bundle'), minOpts: 1, opt: function (r) {
+            var out = [];
+            (members(r) || []).forEach(function (pn) { window.wbTagsOf(pn[0], pn[1]).forEach(function (b) { var t = b.title || T('(이름 없음)', '(untitled)'); if (out.indexOf(t) < 0) out.push(t); }); });
+            return out;
+        } };
+    };
+    window.wbOpenBundle = function (id) { closePick(); _who = ''; _sel = id; _linkFor = null; _view = 'list'; return window.wbOpen(); };
+
+    // ── 📦 고르기 창 — 내 묶음마다 ✓ 넣기/빼기, 새 묶음 ──
+    function closePick() { var x = document.getElementById('wb-pick-pop'); if (x) x.remove(); document.removeEventListener('mousedown', onPickOutside, true); }
+    function onPickOutside(e) { var x = document.getElementById('wb-pick-pop'); if (x && !x.contains(e.target)) closePick(); }
+    window.wbPick = async function (ev, rid) {
+        closePick();
+        var pn = _regArr[rid]; if (!pn) return;
+        var x0 = ev ? ev.clientX : 200, y0 = ev ? ev.clientY : 200;
+        if (!_doc) await load();
+        if (!_doc) { toast(_loadErr || T('내 묶음 파일을 못 읽었습니다.', 'Bundles not loaded.'), 'warning'); return; }
+        if (!_tasks && !_scan.busy) collectTasks(false);
+        var pop = document.createElement('div');
+        pop.id = 'wb-pick-pop';
+        pop.style.cssText = 'position:fixed; z-index:99990; background:#fff; border:1px solid #ced4da; border-radius:8px; padding:6px; box-shadow:0 4px 14px rgba(0,0,0,.15); min-width:220px; max-width:320px; max-height:60vh; overflow-y:auto; font-size:12.5px;';
+        var tags = window.wbTagsOf(pn.p, pn.n);
+        var item = 'display:flex; gap:6px; align-items:center; padding:7px 10px; border-radius:6px; cursor:pointer;';
+        pop.innerHTML = '<div style="padding:4px 10px 6px; color:#888; font-size:11px; border-bottom:1px solid #eee; margin-bottom:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(pn.p + ' · ' + pn.n) + '">📦 ' + esc(pn.n) + '</div>' +
+            (_doc.bundles || []).map(function (b, i) {
+                var on = tags.indexOf(b) >= 0;
+                return '<div data-wb-i="' + i + '" style="' + item + '" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">' +
+                    '<span style="width:14px; color:#5f3dc4; font-weight:bold;">' + (on ? '✓' : '') + '</span>' +
+                    '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</span>' +
+                    (b.stage ? '<span style="color:#888; font-size:11px;">' + esc(b.stage) + '</span>' : '') + '</div>';
+            }).join('') +
+            '<div data-wb-i="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('이 업무로 새 묶음', 'New bundle from this task')) + '</div>';
+        pop.onclick = function (e) {
+            var el = e.target.closest('[data-wb-i]'); if (!el) return;
+            var v = el.getAttribute('data-wb-i');
+            if (v === 'new') window.wbNewFromTask(pn.p, pn.n); else window.wbToggleTask(+v, pn.p, pn.n);
+            closePick();
+        };
+        document.body.appendChild(pop);
+        var r = pop.getBoundingClientRect();
+        pop.style.left = Math.max(4, Math.min(x0, window.innerWidth - r.width - 8)) + 'px';
+        pop.style.top = Math.max(4, Math.min(y0 + 6, window.innerHeight - r.height - 8)) + 'px';
+        setTimeout(function () { document.addEventListener('mousedown', onPickOutside, true); }, 0);
+    };
+    function taskRefPN(p, n) {
+        var t = (_tasks || []).filter(function (x) { return x.p === p && x.n === n; })[0];
+        return t || { p: p, u: '', n: n, id: p + '\u0001n:' + n };
+    }
+    /** 묶음 i(내 목록 자리)에 이 업무를 넣거나 뺀다. 조건으로 들어온 업무를 빼면 ✕ 와 같다(다시 안 들어온다). */
+    window.wbToggleTask = function (i, p, n) {
+        var b = _doc && _doc.bundles[i]; if (!b) return;
+        var t = taskRefPN(p, n), inB = window.wbTagsOf(p, n).indexOf(b) >= 0;
+        if (inB) {
+            b.include = (b.include || []).filter(function (r) { return !sameRef(r, t); });
+            // 조건으로 들어온 업무면 ✕ 와 같게 '뺀 것' 으로 기억(안 그러면 조건이 바로 다시 넣는다). t.codes 가 없으면 모아 둔 업무가 아니다 — 조건 판정 불가
+            if (t.codes && !ruleEmpty(b.rule) && matchRule(t, b.rule)) (b.exclude = b.exclude || []).push(refOf(t));
+            toast('📦 ' + T('"' + (b.title || '') + '" 에서 뺐습니다', 'Removed from "' + (b.title || '') + '"'), 'info');
+        } else {
+            b.exclude = (b.exclude || []).filter(function (r) { return !sameRef(r, t); });
+            if (!(b.include || []).some(function (r) { return sameRef(r, t); })) (b.include = b.include || []).push(refOf(t, 'manual'));
+            toast('📦 ' + T('"' + (b.title || '') + '" 에 넣었습니다', 'Added to "' + (b.title || '') + '"'), 'success');
+        }
+        b.updatedAt = new Date().toISOString();
+        saveSoon(); paint();
+    };
+    window.wbNewFromTask = function (p, n) {
+        if (!_doc) return;
+        var t = taskRefPN(p, n);
+        var b = { id: newId(), title: n, goal: '', stage: t.stageCode || '', due: '', status: '진행', rule: {}, include: [refOf(t, 'manual')], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
+        _doc.bundles.unshift(b);
+        saveSoon(); paint();
+        toast('📦 ' + T('새 묶음 "' + n + '" 을 만들었습니다 — 하단 바 업무 묶음에서 조건을 더 고를 수 있습니다', 'Created "' + n + '"'), 'success', 5000);
+    };
+
+    // ── 🎫 JIRA 연결 — 묶음에 이슈 번호를 달고 상태를 본다(읽기만, 로그인은 시도하지 않는다) ──
+    var JIRA_BASE = 'http://127.0.0.1:5000', JIRA_TTL = 10 * 60 * 1000;
+    var _jira = {};   // key → { at, ok, status, summary, msg } | { busy }
+    function jiraStatusColor(name) {
+        var s = String(name || '').toLowerCase();
+        if (/closed|done|complete|resolved|해결|완료|종료/.test(s)) return ['#e6f4ea', '#1f7a3d'];
+        if (/progress|진행/.test(s)) return ['#fff4e0', '#8b5a00'];
+        if (/reopen|재오픈/.test(s)) return ['#fdecea', '#a3281c'];
+        return ['#eef1f4', '#555'];
+    }
+    async function jiraLoad(keys) {
+        var todo = keys.filter(function (k) { var c = _jira[k]; return !c || (!c.busy && Date.now() - c.at > JIRA_TTL); });
+        if (!todo.length) return;
+        todo.forEach(function (k) { _jira[k] = { busy: true }; });
+        // ⚠️ 키마다 따로 — `key in (…)` 은 없는 키 하나로 전체가 400(js/70 실측)
+        await Promise.all(todo.map(async function (k) {
+            try {
+                var r = await fetch(JIRA_BASE + '/jira/issue/' + encodeURIComponent(k));
+                var d = await r.json();
+                _jira[k] = (d && d.ok !== false && d.issue)
+                    ? { at: Date.now(), ok: true, status: d.issue.status || '', summary: d.issue.summary || '', assignee: d.issue.assignee || '' }
+                    : { at: Date.now(), ok: false, msg: (d && d.message) || 'failed' };
+            } catch (e) { _jira[k] = { at: Date.now(), ok: false, msg: e.message }; }
+        }));
+        paint();
+    }
+    function jiraRowHtml(b, mem) {
+        var keys = b.jira || [];
+        if (keys.length) jiraLoad(keys);
+        var chips = keys.map(function (k, i) {
+            var c = _jira[k] || {}, col = jiraStatusColor(c.status);
+            var tip = c.ok ? (c.summary + (c.assignee ? ' · ' + c.assignee : '')) : (c.busy || !c.at ? T('읽는 중…', 'Loading…') : T('JIRA 를 못 읽었습니다 — JIRA 탭에서 로그인했는지 보세요: ', 'Could not read JIRA: ') + (c.msg || ''));
+            return '<span data-wb-jira="' + esc(k) + '" data-wb-jira-state="' + (c.ok ? 'ok' : c.ok === false ? 'err' : 'wait') + '" style="display:inline-flex; align-items:center; gap:3px; border:1px solid #c5d6ea; border-radius:10px; padding:0 4px 0 8px; height:20px; font-size:11.5px; background:#fff; max-width:320px;">' +
+                '<span onclick="window._jiraOpenIssueModal && window._jiraOpenIssueModal(\'' + esc(k) + '\')" title="' + esc(tip) + '" style="cursor:pointer; color:#1971c2; font-weight:bold; white-space:nowrap;">🎫 ' + esc(k) + '</span>' +
+                (c.ok ? '<span style="background:' + col[0] + '; color:' + col[1] + '; border-radius:8px; padding:0 6px; font-size:10.5px; white-space:nowrap;">' + esc(c.status || '?') + '</span>' +
+                        '<span style="color:#555; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;" title="' + esc(tip) + '">' + esc(c.summary) + '</span>'
+                      : '<span style="color:#aaa; font-size:10.5px;">' + (c.ok === false ? '⚠️' : '…') + '</span>') +
+                (_who ? '' : '<span onclick="window._wbJiraDel(' + i + ')" title="' + esc(T('연결 끊기(JIRA 이슈는 그대로)', 'Unlink')) + '" style="cursor:pointer; color:#b1432f; padding:0 2px;">✕</span>') +
+                '</span>';
+        }).join(' ');
+        // 묶음 업무 글에 나온 번호 — 사람이 누르면 연결(저절로 달지 않는다)
+        var seen = {}, sug = [];
+        mem.forEach(function (m) { m.t.jira.forEach(function (k) { if (keys.indexOf(k) < 0 && !seen[k]) { seen[k] = 1; sug.push(k); } }); });
+        return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
+            '<span style="font-size:11px; color:#888; white-space:nowrap;">JIRA</span>' + chips +
+            (_who ? '' : '<input id="wb-jira-in" placeholder="' + esc(T('이슈 번호 예: GABJO-7', 'Issue key')) + '" onkeydown="if(event.key===\'Enter\'){window._wbJiraAdd(this.value);}" style="' + inpSt() + ' width:130px;">' +
+                         '<button onclick="window._wbJiraAdd(document.getElementById(\'wb-jira-in\').value)" title="' + esc(T('이 묶음에 JIRA 이슈 연결', 'Link a JIRA issue')) + '" style="' + btnSt() + '">＋</button>') +
+            (sug.length && !_who ? '<span style="font-size:11px; color:#888; margin-left:4px;">' + esc(T('업무에 나온 번호', 'Mentioned')) + '</span>' +
+                sug.slice(0, 6).map(function (k) { return '<button onclick="window._wbJiraAdd(\'' + esc(k) + '\')" title="' + esc(T('눌러서 연결', 'Click to link')) + '" style="' + pill(false) + '">＋ ' + esc(k) + '</button>'; }).join('') : '') +
+            '</div>';
+    }
+    window._wbJiraAdd = function (v) {
+        if (_who) return; var b = cur(); if (!b) return;
+        var k = String(v || '').trim().toUpperCase();
+        if (!new RegExp('^' + P.jiraRe.source.replace(/\\b/g, '') + '$').test(k)) { toast(T('JIRA 이슈 번호 모양이 아닙니다 — 예: GABJO-7', 'Not a JIRA key — e.g. GABJO-7'), 'warning'); return; }
+        var a = b.jira = b.jira || [];
+        if (a.indexOf(k) < 0) a.push(k);
+        b.updatedAt = new Date().toISOString(); saveSoon(); paint();
+    };
+    window._wbJiraDel = function (i) { if (_who) return; var b = cur(); if (!b) return; (b.jira || []).splice(i, 1); saveSoon(); paint(); };
+
+    // ── 👀 팀원 묶음 보기(읽기 전용) — 사람마다 파일 하나라 목록 1콜 + 그 사람 파일 1콜 ──
+    async function loadPeople() {
+        _people = [];
+        try {
+            var items = await window.nasAppFile.list(P.dir);
+            var roster = [];
+            try { roster = (window.dailyLoadRoster ? await window.dailyLoadRoster() : []) || []; } catch (e) { /* 이름 없이 계정으로 */ }
+            var me = String(myKey() || '').toLowerCase();
+            _people = (items || []).map(function (it) { return String((it && it.name) || ''); })
+                .filter(function (n) { return /\.json$/i.test(n); })
+                .map(function (n) { var k = n.replace(/\.json$/i, ''); var m = roster.filter(function (x) { return String(x.key || '').toLowerCase() === k.toLowerCase(); })[0]; return { key: k, name: (m && m.name) || k }; })
+                .filter(function (x) { return x.key.toLowerCase() !== me; })
+                .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+        } catch (e) { _people = []; }
+        paint();
+    }
+    function whoSelHtml() {
+        if (!_people || !_people.length) return '';
+        return '<select onchange="window._wbWho(this.value)" title="' + esc(T('누구의 묶음을 볼까', 'Whose bundles')) + '" style="' + selSt(!!_who) + ' width:100%; max-width:none; margin-bottom:6px;">' +
+            '<option value="">' + esc(T('📦 내 묶음', '📦 My bundles')) + '</option>' +
+            _people.map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === _who ? ' selected' : '') + '>👀 ' + esc(p.name) + '</option>'; }).join('') + '</select>';
+    }
+    window._wbWho = async function (key) {
+        _who = String(key || ''); _whoDoc = null; _whoErr = ''; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list';
+        if (_who) {
+            try {
+                var d = await window.nasAppFile.get(relOf(_who), { json: true });
+                _whoDoc = (d && Array.isArray(d.bundles)) ? d : { bundles: [] };
+            } catch (e) { _whoDoc = { bundles: [] }; _whoErr = T('그 사람 묶음을 읽지 못했습니다: ', 'Could not read: ') + e.message; }
+            if (_whoDoc.bundles[0]) _sel = _whoDoc.bundles[0].id;
+            // 그 사람 프로젝트가 내 것이 아닐 수 있다 — 팀 프로젝트까지 모은다(한 번)
+            if (_scope !== 'team') { _scope = 'team'; paint(); collectTasks(true); return; }
+        } else if (_doc && _doc.bundles[0]) _sel = _doc.bundles[0].id;
+        paint();
+    };
 
     // ── 입구: 하단 바 고정 칩 ────────────────────
     // ⚠️ 여백 맞춤(MODAL_FIT_WIDE)에는 넣지 않는다 — 오른쪽 절반(1366px 화면에서 ≈600px)에선 9칸 표가 짓눌려 업무 칸이 한 글자 폭이 됐다(실측). 가운데 넓은 창으로 연다.
