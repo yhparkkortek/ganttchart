@@ -334,6 +334,11 @@ window.__psTest = async function (opt) {
         var pE = window._psPayload();
         check(pE.values['tim.r3.c1'] === '241.5' && pE.values['tim.r11.c1'] === '1481' && (pE.values['tim.r1.c3'] || '') === '',
               '원본저장(.docx)으로 보내는 값에도 EDID 가 실린다 (' + [pE.values['tim.r3.c1'], pE.values['tim.r11.c1']].join('|') + ')');
+        // 🧬 [2026-12-01] 원본 양식엔 EDID 칸이 없어 Scaler PCB 펌웨어 칸에 이어 적는다 — 'F/W / EDID 포트 체크섬'(포트 순서·확장 블록 /)
+        var fwWant = 'ADFW-T1 / EDID ' + window.resEdidSpecSumText();
+        check(/^HDMI 0x[0-9A-F]{2} · DP 0x[0-9A-F]{2}$/.test(window.resEdidSpecSumText()) && pE.values['parts.r2.c2'] === fwWant
+              && /Project list/.test(HT(cE, 'parts.r2.c2').src) && /EDID/.test(HT(cE, 'parts.r2.c2').src),
+              'Scaler PCB 펌웨어 칸 = F/W + EDID 체크섬, 원본저장 값에도 (' + pE.values['parts.r2.c2'] + ')');
         pSp['Dot Resolution'] = '1920 x 1080';
         var cE2 = window._dgCollect();
         check(HT(cE2, 'tim.r1.c1').v === '1920x1080' && /EDID ▸ HDMI/.test(HT(cE2, 'tim.r1.c1').src) && HT(cE2, 'tim.r1.c2').v === '',
@@ -342,6 +347,7 @@ window.__psTest = async function (opt) {
         pSp['Dot Resolution'] = '2560 x 1440';
         var cE3 = window._dgCollect();
         check(HT(cE3, 'tim.r3.c1').v === '312.25' && /표준 타이밍/.test(HT(cE3, 'tim.r3.c1').src), 'EDID 가 없으면 예전처럼 표준 초안');
+        check(HT(cE3, 'parts.r2.c2').v === 'ADFW-T1', 'EDID 가 없으면 펌웨어 칸은 F/W 만 (' + HT(cE3, 'parts.r2.c2').v + ')');
         delete pSp['Dot Resolution'];
         window._epLibCache = libSaved;
         // 🔌 전원 — Customer SPEC 의 소비전력(하위 줄 'LCD Monitor')·입력 커넥터('/' 뒤, 핀 수 표기 떼기)

@@ -443,4 +443,5 @@ STELLAR 양식만 있을 때는 다른 계열 사양서를 불러와도 **출력
 - ⚠️ **EDID 가 있으면 표 전체를 EDID 하나로** — 그 열에 해당 모드가 없으면(DTD 가 둘뿐 등) 빈칸으로 두고 다음 출처로 넘기지 않는다(`stop`, `DOC_AUTO_HOOKS.ps` 가 듣는다). 넘기면 표준표의 1280x720 같은 값이 섞여 EDID 와 다른 표가 된다(하네스 돌연변이로 확인).
 - 포트가 여럿이면 패널 원래 해상도와 EDID 기본 해상도(DTD1)가 같은 포트 → `PS_EDID_PORTS` 순서(DP·HDMI·DVI·RGB).
 - EDID 값은 '앱 값'(hard)이다 — 불러온 사양서와 다르면 EDID 가 이긴다.
+- 🧬 **(2026-12-01) EDID 체크섬** — 원본 양식(STELLAR·OBSIDIAN·OBSIDIAN55)엔 체크섬 칸이 없다. 양식 모양을 바꾸지 않고 표지 Parts 표 **Scaler PCB Assy 줄 Firmware version 칸에 이어 적는다**(`fn:fwEdid`): `F/W / EDID <포트 체크섬>`. 체크섬은 Sample Report 와 같은 `edid:ALL:sum`(불러 둔 EDID 전부, 없으면 Customer SPEC EDID Check Sum), 둘 중 하나만 있으면 그것만. 검증 `tests/product-spec.browser.js` 100/100 + `/doc/product-spec-docx` test_client 로 6개 양식 모두 그 칸에 들어감.
 - 검증: `tests/product-spec.browser.js` 88/88(EDID 9건 — 열 구성·DTD 숫자·출처·빈 열 stop·Established 표준값·hardOnly·포트 고르기·EDID 없을 때 표준·원본저장 payload). 돌연변이(stop 무시) → 4건 실패. ⚠️ 실제 프로젝트에서 EDID 를 불러와 .docx 까지 받아 본 것은 아니다.

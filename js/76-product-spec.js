@@ -60,7 +60,9 @@
         'parts.r1.c2': ['const:-'],
         'parts.r1.c3': ['pl:panelMfr', 'panel:Panel Brand'],
         'parts.r2.c1': ['bom:AD BOARD', 'umat:AD BOARD', 'pl:adbd'],
-        'parts.r2.c2': ['pl:adFw', SPEC.fw],
+        // 🧬 [2026-12-01 사용자 요청 "원본저장에도 EDID 체크섬"] 원본 양식엔 EDID 칸이 없다(세 계열 모두) — 양식 모양은 그대로 두고
+        //    펌웨어 칸에 이어 적는다: 'V1.1 / EDID DP 0xB5'. F/W 는 예전 출처 그대로(Project list → Customer SPEC).
+        'parts.r2.c2': ['fn:fwEdid'],
         'parts.r2.c3': ['adbd:Brand'],
         'parts.r3.c1': ['bom:CONVERTER', 'umat:CONVERTER', 'pl:bluDriver'],
         'parts.r3.c2': ['const:-'],
@@ -1063,6 +1065,19 @@
             var rec = _libRec(ctx, 'conv');
             var v = rec && String(rec.specs[a[0]] || '').split('/')[0].trim();
             return { v: _isNone(v) ? '' : v, src: v ? 'PARTS ▸ CONVERTER ▸ ' + a[0] : '' };
+        },
+        // 🧬 Scaler PCB 펌웨어 칸 = F/W 버전 + EDID 체크섬(불러 둔 EDID 전부 — js/69 `edid:ALL:sum`, 없으면 Customer SPEC EDID Check Sum)
+        //   ⚠️ 둘 다 없으면 빈 값(다음 출처·불러온 원본 값이 채운다) · 하나만 있으면 그것만.
+        //   F/W 를 못 찾으면 출처 문구는 EDID 쪽만 남긴다(사람이 어디를 고치면 되는지 알게).
+        fwEdid: function (ctx) {
+            var fw = { v: '', src: '' };
+            ['pl:adFw', SPEC.fw].some(function (t) { var r = _resolve(ctx, t) || {}; if (r.v && !_isNone(r.v)) { fw = r; return true; } if (r.src && !fw.src) fw.src = r.src; return false; });
+            var ed = (window.DOC_AUTO_HOOKS && window.DOC_AUTO_HOOKS.edid) ? (window.DOC_AUTO_HOOKS.edid(ctx, 'ALL:sum') || {}) : {};
+            var fv = (fw.v && !_isNone(fw.v)) ? String(fw.v).trim() : '';
+            var ev = ed.v ? 'EDID ' + String(ed.v).trim() : '';
+            var v = [fv, ev].filter(Boolean).join(' / ');
+            var src = [fv ? fw.src : '', ev ? ed.src : ''].filter(Boolean).join(' + ');
+            return { v: v, src: src || fw.src || ed.src || '' };
         },
         // 터치 컨트롤러가 없으면 F/W 도 '-' — Project list 에 컨트롤러는 X 인데 F/W 가 적힌 행이 있다(실측)
         touchFw: function (ctx) {
