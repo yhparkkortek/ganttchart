@@ -9677,10 +9677,10 @@ _MODEL_SPEC_CELLS = {
 }
 # CERTIFICATION 체크(○) — 원본은 CE/CB/UL/FCC/RoHS II/SABS 여섯 칸짜리 체크 그리드다.
 # 프런트는 자유 텍스트 한 칸(elecCert, 예 "CE, CB, UL, FCC")만 받으므로 그 글자로 가른다.
-# 📜 [2026-12-01 사용자 요청] REVISION HISTORY 는 리비전마다 한 줄 — 양식 54~64행(11줄), 열: B Rev · C Date · G Page ·
+# 📜 [2026-12-01 사용자 요청] REVISION HISTORY 는 리비전마다 한 줄 — 양식 54~79행(26줄), 열: B Rev · C Date · G Page ·
 #    I Description · Z ECO # · AD In charge. 프런트가 `revRows:[{rev,date,page,desc,eco,who}]` 로 R1·R2… 순서대로 보낸다.
 #    옛 프런트(revDate·revPage… 한 줄)도 받는다 — 그땐 54행 한 줄만.
-_MODEL_SPEC_REV_ROWS = (54, 64)
+_MODEL_SPEC_REV_ROWS = (54, 79)
 # ✍️ [2026-12-01] 승인란 서명 칸(양식 '서명' 열 Q:V, 줄마다 4행 병합) — 프런트가 이름으로 찾은 서명 그림(dataURL)을 보낸다
 _MODEL_SPEC_SIGN_AREAS = {'apv1': ('Q31', 'V34'), 'apv2': ('Q35', 'V38'), 'apv3': ('Q39', 'V42'), 'apv4': ('Q43', 'V46')}
 _MODEL_SPEC_REV_COLS = {'rev': 'B', 'date': 'C', 'page': 'G', 'desc': 'I', 'eco': 'Z', 'who': 'AD'}
