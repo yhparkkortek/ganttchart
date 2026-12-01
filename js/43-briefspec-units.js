@@ -575,12 +575,21 @@
             }
             return !!s.label[t];
         };
+        // 🔵 [2026-12-01 사용자 요청 "보탬 항목도 점 눌러서 숨길 수 있게"] 보탬 항목(`BS_EXTRA_ITEMS`)은 파란 점 —
+        //    같은 동작(접으면 숨김), 색만 달라 표준 항목과 구분된다. 이름 규칙은 보탬 항목 배치와 같다(TYPE2∥TYPE).
+        window._bsIsExtraRow = function (type, sub) {
+            var lab = norm(sub) || norm(type);
+            if (!lab) return false;
+            return (window.BS_EXTRA_ITEMS || []).some(function (it) { return (norm(it.sub) || norm(it.type)) === lab; });
+        };
 
         var css = document.createElement('style');
         css.textContent = '#briefspec-body td.bs-std-td { position:relative; padding-left:16px !important; }'
             + '#briefspec-body .bs-std-dot { position:absolute; left:4px; top:50%; width:8px; height:8px; margin-top:-4px;'
             + ' border-radius:50%; background:#2f9e44; border:1px solid #2f9e44; box-sizing:border-box; cursor:pointer; }'
             + '#briefspec-body .bs-std-dot:hover { box-shadow:0 0 0 3px rgba(47,158,68,.25); }'
+            + '#briefspec-body .bs-std-dot.bs-extra-dot { background:#1c7ed6; border-color:#1c7ed6; }'
+            + '#briefspec-body .bs-std-dot.bs-extra-dot:hover { box-shadow:0 0 0 3px rgba(28,126,214,.25); }'
             + '#briefspec-body tr[data-fold="1"] .bs-std-dot { background:#fff; border-color:#adb5bd; }';
         document.head.appendChild(css);
 
@@ -592,18 +601,21 @@
                 if (!ti) return;
                 var si = tr.querySelector('input[data-field="sub"]');
                 var td = ti.closest('td');
-                var on = window._bsIsStandardRow(ti.value, si ? si.value : '');
+                var tv = ti.value, sv = si ? si.value : '';
+                var kind = window._bsIsStandardRow(tv, sv) ? 'std' : (window._bsIsExtraRow(tv, sv) ? 'extra' : '');
                 var dot = td.querySelector('.bs-std-dot');
-                if (!on) { if (dot) dot.remove(); td.classList.remove('bs-std-td'); return; }
+                if (!kind) { if (dot) dot.remove(); td.classList.remove('bs-std-td'); return; }
                 td.classList.add('bs-std-td');
                 if (!dot) {
                     dot = document.createElement('span');
                     dot.className = 'bs-std-dot';
                     td.insertBefore(dot, td.firstChild);
                 }
+                dot.classList.toggle('bs-extra-dot', kind === 'extra');
+                var what = kind === 'std' ? _t('표준 항목(참조 엑셀)', 'Standard item') : _t('보탬 항목(앱이 더한 줄)', 'Added item');
                 dot.title = tr.getAttribute('data-fold') === '1'
-                    ? _t('표준 항목(참조 엑셀) — 접으면 숨김 중. 누르면 다시 보입니다', 'Standard item — hidden when collapsed. Click to show')
-                    : _t('표준 항목(참조 엑셀) — 누르면 접을 때 숨깁니다', 'Standard item — click to hide when collapsed');
+                    ? what + _t(' — 접으면 숨김 중. 누르면 다시 보입니다', ' — hidden when collapsed. Click to show')
+                    : what + _t(' — 누르면 접을 때 숨깁니다', ' — click to hide when collapsed');
             });
         };
         document.addEventListener('click', function (e) {
