@@ -5532,9 +5532,9 @@
         if (r.p) return '<img src="' + r.p.img + '" alt="" title="' + _esc(r.p.name + ' · ' + (r.p.dept || '') + ' ' + (r.p.position || '')) + '"'
                       + ' style="max-height:40px; max-width:100%; display:inline-block;">';
         if (!_sign.data) return '<span class="doc-noprint" style="font-size:10.5px; color:#888;">…</span>';
-        if (r.amb) return '<span class="doc-noprint" style="font-size:10.5px; color:#b1432f;" title="'
+        if (r.amb) return '<span class="doc-noprint" style="font-size:10.5px; color:#b1432f; cursor:pointer; text-decoration:underline dotted;" onclick="window._docSignAmbOpen(\'' + _esc(key) + '\')" title="'
                       + _esc(r.amb.map(function (p) { return p.name + ' ' + (p.dept || '') + ' ' + (p.position || ''); }).join('\n')) + '">⚠️ '
-                      + _esc(_t('같은 이름 ' + r.amb.length + '명 — 부서를 같이 적어 주세요', r.amb.length + ' people share this name — add the dept')) + '</span>';
+                      + _esc(_t('같은 이름 ' + r.amb.length + '명 — 눌러서 고르세요', r.amb.length + ' people share this name — click to pick')) + '</span>';
         return '<span class="doc-noprint" style="font-size:10.5px; color:#888;">' + _esc(_t('서명 없음', 'no signature')) + '</span>';
     };
     var _signStatusHtml = function () {
@@ -5555,6 +5555,121 @@
         if (st) st.innerHTML = _signStatusHtml();
     };
     window._docSignRepaint = _signRepaintAll;
+
+    // 👥 [2026-12-01 사용자 요청 "동명이인 자동완성"] 성명 칸에 치면 서명 사전에서 사람을 골라 준다.
+    //   같은 이름이 둘 이상이면 부서(그래도 같으면 직함까지)를 붙여 넣는다 — `_docSignFind` 가 그 꼬리로 한 명을 가린다.
+    //   서명이 있는 사람만 보인다(목록은 서명 사전 하나 — 고르면 곧 그 서명이 붙는다).
+    var _signAc = { el: null, list: [], idx: 0 };
+    var _signAcBox = function () {
+        var dd = document.getElementById('doc-sign-ac');
+        if (!dd) {
+            dd = document.createElement('div');
+            dd.id = 'doc-sign-ac';
+            dd.className = 'doc-noprint';
+            dd.style.cssText = 'position:absolute; z-index:100000; display:none; background:#fff; border:1px solid #ced4da;'
+                + ' border-radius:8px; padding:6px; box-shadow:0 4px 14px rgba(0,0,0,.15); max-height:300px; overflow-y:auto;';
+            document.body.appendChild(dd);
+            dd.addEventListener('mousedown', function (ev) {
+                var it = ev.target.closest && ev.target.closest('[data-sac]');
+                if (!it) return;
+                ev.preventDefault();
+                _signAcPick(+it.getAttribute('data-sac'));
+            });
+        }
+        return dd;
+    };
+    var _signAcHide = function () {
+        var dd = document.getElementById('doc-sign-ac');
+        if (dd) dd.style.display = 'none';
+        _signAc.el = null; _signAc.list = [];
+    };
+    // 고를 사람마다 넣을 글 — 이름이 유일하면 이름만, 아니면 부서(그래도 겹치면 직함까지)
+    var _signAcText = function (p, all) {
+        var same = all.filter(function (q) { return _signNorm(q.name) === _signNorm(p.name); });
+        if (same.length < 2) return p.name;
+        var sameDept = same.filter(function (q) { return _signNorm(q.dept) === _signNorm(p.dept); });
+        if (p.dept && sameDept.length < 2) return p.name + ' ' + p.dept;
+        return (p.name + ' ' + (p.dept || '') + ' ' + (p.position || '')).replace(/\s+/g, ' ').trim();
+    };
+    var _signAcShow = function (el) {
+        _signLoad();
+        var people = (_sign.data && _sign.data.people) || {};
+        var all = Object.keys(people).map(function (k) { return people[k]; }).filter(function (p) { return p.img && p.name; });
+        var t = String(el.value || '').trim();
+        var m = t.match(/^([가-힣]{1,4}|[A-Za-z][A-Za-z.\- ]*?)(?=$|[\s(\/,])/);
+        var q = _signNorm(m ? m[1] : t);
+        if (!q || !all.length) { _signAcHide(); return; }
+        var list = all.filter(function (p) { return _signNorm(p.name).indexOf(q) >= 0; });
+        list.sort(function (a, b) {
+            var ea = _signNorm(a.name) === q ? 0 : 1, eb = _signNorm(b.name) === q ? 0 : 1;
+            return ea - eb || String(a.name).localeCompare(String(b.name), 'ko') || String(a.dept || '').localeCompare(String(b.dept || ''), 'ko');
+        });
+        list = list.slice(0, 12);
+        // 이미 한 명으로 정해졌고 그 글이 그대로면 목록을 띄우지 않는다(다 친 뒤 자꾸 덮지 않게)
+        var cur = window._docSignFind(t);
+        if (!list.length || (cur && cur.p && list.filter(function (p) { return _signAcText(p, all) === t; }).length === 1)) { _signAcHide(); return; }
+        _signAc.el = el; _signAc.list = list.map(function (p) { return { p: p, text: _signAcText(p, all) }; }); _signAc.idx = 0;
+        var dd = _signAcBox();
+        dd.innerHTML = _signAc.list.map(function (o, i) {
+            var p = o.p;
+            var dup = o.text !== p.name;
+            return '<div data-sac="' + i + '" style="display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:6px; cursor:pointer; font-size:12.5px;'
+                + (i === 0 ? ' background:var(--modal-hdr-bg, #e0f5f7);' : '') + '">'
+                + '<img src="' + p.img + '" alt="" style="height:24px; width:27px; object-fit:contain; flex:none; background:#fff;">'
+                + '<b>' + _esc(p.name) + '</b>'
+                + '<span style="color:#555;">' + _esc(p.dept || '') + '</span>'
+                + '<span style="color:#888;">' + _esc(p.position || '') + '</span>'
+                + (dup ? '<span style="margin-left:auto; color:#b1432f; font-size:11px;">' + _esc(_t('동명이인', 'same name')) + '</span>' : '')
+                + '</div>';
+        }).join('');
+        var r = el.getBoundingClientRect();
+        dd.style.left = (r.left + window.scrollX) + 'px';
+        dd.style.top = (r.bottom + window.scrollY + 2) + 'px';
+        dd.style.minWidth = Math.max(r.width, 260) + 'px';
+        dd.style.display = 'block';
+    };
+    var _signAcMark = function () {
+        var dd = document.getElementById('doc-sign-ac');
+        if (!dd) return;
+        [].slice.call(dd.querySelectorAll('[data-sac]')).forEach(function (it, i) {
+            it.style.background = i === _signAc.idx ? 'var(--modal-hdr-bg, #e0f5f7)' : '';
+            if (i === _signAc.idx) it.scrollIntoView({ block: 'nearest' });
+        });
+    };
+    var _signAcPick = function (i) {
+        var o = _signAc.list[i], el = _signAc.el;
+        _signAcHide();
+        if (!o || !el) return;
+        el.value = o.text;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        _signAcHide();
+    };
+    window._docSignAcShow = _signAcShow;
+    document.addEventListener('keydown', function (e) {
+        if (!_signAc.el || e.target !== _signAc.el || !_signAc.list.length) return;
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'ArrowDown') { _signAc.idx = Math.min(_signAc.list.length - 1, _signAc.idx + 1); _signAcMark(); e.preventDefault(); e.stopPropagation(); }
+        else if (e.key === 'ArrowUp') { _signAc.idx = Math.max(0, _signAc.idx - 1); _signAcMark(); e.preventDefault(); e.stopPropagation(); }
+        else if (e.key === 'Enter' || e.key === 'Tab') { _signAcPick(_signAc.idx); if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } }
+        else if (e.key === 'Escape') { _signAcHide(); e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    document.addEventListener('focusin', function (e) {
+        var el = e.target;
+        var k = el && el.getAttribute && el.getAttribute('data-doc-key');
+        if (k && /\|성명$/.test(k)) { if (String(el.value || '').trim()) _signAcShow(el); }
+        else if (_signAc.el) _signAcHide();
+    });
+    document.addEventListener('focusout', function (e) {
+        if (_signAc.el && e.target === _signAc.el) setTimeout(function () { if (document.activeElement !== _signAc.el) _signAcHide(); }, 150);
+    });
+    // 같은 이름 경고를 누르면 그 성명 칸으로 가서 목록을 연다
+    window._docSignAmbOpen = function (key) {
+        var el = document.querySelector('#doc-page-body [data-doc-key="' + key + '"]');
+        if (!el) return;
+        el.focus();
+        _signAcShow(el);
+    };
     window._docSignHarvest = async function () {
         if (_sign.scanning) return;
         if (window._gwEnsureLogin) {
@@ -7133,7 +7248,7 @@
             var key = el.getAttribute('data-doc-key');
             if (key) {
                 window._docSetField(form.id, key, el.value); _docRefreshCalc(body, form.id);
-                if (/\|성명$/.test(key)) _signRepaintAll();     // ✍️ 이름을 치는 대로 서명 칸이 따라온다
+                if (/\|성명$/.test(key)) { _signRepaintAll(); _signAcShow(el); }     // ✍️ 이름을 치는 대로 서명 칸이 따라온다 · 👥 사람 고르기 목록
                 return;
             }
             // ➕ 사람이 보탠 점검 내역 — 그 줄 자체에 적는다(기본값이 없다)

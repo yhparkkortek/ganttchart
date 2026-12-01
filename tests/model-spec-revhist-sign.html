@@ -154,6 +154,38 @@ f.onload = async function () {
     var a1 = body.querySelector('input[data-doc-key="apv1|성명"]');
     chk(!!body.querySelector('[data-sign-of="apv1|성명"] img') && !!W._docSignImages('model-spec').apv1,
         '⑩ 자동값 이름(' + (a1 && a1.value) + ')에도 서명');
+    // ⑪ 동명이인 자동완성 — 치면 목록, ↓·Enter 로 고르면 부서까지 들어가 그 사람 서명
+    var ac = function () { return D.getElementById('doc-sign-ac'); };
+    var acOpen = function () { return !!ac() && ac().style.display === 'block'; };
+    var acRows = function () { return acOpen() ? [].slice.call(ac().querySelectorAll('[data-sac]')).map(function (x) { return x.textContent; }) : []; };
+    var n3 = body.querySelector('input[data-doc-key="apv3|성명"]');
+    n3.focus(); n3.value = '김'; n3.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
+    var rows = acRows();
+    chk(rows.length === 2 && rows.every(function (t) { return /김철수/.test(t) && /동명이인/.test(t); }) && /개발1팀/.test(rows[0]) && /영업2팀/.test(rows[1]),
+        '⑪ "김" → 김철수 두 명(개발1팀·영업2팀) 동명이인 표시: ' + rows.join(' | '));
+    n3 = body.querySelector('input[data-doc-key="apv3|성명"]');
+    n3.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    n3.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(150);
+    body = D.getElementById('doc-page-body');
+    n3 = body.querySelector('input[data-doc-key="apv3|성명"]');
+    var s3 = body.querySelector('[data-sign-of="apv3|성명"] img');
+    chk(n3.value === '김철수 영업2팀' && !!s3 && /영업2팀/.test(s3.title) && !acOpen(), '⑪ ↓·Enter → "' + n3.value + '" + 그 사람 서명, 목록 닫힘');
+    n3.value = '박성준'; n3.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
+    chk(!acOpen(), '⑪ 유일한 이름을 다 치면 목록 안 띄움');
+    n3 = body.querySelector('input[data-doc-key="apv3|성명"]');
+    n3.value = '김철수'; n3.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
+    n3.blur(); await sleep(250);
+    chk(!acOpen(), '⑪ 칸을 떠나면 목록 닫힘');
+    var warn = body.querySelector('[data-sign-of="apv3|성명"] span[onclick]');
+    chk(!!warn && /눌러서 고르세요/.test(warn.textContent), '⑪ 동명이인 경고는 눌러서 고르기');
+    warn.click(); await sleep(150);
+    chk(acOpen() && acRows().length === 2, '⑪ 경고 누르면 그 칸 목록이 열린다');
+    var it0 = ac().querySelector('[data-sac="0"]');
+    it0.dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true, cancelable: true })); await sleep(150);
+    body = D.getElementById('doc-page-body');
+    n3 = body.querySelector('input[data-doc-key="apv3|성명"]');
+    var s3b = body.querySelector('[data-sign-of="apv3|성명"] img');
+    chk(n3.value === '김철수 개발1팀' && !!s3b && /개발1팀/.test(s3b.title), '⑪ 마우스로 고르기 → "' + n3.value + '" + 서명');
   } catch (e) { fail++; out.push('FAIL 예외: ' + (e && e.stack || e)); }
   if (prevMode === null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', prevMode);
   out.unshift(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' PASS'));
