@@ -942,6 +942,7 @@
         var f = _findField(id, key);
         // ⚠️ 자동값과 같아지면 **저장에서 뺀다** — 안 빼면 앱 값이 바뀌어도 문서가 옛값을 든다.
         if (f && String(value) === String(_autoOf(ctx, f.from).v)) delete d.fields[key];
+        else if (f && f.options && String(value) === '') delete d.fields[key];   // 🔽 드롭다운의 '자동'
         else d.fields[key] = value;
         d.savedAt = new Date().toISOString();
         _markDirty();
@@ -5345,6 +5346,30 @@
             + _srcFieldHtml(id, key, own, src)
             + '</div>' + _cellCheckHtml(id, key, value) + '</td>';
     };
+    // 🔽 [2026-12-01] 고르는 칸 — 서식이 `options` 를 주면 입력칸 대신 드롭다운. 맨 위는 늘 "자동"(앱이 정한 값 + 근거),
+    //    그 아래가 고를 수 있는 값. 자동을 고르면 사람 값을 지운다(`_docSetField` 가 '' 를 지움으로 받는다).
+    //    고른 값의 설명은 칸 아래 한 줄로 — 사용자 지적 "옵션을 알려주지도 나열해주지도 않는다"(출력 설정 칸이 글자칸이었다).
+    var _selectCell = function (id, key, value, own, src, span, f, autoV) {
+        var opts = f.options || [];
+        var cur = own ? String(value == null ? '' : value).trim() : '';
+        var hit = opts.filter(function (o) { return String(o.v).toLowerCase() === cur.toLowerCase(); })[0];
+        if (own && cur && !hit) opts = opts.concat([{ v: cur, label: cur, desc: _t('목록에 없는 값 — 자동으로 되돌리거나 목록에서 고르세요', 'not in the list') }]);
+        var autoLab = _t('자동', 'Auto') + (autoV ? ' — ' + autoV : '');
+        var sel = '<select data-doc-key="' + _esc(key) + '" class="doc-in doc-sel' + (own ? ' own' : '') + '"'
+            + ' title="' + _esc(f.hint || '') + '" style="max-width:100%; font-size:12.5px; padding:2px 4px;">'
+            + '<option value=""' + (own ? '' : ' selected') + '>' + _esc(autoLab) + '</option>';
+        opts.forEach(function (o) {
+            var on = own && String(o.v).toLowerCase() === cur.toLowerCase();
+            sel += '<option value="' + _esc(o.v) + '"' + (on ? ' selected' : '') + '>' + _esc(o.label || o.v) + '</option>';
+        });
+        sel += '</select>';
+        var pick = own ? (hit || opts[opts.length - 1]) : null;
+        var desc = pick ? pick.desc : (f.autoDesc || '');
+        return '<td' + (span ? ' colspan="' + span + '"' : '') + '>' + sel
+            + (desc ? '<div class="doc-src doc-noprint" style="color:#555;">' + _esc(desc) + '</div>' : '')
+            + '<div class="doc-src doc-src-field' + (own ? ' own' : '') + '" data-doc-src="' + _esc(src || '') + '">'
+            + _srcFieldHtml(id, key, own, src) + '</div></td>';
+    };
     // 📅 [2026-11-30] 기간 칸 — 시작·끝 두 날짜를 앱 공용 달력으로(값은 'YYYY-MM-DD ~ YYYY-MM-DD' 한 줄로 저장)
     var _rangeCell = function (id, key, value, own, src, span) {
         var pr = String(value || '').split('~');
@@ -7063,7 +7088,9 @@
                     if (i === 0 || wide || (i % cols) === 0) h += '<tr>';
                     var own = _hasOwn(form.id, f.key), a = _autoOf(ctx, f.from);
                     var fv = own ? _docData(form.id).fields[f.key] : a.v;
-                    var cellH = f.range ? _rangeCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0)
+                    var cellH = f.options ? _selectCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0, f,
+                                                        f.autoNow !== undefined ? f.autoNow : a.v)
+                              : f.range ? _rangeCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0)
                                         : _inputCell(form.id, f.key, fv, own, a.src, f.hint, wide ? (cols * 2 - 1) : 0, !!f.date);
                     if (f.reqLink) cellH = cellH.replace(/<\/td>$/, _reqLinkHtml() + '</td>');
                     h += '<td class="doc-lab">' + _esc(f.label || f.key) + '</td>' + cellH;
