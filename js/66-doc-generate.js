@@ -170,13 +170,15 @@
         // 🔗 [2026-12-01] 묶음(TYPE) 도 같이 — 묶음의 둘째 줄부터는 TYPE 이 비어 있다(Power estimation·ESD / Safety) →
         //    바로 위 TYPE 을 이어받는다(`group`). 모델명세서가 Customer SPEC 표를 그대로 보여 줄 때 쓴다.
         var lastType = '';
-        (rows || []).forEach(function (r) {
+        (rows || []).forEach(function (r, idx) {
             var type = String(r.type || '').trim(), sub = String(r.sub || '').trim();
             if (type) lastType = type;
             var label = sub || type;
             var v = String((r.modelA || r.modelB || r.modelC || '')).trim();
+            // idx = 고객사양 표의 행 자리(문서에서 우클릭 숨김을 그 행에 적는다) · fold = 우클릭 '접으면 숨김'(js/43)
             if (label) spec.push({ label: label, value: v, note: String(r.note || '').trim(),
-                                   type: type, sub: sub, group: type || (sub ? lastType : '') });
+                                   type: type, sub: sub, group: type || (sub ? lastType : ''),
+                                   idx: idx, fold: String(r.fold || '') === '1' });
         });
 
         // 주요 자재 — 고정 구분 순서대로(지금 보는 유닛의 카드 우선, 나머지 모델·합본은 폴백)

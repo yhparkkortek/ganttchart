@@ -575,22 +575,63 @@
     var _specGroupRows = function (ctx, s) {
         var G = window.DOC_SPEC_GROUPS[s.specGroup] || { groups: [], items: [] };
         var gi = G.groups.map(_norm), it = G.items.map(_norm), lastG = null;
+        // 📋 all = 고객사양 표 **전부** + 고객사양과 **같은 접기 상태**(`_bmExpanded.bs`): 접혀 있으면 빈 줄·우클릭 숨김 줄을
+        //    빼고, 펼치면 전부(숨김 줄은 흐리게). 상태가 하나라 어느 쪽에서 접고 펴도 둘 다 따라간다.
+        var expanded = !!(window._bmExpanded && window._bmExpanded.bs);
+        var isEmpty = function (r) { return !String(r.value || '').trim() && !String(r.note || '').trim(); };
         var out = (ctx.spec || []).filter(function (r) {
-            // all = 고객사양 표 전부. 단 값·Note 가 다 빈 줄은 뺀다(고객사양에서도 접으면 숨는 줄 — 수가 늘어 화면이 길어진다)
-            if (G.all) return !!(String(r.value || '').trim() || String(r.note || '').trim());
+            if (G.all) return expanded || !(isEmpty(r) || r.fold);
             var g = _norm(r.group || '');
             return it.indexOf(_norm(r.label)) >= 0 || gi.some(function (x) { return g.indexOf(x) === 0; });
         }).map(function (r) {
-            var o = { group: r.group || r.label, sub: r.sub || (r.group ? '' : ''), value: r.value, note: r.note, label: r.label };
+            var o = { group: r.group || r.label, sub: r.sub || (r.group ? '' : ''), value: r.value, note: r.note, label: r.label,
+                      idx: r.idx, fold: !!r.fold, empty: isEmpty(r) };
             if (!r.sub) { o.group = r.label; o.sub = ''; }
             o.showGroup = o.group !== lastG; lastG = o.group;
             return o;
         });
         // 목록에 있는데 Customer SPEC 에 값이 빈 줄 — 화면에 알린다(어디를 채울지). all 이면 빼 둔 빈 줄의 수만
         out.missing = G.all ? [] : out.filter(function (r) { return !String(r.value || '').trim(); }).map(function (r) { return r.label; });
-        out.emptyCount = G.all ? (ctx.spec || []).filter(function (r) { return !String(r.value || '').trim() && !String(r.note || '').trim(); }).length : 0;
+        out.hiddenCount = (G.all && !expanded) ? (ctx.spec || []).filter(function (r) { return isEmpty(r) || r.fold; }).length : 0;
+        out.expanded = expanded;
         return out;
     };
+    window._docSpecToggle = function () {
+        // 고객사양 페이지의 🔽 펼치기 버튼과 **같은 함수** — 상태(localStorage)·고객사양 표·버튼 글자가 함께 바뀐다
+        if (window.bmToggleHidden) window.bmToggleHidden('bs', document.getElementById('bs-toggle-hidden-btn'));
+        else { window._bmExpanded = window._bmExpanded || {}; window._bmExpanded.bs = !window._bmExpanded.bs; }
+        if (window._docRender) window._docRender();
+    };
+    window._docSpecFold = function (idx) {
+        // 고객사양 표의 그 행(화면 입력칸이 있으면 그것까지)에 '접으면 숨김' 을 켜고 끈다 — js/43 우클릭과 같은 표시
+        var rows = (window.tabData && window.tabData.briefSpec) || [];
+        var r = rows[idx];
+        if (!r) return;
+        var on = String(r.fold || '') !== '1';
+        r.fold = on ? '1' : '';
+        var tb = document.getElementById('briefspec-body');
+        var tr = tb ? tb.querySelectorAll('tr')[idx] : null;
+        if (tr && tr.querySelector('input[data-field="type"]')) {
+            var fin = tr.querySelector('input[data-field="fold"]');
+            if (!fin) { fin = document.createElement('input'); fin.type = 'hidden'; fin.setAttribute('data-field', 'fold'); tr.querySelector('input[data-field="type"]').after(fin); }
+            fin.value = r.fold;
+            if (on) tr.setAttribute('data-fold', '1'); else tr.removeAttribute('data-fold');
+            var empty = !String(r.modelA || '').trim() && !String(r.note || '').trim();
+            if (on || empty) tr.setAttribute('data-auto-hidden', '1'); else tr.removeAttribute('data-auto-hidden');
+            tr.style.display = (!(window._bmExpanded && window._bmExpanded.bs) && (on || empty)) ? 'none' : '';
+            if (window.bmSetupAllRows) window.bmSetupAllRows('bs');
+            if (window.bmApplyZebra) window.bmApplyZebra('bs');
+        }
+        if (window._markNonGanttDirty) window._markNonGanttDirty();
+        _toast((on ? '🙈 ' : '👁 ') + String(r.sub || r.type || '') + _t(on ? ' — 접으면 숨깁니다(고객 사양도 같이)' : ' — 접어도 보입니다', on ? ' — hidden when collapsed' : ' — shown'), 'info');
+        if (window._docRender) window._docRender();
+    };
+    document.addEventListener('contextmenu', function (e) {
+        var tr = e.target && e.target.closest && e.target.closest('#doc-page-body tr[data-spec-idx]');
+        if (!tr) return;
+        e.preventDefault();
+        window._docSpecFold(+tr.getAttribute('data-spec-idx'));
+    });
     var _SRC_WHERE = { meta: 'Summary ▸ 프로젝트 정보', overview: 'Summary ▸ 프로젝트 개요' };
     var _SRC_FIELD = {
         'meta.프로젝트코드': 'Summary ▸ 프로젝트 코드', 'meta.제품코드': 'Summary ▸ KTK PN',
@@ -7366,7 +7407,10 @@
                 if (!ctx.spec.length) h += '<tr><td colspan="5" style="color:#b1432f;">'
                     + _esc(_t('Customer SPEC 이 비어 있습니다 — Customer SPEC 탭에서 입력해 주세요.', 'Customer SPEC is empty.')) + '</td></tr>';
                 sg.forEach(function (r, i) {
-                    h += '<tr><td class="doc-lab" style="text-align:center; font-weight:bold; width:auto;">' + (i + 1) + '</td>'
+                    var dim = (r.fold || r.empty) && sg.expanded;
+                    h += '<tr data-spec-idx="' + r.idx + '"' + (r.fold ? ' data-fold="1"' : '') + (dim ? ' style="opacity:.5;"' : '')
+                       + ' title="' + _esc(_t('우클릭: 접으면 숨김 켜기/끄기 (고객 사양과 같이)', 'Right-click: hide when collapsed (shared with Customer SPEC)')) + '">'
+                       + '<td class="doc-lab" style="text-align:center; font-weight:bold; width:auto;">' + (i + 1) + (r.fold ? ' 🙈' : '') + '</td>'
                        + '<td class="doc-lab">' + _esc(r.showGroup ? r.group : '') + '</td>'
                        + '<td class="doc-lab">' + _esc(r.sub || '') + '</td>'
                        + '<td>' + _esc(r.value) + '</td><td>' + _esc(r.note) + '</td></tr>';
@@ -7376,7 +7420,9 @@
                    + '<a href="#" onclick="window.switchTab(\'briefspec\');return false;" style="color:var(--ui-accent, #00707d);">'
                    + _esc(_t('고객 사양에서 고치기', 'Edit in Customer SPEC')) + '</a>'
                    + (sg.missing.length ? ' · <span style="color:#b1432f;">' + _esc(_t('고객 사양에 값 없음: ', 'Empty in Customer SPEC: ') + sg.missing.join(', ')) + '</span>' : '')
-                   + (sg.emptyCount ? ' · ' + _esc(_t('값 없는 항목 ' + sg.emptyCount + '개는 고객 사양에서 채우면 여기 나옵니다', sg.emptyCount + ' empty items — fill them in Customer SPEC')) : '')
+                   + ' · <a href="#" onclick="window._docSpecToggle();return false;" style="color:var(--ui-accent, #00707d); font-weight:bold;">'
+                   + (sg.expanded ? '🔼 ' + _esc(_t('접기', 'Collapse')) : '🔽 ' + _esc(_t('펼치기', 'Expand')) + (sg.hiddenCount ? ' (' + _esc(_t('숨은 줄 ', 'hidden ')) + sg.hiddenCount + ')' : '')) + '</a>'
+                   + ' · ' + _esc(_t('줄 우클릭 = 접으면 숨김', 'right-click a row = hide when collapsed'))
                    + '</td></tr>';
             } else if (s.kind === 'spec') {
                 h += '<tr><th style="width:50px;">NO</th><th>TYPE</th><th>Description</th><th>KTK Note</th></tr>';

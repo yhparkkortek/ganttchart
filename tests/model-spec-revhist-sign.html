@@ -221,7 +221,7 @@ f.onload = async function () {
         && rowOf('OSD Brightness')[3] === '80' && rowOf('Contrast Ratio')[3] === '1000:1',
         '⑭ Customer SPEC 표를 그대로 (TYPE 묶음·값): ' + specRows.map(function (r) { return r[1] + '/' + r[2] + '=' + r[3]; }).join(' | '));
     chk(/고객 사양에서 고치기/.test(body.textContent), '⑭ 고치는 곳 = 고객 사양 링크');
-    chk(rowOf('Panel')[3] === '[BOE] MV315QHM-N41' && !rowOf('Casing').length && /값 없는 항목 \d+개/.test(body.textContent), '⑭ 고객사양 전부(값 있는 줄) — Panel 도 나오고 빈 Casing 은 빠짐·빈 항목 수 안내');
+    chk(rowOf('Panel')[3] === '[BOE] MV315QHM-N41' && !rowOf('Casing').length && /숨은 줄 \d+/.test(body.textContent), '⑭ 고객사양 전부 — 접힘이면 빈 Casing 은 숨고 숨은 줄 수 안내');
     var mf = W._docModelSpecFields('model-spec');
     chk(mf.elecEsdAir === '±15kV' && mf.elecLeakage === '0.25mA' && mf.elecCert === 'CE, UL, FCC' && mf.osdBrightness === '80', '⑭ 엑셀로도 같은 값');
     // ⑮ 고객 사양 — 확장 SPEC 항목(빈 줄은 접으면 숨음) · 우클릭 '접으면 숨김'
@@ -258,6 +258,23 @@ f.onload = async function () {
     body = D.getElementById('doc-page-body');
     var noTd = body.querySelector('[data-rowops]');
     chk(!!noTd && noTd.classList.contains('doc-lab') && W.getComputedStyle(noTd).backgroundColor !== 'rgba(0, 0, 0, 0)', '⑮ 모델명세서 NO 칸 색 채움 (' + (noTd && W.getComputedStyle(noTd).backgroundColor) + ')');
+    // ⑯ 모델명세서 고객사양 구역 ↔ 고객사양 페이지 — 접기·펴기·우클릭 숨김이 한 상태
+    var specTr = function (name) { return [].slice.call(body.querySelectorAll('tr[data-spec-idx]')).filter(function (tr) {
+        return tr.children[2].textContent.trim() === name || (tr.children[2].textContent.trim() === '' && tr.children[1].textContent.trim() === name); })[0]; };
+    chk(!W._bmExpanded.bs && !!specTr('Panel') && !specTr('Display Area'), '⑯ 접힘: 값 있는 Panel 보임 · 빈 Display Area 숨음');
+    W._docSpecToggle(); await sleep(200); body = D.getElementById('doc-page-body');
+    chk(W._bmExpanded.bs && !!specTr('Display Area') && /접기/.test(D.getElementById('bs-toggle-hidden-btn').textContent), '⑯ 문서에서 펼치기 → 빈 줄도 전부 · 고객 사양 버튼도 접기로');
+    specTr('Panel').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await sleep(200); body = D.getElementById('doc-page-body');
+    var pIdx = W.tabData.briefSpec.findIndex(function (r) { return r.type === 'Panel'; });
+    var pDom = D.getElementById('briefspec-body').querySelectorAll('tr')[pIdx];
+    chk(W.tabData.briefSpec[pIdx].fold === '1' && pDom.getAttribute('data-fold') === '1' && pDom.querySelector('input[data-field="fold"]').value === '1'
+        && specTr('Panel').getAttribute('data-fold') === '1', '⑯ 문서에서 우클릭 → 고객 사양 그 행에도 숨김 표시');
+    W._docSpecToggle(); await sleep(200); body = D.getElementById('doc-page-body');
+    chk(!W._bmExpanded.bs && !specTr('Panel') && pDom.style.display === 'none', '⑯ 접기 → 문서·고객 사양 둘 다 Panel 숨음');
+    W._docSpecToggle(); await sleep(200); body = D.getElementById('doc-page-body');
+    specTr('Panel').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await sleep(200);
+    W._docSpecToggle(); await sleep(200); body = D.getElementById('doc-page-body');
+    chk(!!specTr('Panel') && !W.tabData.briefSpec[pIdx].fold, '⑯ 다시 우클릭 → 풀림');
     // ⑪ 동명이인 자동완성 — 치면 목록, ↓·Enter 로 고르면 부서까지 들어가 그 사람 서명
     var ac = function () { return D.getElementById('doc-sign-ac'); };
     var acOpen = function () { return !!ac() && ac().style.display === 'block'; };
