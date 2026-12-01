@@ -534,7 +534,7 @@ window._modalPosSave = function(boxId, withSize) {
 };
 // 📐 [2026-11-25 사용자 요청] **넓게 써야 하는 모달**은 처음 열 때 메인 페이지 영역에 맞춰 연다 —
 //    사이드바 오른쪽·상단바 아래·하단 작업표시줄 위, 페이지 여백(패딩)을 남기고 **오른쪽 절반**에 붙인다
-//    (왼쪽 절반엔 페이지가 그대로 보인다). 반쪽이 너무 좁으면(MIN_W) 영역 전체를 쓴다.
+//    (왼쪽 절반엔 페이지가 그대로 보인다). 반쪽이 너무 좁으면 페이지를 minPageW 남기는 만큼까지 넓힌다(2026-12-01 — 전엔 영역 전체라 페이지가 짓눌렸다).
 //    사람이 옮기거나 크기를 바꾼 적이 있으면(위치 기억, _modalPosRestore) 그게 이긴다 — 이 규칙은 그 전까지의 기본값.
 //    대상은 데이터 한 줄: 박스 id 를 아래 목록에 넣으면 된다.
 window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-modal', 'jira-issue-box', 'jira-search-box',
@@ -556,7 +556,7 @@ window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-moda
                          'doclabelart-box', 'docrevvs-box', 'docopt-box', 'docgw-box', 'docimp-box', 'respick-box', 'resedid-box',
                          // 🧱 PARTS ▸ BOM(js/38, 2026-11-30) — SPEC 비교표와 나란히 보게
                          'elec-bom-box'];
-window.MODAL_FIT_POLICY = { side: 'right', minHalfW: 640, gapDefault: 10, minW: 600, minPageW: 360 };
+window.MODAL_FIT_POLICY = { side: 'right', minHalfW: 640, gapDefault: 10, minW: 600, minPageW: 560, minFloorW: 420 };
 // 📏 창별 최소 폭(px) — 없으면 위 minW. 표가 넓은 창만 적는다(js/88 업무 묶음: 9칸 업무 표).
 window.MODAL_FIT_MIN_W = window.MODAL_FIT_MIN_W || { 'wb-box': 920 };
 // 붙은 모달이 있어도 페이지를 비키지 않는 탭 — 탭 이름은 사이드바 data-tab.
@@ -602,10 +602,19 @@ window._modalFitRect = function(boxId) {
         l = right - w;
     }
     // 📏 [2026-12-01] 창별 최소 폭(MODAL_FIT_MIN_W, 데이터) — 표가 넓은 창(업무 묶음)은 여백이 좁아도 이만큼은 열고 페이지가 비킨다.
-    //    단 페이지는 minPageW 만큼은 남긴다(1366px 화면에서 페이지가 사라지지 않게).
+    //    단 페이지는 minPageW 만큼은 남긴다 — [2026-12-01 사용자 요청 "1366에서 페이지 본문 좁아지는 것"] 360 이던 때 1366 화면에서
+    //    페이지가 360px 로 짓눌렸다 → 560. 그 결과 1366·1280 에선 창별 최소 폭이 안 먹고 다른 창(쓰기 창 등)과 같은 600px,
+    //    넓은 화면(1600 이상)에서만 넓어진다(1920: 920px).  창 안 표는 최소 폭이 있어 좁으면 옆으로 스크롤한다.
     const bm = boxId && (window.MODAL_FIT_MIN_W || {})[boxId];
-    if (bm && w < bm) { w = Math.max(w, Math.min(bm, Math.round(fullW - (P.minPageW || 360)))); l = right - w; }
-    if (P.side !== 'right' || w < Math.min(P.minHalfW, P.minW || 600)) { w = Math.round(fullW); l = fullL; }
+    if (bm && w < bm) { w = Math.max(w, Math.min(bm, Math.round(fullW - (P.minPageW || 560)))); l = right - w; }
+    if (P.side !== 'right') { w = Math.round(fullW); l = fullL; }
+    else if (w < Math.min(P.minHalfW, P.minW || 600)) {
+        // 🩹 [2026-12-01 사용자 요청 "1366에서 페이지 본문 좁아지는 것"] 반쪽이 좁을 때 전엔 **영역 전체**로 열었는데, 붙은 창만큼
+        //    페이지가 비키므로(_modalDockSync) 페이지가 32px 로 짓눌렸다(1366 화면 · 폭 제한 없는 페이지 — 리뷰·캘린더·알람·목록, 실측).
+        //    이제 페이지를 minPageW 남기는 만큼까지만 넓히고, 그래도 minFloorW 보다 좁은 아주 작은 화면에서만 전체로 연다.
+        w = Math.max(w, Math.min(P.minW || 600, Math.round(fullW - (P.minPageW || 560))));
+        if (w < (P.minFloorW || 420)) { w = Math.round(fullW); l = fullL; } else l = right - w;
+    }
     return { l: Math.round(l), t: Math.round(top), w: w, h: Math.round(bottom - top) };
 };
 // 📏 [2026-11-30 사용자 요청 "엑셀 출력 창도 여백 맞춤 크기 줄여줘"] 내용이 짧은 창은 맞춤 자리·폭은 그대로 두고

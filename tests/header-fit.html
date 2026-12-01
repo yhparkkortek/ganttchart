@@ -67,6 +67,7 @@ f.onload = async function () {
     out.push('…   ' + VW + 'px 창 없을 때 일일 보고 헤더: ' + (before.replace('concept-header-box', '').trim() || '그대로'));
     await W.dailyOpenModal(); await sleep(1500);
     var box = D.getElementById('daily-box');
+    var writeHdrW = Math.round(h.getBoundingClientRect().width);
     chk(box && box.dataset.fitDocked === '1', '(준비) 쓰기 창이 오른쪽에 붙어 열림 — 페이지 헤더 폭 ' + Math.round(h.getBoundingClientRect().width) + 'px');
     var bb = brokenBtns(h);
     chk(!bb.length, '창이 붙어도 헤더 단추 글자가 세로로 깨지지 않는다' + (bb.length ? ' — 깨짐: ' + bb.join(' / ') : ''));
@@ -175,6 +176,9 @@ f.onload = async function () {
     await W.wbOpen(); await sleep(1500);
     var wbox = D.getElementById('wb-box');
     chk(wbox && wbox.dataset.fitDocked === '1', '(준비) 업무 묶음 창이 오른쪽에 붙어 열림 — 창 ' + (wbox ? Math.round(wbox.getBoundingClientRect().width) : 0) + 'px · 페이지 헤더 폭 ' + bRect0 + ' → ' + Math.round(h.getBoundingClientRect().width) + 'px');
+    // [2026-12-01 사용자 요청 "1366에서 페이지 본문 좁아지는 것"] 업무 묶음 창은 넓지만, 페이지를 쓰기 창 때보다 더 좁히지 않는다(화면이 좁으면 같은 폭)
+    var wbHdrW = Math.round(h.getBoundingClientRect().width);
+    chk(wbHdrW >= Math.min(writeHdrW, 520) - 2, '업무 묶음 창을 열어도 페이지가 쓰기 창 때보다 좁아지지 않는다(넓은 화면은 페이지 ' + 520 + 'px 이상 남김) — 페이지 헤더 ' + wbHdrW + 'px (쓰기 창 때 ' + writeHdrW + 'px)');
     var wb = brokenBtns(h);
     chk(!wb.length && !over(h) && !grpWrap(h), '업무 묶음 창이 붙어도 일일 보고 헤더가 안 깨진다' + (wb.length ? ' — 깨짐: ' + wb.join(' / ') : over(h) ? ' — 넘침' : grpWrap(h) ? ' — 날짜 묶음 흩어짐' : ''));
     var hb5 = [].slice.call(h.querySelectorAll('button')).filter(function (b) { return b.getClientRects().length && !b.closest('.row-action-popup'); });
@@ -187,7 +191,7 @@ f.onload = async function () {
       var h2 = hdr(tabs2[k]);
       if (!h2 || !h2.getClientRects().length) { out.push('…   ' + tabs2[k] + ' 헤더 없음(건너뜀)'); continue; }
       var shown = W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none';
-      chk(shown && !bad(h2), '업무 묶음 창을 연 채 ' + tabs2[k] + ' 로 옮겨도 헤더가 안 깨진다 — 헤더 폭 ' + Math.round(h2.getBoundingClientRect().width) + 'px · ' + h2.className.replace('concept-header-box', '').trim() + (bad(h2) ? ' / ' + bad(h2) : ''));
+      chk(shown && !bad(h2) && h2.getBoundingClientRect().width >= 400, '업무 묶음 창을 연 채 ' + tabs2[k] + ' 로 옮겨도 페이지가 짓눌리지 않고 헤더가 안 깨진다 — 헤더 폭 ' + Math.round(h2.getBoundingClientRect().width) + 'px · ' + h2.className.replace('concept-header-box', '').trim() + (bad(h2) ? ' / ' + bad(h2) : ''));
     }
     W.switchTab('daily'); await sleep(500);
     await W.dailyOpenModal(); await sleep(1200);
@@ -198,6 +202,14 @@ f.onload = async function () {
     chk(W.getComputedStyle(D.getElementById('wb-modal')).display === 'none' && h.className === before && !bad(h), '업무 묶음 창을 닫으면 헤더가 창 열기 전 모습으로 — ' + h.className);
     chk(wbWrites === 0, '(안전) 시험 중 업무 묶음 저장 0회');
     W.nasAppFile = origNas;
+    // ⑩ 🩹 공용 맞춤 규칙 — 페이지를 옮겨도 떠 있는 다른 붙는 창(💬 AI 문답)도, 폭 제한 없는 페이지(프로젝트 목록)에서
+    //    1366 화면이면 전엔 영역 전체로 열려 페이지가 32px 였다. ⚠️ 쓰기 창은 페이지를 떠나면 숨으므로(js/82) 여기 못 쓴다.
+    W.switchTab('projectlist'); await sleep(600);
+    W.openGanttQaModal(); await sleep(1200);
+    var hp = hdr('projectlist'), qbx = D.getElementById('gantt-qa-box');
+    if (hp && hp.getClientRects().length && qbx) chk(qbx.dataset.fitDocked === '1' && qbx.getBoundingClientRect().width > 300 && hp.getBoundingClientRect().width >= 400, 'AI 문답 창을 연 채 프로젝트 목록에서도 페이지가 짓눌리지 않는다 — 페이지 헤더 ' + Math.round(hp.getBoundingClientRect().width) + 'px · 창 ' + Math.round(qbx.getBoundingClientRect().width) + 'px');
+    D.getElementById('gantt-qa-modal').style.display = 'none'; W._modalDockSync(); await sleep(400);
+    W.switchTab('daily'); await sleep(500);
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
   out.push(pass + '/' + (pass + fail));
