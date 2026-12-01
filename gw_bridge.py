@@ -3475,6 +3475,58 @@ def parse_dev_proposal_xlsx(data):
     return out
 
 
+# ✍️ [2026-12-01 사용자 요청] "승인란에 이름 적으면 서명이 따라오게 — 그룹웨어 결재문서에 대부분 사람들 싸인이 있다".
+#    실측: GET /api/approval/document/{id} 의 `apprFlow.activityGroups[].activities[]` 에 결재한 사람마다
+#    userId·userName·deptName·userPosition·**signPath**(`/thumb/user/stamp/<id>`, 45×40 jpeg ≈1KB)가 있다.
+#    문서 여러 개를 **로그인된 탭 안에서 한 번에**(CDP 왕복 1회) 읽고, 처음 보는 서명 그림만 base64 로 받아 온다.
+#    읽기 전용 — 화면 이동 없음(approval_read 와 달리 사람이 쓰던 탭을 안 빼앗는다).
+_SIGNERS_JS = r"""
+(async () => {
+  const ids = %s, known = new Set(%s), out = { people: {}, scanned: [], failed: [] };
+  for (const id of ids) {
+    try {
+      const r = await fetch('/api/approval/document/' + id, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (!r.ok) { out.failed.push(id); continue; }
+      const j = await r.json(), d = j.data || j;
+      for (const g of ((d.apprFlow || {}).activityGroups || [])) {
+        for (const a of (g.activities || [])) {
+          if (!a || !a.signPath || !a.userId || !a.userName) continue;
+          const k = String(a.userId);
+          if (!out.people[k]) out.people[k] = { userId: a.userId, name: a.userName, dept: a.deptName || '',
+              position: a.userPosition || a.userDuty || '', signPath: a.signPath, at: a.completedAt || '' };
+        }
+      }
+      out.scanned.push(id);
+    } catch (e) { out.failed.push(id); }
+  }
+  for (const k of Object.keys(out.people)) {
+    const p = out.people[k];
+    if (known.has(p.signPath) || !/^\/thumb\/user\/stamp\/[\w-]+$/.test(p.signPath)) continue;
+    try {
+      const r = await fetch(p.signPath, { credentials: 'same-origin' });
+      if (!r.ok) continue;
+      const ct = (r.headers.get('content-type') || 'image/jpeg').split(';')[0];
+      const b = new Uint8Array(await r.arrayBuffer()); let s = '';
+      for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+      p.img = 'data:' + ct + ';base64,' + btoa(s);
+    } catch (e) { /* 그림만 못 받음 — 다음에 다시 */ }
+  }
+  return out;
+})()
+"""
+
+
+def approval_signers(doc_ids, known_paths=None, timeout=120):
+    """결재 문서들의 결재선에서 사람별 서명 그림을 모은다(읽기 전용).
+    돌려주는 것: { people: {userId: {userId,name,dept,position,signPath,at,img?}}, scanned:[id], failed:[id] }
+    known_paths 에 든 signPath 는 그림을 다시 받지 않는다(이미 가진 것)."""
+    ids = [int(x) for x in (doc_ids or []) if str(x).strip().isdigit()][:40]
+    if not ids:
+        return {'people': {}, 'scanned': [], 'failed': []}
+    known = [str(x) for x in (known_paths or []) if isinstance(x, str)][:2000]
+    return eval_in_gw(_SIGNERS_JS % (json.dumps(ids), json.dumps(known)), timeout) or {}
+
+
 def _gw_download_attach(doc_id, attach_id, timeout=120):
     """결재 문서 첨부 한 개를 바이트로(로그인된 그룹웨어 탭 안에서, 읽기 전용)."""
     import base64

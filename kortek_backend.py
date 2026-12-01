@@ -7001,6 +7001,20 @@ def gw_approval_read():
         return jsonify({'ok': False, 'message': str(e)})
 
 
+@app.route('/gw/approval/signers', methods=['POST'])
+def gw_approval_signers():
+    """✍️ 결재 문서들의 결재선에서 사람별 서명 그림을 모은다(읽기 전용, 화면 이동 없음, 2026-12-01).
+    받는 것: `{ ids:[문서id…(최대 40)], known:[이미 가진 signPath…] }` → `{ ok, people, scanned, failed }`."""
+    try:
+        import gw_bridge
+        req = request.get_json(silent=True) or {}
+        r = gw_bridge.approval_signers(req.get('ids') or [], req.get('known') or [])
+        r['ok'] = True
+        return jsonify(r)
+    except Exception as e:
+        return jsonify({'ok': False, 'message': str(e)})
+
+
 @app.route('/gw/approval/body-text', methods=['GET'])
 def gw_approval_body_text():
     """결재 문서 본문 글자 + 첨부 이름(읽기 전용, 화면 이동 없음) — 메일 배분 판정이 제목만 보지 않게(js/75, 2026-11-24)."""
@@ -9647,7 +9661,6 @@ _MODEL_SPEC_CELLS = {
     'apv2Name': 'K35', 'apv2Date': 'W35',       # 작성-2(기구)
     'apv3Name': 'K39', 'apv3Date': 'W39',       # 검토
     'apv4Name': 'K43', 'apv4Date': 'W43',       # 승인
-    'revDate': 'C54', 'revPage': 'G54', 'revDesc': 'I54', 'revEco': 'Z54', 'revIncharge': 'AD54',
     'mdModelName': 'G103', 'mdRevNo': 'W103',
     'mdProductCode': 'G104', 'mdReportDate': 'W104',
     'mdBuyer': 'G105', 'mdDrafterHwFw': 'AB105', 'mdDesign': 'AB106', 'mdNote': 'G107',
@@ -9664,6 +9677,15 @@ _MODEL_SPEC_CELLS = {
 }
 # CERTIFICATION 체크(○) — 원본은 CE/CB/UL/FCC/RoHS II/SABS 여섯 칸짜리 체크 그리드다.
 # 프런트는 자유 텍스트 한 칸(elecCert, 예 "CE, CB, UL, FCC")만 받으므로 그 글자로 가른다.
+# 📜 [2026-12-01 사용자 요청] REVISION HISTORY 는 리비전마다 한 줄 — 양식 54~64행(11줄), 열: B Rev · C Date · G Page ·
+#    I Description · Z ECO # · AD In charge. 프런트가 `revRows:[{rev,date,page,desc,eco,who}]` 로 R1·R2… 순서대로 보낸다.
+#    옛 프런트(revDate·revPage… 한 줄)도 받는다 — 그땐 54행 한 줄만.
+_MODEL_SPEC_REV_ROWS = (54, 64)
+# ✍️ [2026-12-01] 승인란 서명 칸(양식 '서명' 열 Q:V, 줄마다 4행 병합) — 프런트가 이름으로 찾은 서명 그림(dataURL)을 보낸다
+_MODEL_SPEC_SIGN_AREAS = {'apv1': ('Q31', 'V34'), 'apv2': ('Q35', 'V38'), 'apv3': ('Q39', 'V42'), 'apv4': ('Q43', 'V46')}
+_MODEL_SPEC_REV_COLS = {'rev': 'B', 'date': 'C', 'page': 'G', 'desc': 'I', 'eco': 'Z', 'who': 'AD'}
+
+
 _MODEL_SPEC_CERT_CELLS = {'CE': 'J146', 'CB': 'L146', 'UL': 'N146', 'FCC': 'P146', 'ROHS': 'R146', 'SABS': 'T146'}
 # 🖼 [2026-11-30 사용자 요청] 사진 칸(화면 7~11 = 양식 5~9) — 그림을 넣을 **빈 자리**(양식 실측, 칸 범위).
 #    화면 미리보기 그대로(📍 표시·설명 글 포함)를 프런트가 그림으로 만들어 보내고, 여기선 자리에 맞춰 놓기만 한다.
@@ -9763,12 +9785,38 @@ def doc_model_spec_xlsx():
                 ws[addr] = v
         for addr, text in _MODEL_SPEC_LABELS.items():
             ws[addr] = text        # 값만 바꾼다 — 칸 서식(글꼴·테두리·병합)은 openpyxl 이 그대로 둔다
+        rev_rows = fields.get('revRows')
+        if not isinstance(rev_rows, list):
+            rev_rows = [{'date': fields.get('revDate'), 'page': fields.get('revPage'), 'desc': fields.get('revDesc'),
+                         'eco': fields.get('revEco'), 'who': fields.get('revIncharge')}]
+        r0, r1 = _MODEL_SPEC_REV_ROWS
+        if isinstance(fields.get('revRows'), list):
+            for rr_i in range(r0, r1 + 1):          # 양식의 0~10 번호는 지운다 — 줄 이름은 R1·R2… 가 대신한다
+                ws['%s%d' % (_MODEL_SPEC_REV_COLS['rev'], rr_i)] = None
+            ws['I%d' % r0] = None                   # 양식의 '최초 등록' 예시 글도
+        for i, rr in enumerate(rev_rows[:r1 - r0 + 1]):
+            if not isinstance(rr, dict):
+                continue
+            for k, col in _MODEL_SPEC_REV_COLS.items():
+                v = rr.get(k)
+                if v not in (None, ''):
+                    ws['%s%d' % (col, r0 + i)] = v
         cert_text = str(fields.get('elecCert') or '').upper()
         for cname, addr in _MODEL_SPEC_CERT_CELLS.items():
             if cname in cert_text:
                 ws[addr] = '○'
         photos = req.get('photos') or {}
         photo_note = ''
+        signs = req.get('signs') or {}
+        if isinstance(signs, dict) and any(signs.get(k) for k in _MODEL_SPEC_SIGN_AREAS):
+            try:
+                from openpyxl.drawing.image import Image as XLImageS
+                import PIL  # noqa: F401
+                for k, area in _MODEL_SPEC_SIGN_AREAS.items():
+                    if signs.get(k):
+                        _xlsx_place_photos(ws, area, [signs[k]], XLImageS)
+            except Exception as e:
+                photo_note = 'sign-fail: %s' % e
         if isinstance(photos, dict) and any(photos.get(k) for k in _MODEL_SPEC_PHOTO_AREAS):
             try:
                 from openpyxl.drawing.image import Image as XLImage

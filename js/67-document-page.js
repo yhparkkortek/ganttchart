@@ -344,31 +344,29 @@
                     ]
                 },
                 {
-                    title: '승인', kind: 'table',
-                    columns: ['구분', '성명', '일자'],
+                    // ✍️ [2026-12-01 사용자 요청] 성명을 적으면 서명이 따라온다 — 그룹웨어 결재선에서 모은 서명 사전(`{ sign: 칸 }`)
+                    title: '승인', kind: 'table', signs: true,
+                    columns: ['구분', '성명', '서명', '일자'],
+                    colWidths: ['110px', '', '120px', '150px'],
                     rows: [
                         // 👤 [2026-12-01 사용자 결정] 작성자(작성-1)는 PM — 이름은 Summary 의 프로젝트 담당자(고치면 고친 값이 이긴다).
-                        { cells: [{ fixed: '작성-1 (PM)' }, { key: 'apv1|성명', from: 'meta.프로젝트담당자' }, { key: 'apv1|일자', date: true }] },
-                        { cells: [{ fixed: '작성-2 (기구)' }, { key: 'apv2|성명' }, { key: 'apv2|일자', date: true }] },
-                        { cells: [{ fixed: '검토' },        { key: 'apv3|성명' }, { key: 'apv3|일자', date: true }] },
-                        { cells: [{ fixed: '승인' },        { key: 'apv4|성명' }, { key: 'apv4|일자', date: true }] }
+                        { cells: [{ fixed: '작성-1 (PM)' }, { key: 'apv1|성명', from: 'meta.프로젝트담당자' }, { sign: 'apv1|성명' }, { key: 'apv1|일자', date: true }] },
+                        { cells: [{ fixed: '작성-2 (기구)' }, { key: 'apv2|성명' }, { sign: 'apv2|성명' }, { key: 'apv2|일자', date: true }] },
+                        { cells: [{ fixed: '검토' },        { key: 'apv3|성명' }, { sign: 'apv3|성명' }, { key: 'apv3|일자', date: true }] },
+                        { cells: [{ fixed: '승인' },        { key: 'apv4|성명' }, { sign: 'apv4|성명' }, { key: 'apv4|일자', date: true }] }
                     ]
                 },
-                {
-                    // 📜 엑셀의 '2. REVISION HISTORY' — perRevision 리비전마다 "이번에 뭐가 바뀌었는지"
-                    //    한 줄을 적는다(전체 리비전을 가로지르는 목록은 🆚 VS 비교가 대신한다).
-                    title: '2. REVISION HISTORY (이 리비전)', cols: 2,
-                    fields: [
-                        { key: '변경일자', label: '변경 일자', from: 'today', date: true },
-                        { key: '적용 Page', hint: '예: ALL' },
-                        { key: 'ECO #' },
-                        { key: '담당' },
-                        { key: '변경 내용', wide: true, hint: '예: 최초 등록' }
-                    ]
-                },
+                // 📜 [2026-12-01 사용자 요청] '2. REVISION HISTORY' — 헤더의 R1·R2·R3… 와 **줄마다 연결된** 표.
+                //    한 줄 = 한 리비전(행 추가 = 리비전 추가, ✕ = 리비전 삭제 — 헤더 ➕/🗑️ 와 같은 함수).
+                //    칸 값은 그 리비전의 fields 에 **예전과 같은 열쇠**(변경일자·적용 Page·변경 내용·ECO #·담당)로
+                //    산다 — 이 리비전 한 줄짜리 칸이던 때 적어 둔 값이 그대로 이어진다. ECO # 는 🔍 로 그룹웨어 E.C.O 에서.
+                { title: '2. REVISION HISTORY', kind: 'revhist' },
                 {
                     title: '3. ELECTRIC SPEC', kind: 'table',
                     columns: ['NO', 'ITEMS', 'SPECIFICATION', 'NOTE'],
+                    // 📐 [2026-12-01 사용자 요청] NO 열이 너무 넓다 — 열 폭을 데이터로 · 사람이 줄을 더 적을 수 있게(addRows)
+                    colWidths: ['44px', '20%', '42%', ''],
+                    addRows: { id: 'elec', label: '항목 추가' },
                     rows: [
                         { cells: [{ fixed: '1' }, { fixed: 'POWER RATING' },
                                   { key: 'elecPower', hint: '예: DC 24V / 2A' },
@@ -5343,6 +5341,296 @@
               + ' style="color:var(--ui-accent, #00707d);">↺ ' + _esc(_t('앱 값으로', 'reset')) + '</a>'
             : (src ? (/없음|empty|not in/.test(src) ? '⚠️ ' : '📘 ') + _esc(src) : '&nbsp;');
     };
+    // ── ➕ 행 추가 공통 모양 (라벨 목록과 같은 것) — NO 칸 = [✕ 상자][번호], 표 아래 '＋ 추가' 링크 ──
+    //   ✕ 는 인쇄 때 사라지고 번호는 남는다(doc-noprint 는 버튼에만).
+    var _rowNoHtml = function (n, delOnclick, delTitle) {
+        return '<td style="text-align:center; vertical-align:middle; font-weight:bold;">'
+            + '<span style="display:inline-flex; align-items:center; justify-content:center; gap:4px;">'
+            + (delOnclick ? '<a href="#" class="doc-noprint" onclick="' + delOnclick + ';return false;" title="' + _esc(delTitle || '') + '"'
+              + ' style="display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px;'
+              + ' border:1px solid #b1432f; border-radius:3px; color:#b1432f; text-decoration:none;'
+              + ' font-weight:bold; font-size:10px; line-height:1; flex-shrink:0;">✕</a>' : '')
+            + '<span>' + _esc(String(n)) + '</span></span></td>';
+    };
+    var _rowAddHtml = function (colspan, onclick, label) {
+        return '<tr class="doc-noprint"><td colspan="' + colspan + '" style="border:none; padding:6px 0 0;">'
+            + '<a href="#" onclick="' + onclick + ';return false;" style="color:var(--ui-accent, #00707d); font-size:11.5px; font-weight:bold;">＋ '
+            + _esc(label) + '</a></td></tr>';
+    };
+
+    // 📜 [2026-12-01 사용자 요청] REVISION HISTORY — 줄 하나 = 헤더의 리비전 하나(R1·R2…).
+    //   칸 열쇠는 예전 '이 리비전' 칸과 같다 → 그 리비전 fields 에 그대로 산다(`_docRevisionFields`).
+    window.DOC_REVHIST_COLS = window.DOC_REVHIST_COLS || [
+        { k: '변경일자', label: 'Date', w: '15%', date: true },
+        { k: '적용 Page', label: 'Page', w: '9%', hint: '예: ALL' },
+        { k: '변경 내용', label: 'Description', w: '', hint: '예: 최초 등록' },
+        { k: 'ECO #', label: 'ECO #', w: '17%', eco: true, hint: '예: ECO2610YH02' },
+        { k: '담당', label: 'In charge', w: '11%' }
+    ];
+    var _revHistHtml = function (form) {
+        var id = form.id, cols = window.DOC_REVHIST_COLS;
+        var revs = window._docRevisions(id), cur = _docActiveRevision(id) || 'R1';
+        var h = '</table><table class="doc-t" style="table-layout:fixed; width:100%;">'
+            + '<tr><th style="width:44px;">NO</th><th style="width:52px;">REV</th>'
+            + cols.map(function (c) { return '<th' + (c.w ? ' style="width:' + c.w + ';"' : '') + '>' + _esc(c.label) + '</th>'; }).join('')
+            + '</tr>';
+        revs.forEach(function (rv, i) {
+            var f = window._docRevisionFields(id, rv) || {};
+            var on = rv === cur;
+            h += '<tr' + (on ? ' class="doc-hist-now"' : '') + '>'
+               + _rowNoHtml(i + 1, revs.length > 1 ? "window._docRevDelete('" + _esc(id) + "','" + rv + "')" : '',
+                            _t(rv + ' 리비전 삭제', 'Delete ' + rv))
+               + '<td style="text-align:center;"><a href="#" onclick="window._docSetRevision(\'' + _esc(id) + '\',\'' + rv + '\');return false;"'
+               + ' title="' + _esc(_t('이 리비전으로 넘기기', 'Switch to this revision')) + '"'
+               + ' style="font-weight:' + (on ? 'bold' : 'normal') + '; text-decoration:' + (on ? 'none' : 'underline dotted') + ';">'
+               + rv + '</a></td>';
+            cols.forEach(function (c) {
+                var v = f[c.k] == null ? '' : String(f[c.k]);
+                var inp = '<input type="text" class="doc-in' + (v ? ' own' : '') + '" value="' + _esc(v) + '"'
+                    + ' data-doc-rev="' + rv + '|' + _esc(c.k) + '"'
+                    + (c.date ? _dateAttrs() : ' placeholder="' + _esc(c.hint || '') + '"')
+                    + (c.eco ? ' style="width:0; flex:1 1 60px; min-width:40px;"' : '') + '>';
+                if (c.date) inp = _dateWrap(inp);
+                if (c.eco) {
+                    inp = '<div style="display:flex; align-items:center; gap:3px;">' + inp
+                        + '<button type="button" class="doc-noprint" tabindex="-1" onclick="window._docEcoPick(\'' + _esc(id) + '\',\'' + rv + '\')"'
+                        + ' title="' + _esc(_t('그룹웨어 E.C.O 결재 문서에서 고르기', 'Pick from groupware E.C.O documents')) + '"'
+                        + ' style="padding:2px 5px; font-size:11px; line-height:1; cursor:pointer; border:1px solid #cfd8e3;'
+                        + ' border-radius:4px; background:#fff;">🔍</button></div>';
+                }
+                h += '<td>' + inp + '</td>';
+            });
+            h += '</tr>';
+        });
+        h += _rowAddHtml(2 + cols.length, "window._docRevAdd('" + _esc(id) + "')", _t('리비전 추가', 'Add revision'));
+        return h;
+    };
+    // 리비전 이력 칸 쓰기 — 지금 보는 리비전이 아니어도 그 줄의 리비전에 적는다(빈 값은 지운다)
+    var _revFieldSet = function (id, rev, key, value) {
+        var c = _docContainer(id);
+        c.revisions = c.revisions || {};
+        var d = c.revisions[rev] = c.revisions[rev] || {};
+        d.fields = d.fields || {};
+        if (String(value || '').trim()) d.fields[key] = value; else delete d.fields[key];
+        d.savedAt = new Date().toISOString();
+        _markDirty();
+    };
+    window._docRevFieldSet = _revFieldSet;
+
+    // ✍️ [2026-12-01 사용자 요청 → 결정 "이름 적으면 누구든"] 승인란 성명 → 서명 그림.
+    //   서명 사전은 팀 공용 NAS 파일 하나(`DOC_SIGN_STORE`) — 그룹웨어 결재선(`/gw/approval/signers`, gw_bridge
+    //   `approval_signers`)에서 모은다. 그림은 결재선이 쓰는 그대로(45×40 jpeg). 저장소(GitHub)엔 절대 안 넣는다.
+    //   · 찾기는 **이름 그대로** — 같은 이름이 둘 이상이면 이름 뒤에 부서·직함을 적어 가린다(`박성준 개발3팀`),
+    //     그래도 둘 이상이면 서명을 **붙이지 않는다**(엉뚱한 사람 서명이 나가는 것보다 빈 칸이 낫다).
+    //   · 모으기는 최근 문서부터 한 번에 `DOC_SIGN_SCAN.perClick` 개, 40개씩 — 훑은 문서 id 를 적어 두어 다음엔 이어서 한다.
+    window.DOC_SIGN_STORE = window.DOC_SIGN_STORE || 'App_Config/Signatures.json';
+    window.DOC_SIGN_SCAN = window.DOC_SIGN_SCAN || { perClick: 600, batch: 40 };
+    var _sign = { data: null, loading: false, failedAt: 0, scanning: false, note: '' };
+    var _signLoad = function () {
+        if (_sign.data || _sign.loading || (Date.now() - _sign.failedAt) < 15000) return;
+        if (!window.nasAppFile || !window.nasAppFile.get) return;
+        _sign.loading = true;
+        window.nasAppFile.get(window.DOC_SIGN_STORE, { json: true }).then(function (d) {
+            _sign.data = (d && d.people) ? d : { people: {}, scanned: [], updatedAt: '' };
+        }).catch(function () { _sign.failedAt = Date.now(); }).then(function () {
+            _sign.loading = false; _signRepaintAll();
+        });
+    };
+    var _signNorm = function (v) { return String(v || '').replace(/\s+/g, '').toLowerCase(); };
+    /** 성명 칸 글 → { p: 사람 } | { amb: [사람…] } | { none: true } | null(빈 칸) */
+    window._docSignFind = function (text) {
+        var t = String(text || '').trim();
+        if (!t) return null;
+        var people = (_sign.data && _sign.data.people) || {};
+        var m = t.match(/^([가-힣]{2,4}|[A-Za-z][A-Za-z.\- ]*?)(?=$|[\s(\/,])/);
+        var name = m ? m[1].trim() : t;
+        var rest = _signNorm(t.slice(name.length)).replace(/[()\/,]/g, '');
+        var cands = Object.keys(people).map(function (k) { return people[k]; })
+            .filter(function (p) { return _signNorm(p.name) === _signNorm(name) && p.img; });
+        if (cands.length > 1 && rest) {
+            var narrowed = cands.filter(function (p) {
+                var q = _signNorm((p.dept || '') + (p.position || ''));
+                return q.indexOf(rest) >= 0 || rest.indexOf(_signNorm(p.dept)) >= 0;
+            });
+            if (narrowed.length) cands = narrowed;
+        }
+        if (cands.length === 1) return { p: cands[0] };
+        if (cands.length > 1) return { amb: cands };
+        return { none: true };
+    };
+    // 성명 칸에 **보이는 값** — 사람이 적은 값, 없으면 그 칸의 자동값(작성-1 = PM 처럼 `from` 이 있는 칸)
+    var _signNameOf = function (formId, key) {
+        if (_hasOwn(formId, key)) return _docData(formId).fields[key];
+        var f = _findField(formId, key);
+        if (!f || !f.from || !window._dgCollect) return '';
+        try { return _autoOf(window._dgCollect(), f.from).v || ''; } catch (e) { return ''; }
+    };
+    var _signCellInner = function (formId, key) {
+        _signLoad();
+        var v = _signNameOf(formId, key);
+        var r = window._docSignFind(v);
+        if (!r) return '';
+        if (r.p) return '<img src="' + r.p.img + '" alt="" title="' + _esc(r.p.name + ' · ' + (r.p.dept || '') + ' ' + (r.p.position || '')) + '"'
+                      + ' style="max-height:40px; max-width:100%; display:inline-block;">';
+        if (!_sign.data) return '<span class="doc-noprint" style="font-size:10.5px; color:#888;">…</span>';
+        if (r.amb) return '<span class="doc-noprint" style="font-size:10.5px; color:#b1432f;" title="'
+                      + _esc(r.amb.map(function (p) { return p.name + ' ' + (p.dept || '') + ' ' + (p.position || ''); }).join('\n')) + '">⚠️ '
+                      + _esc(_t('같은 이름 ' + r.amb.length + '명 — 부서를 같이 적어 주세요', r.amb.length + ' people share this name — add the dept')) + '</span>';
+        return '<span class="doc-noprint" style="font-size:10.5px; color:#888;">' + _esc(_t('서명 없음', 'no signature')) + '</span>';
+    };
+    var _signStatusHtml = function () {
+        var n = _sign.data ? Object.keys(_sign.data.people || {}).filter(function (k) { return _sign.data.people[k].img; }).length : 0;
+        var sc = _sign.data ? (_sign.data.scanned || []).length : 0;
+        return '✍️ ' + _esc(_sign.data ? _t('서명 사전 ' + n + '명 (결재 문서 ' + sc + '건 훑음' + (_sign.data.total ? ' / ' + _sign.data.total : '') + ')',
+                                            n + ' signatures') : _t('서명 사전을 불러오는 중…', 'loading signatures…'))
+            + (_sign.note ? ' · ' + _esc(_sign.note) : '')
+            + ' <a href="#" onclick="window._docSignHarvest();return false;" style="color:var(--ui-accent, #00707d);">'
+            + (_sign.scanning ? _esc(_t('모으는 중…', 'collecting…')) : '🔄 ' + _esc(_t('그룹웨어에서 서명 모으기', 'Collect from groupware'))) + '</a>';
+    };
+    var _signRepaintAll = function () {
+        var body = document.getElementById('doc-page-body');
+        var fid = window._docState && window._docState.formId;
+        if (!body || !fid) return;
+        [].slice.call(body.querySelectorAll('[data-sign-of]')).forEach(function (td) { td.innerHTML = _signCellInner(fid, td.getAttribute('data-sign-of')); });
+        var st = document.getElementById('doc-sign-status');
+        if (st) st.innerHTML = _signStatusHtml();
+    };
+    window._docSignRepaint = _signRepaintAll;
+    window._docSignHarvest = async function () {
+        if (_sign.scanning) return;
+        if (window._gwEnsureLogin) {
+            var g = await window._gwEnsureLogin();
+            if (!g || !g.ok) { _toast('🔒 ' + ((g && g.message) || _t('그룹웨어 로그인이 필요합니다.', 'Groupware login required.')), 'error'); return; }
+        }
+        _sign.scanning = true; _sign.note = ''; _signRepaintAll();
+        var added = 0, done = 0;
+        try {
+            if (!_sign.data) {
+                var cur0 = null;
+                try { cur0 = await window.nasAppFile.get(window.DOC_SIGN_STORE, { json: true }); } catch (e0) { throw new Error(_t('NAS 에서 서명 사전을 못 읽었습니다 — 덮어쓰지 않으려고 멈춥니다.', 'Could not read the signature file.')); }
+                _sign.data = (cur0 && cur0.people) ? cur0 : { people: {}, scanned: [] };
+            }
+            var lr = await fetch(BACKEND + '/gw/approval/doclist?box=all&duration=all&limit=5000');
+            var lj = await lr.json();
+            var docs = (lj && lj.docs) || [];
+            docs.sort(function (a, b) { return String(b.draftedAt || '').localeCompare(String(a.draftedAt || '')); });
+            var seen = {}; (_sign.data.scanned || []).forEach(function (x) { seen[x] = 1; });
+            var todo = docs.map(function (x) { return x.id; }).filter(function (x) { return x && !seen[x]; }).slice(0, window.DOC_SIGN_SCAN.perClick);
+            for (var i = 0; i < todo.length; i += window.DOC_SIGN_SCAN.batch) {
+                var ids = todo.slice(i, i + window.DOC_SIGN_SCAN.batch);
+                var known = Object.keys(_sign.data.people).map(function (k) { return _sign.data.people[k].img ? _sign.data.people[k].signPath : ''; }).filter(Boolean);
+                var rr = await fetch(BACKEND + '/gw/approval/signers', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                                         body: JSON.stringify({ ids: ids, known: known }) });
+                var rj = await rr.json();
+                if (!rj || !rj.ok) throw new Error((rj && rj.message) || ('HTTP ' + rr.status));
+                Object.keys(rj.people || {}).forEach(function (k) {
+                    var np = rj.people[k], op = _sign.data.people[k];
+                    if (!op) { if (np.img) added++; _sign.data.people[k] = np; return; }
+                    // 같은 사람 — 그림이 바뀌었으면(새 signPath + 그림) 새 것으로, 이름·부서는 최신으로
+                    if (np.img && np.signPath !== op.signPath) { op.img = np.img; op.signPath = np.signPath; }
+                    if (!op.img && np.img) { op.img = np.img; op.signPath = np.signPath; added++; }
+                    op.name = np.name || op.name; op.dept = np.dept || op.dept; op.position = np.position || op.position;
+                });
+                _sign.data.scanned = (_sign.data.scanned || []).concat(rj.scanned || []);
+                done += ids.length;
+                _sign.data.total = docs.length;
+                _sign.note = _t(done + '/' + todo.length + '건', done + '/' + todo.length);
+                _signRepaintAll();
+            }
+            // 쓰기 직전 다시 읽어 합친다 — 다른 PC 가 그 사이 모은 사람을 지우지 않게
+            var cur = null;
+            try { cur = await window.nasAppFile.get(window.DOC_SIGN_STORE, { json: true }); }
+            catch (e1) { throw new Error(_t('NAS 를 다시 읽지 못해 저장을 멈춥니다(남이 모은 서명을 덮지 않으려고).', 'Could not re-read the signature file.')); }
+            if (cur && cur.people) {
+                Object.keys(cur.people).forEach(function (k) { if (!_sign.data.people[k]) _sign.data.people[k] = cur.people[k]; });
+                var sset = {}; (_sign.data.scanned || []).concat(cur.scanned || []).forEach(function (x) { sset[x] = 1; });
+                _sign.data.scanned = Object.keys(sset).map(Number);
+            }
+            _sign.data.updatedAt = new Date().toISOString();
+            await window.nasAppFile.put(window.DOC_SIGN_STORE, _sign.data);
+            _sign.note = '';
+            _toast('✍️ ' + _t('서명 ' + added + '명을 새로 모았습니다 (문서 ' + done + '건 훑음).', added + ' new signatures.'), 'success');
+        } catch (e) {
+            _sign.note = '⚠️ ' + (e && e.message || e);
+            _toast('⚠️ ' + _t('서명 모으기 실패: ', 'Collect failed: ') + (e && e.message || e), 'error');
+            // 그때까지 모은 것은 남긴다(다시 읽어 합친 뒤) — 몇 분 훑은 게 통째로 날아가지 않게
+            if (done > 0 && _sign.data) {
+                try {
+                    var cur2 = await window.nasAppFile.get(window.DOC_SIGN_STORE, { json: true });
+                    if (cur2 && cur2.people) Object.keys(cur2.people).forEach(function (k) { if (!_sign.data.people[k]) _sign.data.people[k] = cur2.people[k]; });
+                    _sign.data.updatedAt = new Date().toISOString();
+                    await window.nasAppFile.put(window.DOC_SIGN_STORE, _sign.data);
+                } catch (e2) { /* 못 남겼다 — 다음에 처음부터 */ }
+            }
+        }
+        _sign.scanning = false;
+        _signRepaintAll();
+    };
+    // 엑셀 원본저장 — 승인란 서명 그림(dataURL)을 칸 이름별로
+    window._docSignImages = function (formId) {
+        var out = {};
+        ['apv1', 'apv2', 'apv3', 'apv4'].forEach(function (k) {
+            var r = window._docSignFind(_signNameOf(formId, k + '|성명'));
+            if (r && r.p && r.p.img) out[k] = r.p.img;
+        });
+        return out;
+    };
+
+    // ➕ [2026-12-01 사용자 요청] 고정 표 아래에 사람이 줄을 더 적는다 — `addRows:{id,label}` 한 줄이면 된다.
+    //   줄 목록은 `d.xrows[id]`(만들 때 정한 열쇠 — 번호로 두면 앞 줄을 지울 때 값이 밀린다),
+    //   칸 값은 다른 칸과 같은 fields(`x|<id>|<줄열쇠>|<열번호>`) — 엑셀·VS·출처 표시가 그대로 돈다.
+    var _xrowsList = function (formId, xid, make) {
+        var d = _docData(formId);
+        if (!d.xrows) { if (!make) return []; d.xrows = {}; }
+        if (!d.xrows[xid]) { if (!make) return []; d.xrows[xid] = []; }
+        return d.xrows[xid];
+    };
+    var _xrowsBaseNo = function (s) {
+        var mx = 0;
+        (s.rows || []).forEach(function (r) { var n = parseInt(r.cells[0] && r.cells[0].fixed, 10); if (n > mx) mx = n; });
+        return mx;
+    };
+    var _xrowsHtml = function (form, s) {
+        var xid = s.addRows.id, list = _xrowsList(form.id, xid, false), base = _xrowsBaseNo(s), d = _docData(form.id);
+        var h = '';
+        list.forEach(function (rid, i) {
+            h += '<tr>' + _rowNoHtml(base + i + 1, "window._docXrowDel('" + _esc(form.id) + "','" + xid + "','" + rid + "')",
+                                     _t('이 줄 빼기', 'Remove row'));
+            for (var ci = 1; ci < s.columns.length; ci++) {
+                var k = 'x|' + xid + '|' + rid + '|' + ci;
+                var v = d.fields[k] == null ? '' : d.fields[k];
+                h += '<td><input type="text" class="doc-in' + (v ? ' own' : '') + '" value="' + _esc(v) + '" data-doc-key="' + _esc(k) + '"></td>';
+            }
+            h += '</tr>';
+        });
+        return h + _rowAddHtml(s.columns.length, "window._docXrowAdd('" + _esc(form.id) + "','" + xid + "')", _t(s.addRows.label || '행 추가', 'Add row'));
+    };
+    window._docXrowAdd = function (formId, xid) {
+        var list = _xrowsList(formId, xid, true);
+        list.push('r' + Date.now().toString(36));
+        _markDirty(); window._docRender();
+    };
+    window._docXrowDel = function (formId, xid, rid) {
+        var list = _xrowsList(formId, xid, false), i = list.indexOf(rid);
+        if (i < 0) return;
+        var d = _docData(formId), pre = 'x|' + xid + '|' + rid + '|';
+        var has = Object.keys(d.fields).some(function (k) { return k.indexOf(pre) === 0 && String(d.fields[k] || '').trim(); });
+        if (has && !confirm(_t('이 줄을 뺄까요? 적어 둔 값도 같이 지워집니다.', 'Remove this row and its values?'))) return;
+        Object.keys(d.fields).forEach(function (k) { if (k.indexOf(pre) === 0) delete d.fields[k]; });
+        list.splice(i, 1);
+        _markDirty(); window._docRender();
+    };
+    // 표 kind 의 사람이 더한 줄 — 내보내기(엑셀·워드·백엔드 양식)가 화면과 같은 값을 읽게
+    window._docXrowsValues = function (formId, s) {
+        if (!s || !s.addRows) return [];
+        var d = _docData(formId), base = _xrowsBaseNo(s);
+        return _xrowsList(formId, s.addRows.id, false).map(function (rid, i) {
+            var row = [String(base + i + 1)];
+            for (var ci = 1; ci < s.columns.length; ci++) row.push(d.fields['x|' + s.addRows.id + '|' + rid + '|' + ci] || '');
+            return row;
+        });
+    };
+
     // 🔌 [2026-11-24] 칸 값 대조 — 서식 파일이 `DOC_CELL_CHECK[서식id](칸, 값)` 으로 경고 글을 돌려주면 칸 아래에 붙인다
     //    (js/76 PRODUCT SPEC: 적힌 커넥터 품번·제조사가 BOM 과 다르면 BOM 값을 보여 준다). 고치지는 않는다 — 사람이 본다.
     var _cellCheckHtml = function (id, key, value) {
@@ -6512,18 +6800,30 @@
                 var tv = _hasOwn(form.id, s.key) ? _docData(form.id).fields[s.key] : '';
                 h += '<tr><td><textarea data-doc-key="' + _esc(s.key) + '" rows="3" placeholder="' + _esc(s.hint || '')
                    + '" class="doc-in" style="resize:vertical;">' + _esc(tv) + '</textarea></td></tr>';
+            } else if (s.kind === 'revhist') {
+                h += _revHistHtml(form);
             } else if (s.kind === 'table') {
-                h += '<tr>' + s.columns.map(function (c) { return '<th>' + _esc(c) + '</th>'; }).join('') + '</tr>';
+                // 📐 [2026-12-01] 열 폭을 데이터(`colWidths`)로 줄 수 있다 — 주면 고정 폭 표로 다시 연다(내용이 열을 밀지 않게)
+                if (s.colWidths) h += '</table><table class="doc-t" style="table-layout:fixed; width:100%;">';
+                h += '<tr>' + s.columns.map(function (c, ci) {
+                    var w = s.colWidths && s.colWidths[ci];
+                    return '<th' + (w ? ' style="width:' + w + ';"' : '') + '>' + _esc(c) + '</th>';
+                }).join('') + '</tr>';
                 s.rows.forEach(function (r) {
                     h += '<tr>';
                     r.cells.forEach(function (c) {
                         if (c.fixed !== undefined) { h += '<td class="doc-lab" style="text-align:center;">' + _esc(c.fixed) + '</td>'; return; }
                         if (c.attach) { h += _attCellHtml(form.id, c.attach); return; }
+                        if (c.sign) { h += '<td class="doc-sign" data-sign-of="' + _esc(c.sign) + '" style="text-align:center; vertical-align:middle;">'
+                                        + _signCellInner(form.id, c.sign) + '</td>'; return; }
                         var own = _hasOwn(form.id, c.key), a = _autoOf(ctx, c.from);
                         h += _inputCell(form.id, c.key, own ? _docData(form.id).fields[c.key] : a.v, own, a.src, c.hint, 0, !!c.date);
                     });
                     h += '</tr>';
                 });
+                if (s.addRows) h += _xrowsHtml(form, s);
+                if (s.signs) h += '<tr class="doc-noprint"><td colspan="' + s.columns.length + '" style="border:none; padding:6px 0 0;">'
+                    + '<span id="doc-sign-status" style="font-size:11px; color:#888;">' + _signStatusHtml() + '</span></td></tr>';
             } else if (s.kind === 'optical') {
                 // 🔬 바코드별 Gamma 측정 이력 — 기본은 이 회차만, 토글로 전체 회차를 모아 본다
                 //   (출고 이력과 같은 집계 방식: 저장은 회차별 그대로, 읽을 때만 _docRounds() 를 돈다).
@@ -6756,8 +7056,20 @@
                 _docRefreshCalc(body, form.id);
                 return;
             }
+            // 📜 리비전 이력 줄 — `<리비전>|<칸>`, 그 줄의 리비전에 적는다
+            var rvk = el.getAttribute('data-doc-rev');
+            if (rvk) {
+                var rvp = rvk.split('|');
+                _revFieldSet(form.id, rvp[0], rvp.slice(1).join('|'), el.value);
+                el.classList.toggle('own', !!String(el.value || '').trim());
+                return;
+            }
             var key = el.getAttribute('data-doc-key');
-            if (key) { window._docSetField(form.id, key, el.value); _docRefreshCalc(body, form.id); return; }
+            if (key) {
+                window._docSetField(form.id, key, el.value); _docRefreshCalc(body, form.id);
+                if (/\|성명$/.test(key)) _signRepaintAll();     // ✍️ 이름을 치는 대로 서명 칸이 따라온다
+                return;
+            }
             // ➕ 사람이 보탠 점검 내역 — 그 줄 자체에 적는다(기본값이 없다)
             var ak = el.getAttribute('data-doc-add');
             if (ak) {
@@ -7024,7 +7336,7 @@
         var p = window._docGwPending; if (!p) return;
         var el = document.getElementById('docgw-q');
         var term = el ? String(el.value || '').trim() : '';
-        var forms = (window.DOC_REQ_FORMS || []);
+        var forms = p.forms || (window.DOC_REQ_FORMS || []);
         var url = BACKEND + '/gw/approval/doclist?box=all&duration=all&limit=80'
                 + (term ? '&searchtype=title&keyword=' + encodeURIComponent(term)
                         : '&searchtype=formName&keyword=' + encodeURIComponent(forms[0] || ''));
@@ -7054,6 +7366,55 @@
         if (q) { q.value = term; q.focus(); }
     };
 
+    // 📜 [2026-12-01 사용자 요청] REVISION HISTORY 의 ECO # — 그룹웨어 E.C.O 결재 문서에서 고른다(AI 0회, 읽기만).
+    //   찾기는 의뢰서와 같은 입구(js/47 `_apvFindProjectDocs`, 이 프로젝트 키워드로 거른다), 창도 같은 창.
+    //   실측: E.C.O 문서 번호는 제목 앞 대괄호(`[ECO2610YH02] GAME_LNW STELLAR 32inch … > 변경 내용 + 베트남어`).
+    //   → ECO # = 대괄호 안, 변경 내용 = 제목의 한글 부분까지(뒤 베트남어 번역은 뗀다), 일자·담당 = 기안일·기안자.
+    //   ECO # 는 고른 값으로 바꾸고, 나머지는 **비어 있을 때만** 채운다(사람이 적은 걸 덮지 않는다).
+    window.DOC_ECO_FORMS = window.DOC_ECO_FORMS || ['E.C.O'];
+    window._docEcoParse = function (d) {
+        var title = String((d && d.title) || '').trim();
+        var m = title.match(/^\s*\[([^\]]+)\]\s*/);
+        var eco = m ? m[1].trim() : String((d && d.docNum) || '');
+        var rest = m ? title.slice(m[0].length) : title;
+        var km = rest.match(/^[\s\S]*[가-힣][^가-힣\s]*/);     // 마지막 한글(+ 붙은 괄호)까지
+        var desc = (km ? km[0] : rest).trim();
+        return { eco: eco, desc: desc, date: String((d && d.draftedAt) || '').slice(0, 10),
+                 who: String((d && d.drafterName) || ''), docNum: String((d && d.docNum) || '') };
+    };
+    window._docEcoPick = async function (formId, rev) {
+        if (!window._apvFindProjectDocs) {
+            _toast('⚠️ ' + _t('기안 조회 기능을 불러오지 못했습니다(js/47).', 'Approval lookup unavailable.'), 'error'); return;
+        }
+        if (window._gwEnsureLogin) {
+            var g = await window._gwEnsureLogin();
+            if (!g || !g.ok) { _toast('🔒 ' + ((g && g.message) || _t('그룹웨어 로그인이 필요합니다.', 'Groupware login required.')), 'error'); return; }
+        }
+        _toast('🔍 ' + _t('그룹웨어에서 E.C.O 문서를 찾는 중…', 'Searching E.C.O…'), 'info');
+        var r;
+        try { r = await window._apvFindProjectDocs(window.DOC_ECO_FORMS); }
+        catch (e) { _toast('⚠️ ' + (e && e.message || e), 'error'); return; }
+        window._docGwPending = {
+            docs: r.docs, keyword: r.keyword, total: r.total, scope: 'project',
+            forms: window.DOC_ECO_FORMS, title: 'E.C.O — ' + rev,
+            onChoose: function (d) {
+                var x = window._docEcoParse(d), f = window._docRevisionFields(formId, rev) || {};
+                var empty = function (k) { return !String(f[k] || '').trim(); };
+                _revFieldSet(formId, rev, 'ECO #', x.eco);
+                if (x.desc && empty('변경 내용')) _revFieldSet(formId, rev, '변경 내용', x.desc);
+                if (x.date && empty('변경일자')) _revFieldSet(formId, rev, '변경일자', x.date);
+                if (x.who && empty('담당')) _revFieldSet(formId, rev, '담당', x.who);
+                window._docRender();
+                _toast('📜 ' + rev + ' ← ' + x.eco + (x.docNum ? ' (' + x.docNum + ')' : ''), 'success');
+            }
+        };
+        _docGwShow();
+        if (!r.docs.length) {
+            _toast('ℹ️ ' + _t('이 프로젝트의 E.C.O 문서를 못 찾았습니다' + (r.keyword ? ' (검색어 "' + r.keyword + '")' : '')
+                   + ' — 창에서 비우고 [찾기] 를 누르면 E.C.O 전체가 나옵니다.', 'Not found — search in the dialog.'), 'info');
+        }
+    };
+
     var _docGwShow = function () {
         var p = window._docGwPending; if (!p) return;
         var ov = document.getElementById('docgw-overlay');
@@ -7078,12 +7439,13 @@
         ov.style.display = 'flex';
         if (window.bringModalToFront) { try { window.bringModalToFront('docgw-overlay'); } catch (e) { /* 〃 */ } }
         document.getElementById('docgw-title').textContent =
-            '🔍 ' + _t('샘플/시제품 의뢰서', 'Sample request docs')
+            '🔍 ' + (p.title || _t('샘플/시제품 의뢰서', 'Sample request docs'))
             + (p.keyword ? ' — "' + p.keyword + '"' : '') + ' (' + p.docs.length + _t('건', '') + ')';
         // 🔍 직접 검색 줄 — 프로젝트 키워드가 안 맞을 때 사람이 손으로 찾는다(막다른 길 방지).
         var h = '<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px;">'
               + '<input id="docgw-q" type="text" placeholder="'
-              + _esc(_t('제목으로 검색 (비우고 [찾기] = 의뢰서 전체)', 'search by title')) + '"'
+              + _esc(p.title ? _t('제목으로 검색 (비우고 [찾기] = ' + p.title + ' 전체)', 'search by title')
+                             : _t('제목으로 검색 (비우고 [찾기] = 의뢰서 전체)', 'search by title')) + '"'
               + ' onkeydown="if(event.key===\'Enter\'){window._docGwSearch();}"'
               + ' style="flex:1; padding:4px 8px; border:1px solid #cfe3e5; border-radius:5px; font-size:12px;">'
               + '<button onclick="window._docGwSearch()" style="padding:4px 12px; font-size:12px; cursor:pointer;'
@@ -7123,6 +7485,8 @@
     window._docGwChoose = function (i) {
         var p = window._docGwPending; if (!p) return;
         var d = p.docs[i]; if (!d) return;
+        // 다른 칸이 이 창을 빌려 쓸 때(📜 ECO 등) — 고른 문서를 그쪽에 넘기고 끝
+        if (typeof p.onChoose === 'function') { var fn = p.onChoose; window._docGwClose(); fn(d); return; }
         var list = _hist();
         if (p.rowIdx < 0 || p.rowIdx >= list.length) { window._docGwClose(); return; }
         list[p.rowIdx].doc = d.docNum || ('id:' + d.id);
@@ -7589,15 +7953,24 @@
                 });
             } else if (s.kind === 'text') {
                 push([val(s.key, null) || ''], 'text');
+            } else if (s.kind === 'revhist') {
+                var rhCols = window.DOC_REVHIST_COLS;
+                push(['NO', 'REV'].concat(rhCols.map(function (c) { return c.label; })), 'thead');
+                window._docRevisions(form.id).forEach(function (rv, i) {
+                    var rf = window._docRevisionFields(form.id, rv) || {};
+                    push([String(i + 1), rv].concat(rhCols.map(function (c) { return rf[c.k] || ''; })), 'tdata');
+                });
             } else if (s.kind === 'table') {
                 push(s.columns.slice(), 'thead');
                 s.rows.forEach(function (r) {
                     push(r.cells.map(function (c) {
                         if (c.fixed !== undefined) return c.fixed;
                         if (c.attach) return ((_docData(form.id).att[c.attach]) || []).map(function (a) { return a.orig || a.name; }).join(', ');
+                        if (c.sign) { var sr = window._docSignFind(val(c.sign)); return (sr && sr.p) ? '(' + _t('서명', 'signed') + ')' : ''; }
                         return val(c.key, c.from);
                     }), 'tdata');
                 });
+                window._docXrowsValues(form.id, s).forEach(function (xr) { push(xr, 'tdata'); });
             } else if (s.kind === 'optical') {
                 // 🔬 이 문서(=이 회차)의 측정 이력만 — 전체 회차 집계는 화면 전용(인쇄물은 한 회차 보고서다)
                 push([_t('바코드/라벨', 'Barcode/Label'), _t('측정일시', 'Measured'), 'Native X', 'Native Y',
@@ -7726,8 +8099,12 @@
             apv2Name: val('apv2|성명'), apv2Date: val('apv2|일자'),
             apv3Name: val('apv3|성명'), apv3Date: val('apv3|일자'),
             apv4Name: val('apv4|성명'), apv4Date: val('apv4|일자'),
-            revDate: val('변경일자', 'today'), revPage: val('적용 Page'), revDesc: val('변경 내용'),
-            revEco: val('ECO #'), revIncharge: val('담당'),
+            // 📜 [2026-12-01] 리비전 이력은 R1·R2… 줄 전부 — 백엔드가 양식 53행 아래 줄(54~64)에 차례로 쓴다
+            revRows: window._docRevisions(formId).map(function (rv) {
+                var rf = window._docRevisionFields(formId, rv) || {};
+                return { rev: rv, date: rf['변경일자'] || '', page: rf['적용 Page'] || '', desc: rf['변경 내용'] || '',
+                         eco: rf['ECO #'] || '', who: rf['담당'] || '' };
+            }),
             mdModelName: mn, mdRevNo: val('REV. NO', 'revision'),
             mdProductCode: pn, mdReportDate: reportDate,
             mdBuyer: val('BUYER NAME', 'meta.고객사'), mdDrafterHwFw: val('DRAFTER (HW/FW)', 'meta.프로젝트담당자'),
@@ -7851,6 +8228,7 @@
         };
         if (form.id === 'model-spec') {
             var msPay = { name: name, fields: window._docModelSpecFields(form.id) };
+            msPay.signs = window._docSignImages(form.id);      // ✍️ 승인란 서명(이름으로 찾은 것만)
             try {
                 _toast('⏳ ' + _t('사진 미리보기를 그림으로 만드는 중…', 'Preparing photos…'), 'info');
                 var msPh = await window._docPhotoExportPngs(form.id);

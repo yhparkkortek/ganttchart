@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>모델명세서 — 리비전 이력 표 · ECO · 행 추가 · → 예시 · 서명</title></head><body style="margin:0">
+<!-- 📘 [2026-12-01] js/67 모델명세서 세 가지 + js/87 → 예시 채우기.
+     진짜 kortek_pm.html 을 iframe 으로 띄운다. ⚠️ 시작 전에 저장소를 'drive'(로그인 없음)로 돌려 두어
+     앱이 NAS 에 붙지 않게 한다(같은 계정으로 앱을 하나 더 띄우면 보관함 백업을 서로 덮어쓴다 — CLAUDE.md).
+     가짜는 경계에만: fetch(/gw/approval/doclist·/gw/approval/signers), nasAppFile(get/put, 메모리),
+     _gwEnsureLogin, _apvFindProjectDocs(그룹웨어 E.C.O 목록), confirm. 화면·저장 코드는 진짜.
+     실행: chrome --headless=new --allow-file-access-from-files --window-size=1400,900 --virtual-time-budget=40000
+           --dump-dom file:///.../tests/model-spec-revhist-sign.html → <pre id="out"> -->
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var prevMode = localStorage.getItem('gantt_storage_backend');
+localStorage.setItem('gantt_storage_backend', 'drive');
+var f = document.createElement('iframe');
+f.style.cssText = 'border:0;width:1400px;height:900px;';
+f.src = '../kortek_pm.html?msrev=1';
+document.body.insertBefore(f, document.body.firstChild);
+var STAMP = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+f.onload = async function () {
+  await sleep(3000);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    // ── 경계 가짜 ──
+    var nasStore = { people: {
+        '1': { userId: 1, name: '박성준', dept: '개발3팀', position: '팀장', signPath: '/thumb/user/stamp/1-1', img: STAMP },
+        '2': { userId: 2, name: '김철수', dept: '개발1팀', position: '매니저', signPath: '/thumb/user/stamp/2-2', img: STAMP },
+        '3': { userId: 3, name: '김철수', dept: '영업2팀', position: '매니저', signPath: '/thumb/user/stamp/3-3', img: STAMP } },
+      scanned: [] };
+    var puts = [];
+    W.nasAppFile = W.nasAppFile || {};
+    W.nasAppFile.get = async function (rel) { return rel === W.DOC_SIGN_STORE ? JSON.parse(JSON.stringify(nasStore)) : null; };
+    W.nasAppFile.put = async function (rel, body) { puts.push({ rel: rel, body: JSON.parse(JSON.stringify(body)) }); nasStore = JSON.parse(JSON.stringify(body)); return { ok: true }; };
+    W._gwEnsureLogin = async function () { return { ok: true }; };
+    W.confirm = function () { return false; };            // 리비전 복사 질문 → 빈 리비전으로
+    var ecoDocs = [{ id: 220606, docNum: 'RD3-2611-007', drafterName: '박용훈', draftedAt: '2026-10-27T19:00:32+09:00',
+      title: '[ECO2610YH02] GAME_LNW STELLAR 32inch E3 BOM> 동 SPEC MLCC 제조사 변경(단가 경쟁력) LNW STELLAR 32 inch E3 BOM > Thay đổi nhà sản xuất MLCC', formName: 'E.C.O' }];
+    W._apvFindProjectDocs = async function (forms) { return { docs: ecoDocs.slice(), keyword: 'STELLAR', total: 1, forms: forms }; };
+    var origFetch = W.fetch, signerCalls = 0;
+    W.fetch = async function (url, init) {
+      url = String(url);
+      if (/\/gw\/approval\/doclist/.test(url)) return new W.Response(JSON.stringify({ ok: true, docs: [
+        { id: 11, draftedAt: '2026-11-01' }, { id: 12, draftedAt: '2026-11-02' }] }), { status: 200 });
+      if (/\/gw\/approval\/signers/.test(url)) { signerCalls++; return new W.Response(JSON.stringify({ ok: true, scanned: [11, 12], failed: [],
+        people: { '4': { userId: 4, name: '이영희', dept: '개발3팀', position: '책임', signPath: '/thumb/user/stamp/4-4', img: STAMP } } }), { status: 200 }); }
+      return origFetch.apply(this, arguments);
+    };
+    // ── 문서 열기 ──
+    W.tabData = W.tabData || {}; W.tabData.documents = {};
+    W.switchTab('document'); await sleep(400);
+    W._docState.revision = null;
+    W._docPick('model-spec'); await sleep(600);
+    var body = D.getElementById('doc-page-body');
+    var q = function (sel) { return body.querySelector(sel); };
+    var revRows = function () { return [].slice.call(body.querySelectorAll('input[data-doc-rev$="|변경 내용"]')); };
+
+    // ① 리비전 이력 표 — R1 한 줄, NO/REV 머리글
+    chk(revRows().length === 1 && revRows()[0].getAttribute('data-doc-rev') === 'R1|변경 내용', '① 리비전 이력 = R1 한 줄');
+    var heads = [].slice.call(body.querySelectorAll('th')).map(function (t) { return t.textContent.trim(); });
+    chk(heads.indexOf('REV') >= 0 && heads.indexOf('ECO #') >= 0 && heads.indexOf('In charge') >= 0, '① 머리글 NO·REV·…·ECO #·In charge');
+    // ② 칸 쓰기 → R1 fields
+    var inp = revRows()[0]; inp.value = '최초 등록'; inp.dispatchEvent(new W.Event('input', { bubbles: true }));
+    chk((W._docRevisionFields('model-spec', 'R1') || {})['변경 내용'] === '최초 등록', '② R1 줄 변경 내용 → R1 리비전에 저장');
+    // ③ ＋ 리비전 추가 = 헤더 리비전 추가와 같은 것
+    var addA = [].slice.call(body.querySelectorAll('a')).filter(function (a) { return /리비전 추가/.test(a.textContent); })[0];
+    chk(!!addA, '③ ＋ 리비전 추가 링크가 있다');
+    addA && addA.click(); await sleep(400);
+    body = D.getElementById('doc-page-body');
+    chk(revRows().length === 2 && W._docRevisions('model-spec').join() === 'R1,R2', '③ 추가 후 R1·R2 두 줄 (헤더 리비전과 같은 목록)');
+    chk(W._docActiveRevision('model-spec') === 'R2', '③ 새 리비전으로 넘어갔다');
+    chk((W._docRevisionFields('model-spec', 'R1') || {})['변경 내용'] === '최초 등록', '③ R1 값은 그대로');
+    // ④ ECO 🔍 → 고르기 → R2 칸
+    var ecoBtn = [].slice.call(body.querySelectorAll('button')).filter(function (b) { return /window\._docEcoPick\('model-spec','R2'\)/.test(b.getAttribute('onclick') || ''); })[0];
+    chk(!!ecoBtn, '④ R2 줄 ECO 🔍 버튼');
+    ecoBtn && ecoBtn.click(); await sleep(400);
+    var gwRow = D.querySelector('#docgw-body tr[onclick]');
+    chk(!!gwRow && /ECO2610YH02/.test(gwRow.textContent) && /E\.C\.O/.test(D.getElementById('docgw-title').textContent), '④ E.C.O 고르기 창');
+    gwRow && gwRow.click(); await sleep(400);
+    var r2 = W._docRevisionFields('model-spec', 'R2') || {};
+    chk(r2['ECO #'] === 'ECO2610YH02', '④ ECO # = 대괄호 안 번호 (' + r2['ECO #'] + ')');
+    chk(r2['변경 내용'] === 'GAME_LNW STELLAR 32inch E3 BOM> 동 SPEC MLCC 제조사 변경(단가 경쟁력)', '④ 변경 내용 = 제목 한글 부분 (' + r2['변경 내용'] + ')');
+    chk(r2['변경일자'] === '2026-10-27' && r2['담당'] === '박용훈', '④ 일자·담당 = 기안일·기안자');
+    // ⑤ 엑셀로 보내는 값 — R1·R2 두 줄
+    var msf = W._docModelSpecFields('model-spec');
+    chk(msf.revRows && msf.revRows.length === 2 && msf.revRows[1].eco === 'ECO2610YH02' && msf.revRows[0].desc === '최초 등록', '⑤ 엑셀 revRows 두 줄');
+
+    // ⑥ ELECTRIC SPEC — NO 열 폭 · 항목 추가 · ✕
+    body = D.getElementById('doc-page-body');
+    var noTh = [].slice.call(body.querySelectorAll('th')).filter(function (t) { return t.textContent.trim() === 'NO' && t.nextElementSibling && t.nextElementSibling.textContent.trim() === 'ITEMS'; })[0];
+    chk(!!noTh && noTh.getBoundingClientRect().width <= 60, '⑥ ELECTRIC SPEC NO 열 폭 ' + (noTh ? Math.round(noTh.getBoundingClientRect().width) : '?') + 'px');
+    var xAdd = [].slice.call(body.querySelectorAll('a')).filter(function (a) { return /항목 추가/.test(a.textContent); })[0];
+    xAdd && xAdd.click(); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    var xin = [].slice.call(body.querySelectorAll('input[data-doc-key^="x|elec|"]'));
+    chk(xin.length === 3, '⑥ 항목 추가 → 칸 3개(ITEMS·SPEC·NOTE)');
+    var xnoCell = xin[0] && xin[0].closest('tr').firstElementChild;
+    chk(!!xnoCell && /6/.test(xnoCell.textContent), '⑥ 새 줄 NO = 6');
+    if (xin[0]) { xin[0].value = 'Inrush Current'; xin[0].dispatchEvent(new W.Event('input', { bubbles: true })); }
+    var elecSec = W.DOC_FORMS.filter(function (x) { return x.id === 'model-spec'; })[0].sections.filter(function (s) { return s.addRows; })[0];
+    var xv = W._docXrowsValues('model-spec', elecSec);
+    chk(xv.length === 1 && xv[0][0] === '6' && xv[0][1] === 'Inrush Current', '⑥ 내보내기 값에도 새 줄');
+    var xdel = xnoCell && xnoCell.querySelector('a');
+    W.confirm = function () { return true; };
+    xdel && xdel.click(); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    chk(body.querySelectorAll('input[data-doc-key^="x|elec|"]').length === 0 && W._docXrowsValues('model-spec', elecSec).length === 0, '⑥ ✕ → 줄과 값이 같이 빠진다');
+    W.confirm = function () { return false; };
+
+    // ⑦ → 예시 채우기(js/87)
+    var pw = q('input[data-doc-key="elecPower"]');
+    pw.value = ''; pw.focus();
+    pw.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    chk(pw.value === 'DC 24V / 2A', '⑦ 빈 칸 → = 예시 (' + pw.value + ')');
+    chk(W._docDataOf('model-spec').fields.elecPower === 'DC 24V / 2A', '⑦ 채운 예시가 저장된다');
+    pw.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    chk(pw.value === 'DC 24V / 2A', '⑦ 글이 있으면 → 는 원래대로(안 바꿈)');
+    var dt = q('input[data-doc-date]'); dt.value = '';
+    dt.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    chk(dt.value === '', '⑦ YYYY-MM-DD 같은 안내 글은 안 채운다');
+
+    // ⑧ 서명 — 이름 치면 따라온다
+    body = D.getElementById('doc-page-body');
+    await sleep(300);
+    var nm = q('input[data-doc-key="apv1|성명"]');
+    var signTd = function (k) { return body.querySelector('[data-sign-of="' + k + '"]'); };
+    nm.value = '박성준'; nm.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
+    chk(!!signTd('apv1|성명').querySelector('img'), '⑧ 박성준 → 서명 그림');
+    nm.value = '김철수'; nm.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
+    chk(!signTd('apv1|성명').querySelector('img') && /같은 이름 2명/.test(signTd('apv1|성명').textContent), '⑧ 동명이인 → 서명 안 붙이고 경고');
+    nm.value = '김철수 영업2팀'; nm.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
+    var simg = signTd('apv1|성명').querySelector('img');
+    chk(!!simg && /영업2팀/.test(simg.title), '⑧ 부서 같이 적으면 그 사람 서명');
+    nm.value = '없는사람'; nm.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
+    chk(/서명 없음/.test(signTd('apv1|성명').textContent), '⑧ 사전에 없는 이름 → "서명 없음"');
+    nm.value = '박성준'; nm.dispatchEvent(new W.Event('input', { bubbles: true }));
+    chk(!!(W._docSignImages('model-spec').apv1), '⑧ 엑셀로 보낼 서명(apv1)');
+    // ⑨ 그룹웨어에서 서명 모으기 → NAS 에 합쳐 저장
+    await W._docSignHarvest(); await sleep(200);
+    var last = puts[puts.length - 1];
+    chk(signerCalls === 1 && !!last && last.rel === W.DOC_SIGN_STORE && last.body.people['4'] && last.body.people['1'] && last.body.scanned.length === 2,
+        '⑨ 모으기 → 새 사람(이영희) 추가 + 기존 3명 유지 + 훑은 문서 기록');
+    var nm2 = q('input[data-doc-key="apv2|성명"]');
+    nm2.value = '이영희'; nm2.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(100);
+    chk(!!body.querySelector('[data-sign-of="apv2|성명"] img'), '⑨ 새로 모은 사람도 바로 서명');
+    await W._docSignHarvest(); await sleep(200);
+    chk(signerCalls === 1, '⑨ 이미 훑은 문서는 다시 안 읽는다');
+    // ⑩ 작성-1 은 PM 자동값(meta.프로젝트담당자) — 사람이 안 적어도 그 이름의 서명
+    W.collectTabData = function () {};     // 화면을 다시 읽어 합성값을 덮지 못하게(document-page 하네스와 같은 방법)
+    W.projectMeta = W.projectMeta || {}; W.projectMeta['프로젝트담당자'] = '이영희';
+    W._docResetField('model-spec', 'apv1|성명'); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    var a1 = body.querySelector('input[data-doc-key="apv1|성명"]');
+    chk(!!body.querySelector('[data-sign-of="apv1|성명"] img') && !!W._docSignImages('model-spec').apv1,
+        '⑩ 자동값 이름(' + (a1 && a1.value) + ')에도 서명');
+  } catch (e) { fail++; out.push('FAIL 예외: ' + (e && e.stack || e)); }
+  if (prevMode === null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', prevMode);
+  out.unshift(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' PASS'));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>
