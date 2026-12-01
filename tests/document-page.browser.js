@@ -730,6 +730,12 @@
             var dIn = document.querySelector('#doc-page-body input[data-doc-key="DRAFTER (HW/FW)"]');
             var dLab = dIn && dIn.closest('td') && dIn.closest('td').previousElementSibling;
             eq('모델명세서 DRAFTER 칸 이름', dLab ? dLab.textContent.trim() : '(칸 없음)', 'DRAFTER (PM)');
+            // 승인란 작성-1 도 PM — 칸 이름·화면 값·엑셀로 보내는 값
+            var aIn = document.querySelector('#doc-page-body input[data-doc-key="apv1|성명"]');
+            var aTr = aIn && aIn.closest('tr');
+            eq('승인란 작성자 구분', aTr ? aTr.querySelector('td').textContent.trim() : '(줄 없음)', '작성-1 (PM)');
+            eq('승인란 작성자 성명 = PM', aIn ? aIn.value : '(칸 없음)', '총괄자');
+            eq('승인란 작성자 엑셀 값 = PM', (window._docModelSpecFields('model-spec') || {}).apv1Name, '총괄자');
         } catch (e) {
             ok('예외 없이 끝남', false, String(e && e.stack || e));
         } finally {

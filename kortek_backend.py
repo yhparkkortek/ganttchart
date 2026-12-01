@@ -9639,7 +9639,8 @@ _MODEL_SPEC_TEMPLATE_XLSX = os.path.join(BASE_DIR, 'templates', '모델명세서
 # 👤 [2026-12-01 사용자 결정] 1. Model Description 의 DRAFTER 는 **PM** 이다 — 양식의 'HW/FW' 소라벨(W105)을
 #    'PM' 으로 고쳐 쓴다. 값(`mdDrafterHwFw` → AB105)은 프런트가 PM(프로젝트담당자) 이름을 보낸다(js/67).
 #    열쇠 이름 `mdDrafterHwFw` 는 옛 프런트와의 계약이라 그대로 둔다.
-_MODEL_SPEC_LABELS = {'W105': 'PM'}
+#    승인란 작성-1 도 PM 이다(같은 날 사용자 결정) — E31 '작성-1\n(회로)' → '작성-1\n(PM)'.
+_MODEL_SPEC_LABELS = {'W105': 'PM', 'E31': '작성-1\n(PM)'}
 _MODEL_SPEC_CELLS = {
     'partNumber': 'E19', 'modelName': 'K19', 'docDate': 'O25',
     'apv1Name': 'K31', 'apv1Date': 'W31',       # 작성-1(회로)
