@@ -1705,7 +1705,7 @@
 
     // ── 서식 등록 ──────────────────────────────────────────────────────
     var form = {
-        id: FORM_ID, icon: '📗', label: 'PRODUCT SPEC', folder: 'PRODUCT SPEC',
+        id: FORM_ID, icon: '📗', label: 'PRODUCT SPEC', folder: 'PRODUCT SPEC', original: 'docx',
         perRevision: true,
         note: _t('제품 사양서(P03 Specification). 앱이 아는 칸(KTK PN·모델명·부품·패널·광학·인증·지원 해상도)은 자동으로 채워지고,'
             + ' 앱에 없는 칸(핀배치·타이밍·VCP·도면)은 헤더의 [📂 불러오기]로 **기존 사양서(.docx)** 를 읽으면 그림·쪽 맞춤까지 그대로 들어옵니다.'

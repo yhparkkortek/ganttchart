@@ -119,7 +119,7 @@
     // ── 📚 문서 서식 카탈로그 (데이터) ──────────────────────────────────
     window.DOC_FORMS = window.DOC_FORMS || [
         {
-            id: 'proto-req', icon: '🧾', label: '시제품 제작의뢰서', folder: '시제품 제작의뢰서',
+            id: 'proto-req', icon: '🧾', label: '시제품 제작의뢰서', folder: '시제품 제작의뢰서', original: 'docx',
             // 🙈 [2026-11-11 사용자 결정] **목록에서 숨긴다** — Sample Report 가 이 7구역을
             //    통째로 품고 있어(원본 .docx 의 `TABLE#3` 이 바로 이것) 드롭다운에 둘 다 있으면
             //    "같은 문서를 두 번 쓰는 것"처럼 보인다. ⚠️ 지우지 않는다 —
@@ -135,7 +135,7 @@
             //    원본은 **7부 구성**이다(표지 뒤 '#문서 구분' 표에 그렇게 적혀 있다).
             //    ⚠️ SAMPLE CHECK SHEET(하드웨어·펌웨어·기구 6장, 300행 체크표)는 아직 안 넣었다 —
             //       넣을 땐 `kind:'check'` 를 새로 만들어 붙인다. 모르는 척하지 않고 적어 둔다.
-            id: 'sample-report', icon: '📑', label: 'Sample Report (시제품)', folder: 'SAMPLE REPORT',
+            id: 'sample-report', icon: '📑', label: 'Sample Report (시제품)', folder: 'SAMPLE REPORT', original: 'docx',
             perRound: true,   // 📦 회차마다 문서가 따로 생긴다(실측 원본 파일 이름에도 'Proto B' 가 들어 있다)
             note: '원본 구성: ①시제품 제작의뢰서 ②라벨 사양 ③검토 내역서(시제품팀) '
                 + '④광학 측정 ⑤제작 특이사항 ⑥검토 내역서(제품보증팀) ⑦SPL Check sheet. '
@@ -238,9 +238,9 @@
             ])
         },
         {
-            id: 'stage-dr', icon: '📊', label: 'DR / DVR 발표자료', folder: 'DR_DVR 발표자료',
+            id: 'stage-dr', icon: '📊', label: 'DR / DVR 발표자료', folder: 'DR_DVR 발표자료', original: 'pptx',
             builder: 'stage-dr', stages: ['Kickoff & Proto DR', 'Proto DR', 'DVR', 'PRA'],
-            note: '도면·사진·블록도는 들어가지 않습니다(사람이 넣는 부분). PPT 로 받으면 슬라이드 6장입니다.',
+            note: '도면·사진·블록도는 들어가지 않습니다(사람이 넣는 부분). 원본저장(PPT)으로 받으면 슬라이드 6장입니다.',
             nameOf: function (ctx, opt) {
                 return _projKey(ctx) + (ctx.meta.인치 ? '_' + ctx.meta.인치 + 'in' : '')
                      + '_' + ((opt && opt.stage) || 'DR') + '_V00_'
@@ -276,7 +276,7 @@
         //    고정 `table` kind 로는 못 받는다 — 'check' kind 와 같은 add/del-row 전용 kind 둘로 받는다.
         {
             // 🔖 [2026-11-13, 사용자 요청] "라벨 사양서 앞 아이콘 다른것으로 변경" — 🏷 → 🔖.
-            id: 'label-spec', icon: '🔖', label: '라벨사양서', folder: '라벨사양서',
+            id: 'label-spec', icon: '🔖', label: '라벨사양서', folder: '라벨사양서', original: 'xlsx',
             // 🏷🏷 [2026-11-13 요청] M.C Table 과 같은 R1/R2/R3… 리비전 관리 — 라벨 목록·인증 표가
             //    리비전마다 완전히 갈린다(`_docData` 가 그 통을 고른다, 위 `perRevision` 분기).
             perRevision: true,
@@ -321,7 +321,7 @@
         //    적는 칸 하나로 대신한다(전체 변경 흐름은 헤더의 🆚 VS 비교가 보여준다, 위에서
         //    `_docRevVsBuildFieldRows` 로 일반 `fields` 도 비교하게 넓혔다).
         {
-            id: 'model-spec', icon: '📘', label: '모델명세서', folder: '모델명세서',
+            id: 'model-spec', icon: '📘', label: '모델명세서', folder: '모델명세서', original: 'xlsx',
             perRevision: true,
             note: 'Optical·F/W(1)는 Customer SPEC 값을, EDID 는 지원 해상도에서 불러 둔 EDID 파일(없으면 Customer SPEC)을 자동으로 가져오고, RESOLUTION SPEC 은'
                 + ' 기존 "지원 해상도" 선택을 그대로 씁니다. 사진 5종은 사진을 누르면 번호 표시(📍)를'
@@ -6039,11 +6039,16 @@
             + '<span class="btn-group">'
             // 💾 [2026-11-09 요청] 인쇄 버튼은 **없앴다** — 브라우저 인쇄(Ctrl+P)로 대체.
             //    대신 **원본 문서 모양(.docx)** 으로 저장한다(실측 원본과 같은 Word 파일).
-            + '<button onclick="window._docSaveDocx()" style="' + OPT + '">💾 ' + _esc(_t('원본저장', 'Save as Word')) + '</button>'
-            + '<button onclick="window._docExport(\'xlsx\')" style="' + OPT + '">📊 ' + _esc(_t('엑셀 저장', 'Excel')) + '</button>';
-        if (form && form.builder) {
-            th += '<button onclick="window._docExport(\'pptx\')" style="' + OPT + '">📑 ' + _esc(_t('PPT 저장', 'PPT')) + '</button>';
-        }
+            // 🗂 [2026-12-01 사용자 결정] 출력은 모든 문서가 두 개뿐이다 —
+            //    💾 원본저장 = 사람이 쓰던 **원본 양식 그대로**(원본이 엑셀이면 엑셀·워드면 워드·PPT 면 PPT, 서식의 `original`)
+            //    📊 엑셀 저장 = **기본 DATA 파일**(칸 이름·값을 표로 나열, 원본 양식 아님 — 원본이 엑셀인 문서도 마찬가지)
+            //    PPT 저장 버튼은 없앴다(DR/DVR 은 원본이 PPT 라 원본저장이 PPT 다).
+            + '<button onclick="window._docSaveDocx()" title="' + _esc(_t('원본 양식(' + window._docOriginalFmtLabel(form) + ')으로 저장 — 사람이 쓰던 원본 서식과 같은 파일',
+                                                                      'Save in the original template (' + window._docOriginalFmtLabel(form) + ')')) + '"'
+            + ' style="' + OPT + '">💾 ' + _esc(_t('원본저장', 'Save original')) + '</button>'
+            + '<button onclick="window._docExport(\'xlsx\')" title="' + _esc(_t('기본 DATA 엑셀 — 칸 이름과 값을 표로 나열한 파일(원본 양식 아님)',
+                                                                             'Basic data workbook (not the original template)')) + '"'
+            + ' style="' + OPT + '">📊 ' + _esc(_t('엑셀 저장', 'Excel')) + '</button>';
         // 📂 불러오기 — 다른 페이지와 **같은 뜻**이다: 파일을 읽어 이 페이지 칸을 채운다.
         // 📁 NAS — 다른 페이지와 **같은 뜻**이다: 자료실 탐색기를 연다(올리기·열기는 거기서).
         //   ⚠️ 예전엔 NAS 버튼이 "엑셀을 NAS 에 올리기"였다 — 같은 글자가 페이지마다 다른 일을
@@ -7847,11 +7852,25 @@
         };
     };
 
+    // 🗂 [2026-12-01] 원본 양식의 형식 — 서식 데이터 `original`(xlsx/docx/pptx). 없으면 PPT 조립기가 있는 서식은 PPT, 그 외 워드.
+    window._docOriginalFmt = function (form) {
+        var f = form && String(form.original || '').toLowerCase();
+        if (f === 'xlsx' || f === 'docx' || f === 'pptx') return f;
+        return form && form.builder ? 'pptx' : 'docx';
+    };
+    window._docOriginalFmtLabel = function (form) {
+        return ({ xlsx: _t('엑셀', 'Excel'), docx: _t('워드', 'Word'), pptx: 'PPT' })[window._docOriginalFmt(form)];
+    };
+
+    // 💾 원본저장 — 이름은 옛 그대로(`_docSaveDocx`, 하네스·다른 파일이 부른다)지만 **원본 형식을 따라간다**.
     window._docSaveDocx = async function () {
         var st = window._docState, form = _formById(st.formId);
         if (!form) { _toast('⚠️ ' + _t('문서를 고르세요.', 'Pick a document.'), 'error'); return; }
         var pop = document.getElementById('doc-form-dropdown');
         if (pop) pop.style.display = 'none';
+        var oFmt = window._docOriginalFmt(form);
+        if (oFmt === 'xlsx') return window._docExport('original');   // 원본이 엑셀 — 원본 양식 엑셀(모델명세서·라벨사양서)
+        if (oFmt === 'pptx') return window._docExport('pptx');       // 원본이 PPT — 원본 양식 PPT(DR/DVR)
         var ctx = window._dgCollect(), opt = { stage: st.stage };
         var name = form.nameOf(ctx, opt).replace(/\.(pptx|xlsx|docx)$/i, '') + '.docx';
         _toast('⏳ ' + _t('원본 문서를 만드는 중…', 'Building…'), 'info');
@@ -8246,7 +8265,10 @@
             } catch (e) { _toast('⚠️ ' + (e && e.message || e), 'error'); }
             return;
         }
-        var name = form.nameOf(ctx, opt).replace(/\.(pptx|xlsx)$/i, '') + '.xlsx';
+        // 🗂 [2026-12-01] 'xlsx' = 엑셀 저장(기본 DATA) — 원본 양식을 안 쓴다. 이름에 `_DATA` 를 붙여 원본저장 엑셀과 갈린다.
+        //    'original' = 원본저장(원본이 엑셀인 문서) · 'nas' = NAS 올리기 → 아래 원본 양식 채우기를 먼저 시도한다.
+        var useTpl = how === 'original' || how === 'nas';
+        var name = form.nameOf(ctx, opt).replace(/\.(pptx|xlsx|docx)$/i, '') + (how === 'xlsx' ? '_DATA' : '') + '.xlsx';
 
         // 📘🏷 [2026-11-19, 사용자 요청 "첨부해준 엑셀 문서랑 똑같이 못 만들어?"] 일부 서식은
         //    **원본 파일을 그대로 양식으로** 쓴다(새로 조립하면 병합·레이아웃이 반드시 달라진다).
@@ -8287,7 +8309,7 @@
             _toast('📗 ' + name + ' (' + _t('원본 양식', 'original template') + ')', 'success');
             return true;
         };
-        if (form.id === 'model-spec') {
+        if (useTpl && form.id === 'model-spec') {
             var msPay = { name: name, fields: window._docModelSpecFields(form.id) };
             msPay.signs = window._docSignImages(form.id);      // ✍️ 승인란 서명(이름으로 찾은 것만)
             try {
@@ -8302,7 +8324,7 @@
             if (msR2 === true) return;
             _toast('ℹ️ ' + _t('원본 양식을 못 써서(' + msR2 + ') 일반 엑셀로 대신 만듭니다.',
                               'Could not use the original template — falling back to a plain export.'), 'info');
-        } else if (form.id === 'label-spec') {
+        } else if (useTpl && form.id === 'label-spec') {
             var payload2 = window._docLabelSpecFields(form.id);
             payload2.name = name;
             var lsR = await _tplFill('/doc/label-spec-xlsx', payload2);
@@ -8316,7 +8338,7 @@
         }
         var wb = XLSX.utils.book_new();
         var ws = window._docBuildStyledSheet(form.id);
-        XLSX.utils.book_append_sheet(wb, ws, form.label.slice(0, 28));
+        XLSX.utils.book_append_sheet(wb, ws, String(form.label).replace(/[:\\\/?*\[\]]/g, '-').slice(0, 28));   // 🐛 [2026-12-01] 'DR / DVR 발표자료' 의 '/' 는 시트 이름에 못 쓴다 — 엑셀 저장이 오류로 멈췄다
 
         if (how !== 'nas') { XLSX.writeFile(wb, name); _toast('📗 ' + name, 'success'); return; }
         if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return; }

@@ -281,8 +281,11 @@
             eq('주요자재 TOUCH CTRL 내역', q('TSP CTRL|부품명').value, 'PBA-T>FLAMINGO-TEST');
             ok('사람이 적는 칸은 비어 있다', !q('총 제작수량').value && !q('제작 회차').value);
             // 출처는 **사람이 읽을 말**이어야 한다 — 내부 경로를 노출하지 않는다
-            var srcTexts = [].slice.call(body.querySelectorAll('div'))
-                .map(function (d) { return d.textContent.trim(); }).filter(function (t) { return /^📘/.test(t); });
+            // 🐛 [2026-12-01] 예전엔 `^📘` 글자로 셌다 — 앱이 이모지를 선 아이콘(<i>)으로 바꾸는 작업(js/19 `_icoPaintAll`)이
+            //    먼저 돌면 📘 가 글자에서 사라져 **가끔 0개**가 됐다(실측, 시점에 따라 갈리는 가짜 실패). 출처 칸 자체로 센다.
+            var srcTexts = [].slice.call(body.querySelectorAll('.doc-src-field:not(.own)'))
+                .filter(function (d) { var s = d.getAttribute('data-doc-src') || ''; return s && !/없음|empty|not in/.test(s); })
+                .map(function (d) { return d.textContent.trim(); });
             ok('출처가 보인다', srcTexts.length >= 5, String(srcTexts.length));
             ok('출처에 내부 경로가 안 보인다',
                !srcTexts.some(function (t) { return /meta\.|overview\./.test(t); }),
@@ -451,7 +454,9 @@
             LOG.push(''); LOG.push('── E. DR / DVR 발표자료 ──');
             window._docPick('stage-dr'); await sleep(40);
             var tools = document.getElementById('doc-header-tools').textContent;
-            ok('DR/DVR 에는 PPT 버튼이 생긴다', /PPT/.test(tools), tools);
+            // 🗂 [2026-12-01 사용자 결정] PPT 저장 버튼은 없앴다 — DR/DVR 은 원본이 PPT 라 💾 원본저장이 PPT 다.
+            ok('DR/DVR 에도 PPT 저장 버튼은 없다', !/PPT 저장/.test(tools), tools);
+            ok('DR/DVR 원본저장 = PPT', window._docOriginalFmt(window.DOC_FORMS.filter(function (f) { return f.id === 'stage-dr'; })[0]) === 'pptx');
             ok('엑셀 버튼도 그대로 있다', /엑셀/.test(tools), tools);
             var b2 = document.getElementById('doc-page-body').textContent;
             ok('PROJECT SCHEDULE 구역이 보인다', b2.indexOf('PROJECT SCHEDULE') >= 0);
@@ -472,7 +477,7 @@
             };
             HTMLAnchorElement.prototype.click = function () { drClicks.push(this.download); };
             try {
-                await window._docExport('pptx');
+                await window._docSaveDocx();   // 💾 원본저장 버튼과 같은 입구
                 var dq = drReqs[0] || {}, df = dq.fields || {};
                 ok('① 원본 양식: 백엔드에 한 번 보낸다', drReqs.length === 1, String(drReqs.length));
                 ok('① 보낸 값에 단계가 들어간다', /Proto DR/.test(JSON.stringify(df)), JSON.stringify(df).slice(0, 200));
@@ -484,7 +489,7 @@
                         return o.fileName;
                     };
                     drMode = '404'; drClicks.length = 0;
-                    await window._docExport('pptx');
+                    await window._docSaveDocx();
                     ok('② 백엔드 404 면 새로 조립한 PPT 가 만들어진다', !!wroteP && wroteP.bytes > 20000, JSON.stringify(wroteP));
                     ok('② PPT 이름에 단계가 들어간다', /Proto DR/.test((wroteP || {}).name || ''), (wroteP || {}).name);
                     ok('② 폴백일 땐 원본 양식 파일을 내려받지 않는다', drClicks.length === 0, JSON.stringify(drClicks));
@@ -621,7 +626,10 @@
             // **"VS" 뿐**이다(js/67 "🆚 아이콘 없이 글자만(사용자 요청 2026-11-13 3차)") — `/🆚 VS/` 는
             // 실제로 한 번도 매칭된 적이 없어서, 이 "없다" 쪽 검사는 **버튼이 있든 없든 항상 통과**하는
             // 눈 가린 검사였다(아래 "뜬다" 쪽만 늘 가짜 실패였다). 실제 글자로 바꾼다.
-            ok('리비전이 하나뿐이면 VS 버튼이 없다', !/\bVS\b/.test(document.getElementById('doc-header-tools').textContent));
+            // 🐛 [2026-12-01] 글자(`\bVS\b`)로 보면 아이콘 칠하기가 ▶ 를 <i> 로 바꾼 뒤엔 'R2VS' 처럼 붙어 낱말 경계가 깨진다
+            //    — 그래서 "뜬다" 검사가 가끔 떨어졌다(VS 버튼은 실제로 있었다, 실측). 버튼 자체로 본다.
+            var vsBtn = function () { return document.querySelector('#doc-header-tools button[onclick*="_docRevVsOpen"]'); };
+            ok('리비전이 하나뿐이면 VS 버튼이 없다', !vsBtn());
 
             // R1 에 라벨 1개
             window._docLabelItemAdd('label-spec'); await sleep(30);
@@ -678,8 +686,8 @@
             // "VS" 뿐이고 "🆚 VS" 는 한 번도 안 뜬다. 바로 아래 "VS 모달이 열린다"는 버튼 글자가 아니라
             // `_docRevVsOpen()` 을 직접 불러서 통과해 온 것이라 이 가짜 실패를 가려 주지 못했다.
             window._docRevGo('label-spec', 1); await sleep(30);
-            ok('VS 버튼은 내용 있는 리비전이 2개 이상일 때만 뜬다',
-               /\bVS\b/.test(document.getElementById('doc-header-tools').textContent));
+            ok('VS 버튼은 내용 있는 리비전이 2개 이상일 때만 뜬다', !!vsBtn() && vsBtn().textContent.trim() === 'VS',
+               document.getElementById('doc-header-tools').textContent);
 
             window._docRevVsOpen('label-spec'); await sleep(30);
             var vsOv = document.getElementById('docrevvs-overlay');
@@ -722,8 +730,8 @@
             ok('PROTO B Sample Report 는 PROTO B 라벨을 읽는다', posB && posB.value === 'B 자리', posB && posB.value);
 
             // 👤 [2026-12-01] 모델명세서 DRAFTER 도 PM — 원본저장(엑셀)으로 보내는 값이 PM 이름인가.
-            //    ⚠️ 맨 끝에 둔다: 리비전 문서를 읽으면 공용 `_docState.revision` 기준으로 그 문서 통이 생겨
-            //       중간(H 리비전 검사 앞)에서 부르면 VS 검사가 흔들렸다(실측).
+            //    (맨 끝에 둔다 — 리비전 문서를 읽으면 공용 `_docState.revision` 기준으로 그 문서 통이 생긴다.
+            //     ⚠️ 2026-12-01 정정: 그때 'VS 검사가 흔들렸다'의 진짜 원인은 이게 아니라 글자 검사(`\bVS\b`)였다 — H 참고)
             LOG.push(''); LOG.push('── J. 담당자 = PM ──');
             window._docPick('model-spec'); await sleep(30);
             eq('모델명세서 DRAFTER = PM', (window._docModelSpecFields('model-spec') || {}).mdDrafterHwFw, '총괄자');
@@ -767,6 +775,44 @@
             eq('승인란 승인 일자 = 오늘', msf.apv4Date, todayStr);
             var d1In = document.querySelector('#doc-page-body input[data-doc-key="apv1|일자"]');
             eq('승인란 작성-1 일자 화면 값', d1In ? d1In.value : '(칸 없음)', todayStr);
+
+            // ── K. 🗂 출력 버튼 통일 (2026-12-01 사용자 결정) ──
+            //    💾 원본저장 = 원본 양식 형식 그대로(엑셀→엑셀·워드→워드·PPT→PPT) · 📊 엑셀 저장 = 기본 DATA 파일 · PPT 저장 없음
+            //    가짜는 경계만 — 백엔드 fetch(원본 양식 채우기)·내려받기(<a>.click·XLSX.writeFile)·사진 그림 만들기
+            LOG.push(''); LOG.push('── K. 출력 버튼 통일 ──');
+            var kReqs = [], kClicks = [], kWrote = [], fetchBeforeK = window.fetch, clickBeforeK = HTMLAnchorElement.prototype.click,
+                photoBeforeK = window._docPhotoExportPngs;
+            window.fetch = async function (url) {
+                var su = String(url), mm = su.match(/\/doc\/(model-spec-xlsx|label-spec-xlsx|stage-dr-pptx|sample-report-docx|docx)(\?|$)/);
+                if (!mm) return fetchBeforeK.apply(window, arguments);
+                kReqs.push(mm[1]);
+                return { ok: true, status: 200, headers: { get: function () { return ''; } },
+                         blob: async function () { return new Blob(['PK-fake']); } };
+            };
+            HTMLAnchorElement.prototype.click = function () { kClicks.push(this.download); };
+            window._docPhotoExportPngs = async function () { return { photos: {}, got: 0, want: 0 }; };
+            if (typeof XLSX !== 'undefined') XLSX.writeFile = function (wb, nm) { kWrote.push(nm); };
+            try {
+                var WANT = { 'model-spec': ['xlsx', 'model-spec-xlsx'], 'label-spec': ['xlsx', 'label-spec-xlsx'],
+                             'stage-dr': ['pptx', 'stage-dr-pptx'], 'sample-report': ['docx', 'sample-report-docx'] };
+                for (var fid in WANT) {
+                    window._docPick(fid); await sleep(30);
+                    var kTools = document.getElementById('doc-header-tools').textContent;
+                    ok(fid + ': PPT 저장 버튼이 없다', !/PPT 저장/.test(kTools), kTools);
+                    ok(fid + ': 원본저장·엑셀 저장 두 버튼', /원본저장/.test(kTools) && /엑셀 저장/.test(kTools), kTools);
+                    eq(fid + ': 원본 형식', window._docOriginalFmt(window.DOC_FORMS.filter(function (f) { return f.id === fid; })[0]), WANT[fid][0]);
+                    kReqs.length = 0; kClicks.length = 0; kWrote.length = 0;
+                    await window._docSaveDocx();
+                    ok(fid + ': 원본저장 → 원본 양식(' + WANT[fid][1] + ')', kReqs.length === 1 && kReqs[0] === WANT[fid][1], JSON.stringify(kReqs));
+                    ok(fid + ': 원본저장 파일 확장자 = .' + WANT[fid][0], kClicks.length === 1 && new RegExp('\\.' + WANT[fid][0] + '$').test(kClicks[0] || ''), JSON.stringify(kClicks));
+                    kReqs.length = 0; kClicks.length = 0; kWrote.length = 0;
+                    await window._docExport('xlsx');
+                    ok(fid + ': 엑셀 저장은 원본 양식을 안 쓴다', kReqs.length === 0 && kClicks.length === 0, JSON.stringify(kReqs.concat(kClicks)));
+                    ok(fid + ': 엑셀 저장 = 기본 DATA(_DATA.xlsx)', kWrote.length === 1 && /_DATA\.xlsx$/.test(kWrote[0] || ''), JSON.stringify(kWrote));
+                }
+            } finally {
+                window.fetch = fetchBeforeK; HTMLAnchorElement.prototype.click = clickBeforeK; window._docPhotoExportPngs = photoBeforeK;
+            }
         } catch (e) {
             ok('예외 없이 끝남', false, String(e && e.stack || e));
         } finally {

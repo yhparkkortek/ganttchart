@@ -244,7 +244,7 @@
                 return tr.querySelector('[data-doc-hist$="|stage"]');
             });
             ok(histRows.length >= 2, '이력 줄이 2개 이상이어야 한다 (' + histRows.length + ')');
-            var marked = histRows.filter(function (tr) { return /지금 보고 있는|current document/.test(tr.textContent); });
+            var marked = histRows.filter(function (tr) { return /현재 문서|지금 보고 있는|current document/.test(tr.textContent); });   // 🐛 [2026-12-01] 화면 글자가 '● 현재 문서' 로 바뀐 뒤 옛 문구만 찾아 0건 → 아래 줄이 터져 뒤 검사(원본저장 등)가 통째로 안 돌았다
             ok(marked.length === 1, '현재 회차 표시가 한 줄에만 있어야 한다 (' + marked.length + ')');
             ok(marked[0].querySelector('[data-doc-hist$="|stage"]').value === window._docState.round,
                '표시가 지금 회차가 아닌 줄에 붙어 있다');
