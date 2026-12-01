@@ -348,10 +348,26 @@
         // 📌 <tfoot>은 표가 여러 페이지로 나뉠 때 브라우저가 페이지마다 자동으로 반복해줌 (thead와 동일한 원리)
         const ganttFooterTfoot = document.createElement('tfoot');
         ganttFooterTfoot.innerHTML = '<tr><td colspan="100" style="padding-top:4px; margin:0; border:none; border-radius:0; box-shadow:none;">'
-            + '<span style="display:table-cell; width:1300px; text-align:left; font-size:8px; color:#000; font-family:\'Malgun Gothic\',sans-serif;">ⓒ Copyright ' + _pfNow.getFullYear() + ' KORTEK Corporation</span>'
-            + '<span style="display:table-cell; width:1100px; text-align:right; font-size:8px; color:#000; font-family:\'Malgun Gothic\',sans-serif;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>'
+            // 🖨️ [2026-12-01] 저작권 문구 삭제(사용자 요청) + 고정 폭(1300+1100px) 제거 —
+            //    그 2400px 짜리 칸이 표를 페이지보다 넓게 밀어 **오른쪽이 잘려** 인쇄됐다.
+            + '<div style="text-align:right; font-size:8px; color:#000; font-family:\'Malgun Gothic\',sans-serif;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</div>'
             + '</td></tr>';
         tableClone.appendChild(ganttFooterTfoot);
+
+        // 🖨️ [2026-12-01] 오른쪽 잘림 방지 — 인쇄 CSS 는 표를 내용 폭(max-content) 그대로 두고
+        //    무조건 70% 로 줄였는데, 열이 많거나 차트를 펼치면 70% 로도 A4 가로(여백 5mm)를 넘어
+        //    오른쪽이 잘렸다. 실제 폭을 재서 페이지 폭에 맞는 배율을 쓴다(상한은 예전 0.7 그대로).
+        try {
+            printArea.style.cssText = 'position:fixed; left:-99999px; top:0; display:block;';
+            tableClone.style.setProperty('width', 'max-content', 'important');
+            tableClone.style.setProperty('table-layout', 'fixed', 'important');
+            tableClone.style.setProperty('zoom', '1', 'important');
+            const naturalW = tableClone.getBoundingClientRect().width;
+            const pageW = (297 - 10) * 96 / 25.4 * 0.98; // A4 가로 − 좌우 5mm, 오차 여유 2%
+            const zoom = naturalW > 0 ? Math.min(0.7, pageW / naturalW) : 0.7;
+            tableClone.style.setProperty('zoom', String(zoom), 'important');
+        } catch (e) { console.warn('[print] 간트 폭 맞춤 실패', e); }
+        printArea.style.cssText = '';
 
         document.body.classList.add('gantt-printing-mode');
         return true;
@@ -440,8 +456,7 @@
         if (footerTable) {
             const footerTfoot = document.createElement('tfoot');
             footerTfoot.innerHTML = '<tr><td colspan="100" style="padding-top:2px; border:none;">'
-                + '<span style="display:table-cell; width:1300px; text-align:left; font-size:13px; color:#000; font-family:\'Malgun Gothic\',sans-serif;">ⓒ Copyright ' + _pfNow.getFullYear() + ' KORTEK Corporation</span>'
-                + '<span style="display:table-cell; width:1100px; text-align:right; font-size:13px; color:#000; font-family:\'Malgun Gothic\',sans-serif;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>'
+                + '<div style="text-align:right; font-size:13px; color:#000; font-family:\'Malgun Gothic\',sans-serif;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</div>'
                 + '</td></tr>';
             footerTable.appendChild(footerTfoot);
         } else if (!isCalendar && isSummary) {
@@ -458,8 +473,7 @@
             // 바꿔서 실제 렌더 폭이 얼마든 항상 박스 안에 맞도록 수정.
             const summaryFooter = document.createElement('div');
             summaryFooter.style.cssText = 'display:table; width:100%; table-layout:fixed; box-sizing:border-box; font-size:9px; line-height:1.2; color:#000; font-family:"Malgun Gothic",sans-serif; padding-top:6px;';
-            summaryFooter.innerHTML = '<span style="display:table-cell; width:54%; text-align:left;">ⓒ Copyright ' + _pfNow.getFullYear() + ' KORTEK Corporation</span>'
-                + '<span style="display:table-cell; width:46%; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
+            summaryFooter.innerHTML = '<span style="display:table-cell; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
             (clone.querySelector('.summary-outer-box') || clone).appendChild(summaryFooter);
         } else if (!isCalendar) {
             // 💡 [범용 반복 푸터 v2] 표가 없는 탭(Weekly 등)은 가짜 테이블로 감싸도 행이 1개뿐이라
@@ -471,8 +485,7 @@
             fixedFooterDiv = document.createElement('div');
             fixedFooterDiv.className = 'print-fixed-footer';
             fixedFooterDiv.style.cssText = 'display:table; width:100%; table-layout:fixed; box-sizing:border-box; font-size:13px; line-height:1.2; color:#000; font-family:"Malgun Gothic",sans-serif;';
-            fixedFooterDiv.innerHTML = '<span style="display:table-cell; width:1300px; text-align:left;">ⓒ Copyright ' + _pfNow.getFullYear() + ' KORTEK Corporation</span>'
-                + '<span style="display:table-cell; width:1100px; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
+            fixedFooterDiv.innerHTML = '<span style="display:table-cell; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
         }
 
         printArea.appendChild(clone);
@@ -659,8 +672,7 @@
             monthBlocks.forEach(function(block) {
                 const footer = document.createElement('div');
                 footer.style.cssText = 'display:table; width:100%; table-layout:fixed; box-sizing:border-box; margin-top:8px; font-size:11px; color:#000; font-family:"Malgun Gothic",sans-serif;';
-                footer.innerHTML = '<span style="display:table-cell; text-align:left;">ⓒ Copyright ' + _pfNow.getFullYear() + ' KORTEK Corporation</span>'
-                    + '<span style="display:table-cell; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
+                footer.innerHTML = '<span style="display:table-cell; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
                 block.appendChild(footer);
             });
 

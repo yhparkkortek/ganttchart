@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- 🖨️ 간트 인쇄 오른쪽 잘림 회귀 (2026-12-01)
+     넓은 합성 표로 진짜 _preparePrintGantt 를 돌리고 ① 배율이 페이지 폭에 맞는지 ② 저작권 문구가 없는지 본다.
+     눈으로 확인: chrome --headless --print-to-pdf=out.pdf "http://localhost:8934/tests/print-fit-width.html"
+     결과는 <title> 에 PASS/FAIL 로 적힌다(--dump-dom 으로 읽을 수 있다). -->
+<html><head><meta charset="utf-8"><title>running</title>
+<link rel="stylesheet" href="../styles.css">
+</head><body>
+<table id="myTable"></table>
+<script>
+// js/04f 는 로드할 때 앱 화면 요소 여럿을 붙잡는다 — 없는 요소는 빈 div 로 대신한다(인쇄 경로와 무관).
+window.__gid = document.getElementById.bind(document);
+document.getElementById = function (id) { return window.__gid(id) || document.createElement('div'); };
+</script>
+<script src="../js/04a-core-app-globals.js"></script>
+<script src="../js/04f-core-app-upload-utils-1.js"></script>
+<script>document.getElementById = window.__gid;</script>
+<script>
+(function () {
+    const out = [];
+    const ok = (c, m) => out.push((c ? 'ok ' : 'FAIL ') + m);
+    const tbl = document.getElementById('myTable');
+    tbl.innerHTML = '<thead><tr>' + Array.from({ length: 30 }, (_, i) => '<th style="width:120px">H' + i + '</th>').join('') + '</tr></thead>'
+        + '<tbody>' + Array.from({ length: 5 }, (_, r) => '<tr>' + Array.from({ length: 30 }, (_, i) => '<td>R' + r + 'C' + i + '</td>').join('') + '</tr>').join('') + '</tbody>';
+    ok(window._preparePrintGantt() === true, '사본을 만든다');
+    const area = document.getElementById('gantt-print-area');
+    const c = area.querySelector('table');
+    const z = parseFloat(c.style.getPropertyValue('zoom'));
+    const pageW = (297 - 10) * 96 / 25.4;
+    area.style.cssText = 'position:fixed; left:-99999px; top:0; display:block;';
+    const w = c.getBoundingClientRect().width; // zoom 이 반영된 실제 폭
+    area.style.cssText = '';
+    ok(z > 0 && z < 0.7, '넓은 표는 0.7 보다 줄인다 (zoom=' + z + ')');
+    ok(w <= pageW, '인쇄 폭이 페이지 폭 안 (' + Math.round(w) + ' ≤ ' + Math.round(pageW) + ')');
+    ok(!/Copyright/i.test(area.innerHTML), '저작권 문구 없음');
+    const fail = out.filter(s => s.startsWith('FAIL')).length;
+    document.title = (fail ? 'FAIL ' : 'PASS ') + (out.length - fail) + '/' + out.length;
+    const pre = document.createElement('pre'); pre.id = 'result'; pre.textContent = out.join('\n'); document.body.appendChild(pre);
+})();
+</script>
+</body></html>
