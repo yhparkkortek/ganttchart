@@ -659,22 +659,32 @@
     window.BS_POWER_CALC = window.BS_POWER_CALC || {
         groups: ['Power rating(Max)', 'Power estimation (Max. W)'],   // 묶음 이름(옛 이름도)
         items: ['LCD Monitor', 'Light', 'Total', 'Touch'],
+        // 🔌 [2026-12-01 사용자 요청 "Input voltage 도 전압·전류로 소비전력"] 묶음 밖 한 줄짜리 — 같은 계산, Total 합에는 안 들어간다
+        alone: ['Input voltage'],
         total: 'Total'   // ➕ [2026-12-01 사용자 결정 "Total 합산"] 이 줄은 나머지 줄 W 의 합 — `Sum = <W>W`
     };
     (function () {
         var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
-        var TAIL = /\s*=\s*[\d.]+\s*W\s*$/i;
+        // 계산 꼬리 ` = NNW` — 끝이 아니라 **전류 바로 뒤**에 둔다: Input voltage 는 'DC 24V 2A = 48W / Molex 6P_…' 처럼
+        //   '/' 뒤에 커넥터가 오고 PRODUCT SPEC(js/76 `pwrConn`)이 그 꼬리를 읽는다. 전원 줄은 전류가 끝이라 예전과 같은 모양.
+        var CALC = /\s*=\s*[\d.]+\s*W(?![A-Za-z])/i;
         /** '24V / 2.0A' → { text: '24V / 2.0A = 48W', w: 48 } · 전압·전류가 다 없으면 null */
         window._bsPowerCalc = function (text) {
-            var base = String(text == null ? '' : text).replace(TAIL, '');
+            var base = String(text == null ? '' : text).replace(CALC, '');
             var v = base.match(/(\d+(?:\.\d+)?)\s*V(?![A-Za-z])/i);
             var a = base.match(/(\d+(?:\.\d+)?)\s*(mA|A)(?![A-Za-z])/i);
             if (!v || !a) return null;
             var amp = parseFloat(a[1]) / (/^m/i.test(a[2]) ? 1000 : 1);
             var w = Math.round(parseFloat(v[1]) * amp * 100) / 100;
             if (!(w > 0)) return null;
-            return { text: base.replace(/\s+$/, '') + ' = ' + w + 'W', w: w };
+            var at = a.index + a[0].length;
+            return { text: base.slice(0, at) + ' = ' + w + 'W' + base.slice(at).replace(/^\s*$/, ''), w: w };
         };
+        function isAlone(tr) {
+            var t = tr.querySelector('input[data-field="type"]'), s = tr.querySelector('input[data-field="sub"]');
+            var lab = norm((s && String(s.value || '').trim()) || (t && t.value));
+            return (window.BS_POWER_CALC.alone || []).map(norm).indexOf(lab) >= 0;
+        }
         // 이 줄이 Power rating 묶음 아래 줄인가 — TYPE 이 비면 바로 위의 묶음 이름을 이어받는다
         function inPowerGroup(tr) {
             var C = window.BS_POWER_CALC, sub = tr.querySelector('input[data-field="sub"]');
@@ -690,7 +700,13 @@
             var inp = e.target;
             if (!inp || !inp.matches || !inp.matches('#briefspec-body input[data-field="modelA"]')) return;
             var tr = inp.closest('tr');
-            if (!tr || !inPowerGroup(tr)) return;
+            if (!tr) return;
+            if (isAlone(tr)) {
+                var ra = window._bsPowerCalc(inp.value);
+                if (ra && ra.text !== inp.value) { inp.value = ra.text; if (window._markNonGanttDirty) window._markNonGanttDirty(); }
+                return;
+            }
+            if (!inPowerGroup(tr)) return;
             var r = window._bsPowerCalc(inp.value);
             var changed = false;
             if (r && r.text !== inp.value) { inp.value = r.text; changed = true; }
@@ -714,7 +730,12 @@
         window._bsPowerFillRows = function (rows) {
             if (!Array.isArray(rows)) return 0;
             var C = window.BS_POWER_CALC, items = C.items.map(norm), groups = C.groups.map(norm);
-            var changed = 0, i = 0;
+            var changed = 0, i = 0, alone = (C.alone || []).map(norm);
+            rows.forEach(function (x) {
+                if (!x || alone.indexOf(norm(String(x.sub || '').trim() || x.type)) < 0) return;
+                var c = window._bsPowerCalc(x.modelA);
+                if (c && c.text !== x.modelA) { x.modelA = c.text; changed++; }
+            });
             while (i < rows.length) {
                 var r = rows[i] || {};
                 if (!String(r.type || '').trim() || groups.indexOf(norm(r.type)) < 0) { i++; continue; }
