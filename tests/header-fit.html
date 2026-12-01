@@ -120,6 +120,26 @@ f.onload = async function () {
     // 명단 버튼을 다시 누르면 닫힌다(토글)
     W.dailyToggleRoster(); await sleep(800);
     chk(W.getComputedStyle(rm).display === 'none' && h.className === before && !bad(h), '명단 창을 닫으면 헤더가 창 열기 전 모습으로 — ' + h.className);
+    // ⑦ 🔔 알림 확인 창 — 같은 자리, 높이만 내용만큼. ⚠️ 창 안 [▶ 지금 한 번 돌리기](dailyNotifyTest)는 절대 안 누른다(📣 PC 면 실제로 보낸다).
+    //    열 때 상태판이 읽는 /notify/status 는 읽기 전용이지만, 백엔드 유무에 안 흔들리게 그 한 줄만 가짜로.
+    var origFetch = W.fetch;
+    W.fetch = function (u) { return /\/notify\/status/.test(String(u)) ? Promise.resolve(new W.Response('{"ok":false,"message":"시험"}', { status: 200, headers: { 'Content-Type': 'application/json' } })) : origFetch.apply(this, arguments); };
+    W.dailyNotifyTest = function () { throw new Error('시험 중 알림 돌리기 금지'); };
+    W.dailyToggleNotify(); await sleep(1500);
+    var nbox = D.getElementById('daily-notify-box'), nm = D.getElementById('daily-notify-modal');
+    chk(nbox && nbox.dataset.fitDocked === '1' && W.getComputedStyle(nm).display !== 'none', '(준비) 알림 확인 창이 오른쪽에 붙어 열림 — 페이지 헤더 폭 ' + Math.round(h.getBoundingClientRect().width) + 'px');
+    var nb = brokenBtns(h);
+    chk(!nb.length && !over(h) && !grpWrap(h), '알림 확인 창이 붙어도 헤더 단추·날짜 묶음이 안 깨진다' + (nb.length ? ' — 깨짐: ' + nb.join(' / ') : over(h) ? ' — 넘침' : grpWrap(h) ? ' — 날짜 묶음 흩어짐' : ''));
+    var hb3 = [].slice.call(h.querySelectorAll('button')).filter(function (b) { return b.getClientRects().length && !b.closest('.row-action-popup'); });
+    chk(hb3.every(function (b) { return b.getBoundingClientRect().right <= nbox.getBoundingClientRect().left + 1; }), '헤더 단추가 알림 확인 창 밑으로 숨지 않는다');
+    out.push('…   알림 확인 창: 단계 ' + (h.classList.contains('hfit-2') ? '2(두 줄)' : h.classList.contains('hfit-1') ? '1(아이콘만)' : '0') + ' · 헤더 높이 ' + Math.round(h.getBoundingClientRect().height) + 'px');
+    await W.dailyOpenModal(); await sleep(1200);
+    chk(!brokenBtns(h).length && !over(h) && !grpWrap(h), '알림 확인 + 쓰기 창을 같이 열어도 헤더가 안 깨진다');
+    W.dailyCloseModal(); await sleep(600);
+    chk(!brokenBtns(h).length && !over(h) && !grpWrap(h), '쓰기 창만 닫아도(알림 확인 창은 남음) 헤더가 맞다');
+    W.dailyToggleNotify(); await sleep(800);
+    chk(W.getComputedStyle(nm).display === 'none' && h.className === before && !bad(h), '알림 확인 창을 닫으면(버튼 토글) 헤더가 창 열기 전 모습으로 — ' + h.className);
+    W.fetch = origFetch;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
   out.push(pass + '/' + (pass + fail));
