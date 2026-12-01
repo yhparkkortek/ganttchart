@@ -757,6 +757,16 @@
             // 팀장이 둘이면 고르지 않는다(비워 둔다)
             window.tabData.addressBook.push({ name: '팀장사', dept: '개발3팀', title: '팀장' });
             eq('팀장이 둘이면 비움', (window._docModelSpecFields('model-spec') || {}).apv4Name, '');
+            // 📅 승인란 일자 = 오늘(작성-1·작성-2·승인), 검토는 비움
+            var tdy = new Date(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+            var todayStr = tdy.getFullYear() + '-' + p2(tdy.getMonth() + 1) + '-' + p2(tdy.getDate());
+            var msf = window._docModelSpecFields('model-spec') || {};
+            eq('승인란 작성-1 일자 = 오늘', msf.apv1Date, todayStr);
+            eq('승인란 작성-2 일자 = 오늘', msf.apv2Date, todayStr);
+            eq('승인란 검토 일자는 비움', msf.apv3Date, '');
+            eq('승인란 승인 일자 = 오늘', msf.apv4Date, todayStr);
+            var d1In = document.querySelector('#doc-page-body input[data-doc-key="apv1|일자"]');
+            eq('승인란 작성-1 일자 화면 값', d1In ? d1In.value : '(칸 없음)', todayStr);
         } catch (e) {
             ok('예외 없이 끝남', false, String(e && e.stack || e));
         } finally {

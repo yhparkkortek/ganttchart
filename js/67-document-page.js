@@ -350,12 +350,13 @@
                     colWidths: ['110px', '', '120px', '150px'],
                     rows: [
                         // 👤 [2026-12-01 사용자 결정] 작성자(작성-1)는 PM — 이름은 Summary 의 프로젝트 담당자(고치면 고친 값이 이긴다).
-                        { cells: [{ fixed: '작성-1 (PM)' }, { key: 'apv1|성명', from: 'meta.프로젝트담당자' }, { sign: 'apv1|성명' }, { key: 'apv1|일자', date: true }] },
+                        // 📅 [2026-12-01 사용자 요청] 일자 = 오늘(작성-1·작성-2·승인) — 검토 줄은 이름처럼 비워 둔다.
+                        { cells: [{ fixed: '작성-1 (PM)' }, { key: 'apv1|성명', from: 'meta.프로젝트담당자' }, { sign: 'apv1|성명' }, { key: 'apv1|일자', from: 'today', date: true }] },
                         // 👤 [2026-12-01 사용자 요청] 작성-2 성명 = Summary 의 기구 담당자(고치면 고친 값이 이긴다).
-                        { cells: [{ fixed: '작성-2 (기구)' }, { key: 'apv2|성명', from: 'meta.기구담당자' }, { sign: 'apv2|성명' }, { key: 'apv2|일자', date: true }] },
+                        { cells: [{ fixed: '작성-2 (기구)' }, { key: 'apv2|성명', from: 'meta.기구담당자' }, { sign: 'apv2|성명' }, { key: 'apv2|일자', from: 'today', date: true }] },
                         { cells: [{ fixed: '검토' },        { key: 'apv3|성명' }, { sign: 'apv3|성명' }, { key: 'apv3|일자', date: true }] },
                         // 👔 [2026-12-01 사용자 요청] 승인 성명 = 주소록의 프로젝트 팀 팀장(고치면 고친 값이 이긴다).
-                        { cells: [{ fixed: '승인 (팀장)' },  { key: 'apv4|성명', from: 'addr:teamLeader' }, { sign: 'apv4|성명' }, { key: 'apv4|일자', date: true }] }
+                        { cells: [{ fixed: '승인 (팀장)' },  { key: 'apv4|성명', from: 'addr:teamLeader' }, { sign: 'apv4|성명' }, { key: 'apv4|일자', from: 'today', date: true }] }
                     ]
                 },
                 // 📜 [2026-12-01 사용자 요청] '2. REVISION HISTORY' — 헤더의 R1·R2·R3… 와 **줄마다 연결된** 표.
@@ -8128,10 +8129,10 @@
         var reportDate = val('REPORTING DATE', 'today');
         return {
             partNumber: pn, modelName: mn, docDate: reportDate,
-            apv1Name: val('apv1|성명', 'meta.프로젝트담당자'), apv1Date: val('apv1|일자'),
-            apv2Name: val('apv2|성명', 'meta.기구담당자'), apv2Date: val('apv2|일자'),
+            apv1Name: val('apv1|성명', 'meta.프로젝트담당자'), apv1Date: val('apv1|일자', 'today'),
+            apv2Name: val('apv2|성명', 'meta.기구담당자'), apv2Date: val('apv2|일자', 'today'),
             apv3Name: val('apv3|성명'), apv3Date: val('apv3|일자'),
-            apv4Name: val('apv4|성명', 'addr:teamLeader'), apv4Date: val('apv4|일자'),
+            apv4Name: val('apv4|성명', 'addr:teamLeader'), apv4Date: val('apv4|일자', 'today'),
             // 📜 [2026-12-01] 리비전 이력은 R1·R2… 줄 전부 — 백엔드가 양식 53행 아래 줄(54~64)에 차례로 쓴다
             revRows: window._docRevisions(formId).map(function (rv) {
                 var rf = window._docRevisionFields(formId, rv) || {};
