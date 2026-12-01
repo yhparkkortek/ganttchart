@@ -193,6 +193,8 @@
                 window.bsMigrateFromModelCols();
                 window.bsSyncAlias(_switching);
                 window._bsEnsureExtraItems();
+                // ⚡ [2026-12-01 사용자 요청 "열 때 기존 값도 계산"] 전원 묶음의 전압·전류 → W, Total 합 — 그리기 전에 데이터에서
+                if (window._bsPowerFillRows) { try { window._bsPowerFillRows(_td().briefSpec); } catch (e) { /* 계산 실패가 열기를 막지 않게 */ } }
             },
             function () { window.bsRenderUnitBar(); });
     };
@@ -695,6 +697,40 @@
             var m = s.match(/=\s*([\d.]+)\s*W\s*$/i) || s.match(/([\d.]+)\s*W(?![A-Za-z])/i);
             var w = m ? parseFloat(m[1]) : NaN;
             return isFinite(w) ? w : null;
+        };
+        /**
+         * 데이터(행 배열)에서 같은 계산을 한다 — 프로젝트를 열 때·모델을 바꿀 때(populateTabData 앞). 반환: 바꾼 칸 수.
+         * ⚠️ 저장 표시는 하지 않는다 — 여는 것만으로 파일을 다시 쓰면 다른 PC 의 저장을 덮을 수 있다. 사람이 무엇이든 고쳐 저장할 때 같이 간다.
+         */
+        window._bsPowerFillRows = function (rows) {
+            if (!Array.isArray(rows)) return 0;
+            var C = window.BS_POWER_CALC, items = C.items.map(norm), groups = C.groups.map(norm);
+            var changed = 0, i = 0;
+            while (i < rows.length) {
+                var r = rows[i] || {};
+                if (!String(r.type || '').trim() || groups.indexOf(norm(r.type)) < 0) { i++; continue; }
+                // 묶음: 이 줄부터 다음 TYPE 이 나올 때까지
+                var j = i + 1;
+                while (j < rows.length && !String((rows[j] || {}).type || '').trim()) j++;
+                var grp = rows.slice(i, j), total = null, sum = 0, any = false;
+                grp.forEach(function (x) {
+                    if (!x || items.indexOf(norm(x.sub)) < 0) return;
+                    var c = window._bsPowerCalc(x.modelA);
+                    if (c && c.text !== x.modelA) { x.modelA = c.text; changed++; }
+                    if (C.total && norm(x.sub) === norm(C.total)) { total = x; return; }
+                    var w = window._bsRowWatts(x.modelA);
+                    if (w != null) { sum += w; any = true; }
+                });
+                if (total && !window._bsPowerCalc(total.modelA)) {
+                    var cur = String(total.modelA || '').trim();
+                    if (!cur || cur === '-' || SUM_RE.test(cur)) {
+                        var next = any ? 'Sum = ' + (Math.round(sum * 100) / 100) + 'W' : (SUM_RE.test(cur) ? '' : (total.modelA || ''));
+                        if (next !== (total.modelA || '')) { total.modelA = next; changed++; }
+                    }
+                }
+                i = j;
+            }
+            return changed;
         };
         function fillTotal(anyTr) {
             var C = window.BS_POWER_CALC;
