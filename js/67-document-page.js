@@ -371,14 +371,14 @@
                 //    3. ELECTRIC SPEC · 4. OPTICAL SPECIFICATION · CERTIFICATION(ESD·Leakage·Hi-Pot) 을 따로 적던 표를 없애고
                 //    **Customer SPEC 표의 그 줄들을 그대로** 보여 준다(고치는 곳은 Customer SPEC 한 곳). 고객사양에 없던
                 //    ESD·Leakage·Hi-Pot·OSD 는 js/43 `BS_EXTRA_ITEMS` 로 보탰다. 원본 엑셀 양식 칸은 같은 값을 `_SPEC_ALIAS` 로 채운다.
-                { title: '3. ELECTRIC · OPTICAL SPEC', kind: 'spec', specGroup: 'modelSpec' },
+                { title: '3. SPECIFICATION', kind: 'spec', specGroup: 'modelSpec' },
                 // 🖥 이미 있는 "지원 해상도" 선택(js/69)을 그대로 쓴다 — 137줄 카탈로그를
                 //    여기 다시 만들지 않는다(시제품 제작의뢰서와 같은 재사용).
                 { title: '# 5. RESOLUTION SPEC', kind: 'resolution' },
                 {
                     // 📎 [2026-11-30 사용자 요청] NOTE 왼쪽에 Attachment 열 — 펌웨어 파일을 그 줄에서 바로 NAS 로 올리고 지운다
                     //    (`{ attach: 키 }` 칸, 저장은 다른 첨부와 같은 `att[키]`). 터치 F/W 는 표를 따로 뗐다 — 칸 키는 그대로라 적어 둔 값이 이어진다.
-                    title: '6. SOFTWARE SPEC — F/W VERSION', kind: 'table',
+                    title: '6. F/W VERSION', kind: 'table', rowsId: 't_6_SOFTWARE_SPEC_F_W_VERSION',   // 저장 열쇠는 옛 제목 그대로(이름만 바꿈)
                     columns: ['항목', 'Factory Date', 'Firmware Name', 'Attachment', 'NOTE'],
                     rows: [
                         { cells: [{ fixed: 'AD F/W VER1' }, { key: 'swAdDate1', date: true },
@@ -388,7 +388,7 @@
                     ]
                 },
                 {
-                    title: '6. SOFTWARE SPEC — TOUCH F/W VERSION', kind: 'table',
+                    title: '6. TOUCH F/W VERSION', kind: 'table', rowsId: 't_6_SOFTWARE_SPEC_TOUCH_F_W_VERSION',
                     columns: ['항목', 'Factory Date', 'Firmware Name', 'Attachment', 'NOTE'],
                     rows: [
                         { cells: [{ fixed: 'TSP F/W VER1' }, { key: 'swTspDate1', date: true },
@@ -398,7 +398,7 @@
                     ]
                 },
                 {
-                    title: '6. SOFTWARE SPEC — EDID', kind: 'table',
+                    title: '6. EDID', kind: 'table', rowsId: 't_6_SOFTWARE_SPEC_EDID',
                     // 📎 [2026-11-30 사용자 요청] F/W 표와 같이 NOTE 왼쪽에 Attachment 열 — EDID 파일(.bin/.ddc 등)을 그 줄에서 NAS 로
                     columns: ['항목', 'Check Sum', 'File', 'Attachment', 'NOTE'],
                     rows: [
@@ -7478,7 +7478,7 @@
                        + (r.fold ? ' title="' + _esc(_t('접으면 숨는 줄', 'hidden when collapsed')) + '"' : '') + '>' + (i + 1) + '</td>'
                        + '<td class="doc-lab doc-clip">' + _esc(r.showGroup ? r.group : '') + '</td>'
                        + '<td class="doc-lab doc-clip">' + _esc(r.sub || '') + '</td>'
-                       + '<td class="doc-clip">' + _esc(r.value) + '</td><td class="doc-clip">' + _esc(r.note) + '</td></tr>';
+                       + '<td class="doc-clip" style="text-align:center;">' + _esc(r.value) + '</td><td class="doc-clip">' + _esc(r.note) + '</td></tr>';
                 });
                 h += '<tr class="doc-noprint"><td colspan="5" style="border:none; padding:6px 0 0; font-size:11.5px; color:#888;">📘 '
                    + _esc(_t('Customer SPEC 표 그대로 — ', 'Straight from the Customer SPEC table — '))

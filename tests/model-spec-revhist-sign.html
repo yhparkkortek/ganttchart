@@ -216,7 +216,7 @@ f.onload = async function () {
     W.tabData.briefSpec = bs; W.tabData.briefSpecByUnit = { '': bs };
     W._docPick('model-spec'); await sleep(400); W._docRender(); await sleep(300);
     body = D.getElementById('doc-page-body');
-    var specSec = [].slice.call(body.querySelectorAll('.doc-sec')).filter(function (e) { return /^3\. ELECTRIC · OPTICAL SPEC/.test(e.textContent.trim()); })[0];
+    var specSec = [].slice.call(body.querySelectorAll('.doc-sec')).filter(function (e) { return /^3\. SPECIFICATION/.test(e.textContent.trim()); })[0];
     var specTbl = specSec && specSec.closest('.doc-sec-wrap') ? specSec.closest('.doc-sec-wrap') : body;
     var specRows = [].slice.call(body.querySelectorAll('tr')).filter(function (tr) { return tr.children.length === 5 && /^\d+$/.test(tr.children[0].textContent.trim()); })
         .map(function (tr) { return [].slice.call(tr.children).map(function (td) { return td.textContent.trim(); }); });
