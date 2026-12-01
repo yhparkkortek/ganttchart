@@ -264,7 +264,7 @@
         var bs = (shownDoc() && shownDoc().bundles) || [];
         var items = bs.map(function (b) {
             var mem = membersOf(b), seen = b.seen || [], nNew = _tasks ? mem.filter(function (m) { return seen.indexOf(m.t.id) < 0; }).length : 0;
-            var on = b.id === _sel;
+            var on = !_board && b.id === _sel;
             return '<div onclick="window._wbSelect(\'' + b.id + '\')" style="cursor:pointer; padding:7px 9px; border-radius:6px; margin-bottom:4px; border:1px solid ' + (on ? 'var(--ui-accent, #00707d)' : 'var(--ui-cell-line, #e3e6ea)') + '; background:' + (on ? 'var(--modal-hdr-bg, #e0f5f7)' : '#fff') + ';">' +
                 '<div style="font-weight:bold; font-size:12.5px; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</div>' +
                 '<div style="font-size:11px; color:#888; margin-top:2px; display:flex; gap:6px; flex-wrap:wrap;">' +
@@ -276,6 +276,7 @@
                 '</div></div>';
         }).join('');
         return whoSelHtml() +
+            '<button onclick="window._wbBoard()" title="' + esc(T('묶음을 마일스톤(ES·Proto·PP·MP) 칸에 카드로 — 프로젝트로 거르기·엑셀 리포트', 'Bundles by milestone — filter by project, Excel report')) + '" style="' + pill(_board, ' width:100%; margin-bottom:6px;') + '">🗺 ' + esc(T('마일스톤 보기', 'Milestones')) + '</button>' +
             (_who ? '<div style="font-size:11px; color:#888; margin:0 0 8px; line-height:1.5;">👀 ' + esc(T('읽기 전용 — 고치는 건 그 사람이', 'Read-only')) + '</div>'
                   : '<button onclick="window._wbNew()" style="' + btnSt('accent') + ' width:100%; margin-bottom:8px;">＋ ' + esc(T('새 묶음', 'New bundle')) + '</button>') +
             (_who && _whoErr ? '<div style="color:#b1432f; font-size:12px;">⚠️ ' + esc(_whoErr) + '</div>' : '') +
@@ -414,6 +415,7 @@
     }
     function detailHtml() {
         if (_loadErr && !_who) return '<div style="color:#b1432f; padding:20px;">⚠️ ' + esc(_loadErr) + '</div>';
+        if (_board) return boardHtml();
         var b = cur();
         if (!b) return '<div style="color:#888; font-size:12.5px; padding:30px 10px; text-align:center; line-height:1.8;">' +
             esc(_who ? T('왼쪽에서 묶음을 고르세요.', 'Pick a bundle on the left.') : T('왼쪽에서 묶음을 고르거나 ＋ 새 묶음을 만드세요.', 'Pick a bundle on the left or create a new one.')) + '<br>' +
@@ -429,6 +431,7 @@
               (nNew ? '<span style="color:#e03131; font-size:11px; font-weight:bold;">' + esc(T('새로 들어옴 ' + nNew, nNew + ' new')) + '</span>' : '') +
               '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
               '<span style="flex:1;"></span>' +
+              '<button onclick="window._wbExcel(\'one\')" title="' + esc(T('이 묶음을 엑셀 리포트로', 'Excel report of this bundle')) + '" style="' + btnSt() + '">📊</button>' +
               '<button onclick="window._wbRescan()" title="' + esc(T('프로젝트 업무를 다시 모은다', 'Gather again')) + '" style="' + btnSt() + '">🔄</button>' +
             '</div>' +
             linkPanelHtml(b, mem) +
@@ -490,12 +493,12 @@
     window.wbClose = function () { var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; if (_saveState === 'dirty') saveNow(); };
     function isOpen() { var m = document.getElementById('wb-modal'); return !!m && getComputedStyle(m).display !== 'none'; }
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
-    window._wbSelect = function (id) { _sel = id; _linkFor = null; paint(); };
+    window._wbSelect = function (id) { _sel = id; _linkFor = null; _board = false; paint(); };
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 묶음 파일을 아직 못 읽었습니다.', 'Bundles not loaded.'), 'warning'); return; }
         var b = { id: newId(), title: '', goal: '', stage: '', due: '', status: '진행', rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
-        _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _view = 'list';
+        _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _view = 'list'; _board = false;
         saveSoon(); paint();
         var inp = document.querySelector('#wb-detail input'); if (inp) inp.focus();
     };
@@ -519,7 +522,7 @@
     };
     window._wbRescan = function () { collectTasks(true); };
     /** 하네스용 — 읽어 둔 것을 버려 다음 열기에서 파일부터 다시 읽게 한다(화면 동작과 무관). */
-    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; _idx = null; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; };
+    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; _idx = null; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = false; _boardProj = ''; };
     function taskById(id) { return (_tasks || []).filter(function (t) { return t.id === id; })[0]; }
     window._wbExclude = function (id) {
         if (_who) return; var b = cur(), t = taskById(id); if (!b || !t) return;
@@ -786,6 +789,181 @@
             if (_scope !== 'team') { _scope = 'team'; paint(); collectTasks(true); return; }
         } else if (_doc && _doc.bundles[0]) _sel = _doc.bundles[0].id;
         paint();
+    };
+
+    // ══ 3단계 — 🗺 마일스톤 보기(묶음 보드) · 📊 엑셀 리포트 ════════════════════════════════
+    // "A 프로젝트에 가서 이슈를 마일스톤·리포트처럼" — 묶음을 마일스톤(ES·Proto·PP·MP) 칸에 카드로 놓는다. 프로젝트로 거르면 그 프로젝트 업무가 든 묶음만.
+    // ⚠️ 새로 판정하지 않는다 — 카드의 숫자는 전부 membersOf(같은 묶음 판정)에서. 마일스톤이 비었으면 업무 단계의 최빈값(추정 표시).
+    var _board = false, _boardProj = '';
+    function todayYmd() { return ymdOf(Date.now()); }
+    function daysBetween(a, b) { return Math.round((tsOf(b) - tsOf(a)) / 86400000); }
+    /** 묶음 하나의 요약 — 보드 카드와 엑셀 첫 시트가 같이 쓴다(두 벌로 두면 숫자가 갈라진다). */
+    function bundleSummary(b) {
+        var mem = membersOf(b);
+        var projs = [], stCnt = {}, last = 0, lastTodo = '', lastCore = '', blocked = 0;
+        mem.forEach(function (m) {
+            var t = m.t;
+            if (projs.indexOf(t.p) < 0) projs.push(t.p);
+            if (t.stageCode) stCnt[t.stageCode] = (stCnt[t.stageCode] || 0) + 1;
+            if ((t.date || 0) >= last) { last = t.date || 0; if (t.core) lastCore = t.core; }
+            if (t.todo) lastTodo = t.todo;   // mem 은 날짜순 — 마지막 것이 가장 최근
+            if (t.issue) blocked++;
+        });
+        var ms = b.stage || '', est = false;
+        if (!ms) { var top = Object.keys(stCnt).sort(function (a, c) { return stCnt[c] - stCnt[a]; })[0]; if (top) { ms = top; est = true; } }
+        var st = b.status || '진행', today = todayYmd();
+        var dLeft = b.due ? daysBetween(today, b.due) : null;
+        return { b: b, mem: mem, projs: projs, ms: ms, est: est, last: last, lastTodo: lastTodo, lastCore: lastCore, blocked: blocked,
+                 status: st, dLeft: dLeft, overdue: dLeft != null && dLeft < 0 && st !== '완료' };
+    }
+    function boardSums() {
+        var bs = (shownDoc() && shownDoc().bundles) || [];
+        return bs.map(bundleSummary).filter(function (s) {
+            return !_boardProj || s.projs.indexOf(_boardProj) >= 0 || ((s.b.rule || {}).projects || []).indexOf(_boardProj) >= 0;
+        });
+    }
+    function dueHtml(s) {
+        if (!s.b.due) return '';
+        var txt = s.status === '완료' ? '~' + s.b.due.slice(5) : s.overdue ? T(-s.dLeft + '일 지남', -s.dLeft + 'd over') : (s.dLeft === 0 ? T('오늘', 'today') : 'D-' + s.dLeft);
+        return '<span title="' + esc(T('기한 ', 'Due ') + s.b.due) + '" style="font-size:11px; font-weight:bold; color:' + (s.overdue ? '#e03131' : '#888') + ';">⏱ ' + esc(txt) + '</span>';
+    }
+    function jiraMiniHtml(keys) {
+        return (keys || []).map(function (k) {
+            var c = _jira[k] || {}, col = jiraStatusColor(c.status);
+            return '<span title="' + esc(c.ok ? c.summary : k) + '" style="font-size:10.5px; border:1px solid #c5d6ea; border-radius:8px; padding:0 5px; white-space:nowrap; color:#1971c2;">' + esc(k) +
+                (c.ok ? ' <span style="background:' + col[0] + '; color:' + col[1] + '; border-radius:6px; padding:0 4px;">' + esc(c.status) + '</span>' : '') + '</span>';
+        }).join(' ');
+    }
+    function cardHtml(s) {
+        var b = s.b, done = s.status === '완료';
+        var stChip = window._uiBadgeStyle ? window._uiBadgeStyle() : '';
+        var stCol = done ? ['#e6f4ea', '#1f7a3d'] : s.status === '대기' ? ['#eef1f4', '#555'] : ['#fff4e0', '#8b5a00'];
+        return '<div data-wb-card="' + esc(b.id) + '" onclick="window._wbBoardOpen(\'' + b.id + '\')" title="' + esc(T('눌러서 이 묶음 열기', 'Open this bundle')) + '" style="cursor:pointer; background:#fff; border:1px solid ' + (s.overdue ? '#f5a3a3' : 'var(--ui-cell-line, #e3e6ea)') + '; border-radius:6px; padding:8px 9px; margin-bottom:6px;' + (done ? ' opacity:.6;' : '') + '">' +
+            '<div style="display:flex; gap:4px; align-items:flex-start;"><b style="flex:1; min-width:0; font-size:12.5px; color:#2c5f8a; word-break:break-all;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
+              '<span style="' + stChip + ' background:' + stCol[0] + '; color:' + stCol[1] + '; flex:0 0 auto;">' + esc(s.status) + '</span></div>' +
+            (b.goal ? '<div style="font-size:11px; color:#666; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(b.goal) + '">🎯 ' + esc(b.goal) + '</div>' : '') +
+            '<div style="font-size:11px; color:#888; margin-top:3px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' +
+              '<span>' + esc(T('업무 ', '') + s.mem.length + T('건', ' tasks')) + '</span>' +
+              (s.projs.length ? '<span title="' + esc(s.projs.join('\n')) + '">📂 ' + esc(s.projs[0]) + (s.projs.length > 1 ? esc(T(' 외 ' + (s.projs.length - 1), ' +' + (s.projs.length - 1))) : '') + '</span>' : '') +
+              (s.last ? '<span>' + esc(T('최근 ', 'last ') + ymdOf(s.last).slice(5)) + '</span>' : '') +
+              dueHtml(s) +
+            '</div>' +
+            (s.blocked ? '<div style="font-size:11px; color:#b1432f; margin-top:3px;">⚠️ ' + esc(T('막힌 일 ' + s.blocked + '건', s.blocked + ' blocked')) + '</div>' : '') +
+            (s.lastTodo ? '<div style="font-size:11px; color:#1971c2; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.lastTodo) + '">To do: ' + esc(s.lastTodo) + '</div>' : '') +
+            ((b.jira || []).length ? '<div style="margin-top:4px; display:flex; gap:3px; flex-wrap:wrap;">' + jiraMiniHtml(b.jira) + '</div>' : '') +
+            '</div>';
+    }
+    function boardHtml() {
+        var sums = boardSums();
+        var allKeys = []; sums.forEach(function (s) { (s.b.jira || []).forEach(function (k) { if (allKeys.indexOf(k) < 0) allKeys.push(k); }); });
+        if (allKeys.length) jiraLoad(allKeys);
+        var projOpts = {};
+        ((shownDoc() && shownDoc().bundles) || []).forEach(function (b) { bundleSummary(b).projs.forEach(function (p) { projOpts[p] = 1; }); ((b.rule || {}).projects || []).forEach(function (p) { projOpts[p] = 1; }); });
+        var cols = P.stages.concat(['']);
+        var colHtml = cols.map(function (st) {
+            var inCol = sums.filter(function (s) { return s.ms === st; });
+            if (!st && !inCol.length) return '';
+            inCol.sort(function (a, c) {   // 끝난 묶음은 아래로, 나머지는 기한 가까운 순
+                var d = (a.status === '완료') - (c.status === '완료'); if (d) return d;
+                var x = a.b.due || '9999', y = c.b.due || '9999'; return x < y ? -1 : x > y ? 1 : 0;
+            });
+            var nEst = inCol.filter(function (s) { return s.est; }).length;
+            return '<div data-wb-col="' + esc(st || '-') + '" style="flex:1 1 0; min-width:170px; background:var(--ui-zebra, #f4f8f9); border-radius:6px; padding:6px; display:flex; flex-direction:column; min-height:0;">' +
+                '<div style="font-weight:bold; font-size:12.5px; color:var(--ui-accent, #00707d); padding:2px 4px 6px; display:flex; gap:6px; align-items:center;">' + esc(st || T('마일스톤 없음', 'No milestone')) +
+                  ' <span style="font-weight:normal; color:#888; font-size:11px;">' + inCol.length + '</span>' +
+                  (nEst ? '<span title="' + esc(T('마일스톤을 안 고른 묶음은 업무 단계의 대부분으로 놓았다', 'Placed by the tasks\' most common stage')) + '" style="font-weight:normal; color:#aaa; font-size:10.5px;">(' + esc(T('추정 ' + nEst, nEst + ' est.')) + ')</span>' : '') + '</div>' +
+                '<div style="flex:1 1 auto; min-height:0; overflow-y:auto;">' + (inCol.map(cardHtml).join('') || '<div style="color:#bbb; font-size:11px; text-align:center; padding:12px 0;">—</div>') + '</div></div>';
+        }).join('');
+        var nOver = sums.filter(function (s) { return s.overdue; }).length;
+        return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">' +
+              '<b style="font-size:13px; color:#2c5f8a;">🗺 ' + esc(T('마일스톤 보기', 'Milestones')) + '</b>' + SEP +
+              '<select onchange="window._wbBoardProj(this.value)" title="' + esc(T('이 프로젝트 업무가 든 묶음만', 'Bundles with tasks in this project')) + '" style="' + selSt(!!_boardProj) + '">' +
+                '<option value="">' + esc(T('프로젝트 전체', 'All projects')) + '</option>' +
+                Object.keys(projOpts).sort().map(function (p) { return '<option value="' + esc(p) + '"' + (p === _boardProj ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>' +
+              '<span style="font-size:11px; color:#888;">' + esc(T('묶음 ', '') + sums.length + T('개', ' bundles')) + '</span>' +
+              (nOver ? '<span style="font-size:11px; color:#e03131; font-weight:bold;">' + esc(T('기한 지남 ' + nOver, nOver + ' overdue')) + '</span>' : '') +
+              '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
+              '<span style="flex:1;"></span>' +
+              '<button onclick="window._wbExcel(\'all\')" title="' + esc(T('보이는 묶음을 엑셀 리포트로(요약 + 업무)', 'Excel report of the bundles shown')) + '" style="' + btnSt() + '">📊 ' + esc(T('엑셀', 'Excel')) + '</button>' +
+            '</div>' +
+            (sums.length ? '<div id="wb-board" style="flex:1 1 auto; min-height:0; display:flex; gap:8px; overflow-x:auto;">' + colHtml + '</div>'
+                         : '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(_boardProj ? T('이 프로젝트 업무가 든 묶음이 없습니다.', 'No bundles for this project.') : T('묶음이 없습니다.', 'No bundles.')) + '</div>');
+    }
+    window._wbBoard = function () { _board = !_board; _linkFor = null; paint(); };
+    window._wbBoardProj = function (p) { _boardProj = String(p || ''); paint(); };
+    window._wbBoardOpen = function (id) { _board = false; _sel = id; _view = 'list'; _linkFor = null; paint(); };
+
+    // ── 📊 엑셀 리포트 — ① 묶음 요약 ② 업무(묶음·날짜순). 화면 보드와 같은 bundleSummary ──
+    window._wbExcel = async function (scope) {
+        if (typeof XLSX === 'undefined') { toast(T('엑셀 라이브러리를 못 불러왔습니다.', 'Excel library not loaded.'), 'error'); return false; }
+        if (_scan.busy || !_tasks) { toast(T('업무를 모으는 중입니다 — 끝나면 다시 눌러 주세요.', 'Still gathering tasks — try again shortly.'), 'warning'); return false; }
+        var sums = scope === 'one' ? (cur() ? [bundleSummary(cur())] : []) : boardSums();
+        if (!sums.length) { toast(T('내보낼 묶음이 없습니다.', 'No bundles to export.'), 'warning'); return false; }
+        var keys = []; sums.forEach(function (s) { (s.b.jira || []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
+        if (keys.length) { try { await jiraLoad(keys); } catch (e) { /* 번호만 적는다 */ } }
+        var order = function (ms) { var i = P.stages.indexOf(ms); return i < 0 ? 99 : i; };
+        sums.sort(function (a, c) { return order(a.ms) - order(c.ms) || String(a.b.title || '').localeCompare(String(c.b.title || '')); });
+        var en = window._currentLang === 'en';
+        try {
+            var role = function (k, fb) { try { return (window._cpXlsxRole && window._cpXlsxRole(k)) || fb; } catch (e) { return fb; } };
+            var line = { style: 'thin', color: { rgb: role('border', 'CFE3E5') } };
+            var box = { top: line, bottom: line, left: line, right: line };
+            var styleSheet = function (ws, aoa, ncol, zb, wrapCols, centerCols, boldCols, redCells) {
+                for (var ri = 0; ri < aoa.length; ri++) for (var ci = 0; ci < ncol; ci++) {
+                    var ref = XLSX.utils.encode_cell({ r: ri, c: ci });
+                    if (!ws[ref]) ws[ref] = { t: 's', v: '' };
+                    ws[ref].s = ri === 0
+                        ? { font: { bold: true, color: { rgb: role('darkText', '00707D') } }, fill: { patternType: 'solid', fgColor: { rgb: role('headerTint', 'EEF6F7') } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: box }
+                        : { font: { bold: boldCols.indexOf(ci) >= 0, color: redCells[ri + ':' + ci] ? { rgb: 'E03131' } : undefined }, border: box,
+                            fill: zb[ri] ? { patternType: 'solid', fgColor: { rgb: role('zebraB', 'E8F2F3') } } : undefined,
+                            alignment: { vertical: 'top', wrapText: wrapCols.indexOf(ci) >= 0, horizontal: centerCols.indexOf(ci) >= 0 ? 'center' : 'left' } };
+                }
+                ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+            };
+            var stLabel = function (s) { return window._ganttStatusLabel ? window._ganttStatusLabel(s) : s; };
+            var jiraTxt = function (b) { return (b.jira || []).map(function (k) { var c = _jira[k] || {}; return k + (c.ok ? ' (' + c.status + ')' : ''); }).join('\n'); };
+            // ① 묶음 요약
+            var h1 = en ? ['Milestone', 'Bundle', 'Status', 'Due', 'Goal', 'Tasks', 'Projects', 'Last activity', 'Blocked', 'Latest To do', 'JIRA']
+                        : ['마일스톤', '묶음', '상태', '기한', '목표·계획', '업무 수', '프로젝트', '최근 활동', '막힌 일', '마지막 To do', 'JIRA'];
+            var a1 = [h1], z1 = [false], red1 = {};
+            sums.forEach(function (s, i) {
+                a1.push([(s.ms || '') + (s.est ? (en ? ' (est.)' : ' (추정)') : ''), s.b.title || '', s.status, (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''), s.b.goal || '',
+                         s.mem.length, s.projs.join('\n'), s.last ? ymdOf(s.last) : '', s.blocked || '', s.lastTodo, jiraTxt(s.b)]);
+                z1.push(i % 2 === 1);
+                if (s.overdue) red1[(i + 1) + ':3'] = 1;
+                if (s.blocked) red1[(i + 1) + ':8'] = 1;
+            });
+            var ws1 = XLSX.utils.aoa_to_sheet(a1);
+            ws1['!cols'] = [10, 28, 7, 13, 34, 7, 22, 11, 7, 34, 22].map(function (w) { return { wch: w }; });
+            styleSheet(ws1, a1, h1.length, z1, [1, 4, 6, 9, 10], [0, 2, 3, 5, 7, 8], [1], red1);
+            // ② 업무 — 묶음마다 날짜순(한 업무가 두 묶음에 들면 두 번 나온다)
+            var whyTxt = function (w) { var k = w.split(':')[0]; return k === 'rule' ? (en ? 'rule' : '조건') : k === 'thread' ? (en ? 'same mail' : '같은 메일') : k === 'manual' ? (en ? 'manual' : '직접') : k === 'code' ? w.slice(5) : k === 'jira' ? w.slice(5) : w; };
+            var h2 = en ? ['Bundle', 'Milestone', 'Date', 'Stage', 'Role', 'Project', 'Task', 'Kind', 'Summary', 'To do', 'Blocked', 'Status', 'Why']
+                        : ['묶음', '마일스톤', '날짜', '단계', '구분', '프로젝트', '업무', '종류', '핵심내용', 'To do', '막힌 일', '현황', '근거'];
+            var a2 = [h2], z2 = [false];
+            sums.forEach(function (s, i) {
+                s.mem.forEach(function (m) {
+                    var t = m.t;
+                    a2.push([s.b.title || '', s.ms || '', ymdOf(t.date || t.start), t.stage || '', t.cat || '', t.p, t.n, t.kind || '', t.core || '', t.todo || '', t.issue || '', stLabel(t.status || ''), m.why.map(whyTxt).join(', ')]);
+                    z2.push(i % 2 === 1);   // 같은 묶음끼리 같은 색
+                });
+            });
+            var ws2 = XLSX.utils.aoa_to_sheet(a2);
+            ws2['!cols'] = [22, 9, 11, 14, 6, 20, 26, 10, 40, 30, 24, 8, 14].map(function (w) { return { wch: w }; });
+            styleSheet(ws2, a2, h2.length, z2, [0, 6, 8, 9, 10], [1, 2, 4, 11], [0, 6], {});
+            var wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws1, en ? 'Bundles' : '묶음 요약');
+            XLSX.utils.book_append_sheet(wb, ws2, en ? 'Tasks' : '업무');
+            var who = _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : (myKey() || '');
+            var tag = scope === 'one' ? (sums[0].b.title || 'bundle') : (_boardProj || (en ? 'all' : '전체'));
+            var fn = (en ? 'WorkBundles_' : '업무묶음_') + String(who + '_' + tag).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) + '_' + todayYmd().replace(/-/g, '') + '.xlsx';
+            XLSX.writeFile(wb, fn);
+            toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn), 'success');
+            return { file: fn, summary: a1, tasks: a2 };
+        } catch (e) {
+            toast('⚠️ ' + T('엑셀 출력 실패: ', 'Excel export failed: ') + e.message, 'error', 8000);
+            return false;
+        }
     };
 
     // ── 입구: 하단 바 고정 칩 ────────────────────
