@@ -168,7 +168,12 @@ f.onload = async function () {
     // ⑨ 흐름(날짜순) — 업무 + 내 일일보고
     W._wbView('flow'); await sleep(800);
     var flow = D.getElementById('wb-body').textContent;
-    chk(/2026-11-03[\s\S]*금형 PO 공유[\s\S]*2026-11-04[\s\S]*내 일일보고[\s\S]*공급사에 금형 수정 요청함[\s\S]*2026-11-05[\s\S]*금형 툴링 비용/.test(flow), '흐름: 날짜순으로 메일 업무 → 내 일일보고(한 일·할 일) → 다음 메일');
+    chk(/11\/03[\s\S]*금형 PO 공유[\s\S]*11\/04[\s\S]*공급사에 금형 수정 요청함[\s\S]*11\/05[\s\S]*금형 툴링 비용/.test(flow), '흐름: 날짜순으로 메일 업무 → 내 일일보고(한 일·할 일) → 다음 메일');
+    // 📐 [2026-12-01 7차 "흐름 보기도 같은 방식으로"] 날짜는 왼쪽 칸(MM/DD + 요일), 같은 말 반복 없음
+    var dc = D.querySelector('#wb-body [data-wb-d="2026-11-03"]');
+    chk(!!dc && W.getComputedStyle(dc).display === 'flex' && /^11\/03화/.test(dc.firstElementChild.textContent.replace(/\s/g, '')), '날짜는 줄 머리 띠가 아니라 왼쪽 칸 — ' + (dc && dc.firstElementChild.textContent));
+    chk(!/2026-11-/.test(flow) && !/PX/.test(flow), '올해 날짜는 MM/DD 만 · 프로젝트가 하나면 프로젝트 이름은 안 적는다');
+    chk(/금형 PO 공유\s*내 일일보고/.test(flow) && /할 일 T1 일정 확인/.test(flow), '일일보고는 업무 이름 + 작은 "내 일일보고" 꼬리 · 할 일은 전개 요약과 같은 말');
     chk((flow.match(/내 일일보고/g) || []).length === 1, '같은 날 일일보고는 흐름에 한 번만(가짜 달 목록이 석 달 모두 11-04 를 돌려줘도) — ' + (flow.match(/내 일일보고/g) || []).length + '번');
     // ⑨-1 📐 [2026-12-01 요청 "흐름 보기도 1366에서"] 600px 창(1366·1280 의 여백 맞춤)에서도 옆 스크롤 없이 — 끊김 없는 긴 글(코드·주소)도 줄을 바꾼다
     box = D.getElementById('wb-box');   // ⚠️ wbOpen 이 창을 새로 만든다 — 위에서 잡은 box 는 떨어져 나간 옛 창

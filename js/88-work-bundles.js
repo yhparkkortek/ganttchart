@@ -37,7 +37,7 @@
         flowMonths: 3,                  // 흐름 보기에서 내 일일보고를 읽을 달 수(최근)
         tableMinW: 700,                 // 업무 표 9칸이 다 들어가는 폭(px) — 표 자리가 이보다 좁으면 칸을 합친 좁은 표(5칸)로 그린다(옆 스크롤 없음)
         // 📈 전개 요약 — 주마다 대표 줄 수 · 줄 길이 · '지금' 이 보는 날 수(마지막 움직임 기준) · 오래 조용하면 주황 · AI 에 넘길 사건 상한
-        story: { perWeek: 3, lineMax: 90, nowDays: 14, nowMax: 3, staleDays: 14, aiMaxEvents: 80, aiLineMax: 220 }
+        story: { perWeek: 3, lineMax: 90, nowDays: 14, nowMax: 3, staleDays: 14, aiMaxEvents: 80, aiLineMax: 220, quietDays: 7 }   // quietDays: 흐름 보기에서 이보다 길게 비면 'N일 조용함' 한 줄
     };
     var P = window.WORK_BUNDLE_POLICY;
     // 📐 다른 표(일일보고·리뷰) 업무 칸의 묶음 표시 — 칸 오른쪽 끝, 글자 칩. `묶음 ▾` 은 줄에 마우스를 올렸을 때만(평소엔 표가 조용하게)
@@ -478,24 +478,53 @@
         ev.sort(function (a, b2) { return a.d < b2.d ? -1 : a.d > b2.d ? 1 : (a.kind === 'task' ? -1 : 1); });
         return ev;
     }
+    // 📐 [2026-12-01 7차 사용자 요청 "흐름 보기도 같은 방식으로 정리"] — 전개 요약·간소화한 창과 같은 모양:
+    //    · 날짜는 줄 머리(가로 띠)가 아니라 **왼쪽 칸**(MM/DD + 요일) — 하루에 한 줄씩 띠가 늘어서던 세로 낭비가 없다.
+    //    · 같은 말 반복 삭제: '📔 내 일일보고 · 업무' 의 '내 일일보고' 는 작은 회색 꼬리로, 프로젝트는 **묶음에 프로젝트가 둘 이상일 때만**.
+    //    · 할 일·막힌 일은 전개 요약과 같은 말·색(할 일 파랑 · 막힌 일 빨강) — 메일 업무의 [문제점]도 막힌 일로 보인다(전엔 안 보였다).
+    //    · 오래 조용했던 사이(P.story.quietDays 이상)는 "· N일 조용함" 한 줄 — 전개 요약의 조용한 주 접기와 같은 뜻.
+    //    ⚠️ 날짜 칸에 `data-wb-d` 를 단다 — 전개 요약의 주·날짜 칩이 그걸로 흐름의 그 날을 찾는다.
     function flowHtml(b, mem) {
         var ev = flowEvents(mem);
         if (!ev.length) return '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(T('흐름에 보일 것이 없습니다.', 'Nothing to show.')) + '</div>';
-        var lastD = '';
-        // 📐 [2026-12-01] 끊김 없는 긴 글(파일 이름·코드·주소)도 줄을 바꾼다 — 600px 창(1366·1280)에서 옆 스크롤이 생기지 않게
-        return '<div style="overflow-wrap:anywhere;">' + ev.map(function (e) {
-            var head = e.d !== lastD ? '<div data-wb-d="' + esc(e.d) + '" style="margin-top:10px; font-weight:bold; color:#555; font-size:12px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea); padding-bottom:2px;">' + esc(e.d || T('(날짜 없음)', '(no date)')) + '</div>' : '';
-            lastD = e.d;
+        var projs = {}; ev.forEach(function (e) { projs[e.kind === 'task' ? e.m.t.p : String(e.it.project || '').replace(/\.json$/i, '')] = 1; });
+        var multiP = Object.keys(projs).length > 1, thisYear = String(new Date().getFullYear());
+        var wd = T('일월화수목금토', 'SMTWTFS');
+        var dLabel = function (d) {
+            if (!d) return { a: T('날짜 없음', 'No date'), b: '' };
+            var ts = tsOf(d);
+            return { a: (d.slice(0, 4) === thisYear ? '' : d.slice(2, 4) + '/') + mmdd(d), b: ts ? wd.charAt(new Date(ts).getDay()) : '' };
+        };
+        var sub = function (lab, v, col) { return v ? '<div style="color:' + col + '; margin-left:18px;">' + (lab ? '<span style="opacity:.75;">' + esc(lab) + '</span> ' : '') + esc(v) + '</div>' : ''; };
+        var line = function (e) {
+            var tail = [];
             if (e.kind === 'task') {
                 var t = e.m.t;
-                return head + '<div style="padding:4px 0 2px 10px; font-size:12px;">📧 <b style="color:#2c5f8a;">' + esc(t.n) + '</b> <span style="color:#888; font-size:11px;">' + esc(t.p) + (t.kind ? ' · ' + esc(t.kind) : '') + '</span>' +
-                    (t.core ? '<div style="color:#333; margin-left:18px;">' + esc(t.core) + '</div>' : '') +
-                    (t.todo ? '<div style="color:#1971c2; margin-left:18px;">To do: ' + esc(t.todo) + '</div>' : '') + '</div>';
+                if (t.kind) tail.push(t.kind);
+                if (multiP) tail.push(t.p);
+                return '<div style="padding:2px 0 4px;">✉ <b style="color:#2c5f8a;">' + esc(t.n) + '</b>' + (tail.length ? ' <span style="color:#888; font-size:11px;">' + esc(tail.join(' · ')) + '</span>' : '') +
+                    sub('', t.core, '#333') + sub(T('할 일', 'To do'), t.todo, '#1971c2') + sub(T('막힌 일', 'Blocked'), t.issue, '#b1432f') + '</div>';
             }
-            var it = e.it, f = function (lab, v, col) { return v ? '<div style="color:' + col + '; margin-left:18px;">' + esc(lab) + ' ' + esc(v) + '</div>' : ''; };
-            return head + '<div style="padding:4px 0 2px 10px; font-size:12px;">📔 <b style="color:#2f9e44;">' + esc(_who ? T('일일보고', 'Daily report') : T('내 일일보고', 'My daily report')) + '</b> · ' + esc(it.name) +
-                f(T('한 일:', 'Done:'), it.note, '#222') + f(T('할 일:', 'To do:'), it.next, '#1971c2') + f(T('막힌 일:', 'Blocked:'), it.issue, '#b1432f') + '</div>';
-        }).join('') + '</div>';
+            var it = e.it;
+            tail.push(_who ? T('일일보고', 'Daily report') : T('내 일일보고', 'My daily report'));
+            if (multiP) tail.push(String(it.project || '').replace(/\.json$/i, ''));
+            return '<div style="padding:2px 0 4px;">📔 <b style="color:#2f9e44;">' + esc(it.name) + '</b> <span style="color:#888; font-size:11px;">' + esc(tail.join(' · ')) + '</span>' +
+                sub('', it.note, '#222') + sub(T('할 일', 'To do'), it.next, '#1971c2') + sub(T('막힌 일', 'Blocked'), it.issue, '#b1432f') + '</div>';
+        };
+        var groups = [], byD = {};
+        ev.forEach(function (e) { if (!byD[e.d]) { byD[e.d] = []; groups.push(e.d); } byD[e.d].push(e); });
+        var out = [], prev = '';
+        groups.forEach(function (d) {
+            if (prev && d) { var gap = daysBetween(prev, d); if (gap > P.story.quietDays) out.push('<div style="padding:2px 0 2px 72px; font-size:11px; color:#aaa;">· ' + esc(T((gap - 1) + '일 조용함', (gap - 1) + ' quiet days')) + '</div>'); }
+            if (d) prev = d;
+            var lb = dLabel(d);
+            out.push('<div data-wb-d="' + esc(d) + '" style="display:flex; gap:8px; padding:5px 0; border-top:1px solid var(--ui-cell-line, #eef0f3);">' +
+                '<div style="flex:0 0 64px; white-space:nowrap;"><div style="font-weight:bold; font-size:12px; color:#555;">' + esc(lb.a) + '</div>' +
+                  (lb.b ? '<div style="font-size:10.5px; color:#888;">' + esc(lb.b) + '</div>' : '') + '</div>' +
+                '<div style="flex:1 1 auto; min-width:0; font-size:12px; line-height:1.5;">' + byD[d].map(line).join('') + '</div></div>');
+        });
+        // 📐 끊김 없는 긴 글(파일 이름·코드·주소)도 줄을 바꾼다 — 600px 창(1366·1280)에서 옆 스크롤이 생기지 않게
+        return '<div style="overflow-wrap:anywhere;">' + out.join('') + '</div>';
     }
     // ── 📈 전개 요약 (2026-12-01 사용자 요청 "업무가 시간 순서로 어떻게 전개되고 있는지 요약해서 볼 수 있는 기능") ──
     // 흐름 보기는 사건을 **전부** 늘어놓는다 — 몇 달짜리 묶음은 길어서 "어떻게 흘러왔나"가 안 보인다.

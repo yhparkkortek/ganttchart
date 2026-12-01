@@ -103,6 +103,10 @@ f.onload = async function () {
     var bb = body(), atEnd = bb.scrollTop > 0 && bb.scrollTop >= bb.scrollHeight - bb.clientHeight - 2;
     var hTop = hd ? hd.getBoundingClientRect().top - br.top : 9999;
     chk(!!hd && (Math.abs(hTop) < 30 || (atEnd && hTop >= 0 && hTop < bb.clientHeight)), '주 머리 → 흐름 보기의 11/04 로 스크롤 — 위에서 ' + Math.round(hTop) + 'px' + (atEnd ? '(끝까지 내림)' : ''));
+    // 📐 [7차] 흐름 보기 — 오래 빈 사이는 'N일 조용함' 한 줄, 메일 업무의 [문제점]도 막힌 일로
+    var ft = body().textContent;
+    chk(/17일 조용함/.test(ft) && /12일 조용함/.test(ft) && !/6일 조용함/.test(ft), '흐름: 7일 넘게 빈 사이만 "N일 조용함" (10/10→10/28 · 11/05→11/18)');
+    chk(/T0 샘플 품질[\s\S]*막힌 일 도장 얼룩 발생/.test(ft), '흐름: 메일 업무의 문제점도 "막힌 일" 로 보인다');
     W._wbView('story'); await sleep(400);
     // ④ 🤖 한 문단 — 누를 때만 1회, 근거 번호 없는 문장 버림, 묶음에 보관
     var ab = [].slice.call(D.querySelectorAll('#wb-body button')).filter(function (b) { return /한 문단으로/.test(b.textContent); })[0];
