@@ -691,13 +691,14 @@
         var css = document.createElement('style');
         css.textContent = '#briefspec-body td.bs-std-td { position:relative; padding-left:16px !important; }'
             + '#briefspec-body .bs-std-dot { position:absolute; left:4px; top:50%; width:8px; height:8px; margin-top:-4px;'
-            + ' border-radius:50%; background:#2f9e44; border:1px solid #2f9e44; box-sizing:border-box; cursor:pointer; }'
-            + '#briefspec-body .bs-std-dot:hover { box-shadow:0 0 0 3px rgba(47,158,68,.25); }'
-            + '#briefspec-body .bs-std-dot.bs-extra-dot { background:#1c7ed6; border-color:#1c7ed6; }'
-            + '#briefspec-body .bs-std-dot.bs-extra-dot:hover { box-shadow:0 0 0 3px rgba(28,126,214,.25); }'
-            + '#briefspec-body .bs-std-dot.bs-own-dot { background:#868e96; border-color:#868e96; }'
-            + '#briefspec-body .bs-std-dot.bs-own-dot:hover { box-shadow:0 0 0 3px rgba(134,142,150,.25); }'
-            + '#briefspec-body tr[data-fold="1"] .bs-std-dot { background:#fff; border-color:#adb5bd; }';
+            // 🎨 [2026-12-01 사용자 요청 "녹색·파란색 중 한 색으로, UI 컨셉에 맞게"] 표준·보탬 항목 = **테마색 한 가지**(`--ui-accent`,
+            //    링크·정렬 표시와 같은 변수 — 팔레트를 바꾸면 같이 바뀐다), 프로젝트가 만든 줄 = 회색. 숨김 = 빈 원.
+            + ' border-radius:50%; background:var(--ui-accent, #00707d); border:1px solid var(--ui-accent, #00707d); box-sizing:border-box; cursor:pointer; transition:box-shadow .12s; }'
+            + '#briefspec-body .bs-std-dot:hover { box-shadow:0 0 0 3px var(--ui-accent-line, #a3d9e0); }'
+            + '#briefspec-body .bs-std-dot.bs-own-dot { background:#adb5bd; border-color:#adb5bd; }'
+            + '#briefspec-body .bs-std-dot.bs-own-dot:hover { box-shadow:0 0 0 3px #e9ecef; }'
+            + '#briefspec-body tr[data-fold="1"] .bs-std-dot { background:#fff; border-color:var(--ui-accent, #00707d); }'
+            + '#briefspec-body tr[data-fold="1"] .bs-std-dot.bs-own-dot { border-color:#adb5bd; }';
         document.head.appendChild(css);
 
         window._bsPaintStdDots = function () {
