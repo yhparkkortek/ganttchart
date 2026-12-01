@@ -566,7 +566,7 @@
         // 📋 [2026-12-01 사용자 요청 "3. ELECTRIC · OPTICAL SPEC 으로 고객사양을 전부"] all — 고객사양 표의 **모든 줄**(값 있는 줄)
         modelSpec: {
             all: true,
-            groups: ['Power estimation', 'ESD / Safety', 'OSD Default'],
+            groups: ['Power rating', 'Power estimation', 'ESD / Safety', 'OSD Default'],
             items: ['Input voltage', 'Certification', 'ESD (Air)', 'ESD (Contact)', 'Leakage Current', 'Hi-Pot Test',
                     'Color coordinate(x/y)', 'Color Temperature(K)', 'Brightness(Centre. Min)', 'Color Gamut', 'Contrast Ratio',
                     'Uniformity(%)', 'Viewing Angle (typ.)', 'OSD Brightness', 'OSD Contrast', 'OSD Color Temp', 'OSD R/G/B Setting']

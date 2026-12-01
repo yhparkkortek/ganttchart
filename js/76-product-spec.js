@@ -36,7 +36,7 @@
         gamut: 'spec:Color Gamut|Color Gamut(NTSC)|Color Gamut(%/NTSC)',
         uni: 'spec:Uniformity(%)|Uniformity',
         fw: 'spec:F/W Version|FW Version|Firmware|펌웨어',
-        power: 'spec:Power|Input voltage|입력 전압|Power estimation'
+        power: 'spec:Power|Input voltage|입력 전압|Power rating(Max)|Power estimation'
     };
     // 📎 [2026-11-30 사용자 요청] 표에 Attachment 열을 끼울 자리(데이터) — 모델명세서 F/W·EDID 표와 같은 칸({ attach: 키 },
     //    js/67 `_attCellHtml`, NAS 저장·✕ 삭제). `at` = 끼울 열 번호(0부터). Parts 는 Firmware version 바로 오른쪽.
@@ -1257,7 +1257,7 @@
         // 'Consumption' — Customer SPEC 소비전력(첫 줄 = LCD Monitor, 디스플레이만)의 숫자만 원본 문장 모양으로
         pwrCons: function (ctx) {
             //   ⚠️ Customer SPEC 은 이 항목을 하위 줄로 나눠 적고(LCD Monitor·Light·Total·Touch) 라벨은 **하위 이름**이다(js/66)
-            var s = _specVal(ctx, ['LCD Monitor', 'Power estimation (Max. W)', 'Power estimation', 'Power Consumption']);
+            var s = _specVal(ctx, ['LCD Monitor', 'Power rating(Max)', 'Power estimation (Max. W)', 'Power estimation', 'Power Consumption']);
             var m = s && String(s.v).match(/([\d.]+)\s*\[?\s*W/i);
             if (!m) return { v: '', src: s ? 'Customer SPEC ▸ ' + s.label : '' };
             return { v: window.PS_TEXT.pwrCons.replace('{w}', m[1]), src: 'Customer SPEC ▸ ' + s.label };

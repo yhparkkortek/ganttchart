@@ -917,7 +917,7 @@
                     // 📌 Power estimation 묶음은 **항상 맨 아래**다(사용자 요청) — 새 행은 그 위에 끼운다.
                     tailFrom: function (rows) {
                         for (var i = 0; i < rows.length; i++) {
-                            if (/power\s*estimation/i.test(String(rows[i] && rows[i].type || ''))) return i;
+                            if (/power\s*(estimation|rating)/i.test(String(rows[i] && rows[i].type || ''))) return i;   // 2026-12-01 이름이 Power rating(Max) 로
                         }
                         return rows.length;
                     },

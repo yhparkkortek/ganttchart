@@ -334,7 +334,7 @@
         { sub: 'Datum point', same: '(기본 배치에서 뺌 — Brightness 줄 비고에)' },
         { sub: 'Touch Technology', same: 'Touch or Glass' },
         { sub: 'Cover Glass Type', same: 'Thickness of Glass' },
-        { sub: 'Touch Current', same: 'Power estimation ▸ Touch' },
+        { sub: 'Touch Current', same: 'Power rating(Max) ▸ Touch' },
         { sub: 'TSP/Glass', same: 'Touch Sensor' }
     ];
 
@@ -380,7 +380,8 @@
         { g: 'Certification', items: ['Certification', 'ESD (Air)', 'ESD (Contact)', 'Leakage Current', 'Hi-Pot Test'] },
         { g: 'Environment', items: ['Storage temperature', 'Operating temperature'] },
         'Input voltage',
-        { g: 'Power estimation (Max. W)', items: ['LCD Monitor', 'Light', 'Total', 'Touch'] }
+        // ⚡ [2026-12-01 사용자 요청] 'Power estimation (Max. W)' → 'Power rating(Max)' — 값은 전압·전류, 소비전력은 계산(`BS_POWER_CALC`)
+        { g: 'Power rating(Max)', items: ['LCD Monitor', 'Light', 'Total', 'Touch'] }
     ];
     /** 기본 배치를 [{type, sub}] 줄 목록으로 펼친다 — 묶음 이름과 첫 줄 이름이 같으면(Panel·Certification) 그 줄의 ITEM 은 빈다 */
     window._bsLayoutRows = function () {
@@ -639,6 +640,52 @@
         };
     })();
 
+    // ⚡ [2026-12-01 사용자 요청 "Power rating(Max) 로 바꾸고, 전압·전류를 적으면 소비전력은 계산해서"] 묶음 아래 줄
+    //    (LCD Monitor·Light·Total·Touch)의 값 칸에 전압과 전류가 **둘 다** 있으면 끝에 ` = <W>W` 를 붙인다(V × A, mA 도 읽음).
+    //    · 사람이 적은 글은 그대로 두고 꼬리만 단다 — 다시 고치면 옛 꼬리를 떼고 새로 계산한다(멱등).
+    //    · 전압이나 전류가 하나라도 없으면 아무것도 안 한다(예전처럼 '51W' 만 적은 줄은 그대로).
+    //    · 꼬리 모양이 'NNW' 라 PRODUCT SPEC 소비전력(js/76 `pwrCons`, 'NNW' 를 찾는다)도 그대로 읽는다.
+    window.BS_POWER_CALC = window.BS_POWER_CALC || {
+        groups: ['Power rating(Max)', 'Power estimation (Max. W)'],   // 묶음 이름(옛 이름도)
+        items: ['LCD Monitor', 'Light', 'Total', 'Touch']
+    };
+    (function () {
+        var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
+        var TAIL = /\s*=\s*[\d.]+\s*W\s*$/i;
+        /** '24V / 2.0A' → { text: '24V / 2.0A = 48W', w: 48 } · 전압·전류가 다 없으면 null */
+        window._bsPowerCalc = function (text) {
+            var base = String(text == null ? '' : text).replace(TAIL, '');
+            var v = base.match(/(\d+(?:\.\d+)?)\s*V(?![A-Za-z])/i);
+            var a = base.match(/(\d+(?:\.\d+)?)\s*(mA|A)(?![A-Za-z])/i);
+            if (!v || !a) return null;
+            var amp = parseFloat(a[1]) / (/^m/i.test(a[2]) ? 1000 : 1);
+            var w = Math.round(parseFloat(v[1]) * amp * 100) / 100;
+            if (!(w > 0)) return null;
+            return { text: base.replace(/\s+$/, '') + ' = ' + w + 'W', w: w };
+        };
+        // 이 줄이 Power rating 묶음 아래 줄인가 — TYPE 이 비면 바로 위의 묶음 이름을 이어받는다
+        function inPowerGroup(tr) {
+            var C = window.BS_POWER_CALC, sub = tr.querySelector('input[data-field="sub"]');
+            if (!sub || C.items.map(norm).indexOf(norm(sub.value)) < 0) return false;
+            for (var r = tr; r; r = r.previousElementSibling) {
+                var t = r.querySelector('input[data-field="type"]');
+                var tv = t ? String(t.value || '').trim() : '';
+                if (tv) return C.groups.map(norm).indexOf(norm(tv)) >= 0;
+            }
+            return false;
+        }
+        document.addEventListener('change', function (e) {
+            var inp = e.target;
+            if (!inp || !inp.matches || !inp.matches('#briefspec-body input[data-field="modelA"]')) return;
+            var tr = inp.closest('tr');
+            if (!tr || !inPowerGroup(tr)) return;
+            var r = window._bsPowerCalc(inp.value);
+            if (!r || r.text === inp.value) return;
+            inp.value = r.text;
+            if (window._markNonGanttDirty) window._markNonGanttDirty();
+        });
+    })();
+
     // 🟢 [2026-12-01 사용자 요청 "표준 항목 체크해서 녹색점 클릭할 수 있도록"] 표준 항목(참조 엑셀 `Brief SPEC` 시트
     //    28항목) 줄의 TYPE 칸 왼쪽에 녹색점을 단다 — 보탬 항목·프로젝트가 만든 줄엔 없다.
     //    점을 누르면 '접으면 숨김' 이 켜지고 꺼진다(`_bsToggleFold`). 숨김이면 점이 회색 테두리로 바뀐다.
@@ -651,11 +698,11 @@
         'Mounting points', 'LED Lighting', 'AD Board', 'Video input', 'Input voltage', 'Color coordinate(x/y)',
         'Color Temperature(K)', 'Brightness(Centre. Min)', 'Datum point', 'Color Gamut', 'Contrast Ratio',
         'Uniformity(%)', 'Certification', 'Viewing Angle (typ.)',
-        // Power estimation (Max. W) 묶음의 네 줄 — 첫 줄만 TYPE 이 있고 나머지는 TYPE 이 빈 칸이다
-        { type: 'Power estimation (Max. W)', sub: 'LCD Monitor' },
-        { type: 'Power estimation (Max. W)', sub: 'Light' },
-        { type: 'Power estimation (Max. W)', sub: 'Total' },
-        { type: 'Power estimation (Max. W)', sub: 'Touch' }
+        // Power rating(Max) 묶음(옛 이름 Power estimation (Max. W))의 네 줄 — 첫 줄만 TYPE 이 있고 나머지는 TYPE 이 빈 칸이다
+        { type: 'Power rating(Max)', sub: 'LCD Monitor' },
+        { type: 'Power rating(Max)', sub: 'Light' },
+        { type: 'Power rating(Max)', sub: 'Total' },
+        { type: 'Power rating(Max)', sub: 'Touch' }
     ];
     (function () {
         var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
@@ -674,7 +721,7 @@
             var s = stdSets(), t = norm(type), u = norm(sub);
             if (u) {
                 // 묶음 아래 줄: TYPE 이 비었거나 그 묶음 이름일 때만(다른 묶음의 'Touch' 와 섞이지 않게)
-                if (Object.prototype.hasOwnProperty.call(s.sub, u) && (!t || t === s.sub[u])) return true;
+                if (Object.prototype.hasOwnProperty.call(s.sub, u) && (!t || t === s.sub[u] || t === norm('Power estimation (Max. W)'))) return true;
                 return !!s.label[u];
             }
             return !!s.label[t];
