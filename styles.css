@@ -1572,6 +1572,19 @@ tr.bm-selected > td:last-child { border-right:2px solid #ffc107 !important; }
    🔍 '검색' 글자를 접어 자리를 낸다 */
 .concept-header-box h2 { white-space: nowrap; flex-shrink: 0; }
 .concept-header-box .btn-group { margin-left: auto; display: flex; gap: 6px; }
+/* 📐 [2026-12-01 사용자 요청 "내 보고 쓰기 창 열 때 헤더 버튼 깨지는 것"] 헤더 맞춤(js/89) — 헤더가 **실제로 깨질 때만** 붙는다.
+   1단계 hfit-1: 아이콘 있는 단추는 글자를 접고(말풍선으로) 단추는 줄어들지 않는다(줄면 글자가 세로로 깨졌다).
+   2단계 hfit-2: 그래도 넘치면 헤더를 두 줄로. 단추 인라인 여백(6px 12px)·날짜 칸 최소폭(150px)을 줄이려고 !important */
+.concept-header-box.hfit-1 .hfit-lab,
+.concept-header-box.hfit-1 .hdr-find-lab { display: none; }
+.concept-header-box.hfit-1 .mbtn-ico { margin-right: 0; }
+.concept-header-box.hfit-1 button:has(> .hfit-lab) { padding-left: 9px !important; padding-right: 9px !important; }
+.concept-header-box.hfit-1 > *,
+.concept-header-box.hfit-1 > .btn-group > * { flex-shrink: 0; white-space: nowrap; }
+.concept-header-box.hfit-1 > .btn-group > span[style*="min-width"] { min-width: 0 !important; }
+.concept-header-box.hfit-1 > .btn-group { flex-wrap: nowrap; }
+.concept-header-box.hfit-1 button:has(> .hfit-lab) { margin-left: 2px !important; }
+.concept-header-box.hfit-2 { flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
 /* 🎨 [2026-11-30] 페이지 제목 아이콘 = Tabler 선 아이콘(js/23 _pageTitleHtml) — 글자보다 조금 크게, 글자 색을 따라간다 */
 .page-title-ico { font-size: 1.15em; line-height: 1; vertical-align: -0.12em; margin-right: 1px; }
 /* ========================================= */
