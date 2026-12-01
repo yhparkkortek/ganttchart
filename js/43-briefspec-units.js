@@ -194,7 +194,16 @@
                 window.bsSyncAlias(_switching);
                 window._bsEnsureExtraItems();
                 // ⚡ [2026-12-01 사용자 요청 "열 때 기존 값도 계산"] 전원 묶음의 전압·전류 → W, Total 합 — 그리기 전에 데이터에서
-                if (window._bsPowerFillRows) { try { window._bsPowerFillRows(_td().briefSpec); } catch (e) { /* 계산 실패가 열기를 막지 않게 */ } }
+                //    💾 [같은 날 2차 사용자 요청 "열 때 계산하면 저장 표시도"] 바꾼 칸이 있으면 저장 표시 — 지금 그리고 한 박자 뒤에 한 번 더
+                //    (시트 전환은 그리기 뒤에 저장 표시를 되돌려 놓는 길이 있다). 바꾼 게 없으면 아무 표시도 안 한다.
+                if (window._bsPowerFillRows) {
+                    try {
+                        if (window._bsPowerFillRows(_td().briefSpec) > 0 && window._markNonGanttDirty) {
+                            window._markNonGanttDirty();
+                            setTimeout(function () { if (window._markNonGanttDirty) window._markNonGanttDirty(); }, 0);
+                        }
+                    } catch (e) { /* 계산 실패가 열기를 막지 않게 */ }
+                }
             },
             function () { window.bsRenderUnitBar(); });
     };
@@ -700,7 +709,7 @@
         };
         /**
          * 데이터(행 배열)에서 같은 계산을 한다 — 프로젝트를 열 때·모델을 바꿀 때(populateTabData 앞). 반환: 바꾼 칸 수.
-         * ⚠️ 저장 표시는 하지 않는다 — 여는 것만으로 파일을 다시 쓰면 다른 PC 의 저장을 덮을 수 있다. 사람이 무엇이든 고쳐 저장할 때 같이 간다.
+         * 저장 표시는 부르는 쪽(populateTabData 앞)이 바꾼 수를 보고 한다(사용자 결정 — 계산하면 저장 표시).
          */
         window._bsPowerFillRows = function (rows) {
             if (!Array.isArray(rows)) return 0;
