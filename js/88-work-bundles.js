@@ -379,8 +379,9 @@
             (rows || '<div style="color:#999; font-size:12px; padding:6px 0;">' + esc(T('더 이어진 업무가 없습니다.', 'No more linked tasks.')) + '</div>') +
             '</div>';
     }
-    function flowHtml(b, mem) {
-        // 날짜순 — 업무(메일 핵심·To do) + 내 일일보고(한 일·할 일·막힌 일). 일일보고는 업무 이름+프로젝트가 같은 항목
+    /** 흐름 사건(날짜순) — 업무(메일 핵심·To do) + 일일보고(한 일·할 일·막힌 일). 일일보고는 업무 이름+프로젝트가 같은 항목.
+     *  ⚠️ 화면 흐름 보기와 엑셀 '흐름' 시트가 **같이** 쓴다(두 벌로 두면 화면과 엑셀이 갈라진다). */
+    function flowEvents(mem) {
         var ev = [];
         mem.forEach(function (m) { ev.push({ d: ymdOf(m.t.date || m.t.start), kind: 'task', m: m }); });
         var key = function (p, n) { return String(p || '').replace(/\.json$/i, '').trim() + '\u0001' + String(n || '').trim(); };
@@ -392,6 +393,10 @@
             });
         });
         ev.sort(function (a, b2) { return a.d < b2.d ? -1 : a.d > b2.d ? 1 : (a.kind === 'task' ? -1 : 1); });
+        return ev;
+    }
+    function flowHtml(b, mem) {
+        var ev = flowEvents(mem);
         if (!ev.length) return '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(T('흐름에 보일 것이 없습니다.', 'Nothing to show.')) + '</div>';
         var lastD = '';
         return ev.map(function (e) {
@@ -520,7 +525,10 @@
         _view = v; paint();
         if (v === 'flow' && !_flowDaily) loadFlowDaily().then(function () { if (_view === 'flow') paint(); });
     };
-    window._wbRescan = function () { collectTasks(true); };
+    window._wbRescan = function () {   // 🔄 업무와 일일보고를 다시 — 그동안 쓴 보고가 흐름(화면·엑셀)에 들어온다
+        _flowDaily = null; collectTasks(true);
+        if (_view === 'flow') loadFlowDaily().then(function () { if (_view === 'flow') paint(); });
+    };
     /** 하네스용 — 읽어 둔 것을 버려 다음 열기에서 파일부터 다시 읽게 한다(화면 동작과 무관). */
     window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; _idx = null; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = false; _boardProj = ''; };
     function taskById(id) { return (_tasks || []).filter(function (t) { return t.id === id; })[0]; }
@@ -901,6 +909,9 @@
         if (!sums.length) { toast(T('내보낼 묶음이 없습니다.', 'No bundles to export.'), 'warning'); return false; }
         var keys = []; sums.forEach(function (s) { (s.b.jira || []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
         if (keys.length) { try { await jiraLoad(keys); } catch (e) { /* 번호만 적는다 */ } }
+        // 📔 흐름 시트용 일일보고(화면 흐름 보기와 같은 것 — 보는 사람 것, 최근 P.flowMonths 달). 이미 읽었으면 그대로.
+        var flowNote = '';
+        if (!_flowDaily) { try { await loadFlowDaily(); } catch (e) { flowNote = e.message; } }
         var order = function (ms) { var i = P.stages.indexOf(ms); return i < 0 ? 99 : i; };
         sums.sort(function (a, c) { return order(a.ms) - order(c.ms) || String(a.b.title || '').localeCompare(String(c.b.title || '')); });
         var en = window._currentLang === 'en';
@@ -951,15 +962,43 @@
             var ws2 = XLSX.utils.aoa_to_sheet(a2);
             ws2['!cols'] = [22, 9, 11, 14, 6, 20, 26, 10, 40, 30, 24, 8, 14].map(function (w) { return { wch: w }; });
             styleSheet(ws2, a2, h2.length, z2, [0, 6, 8, 9, 10], [1, 2, 4, 11], [0, 6], {});
+            // ③ 흐름 — 묶음마다 날짜순: 메일 업무 + 그 업무에 적은 일일보고(한 일·할 일·막힌 일). 화면 흐름 보기와 같은 flowEvents
+            var whoName = _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : T('나', 'me');
+            var h3 = en ? ['Bundle', 'Date', 'Source', 'Project', 'Task', 'Done / Summary', 'To do', 'Blocked', 'Status']
+                        : ['묶음', '날짜', '출처', '프로젝트', '업무', '한 일 · 핵심내용', '할 일 · To do', '막힌 일', '현황'];
+            var a3 = [h3], z3 = [false], bold3 = {}, nDaily = 0;
+            sums.forEach(function (s, i) {
+                flowEvents(s.mem).forEach(function (e) {
+                    if (e.kind === 'task') {
+                        var t = e.m.t;
+                        a3.push([s.b.title || '', e.d || '', (en ? 'Mail' : '메일') + (t.kind ? ' · ' + t.kind : ''), t.p, t.n, t.core || '', t.todo || '', t.issue || '', stLabel(t.status || '')]);
+                    } else {
+                        var it = e.it; nDaily++;
+                        a3.push([s.b.title || '', e.d || '', (en ? 'Daily report · ' : '일일보고 · ') + whoName, String(it.project || '').replace(/\.json$/i, ''), it.name || '', it.note || '', it.next || '', it.issue || '', '']);
+                        bold3[a3.length - 1] = 1;
+                    }
+                    z3.push(i % 2 === 1);
+                });
+            });
+            var ws3 = XLSX.utils.aoa_to_sheet(a3);
+            ws3['!cols'] = [22, 11, 16, 20, 26, 44, 32, 26, 8].map(function (w) { return { wch: w }; });
+            var red3 = {};
+            for (var r3 = 1; r3 < a3.length; r3++) { if (a3[r3][7]) red3[r3 + ':7'] = 1; }
+            styleSheet(ws3, a3, h3.length, z3, [0, 4, 5, 6, 7], [1, 8], [0], red3);
+            // 일일보고 줄은 출처 칸을 초록 글자로(화면 흐름 보기의 📔 와 같은 구분)
+            Object.keys(bold3).forEach(function (ri) { var c = ws3[XLSX.utils.encode_cell({ r: +ri, c: 2 })]; if (c && c.s) c.s.font = { bold: true, color: { rgb: '2F9E44' } }; });
             var wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws1, en ? 'Bundles' : '묶음 요약');
             XLSX.utils.book_append_sheet(wb, ws2, en ? 'Tasks' : '업무');
+            XLSX.utils.book_append_sheet(wb, ws3, en ? 'Flow' : '흐름');
             var who = _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : (myKey() || '');
             var tag = scope === 'one' ? (sums[0].b.title || 'bundle') : (_boardProj || (en ? 'all' : '전체'));
             var fn = (en ? 'WorkBundles_' : '업무묶음_') + String(who + '_' + tag).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) + '_' + todayYmd().replace(/-/g, '') + '.xlsx';
             XLSX.writeFile(wb, fn);
-            toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn), 'success');
-            return { file: fn, summary: a1, tasks: a2 };
+            toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn) +
+                (flowNote ? ' ⚠️ ' + T('일일보고를 못 읽어 흐름 시트엔 메일 업무만: ', 'Daily reports unreadable — flow has mail tasks only: ') + flowNote
+                          : T(' (흐름: 일일보고 ' + nDaily + '줄, 최근 ' + P.flowMonths + '달)', ' (flow: ' + nDaily + ' daily lines)')), flowNote ? 'warning' : 'success', flowNote ? 8000 : undefined);
+            return { file: fn, summary: a1, tasks: a2, flow: a3 };
         } catch (e) {
             toast('⚠️ ' + T('엑셀 출력 실패: ', 'Excel export failed: ') + e.message, 'error', 8000);
             return false;
