@@ -9636,6 +9636,10 @@ def doc_docx():
 #    안 채운다 — 137줄 카탈로그는 바꿀 일이 없고, 사진은 엑셀 라이브러리로 못 넣는다).
 _MODEL_SPEC_TEMPLATE_XLSX = os.path.join(BASE_DIR, 'templates', '모델명세서_양식.xlsx')
 # 칸 이름 → 원본 셀 주소(실측, P04-모델명세서_502382_...xlsx). 병합 칸이라 **왼쪽-위 셀**에만 쓴다.
+# 👤 [2026-12-01 사용자 결정] 1. Model Description 의 DRAFTER 는 **PM** 이다 — 양식의 'HW/FW' 소라벨(W105)을
+#    'PM' 으로 고쳐 쓴다. 값(`mdDrafterHwFw` → AB105)은 프런트가 PM(프로젝트담당자) 이름을 보낸다(js/67).
+#    열쇠 이름 `mdDrafterHwFw` 는 옛 프런트와의 계약이라 그대로 둔다.
+_MODEL_SPEC_LABELS = {'W105': 'PM'}
 _MODEL_SPEC_CELLS = {
     'partNumber': 'E19', 'modelName': 'K19', 'docDate': 'O25',
     'apv1Name': 'K31', 'apv1Date': 'W31',       # 작성-1(회로)
@@ -9756,6 +9760,8 @@ def doc_model_spec_xlsx():
             v = fields.get(key)
             if v not in (None, ''):
                 ws[addr] = v
+        for addr, text in _MODEL_SPEC_LABELS.items():
+            ws[addr] = text        # 값만 바꾼다 — 칸 서식(글꼴·테두리·병합)은 openpyxl 이 그대로 둔다
         cert_text = str(fields.get('elecCert') or '').upper()
         for cname, addr in _MODEL_SPEC_CERT_CELLS.items():
             if cname in cert_text:

@@ -64,7 +64,7 @@
                     { key: '프로젝트 코드', from: 'meta.프로젝트코드' },
                     // 👤 [2026-12-01 사용자 결정] 이 칸은 **제품(모델) 담당자 = PM** 이다 — 예전엔 HW 담당자 이름을 넣어
                     //    PM 과 HW 담당자가 섞였다. 저장 열쇠(`key`)는 그대로 두고(적어 둔 값 보존) 보이는 이름·값만 PM 으로.
-                    //    HW 담당자는 모델명세서 `DRAFTER (HW/FW)` 처럼 HW 를 묻는 칸에서만 쓴다.
+                    //    모델명세서 `DRAFTER` 도 같은 날 PM 으로 바꿨다(사용자 결정).
                     { key: '모델 담당자', label: 'PM',  from: 'meta.프로젝트담당자' },
                     { key: '기구 담당자',   from: 'meta.기구담당자' },
                     { key: 'FW 담당자',    from: 'meta.FW담당자' },
@@ -337,7 +337,8 @@
                         { key: 'BUYER NAME',    from: 'meta.고객사' },
                         { key: 'REV. NO',       from: 'revision' },
                         { key: 'REPORTING DATE', from: 'today', date: true },
-                        { key: 'DRAFTER (HW/FW)', from: 'meta.HW담당자' },
+                        // 👤 [2026-12-01 사용자 결정] DRAFTER 도 PM 이다 — 저장 열쇠는 그대로, 보이는 이름·값만 PM.
+                        { key: 'DRAFTER (HW/FW)', label: 'DRAFTER (PM)', from: 'meta.프로젝트담당자' },
                         { key: 'DESIGN',        from: 'meta.기구담당자' },
                         { key: 'NOTE', wide: true, hint: '예: KM270EUG-SBEA28, TULIP-D2PU, FCC, CE Class A' }
                     ]
@@ -7728,7 +7729,7 @@
             revEco: val('ECO #'), revIncharge: val('담당'),
             mdModelName: mn, mdRevNo: val('REV. NO', 'revision'),
             mdProductCode: pn, mdReportDate: reportDate,
-            mdBuyer: val('BUYER NAME', 'meta.고객사'), mdDrafterHwFw: val('DRAFTER (HW/FW)', 'meta.HW담당자'),
+            mdBuyer: val('BUYER NAME', 'meta.고객사'), mdDrafterHwFw: val('DRAFTER (HW/FW)', 'meta.프로젝트담당자'),
             mdDesign: val('DESIGN', 'meta.기구담당자'), mdNote: val('NOTE'),
             elecPower: val('elecPower'), elecPowerNote: val('elecPowerNote'), elecCert: val('elecCert'),
             optX: val('White x', 'specX'), optY: val('White y', 'specY'),

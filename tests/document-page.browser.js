@@ -720,6 +720,16 @@
             window._docPick('sample-report'); await sleep(30);
             var posB = document.querySelector('#doc-page-body input[data-doc-key="부착 위치"]');
             ok('PROTO B Sample Report 는 PROTO B 라벨을 읽는다', posB && posB.value === 'B 자리', posB && posB.value);
+
+            // 👤 [2026-12-01] 모델명세서 DRAFTER 도 PM — 원본저장(엑셀)으로 보내는 값이 PM 이름인가.
+            //    ⚠️ 맨 끝에 둔다: 리비전 문서를 읽으면 공용 `_docState.revision` 기준으로 그 문서 통이 생겨
+            //       중간(H 리비전 검사 앞)에서 부르면 VS 검사가 흔들렸다(실측).
+            LOG.push(''); LOG.push('── J. 담당자 = PM ──');
+            window._docPick('model-spec'); await sleep(30);
+            eq('모델명세서 DRAFTER = PM', (window._docModelSpecFields('model-spec') || {}).mdDrafterHwFw, '총괄자');
+            var dIn = document.querySelector('#doc-page-body input[data-doc-key="DRAFTER (HW/FW)"]');
+            var dLab = dIn && dIn.closest('td') && dIn.closest('td').previousElementSibling;
+            eq('모델명세서 DRAFTER 칸 이름', dLab ? dLab.textContent.trim() : '(칸 없음)', 'DRAFTER (PM)');
         } catch (e) {
             ok('예외 없이 끝남', false, String(e && e.stack || e));
         } finally {
