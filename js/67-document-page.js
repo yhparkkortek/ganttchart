@@ -334,12 +334,14 @@
                     fields: [
                         { key: 'PART NUMBER',   from: 'meta.제품코드' },
                         { key: 'MODEL NAME',    from: 'meta.모델풀네임' },
-                        { key: 'BUYER NAME',    from: 'meta.고객사' },
+                        // 🔽 [2026-12-01 사용자 요청] 새 프로젝트 등록의 고객사 드롭다운(`customer-options` datalist)과 같은 목록
+                        { key: 'BUYER NAME',    from: 'meta.고객사', list: 'customer-options' },
                         { key: 'REV. NO',       from: 'revision' },
                         { key: 'REPORTING DATE', from: 'today', date: true },
-                        // 👤 [2026-12-01 사용자 결정] DRAFTER 도 PM 이다 — 저장 열쇠는 그대로, 보이는 이름·값만 PM.
-                        { key: 'DRAFTER (HW/FW)', label: 'DRAFTER (PM)', from: 'meta.프로젝트담당자' },
-                        { key: 'DESIGN',        from: 'meta.기구담당자' },
+                        // 👤 [2026-12-01 사용자 요청] DRAFTER (PM/FW/ME) = Summary 의 PM/FW/기구 담당자 순서로 '/'.
+                        //    저장 열쇠는 그대로(옛 값 유지). DESIGN(기구) 칸은 여기에 들어가서 화면에서 뺐다(표 줄이기) —
+                        //    엑셀 원본 양식의 DESIGN 칸은 여전히 기구 담당자 자동값으로 채운다(`mdDesign`).
+                        { key: 'DRAFTER (HW/FW)', label: 'DRAFTER (PM/FW/ME)', from: 'members:프로젝트담당자/FW담당자/기구담당자' },
                         { key: 'NOTE', wide: true, hint: '예: KM270EUG-SBEA28, TULIP-D2PU, FCC, CE Class A' }
                     ]
                 },
@@ -347,7 +349,8 @@
                     // ✍️ [2026-12-01 사용자 요청] 성명을 적으면 서명이 따라온다 — 그룹웨어 결재선에서 모은 서명 사전(`{ sign: 칸 }`)
                     title: '승인', kind: 'table', signs: true,
                     columns: ['구분', '성명', '서명', '일자'],
-                    colWidths: ['110px', '', '120px', '150px'],
+                    // 📐 [2026-12-01 사용자 요청] 성명 칸이 너무 넓다 — 성명·서명 같은 폭
+                    colWidths: ['110px', '', '', '150px'],
                     rows: [
                         // 👤 [2026-12-01 사용자 결정] 작성자(작성-1)는 PM — 이름은 Summary 의 프로젝트 담당자(고치면 고친 값이 이긴다).
                         // 📅 [2026-12-01 사용자 요청] 일자 = 오늘(작성-1·작성-2·승인) — 검토 줄은 이름처럼 비워 둔다.
@@ -652,13 +655,13 @@
             }).filter(Boolean).join('  ');
             return { v: lv, src: _t('🔖 라벨사양서 ▸ ' + ls.round + ' · ' + ls.rev, 'Label spec ▸ ' + ls.round + ' · ' + ls.rev) };
         }
-        // 📘 [2026-11-19] perRevision 서식의 "REV. NO" — 지금 보고 있는 리비전(R1→00, R2→01…).
-        //    label-spec 과 같은 R1/R2/R3 통을 그대로 쓰므로 번호만 0-인덱스로 바꿔 보여준다.
+        // 📘 [2026-11-19] perRevision 서식의 "REV. NO" — 지금 보고 있는 리비전.
+        //    🔁 [2026-12-01 사용자 요청 "REV NO 는 문서내 통일"] 예전엔 R1→00 으로 바꿔 보였는데 헤더·REVISION HISTORY 는
+        //    R1·R2 라 한 문서 안에서 말이 둘이었다 → 그대로 R1·R2.
         if (from === 'revision') {
             var revId0 = (window._docState && window._docState.formId) || '';
             var revNow0 = (revId0 && window._docActiveRevision) ? window._docActiveRevision(revId0) : null;
-            var revNum0 = Math.max(0, (parseInt(String(revNow0 || 'R1').slice(1), 10) || 1) - 1);
-            return { v: (revNum0 < 10 ? '0' : '') + revNum0, src: _t('지금 보는 리비전', 'current revision') };
+            return { v: String(revNow0 || 'R1'), src: _t('지금 보는 리비전', 'current revision') };
         }
         // 🔌 [2026-11-24] 다른 파일이 붙이는 자동값 — `'<훅>:<칸>'` (js/76 PRODUCT SPEC 의 'ps:…').
         //    서식마다 출처가 수십 가지라 여기 늘어놓지 않고 그 서식 파일이 데이터(`PS_AUTO`)로 들고 있다.
@@ -720,6 +723,14 @@
                     + _t(' (x/y 로 못 쪼갰습니다 — "0.305 / 0.335" 꼴로 적어 주세요)', ' (cannot split)') };
             }
             return { v: v, src: 'Customer SPEC ▸ ' + row.label };
+        }
+        // 👥 [2026-12-01 사용자 요청] 여러 담당자를 '/' 로 — `members:프로젝트담당자/FW담당자/기구담당자`
+        //    (모델명세서 DRAFTER (PM/FW/ME) = 박용훈/최종석/서경인). 빈 사람은 빼고, 다 비면 빈 값.
+        if (from.indexOf('members:') === 0) {
+            var mk = from.slice(8).split('/');
+            var mv = mk.map(function (k) { return String((ctx.meta && ctx.meta[k]) || '').trim(); }).filter(Boolean).join('/');
+            return { v: mv, src: mv ? _t('Summary ▸ 프로젝트 멤버 (PM/FW/기구)', 'Summary ▸ members')
+                                    : _t('앱에 값 없음 — Summary ▸ 프로젝트 멤버', 'empty — Summary members') };
         }
         var cur = ctx, parts = from.split('.');
         for (var i = 0; i < parts.length; i++) { if (cur == null) break; cur = cur[parts[i]]; }
@@ -7282,6 +7293,11 @@
                               : f.range ? _rangeCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0)
                                         : _inputCell(form.id, f.key, fv, own, a.src, f.hint, wide ? (cols * 2 - 1) : 0, !!f.date);
                     if (f.reqLink) cellH = cellH.replace(/<\/td>$/, _reqLinkHtml() + '</td>');
+                    // 🔽 고르기 목록(datalist) — 목록에서 고르거나 그대로 적는다(새 프로젝트 등록 고객사 칸과 같은 방식)
+                    if (f.list && !f.options) {
+                        cellH = cellH.replace('data-doc-key="', 'list="' + _esc(f.list) + '" autocomplete="off" data-doc-key="');
+                        if (f.list === 'customer-options' && window.refreshCustomerDatalist) { try { window.refreshCustomerDatalist(); } catch (e) { /* 무시 */ } }
+                    }
                     h += '<td class="doc-lab">' + _esc(f.label || f.key) + '</td>' + cellH;
                     if (wide || (i % cols) === cols - 1 || i === s.fields.length - 1) h += '</tr>';
                 }
@@ -8371,7 +8387,7 @@
             }),
             mdModelName: mn, mdRevNo: val('REV. NO', 'revision'),
             mdProductCode: pn, mdReportDate: reportDate,
-            mdBuyer: val('BUYER NAME', 'meta.고객사'), mdDrafterHwFw: val('DRAFTER (HW/FW)', 'meta.프로젝트담당자'),
+            mdBuyer: val('BUYER NAME', 'meta.고객사'), mdDrafterHwFw: val('DRAFTER (HW/FW)', 'members:프로젝트담당자/FW담당자/기구담당자'),
             mdDesign: val('DESIGN', 'meta.기구담당자'), mdNote: val('NOTE'),
             elecPower: val('elecPower'), elecPowerNote: val('elecPowerNote'), elecCert: val('elecCert'),
             optX: val('White x', 'specX'), optY: val('White y', 'specY'),

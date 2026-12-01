@@ -179,6 +179,23 @@ f.onload = async function () {
     var a1 = body.querySelector('input[data-doc-key="apv1|성명"]');
     chk(!!body.querySelector('[data-sign-of="apv1|성명"] img') && !!W._docSignImages('model-spec').apv1,
         '⑩ 자동값 이름(' + (a1 && a1.value) + ')에도 서명');
+    // ⑬ 1. Model Description — REV. NO = 헤더와 같은 R 번호 · BUYER 고르기 목록 · DRAFTER (PM/FW/ME) · DESIGN 칸 없음 · 성명=서명 폭
+    W.projectMeta['FW담당자'] = '최종석'; W.projectMeta['기구담당자'] = '서경인';
+    W._docRender(); await sleep(300);
+    body = D.getElementById('doc-page-body');
+    var rv = body.querySelector('input[data-doc-key="REV. NO"]');
+    chk(!!rv && rv.value === W._docActiveRevision('model-spec') && /^R\d+$/.test(rv.value), '⑬ REV. NO = ' + (rv && rv.value) + ' (헤더 리비전과 같은 말)');
+    var by = body.querySelector('input[data-doc-key="BUYER NAME"]');
+    chk(!!by && by.getAttribute('list') === 'customer-options' && !!D.getElementById('customer-options'), '⑬ BUYER NAME = 새 프로젝트 등록과 같은 고객사 목록');
+    var dr = body.querySelector('input[data-doc-key="DRAFTER (HW/FW)"]');
+    var drLab = dr && dr.closest('td').previousElementSibling;
+    chk(!!dr && dr.value === '이영희/최종석/서경인' && /DRAFTER \(PM\/FW\/ME\)/.test(drLab.textContent), '⑬ DRAFTER (PM/FW/ME) = ' + (dr && dr.value));
+    chk(!body.querySelector('input[data-doc-key="DESIGN"]') && W._docModelSpecFields('model-spec').mdDesign === '서경인'
+        && W._docModelSpecFields('model-spec').mdDrafterHwFw === '이영희/최종석/서경인' && W._docModelSpecFields('model-spec').mdRevNo === rv.value,
+        '⑬ 화면 DESIGN 칸 없음 · 엑셀엔 DESIGN=기구, DRAFTER·REV 같은 값');
+    var nmTd = body.querySelector('input[data-doc-key="apv1|성명"]').closest('td'), sgTd = body.querySelector('[data-sign-of="apv1|성명"]');
+    chk(Math.abs(nmTd.getBoundingClientRect().width - sgTd.getBoundingClientRect().width) <= 1,
+        '⑬ 승인란 성명·서명 같은 폭 (' + Math.round(nmTd.getBoundingClientRect().width) + '/' + Math.round(sgTd.getBoundingClientRect().width) + 'px)');
     // ⑪ 동명이인 자동완성 — 치면 목록, ↓·Enter 로 고르면 부서까지 들어가 그 사람 서명
     var ac = function () { return D.getElementById('doc-sign-ac'); };
     var acOpen = function () { return !!ac() && ac().style.display === 'block'; };

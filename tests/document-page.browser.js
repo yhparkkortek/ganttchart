@@ -737,7 +737,7 @@
             eq('모델명세서 DRAFTER = PM', (window._docModelSpecFields('model-spec') || {}).mdDrafterHwFw, '총괄자');
             var dIn = document.querySelector('#doc-page-body input[data-doc-key="DRAFTER (HW/FW)"]');
             var dLab = dIn && dIn.closest('td') && dIn.closest('td').previousElementSibling;
-            eq('모델명세서 DRAFTER 칸 이름', dLab ? dLab.textContent.trim() : '(칸 없음)', 'DRAFTER (PM)');
+            eq('모델명세서 DRAFTER 칸 이름', dLab ? dLab.textContent.trim() : '(칸 없음)', 'DRAFTER (PM/FW/ME)');
             // 승인란 작성-1 도 PM — 칸 이름·화면 값·엑셀로 보내는 값
             var aIn = document.querySelector('#doc-page-body input[data-doc-key="apv1|성명"]');
             var aTr = aIn && aIn.closest('tr');
