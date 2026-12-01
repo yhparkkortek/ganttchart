@@ -7492,7 +7492,19 @@
                    + '<tr><th style="width:46px;">NO</th><th style="width:17%;">TYPE</th><th style="width:21%;">ITEM</th><th>SPECIFICATION</th><th style="width:22%;">NOTE</th></tr>';
                 if (!ctx.spec.length) h += '<tr><td colspan="5" style="color:#b1432f;">'
                     + _esc(_t('Customer SPEC 이 비어 있습니다 — Customer SPEC 탭에서 입력해 주세요.', 'Customer SPEC is empty.')) + '</td></tr>';
+                // 🗂 [2026-12-01 사용자 요청 "모델명세서도 구역 제목 줄로"] 고객 사양 표와 같은 구역 제목 줄(js/43 `BS_SECTIONS`, 같은 살구색).
+                //    구역은 **고객사양 전체 순서**로 정한다(접혀서 시작 줄이 빠져도 그 구역 줄이 남아 있으면 제목이 나온다). 화면 전용.
+                var _secNorm = function (x) { return String(x || '').replace(/\s+/g, '').toUpperCase(); };
+                var _secStart = {}, _secOf = {}, _secCur = '', _secLast = '';
+                (window.BS_SECTIONS || []).forEach(function (x) { _secStart[_secNorm(x.start)] = x.title; });
+                (ctx.spec || []).forEach(function (x) { var t = _secStart[_secNorm(x.label)]; if (t) _secCur = t; _secOf[x.idx] = _secCur; });
                 sg.forEach(function (r, i) {
+                    var _sec = _secOf[r.idx] || '';
+                    if (_sec && _sec !== _secLast) {
+                        h += '<tr class="doc-spec-sec"><td colspan="5" style="background:#fff8e6; color:#7a5210; font-weight:bold; padding:5px 10px; text-align:left;">['
+                           + _esc(_sec) + ']</td></tr>';
+                    }
+                    _secLast = _sec;
                     var dim = (r.fold || r.empty) && sg.expanded;
                     h += '<tr data-spec-idx="' + r.idx + '"' + (r.fold ? ' data-fold="1"' : '') + (dim ? ' style="opacity:.5;"' : '')
                        + '>'
