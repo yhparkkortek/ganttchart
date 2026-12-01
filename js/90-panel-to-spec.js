@@ -31,7 +31,7 @@
 
     // 📋 짝(데이터) — spec: Customer SPEC 항목(ITEM=sub, 없으면 TYPE) 이름 후보, panel: 라이브러리 칸 · fn: 값 만들기
     window.PANEL_TO_SPEC = window.PANEL_TO_SPEC || [
-        { spec: ['Panel'], fn: 'partName' },
+        { spec: ['Panel'], fn: 'panelName' },
         { spec: ['Native Resolution'], panel: 'Dot Resolution' },
         { spec: ['Viewing Angle (typ.)', 'Viewing Angle'], panel: 'Viewing Angle (L/R/U/D)' },
         { spec: ['Contrast Ratio'], panel: 'Transmissive Contrast Ratio' },
@@ -41,7 +41,6 @@
         // 📐 Screen 묶음(js/43 보탬 항목)
         { spec: ['Display Area'], panel: 'Active Area (HxV)' },
         { spec: ['Display Colors'], panel: 'Display Color' },
-        { spec: ['Number of Pixel'], panel: 'Dot Resolution' },
         { spec: ['Pixel Arrangement'], panel: 'Pixel Configuration' },
         { spec: ['Pixel Pitch'], panel: 'Dot Pitch (HxV)' },
         { spec: ['Display Mode'], panel: 'Display Mode' },
@@ -70,7 +69,7 @@
         { spec: ['Converter', 'LED Driver', 'BLU Driver'], fn: 'partName' }
     ];
     // 👆 [2026-12-01 사용자 요청 "TOUCH CTRL 선정하면 고객사양에도"] 터치 컨트롤러 — Touch Spec 묶음(js/43 보탬 항목).
-    //    짝은 PRODUCT SPEC 터치 장(js/76 `tperf`·`tpwr`)과 같다. ⚠️ 안 넣는 것: Touch Technology·Cover Glass·AIR GAP
+    //    짝은 PRODUCT SPEC 터치 장(js/76 `tperf`·`tpwr`)과 같다. ⚠️ 안 넣는 것: Touch or Glass·Thickness of Glass·AIR GAP
     //    (센서·유리 값) · 동작/보관 온도(컨트롤러 온도 ≠ 완제품 Environment — 그 칸은 패널 값).
     window.TOUCH_TO_SPEC = window.TOUCH_TO_SPEC || [
         { spec: ['Touch Controller'], fn: 'partName' },
@@ -97,10 +96,11 @@
         TEMP: 'Tempered', CHEM: 'Chemically strengthened', SEMI: 'Semi-tempered', NON: 'Non-strengthened'
     };
     window.TSPGLASS_TO_SPEC = window.TSPGLASS_TO_SPEC || [
-        { spec: ['TSP/Glass'], fn: 'partName' },
-        { spec: ['Touch Technology'], panel: 'Touch Type' },
-        { spec: ['Cover Glass Type'], fn: 'glassType', only: 'glass' },
-        { spec: ['Thickness of Glass'], panel: 'Thickness (Tolerance)', only: 'glass' },
+        // 🧹 [2026-12-01 "중복 spec 항목 삭제 — 표준 항목으로"] 이름은 프로젝트가 쓰던 'Touch Sensor' 줄, 종류는 표준 'Touch or Glass',
+        //    강화 종류는 표준 'Thickness of Glass' 에 두께와 함께(실제 값 모양 '3mm Chem-strengthened')
+        { spec: ['Touch Sensor', 'TSP/Glass'], fn: 'partName' },
+        { spec: ['Touch or Glass'], fn: 'touchOrGlass' },
+        { spec: ['Thickness of Glass'], fn: 'glassThk', only: 'glass' },
         { spec: ['Glass Surface Hardness'], panel: 'Surface Hardness' },
         { spec: ['Transmittance'], panel: 'Transmittance' },
         { spec: ['Haze'], panel: 'Haze' }
@@ -158,6 +158,25 @@
             if (m) { var w = (window.GLASS_TYPE_WORDS || {})[m[1].toUpperCase()]; if (w) return w; }
         }
         return '';
+    };
+    // 표준 'Touch or Glass' — TSP 면 Touch Type(없으면 'With touch'), 유리면 'Glass'(실제 값: 'PCT'·'With touch'·'Glass')
+    FN.touchOrGlass = function (rec, mat) {
+        var k = _tgKind(rec, mat);
+        if (k === 'tsp') return String((rec.specs && rec.specs['Touch Type']) || '').trim().replace(/^-$/, '') || 'With touch';
+        if (k === 'glass') return 'Glass';
+        return '';
+    };
+    // 표준 'Thickness of Glass' — 두께 + 강화 종류(둘 중 있는 것만)
+    FN.glassThk = function (rec, mat) {
+        var t = String((rec.specs && rec.specs['Thickness (Tolerance)']) || '').trim();
+        if (_isNone(t)) t = '';
+        return [t, FN.glassType(rec, mat)].filter(Boolean).join(' ');
+    };
+    // 표준 'Panel' — 실제 값 모양 '[BOE] MV315QHM-N41' (제조사를 아는 때만 대괄호)
+    FN.panelName = function (rec, mat) {
+        var n = FN.partName(rec, mat), b = String((rec.specs && rec.specs['Panel Brand']) || '').trim();
+        if (!n || _isNone(b) || n.indexOf('[') === 0) return n;
+        return '[' + b + '] ' + n;
     };
     var _valueOf = function (map, rec, mat) {
         if (map.only && _tgKind(rec, mat) !== map.only) return '';

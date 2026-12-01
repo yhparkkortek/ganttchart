@@ -289,7 +289,6 @@
         //    (Touch 쪽은 'Touch …'). 값이 빈 줄은 접으면 숨으니(우클릭 숨김도 있다) 평소 화면은 그대로 간단하다.
         { type: 'Screen', sub: 'Display Area', before: ['Radius'] },
         { type: '', sub: 'Display Colors', before: ['Radius'] },
-        { type: '', sub: 'Number of Pixel', before: ['Radius'] },
         { type: '', sub: 'Pixel Arrangement', before: ['Radius'] },
         { type: '', sub: 'Pixel Pitch', before: ['Radius'] },
         { type: '', sub: 'Display Mode', before: ['Radius'] },
@@ -302,11 +301,11 @@
         { type: '', sub: 'Converter', before: ['AD Board'] },
         { type: 'Environment', sub: 'Storage temperature', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Operating temperature', before: ['Power estimation', 'Power'] },
-        { type: 'Touch Spec', sub: 'Touch Technology', before: ['Power estimation', 'Power'] },
         // 👆 [2026-12-01 사용자 요청 "TOUCH CTRL 선정하면 고객사양에도"] 터치 컨트롤러 이름 — js/90 이 주요자재에서 채운다
-        { type: '', sub: 'Touch Controller', before: ['Power estimation', 'Power'] },
-        // 🖐️ [2026-12-01 사용자 요청 "TSP/GLASS 선정하면 고객사양에도"] 터치센서·커버유리 이름과 유리 표면 값 — js/90 이 채운다
-        { type: '', sub: 'TSP/Glass', before: ['Power estimation', 'Power'] },
+        { type: 'Touch Spec', sub: 'Touch Controller', before: ['Power estimation', 'Power'] },
+        // 🖐️ [2026-12-01 사용자 요청 "TSP/GLASS 선정하면 고객사양에도"] 터치센서·커버유리 이름 — 프로젝트들이 이미 직접 만들어 쓰던
+        //    이름 'Touch Sensor'(실측 2곳, 값 'KTK - 043 - TSP -')를 그대로 쓴다. 유리 표면 값도 js/90 이 채운다
+        { type: '', sub: 'Touch Sensor', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Glass Surface Hardness', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Transmittance', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Haze', before: ['Power estimation', 'Power'] },
@@ -318,9 +317,23 @@
         { type: '', sub: 'Accuracy', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Accuracy at edge', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Touch Voltage', before: ['Power estimation', 'Power'] },
-        { type: '', sub: 'Touch Current', before: ['Power estimation', 'Power'] },
-        { type: '', sub: 'Cover Glass Type', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'AIR GAP', before: ['Power estimation', 'Power'] }
+    ];
+
+    // 🧹 [2026-12-01 사용자 요청 "중복 spec 항목 삭제합시다"] 표준 28항목(참조 엑셀 실측)과 **뜻이 겹치는** 보탬 항목은 뺐다(데이터).
+    //    `same` = 대신 쓰는 표준 줄. 실제 프로젝트 35개(모델 73개)의 값으로 겹침을 확인했다:
+    //      Number of Pixel   ≡ Native Resolution            (둘 다 해상도)
+    //      Touch Technology  ≡ Touch or Glass               (그 줄에 이미 'PCT'·'With touch'·'Glass' 가 적혀 있다)
+    //      Cover Glass Type  ≡ Thickness of Glass           ('3mm Chem-strengthened'·'3mm CSG' — 강화 종류를 같이 적는다)
+    //      Touch Current     ≡ Power estimation ▸ Touch     ('150 mA' 가 이미 그 줄에 적혀 있다)
+    //      TSP/Glass         ≡ Touch Sensor                 (프로젝트가 직접 만든 이름 — 보탬 항목 이름을 그쪽으로 바꿨다)
+    //    ⚠️ 이미 생긴 줄은 **값·비고가 비었을 때만** 지운다(사람이 적은 값은 안 잃는다 — 남은 줄은 사람이 옮기거나 지운다).
+    window.BS_RETIRED_ITEMS = window.BS_RETIRED_ITEMS || [
+        { sub: 'Number of Pixel', same: 'Native Resolution' },
+        { sub: 'Touch Technology', same: 'Touch or Glass' },
+        { sub: 'Cover Glass Type', same: 'Thickness of Glass' },
+        { sub: 'Touch Current', same: 'Power estimation ▸ Touch' },
+        { sub: 'TSP/Glass', same: 'Touch Sensor' }
     ];
 
     /**
@@ -359,6 +372,17 @@
         });
 
         var changed = 0;
+        // 줄 이름(ITEM 이 있으면 ITEM, 없으면 TYPE) — 공백·대소문자 무시
+        var label = function (r) { return norm(String((r && r.sub) || '').trim() || (r && r.type)).replace(/\s+/g, ''); };
+        var blank = function (v) { return !String(v == null ? '' : v).trim(); };
+        // 🧹 ⓪ 표준 항목과 겹쳐 뺀 보탬 항목(`BS_RETIRED_ITEMS`) — **값·비고가 빈 줄만** 지운다(사람이 적은 값은 안 잃는다)
+        var retired = (window.BS_RETIRED_ITEMS || []).map(function (x) { return norm(x.sub).replace(/\s+/g, ''); });
+        for (var ri = rows.length - 1; ri >= 0; ri--) {
+            var rr = rows[ri];
+            if (rr && retired.indexOf(label(rr)) >= 0 && blank(rr.modelA) && blank(rr.modelB) && blank(rr.modelC) && blank(rr.note)) {
+                rows.splice(ri, 1); changed++;
+            }
+        }
         groups.forEach(function (g) {
             var snapshot = rows.slice();                  // 진짜 바뀌었는지 보려고
             // ① 덩어리 항목을 꺼낸다 (없으면 빈 행을 만든다 — 값 칸은 비운다)
@@ -366,6 +390,16 @@
                 var k = key(x.type, x.sub);
                 for (var i = 0; i < rows.length; i++) {
                     if (rows[i] && key(rows[i].type, rows[i].sub) === k) return rows.splice(i, 1)[0];
+                }
+                // 🧹 [2026-12-01] 같은 **이름**의 줄이 이미 있으면 그 줄을 쓴다 — 프로젝트가 직접 만든 'Response Time'·'Touch Sensor'
+                //    (TYPE 칸에 적힌 것)와 묶음 머리가 바뀐 줄을 새로 만들면 같은 이름 줄이 둘이 된다. 묶음 모양(TYPE/ITEM)만 맞춘다.
+                var lk = label(x);
+                for (var j = 0; j < rows.length; j++) {
+                    if (rows[j] && label(rows[j]) === lk) {
+                        var got = rows.splice(j, 1)[0];
+                        if (got.type !== x.type || (got.sub || '') !== (x.sub || '')) { got.type = x.type; got.sub = x.sub || ''; changed++; }
+                        return got;
+                    }
                 }
                 return { type: x.type, sub: x.sub || '', modelA: '', note: '' };
             });

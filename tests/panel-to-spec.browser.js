@@ -17,7 +17,7 @@ window.__panelToSpecTest = async function (opts) {
             'White Color Coordinates': '(0.313, 0.329)', 'NTSC Ratio': '72%', 'Active Area (HxV)': '697.3 x 392.2',
             'Pixel Configuration': 'RGB Vertical Stripe', 'Response Time': '-', 'Display Mode': 'VA',
             'Lamp Current': '120mA (Typ.)', 'Lamp Voltage': '36.8V (Typ.) / 40.6V (Max.)' } },
-        { model: 'LM270WQ1-SSA1', specs: { 'Part Name': 'LM270WQ1-SSA1', 'Dot Resolution': '1920x1080', 'Viewing Angle (L/R/U/D)': '85/85/85/85',
+        { model: 'LM270WQ1-SSA1', specs: { 'Part Name': 'LM270WQ1-SSA1', 'Panel Brand': 'LGD', 'Dot Resolution': '1920x1080', 'Viewing Angle (L/R/U/D)': '85/85/85/85',
             'Transmissive Contrast Ratio': '1000:1', 'White Color Coordinates': '0.300 / 0.320', 'NTSC Ratio': '68%', 'Display Mode': 'IPS' } }
     ] };
     window.loadPanelLibrary = async function () { return LIB; };
@@ -51,7 +51,8 @@ window.__panelToSpecTest = async function (opts) {
             { type: 'Color Gamut', sub: '', modelA: '', note: '' },
             { type: 'Screen', sub: 'Display Area', modelA: '', note: '' },
             { type: '', sub: 'Display Mode', modelA: '', note: '' },
-            { type: '', sub: 'Response Time', modelA: '', note: '' },
+            { type: 'Response Time', sub: '', modelA: '', note: '' },   // 프로젝트가 직접 만든 모양(TYPE 칸) — 둘로 늘면 안 된다
+            { type: '', sub: 'Number of Pixel', modelA: '1920x1080', note: '' },   // 뺀 항목이지만 값이 있다 — 남아야 한다
             { type: 'Back Light', sub: 'LED String Current', modelA: '', note: '' },
             { type: '', sub: 'LED String Voltage', modelA: '', note: '' },
             { type: '', sub: 'LED Life Time', modelA: '', note: '' },
@@ -59,12 +60,14 @@ window.__panelToSpecTest = async function (opts) {
             { type: 'AD Board', sub: '', modelA: '', note: '' },
             { type: 'Environment', sub: 'Storage temperature', modelA: '', note: '' },
             { type: '', sub: 'Operating temperature', modelA: '', note: '' },
-            { type: 'Touch Spec', sub: 'Touch Technology', modelA: '', note: '' },
+            { type: 'Touch Spec', sub: 'Touch Technology', modelA: '', note: '' },   // 뺀 항목·빈 줄 — 지워져야 한다
+            { type: 'Touch or Glass', sub: '', modelA: '', note: '' },
             { type: '', sub: 'Touch Controller', modelA: '', note: '' },
             { type: '', sub: 'Touch Interface', modelA: '', note: '' },
             { type: '', sub: 'Multi touch', modelA: '', note: '' },
             { type: '', sub: 'Touch Voltage', modelA: '', note: '' },
-            { type: '', sub: 'TSP/Glass', modelA: '', note: '' },
+            { type: '', sub: 'TSP/Glass', modelA: '', note: '' },   // 뺀 항목·빈 줄
+            { type: 'Touch Sensor', sub: '', modelA: '', note: '' },   // 프로젝트가 직접 만든 이름
             { type: '', sub: 'Glass Surface Hardness', modelA: '', note: '' },
             { type: '', sub: 'Transmittance', modelA: '', note: '' },
             { type: '', sub: 'Haze', modelA: '', note: '' },
@@ -108,6 +111,14 @@ window.__panelToSpecTest = async function (opts) {
             await sleep(120);
         };
         ok('주요자재 PANEL 입력칸이 그려졌다', !!panelInput(0, 'description'));
+        // ⓪ 중복 정리 — 표준 항목과 겹쳐 뺀 보탬 항목
+        var labCount = function (lab) { return td.briefSpec.filter(function (x) { return (String(x.sub || '').trim() || String(x.type || '').trim()) === lab; }).length; };
+        ok('⓪ 뺀 항목의 빈 줄은 지움(Touch Technology·TSP/Glass·Cover Glass Type)', labCount('Touch Technology') + labCount('TSP/Glass') + labCount('Cover Glass Type') === 0,
+           [labCount('Touch Technology'), labCount('TSP/Glass'), labCount('Cover Glass Type')]);
+        ok('⓪ 뺀 항목이라도 값이 있으면 남김(Number of Pixel)', labCount('Number of Pixel') === 1 && val('MVD', 'Number of Pixel') === '1920x1080', labCount('Number of Pixel'));
+        ok('⓪ 프로젝트가 만든 Response Time 줄을 그대로 씀(둘로 안 늘어남)', labCount('Response Time') === 1, labCount('Response Time'));
+        ok('⓪ 프로젝트가 만든 Touch Sensor 줄을 그대로 씀', labCount('Touch Sensor') === 1, labCount('Touch Sensor'));
+        ok('⓪ 화면에도 Touch Technology 줄 없음', domVal('Touch Technology') === undefined, domVal('Touch Technology'));
         ok('Customer SPEC 화면에 Panel 줄이 있다', domVal('Panel') !== undefined, domVal('Panel'));
 
         // ① 모델 #1(지금 보는 MVD) — 코드 + 이름
@@ -138,7 +149,7 @@ window.__panelToSpecTest = async function (opts) {
         await type(0, 'ktkPn', '');
         await type(0, 'description', 'LM270WQ1-SSA1');
         ok('③ 앞 패널이 채운 Native Resolution 은 새 패널 값으로', val('MVD', 'Native Resolution') === '1920x1080', val('MVD', 'Native Resolution'));
-        ok('③ Panel 이름도 따라감', val('MVD', 'Panel') === 'LM270WQ1-SSA1', val('MVD', 'Panel'));
+        ok('③ Panel 이름도 따라감 — 제조사를 알면 [LGD] 모양', val('MVD', 'Panel') === '[LGD] LM270WQ1-SSA1', val('MVD', 'Panel'));
         ok('③ 사람이 고친 Color Gamut 은 그대로', val('MVD', 'Color Gamut') === '사람 75%', val('MVD', 'Color Gamut'));
         ok('③ 새 패널에 없는 칸(Display Area)은 앞 값 유지', val('MVD', 'Display Area') === '697.3 x 392.2', val('MVD', 'Display Area'));
 
@@ -228,7 +239,7 @@ window.__panelToSpecTest = async function (opts) {
         ok('⑪ Touch Interface ← Interface', val('MVD', 'Touch Interface') === 'USB', val('MVD', 'Touch Interface'));
         ok('⑪ Multi touch ← Multi Touch', val('MVD', 'Multi touch') === '10 points', val('MVD', 'Multi touch'));
         ok('⑪ Touch Voltage ← Input Voltage', val('MVD', 'Touch Voltage') === '5V', val('MVD', 'Touch Voltage'));
-        ok('⑪ Touch Technology 는 안 채움(센서 값)', val('MVD', 'Touch Technology') === '', val('MVD', 'Touch Technology'));
+        ok('⑪ Touch or Glass 는 안 채움(센서 값)', val('MVD', 'Touch or Glass') === '', val('MVD', 'Touch or Glass'));
         ok('⑪ 컨트롤러 온도로 Operating temperature 안 채움', val('MVD', 'Operating temperature') === '', val('MVD', 'Operating temperature'));
         ok('⑪ 터치 라이브러리(touchctrl)를 봤다', elibCalls.indexOf('touchctrl') >= 0, elibCalls);
         ok('⑪ 다른 모델(TVD) 터치 칸은 그대로', val('TVD', 'Touch Interface') === '', val('TVD', 'Touch Interface'));
@@ -239,18 +250,17 @@ window.__panelToSpecTest = async function (opts) {
         // ⑫ TSP/GLASS — 커버유리면 유리 칸, TSP 면 Touch Technology. Interface·전압은 컨트롤러가 주인
         ok('⑫ TSP/GLASS 입력칸이 있다', !!panelInput(0, 'description', 'TSP/GLASS'));
         await type(0, 'description', 'GL-18', 'TSP/GLASS');
-        ok('⑫ TSP/Glass = 이름', val('MVD', 'TSP/Glass') === 'GL-18', val('MVD', 'TSP/Glass'));
-        ok('⑫ 유리 → Cover Glass Type = 강화 종류', val('MVD', 'Cover Glass Type') === 'Chemically strengthened', val('MVD', 'Cover Glass Type'));
-        ok('⑫ 유리 → Thickness of Glass', val('MVD', 'Thickness of Glass') === '1.8±0.1mm', val('MVD', 'Thickness of Glass'));
+        ok('⑫ Touch Sensor = 이름', val('MVD', 'Touch Sensor') === 'GL-18', val('MVD', 'Touch Sensor'));
+        ok('⑫ 유리 → Touch or Glass = Glass', val('MVD', 'Touch or Glass') === 'Glass', val('MVD', 'Touch or Glass'));
+        ok('⑫ 유리 → Thickness of Glass = 두께 + 강화 종류', val('MVD', 'Thickness of Glass') === '1.8±0.1mm Chemically strengthened', val('MVD', 'Thickness of Glass'));
         ok('⑫ Glass Surface Hardness · Transmittance', val('MVD', 'Glass Surface Hardness') === '7H' && val('MVD', 'Transmittance') === '≥90%', [val('MVD', 'Glass Surface Hardness'), val('MVD', 'Transmittance')]);
         ok('⑫ "-" 값(Haze)은 안 씀', val('MVD', 'Haze') === '', val('MVD', 'Haze'));
-        ok('⑫ 유리엔 Touch Type 이 없어 Touch Technology 그대로', val('MVD', 'Touch Technology') === '', val('MVD', 'Touch Technology'));
         await type(0, 'description', 'TSP-32', 'TSP/GLASS');
-        ok('⑫ TSP → Touch Technology = PCT', val('MVD', 'Touch Technology') === 'PCT', val('MVD', 'Touch Technology'));
-        ok('⑫ TSP 두께로 Thickness of Glass 를 덮지 않음', val('MVD', 'Thickness of Glass') === '1.8±0.1mm', val('MVD', 'Thickness of Glass'));
+        ok('⑫ TSP → Touch or Glass = PCT(앞 유리가 쓴 Glass 를 따라 바꿈)', val('MVD', 'Touch or Glass') === 'PCT', val('MVD', 'Touch or Glass'));
+        ok('⑫ TSP 두께로 Thickness of Glass 를 덮지 않음', val('MVD', 'Thickness of Glass') === '1.8±0.1mm Chemically strengthened', val('MVD', 'Thickness of Glass'));
         ok('⑫ TSP Interface(I2C)로 Touch Interface 안 바꿈(컨트롤러 값)', val('MVD', 'Touch Interface') === 'USB', val('MVD', 'Touch Interface'));
         ok('⑫ TSP 전압으로 Touch Voltage 안 바꿈', val('MVD', 'Touch Voltage') === '5V', val('MVD', 'Touch Voltage'));
-        ok('⑫ 이름은 따라감', val('MVD', 'TSP/Glass') === 'TSP-32', val('MVD', 'TSP/Glass'));
+        ok('⑫ 이름은 따라감', val('MVD', 'Touch Sensor') === 'TSP-32', val('MVD', 'Touch Sensor'));
         ok('⑫ 라이브러리(tspglass)를 봤다', elibCalls.indexOf('tspglass') >= 0, elibCalls);
     } catch (e) {
         fail++; out.push('❌ 예외: ' + (e && e.stack || e));
