@@ -379,6 +379,21 @@
         printArea.innerHTML = '';
 
         const clone = source.cloneNode(true);
+        // 🖨️ [2026-12-01] cloneNode 는 입력칸의 **지금 값**을 안 옮긴다(HTML 속성 = 처음 그린 값만).
+        //    그래서 칸을 고친 뒤 다시 그리기 전에 인쇄하면 옛 값이 찍혔다(실측: Customer SPEC 에 친 글이 사본엔 빈칸).
+        //    같은 순서의 원본 칸에서 값을 옮긴다 — 머리 상자를 지우기 **전에** 해야 순서가 맞는다.
+        (function() {
+            const src = source.querySelectorAll('input, textarea, select');
+            const dst = clone.querySelectorAll('input, textarea, select');
+            if (src.length !== dst.length) return;
+            dst.forEach(function(d, i) {
+                const s = src[i];
+                if (d.tagName === 'TEXTAREA') { d.value = s.value; d.textContent = s.value; }
+                else if (d.tagName === 'SELECT') { d.selectedIndex = s.selectedIndex; }
+                else if (s.type === 'checkbox' || s.type === 'radio') { d.checked = s.checked; if (s.checked) d.setAttribute('checked', ''); else d.removeAttribute('checked'); }
+                else if (s.type !== 'file') { d.value = s.value; d.setAttribute('value', s.value); }
+            });
+        })();
         clone.querySelectorAll('.concept-header-box').forEach(function(el) { el.remove(); }); // 제목/버튼 영역 제외
         clone.querySelectorAll('[id$="-history-box"]').forEach(function(el) { el.remove(); }); // 변경/수정 이력 확인 박스 제외 (id가 "-history-box"로 끝나는 요소 전부: sum/bs/mc/addr-history-box)
         // 💡 <select>는 인쇄 시 선택된 텍스트가 안 그려지는 브라우저가 많아 일반 텍스트로 치환 (Gantt와 동일 처리)
@@ -404,6 +419,19 @@
         //    1페이지 강제축소 대상에서 빼고, 대신 wr-print-block 단위로 자연스럽게 여러 페이지로 흐르게 함.
         const fitOnePage = isSummary || isBriefSpec; // 💡 1페이지 축소 대상 탭
 
+        if (isBriefSpec) {
+            // 🖨️ [2026-12-01] 입력칸은 한 줄이라 긴 값이 칸 폭에서 잘려 찍힌다 — 그래서 예전엔 표를 3,000px 까지
+            //    넓혀 0.33배로 줄였다(글자 ≈4px). 값을 줄바꿈되는 글자로 바꿔 종이 폭 안에서 읽히게 한다.
+            clone.querySelectorAll('tbody input[type="text"], tbody input:not([type]), tbody textarea').forEach(function(inp) {
+                const span = document.createElement('span');
+                span.className = 'bs-print-val';
+                span.textContent = inp.value;
+                inp.parentNode.replaceChild(span, inp);
+            });
+            // 화면 전용 표시(표준/보탬 점·접힘 표시)는 종이에 안 찍는다
+            clone.querySelectorAll('.bs-std-dot').forEach(function(el) { el.remove(); });
+            clone.querySelectorAll('tr[data-fold]').forEach(function(el) { el.removeAttribute('data-fold'); });
+        }
         if (isSummary) {
             // 📷 제품 사진 섹션은 인쇄에서 제외
             clone.querySelectorAll('#product-images-section').forEach(function(el) { el.remove(); });
@@ -483,6 +511,21 @@
             // 💡 Brief SPEC은 내용이 페이지보다 짧을 때도 확대해서 페이지를 꽉 채움 (Summary/Weekly는 1배율 상한 유지)
             const maxScale = isBriefSpec ? 999 : 1;
 
+            // 📄 [2026-12-01] Customer SPEC 을 한 장에 담으려다 글자가 읽을 수 없을 만큼 줄었다
+            //    (실측: 보이는 행 53줄 → 0.33배, 글자 약 4px). 종이 폭에서 한 장에 담는 배율이
+            //    PRINT_FIT_MIN_SCALE(데이터, 기본 0.7)보다 작으면 한 장을 포기하고 원래 크기로 여러 장에 잇는다(머리글은 장마다 반복).
+            let bsMulti = false;
+            if (isBriefSpec) {
+                clone.style.zoom = 1;
+                clone.style.width = pageWidthPx + 'px';
+                const oneScale = pageHeightPx / Math.max(1, clone.scrollHeight);
+                if (oneScale < (window.PRINT_FIT_MIN_SCALE || 0.7)) {
+                    bsMulti = true;
+                    clone.style.width = ((297 - 20) * 96 / 25.4 * 0.98) + 'px';
+                    document.body.classList.add('printing-bs-multipage');
+                }
+            }
+            if (!bsMulti) {
             let width = pageWidthPx;
             let scale = 1;
             for (let i = 0; i < 4; i++) {
@@ -513,6 +556,7 @@
                 clone.style.width = width + 'px';
                 clone.style.zoom = scale;
             }
+            } // if (!bsMulti)
 
             printArea.style.position = '';
             printArea.style.left = '';
@@ -748,6 +792,7 @@
         document.body.classList.remove('tab-printing-mode');
         document.body.classList.remove('printing-tab-summary');
         document.body.classList.remove('printing-tab-briefspec');
+        document.body.classList.remove('printing-bs-multipage');
         document.body.classList.remove('printing-tab-mctable');
         document.body.classList.remove('printing-tab-calendar');
         document.body.classList.remove('printing-tab-weekly');

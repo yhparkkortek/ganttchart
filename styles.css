@@ -2203,6 +2203,18 @@ tr.alarm-on > td:first-child { border-left: 3px solid #2c5f8a !important; }
             page-break-inside: avoid !important;
             break-inside: avoid !important;
         }
+        /* 📄 [2026-12-01] Customer SPEC 이 한 장에 읽을 크기로 안 들어가면 여러 장에 잇는다(js/04f bsMulti) —
+           표 통째 쪽나눔 방지를 풀고, 머리글은 장마다 반복한다. 행 단위 방지는 그대로. */
+        body.printing-tab-briefspec.printing-bs-multipage #tab-print-area table {
+            page-break-inside: auto !important;
+            break-inside: auto !important;
+        }
+        body.printing-tab-briefspec #tab-print-area thead { display: table-header-group !important; }
+        /* 입력칸 대신 찍는 값(js/04f bs-print-val) — 긴 값은 칸 안에서 줄을 바꾼다 */
+        body.printing-tab-briefspec #tab-print-area .bs-print-val {
+            white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
+        }
+        body.printing-tab-briefspec #tab-print-area td { vertical-align: middle !important; }
 
         /* 🎯 [Calendar 탭 전용] A4 가로 + 한 달 = 한 페이지 */
         body.printing-tab-calendar {
