@@ -128,6 +128,28 @@ f.onload = async function () {
     W._wbRescan(); await sleep(1500);
     if (W._wbView) { W._wbView('story'); await sleep(500); }
     chk(/그 뒤로 업무가 바뀌었습니다/.test(txt()) && aiCalls.length === 1, '사건이 바뀌면 "다시 만들 수 있다" 안내만(저절로 AI 안 부름)');
+    // ⑤-1 📊 엑셀 리포트에도 — 둘째 시트 '전개 요약', 화면과 같은 storyOf(가짜는 writeFile 하나 — 통에 담긴 시트를 본다)
+    var written = []; saved.wf = W.XLSX.writeFile; W.XLSX.writeFile = function (wb, fn) { written.push({ wb: wb, fn: fn }); };
+    var rx = await W._wbExcel('one'); await sleep(200);
+    W.XLSX.writeFile = saved.wf; delete saved.wf;
+    var wbx = written.length ? written[0].wb : null;
+    chk(!!wbx && wbx.SheetNames.join(',') === '묶음 요약,전개 요약,업무,흐름', '엑셀 시트 — 묶음 요약 · 전개 요약 · 업무 · 흐름 — ' + (wbx && wbx.SheetNames.join(',')));
+    var srows = (rx && rx.story || []).slice(1);
+    chk(srows.map(function (x) { return x[1]; }).join(',') === '한눈에,🤖 한 문단,주,조용함,주,주,조용함,주,지금', '전개 요약 줄 순서 — ' + srows.map(function (x) { return x[1]; }).join(','));
+    var sr = function (k, n) { return srows.filter(function (x) { return x[1] === k; })[n || 0] || []; };
+    chk(sr('한눈에')[2] === '2026-10-06 → 2026-11-20 (46일 · 7주)' && sr('한눈에')[3] === 'Proto → PP' && sr('한눈에')[4] === 11, '한눈에 줄 — 기간·단계 흐름·건수 — ' + sr('한눈에').slice(2, 5).join(' | '));
+    chk(/10월 초 금형 PO 가 발행되었다 \(10\/06\)/.test(sr('🤖 한 문단')[6]) && !/#E/.test(sr('🤖 한 문단')[6]) && /그 뒤로 업무가 바뀜/.test(sr('🤖 한 문단')[6]), '🤖 보관된 한 문단 — #E 는 (날짜)로, 바뀐 뒤면 그렇다고 적는다(AI 는 안 부른다)');
+    chk(sr('주')[2] === '10/05~10/11' && /^10\/06 \[메일\] 금형 PO 공유 — 글래스 브라켓 금형 PO 발행/.test(sr('주')[6]) && /\+ 2건 더 \(흐름 시트\)/.test(sr('주')[6]), '첫 주 — 대표 줄 + "+ 2건 더 (흐름 시트)"');
+    chk(sr('주', 2)[3] === 'Proto → PP' && sr('주', 2)[5] === 1 && /막힘: 금형 수정 지연/.test(sr('주', 2)[6]), '11/02 주 — 단계 바뀜 · 막힌 일 1');
+    var ws4 = wbx && wbx.Sheets['전개 요약'];
+    var ri11 = (rx.story || []).indexOf(sr('주', 2));
+    var c11 = ws4 && ws4[W.XLSX.utils.encode_cell({ r: ri11, c: 5 })];
+    chk(!!c11 && c11.s && c11.s.font && c11.s.font.color && c11.s.font.color.rgb === 'E03131', '막힌 일 칸은 붉은 글자');
+    chk(sr('조용함')[6] === '2주 조용함' && sr('조용함')[2] === '10/12~10/25', '조용한 주 한 줄');
+    // 11/20 일일보고가 들어와 마지막 움직임이 11/20 — 14일 창(11/06~)에서 11/05 막힌 일은 빠진다(화면 '지금' 과 같은 규칙)
+    chk(/^진행 · 기한 2026-12-20/.test(sr('지금')[6]) && /할 일: T1 샘플 확인/.test(sr('지금')[6]) && !/막힌 일:/.test(sr('지금')[6]) && sr('지금')[2] === '11/20 (' + Math.round((new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) - new Date(2026, 10, 20)) / 86400000) + '일 전)',
+        '지금 — 마지막 움직임 11/20·기한·최근 할 일(14일 밖 막힌 일은 빠짐) — ' + sr('지금')[2] + ' | ' + String(sr('지금')[6]).replace(/\n/g, ' / '));
+    chk(aiCalls.length === 1, '엑셀 리포트는 AI 를 부르지 않는다');
     // ⑥ 600px 창 — 옆 스크롤 없음, 위 단추 한 줄
     var box = D.getElementById('wb-box'), bw0 = box.style.width;
     box.style.width = '600px';
@@ -146,6 +168,7 @@ f.onload = async function () {
     gd.length = 0;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W._msLoadProjectIndex = saved.idx; W.getActiveAiKey = saved.key; W.callAiBackend = saved.ai; }
+  if (saved.wf) W.XLSX.writeFile = saved.wf;
   if ('fname' in saved) W.currentDriveFileName = saved.fname;
   if ('mto' in saved) W.DAILY_SCAN.myTeamOnly = saved.mto;
   out.push(pass + '/' + (pass + fail));

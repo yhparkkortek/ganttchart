@@ -1186,7 +1186,7 @@
     window._wbBoardProj = function (p) { _boardProj = String(p || ''); paint(); };
     window._wbBoardOpen = function (id) { _board = false; _sel = id; _view = 'list'; _linkFor = null; paint(); };
 
-    // ── 📊 엑셀 리포트 — ① 묶음 요약 ② 업무(묶음·날짜순). 화면 보드와 같은 bundleSummary ──
+    // ── 📊 엑셀 리포트 — ① 묶음 요약 ② 전개 요약 ③ 업무(묶음·날짜순) ④ 흐름. 화면 보드와 같은 bundleSummary · 화면 전개 요약과 같은 storyOf ──
     window._wbExcel = async function (scope) {
         if (typeof XLSX === 'undefined') { toast(T('엑셀 라이브러리를 못 불러왔습니다.', 'Excel library not loaded.'), 'error'); return false; }
         if (_scan.busy || !_tasks) { toast(T('업무를 모으는 중입니다 — 끝나면 다시 눌러 주세요.', 'Still gathering tasks — try again shortly.'), 'warning'); return false; }
@@ -1272,8 +1272,53 @@
             styleSheet(ws3, a3, h3.length, z3, [0, 4, 5, 6, 7], [1, 8], [0], red3);
             // 일일보고 줄은 출처 칸을 초록 글자로(화면 흐름 보기의 📔 와 같은 구분)
             Object.keys(bold3).forEach(function (ri) { var c = ws3[XLSX.utils.encode_cell({ r: +ri, c: 2 })]; if (c && c.s) c.s.font = { bold: true, color: { rgb: '2F9E44' } }; });
+            // ④ 전개 요약 (2026-12-01 사용자 요청 "전개 요약도 엑셀 리포트에") — 화면 전개 요약과 **같은 storyOf**(두 벌로 두면 갈라진다).
+            //    묶음마다: 한눈에 → (보관된 🤖 한 문단) → 주별(대표 줄·조용한 주) → 지금. AI 는 부르지 않는다(보관본만 싣는다).
+            var h4 = en ? ['Bundle', 'Part', 'Period', 'Stage', 'Items', 'Blocked', 'What happened']
+                        : ['묶음', '구분', '기간', '단계', '건수', '막힌 일', '내용'];
+            var a4 = [h4], z4 = [false], red4 = {}, grey4 = {};
+            var lineTxt = function (x) {
+                return mmdd(x.d) + ' ' + (x.kind === 'task' ? (en ? '[Mail] ' : '[메일] ') : (en ? '[Daily] ' : '[일일보고] ')) + x.title +
+                    (x.issue ? ' — ' + (en ? 'Blocked: ' : '막힘: ') + cut(x.issue, 200) : (x.text || x.todo) ? ' — ' + cut(x.text || x.todo, 200) : '');
+            };
+            sums.forEach(function (s, i) {
+                var st = storyOf(s.b, s.mem), bt = s.b.title || '';
+                var push = function (row, red, grey) { a4.push(row); z4.push(i % 2 === 1); if (red) red4[(a4.length - 1) + ':5'] = 1; if (grey) grey4[a4.length - 1] = 1; };
+                if (!st.ev.length) { push([bt, en ? 'Overview' : '한눈에', '', '', 0, '', en ? 'No dated tasks or daily reports.' : '날짜가 있는 업무·일일보고가 없습니다.'], false, true); return; }
+                var nBlk = 0; st.weeks.forEach(function (w) { nBlk += w.blocked; });
+                push([bt, en ? 'Overview' : '한눈에', st.first + ' → ' + st.last + ' (' + (daysBetween(st.first, st.last) + 1) + (en ? 'd · ' : '일 · ') + st.weeks.length + (en ? 'wk)' : '주)'),
+                      st.stagePath.join(' → '), st.ev.length, nBlk || '',
+                      (en ? 'Mail tasks ' + st.nTask + ' · daily ' + st.nDaily : '메일 업무 ' + st.nTask + ' · 일일보고 ' + st.nDaily) + '\n' + (en ? 'Projects: ' : '프로젝트: ') + st.projs.join(', ') +
+                      (st.undated ? '\n' + (en ? st.undated + ' undated skipped' : '날짜 없는 ' + st.undated + '건 뺌') : '')], !!nBlk);
+                var sto = s.b.story;
+                if (sto && ((sto.lines || []).length || (sto.now || []).length)) {
+                    var deE = function (txt) { return String(txt).replace(/\s*#E(\d+)/g, function (m0, n) { var x = st.all[+n - 1]; return x && x.d ? ' (' + mmdd(x.d) + ')' : ''; }); };
+                    push([bt, en ? 'AI summary' : '🤖 한 문단', String(sto.at || '').slice(0, 10), '', '', '',
+                          (sto.lines || []).map(deE).join('\n') + ((sto.now || []).length ? '\n▶ ' + (sto.now || []).map(deE).join(' ') : '') +
+                          (sto.sig !== st.sig ? '\n' + (en ? '(tasks changed since — regenerate in the app)' : '(그 뒤로 업무가 바뀜 — 앱에서 다시 만들 수 있음)') : '')]);
+                }
+                var quiet = null;
+                var flushQ = function () { if (!quiet) return; push([bt, en ? 'Quiet' : '조용함', mmdd(quiet.from) + '~' + mmdd(quiet.to), '', 0, '', en ? quiet.n + ' quiet week(s)' : quiet.n + '주 조용함'], false, true); quiet = null; };
+                st.weeks.forEach(function (w) {
+                    if (!w.n) { if (!quiet) quiet = { n: 0, from: w.key }; quiet.n++; quiet.to = w.to; return; }
+                    flushQ();
+                    push([bt, en ? 'Week' : '주', mmdd(w.key) + '~' + mmdd(w.to), w.shift || w.stage || '', w.n, w.blocked || '',
+                          w.picks.map(lineTxt).join('\n') + (w.more ? '\n' + (en ? '+ ' + w.more + ' more (see Flow sheet)' : '+ ' + w.more + '건 더 (흐름 시트)') : '')], !!w.blocked);
+                });
+                flushQ();
+                var n = st.now;
+                push([bt, en ? 'Now' : '지금', mmdd(n.last) + (en ? ' (' + n.ago + 'd ago)' : ' (' + n.ago + '일 전)'), n.stage || '', '', n.blocked.length || '',
+                      n.status + (n.due ? ' · ' + (en ? 'due ' : '기한 ') + n.due + (n.dLeft != null ? (n.dLeft < 0 ? (en ? ' (' + (-n.dLeft) + 'd over)' : ' (' + (-n.dLeft) + '일 지남)') : (en ? ' (' + n.dLeft + 'd left)' : ' (' + n.dLeft + '일 남음)')) : '') : '') +
+                      n.todo.map(function (x) { return '\n' + (en ? 'To do: ' : '할 일: ') + cut(x.todo, 200) + ' (' + mmdd(x.d) + ' ' + x.title + ')'; }).join('') +
+                      n.blocked.map(function (x) { return '\n' + (en ? 'Blocked: ' : '막힌 일: ') + cut(x.issue, 200) + ' (' + mmdd(x.d) + ' ' + x.title + ')'; }).join('')], !!n.blocked.length);
+            });
+            var ws4 = XLSX.utils.aoa_to_sheet(a4);
+            ws4['!cols'] = [22, 10, 22, 14, 6, 7, 80].map(function (w) { return { wch: w }; });
+            styleSheet(ws4, a4, h4.length, z4, [0, 2, 3, 6], [1, 4, 5], [0, 1], red4);
+            Object.keys(grey4).forEach(function (ri) { var c = ws4[XLSX.utils.encode_cell({ r: +ri, c: 6 })]; if (c && c.s) c.s.font = { color: { rgb: '999999' } }; });
             var wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws1, en ? 'Bundles' : '묶음 요약');
+            XLSX.utils.book_append_sheet(wb, ws4, en ? 'Story' : '전개 요약');
             XLSX.utils.book_append_sheet(wb, ws2, en ? 'Tasks' : '업무');
             XLSX.utils.book_append_sheet(wb, ws3, en ? 'Flow' : '흐름');
             var who = _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : (myKey() || '');
@@ -1283,7 +1328,7 @@
             toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn) +
                 (flowNote ? ' ⚠️ ' + T('일일보고를 못 읽어 흐름 시트엔 메일 업무만: ', 'Daily reports unreadable — flow has mail tasks only: ') + flowNote
                           : T(' (흐름: 일일보고 ' + nDaily + '줄, 최근 ' + P.flowMonths + '달)', ' (flow: ' + nDaily + ' daily lines)')), flowNote ? 'warning' : 'success', flowNote ? 8000 : undefined);
-            return { file: fn, summary: a1, tasks: a2, flow: a3 };
+            return { file: fn, summary: a1, tasks: a2, flow: a3, story: a4 };
         } catch (e) {
             toast('⚠️ ' + T('엑셀 출력 실패: ', 'Excel export failed: ') + e.message, 'error', 8000);
             return false;

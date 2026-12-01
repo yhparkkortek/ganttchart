@@ -98,7 +98,7 @@ f.onload = async function () {
     W._wbBoardProj(''); await sleep(300);
     r = await W._wbExcel('all'); await sleep(200);
     var wb = written[written.length - 1].wb;
-    chk(wb.SheetNames.join(',') === '묶음 요약,업무,흐름', '시트 셋 — 묶음 요약 · 업무 · 흐름');
+    chk(wb.SheetNames.join(',') === '묶음 요약,전개 요약,업무,흐름', '시트 넷 — 묶음 요약 · 전개 요약 · 업무 · 흐름');
     var fA = r.flow.slice(1).filter(function (x) { return x[0] === '금형 수정'; });
     chk(fA.map(function (x) { return x[1] + '/' + x[2].split(' ')[0] + '/' + x[4]; }).join('|') === '2026-11-03/메일/금형 PO 공유|2026-11-04/일일보고/금형 PO 공유|2026-11-10/메일/샘플 금형 품질',
         '흐름 시트 — 묶음마다 날짜순으로 메일 업무 → 그 업무에 쓴 일일보고 → 다음 메일 — ' + fA.map(function (x) { return x[1] + '/' + x[4]; }).join('|'));
