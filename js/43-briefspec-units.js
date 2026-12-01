@@ -647,7 +647,8 @@
     //    · 꼬리 모양이 'NNW' 라 PRODUCT SPEC 소비전력(js/76 `pwrCons`, 'NNW' 를 찾는다)도 그대로 읽는다.
     window.BS_POWER_CALC = window.BS_POWER_CALC || {
         groups: ['Power rating(Max)', 'Power estimation (Max. W)'],   // 묶음 이름(옛 이름도)
-        items: ['LCD Monitor', 'Light', 'Total', 'Touch']
+        items: ['LCD Monitor', 'Light', 'Total', 'Touch'],
+        total: 'Total'   // ➕ [2026-12-01 사용자 결정 "Total 합산"] 이 줄은 나머지 줄 W 의 합 — `Sum = <W>W`
     };
     (function () {
         var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
@@ -680,10 +681,52 @@
             var tr = inp.closest('tr');
             if (!tr || !inPowerGroup(tr)) return;
             var r = window._bsPowerCalc(inp.value);
-            if (!r || r.text === inp.value) return;
-            inp.value = r.text;
-            if (window._markNonGanttDirty) window._markNonGanttDirty();
+            var changed = false;
+            if (r && r.text !== inp.value) { inp.value = r.text; changed = true; }
+            if (fillTotal(tr)) changed = true;
+            if (changed && window._markNonGanttDirty) window._markNonGanttDirty();
         });
+        // ➕ Total 줄 = 같은 묶음 다른 줄의 W 합. Total 칸이 비었거나 '-' 거나 **앞서 이 기능이 쓴 `Sum = …W`** 일 때만 쓴다
+        //    (사람이 Total 에 직접 적은 값·전압·전류는 그대로 — 전압·전류면 위 계산이 그 줄만 계산한다).
+        //    각 줄의 W = ` = NNW` 꼬리, 없으면 칸 안 첫 'NNW'(예전처럼 '51W' 만 적은 줄도 셈). W 가 하나도 없으면 자동 값은 비운다.
+        var SUM_RE = /^\s*Sum\s*=\s*[\d.]+\s*W\s*$/i;
+        window._bsRowWatts = function (text) {
+            var s = String(text == null ? '' : text);
+            var m = s.match(/=\s*([\d.]+)\s*W\s*$/i) || s.match(/([\d.]+)\s*W(?![A-Za-z])/i);
+            var w = m ? parseFloat(m[1]) : NaN;
+            return isFinite(w) ? w : null;
+        };
+        function fillTotal(anyTr) {
+            var C = window.BS_POWER_CALC;
+            if (!C.total) return false;
+            // 묶음의 줄들을 모은다 — 머리 줄(TYPE 이 묶음 이름)부터 다음 TYPE 이 나올 때까지
+            var head = anyTr;
+            while (head && !String((head.querySelector('input[data-field="type"]') || {}).value || '').trim()) head = head.previousElementSibling;
+            if (!head) return false;
+            var rows = [head];
+            for (var r = head.nextElementSibling; r; r = r.nextElementSibling) {
+                var t = r.querySelector('input[data-field="type"]');
+                if (!t || String(t.value || '').trim()) break;
+                rows.push(r);
+            }
+            var totalTr = null, sum = 0, any = false;
+            rows.forEach(function (tr) {
+                var s = tr.querySelector('input[data-field="sub"]'), v = tr.querySelector('input[data-field="modelA"]');
+                if (!s || !v) return;
+                if (norm(s.value) === norm(C.total)) { totalTr = tr; return; }
+                if (C.items.map(norm).indexOf(norm(s.value)) < 0) return;
+                var w = window._bsRowWatts(v.value);
+                if (w != null) { sum += w; any = true; }
+            });
+            if (!totalTr) return false;
+            var ti = totalTr.querySelector('input[data-field="modelA"]');
+            var cur = String(ti.value || '').trim();
+            if (cur && cur !== '-' && !SUM_RE.test(cur)) return false;   // 사람이 적은 Total 은 그대로
+            var next = any ? 'Sum = ' + (Math.round(sum * 100) / 100) + 'W' : (SUM_RE.test(cur) ? '' : cur);
+            if (next === ti.value) return false;
+            ti.value = next;
+            return true;
+        }
     })();
 
     // 🟢 [2026-12-01 사용자 요청 "표준 항목 체크해서 녹색점 클릭할 수 있도록"] 표준 항목(참조 엑셀 `Brief SPEC` 시트
