@@ -283,7 +283,34 @@
         { type: 'OSD Default', sub: 'OSD Brightness', before: ['Certification'] },
         { type: '', sub: 'OSD Contrast', before: ['Certification'] },
         { type: '', sub: 'OSD Color Temp', before: ['Certification'] },
-        { type: '', sub: 'OSD R/G/B Setting', before: ['Certification'] }
+        { type: '', sub: 'OSD R/G/B Setting', before: ['Certification'] },
+        // 📐 [2026-12-01 사용자 요청 "고객사양 표를 확장해 모든 SPEC 을 — 다른 곳은 이 표가 기준"] PRODUCT SPEC(js/76)
+        //    사양 표(Screen·Back Light·Environment·Touch)의 항목을 고객사양에도 둔다. ITEM 이름은 다른 표와 안 겹치게
+        //    (Touch 쪽은 'Touch …'). 값이 빈 줄은 접으면 숨으니(우클릭 숨김도 있다) 평소 화면은 그대로 간단하다.
+        { type: 'Screen', sub: 'Display Area', before: ['Radius'] },
+        { type: '', sub: 'Display Colors', before: ['Radius'] },
+        { type: '', sub: 'Number of Pixel', before: ['Radius'] },
+        { type: '', sub: 'Pixel Arrangement', before: ['Radius'] },
+        { type: '', sub: 'Pixel Pitch', before: ['Radius'] },
+        { type: '', sub: 'Display Mode', before: ['Radius'] },
+        { type: '', sub: 'Response Time', before: ['Radius'] },
+        { type: 'Back Light', sub: 'LED String Current', before: ['AD Board'] },
+        { type: '', sub: 'LED String Voltage', before: ['AD Board'] },
+        { type: '', sub: 'LED Life Time', before: ['AD Board'] },
+        { type: 'Environment', sub: 'Storage temperature', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Operating temperature', before: ['Power estimation', 'Power'] },
+        { type: 'Touch Spec', sub: 'Touch Technology', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Touch Interface', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Multi touch', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Scan speed', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Touch Response time', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Linearity', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Accuracy', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Accuracy at edge', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Touch Voltage', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Touch Current', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'Cover Glass Type', before: ['Power estimation', 'Power'] },
+        { type: '', sub: 'AIR GAP', before: ['Power estimation', 'Power'] }
     ];
 
     /**
@@ -418,4 +445,38 @@
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _install);
     else _install();
+
+    // 🙈 [2026-12-01 사용자 요청 "접었을 때 숨길 행을 따로 — 프로젝트 목록 우클릭 숨기기처럼"] 행을 **우클릭**하면
+    //    '접으면 숨김' 이 켜지고 꺼진다(값이 있어도 접으면 안 보인다). 펼친 상태에선 흐리게 보이고 다시 우클릭하면 풀린다.
+    //    표시는 행의 숨은 입력칸(`data-field="fold"`)이라 저장·제품구분자 전환이 다른 칸과 같은 길을 탄다(js/22g 렌더가 읽는다).
+    //    ⚠️ 입력칸 위의 우클릭은 브라우저 메뉴(복사·붙여넣기)로 둔다 — No. 칸이나 칸 빈 곳에서만.
+    (function () {
+        var css = document.createElement('style');
+        css.textContent = '#briefspec-body tr[data-fold="1"] > td { opacity:.5; }'
+            + '#briefspec-body tr[data-fold="1"] > td.bm-no::after { content:" 🙈"; font-size:10px; }';
+        document.head.appendChild(css);
+        document.addEventListener('contextmenu', function (e) {
+            var tr = e.target && e.target.closest && e.target.closest('#briefspec-body tr');
+            if (!tr || !tr.querySelector('input[data-field="type"]')) return;
+            if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+            e.preventDefault();
+            var fin = tr.querySelector('input[data-field="fold"]');
+            if (!fin) { fin = document.createElement('input'); fin.type = 'hidden'; fin.setAttribute('data-field', 'fold'); tr.querySelector('input[data-field="type"]').after(fin); }
+            var on = fin.value !== '1';
+            fin.value = on ? '1' : '';
+            if (on) tr.setAttribute('data-fold', '1'); else tr.removeAttribute('data-fold');
+            var v = function (f) { var i = tr.querySelector('input[data-field="' + f + '"]'); return i ? String(i.value || '').trim() : ''; };
+            var empty = !v('modelA') && !v('note');
+            if (on || empty) tr.setAttribute('data-auto-hidden', '1'); else tr.removeAttribute('data-auto-hidden');
+            var expanded = !!(window._bmExpanded && window._bmExpanded.bs);
+            tr.style.display = (!expanded && (on || empty)) ? 'none' : '';
+            if (window.bmSetupAllRows) window.bmSetupAllRows('bs');
+            if (window.bmApplyZebra) window.bmApplyZebra('bs');
+            if (window._markNonGanttDirty) window._markNonGanttDirty();
+            var name = v('sub') || v('type') || _t('이 행', 'this row');
+            if (window.showToast) window.showToast(on
+                ? _t('🙈 "' + name + '" — 접으면 숨깁니다(펼친 상태에서 다시 우클릭하면 풀립니다).', '🙈 Hidden when collapsed — right-click again to undo.')
+                : _t('👁 "' + name + '" — 접어도 보입니다.', '👁 Shown when collapsed.'), 'info');
+        });
+    })();
 })();

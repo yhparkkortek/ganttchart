@@ -28,6 +28,7 @@
     //             · 'panel:<PARTS PANEL 항목>' · 'adbd:'·'conv:'·'touch:<라이브러리 항목>'
     //             · 'mat:<주요자재 구분>' · 'const:<글>' · 'fn:<계산 이름>'
     //   ⚠️ Customer SPEC 은 고객 요구라 **패널 라이브러리보다 먼저** 본다(광학 값).
+    //   📐 [2026-12-01 사용자 요청 "고객사양 표가 기준"] Screen·Touch 사양 항목도 Customer SPEC(js/43 보탬 항목)을 먼저 본다.
     var SPEC = {
         lv: 'spec:Brightness(Centre. Min)|Brightness|휘도|Luminance',
         temp: 'spec:Color Temperature(K)|Color Temp',
@@ -87,15 +88,15 @@
         pwrConsumption: ['fn:pwrCons'],
         pwrConnPn: ['fn:pwrConn'],
         // 패널 화면 사양 — 표 행 순서 그대로(Display Area … Brightness Uniformity)
-        'scr.r1.c1': ['panel:Active Area (HxV)'],
-        'scr.r2.c1': ['panel:Display Color'],
-        'scr.r3.c1': ['panel:Dot Resolution'],
-        'scr.r4.c1': ['panel:Pixel Configuration'],
-        'scr.r5.c1': ['panel:Dot Pitch (HxV)'],
-        'scr.r6.c1': ['panel:Display Mode'],
-        'scr.r7.c1': ['panel:Viewing Angle (L/R/U/D)'],
-        'scr.r8.c1': ['panel:Transmissive Contrast Ratio'],
-        'scr.r9.c1': ['panel:Response Time'],
+        'scr.r1.c1': ['spec:Display Area', 'panel:Active Area (HxV)'],
+        'scr.r2.c1': ['spec:Display Colors', 'panel:Display Color'],
+        'scr.r3.c1': ['spec:Number of Pixel', 'panel:Dot Resolution'],
+        'scr.r4.c1': ['spec:Pixel Arrangement', 'panel:Pixel Configuration'],
+        'scr.r5.c1': ['spec:Pixel Pitch', 'panel:Dot Pitch (HxV)'],
+        'scr.r6.c1': ['spec:Display Mode', 'panel:Display Mode'],
+        'scr.r7.c1': ['spec:Viewing Angle (typ.)|Viewing Angle', 'panel:Viewing Angle (L/R/U/D)'],
+        'scr.r8.c1': ['spec:Contrast Ratio', 'panel:Transmissive Contrast Ratio'],
+        'scr.r9.c1': ['spec:Response Time', 'panel:Response Time'],
         // ⚠️ [2026-11-25 사용자 결정] 패널 특성은 **PARTS 패널 기록이 기준** — 비었을 때만('-' 포함) Customer SPEC·Project list.
         //    (전엔 Customer SPEC·Project list 가 먼저라 같은 문서에서 백색 좌표가 PARTS 값·Project list 값 둘로 나왔다 — SHUFFLER 3.0 실측)
         //    균일도는 예외 — PARTS 칸('White Variation (Max/Min)')은 최대/최소 **비율**이라 문서의 균일도 %와 다른 값이다
@@ -120,14 +121,14 @@
         vcpTitle: ['fn:vcpTitle'],
         // 터치 장
         'tmech.r1.c2': ['fn:size:0'], 'tmech.r2.c2': ['fn:size:1'], 'tmech.r3.c2': ['touch:Thickness'],
-        'tperf.r1.c2': ['touch:Interface'], 'tperf.r2.c2': ['touch:Multi Touch'],
-        'tperf.r3.c2': ['touch:Scan Speed'], 'tperf.r4.c2': ['touch:Response Time'],
-        'tperf.r5.c2': ['touch:Linearity'], 'tperf.r6.c2': ['touch:Accuracy'],
-        'tperf.r7.c2': ['touch:Accuracy at Edge'],
+        'tperf.r1.c2': ['spec:Touch Interface', 'touch:Interface'], 'tperf.r2.c2': ['spec:Multi touch', 'touch:Multi Touch'],
+        'tperf.r3.c2': ['spec:Scan speed', 'touch:Scan Speed'], 'tperf.r4.c2': ['spec:Touch Response time', 'touch:Response Time'],
+        'tperf.r5.c2': ['spec:Linearity', 'touch:Linearity'], 'tperf.r6.c2': ['spec:Accuracy', 'touch:Accuracy'],
+        'tperf.r7.c2': ['spec:Accuracy at edge', 'touch:Accuracy at Edge'],
         'tpwr.r1.c2': ['touch:Input Voltage'],
         'tgen.r2.c2': ['touch:Brand'], 'tgen.r3.c2': ['pl:touchFw'],
         'tgen.r6.c2': ['pl:vidPid'],
-        'tglass.r1.c2': ['pl:glassType'], 'tglass.r2.c2': ['pl:airGap'],
+        'tglass.r1.c2': ['spec:Cover Glass Type', 'pl:glassType'], 'tglass.r2.c2': ['spec:AIR GAP', 'pl:airGap'],
         // 🧾 A/D Board connection 표 — BOM 에서 A/D 보드 바로 아래 커넥터(설치지점·품번·제조사). 설명 칸은 BOM 에 없다.
         'adc.r1.c0': ['fn:adc:1:0'], 'adc.r1.c2': ['fn:adc:1:2'], 'adc.r1.c3': ['fn:adc:1:3'],
         'adc.r2.c0': ['fn:adc:2:0'], 'adc.r2.c2': ['fn:adc:2:2'], 'adc.r2.c3': ['fn:adc:2:3'],

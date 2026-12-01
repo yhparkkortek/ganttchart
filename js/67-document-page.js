@@ -5449,10 +5449,11 @@
     //   표 아래 '＋ 추가' 링크는 **행이 하나도 없을 때만**(누를 NO 칸이 없으니).
     var _rowOpsReg = {};
     var _rowNoHtml = function (n, opsKey) {
-        if (!opsKey) return '<td style="text-align:center; vertical-align:middle; font-weight:bold;">' + _esc(String(n)) + '</td>';
+        // 🎨 [2026-12-01 사용자 요청 "NO 열도 색 채워줘"] NO 칸은 라벨 칸과 같은 색(doc-lab) — 폭·정렬은 NO 칸대로
+        if (!opsKey) return '<td class="doc-lab" style="text-align:center; vertical-align:middle; font-weight:bold; width:auto;">' + _esc(String(n)) + '</td>';
         return '<td data-rowops="' + _esc(opsKey) + '" onclick="window._docRowOpsClick(this)"'
             + ' title="' + _esc(_t('눌러서 행 이동·추가·삭제', 'Click to move / add / delete row')) + '"'
-            + ' style="text-align:center; vertical-align:middle; font-weight:bold; cursor:pointer; user-select:none;">' + _esc(String(n)) + '</td>';
+            + ' class="doc-lab" style="text-align:center; vertical-align:middle; font-weight:bold; cursor:pointer; user-select:none; width:auto;">' + _esc(String(n)) + '</td>';
     };
     var _rowOpsFor = function (key) {
         var f = _rowOpsReg[key];
@@ -7360,7 +7361,7 @@
                 if (!ctx.spec.length) h += '<tr><td colspan="5" style="color:#b1432f;">'
                     + _esc(_t('Customer SPEC 이 비어 있습니다 — Customer SPEC 탭에서 입력해 주세요.', 'Customer SPEC is empty.')) + '</td></tr>';
                 sg.forEach(function (r, i) {
-                    h += '<tr><td style="text-align:center; font-weight:bold;">' + (i + 1) + '</td>'
+                    h += '<tr><td class="doc-lab" style="text-align:center; font-weight:bold; width:auto;">' + (i + 1) + '</td>'
                        + '<td class="doc-lab">' + _esc(r.showGroup ? r.group : '') + '</td>'
                        + '<td class="doc-lab">' + _esc(r.sub || '') + '</td>'
                        + '<td>' + _esc(r.value) + '</td><td>' + _esc(r.note) + '</td></tr>';

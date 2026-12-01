@@ -222,6 +222,40 @@ f.onload = async function () {
     chk(/고객 사양에서 고치기/.test(body.textContent), '⑭ 고치는 곳 = 고객 사양 링크');
     var mf = W._docModelSpecFields('model-spec');
     chk(mf.elecEsdAir === '±15kV' && mf.elecLeakage === '0.25mA' && mf.elecCert === 'CE, UL, FCC' && mf.osdBrightness === '80', '⑭ 엑셀로도 같은 값');
+    // ⑮ 고객 사양 — 확장 SPEC 항목(빈 줄은 접으면 숨음) · 우클릭 '접으면 숨김'
+    var bs2 = [{ type: 'Panel', sub: '', modelA: 'BOE', note: '' }, { type: 'Native Resolution', sub: '', modelA: '2560x1440', note: '' },
+               { type: 'Radius / Orientation', sub: '', modelA: 'Flat', note: '' }, { type: 'Casing', sub: '', modelA: 'Open frame', note: '' },
+               { type: 'Power estimation (Max. W)', sub: 'LCD Monitor', modelA: '20', note: '' }];
+    W._bsPlaceExtraItems(bs2);
+    var lab2 = bs2.map(function (r) { return r.sub || r.type; });
+    chk(lab2.indexOf('Display Area') === lab2.indexOf('Native Resolution') + 1 && lab2.indexOf('Response Time') < lab2.indexOf('Radius / Orientation')
+        && lab2.indexOf('Touch Interface') < lab2.indexOf('LCD Monitor') && lab2.indexOf('Storage temperature') < lab2.indexOf('LCD Monitor'),
+        '⑮ 고객 사양에 Screen·Environment·Touch SPEC 묶음이 제자리에 (' + lab2.length + '줄)');
+    W.tabData.briefSpec = bs2; W.tabData.briefSpecByUnit = { '': bs2 };
+    W._bmExpanded.bs = false;
+    W.switchTab('briefspec'); await sleep(400);
+    if (W.populateTabData) { try { W.populateTabData(); } catch (e) { } } await sleep(300);
+    var bsTb = D.getElementById('briefspec-body');
+    var bsRow = function (name) { return [].slice.call(bsTb.querySelectorAll('tr')).filter(function (tr) {
+        var t = tr.querySelector('input[data-field="type"]'), s2 = tr.querySelector('input[data-field="sub"]');
+        return (s2 && s2.value === name) || (t && t.value === name); })[0]; };
+    var vis = function (tr) { return !!tr && tr.style.display !== 'none'; };
+    chk(vis(bsRow('Casing')) && !vis(bsRow('Display Area')), '⑮ 접은 상태: 값 있는 줄 보임 · 빈 확장 줄 숨김');
+    var cas = bsRow('Casing');
+    cas.querySelector('td.bm-no').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await sleep(100);
+    var rowsNow = W._readRowsFromTbody ? W._readRowsFromTbody('briefspec-body') : [];
+    var casRow = rowsNow.filter(function (r) { return r.type === 'Casing'; })[0] || {};
+    chk(!vis(cas) && cas.getAttribute('data-fold') === '1' && casRow.fold === '1', '⑮ 우클릭 → 접으면 숨김(값 있어도), 저장 행에 fold=1');
+    W.bmToggleHidden('bs'); await sleep(100);
+    chk(vis(cas) && W.getComputedStyle(cas.children[1]).opacity < 1, '⑮ 펼치면 흐리게 보인다');
+    cas.querySelector('td.bm-no').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    W.bmToggleHidden('bs'); await sleep(100);
+    chk(vis(cas) && !cas.getAttribute('data-fold'), '⑮ 다시 우클릭 → 접어도 보인다');
+    W.switchTab('document'); await sleep(300); W._docPick('model-spec'); await sleep(400);
+    body = D.getElementById('doc-page-body');
+    var noTd = body.querySelector('[data-rowops]');
+    chk(!!noTd && noTd.classList.contains('doc-lab') && W.getComputedStyle(noTd).backgroundColor !== 'rgba(0, 0, 0, 0)', '⑮ 모델명세서 NO 칸 색 채움 (' + (noTd && W.getComputedStyle(noTd).backgroundColor) + ')');
     // ⑪ 동명이인 자동완성 — 치면 목록, ↓·Enter 로 고르면 부서까지 들어가 그 사람 서명
     var ac = function () { return D.getElementById('doc-sign-ac'); };
     var acOpen = function () { return !!ac() && ac().style.display === 'block'; };

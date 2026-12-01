@@ -739,14 +739,18 @@ window.populateTabData = function() {
             td.briefSpec.forEach(function(r) {
                 const modelA = r.modelA !== undefined ? r.modelA : (r.desc || ''); // 구버전 desc 호환
                 // 💡 MC Table과 동일하게: 값·Note가 모두 비어있으면 행 숨김 처리 (열은 제품구분자 1개뿐 — js/43)
-                const isRowEmpty = !modelA && !r.note;
+                // 🙈 [2026-12-01 사용자 요청] 사람이 우클릭으로 '접으면 숨김' 표시한 행(`fold`)도 빈 행처럼 접으면 숨긴다 —
+                //    SPEC 항목이 늘어도 평소 화면은 간단하게(Project list 열 우클릭 숨김과 같은 손버릇). 표시는 숨은 입력칸으로 저장.
+                const isFold = String(r.fold || '') === '1';
+                const isRowEmpty = (!modelA && !r.note) || isFold;
                 const keepHidden = isRowEmpty && !(window._bmExpanded && window._bmExpanded.bs);
                 const isVisible = !keepHidden;
                 const zebraClass = isVisible ? (bsZebraIdx % 2 === 0 ? 'mc-zebra-a' : 'mc-zebra-b') : '';
                 if (isVisible) bsZebraIdx++;
                 const rowStyle = (zebraClass ? ' class="' + zebraClass + '"' : '') + (isRowEmpty ? (' style="' + (keepHidden ? 'display:none;' : '') + '" data-auto-hidden="1"') : '');
-                bsChunks.push('<tr' + rowStyle + '><td class="bm-no"></td>'
-                    + '<td><input type="text" data-field="type" value="' + _escTabVal(r.type) + '"></td>'
+                bsChunks.push('<tr' + rowStyle + (isFold ? ' data-fold="1"' : '') + '><td class="bm-no"></td>'
+                    + '<td><input type="text" data-field="type" value="' + _escTabVal(r.type) + '">'
+                    + '<input type="hidden" data-field="fold" value="' + (isFold ? '1' : '') + '"></td>'
                     + '<td><input type="text" data-field="sub" value="' + _escTabVal(r.sub) + '"></td>'
                     + '<td><input type="text" class="u-input" data-field="modelA" value="' + _escTabVal(modelA) + '"></td>'
                     + '<td><input type="text" class="u-input" data-field="note" value="' + _escTabVal(r.note) + '"></td></tr>');
