@@ -611,11 +611,11 @@
     //    ⚠️ 입력칸 위의 우클릭은 브라우저 메뉴(복사·붙여넣기)로 둔다 — No. 칸이나 칸 빈 곳에서만.
     (function () {
         var css = document.createElement('style');
-        css.textContent = '#briefspec-body tr[data-fold="1"] > td { opacity:.5; }'
-            + '#briefspec-body tr[data-fold="1"] > td.bm-no::after { content:" 🙈"; font-size:10px; }';
+        // ✂️ [2026-12-01 사용자 요청 "no 에 숨김 아이콘은 이제 필요없다"] No. 칸의 🙈 는 뺐다 — 숨김은 줄 왼쪽 점(빈 원)이 보여 준다
+        css.textContent = '#briefspec-body tr[data-fold="1"] > td { opacity:.5; }';
         document.head.appendChild(css);
         // ✂️ [2026-12-01 사용자 결정 "고객사양에서 오른쪽 버튼 숨기기 기능은 삭제"] 우클릭 숨김은 없앴다 — 숨기기는 줄 왼쪽 점(아래)만.
-        //    표시(`fold`)·흐리게·🙈 는 그대로라 이미 숨겨 둔 줄은 계속 숨는다(점을 눌러 푼다). 모델명세서의 우클릭(js/67)도 같은 날 뺐다.
+        //    표시(`fold`)·흐리게는 그대로라 이미 숨겨 둔 줄은 계속 숨는다(점을 눌러 푼다). 모델명세서의 우클릭(js/67)도 같은 날 뺐다.
         // 점(아래)·모델명세서가 쓰는 하나뿐인 숨김 토글
         window._bsToggleFold = function (tr) {
             var fin = tr.querySelector('input[data-field="fold"]');
@@ -633,8 +633,8 @@
             if (window._markNonGanttDirty) window._markNonGanttDirty();
             var name = v('sub') || v('type') || _t('이 행', 'this row');
             if (window.showToast) window.showToast(on
-                ? _t('🙈 "' + name + '" — 접으면 숨깁니다(펼친 상태에서 점을 다시 누르면 풀립니다).', '🙈 Hidden when collapsed — click the dot again to undo.')
-                : _t('👁 "' + name + '" — 접어도 보입니다.', '👁 Shown when collapsed.'), 'info');
+                ? _t('"' + name + '" — 접으면 숨깁니다(펼친 상태에서 점을 다시 누르면 풀립니다).', 'Hidden when collapsed — click the dot again to undo.')
+                : _t('"' + name + '" — 접어도 보입니다.', 'Shown when collapsed.'), 'info');
             if (window._bsPaintStdDots) window._bsPaintStdDots();
         };
     })();

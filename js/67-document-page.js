@@ -624,7 +624,7 @@
             if (window.bmApplyZebra) window.bmApplyZebra('bs');
         }
         if (window._markNonGanttDirty) window._markNonGanttDirty();
-        _toast((on ? '🙈 ' : '👁 ') + String(r.sub || r.type || '') + _t(on ? ' — 접으면 숨깁니다(고객 사양도 같이)' : ' — 접어도 보입니다', on ? ' — hidden when collapsed' : ' — shown'), 'info');
+        _toast(String(r.sub || r.type || '') + _t(on ? ' — 접으면 숨깁니다(고객 사양도 같이)' : ' — 접어도 보입니다', on ? ' — hidden when collapsed' : ' — shown'), 'info');
         if (window._docRender) window._docRender();
     };
     // ✂️ [2026-12-01 사용자 결정 "고객사양에서 오른쪽 버튼 숨기기 기능은 삭제"] 문서의 줄 우클릭 숨김도 뺐다(같은 고객사양 데이터를
