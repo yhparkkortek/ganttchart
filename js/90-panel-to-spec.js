@@ -69,12 +69,27 @@
     window.CONV_TO_SPEC = window.CONV_TO_SPEC || [
         { spec: ['Converter', 'LED Driver', 'BLU Driver'], fn: 'partName' }
     ];
+    // 👆 [2026-12-01 사용자 요청 "TOUCH CTRL 선정하면 고객사양에도"] 터치 컨트롤러 — Touch Spec 묶음(js/43 보탬 항목).
+    //    짝은 PRODUCT SPEC 터치 장(js/76 `tperf`·`tpwr`)과 같다. ⚠️ 안 넣는 것: Touch Technology·Cover Glass·AIR GAP
+    //    (센서·유리 값) · 동작/보관 온도(컨트롤러 온도 ≠ 완제품 Environment — 그 칸은 패널 값).
+    window.TOUCH_TO_SPEC = window.TOUCH_TO_SPEC || [
+        { spec: ['Touch Controller'], fn: 'partName' },
+        { spec: ['Touch Interface'], panel: 'Interface' },
+        { spec: ['Multi touch'], panel: 'Multi Touch' },
+        { spec: ['Scan speed'], panel: 'Scan Speed' },
+        { spec: ['Touch Response time'], panel: 'Response Time' },
+        { spec: ['Linearity'], panel: 'Linearity' },
+        { spec: ['Accuracy'], panel: 'Accuracy' },
+        { spec: ['Accuracy at edge'], panel: 'Accuracy at Edge' },
+        { spec: ['Touch Voltage'], panel: 'Input Voltage' }
+    ];
     // 📋 주요자재 구분 → 어느 라이브러리·어느 짝(데이터). needLib = 라이브러리 기록이 없으면 아무것도 안 채운다.
     //    새 구분은 한 줄(lib 은 'panel' 이거나 Elec Parts 타입 — js/22c `_epRowType` 과 같은 이름).
     window.MAT_TO_SPEC_SOURCES = window.MAT_TO_SPEC_SOURCES || {
         'PANEL': { lib: 'panel', maps: function () { return window.PANEL_TO_SPEC; }, needLib: true, ko: '패널', en: 'Panel' },
         'AD BOARD': { lib: 'adbd', maps: function () { return window.AD_TO_SPEC; }, needLib: false, ko: 'AD 보드', en: 'AD board' },
-        'CONVERTER': { lib: 'convbd', maps: function () { return window.CONV_TO_SPEC; }, needLib: false, ko: '컨버터', en: 'Converter' }
+        'CONVERTER': { lib: 'convbd', maps: function () { return window.CONV_TO_SPEC; }, needLib: false, ko: '컨버터', en: 'Converter' },
+        'TOUCH CTRL': { lib: 'touchctrl', maps: function () { return window.TOUCH_TO_SPEC; }, needLib: false, ko: '터치 컨트롤러', en: 'Touch controller' }
     };
     // 🔌 패널 LED ↔ 컨버터 출력 대조(데이터) — 패널 칸(요구값)이 컨버터 칸(가능 범위) 안에 드는가
     window.LED_DRIVE_CHECKS = window.LED_DRIVE_CHECKS || [

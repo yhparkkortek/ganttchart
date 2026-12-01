@@ -27,7 +27,11 @@ window.__panelToSpecTest = async function (opts) {
         { model: 'CNV-100', specs: { 'Part Name': 'CNV-100', 'String Output Current (Min/Typ/Max)': '50/100/110mA', 'Output Voltage (Min/Max)': '20~45V' } },
         { model: 'CNV-200', specs: { 'Part Name': 'CNV-200', 'String Output Current (Min/Typ/Max)': '50/120/150mA', 'Output Voltage (Min/Max)': '20~45V' } }
     ] };
-    window.loadElecPartLibrary = async function (type) { elibCalls.push(type); return type === 'adbd' ? ELIB : type === 'convbd' ? CLIB : { items: [] }; };
+    var TLIB = { items: [
+        { model: 'TC-500', specs: { 'Part Name': 'TC-500', 'Interface': 'USB', 'Multi Touch': '10 points', 'Input Voltage': '5V',
+            'Accuracy': '±1.5mm', 'Operating Temperature (Min/Max)': '-20~70℃' } }
+    ] };
+    window.loadElecPartLibrary = async function (type) { elibCalls.push(type); return type === 'adbd' ? ELIB : type === 'convbd' ? CLIB : type === 'touchctrl' ? TLIB : { items: [] }; };
     var alerts = [];
     saved.alert = window.alert;
     window.alert = function (m) { alerts.push(String(m)); };
@@ -46,7 +50,14 @@ window.__panelToSpecTest = async function (opts) {
             { type: '', sub: 'LED String Voltage', modelA: '', note: '' },
             { type: '', sub: 'LED Life Time', modelA: '', note: '' },
             { type: '', sub: 'Converter', modelA: '', note: '' },
-            { type: 'AD Board', sub: '', modelA: '', note: '' }
+            { type: 'AD Board', sub: '', modelA: '', note: '' },
+            { type: 'Environment', sub: 'Storage temperature', modelA: '', note: '' },
+            { type: '', sub: 'Operating temperature', modelA: '', note: '' },
+            { type: 'Touch Spec', sub: 'Touch Technology', modelA: '', note: '' },
+            { type: '', sub: 'Touch Controller', modelA: '', note: '' },
+            { type: '', sub: 'Touch Interface', modelA: '', note: '' },
+            { type: '', sub: 'Multi touch', modelA: '', note: '' },
+            { type: '', sub: 'Touch Voltage', modelA: '', note: '' }
         ];
     };
     try {
@@ -197,6 +208,21 @@ window.__panelToSpecTest = async function (opts) {
         await type(0, 'description', 'CNV-UNKNOWN3', 'CONVERTER');
         ok('⑩ 사람 값이라 안 바꿈', val('MVD', 'Converter') === '사람 컨버터', val('MVD', 'Converter'));
         ok('⑩ 그래도 알렸다', toasts.length > 0, toasts);
+
+        // ⑪ TOUCH CTRL — Touch Spec 묶음, 센서·유리·온도 칸은 안 건드림
+        ok('⑪ TOUCH CTRL 입력칸이 있다', !!panelInput(0, 'description', 'TOUCH CTRL'));
+        await type(0, 'description', 'TC-500', 'TOUCH CTRL');
+        ok('⑪ Touch Controller = 이름', val('MVD', 'Touch Controller') === 'TC-500', val('MVD', 'Touch Controller'));
+        ok('⑪ Touch Interface ← Interface', val('MVD', 'Touch Interface') === 'USB', val('MVD', 'Touch Interface'));
+        ok('⑪ Multi touch ← Multi Touch', val('MVD', 'Multi touch') === '10 points', val('MVD', 'Multi touch'));
+        ok('⑪ Touch Voltage ← Input Voltage', val('MVD', 'Touch Voltage') === '5V', val('MVD', 'Touch Voltage'));
+        ok('⑪ Touch Technology 는 안 채움(센서 값)', val('MVD', 'Touch Technology') === '', val('MVD', 'Touch Technology'));
+        ok('⑪ 컨트롤러 온도로 Operating temperature 안 채움', val('MVD', 'Operating temperature') === '', val('MVD', 'Operating temperature'));
+        ok('⑪ 터치 라이브러리(touchctrl)를 봤다', elibCalls.indexOf('touchctrl') >= 0, elibCalls);
+        ok('⑪ 다른 모델(TVD) 터치 칸은 그대로', val('TVD', 'Touch Interface') === '', val('TVD', 'Touch Interface'));
+        await type(0, 'description', 'TC-UNKNOWN', 'TOUCH CTRL');
+        ok('⑪ 라이브러리에 없는 컨트롤러 — 이름만 따라가고', val('MVD', 'Touch Controller') === 'TC-UNKNOWN', val('MVD', 'Touch Controller'));
+        ok('⑪ 앞 컨트롤러가 채운 Interface 는 남는다(새 값이 없음)', val('MVD', 'Touch Interface') === 'USB', val('MVD', 'Touch Interface'));
     } catch (e) {
         fail++; out.push('❌ 예외: ' + (e && e.stack || e));
     } finally {

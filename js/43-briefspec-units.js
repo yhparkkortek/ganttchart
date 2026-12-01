@@ -303,6 +303,8 @@
         { type: 'Environment', sub: 'Storage temperature', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Operating temperature', before: ['Power estimation', 'Power'] },
         { type: 'Touch Spec', sub: 'Touch Technology', before: ['Power estimation', 'Power'] },
+        // 👆 [2026-12-01 사용자 요청 "TOUCH CTRL 선정하면 고객사양에도"] 터치 컨트롤러 이름 — js/90 이 주요자재에서 채운다
+        { type: '', sub: 'Touch Controller', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Touch Interface', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Multi touch', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Scan speed', before: ['Power estimation', 'Power'] },
