@@ -86,6 +86,25 @@ f.onload = async function () {
     // ③ 조건: 자재 코드
     W._wbRuleSet('codes', '132993'); await sleep(300);
     chk(rows().join(',') === '금형 PO 공유,샘플 금형 품질', '조건(코드 132993)에 맞는 업무가 저절로 들어온다 — ' + rows().join(','));
+    // ③-1 📐 [2026-12-01 요청 "1366에서 옆 스크롤 없게"] 표 자리가 좁으면 칸을 합친 좁은 표(5칸) — 옆으로 안 넘친다
+    var wbody = function () { return D.getElementById('wb-body'); };
+    var ths = function () { return [].slice.call(D.querySelectorAll('#wb-body thead th')).map(function (t) { return t.textContent.trim(); }).filter(Boolean); };
+    var detW = function () { return Math.round(D.getElementById('wb-detail').clientWidth); };
+    chk(wbody().scrollWidth <= wbody().clientWidth + 1, '지금 창에서 표가 옆으로 안 넘친다 — 표 자리 ' + detW() + 'px · ' + (W._wbIsCompact() ? '좁은 표' : '넓은 표') + ' ' + ths().length + '칸');
+    // ResizeObserver 는 화면을 그릴 때 온다 — 정해진 시간 대신 바뀔 때까지(최대 3초) 기다린다(헤드리스에서 400ms 고정은 가끔 모자랐다)
+    var waitFor = async function (f) { for (var k = 0; k < 30 && !f(); k++) await sleep(100); };
+    var boxW0 = box.style.width;
+    box.style.width = '600px'; await waitFor(function () { return W._wbIsCompact() === true; });
+    chk(W._wbIsCompact() === true, '창을 600px 로 줄이면 좁은 표로 다시 그린다 — 표 자리 ' + detW() + 'px');
+    chk(wbody().scrollWidth <= wbody().clientWidth + 1, '600px 창에서도 옆 스크롤 없음 — 표 ' + wbody().scrollWidth + ' / 자리 ' + wbody().clientWidth);
+    chk(ths().join(',') === '날짜,업무,내용,현황', '좁은 표 머리글 — 날짜·업무·내용·현황(+단추 칸) — ' + ths().join(','));
+    chk(rows().join(',') === '금형 PO 공유,샘플 금형 품질', '좁은 표에서도 같은 업무 — ' + rows().join(','));
+    var r0 = D.querySelector('#wb-body tbody tr[data-wb-id]');
+    chk(!!r0 && /PX|QX/.test(r0.cells[1].textContent) && /조건/.test(r0.cells[1].textContent), '업무 칸 아래에 프로젝트·근거가 같이 보인다');
+    chk(!!r0 && r0.querySelectorAll('button').length === 2, '🔗·✕ 단추는 그대로');
+    box.style.width = '1100px'; await waitFor(function () { return W._wbIsCompact() === false; });
+    chk(W._wbIsCompact() === false && ths().length === 8, '넓히면 원래 9칸 표로 돌아온다 — ' + ths().length + '칸(단추 칸 제외) · 표 자리 ' + detW() + 'px · 창 ' + box.style.width + ' / ' + Math.round(box.getBoundingClientRect().width) + 'px');
+    box.style.width = boxW0; await sleep(400);
     // ④ 이어진 업무 — 같은 메일 스레드(키·refs), 코드, JIRA
     var idxOf = function (nm) { return (W._wbMem || []).map(function (m) { return m.t.n; }).indexOf(nm); };
     W._wbLinkAt(idxOf('금형 PO 공유')); await sleep(300);

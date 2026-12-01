@@ -35,7 +35,7 @@
         jiraRe: /\b([A-Z][A-Z0-9]{2,9}-\d{1,6})\b/g,
         rescanMs: 5 * 60 * 1000,
         flowMonths: 3,                  // 흐름 보기에서 내 일일보고를 읽을 달 수(최근)
-        tableMinW: 700                  // 업무 표 최소 폭(px) — 여백 맞춤 창이 이보다 좁으면 표가 짓눌리지 않고 옆으로 스크롤
+        tableMinW: 700                  // 업무 표 9칸이 다 들어가는 폭(px) — 표 자리가 이보다 좁으면 칸을 합친 좁은 표(5칸)로 그린다(옆 스크롤 없음)
     };
     var P = window.WORK_BUNDLE_POLICY;
     var STATUSES = ['진행', '대기', '완료'];
@@ -352,10 +352,29 @@
                 } }
             ]
         };
+        // 📐 [2026-12-01 사용자 요청 "1366에서 옆 스크롤 없게"] 표 자리가 좁으면(여백 맞춤 600px 창) 칸을 합친다 —
+        //    날짜 칸 아래에 단계·구분, 업무 칸 아래에 프로젝트·근거. 9칸 → 5칸, 옆 스크롤 없음. 정렬은 날짜·업무만 남는다
+        //    (프로젝트·단계·구분은 위 조건 줄에서 거른다). 넓으면 예전 9칸 그대로.
+        if (_compact) {
+            var byId = {}; cfg.cols.forEach(function (c) { byId[c.id] = c; });
+            var sub = function (h) { return h ? '<div style="font-size:11px; color:#888; margin-top:2px;">' + h + '</div>' : ''; };
+            cfg.cols = [
+                { id: 'date', label: T('날짜', 'Date'), w: '58px', nowrap: true, firstDir: -1, sort: byId.date.sort, html: function (m) {
+                    var sc = [m.t.stageCode, m.t.cat].filter(Boolean).map(esc).join(' · ');
+                    return esc(ymdOf(m.t.date).slice(2)) + sub(sc ? '<span title="' + esc(m.t.stage || '') + '">' + sc + '</span>' : '');
+                } },
+                { id: 'task', label: T('업무', 'Task'), w: '38%', sort: byId.task.sort, html: function (m) {
+                    return '<div style="overflow-wrap:anywhere;">' + byId.task.html(m) + '</div>' +
+                           sub(byId.proj.html(m)) + (m.why.length ? '<div style="margin-top:3px;">' + byId.why.html(m) + '</div>' : '');
+                } },
+                { id: 'text', label: T('내용', 'Content'), html: function (m) { return '<div style="overflow-wrap:anywhere;">' + byId.text.html(m) + '</div>'; } },
+                byId.stat
+            ].concat(byId.ops ? [byId.ops] : []);
+        }
         if (_who) cfg.cols = cfg.cols.filter(function (c) { return c.id !== 'ops'; });
         window._wbMem = mem;   // 🔗·✕ 는 이 배열의 자리로 집는다(업무 이름에 따옴표가 있을 수 있어 onclick 에 이름을 안 싣는다)
-        // 좁은 창(여백 맞춤 ≈600px)에서 9칸이 짓눌리지 않게 — 최소 폭을 주고 넘치면 옆으로 스크롤(#wb-body overflow:auto)
-        return '<div style="min-width:' + P.tableMinW + 'px;">' + window._ft.build('wb-members', cfg, mem).html + '</div>';
+        var html = window._ft.build('wb-members', cfg, mem).html;
+        return _compact ? html : '<div style="min-width:' + P.tableMinW + 'px;">' + html + '</div>';
     }
     function linkPanelHtml(b, mem) {
         if (!_linkFor) return '';
@@ -454,7 +473,16 @@
         if (!s) return;
         s.textContent = _saveState === 'saving' ? T('저장 중…', 'Saving…') : _saveState === 'saved' ? T('저장됨', 'Saved') : _saveState === 'dirty' ? T('저장 대기', 'Pending') : _saveState === 'err' ? T('⚠️ 저장 실패', '⚠️ Save failed') : '';
     }
+    // 📐 좁은 표인가 — 표 자리(#wb-detail) 폭으로 정한다. 창 폭이 바뀌어 넘나들 때만 다시 그린다(ResizeObserver, render 에서 건다).
+    var _compact = false;
+    function measureCompact() {
+        var d = document.getElementById('wb-detail');
+        var w = d ? d.clientWidth : 0;
+        return w > 0 ? w < P.tableMinW : _compact;
+    }
+    window._wbIsCompact = function () { return _compact; };   // 하네스용
     function paint() {
+        _compact = measureCompact();
         var l = document.getElementById('wb-list'), d = document.getElementById('wb-detail');
         if (l) l.innerHTML = listHtml();
         if (d) d.innerHTML = detailHtml();
@@ -493,6 +521,15 @@
         paint(); paintSave();
         if (window._makeDraggable) window._makeDraggable('wb-box', 'wb-drag');
         if (window.bringModalToFront) window.bringModalToFront('wb-modal');
+        // 여백 맞춤·크기조절로 폭이 바뀌어 좁은 표 ↔ 넓은 표를 넘나들 때만 다시 그린다(입력 중 포커스를 괜히 날리지 않게)
+        var det = document.getElementById('wb-detail');
+        if (det && window.ResizeObserver) {
+            var t = 0;
+            new ResizeObserver(function () {
+                clearTimeout(t);
+                t = setTimeout(function () { if (isOpen() && measureCompact() !== _compact) paint(); }, 60);
+            }).observe(det);
+        }
     }
 
     // ── 동작 ──────────────────────────────────────────────────────────────────
