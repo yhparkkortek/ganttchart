@@ -587,7 +587,7 @@
             return it.indexOf(_norm(r.label)) >= 0 || gi.some(function (x) { return g.indexOf(x) === 0; });
         }).map(function (r) {
             var o = { group: r.group || r.label, sub: r.sub || (r.group ? '' : ''), value: r.value, note: r.note, label: r.label,
-                      idx: r.idx, fold: !!r.fold, empty: isEmpty(r) };
+                      idx: r.idx, fold: !!r.fold, empty: isEmpty(r), type: r.type || '', rawSub: r.sub || '' };
             if (!r.sub) { o.group = r.label; o.sub = ''; }
             o.showGroup = o.group !== lastG; lastG = o.group;
             return o;
@@ -629,6 +629,28 @@
     };
     // ✂️ [2026-12-01 사용자 결정 "고객사양에서 오른쪽 버튼 숨기기 기능은 삭제"] 문서의 줄 우클릭 숨김도 뺐다(같은 고객사양 데이터를
     //    바꾸던 길이다). 숨기기는 고객 사양 표의 줄 왼쪽 점에서만 — `_docSpecFold` 는 남겨 둔다(부르는 곳 없음, 되돌리기 쉽게).
+    // 🟢 [2026-12-01 사용자 요청 "고객 사양에서 표시한 점도 똑같이"] 줄 왼쪽 점 — 고객 사양 표와 같은 모양·같은 판정
+    //    (표준 = 테마색 · 보탬 = 테마색 · 프로젝트가 만든 줄 = 회색 · 숨김 = 빈 원, js/43 `_bsIsStandardRow`/`_bsIsExtraRow`).
+    //    누르면 `_docSpecFold` — 고객 사양 그 행의 '접으면 숨김' 을 켜고 끈다(데이터 하나, 두 화면이 같이 바뀐다). 종이엔 안 찍힌다.
+    var _docSpecDotHtml = function (r) {
+        var tv = r.type || '', sv = r.rawSub || '';
+        var kind = (window._bsIsStandardRow && window._bsIsStandardRow(tv, sv)) ? 'std'
+            : ((window._bsIsExtraRow && window._bsIsExtraRow(tv, sv)) ? 'extra'
+            : ((String(tv).trim() || String(sv).trim()) ? 'own' : ''));
+        if (!kind || r.idx == null) return '';
+        var what = kind === 'std' ? _t('표준 항목(참조 엑셀)', 'Standard item')
+            : kind === 'extra' ? _t('보탬 항목(앱이 더한 줄)', 'Added item') : _t('이 프로젝트가 만든 줄', 'Project row');
+        var tip = r.fold ? what + _t(' — 접으면 숨김 중. 누르면 다시 보입니다(고객 사양도 같이)', ' — hidden when collapsed. Click to show')
+                         : what + _t(' — 누르면 접을 때 숨깁니다(고객 사양도 같이)', ' — click to hide when collapsed');
+        return '<span class="doc-spec-dot doc-noprint' + (kind === 'own' ? ' own' : '') + (r.fold ? ' off' : '') + '"'
+            + ' data-spec-dot="' + r.idx + '" title="' + _esc(tip) + '"></span>';
+    };
+    document.addEventListener('click', function (e) {
+        var dot = e.target && e.target.closest && e.target.closest('#doc-page-body .doc-spec-dot');
+        if (!dot) return;
+        e.preventDefault(); e.stopPropagation();
+        window._docSpecFold(+dot.getAttribute('data-spec-dot'));
+    }, true);
     var _SRC_WHERE = { meta: 'Summary ▸ 프로젝트 정보', overview: 'Summary ▸ 프로젝트 개요' };
     var _SRC_FIELD = {
         'meta.프로젝트코드': 'Summary ▸ 프로젝트 코드', 'meta.제품코드': 'Summary ▸ KTK PN',
@@ -7476,7 +7498,7 @@
                        + '>'
                        + '<td class="doc-lab" style="text-align:center; font-weight:bold; white-space:nowrap; padding-left:2px; padding-right:2px;"'
                        + (r.fold ? ' title="' + _esc(_t('접으면 숨는 줄', 'hidden when collapsed')) + '"' : '') + '>' + (i + 1) + '</td>'
-                       + '<td class="doc-lab doc-clip">' + _esc(r.showGroup ? r.group : '') + '</td>'
+                       + '<td class="doc-lab doc-clip doc-spec-dot-td">' + _docSpecDotHtml(r) + _esc(r.showGroup ? r.group : '') + '</td>'
                        + '<td class="doc-lab doc-clip">' + _esc(r.sub || '') + '</td>'
                        + '<td class="doc-clip" style="text-align:center;">' + _esc(r.value) + '</td><td class="doc-clip">' + _esc(r.note) + '</td></tr>';
                 });
