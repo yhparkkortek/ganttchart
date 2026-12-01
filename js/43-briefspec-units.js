@@ -510,6 +510,10 @@
             if (!tr || !tr.querySelector('input[data-field="type"]')) return;
             if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
             e.preventDefault();
+            window._bsToggleFold(tr);
+        });
+        // 우클릭과 녹색점(아래)이 **같은 함수**를 쓴다 — 두 벌이면 한쪽만 저장 표시를 빠뜨린다.
+        window._bsToggleFold = function (tr) {
             var fin = tr.querySelector('input[data-field="fold"]');
             if (!fin) { fin = document.createElement('input'); fin.type = 'hidden'; fin.setAttribute('data-field', 'fold'); tr.querySelector('input[data-field="type"]').after(fin); }
             var on = fin.value !== '1';
@@ -527,6 +531,103 @@
             if (window.showToast) window.showToast(on
                 ? _t('🙈 "' + name + '" — 접으면 숨깁니다(펼친 상태에서 다시 우클릭하면 풀립니다).', '🙈 Hidden when collapsed — right-click again to undo.')
                 : _t('👁 "' + name + '" — 접어도 보입니다.', '👁 Shown when collapsed.'), 'info');
+            if (window._bsPaintStdDots) window._bsPaintStdDots();
+        };
+    })();
+
+    // 🟢 [2026-12-01 사용자 요청 "표준 항목 체크해서 녹색점 클릭할 수 있도록"] 표준 항목(참조 엑셀 `Brief SPEC` 시트
+    //    28항목) 줄의 TYPE 칸 왼쪽에 녹색점을 단다 — 보탬 항목·프로젝트가 만든 줄엔 없다.
+    //    점을 누르면 '접으면 숨김' 이 켜지고 꺼진다(우클릭과 같은 `_bsToggleFold`). 숨김이면 점이 회색 테두리로 바뀐다.
+    //    목록은 데이터(`BS_STANDARD_ITEMS`) — 참조 엑셀에서 실측(2026-12-01). 엑셀이 바뀌면 여기 한 줄.
+    //    줄 이름 = TYPE2 가 있으면 TYPE2, 없으면 TYPE(보탬 항목 배치와 같은 규칙), 공백·대소문자 무시.
+    //    ⚠️ 표는 다시 그려질 때마다 innerHTML 로 통째 바뀐다 → 렌더 코드를 고치지 않고 tbody 를 지켜보다 다시 칠한다.
+    window.BS_STANDARD_ITEMS = [
+        'Development Stage', 'Touch or Glass', 'Panel', 'Native Resolution', 'Radius / Orientation',
+        'Black Border (L/R/Top/Bottom)', 'Thickness of Monitor', 'Thickness of Glass', 'Casing', 'Casing  color',
+        'Mounting points', 'LED Lighting', 'AD Board', 'Video input', 'Input voltage', 'Color coordinate(x/y)',
+        'Color Temperature(K)', 'Brightness(Centre. Min)', 'Datum point', 'Color Gamut', 'Contrast Ratio',
+        'Uniformity(%)', 'Certification', 'Viewing Angle (typ.)',
+        // Power estimation (Max. W) 묶음의 네 줄 — 첫 줄만 TYPE 이 있고 나머지는 TYPE 이 빈 칸이다
+        { type: 'Power estimation (Max. W)', sub: 'LCD Monitor' },
+        { type: 'Power estimation (Max. W)', sub: 'Light' },
+        { type: 'Power estimation (Max. W)', sub: 'Total' },
+        { type: 'Power estimation (Max. W)', sub: 'Touch' }
+    ];
+    (function () {
+        var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
+        var std = null;
+        function stdSets() {
+            if (std) return std;
+            std = { label: {}, sub: {} };
+            (window.BS_STANDARD_ITEMS || []).forEach(function (it) {
+                if (typeof it === 'string') std.label[norm(it)] = 1;
+                else std.sub[norm(it.sub)] = norm(it.type);
+            });
+            return std;
+        }
+        /** 표준 항목 줄인가 — TYPE·TYPE2 글자로 판정 */
+        window._bsIsStandardRow = function (type, sub) {
+            var s = stdSets(), t = norm(type), u = norm(sub);
+            if (u) {
+                // 묶음 아래 줄: TYPE 이 비었거나 그 묶음 이름일 때만(다른 묶음의 'Touch' 와 섞이지 않게)
+                if (Object.prototype.hasOwnProperty.call(s.sub, u) && (!t || t === s.sub[u])) return true;
+                return !!s.label[u];
+            }
+            return !!s.label[t];
+        };
+
+        var css = document.createElement('style');
+        css.textContent = '#briefspec-body td.bs-std-td { position:relative; padding-left:16px !important; }'
+            + '#briefspec-body .bs-std-dot { position:absolute; left:4px; top:50%; width:8px; height:8px; margin-top:-4px;'
+            + ' border-radius:50%; background:#2f9e44; border:1px solid #2f9e44; box-sizing:border-box; cursor:pointer; }'
+            + '#briefspec-body .bs-std-dot:hover { box-shadow:0 0 0 3px rgba(47,158,68,.25); }'
+            + '#briefspec-body tr[data-fold="1"] .bs-std-dot { background:#fff; border-color:#adb5bd; }';
+        document.head.appendChild(css);
+
+        window._bsPaintStdDots = function () {
+            var tb = document.getElementById('briefspec-body');
+            if (!tb) return;
+            Array.prototype.forEach.call(tb.rows, function (tr) {
+                var ti = tr.querySelector('input[data-field="type"]');
+                if (!ti) return;
+                var si = tr.querySelector('input[data-field="sub"]');
+                var td = ti.closest('td');
+                var on = window._bsIsStandardRow(ti.value, si ? si.value : '');
+                var dot = td.querySelector('.bs-std-dot');
+                if (!on) { if (dot) dot.remove(); td.classList.remove('bs-std-td'); return; }
+                td.classList.add('bs-std-td');
+                if (!dot) {
+                    dot = document.createElement('span');
+                    dot.className = 'bs-std-dot';
+                    td.insertBefore(dot, td.firstChild);
+                }
+                dot.title = tr.getAttribute('data-fold') === '1'
+                    ? _t('표준 항목(참조 엑셀) — 접으면 숨김 중. 누르면 다시 보입니다', 'Standard item — hidden when collapsed. Click to show')
+                    : _t('표준 항목(참조 엑셀) — 누르면 접을 때 숨깁니다', 'Standard item — click to hide when collapsed');
+            });
+        };
+        document.addEventListener('click', function (e) {
+            var dot = e.target && e.target.closest && e.target.closest('#briefspec-body .bs-std-dot');
+            if (!dot) return;
+            e.preventDefault(); e.stopPropagation();
+            var tr = dot.closest('tr');
+            if (tr && window._bsToggleFold) window._bsToggleFold(tr);
+        }, true);
+        // TYPE·TYPE2 를 고치면 점도 따라간다
+        document.addEventListener('input', function (e) {
+            if (e.target && e.target.closest && e.target.closest('#briefspec-body')
+                && /^(type|sub)$/.test(e.target.getAttribute('data-field') || '')) window._bsPaintStdDots();
         });
+        function watch() {
+            var tb = document.getElementById('briefspec-body');
+            if (!tb) return;
+            new MutationObserver(function (muts) {
+                // 점을 다는 것 자체도 변화라 무한히 돌지 않게 — 줄이 바뀐 때만
+                if (muts.some(function (m) { return m.target === tb; })) window._bsPaintStdDots();
+            }).observe(tb, { childList: true });
+            window._bsPaintStdDots();
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch);
+        else watch();
     })();
 })();
