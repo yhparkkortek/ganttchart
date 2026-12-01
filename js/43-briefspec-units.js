@@ -614,14 +614,9 @@
         css.textContent = '#briefspec-body tr[data-fold="1"] > td { opacity:.5; }'
             + '#briefspec-body tr[data-fold="1"] > td.bm-no::after { content:" 🙈"; font-size:10px; }';
         document.head.appendChild(css);
-        document.addEventListener('contextmenu', function (e) {
-            var tr = e.target && e.target.closest && e.target.closest('#briefspec-body tr');
-            if (!tr || !tr.querySelector('input[data-field="type"]')) return;
-            if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-            e.preventDefault();
-            window._bsToggleFold(tr);
-        });
-        // 우클릭과 녹색점(아래)이 **같은 함수**를 쓴다 — 두 벌이면 한쪽만 저장 표시를 빠뜨린다.
+        // ✂️ [2026-12-01 사용자 결정 "고객사양에서 오른쪽 버튼 숨기기 기능은 삭제"] 우클릭 숨김은 없앴다 — 숨기기는 줄 왼쪽 점(아래)만.
+        //    표시(`fold`)·흐리게·🙈 는 그대로라 이미 숨겨 둔 줄은 계속 숨는다(점을 눌러 푼다). 모델명세서의 우클릭(js/67)도 같은 날 뺐다.
+        // 점(아래)·모델명세서가 쓰는 하나뿐인 숨김 토글
         window._bsToggleFold = function (tr) {
             var fin = tr.querySelector('input[data-field="fold"]');
             if (!fin) { fin = document.createElement('input'); fin.type = 'hidden'; fin.setAttribute('data-field', 'fold'); tr.querySelector('input[data-field="type"]').after(fin); }
@@ -638,7 +633,7 @@
             if (window._markNonGanttDirty) window._markNonGanttDirty();
             var name = v('sub') || v('type') || _t('이 행', 'this row');
             if (window.showToast) window.showToast(on
-                ? _t('🙈 "' + name + '" — 접으면 숨깁니다(펼친 상태에서 다시 우클릭하면 풀립니다).', '🙈 Hidden when collapsed — right-click again to undo.')
+                ? _t('🙈 "' + name + '" — 접으면 숨깁니다(펼친 상태에서 점을 다시 누르면 풀립니다).', '🙈 Hidden when collapsed — click the dot again to undo.')
                 : _t('👁 "' + name + '" — 접어도 보입니다.', '👁 Shown when collapsed.'), 'info');
             if (window._bsPaintStdDots) window._bsPaintStdDots();
         };
@@ -646,7 +641,7 @@
 
     // 🟢 [2026-12-01 사용자 요청 "표준 항목 체크해서 녹색점 클릭할 수 있도록"] 표준 항목(참조 엑셀 `Brief SPEC` 시트
     //    28항목) 줄의 TYPE 칸 왼쪽에 녹색점을 단다 — 보탬 항목·프로젝트가 만든 줄엔 없다.
-    //    점을 누르면 '접으면 숨김' 이 켜지고 꺼진다(우클릭과 같은 `_bsToggleFold`). 숨김이면 점이 회색 테두리로 바뀐다.
+    //    점을 누르면 '접으면 숨김' 이 켜지고 꺼진다(`_bsToggleFold`). 숨김이면 점이 회색 테두리로 바뀐다.
     //    목록은 데이터(`BS_STANDARD_ITEMS`) — 참조 엑셀에서 실측(2026-12-01). 엑셀이 바뀌면 여기 한 줄.
     //    줄 이름 = TYPE2 가 있으면 TYPE2, 없으면 TYPE(보탬 항목 배치와 같은 규칙), 공백·대소문자 무시.
     //    ⚠️ 표는 다시 그려질 때마다 innerHTML 로 통째 바뀐다 → 렌더 코드를 고치지 않고 tbody 를 지켜보다 다시 칠한다.

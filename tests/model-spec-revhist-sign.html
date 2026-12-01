@@ -249,38 +249,50 @@ f.onload = async function () {
     var vis = function (tr) { return !!tr && tr.style.display !== 'none'; };
     chk(vis(bsRow('Casing')) && !vis(bsRow('Display Area')), '⑮ 접은 상태: 값 있는 줄 보임 · 빈 확장 줄 숨김');
     var cas = bsRow('Casing');
-    cas.querySelector('td.bm-no').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    // ✂️ 2026-12-01 우클릭 숨김 삭제 — 우클릭은 아무것도 안 바꾸고, 숨기기는 줄 왼쪽 점
+    var rc = new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    cas.querySelector('td.bm-no').dispatchEvent(rc); await sleep(100);
+    chk(!rc.defaultPrevented && !cas.getAttribute('data-fold'), '⑮ 우클릭은 더 이상 숨기지 않는다(브라우저 메뉴 그대로)');
+    cas.querySelector('.bs-std-dot').click();
     await sleep(100);
     var rowsNow = W._readRowsFromTbody ? W._readRowsFromTbody('briefspec-body') : [];
     var casRow = rowsNow.filter(function (r) { return r.type === 'Casing'; })[0] || {};
-    chk(!vis(cas) && cas.getAttribute('data-fold') === '1' && casRow.fold === '1', '⑮ 우클릭 → 접으면 숨김(값 있어도), 저장 행에 fold=1');
+    chk(!vis(cas) && cas.getAttribute('data-fold') === '1' && casRow.fold === '1', '⑮ 점 클릭 → 접으면 숨김(값 있어도), 저장 행에 fold=1');
     W.bmToggleHidden('bs'); await sleep(100);
     chk(vis(cas) && W.getComputedStyle(cas.children[1]).opacity < 1, '⑮ 펼치면 흐리게 보인다');
-    cas.querySelector('td.bm-no').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    cas.querySelector('.bs-std-dot').click();
     W.bmToggleHidden('bs'); await sleep(100);
-    chk(vis(cas) && !cas.getAttribute('data-fold'), '⑮ 다시 우클릭 → 접어도 보인다');
+    chk(vis(cas) && !cas.getAttribute('data-fold'), '⑮ 점 다시 클릭 → 접어도 보인다');
     W.switchTab('document'); await sleep(300); W._docPick('model-spec'); await sleep(400);
     body = D.getElementById('doc-page-body');
     var noTd = body.querySelector('[data-rowops]');
     chk(!!noTd && noTd.classList.contains('doc-lab') && W.getComputedStyle(noTd).backgroundColor !== 'rgba(0, 0, 0, 0)', '⑮ 모델명세서 NO 칸 색 채움 (' + (noTd && W.getComputedStyle(noTd).backgroundColor) + ')');
-    // ⑯ 모델명세서 고객사양 구역 ↔ 고객사양 페이지 — 접기·펴기·우클릭 숨김이 한 상태
+    // ⑯ 모델명세서 고객사양 구역 ↔ 고객사양 페이지 — 숨김 표시는 한 데이터(점), 펼치기는 문서 따로
     var specTr = function (name) { return [].slice.call(body.querySelectorAll('tr[data-spec-idx]')).filter(function (tr) {
         return tr.children[2].textContent.trim() === name || (tr.children[2].textContent.trim() === '' && tr.children[1].textContent.trim() === name); })[0]; };
     chk(!W._bmExpanded.bs && !!specTr('Panel') && !specTr('Display Area'), '⑯ 접힘: 값 있는 Panel 보임 · 빈 Display Area 숨음');
     W._docSpecToggle(); await sleep(200); body = D.getElementById('doc-page-body');
     // 🗂 2026-12-01 "표준 보기 상태로 표시" — 문서의 펼치기는 문서 안에서만(고객 사양 페이지 상태는 그대로)
     chk(W._docSpecExpanded && !W._bmExpanded.bs && !!specTr('Display Area') && /펼치기/.test(D.getElementById('bs-toggle-hidden-btn').textContent), '⑯ 문서에서 펼치기 → 빈 줄도 전부 · 고객 사양 페이지는 그대로');
-    specTr('Panel').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await sleep(200); body = D.getElementById('doc-page-body');
+    // ✂️ 2026-12-01 문서 우클릭 숨김 삭제 — 문서에서 우클릭해도 아무것도 안 바뀌고, 숨기기는 고객 사양 표의 점에서
+    var rc2 = new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    specTr('Panel').dispatchEvent(rc2); await sleep(200); body = D.getElementById('doc-page-body');
     var pIdx = W.tabData.briefSpec.findIndex(function (r) { return r.type === 'Panel'; });
+    chk(!rc2.defaultPrevented && !W.tabData.briefSpec[pIdx].fold, '⑯ 문서에서 우클릭은 숨기지 않는다');
     var pDom = D.getElementById('briefspec-body').querySelectorAll('tr')[pIdx];
+    pDom.querySelector('.bs-std-dot').click(); await sleep(100);
+    W.tabData.briefSpec[pIdx].fold = pDom.querySelector('input[data-field="fold"]').value;   // 하네스는 collectTabData 를 막아 둬서 점의 표시를 데이터로 옮겨 준다(앱은 저장 때 표를 읽는다)
+    W._docRender(); await sleep(200); body = D.getElementById('doc-page-body');
     chk(W.tabData.briefSpec[pIdx].fold === '1' && pDom.getAttribute('data-fold') === '1' && pDom.querySelector('input[data-field="fold"]').value === '1'
-        && specTr('Panel').getAttribute('data-fold') === '1', '⑯ 문서에서 우클릭 → 고객 사양 그 행에도 숨김 표시');
+        && specTr('Panel').getAttribute('data-fold') === '1', '⑯ 고객 사양 점으로 숨김 → 문서 그 줄에도 숨김 표시');
     W._docSpecToggle(); await sleep(200); body = D.getElementById('doc-page-body');
     chk(!W._docSpecExpanded && !specTr('Panel') && pDom.style.display === 'none', '⑯ 접기 → 문서·고객 사양 둘 다 Panel 숨음');
     W._docSpecToggle(); await sleep(200); body = D.getElementById('doc-page-body');
-    specTr('Panel').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await sleep(200);
+    pDom = D.getElementById('briefspec-body').querySelectorAll('tr')[pIdx];
+    pDom.querySelector('.bs-std-dot').click(); await sleep(100);
+    W.tabData.briefSpec[pIdx].fold = pDom.querySelector('input[data-field="fold"]').value;   // 하네스는 collectTabData 를 막아 둬서 점의 표시를 데이터로 옮겨 준다(앱은 저장 때 표를 읽는다)
     W._docSpecToggle(); await sleep(200); body = D.getElementById('doc-page-body');
-    chk(!!specTr('Panel') && !W.tabData.briefSpec[pIdx].fold, '⑯ 다시 우클릭 → 풀림');
+    chk(!!specTr('Panel') && !W.tabData.briefSpec[pIdx].fold, '⑯ 점 다시 클릭 → 풀림');
     // ⑪ 동명이인 자동완성 — 치면 목록, ↓·Enter 로 고르면 부서까지 들어가 그 사람 서명
     var ac = function () { return D.getElementById('doc-sign-ac'); };
     var acOpen = function () { return !!ac() && ac().style.display === 'block'; };

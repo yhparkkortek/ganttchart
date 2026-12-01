@@ -575,10 +575,10 @@
     var _specGroupRows = function (ctx, s) {
         var G = window.DOC_SPEC_GROUPS[s.specGroup] || { groups: [], items: [] };
         var gi = G.groups.map(_norm), it = G.items.map(_norm), lastG = null;
-        // 📋 all = 고객사양 표 **전부**(순서도 고객사양 표 그대로 — js/43 `BS_DEFAULT_LAYOUT`). 접혀 있으면 빈 줄·우클릭 숨김 줄을
+        // 📋 all = 고객사양 표 **전부**(순서도 고객사양 표 그대로 — js/43 `BS_DEFAULT_LAYOUT`). 접혀 있으면 빈 줄·숨김 표시 줄을
         //    빼고, 펼치면 전부(숨김 줄은 흐리게).
         //    🗂 [2026-12-01 사용자 결정 "표준 보기 상태로 표시"] 문서는 **늘 접힌(표준) 보기로 열린다** — 고객사양 페이지를 펼쳐 둬도
-        //    문서는 값 있는 줄만. 펼치기는 이 문서 안에서만(`_docSpecExpanded`, 저장 안 함). 우클릭 숨김 표시는 고객사양과 같은 데이터.
+        //    문서는 값 있는 줄만. 펼치기는 이 문서 안에서만(`_docSpecExpanded`, 저장 안 함). 숨김 표시는 고객사양과 같은 데이터.
         var expanded = !!window._docSpecExpanded;
         var isEmpty = function (r) { return !String(r.value || '').trim() && !String(r.note || '').trim(); };
         var out = (ctx.spec || []).filter(function (r) {
@@ -627,12 +627,8 @@
         _toast((on ? '🙈 ' : '👁 ') + String(r.sub || r.type || '') + _t(on ? ' — 접으면 숨깁니다(고객 사양도 같이)' : ' — 접어도 보입니다', on ? ' — hidden when collapsed' : ' — shown'), 'info');
         if (window._docRender) window._docRender();
     };
-    document.addEventListener('contextmenu', function (e) {
-        var tr = e.target && e.target.closest && e.target.closest('#doc-page-body tr[data-spec-idx]');
-        if (!tr) return;
-        e.preventDefault();
-        window._docSpecFold(+tr.getAttribute('data-spec-idx'));
-    });
+    // ✂️ [2026-12-01 사용자 결정 "고객사양에서 오른쪽 버튼 숨기기 기능은 삭제"] 문서의 줄 우클릭 숨김도 뺐다(같은 고객사양 데이터를
+    //    바꾸던 길이다). 숨기기는 고객 사양 표의 줄 왼쪽 점에서만 — `_docSpecFold` 는 남겨 둔다(부르는 곳 없음, 되돌리기 쉽게).
     var _SRC_WHERE = { meta: 'Summary ▸ 프로젝트 정보', overview: 'Summary ▸ 프로젝트 개요' };
     var _SRC_FIELD = {
         'meta.프로젝트코드': 'Summary ▸ 프로젝트 코드', 'meta.제품코드': 'Summary ▸ KTK PN',
@@ -7410,7 +7406,7 @@
                 sg.forEach(function (r, i) {
                     var dim = (r.fold || r.empty) && sg.expanded;
                     h += '<tr data-spec-idx="' + r.idx + '"' + (r.fold ? ' data-fold="1"' : '') + (dim ? ' style="opacity:.5;"' : '')
-                       + ' title="' + _esc(_t('우클릭: 접으면 숨김 켜기/끄기 (고객 사양과 같이)', 'Right-click: hide when collapsed (shared with Customer SPEC)')) + '">'
+                       + '>'
                        + '<td class="doc-lab" style="text-align:center; font-weight:bold; width:auto;">' + (i + 1) + (r.fold ? ' 🙈' : '') + '</td>'
                        + '<td class="doc-lab">' + _esc(r.showGroup ? r.group : '') + '</td>'
                        + '<td class="doc-lab">' + _esc(r.sub || '') + '</td>'
@@ -7423,7 +7419,7 @@
                    + (sg.missing.length ? ' · <span style="color:#b1432f;">' + _esc(_t('고객 사양에 값 없음: ', 'Empty in Customer SPEC: ') + sg.missing.join(', ')) + '</span>' : '')
                    + ' · <a href="#" onclick="window._docSpecToggle();return false;" style="color:var(--ui-accent, #00707d); font-weight:bold;">'
                    + (sg.expanded ? '🔼 ' + _esc(_t('접기', 'Collapse')) : '🔽 ' + _esc(_t('펼치기', 'Expand')) + (sg.hiddenCount ? ' (' + _esc(_t('숨은 줄 ', 'hidden ')) + sg.hiddenCount + ')' : '')) + '</a>'
-                   + ' · ' + _esc(_t('줄 우클릭 = 접으면 숨김', 'right-click a row = hide when collapsed'))
+                   + ' · ' + _esc(_t('줄 숨기기 = 고객 사양 표의 줄 왼쪽 점', 'hide a row = the dot in Customer SPEC'))
                    + '</td></tr>';
             } else if (s.kind === 'spec') {
                 h += '<tr><th style="width:50px;">NO</th><th>TYPE</th><th>Description</th><th>KTK Note</th></tr>';
