@@ -272,29 +272,11 @@
     // 📚 양식 계열(데이터, 2026-11-25) — 계열마다 양식 Word·칸 목록이 따로다(백엔드 `_PS_FAMILIES` 와 같은 이름).
     //   같은 뜻의 칸은 계열이 달라도 **같은 열쇠**라 자동값·📑 참고 사양서·불러오기가 그대로 통한다.
     //   이 문서가 어느 계열인지는 칸 'psFamily'(불러오기가 원본에 맞춰 정한다, 비면 STELLAR).
-    //  short/desc = 출력 설정 드롭다운에 보이는 말(사람이 고를 근거). 계열을 늘리면 이 두 칸도 같이 적을 것.
     window.PS_FAMILIES = window.PS_FAMILIES || [
-        { id: 'stellar', label: 'STELLAR', schema: 'templates/PRODUCT SPEC_schema.json',
-          short: _t('기본 양식 (DC 전원, 터치 장 선택)', 'default (DC power, optional touch)'),
-          desc: _t('STELLAR 사양서 모양 — DC 어댑터 전원, A/D·컨버터 장, 터치 장은 아래 칸으로 넣거나 뺍니다.',
-                   'STELLAR layout — DC power, A/D & converter chapters, touch chapter per the switch below.') },
-        { id: 'obsidian', label: 'OBSIDIAN', schema: 'templates/PRODUCT SPEC_schema_OBSIDIAN.json',
-          short: _t('OBSIDIAN 계열 표 모양', 'OBSIDIAN tables'),
-          desc: _t('OBSIDIAN 사양서 모양 — 장 순서·표 구성이 STELLAR 와 조금 다릅니다. 터치 장은 아래 칸으로.',
-                   'OBSIDIAN layout — different chapter order/tables. Touch per the switch below.') },
+        { id: 'stellar', label: 'STELLAR', schema: 'templates/PRODUCT SPEC_schema.json' },
+        { id: 'obsidian', label: 'OBSIDIAN', schema: 'templates/PRODUCT SPEC_schema_OBSIDIAN.json' },
         // 55" P4 — AC 전원·터치 장 없음(한 판). 터치 칸을 YES 로 해도 같은 양식이 나간다
-        { id: 'obsidian55', label: 'OBSIDIAN 55"', schema: 'templates/PRODUCT SPEC_schema_OBSIDIAN55.json',
-          short: _t('55" P4 (AC 전원, 터치 장 없음)', '55" P4 (AC, no touch)'),
-          desc: _t('55" P4 사양서 모양 — AC 전원, 터치 장이 없는 한 판짜리 양식입니다(아래 터치 칸은 무시됨).',
-                   '55" P4 layout — AC power, single version without touch (touch switch ignored).') }
-    ];
-    window.PS_TOUCH_OPTIONS = window.PS_TOUCH_OPTIONS || [
-        { v: 'YES', label: _t('YES — 터치 장 넣기', 'YES — include touch chapter'),
-          desc: _t('터치 양식으로 냅니다 — Touch Controller 장(치수·성능·전원·통신·커버 글라스)과 표지 부품표의 Touch Sensor·Controller 줄이 들어갑니다.',
-                   'Touch template — Touch Controller chapter and touch rows in the parts table.') },
-        { v: 'NO', label: _t('NO — 터치 장 빼기', 'NO — no touch chapter'),
-          desc: _t('터치 없는 양식으로 냅니다 — Touch Controller 장과 터치 부품 줄이 빠집니다.',
-                   'Non-touch template — no Touch Controller chapter or touch rows.') }
+        { id: 'obsidian55', label: 'OBSIDIAN 55"', schema: 'templates/PRODUCT SPEC_schema_OBSIDIAN55.json' }
     ];
     var _schema = null, _schemaErr = '', _schemas = {};
     // 계열 정하는 차례: ① 사람이 적었거나 불러오기가 정한 값 ② 📑 참고 사양서(같은 A/D 보드·OSD·전원 묶음으로 고른
@@ -347,8 +329,11 @@
     if (window._docSetField && !window._docSetField.__psWrapped) {
         var _origSetField = window._docSetField;
         window._docSetField = function (id, key, value) {
+            // 터치 부품 줄은 타자마다 들어온다 — 터치 판이 **실제로 바뀔 때만** 다시 그린다(아니면 커서가 날아간다)
+            var tk = id === FORM_ID && TOUCH_PART_KEYS.indexOf(key) >= 0;
+            var t0 = tk ? _touchOn() : null;
             var r = _origSetField.apply(this, arguments);
-            if (id === FORM_ID && (key === 'psFamily' || key === 'hasTouch')) {
+            if (id === FORM_ID && (key === 'psFamily' || key === 'hasTouch' || (tk && _touchOn() !== t0))) {
                 _useFam(); _built = null;
                 if (window._docRender) setTimeout(window._docRender, 0);
             }
@@ -407,30 +392,8 @@
         };
         var out = [];
         // 맨 앞 — 터치 장 스위치(이게 출력 양식 두 판 중 하나를 고른다)
-        // 🔽 [2026-12-01] 두 스위치는 드롭다운 — 무엇을 고를 수 있는지·고르면 문서가 어떻게 바뀌는지를 칸에서 바로 보인다
-        //    (사용자 지적: 글자칸에 'YES / NO' 힌트만 있어 형식적으로 보였다). 설명 글은 `PS_FAMILIES[].desc`·`PS_TOUCH_OPTIONS`(데이터).
-        var famNow = _famOf(), famRef = (function () {
-            var own = window._docFieldOwn ? String(window._docFieldOwn(FORM_ID, 'psFamily') || '').trim() : '';
-            var r = own ? null : _famFromRef();
-            return r && _schemas[r.fam] ? r : null;
-        })();
-        var famLab = function (id) { return (window.PS_FAMILIES.filter(function (f) { return f.id === id; })[0] || {}).label || id; };
-        out.push({ title: _t('출력 설정', 'Output'), cols: 1, fields: [
-            { key: 'psFamily', label: _t('양식 계열', 'Template family'),
-              options: window.PS_FAMILIES.map(function (f) {
-                  return { v: f.id, label: f.label + (f.short ? ' — ' + f.short : ''), desc: f.desc || '' };
-              }),
-              autoNow: famLab(famNow) + (famRef ? _t(' (← 참고 사양서 ', ' (← reference ') + famRef.from + ')'
-                                               : _t(' (참고 사양서 없음 → 기본값)', ' (no reference → default)')),
-              autoDesc: _t('자동: 📑 참고 사양서(같은 A/D 보드 제품)의 계열 → 없으면 STELLAR. [📂 불러오기]를 하면 원본에 맞춰 정해집니다.',
-                           'Auto: family of the reference spec, else STELLAR. Import sets it from the original.') },
-            { key: 'hasTouch', label: _t('Touch Controller 장', 'Touch Controller chapter'),
-              from: 'ps:hasTouch', options: window.PS_TOUCH_OPTIONS,
-              autoDesc: _t('자동: BOM 의 터치 부품 → Project list 의 Touch Ctrl 칸 → 이 모델의 주요자재 순서로 정합니다.',
-                           'Auto: BOM touch parts → Project list → key materials.') },
-            { key: 'refSummary', label: _t('📑 참고 사양서 (앱에 없는 칸을 가져오는 문서 — 출력엔 안 나감)', '📑 Reference specs (not printed)'),
-              from: 'ps:refSummary', wide: true }
-        ] });
+        // ✂️ [2026-12-01 사용자 결정] '출력 설정' 구역은 없앴다 — "설정하지 말고 작성된 내용을 기준으로 만들어 둔 양식으로 출력".
+        //    양식 계열은 _famOf(불러온 원본 → 📑 참고 사양서 → STELLAR), 터치 판은 _touchOn(부품표에 적은 터치 부품 → 자동 판정)이 정한다.
         var curFields = null, lastGroup = null;
         var groupTouch = function (g) { return /Touch/i.test(g.title); };
         items.forEach(function (it) {
@@ -1479,9 +1442,16 @@
     };
 
     // ── 터치 판인가 ─────────────────────────────────────────────────────
+    var TOUCH_PART_KEYS = ['parts.r4.c1', 'parts.r5.c1'];   // 표지 부품표 Touch Sensor·Touch Controller 줄(PS_AUTO 와 같은 열쇠)
     var _touchOn = function () {
         var own = window._docFieldOwn ? window._docFieldOwn(FORM_ID, 'hasTouch') : undefined;
         var v = own;
+        // ✍️ [2026-12-01] 작성된 내용이 기준 — 표지 부품표의 Touch Sensor·Controller 줄에 사람이 부품을 적었으면 터치 판,
+        //    둘 다 '-'(없음)로 적었으면 터치 없는 판. 적은 게 없으면 불러온 원본(hasTouch) → 앱 자동 판정(BOM·Project list·주요자재).
+        var tw = TOUCH_PART_KEYS.map(function (k) { return window._docFieldOwn ? window._docFieldOwn(FORM_ID, k) : undefined; })
+            .filter(function (x) { return x !== undefined && x !== null && String(x).trim() !== ''; });
+        if (tw.some(function (x) { return !_isNone(x); })) return true;
+        if (tw.length === TOUCH_PART_KEYS.length) return false;
         if (v === undefined || v === null || v === '') {
             var ctx = window._dgCollect ? window._dgCollect() : { meta: {} };
             v = FN.hasTouch(ctx).v;
