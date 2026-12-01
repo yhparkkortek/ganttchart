@@ -71,7 +71,7 @@ f.onload = async function () {
     W.switchTab('daily'); await sleep(400);
     await W.wbOpen(); await sleep(2500);
     // ① 마일스톤 보기
-    var bBtn = [].slice.call(D.querySelectorAll('#wb-list button')).filter(function (b) { return /마일스톤 보기/.test(b.textContent); })[0];
+    var bBtn = [].slice.call(D.querySelectorAll('#wb-list button')).filter(function (b) { return /_wbBoard\(\)/.test(b.getAttribute('onclick') || ''); })[0];
     chk(!!bBtn, '목록 위에 🗺 마일스톤 보기 단추');
     bBtn.click(); await sleep(800);
     var cols = [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); });
@@ -119,7 +119,7 @@ f.onload = async function () {
     chk(tRows.filter(function (x) { return x[6] === '샘플 금형 품질'; })[0][10] === '치수 불량 0.3mm' && tRows.filter(function (x) { return x[6] === '원가 회신'; })[0][12] === '직접', '업무 줄에 막힌 일·근거(직접/조건…)');
     // ④ 카드 → 그 묶음 / 이 묶음만 엑셀
     D.querySelector('[data-wb-card="bA"]').click(); await sleep(500);
-    chk(!D.getElementById('wb-board') && /금형 수정/.test((D.querySelector('#wb-detail input') || {}).value || ''), '카드를 누르면 그 묶음 화면');
+    chk(!D.getElementById('wb-board') && /금형 수정/.test((D.getElementById('wb-title-in') || {}).value || ''), '카드를 누르면 그 묶음 화면');
     r = await W._wbExcel('one'); await sleep(200);
     chk(r.summary.length === 2 && r.summary[1][1] === '금형 수정' && r.tasks.length === 3, '묶음 화면의 📊 는 이 묶음만');
     // ⑤ 팀원 보드(읽기 전용)

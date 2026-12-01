@@ -121,7 +121,8 @@ f.onload = async function () {
     chk(!/그 뒤로 업무가 바뀌었습니다/.test(txt()), '방금 만든 요약 — 바뀜 안내 없음');
     // ⑤ 다시 열어도 AI 0회 · 사건이 바뀌면 안내만
     W.wbClose(); await sleep(100); await W.wbOpen(); await sleep(800);
-    [].slice.call(D.querySelectorAll('#wb-list [data-wb-card-sel]')).filter(function (x) { return /금형 전개/.test(x.textContent); })[0].click(); await sleep(200);
+    W._wbListOpen(); await sleep(100);
+    [].slice.call(D.querySelectorAll('#wb-list-items [data-wb-sel]')).filter(function (x) { return /금형 전개/.test(x.textContent); })[0].click(); await sleep(200);
     W._wbView('story'); await sleep(600);
     chk(aiCalls.length === 1 && /10월 초 금형 PO 가 발행되었다/.test(txt()), '다시 열면 보관된 요약 그대로 — AI 1회 그대로');
     DAILY['2026-11-20'] = [{ name: '금형 PO 공유', project: 'PX.json', note: 'T1 샘플 측정', next: '', issue: '' }];
