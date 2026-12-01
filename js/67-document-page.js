@@ -354,7 +354,8 @@
                         // 👤 [2026-12-01 사용자 요청] 작성-2 성명 = Summary 의 기구 담당자(고치면 고친 값이 이긴다).
                         { cells: [{ fixed: '작성-2 (기구)' }, { key: 'apv2|성명', from: 'meta.기구담당자' }, { sign: 'apv2|성명' }, { key: 'apv2|일자', date: true }] },
                         { cells: [{ fixed: '검토' },        { key: 'apv3|성명' }, { sign: 'apv3|성명' }, { key: 'apv3|일자', date: true }] },
-                        { cells: [{ fixed: '승인' },        { key: 'apv4|성명' }, { sign: 'apv4|성명' }, { key: 'apv4|일자', date: true }] }
+                        // 👔 [2026-12-01 사용자 요청] 승인 성명 = 주소록의 프로젝트 팀 팀장(고치면 고친 값이 이긴다).
+                        { cells: [{ fixed: '승인 (팀장)' },  { key: 'apv4|성명', from: 'addr:teamLeader' }, { sign: 'apv4|성명' }, { key: 'apv4|일자', date: true }] }
                     ]
                 },
                 // 📜 [2026-12-01 사용자 요청] '2. REVISION HISTORY' — 헤더의 R1·R2·R3… 와 **줄마다 연결된** 표.
@@ -600,6 +601,8 @@
 
     // 📅 제작 기간 계산 규칙(데이터) — 어느 칸에서 어느 칸까지, 끝에서 며칠 당기나
     window.DOC_MAKE_PERIOD = window.DOC_MAKE_PERIOD || { startKey: '조립 예상일', endKey: '출고 요청일', minusDays: 3 };
+    // 👔 승인란 팀장 — 주소록 직책 칸에서 '팀장' 으로 볼 말(데이터)
+    window.DOC_TEAM_LEADER = window.DOC_TEAM_LEADER || { titles: ['팀장'] };
     var _firstYmd = function (v) { var m = String(v || '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : ''; };
     // 지금 보는 회차(헤더 회차 바)의 출고 이력 줄과 그 번호
     var _curHistRow = function () {
@@ -658,6 +661,35 @@
         }
         // 🔌 [2026-11-24] 다른 파일이 붙이는 자동값 — `'<훅>:<칸>'` (js/76 PRODUCT SPEC 의 'ps:…').
         //    서식마다 출처가 수십 가지라 여기 늘어놓지 않고 그 서식 파일이 데이터(`PS_AUTO`)로 들고 있다.
+        // 👔 [2026-12-01 사용자 요청 "승인 칸은 팀장 이름 자동으로"] 앱엔 '팀장' 칸이 없다 —
+        //    주소록(팀 공용)에서 프로젝트 팀(Summary ▸ 팀, 비면 PM 의 부서) 사람 중 직책이 팀장인 사람.
+        //    ⚠️ **정확히 한 사람일 때만** 넣는다 — 둘 이상이면 고르지 않고 비워 둔다(서명이 결재선을 탄다).
+        if (from === 'addr:teamLeader') {
+            var TL = window.DOC_TEAM_LEADER || {};
+            var norm = function (s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); };
+            var ab = (window.tabData && window.tabData.addressBook) || [];
+            if (!Array.isArray(ab) || !ab.length) { try { ab = (window.AddressBook && window.AddressBook.load) ? window.AddressBook.load() : []; } catch (eAb) { ab = []; } }
+            var isGroup = function (p) { var n = String(p.name || '').trim(); return !n || n === String(p.dept || '').trim(); };
+            var team = norm(ctx.meta && ctx.meta.팀), teamSrc = 'Summary ▸ 팀';
+            if (!team && ctx.meta && ctx.meta.프로젝트담당자) {
+                var pmName = norm(ctx.meta.프로젝트담당자);
+                var pmRow = ab.filter(function (p) { return p && !isGroup(p) && norm(p.name) === pmName; });
+                if (pmRow.length === 1) { team = norm(pmRow[0].dept); teamSrc = 'PM 의 부서'; }
+            }
+            if (!team) return { v: '', src: _t('팀을 몰라 팀장을 못 찾음 — Summary ▸ 팀을 적어 주세요', 'team unknown') };
+            var words = (TL.titles || ['팀장']).map(norm);
+            var hits = ab.filter(function (p) {
+                if (!p || isGroup(p)) return false;
+                var d = norm(p.dept);
+                if (!d || (d !== team && d.indexOf(team) < 0)) return false;
+                var toks = String(p.title || '').split(/[\/,·\s]+/).map(norm);
+                return toks.some(function (t) { return words.indexOf(t) >= 0; });
+            });
+            var tLabel = String((ctx.meta && ctx.meta.팀) || team);
+            if (hits.length === 1) return { v: String(hits[0].name).trim(), src: _t('주소록 ▸ ' + tLabel + ' 팀장 (' + teamSrc + ')', 'Address book ▸ team leader') };
+            if (!hits.length) return { v: '', src: _t('주소록에 ' + tLabel + ' 팀장(직책)이 없음', 'no team leader in address book') };
+            return { v: '', src: _t('주소록에 ' + tLabel + ' 팀장이 ' + hits.length + '명 — 직접 적어 주세요 (' + hits.map(function (p) { return p.name; }).join(', ') + ')', 'several team leaders') };
+        }
         var hkAt = from.indexOf(':');
         if (hkAt > 0 && window.DOC_AUTO_HOOKS && typeof window.DOC_AUTO_HOOKS[from.slice(0, hkAt)] === 'function') {
             try { return window.DOC_AUTO_HOOKS[from.slice(0, hkAt)](ctx, from.slice(hkAt + 1)) || { v: '', src: '' }; }
@@ -8099,7 +8131,7 @@
             apv1Name: val('apv1|성명', 'meta.프로젝트담당자'), apv1Date: val('apv1|일자'),
             apv2Name: val('apv2|성명', 'meta.기구담당자'), apv2Date: val('apv2|일자'),
             apv3Name: val('apv3|성명'), apv3Date: val('apv3|일자'),
-            apv4Name: val('apv4|성명'), apv4Date: val('apv4|일자'),
+            apv4Name: val('apv4|성명', 'addr:teamLeader'), apv4Date: val('apv4|일자'),
             // 📜 [2026-12-01] 리비전 이력은 R1·R2… 줄 전부 — 백엔드가 양식 53행 아래 줄(54~64)에 차례로 쓴다
             revRows: window._docRevisions(formId).map(function (rv) {
                 var rf = window._docRevisionFields(formId, rv) || {};

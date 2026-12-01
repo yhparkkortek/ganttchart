@@ -740,6 +740,23 @@
             var a2In = document.querySelector('#doc-page-body input[data-doc-key="apv2|성명"]');
             eq('승인란 작성-2 성명 = 기구 담당자', a2In ? a2In.value : '(칸 없음)', '기구자');
             eq('승인란 작성-2 엑셀 값 = 기구 담당자', (window._docModelSpecFields('model-spec') || {}).apv2Name, '기구자');
+            // 👔 승인 성명 = 주소록의 프로젝트 팀(개발3팀) 팀장 — 다른 팀 팀장·그룹 주소·팀원은 안 걸린다
+            //    (합성 주소록 — 비워 두면 앱이 진짜 주소록을 읽으므로 반드시 채워서 본다)
+            window.tabData.addressBook = [
+                { name: '개발3팀', dept: '개발3팀', title: '' },
+                { name: '팀장삼', dept: '개발3팀', title: '팀장' },
+                { name: '팀원삼', dept: '개발3팀', title: '책임' },
+                { name: '팀장일', dept: '개발1팀', title: '팀장' }
+            ];
+            window._docPick('model-spec'); await sleep(30);
+            var a4In = document.querySelector('#doc-page-body input[data-doc-key="apv4|성명"]');
+            var a4Tr = a4In && a4In.closest('tr');
+            eq('승인란 승인 구분', a4Tr ? a4Tr.querySelector('td').textContent.trim() : '(줄 없음)', '승인 (팀장)');
+            eq('승인란 승인 성명 = 팀장', a4In ? a4In.value : '(칸 없음)', '팀장삼');
+            eq('승인란 승인 엑셀 값 = 팀장', (window._docModelSpecFields('model-spec') || {}).apv4Name, '팀장삼');
+            // 팀장이 둘이면 고르지 않는다(비워 둔다)
+            window.tabData.addressBook.push({ name: '팀장사', dept: '개발3팀', title: '팀장' });
+            eq('팀장이 둘이면 비움', (window._docModelSpecFields('model-spec') || {}).apv4Name, '');
         } catch (e) {
             ok('예외 없이 끝남', false, String(e && e.stack || e));
         } finally {
