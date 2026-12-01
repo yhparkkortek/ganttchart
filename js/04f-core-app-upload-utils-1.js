@@ -340,19 +340,8 @@
 
         printArea.appendChild(tableClone);
 
-        // 💡 다른 탭들과 동일하게, 계산 전(측정 대상에 포함되는 시점)에 실제 콘텐츠로 삽입
-        const _pfNow = new Date();
-        const _pfDateStr = _pfNow.getFullYear() + '-' + String(_pfNow.getMonth()+1).padStart(2,'0') + '-' + String(_pfNow.getDate()).padStart(2,'0');
-        const _pfPm = window.projectMeta || {};
-        const _pfProjectName = [_pfPm.고객사, _pfPm.고객모델명].filter(Boolean).join(' > ');
-        // 📌 <tfoot>은 표가 여러 페이지로 나뉠 때 브라우저가 페이지마다 자동으로 반복해줌 (thead와 동일한 원리)
-        const ganttFooterTfoot = document.createElement('tfoot');
-        ganttFooterTfoot.innerHTML = '<tr><td colspan="100" style="padding-top:4px; margin:0; border:none; border-radius:0; box-shadow:none;">'
-            // 🖨️ [2026-12-01] 저작권 문구 삭제(사용자 요청) + 고정 폭(1300+1100px) 제거 —
-            //    그 2400px 짜리 칸이 표를 페이지보다 넓게 밀어 **오른쪽이 잘려** 인쇄됐다.
-            + '<div style="text-align:right; font-size:8px; color:#000; font-family:\'Malgun Gothic\',sans-serif;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</div>'
-            + '</td></tr>';
-        tableClone.appendChild(ganttFooterTfoot);
+        // 🖨️ [2026-12-01 사용자 요청] 인쇄 하단 푸터(저작권·날짜_프로젝트)는 모든 페이지에서 없앴다.
+        //    예전 푸터는 1300+1100px 고정 폭 칸이라 표를 페이지보다 넓게 밀어 오른쪽이 잘리는 원인이기도 했다.
 
         // 🖨️ [2026-12-01] 오른쪽 잘림 방지 — 인쇄 CSS 는 표를 내용 폭(max-content) 그대로 두고
         //    무조건 70% 로 줄였는데, 열이 많거나 차트를 펼치면 70% 로도 A4 가로(여백 5mm)를 넘어
@@ -427,66 +416,8 @@
             });
         }
 
-        // 💡 페이지 맞춤 계산(zoom/scale)이 이 콘텐츠(footer 포함) 높이를 측정해서 결정되므로,
-        //    반드시 clone "안"에 footer를 넣은 다음, 계산이 일어나기 전에 clone을 printArea에 붙여야 함
-        const _pfNow = new Date();
-        const _pfDateStr = _pfNow.getFullYear() + '-' + String(_pfNow.getMonth()+1).padStart(2,'0') + '-' + String(_pfNow.getDate()).padStart(2,'0');
-        const _pfPm = window.projectMeta || {};
-        const _pfProjectName = [_pfPm.고객사, _pfPm.고객모델명].filter(Boolean).join(' > ');
-        // 📌 알람/주소록/Brief SPEC/M.C Table처럼 표 하나짜리 탭은 <tfoot>으로 넣어 페이지마다 자동 반복.
-        //    💡 [버그 수정] "1페이지에 맞추기" 축소 계산이 실측 오차로 완벽하게 안 맞아 내용이 2페이지로
-        //    넘어갈 때가 있는데, 그동안 푸터를 맨 끝에 "한 번만" 넣다 보니 1페이지가 끝나는 지점(=표 중간)
-        //    에서 잘려서 푸터가 화면 중앙 근처에 끼어 보이는 버그가 있었음.
-        //    - M.C Table: 예전엔 "펼침" 상태일 때만 tfoot을 썼는데, 접힘 상태도 표 하나라 똑같이 넘칠 수
-        //      있어서 상태와 무관하게 항상 tfoot 사용하도록 수정.
-        //    - Summary/Weekly: 표 하나로 안 끝나는(여러 섹션 div) 구조라 진짜 <table>이 없음 → 전체를
-        //      가짜 테이블 1개로 감싸서 그 tfoot에 푸터를 넣음(아래 else 분기) — 표가 있든 없든 페이지가
-        //      몇 장이 되든 항상 그 페이지 맨 아래에 반복되는 걸 보장.
-        let footerTable = null;
-        if (isRowPagedPortrait || isBriefSpec) {
-            footerTable = clone.querySelector('table');
-        } else if (isMcTable) {
-            // 💡 일반/비교 표 중 실제로 보이는 쪽의 table을 찾음 (숨겨진 쪽은 높이 0이라 잘못 짚으면 안 됨)
-            const compSectionEl = clone.querySelector('#mc-comparison-section');
-            const isComparisonView = !!(compSectionEl && compSectionEl.style.display !== 'none');
-            const activeSection = isComparisonView ? compSectionEl : (clone.querySelector('#mc-normal-section') || clone);
-            footerTable = activeSection.querySelector('table');
-        }
-        let fixedFooterDiv = null;
-        if (footerTable) {
-            const footerTfoot = document.createElement('tfoot');
-            footerTfoot.innerHTML = '<tr><td colspan="100" style="padding-top:2px; border:none;">'
-                + '<div style="text-align:right; font-size:13px; color:#000; font-family:\'Malgun Gothic\',sans-serif;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</div>'
-                + '</td></tr>';
-            footerTable.appendChild(footerTfoot);
-        } else if (!isCalendar && isSummary) {
-            // 🐛 [버그 수정] Summary는 예전에 Weekly와 같은 "position:fixed로 페이지 맨 아래(6mm)에 고정"
-            //    방식을 같이 썼는데, 그 고정 위치는 박스가 JS 배율로 줄어드는 것과 전혀 무관하게 항상
-            //    페이지 맨 아래에 붙어서 — 박스 하단과 푸터 사이에 빈 틈이 생기며 "박스에서 벗어나
-            //    따로 떨어져 보이는" 문제가 있었다. 대신 박스(.summary-outer-box) "안쪽" 맨 끝에 그냥
-            //    흐르는 요소로 넣어서, 배율 계산에도 포함되고 항상 박스 마지막 내용 바로 밑에 붙는다.
-            // 🐛 [2026-08-30 버그 수정] 셀 너비를 1300px/1100px로 고정해뒀었는데, 이 박스(.summary-outer-box)의
-            // 실제 렌더 폭은 fitOnePage 배율 계산이 프로젝트 내용량에 따라 매번 다르게 정하는 값이라
-            // 2400px(1300+1100)와 거의 항상 어긋났다 — table-layout:fixed에서 셀의 절대 px 너비는 table
-            // 자신의 width(100%)와 무관하게 그대로 유지되므로, 실제 폭이 2400px보다 좁으면 오른쪽 셀
-            // (날짜_파일명)이 페이지 인쇄 영역 밖으로 밀려나 잘려 보이지 않았다. 절대 px 대신 비율(%)로
-            // 바꿔서 실제 렌더 폭이 얼마든 항상 박스 안에 맞도록 수정.
-            const summaryFooter = document.createElement('div');
-            summaryFooter.style.cssText = 'display:table; width:100%; table-layout:fixed; box-sizing:border-box; font-size:9px; line-height:1.2; color:#000; font-family:"Malgun Gothic",sans-serif; padding-top:6px;';
-            summaryFooter.innerHTML = '<span style="display:table-cell; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
-            (clone.querySelector('.summary-outer-box') || clone).appendChild(summaryFooter);
-        } else if (!isCalendar) {
-            // 💡 [범용 반복 푸터 v2] 표가 없는 탭(Weekly 등)은 가짜 테이블로 감싸도 행이 1개뿐이라
-            //    tfoot이 페이지마다 반복될 계기 자체가 없었음(표 안이 그냥 거대한 통짜 셀 하나라 페이지네이션이
-            //    안 걸림) — 그래서 여전히 중간에 끼는 문제가 재현됨. 대신 Chrome은 인쇄 시 position:fixed
-            //    요소를 매 페이지 하단에 자동으로 반복해서 그려주므로, 그 성질을 그대로 이용한다
-            //    (clone 안이 아니라 printArea의 형제로 붙임 — clone 안에 넣으면 fitOnePage 축소계산에
-            //    끼어들어 배율에 영향을 주므로, 페이지 하단에 고정 오버레이되는 요소는 분리해두는 게 맞음)
-            fixedFooterDiv = document.createElement('div');
-            fixedFooterDiv.className = 'print-fixed-footer';
-            fixedFooterDiv.style.cssText = 'display:table; width:100%; table-layout:fixed; box-sizing:border-box; font-size:13px; line-height:1.2; color:#000; font-family:"Malgun Gothic",sans-serif;';
-            fixedFooterDiv.innerHTML = '<span style="display:table-cell; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
-        }
+        // 🖨️ [2026-12-01 사용자 요청] 인쇄 하단 푸터는 모든 탭에서 없앴다.
+        const fixedFooterDiv = null;
 
         printArea.appendChild(clone);
         if (fixedFooterDiv) printArea.appendChild(fixedFooterDiv);
@@ -495,6 +426,35 @@
         if (isSummary) document.body.classList.add('printing-tab-summary');
         if (isBriefSpec) document.body.classList.add('printing-tab-briefspec');
         if (isWeekly) document.body.classList.add('printing-tab-weekly');
+
+        // 🖨️ [2026-12-01] 오른쪽 잘림 방지 — 배율 계산이 따로 없는 탭(Document·Project list·Daily·JIRA·PARTS…)은
+        //    사본을 그대로 찍어서, 표가 종이 폭(A4 세로 180mm ≈ 680px)보다 넓으면 오른쪽이 잘렸다
+        //    (실측: Document 모델명세서 — 종이 상자가 화면 폭 그대로 인쇄됐다).
+        //    실제로 차지하는 폭을 재서 넓으면 그 폭으로 깔고 종이 폭에 맞게 줄인다(좁으면 손대지 않는다).
+        if (!fitOnePage && !isMcTable && !isCalendar && !isRowPagedPortrait) {
+            // 화면 전용 책상(목차·여백 메모)은 인쇄에 안 나오니 재기 전에 뺀다 — 안 빼면 그 폭까지 재서 지나치게 작아진다.
+            clone.querySelectorAll('.doc-outline, .doc-margin').forEach(function(el) { el.remove(); });
+            clone.querySelectorAll('.doc-has-memo, .doc-has-outline').forEach(function(el) { el.classList.remove('doc-has-memo', 'doc-has-outline'); });
+            clone.querySelectorAll('.doc-paper').forEach(function(el) { el.style.maxWidth = 'none'; });
+            try {
+                const pageW = (isWeekly ? (210 - 20) : (210 - 30)) * 96 / 25.4 * 0.98; // A4 세로 − 여백, 오차 여유 2%
+                printArea.style.cssText = 'position:fixed; left:-99999px; top:0; display:block;';
+                let w = pageW;
+                for (let i = 0; i < 5; i++) {
+                    clone.style.setProperty('width', w + 'px', 'important');
+                    const sw = Math.max(clone.scrollWidth, clone.getBoundingClientRect().width);
+                    if (sw <= w + 1) break;
+                    w = sw;
+                }
+                if (w > pageW + 1) {
+                    clone.style.setProperty('width', w + 'px', 'important');
+                    clone.style.setProperty('zoom', String(pageW / w), 'important');
+                } else {
+                    clone.style.removeProperty('width');
+                }
+            } catch (e) { console.warn('[print] 폭 맞춤 실패', e); }
+            printArea.style.cssText = '';
+        }
 
         if (fitOnePage) {
             // 📐 탭별 실제 @page 방향에 맞는 표준 여백 기준 페이지 폭/높이(px)
@@ -666,15 +626,6 @@
             // 💡 달마다 주 수(4~6주)가 달라 높이가 다르므로, 각 달 블록을 개별로 측정해서
             //    그 페이지에 맞는 배율을 따로 계산 (한 달 = 한 페이지)
             const monthBlocks = clone.querySelectorAll('.cal-month-block');
-
-            // 📌 달 블록(=페이지)마다 맨 끝에 카피라이트 푸터 추가 — 블록 전체가 페이지 높이에 맞춰
-            //    늘어나므로, 마지막 자식인 이 푸터는 자연스럽게 매 페이지 맨 아래에 위치하게 됨
-            monthBlocks.forEach(function(block) {
-                const footer = document.createElement('div');
-                footer.style.cssText = 'display:table; width:100%; table-layout:fixed; box-sizing:border-box; margin-top:8px; font-size:11px; color:#000; font-family:"Malgun Gothic",sans-serif;';
-                footer.innerHTML = '<span style="display:table-cell; text-align:right;">' + _pfDateStr + (_pfProjectName ? '_' + _pfProjectName : '') + '</span>';
-                block.appendChild(footer);
-            });
 
             // 📌 달마다 따로 배율을 정하면 내용 적은 달이 확대되어 페이지마다 글자 크기가
             //    들쭉날쭉해짐 — 가장 내용이 많은(가장 많이 줄여야 하는) 달을 기준으로

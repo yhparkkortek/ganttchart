@@ -2048,6 +2048,9 @@ tr.alarm-on > td:first-child { border-left: 3px solid #2c5f8a !important; }
             position: relative !important;
             display: block !important;
             width: 100% !important;
+            /* 🖨️ [2026-12-01] 폭 100% 에 본문 상자의 여백(18px×2)·테두리가 **더해져** 종이보다 38px 넓어져
+               오른쪽이 잘렸다(실측: Document 680px 종이에 상자 718px). 여백을 폭 안으로 넣는다. */
+            box-sizing: border-box !important;
             height: auto !important;
             top: auto !important;
             left: auto !important;
