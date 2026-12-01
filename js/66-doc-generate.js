@@ -167,10 +167,16 @@
             var units = Object.keys(td.briefSpecByUnit);
             for (var i = 0; i < units.length && !(rows && rows.length); i++) rows = td.briefSpecByUnit[units[i]];
         }
+        // 🔗 [2026-12-01] 묶음(TYPE) 도 같이 — 묶음의 둘째 줄부터는 TYPE 이 비어 있다(Power estimation·ESD / Safety) →
+        //    바로 위 TYPE 을 이어받는다(`group`). 모델명세서가 Customer SPEC 표를 그대로 보여 줄 때 쓴다.
+        var lastType = '';
         (rows || []).forEach(function (r) {
-            var label = String((r.sub || r.type || '')).trim();
+            var type = String(r.type || '').trim(), sub = String(r.sub || '').trim();
+            if (type) lastType = type;
+            var label = sub || type;
             var v = String((r.modelA || r.modelB || r.modelC || '')).trim();
-            if (label) spec.push({ label: label, value: v, note: String(r.note || '').trim() });
+            if (label) spec.push({ label: label, value: v, note: String(r.note || '').trim(),
+                                   type: type, sub: sub, group: type || (sub ? lastType : '') });
         });
 
         // 주요 자재 — 고정 구분 순서대로(지금 보는 유닛의 카드 우선, 나머지 모델·합본은 폴백)

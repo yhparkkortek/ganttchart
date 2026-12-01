@@ -350,7 +350,7 @@
                     title: '승인', kind: 'table', signs: true,
                     columns: ['구분', '성명', '서명', '일자'],
                     // 📐 [2026-12-01 사용자 요청] 성명 칸이 너무 넓다 — 성명·서명 같은 폭
-                    colWidths: ['110px', '', '', '150px'],
+                    colWidths: ['', '', '', '150px'],   // 구분·성명·서명 같은 폭(NO 열은 앞에 44px)
                     rows: [
                         // 👤 [2026-12-01 사용자 결정] 작성자(작성-1)는 PM — 이름은 Summary 의 프로젝트 담당자(고치면 고친 값이 이긴다).
                         // 📅 [2026-12-01 사용자 요청] 일자 = 오늘(작성-1·작성-2·승인) — 검토 줄은 이름처럼 비워 둔다.
@@ -367,51 +367,11 @@
                 //    칸 값은 그 리비전의 fields 에 **예전과 같은 열쇠**(변경일자·적용 Page·변경 내용·ECO #·담당)로
                 //    산다 — 이 리비전 한 줄짜리 칸이던 때 적어 둔 값이 그대로 이어진다. ECO # 는 🔍 로 그룹웨어 E.C.O 에서.
                 { title: '2. REVISION HISTORY', kind: 'revhist' },
-                {
-                    title: '3. ELECTRIC SPEC', kind: 'table',
-                    columns: ['NO', 'ITEMS', 'SPECIFICATION', 'NOTE'],
-                    // 📐 [2026-12-01 사용자 요청] NO 열이 너무 넓다 — 열 폭을 데이터로 · 사람이 줄을 더 적을 수 있게(addRows)
-                    colWidths: ['44px', '20%', '42%', ''],
-                    addRows: { id: 'elec', label: '항목 추가' },
-                    rows: [
-                        { cells: [{ fixed: '1' }, { fixed: 'POWER RATING' },
-                                  { key: 'elecPower', from: 'specVolt', hint: '예: DC 24V / 2A' },
-                                  { key: 'elecPowerNote', hint: '예: Monitor (1EA)' }] },
-                        { cells: [{ fixed: '' }, { fixed: 'POWER RATING2' }, { key: 'elecPower2' }, { key: 'elecPower2Note' }] },
-                        { cells: [{ fixed: '' }, { fixed: 'POWER RATING3' }, { key: 'elecPower3' }, { key: 'elecPower3Note' }] },
-                        { cells: [{ fixed: '2' }, { fixed: 'CERTIFICATION' },
-                                  { key: 'elecCert', from: 'specCert', hint: '예: CE, CB, UL, FCC, RoHS II, SABS' },
-                                  { key: 'elecCertNote', hint: '예: CB safety(EN62368-1), CE EMC(EN55032/24/35)' }] },
-                        { cells: [{ fixed: '3' }, { fixed: 'ESD (Air)' },
-                                  { key: 'elecEsdAir', from: 'specEsdAir', hint: '예: ±20kV No Effect / ±27kV Recoverable' },
-                                  { key: 'elecEsdAirNote' }] },
-                        { cells: [{ fixed: '' }, { fixed: 'ESD (Contact)' },
-                                  { key: 'elecEsdContact', from: 'specEsdContact', hint: '예: ±8kV No Effect / ±10kV Recoverable' },
-                                  { key: 'elecEsdContactNote' }] },
-                        { cells: [{ fixed: '4' }, { fixed: 'Leakage Current' }, { key: 'elecLeakage', from: 'specLeakage' }, { key: 'elecLeakageNote' }] },
-                        { cells: [{ fixed: '5' }, { fixed: 'Hi-Pot Test' }, { key: 'elecHipot', from: 'specHipot' }, { key: 'elecHipotNote' }] }
-                    ]
-                },
-                {
-                    // 🎯 x/y·Lv·Temp·Uniformity·Gamut 은 전부 Customer SPEC 에서 온다(실측 이름,
-                    //    위 `_SPEC_ALIAS` 참고) — 시제품 제작의뢰서의 '광학 사양' 과 같은 원칙.
-                    title: '4. OPTICAL SPECIFICATION', cols: 2,
-                    fields: [
-                        { key: 'White x', from: 'specX' },
-                        { key: 'White y', from: 'specY' },
-                        { key: 'Color Temp(K)', from: 'specTemp' },
-                        { key: 'Luminance (min~max)', from: 'specLv' },
-                        { key: 'Uniformity(%)', from: 'specUniformity' },
-                        { key: 'Color Gamut(NTSC)', from: 'specGamut' },
-                        // 🔗 [2026-12-01] 고객사양에 있던 항목을 모델명세서에도(양쪽 보완) — 원본 엑셀 양식엔 칸이 없어 화면·DATA 엑셀에만
-                        { key: 'Contrast Ratio', from: 'specContrast' },
-                        { key: 'Viewing Angle', from: 'specViewAngle' },
-                        { key: 'OSD Brightness', from: 'specOsdBright', hint: '예: 75' },
-                        { key: 'OSD Contrast', from: 'specOsdContrast', hint: '예: 50' },
-                        { key: 'OSD Color Temp', from: 'specOsdTemp', hint: '예: 6500K' },
-                        { key: 'OSD R/G/B Setting', from: 'specOsdRgb', hint: '예: 128 / 128 / 128' }
-                    ]
-                },
+                // 🔗 [2026-12-01 사용자 요청 "흩어진 정보는 통일 — 고객사양 도표를 그대로 가져오고, 없는 건 고객사양에 보완"]
+                //    3. ELECTRIC SPEC · 4. OPTICAL SPECIFICATION · CERTIFICATION(ESD·Leakage·Hi-Pot) 을 따로 적던 표를 없애고
+                //    **Customer SPEC 표의 그 줄들을 그대로** 보여 준다(고치는 곳은 Customer SPEC 한 곳). 고객사양에 없던
+                //    ESD·Leakage·Hi-Pot·OSD 는 js/43 `BS_EXTRA_ITEMS` 로 보탰다. 원본 엑셀 양식 칸은 같은 값을 `_SPEC_ALIAS` 로 채운다.
+                { title: '3. ELECTRIC · OPTICAL SPEC', kind: 'spec', specGroup: 'modelSpec' },
                 // 🖥 이미 있는 "지원 해상도" 선택(js/69)을 그대로 쓴다 — 137줄 카탈로그를
                 //    여기 다시 만들지 않는다(시제품 제작의뢰서와 같은 재사용).
                 { title: '# 5. RESOLUTION SPEC', kind: 'resolution' },
@@ -600,6 +560,32 @@
         specOsdRgb:     { names: ['OSD R/G/B Setting', 'OSD RGB Setting'] }
     };
     var _norm = function (s) { return String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase(); };
+    // 🔗 [2026-12-01 사용자 요청] 문서가 Customer SPEC 표에서 **그대로** 가져올 줄 묶음(데이터) — 줄 이름(ITEM, 없으면 TYPE)으로 고른다.
+    //    순서는 Customer SPEC 표의 순서 그대로. 묶음(TYPE)에 속한 줄은 묶음 이름이 목록에 있으면 전부 온다.
+    window.DOC_SPEC_GROUPS = window.DOC_SPEC_GROUPS || {
+        modelSpec: {
+            groups: ['Power estimation', 'ESD / Safety', 'OSD Default'],
+            items: ['Input voltage', 'Certification', 'ESD (Air)', 'ESD (Contact)', 'Leakage Current', 'Hi-Pot Test',
+                    'Color coordinate(x/y)', 'Color Temperature(K)', 'Brightness(Centre. Min)', 'Color Gamut', 'Contrast Ratio',
+                    'Uniformity(%)', 'Viewing Angle (typ.)', 'OSD Brightness', 'OSD Contrast', 'OSD Color Temp', 'OSD R/G/B Setting']
+        }
+    };
+    var _specGroupRows = function (ctx, s) {
+        var G = window.DOC_SPEC_GROUPS[s.specGroup] || { groups: [], items: [] };
+        var gi = G.groups.map(_norm), it = G.items.map(_norm), lastG = null;
+        var out = (ctx.spec || []).filter(function (r) {
+            var g = _norm(r.group || '');
+            return it.indexOf(_norm(r.label)) >= 0 || gi.some(function (x) { return g.indexOf(x) === 0; });
+        }).map(function (r) {
+            var o = { group: r.group || r.label, sub: r.sub || (r.group ? '' : ''), value: r.value, note: r.note, label: r.label };
+            if (!r.sub) { o.group = r.label; o.sub = ''; }
+            o.showGroup = o.group !== lastG; lastG = o.group;
+            return o;
+        });
+        // 목록에 있는데 Customer SPEC 에 값이 빈 줄 — 화면에 알린다(어디를 채울지)
+        out.missing = out.filter(function (r) { return !String(r.value || '').trim(); }).map(function (r) { return r.label; });
+        return out;
+    };
     var _SRC_WHERE = { meta: 'Summary ▸ 프로젝트 정보', overview: 'Summary ▸ 프로젝트 개요' };
     var _SRC_FIELD = {
         'meta.프로젝트코드': 'Summary ▸ 프로젝트 코드', 'meta.제품코드': 'Summary ▸ KTK PN',
@@ -706,7 +692,9 @@
                 return toks.some(function (t) { return words.indexOf(t) >= 0; });
             });
             var tLabel = String((ctx.meta && ctx.meta.팀) || team);
-            if (hits.length === 1) return { v: String(hits[0].name).trim(), src: _t('주소록 ▸ ' + tLabel + ' 팀장 (' + teamSrc + ')', 'Address book ▸ team leader') };
+            // ✍️ 서명 찾기용 꼬리(dept·title) — 같은 이름이 둘이면 이걸로 가린다(칸 값엔 안 붙인다)
+            if (hits.length === 1) return { v: String(hits[0].name).trim(), src: _t('주소록 ▸ ' + tLabel + ' 팀장 (' + teamSrc + ')', 'Address book ▸ team leader'),
+                                            signHint: (String(hits[0].dept || '') + ' ' + String(hits[0].title || '')).trim() };
             if (!hits.length) return { v: '', src: _t('주소록에 ' + tLabel + ' 팀장(직책)이 없음', 'no team leader in address book') };
             return { v: '', src: _t('주소록에 ' + tLabel + ' 팀장이 ' + hits.length + '명 — 직접 적어 주세요 (' + hits.map(function (p) { return p.name; }).join(', ') + ')', 'several team leaders') };
         }
@@ -5588,11 +5576,16 @@
         var cands = Object.keys(people).map(function (k) { return people[k]; })
             .filter(function (p) { return _signNorm(p.name) === _signNorm(name) && p.img; });
         if (cands.length > 1 && rest) {
-            var narrowed = cands.filter(function (p) {
-                var q = _signNorm((p.dept || '') + (p.position || ''));
-                return q.indexOf(rest) >= 0 || rest.indexOf(_signNorm(p.dept)) >= 0;
-            });
-            if (narrowed.length) cands = narrowed;
+            // ① 부서(+직함)로 → ② 그래도 못 가리면 직함만으로(팀을 옮긴 사람은 사전의 부서가 옛 부서일 수 있다 — 2026-12-01 박성준 팀장)
+            var tries = [
+                function (p) { var q = _signNorm((p.dept || '') + (p.position || '')); return q.indexOf(rest) >= 0 || (!!p.dept && rest.indexOf(_signNorm(p.dept)) >= 0); },
+                function (p) { return !!p.position && rest.indexOf(_signNorm(p.position)) >= 0; }
+            ];
+            for (var ti = 0; ti < tries.length; ti++) {
+                var narrowed = cands.filter(tries[ti]);
+                if (narrowed.length === 1) { cands = narrowed; break; }
+                if (narrowed.length > 1 && ti === 0) cands = narrowed;
+            }
         }
         if (cands.length === 1) return { p: cands[0] };
         if (cands.length > 1) return { amb: cands };
@@ -5603,7 +5596,8 @@
         if (_hasOwn(formId, key)) return _docData(formId).fields[key];
         var f = _findField(formId, key);
         if (!f || !f.from || !window._dgCollect) return '';
-        try { return _autoOf(window._dgCollect(), f.from).v || ''; } catch (e) { return ''; }
+        // 자동값이 부서·직함을 알면(주소록 팀장) 서명 찾기에만 꼬리로 붙인다 — 칸에 보이는 값은 이름 그대로
+        try { var a = _autoOf(window._dgCollect(), f.from); return a.v ? (a.v + (a.signHint ? ' ' + a.signHint : '')) : ''; } catch (e) { return ''; }
     };
     var _signCellInner = function (formId, key) {
         _signLoad();
@@ -5781,10 +5775,14 @@
                 Object.keys(rj.people || {}).forEach(function (k) {
                     var np = rj.people[k], op = _sign.data.people[k];
                     if (!op) { if (np.img) added++; _sign.data.people[k] = np; return; }
-                    // 같은 사람 — 그림이 바뀌었으면(새 signPath + 그림) 새 것으로, 이름·부서는 최신으로
-                    if (np.img && np.signPath !== op.signPath) { op.img = np.img; op.signPath = np.signPath; }
+                    // 같은 사람 — 서명·이름·부서·직함은 **결재 시각(at)이 더 늦은 쪽**으로.
+                    //   ⚠️ [2026-12-01 사용자 신고 "개발3팀장이 맞는데 개발1팀 팀장으로 나온다"] 최근 문서부터 훑으므로
+                    //   예전엔 뒤에 오는 **옛 문서**가 부서를 덮어써서 팀을 옮긴 사람이 옛 부서로 남았다.
+                    var newer = !!np.at && (!op.at || String(np.at) > String(op.at));
                     if (!op.img && np.img) { op.img = np.img; op.signPath = np.signPath; added++; }
-                    op.name = np.name || op.name; op.dept = np.dept || op.dept; op.position = np.position || op.position;
+                    else if (newer && np.img && np.signPath !== op.signPath) { op.img = np.img; op.signPath = np.signPath; }
+                    if (newer) { op.name = np.name || op.name; op.dept = np.dept || op.dept; op.position = np.position || op.position; op.at = np.at; }
+                    else { op.name = op.name || np.name; op.dept = op.dept || np.dept; op.position = op.position || np.position; }
                 });
                 _sign.data.scanned = (_sign.data.scanned || []).concat(rj.scanned || []);
                 done += ids.length;
@@ -5831,53 +5829,136 @@
         return out;
     };
 
-    // ➕ [2026-12-01 사용자 요청] 고정 표 아래에 사람이 줄을 더 적는다 — `addRows:{id,label}` 한 줄이면 된다.
-    //   줄 목록은 `d.xrows[id]`(만들 때 정한 열쇠 — 번호로 두면 앞 줄을 지울 때 값이 밀린다),
-    //   칸 값은 다른 칸과 같은 fields(`x|<id>|<줄열쇠>|<열번호>`) — 엑셀·VS·출처 표시가 그대로 돈다.
+    // ➕ [2026-12-01 사용자 요청] 표에 사람이 줄을 더 적는다 — 줄 목록은 `d.xrows[표열쇠]`(만들 때 정한 열쇠 — 번호로 두면
+    //   앞 줄을 지울 때 값이 밀린다), 칸 값은 다른 칸과 같은 fields(`x|<표열쇠>|<줄열쇠>|<열번호>`) — 엑셀·VS·출처 표시가 그대로 돈다.
+    // 🧩 [2026-12-01 사용자 요청 "행 추가·삭제·이동 버튼은 모든 도표에 — 첫 열은 NO"] `kind:'table'` 표는 **전부**
+    //   첫 열이 NO 이고(서식에 NO 열이 없으면 앞에 붙인다), NO 칸 ↑↓＋− 팝업으로 줄을 옮기고·더하고·뺀다.
+    //   줄 순서 = 서식 줄 'f<번호>' + 사람 줄 'r…' 를 한 목록(`d.tblOrder[표열쇠]`)으로 — 서식 줄 빼기는 숨김(`d.tblHide`,
+    //   칸 값은 남는다 → '↺ 빠진 기본 줄 되돌리기'). 화면·내보내기(`_docToAoa`)가 같은 `_tblRowList` 를 쓴다.
     var _xrowsList = function (formId, xid, make) {
         var d = _docData(formId);
         if (!d.xrows) { if (!make) return []; d.xrows = {}; }
         if (!d.xrows[xid]) { if (!make) return []; d.xrows[xid] = []; }
         return d.xrows[xid];
     };
+    var _tblSid = function (s) {
+        return (s.addRows && s.addRows.id) || s.rowsId || ('t_' + String(s.title || '').replace(/[^0-9A-Za-z가-힣]+/g, '_'));
+    };
+    var _tblHasNo = function (s) { return /^NO\.?$/i.test(String((s.columns || [])[0] || '').trim()); };
+    var _tblRows = function (formId, s) {
+        var d = _docData(formId), sid = _tblSid(s);
+        var all = (s.rows || []).map(function (r, i) { return 'f' + i; }).concat(_xrowsList(formId, sid, false));
+        var ord = ((d.tblOrder || {})[sid] || []).filter(function (id) { return all.indexOf(id) >= 0; });
+        all.forEach(function (id) {
+            if (ord.indexOf(id) >= 0) return;
+            // 처음 보는 서식 줄은 바로 앞 서식 줄 뒤에(서식이 줄을 늘려도 제자리), 사람 줄은 맨 뒤
+            var m = /^f(\d+)$/.exec(id), at = -1;
+            if (m) for (var k = +m[1] - 1; k >= 0 && at < 0; k--) at = ord.indexOf('f' + k);
+            if (m && at >= 0) ord.splice(at + 1, 0, id); else if (m) ord.unshift(id); else ord.push(id);
+        });
+        var hide = (d.tblHide || {})[sid] || {};
+        return { sid: sid, all: ord, vis: ord.filter(function (id) { return !hide[id]; }),
+                 hidden: ord.filter(function (id) { return hide[id]; }).length };
+    };
     var _xrowsBaseNo = function (s) {
         var mx = 0;
         (s.rows || []).forEach(function (r) { var n = parseInt(r.cells[0] && r.cells[0].fixed, 10); if (n > mx) mx = n; });
         return mx;
     };
-    var _xrowsHtml = function (form, s) {
-        var xid = s.addRows.id, list = _xrowsList(form.id, xid, false), base = _xrowsBaseNo(s), d = _docData(form.id);
-        var h = '';
-        list.forEach(function (rid, i) {
-            var xk = 'x:' + form.id + ':' + xid + ':' + rid;
-            _rowOpsReg[xk] = _xrowOps(form.id, xid, rid);
-            h += '<tr>' + _rowNoHtml(base + i + 1, xk);
-            for (var ci = 1; ci < s.columns.length; ci++) {
-                var k = 'x|' + xid + '|' + rid + '|' + ci;
-                var v = d.fields[k] == null ? '' : d.fields[k];
-                h += '<td><input type="text" class="doc-in' + (v ? ' own' : '') + '" value="' + _esc(v) + '" data-doc-key="' + _esc(k) + '"></td>';
-            }
-            h += '</tr>';
+    // 화면·내보내기가 같이 쓰는 줄 목록 — [{ id, fixed:서식줄|null, no:NO 칸 글 }]
+    var _tblRowList = function (formId, s) {
+        var R = _tblRows(formId, s), hasNo = _tblHasNo(s), base = _xrowsBaseNo(s), nUser = 0;
+        return R.vis.map(function (id, i) {
+            var m = /^f(\d+)$/.exec(id), fr = m ? s.rows[+m[1]] : null;
+            var no = hasNo ? (fr ? String(fr.cells[0].fixed == null ? '' : fr.cells[0].fixed) : String(base + (++nUser))) : String(i + 1);
+            return { id: id, fixed: fr, no: no };
         });
-        return h + (list.length ? '' : _rowAddHtml(s.columns.length, "window._docXrowAdd('" + _esc(form.id) + "','" + xid + "')", _t(s.addRows.label || '행 추가', 'Add row')));
     };
-    // 사람이 더한 줄의 ↑↓＋− — 줄 열쇠(rid)는 그대로라 칸 값이 따라 움직인다
-    var _xrowOps = function (formId, xid, rid) {
+    var _tblRowOps = function (formId, s, id) {
         return function () {
-            var list = _xrowsList(formId, xid, false), i = list.indexOf(rid);
+            var R = _tblRows(formId, s), sid = R.sid, vis = R.vis, i = vis.indexOf(id);
             if (i < 0) return {};
-            var key = function (r) { return 'x:' + formId + ':' + xid + ':' + r; };
-            var swap = function (j) { var t = list[i]; list[i] = list[j]; list[j] = t; _markDirty(); window._docRender(); return key(rid); };
+            var d = _docData(formId);
+            var key = function (x) { return 'x:' + formId + ':' + sid + ':' + x; };
+            var save = function () { d.tblOrder = d.tblOrder || {}; d.tblOrder[sid] = R.all; _markDirty(); window._docRender(); };
+            var swap = function (j) {
+                var a = R.all.indexOf(vis[i]), b = R.all.indexOf(vis[j]), t = R.all[a];
+                R.all[a] = R.all[b]; R.all[b] = t; save(); return key(id);
+            };
             return {
                 up: i > 0 ? function () { return swap(i - 1); } : null,
-                down: i < list.length - 1 ? function () { return swap(i + 1); } : null,
+                down: i < vis.length - 1 ? function () { return swap(i + 1); } : null,
                 add: function () {
                     var nr = 'r' + Date.now().toString(36);
-                    list.splice(i + 1, 0, nr); _markDirty(); window._docRender(); return key(nr);
+                    _xrowsList(formId, sid, true).push(nr);
+                    R.all.splice(R.all.indexOf(id) + 1, 0, nr); save(); return key(nr);
                 },
-                del: function () { window._docXrowDel(formId, xid, rid); return null; }
+                del: function () {
+                    if (id.charAt(0) === 'f') {
+                        var fr = s.rows[+id.slice(1)], has = fr && fr.cells.some(function (c) { return c.key && _hasOwn(formId, c.key); });
+                        if (has && !confirm(_t('이 줄을 표에서 뺄까요? 적어 둔 값은 남고 "↺ 빠진 기본 줄 되돌리기"로 다시 보입니다.',
+                                               'Hide this row? Values are kept — restore with "Restore hidden rows".'))) return null;
+                        d.tblHide = d.tblHide || {}; d.tblHide[sid] = d.tblHide[sid] || {}; d.tblHide[sid][id] = 1;
+                        save(); return null;
+                    }
+                    window._docXrowDel(formId, sid, id); return null;
+                }
             };
         };
+    };
+    window._docTblUnhide = function (formId, sid) {
+        var d = _docData(formId);
+        if (d.tblHide) delete d.tblHide[sid];
+        _markDirty(); window._docRender();
+    };
+    // 표 한 줄 — NO 칸(팝업 입구) + 칸들. 서식 줄은 서식대로, 사람 줄은 글칸.
+    var _tblRowHtml = function (form, s, row, ctx) {
+        var sid = _tblSid(s), hasNo = _tblHasNo(s), d = _docData(form.id);
+        var rk = 'x:' + form.id + ':' + sid + ':' + row.id;
+        _rowOpsReg[rk] = _tblRowOps(form.id, s, row.id);
+        var h = '<tr>' + _rowNoHtml(row.no, rk);
+        // 📐 [2026-12-01 사용자 요청] 승인란 성명은 가운데
+        var center = s.signs ? ' style="text-align:center;"' : '';
+        if (row.fixed) {
+            row.fixed.cells.forEach(function (c, ci) {
+                if (hasNo && ci === 0) return;
+                if (c.fixed !== undefined) { h += '<td class="doc-lab" style="text-align:center;">' + _esc(c.fixed) + '</td>'; return; }
+                if (c.attach) { h += _attCellHtml(form.id, c.attach); return; }
+                if (c.sign) { h += '<td class="doc-sign" data-sign-of="' + _esc(c.sign) + '" style="text-align:center; vertical-align:middle;">'
+                                + _signCellInner(form.id, c.sign) + '</td>'; return; }
+                var own = _hasOwn(form.id, c.key), a = _autoOf(ctx, c.from);
+                var cell = _inputCell(form.id, c.key, own ? d.fields[c.key] : a.v, own, a.src, c.hint, 0, !!c.date);
+                if (center && !c.date) cell = cell.replace('<input type="text"', '<input type="text"' + center);
+                h += cell;
+            });
+        } else {
+            for (var ci = hasNo ? 1 : 0; ci < s.columns.length; ci++) {
+                var k = 'x|' + sid + '|' + row.id + '|' + ci;
+                var v = d.fields[k] == null ? '' : d.fields[k];
+                h += '<td><input type="text" class="doc-in' + (v ? ' own' : '') + '"' + center + ' value="' + _esc(v) + '" data-doc-key="' + _esc(k) + '"></td>';
+            }
+        }
+        return h + '</tr>';
+    };
+    var _tblHtml = function (form, s, ctx) {
+        var hasNo = _tblHasNo(s), ncol = s.columns.length + (hasNo ? 0 : 1);
+        var h = '';
+        if (s.colWidths || !hasNo) h += '</table><table class="doc-t" style="table-layout:fixed; width:100%;">';
+        h += '<tr>' + (hasNo ? '' : '<th style="width:44px;">NO</th>') + s.columns.map(function (c, ci) {
+            var w = s.colWidths && s.colWidths[ci];
+            return '<th' + (w ? ' style="width:' + w + ';"' : '') + '>' + _esc(c) + '</th>';
+        }).join('') + '</tr>';
+        var list = _tblRowList(form.id, s);
+        list.forEach(function (row) { h += _tblRowHtml(form, s, row, ctx); });
+        var R = _tblRows(form.id, s);
+        if (!list.length) h += _rowAddHtml(ncol, "window._docXrowAdd('" + _esc(form.id) + "','" + _esc(R.sid) + "')",
+                                           _t((s.addRows && s.addRows.label) || '행 추가', 'Add row'));
+        if (R.hidden) h += '<tr class="doc-noprint"><td colspan="' + ncol + '" style="border:none; padding:6px 0 0;">'
+            + '<a href="#" onclick="window._docTblUnhide(\'' + _esc(form.id) + '\',\'' + _esc(R.sid) + '\');return false;"'
+            + ' style="color:var(--ui-accent, #00707d); font-size:11.5px;">↺ ' + _esc(_t('빠진 기본 줄 ' + R.hidden + '개 되돌리기', 'Restore ' + R.hidden + ' hidden rows')) + '</a></td></tr>';
+        if (s.signs) h += '<tr class="doc-noprint"><td colspan="' + ncol + '" style="border:none; padding:6px 0 0;">'
+            + '<span id="doc-sign-status" style="font-size:11px; color:#888;">' + _signStatusHtml() + '</span></td></tr>';
+        return h;
     };
     window._docXrowAdd = function (formId, xid) {
         var list = _xrowsList(formId, xid, true);
@@ -5892,17 +5973,30 @@
         if (has && !confirm(_t('이 줄을 뺄까요? 적어 둔 값도 같이 지워집니다.', 'Remove this row and its values?'))) return;
         Object.keys(d.fields).forEach(function (k) { if (k.indexOf(pre) === 0) delete d.fields[k]; });
         list.splice(i, 1);
+        if (d.tblOrder && d.tblOrder[xid]) d.tblOrder[xid] = d.tblOrder[xid].filter(function (x) { return x !== rid; });
         _markDirty(); window._docRender();
     };
-    // 표 kind 의 사람이 더한 줄 — 내보내기(엑셀·워드·백엔드 양식)가 화면과 같은 값을 읽게
+    // 표의 사람이 더한 줄(화면 순서) — 원본 양식 출력·하네스가 읽는다
     window._docXrowsValues = function (formId, s) {
-        if (!s || !s.addRows) return [];
-        var d = _docData(formId), base = _xrowsBaseNo(s);
-        return _xrowsList(formId, s.addRows.id, false).map(function (rid, i) {
-            var row = [String(base + i + 1)];
-            for (var ci = 1; ci < s.columns.length; ci++) row.push(d.fields['x|' + s.addRows.id + '|' + rid + '|' + ci] || '');
+        if (!s) return [];
+        var d = _docData(formId), sid = _tblSid(s), hasNo = _tblHasNo(s);
+        return _tblRowList(formId, s).filter(function (r) { return !r.fixed; }).map(function (r) {
+            var row = [r.no];
+            for (var ci = hasNo ? 1 : 0; ci < s.columns.length; ci++) row.push(d.fields['x|' + sid + '|' + r.id + '|' + ci] || '');
             return row;
         });
+    };
+    // 내보내기(`_docToAoa`) — 화면과 같은 줄 순서·NO 열. 첫 줄은 머리글.
+    window._docTblAoa = function (formId, s, cellVal) {
+        var hasNo = _tblHasNo(s), d = _docData(formId), sid = _tblSid(s);
+        var out = [(hasNo ? [] : ['NO']).concat(s.columns.slice())];
+        _tblRowList(formId, s).forEach(function (r) {
+            var row = [r.no];
+            if (r.fixed) r.fixed.cells.forEach(function (c, ci) { if (!(hasNo && ci === 0)) row.push(cellVal(c)); });
+            else for (var ci = hasNo ? 1 : 0; ci < s.columns.length; ci++) row.push(d.fields['x|' + sid + '|' + r.id + '|' + ci] || '');
+            out.push(row);
+        });
+        return out;
     };
 
     // 🔌 [2026-11-24] 칸 값 대조 — 서식 파일이 `DOC_CELL_CHECK[서식id](칸, 값)` 으로 경고 글을 돌려주면 칸 아래에 붙인다
@@ -7078,27 +7172,8 @@
             } else if (s.kind === 'revhist') {
                 h += _revHistHtml(form);
             } else if (s.kind === 'table') {
-                // 📐 [2026-12-01] 열 폭을 데이터(`colWidths`)로 줄 수 있다 — 주면 고정 폭 표로 다시 연다(내용이 열을 밀지 않게)
-                if (s.colWidths) h += '</table><table class="doc-t" style="table-layout:fixed; width:100%;">';
-                h += '<tr>' + s.columns.map(function (c, ci) {
-                    var w = s.colWidths && s.colWidths[ci];
-                    return '<th' + (w ? ' style="width:' + w + ';"' : '') + '>' + _esc(c) + '</th>';
-                }).join('') + '</tr>';
-                s.rows.forEach(function (r) {
-                    h += '<tr>';
-                    r.cells.forEach(function (c) {
-                        if (c.fixed !== undefined) { h += '<td class="doc-lab" style="text-align:center;">' + _esc(c.fixed) + '</td>'; return; }
-                        if (c.attach) { h += _attCellHtml(form.id, c.attach); return; }
-                        if (c.sign) { h += '<td class="doc-sign" data-sign-of="' + _esc(c.sign) + '" style="text-align:center; vertical-align:middle;">'
-                                        + _signCellInner(form.id, c.sign) + '</td>'; return; }
-                        var own = _hasOwn(form.id, c.key), a = _autoOf(ctx, c.from);
-                        h += _inputCell(form.id, c.key, own ? _docData(form.id).fields[c.key] : a.v, own, a.src, c.hint, 0, !!c.date);
-                    });
-                    h += '</tr>';
-                });
-                if (s.addRows) h += _xrowsHtml(form, s);
-                if (s.signs) h += '<tr class="doc-noprint"><td colspan="' + s.columns.length + '" style="border:none; padding:6px 0 0;">'
-                    + '<span id="doc-sign-status" style="font-size:11px; color:#888;">' + _signStatusHtml() + '</span></td></tr>';
+                // 📐 열 폭은 데이터(`colWidths`) · 🧩 첫 열 NO + 줄 ↑↓＋− 팝업 — `_tblHtml` 한 곳
+                h += _tblHtml(form, s, ctx);
             } else if (s.kind === 'optical') {
                 // 🔬 바코드별 Gamma 측정 이력 — 기본은 이 회차만, 토글로 전체 회차를 모아 본다
                 //   (출고 이력과 같은 집계 방식: 저장은 회차별 그대로, 읽을 때만 _docRounds() 를 돈다).
@@ -7277,6 +7352,25 @@
                 (ctx.members.length ? ctx.members : [{ role: '-', name: '-' }]).forEach(function (m) {
                     h += '<tr><td class="doc-lab">' + _esc(m.role) + '</td><td>' + _esc(m.name) + '</td></tr>';
                 });
+            } else if (s.kind === 'spec' && s.specGroup) {
+                // 🔗 Customer SPEC 표의 정해진 줄들을 **그대로**(TYPE·ITEM·값·Note) — 고치는 곳은 Customer SPEC 탭
+                var sg = _specGroupRows(ctx, s);
+                h += '</table><table class="doc-t" style="table-layout:fixed; width:100%;">'
+                   + '<tr><th style="width:44px;">NO</th><th style="width:22%;">TYPE</th><th style="width:20%;">ITEM</th><th>SPECIFICATION</th><th style="width:24%;">NOTE</th></tr>';
+                if (!ctx.spec.length) h += '<tr><td colspan="5" style="color:#b1432f;">'
+                    + _esc(_t('Customer SPEC 이 비어 있습니다 — Customer SPEC 탭에서 입력해 주세요.', 'Customer SPEC is empty.')) + '</td></tr>';
+                sg.forEach(function (r, i) {
+                    h += '<tr><td style="text-align:center; font-weight:bold;">' + (i + 1) + '</td>'
+                       + '<td class="doc-lab">' + _esc(r.showGroup ? r.group : '') + '</td>'
+                       + '<td class="doc-lab">' + _esc(r.sub || '') + '</td>'
+                       + '<td>' + _esc(r.value) + '</td><td>' + _esc(r.note) + '</td></tr>';
+                });
+                h += '<tr class="doc-noprint"><td colspan="5" style="border:none; padding:6px 0 0; font-size:11.5px; color:#888;">📘 '
+                   + _esc(_t('Customer SPEC 표 그대로 — ', 'Straight from the Customer SPEC table — '))
+                   + '<a href="#" onclick="window.switchTab(\'briefspec\');return false;" style="color:var(--ui-accent, #00707d);">'
+                   + _esc(_t('고객 사양에서 고치기', 'Edit in Customer SPEC')) + '</a>'
+                   + (sg.missing.length ? ' · <span style="color:#b1432f;">' + _esc(_t('고객 사양에 값 없음: ', 'Empty in Customer SPEC: ') + sg.missing.join(', ')) + '</span>' : '')
+                   + '</td></tr>';
             } else if (s.kind === 'spec') {
                 h += '<tr><th style="width:50px;">NO</th><th>TYPE</th><th>Description</th><th>KTK Note</th></tr>';
                 if (!ctx.spec.length) h += '<tr><td colspan="4" style="color:#b1432f;">'
@@ -8257,16 +8351,12 @@
                     push([String(i + 1), rv].concat(rhCols.map(function (c) { return rf[c.k] || ''; })), 'tdata');
                 });
             } else if (s.kind === 'table') {
-                push(s.columns.slice(), 'thead');
-                s.rows.forEach(function (r) {
-                    push(r.cells.map(function (c) {
-                        if (c.fixed !== undefined) return c.fixed;
-                        if (c.attach) return ((_docData(form.id).att[c.attach]) || []).map(function (a) { return a.orig || a.name; }).join(', ');
-                        if (c.sign) { var sr = window._docSignFind(val(c.sign)); return (sr && sr.p) ? '(' + _t('서명', 'signed') + ')' : ''; }
-                        return val(c.key, c.from);
-                    }), 'tdata');
-                });
-                window._docXrowsValues(form.id, s).forEach(function (xr) { push(xr, 'tdata'); });
+                window._docTblAoa(form.id, s, function (c) {
+                    if (c.fixed !== undefined) return c.fixed;
+                    if (c.attach) return ((_docData(form.id).att[c.attach]) || []).map(function (a) { return a.orig || a.name; }).join(', ');
+                    if (c.sign) { var sr = window._docSignFind(val(c.sign)); return (sr && sr.p) ? '(' + _t('서명', 'signed') + ')' : ''; }
+                    return val(c.key, c.from);
+                }).forEach(function (row, ri) { push(row, ri ? 'tdata' : 'thead'); });
             } else if (s.kind === 'optical') {
                 // 🔬 이 문서(=이 회차)의 측정 이력만 — 전체 회차 집계는 화면 전용(인쇄물은 한 회차 보고서다)
                 push([_t('바코드/라벨', 'Barcode/Label'), _t('측정일시', 'Measured'), 'Native X', 'Native Y',
@@ -8294,6 +8384,9 @@
             } else if (s.kind === 'members') {
                 push([_t('구분', 'Role'), _t('성명', 'Name')], 'thead');
                 ctx.members.forEach(function (m) { push([m.role, m.name], 'tdata'); });
+            } else if (s.kind === 'spec' && s.specGroup) {
+                push(['NO', 'TYPE', 'ITEM', 'SPECIFICATION', 'NOTE'], 'thead');
+                _specGroupRows(ctx, s).forEach(function (r, i) { push([i + 1, r.showGroup ? r.group : '', r.sub || '', r.value, r.note], 'tdata'); });
             } else if (s.kind === 'spec') {
                 push(['NO', 'TYPE', 'Description', 'KTK Note'], 'thead');
                 ctx.spec.forEach(function (r, i) { push([i + 1, r.label, r.value, r.note], 'tdata'); });
@@ -8387,6 +8480,7 @@
     window._docModelSpecFields = function (formId) {
         var ctx = window._dgCollect(), d = _docData(formId);
         var val = function (key, from) { return _hasOwn(formId, key) ? d.fields[key] : _autoOf(ctx, from).v; };
+        var sv = function (from) { return _autoOf(ctx, from).v; };
         var pn = val('PART NUMBER', 'meta.제품코드'), mn = val('MODEL NAME', 'meta.모델풀네임');
         var reportDate = val('REPORTING DATE', 'today');
         return {
@@ -8405,17 +8499,14 @@
             mdProductCode: pn, mdReportDate: reportDate,
             mdBuyer: val('BUYER NAME', 'meta.고객사'), mdDrafterHwFw: val('DRAFTER (HW/FW)', 'members:프로젝트담당자/FW담당자/기구담당자'),
             mdDesign: val('DESIGN', 'meta.기구담당자'), mdNote: val('NOTE'),
-            elecPower: val('elecPower', 'specVolt'), elecPowerNote: val('elecPowerNote'), elecCert: val('elecCert', 'specCert'),
-            // 🔗 [2026-12-01] 나머지 전기 칸도 원본 양식 자리에(비면 양식 글 그대로)
-            elecPower2: val('elecPower2'), elecPower2Note: val('elecPower2Note'), elecPower3: val('elecPower3'), elecPower3Note: val('elecPower3Note'),
-            elecEsdAir: val('elecEsdAir', 'specEsdAir'), elecEsdContact: val('elecEsdContact', 'specEsdContact'),
-            elecLeakage: val('elecLeakage', 'specLeakage'), elecLeakageNote: val('elecLeakageNote'),
-            elecHipot: val('elecHipot', 'specHipot'), elecHipotNote: val('elecHipotNote'),
-            optX: val('White x', 'specX'), optY: val('White y', 'specY'),
-            optTemp: val('Color Temp(K)', 'specTemp'), optLv: val('Luminance (min~max)', 'specLv'),
-            optUniformity: val('Uniformity(%)', 'specUniformity'), optGamut: val('Color Gamut(NTSC)', 'specGamut'),
-            osdBrightness: val('OSD Brightness', 'specOsdBright'), osdContrast: val('OSD Contrast', 'specOsdContrast'),
-            osdColorTemp: val('OSD Color Temp', 'specOsdTemp'), osdRgb: val('OSD R/G/B Setting', 'specOsdRgb'),
+            // 🔗 [2026-12-01] 전기·광학·OSD 는 Customer SPEC 한 곳에서만(문서에 예전에 적어 둔 값은 안 쓴다 — 화면에 안 보이는 값이 이기면 안 된다)
+            elecPower: sv('specVolt'), elecCert: sv('specCert'),
+            elecEsdAir: sv('specEsdAir'), elecEsdContact: sv('specEsdContact'),
+            elecLeakage: sv('specLeakage'), elecHipot: sv('specHipot'),
+            optX: sv('specX'), optY: sv('specY'), optTemp: sv('specTemp'), optLv: sv('specLv'),
+            optUniformity: sv('specUniformity'), optGamut: sv('specGamut'),
+            osdBrightness: sv('specOsdBright'), osdContrast: sv('specOsdContrast'),
+            osdColorTemp: sv('specOsdTemp'), osdRgb: sv('specOsdRgb'),
             swAdDate1: val('swAdDate1'), swAdFile1: val('swAdFile1', 'specFw'),
             swTspDate1: val('swTspDate1'), swTspFile1: val('swTspFile1'),
             edidAnalogSum: val('edidAnalogSum', 'edid:RGB:sum'), edidAnalogFile: val('edidAnalogFile', 'edid:RGB:file'), edidAnalogNote: val('edidAnalogNote', 'edid:RGB:note'),

@@ -94,53 +94,45 @@ f.onload = async function () {
     var msf = W._docModelSpecFields('model-spec');
     chk(msf.revRows && msf.revRows.length === 2 && msf.revRows[1].eco === 'ECO2610YH02' && msf.revRows[0].desc === '최초 등록', '⑤ 엑셀 revRows 두 줄');
 
-    // ⑥ ELECTRIC SPEC — NO 열 폭 · 항목 추가 · ✕
+    // ⑥ 모든 표 — 첫 열 NO(없던 표엔 앞에 붙는다) + NO 칸 ↑↓＋− (SOFTWARE F/W 표: 서식 줄 VER1·VER2)
     body = D.getElementById('doc-page-body');
-    var noTh = [].slice.call(body.querySelectorAll('th')).filter(function (t) { return t.textContent.trim() === 'NO' && t.nextElementSibling && t.nextElementSibling.textContent.trim() === 'ITEMS'; })[0];
-    chk(!!noTh && noTh.getBoundingClientRect().width <= 60, '⑥ ELECTRIC SPEC NO 열 폭 ' + (noTh ? Math.round(noTh.getBoundingClientRect().width) : '?') + 'px');
-    var xAdd = [].slice.call(body.querySelectorAll('a')).filter(function (a) { return /항목 추가/.test(a.textContent); })[0];
-    xAdd && xAdd.click(); await sleep(300);
-    body = D.getElementById('doc-page-body');
-    var xin = [].slice.call(body.querySelectorAll('input[data-doc-key^="x|elec|"]'));
-    chk(xin.length === 3, '⑥ 항목 추가 → 칸 3개(ITEMS·SPEC·NOTE)');
-    var xnoCell = xin[0] && xin[0].closest('tr').firstElementChild;
-    chk(!!xnoCell && /6/.test(xnoCell.textContent), '⑥ 새 줄 NO = 6');
-    if (xin[0]) { xin[0].value = 'Inrush Current'; xin[0].dispatchEvent(new W.Event('input', { bubbles: true })); }
-    var elecSec = W.DOC_FORMS.filter(function (x) { return x.id === 'model-spec'; })[0].sections.filter(function (s) { return s.addRows; })[0];
-    var xv = W._docXrowsValues('model-spec', elecSec);
-    chk(xv.length === 1 && xv[0][0] === '6' && xv[0][1] === 'Inrush Current', '⑥ 내보내기 값에도 새 줄');
-    chk(!/항목 추가/.test(body.textContent), '⑥ 줄이 생기면 ＋ 항목 추가 링크는 숨는다(NO 칸 팝업으로)');
-    xnoCell.click(); await sleep(100);
-    chk(popOn() && !opOn('up') && !opOn('down') && opOn('add') && opOn('del'), '⑥ 한 줄뿐 → 이동 흐림, ＋·− 켜짐');
-    opClick('add'); await sleep(300);
-    body = D.getElementById('doc-page-body');
-    xin = [].slice.call(body.querySelectorAll('input[data-doc-key^="x|elec|"]'));
-    chk(xin.length === 6 && popOn() && opOn('up') && !opOn('down'), '⑥ ＋ → 아래에 새 줄, 팝업이 새 줄로 따라가 ↑만 켜짐');
-    xin[3].value = 'Power'; xin[3].dispatchEvent(new W.Event('input', { bubbles: true }));
-    opClick('up'); await sleep(300);
-    xv = W._docXrowsValues('model-spec', elecSec);
-    chk(xv.length === 2 && xv[0][1] === 'Power' && xv[1][1] === 'Inrush Current' && xv[0][0] === '6' && popOn() && !opOn('up') && opOn('down'),
-        '⑥ ↑ → 순서 바뀜(값 따라감·번호 6,7), 팝업 따라감');
+    var swSec = W.DOC_FORMS.filter(function (x) { return x.id === 'model-spec'; })[0].sections.filter(function (s) { return /F\/W VERSION$/.test(s.title) && !/TOUCH/.test(s.title); })[0];
+    var swNos = function () { return [].slice.call(body.querySelectorAll('[data-rowops^="x:model-spec:t_6_SOFTWARE_SPEC_F_W_VERSION:"]')); };
+    var swTxt = function () { return swNos().map(function (td) { return td.textContent.trim() + ':' + td.nextElementSibling.textContent.trim(); }).join(','); };
+    var swTh = swNos()[0] && swNos()[0].closest('table').querySelector('th');
+    chk(!!swTh && swTh.textContent.trim() === 'NO' && swTh.getBoundingClientRect().width <= 60 && swTxt() === '1:AD F/W VER1,2:AD F/W VER2',
+        '⑥ NO 열이 없던 표에 NO 가 붙는다 (' + swTxt() + ')');
+    var aprNo = body.querySelector('[data-rowops^="x:model-spec:t_"]');
+    chk(!!body.querySelector('[data-sign-of="apv1|성명"]').closest('tr').firstElementChild.getAttribute('data-rowops'), '⑥ 승인란에도 NO 칸 팝업');
+    swNos()[0].click(); await sleep(100);
+    chk(popOn() && !opOn('up') && opOn('down') && opOn('add') && opOn('del'), '⑥ 첫 줄 → ↑ 흐림, ↓＋− 켜짐');
+    opClick('down'); await sleep(300); body = D.getElementById('doc-page-body');
+    chk(swTxt() === '1:AD F/W VER2,2:AD F/W VER1' && popOn() && opOn('up') && !opOn('down'), '⑥ ↓ → 서식 줄 순서 바뀜, 팝업 따라감 (' + swTxt() + ')');
+    opClick('add'); await sleep(300); body = D.getElementById('doc-page-body');
+    var swIn = [].slice.call(body.querySelectorAll('input[data-doc-key^="x|t_6_SOFTWARE_SPEC_F_W_VERSION|"]'));
+    chk(swNos().length === 3 && swIn.length === 5 && popOn(), '⑥ ＋ → 아래에 사람 줄(칸 5개), 팝업이 새 줄로');
+    swIn[0].value = 'BOOT VER'; swIn[0].dispatchEvent(new W.Event('input', { bubbles: true }));
+    var aoa = W._docTblAoa('model-spec', swSec, function (c) { return c.fixed !== undefined ? c.fixed : ''; });
+    chk(aoa[0][0] === 'NO' && aoa.map(function (r) { return r[1]; }).slice(1).join() === 'AD F/W VER2,AD F/W VER1,BOOT VER', '⑥ 내보내기도 같은 순서·NO 열 (' + aoa.map(function (r) { return r[1]; }).join('|') + ')');
     W.confirm = function () { return true; };
-    opClick('del'); await sleep(300);
-    xv = W._docXrowsValues('model-spec', elecSec);
-    chk(xv.length === 1 && xv[0][1] === 'Inrush Current' && !popOn(), '⑥ − → 그 줄만 빠지고 팝업 닫힘');
-    body = D.getElementById('doc-page-body');
-    var lastNo = body.querySelector('[data-rowops^="x:model-spec:elec:"]');
-    lastNo.click(); await sleep(100); opClick('del'); await sleep(300);
-    body = D.getElementById('doc-page-body');
-    chk(body.querySelectorAll('input[data-doc-key^="x|elec|"]').length === 0 && W._docXrowsValues('model-spec', elecSec).length === 0
-        && /항목 추가/.test(body.textContent), '⑥ 마지막 줄까지 빼면 값도 빠지고 ＋ 항목 추가 링크가 돌아온다');
+    opClick('del'); await sleep(300); body = D.getElementById('doc-page-body');
+    chk(swNos().length === 2 && !popOn(), '⑥ − (사람 줄) → 줄과 값이 빠짐');
+    swNos()[0].click(); await sleep(100); opClick('del'); await sleep(300); body = D.getElementById('doc-page-body');
+    var restore = [].slice.call(body.querySelectorAll('a')).filter(function (a) { return /빠진 기본 줄 1개 되돌리기/.test(a.textContent); })[0];
+    chk(swTxt() === '1:AD F/W VER1' && !!restore, '⑥ − (서식 줄) → 숨김 + "빠진 기본 줄 되돌리기"');
+    restore.click(); await sleep(300); body = D.getElementById('doc-page-body');
+    chk(swNos().length === 2, '⑥ 되돌리기 → 서식 줄 다시 보임 (' + swTxt() + ')');
     W.confirm = function () { return false; };
 
     // ⑦ → 예시 채우기(js/87)
-    var pw = q('input[data-doc-key="elecPower"]');
+    var EX = 'KM270EUG-SBEA28, TULIP-D2PU, FCC, CE Class A';
+    var pw = q('input[data-doc-key="NOTE"]');
     pw.value = ''; pw.focus();
     pw.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-    chk(pw.value === 'DC 24V / 2A', '⑦ 빈 칸 → = 예시 (' + pw.value + ')');
-    chk(W._docDataOf('model-spec').fields.elecPower === 'DC 24V / 2A', '⑦ 채운 예시가 저장된다');
+    chk(pw.value === EX, '⑦ 빈 칸 → = 예시 (' + pw.value + ')');
+    chk(W._docDataOf('model-spec').fields.NOTE === EX, '⑦ 채운 예시가 저장된다');
     pw.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-    chk(pw.value === 'DC 24V / 2A', '⑦ 글이 있으면 → 는 원래대로(안 바꿈)');
+    chk(pw.value === EX, '⑦ 글이 있으면 → 는 원래대로(안 바꿈)');
     var dt = q('input[data-doc-date]'); dt.value = '';
     dt.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
     chk(dt.value === '', '⑦ YYYY-MM-DD 같은 안내 글은 안 채운다');
@@ -194,8 +186,11 @@ f.onload = async function () {
         && W._docModelSpecFields('model-spec').mdDrafterHwFw === '이영희/최종석/서경인' && W._docModelSpecFields('model-spec').mdRevNo === rv.value,
         '⑬ 화면 DESIGN 칸 없음 · 엑셀엔 DESIGN=기구, DRAFTER·REV 같은 값');
     var nmTd = body.querySelector('input[data-doc-key="apv1|성명"]').closest('td'), sgTd = body.querySelector('[data-sign-of="apv1|성명"]');
-    chk(Math.abs(nmTd.getBoundingClientRect().width - sgTd.getBoundingClientRect().width) <= 1,
-        '⑬ 승인란 성명·서명 같은 폭 (' + Math.round(nmTd.getBoundingClientRect().width) + '/' + Math.round(sgTd.getBoundingClientRect().width) + 'px)');
+    var gbTd = nmTd.previousElementSibling, ws3 = [gbTd, nmTd, sgTd].map(function (t) { return Math.round(t.getBoundingClientRect().width); });
+    chk(Math.max.apply(null, ws3) - Math.min.apply(null, ws3) <= 1 && /작성-1/.test(gbTd.textContent),
+        '⑬ 승인란 구분·성명·서명 같은 폭 (' + ws3.join('/') + 'px)');
+    var nmIn = body.querySelector('input[data-doc-key="apv1|성명"]');
+    chk(W.getComputedStyle(nmIn).textAlign === 'center', '⑬ 성명 가운데 정렬');
     // ⑭ 고객사양 ↔ 모델명세서 통일 — 고객사양에 없던 ESD·Leakage·Hi-Pot·OSD 를 보태고, 모델명세서가 그 값을 읽는다
     var bs = [{ type: 'Input voltage', sub: '', modelA: 'DC 24V / 2A', note: '' },
               { type: 'Uniformity(%)', sub: '', modelA: '80', note: '' },
@@ -214,13 +209,17 @@ f.onload = async function () {
     W.tabData.briefSpec = bs; W.tabData.briefSpecByUnit = { '': bs };
     W._docPick('model-spec'); await sleep(400); W._docRender(); await sleep(300);
     body = D.getElementById('doc-page-body');
-    var kv = function (k) { var e = body.querySelector('input[data-doc-key="' + k + '"]'); return e ? e.value : '(없음)'; };
-    chk(kv('elecPower') === 'DC 24V / 2A' && kv('elecCert') === 'CE, UL, FCC' && kv('elecEsdAir') === '±15kV' && kv('elecLeakage') === '0.25mA',
-        '⑭ ELECTRIC = 고객사양 값 (' + [kv('elecPower'), kv('elecCert'), kv('elecEsdAir'), kv('elecLeakage')].join(' / ') + ')');
-    chk(kv('OSD Brightness') === '80' && kv('Contrast Ratio') === '1000:1' && kv('Viewing Angle') === '178/178',
-        '⑭ OPTICAL = 고객사양 값 (OSD ' + kv('OSD Brightness') + ' · ' + kv('Contrast Ratio') + ' · ' + kv('Viewing Angle') + ')');
-    var esdSrc = body.querySelector('input[data-doc-key="elecEsdAir"]').closest('td').querySelector('.doc-src');
-    chk(!!esdSrc && /Customer SPEC/.test(esdSrc.getAttribute('data-doc-src') || esdSrc.textContent), '⑭ 출처 = Customer SPEC');
+    var specSec = [].slice.call(body.querySelectorAll('.doc-sec')).filter(function (e) { return /^3\. ELECTRIC · OPTICAL SPEC/.test(e.textContent.trim()); })[0];
+    var specTbl = specSec && specSec.closest('.doc-sec-wrap') ? specSec.closest('.doc-sec-wrap') : body;
+    var specRows = [].slice.call(body.querySelectorAll('tr')).filter(function (tr) { return tr.children.length === 5 && /^\d+$/.test(tr.children[0].textContent.trim()); })
+        .map(function (tr) { return [].slice.call(tr.children).map(function (td) { return td.textContent.trim(); }); });
+    var rowOf = function (item) { return specRows.filter(function (r) { return r[2] === item || (r[2] === '' && r[1] === item); })[0] || []; };
+    chk(!body.querySelector('input[data-doc-key="elecPower"]') && !body.querySelector('input[data-doc-key="White x"]'), '⑭ 따로 적던 ELECTRIC·OPTICAL 칸은 없다');
+    chk(rowOf('Input voltage')[3] === 'DC 24V / 2A' && rowOf('ESD (Air)')[3] === '±15kV' && rowOf('ESD (Air)')[1] === 'ESD / Safety'
+        && rowOf('ESD (Contact)')[1] === '' && rowOf('Leakage Current')[3] === '0.25mA' && rowOf('Certification')[3] === 'CE, UL, FCC'
+        && rowOf('OSD Brightness')[3] === '80' && rowOf('Contrast Ratio')[3] === '1000:1',
+        '⑭ Customer SPEC 표를 그대로 (TYPE 묶음·값): ' + specRows.map(function (r) { return r[1] + '/' + r[2] + '=' + r[3]; }).join(' | '));
+    chk(/고객 사양에서 고치기/.test(body.textContent), '⑭ 고치는 곳 = 고객 사양 링크');
     var mf = W._docModelSpecFields('model-spec');
     chk(mf.elecEsdAir === '±15kV' && mf.elecLeakage === '0.25mA' && mf.elecCert === 'CE, UL, FCC' && mf.osdBrightness === '80', '⑭ 엑셀로도 같은 값');
     // ⑪ 동명이인 자동완성 — 치면 목록, ↓·Enter 로 고르면 부서까지 들어가 그 사람 서명
