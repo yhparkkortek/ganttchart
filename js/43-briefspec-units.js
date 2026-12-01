@@ -383,8 +383,11 @@
                 rows.splice(ri, 1); changed++;
             }
         }
+        // ⚠️ [2026-12-01] "바뀌었나"는 **전체를 다 놓은 뒤** 처음 자리와 비교한다. 묶음마다 비교하면, 기준 행이 없는
+        //    묶음 여럿이 차례로 맨 뒤로 갔다가 돌아오는 동안 매번 '바뀜'으로 세어 **부를 때마다 0 이 아니었다**
+        //    (최종 순서는 같은데 18~36 을 돌려줌 — 멱등 약속 위반, 하네스가 잡았다).
+        var orig = rows.slice();
         groups.forEach(function (g) {
-            var snapshot = rows.slice();                  // 진짜 바뀌었는지 보려고
             // ① 덩어리 항목을 꺼낸다 (없으면 빈 행을 만든다 — 값 칸은 비운다)
             var picked = g.list.map(function (x) {
                 var k = key(x.type, x.sub);
@@ -408,9 +411,12 @@
             if (dest < 0) dest = rows.length;             // 기준 행이 없으면 맨 뒤
             // ③ 한꺼번에 넣는다
             picked.forEach(function (r, i) { rows.splice(dest + i, 0, r); });
-            for (var i = 0; i < rows.length; i++) {
-                if (rows[i] !== snapshot[i]) { changed += g.list.length; break; }
-            }
+            g.picked = picked;
+        });
+        groups.forEach(function (g) {
+            var moved = (g.picked || []).some(function (r) { return orig.indexOf(r) !== rows.indexOf(r); });
+            if (moved) changed += g.list.length;
+            delete g.picked;
         });
         return changed;
     };

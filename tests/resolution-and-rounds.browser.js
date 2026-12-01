@@ -180,6 +180,14 @@
             ok(typeof window._bsPlaceExtraItems === 'function', 'js/43 _bsPlaceExtraItems 가 없다');
             // 🎯 자리는 **`Power estimation` 바로 위**다 (사용자 확정: "Power 위로" · "26~27 번 사이")
             var order = function (rows) { return rows.map(function (r) { return r.type; }).join(' > '); };
+            // ⚠️ [2026-12-01] 보탬 항목 목록(BS_EXTRA_ITEMS)은 데이터라 늘어난다(2 → 약 40개). **놓는 규칙**은 늘 같은 두 항목으로
+            //    보고(아래 a~e), 진짜 목록으로는 '두 번 불러도 0'(멱등)만 본다(맨 아래). 안 그러면 데이터가 늘 때마다 가짜 실패.
+            var realExtra = window.BS_EXTRA_ITEMS, realRetired = window.BS_RETIRED_ITEMS;
+            window.BS_EXTRA_ITEMS = [
+                { type: 'F/W Version', sub: '', before: ['Power estimation', 'Power'] },
+                { type: 'EDID Check Sum', sub: '', before: ['Power estimation', 'Power'] }];
+            window.BS_RETIRED_ITEMS = [];
+            try {
             var a = [{ type: 'Panel', sub: '' }, { type: 'Power estimation', sub: 'LCD Monitor' }, { type: 'Touch', sub: '' }];
             var c1 = window._bsPlaceExtraItems(a);
             ok(c1 === 2, '보탬 항목 2개가 안 들어갔다 (' + c1 + ')');
@@ -212,6 +220,16 @@
             var e = [{ type: 'Panel', sub: '' }, { type: 'Touch', sub: '' }];
             window._bsPlaceExtraItems(e);
             ok(order(e) === 'Panel > Touch > F/W Version > EDID Check Sum', 'Power 가 없을 때 자리가 이상하다: ' + order(e));
+            } finally { window.BS_EXTRA_ITEMS = realExtra; window.BS_RETIRED_ITEMS = realRetired; }
+            // 진짜 목록 — 기준 행이 일부 없는 표에서도 두 번째부터는 0 (기준 없는 묶음이 여럿이면 매번 0 이 아니었다, 2026-12-01)
+            [[{ type: 'Panel', sub: '' }, { type: 'Touch', sub: '' }],
+             [{ type: 'Panel', sub: '' }, { type: 'Power estimation', sub: 'LCD Monitor' }, { type: 'Touch', sub: '' }]
+            ].forEach(function (rowsR, ci) {
+                window._bsPlaceExtraItems(rowsR);
+                var snapR = order(rowsR);
+                var again = window._bsPlaceExtraItems(rowsR);
+                ok(again === 0 && order(rowsR) === snapR, '진짜 보탬 목록에서 멱등이 아니다(경우 ' + (ci + 1) + ', 두 번째 호출 ' + again + ')');
+            });
 
             // ═══ 5. 회차마다 Sample Report 가 따로 (js/67) ════════════════
             if (window.switchTab) window.switchTab('document');

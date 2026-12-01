@@ -143,8 +143,10 @@ window.__resEdidTest = async function (opt) {
         check(ms.edidDviSum === '0x22' && ms.edidDviFile === '' && ms.edidAnalogSum === '',
               'EDID 없는 포트: Customer SPEC 에서 그 포트 몫만 (DVI ' + ms.edidDviSum + ' / Analog ' + JSON.stringify(ms.edidAnalogSum) + ')');
         var aoa = window._docToAoa('model-spec') || [];
-        var dpRow = aoa.filter(function (r) { return r && r[0] === 'EDID (DP)'; })[0] || [];
-        check(dpRow[1] === dpSum && dpRow[2] === 'P12_DP_MS.bin', '화면·엑셀·워드 공용 목록에도 (' + dpRow.join(' | ') + ')');
+        // ⚠️ 표 kind 줄 앞에 No. 칸이 붙을 수 있다(2026-12-01 행 조작 팝업) — 자리 번호로 집지 말고 라벨을 찾아 그 뒤 칸을 본다
+        var dpRow = aoa.filter(function (r) { return r && r.indexOf('EDID (DP)') >= 0; })[0] || [];
+        var dpAt = dpRow.indexOf('EDID (DP)');
+        check(dpRow[dpAt + 1] === dpSum && dpRow[dpAt + 2] === 'P12_DP_MS.bin', '모델명세서 — 화면·엑셀·워드 공용 목록에도 (' + dpRow.join(' | ') + ')');
         // 옛 값(포트 표시 없음)은 DP 칸에만 — 예전 동작 그대로
         window.tabData.resolutionEdidByUnit = {};
         // ⚠️ 다시 그리면 js/43 이 보탬 항목(F/W Version)을 끼워 넣어 [0] 이 EDID 줄이 아니다 — 이름으로 찾는다
@@ -162,7 +164,7 @@ window.__resEdidTest = async function (opt) {
         var srF = window._docSampleReportFields('sample-report').fields;
         check(srF['EDID CHECK SUM'] === want6, '원본저장(.docx)으로 보내는 값 = 불러 둔 EDID 전부, 포트 순서 (' + srF['EDID CHECK SUM'] + ')');
         var srRow = (window._docToAoa('sample-report') || []).filter(function (r) { return r && r.indexOf('EDID CHECK SUM') >= 0; })[0] || [];
-        check(srRow[srRow.indexOf('EDID CHECK SUM') + 1] === want6, '화면·엑셀·워드 공용 목록에도 (' + srRow.join(' | ') + ')');
+        check(srRow[srRow.indexOf('EDID CHECK SUM') + 1] === want6, 'Sample Report — 화면·엑셀·워드 공용 목록에도 (' + srRow.join(' | ') + ')');
         window.tabData.resolutionEdidByUnit = {};
         check(window._docSampleReportFields('sample-report').fields['EDID CHECK SUM'] === '0x36', 'EDID 가 없으면 Customer SPEC 그대로(예전 동작)');
         // 사람이 적은 값이 이긴다(문서 칸 공통 규칙)
