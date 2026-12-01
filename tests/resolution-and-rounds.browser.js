@@ -283,7 +283,7 @@
             // 회차를 넘기면 표시도 따라간다
             window._docRoundGo(-1);
             var marked2 = [].filter.call(document.querySelectorAll('#doc-page-body tr'), function (tr) {
-                return tr.querySelector('[data-doc-hist$="|stage"]') && /지금 보고 있는|current document/.test(tr.textContent);
+                return tr.querySelector('[data-doc-hist$="|stage"]') && /현재 문서|지금 보고 있는|current document/.test(tr.textContent);
             });
             ok(marked2.length === 1 && marked2[0].querySelector('[data-doc-hist$="|stage"]').value === window._docState.round,
                '회차를 넘겼는데 표시가 안 따라간다');
@@ -493,10 +493,16 @@
             // ═══ 5-3-3. 📅 날짜 칸 — 말(일자) 통일 · 앱 공용 달력 ═══════════
             window._docPick('proto-req');
             var dIn = document.querySelector('#doc-page-body input[data-doc-hist$="|date"]');
-            ok(!!dIn && dIn.readOnly, '출고 일자 칸이 달력 전용(readonly)이 아니다');
-            ok(/showGenericCalendar/.test(dIn.getAttribute('onclick') || ''), '출고 일자가 앱 공용 달력을 안 쓴다');
+            // 🗓 [2026-12-01 하네스 정정] 2026-11-30 부터 날짜 칸은 **글자로도 적고**(readonly 아님) 옆 📅 버튼이
+            //    앱 공용 달력을 연다(`_dateWrap`) — 옛 기대값(readonly + 칸 onclick)이 남아 여기서 멈췄다.
+            ok(!!dIn && dIn.hasAttribute('data-doc-date'), '출고 일자 칸이 날짜 칸(data-doc-date)이 아니다');
+            var calBtn = dIn && dIn.parentElement && dIn.parentElement.querySelector('.doc-cal-btn');
+            ok(!!calBtn && /showGenericCalendar/.test(calBtn.getAttribute('onclick') || ''), '출고 일자 📅 버튼이 앱 공용 달력을 안 쓴다');
+            // 글자로 적어도 YYYY-MM-DD 로 맞춰진다(change 때)
+            dIn.value = '2026.9.3'; dIn.dispatchEvent(new Event('change', { bubbles: true }));
+            ok(dIn.value === '2026-09-03', '글자로 적은 날짜가 YYYY-MM-DD 로 안 맞춰진다: ' + dIn.value);
             // 달력을 실제로 열어 하루를 골라 본다 (앱이 쓰는 그 팝업)
-            dIn.click();
+            calBtn.click();
             var pop = document.getElementById('calendar-popup');
             ok(!!pop && getComputedStyle(pop).display !== 'none', '달력 모달이 안 열린다');
             var day15 = [].filter.call(pop.querySelectorAll('*'), function (e) {
@@ -531,9 +537,12 @@
             var dateInputs = [].filter.call(document.querySelectorAll('#doc-page-body input[data-doc-key]'), function (i) {
                 return dateKeys.indexOf(i.getAttribute('data-doc-key')) >= 0;
             });
-            ok(dateInputs.length > 0 && dateInputs.every(function (i) {
-                return i.type === 'date' && i.readOnly && /showGenericCalendar/.test(i.getAttribute('onclick') || '');
-            }), 'date 칸이 달력 모달로 안 뜬다');
+            // 🗓 [2026-12-01 하네스 정정] 날짜 칸 = 글자 칸(data-doc-date) + 옆 📅 버튼(앱 공용 달력) — 2026-11-30 부터의 모양
+            var badDate = dateInputs.filter(function (i) {
+                var cb = i.parentElement && i.parentElement.querySelector('.doc-cal-btn');
+                return !(i.hasAttribute('data-doc-date') && cb && /showGenericCalendar/.test(cb.getAttribute('onclick') || ''));
+            });
+            ok(dateInputs.length > 0 && !badDate.length, 'date 칸이 달력 모달로 안 뜬다 (' + badDate.map(function (i) { return i.getAttribute('data-doc-key'); }).join(',') + ')');
             // ⚠️ 저장 열쇠(`key`)는 그대로여야 한다 — 바꾸면 적어 둔 값이 사라진다
             ok(dateKeys.indexOf('검사일자') >= 0 && dateKeys.indexOf('접수일') >= 0,
                '날짜 칸의 저장 열쇠가 바뀌었다 (적어 둔 값이 사라진다)');
