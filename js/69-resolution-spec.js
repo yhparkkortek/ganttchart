@@ -301,11 +301,13 @@
             document.getElementById('respick-body').addEventListener('change', function (e) {
                 var el = e.target;
                 if (!el || !el.getAttribute) return;
+                var col = el.getAttribute('data-res-col');
+                if (col) { window.resToggleColumn(col, el.checked); return; }
                 var k = el.getAttribute('data-res');
                 if (!k) return;
                 var parts = k.split('|');
                 window.resSetPort(parts[0], el.getAttribute('data-res-label') || parts[0], parts[1], el.checked);
-                _paintFoot();
+                _paintFoot(); _paintColChecks();
             });
         }
         ov.style.display = 'flex';
@@ -391,34 +393,25 @@
             '🖥 ' + _t('지원 해상도 (RESOLUTION SPEC)', 'Supported resolutions')
             + (unit && unit !== '_' ? ' — ' + unit : '');
 
-        var ports = window.RES_PORTS || [];
+        document.getElementById('respick-bar').style.flexWrap = 'nowrap';
         document.getElementById('respick-bar').innerHTML =
             '<input id="respick-q" type="text" oninput="window.resFilter(this.value)" placeholder="'
             + _esc(_t('해상도 검색 (예: 1920, @60, VESA)', 'search')) + '"'
-            + ' style="flex:1; min-width:160px; padding:4px 8px; border:1px solid #cfe3e5; border-radius:5px; font-size:12px;">'
+            + ' style="flex:1; min-width:120px; padding:4px 8px; border:1px solid #cfe3e5; border-radius:5px; font-size:12px;">'
             // ✅ 고른 것만 보기 — Customer SPEC 의 `🔽 펼치기` 버튼과 같은 모양·같은 뜻
             + '<button id="respick-only" onclick="window.resToggleOnlyChecked()" title="'
             + _esc(_t('체크한 해상도만 보이게 접습니다', 'Show only checked rows')) + '"'
             + ' style="padding:4px 10px; border:1px solid #a3d9e0; border-radius:5px; font-size:11.5px;'
             + ' font-weight:bold; cursor:pointer; white-space:nowrap;"></button>'
-            + '<span style="color:#868e96;">' + _esc(_t('보이는 줄 전체:', 'All visible:')) + '</span>'
-            + ports.map(function (p) {
-                return '<span style="white-space:nowrap;"><b>' + _esc(p.label) + '</b> '
-                     + '<a href="#" onclick="window.resToggleColumn(\'' + _esc(p.key) + '\',true);return false;" style="color:var(--ui-accent, #00707d);">'
-                     + _esc(_t('켜기', 'on')) + '</a> / '
-                     + '<a href="#" onclick="window.resToggleColumn(\'' + _esc(p.key) + '\',false);return false;" style="color:#b1432f;">'
-                     + _esc(_t('끄기', 'off')) + '</a></span>';
-            }).join('')
-            + '<span style="margin-left:auto; color:#868e96;">'
-            + _esc(_t('RGB = 아날로그 D-Sub(옛 문서의 "PC")', 'RGB = analog D-Sub ("PC")')) + '</span>'
             // 🧬 [2026-11-25] 실제 EDID 파일에서 해상도를 읽어 채운다 (js/77 판독기, AI 0회)
-            + '<div style="flex-basis:100%; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">'
+            // 📏 [2026-12-01 사용자 요청 "컴팩트하게"] 한 줄로 — 포트별 켜기/끄기는 표 머리글 체크박스로 옮겼고,
+            //    'RGB = 아날로그 D-Sub' 설명은 머리글 말풍선(RES_PORTS.title)이 맡는다.
             + '<button onclick="window.resEdidPick()" title="'
             + _esc(_t('펌웨어 EDID 파일(.ddc · .bin · .hex · .txt)을 읽어 그 포트의 지원 해상도를 체크합니다 — 창에 끌어다 놓아도 됩니다',
                       'Read an EDID file and check its modes for a port (drag & drop also works)')) + '"'
             + ' style="padding:4px 10px; border:1px solid #a3d9e0; border-radius:5px; font-size:11.5px; font-weight:bold;'
             + ' cursor:pointer; white-space:nowrap; background:#e0f5f7; color:#00707d;">🧬 ' + _esc(_t('EDID 불러오기', 'Load EDID')) + '</button>'
-            + '<span id="respick-edid" style="color:#555;"></span></div>';
+            + '<span id="respick-edid" style="color:#555; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>';
 
         document.getElementById('respick-foot').innerHTML =
             '<button onclick="window.resCustomAdd()" title="'
@@ -446,8 +439,13 @@
               + '<th style="position:sticky; top:0; z-index:2; border:1px solid #cfe3e5; padding:5px; background:#eef6f7; width:44px;">NO</th>'
               + '<th style="position:sticky; top:0; z-index:2; border:1px solid #cfe3e5; padding:5px; background:#eef6f7; text-align:center;">RESOLUTION</th>'
               + ports.map(function (p) {
-                  return '<th title="' + _esc((window._currentLang === 'en' && p.titleEn) || p.title || p.label) + '" style="position:sticky; top:0; z-index:2;'
-                       + ' border:1px solid #cfe3e5; padding:5px; background:#eef6f7; width:62px;">' + _esc(p.label) + '</th>';
+                  // ☑ 머리글 체크박스 = 지금 보이는 줄 전체를 이 포트로 켜기/끄기(옛 '켜기 / 끄기' 링크 자리)
+                  return '<th title="' + _esc(((window._currentLang === 'en' && p.titleEn) || p.title || p.label)
+                       + _t(' — 체크하면 지금 보이는 줄 전체를 켜고, 끄면 끕니다', ' — check to turn on all visible rows')) + '" style="position:sticky; top:0; z-index:2;'
+                       + ' border:1px solid #cfe3e5; padding:4px 5px; background:#eef6f7; width:62px; white-space:nowrap;">'
+                       + '<label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">'
+                       + '<input type="checkbox" data-res-col="' + _esc(p.key) + '" style="width:14px; height:14px; margin:0; cursor:pointer;">'
+                       + _esc(p.label) + '</label></th>';
               }).join('')
               + '</tr></thead><tbody>';
         var customs = _customRows();
@@ -523,6 +521,20 @@
            + '</td></tr>';
 
         body.innerHTML = h + '</tbody></table>';
+        _paintColChecks();
+    };
+
+    // 머리글 체크박스 상태 — 보이는 줄(이름 있는 CUSTOMER 줄 포함)이 전부 켜졌으면 ☑, 일부면 '일부'(−), 없으면 ☐
+    var _paintColChecks = function () {
+        var rows = _visibleRows().concat(_customRows().filter(function (r) { return !!r.key; }));
+        (window.RES_PORTS || []).forEach(function (p) {
+            var cb = document.querySelector('#respick-body input[data-res-col="' + p.key + '"]');
+            if (!cb) return;
+            var on = rows.filter(function (r) { return window.resPortOn(r.key, p.key); }).length;
+            cb.checked = !!rows.length && on === rows.length;
+            cb.indeterminate = on > 0 && on < rows.length;
+            cb.disabled = !rows.length;
+        });
     };
 
     var _paintFoot = function () {
