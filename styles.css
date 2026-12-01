@@ -2977,6 +2977,9 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body table.doc-t td,
 #doc-page-body table.doc-t th { border:0; border-right:1px solid #cfe3e5; border-bottom:1px solid #cfe3e5;
     padding:4px 7px; }
+/* 💬 [2026-12-01] 칸보다 긴 글은 한 줄 말줄임 + 넘칠 때만 말풍선(js/67) — 종이엔 줄바꿈으로 전부 찍는다 */
+#doc-page-body table.doc-t td.doc-clip { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media print { #doc-page-body table.doc-t td.doc-clip { white-space:normal; overflow:visible; word-break:break-word; } }
 #doc-page-body table.doc-t tr:last-child > td,
 #doc-page-body table.doc-t tr:last-child > th { border-bottom:0; }
 #doc-page-body table.doc-t tr > td:last-child,

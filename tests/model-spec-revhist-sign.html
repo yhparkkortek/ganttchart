@@ -110,7 +110,11 @@ f.onload = async function () {
     chk(swTxt() === '1:AD F/W VER2,2:AD F/W VER1' && popOn() && opOn('up') && !opOn('down'), '⑥ ↓ → 서식 줄 순서 바뀜, 팝업 따라감 (' + swTxt() + ')');
     opClick('add'); await sleep(300); body = D.getElementById('doc-page-body');
     var swIn = [].slice.call(body.querySelectorAll('input[data-doc-key^="x|t_6_SOFTWARE_SPEC_F_W_VERSION|"]'));
-    chk(swNos().length === 3 && swIn.length === 5 && popOn(), '⑥ ＋ → 아래에 사람 줄(칸 5개), 팝업이 새 줄로');
+    var newTr = swNos()[2] && swNos()[2].closest('tr');
+    chk(swNos().length === 3 && swIn.length === 4 && popOn(), '⑥ ＋ → 아래에 사람 줄(글칸 4개 + 첨부 칸), 팝업이 새 줄로');
+    chk(swIn[0].value === 'AD F/W VER3' && !!(newTr && newTr.querySelector('[data-doc-att-cell^="x|"]')) && !!(newTr && newTr.querySelector('.doc-date, [data-doc-date], input[readonly]') || swIn[1].outerHTML.indexOf('YYYY') >= 0),
+        '⑥ ＋ = 고른 줄(VER1) 복제 — 항목 끝 번호는 표 안 최대 +1 (' + swIn[0].value + '), 날짜·첨부 칸 모양도 물려받음');
+
     swIn[0].value = 'BOOT VER'; swIn[0].dispatchEvent(new W.Event('input', { bubbles: true }));
     var aoa = W._docTblAoa('model-spec', swSec, function (c) { return c.fixed !== undefined ? c.fixed : ''; });
     chk(aoa[0][0] === 'NO' && aoa.map(function (r) { return r[1]; }).slice(1).join() === 'AD F/W VER2,AD F/W VER1,BOOT VER', '⑥ 내보내기도 같은 순서·NO 열 (' + aoa.map(function (r) { return r[1]; }).join('|') + ')');
@@ -267,6 +271,14 @@ f.onload = async function () {
     body = D.getElementById('doc-page-body');
     var noTd = body.querySelector('[data-rowops]');
     chk(!!noTd && noTd.classList.contains('doc-lab') && W.getComputedStyle(noTd).backgroundColor !== 'rgba(0, 0, 0, 0)', '⑮ 모델명세서 NO 칸 색 채움 (' + (noTd && W.getComputedStyle(noTd).backgroundColor) + ')');
+    // 💬 사양 표 — NO 칸은 두 자리가 한 줄, 넘치는 칸은 말줄임 + 마우스 올리면 말풍선
+    var clip = [].slice.call(D.getElementById('doc-page-body').querySelectorAll('td.doc-clip'));
+    chk(clip.length > 0 && W.getComputedStyle(clip[0]).textOverflow === 'ellipsis', '💬 사양 표 칸 말줄임 (' + clip.length + '칸)');
+    var longC = clip[clip.length - 1];
+    if (longC) longC.textContent = 'LONG VALUE '.repeat(40);
+    if (longC) { longC.dispatchEvent(new W.MouseEvent('mouseover', { bubbles: true })); chk(longC.title === longC.textContent, '💬 넘치는 칸에 마우스 → 말풍선 = 전체 글'); }
+    var shortC = clip.filter(function (c) { return c.textContent && c.scrollWidth <= c.clientWidth; })[0];
+    if (shortC) { shortC.dispatchEvent(new W.MouseEvent('mouseover', { bubbles: true })); chk(!shortC.title, '💬 안 넘치는 칸엔 말풍선 없음'); }
     // ⑯ 모델명세서 고객사양 구역 ↔ 고객사양 페이지 — 숨김 표시는 한 데이터(점), 펼치기는 문서 따로
     var specTr = function (name) { return [].slice.call(body.querySelectorAll('tr[data-spec-idx]')).filter(function (tr) {
         return tr.children[2].textContent.trim() === name || (tr.children[2].textContent.trim() === '' && tr.children[1].textContent.trim() === name); })[0]; };

@@ -4459,10 +4459,10 @@
     // 📎 표 안 Attachment 칸 — 파일 이름(열기) · ✕ 삭제 · 📎 올리기. 저장은 `att[키]`(다른 첨부와 같은 길).
     var _attCellHtml = function (id, key) {
         var list = (_docData(id).att[key]) || [];
-        var h = '<td data-doc-att-cell="' + _esc(key) + '" style="min-width:150px;">';
+        var h = '<td data-doc-att-cell="' + _esc(key) + '" style="min-width:0; overflow:hidden;">';
         list.forEach(function (a, i) {
             h += '<div style="display:flex; align-items:center; gap:4px; font-size:11.5px; line-height:1.5;">'
-               + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" title="' + _esc(_t('열기', 'Open')) + '"'
+               + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" title="' + _esc((a.orig || a.name) + ' — ' + _t('열기', 'Open')) + '"'
                + ' style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📄 ' + _esc(a.orig || a.name) + '</a>'
                + '<a href="#" class="doc-noprint" title="' + _esc(_t('삭제(NAS 파일도)', 'Delete (NAS file too)')) + '"'
                + ' onclick="window._docAttachRemove(\'' + _esc(id) + '\',\'' + _esc(key) + '\',' + i + ');return false;"'
@@ -5935,6 +5935,7 @@
                 add: function () {
                     var nr = 'r' + Date.now().toString(36);
                     _xrowsList(formId, sid, true).push(nr);
+                    _tblDupRow(formId, s, sid, id, nr);
                     R.all.splice(R.all.indexOf(id) + 1, 0, nr); save(); return key(nr);
                 },
                 del: function () {
@@ -5950,6 +5951,58 @@
             };
         };
     };
+    // 📑 [2026-12-01 사용자 요청 "행추가 하면 선택한 행과 동일하게 복제 — 항목 끝에 번호만 늘려주고"]
+    //   새 줄은 고른 줄의 **칸 모양**(라벨·날짜·첨부)을 물려받고(`d.xtpl[표][새줄] = 서식줄`), 보이던 값을 그대로 옮긴다.
+    //   항목(첫 칸) 끝 숫자는 표 안 같은 앞말 중 가장 큰 번호 +1 (AD F/W VER2 → VER3), 숫자가 없으면 ' 2' 를 붙인다.
+    //   ⚠️ 첨부는 옮기지 않는다 — 첨부 ✕ 가 NAS 파일까지 지우므로, 두 줄이 한 파일을 가리키면 한쪽 삭제에 다른 쪽이 깨진다.
+    var _tblTplOf = function (d, s, sid, rid) {
+        var t = /^f\d+$/.test(rid) ? rid : ((d.xtpl || {})[sid] || {})[rid];
+        var m = t && /^f(\d+)$/.exec(t);
+        return m ? { id: t, row: s.rows[+m[1]] } : null;
+    };
+    var _tblCellText = function (formId, s, sid, rid, ci, ctx) {
+        var d = _docData(formId), m = /^f(\d+)$/.exec(rid);
+        if (m) {
+            var c = (s.rows[+m[1]] || { cells: [] }).cells[ci];
+            if (!c || c.attach || c.sign) return '';
+            if (c.fixed !== undefined) return String(c.fixed == null ? '' : c.fixed);
+            if (_hasOwn(formId, c.key)) return String(d.fields[c.key] == null ? '' : d.fields[c.key]);
+            return c.from ? String((_autoOf(ctx, c.from) || {}).v || '') : '';
+        }
+        var v = d.fields['x|' + sid + '|' + rid + '|' + ci];
+        return v == null ? '' : String(v);
+    };
+    var _tblDupRow = function (formId, s, sid, src, nr) {
+        var d = _docData(formId), hasNo = _tblHasNo(s), ctx = _ctx(), c0 = hasNo ? 1 : 0;
+        var tpl = _tblTplOf(d, s, sid, src);
+        if (tpl) { d.xtpl = d.xtpl || {}; d.xtpl[sid] = d.xtpl[sid] || {}; d.xtpl[sid][nr] = tpl.id; }
+        for (var ci = c0; ci < s.columns.length; ci++) {
+            var tc = tpl && tpl.row.cells[ci];
+            if (tc && (tc.attach || tc.sign)) continue;
+            var v = _tblCellText(formId, s, sid, src, ci, ctx);
+            if (ci === c0) {
+                var mm = /^(.*?)(\d+)(\s*)$/.exec(v), pre = mm ? mm[1] : (v ? v + ' ' : ''), mx = mm ? +mm[2] : 1;
+                if (v) {
+                    _tblRows(formId, s).all.forEach(function (rid) {
+                        var t = _tblCellText(formId, s, sid, rid, c0, ctx), q = /^(.*?)(\d+)\s*$/.exec(t);
+                        if (q && q[1].trim() === pre.trim() && +q[2] > mx) mx = +q[2];
+                    });
+                    v = pre + (mx + 1);
+                }
+            }
+            if (String(v).trim()) d.fields['x|' + sid + '|' + nr + '|' + ci] = v;
+        }
+    };
+    // 💬 [2026-12-01 사용자 요청 "셀 크기를 넘기면 말풍선"] 칸 글·입력칸 값이 칸보다 길 때만 title 을 단다(마우스를 올리는 순간 잰다).
+    //   capture 로 먼저 달아야 앱 공용 말풍선(#app-tip)이 그 title 을 읽는다. 짧은 칸엔 말풍선이 안 뜬다.
+    document.addEventListener('mouseover', function (e) {
+        var el = e.target && e.target.closest && e.target.closest('#doc-page-body .doc-clip, #doc-page-body input.doc-in');
+        if (!el) return;
+        var txt = el.tagName === 'INPUT' ? el.value : el.textContent;
+        var over = el.scrollWidth > el.clientWidth + 1;
+        if (over && txt) { el.title = txt; el.setAttribute('data-clip-tip', '1'); }
+        else if (el.getAttribute('data-clip-tip')) { el.removeAttribute('title'); el.removeAttribute('data-clip-tip'); }
+    }, true);
     window._docTblUnhide = function (formId, sid) {
         var d = _docData(formId);
         if (d.tblHide) delete d.tblHide[sid];
@@ -5976,9 +6029,22 @@
                 h += cell;
             });
         } else {
+            var tpl = _tblTplOf(d, s, sid, row.id);
             for (var ci = hasNo ? 1 : 0; ci < s.columns.length; ci++) {
                 var k = 'x|' + sid + '|' + row.id + '|' + ci;
                 var v = d.fields[k] == null ? '' : d.fields[k];
+                var tc = tpl && tpl.row.cells[ci];
+                if (tc && tc.attach) { h += _attCellHtml(form.id, k); continue; }
+                if (tc && tc.fixed !== undefined) {
+                    h += '<td class="doc-lab"><input type="text" class="doc-in' + (v ? ' own' : '') + '" style="text-align:center; font-weight:bold;"'
+                       + ' value="' + _esc(v) + '" data-doc-key="' + _esc(k) + '"></td>';
+                    continue;
+                }
+                if (tc && tc.date) {
+                    h += '<td>' + _dateWrap('<input type="text" value="' + _esc(v) + '"' + _dateAttrs() + ' data-doc-key="' + _esc(k)
+                       + '" class="doc-in' + (v ? ' own' : '') + '">') + '</td>';
+                    continue;
+                }
                 h += '<td><input type="text" class="doc-in' + (v ? ' own' : '') + '"' + center + ' value="' + _esc(v) + '" data-doc-key="' + _esc(k) + '"></td>';
             }
         }
@@ -6017,6 +6083,7 @@
         if (has && !confirm(_t('이 줄을 뺄까요? 적어 둔 값도 같이 지워집니다.', 'Remove this row and its values?'))) return;
         Object.keys(d.fields).forEach(function (k) { if (k.indexOf(pre) === 0) delete d.fields[k]; });
         list.splice(i, 1);
+        if (d.xtpl && d.xtpl[xid]) delete d.xtpl[xid][rid];
         if (d.tblOrder && d.tblOrder[xid]) d.tblOrder[xid] = d.tblOrder[xid].filter(function (x) { return x !== rid; });
         _markDirty(); window._docRender();
     };
@@ -7400,17 +7467,18 @@
                 // 🔗 Customer SPEC 표의 정해진 줄들을 **그대로**(TYPE·ITEM·값·Note) — 고치는 곳은 Customer SPEC 탭
                 var sg = _specGroupRows(ctx, s);
                 h += '</table><table class="doc-t" style="table-layout:fixed; width:100%;">'
-                   + '<tr><th style="width:44px;">NO</th><th style="width:22%;">TYPE</th><th style="width:20%;">ITEM</th><th>SPECIFICATION</th><th style="width:24%;">NOTE</th></tr>';
+                   + '<tr><th style="width:46px;">NO</th><th style="width:17%;">TYPE</th><th style="width:21%;">ITEM</th><th>SPECIFICATION</th><th style="width:22%;">NOTE</th></tr>';
                 if (!ctx.spec.length) h += '<tr><td colspan="5" style="color:#b1432f;">'
                     + _esc(_t('Customer SPEC 이 비어 있습니다 — Customer SPEC 탭에서 입력해 주세요.', 'Customer SPEC is empty.')) + '</td></tr>';
                 sg.forEach(function (r, i) {
                     var dim = (r.fold || r.empty) && sg.expanded;
                     h += '<tr data-spec-idx="' + r.idx + '"' + (r.fold ? ' data-fold="1"' : '') + (dim ? ' style="opacity:.5;"' : '')
                        + '>'
-                       + '<td class="doc-lab" style="text-align:center; font-weight:bold; width:auto;">' + (i + 1) + (r.fold ? ' 🙈' : '') + '</td>'
-                       + '<td class="doc-lab">' + _esc(r.showGroup ? r.group : '') + '</td>'
-                       + '<td class="doc-lab">' + _esc(r.sub || '') + '</td>'
-                       + '<td>' + _esc(r.value) + '</td><td>' + _esc(r.note) + '</td></tr>';
+                       + '<td class="doc-lab" style="text-align:center; font-weight:bold; white-space:nowrap; padding-left:2px; padding-right:2px;"'
+                       + (r.fold ? ' title="' + _esc(_t('접으면 숨는 줄', 'hidden when collapsed')) + '"' : '') + '>' + (i + 1) + '</td>'
+                       + '<td class="doc-lab doc-clip">' + _esc(r.showGroup ? r.group : '') + '</td>'
+                       + '<td class="doc-lab doc-clip">' + _esc(r.sub || '') + '</td>'
+                       + '<td class="doc-clip">' + _esc(r.value) + '</td><td class="doc-clip">' + _esc(r.note) + '</td></tr>';
                 });
                 h += '<tr class="doc-noprint"><td colspan="5" style="border:none; padding:6px 0 0; font-size:11.5px; color:#888;">📘 '
                    + _esc(_t('Customer SPEC 표 그대로 — ', 'Straight from the Customer SPEC table — '))
