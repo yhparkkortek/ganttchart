@@ -736,6 +736,10 @@
             eq('승인란 작성자 구분', aTr ? aTr.querySelector('td').textContent.trim() : '(줄 없음)', '작성-1 (PM)');
             eq('승인란 작성자 성명 = PM', aIn ? aIn.value : '(칸 없음)', '총괄자');
             eq('승인란 작성자 엑셀 값 = PM', (window._docModelSpecFields('model-spec') || {}).apv1Name, '총괄자');
+            // 작성-2 성명 = 기구 담당자
+            var a2In = document.querySelector('#doc-page-body input[data-doc-key="apv2|성명"]');
+            eq('승인란 작성-2 성명 = 기구 담당자', a2In ? a2In.value : '(칸 없음)', '기구자');
+            eq('승인란 작성-2 엑셀 값 = 기구 담당자', (window._docModelSpecFields('model-spec') || {}).apv2Name, '기구자');
         } catch (e) {
             ok('예외 없이 끝남', false, String(e && e.stack || e));
         } finally {
