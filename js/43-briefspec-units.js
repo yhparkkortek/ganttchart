@@ -297,6 +297,9 @@
         { type: 'Back Light', sub: 'LED String Current', before: ['AD Board'] },
         { type: '', sub: 'LED String Voltage', before: ['AD Board'] },
         { type: '', sub: 'LED Life Time', before: ['AD Board'] },
+        // 🔌 [2026-12-01 사용자 요청 "CONVERTER 선정하면 고객사양에도"] 컨버터(LED 드라이버) 보드 이름 — js/90 이 주요자재에서 채운다.
+        //    ⚠️ LED String Current/Voltage 는 **패널 값**(패널 LED 가 요구하는 값)이고, 컨버터 값(출력 가능 범위)은 넣지 않는다.
+        { type: '', sub: 'Converter', before: ['AD Board'] },
         { type: 'Environment', sub: 'Storage temperature', before: ['Power estimation', 'Power'] },
         { type: '', sub: 'Operating temperature', before: ['Power estimation', 'Power'] },
         { type: 'Touch Spec', sub: 'Touch Technology', before: ['Power estimation', 'Power'] },

@@ -15,14 +15,22 @@ window.__panelToSpecTest = async function (opts) {
         { model: '301782_MV315QHM-N41', specs: { 'Item Code': '301782', 'Part Name': 'MV315QHM-N41', 'Dot Resolution': '2560x1440',
             'Viewing Angle (L/R/U/D)': '89/89/89/89', 'Transmissive Contrast Ratio': '3000:1', 'Color Temperature': '6500K',
             'White Color Coordinates': '(0.313, 0.329)', 'NTSC Ratio': '72%', 'Active Area (HxV)': '697.3 x 392.2',
-            'Pixel Configuration': 'RGB Vertical Stripe', 'Response Time': '-', 'Display Mode': 'VA' } },
+            'Pixel Configuration': 'RGB Vertical Stripe', 'Response Time': '-', 'Display Mode': 'VA',
+            'Lamp Current': '120mA (Typ.)', 'Lamp Voltage': '36.8V (Typ.) / 40.6V (Max.)' } },
         { model: 'LM270WQ1-SSA1', specs: { 'Part Name': 'LM270WQ1-SSA1', 'Dot Resolution': '1920x1080', 'Viewing Angle (L/R/U/D)': '85/85/85/85',
             'Transmissive Contrast Ratio': '1000:1', 'White Color Coordinates': '0.300 / 0.320', 'NTSC Ratio': '68%', 'Display Mode': 'IPS' } }
     ] };
     window.loadPanelLibrary = async function () { return LIB; };
     var ELIB = { items: [ { model: '412345_KTL-ADB-77', specs: { 'Item Code': '412345', 'Part Name': 'KTL-ADB-77' } } ] };
     var elibCalls = [];
-    window.loadElecPartLibrary = async function (type) { elibCalls.push(type); return type === 'adbd' ? ELIB : { items: [] }; };
+    var CLIB = { items: [
+        { model: 'CNV-100', specs: { 'Part Name': 'CNV-100', 'String Output Current (Min/Typ/Max)': '50/100/110mA', 'Output Voltage (Min/Max)': '20~45V' } },
+        { model: 'CNV-200', specs: { 'Part Name': 'CNV-200', 'String Output Current (Min/Typ/Max)': '50/120/150mA', 'Output Voltage (Min/Max)': '20~45V' } }
+    ] };
+    window.loadElecPartLibrary = async function (type) { elibCalls.push(type); return type === 'adbd' ? ELIB : type === 'convbd' ? CLIB : { items: [] }; };
+    var alerts = [];
+    saved.alert = window.alert;
+    window.alert = function (m) { alerts.push(String(m)); };
     var specRows = function () {
         return [
             { type: 'Panel', sub: '', modelA: '', note: '' },
@@ -34,6 +42,10 @@ window.__panelToSpecTest = async function (opts) {
             { type: 'Screen', sub: 'Display Area', modelA: '', note: '' },
             { type: '', sub: 'Display Mode', modelA: '', note: '' },
             { type: '', sub: 'Response Time', modelA: '', note: '' },
+            { type: 'Back Light', sub: 'LED String Current', modelA: '', note: '' },
+            { type: '', sub: 'LED String Voltage', modelA: '', note: '' },
+            { type: '', sub: 'LED Life Time', modelA: '', note: '' },
+            { type: '', sub: 'Converter', modelA: '', note: '' },
             { type: 'AD Board', sub: '', modelA: '', note: '' }
         ];
     };
@@ -149,12 +161,49 @@ window.__panelToSpecTest = async function (opts) {
         ok('⑦ 사람이 고친 AD Board 는 그대로', val('MVD', 'AD Board') === '사람 보드', val('MVD', 'AD Board'));
         await type(1, 'description', 'KTL-ADB-TVD', 'AD BOARD');
         ok('⑦ 모델 #2(TVD) AD Board 는 그 모델에만', val('TVD', 'AD Board') === 'KTL-ADB-TVD' && val('MVD', 'AD Board') === '사람 보드', [val('TVD', 'AD Board'), val('MVD', 'AD Board')]);
+
+        // ⑧ 헤더 버튼 — 이미 적혀 있는 주요자재로도 돈다(change 없이). ⑥ 에서 껐을 때 넣은 MV315 를 이제 반영
+        var btn = document.getElementById('bs-matfill-btn');
+        ok('⑧ 고객 사양 헤더에 🧩 버튼이 있다', !!btn && btn.previousElementSibling && btn.previousElementSibling.id === 'bs-resolution-btn');
+        alerts.length = 0; toasts.length = 0;
+        btn.click();
+        await sleep(200);
+        ok('⑧ 버튼으로 패널 값 반영(앞 패널 값 → MV315)', val('MVD', 'Native Resolution') === '2560x1440', val('MVD', 'Native Resolution'));
+        ok('⑧ LED String Current ← 패널 Lamp Current', val('MVD', 'LED String Current') === '120mA (Typ.)', val('MVD', 'LED String Current'));
+        ok('⑧ 결과를 알렸다(토스트나 창)', alerts.length + toasts.length > 0, [alerts, toasts]);
+
+        // ⑨ CONVERTER — 이름은 'Converter' 줄, LED 칸은 패널 값 그대로, 출력 범위가 못 덮으면 경고
+        panelInput(0, 'description', 'CONVERTER').value = 'CNV-100';      // change 없이 적어 두고 버튼으로
+        alerts.length = 0; toasts.length = 0;
+        btn.click();
+        await sleep(200);
+        ok('⑨ Converter 줄 = 컨버터 이름', val('MVD', 'Converter') === 'CNV-100', val('MVD', 'Converter'));
+        ok('⑨ LED String Voltage 는 패널 값(컨버터 범위로 안 덮음)', val('MVD', 'LED String Voltage') === '36.8V (Typ.) / 40.6V (Max.)', val('MVD', 'LED String Voltage'));
+        ok('⑨ 패널 120mA > 컨버터 최대 110mA → 경고', alerts.concat(toasts).some(function (m) { return /LED 전류/.test(m) && /110mA/.test(m); }), [alerts, toasts]);
+        ok('⑨ 전압은 범위 안이라 경고 없음', !alerts.concat(toasts).some(function (m) { return /LED 전압/.test(m); }), [alerts, toasts]);
+        toasts.length = 0;
+        await type(0, 'description', 'CNV-200', 'CONVERTER');
+        ok('⑨ 컨버터를 바꾸면 Converter 줄이 따라감', val('MVD', 'Converter') === 'CNV-200', val('MVD', 'Converter'));
+        ok('⑨ 범위가 덮으면 경고 없음', !toasts.some(function (m) { return /LED 전류/.test(m); }), toasts);
+        ok('⑨ 컨버터 바꿔도 LED String Current 는 패널 값', val('MVD', 'LED String Current') === '120mA (Typ.)', val('MVD', 'LED String Current'));
+        await type(0, 'description', 'CNV-UNKNOWN', 'CONVERTER');
+        ok('⑨ 라이브러리에 없는 컨버터도 이름은 채움', val('MVD', 'Converter') === 'CNV-UNKNOWN', val('MVD', 'Converter'));
+
+        // ⑩ 0칸이면 이유를 말한다
+        toasts.length = 0;
+        await type(0, 'description', 'CNV-UNKNOWN2', 'CONVERTER');
+        (function () { var trs = document.querySelectorAll('#briefspec-body tr'); for (var i = 0; i < trs.length; i++) { var s = trs[i].querySelector('input[data-field="sub"]'); if (s && s.value === 'Converter') trs[i].querySelector('input[data-field="modelA"]').value = '사람 컨버터'; } })();
+        toasts.length = 0;
+        await type(0, 'description', 'CNV-UNKNOWN3', 'CONVERTER');
+        ok('⑩ 사람 값이라 안 바꿈', val('MVD', 'Converter') === '사람 컨버터', val('MVD', 'Converter'));
+        ok('⑩ 그래도 알렸다', toasts.length > 0, toasts);
     } catch (e) {
         fail++; out.push('❌ 예외: ' + (e && e.stack || e));
     } finally {
         localStorage.removeItem('gantt_panel_to_spec_off');
         window.loadPanelLibrary = saved.lib;
         window.loadElecPartLibrary = saved.elib;
+        if (saved.alert) window.alert = saved.alert;
         window.showToast = saved.toast;
         window.tabData = saved.td || {};
         window.mcActiveUnit = saved.unit;

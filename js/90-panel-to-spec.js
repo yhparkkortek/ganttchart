@@ -47,6 +47,10 @@
         { spec: ['Display Mode'], panel: 'Display Mode' },
         { spec: ['Response Time'], panel: 'Response Time' },
         // Back Light · Environment
+        // 🔌 LED String 전류·전압은 **패널이 기준**(패널 LED 가 요구하는 값) — 컨버터의 String Output 은 출력 *가능 범위*라
+        //    같은 칸에 넣으면 뜻이 틀린다. 컨버터는 대신 이 값을 덮는지 대조만 한다(`_ledCheck`). 한 칸이라 Min/Typ/Max 고르기 문제는 없다.
+        { spec: ['LED String Current'], panel: 'Lamp Current' },
+        { spec: ['LED String Voltage'], panel: 'Lamp Voltage' },
         { spec: ['LED Life Time'], panel: 'Lamp Life Time (Hrs)' },
         { spec: ['Storage temperature'], panel: 'Storage Temperature' },
         { spec: ['Operating temperature'], panel: 'Operating Temperature' }
@@ -59,12 +63,24 @@
     window.AD_TO_SPEC = window.AD_TO_SPEC || [
         { spec: ['AD Board', 'A/D Board', 'AD BD'], fn: 'partName' }
     ];
+    // 🔌 [2026-12-01 사용자 요청 "CONVERTER 선정하면 고객사양에도 — 패널 사양서와 겹치니 잘 봐줘"] 컨버터 —
+    //    보드 이름만 Back Light 묶음의 'Converter' 줄(js/43 보탬 항목)에. 출력 전류·전압·입력 전압은 **안 넣는다**
+    //    (LED String 칸은 패널 값, Input voltage 는 완제품 입력 — 컨버터 입력 범위와 다른 뜻).
+    window.CONV_TO_SPEC = window.CONV_TO_SPEC || [
+        { spec: ['Converter', 'LED Driver', 'BLU Driver'], fn: 'partName' }
+    ];
     // 📋 주요자재 구분 → 어느 라이브러리·어느 짝(데이터). needLib = 라이브러리 기록이 없으면 아무것도 안 채운다.
     //    새 구분은 한 줄(lib 은 'panel' 이거나 Elec Parts 타입 — js/22c `_epRowType` 과 같은 이름).
     window.MAT_TO_SPEC_SOURCES = window.MAT_TO_SPEC_SOURCES || {
         'PANEL': { lib: 'panel', maps: function () { return window.PANEL_TO_SPEC; }, needLib: true, ko: '패널', en: 'Panel' },
-        'AD BOARD': { lib: 'adbd', maps: function () { return window.AD_TO_SPEC; }, needLib: false, ko: 'AD 보드', en: 'AD board' }
+        'AD BOARD': { lib: 'adbd', maps: function () { return window.AD_TO_SPEC; }, needLib: false, ko: 'AD 보드', en: 'AD board' },
+        'CONVERTER': { lib: 'convbd', maps: function () { return window.CONV_TO_SPEC; }, needLib: false, ko: '컨버터', en: 'Converter' }
     };
+    // 🔌 패널 LED ↔ 컨버터 출력 대조(데이터) — 패널 칸(요구값)이 컨버터 칸(가능 범위) 안에 드는가
+    window.LED_DRIVE_CHECKS = window.LED_DRIVE_CHECKS || [
+        { ko: 'LED 전류', en: 'LED current', panel: 'Lamp Current', conv: 'String Output Current (Min/Typ/Max)', unit: 'A' },
+        { ko: 'LED 전압', en: 'LED voltage', panel: 'Lamp Voltage', conv: 'Output Voltage (Min/Max)', unit: 'V' }
+    ];
 
     var _fillStore = function (unit) {
         var td = _td();
@@ -116,6 +132,72 @@
         }
         return null;
     };
+
+    // ── 🔌 LED 대조 ───────────────────────────────────────────────────────
+    // 글자에서 값 목록(기본 단위: A·V) — '50/120/150mA' 처럼 단위가 끝에 한 번만 붙는 목록도 받는다.
+    //   단위 없는 숫자는 '숫자·구분자만 있는 글' 일 때만 받는다(전류는 5 이상이면 mA 로 본다). 못 읽으면 [].
+    var _qty = function (text, unit) {
+        var s = String(text == null ? '' : text), out = [];
+        var re = unit === 'A' ? /(\d+(?:\.\d+)?(?:\s*[\/~\-]\s*\d+(?:\.\d+)?)*)\s*(mA|A)(?![a-z])/gi
+                              : /(\d+(?:\.\d+)?(?:\s*[\/~\-]\s*\d+(?:\.\d+)?)*)\s*(mV|V)(?![a-z])/gi;
+        var m;
+        while ((m = re.exec(s))) {
+            var k = /^m/i.test(m[2]) ? 0.001 : 1;
+            (m[1].match(/\d+(?:\.\d+)?/g) || []).forEach(function (n) { out.push(parseFloat(n) * k); });
+        }
+        if (!out.length && /^[\d.\s\/~\-]+$/.test(s.trim()) && /\d/.test(s)) {
+            (s.match(/\d+(?:\.\d+)?/g) || []).forEach(function (n) {
+                var v = parseFloat(n);
+                out.push(unit === 'A' && v >= 5 ? v / 1000 : v);
+            });
+        }
+        return out;
+    };
+    // 패널 요구값 하나 — 'Typ' 표시가 붙은 토막 → 값 하나뿐 → 셋이면 가운데(Min/Typ/Max). 둘이면 모른다(null).
+    var _panelTyp = function (text, unit) {
+        var segs = String(text || '').split(/[,;]|\s\/\s/);
+        for (var i = 0; i < segs.length; i++) {
+            if (/typ/i.test(segs[i])) { var q = _qty(segs[i], unit); if (q.length === 1) return q[0]; }
+        }
+        var all = _qty(text, unit);
+        if (all.length === 1) return all[0];
+        if (all.length === 3) return all[1];
+        return null;
+    };
+    var _fmt = function (v, unit) { return unit === 'A' && v < 1 ? (Math.round(v * 10000) / 10) + 'mA' : (Math.round(v * 1000) / 1000) + unit; };
+    // 라이브러리 기록 하나 찾기(대조용) — 캐시를 먼저, 없으면 한 번 받는다
+    var _libRec = async function (cat, mat) {
+        var S = (window.MAT_TO_SPEC_SOURCES || {})[cat];
+        if (!S || !mat || (_isNone(mat.description) && _isNone(mat.ktkPn))) return null;
+        var lib = null;
+        try { lib = S.lib === 'panel' ? await window.loadPanelLibrary() : (window.loadElecPartLibrary ? await window.loadElecPartLibrary(S.lib) : null); } catch (e) { lib = null; }
+        var items = lib ? (S.lib === 'panel' ? lib.panels : lib.items) : null;
+        var hit = (items && items.length) ? _findRec(lib, mat, S.lib) : null;
+        return hit ? hit.rec : null;
+    };
+    /** 이 모델 카드의 패널 LED 요구값이 컨버터 출력 범위 안인가 → 경고 문장 목록(못 읽으면 말하지 않는다) */
+    var _ledCheck = async function (card) {
+        var mats = (card && card.materials) || [];
+        var pm = mats.filter(function (m) { return m && m.category === 'PANEL'; })[0];
+        var cm = mats.filter(function (m) { return m && m.category === 'CONVERTER'; })[0];
+        var pr = await _libRec('PANEL', pm), cr = await _libRec('CONVERTER', cm);
+        if (!pr || !cr) return [];
+        var warns = [];
+        (window.LED_DRIVE_CHECKS || []).forEach(function (c) {
+            var need = _panelTyp(pr.specs[c.panel], c.unit);
+            var rng = _qty(cr.specs[c.conv], c.unit);
+            if (need == null || !rng.length) return;
+            var lo = rng.length >= 2 ? rng[0] : 0, hi = rng[rng.length - 1];
+            if (lo > hi) { var t = lo; lo = hi; hi = t; }
+            var eps = 1e-9;
+            if (need < lo - eps || need > hi + eps) {
+                warns.push(_t('⚠ ' + c.ko + ': 패널 ' + _fmt(need, c.unit) + ' 이(가) 컨버터 출력 범위 ' + _fmt(lo, c.unit) + '~' + _fmt(hi, c.unit) + ' 밖',
+                              '⚠ ' + c.en + ': panel ' + _fmt(need, c.unit) + ' is outside converter range ' + _fmt(lo, c.unit) + '~' + _fmt(hi, c.unit)));
+            }
+        });
+        return warns;
+    };
+    window._ledDriveCheck = _ledCheck;   // 하네스·진단용
 
     // Customer SPEC 행에서 항목 찾기 — ITEM(sub) 이 있으면 그것, 없으면 TYPE
     var _rowLabel = function (r) { var s = String((r && r.sub) || '').trim(); return s || String((r && r.type) || '').trim(); };
@@ -232,6 +314,12 @@
             try { if (window._markNonGanttDirty) window._markNonGanttDirty(); } catch (e) { /* 〃 */ }
         }
         res.ok = true;
+        // 🔌 패널·컨버터가 바뀌면 패널 LED 요구값이 컨버터 출력 범위 안인지 대 본다(값을 고치지는 않는다 — 알리기만)
+        res.warns = [];
+        if (cat === 'PANEL' || cat === 'CONVERTER') {
+            try { res.warns = await _ledCheck(card); } catch (e) { res.warns = []; }
+            if (res.warns.length) say(res.warns.join(' · '), 'warning');
+        }
         if (res.filled.length || res.kept.length) {
             var msg = _t('🖥 ' + kindName + ' ' + res.panel + (hit.via ? ' (라이브러리 ' + hit.via + ')' : '') + ' → Customer SPEC' + (unit ? ' [' + unit + ']' : '')
                          + ' ' + res.filled.length + '칸 채움'
@@ -239,9 +327,74 @@
                          '🖥 ' + kindName + ' ' + res.panel + ' → Customer SPEC' + (unit ? ' [' + unit + ']' : '') + ': filled ' + res.filled.length
                          + (res.kept.length ? ', kept ' + res.kept.length + ' edited (' + res.kept.join(', ') + ')' : ''));
             say(msg, res.filled.length ? 'success' : 'info');
+        } else {
+            // ⚠️ [2026-12-01 사용자 신고 "SPEC 정보가 안 붙는데"] 0칸이면 **이유를 말한다** — 조용히 끝나면
+            //    "안 도는 건지, 채울 게 없는 건지" 를 알 수 없다
+            say(_t('🖥 ' + kindName + ' ' + res.panel + ' → Customer SPEC' + (unit ? ' [' + unit + ']' : '') + ' 새로 채운 칸 없음'
+                   + (res.missing.length ? ' — 표에 없는 항목: ' + res.missing.join(', ') : ' — 이미 같은 값이거나 라이브러리에 값이 없음'),
+                   '🖥 ' + kindName + ' ' + res.panel + ': nothing new' + (res.missing.length ? ' — rows not in table: ' + res.missing.join(', ') : '')), 'info');
         }
         return res;
     };
+
+    // 🧩 [2026-12-01 사용자 신고 "뭘 눌러야 하나"] 칸을 고칠 때만 돌면 **이미 적힌 주요자재로는 영영 안 돈다** →
+    //    고객 사양 헤더 버튼 하나로 지금 보는 모델의 주요자재 전부를 다시 대 본다. 결과는 한 토스트로(0칸이어도 이유).
+    window.matToSpecFillActive = async function () {
+        var td = _td(), models = td.projectModels || [];
+        var unit = window.bsActiveUnit ? window.bsActiveUnit() : '';
+        var mi = -1;
+        models.forEach(function (m, i) { if (mi < 0 && String((m && m.unitId) || '').trim() === unit) mi = i; });
+        if (mi < 0 && models.length === 1) mi = 0;
+        if (mi < 0) {
+            if (window.showToast) window.showToast(_t('🧩 지금 보는 모델(' + (unit || '없음') + ')에 맞는 Summary 모델 카드가 없습니다 — Summary ▸ 프로젝트 모델에서 제품군을 고르세요.',
+                                                      '🧩 No Summary model card for ' + (unit || 'this model') + '.'), 'warning');
+            return [];
+        }
+        if (window._syncMaterialsFromDom && document.getElementById('sum-materials-rows-a-' + mi)) { try { window._syncMaterialsFromDom(); } catch (e) { /* 〃 */ } }
+        var out = [];
+        var cats = Object.keys(window.MAT_TO_SPEC_SOURCES || {});
+        for (var i = 0; i < cats.length; i++) {
+            var r = await window.matToSpecApply(mi, cats[i], { quiet: true });
+            r.cat = cats[i];
+            out.push(r);
+        }
+        var REASON = { no_panel: _t('주요자재에 안 적힘', 'not in materials'), not_in_library: _t('PARTS 라이브러리에 없음', 'not in PARTS library'),
+                       no_unit: _t('제품군 없음', 'no product group'), no_spec_rows: _t('고객사양 표가 비어 있음', 'Customer SPEC empty') };
+        var lines = out.map(function (r) {
+            var S = window.MAT_TO_SPEC_SOURCES[r.cat], nm = _t(S.ko, S.en);
+            if (!r.ok) return '· ' + nm + ': ' + (REASON[r.reason] || r.reason);
+            return '· ' + nm + ' ' + r.panel + ': ' + _t(r.filled.length + '칸 채움', 'filled ' + r.filled.length)
+                + (r.kept.length ? _t(' · 사람이 적은 ' + r.kept.length + '칸 그대로', ', kept ' + r.kept.length) : '')
+                + (r.missing.length ? _t(' · 표에 없음: ', ' · not in table: ') + r.missing.join(', ') : '');
+        });
+        var warns = [];
+        out.forEach(function (r) { (r.warns || []).forEach(function (w) { if (warns.indexOf(w) < 0) warns.push(w); }); });
+        lines = lines.concat(warns);
+        var any = out.some(function (r) { return r.filled && r.filled.length; });
+        var text = '🧩 ' + _t('주요자재 → 고객사양', 'Materials → Customer SPEC') + (unit ? ' [' + unit + ']' : '') + '\n' + lines.join('\n');
+        // 토스트는 320×64·3줄 고정이라 진단이 잘린다 — 길면 창으로(앱 규칙: 긴 안내는 alert)
+        if (text.length > 90 || !window.showToast) alert(text);
+        else window.showToast(text.replace(/\n/g, ' '), any ? 'success' : 'info', 5000);
+        return out;
+    };
+    // 헤더 버튼 — 🖥 지원 해상도 바로 오른쪽, 같은 모양(HTML 은 안 고친다)
+    var _mountBtn = function () {
+        if (document.getElementById('bs-matfill-btn')) return;
+        var ref = document.getElementById('bs-resolution-btn');
+        if (!ref || !ref.parentNode) return;
+        var b = document.createElement('button');
+        b.id = 'bs-matfill-btn';
+        b.type = 'button';
+        b.textContent = '🧩 ' + _t('주요자재에서 채우기', 'Fill from materials');
+        b.title = _t('Summary 주요자재(PANEL·AD BOARD…)의 PARTS 사양으로 지금 모델의 빈 칸을 채웁니다 — 사람이 적은 칸은 그대로',
+                     'Fill empty Customer SPEC cells from the Summary materials (PARTS specs); edited cells are kept');
+        b.style.cssText = ref.style.cssText;
+        b.onmouseover = function () { this.style.background = '#a3d9e0'; };
+        b.onmouseout = function () { this.style.background = '#e0f5f7'; };
+        b.onclick = function () { window.matToSpecFillActive(); };
+        ref.parentNode.insertBefore(b, ref.nextSibling);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _mountBtn); else _mountBtn();
     window.panelToSpecApply = function (mi, opts) { return window.matToSpecApply(mi, 'PANEL', opts); };
 
     // 사람이 PANEL·AD BOARD… 칸을 바꿨을 때만 — capture 단계(인라인 onchange 가 표를 다시 그리기 전)에 어느 모델인지 잡아 둔다
