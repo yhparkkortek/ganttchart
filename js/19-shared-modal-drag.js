@@ -59,6 +59,12 @@ window._makeDraggable = function(modalId, handleId) {
         window._mreszDragging = false;
         const handle = document.getElementById(handleId);
         if (handle) handle.style.cursor = 'grab';
+        // 🐛 [2026-12-02 사용자 신고 "모달 위치 초기화 하고 다시 열면 여백을 채우지 않고 열림"] 헤더를 **누르기만** 해도
+        //    (✕·최소화·🛠 같은 헤더 버튼 포함 — 입력칸만 빠진다) 드래그가 시작되고 놓는 순간 그 자리를 기억했다 →
+        //    여백 맞춤 창이 '떠 있는 창'으로 바뀌고(fitDocked=0) 다음에 열 때 기억된 자리로 열렸다. 실제로 움직였을 때만 기억한다.
+        const _m = document.getElementById(modalId);
+        const _r = _m ? _m.getBoundingClientRect() : null;
+        if (_r && Math.abs(_r.left - origLeft) < 3 && Math.abs(_r.top - origTop) < 3) return;
         if (window._modalPosSave) window._modalPosSave(modalId);   // 📍 옮긴 자리를 기억(다음에 열 때 그 자리)
     };
 
@@ -929,8 +935,11 @@ window._makeResizable = function(boxId, _retry, handleId) {
     const endResize = function() {
         if (_rafId) { cancelAnimationFrame(_rafId); _rafId = 0; }
         if (!rs) return;
-        rs = null;
-        if (window._modalPosSave) window._modalPosSave(boxId, true);   // 크기 + 위치(왼쪽/위 가장자리로 줄이면 위치도 바뀐다)
+        const _rs = rs; rs = null;
+        const _r = box.getBoundingClientRect();
+        // 🐛 [2026-12-02] 테두리를 누르기만 하고 놓아도 기억했다 — 크기나 자리가 실제로 바뀌었을 때만
+        const _changed = Math.abs(_r.width - _rs.w) >= 3 || Math.abs(_r.height - _rs.h) >= 3 || Math.abs(_r.left - _rs.left) >= 3 || Math.abs(_r.top - _rs.top) >= 3;
+        if (_changed && window._modalPosSave) window._modalPosSave(boxId, true);   // 크기 + 위치(왼쪽/위 가장자리로 줄이면 위치도 바뀐다)
         document.body.style.userSelect = '';
         window._mreszSetCursor('');
         window._mreszActive = false;
