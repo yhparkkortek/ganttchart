@@ -6532,7 +6532,15 @@
         var _COLLAPSE_BTN_STYLE = 'padding:3px 9px; font-size:11px; cursor:pointer;'
             + ' border:1px solid #a3d9e0; border-radius:5px; font-weight:bold; background:#fff; color:#00707d;'
             + ' flex-shrink:0;';
+        // 🗂 [2026-12-02 사용자 요청 "PRODUCT SPEC 도 구역 제목 줄로"] 구역에 `chapter` 가 있으면 장이 바뀔 때마다
+        //    장 제목 줄(.doc-chapter — 고객 사양·모델명세서·PARTS 와 같은 살구색 줄)을 하나 세우고, 그 아래 구역은
+        //    한 단계 들인 제목(.doc-sec-sub)으로 그린다. 목차도 그 DOM 을 읽어 장 아래로 들인다. 지금은 PRODUCT SPEC(js/76)만 쓴다.
+        var _lastChap = null;
         form.sections.forEach(function (s) {
+            if (s.chapter && s.chapter !== _lastChap) {
+                h += '<div class="doc-sec doc-chapter">' + _esc(s.chapter) + '</div>';
+            }
+            _lastChap = s.chapter || null;
             // 📂 [2026-11-12 4차 요청] 섹션 제목(.doc-sec) 전부에 접기/펴기 버튼을 오른쪽 정렬로
             //    단다(사용자: "하늘색 박스 전부"). kind 마다 내용 모양이 달라 **통째로 감싸는 div
             //    하나**만 display:none 으로 접는다 — kind별 분기 코드는 안 건드린다.
@@ -6540,7 +6548,7 @@
             //    시트마다 이미 제 접기 버튼이 있어 위에 한 겹 더 두면 군더더기다(사용자 지시).
             var secCollapsed = !!(window._docState.secCollapsed && window._docState.secCollapsed[s.title]);
             if (s.kind !== 'cover' && s.kind !== 'check') {
-                h += '<div class="doc-sec' + (secCollapsed ? ' doc-sec-collapsed' : '') + '" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">'
+                h += '<div class="doc-sec' + (s.chapter ? ' doc-sec-sub' : '') + (secCollapsed ? ' doc-sec-collapsed' : '') + '" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">'
                    + '<span>' + _esc(s.title) + '</span>'
                    + '<button class="doc-noprint" onclick="window._docToggleSectionCollapse(\''
                    + _esc(s.title).replace(/'/g, "\\'") + '\')" style="' + _COLLAPSE_BTN_STYLE + '">'
@@ -8417,7 +8425,10 @@
         push([form.label], 'title');
         push([(ctx.meta.고객사 || '') + ' ' + (ctx.meta.모델명 || ''), '', '', _t('출력일', 'date') + ': ' + _todayDash()], 'subtitle');
         push([], 'gap');
+        var _lastChapX = null;
         form.sections.forEach(function (s) {
+            if (s.chapter && s.chapter !== _lastChapX) push([s.chapter], 'sect');   // 🗂 장 제목 줄(화면과 같은 차례)
+            _lastChapX = s.chapter || null;
             push([s.title], 'sect');
             if (s.kind === 'history') {
                 push([_t('회차', 'Stage'), _t('출고 일자', 'Shipped'), _t('수량', 'Qty'),

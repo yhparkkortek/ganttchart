@@ -372,7 +372,7 @@ window.__psTest = async function (opt) {
         check(pS.family === 'stellar', '계열을 안 정하면 stellar');
         fF.psFamily = 'obsidian';
         var pO = window._psPayload();
-        var secO = f.sections.map(function (s) { return s.title || ''; }).join(' | ');
+        var secO = f.sections.map(function (s) { return (s.chapter ? s.chapter + ' > ' : '') + (s.title || ''); }).join(' | ');   // 🗂 장 이름은 2026-12-02 부터 s.chapter
         check(pO.family === 'obsidian' && 'scr.r113.c1' in pO.values && 'amr.r3.c2' in pO.values && 'adp2.r1.c7' in pO.values
               && !('adp10.r1.c0' in pO.values) && !('tim.r1.c6' in pO.values),
               'obsidian 칸 목록 — Gamma·충격 줄·8열 핀 표 있음, 커넥터 10번째·타이밍 6열 없음 (' + pO.family + ')');

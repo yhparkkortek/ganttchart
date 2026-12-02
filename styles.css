@@ -3067,6 +3067,10 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body.doc-mode-write .doc-sec { background:none !important; border:none !important; border-radius:0;
     border-bottom:1.5px solid #495057 !important; color:#212529 !important; font-size:14px; padding:4px 0 3px; margin:26px 0 8px; }
 #doc-page-body.doc-mode-write .doc-sec.doc-sec-sub { font-size:13px; border-bottom:1px solid #adb5bd !important; margin:16px 0 6px; }
+/* 🗂 [2026-12-02] 장 제목 줄 — 고객 사양·모델명세서·PARTS 구역 줄과 같은 살구색(js/67 `chapter`, 지금은 PRODUCT SPEC) */
+#doc-page-body .doc-sec.doc-chapter, #doc-page-body.doc-mode-write .doc-sec.doc-chapter { background:#fff8e6 !important; color:#7a5210 !important;
+    border:none !important; border-left:3px solid #e0b860 !important; border-radius:0; font-size:14px; font-weight:bold; padding:6px 10px; margin:30px 0 4px; }
+@media print { #doc-page-body .doc-sec.doc-chapter { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
 #doc-page-body.doc-mode-write .doc-sec > button { opacity:0; transition:opacity .15s; }
 #doc-page-body.doc-mode-write .doc-sec:hover > button,
 #doc-page-body.doc-mode-write .doc-sec.doc-sec-collapsed > button,

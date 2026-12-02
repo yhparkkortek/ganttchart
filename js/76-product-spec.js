@@ -402,11 +402,12 @@
         items.forEach(function (it) {
             var g = groupOf(it.at);
             var touchOnly = (it.info.when === 'touch') || (groupTouch(g) && it.info.when !== 'both');
-            var head = (g !== lastGroup) ? g.title : '';
+            // 🗂 [2026-12-02 사용자 요청] 장 이름은 첫 구역 제목 앞에 붙이지 않고 따로 장 제목 줄로(`chapter`, js/67 이 그린다)
+            var head = '';
             if (g !== lastGroup) { curFields = null; lastGroup = g; }
             if (it.kind === 'para') {
                 if (!curFields || curFields.__touch !== touchOnly) {
-                    curFields = { title: head, cols: 2, fields: [], __touch: touchOnly, __group: g.title };
+                    curFields = { title: head, cols: 2, fields: [], __touch: touchOnly, __group: g.title, chapter: g.title };
                     out.push(curFields);
                     head = '';
                 }
@@ -426,11 +427,11 @@
                         : (!attCol.rows || attCol.rows.indexOf(ri) >= 0) ? { attach: 'att_' + it.key + '_r' + ri } : { fixed: '' });
                     return { cells: cells };
                 });
-                out.push({ title: (head ? head + ' · ' : '') + it.info.title, kind: 'table', columns: [], rows: rows,
-                           __touch: touchOnly });
+                out.push({ title: it.info.title, kind: 'table', columns: [], rows: rows,
+                           __touch: touchOnly, chapter: g.title });
             } else if (it.kind === 'image') {
                 curFields = null;
-                out.push({ title: (head ? head + ' · ' : '') + '🖼 ' + it.info.label, kind: 'attach', key: it.key,
+                out.push({ title: '🖼 ' + it.info.label, kind: 'attach', key: it.key, chapter: g.title,
                            hint: _t('그림을 끌어다 놓거나 올려 주세요(첫 장이 문서에 들어갑니다). 기존 사양서를 [📂 불러오기] 하면 원본 그림이 그대로 들어옵니다.',
                                     'Drop an image (the first one goes into the document).'),
                            __touch: touchOnly, __when: it.info.when });
@@ -439,7 +440,15 @@
         // 제목이 없는 글 묶음 — 칸이 하나면 그 칸 이름(예: 'A/D connector 1 — title'), 여럿이면 그룹 이름
         out.forEach(function (s) {
             if (s.title || !s.fields) return;
-            s.title = s.fields.length === 1 ? s.fields[0].label : s.__group;
+            if (s.fields.length === 1) { s.title = s.fields[0].label; return; }
+            // 🗂 여럿이면 칸 이름 줄기로(장 제목 줄에 이미 장 이름이 있어 같은 말을 두 번 쓰지 않는다)
+            //    'Features 1 (비우면 줄 삭제)' → 'Features', 'Input power — Voltage' → 'Input power'
+            var stems = [];
+            s.fields.forEach(function (f) {
+                var x = String(f.label || '').split(' — ')[0].replace(/\s*\(.*\)\s*$/, '').replace(/\s+\d+$/, '').trim();
+                if (x && stems.indexOf(x) < 0) stems.push(x);
+            });
+            s.title = stems.join(' · ') || s.__group;
         });
         // ℹ️ 측정 방법·Incoming Inspection Standard 는 회사 공통 기준이라 양식 그대로 들어간다(입력 칸 없음 — 서식 note 에 적었다).
         _built = out;
