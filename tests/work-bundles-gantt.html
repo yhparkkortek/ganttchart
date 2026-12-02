@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📦 업무 묶음 — 간트차트에서도 · 원문 메일 보기</title></head><body style="margin:0">
+<!-- 📊 [2026-12-02 사용자 요청 "gantt chart 에서도 업무 묶음이 가능해야함" · "업무 묶음에서 원문 메일 보기"] js/88 + js/04j(간트 업무명 칸) + js/26(검색) + js/80(현황·삭제 칸).
+     진짜 kortek_pm.html·진짜 renderTable·진짜 묶음 판정·진짜 창. 가짜는 NAS 경계뿐(`nasAppFile.get/put`·`_msLoadProjectIndex`·`dailyEnsure*`·`dailyLoadRoster/Month/Load`)
+     + 원문 창(`showMailRawModal` — 무엇이 넘어오는지만 본다) + 전체 훑기 감시(`dailyScanMyProjects` — **불리면 실패**: 간트가 열자마자 전체를 훑으면 안 된다).
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/work-bundles-gantt.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?wbgantt=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    var ts = function (m, d) { return new Date(2026, m - 1, d).getTime(); };
+    // ── 간트 합성: 헤더(앱이 읽는 이름) + 0단계 하나 + 리프 업무들
+    var mr1 = { subject: '금형 PO 발행', key: 'k1', from: 'a@x.com', body: '본문1' }, mr2 = { subject: '툴링', key: 'k2', body: '본문2' };
+    var mk = function (L, name, content, mr, extra) { var r = ['', name, '', '', '', '진행', content || '']; r._level = L; r[['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][L]] = name; if (mr) r._mailRaw = mr; Object.assign(r, extra || {}); return r; };
+    W.colIdx = { no: 0, bogo: -1, start: 2, plan: 3, period: 4, dur1: -1, dur2: -1, dur3: -1, dur4: -1, assignee: -1, taskType1: -1, taskType2: -1, taskType3: -1, taskType4: -1, status: 5, customer: -1, model: -1, inch: -1, devStage: -1, content: 6, answer: -1, chart: -1, wbs: 1 };
+    var gd = W.globalData; gd.length = 0;
+    gd.push(['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용']);
+    gd.push(mk(0, 'PROTO B'));
+    gd.push(mk(2, '금형 PO 공유', '[공유/안내]\n[출처] 메일 _2026-10-06_\n[핵심내용] 132993 글래스 브라켓 금형 PO 발행', mr1, { _calcStartTs: ts(10, 6), _rowUid: 'u1' }));
+    gd.push(mk(2, '툴링 비용', '[검토요청]\n[출처] 메일 _2026-10-08_\n[핵심내용] 툴링 비용 업데이트', mr2, { _calcStartTs: ts(10, 8), _rowUid: 'u2' }));
+    gd.push(mk(2, '회로 Cost', '[검토요청]\n[출처] 메일 _2026-10-09_\n[핵심내용] 회로 원가 변동', null, { _calcStartTs: ts(10, 9), _rowUid: 'u3' }));
+    gd.push(mk(1, '상위 그룹'));
+    gd.push(mk(2, '그룹 안 업무', '[검토요청]\n[핵심내용] 그룹 안 일', null, { _calcStartTs: ts(10, 10), _rowUid: 'u4' }));
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    var store = {}, puts = [], scans = 0, rawCalls = [];
+    var MY = 'App_Config/WorkBundles/me1.json';
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [{ id: 'bA', title: '금형 수정', goal: '', stage: 'Proto', due: '', status: '진행', rule: { codes: '132993' }, include: [{ p: 'PX', u: 'u2', n: '툴링 비용', why: 'manual' }], exclude: [], seen: [], jira: [] }] });
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.idx = W._msLoadProjectIndex; saved.scan = W.dailyScanMyProjects; saved.raw = W.showMailRawModal;
+    W.nasAppFile.get = async function (rel) { return store[rel] ? JSON.parse(store[rel]) : null; };
+    W.nasAppFile.put = async function (rel, body) { puts.push(rel); store[rel] = JSON.stringify(body); return { ok: true }; };
+    W._msLoadProjectIndex = async function () { return []; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadMonth = async function () { return {}; };
+    W.dailyLoad = async function () { return null; };
+    W.dailyScanMyProjects = async function () { scans++; return { results: [], done: 0, total: 0 }; };
+    W.showMailRawModal = function (r) { rawCalls.push(r); };
+    W.switchTab('gantt'); await sleep(300);
+    W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(900);   // 첫 그리기: 묶음 파일을 아직 안 읽었다 → 읽고 간트만 다시 그린다
+    var tb = D.getElementById('table-body');
+    var rowOf = function (nm) { return [].slice.call(tb.querySelectorAll('tr[data-row-index]')).filter(function (tr) { var c = tr.querySelector('td.wbs-cell'); return c && c.textContent.replace(/\s+/g, ' ').indexOf(nm) >= 0 && !tr.hasAttribute('data-lazy'); })[0]; };
+    var r1 = rowOf('금형 PO 공유'), r2 = rowOf('툴링 비용'), r3 = rowOf('회로 Cost'), rg = rowOf('상위 그룹'), r4 = rowOf('그룹 안 업무');
+    chk(!!r1 && !!r2 && !!r3 && !!rg, '(준비) 간트에 업무 줄이 그려졌다');
+    // ① 리프 행에 묶음 표시
+    chk(!!r1 && /금형 수정/.test((r1.querySelector('td.wbs-cell .wb-tag') || {}).textContent || ''), '조건(코드 132993)에 든 리프 업무 — 업무명 칸 오른쪽에 묶음 이름표');
+    chk(!!r2 && /금형 수정/.test((r2.querySelector('td.wbs-cell .wb-tag') || {}).textContent || ''), '직접 넣은(include) 업무도 이름표');
+    chk(!!r3 && !r3.querySelector('.wb-tag') && !!r3.querySelector('td.wbs-cell .wb-pick-btn'), '안 든 리프 업무 — 이름표 없이 "묶음 ▾"(마우스 올릴 때만)');
+    chk(!!rg && !rg.querySelector('.wb-cell'), '자식 있는 줄(그룹)에는 묶음 표시가 없다 — 묶음의 업무는 리프');
+    if (r4) chk(!!r4.querySelector('.wb-cell'), '그룹 안 리프 업무도 달린다');
+    var wc = r1 && r1.querySelector('.wb-cell');
+    chk(!!wc && W.getComputedStyle(wc).float === 'right', '오른쪽 끝(float) 배치');
+    var pb = r3 && r3.querySelector('.wb-pick-btn');
+    chk(!!pb && W.getComputedStyle(pb).opacity === '0', '"묶음 ▾" 은 평소엔 안 보인다');
+    chk(scans === 0, '간트를 그리는 것만으로는 다른 프로젝트 전체 훑기(dailyScanMyProjects)를 안 부른다 — ' + scans + '회');
+    // ② 묶음에 넣기 — 메뉴에서 고르면 간트가 다시 그려져 이름표가 바로 붙는다
+    var rowIdx3 = r3.getAttribute('data-row-index');
+    pb.dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 })); await sleep(400);
+    var pop = D.getElementById('wb-pick-pop');
+    chk(!!pop && /금형 수정/.test(pop.textContent), '"묶음 ▾" → 내 묶음 목록');
+    chk(!!pop && !/✓/.test(pop.textContent.split('새 묶음')[0]), '안 든 업무라 ✓ 없음');
+    pop.querySelector('[data-wb-i="0"]').click(); await sleep(1200);
+    r3 = [].slice.call(tb.querySelectorAll('tr[data-row-index="' + rowIdx3 + '"]'))[0];
+    chk(!!r3 && /금형 수정/.test((r3.querySelector('.wb-tag') || {}).textContent || ''), '넣으면 간트 줄에 이름표가 바로 붙는다');
+    await W._wbFlush();
+    var bA = JSON.parse(store[MY]).bundles[0];
+    chk(bA.include.some(function (r) { return r.p === 'PX' && r.n === '회로 Cost'; }), '내 묶음 파일에 넣은 업무(프로젝트 PX·업무 이름)로 저장');
+    chk(puts.every(function (r) { return r === MY; }), '쓴 곳은 내 묶음 파일 하나뿐(프로젝트 파일에 안 씀)');
+    // ③ 빼기
+    var tag3 = r3.querySelector('.wb-pick-btn.wb-has');
+    chk(!!tag3, '든 줄엔 이름표 뒤에 ▾ 가 붙어 있다');
+    tag3.dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 })); await sleep(400);
+    pop = D.getElementById('wb-pick-pop');
+    chk(!!pop && /✓/.test(pop.querySelector('[data-wb-i="0"]').textContent), '든 묶음엔 ✓');
+    pop.querySelector('[data-wb-i="0"]').click(); await sleep(1200);
+    r3 = [].slice.call(tb.querySelectorAll('tr[data-row-index="' + rowIdx3 + '"]'))[0];
+    chk(!!r3 && !r3.querySelector('.wb-tag'), '빼면 이름표가 사라진다');
+    // ④ 이름표를 누르면 그 묶음 창이 열린다
+    r1 = rowOf('금형 PO 공유');
+    r1.querySelector('.wb-tag').click(); await sleep(1500);
+    chk(W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none' && /금형 수정/.test((D.getElementById('wb-title-in') || {}).value || ''), '이름표를 누르면 그 묶음이 열린 창');
+    // ⑤ 묶음 창에서 원문 메일 보기
+    var mailBtns = function () { return [].slice.call(D.querySelectorAll('#wb-body span[onclick*="_wbMailRaw"]')); };
+    var n0 = mailBtns().length;
+    chk(n0 === 2, '업무 표 — 메일에서 온 업무(원문 있는 2건)에만 📧 (원문 없는 업무엔 없다) — ' + n0 + '개');
+    if (mailBtns()[0]) mailBtns()[0].click(); await sleep(200);
+    chk(rawCalls.length === 1 && rawCalls[0] && rawCalls[0].subject === '금형 PO 발행', '📧 → showMailRawModal 에 그 업무의 원문 객체가 넘어간다 — ' + (rawCalls[0] && rawCalls[0].subject));
+    W._wbView('flow'); await sleep(900);
+    chk(mailBtns().length === 2, '흐름 보기에도 📧 — ' + mailBtns().length + '개');
+    if (mailBtns()[1]) mailBtns()[1].click(); await sleep(200);
+    chk(rawCalls.length === 2 && rawCalls[1].subject === '툴링', '흐름의 📧 도 같은 원문 창');
+    W._wbView('story'); await sleep(900);
+    chk(mailBtns().length >= 1, '전개 요약의 대표 줄에도 📧 — ' + mailBtns().length + '개');
+    W._wbView('list'); await sleep(300);
+    // ⑥ 간트 검색 — 묶음 이름으로도 걸린다
+    W.wbClose();
+    var hit = function (q) { return gd.map(function (r, i) { return i; }).filter(function (i) { return i > 0 && W._gsRowMatches(gd[i], q, false, false, false); }); };
+    chk(hit('금형 수정').length === 2 && hit('금형 수정').join(',') === '2,3', '간트 검색에 묶음 이름 "금형 수정" → 그 묶음 업무 줄(2·3행) — ' + hit('금형 수정').join(','));
+    chk(hit('없는묶음').length === 0, '없는 묶음 이름은 안 걸린다');
+    // ⑦ 다시 그려도(renderTable) 이름표가 유지된다 · 묶음이 없는 사람은 아무것도 안 달린다
+    W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(400);
+    chk(!!rowOf('금형 PO 공유').querySelector('.wb-tag'), '다시 그려도 이름표 유지');
+    // (묶음 창을 열거나 "묶음 ▾" 를 **눌렀을 때**는 전체 업무를 모으는 게 맞다 — 사람이 한 일이다. 그리기만으로 부르지 않는 것은 위에서 확인했다.)
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; W.showMailRawModal = saved.raw; }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

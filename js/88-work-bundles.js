@@ -53,6 +53,8 @@
             '.wb-pick-btn.wb-has{opacity:1;border:1px solid #d0bfff;border-left:0;border-radius:0 8px 8px 0;background:#f3f0ff;padding:0 4px;}' +
             '.wb-pick-btn{display:inline-block;font-size:10.5px;line-height:16px;padding:0 6px;border-radius:8px;border:1px dashed #b197fc;color:#7048e8;background:#fff;cursor:pointer;white-space:nowrap;font-weight:normal;opacity:0;transition:opacity .12s;}' +
             'tr:hover .wb-pick-btn,.wb-pick-btn:focus-visible{opacity:1;}' +
+            '.wb-ops-btn.on{background:#f3f0ff !important;border-color:#d0bfff !important;color:#5f3dc4 !important;}' +
+            '@media print{.wb-cell,.wb-ops-btn{display:none !important;}}' +
             // 안 든 줄의 '묶음 ▾' 은 자리를 차지하지 않는다(안 보이는 단추가 📧 를 다음 줄로 밀었다) — 칸 오른쪽 위에 겹쳐 뜬다
             '.wb-cell.wb-empty{width:0;height:0;margin:0;position:relative;overflow:visible;}' +
             '.wb-cell.wb-empty .wb-pick-btn{position:absolute;right:0;top:0;z-index:1;}';
@@ -237,12 +239,12 @@
         try {
             var d = await window.nasAppFile.get(relOf(k), { json: true });
             _doc = (d && Array.isArray(d.bundles)) ? d : { v: 1, key: k, bundles: [] };
-            _doc.key = k; _idx = null;
+            _doc.key = k; _idx = null; _gl = null;
         } catch (e) { _loadErr = T('내 묶음을 읽지 못했습니다: ', 'Could not read bundles: ') + e.message; _doc = null; }
     }
     function saveSoon() {
         if (!_doc) return;
-        _idx = null; notifyTables();
+        _idx = null; _gl = null; notifyTables();
         clearTimeout(_saveT);
         _saveState = 'dirty'; paintSave();
         _saveT = setTimeout(saveNow, 700);
@@ -279,6 +281,16 @@
         var a = m[k] || (k === 'code' ? ['📦', w.slice(5), '#e8590c'] : k === 'jira' ? ['🎫', w.slice(5), '#1971c2'] : ['•', w, '#666']);
         return '<span style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' color:' + a[2] + '; border:1px solid currentColor; background:#fff; margin-right:2px;" title="' + esc(T('들어온 까닭', 'why')) + '">' + a[0] + ' ' + esc(a[1]) + '</span>';
     }
+    // 📧 [2026-12-02 사용자 요청 "업무 묶음에서 원문 메일 보기 기능이 있으면 좋겠음"] 메일에서 온 업무·일일보고 항목은 업무 이름 뒤 📧 로
+    //    기존 원문 창(`showMailRawModal`, js/14c — 열기 전에 연 자리를 기억해 [← 돌아가기] 가 묶음 창으로 돌아온다)을 그대로 연다.
+    //    원문 객체는 그릴 때마다 번호표(_mrArr)로 맡긴다 — onclick 문자열에 객체/글을 싣지 않는다(따옴표·백슬래시 사고 방지).
+    var _mrArr = [];
+    function mailBtn(mr) {
+        if (!mr || typeof mr !== 'object') return '';
+        _mrArr.push(mr);
+        return ' <span onclick="event.stopPropagation(); window._wbMailRaw(' + (_mrArr.length - 1) + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; font-size:11px;">📧</span>';
+    }
+    window._wbMailRaw = function (i) { var mr = _mrArr[i]; if (mr && window.showMailRawModal) window.showMailRawModal(mr); };
     function distinct(f) { var o = {}; (_tasks || []).forEach(function (t) { var v = f(t); if (v) o[v] = (o[v] || 0) + 1; }); return Object.keys(o).sort(); }
 
     // 📐 [2026-12-01 6차 사용자 요청 "전반적으로 심플하게 · 묶음 카드가 많아지면? · 표시 중복 삭제"]
@@ -396,7 +408,7 @@
                 { id: 'cat', label: T('구분', 'Role'), w: '50px', nowrap: true, align: 'center', sort: function (m) { return m.t.cat; }, html: function (m) { return esc(m.t.cat || ''); } },
                 { id: 'proj', label: T('프로젝트', 'Project'), sort: function (m) { return m.t.p; }, html: function (m) { return window._rr && window._rr.projHtml ? window._rr.projHtml(m.t.p, m.t.p === open, '', '') : esc(m.t.p); } },
                 { id: 'task', label: T('업무', 'Task'), w: '24%', sort: function (m) { return m.t.n; }, html: function (m) {
-                    return '<b style="color:#2c5f8a;">' + esc(m.t.n) + '</b>' + (m.t.kind ? ' <span style="color:#888; font-size:11px;">[' + esc(m.t.kind) + ']</span>' : '');
+                    return '<b style="color:#2c5f8a;">' + esc(m.t.n) + '</b>' + (m.t.kind ? ' <span style="color:#888; font-size:11px;">[' + esc(m.t.kind) + ']</span>' : '') + mailBtn(m.t.mailRaw);
                 } },
                 { id: 'text', label: T('내용', 'Content'), w: '34%', html: function (m) {
                     return (m.t.core ? '<div style="color:#222;">' + esc(m.t.core) + '</div>' : '') +
@@ -502,13 +514,13 @@
                 var t = e.m.t;
                 if (t.kind) tail.push(t.kind);
                 if (multiP) tail.push(t.p);
-                return '<div style="padding:2px 0 4px;">✉ <b style="color:#2c5f8a;">' + esc(t.n) + '</b>' + (tail.length ? ' <span style="color:#888; font-size:11px;">' + esc(tail.join(' · ')) + '</span>' : '') +
+                return '<div style="padding:2px 0 4px;">✉ <b style="color:#2c5f8a;">' + esc(t.n) + '</b>' + (tail.length ? ' <span style="color:#888; font-size:11px;">' + esc(tail.join(' · ')) + '</span>' : '') + mailBtn(t.mailRaw) +
                     sub('', t.core, '#333') + sub(T('할 일', 'To do'), t.todo, '#1971c2') + sub(T('막힌 일', 'Blocked'), t.issue, '#b1432f') + '</div>';
             }
             var it = e.it;
             tail.push(_who ? T('일일보고', 'Daily report') : T('내 일일보고', 'My daily report'));
             if (multiP) tail.push(String(it.project || '').replace(/\.json$/i, ''));
-            return '<div style="padding:2px 0 4px;">📔 <b style="color:#2f9e44;">' + esc(it.name) + '</b> <span style="color:#888; font-size:11px;">' + esc(tail.join(' · ')) + '</span>' +
+            return '<div style="padding:2px 0 4px;">📔 <b style="color:#2f9e44;">' + esc(it.name) + '</b> <span style="color:#888; font-size:11px;">' + esc(tail.join(' · ')) + '</span>' + mailBtn(it.mailRaw) +
                 sub('', it.note, '#222') + sub(T('할 일', 'To do'), it.next, '#1971c2') + sub(T('막힌 일', 'Blocked'), it.issue, '#b1432f') + '</div>';
         };
         var groups = [], byD = {};
@@ -537,10 +549,10 @@
     function storyNorm(e, i) {
         if (e.kind === 'task') {
             var t = e.m.t;
-            return { i: i, d: e.d, kind: 'task', title: t.n, p: t.p, text: t.core, todo: t.todo, issue: t.issue, stage: t.stageCode, label: t.kind };
+            return { i: i, d: e.d, kind: 'task', title: t.n, p: t.p, text: t.core, todo: t.todo, issue: t.issue, stage: t.stageCode, label: t.kind, mailRaw: t.mailRaw };
         }
         var it = e.it;
-        return { i: i, d: e.d, kind: 'daily', title: it.name, p: String(it.project || '').replace(/\.json$/i, ''), text: it.note || '', todo: it.next || '', issue: it.issue || '', stage: '', label: '' };
+        return { i: i, d: e.d, kind: 'daily', title: it.name, p: String(it.project || '').replace(/\.json$/i, ''), text: it.note || '', todo: it.next || '', issue: it.issue || '', stage: '', label: '', mailRaw: it.mailRaw };
     }
     function mondayOf(ymd) {
         var ts = tsOf(ymd); if (!ts) return '';
@@ -603,7 +615,7 @@
         var body = x.issue ? '<span style="color:#b1432f;">🔴 ' + esc(cut(x.issue)) + '</span>' : esc(cut(x.text || x.todo));
         return '<div style="padding:2px 0; font-size:12px; line-height:1.5;">' +
             '<span style="color:#888; font-size:11px;">' + esc(mmdd(x.d)) + '</span> ' + ico + ' ' +
-            '<b style="color:' + (x.kind === 'task' ? '#2c5f8a' : '#2f9e44') + ';">' + esc(cut(x.title, 40)) + '</b>' +
+            '<b style="color:' + (x.kind === 'task' ? '#2c5f8a' : '#2f9e44') + ';">' + esc(cut(x.title, 40)) + '</b>' + mailBtn(x.mailRaw) +
             (body ? ' — ' + body : '') + '</div>';
     }
     function storyAiHtml(b, st) {
@@ -807,6 +819,7 @@
     }
     window._wbIsCompact = function () { return _compact; };   // 하네스용
     function paint() {
+        _mrArr = [];   // 📧 원문 번호표는 그릴 때마다 새로
         _compact = measureCompact();
         var l = document.getElementById('wb-list'), d = document.getElementById('wb-detail');
         if (l) l.innerHTML = listHtml();
@@ -913,7 +926,7 @@
         if (_view === 'flow' || _view === 'story') loadFlowDaily().then(function () { if (_view === 'flow' || _view === 'story') paint(); });
     };
     /** 하네스용 — 읽어 둔 것을 버려 다음 열기에서 파일부터 다시 읽게 한다(화면 동작과 무관). */
-    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; _idx = null; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = false; _boardProj = ''; };
+    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; _idx = null; _gl = null; _glTried = false; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = false; _boardProj = ''; };
     function taskById(id) { return (_tasks || []).filter(function (t) { return t.id === id; })[0]; }
     window._wbExclude = function (id) {
         if (_who) return; var b = cur(), t = taskById(id); if (!b || !t) return;
@@ -983,15 +996,81 @@
         clearTimeout(_notifyT);
         _notifyT = setTimeout(function () {
             if (typeof window._dailyRepaint === 'function') { try { window._dailyRepaint(); } catch (e) { /* 다른 표는 계속 */ } }
+            try { repaintGantt(); } catch (e) { /* 간트는 다음에 */ }
             var ps = document.getElementById('tab-psummary');
             if (ps && ps.classList.contains('active') && window._renderAiProjectSummaryBody) { try { window._renderAiProjectSummaryBody(); } catch (e) { /* 무시 */ } }
         }, 120);
     }
     /** 이 업무가 든 내 묶음들. 아직 못 읽었으면 [] 를 주고 뒤에서 읽는다(다 읽으면 표를 다시 그린다). */
     window.wbTagsOf = function (p, n) {
-        if (_bg !== 2) { ensureBg(); if (!_doc || !_tasks) return []; }
+        if (_bg !== 2) { ensureBg(); if (!_doc || !_tasks) return localTagsOf(p, n); }   // 아직 전체를 못 모았어도 열린 프로젝트 줄은 바로 안다(ganttMap)
         if (!_idx) buildIdx();
         return (_idx && _idx[pnKey(p, n)]) || [];
+    };
+    // ── 📊 간트차트에서도 (2026-12-02 사용자 요청 "gantt chart 에서도 업무 묶음이 가능해야함") ──────────────
+    // 간트 업무명 칸의 **리프 행**(자식 없는 행 = 묶음의 업무와 같은 단위)에 다른 표와 같은 묶음 이름표·`묶음 ▾` 를 단다.
+    // ⚠️ 간트는 프로젝트를 열자마자 그려진다 — 다른 프로젝트까지 훑는 업무 모으기(collectTasks)를 **부르지 않는다**
+    //    (시작 때 PC 가 멈추던 일). 열린 프로젝트의 줄만으로 묶음 소속을 계산한다(ganttMap): 조건 판정은 membersOf 와
+    //    같은 matchRule·include·exclude. 전체 업무를 이미 모았으면(_bg===2) 다른 표와 같은 색인이 우선.
+    // ⚠️ 간트 줄은 renderTable 마다 바뀔 수 있다 → 지도는 renderTable 시작에서 버린다(wbGanttReset), 묶음이 바뀌면(saveSoon) 같이 버린다.
+    var _gl = null, _glTried = false;
+    function ganttMap() {
+        if (_gl) return _gl;
+        _gl = {};
+        var bs = (_doc && _doc.bundles) || [];
+        if (!bs.length) return _gl;
+        var pj = openProject(), need = bs.some(function (b) { return !ruleEmpty(b.rule); });
+        var tasks = need ? tasksFromCtx({ rows: window.globalData || [], ci: window.colIdx || {}, project: pj }) : [];
+        var add = function (b, p, n) { var k = pnKey(p, n); (_gl[k] = _gl[k] || []); if (_gl[k].indexOf(b) < 0) _gl[k].push(b); };
+        bs.forEach(function (b) {
+            var ex = function (t) { return (b.exclude || []).some(function (r) { return sameRef(r, t); }); };
+            if (!ruleEmpty(b.rule)) tasks.forEach(function (t) { if (matchRule(t, b.rule) && !ex(t)) add(b, t.p, t.n); });
+            (b.include || []).forEach(function (r) { if (r.p === pj && !ex({ p: r.p, u: r.u || '', n: r.n })) add(b, r.p, r.n); });
+        });
+        return _gl;
+    }
+    function localTagsOf(p, n) {
+        if (!_doc) return [];
+        if (String(p || '').replace(/\.json$/i, '').trim() !== openProject()) return [];
+        return ganttMap()[pnKey(p, n)] || [];
+    }
+    window.wbGanttReset = function () { _gl = null; };
+    function ganttTags(p, n) { return (_bg === 2 && _tasks) ? window.wbTagsOf(p, n) : localTagsOf(p, n); }
+    // 간트를 다시 그리는 건 **보이는 묶음 표시가 실제로 달라질 때만**(다른 표를 열 때마다 notifyTables 가 불려도 간트 편집을 건드리지 않게)
+    var _glSig = null;
+    function ganttSig() { var m = ganttMap(); return Object.keys(m).sort().map(function (k) { return k + ':' + m[k].map(function (b) { return b.id + '=' + (b.title || ''); }).join(','); }).join('|'); }
+    function repaintGantt(force) {
+        var tab = document.getElementById('tab-gantt');
+        if (!tab || !tab.classList.contains('active') || !(window.globalData || []).length || _glSig === null && !force) return;
+        _gl = null;
+        if (!force && ganttSig() === _glSig) return;
+        if (typeof renderTable === 'function') { renderTable(window.globalData); if (typeof applyFilters === 'function') applyFilters(); }
+    }
+    /** 간트 업무명 칸 꼬리 — 리프 행만. 묶음 파일을 아직 안 읽었으면 한 번 읽고(전체 훑기 없이) 간트만 다시 그린다. */
+    window.wbGanttCell = function (name) {
+        var pj = openProject();
+        if (!pj || !name) return '';
+        if (!_doc && !_glTried) {
+            _glTried = true;
+            load().then(function () { _gl = null; if (_doc) repaintGantt(true); }).catch(function () { /* 간트는 묶음 없이도 그려진다 */ });
+        }
+        if (!_doc) return '';
+        if (_glSig === null || !_gl) _glSig = ganttSig();   // 이번 그리기에서 보여 준 묶음 표시(다음에 달라졌는지 비교)
+        return cellHtml(pj, name, ganttTags(pj, name));
+    };
+    /** 간트 검색용 — 그 행이 든 묶음 이름들(글). 묶음 이름으로 검색하면 그 묶음의 행이 걸린다. */
+    window.wbRowText = function (row) {
+        if (!_doc || !row) return '';
+        var tags = ganttTags(openProject(), nameOfRow(row));
+        return tags.map(function (b) { return b.title || ''; }).join(' ');
+    };
+    // 📦 아이콘 단추 — 현황·삭제 칸(핀·현황·🗑) 옆에 같이 둔다(2026-12-02 사용자 요청 "첨부와 같이 배치하면 공간 활용도가 높을 것"). 이름표는 말풍선.
+    window.wbBtnHtml = function (p, n) {
+        if (!p || !n) return '';
+        var tags = window.wbTagsOf(p, n), rid = regId(p, n);
+        var names = tags.map(function (b) { return b.title || T('(이름 없음)', '(untitled)'); }).join(', ');
+        return '<button class="wb-ops-btn' + (tags.length ? ' on' : '') + '" onclick="event.stopPropagation(); window.wbPick(event, ' + rid + ')" title="' + esc(tags.length ? T('업무 묶음: ', 'Work bundle: ') + names + T(' — 눌러서 넣기·빼기·열기', ' — click to add / remove / open') : T('업무 묶음에 넣기', 'Add to a work bundle')) + '" style="' +
+            (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' height:20px; padding:0 5px; line-height:18px;"><i class="ti ti-package" aria-hidden="true"></i>' + (tags.length > 1 ? '<span style="font-size:9.5px;">' + tags.length + '</span>' : '') + '</button>';
     };
     var _reg = {}, _regArr = [];
     function regId(p, n) {
@@ -1000,19 +1079,20 @@
         return _reg[k];
     }
     /** 업무 칸 꼬리 — 든 묶음 이름표(누르면 그 묶음 열기) + 📦 단추(묶음에 넣기·빼기). onclick 엔 이름을 안 싣고 자리 번호만(따옴표 사고 방지). */
-    window.wbCellHtml = function (p, n) {
+    function cellHtml(p, n, tags) {
         if (!p || !n) return '';
         // 📐 [2026-12-01 6차 사용자 요청 "묶음 버튼이 메일 원본보기 버튼과 비슷하고 같은 위치"] — 업무 이름 바로 뒤의 작은 📦 아이콘이
         //    📧(원문 보기) 옆에 붙어 둘이 구분되지 않았다. → 칸 **오른쪽 끝**(float)으로 떼고, 아이콘 대신 **글자 칩**:
         //    든 묶음은 보라 이름표(누르면 그 묶음 열기, 둘 이상이면 +N), 넣기·빼기는 `묶음 ▾`(줄에 마우스를 올렸을 때만 — 평소엔 안 보인다).
-        var tags = window.wbTagsOf(p, n), rid = regId(p, n);
+        var rid = regId(p, n);
         var tag = tags.length
             ? '<span class="wb-tag" onclick="event.stopPropagation(); window.wbOpenBundle(\'' + tags[0].id + '\')" title="' + esc(T('업무 묶음: ', 'Work bundle: ') + tags.map(function (b) { return b.title || T('(이름 없음)', '(untitled)'); }).join(', ') + T(' — 눌러서 열기', ' — click to open')) + '">' +
                 esc(tags[0].title || T('(이름 없음)', '(untitled)')) + '</span>'
             : '';
         var pick = '<span class="wb-pick-btn' + (tags.length ? ' wb-has' : '') + '" onclick="event.stopPropagation(); window.wbPick(event, ' + rid + ')" title="' + esc(T('업무 묶음에 넣기·빼기', 'Add to / remove from a work bundle')) + '">' + (tags.length ? '▾' : esc(T('묶음', 'Bundle')) + ' ▾') + '</span>';
         return '<span class="wb-cell' + (tags.length ? '' : ' wb-empty') + '">' + tag.replace('class="wb-tag"', 'class="wb-tag wb-joined"') + pick + (tags.length > 1 ? '<span class="wb-tag-more">+' + (tags.length - 1) + '</span>' : '') + '</span>';
-    };
+    }
+    window.wbCellHtml = function (p, n) { return cellHtml(p, n, window.wbTagsOf(p, n)); };
     /** 표 엔진의 거르기 상자(칸 없이) — members(row) → [[프로젝트, 업무명], …](묶음 대표 줄이면 안의 업무 전부). */
     window.wbFilterCol = function (members) {
         return { id: 'wb', label: T('묶음', 'Bundle'), minOpts: 1, opt: function (r) {

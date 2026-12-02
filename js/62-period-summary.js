@@ -1322,7 +1322,7 @@
                       return window._rr.projHtml(f.project || '', !!f.project && f.project === thisProj, T('지금 열린 프로젝트', 'Open project'), more);
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '24%', sort: function (f) { return f.task || ''; }, html: function (f, i, isChild) {
-                    return (isChild ? window._fdup.childMark(f) : '') + (f.local ? link(f.idx) : '<span style="color:#bbb;">#G' + f.idx + '</span>') + ' <b>' + esc(f.task) + '</b>' + window._fdup.cellHtml('ps-facts', f, isChild) + (window.wbCellHtml ? window.wbCellHtml(f.project, f.task) : '') +
+                    return (isChild ? window._fdup.childMark(f) : '') + (f.local ? link(f.idx) : '<span style="color:#bbb;">#G' + f.idx + '</span>') + ' <b>' + esc(f.task) + '</b>' + window._fdup.cellHtml('ps-facts', f, isChild) +
                            ((f.sender || f.receiver) ? '<div style="color:#888; font-size:11px;">' + esc(f.sender || '?') + ' → ' + esc(f.receiver || '?') + '</div>' : '');
                 } },
                 { id: 'text', label: T('내용', 'Content'), w: '38%', sort: function (f) { return f.core || f.todo || f.issue || ''; }, html: function (f) {
@@ -1338,7 +1338,7 @@
                   sort: function (f) { var ri = factGanttRow(f); return window._rr.statusOrder(ri >= 0 ? [ri] : [], f.status); },
                   html: function (f) {
                     var ri = factGanttRow(f);
-                    return window._rr.opsHtml(ri >= 0 ? [ri] : [], f.status);
+                    return window._rr.opsHtml(ri >= 0 ? [ri] : [], f.status, undefined, [f.project, f.task]);
                 } },
                 { id: 'src', label: T('원문', 'Source'), w: '66px', nowrap: true, align: 'center', html: function (f) {
                     return (f.mailRaw && window.showMailRawModal)

@@ -71,15 +71,15 @@ f.onload = async function () {
     W.switchTab('daily'); await sleep(400);
     await W.dailyOpenModal(); await sleep(3500);
     var candRow = function (nm) { return [].slice.call(D.querySelectorAll('#daily-cand tbody tr')).filter(function (tr) { var b = tr.querySelector('b'); return b && b.textContent === nm; })[0]; };
+    // 📐 [2026-12-02 "첨부와 같이 배치"] 후보 표·리뷰 표의 묶음 표시는 업무 칸 이름표가 아니라 현황·삭제 칸의 📦 아이콘(.wb-ops-btn, 든 묶음이면 .on + 말풍선에 이름)
+    var tagOf = function (tr) { var b = tr && tr.querySelector('.wb-ops-btn.on'); return b ? b.title : ''; };
     var r1 = candRow('금형 PO 공유'), r3 = candRow('회로 Cost 변동');
     chk(!!r1 && !!r3, '(준비) 후보 표에 오늘 업무 두 줄');
-    chk(!!r1 && /금형 수정/.test((r1.querySelector('.wb-tag') || {}).textContent || ''), '조건(코드 132993)으로 묶인 업무 줄에 📦 묶음 이름표');
-    chk(!!r3 && !r3.querySelector('.wb-tag') && !!r3.querySelector('.wb-pick-btn'), '묶음에 안 든 업무 줄엔 이름표 없이 "묶음 ▾" 단추만');
-    // 📐 [2026-12-01 6차] 📧(원문 보기)와 헷갈리지 않게 — 칸 오른쪽 끝(float) 글자 칩, "묶음 ▾" 은 줄에 마우스를 올렸을 때만
-    var wc = r1 && r1.querySelector('.wb-cell'), pb3 = r3 && r3.querySelector('.wb-pick-btn');
-    chk(!!wc && W.getComputedStyle(wc).float === 'right' && /묶음/.test(pb3.textContent) && W.getComputedStyle(pb3).opacity === '0', '묶음 표시는 칸 오른쪽 끝·글자 칩 — "묶음 ▾" 은 평소엔 안 보인다(opacity ' + (pb3 && W.getComputedStyle(pb3).opacity) + ')');
-    var mailI = [].slice.call(r1.querySelectorAll('span[onclick*="MailRaw"]'))[0], nameB = r1.querySelector('b');
-    chk(!mailI || (wc.getBoundingClientRect().left - mailI.getBoundingClientRect().right > 20 || wc.getBoundingClientRect().top - mailI.getBoundingClientRect().bottom > -2), '📧 원문 단추와 묶음 표시가 붙어 있지 않다');
+    chk(!!r1 && /금형 수정/.test(tagOf(r1)), '조건(코드 132993)으로 묶인 업무 줄의 📦 아이콘이 켜지고 말풍선에 묶음 이름');
+    chk(!!r3 && !tagOf(r3) && !!r3.querySelector('.wb-ops-btn') && !r3.querySelector('.wb-tag'), '묶음에 안 든 업무 줄엔 꺼진 📦 아이콘만(업무 칸에 이름표 없음)');
+    var opsCell = r1 && r1.querySelector('.wb-ops-btn').parentNode, stSel = r1 && r1.querySelector('select');
+    chk(!!opsCell && opsCell.contains(r1.querySelector('.rr-pin-btn')) && opsCell.contains(stSel) && opsCell.querySelectorAll('button').length >= 3, '📦 아이콘은 핀·현황·🗑 와 같은 칸에 나란히 — 업무 칸 폭을 안 쓴다');
+    chk(!r1.querySelector('.wb-cell'), '업무 칸 오른쪽 끝 이름표(wb-cell)는 이 표에선 없다');
     var bar = D.getElementById('daily-cand-bar');
     var wsel = bar && [].slice.call(bar.querySelectorAll('select')).filter(function (s) { return /묶음 전체/.test(s.options[0].textContent); })[0];
     chk(!!wsel && [].slice.call(wsel.options).some(function (o) { return o.value === '금형 수정'; }), '표 위 줄에 "묶음" 거르기 상자(묶음이 하나여도 뜬다)');
@@ -88,26 +88,26 @@ f.onload = async function () {
     chk(names.join(',') === '금형 PO 공유', '묶음으로 거르면 그 묶음 업무만 — ' + names.join(','));
     W._ft.reset('daily-cand'); W._dailyRepaint(); await sleep(300);
     // ② 📦 단추 — 넣기 / 빼기 / 조건으로 든 업무 빼기 / 새 묶음
-    var pickOn = async function (nm) { var tr = candRow(nm); tr.querySelector('.wb-pick-btn').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 })); await sleep(300); return D.getElementById('wb-pick-pop'); };
+    var pickOn = async function (nm) { var tr = candRow(nm); tr.querySelector('.wb-ops-btn').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 })); await sleep(300); return D.getElementById('wb-pick-pop'); };
     var pop = await pickOn('회로 Cost 변동');
     chk(!!pop && /금형 수정/.test(pop.textContent) && /인증/.test(pop.textContent) && /새 묶음/.test(pop.textContent), '📦 단추 → 내 묶음 목록 + 새 묶음 창');
     pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
-    chk(/금형 수정/.test((candRow('회로 Cost 변동').querySelector('.wb-tag') || {}).textContent || ''), '고르면 그 묶음에 들어가 이름표가 바로 붙는다');
+    chk(/금형 수정/.test(tagOf(candRow('회로 Cost 변동'))), '고르면 그 묶음에 들어가 📦 아이콘이 바로 켜진다');
     await W._wbFlush();
     var bA = JSON.parse(store[MY]).bundles.filter(function (b) { return b.id === 'bA'; })[0];
     chk(bA.include.length === 1 && bA.include[0].u === 'u3' && bA.include[0].p === 'PX' && bA.include[0].why === 'manual', '내 묶음 파일에 넣은 업무(u3·직접)로 저장');
     pop = await pickOn('회로 Cost 변동');
     chk(/✓/.test(pop.querySelector('[data-wb-i="0"]').textContent), '든 묶음엔 ✓ 표시');
     pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
-    chk(!candRow('회로 Cost 변동').querySelector('.wb-tag'), '다시 고르면 뺀다(이름표 없어짐)');
+    chk(!tagOf(candRow('회로 Cost 변동')), '다시 고르면 뺀다(아이콘 꺼짐)');
     pop = await pickOn('금형 PO 공유');
     pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
     await W._wbFlush();
     bA = JSON.parse(store[MY]).bundles.filter(function (b) { return b.id === 'bA'; })[0];
-    chk(!candRow('금형 PO 공유').querySelector('.wb-tag') && bA.exclude.some(function (r) { return r.u === 'u1'; }) && !bA.include.length, '조건으로 든 업무를 빼면 "뺀 것" 으로 기억(조건이 다시 넣지 않는다)');
+    chk(!tagOf(candRow('금형 PO 공유')) && bA.exclude.some(function (r) { return r.u === 'u1'; }) && !bA.include.length, '조건으로 든 업무를 빼면 "뺀 것" 으로 기억(조건이 다시 넣지 않는다)');
     pop = await pickOn('금형 PO 공유');
     pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
-    chk(/금형 수정/.test((candRow('금형 PO 공유').querySelector('.wb-tag') || {}).textContent || ''), '다시 넣으면 "뺀 것" 에서 풀려 돌아온다');
+    chk(/금형 수정/.test(tagOf(candRow('금형 PO 공유'))), '다시 넣으면 "뺀 것" 에서 풀려 돌아온다');
     pop = await pickOn('회로 Cost 변동');
     pop.querySelector('[data-wb-i="new"]').click(); await sleep(500);
     await W._wbFlush();
@@ -119,12 +119,14 @@ f.onload = async function () {
     W.switchTab('psummary'); await sleep(800);
     W._psSetMode('day'); await sleep(2500);
     var fRow = [].slice.call(D.querySelectorAll('#ps-facts-body tbody tr')).filter(function (tr) { return /금형 PO 공유/.test(tr.textContent); })[0];
-    chk(!!fRow && /금형 수정/.test((fRow.querySelector('.wb-tag') || {}).textContent || ''), '프로젝트 리뷰 근거 사실 표에도 📦 이름표');
+    chk(!!fRow && /금형 수정/.test(tagOf(fRow)), '프로젝트 리뷰 근거 사실 표에도 📦 아이콘(현황·삭제 칸)');
     var psel = [].slice.call(D.querySelectorAll('#ps-facts-body select')).filter(function (s) { return /묶음 전체/.test(s.options[0].textContent); })[0];
     chk(!!psel, '리뷰 표 위 줄에도 "묶음" 거르기 상자');
     // ④ 이름표를 누르면 그 묶음이 열린다 + 🎫 JIRA 연결
-    fRow.querySelector('.wb-tag').click(); await sleep(1500);
-    chk(W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none' && /금형 수정/.test((D.getElementById('wb-title-in') || {}).value || ''), '이름표를 누르면 그 묶음이 열린 창');
+    fRow.querySelector('.wb-ops-btn').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 })); await sleep(300);
+    var openLnk = D.querySelector('#wb-pick-pop [data-wb-open]'); chk(!!openLnk, '든 묶음 줄엔 메뉴에 "열기"');
+    if (openLnk) openLnk.click(); await sleep(1500);
+    chk(W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none' && /금형 수정/.test((D.getElementById('wb-title-in') || {}).value || ''), '메뉴의 "열기" 를 누르면 그 묶음이 열린 창');
     W._wbListOpen(); await sleep(100);
     [].slice.call(D.querySelectorAll('#wb-list-items [data-wb-sel]')).filter(function (x) { return /^인증/.test(x.textContent); })[0].click(); await sleep(400);
     var sugBtn = [].slice.call(D.querySelectorAll('#wb-detail button')).filter(function (b) { return /＋ GABJO-12/.test(b.textContent); })[0];

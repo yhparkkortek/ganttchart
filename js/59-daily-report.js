@@ -1440,7 +1440,6 @@
                   } },
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (c) { return c.name || ''; }, html: function (c, i, isChild) {
                     return (isChild ? window._fdup.childMark(c) : '') + '<b style="color:#2c5f8a;">' + esc(c.name) + '</b>' + window._fdup.cellHtml('daily-cand', c, isChild) +
-                        (window.wbCellHtml ? window.wbCellHtml(c.project, c.name) : '') +
                         (c.mailRaw
                             ? ' <span onclick="event.stopPropagation(); window._dailyCandShowMailRawC(' + c._cid + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>'
                             : (c.isMail ? ' <span title="' + esc(T('메일 분석에서 온 업무', 'From mail analysis')) + '">📧</span>' : '')) +
@@ -1461,7 +1460,7 @@
                 { id: 'ops', label: T('현황·삭제', 'Status'), w: '112px', nowrap: true, align: 'center',
                   opt:  function (c) { return window._rr.statusLabel(candRows(c), c.status); },    // ▾ 상태 필터(간트와 같은 이름)
                   sort: function (c) { return window._rr.statusOrder(candRows(c), c.status); },
-                  html: function (c) { return window._rr.opsHtml(candRows(c), c.status); } }
+                  html: function (c) { return window._rr.opsHtml(candRows(c), c.status, undefined, [c.project, c.name]); } }
             ]
         };
         cfg.barPre = barPre;

@@ -2063,6 +2063,7 @@
         
         // ✅ 추가: 레벨별 bold 한 곳에서 관리
         const getFontWeight = (level) => level === 0 ? 'bold' : 'normal';
+        if (window.wbGanttReset) window.wbGanttReset();   // 📦 묶음 소속 지도는 줄이 바뀌었을 수 있으니 그릴 때마다 새로(js/88)
 
         let hiddenCols = [colIdx.bogo, colIdx.assignee, colIdx.customer, colIdx.model, colIdx.inch, colIdx.dur1, colIdx.dur2, colIdx.dur3, colIdx.dur4, colIdx.devStage, colIdx.taskType1, colIdx.taskType2, colIdx.taskType3, colIdx.taskType4, colIdx.wbs, colIdx.answer];
         let hasPeriodCol = colIdx.period !== -1;
@@ -2481,7 +2482,10 @@
                         } else {
                             wbsInnerHtml = prefix + escapeHtml(taskTxt) + wbsDisciplineBadge + wbsAssigneeBadge;
                         }
-                        bodyHtml += `<td class="wbs-cell wbs-lv${_wbsLv}${_wbsHasChildren ? ' wbs-has-kids' : ''}"${wbsAttrs}>${wbsInnerHtml}${wbsHiddenCountHtml}${wbsBranchArrowHtml}</td>`;
+                        // 📦 [2026-12-02 사용자 요청 "gantt chart 에서도 업무 묶음이 가능해야함"] 리프 행(자식 없는 업무) 오른쪽 끝에 묶음 이름표·`묶음 ▾`(js/88 wbGanttCell) —
+                        //    float 라 칸 맨 앞에 둬야 줄이 길어도 늘 오른쪽 위에 선다. 묶음 파일이 없으면 빈 글(간트가 묶음 없이도 그려진다).
+                        const wbsBundleHtml = (!_wbsHasChildren && window.wbGanttCell) ? window.wbGanttCell(taskTxt) : '';
+                        bodyHtml += `<td class="wbs-cell wbs-lv${_wbsLv}${_wbsHasChildren ? ' wbs-has-kids' : ''}"${wbsAttrs}>${wbsBundleHtml}${wbsInnerHtml}${wbsHiddenCountHtml}${wbsBranchArrowHtml}</td>`;
                         continue; 
                     } 
                     else if (cellIndex === colIdx.period) {

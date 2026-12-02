@@ -542,6 +542,7 @@
                 if (colIdx.status   !== -1) hay.push(row[colIdx.status]);
             }
             hay = hay.concat(row._aiMatchKeywords || [], [row._aiSourceSnippet, row._aiMatchBasis]);
+            if (window.wbRowText) hay.push(window.wbRowText(row));   // 📦 [2026-12-02] 묶음 이름으로도 걸린다(js/88)
             hay = hay.map(function (v) { return v == null ? '' : String(v); }).join(' \u0001 ');
             var low = hay.toLowerCase(), norm = window._searchNorm(low);
             // 🔍 [2026-11-25] AND/OR 은 앱 공용 모드(js/04a `_searchCombine`)

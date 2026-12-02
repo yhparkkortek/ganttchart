@@ -149,10 +149,13 @@
     };
 
     /** 현황 상자 + 삭제 단추. 열린 프로젝트 행이 아니면(rows 비어 있음) 현황은 글자로만·삭제는 없다. */
-    function opsHtml(rows, fallbackStatus, closedWhy) {
+    // 📦 [2026-12-02 사용자 요청 "첨부와 같이 배치하면 공간 활용도가 높을 것"] pn=[프로젝트, 업무명] 를 주면 핀·현황·🗑 옆에 업무 묶음 아이콘(js/88 wbBtnHtml)을 같이 둔다 —
+    //    업무 칸 오른쪽 끝에 이름표가 붙어 업무 이름 자리를 잡아먹던 것을 이 칸으로 옮겼다. 열린 프로젝트가 아니어도 묶기는 되니 닫힌 줄에도 붙는다.
+    function opsHtml(rows, fallbackStatus, closedWhy, pn) {
         rows = rows || [];
+        var wb = (pn && window.wbBtnHtml) ? window.wbBtnHtml(pn[0], pn[1]) : '';
         if (!rows.length) {
-            return '<span title="' + esc(closedWhy || T('이 프로젝트를 열면 여기서 현황을 바꾸거나 삭제할 수 있습니다', 'Open this project to change status or delete here')) + '" style="' + (koStatus(fallbackStatus) && window._ganttStatusChipStyle ? window._ganttStatusChipStyle(koStatus(fallbackStatus)) + ' opacity:.55;' : 'color:#999; font-size:11px; white-space:nowrap;') + '">' + esc(koStatus(fallbackStatus) ? stLabel(koStatus(fallbackStatus)) : '—') + '</span>';
+            return '<span style="display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + wb + '<span title="' + esc(closedWhy || T('이 프로젝트를 열면 여기서 현황을 바꾸거나 삭제할 수 있습니다', 'Open this project to change status or delete here')) + '" style="' + (koStatus(fallbackStatus) && window._ganttStatusChipStyle ? window._ganttStatusChipStyle(koStatus(fallbackStatus)) + ' opacity:.55;' : 'color:#999; font-size:11px; white-space:nowrap;') + '">' + esc(koStatus(fallbackStatus) ? stLabel(koStatus(fallbackStatus)) : '—') + '</span></span>';
         }
         var sts = uniqStatuses(rows), cur = sts.length === 1 ? sts[0] : '';
         var id = register(rows);
@@ -167,7 +170,7 @@
                        : T('눌러서 핀셋(하이라이트) 켜기 — 첫 칸 붉은 바·간트 No. 칸 막대와 같음', 'Click to pin (same as the red bar)')) +
             '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' height:20px; padding:0 5px; line-height:18px;' +
             (pinAll ? ' background:#fff5f5; border-color:#f5a3a3; color:#e03131;' : pinOn ? ' color:#f08c8c;' : '') + '"><i class="ti ti-pin" aria-hidden="true"></i></button>';
-        return '<span style="display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + pin + sel + del + '</span>';
+        return '<span style="display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + wb + pin + sel + del + '</span>';
     }
     /** 📁 [2026-11-30 사용자 요청 "프로젝트 폴더 아이콘 위치 통일"] 프로젝트 칸 한 벌 — 열린 프로젝트면 📂 를 **이름 앞 같은 줄**에(이름이 길어 줄이 넘어가도 아이콘은 왼쪽에 남는다).
      *  쓰는 곳: 일일보고 후보·쓰기·열람·하루/월 표(js/59) · 프로젝트 리뷰 근거 사실 표(js/62). moreHtml = '외 N' 같은 꼬리(이미 이스케이프된 HTML). */
