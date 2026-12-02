@@ -2315,6 +2315,11 @@
             if (window._docLabelClearActiveMarkers) window._docLabelClearActiveMarkers();
             return;
         }
+        // ⚠️⚠️ [2026-12-02 실측 버그] 이 클릭이 그대로 document 까지 올라가면, 방금 띄운 빠른
+        //    선택 메뉴를 "바깥 클릭" 으로 보는 전역 리스너가 **같은 틱에** 바로 닫아 버린다
+        //    (열자마자 닫혀 "클릭해도 아무 반응 없음" 으로 보인다) — `_toggleDocFormDropdown`
+        //    과 같은 자리에서 멈춘다.
+        if (ev.stopPropagation) ev.stopPropagation();
         var rect = ev.target.getBoundingClientRect();
         var x = (ev.clientX - rect.left) / rect.width;
         var y = (ev.clientY - rect.top) / rect.height;
