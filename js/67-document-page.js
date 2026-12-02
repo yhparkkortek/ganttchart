@@ -1201,6 +1201,11 @@
     //    **같은 후보 목록 하나**(`_LABEL_QUICK_DEFS`)를 쓴다 — 한쪽만 고치면 둘이 갈라진다.
     var _LABEL_QUICK_DEFS = [
         { key: 'MODEL', from: 'label:modelNoCode', ko: '모델', en: 'Model', notePrefix: true },
+        // 🏷🏷 [2026-12-02 사용자 제보 "여기에 고객 모델명 내역이 안나온다고"] — 위 표엔 있는데
+        //    이 빠른 선택 목록엔 처음부터 안 넣었다. 같은 목록을 공유하므로 여기 추가하면
+        //    비고 자동채움에도 같이 반영된다.
+        { key: '고객 모델명', from: 'meta.고객모델명', ko: '고객 모델명', en: 'Customer Model', notePrefix: true },
+        { key: '고객 모델내역', from: 'meta.고객모델내역', ko: '고객 모델내역', en: 'Customer Model Desc.', notePrefix: true },
         { key: 'Power rating', from: 'spec:power', ko: '정격', en: 'Rating', notePrefix: true },
         { key: '제조사', from: 'common:mfr', ko: '제조사', en: 'Manufacturer', notePrefix: true },
         { key: '주소', from: 'common:addr', ko: '주소', en: 'Address', notePrefix: true },

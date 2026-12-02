@@ -246,8 +246,13 @@
         if (unitCard) {
             if (unitCard.KTKPN)       ctx.meta.KTKPN = String(unitCard.KTKPN).trim();
             if (unitCard.KTK모델명)    ctx.meta.KTK모델명 = String(unitCard.KTK모델명).trim();
-            if (unitCard.고객모델명)   { ctx.meta.고객모델명 = String(unitCard.고객모델명).trim(); ctx.meta.모델명 = ctx.meta.고객모델명; }
-            if (unitCard.고객모델내역) ctx.meta.고객모델내역 = String(unitCard.고객모델내역).trim();
+            // 🏷🏷 [2026-12-02 사용자 요청 "모델 카드마다 각자 값만 쓰도록 바꿔줘"] 고객모델명·
+            //    고객모델내역은 **지금 보는 카드에 직접 적은 값만** 쓴다 — 카드가 비어 있으면
+            //    모델#1 값으로 대신하지 않고 그냥 빈 칸(다른 칸은 "있으면 덮는다"가 맞지만
+            //    이 둘은 카드마다 서로 다른 고객 제품이라 섞으면 안 된다는 게 사용자 결정).
+            ctx.meta.고객모델명 = String(unitCard.고객모델명 || '').trim();
+            ctx.meta.고객모델내역 = String(unitCard.고객모델내역 || '').trim();
+            if (ctx.meta.고객모델명) ctx.meta.모델명 = ctx.meta.고객모델명;
             if (unitCard.프로젝트코드) ctx.meta.프로젝트코드 = String(unitCard.프로젝트코드).trim();
             if (unitCard.프로젝트명칭) ctx.meta.프로젝트명 = String(unitCard.프로젝트명칭).trim();
             ctx.meta.PN_모델명 = (unitCard.KTKPN && unitCard.KTK모델명)
