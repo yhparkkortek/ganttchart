@@ -324,7 +324,7 @@
         if (ov) ov.style.display = 'none';
         if (_onDone) { try { _onDone(); } catch (e) { console.warn('[res onDone]', e); } }
         if (window._docRender && window._docState && window._docState.formId) {
-            try { window._docRender(); } catch (e) { /* 문서 페이지가 없으면 넘어간다 */ }
+            try { (window._docRenderIfShown || window._docRender)(); } catch (e) { /* 문서 페이지가 없으면 넘어간다 */ }
         }
     };
 

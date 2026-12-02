@@ -334,6 +334,20 @@
      * ⚠️ 기다리게 하지 않는다 — 한 건 끝날 때마다 **바로 합치고** 다시 그린다(전엔 전부 끝난
      *    뒤에야 합쳐서, 3초 내내 아무것도 안 보였다).
      */
+    /**
+     * 🖌 뒤에서 생긴 일(다른 프로젝트 훑기 진행·JIRA 받기·업무 묶음 알림)로 다시 그리기 — **한 곳에서 모아** 그린다.
+     * 훑는 중엔 `scanRepaintMs` 에 한 번, 아닐 땐 짧게 모아 한 번. `now` 면 기다리던 것을 버리고 바로 그린다(훑기가 끝났을 때).
+     * ⚠️ 사람이 누른 것(필터·모드·상태 칩)은 여기를 안 거치고 예전처럼 바로 그린다.
+     */
+    var _bgRpAt = 0, _bgRpTimer = null;
+    window._psRepaintSoon = function (now) {
+        var gap = (_psOther && _psOther.busy) ? (+P.scanRepaintMs || 4000) : 150;
+        var left = gap - (Date.now() - _bgRpAt);
+        if (!now && left > 0) { if (!_bgRpTimer) _bgRpTimer = setTimeout(function () { _bgRpTimer = null; window._psRepaintSoon(true); }, left); return; }
+        if (_bgRpTimer) { clearTimeout(_bgRpTimer); _bgRpTimer = null; }
+        _bgRpAt = Date.now();
+        if (window._renderAiProjectSummaryBody && mode() !== P.legacyId) window._renderAiProjectSummaryBody();
+    };
     window._psOrdinalSeq = window._psOrdinalSeq || 0;
     window._psScan = function () {
         if (!P.scanProjects || typeof window.dailyScanMyProjects !== 'function') return;
@@ -345,17 +359,9 @@
         // ⚡ [2026-11-30 시작 측정] 훑는 중엔 다시 그리기를 **몇 초에 한 번**으로 묶는다 — 프로젝트 하나 끝날 때마다
         //    화면 전체(사실 표 수천 줄·중복 묶기)를 다시 그려서 Project Review 로 앱을 켜면 첫 30초에 1~3.7초 멈춤이 열 번 넘게 났다.
         //    끝났을 때(성공·실패)는 바로 그린다. 간격은 데이터 `PERIOD_SUMMARY.scanRepaintMs`.
-        var _rpAt = 0, _rpTimer = null;
-        function repaint(now) {
-            var gap = +P.scanRepaintMs || 4000, left = gap - (Date.now() - _rpAt);
-            if (!now && left > 0) { if (!_rpTimer) _rpTimer = setTimeout(function () { _rpTimer = null; repaint(true); }, left); return; }
-            if (_rpTimer) { clearTimeout(_rpTimer); _rpTimer = null; }
-            _rpAt = Date.now();
-            repaintNow();
-        }
-        function repaintNow() {
-            if (window._renderAiProjectSummaryBody && mode() !== P.legacyId) window._renderAiProjectSummaryBody();
-        }
+        // ⚡ [2026-12-02 시작 측정 18:50] 간격은 이 훑기만이 아니라 **뒤에서 그리는 모든 것**(JIRA 받기·업무 묶음 알림)이 같이 지킨다
+        //    — 각자 따로 그려 첫 20초에 10번(합 1.9초) 다시 그렸다. 공용 `_psRepaintSoon`.
+        function repaint(now) { window._psRepaintSoon(now); }
         // 번호 대역은 훑기가 거듭돼도 겹치지 않게 계속 늘린다(캐시로 돌아온 옛 사실의 번호와 부딪히지 않게).
         var merged = [];   // 이번 훑기에서 콜백으로 합친 것
         window.dailyScanMyProjects('psfacts', function (ctx) {
@@ -435,7 +441,7 @@
             mine.err = r.ok ? '' : (r.error || '');
             mine.busy = false;
             mine.loaded = true;
-            if (window._renderAiProjectSummaryBody && mode() !== P.legacyId) window._renderAiProjectSummaryBody();
+            window._psRepaintSoon();
         }).catch(function (e) {
             mine.err = String(e && e.message || e);
             mine.busy = false;

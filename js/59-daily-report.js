@@ -441,8 +441,21 @@
     // ⚠️ `[문제점]`/`[대책]`/담당자 추출은 js/20(주간보고)이 **이미 하고 있다** —
     //    정규식을 베끼지 않고 그 전역 함수를 그대로 쓴다. 베끼면 메일 프롬프트 서식이
     //    바뀔 때 고친 쪽만 살고 나머지는 조용히 빈칸이 된다.
+    // ⚡ [2026-12-02 시작 측정 18:50] 앱을 켠 첫 20초에 이 함수가 22,443번(합 0.6초) — Project Review 를 다시 그릴 때마다
+    //    열린 프로젝트의 메일 칸 1,000여 개를, 프로젝트를 훑을 때마다 그 파일의 칸을 처음부터 다시 읽었다. 결과는 **칸 글자에만**
+    //    달려 있으니(아래 wrExtractIssue 도 글자만 본다) 글자 → 결과를 기억한다. 돌려줄 땐 **복사본** — 부르는 쪽이 고쳐도 남이 안 본다.
+    //    상한을 넘으면 통째로 비운다(다시 채우면 그만이다).
+    var _mcpMemo = new Map(), _MCP_MAX = 20000;
     window._mailContentParse = function (content) {
         var s = String(content == null ? '' : content);
+        var hit = _mcpMemo.get(s);
+        if (hit) return Object.assign({}, hit);
+        var r = _mailContentParseNow(s);
+        if (_mcpMemo.size >= _MCP_MAX) _mcpMemo.clear();
+        _mcpMemo.set(s, r);
+        return Object.assign({}, r);
+    };
+    var _mailContentParseNow = function (s) {
         var pick = function (tag) {
             var m = s.match(new RegExp('\\[' + tag + '\\]([\\s\\S]*?)(?=\\n\\[|$)'));
             return m ? m[1].trim() : '';
@@ -568,7 +581,32 @@
         if (window._addrStripTitleSuffix) n = window._addrStripTitleSuffix(n);
         return n.replace(/님$/, '').trim();
     }
+    // ⚡ [2026-12-02 시작 측정 18:50] 첫 20초에 13,304번·합 1.1초(이름마다 직함 떼기·주소록 찾기) — 같은 [보낸이 → 받는이]
+    //    글자가 메일 행마다·다시 그릴 때마다 되풀이된다. 답은 **받는이·보낸이 글자 + 주소록 + 사람 아닌 말 목록 + 회사 이름 단어**
+    //    로만 정해지므로 그 넷이 같으면 지난 답을 쓴다. 주소록은 **지금 이 실행 덩어리 동안만** 같은 것으로 본다
+    //    (js/22b `_afbIndex` 와 같은 규칙 — 다음 마이크로태스크엔 주소록 내용을 다시 읽어 서명을 새로 만든다).
+    var _ownMemo = { sig: null, map: new Map() }, _ownBookSig = null;
+    function _ownSig() {
+        if (_ownBookSig != null) return _ownBookSig;
+        var book = (window.tabData || {}).addressBook || [], parts = [];
+        for (var i = 0; i < book.length; i++) { var b = book[i] || {}; parts.push((b.name || '') + '\u0002' + (b.nameEn || '') + '\u0002' + (b.email || '')); }
+        _ownBookSig = parts.join('\u0003') + '\u0004' + (window.PS_OWNER_SKIP || []).join('\u0002') + '\u0004' + (window.MAIL_ROUTING_SELF_ORG || []).join('\u0002');
+        Promise.resolve().then(function () { _ownBookSig = null; });
+        return _ownBookSig;
+    }
     function contentOwnerFrom(people, p) {
+        var to = (people && people.receiver) || (p && p.to) || '', fr = (people && people.sender) || (p && p.from) || '';
+        var sig = _ownSig();
+        if (_ownMemo.sig !== sig) _ownMemo = { sig: sig, map: new Map() };
+        var k = String(to) + '\u0001' + String(fr);
+        var hit = _ownMemo.map.get(k);
+        if (hit !== undefined) return hit;
+        var r = contentOwnerFromNow(people, p);
+        if (_ownMemo.map.size >= 20000) _ownMemo.map.clear();
+        _ownMemo.map.set(k, r);
+        return r;
+    }
+    function contentOwnerFromNow(people, p) {
         var split = function (s) { return (window._addrSplitNames ? window._addrSplitNames(s) : String(s || '').split(',')).map(cleanName).filter(Boolean); };
         var to = split((people && people.receiver) || (p && p.to)).filter(isInternal);
         if (to.length) return uniqN(to).join(', ');

@@ -1166,18 +1166,39 @@
     //    라벨 행을 만드는 순간, 위 표에 이미 있는 Model/Power rating/제조사/주소/제조지를
     //    비고에 미리 적어 둔다. 한 번 적어 넣은 뒤로는 평범한 텍스트라 사람이 고치면 그대로
     //    남는다(새로 만드는 행에만 적용 — 기존 행의 비고는 건드리지 않는다).
-    var _labelAutoNote = function (formId) {
+    // 🏭 [2026-12-02 사용자 요청 "라벨 표시 추가에 기본정보를 자동으로 가져와서 써달라고"] —
+    //    새 라벨 행의 비고(_labelAutoNote)와 "라벨 도안" 위 표시 추가(_docLabelNoteQuickPick)가
+    //    **같은 후보 목록**을 쓴다 — 한쪽만 고치면 둘이 갈라진다.
+    var _labelQuickFields = function (formId) {
         var d = _docData(formId), ctx = window._dgCollect ? window._dgCollect() : {};
         var get = function (key, from) {
             var own = d.fields && d.fields[key] != null ? String(d.fields[key]).trim() : '';
             return own || _autoOf(ctx, from).v;
         };
+        var defs = [
+            { key: 'MODEL', from: 'meta.모델풀네임', ko: '모델', en: 'Model' },
+            { key: 'Power rating', from: 'spec:power', ko: '정격', en: 'Rating' },
+            { key: '제조사', from: 'common:mfr', ko: '제조사', en: 'Manufacturer' },
+            { key: '주소', from: 'common:addr', ko: '주소', en: 'Address' },
+            { key: '제조지', from: 'pl:factory', ko: '제조지', en: 'Made in' }
+        ];
+        var out = [];
+        defs.forEach(function (fd) {
+            var v = get(fd.key, fd.from);
+            if (v) out.push({ label: _t(fd.ko, fd.en), value: v });
+        });
+        return out;
+    };
+    var _labelAutoNote = function (formId) {
+        var fs = {};
+        _labelQuickFields(formId).forEach(function (f) { fs[f.label] = f.value; });
+        var get2 = function (koLabel) { return fs[_t(koLabel, koLabel === '모델' ? 'Model' : koLabel === '정격' ? 'Rating' : koLabel === '제조사' ? 'Manufacturer' : koLabel === '주소' ? 'Address' : 'Made in')]; };
         var parts = [];
-        var model = get('MODEL', 'meta.모델풀네임'); if (model) parts.push(_t('모델: ', 'Model: ') + model);
-        var pw = get('Power rating', 'spec:power'); if (pw) parts.push(_t('정격: ', 'Rating: ') + pw);
-        var mfr = get('제조사', 'common:mfr'); if (mfr) parts.push(_t('제조사: ', 'Manufacturer: ') + mfr);
-        var addr = get('주소', 'common:addr'); if (addr) parts.push(_t('주소: ', 'Address: ') + addr);
-        var org = get('제조지', 'pl:factory'); if (org) parts.push(org);
+        var model = get2('모델'); if (model) parts.push(_t('모델: ', 'Model: ') + model);
+        var pw = get2('정격'); if (pw) parts.push(_t('정격: ', 'Rating: ') + pw);
+        var mfr = get2('제조사'); if (mfr) parts.push(_t('제조사: ', 'Manufacturer: ') + mfr);
+        var addr = get2('주소'); if (addr) parts.push(_t('주소: ', 'Address: ') + addr);
+        var org = get2('제조지'); if (org) parts.push(org);
         return parts.join(' / ');
     };
     window._docLabelItemAdd = function (formId) {
@@ -9152,7 +9173,16 @@
     //    `_dgCollect` 의 collectTabData). 숨은 탭은 아무도 안 보고, 탭에 들어올 땐 `_docOnTabShown` 이 **늘** 다시 그린다
     //    (js/23 switchTab). 그래서 저절로 도는 다시 그리기만 "보일 때만" 으로 — 사람·하네스가 직접 부르는 `_docRender` 는 그대로.
     window._docShown = function () { var t = document.getElementById('tab-document'); return !t || t.classList.contains('active'); };
-    window._docRenderIfShown = function () { if (!window._docShown()) return; return window._docRender(); };
+    //    단 숨은 탭이라도 **프로젝트·모델마다 한 번은** 그려 둔다 — 그 그리기가 양식·부품 라이브러리·참고 사양서 받기를 시작해서,
+    //    안 그리면 처음 탭에 들어갈 때 내용이 0.3~2초에 걸쳐 두세 번 바뀌며 채워졌다(저장 막은 브라우저 실측).
+    var _docWarmKey = null;
+    window._docRenderIfShown = function () {
+        if (window._docShown()) return window._docRender();
+        var k = String(window.currentDriveFileId || '') + '|' + String(window.mcActiveUnit || '');
+        if (_docWarmKey === k) return;
+        _docWarmKey = k;
+        return window._docRender();
+    };
     (function () {
         var orig = window.mcSwitchUnit;
         if (typeof orig !== 'function' || orig.__docWrapped) return;

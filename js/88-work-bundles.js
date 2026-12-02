@@ -1105,7 +1105,7 @@
             if (typeof window._dailyRepaint === 'function') { try { window._dailyRepaint(); } catch (e) { /* 다른 표는 계속 */ } }
             try { repaintGantt(); } catch (e) { /* 간트는 다음에 */ }
             var ps = document.getElementById('tab-psummary');
-            if (ps && ps.classList.contains('active') && window._renderAiProjectSummaryBody) { try { window._renderAiProjectSummaryBody(); } catch (e) { /* 무시 */ } }
+            if (ps && ps.classList.contains('active') && window._renderAiProjectSummaryBody) { try { (window._psRepaintSoon || window._renderAiProjectSummaryBody)(); } catch (e) { /* 무시 */ } }
         }, 120);
     }
     /** 이 업무가 든 내 카드들. 아직 못 읽었으면 [] 를 주고 뒤에서 읽는다(다 읽으면 표를 다시 그린다). */

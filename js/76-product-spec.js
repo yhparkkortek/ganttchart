@@ -325,7 +325,7 @@
                 .catch(function (e) { if (fam.id === 'stellar') _schemaErr = (e && e.message) || String(e); });
         })).then(function () {
             _useFam(); _built = null;
-            if (window._docState && window._docState.formId === FORM_ID && window._docRender) window._docRender();
+            if (window._docState && window._docState.formId === FORM_ID && window._docRender) (window._docRenderIfShown || window._docRender)();
         });
     };
     // 계열·터치 칸을 바꾸면 구역 구성이 바뀐다 — 그 자리에서 다시 그린다(js/67 `_docSetField` 는 다시 그리지 않는다)
@@ -728,7 +728,7 @@
                 var p = which === 'panel' ? (window.loadPanelLibrary && window.loadPanelLibrary())
                                          : (window.loadElecPartLibrary && window.loadElecPartLibrary(L.type));
                 if (p && p.then) p.then(function () {
-                    if (window._docState && window._docState.formId === FORM_ID && window._docRender) window._docRender();
+                    if (window._docState && window._docState.formId === FORM_ID && window._docRender) (window._docRenderIfShown || window._docRender)();
                 });
             }
             return null;
@@ -987,7 +987,7 @@
                 try { window._issueLog({ domain: 'product-spec', kind: 'ref_scan_partial', result: { errs: _refScan.errs.slice(0, 10) } }); } catch (e1) { /* 기록 실패는 무시 */ }
             }
             _refMemo = null; _famRefMemo.at = 0;          // 훑기가 끝나면 계열(참고 사양서 따라)도 다시 본다
-            if (window._docState && window._docState.formId === FORM_ID && window._docRender) window._docRender();
+            if (window._docState && window._docState.formId === FORM_ID && window._docRender) (window._docRenderIfShown || window._docRender)();
         })();
     };
     // 지금 모델의 부품 정체 + 묶음별 고른 참고 문서 — 한 번 그릴 동안 칸이 수백 개라 잠깐 기억한다

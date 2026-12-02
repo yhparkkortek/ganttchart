@@ -878,7 +878,19 @@
     //    하는데(🔔 알람 탭이 발송 대상을 정할 때 쓰는 것과 동일한 패턴 — window._addrSplitNames 재사용),
     //    이 추출을 AI용 컨텍스트에서는 아예 하지 않고 있었다. 태그가 없는 수동 입력 업무는 { sender:'',
     //    receiver:'' }를 반환(호출부에서 표시를 생략).
+    // ⚡ [2026-12-02 시작 측정] 결과는 칸 글자에만 달려 있다 — Project Review·일일보고 훑기가 같은 칸을 몇 번씩 다시 읽어서
+    //    글자 → 결과를 기억한다(돌려줄 땐 복사본, 상한을 넘으면 통째로 비운다).
+    const _emsrMemo = new Map();
     window._extractMailSenderReceiver = function(contentRaw) {
+        const key = String(contentRaw || '');
+        const hit = _emsrMemo.get(key);
+        if (hit) return { sender: hit.sender, receiver: hit.receiver };
+        const r = _extractMailSenderReceiverNow(key);
+        if (_emsrMemo.size >= 20000) _emsrMemo.clear();
+        _emsrMemo.set(key, r);
+        return { sender: r.sender, receiver: r.receiver };
+    };
+    const _extractMailSenderReceiverNow = function(contentRaw) {
         const raw = String(contentRaw || '');
         const arrowMatch = raw.match(/\[([^\]→]+)→((?:\[[^\]]*\]|[^\]])+)\]/);
         if (!arrowMatch) return { sender: '', receiver: '' };
