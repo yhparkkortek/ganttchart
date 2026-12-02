@@ -364,6 +364,12 @@
             } else list.push(tok);
         });
     };
+    // 🗂 화면 장 제목 나누기(데이터) — keys: 칸 목록 열쇠 → 그 구역의 장 제목 · rename: 남은 구역의 장 제목 바꾸기.
+    //    원본 사양서의 장 번호는 그대로 둔다(Certification = 4장, 환경 정격 표는 6장 안 — 화면에서만 따로 보인다).
+    window.PS_CHAPTER_SPLIT = window.PS_CHAPTER_SPLIT || {
+        keys: { cert: '4. Certification', amr: 'Environment' },
+        rename: { '2~4. Scope · Features · Certification': '2~3. Scope · Features' }
+    };
     // 화면 구역 만들기 — 양식 본문 순서(bodyIndex)대로, 그룹 제목으로 나눈다.
     var _built = null;
     var _buildSections = function () {
@@ -428,7 +434,7 @@
                     return { cells: cells };
                 });
                 out.push({ title: it.info.title, kind: 'table', columns: [], rows: rows,
-                           __touch: touchOnly, chapter: g.title });
+                           __touch: touchOnly, chapter: g.title, __key: it.key });
             } else if (it.kind === 'image') {
                 curFields = null;
                 out.push({ title: '🖼 ' + it.info.label, kind: 'attach', key: it.key, chapter: g.title,
@@ -450,6 +456,15 @@
             });
             s.title = stems.join(' · ') || s.__group;
         });
+        // 🗂 [2026-12-02 사용자 요청 "Certification·Environment 분리"] 화면 장 제목만 나눈다(원본저장 .docx 는 양식 그대로)
+        (function () {
+            var S = window.PS_CHAPTER_SPLIT || {};
+            out.forEach(function (sec) {
+                var k = sec.__key || (sec.kind === 'attach' ? sec.key : '');
+                if (k && S.keys && S.keys[k]) sec.chapter = S.keys[k];
+                else if (sec.chapter && S.rename && S.rename[sec.chapter]) sec.chapter = S.rename[sec.chapter];
+            });
+        })();
         // ℹ️ 측정 방법·Incoming Inspection Standard 는 회사 공통 기준이라 양식 그대로 들어간다(입력 칸 없음 — 서식 note 에 적었다).
         _built = out;
         return out;
