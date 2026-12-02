@@ -676,15 +676,15 @@ window.openTaskInbox = function() {
         });
     }
 };
-// 닫혀 있는 동안 건너뛴 그리기 — 화면이 다시 보이면(어느 길로든 style.display 가 'flex' 가 되면) 그때 한 번 그린다.
+// 닫혀 있는 동안 건너뛴 그리기 — 화면이 다시 보이면(어느 길로든 계산된 표시가 none 이 아니게 되면) 그때 한 번 그린다.
 (function () {
     const hook = function () {
         const ov = document.getElementById('task-inbox-overlay');
         if (!ov || ov._tiStaleObs || typeof MutationObserver === 'undefined') return;
         ov._tiStaleObs = new MutationObserver(function () {
-            if (window._tiRenderStale && ov.style.display === 'flex') { try { window.renderTaskInbox(); } catch (e) { /* 다음 그리기에서 */ } }
+            if (window._tiRenderStale && window._tiOverlayShown(ov)) { try { window.renderTaskInbox(); } catch (e) { /* 다음 그리기에서 */ } }
         });
-        ov._tiStaleObs.observe(ov, { attributes: true, attributeFilter: ['style'] });
+        ov._tiStaleObs.observe(ov, { attributes: true, attributeFilter: ['style', 'class'] });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
 })();
@@ -1054,16 +1054,21 @@ window._tiNewProjectOpen = function(key) {
 // ⚡ [2026-12-02 보관함 점검 멈춤] 보관함 화면이 **닫혀 있어도** 뒤에서 도는 일(10분 스윕의 대기·미분류 재판정, 언어 전환…)이
 //    끝날 때마다 카드 목록 전체(실측 660장)를 다시 그렸다 — 저장 막은 브라우저에서 바뀐 카드 0장인 스윕 한 번 0.65초 중 0.61초가
 //    이 두 번의 그리기, 화면 1.04초 멈춤(앱 기록 19:27·19:40 의 10분 주기 0.72·0.79초 프레임). 닫혀 있으면 그리지 않고 "다시 그릴 것"
-//    표시만 남기고, 화면이 다시 보이는 순간(열기·최소화 복원 — style.display 가 'flex' 로 바뀔 때) 그린다.
+//    표시만 남기고, 화면이 다시 보이는 순간(열기·최소화 복원 — 계산된 표시가 none 이 아니게 될 때) 그린다.
 //    열기(openTaskInbox)는 보이기 직전에 `{force:true}` 로 그린다(첫 그림이 늦지 않게). 모달 틀이 없는 페이지(하네스)는 예전 그대로.
 // ⚠️ 처음엔 **true** — 아직 한 번도 안 그렸다. false 로 시작했더니 openTaskInbox 를 안 거치고 보이는 길(최소화 복원 등)에서
 //    목록이 빈 채로 보였다(2026-12-02 사용자 신고 "업무 보관함이 비어 있다" — 데이터는 NAS 에 660장 그대로였다).
 window._tiRenderStale = true;
+// 보이는가 — style.display 글자가 아니라 **브라우저가 계산한 표시**로 본다(2026-12-02 사용자 신고 2차: 데이터 660장을 들고 있는데
+// 화면만 0장 그림 그대로였다 — 보이는 창을 'flex' 가 아니라는 이유로 닫힌 것으로 보고 다시 그리기를 계속 건너뛰었다).
+window._tiOverlayShown = function(ov) {
+    try { return getComputedStyle(ov).display !== 'none'; } catch (e) { return ov.style.display !== 'none'; }
+};
 window.renderTaskInbox = function(opts) {
     const listEl = document.getElementById('inbox-list');
     if (!listEl) return;
     const _ov = document.getElementById('task-inbox-overlay');
-    if (_ov && _ov.style.display !== 'flex' && !(opts && opts.force)) { window._tiRenderStale = true; return; }
+    if (_ov && !window._tiOverlayShown(_ov) && !(opts && opts.force)) { window._tiRenderStale = true; return; }
     window._tiRenderStale = false;
     // 💡 목록을 통째로 다시 그리기 전에, 여러 카드가 공유하는 dist-step2가
     //    현재 어느 카드 안에 들어있든 함께 파괴되지 않도록 body로 먼저 대피

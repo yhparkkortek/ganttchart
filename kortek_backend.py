@@ -10503,6 +10503,141 @@ def _fill_trim_rows(doc, prefix, used):
     return gone
 
 
+def _fill_parse_docx(tpl_path, data):
+    """📥 기존 문서(.docx)를 **양식의 `{{칸}}` 자리**로 읽는다(2026-12-02, 설계입력기준서 불러오기) — 채우기의 거꾸로.
+
+    · 표: 양식 표마다 첫 줄 글자(표식 뺀)를 이름표로, 원본에서 같은 이름표의 표를 **나온 차례대로** 짝짓는다
+      (같은 머리 표가 여러 번 나와도 순서가 같다). 칸은 양식에서 표식이 있던 (줄, 칸) 자리 그대로.
+    · `<묶음>.r<N>.c<M>` 표(타이밍·Revision 처럼 줄 수가 문서마다 다른 표)는 양식 줄 수와 상관없이 **원본의 줄을 끝까지** 읽는다.
+    · 문단 표식(`{{?elec.lN}}` — 글머리 줄)은 양식에서 그 앞 제목 문단 글자를 찾아, 원본에서 그 제목 뒤 ~ 다음 표 앞의 글 있는 문단.
+    · 그림은 읽지 않는다. 쓰지 않는다 — 넣는 건 화면에서 사람이 확인한 뒤."""
+    import docx
+    from docx.oxml.ns import qn
+    mk = re.compile(r'\{\{\??([^}]+)\}\}')
+    norm = lambda s: re.sub(r'\s+', '', str(s or ''))
+    tpl = docx.Document(tpl_path)
+    src = docx.Document(io.BytesIO(data))
+
+    # 표 이름표 = 양식 첫 줄에서 **표식 없는 칸들**의 (자리, 글자) — 표지처럼 첫 줄에 값이 든 표도 라벨 칸만으로 맞춘다
+    def tkey(t):
+        if not t.rows:
+            return ()
+        return tuple((ci, norm(c.text)) for ci, c in enumerate(t.rows[0].cells) if not mk.search(c.text))
+
+    def fits(key, st):
+        if not st.rows or not key:
+            return False
+        cells = st.rows[0].cells
+        return all(ci < len(cells) and norm(cells[ci].text) == txt for ci, txt in key)
+
+    tkeys = [tkey(t) for t in tpl.tables]
+    values, missing = {}, []
+
+    def src_for(ti):
+        k = tkeys[ti]
+        nth = sum(1 for j in range(ti) if tkeys[j] == k)       # 같은 이름표의 몇 번째 표인가
+        hits = [st for st in src.tables if fits(k, st)]
+        return hits[nth] if nth < len(hits) else None
+    rowkey = re.compile(r'^(\w+)\.r(\d+)\.c(\d+)$')
+    for ti, t in enumerate(tpl.tables):
+        marks = []
+        for ri, row in enumerate(t.rows):
+            seen_cell = set()
+            for ci, cell in enumerate(row.cells):
+                if id(cell._tc) in seen_cell:
+                    continue
+                seen_cell.add(id(cell._tc))
+                for m in mk.findall(cell.text):
+                    marks.append((m, ri, ci))
+        if not marks:
+            continue
+        st = src_for(ti)
+        if st is None:
+            missing.append(' '.join(x[1] for x in tkeys[ti])[:30] or ('표 %d' % ti))
+            continue
+
+        def cell_text(ri, ci):
+            if ri >= len(st.rows):
+                return None
+            cells = st.rows[ri].cells
+            return cells[ci].text.strip() if ci < len(cells) else None
+
+        groups = {}
+        for m, ri, ci in marks:
+            g = rowkey.match(m)
+            if g:
+                groups.setdefault(g.group(1), []).append((int(g.group(2)), int(g.group(3)), ri, ci))
+            else:
+                v = cell_text(ri, ci)
+                if v is not None and m not in values:
+                    values[m] = v
+        for prefix, lst in groups.items():
+            # 첫 줄(r1)의 칸 자리와 줄 어긋남(머리 줄 수)으로 원본의 모든 줄을 읽는다
+            r1 = [x for x in lst if x[0] == 1] or lst
+            off = r1[0][2] - r1[0][0]
+            cols = sorted({(x[1], x[3]) for x in r1})
+            for n in range(1, len(st.rows) - off):
+                for c, ci in cols:
+                    v = cell_text(n + off, ci)
+                    if v is not None and ('%s.r%d.c%d' % (prefix, n, c)) not in values:
+                        values['%s.r%d.c%d' % (prefix, n, c)] = v
+
+    # 문단 표식 — 묶음마다 그 앞 제목 문단 → 원본에서 그 제목 뒤 ~ 다음 표 앞
+    tps = tpl.paragraphs
+    pgroups = {}
+    for i, p in enumerate(tps):
+        for m in mk.findall(p.text):
+            g = re.match(r'^(\w+)\.l\d+$', m)
+            if g:
+                pgroups.setdefault(g.group(1), i)
+    body = list(src.element.body.iterchildren())
+    for prefix, i0 in pgroups.items():
+        head = ''
+        for j in range(i0 - 1, -1, -1):
+            if tps[j].text.strip() and '{{' not in tps[j].text:
+                head = norm(tps[j].text)
+                break
+        lines, on = [], False
+        for el in body:
+            if el.tag == qn('w:tbl'):
+                if on:
+                    break
+                continue
+            if el.tag != qn('w:p'):
+                continue
+            txt = ''.join(t.text or '' for t in el.iter(qn('w:t'))).strip()
+            if not on:
+                on = bool(head) and norm(txt) == head
+                continue
+            if txt:
+                lines.append(txt)
+        if not on:
+            missing.append(head[:30])
+        for k, ln in enumerate(lines, 1):
+            values['%s.l%d' % (prefix, k)] = ln
+    return {'ok': True, 'values': values, 'missing': missing, 'tables': len(src.tables)}
+
+
+@app.route('/doc/docx-fill-parse', methods=['POST'])
+def doc_docx_fill_parse():
+    """📥 기존 문서(.docx)를 원본 양식(`_FILL_TEMPLATES`)의 칸 자리로 읽어 돌려준다(쓰지 않는다, 2026-12-02)."""
+    tpl = _FILL_TEMPLATES.get(str(request.form.get('template') or ''))
+    f = request.files.get('file')
+    if not tpl or not tpl.endswith('.docx'):
+        return jsonify({'ok': False, 'error': '모르는 양식입니다.'}), 400
+    if not f:
+        return jsonify({'ok': False, 'error': '파일이 없습니다.'}), 400
+    data = f.read()
+    if data[:2] != b'PK':
+        return jsonify({'ok': False, 'error': 'Word 문서(.docx)가 아닙니다.'}), 400
+    if not os.path.exists(tpl):
+        return jsonify({'ok': False, 'error': '양식 파일을 찾을 수 없습니다 — 백엔드를 업데이트해 주세요.'}), 404
+    try:
+        return jsonify(_fill_parse_docx(tpl, data))
+    except Exception as e:
+        return jsonify({'ok': False, 'error': '문서를 읽지 못했습니다: %s' % e}), 500
+
+
 @app.route('/doc/docx-fill', methods=['POST'])
 def doc_docx_fill():
     """받는 것: `{ template, name, values:{표식:값}, images:{slot:[{folder,name}]}, trim:{접두어:쓴 줄 수} }`.
