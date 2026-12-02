@@ -77,9 +77,14 @@ f.onload = async function () {
     chk(!!r1 && !!r3, '(준비) 후보 표에 오늘 업무 두 줄');
     chk(!!r1 && /금형 수정/.test(tagOf(r1)), '조건(코드 132993)으로 묶인 업무 줄의 📦 아이콘이 켜지고 말풍선에 묶음 이름');
     chk(!!r3 && !tagOf(r3) && !!r3.querySelector('.wb-ops-btn') && !r3.querySelector('.wb-tag'), '묶음에 안 든 업무 줄엔 꺼진 📦 아이콘만(업무 칸에 이름표 없음)');
-    var opsCell = r1 && r1.querySelector('.wb-ops-btn').parentNode, stSel = r1 && r1.querySelector('select');
-    chk(!!opsCell && opsCell.contains(r1.querySelector('.rr-pin-btn')) && opsCell.contains(stSel) && opsCell.querySelectorAll('button').length >= 3, '📦 아이콘은 핀·현황·🗑 와 같은 칸에 나란히 — 업무 칸 폭을 안 쓴다');
+    var opsCell = r1 && r1.querySelector('.wb-ops-btn').parentNode.parentNode, stSel = r1 && r1.querySelector('select');
+    chk(!!opsCell && opsCell.contains(r1.querySelector('.rr-pin-btn')) && opsCell.contains(stSel) && opsCell.querySelectorAll('button').length >= 3, '📦 아이콘은 핀·현황·🗑 와 같은 칸 — 업무 칸 폭을 안 쓴다');
     chk(!r1.querySelector('.wb-cell'), '업무 칸 오른쪽 끝 이름표(wb-cell)는 이 표에선 없다');
+    // 📐 [2026-12-02] 현황 칩 아래 둘째 줄에 핀셋 · 묶기 · 휴지통(1행 → 2행)
+    var rb = function (el) { return el.getBoundingClientRect(); }, pinB = r1.querySelector('.rr-pin-btn'), wbB = r1.querySelector('.wb-ops-btn'), delB = [].slice.call(r1.querySelectorAll('button')).filter(function (b) { return /_rrDelete/.test(b.getAttribute('onclick') || ''); })[0];
+    chk(!!pinB && !!wbB && !!delB && rb(pinB).top > rb(stSel).bottom - 1 && Math.abs(rb(pinB).top - rb(wbB).top) < 3 && Math.abs(rb(wbB).top - rb(delB).top) < 3, '핀셋·묶기·휴지통은 현황 칩 아래 같은 줄(2행)');
+    chk(rb(pinB).left < rb(wbB).left && rb(wbB).left < rb(delB).left, '순서: 핀셋 → 묶기 → 휴지통');
+    chk(!!r1.querySelector('span[onclick*="MailRaw"]') && !opsCell.querySelector('span[onclick*="MailRaw"]'), '원문 📧 은 업무 칸 그대로(이 칸으로 안 옮김)');
     var bar = D.getElementById('daily-cand-bar');
     var wsel = bar && [].slice.call(bar.querySelectorAll('select')).filter(function (s) { return /묶음 전체/.test(s.options[0].textContent); })[0];
     chk(!!wsel && [].slice.call(wsel.options).some(function (o) { return o.value === '금형 수정'; }), '표 위 줄에 "묶음" 거르기 상자(묶음이 하나여도 뜬다)');

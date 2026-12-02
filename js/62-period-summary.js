@@ -1333,7 +1333,7 @@
                            (f.answer ? '<div style="color:#2f9e44; margin-top:2px;">↩ ' + esc(f.answer) + '</div>' : '');
                 } },
                 // 🚩 [2026-11-26] 회의하며 바로 — 현황(간트 상태 칸)을 바꾸거나 간트 행을 지운다. 완료로 보내면 이 목록에서 숨는다.
-                { id: 'ops', label: T('현황·삭제', 'Status'), w: '112px', nowrap: true, align: 'center',
+                { id: 'ops', label: T('현황·삭제', 'Status'), w: '88px', nowrap: true, align: 'center',
                   opt:  function (f) { var ri = factGanttRow(f); return window._rr.statusLabel(ri >= 0 ? [ri] : [], f.status); },   // ▾ 상태 필터(간트 이름)
                   sort: function (f) { var ri = factGanttRow(f); return window._rr.statusOrder(ri >= 0 ? [ri] : [], f.status); },
                   html: function (f) {

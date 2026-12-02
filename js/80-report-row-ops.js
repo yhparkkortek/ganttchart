@@ -155,7 +155,7 @@
         rows = rows || [];
         var wb = (pn && window.wbBtnHtml) ? window.wbBtnHtml(pn[0], pn[1]) : '';
         if (!rows.length) {
-            return '<span style="display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + wb + '<span title="' + esc(closedWhy || T('이 프로젝트를 열면 여기서 현황을 바꾸거나 삭제할 수 있습니다', 'Open this project to change status or delete here')) + '" style="' + (koStatus(fallbackStatus) && window._ganttStatusChipStyle ? window._ganttStatusChipStyle(koStatus(fallbackStatus)) + ' opacity:.55;' : 'color:#999; font-size:11px; white-space:nowrap;') + '">' + esc(koStatus(fallbackStatus) ? stLabel(koStatus(fallbackStatus)) : '—') + '</span></span>';
+            return '<span style="display:inline-flex; flex-direction:column; align-items:center; gap:3px; white-space:nowrap;"><span title="' + esc(closedWhy || T('이 프로젝트를 열면 여기서 현황을 바꾸거나 삭제할 수 있습니다', 'Open this project to change status or delete here')) + '" style="' + (koStatus(fallbackStatus) && window._ganttStatusChipStyle ? window._ganttStatusChipStyle(koStatus(fallbackStatus)) + ' opacity:.55;' : 'color:#999; font-size:11px; white-space:nowrap;') + '">' + esc(koStatus(fallbackStatus) ? stLabel(koStatus(fallbackStatus)) : '—') + '</span>' + (wb ? '<span style="display:inline-flex; gap:3px; align-items:center;">' + wb + '</span>' : '') + '</span>';
         }
         var sts = uniqStatuses(rows), cur = sts.length === 1 ? sts[0] : '';
         var id = register(rows);
@@ -170,7 +170,9 @@
                        : T('눌러서 핀셋(하이라이트) 켜기 — 첫 칸 붉은 바·간트 No. 칸 막대와 같음', 'Click to pin (same as the red bar)')) +
             '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' height:20px; padding:0 5px; line-height:18px;' +
             (pinAll ? ' background:#fff5f5; border-color:#f5a3a3; color:#e03131;' : pinOn ? ' color:#f08c8c;' : '') + '"><i class="ti ti-pin" aria-hidden="true"></i></button>';
-        return '<span style="display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + wb + pin + sel + del + '</span>';
+        // 📐 [2026-12-02 사용자 요청 "결정·요청 칩 아래로 핀셋·묶기·휴지통을 2행으로"] 1행 = 현황 칩, 2행 = 핀셋 · 묶기 · 휴지통(원문 단추는 원래 자리 그대로)
+        return '<span style="display:inline-flex; flex-direction:column; align-items:center; gap:3px; white-space:nowrap;">' + sel +
+            '<span style="display:inline-flex; gap:3px; align-items:center;">' + pin + wb + del + '</span></span>';
     }
     /** 📁 [2026-11-30 사용자 요청 "프로젝트 폴더 아이콘 위치 통일"] 프로젝트 칸 한 벌 — 열린 프로젝트면 📂 를 **이름 앞 같은 줄**에(이름이 길어 줄이 넘어가도 아이콘은 왼쪽에 남는다).
      *  쓰는 곳: 일일보고 후보·쓰기·열람·하루/월 표(js/59) · 프로젝트 리뷰 근거 사실 표(js/62). moreHtml = '외 N' 같은 꼬리(이미 이스케이프된 HTML). */
