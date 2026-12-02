@@ -64,7 +64,8 @@
                 var tmp = sp.cloneNode(true);
                 [].forEach.call(tmp.querySelectorAll('br'), function (b) { b.replaceWith('\n'); });
                 [].forEach.call(tmp.querySelectorAll('p,div'), function (b) { b.append('\n'); });
-                var tv = _str(tmp.textContent).replace(/\n{2,}/g, '\n');
+                // 줄 끝 빈칸은 뗀다 — 저장한 .html 과 그룹웨어 원문이 빈칸 자리만 달랐다(실측)
+                var tv = _str(tmp.textContent.split('\n').map(function (l) { return l.replace(/\s+$/, ''); }).join('\n')).replace(/\n{2,}/g, '\n');
                 if (!tv) tv = _str(sp.getAttribute('data-value'));
                 if (tv) out.push(tv);
             } else {
@@ -813,23 +814,81 @@
             _toast('⚠️ ' + _t('그룹웨어에서 저장한 개발의뢰서(.html)를 넣어 주세요 — 이 문서는 그것만 읽습니다.', 'Import the dev request (.html) saved from the groupware.'), 'error');
             return;
         }
-        var html = await file.text();
+        _applyDevRequest(await file.text(), file.name, _t('그룹웨어 개발의뢰서를 저장한 파일인지 확인해 주세요.', 'Check the file.'));
+    };
+    // 읽은 의뢰서를 프로젝트에 한 번 넣는다 — 파일·그룹웨어 두 입구가 같이 쓴다
+    var _applyDevRequest = function (html, srcName, hint, meta) {
         var r = window.devRequestParseHtml(html);
         if (!r.pairs.length || !/의뢰/.test(html)) {
-            _toast('⚠️ ' + _t('개발의뢰서 칸을 찾지 못했습니다 — 그룹웨어 개발의뢰서를 저장한 파일인지 확인해 주세요.', 'No dev request fields found.'), 'error');
-            return;
+            _toast('⚠️ ' + _t('개발의뢰서 칸을 찾지 못했습니다 — ', 'No dev request fields found — ') + (hint || ''), 'error');
+            return false;
         }
         var old = _req();
         if (old && old.docNo && r.docNo && old.docNo !== r.docNo
-            && !confirm(_t('이 프로젝트엔 다른 개발의뢰서(' + old.docNo + ')가 들어 있습니다. ' + r.docNo + ' 로 바꿀까요?', 'Replace the dev request?'))) return;
+            && !confirm(_t('이 프로젝트엔 다른 개발의뢰서(' + old.docNo + ')가 들어 있습니다. ' + r.docNo + ' 로 바꿀까요?', 'Replace the dev request?'))) return false;
         window.tabData = window.tabData || {};
-        window.tabData.devRequest = { file: file.name, importedAt: new Date().toISOString(), docNo: r.docNo, title: r.title, map: r.map, pairs: r.pairs };
+        window.tabData.devRequest = { file: srcName, importedAt: new Date().toISOString(), docNo: r.docNo, title: r.title, map: r.map, pairs: r.pairs };
+        if (meta && meta.docId) window.tabData.devRequest.gwDocId = String(meta.docId);   // 그룹웨어에서 가져왔으면 그 문서 id(다시 열 때)
         if (window._markNonGanttDirty) window._markNonGanttDirty();
         if (window._docRender) window._docRender();
         _toast('📥 ' + _t('개발의뢰서 ', 'Dev request ') + (r.docNo || '') + ' — ' + r.pairs.length + _t('칸을 읽었습니다(세 모델·두 문서가 같이 씁니다).', ' fields read.'), 'success');
+        return true;
     };
     DP_FORM.importFile = _importFile;
     DI_FORM.importFile = _importFile;
+
+    // ── 🏢 그룹웨어에서 바로 가져오기 (2026-12-02 사용자 요청) ─────────────────────────────
+    //   [📂 불러오기] → 이 프로젝트의 개발 의뢰서 목록(js/47 `_apvFindProjectDocs` — 프로젝트 키워드로 거르는 규칙은 거기 한 곳)
+    //   → 고르면 백엔드 `/gw/approval/body-html`(읽기 전용, **그룹웨어 탭을 이동시키지 않는다**)로 문서 한 장의 HTML 을 받아
+    //   파일과 **같은 파서**로 읽는다. 실측: 같은 의뢰서를 저장 파일·그룹웨어 원문으로 읽어 76칸이 글자까지 같았다.
+    //   창 안 '📄 저장한 파일(.html)로' 는 그룹웨어가 안 될 때의 길(로그인 실패면 바로 파일 고르기로 간다).
+    //   양식 이름은 그룹웨어가 돌려주는 그대로(데이터) — 실측 '개발 의뢰서'(띄어쓰기 있음).
+    window.DEV_REQ_GW_FORMS = window.DEV_REQ_GW_FORMS || ['개발 의뢰서'];
+    var _fileLink = function () {
+        return '📄 <a href="#" onclick="window._docGwClose(); window._docImportFilePick(); return false;">'
+             + _t('그룹웨어에서 저장한 파일(.html)로 불러오기', 'Import a saved .html file instead') + '</a>';
+    };
+    window.devRequestGwChoose = async function (d) {
+        _toast('📥 ' + _t('그룹웨어에서 의뢰서를 읽는 중… ', 'Reading the request… ') + (d.docNum || ''), 'info');
+        var j = null, status = 0;
+        try { var res = await fetch(BACKEND + '/gw/approval/body-html?docId=' + encodeURIComponent(d.id)); status = res.status; j = await res.json(); }
+        catch (e) { j = { ok: false, message: status === 404 ? 'HTTP 404' : ((e && e.message) || String(e)) }; }
+        if (!j || !j.ok || !j.html) {
+            _toast('⚠️ ' + (status === 404
+                ? _t('백엔드를 업데이트·재시작해야 그룹웨어에서 바로 가져올 수 있습니다 — 지금은 저장한 .html 파일로 불러오세요.', 'Restart the backend — use a saved .html for now.')
+                : _t('의뢰서를 읽지 못했습니다: ', 'Could not read: ') + ((j && j.message) || '')), 'error');
+            return false;
+        }
+        return _applyDevRequest(j.html, _t('그룹웨어 ', 'groupware ') + (j.docNum || d.docNum || ''),
+                                _t('그룹웨어 문서가 개발 의뢰서인지 확인해 주세요.', 'Check the document.'), { docId: d.id });
+    };
+    var _importPick = async function () {
+        if (!window._docGwOpen || !window._apvFindProjectDocs) { window._docImportFilePick(); return; }
+        if (window._gwEnsureLogin) {
+            var g = await window._gwEnsureLogin();
+            if (!g || !g.ok) {
+                _toast('🔒 ' + ((g && g.message) || _t('그룹웨어 로그인이 필요합니다.', 'Groupware login required.'))
+                       + _t(' — 저장한 .html 파일로 불러옵니다.', ' — pick a saved .html file.'), 'warning');
+                window._docImportFilePick();
+                return;
+            }
+        }
+        _toast('🔍 ' + _t('그룹웨어에서 개발 의뢰서를 찾는 중…', 'Searching…'), 'info');
+        var r;
+        try { r = await window._apvFindProjectDocs(window.DEV_REQ_GW_FORMS); }
+        catch (e) { _toast('⚠️ ' + ((e && e.message) || e), 'error'); return; }
+        window._docGwOpen({
+            docs: r.docs, keyword: r.keyword, total: r.total, scope: 'project',
+            forms: window.DEV_REQ_GW_FORMS, title: _t('개발 의뢰서', 'Dev request'), footHtml: _fileLink(),
+            onChoose: function (d) { window.devRequestGwChoose(d); }
+        });
+        if (!r.docs.length) {
+            _toast('ℹ️ ' + _t('이 프로젝트의 개발 의뢰서를 못 찾았습니다' + (r.keyword ? ' (검색어 "' + r.keyword + '")' : '')
+                   + ' — 창에서 비우고 [찾기] 를 누르면 개발 의뢰서 전체가 나옵니다.', 'Not found — search in the dialog.'), 'info');
+        }
+    };
+    DP_FORM.importPick = _importPick;
+    DI_FORM.importPick = _importPick;
 
     window.DOC_FORMS = window.DOC_FORMS || [];
     [DP_FORM, DI_FORM].forEach(function (fm) {

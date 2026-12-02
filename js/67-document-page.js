@@ -8375,6 +8375,8 @@
         }
     };
 
+    /** 다른 서식이 이 고르기 창을 빌려 쓴다(js/91 개발의뢰서) — { docs, keyword, total, scope, forms, title, onChoose, footHtml } */
+    window._docGwOpen = function (pending) { window._docGwPending = pending; _docGwShow(); };
     var _docGwShow = function () {
         var p = window._docGwPending; if (!p) return;
         var ov = document.getElementById('docgw-overlay');
@@ -8411,6 +8413,7 @@
               + '<button onclick="window._docGwSearch()" style="padding:4px 12px; font-size:12px; cursor:pointer;'
               + ' border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">🔍 '
               + _esc(_t('찾기', 'Search')) + '</button></div>';
+        if (p.footHtml) h += '<div style="margin-bottom:8px; font-size:11.5px; color:#555;">' + p.footHtml + '</div>';   // 빌려 쓰는 쪽이 주는 한 줄(js/91 '저장한 파일로')
         if (p.scope === 'manual') {
             // ⚠️ 이건 **이 프로젝트 것만이 아니다** — 숨기면 남의 프로젝트 번호가 조용히 적힌다.
             h += '<div style="margin-bottom:8px; font-size:11.5px; color:#b1432f;">⚠️ '
@@ -8503,6 +8506,13 @@
     };
 
     window._docImportPick = function () {
+        // 🔌 [2026-12-02] 서식이 제 고르기를 들고 있으면 그걸 연다(js/91 개발발의서·기준서 — 그룹웨어에서 의뢰서 고르기)
+        var form = _formById(window._docState.formId);
+        if (form && typeof form.importPick === 'function') { form.importPick(); return; }
+        window._docImportFilePick();
+    };
+    /** 파일 고르기 창 — 서식의 고르기가 "파일로" 를 고를 때도 이것 */
+    window._docImportFilePick = function () {
         var inp = document.createElement('input');
         inp.type = 'file';
         inp.onchange = function () { if (inp.files && inp.files[0]) window._docImportFile(inp.files[0]); };

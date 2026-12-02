@@ -7030,6 +7030,21 @@ def gw_approval_body_text():
         return jsonify({'ok': False, 'message': str(e)})
 
 
+@app.route('/gw/approval/body-html', methods=['GET'])
+def gw_approval_body_html():
+    """📥 결재 문서 한 장의 그려진 HTML(읽기 전용, 화면 이동 없음) — 개발의뢰서 바로 가져오기(js/91, 2026-12-02)."""
+    try:
+        import gw_bridge
+        did = (request.args.get('docId') or '').strip()
+        if not did.isdigit():
+            return jsonify({'ok': False, 'message': 'docId(숫자)가 필요합니다.'}), 400
+        r = gw_bridge.approval_body_html(did)
+        r['ok'] = True
+        return jsonify(r)
+    except Exception as e:
+        return jsonify({'ok': False, 'message': str(e)})
+
+
 @app.route('/gw/approval/dev-plan-list', methods=['GET'])
 def gw_approval_dev_plan_list():
     """📅 새 프로젝트 마법사 — 연구개발과제 발의서·프로젝트코드 등록 신청서 목록(읽기 전용, 2026-11-25)."""

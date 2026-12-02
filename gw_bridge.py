@@ -1321,6 +1321,24 @@ def approval_body_text(doc_id, max_chars=2000):
             'headCut': cut != -1}
 
 
+def approval_body_html(doc_id):
+    """결재 문서 한 장의 **그려진 HTML 그대로**(읽기 전용, 화면 이동 없음) — 개발의뢰서 바로 가져오기(js/91, 2026-12-02).
+
+    `docBodyContent` 는 제목·결재선·본문 표까지 든 문서 한 장이다 — 사람이 그룹웨어에서 '저장' 한 .html 과
+    칸 모양이 같아서(실측: 같은 의뢰서 76칸이 글자까지 같았다) 앱의 같은 파서(`devRequestParseHtml`)가 읽는다.
+    approval_read 처럼 전용 크롬 탭을 그 문서로 **이동시키지 않는다**(사람이 쓰던 화면을 빼앗지 않게)."""
+    if not str(doc_id or '').strip().isdigit():
+        raise ValueError('문서 id(숫자)가 필요합니다.')
+    j = gw_get('/api/approval/document/%s' % str(doc_id).strip(), timeout=30) or {}
+    d = ((j.get('data') or {}).get('document')) or {}
+    b = d.get('docBodyContent') or ''
+    if not b:
+        raise RuntimeError('문서 %s 의 본문을 받지 못했습니다(권한이 없거나 없는 문서).' % doc_id)
+    return {'docId': str(doc_id), 'docNum': d.get('docNum') or '', 'formName': _clean_form_name(d.get('formName')),
+            'title': d.get('title') or '', 'drafterName': d.get('drafterName') or '',
+            'draftedAt': d.get('draftedAt') or '', 'html': b}
+
+
 def approval_read(doc_num=None, doc_id=None, with_html=False):
     """기존 전자결재 문서를 읽는다(읽기 전용) — 복사 기안의 재료.
 

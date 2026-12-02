@@ -112,8 +112,22 @@
         window.confirm = function () { return true; };
         HTMLAnchorElement.prototype.click = function () { clicks.push(this.download); };
         if (keep.xw) XLSX.writeFile = function (wb, nm) { wrote.push(nm); };
+        keep.gwLogin = window._gwEnsureLogin;
+        var gwMode = 'ok', gwCalls = [], gwLogin = { ok: true };
         window.fetch = async function (url, init) {
             var u = String(url);
+            if (/\/gw\//.test(u)) {
+                gwCalls.push(u.replace(/^https?:\/\/[^/]+/, ''));
+                var js = function (o, st) { return { ok: (st || 200) === 200, status: st || 200, json: async function () { return o; } }; };
+                if (/\/gw\/approval\/doclist/.test(u)) return js({ ok: true, docs: [
+                    { id: 777, docNum: 'T3T-0000-001', formName: '개발 의뢰서', title: 'TP32 UPR 개발 의뢰서', drafterName: '영업자', draftedAt: '2026-03-09T10:00:00' },
+                    { id: 778, docNum: 'T3T-0000-002', formName: '기안서', title: 'TP32 기타 기안', drafterName: '영업자', draftedAt: '2026-03-10T10:00:00' }] });
+                if (/\/gw\/approval\/body-html/.test(u)) {
+                    if (gwMode === '404') return { ok: false, status: 404, json: async function () { throw new SyntaxError('Unexpected token <'); } };
+                    return js({ ok: true, docId: '777', docNum: 'T3T-0000-001', formName: '개발 의뢰서', html: FAKE_REQ });
+                }
+                return js({ ok: false, message: 'harness: 모르는 그룹웨어 경로' });
+            }
             var m = u.match(/\/doc\/(xlsx-fill|docx-fill)$/);
             if (!m) return keep.fetch.apply(window, arguments);
             sent.push({ route: m[1], body: JSON.parse((init && init.body) || '{}') });
@@ -311,6 +325,40 @@
             eq('넘쳐도 양식엔 24줄', (p2.trim || {}).tim, 24);
             ok('넘친 줄 수를 알린다(26+사람 1 → 3줄)', toasts.some(function (t) { return /뒤 3줄은 빠졌습니다/.test(t); }), toasts.join(' | '));
             ok('백엔드엔 timDropped 안 보냄', !('timDropped' in p2));
+
+            // ── F. 🏢 그룹웨어에서 개발 의뢰서 바로 가져오기 ──
+            //   진짜 입구 `_docImportPick`(헤더 📂) → js/47 프로젝트 문서 찾기 → 고르기 창 → `_docGwChoose`(줄 클릭) → 같은 파서.
+            //   가짜는 백엔드 응답(doclist·body-html)과 로그인 게이트뿐.
+            LOG.push('', '── F. 그룹웨어에서 의뢰서 가져오기 ──');
+            gwMode = 'ok'; gwCalls.length = 0;
+            window._gwEnsureLogin = async function () { return gwLogin; };
+            window.tabData.devRequest = null;
+            await window._docImportPick(); await sleep(80);
+            var gov = document.getElementById('docgw-overlay');
+            ok('고르기 창이 열린다', !!gov && gov.style.display !== 'none');
+            var gp = window._docGwPending || {};
+            eq('개발 의뢰서 양식만 남긴다(다른 양식 1건은 빠짐)', (gp.docs || []).length, 1);
+            ok('창에 저장 파일로 가는 길', /저장한 파일\(\.html\)/.test((document.getElementById('docgw-body') || {}).innerHTML || ''));
+            window._docGwChoose(0); await sleep(120);
+            var RR = window.tabData.devRequest || {};
+            eq('그룹웨어 문서를 같은 파서로 — 문서번호', RR.docNo, 'T3T-0000-001');
+            eq('고른 문서 id 를 남긴다', RR.gwDocId, '777');
+            eq('칸도 읽힌다(발주형식)', (RR.map || {})['발주형식'], 'OEM');
+            ok('body-html 을 고른 문서 id 로 부른다', gwCalls.some(function (u) { return /body-html\?docId=777$/.test(u); }), gwCalls.join(' | '));
+            ok('그룹웨어 탭을 옮기는 /gw/approval/read 는 안 부른다', !gwCalls.some(function (u) { return /\/gw\/approval\/read/.test(u); }));
+            // 백엔드 재시작 전(404) — 정직하게 말하고 의뢰서는 그대로
+            gwMode = '404'; var t404 = toasts.length;
+            var got404 = await window.devRequestGwChoose({ id: 777, docNum: 'T3T-0000-001' });
+            ok('404 면 false', got404 === false);
+            ok('404 면 재시작 안내', toasts.slice(t404).some(function (t) { return /재시작/.test(t); }), toasts.slice(t404).join(' | '));
+            eq('404 여도 기존 의뢰서는 그대로', (window.tabData.devRequest || {}).docNo, 'T3T-0000-001');
+            // 로그인 못 하면 파일 고르기로
+            gwMode = 'ok'; gwLogin = { ok: false, message: '로그인 실패' };
+            var filePicked = 0, keepFp = window._docImportFilePick;
+            window._docImportFilePick = function () { filePicked++; };
+            try { await window._docImportPick(); } finally { window._docImportFilePick = keepFp; }
+            eq('로그인 실패면 파일 고르기로 넘어간다', filePicked, 1);
+            if (window._docGwClose) window._docGwClose();
             ok('그림이 없으면 images 비어 있음', !Object.keys(p.images || {}).length, JSON.stringify(p.images));
             ok('그림 자리 비움 안내 토스트', toasts.some(function (t) { return /그림 없는 자리 4곳/.test(t); }), toasts.slice(-2).join(' | '));
         } catch (e) {
@@ -320,7 +368,7 @@
             window.showToast = keep.toast; window._markNonGanttDirty = keep.dirty; window.projectMeta = keep.meta; window.tabData = keep.tab;
             window.fetch = keep.fetch; window.confirm = keep.confirm; HTMLAnchorElement.prototype.click = keep.click;
             if (keep.xw) XLSX.writeFile = keep.xw;
-            window._docState = keep.state; window.mcActiveUnit = keep.unit;
+            window._docState = keep.state; window.mcActiveUnit = keep.unit; window._gwEnsureLogin = keep.gwLogin;
             try { window._docRender(); } catch (e2) { /* 되돌린 상태로 */ }
         }
         LOG.push('', (FAIL ? '❌' : '✅') + ' ' + OK + '/' + (OK + FAIL) + ' 통과' + (FAIL ? '  (실패 ' + FAIL + '건)' : ''));
