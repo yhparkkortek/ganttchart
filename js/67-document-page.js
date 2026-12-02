@@ -1168,38 +1168,32 @@
     //    남는다(새로 만드는 행에만 적용 — 기존 행의 비고는 건드리지 않는다).
     // 🏭 [2026-12-02 사용자 요청 "라벨 표시 추가에 기본정보를 자동으로 가져와서 써달라고"] —
     //    새 라벨 행의 비고(_labelAutoNote)와 "라벨 도안" 위 표시 추가(_docLabelNoteQuickPick)가
-    //    **같은 후보 목록**을 쓴다 — 한쪽만 고치면 둘이 갈라진다.
+    //    **같은 후보 목록 하나**(`_LABEL_QUICK_DEFS`)를 쓴다 — 한쪽만 고치면 둘이 갈라진다.
+    var _LABEL_QUICK_DEFS = [
+        { key: 'MODEL', from: 'meta.모델풀네임', ko: '모델', en: 'Model', notePrefix: true },
+        { key: 'Power rating', from: 'spec:power', ko: '정격', en: 'Rating', notePrefix: true },
+        { key: '제조사', from: 'common:mfr', ko: '제조사', en: 'Manufacturer', notePrefix: true },
+        { key: '주소', from: 'common:addr', ko: '주소', en: 'Address', notePrefix: true },
+        // 제조지는 "Made in Vietnam" 처럼 그 자체로 완결된 문구라 접두어를 안 붙인다(실측 pptx).
+        { key: '제조지', from: 'pl:factory', ko: '제조지', en: 'Made in', notePrefix: false }
+    ];
     var _labelQuickFields = function (formId) {
         var d = _docData(formId), ctx = window._dgCollect ? window._dgCollect() : {};
         var get = function (key, from) {
             var own = d.fields && d.fields[key] != null ? String(d.fields[key]).trim() : '';
             return own || _autoOf(ctx, from).v;
         };
-        var defs = [
-            { key: 'MODEL', from: 'meta.모델풀네임', ko: '모델', en: 'Model' },
-            { key: 'Power rating', from: 'spec:power', ko: '정격', en: 'Rating' },
-            { key: '제조사', from: 'common:mfr', ko: '제조사', en: 'Manufacturer' },
-            { key: '주소', from: 'common:addr', ko: '주소', en: 'Address' },
-            { key: '제조지', from: 'pl:factory', ko: '제조지', en: 'Made in' }
-        ];
         var out = [];
-        defs.forEach(function (fd) {
+        _LABEL_QUICK_DEFS.forEach(function (fd) {
             var v = get(fd.key, fd.from);
-            if (v) out.push({ label: _t(fd.ko, fd.en), value: v });
+            if (v) out.push({ def: fd, label: _t(fd.ko, fd.en), value: v });
         });
         return out;
     };
     var _labelAutoNote = function (formId) {
-        var fs = {};
-        _labelQuickFields(formId).forEach(function (f) { fs[f.label] = f.value; });
-        var get2 = function (koLabel) { return fs[_t(koLabel, koLabel === '모델' ? 'Model' : koLabel === '정격' ? 'Rating' : koLabel === '제조사' ? 'Manufacturer' : koLabel === '주소' ? 'Address' : 'Made in')]; };
-        var parts = [];
-        var model = get2('모델'); if (model) parts.push(_t('모델: ', 'Model: ') + model);
-        var pw = get2('정격'); if (pw) parts.push(_t('정격: ', 'Rating: ') + pw);
-        var mfr = get2('제조사'); if (mfr) parts.push(_t('제조사: ', 'Manufacturer: ') + mfr);
-        var addr = get2('주소'); if (addr) parts.push(_t('주소: ', 'Address: ') + addr);
-        var org = get2('제조지'); if (org) parts.push(org);
-        return parts.join(' / ');
+        return _labelQuickFields(formId).map(function (f) {
+            return f.def.notePrefix ? (f.label + ': ' + f.value) : f.value;
+        }).join(' / ');
     };
     window._docLabelItemAdd = function (formId) {
         var d = _docData(formId);
@@ -2256,7 +2250,63 @@
     };
     window._docLabelNoteArm = function (code) { window._docLabelNotePlacing = code; _docLabelRefresh(); };
     window._docLabelNoteDisarm = function () { window._docLabelNotePlacing = null; _docLabelRefresh(); };
-    window._docLabelImgClick = async function (ev, code) {
+    // 🏭🏭 [2026-12-02 사용자 요청 "라벨 표시 추가에 기본정보를 자동으로 가져와서 써달라고"] —
+    //    도안엔 Model/Rating/Address/Manufacturer 같은 빈칸이 이미 찍혀 있는데, 그 자리에
+    //    표시를 찍을 때마다 값을 직접 타이핑해야 했다. 이제 찍은 자리에 바로 빠른 선택 메뉴를
+    //    띄워 앱이 이미 아는 값(모델·정격·제조사·주소·제조지) 중 하나를 고르면 그대로 들어간다
+    //    — 목록에 없는 내용은 "✏️ 직접 입력"으로 예전처럼 prompt() 를 쓴다.
+    var _docLabelNoteQuickPick = function (code, x, y, clientX, clientY) {
+        var formId = (window._docState && window._docState.formId) || 'label-spec';
+        var fields = _labelQuickFields(formId);
+        var place = function (text) {
+            text = String(text || '').trim();
+            if (!text) { _docLabelRefresh(); return; }
+            window._docLabelNotesCache[code] = window._docLabelNotesCache[code] || [];
+            window._docLabelNotesCache[code].push({ x: x, y: y, text: text });
+            _docLabelRefresh();
+            window._docLabelNotesSave(code);
+        };
+        var pop = document.getElementById('doc-label-note-quickpick');
+        if (!pop) {
+            pop = document.createElement('div');
+            pop.id = 'doc-label-note-quickpick';
+            pop.className = 'row-action-popup doc-noprint';
+            pop.style.minWidth = '220px';
+            pop.style.maxWidth = '340px';
+            pop.style.padding = '6px';
+            document.body.appendChild(pop);
+        }
+        var hov = ' onmouseover="this.style.background=\'#f1f3f5\';" onmouseout="this.style.background=\'transparent\';"';
+        pop.innerHTML = fields.map(function (f, i) {
+            return '<a href="#" data-qp="' + i + '"' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#333; text-decoration:none;">'
+                + '<b>' + _esc(f.label) + '</b><span style="color:#777; margin-left:6px;">' + _esc(f.value) + '</span></a>';
+        }).join('')
+        + (fields.length ? '<div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>' : '')
+        + '<a href="#" data-qp="custom"' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; color:#333; text-decoration:none;">' + _esc(_t('✏️ 직접 입력…', '✏️ Type custom text…')) + '</a>';
+        pop.onclick = function (ev2) {
+            ev2.preventDefault();
+            var a = ev2.target.closest('[data-qp]'); if (!a) return;
+            pop.style.display = 'none';
+            var k = a.getAttribute('data-qp');
+            if (k === 'custom') {
+                var text = prompt(_t('이 위치에 표시할 내용을 입력하세요(예: REV 정보는 영업 P/O 정보와 반드시 일치해야 함)',
+                                      'Enter the note text for this spot:'));
+                place(text);
+                return;
+            }
+            place(fields[+k] && fields[+k].value);
+        };
+        pop.style.display = 'block';
+        var left = Math.min(clientX, window.innerWidth - 260);
+        var top = Math.min(clientY, window.innerHeight - (pop.offsetHeight || 150));
+        pop.style.left = Math.max(0, left) + 'px';
+        pop.style.top = Math.max(0, top) + 'px';
+    };
+    document.addEventListener('click', function (ev) {
+        var pop = document.getElementById('doc-label-note-quickpick');
+        if (pop && pop.style.display === 'block' && !pop.contains(ev.target)) pop.style.display = 'none';
+    });
+    window._docLabelImgClick = function (ev, code) {
         if (window._docLabelNotePlacing !== code) {
             // 🔲 [2026-11-18 2차, 사용자 요청] "배경 클릭하면 해제" — 마커(표시·인증마크·박스·
             //    QR/바코드)는 이미지 **위에 겹친 별도 요소**라 마커를 누르면 이 핸들러가 아예
@@ -2269,13 +2319,7 @@
         var x = (ev.clientX - rect.left) / rect.width;
         var y = (ev.clientY - rect.top) / rect.height;
         window._docLabelNotePlacing = null;                 // 한 번 찍으면 바로 해제 — 연속으로 안 찍힌다
-        var text = prompt(_t('이 위치에 표시할 내용을 입력하세요(예: REV 정보는 영업 P/O 정보와 반드시 일치해야 함)',
-                              'Enter the note text for this spot:'));
-        if (text == null || !text.trim()) { _docLabelRefresh(); return; }
-        window._docLabelNotesCache[code] = window._docLabelNotesCache[code] || [];
-        window._docLabelNotesCache[code].push({ x: x, y: y, text: text.trim() });
-        _docLabelRefresh();
-        await window._docLabelNotesSave(code);
+        _docLabelNoteQuickPick(code, x, y, ev.clientX, ev.clientY);
     };
     window._docLabelNoteDel = async function (code, i) {
         var list = window._docLabelNotesCache[code] || [];
