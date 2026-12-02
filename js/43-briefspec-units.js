@@ -198,7 +198,9 @@
                 //    (시트 전환은 그리기 뒤에 저장 표시를 되돌려 놓는 길이 있다). 바꾼 게 없으면 아무 표시도 안 한다.
                 if (window._bsPowerFillRows) {
                     try {
-                        if (window._bsPowerFillRows(_td().briefSpec) > 0 && window._markNonGanttDirty) {
+                        var _nFill = window._bsPowerFillRows(_td().briefSpec)
+                            + (window._bsDefaultFillRows ? window._bsDefaultFillRows(_td().briefSpec) : 0);
+                        if (_nFill > 0 && window._markNonGanttDirty) {
                             window._markNonGanttDirty();
                             setTimeout(function () { if (window._markNonGanttDirty) window._markNonGanttDirty(); }, 0);
                         }
@@ -394,6 +396,38 @@
         // ⚡ [2026-12-01 사용자 요청] 'Power estimation (Max. W)' → 'Power rating(Max)' — 값은 전압·전류, 소비전력은 계산(`BS_POWER_CALC`)
         { g: 'Power rating(Max)', items: ['LCD Monitor', 'Light', 'Total', 'Touch'] }
     ];
+    // 📝 [2026-12-02 사용자 요청 "ESD 값·NOTE 란도 기본으로"] 줄마다 처음 채울 기본 값(데이터, 열쇠 = 줄 이름 TYPE2∥TYPE)
+    //    값 칸은 사용자가 준 문구 그대로, NOTE 는 그 시험의 국제 규격(ESD = IEC 61000-4-2).
+    //    ⚠️ 빈 칸만, 그리고 그 모델에 **한 번만** 채운다(`tabData.briefSpecDefaultFill[모델]`) —
+    //       사람이 지우면 다시 안 채운다(지운 것도 사람의 결정이다). 다른 값이 적혀 있으면 안 건드린다.
+    window.BS_DEFAULT_VALUES = window.BS_DEFAULT_VALUES || {
+        'ESD (Air)':     { modelA: 'No Effect Allowed ±20kV / Recoverable Effect Allowed ±27kV', note: 'IEC 61000-4-2 (Air discharge)' },
+        'ESD (Contact)': { modelA: 'No Effect Allowed ±8kV / Recoverable Effect Allowed ±10kV',  note: 'IEC 61000-4-2 (Contact discharge)' }
+    };
+    /** 행 배열에 기본 값을 채운다(populateTabData 앞). 반환: 채운 칸 수 */
+    window._bsDefaultFillRows = function (rows) {
+        if (!Array.isArray(rows)) return 0;
+        var D = window.BS_DEFAULT_VALUES || {}, n = 0;
+        var norm = function (x) { return String(x || '').replace(/\s+/g, '').toUpperCase(); };
+        var keys = {};
+        Object.keys(D).forEach(function (k) { keys[norm(k)] = k; });
+        var td = _td(), u = window.mcActiveUnit || '';
+        td.briefSpecDefaultFill = td.briefSpecDefaultFill || {};
+        var done = td.briefSpecDefaultFill[u] = td.briefSpecDefaultFill[u] || {};
+        rows.forEach(function (r) {
+            if (!r) return;
+            var k = keys[norm(String(r.sub || '').trim() || r.type)];
+            if (!k) return;
+            ['modelA', 'note'].forEach(function (f) {
+                var v = D[k][f], tag = k + '|' + f;
+                if (!v || done[tag]) return;
+                if (!String(r[f] == null ? '' : r[f]).trim()) { r[f] = v; n++; }
+                done[tag] = 1;   // 이미 값이 있던 칸도 '봤다' 로 적는다 — 나중에 사람이 비워도 다시 안 채운다
+            });
+        });
+        return n;
+    };
+
     /** 기본 배치를 [{type, sub}] 줄 목록으로 펼친다 — 묶음 이름과 첫 줄 이름이 같으면(Panel·Certification) 그 줄의 ITEM 은 빈다 */
     window._bsLayoutRows = function () {
         var out = [];
@@ -983,6 +1017,24 @@
             e.preventDefault(); e.stopPropagation();
             var tr = dot.closest('tr');
             if (tr && window._bsToggleFold) window._bsToggleFold(tr);
+        }, true);
+        // 💬 [2026-12-02 사용자 요청 "긴 글자는 말풍선"] 칸보다 긴 글(값·NOTE·이름)은 마우스를 올리면 전체 글
+        //    (title — 앱 공용 말풍선 #app-tip 이 그린다). 칸 안에 다 보이는 글엔 안 단다.
+        window._bsLongTips = function (only) {
+            var tb = document.getElementById('briefspec-body');
+            if (!tb) return;
+            var list = only ? [only] : tb.querySelectorAll('input[data-field]');
+            Array.prototype.forEach.call(list, function (inp) {
+                var v = String(inp.value || '');
+                var over = v && inp.scrollWidth > inp.clientWidth + 1;
+                if (over) { if (inp.title !== v) inp.title = v; }
+                else if (inp.hasAttribute('data-bs-tip') || inp.title === v) inp.removeAttribute('title');
+                if (over) inp.setAttribute('data-bs-tip', '1'); else inp.removeAttribute('data-bs-tip');
+            });
+        };
+        document.addEventListener('mouseover', function (e) {
+            var inp = e.target && e.target.closest && e.target.closest('#briefspec-body input[data-field]');
+            if (inp) window._bsLongTips(inp);   // 폭은 그때그때 다르다(창 크기·접기) — 올릴 때 잰다
         }, true);
         // TYPE·TYPE2 를 고치면 점도 따라간다
         document.addEventListener('input', function (e) {
