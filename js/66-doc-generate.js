@@ -206,6 +206,10 @@
                 프로젝트명:   String(pm.프로젝트명 || '').trim(),
                 고객사:       String(pm.고객사 || '').trim() || (window.getSummaryCustomer ? window.getSummaryCustomer() : ''),
                 모델명:       String(pm.모델명 || '').trim() || (window.getSummaryModel ? window.getSummaryModel() : ''),
+                // 🏷 [2026-12-02 사용자 요청 "고객 모델명·고객 모델내역도 Summary 에 있으니까 기본으로"]
+                //    고객모델명은 이미 unitCard 로 덮여 있었지만 고객모델내역은 ctx.meta 에 아예 없었다
+                //    (라벨사양서 등 어느 문서도 못 꺼내 썼다) — 같은 자리에 같은 방식으로 추가.
+                고객모델내역: String(pm.고객모델내역 || '').trim(),
                 인치:         String(pm.인치 || '').trim() || (window.getSummaryInch ? window.getSummaryInch() : ''),
                 KTKPN:        String(pm.KTKPN || '').trim(),
                 KTK모델명:     String(pm.KTK모델명 || '').trim(),
@@ -239,6 +243,7 @@
             if (unitCard.KTKPN)       ctx.meta.KTKPN = String(unitCard.KTKPN).trim();
             if (unitCard.KTK모델명)    ctx.meta.KTK모델명 = String(unitCard.KTK모델명).trim();
             if (unitCard.고객모델명)   { ctx.meta.고객모델명 = String(unitCard.고객모델명).trim(); ctx.meta.모델명 = ctx.meta.고객모델명; }
+            if (unitCard.고객모델내역) ctx.meta.고객모델내역 = String(unitCard.고객모델내역).trim();
             if (unitCard.프로젝트코드) ctx.meta.프로젝트코드 = String(unitCard.프로젝트코드).trim();
             if (unitCard.프로젝트명칭) ctx.meta.프로젝트명 = String(unitCard.프로젝트명칭).trim();
             ctx.meta.PN_모델명 = (unitCard.KTKPN && unitCard.KTK모델명)

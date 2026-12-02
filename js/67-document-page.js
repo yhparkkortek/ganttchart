@@ -300,7 +300,21 @@
                     fields: [
                         { key: 'BUYER', from: 'meta.고객사' },
                         { key: 'MODEL', from: 'meta.모델풀네임' },
+                        // 🏷 [2026-12-02 사용자 요청 "고객 모델명 고객 모델내역도 Summary 에 있으니까
+                        //    기본으로 가져와줘"] 지금까지도 Summary ▸ 프로젝트 모델에 있었지만 이
+                        //    서식 어디에도 안 뚫려 있었다 — 그대로 자동값으로 연결.
+                        { key: '고객 모델명', from: 'meta.고객모델명' },
+                        { key: '고객 모델내역', from: 'meta.고객모델내역' },
                         { key: '품목코드', from: 'meta.제품코드', hint: '예: 502293' },
+                        // 🔌 [2026-12-02 사용자 요청] "Model 명/power rating/address/manufacture/제조지
+                        //    정보는 기본적으로 사용하니까 자동으로 쓸수 있도록" — Power rating 은 Customer
+                        //    SPEC 에서, 나머지 셋(제조사·주소·제조지)은 프로젝트와 무관한 회사 공통
+                        //    정보라 **이 PC 에서 한 번 적으면** 그 뒤 모든 라벨사양서에 자동으로 채워진다
+                        //    (`from:'common:…'`, 실제 값을 지어내지 않는다 — 처음 한 번은 사람이 적는다).
+                        { key: 'Power rating', from: 'spec:power', hint: '예: DC 24V 2A' },
+                        { key: '제조사', from: 'common:mfr', hint: '예: KORTEK Inc.' },
+                        { key: '주소', from: 'common:addr', hint: '제조업체 주소' },
+                        { key: '제조지', from: 'common:origin', hint: '예: Made in Korea' },
                         // 📦 [2026-12-02 사용자 요청] "개발 단계도 표시해야 하니 셀 하나 추가 / PROTO·MP
                         //    라벨사양서 구분이 필요" — 헤더 회차 바(PROTO A·MP…)는 화면에만 보이고
                         //    표 안엔 안 찍혀 있었다. proto-req/Sample Report 와 같은 `round:stage`
@@ -670,6 +684,7 @@
         'meta.모델풀네임': 'Summary ▸ KTK PN_모델명', 'meta.고객사': 'Summary ▸ 고객사',
         'meta.프로젝트명': 'Summary ▸ 프로젝트명', 'meta.KTK모델명': 'Summary ▸ KTK 모델명',
         'meta.팀': 'Summary ▸ 팀',
+        'meta.고객모델명': 'Summary ▸ 프로젝트 모델 ▸ 고객 모델명', 'meta.고객모델내역': 'Summary ▸ 프로젝트 모델 ▸ 고객 모델내역',
         'overview.purpose': 'Summary ▸ 적용 목적', 'overview.volume': 'Summary ▸ 연간 수요량',
         'overview.mpDate': 'Summary ▸ 목표 양산 일정', 'overview.background': 'Summary ▸ 추진 배경',
         'today': '오늘 날짜'
@@ -682,6 +697,20 @@
         if (_SPEC_ALIAS[from]) return 'Customer SPEC';
         return _SRC_WHERE[String(from).split('.')[0]] || from;
     };
+
+    // 🏭 [2026-12-02] 라벨 공통 정보(제조사·주소·제조국…) — 이 PC 공용, 프로젝트와 무관.
+    //    `from:'common:<key>'` 칸이 읽고(위 _autoOf) `_docSetField` 가 적는다.
+    var LABEL_COMMON_KEY = 'gantt_label_common_info_v1';
+    var _labelCommonGet = function () {
+        try { return JSON.parse(localStorage.getItem(LABEL_COMMON_KEY) || '{}') || {}; } catch (e) { return {}; }
+    };
+    var _labelCommonSet = function (key, v) {
+        v = String(v == null ? '' : v).trim();
+        if (!v) return;
+        var o = _labelCommonGet(); o[key] = v;
+        try { localStorage.setItem(LABEL_COMMON_KEY, JSON.stringify(o)); } catch (e) { /* 꽉 찼으면 무시 */ }
+    };
+    window._docLabelCommonInfo = _labelCommonGet;   // 진단용
 
     // 📅 제작 기간 계산 규칙(데이터) — 어느 칸에서 어느 칸까지, 끝에서 며칠 당기나
     window.DOC_MAKE_PERIOD = window.DOC_MAKE_PERIOD || { startKey: '조립 예상일', endKey: '출고 요청일', minusDays: 3 };
@@ -742,6 +771,34 @@
             var revId0 = (window._docState && window._docState.formId) || '';
             var revNow0 = (revId0 && window._docActiveRevision) ? window._docActiveRevision(revId0) : null;
             return { v: String(revNow0 || 'R1'), src: _t('지금 보는 리비전', 'current revision') };
+        }
+        // 🔌 [2026-12-02 사용자 요청] 라벨 "Power rating" — Customer SPEC 의 'Input voltage' 줄
+        //    (전압·전류 값, 예 'DC 24V 2A = 48W / Molex…') 그대로. '총합(Total)' 이 아니라 이
+        //    낱줄인 이유: 실제 라벨엔 "Set Rating SPEC: DC 24V / 4A" 처럼 **정격**이 찍히지,
+        //    LCD+Light+Touch 를 더한 소비전력 합계는 찍히지 않는다(실측 모델명세서_라벨 원본).
+        if (from === 'spec:power') {
+            var pw = (function () {
+                var td = window.tabData || {}, unit = window.mcActiveUnit || '';
+                var active = (window.bsActiveUnit ? window.bsActiveUnit() : unit) === unit;
+                var rows = active ? (td.briefSpec || []) : ((td.briefSpecByUnit || {})[unit] || []);
+                var norm = function (s) { return String(s == null ? '' : s).toUpperCase().replace(/[\s._]/g, ''); };
+                var lab = function (r) { var s = String((r && r.sub) || '').trim(); return s || String((r && r.type) || '').trim(); };
+                for (var i = 0; i < rows.length; i++) { if (rows[i] && norm(lab(rows[i])) === norm('Input voltage')) return String(rows[i].modelA || '').trim(); }
+                return '';
+            })();
+            return { v: pw, src: pw ? _t('고객 사양 ▸ Input voltage', 'Customer SPEC ▸ Input voltage')
+                                    : _t('고객 사양에 Input voltage 값 없음', 'Customer SPEC ▸ Input voltage is empty') };
+        }
+        // 🏭 [2026-12-02 사용자 요청 "Manufacture/Address/제조지 정보는 기본적으로 사용하니까
+        //    자동으로 쓸수 있도록 정보 기록해줘"] 제조업체명·주소·제조국은 프로젝트가 아니라
+        //    **이 PC(라벨을 적는 사람) 공용** — 어느 라벨사양서든 한 번 적으면 그 값을 적어 두고
+        //    (`_docSetField` 가 common: 칸을 적을 때 같이 저장), 다음부터는(다른 프로젝트 포함)
+        //    모든 라벨사양서에 자동으로 채워진다. 실제 값은 모른다고 지어내지 않는다 — 첫 번째
+        //    사람이 한 번 적으면 그 뒤로 전부에 퍼진다.
+        if (from && from.indexOf('common:') === 0) {
+            var ck = from.slice(7), cv = (_labelCommonGet()[ck] || '');
+            return { v: cv, src: cv ? _t('공통 정보(이 PC, 지난번 입력)', 'Common info (this PC, last entered)')
+                                    : _t('공통 정보 — 한 번 적으면 다음 라벨사양서부터 자동', 'Fill once — reused on every label spec after')  };
         }
         // 🔌 [2026-11-24] 다른 파일이 붙이는 자동값 — `'<훅>:<칸>'` (js/76 PRODUCT SPEC 의 'ps:…').
         //    서식마다 출처가 수십 가지라 여기 늘어놓지 않고 그 서식 파일이 데이터(`PS_AUTO`)로 들고 있다.
@@ -1037,6 +1094,9 @@
         if (f && String(value) === String(_autoOf(ctx, f.from).v)) delete d.fields[key];
         else if (f && f.options && String(value) === '') delete d.fields[key];   // 🔽 드롭다운의 '자동'
         else d.fields[key] = value;
+        // 🏭 [2026-12-02] common: 칸은 이 PC 공용 저장소에도 남긴다 — 다음 라벨사양서(다른
+        //    프로젝트 포함)부터 자동으로 채워진다("한 번 적으면 자동" 의 '한 번' 이 여기).
+        if (f && f.from && f.from.indexOf('common:') === 0) _labelCommonSet(f.from.slice(7), value);
         d.savedAt = new Date().toISOString();
         _markDirty();
     };
@@ -1058,10 +1118,28 @@
     //   둘 다 모델마다 행 개수가 다르다(실측 3~5개 라벨 · 3~4개 인증 · 1~3개 정격) — 번호(자리)로
     //   두면 행을 지웠을 때 아래 줄 전부가 밀린다는 함정은 없다(해상도·checkAdd 와 달리 '같은
     //   항목을 다른 저장에서도 찾아야 하는' 자리가 아니라서 — 순서만 유지하면 그만이다).
+    // 📝 [2026-12-02 사용자 요청] "비고란에 자동으로 적어줘 당연 라벨에도 반영 될꺼니까" — 새
+    //    라벨 행을 만드는 순간, 위 표에 이미 있는 Model/Power rating/제조사/주소/제조지를
+    //    비고에 미리 적어 둔다. 한 번 적어 넣은 뒤로는 평범한 텍스트라 사람이 고치면 그대로
+    //    남는다(새로 만드는 행에만 적용 — 기존 행의 비고는 건드리지 않는다).
+    var _labelAutoNote = function (formId) {
+        var d = _docData(formId), ctx = window._dgCollect ? window._dgCollect() : {};
+        var get = function (key, from) {
+            var own = d.fields && d.fields[key] != null ? String(d.fields[key]).trim() : '';
+            return own || _autoOf(ctx, from).v;
+        };
+        var parts = [];
+        var model = get('MODEL', 'meta.모델풀네임'); if (model) parts.push(_t('모델: ', 'Model: ') + model);
+        var pw = get('Power rating', 'spec:power'); if (pw) parts.push(_t('정격: ', 'Rating: ') + pw);
+        var mfr = get('제조사', 'common:mfr'); if (mfr) parts.push(_t('제조사: ', 'Manufacturer: ') + mfr);
+        var addr = get('주소', 'common:addr'); if (addr) parts.push(_t('주소: ', 'Address: ') + addr);
+        var org = get('제조지', 'common:origin'); if (org) parts.push(org);
+        return parts.join(' / ');
+    };
     window._docLabelItemAdd = function (formId) {
         var d = _docData(formId);
         d.labelItems = d.labelItems || [];
-        d.labelItems.push({ size: '', code: '', position: '', note: '' });
+        d.labelItems.push({ size: '', code: '', position: '', note: _labelAutoNote(formId) });
         _markDirty(); window._docRender();
     };
     // 🧩 [2026-12-01] 라벨 행 ↑↓＋− (NO 칸 팝업) — 찾기 결과는 자리(행 번호)로 저장돼 있어 순서가 바뀌면 비운다
@@ -1084,7 +1162,7 @@
                 up: i > 0 ? function () { return swap(i - 1); } : null,
                 down: i < list.length - 1 ? function () { return swap(i + 1); } : null,
                 add: function () {
-                    list.splice(i + 1, 0, { size: '', code: '', position: '', note: '' });
+                    list.splice(i + 1, 0, { size: '', code: '', position: '', note: _labelAutoNote(formId) });
                     _labelFindClear(formId); _markDirty(); window._docRender(); return key(i + 1);
                 },
                 del: function () { window._docLabelItemDel(formId, i); return null; }
