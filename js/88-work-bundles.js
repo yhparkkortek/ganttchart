@@ -59,14 +59,14 @@
         var st = document.createElement('style'); st.id = 'wb-cell-style';
         st.textContent =
             '.wb-cell{float:right;display:inline-flex;align-items:center;margin-left:6px;max-width:100%;}' +
-            '.wb-tag{display:inline-block;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;font-size:10.5px;line-height:16px;padding:0 7px;border-radius:8px;background:#f3f0ff;color:#5f3dc4;border:1px solid #d0bfff;cursor:pointer;font-weight:normal;}' +
-            '.wb-tag-more{font-size:10.5px;color:#7048e8;margin-left:2px;}' +
+            '.wb-tag{display:inline-block;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;font-size:10.5px;line-height:16px;padding:0 7px;border-radius:8px;background:var(--ui-head-tint, #f3f0ff);color:var(--ui-accent, #5f3dc4);border:1px solid var(--ui-cell-line, #d0bfff);cursor:pointer;font-weight:normal;}' +
+            '.wb-tag-more{font-size:10.5px;color:var(--ui-accent, #7048e8);margin-left:2px;}' +
             // 든 줄: 이름표 뒤에 붙은 작은 ▾(넣기·빼기) — 늘 보인다. 안 든 줄: '카드 ▾' 점선 칩 — 줄에 마우스를 올렸을 때만
             '.wb-cell .wb-tag.wb-joined{border-radius:8px 0 0 8px;}' +
-            '.wb-pick-btn.wb-has{opacity:1;border:1px solid #d0bfff;border-left:0;border-radius:0 8px 8px 0;background:#f3f0ff;padding:0 4px;}' +
-            '.wb-pick-btn{display:inline-block;font-size:10.5px;line-height:16px;padding:0 6px;border-radius:8px;border:1px dashed #b197fc;color:#7048e8;background:#fff;cursor:pointer;white-space:nowrap;font-weight:normal;opacity:0;transition:opacity .12s;}' +
+            '.wb-pick-btn.wb-has{opacity:1;border:1px solid var(--ui-cell-line, #d0bfff);border-left:0;border-radius:0 8px 8px 0;background:var(--ui-head-tint, #f3f0ff);padding:0 4px;}' +
+            '.wb-pick-btn{display:inline-block;font-size:10.5px;line-height:16px;padding:0 6px;border-radius:8px;border:1px dashed var(--ui-accent, #b197fc);color:var(--ui-accent, #7048e8);background:#fff;cursor:pointer;white-space:nowrap;font-weight:normal;opacity:0;transition:opacity .12s;}' +
             'tr:hover .wb-pick-btn,.wb-pick-btn:focus-visible{opacity:1;}' +
-            '.wb-ops-btn.on{background:#f3f0ff !important;border-color:#d0bfff !important;color:#5f3dc4 !important;}' +
+            '.wb-ops-btn.on{background:var(--ui-head-tint, #f3f0ff) !important;border-color:var(--ui-cell-line, #d0bfff) !important;color:var(--ui-accent, #5f3dc4) !important;}' +
             '@media print{.wb-cell,.wb-ops-btn{display:none !important;}}' +
             // 안 든 줄의 '카드 ▾' 은 자리를 차지하지 않는다(안 보이는 단추가 📧 를 다음 줄로 밀었다) — 칸 오른쪽 위에 겹쳐 뜬다
             '.wb-cell.wb-empty{width:0;height:0;margin:0;position:relative;overflow:visible;}' +
@@ -371,13 +371,13 @@
             var st = stOf(b), c = ST_COL[st] || ST_COL['진행'], on = !_board && b.id === _sel, m = bundleMeta(b);
             var days = b.statusAt && (st === '막힘' || st === '대기') ? Math.max(0, daysBetween(ymdOf(Date.parse(b.statusAt)), todayYmd())) : 0;
             return '<div data-wb-tile="' + esc(b.id) + '" onclick="window._wbSelect(\'' + esc(b.id) + '\')" title="' + esc((b.title || '') + (b.ask ? '\n' + b.ask : '')) + '" style="' + tile +
-                    ' border-left:4px solid ' + c[1] + '; background:' + (on ? '#f3f0ff' : '#fff') + ';' + (on ? ' box-shadow:0 0 0 2px #b197fc;' : '') + '">' +
-                '<div style="display:flex; gap:4px; align-items:center;"><b style="flex:1; min-width:0; font-size:12px; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
+                    ' border-left:4px solid ' + c[1] + '; background:' + (on ? 'var(--ui-head-tint, #f3f0ff)' : '#fff') + ';' + (on ? ' border-color:var(--ui-accent, #b197fc); box-shadow:0 0 0 2px var(--ui-accent, #b197fc);' : '') + '">' +
+                '<div style="display:flex; gap:4px; align-items:center;"><b style="flex:1; min-width:0; font-size:12px; color:var(--ui-accent, #2c5f8a); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
                     '<span style="font-size:10px; font-weight:bold; color:' + c[1] + '; background:' + c[0] + '; border-radius:7px; padding:0 5px; white-space:nowrap;">' + esc(stName(st)) + (days >= 1 ? ' ' + esc(T(days + '일', days + 'd')) : '') + '</span></div>' +
                 '<div style="font-size:11px; color:' + (b.ask ? '#555' : '#bbb') + '; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.ask || T('쟁점·요청 없음', 'no issue noted')) + '</div>' +
                 '<div style="font-size:10.5px; color:#888;">' + esc([b.stage, m.n != null ? T('업무 ' + m.n + '건', m.n + ' tasks') : '', m.nNew ? T('새 ' + m.nNew, '+' + m.nNew + ' new') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ')) + '</div></div>';
         }).join('');
-        if (!_who) h += '<div onclick="window._wbNew()" title="' + esc(T('새 카드', 'New card')) + '" style="' + tile + ' flex-basis:96px; align-items:center; justify-content:center; border-style:dashed; color:var(--ui-accent, #00707d); font-weight:bold;">＋ ' + esc(T('새 카드', 'New')) + '</div>';
+        if (!_who) h += '<div onclick="window._wbNew()" title="' + esc(T('새 카드', 'New card')) + '" style="' + tile + ' flex-basis:96px; align-items:center; justify-content:center; border-style:dashed; border-color:var(--ui-accent, #00707d); color:var(--ui-accent, #00707d); font-weight:bold;">＋ ' + esc(T('새 카드', 'New')) + '</div>';
         else if (!bs.length) h = '<div style="color:#999; font-size:12px; padding:8px;">' + esc(T('이 사람은 아직 카드가 없습니다', 'No cards yet')) + '</div>';
         return h;
     }
@@ -414,14 +414,14 @@
         var rows = bs.map(function (b) {
             var m = bundleMeta(b), on = !_board && b.id === _sel;
             var meta = [b.stage, stName(stOf(b)), m.n != null ? T(m.n + '건', m.n + ' tasks') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ');
-            return '<div data-wb-sel="' + esc(b.id) + '" data-wb-title="' + esc(String(b.title || '').toLowerCase()) + '" style="' + item + (on ? ' background:var(--modal-hdr-bg, #e0f5f7);' : '') + '" onmouseover="if(!this.dataset.on)this.style.background=\'#f3f0ff\'" onmouseout="if(!this.dataset.on)this.style.background=\'\'"' + (on ? ' data-on="1"' : '') + '>' +
-                '<div style="flex:1; min-width:0;"><div style="font-weight:bold; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</div>' +
+            return '<div data-wb-sel="' + esc(b.id) + '" data-wb-title="' + esc(String(b.title || '').toLowerCase()) + '" style="' + item + (on ? ' background:var(--modal-hdr-bg, #e0f5f7);' : '') + '" onmouseover="if(!this.dataset.on)this.style.background=\'var(--ui-head-tint, #f3f0ff)\'" onmouseout="if(!this.dataset.on)this.style.background=\'\'"' + (on ? ' data-on="1"' : '') + '>' +
+                '<div style="flex:1; min-width:0;"><div style="font-weight:bold; color:var(--ui-accent, #2c5f8a); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</div>' +
                 '<div style="font-size:11px; color:#888;">' + esc(meta) + (m.nNew ? ' · <span style="color:#e03131; font-weight:bold;">' + esc(T('새 ' + m.nNew, m.nNew + ' new')) + '</span>' : '') + '</div></div></div>';
         }).join('');
         pop.innerHTML = (whoSelHtml() ? '<div style="padding:2px 4px 6px;">' + whoSelHtml() + '</div>' : '') +
             (bs.length > 6 ? '<input id="wb-list-q" placeholder="' + esc(T('카드 찾기', 'Find a card')) + '" oninput="window._wbListFilter(this.value)" style="' + inpSt() + ' margin:0 4px 6px; width:calc(100% - 8px); box-sizing:border-box;">' : '') +
             '<div id="wb-list-items" style="overflow-y:auto; min-height:0;">' + (rows || '<div style="color:#999; padding:10px; text-align:center;">' + esc(T('아직 카드가 없습니다', 'No cards yet')) + '</div>') + '</div>' +
-            (_who ? '' : '<div data-wb-sel="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('새 카드', 'New card')) + '</div>');
+            (_who ? '' : '<div data-wb-sel="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'var(--ui-head-tint, #f3f0ff)\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('새 카드', 'New card')) + '</div>');
         pop.onclick = function (e) {
             var el = e.target.closest('[data-wb-sel]'); if (!el) return;
             var v = el.getAttribute('data-wb-sel');
@@ -557,9 +557,9 @@
                 '<span style="flex:0 0 auto; color:#888; font-size:11px;">' + esc(l.t.p) + '</span></div>';
         }).join('');
         window._wbLinkCand = links;
-        return '<div style="margin:0 0 8px; padding:8px 10px; border:1px solid #d0bfff; background:#f8f6ff; border-radius:6px;">' +
+        return '<div style="margin:0 0 8px; padding:8px 10px; border:1px solid var(--ui-cell-line, #d0bfff); background:var(--ui-zebra, #f8f6ff); border-radius:6px;">' +
             '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">' +
-              '<b style="font-size:12px; color:#5f3dc4;">🔗 ' + esc(T('이어진 업무 — ', 'Linked — ')) + esc(seed.n) + '</b>' +
+              '<b style="font-size:12px; color:var(--ui-accent, #5f3dc4);">🔗 ' + esc(T('이어진 업무 — ', 'Linked — ')) + esc(seed.n) + '</b>' +
               '<span style="font-size:11px; color:#888;">' + esc(T('같은 메일 스레드(같은/이어진 제목)·자재 코드·JIRA 번호만(글자 유사도 % 안 씀)', 'Exact thread / code / JIRA only')) + '</span>' +
               '<span style="flex:1;"></span>' +
               (links.length && links.length <= P.thread.autoMax ? '<button onclick="window._wbAddLinked(-1)" style="' + btnSt('accent') + '">' + esc(T('모두 묶기 ' + links.length + '건', 'Add all ' + links.length)) + '</button>' : '') +
@@ -776,7 +776,7 @@
                 '<div style="flex:0 0 82px; white-space:nowrap;">' +
                   '<div onclick="window._wbStoryGo(\'' + esc(w.key) + '\')" title="' + esc(T('흐름 보기에서 이 주로', 'Open this week in Flow')) + '" style="cursor:pointer; font-weight:bold; font-size:12px; color:var(--ui-accent, #00707d);">' + esc(mmdd(w.key) + '~' + mmdd(w.to)) + '</div>' +
                   '<div style="font-size:10.5px; color:#888;">' + esc(T(w.n + '건', w.n + '')) + (w.blocked ? ' · <span style="color:#e8590c;">' + esc(T('막힘 ', 'blk ') + w.blocked) + '</span>' : '') + '</div>' +
-                  (w.shift.indexOf('→') > 0 ? '<div style="margin-top:2px;"><span style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' background:#f3f0ff; color:#5f3dc4; border:1px solid #d0bfff;">' + esc(w.shift) + '</span></div>' : '') +
+                  (w.shift.indexOf('→') > 0 ? '<div style="margin-top:2px;"><span style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' background:var(--ui-head-tint, #f3f0ff); color:var(--ui-accent, #5f3dc4); border:1px solid var(--ui-cell-line, #d0bfff);">' + esc(w.shift) + '</span></div>' : '') +
                 '</div>' +
                 '<div style="flex:1 1 auto; min-width:0;">' + w.picks.map(storyLine).join('') +
                   (w.more ? '<div onclick="window._wbStoryGo(\'' + esc(w.key) + '\')" style="cursor:pointer; font-size:11px; color:#888;">' + esc(T('+ ' + w.more + '건 더 — 흐름에서 보기', '+ ' + w.more + ' more — in Flow')) + '</div>' : '') +
@@ -1233,13 +1233,13 @@
         pop.innerHTML = '<div style="padding:4px 10px 6px; color:#888; font-size:11px; border-bottom:1px solid #eee; margin-bottom:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(pn.p + ' · ' + pn.n) + '">🎯 ' + esc(pn.n) + '</div>' +
             (_doc.bundles || []).map(function (b, i) {
                 var on = tags.indexOf(b) >= 0;
-                return '<div data-wb-i="' + i + '" style="' + item + '" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">' +
-                    '<span style="width:14px; color:#5f3dc4; font-weight:bold;">' + (on ? '✓' : '') + '</span>' +
+                return '<div data-wb-i="' + i + '" style="' + item + '" onmouseover="this.style.background=\'var(--ui-head-tint, #f3f0ff)\'" onmouseout="this.style.background=\'\'">' +
+                    '<span style="width:14px; color:var(--ui-accent, #5f3dc4); font-weight:bold;">' + (on ? '✓' : '') + '</span>' +
                     '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</span>' +
                     (b.stage ? '<span style="color:#888; font-size:11px;">' + esc(b.stage) + '</span>' : '') +
                     (on ? '<span data-wb-open="' + esc(b.id) + '" title="' + esc(T('이 카드 열기', 'Open this card')) + '" style="color:var(--ui-accent, #00707d); font-size:11px; padding:0 2px;">' + esc(T('열기', 'Open')) + '</span>' : '') + '</div>';
             }).join('') +
-            '<div data-wb-i="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('이 업무로 새 카드', 'New card from this task')) + '</div>';
+            '<div data-wb-i="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'var(--ui-head-tint, #f3f0ff)\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('이 업무로 새 카드', 'New card from this task')) + '</div>';
         pop.onclick = function (e) {
             var op = e.target.closest('[data-wb-open]'); if (op) { closePick(); window.wbOpenBundle(op.getAttribute('data-wb-open')); return; }
             var el = e.target.closest('[data-wb-i]'); if (!el) return;
@@ -1312,7 +1312,7 @@
         pop.style.cssText = 'position:fixed; z-index:99990; background:#fff; border:1px solid #ced4da; border-radius:8px; padding:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); width:320px; max-height:70vh; overflow-y:auto; font-size:12.5px;';
         var item = 'display:flex; gap:6px; align-items:center; padding:7px 10px; border-radius:6px; cursor:pointer;';
         pop.innerHTML =
-            '<div style="padding:2px 4px 8px; font-weight:bold; color:#5f3dc4;">🎯 ' + esc(T('지금 보이는 업무 ' + refs.length + '건을 카드로', refs.length + ' tasks → issue card')) + '</div>' +
+            '<div style="padding:2px 4px 8px; font-weight:bold; color:var(--ui-accent, #5f3dc4);">🎯 ' + esc(T('지금 보이는 업무 ' + refs.length + '건을 카드로', refs.length + ' tasks → issue card')) + '</div>' +
             '<div style="padding:0 4px 8px; color:#888; font-size:11px;">' + esc(T('프로젝트 ' + nProj + '곳', nProj + ' project(s)') + (nBlocked ? T(' · 막힌 일 ' + nBlocked + '건', ' · ' + nBlocked + ' blocked') : '') +
                 (cut ? T(' · 한 번에 ' + P.bulk.max + '건까지만 담았습니다', ' · capped at ' + P.bulk.max) : '')) + '</div>' +
             '<div style="display:flex; gap:4px; padding:0 0 8px; border-bottom:1px solid #eee;">' +
@@ -1321,7 +1321,7 @@
             ((_doc.bundles || []).length ? '<div style="padding:8px 4px 2px; color:#888; font-size:11px;">' + esc(T('또는 기존 카드에 넣기', 'Or add to an existing card')) + '</div>' : '') +
             (_doc.bundles || []).map(function (b, i) {
                 var m = bulkNewCount(refs, b);
-                return '<div data-wb-bulk-i="' + i + '" style="' + item + (m ? '' : ' opacity:.55;') + '" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">' +
+                return '<div data-wb-bulk-i="' + i + '" style="' + item + (m ? '' : ' opacity:.55;') + '" onmouseover="this.style.background=\'var(--ui-head-tint, #f3f0ff)\'" onmouseout="this.style.background=\'\'">' +
                     '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</span>' +
                     '<span style="color:#888; font-size:11px; white-space:nowrap;">' + esc(m ? T('새로 ' + m + '건', '+' + m) : T('모두 들어 있음', 'all in')) + '</span></div>';
             }).join('');
@@ -1576,8 +1576,8 @@
         if (s.last) meta.push('<span' + (stale ? ' style="color:#e8590c; font-weight:bold;" title="' + esc(T('업무가 마지막으로 움직인 지 ' + s.staleDays + '일', 'No task activity for ' + s.staleDays + ' days')) + '"' : '') + '>' + esc((stale ? '⏳ ' + T(s.staleDays + '일 정체', s.staleDays + 'd idle') : T('최근 ', 'last ') + ymdOf(s.last).slice(5))) + '</span>');
         var due = dueHtml(s); if (due) meta.push(due);
         return '<div data-wb-card="' + esc(b.id) + '" onclick="window._wbBoardOpen(\'' + esc(b.id) + '\', \'' + esc(s.ownerKey || '') + '\')" title="' + esc(T('눌러서 이 카드 열기', 'Open this card')) + '" style="cursor:pointer; background:#fff; border:1px solid var(--ui-cell-line, #dde3ea); border-left:3px solid ' + (ST_COL[st] || ST_COL['진행'])[1] + '; border-radius:6px; padding:7px 8px; margin-bottom:6px;' + (st === '완료' ? ' opacity:.75;' : '') + '">' +
-            '<div style="display:flex; gap:4px; align-items:flex-start;"><b style="flex:1; min-width:0; font-size:12.5px; color:#2c5f8a; word-break:break-all;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
-              (_boardTeam && s.ownerName ? '<span title="' + esc(T('이 카드를 만든 사람', 'Owner')) + '" style="font-size:10.5px; color:#5f3dc4; background:#f3f0ff; border-radius:8px; padding:0 6px; white-space:nowrap; flex:0 0 auto;">' + esc(s.ownerName) + '</span>' : '') +
+            '<div style="display:flex; gap:4px; align-items:flex-start;"><b style="flex:1; min-width:0; font-size:12.5px; color:var(--ui-accent, #2c5f8a); word-break:break-all;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
+              (_boardTeam && s.ownerName ? '<span title="' + esc(T('이 카드를 만든 사람', 'Owner')) + '" style="font-size:10.5px; color:var(--ui-accent, #5f3dc4); background:var(--ui-head-tint, #f3f0ff); border-radius:8px; padding:0 6px; white-space:nowrap; flex:0 0 auto;">' + esc(s.ownerName) + '</span>' : '') +
               (byStatus ? '' : stChipHtml(st)) + '</div>' +
             (b.ask ? '<div title="' + esc(b.ask) + '" style="margin-top:4px; font-size:11.5px; color:#333; background:#fff8e6; border-left:3px solid #f0a020; padding:2px 6px; border-radius:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + esc(b.ask) + '</div>' : '') +
             '<div style="font-size:11px; color:#888; margin-top:4px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' + meta.join('') + '</div>' +
