@@ -1,0 +1,664 @@
+/* 📝 개발발의서 · 설계입력기준서 — Document 서식 2개 (2026-12-02 사용자 요청)
+ *
+ *  "개발의뢰서가 접수되면 작성하는 문서" — 영업이 그룹웨어로 올린 **개발의뢰서**(결재 문서)를 받으면 PM 이
+ *  모델(UPPER·LOWER·TOPPER …)마다 **개발발의서(.xlsx)** 와 **설계입력기준서(.docx)** 를 쓴다
+ *  (연구개발과제 발의서 결재에 둘을 첨부한다 — gw_bridge `approval_dev_plan` 이 그 엑셀을 읽는다).
+ *
+ *  · 화면은 js/67 Document 페이지 엔진 그대로(서식 데이터 `DOC_FORMS` 에 둘을 더한다) — 모델(제품구분자)마다 문서가 따로다.
+ *  · 값: Summary(프로젝트·일정·멤버·개요) · Customer SPEC · 주요자재 · 주소록(직급·부서) · **개발의뢰서**.
+ *    개발의뢰서는 [📂 불러오기]로 그룹웨어에서 저장한 의뢰서(.html)를 읽어 **프로젝트에 한 번**(`tabData.devRequest`)
+ *    — 세 모델·두 문서가 같이 쓴다(예상판매가처럼 모델별로 적힌 값은 지금 모델 몫만 고른다, `DEV_REQ_UNIT_ALIAS`).
+ *  · 💾 원본저장 = 실제 양식 그대로(백엔드 `/doc/xlsx-fill` · `/doc/docx-fill`, 양식은 `tools/build-dev-docs-templates.py`).
+ *    어느 칸에 무엇을 쓰는지는 아래 데이터(`DEV_DOC_XLSX`·`DI_DOCX`) 한 곳 — 📊 엑셀 저장(기본 DATA)은 js/67 이 그대로.
+ *  · AI 0회.
+ */
+(function () {
+    'use strict';
+    var BACKEND = window.BACKEND_URL || 'http://127.0.0.1:5000';
+    var _t = window._t || function (ko) { return ko; };
+    var _toast = function (m, k) { if (window.showToast) window.showToast(m, k || 'info'); };
+    var _norm = function (s) { return String(s == null ? '' : s).replace(/[\s* ]+/g, '').toLowerCase(); };
+    var _str = function (v) { return String(v == null ? '' : v).trim(); };
+    var _pad = function (n) { return (n < 10 ? '0' : '') + n; };
+
+    // ── 데이터 ─────────────────────────────────────────────────────────────────────
+    // 모델 이름 ↔ 의뢰서에 적힌 줄임말(예상판매가 'UPR $269 / LWR $324 / TPR $343' 에서 지금 모델 몫만 고른다)
+    window.DEV_REQ_UNIT_ALIAS = window.DEV_REQ_UNIT_ALIAS || {
+        UPR: ['UPR', 'UPPER', 'TVD', 'UP'],
+        LWR: ['LWR', 'LOWER', 'MVD', 'MAIN', 'LOW'],
+        TPR: ['TPR', 'TOPPER', 'TOP']
+    };
+    // 특징 및 요구사항 · 2.1.2 Electrical Spec 글머리 — Customer SPEC 줄 이름(앞쪽이 먼저)
+    window.DEV_FEATURE_LINES = window.DEV_FEATURE_LINES || [
+        { label: 'Input Signal', spec: ['Video input', 'Input Signal'] },
+        { label: 'Panel', spec: ['Panel'], req: ['모델명'] },
+        { label: 'Resolution', spec: ['Number of Pixel', 'Native Resolution', 'Resolution'], req: ['해상도'] },
+        { label: 'Viewing Angle', spec: ['Viewing Angle (typ.)', 'Viewing Angle'] },
+        { label: 'White Luminance', spec: ['Brightness(Centre. Min)', 'Brightness', 'Luminance'], req: ['밝기기타사양'] },
+        { label: 'Color Temperature', spec: ['Color Temperature(K)', 'Color Temp'] },
+        { label: 'Color Coordinate', spec: ['Color coordinate(x/y)'] },
+        { label: 'Contrast Ratio', spec: ['Contrast Ratio'] },
+        { label: 'Color Gamut', spec: ['Color Gamut'], req: ['색좌표기타사양'] }
+    ];   // req = Customer SPEC 에 없을 때 개발의뢰서 칸(js 열쇠 — 공백·* 뺀 소문자)
+    // 1.2 규격 인증 — 양식 기본 줄(공통 규격 이름 — 프로젝트마다 고친다)
+    window.DI_COMPLIANCE_DEFAULTS = window.DI_COMPLIANCE_DEFAULTS || [
+        ['CB safety', 'CB IEC62368-1 (with EN62368-1 Latest)'],
+        ['CE EMC / FCC', 'EN55032/24/35'],
+        ['RoHS', 'Directive/2015/863/EU'],
+        ['cUL(US)', 'UL/CSA 62368-1']
+    ];
+
+    // ── 개발의뢰서(그룹웨어 저장 .html) 읽기 — 라벨 칸·값 칸 짝 ──────────────────────
+    //   ⚠️ 체크 칸은 고른 것만(`data-select-option="true"`) · 글 칸은 data-value · 머리글만 있는 줄(패널 '모델명/SUFFIX 명')은
+    //      다음 줄의 남는 값 칸에 차례로 붙인다 · 세로로 합친 라벨(rowspan, '패널 종류'·'밝기')은 묶음 이름 · '기타 사양' 은 앞 라벨 꼬리.
+    var _cellValue = function (td) {
+        var spans = td.querySelectorAll('[data-type]');
+        if (!spans.length) return _str(td.textContent);
+        var out = [];
+        [].forEach.call(spans, function (sp) {
+            var ty = sp.getAttribute('data-type');
+            if (ty === 'checkbox' || ty === 'radio') {
+                if (sp.getAttribute('data-select-option') === 'true') out.push(_str(sp.getAttribute('data-label') || sp.textContent));
+            } else if (ty === 'textarea') {
+                // 여러 줄 칸 — data-value 엔 줄바꿈이 없다(실측) → 화면 글에서 <br>·문단을 줄로
+                var tmp = sp.cloneNode(true);
+                [].forEach.call(tmp.querySelectorAll('br'), function (b) { b.replaceWith('\n'); });
+                [].forEach.call(tmp.querySelectorAll('p,div'), function (b) { b.append('\n'); });
+                var tv = _str(tmp.textContent).replace(/\n{2,}/g, '\n');
+                if (!tv) tv = _str(sp.getAttribute('data-value'));
+                if (tv) out.push(tv);
+            } else {
+                var v = sp.getAttribute('data-value');
+                v = _str(v == null ? sp.textContent : v);
+                if (v) out.push(v);
+            }
+        });
+        return out.join(' / ');
+    };
+    var _isLabel = function (td) { return /\b(subjectColumn|heiSu120)\b/.test(td.className || ''); };
+    var _isValue = function (td) { return /\b(detailColumn|hei120)\b/.test(td.className || ''); };
+    window.devRequestParseHtml = function (html) {
+        var doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+        var pairs = [], queue = [], seen = {};
+        var push = function (label, value) {
+            var k = _norm(label).replace(/[*]/g, '');
+            if (!k) return;
+            seen[k] = (seen[k] || 0) + 1;
+            pairs.push({ label: _str(label).replace(/\*/g, ''), key: seen[k] > 1 ? k + '#' + seen[k] : k, value: value });
+        };
+        var lastMain = '';
+        [].forEach.call(doc.querySelectorAll('tr'), function (tr) {
+            if (tr.querySelector('tr')) return;          // 바깥 표 줄은 건너뛴다(안쪽 줄에서 본다)
+            var pending = null;
+            [].forEach.call(tr.children, function (td) {
+                if (td.tagName !== 'TD') return;
+                var txt = _str(td.textContent).replace(/\s+/g, ' ');
+                if (_isLabel(td)) {
+                    if (pending && !pending.group) queue.push(pending.label);
+                    var group = (+td.getAttribute('rowspan') || 1) > 1 && !/특징/.test(txt) ? true : false;
+                    var lab = txt.replace(/\*/g, '').trim();
+                    if (/^기타\s*사양$/.test(lab) && lastMain) lab = lastMain + ' 기타 사양';
+                    pending = { label: lab, group: group };
+                } else if (_isValue(td)) {
+                    var v = _cellValue(td);
+                    if (pending) {
+                        push(pending.label, v);
+                        if (!/기타 사양$/.test(pending.label)) lastMain = pending.label;
+                        pending = null;
+                    } else if (queue.length) {
+                        push(queue.shift(), v);
+                    }
+                }
+            });
+            if (pending && !pending.group) queue.push(pending.label);
+        });
+        var map = {};
+        pairs.forEach(function (p) { if (!(p.key in map)) map[p.key] = p.value; });
+        return { pairs: pairs, map: map, docNo: map['문서번호'] || '', title: map['제목'] || '' };
+    };
+    var _req = function () { return (window.tabData && window.tabData.devRequest) || null; };
+    var _reqGet = function (names) {
+        var r = _req();
+        if (!r || !r.map) return '';
+        for (var i = 0; i < names.length; i++) {
+            var v = r.map[_norm(names[i])];
+            if (v != null && _str(v)) return _str(v);
+        }
+        return '';
+    };
+    var _reqSrc = function (label) {
+        var r = _req();
+        return r ? _t('개발의뢰서 ▸ ', 'Dev request ▸ ') + label + (r.docNo ? ' (' + r.docNo + ')' : '')
+                 : _t('개발의뢰서를 [📂 불러오기]로 읽으면 자동', 'Import the dev request (.html)');
+    };
+    // 지금 모델의 줄임말(UPR/LWR/TPR) — 제품구분자 → 프로젝트명 끝 낱말 순서로
+    var _unitWord = function (ctx) {
+        var cands = [window.mcActiveUnit || '', _str((ctx.meta || {}).프로젝트명).split(/[>\/\s]+/).pop()];
+        var A = window.DEV_REQ_UNIT_ALIAS || {};
+        for (var i = 0; i < cands.length; i++) {
+            var c = _str(cands[i]).toUpperCase();
+            if (!c) continue;
+            for (var k in A) { if (A[k].indexOf(c) >= 0) return k; }
+        }
+        return '';
+    };
+    // 'UPR $269 / LWR $324 / TPR $343' → 지금 모델 몫. 모델을 모르거나 나눠 적지 않았으면 통째로.
+    var _pickUnitPart = function (ctx, text) {
+        var t = _str(text), u = _unitWord(ctx);
+        if (!t || !u) return t;
+        var A = (window.DEV_REQ_UNIT_ALIAS || {})[u] || [u];
+        var parts = t.split(/\s*[\/,]\s*/);
+        if (parts.length < 2) return t;
+        for (var i = 0; i < parts.length; i++) {
+            var m = parts[i].match(/^([A-Za-z]+)\s*[:=]?\s*(.+)$/);
+            if (m && A.indexOf(m[1].toUpperCase()) >= 0) return _str(m[2]);
+        }
+        return t;
+    };
+
+    // ── 자동값 훅 `dp:<무엇>` (js/67 `DOC_AUTO_HOOKS`) ─────────────────────────────────
+    var _specRow = function (ctx, names) {
+        var want = names.map(_norm);
+        var row = (ctx.spec || []).filter(function (r) { return want.indexOf(_norm(r.label)) >= 0 && _str(r.value); })[0];
+        return row ? { v: _str(row.value), label: row.label } : null;
+    };
+    var _addrOf = function (name) {
+        var ab = (window.tabData && window.tabData.addressBook) || [];
+        if (!Array.isArray(ab) || !ab.length) { try { ab = (window.AddressBook && window.AddressBook.load) ? window.AddressBook.load() : []; } catch (e) { ab = []; } }
+        var n = _norm(name);
+        if (!n) return null;
+        var hits = ab.filter(function (p) { return p && _norm(p.name) === n && _str(p.name) !== _str(p.dept); });
+        return hits.length === 1 ? hits[0] : null;     // 동명이인이면 고르지 않는다
+    };
+    var _members = function (ctx) {
+        var out = [];
+        (window.DOC_MEMBER_ROLES || []).forEach(function (r) {
+            var raw = _str((ctx.meta || {})[r.metaKey]);
+            if (!raw) return;
+            raw.split(/\s*[,/]\s*/).forEach(function (nm) {
+                if (!nm) return;
+                if (out.some(function (o) { return _norm(o.name) === _norm(nm); })) return;
+                var a = _addrOf(nm);
+                out.push({ name: nm, role: r.role, metaKey: r.metaKey, dept: a ? _str(a.dept) : '', title: a ? _str(a.title) : '' });
+            });
+        });
+        return out;
+    };
+    var _ymdOf = function (v) { var m = _str(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : ''; };
+    window.DOC_AUTO_HOOKS = window.DOC_AUTO_HOOKS || {};
+    window.DOC_AUTO_HOOKS.dp = function (ctx, what) {
+        var meta = ctx.meta || {}, ov = ctx.overview || {};
+        var parts = String(what || '').split(':');
+        var kind = parts[0];
+        if (kind === 'const') return { v: parts.slice(1).join(':'), src: _t('양식 기본값', 'template default') };
+        if (kind === 'spec') {
+            // 'dp:spec:<SPEC 줄>|<SPEC 줄>|req=<의뢰서 칸>' — Customer SPEC 먼저, 없으면 개발의뢰서
+            var all = parts.slice(1).join(':').split('|');
+            var specN = all.filter(function (x) { return x.indexOf('req=') !== 0; });
+            var reqN = all.filter(function (x) { return x.indexOf('req=') === 0; }).map(function (x) { return x.slice(4); });
+            var r = _specRow(ctx, specN);
+            if (r) return { v: r.v, src: 'Customer SPEC ▸ ' + r.label };
+            var rv = reqN.length ? _reqGet(reqN) : '';
+            if (rv) return { v: rv, src: _reqSrc(reqN[0]) };
+            return { v: '', src: _t('Customer SPEC 에 없음 (', 'not in Customer SPEC (') + specN[0] + ')' };
+        }
+        if (kind === 'req') {
+            var names = parts.slice(1).join(':').split('|');
+            return { v: _reqGet(names), src: _reqSrc(names[0]) };
+        }
+        if (kind === 'price') {
+            var pr = _reqGet(['예상판매가']);
+            return { v: _pickUnitPart(ctx, pr).replace(/^\$\s*/, ''), src: _reqSrc(_t('예상판매가(지금 모델 몫)', 'expected price')) };
+        }
+        if (kind === 'factory') {
+            var f = _reqGet(['제품생산지']);
+            if (f) return { v: f, src: _reqSrc('제품생산지') };
+            var pn = _str(meta.KTKPN).replace(/\D/g, ''), rows = (window._plData && window._plData.rows) || [];
+            for (var i = 0; pn && i < rows.length; i++) {
+                if (_str(rows[i].ktkPn).replace(/\D/g, '') === pn && _str(rows[i].factory)) return { v: _str(rows[i].factory), src: 'Project list ▸ Factory' };
+            }
+            return { v: '', src: _reqSrc('제품생산지') };
+        }
+        if (kind === 'mem') {      // dp:mem:<metaKey>:<name|title|dept|nameTitle>
+            var nm = _str(meta[parts[1]]).split(/\s*[,/]\s*/)[0];
+            var a = _addrOf(nm), part = parts[2] || 'name';
+            var v = part === 'name' ? nm : part === 'title' ? (a ? _str(a.title) : '') : part === 'dept' ? (a ? _str(a.dept) : _str(meta.팀))
+                  : (nm + (a && a.title ? ' ' + _str(a.title) : ''));
+            return { v: v, src: part === 'name' ? 'Summary ▸ 프로젝트 멤버' : (a ? _t('주소록 ▸ ', 'Address book ▸ ') + nm : _t('주소록에서 못 찾음 — 직접 적어 주세요', 'not found in address book')) };
+        }
+        if (kind === 'team') {     // dp:team:<n>:<name|dept|title|role> — 프로젝트 멤버 n 번째(주소록으로 직급·부서)
+            var ms = _members(ctx), mm = ms[+parts[1]];
+            if (!mm) return { v: '', src: '' };
+            return { v: mm[parts[2] || 'name'] || '', src: parts[2] === 'role' ? 'Summary ▸ 프로젝트 멤버' : (parts[2] === 'name' ? 'Summary ▸ 프로젝트 멤버' : _t('주소록', 'Address book')) };
+        }
+        if (kind === 'background') {
+            var L = [];
+            var add = function (lab, v) { if (_str(v)) L.push(' - ' + lab + ': ' + _str(v)); };
+            add(_t('프로젝트명', 'Project'), meta.프로젝트명);
+            add(_t('적용 목적', 'Purpose'), ov.purpose || _reqGet(['제품적용/활용']));
+            add(_t('연간 수요량', 'Annual demand'), ov.volume || _reqGet(['예상판매대수(초기3년간)', '예상판매대수']));
+            add(_t('목표 양산 일정', 'MP target'), ov.mpDate);
+            var bg = _str(ov.background) || _reqGet(['제품개발개요']);
+            var v2 = L.join('\n') + (bg ? (L.length ? '\n\n' : '') + bg.split(/\n/).map(function (x) { return /^\s*-/.test(x) ? x : ' - ' + x; }).join('\n') : '');
+            return { v: v2, src: 'Summary ▸ ' + _t('프로젝트 개요', 'overview') + (_req() ? ' · ' + _t('개발의뢰서', 'dev request') : '') };
+        }
+        if (kind === 'features' || kind === 'elec') {
+            var lines = [];
+            if (kind === 'elec') {
+                var adb = _specRow(ctx, ['AD Board']);
+                var adm = (ctx.materials || []).filter(function (m) { return /^AD/i.test(m.cat || ''); })[0];
+                var adv = adb ? adb.v : (adm ? (adm.desc || adm.pn) : '');
+                if (!adv) adv = _reqGet(['AD Board']);
+                if (adv) lines.push('ADB : ' + adv);
+            }
+            (window.DEV_FEATURE_LINES || []).forEach(function (fl) {
+                var r2 = _specRow(ctx, fl.spec);
+                var v3 = r2 ? r2.v : (fl.req ? _reqGet(fl.req) : '');
+                if (v3) lines.push((kind === 'features' ? ' - ' : '') + fl.label + ' : ' + v3);
+            });
+            return { v: lines.join('\n'), src: lines.length ? 'Customer SPEC' : _t('Customer SPEC 이 비어 있음', 'Customer SPEC is empty') };
+        }
+        if (kind === 'screen') {
+            var sr = _specRow(ctx, ['Screen Size', 'Panel size', 'Screen size']);
+            if (sr) return { v: sr.v, src: 'Customer SPEC ▸ ' + sr.label };
+            var rq = _reqGet(['패널사이즈']);
+            if (rq) return { v: rq, src: _reqSrc('패널 사이즈') };
+            return { v: meta.인치 ? _str(meta.인치) + '"' : '', src: 'Summary ▸ ' + _t('인치', 'inch') };
+        }
+        if (kind === 'touchGlass') {
+            var tg = _specRow(ctx, ['Touch or Glass']), th = _specRow(ctx, ['Thickness of Glass']);
+            var tv = [tg && tg.v, th && th.v].filter(Boolean).join(' / ');
+            return { v: tv, src: tv ? 'Customer SPEC ▸ Touch or Glass · Thickness of Glass' : _t('Customer SPEC 에 없음', 'not in Customer SPEC') };
+        }
+        if (kind === 'mat') {      // dp:mat:<구분 앞말>:<pn|desc>
+            var mt = (ctx.materials || []).filter(function (m) { return new RegExp('^' + parts[1], 'i').test(m.cat || ''); })[0];
+            return mt ? { v: _str(parts[2] === 'pn' ? mt.pn : mt.desc), src: 'Summary ▸ ' + _t('주요자재', 'materials') + ' (' + mt.cat + ')' }
+                      : { v: '', src: _t('주요자재에 없음', 'not in materials') };
+        }
+        if (kind === 'ms') {       // dp:ms:<단계> — Summary 마일스톤 계획
+            return { v: _ymdOf((ctx.milestones && ctx.milestones.plan || {})[parts[1]]), src: 'Summary ▸ ' + _t('마일스톤 계획', 'milestone plan') };
+        }
+        return { v: '', src: '' };
+    };
+
+    // ── 서식 ─────────────────────────────────────────────────────────────────────
+    var _ord = function (d) { return d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'); };
+    var _enDate = function () {
+        var d = new Date(), M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return M[d.getMonth()] + ' ' + _ord(d.getDate()) + ' ' + d.getFullYear();
+    };
+    var _fileKey = function (ctx) {
+        var m = ctx.meta || {};
+        return _str(m.프로젝트명 || m.모델명 || 'project').replace(/[>\/\\:*?"<|]+/g, '_').replace(/\s+/g, ' ');
+    };
+    var REV_TABLE = function (id, hist) {
+        return {
+            title: '# Revision', kind: 'table', rowsId: id,
+            columns: ['Date', 'Revision', 'Page', 'History'], colWidths: ['140px', '90px', '90px', ''],
+            rows: [{ cells: [{ key: 'rev|date', from: 'today', date: true }, { key: 'rev|rev', from: 'dp:const:00' },
+                             { key: 'rev|page', from: 'dp:const:ALL' }, { key: 'rev|hist', from: 'dp:const:' + hist }] }]
+        };
+    };
+    // 3. 추정재료비목표 — (구분, 항목, 엑셀 줄)
+    window.DEV_COST_ROWS = window.DEV_COST_ROWS || [
+        ['회로', 'AD Board', 8], ['회로', 'Sub Board', 9], ['회로', 'BLU Driver', 10], ['회로', 'Converter Board', 11],
+        ['회로', 'Harness', 12], ['회로', 'LED Assy', 13], ['회로', 'Accessory', 14], ['회로', 'Others', 15],
+        ['기구', 'FRONT PARTS', 17], ['기구', 'REAR PARTS', 18], ['기구', 'FRAME PARTS', 19], ['기구', 'INNER BKT PARTS', 20],
+        ['기구', 'METAL', 21], ['기구', 'PACKING PARTS', 22], ['기구', 'MOLD', 23], ['기구', 'OPTION PARTS', 24], ['기구', 'BLU PARTS', 25],
+        ['Panel', 'Panel', 27], ['BLU', 'BLU', 28], ['Touch', 'Touch', 29], ['기타', '기타', 30], ['판가', '영업판가', 33],
+        ['금형비', 'PRESS TOOL', 36], ['금형비', 'MOLD TOOL', 37], ['금형비', 'PACKAGING TOOL', 38], ['금형비', 'BLU', 39]
+    ];
+    // 4. 제품개발투자비용 — (항목, 금액 칸, 수량 칸, 비고 칸) — 금액 칸이 없는 줄은 3번 시트 수식이 정한다
+    window.DEV_INVEST_ROWS = window.DEV_INVEST_ROWS || [
+        ['원재료-회로자재', null, 'L12', 'K12'], ['원재료-기구자재', null, 'L13', 'K13'], ['원재료-BLU', null, 'L14', null],
+        ['원재료-Touch', null, 'L15', null], ['원재료-Panel', null, 'L16', null], ['원재료-SLIMMING', null, 'L17', null],
+        ['원재료-기타', 'H18', 'L18', null], ['반제품', 'H19', 'L19', null], ['제품', 'H20', 'L20', null],
+        ['자재/제품 반납', 'H22', 'L22', null], ['목업', 'H23', 'L23', null], ['외주설계비', 'H24', 'L24', 'K24'],
+        ['외주가공비', 'H26', 'L26', null], ['인증비(당사지급)', 'H28', 'L28', 'K28'], ['인증비(고객지급)', 'H29', 'L29', null],
+        ['신뢰성시험비', 'H31', 'L31', 'K31'], ['위탁개발비', 'H32', 'L32', null], ['기타 경비', 'H34', 'L34', null]
+    ];
+    var PEOPLE_MAX = 14;       // 첨부1 인건비 줄(9~22행)
+    var MONTHS_MAX = 16;       // 첨부1 월 칸(F~U)
+
+    var DP_FORM = {
+        id: 'dev-proposal', icon: '📝', label: '개발발의서', folder: '개발발의서', original: 'xlsx',
+        note: '개발의뢰서가 접수되면 모델마다 씁니다. 프로젝트·일정·멤버·개요는 Summary 에서, 특징은 Customer SPEC 에서 자동으로 들어오고,'
+            + ' 헤더 [📂 불러오기]로 그룹웨어에서 저장한 개발의뢰서(.html)를 읽으면 예상판매가·판매수량·생산지가 채워집니다(세 모델·설계입력기준서가 같이 씁니다).'
+            + ' [💾 원본저장]은 실제 개발발의서 엑셀 양식(시트 5장·수식 그대로)으로 나옵니다.',
+        nameOf: function (ctx) { return '개발발의서_' + _fileKey(ctx) + '_' + _enDate(); },
+        sections: [
+            {
+                title: '개발의뢰서 (접수)', cols: 2,
+                fields: [
+                    { key: 'req|docNo', label: '의뢰서 문서번호', from: 'dp:req:문서번호' },
+                    { key: 'req|date', label: '작성일', from: 'dp:req:작성일' },
+                    { key: 'req|writer', label: '작성자(영업)', from: 'dp:req:작성자' },
+                    { key: 'req|buyer', label: 'BUYER', from: 'dp:req:BUYER명' },
+                    { key: 'req|region', label: '판매지역', from: 'dp:req:판매지역' },
+                    { key: 'req|due', label: '개발완료 희망시기', from: 'dp:req:개발완료희망시기' },
+                    { key: 'req|overview', label: '제품개발 개요', from: 'dp:req:제품개발개요', wide: true },
+                    { key: 'req|notes', label: '특징/특이사항', from: 'dp:req:특징/특이사항', wide: true, area: true, rows: 4 }
+                ]
+            },
+            {
+                title: '1. 발의서', cols: 2,
+                fields: [
+                    { key: '작성자', from: 'meta.프로젝트담당자' },
+                    { key: '등록일자', from: 'today', date: true },
+                    { key: '프로젝트 코드', from: 'meta.프로젝트코드' },
+                    { key: '과제등급', hint: '예: A / B / C' },
+                    { key: '개발 과제명', from: 'meta.프로젝트명' },
+                    { key: '개발 모델명', from: 'meta.KTK모델명' },   // 원본 D11 = KTK 모델명('TVD>…' — PN 없이)
+                    { key: 'Buyer', from: 'meta.고객사', list: 'customer-options' },
+                    { key: '제품 생산지', from: 'dp:factory' },
+                    { key: '예상판매가 ($)', from: 'dp:price', hint: '3. 추정재료비목표 ▸ 영업판가로 들어갑니다' },
+                    { key: '총판매수량', from: 'dp:req:예상판매대수(초기3년간)|예상판매대수', hint: '예: 20K대(연간)' },
+                    { key: '과제리더', from: 'meta.프로젝트담당자' },
+                    { key: '과제리더 직급', from: 'dp:mem:프로젝트담당자:title' },
+                    { key: '과제리더 부서', from: 'meta.팀' }
+                ]
+            },
+            {
+                title: '개발 일정 및 기간', cols: 2,
+                fields: [
+                    { key: '기획 Start', from: 'dp:ms:기획Start', date: true },
+                    { key: '기획 Finish', from: 'dp:ms:기획Finish', date: true },
+                    { key: 'Proto DR', from: 'dp:ms:ProtoDR', date: true },
+                    { key: 'DVR', from: 'dp:ms:DVR', date: true },
+                    { key: 'PRA', from: 'dp:ms:PRA', date: true }
+                ]
+            },
+            {
+                title: '과제개요', cols: 1,
+                fields: [
+                    { key: '배경 및 의미', from: 'dp:background', wide: true, area: true, rows: 7 },
+                    { key: '특징 및 요구사항', from: 'dp:features', wide: true, area: true, rows: 7 },
+                    { key: '기타', wide: true, area: true, rows: 2, hint: '예: 26년 상반기 1450원(경영계획) 환율 적용' }
+                ]
+            },
+            REV_TABLE('dp_rev', 'First Release'),
+            {
+                title: '3. 추정재료비목표', cols: 2,
+                fields: [
+                    { key: '환율 (원/$)', hint: '예: 1450 — 3번·4번 시트 환산에 같이 씁니다' },
+                    { key: '목표 열 이름', hint: '예: R2(VE)' },
+                    { key: '비교 열 이름', hint: '예: R1' }
+                ]
+            },
+            {
+                title: '# 추정재료비 ($)', kind: 'table', rowsId: 'dp_cost',
+                columns: ['구분', '항목', '목표 ($)', '비교 ($)', '비고'], colWidths: ['80px', '150px', '100px', '100px', ''],
+                rows: window.DEV_COST_ROWS.map(function (r) {
+                    var k = 'cost|' + r[2];
+                    return { cells: [{ fixed: r[0] }, { fixed: r[1] }, { key: k + '|G' }, { key: k + '|H' }, { key: k + '|I' }] };
+                })
+            },
+            {
+                title: '# 4. 제품개발투자비용', kind: 'table', rowsId: 'dp_invest',
+                columns: ['항목', '금액 ($)', '수량', '비고'], colWidths: ['170px', '110px', '80px', ''],
+                rows: window.DEV_INVEST_ROWS.map(function (r) {
+                    return { cells: [{ fixed: r[0] }, r[1] ? { key: 'inv|' + r[1] } : { fixed: '(3번 시트)' },
+                                     { key: 'inv|' + r[2] }, r[3] ? { key: 'inv|' + r[3] } : { fixed: '' }] };
+                })
+            },
+            {
+                title: '첨부1. 인건비 산출', cols: 2,
+                fields: [
+                    { key: '개발인건비 (원)', hint: '인사팀 산출 금액' },
+                    { key: '참여 시작 월', from: 'dp:ms:기획Start', date: true, hint: '월 칸 첫 달' },
+                    { key: '참여 끝 월', from: 'dp:ms:DVR', date: true, hint: '이 달까지 참여율을 채웁니다' }
+                ]
+            },
+            {
+                title: '# 참여 인력', kind: 'table', rowsId: 'dp_people', addRows: { id: 'dp_people', label: '사람 추가' },
+                columns: ['소속', '성명', '직급', '수행업무', '참여율 (%)'], colWidths: ['110px', '100px', '100px', '', '100px'],
+                rows: []    // 아래 getter — Summary 멤버 수만큼(빈 줄을 늘어놓지 않는다)
+            }
+        ]
+    };
+    // 👥 참여 인력 줄 수 = 지금 Summary 프로젝트 멤버 수(최소 1) — 줄 열쇠 'f<번호>' 는 그대로라 사람이 적은 참여율이 밀리지 않는다
+    Object.defineProperty(DP_FORM.sections[DP_FORM.sections.length - 1], 'rows', {
+        enumerable: true,
+        get: function () {
+                    var n = Math.max(1, _members({ meta: window.projectMeta || {} }).length);
+                    var out = [];
+                    for (var i = 0; i < n; i++) {
+                        out.push({ cells: [{ key: 'ppl|' + i + '|dept', from: 'dp:team:' + i + ':dept' }, { key: 'ppl|' + i + '|name', from: 'dp:team:' + i + ':name' },
+                                           { key: 'ppl|' + i + '|title', from: 'dp:team:' + i + ':title' }, { key: 'ppl|' + i + '|role', from: 'dp:team:' + i + ':role' },
+                                           { key: 'ppl|' + i + '|pct' }] });
+                    }
+                    return out;
+        }
+    });
+
+    var DI_FORM = {
+        id: 'design-input', icon: '📐', label: '설계입력기준서', folder: '설계입력기준서', original: 'docx',
+        note: '개발의뢰서가 접수되면 모델마다 씁니다. 요구 사항·회로 사양은 Customer SPEC 에서, 표지는 Summary 에서 자동으로 들어옵니다.'
+            + ' 블록 다이어그램·기구·BM·터치 그림은 칸에 올리면 원본저장 워드의 그 자리에 들어갑니다(없으면 그 그림 자리는 비웁니다).'
+            + ' [💾 원본저장]은 실제 설계입력기준서 워드 양식 그대로 나옵니다.',
+        nameOf: function (ctx) { return '설계입력기준서_' + _fileKey(ctx) + '_' + _enDate(); },
+        sections: [
+            {
+                title: '설계 입력 기준서', cols: 2,
+                fields: [
+                    { key: '프로젝트 코드', from: 'meta.프로젝트코드' },
+                    { key: '과제명', from: 'meta.프로젝트명' },
+                    { key: '프로젝트 팀', from: 'meta.팀' },
+                    { key: '작성자', from: 'dp:mem:프로젝트담당자:nameTitle' }
+                ]
+            },
+            REV_TABLE('di_rev', 'Initial Data'),
+            {
+                title: '1.1 제품 요구 사항 (Monitor Requirements)', kind: 'table', rowsId: 'di_req',
+                columns: ['Item', 'Requirement Spec', 'Remark'], colWidths: ['190px', '', '160px'],
+                rows: [
+                    ['Screen Size', 'dp:screen'], ['Resolution', 'dp:spec:Number of Pixel|Native Resolution|req=해상도'],
+                    ['Orientation', 'dp:spec:Radius / Orientation|Orientation'], ['휘도(Brightness)', 'dp:spec:Brightness(Centre. Min)|Brightness|req=밝기기타사양'],
+                    ['색 좌표(Color Coordinate)', 'dp:spec:Color coordinate(x/y)'], ['Color Gamut(NTSC)', 'dp:spec:Color Gamut|req=색좌표기타사양'],
+                    ['Uniformity', 'dp:spec:Uniformity(%)|Uniformity'], ['Power Input', 'dp:spec:Input voltage'],
+                    ['Signal Input', 'dp:spec:Video input|Input Signal'], ['Touch/GLASS', 'dp:touchGlass']
+                ].map(function (r, i) {
+                    return { cells: [{ fixed: r[0] }, { key: 'req|r' + (i + 1) + '|c2', from: r[1] }, { key: 'req|r' + (i + 1) + '|c3' }] };
+                })
+            },
+            {
+                title: '1.2 규격 인증 및 환경 (Compliance)', kind: 'table', rowsId: 'di_cmp',
+                columns: ['Item', 'Requirement Spec', 'Remark'], colWidths: ['190px', '', '160px'],
+                rows: window.DI_COMPLIANCE_DEFAULTS.map(function (r, i) {
+                    return { cells: [{ key: 'cmp|r' + (i + 1) + '|c1', from: 'dp:const:' + r[0] }, { key: 'cmp|r' + (i + 1) + '|c2', from: 'dp:const:' + r[1] },
+                                     { key: 'cmp|r' + (i + 1) + '|c3' }] };
+                })
+            },
+            { title: '# 2.1.1 Monitor Block Diagram', kind: 'photomark', key: 'att_di_block', hint: '블록 다이어그램 그림을 올려 주세요.' },
+            {
+                title: '2.1.2 Electrical Spec', cols: 1,
+                fields: [{ key: 'Electrical Spec', from: 'dp:elec', wide: true, area: true, rows: 10,
+                           hint: '한 줄에 하나씩 — 원본저장 워드의 글머리 한 줄씩이 됩니다' }]
+            },
+            { title: '# 2.2.1 기구 Concept', kind: 'photomark', key: 'att_di_mech', hint: '기구 컨셉 그림을 올려 주세요.' },
+            { title: '# 2.3.1 BM Concept', kind: 'photomark', key: 'att_di_bm', hint: 'BM 컨셉 그림을 올려 주세요.' },
+            {
+                title: '2.3.2 BM 설계 요구사항', kind: 'table', rowsId: 'di_bm',
+                columns: ['Item', 'Description'], colWidths: ['190px', ''],
+                rows: [['Luminance', 'dp:spec:Brightness(Centre. Min)|Brightness|req=밝기기타사양'], ['Color Gamut', 'dp:spec:Color Gamut|req=색좌표기타사양'],
+                       ['Uniformity (5P)', 'dp:spec:Uniformity(%)|Uniformity'], ['White color balance', 'dp:spec:Color coordinate(x/y)']]
+                    .map(function (r, i) { return { cells: [{ fixed: r[0] }, { key: 'bm|r' + (i + 1) + '|c2', from: r[1] }] }; })
+            },
+            { title: 'BM Note', cols: 1, fields: [{ key: 'bm|note', label: 'Note', hint: '예: LCM Spec — 표 오른쪽 칸(네 줄 공통)' }] },
+            {
+                title: '2.4.1 Touch (Glass) Spec', kind: 'table', rowsId: 'di_touch',
+                columns: ['Item', 'Specification', 'Note'], colWidths: ['190px', '', '160px'],
+                rows: [['Supplier / Model', 'dp:mat:TOUCH /:desc'], ['Method', 'dp:spec:Touch Technology|Touch or Glass|req=터치방식'],
+                       ['Touch Point', 'dp:spec:Multi touch|Touch Point|req=터치기능'], ['Transmittance', 'dp:spec:Transmittance'],
+                       ['Tempered', 'dp:spec:Cover Glass Type|Tempered'], ['Thickness', 'dp:spec:Thickness of Glass']]
+                    .map(function (r, i) { return { cells: [{ fixed: r[0] }, { key: 'tch|r' + (i + 1) + '|c2', from: r[1] }, { key: 'tch|r' + (i + 1) + '|c3' }] }; })
+            },
+            { title: '# 2.4.1 Touch 그림', kind: 'photomark', key: 'att_di_touch', hint: '터치(유리) 그림을 올려 주세요.' },
+            {
+                title: '2.4.2 Video Timing Chart (Customer Special Timing)', kind: 'table', rowsId: 'di_tim',
+                addRows: { id: 'di_tim', label: '타이밍 줄 추가' },
+                columns: ['Native Resolution', 'Dot Clock (MHz)', 'X', 'Hsync Start', 'Hsync End', 'H Total', 'Y', 'Vsync Start', 'Vsync End', 'V Total', 'Refresh (Hz)'],
+                rows: []
+            }
+        ]
+    };
+
+    // ── 💾 원본저장 ───────────────────────────────────────────────────────────────
+    var _download = function (blob, name) {
+        var url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    };
+    var _post = async function (path, payload, name) {
+        var res, blob = null, why = '';
+        try {
+            res = await fetch(BACKEND + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (res.ok) blob = await res.blob();
+            else { try { why = (await res.json()).error || ''; } catch (e0) { why = 'HTTP ' + res.status; } }
+        } catch (e) { why = (e && e.message) || String(e); }
+        if (!blob) {
+            _toast('⚠️ ' + (res && res.status === 404
+                ? _t('백엔드를 업데이트·재시작해야 이 원본 양식을 쓸 수 있습니다. 지금은 [📊 엑셀 저장]을 쓰세요.', 'Restart the backend to use this template.')
+                : _t('만들지 못했습니다: ', 'Failed: ') + why), 'error');
+            return null;
+        }
+        _download(blob, name);
+        return res;
+    };
+    // 참여율 글 → 엑셀 값(0.05). '5' · '5%' · '0.05' 다 받는다.
+    var _pct = function (v) {
+        var t = _str(v).replace(/%$/, '');
+        if (!t || isNaN(+t)) return '';
+        var x = +t;
+        return String(x > 1 ? Math.round(x * 100) / 10000 : x);
+    };
+    var _monthsBetween = function (a, b) {
+        var ma = _ymdOf(a), mb = _ymdOf(b);
+        if (!ma) return [];
+        var y = +ma.slice(0, 4), m = +ma.slice(5, 7), out = [];
+        var ey = mb ? +mb.slice(0, 4) : y, em = mb ? +mb.slice(5, 7) : m;
+        while (out.length < MONTHS_MAX) {
+            out.push({ y: y, m: m, inRange: (y < ey || (y === ey && m <= em)) });
+            m++; if (m > 12) { m = 1; y++; }
+        }
+        return out;
+    };
+    var _colOf = function (n) { var s = ''; n++; while (n > 0) { var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+
+    /** 개발발의서 → 칸 목록(`/doc/xlsx-fill`). 순수하게 값만 — 하네스가 이걸 직접 본다. */
+    window._devProposalCells = function () {
+        var V = window._docFormValues('dev-proposal'), f = V.f, cells = [];
+        var S1 = '1. 발의서', S2 = '2. Revision', S3 = '3. 추정재료비목표', S4 = '4, 제품개발투자비용', S5 = '첨부1. 인건비 산출양식';
+        var put = function (s, r, v) { if (_str(v)) cells.push({ s: s, r: r, v: /\n/.test(String(v)) ? String(v) : _str(v) }); };   // 여러 줄 칸은 앞 ' - ' 를 살린다(원본 모양)
+        var M1 = { '작성자': 'D8', '등록일자': 'H8', '프로젝트 코드': 'D9', '과제등급': 'H9', '개발 과제명': 'D10', '개발 모델명': 'D11',
+                   'Buyer': 'H11', '기획 Start': 'D13', '기획 Finish': 'E13', 'Proto DR': 'F13', 'DVR': 'G13', 'PRA': 'H13',
+                   '총판매수량': 'I15', '제품 생산지': 'D17', '과제리더': 'D19', '과제리더 직급': 'E19', '과제리더 부서': 'F19',
+                   '배경 및 의미': 'D20', '특징 및 요구사항': 'D21', '기타': 'D22' };
+        Object.keys(M1).forEach(function (k) { put(S1, M1[k], f[k]); });
+        (V.t.dp_rev || []).slice(0, 20).forEach(function (row, i) {
+            ['B', 'C', 'D', 'E'].forEach(function (col, ci) { put(S2, col + (9 + i), row.cells[ci]); });
+        });
+        put(S3, 'F6', f['환율 (원/$)']); put(S4, 'K8', f['환율 (원/$)']);
+        put(S3, 'G7', f['목표 열 이름']); put(S3, 'H7', f['비교 열 이름']);
+        // 추정재료비 — 서식 줄은 엑셀 줄이 정해져 있다(사람이 더한 줄은 양식에 자리가 없어 안 나간다)
+        var costByItem = {};
+        (V.t.dp_cost || []).forEach(function (row) { costByItem[row.cells[0] + '|' + row.cells[1]] = row; });
+        window.DEV_COST_ROWS.forEach(function (r) {
+            var row = costByItem[r[0] + '|' + r[1]];
+            if (!row) return;
+            put(S3, 'G' + r[2], row.cells[2]); put(S3, 'H' + r[2], row.cells[3]); put(S3, 'I' + r[2], row.cells[4]);
+        });
+        if (!_str((costByItem['판가|영업판가'] || { cells: [] }).cells[2])) put(S3, 'G33', f['예상판매가 ($)']);
+        var invByItem = {};
+        (V.t.dp_invest || []).forEach(function (row) { invByItem[row.cells[0]] = row; });
+        window.DEV_INVEST_ROWS.forEach(function (r) {
+            var row = invByItem[r[0]];
+            if (!row) return;
+            if (r[1]) put(S4, r[1], row.cells[1]);
+            put(S4, r[2], row.cells[2]);
+            if (r[3]) put(S4, r[3], row.cells[3]);
+        });
+        put(S5, 'J4', f['개발인건비 (원)']);
+        var months = _monthsBetween(f['참여 시작 월'], f['참여 끝 월']);
+        months.forEach(function (mo, i) { put(S5, _colOf(5 + i) + '8', (String(mo.y).slice(2)) + '년 ' + mo.m + '월'); });
+        var people = (V.t.dp_people || []).filter(function (row) { return _str(row.cells[1]); }).slice(0, PEOPLE_MAX);
+        var totalMM = 0;
+        people.forEach(function (row, i) {
+            var r = 9 + i;
+            put(S5, 'B' + r, row.cells[0]); put(S5, 'C' + r, row.cells[1]); put(S5, 'D' + r, row.cells[2]); put(S5, 'E' + r, row.cells[3]);
+            var p = _pct(row.cells[4]);
+            if (p) months.forEach(function (mo, mi) { if (mo.inRange) { put(S5, _colOf(5 + mi) + r, p); totalMM += +p; } });
+        });
+        if (people.length) put(S1, 'H19', String(people.length));
+        if (totalMM) put(S1, 'I19', String(Math.round(totalMM * 100) / 100));
+        return cells;
+    };
+    /** 설계입력기준서 → 표식 값·그림(`/doc/docx-fill`). */
+    window._designInputPayload = function () {
+        var V = window._docFormValues('design-input'), f = V.f, vals = {}, images = {};
+        vals.code = f['프로젝트 코드']; vals.title = f['과제명']; vals.team = f['프로젝트 팀']; vals.writer = f['작성자'];
+        (V.t.di_rev || []).slice(0, 6).forEach(function (row, i) { row.cells.forEach(function (c, ci) { vals['rev.r' + (i + 1) + '.c' + ci] = c; }); });
+        (V.t.di_req || []).slice(0, 10).forEach(function (row, i) { vals['req.r' + (i + 1) + '.c2'] = row.cells[1]; vals['req.r' + (i + 1) + '.c3'] = row.cells[2]; });
+        (V.t.di_cmp || []).slice(0, 4).forEach(function (row, i) { [1, 2, 3].forEach(function (c) { vals['cmp.r' + (i + 1) + '.c' + c] = row.cells[c - 1]; }); });
+        (V.t.di_bm || []).slice(0, 4).forEach(function (row, i) { vals['bm.r' + (i + 1) + '.c2'] = row.cells[1]; });
+        vals['bm.r1.c3'] = f['bm|note'];
+        (V.t.di_touch || []).slice(0, 6).forEach(function (row, i) { vals['tch.r' + (i + 1) + '.c2'] = row.cells[1]; vals['tch.r' + (i + 1) + '.c3'] = row.cells[2]; });
+        var tim = (V.t.di_tim || []).filter(function (row) { return row.cells.some(function (c) { return _str(c); }); }).slice(0, 24);
+        tim.forEach(function (row, i) { row.cells.forEach(function (c, ci) { vals['tim.r' + (i + 1) + '.c' + ci] = c; }); });
+        _str(f['Electrical Spec']).split(/\n/).map(_str).filter(Boolean).slice(0, 14)
+            .forEach(function (ln, i) { vals['elec.l' + (i + 1)] = ln; });
+        [['img_block', 'att_di_block'], ['img_mech', 'att_di_mech'], ['img_bm', 'att_di_bm'], ['img_touch', 'att_di_touch']].forEach(function (p) {
+            var a = (V.att[p[1]] || []).filter(function (x) { return x && x.folder && x.name && /\.(png|jpe?g|gif|bmp)$/i.test(x.name); });
+            if (a.length) images[p[0]] = a.map(function (x) { return { folder: x.folder, name: x.name }; });
+        });
+        return { template: 'design-input', values: vals, images: images, trim: { tim: tim.length } };
+    };
+    DP_FORM.originalSave = async function (ctx, name) {
+        _toast('⏳ ' + _t('원본 양식을 채우는 중…', 'Filling the template…'), 'info');
+        var res = await _post('/doc/xlsx-fill', { template: 'dev-proposal', name: name, cells: window._devProposalCells() }, name);
+        if (res) _toast('💾 ' + name + ' (' + _t('원본 양식', 'original template') + ')', 'success');
+        return true;
+    };
+    DI_FORM.originalSave = async function (ctx, name) {
+        _toast('⏳ ' + _t('원본 양식을 채우는 중…', 'Filling the template…'), 'info');
+        var p = window._designInputPayload();
+        p.name = name;
+        var res = await _post('/doc/docx-fill', p, name);
+        if (!res) return true;
+        var note = res.headers.get('X-Doc-Photo-Note') || '';
+        var mm = /^(\d+)\/(\d+)$/.exec(note), empty = mm ? (+mm[2] - +mm[1]) : 0;
+        _toast('💾 ' + name + ' (' + _t('원본 양식', 'original template') + ')'
+            + (empty ? ' — ' + _t('그림 없는 자리 ' + empty + '곳은 비웠습니다', empty + ' image slot(s) left empty') : ''), empty ? 'warning' : 'success');
+        return true;
+    };
+
+    // ── 📂 불러오기 — 개발의뢰서(.html) ─────────────────────────────────────────────
+    var _importFile = async function (file) {
+        if (!/\.html?$/i.test(file.name || '')) {
+            _toast('⚠️ ' + _t('그룹웨어에서 저장한 개발의뢰서(.html)를 넣어 주세요 — 이 문서는 그것만 읽습니다.', 'Import the dev request (.html) saved from the groupware.'), 'error');
+            return;
+        }
+        var html = await file.text();
+        var r = window.devRequestParseHtml(html);
+        if (!r.pairs.length || !/의뢰/.test(html)) {
+            _toast('⚠️ ' + _t('개발의뢰서 칸을 찾지 못했습니다 — 그룹웨어 개발의뢰서를 저장한 파일인지 확인해 주세요.', 'No dev request fields found.'), 'error');
+            return;
+        }
+        var old = _req();
+        if (old && old.docNo && r.docNo && old.docNo !== r.docNo
+            && !confirm(_t('이 프로젝트엔 다른 개발의뢰서(' + old.docNo + ')가 들어 있습니다. ' + r.docNo + ' 로 바꿀까요?', 'Replace the dev request?'))) return;
+        window.tabData = window.tabData || {};
+        window.tabData.devRequest = { file: file.name, importedAt: new Date().toISOString(), docNo: r.docNo, title: r.title, map: r.map, pairs: r.pairs };
+        if (window._markNonGanttDirty) window._markNonGanttDirty();
+        if (window._docRender) window._docRender();
+        _toast('📥 ' + _t('개발의뢰서 ', 'Dev request ') + (r.docNo || '') + ' — ' + r.pairs.length + _t('칸을 읽었습니다(세 모델·두 문서가 같이 씁니다).', ' fields read.'), 'success');
+    };
+    DP_FORM.importFile = _importFile;
+    DI_FORM.importFile = _importFile;
+
+    window.DOC_FORMS = window.DOC_FORMS || [];
+    [DP_FORM, DI_FORM].forEach(function (fm) {
+        if (!window.DOC_FORMS.some(function (f) { return f.id === fm.id; })) window.DOC_FORMS.push(fm);
+    });
+})();

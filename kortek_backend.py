@@ -7977,6 +7977,8 @@ _SELF_UPDATE_FILES = [
     'templates/PRODUCT SPEC_schema_OBSIDIAN.json',
     'templates/PRODUCT SPEC_양식_OBSIDIAN55.docx',      # 55" P4 — AC 전원·터치 장 없음(한 판)
     'templates/PRODUCT SPEC_schema_OBSIDIAN55.json',
+    'templates/개발발의서_양식.xlsx',          # 📝 개발발의서·설계입력기준서(2026-12-02, /doc/xlsx-fill·/doc/docx-fill)
+    'templates/설계입력기준서_양식.docx',
 ]
 # ⚠️⚠️ [2026-09-16 실사용 버그수정] Windows 배치(.bat)/VBScript(.vbs) 파일은 git이 텍스트
 # 파일을 저장소 안에서는 항상 LF로 정규화해 저장하므로(로컬 작업 사본의 줄바꿈과 무관하게)
@@ -10381,6 +10383,156 @@ def doc_sample_report_docx():
         name += '.docx'
     return send_file(bio, as_attachment=True, download_name=name,
                      mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+
+
+# ── 📝 원본 양식 채우기 — 개발발의서(.xlsx) · 설계입력기준서(.docx) (2026-12-02) ──────────────────
+#    개발의뢰서가 접수되면 PM 이 쓰는 두 문서. 양식은 `tools/build-dev-docs-templates.py` 가 실제 문서에서
+#    값만 비워 만든다(외부 연결·이름 범위·원가 시트·견적서 그림은 뺐다). 어느 칸에 무엇을 쓸지는
+#    **프런트 데이터**(js/91 `DEV_DOC_XLSX_CELLS`·`DI_*`)가 정하고 여기는 허용된 양식에 값만 넣는다 —
+#    새 문서가 같은 방식이면 `_FILL_TEMPLATES` 에 한 줄.
+#    ⚠️ 읽기 전용 — NAS 에 쓰지 않는다(그림만 NAS 에서 읽는다, `_ps_image_bytes`).
+_FILL_TEMPLATES = {
+    'dev-proposal': os.path.join(BASE_DIR, 'templates', '개발발의서_양식.xlsx'),
+    'design-input': os.path.join(BASE_DIR, 'templates', '설계입력기준서_양식.docx'),
+}
+_FILL_DATE_RE = re.compile(r'^(\d{4})-(\d{2})-(\d{2})$')
+_FILL_NUM_RE = re.compile(r'^-?\d+(?:\.\d+)?$')
+_FILL_REF_RE = re.compile(r'^[A-Z]{1,3}[1-9]\d{0,4}$')
+
+
+def _fill_xlsx_value(v):
+    """화면 글 → 엑셀 값. 날짜(YYYY-MM-DD)는 날짜로(양식의 날짜 서식이 그대로 먹는다), 숫자는 숫자로
+    (그래야 양식의 합계 수식이 돈다), 나머지는 글. ⚠️ '=' 로 시작하는 글은 수식이 되지 않게 글로 둔다."""
+    if v is None:
+        return None, False
+    if isinstance(v, (int, float)):
+        return v, False
+    t = str(v).strip()
+    if not t:
+        return None, False
+    m = _FILL_DATE_RE.match(t)
+    if m:
+        try:
+            return datetime(int(m.group(1)), int(m.group(2)), int(m.group(3))), False
+        except ValueError:
+            return t, True
+    if _FILL_NUM_RE.match(t.replace(',', '')):
+        x = float(t.replace(',', ''))
+        return (int(x) if x.is_integer() else x), False
+    return str(v), True
+
+
+@app.route('/doc/xlsx-fill', methods=['POST'])
+def doc_xlsx_fill():
+    """받는 것: `{ template, name, cells:[{s:시트, r:'D8', v:값}] }` — 병합 칸은 왼쪽 위 칸에 쓴다.
+    양식의 수식·서식·병합은 그대로. 반환: 채운 .xlsx(첨부)."""
+    try:
+        import openpyxl
+        from openpyxl.cell.cell import MergedCell
+    except Exception as e:
+        return jsonify({'ok': False, 'error': 'openpyxl 이 없습니다: %s' % e}), 500
+    req = request.get_json(silent=True) or {}
+    tpl = _FILL_TEMPLATES.get(str(req.get('template') or ''))
+    if not tpl or not tpl.lower().endswith('.xlsx'):
+        return jsonify({'ok': False, 'error': '모르는 양식입니다'}), 400
+    if not os.path.exists(tpl):
+        return jsonify({'ok': False, 'error': '양식 파일을 찾을 수 없습니다 — 백엔드를 업데이트·재시작해 주세요.'}), 404
+    cells = req.get('cells') or []
+    skipped = []
+    try:
+        wb = openpyxl.load_workbook(tpl)
+        for it in (cells if isinstance(cells, list) else []):
+            if not isinstance(it, dict):
+                continue
+            sh, ref = str(it.get('s') or ''), str(it.get('r') or '').upper()
+            if sh not in wb.sheetnames or not _FILL_REF_RE.match(ref):
+                skipped.append('%s!%s' % (sh, ref))
+                continue
+            ws = wb[sh]
+            c = ws[ref]
+            if isinstance(c, MergedCell):
+                for mr in ws.merged_cells.ranges:
+                    if ref in mr:
+                        c = ws.cell(row=mr.min_row, column=mr.min_col)
+                        break
+            val, is_text = _fill_xlsx_value(it.get('v'))
+            c.value = val
+            if is_text and isinstance(val, str) and val.startswith('='):
+                c.data_type = 's'
+        bio = io.BytesIO()
+        wb.save(bio)
+        bio.seek(0)
+    except Exception as e:
+        return jsonify({'ok': False, 'error': '양식을 채우지 못했습니다: %s' % e}), 500
+    name = _docstore_safe_name(req.get('name') or 'document') or 'document'
+    if not name.lower().endswith('.xlsx'):
+        name += '.xlsx'
+    resp = send_file(bio, as_attachment=True, download_name=name,
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    if skipped:
+        resp.headers['X-Doc-Skipped'] = str(len(skipped))
+    return resp
+
+
+def _fill_trim_rows(doc, prefix, used):
+    """`{{prefix.rN.…}}` 표식이 든 표 줄 중 N > used 인 줄을 지운다(타이밍 표처럼 줄 수가 프로젝트마다 다른 표)."""
+    from docx.oxml.ns import qn
+    rx = re.compile(r'\{\{' + re.escape(prefix) + r'\.r(\d+)\.')
+    gone = 0
+    for tr in list(doc.element.body.iter(qn('w:tr'))):
+        txt = ''.join(t.text or '' for t in tr.iter(qn('w:t')))
+        m = rx.search(txt)
+        if m and int(m.group(1)) > used:
+            tr.getparent().remove(tr)
+            gone += 1
+    return gone
+
+
+@app.route('/doc/docx-fill', methods=['POST'])
+def doc_docx_fill():
+    """받는 것: `{ template, name, values:{표식:값}, images:{slot:[{folder,name}]}, trim:{접두어:쓴 줄 수} }`.
+    표식 채우기·그림 바꾸기는 PRODUCT SPEC 과 같은 함수(`_ps_fill_text`·`_ps_fill_images`) — `{{?칸}}` 은 비면 문단째 빠지고,
+    그림이 없는 칸은 자리 그림을 지운다."""
+    try:
+        from docx import Document
+    except Exception as e:
+        return jsonify({'ok': False, 'error': 'python-docx 가 없습니다: %s' % e}), 500
+    req = request.get_json(silent=True) or {}
+    tpl = _FILL_TEMPLATES.get(str(req.get('template') or ''))
+    if not tpl or not tpl.lower().endswith('.docx'):
+        return jsonify({'ok': False, 'error': '모르는 양식입니다'}), 400
+    if not os.path.exists(tpl):
+        return jsonify({'ok': False, 'error': '양식 파일을 찾을 수 없습니다 — 백엔드를 업데이트·재시작해 주세요.'}), 404
+    values = req.get('values') or {}
+    images = req.get('images') or {}
+    trim = req.get('trim') or {}
+    if not isinstance(values, dict):
+        values = {}
+    if not isinstance(images, dict):
+        images = {}
+    try:
+        doc = Document(tpl)
+        if isinstance(trim, dict):
+            for pre, n in trim.items():
+                if re.match(r'^[A-Za-z0-9_]+$', str(pre)):
+                    try:
+                        _fill_trim_rows(doc, str(pre), max(0, int(n)))
+                    except (TypeError, ValueError):
+                        pass
+        _ps_fill_text(doc, {str(k): ('' if v is None else str(v)) for k, v in values.items()})
+        filled, removed = _ps_fill_images(doc, images)
+        bio = io.BytesIO()
+        doc.save(bio)
+        bio.seek(0)
+    except Exception as e:
+        return jsonify({'ok': False, 'error': '양식을 채우지 못했습니다: %s' % e}), 500
+    name = _docstore_safe_name(req.get('name') or 'document') or 'document'
+    if not name.lower().endswith('.docx'):
+        name += '.docx'
+    resp = send_file(bio, as_attachment=True, download_name=name,
+                     mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+    resp.headers['X-Doc-Photo-Note'] = '%d/%d' % (len(filled), len(filled) + len(removed))
+    return resp
 
 
 # ── 📊 DR/DVR 발표자료 — 원본 pptx 를 그대로 양식으로 (2026-11-19) ──────────────────────

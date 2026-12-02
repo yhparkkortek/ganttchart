@@ -5780,6 +5780,15 @@
         if ((m = t.match(/^(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?$/))) return ok(new Date().getFullYear(), +m[1], +m[2]) || t;
         return t;   // 못 읽으면 쓴 그대로 둔다(지어내지 않는다)
     };
+    // 📝 [2026-12-02] 긴 글 칸 — 서식 칸에 `area:true`(js/91 개발발의서 '배경 및 의미' 처럼 여러 줄 자동값).
+    //    저장·출처·되돌리기는 한 줄 칸과 같다(같은 data-doc-key · 같은 출처 줄). Enter 는 줄바꿈, 다음 칸은 Ctrl+Enter.
+    var _areaCell = function (id, key, value, own, src, hint, span, rows) {
+        return '<td' + (span ? ' colspan="' + span + '"' : '') + '>'
+            + '<textarea data-doc-key="' + _esc(key) + '" rows="' + (rows || 4) + '" placeholder="' + _esc(hint || '')
+            + '" class="doc-in' + (own ? ' own' : '') + '" style="resize:vertical; width:100%;">' + _esc(value) + '</textarea>'
+            + '<div class="doc-src doc-src-field' + (own ? ' own' : '') + '" data-doc-src="' + _esc(src || '') + '">'
+            + _srcFieldHtml(id, key, own, src) + '</div></td>';
+    };
     var _inputCell = function (id, key, value, own, src, hint, span, isDate) {
         var inp = '<input type="text" value="' + _esc(value) + '"'
             + (isDate ? _dateAttrs() : ' placeholder="' + _esc(hint || '') + '"')
@@ -7935,7 +7944,8 @@
                     if (i === 0 || wide || (i % cols) === 0) h += '<tr>';
                     var own = _hasOwn(form.id, f.key), a = _autoOf(ctx, f.from);
                     var fv = own ? _docData(form.id).fields[f.key] : a.v;
-                    var cellH = f.options ? _selectCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0, f,
+                    var cellH = f.area ? _areaCell(form.id, f.key, fv, own, a.src, f.hint, wide ? (cols * 2 - 1) : 0, f.rows)
+                              : f.options ? _selectCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0, f,
                                                         f.autoNow !== undefined ? f.autoNow : a.v)
                               : f.range ? _rangeCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0)
                                         : _inputCell(form.id, f.key, fv, own, a.src, f.hint, wide ? (cols * 2 - 1) : 0, !!f.date);
@@ -8716,6 +8726,13 @@
         var pop = document.getElementById('doc-form-dropdown');
         if (pop) pop.style.display = 'none';
         var oFmt = window._docOriginalFmt(form);
+        // 🔌 [2026-12-02] 서식이 제 원본저장(`originalSave`)을 들고 있으면 형식과 상관없이 그걸 쓴다
+        //    (js/91 개발발의서 .xlsx · 설계입력기준서 .docx — 양식 채우기를 그 파일이 들고 있다). true = 끝.
+        if (typeof form.originalSave === 'function') {
+            var ctx0 = window._dgCollect();
+            var base0 = form.nameOf(ctx0, { stage: st.stage }).replace(/\.(pptx|xlsx|docx)$/i, '');
+            if (await form.originalSave(ctx0, base0 + '.' + oFmt)) return;
+        }
         if (oFmt === 'xlsx') return window._docExport('original');   // 원본이 엑셀 — 원본 양식 엑셀(모델명세서·라벨사양서)
         if (oFmt === 'pptx') return window._docExport('pptx');       // 원본이 PPT — 원본 양식 PPT(DR/DVR)
         var ctx = window._dgCollect(), opt = { stage: st.stage };
@@ -8786,6 +8803,30 @@
     };
 
     // ── 📗📊📁 옵션 출력 ───────────────────────────────────────────────
+    // 📦 [2026-12-02] 서식 값 한 벌(화면에 보이는 그대로) — `{ f:{칸:값}, t:{표열쇠:[{id, no, cells:[글…]}]}, att:{칸:[첨부…]} }`.
+    //    칸 값은 사람이 적은 값 → 자동값 순서(`_docToAoa` 와 같은 규칙), 표 줄은 사람이 더하고·옮기고·뺀 그대로(`_tblRowList`).
+    //    표 열쇠는 서식의 `rowsId`(없으면 제목에서) — js/91 이 원본 양식 칸에 옮겨 적는다.
+    window._docFormValues = function (formId) {
+        var form = _formById(formId), ctx = window._dgCollect(), d = _docData(formId);
+        var out = { f: {}, t: {}, att: {} };
+        if (!form) return out;
+        var val = function (key, from) { return _hasOwn(formId, key) ? d.fields[key] : _autoOf(ctx, from).v; };
+        (form.sections || []).forEach(function (s) {
+            (s.fields || []).forEach(function (f) { out.f[f.key] = String(val(f.key, f.from) == null ? '' : val(f.key, f.from)); });
+            if (s.kind === 'text' && s.key) out.f[s.key] = String(_hasOwn(formId, s.key) ? d.fields[s.key] : '');
+            if (s.kind === 'table') {
+                var sid = _tblSid(s), hasNo = _tblHasNo(s);
+                out.t[sid] = _tblRowList(formId, s).map(function (row) {
+                    var cells = [];
+                    for (var ci = hasNo ? 1 : 0; ci < s.columns.length; ci++) cells.push(_tblCellText(formId, s, sid, row.id, ci, ctx));
+                    return { id: row.id, no: row.no, cells: cells };
+                });
+            }
+            if ((s.kind === 'photomark' || s.kind === 'attach') && s.key) out.att[s.key] = (d.att && d.att[s.key]) || [];
+        });
+        return out;
+    };
+
     window._docToAoa = function (formId) {
         var form = _formById(formId), ctx = window._dgCollect(), d = _docData(formId);
         var val = function (key, from) {

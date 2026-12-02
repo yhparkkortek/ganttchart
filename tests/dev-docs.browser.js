@@ -1,0 +1,225 @@
+// 📝 개발발의서 · 설계입력기준서(js/91) 검증 하네스 (2026-12-02)
+//
+//  돌리는 법: 앱을 열고(프로젝트 안 연 상태) 콘솔에 붙여넣은 뒤 `await __devDocsTest()`
+//
+//  ■ 진짜로 도는 것: js/67 Document 엔진(그리기·칸 저장·표·`_docFormValues`)·js/91 서식·자동값 훅·
+//    개발의뢰서 HTML 읽기(DOMParser)·원본저장 입구(`_docSaveDocx` → `originalSave`)·📊 엑셀 저장(DATA).
+//  ■ 가짜는 바깥 경계만: 백엔드 fetch(`/doc/xlsx-fill`·`/doc/docx-fill` — 보낸 값을 붙잡는다)·내려받기(<a>.click·XLSX.writeFile)
+//    ·저장(saveToGoogleDrive·autoSave·_markNonGanttDirty)·collectTabData(합성 값을 화면이 덮지 않게)·토스트.
+//  ■ 개발의뢰서는 **합성 HTML**(실제 그룹웨어 의뢰서의 칸 모양 — subjectColumn/detailColumn·체크 칸·머리글 줄·rowspan
+//    라벨·'기타 사양' — 만 흉내, 값은 지어낸 것). 실제 문서는 저장소에 넣지 않는다.
+//  ■ ⚠️ 실제 프로젝트가 열려 있으면 거부(projectMeta/tabData 를 합성값으로 바꾼다).
+(function () {
+    'use strict';
+    var OK = 0, FAIL = 0, LOG = [];
+    var ok = function (n, c, x) { if (c) { OK++; LOG.push('  ✅ ' + n); } else { FAIL++; LOG.push('  ❌ ' + n + (x !== undefined ? '  → ' + x : '')); } };
+    var eq = function (n, got, want) { ok(n + ' (' + JSON.stringify(want) + ')', String(got) === String(want), '실제: ' + JSON.stringify(got)); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var today = (function () { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); })();
+
+    var FAKE_META = {
+        프로젝트코드: 'G0000TT', 프로젝트명: 'TESTBUYER>TP32>UPPER', 고객사: 'TESTBUYER', 모델명: 'TP32', 인치: '31.5',
+        KTKPN: '500000', KTK모델명: 'TVD>KTTEST01,TB', 프로젝트담당자: '총괄자', HW담당자: '회로자',
+        기구담당자: '기구자', FW담당자: '펌웨어자', 팀: '개발3팀'
+    };
+    var FAKE_TAB = {
+        summary: { purpose: '시험 목적', volume: '20,000대/년', mpDate: '2027년 5월', background: '신규 캐비닛 시험',
+                   milestones: { 기획Start: { date: '2026-01-05' }, 기획Finish: { date: '2026-05-29' }, ProtoDR: { date: '2026-06-26' },
+                                 DVR: { date: '2027-04-30' }, PRA: { date: '2027-08-31' } } },
+        briefSpec: [
+            { type: 'Video input', sub: '', modelA: 'DP', note: '' },
+            { type: 'Panel', sub: '', modelA: 'TESTPANEL-01', note: '' },
+            { type: 'Number of Pixel', sub: '', modelA: '2560 X 1440', note: '' },
+            { type: 'Viewing Angle (typ.)', sub: '', modelA: '178 / 178', note: '' },
+            { type: 'Brightness(Centre. Min)', sub: '', modelA: '300 ~ 350 nits', note: '' },
+            { type: 'Color coordinate(x/y)', sub: '', modelA: '0.305 / 0.335', note: '' },
+            { type: 'Color Gamut', sub: '', modelA: '90%', note: '' },
+            { type: 'Uniformity(%)', sub: '', modelA: '75%', note: '' },
+            { type: 'Input voltage', sub: '', modelA: 'DC 24V', note: '' },
+            { type: 'AD Board', sub: '', modelA: 'TESTBD-4CH', note: '' }
+        ],
+        addressBook: [
+            { name: '총괄자', dept: '개발3팀', title: '책임매니저' },
+            { name: '기구자', dept: '개발3팀', title: '선임매니저' }
+        ]
+    };
+    // 합성 개발의뢰서 — 그룹웨어 저장본의 칸 모양만 흉내(값은 지어냄)
+    var S = function (v) { return '<span data-type="text" data-value="' + v.replace(/"/g, '&quot;') + '" data-select-option="true">' + v + '</span>'; };
+    var CB = function (labs, on) {
+        return '<span>' + labs.map(function (l) { return '<span data-type="checkbox" data-label="' + l + '" data-value="' + l + '"' + (l === on ? ' data-select-option="true"' : '') + '>' + l + '</span>'; }).join('') + '</span>';
+    };
+    var FAKE_REQ = '<html><body><div>개발의뢰서</div><table><tbody>'
+        + '<tr><td class="subjectColumn"> 문서번호 </td><td class="detailColumn"><span data-type="system" data-value="T3T-0000-001">T3T-0000-001</span></td>'
+        + '<td class="subjectColumn"> 작 성 일 </td><td class="detailColumn"><span data-type="system" data-value="2026-03-09(월)">2026-03-09(월)</span></td></tr>'
+        + '<tr><td class="subjectColumn"> 작 성 자 </td><td class="detailColumn">' + S('영업자') + '</td></tr>'
+        + '<tr><td class="subjectColumn"> BUYER명* </td><td class="detailColumn" colspan="2">' + S('TESTBUYER') + '</td>'
+        + '<td class="subjectColumn" colspan="2"> 발주형식* </td><td class="detailColumn">' + CB(['OEM', 'ODM', 'OTS'], 'OEM') + '</td></tr>'
+        + '<tr><td class="subjectColumn"> 예상판매가* </td><td class="detailColumn">' + S('UPR $269 / LWR $324 / TPR $343') + '</td>'
+        + '<td class="subjectColumn" colspan="2"> 예상판매대수(초기 3년간)* </td><td class="detailColumn"><p>' + S('20K씩') + '</p></td></tr>'
+        + '<tr><td class="subjectColumn"> 제품생산지 </td><td class="detailColumn">' + S('TESTFAB') + '</td></tr>'
+        + '<tr><td class="subjectColumn"><p><span>패널</span></p><p><span>사이즈*</span></p></td><td class="detailColumn" colspan="2">' + S('32"') + '</td>'
+        + '<td class="subjectColumn" rowspan="2"> 패널 종류 </td><td class="subjectColumn" colspan="2"> 모델명 </td><td class="subjectColumn"> SUFFIX 명 </td><td class="subjectColumn"> A/A-급 여부 </td></tr>'
+        + '<tr><td class="subjectColumn"> 해상도* </td><td class="detailColumn">' + S('QHD') + '</td><td class="detailColumn">' + S('PANEL-X1') + '</td>'
+        + '<td class="detailColumn">' + S('') + '</td><td class="detailColumn">' + CB(['A급', 'A-급'], 'A급') + '</td></tr>'
+        + '<tr><td class="subjectColumn" rowspan="2"> 밝기 </td><td class="detailColumn">' + CB(['패널스펙에 준함', '거래선 별도 스펙에 준함'], '거래선 별도 스펙에 준함') + '</td></tr>'
+        + '<tr><td class="subjectColumn" colspan="2"> 기타 사양 </td><td class="detailColumn">' + S('300 nits') + '</td></tr>'
+        + '<tr><td class="subjectColumn"> 제품개발<br>개요* </td><td class="detailColumn">' + S('신규 샘플 개발') + '</td></tr>'
+        + '<tr><td class="heiSu120" rowspan="2"> 개발<br>의뢰 </td><td class="heiSu120"> 특징/특이<br>사항 </td>'
+        + '<td class="hei120"><span data-type="textarea" data-value="Proto A 15세트">Proto A 15세트</span></td></tr>'
+        + '</tbody></table></body></html>';
+
+    window.__devDocsTest = async function (opt) {
+        opt = opt || {};
+        OK = 0; FAIL = 0; LOG = ['📝 개발발의서·설계입력기준서 검증'];
+        if (typeof window._docRender !== 'function' || typeof window._docFormValues !== 'function') { console.log('❌ js/67 이 없거나 옛 판입니다'); return { ok: 0, fail: 1 }; }
+        var live = String((window.projectMeta || {}).프로젝트명 || '').trim();
+        if (live && !opt.force) { console.log('⛔ 실제 프로젝트가 열려 있습니다: "' + live + '" — 새로고침 직후에 돌리세요.'); return { refused: true }; }
+
+        var keep = { save: window.saveToGoogleDrive, auto: window.autoSaveCurrentSnapshot, collect: window.collectTabData,
+                     toast: window.showToast, dirty: window._markNonGanttDirty, meta: window.projectMeta, tab: window.tabData,
+                     fetch: window.fetch, confirm: window.confirm, click: HTMLAnchorElement.prototype.click,
+                     xw: (typeof XLSX !== 'undefined') ? XLSX.writeFile : null, state: window._docState, unit: window.mcActiveUnit };
+        var sent = [], clicks = [], wrote = [], toasts = [], allSent = [];
+        window.saveToGoogleDrive = function () { return Promise.resolve(); };
+        window.autoSaveCurrentSnapshot = function () {};
+        window.collectTabData = function () {};
+        window._markNonGanttDirty = function () {};
+        window.showToast = function (m) { toasts.push(String(m)); };
+        window.confirm = function () { return true; };
+        HTMLAnchorElement.prototype.click = function () { clicks.push(this.download); };
+        if (keep.xw) XLSX.writeFile = function (wb, nm) { wrote.push(nm); };
+        window.fetch = async function (url, init) {
+            var u = String(url);
+            var m = u.match(/\/doc\/(xlsx-fill|docx-fill)$/);
+            if (!m) return keep.fetch.apply(window, arguments);
+            sent.push({ route: m[1], body: JSON.parse((init && init.body) || '{}') });
+            allSent.push(sent[sent.length - 1]);
+            return { ok: true, status: 200, headers: { get: function (h) { return h === 'X-Doc-Photo-Note' ? '0/4' : ''; } },
+                     blob: async function () { return new Blob(['PK-fake']); } };
+        };
+        try {
+            window.projectMeta = JSON.parse(JSON.stringify(FAKE_META));
+            window.tabData = JSON.parse(JSON.stringify(FAKE_TAB));
+            window.mcActiveUnit = '';
+            window._docState = { formId: 'dev-proposal' };
+            if (window.switchTab) window.switchTab('document');
+            await sleep(200);
+            window._docPick('dev-proposal'); await sleep(60);
+            var body = document.getElementById('doc-page-body');
+            var q = function (k) { return body.querySelector('[data-doc-key="' + k + '"]'); };
+
+            // ── A. 서식이 등록되고 그려지는가 ──
+            LOG.push('', '── A. 개발발의서 화면 ──');
+            ok('두 서식이 DOC_FORMS 에 있다', ['dev-proposal', 'design-input'].every(function (id) { return window.DOC_FORMS.some(function (f) { return f.id === id; }); }));
+            eq('원본 형식 = xlsx', window._docOriginalFmt(window.DOC_FORMS.filter(function (f) { return f.id === 'dev-proposal'; })[0]), 'xlsx');
+            eq('작성자 = PM', (q('작성자') || {}).value, '총괄자');
+            eq('프로젝트 코드', (q('프로젝트 코드') || {}).value, 'G0000TT');
+            eq('기획 Start = Summary 마일스톤', (q('기획 Start') || {}).value, '2026-01-05');
+            eq('과제리더 직급 = 주소록', (q('과제리더 직급') || {}).value, '책임매니저');
+            ok('배경 및 의미 = Summary 개요로 지어짐(여러 줄 칸)', /프로젝트명: TESTBUYER>TP32>UPPER/.test((q('배경 및 의미') || {}).value || '') && (q('배경 및 의미') || {}).tagName === 'TEXTAREA', (q('배경 및 의미') || {}).value);
+            ok('특징 및 요구사항 = Customer SPEC', /Input Signal : DP/.test((q('특징 및 요구사항') || {}).value || ''), (q('특징 및 요구사항') || {}).value);
+            eq('참여 인력 줄 수 = Summary 멤버 수(4)', body.querySelectorAll('[data-doc-key$="|name"][data-doc-key^="ppl|"]').length, 4);
+            eq('의뢰서 전엔 예상판매가가 비어 있다', (q('예상판매가 ($)') || {}).value, '');
+
+            // ── B. 개발의뢰서 읽기 ──
+            LOG.push('', '── B. 개발의뢰서(.html) 불러오기 ──');
+            var form = window.DOC_FORMS.filter(function (f) { return f.id === 'dev-proposal'; })[0];
+            await form.importFile(new File([FAKE_REQ], '개발의뢰서.html', { type: 'text/html' }));
+            await sleep(60);
+            body = document.getElementById('doc-page-body');
+            var R = window.tabData.devRequest || {};
+            eq('문서번호', R.docNo, 'T3T-0000-001');
+            eq('체크 칸은 고른 것만(발주형식)', R.map['발주형식'], 'OEM');
+            eq('머리글 줄의 칸(패널 모델명)', R.map['모델명'], 'PANEL-X1');
+            eq('rowspan 라벨 뒤 기타 사양 = "밝기 기타 사양"', R.map['밝기기타사양'], '300 nits');
+            eq('두 줄로 쪼개진 라벨(패널 사이즈)', R.map['패널사이즈'], '32"');
+            eq('예상판매가 = 지금 모델(UPPER→UPR) 몫', (q('예상판매가 ($)') || {}).value, '269');
+            eq('총판매수량 = 의뢰서 예상판매대수', (q('총판매수량') || {}).value, '20K씩');
+            eq('제품 생산지 = 의뢰서', (q('제품 생산지') || {}).value, 'TESTFAB');
+            eq('특징/특이사항(heiSu120/hei120 칸)', (q('req|notes') || {}).value, 'Proto A 15세트');
+
+            // ── C. 원본저장(.xlsx) — 보낸 칸 ──
+            LOG.push('', '── C. 💾 원본저장 → /doc/xlsx-fill ──');
+            window._docSetField('dev-proposal', 'ppl|0|pct', '5');
+            window._docSetField('dev-proposal', 'cost|8|G', '26');
+            await sleep(30);
+            sent.length = 0; clicks.length = 0;
+            await window._docSaveDocx();
+            var x = (sent[0] || {}).body || {};
+            var cell = function (s, r) { var c = (x.cells || []).filter(function (it) { return it.s === s && it.r === r; })[0]; return c ? c.v : '(없음)'; };
+            eq('한 번 보낸다', sent.length, 1);
+            eq('양식 = dev-proposal', x.template, 'dev-proposal');
+            ok('받은 파일 이름 .xlsx', clicks.length === 1 && /^개발발의서_.*\.xlsx$/.test(clicks[0] || ''), JSON.stringify(clicks));
+            eq('1. 발의서 D8 작성자', cell('1. 발의서', 'D8'), '총괄자');
+            eq('1. 발의서 H8 등록일자 = 오늘', cell('1. 발의서', 'H8'), today);
+            eq('1. 발의서 D11 개발 모델명 = KTK 모델명(PN 없이)', cell('1. 발의서', 'D11'), 'TVD>KTTEST01,TB');
+            eq('1. 발의서 D13 기획 Start', cell('1. 발의서', 'D13'), '2026-01-05');
+            ok('1. 발의서 D20 여러 줄 — 앞 " - " 그대로', /^ - 프로젝트명: /.test(cell('1. 발의서', 'D20')), cell('1. 발의서', 'D20'));
+            eq('1. 발의서 I15 총판매수량', cell('1. 발의서', 'I15'), '20K씩');
+            eq('1. 발의서 H19 참여인력수', cell('1. 발의서', 'H19'), '4');
+            eq('2. Revision B9 = 오늘', cell('2. Revision', 'B9'), today);
+            eq('2. Revision E9 = First Release', cell('2. Revision', 'E9'), 'First Release');
+            eq('3. 추정재료비 G8(AD Board) = 사람 값', cell('3. 추정재료비목표', 'G8'), '26');
+            eq('3. 영업판가 G33 = 의뢰서 예상판매가', cell('3. 추정재료비목표', 'G33'), '269');
+            eq('첨부1 F8 = 시작 월', cell('첨부1. 인건비 산출양식', 'F8'), '26년 1월');
+            eq('첨부1 C9 = 첫 사람', cell('첨부1. 인건비 산출양식', 'C9'), '총괄자');
+            eq('첨부1 F9 참여율 5% → 0.05', cell('첨부1. 인건비 산출양식', 'F9'), '0.05');
+            eq('첨부1 참여율은 끝 월(DVR 2027-04)까지 — 16번째 달(U, 2027-04)', cell('첨부1. 인건비 산출양식', 'U9'), '0.05');
+            eq('참여율 안 적은 사람은 월 칸 없음', cell('첨부1. 인건비 산출양식', 'F10'), '(없음)');
+
+            // ── D. 📊 엑셀 저장 = 기본 DATA ──
+            LOG.push('', '── D. 📊 엑셀 저장(DATA) ──');
+            sent.length = 0; wrote.length = 0;
+            await window._docExport('xlsx');
+            ok('원본 양식을 안 부른다', sent.length === 0, sent.length);
+            ok('_DATA.xlsx 로 쓴다', wrote.length === 1 && /_DATA\.xlsx$/.test(wrote[0] || ''), JSON.stringify(wrote));
+
+            // ── E. 설계입력기준서 ──
+            LOG.push('', '── E. 설계입력기준서 ──');
+            window._docPick('design-input'); await sleep(60);
+            body = document.getElementById('doc-page-body');
+            eq('원본 형식 = docx', window._docOriginalFmt(window.DOC_FORMS.filter(function (f) { return f.id === 'design-input'; })[0]), 'docx');
+            eq('작성자 = PM + 직급', (q('작성자') || {}).value, '총괄자 책임매니저');
+            ok('Electrical Spec 첫 줄 = ADB', /^ADB : TESTBD-4CH/.test((q('Electrical Spec') || {}).value || ''), (q('Electrical Spec') || {}).value);
+            // 타이밍 줄 하나 더하기(진짜 입구) + 값
+            window._docXrowAdd('design-input', 'di_tim'); await sleep(60);
+            body = document.getElementById('doc-page-body');
+            var timIn = body.querySelector('input[data-doc-key^="x|di_tim|"]');
+            ok('타이밍 줄 추가', !!timIn);
+            if (timIn) { timIn.value = '"1920x1080"'; timIn.dispatchEvent(new Event('input', { bubbles: true })); }
+            await sleep(30);
+            sent.length = 0; clicks.length = 0;
+            await window._docSaveDocx();
+            var p = (sent[0] || {}).body || {}, v = p.values || {};
+            eq('양식 = design-input', p.template, 'design-input');
+            ok('받은 파일 이름 .docx', clicks.length === 1 && /^설계입력기준서_.*\.docx$/.test(clicks[0] || ''), JSON.stringify(clicks));
+            eq('표지 code', v.code, 'G0000TT');
+            eq('표지 writer', v.writer, '총괄자 책임매니저');
+            eq('rev.r1.c3 = Initial Data', v['rev.r1.c3'], 'Initial Data');
+            eq('req.r1.c2 Screen Size = 의뢰서 패널 사이즈', v['req.r1.c2'], '32"');
+            eq('req.r2.c2 Resolution', v['req.r2.c2'], '2560 X 1440');
+            eq('req.r9.c2 Signal Input', v['req.r9.c2'], 'DP');
+            eq('cmp.r1.c1 = 기본 규격', v['cmp.r1.c1'], 'CB safety');
+            eq('bm.r1.c2 Luminance', v['bm.r1.c2'], '300 ~ 350 nits');
+            eq('elec.l1', v['elec.l1'], 'ADB : TESTBD-4CH');
+            eq('타이밍 1줄 → trim.tim=1', (p.trim || {}).tim, 1);
+            eq('tim.r1.c0', v['tim.r1.c0'], '"1920x1080"');
+            ok('그림이 없으면 images 비어 있음', !Object.keys(p.images || {}).length, JSON.stringify(p.images));
+            ok('그림 자리 비움 안내 토스트', toasts.some(function (t) { return /그림 없는 자리 4곳/.test(t); }), toasts.slice(-2).join(' | '));
+        } catch (e) {
+            ok('예외 없이 끝남', false, String(e && e.stack || e));
+        } finally {
+            window.saveToGoogleDrive = keep.save; window.autoSaveCurrentSnapshot = keep.auto; window.collectTabData = keep.collect;
+            window.showToast = keep.toast; window._markNonGanttDirty = keep.dirty; window.projectMeta = keep.meta; window.tabData = keep.tab;
+            window.fetch = keep.fetch; window.confirm = keep.confirm; HTMLAnchorElement.prototype.click = keep.click;
+            if (keep.xw) XLSX.writeFile = keep.xw;
+            window._docState = keep.state; window.mcActiveUnit = keep.unit;
+            try { window._docRender(); } catch (e2) { /* 되돌린 상태로 */ }
+        }
+        LOG.push('', (FAIL ? '❌' : '✅') + ' ' + OK + '/' + (OK + FAIL) + ' 통과' + (FAIL ? '  (실패 ' + FAIL + '건)' : ''));
+        console.log(LOG.join('\n'));
+        return { ok: OK, fail: FAIL, sent: allSent };   // 보낸 값 전부 — 백엔드 하네스(tests/test_dev_docs_fill.py)에 그대로 넣어 볼 수 있다
+    };
+    console.log('📝 준비됨 — `await __devDocsTest()` (프로젝트 안 연 상태에서)');
+})();
