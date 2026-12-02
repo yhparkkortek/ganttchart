@@ -29,6 +29,7 @@
             { code: 'Proto', re: /PROTO|RFQ|KICK\s*OFF|DESIGN|TOOLING|IMPROVEMENT|RELIABILITY|CERTIFICATION|발의서|의뢰서/i }
         ],
         genericSubjectMinProjects: 2,   // 이만큼의 프로젝트에 같은 제목이 나오면 흔한 제목 — 같은 제목만으로는 안 잇는다
+        genericSubjectMinTasks: 16,     // 🔁 한 프로젝트 안에서만 이만큼(건) 이상 되풀이된 제목도 흔한 제목 — [2026-12-02 사용자 요청] STELLAR 실측: 한 제목에 업무 44·36·31·23·22건(인증문의·승인원 요청드립니다 …)은 건마다 다른 일이고 13건 이하부터는 실제 스레드가 많아 그 사이(16)에서 끊었다
         genericSubjectMinLen: 8,        // 이보다 짧은 제목도 흔한 제목으로 본다
         codeRe: /(?:^|[^\d])(\d{6})(?=[^\d]|$)/g,                   // 자재 코드(6자리)
         dateLikeCode: /^(2[0-9]|3[0-5])(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/,   // YYMMDD 처럼 생긴 6자리는 코드가 아니라 날짜(260909)
@@ -173,10 +174,12 @@
     var _gen = null;   // 흔한 제목 { subj: true }
     function buildGeneric(all) {
         var by = {};
-        all.forEach(function (t) { if (t.subj) (by[t.subj] = by[t.subj] || {})[t.p] = 1; });
+        all.forEach(function (t) { if (t.subj) { var o = (by[t.subj] = by[t.subj] || {}); o[t.p] = (o[t.p] || 0) + 1; } });
         _gen = {};
         Object.keys(by).forEach(function (s) {
-            if (Object.keys(by[s]).length >= P.genericSubjectMinProjects || s.length < P.genericSubjectMinLen) _gen[s] = 1;
+            var pjs = Object.keys(by[s]), maxIn = 0;
+            pjs.forEach(function (pj) { if (by[s][pj] > maxIn) maxIn = by[s][pj]; });
+            if (pjs.length >= P.genericSubjectMinProjects || s.length < P.genericSubjectMinLen || maxIn >= P.genericSubjectMinTasks) _gen[s] = 1;
         });
     }
     var _scope = 'mine';   // 'team' — 팀원 카드를 볼 땐 팀 프로젝트까지 모은다(그 사람 프로젝트가 내 것이 아닐 수 있다)

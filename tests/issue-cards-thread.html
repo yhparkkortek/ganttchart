@@ -101,17 +101,17 @@ f.onload = async function () {
 
     // ══ D. '모두 묶기' 상한 — 20건까지 단추, 넘으면 하나씩 제안만(카드는 새로 만들고 찾을 말로 본인 1건만 넣는다)
     var SUBJ = 'Weekly line sync report for the tooling team';
-    var scenario = async function (n, subj, seedSubj) {
+    var scenario = async function (n, subj, seedSubj, distinct) {
       var rows = [mail('zzcap seed', 'z0', seedSubj || subj, 1)];
-      for (var i = 1; i <= n; i++) rows.push(mail('M' + i, 'm' + i, subj, (i % 27) + 1));
+      for (var i = 1; i <= n; i++) rows.push(mail('M' + i, 'm' + i, distinct ? subj + ' > part ' + i : subj, (i % 27) + 1));
       load(rows);
       W._wbRescan(); await sleep(1000);
       W._wbNew(); await sleep(250); W._wbRuleSet('q', 'zzcap'); await sleep(350);
       return openLink('zzcap seed');
     };
-    var c20 = await scenario(20, SUBJ);
+    var c20 = await scenario(20, SUBJ, null, true);   // 제목이 모두 다른 이어진 제목 — 같은 제목 20건 이상은 흔한 제목이라 따로(F)
     chk(c20.length === 20 && hasAllBtn() && /모두 묶기 20건/.test(panel()), '후보 20건 — 상한 이내라 [모두 묶기 20건] 단추가 있다(' + c20.length + '건)');
-    var c21 = await scenario(21, SUBJ);
+    var c21 = await scenario(21, SUBJ, null, true);
     chk(c21.length === 21 && !hasAllBtn(), '후보 21건 — 상한 초과라 [모두 묶기] 단추가 없다(' + c21.length + '건)');
     chk(/21건 — 많아서 하나씩/.test(panel()), '대신 "21건 — 많아서 하나씩 ＋ 로 고르세요" 안내');
     var inc0 = doc().bundles[0].include.length;
@@ -125,6 +125,15 @@ f.onload = async function () {
     chk((W._wbMem || []).length === 1 && cs.length === 0, '짧은 제목(Hi)은 흔한 제목 — 같은 제목이어도 안 잇는다 — 후보 ' + cs.length + '건');
     var cl = await scenario(2, 'Quarterly tooling review agenda', 'RE: Quarterly tooling review agenda');
     chk((W._wbMem || []).length === 1 && cl.length === 2, '대조: 긴 제목(같은 제목 + 답장 표시 차이)은 잇는다 — 후보 ' + cl.length + '건');
+
+    // ══ F. 한 프로젝트 안에서 되풀이된 제목도 흔한 제목 — 같은 제목 업무가 16건(= genericSubjectMinTasks) 이상이면 제목만으로 안 잇는다
+    chk(W.WORK_BUNDLE_POLICY.genericSubjectMinTasks === 16, '정책 기본값 genericSubjectMinTasks = 16');
+    var c15 = await scenario(14, SUBJ);   // 시드 포함 같은 제목 15건 — 아직 흔한 제목 아님
+    chk((W._wbMem || []).length === 1 && c15.length === 14, '같은 제목 15건(시드 포함) — 잇는다, 후보 ' + c15.length + '건');
+    var c16 = await scenario(15, SUBJ);   // 시드 포함 16건 — 흔한 제목
+    chk((W._wbMem || []).length === 1 && c16.length === 0, '같은 제목 16건(시드 포함) — 흔한 제목이라 제목만으로 안 잇는다, 후보 ' + c16.length + '건');
+    var c16b = await scenario(30, SUBJ);
+    chk((W._wbMem || []).length === 1 && c16b.length === 0, '같은 제목 31건도 마찬가지 — 후보 ' + c16b.length + '건');
   } catch (e) {
     if (String(e.message) !== 'skip') { fail++; out.push('FAIL 예외: ' + e.message + ' @ ' + (e.stack || '').split('\n')[1]); }
   }
