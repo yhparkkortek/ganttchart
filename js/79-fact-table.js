@@ -79,6 +79,17 @@
                        keys.map(function (k) { return '<option value="' + esc(k) + '"' + (e.f[c.id] === k ? ' selected' : '') + '>' + esc(k) + ' (' + cnt[k] + ')</option>'; }).join('') +
                        '</select>';
             });
+            // 🎯 [2026-12-02 사용자 요청 "검색해서 한번에 카드로 묶는 기능 — 관련 모든 페이지에서"] 거르기 상자 중 bulk 를 가진 것(wbFilterCol)이 있으면 **지금 보이는 줄들**을 한 번에 카드로 묶는 단추
+            e.view = view; e.bulk = null;
+            fcols.forEach(function (c) { if (c.bulk) e.bulk = c.bulk; });
+            var bulkN = 0;
+            if (e.bulk && view.length) {
+                var bs = {};
+                view.forEach(function (r) { (e.bulk.members(r) || []).forEach(function (pn) { if (pn && pn[0] && pn[1]) bs[pn[0] + '\u0001' + pn[1]] = 1; }); });
+                bulkN = Object.keys(bs).length;
+            }
+            sel += bulkN ? '<button onclick="window._ftBulkCard(\'' + id + '\', event)" title="' + esc(T('지금 표에 보이는 업무 ' + bulkN + '건을 한 번에 이슈 카드로 묶기 — 찾기·필터를 건 뒤 누르세요', 'Put the ' + bulkN + ' tasks shown into an issue card')) + '" style="' +
+                (window._uiPillStyle ? window._uiPillStyle(false) : '') + ' white-space:nowrap;">🎯 ' + esc(T('카드로 묶기', 'To card')) + ' ' + bulkN + '</button>' : '';
             var dirty = activeCount(e) > 0 || !!e.sort;
             // cfg.barPre — 필터 상자 **앞**에 같은 줄로 붙일 단추들(예: 리뷰의 완료 숨김·🔗≈ 칩). 줄을 따로 만들면 면적을 먹는다(2026-11-26 사용자 요청 "1행으로").
             var bar = '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin:0 0 6px;">' + (cfg.barPre || '') + sel +
@@ -141,6 +152,13 @@
         var e = ent(id);
         if (val) e.f[col] = String(val); else delete e.f[col];
         repaint(e);
+    };
+    window._ftBulkCard = function (id, ev) {
+        var e = ent(id); if (!e.bulk || !window.wbFromRows) return;
+        var pairs = [];
+        (e.view || []).forEach(function (r) { (e.bulk.members(r) || []).forEach(function (pn) { pairs.push(pn); }); });
+        var q = e.bulk.labelId ? document.getElementById(e.bulk.labelId) : null;
+        window.wbFromRows(pairs, { label: q ? String(q.value || '') : '', ev: ev });
     };
     window._ftReset = function (id) { var e = ent(id); window._ft.reset(id); repaint(e); };
 })();

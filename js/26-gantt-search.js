@@ -91,7 +91,7 @@
         if (lbl) lbl.style.color = c.text;
         var countEl = document.getElementById('gantt-ai-search-count');
         if (countEl) countEl.style.color = c.text;
-        ['gantt-search-now', 'gantt-search-prev', 'gantt-search-next', 'gantt-ai-search-clear'].forEach(function(id) {
+        ['gantt-search-now', 'gantt-search-prev', 'gantt-search-next', 'gantt-search-card', 'gantt-ai-search-clear'].forEach(function(id) {
             var btn = document.getElementById(id);
             if (!btn) return;
             btn.style.background = c.btnBg;
@@ -154,6 +154,9 @@
             (window._searchModeBtnHtml ? window._searchModeBtnHtml('gantt-ai-search-input',
                 _GS_BOX + 'padding:0 9px;min-width:42px;font-weight:bold;background:' + c.btnBg + ';border:1px solid ' + c.inputBorder + ';cursor:pointer;color:' + c.text + ';') : '') +
             '<span id="gantt-ai-search-count" style="color:' + c.text + ';font-size:12px;white-space:nowrap;min-width:62px;text-align:center;"></span>' +
+            // 🎯 [2026-12-02 사용자 요청 "검색해서 한번에 카드로 묶는 기능"] 찾은 업무 전부(체크해 둔 게 있으면 그것만)를 한 번에 이슈 카드로 — 결과가 있을 때만 보인다
+            '<button id="gantt-search-card" title="' + (_en ? 'Put the matched tasks (or the checked ones) into an issue card' : '찾은 업무 전부(체크해 둔 게 있으면 그것만)를 한 번에 이슈 카드로 묶기') + '"' +
+            '  style="display:none;' + _GS_BOX + 'padding:0 9px;background:' + c.btnBg + ';border:1px solid ' + c.inputBorder + ';cursor:pointer;color:' + c.text + ';">🎯 ' + (_en ? 'To card' : '카드로 묶기') + '</button>' +
             '<label style="white-space:nowrap;cursor:pointer;font-size:12px;color:#555;">' +
             '  <input type="checkbox" id="gantt-ai-search-filtermode"' + (_mode === 'filter' ? ' checked' : '') + ' style="cursor:pointer;accent-color:' + c.text + ';"> ' +
             '<span id="gantt-ai-search-filtermode-label">' + (_en ? 'Hide non-matching' : '비매칭 숨기기') + '</span></label>' +
@@ -227,6 +230,11 @@
         });
         document.getElementById('gantt-search-prev').addEventListener('click', function() { _navGo(-1); });
         document.getElementById('gantt-search-next').addEventListener('click', function() { _navGo(1); });
+        document.getElementById('gantt-search-card').addEventListener('click', function(e) {
+            if (!window.wbFromGanttRows) return;
+            var idxs = _selected.size ? Array.from(_selected).map(function(r) { return globalData.indexOf(r); }).filter(function(i) { return i >= 0; }) : _matchedIndices.slice();
+            window.wbFromGanttRows(idxs, { label: _query.charAt(0) === '@' || _query.charAt(0) === '#' ? '' : _query, ev: e });
+        });
         document.getElementById('gantt-ai-search-filtermode').addEventListener('change', function() {
             _mode = this.checked ? 'filter' : 'highlight';
             _applySearch();
@@ -667,6 +675,8 @@
             _navIndex = Math.min(_navIndex, _matchedIndices.length - 1);
         }
         _updateNavCount(matchCount);
+        var cardBtn = document.getElementById('gantt-search-card');
+        if (cardBtn) cardBtn.style.display = (active && matchCount) ? '' : 'none';
 
         // ☑️ 헤더 "전체 선택" 체크박스 — 검색 재적용(재렌더 포함)마다 표시/체크 상태를 맞춘다.
         _syncSelectAllHeadCheckbox();
@@ -824,6 +834,8 @@
             '  style="padding:4px 12px;background:#b8d4f8;color:#1a3a6e;border:1px solid #8ab4e8;border-radius:5px;cursor:pointer;font-size:12px;font-weight:600;">전체 선택</button>' +
             '<button id="gantt-ai-bulk-dellearn"' +  // 🟠 Orange 파스텔
             '  style="padding:4px 13px;background:#fde8c0;color:#7a3e00;border:1px solid #f5c070;border-radius:6px;font-weight:700;cursor:pointer;font-size:13px;">📚 오매칭 삭제+학습</button>' +
+            '<button id="gantt-ai-bulk-card"' +  // 🟣 이슈 카드
+            '  style="padding:4px 13px;background:#e5dbff;color:#5f3dc4;border:1px solid #b197fc;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;">🎯 이슈 카드로 묶기</button>' +
             '<button id="gantt-ai-bulk-del"' +  // 🔴 Red 파스텔
             '  style="padding:4px 13px;background:#fccfcf;color:#8b1a2a;border:1px solid #f09090;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;">🗑️ 일괄 삭제</button>' +
             '<button id="gantt-ai-bulk-untag"' +  // 🟢 Green 파스텔
@@ -841,6 +853,12 @@
         document.getElementById('gantt-ai-bulk-cancel').addEventListener('click', function() {
             _selected.clear();
             _updateBulkBar(_query.length > 0);
+        });
+
+        document.getElementById('gantt-ai-bulk-card').addEventListener('click', function(e) {
+            if (!_selected.size || !window.wbFromGanttRows) return;
+            var idxs = Array.from(_selected).map(function(r) { return globalData.indexOf(r); }).filter(function(i) { return i >= 0; });
+            window.wbFromGanttRows(idxs, { label: _query.charAt(0) === '@' || _query.charAt(0) === '#' ? '' : _query, ev: e });
         });
 
         document.getElementById('gantt-ai-bulk-del').addEventListener('click', function() {

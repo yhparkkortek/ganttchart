@@ -1357,7 +1357,7 @@
         });
         var cfg = factsCfg();
         cfg.barPre = _psFactsPre + window._fdup.chipsHtml('ps-facts');
-        if (window.wbFilterCol) cfg.filters = [window.wbFilterCol(function (f) { return window._fdup.members(f).map(function (m) { return [m.project, m.task]; }); })];   // 📦 묶음으로 거르기   // 한 줄: 완료 숨김 · 🔗 같은 메일 · ≈ 비슷한 업무 · 열 필터 · 건수
+        if (window.wbFilterCol) cfg.filters = [window.wbFilterCol(function (f) { return window._fdup.members(f).map(function (m) { return [m.project, m.task]; }); }, 'ps-tbl-q')];   // 📦 묶음으로 거르기   // 한 줄: 완료 숨김 · 🔗 같은 메일 · ≈ 비슷한 업무 · 열 필터 · 건수
         // 📌 [2026-11-30] 표 위 줄과 표를 나눠 담는다 — 근거 사실만 있을 땐 위 줄은 고정, 표만 스크롤(styles.css `.ps-facts-only`)
         var built = window._ft.build('ps-facts', cfg, dup.rows);
         return '<div class="ps-facts-bar">' + built.bar + '</div><div class="ps-facts-scroll">' + built.table + '</div>';

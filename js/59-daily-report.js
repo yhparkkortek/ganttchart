@@ -1465,7 +1465,7 @@
         };
         cfg.barPre = barPre;
         // 📦 [2026-12-01 업무 묶음 2단계] 묶음으로 거르기(칸 없이 상자만) — 묶음 대표 줄이면 안의 업무 전부
-        if (window.wbFilterCol) cfg.filters = [window.wbFilterCol(function (c) { return (c._g ? c._g.members : [c]).map(function (m) { return [m.project, m.name]; }); })];
+        if (window.wbFilterCol) cfg.filters = [window.wbFilterCol(function (c) { return (c._g ? c._g.members : [c]).map(function (m) { return [m.project, m.name]; }); }, 'daily-search-input')];
         var built = window._ft.build('daily-cand', cfg, engineRows);
         // ⚠️ 정렬·필터가 끝난 순서 그대로 — `_dailyAdd(i)`·`_dailyCandShowMailRaw(i)` 가 이 배열의 자리로 집는다.
         window._dailyCand = built.view;
@@ -4299,7 +4299,7 @@
                     return '<span class="' + esc(dc) + '">' + (+dd.slice(5, 7)) + '/' + (+dd.slice(8, 10)) + ' (' + wd + ')</span>';
                 } });
         }
-        if (window.wbFilterCol) dayCfg.filters = [window.wbFilterCol(function (r) { return r.kind === 'item' ? [[r.project, r.it && r.it.name]] : []; })];   // 📦 묶음으로 거르기
+        if (window.wbFilterCol) dayCfg.filters = [window.wbFilterCol(function (r) { return r.kind === 'item' ? [[r.project, r.it && r.it.name]] : []; }, 'daily-search-input')];   // 📦 묶음으로 거르기
         var dayBuilt = window._ft.build(monthView ? 'daily-month' : 'daily-day', dayCfg, erows);
         var dayTableHtml = dayBuilt.html;
         // 📊 [2026-11-30 "엑셀 출력도 표와 동일하게"] 엑셀이 **화면 표의 줄 그대로**(정렬·필터·찾기 포함) 쓰도록 남긴다

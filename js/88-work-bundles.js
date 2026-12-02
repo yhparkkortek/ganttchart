@@ -39,6 +39,7 @@
         // 📈 전개 요약 — 주마다 대표 줄 수 · 줄 길이 · '지금' 이 보는 날 수(마지막 움직임 기준) · 오래 조용하면 주황 · AI 에 넘길 사건 상한
         // 🎯 이슈 카드 — 이 일수보다 오래 움직임이 없으면 '정체' 로 알린다
         card: { staleDays: 7 },
+        bulk: { max: 300 },   // 🎯 검색 결과를 한 번에 카드로 — 한 번에 담는 업무 수 상한
         story: { perWeek: 3, lineMax: 90, nowDays: 14, nowMax: 3, staleDays: 14, aiMaxEvents: 80, aiLineMax: 220, quietDays: 7 }   // quietDays: 흐름 보기에서 이보다 길게 비면 'N일 조용함' 한 줄
     };
     var P = window.WORK_BUNDLE_POLICY;
@@ -315,6 +316,43 @@
         return { n: mem ? mem.length : null, nNew: mem && seen.length ? mem.filter(function (m) { return seen.indexOf(m.t.id) < 0; }).length : 0 };
     }
     function whoName() { return _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : ''; }
+    // 🗂 [2026-12-02 사용자 요청 "모달 상단에 이슈 카드를 (이전처럼) 카드 형태로도 볼 수 있는 옵션 버튼 — 드롭다운형 / 개별 카드형, 직관적"]
+    //    카드 고르기 방식 둘: [☰ 목록] ▾ 목록 하나(많아도 줄이 안 넘친다 — 6차 간소화) / [▦ 카드] 카드마다 작은 카드(상태 색 띠·이름·쟁점·업무 수)를 가로로 늘어놓는다.
+    //    고른 방식은 이 PC 에 기억(`gantt_wb_pickview_v1`). 카드 줄은 #wb-strip — 위쪽 줄(#wb-list) 바로 아래, 옆으로만 스크롤해 창 높이를 거의 안 먹는다.
+    var _pickView = (function () { try { return localStorage.getItem('gantt_wb_pickview_v1') === 'cards' ? 'cards' : 'list'; } catch (e) { return 'list'; } })();
+    window._wbPickView = function (v) {
+        _pickView = v === 'cards' ? 'cards' : 'list';
+        try { localStorage.setItem('gantt_wb_pickview_v1', _pickView); } catch (e) { /* 기억 못 해도 쓸 수 있다 */ }
+        closePick(); paint();
+    };
+    function viewToggleHtml() {
+        // 모달 헤더(제목줄) 오른쪽 — 위쪽 줄은 600px 창에서 한 줄이 빠듯해 거기엔 못 둔다. 헤더 색 위라 모달 공용 아이콘 색을 쓴다.
+        var on = _pickView === 'cards';
+        var b = function (v, active, label, r) {
+            return '<button onclick="window._wbPickView(' + "'" + v + "'" + ')" aria-pressed="' + active + '" style="background:' + (active ? 'var(--modal-icon-text)' : 'var(--modal-icon-bg)') + '; color:' + (active ? 'var(--modal-hdr-bg, #fff)' : 'var(--modal-icon-text)') +
+                '; border:1px solid var(--modal-icon-border); ' + r + ' height:26px; padding:0 9px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;">' + label + '</button>';
+        };
+        return '<span style="display:inline-flex;" title="' + esc(T('카드 보는 방식 — 목록(드롭다운) / 카드(개별 카드로 늘어놓기)', 'How to pick cards — list (dropdown) / cards')) + '">' +
+            b('list', !on, '☰ ' + esc(T('목록', 'List')), 'border-radius:6px 0 0 6px;') + b('cards', on, '▦ ' + esc(T('카드', 'Cards')), 'border-radius:0 6px 6px 0; margin-left:-1px;') + '</span>';
+    }
+    /** 카드형 — 카드마다 작은 카드. 눌러서 고른다. 팀원 카드를 보는 중이면 그 사람 카드들(읽기 전용). */
+    function stripHtml() {
+        var d = shownDoc(), bs = (d && d.bundles) || [];
+        var tile = 'flex:0 0 172px; box-sizing:border-box; height:62px; padding:5px 8px; border:1px solid var(--ui-cell-line, #cfd8e3); border-radius:6px; cursor:pointer; overflow:hidden; display:flex; flex-direction:column; gap:2px;';
+        var h = bs.map(function (b) {
+            var st = stOf(b), c = ST_COL[st] || ST_COL['진행'], on = !_board && b.id === _sel, m = bundleMeta(b);
+            var days = b.statusAt && (st === '막힘' || st === '대기') ? Math.max(0, daysBetween(ymdOf(Date.parse(b.statusAt)), todayYmd())) : 0;
+            return '<div data-wb-tile="' + esc(b.id) + '" onclick="window._wbSelect(\'' + esc(b.id) + '\')" title="' + esc((b.title || '') + (b.ask ? '\n' + b.ask : '')) + '" style="' + tile +
+                    ' border-left:4px solid ' + c[1] + '; background:' + (on ? '#f3f0ff' : '#fff') + ';' + (on ? ' box-shadow:0 0 0 2px #b197fc;' : '') + '">' +
+                '<div style="display:flex; gap:4px; align-items:center;"><b style="flex:1; min-width:0; font-size:12px; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
+                    '<span style="font-size:10px; font-weight:bold; color:' + c[1] + '; background:' + c[0] + '; border-radius:7px; padding:0 5px; white-space:nowrap;">' + esc(stName(st)) + (days >= 1 ? ' ' + esc(T(days + '일', days + 'd')) : '') + '</span></div>' +
+                '<div style="font-size:11px; color:' + (b.ask ? '#555' : '#bbb') + '; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.ask || T('쟁점·요청 없음', 'no issue noted')) + '</div>' +
+                '<div style="font-size:10.5px; color:#888;">' + esc([b.stage, m.n != null ? T('업무 ' + m.n + '건', m.n + ' tasks') : '', m.nNew ? T('새 ' + m.nNew, '+' + m.nNew + ' new') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ')) + '</div></div>';
+        }).join('');
+        if (!_who) h += '<div onclick="window._wbNew()" title="' + esc(T('새 카드', 'New card')) + '" style="' + tile + ' flex-basis:96px; align-items:center; justify-content:center; border-style:dashed; color:var(--ui-accent, #00707d); font-weight:bold;">＋ ' + esc(T('새 카드', 'New')) + '</div>';
+        else if (!bs.length) h = '<div style="color:#999; font-size:12px; padding:8px;">' + esc(T('이 사람은 아직 카드가 없습니다', 'No cards yet')) + '</div>';
+        return h;
+    }
     function listHtml() {
         var d = shownDoc(), bs = (d && d.bundles) || [], b = _board ? null : cur();
         var head;
@@ -851,6 +889,9 @@
         _compact = measureCompact();
         var l = document.getElementById('wb-list'), d = document.getElementById('wb-detail');
         if (l) l.innerHTML = listHtml();
+        var vt = document.getElementById('wb-view-tgl'); if (vt) vt.innerHTML = viewToggleHtml();
+        var sp = document.getElementById('wb-strip');
+        if (sp) { sp.style.display = _pickView === 'cards' ? 'flex' : 'none'; sp.innerHTML = _pickView === 'cards' ? stripHtml() : ''; }
         if (d) d.innerHTML = detailHtml();
         markSeen();
     }
@@ -875,11 +916,13 @@
 '<div id="wb-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(1100px,95vw); height:86vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
   '<div id="wb-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">' +
     '<span>🎯 ' + esc(T('이슈 카드', 'Issue cards')) + ' <span id="wb-save" style="margin-left:8px; font-size:11px; font-weight:normal; opacity:.75;"></span></span>' +
-    '<button onclick="window.wbClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button>' +
+    '<span style="display:inline-flex; gap:8px; align-items:center;"><span id="wb-view-tgl"></span>' +
+    '<button onclick="window.wbClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button></span>' +
   '</div>' +
   // 📐 [2026-12-01 사용자 요청] 카드 목록·버튼은 위쪽 줄(#wb-list), 아래는 통째로 내용 — 표가 창 폭을 다 쓴다
   '<div style="flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; padding:8px 14px 10px;">' +
     '<div id="wb-list" style="flex:0 0 auto; max-height:96px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-bottom:8px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea);"></div>' +
+    '<div id="wb-strip" style="display:none; flex:0 0 auto; gap:6px; overflow-x:auto; overflow-y:hidden; padding:0 0 8px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea);"></div>' +
     '<div id="wb-detail" style="flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column;"></div>' +
   '</div>' +
 '</div>';
@@ -1131,8 +1174,9 @@
     }
     window.wbCellHtml = function (p, n) { return cellHtml(p, n, window.wbTagsOf(p, n)); };
     /** 표 엔진의 거르기 상자(칸 없이) — members(row) → [[프로젝트, 업무명], …](카드 대표 줄이면 안의 업무 전부). */
-    window.wbFilterCol = function (members) {
-        return { id: 'wb', label: T('카드', 'Card'), minOpts: 1, opt: function (r) {
+    window.wbFilterCol = function (members, labelId) {
+        // bulk — 표 엔진(js/79)이 이 거르기 상자 옆에 `🎯 카드로 묶기` 단추를 단다: 지금 보이는 줄들의 업무(members)를 한 번에 카드로. labelId = 그 표의 찾기 칸 id(새 카드 이름 제안)
+        return { id: 'wb', label: T('카드', 'Card'), minOpts: 1, bulk: { members: members, labelId: labelId || '' }, opt: function (r) {
             var out = [];
             (members(r) || []).forEach(function (pn) { window.wbTagsOf(pn[0], pn[1]).forEach(function (b) { var t = b.title || T('(이름 없음)', '(untitled)'); if (out.indexOf(t) < 0) out.push(t); }); });
             return out;
@@ -1199,6 +1243,109 @@
         }
         b.updatedAt = new Date().toISOString();
         saveSoon(); paint();
+    };
+    // ══ 🎯 검색 결과를 한 번에 카드로 (2026-12-02 사용자 요청 "검색해서 한번에 카드로 묶는 기능 추가 — 관련 모든 페이지에서") ══════════
+    //    간트(검색 바·선택 바)·일일 보고(후보·하루 보기)·프로젝트 리뷰(근거 사실)에서 **지금 보이는 업무들**을 한 번에 새 카드로 만들거나 기존 카드에 넣는다.
+    //    ⚠️ 새 판정이 없다 — 넣는 것은 줄마다 `🎯 ▾` 로 직접 넣는 것(include, why:'manual')과 같다. 이미 든 업무는 중복해서 안 넣고, 뺐던(✕) 업무는 뺀 목록에서 푼다.
+    //    ⚠️ 카드에 찾을 말(rule.q)을 걸지 않는다 — 간트·표의 찾기와 카드 조건의 판정이 다르면 나중에 업무가 조용히 들고 나간다. 지금 본 업무를 그대로 고정.
+    var _bulk = null;
+    function bulkTaskMap() {
+        var m = {};
+        var gd = window.globalData || [], pj = openProject();
+        if (pj && gd.length > 1) tasksFromCtx({ rows: gd, ci: window.colIdx || {}, project: pj }).forEach(function (t) { m[pnKey(t.p, t.n)] = t; });
+        (_tasks || []).forEach(function (t) { m[pnKey(t.p, t.n)] = t; });   // 전체를 모아 둔 게 있으면 그쪽이 우선(다른 프로젝트 업무의 단계·막힌 일까지)
+        return m;
+    }
+    function bulkNewCount(refs, b) { return refs.filter(function (t) { return window.wbTagsOf(t.p, t.n).indexOf(b) < 0; }).length; }
+    window.wbFromRows = async function (pairs, opts) {
+        closePick();
+        opts = opts || {};
+        if (!_doc) await load();
+        if (!_doc) { toast(_loadErr || T('내 카드 파일을 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
+        var seen = {}, list = [];
+        (pairs || []).forEach(function (pn) {
+            var p = String((pn && pn[0]) || '').replace(/\.json$/i, '').trim(), n = String((pn && pn[1]) || '').trim();
+            if (!p || !n) return;
+            var k = pnKey(p, n); if (seen[k]) return; seen[k] = 1; list.push({ p: p, n: n });
+        });
+        if (!list.length) { toast('🎯 ' + T('카드로 묶을 업무가 없습니다 — 업무가 보이는 상태에서 눌러 주세요', 'No tasks to put on a card'), 'info'); return; }
+        var cut = list.length > P.bulk.max; if (cut) list = list.slice(0, P.bulk.max);
+        var tm = bulkTaskMap();
+        var refs = list.map(function (x) { return tm[pnKey(x.p, x.n)] || { p: x.p, u: '', n: x.n, id: x.p + '\u0001n:' + x.n }; });
+        var label = String(opts.label || '').trim();
+        _bulk = { refs: refs, label: label };
+        var nProj = {}; refs.forEach(function (t) { nProj[t.p] = 1; }); nProj = Object.keys(nProj).length;
+        var nBlocked = refs.filter(function (t) { return t.issue; }).length;
+        var ev = opts.ev, x0 = ev && ev.clientX != null ? ev.clientX : window.innerWidth / 2 - 160, y0 = ev && ev.clientY != null ? ev.clientY : 120;
+        var pop = document.createElement('div');
+        pop.id = 'wb-pick-pop';
+        pop.style.cssText = 'position:fixed; z-index:99990; background:#fff; border:1px solid #ced4da; border-radius:8px; padding:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); width:320px; max-height:70vh; overflow-y:auto; font-size:12.5px;';
+        var item = 'display:flex; gap:6px; align-items:center; padding:7px 10px; border-radius:6px; cursor:pointer;';
+        pop.innerHTML =
+            '<div style="padding:2px 4px 8px; font-weight:bold; color:#5f3dc4;">🎯 ' + esc(T('지금 보이는 업무 ' + refs.length + '건을 카드로', refs.length + ' tasks → issue card')) + '</div>' +
+            '<div style="padding:0 4px 8px; color:#888; font-size:11px;">' + esc(T('프로젝트 ' + nProj + '곳', nProj + ' project(s)') + (nBlocked ? T(' · 막힌 일 ' + nBlocked + '건', ' · ' + nBlocked + ' blocked') : '') +
+                (cut ? T(' · 한 번에 ' + P.bulk.max + '건까지만 담았습니다', ' · capped at ' + P.bulk.max) : '')) + '</div>' +
+            '<div style="display:flex; gap:4px; padding:0 0 8px; border-bottom:1px solid #eee;">' +
+              '<input id="wb-bulk-title" value="' + esc(label) + '" placeholder="' + esc(T('새 카드 이름 — 예: 금형 일정', 'New card name')) + '" style="flex:1 1 auto; min-width:0; ' + inpSt() + '">' +
+              '<button id="wb-bulk-new" style="' + btnSt() + ' white-space:nowrap;">＋ ' + esc(T('새 카드로', 'New card')) + '</button></div>' +
+            ((_doc.bundles || []).length ? '<div style="padding:8px 4px 2px; color:#888; font-size:11px;">' + esc(T('또는 기존 카드에 넣기', 'Or add to an existing card')) + '</div>' : '') +
+            (_doc.bundles || []).map(function (b, i) {
+                var m = bulkNewCount(refs, b);
+                return '<div data-wb-bulk-i="' + i + '" style="' + item + (m ? '' : ' opacity:.55;') + '" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">' +
+                    '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</span>' +
+                    '<span style="color:#888; font-size:11px; white-space:nowrap;">' + esc(m ? T('새로 ' + m + '건', '+' + m) : T('모두 들어 있음', 'all in')) + '</span></div>';
+            }).join('');
+        pop.onclick = function (e) {
+            if (e.target.closest('#wb-bulk-new')) { bulkCreate(document.getElementById('wb-bulk-title').value); return; }
+            var el = e.target.closest('[data-wb-bulk-i]'); if (el) bulkAdd(+el.getAttribute('data-wb-bulk-i'));
+        };
+        pop.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'wb-bulk-title') { e.preventDefault(); bulkCreate(e.target.value); } else if (e.key === 'Escape') closePick(); });
+        document.body.appendChild(pop);
+        var r = pop.getBoundingClientRect();
+        pop.style.left = Math.max(4, Math.min(x0, window.innerWidth - r.width - 8)) + 'px';
+        pop.style.top = Math.max(4, Math.min(y0 + 6, window.innerHeight - r.height - 8)) + 'px';
+        setTimeout(function () { document.addEventListener('mousedown', onPickOutside, true); var ti = document.getElementById('wb-bulk-title'); if (ti) { ti.focus(); ti.select(); } }, 0);
+    };
+    function bulkCreate(title) {
+        if (!_bulk || !_doc) return;
+        var refs = _bulk.refs, now = new Date().toISOString();
+        title = String(title || '').trim() || (refs[0].n + (refs.length > 1 ? T(' 외 ' + (refs.length - 1) + '건', ' +' + (refs.length - 1)) : ''));
+        var cnt = {}; refs.forEach(function (t) { if (t.stageCode) cnt[t.stageCode] = (cnt[t.stageCode] || 0) + 1; });
+        var stage = Object.keys(cnt).sort(function (a, c) { return cnt[c] - cnt[a]; })[0] || '';   // 업무들의 단계 중 가장 많은 것
+        var b = { id: newId(), title: title, ask: '', stage: stage, due: '', status: '진행', statusAt: now, rule: {},
+                  include: refs.map(function (t) { return refOf(t, 'manual'); }), exclude: [], seen: [], jira: [], createdAt: now };
+        _doc.bundles.unshift(b);
+        _who = ''; _sel = b.id; _linkFor = null; _view = 'list'; _board = false;
+        closePick(); saveSoon();
+        toast('🎯 ' + T('이슈 카드 "' + title + '" — 업무 ' + refs.length + '건을 묶었습니다. 쟁점·요청을 적어 두세요', 'Created "' + title + '" with ' + refs.length + ' tasks'), 'success', 4500);
+        Promise.resolve(window.wbOpen()).then(function () { paint(); var a = document.getElementById('wb-ask-in'); if (a) a.focus(); });
+    }
+    function bulkAdd(i) {
+        var b = _doc && _doc.bundles[i]; if (!b || !_bulk) return;
+        var added = 0;
+        _bulk.refs.forEach(function (t) {
+            if (window.wbTagsOf(t.p, t.n).indexOf(b) >= 0) return;
+            b.exclude = (b.exclude || []).filter(function (r) { return !sameRef(r, t); });
+            if (!(b.include || []).some(function (r) { return sameRef(r, t); })) (b.include = b.include || []).push(refOf(t, 'manual'));
+            added++;
+        });
+        closePick();
+        if (added) { b.updatedAt = new Date().toISOString(); saveSoon(); paint(); }
+        toast('🎯 ' + T('"' + (b.title || '') + '" 에 ' + added + '건을 넣었습니다', 'Added ' + added + ' to "' + (b.title || '') + '"'), added ? 'success' : 'info');
+    }
+    /** 간트 — 행 번호(globalData 자리)들 → 리프 업무로 풀어(그룹 줄이면 그 아래 리프 전부) 같은 창으로. */
+    window.wbFromGanttRows = function (idxs, opts) {
+        var gd = window.globalData || [], pj = openProject(), seen = {}, pairs = [];
+        if (!pj) { toast('🎯 ' + T('프로젝트가 열려 있지 않습니다', 'No project open'), 'info'); return; }
+        var lvl = function (i) { return gd[i] && typeof gd[i]._level === 'number' ? gd[i]._level : null; };
+        var leaf = function (i) { return lvl(i) != null && !(lvl(i + 1) != null && lvl(i + 1) > lvl(i)); };
+        var add = function (i) { var nm = nameOfRow(gd[i]); if (nm && !seen[nm]) { seen[nm] = 1; pairs.push([pj, nm]); } };
+        (idxs || []).forEach(function (i) {
+            if (lvl(i) == null) return;
+            if (leaf(i)) { add(i); return; }
+            for (var j = i + 1; lvl(j) != null && lvl(j) > lvl(i); j++) if (leaf(j)) add(j);
+        });
+        return window.wbFromRows(pairs, opts);
     };
     window.wbNewFromTask = function (p, n) {
         if (!_doc) return;

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🎯 이슈 카드 — 검색 결과를 한 번에 카드로 · 카드형 보기 옵션</title></head><body style="margin:0">
+<!-- 🎯 [2026-12-02 사용자 요청 "검색해서 한번에 카드로 묶는 기능 — 관련 모든 페이지에서" · "모달 상단에 카드 형태로도 볼 수 있는 옵션 버튼(드롭다운형/개별 카드형)"]
+     js/88(wbFromRows·보기 옵션) + js/26(간트 검색 바·선택 바 단추) + js/79(표 엔진의 단추 — 일일 보고 후보·하루 보기·프로젝트 리뷰가 같은 엔진).
+     진짜 kortek_pm.html·진짜 간트 검색·진짜 표 엔진·진짜 창. 가짜는 NAS 경계(`nasAppFile.get/put/list`·`_msLoadProjectIndex`·`dailyEnsure*`·`dailyLoadRoster/Month/Load`·`dailyScanMyProjects`)뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/issue-cards-bulk.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?issuecardsbulk=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    try { W.localStorage.removeItem('gantt_wb_pickview_v1'); } catch (e) {}
+    var ts = function (m, d) { return new Date(2026, m - 1, d).getTime(); };
+    var mk = function (L, name, content, extra) { var r = ['', name, '', '', '', '진행', content || '']; r._level = L; r[['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][L]] = name; if (extra) for (var k in extra) r[k] = extra[k]; return r; };
+    W.colIdx = { no: 0, bogo: -1, start: 2, plan: 3, period: 4, dur1: -1, dur2: -1, dur3: -1, dur4: -1, assignee: -1, taskType1: -1, taskType2: -1, taskType3: -1, taskType4: -1, status: 5, customer: -1, model: -1, inch: -1, devTeam: -1, content: 6 };
+    var gd = W.globalData; gd.length = 0;
+    gd.push(['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용']);
+    gd.push(mk(0, 'PROTO B'));
+    gd.push(mk(2, '금형 PO 공유', '[공유/안내]\n[핵심내용] 금형 PO 발행', { _calcStartTs: ts(10, 6), _rowUid: 'u1' }));
+    gd.push(mk(2, '툴링 비용', '[검토요청]\n[핵심내용] 툴링 비용 업데이트', { _calcStartTs: ts(10, 8), _rowUid: 'u2' }));
+    gd.push(mk(2, '툴링 회의', '[검토요청]\n[핵심내용] 툴링 일정 회의\n[문제점] 금형사 일정 지연', { _calcStartTs: ts(10, 9), _rowUid: 'u3' }));
+    gd.push(mk(2, '회로 Cost', '[검토요청]\n[핵심내용] 회로 원가 변동', { _calcStartTs: ts(10, 10), _rowUid: 'u4' }));
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    var store = {}, MY = 'App_Config/WorkBundles/me1.json';
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [
+      { id: 'bA', title: '원가 검토', ask: '원가 확정 필요', stage: 'Proto', due: '', status: '대기', statusAt: new Date(Date.now() - 3 * 86400000).toISOString(), rule: {}, include: [], exclude: [], seen: [], jira: [] },
+      { id: 'bB', title: '금형 일정', ask: '', stage: 'Proto', due: '', status: '진행', rule: {}, include: [{ p: 'PX', u: 'u1', n: '금형 PO 공유', why: 'manual' }], exclude: [], seen: [], jira: [] }
+    ] });
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.list = W.nasAppFile.list; saved.idx = W._msLoadProjectIndex; saved.scan = W.dailyScanMyProjects;
+    W.nasAppFile.get = async function (rel) { return store[rel] ? JSON.parse(store[rel]) : null; };
+    W.nasAppFile.put = async function (rel, body) { store[rel] = JSON.stringify(body); return { ok: true }; };
+    W.nasAppFile.list = async function () { return [{ name: 'me1.json' }]; };
+    W._msLoadProjectIndex = async function () { return []; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadMonth = async function () { return {}; };
+    W.dailyLoad = async function () { return null; };
+    W.dailyScanMyProjects = async function () { return { results: [], done: 0, total: 0 }; };
+    var doc = function () { return JSON.parse(store[MY]); };
+    var card = function (id) { return doc().bundles.filter(function (b) { return b.id === id; })[0]; };
+    var popTxt = function () { var p = D.getElementById('wb-pick-pop'); return p ? p.innerText.replace(/\s+/g, ' ') : ''; };
+    var flush = async function () { await W._wbFlush(); await sleep(150); };
+
+    // ══ A. 카드 보는 방식 옵션 — 목록(드롭다운) / 카드(개별 카드)
+    W.switchTab('gantt'); await sleep(300);
+    W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(600);
+    await W.wbOpen(); await sleep(1200);
+    var M = D.getElementById('wb-modal'), strip = function () { return D.getElementById('wb-strip'); };
+    var tog = function (v) { return [].slice.call(M.querySelectorAll('#wb-view-tgl button')).filter(function (b) { return (b.getAttribute('onclick') || '').indexOf("_wbPickView('" + v + "')") >= 0 || (b.getAttribute('onclick') || '').indexOf("_wbPickView(\\'" + v + "\\')") >= 0; })[0]; };
+    chk(!!tog('list') && !!tog('cards'), '위쪽 줄에 [목록][카드] 보기 옵션 버튼 — ' + (tog('list') ? tog('list').textContent.trim() : '없음') + ' / ' + (tog('cards') ? tog('cards').textContent.trim() : '없음'));
+    chk(!!strip() && strip().style.display === 'none', '기본은 목록(드롭다운) — 카드 줄은 숨김');
+    chk(!!D.getElementById('wb-list-btn'), '목록 보기에는 ▾ 카드 고르기 버튼이 그대로');
+    tog('cards').click(); await sleep(400);
+    chk(strip().style.display === 'flex', '[카드] 를 누르면 카드 줄이 나타난다');
+    var tiles = [].slice.call(strip().querySelectorAll('[data-wb-tile]'));
+    chk(tiles.length === 2, '카드마다 작은 카드 — ' + tiles.length + '개(원가 검토 · 금형 일정)');
+    var ttxt = strip().innerText.replace(/\s+/g, ' ');
+    chk(/원가 검토/.test(ttxt) && /결정·요청/.test(ttxt) && /원가 확정 필요/.test(ttxt), '카드에 이름·상태·쟁점이 보인다 — ' + ttxt.slice(0, 80));
+    chk(/쟁점·요청 없음/.test(ttxt), '쟁점이 없는 카드는 "쟁점·요청 없음" 으로 흐리게');
+    chk(/업무 \d+건/.test(ttxt), '카드에 업무 수');
+    chk(!!strip().querySelector('[data-wb-tile="bA"]') && /새 카드/.test(strip().lastElementChild.textContent), '맨 끝에 ＋ 새 카드');
+    chk(W.localStorage.getItem('gantt_wb_pickview_v1') === 'cards', '고른 보기 방식이 기억된다(이 PC)');
+    strip().querySelector('[data-wb-tile="bB"]').click(); await sleep(400);
+    chk(/box-shadow/.test(strip().querySelector('[data-wb-tile="bB"]').getAttribute('style') || '') && !/box-shadow/.test(strip().querySelector('[data-wb-tile="bA"]').getAttribute('style') || ''), '카드를 누르면 그 카드가 선택되고(테두리 강조) 아래 내용이 바뀐다');
+    chk(/금형 일정/.test((D.getElementById('wb-title-in') || {}).value || ''), '선택한 카드의 이름 칸 = 금형 일정');
+    strip().querySelector('div[onclick*="_wbNew"]').click(); await sleep(400);
+    chk(doc().bundles.length === 2 && strip().querySelectorAll('[data-wb-tile]').length === 3, '＋ 새 카드 타일 → 새 카드가 목록에 생겼다(' + strip().querySelectorAll('[data-wb-tile]').length + '개)');
+    // 새로 만든 빈 카드는 되돌려 둔다
+    var _cf = W.confirm; W.confirm = function () { return true; };
+    W._wbDelete && W._wbDelete(); await sleep(300); await flush(); W.confirm = _cf;
+    tog('list').click(); await sleep(300);
+    chk(strip().style.display === 'none' && W.localStorage.getItem('gantt_wb_pickview_v1') === 'list', '[목록] 으로 돌아오면 카드 줄이 사라진다');
+    W.wbClose();
+
+    // ══ B. 간트 — 검색해서 한 번에
+    W.switchTab('gantt'); await sleep(300);
+    W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(600);
+    W.ganttSearchInit(); W.ganttSearchQuery('툴링'); await sleep(500);
+    var cb = D.getElementById('gantt-search-card');
+    chk(!!cb && cb.style.display !== 'none' && /카드로 묶기/.test(cb.textContent), '검색 결과가 있으면 검색 바에 🎯 카드로 묶기 — ' + (cb ? cb.textContent.trim() : '없음'));
+    cb.dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 400, clientY: 200 })); await sleep(600);
+    chk(/지금 보이는 업무 2건/.test(popTxt()), '찾은 업무 2건(툴링 비용·툴링 회의)을 한 번에 — ' + popTxt().slice(0, 60));
+    chk(/막힌 일 1건/.test(popTxt()), '막힌 일이 든 업무 수도 알린다');
+    chk((D.getElementById('wb-bulk-title') || {}).value === '툴링', '새 카드 이름은 검색어로 미리 채워진다');
+    D.getElementById('wb-bulk-new').click(); await sleep(1500); await flush();
+    var nc = doc().bundles.filter(function (b) { return b.title === '툴링'; })[0];
+    chk(!!nc && nc.include.length === 2 && nc.include.every(function (r) { return r.why === 'manual'; }), '새 카드 "툴링" — 업무 2건이 직접 넣은 것으로 저장 — ' + (nc && nc.include.map(function (r) { return r.n; }).join(',')));
+    chk(nc && nc.status === '진행' && nc.stage === 'Proto' && !!nc.statusAt, '상태 진행 중 · 단계는 업무들의 단계(Proto) · statusAt 기록');
+    chk(!!D.getElementById('wb-ask-in') && /툴링/.test((D.getElementById('wb-title-in') || {}).value || ''), '만든 카드가 선택된 채 창이 열린다(쟁점·요청 칸 포커스)');
+    chk(/막힌 일 1건/.test((D.getElementById('wb-modal') || {}).innerText || ''), '카드 화면에 막힌 일 1건 신호(업무 [문제점])');
+    W.wbClose();
+
+    // ══ C. 기존 카드에 넣기 — 이미 든 건 중복 없이
+    W.switchTab('gantt'); await sleep(300);
+    W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(600);
+    W.ganttSearchQuery('툴링 비용'); await sleep(400);
+    D.getElementById('gantt-search-card').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 400, clientY: 200 })); await sleep(600);
+    var rowIdx = function (title) { var els = [].slice.call(D.querySelectorAll('#wb-pick-pop [data-wb-bulk-i]')); return els.filter(function (e) { return e.innerText.indexOf(title) >= 0; })[0]; };
+    chk(/새로 1건/.test((rowIdx('원가 검토') || {}).innerText || ''), '기존 카드 목록에 "새로 1건"(원가 검토) 표시');
+    chk(/모두 들어 있음/.test((rowIdx('툴링') || {}).innerText || ''), '이미 든 카드는 "모두 들어 있음"(툴링)');
+    rowIdx('원가 검토').click(); await sleep(500); await flush();
+    chk(card('bA').include.length === 1 && card('bA').include[0].n === '툴링 비용', '원가 검토에 "툴링 비용" 이 들어갔다');
+    chk(!D.getElementById('wb-pick-pop'), '넣은 뒤 팝업이 닫힌다');
+    D.getElementById('gantt-search-card').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 400, clientY: 200 })); await sleep(500);
+    rowIdx('원가 검토').click(); await sleep(400); await flush();
+    chk(card('bA').include.length === 1, '같은 업무를 또 넣어도 중복이 생기지 않는다');
+
+    // ══ D. 그룹 줄이 걸리면 그 아래 리프 업무를 전부 / 선택 바 단추
+    W.ganttSearchQuery('PROTO B'); await sleep(500);
+    var matched = D.querySelectorAll('tr.gantt-search-match').length;
+    D.getElementById('gantt-search-card').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 400, clientY: 200 })); await sleep(500);
+    chk(/지금 보이는 업무 4건/.test(popTxt()), '그룹 줄(PROTO B) 검색 → 아래 리프 업무 4건으로 풀어서 — ' + popTxt().slice(0, 40) + ' (걸린 줄 ' + matched + ')');
+    W._wbClosePick && W._wbClosePick();
+    W.ganttSearchQuery('회로'); await sleep(400);
+    W._ganttSearchToggleSelectAll(true); await sleep(300);
+    var bb = D.getElementById('gantt-ai-bulk-card');
+    chk(!!bb && D.getElementById('gantt-ai-bulk-bar').style.display === 'flex', '체크해서 고르면 선택 바에도 🎯 이슈 카드로 묶기');
+    bb.dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 150 })); await sleep(500);
+    chk(/지금 보이는 업무 1건/.test(popTxt()) && (D.getElementById('wb-bulk-title') || {}).value === '회로', '선택한 1건만(회로 Cost) — 이름은 검색어');
+    W._wbClosePick && W._wbClosePick();
+    W.ganttSearchQuery('없는말'); await sleep(400);
+    chk(D.getElementById('gantt-search-card').style.display === 'none', '결과가 없으면 🎯 단추는 숨는다');
+    W.ganttSearchQuery('');
+
+    // ══ E. 일일 보고·프로젝트 리뷰가 쓰는 표 엔진 — 거르기 줄에 🎯 단추
+    var rows = [{ p: 'PX', n: '금형 PO 공유' }, { p: 'PX', n: '툴링 비용' }, { p: 'PX', n: '툴링 회의' }, { p: 'PY', n: '툴링 비용' }];
+    var cols = [{ id: 'n', label: '업무', html: function (r) { return r.n; }, opt: function (r) { return r.p; } }];
+    var fake = D.createElement('input'); fake.id = 'ft-test-q'; fake.value = '툴링'; D.body.appendChild(fake);
+    var built = W._ft.build('t-bulk', { cols: cols, filters: [W.wbFilterCol(function (r) { return [[r.p, r.n]]; }, 'ft-test-q')], repaint: function () {} }, rows);
+    chk(/_ftBulkCard\('t-bulk'/.test(built.bar) && /카드로 묶기 4/.test(built.bar.replace(/<[^>]+>/g, '')), '표 엔진 거르기 줄에 "🎯 카드로 묶기 4" 단추(보이는 업무 4건)');
+    W._ft.state('t-bulk').f = { n: 'PX' };
+    var built2 = W._ft.build('t-bulk', { cols: cols, filters: [W.wbFilterCol(function (r) { return [[r.p, r.n]]; }, 'ft-test-q')], repaint: function () {} }, rows);
+    chk(/카드로 묶기 3/.test(built2.bar.replace(/<[^>]+>/g, '')), '필터(프로젝트 PX)를 걸면 보이는 3건만');
+    W._ftBulkCard('t-bulk', { clientX: 300, clientY: 200 }); await sleep(600);
+    chk(/지금 보이는 업무 3건/.test(popTxt()) && (D.getElementById('wb-bulk-title') || {}).value === '툴링', '엔진 단추 → 같은 팝업(보이는 3건 · 이름 = 그 표의 찾기 칸 글자)');
+    W._wbClosePick && W._wbClosePick();
+    var built3 = W._ft.build('t-bulk2', { cols: cols, repaint: function () {} }, rows);
+    chk(!/_ftBulkCard/.test(built3.bar), '카드 거르기를 안 단 표(다른 페이지)에는 단추가 없다');
+    // 호출부 — 일일 보고·리뷰는 찾기 칸 id 를 넘긴다
+    var s59 = await (await W.fetch('js/59-daily-report.js')).text(), s62 = await (await W.fetch('js/62-period-summary.js')).text();
+    chk((s59.match(/'daily-search-input'\)/g) || []).length >= 2 && /'ps-tbl-q'\)/.test(s62), '일일 보고(후보·하루 보기)·프로젝트 리뷰가 찾기 칸을 새 카드 이름 제안에 연결');
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  try { W.localStorage.removeItem('gantt_wb_pickview_v1'); } catch (e) {}
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
