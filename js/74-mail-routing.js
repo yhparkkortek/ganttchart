@@ -646,7 +646,7 @@
      *  ② 그 낱말이 **다른 프로젝트로 간 기록이 한 번이라도** 있으면(자동 포함) 안 쓴다 ③ 글자만인 낱말은 사람 배치 2번 이상,
      *  숫자가 섞인 코드형(stella32·sbea26)은 1번 ④ 교정(correct)된 배치는 빼고 ⑤ 기존 고유 규칙(다른 후보 식별자와 겹치면 안 씀)을 그대로 지난다.
      *  수치는 P.learn*(데이터), 끄기 P.learnFromHuman=false. 확인: window.mailRouteLearnedAliases() */
-    var _learn = { n: -1, map: {} };
+    var _learn = { n: -1, map: {}, ver: 0, key: '' };
     function subjWords(raw) {
         var out = [];
         String(raw || '').split(/[^0-9A-Za-z가-힣]+/).forEach(function (w) {
@@ -668,6 +668,7 @@
         var E = (_routes && _routes.entries) || [];
         if (P.learnFromHuman === false) return {};
         if (_learn.n === E.length) return _learn.map;
+        var _t0 = (window.performance && performance.now) ? performance.now() : 0;
         var since = Date.now() - P.threadDays * 86400000;
         var teach = {}, anyFid = {}, bad = {};
         E.forEach(function (e) { if (e && e.type === 'correct' && e.fid) bad[(e.key || e.subj || '') + '|' + e.fid] = 1; });
@@ -689,15 +690,22 @@
             var need = /\d/.test(t) && /[a-z]/.test(t) ? (P.learnMinCode || 1) : (P.learnMinPlain || 2);
             if (teach[t][fids[0]] >= need) map[t] = fids[0];
         });
-        _learn = { n: E.length, map: map };
+        // ⚡ [2026-12-02] 배치 기록이 한 건 늘 때마다 내용이 같아도 판정 준비(식별자·가족)를 통째로 다시 만들었다 — 자동 배치는
+        //  배운 단서를 바꾸지 않는다(사람 배치·교정만 가르친다). 내용이 바뀔 때만 ver 를 올려 prepared() 가 그걸 열쇠로 쓴다.
+        var key = Object.keys(map).sort().map(function (t) { return t + '=' + map[t]; }).join('|');
+        _learn = { n: E.length, map: map, ver: key === _learn.key ? _learn.ver : _learn.ver + 1, key: key };
+        if (_t0) { _rt.learnBuilds++; _rt.learnMs += performance.now() - _t0; }
         return map;
     }
     window.mailRouteLearnedAliases = function () { return Object.assign({}, learnedAliases()); };
+    // ⏱ 판정 준비를 다시 만든 횟수·시간 — 시작 측정기(js/85)가 기록에 싣는다(동작과 무관, 세기만)
+    var _rt = window._mailRouteTimingStats = { learnBuilds: 0, learnMs: 0, prepBuilds: 0, prepMs: 0, prepMaxMs: 0 };
     function prepared(cands) {
         var learned = learnedAliases(), learnedN = Object.keys(learned).length;
-        var sig = _cfgVer + '|L' + _learn.n + '|' + cands.length + '|' + cands.map(function (c) { return (c.drive_file_id || c.file_name || '') + ':' + (c.updated_at || '') + ':' + ((c.keywords || []).length); }).join(',');
+        var sig = _cfgVer + '|L' + _learn.ver + '|' + cands.length + '|' + cands.map(function (c) { return (c.drive_file_id || c.file_name || '') + ':' + (c.updated_at || '') + ':' + ((c.keywords || []).length); }).join(',');
         var hitC = _famCache && _famCache.get(cands);
         if (hitC && hitC.sig === sig) return hitC;
+        var _p0 = (window.performance && performance.now) ? performance.now() : 0;
         var F = buildFamilies(cands);
         // 🎓 배운 단서 — 가족 묶기(buildFamilies)엔 안 넣는다(사람 배치 몇 건이 형제 관계를 바꾸면 안 된다). 식별자로만.
         if (learnedN) Object.keys(learned).forEach(function (t) {
@@ -710,6 +718,7 @@
         Object.keys(F.fams).forEach(function (fid) { famToks[fid] = Object.keys(familyTokens(cands, F.fams[fid], F.idents)); });
         var rec = { sig: sig, F: F, owner: owner, famToks: famToks };
         if (_famCache) _famCache.set(cands, rec);
+        if (_p0) { var _pd = performance.now() - _p0; _rt.prepBuilds++; _rt.prepMs += _pd; if (_pd > _rt.prepMaxMs) _rt.prepMaxMs = _pd; }
         return rec;
     }
     function judgeCore(mail, cands, aiTag, strictOther) {

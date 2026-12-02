@@ -146,21 +146,46 @@
     //    걸러내서, 어떤 경로로 이름이 끼어들었든(수동 입력·붙여넣기·향후 다른 자동 제안 경로) 매칭에는
     //    절대 안 쓰이게 막는다. Summary 탭의 "메일키워드" 입력값 자체는 지우지 않음 — 매칭에서만 뺀다.
     // ⚡ [2026-11-30] book 을 넘기면 주소록을 다시 읽지 않는다(js/74 판정이 낱말마다 부른다 — 부를 때마다 localStorage JSON 을 풀었다).
-    window._msIsKnownPersonName = function(token, book) {
-        const t = String(token || '').trim().toLowerCase();
-        if (!t) return false;
-        if (!Array.isArray(book)) book = (window.AddressBook && window.AddressBook.load) ? window.AddressBook.load() : [];
+    // ⚡ [2026-12-02 측정] 그래도 낱말 하나마다 주소록 415명 × (이름·영문이름) 을 split 하며 훑었다 — 메일 판정 한 번의
+    //    식별자 만들기에서 이 함수가 799번 불려 **97ms / 127ms**(판정 시간의 76%, tests/route-judge-timing). 앱에선 배치가
+    //    한 건 늘 때마다 다시 만들어 판정 한 번 1~2초(시작 측정기 2026-12-02 09:06 기록: 사전 판정 22번 합 10.3초).
+    //    → 주소록 배열마다 "이름 전체 + 띄어쓰기·쉼표로 나눈 낱말" 집합을 **한 번** 만들어 둔다(WeakMap, 배열이 바뀌면 다시).
+    //    판정은 예전과 한 글자도 같다: t 가 어떤 이름 전체와 같거나, 그 이름을 [\s,]+ 로 나눈 낱말 중 하나와 같으면 true.
+    //    book 을 안 넘긴 호출은 주소록 원문(localStorage 문자열)이 같으면 같은 집합을 쓴다.
+    const _msPersonIdx = (typeof WeakMap === 'function') ? new WeakMap() : null;
+    let _msPersonRaw = { raw: null, set: null };
+    function _msPersonSetOf(book) {
+        const set = new Set();
         for (let i = 0; i < book.length; i++) {
             const p = book[i];
+            if (!p) continue;
             for (const n of [p.name, p.nameEn]) {
                 const full = String(n || '').trim().toLowerCase();
                 if (!full) continue;
-                if (full === t) return true;
-                // 성/이름을 띄어쓰기로 등록해뒀으면(예: "Jun Kim") 낱말 단위로도 같은 사람으로 간주
-                if (full.split(/[\s,]+/).filter(Boolean).indexOf(t) !== -1) return true;
+                set.add(full);
+                full.split(/[\s,]+/).forEach(function(w) { if (w) set.add(w); });
             }
         }
-        return false;
+        return set;
+    }
+    window._msIsKnownPersonName = function(token, book) {
+        const t = String(token || '').trim().toLowerCase();
+        if (!t) return false;
+        let set = null;
+        if (Array.isArray(book)) {
+            set = _msPersonIdx ? _msPersonIdx.get(book) : null;
+            if (!set || set.__n !== book.length) { set = _msPersonSetOf(book); set.__n = book.length; if (_msPersonIdx) _msPersonIdx.set(book, set); }
+        } else {
+            let raw = null;
+            try { raw = localStorage.getItem((window.AddressBook && window.AddressBook.KEY) || 'gantt_address_book_shared'); } catch (e) { raw = null; }
+            if (raw != null && _msPersonRaw.raw === raw && _msPersonRaw.set) set = _msPersonRaw.set;
+            else {
+                const bk = (window.AddressBook && window.AddressBook.load) ? window.AddressBook.load() : [];
+                set = _msPersonSetOf(Array.isArray(bk) ? bk : []);
+                _msPersonRaw = { raw: raw, set: raw != null ? set : null };
+            }
+        }
+        return set.has(t);
     };
 
     // 현재 열려 있는 프로젝트의 인덱스 항목 생성 (모델/고객사/담당자/인치 4필드 + 커스텀 키워드)

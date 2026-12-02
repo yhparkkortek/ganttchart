@@ -51,7 +51,10 @@
             // 다른 프로젝트 훑기 안쪽(2026-11-30 3차 측정: 첫 30초 멈춤 대부분이 dailyScanMyProjects 진행 중이었다)
             '_deserializeGlobalDataForMerge', '_mailContentParse', '_psScan', '_psCollectFacts', 'dailyLoadRoster', '_msMailAlreadyInInbox', '_renderAiProjectSummaryBody', '_dailyRenderCands',
             // 사실 모으기 안쪽(4차: 앱에선 STELLAR32 한 번에 2.65초, 같은 파일을 하네스로는 0.09초 — 앱에서만 느린 함수를 찾는다)
-            '_psFactDate', '_extractMailSenderReceiver', '_mailContentOwnerFrom', '_addrFindByName', '_addrStripTitleSuffix', '_addrSplitNames', '_dailyCatAssignee', '_normalizeWbsDiscipline', 'wrExtractIssue'
+            '_psFactDate', '_extractMailSenderReceiver', '_mailContentOwnerFrom', '_addrFindByName', '_addrStripTitleSuffix', '_addrSplitNames', '_dailyCatAssignee', '_normalizeWbsDiscipline', 'wrExtractIssue',
+            // 저장 경로 안쪽(2026-12-02: 저장 중 2.8초 멈춤이 '방금 끝난 것 없음' 으로만 남았다) + 탭 다시 그리기
+            '_saveToGoogleDriveRaw', 'collectTabData', 'mergeRemoteDistributions', 'backupToDrive', '_captureMergeBaseline', '_pcCacheCurrentProject', '_saveLocalBackup',
+            'populateTabData', '_docRender', 'calRender', 'renderAlarmTab', 'showWeeklyReport'
         ]
     }, window.STARTUP_PROFILE || {});
     // 지난 기록이 keepRuns 보다 많이 남아 있으면 지금 바로 줄인다(다음 측정이 끝날 때까지 6분을 기다리지 않게)
@@ -70,7 +73,7 @@
         lags: [], lagCount: 0, lagTotalMs: 0, lagMaxMs: 0,
         json: [], jsonTotalMs: 0, jsonCount: 0,
         fetches: [], fetchSlowCount: 0,
-        heap: [], backend: [], backendState: 'unknown',
+        heap: [], backend: [], backendState: 'unknown', loaf: [], loafOn: false,
         wrapped: [], missing: []
     };
     var active = Object.create(null);       // 지금 돌고 있는(아직 안 끝난) 작업 이름 → 개수
@@ -196,6 +199,34 @@
         push(S.lags, { at: sec(t), ms: Math.round(lag), running: activeNames(), justRan: culprits });
     }, P.probeMs);
 
+    // ── ①-2 긴 프레임(LoAF) — 멈춤을 "어느 파일의 어느 함수"가 냈는지 브라우저가 직접 알려 준다 ─────────
+    //    [2026-12-02] 탐침(①)은 멈춘 시간만 알고, 범인은 감싼 함수(②)일 때만 보였다 — 저장 중 2.8초·Document 탭 5.2초 같은
+    //    멈춤이 '돌던 작업 없음·방금 끝난 것 없음' 으로만 남았다. long-animation-frame 은 프레임마다 스크립트별
+    //    (파일·함수·부른 쪽·강제 레이아웃) 시간을 준다. 크롬 123+ 만 — 없으면 조용히 빠진다(나머지 측정은 그대로).
+    var loafAgg = {};   // '파일:함수|부른쪽' → {n, ms, max}
+    try {
+        if (window.PerformanceObserver && (PerformanceObserver.supportedEntryTypes || []).indexOf('long-animation-frame') !== -1) {
+            var shortSrc = function (u) { u = String(u || ''); var m = /\/(js\/[^/?#]+|[^/?#]+\.(?:js|html))(?:[?#]|$)/.exec(u); return m ? m[1] : (u ? u.slice(-40) : ''); };
+            new PerformanceObserver(function (list) {
+                if (S.done) return;
+                list.getEntries().forEach(function (e) {
+                    if (e.duration < P.lagMs) return;
+                    var scripts = (e.scripts || []).slice().sort(function (a, b) { return b.duration - a.duration; });
+                    var top = scripts.slice(0, 4).map(function (sc) {
+                        // 이름 없는 함수(window.x = function…)가 많아 글자 위치(sourceCharPosition)를 같이 적는다 — 파일을 열어 그 자리를 찾으면 된다
+                        var who = shortSrc(sc.sourceURL) + ':' + (sc.sourceFunctionName || '?') + '@' + (sc.sourceCharPosition >= 0 ? sc.sourceCharPosition : '?');
+                        var key = who + ' | ' + String(sc.invoker || '').slice(0, 60);
+                        var a2 = loafAgg[key] || (loafAgg[key] = { n: 0, ms: 0, max: 0 });
+                        a2.n++; a2.ms += sc.duration; if (sc.duration > a2.max) a2.max = sc.duration;
+                        return { fn: who, inv: String(sc.invoker || '').slice(0, 60), invT: sc.invokerType || '', ms: Math.round(sc.duration), layout: Math.round(sc.forcedStyleAndLayoutDuration || 0) };
+                    });
+                    push(S.loaf, { at: sec(e.startTime), ms: Math.round(e.duration), block: Math.round(e.blockingDuration || 0), render: Math.round(e.renderStart ? (e.startTime + e.duration - e.renderStart) : 0), active: activeNames(), scripts: top });
+                });
+            }).observe({ type: 'long-animation-frame', buffered: false });
+            S.loafOn = true;
+        }
+    } catch (e) { S.loafOn = false; }
+
     // ── ⑤ 메모리 ──────────────────────────────────────────────────────────
     var heapT = setInterval(function () {
         if (S.done) return;
@@ -249,12 +280,17 @@
                 '30초 구간별 멈춘 ms': buckets
             },
             작업: jobs,
+            // 긴 프레임 범인 — 스크립트(파일:함수 | 부른 쪽)별 합계, 큰 순
+            긴프레임범인: Object.keys(loafAgg).map(function (k) { var a3 = loafAgg[k]; return { 누구: k, 횟수: a3.n, '합ms': r1(a3.ms), '최대ms': r1(a3.max) }; })
+                .sort(function (a, b) { return b['합ms'] - a['합ms']; }).slice(0, 40),
+            긴프레임: S.loaf, 긴프레임측정: S.loafOn,
             멈춤: S.lags, 큰JSON: S.json, 느린요청: S.fetches,
             힙: S.heap, 백엔드CPU: S.backend,
             감쌈: S.wrapped.length, 못찾음: S.missing,
             // 어느 코드가 돌았나 — 고친 뒤 측정이 정말 새 코드였는지 가린다(2026-11-30: 첫 재측정 셋이 전부 옛 코드였다)
-            버전: (function () { var o = {}; try { document.querySelectorAll('script[src*="js/"]').forEach(function (s) { var m = /js\/(\d+[a-z]?)-[^?]*\?v=([^&]+)/.exec(s.getAttribute('src') || ''); if (m && /^(14c|15b|15c|30|74|85)$/.test(m[1])) o[m[1]] = m[2]; }); } catch (e) { /* 무시 */ } return o; })(),
+            버전: (function () { var o = {}; try { document.querySelectorAll('script[src*="js/"]').forEach(function (s) { var m = /js\/(\d+[a-z]?)-[^?]*\?v=([^&]+)/.exec(s.getAttribute('src') || ''); if (m && /^(04c|14c|15b|15c|30|74|85)$/.test(m[1])) o[m[1]] = m[2]; }); } catch (e) { /* 무시 */ } return o; })(),
             묶음쓰기: window._msHlStats || null,
+            판정준비: window._mailRouteTimingStats ? JSON.parse(_stringify(window._mailRouteTimingStats)) : null,
             환경: { 저장소: (window._storageMode ? window._storageMode() : '?'), 시작탭: localStorage.getItem('gantt_active_tab'), 훑기단계: (window._dailyScanTimings || []).slice(0, 120), 열린프로젝트행: (typeof globalData !== 'undefined' && globalData ? globalData.length : null), hw: navigator.hardwareConcurrency || null, 메모리GB: navigator.deviceMemory || null }
         };
     }
