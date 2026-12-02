@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🧵 이슈 카드 — 같은 스레드(같은/이어진 제목) 판정 · 모두 묶기 상한</title></head><body style="margin:0">
+<!-- 🧵 [2026-12-02 사용자 요청 "이메일 제목이 같은 것은 같은 업무 — 몇 % 이상이면 자동으로 묶을지 기본값을 STELLAR 900여 업무로"]
+     js/88: 답장·전달 표시를 반복해서 벗기는 제목 정규화(`WORK_BUNDLE_POLICY.thread.replyPrefixes`) + 이어진 제목(앞부분이 같음) + '모두 묶기' 상한(autoMax).
+     진짜 kortek_pm.html·진짜 간트 행·진짜 이어진 업무 패널. 가짜는 NAS 경계(`nasAppFile.get/put/list`·`_msLoadProjectIndex`·`dailyEnsure*`·`dailyLoadRoster/Month/Load`·`dailyScanMyProjects`)뿐.
+     제목은 전부 합성(실제 메일 제목을 저장소에 안 넣는다). ⚠️ 빈 앱 전용.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/issue-cards-thread.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?issuecardsthread=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    var I = W._wbInternals, ns = I.normSubj, st = I.sameThreadSubj;
+
+    // ══ A. 제목 정규화(순수 함수 — 진짜 소스)
+    var S0 = 'stellar 32 tooling schedule meeting minutes';
+    chk(ns('RE: Stellar 32 tooling schedule meeting minutes') === S0, 'RE: 를 벗긴다');
+    chk(ns('回复: RE: [EXT] Re: Stellar 32 tooling schedule meeting minutes') === S0, '回复:·RE:·[태그]·Re: 가 섞여 반복돼도 벗긴다(전엔 回复 에서 멈췄다)');
+    chk(ns('trả lời: Stellar 32 tooling schedule meeting minutes') === S0, 'trả lời: (베트남어 답장)');
+    chk(ns('TRẢ LỜI: Stellar 32 tooling schedule meeting minutes') === S0, '대문자 표기도(TRẢ LỜI:)');
+    chk(ns('Canceled: Stellar 32 tooling schedule meeting minutes') === S0, 'Canceled: (회의 취소 표시)');
+    chk(ns('회신: 전달： [공지] Stellar 32 tooling schedule meeting minutes') === S0, '회신·전달(전각 콜론)·[태그] 번갈아');
+    chk(ns('Stellar 32 tooling schedule meeting minutes ＊AI📧') === S0, '＊AI📧 꼬리표를 뗀다');
+    chk(ns('Re: Resolution of display') === 'resolution of display', '단어가 re 로 시작해도(Resolution) 안 깎인다 — ' + ns('Re: Resolution of display'));
+    chk(ns('Revision plan for tooling') === 'revision plan for tooling', 'Re 로 시작하는 제목(Revision)은 콜론이 없으면 그대로');
+    chk(ns('') === '' && ns(null) === '', '빈 값');
+
+    // ══ B. 이어진 제목 판정(순수 함수)
+    chk(st(S0, S0) === true, '같은 제목 = 같은 스레드');
+    chk(st(S0, S0 + ' - final summary') === true && st(S0 + ' - final summary', S0) === true, '앞부분이 같은 이어진 제목(양방향)');
+    chk(st(S0, S0 + '2') === false, '글자·숫자가 바로 이어지면 다른 제목(…minutes2) — 경계');
+    chk(st('stellar 32 tooling', 'stellar 32 tooling schedule meeting minutes') === false, '짧은 쪽이 긴 쪽의 50% 미만이면 다른 제목');
+    chk(st('short title', 'short title - something much much much longer here') === false, '짧은 쪽이 15자 미만이면 다른 제목');
+    chk(st(S0, 'x') === false && st('', S0) === false && st(S0, '') === false, '빈 제목·무관한 제목');
+    var TH = W.WORK_BUNDLE_POLICY.thread;
+    chk(TH.prefixMinLen === 15 && TH.prefixMinRatio === 0.5 && TH.autoMax === 20 && Array.isArray(TH.replyPrefixes), '기본값이 정책 데이터에 있다 — 15자·50%·20건');
+
+    // ══ C. 진짜 이어진 업무 패널
+    var ts = function (m, d) { return new Date(2026, m - 1, d).getTime(); };
+    var mk = function (L, name, content, extra) { var r = ['', name, '', '', '', '진행', content || '']; r._level = L; r[['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][L]] = name; if (extra) for (var k in extra) r[k] = extra[k]; return r; };
+    W.colIdx = { no: 0, bogo: -1, start: 2, plan: 3, period: 4, dur1: -1, dur2: -1, dur3: -1, dur4: -1, assignee: -1, taskType1: -1, taskType2: -1, taskType3: -1, taskType4: -1, status: 5, customer: -1, model: -1, inch: -1, devTeam: -1, content: 6 };
+    var gd = W.globalData; gd.length = 0;
+    var head = ['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용'];
+    var mail = function (name, uid, subj, day) { return mk(2, name, '[검토요청]\n[핵심내용] ' + name, { _calcStartTs: ts(10, day), _rowUid: uid, _mailRaw: { subject: subj, key: 'k_' + uid } }); };
+    var load = function (rows) { gd.length = 0; gd.push(head); gd.push(mk(0, 'PROTO B')); rows.forEach(function (r) { gd.push(r); }); };
+    load([
+      mail('T1 원본', 't1', 'Stellar 32 tooling schedule meeting minutes', 1),
+      mail('T2 답장 섞임', 't2', '回复: RE: [EXT] Re: Stellar 32 tooling schedule meeting minutes', 2),
+      mail('T3 베트남어', 't3', 'trả lời: Stellar 32 tooling schedule meeting minutes', 3),
+      mail('T4 이어진 제목', 't4', 'Stellar 32 tooling schedule meeting minutes - final summary', 4),
+      mail('T5 숫자가 이어짐', 't5', 'Stellar 32 tooling schedule meeting minutes2', 5),
+      mail('T6 너무 짧은 앞부분', 't6', 'Stellar 32 tooling', 6),
+      mail('T7 무관', 't7', 'Totally different subject here for something', 7)
+    ]);
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    var store = {}, MY = 'App_Config/WorkBundles/me1.json';
+    var seedDoc = function (uid, nm) { store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [{ id: 'bA', title: '스레드 시험', ask: '', stage: 'Proto', due: '', status: '진행', rule: {}, include: [{ p: 'PX', u: uid, n: nm, why: 'manual' }], exclude: [], seen: [], jira: [] }] }); };
+    seedDoc('t1', 'T1 원본');
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.list = W.nasAppFile.list; saved.idx = W._msLoadProjectIndex; saved.scan = W.dailyScanMyProjects;
+    W.nasAppFile.get = async function (rel) { return store[rel] ? JSON.parse(store[rel]) : null; };
+    W.nasAppFile.put = async function (rel, body) { store[rel] = JSON.stringify(body); return { ok: true }; };
+    W.nasAppFile.list = async function () { return [{ name: 'me1.json' }]; };
+    W._msLoadProjectIndex = async function () { return []; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadMonth = async function () { return {}; };
+    W.dailyLoad = async function () { return null; };
+    W.dailyScanMyProjects = async function () { return { results: [], done: 0, total: 0 }; };
+    var doc = function () { return JSON.parse(store[MY]); };
+    var flush = async function () { await W._wbFlush(); await sleep(150); };
+    var panel = function () { var m = D.getElementById('wb-modal'); return m ? m.innerText.replace(/\s+/g, ' ') : ''; };
+    var hasAllBtn = function () { return !![].slice.call(D.querySelectorAll('#wb-modal button')).filter(function (b) { return (b.getAttribute('onclick') || '').indexOf('_wbAddLinked(-1)') >= 0; })[0]; };
+    var openLink = async function (nm) {
+      var i = (W._wbMem || []).map(function (m) { return m.t.n; }).indexOf(nm);
+      W._wbLinkAt(i); await sleep(300);
+      return (W._wbLinkCand || []).map(function (l) { return l.t.n + ':' + l.why.join('+'); });
+    };
+
+    W.switchTab('gantt'); await sleep(300);
+    W.renderTable(gd); await sleep(500);
+    await W.wbOpen(); await sleep(1400);
+    var cand = await openLink('T1 원본');
+    chk(cand.join('|') === 'T2 답장 섞임:thread|T3 베트남어:thread|T4 이어진 제목:thread', '🔗 T1 → 답장 섞임·베트남어·이어진 제목만(숫자 이어짐·짧은 앞부분·무관은 안 나온다) — ' + cand.join('|'));
+    chk(hasAllBtn() && /모두 묶기 3건/.test(panel()), '3건 — [모두 묶기 3건] 단추 보임');
+    chk(/글자 유사도 % 안 씀/.test(panel()), '안내 문구에 "글자 유사도 % 안 씀"');
+    W._wbAddLinked(-1); await flush();
+    chk(doc().bundles[0].include.length === 4, '모두 묶기 → 4건 든다(T1 + 3)');
+    var cand2 = await openLink('T4 이어진 제목');
+    chk(cand2.indexOf('T5 숫자가 이어짐:thread') < 0 && cand2.indexOf('T6 너무 짧은 앞부분:thread') < 0, '이어진 제목 쪽에서 봐도 T5·T6 은 안 이어진다 — ' + cand2.join('|'));
+
+    // ══ D. '모두 묶기' 상한 — 20건까지 단추, 넘으면 하나씩 제안만(카드는 새로 만들고 찾을 말로 본인 1건만 넣는다)
+    var SUBJ = 'Weekly line sync report for the tooling team';
+    var scenario = async function (n, subj, seedSubj) {
+      var rows = [mail('zzcap seed', 'z0', seedSubj || subj, 1)];
+      for (var i = 1; i <= n; i++) rows.push(mail('M' + i, 'm' + i, subj, (i % 27) + 1));
+      load(rows);
+      W._wbRescan(); await sleep(1000);
+      W._wbNew(); await sleep(250); W._wbRuleSet('q', 'zzcap'); await sleep(350);
+      return openLink('zzcap seed');
+    };
+    var c20 = await scenario(20, SUBJ);
+    chk(c20.length === 20 && hasAllBtn() && /모두 묶기 20건/.test(panel()), '후보 20건 — 상한 이내라 [모두 묶기 20건] 단추가 있다(' + c20.length + '건)');
+    var c21 = await scenario(21, SUBJ);
+    chk(c21.length === 21 && !hasAllBtn(), '후보 21건 — 상한 초과라 [모두 묶기] 단추가 없다(' + c21.length + '건)');
+    chk(/21건 — 많아서 하나씩/.test(panel()), '대신 "21건 — 많아서 하나씩 ＋ 로 고르세요" 안내');
+    var inc0 = doc().bundles[0].include.length;
+    W._wbAddLinked(-1); await flush();
+    chk(doc().bundles[0].include.length === inc0, '직접 호출해도 상한 초과면 한꺼번에 안 묶인다 — include ' + inc0 + ' → ' + doc().bundles[0].include.length);
+    W._wbAddLinked(0); await flush();
+    chk(doc().bundles[0].include.length === inc0 + 1, '하나씩 ＋ 는 그대로 된다 — include ' + doc().bundles[0].include.length);
+
+    // ══ E. 흔한(짧은) 제목은 같은 제목만으로 안 잇는다 — 기존 규칙 유지(제목 'hi' = 8자 미만)
+    var cs = await scenario(2, 'RE: Hi', 'Fwd: Hi');
+    chk((W._wbMem || []).length === 1 && cs.length === 0, '짧은 제목(Hi)은 흔한 제목 — 같은 제목이어도 안 잇는다 — 후보 ' + cs.length + '건');
+    var cl = await scenario(2, 'Quarterly tooling review agenda', 'RE: Quarterly tooling review agenda');
+    chk((W._wbMem || []).length === 1 && cl.length === 2, '대조: 긴 제목(같은 제목 + 답장 표시 차이)은 잇는다 — 후보 ' + cl.length + '건');
+  } catch (e) {
+    if (String(e.message) !== 'skip') { fail++; out.push('FAIL 예외: ' + e.message + ' @ ' + (e.stack || '').split('\n')[1]); }
+  }
+  try { if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; } if (saved.fname !== undefined) W.currentDriveFileName = saved.fname; } catch (e) {}
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>

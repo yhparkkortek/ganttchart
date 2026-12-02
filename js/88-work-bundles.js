@@ -40,6 +40,15 @@
         // 🎯 이슈 카드 — 이 일수보다 오래 움직임이 없으면 '정체' 로 알린다
         card: { staleDays: 7 },
         bulk: { max: 300 },   // 🎯 검색 결과를 한 번에 카드로 — 한 번에 담는 업무 수 상한
+        // 🧵 [2026-12-02 사용자 요청 "같은 제목은 같은 업무 — 기본값을 STELLAR 900여 업무로 정해 달라"] 같은 메일 스레드 판정 기준(STELLAR 업무 865건·메일 709통 실측)
+        //    · 글자 일치율 % 는 안 쓴다 — 95% 이상도 숫자·코드만 다른 별개 업무였다(80%↑ 61건·70%↑ 178건짜리 덩어리로 붙음). 같은 제목 + 이어진 제목(앞부분이 같음)만.
+        //    · 같은 제목이어도 업무가 하나는 아니다(한 메일에서 업무 여러 개) — 그래서 '모두 묶기' 는 autoMax 건까지만, 넘으면 하나씩 고르게 제안만 한다.
+        thread: {
+            replyPrefixes: ['re', 'fw', 'fwd', 'aw', 'wg', 'sv', 'vs', '회신', '전달', '답장', '답변', '회답', '\u56de\u590d', '\u56de\u8986', '\u7b54\u590d', '\u8f6c\u53d1', '\u8f49\u5bc4', 'tr\u1ea3 l\u1eddi', 'canceled', 'cancelled'],   // 답장·전달 표시(중국어·베트남어·취소 포함) — 새 말은 여기에 한 단어
+            prefixMinLen: 15,           // 이어진 제목: 짧은 쪽이 이만큼(글자) 이상이어야
+            prefixMinRatio: 0.5,        // 이어진 제목: 짧은 쪽 길이 / 긴 쪽 길이 가 이 이상이어야
+            autoMax: 20                 // '모두 묶기' 로 한 번에 넣는 상한 — 넘으면 하나씩만
+        },
         story: { perWeek: 3, lineMax: 90, nowDays: 14, nowMax: 3, staleDays: 14, aiMaxEvents: 80, aiLineMax: 220, quietDays: 7 }   // quietDays: 흐름 보기에서 이보다 길게 비면 'N일 조용함' 한 줄
     };
     var P = window.WORK_BUNDLE_POLICY;
@@ -94,11 +103,26 @@
         return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0;
     }
     function ymdOf(ts) { if (!ts) return ''; var d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    var _prefRe = null;
     function normSubj(s) {
         s = String(s || '').trim();
-        s = s.replace(/^\s*((re|fw|fwd|회신|전달|답장)\s*[:：]\s*)+/i, '');
-        s = s.replace(/^\s*(\[[^\]]*\]\s*)+/, '');
+        if (!_prefRe) _prefRe = new RegExp('^\\s*(?:' + P.thread.replyPrefixes.map(function (w) { return String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')\\s*[:：]\\s*', 'i');
+        // 답장 표시와 앞쪽 [태그] 는 섞여 반복된다(`回复: RE: [태그] 회신:`) — 더 안 벗겨질 때까지 번갈아 벗긴다
+        for (var k = 0; k < 30; k++) {
+            var n = s.replace(_prefRe, '').replace(/^\s*\[[^\]]*\]\s*/, '');
+            if (n === s) break; s = n;
+        }
+        s = s.replace(/\s*＊AI📧\s*$/, '');   // 메일 AI 가 붙인 꼬리표
         return s.replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+    /** 같은 스레드인 제목인가 — 같거나, 한 쪽이 다른 쪽의 앞부분(이어진 제목: `…회의록 전달` ⊂ `…회의록 전달 > 최종 정리`). 둘 다 정규화한 제목. */
+    function sameThreadSubj(a, b) {
+        if (!a || !b) return false;
+        if (a === b) return true;
+        var sh = a.length <= b.length ? a : b, lg = sh === a ? b : a, T2 = P.thread;
+        if (sh.length < T2.prefixMinLen || sh.length / lg.length < T2.prefixMinRatio) return false;
+        if (lg.indexOf(sh) !== 0) return false;
+        return !/[0-9a-z\uac00-\ud7a3]/i.test(lg.charAt(sh.length));   // 숫자·글자가 이어지면 다른 제목(…32 vs …321)
     }
     function codesOf(text) {
         var out = {}, m, re = new RegExp(P.codeRe.source, 'g');
@@ -216,7 +240,8 @@
             var why = [];
             var keyLink = seed.mkey && t.mkey && (t.mkey === seed.mkey || t.refs.indexOf(seed.mkey) >= 0 || seed.refs.indexOf(t.mkey) >= 0 ||
                           seed.refs.some(function (k) { return t.refs.indexOf(k) >= 0; }));
-            if (keyLink || (seed.subj && t.subj === seed.subj && !(_gen && _gen[seed.subj]))) why.push('thread');
+            var subjLink = seed.subj && t.subj && sameThreadSubj(seed.subj, t.subj) && !(_gen && (_gen[seed.subj] || _gen[t.subj]));   // 흔한 제목(여러 프로젝트·짧은 제목)은 제목만으로 안 잇는다
+            if (keyLink || subjLink) why.push('thread');
             seed.codes.forEach(function (c) { if (t.codes.indexOf(c) >= 0) why.push('code:' + c); });
             seed.jira.forEach(function (k) { if (t.jira.indexOf(k) >= 0) why.push('jira:' + k); });
             if (why.length) out.push({ t: t, why: why });
@@ -239,7 +264,7 @@
         });
         return list.sort(function (a, b2) { return (a.t.date || 0) - (b2.t.date || 0); });
     }
-    window._wbInternals = { tasksFromCtx: tasksFromCtx, stageCodeOf: stageCodeOf, codesOf: codesOf, membersOf: membersOf, linkedOf: linkedOf, matchRule: matchRule };
+    window._wbInternals = { tasksFromCtx: tasksFromCtx, stageCodeOf: stageCodeOf, codesOf: codesOf, membersOf: membersOf, linkedOf: linkedOf, matchRule: matchRule, normSubj: normSubj, sameThreadSubj: sameThreadSubj };
 
     // ── 저장 — 내 파일 하나 ──────────────────────────────────────────────────────
     var _doc = null, _loadErr = '', _saveT = null, _saveState = '';
@@ -532,9 +557,10 @@
         return '<div style="margin:0 0 8px; padding:8px 10px; border:1px solid #d0bfff; background:#f8f6ff; border-radius:6px;">' +
             '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">' +
               '<b style="font-size:12px; color:#5f3dc4;">🔗 ' + esc(T('이어진 업무 — ', 'Linked — ')) + esc(seed.n) + '</b>' +
-              '<span style="font-size:11px; color:#888;">' + esc(T('같은 메일 스레드·자재 코드·JIRA 번호만(낱말 유사도 안 씀)', 'Exact thread / code / JIRA only')) + '</span>' +
+              '<span style="font-size:11px; color:#888;">' + esc(T('같은 메일 스레드(같은/이어진 제목)·자재 코드·JIRA 번호만(글자 유사도 % 안 씀)', 'Exact thread / code / JIRA only')) + '</span>' +
               '<span style="flex:1;"></span>' +
-              (links.length ? '<button onclick="window._wbAddLinked(-1)" style="' + btnSt('accent') + '">' + esc(T('모두 묶기 ' + links.length + '건', 'Add all ' + links.length)) + '</button>' : '') +
+              (links.length && links.length <= P.thread.autoMax ? '<button onclick="window._wbAddLinked(-1)" style="' + btnSt('accent') + '">' + esc(T('모두 묶기 ' + links.length + '건', 'Add all ' + links.length)) + '</button>' : '') +
+              (links.length > P.thread.autoMax ? '<span title="' + esc(T('같은 스레드라도 업무가 서로 다를 수 있어, ' + P.thread.autoMax + '건이 넘으면 한꺼번에 묶지 않고 하나씩 고르게 합니다', 'Over ' + P.thread.autoMax + ' — pick one by one')) + '" style="font-size:11px; color:#e8590c;">' + esc(T(links.length + '건 — 많아서 하나씩 ＋ 로 고르세요', links.length + ' — add one by one')) + '</span>' : '') +
               '<button onclick="window._wbLink(null)" style="' + btnSt() + '">' + esc(T('닫기', 'Close')) + '</button>' +
             '</div>' +
             (rows || '<div style="color:#999; font-size:12px; padding:6px 0;">' + esc(T('더 이어진 업무가 없습니다.', 'No more linked tasks.')) + '</div>') +
@@ -1020,6 +1046,7 @@
     window._wbAddLinked = function (i) {
         if (_who) return; var b = cur(); if (!b) return;
         var list = window._wbLinkCand || [];
+        if (i < 0 && list.length > P.thread.autoMax) return;   // 상한 넘으면 한꺼번에 안 묶는다(단추도 안 보이지만 직접 호출도 막는다)
         (i < 0 ? list : [list[i]]).forEach(function (l) {
             if (!l) return;
             b.exclude = (b.exclude || []).filter(function (r) { return !sameRef(r, l.t); });
