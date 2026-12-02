@@ -934,6 +934,33 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
     await win.dailyScanOtherProjects(today, true);
     ok('updated_at 이 바뀌면 그 프로젝트를 다시 읽는다', reads === after2 + 1,
         '읽기 ' + after2 + ' → ' + reads + ' (B_PROJECT 한 건)');
+
+    // ⚡ [2026-12-02] 같은 열쇠의 훑기가 **동시에** 두 번 돌면 파일 읽기·모으기는 한 번만(앱 실측: Project Review 훑기가
+    //    겹쳐 STELLAR32 564ms 가 두 번씩). 두 호출 모두 같은 결과를 받아야 한다.
+    nas['App_Config/project_index.json'] = JSON.stringify({ projects: [
+        { file_name: 'B_PROJECT.json', team: '개발3팀', assignee: '최종석', completed: false, updated_at: '3' },
+        { file_name: 'F_NOTMINE.json', team: '개발3팀', assignee: '최종석', completed: false, updated_at: '3' }
+    ] });
+    win.currentDriveFileName = 'A_OPEN.json';
+    let collects = 0;
+    const after3 = reads;
+    const coll = (ctx) => { collects++; return { project: ctx.project, n: ctx.rows.length }; };
+    const both = await Promise.all([
+        win.dailyScanMyProjects('dedupe-t', coll, null, { onlyMyProjects: false }),
+        win.dailyScanMyProjects('dedupe-t', coll, null, { onlyMyProjects: false })
+    ]);
+    ok('동시에 두 번 훑어도 파일당 한 번만 읽고 모은다', reads === after3 + 2 && collects === 2,
+        '읽기 +' + (reads - after3) + ' · 모으기 ' + collects + ' (둘 다 2 여야 한다)');
+    ok('두 호출이 같은 결과를 받는다', JSON.stringify(both[0].results) === JSON.stringify(both[1].results) && both[0].results.length === 2,
+        JSON.stringify(both.map((b) => b.results)));
+    // 실패는 캐시하지 않는다 — 진행 중 약속이 실패하면 지워져 다음에 다시 시도
+    nas['App_Config/project_index.json'] = JSON.stringify({ projects: [
+        { file_name: 'G_GONE.json', team: '개발3팀', assignee: '박용훈', completed: false, updated_at: '1' }] });
+    const g1 = await win.dailyScanMyProjects('dedupe-t', coll, null, { onlyMyProjects: false });
+    nas['개발3팀/G_GONE.json'] = savedProject({ 프로젝트담당자: '박용훈' }, [savedRow(3, 'G', '[핵심내용]g\n[출처]g', tToday, tToday, 'PM')]);
+    const g2 = await win.dailyScanMyProjects('dedupe-t', coll, null, { onlyMyProjects: false });
+    ok('실패한 파일은 다음 훑기에서 다시 읽는다', g1.errs.length === 1 && g2.errs.length === 0 && g2.results.length === 1,
+        JSON.stringify({ e1: g1.errs, e2: g2.errs, r2: g2.results }));
     win.nasAppFile.get = realGet;
 
     // ══ 9. 보고 지우기 — 항목을 전부 빼고 저장 ════════════════════════════════

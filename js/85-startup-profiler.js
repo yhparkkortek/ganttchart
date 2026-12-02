@@ -32,6 +32,8 @@
         backendEveryMs: 5000,
         keepRuns: 1,         // 이 PC 브라우저 저장 공간엔 마지막 1회만(2026-11-30 사용자 요청 — 5회가 190KB). 지난 기록은 NAS App_Config/StartupProfile
         maxEvents: 300,      // 목록마다 상한(넘으면 세기만 한다)
+        laterMs: 1000,       // 6분 뒤엔 이보다 긴 프레임만 적는다(①-3)
+        laterGapMs: 900000,  // 6분 뒤 기록을 NAS 에 올리는 최소 간격(15분)
         // 감쌀 작업 — 이름만 적는다(정의가 없으면 건너뛴다, 늦게 정의되면 30초 동안 다시 찾는다)
         jobs: [
             // 메일 수집·분석·배치
@@ -208,7 +210,7 @@
         if (window.PerformanceObserver && (PerformanceObserver.supportedEntryTypes || []).indexOf('long-animation-frame') !== -1) {
             var shortSrc = function (u) { u = String(u || ''); var m = /\/(js\/[^/?#]+|[^/?#]+\.(?:js|html))(?:[?#]|$)/.exec(u); return m ? m[1] : (u ? u.slice(-40) : ''); };
             new PerformanceObserver(function (list) {
-                if (S.done) return;
+                if (S.done) { laterNote(list.getEntries()); return; }
                 list.getEntries().forEach(function (e) {
                     if (e.duration < P.lagMs) return;
                     var scripts = (e.scripts || []).slice().sort(function (a, b) { return b.duration - a.duration; });
@@ -226,6 +228,40 @@
             S.loafOn = true;
         }
     } catch (e) { S.loafOn = false; }
+
+    // ── ①-3 6분이 지난 뒤에도 — 1초 넘는 프레임만 계속 적는다 ───────────────────────────────
+    //    [2026-12-02 신고 "프로젝트 저장·메일 매칭 때 마우스가 느려지고 타자가 안 쳐진다"] 저장·메일 매칭은 시작 6분 밖에서도 난다.
+    //    측정기 본체는 6분 뒤 손을 떼지만(감싼 함수는 그대로 통과), 긴 프레임 관찰만은 남겨 **1초 넘게 막힌 프레임**을
+    //    파일·함수·글자 위치와 함께 모은다. 그런 프레임이 생기면 1분 뒤 NAS 에 한 부(`<계정>__long_<시각>.json`), 15분에 한 번까지.
+    //    지금까지 모은 것: window._longFrames(). 끄기는 측정기와 같다(gantt_startup_prof_off).
+    var L = { list: [], flushedAt: 0, timer: null, total: 0 };
+    function laterNote(entries) {
+        entries.forEach(function (e) {
+            if (e.duration < (P.laterMs || 1000)) return;
+            L.total++;
+            var scripts = (e.scripts || []).slice().sort(function (a, b) { return b.duration - a.duration; }).slice(0, 5).map(function (sc) {
+                return { fn: shortSrc(sc.sourceURL) + ':' + (sc.sourceFunctionName || '?') + '@' + (sc.sourceCharPosition >= 0 ? sc.sourceCharPosition : '?'),
+                         inv: String(sc.invoker || '').slice(0, 60), ms: Math.round(sc.duration), layout: Math.round(sc.forcedStyleAndLayoutDuration || 0) };
+            });
+            if (L.list.length < 200) L.list.push({ when: new Date(performance.timeOrigin + e.startTime).toISOString(), ms: Math.round(e.duration),
+                tab: (function () { try { return localStorage.getItem('gantt_active_tab'); } catch (x) { return null; } })(), scripts: scripts });
+        });
+        if (L.list.length && !L.timer) {
+            var wait = Math.max(60000, (P.laterGapMs || 900000) - (Date.now() - L.flushedAt));
+            L.timer = setTimeout(laterFlush, wait);
+        }
+    }
+    function laterFlush() {
+        L.timer = null;
+        if (!L.list.length) return;
+        var key = acctKey();
+        if (!(key && window.nasAppFile && window._storageMode && window._storageMode() === 'nas')) return;
+        var out = { v: 1, kind: 'long-frames', 버전: report().버전, 모은수: L.list.length, 전체수: L.total, 프레임: L.list };
+        L.list = []; L.flushedAt = Date.now();
+        window.nasAppFile.put('App_Config/StartupProfile/' + key + '__long_' + stamp() + '.json', _stringify(out, null, 1))
+            .catch(function (e2) { console.warn('[시작 측정] 긴 프레임 기록 NAS 저장 실패(무시):', e2 && e2.message); });
+    }
+    window._longFrames = function () { return { 모은수: L.list.length, 전체수: L.total, 프레임: L.list.slice() }; };
 
     // ── ⑤ 메모리 ──────────────────────────────────────────────────────────
     var heapT = setInterval(function () {

@@ -1035,6 +1035,16 @@
         // ⚠️ [2026-11-26] 후보 기준(`matchBy`)도 열쇠에 — 설정(js/84)에서 바꿨을 때 옛 기준으로 모은 후보를 재사용하면 안 된다.
         var key = tag + '|' + entry.file_name + '|' + (entry.updated_at || '') + '|' + (onlyMine ? '1' : '0') + '|' + ((window.DAILY_SCAN || {}).matchBy || 'start');
         if (_projCache[key]) return _projCache[key];
+        // ⚡ [2026-12-02 시작 측정] 같은 열쇠의 훑기가 **동시에** 두 번 돌았다(사람 전환 등으로 Project Review 훑기가 다시 시작되면
+        //    앞의 것이 버려진 채 끝까지 돈다) — STELLAR32 사실 모으기 564ms 가 두 번씩, 첫 30초 멈춤 6.4초의 큰 몫.
+        //    끝나기 전엔 **진행 중인 약속**을 캐시에 둬 두 번째 호출이 같은 결과를 기다린다. 실패하면 지운다(예전처럼 다음에 다시).
+        var pending = scanProjectFileNow(entry, tag, collect, onlyMine, key);
+        _projCache[key] = pending;
+        pending.then(function (got) { if (_projCache[key] === pending) _projCache[key] = got; },
+                     function () { if (_projCache[key] === pending) delete _projCache[key]; });
+        return pending;
+    }
+    async function scanProjectFileNow(entry, tag, collect, onlyMine, key) {
         var rel = (entry.team ? entry.team + '/' : '') + entry.file_name;
         var d = await window.nasAppFile.get(rel, { json: true });
         if (!d) {
