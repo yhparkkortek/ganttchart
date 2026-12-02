@@ -10053,7 +10053,7 @@ def _label_spec_art_path(code):
 @app.route('/doc/label-spec-xlsx', methods=['POST'])
 def doc_label_spec_xlsx():
     """🏷 라벨사양서를 양식에 채워 돌려준다 — 라벨마다 규격·코드·부착위치 + 실제 도안 이미지.
-    받는 것: `{ name, fields:{buyer,model,itemCode,rev,date}, items:[{size,code,position}…],
+    받는 것: `{ name, fields:{buyer,model,itemCode,rev,date}, items:[{size,code,position,art?(dataURL)}…],
                certs:[{name,value}…] }`. 라벨이 없는 블록은 숨긴다. ⚠️ 읽기 전용(NAS 에 안 쓴다)."""
     try:
         import openpyxl
@@ -10091,7 +10091,18 @@ def doc_label_spec_xlsx():
                 ws.cell(row=r0, column=15, value=it.get('size') or '')     # O{r0}
                 ws.cell(row=r0, column=18, value=it.get('code') or '')     # R{r0}
                 ws.cell(row=r0, column=22, value=it.get('position') or '')  # V{r0}
-                art = _label_spec_art_path(it.get('code'))
+                # 🖼 [2026-12-02] 프런트가 화면 그대로(표시·인증마크·박스·QR·바코드 포함) 만든 그림을 보내면 그걸 쓴다.
+                #    없거나 못 읽으면 예전처럼 라이브러리 원본 파일(`<코드>.<ext>`).
+                art = None
+                snap = it.get('art')
+                if isinstance(snap, str) and snap.startswith('data:image/') and ',' in snap:
+                    try:
+                        import base64
+                        art = io.BytesIO(base64.b64decode(snap.split(',', 1)[1]))
+                    except Exception:
+                        art = None
+                if art is None:
+                    art = _label_spec_art_path(it.get('code'))
                 if art:
                     try:
                         img = XLImage(art)

@@ -9163,6 +9163,84 @@
 
     // 🏷 [2026-11-19] 라벨사양서 전용 — 백엔드 `/doc/label-spec-xlsx`(원본 라벨 블록 + 실제
     //    도안 이미지)가 기대하는 모양으로 라벨 목록·인증/정격을 모아 준다.
+    // 🖼 [2026-12-02 사용자 요청 "원본저장 엑셀 라벨사양서에도 같은 크기로"] 원본저장 엑셀엔 도안 **원본 파일만**
+    //    들어가고 그 위 표시(글상자)·인증마크·박스·QR·바코드·직선은 빠졌다 — 화면 그대로를 그림 한 장으로 만든다.
+    //    방법: 화면 밖에 도안 창과 **같은 마커 HTML**(같은 함수)을 그리고, 그림을 전부 dataURL 로 바꾼 뒤
+    //    SVG foreignObject 로 캔버스에 찍는다(그리는 규칙을 두 벌 두지 않는다 — 화면을 고치면 엑셀도 따라온다).
+    //    글자 크기는 화면처럼 **그림 폭 기준 비율**(_docLabelNotesApplyFont)이라 폭(SNAP_W)을 바꿔도 모양은 같다.
+    //    실패하면 null — 백엔드가 예전처럼 원본 파일을 넣는다.
+    var _blobToDataUrl = function (b) {
+        return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(b); });
+    };
+    var _urlToDataUrl = async function (u) {
+        if (!u || /^data:/.test(u)) return u;
+        var r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status);
+        return _blobToDataUrl(await r.blob());
+    };
+    window._docLabelArtSnapshotPng = async function (code) {
+        code = String(code || '').trim();
+        if (!code) return null;
+        var host = null;
+        try {
+            if (!window._docLabelArtIndex && window._docLabelArtLoad) await window._docLabelArtLoad();
+            var artFile = window._docLabelArtIndex && window._docLabelArtIndex[code];
+            if (!artFile) return null;
+            if (window._docLabelNotesCache[code] === undefined && window._docLabelNotesLoad) await window._docLabelNotesLoad(code);
+            var artUrl = await _urlToDataUrl(_docLabelArtSrc(code, artFile));
+            var nat = await new Promise(function (res) { var im = new Image(); im.onload = function () { res([im.naturalWidth, im.naturalHeight]); }; im.onerror = function () { res(null); }; im.src = artUrl; });
+            if (!nat || !nat[0]) return null;
+            var size = window._docLabelSizeCache && window._docLabelSizeCache[code];
+            var ratio = (size && size.w && size.h) ? size.h / size.w : nat[1] / nat[0];   // 도안 창에서 늘려 둔 비율 그대로
+            var SNAP_W = 800, W = SNAP_W, H = Math.max(1, Math.round(W * ratio));
+            host = document.createElement('div');
+            host.style.cssText = 'position:fixed; left:-30000px; top:0; width:' + W + 'px; pointer-events:none;';
+            var ff = getComputedStyle(document.body).fontFamily;
+            host.innerHTML = '<div data-snap-root style="position:relative; width:' + W + 'px; height:' + H + 'px; overflow:hidden;'
+                + ' background:#fff; font-family:' + _esc(ff).replace(/&quot;/g, "'") + '; text-align:left; color:#000;">'
+                + '<img data-snap-img src="' + artUrl + '" style="display:block; width:' + W + 'px; height:' + H + 'px;">'
+                + _docLabelNoteMarkersHtml(window._docLabelNotesCache[code] || [], false, code)
+                + _docLabelMarkMarkersHtml(window._docLabelMarksCache[code] || [], false, code)
+                + _docLabelBoxMarkersHtml(window._docLabelBoxesCache[code] || [], false, code)
+                + _docLabelCodeMarkersHtml(window._docLabelCodesCache[code] || [], false, code)
+                + '</div>';
+            document.body.appendChild(host);
+            var root = host.firstChild, img = root.querySelector('[data-snap-img]');
+            try { await img.decode(); } catch (eD) { /* 이미 불러왔으면 그냥 간다 */ }
+            window._docLabelNotesApplyFont(root, img, code, W);
+            window._docLabelLinesApply(root, img, code, false);
+            window._docLabelCodesApply(root, code);
+            await new Promise(function (res) { setTimeout(res, 60); });   // QRCode.js 가 img 를 채우는 틈
+            // 캔버스 → 그림, 그림 주소 → dataURL(foreignObject 는 바깥 주소를 못 불러온다)
+            [].slice.call(root.querySelectorAll('canvas')).forEach(function (cv) {
+                var r = cv.getBoundingClientRect(), im = document.createElement('img');
+                try { im.src = cv.toDataURL('image/png'); } catch (eC) { return; }
+                im.style.cssText = cv.style.cssText + ';width:' + r.width + 'px;height:' + r.height + 'px;';
+                if (cv.style.display === 'none') im.style.display = 'none';
+                cv.parentNode.replaceChild(im, cv);
+            });
+            var imgs = [].slice.call(root.querySelectorAll('img'));
+            for (var ii = 0; ii < imgs.length; ii++) {
+                var su = imgs[ii].getAttribute('src') || '';
+                if (su && !/^data:/.test(su)) { try { imgs[ii].setAttribute('src', await _urlToDataUrl(imgs[ii].src)); } catch (eI) { imgs[ii].removeAttribute('src'); } }
+            }
+            var xhtml = new XMLSerializer().serializeToString(root);
+            var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">'
+                + '<foreignObject x="0" y="0" width="' + W + '" height="' + H + '">' + xhtml + '</foreignObject></svg>';
+            var svgImg = await new Promise(function (res, rej) {
+                var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej(new Error('svg')); };
+                im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+            });
+            var cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H;
+            var g = cv2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(svgImg, 0, 0);
+            return cv2.toDataURL('image/png');
+        } catch (e) {
+            try { console.warn('[label-snap]', code, e); } catch (e2) {}
+            return null;
+        } finally {
+            if (host && host.parentNode) host.parentNode.removeChild(host);
+        }
+    };
+
     window._docLabelSpecFields = function (formId) {
         var ctx = window._dgCollect(), d = _docData(formId);
         var val = function (key, from) { return _hasOwn(formId, key) ? d.fields[key] : _autoOf(ctx, from).v; };
@@ -9286,6 +9364,10 @@
         } else if (useTpl && form.id === 'label-spec') {
             var payload2 = window._docLabelSpecFields(form.id);
             payload2.name = name;
+            // 🖼 도안은 화면 그대로(표시·마크 포함) 그림으로 — 못 만들면 그 줄은 비워 두고 백엔드가 원본 파일을 넣는다
+            for (var lsi = 0; lsi < payload2.items.length; lsi++) {
+                if (payload2.items[lsi].code) payload2.items[lsi].art = await window._docLabelArtSnapshotPng(payload2.items[lsi].code);
+            }
             var lsR = await _tplFill('/doc/label-spec-xlsx', payload2);
             if (lsR === true) return;
             _toast('ℹ️ ' + _t('원본 양식을 못 써서(' + lsR + ') 일반 엑셀로 대신 만듭니다.',
