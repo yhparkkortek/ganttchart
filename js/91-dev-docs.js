@@ -484,6 +484,11 @@
         ['외주가공비', 'H26', 'L26', null], ['인증비(당사지급)', 'H28', 'L28', 'K28'], ['인증비(고객지급)', 'H29', 'L29', null],
         ['신뢰성시험비', 'H31', 'L31', 'K31'], ['위탁개발비', 'H32', 'L32', null], ['기타 경비', 'H34', 'L34', null]
     ];
+    // 1. 발의서 시트 — 칸 이름 → 엑셀 칸(원본저장·불러오기가 같이 쓴다)
+    var DP_S1_CELLS = { '작성자': 'D8', '등록일자': 'H8', '프로젝트 코드': 'D9', '과제등급': 'H9', '개발 과제명': 'D10', '개발 모델명': 'D11',
+                        'Buyer': 'H11', '기획 Start': 'D13', '기획 Finish': 'E13', 'Proto DR': 'F13', 'DVR': 'G13', 'PRA': 'H13',
+                        '총판매수량': 'I15', '제품 생산지': 'D17', '과제리더': 'D19', '과제리더 직급': 'E19', '과제리더 부서': 'F19',
+                        '배경 및 의미': 'D20', '특징 및 요구사항': 'D21', '기타': 'D22' };
     var PEOPLE_MAX = 14;       // 첨부1 인건비 줄(9~22행)
     var MONTHS_MAX = 16;       // 첨부1 월 칸(F~U)
 
@@ -722,10 +727,7 @@
         var V = window._docFormValues('dev-proposal'), f = V.f, cells = [];
         var S1 = '1. 발의서', S2 = '2. Revision', S3 = '3. 추정재료비목표', S4 = '4, 제품개발투자비용', S5 = '첨부1. 인건비 산출양식';
         var put = function (s, r, v) { if (_str(v)) cells.push({ s: s, r: r, v: /\n/.test(String(v)) ? String(v) : _str(v) }); };   // 여러 줄 칸은 앞 ' - ' 를 살린다(원본 모양)
-        var M1 = { '작성자': 'D8', '등록일자': 'H8', '프로젝트 코드': 'D9', '과제등급': 'H9', '개발 과제명': 'D10', '개발 모델명': 'D11',
-                   'Buyer': 'H11', '기획 Start': 'D13', '기획 Finish': 'E13', 'Proto DR': 'F13', 'DVR': 'G13', 'PRA': 'H13',
-                   '총판매수량': 'I15', '제품 생산지': 'D17', '과제리더': 'D19', '과제리더 직급': 'E19', '과제리더 부서': 'F19',
-                   '배경 및 의미': 'D20', '특징 및 요구사항': 'D21', '기타': 'D22' };
+        var M1 = DP_S1_CELLS;
         Object.keys(M1).forEach(function (k) { put(S1, M1[k], f[k]); });
         (V.t.dp_rev || []).slice(0, 20).forEach(function (row, i) {
             ['B', 'C', 'D', 'E'].forEach(function (col, ci) { put(S2, col + (9 + i), row.cells[ci]); });
@@ -808,10 +810,226 @@
         return true;
     };
 
-    // ── 📂 불러오기 — 개발의뢰서(.html) ─────────────────────────────────────────────
+    // ── 📂 기존 개발발의서(.xlsx)·설계입력기준서(.docx) 불러오기 (2026-12-02 사용자 요청) ─────────────
+    //   원본저장의 **거꾸로** — 같은 칸 지도(DP_S1_CELLS·DEV_COST_ROWS·DEV_INVEST_ROWS / 양식의 {{칸}} 자리)로 읽는다.
+    //   · 발의서는 브라우저에서(SheetJS) · 기준서는 백엔드 `/doc/docx-fill-parse`(양식 표식 자리로 원본을 읽는다).
+    //   · 넣기 전에 무엇을 넣는지 한 번 묻는다. 파일에서 빈 칸은 넣지 않는다(앱 자동값을 지우지 않게).
+    //   · 넣는 건 `_docSetField` — 자동값과 같으면 저장하지 않는다(원래 규칙). 표에 줄이 모자라면 사람 줄(＋)로 더한다.
+    //   · 타이밍 표: 지원 해상도·EDID 로 만든 줄과 해상도가 같은 줄은 그 줄의 칸으로, 아닌 줄([IDECK] 같은 묶음 제목 포함)은 사람 줄로.
+    //   ⚠️ 그림(블록 다이어그램 등)은 안 가져온다. 지금 모델의 문서에 넣는다(파일 제목과 다르면 확인창에서 보인다).
+    var _ymd = function (y, m, d) { return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d; };
+    var _xlsxCell = function (ws, ref) {
+        var c = ws && ws[ref];
+        if (!c || c.v == null || c.v === '') return '';
+        if (c.v instanceof Date) return _ymd(c.v.getFullYear(), c.v.getMonth() + 1, c.v.getDate());
+        if (c.t === 'n' && c.z && window.XLSX && XLSX.SSF && XLSX.SSF.is_date(c.z)) {
+            var p = XLSX.SSF.parse_date_code(c.v);
+            if (p) return _ymd(p.y, p.m, p.d);
+        }
+        if (typeof c.v === 'number') return String(Math.round(c.v * 1e6) / 1e6);
+        // 여러 줄 칸은 앞 빈칸을 살린다(원본 모양 ' - 프로젝트명: …' — 원본저장도 그대로 쓴다), 한 줄 칸은 양끝을 뗀다
+        var sv = String(c.v);
+        return /\n/.test(sv) ? sv.replace(/\s+$/, '') : sv.replace(/^\s+|\s+$/g, '');
+    };
+    var _monthOf = function (t) {     // '26년 1월' → [2026, 1]
+        var m = String(t || '').match(/(\d{2,4})\s*년\s*(\d{1,2})\s*월/);
+        if (!m) return null;
+        var y = +m[1]; if (y < 100) y += 2000;
+        return [y, +m[2]];
+    };
+    // 넣을 것 묶음 — { formId, fields:[[key,val]], rows:{sid:[[cells…]]}, label, title }
+    var _importPlan = function (formId, label) { return { formId: formId, label: label, fields: [], rows: {}, title: '' }; };
+    var _pf = function (plan, key, v) { if (_str(v) !== '') plan.fields.push([key, v]); };
+    var _pr = function (plan, sid, cells) {
+        if (!cells.some(function (c) { return _str(c) !== ''; })) return;
+        (plan.rows[sid] = plan.rows[sid] || []).push(cells);
+    };
+    // 사람 줄이 '같은 줄' 인지 가르는 열쇠 — 참여 인력은 이름(소속은 모두 같다), Revision 은 일자+리비전, 나머지는 첫 칸
+    var _revKey = function (c) { return (_str(c[0]) || _str(c[1])) ? _str(c[0]) + '|' + _str(c[1]) : _str(c[3]); };
+    var ROW_KEY = {
+        dp_people: function (c) { return _str(c[1]); },
+        dp_rev: function (c) { return _revKey(c); }, di_rev: function (c) { return _revKey(c); },
+        _: function (c) { return _str(c[0]); }
+    };
+    var _applyPlan = function (plan, srcName) {
+        var nRows = 0;
+        Object.keys(plan.rows).forEach(function (k) { nRows += plan.rows[k].length; });
+        var unit = window.mcActiveUnit || '';
+        var msg = plan.label + ' ' + srcName + '\n'
+            + (plan.title ? _t('파일 제목: ', 'File title: ') + plan.title + '\n' : '')
+            + (unit ? _t('넣을 곳: 지금 모델 ', 'Into model ') + unit + '\n' : '')
+            + _t('칸 ' + plan.fields.length + '개 · 표 줄 ' + nRows + '개를 넣습니다. 같은 칸에 지금 적힌 값은 파일 값으로 바뀝니다(파일에서 빈 칸은 그대로). 넣을까요?',
+                 plan.fields.length + ' fields · ' + nRows + ' table rows. Existing values in those cells will be replaced. Import?');
+        if (!plan.fields.length && !nRows) { _toast('⚠️ ' + _t('읽은 값이 없습니다 — 원본 양식의 문서인지 확인해 주세요.', 'Nothing read.'), 'error'); return false; }
+        if (!confirm(msg)) return false;
+        plan.fields.forEach(function (kv) { window._docSetField(plan.formId, kv[0], kv[1]); });
+        // 사람 줄 — 이미 같은 첫 칸 글의 사람 줄이 있으면 그 줄을 고친다(두 번 불러와도 줄이 늘지 않게)
+        Object.keys(plan.rows).forEach(function (sid) {
+            plan.rows[sid].forEach(function (cells) {
+                var V = window._docFormValues(plan.formId), rows = (V.t[sid] || []).filter(function (r) { return /^r/.test(r.id); });
+                var kf = ROW_KEY[sid] || ROW_KEY._, kv = kf(cells);
+                var hit = kv ? rows.filter(function (r) { return kf(r.cells) === kv; })[0] : null;
+                var rid = hit ? hit.id : null;
+                if (!rid) {
+                    window._docXrowAdd(plan.formId, sid);
+                    var after = (window._docFormValues(plan.formId).t[sid] || []).filter(function (r) { return /^r/.test(r.id); });
+                    rid = after.length ? after[after.length - 1].id : null;
+                }
+                if (!rid) return;
+                cells.forEach(function (v, ci) { if (_str(v) !== '') window._docSetField(plan.formId, 'x|' + sid + '|' + rid + '|' + ci, v); });
+            });
+        });
+        if (window._docRender) window._docRender();
+        _toast('📂 ' + plan.label + ' — ' + _t('칸 ' + plan.fields.length + '개 · 표 줄 ' + nRows + '개를 넣었습니다.', plan.fields.length + ' fields · ' + nRows + ' rows imported.'), 'success');
+        return true;
+    };
+    // 지금 보이는 표 줄의 값(서식 줄) — 사람 이름으로 참여 인력 줄을 맞출 때
+    var _rowsNow = function (formId, sid) { return (window._docFormValues(formId).t[sid] || []); };
+
+    /** 기존 개발발의서(.xlsx) → 넣을 것 묶음(순수하게 읽기만 — 하네스가 직접 본다) */
+    window.devProposalReadXlsx = function (wb) {
+        var plan = _importPlan('dev-proposal', _t('개발발의서', 'Dev proposal'));
+        var sh = function (n) { return wb.Sheets[n] || null; };
+        var S1 = sh('1. 발의서'), S2 = sh('2. Revision'), S3 = sh('3. 추정재료비목표'), S4 = sh('4, 제품개발투자비용'), S5 = sh('첨부1. 인건비 산출양식');
+        if (!S1) return plan;
+        plan.title = _xlsxCell(S1, 'D10');
+        Object.keys(DP_S1_CELLS).forEach(function (k) { _pf(plan, k, _xlsxCell(S1, DP_S1_CELLS[k])); });
+        if (S2) {
+            for (var i = 0; i < 20; i++) {
+                var rv = ['B', 'C', 'D', 'E'].map(function (c) { return _xlsxCell(S2, c + (9 + i)); });
+                if (i === 0) { ['rev|date', 'rev|rev', 'rev|page', 'rev|hist'].forEach(function (k, ci) { _pf(plan, k, rv[ci]); }); }
+                else _pr(plan, 'dp_rev', rv);
+            }
+        }
+        if (S3) {
+            _pf(plan, '환율 (원/$)', _xlsxCell(S3, 'F6'));
+            _pf(plan, '목표 열 이름', _xlsxCell(S3, 'G7')); _pf(plan, '비교 열 이름', _xlsxCell(S3, 'H7'));
+            window.DEV_COST_ROWS.forEach(function (r) {
+                ['G', 'H', 'I'].forEach(function (c) { _pf(plan, 'cost|' + r[2] + '|' + c, _xlsxCell(S3, c + r[2])); });
+            });
+            _pf(plan, '예상판매가 ($)', _xlsxCell(S3, 'G33'));
+        }
+        if (S4) {
+            window.DEV_INVEST_ROWS.forEach(function (r) {
+                [r[1], r[2], r[3]].forEach(function (ref) { if (ref) _pf(plan, 'inv|' + ref, _xlsxCell(S4, ref)); });
+            });
+        }
+        if (S5) {
+            _pf(plan, '개발인건비 (원)', _xlsxCell(S5, 'J4'));
+            var colL = function (n) { return _colOf(n); };
+            var months = [];
+            for (var mi = 0; mi < MONTHS_MAX; mi++) months.push(_monthOf(_xlsxCell(S5, colL(5 + mi) + '8')));
+            var lastUsed = -1, dept = '';
+            var people = [];
+            for (var r = 9; r < 9 + PEOPLE_MAX; r++) {
+                var name = _xlsxCell(S5, 'C' + r), own = _xlsxCell(S5, 'B' + r);
+                dept = own || dept;     // 소속은 합친 칸이라 첫 줄에만 있다 — 새 사람 줄에만 이어받는다(멤버 줄은 앱 값 그대로)
+                if (!name) continue;
+                var pct = '';
+                for (var mj = 0; mj < MONTHS_MAX; mj++) {
+                    var pv = _xlsxCell(S5, colL(5 + mj) + r);
+                    if (pv !== '' && !isNaN(+pv) && +pv > 0) { if (pct === '') pct = String(Math.round(+pv * 1000) / 10); if (mj > lastUsed) lastUsed = mj; }
+                }
+                people.push({ own: own, row: [dept, name, _xlsxCell(S5, 'D' + r), _xlsxCell(S5, 'E' + r), pct] });
+            }
+            var ms = function (k, mo) {     // 참여 시작/끝 월 — 지금 자동값과 같은 달이면 넣지 않는다(날짜만 다른 같은 달)
+                if (!mo) return;
+                var cur = _str((DOC_AUTO_FN_MS(k)) || '');
+                if (cur.slice(0, 7) === _ymd(mo[0], mo[1], 1).slice(0, 7)) return;
+                _pf(plan, k, _ymd(mo[0], mo[1], 1));
+            };
+            ms('참여 시작 월', months[0]);
+            ms('참여 끝 월', lastUsed >= 0 ? months[lastUsed] : null);
+            // 참여 인력 — Summary 멤버 줄과 이름이 같으면 그 줄의 칸으로, 아니면 사람 줄로
+            var now = _rowsNow('dev-proposal', 'dp_people');
+            people.forEach(function (pp) {
+                var p = pp.row, at = -1;
+                now.forEach(function (row, i) { if (/^f\d+$/.test(row.id) && _str(row.cells[1]) === p[1]) at = +row.id.slice(1); });
+                if (at >= 0) {
+                    var mine = [pp.own].concat(p.slice(1));
+                    ['dept', 'name', 'title', 'role', 'pct'].forEach(function (k, ci) { _pf(plan, 'ppl|' + at + '|' + k, mine[ci]); });
+                } else _pr(plan, 'dp_people', p);
+            });
+        }
+        return plan;
+    };
+    // 참여 시작/끝 월의 지금 자동값(Summary 마일스톤) — 같은 달이면 넣지 않으려고
+    var DOC_AUTO_FN_MS = function (k) {
+        var ctx = window._dgCollect ? window._dgCollect() : { meta: {} };
+        var r = window.DOC_AUTO_HOOKS.dp(ctx, k === '참여 시작 월' ? 'ms:기획Start' : 'ms:DVR');
+        return r && r.v;
+    };
+
+    /** 기존 설계입력기준서 — 백엔드가 양식 {{칸}} 자리로 읽은 값 → 넣을 것 묶음 */
+    // 'tim.r<N>.c0' 처럼 있는 줄 번호를 전부(사이가 비어도) 차례대로
+    var _rowNums = function (v, prefix, tail) {
+        var rx = new RegExp('^' + prefix.replace(/\./g, '\\.') + '(\\d+)' + tail.replace(/\./g, '\\.') + '$'), out = [];
+        Object.keys(v || {}).forEach(function (k) { var m = rx.exec(k); if (m) out.push(+m[1]); });
+        return out.sort(function (a, b) { return a - b; });
+    };
+    window.designInputPlanFromValues = function (v) {
+        var plan = _importPlan('design-input', _t('설계입력기준서', 'Design input'));
+        plan.title = v.title || '';
+        _pf(plan, '프로젝트 코드', v.code); _pf(plan, '과제명', v.title); _pf(plan, '프로젝트 팀', v.team); _pf(plan, '작성자', v.writer);
+        _rowNums(v, 'rev.r', '.c0').forEach(function (n) {
+            var rv = [0, 1, 2, 3].map(function (c) { return v['rev.r' + n + '.c' + c] || ''; });
+            if (n === 1) ['rev|date', 'rev|rev', 'rev|page', 'rev|hist'].forEach(function (k, ci) { _pf(plan, k, rv[ci]); });
+            else _pr(plan, 'di_rev', rv);
+        });
+        for (var q = 1; q <= 10; q++) { _pf(plan, 'req|r' + q + '|c2', v['req.r' + q + '.c2']); _pf(plan, 'req|r' + q + '|c3', v['req.r' + q + '.c3']); }
+        for (var c = 1; c <= 4; c++) [1, 2, 3].forEach(function (k) { _pf(plan, 'cmp|r' + c + '|c' + k, v['cmp.r' + c + '.c' + k]); });
+        for (var b = 1; b <= 4; b++) _pf(plan, 'bm|r' + b + '|c2', v['bm.r' + b + '.c2']);
+        _pf(plan, 'bm|note', v['bm.r1.c3']);
+        for (var t = 1; t <= 6; t++) { _pf(plan, 'tch|r' + t + '|c2', v['tch.r' + t + '.c2']); _pf(plan, 'tch|r' + t + '|c3', v['tch.r' + t + '.c3']); }
+        var elec = [];
+        _rowNums(v, 'elec.l', '').forEach(function (e) { if (_str(v['elec.l' + e])) elec.push(v['elec.l' + e]); });
+        _pf(plan, 'Electrical Spec', elec.join('\n'));
+        // 타이밍 — 지원 해상도·EDID 줄과 해상도가 같으면 그 줄의 칸, 아니면 사람 줄
+        var auto = {};
+        _timData().list.forEach(function (m) { auto[m.key] = 1; });
+        _rowNums(v, 'tim.r', '.c0').forEach(function (r) {
+            var cells = [];
+            for (var ci = 0; ci < TIM_COLS; ci++) cells.push(v['tim.r' + r + '.c' + ci] || '');
+            var md = String(cells[0]).match(/(\d{3,5})\s*[x×X]\s*(\d{2,5})/);
+            var key = (md && cells[10] && window.resKeyOf) ? window.resKeyOf(md[1] + 'x' + md[2] + '@' + cells[10] + (/\bRB\b/i.test(cells[0]) ? ' (RB)' : '')) : '';
+            if (key && auto[key]) cells.forEach(function (cv, k) { _pf(plan, 'tim|' + key + '|c' + k, cv); });
+            else _pr(plan, 'di_tim', cells);
+        });
+        return plan;
+    };
+    var _importProposalXlsx = async function (file) {
+        if (!window.XLSX) { _toast('⚠️ ' + _t('엑셀 읽기 라이브러리가 없습니다.', 'XLSX library missing.'), 'error'); return; }
+        var wb;
+        try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellNF: true }); }   // cellNF — 날짜 칸을 날짜 서식으로 알아보려고(없으면 46101 같은 숫자)
+        catch (e) { _toast('⚠️ ' + _t('엑셀을 읽지 못했습니다: ', 'Could not read: ') + ((e && e.message) || e), 'error'); return; }
+        if (!wb.Sheets['1. 발의서']) {
+            _toast('⚠️ ' + _t('개발발의서 양식이 아닙니다(\'1. 발의서\' 시트 없음).', 'Not a dev proposal workbook.'), 'error'); return;
+        }
+        _applyPlan(window.devProposalReadXlsx(wb), file.name);
+    };
+    var _importDesignDocx = async function (file) {
+        var fd = new FormData();
+        fd.append('template', 'design-input'); fd.append('file', file, file.name);
+        var j = null, status = 0;
+        try { var res = await fetch(BACKEND + '/doc/docx-fill-parse', { method: 'POST', body: fd }); status = res.status; j = await res.json(); }
+        catch (e) { j = { ok: false, error: (e && e.message) || String(e) }; }
+        if (!j || !j.ok) {
+            _toast('⚠️ ' + (status === 404 && !(j && j.error)
+                ? _t('백엔드를 업데이트·재시작해야 기존 설계입력기준서를 읽을 수 있습니다.', 'Restart the backend to import .docx.')
+                : _t('설계입력기준서를 읽지 못했습니다: ', 'Could not read: ') + ((j && j.error) || '')), 'error');
+            return;
+        }
+        if ((j.missing || []).length) _toast('ℹ️ ' + _t('원본에서 못 찾은 부분: ', 'Not found in the file: ') + j.missing.join(', '), 'warning');
+        _applyPlan(window.designInputPlanFromValues(j.values || {}), file.name);
+    };
+
+    // ── 📂 불러오기 — 개발의뢰서(.html) · 기존 발의서(.xlsx) · 기존 기준서(.docx) ─────────────────
     var _importFile = async function (file) {
-        if (!/\.html?$/i.test(file.name || '')) {
-            _toast('⚠️ ' + _t('그룹웨어에서 저장한 개발의뢰서(.html)를 넣어 주세요 — 이 문서는 그것만 읽습니다.', 'Import the dev request (.html) saved from the groupware.'), 'error');
+        var nm = file.name || '';
+        if (/\.xlsx?$|\.xlsm$/i.test(nm)) return _importProposalXlsx(file);
+        if (/\.docx$/i.test(nm)) return _importDesignDocx(file);
+        if (!/\.html?$/i.test(nm)) {
+            _toast('⚠️ ' + _t('넣을 수 있는 파일: 개발의뢰서(.html) · 개발발의서(.xlsx) · 설계입력기준서(.docx)', 'Import .html request · .xlsx proposal · .docx design input'), 'error');
             return;
         }
         _applyDevRequest(await file.text(), file.name, _t('그룹웨어 개발의뢰서를 저장한 파일인지 확인해 주세요.', 'Check the file.'));
@@ -846,7 +1064,7 @@
     window.DEV_REQ_GW_FORMS = window.DEV_REQ_GW_FORMS || ['개발 의뢰서'];
     var _fileLink = function () {
         return '📄 <a href="#" onclick="window._docGwClose(); window._docImportFilePick(); return false;">'
-             + _t('그룹웨어에서 저장한 파일(.html)로 불러오기', 'Import a saved .html file instead') + '</a>';
+             + _t('파일로 불러오기 — 저장한 의뢰서(.html) · 기존 개발발의서(.xlsx) · 기존 설계입력기준서(.docx)', 'Import a file — .html request · .xlsx proposal · .docx design input') + '</a>';
     };
     window.devRequestGwChoose = async function (d) {
         _toast('📥 ' + _t('그룹웨어에서 의뢰서를 읽는 중… ', 'Reading the request… ') + (d.docNum || ''), 'info');

@@ -114,8 +114,12 @@
         if (keep.xw) XLSX.writeFile = function (wb, nm) { wrote.push(nm); };
         keep.gwLogin = window._gwEnsureLogin;
         var gwMode = 'ok', gwCalls = [], gwLogin = { ok: true };
+        var parseFetch = { ok: false, error: '' }, parseStatus = 200;
         window.fetch = async function (url, init) {
             var u = String(url);
+            if (/\/doc\/docx-fill-parse$/.test(u)) {
+                return { ok: parseStatus === 200, status: parseStatus, json: async function () { return parseFetch; } };
+            }
             if (/\/gw\//.test(u)) {
                 gwCalls.push(u.replace(/^https?:\/\/[^/]+/, ''));
                 var js = function (o, st) { return { ok: (st || 200) === 200, status: st || 200, json: async function () { return o; } }; };
@@ -338,7 +342,7 @@
             ok('고르기 창이 열린다', !!gov && gov.style.display !== 'none');
             var gp = window._docGwPending || {};
             eq('개발 의뢰서 양식만 남긴다(다른 양식 1건은 빠짐)', (gp.docs || []).length, 1);
-            ok('창에 저장 파일로 가는 길', /저장한 파일\(\.html\)/.test((document.getElementById('docgw-body') || {}).innerHTML || ''));
+            ok('창에 파일로 불러오는 길', /파일로 불러오기/.test((document.getElementById('docgw-body') || {}).innerHTML || ''));
             window._docGwChoose(0); await sleep(120);
             var RR = window.tabData.devRequest || {};
             eq('그룹웨어 문서를 같은 파서로 — 문서번호', RR.docNo, 'T3T-0000-001');
@@ -359,6 +363,79 @@
             try { await window._docImportPick(); } finally { window._docImportFilePick = keepFp; }
             eq('로그인 실패면 파일 고르기로 넘어간다', filePicked, 1);
             if (window._docGwClose) window._docGwClose();
+
+            // ── G. 📂 기존 개발발의서(.xlsx)·설계입력기준서(.docx) 불러오기 — 왕복 ──
+            //   원본저장이 보낼 칸 그대로 엑셀을 만들어(날짜는 날짜 서식 숫자로) 진짜 입구 `_docImportFile` 로 넣고,
+            //   문서를 비운 뒤 다시 원본저장 칸을 뽑아 처음과 같은지 본다. 기준서는 백엔드 응답(양식 칸 값)만 가짜.
+            LOG.push('', '── G. 기존 발의서·기준서 불러오기(왕복) ──');
+            window._docPick('dev-proposal'); await sleep(60);
+            window._docSetField('dev-proposal', '과제등급', 'B');
+            window._docSetField('dev-proposal', 'cost|27|G', '90');
+            window._docSetField('dev-proposal', 'inv|L12', '20');
+            window._docSetField('dev-proposal', '개발인건비 (원)', '1234567');
+            await sleep(30);
+            var before = window._devProposalCells();
+            var serial = function (s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); return m ? (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000 : null; };
+            var wbX = XLSX.utils.book_new();
+            ['1. 발의서', '2. Revision', '3. 추정재료비목표', '4, 제품개발투자비용', '첨부1. 인건비 산출양식'].forEach(function (sn) {
+                var ws = { '!ref': 'A1:Z60' };
+                before.filter(function (c) { return c.s === sn; }).forEach(function (c) {
+                    var d = serial(c.v);
+                    ws[c.r] = d != null ? { t: 'n', v: d, z: 'yyyy-mm-dd' } : (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(c.v) ? { t: 'n', v: +c.v } : { t: 's', v: c.v });   // '00' 같은 글은 글로(원본도 글)
+                });
+                XLSX.utils.book_append_sheet(wbX, ws, sn);
+            });
+            var bytes = XLSX.write(wbX, { type: 'array', bookType: 'xlsx' });
+            var keepDocs = window.tabData.documents;
+            window.tabData.documents = {};
+            window._docRender(); await sleep(60);
+            ok('비운 뒤엔 사람 값이 없다(과제등급)', !(window._docFormValues('dev-proposal').f['과제등급']));
+            var tg1 = toasts.length;
+            await window._docImportFile(new File([bytes], '개발발의서_시험.xlsx')); await sleep(80);
+            ok('불러오기 알림', toasts.slice(tg1).some(function (t) { return /개발발의서 — 칸 \d+개/.test(t); }), toasts.slice(tg1).join(' | '));
+            var after = window._devProposalCells();
+            var sig = function (L) { return L.map(function (c) { return c.s + '!' + c.r + '=' + c.v; }).sort(); };
+            var miss = sig(before).filter(function (x) { return sig(after).indexOf(x) < 0; });
+            var extra = sig(after).filter(function (x) { return sig(before).indexOf(x) < 0; });
+            ok('왕복 — 원본저장 칸이 처음과 같다(' + before.length + '칸)', !miss.length && !extra.length, miss.slice(0, 5).join(' / ') + ' · 더 생김: ' + extra.slice(0, 5).join(' / '));
+            eq('날짜 칸이 날짜로 돌아온다(등록일자)', window._docFormValues('dev-proposal').f['등록일자'], (before.filter(function (c) { return c.r === 'H8'; })[0] || {}).v);
+            var nPeople = window._docFormValues('dev-proposal').t.dp_people.length;
+            await window._docImportFile(new File([bytes], '개발발의서_시험.xlsx')); await sleep(80);
+            eq('두 번 불러와도 줄이 늘지 않는다', window._docFormValues('dev-proposal').t.dp_people.length, nPeople);
+            // 사람 줄 — 파일에만 있는 사람은 소속이 같아도 따로 줄(소속으로 합치지 않는다)
+            var wbP = XLSX.read(bytes, { type: 'array', cellNF: true });
+            var s5 = wbP.Sheets['첨부1. 인건비 산출양식'];
+            s5.C20 = { t: 's', v: '외부1' }; s5.B20 = { t: 's', v: '개발3팀' }; s5.F20 = { t: 'n', v: 0.1 };
+            s5.C21 = { t: 's', v: '외부2' }; s5.F21 = { t: 'n', v: 0.2 };
+            var bytesP = XLSX.write(wbP, { type: 'array', bookType: 'xlsx' });
+            await window._docImportFile(new File([bytesP], '개발발의서_시험2.xlsx')); await sleep(80);
+            var pr = window._docFormValues('dev-proposal').t.dp_people.filter(function (r) { return /^외부/.test(r.cells[1]); });
+            eq('파일에만 있는 두 사람 = 사람 줄 둘', pr.length, 2);
+            eq('합친 소속 칸은 이어받는다', pr[1] && pr[1].cells[0], '개발3팀');
+            eq('참여율 0.2 → 20', pr[1] && pr[1].cells[4], '20');
+            // 기준서 — 원본저장 값 그대로가 백엔드 읽기 결과라고 보고 왕복
+            window._docPick('design-input'); await sleep(60);
+            window._docSetField('design-input', 'bm|note', 'LCM Spec');
+            await sleep(30);
+            var dBefore = window._designInputPayload().values;
+            var parsed = JSON.parse(JSON.stringify(dBefore));
+            parsed['tim.r30.c0'] = '[TESTGROUP]';    // 지원 해상도에 없는 줄(묶음 제목) → 사람 줄
+            for (var pc = 1; pc <= 10; pc++) parsed['tim.r30.c' + pc] = '';
+            parseFetch = { ok: true, values: parsed, missing: [] };
+            window.tabData.documents = {};
+            window._docRender(); await sleep(60);
+            var tg2 = toasts.length;
+            await window._docImportFile(new File(['PK'], '설계입력기준서_시험.docx')); await sleep(80);
+            ok('기준서 불러오기 알림', toasts.slice(tg2).some(function (t) { return /설계입력기준서 — 칸 \d+개/.test(t); }), toasts.slice(tg2).join(' | '));
+            var dAfter = window._designInputPayload().values;
+            var dMiss = Object.keys(dBefore).filter(function (k) { return String(dBefore[k] || '') !== String(dAfter[k] || ''); });
+            ok('왕복 — 기준서 원본저장 값이 처음과 같다(' + Object.keys(dBefore).length + '칸)', !dMiss.length, dMiss.slice(0, 5).map(function (k) { return k + ':' + dBefore[k] + '→' + dAfter[k]; }).join(' / '));
+            ok('지원 해상도에 없는 타이밍 줄은 사람 줄로', window._docFormValues('design-input').t.di_tim.some(function (r) { return /^r/.test(r.id) && r.cells[0] === '[TESTGROUP]'; }));
+            parseFetch = { ok: false, error: '' }; parseStatus = 404; var tg3 = toasts.length;
+            await window._docImportFile(new File(['PK'], '설계입력기준서_시험.docx'));
+            ok('백엔드 재시작 전(404)이면 안내', toasts.slice(tg3).some(function (t) { return /재시작/.test(t); }), toasts.slice(tg3).join(' | '));
+            parseStatus = 200;
+            window.tabData.documents = keepDocs;
             ok('그림이 없으면 images 비어 있음', !Object.keys(p.images || {}).length, JSON.stringify(p.images));
             ok('그림 자리 비움 안내 토스트', toasts.some(function (t) { return /그림 없는 자리 4곳/.test(t); }), toasts.slice(-2).join(' | '));
         } catch (e) {

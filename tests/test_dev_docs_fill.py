@@ -125,6 +125,34 @@ T4 = docx.Document(io.BytesIO(r4.data)).tables
 ok('타이밍 24줄 = 머리글 + 24줄', len(T4[14].rows) == 25, len(T4[14].rows))
 ok('타이밍 24번째 줄 값', T4[14].rows[24].cells[0].text == '"880x480"' and T4[14].rows[24].cells[10].text == '60',
    [c.text for c in T4[14].rows[24].cells])
+# ── 3. 📂 기존 기준서 읽기(/doc/docx-fill-parse) — 채운 문서를 다시 읽으면 같은 값 ──────────
+print('── 설계입력기준서 읽기 (/doc/docx-fill-parse) ──')
+def parse(blob):
+    rr = C.post('/doc/docx-fill-parse', data={'template': 'design-input', 'file': (io.BytesIO(blob), 'x.docx')},
+                content_type='multipart/form-data')
+    return rr.status_code, rr.get_json() or {}
+st, pj = parse(r.data)
+pv = pj.get('values') or {}
+ok('200 · 못 찾은 표 없음', st == 200 and not pj.get('missing'), (st, pj.get('missing'), pj.get('error')))
+diff = [k for k, want in vals.items() if (pv.get(k) or '') != want]
+ok('채운 값을 그대로 읽는다(%d칸)' % len(vals), not diff, [(k, vals[k], pv.get(k)) for k in diff[:5]])
+ok('타이밍은 남긴 줄만(2줄)', 'tim.r2.c0' in pv and 'tim.r3.c0' not in pv, sorted(k for k in pv if k.endswith('.c0') and k.startswith('tim'))[:4])
+ok('글머리는 채운 3줄만', [pv.get('elec.l%d' % i) for i in (1, 2, 3, 4)][:3] == ['ADB : TESTBD-4CH', 'Input Signal : DP', 'Panel : TESTPANEL-01'] and 'elec.l4' not in pv,
+   [pv.get('elec.l%d' % i) for i in (1, 2, 3, 4)])
+st4, pj4 = parse(r4.data)
+ok('24줄 타이밍 끝 줄까지', (pj4.get('values') or {}).get('tim.r24.c0') == '"880x480"', (pj4.get('values') or {}).get('tim.r24.c0'))
+ok('docx 가 아니면 400', C.post('/doc/docx-fill-parse', data={'template': 'design-input', 'file': (io.BytesIO(b'xx'), 'a.docx')},
+                                content_type='multipart/form-data').status_code == 400)
+ok('엑셀 양식으로 부르면 400', C.post('/doc/docx-fill-parse', data={'template': 'dev-proposal', 'file': (io.BytesIO(r.data), 'a.docx')},
+                                  content_type='multipart/form-data').status_code == 400)
+# 실제 기준서는 저장소에 없다 — 인자로 주면 읽어 본다: python -I tests/test_dev_docs_fill.py [outdir] [실제기준서.docx …]
+for real in sys.argv[2:]:
+    st5, pj5 = parse(open(real, 'rb').read())
+    v5 = pj5.get('values') or {}
+    ok('실제 문서 %s — 표 다 찾음·표지·타이밍' % os.path.basename(real)[:24],
+       st5 == 200 and not pj5.get('missing') and v5.get('code') and v5.get('tim.r1.c0') and v5.get('elec.l1'),
+       (st5, pj5.get('missing'), v5.get('code'), len(v5)))
+
 r3 = C.post('/doc/docx-fill', json={'template': 'dev-proposal', 'values': {}})
 ok('엑셀 양식을 docx 로 부르면 400', r3.status_code == 400, r3.status_code)
 if OUT:
