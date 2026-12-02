@@ -371,7 +371,7 @@
             var st = stOf(b), c = ST_COL[st] || ST_COL['진행'], on = !_board && b.id === _sel, m = bundleMeta(b);
             var days = b.statusAt && (st === '막힘' || st === '대기') ? Math.max(0, daysBetween(ymdOf(Date.parse(b.statusAt)), todayYmd())) : 0;
             return '<div data-wb-tile="' + esc(b.id) + '" onclick="window._wbSelect(\'' + esc(b.id) + '\')" title="' + esc((b.title || '') + (b.ask ? '\n' + b.ask : '')) + '" style="' + tile +
-                    ' border-left:4px solid ' + c[1] + '; background:' + (on ? 'var(--ui-head-tint, #f3f0ff)' : '#fff') + ';' + (on ? ' border-color:var(--ui-accent, #b197fc); box-shadow:0 0 0 2px var(--ui-accent, #b197fc);' : '') + '">' +
+                    ' border-left:4px solid ' + c[1] + '; background:' + (on ? 'var(--modal-hdr-bg, #e0f5f7)' : '#fff') + ';' + '">' +
                 '<div style="display:flex; gap:4px; align-items:center;"><b style="flex:1; min-width:0; font-size:12px; color:var(--ui-accent, #2c5f8a); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
                     '<span style="font-size:10px; font-weight:bold; color:' + c[1] + '; background:' + c[0] + '; border-radius:7px; padding:0 5px; white-space:nowrap;">' + esc(stName(st)) + (days >= 1 ? ' ' + esc(T(days + '일', days + 'd')) : '') + '</span></div>' +
                 '<div style="font-size:11px; color:' + (b.ask ? '#555' : '#bbb') + '; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.ask || T('쟁점·요청 없음', 'no issue noted')) + '</div>' +

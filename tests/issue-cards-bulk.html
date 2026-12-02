@@ -72,7 +72,8 @@ f.onload = async function () {
     chk(!!strip().querySelector('[data-wb-tile="bA"]') && /새 카드/.test(strip().lastElementChild.textContent), '맨 끝에 ＋ 새 카드');
     chk(W.localStorage.getItem('gantt_wb_pickview_v1') === 'cards', '고른 보기 방식이 기억된다(이 PC)');
     strip().querySelector('[data-wb-tile="bB"]').click(); await sleep(400);
-    chk(/box-shadow/.test(strip().querySelector('[data-wb-tile="bB"]').getAttribute('style') || '') && !/box-shadow/.test(strip().querySelector('[data-wb-tile="bA"]').getAttribute('style') || ''), '카드를 누르면 그 카드가 선택되고(테두리 강조) 아래 내용이 바뀐다');
+    var stB = strip().querySelector('[data-wb-tile="bB"]').getAttribute('style') || '', stA = strip().querySelector('[data-wb-tile="bA"]').getAttribute('style') || '';
+    chk(/background:var\(--modal-hdr-bg/.test(stB) && !/background:var\(--modal-hdr-bg/.test(stA) && !/box-shadow/.test(stB), '카드를 누르면 그 카드가 선택되고(배경 채움 — 테두리는 굵게 안 함) 아래 내용이 바뀐다');
     chk(/금형 일정/.test((D.getElementById('wb-title-in') || {}).value || ''), '선택한 카드의 이름 칸 = 금형 일정');
     strip().querySelector('div[onclick*="_wbNew"]').click(); await sleep(400);
     chk(doc().bundles.length === 2 && strip().querySelectorAll('[data-wb-tile]').length === 3, '＋ 새 카드 타일 → 새 카드가 목록에 생겼다(' + strip().querySelectorAll('[data-wb-tile]').length + '개)');
