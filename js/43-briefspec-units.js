@@ -365,7 +365,7 @@
         'Touch or Glass',
         { g: 'Touch Spec', items: ['Touch Controller', 'Touch Sensor', 'Glass Surface Hardness', 'Transmittance', 'Haze',
             'Touch Interface', 'Multi touch', 'Scan speed', 'Touch Response time', 'Linearity', 'Accuracy',
-            'Accuracy at edge', 'Touch Voltage'] },
+            'Accuracy at edge', 'Touch Voltage', 'Touch F/W Version'] },   // Touch F/W = 2026-12-02 사용자 요청 "[TOUCH] 그룹 하단"
         { g: 'Panel', headSub: true, items: ['Panel', 'Number of Pixel', 'Display Area', 'Display Colors', 'Pixel Arrangement',
             'Pixel Pitch', 'Display Mode', 'Response Time'] },
         'Color coordinate(x/y)',
@@ -379,7 +379,6 @@
         'Video input',
         { g: 'OSD Default', items: ['OSD Brightness', 'OSD Contrast', 'OSD Color Temp', 'OSD R/G/B Setting'] },
         'F/W Version',
-        'Touch F/W Version',   // 2026-12-02 사용자 요청 — 터치 컨트롤러 펌웨어(모델명세서 6. TOUCH F/W · PRODUCT SPEC 부품표 Touch Controller 가 읽는다)
         'EDID Check Sum',
         { g: 'Back Light', items: ['LED String Current', 'LED String Voltage', 'LED Life Time', 'Converter'] },
         'LED Lighting',
