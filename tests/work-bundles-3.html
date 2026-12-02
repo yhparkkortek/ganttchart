@@ -74,6 +74,7 @@ f.onload = async function () {
     var bBtn = [].slice.call(D.querySelectorAll('#wb-list button')).filter(function (b) { return /_wbBoard\(\)/.test(b.getAttribute('onclick') || ''); })[0];
     chk(!!bBtn, '목록 위에 🗺 마일스톤 보기 단추');
     bBtn.click(); await sleep(800);
+    W._wbBoardBy('stage'); await sleep(400);   // 보드는 상태별이 기본 — 마일스톤별은 눌러서
     var cols = [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); });
     chk(cols.join(',') === 'ES,Proto,PP,MP', '칸은 마일스톤 순서(데이터 WORK_BUNDLE_POLICY.stages) — ' + cols.join(','));
     var colOf = function (id) { var c = D.querySelector('#wb-board [data-wb-card="' + id + '"]'); return c ? c.closest('[data-wb-col]').getAttribute('data-wb-col') : ''; };
@@ -81,13 +82,13 @@ f.onload = async function () {
     var esCol = D.querySelector('#wb-board [data-wb-col="ES"]');
     chk(colOf('bB') === 'ES' && /추정 1/.test(esCol.textContent), '마일스톤을 안 고른 묶음은 업무 단계의 대부분(ES)으로 놓고 "추정" 이라 적는다');
     var cA = D.querySelector('[data-wb-card="bA"]');
-    chk(/지남/.test(cA.textContent) && /f5a3a3/.test(cA.getAttribute('style')), '기한 지난 진행 묶음은 "N일 지남" + 붉은 테두리 — ' + (cA.textContent.match(/⏱?\s*(\d+일 지남)/) || ['', ''])[1]);
+    chk(/지남/.test(cA.textContent), '기한 지난 진행 묶음은 "N일 지남" — ' + (cA.textContent.match(/⏱?\s*(\d+일 지남)/) || ['', ''])[1]);
     chk(/막힌 일 1건/.test(cA.textContent) && /To do: T1 수정 확인/.test(cA.textContent), '카드에 막힌 일 수 · 가장 최근 To do');
     await sleep(600);
     chk(/GABJO-12/.test(D.querySelector('[data-wb-card="bA"]').textContent) && /진행 중/.test(D.querySelector('[data-wb-card="bA"]').textContent), '카드에 연결한 JIRA 번호와 상태');
     chk(/기한 지남 1/.test(D.getElementById('wb-detail').textContent), '보드 머리에 기한 지난 묶음 수');
     var cC = D.querySelector('[data-wb-card="bC"]');
-    chk(/opacity:\s*\.6|opacity: 0.6/.test(cC.getAttribute('style')) && /PX 외 1/.test(cC.textContent), '완료 묶음은 흐리게 · 여러 프로젝트면 "외 N"');
+    chk(/opacity:\s*\.75/.test(cC.getAttribute('style')) && /PX 외 1/.test(cC.textContent), '완료 묶음은 흐리게 · 여러 프로젝트면 "외 N"');
     // ② 프로젝트로 거르기
     W._wbBoardProj('QX'); await sleep(300);
     var ids = [].slice.call(D.querySelectorAll('#wb-board [data-wb-card]')).map(function (c) { return c.getAttribute('data-wb-card'); });
@@ -98,7 +99,7 @@ f.onload = async function () {
     W._wbBoardProj(''); await sleep(300);
     r = await W._wbExcel('all'); await sleep(200);
     var wb = written[written.length - 1].wb;
-    chk(wb.SheetNames.join(',') === '묶음 요약,전개 요약,업무,흐름', '시트 넷 — 묶음 요약 · 전개 요약 · 업무 · 흐름');
+    chk(wb.SheetNames.join(',') === '카드 요약,전개 요약,업무,흐름', '시트 넷 — 묶음 요약 · 전개 요약 · 업무 · 흐름');
     var fA = r.flow.slice(1).filter(function (x) { return x[0] === '금형 수정'; });
     chk(fA.map(function (x) { return x[1] + '/' + x[2].split(' ')[0] + '/' + x[4]; }).join('|') === '2026-11-03/메일/금형 PO 공유|2026-11-04/일일보고/금형 PO 공유|2026-11-10/메일/샘플 금형 품질',
         '흐름 시트 — 묶음마다 날짜순으로 메일 업무 → 그 업무에 쓴 일일보고 → 다음 메일 — ' + fA.map(function (x) { return x[1] + '/' + x[4]; }).join('|'));
@@ -111,9 +112,9 @@ f.onload = async function () {
     var titles = r.summary.slice(1).map(function (x) { return x[1]; });
     chk(titles.join(',') === '인증,금형 수정,회로 원가', '요약은 마일스톤 순서(ES·Proto·PP) — ' + titles.join(','));
     var rowA = r.summary[2];
-    chk(/\(지남\)/.test(rowA[3]) && rowA[8] === 'T1 수정 확인' && rowA[9] === 'GABJO-12 (진행 중)' && rowA[4] === 2 && r.summary[1][0] === 'ES (추정)', '요약 줄: 기한(지남)·업무 수·마지막 To do·JIRA(상태)·추정 마일스톤');
-    var ws1 = wb.Sheets['묶음 요약'];
-    chk(!!ws1.A1.s && !!ws1.A1.s.fill && ws1.D3.s.font.color && ws1.D3.s.font.color.rgb === 'E03131' && ws1['!freeze'], '머리글 띠·기한 지난 칸 붉은 글자·첫 줄 고정');
+    chk(/\(지남\)/.test(rowA[4]) && rowA[9] === 'T1 수정 확인' && rowA[10] === 'GABJO-12 (진행 중)' && rowA[5] === 2 && r.summary[1][0] === 'ES (추정)', '요약 줄: 기한(지남)·업무 수·마지막 To do·JIRA(상태)·추정 마일스톤');
+    var ws1 = wb.Sheets['카드 요약'];
+    chk(!!ws1.A1.s && !!ws1.A1.s.fill && ws1.E3.s.font.color && ws1.E3.s.font.color.rgb === 'E03131' && ws1['!freeze'], '머리글 띠·기한 지난 칸 붉은 글자·첫 줄 고정');
     var tRows = r.tasks.slice(1);
     chk(tRows.length === 5 && tRows.filter(function (x) { return x[0] === '금형 수정'; }).map(function (x) { return x[6]; }).join(',') === '금형 PO 공유,샘플 금형 품질', '업무 시트 — 묶음마다 날짜순(업무 5줄)');
     chk(tRows.filter(function (x) { return x[6] === '샘플 금형 품질'; })[0][10] === '치수 불량 0.3mm' && tRows.filter(function (x) { return x[6] === '원가 회신'; })[0][12] === '직접', '업무 줄에 막힌 일·근거(직접/조건…)');

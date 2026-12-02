@@ -1,11 +1,11 @@
-// 📦 업무 묶음 (Work Bundles) — 1단계 (2026-12-01 사용자 요청)
+// 🎯 이슈 카드 (Work Bundles) — 1단계 (2026-12-01 사용자 요청)
 //
 // "일일보고가 그날 한 일 정리에 그치지 않고, 프로젝트 안에서 특정 업무를 계획해 어떻게 진행하는지 이어 보고 싶다.
 //  AI 키워드로 자동 묶기는 엉뚱한 게 겹친다 — 사람이 쉽게 묶되, 일일이 손으로 체크하지는 않게."
 //
 // ■ 묶는 법 (AI 0회)
 //   ① 조건 — 프로젝트 · 단계(ES·Proto·PP·MP) · 기간 · 구분 · 종류(메일 분석 머리말) · 찾을 말 · 자재 코드. 맞는 업무가 **저절로** 들어온다.
-//   ② 이어진 업무 — 한 업무에서 같은 메일 스레드(🧵) · 같은 자재 코드(📦) · 같은 JIRA 번호(🎫)인 업무를 근거와 함께 펼쳐 한 번에 넣는다.
+//   ② 이어진 업무 — 한 업무에서 같은 메일 스레드(🧵) · 같은 자재 코드(🎯) · 같은 JIRA 번호(🎫)인 업무를 근거와 함께 펼쳐 한 번에 넣는다.
 //      정확히 같은 것만 쓴다(업무명 낱말 유사도는 안 쓴다). 한 번만 건너간다(눈덩이 방지).
 //   ③ 사람은 예외만 ✕ — 뺀 업무는 기억해 다시 안 들어온다.
 // ■ 저장 — 사람마다 파일 하나 `App_Config/WorkBundles/<계정id>.json`(일일보고와 같은 규칙: 쓰는 사람은 늘 한 명). 간트·프로젝트 파일엔 안 쓴다.
@@ -37,10 +37,12 @@
         flowMonths: 3,                  // 흐름 보기에서 내 일일보고를 읽을 달 수(최근)
         tableMinW: 700,                 // 업무 표 9칸이 다 들어가는 폭(px) — 표 자리가 이보다 좁으면 칸을 합친 좁은 표(5칸)로 그린다(옆 스크롤 없음)
         // 📈 전개 요약 — 주마다 대표 줄 수 · 줄 길이 · '지금' 이 보는 날 수(마지막 움직임 기준) · 오래 조용하면 주황 · AI 에 넘길 사건 상한
+        // 🎯 이슈 카드 — 이 일수보다 오래 움직임이 없으면 '정체' 로 알린다
+        card: { staleDays: 7 },
         story: { perWeek: 3, lineMax: 90, nowDays: 14, nowMax: 3, staleDays: 14, aiMaxEvents: 80, aiLineMax: 220, quietDays: 7 }   // quietDays: 흐름 보기에서 이보다 길게 비면 'N일 조용함' 한 줄
     };
     var P = window.WORK_BUNDLE_POLICY;
-    // 📐 다른 표(일일보고·리뷰) 업무 칸의 묶음 표시 — 칸 오른쪽 끝, 글자 칩. `묶음 ▾` 은 줄에 마우스를 올렸을 때만(평소엔 표가 조용하게)
+    // 📐 다른 표(일일보고·리뷰) 업무 칸의 카드 표시 — 칸 오른쪽 끝, 글자 칩. `카드 ▾` 은 줄에 마우스를 올렸을 때만(평소엔 표가 조용하게)
     (function () {
         if (document.getElementById('wb-cell-style')) return;
         var st = document.createElement('style'); st.id = 'wb-cell-style';
@@ -48,19 +50,30 @@
             '.wb-cell{float:right;display:inline-flex;align-items:center;margin-left:6px;max-width:100%;}' +
             '.wb-tag{display:inline-block;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;font-size:10.5px;line-height:16px;padding:0 7px;border-radius:8px;background:#f3f0ff;color:#5f3dc4;border:1px solid #d0bfff;cursor:pointer;font-weight:normal;}' +
             '.wb-tag-more{font-size:10.5px;color:#7048e8;margin-left:2px;}' +
-            // 든 줄: 이름표 뒤에 붙은 작은 ▾(넣기·빼기) — 늘 보인다. 안 든 줄: '묶음 ▾' 점선 칩 — 줄에 마우스를 올렸을 때만
+            // 든 줄: 이름표 뒤에 붙은 작은 ▾(넣기·빼기) — 늘 보인다. 안 든 줄: '카드 ▾' 점선 칩 — 줄에 마우스를 올렸을 때만
             '.wb-cell .wb-tag.wb-joined{border-radius:8px 0 0 8px;}' +
             '.wb-pick-btn.wb-has{opacity:1;border:1px solid #d0bfff;border-left:0;border-radius:0 8px 8px 0;background:#f3f0ff;padding:0 4px;}' +
             '.wb-pick-btn{display:inline-block;font-size:10.5px;line-height:16px;padding:0 6px;border-radius:8px;border:1px dashed #b197fc;color:#7048e8;background:#fff;cursor:pointer;white-space:nowrap;font-weight:normal;opacity:0;transition:opacity .12s;}' +
             'tr:hover .wb-pick-btn,.wb-pick-btn:focus-visible{opacity:1;}' +
             '.wb-ops-btn.on{background:#f3f0ff !important;border-color:#d0bfff !important;color:#5f3dc4 !important;}' +
             '@media print{.wb-cell,.wb-ops-btn{display:none !important;}}' +
-            // 안 든 줄의 '묶음 ▾' 은 자리를 차지하지 않는다(안 보이는 단추가 📧 를 다음 줄로 밀었다) — 칸 오른쪽 위에 겹쳐 뜬다
+            // 안 든 줄의 '카드 ▾' 은 자리를 차지하지 않는다(안 보이는 단추가 📧 를 다음 줄로 밀었다) — 칸 오른쪽 위에 겹쳐 뜬다
             '.wb-cell.wb-empty{width:0;height:0;margin:0;position:relative;overflow:visible;}' +
             '.wb-cell.wb-empty .wb-pick-btn{position:absolute;right:0;top:0;z-index:1;}';
         (document.head || document.documentElement).appendChild(st);
     })();
-    var STATUSES = ['진행', '대기', '완료'];
+    // 🎯 [2026-12-02 사용자 요청 "이름부터 다시 — 중요 이슈·관리 업무를 카드로 만들어 팀장과 같이 지켜보고, 막히면 풀고, 결정 요청을 관리"]
+    //    상태가 진행·대기·완료뿐이라 '막힘'과 '결정 요청'을 못 말했다. 저장값은 옛 카드와 그대로 맞게 두고(진행·대기·완료) '막힘' 만 더한다 —
+    //    화면 이름은 앱의 상태 칩(한 일·할 일·막힌 일·결정·요청)과 같은 말: 진행 중 / 막힘 / 결정·요청(저장값 '대기') / 해결(저장값 '완료').
+    var STATUSES = ['막힘', '대기', '진행', '완료'];   // 급한 순(보드 칸 순서)
+    var ST_NAME = { '진행': ['진행 중', 'In progress'], '막힘': ['막힘', 'Blocked'], '대기': ['결정·요청', 'Decision needed'], '완료': ['해결', 'Resolved'] };
+    var ST_COL = { '진행': ['#e7f1ff', '#1c64b7'], '막힘': ['#ffe3e3', '#c92a2a'], '대기': ['#fff4e0', '#8b5a00'], '완료': ['#e6f4ea', '#1f7a3d'] };
+    function stOf(b) { return STATUSES.indexOf(b && b.status) >= 0 ? b.status : '진행'; }
+    function stName(v) { var n = ST_NAME[v]; return n ? T(n[0], n[1]) : String(v || ''); }
+    function stChipHtml(v) {
+        var c = ST_COL[v] || ST_COL['진행'];
+        return '<span style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' background:' + c[0] + '; color:' + c[1] + '; flex:0 0 auto; white-space:nowrap;">' + esc(stName(v)) + '</span>';
+    }
 
     // ── 업무 모으기 ────────────────────────────────────────────────────────────
     function nameOfRow(row) {
@@ -141,10 +154,10 @@
             if (Object.keys(by[s]).length >= P.genericSubjectMinProjects || s.length < P.genericSubjectMinLen) _gen[s] = 1;
         });
     }
-    var _scope = 'mine';   // 'team' — 팀원 묶음을 볼 땐 팀 프로젝트까지 모은다(그 사람 프로젝트가 내 것이 아닐 수 있다)
+    var _scope = 'mine';   // 'team' — 팀원 카드를 볼 땐 팀 프로젝트까지 모은다(그 사람 프로젝트가 내 것이 아닐 수 있다)
     var _again = false;
     async function collectTasks(force) {
-        if (_scan.busy) { if (force) _again = true; return; }   // 모으는 중에 다시 요청(예: 팀원 묶음으로 바꿈) — 끝나면 한 번 더
+        if (_scan.busy) { if (force) _again = true; return; }   // 모으는 중에 다시 요청(예: 팀원 카드로 바꿈) — 끝나면 한 번 더
         if (!force && _tasks && Date.now() - _tasksAt < P.rescanMs) return;
         var scope = _scope;
         _scan = { busy: true, done: 0, total: 0, errs: [] };
@@ -168,7 +181,7 @@
         if (_again) { _again = false; collectTasks(true); }
     }
 
-    // ── 묶음 판정 ──────────────────────────────────────────────────────────────
+    // ── 카드 판정 ──────────────────────────────────────────────────────────────
     function refOf(t, why) { var r = { p: t.p, u: t.u || '', n: t.n }; if (why) r.why = why; return r; }
     function sameRef(r, t) { return r.p === t.p && ((r.u && t.u) ? r.u === t.u : r.n === t.n); }
     function ruleEmpty(r) {
@@ -209,7 +222,7 @@
         });
         return out.sort(function (a, b) { return (a.t.date || 0) - (b.t.date || 0); });
     }
-    /** 묶음의 업무 = 조건에 맞는 것 ∪ 넣은 것 − 뺀 것. [{t, why:[…]}] */
+    /** 카드의 업무 = 조건에 맞는 것 ∪ 넣은 것 − 뺀 것. [{t, why:[…]}] */
     function membersOf(b) {
         var map = {}, list = [];
         var add = function (t, why) {
@@ -235,12 +248,12 @@
         _loadErr = '';
         var k = myKey();
         if (!k && window.dailyEnsureIdentity) { try { await window.dailyEnsureIdentity(); } catch (e) { /* 아래에서 말한다 */ } k = myKey(); }
-        if (!k) { _loadErr = T('NAS 계정으로 로그인해야 내 묶음을 저장할 수 있습니다.', 'Log in with your NAS account to save bundles.'); _doc = null; return; }
+        if (!k) { _loadErr = T('NAS 계정으로 로그인해야 내 카드를 저장할 수 있습니다.', 'Log in with your NAS account to save cards.'); _doc = null; return; }
         try {
             var d = await window.nasAppFile.get(relOf(k), { json: true });
             _doc = (d && Array.isArray(d.bundles)) ? d : { v: 1, key: k, bundles: [] };
             _doc.key = k; _idx = null; _gl = null;
-        } catch (e) { _loadErr = T('내 묶음을 읽지 못했습니다: ', 'Could not read bundles: ') + e.message; _doc = null; }
+        } catch (e) { _loadErr = T('내 카드를 읽지 못했습니다: ', 'Could not read cards: ') + e.message; _doc = null; }
     }
     function saveSoon() {
         if (!_doc) return;
@@ -258,7 +271,7 @@
             _saveState = 'saved';
         } catch (e) {
             _saveState = 'err';
-            toast('⚠️ ' + T('업무 묶음을 저장하지 못했습니다: ', 'Could not save bundles: ') + e.message, 'error', 8000);
+            toast('⚠️ ' + T('이슈 카드를 저장하지 못했습니다: ', 'Could not save cards: ') + e.message, 'error', 8000);
         }
         paintSave();
     }
@@ -266,7 +279,7 @@
 
     // ── 화면 ──────────────────────────────────────────────────────────────────
     var _sel = null, _view = 'list', _linkFor = null, _flowDaily = null;
-    var _who = '', _whoDoc = null, _whoErr = '', _people = null;   // 👀 팀원 묶음 보기(읽기 전용) — _who = 그 사람 계정, '' = 나
+    var _who = '', _whoDoc = null, _whoErr = '', _people = null;   // 👀 팀원 카드 보기(읽기 전용) — _who = 그 사람 계정, '' = 나
     function shownDoc() { return _who ? _whoDoc : _doc; }
     function cur() { var d = shownDoc(); return (d && d.bundles || []).filter(function (b) { return b.id === _sel; })[0] || null; }
     function newId() { return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -278,11 +291,11 @@
     function whyChip(w) {
         var m = { rule: ['🔎', T('조건', 'rule'), '#2c5f8a'], thread: ['🧵', T('같은 메일', 'thread'), '#7048e8'], manual: ['✋', T('직접', 'manual'), '#666'] };
         var k = w.split(':')[0];
-        var a = m[k] || (k === 'code' ? ['📦', w.slice(5), '#e8590c'] : k === 'jira' ? ['🎫', w.slice(5), '#1971c2'] : ['•', w, '#666']);
+        var a = m[k] || (k === 'code' ? ['🎯', w.slice(5), '#e8590c'] : k === 'jira' ? ['🎫', w.slice(5), '#1971c2'] : ['•', w, '#666']);
         return '<span style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' color:' + a[2] + '; border:1px solid currentColor; background:#fff; margin-right:2px;" title="' + esc(T('들어온 까닭', 'why')) + '">' + a[0] + ' ' + esc(a[1]) + '</span>';
     }
-    // 📧 [2026-12-02 사용자 요청 "업무 묶음에서 원문 메일 보기 기능이 있으면 좋겠음"] 메일에서 온 업무·일일보고 항목은 업무 이름 뒤 📧 로
-    //    기존 원문 창(`showMailRawModal`, js/14c — 열기 전에 연 자리를 기억해 [← 돌아가기] 가 묶음 창으로 돌아온다)을 그대로 연다.
+    // 📧 [2026-12-02 사용자 요청 "이슈 카드에서 원문 메일 보기 기능이 있으면 좋겠음"] 메일에서 온 업무·일일보고 항목은 업무 이름 뒤 📧 로
+    //    기존 원문 창(`showMailRawModal`, js/14c — 열기 전에 연 자리를 기억해 [← 돌아가기] 가 카드 창으로 돌아온다)을 그대로 연다.
     //    원문 객체는 그릴 때마다 번호표(_mrArr)로 맡긴다 — onclick 문자열에 객체/글을 싣지 않는다(따옴표·백슬래시 사고 방지).
     var _mrArr = [];
     function mailBtn(mr) {
@@ -293,9 +306,9 @@
     window._wbMailRaw = function (i) { var mr = _mrArr[i]; if (mr && window.showMailRawModal) window.showMailRawModal(mr); };
     function distinct(f) { var o = {}; (_tasks || []).forEach(function (t) { var v = f(t); if (v) o[v] = (o[v] || 0) + 1; }); return Object.keys(o).sort(); }
 
-    // 📐 [2026-12-01 6차 사용자 요청 "전반적으로 심플하게 · 묶음 카드가 많아지면? · 표시 중복 삭제"]
-    //    위쪽 줄 하나 = [▾ 묶음 N] [＋] [이름 칸] [마일스톤] [기한] [상태] [🗑] [🗺 마일스톤]
-    //    · 묶음 카드를 늘어놓지 않는다 — 많아지면 줄이 넘쳤다. 고르기는 ▾ 목록 하나(찾기·팀원 묶음 포함, js 쪽 `_wbListOpen`).
+    // 📐 [2026-12-01 6차 사용자 요청 "전반적으로 심플하게 · 카드 카드가 많아지면? · 표시 중복 삭제"]
+    //    위쪽 줄 하나 = [▾ 카드 N] [＋] [이름 칸] [마일스톤] [기한] [상태] [🗑] [🗺 마일스톤]
+    //    · 카드 카드를 늘어놓지 않는다 — 많아지면 줄이 넘쳤다. 고르기는 ▾ 목록 하나(찾기·팀원 카드 포함, js 쪽 `_wbListOpen`).
     //    · 이름은 이름 칸 하나 — 카드 제목과 이름 칸에 같은 글이 두 번 보였다. 마일스톤·상태·건수도 카드와 칸에 두 번 있었다.
     function bundleMeta(b) {
         var mem = _tasks ? membersOf(b) : null, seen = b.seen || [];
@@ -306,24 +319,24 @@
         var d = shownDoc(), bs = (d && d.bundles) || [], b = _board ? null : cur();
         var head;
         if (b && !_who) {
-            head = '<input id="wb-title-in" value="' + esc(b.title || '') + '" placeholder="' + esc(T('묶음 이름 — 예: 글래스 브라켓 금형 수정', 'Bundle name')) + '" onchange="window._wbField(\'title\', this.value)" style="' + inpSt() + ' flex:1 1 100px; min-width:100px; font-weight:bold; font-size:13px;">' +
-                '<select onchange="window._wbField(\'stage\', this.value)" title="' + esc(T('이 묶음의 마일스톤 — 🗺 마일스톤 보기에서 이 칸에 놓인다', 'Milestone of this bundle')) + '" style="' + selSt(b.stage) + '"><option value="">' + esc(T('마일스톤', 'Milestone')) + '</option>' + P.stages.map(function (s) { return '<option' + (b.stage === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
+            head = '<input id="wb-title-in" value="' + esc(b.title || '') + '" placeholder="' + esc(T('카드 이름 — 예: 글래스 브라켓 금형 수정', 'Card name')) + '" onchange="window._wbField(\'title\', this.value)" style="' + inpSt() + ' flex:1 1 80px; min-width:70px; font-weight:bold; font-size:13px;">' +
+                '<select onchange="window._wbField(\'stage\', this.value)" title="' + esc(T('이 카드의 마일스톤 — 🗺 보드의 마일스톤별 보기에서 이 칸에 놓인다', 'Milestone of this card')) + '" style="' + selSt(b.stage) + '"><option value="">' + esc(T('마일스톤', 'Milestone')) + '</option>' + P.stages.map(function (s) { return '<option' + (b.stage === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
                 '<input type="date" value="' + esc(b.due || '') + '" onchange="window._wbField(\'due\', this.value)" title="' + esc(T('기한', 'Due')) + '" style="' + inpSt() + ' width:112px; padding:0 4px;">' +
-                '<select onchange="window._wbField(\'status\', this.value)" title="' + esc(T('상태', 'Status')) + '" style="' + selSt(false) + '">' + STATUSES.map(function (s) { return '<option' + ((b.status || '진행') === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
-                '<button onclick="window._wbDelete()" title="' + esc(T('이 묶음 지우기(업무는 그대로)', 'Delete bundle')) + '" style="' + btnSt('danger') + '">🗑️</button>';
+                '<select onchange="window._wbField(\'status\', this.value)" title="' + esc(T('상태 — 막힘·결정·요청은 팀장 보기(보드)의 맨 앞에 올라간다', 'Status')) + '" style="' + selSt(false) + ' font-weight:bold; color:' + (ST_COL[stOf(b)] || ST_COL['진행'])[1] + ';">' + ['진행', '막힘', '대기', '완료'].map(function (v) { return '<option value="' + v + '"' + (stOf(b) === v ? ' selected' : '') + '>' + esc(stName(v)) + '</option>'; }).join('') + '</select>' +
+                '<button onclick="window._wbDelete()" title="' + esc(T('이 카드 지우기(업무는 그대로)', 'Delete card')) + '" style="' + btnSt('danger') + '">🗑️</button>';
         } else if (b) {
             head = '<b style="flex:1 1 160px; min-width:0; font-size:13px; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
-                '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc([b.stage, b.due ? '~' + b.due.slice(5) : '', b.status || '진행'].filter(Boolean).join(' · ')) + '</span>';
+                '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc([b.stage, b.due ? '~' + b.due.slice(5) : '', stName(stOf(b))].filter(Boolean).join(' · ')) + '</span>';
         } else head = '<span style="flex:1 1 auto;"></span>';
-        return '<button id="wb-list-btn" onclick="window._wbListOpen()" title="' + esc(T('묶음 고르기 — 찾기 · 팀원 묶음 보기', 'Pick a bundle — search · team members')) + '" style="' + pill(false, ' white-space:nowrap;') + '">▾ ' +
-                esc(_who ? '👀 ' + whoName() : T('묶음', 'Bundles')) + ' ' + bs.length + '</button>' +
-            (_who ? '' : '<button onclick="window._wbNew()" title="' + esc(T('새 묶음', 'New bundle')) + '" style="' + btnSt('accent') + '">＋</button>') +
+        return '<button id="wb-list-btn" onclick="window._wbListOpen()" title="' + esc(T('카드 고르기 — 찾기 · 팀원 카드 보기', 'Pick a card — search · team members')) + '" style="' + pill(false, ' white-space:nowrap;') + '">▾ ' +
+                esc(_who ? '👀 ' + whoName() : T('카드', 'Cards')) + ' ' + bs.length + '</button>' +
+            (_who ? '' : '<button onclick="window._wbNew()" title="' + esc(T('새 카드', 'New card')) + '" style="' + btnSt('accent') + '">＋</button>') +
             head +
             (_who ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc(T('읽기 전용', 'Read-only')) + '</span>' : '') +
             (_who && _whoErr ? '<span style="color:#b1432f; font-size:12px;">⚠️ ' + esc(_whoErr) + '</span>' : '') +
-            '<button onclick="window._wbBoard()" title="' + esc(T('묶음을 마일스톤(ES·Proto·PP·MP) 칸에 카드로 — 프로젝트로 거르기·엑셀 리포트', 'Bundles by milestone — filter by project, Excel report')) + '" style="' + pill(_board, ' white-space:nowrap;') + '">🗺' + (b ? '' : ' ' + esc(T('마일스톤 보기', 'Milestones'))) + '</button>';
+            '<button onclick="window._wbBoard()" title="' + esc(T('카드 보드 — 막힘·결정·요청부터 한눈에(상태별) / 마일스톤별 · 팀 전체 · 프로젝트로 거르기 · 엑셀 리포트', 'Card board — by status or milestone, whole team, Excel report')) + '" style="' + pill(_board, ' white-space:nowrap;') + '">🗺' + (b ? '' : ' ' + esc(T('보드', 'Board'))) + '</button>';
     }
-    /** ▾ 묶음 목록 — 고르기 · 찾기(많을 때) · 팀원 묶음 · 새 묶음. 묶음이 수십 개가 돼도 위쪽 줄은 한 줄 그대로다. */
+    /** ▾ 카드 목록 — 고르기 · 찾기(많을 때) · 팀원 카드 · 새 카드. 카드가 수십 개가 돼도 위쪽 줄은 한 줄 그대로다. */
     window._wbListOpen = function () {
         closePick();
         var btn = document.getElementById('wb-list-btn'); if (!btn) return;
@@ -334,15 +347,15 @@
         var item = 'display:flex; gap:6px; align-items:center; padding:6px 10px; border-radius:6px; cursor:pointer;';
         var rows = bs.map(function (b) {
             var m = bundleMeta(b), on = !_board && b.id === _sel;
-            var meta = [b.stage, b.status || '진행', m.n != null ? T(m.n + '건', m.n + ' tasks') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ');
+            var meta = [b.stage, stName(stOf(b)), m.n != null ? T(m.n + '건', m.n + ' tasks') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ');
             return '<div data-wb-sel="' + esc(b.id) + '" data-wb-title="' + esc(String(b.title || '').toLowerCase()) + '" style="' + item + (on ? ' background:var(--modal-hdr-bg, #e0f5f7);' : '') + '" onmouseover="if(!this.dataset.on)this.style.background=\'#f3f0ff\'" onmouseout="if(!this.dataset.on)this.style.background=\'\'"' + (on ? ' data-on="1"' : '') + '>' +
                 '<div style="flex:1; min-width:0;"><div style="font-weight:bold; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</div>' +
                 '<div style="font-size:11px; color:#888;">' + esc(meta) + (m.nNew ? ' · <span style="color:#e03131; font-weight:bold;">' + esc(T('새 ' + m.nNew, m.nNew + ' new')) + '</span>' : '') + '</div></div></div>';
         }).join('');
         pop.innerHTML = (whoSelHtml() ? '<div style="padding:2px 4px 6px;">' + whoSelHtml() + '</div>' : '') +
-            (bs.length > 6 ? '<input id="wb-list-q" placeholder="' + esc(T('묶음 찾기', 'Find a bundle')) + '" oninput="window._wbListFilter(this.value)" style="' + inpSt() + ' margin:0 4px 6px; width:calc(100% - 8px); box-sizing:border-box;">' : '') +
-            '<div id="wb-list-items" style="overflow-y:auto; min-height:0;">' + (rows || '<div style="color:#999; padding:10px; text-align:center;">' + esc(T('아직 묶음이 없습니다', 'No bundles yet')) + '</div>') + '</div>' +
-            (_who ? '' : '<div data-wb-sel="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('새 묶음', 'New bundle')) + '</div>');
+            (bs.length > 6 ? '<input id="wb-list-q" placeholder="' + esc(T('카드 찾기', 'Find a card')) + '" oninput="window._wbListFilter(this.value)" style="' + inpSt() + ' margin:0 4px 6px; width:calc(100% - 8px); box-sizing:border-box;">' : '') +
+            '<div id="wb-list-items" style="overflow-y:auto; min-height:0;">' + (rows || '<div style="color:#999; padding:10px; text-align:center;">' + esc(T('아직 카드가 없습니다', 'No cards yet')) + '</div>') + '</div>' +
+            (_who ? '' : '<div data-wb-sel="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('새 카드', 'New card')) + '</div>');
         pop.onclick = function (e) {
             var el = e.target.closest('[data-wb-sel]'); if (!el) return;
             var v = el.getAttribute('data-wb-sel');
@@ -360,12 +373,31 @@
         q = String(q || '').trim().toLowerCase();
         [].forEach.call(document.querySelectorAll('#wb-list-items [data-wb-sel]'), function (el) { el.style.display = !q || el.getAttribute('data-wb-title').indexOf(q) >= 0 ? '' : 'none'; });
     };
+    /** 쟁점·요청 — 이 카드로 지켜보는 이유 한 줄(무엇이 막혔나 · 누구에게 무슨 결정을 요청하나). 보드 카드에도 그대로 보인다. */
+    function askRowHtml(b) {
+        return '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px;">' +
+            '<span style="font-size:11px; color:#c26a00; white-space:nowrap; font-weight:bold;" title="' + esc(T('팀장과 같이 볼 때 이 한 줄이 먼저 읽힌다', 'Read first in reviews')) + '">' + esc(T('쟁점·요청', 'Issue / ask')) + '</span>' +
+            '<input id="wb-ask-in" value="' + esc(b.ask || '') + '" placeholder="' + esc(T('무엇이 막혔나 · 누구에게 어떤 결정을 요청하나 — 예: 금형 수정 일정, 공급사 회신 필요 · 팀장 결정 요청', 'What is blocked · what decision is needed from whom')) + '" onchange="window._wbField(\'ask\', this.value)" onkeydown="if(event.key===\'Enter\'){this.blur();}" style="' + inpSt() + ' flex:1 1 auto; min-width:140px;">' +
+            '</div>';
+    }
+    /** 신호 — 업무에 막힌 일이 있는데 카드가 '진행 중' 이거나, 막힘·결정요청이 오래됐거나, 업무가 오래 안 움직였을 때만 한 줄로 알린다. */
+    function signalHtml(b, mem) {
+        if (stOf(b) === '완료') return '';
+        var s = bundleSummary(b), chips = [];
+        var chip = function (col, txt, tip) { return '<span title="' + esc(tip || '') + '" style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' background:#fff; color:' + col + '; border:1px solid ' + col + ';">' + txt + '</span>'; };
+        if (s.blocked) chips.push(chip('#c92a2a', esc(T('업무에 막힌 일 ' + s.blocked + '건', s.blocked + ' blocked task(s)')), T('업무 상세의 [문제점] 이 적힌 업무', 'Tasks with a problem noted')));
+        if ((s.status === '막힘' || s.status === '대기') && s.statusDays != null && s.statusDays >= 1) chips.push(chip(s.status === '막힘' ? '#c92a2a' : '#8b5a00', esc(stName(s.status) + ' ' + T(s.statusDays + '일째', s.statusDays + 'd')), T('이 상태로 바뀐 지', 'In this state for')));
+        if (s.staleDays != null && s.staleDays > P.card.staleDays) chips.push(chip('#e8590c', '⏳ ' + esc(T('업무가 ' + s.staleDays + '일째 안 움직임', 'Idle ' + s.staleDays + 'd')), T('이 카드 업무의 마지막 날짜 기준', 'Based on the latest task date')));
+        if (!chips.length) return '';
+        var fix = (!_who && s.blocked && s.status === '진행') ? '<button onclick="window._wbField(\'status\', \'막힘\')" title="' + esc(T('상태를 막힘으로 — 보드의 맨 앞 칸에 올라간다', 'Mark as blocked')) + '" style="' + btnSt() + ' height:20px;">' + esc(T('막힘으로 표시', 'Mark blocked')) + '</button>' : '';
+        return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' + chips.join('') + fix + '</div>';
+    }
     function ruleBarHtml(b) {
         var r = b.rule || (b.rule = {});
         var opt = function (list, curV, all) { return '<option value="">' + esc(all) + '</option>' + list.map(function (v) { return '<option value="' + esc(v) + '"' + (v === curV ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join(''); };
         // 📐 [2026-12-01 6차 사용자 요청 "불필요한 필터 통합 · ES PROTO PP MP 는 왜 조건에?"]
         //    · 찾을 말 + 자재 코드 → 칸 하나(6자리 숫자는 코드로, 나머지는 찾을 말로 — 저장 모양 q/codes 는 그대로라 판정도 그대로)
-        //    · 단계(ES·Proto·PP·MP) 단추는 뺐다 — 위 '마일스톤'(이 묶음이 어느 칸에 놓이나)과 이름이 같아 헷갈렸고, 업무 단계로 거르기는
+        //    · 단계(ES·Proto·PP·MP) 단추는 뺐다 — 위 '마일스톤'(이 카드가 어느 칸에 놓이나)과 이름이 같아 헷갈렸고, 업무 단계로 거르기는
         //      찾을 말·기간으로 충분하다. 예전에 걸어 둔 단계 조건은 지울 수 있게 칩으로만 남긴다.
         var text = [r.q, String(r.codes || '').split(/[\s,]+/).filter(Boolean).join(' ')].filter(Boolean).join(' ');
         var legacyStage = (r.stages || []).length
@@ -414,7 +446,7 @@
                 { id: 'stat', label: T('현황', 'Status'), w: '60px', nowrap: true, align: 'center', html: function (m) { var s = liveStatus(m.t); return (s && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(s) : esc(s || ''); } },
                 { id: 'ops', label: '', w: '58px', nowrap: true, align: 'center', html: function (m) {
                     return '<button onclick="event.stopPropagation(); window._wbLinkAt(' + mem.indexOf(m) + ')" title="' + esc(T('이어진 업무 — 같은 메일·코드·JIRA', 'Linked tasks')) + '" style="' + btnSt() + ' height:20px; padding:0 5px;">🔗</button> ' +
-                           '<button onclick="event.stopPropagation(); window._wbExcludeAt(' + mem.indexOf(m) + ')" title="' + esc(T('이 묶음에서 빼기(다시 안 들어온다)', 'Remove from bundle')) + '" style="' + btnSt('danger') + ' height:20px; padding:0 5px;">✕</button>';
+                           '<button onclick="event.stopPropagation(); window._wbExcludeAt(' + mem.indexOf(m) + ')" title="' + esc(T('이 카드에서 빼기(다시 안 들어온다)', 'Remove from card')) + '" style="' + btnSt('danger') + ' height:20px; padding:0 5px;">✕</button>';
                 } }
             ]
         };
@@ -488,7 +520,7 @@
     }
     // 📐 [2026-12-01 7차 사용자 요청 "흐름 보기도 같은 방식으로 정리"] — 전개 요약·간소화한 창과 같은 모양:
     //    · 날짜는 줄 머리(가로 띠)가 아니라 **왼쪽 칸**(MM/DD + 요일) — 하루에 한 줄씩 띠가 늘어서던 세로 낭비가 없다.
-    //    · 같은 말 반복 삭제: '📔 내 일일보고 · 업무' 의 '내 일일보고' 는 작은 회색 꼬리로, 프로젝트는 **묶음에 프로젝트가 둘 이상일 때만**.
+    //    · 같은 말 반복 삭제: '📔 내 일일보고 · 업무' 의 '내 일일보고' 는 작은 회색 꼬리로, 프로젝트는 **카드에 프로젝트가 둘 이상일 때만**.
     //    · 할 일·막힌 일은 전개 요약과 같은 말·색(할 일 파랑 · 막힌 일 빨강) — 메일 업무의 [문제점]도 막힌 일로 보인다(전엔 안 보였다).
     //    · 오래 조용했던 사이(P.story.quietDays 이상)는 "· N일 조용함" 한 줄 — 전개 요약의 조용한 주 접기와 같은 뜻.
     //    ⚠️ 날짜 칸에 `data-wb-d` 를 단다 — 전개 요약의 주·날짜 칩이 그걸로 흐름의 그 날을 찾는다.
@@ -535,13 +567,13 @@
         return '<div style="overflow-wrap:anywhere;">' + out.join('') + '</div>';
     }
     // ── 📈 전개 요약 (2026-12-01 사용자 요청 "업무가 시간 순서로 어떻게 전개되고 있는지 요약해서 볼 수 있는 기능") ──
-    // 흐름 보기는 사건을 **전부** 늘어놓는다 — 몇 달짜리 묶음은 길어서 "어떻게 흘러왔나"가 안 보인다.
+    // 흐름 보기는 사건을 **전부** 늘어놓는다 — 몇 달짜리 카드는 길어서 "어떻게 흘러왔나"가 안 보인다.
     // ① 결정론(AI 0회): 흐름 사건(flowEvents — 화면 흐름·엑셀 흐름과 같은 줄기)을 **주(월~일)** 로 묶어
     //    주마다 몇 건 · 단계가 바뀌었나 · 대표 줄 몇 개(막힌 일 → 메일 핵심 → 한 일 순). 조용했던 주는 한 줄로 접는다.
     //    맨 위 '한눈에'(기간·건수·단계 흐름·주별 막대), 맨 아래 '지금'(마지막 움직임·최근 할 일·최근 막힌 일·기한).
     // ② AI 는 [🤖 한 문단으로] 을 **눌렀을 때만 1회** — 사건 번호(#E)를 단 문장만 남긴다(js/62 _psGround 와 같은 접지),
-    //    결과는 묶음에 보관(b.story) — 사건이 그대로면 다시 열어도 AI 0회, 바뀌면 "다시 만들 수 있다"고만 말한다.
-    // ⚠️ 새 판정을 만들지 않는다 — 묶음 업무는 membersOf, 사건은 flowEvents 그대로.
+    //    결과는 카드에 보관(b.story) — 사건이 그대로면 다시 열어도 AI 0회, 바뀌면 "다시 만들 수 있다"고만 말한다.
+    // ⚠️ 새 판정을 만들지 않는다 — 카드 업무는 membersOf, 사건은 flowEvents 그대로.
     function storyNorm(e, i) {
         if (e.kind === 'task') {
             var t = e.m.t;
@@ -563,7 +595,7 @@
         return Object.keys(c).sort(function (a, b) { return c[b] - c[a] || P.stages.indexOf(a) - P.stages.indexOf(b); })[0] || '';
     }
     function hashStr(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
-    /** 묶음 하나의 전개 — 화면과 하네스가 같이 쓴다. */
+    /** 카드 하나의 전개 — 화면과 하네스가 같이 쓴다. */
     function storyOf(b, mem) {
         var S = P.story;
         var all = flowEvents(mem).map(storyNorm);
@@ -714,7 +746,7 @@
             if (x.issue) parts.push('막힌 일: ' + x.issue);
             return '#E' + o.n + ' ' + x.d + ' [' + (x.kind === 'task' ? '메일' : '일일보고') + (x.stage ? '·' + x.stage : '') + '] ' + x.p + ' · ' + x.title + (parts.length ? ' — ' + cut(parts.join(' / '), S.aiLineMax) : '');
         });
-        return '아래는 업무 묶음 "' + (b.title || '') + '" 에 든 사건 목록이다(날짜순, 메일로 들어온 업무와 담당자의 일일보고).\n' +
+        return '아래는 이슈 카드 "' + (b.title || '') + '" 에 든 사건 목록이다(날짜순, 메일로 들어온 업무와 담당자의 일일보고).\n' +
             '이 일이 시간 순서로 어떻게 전개되어 왔는지 한국어로 짧게 요약하라.\n' +
             '규칙:\n- 목록에 없는 사실·날짜·이름·숫자를 지어내지 말 것.\n- 문장마다 근거 사건 번호를 #E번호 로 붙일 것(예: "금형 수정이 요청되었다 #E2 #E3").\n' +
             '- 전개는 3~6문장, 시간 순서대로. 지금 상태(남은 할 일·막힌 일)는 1~3문장.\n- 반드시 JSON 하나로만 답할 것: {"전개":["문장", ...], "지금":["문장", ...]}\n\n' +
@@ -750,7 +782,7 @@
             b.story = { sig: st.sig, at: new Date().toISOString(), by: myKey(), lines: a.kept, now: c.kept, dropped: a.dropped + c.dropped, n: st.all.length };
             b.updatedAt = b.story.at;
             saveSoon();
-            toast('🤖 ' + T('전개 요약을 만들었습니다 — 묶음에 보관(업무가 그대로면 다시 열어도 AI 0회)', 'Summary saved with the bundle') + (b.story.dropped ? T(' · 근거 없는 문장 ' + b.story.dropped + '개 버림', ' · ' + b.story.dropped + ' dropped') : ''), 'success');
+            toast('🤖 ' + T('전개 요약을 만들었습니다 — 카드에 보관(업무가 그대로면 다시 열어도 AI 0회)', 'Summary saved with the card') + (b.story.dropped ? T(' · 근거 없는 문장 ' + b.story.dropped + '개 버림', ' · ' + b.story.dropped + ' dropped') : ''), 'success');
         } catch (e) {
             toast('⚠️ ' + T('전개 요약 실패: ', 'Summary failed: ') + (e && e.message ? e.message : e), 'error', 8000);
             if (window._issueLog) { try { window._issueLog({ domain: 'ai', kind: 'wb_story_fail', rid: '', route: '', params: { msg: String(e && e.message || e).slice(0, 200) } }); } catch (e2) { /* 무시 */ } }
@@ -780,11 +812,11 @@
         if (_board) return boardHtml();
         var b = cur();
         if (!b) return '<div style="color:#888; font-size:12.5px; padding:30px 10px; text-align:center; line-height:1.8;">' +
-            esc(_who ? T('위 ▾ 에서 묶음을 고르세요.', 'Pick a bundle from ▾ above.') : T('위 ▾ 에서 묶음을 고르거나 ＋ 로 새 묶음을 만드세요.', 'Pick a bundle from ▾ above or create one with ＋.')) + '<br>' +
+            esc(_who ? T('위 ▾ 에서 카드를 고르세요.', 'Pick a card from ▾ above.') : T('위 ▾ 에서 카드를 고르거나 ＋ 로 새 카드를 만드세요.', 'Pick a card from ▾ above or create one with ＋.')) + '<br>' +
             '<span style="font-size:11.5px;">' + esc(T('조건(기간·종류·코드…)을 고르면 업무가 저절로 모이고, 아닌 것만 ✕ 로 빼면 됩니다.', 'Pick conditions; matching tasks gather by themselves — remove the odd ones with ✕.')) + '</span></div>';
         var mem = membersOf(b);
         var nNew = (b.seen || []).length ? mem.filter(function (m) { return (b.seen || []).indexOf(m.t.id) < 0; }).length : 0;
-        var form = jiraRowHtml(b, mem) + ruleBarHtml(b);
+        var form = askRowHtml(b) + signalHtml(b, mem) + jiraRowHtml(b, mem) + ruleBarHtml(b);
         if (_who) form = '<fieldset disabled style="border:0; padding:0; margin:0; min-width:0;">' + form + '</fieldset>';
         return form +
             '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
@@ -794,7 +826,7 @@
               (nNew ? '<span style="color:#e03131; font-size:11px; font-weight:bold;">' + esc(T('새로 들어옴 ' + nNew, nNew + ' new')) + '</span>' : '') +
               '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
               '<span style="flex:1;"></span>' +
-              '<button onclick="window._wbExcel(\'one\')" title="' + esc(T('이 묶음을 엑셀 리포트로', 'Excel report of this bundle')) + '" style="' + btnSt() + '">📊</button>' +
+              '<button onclick="window._wbExcel(\'one\')" title="' + esc(T('이 카드를 엑셀 리포트로', 'Excel report of this card')) + '" style="' + btnSt() + '">📊</button>' +
               '<button onclick="window._wbRescan()" title="' + esc(T('프로젝트 업무를 다시 모은다', 'Gather again')) + '" style="' + btnSt() + '">🔄</button>' +
             '</div>' +
             linkPanelHtml(b, mem) +
@@ -842,10 +874,10 @@
         wrap.innerHTML =
 '<div id="wb-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(1100px,95vw); height:86vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
   '<div id="wb-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">' +
-    '<span>📦 ' + esc(T('업무 묶음', 'Work bundles')) + ' <span id="wb-save" style="margin-left:8px; font-size:11px; font-weight:normal; opacity:.75;"></span></span>' +
+    '<span>🎯 ' + esc(T('이슈 카드', 'Issue cards')) + ' <span id="wb-save" style="margin-left:8px; font-size:11px; font-weight:normal; opacity:.75;"></span></span>' +
     '<button onclick="window.wbClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button>' +
   '</div>' +
-  // 📐 [2026-12-01 사용자 요청] 묶음 목록·버튼은 위쪽 줄(#wb-list), 아래는 통째로 내용 — 표가 창 폭을 다 쓴다
+  // 📐 [2026-12-01 사용자 요청] 카드 목록·버튼은 위쪽 줄(#wb-list), 아래는 통째로 내용 — 표가 창 폭을 다 쓴다
   '<div style="flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; padding:8px 14px 10px;">' +
     '<div id="wb-list" style="flex:0 0 auto; max-height:96px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-bottom:8px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea);"></div>' +
     '<div id="wb-detail" style="flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column;"></div>' +
@@ -870,7 +902,9 @@
     window.wbOpen = async function () {
         render();
         if (!_people) loadPeople();
-        if (!_doc) { await load(); if (!_sel && _doc && _doc.bundles.length) _sel = _doc.bundles[0].id; paint(); }
+        if (!_doc) await load();
+        if (!_sel && !_board && _doc && _doc.bundles.length) _sel = _doc.bundles[0].id;
+        paint();
         collectTasks(false);
     };
     window.wbClose = function () { var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; if (_saveState === 'dirty') saveNow(); };
@@ -879,25 +913,32 @@
     window._wbSelect = function (id) { _sel = id; _linkFor = null; _board = false; paint(); };
     window._wbNew = function () {
         if (_who) return;
-        if (!_doc) { toast(_loadErr || T('내 묶음 파일을 아직 못 읽었습니다.', 'Bundles not loaded.'), 'warning'); return; }
-        var b = { id: newId(), title: '', stage: '', due: '', status: '진행', rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
+        if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
+        var b = { id: newId(), title: '', ask: '', stage: '', due: '', status: '진행', statusAt: new Date().toISOString(), rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
         _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _view = 'list'; _board = false;
         saveSoon(); paint();
         var inp = document.getElementById('wb-title-in'); if (inp) inp.focus();
     };
     window._wbDelete = function () {
         if (_who) return; var b = cur(); if (!b) return;
-        if (!confirm(T('이 묶음을 지울까요? 묶여 있던 업무(간트·일일보고)는 그대로 남습니다.', 'Delete this bundle? Tasks stay as they are.'))) return;
+        if (!confirm(T('이 카드를 지울까요? 묶여 있던 업무(간트·일일보고)는 그대로 남습니다.', 'Delete this card? Tasks stay as they are.'))) return;
         _doc.bundles = _doc.bundles.filter(function (x) { return x.id !== b.id; });
         _sel = _doc.bundles[0] ? _doc.bundles[0].id : null; saveSoon(); paint();
     };
-    window._wbField = function (k, v) { if (_who) return; var b = cur(); if (!b) return; b[k] = String(v || '').trim(); b.updatedAt = new Date().toISOString(); saveSoon(); paint(); };
+    window._wbField = function (k, v) {
+        if (_who) return; var b = cur(); if (!b) return;
+        v = String(v || '').trim();
+        if (k === 'status' && v === stOf(b) && b.statusAt) return;   // 같은 상태를 또 고르면 '며칠째' 가 다시 0 이 되지 않게
+        b[k] = v; b.updatedAt = new Date().toISOString();
+        if (k === 'status') b.statusAt = b.updatedAt;                // 이 상태로 바뀐 때 — 보드의 'N일째'
+        saveSoon(); paint();
+    };
     window._wbRuleSet = function (k, v) { if (_who) return; var b = cur(); if (!b) return; (b.rule = b.rule || {})[k] = v; b.updatedAt = new Date().toISOString(); saveSoon(); paint(); };
     /** 찾을 말·코드 한 칸 → 6자리 숫자(날짜 모양 제외)는 rule.codes, 나머지는 rule.q. 저장 모양은 예전 두 칸 그대로. */
     window._wbRuleText = function (v) {
         if (_who) return; var b = cur(); if (!b) return;
         var codes = [];
-        // 코드만 뽑고 나머지 글은 적은 그대로 둔다(쉼표 묶음 같은 찾기 문법이 깨지지 않게)
+        // 코드만 뽑고 나머지 글은 적은 그대로 둔다(쉼표 카드 같은 찾기 문법이 깨지지 않게)
         var rest = String(v || '').replace(/(^|[\s,]+)(\d{6})(?=[\s,]|$)/g, function (m0, pre, c) {
             if (P.dateLikeCode.test(c)) return m0;
             if (codes.indexOf(c) < 0) codes.push(c);
@@ -964,9 +1005,9 @@
         }
     }
 
-    // ══ 2단계 — 다른 표(일일보고·프로젝트 리뷰)에서 묶음 보이기·거르기·📦 묶기 · JIRA · 팀원 묶음 ══════════
+    // ══ 2단계 — 다른 표(일일보고·프로젝트 리뷰)에서 카드 보이기·거르기·🎯 묶기 · JIRA · 팀원 카드 ══════════
     // ⚠️ 표마다 따로 만들지 않는다 — 표는 `wbCellHtml(프로젝트, 업무명)`·`wbFilterCol(…)` 두 개만 부른다.
-    //    묶음 판정은 위 membersOf 한 곳(조건 ∪ 넣은 것 − 뺀 것). 업무는 **프로젝트 + 업무 이름**으로 맞춘다(표의 행엔 _rowUid 가 없다).
+    //    카드 판정은 위 membersOf 한 곳(조건 ∪ 넣은 것 − 뺀 것). 업무는 **프로젝트 + 업무 이름**으로 맞춘다(표의 행엔 _rowUid 가 없다).
     var _idx = null, _bg = 0, _notifyT = null;
     function pnKey(p, n) { return String(p || '').replace(/\.json$/i, '').trim() + '\u0001' + String(n || '').trim(); }
     function buildIdx() {
@@ -977,17 +1018,17 @@
         });
         return _idx;
     }
-    /** 표가 처음 그려질 때 한 번 — 내 묶음 파일을 읽고, 묶음이 하나라도 있을 때만 업무를 모은다(묶음이 없으면 훑지 않는다). */
+    /** 표가 처음 그려질 때 한 번 — 내 카드 파일을 읽고, 카드가 하나라도 있을 때만 업무를 모은다(카드가 없으면 훑지 않는다). */
     async function ensureBg() {
         if (_bg) return;
         _bg = 1;
         try {
             if (!_doc) await load();
             if (_doc && (_doc.bundles || []).length && !_tasks) await collectTasks(false);
-        } catch (e) { /* 표는 묶음 없이도 그려진다 */ }
+        } catch (e) { /* 표는 카드 없이도 그려진다 */ }
         _bg = 2; _idx = null; notifyTables();
     }
-    /** 내 묶음이 바뀌면(넣기·빼기·조건·업무 다시 모음) 열려 있는 표를 다시 그린다. 짧게 모아 한 번. */
+    /** 내 카드가 바뀌면(넣기·빼기·조건·업무 다시 모음) 열려 있는 표를 다시 그린다. 짧게 모아 한 번. */
     function notifyTables() {
         clearTimeout(_notifyT);
         _notifyT = setTimeout(function () {
@@ -997,18 +1038,18 @@
             if (ps && ps.classList.contains('active') && window._renderAiProjectSummaryBody) { try { window._renderAiProjectSummaryBody(); } catch (e) { /* 무시 */ } }
         }, 120);
     }
-    /** 이 업무가 든 내 묶음들. 아직 못 읽었으면 [] 를 주고 뒤에서 읽는다(다 읽으면 표를 다시 그린다). */
+    /** 이 업무가 든 내 카드들. 아직 못 읽었으면 [] 를 주고 뒤에서 읽는다(다 읽으면 표를 다시 그린다). */
     window.wbTagsOf = function (p, n) {
         if (_bg !== 2) { ensureBg(); if (!_doc || !_tasks) return localTagsOf(p, n); }   // 아직 전체를 못 모았어도 열린 프로젝트 줄은 바로 안다(ganttMap)
         if (!_idx) buildIdx();
         return (_idx && _idx[pnKey(p, n)]) || [];
     };
-    // ── 📊 간트차트에서도 (2026-12-02 사용자 요청 "gantt chart 에서도 업무 묶음이 가능해야함") ──────────────
-    // 간트 업무명 칸의 **리프 행**(자식 없는 행 = 묶음의 업무와 같은 단위)에 다른 표와 같은 묶음 이름표·`묶음 ▾` 를 단다.
+    // ── 📊 간트차트에서도 (2026-12-02 사용자 요청 "gantt chart 에서도 이슈 카드이 가능해야함") ──────────────
+    // 간트 업무명 칸의 **리프 행**(자식 없는 행 = 카드의 업무와 같은 단위)에 다른 표와 같은 카드 이름표·`카드 ▾` 를 단다.
     // ⚠️ 간트는 프로젝트를 열자마자 그려진다 — 다른 프로젝트까지 훑는 업무 모으기(collectTasks)를 **부르지 않는다**
-    //    (시작 때 PC 가 멈추던 일). 열린 프로젝트의 줄만으로 묶음 소속을 계산한다(ganttMap): 조건 판정은 membersOf 와
+    //    (시작 때 PC 가 멈추던 일). 열린 프로젝트의 줄만으로 카드 소속을 계산한다(ganttMap): 조건 판정은 membersOf 와
     //    같은 matchRule·include·exclude. 전체 업무를 이미 모았으면(_bg===2) 다른 표와 같은 색인이 우선.
-    // ⚠️ 간트 줄은 renderTable 마다 바뀔 수 있다 → 지도는 renderTable 시작에서 버린다(wbGanttReset), 묶음이 바뀌면(saveSoon) 같이 버린다.
+    // ⚠️ 간트 줄은 renderTable 마다 바뀔 수 있다 → 지도는 renderTable 시작에서 버린다(wbGanttReset), 카드가 바뀌면(saveSoon) 같이 버린다.
     var _gl = null, _glTried = false;
     function ganttMap() {
         if (_gl) return _gl;
@@ -1032,7 +1073,7 @@
     }
     window.wbGanttReset = function () { _gl = null; };
     function ganttTags(p, n) { return (_bg === 2 && _tasks) ? window.wbTagsOf(p, n) : localTagsOf(p, n); }
-    // 간트를 다시 그리는 건 **보이는 묶음 표시가 실제로 달라질 때만**(다른 표를 열 때마다 notifyTables 가 불려도 간트 편집을 건드리지 않게)
+    // 간트를 다시 그리는 건 **보이는 카드 표시가 실제로 달라질 때만**(다른 표를 열 때마다 notifyTables 가 불려도 간트 편집을 건드리지 않게)
     var _glSig = null;
     function ganttSig() { var m = ganttMap(); return Object.keys(m).sort().map(function (k) { return k + ':' + m[k].map(function (b) { return b.id + '=' + (b.title || ''); }).join(','); }).join('|'); }
     function repaintGantt(force) {
@@ -1042,31 +1083,31 @@
         if (!force && ganttSig() === _glSig) return;
         if (typeof renderTable === 'function') { renderTable(window.globalData); if (typeof applyFilters === 'function') applyFilters(); }
     }
-    /** 간트 업무명 칸 꼬리 — 리프 행만. 묶음 파일을 아직 안 읽었으면 한 번 읽고(전체 훑기 없이) 간트만 다시 그린다. */
+    /** 간트 업무명 칸 꼬리 — 리프 행만. 카드 파일을 아직 안 읽었으면 한 번 읽고(전체 훑기 없이) 간트만 다시 그린다. */
     window.wbGanttCell = function (name) {
         var pj = openProject();
         if (!pj || !name) return '';
         if (!_doc && !_glTried) {
             _glTried = true;
-            load().then(function () { _gl = null; if (_doc) repaintGantt(true); }).catch(function () { /* 간트는 묶음 없이도 그려진다 */ });
+            load().then(function () { _gl = null; if (_doc) repaintGantt(true); }).catch(function () { /* 간트는 카드 없이도 그려진다 */ });
         }
         if (!_doc) return '';
-        if (_glSig === null || !_gl) _glSig = ganttSig();   // 이번 그리기에서 보여 준 묶음 표시(다음에 달라졌는지 비교)
+        if (_glSig === null || !_gl) _glSig = ganttSig();   // 이번 그리기에서 보여 준 카드 표시(다음에 달라졌는지 비교)
         return cellHtml(pj, name, ganttTags(pj, name));
     };
-    /** 간트 검색용 — 그 행이 든 묶음 이름들(글). 묶음 이름으로 검색하면 그 묶음의 행이 걸린다. */
+    /** 간트 검색용 — 그 행이 든 카드 이름들(글). 카드 이름으로 검색하면 그 카드의 행이 걸린다. */
     window.wbRowText = function (row) {
         if (!_doc || !row) return '';
         var tags = ganttTags(openProject(), nameOfRow(row));
         return tags.map(function (b) { return b.title || ''; }).join(' ');
     };
-    // 📦 아이콘 단추 — 현황·삭제 칸(핀·현황·🗑) 옆에 같이 둔다(2026-12-02 사용자 요청 "첨부와 같이 배치하면 공간 활용도가 높을 것"). 이름표는 말풍선.
+    // 🎯 아이콘 단추 — 현황·삭제 칸(핀·현황·🗑) 옆에 같이 둔다(2026-12-02 사용자 요청 "첨부와 같이 배치하면 공간 활용도가 높을 것"). 이름표는 말풍선.
     window.wbBtnHtml = function (p, n) {
         if (!p || !n) return '';
         var tags = window.wbTagsOf(p, n), rid = regId(p, n);
         var names = tags.map(function (b) { return b.title || T('(이름 없음)', '(untitled)'); }).join(', ');
-        return '<button class="wb-ops-btn' + (tags.length ? ' on' : '') + '" onclick="event.stopPropagation(); window.wbPick(event, ' + rid + ')" title="' + esc(tags.length ? T('업무 묶음: ', 'Work bundle: ') + names + T(' — 눌러서 넣기·빼기·열기', ' — click to add / remove / open') : T('업무 묶음에 넣기', 'Add to a work bundle')) + '" style="' +
-            (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' height:20px; padding:0 5px; line-height:18px;"><i class="ti ti-package" aria-hidden="true"></i>' + (tags.length > 1 ? '<span style="font-size:9.5px;">' + tags.length + '</span>' : '') + '</button>';
+        return '<button class="wb-ops-btn' + (tags.length ? ' on' : '') + '" onclick="event.stopPropagation(); window.wbPick(event, ' + rid + ')" title="' + esc(tags.length ? T('이슈 카드: ', 'Issue card: ') + names + T(' — 눌러서 넣기·빼기·열기', ' — click to add / remove / open') : T('이슈 카드에 넣기', 'Add to an issue card')) + '" style="' +
+            (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' height:20px; padding:0 5px; line-height:18px;"><i class="ti ti-target" aria-hidden="true"></i>' + (tags.length > 1 ? '<span style="font-size:9.5px;">' + tags.length + '</span>' : '') + '</button>';
     };
     var _reg = {}, _regArr = [];
     function regId(p, n) {
@@ -1074,24 +1115,24 @@
         if (_reg[k] == null) { _reg[k] = _regArr.length; _regArr.push({ p: String(p || '').replace(/\.json$/i, '').trim(), n: String(n || '').trim() }); }
         return _reg[k];
     }
-    /** 업무 칸 꼬리 — 든 묶음 이름표(누르면 그 묶음 열기) + 📦 단추(묶음에 넣기·빼기). onclick 엔 이름을 안 싣고 자리 번호만(따옴표 사고 방지). */
+    /** 업무 칸 꼬리 — 든 카드 이름표(누르면 그 카드 열기) + 🎯 단추(카드에 넣기·빼기). onclick 엔 이름을 안 싣고 자리 번호만(따옴표 사고 방지). */
     function cellHtml(p, n, tags) {
         if (!p || !n) return '';
-        // 📐 [2026-12-01 6차 사용자 요청 "묶음 버튼이 메일 원본보기 버튼과 비슷하고 같은 위치"] — 업무 이름 바로 뒤의 작은 📦 아이콘이
+        // 📐 [2026-12-01 6차 사용자 요청 "카드 버튼이 메일 원본보기 버튼과 비슷하고 같은 위치"] — 업무 이름 바로 뒤의 작은 🎯 아이콘이
         //    📧(원문 보기) 옆에 붙어 둘이 구분되지 않았다. → 칸 **오른쪽 끝**(float)으로 떼고, 아이콘 대신 **글자 칩**:
-        //    든 묶음은 보라 이름표(누르면 그 묶음 열기, 둘 이상이면 +N), 넣기·빼기는 `묶음 ▾`(줄에 마우스를 올렸을 때만 — 평소엔 안 보인다).
+        //    든 카드는 보라 이름표(누르면 그 카드 열기, 둘 이상이면 +N), 넣기·빼기는 `카드 ▾`(줄에 마우스를 올렸을 때만 — 평소엔 안 보인다).
         var rid = regId(p, n);
         var tag = tags.length
-            ? '<span class="wb-tag" onclick="event.stopPropagation(); window.wbOpenBundle(\'' + tags[0].id + '\')" title="' + esc(T('업무 묶음: ', 'Work bundle: ') + tags.map(function (b) { return b.title || T('(이름 없음)', '(untitled)'); }).join(', ') + T(' — 눌러서 열기', ' — click to open')) + '">' +
+            ? '<span class="wb-tag" onclick="event.stopPropagation(); window.wbOpenBundle(\'' + tags[0].id + '\')" title="' + esc(T('이슈 카드: ', 'Issue card: ') + tags.map(function (b) { return b.title || T('(이름 없음)', '(untitled)'); }).join(', ') + T(' — 눌러서 열기', ' — click to open')) + '">' +
                 esc(tags[0].title || T('(이름 없음)', '(untitled)')) + '</span>'
             : '';
-        var pick = '<span class="wb-pick-btn' + (tags.length ? ' wb-has' : '') + '" onclick="event.stopPropagation(); window.wbPick(event, ' + rid + ')" title="' + esc(T('업무 묶음에 넣기·빼기', 'Add to / remove from a work bundle')) + '">' + (tags.length ? '▾' : esc(T('묶음', 'Bundle')) + ' ▾') + '</span>';
+        var pick = '<span class="wb-pick-btn' + (tags.length ? ' wb-has' : '') + '" onclick="event.stopPropagation(); window.wbPick(event, ' + rid + ')" title="' + esc(T('이슈 카드에 넣기·빼기', 'Add to / remove from an issue card')) + '">' + (tags.length ? '▾' : esc(T('카드', 'Card')) + ' ▾') + '</span>';
         return '<span class="wb-cell' + (tags.length ? '' : ' wb-empty') + '">' + tag.replace('class="wb-tag"', 'class="wb-tag wb-joined"') + pick + (tags.length > 1 ? '<span class="wb-tag-more">+' + (tags.length - 1) + '</span>' : '') + '</span>';
     }
     window.wbCellHtml = function (p, n) { return cellHtml(p, n, window.wbTagsOf(p, n)); };
-    /** 표 엔진의 거르기 상자(칸 없이) — members(row) → [[프로젝트, 업무명], …](묶음 대표 줄이면 안의 업무 전부). */
+    /** 표 엔진의 거르기 상자(칸 없이) — members(row) → [[프로젝트, 업무명], …](카드 대표 줄이면 안의 업무 전부). */
     window.wbFilterCol = function (members) {
-        return { id: 'wb', label: T('묶음', 'Bundle'), minOpts: 1, opt: function (r) {
+        return { id: 'wb', label: T('카드', 'Card'), minOpts: 1, opt: function (r) {
             var out = [];
             (members(r) || []).forEach(function (pn) { window.wbTagsOf(pn[0], pn[1]).forEach(function (b) { var t = b.title || T('(이름 없음)', '(untitled)'); if (out.indexOf(t) < 0) out.push(t); }); });
             return out;
@@ -1099,7 +1140,7 @@
     };
     window.wbOpenBundle = function (id) { closePick(); _who = ''; _sel = id; _linkFor = null; _view = 'list'; return window.wbOpen(); };
 
-    // ── 📦 고르기 창 — 내 묶음마다 ✓ 넣기/빼기, 새 묶음 ──
+    // ── 🎯 고르기 창 — 내 카드마다 ✓ 넣기/빼기, 새 카드 ──
     function closePick() { var x = document.getElementById('wb-pick-pop'); if (x) x.remove(); document.removeEventListener('mousedown', onPickOutside, true); }
     window._wbClosePick = function () { closePick(); };
     function onPickOutside(e) { var x = document.getElementById('wb-pick-pop'); if (x && !x.contains(e.target)) closePick(); }
@@ -1108,23 +1149,23 @@
         var pn = _regArr[rid]; if (!pn) return;
         var x0 = ev ? ev.clientX : 200, y0 = ev ? ev.clientY : 200;
         if (!_doc) await load();
-        if (!_doc) { toast(_loadErr || T('내 묶음 파일을 못 읽었습니다.', 'Bundles not loaded.'), 'warning'); return; }
+        if (!_doc) { toast(_loadErr || T('내 카드 파일을 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
         if (!_tasks && !_scan.busy) collectTasks(false);
         var pop = document.createElement('div');
         pop.id = 'wb-pick-pop';
         pop.style.cssText = 'position:fixed; z-index:99990; background:#fff; border:1px solid #ced4da; border-radius:8px; padding:6px; box-shadow:0 4px 14px rgba(0,0,0,.15); min-width:220px; max-width:320px; max-height:60vh; overflow-y:auto; font-size:12.5px;';
         var tags = window.wbTagsOf(pn.p, pn.n);
         var item = 'display:flex; gap:6px; align-items:center; padding:7px 10px; border-radius:6px; cursor:pointer;';
-        pop.innerHTML = '<div style="padding:4px 10px 6px; color:#888; font-size:11px; border-bottom:1px solid #eee; margin-bottom:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(pn.p + ' · ' + pn.n) + '">📦 ' + esc(pn.n) + '</div>' +
+        pop.innerHTML = '<div style="padding:4px 10px 6px; color:#888; font-size:11px; border-bottom:1px solid #eee; margin-bottom:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(pn.p + ' · ' + pn.n) + '">🎯 ' + esc(pn.n) + '</div>' +
             (_doc.bundles || []).map(function (b, i) {
                 var on = tags.indexOf(b) >= 0;
                 return '<div data-wb-i="' + i + '" style="' + item + '" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">' +
                     '<span style="width:14px; color:#5f3dc4; font-weight:bold;">' + (on ? '✓' : '') + '</span>' +
                     '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</span>' +
                     (b.stage ? '<span style="color:#888; font-size:11px;">' + esc(b.stage) + '</span>' : '') +
-                    (on ? '<span data-wb-open="' + esc(b.id) + '" title="' + esc(T('이 묶음 열기', 'Open this bundle')) + '" style="color:var(--ui-accent, #00707d); font-size:11px; padding:0 2px;">' + esc(T('열기', 'Open')) + '</span>' : '') + '</div>';
+                    (on ? '<span data-wb-open="' + esc(b.id) + '" title="' + esc(T('이 카드 열기', 'Open this card')) + '" style="color:var(--ui-accent, #00707d); font-size:11px; padding:0 2px;">' + esc(T('열기', 'Open')) + '</span>' : '') + '</div>';
             }).join('') +
-            '<div data-wb-i="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('이 업무로 새 묶음', 'New bundle from this task')) + '</div>';
+            '<div data-wb-i="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'#f3f0ff\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('이 업무로 새 카드', 'New card from this task')) + '</div>';
         pop.onclick = function (e) {
             var op = e.target.closest('[data-wb-open]'); if (op) { closePick(); window.wbOpenBundle(op.getAttribute('data-wb-open')); return; }
             var el = e.target.closest('[data-wb-i]'); if (!el) return;
@@ -1142,7 +1183,7 @@
         var t = (_tasks || []).filter(function (x) { return x.p === p && x.n === n; })[0];
         return t || { p: p, u: '', n: n, id: p + '\u0001n:' + n };
     }
-    /** 묶음 i(내 목록 자리)에 이 업무를 넣거나 뺀다. 조건으로 들어온 업무를 빼면 ✕ 와 같다(다시 안 들어온다). */
+    /** 카드 i(내 목록 자리)에 이 업무를 넣거나 뺀다. 조건으로 들어온 업무를 빼면 ✕ 와 같다(다시 안 들어온다). */
     window.wbToggleTask = function (i, p, n) {
         var b = _doc && _doc.bundles[i]; if (!b) return;
         var t = taskRefPN(p, n), inB = window.wbTagsOf(p, n).indexOf(b) >= 0;
@@ -1150,11 +1191,11 @@
             b.include = (b.include || []).filter(function (r) { return !sameRef(r, t); });
             // 조건으로 들어온 업무면 ✕ 와 같게 '뺀 것' 으로 기억(안 그러면 조건이 바로 다시 넣는다). t.codes 가 없으면 모아 둔 업무가 아니다 — 조건 판정 불가
             if (t.codes && !ruleEmpty(b.rule) && matchRule(t, b.rule)) (b.exclude = b.exclude || []).push(refOf(t));
-            toast('📦 ' + T('"' + (b.title || '') + '" 에서 뺐습니다', 'Removed from "' + (b.title || '') + '"'), 'info');
+            toast('🎯 ' + T('"' + (b.title || '') + '" 에서 뺐습니다', 'Removed from "' + (b.title || '') + '"'), 'info');
         } else {
             b.exclude = (b.exclude || []).filter(function (r) { return !sameRef(r, t); });
             if (!(b.include || []).some(function (r) { return sameRef(r, t); })) (b.include = b.include || []).push(refOf(t, 'manual'));
-            toast('📦 ' + T('"' + (b.title || '') + '" 에 넣었습니다', 'Added to "' + (b.title || '') + '"'), 'success');
+            toast('🎯 ' + T('"' + (b.title || '') + '" 에 넣었습니다', 'Added to "' + (b.title || '') + '"'), 'success');
         }
         b.updatedAt = new Date().toISOString();
         saveSoon(); paint();
@@ -1162,13 +1203,20 @@
     window.wbNewFromTask = function (p, n) {
         if (!_doc) return;
         var t = taskRefPN(p, n);
-        var b = { id: newId(), title: n, stage: t.stageCode || '', due: '', status: '진행', rule: {}, include: [refOf(t, 'manual')], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
+        // 🎯 업무가 이미 막혀 있거나(막힌 일·지연) 결정 요청(대기) 중이면 카드도 그 상태로 시작한다 — 쟁점·요청 칸에는 그 막힌 내용을 먼저 적어 둔다
+        var gs = String(t.status || ''), st = '진행', ask = '';
+        if (t.issue || gs === '지연') { st = '막힘'; ask = String(t.issue || '').replace(/\s+/g, ' ').trim(); }
+        else if (gs === '대기') st = '대기';
+        var now = new Date().toISOString();
+        var b = { id: newId(), title: n, ask: ask, stage: t.stageCode || '', due: '', status: st, statusAt: now, rule: {}, include: [refOf(t, 'manual')], exclude: [], seen: [], jira: [], createdAt: now };
         _doc.bundles.unshift(b);
-        saveSoon(); paint();
-        toast('📦 ' + T('새 묶음 "' + n + '" 을 만들었습니다 — 하단 바 업무 묶음에서 조건을 더 고를 수 있습니다', 'Created "' + n + '"'), 'success', 5000);
+        _who = ''; _sel = b.id; _linkFor = null; _view = 'list'; _board = false;
+        saveSoon();
+        toast('🎯 ' + T('이슈 카드 "' + n + '" 을 만들었습니다 — 쟁점·요청을 적어 두세요', 'Created issue card "' + n + '"'), 'success', 4000);
+        Promise.resolve(window.wbOpen()).then(function () { paint(); var a = document.getElementById('wb-ask-in'); if (a) a.focus(); });
     };
 
-    // ── 🎫 JIRA 연결 — 묶음에 이슈 번호를 달고 상태를 본다(읽기만, 로그인은 시도하지 않는다) ──
+    // ── 🎫 JIRA 연결 — 카드에 이슈 번호를 달고 상태를 본다(읽기만, 로그인은 시도하지 않는다) ──
     var JIRA_BASE = 'http://127.0.0.1:5000', JIRA_TTL = 10 * 60 * 1000;
     var _jira = {};   // key → { at, ok, status, summary, msg } | { busy }
     function jiraStatusColor(name) {
@@ -1208,13 +1256,13 @@
                 (_who ? '' : '<span onclick="window._wbJiraDel(' + i + ')" title="' + esc(T('연결 끊기(JIRA 이슈는 그대로)', 'Unlink')) + '" style="cursor:pointer; color:#b1432f; padding:0 2px;">✕</span>') +
                 '</span>';
         }).join(' ');
-        // 묶음 업무 글에 나온 번호 — 사람이 누르면 연결(저절로 달지 않는다)
+        // 카드 업무 글에 나온 번호 — 사람이 누르면 연결(저절로 달지 않는다)
         var seen = {}, sug = [];
         mem.forEach(function (m) { m.t.jira.forEach(function (k) { if (keys.indexOf(k) < 0 && !seen[k]) { seen[k] = 1; sug.push(k); } }); });
         return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
             '<span style="font-size:11px; color:#888; white-space:nowrap;">JIRA</span>' + chips +
             (_who ? '' : '<input id="wb-jira-in" placeholder="' + esc(T('이슈 번호', 'Issue key')) + '" onkeydown="if(event.key===\'Enter\'){window._wbJiraAdd(this.value);}" title="' + esc(T('JIRA 이슈 번호 — 예: GABJO-7', 'JIRA key — e.g. GABJO-7')) + '" style="' + inpSt() + ' width:90px;">' +
-                         '<button onclick="window._wbJiraAdd(document.getElementById(\'wb-jira-in\').value)" title="' + esc(T('이 묶음에 JIRA 이슈 연결', 'Link a JIRA issue')) + '" style="' + btnSt() + '">＋</button>') +
+                         '<button onclick="window._wbJiraAdd(document.getElementById(\'wb-jira-in\').value)" title="' + esc(T('이 카드에 JIRA 이슈 연결', 'Link a JIRA issue')) + '" style="' + btnSt() + '">＋</button>') +
             (sug.length && !_who ? '<span style="font-size:11px; color:#888; margin-left:4px;">' + esc(T('업무에 나온 번호', 'Mentioned')) + '</span>' +
                 sug.slice(0, 6).map(function (k) { return '<button onclick="window._wbJiraAdd(\'' + esc(k) + '\')" title="' + esc(T('눌러서 연결', 'Click to link')) + '" style="' + pill(false) + '">＋ ' + esc(k) + '</button>'; }).join('') : '') +
             '</div>';
@@ -1229,7 +1277,7 @@
     };
     window._wbJiraDel = function (i) { if (_who) return; var b = cur(); if (!b) return; (b.jira || []).splice(i, 1); saveSoon(); paint(); };
 
-    // ── 👀 팀원 묶음 보기(읽기 전용) — 사람마다 파일 하나라 목록 1콜 + 그 사람 파일 1콜 ──
+    // ── 👀 팀원 카드 보기(읽기 전용) — 사람마다 파일 하나라 목록 1콜 + 그 사람 파일 1콜 ──
     async function loadPeople() {
         _people = [];
         try {
@@ -1247,8 +1295,8 @@
     }
     function whoSelHtml() {
         if (!_people || !_people.length) return '';
-        return '<select onchange="window._wbClosePick(); window._wbWho(this.value)" title="' + esc(T('누구의 묶음을 볼까', 'Whose bundles')) + '" style="' + selSt(!!_who) + ' width:100%;">' +
-            '<option value="">' + esc(T('📦 내 묶음', '📦 My bundles')) + '</option>' +
+        return '<select onchange="window._wbClosePick(); window._wbWho(this.value)" title="' + esc(T('누구의 카드를 볼까', 'Whose cards')) + '" style="' + selSt(!!_who) + ' width:100%;">' +
+            '<option value="">' + esc(T('🎯 내 카드', '🎯 My cards')) + '</option>' +
             _people.map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === _who ? ' selected' : '') + '>👀 ' + esc(p.name) + '</option>'; }).join('') + '</select>';
     }
     window._wbWho = async function (key) {
@@ -1257,7 +1305,7 @@
             try {
                 var d = await window.nasAppFile.get(relOf(_who), { json: true });
                 _whoDoc = (d && Array.isArray(d.bundles)) ? d : { bundles: [] };
-            } catch (e) { _whoDoc = { bundles: [] }; _whoErr = T('그 사람 묶음을 읽지 못했습니다: ', 'Could not read: ') + e.message; }
+            } catch (e) { _whoDoc = { bundles: [] }; _whoErr = T('그 사람 카드를 읽지 못했습니다: ', 'Could not read: ') + e.message; }
             if (_whoDoc.bundles[0]) _sel = _whoDoc.bundles[0].id;
             // 그 사람 프로젝트가 내 것이 아닐 수 있다 — 팀 프로젝트까지 모은다(한 번)
             if (_scope !== 'team') { _scope = 'team'; paint(); collectTasks(true); return; }
@@ -1265,13 +1313,13 @@
         paint();
     };
 
-    // ══ 3단계 — 🗺 마일스톤 보기(묶음 보드) · 📊 엑셀 리포트 ════════════════════════════════
-    // "A 프로젝트에 가서 이슈를 마일스톤·리포트처럼" — 묶음을 마일스톤(ES·Proto·PP·MP) 칸에 카드로 놓는다. 프로젝트로 거르면 그 프로젝트 업무가 든 묶음만.
-    // ⚠️ 새로 판정하지 않는다 — 카드의 숫자는 전부 membersOf(같은 묶음 판정)에서. 마일스톤이 비었으면 업무 단계의 최빈값(추정 표시).
+    // ══ 3단계 — 🗺 마일스톤 보기(카드 보드) · 📊 엑셀 리포트 ════════════════════════════════
+    // "A 프로젝트에 가서 이슈를 마일스톤·리포트처럼" — 카드를 마일스톤(ES·Proto·PP·MP) 칸에 카드로 놓는다. 프로젝트로 거르면 그 프로젝트 업무가 든 카드만.
+    // ⚠️ 새로 판정하지 않는다 — 카드의 숫자는 전부 membersOf(같은 카드 판정)에서. 마일스톤이 비었으면 업무 단계의 최빈값(추정 표시).
     var _board = false, _boardProj = '';
     function todayYmd() { return ymdOf(Date.now()); }
     function daysBetween(a, b) { return Math.round((tsOf(b) - tsOf(a)) / 86400000); }
-    /** 묶음 하나의 요약 — 보드 카드와 엑셀 첫 시트가 같이 쓴다(두 벌로 두면 숫자가 갈라진다). */
+    /** 카드 하나의 요약 — 보드 카드와 엑셀 첫 시트가 같이 쓴다(두 벌로 두면 숫자가 갈라진다). */
     function bundleSummary(b) {
         var mem = membersOf(b);
         var projs = [], stCnt = {}, last = 0, lastTodo = '', lastCore = '', blocked = 0;
@@ -1285,16 +1333,49 @@
         });
         var ms = b.stage || '', est = false;
         if (!ms) { var top = Object.keys(stCnt).sort(function (a, c) { return stCnt[c] - stCnt[a]; })[0]; if (top) { ms = top; est = true; } }
-        var st = b.status || '진행', today = todayYmd();
+        var st = stOf(b), today = todayYmd();
         var dLeft = b.due ? daysBetween(today, b.due) : null;
+        var statusDays = b.statusAt ? Math.max(0, daysBetween(ymdOf(Date.parse(b.statusAt)), today)) : null;   // 이 상태로 며칠째
+        var staleDays = last ? Math.max(0, daysBetween(ymdOf(last), today)) : null;                             // 업무가 마지막으로 움직인 지 며칠
         return { b: b, mem: mem, projs: projs, ms: ms, est: est, last: last, lastTodo: lastTodo, lastCore: lastCore, blocked: blocked,
-                 status: st, dLeft: dLeft, overdue: dLeft != null && dLeft < 0 && st !== '완료' };
+                 status: st, dLeft: dLeft, overdue: dLeft != null && dLeft < 0 && st !== '완료', statusDays: statusDays, staleDays: staleDays };
+    }
+    // 🎯 보드 — 상태별(기본: 막힘 · 결정·요청 · 진행 중 · 해결) 또는 마일스톤별, 내 카드 또는 팀 전체.
+    //    팀장이 회의에서 "막힌 것·결정 요청한 것" 부터 보게 하는 화면 — 카드마다 쟁점·요청, 그 상태로 며칠째, 정체 일수, 막힌 업무 수가 보인다.
+    //    ⚠️ 새로 판정하지 않는다 — 숫자는 전부 bundleSummary(= membersOf 같은 판정). 팀 전체는 팀원 카드 파일을 읽기만 한다.
+    var _boardBy = 'status', _boardTeam = false, _teamDocs = null, _teamBusy = false;
+    function boardEntries() {
+        var out = [];
+        if (_boardTeam && _teamDocs) {
+            _teamDocs.forEach(function (d) { ((d.doc && d.doc.bundles) || []).forEach(function (b) { out.push({ b: b, key: d.key, name: d.name, mine: d.mine }); }); });
+        } else {
+            ((shownDoc() && shownDoc().bundles) || []).forEach(function (b) { out.push({ b: b, key: _who || myKey(), name: _who ? whoName() : '', mine: !_who }); });
+        }
+        return out;
     }
     function boardSums() {
-        var bs = (shownDoc() && shownDoc().bundles) || [];
-        return bs.map(bundleSummary).filter(function (s) {
+        return boardEntries().map(function (e) {
+            var s = bundleSummary(e.b); s.ownerKey = e.key; s.ownerName = e.name; s.mine = e.mine; return s;
+        }).filter(function (s) {
             return !_boardProj || s.projs.indexOf(_boardProj) >= 0 || ((s.b.rule || {}).projects || []).indexOf(_boardProj) >= 0;
         });
+    }
+    /** 팀 전체 — 팀원 카드 파일을 읽어 둔다(읽기만). 팀원 카드의 업무 수·막힌 일을 세려면 팀 프로젝트까지 모아야 한다(한 번). */
+    async function loadTeamDocs() {
+        if (_teamBusy) return;
+        _teamBusy = true; paint();
+        try {
+            if (!_doc) await load();
+            if (!_people) await loadPeople();
+            var list = [{ key: myKey(), name: T('나', 'Me'), mine: true, doc: _doc }].concat((_people || []).map(function (p) { return { key: p.key, name: p.name, mine: false, doc: null }; }));
+            await Promise.all(list.map(async function (d) {
+                if (d.mine) return;
+                try { var x = await window.nasAppFile.get(relOf(d.key), { json: true }); d.doc = (x && Array.isArray(x.bundles)) ? x : { bundles: [] }; }
+                catch (e) { d.doc = { bundles: [] }; d.err = true; }
+            }));
+            _teamDocs = list;
+            if (_scope !== 'team') { _scope = 'team'; collectTasks(true); }
+        } finally { _teamBusy = false; paint(); }
     }
     function dueHtml(s) {
         if (!s.b.due) return '';
@@ -1308,20 +1389,22 @@
                 (c.ok ? ' <span style="background:' + col[0] + '; color:' + col[1] + '; border-radius:6px; padding:0 4px;">' + esc(c.status) + '</span>' : '') + '</span>';
         }).join(' ');
     }
-    function cardHtml(s) {
-        var b = s.b, done = s.status === '완료';
-        var stChip = window._uiBadgeStyle ? window._uiBadgeStyle() : '';
-        var stCol = done ? ['#e6f4ea', '#1f7a3d'] : s.status === '대기' ? ['#eef1f4', '#555'] : ['#fff4e0', '#8b5a00'];
-        return '<div data-wb-card="' + esc(b.id) + '" onclick="window._wbBoardOpen(\'' + b.id + '\')" title="' + esc(T('눌러서 이 묶음 열기', 'Open this bundle')) + '" style="cursor:pointer; background:#fff; border:1px solid ' + (s.overdue ? '#f5a3a3' : 'var(--ui-cell-line, #e3e6ea)') + '; border-radius:6px; padding:8px 9px; margin-bottom:6px;' + (done ? ' opacity:.6;' : '') + '">' +
+    function cardHtml(s, byStatus) {
+        var b = s.b, st = s.status, open = (st !== '완료');
+        var stale = open && s.staleDays != null && s.staleDays > P.card.staleDays;
+        var meta = [];
+        if (open && s.statusDays != null && s.statusDays >= 1 && (st === '막힘' || st === '대기')) meta.push('<b style="color:' + (st === '막힘' ? '#c92a2a' : '#8b5a00') + ';" title="' + esc(T('이 상태로 바뀐 지', 'In this state for')) + '">' + esc(T(s.statusDays + '일째', s.statusDays + 'd')) + '</b>');
+        meta.push('<span>' + esc(T('업무 ', '') + s.mem.length + T('건', ' tasks')) + '</span>');
+        if (s.projs.length) meta.push('<span title="' + esc(s.projs.join('\n')) + '">📂 ' + esc(s.projs[0]) + (s.projs.length > 1 ? esc(T(' 외 ' + (s.projs.length - 1), ' +' + (s.projs.length - 1))) : '') + '</span>');
+        if (s.last) meta.push('<span' + (stale ? ' style="color:#e8590c; font-weight:bold;" title="' + esc(T('업무가 마지막으로 움직인 지 ' + s.staleDays + '일', 'No task activity for ' + s.staleDays + ' days')) + '"' : '') + '>' + esc((stale ? '⏳ ' + T(s.staleDays + '일 정체', s.staleDays + 'd idle') : T('최근 ', 'last ') + ymdOf(s.last).slice(5))) + '</span>');
+        var due = dueHtml(s); if (due) meta.push(due);
+        return '<div data-wb-card="' + esc(b.id) + '" onclick="window._wbBoardOpen(\'' + esc(b.id) + '\', \'' + esc(s.ownerKey || '') + '\')" title="' + esc(T('눌러서 이 카드 열기', 'Open this card')) + '" style="cursor:pointer; background:#fff; border:1px solid var(--ui-cell-line, #dde3ea); border-left:3px solid ' + (ST_COL[st] || ST_COL['진행'])[1] + '; border-radius:6px; padding:7px 8px; margin-bottom:6px;' + (st === '완료' ? ' opacity:.75;' : '') + '">' +
             '<div style="display:flex; gap:4px; align-items:flex-start;"><b style="flex:1; min-width:0; font-size:12.5px; color:#2c5f8a; word-break:break-all;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
-              '<span style="' + stChip + ' background:' + stCol[0] + '; color:' + stCol[1] + '; flex:0 0 auto;">' + esc(s.status) + '</span></div>' +
-            '<div style="font-size:11px; color:#888; margin-top:3px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' +
-              '<span>' + esc(T('업무 ', '') + s.mem.length + T('건', ' tasks')) + '</span>' +
-              (s.projs.length ? '<span title="' + esc(s.projs.join('\n')) + '">📂 ' + esc(s.projs[0]) + (s.projs.length > 1 ? esc(T(' 외 ' + (s.projs.length - 1), ' +' + (s.projs.length - 1))) : '') + '</span>' : '') +
-              (s.last ? '<span>' + esc(T('최근 ', 'last ') + ymdOf(s.last).slice(5)) + '</span>' : '') +
-              dueHtml(s) +
-            '</div>' +
-            (s.blocked ? '<div style="font-size:11px; color:#b1432f; margin-top:3px;">⚠️ ' + esc(T('막힌 일 ' + s.blocked + '건', s.blocked + ' blocked')) + '</div>' : '') +
+              (_boardTeam && s.ownerName ? '<span title="' + esc(T('이 카드를 만든 사람', 'Owner')) + '" style="font-size:10.5px; color:#5f3dc4; background:#f3f0ff; border-radius:8px; padding:0 6px; white-space:nowrap; flex:0 0 auto;">' + esc(s.ownerName) + '</span>' : '') +
+              (byStatus ? '' : stChipHtml(st)) + '</div>' +
+            (b.ask ? '<div title="' + esc(b.ask) + '" style="margin-top:4px; font-size:11.5px; color:#333; background:#fff8e6; border-left:3px solid #f0a020; padding:2px 6px; border-radius:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + esc(b.ask) + '</div>' : '') +
+            '<div style="font-size:11px; color:#888; margin-top:4px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' + meta.join('') + '</div>' +
+            (s.blocked ? '<div style="font-size:11px; color:#b1432f; margin-top:3px;">⚠️ ' + esc(T('업무에 막힌 일 ' + s.blocked + '건', s.blocked + ' blocked task(s)')) + '</div>' : '') +
             (s.lastTodo ? '<div style="font-size:11px; color:#1971c2; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.lastTodo) + '">To do: ' + esc(s.lastTodo) + '</div>' : '') +
             ((b.jira || []).length ? '<div style="margin-top:4px; display:flex; gap:3px; flex-wrap:wrap;">' + jiraMiniHtml(b.jira) + '</div>' : '') +
             '</div>';
@@ -1331,47 +1414,77 @@
         var allKeys = []; sums.forEach(function (s) { (s.b.jira || []).forEach(function (k) { if (allKeys.indexOf(k) < 0) allKeys.push(k); }); });
         if (allKeys.length) jiraLoad(allKeys);
         var projOpts = {};
-        ((shownDoc() && shownDoc().bundles) || []).forEach(function (b) { bundleSummary(b).projs.forEach(function (p) { projOpts[p] = 1; }); ((b.rule || {}).projects || []).forEach(function (p) { projOpts[p] = 1; }); });
-        var cols = P.stages.concat(['']);
-        var colHtml = cols.map(function (st) {
-            var inCol = sums.filter(function (s) { return s.ms === st; });
-            if (!st && !inCol.length) return '';
-            inCol.sort(function (a, c) {   // 끝난 묶음은 아래로, 나머지는 기한 가까운 순
-                var d = (a.status === '완료') - (c.status === '완료'); if (d) return d;
-                var x = a.b.due || '9999', y = c.b.due || '9999'; return x < y ? -1 : x > y ? 1 : 0;
+        boardEntries().forEach(function (e) { bundleSummary(e.b).projs.forEach(function (p) { projOpts[p] = 1; }); ((e.b.rule || {}).projects || []).forEach(function (p) { projOpts[p] = 1; }); });
+        var byStatus = _boardBy === 'status';
+        var colDefs;
+        if (byStatus) {
+            colDefs = STATUSES.map(function (v) {
+                var items = sums.filter(function (x) { return x.status === v; });
+                items.sort(function (a, c) {   // 막힘·결정요청은 오래된 것부터(가장 오래 못 푼 것), 나머지는 기한 가까운 순, 해결은 최근 것 위로
+                    if (v === '막힘' || v === '대기') { var x = a.statusDays == null ? -1 : a.statusDays, y = c.statusDays == null ? -1 : c.statusDays; return y - x; }
+                    if (v === '완료') return (c.last || 0) - (a.last || 0);
+                    var d1 = a.b.due || '9999', d2 = c.b.due || '9999'; return d1 < d2 ? -1 : d1 > d2 ? 1 : 0;
+                });
+                return { key: v, title: stName(v), color: (ST_COL[v] || ST_COL['진행'])[1], items: items, note: '' };
             });
-            var nEst = inCol.filter(function (s) { return s.est; }).length;
-            return '<div data-wb-col="' + esc(st || '-') + '" style="flex:1 1 0; min-width:170px; background:var(--ui-zebra, #f4f8f9); border-radius:6px; padding:6px; display:flex; flex-direction:column; min-height:0;">' +
-                '<div style="font-weight:bold; font-size:12.5px; color:var(--ui-accent, #00707d); padding:2px 4px 6px; display:flex; gap:6px; align-items:center;">' + esc(st || T('마일스톤 없음', 'No milestone')) +
-                  ' <span style="font-weight:normal; color:#888; font-size:11px;">' + inCol.length + '</span>' +
-                  (nEst ? '<span title="' + esc(T('마일스톤을 안 고른 묶음은 업무 단계의 대부분으로 놓았다', 'Placed by the tasks\' most common stage')) + '" style="font-weight:normal; color:#aaa; font-size:10.5px;">(' + esc(T('추정 ' + nEst, nEst + ' est.')) + ')</span>' : '') + '</div>' +
-                '<div style="flex:1 1 auto; min-height:0; overflow-y:auto;">' + (inCol.map(cardHtml).join('') || '<div style="color:#bbb; font-size:11px; text-align:center; padding:12px 0;">—</div>') + '</div></div>';
+        } else {
+            colDefs = P.stages.concat(['']).map(function (st) {
+                var items = sums.filter(function (x) { return x.ms === st; });
+                items.sort(function (a, c) {
+                    var d = (a.status === '완료') - (c.status === '완료'); if (d) return d;
+                    var x = a.b.due || '9999', y = c.b.due || '9999'; return x < y ? -1 : x > y ? 1 : 0;
+                });
+                var nEst = items.filter(function (x) { return x.est; }).length;
+                return { key: st || '-', title: st || T('마일스톤 없음', 'No milestone'), color: 'var(--ui-accent, #00707d)', items: items, hideEmpty: !st,
+                         note: nEst ? '<span title="' + esc(T('마일스톤을 안 고른 카드는 업무 단계의 대부분으로 놓았다', 'Placed by the tasks\' most common stage')) + '" style="font-weight:normal; color:#e8590c; font-size:10.5px;">' + esc(T('추정 ', 'est. ') + nEst) + '</span>' : '' };
+            });
+        }
+        var colHtml = colDefs.map(function (c) {
+            if (c.hideEmpty && !c.items.length) return '';
+            return '<div data-wb-col="' + esc(c.key) + '" style="flex:1 1 0; min-width:170px; background:var(--ui-zebra, #f4f8f9); border-radius:6px; padding:6px; display:flex; flex-direction:column; min-height:0;">' +
+                '<div style="font-weight:bold; font-size:12.5px; color:' + c.color + '; padding:2px 4px 6px; display:flex; gap:6px; align-items:center;">' + esc(c.title) +
+                  ' <span style="font-weight:normal; color:#888; font-size:11px;">' + c.items.length + '</span>' + (c.note || '') + '</div>' +
+                '<div style="flex:1 1 auto; min-height:0; overflow-y:auto;">' + (c.items.map(function (x) { return cardHtml(x, byStatus); }).join('') || '<div style="color:#bbb; font-size:11px; text-align:center; padding:12px 0;">—</div>') + '</div></div>';
         }).join('');
-        var nOver = sums.filter(function (s) { return s.overdue; }).length;
+        var nOver = sums.filter(function (x) { return x.overdue; }).length;
+        var nStuck = sums.filter(function (x) { return x.status === '막힘' || x.status === '대기'; }).length;
         return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">' +
-              '<b style="font-size:13px; color:#2c5f8a;">🗺 ' + esc(T('마일스톤 보기', 'Milestones')) + '</b>' + SEP +
-              '<select onchange="window._wbBoardProj(this.value)" title="' + esc(T('이 프로젝트 업무가 든 묶음만', 'Bundles with tasks in this project')) + '" style="' + selSt(!!_boardProj) + '">' +
+              '<button onclick="window._wbBoardBy(\'status\')" title="' + esc(T('막힘 · 결정·요청 · 진행 중 · 해결 — 회의에서 막힌 것부터 본다', 'By status')) + '" style="' + pill(byStatus) + '">' + esc(T('상태별', 'By status')) + '</button>' +
+              '<button onclick="window._wbBoardBy(\'stage\')" title="' + esc(T('ES · Proto · PP · MP 칸에 놓고 본다', 'By milestone')) + '" style="' + pill(!byStatus) + '">' + esc(T('마일스톤별', 'By milestone')) + '</button>' + SEP +
+              '<button onclick="window._wbBoardTeam(false)" style="' + pill(!_boardTeam) + '">' + esc(T('내 카드', 'Mine')) + '</button>' +
+              '<button onclick="window._wbBoardTeam(true)" title="' + esc(T('팀원 카드까지 한 판에(읽기 전용) — 팀원 카드를 누르면 그 사람 카드로 열린다', 'Everyone\'s cards (read-only)')) + '" style="' + pill(_boardTeam) + '">' + esc(T('팀 전체', 'Team')) + '</button>' + SEP +
+              '<select onchange="window._wbBoardProj(this.value)" title="' + esc(T('이 프로젝트 업무가 든 카드만', 'Cards with tasks in this project')) + '" style="' + selSt(!!_boardProj) + '">' +
                 '<option value="">' + esc(T('프로젝트 전체', 'All projects')) + '</option>' +
                 Object.keys(projOpts).sort().map(function (p) { return '<option value="' + esc(p) + '"' + (p === _boardProj ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>' +
-              '<span style="font-size:11px; color:#888;">' + esc(T('묶음 ', '') + sums.length + T('개', ' bundles')) + '</span>' +
+              '<span style="font-size:11px; color:#888;">' + esc(T('카드 ', '') + sums.length + T('개', ' cards')) + '</span>' +
+              (nStuck ? '<span style="font-size:11px; color:#c92a2a; font-weight:bold;">' + esc(T('막힘·결정요청 ' + nStuck, nStuck + ' stuck')) + '</span>' : '') +
               (nOver ? '<span style="font-size:11px; color:#e03131; font-weight:bold;">' + esc(T('기한 지남 ' + nOver, nOver + ' overdue')) + '</span>' : '') +
+              (_teamBusy ? '<span style="font-size:11px; color:#888;">⏳ ' + esc(T('팀원 카드를 읽는 중…', 'Reading…')) + '</span>' : '') +
               '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
               '<span style="flex:1;"></span>' +
-              '<button onclick="window._wbExcel(\'all\')" title="' + esc(T('보이는 묶음을 엑셀 리포트로(요약 + 업무)', 'Excel report of the bundles shown')) + '" style="' + btnSt() + '">📊 ' + esc(T('엑셀', 'Excel')) + '</button>' +
+              '<button onclick="window._wbExcel(\'all\')" title="' + esc(T('보이는 카드를 엑셀 리포트로(요약 + 업무)', 'Excel report of the cards shown')) + '" style="' + btnSt() + '">📊 ' + esc(T('엑셀', 'Excel')) + '</button>' +
             '</div>' +
             (sums.length ? '<div id="wb-board" style="flex:1 1 auto; min-height:0; display:flex; gap:8px; overflow-x:auto;">' + colHtml + '</div>'
-                         : '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(_boardProj ? T('이 프로젝트 업무가 든 묶음이 없습니다.', 'No bundles for this project.') : T('묶음이 없습니다.', 'No bundles.')) + '</div>');
+                         : '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(_boardTeam && _teamBusy ? T('읽는 중…', 'Reading…') : _boardProj ? T('이 프로젝트 업무가 든 카드가 없습니다.', 'No cards for this project.') : T('카드가 없습니다.', 'No cards.')) + '</div>');
     }
     window._wbBoard = function () { _board = !_board; _linkFor = null; paint(); };
     window._wbBoardProj = function (p) { _boardProj = String(p || ''); paint(); };
-    window._wbBoardOpen = function (id) { _board = false; _sel = id; _view = 'list'; _linkFor = null; paint(); };
+    window._wbBoardBy = function (v) { _boardBy = v === 'stage' ? 'stage' : 'status'; paint(); };
+    window._wbBoardTeam = function (on) { _boardTeam = !!on; if (_boardTeam) loadTeamDocs(); else paint(); };
+    /** 카드를 누르면 그 카드 화면으로 — 팀원 카드면 그 사람 카드(읽기 전용)로 열고 그 카드를 고른다. */
+    window._wbBoardOpen = async function (id, ownerKey) {
+        _board = false; _linkFor = null; _view = 'list';
+        var mine = !ownerKey || String(ownerKey).toLowerCase() === String(myKey() || '').toLowerCase();
+        if (!mine) await window._wbWho(ownerKey); else if (_who) await window._wbWho('');
+        _sel = id; paint();
+    };
 
-    // ── 📊 엑셀 리포트 — ① 묶음 요약 ② 전개 요약 ③ 업무(묶음·날짜순) ④ 흐름. 화면 보드와 같은 bundleSummary · 화면 전개 요약과 같은 storyOf ──
+    // ── 📊 엑셀 리포트 — ① 카드 요약 ② 전개 요약 ③ 업무(카드·날짜순) ④ 흐름. 화면 보드와 같은 bundleSummary · 화면 전개 요약과 같은 storyOf ──
     window._wbExcel = async function (scope) {
         if (typeof XLSX === 'undefined') { toast(T('엑셀 라이브러리를 못 불러왔습니다.', 'Excel library not loaded.'), 'error'); return false; }
         if (_scan.busy || !_tasks) { toast(T('업무를 모으는 중입니다 — 끝나면 다시 눌러 주세요.', 'Still gathering tasks — try again shortly.'), 'warning'); return false; }
         var sums = scope === 'one' ? (cur() ? [bundleSummary(cur())] : []) : boardSums();
-        if (!sums.length) { toast(T('내보낼 묶음이 없습니다.', 'No bundles to export.'), 'warning'); return false; }
+        if (!sums.length) { toast(T('내보낼 카드가 없습니다.', 'No cards to export.'), 'warning'); return false; }
         var keys = []; sums.forEach(function (s) { (s.b.jira || []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
         if (keys.length) { try { await jiraLoad(keys); } catch (e) { /* 번호만 적는다 */ } }
         // 📔 흐름 시트용 일일보고(화면 흐름 보기와 같은 것 — 보는 사람 것, 최근 P.flowMonths 달). 이미 읽었으면 그대로.
@@ -1398,39 +1511,39 @@
             };
             var stLabel = function (s) { return window._ganttStatusLabel ? window._ganttStatusLabel(s) : s; };
             var jiraTxt = function (b) { return (b.jira || []).map(function (k) { var c = _jira[k] || {}; return k + (c.ok ? ' (' + c.status + ')' : ''); }).join('\n'); };
-            // ① 묶음 요약
-            var h1 = en ? ['Milestone', 'Bundle', 'Status', 'Due', 'Tasks', 'Projects', 'Last activity', 'Blocked', 'Latest To do', 'JIRA']
-                        : ['마일스톤', '묶음', '상태', '기한', '업무 수', '프로젝트', '최근 활동', '막힌 일', '마지막 To do', 'JIRA'];
+            // ① 카드 요약
+            var h1 = en ? ['Milestone', 'Card', 'Status', 'Issue / ask', 'Due', 'Tasks', 'Projects', 'Last activity', 'Blocked', 'Latest To do', 'JIRA', 'Owner']
+                        : ['마일스톤', '카드', '상태', '쟁점·요청', '기한', '업무 수', '프로젝트', '최근 활동', '막힌 일', '마지막 To do', 'JIRA', '담당'];
             var a1 = [h1], z1 = [false], red1 = {};
             sums.forEach(function (s, i) {
-                a1.push([(s.ms || '') + (s.est ? (en ? ' (est.)' : ' (추정)') : ''), s.b.title || '', s.status, (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''),
-                         s.mem.length, s.projs.join('\n'), s.last ? ymdOf(s.last) : '', s.blocked || '', s.lastTodo, jiraTxt(s.b)]);
+                a1.push([(s.ms || '') + (s.est ? (en ? ' (est.)' : ' (추정)') : ''), s.b.title || '', stName(s.status) + (s.statusDays >= 1 && (s.status === '막힘' || s.status === '대기') ? ' ' + (en ? s.statusDays + 'd' : s.statusDays + '일째') : ''), s.b.ask || '', (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''),
+                         s.mem.length, s.projs.join('\n'), s.last ? ymdOf(s.last) : '', s.blocked || '', s.lastTodo, jiraTxt(s.b), s.ownerName || '']);
                 z1.push(i % 2 === 1);
-                if (s.overdue) red1[(i + 1) + ':3'] = 1;
-                if (s.blocked) red1[(i + 1) + ':7'] = 1;
+                if (s.overdue) red1[(i + 1) + ':4'] = 1;
+                if (s.blocked || s.status === '막힘') red1[(i + 1) + ':8'] = 1;
             });
             var ws1 = XLSX.utils.aoa_to_sheet(a1);
-            ws1['!cols'] = [10, 28, 7, 13, 7, 22, 11, 7, 34, 22].map(function (w) { return { wch: w }; });
-            styleSheet(ws1, a1, h1.length, z1, [1, 5, 8, 9], [0, 2, 3, 4, 6, 7], [1], red1);
-            // ② 업무 — 묶음마다 날짜순(한 업무가 두 묶음에 들면 두 번 나온다)
+            ws1['!cols'] = [10, 28, 12, 34, 13, 7, 22, 11, 7, 34, 22, 10].map(function (w) { return { wch: w }; });
+            styleSheet(ws1, a1, h1.length, z1, [1, 3, 6, 9, 10], [0, 2, 4, 5, 7, 8, 11], [1], red1);
+            // ② 업무 — 카드마다 날짜순(한 업무가 두 카드에 들면 두 번 나온다)
             var whyTxt = function (w) { var k = w.split(':')[0]; return k === 'rule' ? (en ? 'rule' : '조건') : k === 'thread' ? (en ? 'same mail' : '같은 메일') : k === 'manual' ? (en ? 'manual' : '직접') : k === 'code' ? w.slice(5) : k === 'jira' ? w.slice(5) : w; };
-            var h2 = en ? ['Bundle', 'Milestone', 'Date', 'Stage', 'Role', 'Project', 'Task', 'Kind', 'Summary', 'To do', 'Blocked', 'Status', 'Why']
-                        : ['묶음', '마일스톤', '날짜', '단계', '구분', '프로젝트', '업무', '종류', '핵심내용', 'To do', '막힌 일', '현황', '근거'];
+            var h2 = en ? ['Card', 'Milestone', 'Date', 'Stage', 'Role', 'Project', 'Task', 'Kind', 'Summary', 'To do', 'Blocked', 'Status', 'Why']
+                        : ['카드', '마일스톤', '날짜', '단계', '구분', '프로젝트', '업무', '종류', '핵심내용', 'To do', '막힌 일', '현황', '근거'];
             var a2 = [h2], z2 = [false];
             sums.forEach(function (s, i) {
                 s.mem.forEach(function (m) {
                     var t = m.t;
                     a2.push([s.b.title || '', s.ms || '', ymdOf(t.date || t.start), t.stage || '', t.cat || '', t.p, t.n, t.kind || '', t.core || '', t.todo || '', t.issue || '', stLabel(t.status || ''), m.why.map(whyTxt).join(', ')]);
-                    z2.push(i % 2 === 1);   // 같은 묶음끼리 같은 색
+                    z2.push(i % 2 === 1);   // 같은 카드끼리 같은 색
                 });
             });
             var ws2 = XLSX.utils.aoa_to_sheet(a2);
             ws2['!cols'] = [22, 9, 11, 14, 6, 20, 26, 10, 40, 30, 24, 8, 14].map(function (w) { return { wch: w }; });
             styleSheet(ws2, a2, h2.length, z2, [0, 6, 8, 9, 10], [1, 2, 4, 11], [0, 6], {});
-            // ③ 흐름 — 묶음마다 날짜순: 메일 업무 + 그 업무에 적은 일일보고(한 일·할 일·막힌 일). 화면 흐름 보기와 같은 flowEvents
+            // ③ 흐름 — 카드마다 날짜순: 메일 업무 + 그 업무에 적은 일일보고(한 일·할 일·막힌 일). 화면 흐름 보기와 같은 flowEvents
             var whoName = _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : T('나', 'me');
-            var h3 = en ? ['Bundle', 'Date', 'Source', 'Project', 'Task', 'Done / Summary', 'To do', 'Blocked', 'Status']
-                        : ['묶음', '날짜', '출처', '프로젝트', '업무', '한 일 · 핵심내용', '할 일 · To do', '막힌 일', '현황'];
+            var h3 = en ? ['Card', 'Date', 'Source', 'Project', 'Task', 'Done / Summary', 'To do', 'Blocked', 'Status']
+                        : ['카드', '날짜', '출처', '프로젝트', '업무', '한 일 · 핵심내용', '할 일 · To do', '막힌 일', '현황'];
             var a3 = [h3], z3 = [false], bold3 = {}, nDaily = 0;
             sums.forEach(function (s, i) {
                 flowEvents(s.mem).forEach(function (e) {
@@ -1453,9 +1566,9 @@
             // 일일보고 줄은 출처 칸을 초록 글자로(화면 흐름 보기의 📔 와 같은 구분)
             Object.keys(bold3).forEach(function (ri) { var c = ws3[XLSX.utils.encode_cell({ r: +ri, c: 2 })]; if (c && c.s) c.s.font = { bold: true, color: { rgb: '2F9E44' } }; });
             // ④ 전개 요약 (2026-12-01 사용자 요청 "전개 요약도 엑셀 리포트에") — 화면 전개 요약과 **같은 storyOf**(두 벌로 두면 갈라진다).
-            //    묶음마다: 한눈에 → (보관된 🤖 한 문단) → 주별(대표 줄·조용한 주) → 지금. AI 는 부르지 않는다(보관본만 싣는다).
-            var h4 = en ? ['Bundle', 'Part', 'Period', 'Stage', 'Items', 'Blocked', 'What happened']
-                        : ['묶음', '구분', '기간', '단계', '건수', '막힌 일', '내용'];
+            //    카드마다: 한눈에 → (보관된 🤖 한 문단) → 주별(대표 줄·조용한 주) → 지금. AI 는 부르지 않는다(보관본만 싣는다).
+            var h4 = en ? ['Card', 'Part', 'Period', 'Stage', 'Items', 'Blocked', 'What happened']
+                        : ['카드', '구분', '기간', '단계', '건수', '막힌 일', '내용'];
             var a4 = [h4], z4 = [false], red4 = {}, grey4 = {};
             var lineTxt = function (x) {
                 return mmdd(x.d) + ' ' + (x.kind === 'task' ? (en ? '[Mail] ' : '[메일] ') : (en ? '[Daily] ' : '[일일보고] ')) + x.title +
@@ -1497,13 +1610,13 @@
             styleSheet(ws4, a4, h4.length, z4, [0, 2, 3, 6], [1, 4, 5], [0, 1], red4);
             Object.keys(grey4).forEach(function (ri) { var c = ws4[XLSX.utils.encode_cell({ r: +ri, c: 6 })]; if (c && c.s) c.s.font = { color: { rgb: '999999' } }; });
             var wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws1, en ? 'Bundles' : '묶음 요약');
+            XLSX.utils.book_append_sheet(wb, ws1, en ? 'Cards' : '카드 요약');
             XLSX.utils.book_append_sheet(wb, ws4, en ? 'Story' : '전개 요약');
             XLSX.utils.book_append_sheet(wb, ws2, en ? 'Tasks' : '업무');
             XLSX.utils.book_append_sheet(wb, ws3, en ? 'Flow' : '흐름');
             var who = _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : (myKey() || '');
             var tag = scope === 'one' ? (sums[0].b.title || 'bundle') : (_boardProj || (en ? 'all' : '전체'));
-            var fn = (en ? 'WorkBundles_' : '업무묶음_') + String(who + '_' + tag).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) + '_' + todayYmd().replace(/-/g, '') + '.xlsx';
+            var fn = (en ? 'WorkBundles_' : '이슈카드_') + String(who + '_' + tag).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) + '_' + todayYmd().replace(/-/g, '') + '.xlsx';
             XLSX.writeFile(wb, fn);
             toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn) +
                 (flowNote ? ' ⚠️ ' + T('일일보고를 못 읽어 흐름 시트엔 메일 업무만: ', 'Daily reports unreadable — flow has mail tasks only: ') + flowNote
@@ -1537,7 +1650,7 @@
     function init() {
         // ⚠️ 일일 보고 헤더에 단추를 두지 않는다 — 1366px 에서 헤더가 넘쳐 다른 단추 글자가 세로로 깨졌다(실측). 입구는 하단 바 칩 하나.
         if (window._taskbarLauncher) {
-            window._taskbarLauncher({ id: 'wb', label: T('업무 묶음', 'Work bundles'), ti: 'packages', isOpen: isOpen, toggle: function () { return window.wbToggle(); } });
+            window._taskbarLauncher({ id: 'wb', label: T('이슈 카드', 'Issue cards'), ti: 'target', isOpen: isOpen, toggle: function () { return window.wbToggle(); } });
             var watch = function () {
                 var m = document.getElementById('wb-modal');
                 if (m && !m._mtlObs) {

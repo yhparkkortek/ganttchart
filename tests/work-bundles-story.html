@@ -138,7 +138,7 @@ f.onload = async function () {
     var rx = await W._wbExcel('one'); await sleep(200);
     W.XLSX.writeFile = saved.wf; delete saved.wf;
     var wbx = written.length ? written[0].wb : null;
-    chk(!!wbx && wbx.SheetNames.join(',') === '묶음 요약,전개 요약,업무,흐름', '엑셀 시트 — 묶음 요약 · 전개 요약 · 업무 · 흐름 — ' + (wbx && wbx.SheetNames.join(',')));
+    chk(!!wbx && wbx.SheetNames.join(',') === '카드 요약,전개 요약,업무,흐름', '엑셀 시트 — 카드 요약 · 전개 요약 · 업무 · 흐름 — ' + (wbx && wbx.SheetNames.join(',')));
     var srows = (rx && rx.story || []).slice(1);
     chk(srows.map(function (x) { return x[1]; }).join(',') === '한눈에,🤖 한 문단,주,조용함,주,주,조용함,주,지금', '전개 요약 줄 순서 — ' + srows.map(function (x) { return x[1]; }).join(','));
     var sr = function (k, n) { return srows.filter(function (x) { return x[1] === k; })[n || 0] || []; };

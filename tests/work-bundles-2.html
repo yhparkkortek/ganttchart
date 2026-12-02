@@ -86,7 +86,7 @@ f.onload = async function () {
     chk(rb(pinB).left < rb(wbB).left && rb(wbB).left < rb(delB).left, '순서: 핀셋 → 묶기 → 휴지통');
     chk(!!r1.querySelector('span[onclick*="MailRaw"]') && !opsCell.querySelector('span[onclick*="MailRaw"]'), '원문 📧 은 업무 칸 그대로(이 칸으로 안 옮김)');
     var bar = D.getElementById('daily-cand-bar');
-    var wsel = bar && [].slice.call(bar.querySelectorAll('select')).filter(function (s) { return /묶음 전체/.test(s.options[0].textContent); })[0];
+    var wsel = bar && [].slice.call(bar.querySelectorAll('select')).filter(function (s) { return /카드 전체/.test(s.options[0].textContent); })[0];
     chk(!!wsel && [].slice.call(wsel.options).some(function (o) { return o.value === '금형 수정'; }), '표 위 줄에 "묶음" 거르기 상자(묶음이 하나여도 뜬다)');
     wsel.value = '금형 수정'; wsel.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(300);
     var names = [].slice.call(D.querySelectorAll('#daily-cand tbody tr b')).map(function (b) { return b.textContent; });
@@ -95,7 +95,7 @@ f.onload = async function () {
     // ② 📦 단추 — 넣기 / 빼기 / 조건으로 든 업무 빼기 / 새 묶음
     var pickOn = async function (nm) { var tr = candRow(nm); tr.querySelector('.wb-ops-btn').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 })); await sleep(300); return D.getElementById('wb-pick-pop'); };
     var pop = await pickOn('회로 Cost 변동');
-    chk(!!pop && /금형 수정/.test(pop.textContent) && /인증/.test(pop.textContent) && /새 묶음/.test(pop.textContent), '📦 단추 → 내 묶음 목록 + 새 묶음 창');
+    chk(!!pop && /금형 수정/.test(pop.textContent) && /인증/.test(pop.textContent) && /새 카드/.test(pop.textContent), '📦 단추 → 내 묶음 목록 + 새 묶음 창');
     pop.querySelector('[data-wb-i="0"]').click(); await sleep(500);
     chk(/금형 수정/.test(tagOf(candRow('회로 Cost 변동'))), '고르면 그 묶음에 들어가 📦 아이콘이 바로 켜진다');
     await W._wbFlush();
@@ -125,7 +125,7 @@ f.onload = async function () {
     W._psSetMode('day'); await sleep(2500);
     var fRow = [].slice.call(D.querySelectorAll('#ps-facts-body tbody tr')).filter(function (tr) { return /금형 PO 공유/.test(tr.textContent); })[0];
     chk(!!fRow && /금형 수정/.test(tagOf(fRow)), '프로젝트 리뷰 근거 사실 표에도 📦 아이콘(현황·삭제 칸)');
-    var psel = [].slice.call(D.querySelectorAll('#ps-facts-body select')).filter(function (s) { return /묶음 전체/.test(s.options[0].textContent); })[0];
+    var psel = [].slice.call(D.querySelectorAll('#ps-facts-body select')).filter(function (s) { return /카드 전체/.test(s.options[0].textContent); })[0];
     chk(!!psel, '리뷰 표 위 줄에도 "묶음" 거르기 상자');
     // ④ 이름표를 누르면 그 묶음이 열린다 + 🎫 JIRA 연결
     fRow.querySelector('.wb-ops-btn').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 })); await sleep(300);
