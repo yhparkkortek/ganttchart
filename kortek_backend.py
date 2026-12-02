@@ -9829,7 +9829,9 @@ _MODEL_SPEC_PHOTO_AREAS = {
     'att_pic_packing': ('B203', 'AF227'),
     'att_pic_pallet': ('B253', 'V274'),
     'att_pic_container': ('B303', 'AF325'),
-    'att_pic_2d': ('B353', 'AF399'),
+    # 🔍 [2026-12-02 사용자 요청] INSPECTION SPEC — 양식 9쪽(2D 앞)을 새로 두고 2D 는 10쪽(401~450)으로 밀었다
+    'att_pic_inspect': ('B353', 'AF399'),
+    'att_pic_2d': ('B403', 'AF449'),
 }
 
 

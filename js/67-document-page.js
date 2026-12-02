@@ -444,7 +444,7 @@
                 { title: '# 10. CONTAINER SHIPPING', kind: 'photomark', key: 'att_pic_container',
                   hint: '컨테이너 적재 사진을 올려 주세요.' },
                 // 🔍 [2026-12-02 사용자 요청] Inspection SPEC — 10번 아래·2D 앞, 사진 칸과 같은 기능(📍·여러 쪽·다른 칸 파일 쓰기·오피스 미리보기).
-                //    ⚠️ 원본저장 엑셀 양식엔 아직 자리가 없다(백엔드 _MODEL_SPEC_PHOTO_AREAS 에 없음 — 원본 정리 때 같이).
+                //    원본저장 엑셀은 양식 9쪽(2D 는 10쪽으로 밀림) — 백엔드 _MODEL_SPEC_PHOTO_AREAS 'att_pic_inspect'.
                 { title: '# 11. INSPECTION SPEC', kind: 'photomark', key: 'att_pic_inspect',
                   hint: '검사 사양(Inspection SPEC) 자료를 올려 주세요.' },
                 { title: '# 12. 2D DRAWING', kind: 'photomark', key: 'att_pic_2d',
