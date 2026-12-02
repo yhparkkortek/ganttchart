@@ -206,9 +206,13 @@
                 프로젝트명:   String(pm.프로젝트명 || '').trim(),
                 고객사:       String(pm.고객사 || '').trim() || (window.getSummaryCustomer ? window.getSummaryCustomer() : ''),
                 모델명:       String(pm.모델명 || '').trim() || (window.getSummaryModel ? window.getSummaryModel() : ''),
-                // 🏷 [2026-12-02 사용자 요청 "고객 모델명·고객 모델내역도 Summary 에 있으니까 기본으로"]
-                //    고객모델명은 이미 unitCard 로 덮여 있었지만 고객모델내역은 ctx.meta 에 아예 없었다
-                //    (라벨사양서 등 어느 문서도 못 꺼내 썼다) — 같은 자리에 같은 방식으로 추가.
+                // 🏷🏷 [2026-12-02 실측 버그, 사용자 제보 "고객 모델명 모델내역은 왜 없어?"] 둘 다
+                //    unitCard 로 덮이는 줄 알았는데, **unitCard 는 제품구분자(MVD/TVD/TPR…)를
+                //    늘린 프로젝트에서만 생긴다**(`activeUnit` 이 있어야 찾는다) — 단일모델
+                //    프로젝트(대다수)는 `unitCard`가 null 이라 그 덮어쓰기 블록을 통째로 건너뛴다.
+                //    고객모델내역은 그래서 여기 base 에 추가해 뒀는데 고객모델명은 **base 에 아예
+                //    없어서** 단일모델 프로젝트에선 ctx.meta.고객모델명 이 영영 undefined 였다.
+                고객모델명:   String(pm.고객모델명 || '').trim(),
                 고객모델내역: String(pm.고객모델내역 || '').trim(),
                 인치:         String(pm.인치 || '').trim() || (window.getSummaryInch ? window.getSummaryInch() : ''),
                 KTKPN:        String(pm.KTKPN || '').trim(),
