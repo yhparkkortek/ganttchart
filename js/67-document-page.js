@@ -1026,9 +1026,17 @@
         var list = window._docRevisions(id);
         var cur = window._docState.revision;
         if (cur && list.indexOf(cur) !== -1) return cur;
-        for (var i = list.length - 1; i >= 0; i--) { if (window._docRevisionHasData(id, list[i])) return list[i]; }
-        return list[0];
+        if (_docRevMemo && Object.prototype.hasOwnProperty.call(_docRevMemo, id)) return _docRevMemo[id];
+        var pick = list[0];
+        for (var i = list.length - 1; i >= 0; i--) { if (window._docRevisionHasData(id, list[i])) { pick = list[i]; break; } }
+        if (_docRevMemo) _docRevMemo[id] = pick;
+        return pick;
     };
+    // ⚡ [2026-12-02 신고 "Document 탭에서 마우스·타자가 멈춘다"] 리비전을 고르지 않은 문서는 칸 하나 그릴 때마다
+    //    위 반복(모든 리비전의 모든 칸 훑기)을 다시 돌았다 — PRODUCT SPEC 한 번 그리기에 1,576번(실측 ~0.15초).
+    //    **한 번 그리는 동안만**(`_docRender` 안) 고른 결과를 기억한다 — 그리는 중엔 사람이 칸을 못 고치니
+    //    답이 같다. 그리기 밖(칸 고치기·불러오기)은 예전처럼 매번 새로 본다.
+    var _docRevMemo = null;
     window._docActiveRevision = _docActiveRevision;
     var _docData = function (id) {
         var form = _formById(id);
@@ -6586,7 +6594,17 @@
     };
     window._docDeskFit = _docDeskFit;
 
+    //    `window._docRenderGen` — 지금 그리는 중이면 그 회차 번호(밖에선 0). js/76 PRODUCT SPEC 의 BOM 부품 찾기가
+    //    같은 그리기 동안만 결과를 기억하는 데 쓴다.
+    var _docRenderSeq = 0;
+    window._docRenderGen = 0;
     window._docRender = function () {
+        var outer = !_docRevMemo;
+        if (outer) { _docRevMemo = {}; window._docRenderGen = ++_docRenderSeq; }
+        try { return _docRenderNow.apply(this, arguments); }
+        finally { if (outer) { _docRevMemo = null; window._docRenderGen = 0; } }
+    };
+    var _docRenderNow = function () {
         var body = document.getElementById('doc-page-body');
         var tools = document.getElementById('doc-header-tools');
         if (!body || !tools) return;

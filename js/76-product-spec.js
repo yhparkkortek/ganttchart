@@ -532,8 +532,32 @@
         return _bomPartIn((st && st.rows) || [], cat);
     };
     // 같은 규칙을 **다른 모델·다른 프로젝트의 BOM 행**에도 — 참고 사양서가 같은 보드를 쓰는지 가를 때(📑)
+    // ⚡ [2026-12-02 신고 "Document 탭에서 마우스·타자가 멈춘다"] 한 번 그릴 때 이 두 함수가 칸마다 불려
+    //    BOM 전체(STELLAR32 수백 행)를 수백 번 다시 훑었다(실측: PRODUCT SPEC 탭 전환 0.5~1.3초 중 ~0.2초).
+    //    **Document 한 번 그리는 동안만**(js/67 `_docRender` 가 `window._docRenderGen` 을 세운다) 결과를 기억한다 —
+    //    그리는 중엔 BOM 이 안 바뀐다. 그리기 밖(내보내기·검사·BOM 고치기)은 예전처럼 매번 새로 훑는다
+    //    (⚠️ 같은 흐름 안에서 행 배열을 그 자리에서 고치는 곳이 있어 '마이크로태스크까지' 로 잡으면 옛 답을 준다 —
+    //    tests/product-spec.browser.js 가 잡았다). 열쇠는 행 배열 + 종류.
+    var _psTick = null;
+    var _psTickMemo = function () {
+        var gen = window._docRenderGen || 0;
+        if (!gen) return null;
+        if (!_psTick || _psTick.gen !== gen) _psTick = { gen: gen, part: new Map(), conn: new Map() };
+        return _psTick;
+    };
+    var _psMemoGet = function (map, rows, cat) { var m = map.get(rows); return m && Object.prototype.hasOwnProperty.call(m, cat) ? { hit: true, v: m[cat] } : null; };
+    var _psMemoSet = function (map, rows, cat, v) { var m = map.get(rows); if (!m) { m = {}; map.set(rows, m); } m[cat] = v; return v; };
     var _bomPartIn = function (rows, cat) {
         if (!rows || !rows.length) return null;
+        var memo = _psTickMemo();
+        if (!memo) return _bomPartInNow(rows, cat);
+        var got = _psMemoGet(memo.part, rows, cat);
+        if (got) return got.v && typeof got.v === 'object' ? { code: got.v.code, name: got.v.name, desc: got.v.desc } : got.v;
+        var v = _bomPartInNow(rows, cat);
+        _psMemoSet(memo.part, rows, cat, v);
+        return v && typeof v === 'object' ? { code: v.code, name: v.name, desc: v.desc } : v;
+    };
+    var _bomPartInNow = function (rows, cat) {
         var rule = (window.PS_BOM_PARTS || {})[cat];
         if (!rule) return null;
         var best = null, bestLv = 99;
@@ -584,6 +608,15 @@
         var st = window._bomStore ? window._bomStore() : null;
         var rows = (st && st.rows) || [];
         if (!rows.length) return null;
+        var memo = _psTickMemo();
+        if (!memo) return _bomConnectorsNow(cat, rows);
+        var got = _psMemoGet(memo.conn, rows, cat);
+        if (got) return got.v.map(function (c) { return { eb: c.eb.slice(), part: c.part, maker: c.maker, code: c.code }; });
+        var out = _bomConnectorsNow(cat, rows);
+        _psMemoSet(memo.conn, rows, cat, out);
+        return out.map(function (c) { return { eb: c.eb.slice(), part: c.part, maker: c.maker, code: c.code }; });
+    };
+    var _bomConnectorsNow = function (cat, rows) {
         var bp = _bomPart(cat);
         if (!bp) return [];
         var at = -1;
