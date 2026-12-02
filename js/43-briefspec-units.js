@@ -698,7 +698,8 @@
         { title: 'Board · Firmware', start: 'AD Board' },
         { title: 'Back Light', start: 'LED String Current' },
         { title: 'Mechanical', start: 'Black Border (L/R/Top/Bottom)' },
-        { title: 'Certification · Environment', start: 'Certification' },
+        { title: 'Certification', start: 'Certification' },
+        { title: 'Environment', start: 'Storage temperature' },   // 🗂 2026-12-02 사용자 요청 "분리"
         { title: 'Power', start: 'Input voltage' }
     ];
     (function () {
