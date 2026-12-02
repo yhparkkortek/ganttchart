@@ -731,7 +731,7 @@
         items: ['LCD Monitor', 'Light', 'Total', 'Touch'],
         // 🔌 [2026-12-01 사용자 요청 "Input voltage 도 전압·전류로 소비전력"] 묶음 밖 한 줄짜리 — 같은 계산, Total 합에는 안 들어간다
         alone: ['Input voltage'],
-        total: 'Total'   // ➕ [2026-12-01 사용자 결정 "Total 합산"] 이 줄은 나머지 줄 W 의 합 — `Sum = <W>W`
+        total: 'Total'   // ➕ [2026-12-01 사용자 결정 "Total 합산"] 이 줄은 나머지 줄 W 의 합 — `<W>W` (2026-12-02 'Sum =' 뺌)
     };
     (function () {
         var norm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
@@ -783,10 +783,27 @@
             if (fillTotal(tr)) changed = true;
             if (changed && window._markNonGanttDirty) window._markNonGanttDirty();
         });
-        // ➕ Total 줄 = 같은 묶음 다른 줄의 W 합. Total 칸이 비었거나 '-' 거나 **앞서 이 기능이 쓴 `Sum = …W`** 일 때만 쓴다
+        // ➕ Total 줄 = 같은 묶음 다른 줄의 W 합. Total 칸이 비었거나 '-' 거나 **앞서 이 기능이 쓴 값 그대로** 일 때만 쓴다
         //    (사람이 Total 에 직접 적은 값·전압·전류는 그대로 — 전압·전류면 위 계산이 그 줄만 계산한다).
         //    각 줄의 W = ` = NNW` 꼬리, 없으면 칸 안 첫 'NNW'(예전처럼 '51W' 만 적은 줄도 셈). W 가 하나도 없으면 자동 값은 비운다.
+        // ✂️ [2026-12-02 사용자 요청 "SUM = 는 빼줘"] 이제 `108.75W` 만 쓴다. 그래서 '이 기능이 쓴 값' 은 글 모양으로 못 가린다
+        //    (사람이 적은 '100W' 와 같은 모양) → 마지막에 쓴 값을 모델별로 적어 두고(`tabData.briefSpecPowerTotal[모델]`),
+        //    칸이 그 값 그대로일 때만 다시 쓴다(js/90 `briefSpecPanelFill` 과 같은 방식). 옛 `Sum = …W` 는 자동 값으로 보고 바꾼다.
         var SUM_RE = /^\s*Sum\s*=\s*[\d.]+\s*W\s*$/i;
+        var _totStore = function () {
+            window.tabData = window.tabData || {};
+            var td = window.tabData, u = window.mcActiveUnit || '';
+            td.briefSpecPowerTotal = td.briefSpecPowerTotal || {};
+            return { get: function () { return td.briefSpecPowerTotal[u]; },
+                     set: function (v) { td.briefSpecPowerTotal[u] = v; } };
+        };
+        var _isAutoTotal = function (cur) {
+            cur = String(cur == null ? '' : cur).trim();
+            if (!cur || cur === '-' || SUM_RE.test(cur)) return true;
+            var last = _totStore().get();
+            return !!last && cur === String(last).trim();
+        };
+        var _sumText = function (sum) { return (Math.round(sum * 100) / 100) + 'W'; };
         window._bsRowWatts = function (text) {
             var s = String(text == null ? '' : text);
             var m = s.match(/=\s*([\d.]+)\s*W\s*$/i) || s.match(/([\d.]+)\s*W(?![A-Za-z])/i);
@@ -823,8 +840,10 @@
                 });
                 if (total && !window._bsPowerCalc(total.modelA)) {
                     var cur = String(total.modelA || '').trim();
-                    if (!cur || cur === '-' || SUM_RE.test(cur)) {
-                        var next = any ? 'Sum = ' + (Math.round(sum * 100) / 100) + 'W' : (SUM_RE.test(cur) ? '' : (total.modelA || ''));
+                    if (_isAutoTotal(cur)) {
+                        var wasAuto = !!cur && cur !== '-';
+                        var next = any ? _sumText(sum) : (wasAuto ? '' : (total.modelA || ''));
+                        if (any) _totStore().set(next);
                         if (next !== (total.modelA || '')) { total.modelA = next; changed++; }
                     }
                 }
@@ -857,8 +876,9 @@
             if (!totalTr) return false;
             var ti = totalTr.querySelector('input[data-field="modelA"]');
             var cur = String(ti.value || '').trim();
-            if (cur && cur !== '-' && !SUM_RE.test(cur)) return false;   // 사람이 적은 Total 은 그대로
-            var next = any ? 'Sum = ' + (Math.round(sum * 100) / 100) + 'W' : (SUM_RE.test(cur) ? '' : cur);
+            if (!_isAutoTotal(cur)) return false;   // 사람이 적은 Total 은 그대로
+            var next = any ? _sumText(sum) : ((cur && cur !== '-') ? '' : cur);
+            if (any) _totStore().set(next);
             if (next === ti.value) return false;
             ti.value = next;
             return true;
