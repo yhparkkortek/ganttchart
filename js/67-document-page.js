@@ -2296,6 +2296,13 @@
             }
             place(fields[+k] && fields[+k].value);
         };
+        // 🏭🏭 [2026-12-02 실측 버그 2] "라벨 도안" 모달은 열릴 때 `bringModalToFront`로 그때그때
+        //    `window._topModalZ`를 올려 쓴다 — 세션 중 다른 모달을 몇 번 띄웠는지에 따라 9999를
+        //    훌쩍 넘는다. 이 메뉴가 `.row-action-popup`의 고정 z-index(9999)만 쓰면 그 모달
+        //    **뒤에** 깔려 "라벨 뒤에 나오는" 것처럼 보인다 — js/19 `_raise`와 같은 자리에서
+        //    매번 새로 맨 위로 올린다.
+        window._topModalZ = (window._topModalZ || 9999) + 1;
+        pop.style.zIndex = String(window._topModalZ);
         pop.style.display = 'block';
         var left = Math.min(clientX, window.innerWidth - 260);
         var top = Math.min(clientY, window.innerHeight - (pop.offsetHeight || 150));
