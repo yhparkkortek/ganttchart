@@ -39,7 +39,9 @@
     //   **기본은 PROTO A,B,C 로 가고 수정할 수 있게**."
     //   ⚠️ 그래서 회차는 **고르는 값이 아니라 적는 값**이다(기본값만 넣어 주고 자유 수정).
     //      거래선 어휘를 코드에 박으면 새 거래선마다 코드를 고쳐야 한다.
-    window.DOC_SAMPLE_STAGES = window.DOC_SAMPLE_STAGES || ['PROTO A', 'PROTO B', 'PROTO C', 'ES', 'PP'];
+    // 📦 [2026-12-02 사용자 요청] "PROTO MP 라벨사양서 구분이 필요" — 양산(MP) 단계도 회차
+    //    목록에 기본으로 들어 있어야 ➕ 로 바로 고를 수 있다(PROTO 묶음과는 완전히 다른 회차).
+    window.DOC_SAMPLE_STAGES = window.DOC_SAMPLE_STAGES || ['PROTO A', 'PROTO B', 'PROTO C', 'ES', 'PP', 'MP'];
     // 🔍 그룹웨어에서 찾아 고를 양식 (데이터) — 영업이 개발로 발행하는 의뢰서.
     //   ⚠️ 양식 이름은 그룹웨어가 돌려주는 **그대로**다(실측). 다른 이름이 늘면 여기 한 줄.
     window.DOC_REQ_FORMS = window.DOC_REQ_FORMS || ['샘플/시제품 의뢰서', '기안서[시제품 제작의뢰서]'];
@@ -299,6 +301,12 @@
                         { key: 'BUYER', from: 'meta.고객사' },
                         { key: 'MODEL', from: 'meta.모델풀네임' },
                         { key: '품목코드', from: 'meta.제품코드', hint: '예: 502293' },
+                        // 📦 [2026-12-02 사용자 요청] "개발 단계도 표시해야 하니 셀 하나 추가 / PROTO·MP
+                        //    라벨사양서 구분이 필요" — 헤더 회차 바(PROTO A·MP…)는 화면에만 보이고
+                        //    표 안엔 안 찍혀 있었다. proto-req/Sample Report 와 같은 `round:stage`
+                        //    자동값(헤더 회차 바가 원본)이라 라벨사양서를 PROTO·MP 로 나눠 두면(➕ 새
+                        //    회차) 그 표에도, 출력에도 어느 단계 라벨인지 그대로 찍힌다.
+                        { key: '개발 단계', from: 'round:stage', hint: 'Proto A / ES / PP / MP' },
                         { key: 'REV', hint: '예: 00' },
                         { key: '작성일자', from: 'today', date: true }
                     ]
