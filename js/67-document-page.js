@@ -373,7 +373,7 @@
                 },
                 {
                     // ✍️ [2026-12-01 사용자 요청] 성명을 적으면 서명이 따라온다 — 그룹웨어 결재선에서 모은 서명 사전(`{ sign: 칸 }`)
-                    title: '승인', kind: 'table', signs: true,
+                    title: '결재 승인', kind: 'table', signs: true,   // [2026-12-02 사용자 요청] '승인' → '결재 승인'
                     columns: ['구분', '성명', '서명', '일자'],
                     // 📐 [2026-12-01 사용자 요청] 성명 칸이 너무 넓다 — 성명·서명 같은 폭
                     colWidths: ['', '', '', '150px'],   // 구분·성명·서명 같은 폭(NO 열은 앞에 44px)
@@ -5938,7 +5938,7 @@
         var r = window._docSignFind(v);
         if (!r) return '';
         if (r.p) return '<img src="' + r.p.img + '" alt="" title="' + _esc(r.p.name + ' · ' + (r.p.dept || '') + ' ' + (r.p.position || '')) + '"'
-                      + ' style="max-height:40px; max-width:100%; display:inline-block;">';
+                      + ' style="max-height:40px; max-width:100%; display:block; margin:0 auto;">';   // block — 글자 줄 아래 틈(≈5px)이 줄 높이를 늘리지 않게
         if (!_sign.data) return '<span class="doc-noprint" style="font-size:10.5px; color:#888;">…</span>';
         if (r.amb) return '<span class="doc-noprint" style="font-size:10.5px; color:#b1432f; cursor:pointer; text-decoration:underline dotted;" onclick="window._docSignAmbOpen(\'' + _esc(key) + '\')" title="'
                       + _esc(r.amb.map(function (p) { return p.name + ' ' + (p.dept || '') + ' ' + (p.position || ''); }).join('\n')) + '">⚠️ '
@@ -6310,7 +6310,7 @@
                 if (hasNo && ci === 0) return;
                 if (c.fixed !== undefined) { h += '<td class="doc-lab" style="text-align:center;">' + _esc(c.fixed) + '</td>'; return; }
                 if (c.attach) { h += _attCellHtml(form.id, c.attach); return; }
-                if (c.sign) { h += '<td class="doc-sign" data-sign-of="' + _esc(c.sign) + '" style="text-align:center; vertical-align:middle;">'
+                if (c.sign) { h += '<td class="doc-sign" data-sign-of="' + _esc(c.sign) + '" style="text-align:center; vertical-align:middle; height:49px;">'   // 서명 그림(최대 40px + 칸 여백 8 + 선 1 — 실측) 없는 줄도 같은 높이(2026-12-02, 칸 높이는 여백 포함)
                                 + _signCellInner(form.id, c.sign) + '</td>'; return; }
                 var own = _hasOwn(form.id, c.key), a = _autoOf(ctx, c.from);
                 var cell = _inputCell(form.id, c.key, own ? d.fields[c.key] : a.v, own, a.src, c.hint, 0, !!c.date);
@@ -9184,7 +9184,7 @@
         if (typeof orig !== 'function') return;
         window.populateTabData = function () {
             var r = orig.apply(this, arguments);
-            try { window._docRender(); } catch (e) { /* 그리기 실패가 데이터 적재를 막지 않게 */ }
+            try { window._docRenderIfShown(); } catch (e) { /* 그리기 실패가 데이터 적재를 막지 않게 */ }
             return r;
         };
     })();
@@ -9219,7 +9219,7 @@
     })();
     var boot = function () {
         if (!document.getElementById('doc-page-body')) return;
-        try { window._docRender(); } catch (e) { /* 〃 */ }
+        try { window._docRenderIfShown(); } catch (e) { /* 〃 */ }
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
