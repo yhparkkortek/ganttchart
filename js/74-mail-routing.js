@@ -225,11 +225,13 @@
         var out = {};
         if (isCatchAll(c)) return out;
         var root = customerRoot(c.customer);
+        var exN = excludeNorms(c);
         var add = function (k, src) {
             if (k == null) return;
             var raw = String(k).trim();
             if (!raw || looksMaterialDesc(raw) || isPerson(raw) || isGeneric(raw)) return;
             var n = norm(raw);
+            if (exN[n]) return;   // 🚫 사람이 "이 프로젝트 단서 아님"으로 뺀 단어(메일 제외 키워드)
             // [2026-11-24] 'K43'·'K27' 처럼 영문 1~2자+숫자 2자 이상인 모델 코드는 3자라도 식별자 — 4자 규칙에 걸려
             //  'LNW K43 Main (HQ#501823)' 메일이 K43 프로젝트를 못 찾고 '고객만 확정'으로 대기했다(실측). 숫자 뒤 경계는 hit() 가 본다.
             if (n.length < P.identMinLen && !(P.shortModelCode !== false && /^[a-z]{1,2}\d{2,}$/.test(n))) return;
@@ -377,6 +379,29 @@
         }
         return false;
     }
+
+    /** 🚫 [2026-12-02 사용자 요청 "관련 없는 키워드로 조회해 지우는데, 다음부터 그 키워드는 이 프로젝트로 가져오지 말아야"]
+     *  프로젝트마다 사람이 적은 **메일 제외 키워드**(Summary ▸ 메일 제외 키워드 = projectMeta.메일제외키워드 → 색인 excludeKeywords).
+     *  ① 그 단어는 이 프로젝트의 식별자로 안 쓴다(identsOf) ② 메일(제목 + 이번 답장 글, 없으면 본문)에 그 단어가 있으면
+     *  이 프로젝트를 **후보에서 뺀다** — AI 가 골라도 못 간다. 낱말 경계는 식별자와 같은 hit(). 사람이 적은 것만(AI 가 안 넣는다). */
+    function excludeNorms(c) {
+        var out = {};
+        ((c && c.excludeKeywords) || []).forEach(function (w) { var n = norm(w); if (n.length >= 2) out[n] = 1; });
+        return out;
+    }
+    function excludedByMail(mail, cands) {
+        var drop = {};
+        if (P.excludeKeywords === false || !mail || !cands || !cands.some(function (c) { return c && c.excludeKeywords && c.excludeKeywords.length; })) return drop;
+        var raw = String(mail.subject || '') + '\n' + String(mail.reply || mail.body || '');
+        var hayNorm = buildHay(raw), hayRaw = raw.replace(/\s+/g, ' ');
+        cands.forEach(function (c) {
+            if (!c || !c.excludeKeywords || !c.excludeKeywords.length) return;
+            var ws = Object.keys(excludeNorms(c)).filter(function (n) { return hit(hayNorm, hayRaw, n); });
+            if (ws.length) drop[c.drive_file_id || c.file_name || ''] = ws;
+        });
+        return drop;
+    }
+    window._mailRouteExcludedByMail = excludedByMail;
 
     // ── 판정 ────────────────────────────────────────────────────────────────
     /**
@@ -542,6 +567,19 @@
      *  있는 메일도 "다른 프로젝트 단어도 여럿" 충돌로 대기였다(실측 대기 96건 중 다수). 제목으로 안 정해지면 예전처럼 제목+본문. */
     var SUBJECT_FIRST_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1 };
     window.mailRouteJudge = function (mail, cands, aiTag) {
+        // 🚫 메일 제외 키워드 — 걸린 후보는 판정 전에 뺀다(아무것도 안 걸리면 같은 배열 그대로 → 판정 캐시 유지)
+        var _drop = excludedByMail(mail, cands);
+        if (Object.keys(_drop).length) {
+            var _isDrop = function (c) { return c && _drop.hasOwnProperty(c.drive_file_id || c.file_name || ''); };
+            cands = (cands || []).filter(function (c) { return !_isDrop(c); });
+            if (aiTag) {
+                var _ac = (aiTag.candidates || []).filter(function (c) { return !_isDrop(c); });
+                aiTag = _ac.length ? Object.assign({}, aiTag, { candidates: _ac, extraCandidates: (aiTag.extraCandidates || []).filter(function (c) { return !_isDrop(c); }) }) : null;
+            }
+            var _rj = window.mailRouteJudge(mail, cands, aiTag);
+            _rj.excluded = _drop;
+            return _rj;
+        }
         if (P.subjectFirst !== false && mail && mail.subject) {
             var js = judgeCore({ subject: mail.subject, body: '', sender: mail.sender, refs: [] }, cands, null, true);
             if (js.decision === 'auto' && SUBJECT_FIRST_BASES[js.basis]) {

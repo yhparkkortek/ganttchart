@@ -830,25 +830,16 @@
             'padding:7px 14px;align-items:center;gap:9px;flex-wrap:wrap;font-size:13px;';
         bar.innerHTML =
             '<span id="gantt-ai-bulk-count" style="font-weight:700;white-space:nowrap;color:#e8f4f6;"></span>' +
-            '<button id="gantt-ai-bulk-selall"' +  // 🔵 Blue 파스텔
-            '  style="padding:4px 12px;background:#b8d4f8;color:#1a3a6e;border:1px solid #8ab4e8;border-radius:5px;cursor:pointer;font-size:12px;font-weight:600;">전체 선택</button>' +
-            '<button id="gantt-ai-bulk-dellearn"' +  // 🟠 Orange 파스텔
-            '  style="padding:4px 13px;background:#fde8c0;color:#7a3e00;border:1px solid #f5c070;border-radius:6px;font-weight:700;cursor:pointer;font-size:13px;">📚 오매칭 삭제+학습</button>' +
             '<button id="gantt-ai-bulk-card"' +  // 🟣 이슈 카드
             '  style="padding:4px 13px;background:#e5dbff;color:#5f3dc4;border:1px solid #b197fc;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;">🎯 이슈 카드로 묶기</button>' +
+            // ✂️ [2026-12-02 사용자 결정] 전체 선택(머리글 체크박스와 중복)·오매칭 삭제+학습·AI 태그 해제는 뺐다 — 삭제는 하나.
             '<button id="gantt-ai-bulk-del"' +  // 🔴 Red 파스텔
             '  style="padding:4px 13px;background:#fccfcf;color:#8b1a2a;border:1px solid #f09090;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;">🗑️ 일괄 삭제</button>' +
-            '<button id="gantt-ai-bulk-untag"' +  // 🟢 Green 파스텔
-            '  style="padding:4px 13px;background:#c8f0d5;color:#1a5a2a;border:1px solid #88d4a0;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;">🏷️ AI 태그 해제</button>' +
             '<button id="gantt-ai-bulk-cancel"' +
             '  style="padding:4px 10px;background:#6a8a96;color:#e8f4f6;border:1px solid #4a6878;border-radius:5px;cursor:pointer;font-size:12px;">취소</button>';
 
         var container = document.getElementById('table-container');
         if (container) container.insertBefore(bar, container.firstChild);
-
-        document.getElementById('gantt-ai-bulk-selall').addEventListener('click', function() {
-            window._ganttSearchToggleSelectAll(true);
-        });
 
         document.getElementById('gantt-ai-bulk-cancel').addEventListener('click', function() {
             _selected.clear();
@@ -863,41 +854,172 @@
 
         document.getElementById('gantt-ai-bulk-del').addEventListener('click', function() {
             if (!_selected.size) return;
-            if (!confirm(window._t('선택한 ' + _selected.size + '건을 삭제하시겠습니까?\n(학습 기록 없이 즉시 삭제됩니다)', 'Delete the selected ' + _selected.size + ' item(s)?\n(Deleted immediately, without a learning record)'))) return;
-            _batchDelete(false);
+            _openDeleteDialog();
         });
 
-        document.getElementById('gantt-ai-bulk-dellearn').addEventListener('click', function() {
-            if (!_selected.size) return;
-            var aiSelected = Array.from(_selected).filter(function(row) {
-                return row && row._aiRegistered;
-            });
-            if (!aiSelected.length) {
-                alert(window._t('선택한 업무 중 AI 등록 업무가 없습니다.\n일반 "일괄 삭제"를 이용하세요.', 'None of the selected tasks were AI-registered.\nPlease use the regular "Batch Delete" instead.'));
-                return;
-            }
-            _batchDelete(true);
-        });
-
-        document.getElementById('gantt-ai-bulk-untag').addEventListener('click', function() {
-            if (!_selected.size) return;
-            var rows = Array.from(_selected).filter(function(row) {
-                return row && row._aiRegistered;
-            });
-            if (!rows.length) { alert(window._t('AI 등록 업무가 선택되지 않았습니다.', 'No AI-registered tasks were selected.')); return; }
-            rows.forEach(function(row) {
-                // AI 태그(＊AI📧) 제거 + 메타 지우기
-                ['_origDev','_origT1','_origT2','_origT3','_origT4'].forEach(function(k) {
-                    if (row[k]) row[k] = row[k].replace(/\s*＊AI📧\s*$/, '').trim();
-                });
-                row._aiRegistered = false;
-            });
-            _selected.clear();
-            _clearSearch();
-            window.recalculateSchedules();
-            window._showAiToast && window._showAiToast('🏷️ AI 태그 ' + rows.length + '건 해제됨');
-        });
     }
+
+    // ─── 🚫 [2026-12-02 사용자 요청] 일괄 삭제 창 — "왜 여기 왔나" + "다음부터 이 프로젝트로 가져오지 않을 단어" ──
+    //    "프로젝트와 관련 없는 키워드로 조회해서 삭제하고 있는데, 오매칭 원인은 찾아주고 다음부터 그 키워드는 가져오지
+    //    말아야 하지 않나". 원인은 행에 이미 적혀 있다(_aiMatchBasis = 판정기 js/74 의 사유 "🧭 식별자 일치: …").
+    //    단어는 **사람이 고른 것만** Summary ▸ 메일 제외 키워드(projectMeta.메일제외키워드)에 들어가고, 판정기가
+    //    그 단어가 든 메일을 이 프로젝트 후보에서 뺀다. 검색어는 미리 체크, 원인 단어는 체크 안 함(사람이 본다).
+    //    메일 행은 "이 프로젝트 아님"으로 배분 기록에 남겨(mailRouteCorrect) 같은 스레드가 다시 오지 않게 한다.
+    var _delCtx = null;
+    function _gsEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function _rowTaskName(row) {
+        var l = row._level;
+        return String((l === 0 ? row._origDev : l === 1 ? row._origT1 : l === 2 ? row._origT2 : l === 3 ? row._origT3 : row._origT4) || '').replace(/\s*＊AI📧\s*$/, '');
+    }
+    function _rowIsMail(row) {
+        if (row._mailRaw) return true;
+        var ci = window.colIdx || {};
+        var c = ci.content != null ? String(row[ci.content] || '') : '';
+        return /\[출처\]|\[핵심내용\]/.test(c);
+    }
+    /** 행 하나의 배치 원인 → { label, words[] } */
+    function _rowCause(row) {
+        var b = String(row._aiMatchBasis || '').trim();
+        if (b) {
+            var det = b.split(' · 🤖 ')[0].replace(/^🧭\s*/, '').trim();
+            var words = [];
+            var m = det.match(/식별자 일치(?:\(강한 단서\))?:\s*([^()]+)/) || det.match(/identifier(?: \(strong\))?:\s*([^()]+)/);
+            if (m) m[1].split(',').forEach(function (w) { w = w.trim(); if (w) words.push(w); });
+            if (/^🧭/.test(b)) return { label: det, words: words };
+            return { label: window._t('AI 판단: ', 'AI: ') + b.replace(/^🤖\s*/, '').slice(0, 80), words: words };
+        }
+        if (_rowIsMail(row)) return { label: window._t('메일 업무 — 배치 근거가 기록되지 않음(옛 방식으로 들어옴)', 'mail task — no routing reason recorded (older path)'), words: [] };
+        return { label: window._t('사람이 만든 업무(메일 아님)', 'manually created task (not from mail)'), words: [] };
+    }
+    function _queryWords() {
+        var q = String(_query || '').trim();
+        if (!q || q.charAt(0) === '@' || q.charAt(0) === '#') return [];
+        return q.split(/[,，;]+|\s+/).map(function (w) { return w.replace(/^["']|["']$/g, '').trim(); })
+            .filter(function (w) { return w.length >= 2 && !/^\d{1,4}([.\/-]\d{1,2}){0,2}$/.test(w) && w.indexOf('~') === -1 && w !== '오늘'; });
+    }
+    function _curExclude() {
+        var raw = (window.projectMeta && window.projectMeta.메일제외키워드) || '';
+        var el = document.getElementById('sum-mail-exclude'); if (el && el.value) raw = el.value;
+        return window._parseMailKeywords ? window._parseMailKeywords(raw) : String(raw).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    }
+    function _wNorm(w) { return String(w || '').toLowerCase().replace(/[^0-9a-z가-힣]+/g, ''); }
+
+    function _openDeleteDialog() {
+        var rows = Array.from(_selected).filter(function (r) { return r && globalData.indexOf(r) !== -1; });
+        if (!rows.length) return;
+        var groups = {}, order = [], causeWords = {};
+        rows.forEach(function (r) {
+            var c = _rowCause(r);
+            if (!groups[c.label]) { groups[c.label] = { n: 0, ex: [] }; order.push(c.label); }
+            groups[c.label].n++;
+            if (groups[c.label].ex.length < 2) groups[c.label].ex.push(_rowTaskName(r));
+            c.words.forEach(function (w) { causeWords[w] = (causeWords[w] || 0) + 1; });
+        });
+        order.sort(function (a, b) { return groups[b].n - groups[a].n; });
+        var mailN = rows.filter(_rowIsMail).length;
+        var existing = _curExclude(), exN = {};
+        existing.forEach(function (w) { exN[_wNorm(w)] = 1; });
+        var cand = [], seen = {};
+        _queryWords().forEach(function (w) { var n = _wNorm(w); if (n.length >= 2 && !seen[n] && !exN[n]) { seen[n] = 1; cand.push({ w: w, on: true, why: window._t('검색어', 'search') }); } });
+        Object.keys(causeWords).sort(function (a, b) { return causeWords[b] - causeWords[a]; }).forEach(function (w) {
+            var n = _wNorm(w); if (n.length >= 2 && !seen[n] && !exN[n]) { seen[n] = 1; cand.push({ w: w, on: false, why: window._t('배치 원인 ', 'cause ') + causeWords[w] + window._t('건', '') }); }
+        });
+        _delCtx = { rows: rows, cand: cand };
+        var T = window._t;
+        var h = '';
+        h += '<div style="font-size:12.5px; color:#333; margin-bottom:6px; font-weight:600;">' + _gsEsc(T('왜 이 프로젝트에 들어왔나', 'Why these tasks came into this project')) + '</div>';
+        h += '<div style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:6px; max-height:190px; overflow-y:auto; margin-bottom:12px;">';
+        order.forEach(function (lb, i) {
+            var g = groups[lb];
+            h += '<div style="padding:6px 8px; font-size:12px; ' + (i ? 'border-top:1px solid var(--ui-cell-line, #eef1f4);' : '') + '">'
+               + '<b style="color:var(--ui-accent, #00707d);">' + g.n + T('건', '') + '</b> · ' + _gsEsc(lb)
+               + '<div style="color:#888; font-size:11px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + _gsEsc(g.ex.join('\n')) + '">' + _gsEsc(T('예: ', 'e.g. ') + g.ex.join(' / ')) + '</div></div>';
+        });
+        h += '</div>';
+        h += '<div style="font-size:12.5px; color:#333; margin-bottom:4px; font-weight:600;">' + _gsEsc(T('다음부터 이 프로젝트로 가져오지 않을 단어', 'Words to keep out of this project from now on')) + '</div>';
+        h += '<div style="font-size:11px; color:#888; margin-bottom:6px;">' + _gsEsc(T('메일 제목이나 본문(이번 답장 글)에 이 단어가 있으면 이 프로젝트로는 배치하지 않습니다 · Summary ▸ 메일 제외 키워드에서 고치거나 뺄 수 있습니다', 'Mails with one of these words in the subject or latest reply are never placed here · edit in Summary ▸ Mail Exclude Words')) + '</div>';
+        h += '<div id="gsdel-words" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">';
+        cand.forEach(function (c, i) {
+            h += '<label style="display:inline-flex; align-items:center; gap:4px; padding:2px 9px; border:1px solid var(--ui-cell-line, #cfd8e3); border-radius:12px; font-size:12px; cursor:pointer; background:#fff;">'
+               + '<input type="checkbox" data-gsdel-w="' + i + '"' + (c.on ? ' checked' : '') + '> ' + _gsEsc(c.w)
+               + ' <span style="color:#999; font-size:10.5px;">' + _gsEsc(c.why) + '</span></label>';
+        });
+        if (!cand.length) h += '<span style="color:#999; font-size:12px;">' + _gsEsc(T('제안할 단어가 없습니다 — 아래 칸에 직접 적을 수 있습니다', 'No suggestions — type words below')) + '</span>';
+        h += '</div>';
+        h += '<input id="gsdel-extra" type="text" class="u-input" placeholder="' + _gsEsc(T('직접 추가 (쉼표로 구분)', 'Add more (comma-separated)')) + '" style="width:100%; box-sizing:border-box; margin-bottom:6px;">';
+        if (existing.length) h += '<div style="font-size:11px; color:#888; margin-bottom:10px;">' + _gsEsc(T('이미 제외 중: ', 'Already excluded: ') + existing.join(', ')) + '</div>';
+        if (mailN) {
+            h += '<label style="display:flex; gap:6px; align-items:flex-start; font-size:12px; color:#333; margin:8px 0 2px; cursor:pointer;">'
+               + '<input type="checkbox" id="gsdel-correct" checked style="margin-top:2px;"> <span>' + _gsEsc(T('메일에서 온 ' + mailN + '건은 "이 프로젝트 아님"으로 기록 — 같은 메일 스레드가 다시 이 프로젝트로 오지 않게', 'Record the ' + mailN + ' mail task(s) as "not this project" so the same thread does not come back')) + '</span></label>';
+        }
+        var m = document.getElementById('gsdel-overlay');
+        if (!m) {
+            m = document.createElement('div');
+            m.id = 'gsdel-overlay';
+            m.style.cssText = 'display:none; position:fixed; inset:0; z-index:9200; pointer-events:none; background:none;';
+            m.innerHTML =
+                '<div id="gsdel-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(620px,94vw); max-height:88vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
+                  '<div id="gsdel-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; cursor:grab;">' +
+                    '<span id="gsdel-title"></span>' +
+                    '<button onclick="window._gsDelClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button>' +
+                  '</div>' +
+                  '<div id="gsdel-body" style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;"></div>' +
+                  '<div style="flex-shrink:0; padding:10px 18px 14px; display:flex; justify-content:flex-end; gap:8px; border-top:1px solid var(--ui-cell-line, #eef1f4);">' +
+                    '<button onclick="window._gsDelClose()" style="height:31px; padding:0 14px; border:1px solid #cfd8e3; background:#fff; border-radius:6px; cursor:pointer; font-size:13px;">' + _gsEsc(T('취소', 'Cancel')) + '</button>' +
+                    '<button id="gsdel-go" onclick="window._gsDelConfirm()" style="height:31px; padding:0 16px; border:1px solid #e03131; background:#e03131; color:#fff; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600;"></button>' +
+                  '</div>' +
+                '</div>';
+            document.body.appendChild(m);
+            if (window._makeDraggable) window._makeDraggable('gsdel-box', 'gsdel-drag');
+            if (window._bindClickToFront) window._bindClickToFront('gsdel-overlay');
+        }
+        document.getElementById('gsdel-title').textContent = '🗑️ ' + T(rows.length + '건 삭제', 'Delete ' + rows.length + ' task(s)');
+        document.getElementById('gsdel-go').textContent = T('🗑️ 삭제', '🗑️ Delete');
+        document.getElementById('gsdel-body').innerHTML = h;
+        m.style.display = 'flex';
+        if (window.bringModalToFront) window.bringModalToFront('gsdel-overlay');
+    }
+    window._gsOpenDeleteDialog = _openDeleteDialog;
+    window._gsDelClose = function () { var m = document.getElementById('gsdel-overlay'); if (m) m.style.display = 'none'; _delCtx = null; };
+    window._gsDelConfirm = function () {
+        var ctx = _delCtx; if (!ctx) return;
+        var body = document.getElementById('gsdel-body');
+        var words = [];
+        ctx.cand.forEach(function (c, i) { var cb = body && body.querySelector('[data-gsdel-w="' + i + '"]'); if (cb && cb.checked) words.push(c.w); });
+        var extra = document.getElementById('gsdel-extra');
+        if (extra && extra.value) extra.value.split(/[,，;]+/).forEach(function (w) { w = w.trim(); if (w.length >= 2) words.push(w); });
+        var corr = document.getElementById('gsdel-correct');
+        var doCorrect = !!(corr && corr.checked);
+        // 1) 제외 단어 — projectMeta + Summary 칸(저장 때 collectTabData 가 칸을 다시 읽으므로 둘 다)
+        var added = 0;
+        if (words.length) {
+            var cur = _curExclude(), have = {};
+            cur.forEach(function (w) { have[_wNorm(w)] = 1; });
+            words.forEach(function (w) { var n = _wNorm(w); if (n.length >= 2 && !have[n]) { have[n] = 1; cur.push(w); added++; } });
+            if (added) {
+                var v = cur.join(', ');
+                window.projectMeta = window.projectMeta || {};
+                window.projectMeta.메일제외키워드 = v;
+                var el = document.getElementById('sum-mail-exclude'); if (el) el.value = v;
+                if (window._markNonGanttDirty) window._markNonGanttDirty();
+                try { window._projectIndexCache = { data: null, at: 0 }; } catch (e) { /* 무시 */ }
+            }
+        }
+        // 2) 메일 행 → "이 프로젝트 아님" 배분 기록
+        var corrected = 0;
+        if (doCorrect && window.mailRouteCorrect) {
+            var fid = window.currentDriveFileId || '';
+            ctx.rows.forEach(function (r) { if (r && r._mailRaw && globalData.indexOf(r) !== -1) { if (window.mailRouteCorrect(fid, r._mailRaw, '간트 검색 일괄 삭제')) corrected++; } });
+        }
+        window._gsDelClose();
+        _selected.clear();
+        ctx.rows.forEach(function (r) { _selected.add(r); });
+        var n = _batchDelete(false);
+        var msg = n + window._t('건 삭제', ' deleted');
+        if (added) msg += window._t(' · 제외 단어 ' + added + '개 등록(Summary ▸ 메일 제외 키워드)', ' · ' + added + ' exclude word(s) added');
+        if (corrected) msg += window._t(' · 메일 ' + corrected + '건 "이 프로젝트 아님" 기록', ' · ' + corrected + ' mail(s) marked "not this project"');
+        if (window.showToast) window.showToast('🗑️ ' + msg, 'success'); else if (window._showAiToast) window._showAiToast('🗑️ ' + msg);
+    };
 
     function _updateBulkBar(searchActive) {
         _ensureBulkBar();
@@ -964,9 +1086,12 @@
         _clearSearch();
         window.recalculateSchedules();
 
-        var msg = deletedCount + '건 삭제됨';
-        if (withLearning && learned) msg += ' / ' + learned + '건 학습 기록';
-        window._showAiToast && window._showAiToast('🗑️ ' + msg);
+        if (withLearning) {
+            var msg = deletedCount + '건 삭제됨';
+            if (learned) msg += ' / ' + learned + '건 학습 기록';
+            window._showAiToast && window._showAiToast('🗑️ ' + msg);
+        }
+        return deletedCount;   // 토스트는 부르는 쪽(_gsDelConfirm)이 한 줄로
     }
 
     // ─── 셀 키보드 포커스 & 네비게이션 ──────────────────────────────────────────

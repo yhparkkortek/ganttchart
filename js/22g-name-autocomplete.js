@@ -523,6 +523,7 @@ window.collectTabData = function() {
     bind('sum-pm', '프로젝트담당자');
     bind('sum-project-status', '완료여부'); // 💡 값: "" = 진행중, "완료" = 완료
     bind('sum-mail-keywords', '메일키워드');
+    bind('sum-mail-exclude', '메일제외키워드');   // 🚫 [2026-12-02] js/26 일괄 삭제 창에서도 채운다
     // 💡 팀(pm.팀)은 sum-pm blur/자동완성 선택 시 주소록 dept에서 자동 감지 — 수동 입력 없음
     bind('sum-mech', '기구담당자');
     bind('sum-hw', 'HW담당자');
@@ -638,6 +639,7 @@ window.populateTabData = function() {
     setVal('sum-pm', pm.프로젝트담당자);
     setVal('sum-project-status', pm.완료여부);
     setVal('sum-mail-keywords', pm.메일키워드);
+    setVal('sum-mail-exclude', pm.메일제외키워드);
     // pm.팀은 sum-pm 자동완성/blur 시 자동 감지 — UI 복원 불필요
     setVal('sum-mech', pm.기구담당자);
     setVal('sum-hw', pm.HW담당자);

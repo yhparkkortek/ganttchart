@@ -271,6 +271,7 @@ Telegram 알람 + 주간 업무 보고 + 캘린더 뷰를 하나의 페이지에
 - **읽을 때**: 메일→업무 등록 경로, 다중 배분, 미분류 재분석, 번역, 보관함 삭제
 - 업무 복사/이동 코드에서 `buildMailTaskRow` 4번째 인자 `mailRaw` 빠뜨리지 말 것 — "원문 보기" 조용히 사라짐
 - 🚫 **(2026-11-26 사용자 지시) 메일 AI 는 간트 `상태` 를 정하지 않는다** — AI 응답의 "상태" 키는 파서 계약이라 받되 행엔 `MAIL_AI_STATUS_POLICY.fallback`('진행') 을 넣는다. 판정은 `_mailAiStatus`(js/04a) 한 곳 — `buildMailTaskRow`(14b)·첨부 탭(15a)·다중 배분 큐(14a)·보관함 카드 표시(14c). 되돌리기 `useAi:true`. AI 문답의 "완료로 바꿔줘"(사람 명령)·JIRA 연동 상태는 그대로
+- 🚫 **(2026-12-02 사용자 요청) 메일 제외 키워드** — Summary ▸ `메일 제외 키워드 🚫`(projectMeta.메일제외키워드 → 색인 `excludeKeywords`, js/04c). 그 단어가 메일 제목·이번 답장 글(없으면 본문)에 있으면 판정기가 이 프로젝트를 **후보에서 뺀다**(js/74 `excludedByMail`, AI 가 골라도 못 감, 낱말 경계는 식별자와 같은 `hit`) + 이 프로젝트 식별자·매칭 키워드에서도 뺀다. 채우는 길: 간트 검색 → 일괄 처리 바 [🗑️ 일괄 삭제] 창(js/26 `_openDeleteDialog`) — 행의 배치 원인(`_aiMatchBasis`)을 묶어 보여 주고, 검색어는 미리 체크·원인 단어는 제안만, 메일 행은 `mailRouteCorrect`('이 프로젝트 아님'). 같은 날 그 바의 전체 선택(머리글 체크박스와 중복)·오매칭 삭제+학습·AI 태그 해제 버튼은 뺐다. 검증 `tests/mail-exclude-words.browser.js` 26/26(빈 앱, 돌연변이 → 23/26)
 - 헤드리스 Drive PATCH 직전에 `_tpMaybeAutoRegen(fileId,rows,colIdx,projectMeta)` 호출 — `rows/colIdx/projectMeta` 생략 시 열려있는 엉뚱한 프로젝트를 읽음
 - 백그라운드 루프에서 `recalculateSchedules()`·`saveToGoogleDrive()` 반복 호출 금지 — 끝에 1회만
 - 보관함 삭제: `markDeleted()` 호출 필수 + 묘비(tombstone) 없으면 Drive 재로드 시 되살아남

@@ -1361,6 +1361,7 @@
             <div id="sum-models-container" style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;"></div>
             <div class="concept-grid">
                 <label id="sum-lbl-mailkw" title="메일 자동수집·분석 시 이 프로젝트로 매칭할 별칭/약어. 쉼표로 구분 (예: S32, 에스삼투, STELLAR)&#10;&#10;⚠️ 사람 이름은 넣지 마세요 — 그 사람이 보내는 모든 메일이 내용과 무관하게 이 프로젝트로 자동 매칭됩니다(서명란에 항상 본인 이름이 들어가기 때문). 주소록에 등록된 이름은 매칭 시 자동으로 제외되지만, 안전하게 첫제부터 넣지 않는 걸 권장합니다." data-i18n-title="mail-keyword-hint">메일 키워드 🔖</label><div id="sum-mailkw-cell" style="display:flex; gap:6px; align-items:center; min-width:0;"><input type="text" id="sum-mail-keywords" class="u-input" style="flex:1 1 auto; min-width:0;" placeholder="예: S32, STELLAR, 에스삼투 (쉼표로 구분)" data-i18n-placeholder="sum-mail-keywords"><!-- 📊 [2026-11-24 사용자 요청] 토픽 프로파일(js/26)은 메일 키워드와 같은 줄 — 둘 다 메일 매칭 어휘다 --><button type="button" onclick="window._generateTopicProfile && window._generateTopicProfile()" data-i18n="topic-profile-gen-btn" title="현재 프로젝트의 간트 업무를 AI로 분석하여 키워드·토픽 프로파일을 저장합니다. 이후 메일 분석 정확도가 향상됩니다." data-i18n-title="topic-profile-gen-hint" style="height:29px; box-sizing:border-box; padding:0 12px; font-size:12px; border:1px solid #cfe3e5; border-radius:6px; background:#e0f5f7; color:#00707d; cursor:pointer; white-space:nowrap; flex-shrink:0;">📊 토픽 프로파일 생성</button><span id="topic-profile-badge" onclick="window._showTopicProfileViewer && window._showTopicProfileViewer()" style="font-size:11px;color:#888;white-space:nowrap;cursor:pointer;flex-shrink:0;" title="클릭하면 저장된 토픽 프로파일을 열람합니다" data-i18n-title="topic-profile-view-hint"></span><button type="button" onclick="window._showTopicProfileViewer && window._showTopicProfileViewer()" title="저장된 토픽 프로파일 열람" data-i18n-title="topic-profile-view" style="height:29px; box-sizing:border-box; padding:0 9px; font-size:12px; border:1px solid #cfe3e5; border-radius:6px; background:#e0f5f7; color:#00707d; cursor:pointer; white-space:nowrap; flex-shrink:0;">🔍</button></div>
+                <!-- 🚫 [2026-12-02 사용자 요청] 메일 제외 키워드 — 이 단어가 든 메일은 이 프로젝트로 안 받는다(js/74). 간트 검색 일괄 삭제 창(js/26)에서도 채운다 --><label id="sum-lbl-mailex" title="이 단어가 메일 제목이나 본문(이번 답장 글)에 있으면 이 프로젝트로는 배치하지 않습니다. 쉼표로 구분.&#10;간트 검색 → 일괄 삭제 창에서 고른 단어도 여기에 들어갑니다.">메일 제외 키워드 🚫</label><input type="text" id="sum-mail-exclude" class="u-input" placeholder="예: SHUFFLER, 공지 (쉼표로 구분)" data-i18n-placeholder="sum-mail-exclude">
             </div>
         </div>
         <div style="display:flex; gap:16px; align-items:stretch; flex-wrap:wrap;">
@@ -2069,14 +2070,14 @@
 <!-- 04-core-app.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
 <script src="js/04a-core-app-globals.js?v=2026113058a"></script>
 <script src="js/04b-core-app-drive-sync.js?v=2026113007"></script>
-<script src="js/04c-core-app-mail-pipeline.js?v=20261202p1"></script>
+<script src="js/04c-core-app-mail-pipeline.js?v=2026120210mx"></script>
 <script src="js/04d-core-app-gantt-core.js?v=20261202mb"></script>
 <script src="js/04e-core-app-undo-redo.js?v=2026112704b"></script>
 <script src="js/04f-core-app-upload-utils-1.js?v=20261202st"></script>
 <script src="js/04g-core-app-upload-utils-2.js?v=2026113045q"></script>
 <script src="js/04h-core-app-upload-utils-3.js?v=2026113046k"></script>
 <script src="js/04i-core-app-upload-utils-4.js?v=20261202mb"></script>
-<script src="js/04j-core-app-upload-utils-5.js?v=2026120201gnt"></script>
+<script src="js/04j-core-app-upload-utils-5.js?v=2026120210mx"></script>
 <script src="js/04k-core-app-filter-export.js?v=2026112501k"></script>
 
 <script src="js/05-drive-sync-optimize.js?v=20261124a4"></script>
@@ -2727,7 +2728,7 @@
 <script src="js/22d-summary-mctable-core3.js?v=2026113058a"></script>
 <script src="js/22e-summary-mctable-core4.js?v=2026113058a"></script>
 <script src="js/22f-address-book.js?v=2026113052b"></script>
-<script src="js/22g-name-autocomplete.js?v=2026120120sec"></script>
+<script src="js/22g-name-autocomplete.js?v=2026120210mx"></script>
 <script src="js/22h-brief-mc-common-1.js?v=2026120120sec"></script>
 <script src="js/22i-brief-mc-common-2.js?v=2026112891"></script>
 
@@ -2741,7 +2742,7 @@
 
 <script src="js/27-topic-contamination.js?v=20261124a4"></script>
 
-<script src="js/26-gantt-search.js?v=2026120203gnt"></script>
+<script src="js/26-gantt-search.js?v=2026120210mx"></script>
 
 <script src="js/28-new-project-wizard.js?v=2026112801"></script>
 
@@ -2808,7 +2809,7 @@
     <script src="js/73-clipboard-paste.js?v=20261124a4"></script>
     <script src="js/87-placeholder-example.js?v=2026120101"></script>
     <!-- 🧭 메일 배분 판정·쓰기 훅·팀 공용 기록 — 15b/14c/14d/61 을 감싸므로 그 뒤에 로드 -->
-    <script src="js/74-mail-routing.js?v=20261202p1"></script>
+    <script src="js/74-mail-routing.js?v=2026120210mx"></script>
     <!-- 📋 전자결재 문서 → 프로젝트 배치(74 의 판정기를 쓴다) -->
     <script src="js/75-approval-intake.js?v=20261130s6"></script>
     <script src="js/76-product-spec.js?v=20261202st"></script>

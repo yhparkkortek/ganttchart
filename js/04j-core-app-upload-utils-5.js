@@ -335,6 +335,7 @@
                 'sum-project-name': '예: LNW>S32>LOWER',
                 'sum-ktk-pn-model': '예: 502574_MVD>KTS320DPS01,LNW',
                 'sum-mail-keywords': '예: S32, STELLAR, 에스삼투 (쉼표로 구분)',
+                'sum-mail-exclude': '예: SHUFFLER, 공지 (쉼표로 구분)',
                 'sum-background': '예: LNW UK 신규 개발 Cabinet / 유럽시장 진출, 신규 수주 확보를 통한 제품 포트폴리오 확장...',
                 'sum-pm': '예: 박용훈',
                 'sum-mech': '예: 서경인',
@@ -639,6 +640,7 @@
                 'sum-project-name': 'e.g. LNW>S32>LOWER',
                 'sum-ktk-pn-model': 'e.g. 502574_MVD>KTS320DPS01,LNW',
                 'sum-mail-keywords': 'e.g. S32, STELLAR, ESSAMTU (comma-separated)',
+                'sum-mail-exclude': 'e.g. SHUFFLER, notice (comma-separated)',
                 'sum-background': 'e.g. LNW UK new Cabinet development / entering the European market, expanding product portfolio through new orders...',
                 'sum-pm': 'e.g. Yonghun Park',
                 'sum-mech': 'e.g. Kyungin Seo',
@@ -1510,6 +1512,7 @@
             'sum-lbl-ktkpn':      { ko:'KTK PN_모델명',     en:'KTK PN_Model' },
             'sum-btn-add-model':  { ko:'+ 모델 추가',        en:'+ Add Model' },
             'sum-lbl-mailkw':     { ko:'메일 키워드 🔖',    en:'Mail Keywords 🔖'},
+            'sum-lbl-mailex':     { ko:'메일 제외 키워드 🚫', en:'Mail Exclude Words 🚫'},
             'sum-h3-background':  { ko:'추진 배경 및 의의', en:'Background & Significance' },
             'sum-h3-member1':     { ko:'프로젝트 멤버-1',   en:'Project Members-1' },
             'sum-h3-member2':     { ko:'프로젝트 멤버-2',   en:'Project Members-2' },
@@ -1530,6 +1533,10 @@
         if (_sumMailKwLbl) _sumMailKwLbl.title = _en
             ? "Aliases/abbreviations to match new mail to this project during auto-collection & analysis. Comma-separated (e.g. S32, STELLAR)\n\n⚠️ Don't enter a person's name — every mail that person sends will auto-match this project regardless of content (their own name always appears in their signature). Names already in the address book are auto-excluded from matching, but it's safest not to add them in the first place."
             : "메일 자동수집·분석 시 이 프로젝트로 매칭할 별칭/약어. 쉼표로 구분 (예: S32, 에스삼투, STELLAR)\n\n⚠️ 사람 이름은 넣지 마세요 — 그 사람이 보내는 모든 메일이 내용과 무관하게 이 프로젝트로 자동 매칭됩니다(서명란에 항상 본인 이름이 들어가기 때문). 주소록에 등록된 이름은 매칭 시 자동으로 제외되지만, 안전하게 처음부터 넣지 않는 걸 권장합니다.";
+        const _sumMailExLbl = document.getElementById('sum-lbl-mailex');
+        if (_sumMailExLbl) _sumMailExLbl.title = _en
+            ? "If one of these words is in a mail's subject or body (latest reply), the mail is never placed in this project. Comma-separated.\nWords picked in the Gantt search → batch delete dialog are added here too."
+            : "이 단어가 메일 제목이나 본문(이번 답장 글)에 있으면 이 프로젝트로는 배치하지 않습니다. 쉼표로 구분.\n간트 검색 → 일괄 삭제 창에서 고른 단어도 여기에 들어갑니다.";
         // [Summary 탭] "프로젝트 상태" select — title 툴팁 + 옵션(DV/MP(EC)/EOL) 텍스트
         const _sumStatusSel = document.getElementById('sum-project-status');
         if (_sumStatusSel) {

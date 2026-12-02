@@ -274,7 +274,13 @@
         //    연결(tabData.jiraLinksByUnit[unit].projectKey, js/70)을 전부 모아 넣는다.
         const jiraKeywords = jiraKeywordsOverride
             || (window._jiraProjectKeysOf ? window._jiraProjectKeysOf((window.tabData || {}).jiraLinksByUnit) : []);
-        const keywords = Array.from(new Set(baseFields.concat(customKeywords).concat(materialKeywords).concat(jiraKeywords)));
+        // 🚫 [2026-12-02 사용자 요청] 메일 제외 키워드 — 사람이 "이 단어가 든 메일은 이 프로젝트로 받지 않음"으로 적은 단어.
+        //    매칭 키워드에 같은 말(글자·대소문자·기호 무시)이 있으면 빼고, 판정기(js/74)가 excludeKeywords 로 후보에서 뺀다.
+        const excludeKeywords = window._parseMailKeywords(pm.메일제외키워드);
+        const _exNorm = {};
+        excludeKeywords.forEach(function(w) { _exNorm[String(w).toLowerCase().replace(/[^0-9a-z가-힣]+/g, '')] = 1; });
+        const keywords = Array.from(new Set(baseFields.concat(customKeywords).concat(materialKeywords).concat(jiraKeywords)))
+            .filter(function(k) { return !_exNorm[String(k).toLowerCase().replace(/[^0-9a-z가-힣]+/g, '')]; });
         // ✅ [토픽 프로파일] 프로파일은 한 번만 읽어서 아래 네 필드가 같이 쓴다
         //    (예전엔 topicKeywords IIFE 안에서만 읽었음)
         const _topicProf = (window._getTopicProfile && window._getTopicProfile(driveFileId)) || null;
@@ -320,6 +326,7 @@
             units: Array.isArray(unitsOverride) ? unitsOverride : window._indexUnitsOf(window.tabData),
             inch: pm.인치 || _inchFromFileName(dynamicFileName) || '',
             keywords: keywords,          // Stage 1 AI 매칭에 사용할 전체 키워드 (4필드 + 커스텀)
+            excludeKeywords: excludeKeywords,   // 🚫 이 단어가 든 메일은 이 프로젝트로 안 받음(js/74)
             completed: pm.완료여부 === '완료', // 💡 [2026-08-29 신규] 완료 프로젝트 메일 자동매칭 제외용 — _msMatchProjects 참고
             // ✅ [폴더 로드맵] team 필드 — 지금은 Drive 폴더를 건드리지 않고 인덱스에만 팀 구분을 심어둠.
             //    물리적 폴더 분리 전에도 팀별 그룹핑·필터링을 UI에서 쓸 수 있게 하고,
@@ -1247,7 +1254,7 @@
                 //    모델 카드 값 자체는 그대로인데 buildProjectIndexEntry의 계산 로직만 바뀐 경우
                 //    (이번 사고가 그랬다) project_index.json이 영영 다시 안 만들어졌다 — 모델 카드를
                 //    실제로 추가/수정/삭제할 때도 이 필드가 감시 목록에 없으면 같은 문제가 재발한다.
-                const _IDX_WATCH_FIELDS = ['모델명', '고객모델명', '고객사', '프로젝트담당자', '인치', '메일키워드', '완료여부', '팀', '개발팀', 'models'];
+                const _IDX_WATCH_FIELDS = ['모델명', '고객모델명', '고객사', '프로젝트담당자', '인치', '메일키워드', '메일제외키워드', '완료여부', '팀', '개발팀', 'models'];
                 const _idxSnap = JSON.stringify({
                     pm: _IDX_WATCH_FIELDS.map(function(f) { return (saveData.projectMeta || {})[f]; }),
                     mat: ((saveData.tabData || {}).projectMaterials || []).filter(function(m) { return m && m.useForAnalysis; }).map(function(m) { return [m.ktkPn, m.description]; }),
