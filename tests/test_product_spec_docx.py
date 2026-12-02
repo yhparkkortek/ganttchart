@@ -233,12 +233,16 @@ for family in FAM_SCHEMA:
                 nid, il = kb._ps_num_of(p)
                 return nums_.get(nid, (None, {}))[1].get('0') if nid else None
         return None
+    # 🗂 (2026-12-02) 환경 정격 묶음이 제 장(7. Environment)이 되어 6장 뒤 번호가 하나씩 밀린다 — 빠진 장 2개 당김 − 1 + 새 장 1
+    #    (Word 로 연 실제 번호 실측: STELLAR 터치 판 11. Incoming · 9.x UI · 10. Touch)
     if family == 'stellar':
-        check(any(p.startswith('10. Incoming Inspection Standard') for p in ps) and _start_of('OSD Key Description') == 8
-              and _start_of('Touch Controller') == 9,
-              'stellar: 손 번호 12→10 · UI 소제목 9→8 · Touch 11→9 (%s, %s)' % (_start_of('OSD Key Description'), _start_of('Touch Controller')))
+        check(any(p.startswith('11. Incoming Inspection Standard') for p in ps) and _start_of('OSD Key Description') == 9
+              and _start_of('Touch Controller') == 10,
+              'stellar: 손 번호 12→11 · UI 소제목 9 · Touch 11→10 (%s, %s)' % (_start_of('OSD Key Description'), _start_of('Touch Controller')))
     if family == 'obsidian':
-        check(_start_of('OSD Key Description') == 8, 'obsidian: UI 소제목 9→8 (%s)' % _start_of('OSD Key Description'))
+        check(_start_of('OSD Key Description') == 9, 'obsidian: UI 소제목 9 (%s)' % _start_of('OSD Key Description'))
+    check('Environment' in ps and _start_of('Absolute Maximum Rating') == 7,
+          '%s: 7. Environment 장 + 소제목 목록 시작 7 (%s)' % (family, _start_of('Absolute Maximum Rating')))
     # 빈 쪽 — 쪽·구역 나눔 바로 앞에 빈 줄이 없다(그림 없는 쪽 맞춤 빈 줄이 넘쳐 빈 쪽을 만들었다)
     els_ = list(d.element.body.iterchildren())
 

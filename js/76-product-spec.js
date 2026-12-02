@@ -368,6 +368,7 @@
     //    원본 사양서의 장 번호는 그대로 둔다(Certification = 4장, 환경 정격 표는 6장 안 — 화면에서만 따로 보인다).
     window.PS_CHAPTER_SPLIT = window.PS_CHAPTER_SPLIT || {
         keys: { cert: '4. Certification', amr: 'Environment' },
+        numberNew: true,   // 번호 없는 새 장 = 앞 장 + 1, 뒤 장 +1 (원본저장 .docx 도 같은 번호 — kortek_backend _PS_ENV_CHAPTER)
         rename: { '2~4. Scope · Features · Certification': '2~3. Scope · Features' }
     };
     // 화면 구역 만들기 — 양식 본문 순서(bodyIndex)대로, 그룹 제목으로 나눈다.
@@ -459,11 +460,28 @@
         // 🗂 [2026-12-02 사용자 요청 "Certification·Environment 분리"] 화면 장 제목만 나눈다(원본저장 .docx 는 양식 그대로)
         (function () {
             var S = window.PS_CHAPTER_SPLIT || {};
-            out.forEach(function (sec) {
+            var envAt = -1, prevNo = 0;
+            out.forEach(function (sec, i) {
                 var k = sec.__key || (sec.kind === 'attach' ? sec.key : '');
-                if (k && S.keys && S.keys[k]) sec.chapter = S.keys[k];
-                else if (sec.chapter && S.rename && S.rename[sec.chapter]) sec.chapter = S.rename[sec.chapter];
+                if (k && S.keys && S.keys[k]) {
+                    sec.chapter = S.keys[k];
+                    // 📗 번호 없는 새 장(Environment)은 원본저장과 같이 바로 앞 장 + 1 — 뒤 장 번호는 하나씩 민다(백엔드 _ps_env_chapter 와 같은 규칙)
+                    if (S.numberNew && !/^\d/.test(sec.chapter) && envAt < 0) {
+                        for (var b = i - 1; b >= 0; b--) {
+                            var m0 = /^(\d+)\./.exec(out[b].chapter || '');
+                            if (m0) { prevNo = +m0[1]; break; }
+                        }
+                        if (prevNo) { sec.chapter = (prevNo + 1) + '. ' + sec.chapter; envAt = i; }
+                    }
+                } else if (sec.chapter && S.rename && S.rename[sec.chapter]) sec.chapter = S.rename[sec.chapter];
             });
+            if (envAt >= 0) {
+                out.forEach(function (sec, i) {
+                    if (i <= envAt) return;
+                    var m1 = /^(\d+)(\.)/.exec(sec.chapter || '');
+                    if (m1 && +m1[1] > prevNo) sec.chapter = (+m1[1] + 1) + sec.chapter.slice(m1[1].length);
+                });
+            }
         })();
         // ℹ️ 측정 방법·Incoming Inspection Standard 는 회사 공통 기준이라 양식 그대로 들어간다(입력 칸 없음 — 서식 note 에 적었다).
         _built = out;

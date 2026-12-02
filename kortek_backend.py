@@ -10868,15 +10868,22 @@ def _ps_chapter_no(doc, start_el):
     return None
 
 
-def _ps_renumber_after(doc, dropped_nos, after_el):
-    """빠진 장 번호들(dropped_nos) 뒤의 시작 번호 정해 둔 번호 목록·손 번호를 당긴다. after_el = 첫 빠진 장 자리 뒤 첫 요소."""
+def _ps_renumber_after(doc, dropped_nos, after_el, insert_no=None):
+    """빠진 장 번호들(dropped_nos) 뒤의 시작 번호 정해 둔 번호 목록·손 번호를 당긴다. after_el = 첫 빠진 장 자리 뒤 첫 요소.
+    insert_no 를 주면 반대로 — 그 번호에 장 하나가 **새로 들어가니** 그 번호부터 뒤를 하나씩 민다(_ps_env_chapter)."""
     from docx.oxml.ns import qn
-    if not dropped_nos:
-        return 0
-    lo = min(dropped_nos)
+    if insert_no:
+        lo = int(insert_no) - 1
 
-    def shift(v):
-        return sum(1 for d in dropped_nos if d < v)
+        def shift(v):
+            return -1 if v >= int(insert_no) else 0
+    else:
+        if not dropped_nos:
+            return 0
+        lo = min(dropped_nos)
+
+        def shift(v):
+            return sum(1 for d in dropped_nos if d < v)
     els = list(doc.element.body.iterchildren())
     try:
         at = els.index(after_el)
@@ -10930,6 +10937,115 @@ def _ps_renumber_after(doc, dropped_nos, after_el):
                 st.set(qn('w:val'), str(v - shift(v)))
                 n += 1
     return n
+
+
+# 🗂 [2026-12-02 사용자 요청 "원본저장도 Environment 장으로 분리"] 6장(LCD Panel) 끝의 환경 정격 묶음을 제 장으로 —
+#   'Absolute Maximum Rating'(6.x) 앞에 장 제목 'Environment' 를 넣고(LCD 장 제목 문단을 본떠 같은 번호 목록에 이어진다),
+#   그 묶음의 소제목은 새 번호 목록(같은 모양, 시작 = 새 장 번호)으로 7.1 · 7.1.1 이 되게 하고, 뒤 장 번호는 하나씩 민다.
+#   ⚠️ 세 계열(STELLAR·OBSIDIAN·OBSIDIAN55) 실측 — 소제목 목록의 0단계 시작값(6)이 곧 LCD 장 번호다. 못 찾으면 **아무것도 안 한다**.
+_PS_ENV_CHAPTER = {'enabled': True, 'title': 'Environment', 'head': 'Absolute Maximum Rating',
+                   'chapter': 'LCD Panel Specifications'}
+
+
+def _ps_env_chapter(doc):
+    """반환: 새 장 번호(못 했으면 0)."""
+    import copy
+    from docx.oxml.ns import qn
+    C = _PS_ENV_CHAPTER
+    if not C.get('enabled'):
+        return 0
+    body = doc.element.body
+    els = list(body.iterchildren())
+    head = None
+    for el in els:
+        if el.tag == qn('w:p') and _ps_para_text(el).strip() == C['head']:
+            head = el
+            break
+    if head is None:
+        return 0
+    nid, il = _ps_num_of(head)
+    nums, _a = _ps_numbering_maps(doc)
+    if nid is None or il != '1' or nid not in nums:
+        return 0
+    lcd_no = nums[nid][1].get('0')
+    chap = None
+    for el in reversed(els[:els.index(head)]):
+        if el.tag == qn('w:p') and _ps_para_text(el).strip() == C['chapter'] and _ps_num_of(el)[0] is not None:
+            chap = el
+            break
+    if chap is None or not lcd_no:
+        return 0
+    env_no = int(lcd_no) + 1
+    # ① 뒤 장 번호 밀기 — 새 번호 목록을 만들기 **전에**(만든 뒤면 그 시작값까지 밀린다)
+    _ps_renumber_after(doc, [], head, insert_no=env_no)
+    # ② 소제목용 새 번호 목록 — 같은 모양의 추상 정의를 **복사**(새 id·새 nsid)하고 0단계 시작값만 새 장 번호로.
+    #    ⚠️ 같은 추상 정의를 가리키는 num 에 startOverride 만 주면 Word 가 0단계 시작값을 무시했다(실측 6.1),
+    #       num 안에 w:lvl 을 재정의하면 번호가 통째로 사라졌다(실측 빈 ListString) — 그래서 추상 정의째 따로 둔다.
+    import random
+    from docx.oxml import OxmlElement
+    numbering = doc.part.numbering_part.element
+    src = None
+    for n in numbering.findall(qn('w:num')):
+        if n.get(qn('w:numId')) == nid:
+            src = n
+    if src is None:
+        return 0
+    absid = src.find(qn('w:abstractNumId')).get(qn('w:val'))
+    abs_src = None
+    for an in numbering.findall(qn('w:abstractNum')):
+        if an.get(qn('w:abstractNumId')) == absid:
+            abs_src = an
+    if abs_src is None:
+        return 0
+    new_abs = copy.deepcopy(abs_src)
+    new_absid = str(max(int(a.get(qn('w:abstractNumId'))) for a in numbering.findall(qn('w:abstractNum'))) + 1)
+    new_abs.set(qn('w:abstractNumId'), new_absid)
+    for tag in ('w:nsid', 'w:tmpl'):
+        el = new_abs.find(qn(tag))
+        if el is not None:
+            el.set(qn('w:val'), '%08X' % random.getrandbits(32))
+    for tag in ('w:styleLink', 'w:numStyleLink'):
+        for el in new_abs.findall(qn(tag)):
+            new_abs.remove(el)
+    for l in new_abs.findall(qn('w:lvl')):
+        if l.get(qn('w:ilvl')) == '0':
+            st_el = l.find(qn('w:start'))
+            if st_el is None:
+                st_el = OxmlElement('w:start')
+                l.insert(0, st_el)
+            st_el.set(qn('w:val'), str(env_no))
+    abs_list = numbering.findall(qn('w:abstractNum'))
+    abs_list[-1].addnext(new_abs)                       # 추상 정의는 num 들보다 앞이어야 한다
+    new = OxmlElement('w:num')
+    new_id = str(max(int(n.get(qn('w:numId'))) for n in numbering.findall(qn('w:num'))) + 1)
+    new.set(qn('w:numId'), new_id)
+    a_el = OxmlElement('w:abstractNumId')
+    a_el.set(qn('w:val'), new_absid)
+    new.append(a_el)
+    nums_now = numbering.findall(qn('w:num'))
+    nums_now[-1].addnext(new)                           # 마지막 num 뒤(끝의 numIdMacAtCleanup 보다 앞)
+    # ③ 그 묶음(제목부터 다음 장 제목 전까지)의 소제목을 새 목록으로
+    after = els[els.index(head):]
+    for el in after:
+        if el is not head and el.tag == qn('w:p') and _ps_num_of(el)[0] is not None and _ps_num_of(el)[0] != nid:
+            break
+        if el.tag == qn('w:p') and _ps_num_of(el)[0] == nid:
+            el.find(qn('w:pPr') + '/' + qn('w:numPr') + '/' + qn('w:numId')).set(qn('w:val'), new_id)
+    # ④ 장 제목 문단 — LCD 장 제목을 본떠(같은 목록에 이어져 번호가 저절로 다음 수)
+    h = copy.deepcopy(chap)
+    for tag in ('w:bookmarkStart', 'w:bookmarkEnd'):
+        for b in list(h.iter(qn(tag))):
+            b.getparent().remove(b)
+    for sp in list(h.iter(qn('w:sectPr'))):
+        sp.getparent().remove(sp)
+    ts = list(h.iter(qn('w:t')))
+    if not ts:
+        return 0
+    ts[0].text = C['title']
+    for t in ts[1:]:
+        t.text = ''
+    head.addprevious(h)
+    return env_no
 
 
 def _ps_trim_before_breaks(doc):
@@ -11249,6 +11365,7 @@ def doc_product_spec_docx():
             # 빈 뼈대(커넥터 장·VCP·컨버터…) — 불러온 원본 모양을 따를 땐 안 한다. 장 번호는 칸 목록 묶음 제목에서
             _ps_drop_empty_blocks(doc, values, images, (_ps_load_schema(family) or {}).get('groups'))
             _ps_trim_before_breaks(doc)     # 나눔 앞 빈 줄 — 그림 없을 때 다음 쪽으로 넘쳐 빈 쪽이 생겼다
+        _ps_env_chapter(doc)          # 🗂 환경 정격 묶음을 제 장(Environment)으로 — 빈 뼈대 정리 **뒤**(그쪽 장 번호 셈이 먼저)
         _ps_fill_text(doc, values)
         _ps_fill_images(doc, images)
         _ps_keep_headings(doc)        # 쪽 끝에 장 제목만 남지 않게(글·빈 줄은 안 바꾼다)
