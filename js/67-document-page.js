@@ -4442,6 +4442,8 @@
                 var f = o.folder || (_projFolder(_ctx()) + '/attach');
                 if (f === folder) n++;
             }
+            if (o.img === name && o.folder === folder && !o.src) n++;   // 옛 부착 위치 도면
+
             for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) walk(o[k]);
         };
         walk((window.tabData || {}).documents);
@@ -4596,20 +4598,61 @@
     //    한 칸에 올린 파일을 다른 칸이 **참조만** 붙여 함께 쓴다(다시 올리지 않는다). 칸마다 보일 쪽(`pages`)·
     //    📍 표시는 따로다. 떼기는 `_attRefCount` 가 다른 칸이 쓰는 걸 보고 NAS 파일을 남긴다.
     //    후보 = 같은 문서의 **다른 사진 칸** 파일(폴더+이름으로 중복 제거), 이 칸에 이미 있는 건 뺀다.
-    var _pmLinkCandidates = function (id, key) {
-        var form = _formById(id), d = _docData(id), seen = {}, out = [];
-        var here = {};
-        ((d.att || {})[key] || []).forEach(function (a) { here[_pmPrevKey(a)] = 1; });
-        ((form && form.sections) || []).forEach(function (s) {
-            if (s.kind !== 'photomark' || s.key === key) return;
-            ((d.att || {})[s.key] || []).forEach(function (a) {
-                var k = _pmPrevKey(a);
-                if (here[k] || seen[k]) return;
-                seen[k] = 1;
-                out.push({ a: a, from: String(s.title || s.key).replace(/^#\s*/, '') });
+    // 🔗 [2026-12-02 사용자 요청 "7·11 사진 칸, 라벨 부착 위치에도"] 후보를 **문서 밖으로도** 넓혔다 —
+    //    같은 모델의 사진 칸(모델명세서 7~11) + 라벨사양서 부착 위치 도면(제품·포장 박스, 모든 면) 전부.
+    //    다른 서식의 문서 통은 **만들지 않고 읽기만** 한다(그리기만 해도 저장이 커지면 안 된다).
+    //    지금 모델(`mcActiveUnit`)의 통만 — 다른 모델 도면이 섞이면 조용한 오답이다. 회차·리비전은 전부 본다.
+    var _docPeekBuckets = function (fid) {
+        var docs = (window.tabData || {}).documents || {}, u = window.mcActiveUnit || '', out = [];
+        Object.keys(docs).forEach(function (k) {
+            var base = k.split('#')[0], unit = k.indexOf('#') >= 0 ? k.slice(k.indexOf('#') + 1) : '';
+            if (base.split('@')[0] !== fid || unit !== u) return;
+            var c = docs[k] || {}, rnd = base.indexOf('@') >= 0 ? base.slice(base.indexOf('@') + 1) : '';
+            if (c.revisions) Object.keys(c.revisions).forEach(function (r) { out.push({ d: c.revisions[r], tag: [rnd, r].filter(Boolean).join(' ') }); });
+            out.push({ d: c, tag: rnd });
+        });
+        return out;
+    };
+    var _laViewFile = function (vd) {
+        if (!vd) return null;
+        if (vd.src && vd.src.name) return vd.src;
+        if (vd.img) return { name: vd.img, folder: vd.folder, type: 'image/png', orig: vd.img };
+        return null;
+    };
+    // skip(o) 가 참이면 뺀다 — o = { where:'att'|'la', fid, key|scope+view, a }
+    var _docFileCandidates = function (skip) {
+        var seen = {}, out = [];
+        var push = function (o) {
+            var k = _pmPrevKey(o.a);
+            if (!o.a || !o.a.name || seen[k] || (skip && skip(o))) return;
+            seen[k] = 1; out.push(o);
+        };
+        (window.DOC_FORMS || []).forEach(function (fm) {
+            (fm.sections || []).forEach(function (sec) {
+                if (sec.kind !== 'photomark' && sec.kind !== 'labelattach') return;
+                _docPeekBuckets(fm.id).forEach(function (bk) {
+                    var lab = (fm.label || fm.id) + (bk.tag ? ' ' + bk.tag : '') + ' ▸ ' + String(sec.title || sec.key || '').replace(/^#\s*/, '');
+                    if (sec.kind === 'photomark') {
+                        ((bk.d.att || {})[sec.key] || []).forEach(function (a) { push({ where: 'att', fid: fm.id, key: sec.key, a: a, from: lab }); });
+                    } else {
+                        var la = (bk.d.labelAttach || {})[sec.scope || 'product'];
+                        if (!la || !la.views) return;
+                        DOC_LABEL_ATTACH_VIEWS.forEach(function (v) {
+                            var f = _laViewFile(la.views[v.key]);
+                            if (f) push({ where: 'la', fid: fm.id, scope: sec.scope || 'product', view: v.key, a: f, from: lab + ' · ' + _t(v.label, v.labelEn) });
+                        });
+                    }
+                });
             });
         });
         return out;
+    };
+    var _pmLinkCandidates = function (id, key) {
+        var d = _docData(id), here = {};
+        ((d.att || {})[key] || []).forEach(function (a) { here[_pmPrevKey(a)] = 1; });
+        return _docFileCandidates(function (o) {
+            return here[_pmPrevKey(o.a)] || (o.where === 'att' && o.fid === id && o.key === key);
+        });
     };
     window._docPhotoLinkOpen = window._docPhotoLinkOpen || null;   // 'id|key' — 목록이 펼쳐진 칸
     window._docPhotoLinkToggle = function (id, key) {
@@ -4619,11 +4662,16 @@
     };
     var _pmLinkListHtml = function (id, key) {
         if (window._docPhotoLinkOpen !== id + '|' + key) return '';
-        var c = _pmLinkCandidates(id, key);
-        if (!c.length) return '';
+        return _linkListBox(_pmLinkCandidates(id, key), function (i) {
+            return 'window._docPhotoLinkPick(\'' + _esc(id) + '\',\'' + _esc(key) + '\',' + i + ')';
+        });
+    };
+    var _linkListBox = function (c, onPick) {
         var h = '<div style="margin-top:6px; border:1px solid #ced4da; border-radius:6px; padding:4px; background:#fff; max-width:560px;">';
+        if (!c.length) return h + '<div style="padding:6px 8px; font-size:11.5px; color:#868e96;">'
+            + _esc(_t('다른 칸(같은 모델의 사진 칸·라벨 부착 위치 도면)에 올린 파일이 아직 없습니다.', 'No files in other sections yet.')) + '</div></div>';
         c.forEach(function (o, i) {
-            h += '<div onclick="window._docPhotoLinkPick(\'' + _esc(id) + '\',\'' + _esc(key) + '\',' + i + ')"'
+            h += '<div onclick="' + onPick(i) + '"'
                + ' class="ui-hover-rows" style="display:flex; gap:8px; align-items:center; padding:5px 8px; cursor:pointer; border-radius:4px; font-size:12px;">'
                + '<span>' + (_pmIsPdf(o.a) ? '📄' : '🖼') + '</span>'
                + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + _esc(o.a.orig || o.a.name) + '</span>'
@@ -4831,37 +4879,84 @@
         if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return; }
         var la = _docLabelAttachData(id, scope);
         var view = la.view;
-        var blob = file;
+        // 📄 [2026-12-02 사용자 요청 "중복 선택"] PDF 는 **원본 그대로** 올린다(예전엔 1쪽만 그림으로 바꿨다) —
+        //    사진 칸과 같은 미리보기 엔진(`_pmPrevLoad`/`_pmRenderPage`)으로 그리고 쪽을 여러 개 고른다.
         var ext = (String(file.name || '').split('.').pop() || 'png').toLowerCase();
         var isPdf = ext === 'pdf' || file.type === 'application/pdf';
-        if (isPdf) {
-            if (!window.pdfjsLib) { _toast('⚠️ ' + _t('PDF 처리 기능을 불러오지 못했습니다.', 'PDF support failed to load.'), 'error'); return; }
-            _toast('⏳ ' + _t('PDF 페이지를 그리는 중…', 'Rendering the PDF page…'), 'info');
-            try {
-                var buf = await file.arrayBuffer();
-                var pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-                var page = await pdf.getPage(1);
-                var viewport = page.getViewport({ scale: 2 });
-                var canvas = document.createElement('canvas');
-                canvas.width = viewport.width; canvas.height = viewport.height;
-                await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
-                blob = await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/png'); });
-                ext = 'png';
-            } catch (e) {
-                _toast('⚠️ ' + _t('PDF 변환에 실패했습니다: ', 'PDF conversion failed: ') + (e && e.message || e), 'error'); return;
-            }
-            if (!blob) { _toast('⚠️ ' + _t('변환에 실패했습니다.', 'Conversion failed.'), 'error'); return; }
-        }
-        if (!/^(png|jpg|jpeg|gif|webp|bmp)$/.test(ext)) ext = 'png';
+        if (!isPdf && !/^(png|jpg|jpeg|gif|webp|bmp)$/.test(ext)) ext = 'png';
         var folder = _attFolder(_ctx());
-        var fname = _today() + '_' + _safe(id) + '_attach_' + scope + '_' + view + '.' + ext;
+        var fname = _today() + '_' + _safe(id) + '_attach_' + scope + '_' + view + '.' + (isPdf ? 'pdf' : ext);
         _toast('⏳ ' + _t('올리는 중…', 'Uploading…'), 'info');
-        var res = await window._dgUploadBlob(folder, fname, blob, { forceOverwrite: true });
+        var res = await window._dgUploadBlob(folder, fname, file, { forceOverwrite: true });
         if (!res.ok) { _toast('⚠️ ' + _t('저장하지 못했습니다: ', 'Could not save: ') + (res.error || ''), 'error'); return; }
-        la.views[view].img = fname;
-        la.views[view].folder = folder;
-        la.views[view].marks = la.views[view].marks || [];
+        var vd = la.views[view];
+        vd.src = { name: res.name || fname, orig: file.name || '', size: file.size || 0,
+                   type: isPdf ? 'application/pdf' : (file.type || 'image/' + ext), at: new Date().toISOString(), folder: folder };
+        vd.img = null; vd.folder = null; delete vd.pages;
+        vd.marks = vd.marks || [];
+        // 같은 이름으로 덮어썼으니 예전 미리보기 그림은 버린다
+        var pk = _pmPrevKey(vd.src);
+        Object.keys(_pmPrev).forEach(function (k) { if (k === pk || k.indexOf(pk + '#') === 0) delete _pmPrev[k]; });
+        delete _pmPages[pk]; delete _pmPdf[pk]; delete _pmPrevFail[pk];
+        _pmPrevSeed(vd.src, file);   // 방금 고른 파일로 바로 그린다(NAS 에서 다시 받지 않는다)
         _markDirty(); window._docRender();
+    };
+    // 🔗 부착 위치에서 다른 칸 파일 쓰기 — 사진 칸(7~11)·다른 면·다른 도면 파일을 참조로 붙인다(다시 올리지 않음)
+    window._docLabelAttachLinkOpen = window._docLabelAttachLinkOpen || null;
+    window._docLabelAttachLinkToggle = function (id, scope) {
+        var k = id + '|' + scope;
+        window._docLabelAttachLinkOpen = window._docLabelAttachLinkOpen === k ? null : k;
+        window._docRender();
+    };
+    var _laLinkCandidates = function (id, scope) {
+        var la = _docLabelAttachData(id, scope), cur = _laViewFile(la.views[la.view]);
+        var curK = cur ? _pmPrevKey(cur) : '';
+        return _docFileCandidates(function (o) {
+            return _pmPrevKey(o.a) === curK || (o.where === 'la' && o.fid === id && o.scope === scope && o.view === la.view);
+        });
+    };
+    window._docLabelAttachLinkPick = function (id, scope, i) {
+        var o = _laLinkCandidates(id, scope)[i];
+        window._docLabelAttachLinkOpen = null;
+        if (!o) { window._docRender(); return; }
+        var la = _docLabelAttachData(id, scope), vd = la.views[la.view];
+        var src = o.a;
+        vd.src = { name: src.name, orig: src.orig || '', size: src.size || 0, type: src.type || '',
+                   at: new Date().toISOString(), folder: src.folder || (_projFolder(_ctx()) + '/attach') };
+        vd.img = null; vd.folder = null; delete vd.pages;
+        vd.marks = vd.marks || [];
+        _markDirty(); window._docRender();
+        _toast('🔗 ' + _t('같은 파일을 이 면 도면으로 씁니다 — 보일 쪽은 여기서 따로 고르세요.', 'Linked — pick pages here.'), 'success');
+    };
+    var _laLinkBtnHtml = function (id, scope, replace) {
+        return '<button onclick="window._docLabelAttachLinkToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\')"'
+             + ' title="' + _esc(_t('다른 칸에 이미 올린 파일(모델명세서 사진 칸·다른 면 도면)을 다시 올리지 않고 함께 씁니다 — 보일 쪽은 여기서 따로 고릅니다.',
+                                   'Reuse a file from another section — pick pages here.')) + '"'
+             + ' style="margin-left:' + (replace ? '0' : '6px') + '; padding:5px 12px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
+             + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">🔗 '
+             + _esc(replace ? _t('다른 칸 파일로 바꾸기', 'Replace with file from another section') : _t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>';
+    };
+    var _laLinkListHtml = function (id, scope) {
+        return _linkListBox(_laLinkCandidates(id, scope), function (i) {
+            return 'window._docLabelAttachLinkPick(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',' + i + ')';
+        });
+    };
+    window._docLabelAttachPagesSet = function (id, scope, v) {
+        var la = _docLabelAttachData(id, scope), vd = la.views[la.view];
+        v = String(v == null ? '' : v).trim();
+        if (v === '1') v = '';
+        if ((vd.pages || '') === v) return;
+        if (v) vd.pages = v; else delete vd.pages;
+        _markDirty(); window._docRender();
+    };
+    window._docLabelAttachPageToggle = function (id, scope, pg) {
+        var la = _docLabelAttachData(id, scope), vd = la.views[la.view], f = _laViewFile(vd);
+        if (!f) return;
+        var n = _pmPages[_pmPrevKey(f)] || pg;
+        var sel = _pmParsePages(vd.pages, n), at = sel.indexOf(pg);
+        if (at >= 0) { if (sel.length === 1) return; sel.splice(at, 1); } else sel.push(pg);
+        sel.sort(function (x, y) { return x - y; });
+        window._docLabelAttachPagesSet(id, scope, sel.length === n && n > 1 ? '전부' : sel.join(','));
     };
     window._docLabelAttachReset = function (id, scope) {
         var la = _docLabelAttachData(id, scope);
@@ -4877,14 +4972,16 @@
         window._docLabelAttachPlacing = null;
         window._docRender();
     };
-    window._docLabelAttachImgClick = function (ev, id, scope) {
+    window._docLabelAttachImgClick = function (ev, id, scope, pg) {
         var p = window._docLabelAttachPlacing;
         if (!p || p.id !== id || p.scope !== scope) return;   // 그냥 보는 중이면 클릭은 아무 일도 안 한다
         var rect = ev.target.getBoundingClientRect();
         var x = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
         var y = Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height));
         var la = _docLabelAttachData(id, scope);
-        la.views[la.view].marks.push({ labelIdx: p.labelIdx, x: x, y: y });
+        var mk = { labelIdx: p.labelIdx, x: x, y: y };
+        if (pg && pg > 1) mk.p = pg;
+        la.views[la.view].marks.push(mk);
         window._docLabelAttachPlacing = null;
         _markDirty(); window._docRender();
     };
@@ -4976,8 +5073,23 @@
     //    NO 열과 맞춰 보는 용도. 도안이 아직 없는 라벨은(코드 미입력 등) 옛 번호 원으로 대신.
     //    🔵 [2차, 사용자 요청] "동그라미 번호 크기 통일해서 적당한 크기로" — 16px → 20px 고정
     //    (표 쪽 번호 원과 같은 이유로 "고정값 하나"가 항상 통일되게 유지하기 가장 쉽다).
-    var _docLabelAttachMarkersHtml = function (marks, draggable, id, scope, litems) {
+    // 🔢 쪽 번호 버튼(1~5 + 전부) — 누를 때마다 그 쪽을 켜고 끈다. 사진 칸·부착 위치가 같이 쓴다.
+    var _pageBtnsHtml = function (n, pages, toggleCall, allCall) {
+        var quick = [['1', '1']];
+        for (var q = 2; q <= Math.min(n, 5); q++) quick.push([String(q), String(q)]);
+        quick.push([_t('전부', 'All'), '전부']);
+        var sel = _pmParsePages(pages, n), all = sel.length === n, h = '';
+        quick.forEach(function (qq) {
+            var isAll = qq[1] === '전부', on = isAll ? all : sel.indexOf(+qq[1]) >= 0;
+            h += '<button type="button" onclick="' + (isAll ? allCall : toggleCall(+qq[1])) + '"'
+               + ' title="' + _esc(isAll ? _t('모든 쪽', 'All pages') : _t('누를 때마다 이 쪽을 켜고 끕니다(여러 쪽 고르기)', 'Toggle this page')) + '"'
+               + ' style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + _esc(qq[0]) + '</button>';
+        });
+        return h;
+    };
+    var _docLabelAttachMarkersHtml = function (marks, draggable, id, scope, litems, pg) {
         return (marks || []).map(function (m, mi) {
+            if (pg && (m.p || 1) !== pg) return '';
             var it = litems[m.labelIdx] || {};
             var itCode = String(it.code || '').trim();
             var title = (it.code || it.size || '-') + (it.position ? ' / ' + it.position : '');
@@ -6676,20 +6788,8 @@
                                    + ' onkeydown="if(event.key===\'Enter\'){this.blur();}"'
                                    + ' onchange="window._docPhotoPagesSet(' + pmArgs + ',this.value)">'
                                    + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + pmN + _t('쪽', '')) + '</span>';
-                                var pmQuick = [['1', '1'], [_t('전부', 'All'), '전부']];
-                                for (var q = 2; q <= Math.min(pmN, 5); q++) pmQuick.splice(q - 1, 0, [String(q), String(q)]);
-                                // 🔢 [2026-11-30] 쪽 번호 버튼은 **켜고 끄기**(여러 개) — 1·3 또는 2·4 처럼. '전부'만 한 번에 바꾼다.
-                                var pmSel = _pmParsePages(a.pages, pmN);
-                                var pmAll = pmSel.length === pmN;
-                                pmQuick.forEach(function (qq) {
-                                    var isAll = qq[1] === '전부';
-                                    var on = isAll ? pmAll : pmSel.indexOf(+qq[1]) >= 0;
-                                    h += '<button type="button" onclick="'
-                                       + (isAll ? 'window._docPhotoPagesSet(' + pmArgs + ',\'전부\')'
-                                                : 'window._docPhotoPageToggle(' + pmArgs + ',' + (+qq[1]) + ')') + '"'
-                                       + ' title="' + _esc(isAll ? _t('모든 쪽', 'All pages') : _t('누를 때마다 이 쪽을 켜고 끕니다(여러 쪽 고르기)', 'Toggle this page')) + '"'
-                                       + ' style="' + (window._uiPillStyle ? window._uiPillStyle(on) : '') + '">' + _esc(qq[0]) + '</button>';
-                                });
+                                h += _pageBtnsHtml(pmN, a.pages, function (pg) { return 'window._docPhotoPageToggle(' + pmArgs + ',' + pg + ')'; },
+                                                   'window._docPhotoPagesSet(' + pmArgs + ',\'전부\')');
                                 h += '</div>';
                             }
                             pmPgs.forEach(function (pg) {
@@ -6734,7 +6834,7 @@
                    + ' style="padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
                    + ' background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📎 '
                    + _esc(_t('사진 올리기', 'Upload photo')) + '</button>'
-                   + (_pmLinkCandidates(form.id, s.key).length
+                   + (true
                        ? '<button onclick="window._docPhotoLinkToggle(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
                          + ' title="' + _esc(_t('다른 칸에 이미 올린 파일(예: 8~11 이 한 PDF 인 문서)을 다시 올리지 않고 함께 씁니다 — 이 칸에서 보일 쪽은 따로 고릅니다.',
                                                'Reuse a file already uploaded in another section — pick pages per section.')) + '"'
@@ -7272,22 +7372,62 @@
                 if (!litems2.length) {
                     h += '<div style="color:#868e96; font-size:11.5px;">'
                        + _esc(_t('위 라벨 목록에 라벨을 먼저 추가하세요.', 'Add labels in the list above first.')) + '</div>';
-                } else if (!vd2.img) {
+                } else if (!_laViewFile(vd2)) {
                     h += '<div style="color:#868e96; font-size:11.5px; margin-bottom:8px;">'
                        + _esc(_t('이 면의 도면(PDF·이미지)을 올리면 라벨을 어디에 붙일지 표시할 수 있습니다.',
                                  'Upload this view\'s drawing (PDF/image) to mark where each label attaches.')) + '</div>'
                        + '<button onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\')" style="padding:5px 12px;'
                        + ' font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0; background:#e0f5f7; color:#000; border-radius:5px; font-weight:bold;">📤 '
-                       + _esc(_t('도면 올리기', 'Upload drawing')) + '</button>';
+                       + _esc(_t('도면 올리기', 'Upload drawing')) + '</button>'
+                       + _laLinkBtnHtml(form.id, scope2)
+                       + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 ? _laLinkListHtml(form.id, scope2) : '');
                 } else {
-                    h += '<div style="position:relative; display:inline-block;">'
-                       + '<img data-attach-img data-attach-img-id="' + _esc(form.id) + '" data-attach-img-scope="' + _esc(scope2)
-                       + '" src="' + _esc(_attUrl({ folder: vd2.folder, name: vd2.img }))
-                       + '" style="max-width:100%; max-height:70vh; display:block; border:1px solid #dee2e6; border-radius:3px;'
-                       + (placing2 != null ? ' cursor:crosshair;' : ' cursor:default;')
-                       + '" onclick="window._docLabelAttachImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\')">'
-                       + _docLabelAttachMarkersHtml(vd2.marks, placing2 == null, form.id, scope2, litems2)
-                       + '</div>'
+                    var laF = _laViewFile(vd2), laK = _pmPrevKey(laF);
+                    var laIsPdf = _pmIsPdf(laF), laN = 0, laPgs = [1], laSrc = {};
+                    var laWait = '';
+                    if (laIsPdf) {
+                        laN = _pmPages[laK] || 0;
+                        if (_pmPrevFail[laK]) laWait = _t('PDF 미리보기를 못 만들었습니다 (', 'Preview failed (') + _pmPrevFail[laK] + ')';
+                        else if (!laN) { _pmPrevLoad(laF); laWait = _t('PDF 미리보기 준비 중…', 'Preparing PDF preview…'); }
+                        else {
+                            laPgs = _pmParsePages(vd2.pages, laN).slice(0, PM_MAX_PAGES);
+                            laPgs.forEach(function (pg) {
+                                laSrc[pg] = _pmPrev[laK + '#' + pg];
+                                if (!laSrc[pg] && !_pmPrevFail[laK + '#' + pg]) _pmRenderPage(laK, pg);
+                            });
+                        }
+                    } else laSrc[1] = _attUrl(laF);
+                    if (laIsPdf && laN > 1) {
+                        h += '<div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
+                           + '<span>' + _esc(_t('보일 쪽', 'Pages')) + '</span>'
+                           + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + laN + _t('쪽', '')) + '</span>'
+                           + _pageBtnsHtml(laN, vd2.pages,
+                                function (pg) { return 'window._docLabelAttachPageToggle(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',' + pg + ')'; },
+                                'window._docLabelAttachPagesSet(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'전부\')')
+                           + '</div>';
+                    }
+                    if (laWait) {
+                        h += '<div data-doc-pm-wait="1" style="height:120px; display:flex; align-items:center; justify-content:center; border:1px dashed #ced4da;'
+                           + ' border-radius:4px; color:#868e96; font-size:11.5px;">📄 ' + _esc(laWait) + '</div>';
+                    }
+                    if (!laWait) laPgs.forEach(function (pg, pi) {
+                        if (laPgs.length > 1) h += '<div style="font-size:10.5px; color:#888; margin:' + (pi ? '10px' : '0') + ' 0 2px;">'
+                            + _esc(pg + _t('쪽', ' p') + ' / ' + laN) + '</div>';
+                        if (!laSrc[pg]) {
+                            h += '<div data-doc-pm-wait="1" style="height:120px; display:flex; align-items:center; justify-content:center; border:1px dashed #ced4da;'
+                               + ' border-radius:4px; color:#868e96; font-size:11.5px;">📄 ' + _esc(pg + _t('쪽 그리는 중…', ' p rendering…')) + '</div>';
+                            return;
+                        }
+                        h += '<div style="position:relative; display:inline-block;">'
+                           + '<img data-attach-img data-attach-img-id="' + _esc(form.id) + '" data-attach-img-scope="' + _esc(scope2)
+                           + '" src="' + _esc(laSrc[pg])
+                           + '" style="max-width:100%; max-height:70vh; display:block; border:1px solid #dee2e6; border-radius:3px;'
+                           + (placing2 != null ? ' cursor:crosshair;' : ' cursor:default;')
+                           + '" onclick="window._docLabelAttachImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',' + pg + ')">'
+                           + _docLabelAttachMarkersHtml(vd2.marks, placing2 == null, form.id, scope2, litems2, laIsPdf ? pg : 0)
+                           + '</div>';
+                    });
+                    h += '<div style="font-size:10px; word-break:break-all; margin-top:3px; color:#555;">' + _esc(laF.orig || laF.name) + '</div>'
                        + '<div style="margin-top:6px; font-size:11.5px;">'
                        + (placing2 != null
                           ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('도면을 클릭하세요…', 'Click the drawing…')) + '</span>'
@@ -7303,7 +7443,9 @@
                             + _esc(_t('도면 바꾸기', 'Replace drawing')) + '</a>'
                             + ' · <a href="#" onclick="window._docLabelAttachReset(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\');return false;" style="color:#b1432f;">🗑️ '
                             + _esc(_t('지우기', 'Clear')) + '</a>')
-                       + '</div>';
+                       + '</div>'
+                       + (placing2 == null ? '<div style="margin-top:6px;">' + _laLinkBtnHtml(form.id, scope2, true) + '</div>' : '')
+                       + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 ? _laLinkListHtml(form.id, scope2) : '');
                 }
                 h += '</td></tr>';
             } else if (s.kind === 'text') {
