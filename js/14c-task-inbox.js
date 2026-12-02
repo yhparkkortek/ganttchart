@@ -1056,7 +1056,9 @@ window._tiNewProjectOpen = function(key) {
 //    이 두 번의 그리기, 화면 1.04초 멈춤(앱 기록 19:27·19:40 의 10분 주기 0.72·0.79초 프레임). 닫혀 있으면 그리지 않고 "다시 그릴 것"
 //    표시만 남기고, 화면이 다시 보이는 순간(열기·최소화 복원 — style.display 가 'flex' 로 바뀔 때) 그린다.
 //    열기(openTaskInbox)는 보이기 직전에 `{force:true}` 로 그린다(첫 그림이 늦지 않게). 모달 틀이 없는 페이지(하네스)는 예전 그대로.
-window._tiRenderStale = false;
+// ⚠️ 처음엔 **true** — 아직 한 번도 안 그렸다. false 로 시작했더니 openTaskInbox 를 안 거치고 보이는 길(최소화 복원 등)에서
+//    목록이 빈 채로 보였다(2026-12-02 사용자 신고 "업무 보관함이 비어 있다" — 데이터는 NAS 에 660장 그대로였다).
+window._tiRenderStale = true;
 window.renderTaskInbox = function(opts) {
     const listEl = document.getElementById('inbox-list');
     if (!listEl) return;
