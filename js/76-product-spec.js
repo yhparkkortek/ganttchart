@@ -1124,6 +1124,9 @@
         // 터치 컨트롤러가 없으면 F/W 도 '-' — Project list 에 컨트롤러는 X 인데 F/W 가 적힌 행이 있다(실측)
         touchFw: function (ctx) {
             if (FN.hasTouch(ctx).v !== 'YES') return { v: '-', src: _t('터치 컨트롤러 없음', 'no touch controller') };
+            // 🔗 2026-12-02 — 고객 사양 'Touch F/W Version' 줄이 먼저(고객사양 표가 기준), 비면 Project list
+            var s = _specVal(ctx, ['Touch F/W Version', 'TSP F/W Version', 'Touch FW Version']);
+            if (s && s.v) return { v: s.v, src: 'Customer SPEC ▸ ' + s.label };
             var row = _plRow(ctx) || {};
             return { v: _isNone(row.touchFw) ? '-' : String(row.touchFw).trim(), src: 'Project list ▸ touchFw' };
         },

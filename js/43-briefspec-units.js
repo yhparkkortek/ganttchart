@@ -379,6 +379,7 @@
         'Video input',
         { g: 'OSD Default', items: ['OSD Brightness', 'OSD Contrast', 'OSD Color Temp', 'OSD R/G/B Setting'] },
         'F/W Version',
+        'Touch F/W Version',   // 2026-12-02 사용자 요청 — 터치 컨트롤러 펌웨어(모델명세서 6. TOUCH F/W · PRODUCT SPEC 부품표 Touch Controller 가 읽는다)
         'EDID Check Sum',
         { g: 'Back Light', items: ['LED String Current', 'LED String Voltage', 'LED Life Time', 'Converter'] },
         'LED Lighting',

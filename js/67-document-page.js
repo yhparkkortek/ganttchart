@@ -404,7 +404,7 @@
                     columns: ['항목', 'Factory Date', 'Firmware Name', 'Attachment', 'NOTE'],
                     rows: [
                         { cells: [{ fixed: 'TSP F/W VER1' }, { key: 'swTspDate1', date: true },
-                                  { key: 'swTspFile1' }, { attach: 'att_swTsp1' }, { key: 'swTspNote1' }] },
+                                  { key: 'swTspFile1', from: 'specTouchFw' }, { attach: 'att_swTsp1' }, { key: 'swTspNote1' }] },
                         { cells: [{ fixed: 'TSP F/W VER2' }, { key: 'swTspDate2', date: true },
                                   { key: 'swTspFile2' }, { attach: 'att_swTsp2' }, { key: 'swTspNote2' }] }
                     ]
@@ -548,6 +548,7 @@
         specY:    { names: ['Color coordinate(x/y)', '색좌표', 'Color Coordinate'], pick: 1 },
         specLv:   { names: ['Brightness(Centre. Min)', 'Brightness', '휘도', 'Luminance'] },
         specFw:   { names: ['F/W Version', 'FW Version', 'Firmware', '펌웨어'] },
+        specTouchFw: { names: ['Touch F/W Version', 'TSP F/W Version', 'Touch FW Version'] },   // 2026-12-02
         specEdid: { names: ['EDID Check Sum', 'EDID CHECK SUM', 'EDID'] },
         specTemp: { names: ['Color Temperature(K)', 'Color Temp'] },
         specRes:  { names: ['Number of Pixel', 'Native Resolution', '해상도', 'Resolution'] },
@@ -8855,7 +8856,7 @@
             osdBrightness: sv('specOsdBright'), osdContrast: sv('specOsdContrast'),
             osdColorTemp: sv('specOsdTemp'), osdRgb: sv('specOsdRgb'),
             swAdDate1: val('swAdDate1'), swAdFile1: val('swAdFile1', 'specFw'),
-            swTspDate1: val('swTspDate1'), swTspFile1: val('swTspFile1'),
+            swTspDate1: val('swTspDate1'), swTspFile1: val('swTspFile1', 'specTouchFw'),
             edidAnalogSum: val('edidAnalogSum', 'edid:RGB:sum'), edidAnalogFile: val('edidAnalogFile', 'edid:RGB:file'), edidAnalogNote: val('edidAnalogNote', 'edid:RGB:note'),
             edidDviSum: val('edidDviSum', 'edid:DVI:sum'), edidDviFile: val('edidDviFile', 'edid:DVI:file'), edidDviNote: val('edidDviNote', 'edid:DVI:note'),
             edidDpSum: val('edidDpSum', 'edid:DP:sum'), edidDpFile: val('edidDpFile', 'edid:DP:file'), edidDpNote: val('edidDpNote', 'edid:DP:note')
