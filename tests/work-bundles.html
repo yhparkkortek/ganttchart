@@ -73,6 +73,7 @@ f.onload = async function () {
     chk(!!D.getElementById('wb-list-btn') && !D.querySelector('#wb-list [data-wb-card-sel]') && !!D.getElementById('wb-title-in'), '묶음 카드를 늘어놓지 않는다 — ▾ 목록 하나 + 이름 칸 하나(이름이 두 번 안 보인다)');
     chk(!/업무 \d+건에서/.test(D.getElementById('wb-detail').textContent), '평소엔 "업무 N건에서" 를 안 적는다');
     chk(![].slice.call(D.querySelectorAll('#wb-detail button')).some(function (b) { return /^(ES|Proto|PP|MP)$/.test(b.textContent.trim()); }), '조건 줄에 ES·Proto·PP·MP 단추가 없다(마일스톤과 헷갈림)');
+    chk(!D.querySelector('#wb-detail input[placeholder*="목표"]') && !/목표/.test(D.getElementById('wb-detail').textContent), '목표·계획 칸은 없다(JIRA 와 한 줄은 JIRA 만)');
     chk(D.querySelectorAll('#wb-detail input[placeholder*="자재 코드"]').length === 1 && !D.querySelector('#wb-detail input[placeholder="찾을 말"]'), '찾을 말·자재 코드는 칸 하나');
     // ②-2 옛 가운데 창 자리 기억은 한 번 지운다(다른 모달 기억은 그대로)
     var PK = W.MODAL_POS_POLICY.key, prevPos = W.localStorage.getItem(PK), prevFlag = W.localStorage.getItem('gantt_wb_pos_reset_v1');
@@ -152,7 +153,7 @@ f.onload = async function () {
     listEls[listEls.length - 1].click(); await sleep(300);   // 처음 만든 묶음(목록 맨 아래)
     W._wbExcludeAt(idxOf('샘플 금형 품질')); await sleep(300);
     chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용', '✕ 로 뺀 업무는 조건에 맞아도 빠진다 — ' + rows().join(','));
-    W._wbField('title', '글래스 브라켓 금형 수정'); W._wbField('stage', 'Proto'); W._wbField('goal', '12/15 까지 T1');
+    W._wbField('title', '글래스 브라켓 금형 수정'); W._wbField('stage', 'Proto');
     await W._wbFlush(); await sleep(200);
     var rel = 'App_Config/WorkBundles/me1.json';
     var doc = store[rel] ? JSON.parse(store[rel]) : null;

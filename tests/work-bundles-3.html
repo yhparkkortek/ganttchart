@@ -38,7 +38,7 @@ f.onload = async function () {
     var MY = 'App_Config/WorkBundles/me1.json', KIM = 'App_Config/WorkBundles/kim.json';
     var store = {}, puts = [];
     store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [
-      { id: 'bA', title: '금형 수정', goal: '12/15 까지 T1', stage: 'Proto', due: '2026-11-20', status: '진행', rule: { codes: '132993' }, include: [], exclude: [], seen: [], jira: ['GABJO-12'] },
+      { id: 'bA', title: '금형 수정', stage: 'Proto', due: '2026-11-20', status: '진행', rule: { codes: '132993' }, include: [], exclude: [], seen: [], jira: ['GABJO-12'] },
       { id: 'bB', title: '인증', stage: '', status: '대기', rule: { q: '인증 일정' }, include: [], exclude: [], seen: [], jira: [] },
       { id: 'bC', title: '회로 원가', stage: 'PP', status: '완료', rule: {}, include: [{ p: 'PX', u: 'u3', n: '회로 Cost 변동', why: 'manual' }, { p: 'QX', u: 'q2', n: '원가 회신', why: 'manual' }], exclude: [], seen: [], jira: [] }] });
     store[KIM] = JSON.stringify({ v: 1, key: 'kim', bundles: [{ id: 'k1', title: '김 금형 묶음', stage: 'Proto', rule: { codes: '132993' }, include: [], exclude: [], seen: [], jira: [] }] });
@@ -111,7 +111,7 @@ f.onload = async function () {
     var titles = r.summary.slice(1).map(function (x) { return x[1]; });
     chk(titles.join(',') === '인증,금형 수정,회로 원가', '요약은 마일스톤 순서(ES·Proto·PP) — ' + titles.join(','));
     var rowA = r.summary[2];
-    chk(/\(지남\)/.test(rowA[3]) && rowA[9] === 'T1 수정 확인' && rowA[10] === 'GABJO-12 (진행 중)' && rowA[5] === 2 && r.summary[1][0] === 'ES (추정)', '요약 줄: 기한(지남)·업무 수·마지막 To do·JIRA(상태)·추정 마일스톤');
+    chk(/\(지남\)/.test(rowA[3]) && rowA[8] === 'T1 수정 확인' && rowA[9] === 'GABJO-12 (진행 중)' && rowA[4] === 2 && r.summary[1][0] === 'ES (추정)', '요약 줄: 기한(지남)·업무 수·마지막 To do·JIRA(상태)·추정 마일스톤');
     var ws1 = wb.Sheets['묶음 요약'];
     chk(!!ws1.A1.s && !!ws1.A1.s.fill && ws1.D3.s.font.color && ws1.D3.s.font.color.rgb === 'E03131' && ws1['!freeze'], '머리글 띠·기한 지난 칸 붉은 글자·첫 줄 고정');
     var tRows = r.tasks.slice(1);

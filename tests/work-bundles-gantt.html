@@ -36,7 +36,7 @@ f.onload = async function () {
     saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
     var store = {}, puts = [], scans = 0, rawCalls = [];
     var MY = 'App_Config/WorkBundles/me1.json';
-    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [{ id: 'bA', title: '금형 수정', goal: '', stage: 'Proto', due: '', status: '진행', rule: { codes: '132993' }, include: [{ p: 'PX', u: 'u2', n: '툴링 비용', why: 'manual' }], exclude: [], seen: [], jira: [] }] });
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [{ id: 'bA', title: '금형 수정', stage: 'Proto', due: '', status: '진행', rule: { codes: '132993' }, include: [{ p: 'PX', u: 'u2', n: '툴링 비용', why: 'manual' }], exclude: [], seen: [], jira: [] }] });
     saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.idx = W._msLoadProjectIndex; saved.scan = W.dailyScanMyProjects; saved.raw = W.showMailRawModal;
     W.nasAppFile.get = async function (rel) { return store[rel] ? JSON.parse(store[rel]) : null; };
     W.nasAppFile.put = async function (rel, body) { puts.push(rel); store[rel] = JSON.stringify(body); return { ok: true }; };

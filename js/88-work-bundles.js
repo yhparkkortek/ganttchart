@@ -384,10 +384,6 @@
             (ruleEmpty(r) ? '' : '<button onclick="window._wbRuleClear()" title="' + esc(T('조건 지우기 — 넣은 업무는 남는다', 'Clear rule')) + '" style="' + btnSt('danger') + '">↺</button>') +
             '</div>';
     }
-    /** 목표·계획 칸 — JIRA 와 한 줄에 놓는다(jiraRowHtml). 이름·마일스톤·기한·상태는 위쪽 줄(listHtml). */
-    function goalInputHtml(b) {
-        return '<input value="' + esc(b.goal || '') + '" placeholder="' + esc(T('목표·계획 — 예: 12/15 까지 T1 금형 수정 완료', 'Goal / plan')) + '" onchange="window._wbField(\'goal\', this.value)" style="' + inpSt() + ' flex:1 1 200px; min-width:140px;">';
-    }
     function membersTableHtml(b, mem) {
         var open = openProject(), gdNow = (typeof globalData !== 'undefined' && globalData) ? globalData : (window.globalData || []);
         var liveStatus = function (t) {
@@ -884,7 +880,7 @@
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 묶음 파일을 아직 못 읽었습니다.', 'Bundles not loaded.'), 'warning'); return; }
-        var b = { id: newId(), title: '', goal: '', stage: '', due: '', status: '진행', rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
+        var b = { id: newId(), title: '', stage: '', due: '', status: '진행', rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
         _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _view = 'list'; _board = false;
         saveSoon(); paint();
         var inp = document.getElementById('wb-title-in'); if (inp) inp.focus();
@@ -1166,7 +1162,7 @@
     window.wbNewFromTask = function (p, n) {
         if (!_doc) return;
         var t = taskRefPN(p, n);
-        var b = { id: newId(), title: n, goal: '', stage: t.stageCode || '', due: '', status: '진행', rule: {}, include: [refOf(t, 'manual')], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
+        var b = { id: newId(), title: n, stage: t.stageCode || '', due: '', status: '진행', rule: {}, include: [refOf(t, 'manual')], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
         _doc.bundles.unshift(b);
         saveSoon(); paint();
         toast('📦 ' + T('새 묶음 "' + n + '" 을 만들었습니다 — 하단 바 업무 묶음에서 조건을 더 고를 수 있습니다', 'Created "' + n + '"'), 'success', 5000);
@@ -1216,7 +1212,7 @@
         var seen = {}, sug = [];
         mem.forEach(function (m) { m.t.jira.forEach(function (k) { if (keys.indexOf(k) < 0 && !seen[k]) { seen[k] = 1; sug.push(k); } }); });
         return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
-            goalInputHtml(b) + '<span style="font-size:11px; color:#888; white-space:nowrap;">JIRA</span>' + chips +
+            '<span style="font-size:11px; color:#888; white-space:nowrap;">JIRA</span>' + chips +
             (_who ? '' : '<input id="wb-jira-in" placeholder="' + esc(T('이슈 번호', 'Issue key')) + '" onkeydown="if(event.key===\'Enter\'){window._wbJiraAdd(this.value);}" title="' + esc(T('JIRA 이슈 번호 — 예: GABJO-7', 'JIRA key — e.g. GABJO-7')) + '" style="' + inpSt() + ' width:90px;">' +
                          '<button onclick="window._wbJiraAdd(document.getElementById(\'wb-jira-in\').value)" title="' + esc(T('이 묶음에 JIRA 이슈 연결', 'Link a JIRA issue')) + '" style="' + btnSt() + '">＋</button>') +
             (sug.length && !_who ? '<span style="font-size:11px; color:#888; margin-left:4px;">' + esc(T('업무에 나온 번호', 'Mentioned')) + '</span>' +
@@ -1319,7 +1315,6 @@
         return '<div data-wb-card="' + esc(b.id) + '" onclick="window._wbBoardOpen(\'' + b.id + '\')" title="' + esc(T('눌러서 이 묶음 열기', 'Open this bundle')) + '" style="cursor:pointer; background:#fff; border:1px solid ' + (s.overdue ? '#f5a3a3' : 'var(--ui-cell-line, #e3e6ea)') + '; border-radius:6px; padding:8px 9px; margin-bottom:6px;' + (done ? ' opacity:.6;' : '') + '">' +
             '<div style="display:flex; gap:4px; align-items:flex-start;"><b style="flex:1; min-width:0; font-size:12.5px; color:#2c5f8a; word-break:break-all;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
               '<span style="' + stChip + ' background:' + stCol[0] + '; color:' + stCol[1] + '; flex:0 0 auto;">' + esc(s.status) + '</span></div>' +
-            (b.goal ? '<div style="font-size:11px; color:#666; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(b.goal) + '">🎯 ' + esc(b.goal) + '</div>' : '') +
             '<div style="font-size:11px; color:#888; margin-top:3px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' +
               '<span>' + esc(T('업무 ', '') + s.mem.length + T('건', ' tasks')) + '</span>' +
               (s.projs.length ? '<span title="' + esc(s.projs.join('\n')) + '">📂 ' + esc(s.projs[0]) + (s.projs.length > 1 ? esc(T(' 외 ' + (s.projs.length - 1), ' +' + (s.projs.length - 1))) : '') + '</span>' : '') +
@@ -1404,19 +1399,19 @@
             var stLabel = function (s) { return window._ganttStatusLabel ? window._ganttStatusLabel(s) : s; };
             var jiraTxt = function (b) { return (b.jira || []).map(function (k) { var c = _jira[k] || {}; return k + (c.ok ? ' (' + c.status + ')' : ''); }).join('\n'); };
             // ① 묶음 요약
-            var h1 = en ? ['Milestone', 'Bundle', 'Status', 'Due', 'Goal', 'Tasks', 'Projects', 'Last activity', 'Blocked', 'Latest To do', 'JIRA']
-                        : ['마일스톤', '묶음', '상태', '기한', '목표·계획', '업무 수', '프로젝트', '최근 활동', '막힌 일', '마지막 To do', 'JIRA'];
+            var h1 = en ? ['Milestone', 'Bundle', 'Status', 'Due', 'Tasks', 'Projects', 'Last activity', 'Blocked', 'Latest To do', 'JIRA']
+                        : ['마일스톤', '묶음', '상태', '기한', '업무 수', '프로젝트', '최근 활동', '막힌 일', '마지막 To do', 'JIRA'];
             var a1 = [h1], z1 = [false], red1 = {};
             sums.forEach(function (s, i) {
-                a1.push([(s.ms || '') + (s.est ? (en ? ' (est.)' : ' (추정)') : ''), s.b.title || '', s.status, (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''), s.b.goal || '',
+                a1.push([(s.ms || '') + (s.est ? (en ? ' (est.)' : ' (추정)') : ''), s.b.title || '', s.status, (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''),
                          s.mem.length, s.projs.join('\n'), s.last ? ymdOf(s.last) : '', s.blocked || '', s.lastTodo, jiraTxt(s.b)]);
                 z1.push(i % 2 === 1);
                 if (s.overdue) red1[(i + 1) + ':3'] = 1;
-                if (s.blocked) red1[(i + 1) + ':8'] = 1;
+                if (s.blocked) red1[(i + 1) + ':7'] = 1;
             });
             var ws1 = XLSX.utils.aoa_to_sheet(a1);
-            ws1['!cols'] = [10, 28, 7, 13, 34, 7, 22, 11, 7, 34, 22].map(function (w) { return { wch: w }; });
-            styleSheet(ws1, a1, h1.length, z1, [1, 4, 6, 9, 10], [0, 2, 3, 5, 7, 8], [1], red1);
+            ws1['!cols'] = [10, 28, 7, 13, 7, 22, 11, 7, 34, 22].map(function (w) { return { wch: w }; });
+            styleSheet(ws1, a1, h1.length, z1, [1, 5, 8, 9], [0, 2, 3, 4, 6, 7], [1], red1);
             // ② 업무 — 묶음마다 날짜순(한 업무가 두 묶음에 들면 두 번 나온다)
             var whyTxt = function (w) { var k = w.split(':')[0]; return k === 'rule' ? (en ? 'rule' : '조건') : k === 'thread' ? (en ? 'same mail' : '같은 메일') : k === 'manual' ? (en ? 'manual' : '직접') : k === 'code' ? w.slice(5) : k === 'jira' ? w.slice(5) : w; };
             var h2 = en ? ['Bundle', 'Milestone', 'Date', 'Stage', 'Role', 'Project', 'Task', 'Kind', 'Summary', 'To do', 'Blocked', 'Status', 'Why']
