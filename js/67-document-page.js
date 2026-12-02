@@ -2255,7 +2255,7 @@
             //    DC·AC)는 글자상자(z-index:3)·박스(0)·QR·바코드(1)보다 **항상 위**에 있어야 다른
             //    표시에 가려지지 않는다 — 4 로 전부보다 높게.
             var wrapStyle = 'position:absolute; left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%; transform:translate(-50%,-50%);'
-                + ' z-index:4;' + (draggable ? ' pointer-events:auto; cursor:grab;' : ' pointer-events:none;')
+                + ' z-index:4; width:max-content;'   // 자리에 따라 크기가 바뀌지 않게(2026-12-02, 표시 상자와 같은 이유) + (draggable ? ' pointer-events:auto; cursor:grab;' : ' pointer-events:none;')
                 + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:2px;' : '');
             var inner;
             if (cat.noImage) {
@@ -2621,7 +2621,10 @@
             //    어느 번호가 어느 박스 것인지 눈으로 바로 붙어 보이게 한다.
             return '<span data-note-wrap data-note-idx="' + ni + '" title="' + _esc(n.text) + '" style="position:absolute;'
                 + ' left:' + (n.x * 100) + '%; top:' + (n.y * 100) + '%; transform:translate(-50%,-50%);'
-                + ' display:flex; align-items:center; gap:0.05em; z-index:3; padding:3px;'
+                // 📐 [2026-12-02 사용자 신고 "특정 위치로 이동하면 글상자 크기가 바뀜"] 절대 위치 상자는 너비를
+                //    **왼쪽 끝 ~ 도안 오른쪽 끝** 남은 폭 안에서 정해서 오른쪽으로 갈수록 좁아져 줄이 접혔다 —
+                //    max-content 로 자리와 무관하게(글 폭 또는 14em·고른 너비 상한).
+                + ' display:flex; align-items:center; gap:0.05em; z-index:3; padding:3px; width:max-content;'
                 + (draggable ? ' pointer-events:auto; cursor:grab;' : ' pointer-events:none;')
                 + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:1px; border-radius:6px;' : '') + '">'
                 + '<span data-note-widthbox style="position:relative; display:inline-block;' + wStyle + '">'
