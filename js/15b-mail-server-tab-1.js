@@ -1224,7 +1224,13 @@ window._msHeadlessWriteBatch = async function (driveFileId, jobs, attempt) {
 
     const results = [];
     let inserted = 0, wantRegen = false;
+    // ⚡ [2026-12-02 앱 실측 19:27] 받기 → 건마다 넣기 → 문자열 만들기가 **한 덩어리**로 돌아 메일 자동 배치 중 2.3초 프레임·6.7초 멈춤이
+    //    났다(넣기 한 건 = 그 프로젝트 1,100행 일정 다시 계산). 건 사이에 화면에 차례를 넘긴다 — rows·saveData 는 이 함수 것이라
+    //    그 사이 아무도 안 건드리고, 같은 파일은 줄(busy)이 동시에 안 쓴다. 타이머가 아니라 메시지로 넘긴다
+    //    (창이 뒤에 있으면 setTimeout 은 1초 이상으로 늘어진다).
+    const _yield = function () { return new Promise(function (r) { try { const ch = new MessageChannel(); ch.port1.onmessage = function () { r(); }; ch.port2.postMessage(0); } catch (e) { r(); } }); };
     for (const j of jobs) {
+        await _yield();
         try {
             const task = j.task, mailRaw = j.mailRaw;
             // 넣기 전마다 다시 계산 — 이 묶음에서 방금 넣은 행까지 보고 자리를 정한다(예전엔 파일을 다시 받아서 보던 것)
@@ -1274,6 +1280,7 @@ window._msHeadlessWriteBatch = async function (driveFileId, jobs, attempt) {
         } catch (_tpErr) { console.warn('[토픽 자동갱신] 헤드리스 갱신 실패(무시):', _tpErr); }
     }
 
+    await _yield();
     saveData.globalData = rows.map(function(row) {
         let o = { data: Array.from(row) };
         for (let k in row) { if (k.startsWith('_')) o[k] = row[k]; }

@@ -9781,7 +9781,8 @@ _MODEL_SPEC_TEMPLATE_XLSX = os.path.join(BASE_DIR, 'templates', '모델명세서
 #    열쇠 이름 `mdDrafterHwFw` 는 옛 프런트와의 계약이라 그대로 둔다.
 #    → (같은 날 2차 사용자 요청) DRAFTER (PM/FW/ME) — 값은 '박용훈/최종석/서경인' 처럼 PM/FW/기구 담당자를 '/' 로.
 #    승인란 작성-1 도 PM 이다(같은 날 사용자 결정) — E31 '작성-1\n(회로)' → '작성-1\n(PM)'.
-_MODEL_SPEC_LABELS = {'W105': 'PM/FW/ME', 'E31': '작성-1\n(PM)'}
+#    [2026-12-02 사용자 요청] 승인 줄(E43) '승인' → '결재 승인'(화면 승인란 제목과 같은 말).
+_MODEL_SPEC_LABELS = {'W105': 'PM/FW/ME', 'E31': '작성-1\n(PM)', 'E43': '결재 승인'}
 _MODEL_SPEC_CELLS = {
     'partNumber': 'E19', 'modelName': 'K19', 'docDate': 'O25',
     'apv1Name': 'K31', 'apv1Date': 'W31',       # 작성-1(회로)

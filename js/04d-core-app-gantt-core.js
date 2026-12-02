@@ -26,8 +26,9 @@
     // ⚡ [2026-10-28] 재계산 한 번에 1.3만 번 불린다(실측, 853행) — 매번 localStorage JSON을 다시 파싱하고
     //    공휴일 배열을 처음부터 훑었다. 날짜별 결과를 기억하되, 저장된 추가 휴일 원문이나 KOR_HOLIDAYS가
     //    바뀌면(휴일 등록 모달·다른 탭·불러오기 어느 경로든) 그 즉시 통째로 버린다 — 원문 비교라 놓칠 수 없다.
-    let _holCacheRaw = null, _holCacheKor = null, _holCacheKorLen = -1, _holCacheKorSet = null, _holCacheList = [], _holCacheMemo = new Map();
-    window.isHoliday = function(dateStr) {
+    let _holCacheRaw = null, _holCacheKor = null, _holCacheKorLen = -1, _holCacheKorSet = null, _holCacheList = [], _holCacheMemo = new Map(), _holGen = 0;
+    // 휴일 원문이 바뀌었으면 기억을 버리고 세대를 올린다 — 아래 근무일 계산 기억도 이 세대를 본다.
+    function _holSync() {
         let raw = null;
         try { raw = localStorage.getItem('gantt_custom_holidays'); } catch (e) { /* 접근 불가 = 추가 휴일 없음 */ }
         const kor = window.KOR_HOLIDAYS;
@@ -36,7 +37,12 @@
             _holCacheKorSet = new Set(kor);
             try { _holCacheList = JSON.parse(raw || '[]'); } catch (e) { _holCacheList = []; }
             _holCacheMemo = new Map();
+            _holGen++;
         }
+        return _holGen;
+    }
+    window.isHoliday = function(dateStr) {
+        _holSync();
         let hit = _holCacheMemo.get(dateStr);
         if (hit !== undefined) return hit;
         hit = _holCacheKorSet.has(dateStr) || _holCacheList.some(function(h) {
@@ -47,7 +53,26 @@
         return hit;
     };
 
+    // ⚡ [2026-12-02 메일 자동 배치 멈춤] 일정 계산마다 같은 (시작일, 일수)로 하루씩 세어 나가는 일이 되풀이된다(메일 배치는
+    //    한 건마다 그 프로젝트 1,100행을 다시 계산한다). 답은 시작일·일수·휴일 목록으로만 정해지므로 기억해 둔다 —
+    //    휴일이 바뀌면(`_holSync` 세대) 통째로 버리고, 누가 `window.isHoliday` 를 갈아 끼웠으면(하네스 등) 기억을 안 쓴다.
+    const _isHolidayOrig = window.isHoliday;
+    let _wdMemo = new Map(), _wdGen = -1;
+    function _wdMemoOk() {
+        if (window.isHoliday !== _isHolidayOrig) return false;
+        const g = _holSync();
+        if (g !== _wdGen) { _wdGen = g; _wdMemo = new Map(); }
+        if (_wdMemo.size >= 50000) _wdMemo.clear();
+        return true;
+    }
     function addWorkingDays(startDateTs, daysToAdd) {
+        if (!_wdMemoOk()) return addWorkingDaysNow(startDateTs, daysToAdd);
+        const k = 'a' + startDateTs + '|' + daysToAdd;
+        let v = _wdMemo.get(k);
+        if (v === undefined) { v = addWorkingDaysNow(startDateTs, daysToAdd); _wdMemo.set(k, v); }
+        return v;
+    }
+    function addWorkingDaysNow(startDateTs, daysToAdd) {
         let currentDate = new Date(startDateTs); currentDate.setHours(0,0,0,0);
         if (daysToAdd <= 0) return currentDate.getTime(); 
         let addedDays = 0;
@@ -60,6 +85,14 @@
     }
 
     function countWorkingDays(startTs, endTs) {
+        if (!startTs || !endTs) return 0;
+        if (!_wdMemoOk()) return countWorkingDaysNow(startTs, endTs);
+        const k = 'c' + startTs + '|' + endTs;
+        let v = _wdMemo.get(k);
+        if (v === undefined) { v = countWorkingDaysNow(startTs, endTs); _wdMemo.set(k, v); }
+        return v;
+    }
+    function countWorkingDaysNow(startTs, endTs) {
         if (!startTs || !endTs) return 0;
         let count = 0; let cur = new Date(startTs); cur.setHours(0,0,0,0); let end = new Date(endTs); end.setHours(0,0,0,0);
         if (cur > end) return 0;

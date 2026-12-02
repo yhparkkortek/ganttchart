@@ -1895,8 +1895,27 @@
         return html + btn;
     }
 
+    // ⚡ [2026-12-02 메일 자동 배치 멈춤] 일정 계산이 행마다 이 함수를 두 번 부르고, 메일 배치는 메일 한 건마다 그 프로젝트 행
+    //    1,100개를 다시 계산한다 — 저장 막은 브라우저 실측으로 계산 시간의 절반이 여기(날짜 객체 만들기)였다. 같은 칸 글자는
+    //    같은 답이므로 글자 → 결과를 기억한다. 답이 '오늘'에 기대는 경우(연도 없는 MM/DD, 2010년 이전 → 올해)가 있어
+    //    **자정이 지나면 통째로 버린다**. 돌려줄 땐 새 객체(부르는 쪽이 고쳐도 남이 안 본다).
+    var _pdvMemo = new Map(), _pdvUntil = 0;
     function parseDateValue(value) {
         if (value === "" || value === null || value === undefined) return null;
+        if (typeof value !== 'string' && typeof value !== 'number') return null;
+        const now = Date.now();
+        if (now >= _pdvUntil) { _pdvMemo = new Map(); const n = new Date(now); _pdvUntil = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1).getTime(); }
+        const key = typeof value === 'number' ? 'n' + value : value;
+        let hit = _pdvMemo.get(key);
+        if (hit === undefined) {
+            const r = parseDateValueNow(value);
+            hit = r ? r.ts : null;
+            if (_pdvMemo.size >= 50000) _pdvMemo.clear();
+            _pdvMemo.set(key, hit);
+        }
+        return hit === null ? null : { ts: hit };
+    }
+    function parseDateValueNow(value) {
         let y, m, d;
         if (typeof value === 'number') {
             const date = new Date((value - 25569) * 86400 * 1000); y = date.getUTCFullYear(); m = date.getUTCMonth(); d = date.getUTCDate();
