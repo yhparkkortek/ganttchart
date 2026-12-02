@@ -299,7 +299,9 @@
                     title: '라벨사양서', cols: 2,
                     fields: [
                         { key: 'BUYER', from: 'meta.고객사' },
-                        { key: 'MODEL', from: 'meta.모델풀네임' },
+                        // 🏷🏷 [2026-12-02 사용자 요청 "모델은 6자리 숫자 빼고 가져와줘"] — 라벨은
+                        //    코드 없이 모델명만(실측 "KTS320DPS01"), `meta.모델풀네임` 은 그대로 둔다.
+                        { key: 'MODEL', from: 'label:modelNoCode' },
                         // 🏷 [2026-12-02 사용자 요청 "고객 모델명 고객 모델내역도 Summary 에 있으니까
                         //    기본으로 가져와줘"] 지금까지도 Summary ▸ 프로젝트 모델에 있었지만 이
                         //    서식 어디에도 안 뚫려 있었다 — 그대로 자동값으로 연결.
@@ -314,7 +316,13 @@
                         { key: 'Power rating', from: 'spec:power', hint: '예: DC 24V 2A' },
                         { key: '제조사', from: 'common:mfr', hint: '예: KORTEK Inc.' },
                         { key: '주소', from: 'common:addr', hint: '제조업체 주소' },
-                        { key: '제조지', from: 'pl:factory', hint: '예: Made in Vietnam (Project list ▸ Factory)' },
+                        // 🌏 [2026-12-02 사용자 요청 "제조지는 Korea, Vietnam 선택할수 있도록 해줘"] —
+                        //    자동(Project list ▸ Factory, 없으면 공통값)은 그대로 맨 위에 두고, 둘 중
+                        //    하나를 바로 고를 수 있게 드롭다운도 같이 둔다. 다른 생산지가 생기면 여기
+                        //    한 줄만 추가.
+                        { key: '제조지', from: 'pl:factory', hint: '예: Made in Vietnam (Project list ▸ Factory)',
+                          options: [{ v: 'Made in Korea', label: 'Korea' },
+                                    { v: 'Made in Vietnam', label: 'Vietnam' }] },
                         // 📦 [2026-12-02 사용자 요청] "개발 단계도 표시해야 하니 셀 하나 추가 / PROTO·MP
                         //    라벨사양서 구분이 필요" — 헤더 회차 바(PROTO A·MP…)는 화면에만 보이고
                         //    표 안엔 안 찍혀 있었다. proto-req/Sample Report 와 같은 `round:stage`
@@ -705,8 +713,17 @@
     // 🏭 [2026-12-02] 라벨 공통 정보(제조사·주소·제조국…) — 이 PC 공용, 프로젝트와 무관.
     //    `from:'common:<key>'` 칸이 읽고(위 _autoOf) `_docSetField` 가 적는다.
     var LABEL_COMMON_KEY = 'gantt_label_common_info_v1';
+    // 🏭🏭 [2026-12-02 사용자 요청 "제조사 주소는 기본값으로 첨부 값 적용해줘"] — 어느 라벨에나
+    //    찍히는 실제 회사 정보(지어낸 값 아님, 실측 라벨 그대로)라 **이 PC 에서 아직 한 번도 안
+    //    적었을 때만** 기본값으로 쓴다. 사람이 적으면(_labelCommonSet) 그 값이 그대로 이긴다.
+    var LABEL_COMMON_DEFAULTS = {
+        mfr: 'KORTEK CORPORATION',
+        addr: '26, Venture-ro 24 beon-gil, Yeonsu-gu Incheon, Korea'
+    };
     var _labelCommonGet = function () {
-        try { return JSON.parse(localStorage.getItem(LABEL_COMMON_KEY) || '{}') || {}; } catch (e) { return {}; }
+        var o; try { o = JSON.parse(localStorage.getItem(LABEL_COMMON_KEY) || '{}') || {}; } catch (e) { o = {}; }
+        Object.keys(LABEL_COMMON_DEFAULTS).forEach(function (k) { if (!o[k]) o[k] = LABEL_COMMON_DEFAULTS[k]; });
+        return o;
     };
     var _labelCommonSet = function (key, v) {
         v = String(v == null ? '' : v).trim();
@@ -776,10 +793,11 @@
             var revNow0 = (revId0 && window._docActiveRevision) ? window._docActiveRevision(revId0) : null;
             return { v: String(revNow0 || 'R1'), src: _t('지금 보는 리비전', 'current revision') };
         }
-        // 🔌 [2026-12-02 사용자 요청] 라벨 "Power rating" — Customer SPEC 의 'Input voltage' 줄
-        //    (전압·전류 값, 예 'DC 24V 2A = 48W / Molex…') 그대로. '총합(Total)' 이 아니라 이
-        //    낱줄인 이유: 실제 라벨엔 "Set Rating SPEC: DC 24V / 4A" 처럼 **정격**이 찍히지,
-        //    LCD+Light+Touch 를 더한 소비전력 합계는 찍히지 않는다(실측 모델명세서_라벨 원본).
+        // 🔌🔌 [2026-12-02 실측, 사용자 지시 "Rating 정보는 첨부를 가져와줘"] 사용자가 보여준
+        //    실제 Customer SPEC 화면 — 라벨 Rating 은 'Input voltage' 가 아니라 **Power
+        //    rating(Max) ▸ LCD Monitor** 줄("24V 2A = 48W")이었다(제품 자체의 정격 — Light·Touch
+        //    는 부품 몫이라 안 가져온다). 전압·전류만 쓰고 소비전력(` = NNW`, `BS_POWER_CALC`
+        //    가 계산해 붙인 것)은 라벨엔 안 찍히므로 뗀다(실측 124292 라벨 "24V 2A").
         if (from === 'spec:power') {
             var pw = (function () {
                 var td = window.tabData || {}, unit = window.mcActiveUnit || '';
@@ -787,11 +805,21 @@
                 var rows = active ? (td.briefSpec || []) : ((td.briefSpecByUnit || {})[unit] || []);
                 var norm = function (s) { return String(s == null ? '' : s).toUpperCase().replace(/[\s._]/g, ''); };
                 var lab = function (r) { var s = String((r && r.sub) || '').trim(); return s || String((r && r.type) || '').trim(); };
-                for (var i = 0; i < rows.length; i++) { if (rows[i] && norm(lab(rows[i])) === norm('Input voltage')) return String(rows[i].modelA || '').trim(); }
+                for (var i = 0; i < rows.length; i++) { if (rows[i] && norm(lab(rows[i])) === norm('LCD Monitor')) return String(rows[i].modelA || '').trim(); }
                 return '';
             })();
-            return { v: pw, src: pw ? _t('고객 사양 ▸ Input voltage', 'Customer SPEC ▸ Input voltage')
-                                    : _t('고객 사양에 Input voltage 값 없음', 'Customer SPEC ▸ Input voltage is empty') };
+            pw = pw.replace(/\s*=\s*[\d.]+\s*W\s*$/i, '').trim();   // "24V 2A = 48W" → "24V 2A"
+            return { v: pw, src: pw ? _t('고객 사양 ▸ Power rating(Max) ▸ LCD Monitor', 'Customer SPEC ▸ Power rating(Max) ▸ LCD Monitor')
+                                    : _t('고객 사양에 Power rating(Max) 값 없음', 'Customer SPEC ▸ Power rating(Max) is empty') };
+        }
+        // 🏷🏷 [2026-12-02 사용자 요청 "모델은 6자리 숫자 빼고 가져와줘"] `meta.모델풀네임` 은 다른
+        //    서식에선 그대로 쓰지만(`KTKPN_KTK모델명` 형식이 그 서식들의 규격), 라벨엔 6자리
+        //    KTK PN 코드가 안 찍힌다(실측 124292 라벨 "KTS320DPS01" — 코드 없이 모델명만).
+        //    **그 서식들을 안 건드리고** 라벨 전용 파생값만 하나 둔다.
+        if (from === 'label:modelNoCode') {
+            var mv = String(_autoOf(ctx, 'meta.모델풀네임').v || '').replace(/^\d{6}_/, '').trim();
+            return { v: mv, src: mv ? _t('Summary ▸ KTK PN_모델명(6자리 코드 제외)', 'Summary ▸ KTK PN_Model (code stripped)')
+                                     : _t('Summary 에 모델명 없음', 'No model name in Summary') };
         }
         // 🏭🏭 [2026-12-02 실측] 사용자가 건넨 실제 "LNW Label information(Stellar 32inch).pptx" 를
         //    열어 보니 라벨 문구가 'Made in Vietnam' — **제조사/주소와 달리 제조지(원산지)는 회사
@@ -822,7 +850,9 @@
         //    사람이 한 번 적으면 그 뒤로 전부에 퍼진다.
         if (from && from.indexOf('common:') === 0) {
             var ck = from.slice(7), cv = (_labelCommonGet()[ck] || '');
-            return { v: cv, src: cv ? _t('공통 정보(이 PC, 지난번 입력)', 'Common info (this PC, last entered)')
+            var isDefault = !!(LABEL_COMMON_DEFAULTS[ck] && cv === LABEL_COMMON_DEFAULTS[ck]);
+            return { v: cv, src: isDefault ? _t('기본값(회사 정보) — 바꾸면 이 PC 에 남는다', 'Default (company info) — editing it sticks on this PC')
+                                    : cv ? _t('공통 정보(이 PC, 지난번 입력)', 'Common info (this PC, last entered)')
                                     : _t('공통 정보 — 한 번 적으면 다음 라벨사양서부터 자동', 'Fill once — reused on every label spec after')  };
         }
         // 🔌 [2026-11-24] 다른 파일이 붙이는 자동값 — `'<훅>:<칸>'` (js/76 PRODUCT SPEC 의 'ps:…').
@@ -1170,7 +1200,7 @@
     //    새 라벨 행의 비고(_labelAutoNote)와 "라벨 도안" 위 표시 추가(_docLabelNoteQuickPick)가
     //    **같은 후보 목록 하나**(`_LABEL_QUICK_DEFS`)를 쓴다 — 한쪽만 고치면 둘이 갈라진다.
     var _LABEL_QUICK_DEFS = [
-        { key: 'MODEL', from: 'meta.모델풀네임', ko: '모델', en: 'Model', notePrefix: true },
+        { key: 'MODEL', from: 'label:modelNoCode', ko: '모델', en: 'Model', notePrefix: true },
         { key: 'Power rating', from: 'spec:power', ko: '정격', en: 'Rating', notePrefix: true },
         { key: '제조사', from: 'common:mfr', ko: '제조사', en: 'Manufacturer', notePrefix: true },
         { key: '주소', from: 'common:addr', ko: '주소', en: 'Address', notePrefix: true },
