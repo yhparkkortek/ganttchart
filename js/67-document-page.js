@@ -314,7 +314,7 @@
                         { key: 'Power rating', from: 'spec:power', hint: '예: DC 24V 2A' },
                         { key: '제조사', from: 'common:mfr', hint: '예: KORTEK Inc.' },
                         { key: '주소', from: 'common:addr', hint: '제조업체 주소' },
-                        { key: '제조지', from: 'common:origin', hint: '예: Made in Korea' },
+                        { key: '제조지', from: 'pl:factory', hint: '예: Made in Vietnam (Project list ▸ Factory)' },
                         // 📦 [2026-12-02 사용자 요청] "개발 단계도 표시해야 하니 셀 하나 추가 / PROTO·MP
                         //    라벨사양서 구분이 필요" — 헤더 회차 바(PROTO A·MP…)는 화면에만 보이고
                         //    표 안엔 안 찍혀 있었다. proto-req/Sample Report 와 같은 `round:stage`
@@ -793,8 +793,29 @@
             return { v: pw, src: pw ? _t('고객 사양 ▸ Input voltage', 'Customer SPEC ▸ Input voltage')
                                     : _t('고객 사양에 Input voltage 값 없음', 'Customer SPEC ▸ Input voltage is empty') };
         }
+        // 🏭🏭 [2026-12-02 실측] 사용자가 건넨 실제 "LNW Label information(Stellar 32inch).pptx" 를
+        //    열어 보니 라벨 문구가 'Made in Vietnam' — **제조사/주소와 달리 제조지(원산지)는 회사
+        //    공통이 아니라 그 제품을 어느 공장에서 만드는지에 달려 있다**(같은 회사라도 베트남 공장
+        //    제품엔 Vietnam, 한국 공장 제품엔 Korea). 그래서 **이 칸만** `common:` 대신 Project list
+        //    의 `Factory`(생산지) 열을 KTK PN 으로 먼저 찾는다(js/76 `_plRow` 와 같은 자리). 그 줄이
+        //    비었을 때만(그 제품이 아직 Project list 에 없을 때) common: 공용값으로 떨어진다.
+        if (from === 'pl:factory') {
+            var plFac = (function () {
+                var pn = String((ctx.meta && ctx.meta.KTKPN) || '').replace(/\D/g, '');
+                if (!pn) return '';
+                var rows = (window._plData && window._plData.rows) || [];
+                for (var i = 0; i < rows.length; i++) {
+                    if (String(rows[i].ktkPn || '').replace(/\D/g, '') === pn) return String(rows[i].factory || '').trim();
+                }
+                return '';
+            })();
+            if (plFac) return { v: plFac, src: _t('Project list ▸ Factory(생산지)', 'Project list ▸ Factory') };
+            var cvOrg = (_labelCommonGet().origin || '');
+            return { v: cvOrg, src: cvOrg ? _t('공통 정보(이 PC, 지난번 입력)', 'Common info (this PC, last entered)')
+                                          : _t('Project list 에 생산지 없음 — 한 번 적으면 다음부터 자동', 'Not in Project list — fill once, reused after') };
+        }
         // 🏭 [2026-12-02 사용자 요청 "Manufacture/Address/제조지 정보는 기본적으로 사용하니까
-        //    자동으로 쓸수 있도록 정보 기록해줘"] 제조업체명·주소·제조국은 프로젝트가 아니라
+        //    자동으로 쓸수 있도록 정보 기록해줘"] 제조업체명·주소는 프로젝트가 아니라
         //    **이 PC(라벨을 적는 사람) 공용** — 어느 라벨사양서든 한 번 적으면 그 값을 적어 두고
         //    (`_docSetField` 가 common: 칸을 적을 때 같이 저장), 다음부터는(다른 프로젝트 포함)
         //    모든 라벨사양서에 자동으로 채워진다. 실제 값은 모른다고 지어내지 않는다 — 첫 번째
@@ -1109,6 +1130,17 @@
         // 🏭 [2026-12-02] common: 칸은 이 PC 공용 저장소에도 남긴다 — 다음 라벨사양서(다른
         //    프로젝트 포함)부터 자동으로 채워진다("한 번 적으면 자동" 의 '한 번' 이 여기).
         if (f && f.from && f.from.indexOf('common:') === 0) _labelCommonSet(f.from.slice(7), value);
+        // 🏭🏭 [2026-12-02] `제조지`(pl:factory) 는 **Project list 에 이미 그 제품의 생산지가 있을
+        //    때는 공용 저장소에 안 남긴다** — 베트남 공장 제품에서 적은 값이 다음 한국 공장 제품에
+        //    잘못 퍼지면 안 되니, 공용 저장소는 "Project list 에 아직 없는 제품" 의 최후 폴백으로만 쓴다.
+        else if (f && f.from === 'pl:factory') {
+            var pn1 = String((ctx.meta && ctx.meta.KTKPN) || '').replace(/\D/g, '');
+            var rows1 = (window._plData && window._plData.rows) || [], hasPl = false;
+            for (var j = 0; j < rows1.length; j++) {
+                if (String(rows1[j].ktkPn || '').replace(/\D/g, '') === pn1 && String(rows1[j].factory || '').trim()) { hasPl = true; break; }
+            }
+            if (!hasPl) _labelCommonSet('origin', value);
+        }
         d.savedAt = new Date().toISOString();
         _markDirty();
     };
@@ -1145,7 +1177,7 @@
         var pw = get('Power rating', 'spec:power'); if (pw) parts.push(_t('정격: ', 'Rating: ') + pw);
         var mfr = get('제조사', 'common:mfr'); if (mfr) parts.push(_t('제조사: ', 'Manufacturer: ') + mfr);
         var addr = get('주소', 'common:addr'); if (addr) parts.push(_t('주소: ', 'Address: ') + addr);
-        var org = get('제조지', 'common:origin'); if (org) parts.push(org);
+        var org = get('제조지', 'pl:factory'); if (org) parts.push(org);
         return parts.join(' / ');
     };
     window._docLabelItemAdd = function (formId) {
@@ -9115,12 +9147,18 @@
     // 🏷 다른 탭(M.C·BOM·Customer SPEC·JIRA)에서 모델을 바꿔도 **지금 Document 탭이 열려
     //    있으면** 바로 따라간다 — 안 감싸면 탭을 한 번 나갔다 들어와야만(`_docOnTabShown`)
     //    새 모델의 문서가 보인다. js/43 이 Brief SPEC 에 쓰는 것과 같은 감싸기 방식.
+    // ⚡ [2026-12-02 시작 측정 18:50] Document 탭이 **안 보일 때도** 프로젝트를 열 때마다(populateTabData)·모델을 바꿀 때마다·
+    //    라이브러리/참고 사양서를 다 받을 때마다 문서를 통째로 다시 그렸다 — 앱을 켠 첫 10초에 14번(합 0.76초 + 그때마다
+    //    `_dgCollect` 의 collectTabData). 숨은 탭은 아무도 안 보고, 탭에 들어올 땐 `_docOnTabShown` 이 **늘** 다시 그린다
+    //    (js/23 switchTab). 그래서 저절로 도는 다시 그리기만 "보일 때만" 으로 — 사람·하네스가 직접 부르는 `_docRender` 는 그대로.
+    window._docShown = function () { var t = document.getElementById('tab-document'); return !t || t.classList.contains('active'); };
+    window._docRenderIfShown = function () { if (!window._docShown()) return; return window._docRender(); };
     (function () {
         var orig = window.mcSwitchUnit;
         if (typeof orig !== 'function' || orig.__docWrapped) return;
         var wrapped = function () {
             var r = orig.apply(this, arguments);
-            try { if (window._docRender) window._docRender(); } catch (e) { /* 문서 탭이 안 열려 있을 수 있다 */ }
+            try { if (window._docRender) window._docRenderIfShown(); } catch (e) { /* 문서 탭이 안 열려 있을 수 있다 */ }
             return r;
         };
         wrapped.__docWrapped = true;
