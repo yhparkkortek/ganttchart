@@ -9669,6 +9669,8 @@ _MODEL_SPEC_CELLS = {
     # 🔗 [2026-12-01] 전기 나머지(값이 올 때만 쓴다 — ESD 칸은 비면 양식의 표준 글이 남는다)
     'elecPower2': 'J143', 'elecPower2Note': 'AB143', 'elecPower3': 'J144', 'elecPower3Note': 'AB144',
     'elecEsdAir': 'M147', 'elecEsdContact': 'M148',
+    # 🔗 [2026-12-02] CERTIFICATION 의 Note(AB145:AF148 병합) ← Customer SPEC Certification 줄 NOTE — 비면 양식 글 그대로
+    'elecCertNote': 'AB145',
     'elecLeakage': 'J149', 'elecLeakageNote': 'AB149', 'elecHipot': 'J150', 'elecHipotNote': 'AB150',
     'optX': 'V155', 'optY': 'V156', 'optTemp': 'V157', 'optLv': 'V158',
     'optUniformity': 'V159', 'optGamut': 'V160',

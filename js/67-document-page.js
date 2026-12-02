@@ -8664,6 +8664,16 @@
             mdDesign: val('DESIGN', 'meta.기구담당자'), mdNote: val('NOTE'),
             // 🔗 [2026-12-01] 전기·광학·OSD 는 Customer SPEC 한 곳에서만(문서에 예전에 적어 둔 값은 안 쓴다 — 화면에 안 보이는 값이 이기면 안 된다)
             elecPower: sv('specVolt'), elecCert: sv('specCert'),
+            // 🔗 [2026-12-02] Certification 줄의 NOTE(규격 글) — 양식 AB145 칸. 비면 백엔드가 양식 글을 그대로 둔다
+            elecCertNote: (function () {
+                var rows = (window.tabData && window.tabData.briefSpec) || [];
+                for (var i = 0; i < rows.length; i++) {
+                    var r = rows[i] || {};
+                    if (String(String(r.sub || '').trim() || r.type || '').replace(/\s+/g, '').toUpperCase() === 'CERTIFICATION')
+                        return String(r.note || '').trim();
+                }
+                return '';
+            })(),
             elecEsdAir: sv('specEsdAir'), elecEsdContact: sv('specEsdContact'),
             elecLeakage: sv('specLeakage'), elecHipot: sv('specHipot'),
             optX: sv('specX'), optY: sv('specY'), optTemp: sv('specTemp'), optLv: sv('specLv'),
