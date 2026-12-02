@@ -401,8 +401,15 @@
     //    ⚠️ 빈 칸만, 그리고 그 모델에 **한 번만** 채운다(`tabData.briefSpecDefaultFill[모델]`) —
     //       사람이 지우면 다시 안 채운다(지운 것도 사람의 결정이다). 다른 값이 적혀 있으면 안 건드린다.
     window.BS_DEFAULT_VALUES = window.BS_DEFAULT_VALUES || {
-        'ESD (Air)':     { modelA: 'No Effect Allowed ±20kV / Recoverable Effect Allowed ±27kV', note: 'IEC 61000-4-2 (Air discharge)' },
-        'ESD (Contact)': { modelA: 'No Effect Allowed ±8kV / Recoverable Effect Allowed ±10kV',  note: 'IEC 61000-4-2 (Contact discharge)' }
+        'ESD (Air)':     { modelA: 'No Effect Allowed ±20kV / Recoverable Effect Allowed ±27kV' },
+        'ESD (Contact)': { modelA: 'No Effect Allowed ±8kV / Recoverable Effect Allowed ±10kV' },
+        // (2026-12-02 사용자 요청) Certification 줄 NOTE — 'UL, CE, CB, FCC' 의 규격
+        'Certification': { note: 'CB safety(EN 62368-1),CE EMC(EN55032/24/35)' }
+    };
+    // ✂️ (2026-12-02 사용자 요청 "삭제") 예전에 이 기능이 채웠던 값 — 칸이 **글자 그대로 이 값**일 때만 지운다(사람이 고친 글은 그대로)
+    window.BS_DEFAULT_RETIRED = window.BS_DEFAULT_RETIRED || {
+        'ESD (Air)':     { note: 'IEC 61000-4-2 (Air discharge)' },
+        'ESD (Contact)': { note: 'IEC 61000-4-2 (Contact discharge)' }
     };
     /** 행 배열에 기본 값을 채운다(populateTabData 앞). 반환: 채운 칸 수 */
     window._bsDefaultFillRows = function (rows) {
@@ -414,8 +421,14 @@
         var td = _td(), u = window.mcActiveUnit || '';
         td.briefSpecDefaultFill = td.briefSpecDefaultFill || {};
         var done = td.briefSpecDefaultFill[u] = td.briefSpecDefaultFill[u] || {};
+        var R = window.BS_DEFAULT_RETIRED || {}, rkeys = {};
+        Object.keys(R).forEach(function (k) { rkeys[norm(k)] = k; });
         rows.forEach(function (r) {
             if (!r) return;
+            var rk = rkeys[norm(String(r.sub || '').trim() || r.type)];
+            if (rk) Object.keys(R[rk]).forEach(function (f) {
+                if (String(r[f] == null ? '' : r[f]).trim() === R[rk][f]) { r[f] = ''; n++; }
+            });
             var k = keys[norm(String(r.sub || '').trim() || r.type)];
             if (!k) return;
             ['modelA', 'note'].forEach(function (f) {
