@@ -615,16 +615,39 @@ window._modalFitRect = function(boxId) {
         w = Math.max(w, Math.min(P.minW || 600, Math.round(fullW - (P.minPageW || 560))));
         if (w < (P.minFloorW || 420)) { w = Math.round(fullW); l = fullL; } else l = right - w;
     }
-    return { l: Math.round(l), t: Math.round(top), w: w, h: Math.round(bottom - top) };
+    return { l: Math.round(l), t: Math.round(top), w: w, h: Math.round(bottom - top), fullL: Math.round(fullL), gap: gap };
 };
 // 📏 [2026-11-30 사용자 요청 "엑셀 출력 창도 여백 맞춤 크기 줄여줘"] 내용이 짧은 창은 맞춤 자리·폭은 그대로 두고
 //    **높이만 내용만큼**(최대 = 맞춤 높이) — 화면 높이 전체로 열면 아래가 텅 빈다. 대상은 데이터 한 줄.
 window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-notify-box', 'daily-roster-box'];   // 🔔 알림 확인 · 👥 명단 창(2026-11-30 요청) — ✏️ 내 보고 쓰기·📖 열람 창은 여백을 채워 연다(열람은 2026-11-30 2차 요청)
-window._modalFitWide = function(boxId) {
+// 🪟 [2026-12-02 사용자 요청 "여백에 모달이 열려 있는데 새 모달을 열면 덮여서 가려진다 — 왼쪽으로"] 먼저 붙어 있는
+//    여백 맞춤 창이 있으면 새 창은 그 **왼쪽**에 붙인다(같은 높이·같은 폭, 모자라면 남는 폭만큼). 페이지는 더 비키지 않고
+//    왼쪽 창은 페이지 위에 뜬다(_modalDockSync 가 fitStack 창은 안 센다) — 비키게 하면 1366 화면에서 페이지가 0 이 된다.
+//    "먼저 열린 것" 은 연 순서(fitSeq) — 창 크기·탭 전환으로 다시 붙일 때도 같은 순서로 오른쪽부터 채운다.
+//    남는 폭이 MODAL_FIT_POLICY.minFloorW 보다 좁으면 예전처럼 같은 자리에 겹쳐 연다(나중 것이 위).
+window._modalFitSeq = window._modalFitSeq || 0;
+window._modalFitWide = function(boxId, fresh) {
     if ((window.MODAL_FIT_WIDE || []).indexOf(boxId) < 0) return false;
     const box = document.getElementById(boxId);
     const r = window._modalFitRect(boxId);
     if (!box || !r || r.w < 200 || r.h < 200) return false;
+    if (fresh || !box.dataset.fitSeq) box.dataset.fitSeq = String(++window._modalFitSeq);
+    const mySeq = +box.dataset.fitSeq;
+    let leftEdge = Infinity;
+    (window.MODAL_FIT_WIDE || []).forEach(function (id) {
+        if (id === boxId) return;
+        const o = document.getElementById(id);
+        if (!o || o.dataset.fitDocked !== '1' || !window._mreszIsShown(o) || !((+o.dataset.fitSeq || 0) < mySeq)) return;
+        if (o.contains(box) || box.contains(o)) return;
+        leftEdge = Math.min(leftEdge, o.getBoundingClientRect().left);
+    });
+    box.dataset.fitStack = '0';
+    if (isFinite(leftEdge)) {
+        const right2 = Math.round(leftEdge) - (r.gap || 10);
+        const w2 = Math.min(r.w, right2 - r.fullL);
+        const P = window.MODAL_FIT_POLICY || {};
+        if (w2 >= (P.minFloorW || 420)) { r.w = w2; r.l = right2 - w2; box.dataset.fitStack = '1'; }
+    }
     // 크기조절·위치 기억과 **같은 방식**: max-* 를 풀고 px 로 못박고, 가운데 정렬 transform 을 푼다
     const autoH = (window.MODAL_FIT_AUTO_H || []).indexOf(boxId) >= 0;
     box.style.maxWidth = 'none';
@@ -676,6 +699,7 @@ window._modalDockSync = function() {
     if ((window.MODAL_DOCK_SKIP_TABS || []).indexOf(tab) < 0) (window.MODAL_FIT_WIDE || []).forEach(function (id) {
         const box = document.getElementById(id);
         if (!box || box.dataset.fitDocked !== '1' || !window._mreszIsShown(box)) return;
+        if (box.dataset.fitStack === '1') return;   // 🪟 먼저 열린 창 왼쪽에 붙은 창은 페이지 위에 뜬다 — 페이지를 더 비키지 않는다
         const r = box.getBoundingClientRect();
         const a = main.getBoundingClientRect();
         reserve = Math.max(reserve, Math.round(a.left + main.clientWidth - r.left));
@@ -966,7 +990,7 @@ window._makeResizable = function(boxId, _retry, handleId) {
         const justOpened = shown && !_wasShown;
         _wasShown = shown;
         if (!shown) { if (box.dataset.fitDocked === '1' && window._modalDockSync) window._modalDockSync(); return; }
-        if (justOpened && !(window._modalPosRestore && window._modalPosRestore(boxId)) && window._modalFitWide) window._modalFitWide(boxId);
+        if (justOpened && !(window._modalPosRestore && window._modalPosRestore(boxId)) && window._modalFitWide) window._modalFitWide(boxId, true);
         // 🌐 [2026-11-25] 영어일 때 모달이 열리면 그 글자도 영어로 — 번역 맵(04j)은 언어 버튼을 누를 때만
         //    돌아서, 영어로 바꾼 **뒤에** 처음 만든 모달은 한국어 소스 그대로였다. 한 프레임에 한 번만.
         if (justOpened && window._currentLang === 'en' && window._applyLangLight && !window._langLightQueued) {
@@ -997,6 +1021,7 @@ window._makeResizable = function(boxId, _retry, handleId) {
     //    🐛 [2026-11-25] 다음 프레임에만 하면 다시 연 상자에 안 먹는 경우가 있었다(실측: 기억된 자리로 한 번 연 JIRA 검색을
     //    기억을 지운 뒤 다시 열면 가운데 기본 위치) — 지금 바로 한 번, 다음 프레임에 한 번 더(둘 다 같은 결과라 두 번 해도 같다).
     const _placeNow = function() { if (!(window._modalPosRestore && window._modalPosRestore(boxId)) && window._modalFitWide) window._modalFitWide(boxId); };
+    if (_wasShown && box) box.dataset.fitSeq = String(++window._modalFitSeq);   // 🪟 지금 만든 창 = 가장 나중에 연 창
     if (_wasShown) { _placeNow(); requestAnimationFrame(_placeNow); }
     if (_wasShown && window._currentLang === 'en' && window._applyLangLight) setTimeout(function() { try { window._applyLangLight(); } catch (e) { /* 번역 실패가 모달을 막지 않게 */ } }, 0);
 };
