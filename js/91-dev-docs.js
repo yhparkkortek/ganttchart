@@ -285,6 +285,9 @@
         if (kind === 'mc') {       // dp:mc:<a|b>:<엑셀 줄> — 3번 시트 한 칸 = 그 리비전 M.C 줄의 합(대응은 DEV_MC_MAP)
             return _mcCell(parts[1], parts[2]);
         }
+        if (kind === 'tim') {      // dp:tim:<모드 열쇠>:<열> — 2.4.2 타이밍 표 한 칸(지원 해상도·EDID)
+            return _timCell(parts[1], +parts[2]);
+        }
         return { v: '', src: '' };
     };
 
@@ -356,6 +359,93 @@
                  src: 'M.C Table ▸ ' + rv.rev + ' (' + (useMp ? 'MP' : 'Proto A') + (rule.what === 'nre' ? ' NRE' : '') + ', ' + hit + _t('줄', ' rows') + ')' };
     };
     window._devMcCell = _mcCell;   // 하네스용
+
+    // ── 🕒 2.4.2 Video Timing Chart ← 지원 해상도 · EDID (2026-12-02 사용자 요청) ─────────────────────
+    //   줄 = 이 모델이 고른 지원 해상도(js/69) — 고른 게 없으면 불러 둔 EDID 의 모드. 원본 기준서처럼 큰 해상도부터.
+    //   숫자 = 그 모드가 EDID 에 **상세 타이밍으로** 있으면 EDID 값(가장 정확) → 없으면 표준 타이밍 표(js/76 PS_STD_TIMINGS)
+    //   → 그것도 없으면 X·Y·주사율만 적고 나머지는 비운다(지어내지 않는다 — 사람이 적는다).
+    //   ⚠️ 표준 표는 RB(감축 블랭킹)인지까지 같아야 쓴다 — 'VESA 1920×1200@60' 에 RB 숫자를 넣으면 틀린 표가 된다.
+    //   자동값이라 저장하지 않는다(해상도·EDID 를 바꾸면 따라간다). 사람이 고친 칸은 모드 열쇠로 남아 줄이 늘어도 제 줄을 따라간다.
+    var TIM_COLS = 11, TIM_MAX = 24;   // 양식 2.4.2 표의 줄 수(tools/build-dev-docs-templates.py)
+    var _timMemo = { sig: null, list: null, edid: null };
+    var _timModeOf = function (label) {
+        var s = _str(label), m = s.match(/(\d{3,5})\s*[x×X]\s*(\d{2,5})\s*([ipIP])?\s*@\s*([\d.]+)/);
+        if (!m) return null;
+        return { w: +m[1], h: +m[2], i: /i/i.test(m[3] || ''), hz: m[4], rb: /\(RB\)|\bRB\b/i.test(s) };
+    };
+    var _timData = function () {
+        var sel = window.resSelectedRows ? window.resSelectedRows() : [];
+        var saved = (window.resEdidSaved && window.resEdidSaved()) || {};
+        var ports = Object.keys(saved).filter(function (p) { return saved[p] && saved[p].hex; });
+        var sig = (window.resActiveUnit ? window.resActiveUnit() : '') + '|' + sel.map(function (r) { return r.key; }).join(',')
+                + '|' + ports.map(function (p) { return p + ':' + saved[p].hex.length + ':' + saved[p].hex.slice(-8); }).join(',');
+        if (_timMemo.sig === sig) return _timMemo;
+        // EDID 상세 타이밍 — 모드 열쇠(js/69 resKeyOf 와 같은 모양) → 타이밍. 포트 순서는 PRODUCT SPEC 과 같은 데이터
+        var edid = {}, edidModes = [];
+        var order = (window.PS_EDID_PORTS || []).concat(ports).filter(function (p, i, a) { return ports.indexOf(p) >= 0 && a.indexOf(p) === i; });
+        order.forEach(function (p) {
+            var res = null;
+            try { res = window.EDID ? window.EDID.parse(saved[p].hex) : null; } catch (e) { res = null; }
+            if (!res || !res.ok) return;
+            res.modes.forEach(function (m) {
+                var k = m.w + 'X' + m.h + (m.i ? 'I' : '') + '@' + Math.round(m.hz) + (m.rb ? 'RB' : '');
+                if (m.timing && !edid[k]) edid[k] = { t: m.timing, port: p, src: (m.srcs || [m.src]).join('·'), file: saved[p].file || '' };
+                edidModes.push({ key: k, w: m.w, h: m.h, i: !!m.i, hz: String(Math.round(m.hz * 100) / 100), rb: !!m.rb });
+            });
+        });
+        var list = [], seen = {};
+        if (sel.length) {
+            sel.forEach(function (r) {
+                if (seen[r.key]) return;
+                seen[r.key] = 1;
+                var md = _timModeOf(r.label) || {};
+                list.push({ key: r.key, label: r.label, w: md.w || 0, h: md.h || 0, i: !!md.i, hz: md.hz || '', rb: !!md.rb, from: 'sel' });
+            });
+        } else {
+            edidModes.forEach(function (m) { if (!seen[m.key]) { seen[m.key] = 1; m.from = 'edid'; list.push(m); } });
+        }
+        list.sort(function (a, b) { return (b.w * b.h) - (a.w * a.h) || (parseFloat(b.hz) || 0) - (parseFloat(a.hz) || 0); });
+        _timMemo = { sig: sig, list: list, edid: edid };
+        return _timMemo;
+    };
+    var _timCell = function (key, col) {
+        var D = _timData(), m = null;
+        D.list.forEach(function (x) { if (x.key === key) m = x; });
+        if (!m) return { v: '', src: '' };
+        var rowSrc = m.from === 'sel' ? _t('Customer SPEC ▸ 지원 해상도 ▸ ', 'Supported resolutions ▸ ') + m.label
+                                      : 'EDID ▸ ' + _t('모드 목록', 'modes');
+        if (!m.w) return col === 0 ? { v: m.label, src: rowSrc } : { v: '', src: _t('해상도 모양을 못 읽음 — 직접 적으세요', 'unreadable resolution') };
+        if (col === 0) return { v: '"' + m.w + 'x' + m.h + (m.i ? 'i' : '') + '"' + (m.rb ? ' (RB)' : ''), src: rowSrc };
+        var e = D.edid[key];
+        if (e) {
+            var t = e.t, vAct = t.vTotal - t.vFront - t.vSync - t.vBack, src = 'EDID ▸ ' + e.port + (e.file ? ' ▸ ' + e.file : '') + ' ▸ ' + e.src;
+            var ev = [String(Math.round(t.pclkMHz * 1000) / 1000), m.w, m.w + t.hFront, m.w + t.hFront + t.hSync, t.hTotal,
+                      vAct, vAct + t.vFront, vAct + t.vFront + t.vSync, t.vTotal, String(Math.round(t.hz * 100) / 100)];
+            if (col === 6 && m.i) return { v: String(m.h), src: src };
+            return { v: String(ev[col - 1]), src: src };
+        }
+        var hzR = Math.round(parseFloat(m.hz) || 0);
+        var st = (window.PS_STD_TIMINGS || {})[m.w + 'x' + m.h + '@' + hzR];
+        if (st && !m.i && /\bRB\b/.test(st.std) === m.rb) {
+            var ssrc = _t('표준 타이밍 ▸ ', 'standard timing ▸ ') + st.std + _t(' (실제 EDID 와 다를 수 있음)', ' (may differ from EDID)');
+            var sv = [st.clk, st.h[0], st.h[1], st.h[2], st.h[3], st.v[0], st.v[1], st.v[2], st.v[3], m.hz];
+            return { v: String(sv[col - 1]), src: ssrc };
+        }
+        var none = _t('EDID·표준 타이밍 표에 없음 — 직접 적으세요', 'not in EDID or the standard table');
+        if (col === 2) return { v: String(m.w), src: rowSrc };
+        if (col === 6) return { v: String(m.h), src: rowSrc };
+        if (col === 10) return { v: m.hz, src: rowSrc };
+        return { v: '', src: none };
+    };
+    // 표의 서식 줄 — 읽을 때마다 지금 데이터로(js/67 이 s.rows 를 그릴 때·내보낼 때 읽는다)
+    var _timRows = function () {
+        return _timData().list.map(function (m) {
+            var cells = [];
+            for (var ci = 0; ci < TIM_COLS; ci++) cells.push({ key: 'tim|' + m.key + '|c' + ci, from: 'dp:tim:' + m.key + ':' + ci });
+            return { cells: cells };
+        });
+    };
+    window._devTimData = _timData;   // 하네스용
 
     // ── 서식 ─────────────────────────────────────────────────────────────────────
     var _ord = function (d) { return d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'); };
@@ -576,7 +666,9 @@
                 title: '2.4.2 Video Timing Chart (Customer Special Timing)', kind: 'table', rowsId: 'di_tim',
                 addRows: { id: 'di_tim', label: '타이밍 줄 추가' },
                 columns: ['Native Resolution', 'Dot Clock (MHz)', 'X', 'Hsync Start', 'Hsync End', 'H Total', 'Y', 'Vsync Start', 'Vsync End', 'V Total', 'Refresh (Hz)'],
-                rows: []
+                colWidths: ['128px', '64px'],   // 해상도 이름('"2560x1440" (RB)')이 잘리지 않게 — 나머지 숫자 칸은 나눠 가진다
+                // 줄은 지원 해상도·EDID 에서 그때그때(_timRows) — 사람 줄(＋)은 그 뒤에
+                get rows() { return _timRows(); }
             }
         ]
     };
@@ -681,7 +773,8 @@
         (V.t.di_bm || []).slice(0, 4).forEach(function (row, i) { vals['bm.r' + (i + 1) + '.c2'] = row.cells[1]; });
         vals['bm.r1.c3'] = f['bm|note'];
         (V.t.di_touch || []).slice(0, 6).forEach(function (row, i) { vals['tch.r' + (i + 1) + '.c2'] = row.cells[1]; vals['tch.r' + (i + 1) + '.c3'] = row.cells[2]; });
-        var tim = (V.t.di_tim || []).filter(function (row) { return row.cells.some(function (c) { return _str(c); }); }).slice(0, 24);
+        var timAll = (V.t.di_tim || []).filter(function (row) { return row.cells.some(function (c) { return _str(c); }); });
+        var tim = timAll.slice(0, TIM_MAX);
         tim.forEach(function (row, i) { row.cells.forEach(function (c, ci) { vals['tim.r' + (i + 1) + '.c' + ci] = c; }); });
         _str(f['Electrical Spec']).split(/\n/).map(_str).filter(Boolean).slice(0, 14)
             .forEach(function (ln, i) { vals['elec.l' + (i + 1)] = ln; });
@@ -689,7 +782,7 @@
             var a = (V.att[p[1]] || []).filter(function (x) { return x && x.folder && x.name && /\.(png|jpe?g|gif|bmp)$/i.test(x.name); });
             if (a.length) images[p[0]] = a.map(function (x) { return { folder: x.folder, name: x.name }; });
         });
-        return { template: 'design-input', values: vals, images: images, trim: { tim: tim.length } };
+        return { template: 'design-input', values: vals, images: images, trim: { tim: tim.length }, timDropped: timAll.length - tim.length };
     };
     DP_FORM.originalSave = async function (ctx, name) {
         _toast('⏳ ' + _t('원본 양식을 채우는 중…', 'Filling the template…'), 'info');
@@ -699,8 +792,12 @@
     };
     DI_FORM.originalSave = async function (ctx, name) {
         _toast('⏳ ' + _t('원본 양식을 채우는 중…', 'Filling the template…'), 'info');
-        var p = window._designInputPayload();
+        var p = window._designInputPayload(), dropped = p.timDropped || 0;
+        delete p.timDropped;
         p.name = name;
+        // 양식의 타이밍 표는 24줄 — 넘치는 줄은 조용히 버리지 않고 알린다
+        if (dropped) _toast('⚠️ ' + _t('타이밍 표는 양식에 ' + TIM_MAX + '줄까지 — 뒤 ' + dropped + '줄은 빠졌습니다(지원 해상도를 줄이거나 줄을 빼 주세요)',
+            'The timing table holds ' + TIM_MAX + ' rows — ' + dropped + ' row(s) were left out'), 'warning');
         var res = await _post('/doc/docx-fill', p, name);
         if (!res) return true;
         var note = res.headers.get('X-Doc-Photo-Note') || '';

@@ -225,12 +225,55 @@
             eq('원본 형식 = docx', window._docOriginalFmt(window.DOC_FORMS.filter(function (f) { return f.id === 'design-input'; })[0]), 'docx');
             eq('작성자 = PM + 직급', (q('작성자') || {}).value, '총괄자 책임매니저');
             ok('Electrical Spec 첫 줄 = ADB', /^ADB : TESTBD-4CH/.test((q('Electrical Spec') || {}).value || ''), (q('Electrical Spec') || {}).value);
-            // 타이밍 줄 하나 더하기(진짜 입구) + 값
+            // ── E2. 🕒 타이밍 표 ← 지원 해상도 · EDID ──
+            LOG.push('', '── E2. 타이밍 표 ← 지원 해상도·EDID ──');
+            ok('지원 해상도·EDID 가 없으면 자동 줄 없음', !body.querySelector('[data-doc-key^="tim|"]'));
+            // 합성 EDID — 상세 타이밍 1개(2560×1440@60, 표준과 다른 값) + 기본 지원 640/800/1024 + 표준 1280×1024
+            var EB = (function () {
+                var b = []; for (var i0 = 0; i0 < 128; i0++) b.push(0);
+                [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00].forEach(function (x, i) { b[i] = x; });
+                var mf = (20 << 10) | (19 << 5) | 20; b[8] = mf >> 8; b[9] = mf & 0xFF;
+                b[10] = 0x34; b[11] = 0x12; b[16] = 5; b[17] = 36; b[18] = 1; b[19] = 4; b[20] = 0x85; b[21] = 70; b[22] = 39;
+                b[35] = 0x21; b[36] = 0x08; for (var i1 = 38; i1 < 54; i1++) b[i1] = 0x01; b[38] = 0x81; b[39] = 0x80;
+                var t = { p: 24509, ha: 2560, hb: 200, hfp: 40, hsw: 40, va: 1440, vb: 40, vfp: 3, vsw: 5 }, o = 54;
+                b[o] = t.p & 0xFF; b[o + 1] = t.p >> 8; b[o + 2] = t.ha & 0xFF; b[o + 3] = t.hb & 0xFF; b[o + 4] = ((t.ha >> 8) << 4) | (t.hb >> 8);
+                b[o + 5] = t.va & 0xFF; b[o + 6] = t.vb & 0xFF; b[o + 7] = ((t.va >> 8) << 4) | (t.vb >> 8);
+                b[o + 8] = t.hfp; b[o + 9] = t.hsw; b[o + 10] = (t.vfp << 4) | t.vsw; b[o + 11] = 0; b[o + 17] = 0x1E;
+                [72, 90, 108].forEach(function (d) { b[d + 3] = 0x10; });
+                var s = 0; for (var i2 = 0; i2 < 127; i2++) s += b[i2]; b[127] = (256 - (s & 0xFF)) & 0xFF;
+                return b;
+            })();
+            var unit = window.resActiveUnit();
+            window.tabData.resolutionEdidByUnit = {}; window.tabData.resolutionEdidByUnit[unit] = { DP: { hex: window.EDID.hex(EB), file: 'test.ddc' } };
+            var pick = {};
+            ['VESA 2560×1440@60', 'VESA 1920×1200@60', '1920×1080@60', 'VESA 1024×768@59.8'].forEach(function (l) { pick[window.resKeyOf(l)] = { label: l, ports: { DP: 1 } }; });
+            window.tabData.resolutionSpecByUnit = {}; window.tabData.resolutionSpecByUnit[unit] = pick;
+            window._docRender(); await sleep(60);
+            body = document.getElementById('doc-page-body');
+            var tv = function (k, c) { var el = q('tim|' + k + '|c' + c); return el ? el.value : '(칸 없음)'; };
+            eq('자동 줄 = 고른 해상도 4개', body.querySelectorAll('[data-doc-key^="tim|"][data-doc-key$="|c0"]').length, 4);
+            eq('큰 해상도부터 — 첫 줄 2560×1440', ((body.querySelector('[data-doc-key^="tim|"][data-doc-key$="|c0"]') || {}).value), '"2560x1440"');
+            eq('EDID 상세 타이밍이 이긴다 — Dot Clock', tv('2560X1440@60', 1), '245.09');
+            eq('EDID — Hsync Start', tv('2560X1440@60', 3), '2600');
+            eq('EDID — H Total', tv('2560X1440@60', 5), '2760');
+            eq('EDID — V Total', tv('2560X1440@60', 9), '1480');
+            eq('EDID 에 없으면 표준 표 — 1920×1080 Dot Clock', tv('1920X1080@60', 1), '148.5');
+            eq('표준 표 — 1920×1080 Hsync Start', tv('1920X1080@60', 3), '2008');
+            eq('표준 표 — 1024×768 Dot Clock', tv('1024X768@60', 1), '65');
+            eq('주사율은 고른 이름 그대로(59.8)', tv('1024X768@60', 10), '59.8');
+            eq('RB 가 다르면 표준 값 안 씀 — 1920×1200 Dot Clock 비움', tv('1920X1200@60', 1), '');
+            eq('그래도 X 는 적는다', tv('1920X1200@60', 2), '1920');
+            eq('그래도 Y 는 적는다', tv('1920X1200@60', 6), '1200');
+            // 사람이 고친 칸이 이긴다
+            var hc = q('tim|1920X1080@60|c1');
+            if (hc) { hc.value = '148.35'; hc.dispatchEvent(new Event('input', { bubbles: true })); }
+            await sleep(30);
+            // 타이밍 줄 하나 더하기(진짜 입구) + 값 — 자동 줄 뒤에 붙는다
             window._docXrowAdd('design-input', 'di_tim'); await sleep(60);
             body = document.getElementById('doc-page-body');
             var timIn = body.querySelector('input[data-doc-key^="x|di_tim|"]');
             ok('타이밍 줄 추가', !!timIn);
-            if (timIn) { timIn.value = '"1920x1080"'; timIn.dispatchEvent(new Event('input', { bubbles: true })); }
+            if (timIn) { timIn.value = '"640x240"'; timIn.dispatchEvent(new Event('input', { bubbles: true })); }
             await sleep(30);
             sent.length = 0; clicks.length = 0;
             await window._docSaveDocx();
@@ -246,8 +289,28 @@
             eq('cmp.r1.c1 = 기본 규격', v['cmp.r1.c1'], 'CB safety');
             eq('bm.r1.c2 Luminance', v['bm.r1.c2'], '300 ~ 350 nits');
             eq('elec.l1', v['elec.l1'], 'ADB : TESTBD-4CH');
-            eq('타이밍 1줄 → trim.tim=1', (p.trim || {}).tim, 1);
-            eq('tim.r1.c0', v['tim.r1.c0'], '"1920x1080"');
+            eq('타이밍 자동 4줄 + 사람 1줄 → trim.tim=5', (p.trim || {}).tim, 5);
+            eq('tim.r1.c0 = 2560×1440', v['tim.r1.c0'], '"2560x1440"');
+            eq('tim.r1.c1 = EDID Dot Clock', v['tim.r1.c1'], '245.09');
+            eq('tim.r3.c1 = 사람이 고친 값', v['tim.r3.c1'], '148.35');
+            eq('tim.r4.c10 = 59.8', v['tim.r4.c10'], '59.8');
+            eq('tim.r5.c0 = 사람 줄', v['tim.r5.c0'], '"640x240"');
+            // 지원 해상도를 안 골랐으면 EDID 모드로
+            window.tabData.resolutionSpecByUnit[unit] = {};
+            var tl = window._devTimData().list;
+            eq('고른 해상도 없으면 EDID 모드 수(DTD 1 + 기본 지원 3 + 표준 1)', tl.length, 5);
+            eq('EDID 모드도 큰 것부터', tl[0] && tl[0].key, '2560X1440@60');
+            eq('EDID 의 1280×1024 = 표준 표 108', window.DOC_AUTO_HOOKS.dp(window._dgCollect(), 'tim:1280X1024@60:1').v, '108');
+            // 양식 표는 24줄 — 넘치면 알린다(조용히 버리지 않는다)
+            var many = {};
+            window.resAllRows().slice(0, 26).forEach(function (r) { many[r.key] = { label: r.label, ports: { DP: 1 } }; });
+            window.tabData.resolutionSpecByUnit[unit] = many;
+            sent.length = 0; toasts.length = 0;
+            await window._docSaveDocx();
+            var p2 = (sent[0] || {}).body || {};
+            eq('넘쳐도 양식엔 24줄', (p2.trim || {}).tim, 24);
+            ok('넘친 줄 수를 알린다(26+사람 1 → 3줄)', toasts.some(function (t) { return /뒤 3줄은 빠졌습니다/.test(t); }), toasts.join(' | '));
+            ok('백엔드엔 timDropped 안 보냄', !('timDropped' in p2));
             ok('그림이 없으면 images 비어 있음', !Object.keys(p.images || {}).length, JSON.stringify(p.images));
             ok('그림 자리 비움 안내 토스트', toasts.some(function (t) { return /그림 없는 자리 4곳/.test(t); }), toasts.slice(-2).join(' | '));
         } catch (e) {

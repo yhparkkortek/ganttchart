@@ -115,6 +115,16 @@ ok('남은 표식 없음', '{{' not in ''.join(t.text or '' for t in d.element.b
 # 채운 그림은 `slot:` 표시를 지운다(`_ps_fill_images`) — 그래서 본문 그림 수로 센다
 draws = len(list(d.element.body.iter('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}drawing')))
 ok('그림 자리 — 채운 1곳만 남고 나머지 3곳은 지움', draws == 1, draws)
+# 타이밍 표 꽉 채움(지원 해상도에서 24줄) — 양식 줄 수 그대로, 마지막 줄까지 값
+full = {}
+for i in range(1, 25):
+    full['tim.r%d.c0' % i] = '"%dx%d"' % (640 + i * 10, 480)
+    full['tim.r%d.c10' % i] = '60'
+r4 = C.post('/doc/docx-fill', json={'template': 'design-input', 'values': full, 'trim': {'tim': 24}})
+T4 = docx.Document(io.BytesIO(r4.data)).tables
+ok('타이밍 24줄 = 머리글 + 24줄', len(T4[14].rows) == 25, len(T4[14].rows))
+ok('타이밍 24번째 줄 값', T4[14].rows[24].cells[0].text == '"880x480"' and T4[14].rows[24].cells[10].text == '60',
+   [c.text for c in T4[14].rows[24].cells])
 r3 = C.post('/doc/docx-fill', json={'template': 'dev-proposal', 'values': {}})
 ok('엑셀 양식을 docx 로 부르면 400', r3.status_code == 400, r3.status_code)
 if OUT:
