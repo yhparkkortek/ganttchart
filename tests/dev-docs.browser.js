@@ -42,7 +42,30 @@
         addressBook: [
             { name: '총괄자', dept: '개발3팀', title: '책임매니저' },
             { name: '기구자', dept: '개발3팀', title: '선임매니저' }
-        ]
+        ],
+        // 💲 M.C Table(가져오기 모양 그대로 — 병합 칸이라 TYPE·ITEM 은 묶음 첫 줄에만 있다). 원가 한 쌍짜리 양식이라
+        //    Note 열 숫자가 mpCost 로 들어간 줄(BLU)도 그 모양대로 둔다(값은 지어냄) — MP 로 잘못 넘어가지 않아야 한다.
+        mcRevisions: {
+            R1: [
+                { type: 'PANEL', item: 'LCM', group: 'LCM IPS', protoCost: '60', protoNre: '0' },
+                { type: 'H/W', item: 'BD 반제품', group: 'PBA-AD(UHD)', protoCost: '30', protoNre: '0' },
+                { type: 'MECH', item: 'METAL', group: '', protoCost: '10', protoNre: '0' }
+            ],
+            R2: [
+                { type: 'PANEL', item: 'FOG', group: 'FOG IPS', protoCost: '0', protoNre: '0' },
+                { type: '', item: 'LCM', group: 'LCM IPS', protoCost: '90', protoNre: '0' },
+                { type: 'BLU', item: '', group: 'BLU', protoCost: '12', protoNre: '500', mpCost: '500' },
+                { type: '', item: 'NRE', group: '', protoCost: '0', protoNre: '0' },
+                { type: 'H/W', item: 'BD 반제품', group: 'PBA-AD(UHD)', protoCost: '24', protoNre: '0' },
+                { type: '', item: '', group: 'PBA-AD(FHD)', protoCost: '0', protoNre: '0' },
+                { type: '', item: 'CONVERTER', group: 'CONV', protoCost: '4', protoNre: '0' },
+                { type: '', item: 'HARNESS', group: 'HN BTB 1', protoCost: '1.5', protoNre: '0' },
+                { type: '', item: '', group: 'HN LVDS 1', protoCost: '2.5', protoNre: '0' },
+                { type: '', item: 'ETC', group: '', protoCost: '2', protoNre: '0' },
+                { type: 'MECH', item: 'METAL', group: '', protoCost: '18', protoNre: '0' },
+                { type: '', item: 'ETC', group: '', protoCost: '6', protoNre: '0' }
+            ]
+        }
     };
     // 합성 개발의뢰서 — 그룹웨어 저장본의 칸 모양만 흉내(값은 지어냄)
     var S = function (v) { return '<span data-type="text" data-value="' + v.replace(/"/g, '&quot;') + '" data-select-option="true">' + v + '</span>'; };
@@ -139,10 +162,26 @@
             eq('제품 생산지 = 의뢰서', (q('제품 생산지') || {}).value, 'TESTFAB');
             eq('특징/특이사항(heiSu120/hei120 칸)', (q('req|notes') || {}).value, 'Proto A 15세트');
 
+            // ── B2. 💲 M.C Table → 3. 추정재료비목표 ──
+            LOG.push('', '── B2. M.C Table → 추정재료비 ──');
+            eq('목표 열 이름 = 가장 최근 M.C 리비전', (q('목표 열 이름') || {}).value, 'R2');
+            eq('비교 열 이름 = 그 앞 리비전', (q('비교 열 이름') || {}).value, 'R1');
+            eq('AD Board 목표 = R2 BD 반제품 PBA-AD', (q('cost|8|G') || {}).value, '24');
+            eq('AD Board 비교 = R1', (q('cost|8|H') || {}).value, '30');
+            eq('BLU Driver = CONVERTER(실측 대응)', (q('cost|10|G') || {}).value, '4');
+            eq('Harness = 묶음 줄 합(ITEM 이어받기)', (q('cost|12|G') || {}).value, '4');
+            eq('Others = H/W ETC', (q('cost|15|G') || {}).value, '2');
+            eq('OPTION PARTS = MECH ETC(같은 ETC 라도 TYPE 으로 갈린다)', (q('cost|24|G') || {}).value, '6');
+            eq('Panel = PANEL 합', (q('cost|27|G') || {}).value, '90');
+            eq('BLU = BLU 원가(Note 숫자가 MP 로 끼어들지 않는다)', (q('cost|28|G') || {}).value, '12');
+            eq('금형비 BLU = BLU NRE', (q('cost|39|G') || {}).value, '500');
+            eq('M.C 에 없는 묶음(FRONT PARTS)은 비움', (q('cost|17|G') || {}).value, '');
+            eq('영업판가 목표 = 개발의뢰서 예상판매가', (q('cost|33|G') || {}).value, '269');
+
             // ── C. 원본저장(.xlsx) — 보낸 칸 ──
             LOG.push('', '── C. 💾 원본저장 → /doc/xlsx-fill ──');
             window._docSetField('dev-proposal', 'ppl|0|pct', '5');
-            window._docSetField('dev-proposal', 'cost|8|G', '26');
+            window._docSetField('dev-proposal', 'cost|8|G', '27');     // 사람이 고친 값이 M.C 자동값을 이긴다
             await sleep(30);
             sent.length = 0; clicks.length = 0;
             await window._docSaveDocx();
@@ -160,7 +199,11 @@
             eq('1. 발의서 H19 참여인력수', cell('1. 발의서', 'H19'), '4');
             eq('2. Revision B9 = 오늘', cell('2. Revision', 'B9'), today);
             eq('2. Revision E9 = First Release', cell('2. Revision', 'E9'), 'First Release');
-            eq('3. 추정재료비 G8(AD Board) = 사람 값', cell('3. 추정재료비목표', 'G8'), '26');
+            eq('3. 추정재료비 G8(AD Board) = 사람이 고친 값', cell('3. 추정재료비목표', 'G8'), '27');
+            eq('3. 추정재료비 H8 = M.C R1 자동값', cell('3. 추정재료비목표', 'H8'), '30');
+            eq('3. G7 열 이름 = R2', cell('3. 추정재료비목표', 'G7'), 'R2');
+            eq('3. G27 Panel = M.C', cell('3. 추정재료비목표', 'G27'), '90');
+            eq('3. G39 금형 BLU = M.C NRE', cell('3. 추정재료비목표', 'G39'), '500');
             eq('3. 영업판가 G33 = 의뢰서 예상판매가', cell('3. 추정재료비목표', 'G33'), '269');
             eq('첨부1 F8 = 시작 월', cell('첨부1. 인건비 산출양식', 'F8'), '26년 1월');
             eq('첨부1 C9 = 첫 사람', cell('첨부1. 인건비 산출양식', 'C9'), '총괄자');

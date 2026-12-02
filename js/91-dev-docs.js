@@ -278,8 +278,84 @@
         if (kind === 'ms') {       // dp:ms:<단계> — Summary 마일스톤 계획
             return { v: _ymdOf((ctx.milestones && ctx.milestones.plan || {})[parts[1]]), src: 'Summary ▸ ' + _t('마일스톤 계획', 'milestone plan') };
         }
+        if (kind === 'mcrev') {    // dp:mcrev:<a|b> — 3번 시트 열 이름 = M.C 리비전 이름(목표 = 가장 최근, 비교 = 그 앞)
+            var rv = _mcRevPick()[parts[1] === 'b' ? 1 : 0];
+            return { v: rv ? rv.rev : '', src: rv ? 'M.C Table ▸ ' + rv.rev : _t('M.C Table 에 리비전 없음', 'no M.C revision') };
+        }
+        if (kind === 'mc') {       // dp:mc:<a|b>:<엑셀 줄> — 3번 시트 한 칸 = 그 리비전 M.C 줄의 합(대응은 DEV_MC_MAP)
+            return _mcCell(parts[1], parts[2]);
+        }
         return { v: '', src: '' };
     };
+
+    // ── 💲 M.C Table → 3. 추정재료비목표 (2026-12-02 사용자 요청) ──────────────────────
+    //   실측(개발발의서 원본의 R2(VE)·R1 시트 → 3번 시트)으로 맞춘 대응표 — 엑셀 줄 → 그 줄에 더할 M.C 줄 조건.
+    //   type/item 은 **앞 줄 값을 이어받는다**(M.C 원본은 병합 칸이라 가져오면 첫 줄에만 글이 있다).
+    //   ⚠️ 원본 3번 시트의 'BLU Driver' = M.C 의 CONVERTER, 'OPTION PARTS' = MECH 의 ETC(실측 값으로 확인).
+    //   what: 'cost'(기본) · 'nre' · 'both'. 조건이 없는 줄(FRONT PARTS 등 — M.C 에 그 묶음이 없다)은 자동값 없음.
+    window.DEV_MC_MAP = window.DEV_MC_MAP || {
+        8:  { type: 'H/W', item: ['BD 반제품'], group: 'PBA-AD' },              // AD Board
+        9:  { type: 'H/W', item: ['BD 반제품'], notGroup: 'PBA-AD' },           // Sub Board
+        10: { type: 'H/W', item: ['CONVERTER'] },                               // BLU Driver
+        12: { type: 'H/W', item: ['HARNESS'] },                                 // Harness
+        13: { type: 'H/W', item: ['BD 반제품(LED)'] },                          // LED Assy
+        14: { type: 'H/W', item: ['CABLE', 'POWER'] },                          // Accessory
+        15: { type: 'H/W', item: ['ETC', 'DC FAN', 'SPEAKER'] },                // Others
+        21: { type: 'MECH', item: ['METAL'] },
+        22: { type: 'MECH', item: ['PACKING PARTS'] },
+        23: { type: 'MECH', item: ['MOLD-1', 'MOLD-2', 'MOLD'] },
+        24: { type: 'MECH', item: ['ETC'] },                                    // OPTION PARTS
+        27: { type: 'PANEL' },
+        28: { type: 'BLU', notItem: ['PRESS TOOL', 'MOLD TOOL', 'NRE'] },
+        29: { type: 'TOUCH', notItem: ['NRE'] },
+        30: { type: 'SLIMMING' },                                               // 기타 (e) — 슬리밍·커팅
+        36: { item: ['PRESS TOOL'], what: 'both' },
+        37: { item: ['MOLD TOOL'], what: 'both' },
+        38: { item: ['PACKAING TOOL', 'PACKAGING TOOL'], what: 'both' },
+        39: { type: 'BLU', what: 'nre' }                                        // 금형비 BLU = BLU 줄의 NRE
+    };
+    var _mcNorm = function (s) { return String(s == null ? '' : s).replace(/\s+/g, '').toUpperCase(); };
+    var _mcNum = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; };
+    // 지금 모델의 M.C 리비전 — 내용 있는 것만, 번호순. [가장 최근, 그 앞]
+    var _mcRevPick = function () {
+        var td = window.tabData || {}, unit = window.mcActiveUnit || '';
+        var src = ((td.mcRevisionsByUnit || {})[unit]) || td.mcRevisions || {};
+        var revs = Object.keys(src).filter(function (k) { return /^R\d+/i.test(k) && Array.isArray(src[k]) && src[k].length; })
+            .sort(function (a, b) { return parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10); });
+        return revs.reverse().slice(0, 2).map(function (k) { return { rev: k, rows: src[k] }; });
+    };
+    var _mcCell = function (which, rowNo) {
+        var rule = (window.DEV_MC_MAP || {})[rowNo];
+        if (!rule) return { v: '', src: '' };
+        var rv = _mcRevPick()[which === 'b' ? 1 : 0];
+        if (!rv) return { v: '', src: which === 'b' ? '' : _t('M.C Table 이 비어 있음', 'M.C Table is empty') };
+        // MP 열이 Proto A 열만큼 적혀 있으면 MP(양산 재료비), 아니면 Proto A.
+        //   ⚠️ "하나라도 있으면 MP" 로 하면 안 된다 — 원가 한 쌍짜리 M.C(발의서의 R1·R2 시트)를 가져오면 Note 열의 숫자가
+        //      mpCost 로 들어가(실측: BLU 줄) MP 로 잘못 넘어가 전부 0 이 됐다.
+        var filled = function (k) { return rv.rows.filter(function (r) { return _str(r[k]) !== ''; }).length; };
+        var useMp = filled('mpCost') > 0 && filled('mpCost') * 2 >= filled('protoCost');
+        var cK = useMp ? 'mpCost' : 'protoCost', nK = useMp ? 'mpNre' : 'protoNre';
+        var ty = '', it = '', sum = 0, hit = 0;
+        var items = (rule.item || []).map(_mcNorm), notItems = (rule.notItem || []).map(_mcNorm);
+        rv.rows.forEach(function (r) {
+            if (_str(r.type)) { ty = _mcNorm(r.type); it = ''; }
+            if (_str(r.item)) it = _mcNorm(r.item);
+            var g = _mcNorm(r.group);
+            if (rule.type && ty.indexOf(_mcNorm(rule.type)) !== 0) return;
+            if (items.length && items.indexOf(it) < 0) return;
+            if (notItems.length && notItems.indexOf(it) >= 0) return;
+            if (rule.group && g.indexOf(_mcNorm(rule.group)) < 0) return;
+            if (rule.notGroup && g.indexOf(_mcNorm(rule.notGroup)) >= 0) return;
+            hit++;
+            var w = rule.what || 'cost';
+            if (w === 'cost' || w === 'both') sum += _mcNum(r[cK]);
+            if (w === 'nre' || w === 'both') sum += _mcNum(r[nK]);
+        });
+        if (!hit) return { v: '', src: 'M.C Table ▸ ' + rv.rev + _t(' — 해당 줄 없음', ' — no matching rows') };
+        return { v: String(Math.round(sum * 100) / 100),
+                 src: 'M.C Table ▸ ' + rv.rev + ' (' + (useMp ? 'MP' : 'Proto A') + (rule.what === 'nre' ? ' NRE' : '') + ', ' + hit + _t('줄', ' rows') + ')' };
+    };
+    window._devMcCell = _mcCell;   // 하네스용
 
     // ── 서식 ─────────────────────────────────────────────────────────────────────
     var _ord = function (d) { return d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'); };
@@ -381,8 +457,8 @@
                 title: '3. 추정재료비목표', cols: 2,
                 fields: [
                     { key: '환율 (원/$)', hint: '예: 1450 — 3번·4번 시트 환산에 같이 씁니다' },
-                    { key: '목표 열 이름', hint: '예: R2(VE)' },
-                    { key: '비교 열 이름', hint: '예: R1' }
+                    { key: '목표 열 이름', from: 'dp:mcrev:a', hint: '예: R2(VE)' },
+                    { key: '비교 열 이름', from: 'dp:mcrev:b', hint: '예: R1' }
                 ]
             },
             {
@@ -390,7 +466,9 @@
                 columns: ['구분', '항목', '목표 ($)', '비교 ($)', '비고'], colWidths: ['80px', '150px', '100px', '100px', ''],
                 rows: window.DEV_COST_ROWS.map(function (r) {
                     var k = 'cost|' + r[2];
-                    return { cells: [{ fixed: r[0] }, { fixed: r[1] }, { key: k + '|G' }, { key: k + '|H' }, { key: k + '|I' }] };
+                    // 목표 = M.C 가장 최근 리비전, 비교 = 그 앞(DEV_MC_MAP) · 영업판가(33줄) 목표 = 개발의뢰서 예상판매가
+                    var gFrom = r[2] === 33 ? 'dp:price' : 'dp:mc:a:' + r[2], hFrom = r[2] === 33 ? '' : 'dp:mc:b:' + r[2];
+                    return { cells: [{ fixed: r[0] }, { fixed: r[1] }, { key: k + '|G', from: gFrom }, { key: k + '|H', from: hFrom }, { key: k + '|I' }] };
                 })
             },
             {
@@ -569,7 +647,6 @@
             if (!row) return;
             put(S3, 'G' + r[2], row.cells[2]); put(S3, 'H' + r[2], row.cells[3]); put(S3, 'I' + r[2], row.cells[4]);
         });
-        if (!_str((costByItem['판가|영업판가'] || { cells: [] }).cells[2])) put(S3, 'G33', f['예상판매가 ($)']);
         var invByItem = {};
         (V.t.dp_invest || []).forEach(function (row) { invByItem[row.cells[0]] = row; });
         window.DEV_INVEST_ROWS.forEach(function (r) {
