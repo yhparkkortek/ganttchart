@@ -4525,7 +4525,14 @@
     var _pmPrev = {}, _pmPrevBusy = {}, _pmPrevFail = {}, _pmPdf = {}, _pmPages = {};
     var PM_MAX_PAGES = 40;   // '전부'라도 한 번에 그리는 상한(넘으면 앞에서부터 이만큼 — 화면에 적는다)
     var _pmPrevKey = function (a) { return ((a && a.folder) || '') + '|' + ((a && a.name) || ''); };
-    var _pmIsPdf = function (a) { return /pdf/i.test((a && a.type) || '') || /\.pdf$/i.test((a && (a.name || a.orig)) || ''); };
+    // 📑 [2026-12-02 사용자 요청 "ppt 또는 엑셀 워드는 미리보기가 안되?"] 오피스 문서는 백엔드가 그 PC 의 오피스로
+    //    PDF 를 만들어 준다(`/doc/to-pdf`) — 그 다음은 PDF 와 **같은 길**(pdf.js · 쪽 고르기 · 📍 표시 · 원본저장 그림).
+    //    확장자 목록은 백엔드 `_DOC_PDF_EXTS` 와 같아야 한다(여기 있는데 저기 없으면 400 으로 미리보기 실패).
+    var PM_OFFICE_EXT = /\.(docx?|docm|rtf|xlsx?|xlsm|xlsb|csv|pptx?|pptm|ppsx?)$/i;
+    var _pmIsOffice = function (a) { return PM_OFFICE_EXT.test((a && (a.name || a.orig)) || ''); };
+    var _pmIsPdf = function (a) {
+        return /pdf/i.test((a && a.type) || '') || /\.pdf$/i.test((a && (a.name || a.orig)) || '') || _pmIsOffice(a);
+    };
     // 쪽 고르기 글 → 쪽 번호 목록. 비면 1쪽, '전부/전체/all/*' 는 모든 쪽, '1,3,5-7' 은 그대로.
     var _pmParsePages = function (spec, n) {
         var t = String(spec == null ? '' : spec).trim();
@@ -4575,11 +4582,18 @@
         if (!window.pdfjsLib) { _pmPrevFail[k] = _t('PDF 기능을 불러오지 못했습니다', 'PDF support unavailable'); return; }
         _pmPrevBusy[k] = true;
         try {
-            var buf;
-            if (file) buf = await file.arrayBuffer();
+            var buf, office = _pmIsOffice(a);
+            if (file && !office) buf = await file.arrayBuffer();
             else {
-                var r = await fetch(_attUrl(a));
-                if (!r.ok) throw new Error('HTTP ' + r.status);
+                var url = office ? _attUrl(a).replace('/doc/get?', '/doc/to-pdf?') : _attUrl(a);
+                var r = await fetch(url);
+                if (!r.ok) {
+                    var why = 'HTTP ' + r.status;
+                    try { var j = await r.json(); if (j && j.error) why = j.error; } catch (e2) {}
+                    if (office && r.status === 404 && !/파일이 없/.test(why))
+                        why = _t('백엔드를 재시작해야 오피스 문서 미리보기가 됩니다', 'Restart the backend to preview Office files');
+                    throw new Error(why);
+                }
                 buf = await r.arrayBuffer();
             }
             _pmPdf[k] = await window.pdfjsLib.getDocument({ data: buf }).promise;
@@ -4590,6 +4604,11 @@
             delete _pmPrevBusy[k];
         }
         _pmRepaint();
+    };
+    var _pmWaitMsg = function (a) {
+        return _pmIsOffice(a)
+            ? _t('오피스 문서를 PDF 로 바꾸는 중… (처음 한 번은 10~20초)', 'Converting the Office file to PDF… (first time 10–20 s)')
+            : _t('PDF 미리보기 준비 중…', 'Preparing PDF preview…');
     };
     var _pmPrevSeed = function (a, file) {
         if (!a || !file) return;
@@ -4881,7 +4900,7 @@
     };
     window._docLabelAttachPick = function (id, scope) {
         var inp = document.createElement('input');
-        inp.type = 'file'; inp.accept = 'image/*,.pdf,application/pdf';
+        inp.type = 'file'; inp.accept = 'image/*,.pdf,application/pdf,.doc,.docx,.xls,.xlsx,.xlsm,.ppt,.pptx';
         inp.onchange = function () { if (inp.files && inp.files[0]) window._docLabelAttachUploadApply(id, scope, inp.files[0]); };
         inp.click();
     };
@@ -4895,7 +4914,8 @@
         //    사진 칸과 같은 미리보기 엔진(`_pmPrevLoad`/`_pmRenderPage`)으로 그리고 쪽을 여러 개 고른다.
         var ext = (String(file.name || '').split('.').pop() || 'png').toLowerCase();
         var isPdf = ext === 'pdf' || file.type === 'application/pdf';
-        if (!isPdf && !/^(png|jpg|jpeg|gif|webp|bmp)$/.test(ext)) ext = 'png';
+        var isOffice = PM_OFFICE_EXT.test('.' + ext);   // 오피스는 원본 그대로 두고 미리보기만 PDF 로(백엔드 변환)
+        if (!isPdf && !isOffice && !/^(png|jpg|jpeg|gif|webp|bmp)$/.test(ext)) ext = 'png';
         var folder = _attFolder(_ctx());
         var fname = _today() + '_' + _safe(id) + '_attach_' + scope + '_' + view + '.' + (isPdf ? 'pdf' : ext);
         _toast('⏳ ' + _t('올리는 중…', 'Uploading…'), 'info');
@@ -4903,7 +4923,7 @@
         if (!res.ok) { _toast('⚠️ ' + _t('저장하지 못했습니다: ', 'Could not save: ') + (res.error || ''), 'error'); return; }
         var vd = la.views[view];
         vd.src = { name: res.name || fname, orig: file.name || '', size: file.size || 0,
-                   type: isPdf ? 'application/pdf' : (file.type || 'image/' + ext), at: new Date().toISOString(), folder: folder };
+                   type: isPdf ? 'application/pdf' : (isOffice ? (file.type || '') : (file.type || 'image/' + ext)), at: new Date().toISOString(), folder: folder };
         vd.img = null; vd.folder = null; delete vd.pages;
         vd.marks = vd.marks || [];
         // 같은 이름으로 덮어썼으니 예전 미리보기 그림은 버린다
@@ -6782,10 +6802,10 @@
                         var pmFail = _pmPrevFail[pmKey];
                         pmN = _pmPages[pmKey] || 0;
                         if (pmFail) {
-                            h += pmBox(_t('PDF 미리보기를 못 만들었습니다 — 열기로 확인해 주세요 (', 'Preview failed — use Open (') + pmFail + ')', false);
+                            h += pmBox(_t('미리보기를 못 만들었습니다 — 열기로 확인해 주세요 (', 'Preview failed — use Open (') + pmFail + ')', false);
                         } else if (!pmN) {
                             _pmPrevLoad(a);
-                            h += pmBox(_t('PDF 미리보기 준비 중…', 'Preparing PDF preview…'), true);
+                            h += pmBox(_pmWaitMsg(a), true);
                         } else {
                             var pmPgs = _pmParsePages(a.pages, pmN);
                             var pmCut = pmPgs.length > PM_MAX_PAGES;
@@ -7399,8 +7419,8 @@
                     var laWait = '';
                     if (laIsPdf) {
                         laN = _pmPages[laK] || 0;
-                        if (_pmPrevFail[laK]) laWait = _t('PDF 미리보기를 못 만들었습니다 (', 'Preview failed (') + _pmPrevFail[laK] + ')';
-                        else if (!laN) { _pmPrevLoad(laF); laWait = _t('PDF 미리보기 준비 중…', 'Preparing PDF preview…'); }
+                        if (_pmPrevFail[laK]) laWait = _t('미리보기를 못 만들었습니다 (', 'Preview failed (') + _pmPrevFail[laK] + ')';
+                        else if (!laN) { _pmPrevLoad(laF); laWait = _pmWaitMsg(laF); }
                         else {
                             laPgs = _pmParsePages(vd2.pages, laN).slice(0, PM_MAX_PAGES);
                             laPgs.forEach(function (pg) {

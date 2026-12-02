@@ -414,6 +414,33 @@ f.onload = async function () {
     var msRows = [].slice.call(body.querySelectorAll('[onclick*="_docPhotoLinkPick(\'model-spec\',\'att_pic_2d\'"]')).map(function (e) { return e.textContent; });
     chk(msRows.length === 2 && msRows.some(function (t) { return /box\.png/.test(t) && /포장 박스/.test(t); }), '⑰ 11 사진 칸 후보에 라벨 부착 위치 도면도 (' + msRows.join(' | ') + ')');
     chk(W._docAttRefCount('F/attach', 'box.png') === 1, '⑰ 옛 부착 위치 도면도 참조로 센다(빌려 간 칸에서 떼도 NAS 파일 보존)');
+    // ⑱ 오피스 문서(PPT·엑셀·워드) 미리보기 — 백엔드 /doc/to-pdf 가 PDF 로 바꿔 주면 PDF 와 같은 길로 그린다.
+    //    가짜는 /doc/to-pdf 응답(바이트·옛 백엔드 404) 하나 — 판정·주소·그리기·쪽 고르기는 진짜.
+    var toPdfUrls = [];
+    W.fetch = async function (url) {
+      var u = String(url);
+      if (/\/doc\/to-pdf/.test(u)) {
+        toPdfUrls.push(u);
+        if (/old\.xlsx/.test(u)) return new W.Response('<html>404</html>', { status: 404 });
+        return new W.Response(new Uint8Array([37, 80, 68, 70]), { status: 200 });
+      }
+      if (/\/doc\/get/.test(u) && /\.(pptx|xlsx)/.test(u)) return new W.Response('NO', { status: 500 });
+      if (/\/doc\/get/.test(u)) return new W.Response(new Uint8Array([37, 80, 68, 70]), { status: 200 });
+      return fetch2.apply(this, arguments);
+    };
+    msD.att.att_pic_2d = [{ name: 'drw.pptx', orig: '도면.pptx', type: '', folder: 'F/attach', at: '2026-12-02T00:00:00Z' }];
+    W._docRender(); await sleep(1200); body = D.getElementById('doc-page-body');
+    var sec2d = body.querySelector('[data-doc-att="att_pic_2d"]');
+    var pmImgs2d = sec2d ? sec2d.querySelectorAll('img').length : -1;
+    chk(toPdfUrls.some(function (u) { return /name=drw\.pptx/.test(u) && /folder=F%2Fattach/.test(u); }),
+        '⑱ PPT 첨부 → /doc/to-pdf 로 받는다 (' + toPdfUrls.join(' ') + ')');
+    chk(pmImgs2d === 1 && /전체 3쪽/.test(sec2d.textContent), '⑱ 바뀐 PDF 로 1쪽 미리보기 + 쪽 고르기(전체 3쪽) (img ' + pmImgs2d + ')');
+    chk(!!sec2d.parentElement.querySelector('[onclick*="_docPhotoMarkArm(\'model-spec\',\'att_pic_2d\',0"]'), '⑱ 오피스 미리보기 위에도 📍 표시 추가 링크');
+    msD.att.att_pic_2d.push({ name: 'old.xlsx', orig: 'old.xlsx', type: '', folder: 'F/attach', at: '2026-12-02T00:00:00Z' });
+    W._docRender(); await sleep(1000); body = D.getElementById('doc-page-body');
+    sec2d = body.querySelector('[data-doc-att="att_pic_2d"]');
+    chk(/백엔드를 재시작해야 오피스 문서 미리보기가 됩니다/.test(sec2d.textContent), '⑱ 옛 백엔드(404)면 재시작이 필요하다고 말한다');
+    msD.att.att_pic_2d = [];
     W.fetch = fetch2;
   } catch (e) { fail++; out.push('FAIL 예외: ' + (e && e.stack || e)); }
   if (prevMode === null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', prevMode);

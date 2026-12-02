@@ -9466,6 +9466,132 @@ def doc_open_native():
     return jsonify({'ok': True, 'folder': folder, 'name': name})
 
 
+# 🖼 [2026-12-02 사용자 요청 "ppt 또는 엑셀 워드는 미리보기가 안되?"] 오피스 문서 → PDF.
+#    브라우저는 .pptx/.xlsx/.docx 를 그릴 수 없다. 이 백엔드는 그 PC 에서 돌고 그 PC 엔 오피스가 있으니,
+#    오피스(COM)로 PDF 를 만들어 돌려준다 — 프런트는 그 PDF 를 기존 PDF 미리보기(pdf.js · 쪽 고르기 · 📍)로 그린다.
+#    ⚠️ COM 은 **별도 프로세스**에서 부른다 — 오피스가 대화상자를 띄우고 멈추면 Flask 스레드가 같이 묶인다(시간 제한으로 끊는다).
+#    ⚠️ 64비트 python 에 pywin32 가 없으면 `py -3-32`(SAP 용으로 설치 스크립트가 pywin32 를 깔아 둔다)로 — COM 은 프로세스 밖 서버라 비트수와 무관.
+#    ⚠️ 결과는 %TEMP% 에 원본 경로·크기·수정시각 열쇠로 보관한다(같은 파일을 다시 열 때 오피스를 또 띄우지 않는다).
+#    ⚠️ 원본은 임시 폴더로 **복사해서** 연다 — NAS 원본을 오피스가 잡고 있으면 남이 못 고친다.
+_DOC_PDF_EXTS = {
+    'doc': 'word', 'docx': 'word', 'docm': 'word', 'rtf': 'word',
+    'xls': 'excel', 'xlsx': 'excel', 'xlsm': 'excel', 'xlsb': 'excel', 'csv': 'excel',
+    'ppt': 'ppt', 'pptx': 'ppt', 'pptm': 'ppt', 'pps': 'ppt', 'ppsx': 'ppt',
+}
+_DOC_PDF_LOCK = threading.Lock()
+_DOC_PDF_TIMEOUT = 180
+_DOC_PDF_DIR = os.path.join(os.environ.get('TEMP') or BASE_DIR, 'kortek_doc_pdf')
+_DOC_PDF_SCRIPT = r"""
+import sys, os
+kind, src, out = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    import pythoncom, win32com.client
+except Exception:
+    sys.exit(3)
+pythoncom.CoInitialize()
+app = None
+try:
+    if kind == 'word':
+        app = win32com.client.DispatchEx('Word.Application')
+        app.Visible = False; app.DisplayAlerts = 0
+        d = app.Documents.Open(src, False, True, False)
+        d.ExportAsFixedFormat(out, 17)
+        d.Close(False)
+    elif kind == 'excel':
+        app = win32com.client.DispatchEx('Excel.Application')
+        app.Visible = False; app.DisplayAlerts = False; app.AskToUpdateLinks = False
+        wb = app.Workbooks.Open(src, 0, True)
+        wb.ExportAsFixedFormat(0, out)
+        wb.Close(False)
+    else:
+        app = win32com.client.DispatchEx('PowerPoint.Application')
+        pr = app.Presentations.Open(src, True, False, False)
+        pr.SaveAs(out, 32)
+        pr.Close()
+except Exception as e:
+    ei = getattr(e, 'excepinfo', None)
+    msg = (ei[2] if ei and len(ei) > 2 and ei[2] else '') or str(e)
+    sys.stderr.buffer.write(msg[:400].encode('utf-8', 'replace'))   # 콘솔 코드페이지(cp949)로 쓰면 깨진다
+    sys.exit(2)
+finally:
+    try:
+        if app is not None: app.Quit()
+    except Exception:
+        pass
+sys.exit(0 if os.path.isfile(out) else 2)
+"""
+
+
+def _doc_office_to_pdf(fp, kind):
+    """fp(오피스 파일) → 보관된 PDF 경로. 실패면 (None, 이유)."""
+    st = os.stat(fp)
+    key = hashlib.sha1(('%s|%d|%d' % (os.path.abspath(fp), st.st_size, int(st.st_mtime))).encode('utf-8')).hexdigest()[:24]
+    os.makedirs(_DOC_PDF_DIR, exist_ok=True)
+    out = os.path.join(_DOC_PDF_DIR, key + '.pdf')
+    if os.path.isfile(out) and os.path.getsize(out) > 0:
+        return out, None
+    with _DOC_PDF_LOCK:                     # 오피스는 한 번에 하나 — 동시에 여러 개 띄우면 서로 막는다
+        if os.path.isfile(out) and os.path.getsize(out) > 0:
+            return out, None
+        ext = os.path.splitext(fp)[1]
+        tmp_src = os.path.join(_DOC_PDF_DIR, key + '_src' + ext)
+        tmp_out = os.path.join(_DOC_PDF_DIR, key + '_tmp.pdf')
+        try:
+            shutil.copyfile(fp, tmp_src)
+            last = '오피스 변환을 실행할 파이썬(pywin32)을 찾지 못했습니다.'
+            for cmd in ([sys.executable], ['py', '-3-32']):
+                try:
+                    r = subprocess.run(cmd + ['-c', _DOC_PDF_SCRIPT, kind, tmp_src, tmp_out],
+                                       capture_output=True, timeout=_DOC_PDF_TIMEOUT,
+                                       creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                except FileNotFoundError:
+                    continue
+                except subprocess.TimeoutExpired:
+                    return None, '오피스 변환이 %d초 안에 끝나지 않았습니다(오피스 창에 대화상자가 떠 있는지 확인해 주세요).' % _DOC_PDF_TIMEOUT
+                if r.returncode == 3:       # 이 파이썬엔 pywin32 가 없다 → 다음 후보
+                    continue
+                if r.returncode == 0 and os.path.isfile(tmp_out):
+                    os.replace(tmp_out, out)
+                    return out, None
+                err = (r.stderr or b'').decode('utf-8', 'replace').strip()
+                return None, '오피스로 PDF 를 만들지 못했습니다' + (': ' + err if err else ' (이 PC 에 해당 오피스 프로그램이 설치돼 있는지 확인해 주세요).')
+            return None, last
+        finally:
+            for t in (tmp_src, tmp_out):
+                try:
+                    if os.path.isfile(t): os.remove(t)
+                except Exception:
+                    pass
+
+
+@app.route('/doc/to-pdf', methods=['GET'])
+def doc_to_pdf():
+    """NAS 의 오피스 파일(워드·엑셀·파워포인트)을 PDF 로 바꿔 돌려준다 — 미리보기용(원본은 안 바꾼다)."""
+    folder = request.args.get('folder') or ''
+    path, err = _docstore_dir(folder)
+    if err:
+        return jsonify({'ok': False, 'error': err}), 400
+    name = _docstore_safe_name(request.args.get('name'))
+    if not name:
+        return jsonify({'ok': False, 'error': '파일 이름이 올바르지 않습니다.'}), 400
+    kind = _DOC_PDF_EXTS.get(os.path.splitext(name)[1].lower().lstrip('.'))
+    if not kind:
+        return jsonify({'ok': False, 'error': 'PDF 로 바꿀 수 있는 오피스 파일이 아닙니다.'}), 400
+    fp = os.path.join(path, name)
+    if not os.path.isfile(fp):
+        return jsonify({'ok': False, 'error': f'파일이 없습니다: {name}'}), 404
+    if os.name != 'nt':
+        return jsonify({'ok': False, 'error': '이 기능은 Windows(오피스 설치 PC)에서만 됩니다.'}), 400
+    try:
+        pdf, why = _doc_office_to_pdf(fp, kind)
+    except Exception as e:
+        pdf, why = None, f'변환 중 오류: {e}'
+    if not pdf:
+        return jsonify({'ok': False, 'error': why}), 500
+    return send_file(pdf, mimetype='application/pdf', as_attachment=False,
+                     download_name=os.path.splitext(name)[0] + '.pdf')
+
+
 @app.route('/doc/put', methods=['POST'])
 def doc_put():
     """업로드. 같은 이름이 있으면 기본은 거부 — 덮어쓰려면 overwrite=1.
