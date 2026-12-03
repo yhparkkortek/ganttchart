@@ -991,6 +991,80 @@ window._tiSearchPlaceAll = async function() {
         + (fails.length ? (_en ? ` · ${fails.length} failed (see console)` : ` · 실패 ${fails.length}장(콘솔에 사유)`) : ''), fails.length ? 'warning' : 'success', 6000);
 };
 
+// 🏷 [2026-12-03 사용자 요청 "수동 배치할 때 전송되는 프로젝트에 키워드를 같이 보내 등록"] 대기 카드에 제목 낱말 칩 —
+//    사람이 누른 것만 고른다(기본 아무것도 안 고름). 이 카드를 사람이 배치하면(어느 버튼이든 _msAutoRegisterToProject 를 지난다)
+//    배치되는 프로젝트의 메일키워드로 등록된다(js/15b). 고른 상태는 이 탭 메모리 — 배치가 끝나면 비운다.
+window._tiKwSel = window._tiKwSel || {};      // uid → [고른 단어]
+window._tiKwSug = window._tiKwSug || {};      // uid → [제안 단어] (그릴 때 만든다)
+window._tiKwPeek = function(uid) { return (window._tiKwSel[uid] || []).slice(); };
+window._tiKwClear = function(uid) { delete window._tiKwSel[uid]; window._tiKwRepaint(uid); };
+/** 제목에서 키워드 후보 — 영문·숫자가 든 낱말(STELLAR32·55J-R1500·Spire), 흔한 말·사람 이름·날짜·짧은 숫자·이미 후보 키워드인 것은 뺀다 */
+window._tiKwSuggest = function(it) {
+    const mr = it.mailRaw || {}, mp = it.matchedProject || {};
+    let subj = String(mr.subject || (it.task || {})['업무명'] || '');
+    for (let k = 0; k < 6; k++) subj = subj.replace(/^\s*((re|fw|fwd|답장|전달|회신)\s*(\[\d+\])?\s*:\s*)/i, '');
+    const known = {};
+    (mp.candidates || []).concat(mp.extraCandidates || []).forEach(function(c) {
+        [c.model].concat(c.keywords || []).forEach(function(k) { if (k) known[String(k).toLowerCase()] = 1; });
+    });
+    const stop = window._MS_KW_STOPWORDS || new Set();
+    const out = [];
+    subj.split(/[\s,\[\]()<>{}\/\\:;|"'“”‘’]+/).forEach(function(w) {
+        w = w.replace(/^[-_.#>]+|[-_.#>]+$/g, '');
+        if (!w || w.length < 3 || !/[A-Za-z0-9]/.test(w)) return;
+        const lw = w.toLowerCase();
+        if (stop.has(lw) || known[lw]) return;
+        if (/^\d+$/.test(w) && w.length < 5) return;                                   // 짧은 숫자(2026·12)
+        if (/^\d{1,4}[-.\/]\d{1,2}([-.\/]\d{1,4})?$/.test(w) || /^\d{1,2}(am|pm|시)$/i.test(w)) return;   // 날짜·시각
+        if (/^(re|fw|fwd|rev\d*|ver\d*|v\d+|r\d+)$/i.test(w)) return;
+        if (window._msIsKnownPersonName && window._msIsKnownPersonName(w)) return;
+        if (out.some(function(o) { return o.toLowerCase() === lw; })) return;
+        out.push(w);
+    });
+    return out.slice(0, 8);
+};
+window._tiKwHtml = function(it) {
+    const uid = it.uid, _en = window._currentLang === 'en';
+    const sel = window._tiKwSel[uid] || [];
+    const sug = window._tiKwSug[uid] || [];
+    const all = sug.concat(sel.filter(function(k) { return sug.indexOf(k) === -1; }));
+    const chip = function(k) {
+        const on = sel.indexOf(k) !== -1;
+        return '<span data-kw="' + escapeHtml(k) + '" onclick="window._tiKwToggle(\'' + uid + '\', this.getAttribute(\'data-kw\'))" style="' +
+            (window._uiPillStyle ? window._uiPillStyle(on) : '') + ' font-size:10.5px;">' + (on ? '✓ ' : '') + escapeHtml(k) + '</span>';
+    };
+    return '<span style="font-size:10.5px; color:#888; white-space:nowrap;" title="' + escapeHtml(_en
+            ? 'Pick words to register as mail keywords of the project this card is placed into (when you place it). Next mails with these words go there automatically.'
+            : '이 카드를 배치할 때, 배치되는 프로젝트의 메일키워드로 같이 등록할 단어를 고르세요. 다음부터 이 단어가 든 메일은 그 프로젝트로 자동 배치됩니다.') + '">🏷 ' +
+            (_en ? 'Register as keyword on placing:' : '배치할 때 키워드로 등록:') + '</span>' +
+        all.map(chip).join('') +
+        '<input type="text" placeholder="' + (_en ? '+ type' : '+ 직접') + '" onkeydown="if(event.key===\'Enter\'){event.preventDefault(); window._tiKwAdd(\'' + uid + '\', this);}"' +
+        ' style="width:70px; ' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' border-radius:11px; font-size:10.5px;">' +
+        (sel.length ? '<span style="font-size:10.5px; color:var(--ui-accent, #00707d); font-weight:bold; white-space:nowrap;">' + (_en ? sel.length + ' picked' : sel.length + '개 고름') + '</span>' : '');
+};
+window._tiKwRepaint = function(uid) {
+    const el = document.getElementById('inbox-kw-' + uid);
+    if (!el) return;
+    el.innerHTML = window._tiKwHtml({ uid: uid });
+};
+window._tiKwToggle = function(uid, kw) {
+    const sel = window._tiKwSel[uid] || (window._tiKwSel[uid] = []);
+    const i = sel.indexOf(kw);
+    if (i === -1) sel.push(kw); else sel.splice(i, 1);
+    if (!sel.length) delete window._tiKwSel[uid];
+    window._tiKwRepaint(uid);
+};
+window._tiKwAdd = function(uid, inp) {
+    String(inp.value || '').split(/[,，]/).map(function(x) { return x.trim(); }).filter(Boolean).forEach(function(k) {
+        const sel = window._tiKwSel[uid] || (window._tiKwSel[uid] = []);
+        if (!sel.some(function(s) { return s.toLowerCase() === k.toLowerCase(); })) sel.push(k);
+    });
+    inp.value = '';
+    window._tiKwRepaint(uid);
+    const again = document.querySelector('#inbox-kw-' + uid + ' input');
+    if (again) again.focus();
+};
+
 window._tiBuildSummaryHtml = function(items) {
     if (!items || !items.length) return '';
     const _en = window._currentLang === 'en';
@@ -1369,6 +1443,7 @@ window.renderTaskInbox = function(opts) {
                 <span style="flex-shrink:0;">🤖</span>
                 <span>${(_ibEn ? 'AI reasoning' : 'AI 판단 근거')}${it.matchedProject.confidence ? ` (${_ibEn ? 'match confidence: ' : '매칭 신뢰도: '}${escapeHtml(it.matchedProject.confidence)})` : ''}: ${escapeHtml(it.matchedProject.matchBasis)}</span>
             </div>` : ''}
+            ${it.status === '대기' ? (function(){ window._tiKwSug[it.uid] = window._tiKwSuggest(it); return `<div id="inbox-kw-${it.uid}" style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:5px;">${window._tiKwHtml(it)}</div>`; })() : ''}
             <div id="inbox-detail-${it.uid}" style="display:${window._ibCollapsedUids.has(it.uid) ? 'none' : 'block'}; margin-top:6px; padding:8px 10px; background:#f8f9fb; border:1px solid #e6e9ef; border-radius:6px; font-size:11.5px; color:#444; line-height:1.6;">
                 <div><b>${_ibEn ? 'Task' : '업무명'}</b> : ${escapeHtml(t['업무명'] || '')}</div>
                 <div><b>${_ibEn ? 'Detail' : '상세내용'}</b> : <span style="white-space:pre-wrap;">${escapeHtml((t['상세내용'] || '').toString())}</span></div>

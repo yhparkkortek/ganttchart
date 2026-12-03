@@ -1224,7 +1224,7 @@ window._msHeadlessWriteBatch = async function (driveFileId, jobs, attempt) {
     saveData.changeLogs = saveData.changeLogs || [];
 
     const results = [];
-    let inserted = 0, wantRegen = false;
+    let inserted = 0, wantRegen = false, metaChanged = false;
     // ⚡ [2026-12-02 앱 실측 19:27] 받기 → 건마다 넣기 → 문자열 만들기가 **한 덩어리**로 돌아 메일 자동 배치 중 2.3초 프레임·6.7초 멈춤이
     //    났다(넣기 한 건 = 그 프로젝트 1,100행 일정 다시 계산). 건 사이에 화면에 차례를 넘긴다 — rows·saveData 는 이 함수 것이라
     //    그 사이 아무도 안 건드리고, 같은 파일은 줄(busy)이 동시에 안 쓴다. 타이머가 아니라 메시지로 넘긴다
@@ -1234,6 +1234,11 @@ window._msHeadlessWriteBatch = async function (driveFileId, jobs, attempt) {
         await _yield();
         try {
             const task = j.task, mailRaw = j.mailRaw;
+            // 🏷 [2026-12-03] 사람이 배치하면서 고른 키워드 — 이 프로젝트의 메일키워드 칸에 같은 쓰기로 싣는다(행이 이미 있어도)
+            if (j.opts && j.opts.addKeywords && j.opts.addKeywords.length) {
+                saveData.projectMeta = saveData.projectMeta || {};
+                if (window._msMergeMailKeywords(saveData.projectMeta, j.opts.addKeywords)) metaChanged = true;
+            }
             // 넣기 전마다 다시 계산 — 이 묶음에서 방금 넣은 행까지 보고 자리를 정한다(예전엔 파일을 다시 받아서 보던 것)
             window.computeCalcDatesForRows(rows.slice(1), saveData.colIdx);
             const l0s = window.buildL0SectionInfo(rows, saveData.colIdx);
@@ -1269,7 +1274,7 @@ window._msHeadlessWriteBatch = async function (driveFileId, jobs, attempt) {
             results.push({ ok: false, reason: (e && e.message) || String(e) });
         }
     }
-    if (!inserted) return results; // 넣은 게 없으면 올리지 않는다(이미 배치됨·실패만)
+    if (!inserted && !metaChanged) return results; // 넣은 게 없으면 올리지 않는다(이미 배치됨·실패만 — 키워드만 바뀌었으면 올린다)
 
     // ✅ [A: 토픽 자동갱신 - 헤드리스] — 묶음당 한 번. 기본은 끔(MAIL_ROUTING_POLICY.headlessTopicRegen, 2026-11-23:
     //    배치 한 건이 AI 재생성에 몇 분씩 묶였다). 일괄 처리(opts.noTopicRegen)만 모인 묶음은 건너뛴다.
@@ -1384,6 +1389,42 @@ window._msAutoRegisterToProject = async function(uid, task, driveFileId, fileNam
         return await window._msHeadlessEnqueue(driveFileId, { uid: uid, task: task, mailRaw: mailRaw, setAlarm: setAlarm, opts: opts, fileName: fileName });
     } catch (e) { return { ok: false, reason: e.message }; }
 };
+
+// 🏷 [2026-12-03 사용자 요청 "사람이 특정 프로젝트로 수동 배치할 때 키워드를 같이 보내 등록"] 보관함 카드에서 사람이 고른
+//    단어(js/14c _tiKwSel)를 그 카드가 배치되는 프로젝트의 메일키워드로 등록한다 — 사람이 고른 배치가 곧 승인이다(학습은 사람 승인 후).
+//    ① 다른 프로젝트: 행을 넣는 같은 쓰기에 projectMeta.메일키워드를 싣는다(_msHeadlessWriteBatch, opts.addKeywords)
+//    ② 열린 프로젝트·색인: _msAppendProjectKeyword(색인 항목 + 열린 시트의 메일키워드) — 색인만 쓰면 그 프로젝트를
+//       다음에 저장할 때 메일키워드 칸으로 색인이 다시 만들어져 사라지므로 ①이 필요하다.
+//    배치가 실패하면 고른 단어는 카드에 남는다(다시 배치할 때 같이 간다).
+window._msMergeMailKeywords = function(pm, kws) {
+    if (!pm || !kws || !kws.length) return false;
+    const cur = window._parseMailKeywords ? window._parseMailKeywords(pm.메일키워드) : String(pm.메일키워드 || '').split(',').map(function(x) { return x.trim(); }).filter(Boolean);
+    let changed = false;
+    kws.forEach(function(k) {
+        k = String(k || '').trim();
+        if (k && !cur.some(function(c) { return String(c).toLowerCase() === k.toLowerCase(); })) { cur.push(k); changed = true; }
+    });
+    if (changed) pm.메일키워드 = cur.join(', ');
+    return changed;
+};
+(function () {
+    const core = window._msAutoRegisterToProject;
+    window._msAutoRegisterToProject = async function(uid, task, driveFileId, fileName, mailRaw, attempt, setAlarm, opts) {
+        const kws = (uid && window._tiKwPeek) ? window._tiKwPeek(uid) : [];
+        if (kws.length) opts = Object.assign({}, opts || {}, { addKeywords: kws });
+        const r = await core.call(this, uid, task, driveFileId, fileName, mailRaw, attempt, setAlarm, opts);
+        if (kws.length && r && r.ok) {
+            if (window._tiKwClear) window._tiKwClear(uid);
+            let n = 0;
+            for (const k of kws) { try { if (await window._msAppendProjectKeyword(driveFileId, k)) n++; } catch (e) { /* 아래에서 알린다 */ } }
+            if (window.showToast) window.showToast(n === kws.length
+                ? window._t('🏷 키워드 등록: ' + kws.join(', ') + ' → ' + (fileName || ''), '🏷 Keywords added: ' + kws.join(', ') + ' → ' + (fileName || ''))
+                : window._t('⚠️ 키워드 ' + kws.length + '개 중 ' + n + '개만 색인에 등록됐습니다(프로젝트 파일엔 들어감) — 다음 저장 때 반영됩니다',
+                            '⚠️ Only ' + n + ' of ' + kws.length + ' keywords reached the index (saved in the project file) — applied on next save'), n === kws.length ? 'success' : 'warning', 5000);
+        }
+        return r;
+    };
+})();
 
 // 💡 [복수 프로젝트 매칭] 같은 메일 업무를 여러 프로젝트에 각각 등록할 때 공용으로 쓰는 헬퍼.
 //    "한 uid가 여러 프로젝트를 가리키는" 구조 변경 대신, 프로젝트마다 독립된 TaskInbox 항목(uid)을 만들어

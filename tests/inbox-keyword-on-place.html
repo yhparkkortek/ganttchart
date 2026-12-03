@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>보관함 수동 배치 + 키워드 같이 등록 하네스 (js/14c · js/15b)</title></head>
+<body>
+<!-- 🏷 [2026-12-03 사용자 요청 "수동 배치할 때 전송되는 프로젝트에 키워드를 같이 보내 등록"]
+     진짜 코드: js/04a·04d·04i·04k·14b·14c·15b — 보관함 카드 그리기·칩 누르기·[➡️ 분석 Proj 전송] 버튼·묶음 쓰기(_msHeadlessWriteBatch).
+     가짜는 경계만: gapi.client(getToken·drive.files.get) · 업로드 fetch(PATCH) · 색인 쓰기(_msAppendProjectKeyword, js/15c — 안 불러옴).
+     프로젝트 파일은 합성(메모리) — NAS 를 읽지도 쓰지도 않는다. 이 페이지(file://)의 localStorage 를 쓰고 끝나면 되돌린다.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=30000 --dump-dom file:///.../tests/inbox-keyword-on-place.html -->
+<div style="display:flex; flex-direction:column;">
+  <div id="inbox-summary"></div>
+  <div style="flex:1; overflow-y:auto;"><div id="inbox-list"></div></div>
+</div>
+<div id="dist-step2"></div>
+<pre id="out">돌리는 중…</pre>
+<script>
+var SAVED = localStorage.getItem('gantt_task_inbox'), SAVED_MODE = localStorage.getItem('gantt_storage_backend');
+localStorage.setItem('gantt_storage_backend', 'drive');
+window._t = function (ko) { return ko; };
+window.showToast = function (m) { (window.__toasts = window.__toasts || []).push(m); };
+window.alert = function (m) { (window.__alerts = window.__alerts || []).push(m); };
+// ── 가짜 저장소(경계) ──
+var STORE = {}, UPLOADS = 0;
+window.gapi = { client: {
+    getToken: function () { return { access_token: 'fake' }; },
+    drive: { files: { get: async function (q) {
+        var f = STORE[q.fileId];
+        if (q.alt === 'media') return { result: JSON.parse(f.text) };
+        return { result: { modifiedTime: f.mtime } };
+    } } }
+} };
+var _realFetch = window.fetch.bind(window);
+window.fetch = async function (url, init) {
+    var u = String(url), m = /upload\/drive\/v3\/files\/([^?]+)\?/.exec(u);
+    if (m && init && init.method === 'PATCH') {
+        var fid = decodeURIComponent(m[1]);
+        var parts = String(init.body).split('\r\n--ms_auto_register_boundary');
+        STORE[fid].text = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n'); STORE[fid].mtime += 'x'; UPLOADS++;
+        return new Response(JSON.stringify({ id: fid }), { status: 200 });
+    }
+    if (/^https?:/.test(u)) return new Response('{}', { status: 404 });
+    return _realFetch(url, init);
+};
+['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
+ '../js/14b-ai-mail-analysis-2.js', '../js/14c-task-inbox.js', '../js/15b-mail-server-tab-1.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    try {
+        // 열린 프로젝트(다른 것) — 대상 프로젝트는 열려 있지 않다(헤드리스 쓰기 경로)
+        window.currentDriveFileId = 'OPEN';
+        window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, end: 4, status: 5, content: 6, devStage: -1 };
+        window.globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용']];
+        var hdr = ['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용'];
+        var proj = { colIdx: window.colIdx, projectMeta: { 메일키워드: 'OLD1, OLD2', 모델명: 'STELLAR32' }, tabData: {},
+            globalData: [{ data: hdr }, { data: [1, 0, 'Proto', '2026-11-01', '2026-12-31', '진행', ''], _level: 0 }] };
+        STORE.P1 = { text: JSON.stringify(proj), mtime: 'm1' };
+        var appended = [];
+        window._msAppendProjectKeyword = async function (fid, k) { appended.push(fid + ':' + k); return true; };
+        var C = { drive_file_id: 'P1', file_name: 'P1.json', model: 'STELLAR32', customer: 'LNW>STELLAR32', keywords: ['STELLAR32', 'LNW'] };
+        var card = function (uid, subj, src) { return { uid: uid, status: '대기', addedAt: new Date().toISOString(),
+            task: { '업무명': subj, '시작일': '2026-12-01', '완료일': '2026-12-02', '상세내용': '[출처]' + src + '\n[핵심내용] 시험', '담당구분': 'FW', 'wbs레벨': 4 },
+            mailRaw: { subject: subj, sender: 'a@example.com', date: '2026-12-01T09:00:00Z', key: 'k_' + uid, body2000: 'x' },
+            matchedProject: { status: 'matched', candidates: [C] } }; };
+        localStorage.setItem('gantt_task_inbox', JSON.stringify([
+            card('c1', 'Re: LWN>Stellar 32" ADONIS Proto.B FW (ADLN320BS02_261202)', 'mail-c1'),
+            card('c2', '다른 메일 Spire 일정', 'mail-c2'),
+            card('c3', 'Re: LWN>Stellar 32" ADONIS Proto.B FW (ADLN320BS02_261202)', 'mail-c1')   // c1 과 같은 메일(이미 배치됨 경로)
+        ]));
+        window.TaskInbox.syncNow = async function () { return 'ok'; };
+        window.renderTaskInbox({ force: true });
+        var meta = function () { return JSON.parse(STORE.P1.text).projectMeta.메일키워드; };
+        var rows = function () { return JSON.parse(STORE.P1.text).globalData.length; };
+        var chips = function (uid) { return [].map.call(document.querySelectorAll('#inbox-kw-' + uid + ' [data-kw]'), function (e) { return e.getAttribute('data-kw'); }); };
+
+        // ① 칩 제안 — 제목 낱말, 흔한 말·이미 있는 키워드(STELLAR32·LNW)·짧은 숫자는 빠진다
+        var s1 = chips('c1');
+        ok(s1.indexOf('ADONIS') !== -1 && s1.indexOf('ADLN320BS02_261202') !== -1, '제안에 ADONIS·보드 코드: ' + s1.join(','));
+        ok(s1.indexOf('STELLAR32') === -1 && s1.indexOf('32') === -1 && !s1.some(function (k) { return /^re$/i.test(k); }), '이미 있는 키워드·짧은 숫자·RE 는 빠짐');
+        // ② 칩 누르기 + 직접 적기
+        document.querySelector('#inbox-kw-c1 [data-kw="ADONIS"]').click();
+        var inp = document.querySelector('#inbox-kw-c1 input');
+        inp.value = 'S32X'; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        ok(window._tiKwPeek('c1').join(',') === 'ADONIS,S32X', '고른 단어: ' + window._tiKwPeek('c1').join(','));
+        ok(/2개 고름/.test(document.getElementById('inbox-kw-c1').textContent), '카드에 고른 개수 표시');
+        // ③ 진짜 [➡️ 분석 Proj 전송] 버튼
+        var btn = [].filter.call(document.querySelectorAll('button'), function (b) { return /분석 Proj 전송/.test(b.textContent) && /inboxPlaceToCandidate\('c1'\)/.test(b.getAttribute('onclick') || ''); })[0];
+        ok(!!btn, '카드의 분석 Proj 전송 버튼');
+        var r0 = rows();
+        btn.click(); await sleep(1500);
+        ok(rows() === r0 + 1, '행이 들어감: ' + r0 + '→' + rows());
+        ok(meta() === 'OLD1, OLD2, ADONIS, S32X', '프로젝트 파일 메일키워드에 같은 쓰기로 등록: ' + meta());
+        ok(appended.join(' ') === 'P1:ADONIS P1:S32X', '색인에도 등록 요청: ' + appended.join(' '));
+        ok(window._tiKwPeek('c1').length === 0, '배치 뒤 고른 단어 비움');
+        var st = {}; window.TaskInbox.load().forEach(function (x) { st[x.uid] = x.status; });
+        ok(st.c1 === '배치됨', '카드 상태 배치됨: ' + st.c1);
+        // ④ 아무것도 안 고르고 배치 → 키워드 그대로
+        appended = []; var up0 = UPLOADS;
+        window.inboxPlaceToCandidate('c2'); await sleep(1500);
+        ok(meta() === 'OLD1, OLD2, ADONIS, S32X' && !appended.length && UPLOADS === up0 + 1, '안 고르면 키워드 안 바뀜(행만 씀)');
+        // ⑤ 같은 메일이 이미 들어가 있어도 고른 키워드는 등록(행은 그대로)
+        window._tiKwToggle('c3', 'NEWKW');
+        var r1 = rows();
+        window.inboxPlaceToCandidate('c3'); await sleep(1500);
+        ok(rows() === r1, '같은 메일 → 행 안 늘어남');
+        ok(/NEWKW$/.test(meta()), '그래도 키워드는 등록: ' + meta());
+        // ⑥ 같은 단어를 다시 골라도 겹치지 않음(대소문자 무시)
+        ok(window._msMergeMailKeywords({ 메일키워드: 'A, adonis' }, ['ADONIS', 'B']) === true, '겹침 검사');
+        var pm = { 메일키워드: 'A, adonis' }; window._msMergeMailKeywords(pm, ['ADONIS', 'B']);
+        ok(pm.메일키워드 === 'A, adonis, B', '대소문자 무시로 한 번만: ' + pm.메일키워드);
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);
+    if (SAVED_MODE == null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', SAVED_MODE);
+    var pass = R.filter(function (x) { return x[0] === '✅'; }).length;
+    document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n') + (window.__alerts ? '\nalerts: ' + window.__alerts.join(' | ') : '');
+})();
+</script>
+</body></html>
