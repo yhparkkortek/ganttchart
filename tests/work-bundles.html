@@ -69,7 +69,8 @@ f.onload = async function () {
     var lr = D.getElementById('wb-list').getBoundingClientRect(), dr = D.getElementById('wb-detail').getBoundingClientRect();
     chk(lr.bottom <= dr.top + 1 && dr.width >= box.getBoundingClientRect().width - 40, '묶음 목록·버튼은 위쪽 줄, 아래 내용이 창 폭을 다 쓴다 — 목록 ' + Math.round(lr.height) + 'px · 내용 폭 ' + Math.round(dr.width) + 'px');
     var btnTops = [].slice.call(D.querySelectorAll('#wb-list button, #wb-list input, #wb-list select')).map(function (b) { return Math.round(b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2); });
-    chk(btnTops.length >= 7 && btnTops.every(function (t) { return Math.abs(t - btnTops[0]) < 4; }), '위쪽 줄 하나 — ▾ 묶음 · ＋ · 이름 · 마일스톤 · 기한 · 상태 · 🗑 · 🗺 (' + btnTops.length + '개)');
+    chk(btnTops.length >= 7 && btnTops.every(function (t) { return Math.abs(t - btnTops[0]) < 4; }), '위쪽 줄 하나 — ▾ 묶음 · ＋ · 이름 · 기한 · 상태 · 🗑 · 🗺 (' + btnTops.length + '개)');
+    chk([].map.call(D.querySelectorAll('#wb-list select'), function (x) { return x.getAttribute('onchange') || ''; }).join(' ').indexOf('stage') < 0 && D.querySelectorAll('#wb-list select').length === 1, '위쪽 줄에 개발 단계 선택 칸이 없다(선택 상자는 상태 하나)');
     chk(!!D.getElementById('wb-list-btn') && !D.querySelector('#wb-list [data-wb-card-sel]') && !!D.getElementById('wb-title-in'), '묶음 카드를 늘어놓지 않는다 — ▾ 목록 하나 + 이름 칸 하나(이름이 두 번 안 보인다)');
     chk(!/업무 \d+건에서/.test(D.getElementById('wb-detail').textContent), '평소엔 "업무 N건에서" 를 안 적는다');
     chk(![].slice.call(D.querySelectorAll('#wb-detail button')).some(function (b) { return /^(ES|Proto|PP|MP)$/.test(b.textContent.trim()); }), '조건 줄에 ES·Proto·PP·MP 단추가 없다(마일스톤과 헷갈림)');
@@ -101,7 +102,7 @@ f.onload = async function () {
     box.style.width = '600px'; await sleep(500);
     chk(wbody().scrollWidth <= wbody().clientWidth + 1, '600px 창에서도 옆 스크롤 없음 — ' + wbody().scrollWidth + ' / ' + wbody().clientWidth);
     var tops6 = [].slice.call(D.querySelectorAll('#wb-list button, #wb-list input, #wb-list select')).map(function (b) { return Math.round(b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2); });
-    chk(tops6.length >= 7 && tops6.every(function (t) { return Math.abs(t - tops6[0]) < 4; }), '600px 창에서도 위쪽 줄(▾ 묶음·＋·이름·마일스톤·기한·상태·🗑·🗺)이 한 줄 — ' + tops6.join(','));
+    chk(tops6.length >= 7 && tops6.every(function (t) { return Math.abs(t - tops6[0]) < 4; }), '600px 창에서도 위쪽 줄(▾ 묶음·＋·이름·기한·상태·🗑·🗺)이 한 줄 — ' + tops6.join(','));
     chk(rows().join(',') === '금형 PO 공유,샘플 금형 품질', '600px 에서도 같은 업무 — ' + rows().join(','));
     var r0 = wbody().querySelector('[data-wb-id]');
     chk(!!r0 && /조건/.test(r0.textContent) && r0.querySelectorAll('button[data-wb-act]').length === 2, '업무 줄에 근거·🔗·✕');
@@ -150,13 +151,13 @@ f.onload = async function () {
     listEls[listEls.length - 1].click(); await sleep(300);   // 처음 만든 묶음(목록 맨 아래)
     actBtn('샘플 금형 품질', 'drop').click(); await sleep(300);
     chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용', '✕ 로 뺀 업무는 조건에 맞아도 빠진다 — ' + rows().join(','));
-    W._wbField('title', '글래스 브라켓 금형 수정'); W._wbField('stage', 'Proto');
+    W._wbField('title', '글래스 브라켓 금형 수정');
     await W._wbFlush(); await sleep(200);
     var rel = 'App_Config/WorkBundles/me1.json';
     var doc = store[rel] ? JSON.parse(store[rel]) : null;
     var b0 = doc && doc.bundles.filter(function (b) { return b.title === '글래스 브라켓 금형 수정'; })[0];
-    chk(!!b0 && b0.rule.codes === '132993' && b0.include.length === 1 && b0.include[0].u === 'u2' && b0.include[0].why === 'thread' && b0.exclude.length === 1 && b0.exclude[0].u === 'u4' && b0.stage === 'Proto',
-        '내 파일 하나(App_Config/WorkBundles/me1.json)에 조건·넣은 것·뺀 것·마일스톤이 저장된다');
+    chk(!!b0 && b0.rule.codes === '132993' && b0.include.length === 1 && b0.include[0].u === 'u2' && b0.include[0].why === 'thread' && b0.exclude.length === 1 && b0.exclude[0].u === 'u4' && !('stage' in b0),
+        '내 파일 하나(App_Config/WorkBundles/me1.json)에 조건·넣은 것·뺀 것이 저장된다(단계는 저장하지 않는다)');
     chk(puts.filter(function (r) { return !/^App_Config\//.test(r); }).length === 0 && puts.filter(function (r) { return /WorkBundles/.test(r); }).every(function (r) { return r === rel; }), '업무 묶음이 쓰는 곳은 내 묶음 파일 하나뿐(프로젝트 파일에 안 쓴다) — ' + puts.join(','));
     // ⑧ 다시 열면 파일에서 읽어 같은 묶음
     W.wbClose(); W._wbReset(); await sleep(100);

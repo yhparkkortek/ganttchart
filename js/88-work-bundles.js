@@ -348,12 +348,14 @@
     function distinct(f) { var o = {}; (_tasks || []).forEach(function (t) { var v = f(t); if (v) o[v] = (o[v] || 0) + 1; }); return Object.keys(o).sort(); }
 
     // 📐 [2026-12-01 6차 사용자 요청 "전반적으로 심플하게 · 카드 카드가 많아지면? · 표시 중복 삭제"]
-    //    위쪽 줄 하나 = [▾ 카드 N] [＋] [이름 칸] [마일스톤] [기한] [상태] [🗑] [🗺 마일스톤]
+    //    위쪽 줄 하나 = [▾ 카드 N] [＋] [이름 칸] [기한] [상태] [🗑] [🗺 보드]
     //    · 카드 카드를 늘어놓지 않는다 — 많아지면 줄이 넘쳤다. 고르기는 ▾ 목록 하나(찾기·팀원 카드 포함, js 쪽 `_wbListOpen`).
     //    · 이름은 이름 칸 하나 — 카드 제목과 이름 칸에 같은 글이 두 번 보였다. 마일스톤·상태·건수도 카드와 칸에 두 번 있었다.
+    // 카드의 단계(ES·Proto·PP·MP) = 담긴 업무의 단계 중 가장 많은 것. 사람이 고르지 않는다(2026-12-03 사용자 결정 — 옛 파일의 b.stage 는 안 읽는다)
+    function stageOfMembers(mem) { return topStage((mem || []).map(function (m) { return { stage: m.t.stageCode }; })); }
     function bundleMeta(b) {
         var mem = _tasks ? membersOf(b) : null, seen = b.seen || [];
-        return { n: mem ? mem.length : null, nNew: mem && seen.length ? mem.filter(function (m) { return seen.indexOf(m.t.id) < 0; }).length : 0 };
+        return { n: mem ? mem.length : null, stage: mem ? stageOfMembers(mem) : '', nNew: mem && seen.length ? mem.filter(function (m) { return seen.indexOf(m.t.id) < 0; }).length : 0 };
     }
     function whoName() { return _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : ''; }
     // 🗂 [2026-12-02 사용자 요청 "모달 상단에 이슈 카드를 (이전처럼) 카드 형태로도 볼 수 있는 옵션 버튼 — 드롭다운형 / 개별 카드형, 직관적"]
@@ -387,7 +389,7 @@
                 '<div style="display:flex; gap:4px; align-items:center;"><b style="flex:1; min-width:0; font-size:12px; color:var(--ui-accent, #2c5f8a); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
                     '<span style="font-size:10px; font-weight:bold; color:' + c[1] + '; background:' + c[0] + '; border-radius:7px; padding:0 5px; white-space:nowrap;">' + esc(stName(st)) + (days >= 1 ? ' ' + esc(T(days + '일', days + 'd')) : '') + '</span></div>' +
                 '<div style="font-size:11px; color:' + (b.ask ? '#555' : '#bbb') + '; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.ask || T('쟁점·요청 없음', 'no issue noted')) + '</div>' +
-                '<div style="font-size:10.5px; color:#888;">' + esc([b.stage, m.n != null ? T('업무 ' + m.n + '건', m.n + ' tasks') : '', m.nNew ? T('새 ' + m.nNew, '+' + m.nNew + ' new') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ')) + '</div></div>';
+                '<div style="font-size:10.5px; color:#888;">' + esc([m.stage, m.n != null ? T('업무 ' + m.n + '건', m.n + ' tasks') : '', m.nNew ? T('새 ' + m.nNew, '+' + m.nNew + ' new') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ')) + '</div></div>';
         }).join('');
         if (!_who) h += '<div onclick="window._wbNew()" title="' + esc(T('새 카드', 'New card')) + '" style="' + tile + ' flex-basis:96px; align-items:center; justify-content:center; border-style:dashed; border-color:var(--ui-accent, #00707d); color:var(--ui-accent, #00707d); font-weight:bold;">＋ ' + esc(T('새 카드', 'New')) + '</div>';
         else if (!bs.length) h = '<div style="color:#999; font-size:12px; padding:8px;">' + esc(T('이 사람은 아직 카드가 없습니다', 'No cards yet')) + '</div>';
@@ -398,13 +400,12 @@
         var head;
         if (b && !_who) {
             head = '<input id="wb-title-in" value="' + esc(b.title || '') + '" placeholder="' + esc(T('카드 이름 — 예: 글래스 브라켓 금형 수정', 'Card name')) + '" onchange="window._wbField(\'title\', this.value)" style="' + inpSt() + ' flex:1 1 80px; min-width:70px; font-weight:bold; font-size:13px;">' +
-                '<select onchange="window._wbField(\'stage\', this.value)" title="' + esc(T('이 카드의 마일스톤 — 🗺 보드의 마일스톤별 보기에서 이 칸에 놓인다', 'Milestone of this card')) + '" style="' + selSt(b.stage) + '"><option value="">' + esc(T('마일스톤', 'Milestone')) + '</option>' + P.stages.map(function (s) { return '<option' + (b.stage === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
                 '<input type="date" value="' + esc(b.due || '') + '" onchange="window._wbField(\'due\', this.value)" title="' + esc(T('기한', 'Due')) + '" style="' + inpSt() + ' width:112px; padding:0 4px;">' +
                 '<select onchange="window._wbField(\'status\', this.value)" title="' + esc(T('상태 — 막힘·결정·요청은 팀장 보기(보드)의 맨 앞에 올라간다', 'Status')) + '" style="' + selSt(false) + ' font-weight:bold; color:' + (ST_COL[stOf(b)] || ST_COL['진행'])[1] + ';">' + ['진행', '막힘', '대기', '완료'].map(function (v) { return '<option value="' + v + '"' + (stOf(b) === v ? ' selected' : '') + '>' + esc(stName(v)) + '</option>'; }).join('') + '</select>' +
                 '<button onclick="window._wbDelete()" title="' + esc(T('이 카드 지우기(업무는 그대로)', 'Delete card')) + '" style="' + btnSt('danger') + '">🗑️</button>';
         } else if (b) {
             head = '<b style="flex:1 1 160px; min-width:0; font-size:13px; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
-                '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc([b.stage, b.due ? '~' + b.due.slice(5) : '', stName(stOf(b))].filter(Boolean).join(' · ')) + '</span>';
+                '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc([bundleMeta(b).stage, b.due ? '~' + b.due.slice(5) : '', stName(stOf(b))].filter(Boolean).join(' · ')) + '</span>';
         } else head = '<span style="flex:1 1 auto;"></span>';
         return '<button id="wb-list-btn" onclick="window._wbListOpen()" title="' + esc(T('카드 고르기 — 찾기 · 팀원 카드 보기', 'Pick a card — search · team members')) + '" style="' + pill(false, ' white-space:nowrap;') + '">▾ ' +
                 esc(_who ? '👀 ' + whoName() : T('카드', 'Cards')) + ' ' + bs.length + '</button>' +
@@ -425,7 +426,7 @@
         var item = 'display:flex; gap:6px; align-items:center; padding:6px 10px; border-radius:6px; cursor:pointer;';
         var rows = bs.map(function (b) {
             var m = bundleMeta(b), on = !_board && b.id === _sel;
-            var meta = [b.stage, stName(stOf(b)), m.n != null ? T(m.n + '건', m.n + ' tasks') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ');
+            var meta = [m.stage, stName(stOf(b)), m.n != null ? T(m.n + '건', m.n + ' tasks') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ');
             return '<div data-wb-sel="' + esc(b.id) + '" data-wb-title="' + esc(String(b.title || '').toLowerCase()) + '" style="' + item + (on ? ' background:var(--modal-hdr-bg, #e0f5f7);' : '') + '" onmouseover="if(!this.dataset.on)this.style.background=\'var(--ui-head-tint, #f3f0ff)\'" onmouseout="if(!this.dataset.on)this.style.background=\'\'"' + (on ? ' data-on="1"' : '') + '>' +
                 '<div style="flex:1; min-width:0;"><div style="font-weight:bold; color:var(--ui-accent, #2c5f8a); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</div>' +
                 '<div style="font-size:11px; color:#888;">' + esc(meta) + (m.nNew ? ' · <span style="color:#e03131; font-weight:bold;">' + esc(T('새 ' + m.nNew, m.nNew + ' new')) + '</span>' : '') + '</div></div></div>';
@@ -475,7 +476,7 @@
         var opt = function (list, curV, all) { return '<option value="">' + esc(all) + '</option>' + list.map(function (v) { return '<option value="' + esc(v) + '"' + (v === curV ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join(''); };
         // 📐 [2026-12-01 6차 사용자 요청 "불필요한 필터 통합 · ES PROTO PP MP 는 왜 조건에?"]
         //    · 찾을 말 + 자재 코드 → 칸 하나(6자리 숫자는 코드로, 나머지는 찾을 말로 — 저장 모양 q/codes 는 그대로라 판정도 그대로)
-        //    · 단계(ES·Proto·PP·MP) 단추는 뺐다 — 위 '마일스톤'(이 카드가 어느 칸에 놓이나)과 이름이 같아 헷갈렸고, 업무 단계로 거르기는
+        //    · 단계(ES·Proto·PP·MP) 단추는 뺐다 — 카드의 마일스톤과 이름이 같아 헷갈렸고, 업무 단계로 거르기는
         //      찾을 말·기간으로 충분하다. 예전에 걸어 둔 단계 조건은 지울 수 있게 칩으로만 남긴다.
         var text = [r.q, String(r.codes || '').split(/[\s,]+/).filter(Boolean).join(' ')].filter(Boolean).join(' ');
         var legacyStage = (r.stages || []).length
@@ -951,7 +952,7 @@
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
-        var b = { id: newId(), title: '', ask: '', stage: '', due: '', status: '진행', statusAt: new Date().toISOString(), rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
+        var b = { id: newId(), title: '', ask: '', due: '', status: '진행', statusAt: new Date().toISOString(), rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
         _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _board = false;
         saveSoon(); paint();
         var inp = document.getElementById('wb-title-in'); if (inp) inp.focus();
@@ -1205,7 +1206,7 @@
                 return '<div data-wb-i="' + i + '" style="' + item + '" onmouseover="this.style.background=\'var(--ui-head-tint, #f3f0ff)\'" onmouseout="this.style.background=\'\'">' +
                     '<span style="width:14px; color:var(--ui-accent, #5f3dc4); font-weight:bold;">' + (on ? '✓' : '') + '</span>' +
                     '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</span>' +
-                    (b.stage ? '<span style="color:#888; font-size:11px;">' + esc(b.stage) + '</span>' : '') +
+                    (function (st) { return st ? '<span style="color:#888; font-size:11px;">' + esc(st) + '</span>' : ''; })(bundleMeta(b).stage) +
                     (on ? '<span data-wb-open="' + esc(b.id) + '" title="' + esc(T('이 카드 열기', 'Open this card')) + '" style="color:var(--ui-accent, #00707d); font-size:11px; padding:0 2px;">' + esc(T('열기', 'Open')) + '</span>' : '') + '</div>';
             }).join('') +
             '<div data-wb-i="new" style="' + item + ' color:var(--ui-accent, #00707d); border-top:1px solid #eee; margin-top:4px;" onmouseover="this.style.background=\'var(--ui-head-tint, #f3f0ff)\'" onmouseout="this.style.background=\'\'">＋ ' + esc(T('이 업무로 새 카드', 'New card from this task')) + '</div>';
@@ -1309,9 +1310,7 @@
         if (!_bulk || !_doc) return;
         var refs = _bulk.refs, now = new Date().toISOString();
         title = String(title || '').trim() || (refs[0].n + (refs.length > 1 ? T(' 외 ' + (refs.length - 1) + '건', ' +' + (refs.length - 1)) : ''));
-        var cnt = {}; refs.forEach(function (t) { if (t.stageCode) cnt[t.stageCode] = (cnt[t.stageCode] || 0) + 1; });
-        var stage = Object.keys(cnt).sort(function (a, c) { return cnt[c] - cnt[a]; })[0] || '';   // 업무들의 단계 중 가장 많은 것
-        var b = { id: newId(), title: title, ask: '', stage: stage, due: '', status: '진행', statusAt: now, rule: {},
+        var b = { id: newId(), title: title, ask: '', due: '', status: '진행', statusAt: now, rule: {},
                   include: refs.map(function (t) { return refOf(t, 'manual'); }), exclude: [], seen: [], jira: [], createdAt: now };
         _doc.bundles.unshift(b);
         _who = ''; _sel = b.id; _linkFor = null; _board = false;
@@ -1354,7 +1353,7 @@
         if (t.issue || gs === '지연') { st = '막힘'; ask = String(t.issue || '').replace(/\s+/g, ' ').trim(); }
         else if (gs === '대기') st = '대기';
         var now = new Date().toISOString();
-        var b = { id: newId(), title: n, ask: ask, stage: t.stageCode || '', due: '', status: st, statusAt: now, rule: {}, include: [refOf(t, 'manual')], exclude: [], seen: [], jira: [], createdAt: now };
+        var b = { id: newId(), title: n, ask: ask, due: '', status: st, statusAt: now, rule: {}, include: [refOf(t, 'manual')], exclude: [], seen: [], jira: [], createdAt: now };
         _doc.bundles.unshift(b);
         _who = ''; _sel = b.id; _linkFor = null; _board = false;
         saveSoon();
@@ -1573,29 +1572,27 @@
 
     // ══ 3단계 — 🗺 마일스톤 보기(카드 보드) · 📊 엑셀 리포트 ════════════════════════════════
     // "A 프로젝트에 가서 이슈를 마일스톤·리포트처럼" — 카드를 마일스톤(ES·Proto·PP·MP) 칸에 카드로 놓는다. 프로젝트로 거르면 그 프로젝트 업무가 든 카드만.
-    // ⚠️ 새로 판정하지 않는다 — 카드의 숫자는 전부 membersOf(같은 카드 판정)에서. 마일스톤이 비었으면 업무 단계의 최빈값(추정 표시).
+    // ⚠️ 새로 판정하지 않는다 — 카드의 숫자는 전부 membersOf(같은 카드 판정)에서. 마일스톤은 업무 단계의 최빈값(stageOfMembers).
     var _board = false, _boardProj = '';
     function todayYmd() { return ymdOf(Date.now()); }
     function daysBetween(a, b) { return Math.round((tsOf(b) - tsOf(a)) / 86400000); }
     /** 카드 하나의 요약 — 보드 카드와 엑셀 첫 시트가 같이 쓴다(두 벌로 두면 숫자가 갈라진다). */
     function bundleSummary(b) {
         var mem = membersOf(b);
-        var projs = [], stCnt = {}, last = 0, lastTodo = '', lastCore = '', blocked = 0;
+        var projs = [], last = 0, lastTodo = '', lastCore = '', blocked = 0;
         mem.forEach(function (m) {
             var t = m.t;
             if (projs.indexOf(t.p) < 0) projs.push(t.p);
-            if (t.stageCode) stCnt[t.stageCode] = (stCnt[t.stageCode] || 0) + 1;
             if ((t.date || 0) >= last) { last = t.date || 0; if (t.core) lastCore = t.core; }
             if (t.todo) lastTodo = t.todo;   // mem 은 날짜순 — 마지막 것이 가장 최근
             if (t.issue) blocked++;
         });
-        var ms = b.stage || '', est = false;
-        if (!ms) { var top = Object.keys(stCnt).sort(function (a, c) { return stCnt[c] - stCnt[a]; })[0]; if (top) { ms = top; est = true; } }
+        var ms = stageOfMembers(mem);
         var st = stOf(b), today = todayYmd();
         var dLeft = b.due ? daysBetween(today, b.due) : null;
         var statusDays = b.statusAt ? Math.max(0, daysBetween(ymdOf(Date.parse(b.statusAt)), today)) : null;   // 이 상태로 며칠째
         var staleDays = last ? Math.max(0, daysBetween(ymdOf(last), today)) : null;                             // 업무가 마지막으로 움직인 지 며칠
-        return { b: b, mem: mem, projs: projs, ms: ms, est: est, last: last, lastTodo: lastTodo, lastCore: lastCore, blocked: blocked,
+        return { b: b, mem: mem, projs: projs, ms: ms, last: last, lastTodo: lastTodo, lastCore: lastCore, blocked: blocked,
                  status: st, dLeft: dLeft, overdue: dLeft != null && dLeft < 0 && st !== '완료', statusDays: statusDays, staleDays: staleDays };
     }
     // 🎯 보드 — 상태별(기본: 막힘 · 결정·요청 · 진행 중 · 해결) 또는 마일스톤별, 내 카드 또는 팀 전체.
@@ -1692,9 +1689,7 @@
                     var d = (a.status === '완료') - (c.status === '완료'); if (d) return d;
                     var x = a.b.due || '9999', y = c.b.due || '9999'; return x < y ? -1 : x > y ? 1 : 0;
                 });
-                var nEst = items.filter(function (x) { return x.est; }).length;
-                return { key: st || '-', title: st || T('마일스톤 없음', 'No milestone'), color: 'var(--ui-accent, #00707d)', items: items, hideEmpty: !st,
-                         note: nEst ? '<span title="' + esc(T('마일스톤을 안 고른 카드는 업무 단계의 대부분으로 놓았다', 'Placed by the tasks\' most common stage')) + '" style="font-weight:normal; color:#e8590c; font-size:10.5px;">' + esc(T('추정 ', 'est. ') + nEst) + '</span>' : '' };
+                return { key: st || '-', title: st || T('단계 없음', 'No stage'), color: 'var(--ui-accent, #00707d)', items: items, hideEmpty: !st, note: '' };
             });
         }
         var colHtml = colDefs.map(function (c) {
@@ -1774,7 +1769,7 @@
                         : ['마일스톤', '카드', '상태', '쟁점·요청', '기한', '업무 수', '프로젝트', '최근 활동', '막힌 일', '마지막 To do', 'JIRA', '담당'];
             var a1 = [h1], z1 = [false], red1 = {};
             sums.forEach(function (s, i) {
-                a1.push([(s.ms || '') + (s.est ? (en ? ' (est.)' : ' (추정)') : ''), s.b.title || '', stName(s.status) + (s.statusDays >= 1 && (s.status === '막힘' || s.status === '대기') ? ' ' + (en ? s.statusDays + 'd' : s.statusDays + '일째') : ''), s.b.ask || '', (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''),
+                a1.push([s.ms || '', s.b.title || '', stName(s.status) + (s.statusDays >= 1 && (s.status === '막힘' || s.status === '대기') ? ' ' + (en ? s.statusDays + 'd' : s.statusDays + '일째') : ''), s.b.ask || '', (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''),
                          s.mem.length, s.projs.join('\n'), s.last ? ymdOf(s.last) : '', s.blocked || '', s.lastTodo, jiraTxt(s.b), s.ownerName || '']);
                 z1.push(i % 2 === 1);
                 if (s.overdue) red1[(i + 1) + ':4'] = 1;

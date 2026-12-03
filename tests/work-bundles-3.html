@@ -78,9 +78,9 @@ f.onload = async function () {
     var cols = [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); });
     chk(cols.join(',') === 'ES,Proto,PP,MP', '칸은 마일스톤 순서(데이터 WORK_BUNDLE_POLICY.stages) — ' + cols.join(','));
     var colOf = function (id) { var c = D.querySelector('#wb-board [data-wb-card="' + id + '"]'); return c ? c.closest('[data-wb-col]').getAttribute('data-wb-col') : ''; };
-    chk(colOf('bA') === 'Proto' && colOf('bC') === 'PP', '고른 마일스톤 칸에 카드');
+    chk(colOf('bA') === 'Proto' && colOf('bC') === 'Proto', '단계는 담긴 업무에서 — 저장돼 있던 값(bC = PP)은 안 읽는다, 업무가 Proto·PP 1건씩이면 앞 단계 — ' + colOf('bC'));
     var esCol = D.querySelector('#wb-board [data-wb-col="ES"]');
-    chk(colOf('bB') === 'ES' && /추정 1/.test(esCol.textContent), '마일스톤을 안 고른 묶음은 업무 단계의 대부분(ES)으로 놓고 "추정" 이라 적는다');
+    chk(colOf('bB') === 'ES' && !/추정/.test(D.getElementById('wb-detail').textContent), '업무가 ES 면 ES 칸 — "추정" 이라 적지 않는다');
     var cA = D.querySelector('[data-wb-card="bA"]');
     chk(/지남/.test(cA.textContent), '기한 지난 진행 묶음은 "N일 지남" — ' + (cA.textContent.match(/⏱?\s*(\d+일 지남)/) || ['', ''])[1]);
     chk(/막힌 일 1건/.test(cA.textContent) && /To do: T1 수정 확인/.test(cA.textContent), '카드에 막힌 일 수 · 가장 최근 To do');
@@ -112,7 +112,7 @@ f.onload = async function () {
     var titles = r.summary.slice(1).map(function (x) { return x[1]; });
     chk(titles.join(',') === '인증,금형 수정,회로 원가', '요약은 마일스톤 순서(ES·Proto·PP) — ' + titles.join(','));
     var rowA = r.summary[2];
-    chk(/\(지남\)/.test(rowA[4]) && rowA[9] === 'T1 수정 확인' && rowA[10] === 'GABJO-12 (진행 중)' && rowA[5] === 2 && r.summary[1][0] === 'ES (추정)', '요약 줄: 기한(지남)·업무 수·마지막 To do·JIRA(상태)·추정 마일스톤');
+    chk(/\(지남\)/.test(rowA[4]) && rowA[9] === 'T1 수정 확인' && rowA[10] === 'GABJO-12 (진행 중)' && rowA[5] === 2 && r.summary[1][0] === 'ES', '요약 줄: 기한(지남)·업무 수·마지막 To do·JIRA(상태)·마일스톤("추정" 꼬리 없음)');
     var ws1 = wb.Sheets['카드 요약'];
     chk(!!ws1.A1.s && !!ws1.A1.s.fill && ws1.E3.s.font.color && ws1.E3.s.font.color.rgb === 'E03131' && ws1['!freeze'], '머리글 띠·기한 지난 칸 붉은 글자·첫 줄 고정');
     var tRows = r.tasks.slice(1);

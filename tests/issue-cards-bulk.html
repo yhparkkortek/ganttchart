@@ -97,7 +97,7 @@ f.onload = async function () {
     D.getElementById('wb-bulk-new').click(); await sleep(1500); await flush();
     var nc = doc().bundles.filter(function (b) { return b.title === '툴링'; })[0];
     chk(!!nc && nc.include.length === 2 && nc.include.every(function (r) { return r.why === 'manual'; }), '새 카드 "툴링" — 업무 2건이 직접 넣은 것으로 저장 — ' + (nc && nc.include.map(function (r) { return r.n; }).join(',')));
-    chk(nc && nc.status === '진행' && nc.stage === 'Proto' && !!nc.statusAt, '상태 진행 중 · 단계는 업무들의 단계(Proto) · statusAt 기록');
+    chk(nc && nc.status === '진행' && !('stage' in nc) && !!nc.statusAt, '상태 진행 중 · statusAt 기록 · 단계는 저장하지 않는다');
     chk(!!D.getElementById('wb-ask-in') && /툴링/.test((D.getElementById('wb-title-in') || {}).value || ''), '만든 카드가 선택된 채 창이 열린다(쟁점·요청 칸 포커스)');
     chk(/막힌 일 1건/.test((D.getElementById('wb-modal') || {}).innerText || ''), '카드 화면에 막힌 일 1건 신호(업무 [문제점])');
     W.wbClose();

@@ -119,7 +119,7 @@ f.onload = async function () {
     pop.querySelector('[data-wb-i="new"]').click(); await sleep(500);
     await W._wbFlush();
     var docNow = JSON.parse(store[MY]);
-    chk(docNow.bundles[0].title === '회로 Cost 변동' && docNow.bundles[0].include[0].u === 'u3' && docNow.bundles[0].stage === 'Proto', '"이 업무로 새 묶음" — 업무 이름·단계(Proto)로 묶음이 생긴다');
+    chk(docNow.bundles[0].title === '회로 Cost 변동' && docNow.bundles[0].include[0].u === 'u3' && !('stage' in docNow.bundles[0]), '"이 업무로 새 묶음" — 업무 이름으로 묶음이 생긴다(단계는 저장하지 않는다)');
     D.body.dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true })); await sleep(100);
     // ③ 프로젝트 리뷰 근거 사실 표에도 같은 이름표·거르기
     W.dailyCloseModal();
