@@ -2523,7 +2523,10 @@
         var bodyEl = document.getElementById('doclabelart-body');
         if (!bodyEl) return;
         [
-            { sel: '[data-note-wrap]', attr: 'data-note-idx', active: window._docLabelActiveNote, radius: true },
+            // 🎯 [2026-12-03] 표시(note)는 원(circle)이 독립 기준점이라 선택 테두리도 **원에만** —
+            //    원은 자기 radius:50% 를 이미 inline 으로 갖고 있어 `radius:true`(해제 시 지움)를
+            //    쓰면 선택 풀 때 네모가 돼 버린다.
+            { sel: '[data-note-wrap] [data-note-circle]', attr: 'data-note-idx', active: window._docLabelActiveNote, radius: false },
             { sel: '[data-mark-wrap]', attr: 'data-mark-idx', active: window._docLabelActiveMark, radius: false },
             { sel: '[data-box-wrap]', attr: 'data-box-idx', active: window._docLabelActiveBox, radius: false },
             { sel: '[data-code-wrap]', attr: 'data-code-idx', active: window._docLabelActiveCode, radius: false }
@@ -2611,23 +2614,31 @@
         return (notes || []).map(function (n, ni) {
             var wStyle = (n.wem ? (' width:' + n.wem + 'em; max-width:none;') : ' max-width:14em;');
             var isSel = draggable && active && active.code === code && active.idx === ni;
-            // ⚠️ [2026-11-13, 사용자 요청] 번호 원을 글자상자 **오른쪽**으로 — flex 자식 순서만
-            //    바꾼다(위치 기준점은 전체 묶음 가운데라 순서를 바꿔도 끌기 좌표 계산은 그대로).
-            // 🔝 [2026-11-13, 사용자 신고 "동그라미 번호가 바코드와 겹치면 안보임"] 바코드 wrap 이
-            //    흰 배경(z-index:1)이라 **같은 z-index**인 표시가 DOM 순서상 먼저 그려져 뒤에
-            //    깔렸다. 표시는 항상 인증마크·박스·QR·바코드보다 위(3)에 — 겹쳐도 번호가 가려지지 않게.
-            // 🔵📦 [2026-11-13 7차, 사용자 요청] "동그라미 숫자가 박스/글자하고 너무 떨어져 있음
-            //    가까이 이동해줘 박스 크기를 가늠할수 있도록" — 틈을 0.3em → 0.05em 으로 좁혀
-            //    어느 번호가 어느 박스 것인지 눈으로 바로 붙어 보이게 한다.
-            return '<span data-note-wrap data-note-idx="' + ni + '" title="' + _esc(n.text) + '" style="position:absolute;'
-                + ' left:' + (n.x * 100) + '%; top:' + (n.y * 100) + '%; transform:translate(-50%,-50%);'
-                // 📐 [2026-12-02 사용자 신고 "특정 위치로 이동하면 글상자 크기가 바뀜"] 절대 위치 상자는 너비를
-                //    **왼쪽 끝 ~ 도안 오른쪽 끝** 남은 폭 안에서 정해서 오른쪽으로 갈수록 좁아져 줄이 접혔다 —
-                //    max-content 로 자리와 무관하게(글 폭 또는 14em·고른 너비 상한).
-                + ' display:flex; align-items:center; gap:0.05em; z-index:3; padding:3px; width:max-content;'
-                + (draggable ? ' pointer-events:auto; cursor:grab;' : ' pointer-events:none;')
-                + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:1px; border-radius:6px;' : '') + '">'
-                + '<span data-note-widthbox style="position:relative; display:inline-block;' + wStyle + '">'
+            var hit = draggable ? ' pointer-events:auto; cursor:grab;' : ' pointer-events:none;';
+            var tip = ' title="' + _esc(n.text) + '"';
+            // 🎯🎯 [2026-12-03, 사용자 신고 "왼쪽 목록의 썸네일은 글자 크기 위치가 맞지 않는데"]
+            //    **원인 확정**: 글자/원 크기(`_docLabelNoteFontPx`/`_docLabelCircleFontPx`)는
+            //    "이미지 폭 × 0.032" 인데 `Math.max(9, …)` 바닥이 있다 — 표 썸네일처럼 이미지가
+            //    좁으면(대략 281px 아래, 이 표의 기본 썸네일이 딱 그 구간) 글자가 비율대로
+            //    줄지 못하고 9px 바닥에 걸려 **이미지 대비 상대적으로 모달보다 훨씬 커진다**.
+            //    그런데 옛 구조는 "글자상자+원" 묶음 전체를 flex 로 묶어 그 **묶음 전체의
+            //    가운데**를 `x,y`(저장된 좌표)에 맞추고 있었다(`transform:translate(-50%,-50%)`
+            //    on wrap) — 글자상자가 바닥 때문에 상대적으로 커지면 그 가운데점이 밀려서, 사람이
+            //    실제로 보는 "번호 원"은 모달·썸네일에서 **서로 다른 지점**에 찍혔다(글자 크기와
+            //    위치가 같은 원인 하나로 같이 어긋나 보인 것 — 크기 문제가 곧 위치 문제였다).
+            //    → **원(circle)을 독립된 기준점으로 분리**한다: wrap 자체는 `width:0;height:0`인
+            //    "점" 하나만 `x,y` 에 찍어 두고, 원은 그 점에 직접 가운데(항상 정확히 x%,y%,
+            //    글자상자 크기와 무관) · 글자상자는 그 원 바로 왼쪽에 붙인다(원 위치엔 영향 없음).
+            //    끌기(`_docLabelNoteDragWire`)는 mousedown 이 자식에서 wrap 으로 **버블링**하는
+            //    것만 쓰므로(좌표 계산도 `img` 기준이라 wrap 내부 구조와 무관) 구조를 바꿔도
+            //    그대로 동작한다 — 선택 테두리만 원으로 옮김(`_docLabelMarkerSyncSelection` 참고).
+            return '<span data-note-wrap data-note-idx="' + ni + '" style="position:absolute;'
+                + ' left:' + (n.x * 100) + '%; top:' + (n.y * 100) + '%; width:0; height:0; z-index:3; pointer-events:none;">'
+                // 🔵📦 [2026-11-13 7차 계승] 글자상자 오른쪽 끝을 원의 **반지름(0.6em) + 틈(0.1em)**
+                //    만큼만 떼어 둔다(2026-12-03) — 원 지름(1.2em)을 그대로 쓰면 틈이 두 배로
+                //    벌어져 "가까이 붙여달라"던 요청이 되돌아간다.
+                + '<span data-note-widthbox' + tip + ' style="position:absolute; right:calc(0.6em + 0.1em); top:0;'
+                + ' transform:translateY(-50%); display:inline-block;' + wStyle + hit + '">'
                 // ⚠️⚠️ [2026-11-13, 사용자 신고 "줄바꿈 이미지에는 반영 안 됨"] `white-space:normal` 은
                 //    HTML 이 원래 그런 것처럼 줄바꿈 문자(`\n`)를 **공백 하나로 뭉갠다** — 입력칸엔
                 //    여러 줄로 보여도 도안 위 글자상자에선 한 줄로 이어 붙었다. `pre-wrap` 으로 바꾸면
@@ -2665,9 +2676,11 @@
                 //    font-size 를 (배율 없는) 고정 기준으로 직접 덮어써 라벨마다 달라지지 않는다.
                 // 🔵🔵 [2026-11-13 6차, 사용자 요청] "지름 1.2 적용해줘" — 1.64em → 1.2em(같은 비율로
                 //    안쪽 숫자도 0.88em → 0.64em).
-                + '<span data-note-circle style="width:1.2em; height:1.2em; min-width:1.2em; border-radius:50%; background:#808080;'
+                + '<span data-note-circle data-note-idx="' + ni + '"' + tip + ' style="position:absolute; left:0; top:0;'
+                + ' transform:translate(-50%,-50%); width:1.2em; height:1.2em; min-width:1.2em; border-radius:50%; background:#808080;'
                 + ' color:#fff; font-weight:bold; font-size:0.64em; display:flex; align-items:center; justify-content:center;'
-                + ' box-shadow:0 0 0 2px #fff; flex-shrink:0;">' + (ni + 1) + '</span>'
+                + ' box-shadow:0 0 0 2px #fff;' + hit
+                + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:2px;' : '') + '">' + (ni + 1) + '</span>'
                 + '</span>';
         }).join('');
     };
