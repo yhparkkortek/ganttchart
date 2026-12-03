@@ -6,6 +6,7 @@
      가짜는 경계만: gapi.client(getToken·drive.files.get) · 업로드 fetch(PATCH) · 색인 쓰기(_msAppendProjectKeyword, js/15c — 안 불러옴).
      프로젝트 파일은 합성(메모리) — NAS 를 읽지도 쓰지도 않는다. 이 페이지(file://)의 localStorage 를 쓰고 끝나면 되돌린다.
      실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=30000 --dump-dom file:///.../tests/inbox-keyword-on-place.html -->
+<div id="inbox-drag-handle" style="display:flex; justify-content:space-between; align-items:center; padding:8px;"><span>📦 AI 업무 보관함</span><div style="display:flex; gap:6px; align-items:center;"><button id="inbox-cleanup-storage-btn">🧹 저장공간 정리</button><button>✕</button></div></div>
 <div style="display:flex; flex-direction:column;">
   <div id="inbox-summary"></div>
   <div style="flex:1; overflow-y:auto;"><div id="inbox-list"></div></div>
@@ -41,7 +42,7 @@ window.fetch = async function (url, init) {
     return _realFetch(url, init);
 };
 ['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
- '../js/14b-ai-mail-analysis-2.js', '../js/14c-task-inbox.js', '../js/15b-mail-server-tab-1.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+ '../js/14b-ai-mail-analysis-2.js', '../js/22b-summary-mctable-core1.js', '../js/14c-task-inbox.js', '../js/15b-mail-server-tab-1.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
 </script>
 <script>
 (async function () {

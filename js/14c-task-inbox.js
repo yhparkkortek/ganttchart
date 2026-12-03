@@ -854,7 +854,7 @@ window._tiUndoBulkDelete = async function() {
     }
 };
 
-// 🔍 [2026-12-03 사용자 요청 "업무 보관함에도 검색 기능 넣어서 검색해서 한번에 배치·삭제"] 검색 줄 — 요약 아래에 한 번만 만든다.
+// 🔍 [2026-12-03 사용자 요청 "업무 보관함에도 검색 기능 넣어서 검색해서 한번에 배치·삭제"] 헤더 🔍 검색(아래 _tiEnsureSearchBar).
 //    거르기는 앱 공용 규칙(_searchMatchAll — 쉼표·AND/OR·날짜, js/04a). 요약 칩 거르기와 같이 걸린다(둘 다 만족).
 //    걸린 카드에 ① 📤 대기 일괄 배치(후보 하나 또는 확정 매칭만 — 후보 여럿은 사람이 카드에서 고른다) ② 🗑️ 일괄 삭제(↩ 삭제 취소 칩).
 window._tiSearchQ = window._tiSearchQ || '';
@@ -880,31 +880,36 @@ window._tiSearchPlaceTargets = function(it) {
     const extra = (mp.status === 'matched' ? (mp.extraCandidates || []) : []).filter(function(c) { return c && c.drive_file_id && c.drive_file_id !== cands[0].drive_file_id; });
     return { main: cands[0], extra: extra };
 };
-window._tiEnsureSearchBar = function(listEl) {
-    let bar = document.getElementById('inbox-search-bar');
-    if (bar) return bar;
-    const scroll = listEl && listEl.parentElement;
-    if (!scroll || !scroll.parentElement) return null;
-    const _en = window._currentLang === 'en';
-    bar = document.createElement('div');
-    bar.id = 'inbox-search-bar';
-    bar.style.cssText = 'flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 12px 0 12px;';
-    bar.innerHTML =
-        '<input id="inbox-search-input" type="search" autocomplete="off" placeholder="' + (_en ? '🔍 Search inbox — task, subject, sender, project… (commas: several words)' : '🔍 보관함 검색 — 업무명·메일 제목·보낸 사람·프로젝트… (쉼표로 여러 말)') + '"' +
-        ' style="flex:1 1 220px; min-width:160px; ' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' border-radius:11px;">' +
-        (window._searchModeBtnHtml ? window._searchModeBtnHtml('inbox-search-input', (window._uiPillStyle ? window._uiPillStyle(false) : '') + ' min-width:40px;') : '') +
-        '<span id="inbox-search-count" style="font-size:11px; color:#888; white-space:nowrap;"></span>' +
-        '<span id="inbox-search-actions" style="display:inline-flex; gap:4px;"></span>';
-    scroll.parentElement.insertBefore(bar, scroll);
-    const inp = bar.querySelector('#inbox-search-input');
-    inp.value = window._tiSearchQ || '';
+// 🔍 [2026-12-03 사용자 요청 "첨부와 같은 스타일로 검색 기능 통일화"] 다른 페이지와 같은 헤더 🔍 검색 버튼(js/22b `_hdrFindWidget`) —
+//    모달 헤더의 [🧹 저장공간 정리] 왼쪽. 누르면 뜨는 작은 상자에 입력칸·AND/OR·📅·개수·[📤 배치]·[🗑️ 삭제].
+//    ⚠️ 상자는 body 로 옮겨 붙인다 — 모달에 transform 이 걸려 있어 그 안의 position:fixed 는 엉뚱한 곳에 뜬다. 모달보다 위에(z-index).
+window._tiEnsureSearchBar = function() {
+    if (window._tiFindW) return window._tiFindW;
+    const anchor = document.getElementById('inbox-cleanup-storage-btn');
+    if (!anchor || !window._hdrFindWidget) return null;
+    const w = window._hdrFindWidget({ id: 'inbox-search-bar', inputId: 'inbox-search-input', countId: 'inbox-search-count', dates: true,
+        ko: '🔍 보관함 검색 — 업무명·메일 제목·보낸 사람·프로젝트… (쉼표로 여러 말)', en: '🔍 Search inbox — task, subject, sender, project… (commas: several words)',
+        titleKo: '보관함 검색 — 걸린 카드를 한 번에 배치·삭제', titleEn: 'Search the inbox — place or delete the matched cards at once' });
+    w.el.style.margin = '0';
+    anchor.parentNode.insertBefore(w.el, anchor);
+    const pop = w.el.querySelector('.hdr-find-pop');
+    const act = document.createElement('span');
+    act.id = 'inbox-search-actions';
+    act.style.cssText = 'display:inline-flex; gap:4px;';
+    pop.insertBefore(act, pop.querySelector('.hdr-find-x'));
+    pop.style.zIndex = '2147483000';
+    document.body.appendChild(pop);
+    w.input.value = window._tiSearchQ || '';
+    // 헤더는 끌어 옮기는 손잡이 — 🔍 를 누를 때 드래그가 시작되지 않게
+    w.el.addEventListener('mousedown', function(e) { e.stopPropagation(); });
     let _tm = null;
-    inp.addEventListener('input', function() {
+    w.input.addEventListener('input', function() {
         clearTimeout(_tm);
-        _tm = setTimeout(function() { window._tiSearchQ = inp.value; window.renderTaskInbox(); }, 200);
+        _tm = setTimeout(function() { window._tiSearchQ = w.input.value; window.renderTaskInbox(); }, 200);
     });
-    inp.addEventListener('keydown', function(e) { if (e.key === 'Escape' && inp.value) { inp.value = ''; window._tiSearchQ = ''; window.renderTaskInbox(); } });
-    return bar;
+    w.input.addEventListener('keydown', function(e) { if (e.key === 'Escape' && w.input.value) { w.input.value = ''; window._tiSearchQ = ''; window.renderTaskInbox(); w.sync(); } });
+    window._tiFindW = w;
+    return w;
 };
 /** 검색 줄의 개수·버튼을 지금 걸린 카드에 맞춘다 */
 window._tiUpdateSearchBar = function(hits, total) {
@@ -915,18 +920,18 @@ window._tiUpdateSearchBar = function(hits, total) {
     window._tiSearchHitUids = hits.map(function(it) { return it.uid; });
     const placeable = hits.filter(function(it) { return !!window._tiSearchPlaceTargets(it); }).length;
     const pending = hits.filter(function(it) { return it.status === '대기'; }).length;
-    cnt.textContent = _en ? (hits.length + ' / ' + total + ' match') : (hits.length + ' / ' + total + '장');
+    cnt.textContent = hits.length + ' / ' + total;
     const busy = !!window._tiSearchBusy;
     act.innerHTML = !hits.length ? '' :
         '<button type="button" onclick="window._tiSearchPlaceAll()"' + ((!placeable || busy) ? ' disabled' : '') +
             ' title="' + escapeHtml(_en ? 'Place every PENDING card that has one target (confirmed match or a single candidate). Cards with several candidates are left for you to choose.'
                                          : '대기 카드 중 보낼 곳이 정해진 것(확정 매칭 또는 후보 하나)을 모두 배치합니다. 후보가 여럿인 카드는 카드에서 직접 고르세요.') + '"' +
-            ' style="' + (window._uiBtnStyle ? window._uiBtnStyle('accent') : '') + ' font-weight:bold;">📤 ' + (busy ? (_en ? 'Placing…' : '배치 중…') : (_en ? ('Place ' + placeable) : ('대기 ' + placeable + '장 배치'))) +
+            ' style="' + (window._uiBtnStyle ? window._uiBtnStyle('accent') : '') + ' height:28px; line-height:26px; font-size:12px; font-weight:bold;">📤 ' + (busy ? (_en ? 'Placing…' : '배치 중…') : (_en ? ('Place ' + placeable) : ('대기 ' + placeable + '장 배치'))) +
             (pending > placeable ? ' <span style="font-weight:normal; color:#888;">(' + (_en ? (pending - placeable) + ' need a choice' : '고를 것 ' + (pending - placeable)) + ')</span>' : '') + '</button>' +
         '<button type="button" onclick="window._tiSearchDeleteAll()"' + (busy ? ' disabled' : '') +
             ' title="' + escapeHtml(_en ? 'Remove every matched card from the inbox — restore with [↩ Undo delete] in the summary. Tasks already placed in Gantt charts are not affected.'
                                          : '걸린 카드를 보관함에서 모두 지웁니다 — 요약의 [↩ 삭제 취소]로 되돌릴 수 있습니다. 이미 간트에 배치된 업무는 그대로입니다.') + '"' +
-            ' style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger') : '') + ' font-weight:bold;">🗑️ ' + (_en ? ('Delete ' + hits.length) : (hits.length + '장 삭제')) + '</button>';
+            ' style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger') : '') + ' height:28px; line-height:26px; font-size:12px; font-weight:bold;">🗑️ ' + (_en ? ('Delete ' + hits.length) : (hits.length + '장 삭제')) + '</button>';
 };
 /** 🗑️ 검색에 걸린 카드 일괄 삭제 — 칩 묶음 삭제(_tiBulkDeleteFiltered)와 같은 길(묘비·↩ 삭제 취소·즉시 동기화), 확인창 없음 */
 window._tiSearchDeleteAll = async function() {
@@ -1322,7 +1327,7 @@ window.renderTaskInbox = function(opts) {
         }
     }
 
-    window._tiEnsureSearchBar(listEl);   // 🔍 [2026-12-03] 검색 줄(요약 아래, 한 번만 만든다)
+    window._tiEnsureSearchBar();   // 🔍 [2026-12-03] 헤더 🔍 검색(한 번만 만든다)
     if (items.length === 0) {
         window._tiUpdateSearchBar([], 0);
         listEl.innerHTML = '<div style="padding:40px 0; text-align:center; color:#aaa; font-size:13px;">' + (_ibEn ? 'Inbox is empty.<br>Use the [📥 Inbox] button in the mail analysis screen to add tasks.' : '보관함이 비어 있습니다.<br>메일 분석 화면에서 [📥 보관함] 버튼으로 업무를 담아주세요.') + '</div>';

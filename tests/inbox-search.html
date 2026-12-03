@@ -5,6 +5,7 @@
      실제로 그려진 버튼을 누른다. 가짜는 경계뿐: 프로젝트에 쓰는 함수 둘(_msAutoRegisterToProject·_msRegisterToProjectTargets)·바깥 요청(fetch).
      이 페이지(file://)의 localStorage 를 쓰고 끝나면 되돌린다 — 앱의 보관함은 건드리지 않는다.
      실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom file:///.../tests/inbox-search.html -->
+<div id="inbox-drag-handle" style="display:flex; justify-content:space-between; align-items:center; padding:8px;"><span>📦 AI 업무 보관함</span><div style="display:flex; gap:6px; align-items:center;"><button id="inbox-cleanup-storage-btn">🧹 저장공간 정리</button><button>✕</button></div></div>
 <div style="display:flex; flex-direction:column;">
   <div id="inbox-summary"></div>
   <div style="flex:1; overflow-y:auto;"><div id="inbox-list"></div></div>
@@ -19,7 +20,7 @@ window.showToast = function (m) { (window.__toasts = window.__toasts || []).push
 var _realFetch = window.fetch.bind(window);
 window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new Response('{}', { status: 404 }); return _realFetch.apply(null, arguments); };
 ['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
- '../js/14b-ai-mail-analysis-2.js', '../js/14c-task-inbox.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+ '../js/14b-ai-mail-analysis-2.js', '../js/22b-summary-mctable-core1.js', '../js/14c-task-inbox.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
 </script>
 <script>
 (async function () {
@@ -50,8 +51,12 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
 
         window.renderTaskInbox({ force: true });
         var inp = document.getElementById('inbox-search-input');
-        ok(!!inp, '검색칸이 요약 아래에 생겼다');
-        ok(document.getElementById('inbox-search-bar').nextElementSibling === document.getElementById('inbox-list').parentElement, '검색 줄 자리 = 요약과 목록 사이');
+        var bar = document.getElementById('inbox-search-bar');
+        ok(!!inp && !!bar, '헤더 🔍 검색이 생겼다(다른 페이지와 같은 위젯)');
+        ok(bar.nextElementSibling === document.getElementById('inbox-cleanup-storage-btn'), '자리 = 헤더의 [🧹 저장공간 정리] 왼쪽');
+        ok(inp.closest('.hdr-find-pop').parentElement === document.body, '검색 상자는 body 에(모달 transform 영향 없음)');
+        bar.querySelector('.hdr-find-btn').click();
+        ok(inp.closest('.hdr-find-pop').style.display === 'flex', '🔍 를 누르면 상자가 열린다');
         var type = async function (q) { inp.value = q; inp.dispatchEvent(new Event('input', { bubbles: true })); await sleep(320); };
         var cardsShown = function () { return document.querySelectorAll('[id^="inbox-detail-"]').length; };
         var btn = function (re) { return [].filter.call(document.querySelectorAll('#inbox-search-actions button'), function (b) { return re.test(b.textContent); })[0]; };
@@ -59,6 +64,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         await type('amusnet');
         ok(cardsShown() === 4, 'amusnet → 4장(대소문자 무시): ' + cardsShown());
         ok(/4 \/ 5/.test(document.getElementById('inbox-search-count').textContent), '개수 표시: ' + document.getElementById('inbox-search-count').textContent);
+        ok(/검색\s*4 \/ 5/.test(bar.querySelector('.hdr-find-btn').textContent), '헤더 버튼에도 개수: ' + bar.querySelector('.hdr-find-btn').textContent);
         var pb = btn(/배치/);
         ok(pb && /대기 2장 배치/.test(pb.textContent) && /고를 것 1/.test(pb.textContent), '배치 버튼 = 보낼 곳 정해진 대기 2장 · 고를 것 1: ' + (pb && pb.textContent));
         pb.click(); await sleep(200);
