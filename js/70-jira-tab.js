@@ -2531,6 +2531,7 @@
         var parts = ['project in (' + keys.join(',') + ')'];
         if (o.updatedFrom) parts.push('updated >= "' + o.updatedFrom + '"');
         if (o.updatedTo) parts.push('updated <= "' + o.updatedTo + '"');
+        if (o.where) parts.push(o.where);   // 더 좁히는 조건(예: 이슈 카드 자동 생성의 '내 담당 미해결')
         var max = o.maxResults || 50;
         try {
             var d = await fetchJson(BASE + '/jira/search?jql=' + encodeURIComponent(jql(parts) + ' ORDER BY updated DESC') + '&maxResults=' + max);

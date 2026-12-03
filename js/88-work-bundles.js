@@ -44,6 +44,8 @@
         board: { defaultStatuses: ['막힘', '대기'] },   // 🗺 보드를 처음 열 때 켜 둘 상태(이 PC 에서 바꾸면 그 선택을 기억)
         autoKey: { skipRe: /^(알람|알림|핀셋알람|핀셋알림|핀셋|마감알람|마감알림|alarm|reminder|notification)$/i },   // 간트 특수 검색어는 키워드로 안 남긴다
         bulk: { max: 300 },   // 🎯 검색 결과를 한 번에 카드로 — 한 번에 담는 업무 수 상한
+        // 🎫 JIRA 내 담당 이슈 자동 카드 — 프로젝트를 열면 그 프로젝트 코드의 이슈 중 `where` 에 맞는 것을 카드로(이 PC 에서 끄기: gantt_wb_jira_auto_off=1)
+        jiraAuto: { enabled: true, delayMs: 6000, ttlMs: 30 * 60 * 1000, max: 30, perCode: 50, where: 'assignee = currentUser() AND resolution = Unresolved' },
         // 🧵 [2026-12-02 사용자 요청 "같은 제목은 같은 업무 — 기본값을 STELLAR 900여 업무로 정해 달라"] 같은 메일 스레드 판정 기준(STELLAR 업무 865건·메일 709통 실측)
         //    · 글자 일치율 % 는 안 쓴다 — 95% 이상도 숫자·코드만 다른 별개 업무였다(80%↑ 61건·70%↑ 178건짜리 덩어리로 붙음). 같은 제목 + 이어진 제목(앞부분이 같음)만.
         //    · 같은 제목이어도 업무가 하나는 아니다(한 메일에서 업무 여러 개) — 그래서 '모두 묶기' 는 autoMax 건까지만, 넘으면 하나씩 고르게 제안만 한다.
@@ -1014,6 +1016,11 @@
         if (_who) return; var b = cur(); if (!b) return;
         if (!confirm(T('이 카드를 지울까요? 묶여 있던 업무(간트·일일보고)는 그대로 남습니다.', 'Delete this card? Tasks stay as they are.'))) return;
         _doc.bundles = _doc.bundles.filter(function (x) { return x.id !== b.id; });
+        // 지운 JIRA 이슈 카드는 자동 생성이 되살리지 않는다(자동 카드이거나 번호를 키워드로 둔 카드)
+        (b.auto === 'jira' ? (b.jira || []) : []).concat((b.keys || []).filter(function (k) { return /^[A-Z][A-Z0-9]{2,9}-\d{1,6}$/i.test(k); })).forEach(function (k) {
+            var u = String(k).toUpperCase(), d = _doc.jiraDismissed = _doc.jiraDismissed || [];
+            if (d.indexOf(u) < 0) d.push(u);
+        });
         _sel = _doc.bundles[0] ? _doc.bundles[0].id : null; _board = true; saveSoon(); paint();
     };
     window._wbField = function (k, v) {
@@ -1940,6 +1947,97 @@
             return false;
         }
     };
+
+    // ── 🎫 JIRA 내 담당 이슈 자동 카드 ─────────────────────────────────────────
+    // [2026-12-03 사용자 요청 "내 담당만 / 각 프로젝트 담당자가 열었을때 자동생성"]
+    // 프로젝트를 열면 그 프로젝트 코드의 **내(이 PC 에 저장한 JIRA 계정) 미해결 이슈**마다 카드 하나 — 번호가 자동 담기 키워드라 메일이 계속 쌓인다.
+    // 읽기만 하고 JIRA 로그인은 시도하지 않는다(확인된 계정이 있을 때만). 카드 파일을 못 읽으면 쓰지 않는다.
+    var AUTO_OFF_KEY = 'gantt_wb_jira_auto_off', _autoSeen = {}, _autoBusy = false, _autoT = null, _autoWarned = false;
+    function autoOff() { try { return localStorage.getItem(AUTO_OFF_KEY) === '1'; } catch (e) { return false; } }
+    window._wbJiraAuto = async function (opts) {
+        var A = P.jiraAuto || {}, o = opts || {};
+        if (!A.enabled || autoOff()) return { ok: false, skipped: 'off' };
+        var pj = openProject(), codes = pj ? projectJiraCodes(pj) : [];
+        if (!codes.length || !window._jiraFetchIssuesByKeys) return { ok: false, skipped: 'no-code' };
+        var seenKey = pj + '|' + codes.slice().sort().join(',');
+        if (!o.force && _autoSeen[seenKey] && Date.now() - _autoSeen[seenKey] < A.ttlMs) return { ok: false, skipped: 'recent' };
+        if (_autoBusy) return { ok: false, skipped: 'busy' };
+        _autoBusy = true;
+        try {
+            var st = await (await fetch(JIRA_BASE + '/jira/status')).json();
+            if (!st || !st.verified || st.blocked || st.reachable === false) return { ok: false, skipped: 'jira' };
+            if (!myKey() && window.dailyEnsureIdentity) await window.dailyEnsureIdentity();
+            var me = myKey();
+            if (!me) return { ok: false, skipped: 'no-identity' };
+            // 한 PC 를 돌려 쓰면 JIRA 계정은 앞사람 것일 수 있다 — 내 카드에 남의 담당 이슈를 만들지 않는다
+            if (String(st.user || '').trim().toLowerCase() !== me.toLowerCase()) {
+                if (!_autoWarned) { _autoWarned = true; toast('🎯 ' + T('JIRA 계정(' + st.user + ')이 로그인 계정(' + me + ')과 달라 자동 카드를 만들지 않았습니다', 'JIRA account differs from your login — no auto cards'), 'warning', 6000); }
+                return { ok: false, skipped: 'other-account' };
+            }
+            var open = [], okCodes = [];
+            for (var i = 0; i < codes.length; i++) {   // 코드마다 따로 — 없는 코드 하나가 전체를 400 으로 만들지 않게
+                var r = await window._jiraFetchIssuesByKeys([codes[i]], { maxResults: A.perCode, where: A.where });
+                if (r.ok) { okCodes.push(codes[i]); open = open.concat(r.issues || []); }
+                else console.warn('[이슈 카드] JIRA 조회 실패', codes[i], r.error);
+            }
+            if (!okCodes.length) return { ok: false, skipped: 'fetch-failed' };
+            var modal = isOpen();
+            if (!_doc || (!modal && _saveState !== 'dirty' && _saveState !== 'saving')) await load();   // 쓰기 전에 파일을 새로 읽는다
+            if (!_doc || _loadErr) return { ok: false, skipped: 'no-doc' };
+
+            var now = new Date().toISOString(), have = {}, openKeys = {};
+            (_doc.jiraDismissed || []).forEach(function (k) { have[String(k).toUpperCase()] = 1; });
+            _doc.bundles.forEach(function (b) { (b.jira || []).concat(b.keys || []).forEach(function (k) { have[String(k).toUpperCase()] = 1; }); });
+            var fresh = [];
+            open.forEach(function (it) {
+                var k = String(it.key || '').toUpperCase();
+                if (!k) return;
+                openKeys[k] = 1;
+                if (!have[k]) { have[k] = 1; fresh.push({ k: k, title: it.summary || '' }); }
+            });
+            var left = Math.max(0, fresh.length - A.max);
+            fresh = fresh.slice(0, A.max);
+            fresh.slice().reverse().forEach(function (f) {
+                _doc.bundles.unshift({ id: newId(), title: (f.k + ' ' + f.title).trim(), ask: '', due: '', status: '진행', statusAt: now, rule: {}, keys: [f.k], keyProjects: [pj],
+                                       include: [], exclude: [], seen: [], jira: [f.k], auto: 'jira', createdAt: now });
+            });
+
+            // 자동 카드의 이슈가 해결됐으면 '해결', 다시 열렸으면 '진행 중'. 담당만 바뀐 것(미해결)은 건드리지 않는다
+            var closed = 0, reopened = 0;
+            var autoCards = _doc.bundles.filter(function (b) { var k = (b.jira || [])[0]; return b.auto === 'jira' && k && okCodes.indexOf(String(k).split('-')[0].toUpperCase()) >= 0; });
+            for (var j = 0; j < autoCards.length; j++) {
+                var b = autoCards[j], key = String(b.jira[0]).toUpperCase();
+                if (openKeys[key]) {
+                    if (b.autoClosed && b.status === '완료') { b.status = '진행'; b.statusAt = b.updatedAt = now; b.autoClosed = false; reopened++; }
+                    continue;
+                }
+                if (b.status === '완료') continue;
+                try {
+                    var d = await (await fetch(JIRA_BASE + '/jira/issue/' + encodeURIComponent(key))).json();
+                    if (d && d.ok !== false && d.issue && d.issue.resolution) { b.status = '완료'; b.statusAt = b.updatedAt = now; b.autoClosed = true; closed++; }
+                } catch (e) { console.warn('[이슈 카드] JIRA 상태 확인 실패', key, e); }
+            }
+
+            _autoSeen[seenKey] = Date.now();
+            if (fresh.length || closed || reopened) {
+                saveSoon();
+                if (modal) paint();
+                var msg = [];
+                if (fresh.length) msg.push(T('JIRA 내 담당 이슈 ' + fresh.length + '건을 카드로 만들었습니다(보드의 ‘진행 중’)', fresh.length + ' cards from my JIRA issues (In progress)'));
+                if (left) msg.push(T(left + '건은 다음에', left + ' more next time'));
+                if (closed) msg.push(T('해결된 이슈 ' + closed + '건의 카드를 ‘해결’로', closed + ' marked resolved'));
+                if (reopened) msg.push(T('다시 열린 이슈 ' + reopened + '건', reopened + ' reopened'));
+                toast('🎯 ' + msg.join(' · '), 'success', 6000);
+            }
+            return { ok: true, made: fresh.length, left: left, closed: closed, reopened: reopened };
+        } catch (e) {
+            console.warn('[이슈 카드] JIRA 자동 카드 실패', e);
+            return { ok: false, skipped: 'error', error: e.message };
+        } finally { _autoBusy = false; }
+    };
+    function jiraAutoSoon() { clearTimeout(_autoT); _autoT = setTimeout(function () { window._wbJiraAuto(); }, (P.jiraAuto || {}).delayMs || 6000); }
+    var _prevPopulate = window.populateTabData;   // 프로젝트를 여는 모든 길이 지난다
+    if (_prevPopulate) window.populateTabData = function () { var r = _prevPopulate.apply(this, arguments); jiraAutoSoon(); return r; };
 
     // ── 입구: 하단 바 고정 칩 ────────────────────
     // 📐 [2026-12-01 사용자 요청 "여백 채워서 모달 열리게 · 모달 위치 초기화"] 여백 맞춤(MODAL_FIT_WIDE)으로 연다.

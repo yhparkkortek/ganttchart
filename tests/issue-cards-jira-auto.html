@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🎫 이슈 카드 — JIRA 내 담당 이슈 자동 생성</title></head><body style="margin:0">
+<!-- 🎫 [2026-12-03 사용자 요청 "내 담당만 / 각 프로젝트 담당자가 열었을때 자동생성"]
+     진짜 kortek_pm.html·진짜 populateTabData(프로젝트를 여는 길)·진짜 카드 코드. 가짜는 NAS 경계(`nasAppFile.get/put/list` 등)와 백엔드 `/jira/*` 응답뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=90000 --dump-dom file:///.../tests/issue-cards-jira-auto.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?issuejiraauto=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    try { ['gantt_wb_boardst_v1', 'gantt_wb_pickview_v1', 'gantt_wb_jira_auto_off'].forEach(function (k) { W.localStorage.removeItem(k); }); } catch (e) {}
+    var mk = function (name, content, uid, day) {
+      var r = ['', name, '', '', '', '진행', content]; r._level = 2; r._origT2 = name; r._rowUid = uid; r._calcStartTs = new Date(2026, 9, day).getTime(); return r;
+    };
+    W.colIdx = { no: 0, bogo: -1, start: 2, plan: 3, period: 4, dur1: -1, dur2: -1, dur3: -1, dur4: -1, assignee: -1, taskType1: -1, taskType2: -1, taskType3: -1, taskType4: -1, status: 5, customer: -1, model: -1, inch: -1, devTeam: -1, content: 6 };
+    var gd = W.globalData; gd.length = 0;
+    gd.push(['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용']);
+    var top = ['', 'PROTO B', '', '', '', '진행', '']; top._level = 0; top._origDev = 'PROTO B'; gd.push(top);
+    gd.push(mk('테이프 재발 회신', '[회신]\n[핵심내용] (GABJO-14) 양면테이프 재발', 'u1', 5));
+
+    // ── 가짜 JIRA 백엔드
+    var jira = { status: { ok: true, configured: true, verified: true, reachable: true, blocked: null, user: 'me1' },
+                 open: { GABJO: [{ key: 'GABJO-14', summary: '양면테이프 들뜸' }, { key: 'GABJO-7', summary: '소음' }], GABKJ: [{ key: 'GABKJ-2', summary: '휘도' }] }, issue: {} };
+    var calls = [];
+    var realFetch = W.fetch;
+    W.fetch = function (u, o) {
+      var url = String(u && u.url || u);
+      if (url.indexOf('/jira/') < 0) return realFetch.apply(this, arguments);
+      calls.push((o && o.method || 'GET') + ' ' + decodeURIComponent(url.slice(url.indexOf('/jira/'))));
+      var body = { ok: false, message: 'no fake' };
+      if (/\/jira\/status/.test(url)) body = jira.status;
+      else if (/\/jira\/search/.test(url)) {
+        var q = decodeURIComponent(url), m = /project in \(([A-Z0-9]+)\)/.exec(q);
+        body = m && jira.open[m[1]] ? { ok: true, issues: jira.open[m[1]] } : { ok: false, message: 'bad project' };
+      } else if (/\/jira\/issue\//.test(url)) {
+        var k = url.split('/jira/issue/')[1].split('?')[0];
+        body = { ok: true, issue: jira.issue[k] || { key: k, resolution: '' } };
+      }
+      return Promise.resolve(new W.Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    };
+    var store = {}, puts = 0, failRead = false, MY = 'App_Config/WorkBundles/me1.json';
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [{ id: 'bHand', title: '휘도 대응', status: '막힘', rule: {}, keys: [], include: [], exclude: [], seen: [], jira: ['GABKJ-2'] }] });
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.list = W.nasAppFile.list; saved.idx = W._msLoadProjectIndex; saved.scan = W.dailyScanMyProjects;
+    W.nasAppFile.get = async function (rel) { if (failRead) throw new Error('NAS 읽기 실패(HTTP 502)'); return store[rel] ? JSON.parse(store[rel]) : null; };
+    W.nasAppFile.put = async function (rel, body) { puts++; store[rel] = JSON.stringify(body); return { ok: true }; };
+    W.nasAppFile.list = async function () { return [{ name: 'me1.json' }]; };
+    W._msLoadProjectIndex = async function () { return []; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadMonth = async function () { return {}; };
+    W.dailyLoad = async function () { return null; };
+    W.dailyScanMyProjects = async function () { return { results: [], done: 0, total: 0 }; };
+    saved.fname = W.currentDriveFileName; saved.tab = W.tabData && W.tabData.jiraLinksByUnit;
+    W.tabData = W.tabData || {};
+    var doc = function () { return JSON.parse(store[MY]); };
+    var titles = function () { return doc().bundles.map(function (b) { return b.title; }).join('|'); };
+    var by = function (k) { return doc().bundles.filter(function (b) { return (b.jira || [])[0] === k; })[0]; };
+    var count = function (re) { return calls.filter(function (c) { return re.test(c); }).length; };
+    var run = async function (force) { var r = await W._wbJiraAuto(force === false ? {} : { force: true }); await sleep(1100); return r;   /* 저장은 코드 자신의 것만(0.7초 뒤) — 하네스가 대신 쓰면 '안 썼다'를 못 본다 */ };
+
+    // ══ A. JIRA 코드가 없는 프로젝트 — 아무것도 안 부른다
+    W.currentDriveFileName = 'PX.json'; W.tabData.jiraLinksByUnit = {};
+    var r = await run();
+    chk(r.skipped === 'no-code' && !calls.length, 'JIRA 코드 없는 프로젝트는 요청 0건');
+
+    // ══ B. 프로젝트를 열면(populateTabData) 저절로
+    W.WORK_BUNDLE_POLICY.jiraAuto.delayMs = 300;
+    W.tabData.jiraLinksByUnit = { '': { projectKey: 'GABJO' }, M2: { projectKey: 'GABKJ' } };
+    W.switchTab('gantt'); await sleep(200); W.renderTable(gd); await sleep(300);
+    W.populateTabData(); W.populateTabData(); await sleep(1800); await W._wbFlush(); await sleep(300);
+    chk(count(/jira\/search/) === 2 && count(/jira\/status/) === 1, '여러 번 불려도 한 번만 — 코드마다 검색 1회(' + count(/jira\/search/) + ')');
+    var q = calls.filter(function (c) { return /search/.test(c); })[0] || '';
+    chk(/project in \(GABJO\) AND assignee = currentUser\(\) AND resolution = Unresolved/.test(q), '내 담당 미해결만 묻는다');
+    chk(!count(/jira\/login|^POST/), 'JIRA 로그인·쓰기 요청 없음');
+    var a = by('GABJO-14');
+    chk(!!a && a.title === 'GABJO-14 양면테이프 들뜸' && (a.keys || []).join() === 'GABJO-14' && (a.keyProjects || []).join() === 'PX' && a.auto === 'jira' && a.status === '진행', '카드: 번호+제목 · 번호가 자동 담기 키워드 · 진행 중');
+    chk(!!by('GABJO-7') && doc().bundles.length === 3, '이슈마다 카드 하나 — ' + titles());
+    chk(doc().bundles.filter(function (b) { return (b.jira || []).indexOf('GABKJ-2') >= 0; }).length === 1, '이미 그 번호를 단 손 카드가 있으면 새로 안 만든다');
+    var toastText = D.body.textContent;
+    chk(/JIRA 내 담당 이슈 2건을 카드로 만들었습니다/.test(toastText), '몇 건 만들었는지 알려 준다');
+    await W.wbOpen(); await sleep(900); W._wbSelect(a.id); await sleep(600);
+    var names = [].slice.call(D.querySelectorAll('#wb-body [data-wb-title]')).map(function (x) { return x.textContent; });
+    var openBtn = D.getElementById('wb-open-all'); if (!names.length && openBtn) { openBtn.click(); await sleep(300); names = [].slice.call(D.querySelectorAll('#wb-body [data-wb-title]')).map(function (x) { return x.textContent; }); }
+    chk(names.indexOf('테이프 재발 회신') >= 0, '그 번호가 적힌 업무가 카드에 들어와 있다 — ' + names.join());
+    W.wbClose(); await sleep(200);
+
+    // ══ C. 다시 열기 — 30분 안에는 다시 안 묻고, 다시 물어도 중복 없음
+    calls.length = 0; var p0 = puts;
+    r = await run(false);
+    chk(r.skipped === 'recent' && !calls.length, '30분 안에 다시 열면 요청 0건');
+    r = await run();
+    chk(r.made === 0 && doc().bundles.length === 3 && puts === p0, '다시 물어도 중복 없음 · 바뀐 게 없으면 파일도 안 쓴다');
+
+    // ══ D. 지운 카드는 되살리지 않는다
+    await W.wbOpen(); await sleep(700); W._wbSelect(by('GABJO-7').id); await sleep(400);
+    var realConfirm = W.confirm; W.confirm = function () { return true; };
+    W._wbDelete(); W.confirm = realConfirm; await W._wbFlush(); await sleep(300); W.wbClose();
+    await run();
+    chk(!by('GABJO-7') && (doc().jiraDismissed || []).join() === 'GABJO-7', '지운 이슈 카드는 다시 안 생긴다 — ' + titles());
+
+    // ══ E. 새 담당 이슈 · 해결 · 다시 열림 · 담당만 바뀜
+    jira.open.GABJO = [{ key: 'GABJO-14', summary: '양면테이프 들뜸' }, { key: 'GABJO-20', summary: '새 이슈' }];
+    r = await run();
+    chk(r.made === 1 && !!by('GABJO-20'), '새로 담당이 된 이슈는 다음에 열 때 생긴다');
+    jira.open.GABJO = []; jira.issue['GABJO-14'] = { key: 'GABJO-14', resolution: 'Fixed' };
+    r = await run();
+    chk(r.closed === 1 && by('GABJO-14').status === '완료', 'JIRA 에서 해결된 이슈의 카드는 ‘해결’');
+    chk(by('GABJO-20').status === '진행', '담당만 바뀐(미해결) 이슈 카드는 그대로');
+    chk(doc().bundles.filter(function (b) { return b.id === 'bHand'; })[0].status === '막힘', '손으로 만든 카드의 상태는 안 건드린다');
+    jira.open.GABJO = [{ key: 'GABJO-14', summary: '양면테이프 들뜸' }];
+    r = await run();
+    chk(r.reopened === 1 && by('GABJO-14').status === '진행', '다시 열린 이슈는 ‘진행 중’으로');
+
+    // ══ F. 쓰지 말아야 할 때
+    jira.open.GABJO = [{ key: 'GABJO-30', summary: 'x' }];
+    var before = store[MY];
+    calls.length = 0; jira.status = { ok: true, configured: true, verified: false, reachable: true, user: 'me1' };
+    r = await run();
+    chk(r.skipped === 'jira' && !count(/search|login/) && store[MY] === before, '확인 안 된 JIRA 계정 — 검색도 로그인 시도도 안 함');
+    jira.status = { ok: true, configured: true, verified: true, reachable: true, user: 'other1' };
+    r = await run();
+    chk(r.skipped === 'other-account' && !count(/search/) && store[MY] === before, 'JIRA 계정이 로그인 계정과 다르면 만들지 않는다');
+    jira.status = { ok: true, configured: true, verified: true, reachable: true, user: 'me1' };
+    W._wbReset(); failRead = true;
+    r = await run();
+    chk(r.skipped === 'no-doc' && store[MY] === before, '카드 파일을 못 읽으면 덮어쓰지 않는다');
+    failRead = false; W._wbReset();
+    W.localStorage.setItem('gantt_wb_jira_auto_off', '1'); calls.length = 0;
+    r = await run();
+    chk(r.skipped === 'off' && !calls.length, '이 PC 에서 끄면 요청 0건');
+    W.localStorage.removeItem('gantt_wb_jira_auto_off');
+    r = await run();
+    chk(r.made === 1 && doc().bundles.some(function (b) { return b.id === 'bHand'; }) && (doc().jiraDismissed || []).join() === 'GABJO-7', '파일을 새로 읽어 더한다(있던 카드·지운 기록 유지)');
+    W.fetch = realFetch; gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') { out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); fail++; } }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; }
+  if (W.tabData) W.tabData.jiraLinksByUnit = saved.tab;
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
