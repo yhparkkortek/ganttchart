@@ -67,10 +67,9 @@ f.onload = async function () {
     W._wbNew(); await sleep(200);
     W._wbRuleSet('projects', ['PX']); W._wbField('title', '금형 전개'); W._wbField('due', '2026-12-20'); await sleep(300);
     chk((W._wbMem || []).length === 8, '(준비) 묶음 업무 8건 — ' + (W._wbMem || []).length);
-    // ① 전개 요약 단추 → 보기
-    var sb = [].slice.call(D.querySelectorAll('#wb-detail button')).filter(function (b) { return b.textContent.trim() === '전개 요약'; })[0];
-    chk(!!sb, '[전개 요약] 단추가 [업무 N]·[흐름] 옆에 있다');
-    sb.click(); await sleep(900);
+    // ① 카드를 열면 바로 전개 요약(보기 단추 없음)
+    await sleep(600);
+    chk(![].slice.call(D.querySelectorAll('#wb-detail button')).some(function (b) { return /^(전개 요약|흐름)|^업무 \d/.test(b.textContent.trim()); }) && /업무 8/.test((D.querySelector('#wb-detail [data-wb-count]') || {}).textContent || ''), '보기 단추 없이 바로 전개 요약 + "업무 N" 글자');
     var body = function () { return D.getElementById('wb-body'); };
     var txt = function () { return body().textContent; };
     var st = W._wbStoryInfo();
@@ -81,7 +80,7 @@ f.onload = async function () {
     var w1 = st.weeks[0];
     chk(w1.picks.length === 3 && w1.more === 2, '많은 주는 대표 3줄 + "N건 더" — ' + w1.picks.length + '+' + w1.more);
     chk(w1.picks.map(function (x) { return x.d; }).join(',') === w1.picks.map(function (x) { return x.d; }).slice().sort().join(','), '대표 줄은 날짜순');
-    chk(/\+ 2건 더 — 흐름에서 보기/.test(txt()), '"+ 2건 더 — 흐름에서 보기"');
+    chk(/\+ 2건 더 보기/.test(txt()), '"+ 2건 더 보기"');
     chk(/2주 조용함 \(10\/12~10\/25\)/.test(txt()) && /1주 조용함 \(11\/09~11\/15\)/.test(txt()), '조용한 주는 한 줄로 접는다 — 2주(10/12~10/25)·1주(11/09~11/15)');
     var w4 = st.weeks[4];
     chk(w4.shift === 'Proto → PP' && w4.blocked === 1, '11/02 주: 단계 바뀜 표시 + 막힌 일 1');
@@ -93,21 +92,19 @@ f.onload = async function () {
     chk(st.now.todo.map(function (x) { return x.todo; }).join('|') === 'T1 샘플 확인|출하 일정 확정', '최근 할 일(최근 것부터) — ' + st.now.todo.map(function (x) { return x.todo; }).join('|'));
     chk(st.now.blocked.map(function (x) { return x.issue; }).join('|') === '금형 수정 지연 — 공급사 회신 없음', '최근 막힌 일(마지막 움직임 14일 안) — 10/28 것은 빠짐');
     chk(aiCalls.length === 0, '여기까지 AI 0회');
-    // ③ 주를 누르면 흐름 보기에서 그 주로
-    var wl = [].slice.call(D.querySelectorAll('#wb-body div[onclick*="_wbStoryGo"]')).filter(function (x) { return /^11\/02~/.test(x.textContent); })[0];
-    chk(!!wl, '(준비) 11/02 주 머리');
-    wl.click(); await sleep(500);
-    var hd = D.querySelector('#wb-body [data-wb-d="2026-11-04"]');
-    var br = body().getBoundingClientRect();
-    // 흐름이 짧으면 끝까지 내려가도 맨 위에 못 온다 — 그땐 '끝까지 내려가 그 날이 보인다' 로 본다
-    var bb = body(), atEnd = bb.scrollTop > 0 && bb.scrollTop >= bb.scrollHeight - bb.clientHeight - 2;
-    var hTop = hd ? hd.getBoundingClientRect().top - br.top : 9999;
-    chk(!!hd && (Math.abs(hTop) < 30 || (atEnd && hTop >= 0 && hTop < bb.clientHeight)), '주 머리 → 흐름 보기의 11/04 로 스크롤 — 위에서 ' + Math.round(hTop) + 'px' + (atEnd ? '(끝까지 내림)' : ''));
-    // 📐 [7차] 흐름 보기 — 오래 빈 사이는 'N일 조용함' 한 줄, 메일 업무의 [문제점]도 막힌 일로
-    var ft = body().textContent;
-    chk(/17일 조용함/.test(ft) && /12일 조용함/.test(ft) && !/6일 조용함/.test(ft), '흐름: 7일 넘게 빈 사이만 "N일 조용함" (10/10→10/28 · 11/05→11/18)');
-    chk(/T0 샘플 품질[\s\S]*막힌 일 도장 얼룩 발생/.test(ft), '흐름: 메일 업무의 문제점도 "막힌 일" 로 보인다');
-    W._wbView('story'); await sleep(400);
+    // ③ 주를 누르면 그 자리에서 펼쳐진다(업무·일일보고 전부, 내용까지)
+    var week = function (d) { return D.querySelector('#wb-body [data-wb-week="' + d + '"]'); };
+    chk(week('2026-10-05').querySelectorAll('[data-wb-ev]').length === 3, '(접힘) 첫 주는 대표 3줄');
+    week('2026-10-05').querySelector('[data-wb-more]').click(); await sleep(400);
+    chk(week('2026-10-05').getAttribute('data-wb-open') === '1' && week('2026-10-05').querySelectorAll('[data-wb-ev]').length === 5, '"+ 2건 더 보기" → 그 주 5건이 모두 보인다');
+    chk(week('2026-11-02').getAttribute('data-wb-open') === '0', '다른 주는 그대로 접혀 있다');
+    week('2026-11-02').firstElementChild.click(); await sleep(400);
+    chk(week('2026-11-02').getAttribute('data-wb-open') === '1' && !!week('2026-11-02').querySelector('[data-wb-d="2026-11-04"]'), '주 머리를 눌러도 펼쳐진다 — 11/04');
+    week('2026-10-26').firstElementChild.click(); await sleep(300);
+    chk(/T0 샘플 품질[\s\S]*막힌 일 도장 얼룩 발생/.test(week('2026-10-26').textContent), '펼친 줄: 메일 업무의 문제점도 "막힌 일" 로 보인다');
+    week('2026-10-26').firstElementChild.click(); await sleep(300);
+    week('2026-11-02').firstElementChild.click(); await sleep(300);
+    chk(week('2026-11-02').getAttribute('data-wb-open') === '0' && week('2026-10-05').getAttribute('data-wb-open') === '1', '다시 누르면 접힌다(다른 주 상태는 유지)');
     // ④ 🤖 한 문단 — 누를 때만 1회, 근거 번호 없는 문장 버림, 묶음에 보관
     var ab = [].slice.call(D.querySelectorAll('#wb-body button')).filter(function (b) { return /한 문단으로/.test(b.textContent); })[0];
     chk(!!ab, '[🤖 한 문단으로] 단추');
@@ -121,17 +118,21 @@ f.onload = async function () {
     chk(!!sto && sto.lines.length === 1 && sto.now.length === 1 && sto.dropped === 2, '근거 번호(#E) 없거나 없는 번호인 문장 2개 버림, 남은 문장만 묶음 파일에 보관 — ' + JSON.stringify(sto && [sto.lines, sto.now, sto.dropped]));
     chk(/한 문단 요약/.test(txt()) && /10월 초 금형 PO 가 발행되었다/.test(txt()) && !/#E1/.test(txt()) && !/근거 없는 문장이다/.test(txt()), '화면엔 남은 문장만, #E 는 날짜 칩으로');
     var chip = [].slice.call(D.querySelectorAll('#wb-body span[onclick*="_wbStoryGo"]')).filter(function (x) { return x.textContent === '10/06'; })[0];
-    chk(!!chip, '#E1 → 날짜 칩 10/06(누르면 흐름 그 날로)');
+    chk(!!chip, '#E1 → 날짜 칩 10/06');
+    var oa = D.getElementById('wb-open-all'); if (oa && /접기/.test(oa.textContent)) { oa.click(); await sleep(300); }
+    chip = [].slice.call(D.querySelectorAll('#wb-body span[onclick*="_wbStoryGo"]')).filter(function (x) { return x.textContent === '10/06'; })[0];
+    if (chip) chip.click(); await sleep(400);
+    var d6 = D.querySelector('#wb-body [data-wb-week="2026-10-05"]');
+    chk(!!d6 && d6.getAttribute('data-wb-open') === '1' && !!d6.querySelector('[data-wb-d="2026-10-06"]'), '날짜 칩을 누르면 그 주가 펼쳐지고 그 날이 있다');
     chk(!/그 뒤로 업무가 바뀌었습니다/.test(txt()), '방금 만든 요약 — 바뀜 안내 없음');
     // ⑤ 다시 열어도 AI 0회 · 사건이 바뀌면 안내만
     W.wbClose(); await sleep(100); await W.wbOpen(); await sleep(800);
     W._wbListOpen(); await sleep(100);
     [].slice.call(D.querySelectorAll('#wb-list-items [data-wb-sel]')).filter(function (x) { return /금형 전개/.test(x.textContent); })[0].click(); await sleep(200);
-    W._wbView('story'); await sleep(600);
+    await sleep(600);
     chk(aiCalls.length === 1 && /10월 초 금형 PO 가 발행되었다/.test(txt()), '다시 열면 보관된 요약 그대로 — AI 1회 그대로');
     DAILY['2026-11-20'] = [{ name: '금형 PO 공유', project: 'PX.json', note: 'T1 샘플 측정', next: '', issue: '' }];
     W._wbRescan(); await sleep(1500);
-    if (W._wbView) { W._wbView('story'); await sleep(500); }
     chk(/그 뒤로 업무가 바뀌었습니다/.test(txt()) && aiCalls.length === 1, '사건이 바뀌면 "다시 만들 수 있다" 안내만(저절로 AI 안 부름)');
     // ⑤-1 📊 엑셀 리포트에도 — 둘째 시트 '전개 요약', 화면과 같은 storyOf(가짜는 writeFile 하나 — 통에 담긴 시트를 본다)
     var written = []; saved.wf = W.XLSX.writeFile; W.XLSX.writeFile = function (wb, fn) { written.push({ wb: wb, fn: fn }); };
@@ -158,15 +159,14 @@ f.onload = async function () {
     // ⑥ 600px 창 — 옆 스크롤 없음, 위 단추 한 줄
     var box = D.getElementById('wb-box'), bw0 = box.style.width;
     box.style.width = '600px';
-    for (var k = 0; k < 30 && !W._wbIsCompact(); k++) await sleep(100);
-    await sleep(300);
+    await sleep(400);
     chk(body().scrollWidth <= body().clientWidth + 1, '600px 창 전개 요약 — 옆 스크롤 없음 (' + body().scrollWidth + ' / ' + body().clientWidth + ')');
     var fd = D.getElementById('wb-detail');
-    var vb = [].slice.call(fd.querySelectorAll('button')).filter(function (x) { return /^(흐름|업무 \d|전개 요약)/.test(x.textContent.trim()) || /_wbExcel\('one'\)|_wbRescan/.test(x.getAttribute('onclick') || ''); }).map(function (x) { return Math.round(x.getBoundingClientRect().top); });
-    chk(vb.length >= 5 && vb.every(function (t) { return Math.abs(t - vb[0]) < 4; }), '600px 창 — [업무 N]·[흐름]·[전개 요약]·📊·🔄 한 줄 — ' + vb.join(','));
+    var vb = [].slice.call(fd.querySelectorAll('button')).filter(function (x) { return x.id === 'wb-open-all' || /_wbExcel\('one'\)|_wbRescan/.test(x.getAttribute('onclick') || ''); }).map(function (x) { return Math.round(x.getBoundingClientRect().top); });
+    chk(vb.length === 3 && vb.every(function (t) { return Math.abs(t - vb[0]) < 4; }), '600px 창 — 전체 펼치기·📊·🔄 한 줄 — ' + vb.join(','));
     box.style.width = bw0; await sleep(300);
     // ⑦ 영문
-    W._currentLang = 'en'; W._wbView('story'); await sleep(300);
+    W._currentLang = 'en'; var oa2 = D.getElementById('wb-open-all'); if (oa2) oa2.click(); await sleep(100); oa2 = D.getElementById('wb-open-all'); if (oa2 && /Collapse/.test(oa2.textContent)) oa2.click(); await sleep(300);
     chk(/start[\s\S]*last/.test(txt()) && /Now · last activity/.test(txt()) && /quiet week/.test(txt()), '영문 화면');
     W._currentLang = 'ko';
     W.wbClose();

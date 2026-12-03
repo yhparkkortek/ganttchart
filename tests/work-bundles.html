@@ -85,40 +85,37 @@ f.onload = async function () {
     chk(W._wbPosResetOnce() === false && !!JSON.parse(W.localStorage.getItem(PK))['wb-box'], '두 번째부턴 안 지운다(사람이 다시 옮긴 자리는 기억)');
     if (prevPos === null) W.localStorage.removeItem(PK); else W.localStorage.setItem(PK, prevPos);
     if (prevFlag === null) W.localStorage.removeItem('gantt_wb_pos_reset_v1'); else W.localStorage.setItem('gantt_wb_pos_reset_v1', prevFlag);
-    var rows = function () { return [].slice.call(D.querySelectorAll('#wb-body tbody tr[data-wb-id]')).map(function (tr) { return tr.querySelector('b').textContent; }); };
+    // [2026-12-03] 업무 표가 없어졌다 — 전개 요약을 전체 펼친 뒤 업무 줄을 읽는다(실제 [🔽 전체 펼치기] 단추)
+    var openAll = function () { var b = D.getElementById('wb-open-all'); if (b && /펼치기/.test(b.textContent)) b.click(); };
+    var rows = function () { openAll(); return [].slice.call(D.querySelectorAll('#wb-body [data-wb-id] [data-wb-title]')).map(function (b) { return b.textContent; }); };
+    var actBtn = function (nm, act) { openAll(); var r = [].slice.call(D.querySelectorAll('#wb-body [data-wb-id]')).filter(function (x) { return x.querySelector('[data-wb-title]').textContent === nm; })[0]; return r && r.querySelector('[data-wb-act="' + act + '"]'); };
     chk(rows().length === 0, '새 묶음 — 조건이 없으면 비어 있다');
     // ③ 조건: 자재 코드
     W._wbRuleSet('codes', '132993'); await sleep(300);
     chk(rows().join(',') === '금형 PO 공유,샘플 금형 품질', '조건(코드 132993)에 맞는 업무가 저절로 들어온다 — ' + rows().join(','));
-    // ③-1 📐 [2026-12-01 요청 "1366에서 옆 스크롤 없게"] 표 자리가 좁으면 칸을 합친 좁은 표(5칸) — 옆으로 안 넘친다
+    // ③-1 📐 [2026-12-01 요청 "1366에서 옆 스크롤 없게"] 업무 줄은 창이 좁아도 옆으로 안 넘친다
     var wbody = function () { return D.getElementById('wb-body'); };
-    var ths = function () { return [].slice.call(D.querySelectorAll('#wb-body thead th')).map(function (t) { return t.textContent.trim(); }).filter(Boolean); };
-    var detW = function () { return Math.round(D.getElementById('wb-detail').clientWidth); };
-    chk(wbody().scrollWidth <= wbody().clientWidth + 1, '지금 창에서 표가 옆으로 안 넘친다 — 표 자리 ' + detW() + 'px · ' + (W._wbIsCompact() ? '좁은 표' : '넓은 표') + ' ' + ths().length + '칸');
-    // ResizeObserver 는 화면을 그릴 때 온다 — 정해진 시간 대신 바뀔 때까지(최대 3초) 기다린다(헤드리스에서 400ms 고정은 가끔 모자랐다)
     var waitFor = async function (f) { for (var k = 0; k < 30 && !f(); k++) await sleep(100); };
+    chk(wbody().scrollWidth <= wbody().clientWidth + 1, '지금 창에서 옆으로 안 넘친다 — 본문 ' + wbody().scrollWidth + ' / 자리 ' + wbody().clientWidth);
     var boxW0 = box.style.width;
-    box.style.width = '600px'; await waitFor(function () { return W._wbIsCompact() === true; });
-    chk(W._wbIsCompact() === true, '창을 600px 로 줄이면 좁은 표로 다시 그린다 — 표 자리 ' + detW() + 'px');
-    chk(wbody().scrollWidth <= wbody().clientWidth + 1, '600px 창에서도 옆 스크롤 없음 — 표 ' + wbody().scrollWidth + ' / 자리 ' + wbody().clientWidth);
+    box.style.width = '600px'; await sleep(500);
+    chk(wbody().scrollWidth <= wbody().clientWidth + 1, '600px 창에서도 옆 스크롤 없음 — ' + wbody().scrollWidth + ' / ' + wbody().clientWidth);
     var tops6 = [].slice.call(D.querySelectorAll('#wb-list button, #wb-list input, #wb-list select')).map(function (b) { return Math.round(b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2); });
     chk(tops6.length >= 7 && tops6.every(function (t) { return Math.abs(t - tops6[0]) < 4; }), '600px 창에서도 위쪽 줄(▾ 묶음·＋·이름·마일스톤·기한·상태·🗑·🗺)이 한 줄 — ' + tops6.join(','));
-    chk(ths().join(',') === '날짜,업무,내용,현황', '좁은 표 머리글 — 날짜·업무·내용·현황(+단추 칸) — ' + ths().join(','));
-    chk(rows().join(',') === '금형 PO 공유,샘플 금형 품질', '좁은 표에서도 같은 업무 — ' + rows().join(','));
-    var r0 = D.querySelector('#wb-body tbody tr[data-wb-id]');
-    chk(!!r0 && /PX|QX/.test(r0.cells[1].textContent) && /조건/.test(r0.cells[1].textContent), '업무 칸 아래에 프로젝트·근거가 같이 보인다');
-    chk(!!r0 && r0.querySelectorAll('button').length === 2, '🔗·✕ 단추는 그대로');
-    box.style.width = '1100px'; await waitFor(function () { return W._wbIsCompact() === false; });
-    chk(W._wbIsCompact() === false && ths().length === 8, '넓히면 원래 9칸 표로 돌아온다 — ' + ths().length + '칸(단추 칸 제외) · 표 자리 ' + detW() + 'px · 창 ' + box.style.width + ' / ' + Math.round(box.getBoundingClientRect().width) + 'px');
+    chk(rows().join(',') === '금형 PO 공유,샘플 금형 품질', '600px 에서도 같은 업무 — ' + rows().join(','));
+    var r0 = wbody().querySelector('[data-wb-id]');
+    chk(!!r0 && /조건/.test(r0.textContent) && r0.querySelectorAll('button[data-wb-act]').length === 2, '업무 줄에 근거·🔗·✕');
+    chk(![].slice.call(D.querySelectorAll('#wb-detail button')).some(function (b) { return /^(흐름|전개 요약)|^업무 \d/.test(b.textContent.trim()); }) && !wbody().querySelector('table'), '보기 단추(업무·흐름·전개 요약)와 업무 표는 없다 — 한 화면');
     box.style.width = boxW0; await sleep(400);
     // ④ 이어진 업무 — 같은 메일 스레드(키·refs), 코드, JIRA
     var idxOf = function (nm) { return (W._wbMem || []).map(function (m) { return m.t.n; }).indexOf(nm); };
-    W._wbLinkAt(idxOf('금형 PO 공유')); await sleep(300);
+    actBtn('금형 PO 공유', 'link').click(); await sleep(300);
     var cand = (W._wbLinkCand || []).map(function (l) { return l.t.n + ':' + l.why.join('+'); });
     chk(cand.join('|') === '금형 툴링 비용:thread', '🔗 이어진 업무 — 같은 메일 스레드만(관련 없는 회로 Cost 는 안 나온다) — ' + cand.join('|'));
     W._wbAddLinked(-1); await sleep(300);
     chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용,샘플 금형 품질', '모두 묶기 → 들어온다');
-    var whyT = D.querySelector('#wb-body tr[data-wb-id*="u2"]');
+    rows();
+    var whyT = D.querySelector('#wb-body [data-wb-id*="u2"]');
     chk(!!whyT && /같은 메일/.test(whyT.textContent), '들어온 까닭이 보인다(🧵 같은 메일)');
     // ⑤ 흔한 제목은 같은 제목만으로 안 잇는다 / JIRA 번호는 프로젝트를 건너 잇는다
     var tPX6 = W._wbInternals.linkedOf((W._wbMem || [])[0].t);   // 아무 업무
@@ -151,7 +148,7 @@ f.onload = async function () {
     var listEls = [].slice.call(D.querySelectorAll('#wb-list-items [data-wb-sel]'));
     chk(listEls.length === 2, '▾ 목록에 묶음 둘');
     listEls[listEls.length - 1].click(); await sleep(300);   // 처음 만든 묶음(목록 맨 아래)
-    W._wbExcludeAt(idxOf('샘플 금형 품질')); await sleep(300);
+    actBtn('샘플 금형 품질', 'drop').click(); await sleep(300);
     chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용', '✕ 로 뺀 업무는 조건에 맞아도 빠진다 — ' + rows().join(','));
     W._wbField('title', '글래스 브라켓 금형 수정'); W._wbField('stage', 'Proto');
     await W._wbFlush(); await sleep(200);
@@ -166,30 +163,30 @@ f.onload = async function () {
     await W.wbOpen(); await sleep(1500);
     chk(await pickBundle(/글래스 브라켓 금형 수정/), '다시 열면 저장한 묶음이 ▾ 목록에 그대로');
     chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용', '다시 열어도 업무(조건+넣은 것−뺀 것) 그대로 — ' + rows().join(','));
-    // ⑨ 흐름(날짜순) — 업무 + 내 일일보고
-    W._wbView('flow'); await sleep(800);
-    var flow = D.getElementById('wb-body').textContent;
-    chk(/11\/03[\s\S]*금형 PO 공유[\s\S]*11\/04[\s\S]*공급사에 금형 수정 요청함[\s\S]*11\/05[\s\S]*금형 툴링 비용/.test(flow), '흐름: 날짜순으로 메일 업무 → 내 일일보고(한 일·할 일) → 다음 메일');
-    // 📐 [2026-12-01 7차 "흐름 보기도 같은 방식으로"] 날짜는 왼쪽 칸(MM/DD + 요일), 같은 말 반복 없음
-    var dc = D.querySelector('#wb-body [data-wb-d="2026-11-03"]');
-    chk(!!dc && W.getComputedStyle(dc).display === 'flex' && /^11\/03화/.test(dc.firstElementChild.textContent.replace(/\s/g, '')), '날짜는 줄 머리 띠가 아니라 왼쪽 칸 — ' + (dc && dc.firstElementChild.textContent));
-    chk(!/2026-11-/.test(flow) && !/PX/.test(flow), '올해 날짜는 MM/DD 만 · 프로젝트가 하나면 프로젝트 이름은 안 적는다');
-    chk(/금형 PO 공유\s*내 일일보고/.test(flow) && /할 일 T1 일정 확인/.test(flow), '일일보고는 업무 이름 + 작은 "내 일일보고" 꼬리 · 할 일은 전개 요약과 같은 말');
-    chk((flow.match(/내 일일보고/g) || []).length === 1, '같은 날 일일보고는 흐름에 한 번만(가짜 달 목록이 석 달 모두 11-04 를 돌려줘도) — ' + (flow.match(/내 일일보고/g) || []).length + '번');
-    // ⑨-1 📐 [2026-12-01 요청 "흐름 보기도 1366에서"] 600px 창(1366·1280 의 여백 맞춤)에서도 옆 스크롤 없이 — 끊김 없는 긴 글(코드·주소)도 줄을 바꾼다
+    // ⑨ 전체 펼친 전개 요약 — 업무 + 내 일일보고가 날짜순으로(옛 흐름 보기의 자리)
+    await sleep(800); openAll(); await sleep(200);
+    var evs = function () { return [].slice.call(D.querySelectorAll('#wb-body [data-wb-ev]')); };
+    var flow = evs().map(function (x) { return x.textContent; }).join(' | ');
+    chk(/11\/03[\s\S]*금형 PO 공유[\s\S]*11\/04[\s\S]*공급사에 금형 수정 요청함[\s\S]*11\/05[\s\S]*금형 툴링 비용/.test(flow), '날짜순으로 메일 업무 → 내 일일보고(한 일·할 일) → 다음 메일');
+    chk(!/2026-11-/.test(flow) && !/PX/.test(flow), '줄 날짜는 MM/DD 만 · 프로젝트가 하나면 프로젝트 이름은 안 적는다');
+    chk(/금형 PO 공유\s*내 일일보고/.test(flow) && /할 일 T1 일정 확인/.test(flow), '일일보고는 업무 이름 + 작은 "내 일일보고" 꼬리 · 할 일 줄');
+    chk((flow.match(/내 일일보고/g) || []).length === 1, '같은 날 일일보고는 한 번만(가짜 달 목록이 석 달 모두 11-04 를 돌려줘도) — ' + (flow.match(/내 일일보고/g) || []).length + '번');
+    var daily = evs().filter(function (x) { return x.getAttribute('data-wb-ev') === 'daily'; })[0];
+    chk(!!daily && !daily.querySelector('[data-wb-act]'), '일일보고 줄엔 🔗·✕ 가 없다');
+    // ⑨-1 📐 600px 창(1366·1280 의 여백 맞춤)에서도 옆 스크롤 없이 — 끊김 없는 긴 글(코드·주소)도 줄을 바꾼다
     box = D.getElementById('wb-box');   // ⚠️ wbOpen 이 창을 새로 만든다 — 위에서 잡은 box 는 떨어져 나간 옛 창
     var bw0 = box.style.width;
-    box.style.width = '600px'; await waitFor(function () { return W._wbIsCompact() === true; }); await sleep(200);
+    box.style.width = '600px'; await sleep(600);
     var fb = D.getElementById('wb-body'), fd = D.getElementById('wb-detail');
-    chk(fb.scrollWidth <= fb.clientWidth + 1, '600px 창 흐름 보기 — 옆 스크롤 없음 (흐름 ' + fb.scrollWidth + ' / 자리 ' + fb.clientWidth + ')');
+    chk(fb.scrollWidth <= fb.clientWidth + 1, '600px 창 펼친 보기 — 옆 스크롤 없음 (' + fb.scrollWidth + ' / ' + fb.clientWidth + ')');
     chk(fd.scrollWidth <= fd.clientWidth + 1, '600px 창 — 위쪽 칸(이름·조건 줄)도 옆으로 안 넘친다 (' + fd.scrollWidth + ' / ' + fd.clientWidth + ')');
     var longTok = 'LNW_STELLAR32_32.0_ECO_REQUEST_' + new Array(12).join('ABCDEFGHIJ');
-    var fdiv = fb.querySelector('div[style*="margin-left:18px"]');
-    chk(!!fdiv, '(준비) 흐름 안 내용 줄');
+    var fdiv = fb.querySelector('[data-wb-ev] div[style*="margin-left:18px"]');
+    chk(!!fdiv, '(준비) 펼친 줄의 내용');
     if (fdiv) { var keep = fdiv.textContent; fdiv.textContent = longTok; chk(fb.scrollWidth <= fb.clientWidth + 1, '끊김 없는 긴 글(' + longTok.length + '자)도 줄을 바꿔 옆 스크롤 없음 (' + fb.scrollWidth + ' / ' + fb.clientWidth + ')'); fdiv.textContent = keep; }
-    var vb = [].slice.call(fd.querySelectorAll('button')).filter(function (x) { return /^(흐름|업무 \d)/.test(x.textContent.trim()) || /_wbExcel\('one'\)|_wbRescan/.test(x.getAttribute('onclick') || ''); }).map(function (x) { return Math.round(x.getBoundingClientRect().top); });
-    chk(vb.length >= 4 && vb.every(function (t) { return Math.abs(t - vb[0]) < 4; }), '600px 창 — [업무 N]·[흐름]·📊·🔄 한 줄 그대로 — ' + vb.join(','));
-    box.style.width = bw0; await waitFor(function () { return W._wbIsCompact() === false; });
+    var vb = [].slice.call(fd.querySelectorAll('button')).filter(function (x) { return x.id === 'wb-open-all' || /_wbExcel\('one'\)|_wbRescan/.test(x.getAttribute('onclick') || ''); }).map(function (x) { return Math.round(x.getBoundingClientRect().top); });
+    chk(vb.length === 3 && vb.every(function (t) { return Math.abs(t - vb[0]) < 4; }), '600px 창 — 전체 펼치기·📊·🔄 한 줄 — ' + vb.join(','));
+    box.style.width = bw0; await sleep(400);
     W.wbClose();
     gd.length = 0;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }

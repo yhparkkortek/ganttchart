@@ -1110,7 +1110,9 @@
             members3: (d.tabData && d.tabData.projectMembers3) || [],
             logs: [],                       // 다른 프로젝트의 "오늘 손댄 것"은 안 본다 — 내 기록이 아니다
             project: String(entry.file_name).replace(/\.json$/i, ''),
-            entry: entry
+            entry: entry,
+            // 🎫 그 프로젝트에 등록된 JIRA 코드 — 이슈 카드의 '이슈 고르기'가 쓴다(js/88)
+            jiraKeys: window._jiraProjectKeysOf ? window._jiraProjectKeysOf((d.tabData || {}).jiraLinksByUnit) : []
         });
         _dailyScanTime({ tag: tag, f: entry.file_name, rows: rows.length, deser: Math.round(_t1 - _t0), collect: Math.round(performance.now() - _t1) });
         _projCache[key] = got;

@@ -91,18 +91,18 @@ f.onload = async function () {
     r1.querySelector('.wb-tag').click(); await sleep(1500);
     chk(W.getComputedStyle(D.getElementById('wb-modal')).display !== 'none' && /금형 수정/.test((D.getElementById('wb-title-in') || {}).value || ''), '이름표를 누르면 그 묶음이 열린 창');
     // ⑤ 묶음 창에서 원문 메일 보기
-    var mailBtns = function () { return [].slice.call(D.querySelectorAll('#wb-body span[onclick*="_wbMailRaw"]')); };
+    var openAllBtn = function () { return D.getElementById('wb-open-all'); };
+    if (openAllBtn() && /펼치기/.test(openAllBtn().textContent)) openAllBtn().click();
+    await sleep(900);
+    var mailBtns = function () { return [].slice.call(D.querySelectorAll('#wb-body [data-wb-ev="task"] span[onclick*="_wbMailRaw"]')); };
     var n0 = mailBtns().length;
-    chk(n0 === 2, '업무 표 — 메일에서 온 업무(원문 있는 2건)에만 📧 (원문 없는 업무엔 없다) — ' + n0 + '개');
+    chk(n0 === 2, '펼친 전개 요약 — 메일에서 온 업무(원문 있는 2건)에만 📧 (원문 없는 업무엔 없다) — ' + n0 + '개');
     if (mailBtns()[0]) mailBtns()[0].click(); await sleep(200);
     chk(rawCalls.length === 1 && rawCalls[0] && rawCalls[0].subject === '금형 PO 발행', '📧 → showMailRawModal 에 그 업무의 원문 객체가 넘어간다 — ' + (rawCalls[0] && rawCalls[0].subject));
-    W._wbView('flow'); await sleep(900);
-    chk(mailBtns().length === 2, '흐름 보기에도 📧 — ' + mailBtns().length + '개');
     if (mailBtns()[1]) mailBtns()[1].click(); await sleep(200);
-    chk(rawCalls.length === 2 && rawCalls[1].subject === '툴링', '흐름의 📧 도 같은 원문 창');
-    W._wbView('story'); await sleep(900);
-    chk(mailBtns().length >= 1, '전개 요약의 대표 줄에도 📧 — ' + mailBtns().length + '개');
-    W._wbView('list'); await sleep(300);
+    chk(rawCalls.length === 2 && rawCalls[1].subject === '툴링', '두 번째 📧 도 같은 원문 창');
+    openAllBtn().click(); await sleep(300);   // 접기
+    chk(mailBtns().length >= 1, '접은 대표 줄에도 📧 — ' + mailBtns().length + '개');
     // ⑥ 간트 검색 — 묶음 이름으로도 걸린다
     W.wbClose();
     var hit = function (q) { return gd.map(function (r, i) { return i; }).filter(function (i) { return i > 0 && W._gsRowMatches(gd[i], q, false, false, false); }); };

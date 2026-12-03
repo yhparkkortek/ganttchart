@@ -35,8 +35,9 @@
         dateLikeCode: /^(2[0-9]|3[0-5])(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/,   // YYMMDD 처럼 생긴 6자리는 코드가 아니라 날짜(260909)
         jiraRe: /\b([A-Z][A-Z0-9]{2,9}-\d{1,6})\b/g,
         rescanMs: 5 * 60 * 1000,
-        flowMonths: 3,                  // 흐름 보기에서 내 일일보고를 읽을 달 수(최근)
-        tableMinW: 700,                 // 업무 표 9칸이 다 들어가는 폭(px) — 표 자리가 이보다 좁으면 칸을 합친 좁은 표(5칸)로 그린다(옆 스크롤 없음)
+        flowMonths: 3,                  // 전개 요약·엑셀 흐름에 넣을 내 일일보고를 읽는 달 수(최근)
+        // 🎫 [2026-12-03] JIRA 이슈 고르기 — 등록된 프로젝트 코드(Summary 모델 카드·JIRA 페이지)의 이슈 목록
+        jiraPick: { codeRe: /^[A-Z][A-Z0-9]{2,9}$/, max: 100, show: 40, ttlMs: 10 * 60 * 1000 },
         // 📈 전개 요약 — 주마다 대표 줄 수 · 줄 길이 · '지금' 이 보는 날 수(마지막 움직임 기준) · 오래 조용하면 주황 · AI 에 넘길 사건 상한
         // 🎯 이슈 카드 — 이 일수보다 오래 움직임이 없으면 '정체' 로 알린다
         card: { staleDays: 7 },
@@ -166,6 +167,8 @@
                 codes: codesOf(content + ' ' + subj), jira: jiraOf(content + ' ' + subj), mailRaw: row._mailRaw || null
             });
         }
+        // 🎫 그 프로젝트에 등록된 JIRA 코드 — 훑기 결과(캐시)에 같이 실려 있어야 다음 번에도 남는다
+        out.wbProject = pj; out.wbJira = (ctx && ctx.jiraKeys) || [];
         return out;
     }
     function openProject() { return String(window.currentDriveFileName || '').replace(/\.json$/i, '').trim(); }
@@ -198,7 +201,13 @@
             try {
                 var st = await window.dailyScanMyProjects(scope === 'team' ? 'wbteam' : 'wb', function (ctx) { return tasksFromCtx(ctx); },
                     function (o) { _scan.done = o.done; _scan.total = o.total; paintScan(); }, scope === 'team' ? { onlyMyProjects: false } : undefined);
-                (st.results || []).forEach(function (r) { if (Array.isArray(r)) all = all.concat(r.filter(function (t) { return t.p !== open; })); });
+                var pj = {};
+                (st.results || []).forEach(function (r) {
+                    if (!Array.isArray(r)) return;
+                    all = all.concat(r.filter(function (t) { return t.p !== open; }));
+                    if (r.wbProject) pj[r.wbProject] = r.wbJira || [];
+                });
+                _pjJira = pj;
                 _scan.errs = st.errs || [];
             } catch (e) { _scan.errs = [e.message]; }
         }
@@ -307,7 +316,10 @@
     window._wbFlush = saveNow;
 
     // ── 화면 ──────────────────────────────────────────────────────────────────
-    var _sel = null, _view = 'list', _linkFor = null, _flowDaily = null;
+    var _sel = null, _linkFor = null, _flowDaily = null, _flowP = null, _flowGen = 0;
+    var _open = {}, _openFor = null, _allOpen = false;   // 펼친 주(월요일 날짜)·'undated' — 카드를 바꾸면 비운다
+    var _pjJira = {};   // 프로젝트 → 등록된 JIRA 코드(훑을 때 받는다). 열린 프로젝트는 화면 값을 바로 읽는다
+    var _jp = null, _jl = {};   // 이슈 고르기 창 { id: 카드, q } · 코드 → { at, busy, ok, issues, msg }
     var _who = '', _whoDoc = null, _whoErr = '', _people = null;   // 👀 팀원 카드 보기(읽기 전용) — _who = 그 사람 계정, '' = 나
     function shownDoc() { return _who ? _whoDoc : _doc; }
     function cur() { var d = shownDoc(); return (d && d.bundles || []).filter(function (b) { return b.id === _sel; })[0] || null; }
@@ -482,63 +494,22 @@
             (ruleEmpty(r) ? '' : '<button onclick="window._wbRuleClear()" title="' + esc(T('조건 지우기 — 넣은 업무는 남는다', 'Clear rule')) + '" style="' + btnSt('danger') + '">↺</button>') +
             '</div>';
     }
-    function membersTableHtml(b, mem) {
-        var open = openProject(), gdNow = (typeof globalData !== 'undefined' && globalData) ? globalData : (window.globalData || []);
-        var liveStatus = function (t) {
-            if (t.p !== open) return t.status;
-            var row = gdNow[t.idx], ci = (typeof colIdx !== 'undefined' && colIdx) ? colIdx : (window.colIdx || {});
-            return (row && nameOfRow(row) === t.n && ci.status != null && ci.status !== -1) ? String(row[ci.status] || '') : t.status;
-        };
-        var cfg = {
-            empty: ruleEmpty(b.rule) && !(b.include || []).length
-                ? T('조건을 고르거나(위 줄), 업무 하나에서 🔗 이어진 업무로 모으세요.', 'Pick conditions above, or gather linked tasks with 🔗.')
-                : T('조건에 맞는 업무가 없습니다.', 'No tasks match.'),
-            repaint: paint,
-            rowAttr: function (m) { return 'data-wb-id="' + esc(m.t.id) + '"'; },
-            cols: [
-                { id: 'why', label: T('근거', 'Why'), w: '96px', html: function (m) { return m.why.map(whyChip).join(''); } },
-                { id: 'date', label: T('날짜', 'Date'), w: '78px', nowrap: true, firstDir: -1, sort: function (m) { return m.t.date || 0; }, html: function (m) { return esc(ymdOf(m.t.date).slice(2)); } },
-                { id: 'stage', label: T('단계', 'Stage'), w: '52px', nowrap: true, align: 'center', sort: function (m) { return m.t.stageCode; }, html: function (m) { return '<span title="' + esc(m.t.stage) + '">' + esc(m.t.stageCode || '-') + '</span>'; } },
-                { id: 'cat', label: T('구분', 'Role'), w: '50px', nowrap: true, align: 'center', sort: function (m) { return m.t.cat; }, html: function (m) { return esc(m.t.cat || ''); } },
-                { id: 'proj', label: T('프로젝트', 'Project'), sort: function (m) { return m.t.p; }, html: function (m) { return window._rr && window._rr.projHtml ? window._rr.projHtml(m.t.p, m.t.p === open, '', '') : esc(m.t.p); } },
-                { id: 'task', label: T('업무', 'Task'), w: '24%', sort: function (m) { return m.t.n; }, html: function (m) {
-                    return '<b style="color:#2c5f8a;">' + esc(m.t.n) + '</b>' + (m.t.kind ? ' <span style="color:#888; font-size:11px;">[' + esc(m.t.kind) + ']</span>' : '') + mailBtn(m.t.mailRaw);
-                } },
-                { id: 'text', label: T('내용', 'Content'), w: '34%', html: function (m) {
-                    return (m.t.core ? '<div style="color:#222;">' + esc(m.t.core) + '</div>' : '') +
-                           (m.t.todo ? '<div style="color:#1971c2; margin-top:2px;">To do: ' + esc(m.t.todo) + '</div>' : '') +
-                           (m.t.issue ? '<div style="color:#b1432f; margin-top:2px;">⚠️ ' + esc(m.t.issue) + '</div>' : '');
-                } },
-                { id: 'stat', label: T('현황', 'Status'), w: '60px', nowrap: true, align: 'center', html: function (m) { var s = liveStatus(m.t); return (s && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(s) : esc(s || ''); } },
-                { id: 'ops', label: '', w: '58px', nowrap: true, align: 'center', html: function (m) {
-                    return '<button onclick="event.stopPropagation(); window._wbLinkAt(' + mem.indexOf(m) + ')" title="' + esc(T('이어진 업무 — 같은 메일·코드·JIRA', 'Linked tasks')) + '" style="' + btnSt() + ' height:20px; padding:0 5px;">🔗</button> ' +
-                           '<button onclick="event.stopPropagation(); window._wbExcludeAt(' + mem.indexOf(m) + ')" title="' + esc(T('이 카드에서 빼기(다시 안 들어온다)', 'Remove from card')) + '" style="' + btnSt('danger') + ' height:20px; padding:0 5px;">✕</button>';
-                } }
-            ]
-        };
-        // 📐 [2026-12-01 사용자 요청 "1366에서 옆 스크롤 없게"] 표 자리가 좁으면(여백 맞춤 600px 창) 칸을 합친다 —
-        //    날짜 칸 아래에 단계·구분, 업무 칸 아래에 프로젝트·근거. 9칸 → 5칸, 옆 스크롤 없음. 정렬은 날짜·업무만 남는다
-        //    (프로젝트·단계·구분은 위 조건 줄에서 거른다). 넓으면 예전 9칸 그대로.
-        if (_compact) {
-            var byId = {}; cfg.cols.forEach(function (c) { byId[c.id] = c; });
-            var sub = function (h) { return h ? '<div style="font-size:11px; color:#888; margin-top:2px;">' + h + '</div>' : ''; };
-            cfg.cols = [
-                { id: 'date', label: T('날짜', 'Date'), w: '58px', nowrap: true, firstDir: -1, sort: byId.date.sort, html: function (m) {
-                    var sc = [m.t.stageCode, m.t.cat].filter(Boolean).map(esc).join(' · ');
-                    return esc(ymdOf(m.t.date).slice(2)) + sub(sc ? '<span title="' + esc(m.t.stage || '') + '">' + sc + '</span>' : '');
-                } },
-                { id: 'task', label: T('업무', 'Task'), w: '38%', sort: byId.task.sort, html: function (m) {
-                    return '<div style="overflow-wrap:anywhere;">' + byId.task.html(m) + '</div>' +
-                           sub(byId.proj.html(m)) + (m.why.length ? '<div style="margin-top:3px;">' + byId.why.html(m) + '</div>' : '');
-                } },
-                { id: 'text', label: T('내용', 'Content'), html: function (m) { return '<div style="overflow-wrap:anywhere;">' + byId.text.html(m) + '</div>'; } },
-                byId.stat
-            ].concat(byId.ops ? [byId.ops] : []);
-        }
-        if (_who) cfg.cols = cfg.cols.filter(function (c) { return c.id !== 'ops'; });
-        window._wbMem = mem;   // 🔗·✕ 는 이 배열의 자리로 집는다(업무 이름에 따옴표가 있을 수 있어 onclick 에 이름을 안 싣는다)
-        var html = window._ft.build('wb-members', cfg, mem).html;
-        return _compact ? html : '<div style="min-width:' + P.tableMinW + 'px;">' + html + '</div>';
+    // ── 업무 줄의 현황·🔗·✕ — [2026-12-03 사용자 결정 "전개 요약 하나만"] 옛 '업무' 표·'흐름' 보기를 없애고 여기로 옮겼다 ──
+    function liveStatus(t) {
+        if (t.p !== openProject()) return t.status;
+        var gdNow = (typeof globalData !== 'undefined' && globalData) ? globalData : (window.globalData || []);
+        var ci = (typeof colIdx !== 'undefined' && colIdx) ? colIdx : (window.colIdx || {});
+        var row = gdNow[t.idx];
+        return (row && nameOfRow(row) === t.n && ci.status != null && ci.status !== -1) ? String(row[ci.status] || '') : t.status;
+    }
+    function evActions(m) {
+        var i = (window._wbMem || []).indexOf(m);   // 🔗·✕ 는 이 배열의 자리로 집는다(업무 이름에 따옴표가 있을 수 있어 onclick 에 이름을 안 싣는다)
+        var s = liveStatus(m.t);
+        var chip = (s && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(s) : esc(s || '');
+        return '<span style="flex:0 0 auto; display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + chip +
+            (_who ? '' : '<button data-wb-act="link" onclick="event.stopPropagation(); window._wbLinkAt(' + i + ')" title="' + esc(T('이어진 업무 — 같은 메일·코드·JIRA', 'Linked tasks')) + '" style="' + btnSt() + ' height:20px; padding:0 5px;">🔗</button>' +
+                         '<button data-wb-act="drop" onclick="event.stopPropagation(); window._wbExcludeAt(' + i + ')" title="' + esc(T('이 카드에서 빼기(다시 안 들어온다)', 'Remove from card')) + '" style="' + btnSt('danger') + ' height:20px; padding:0 5px;">✕</button>') +
+            '</span>';
     }
     function linkPanelHtml(b, mem) {
         if (!_linkFor) return '';
@@ -570,7 +541,7 @@
             '</div>';
     }
     /** 흐름 사건(날짜순) — 업무(메일 핵심·To do) + 일일보고(한 일·할 일·막힌 일). 일일보고는 업무 이름+프로젝트가 같은 항목.
-     *  ⚠️ 화면 흐름 보기와 엑셀 '흐름' 시트가 **같이** 쓴다(두 벌로 두면 화면과 엑셀이 갈라진다). */
+     *  ⚠️ 화면 전개 요약과 엑셀 '흐름' 시트가 **같이** 쓴다(두 벌로 두면 화면과 엑셀이 갈라진다). */
     function flowEvents(mem) {
         var ev = [];
         mem.forEach(function (m) { ev.push({ d: ymdOf(m.t.date || m.t.start), kind: 'task', m: m }); });
@@ -585,57 +556,9 @@
         ev.sort(function (a, b2) { return a.d < b2.d ? -1 : a.d > b2.d ? 1 : (a.kind === 'task' ? -1 : 1); });
         return ev;
     }
-    // 📐 [2026-12-01 7차 사용자 요청 "흐름 보기도 같은 방식으로 정리"] — 전개 요약·간소화한 창과 같은 모양:
-    //    · 날짜는 줄 머리(가로 띠)가 아니라 **왼쪽 칸**(MM/DD + 요일) — 하루에 한 줄씩 띠가 늘어서던 세로 낭비가 없다.
-    //    · 같은 말 반복 삭제: '📔 내 일일보고 · 업무' 의 '내 일일보고' 는 작은 회색 꼬리로, 프로젝트는 **카드에 프로젝트가 둘 이상일 때만**.
-    //    · 할 일·막힌 일은 전개 요약과 같은 말·색(할 일 파랑 · 막힌 일 빨강) — 메일 업무의 [문제점]도 막힌 일로 보인다(전엔 안 보였다).
-    //    · 오래 조용했던 사이(P.story.quietDays 이상)는 "· N일 조용함" 한 줄 — 전개 요약의 조용한 주 접기와 같은 뜻.
-    //    ⚠️ 날짜 칸에 `data-wb-d` 를 단다 — 전개 요약의 주·날짜 칩이 그걸로 흐름의 그 날을 찾는다.
-    function flowHtml(b, mem) {
-        var ev = flowEvents(mem);
-        if (!ev.length) return '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(T('흐름에 보일 것이 없습니다.', 'Nothing to show.')) + '</div>';
-        var projs = {}; ev.forEach(function (e) { projs[e.kind === 'task' ? e.m.t.p : String(e.it.project || '').replace(/\.json$/i, '')] = 1; });
-        var multiP = Object.keys(projs).length > 1, thisYear = String(new Date().getFullYear());
-        var wd = T('일월화수목금토', 'SMTWTFS');
-        var dLabel = function (d) {
-            if (!d) return { a: T('날짜 없음', 'No date'), b: '' };
-            var ts = tsOf(d);
-            return { a: (d.slice(0, 4) === thisYear ? '' : d.slice(2, 4) + '/') + mmdd(d), b: ts ? wd.charAt(new Date(ts).getDay()) : '' };
-        };
-        var sub = function (lab, v, col) { return v ? '<div style="color:' + col + '; margin-left:18px;">' + (lab ? '<span style="opacity:.75;">' + esc(lab) + '</span> ' : '') + esc(v) + '</div>' : ''; };
-        var line = function (e) {
-            var tail = [];
-            if (e.kind === 'task') {
-                var t = e.m.t;
-                if (t.kind) tail.push(t.kind);
-                if (multiP) tail.push(t.p);
-                return '<div style="padding:2px 0 4px;">✉ <b style="color:#2c5f8a;">' + esc(t.n) + '</b>' + (tail.length ? ' <span style="color:#888; font-size:11px;">' + esc(tail.join(' · ')) + '</span>' : '') + mailBtn(t.mailRaw) +
-                    sub('', t.core, '#333') + sub(T('할 일', 'To do'), t.todo, '#1971c2') + sub(T('막힌 일', 'Blocked'), t.issue, '#b1432f') + '</div>';
-            }
-            var it = e.it;
-            tail.push(_who ? T('일일보고', 'Daily report') : T('내 일일보고', 'My daily report'));
-            if (multiP) tail.push(String(it.project || '').replace(/\.json$/i, ''));
-            return '<div style="padding:2px 0 4px;">📔 <b style="color:#2f9e44;">' + esc(it.name) + '</b> <span style="color:#888; font-size:11px;">' + esc(tail.join(' · ')) + '</span>' + mailBtn(it.mailRaw) +
-                sub('', it.note, '#222') + sub(T('할 일', 'To do'), it.next, '#1971c2') + sub(T('막힌 일', 'Blocked'), it.issue, '#b1432f') + '</div>';
-        };
-        var groups = [], byD = {};
-        ev.forEach(function (e) { if (!byD[e.d]) { byD[e.d] = []; groups.push(e.d); } byD[e.d].push(e); });
-        var out = [], prev = '';
-        groups.forEach(function (d) {
-            if (prev && d) { var gap = daysBetween(prev, d); if (gap > P.story.quietDays) out.push('<div style="padding:2px 0 2px 72px; font-size:11px; color:#aaa;">· ' + esc(T((gap - 1) + '일 조용함', (gap - 1) + ' quiet days')) + '</div>'); }
-            if (d) prev = d;
-            var lb = dLabel(d);
-            out.push('<div data-wb-d="' + esc(d) + '" style="display:flex; gap:8px; padding:5px 0; border-top:1px solid var(--ui-cell-line, #eef0f3);">' +
-                '<div style="flex:0 0 64px; white-space:nowrap;"><div style="font-weight:bold; font-size:12px; color:#555;">' + esc(lb.a) + '</div>' +
-                  (lb.b ? '<div style="font-size:10.5px; color:#888;">' + esc(lb.b) + '</div>' : '') + '</div>' +
-                '<div style="flex:1 1 auto; min-width:0; font-size:12px; line-height:1.5;">' + byD[d].map(line).join('') + '</div></div>');
-        });
-        // 📐 끊김 없는 긴 글(파일 이름·코드·주소)도 줄을 바꾼다 — 600px 창(1366·1280)에서 옆 스크롤이 생기지 않게
-        return '<div style="overflow-wrap:anywhere;">' + out.join('') + '</div>';
-    }
     // ── 📈 전개 요약 (2026-12-01 사용자 요청 "업무가 시간 순서로 어떻게 전개되고 있는지 요약해서 볼 수 있는 기능") ──
-    // 흐름 보기는 사건을 **전부** 늘어놓는다 — 몇 달짜리 카드는 길어서 "어떻게 흘러왔나"가 안 보인다.
-    // ① 결정론(AI 0회): 흐름 사건(flowEvents — 화면 흐름·엑셀 흐름과 같은 줄기)을 **주(월~일)** 로 묶어
+    // 사건을 전부 늘어놓으면 몇 달짜리 카드는 길어서 "어떻게 흘러왔나"가 안 보인다 — 주마다 대표 줄만 보이고, 누르면 그 주가 펼쳐진다.
+    // ① 결정론(AI 0회): 흐름 사건(flowEvents — 화면·엑셀 흐름 시트와 같은 줄기)을 **주(월~일)** 로 묶어
     //    주마다 몇 건 · 단계가 바뀌었나 · 대표 줄 몇 개(막힌 일 → 메일 핵심 → 한 일 순). 조용했던 주는 한 줄로 접는다.
     //    맨 위 '한눈에'(기간·건수·단계 흐름·주별 막대), 맨 아래 '지금'(마지막 움직임·최근 할 일·최근 막힌 일·기한).
     // ② AI 는 [🤖 한 문단으로] 을 **눌렀을 때만 1회** — 사건 번호(#E)를 단 문장만 남긴다(js/62 _psGround 와 같은 접지),
@@ -644,7 +567,7 @@
     function storyNorm(e, i) {
         if (e.kind === 'task') {
             var t = e.m.t;
-            return { i: i, d: e.d, kind: 'task', title: t.n, p: t.p, text: t.core, todo: t.todo, issue: t.issue, stage: t.stageCode, label: t.kind, mailRaw: t.mailRaw };
+            return { i: i, d: e.d, kind: 'task', m: e.m, title: t.n, p: t.p, text: t.core, todo: t.todo, issue: t.issue, stage: t.stageCode, label: t.kind, mailRaw: t.mailRaw };
         }
         var it = e.it;
         return { i: i, d: e.d, kind: 'daily', title: it.name, p: String(it.project || '').replace(/\.json$/i, ''), text: it.note || '', todo: it.next || '', issue: it.issue || '', stage: '', label: '', mailRaw: it.mailRaw };
@@ -705,13 +628,31 @@
     }
     var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); n = n || P.story.lineMax; return s.length > n ? s.slice(0, n - 1) + '…' : s; };
     function mmdd(ymd) { return String(ymd || '').slice(5).replace('-', '/'); }
-    function storyLine(x) {
-        var ico = x.kind === 'task' ? '📧' : '📔';
-        var body = x.issue ? '<span style="color:#b1432f;">🔴 ' + esc(cut(x.issue)) + '</span>' : esc(cut(x.text || x.todo));
-        return '<div style="padding:2px 0; font-size:12px; line-height:1.5;">' +
-            '<span style="color:#888; font-size:11px;">' + esc(mmdd(x.d)) + '</span> ' + ico + ' ' +
-            '<b style="color:' + (x.kind === 'task' ? '#2c5f8a' : '#2f9e44') + ';">' + esc(cut(x.title, 40)) + '</b>' + mailBtn(x.mailRaw) +
-            (body ? ' — ' + body : '') + '</div>';
+    /** 사건 한 줄. full = 펼친 주(내용 전부 + 근거·단계·구분), 아니면 대표 줄(한 줄 요약). 메일 업무엔 현황·🔗·✕. */
+    function evLine(x, full, multiP) {
+        var task = x.kind === 'task', t = task ? x.m.t : null;
+        var meta = [];
+        if (full && x.label) meta.push(x.label);
+        if (full && task) { if (t.stageCode) meta.push(t.stageCode); if (t.cat) meta.push(t.cat); }
+        if (!task) meta.push(_who ? T('일일보고', 'Daily report') : T('내 일일보고', 'My daily report'));
+        if (full && multiP) meta.push(x.p);
+        var tip = [x.title, x.p].concat(task ? [t.stage, t.cat] : []).filter(Boolean).join(' · ');
+        var sub = function (lab, v, col) { return v ? '<div style="color:' + col + '; margin-left:18px;">' + (lab ? '<span style="opacity:.75;">' + esc(lab) + '</span> ' : '') + esc(v) + '</div>' : ''; };
+        var body = '';
+        if (!full) {
+            var one = x.issue ? '<span style="color:#b1432f;">🔴 ' + esc(cut(x.issue)) + '</span>' : esc(cut(x.text || x.todo));
+            if (one) body = ' — ' + one;
+        }
+        return '<div data-wb-d="' + esc(x.d) + '" data-wb-ev="' + x.kind + '"' + (task ? ' data-wb-id="' + esc(t.id) + '"' : '') +
+            ' style="display:flex; gap:6px; align-items:flex-start; padding:' + (full ? '4px 0' : '2px 0') + '; font-size:12px; line-height:1.5;">' +
+            '<div style="flex:1 1 auto; min-width:0;">' +
+              // 메일 업무는 이름 뒤 📧(원문) 하나로 충분 — 앞에 편지 아이콘을 또 달면 같은 그림이 두 번 보인다. 일일보고만 📔
+              '<span style="color:#888; font-size:11px;">' + esc(x.d ? mmdd(x.d) : '—') + '</span> ' + (task ? '' : '📔 ') +
+              '<b data-wb-title title="' + esc(tip) + '" style="color:' + (task ? '#2c5f8a' : '#2f9e44') + ';">' + esc(full ? x.title : cut(x.title, 40)) + '</b>' +
+              (meta.length ? ' <span style="color:#888; font-size:11px;">' + esc(meta.join(' · ')) + '</span>' : '') + mailBtn(x.mailRaw) +
+              (full && task ? ' ' + x.m.why.map(whyChip).join('') : '') + body +
+              (full ? sub('', x.text, '#333') + sub(T('할 일', 'To do'), x.todo, '#1971c2') + sub(T('막힌 일', 'Blocked'), x.issue, '#b1432f') : '') +
+            '</div>' + (task ? evActions(x.m) : '') + '</div>';
     }
     function storyAiHtml(b, st) {
         var s = b.story, busy = _storyBusy === b.id;
@@ -739,9 +680,25 @@
     }
     var _storyEv = null, _storySig = '', _storyBusy = '';
     function storyHtml(b, mem) {
+        if (_openFor !== b.id) { _open = {}; _openFor = b.id; }
+        window._wbMem = mem;
+        _allOpen = false;
+        var emptyBox = function (t) { return '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(t) + '</div>'; };
+        if (!mem.length) return emptyBox(ruleEmpty(b.rule) && !(b.include || []).length
+            ? T('조건을 고르거나(위 줄), 업무 하나에서 🔗 이어진 업무로 모으세요.', 'Pick conditions above, or gather linked tasks with 🔗.')
+            : T('조건에 맞는 업무가 없습니다.', 'No tasks match.'));
         var st = storyOf(b, mem);
         _storyEv = st.all; _storySig = st.sig;
-        if (!st.ev.length) return '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(T('요약할 사건이 없습니다(날짜가 있는 업무·일일보고가 없음).', 'Nothing to summarize.')) + '</div>';
+        var multiP = st.projs.length > 1;
+        // 날짜 없는 업무는 주에 못 넣는다 — 따로 모아 둬야 현황·🔗·✕ 가 닿는다
+        var undated = st.all.filter(function (x) { return !x.d; });
+        var uOpen = _open.undated != null ? _open.undated : !st.ev.length;
+        var undatedHtml = !undated.length ? '' : '<div data-wb-undated style="padding:6px 0; border-top:1px solid var(--ui-cell-line, #eef0f3);">' +
+            '<div onclick="window._wbWeek(\'undated\', ' + uOpen + ')" style="cursor:pointer; font-size:12px; color:var(--ui-accent, #00707d);">' + (uOpen ? '▾ ' : '▸ ') + esc(T('날짜 없는 업무·보고 ' + undated.length + '건', undated.length + ' undated')) + '</div>' +
+            (uOpen ? undated.map(function (x) { return evLine(x, true, multiP); }).join('') : '') + '</div>';
+        var keys = st.weeks.filter(function (w) { return w.n; }).map(function (w) { return w.key; });
+        _allOpen = (keys.length > 0 || undated.length > 0) && keys.every(function (k) { return _open[k]; }) && (!undated.length || uOpen);
+        if (!st.ev.length) return '<div style="overflow-wrap:anywhere;">' + emptyBox(T('날짜가 있는 업무·일일보고가 없습니다.', 'No dated tasks.')) + undatedHtml + '</div>';
         var nW = st.weeks.length, maxN = 1; st.weeks.forEach(function (w) { if (w.n > maxN) maxN = w.n; });
         // 한눈에
         var bars = st.weeks.map(function (w) {
@@ -758,7 +715,7 @@
             '<div style="font-size:11.5px; color:#555; line-height:1.6;">' +
               esc(T('메일 업무 ' + st.nTask + ' · 일일보고 ' + st.nDaily + ' · 프로젝트 ' + st.projs.length, 'Mail tasks ' + st.nTask + ' · daily ' + st.nDaily + ' · projects ' + st.projs.length)) +
               (path ? ' · ' + esc(T('업무 단계 ', 'task stage ')) + '<b>' + esc(path) + '</b>' : '') +
-              (st.undated ? ' · <span style="color:#888;">' + esc(T('날짜 없는 ' + st.undated + '건 뺌', st.undated + ' undated skipped')) + '</span>' : '') +
+              (st.undated ? ' · <span style="color:#888;">' + esc(T('날짜 없는 ' + st.undated + '건은 아래에', st.undated + ' undated below')) + '</span>' : '') +
             '</div>' +
             '<div title="' + esc(T('주별 움직임(주황 = 막힌 일이 있던 주)', 'Activity per week (orange = blocked)')) + '" style="display:flex; align-items:flex-end; gap:2px; height:28px; margin-top:4px;">' + bars + '</div>' +
             '</div>';
@@ -772,14 +729,18 @@
         st.weeks.forEach(function (w) {
             if (!w.n) { if (!quiet) quiet = { n: 0, from: w.key }; quiet.n++; quiet.to = w.to; return; }
             flushQuiet();
-            rows.push('<div style="display:flex; gap:8px; padding:6px 0; border-top:1px solid var(--ui-cell-line, #eef0f3);">' +
-                '<div style="flex:0 0 82px; white-space:nowrap;">' +
-                  '<div onclick="window._wbStoryGo(\'' + esc(w.key) + '\')" title="' + esc(T('흐름 보기에서 이 주로', 'Open this week in Flow')) + '" style="cursor:pointer; font-weight:bold; font-size:12px; color:var(--ui-accent, #00707d);">' + esc(mmdd(w.key) + '~' + mmdd(w.to)) + '</div>' +
+            var open = !!_open[w.key];
+            var list = open ? st.ev.filter(function (x) { return mondayOf(x.d) === w.key; }) : w.picks;
+            var hidden = w.n - w.picks.length;   // 같은 업무가 겹친 줄까지 — 펼치면 하나도 안 빠진다
+            var tgl = 'window._wbWeek(\'' + esc(w.key) + '\', ' + open + ')';
+            rows.push('<div data-wb-week="' + esc(w.key) + '" data-wb-open="' + (open ? 1 : 0) + '" style="display:flex; gap:8px; padding:6px 0; border-top:1px solid var(--ui-cell-line, #eef0f3);">' +
+                '<div onclick="' + tgl + '" title="' + esc(open ? T('접기', 'Collapse') : T('이 주의 업무를 내용까지 모두 보기', 'Show everything this week')) + '" style="flex:0 0 82px; white-space:nowrap; cursor:pointer;">' +
+                  '<div style="font-weight:bold; font-size:12px; color:var(--ui-accent, #00707d);">' + (open ? '▾ ' : '▸ ') + esc(mmdd(w.key) + '~' + mmdd(w.to)) + '</div>' +
                   '<div style="font-size:10.5px; color:#888;">' + esc(T(w.n + '건', w.n + '')) + (w.blocked ? ' · <span style="color:#e8590c;">' + esc(T('막힘 ', 'blk ') + w.blocked) + '</span>' : '') + '</div>' +
                   (w.shift.indexOf('→') > 0 ? '<div style="margin-top:2px;"><span style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' background:var(--ui-head-tint, #f3f0ff); color:var(--ui-accent, #5f3dc4); border:1px solid var(--ui-cell-line, #d0bfff);">' + esc(w.shift) + '</span></div>' : '') +
                 '</div>' +
-                '<div style="flex:1 1 auto; min-width:0;">' + w.picks.map(storyLine).join('') +
-                  (w.more ? '<div onclick="window._wbStoryGo(\'' + esc(w.key) + '\')" style="cursor:pointer; font-size:11px; color:#888;">' + esc(T('+ ' + w.more + '건 더 — 흐름에서 보기', '+ ' + w.more + ' more — in Flow')) + '</div>' : '') +
+                '<div style="flex:1 1 auto; min-width:0;">' + list.map(function (x) { return evLine(x, open, multiP); }).join('') +
+                  (!open && hidden > 0 ? '<div data-wb-more onclick="' + tgl + '" style="cursor:pointer; font-size:11px; color:var(--ui-accent, #00707d);">' + esc(T('+ ' + hidden + '건 더 보기', '+ ' + hidden + ' more')) + '</div>' : '') +
                 '</div></div>');
         });
         flushQuiet();
@@ -795,7 +756,8 @@
                 n.blocked.map(function (x) { return '<div style="padding-left:10px; color:#333;">· ' + esc(cut(x.issue)) + ' <span style="color:#888; font-size:11px;">' + esc(mmdd(x.d) + ' ' + cut(x.title, 30)) + '</span></div>'; }).join('') + '</div>' : '') +
             (!n.todo.length && !n.blocked.length ? '<div style="font-size:11.5px; color:#888; margin-top:4px;">' + esc(T('최근 ' + P.story.nowDays + '일 사이 적힌 할 일·막힌 일이 없습니다.', 'No to-do or blocker in the last ' + P.story.nowDays + ' days.')) + '</div>' : '') +
             '</div>';
-        return '<div style="overflow-wrap:anywhere;">' + head + storyAiHtml(b, st) + '<div style="margin-top:6px;">' + rows.join('') + '</div>' + nowHtml + '</div>';
+        // 📐 끊김 없는 긴 글(파일 이름·코드·주소)도 줄을 바꾼다 — 600px 창(1366·1280)에서 옆 스크롤이 생기지 않게
+        return '<div style="overflow-wrap:anywhere;">' + head + storyAiHtml(b, st) + '<div style="margin-top:6px;">' + rows.join('') + undatedHtml + '</div>' + nowHtml + '</div>';
     }
     /** 🤖 한 문단 — 사건 목록만 주고, #E 를 단 문장만 남긴다. 눌렀을 때만 1회. */
     function storyPrompt(b, st) {
@@ -857,16 +819,25 @@
             _storyBusy = ''; if (isOpen()) paint();
         }
     };
-    /** 주·사건 날짜를 누르면 흐름 보기에서 그 날(없으면 그 뒤 첫 날)로. */
+    /** AI 문단의 날짜 칩 → 그 주를 펼치고 그 날(없으면 그 뒤 첫 날)로. */
     window._wbStoryGo = function (ymd) {
-        var go = function () {
-            var body = document.getElementById('wb-body'); if (!body) return;
-            var hs = [].slice.call(body.querySelectorAll('[data-wb-d]'));
-            var h = hs.filter(function (x) { return x.getAttribute('data-wb-d') >= ymd; })[0] || hs[hs.length - 1];
-            if (h) { body.scrollTop += h.getBoundingClientRect().top - body.getBoundingClientRect().top - 4; h.style.background = 'var(--modal-hdr-bg, #e0f5f7)'; setTimeout(function () { h.style.background = ''; }, 1500); }
-        };
-        window._wbView('flow');
-        setTimeout(go, 0);
+        var b = cur(); if (!b) return;
+        if (_openFor !== b.id) { _open = {}; _openFor = b.id; }
+        _open[mondayOf(ymd)] = true; paint();
+        var body = document.getElementById('wb-body'); if (!body) return;
+        var hs = [].slice.call(body.querySelectorAll('[data-wb-d]')).filter(function (x) { return x.getAttribute('data-wb-d'); });
+        var h = hs.filter(function (x) { return x.getAttribute('data-wb-d') >= ymd; })[0] || hs[hs.length - 1];
+        if (h) { body.scrollTop += h.getBoundingClientRect().top - body.getBoundingClientRect().top - 4; h.style.background = 'var(--modal-hdr-bg, #e0f5f7)'; setTimeout(function () { h.style.background = ''; }, 1500); }
+    };
+    window._wbWeek = function (key, isOpenNow) { _open[key] = !isOpenNow; paint(); };
+    /** 🔽 전체 펼치기 / 🔼 접기 */
+    window._wbOpenAll = function () {
+        var b = cur(); if (!b) return;
+        var st = storyOf(b, membersOf(b)), to = !_allOpen;
+        _openFor = b.id; _open = {};
+        st.weeks.forEach(function (w) { if (w.n) _open[w.key] = to; });
+        _open.undated = to;
+        paint();
     };
     function scanText() {
         if (_scan.busy) return '⏳ ' + T('내 프로젝트 업무를 모으는 중… ', 'Gathering tasks… ') + _scan.done + ' / ' + _scan.total;
@@ -885,11 +856,11 @@
         var nNew = (b.seen || []).length ? mem.filter(function (m) { return (b.seen || []).indexOf(m.t.id) < 0; }).length : 0;
         var form = askRowHtml(b) + signalHtml(b, mem) + jiraRowHtml(b, mem) + ruleBarHtml(b);
         if (_who) form = '<fieldset disabled style="border:0; padding:0; margin:0; min-width:0;">' + form + '</fieldset>';
+        var story = storyHtml(b, mem);   // 먼저 그려야 '모두 펼쳐졌나'(_allOpen)를 안다
         return form +
             '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
-              '<button onclick="window._wbView(\'list\')" style="' + pill(_view === 'list') + '">' + esc(T('업무 ', 'Tasks ') + mem.length) + '</button>' +
-              '<button onclick="window._wbView(\'flow\')" style="' + pill(_view === 'flow') + '">' + esc(T('흐름(날짜순)', 'Flow')) + '</button>' +
-              '<button onclick="window._wbView(\'story\')" title="' + esc(T('시간 순서로 어떻게 전개됐나 — 주별 요약 + 지금 상태(AI 없이)', 'How it unfolded — weekly summary + now (no AI)')) + '" style="' + pill(_view === 'story') + '">' + esc(T('전개 요약', 'Story')) + '</button>' +
+              '<span data-wb-count style="font-size:12px; font-weight:bold; color:#555; white-space:nowrap;">' + esc(T('업무 ' + mem.length, mem.length + ' tasks')) + '</span>' +
+              (mem.length ? '<button id="wb-open-all" onclick="window._wbOpenAll()" style="' + pill(false) + '">' + (_allOpen ? '🔼 ' + esc(T('접기', 'Collapse')) : '🔽 ' + esc(T('전체 펼치기', 'Expand all'))) + '</button>' : '') +
               (nNew ? '<span style="color:#e03131; font-size:11px; font-weight:bold;">' + esc(T('새로 들어옴 ' + nNew, nNew + ' new')) + '</span>' : '') +
               '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
               '<span style="flex:1;"></span>' +
@@ -897,7 +868,7 @@
               '<button onclick="window._wbRescan()" title="' + esc(T('프로젝트 업무를 다시 모은다', 'Gather again')) + '" style="' + btnSt() + '">🔄</button>' +
             '</div>' +
             linkPanelHtml(b, mem) +
-            '<div id="wb-body" style="flex:1 1 auto; min-height:0; overflow:auto;">' + (_view === 'flow' ? flowHtml(b, mem) : _view === 'story' ? storyHtml(b, mem) : membersTableHtml(b, mem)) + '</div>';
+            '<div id="wb-body" data-wb-card="' + esc(b.id) + '" style="flex:1 1 auto; min-height:0; overflow:auto;">' + story + '</div>';
     }
     function paintScan() { var s = document.getElementById('wb-scan'); if (s) s.textContent = scanText(); }
     function paintSave() {
@@ -905,25 +876,28 @@
         if (!s) return;
         s.textContent = _saveState === 'saving' ? T('저장 중…', 'Saving…') : _saveState === 'saved' ? T('저장됨', 'Saved') : _saveState === 'dirty' ? T('저장 대기', 'Pending') : _saveState === 'err' ? T('⚠️ 저장 실패', '⚠️ Save failed') : '';
     }
-    // 📐 좁은 표인가 — 표 자리(#wb-detail) 폭으로 정한다. 창 폭이 바뀌어 넘나들 때만 다시 그린다(ResizeObserver, render 에서 건다).
-    var _compact = false;
-    function measureCompact() {
-        var d = document.getElementById('wb-detail');
-        var w = d ? d.clientWidth : 0;
-        return w > 0 ? w < P.tableMinW : _compact;
-    }
-    window._wbIsCompact = function () { return _compact; };   // 하네스용
     function paint() {
         _mrArr = [];   // 📧 원문 번호표는 그릴 때마다 새로
-        _compact = measureCompact();
         var l = document.getElementById('wb-list'), d = document.getElementById('wb-detail');
         if (l) l.innerHTML = listHtml();
         var vt = document.getElementById('wb-view-tgl'); if (vt) vt.innerHTML = viewToggleHtml();
         var sp = document.getElementById('wb-strip');
         if (sp) { sp.style.display = _pickView === 'cards' ? 'flex' : 'none'; sp.innerHTML = _pickView === 'cards' ? stripHtml() : ''; }
-        if (d) d.innerHTML = detailHtml();
+        if (d) {
+            // 펼치기·✕·이슈 담기로 다시 그려도 보던 자리를 지킨다(같은 카드일 때만)
+            var body = document.getElementById('wb-body'), jl = document.getElementById('wb-jp-list'), q = document.getElementById('wb-jp-q');
+            var top = (body && body.getAttribute('data-wb-card') === String(_sel)) ? body.scrollTop : 0, jtop = jl ? jl.scrollTop : 0;
+            var typing = q && document.activeElement === q ? q.selectionStart : null;
+            d.innerHTML = detailHtml();
+            var nb = document.getElementById('wb-body'), nj = document.getElementById('wb-jp-list'), nq = document.getElementById('wb-jp-q');
+            if (nb && top) nb.scrollTop = top;
+            if (nj && jtop) nj.scrollTop = jtop;
+            if (nq && typing != null) { nq.focus(); nq.setSelectionRange(typing, typing); }
+        }
         markSeen();
+        if (!_board && cur() && !_flowDaily) ensureFlowDaily();
     }
+
     function markSeen() {
         var b = cur();
         if (_who || !b || !_tasks || _scan.busy) return;
@@ -959,15 +933,6 @@
         paint(); paintSave();
         if (window._makeDraggable) window._makeDraggable('wb-box', 'wb-drag');
         if (window.bringModalToFront) window.bringModalToFront('wb-modal');
-        // 여백 맞춤·크기조절로 폭이 바뀌어 좁은 표 ↔ 넓은 표를 넘나들 때만 다시 그린다(입력 중 포커스를 괜히 날리지 않게)
-        var det = document.getElementById('wb-detail');
-        if (det && window.ResizeObserver) {
-            var t = 0;
-            new ResizeObserver(function () {
-                clearTimeout(t);
-                t = setTimeout(function () { if (isOpen() && measureCompact() !== _compact) paint(); }, 60);
-            }).observe(det);
-        }
     }
 
     // ── 동작 ──────────────────────────────────────────────────────────────────
@@ -987,7 +952,7 @@
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
         var b = { id: newId(), title: '', ask: '', stage: '', due: '', status: '진행', statusAt: new Date().toISOString(), rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
-        _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _view = 'list'; _board = false;
+        _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _board = false;
         saveSoon(); paint();
         var inp = document.getElementById('wb-title-in'); if (inp) inp.focus();
     };
@@ -1026,16 +991,11 @@
         saveSoon(); paint();
     };
     window._wbRuleClear = function () { if (_who) return; var b = cur(); if (!b) return; b.rule = {}; saveSoon(); paint(); };
-    window._wbView = function (v) {
-        _view = v; paint();
-        if ((v === 'flow' || v === 'story') && !_flowDaily) loadFlowDaily().then(function () { if (_view === 'flow' || _view === 'story') paint(); });
-    };
-    window._wbRescan = function () {   // 🔄 업무와 일일보고를 다시 — 그동안 쓴 보고가 흐름(화면·엑셀)에 들어온다
-        _flowDaily = null; collectTasks(true);
-        if (_view === 'flow' || _view === 'story') loadFlowDaily().then(function () { if (_view === 'flow' || _view === 'story') paint(); });
+    window._wbRescan = function () {   // 🔄 업무·일일보고·JIRA 목록을 다시
+        dropFlowDaily(); _jl = {}; collectTasks(true); paint();
     };
     /** 하네스용 — 읽어 둔 것을 버려 다음 열기에서 파일부터 다시 읽게 한다(화면 동작과 무관). */
-    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list'; _idx = null; _gl = null; _glTried = false; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = false; _boardProj = ''; };
+    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; dropFlowDaily(); _open = {}; _openFor = null; _pjJira = {}; _jp = null; _jl = {}; _idx = null; _gl = null; _glTried = false; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = false; _boardProj = ''; };
     function taskById(id) { return (_tasks || []).filter(function (t) { return t.id === id; })[0]; }
     window._wbExclude = function (id) {
         if (_who) return; var b = cur(), t = taskById(id); if (!b || !t) return;
@@ -1058,10 +1018,10 @@
         if (i < 0) _linkFor = null;
         saveSoon(); paint();
     };
-    /** 흐름 보기 — 내 일일보고(최근 P.flowMonths 달). 목록 1콜 + 그 달 내 파일만 읽는다. */
+    /** 전개 요약·엑셀 흐름 — 내 일일보고(최근 P.flowMonths 달). 목록 1콜 + 그 달 내 파일만 읽는다. */
     async function loadFlowDaily() {
-        _flowDaily = [];
-        var k = _who || myKey(); if (!k || !window.dailyLoadMonth || !window.dailyLoad) return;
+        var gen = _flowGen, acc = [];
+        var k = _who || myKey(); if (!k || !window.dailyLoadMonth || !window.dailyLoad) { _flowDaily = acc; return; }
         var now = new Date(), got = {};   // 같은 날짜는 한 번만(달 목록이 겹쳐 와도 흐름에 두 번 안 보이게)
         for (var mi = 0; mi < P.flowMonths; mi++) {
             var d = new Date(now.getFullYear(), now.getMonth() - mi, 1);
@@ -1072,11 +1032,20 @@
                 var dates = mine ? Object.keys(by[mine]) : [];
                 for (var j = 0; j < dates.length; j++) {
                     if (got[dates[j]]) continue; got[dates[j]] = 1;
-                    try { var doc = await window.dailyLoad(dates[j], mine); if (doc) { if (!doc.date) doc.date = dates[j]; _flowDaily.push(doc); } } catch (e) { /* 한 날짜 실패는 건너뛴다 */ }
+                    try { var doc = await window.dailyLoad(dates[j], mine); if (doc) { if (!doc.date) doc.date = dates[j]; acc.push(doc); } } catch (e) { /* 한 날짜 실패는 건너뛴다 */ }
                 }
             } catch (e) { /* 그 달 목록 실패 — 다른 달은 계속 */ }
         }
+        if (gen === _flowGen) _flowDaily = acc;   // 그 사이 사람·카드 주인을 바꿨으면 버린다
     }
+    function ensureFlowDaily() {
+        if (!_flowP) _flowP = loadFlowDaily().then(function () {
+            var ae = document.activeElement;   // 쟁점·요청을 치는 중이면 다시 그리지 않는다(다음에 그릴 때 들어온다)
+            if (isOpen() && _flowDaily && _flowDaily.length && !(ae && ae.id === 'wb-ask-in')) paint();
+        });
+        return _flowP;
+    }
+    function dropFlowDaily() { _flowGen++; _flowDaily = null; _flowP = null; }
 
     // ══ 2단계 — 다른 표(일일보고·프로젝트 리뷰)에서 카드 보이기·거르기·🎯 묶기 · JIRA · 팀원 카드 ══════════
     // ⚠️ 표마다 따로 만들지 않는다 — 표는 `wbCellHtml(프로젝트, 업무명)`·`wbFilterCol(…)` 두 개만 부른다.
@@ -1212,7 +1181,7 @@
             return out;
         } };
     };
-    window.wbOpenBundle = function (id) { closePick(); _who = ''; _sel = id; _linkFor = null; _view = 'list'; return window.wbOpen(); };
+    window.wbOpenBundle = function (id) { closePick(); _who = ''; _sel = id; _linkFor = null; return window.wbOpen(); };
 
     // ── 🎯 고르기 창 — 내 카드마다 ✓ 넣기/빼기, 새 카드 ──
     function closePick() { var x = document.getElementById('wb-pick-pop'); if (x) x.remove(); document.removeEventListener('mousedown', onPickOutside, true); }
@@ -1345,7 +1314,7 @@
         var b = { id: newId(), title: title, ask: '', stage: stage, due: '', status: '진행', statusAt: now, rule: {},
                   include: refs.map(function (t) { return refOf(t, 'manual'); }), exclude: [], seen: [], jira: [], createdAt: now };
         _doc.bundles.unshift(b);
-        _who = ''; _sel = b.id; _linkFor = null; _view = 'list'; _board = false;
+        _who = ''; _sel = b.id; _linkFor = null; _board = false;
         closePick(); saveSoon();
         toast('🎯 ' + T('이슈 카드 "' + title + '" — 업무 ' + refs.length + '건을 묶었습니다. 쟁점·요청을 적어 두세요', 'Created "' + title + '" with ' + refs.length + ' tasks'), 'success', 4500);
         Promise.resolve(window.wbOpen()).then(function () { paint(); var a = document.getElementById('wb-ask-in'); if (a) a.focus(); });
@@ -1387,7 +1356,7 @@
         var now = new Date().toISOString();
         var b = { id: newId(), title: n, ask: ask, stage: t.stageCode || '', due: '', status: st, statusAt: now, rule: {}, include: [refOf(t, 'manual')], exclude: [], seen: [], jira: [], createdAt: now };
         _doc.bundles.unshift(b);
-        _who = ''; _sel = b.id; _linkFor = null; _view = 'list'; _board = false;
+        _who = ''; _sel = b.id; _linkFor = null; _board = false;
         saveSoon();
         toast('🎯 ' + T('이슈 카드 "' + n + '" 을 만들었습니다 — 쟁점·요청을 적어 두세요', 'Created issue card "' + n + '"'), 'success', 4000);
         Promise.resolve(window.wbOpen()).then(function () { paint(); var a = document.getElementById('wb-ask-in'); if (a) a.focus(); });
@@ -1419,6 +1388,115 @@
         }));
         paint();
     }
+    // ── 🎫 [2026-12-03 사용자 요청 "이미 등록한 JIRA 코드를 두고 왜 찾나"] 번호를 치게 하지 않고, 등록된 코드의 이슈 목록에서 고른다 ──
+    function projectJiraCodes(p) {
+        var raw = (p === openProject() && window._jiraProjectKeysOf) ? window._jiraProjectKeysOf((window.tabData || {}).jiraLinksByUnit) : (_pjJira[p] || []);
+        return raw.map(function (k) { return String(k || '').trim().toUpperCase(); }).filter(function (k) { return P.jiraPick.codeRe.test(k); });
+    }
+    /** 이 카드의 업무(·조건)가 걸친 프로젝트의 JIRA 코드. 업무가 하나도 없으면 열린 프로젝트. */
+    function cardJiraCodes(b, mem) {
+        var pjs = [], codes = [];
+        var addP = function (p) { if (p && pjs.indexOf(p) < 0) pjs.push(p); };
+        mem.forEach(function (m) { addP(m.t.p); });
+        ((b.rule || {}).projects || []).forEach(addP);
+        if (!pjs.length) addP(openProject());
+        pjs.forEach(function (p) { projectJiraCodes(p).forEach(function (k) { if (codes.indexOf(k) < 0) codes.push(k); }); });
+        return { codes: codes, projects: pjs };
+    }
+    async function jiraListLoad(codes) {
+        var todo = codes.filter(function (k) { var c = _jl[k]; return !c || (!c.busy && Date.now() - c.at > P.jiraPick.ttlMs); });
+        if (!todo.length) return;
+        todo.forEach(function (k) { _jl[k] = { busy: true }; });
+        // 코드마다 따로 — 하나가 틀려도(없는 코드는 400) 나머지는 보인다
+        await Promise.all(todo.map(async function (k) {
+            var r;
+            try { r = window._jiraFetchIssuesByKeys ? await window._jiraFetchIssuesByKeys([k], { maxResults: P.jiraPick.max }) : { ok: false, error: T('JIRA 기능을 못 불러왔습니다', 'JIRA module missing') }; }
+            catch (e) { r = { ok: false, error: e.message }; }
+            _jl[k] = { at: Date.now(), ok: !!r.ok, issues: r.issues || [], msg: r.error || '' };
+        }));
+        paintJiraList();
+    }
+    function jiraPickRows(b, cc) {
+        var linked = b.jira || [], q = String((_jp && _jp.q) || '').trim();
+        var rows = [], errs = [], capped = [], busy = false;
+        cc.codes.forEach(function (code) {
+            var c = _jl[code];
+            if (!c || c.busy) { busy = true; return; }
+            if (!c.ok) { errs.push(code + ': ' + c.msg); return; }
+            rows = rows.concat(c.issues.filter(function (r) { return /^[A-Z][A-Z0-9]*-\d+$/.test(String(r.key || '')); }));
+            if (c.issues.length >= P.jiraPick.max) capped.push(code);
+        });
+        rows.sort(function (a, c) { return String(c.updated || '') < String(a.updated || '') ? -1 : 1; });
+        var toks = q ? (window._searchTokens ? window._searchTokens(q) : [q.toLowerCase()]) : [];
+        var hit = !toks.length ? rows : rows.filter(function (r) {
+            var hay = [r.key, r.summary, r.assignee, r.status].join(' \u0001 ');
+            return window._searchMatchAll ? window._searchMatchAll(hay, toks) : hay.toLowerCase().indexOf(toks[0]) >= 0;
+        });
+        // 목록(최근 것)에 없는 오래된 이슈 — 번호만 쳐도 바로 연결할 수 있게
+        var direct = [], m = q.toUpperCase().match(/^(?:([A-Z][A-Z0-9]{2,9})-)?(\d{1,6})$/);
+        if (m) (m[1] ? [m[1]] : cc.codes).forEach(function (code) {
+            var key = code + '-' + m[2];
+            if (cc.codes.indexOf(code) >= 0 && linked.indexOf(key) < 0 && !rows.some(function (r) { return r.key === key; })) direct.push(key);
+        });
+        var line = 'display:flex; gap:6px; align-items:center; padding:3px 0; border-top:1px solid var(--ui-cell-line, #eef0f3); font-size:12px;';
+        var html = errs.map(function (e) { return '<div data-wb-jp-err style="' + line + ' color:#b1432f;">⚠️ ' + esc(T('못 읽었습니다 — JIRA 탭에서 로그인했는지 보세요: ', 'Could not read: ') + e) + '</div>'; }).join('') +
+            direct.map(function (key) {
+                return '<div data-wb-jp="' + esc(key) + '" style="' + line + '"><button onclick="window._wbJiraAdd(\'' + esc(key) + '\')" style="' + btnSt('accent') + ' height:20px; padding:0 6px;">＋</button>' +
+                    '<b style="color:#1971c2;">' + esc(key) + '</b><span style="color:#888;">' + esc(T('목록에 없는 번호 — 그대로 연결', 'Not listed — link as is')) + '</span></div>';
+            }).join('') +
+            hit.slice(0, P.jiraPick.show).map(function (r) {
+                var col = jiraStatusColor(r.status), on = linked.indexOf(r.key) >= 0;
+                return '<div data-wb-jp="' + esc(r.key) + '" style="' + line + '">' +
+                    (on ? '<span title="' + esc(T('이미 연결됨', 'Linked')) + '" style="width:24px; text-align:center; color:#1f7a3d; font-weight:bold;">✓</span>'
+                        : '<button onclick="window._wbJiraAdd(\'' + esc(r.key) + '\')" title="' + esc(T('이 카드에 연결', 'Link')) + '" style="' + btnSt('accent') + ' width:24px; height:20px; padding:0;">＋</button>') +
+                    '<span onclick="window._jiraOpenIssueModal && window._jiraOpenIssueModal(\'' + esc(r.key) + '\')" title="' + esc(T('이슈 열기', 'Open issue')) + '" style="cursor:pointer; color:#1971c2; font-weight:bold; white-space:nowrap;">' + esc(r.key) + '</span>' +
+                    '<span style="background:' + col[0] + '; color:' + col[1] + '; border-radius:8px; padding:0 6px; font-size:10.5px; white-space:nowrap;">' + esc(r.status || '?') + '</span>' +
+                    '<span title="' + esc(r.summary) + '" style="flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#333;">' + esc(r.summary) + '</span>' +
+                    '<span style="color:#888; font-size:11px; white-space:nowrap;">' + esc([r.assignee, mmdd(String(r.updated || '').slice(0, 10))].filter(Boolean).join(' · ')) + '</span></div>';
+            }).join('');
+        var note = [];
+        if (busy) note.push('⏳ ' + T('JIRA 에서 읽는 중…', 'Loading from JIRA…'));
+        if (hit.length > P.jiraPick.show) note.push(T((hit.length - P.jiraPick.show) + '건 더 — 위 칸에 제목·번호·담당자를 넣어 좁히세요', (hit.length - P.jiraPick.show) + ' more — narrow the search'));
+        if (capped.length) note.push(T('코드마다 최근에 바뀐 ' + P.jiraPick.max + '건까지만 읽습니다(' + capped.join(', ') + ') — 더 오래된 것은 번호를 치세요', 'Only the latest ' + P.jiraPick.max + ' per code — type a number for older ones'));
+        if (!busy && !errs.length && !hit.length && !direct.length) note.push(q ? T('맞는 이슈가 없습니다.', 'No match.') : T('이 코드에는 이슈가 없습니다.', 'No issues.'));
+        return html + (note.length ? '<div style="font-size:11px; color:#888; padding:4px 0;">' + note.map(esc).join('<br>') + '</div>' : '');
+    }
+    function paintJiraList() {
+        var l = document.getElementById('wb-jp-list'), b = cur();
+        if (!l || !b || !_jp || _jp.id !== b.id) return;
+        l.innerHTML = jiraPickRows(b, cardJiraCodes(b, membersOf(b)));
+    }
+    function jiraPickHtml(b, cc) {
+        if (_who || !_jp || _jp.id !== b.id) return '';
+        var body;
+        if (!cc.codes.length) {
+            body = '<div data-wb-jp-none style="font-size:12px; color:#555; padding:6px 0; line-height:1.6;">' +
+                esc(T('이 카드 업무의 프로젝트에 등록된 JIRA 코드가 없습니다.', 'No JIRA code registered for these projects.')) +
+                (cc.projects.length ? ' <span style="color:#888;">(' + esc(cc.projects.join(', ')) + ')</span>' : '') + '<br>' +
+                esc(T('Summary 의 모델 카드 [JIRA 코드] 칸이나 JIRA 페이지에서 등록하고 저장하면 이슈 목록이 나옵니다. 다른 프로젝트는 저장한 뒤 🔄 를 눌러 주세요.', 'Register it on the Summary model card or the JIRA page and save, then press 🔄.')) + '</div>';
+        } else {
+            jiraListLoad(cc.codes);
+            body = '<div id="wb-jp-list" style="max-height:200px; overflow:auto;">' + jiraPickRows(b, cc) + '</div>';
+        }
+        return '<div id="wb-jp" style="margin:0 0 8px; padding:8px 10px; border:1px solid var(--ui-cell-line, #cfd8e3); background:var(--ui-zebra, #f8f9fb); border-radius:6px;">' +
+            '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px;">' +
+              '<b style="font-size:12px; color:var(--ui-accent, #1971c2);">🎫 ' + esc(T('JIRA 이슈 고르기', 'Pick JIRA issues')) + '</b>' +
+              (cc.codes.length ? '<span style="font-size:11px; color:#888;">' + esc(T('등록 코드 ', 'codes ') + cc.codes.join(', ')) + '</span>' +
+                  '<input id="wb-jp-q" value="' + esc(_jp.q) + '" placeholder="' + esc(T('번호·제목·담당자로 찾기', 'Number, title, assignee')) + '" oninput="window._wbJiraFilter(this.value)" style="' + inpSt() + ' flex:1 1 140px; min-width:120px;">' : '<span style="flex:1;"></span>') +
+              '<button onclick="window._wbJiraPick()" style="' + btnSt() + '">' + esc(T('닫기', 'Close')) + '</button>' +
+            '</div>' + body + '</div>';
+    }
+    window._wbJiraPick = function () {
+        if (_who) return; var b = cur(); if (!b) return;
+        if (_jp && _jp.id === b.id) _jp = null;
+        else {
+            _jp = { id: b.id, q: '' };
+            Object.keys(_jl).forEach(function (k) { if (_jl[k] && !_jl[k].busy && !_jl[k].ok) delete _jl[k]; });   // 실패한 것은 열 때 다시
+        }
+        paint();
+        var q = document.getElementById('wb-jp-q'); if (q) q.focus();
+    };
+    window._wbJiraFilter = function (v) { if (!_jp) return; _jp.q = String(v || ''); paintJiraList(); };
     function jiraRowHtml(b, mem) {
         var keys = b.jira || [];
         if (keys.length) jiraLoad(keys);
@@ -1433,16 +1511,19 @@
                 (_who ? '' : '<span onclick="window._wbJiraDel(' + i + ')" title="' + esc(T('연결 끊기(JIRA 이슈는 그대로)', 'Unlink')) + '" style="cursor:pointer; color:#b1432f; padding:0 2px;">✕</span>') +
                 '</span>';
         }).join(' ');
-        // 카드 업무 글에 나온 번호 — 사람이 누르면 연결(저절로 달지 않는다)
-        var seen = {}, sug = [];
-        mem.forEach(function (m) { m.t.jira.forEach(function (k) { if (keys.indexOf(k) < 0 && !seen[k]) { seen[k] = 1; sug.push(k); } }); });
+        // 카드 업무 글에 나온 번호 — 등록된 코드와 맞는 것만(KTK-101 같은 문서 번호는 뺀다). 사람이 누르면 연결
+        var cc = cardJiraCodes(b, mem), seen = {}, sug = [];
+        mem.forEach(function (m) {
+            m.t.jira.forEach(function (k) {
+                if (keys.indexOf(k) < 0 && !seen[k] && cc.codes.indexOf(k.slice(0, k.lastIndexOf('-'))) >= 0) { seen[k] = 1; sug.push(k); }
+            });
+        });
         return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
             '<span style="font-size:11px; color:#888; white-space:nowrap;">JIRA</span>' + chips +
-            (_who ? '' : '<input id="wb-jira-in" placeholder="' + esc(T('이슈 번호', 'Issue key')) + '" onkeydown="if(event.key===\'Enter\'){window._wbJiraAdd(this.value);}" title="' + esc(T('JIRA 이슈 번호 — 예: GABJO-7', 'JIRA key — e.g. GABJO-7')) + '" style="' + inpSt() + ' width:90px;">' +
-                         '<button onclick="window._wbJiraAdd(document.getElementById(\'wb-jira-in\').value)" title="' + esc(T('이 카드에 JIRA 이슈 연결', 'Link a JIRA issue')) + '" style="' + btnSt() + '">＋</button>') +
+            (_who ? '' : '<button id="wb-jp-btn" onclick="window._wbJiraPick()" title="' + esc(T('등록된 JIRA 코드의 이슈 목록에서 골라 연결', 'Pick from the registered JIRA project')) + '" style="' + pill(!!(_jp && _jp.id === b.id)) + '">＋ ' + esc(T('이슈 고르기', 'Pick issues')) + '</button>') +
             (sug.length && !_who ? '<span style="font-size:11px; color:#888; margin-left:4px;">' + esc(T('업무에 나온 번호', 'Mentioned')) + '</span>' +
-                sug.slice(0, 6).map(function (k) { return '<button onclick="window._wbJiraAdd(\'' + esc(k) + '\')" title="' + esc(T('눌러서 연결', 'Click to link')) + '" style="' + pill(false) + '">＋ ' + esc(k) + '</button>'; }).join('') : '') +
-            '</div>';
+                sug.slice(0, 6).map(function (k) { return '<button data-wb-sug="' + esc(k) + '" onclick="window._wbJiraAdd(\'' + esc(k) + '\')" title="' + esc(T('눌러서 연결', 'Click to link')) + '" style="' + pill(false) + '">＋ ' + esc(k) + '</button>'; }).join('') : '') +
+            '</div>' + jiraPickHtml(b, cc);
     }
     window._wbJiraAdd = function (v) {
         if (_who) return; var b = cur(); if (!b) return;
@@ -1477,7 +1558,7 @@
             _people.map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === _who ? ' selected' : '') + '>👀 ' + esc(p.name) + '</option>'; }).join('') + '</select>';
     }
     window._wbWho = async function (key) {
-        _who = String(key || ''); _whoDoc = null; _whoErr = ''; _sel = null; _linkFor = null; _flowDaily = null; _view = 'list';
+        _who = String(key || ''); _whoDoc = null; _whoErr = ''; _sel = null; _linkFor = null; dropFlowDaily(); _open = {}; _openFor = null; _jp = null;
         if (_who) {
             try {
                 var d = await window.nasAppFile.get(relOf(_who), { json: true });
@@ -1650,7 +1731,7 @@
     window._wbBoardTeam = function (on) { _boardTeam = !!on; if (_boardTeam) loadTeamDocs(); else paint(); };
     /** 카드를 누르면 그 카드 화면으로 — 팀원 카드면 그 사람 카드(읽기 전용)로 열고 그 카드를 고른다. */
     window._wbBoardOpen = async function (id, ownerKey) {
-        _board = false; _linkFor = null; _view = 'list';
+        _board = false; _linkFor = null;
         var mine = !ownerKey || String(ownerKey).toLowerCase() === String(myKey() || '').toLowerCase();
         if (!mine) await window._wbWho(ownerKey); else if (_who) await window._wbWho('');
         _sel = id; paint();
@@ -1664,9 +1745,9 @@
         if (!sums.length) { toast(T('내보낼 카드가 없습니다.', 'No cards to export.'), 'warning'); return false; }
         var keys = []; sums.forEach(function (s) { (s.b.jira || []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
         if (keys.length) { try { await jiraLoad(keys); } catch (e) { /* 번호만 적는다 */ } }
-        // 📔 흐름 시트용 일일보고(화면 흐름 보기와 같은 것 — 보는 사람 것, 최근 P.flowMonths 달). 이미 읽었으면 그대로.
+        // 📔 흐름 시트용 일일보고(화면 전개 요약과 같은 것 — 보는 사람 것, 최근 P.flowMonths 달). 이미 읽었으면 그대로.
         var flowNote = '';
-        if (!_flowDaily) { try { await loadFlowDaily(); } catch (e) { flowNote = e.message; } }
+        if (!_flowDaily) { try { await ensureFlowDaily(); } catch (e) { flowNote = e.message; } }
         var order = function (ms) { var i = P.stages.indexOf(ms); return i < 0 ? 99 : i; };
         sums.sort(function (a, c) { return order(a.ms) - order(c.ms) || String(a.b.title || '').localeCompare(String(c.b.title || '')); });
         var en = window._currentLang === 'en';
@@ -1808,7 +1889,6 @@
     // ── 입구: 하단 바 고정 칩 ────────────────────
     // 📐 [2026-12-01 사용자 요청 "여백 채워서 모달 열리게 · 모달 위치 초기화"] 여백 맞춤(MODAL_FIT_WIDE)으로 연다.
     //    전엔 오른쪽 절반에서 9칸 표가 짓눌려(업무 칸 한 글자 폭) 빼 두었는데, 이제 목록을 위쪽 줄로 올려 표가 창 폭을 다 쓰고
-    //    그래도 좁으면 표에 최소 폭(P.tableMinW)을 줘 옆으로 스크롤한다.
     if (Array.isArray(window.MODAL_FIT_WIDE) && window.MODAL_FIT_WIDE.indexOf('wb-box') < 0) window.MODAL_FIT_WIDE.push('wb-box');
     // 가운데 창이던 때 사람이 옮기거나 키운 자리가 기억돼 있으면 그게 맞춤을 이긴다 — 한 번만 지운다(이 PC 표시 설정뿐)
     window._wbPosResetOnce = function () {
