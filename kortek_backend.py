@@ -9857,6 +9857,57 @@ _MODEL_SPEC_PHOTO_AREAS = {
 }
 
 
+# 📐 [2026-12-03 사용자 요청 "모델명세서 원본저장에도 고객 도면"] 양식엔 그 자리가 없다 — 고객 도면이 있을 때만
+#    마지막 쪽(10. 2D_Drawing, 401~450 행)의 틀(테두리·행 높이·병합)을 **그대로 베껴** 바로 다음 쪽(451~500)을 만들고
+#    제목·인쇄 범위·쪽 나눔을 늘린다. 없으면 양식 그대로(쪽 수 불변). 데이터: 베낄 쪽·제목·그림 자리.
+_MODEL_SPEC_EXTRA_PAGES = [
+    {'key': 'att_cust_drawing', 'src': (401, 450), 'title_col': 'B', 'title_off': 1,
+     'title': '11. Customer Drawing', 'area_off': (2, 48), 'cols': ('B', 'AF')},
+]
+
+
+def _xlsx_clone_page(ws, src_r1, src_r2, dst_r1):
+    """행 src_r1~src_r2 의 칸 서식·행 높이·병합을 dst_r1 부터 베낀다(값은 안 베낀다)."""
+    from copy import copy
+    off = dst_r1 - src_r1
+    for r in range(src_r1, src_r2 + 1):
+        h = ws.row_dimensions[r].height if r in ws.row_dimensions else None
+        if h:
+            ws.row_dimensions[r + off].height = h
+        for cell in ws[r]:
+            if cell.has_style:
+                ws.cell(row=r + off, column=cell.column)._style = copy(cell._style)
+    for m in list(ws.merged_cells.ranges):
+        if m.min_row >= src_r1 and m.max_row <= src_r2:
+            ws.merge_cells(start_row=m.min_row + off, start_column=m.min_col,
+                           end_row=m.max_row + off, end_column=m.max_col)
+
+
+def _model_spec_extra_pages(ws, photos, XLImage):
+    """고객 도면 등 양식에 없는 쪽 — 그림이 있을 때만 쪽을 만들어 놓는다. (놓은 장, 원한 장) 을 돌려준다."""
+    from openpyxl.worksheet.pagebreak import Break
+    want = placed = 0
+    for pg in _MODEL_SPEC_EXTRA_PAGES:
+        lst = photos.get(pg['key']) or []
+        if not isinstance(lst, list) or not lst:
+            continue
+        want += len(lst)
+        r1, r2 = pg['src']
+        n = r2 - r1 + 1
+        dst = ws.max_row + 1 if ws.max_row >= r2 else r2 + 1
+        _xlsx_clone_page(ws, r1, r2, dst)
+        ws['%s%d' % (pg['title_col'], dst + pg['title_off'])] = pg['title']
+        last = dst + n - 1
+        try:
+            ws.print_area = '%s1:%s%d' % (pg['cols'][0], pg['cols'][1], last)
+        except Exception:
+            pass
+        ws.row_breaks.append(Break(id=last))
+        area = ('%s%d' % (pg['cols'][0], dst + pg['area_off'][0]), '%s%d' % (pg['cols'][1], dst + pg['area_off'][1]))
+        placed += _xlsx_place_photos(ws, area, lst, XLImage)
+    return placed, want
+
+
 def _xlsx_place_photos(ws, area, blobs, XLImage):
     """그림 여러 장을 칸 범위 안에 격자로(비율 유지·가운데) 놓는다. 놓은 장 수를 돌려준다."""
     import base64, math
@@ -10008,7 +10059,8 @@ def doc_model_spec_xlsx():
                         _xlsx_place_photos(ws, area, [signs[k]], XLImageS)
             except Exception as e:
                 photo_note = 'sign-fail: %s' % e
-        if isinstance(photos, dict) and any(photos.get(k) for k in _MODEL_SPEC_PHOTO_AREAS):
+        extra_keys = [p['key'] for p in _MODEL_SPEC_EXTRA_PAGES]
+        if isinstance(photos, dict) and any(photos.get(k) for k in list(_MODEL_SPEC_PHOTO_AREAS) + extra_keys):
             try:
                 from openpyxl.drawing.image import Image as XLImage
                 import PIL  # noqa: F401 — openpyxl 그림 넣기에 필요(없으면 이유를 알린다)
@@ -10023,6 +10075,9 @@ def doc_model_spec_xlsx():
                         continue
                     want += len(lst)
                     placed += _xlsx_place_photos(ws, area, lst, XLImage)
+                ep, ew = _model_spec_extra_pages(ws, photos, XLImage)
+                placed += ep
+                want += ew
                 photo_note = '%d/%d' % (placed, want)
         bio = io.BytesIO()
         wb.save(bio)

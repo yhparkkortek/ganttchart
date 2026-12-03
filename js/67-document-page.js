@@ -9679,6 +9679,10 @@
                 _toast('⏳ ' + _t('사진 미리보기를 그림으로 만드는 중…', 'Preparing photos…'), 'info');
                 var msPh = await window._docPhotoExportPngs(form.id);
                 msPay.photos = msPh.photos;
+                // 📐 [2026-12-03 사용자 요청] 고객 사양 하단 '고객 도면 · 파일'(같은 모델) — 백엔드가 2D 다음 쪽을 만들어 놓는다
+                var cdPh = await window._docPhotoExportPngs('cust-drawing');
+                if (cdPh.photos.att_cust_drawing) msPay.photos.att_cust_drawing = cdPh.photos.att_cust_drawing;
+                msPh.want += cdPh.want; msPh.got += cdPh.got;
                 if (msPh.got < msPh.want) _toast('⚠️ ' + _t('사진 ' + (msPh.want - msPh.got) + '장은 그리지 못해 빠졌습니다.', (msPh.want - msPh.got) + ' photo(s) skipped.'), 'error');
             } catch (ePh) {
                 _toast('⚠️ ' + _t('사진을 만들지 못해 사진 없이 저장합니다: ', 'Saving without photos: ') + ((ePh && ePh.message) || ePh), 'error');
