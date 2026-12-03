@@ -2523,10 +2523,13 @@
         var bodyEl = document.getElementById('doclabelart-body');
         if (!bodyEl) return;
         [
-            // 🎯 [2026-12-03] 표시(note)는 원(circle)이 독립 기준점이라 선택 테두리도 **원에만** —
-            //    원은 자기 radius:50% 를 이미 inline 으로 갖고 있어 `radius:true`(해제 시 지움)를
-            //    쓰면 선택 풀 때 네모가 돼 버린다.
-            { sel: '[data-note-wrap] [data-note-circle]', attr: 'data-note-idx', active: window._docLabelActiveNote, radius: false },
+            // 🎯🎯 [2026-12-03 2차, 사용자 신고(스크린샷) "TXT 박스에 점선 표시가 동그라미 번호에
+            //    가있음"] 바로 위(1차) 판단이 틀렸다 — 원은 "독립 기준점"이라 거기 테두리를 둔
+            //    것인데, 사람이 실제로 선택해 다루는 대상은 **글자상자(TXT)** 다(끌기·너비조절·
+            //    더블클릭 수정이 전부 글자상자 쪽). 선택 표시를 **글자상자(`data-note-widthbox`)로
+            //    되돌린다** — 이 요소는 원과 달리 permanent 한 border-radius 가 없어
+            //    `radius:true`(해제 시 지움)를 써도 안전하다(원에 썼을 때만 위험했다).
+            { sel: '[data-note-wrap] [data-note-widthbox]', attr: 'data-note-idx', active: window._docLabelActiveNote, radius: true },
             { sel: '[data-mark-wrap]', attr: 'data-mark-idx', active: window._docLabelActiveMark, radius: false },
             { sel: '[data-box-wrap]', attr: 'data-box-idx', active: window._docLabelActiveBox, radius: false },
             { sel: '[data-code-wrap]', attr: 'data-code-idx', active: window._docLabelActiveCode, radius: false }
@@ -2637,8 +2640,11 @@
                 // 🔵📦 [2026-11-13 7차 계승] 글자상자 오른쪽 끝을 원의 **반지름(0.6em) + 틈(0.1em)**
                 //    만큼만 떼어 둔다(2026-12-03) — 원 지름(1.2em)을 그대로 쓰면 틈이 두 배로
                 //    벌어져 "가까이 붙여달라"던 요청이 되돌아간다.
-                + '<span data-note-widthbox' + tip + ' style="position:absolute; right:calc(0.6em + 0.1em); top:0;'
-                + ' transform:translateY(-50%); display:inline-block;' + wStyle + hit + '">'
+                // 🎯 [2026-12-03 2차] 선택 표시(점선)는 이 글자상자에 — `data-note-idx` 를 같이
+                //    달아 `_docLabelMarkerSyncSelection` 가 어느 표시인지 찾는다.
+                + '<span data-note-widthbox data-note-idx="' + ni + '"' + tip + ' style="position:absolute; right:calc(0.6em + 0.1em); top:0;'
+                + ' transform:translateY(-50%); display:inline-block;' + wStyle + hit
+                + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:2px; border-radius:6px;' : '') + '">'
                 // ⚠️⚠️ [2026-11-13, 사용자 신고 "줄바꿈 이미지에는 반영 안 됨"] `white-space:normal` 은
                 //    HTML 이 원래 그런 것처럼 줄바꿈 문자(`\n`)를 **공백 하나로 뭉갠다** — 입력칸엔
                 //    여러 줄로 보여도 도안 위 글자상자에선 한 줄로 이어 붙었다. `pre-wrap` 으로 바꾸면
@@ -2678,11 +2684,11 @@
                 //    font-size 를 (배율 없는) 고정 기준으로 직접 덮어써 라벨마다 달라지지 않는다.
                 // 🔵🔵 [2026-11-13 6차, 사용자 요청] "지름 1.2 적용해줘" — 1.64em → 1.2em(같은 비율로
                 //    안쪽 숫자도 0.88em → 0.64em).
+                // 🎯 [2026-12-03 2차] 선택 점선은 글자상자 쪽으로 옮겼다(위 참고) — 원엔 안 둠.
                 + '<span data-note-circle data-note-idx="' + ni + '"' + tip + ' style="position:absolute; left:0; top:0;'
                 + ' transform:translate(-50%,-50%); width:1.2em; height:1.2em; min-width:1.2em; border-radius:50%; background:var(--doc-label-mark,#800d00);'
                 + ' color:#fff; font-weight:bold; font-size:0.64em; display:flex; align-items:center; justify-content:center;'
-                + ' box-shadow:0 0 0 2px #fff;' + hit
-                + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:2px;' : '') + '">' + (ni + 1) + '</span>'
+                + ' box-shadow:0 0 0 2px #fff;' + hit + '">' + (ni + 1) + '</span>'
                 + '</span>';
         }).join('');
     };
