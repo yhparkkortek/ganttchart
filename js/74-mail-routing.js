@@ -50,6 +50,8 @@
         headlessTopicRegen: false, // [2026-11-23] 다른 프로젝트 파일에 배치할 때 토픽 프로파일 AI 재생성을 기다리지 않는다(js/15b)
         familyAllWhenNoPrimary: true, // [2026-11-23 사용자 결정] 가족은 확정·모델 단서 없음·대표 없음 → 형제 **모두**에 배치(가족별로 '대기' 선택 가능)
         familyAllMax: 3,          // 형제 모두 배치의 상한 — 이보다 큰 가족은 모두에 뿌리지 않고 대기
+        subjectMultiNamed: true,  // [2026-12-03 사용자 지시] 제목이 서로 다른 프로젝트를 각자 고유 식별자로 적었으면 적힌 곳 모두에(본문 판정엔 안 씀)
+        subjectMultiMax: 4,       // 그 상한 — 넘으면 대기
         familyModelPrefixMin: 9,
         // [2026-11-25 실측] '강한 단서' 로 칠 숫자 — 제품 관리번호(5xxxxx)·고객 PN(7자리+)만. 반제품·원자재 코드(30xxxx·13xxxx)는
         //  여러 제품이 같이 쓴다 — SSBT 견적 메일 본문의 보드 코드 302601·303033 이 OBSIDIAN27 DB 로 끌고 갔다.
@@ -65,7 +67,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-11-30b';
+    var RULE_V = '2026-12-03a';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -565,7 +567,7 @@
     /** 📨 [2026-11-23] 제목 먼저 — 제목만으로 **결정론**(식별자·단독 가족·가족 인치·가족 대표)으로 한 곳이 나오면 그걸로 정한다.
      *  본문엔 인용된 옛 메일·서명·참조 목록이 섞여 다른 프로젝트 단어가 거의 늘 있다 — 그 때문에 제목에 고유 번호(#502627)가
      *  있는 메일도 "다른 프로젝트 단어도 여럿" 충돌로 대기였다(실측 대기 96건 중 다수). 제목으로 안 정해지면 예전처럼 제목+본문. */
-    var SUBJECT_FIRST_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1 };
+    var SUBJECT_FIRST_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, multi_named: 1 };
     window.mailRouteJudge = function (mail, cands, aiTag) {
         // 🚫 메일 제외 키워드 — 걸린 후보는 판정 전에 뺀다(아무것도 안 걸리면 같은 배열 그대로 → 판정 캐시 유지)
         var _drop = excludedByMail(mail, cands);
@@ -618,6 +620,8 @@
         if (!named.length) return j;
         var same = function (a, b) { return a === b || a.indexOf(b) === 0 || b.indexOf(a) === 0; };
         if (named.some(function (r) { return same(r, troot); })) return j;
+        // 📌 여러 곳 배치(multi_named 등)는 대상 중 하나라도 제목의 고객사면 통과 — 제목이 고객사 하나만 적고 나머지는 모델명으로 적는다
+        if ((j.extra || []).some(function (c) { var r = customerRoot(c && c.customer); return r && named.some(function (n) { return same(n, r); }); })) return j;
         // 계열사·별칭(KONAMI 프로젝트 키워드의 'KGI 19" 1/2')처럼 대상 프로젝트가 그 이름을 스스로 들고 있으면 같은 고객으로 본다
         var own = ' ' + [j.target.customer, j.target.model, j.target.file_name].concat(j.target.keywords || []).join(' ').toLowerCase().replace(/[^a-z0-9가-힣]+/g, ' ') + ' ';
         if (named.some(function (r) { return own.indexOf(' ' + r + ' ') !== -1; })) return j;
@@ -664,7 +668,7 @@
     /** 🧭 [2026-11-23 사용자 지시 "결정론 판정 먼저 하고 AI 는 업무 정리만"] AI 호출 **전에** 부른다(js/15c msCallGemini).
      *  AI 없이(aiTag=null) 판정해 결정론 근거로 한 곳이 확정되면 {target, basis, reason, family}, 아니면 null.
      *  null 이면 호출부가 예전처럼 후보 목록을 주고 AI 에게 고르게 한다. 끄기: P.deterministicFirst=false 또는 offKey. */
-    var PRE_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, thread: 1, family_all: 1, family_named: 1, common_customer: 1, common_identifier: 1, customer_inch: 1 };
+    var PRE_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, thread: 1, family_all: 1, family_named: 1, multi_named: 1, common_customer: 1, common_identifier: 1, customer_inch: 1 };
     window.mailRoutePreJudge = function (mail, cands) {
         if (off() || P.deterministicFirst === false || !cands || !cands.length || !mail) return null;
         var j = window.mailRouteJudge(mail, cands, null);
@@ -836,6 +840,27 @@
         }
         // ② 고유 식별자가 여러 후보 — 가족이 다르면 충돌(대기), 같으면 가족 확정
         if (withUniq.length > 1 && famKeys.length > 1) {
+            // 📌 [2026-12-03 사용자 지시 "제목으로 잘 분리한 카드도 대기로 망설이지 말고 배치"] **제목**이 서로 다른 프로젝트를
+            //  각자의 고유 식별자로 적었으면("Amusnet 55FLAT, 55J-R1500, STELLAR32_VINA E3 생산 점검") 적힌 곳 모두에.
+            //  본문 판정엔 안 쓴다 — 본문의 여러 프로젝트는 인용·표·서명일 때가 많다(실측 대기 충돌 17장 중 이 규칙에 드는 건 1장).
+            //  상한(subjectMultiMax)을 넘으면 그대로 대기.
+            //  ⚠️ 후보마다 **모델명**(모델명 칸·고객사 칸의 모델 부분 'LNW>STELLAR32')을 **통째로** 적었을 때만(고객사 이름을 뗀 '55J-R1500' 도) — 관리번호·키워드 조각으로 걸린 건 다른 프로젝트를 끌어온다
+            //  (실측: '[회의록] L7 Jackpot Wheel 31.5MVD(502582)' 가 키워드 조각 'wheel315' 로 Digital Wheel 까지,
+            //   'ZITRO Fantasy 55" C (502459)' 가 KGP-4 키워드의 502459 로 KGP-4 까지 갈 뻔했다).
+            var byModel = function (i) {
+                var c = cands[i], root = customerRoot(c.customer), names = {};
+                [c.model].concat(String(c.customer || '').split('>').slice(1)).forEach(function (x) {
+                    var n = norm(x || ''); if (!n) return; names[n] = 1;
+                    if (root && n.indexOf(root) === 0 && n.length > root.length) names[n.slice(root.length)] = 1;   // 'amusnet55jr1500' → '55jr1500'
+                });
+                return uniqHits[i].some(function (t) { return !!names[t]; });
+            };
+            if (strictOther && P.subjectMultiNamed !== false && withUniq.length <= (P.subjectMultiMax || 4) && withUniq.every(byModel)) {
+                return out({ decision: 'auto', target: cands[withUniq[0]], extra: withUniq.slice(1).map(function (i) { return cands[i]; }),
+                    candidates: withUniq.map(function (i) { return cands[i]; }), basis: 'multi_named',
+                    reason: T('제목에 적힌 프로젝트 ' + withUniq.length + '곳 모두에: ', 'all ' + withUniq.length + ' projects named in the subject: ')
+                        + withUniq.map(function (i) { return uniqHits[i][0]; }).join(', ') });
+            }
             return out({ decision: 'wait', target: null, candidates: withUniq.map(function (i) { return cands[i]; }), basis: 'conflict',
                 reason: T('서로 다른 프로젝트의 식별자가 함께 있음 — 사람이 고른다', 'identifiers of different projects present — needs a person') });
         }
