@@ -854,6 +854,143 @@ window._tiUndoBulkDelete = async function() {
     }
 };
 
+// 🔍 [2026-12-03 사용자 요청 "업무 보관함에도 검색 기능 넣어서 검색해서 한번에 배치·삭제"] 검색 줄 — 요약 아래에 한 번만 만든다.
+//    거르기는 앱 공용 규칙(_searchMatchAll — 쉼표·AND/OR·날짜, js/04a). 요약 칩 거르기와 같이 걸린다(둘 다 만족).
+//    걸린 카드에 ① 📤 대기 일괄 배치(후보 하나 또는 확정 매칭만 — 후보 여럿은 사람이 카드에서 고른다) ② 🗑️ 일괄 삭제(↩ 삭제 취소 칩).
+window._tiSearchQ = window._tiSearchQ || '';
+/** 카드에서 찾을 글 — 업무명·상세·메일 제목·보낸 사람·들어온 경로·후보 프로젝트·판단 근거 */
+window._tiSearchHay = function(it) {
+    const t = it.task || {}, mr = it.mailRaw || {}, mp = it.matchedProject || {};
+    const cands = (mp.candidates || []).concat(mp.extraCandidates || []).map(function(c) { return [c.model, c.customer, c.file_name].filter(Boolean).join(' '); });
+    return [t['업무명'], t['상세내용'], mr.subject, mr.sender, it.source, mp.matchBasis, it.status].concat(cands).filter(Boolean).join('\n');
+};
+/** 카드 목록을 검색어로 거른다(검색어 없으면 그대로) */
+window._tiSearchFilter = function(items) {
+    const toks = window._searchTokens ? window._searchTokens(window._tiSearchQ || '') : [];
+    if (!toks.length) return items;
+    return items.filter(function(it) { return window._searchMatchAll(window._tiSearchHay(it), toks); });
+};
+/** 대기 카드를 어디로 보낼지 — 확정 매칭(+추가 매칭)이거나 후보가 하나뿐일 때만. 아니면 null(사람이 고른다) */
+window._tiSearchPlaceTargets = function(it) {
+    if (!it || it.status !== '대기') return null;
+    const mp = it.matchedProject || {};
+    const cands = (mp.candidates || []).filter(function(c) { return c && c.drive_file_id; });
+    if (!cands.length) return null;
+    if (mp.status !== 'matched' && cands.length > 1) return null;
+    const extra = (mp.status === 'matched' ? (mp.extraCandidates || []) : []).filter(function(c) { return c && c.drive_file_id && c.drive_file_id !== cands[0].drive_file_id; });
+    return { main: cands[0], extra: extra };
+};
+window._tiEnsureSearchBar = function(listEl) {
+    let bar = document.getElementById('inbox-search-bar');
+    if (bar) return bar;
+    const scroll = listEl && listEl.parentElement;
+    if (!scroll || !scroll.parentElement) return null;
+    const _en = window._currentLang === 'en';
+    bar = document.createElement('div');
+    bar.id = 'inbox-search-bar';
+    bar.style.cssText = 'flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 12px 0 12px;';
+    bar.innerHTML =
+        '<input id="inbox-search-input" type="search" autocomplete="off" placeholder="' + (_en ? '🔍 Search inbox — task, subject, sender, project… (commas: several words)' : '🔍 보관함 검색 — 업무명·메일 제목·보낸 사람·프로젝트… (쉼표로 여러 말)') + '"' +
+        ' style="flex:1 1 220px; min-width:160px; ' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' border-radius:11px;">' +
+        (window._searchModeBtnHtml ? window._searchModeBtnHtml('inbox-search-input', (window._uiPillStyle ? window._uiPillStyle(false) : '') + ' min-width:40px;') : '') +
+        '<span id="inbox-search-count" style="font-size:11px; color:#888; white-space:nowrap;"></span>' +
+        '<span id="inbox-search-actions" style="display:inline-flex; gap:4px;"></span>';
+    scroll.parentElement.insertBefore(bar, scroll);
+    const inp = bar.querySelector('#inbox-search-input');
+    inp.value = window._tiSearchQ || '';
+    let _tm = null;
+    inp.addEventListener('input', function() {
+        clearTimeout(_tm);
+        _tm = setTimeout(function() { window._tiSearchQ = inp.value; window.renderTaskInbox(); }, 200);
+    });
+    inp.addEventListener('keydown', function(e) { if (e.key === 'Escape' && inp.value) { inp.value = ''; window._tiSearchQ = ''; window.renderTaskInbox(); } });
+    return bar;
+};
+/** 검색 줄의 개수·버튼을 지금 걸린 카드에 맞춘다 */
+window._tiUpdateSearchBar = function(hits, total) {
+    const cnt = document.getElementById('inbox-search-count'), act = document.getElementById('inbox-search-actions');
+    if (!cnt || !act) return;
+    const _en = window._currentLang === 'en';
+    if (!String(window._tiSearchQ || '').trim()) { cnt.textContent = ''; act.innerHTML = ''; window._tiSearchHitUids = null; return; }
+    window._tiSearchHitUids = hits.map(function(it) { return it.uid; });
+    const placeable = hits.filter(function(it) { return !!window._tiSearchPlaceTargets(it); }).length;
+    const pending = hits.filter(function(it) { return it.status === '대기'; }).length;
+    cnt.textContent = _en ? (hits.length + ' / ' + total + ' match') : (hits.length + ' / ' + total + '장');
+    const busy = !!window._tiSearchBusy;
+    act.innerHTML = !hits.length ? '' :
+        '<button type="button" onclick="window._tiSearchPlaceAll()"' + ((!placeable || busy) ? ' disabled' : '') +
+            ' title="' + escapeHtml(_en ? 'Place every PENDING card that has one target (confirmed match or a single candidate). Cards with several candidates are left for you to choose.'
+                                         : '대기 카드 중 보낼 곳이 정해진 것(확정 매칭 또는 후보 하나)을 모두 배치합니다. 후보가 여럿인 카드는 카드에서 직접 고르세요.') + '"' +
+            ' style="' + (window._uiBtnStyle ? window._uiBtnStyle('accent') : '') + ' font-weight:bold;">📤 ' + (busy ? (_en ? 'Placing…' : '배치 중…') : (_en ? ('Place ' + placeable) : ('대기 ' + placeable + '장 배치'))) +
+            (pending > placeable ? ' <span style="font-weight:normal; color:#888;">(' + (_en ? (pending - placeable) + ' need a choice' : '고를 것 ' + (pending - placeable)) + ')</span>' : '') + '</button>' +
+        '<button type="button" onclick="window._tiSearchDeleteAll()"' + (busy ? ' disabled' : '') +
+            ' title="' + escapeHtml(_en ? 'Remove every matched card from the inbox — restore with [↩ Undo delete] in the summary. Tasks already placed in Gantt charts are not affected.'
+                                         : '걸린 카드를 보관함에서 모두 지웁니다 — 요약의 [↩ 삭제 취소]로 되돌릴 수 있습니다. 이미 간트에 배치된 업무는 그대로입니다.') + '"' +
+            ' style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger') : '') + ' font-weight:bold;">🗑️ ' + (_en ? ('Delete ' + hits.length) : (hits.length + '장 삭제')) + '</button>';
+};
+/** 🗑️ 검색에 걸린 카드 일괄 삭제 — 칩 묶음 삭제(_tiBulkDeleteFiltered)와 같은 길(묘비·↩ 삭제 취소·즉시 동기화), 확인창 없음 */
+window._tiSearchDeleteAll = async function() {
+    const _en = window._currentLang === 'en';
+    const uids = {}; (window._tiSearchHitUids || []).forEach(function(u) { uids[u] = 1; });
+    const all = window.TaskInbox.load();
+    const doomed = all.filter(function(it) { return uids[it.uid]; });
+    if (!doomed.length) return;
+    window._tiUndoBuffer = { items: doomed, status: '', project: '🔍 ' + String(window._tiSearchQ || '').trim(), at: Date.now() };
+    window.TaskInbox.markDeleted(doomed.map(function(it) { return it.uid; }));
+    window.TaskInbox.save(all.filter(function(it) { return !uids[it.uid]; }));
+    window.renderTaskInbox();
+    const _sync = await window.TaskInbox.syncNow();
+    if (window.showToast) window.showToast(_en
+        ? `🗑️ Removed ${doomed.length} card(s) matching the search — use [↩ Undo delete] in the summary to restore. Tasks already placed in Gantt charts are NOT affected.`
+        : `🗑️ 검색에 걸린 카드 ${doomed.length}장 삭제 — 요약의 [↩ 삭제 취소]로 되돌릴 수 있습니다. 이미 간트에 배치된 업무는 그대로입니다.`, 'info', 6000);
+    if (_sync === 'failed' && window.showToast) window.showToast(window._t('⚠️ 저장소 반영에 실패했습니다(이 창에서는 삭제됨) — 다시 지우지 않으면 다음에 되살아날 수 있습니다.', '⚠️ Failed to sync the deletion (deleted here) — the cards may come back unless you delete again.'), 'error', 7000);
+};
+/** 📤 검색에 걸린 대기 카드 일괄 배치 — 한 장씩 기존 배치 함수(_msAutoRegisterToProject, 사람 배치)로, 추가 매칭은 _msRegisterToProjectTargets */
+window._tiSearchPlaceAll = async function() {
+    if (window._tiSearchBusy) return;
+    const _en = window._currentLang === 'en';
+    const uids = {}; (window._tiSearchHitUids || []).forEach(function(u) { uids[u] = 1; });
+    const list = window.TaskInbox.load().filter(function(it) { return uids[it.uid] && window._tiSearchPlaceTargets(it); });
+    if (!list.length) return;
+    window._tiSearchBusy = true; window.renderTaskInbox();
+    let ok = 0, extra = 0; const fails = [];
+    try {
+        for (const it of list) {
+            const tg = window._tiSearchPlaceTargets(it);
+            const name = (it.task && it.task['업무명']) || (_en ? '(untitled)' : '(제목없음)');
+            try { window._ibRepairDatesFromMail(it); } catch (e) { /* 그대로 */ }
+            if (String((it.task || {})['시작일'] || '').includes('날짜확인필요') || String((it.task || {})['완료일'] || '').includes('날짜확인필요')) {
+                fails.push(name + ': ' + (_en ? 'date not confirmed' : '날짜 미확정')); continue;
+            }
+            window.TaskInbox.setStatus(it.uid, '전송 중', { type: '검색 일괄 배치', target: tg.main.file_name, at: new Date().toISOString() });
+            try {
+                const r = await window._msAutoRegisterToProject(it.uid, it.task, tg.main.drive_file_id, tg.main.file_name, it.mailRaw, 0, !!it.alarmWorthy, { byHuman: true });
+                if (r && r.ok) {
+                    window.TaskInbox.setStatus(it.uid, '배치됨', { type: '검색 일괄 배치', target: tg.main.file_name, at: new Date().toISOString() });
+                    ok++;
+                    if (tg.extra.length && window._msRegisterToProjectTargets) {
+                        extra += tg.extra.length;
+                        window._msRegisterToProjectTargets([null].concat(tg.extra), it.task, it.mailRaw, '🔍 ' + (_en ? 'search batch' : '검색 일괄 배치'), !!it.alarmWorthy, '검색 일괄 배치');
+                    }
+                } else {
+                    window.TaskInbox.setStatus(it.uid, '대기', { type: '전송실패', reason: (r && r.reason) || '', at: new Date().toISOString() });
+                    fails.push(name + ': ' + ((r && r.reason) || (_en ? 'unknown' : '알 수 없음')));
+                }
+            } catch (e) {
+                window.TaskInbox.setStatus(it.uid, '대기', { type: '전송오류', reason: e.message, at: new Date().toISOString() });
+                fails.push(name + ': ' + e.message);
+            }
+        }
+        if (window._msFlushCurrentProjectFinalize) { try { await window._msFlushCurrentProjectFinalize(); } catch (e) { /* 다음 저장 때 */ } }
+    } finally {
+        window._tiSearchBusy = false;
+        window.renderTaskInbox();
+    }
+    if (fails.length) console.warn('[보관함 검색 일괄 배치] 실패:', fails);
+    if (window.showToast) window.showToast((_en ? `📤 Placed ${ok}` : `📤 ${ok}장 배치`) + (extra ? (_en ? ` (+${extra} extra project(s))` : ` (+추가 프로젝트 ${extra}곳)`) : '')
+        + (fails.length ? (_en ? ` · ${fails.length} failed (see console)` : ` · 실패 ${fails.length}장(콘솔에 사유)`) : ''), fails.length ? 'warning' : 'success', 6000);
+};
+
 window._tiBuildSummaryHtml = function(items) {
     if (!items || !items.length) return '';
     const _en = window._currentLang === 'en';
@@ -1111,20 +1248,23 @@ window.renderTaskInbox = function(opts) {
         }
     }
 
+    window._tiEnsureSearchBar(listEl);   // 🔍 [2026-12-03] 검색 줄(요약 아래, 한 번만 만든다)
     if (items.length === 0) {
+        window._tiUpdateSearchBar([], 0);
         listEl.innerHTML = '<div style="padding:40px 0; text-align:center; color:#aaa; font-size:13px;">' + (_ibEn ? 'Inbox is empty.<br>Use the [📥 Inbox] button in the mail analysis screen to add tasks.' : '보관함이 비어 있습니다.<br>메일 분석 화면에서 [📥 보관함] 버튼으로 업무를 담아주세요.') + '</div>';
         return;
     }
 
     // 💡 [2026-09-06] 요약 칩 클릭으로 설정된 필터(window._tiFilter)를 여기서 실제로 적용
     const _tiF = window._tiFilter;
-    const filteredItems = _tiF
+    const filteredItems = window._tiSearchFilter(_tiF
         ? items.filter(function(it) {
             if (_tiF.status && it.status !== _tiF.status) return false;
             if (_tiF.project && _tiProjectOf(it, noMatchLabel) !== _tiF.project) return false;
             return true;
         })
-        : items;
+        : items);   // 🔍 검색어가 있으면 칩 거르기 위에 한 번 더
+    window._tiUpdateSearchBar(filteredItems, items.length);
     if (!filteredItems.length) {
         listEl.innerHTML = '<div style="padding:40px 0; text-align:center; color:#aaa; font-size:13px;">' +
             (_ibEn ? 'No items match the current filter.' : '이 필터에 해당하는 업무가 없습니다.') + '</div>';

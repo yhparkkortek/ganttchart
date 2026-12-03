@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>업무 보관함 검색 · 일괄 배치/삭제 하네스 (js/14c)</title></head>
+<body>
+<!-- 🔍 [2026-12-03 사용자 요청 "업무 보관함에도 검색 → 한 번에 배치·삭제"] 진짜 js/14c renderTaskInbox 를 그리고, 검색칸에 글자를 넣고(input 이벤트),
+     실제로 그려진 버튼을 누른다. 가짜는 경계뿐: 프로젝트에 쓰는 함수 둘(_msAutoRegisterToProject·_msRegisterToProjectTargets)·바깥 요청(fetch).
+     이 페이지(file://)의 localStorage 를 쓰고 끝나면 되돌린다 — 앱의 보관함은 건드리지 않는다.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom file:///.../tests/inbox-search.html -->
+<div style="display:flex; flex-direction:column;">
+  <div id="inbox-summary"></div>
+  <div style="flex:1; overflow-y:auto;"><div id="inbox-list"></div></div>
+</div>
+<div id="dist-step2"></div>
+<pre id="out">돌리는 중…</pre>
+<script>
+var SAVED = localStorage.getItem('gantt_task_inbox'), SAVED_MODE = localStorage.getItem('gantt_storage_backend');
+localStorage.setItem('gantt_storage_backend', 'drive');   // 보관함 본체 = 이 페이지 localStorage(NAS 안 붙음)
+window._t = function (ko) { return ko; };
+window.showToast = function (m) { (window.__toasts = window.__toasts || []).push(m); };
+var _realFetch = window.fetch.bind(window);
+window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new Response('{}', { status: 404 }); return _realFetch.apply(null, arguments); };
+['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
+ '../js/14b-ai-mail-analysis-2.js', '../js/14c-task-inbox.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    try {
+        window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, end: 4, status: 5, content: 6 };
+        window.globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용']];
+        var P = function (id, model) { return { drive_file_id: id, file_name: id + '.json', model: model, customer: 'X>' + model }; };
+        var A = P('fA', 'AMUSNET 55J'), B = P('fB', 'AMUSNET 55FLAT'), C = P('fC', 'AMUSNET 55C'), S = P('fS', 'STELLAR32');
+        var card = function (uid, subj, status, mp) { return { uid: uid, status: status, addedAt: new Date().toISOString(),
+            task: { '업무명': subj, '시작일': '2026-12-01', '완료일': '2026-12-02', '상세내용': '[출처]' + subj },
+            mailRaw: { subject: subj, sender: 'a@example.com', date: '2026-12-01T09:00:00Z', key: 'k_' + uid, body2000: '' }, matchedProject: mp }; };
+        var cards = [
+            card('c1', 'Amusnet E3 점검', '대기', { status: 'matched', candidates: [A], extraCandidates: [B] }),
+            card('c2', 'Amusnet 회의', '대기', { status: 'ambiguous', candidates: [A, C] }),
+            card('c3', 'AMUSNET 55C 도면', '대기', { status: 'ambiguous', candidates: [C] }),
+            card('c4', 'Amusnet 완료 건', '자동배치됨', { status: 'matched', candidates: [A] }),
+            card('c5', 'STELLAR 다른 메일', '대기', { status: 'matched', candidates: [S] })
+        ];
+        localStorage.setItem('gantt_task_inbox', JSON.stringify(cards));
+        // 경계 가짜 — 프로젝트에 쓰는 곳
+        var placed = [], extras = [];
+        window._msAutoRegisterToProject = async function (uid, task, fid) { placed.push(uid + '>' + fid); return { ok: true, label: 'test' }; };
+        window._msRegisterToProjectTargets = function (targets) { extras.push(targets.filter(Boolean).map(function (t) { return t.drive_file_id; }).join(',')); };
+        window._msFlushCurrentProjectFinalize = async function () {};
+        window.TaskInbox.syncNow = async function () { return 'ok'; };
+
+        window.renderTaskInbox({ force: true });
+        var inp = document.getElementById('inbox-search-input');
+        ok(!!inp, '검색칸이 요약 아래에 생겼다');
+        ok(document.getElementById('inbox-search-bar').nextElementSibling === document.getElementById('inbox-list').parentElement, '검색 줄 자리 = 요약과 목록 사이');
+        var type = async function (q) { inp.value = q; inp.dispatchEvent(new Event('input', { bubbles: true })); await sleep(320); };
+        var cardsShown = function () { return document.querySelectorAll('[id^="inbox-detail-"]').length; };
+        var btn = function (re) { return [].filter.call(document.querySelectorAll('#inbox-search-actions button'), function (b) { return re.test(b.textContent); })[0]; };
+
+        await type('amusnet');
+        ok(cardsShown() === 4, 'amusnet → 4장(대소문자 무시): ' + cardsShown());
+        ok(/4 \/ 5/.test(document.getElementById('inbox-search-count').textContent), '개수 표시: ' + document.getElementById('inbox-search-count').textContent);
+        var pb = btn(/배치/);
+        ok(pb && /대기 2장 배치/.test(pb.textContent) && /고를 것 1/.test(pb.textContent), '배치 버튼 = 보낼 곳 정해진 대기 2장 · 고를 것 1: ' + (pb && pb.textContent));
+        pb.click(); await sleep(200);
+        ok(placed.sort().join(' ') === 'c1>fA c3>fC', '배치한 카드·대상: ' + placed.join(' '));
+        ok(extras.join('|') === 'fB', '확정 매칭의 추가 프로젝트도: ' + extras.join('|'));
+        var st = {}; window.TaskInbox.load().forEach(function (x) { st[x.uid] = x.status; });
+        ok(st.c1 === '배치됨' && st.c3 === '배치됨' && st.c2 === '대기' && st.c4 === '자동배치됨' && st.c5 === '대기', '상태: ' + JSON.stringify(st));
+
+        // 요약 칩 거르기와 같이 — 대기만 + amusnet → c2 하나
+        window._tiFilter = { status: '대기', project: null }; window.renderTaskInbox();
+        ok(cardsShown() === 1 && !!document.getElementById('inbox-detail-c2'), '칩(대기) + 검색 → c2 하나: ' + cardsShown());
+        window._tiFilter = null;
+
+        // 삭제 — stellar 만
+        await type('stellar');
+        ok(cardsShown() === 1, 'stellar → 1장');
+        btn(/삭제/).click(); await sleep(200);
+        var left = window.TaskInbox.load().map(function (x) { return x.uid; }).sort().join(',');
+        ok(left === 'c1,c2,c3,c4', '걸린 카드만 지움: ' + left);
+        ok(window._tiUndoBuffer && window._tiUndoBuffer.items.length === 1 && /stellar/.test(window._tiUndoBuffer.project), '↩ 삭제 취소 거리(검색어 표시)');
+        await window._tiUndoBulkDelete(); await sleep(50);
+        ok(window.TaskInbox.load().some(function (x) { return x.uid === 'c5'; }), '↩ 삭제 취소로 되살아남');
+
+        // 검색어를 지우면 전부 · 버튼 없음
+        await type('');
+        ok(cardsShown() === 5 && !document.querySelector('#inbox-search-actions button'), '검색어 없으면 전부·버튼 없음: ' + cardsShown());
+        // 쉼표 = 한 덩어리 낱말(띄어쓰기 포함)
+        await type('E3 점검, amusnet');
+        ok(cardsShown() === 1 && !!document.getElementById('inbox-detail-c1'), '쉼표로 나눈 두 말(AND) → c1: ' + cardsShown());
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);
+    if (SAVED_MODE == null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', SAVED_MODE);
+    var pass = R.filter(function (x) { return x[0] === '✅'; }).length;
+    document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n');
+})();
+</script>
+</body></html>
