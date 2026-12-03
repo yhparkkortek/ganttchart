@@ -1786,9 +1786,31 @@
     //    같은 이유 — 라이브러리 호출은 문자열로 미리 못 쓴다), 그래서 `_docLabelCodesApply` 가
     //    직선의 `_docLabelLinesApply` 와 같은 6곳에서 같이 불린다.
     window._docLabelCodesCache = window._docLabelCodesCache || {};   // code -> [{kind:'qr'|'barcode', value, x, y, wem, hem}]
+    // 🔖🔖 [2026-12-03, 사용자 요청 "QR 바코드 표시는 인치두자리/모델구분 앞자리 하나/년월4자리/
+    //    베트남이면 V/씨리얼 5자리"] 앱이 이미 아는 조각(인치·모델구분·오늘 년월·생산국)은 미리
+    //    채우고, **씨리얼만** 사람이 실제 번호로 고쳐 쓴다(제작마다 다른 고유번호라 앱이 모른다
+    //    — DATE CODE 와 달리 날짜로 유도할 수 없다). 모르는 조각은 빈 채로 생략한다(지어내지
+    //    않는다). 인치 2자리는 정수부만(4.3"→04 · 32"→32), 모델구분은 M.C/BOM/Customer SPEC
+    //    과 같은 제품구분자(`window.mcActiveUnit`, MVD→M)의 첫 글자, 생산국은 라벨 제조지와
+    //    같은 자리(`pl:factory`)를 그대로 재사용한다(두 벌로 안 둔다).
+    var _docLabelSerialAuto = function () {
+        var ctx = _ctx();
+        var inchN = parseFloat((ctx.meta && ctx.meta.인치) || '');
+        var inch2 = isNaN(inchN) ? '' : ((Math.floor(inchN) < 10 ? '0' : '') + Math.floor(inchN));
+        var modelLetter = String(window.mcActiveUnit || '').trim().charAt(0).toUpperCase();
+        var d = new Date(), mo = d.getMonth() + 1;
+        var ym4 = String(d.getFullYear()).slice(-2) + (mo < 10 ? '0' : '') + mo;
+        var origin = String((_autoOf(ctx, 'pl:factory') || {}).v || '');
+        var originLetter = /vietnam|베트남/i.test(origin) ? 'V' : '';
+        var parts = [inch2, modelLetter, ym4];
+        if (originLetter) parts.push(originLetter);
+        parts.push('xxxxx');   // 씨리얼 5자리 — 여기만 실제 번호로 고쳐 적는다
+        return parts.filter(function (p) { return p !== ''; }).join('/');
+    };
     window._docLabelCodeAdd = function (code, kind) {
-        var value = prompt(kind === 'qr' ? _t('QR 코드에 넣을 값을 입력하세요.', 'Enter the value to encode as a QR code.')
-                                          : _t('바코드에 넣을 값을 입력하세요.', 'Enter the value to encode as a barcode.'), '');
+        var value = prompt(kind === 'qr' ? _t('QR 코드에 넣을 값을 입력하세요(끝 5자리는 실제 시리얼로 고쳐 주세요).', 'Enter the value to encode as a QR code (edit the last 5 digits to the real serial).')
+                                          : _t('바코드에 넣을 값을 입력하세요(끝 5자리는 실제 시리얼로 고쳐 주세요).', 'Enter the value to encode as a barcode (edit the last 5 digits to the real serial).'),
+                            _docLabelSerialAuto());
         value = value && value.trim();
         if (!value) return;
         var list = window._docLabelCodesCache[code] = window._docLabelCodesCache[code] || [];
