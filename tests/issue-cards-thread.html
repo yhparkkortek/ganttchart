@@ -89,7 +89,7 @@ f.onload = async function () {
 
     W.switchTab('gantt'); await sleep(300);
     W.renderTable(gd); await sleep(500);
-    await W.wbOpen(); await sleep(1400);
+    await W.wbOpen(); await sleep(1400); W._wbSelect('bA'); await sleep(400);
     var cand = await openLink('T1 원본');
     chk(cand.join('|') === 'T2 답장 섞임:thread|T3 베트남어:thread|T4 이어진 제목:thread', '🔗 T1 → 답장 섞임·베트남어·이어진 제목만(숫자 이어짐·짧은 앞부분·무관은 안 나온다) — ' + cand.join('|'));
     chk(hasAllBtn() && /모두 묶기 3건/.test(panel()), '3건 — [모두 묶기 3건] 단추 보임');

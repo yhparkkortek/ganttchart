@@ -118,8 +118,14 @@ f.onload = async function () {
 
     // ⑥ 보드 — 기본은 상태별: 막힘 · 결정·요청 · 진행 중 · 해결, 막힘은 오래된 것부터
     W._wbBoard(); await sleep(700);
-    var cols = [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); });
-    chk(cols.join(',') === '막힘,대기,진행,완료', '보드 칸 순서 — ' + cols.join(','));
+    var colKeys = function () { return [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); }).join(','); };
+    var stBtn = function (k) { return D.querySelector('[data-wb-st="' + k + '"]'); };
+    chk(colKeys() === '막힘,대기', '처음엔 막힘·결정·요청 두 칸만 — ' + colKeys());
+    chk(['막힘', '대기', '진행', '완료'].every(function (k) { return !!stBtn(k); }) && /해결 1/.test(stBtn('완료').textContent), '상태 단추 넷에 건수(숨긴 상태도 건수는 보인다) — ' + ['막힘', '대기', '진행', '완료'].map(function (k) { return (stBtn(k) || {}).textContent; }).join(' / '));
+    chk(!/마일스톤/.test(txt(D.getElementById('wb-detail'))), '마일스톤별 보기는 없다');
+    stBtn('진행').click(); await sleep(300); stBtn('완료').click(); await sleep(300);
+    chk(colKeys() === '막힘,대기,진행,완료', '단추를 눌러 켜면 칸이 생긴다(순서는 늘 같다) — ' + colKeys());
+    chk(JSON.parse(W.localStorage.getItem('gantt_wb_boardst_v1')).length === 4, '고른 상태를 이 PC 에 기억');
     var colTxt = function (k) { return txt(D.querySelector('#wb-board [data-wb-col="' + k + '"]')); };
     var ids = function (k) { return [].slice.call(D.querySelectorAll('#wb-board [data-wb-col="' + k + '"] [data-wb-card]')).map(function (c) { return c.getAttribute('data-wb-card'); }); };
     chk(/^막힘/.test(colTxt('막힘')) && /^결정·요청/.test(colTxt('대기')) && /^진행 중/.test(colTxt('진행')) && /^해결/.test(colTxt('완료')), '칸 이름 — 막힘 · 결정·요청 · 진행 중 · 해결');
@@ -131,12 +137,10 @@ f.onload = async function () {
     chk(/5일째/.test(colTxt('막힘')), '카드에 "막힘 5일째" 가 보인다 — ' + (colTxt('막힘').match(/막힘 \d+일째|\d+일째/) || ['없음'])[0]);
     chk(/팀장 결정 요청/.test(colTxt('대기')) && !/2일째/.test(colTxt('대기')), '결정·요청 카드 — 쟁점이 보이고, ④에서 상태를 다시 정했으니(statusAt 갱신) 옛 2일째는 안 남는다');
     chk(!D.querySelector('#wb-board [data-wb-card="bD"] [style*="너무"]') && !/일째/.test(colTxt('완료')), '해결 카드에는 "일째" 가 없다');
-    // 마일스톤별로 바꾸면 ES·Proto·PP·MP 칸
-    W._wbBoardBy('stage'); await sleep(400);
-    var cols2 = [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); });
-    chk(cols2.indexOf('ES') >= 0 && cols2.indexOf('Proto') >= 0, '마일스톤별 보드도 그대로 — ' + cols2.join(','));
-    W._wbBoardBy('status'); await sleep(300);
-
+    stBtn('대기').click(); await sleep(300);
+    chk(colKeys() === '막힘,진행,완료', '다시 누르면 그 칸이 숨는다 — ' + colKeys());
+    stBtn('대기').click(); await sleep(300);
+    
     // ⑦ 팀 전체 — 팀원 카드까지 한 판(읽기만), 담당자 이름표, 누르면 그 사람 카드(읽기 전용)
     W._wbBoardTeam(true); await sleep(1200);
     chk(/타팀원 카드/.test(colTxt('막힘')) && /김팀원/.test(colTxt('막힘')), '팀 전체 — 팀원 카드가 막힘 칸에 담당자 이름표(김팀원)와 함께 — ' + (colTxt('막힘').match(/타팀원 카드[^]{0,30}/) || ['없음'])[0]);

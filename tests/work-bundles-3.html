@@ -70,17 +70,16 @@ f.onload = async function () {
     if (W._wbReset) W._wbReset();
     W.switchTab('daily'); await sleep(400);
     await W.wbOpen(); await sleep(2500);
-    // ① 마일스톤 보기
-    var bBtn = [].slice.call(D.querySelectorAll('#wb-list button')).filter(function (b) { return /_wbBoard\(\)/.test(b.getAttribute('onclick') || ''); })[0];
-    chk(!!bBtn, '목록 위에 🗺 마일스톤 보기 단추');
-    bBtn.click(); await sleep(800);
-    W._wbBoardBy('stage'); await sleep(400);   // 보드는 상태별이 기본 — 마일스톤별은 눌러서
-    var cols = [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); });
-    chk(cols.join(',') === 'ES,Proto,PP,MP', '칸은 마일스톤 순서(데이터 WORK_BUNDLE_POLICY.stages) — ' + cols.join(','));
+    // ① 카드 보드
+    chk(!!D.getElementById('wb-board'), '창을 열면 보드부터 보인다');
+    
+    await sleep(300);
+    var cols = function () { return [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); }).join(','); };
+    chk(cols() === '막힘,대기', '보드는 처음에 막힘·결정·요청만 — ' + cols());
+    D.querySelector('[data-wb-st="진행"]').click(); await sleep(300); D.querySelector('[data-wb-st="완료"]').click(); await sleep(300);
+    chk(cols() === '막힘,대기,진행,완료', '상태 단추로 네 칸 다 켠다 — ' + cols());
     var colOf = function (id) { var c = D.querySelector('#wb-board [data-wb-card="' + id + '"]'); return c ? c.closest('[data-wb-col]').getAttribute('data-wb-col') : ''; };
-    chk(colOf('bA') === 'Proto' && colOf('bC') === 'Proto', '단계는 담긴 업무에서 — 저장돼 있던 값(bC = PP)은 안 읽는다, 업무가 Proto·PP 1건씩이면 앞 단계 — ' + colOf('bC'));
-    var esCol = D.querySelector('#wb-board [data-wb-col="ES"]');
-    chk(colOf('bB') === 'ES' && !/추정/.test(D.getElementById('wb-detail').textContent), '업무가 ES 면 ES 칸 — "추정" 이라 적지 않는다');
+    chk(colOf('bA') === '진행' && colOf('bB') === '대기' && colOf('bC') === '완료', '카드는 제 상태 칸에');
     var cA = D.querySelector('[data-wb-card="bA"]');
     chk(/지남/.test(cA.textContent), '기한 지난 진행 묶음은 "N일 지남" — ' + (cA.textContent.match(/⏱?\s*(\d+일 지남)/) || ['', ''])[1]);
     chk(/막힌 일 1건/.test(cA.textContent) && /To do: T1 수정 확인/.test(cA.textContent), '카드에 막힌 일 수 · 가장 최근 To do');
@@ -110,9 +109,10 @@ f.onload = async function () {
     var dR = r.flow.indexOf(dRow) + 1, cS = ws3['C' + dR], hS = ws3['H' + dR], mS = ws3['C' + (dR - 1)];
     chk(cS && cS.s.font.color && cS.s.font.color.rgb === '2F9E44' && !(mS.s.font.color && mS.s.font.color.rgb === '2F9E44') && hS.s.font.color && hS.s.font.color.rgb === 'E03131' && !!ws3['!freeze'], '흐름 시트 모양 — 일일보고 출처 초록 · 막힌 일 붉은 글자 · 첫 줄 고정');
     var titles = r.summary.slice(1).map(function (x) { return x[1]; });
-    chk(titles.join(',') === '인증,금형 수정,회로 원가', '요약은 마일스톤 순서(ES·Proto·PP) — ' + titles.join(','));
+    chk(titles.join(',') === '인증,금형 수정,회로 원가', '요약은 보드 순서(결정·요청 → 진행 중 → 해결) — ' + titles.join(','));
     var rowA = r.summary[2];
     chk(/\(지남\)/.test(rowA[4]) && rowA[9] === 'T1 수정 확인' && rowA[10] === 'GABJO-12 (진행 중)' && rowA[5] === 2 && r.summary[1][0] === 'ES', '요약 줄: 기한(지남)·업무 수·마지막 To do·JIRA(상태)·마일스톤("추정" 꼬리 없음)');
+    chk(r.summary[3][0] === 'Proto', '마일스톤 열은 업무에서 — 저장돼 있던 값(회로 원가 = PP)은 안 읽는다, 동률이면 앞 단계 — ' + r.summary[3][0]);
     var ws1 = wb.Sheets['카드 요약'];
     chk(!!ws1.A1.s && !!ws1.A1.s.fill && ws1.E3.s.font.color && ws1.E3.s.font.color.rgb === 'E03131' && ws1['!freeze'], '머리글 띠·기한 지난 칸 붉은 글자·첫 줄 고정');
     var tRows = r.tasks.slice(1);
@@ -126,7 +126,7 @@ f.onload = async function () {
     // ⑤ 팀원 보드(읽기 전용)
     await W._wbWho('kim'); await sleep(2500);
     W._wbBoard(); await sleep(500);
-    chk(!!D.querySelector('[data-wb-card="k1"]') && colOf('k1') === 'Proto', '팀원 묶음도 마일스톤 보기로');
+    chk(!!D.querySelector('[data-wb-card="k1"]') && colOf('k1') === '진행', '팀원 묶음도 보드로');
     r = await W._wbExcel('all'); await sleep(200);
     chk(/김팀원/.test(written[written.length - 1].fn) && puts.indexOf(KIM) < 0, '팀원 리포트 파일명에 그 사람 이름 · 그 사람 파일엔 안 쓴다 — ' + written[written.length - 1].fn);
     chk(puts.every(function (x) { return !/WorkBundles/.test(x) || x === MY; }), '업무 묶음이 쓴 곳은 내 묶음 파일뿐');

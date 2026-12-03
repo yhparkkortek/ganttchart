@@ -56,6 +56,7 @@ f.onload = async function () {
     W.switchTab('gantt'); await sleep(300);
     W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(600);
     await W.wbOpen(); await sleep(1200);
+    W._wbSelect('bA'); await sleep(400);   // 창은 보드부터 — 카드 고르기 방식은 카드 화면에서 본다
     var M = D.getElementById('wb-modal'), strip = function () { return D.getElementById('wb-strip'); };
     var tog = function (v) { return [].slice.call(M.querySelectorAll('#wb-view-tgl button')).filter(function (b) { return (b.getAttribute('onclick') || '').indexOf("_wbPickView('" + v + "')") >= 0 || (b.getAttribute('onclick') || '').indexOf("_wbPickView(\\'" + v + "\\')") >= 0; })[0]; };
     chk(!!tog('list') && !!tog('cards'), '위쪽 줄에 [목록][카드] 보기 옵션 버튼 — ' + (tog('list') ? tog('list').textContent.trim() : '없음') + ' / ' + (tog('cards') ? tog('cards').textContent.trim() : '없음'));

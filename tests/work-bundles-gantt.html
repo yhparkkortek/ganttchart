@@ -94,7 +94,7 @@ f.onload = async function () {
     var openAllBtn = function () { return D.getElementById('wb-open-all'); };
     if (openAllBtn() && /펼치기/.test(openAllBtn().textContent)) openAllBtn().click();
     await sleep(900);
-    var mailBtns = function () { return [].slice.call(D.querySelectorAll('#wb-body [data-wb-ev="task"] span[onclick*="_wbMailRaw"]')); };
+    var mailBtns = function () { return [].slice.call(D.querySelectorAll('#wb-body [data-wb-ev="task"] [onclick*="_wbMailRaw"]')); };
     var n0 = mailBtns().length;
     chk(n0 === 2, '펼친 전개 요약 — 메일에서 온 업무(원문 있는 2건)에만 📧 (원문 없는 업무엔 없다) — ' + n0 + '개');
     if (mailBtns()[0]) mailBtns()[0].click(); await sleep(200);

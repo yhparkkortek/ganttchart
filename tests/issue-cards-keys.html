@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🔑 이슈 카드 — 자동 담기 키워드 · 보드 기본 보기 · 원문 메일</title></head><body style="margin:0">
+<!-- 🔑 [2026-12-03 사용자 요청] 검색해서 만든 카드가 앞으로 오는 업무를 키워드로 계속 담는가 · JIRA 번호 키워드 · 보드 기본 보기·상태 필터·돌아가기 · 원문 메일 단추.
+     진짜 kortek_pm.html·진짜 간트 검색·진짜 카드 창·진짜 원문 창. 가짜는 NAS 경계(`nasAppFile.get/put/list`·`_msLoadProjectIndex`·`dailyEnsure*`·`dailyLoad*`·`dailyScanMyProjects`)뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=90000 --dump-dom file:///.../tests/issue-cards-keys.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?issuecardskeys=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    try { W.localStorage.removeItem('gantt_wb_boardst_v1'); W.localStorage.removeItem('gantt_wb_pickview_v1'); } catch (e) {}
+    var ts = function (m, d) { return new Date(2026, m - 1, d).getTime(); };
+    var mk = function (name, content, uid, day, mail) {
+      var r = ['', name, '', '', '', '진행', content || '']; r._level = 2; r._origT2 = name; r._rowUid = uid; r._calcStartTs = ts(10, day);
+      if (mail) r._mailRaw = { subject: name, from: 'a@x.test', date: '2026-10-' + ('0' + day).slice(-2) + ' 09:00', body2000: '원문 본문 ' + uid, key: 'k' + uid, refs: [] };
+      return r;
+    };
+    W.colIdx = { no: 0, bogo: -1, start: 2, plan: 3, period: 4, dur1: -1, dur2: -1, dur3: -1, dur4: -1, assignee: -1, taskType1: -1, taskType2: -1, taskType3: -1, taskType4: -1, status: 5, customer: -1, model: -1, inch: -1, devTeam: -1, content: 6 };
+    var gd = W.globalData; gd.length = 0;
+    gd.push(['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용']);
+    var top = ['', 'PROTO B', '', '', '', '진행', '']; top._level = 0; top._origDev = 'PROTO B'; gd.push(top);
+    gd.push(mk('신뢰성 시험 시료', '[요청]\n[핵심내용] 신뢰성 시험 시료 수량\n[문제점] 신뢰성 지그 부족\n[To do] 지그 추가 제작 확인', 'u1', 5, true));
+    gd.push(mk('신뢰성 생략 검토', '[검토요청]\n[핵심내용] 신뢰성 시험 생략 문의', 'u2', 6, false));
+    gd.push(mk('금형 PO', '[공유]\n[핵심내용] 금형 PO 발행', 'u3', 7, true));
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    // 다른 프로젝트의 업무 — 같은 말(신뢰성)과 JIRA 번호가 들어 있다
+    var other = null;
+    var otherRows = function () {
+      var rows = [['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용'], mk('타 신뢰성', '[요청]\n[핵심내용] 신뢰성 일정', 'q1', 8, false), mk('타 JIRA 대응', '[회신]\n[핵심내용] GABJO-14 재발 확인', 'q2', 9, false)];
+      return W._wbInternals.tasksFromCtx({ rows: rows, ci: W.colIdx, project: 'QX' });
+    };
+    var store = {}, MY = 'App_Config/WorkBundles/me1.json';
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [
+      { id: 'bBlk', title: '막힌 금형', status: '막힘', statusAt: new Date(Date.now() - 4 * 86400000).toISOString(), rule: {}, include: [{ p: 'PX', u: 'u3', n: '금형 PO', why: 'manual' }], exclude: [], seen: [], jira: [] },
+      { id: 'bRun', title: '진행 중 카드', status: '진행', rule: {}, include: [], exclude: [], seen: [], jira: [] },
+      { id: 'bOld', title: '옛 조건 카드', status: '완료', rule: { q: '금형', cats: [] }, include: [], exclude: [], seen: [], jira: [] }
+    ] });
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.list = W.nasAppFile.list; saved.idx = W._msLoadProjectIndex; saved.scan = W.dailyScanMyProjects;
+    W.nasAppFile.get = async function (rel) { return store[rel] ? JSON.parse(store[rel]) : null; };
+    W.nasAppFile.put = async function (rel, body) { store[rel] = JSON.stringify(body); return { ok: true }; };
+    W.nasAppFile.list = async function () { return [{ name: 'me1.json' }]; };
+    W._msLoadProjectIndex = async function () { return []; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadMonth = async function () { return {}; };
+    W.dailyLoad = async function () { return null; };
+    W.dailyScanMyProjects = async function () { other = other || otherRows(); return { results: [other], done: 1, total: 1 }; };
+    saved.tab = W.tabData && W.tabData.jiraLinksByUnit; W.tabData = W.tabData || {}; W.tabData.jiraLinksByUnit = { '': { projectKey: 'GABJO' } };
+    var Q = function (s) { return D.querySelector(s); };
+    var all = function (s) { return [].slice.call(D.querySelectorAll(s)); };
+    var card = function (title) { return JSON.parse(store[MY]).bundles.filter(function (b) { return b.title === title; })[0]; };
+    var flush = async function () { await W._wbFlush(); await sleep(200); };
+    var openAll = function () { var b = D.getElementById('wb-open-all'); if (b && /펼치기/.test(b.textContent)) b.click(); };
+    var rows = function () { openAll(); return all('#wb-body [data-wb-id] [data-wb-title]').map(function (b) { return b.textContent; }).sort().join(','); };
+    var row = function (n) { openAll(); return all('#wb-body [data-wb-id]').filter(function (x) { return x.querySelector('[data-wb-title]').textContent === n; })[0]; };
+    var cols = function () { return all('#wb-board [data-wb-col]').map(function (c) { return c.getAttribute('data-wb-col'); }).join(','); };
+    var addKey = async function (v) { var i = D.getElementById('wb-key-in'); i.value = v; i.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(500); };
+    var rescan = async function () { W._wbRescan(); await sleep(1200); };
+
+    W.switchTab('gantt'); await sleep(300);
+    W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(600);
+
+    // ══ A. 창을 열면 보드부터, 막힘·결정·요청만
+    await W.wbOpen(); await sleep(1500);
+    chk(!!Q('#wb-board') && cols() === '막힘,대기', '창을 열면 보드부터 · 처음엔 막힘·결정·요청 칸 — ' + cols());
+    chk(!!Q('[data-wb-card="bBlk"]') && !Q('[data-wb-card="bRun"]'), '막힌 카드는 보이고 진행 중 카드는 숨어 있다(건수만 단추에)');
+    chk(!/마일스톤/.test(Q('#wb-detail').textContent), '마일스톤별 보기 없음');
+    chk(Q('#wb-strip').style.display === 'none', '보드에서는 카드 타일 줄을 겹쳐 보이지 않는다');
+    // 카드 누르면 상세 → ‹ 보드
+    Q('[data-wb-card="bBlk"]').click(); await sleep(500);
+    var back = D.getElementById('wb-back');
+    chk(!Q('#wb-board') && /막힌 금형/.test((D.getElementById('wb-title-in') || {}).value || '') && !!back && /보드/.test(back.textContent), '카드를 누르면 상세 화면 + 왼쪽 위 [‹ 보드]');
+    var hit = function (el) { var r = el.getBoundingClientRect(), h = D.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === el || el.contains(h)); };
+    chk(hit(back), '[‹ 보드] 가 실제로 눌리는 자리');
+    // ══ B. 원문 메일 단추
+    var r3 = row('금형 PO'), mb = r3 && r3.querySelector('[data-wb-mail]');
+    chk(!!mb && mb.getBoundingClientRect().width >= 18 && hit(mb), '업무 줄에 원문 메일 단추(🔗·✕ 옆, 눌리는 크기 ' + (mb ? Math.round(mb.getBoundingClientRect().width) : 0) + 'px)');
+    mb.click(); await sleep(700);
+    var mm = D.getElementById('inbox-mailraw-modal'), box = D.getElementById('inbox-mailraw-box');
+    var br = box && box.getBoundingClientRect(), topEl = br && D.elementFromPoint(br.left + br.width / 2, br.top + 20);
+    chk(!!mm && mm.style.display !== 'none' && !!topEl && box.contains(topEl), '누르면 메일 원문 창이 카드 창보다 앞에 뜬다');
+    chk(/원문 본문 u3/.test((box || {}).innerText || '') || /원문 본문 u3/.test((Q('#inbox-mailraw-body') || {}).value || ''), '그 업무의 원문 본문');
+    mm.style.display = 'none';
+    back.click(); await sleep(500);
+    chk(!!Q('#wb-board') && cols() === '막힘,대기', '[‹ 보드] → 보던 보드로');
+    W.wbClose(); await sleep(200);
+
+    // ══ C. 검색해서 만든 카드 — 검색어가 자동 담기 키워드
+    W.switchTab('gantt'); await sleep(300);
+    W.ganttSearchInit(); W.ganttSearchQuery('신뢰성'); await sleep(600);
+    Q('#gantt-search-card').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 400, clientY: 200 })); await sleep(700);
+    chk(/앞으로 ‘신뢰성’ 업무를 자동으로 담습니다/.test((Q('#wb-pick-pop') || {}).textContent || ''), '고르기 창이 "앞으로 자동으로 담는다"고 알려 준다');
+    Q('#wb-bulk-new').click(); await sleep(1800); await flush();
+    var c = card('신뢰성');
+    chk(!!c && (c.keys || []).join() === '신뢰성' && (c.keyProjects || []).join() === 'PX', '카드에 키워드 "신뢰성" · 찾는 곳 PX — ' + JSON.stringify(c && [c.keys, c.keyProjects]));
+    chk(!!Q('#wb-keys [data-wb-key="신뢰성"]') && /찾는 곳: PX/.test(Q('#wb-keys').textContent), '위 줄에 [신뢰성 ✕] 칩과 찾는 곳');
+    chk(rows() === '신뢰성 생략 검토,신뢰성 시험 시료', '업무 2건(다른 프로젝트의 신뢰성 업무는 안 섞인다) — ' + rows());
+    chk(!!Q('#wb-body [data-wb-mail]'), '검색으로 만든 카드에도 원문 단추');
+    // 내일 메일이 배분됐다
+    gd.push(mk('JIG 추가 회신', '[회신]\n[핵심내용] 신뢰성 지그 2세트 납기', 'u4', 12, true));
+    gd.push(mk('무관 메일', '[회신]\n[핵심내용] 포장 도면 회신', 'u5', 13, true));
+    await rescan();
+    chk(rows() === 'JIG 추가 회신,신뢰성 생략 검토,신뢰성 시험 시료', '새로 들어온 신뢰성 업무가 저절로 담긴다(무관한 메일은 안 담김) — ' + rows());
+    all('#wb-open-all').forEach(function (b) { if (/접기/.test(b.textContent)) b.click(); }); await sleep(300);
+    var tag = all('#wb-body [data-wb-bykey]').map(function (x) { return x.closest('[data-wb-id]').querySelector('[data-wb-title]').textContent + ':' + x.textContent; });
+    chk(tag.join() === 'JIG 추가 회신:키워드: 신뢰성', '자동으로 들어온 업무에만 "키워드: 신뢰성" 표시 — ' + tag.join());
+    // 키워드 더하기 = 넓어진다 / 빼면 그 업무만 빠진다
+    await addKey('포장 도면'); await flush();
+    chk(/무관 메일/.test(rows()) && card('신뢰성').keys.join() === '신뢰성,포장 도면', '키워드를 더하면 넓어진다(둘 중 하나만 맞아도) — ' + rows());
+    Q('#wb-keys [data-wb-key="포장 도면"]').click(); await sleep(500); await flush();
+    chk(!/무관 메일/.test(rows()) && /JIG 추가 회신/.test(rows()), '칩을 눌러 빼면 그 키워드 업무만 빠진다');
+    // ✕ 로 뺀 것은 다시 안 들어온다
+    row('JIG 추가 회신').querySelector('[data-wb-act="drop"]').click(); await sleep(500); await rescan(); await flush();
+    chk(!/JIG 추가 회신/.test(rows()), '✕ 로 뺀 업무는 키워드가 맞아도 다시 안 들어온다');
+    // 간트 업무명 칸 표시(열린 프로젝트 줄만으로 계산)
+    chk((W.wbTagsOf('PX', '신뢰성 시험 시료') || []).some(function (b) { return b.title === '신뢰성'; }), '다른 표·간트의 카드 이름표도 같은 판정');
+
+    // ══ D. 손으로 고른 줄만 담으면 키워드를 남기지 않는다
+    W.wbClose(); W.switchTab('gantt'); await sleep(300); W.renderTable(gd); await sleep(500);
+    W.ganttSearchQuery('금형'); await sleep(500); W._ganttSearchToggleSelectAll(true); await sleep(300);
+    Q('#gantt-ai-bulk-card').dispatchEvent(new W.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 150 })); await sleep(600);
+    chk(!Q('#wb-pick-pop [data-wb-bulk-keys]'), '체크해서 고른 줄만 담을 때는 자동 담기 안내가 없다');
+    D.getElementById('wb-bulk-title').value = '손으로 고름'; Q('#wb-bulk-new').click(); await sleep(1500); await flush();
+    chk(!!card('손으로 고름') && !(card('손으로 고름').keys || []).length, '키워드 없이 고른 업무만');
+    W.ganttSearchQuery('');
+
+    // ══ E. JIRA 번호 키워드
+    W._wbNew(); await sleep(400);
+    W._wbField('title', 'GABJO-14'); await addKey('GABJO-14'); await flush();
+    chk((card('GABJO-14').jira || []).join() === 'GABJO-14', '키워드가 등록된 JIRA 번호면 카드의 JIRA 에도 달린다');
+    chk(rows() === '타 JIRA 대응', '번호가 적힌 업무는 다른 프로젝트 것도 담긴다 — ' + rows());
+    gd.push(mk('GABJO-1 회신', '[회신]\n[핵심내용] GABJO-1 조치', 'u6', 14, true));
+    gd.push(mk('GABJO-14 추가', '[회신]\n[핵심내용] [KORTEK] (GABJO-14) 양면테이프', 'u7', 15, true));
+    await rescan();
+    chk(rows() === 'GABJO-14 추가,타 JIRA 대응', 'GABJO-1 은 GABJO-14 카드에 안 걸린다 · 새 메일은 쌓인다 — ' + rows());
+    W._wbNew(); await sleep(300); W._wbField('title', 'one'); await addKey('GABJO-1'); await flush();
+    chk(rows() === 'GABJO-1 회신', '반대로 GABJO-1 카드에 GABJO-14 가 안 걸린다 — ' + rows());
+
+    // ══ F. 옛 조건 카드 — 판정 그대로, 칩으로 지우기
+    W._wbSelect('bOld'); await sleep(500);
+    chk(rows() === '금형 PO' && !!Q('[data-wb-legacy="q"]') && /예전 조건/.test(Q('#wb-keys').textContent), '예전에 걸어 둔 조건은 그대로 걸리고 "예전 조건" 칩으로 보인다 — ' + rows());
+    Q('[data-wb-legacy="q"]').click(); await sleep(500); await flush();
+    chk(!card('옛 조건 카드').rule.q && !Q('[data-wb-legacy]'), '칩을 누르면 지워진다');
+
+    // ══ G. 닫았다 열면 다시 보드
+    W.wbClose(); await sleep(200); await W.wbOpen(); await sleep(900);
+    chk(!!Q('#wb-board'), '닫았다 다시 열면 보드부터');
+    W.wbClose();
+    gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') { out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); fail++; } }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; }
+  if (W.tabData) W.tabData.jiraLinksByUnit = saved.tab;
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  try { W.localStorage.removeItem('gantt_wb_boardst_v1'); } catch (e) {}
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

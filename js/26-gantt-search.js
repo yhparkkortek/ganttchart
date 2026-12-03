@@ -849,7 +849,7 @@
         document.getElementById('gantt-ai-bulk-card').addEventListener('click', function(e) {
             if (!_selected.size || !window.wbFromGanttRows) return;
             var idxs = Array.from(_selected).map(function(r) { return globalData.indexOf(r); }).filter(function(i) { return i >= 0; });
-            window.wbFromGanttRows(idxs, { label: _query.charAt(0) === '@' || _query.charAt(0) === '#' ? '' : _query, ev: e });
+            window.wbFromGanttRows(idxs, { label: _query.charAt(0) === '@' || _query.charAt(0) === '#' ? '' : _query, ev: e, noKey: true });
         });
 
         document.getElementById('gantt-ai-bulk-del').addEventListener('click', function() {
