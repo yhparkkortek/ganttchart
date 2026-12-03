@@ -9832,6 +9832,10 @@ _MODEL_SPEC_CELLS = {
 #    I Description · Z ECO # · AD In charge. 프런트가 `revRows:[{rev,date,page,desc,eco,who}]` 로 R1·R2… 순서대로 보낸다.
 #    옛 프런트(revDate·revPage… 한 줄)도 받는다 — 그땐 54행 한 줄만.
 _MODEL_SPEC_REV_ROWS = (54, 79)
+# 📏 SPEC 표(3장 ELECTRIC·OPTICAL·4장 SOFTWARE)의 항목 이름 칸 — 원본저장 때 줄바꿈 대신 칸에 맞춰 줄인다
+_MODEL_SPEC_NOWRAP = ('C142', 'C143', 'C144', 'C145', 'C147', 'C149', 'C150', 'J147', 'J148',
+                      'C155', 'I155', 'I158', 'I159', 'I160', 'C161', 'I161', 'I162', 'I163', 'I164',
+                      'C169', 'C172', 'C175', 'C178', 'C181', 'H182', 'H185', 'H188')
 # ✍️ [2026-12-01] 승인란 서명 칸(양식 '서명' 열 Q:V, 줄마다 4행 병합) — 프런트가 이름으로 찾은 서명 그림(dataURL)을 보낸다
 _MODEL_SPEC_SIGN_AREAS = {'apv1': ('Q31', 'V34'), 'apv2': ('Q35', 'V38'), 'apv3': ('Q39', 'V42'), 'apv4': ('Q43', 'V46')}
 _MODEL_SPEC_REV_COLS = {'rev': 'B', 'date': 'C', 'page': 'G', 'desc': 'I', 'eco': 'Z', 'who': 'AD'}
@@ -9961,6 +9965,17 @@ def doc_model_spec_xlsx():
             ws['AB105'].alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
         except Exception as e:
             app.logger.warning('model-spec DRAFTER 칸 합치기 실패: %s', e)
+        # 📏 [2026-12-03 사용자 요청 "원본저장 엑셀도 TYPE 칸 줄바꿈 없게"] SPEC 표의 항목 이름 칸(ITEMS·하위 이름)은
+        #    한 줄로 — 줄바꿈 대신 칸에 맞춰 글자를 줄인다(실측: 'OSD Defaults setting' 이 두 줄로 깨졌다). 정렬·글꼴은 그대로.
+        try:
+            from copy import copy as _cp
+            for addr in _MODEL_SPEC_NOWRAP:
+                al = _cp(ws[addr].alignment)
+                al.wrap_text = False
+                al.shrink_to_fit = True
+                ws[addr].alignment = al
+        except Exception as e:
+            app.logger.warning('model-spec 항목 칸 한 줄 맞춤 실패: %s', e)
         rev_rows = fields.get('revRows')
         if not isinstance(rev_rows, list):
             rev_rows = [{'date': fields.get('revDate'), 'page': fields.get('revPage'), 'desc': fields.get('revDesc'),
