@@ -44,6 +44,7 @@ const MS_LAST_AUTO_FETCH_KEY   = 'ms_last_auto_fetch_at';
 //    r.mailRaw.body2000(원문 보기용, 최대 8,000자)이 통째로 남아 예산 500KB 를 그대로 채웠다 → 둘 다 줄이고 예산도 낮춘다.
 //    원문은 보관함 카드·프로젝트 행의 mailRaw·NAS .eml 에 있다(_mbFullBody). 검토 대기(처리 안 된) 건은 그대로 보존.
 window.MS_QUEUE_SLIM_POLICY = window.MS_QUEUE_SLIM_POLICY || { maxItems: 300, doneBodyMax: 300, budgetKB: 250 };
+window.MS_AUTO_CATCHUP_DAYS = (window.MS_AUTO_CATCHUP_DAYS != null) ? window.MS_AUTO_CATCHUP_DAYS : 2;   // 자동수집이 따라잡는 최대 기간(일) — 0 이면 제한 없음(예전)
 window.MS_QUEUE_SAME_BODY = '=body';
 window._msQueueRestoreBody = function(list) {
     (list || []).forEach(function(r) { if (r && r.mailRaw && r.mailRaw.body2000 === window.MS_QUEUE_SAME_BODY) r.mailRaw.body2000 = r.body || ''; });
@@ -1598,7 +1599,21 @@ window._autoMailFetchTick = async function() {
     // 마지막 자동수집 시각 이후 ~ 오늘까지 (없으면 오늘 하루만)
     const lastAt = localStorage.getItem(MS_LAST_AUTO_FETCH_KEY);
     const fmt = d => d.toISOString().split('T')[0];
-    const startDate = lastAt ? fmt(new Date(lastAt)) : fmt(new Date());
+    // ⏪ [2026-12-03 사용자 제보 "9·10·11월 지난 메일을 왜 또 분석·배치하나"] 며칠 앱을 안 연 PC 는 마지막 수집일부터
+    //    오늘까지를 **통째로** 받아 메일마다 AI 분석을 돌렸다(실측: 장영익 PC 가 11-25~12-02 메일 153통을 한 번에).
+    //    자동수집이 따라잡는 기간은 MS_AUTO_CATCHUP_DAYS(데이터)까지만 — 그보다 오래된 메일은 메일 서버 탭에서
+    //    기간을 지정해 사람이 받는다(건너뛴 사실은 토스트로 한 번 알린다).
+    const _catch = Math.max(0, Number(window.MS_AUTO_CATCHUP_DAYS) || 0);
+    const _floor = new Date(Date.now() - _catch * 86400000);
+    let startDate = lastAt ? fmt(new Date(lastAt)) : fmt(new Date());
+    if (_catch && startDate < fmt(_floor)) {
+        const _skipFrom = startDate;
+        startDate = fmt(_floor);
+        console.warn('[메일 자동수집] 마지막 수집(' + _skipFrom + ')이 오래돼 ' + startDate + ' 부터만 받습니다');
+        if (window.showToast) window.showToast('⏪ ' + window._t(
+            '마지막 자동수집(' + _skipFrom + ')이 오래돼 최근 ' + _catch + '일(' + startDate + '~) 메일만 받습니다 — 그 전 메일은 메일 서버 탭에서 기간을 지정해 받으세요.',
+            'Last auto-collection (' + _skipFrom + ') is old — fetching only the last ' + _catch + ' days (' + startDate + '~). Fetch older mail from the Mail Server tab.'), 'info', 10000);
+    }
     const endDate    = fmt(new Date());
 
     try {
