@@ -1619,7 +1619,11 @@
     //    구워도 `<img src="...png">` 에 쿼리스트링이 없어 브라우저·GitHub Pages CDN 캐시가
     //    옛 파일을 계속 물고 있었다 — 색을 또 바꿀 때마다 이 번호를 올릴 것(파일 내용이 아니라
     //    **이 번호**가 새 URL 을 만들어야 캐시를 비켜간다).
-    var CERT_MARK_ASSET_VER = 2;
+    // 🏷 [2026-12-03, 사용자 요청 "인증마크도 보색 적용해줘"] 50% 그레이(#808080) → `doc-hist-now`
+    //    와 같은 보색(기본 teal 이면 #800d00) — `tools/recolor-certmarks.py "#800d00"` 로
+    //    PNG 를 다시 구움(이 자산은 CSS 변수가 아니라 **파일 RGB 자체**가 색이라, 테마를 바꾸면
+    //    이 스크립트를 다시 돌려야 한다 — 글자 배지(CB)·✕삭제 배지는 CSS 변수라 테마를 따라간다).
+    var CERT_MARK_ASSET_VER = 3;
     var CERT_MARK_CATALOG = [
         { key: 'UL', label: 'UL', w: 256, h: 105 },
         { key: 'CE', label: 'CE', w: 433, h: 429 },
@@ -2262,8 +2266,8 @@
                 // 🔳 [2026-11-19, 사용자 요청] "글자가 서로 겹쳐서 가려지지 않도록" — CB 처럼 그림
                 //    없이 글자만 찍는 배지도 흰 배경이었다. 투명으로 바꿔 다른 표시와 겹쳐도
                 //    서로를 가리지 않게 한다.
-                inner = '<span style="display:inline-block; border:0.12em solid #808080; border-radius:0.2em; padding:0.1em 0.4em;'
-                    + ' font-weight:bold; background:transparent; color:#808080; font-size:1.3em; white-space:nowrap;">' + _esc(cat.label) + '</span>';
+                inner = '<span style="display:inline-block; border:0.12em solid var(--doc-label-mark,#800d00); border-radius:0.2em; padding:0.1em 0.4em;'
+                    + ' font-weight:bold; background:transparent; color:var(--doc-label-mark,#800d00); font-size:1.3em; white-space:nowrap;">' + _esc(cat.label) + '</span>';
             } else {
                 wrapStyle += ' width:' + (m.wem || 4) + 'em; aspect-ratio:' + cat.w + '/' + cat.h + ';';
                 var markUrl = 'assets/certmarks/' + cat.key + '.png?v=' + CERT_MARK_ASSET_VER;
@@ -2278,7 +2282,7 @@
                   + ' style="position:absolute; right:-0.5em; top:0; bottom:0; width:1em; cursor:ew-resize; z-index:2;"></span>' : '')
                 + (draggable ? '<a href="#" onclick="window._docLabelMarkDel(\'' + _esc(code) + '\',' + mi + ');return false;"'
                   + ' style="position:absolute; left:-0.6em; top:-0.6em; width:1em; height:1em; line-height:1em; text-align:center;'
-                  + ' background:#808080; color:#fff; border-radius:50%; font-size:0.7em; font-weight:bold; text-decoration:none;'
+                  + ' background:var(--doc-label-mark,#800d00); color:#fff; border-radius:50%; font-size:0.7em; font-weight:bold; text-decoration:none;'
                   + ' box-shadow:0 0 0 1px #fff;">✕</a>' : '')
                 + '</span>';
         }).join('');
@@ -2290,6 +2294,14 @@
     //    표시를 찍을 때마다 값을 직접 타이핑해야 했다. 이제 찍은 자리에 바로 빠른 선택 메뉴를
     //    띄워 앱이 이미 아는 값(모델·정격·제조사·주소·제조지) 중 하나를 고르면 그대로 들어간다
     //    — 목록에 없는 내용은 "✏️ 직접 입력"으로 예전처럼 prompt() 를 쓴다.
+    // ☑️ [2026-12-03, 사용자 요청 "첨부 선택해서 한번에 표시 가능하게 해줘 전체 선택 해제도
+    //    넣어주고"] — 항목마다 **체크박스**로 바꿔 여러 개를 고른 뒤 [선택 표시] 한 번으로
+    //    한 표시에 합쳐 찍는다(묶는 방식은 라벨 행 비고 자동채움과 같은 `notePrefix` 포맷 +
+    //    ' / ' 이음 — `_labelAutoNote`와 같은 규칙을 재사용, 새 포맷을 만들지 않는다).
+    //    [전체 선택 해제]는 체크만 풀고 메뉴는 열어 둔다(다시 고를 수 있게). ⚠️ 체크박스·그
+    //    줄(label)을 누르는 건 **브라우저 기본 토글**에 맡긴다 — 옛 코드처럼 `preventDefault`를
+    //    맨 앞에서 걸면 그 기본 토글 자체가 먹혀 체크가 하나도 안 된다(먼저 버튼·체크 쪽을
+    //    가려낸 뒤에만 `[data-qp]` 링크(직접 입력)에 한해 preventDefault 한다).
     var _docLabelNoteQuickPick = function (code, x, y, clientX, clientY) {
         var formId = (window._docState && window._docState.formId) || 'label-spec';
         var fields = _labelQuickFields(formId);
@@ -2313,23 +2325,48 @@
         }
         var hov = ' onmouseover="this.style.background=\'#f1f3f5\';" onmouseout="this.style.background=\'transparent\';"';
         pop.innerHTML = fields.map(function (f, i) {
-            return '<a href="#" data-qp="' + i + '"' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#333; text-decoration:none;">'
-                + '<b>' + _esc(f.label) + '</b><span style="color:#777; margin-left:6px;">' + _esc(f.value) + '</span></a>';
+            return '<label data-qp-row' + hov + ' style="display:flex; align-items:center; gap:7px; padding:7px 10px;'
+                + ' border-radius:4px; cursor:pointer; color:#333;">'
+                + '<input type="checkbox" data-qp-chk="' + i + '" style="width:14px; height:14px; margin:0; flex:none;">'
+                + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">'
+                + '<b>' + _esc(f.label) + '</b><span style="color:#777; margin-left:6px;">' + _esc(f.value) + '</span></span>'
+                + '</label>';
         }).join('')
-        + (fields.length ? '<div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>' : '')
+        + (fields.length ? (
+            '<div style="display:flex; gap:6px; padding:4px 10px 2px;">'
+            + '<button type="button" data-qp-place style="flex:1; padding:6px 8px; font-size:12px; border:1px solid #ced4da;'
+            + ' border-radius:4px; background:#fff; cursor:pointer; color:var(--ui-accent,#00707d); font-weight:600;">'
+            + _esc(_t('선택 표시', 'Place selected')) + '</button>'
+            + '<button type="button" data-qp-clear style="flex:1; padding:6px 8px; font-size:12px; border:1px solid #ced4da;'
+            + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">'
+            + _esc(_t('전체 선택 해제', 'Deselect all')) + '</button>'
+            + '</div>'
+            + '<div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>'
+        ) : '')
         + '<a href="#" data-qp="custom"' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; color:#333; text-decoration:none;">' + _esc(_t('✏️ 직접 입력…', '✏️ Type custom text…')) + '</a>';
         pop.onclick = function (ev2) {
-            ev2.preventDefault();
-            var a = ev2.target.closest('[data-qp]'); if (!a) return;
-            pop.style.display = 'none';
-            var k = a.getAttribute('data-qp');
-            if (k === 'custom') {
-                var text = prompt(_t('이 위치에 표시할 내용을 입력하세요(예: REV 정보는 영업 P/O 정보와 반드시 일치해야 함)',
-                                      'Enter the note text for this spot:'));
-                place(text);
+            if (ev2.target.closest('[data-qp-clear]')) {
+                [].slice.call(pop.querySelectorAll('[data-qp-chk]')).forEach(function (cb) { cb.checked = false; });
                 return;
             }
-            place(fields[+k] && fields[+k].value);
+            if (ev2.target.closest('[data-qp-place]')) {
+                var checked = [].slice.call(pop.querySelectorAll('[data-qp-chk]')).filter(function (cb) { return cb.checked; });
+                if (!checked.length) return;   // 하나도 안 고르면 그대로 메뉴를 열어 둔다
+                pop.style.display = 'none';
+                place(checked.map(function (cb) {
+                    var f = fields[+cb.getAttribute('data-qp-chk')];
+                    return f.def.notePrefix ? (f.label + ': ' + f.value) : f.value;
+                }).join(' / '));
+                return;
+            }
+            // 체크박스·그 줄(label) 클릭은 기본 토글에 맡긴다(preventDefault 금지).
+            if (ev2.target.closest('[data-qp-chk]') || ev2.target.closest('[data-qp-row]')) return;
+            var a = ev2.target.closest('[data-qp]'); if (!a) return;
+            ev2.preventDefault();
+            pop.style.display = 'none';
+            var text = prompt(_t('이 위치에 표시할 내용을 입력하세요(예: REV 정보는 영업 P/O 정보와 반드시 일치해야 함)',
+                                  'Enter the note text for this spot:'));
+            place(text);
         };
         // 🏭🏭 [2026-12-02 실측 버그 2] "라벨 도안" 모달은 열릴 때 `bringModalToFront`로 그때그때
         //    `window._topModalZ`를 올려 쓴다 — 세션 중 다른 모달을 몇 번 띄웠는지에 따라 9999를
