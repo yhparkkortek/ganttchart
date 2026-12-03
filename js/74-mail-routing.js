@@ -68,7 +68,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-03a';
+    var RULE_V = '2026-12-03b';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -568,7 +568,9 @@
     /** 📨 [2026-11-23] 제목 먼저 — 제목만으로 **결정론**(식별자·단독 가족·가족 인치·가족 대표)으로 한 곳이 나오면 그걸로 정한다.
      *  본문엔 인용된 옛 메일·서명·참조 목록이 섞여 다른 프로젝트 단어가 거의 늘 있다 — 그 때문에 제목에 고유 번호(#502627)가
      *  있는 메일도 "다른 프로젝트 단어도 여럿" 충돌로 대기였다(실측 대기 96건 중 다수). 제목으로 안 정해지면 예전처럼 제목+본문. */
-    var SUBJECT_FIRST_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, multi_named: 1 };
+    // [2026-12-03 사용자 지적 "제목에 AMUSNET 이라고 분명히 적혀 있는데 배치 못 한다"] 형제 모두(family_all)·적힌 형제(family_named)도
+    //  제목으로 나왔으면 쓴다 — 빠져 있어서 'Re: Amusnet 55Series_E3 이관 점검 회의' 가 본문의 ICONIC 한 단어로 충돌 대기였다.
+    var SUBJECT_FIRST_BASES = { identifier: 1, family: 1, family_inch: 1, family_primary: 1, multi_named: 1, family_all: 1, family_named: 1 };
     window.mailRouteJudge = function (mail, cands, aiTag) {
         // 🚫 메일 제외 키워드 — 걸린 후보는 판정 전에 뺀다(아무것도 안 걸리면 같은 배열 그대로 → 판정 캐시 유지)
         var _drop = excludedByMail(mail, cands);
@@ -728,6 +730,10 @@
         });
         var map = {};
         Object.keys(teach).forEach(function (t) {
+            // [2026-12-03 실측] 배운 단서에 'draft'(→STELLAR32)·'guide'·'various'·'10am'·'a01' 같은 낱말이 섞여, 제목에 Draft 만 있으면
+            //  STELLAR32 로 갔다. 글자만인 낱말은 배우지 않고(모델·고객 이름은 이미 식별자다), 시각·'영문 1자+숫자' 꼴도 뺀다.
+            if (!/\d/.test(t) && P.learnPlainWords !== true) return;
+            if (/^\d{1,2}(am|pm)$/.test(t) || /^[a-z]\d{1,3}$/.test(t)) return;
             var fids = Object.keys(anyFid[t] || {});
             if (fids.length !== 1 || !teach[t][fids[0]]) return;
             var need = /\d/.test(t) && /[a-z]/.test(t) ? (P.learnMinCode || 1) : (P.learnMinPlain || 2);
@@ -753,7 +759,7 @@
         // 🎓 배운 단서 — 가족 묶기(buildFamilies)엔 안 넣는다(사람 배치 몇 건이 형제 관계를 바꾸면 안 된다). 식별자로만.
         if (learnedN) Object.keys(learned).forEach(function (t) {
             var i = cands.findIndex(function (c) { return c.drive_file_id === learned[t]; });
-            if (i >= 0 && !F.idents[i][t]) F.idents[i][t] = 'learned';
+            if (i >= 0 && !isCatchAll(cands[i]) && !F.idents[i][t]) F.idents[i][t] = 'learned';   // 잡무 프로젝트엔 배운 단서를 안 붙인다
         });
         var owner = {};
         F.idents.forEach(function (m, i) { for (var k in m) owner[k] = (owner[k] === undefined) ? i : -1; });

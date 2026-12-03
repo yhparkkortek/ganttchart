@@ -33,6 +33,13 @@ let pass = 0, fail = 0; const ok = (c, msg) => { if (c) pass++; else { fail++; c
     ok(Object.keys(await w.mailRouteTeamPlaced(['k1'])).length === 0, '끄면 빈 결과');
     w = load(files, null, true);
     ok(Object.keys(await w.mailRouteTeamPlaced(['k1'])).length === 0, 'NAS 를 못 읽으면 빈 결과(그러면 다 분석)');
+    // 배운 단서 — 글자만인 낱말('draft')·시각('10am')·'영문 1자+숫자'('a01')는 안 배우고, 코드형('zx2041')은 배운다
+    const L = {}; const H = (s, fid) => ({ type: 'placed', how: 'human', s, fid, key: s, by: 'aaa', at: new Date().toISOString() });
+    L[m + '__aaa.json'] = { entries: [H('Draft report ZX2041 10AM A01', 'F1'), H('Draft review ZX2041 10AM A01', 'F1'), H('Draft final 10AM A01', 'F1')] };
+    w = load(L); await w._mailRoutesReload();
+    const la = w.mailRouteLearnedAliases();
+    ok(la.zx2041 === 'F1', '코드형 낱말은 배움: ' + JSON.stringify(la));
+    ok(!la.draft && !la['10am'] && !la.a01, '글자만·시각·영문1자+숫자는 안 배움: ' + JSON.stringify(la));
     console.log(fail ? '실패 ' + fail + ' / 통과 ' + pass : '통과 ' + pass + '/' + pass);
     process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('하네스 오류', e); process.exit(2); });
