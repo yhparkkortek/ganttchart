@@ -2658,7 +2658,9 @@
                 + '<span data-note-text data-note-code="' + _esc(code) + '" data-note-idx2="' + ni
                 + '"' + (draggable ? ' ondblclick="window._docLabelNoteInlineEditStart(event,\'' + _esc(code) + '\',' + ni + ');"'
                   + ' title="' + _esc(_t('더블클릭하면 여기서 바로 고칠 수 있습니다', 'Double-click to edit here')) + '"' : '')
-                + ' style="display:block; background:transparent; color:#808080; font-weight:bold;'
+                // 🏷 [2026-12-03, 사용자 요청] 회색(#808080) → 보색(`--doc-label-mark`, 기본 teal 이면
+                //    #800d00) — doc-hist-now 와 같은 "앱이 얹은 표시" 색이라 흑백 인쇄물과 안 섞인다.
+                + ' style="display:block; background:transparent; color:var(--doc-label-mark,#800d00); font-weight:bold;'
                 + ' padding:0.15em 0.45em; border-radius:0.3em; text-align:'
                 + (n.align || 'left') + ';'
                 + ' white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word; line-height:1.25;">'
@@ -2677,7 +2679,7 @@
                 // 🔵🔵 [2026-11-13 6차, 사용자 요청] "지름 1.2 적용해줘" — 1.64em → 1.2em(같은 비율로
                 //    안쪽 숫자도 0.88em → 0.64em).
                 + '<span data-note-circle data-note-idx="' + ni + '"' + tip + ' style="position:absolute; left:0; top:0;'
-                + ' transform:translate(-50%,-50%); width:1.2em; height:1.2em; min-width:1.2em; border-radius:50%; background:#808080;'
+                + ' transform:translate(-50%,-50%); width:1.2em; height:1.2em; min-width:1.2em; border-radius:50%; background:var(--doc-label-mark,#800d00);'
                 + ' color:#fff; font-weight:bold; font-size:0.64em; display:flex; align-items:center; justify-content:center;'
                 + ' box-shadow:0 0 0 2px #fff;' + hit
                 + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:2px;' : '') + '">' + (ni + 1) + '</span>'

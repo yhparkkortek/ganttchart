@@ -128,6 +128,7 @@ div:has(> [onclick*="_toggleAlarmSection"]) { border-color: var(--ui-cell-line, 
         --badge-border: #badbcc;
         --today-line: rgba(224, 49, 49, 0.9); 
         --trans-text: #004580; /* 💡 [2026-08-30 수정] 번역 결과 글자색 — 정적 기본값 blue(darkText, #2c5f8a 기준), 라이브 테마일 땐 _cpApplyLive가 덮어씀(document.documentElement.style.setProperty). [2026-09-04] teal→blue로 FOUC 방지 */
+        --doc-label-mark: #800d00; /* 🏷 [2026-12-03] 라벨 도안 번호 표시(원·글자) 색 — doc-hist-now 와 같은 보색(기본 teal #00707d 의 보색). 라이브 테마는 js/21 _cpApplyLive 가 덮어씀. */
 
         --w-no: 45px;        /* No 열 */
         --w-date: 60px;       /* 시작일, 완료일 열 */

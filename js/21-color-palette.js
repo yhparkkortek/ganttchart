@@ -522,6 +522,11 @@ window._cpApplyLive = function(hex, skipSave) {
     document.documentElement.style.setProperty('--ui-cell-line', gen.border);
     document.documentElement.style.setProperty('--ui-head-tint', gen.headerTint);   // 🧩 [2026-11-26] 모달 안 접는 구역 머리(알람·공지 등)
     document.documentElement.style.setProperty('--ui-zebra', gen.zebraB);            // 🧩 그 안 소구역 상자
+    // 🏷 [2026-12-03, 사용자 요청 "라벨 사양서 도안 표시 색 추천"] 라벨 도안 위 번호 표시(원·글자)
+    //    색 — 원래 회색(#808080)이라 인쇄된 흑백 도안과 섞여 시인성이 낮았다. `doc-hist-now`
+    //    와 같은 규칙(테마색이 아니라 **보색**)을 그대로 재사용 — "이건 앱이 얹은 표시다"라는
+    //    같은 뜻을 이미 쓰고 있어서다. 기본값(팔레트 미적용)은 styles.css :root.
+    document.documentElement.style.setProperty('--doc-label-mark', compGen.darkText);
     // 💡 [2026-09-02 추가] 하단 taskbar 칩(최소화된 모달 칩 + 기본 바로가기 런처)이 프로젝트/테마 전환
     // 시 색이 안 바뀌던 문제 — 칩의 인라인 style hex는 [style*="#hex"] 규칙에 안 잡히는 경우가 있어서
     // (이전 테마의 bg hex가 CP_CURRENT_TEAL 맵에 없으면 매핑 자체가 없음) 클래스 기반 명시 규칙을
