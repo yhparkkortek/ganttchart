@@ -823,10 +823,20 @@
             return { v: mv, src: mv ? _t('Summary ▸ KTK PN_모델명(6자리 코드 제외)', 'Summary ▸ KTK PN_Model (code stripped)')
                                      : _t('Summary 에 모델명 없음', 'No model name in Summary') };
         }
-        // 🏷 [2026-12-03 사용자 요청] DATE CODE — 실제 생산 년/주는 매 제작마다 달라 앱이 모른다.
-        //    항상 **빈칸 서식 문구**만 넣어 두고, 년/주는 사람이 직접 고쳐 적는다.
+        // 🏷🏷 [2026-12-03 2차, 사용자 요청 "xx에 연도 주차 넣어주면됨"] 1차엔 설명 문구
+        //    "xx/xx (Year/week)" 를 그대로 찍었는데, xx 자리에 **오늘 날짜 기준 년/주**를 직접
+        //    계산해 채운다(주간보고 `wrGetWeekNumber` 와 같은 공식 — 모듈 스코프라 못 부르니
+        //    같은 식을 그대로 복붙, 두 벌이어도 둘 다 "자리에서 간단히 계산"이라 갈라질 일이 적다).
+        //    실제 제작 주가 오늘과 다르면(출고 전 만든 라벨 등) 사람이 직접 고쳐 적는다.
         if (from === 'label:dateCodeTemplate') {
-            return { v: 'xx/xx (Year/week)', src: _t('고정 서식 — 실제 년/주는 직접 고쳐 적어 주세요', 'Fixed placeholder — fill in the actual year/week') };
+            var dcD = new Date();
+            var dcYY = String(dcD.getFullYear()).slice(-2);
+            var dcStart = new Date(dcD.getFullYear(), 0, 1);
+            var dcDays = Math.floor((dcD - dcStart) / 86400000);
+            var dcWk = Math.ceil((dcDays + dcStart.getDay() + 1) / 7);
+            var dcWW = (dcWk < 10 ? '0' : '') + dcWk;
+            return { v: dcYY + '/' + dcWW, src: _t('오늘 기준 년/주(YY/WW) — 실제 제작 주가 다르면 직접 고쳐 적어 주세요',
+                                                     "Today's year/week (YY/WW) — edit if the actual production week differs") };
         }
         // 🏭🏭 [2026-12-02 실측] 사용자가 건넨 실제 "LNW Label information(Stellar 32inch).pptx" 를
         //    열어 보니 라벨 문구가 'Made in Vietnam' — **제조사/주소와 달리 제조지(원산지)는 회사
@@ -2315,7 +2325,8 @@
     //    넣어주고"] — 항목마다 **체크박스**로 바꿔 여러 개를 고른 뒤 [선택 표시] 한 번으로
     //    한 표시에 합쳐 찍는다(묶는 방식은 라벨 행 비고 자동채움과 같은 `notePrefix` 포맷 +
     //    ' / ' 이음 — `_labelAutoNote`와 같은 규칙을 재사용, 새 포맷을 만들지 않는다).
-    //    [전체 선택 해제]는 체크만 풀고 메뉴는 열어 둔다(다시 고를 수 있게). ⚠️ 체크박스·그
+    //    [전체 선택]/[전체 해제] 한 쌍(2026-12-03 2차 요청)은 체크만 켜고/끄고 메뉴는 열어
+    //    둔다(다시 고를 수 있게). ⚠️ 체크박스·그
     //    줄(label)을 누르는 건 **브라우저 기본 토글**에 맡긴다 — 옛 코드처럼 `preventDefault`를
     //    맨 앞에서 걸면 그 기본 토글 자체가 먹혀 체크가 하나도 안 된다(먼저 버튼·체크 쪽을
     //    가려낸 뒤에만 `[data-qp]` 링크(직접 입력)에 한해 preventDefault 한다).
@@ -2350,18 +2361,30 @@
                 + '</label>';
         }).join('')
         + (fields.length ? (
+            // ☑️☑️ [2026-12-03 2차, 사용자 요청 "전체 선택 / 전체 해제"] 한쪽만 있던 [전체 선택
+            //    해제]에 짝(전체 선택)을 더해 한 줄 토글 둘로, [선택 표시]는 그 아래 넓은 주요
+            //    버튼으로 — 한 줄에 셋을 구겨 넣지 않는다(220px 좁은 메뉴).
             '<div style="display:flex; gap:6px; padding:4px 10px 2px;">'
-            + '<button type="button" data-qp-place style="flex:1; padding:6px 8px; font-size:12px; border:1px solid #ced4da;'
+            + '<button type="button" data-qp-all style="flex:1; padding:5px 8px; font-size:12px; border:1px solid #ced4da;'
+            + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">'
+            + _esc(_t('전체 선택', 'Select all')) + '</button>'
+            + '<button type="button" data-qp-clear style="flex:1; padding:5px 8px; font-size:12px; border:1px solid #ced4da;'
+            + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">'
+            + _esc(_t('전체 해제', 'Deselect all')) + '</button>'
+            + '</div>'
+            + '<div style="padding:2px 10px 4px;">'
+            + '<button type="button" data-qp-place style="width:100%; padding:6px 8px; font-size:12px; border:1px solid #ced4da;'
             + ' border-radius:4px; background:#fff; cursor:pointer; color:var(--ui-accent,#00707d); font-weight:600;">'
             + _esc(_t('선택 표시', 'Place selected')) + '</button>'
-            + '<button type="button" data-qp-clear style="flex:1; padding:6px 8px; font-size:12px; border:1px solid #ced4da;'
-            + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">'
-            + _esc(_t('전체 선택 해제', 'Deselect all')) + '</button>'
             + '</div>'
             + '<div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>'
         ) : '')
         + '<a href="#" data-qp="custom"' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; color:#333; text-decoration:none;">' + _esc(_t('✏️ 직접 입력…', '✏️ Type custom text…')) + '</a>';
         pop.onclick = function (ev2) {
+            if (ev2.target.closest('[data-qp-all]')) {
+                [].slice.call(pop.querySelectorAll('[data-qp-chk]')).forEach(function (cb) { cb.checked = true; });
+                return;
+            }
             if (ev2.target.closest('[data-qp-clear]')) {
                 [].slice.call(pop.querySelectorAll('[data-qp-chk]')).forEach(function (cb) { cb.checked = false; });
                 return;
