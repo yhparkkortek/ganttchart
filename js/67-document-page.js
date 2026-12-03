@@ -2359,11 +2359,18 @@
     //    넣어주고"] — 항목마다 **체크박스**로 바꿔 여러 개를 고른 뒤 [선택 표시] 한 번으로
     //    한 표시에 합쳐 찍는다(묶는 방식은 라벨 행 비고 자동채움과 같은 `notePrefix` 포맷 +
     //    ' / ' 이음 — `_labelAutoNote`와 같은 규칙을 재사용, 새 포맷을 만들지 않는다).
-    //    [전체 선택]/[전체 해제] 한 쌍(2026-12-03 2차 요청)은 체크만 켜고/끄고 메뉴는 열어
-    //    둔다(다시 고를 수 있게). ⚠️ 체크박스·그
-    //    줄(label)을 누르는 건 **브라우저 기본 토글**에 맡긴다 — 옛 코드처럼 `preventDefault`를
-    //    맨 앞에서 걸면 그 기본 토글 자체가 먹혀 체크가 하나도 안 된다(먼저 버튼·체크 쪽을
-    //    가려낸 뒤에만 `[data-qp]` 링크(직접 입력)에 한해 preventDefault 한다).
+    //    [전체 선택]/[전체 해제] 는 체크만 켜고/끄고 메뉴는 열어 둔다(다시 고를 수 있게).
+    //    ⚠️ 체크박스·그 줄(label)을 누르는 건 **브라우저 기본 토글**에 맡긴다 — 옛 코드처럼
+    //    `preventDefault`를 맨 앞에서 걸면 그 기본 토글 자체가 먹혀 체크가 하나도 안 된다
+    //    (먼저 버튼·체크 쪽을 가려낸 뒤에만 `[data-qp]` 링크(직접 입력)에 한해 preventDefault 한다).
+    // 🔀 [2026-12-03 3차, 사용자 요청 "버튼하나로 전체 선택해제 토글"] 두 버튼을 **한 토글
+    //    버튼**으로 합쳤다 — 지금 전부 체크면 다음 클릭은 해제, 아니면 다음 클릭은 전체 선택
+    //    (버튼 글자가 그 "다음에 할 일"을 보여준다).
+    // 📌 [2026-12-03 3차, 사용자 요청 "선택표시 누르면 각 번호 추가로 표시해줘 — 지금은 한번에
+    //    묶어서 표시해주고 있음"] [선택 표시]가 ' / '로 합친 문장 하나를 찍던 것을 — 고른 항목
+    //    **각각을 별개의 표시로** 추가한다(모두 같은 자리에서 시작하되 겹치지 않게 아래로 조금씩
+    //    떼어 찍는다 — 그 뒤엔 각자 자유롭게 끌어서 배치). 한 번만 다시 그리고 한 번만 저장한다
+    //    (항목마다 다시 그리면 느리고, 저장도 한 번으로 묶어야 한다).
     var _docLabelNoteQuickPick = function (code, x, y, clientX, clientY) {
         var formId = (window._docState && window._docState.formId) || 'label-spec';
         var fields = _labelQuickFields(formId);
@@ -2395,16 +2402,10 @@
                 + '</label>';
         }).join('')
         + (fields.length ? (
-            // ☑️☑️ [2026-12-03 2차, 사용자 요청 "전체 선택 / 전체 해제"] 한쪽만 있던 [전체 선택
-            //    해제]에 짝(전체 선택)을 더해 한 줄 토글 둘로, [선택 표시]는 그 아래 넓은 주요
-            //    버튼으로 — 한 줄에 셋을 구겨 넣지 않는다(220px 좁은 메뉴).
             '<div style="display:flex; gap:6px; padding:4px 10px 2px;">'
-            + '<button type="button" data-qp-all style="flex:1; padding:5px 8px; font-size:12px; border:1px solid #ced4da;'
+            + '<button type="button" data-qp-toggleall style="flex:1; padding:5px 8px; font-size:12px; border:1px solid #ced4da;'
             + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">'
             + _esc(_t('전체 선택', 'Select all')) + '</button>'
-            + '<button type="button" data-qp-clear style="flex:1; padding:5px 8px; font-size:12px; border:1px solid #ced4da;'
-            + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">'
-            + _esc(_t('전체 해제', 'Deselect all')) + '</button>'
             + '</div>'
             + '<div style="padding:2px 10px 4px;">'
             + '<button type="button" data-qp-place style="width:100%; padding:6px 8px; font-size:12px; border:1px solid #ced4da;'
@@ -2414,23 +2415,37 @@
             + '<div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>'
         ) : '')
         + '<a href="#" data-qp="custom"' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; color:#333; text-decoration:none;">' + _esc(_t('✏️ 직접 입력…', '✏️ Type custom text…')) + '</a>';
+        var toggleBtn = pop.querySelector('[data-qp-toggleall]');
+        var syncToggleLabel = function () {
+            if (!toggleBtn) return;
+            var boxes = [].slice.call(pop.querySelectorAll('[data-qp-chk]'));
+            var allChecked = boxes.length > 0 && boxes.every(function (cb) { return cb.checked; });
+            toggleBtn.textContent = allChecked ? _t('전체 해제', 'Deselect all') : _t('전체 선택', 'Select all');
+        };
+        pop.onchange = function (ev2) {
+            if (ev2.target.closest('[data-qp-chk]')) syncToggleLabel();
+        };
         pop.onclick = function (ev2) {
-            if (ev2.target.closest('[data-qp-all]')) {
-                [].slice.call(pop.querySelectorAll('[data-qp-chk]')).forEach(function (cb) { cb.checked = true; });
-                return;
-            }
-            if (ev2.target.closest('[data-qp-clear]')) {
-                [].slice.call(pop.querySelectorAll('[data-qp-chk]')).forEach(function (cb) { cb.checked = false; });
+            if (ev2.target.closest('[data-qp-toggleall]')) {
+                var boxes = [].slice.call(pop.querySelectorAll('[data-qp-chk]'));
+                var allChecked = boxes.length > 0 && boxes.every(function (cb) { return cb.checked; });
+                boxes.forEach(function (cb) { cb.checked = !allChecked; });
+                syncToggleLabel();
                 return;
             }
             if (ev2.target.closest('[data-qp-place]')) {
                 var checked = [].slice.call(pop.querySelectorAll('[data-qp-chk]')).filter(function (cb) { return cb.checked; });
                 if (!checked.length) return;   // 하나도 안 고르면 그대로 메뉴를 열어 둔다
                 pop.style.display = 'none';
-                place(checked.map(function (cb) {
+                window._docLabelNotesCache[code] = window._docLabelNotesCache[code] || [];
+                checked.forEach(function (cb, i) {
                     var f = fields[+cb.getAttribute('data-qp-chk')];
-                    return f.def.notePrefix ? (f.label + ': ' + f.value) : f.value;
-                }).join(' / '));
+                    var t = String((f.def.notePrefix ? (f.label + ': ' + f.value) : f.value) || '').trim();
+                    if (!t) return;
+                    window._docLabelNotesCache[code].push({ x: x, y: Math.min(0.97, y + i * 0.035), text: t });
+                });
+                _docLabelRefresh();
+                window._docLabelNotesSave(code);
                 return;
             }
             // 체크박스·그 줄(label) 클릭은 기본 토글에 맡긴다(preventDefault 금지).
