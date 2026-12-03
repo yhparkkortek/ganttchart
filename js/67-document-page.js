@@ -8544,6 +8544,8 @@
     window._docImportPick = function () {
         // 🔌 [2026-12-02] 서식이 제 고르기를 들고 있으면 그걸 연다(js/91 개발발의서·기준서 — 그룹웨어에서 의뢰서 고르기)
         var form = _formById(window._docState.formId);
+        // 🗂 [2026-12-03] 불러오기 = 다른 리비전·모델·프로젝트 문서 고르기 창 — 파일(·서식의 고르기)은 그 창 위 '📄 파일에서'
+        if (window._docCopyOpen) { window._docCopyOpen(); return; }
         if (form && typeof form.importPick === 'function') { form.importPick(); return; }
         window._docImportFilePick();
     };
@@ -8687,6 +8689,229 @@
         window._docImportClose();
         window._docRender();
         _toast('📂 ' + _t(n + '칸을 채웠습니다.', 'Filled ' + n + ' field(s).'), 'success');
+    };
+
+    // ── 🗂 다른 문서에서 가져오기 (2026-12-03 사용자 요청) ─────────────────────
+    //  "같은 프로젝트에서 R1,2,3,4,5 / 또는 MVD,TVD,TPR 를 불러와서 수정하거나 다른 유사한 프로젝트 문서를 불러오면 좋을것 같음"
+    //  → 📂 불러오기가 이 창을 연다. 같은 서식의 문서를 **이 프로젝트**(다른 모델·회차·리비전)나
+    //    **다른 프로젝트**에서 골라 지금 보고 있는 문서(지금 모델·회차·리비전)에 담는다. 파일 불러오기는 창 위 버튼.
+    //  ⚠️ 출처 문서는 **읽기만** 한다(다른 프로젝트 파일은 절대 안 쓴다 — 열어 둔 앱이 옛 값으로 되돌린다).
+    //  ⚠️ 기본은 "빈 칸만 채우기" — 지금 문서에 사람이 적은 값은 안 건드린다. "통째로 바꾸기"만 확인을 묻는다.
+    //  ⚠️ 출고 이력(`history`)·리비전 목록 자체는 안 옮긴다 — 프로젝트마다의 기록이다.
+    var DOC_COPY_SKIP_KEYS = ['history', 'revisions', '_roundMoved'];
+    var _docCopyEmpty = function (v) {
+        if (v == null) return true;
+        if (typeof v === 'string') return !v.trim();
+        if (Array.isArray(v)) return !v.length;
+        if (typeof v === 'object') return !Object.keys(v).some(function (k) { return !_docCopyEmpty(v[k]); });
+        return false;
+    };
+    // 한 문서(잎)에 적힌 양 — 목록에 "N칸" 으로 보인다. 빈 문서는 후보에서 뺀다.
+    var _docCopyCount = function (leaf) {
+        var n = 0;
+        Object.keys(leaf || {}).forEach(function (k) {
+            if (DOC_COPY_SKIP_KEYS.indexOf(k) >= 0) return;
+            var v = leaf[k];
+            if (v && typeof v === 'object' && !Array.isArray(v)) {
+                Object.keys(v).forEach(function (s) { if (!_docCopyEmpty(v[s])) n++; });
+            } else if (!_docCopyEmpty(v)) n += Array.isArray(v) ? v.length : 1;
+        });
+        return n;
+    };
+    // 어느 프로젝트의 documents 에서 이 서식의 문서들을 모두 꺼낸다 — 열쇠 `<서식>[@회차][#모델]`, 리비전 서식은 리비전마다.
+    var _docCopyCandidates = function (docs, formId) {
+        var form = _formById(formId), out = [];
+        Object.keys(docs || {}).forEach(function (k) {
+            var m = k.match(/^([^@#]+)(?:@([^#]*))?(?:#(.*))?$/);
+            if (!m || m[1] !== formId) return;
+            var c = docs[k] || {};
+            if (c._roundMoved) return;     // 회차로 옮겨 간 옛 통 — 같은 내용이 회차 쪽에 있다
+            var push = function (rev, leaf) {
+                var n = _docCopyCount(leaf);
+                if (n) out.push({ key: k, round: m[2] || '', unit: m[3] || '', rev: rev || '', leaf: leaf, n: n });
+            };
+            if (form && form.perRevision && c.revisions) {
+                Object.keys(c.revisions).filter(function (r) { return /^R\d+$/.test(r); })
+                    .sort(function (a, b) { return parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10); })
+                    .forEach(function (r) { push(r, c.revisions[r]); });
+            } else {
+                push('', c);
+            }
+        });
+        return out;
+    };
+    var _docCopyHere = function (formId) {
+        var form = _formById(formId);
+        return { key: _dataKey(formId), rev: (form && form.perRevision) ? (_docActiveRevision(formId) || 'R1') : '' };
+    };
+    // 담기 — mode 'fill'(빈 칸만) / 'replace'(통째로). 돌려주는 값: 바뀐 칸 수.
+    window._docCopyApply = function (formId, srcLeaf, mode) {
+        var form = _formById(formId);
+        var src = JSON.parse(JSON.stringify(srcLeaf || {}));
+        DOC_COPY_SKIP_KEYS.forEach(function (k) { delete src[k]; });
+        var n = 0;
+        if (mode === 'replace') {
+            n = _docCopyCount(src);
+            if (form && form.perRevision) {
+                var c = _docContainer(formId);
+                c.revisions = c.revisions || {};
+                c.revisions[_docActiveRevision(formId) || 'R1'] = src;
+            } else {
+                var d = _docContainer(formId);
+                Object.keys(d).forEach(function (k) { if (DOC_COPY_SKIP_KEYS.indexOf(k) < 0) delete d[k]; });
+                Object.keys(src).forEach(function (k) { d[k] = src[k]; });
+            }
+        } else {
+            var t = _docData(formId);
+            Object.keys(src).forEach(function (k) {
+                var v = src[k];
+                if (v && typeof v === 'object' && !Array.isArray(v)) {
+                    t[k] = (t[k] && typeof t[k] === 'object' && !Array.isArray(t[k])) ? t[k] : {};
+                    Object.keys(v).forEach(function (s) {
+                        if (_docCopyEmpty(v[s]) || !_docCopyEmpty(t[k][s])) return;
+                        t[k][s] = v[s]; n++;
+                    });
+                } else if (!_docCopyEmpty(v) && _docCopyEmpty(t[k])) {
+                    t[k] = v; n += Array.isArray(v) ? v.length : 1;
+                }
+            });
+        }
+        if (n) _markDirty();
+        return n;
+    };
+    var _docCopyState = { formId: null, src: 'here', projects: null, projId: '', docs: null, loading: false, err: '', list: [] };
+    var _docCopyLabel = function (x) {
+        var parts = [];
+        if (x.unit) parts.push('🏷 ' + x.unit);
+        if (x.round) parts.push('📦 ' + x.round);
+        if (x.rev) parts.push(x.rev);
+        return parts.join(' · ') || _t('(모델 구분 없음)', '(no model)');
+    };
+    window._docCopyOpen = function () {
+        var form = _formById(window._docState.formId);
+        if (!form) return;
+        _docCopyState.formId = form.id;
+        var ov = document.getElementById('doccopy-overlay');
+        if (!ov) {
+            ov = document.createElement('div');
+            ov.id = 'doccopy-overlay';
+            ov.style.cssText = 'display:flex; position:fixed; inset:0; z-index:9500; pointer-events:none; background:none;';
+            ov.innerHTML = '<div id="doccopy-box" style="pointer-events:all; position:fixed; left:50%; top:9%;'
+                + ' transform:translateX(-50%); width:min(720px,94vw); max-height:80vh; display:flex; flex-direction:column;'
+                + ' background:#fff; border:1px solid #ced4da; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); overflow:hidden;">'
+                + '<div id="doccopy-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
+                + ' padding:13px 18px; font-weight:bold; font-size:13px; cursor:grab;"><span id="doccopy-title"></span>'
+                + '<button onclick="window._docCopyClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+                + '<div id="doccopy-body" style="flex:1; min-height:0; overflow-y:auto; padding:12px 18px;"></div></div>';
+            document.body.appendChild(ov);
+            if (window._makeDraggable) { try { window._makeDraggable('doccopy-box', 'doccopy-head'); } catch (e) { /* 〃 */ } }
+            if (window._bindClickToFront) { try { window._bindClickToFront('doccopy-overlay'); } catch (e) { /* 〃 */ } }
+        }
+        ov.style.display = 'flex';
+        if (window.bringModalToFront) { try { window.bringModalToFront('doccopy-overlay'); } catch (e) { /* 〃 */ } }
+        document.getElementById('doccopy-title').textContent = '📂 ' + _t('불러오기 — ', 'Import — ') + (form.label || form.id);
+        _docCopyRender();
+    };
+    window._docCopyClose = function () {
+        var ov = document.getElementById('doccopy-overlay'); if (ov) ov.style.display = 'none';
+    };
+    window._docCopyFile = function () {
+        window._docCopyClose();
+        var form = _formById(window._docState.formId);
+        if (form && typeof form.importPick === 'function') { form.importPick(); return; }
+        window._docImportFilePick();
+    };
+    window._docCopySource = function (src) {
+        _docCopyState.src = src;
+        if (src === 'other' && !_docCopyState.projects) window._docCopyLoadProjects();
+        _docCopyRender();
+    };
+    window._docCopyLoadProjects = async function () {
+        _docCopyState.loading = true; _docCopyState.err = ''; _docCopyRender();
+        try {
+            var list = window._loadProjectIndexForModal ? await window._loadProjectIndexForModal() : [];
+            var cur = window.currentDriveFileId || '';
+            _docCopyState.projects = (list || []).filter(function (p) { return p && p.drive_file_id && p.drive_file_id !== cur; })
+                .sort(function (a, b) { return String(b.updated_at || '').localeCompare(String(a.updated_at || '')); });
+            if (!_docCopyState.projects.length) _docCopyState.err = _t('다른 프로젝트 목록을 읽지 못했습니다(저장소 연결을 확인해 주세요).', 'Could not read the project list.');
+        } catch (e) { _docCopyState.err = String(e && e.message || e); _docCopyState.projects = []; }
+        _docCopyState.loading = false; _docCopyRender();
+    };
+    window._docCopyPickProject = async function (fileId) {
+        _docCopyState.projId = fileId; _docCopyState.docs = null; _docCopyState.err = '';
+        if (!fileId) { _docCopyRender(); return; }
+        _docCopyState.loading = true; _docCopyRender();
+        try {
+            var res = await gapi.client.drive.files.get({ fileId: fileId, alt: 'media', supportsAllDrives: true });
+            var d = res && (res.result || (typeof res.body === 'string' ? JSON.parse(res.body) : null));
+            _docCopyState.docs = (d && d.tabData && d.tabData.documents) || {};
+        } catch (e) { _docCopyState.err = _t('그 프로젝트 파일을 읽지 못했습니다: ', 'Could not read that project: ') + (e && (e.message || (e.result && e.result.error && e.result.error.message)) || e); }
+        _docCopyState.loading = false; _docCopyRender();
+    };
+    var _docCopyRender = function () {
+        var body = document.getElementById('doccopy-body'); if (!body) return;
+        var S = _docCopyState, form = _formById(S.formId); if (!form) return;
+        var here = _docCopyHere(form.id);
+        var hereLbl = _docCopyLabel({ unit: window.mcActiveUnit || '', round: form.perRound ? (window._docState.round || '') : '', rev: here.rev });
+        var pill = function (on) {
+            return 'height:28px; padding:0 12px; border-radius:14px; font-size:12px; font-weight:bold; cursor:pointer; font-family:inherit;'
+                + (on ? ' background:var(--ui-accent, #00707d); color:#fff; border:1px solid var(--ui-accent, #00707d);'
+                      : ' background:#fff; color:#555; border:1px solid var(--ui-cell-line, #dee2e6);');
+        };
+        var h = '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">'
+            + '<button onclick="window._docCopySource(\'here\')" style="' + pill(S.src === 'here') + '">' + _esc(_t('이 프로젝트', 'This project')) + '</button>'
+            + '<button onclick="window._docCopySource(\'other\')" style="' + pill(S.src === 'other') + '">' + _esc(_t('다른 프로젝트', 'Other project')) + '</button>'
+            + '<span style="flex:1;"></span>'
+            + '<button onclick="window._docCopyFile()" style="' + pill(false) + '">📄 ' + _esc(_t('파일에서', 'From file')) + '</button></div>'
+            + '<div style="font-size:12px; color:#555; margin-bottom:8px;">' + _esc(_t('담을 곳: 지금 보고 있는 문서 — ', 'Into: the document you are viewing — ')) + '<b>' + _esc(hereLbl) + '</b></div>';
+        var list = [];
+        if (S.src === 'here') {
+            list = _docCopyCandidates((window.tabData || {}).documents, form.id)
+                .filter(function (x) { return !(x.key === here.key && x.rev === here.rev); });
+        } else {
+            h += '<div style="margin-bottom:8px;"><select onchange="window._docCopyPickProject(this.value)" style="height:28px; max-width:100%; font-size:12px; border:1px solid var(--ui-cell-line, #dee2e6); border-radius:6px; font-family:inherit;">'
+               + '<option value="">' + _esc(S.projects ? _t('— 프로젝트 고르기 (' + S.projects.length + ') —', '— pick a project —') : _t('목록 읽는 중…', 'Loading…')) + '</option>';
+            (S.projects || []).forEach(function (p) {
+                var nm = [p.customer, p.model].filter(Boolean).join(' · ') || p.file_name;
+                h += '<option value="' + _esc(p.drive_file_id) + '"' + (p.drive_file_id === S.projId ? ' selected' : '') + '>'
+                   + _esc(nm + (p.team ? '  [' + p.team + ']' : '') + (p.assignee ? '  👤' + p.assignee : '')) + '</option>';
+            });
+            h += '</select></div>';
+            if (S.docs) list = _docCopyCandidates(S.docs, form.id);
+        }
+        S.list = list;
+        if (S.err) h += '<div style="color:#b1432f; font-size:12px; margin-bottom:8px;">⚠️ ' + _esc(S.err) + '</div>';
+        if (S.loading) h += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">⏳ ' + _esc(_t('읽는 중…', 'Loading…')) + '</div>';
+        else if (S.src === 'other' && !S.docs) h += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('위에서 프로젝트를 고르세요.', 'Pick a project above.')) + '</div>';
+        else if (!list.length) h += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('가져올 ' + (form.label || '') + ' 문서가 없습니다(적힌 내용이 있는 것만 보입니다).', 'No document with content.')) + '</div>';
+        else {
+            h += '<table class="ui-line-tbl" style="border-collapse:collapse; width:100%; font-size:12.5px;"><thead><tr>'
+               + '<th style="padding:10px 8px; border:1px solid var(--ui-cell-line, #dee2e6);">' + _esc(_t('문서', 'Document')) + '</th>'
+               + '<th style="padding:10px 8px; border:1px solid var(--ui-cell-line, #dee2e6); width:70px;">' + _esc(_t('적힌 칸', 'Filled')) + '</th>'
+               + '<th style="padding:10px 8px; border:1px solid var(--ui-cell-line, #dee2e6); width:210px;">' + _esc(_t('가져오기', 'Import')) + '</th></tr></thead><tbody>';
+            list.forEach(function (x, i) {
+                h += '<tr><td style="padding:6px 8px; border:1px solid var(--ui-cell-line, #dee2e6);">' + _esc(_docCopyLabel(x)) + '</td>'
+                   + '<td style="padding:6px 8px; border:1px solid var(--ui-cell-line, #dee2e6); text-align:right;">' + x.n + '</td>'
+                   + '<td style="padding:6px 8px; border:1px solid var(--ui-cell-line, #dee2e6); text-align:center; white-space:nowrap;">'
+                   + '<button onclick="window._docCopyDo(' + i + ',\'fill\')" title="' + _esc(_t('지금 문서의 빈 칸만 채웁니다 — 적어 둔 값은 그대로', 'Fill empty fields only')) + '" style="' + pill(false) + ' height:22px; padding:0 8px; font-size:11.5px;">' + _esc(_t('빈 칸만 채우기', 'Fill empty')) + '</button> '
+                   + '<button onclick="window._docCopyDo(' + i + ',\'replace\')" title="' + _esc(_t('지금 문서를 이 문서 내용으로 통째로 바꿉니다', 'Replace everything')) + '" style="' + pill(false) + ' height:22px; padding:0 8px; font-size:11.5px; color:#c92a2a;">' + _esc(_t('통째로 바꾸기', 'Replace')) + '</button></td></tr>';
+            });
+            h += '</tbody></table>';
+        }
+        body.innerHTML = h;
+    };
+    window._docCopyDo = function (i, mode) {
+        var S = _docCopyState, x = S.list[i]; if (!x) return;
+        var form = _formById(S.formId);
+        var from = (S.src === 'other' ? _t('다른 프로젝트 ', 'other project ') : '') + _docCopyLabel(x);
+        if (mode === 'replace' && !confirm(_t('지금 보고 있는 ' + (form.label || '') + ' 문서를 [' + from + '] 내용으로 통째로 바꿉니다.\n지금 적혀 있는 값은 사라집니다. 계속할까요?',
+                                              'Replace the current document with [' + from + ']? Current values will be lost.'))) return;
+        var n = window._docCopyApply(S.formId, x.leaf, mode);
+        window._docCopyClose();
+        window._docRender();
+        _toast('📂 ' + (n ? _t('[' + from + '] 에서 ' + n + '칸을 가져왔습니다.', 'Imported ' + n + ' field(s) from [' + from + '].')
+                          : _t('가져올 빈 칸이 없었습니다 — 이미 다 적혀 있습니다.', 'Nothing to fill.')), n ? 'success' : 'info');
     };
 
     // ── 💾 원본저장 (.docx) ─────────────────────────────────────────────

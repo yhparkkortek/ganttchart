@@ -37,7 +37,7 @@
         'pl-popup',
         // 📄 Document
         'docrevvs-overlay', 'doclabelart-overlay', 'doclabelcp-overlay', 'docopt-overlay',
-        'doccie-overlay', 'docgw-overlay', 'docimp-overlay',
+        'doccie-overlay', 'docgw-overlay', 'docimp-overlay', 'doccopy-overlay',
         // 🖥 지원 해상도(Customer SPEC·Document)
         'respick-overlay', 'resedid-overlay',
         // 🗂 PARTS
