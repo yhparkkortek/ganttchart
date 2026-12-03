@@ -2407,10 +2407,17 @@
             + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">'
             + _esc(_t('전체 선택', 'Select all')) + '</button>'
             + '</div>'
-            + '<div style="padding:2px 10px 4px;">'
-            + '<button type="button" data-qp-place style="width:100%; padding:6px 8px; font-size:12px; border:1px solid #ced4da;'
+            // 🔀🔀 [2026-12-03 4차, 사용자 요청 "묶음 개별도 선택적으로 표시할수 있도록"] 고른
+            //    항목을 **개별**(각자 딴 표시)로 찍을지 **묶음**(하나로 합쳐 찍기, 3차 전의
+            //    옛 동작)으로 찍을지 매번 고를 수 있게 버튼 둘을 나란히 둔다 — 설정을 따로 안
+            //    두고 "누르는 버튼이 곧 선택"이라 더 단순하다.
+            + '<div style="display:flex; gap:6px; padding:2px 10px 4px;">'
+            + '<button type="button" data-qp-place style="flex:1; padding:6px 6px; font-size:11.5px; border:1px solid #ced4da;'
             + ' border-radius:4px; background:#fff; cursor:pointer; color:var(--ui-accent,#00707d); font-weight:600;">'
-            + _esc(_t('선택 표시', 'Place selected')) + '</button>'
+            + _esc(_t('개별 표시', 'Place each')) + '</button>'
+            + '<button type="button" data-qp-place-bundle style="flex:1; padding:6px 6px; font-size:11.5px; border:1px solid #ced4da;'
+            + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">'
+            + _esc(_t('묶음 표시', 'Place bundled')) + '</button>'
             + '</div>'
             + '<div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>'
         ) : '')
@@ -2431,6 +2438,16 @@
                 var allChecked = boxes.length > 0 && boxes.every(function (cb) { return cb.checked; });
                 boxes.forEach(function (cb) { cb.checked = !allChecked; });
                 syncToggleLabel();
+                return;
+            }
+            if (ev2.target.closest('[data-qp-place-bundle]')) {
+                var checkedB = [].slice.call(pop.querySelectorAll('[data-qp-chk]')).filter(function (cb) { return cb.checked; });
+                if (!checkedB.length) return;
+                pop.style.display = 'none';
+                place(checkedB.map(function (cb) {
+                    var f = fields[+cb.getAttribute('data-qp-chk')];
+                    return f.def.notePrefix ? (f.label + ': ' + f.value) : f.value;
+                }).join(' / '));
                 return;
             }
             if (ev2.target.closest('[data-qp-place]')) {
