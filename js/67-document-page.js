@@ -4663,13 +4663,15 @@
             var nm = _today() + '_' + scope.replace(/[@#\s]+/g, '_') + '_' + key + '_' + (f.name || ('file' + i));
             nm = nm.replace(/[\\/:*?"<>|]/g, '-');
             _toast('⏳ ' + (f.name || '') + ' ' + _t('올리는 중…', 'uploading…'), 'info');
-            var r = await window._dgUploadBlob(_attFolder(_ctx()), nm, f);
+            var upFm = _formById(id);
+            var upFolder = _attFolder(_ctx(), upFm && upFm.ownFolder ? upFm : undefined);   // 🗂 ownFolder 서식(고객 도면)은 제 폴더로
+            var r = await window._dgUploadBlob(upFolder, nm, f);
             if (r.ok) {
                 // 🗂 올린 **폴더를 같이 적는다** — 나중에 폴더 규칙을 바꿔도 옷 첨부가 살아있어야 한다.
                 //   (적어 두지 않으면 규칙을 바꾸는 순간 올려 둔 파일이 전부 404 가 된다)
                 d.att[key].push({ name: r.name || nm, orig: f.name || '', size: r.size || f.size || 0,
                                   type: f.type || '', at: new Date().toISOString(),
-                                  folder: _attFolder(_ctx()) });
+                                  folder: upFolder });
                 _pmPrevSeed(d.att[key][d.att[key].length - 1], f);
                 _markDirty();
             } else if (!r.skipped) {
@@ -6754,6 +6756,130 @@
     //    같은 그리기 동안만 결과를 기억하는 데 쓴다.
     var _docRenderSeq = 0;
     window._docRenderGen = 0;
+    // 📍 [2026-12-03] 사진 칸(photomark) 그리기를 함수로 뗐다 — 모델명세서 사진 칸과 **고객 사양 하단 '고객 도면 · 문서 그림'**
+    //    (js/43 화면, 숨은 서식 `cust-drawing`)이 같은 코드를 쓴다(📍 표시·PDF/오피스 미리보기·쪽 고르기·다른 칸 파일 쓰기).
+    //    돌려주는 것은 `<tr><td>…</td></tr>` 한 줄 — 부르는 쪽이 표로 감싼다.
+    var _pmSectionHtml = function (formId, s) {
+        var form = { id: formId }, h = '';
+        // 📍 [2026-11-19, 모델명세서] 사진 올리기는 'attach'와 같은 저장소(`att[key]`)를
+        //    그대로 쓰고(`_docAttachAdd`/`_docAttachPick`/`_docAttachRemove` 재사용),
+        //    사진마다 전체 크기로 보여주며 클릭으로 번호 표시(📍)를 더하는 점만 다르다.
+        var pmList = (_docData(form.id).att[s.key]) || [];
+        h += '<tr><td style="padding:8px;"><div class="doc-att" data-doc-att="' + _esc(s.key) + '">';
+        if (!pmList.length) {
+            h += '<div style="color:#868e96; font-size:11.5px; padding:14px 6px;">'
+               + _esc(s.hint || _t('사진을 끌어다 놓거나 아래 버튼으로 올려 주세요.', 'Drop photos here.')) + '</div>';
+        }
+        pmList.forEach(function (a, i) {
+            // 🖼 [2026-11-30] 미리보기는 칸 폭을 **꽉 채운다**(세로는 비율대로) · PDF 는 고른 쪽들을 차례로.
+            var isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || '');
+            var pmKey = _pmPrevKey(a);
+            var isPdfPM = !isImg && _pmIsPdf(a);
+            var armedPM = !!(window._docPhotoMarkPlacing && window._docPhotoMarkPlacing.id === form.id
+                && window._docPhotoMarkPlacing.key === s.key && window._docPhotoMarkPlacing.idx === i);
+            var pmArgs = '\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i;
+            var pmImg = function (src, pg) {
+                return '<div style="position:relative; width:100%;">'
+                     + '<img src="' + _esc(src) + '" draggable="false" style="width:100%; height:auto; display:block; border:1px solid #dee2e6;'
+                     + ' border-radius:3px;' + (armedPM ? ' cursor:crosshair;' : ' cursor:default;') + '"'
+                     + ' onclick="window._docPhotoMarkImgClick(event,' + pmArgs + ',' + pg + ')">'
+                     + _docPhotoMarkMarkersHtml(a.marks, pg)
+                     + '</div>';
+            };
+            var pmBox = function (msg, wait, hgt) {
+                return '<div' + (wait ? ' data-doc-pm-wait="1"' : '') + ' style="height:' + (hgt || 120) + 'px; display:flex; flex-direction:column;'
+                     + ' align-items:center; justify-content:center; gap:4px; border:1px dashed #ced4da; border-radius:4px;'
+                     + ' color:#868e96; font-size:11.5px; text-align:center; padding:0 8px;">'
+                     + '<span style="font-size:26px;">📄</span>' + _esc(msg) + '</div>';
+            };
+            var pmMulti = false, pmN = 0;
+            h += '<div style="margin-bottom:16px; width:100%;">';
+            if (isImg) {
+                h += pmImg(_pmPrev[pmKey + '#1'] || _attUrl(a), 1);
+            } else if (isPdfPM) {
+                var pmFail = _pmPrevFail[pmKey];
+                pmN = _pmPages[pmKey] || 0;
+                if (pmFail) {
+                    h += pmBox(_t('미리보기를 못 만들었습니다 — 열기로 확인해 주세요 (', 'Preview failed — use Open (') + pmFail + ')', false);
+                } else if (!pmN) {
+                    _pmPrevLoad(a);
+                    h += pmBox(_pmWaitMsg(a), true);
+                } else {
+                    var pmPgs = _pmParsePages(a.pages, pmN);
+                    var pmCut = pmPgs.length > PM_MAX_PAGES;
+                    if (pmCut) pmPgs = pmPgs.slice(0, PM_MAX_PAGES);
+                    pmMulti = pmN > 1;
+                    if (pmMulti) {
+                        h += '<div class="doc-noprint" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
+                           + '<span>' + _esc(_t('미리보기 쪽', 'Pages')) + '</span>'
+                           + '<input type="text" class="doc-in" value="' + _esc(a.pages || '1') + '"'
+                           + ' title="' + _esc(_t('예) 1 · 1,3 · 2-5 · 전부 — Enter 또는 칸을 떠나면 적용', 'e.g. 1 · 1,3 · 2-5 · all')) + '"'
+                           + ' style="width:110px;" data-doc-pm-pages="1"'
+                           + ' onkeydown="if(event.key===\'Enter\'){this.blur();}"'
+                           + ' onchange="window._docPhotoPagesSet(' + pmArgs + ',this.value)">'
+                           + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + pmN + _t('쪽', '')) + '</span>';
+                        h += _pageBtnsHtml(pmN, a.pages, function (pg) { return 'window._docPhotoPageToggle(' + pmArgs + ',' + pg + ')'; },
+                                           'window._docPhotoPagesSet(' + pmArgs + ',\'전부\')');
+                        h += '</div>';
+                    }
+                    pmPgs.forEach(function (pg) {
+                        var src = _pmPrev[pmKey + '#' + pg];
+                        if (pmMulti && pmPgs.length > 1) {
+                            h += '<div style="font-size:10.5px; color:#888; margin:' + (pg === pmPgs[0] ? '0' : '10px') + ' 0 2px;">'
+                               + _esc(pg + _t('쪽', ' p') + ' / ' + pmN) + '</div>';
+                        }
+                        if (src) h += pmImg(src, pg);
+                        else if (_pmPrevFail[pmKey + '#' + pg]) h += pmBox(pg + _t('쪽을 그리지 못했습니다: ', ' p failed: ') + _pmPrevFail[pmKey + '#' + pg], false);
+                        else { _pmRenderPage(pmKey, pg); h += pmBox(pg + _t('쪽 그리는 중…', ' p rendering…'), true); }
+                    });
+                    if (pmCut) h += '<div style="font-size:11px; color:#b1432f; margin-top:4px;">'
+                        + _esc(_t('한 번에 ' + PM_MAX_PAGES + '쪽까지만 보여 줍니다 — 쪽 번호로 골라 주세요.', 'Showing the first ' + PM_MAX_PAGES + ' pages only.')) + '</div>';
+                }
+            } else {
+                var pmExt = ((a.orig || a.name || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '';
+                h += pmBox((pmExt ? pmExt.toUpperCase() + ' — ' : '') + _t('미리보기가 없는 파일입니다 · 열기로 확인', 'no preview — use Open'), false, 76);
+            }
+            var pmCanMark = isImg || (isPdfPM && pmN > 0 && !_pmPrevFail[pmKey]);
+            h += '<div style="font-size:10px; word-break:break-all; margin-top:3px;">' + _esc(a.orig || a.name) + '</div>';
+            if ((a.marks || []).length) {
+                h += '<div style="margin-top:4px; font-size:11px;">' + a.marks.map(function (m, mi) {
+                    return '<div style="padding-left:1.1em; text-indent:-1.1em; display:flex; justify-content:space-between; gap:6px;">'
+                         + '<span>' + (mi + 1) + '. ' + (pmMulti ? '<span style="color:#888;">(' + (m.p || 1) + _esc(_t('쪽', 'p')) + ')</span> ' : '')
+                         + _esc(m.text) + '</span>'
+                         + '<a href="#" class="doc-noprint" onclick="window._docPhotoMarkNoteDel(' + pmArgs + ',' + mi + ');return false;" style="color:#b1432f;">✕</a></div>';
+                }).join('') + '</div>';
+            }
+            h += '<div class="doc-noprint" style="margin-top:4px;">'
+               + (pmCanMark ? ('<a href="#" onclick="window._docPhotoMarkArm(' + pmArgs + ');return false;"'
+                    + ' style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">📍 '
+                    + _esc(_t('표시 추가', 'Add mark')) + '</a>') : '')
+               + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">'
+               + _esc(_t('열기', 'Open')) + '</a>'
+               + '<a href="#" onclick="window._docAttachRemove(' + pmArgs + ');return false;"'
+               + ' style="font-size:10px; color:#b1432f;">' + _esc(_t('떼기', 'Remove')) + '</a>'
+               + '</div></div>';
+        });
+        h += '</div><div class="doc-noprint" style="margin-top:6px;">'
+           + '<button onclick="window._docAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
+           + ' style="padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
+           + ' background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📎 '
+           + _esc(_t('사진 올리기', 'Upload photo')) + '</button>'
+           + (true
+               ? '<button onclick="window._docPhotoLinkToggle(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
+                 + ' title="' + _esc(_t('다른 칸에 이미 올린 파일(예: 8~11 이 한 PDF 인 문서)을 다시 올리지 않고 함께 씁니다 — 이 칸에서 보일 쪽은 따로 고릅니다.',
+                                       'Reuse a file already uploaded in another section — pick pages per section.')) + '"'
+                 + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
+                 + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">🔗 '
+                 + _esc(_t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>'
+               : '')
+           + '<span style="margin-left:8px; font-size:11px; color:#868e96;">'
+           + _esc(_t('끌어다 놓기 · Ctrl+V 붙여넣기도 됩니다. 사진을 누르면 위치 표시(📍)를 추가합니다.',
+                     'Drag & drop or paste. Click a photo to add a numbered mark.')) + '</span>'
+           + _pmLinkListHtml(form.id, s.key)
+           + '</div></td></tr>';
+        return h;
+    };
+    window._docPhotomarkHtml = _pmSectionHtml;
     window._docRender = function () {
         var outer = !_docRevMemo;
         if (outer) { _docRevMemo = {}; window._docRenderGen = ++_docRenderSeq; }
@@ -7020,122 +7146,7 @@
                 h += '<div class="doc-noprint" style="margin-top:6px;"><a href="#" onclick="window._docPick(\'label-spec\');return false;" style="font-size:11.5px;">🔖 '
                    + _esc(_t('라벨사양서에서 보기·고치기 (' + lsr.round + ')', 'Open label spec (' + lsr.round + ')')) + '</a></div></td></tr>';
             } else if (s.kind === 'photomark') {
-                // 📍 [2026-11-19, 모델명세서] 사진 올리기는 'attach'와 같은 저장소(`att[key]`)를
-                //    그대로 쓰고(`_docAttachAdd`/`_docAttachPick`/`_docAttachRemove` 재사용),
-                //    사진마다 전체 크기로 보여주며 클릭으로 번호 표시(📍)를 더하는 점만 다르다.
-                var pmList = (_docData(form.id).att[s.key]) || [];
-                h += '<tr><td style="padding:8px;"><div class="doc-att" data-doc-att="' + _esc(s.key) + '">';
-                if (!pmList.length) {
-                    h += '<div style="color:#868e96; font-size:11.5px; padding:14px 6px;">'
-                       + _esc(s.hint || _t('사진을 끌어다 놓거나 아래 버튼으로 올려 주세요.', 'Drop photos here.')) + '</div>';
-                }
-                pmList.forEach(function (a, i) {
-                    // 🖼 [2026-11-30] 미리보기는 칸 폭을 **꽉 채운다**(세로는 비율대로) · PDF 는 고른 쪽들을 차례로.
-                    var isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || '');
-                    var pmKey = _pmPrevKey(a);
-                    var isPdfPM = !isImg && _pmIsPdf(a);
-                    var armedPM = !!(window._docPhotoMarkPlacing && window._docPhotoMarkPlacing.id === form.id
-                        && window._docPhotoMarkPlacing.key === s.key && window._docPhotoMarkPlacing.idx === i);
-                    var pmArgs = '\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i;
-                    var pmImg = function (src, pg) {
-                        return '<div style="position:relative; width:100%;">'
-                             + '<img src="' + _esc(src) + '" draggable="false" style="width:100%; height:auto; display:block; border:1px solid #dee2e6;'
-                             + ' border-radius:3px;' + (armedPM ? ' cursor:crosshair;' : ' cursor:default;') + '"'
-                             + ' onclick="window._docPhotoMarkImgClick(event,' + pmArgs + ',' + pg + ')">'
-                             + _docPhotoMarkMarkersHtml(a.marks, pg)
-                             + '</div>';
-                    };
-                    var pmBox = function (msg, wait, hgt) {
-                        return '<div' + (wait ? ' data-doc-pm-wait="1"' : '') + ' style="height:' + (hgt || 120) + 'px; display:flex; flex-direction:column;'
-                             + ' align-items:center; justify-content:center; gap:4px; border:1px dashed #ced4da; border-radius:4px;'
-                             + ' color:#868e96; font-size:11.5px; text-align:center; padding:0 8px;">'
-                             + '<span style="font-size:26px;">📄</span>' + _esc(msg) + '</div>';
-                    };
-                    var pmMulti = false, pmN = 0;
-                    h += '<div style="margin-bottom:16px; width:100%;">';
-                    if (isImg) {
-                        h += pmImg(_pmPrev[pmKey + '#1'] || _attUrl(a), 1);
-                    } else if (isPdfPM) {
-                        var pmFail = _pmPrevFail[pmKey];
-                        pmN = _pmPages[pmKey] || 0;
-                        if (pmFail) {
-                            h += pmBox(_t('미리보기를 못 만들었습니다 — 열기로 확인해 주세요 (', 'Preview failed — use Open (') + pmFail + ')', false);
-                        } else if (!pmN) {
-                            _pmPrevLoad(a);
-                            h += pmBox(_pmWaitMsg(a), true);
-                        } else {
-                            var pmPgs = _pmParsePages(a.pages, pmN);
-                            var pmCut = pmPgs.length > PM_MAX_PAGES;
-                            if (pmCut) pmPgs = pmPgs.slice(0, PM_MAX_PAGES);
-                            pmMulti = pmN > 1;
-                            if (pmMulti) {
-                                h += '<div class="doc-noprint" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
-                                   + '<span>' + _esc(_t('미리보기 쪽', 'Pages')) + '</span>'
-                                   + '<input type="text" class="doc-in" value="' + _esc(a.pages || '1') + '"'
-                                   + ' title="' + _esc(_t('예) 1 · 1,3 · 2-5 · 전부 — Enter 또는 칸을 떠나면 적용', 'e.g. 1 · 1,3 · 2-5 · all')) + '"'
-                                   + ' style="width:110px;" data-doc-pm-pages="1"'
-                                   + ' onkeydown="if(event.key===\'Enter\'){this.blur();}"'
-                                   + ' onchange="window._docPhotoPagesSet(' + pmArgs + ',this.value)">'
-                                   + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + pmN + _t('쪽', '')) + '</span>';
-                                h += _pageBtnsHtml(pmN, a.pages, function (pg) { return 'window._docPhotoPageToggle(' + pmArgs + ',' + pg + ')'; },
-                                                   'window._docPhotoPagesSet(' + pmArgs + ',\'전부\')');
-                                h += '</div>';
-                            }
-                            pmPgs.forEach(function (pg) {
-                                var src = _pmPrev[pmKey + '#' + pg];
-                                if (pmMulti && pmPgs.length > 1) {
-                                    h += '<div style="font-size:10.5px; color:#888; margin:' + (pg === pmPgs[0] ? '0' : '10px') + ' 0 2px;">'
-                                       + _esc(pg + _t('쪽', ' p') + ' / ' + pmN) + '</div>';
-                                }
-                                if (src) h += pmImg(src, pg);
-                                else if (_pmPrevFail[pmKey + '#' + pg]) h += pmBox(pg + _t('쪽을 그리지 못했습니다: ', ' p failed: ') + _pmPrevFail[pmKey + '#' + pg], false);
-                                else { _pmRenderPage(pmKey, pg); h += pmBox(pg + _t('쪽 그리는 중…', ' p rendering…'), true); }
-                            });
-                            if (pmCut) h += '<div style="font-size:11px; color:#b1432f; margin-top:4px;">'
-                                + _esc(_t('한 번에 ' + PM_MAX_PAGES + '쪽까지만 보여 줍니다 — 쪽 번호로 골라 주세요.', 'Showing the first ' + PM_MAX_PAGES + ' pages only.')) + '</div>';
-                        }
-                    } else {
-                        var pmExt = ((a.orig || a.name || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '';
-                        h += pmBox((pmExt ? pmExt.toUpperCase() + ' — ' : '') + _t('미리보기가 없는 파일입니다 · 열기로 확인', 'no preview — use Open'), false, 76);
-                    }
-                    var pmCanMark = isImg || (isPdfPM && pmN > 0 && !_pmPrevFail[pmKey]);
-                    h += '<div style="font-size:10px; word-break:break-all; margin-top:3px;">' + _esc(a.orig || a.name) + '</div>';
-                    if ((a.marks || []).length) {
-                        h += '<div style="margin-top:4px; font-size:11px;">' + a.marks.map(function (m, mi) {
-                            return '<div style="padding-left:1.1em; text-indent:-1.1em; display:flex; justify-content:space-between; gap:6px;">'
-                                 + '<span>' + (mi + 1) + '. ' + (pmMulti ? '<span style="color:#888;">(' + (m.p || 1) + _esc(_t('쪽', 'p')) + ')</span> ' : '')
-                                 + _esc(m.text) + '</span>'
-                                 + '<a href="#" class="doc-noprint" onclick="window._docPhotoMarkNoteDel(' + pmArgs + ',' + mi + ');return false;" style="color:#b1432f;">✕</a></div>';
-                        }).join('') + '</div>';
-                    }
-                    h += '<div class="doc-noprint" style="margin-top:4px;">'
-                       + (pmCanMark ? ('<a href="#" onclick="window._docPhotoMarkArm(' + pmArgs + ');return false;"'
-                            + ' style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">📍 '
-                            + _esc(_t('표시 추가', 'Add mark')) + '</a>') : '')
-                       + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">'
-                       + _esc(_t('열기', 'Open')) + '</a>'
-                       + '<a href="#" onclick="window._docAttachRemove(' + pmArgs + ');return false;"'
-                       + ' style="font-size:10px; color:#b1432f;">' + _esc(_t('떼기', 'Remove')) + '</a>'
-                       + '</div></div>';
-                });
-                h += '</div><div class="doc-noprint" style="margin-top:6px;">'
-                   + '<button onclick="window._docAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
-                   + ' style="padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
-                   + ' background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📎 '
-                   + _esc(_t('사진 올리기', 'Upload photo')) + '</button>'
-                   + (true
-                       ? '<button onclick="window._docPhotoLinkToggle(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
-                         + ' title="' + _esc(_t('다른 칸에 이미 올린 파일(예: 8~11 이 한 PDF 인 문서)을 다시 올리지 않고 함께 씁니다 — 이 칸에서 보일 쪽은 따로 고릅니다.',
-                                               'Reuse a file already uploaded in another section — pick pages per section.')) + '"'
-                         + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
-                         + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">🔗 '
-                         + _esc(_t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>'
-                       : '')
-                   + '<span style="margin-left:8px; font-size:11px; color:#868e96;">'
-                   + _esc(_t('끌어다 놓기 · Ctrl+V 붙여넣기도 됩니다. 사진을 누르면 위치 표시(📍)를 추가합니다.',
-                             'Drag & drop or paste. Click a photo to add a numbered mark.')) + '</span>'
-                   + _pmLinkListHtml(form.id, s.key)
-                   + '</div></td></tr>';
+                h += _pmSectionHtml(form.id, s);
             } else if (s.kind === 'check') {
                 // ✅ SPL Check sheet — 6장·167항목. 체크는 **라디오가 아니라 칸 클릭**이다
                 //    (원본이 O 를 손으로 적는 표라, 같은 모양으로 눌러 O 를 켠다).
@@ -9473,6 +9484,83 @@
             h._dateObs = new MutationObserver(later); h._dateObs.observe(h, { childList: true, subtree: true }); later();
         };
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
+    })();
+    // ── 📐 [2026-12-03 사용자 요청] 고객 사양 맨 아래 '고객 도면 · 문서 그림' ─────────────────────
+    //  "제일 하단에 고객 도면 또는 문서 그림 첨부하는 기능 — 모델명세서 기능을 상속" → 모델명세서 사진 칸(photomark)을
+    //  **그대로** 쓴다: 끌어다 놓기·Ctrl+V·PDF/오피스 미리보기·쪽 고르기·📍 번호 표시·다른 칸 파일 쓰기.
+    //  · 저장은 Document 엔진의 숨은 서식 `cust-drawing`(목록엔 안 보임) — 모델(제품구분자)마다 따로(`_docData`),
+    //    바이트는 NAS `DOCUMENT/<프로젝트>/CUSTOMER DRAWING/attach`(`ownFolder`), 문서엔 참조만.
+    //  · 화면은 고객 사양 탭 표 아래 상자 `#bs-cust-drawing` — 그 탭이 보일 때 엔진의 다시 그리기(`_docRender`)는
+    //    Document 본문 대신 이 상자만 그린다(숨은 Document 를 사진 하나 표시할 때마다 통째로 그리지 않게,
+    //    Document 탭에 들어갈 땐 `_docOnTabShown` 이 늘 다시 그린다).
+    var CUST_DRAWING_FORM = 'cust-drawing';
+    if (!window.DOC_FORMS.some(function (f) { return f.id === CUST_DRAWING_FORM; })) {
+        window.DOC_FORMS.push({
+            id: CUST_DRAWING_FORM, icon: '📐', label: '고객 도면·문서', folder: 'CUSTOMER DRAWING',
+            hidden: true, ownFolder: true,
+            sections: [{ title: '고객 도면 · 문서 그림', kind: 'photomark', key: 'att_cust_drawing',
+                         hint: _t('고객 도면·사양서 그림을 끌어다 놓거나 Ctrl+V 로 붙여 주세요. 그림을 누르면 번호 표시(📍)를 추가할 수 있습니다.',
+                                  'Drop or paste customer drawings / document images. Click an image to add a numbered mark.') }]
+        });
+    }
+    var _bsTabActive = function () { var t = document.getElementById('tab-briefspec'); return !!(t && t.classList.contains('active')); };
+    var _bscdBox = function () {
+        var box = document.getElementById('bs-cust-drawing');
+        if (box) return box;
+        // ⚠️ 표 스크롤 상자 **안**, 표 바로 아래에 둔다 — 바깥(구역 상자)은 높이가 고정·overflow:hidden 이라
+        //    거기 두면 표 영역이 0px 로 짓눌렸다(실측). 표를 끝까지 내리면 나오는 '제일 하단' 이다.
+        var scroller = document.getElementById('briefspec-table-scroll');
+        if (!scroller) return null;
+        box = document.createElement('div');
+        box.id = 'bs-cust-drawing';
+        scroller.appendChild(box);
+        return box;
+    };
+    window._bsCustDrawingRender = function () {
+        var box = _bscdBox();
+        if (!box) return;
+        var fm = _formById(CUST_DRAWING_FORM);
+        var sec = fm.sections[0];
+        var n = ((_docData(CUST_DRAWING_FORM).att || {})[sec.key] || []).length;
+        var unit = window.mcActiveUnit || '';
+        box.innerHTML = '<div class="bs-cd-head">📐 ' + _esc(_t('고객 도면 · 문서 그림', 'Customer drawings · document images'))
+            + (unit ? ' <span class="bs-cd-sub">— ' + _esc(unit) + '</span>' : '')
+            + (n ? ' <span class="bs-cd-sub">(' + n + ')</span>' : '') + '</div>'
+            + '<table class="bs-cd-tbl"><tbody>' + _pmSectionHtml(CUST_DRAWING_FORM, sec) + '</tbody></table>';
+        [].slice.call(box.querySelectorAll('[data-doc-att]')).forEach(function (zone) {
+            zone.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.stopPropagation(); zone.style.background = '#eef7ff'; });
+            zone.addEventListener('dragleave', function () { zone.style.background = ''; });
+            zone.addEventListener('drop', function (ev) {
+                ev.preventDefault(); ev.stopPropagation(); zone.style.background = '';
+                window._docAttachAdd(CUST_DRAWING_FORM, zone.getAttribute('data-doc-att'), ev.dataTransfer.files);
+            });
+        });
+    };
+    (function () {
+        var orig = window._docRender;
+        window._docRender = function () {
+            if (_bsTabActive() && !window._docShown()) {
+                try { window._bsCustDrawingRender(); } catch (e) { console.warn('[cust-drawing] 그리기 실패', e); }
+                return;
+            }
+            return orig.apply(this, arguments);
+        };
+        var later = function () { if (_bsTabActive()) { try { window._bsCustDrawingRender(); } catch (e) { /* 그림 상자만 */ } } };
+        ['switchTab', 'mcSwitchUnit', 'populateTabData'].forEach(function (nm) {
+            var o = window[nm];
+            if (typeof o !== 'function') return;
+            window[nm] = function () { var r = o.apply(this, arguments); later(); return r; };
+        });
+        // 📋 Ctrl+V — 고객 사양 탭이 보일 때, 입력칸에 글자를 붙이는 중이 아니면 이 상자로
+        document.addEventListener('paste', function (ev) {
+            if (!_bsTabActive()) return;
+            var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(ev, 'drawing') : [];
+            if (!files.length) return;
+            var zone = document.querySelector('#bs-cust-drawing [data-doc-att]');
+            if (!zone) return;
+            ev.preventDefault(); ev.stopPropagation();
+            window._docAttachAdd(CUST_DRAWING_FORM, zone.getAttribute('data-doc-att'), files);
+        });
     })();
     var boot = function () {
         if (!document.getElementById('doc-page-body')) return;

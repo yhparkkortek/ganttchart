@@ -3393,3 +3393,13 @@ tr.jira-zebra-b { background: #e8f2f3; }
 :is(#docopt-box, #docimp-box, #doclabelcp-box) > div:last-child > button {
     height: 34px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12.5px !important; border-radius: 6px !important;
 }
+
+/* 📐 [2026-12-03] 고객 사양 맨 아래 '고객 도면 · 문서 그림' — 모델명세서 사진 칸(js/67 photomark)을 그대로 쓴다 */
+#bs-cust-drawing { margin-top:14px; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px; background:#fff; overflow:hidden; }
+#bs-cust-drawing .bs-cd-head { padding:10px 15px; background:#f8f9fa; font-weight:bold; color:var(--ui-accent, #00707d); font-size:13px; }
+#bs-cust-drawing .bs-cd-sub { font-weight:normal; color:#888; font-size:12px; }
+#bs-cust-drawing .bs-cd-tbl { width:100%; border-collapse:collapse; }
+#bs-cust-drawing .doc-att { display:flex; flex-wrap:wrap; gap:8px; padding:8px; border:1px dashed #a3d9e0;
+    border-radius:6px; background:#f7fcfd; min-height:64px; align-items:flex-start; max-width:1100px; }
+#bs-cust-drawing .doc-in { width:100%; box-sizing:border-box; padding:3px 5px; border:1px solid #ced4da; border-radius:4px; font-size:12px; }
+@media print { #bs-cust-drawing .doc-noprint { display:none !important; } }
