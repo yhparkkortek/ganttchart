@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>새 프로젝트 만든 뒤 재판정 하네스 (js/14c · 15b · 74)</title></head>
+<body>
+<!-- 🆕 [2026-12-03 사용자 제보 "프로젝트를 새로 생성한 후 재판정 누르면 왜 배치 안 됨?"]
+     원인: 판정 후보 목록(project_index)이 5분 캐시(js/15b _projectIndexCache)라, 방금 만든 프로젝트가 5분 동안 후보에 없었다.
+     진짜 코드: js/14c 보관함 · js/15b _msLoadProjectIndex(캐시 포함) · js/74 판정·대기 재판정 · 재판정 버튼(_tiRejudgeNow).
+     가짜는 경계만: 색인 파일 읽기(fetch googleapis …/IDX?alt=media) · 프로젝트 파일 목록(_listProjectFiles) · 프로젝트에 쓰기(_msAutoRegisterToProject).
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=40000 --dump-dom file:///.../tests/rejudge-new-project.html -->
+<div id="inbox-drag-handle"><span>📦 AI 업무 보관함</span><button id="inbox-cleanup-storage-btn">🧹</button></div>
+<div id="inbox-summary"></div><div id="inbox-list"></div><div id="dist-step2"></div>
+<pre id="out">돌리는 중…</pre>
+<script>
+var SAVED = localStorage.getItem('gantt_task_inbox'), SAVED_MODE = localStorage.getItem('gantt_storage_backend'), SAVED_AUTO = localStorage.getItem('gantt_mail_routing_off');
+localStorage.setItem('gantt_storage_backend', 'drive');
+localStorage.removeItem('gantt_mail_routing_off');
+window._t = function (ko) { return ko; };
+window.showToast = function (m) { (window.__toasts = window.__toasts || []).push(m); };
+window.gapi = { client: { getToken: function () { return { access_token: 'fake' }; } } };
+var INDEX = { projects: [] }, INDEX_READS = 0;
+var _realFetch = window.fetch.bind(window);
+window.fetch = async function (u, init) {
+    var s = String(u);
+    if (/files\/IDX\?alt=media/.test(s)) { INDEX_READS++; return new Response(JSON.stringify(INDEX), { status: 200 }); }
+    if (/^https?:/.test(s)) return new Response('{}', { status: 404 });
+    return _realFetch(u, init);
+};
+['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
+ '../js/14b-ai-mail-analysis-2.js', '../js/22b-summary-mctable-core1.js', '../js/14c-task-inbox.js', '../js/15b-mail-server-tab-1.js',
+ '../js/74-mail-routing.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    try {
+        window.findProjectIndexFile = async function () { return 'IDX'; };
+        var entry = function (id, model, cust, kws) { return { drive_file_id: id, file_name: id + '.json', model: model, customer: cust, keywords: kws || [model], updated_at: '2026-12-03T00:00:00Z' }; };
+        var OLD = entry('fOld', 'STELLAR32', 'LNW>STELLAR32', ['STELLAR32']);
+        INDEX.projects = [OLD];
+        window._listProjectFiles = async function () { return INDEX.projects.map(function (p) { return { id: p.drive_file_id, name: p.file_name }; }); };
+        var placed = [];
+        window._msAutoRegisterToProject = async function (uid, task, fid) { placed.push(uid + '>' + fid); return { ok: true }; };
+        window._msFlushCurrentProjectFinalize = async function () {};
+        window.TaskInbox.syncNow = async function () { return 'ok'; };
+        window.isAutoRegisterEnabled = function () { return true; };
+        localStorage.setItem('gantt_task_inbox', JSON.stringify([{ uid: 'c1', status: '대기', addedAt: new Date().toISOString(),
+            task: { '업무명': 'ZEBRANET55 Proto 일정', '시작일': '2026-12-01', '완료일': '2026-12-02', '상세내용': '[출처]x' },
+            mailRaw: { subject: 'ZEBRANET55 Proto 일정', sender: 'a@example.com', date: '2026-12-01T09:00:00Z', key: 'k1', body2000: 'ZEBRANET55 sample' },
+            matchedProject: { status: 'ambiguous', candidates: [], confidence: '' } }]));
+
+        // ① 새 프로젝트를 만들기 전 — 재판정해도 보낼 곳이 없다(이때 후보 목록이 5분 캐시에 담긴다)
+        await window._tiRejudgeNow(); await sleep(100);
+        ok(placed.length === 0, '만들기 전엔 배치 없음: ' + placed.join(' '));
+        var reads0 = INDEX_READS;
+        ok(reads0 >= 1, '색인을 읽었다(캐시에 담김): ' + reads0);
+
+        // ② 새 프로젝트가 생겼다(다른 탭·PC 에서 만든 것과 같다 — 이 탭의 캐시는 그대로) → 재판정 버튼
+        INDEX.projects = [OLD, entry('fNew', 'ZEBRANET55', 'ZEBRA>ZEBRANET55', ['ZEBRANET55'])];
+        ok(Date.now() - window._projectIndexCache.at < 5 * 60000 && window._projectIndexCache.data.length === 1, '캐시는 아직 옛 목록(1개)');
+        await window._tiRejudgeNow(); await sleep(200);
+        ok(INDEX_READS > reads0, '재판정 버튼이 색인을 새로 읽었다: ' + reads0 + '→' + INDEX_READS);
+        ok(placed.join(' ') === 'c1>fNew', '새 프로젝트로 배치: ' + placed.join(' '));
+        var st = window.TaskInbox.load().filter(function (x) { return x.uid === 'c1'; })[0];
+        ok(st && st.status === '자동배치됨', '카드 상태: ' + (st && st.status));
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);
+    if (SAVED_MODE == null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', SAVED_MODE);
+    if (SAVED_AUTO != null) localStorage.setItem('gantt_mail_routing_off', SAVED_AUTO);
+    var pass = R.filter(function (x) { return x[0] === '✅'; }).length;
+    document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n') + (window.__toasts ? '\ntoasts: ' + window.__toasts.join(' | ') : '');
+})();
+</script>
+</body></html>

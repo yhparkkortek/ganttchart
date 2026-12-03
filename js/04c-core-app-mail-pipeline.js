@@ -481,6 +481,10 @@
                 if (created && created.id) window._projectIndexFileId = created.id; // 💡 방금 만든 파일 ID를 캐시에 반영
             }
             if (window._invalidatePiModalCache) window._invalidatePiModalCache(); // 팀 그룹핑 캐시 무효화
+            // 🆕 [2026-12-03 사용자 제보 "프로젝트를 새로 만든 뒤 재판정을 눌러도 배치 안 됨"] 메일 판정 후보 캐시(5분)도 버린다 —
+            //    안 버리면 방금 만든(또는 키워드를 고친) 프로젝트가 5분 동안 후보에 없어서 재판정이 그 프로젝트를 못 본다.
+            window._projectIndexCache = { data: null, at: 0 };
+            if (window.mailRouteTeamCandsReset) window.mailRouteTeamCandsReset();
             return true;
         } catch (err) { console.error('project_index.json 갱신 실패 (메일 자동처리 매칭에 영향 — 저장 자체는 정상 완료됨):', err); return false; }
     };

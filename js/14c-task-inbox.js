@@ -1235,6 +1235,9 @@ window._tiRejudgeNow = async function() {
     const _en = window._t && window._t('a', 'b') === 'b';
     window._tiRejudgeBusy = true;
     window.renderTaskInbox();
+    // 🆕 [2026-12-03] 사람이 누른 재판정은 후보 목록(project_index, 5분 캐시)을 새로 읽는다 — 다른 PC·탭에서 방금 만든 프로젝트도 보이게
+    window._projectIndexCache = { data: null, at: 0 };
+    if (window.mailRouteTeamCandsReset) window.mailRouteTeamCandsReset();
     let a = null, b = null, err = null;
     try {
         // 📄 [2026-11-24] 대기 결재 카드에 본문을 먼저 채운다(좁은 조건이면 그 자리에서 배치) — 그룹웨어가 로그인돼 있을 때만 받아진다

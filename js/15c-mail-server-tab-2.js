@@ -933,6 +933,8 @@ window._macRejudgeNow = async function() {
     const btn = document.getElementById('mac-rejudge-btn');
     if (!window.mailRouteRejudgePending) { alert(window._t('배분 판정 모듈(js/74)이 로드되지 않았습니다.', 'The placement module (js/74) is not loaded.')); return; }
     if (btn) { btn.disabled = true; btn.textContent = '⏳ 재판정 중…'; }
+    window._projectIndexCache = { data: null, at: 0 };   // 🆕 [2026-12-03] 새로 만든 프로젝트도 후보로(5분 캐시 버림)
+    if (window.mailRouteTeamCandsReset) window.mailRouteTeamCandsReset();
     try {
         await window.mailRouteRejudgePending({ force: true, max: 50 });
         // [2026-11-23] 📭 미분류(후보 0개라 보관함에 없던 메일)도 AI 없이 결정론으로 다시 본다
