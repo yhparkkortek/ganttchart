@@ -46,7 +46,7 @@
         // 🧾 M.C Table · 📘 Summary
         'mc-imp-overlay', 'mnb-modal',
         // 📊 Gantt
-        'gantt-organize-wizard-modal', 'wbs-group-suggest-modal',
+        'gantt-organize-wizard-modal',
         // 📊↔📄 페이지 엑셀 AI 매핑 · 📁 NAS 고르기(페이지 버튼에서 연다)
         'px-ai-overlay', 'ds-pick-modal'
     ];

@@ -935,9 +935,7 @@
                 <div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>
                 <div onclick="document.getElementById('schedule-tools-popup').style.display='none'; window.restoreAiTaskDateAll();" style="padding:7px 10px; cursor:pointer; border-radius:4px; font-size:12.5px;" onmouseover="this.style.background='#f1f3f5'" onmouseout="this.style.background='transparent'">${_stEn ? '📅 Restore AI-analyzed Dates (All)' : '📅 AI 분석 날짜로 복원 (전체)'}<div style="font-size:10px; color:#adb5bd; font-weight:normal;">${_stEn ? 'Restore original AI dates for every task that has a backup, in one go' : '백업이 있는 모든 업무의 날짜를 AI 분석 원본으로 한 번에 복원'}</div></div>
                 <div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>
-                <div onclick="document.getElementById('schedule-tools-popup').style.display='none'; window.openWbsGroupSuggestions();" style="padding:7px 10px; cursor:pointer; border-radius:4px; font-size:12.5px;" onmouseover="this.style.background='#f1f3f5'" onmouseout="this.style.background='transparent'">${_stEn ? '🗂 Find Group Suggestions' : '🗂 그룹 제안 찾기'}<div style="font-size:10px; color:#adb5bd; font-weight:normal;">${_stEn ? 'Scan for scattered same-topic tasks under each parent and suggest grouping them' : '같은 부모 밑에 흩어진 비슷한 주제의 업무를 찾아 그룹으로 묶을지 제안'}</div></div>
-                <div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>
-                <div onclick="document.getElementById('schedule-tools-popup').style.display='none'; window.openGanttOrganizeWizard();" style="padding:7px 10px; cursor:pointer; border-radius:4px; font-size:12.5px; font-weight:bold; color:#0f6b5c;" onmouseover="this.style.background='#f1f3f5'" onmouseout="this.style.background='transparent'">${_stEn ? '🧹 Auto-organize (full diagnosis)' : '🧹 자동 정리 (전체 진단)'}<div style="font-size:10px; color:#adb5bd; font-weight:normal;">${_stEn ? 'Diagnose duplicates, groups, order and level at once, then apply what you approve' : '중복·그룹·순서·레벨을 한 번에 진단하고, 확인한 것만 일괄 정리'}</div></div>
+                <div onclick="document.getElementById('schedule-tools-popup').style.display='none'; window.openGanttOrganizeWizard();" style="padding:7px 10px; cursor:pointer; border-radius:4px; font-size:12.5px; font-weight:bold; color:#0f6b5c;" onmouseover="this.style.background='#f1f3f5'" onmouseout="this.style.background='transparent'">${_stEn ? '🧹 Tidy duplicates · order · levels' : '🧹 중복·순서·레벨 정리'}<div style="font-size:10px; color:#adb5bd; font-weight:normal;">${_stEn ? 'Diagnose duplicates, order and levels, then apply what you approve' : '중복·순서·레벨을 진단하고, 확인한 것만 정리'}</div></div>
             `;
             document.body.appendChild(popup);
             document.addEventListener('click', function(e) {
@@ -1259,13 +1257,8 @@
         if (lv === 3) return row._origT3;
         return row._origT4;
     }
-    // 💡 [2026-10-27, 실사용 제보 대응] skipFinish=true면 recalculateSchedules()/paintRowSelection()/
-    //    토스트를 생략한다 — 자동 정리 마법사의 "일괄 적용"이 그룹 N개를 한 번에 묶을 때 매번
-    //    recalculateSchedules()(867행 전체 재계산)를 불러 N배로 느려지고 화면도 멎어 보였던 문제
-    //    대응(CLAUDE.md "대량 조작은 끝에 1회만" 원칙 위반을 뒤늦게 발견). 호출부가 전부 끝난 뒤 직접
-    //    한 번만 recalculateSchedules()를 부르게 책임을 넘긴다. 기존 단일 호출부(수동 묶기 버튼,
-    //    그룹 제안 모달의 개별 [묶기])는 인자를 안 주므로 그대로 매번 즉시 반영된다.
-    window.groupSelectedRows = function(presetName, skipFinish) {
+    // 선택한 행들을 새 상위 그룹으로 묶는다(업무명 칸 클릭 메뉴 [그룹으로 묶기] — 사람이 직접 고른 것만)
+    window.groupSelectedRows = function() {
         const rows = globalData;
         const lvOf = (r) => (r && typeof r._level === 'number') ? r._level : 4;
         const sel = window._selectedRows;
@@ -1298,8 +1291,7 @@
 
         const firstRow = rows[topIdx[0]];
         const defaultName = (_rowOwnTitle(firstRow) || '').replace(/\s*[＊*]?AI📧\s*$/, '').trim();
-        // presetName이 오면(자동 그룹 제안에서 이미 사람이 확인한 이름) prompt() 없이 바로 사용
-        const groupName = presetName != null ? presetName : prompt(_en
+        const groupName = prompt(_en
             ? `Name for the new group (will sit at WBS level ${G - 1}, above the ${topIdx.length} selected tasks):`
             : `새 그룹(상위 업무, WBS 레벨 ${G - 1})의 이름을 입력하세요 — 선택한 업무 ${topIdx.length}개가 그 아래로 들어갑니다:`,
             defaultName);
@@ -1323,7 +1315,7 @@
         });
         if (colIdx.status !== -1) groupRow[colIdx.status] = "진행";
 
-        // 🐛 [2026-10-26 버그수정, 그룹 제안 자동탐지 기능 개발 중 발견] 이 표의 트리는 "부모 = 바로
+        // 🐛 [2026-10-26 버그수정] 이 표의 트리는 "부모 = 바로
         //    앞의 더 낮은 레벨 행"으로만 정해진다(명시적 부모 포인터가 없음) — 그래서 새 그룹(레벨 G-1)
         //    바로 다음 행이 선택 안 한 레벨 G(이상) 행이면, 그 행도 새 그룹의 자식으로 조용히 딸려
         //    들어간다(사람이 묶으려던 적 없는 업무가 엉뚱하게 편입됨). blocks[0].start에 그대로
@@ -1339,21 +1331,15 @@
         window._selectedRows = newSel;
 
         logChange(insertAt, -1, '그룹 묶기', `"${gName}" 그룹으로 ${topIdx.length}개 업무 묶음`);
-        if (!skipFinish) {
-            window.recalculateSchedules();
-            window.paintRowSelection();
-            if (window.showToast) window.showToast(_en ? `✅ Grouped ${topIdx.length} task(s) under "${gName}".` : `✅ "${gName}" 그룹으로 ${topIdx.length}개 업무를 묶었습니다.`, 'info');
-        }
+        window.recalculateSchedules();
+        window.paintRowSelection();
+        if (window.showToast) window.showToast(_en ? `✅ Grouped ${topIdx.length} task(s) under "${gName}".` : `✅ "${gName}" 그룹으로 ${topIdx.length}개 업무를 묶었습니다.`, 'info');
         return true;
     };
 
-    // 📌 [2026-10-26 신규] "매번 사람이 직접 찾아서 묶어야 하면 결국 자동화가 아니다" — 그룹으로
-    //    묶을 만한 후보(같은 부모 밑에 흩어진 "DP 케이블"류, "밝기"류 반복 주제)를 결정론적으로
-    //    스스로 찾아서 제안한다. CLAUDE.md 방향("결정론 먼저, AI는 임계치 초과 시만" · "사람 승인
-    //    후 적용")대로 AI 호출 없이 — 같은 부모의 형제(leaf) 업무명을 토큰화해서, 그 형제 묶음 안에서
-    //    너무 흔한 토큰(그 스코프 자체에서 빈도로 판정 — "확인"/"검토" 같은 말을 사전에 박아두지
-    //    않는다)은 걸러내고, 남는 의미있는 토큰을 공유하는 업무끼리 묶는다. 적용은 사람이 직접
-    //    openWbsGroupSuggestions() 모달에서 하나씩 확인하고 눌러야만 일어난다 — 스스로 적용 안 함.
+    // 업무명·상세내용 낱말 도우미 — 중복·레벨 진단(아래)이 쓴다.
+    // [2026-12-03 사용자 결정] 비슷한 업무를 그룹으로 묶자는 **자동 제안은 삭제** — 함께 보는 일은 이슈 카드(js/88)가 하고,
+    // 간트 구조를 바꾸는 묶기는 업무명 칸 클릭 메뉴 [그룹으로 묶기](위 groupSelectedRows)로 사람이 직접 한다.
     function _wbsRowOwnTitle(row) {
         const lv = (row && typeof row._level === 'number') ? row._level : 4;
         return [row._origDev, row._origT1, row._origT2, row._origT3, row._origT4][lv] || '';
@@ -1364,9 +1350,9 @@
     function _wbsTokenize(t) {
         return _wbsNormTitle(t).split(/[\s/·,()[\]]+/).filter(function(s) { return s.length >= 2; });
     }
-    // 🏷 [2026-11-26 사용자 요청 "[결재] 같은 문서 종류 표시는 당연히 빼야 한다"] 업무명 앞뒤의 **[대괄호] 표시**는 주제가 아니라 꼬리표다 —
-    //    전자결재에서 온 `[결재]`, 모델·프로젝트를 적은 `[LNW>STELLAR 32 …`(제목이 잘려 닫는 괄호가 없는 것 포함). 묶음 **판정에도 이름에도** 세지 않는다
-    //    (`[결재]` 하나가 "겹치는 낱말" 로 세어져 서로 무관한 결재 문서들이 묶이던 것을 같이 막는다). 어휘를 코드에 박지 않는다 — 괄호 **모양**으로만 가른다.
+    // 🏷 [2026-11-26 사용자 요청] 업무명 앞뒤의 **[대괄호] 표시**는 주제가 아니라 꼬리표다 —
+    //    전자결재에서 온 `[결재]`, 모델·프로젝트를 적은 `[LNW>STELLAR 32 …`(제목이 잘려 닫는 괄호가 없는 것 포함). 낱말 비교에 세지 않는다
+    //    어휘를 코드에 박지 않는다 — 괄호 **모양**으로만 가른다.
     const _WBS_TITLE_TAG_RE = /\[[^\]]*(?:\]|$)|【[^】]*(?:】|$)/g;
     function _wbsTitleTokens(t) { return _wbsTokenize(String(t || '').replace(_WBS_TITLE_TAG_RE, ' ')); }
     // 💡 [실측 보정] 이 시트의 업무명은 "주제(명사) + 동작(확인/검토/요청/검증 등, 마지막 토큰)" 순서를
@@ -1378,10 +1364,7 @@
         const toks = _wbsTitleTokens(t);
         return toks.length > 1 ? toks.slice(0, -1) : toks;
     }
-    // 💡 [2026-10-26 추가, 사용자 지적] 이름만 비슷하다고 묶으면 안 된다 — 7월 "밝기" 업무와
-    //    12월 "밝기" 업무는 주제가 같아도 서로 다른 작업일 가능성이 높다. recalculateSchedules()가
-    //    매번 다시 계산해 두는 _calcStartTs(화면에 실제 쓰이는 계산된 시작일)를 우선 쓰고, 아직
-    //    계산 전이면 원본 시작일 셀을 직접 파싱해서 폴백한다.
+    // 시작일 — 화면에 쓰이는 계산값(_calcStartTs) 먼저, 계산 전이면 원본 칸
     function _wbsRowStartTs(row) {
         if (row && typeof row._calcStartTs === 'number') return row._calcStartTs;
         if (colIdx && colIdx.start !== -1 && row && row[colIdx.start]) {
@@ -1390,15 +1373,7 @@
         }
         return null;
     }
-    const _WBS_GROUP_MAX_GAP_DAYS = 30; // 같은 그룹으로 볼 수 있는 시작일 간 최대 간격(1차 기본값)
-    const _WBS_GROUP_MIN_SHARED = 2;    // 묶음 제안 = 업무명의 안 흔한 낱말이 이만큼 이상 겹칠 때만(2026-11-26 사용자 요청, 1단어는 안 묶는다)
-    // 💡 [2026-10-26 추가, 사용자 지적] 업무명만 보면 "승인원 요청"처럼 짧고 뭉뚱그린 제목은 서로
-    //    다른 안건인데도 제목만으로는 구분이 안 된다 — 상세내용의 [핵심내용] 줄(AI가 메일 본문에서
-    //    뽑은 요약, 26-topic-profile.js가 같은 태그를 같은 방식으로 이미 쓰고 있음)에 모델코드·부품명
-    //    같은 더 구체적인 단서가 있다. 성능 걱정은 기우에 가깝다 — AI를 안 부르고 문자열만 자르므로
-    //    846개 행을 처리해도 체감상 즉시 끝난다(이 프로젝트 실측). 제목 토큰을 우선으로 쓰고,
-    //    그걸로 "안 흔한 키"를 못 찾을 때만 상세내용 토큰으로 보충한다 — 원문이 길고 더 잡음이
-    //    많으므로 제목이 이미 충분히 구체적이면 끼어들지 않게.
+    // 상세내용 [핵심내용] 줄의 낱말 — 제목만으로 구분이 안 되는 업무의 보충 단서(AI 안 부름)
     function _wbsContentTokens(row) {
         if (!row || !colIdx || colIdx.content === -1) return [];
         const raw = String(row[colIdx.content] || '');
@@ -1406,181 +1381,6 @@
         if (!m) return [];
         return _wbsTokenize(m[1]).slice(0, 20);
     }
-    // 📌 [2026-10-27 신규] targetLevel — "비슷한 업무 묶기"는 이제 2단계: 1차(기본값, targetLevel=4)
-    //    는 하위업무(리프)만 묶어 레벨3 그룹을 만든다. 2차(targetLevel=3)는 그렇게 만들어진(또는
-    //    원래 있던) 레벨3 그룹끼리 비슷하면 레벨2로 더 묶는다 — "4번 묶고 필요한 경우(공통으로
-    //    묶일 확률은 낮으니) 3번을 묶자"는 실사용 지침. 신규 업무는 이제 전부 레벨4로만 들어오므로
-    //    (js/14b _msGuessWbsLevel), 레벨3은 항상 "이미 그룹 역할"이라 자식 유무를 안 가린다.
-    window._wbsDetectGroupCandidates = function(gd, targetLevel) {
-        gd = gd || globalData;
-        targetLevel = targetLevel || 4;
-        const lvOf = (r) => (r && typeof r._level === 'number') ? r._level : 4;
-
-        // 1) 부모별 형제 묶음 구성 — "부모 = 바로 위의 더 낮은 레벨 행" (sortRowsByStartDate와 같은 방식)
-        const stack = [];
-        const siblingGroups = new Map();
-        for (let i = 1; i < gd.length; i++) {
-            const row = gd[i]; if (!row) continue;
-            const lv = lvOf(row);
-            while (stack.length && stack[stack.length - 1].level >= lv) stack.pop();
-            const parentKey = stack.length ? stack[stack.length - 1].idx : 'ROOT';
-            if (!siblingGroups.has(parentKey)) siblingGroups.set(parentKey, []);
-            siblingGroups.get(parentKey).push(i);
-            stack.push({ idx: i, level: lv });
-        }
-
-        const candidates = [];
-        siblingGroups.forEach(function(idxs, parentKey) {
-            if (idxs.length < 2) return;
-            const parentTitle = parentKey !== 'ROOT' ? _wbsNormTitle(_wbsRowOwnTitle(gd[parentKey])) : '';
-            // 💡 [2026-10-26, 사용자 지적] 레벨 0~2(대분류~소분류2)는 이미 구분자가 정해진 구조라
-            //    자동으로 묶으면 안 된다. targetLevel===4(1차)는 리프(자식 없음)만 — 레벨4는 구조상
-            //    최하단이라 자식이 있을 수 없지만 방어적으로 유지. targetLevel===3(2차)는 자식 유무를
-            //    안 가린다 — 레벨3는 이제 항상 "그룹" 역할이라 자식이 있는 게 정상이다.
-            const leafIdxs = idxs.filter(function(i) {
-                const lv = lvOf(gd[i]);
-                if (lv !== targetLevel) return false;
-                if (targetLevel !== 4) return true;
-                const next = gd[i + 1];
-                return !(next && lvOf(next) > lv);
-            });
-            if (leafIdxs.length < 2) return;
-
-            // 제목 토큰을 먼저 두고 상세내용([핵심내용]) 토큰을 뒤에 보충 — find()가 첫 번째로
-            // 안 흔한 토큰을 집으므로, 제목이 이미 구체적이면 상세내용은 끼어들지 않는다.
-            const tokLists = leafIdxs.map(function(i) { return _wbsTopicTokens(_wbsRowOwnTitle(gd[i])).concat(_wbsContentTokens(gd[i])); });
-            const freq = new Map();
-            tokLists.forEach(function(toks) { Array.from(new Set(toks)).forEach(function(t) { freq.set(t, (freq.get(t) || 0) + 1); }); });
-            // 💡 [2026-10-26 재조정, 실측 발견] 처음엔 "이 형제 묶음의 25% 넘게 등장하면 흔한 말"로
-            //    비율 기준을 썼는데, 형제가 수백 개로 큰 부모(실측 LNW_STELLAR32_32.0에 234개·135개
-            //    묶음이 있었음)에서는 "일정"/"자재" 같은 전혀 구체적이지 않은 말도 25%는 넘기기
-            //    어려워 그대로 새어나갔고, 공유 토큰 하나로 쌍쌍이 이어 붙는 union-find 특성상(연쇄
-            //    클러스터링) 그 새어나간 말 하나가 다리가 되어 서로 무관한 업무 수백 개가 한 덩어리로
-            //    뭉쳐버렸다. 비율이 아니라 **절대 횟수**로 바꾼다 — 진짜 구체적인 하위 주제라면
-            //    형제가 몇 개든 보통 손에 꼽을 만큼만(≈6개 이하) 반복되지, 수십 개씩 반복되는 말은
-            //    부모 크기와 무관하게 그냥 흔한 말이다.
-            const isCommon = function(t) { return (freq.get(t) || 0) > 6; };
-
-            // 2) union-find(연쇄) 대신 "첫 번째로 안 흔한 주제 토큰"이 같은 업무끼리만 묶는다 —
-            //    공유 토큰 하나로 쌍쌍이 이어 붙이면 A-B, B-C가 서로 다른 말로 이어져도 A/B/C가
-            //    전부 한 덩어리가 되는 연쇄 문제가 생긴다(위와 같은 실측 사고). 대표 토큰 하나로
-            //    직접 묶으면 그 연쇄가 구조적으로 불가능하다 — 대신 어순이 다른 경우는 놓칠 수
-            //    있는데(재현율보다 정밀도 우선 — 틀린 묶음을 사람이 매번 걸러내야 하는 것보다 낫다).
-            const groups = new Map();
-            leafIdxs.forEach(function(idx, k) {
-                const key = tokLists[k].find(function(t) { return !isCommon(t); });
-                if (!key) return; // 전부 흔한 말뿐이면 묶을 근거가 없다 — 제외
-                if (!groups.has(key)) groups.set(key, []);
-                groups.get(key).push(idx);
-            });
-            // 💡 [2026-11-26 사용자 요청 "1 단어만 같으면 묶음 제안 → 최소 2단어 이상"] 대표 토큰이 같아도
-            //    **업무명의 안 흔한 낱말이 _WBS_GROUP_MIN_SHARED 개 이상** 겹쳐야 같은 묶음이다(일일보고·리뷰의
-            //    비슷한 업무 알림 js/81 과 같은 기준). 앞사슬이 생기지 않게 첫 행(앵커)과 직접 비교하고,
-            //    남은 행끼리 다시 앵커를 잡아 나눈다.
-            const titleToks = new Map();
-            leafIdxs.forEach(function(i) {
-                titleToks.set(i, new Set(_wbsTitleTokens(_wbsRowOwnTitle(gd[i])).filter(function(t) { return !isCommon(t) && !/^\d+$/.test(t); }).map(function(t) { return t.toLowerCase(); })));
-            });
-            const split = [];
-            groups.forEach(function(members, bestTok) {
-                let rest = members.slice();
-                while (rest.length >= 2) {
-                    const a = titleToks.get(rest[0]), keep = [rest[0]], left = [];
-                    rest.slice(1).forEach(function(i) {
-                        let sh = 0; titleToks.get(i).forEach(function(t) { if (a.has(t)) sh++; });
-                        (sh >= _WBS_GROUP_MIN_SHARED ? keep : left).push(i);
-                    });
-                    if (keep.length >= 2) split.push([keep, bestTok]);
-                    rest = left;
-                }
-            });
-            split.forEach(function(pair) {
-                const members = pair[0], bestTok = pair[1];
-                if (members.length < 2) return;
-                // 3) 주제가 같아도 시기가 동떨어져 있으면 별개로 본다 — 시작일 기준으로 정렬한 뒤,
-                //    연속한 두 업무의 간격이 _WBS_GROUP_MAX_GAP_DAYS를 넘으면 거기서 끊는다(날짜를
-                //    모르는 업무는 끝으로 보내고 혼자 둠 — 비교할 기준이 없어 묶을 근거가 없다).
-                const withTs = members.map(function(i) { return { i: i, ts: _wbsRowStartTs(gd[i]) }; });
-                withTs.sort(function(a, b) {
-                    if (a.ts == null && b.ts == null) return 0;
-                    if (a.ts == null) return 1;
-                    if (b.ts == null) return -1;
-                    return a.ts - b.ts;
-                });
-                const maxGapMs = _WBS_GROUP_MAX_GAP_DAYS * 24 * 60 * 60 * 1000;
-                // 💡 [2026-11-26 사용자 요청 "추천 단어를 하나만 쓰고 있다 — 2단어 이상으로 추천 묶음 단어 표시"] 묶음 이름 = **멤버가 함께 가진 낱말 전부**(안 흔한 것만).
-                //    전원이 가진 낱말이 모자라면(멤버가 셋 이상일 때) 둘 이상의 멤버가 가진 낱말 중 많이 겹치는 것부터 채운다. 표기·어순은 제목 그대로(첫 멤버 순서).
-                const sharedName = function(ids) {
-                    const cnt = new Map();
-                    ids.forEach(function(i) { titleToks.get(i).forEach(function(t) { cnt.set(t, (cnt.get(t) || 0) + 1); }); });
-                    let pick = Array.from(cnt.keys()).filter(function(t) { return cnt.get(t) === ids.length; });
-                    if (pick.length < _WBS_GROUP_MIN_SHARED) {
-                        pick = Array.from(cnt.keys()).filter(function(t) { return cnt.get(t) >= 2; })
-                            .sort(function(x, y) { return cnt.get(y) - cnt.get(x); }).slice(0, Math.max(_WBS_GROUP_MIN_SHARED, pick.length));
-                    }
-                    if (pick.length < _WBS_GROUP_MIN_SHARED) return '';
-                    if (pick.length > 4) pick = pick.sort(function(x, y) { return cnt.get(y) - cnt.get(x); }).slice(0, 4);   // 이름이 너무 길어지지 않게
-                    const want = new Set(pick), out = [], seen = new Set();
-                    ids.forEach(function(i) {
-                        _wbsTitleTokens(_wbsRowOwnTitle(gd[i])).forEach(function(w) {
-                            const lw = String(w).toLowerCase();
-                            if (want.has(lw) && !seen.has(lw)) { seen.add(lw); out.push(w); }
-                        });
-                    });
-                    return out.join(' ');
-                };
-                let run = [];
-                const flushRun = function() {
-                    if (run.length < 2) { run = []; return; }
-                    // 🐛 [2026-10-26 버그수정] 처음엔 "이 부모의 자식 전부가 이번 클러스터 하나"라는
-                    //    조건으로 건너뛰었는데, 그건 **우연히** 부모 자식이 2개뿐이고 그 2개가 한
-                    //    클러스터가 되는 모든 경우(레벨을 건너뛴 구조 등, 정상적인 첫 제안 상황도
-                    //    포함)까지 전부 숨겨버렸다 — 진짜로 막아야 할 건 "방금 이 묶음을 위해 만든
-                    //    그룹을 또 묶자고 제안하는 것"뿐이므로, **부모 행 자신의 이름에 이미 이
-                    //    주제어가 들어있는지**로 더 정확히 판정한다(그룹을 만들 때 그 주제어로
-                    //    이름을 지었을 테니).
-                    if (bestTok && parentTitle && parentTitle.indexOf(bestTok) !== -1) { run = []; return; }
-                    const ids = run.map(function(x) { return x.i; }).sort(function(a, b) { return a - b; });
-                    const tsVals = run.map(function(x) { return x.ts; }).filter(function(t) { return t != null; });
-                    candidates.push({
-                        memberIdx: ids,
-                        // 💡 [2026-10-26, "한번에 묶기" 기능용] 인덱스는 다른 후보를 먼저 적용하는 순간
-                        //    전부 밀려서 못 쓰게 된다 — 행 "객체 참조"는 splice로 위치가 바뀌어도
-                        //    그대로이므로, 적용 시점에 globalData.indexOf(ref)로 현재 위치를 다시
-                        //    찾아내면 다른 후보를 몇 개를 먼저 적용했든 항상 정확하다.
-                        memberRows: ids.map(function(i) { return gd[i]; }),
-                        suggestedName: sharedName(ids) || bestTok || _wbsNormTitle(_wbsRowOwnTitle(gd[ids[0]])),
-                        titles: ids.map(function(i) { return _wbsNormTitle(_wbsRowOwnTitle(gd[i])); }),
-                        dateRangeLabel: tsVals.length ? (new Date(Math.min.apply(null, tsVals)).toISOString().slice(0, 10) + ' ~ ' + new Date(Math.max.apply(null, tsVals)).toISOString().slice(0, 10)) : ''
-                    });
-                    run = [];
-                };
-                withTs.forEach(function(x) {
-                    if (!run.length) { run.push(x); return; }
-                    const prev = run[run.length - 1];
-                    if (prev.ts != null && x.ts != null && (x.ts - prev.ts) <= maxGapMs) run.push(x);
-                    else { flushRun(); run.push(x); }
-                });
-                flushRun();
-            });
-        });
-        return candidates;
-    };
-
-    // 🤖 [2026-10-27 신규] AI 문답 도구(js/40 QA_TOOLS) 등록용 래퍼 — 읽기 전용으로 후보만
-    //    돌려준다. 실제로 묶는 것은 항상 openWbsGroupSuggestions() 모달에서 사람이 확인하고
-    //    눌러야만 일어난다 — AI가 스스로 적용하지 않는다(CLAUDE.md "사람 승인 후 적용").
-    window._wbsQaSuggestTool = function() {
-        const candidates = window._wbsDetectGroupCandidates();
-        return {
-            candidateCount: candidates.length,
-            suggestions: candidates.slice(0, 15).map(function(c) {
-                return { name: c.suggestedName, date: c.dateRangeLabel,
-                         memberCount: c.memberIdx.length, summary: c.titles.join(' / ') };
-            })
-        };
-    };
-
     // 📐 [2026-10-27 신규] 레벨 정규화 — "신규 업무는 항상 레벨4로만 들어온다"(js/14b
     //    _msGuessWbsLevel) 규칙을 이 기능 적용 이전부터 있던 데이터에도 소급 적용한다. 자식이 없는
     //    레벨3(=예전 추정 로직이 잘못 세부업무로 분류해 혼자 리프로 남은 것)을 레벨4로 강등 —
@@ -1618,12 +1418,12 @@
         return changed;
     };
 
-    // 🔁 [2026-10-27 신규] 중복 의심 업무 탐지 — _wbsDetectGroupCandidates와 같은 형제 순회를 쓰되,
-    //    "묶자"가 아니라 "이거 두 번 등록된 거 아니냐"는 훨씬 보수적인 판정. 삭제까지 이어지는 민감한
+    // 🔁 [2026-10-27 신규] 중복 의심 업무 탐지 — 같은 부모의 형제끼리 보고
+    //    "이거 두 번 등록된 거 아니냐"를 보수적으로 판정한다. 삭제까지 이어지는 민감한
     //    조작이라 유사도/퍼지 매칭은 일부러 안 쓴다 — 같은 부모 + 같은 레벨 + 정규화 제목 완전 일치 +
     //    시작일 완전 일치(둘 다 없음도 일치로 침)일 때만 "중복 의심"으로 본다. 매주 반복되는 정기
-    //    업무처럼 제목만 같고 날짜가 다른 것은 걸러낸다(오탐 시 업무가 지워지는 게 그룹 오탐보다
-    //    훨씬 위험하므로 재현율보다 정밀도 우선 — 그룹 제안과 같은 원칙).
+    //    업무처럼 제목만 같고 날짜가 다른 것은 걸러낸다(오탐 시 업무가 지워지는 게 놓치는 것보다
+    //    훨씬 위험하므로 재현율보다 정밀도 우선).
     window._wbsDetectDuplicateCandidates = function(gd) {
         gd = gd || globalData;
         const lvOf = (r) => (r && typeof r._level === 'number') ? r._level : 4;
@@ -1682,8 +1482,8 @@
     //    ⚠️ [실사용 제보] 처음엔 프로젝트 전체를 한 스코프로 토큰 비교해서 867행 규모에서 44건이
     //    나왔는데, 서로 다른 소분류 밑 전혀 무관한 업무끼리 단어 하나 겹친 우연까지 다 잡혔다 —
     //    CLAUDE.md "레벨 0~2는 이미 구분자가 결정된 구조" 원칙대로, 비교 범위를 "같은 레벨≤2
-    //    조상(소분류2 또는 그 위)" 안으로 좁힌다(그룹 제안이 "같은 부모"로 좁히는 것과 같은 정신,
-    //    한 단계 위). "흔한 말" 판정 빈도도 그 버킷 안에서만 세서(그룹 제안과 동일 원칙) 큰
+    //    조상(소분류2 또는 그 위)" 안으로 좁힌다(
+    //    "같은 부모"보다 한 단계 위). "흔한 말" 판정 빈도도 그 버킷 안에서만 세서 큰
     //    프로젝트 전체로 희석되지 않게 한다. 각 항목에 바로 위 부모명도 같이 적어, 사람이 "이 행
     //    보기"를 누르지 않아도 어디 있는 업무인지 바로 알 수 있게 한다.
     window._wbsDetectLevelInconsistencies = function(gd) {
@@ -1825,11 +1625,9 @@
         }, 60);
     };
 
-    // 🧹 [2026-10-27 신규] 자동 정리 엔진 — "일정이 뒤죽박죽" 요청으로 추가. 중복·그룹·순서·레벨을
+    // 🧹 [2026-10-27 신규] 자동 정리 엔진 — "일정이 뒤죽박죽" 요청으로 추가. 중복·순서·레벨을
     //    한 화면에서 진단하고, 사람이 확인(체크)한 것만 [일괄 적용] 한 번으로 처리한다(CLAUDE.md
-    //    "사람 승인 후 적용"). _renderWbsGroupSuggestModal과 같은 틀(진단→카드→적용 뒤 재탐지)을
-    //    그대로 따른다. 기존 "🗂 그룹 제안 찾기" 단독 메뉴는 그대로 둔다 — 그룹만 빠르게 보고 싶을
-    //    때를 위해.
+    //    "사람 승인 후 적용"). 적용 뒤에는 통째로 다시 진단한다. (그룹 제안 두 칸은 2026-12-03 삭제)
     window.openGanttOrganizeWizard = function() {
         if (!globalData || globalData.length <= 1) { alert(window._t('먼저 프로젝트를 불러와주세요.', 'Please load a project first.')); return; }
         window._renderGanttOrganizeWizard();
@@ -1838,13 +1636,9 @@
         const _en = window._currentLang === 'en';
         const level3Leaves = window._wbsDetectLevel3Leaves();
         const dups = window._wbsDetectDuplicateCandidates();
-        // 📌 [2026-10-27] 2단계 그룹 묶기 — 1차(레벨4 하위업무, 주력) 먼저, 2차(레벨3 세부업무,
-        // "공통으로 묶일 확률이 낮으니" 필요한 경우만)는 별도 섹션으로 분리해서 보여준다.
-        const groups4 = window._wbsDetectGroupCandidates(null, 4);
-        const groups3 = window._wbsDetectGroupCandidates(null, 3);
         const levelIssues = window._wbsDetectLevelInconsistencies();
         const outOfOrder = window._wbsCountOutOfOrderSiblings();
-        const totalN = (level3Leaves.length > 0 ? 1 : 0) + dups.length + groups4.length + groups3.length + levelIssues.length + (outOfOrder > 0 ? 1 : 0);
+        const totalN = (level3Leaves.length > 0 ? 1 : 0) + dups.length + levelIssues.length + (outOfOrder > 0 ? 1 : 0);
 
         let modal = document.getElementById('gantt-organize-wizard-modal');
         if (!modal) {
@@ -1873,20 +1667,6 @@
             </div>`;
         }).join('') : `<div style="padding:10px; color:#999; font-size:11.5px;">${_en ? 'No suspected duplicates found.' : '중복 의심 업무를 찾지 못했습니다.'}</div>`;
 
-        const buildGroupHtml = function(list, cardClass) {
-            return list.length ? list.map(function(c, ci) {
-                return `<div class="${cardClass}" data-gi="${ci}" style="border:1px solid #e0e0e0; border-radius:8px; padding:10px 12px; margin-bottom:8px;">
-                    <input type="text" class="wow-group-name-input" value="${escapeHtml(c.suggestedName)}" style="width:100%; box-sizing:border-box; padding:5px 8px; border:1px solid #c0a0d8; border-radius:5px; font-size:12.5px; font-weight:bold; color:#5a3680; margin-bottom:4px;">
-                    ${c.dateRangeLabel ? `<div style="font-size:10.5px; color:#888; margin-bottom:5px;">📅 ${escapeHtml(c.dateRangeLabel)}</div>` : ''}
-                    <div style="font-size:11.5px; color:#555; line-height:1.7;">${c.titles.map(function(t, ti) {
-                        return `<label style="display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="wow-group-member-chk" data-ord="${ti}" checked>${escapeHtml(t)}</label>`;
-                    }).join('')}</div>
-                </div>`;
-            }).join('') : `<div style="padding:10px; color:#999; font-size:11.5px;">${_en ? 'No group candidates found.' : '그룹 제안 후보를 찾지 못했습니다.'}</div>`;
-        };
-        const groupHtml4 = buildGroupHtml(groups4, 'wow-group4-cand');
-        const groupHtml3 = buildGroupHtml(groups3, 'wow-group3-cand');
-
         // 🆕 (2026-10-27) 섹션별 "이 항목만 적용" 버튼 — 전체 일괄 적용 외에 각 기능을 단독 실행
         const sectionHeader = function(color, icon, label, btnId, enabled, marginTop) {
             return `<div style="display:flex; justify-content:space-between; align-items:center; margin:${marginTop || '0'} 0 4px;">
@@ -1906,7 +1686,7 @@
         modal.innerHTML = `
         <div id="gantt-organize-wizard-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; background:#fff; border-radius:10px; width:var(--modal-w-md); max-width:92vw; max-height:84vh; display:flex; flex-direction:column; box-shadow:0 8px 32px rgba(0,0,0,0.22); top:6vh; left:50%; transform:translateX(-50%); resize:both; overflow:hidden; min-width:380px; min-height:260px;">
             <div id="gantt-organize-wizard-drag" style="padding:13px 18px; border-bottom:1px solid #ffe08a; font-weight:bold; font-size:14px; background:#fff8e6; border-radius:10px 10px 0 0; display:flex; justify-content:space-between; align-items:center; cursor:grab; color:#7a5210;">
-                <span>🧹 ${_en ? `Auto-organize diagnosis (${totalN} found)` : `자동 정리 진단 (${totalN}건)`}</span>
+                <span>🧹 ${_en ? `Duplicates · order · levels (${totalN} found)` : `중복·순서·레벨 진단 (${totalN}건)`}</span>
                 <button onclick="document.getElementById('gantt-organize-wizard-modal').style.display='none'" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); font-size:16px; cursor:pointer; width:28px; height:28px; padding:0; line-height:1; flex-shrink:0; display:flex; align-items:center; justify-content:center;">✕</button>
             </div>
             <div style="padding:10px 16px; flex:1; overflow-y:auto;">
@@ -1919,10 +1699,6 @@
                 </label>
                 ${sectionHeader('#b1432f', '🔁', (_en ? `Suspected duplicates (${dups.length})` : `중복 의심 (${dups.length}건)`), 'wow-apply-dup-btn', dups.length > 0)}
                 ${dupHtml}
-                ${sectionHeader('#5a3680', '🗂', (_en ? `Group suggestions — level 4 (${groups4.length})` : `그룹 제안 — 레벨4 하위업무 (${groups4.length}건)`), 'wow-apply-group4-btn', groups4.length > 0, '10px')}
-                ${groupHtml4}
-                ${sectionHeader('#5a3680', '🗂²', (_en ? `Group suggestions — level 3, when needed (${groups3.length})` : `그룹 제안 — 레벨3 세부업무, 드물게 필요 (${groups3.length}건)`), 'wow-apply-group3-btn', groups3.length > 0, '10px')}
-                ${groupHtml3}
                 <div style="font-weight:bold; font-size:12.5px; color:#8a6d1a; margin:10px 0 4px;">📐 ${_en ? `Level inconsistencies — reference only (${levelIssues.length})` : `레벨 불일치 참고 (${levelIssues.length}건)`}</div>
                 ${levelHtml}
                 ${sectionHeader('#0f6b5c', '📅', (_en ? 'Sibling order' : '순서 정리'), 'wow-apply-sort-btn', outOfOrder > 0, '10px')}
@@ -1955,19 +1731,13 @@
         const applyBtn = document.getElementById('wow-apply-all-btn');
         const demoteBtn = document.getElementById('wow-apply-demote-btn');
         const dupBtn = document.getElementById('wow-apply-dup-btn');
-        const group4Btn = document.getElementById('wow-apply-group4-btn');
-        const group3Btn = document.getElementById('wow-apply-group3-btn');
         const sortBtn = document.getElementById('wow-apply-sort-btn');
-        const allApplyBtns = [applyBtn, demoteBtn, dupBtn, group4Btn, group3Btn, sortBtn].filter(Boolean);
+        const allApplyBtns = [applyBtn, demoteBtn, dupBtn, sortBtn].filter(Boolean);
 
         // 🆕 (2026-10-27) scope별로 한 기능만 돌릴 수 있게 분리 — scope='all'이면 기존(체크박스 기준)
         //    전체 일괄 적용과 동일하게 동작, 그 외 scope는 체크 여부와 무관하게 그 섹션만 실행한다.
-        //    🐛 [2026-10-27, 실사용 제보] "눌렀는데 멎었는지 진행 중인지 알 수가 없다" — 원인은
-        //    둘이었다: ① 그룹을 N개 묶으면 groupSelectedRows()가 매번 recalculateSchedules()
-        //    (실측 867행 전체 재계산)를 불러 N배로 느려졌음(CLAUDE.md "대량 조작은 끝에 1회만"
-        //    위반 — skipFinish=true로 고침, 재계산은 맨 끝에 딱 한 번). ② 그 한 번의 동기 작업도
-        //    아무 표시 없이 돌아 "멎은 것처럼" 보였음 — 진행률 바 + 단계별 라벨을 추가하고,
-        //    매 단계 사이 setTimeout(0)으로 한 틱 양보해 브라우저가 실제로 그 상태를 그리게 함.
+        //    🐛 [2026-10-27, 실사용 제보] "눌렀는데 멎었는지 진행 중인지 알 수가 없다" — 진행률 바 + 단계 라벨을 두고
+        //    매 단계 사이 setTimeout(0)으로 한 틱 양보한다. 재계산은 맨 끝에서 딱 한 번.
         const doApply = async function(scope) {
             const progWrap = document.getElementById('wow-apply-progress');
             const progLabel = document.getElementById('wow-apply-progress-label');
@@ -1983,17 +1753,13 @@
             setProgress(_en ? 'Starting...' : '시작하는 중...', 3);
             await yieldFrame();
 
-            let demoted = 0, dupDeleted = 0, groupsApplied = 0, groupTasks = 0, sorted = false;
+            let demoted = 0, dupDeleted = 0, sorted = false;
             const runDemote = scope === 'all' || scope === 'demote';
             const runDup = scope === 'all' || scope === 'dup';
-            const runGroup4 = scope === 'all' || scope === 'group4';
-            const runGroup3 = scope === 'all' || scope === 'group3';
             const runSort = scope === 'all' || scope === 'sort';
 
-            // 0) 레벨 정규화 — 레벨3 리프를 레벨4로 강등. 제일 먼저 해야 이후 중복/그룹 판정이
-            //    "신규는 항상 레벨4"라는 새 규칙과 어긋나지 않는다. 이번 판에 새로 레벨4가 된
-            //    업무는 이번 그룹 묶기 후보 목록(groups4)엔 아직 안 잡혀 있다 — 다음 진단(재렌더)
-            //    에서 잡힌다.
+            // 0) 레벨 정규화 — 레벨3 리프를 레벨4로 강등. 제일 먼저 해야 이후 중복 판정이
+            //    "신규는 항상 레벨4"라는 새 규칙과 어긋나지 않는다.
             if (runDemote) {
                 const demoteChk = document.getElementById('wow-demote-toggle');
                 if (scope === 'demote' || (demoteChk && demoteChk.checked && !demoteChk.disabled)) {
@@ -2004,7 +1770,7 @@
             }
 
             // 1) 중복 삭제 — 체크된 카드만, 각 카드는 첫 번째 행만 남기고 나머지 삭제. recalculate는
-            //    아직 안 부른다(그룹까지 다 끝난 뒤 맨 마지막에 한 번만).
+            //    아직 안 부른다(맨 마지막에 한 번만).
             if (runDup) {
                 const checkedDupCards = Array.from(modal.querySelectorAll('.wow-dup-cand')).filter(function(c) {
                     const chk = c.querySelector('.wow-dup-chk'); return chk && chk.checked;
@@ -2024,41 +1790,10 @@
                 }
             }
 
-            // 2) 그룹 묶기 — 체크된 멤버가 2개 이상인 카드만. skipFinish=true라 매 호출이 즉시 끝나고,
-            //    재계산은 맨 끝에서 딱 한 번만 돈다. 레벨4(1차) 카드를 먼저 전부 처리한 뒤 레벨3
-            //    (2차) 카드를 처리한다 — "4번 묶고 필요한 경우 3번" 순서를 그대로 따른다.
-            if (runGroup4 || runGroup3) {
-                const collectGroupCards = function(selector, srcList) {
-                    return Array.from(modal.querySelectorAll(selector)).map(function(card) {
-                        const gi = parseInt(card.dataset.gi, 10);
-                        const cand = srcList[gi];
-                        const nameInput = card.querySelector('.wow-group-name-input');
-                        const name = nameInput ? nameInput.value.trim() : '';
-                        const checkedOrds = Array.from(card.querySelectorAll('.wow-group-member-chk:checked')).map(function(cb) { return parseInt(cb.dataset.ord, 10); });
-                        return { cand: cand, name: name, checkedOrds: checkedOrds };
-                    }).filter(function(x) { return x.cand && x.name && x.checkedOrds.length >= 2; });
-                };
-                const toApplyGroups = (runGroup4 ? collectGroupCards('.wow-group4-cand', groups4) : [])
-                    .concat(runGroup3 ? collectGroupCards('.wow-group3-cand', groups3) : []);
-
-                for (let gi = 0; gi < toApplyGroups.length; gi++) {
-                    const g = toApplyGroups[gi];
-                    setProgress((_en ? 'Grouping... ' : '그룹 묶는 중... ') + (gi + 1) + '/' + toApplyGroups.length,
-                                30 + Math.round((gi / Math.max(1, toApplyGroups.length)) * 50));
-                    await yieldFrame();
-                    const refs = g.checkedOrds.map(function(o) { return g.cand.memberRows[o]; }).filter(Boolean);
-                    const curIdx = refs.map(function(r) { return globalData.indexOf(r); }).filter(function(i) { return i !== -1; });
-                    if (curIdx.length < 2) continue;
-                    window._selectedRows = new Set(curIdx);
-                    if (window.groupSelectedRows(g.name, true)) { groupsApplied++; groupTasks += curIdx.length; }
-                }
-            }
-
             // scope가 특정 섹션인데 실제로 한 일이 없으면(체크 해제 등) 재계산/재렌더 없이 바로 안내
             if (scope !== 'all') {
                 const nothingDone = (scope === 'demote' && demoted === 0)
-                    || (scope === 'dup' && dupDeleted === 0)
-                    || ((scope === 'group4' || scope === 'group3') && groupsApplied === 0);
+                    || (scope === 'dup' && dupDeleted === 0);
                 if (nothingDone && scope !== 'sort') {
                     if (progWrap) progWrap.style.display = 'none';
                     window._renderGanttOrganizeWizard(); // 재렌더가 버튼 disabled 상태까지 전부 새로 그린다
@@ -2083,120 +1818,14 @@
 
             window._renderGanttOrganizeWizard(); // 적용 후 통째로 다시 진단+렌더(남은 것만 보여줌)
             if (window.showToast) window.showToast(_en
-                ? `✅ Normalized ${demoted} level(s), cleaned ${dupDeleted} duplicate(s), ${groupsApplied} group(s) (${groupTasks} task(s))${sorted ? ', reordered by date' : ''}.`
-                : `✅ 레벨 정규화 ${demoted}건, 중복 ${dupDeleted}건 정리, ${groupsApplied}개 그룹(${groupTasks}개 업무) 묶음${sorted ? ', 날짜순 재정렬' : ''} 완료.`, 'info');
+                ? `✅ Normalized ${demoted} level(s), cleaned ${dupDeleted} duplicate(s)${sorted ? ', reordered by date' : ''}.`
+                : `✅ 레벨 정규화 ${demoted}건, 중복 ${dupDeleted}건 정리${sorted ? ', 날짜순 재정렬' : ''} 완료.`, 'info');
         };
 
         if (applyBtn) applyBtn.addEventListener('click', function() { doApply('all'); });
         if (demoteBtn) demoteBtn.addEventListener('click', function() { doApply('demote'); });
         if (dupBtn) dupBtn.addEventListener('click', function() { doApply('dup'); });
-        if (group4Btn) group4Btn.addEventListener('click', function() { doApply('group4'); });
-        if (group3Btn) group3Btn.addEventListener('click', function() { doApply('group3'); });
         if (sortBtn) sortBtn.addEventListener('click', function() { doApply('sort'); });
-    };
-
-    // 🗂 그룹 제안 검토 모달 — 후보를 하나 적용할 때마다 배열 인덱스가 전부 바뀌므로, 매번
-    //    처음부터 다시 탐지해서 다시 그린다(스테일 인덱스로 엉뚱한 행을 묶는 사고 방지).
-    window.openWbsGroupSuggestions = function() {
-        if (!globalData || globalData.length <= 1) { alert(window._t('먼저 프로젝트를 불러와주세요.', 'Please load a project first.')); return; }
-        window._renderWbsGroupSuggestModal();
-    };
-    window._renderWbsGroupSuggestModal = function() {
-        const _en = window._currentLang === 'en';
-        const candidates = window._wbsDetectGroupCandidates();
-        let modal = document.getElementById('wbs-group-suggest-modal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'wbs-group-suggest-modal';
-            modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:9100; pointer-events:none; background:none;';
-            modal.onclick = function() { modal.style.display = 'none'; };
-            document.body.appendChild(modal);
-        }
-        const _n = candidates.length;
-        modal.innerHTML = `
-        <div id="wbs-group-suggest-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; background:#fff; border-radius:10px; width:var(--modal-w-md); max-width:92vw; max-height:82vh; display:flex; flex-direction:column; box-shadow:0 8px 32px rgba(0,0,0,0.22); top:8vh; left:50%; transform:translateX(-50%); resize:both; overflow:hidden; min-width:360px; min-height:200px;">
-            <div id="wbs-group-suggest-drag" style="padding:13px 18px; border-bottom:1px solid #ffe08a; font-weight:bold; font-size:14px; background:#fff8e6; border-radius:10px 10px 0 0; display:flex; justify-content:space-between; align-items:center; cursor:grab; color:#7a5210;">
-                <span>🗂 ${_en ? `Group suggestions (${_n} found)` : `그룹 제안 (${_n}개 발견)`}</span>
-                <button onclick="document.getElementById('wbs-group-suggest-modal').style.display='none'" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); font-size:16px; cursor:pointer; width:28px; height:28px; padding:0; line-height:1; flex-shrink:0; display:flex; align-items:center; justify-content:center;">✕</button>
-            </div>
-            ${_n > 0 ? `<div style="padding:8px 16px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
-                <span style="font-size:11px; color:#888;">${_en ? 'Each card is pre-checked — uncheck what you don\'t want, then group all at once.' : '카드마다 기본 전부 체크돼 있습니다 — 묶지 않을 것만 체크 해제한 뒤 한번에 묶으세요.'}</span>
-                <button id="wbs-group-apply-all-btn" style="padding:6px 14px; background:#5a3680; color:#fff; border:none; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; white-space:nowrap;">🗂 ${_en ? 'Group all' : '한번에 묶기'}</button>
-            </div>` : ''}
-            <div style="padding:10px 16px; flex:1; overflow-y:auto;">
-                ${_n === 0
-                    ? `<div style="padding:30px; text-align:center; color:#999; font-size:13px;">${_en ? 'No group candidates found — tasks under each parent look distinct enough already.' : '묶을 만한 후보를 찾지 못했습니다 — 같은 부모 밑 업무들이 이미 충분히 구분돼 보입니다.'}</div>`
-                    : candidates.map(function(c, ci) {
-                        return `<div class="wbs-group-cand" data-ci="${ci}" style="border:1px solid #e0e0e0; border-radius:8px; padding:10px 12px; margin-bottom:10px;">
-                            <div style="display:flex; gap:8px; align-items:center; margin-bottom:4px;">
-                                <input type="text" class="wbs-group-name-input" value="${escapeHtml(c.suggestedName)}" style="flex:1; padding:5px 8px; border:1px solid #c0a0d8; border-radius:5px; font-size:12.5px; font-weight:bold; color:#5a3680;">
-                                <button class="wbs-group-apply-btn" style="padding:6px 12px; background:#ede4f5; color:#5a3680; border:1px solid #c0a0d8; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; white-space:nowrap;">🗂 ${_en ? 'Group' : '묶기'}</button>
-                                <button class="wbs-group-ignore-btn" style="padding:6px 10px; background:#f8f9fa; color:#777; border:1px solid #ccc; border-radius:6px; font-size:12px; cursor:pointer; white-space:nowrap;">${_en ? 'Ignore' : '무시'}</button>
-                            </div>
-                            ${c.dateRangeLabel ? `<div style="font-size:10.5px; color:#888; margin-bottom:5px;">📅 ${escapeHtml(c.dateRangeLabel)}</div>` : ''}
-                            <div style="font-size:11.5px; color:#555; line-height:1.7;">${c.titles.map(function(t, ti) {
-                                return `<label style="display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="wbs-group-member-chk" data-idx="${c.memberIdx[ti]}" data-ord="${ti}" checked>${escapeHtml(t)}</label>`;
-                            }).join('')}</div>
-                            <div class="wbs-group-warn" style="display:none; font-size:10.5px; color:#b1432f; margin-top:4px;">${_en ? '⚠️ Uncheck items that don\'t belong — at least 2 must stay checked.' : '⚠️ 안 맞는 항목은 체크 해제하세요 — 최소 2개는 남아있어야 합니다.'}</div>
-                        </div>`;
-                    }).join('')}
-            </div>
-        </div>`;
-        if (window._makeDraggable) window._makeDraggable('wbs-group-suggest-box', 'wbs-group-suggest-drag');
-        if (window._bindClickToFront) window._bindClickToFront('wbs-group-suggest-modal');
-        modal.style.display = 'block';
-        if (window.bringModalToFront) window.bringModalToFront('wbs-group-suggest-modal');
-
-        modal.querySelectorAll('.wbs-group-apply-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                const card = btn.closest('.wbs-group-cand');
-                const name = card.querySelector('.wbs-group-name-input').value.trim();
-                if (!name) return;
-                // 💡 체크 해제한 항목(오탐 멤버)은 빼고 묶는다 — 최소 2개는 남아있어야 함
-                const checkedIdx = Array.from(card.querySelectorAll('.wbs-group-member-chk:checked')).map(function(cb) { return parseInt(cb.dataset.idx, 10); });
-                if (checkedIdx.length < 2) {
-                    const warn = card.querySelector('.wbs-group-warn');
-                    if (warn) warn.style.display = 'block';
-                    return;
-                }
-                window._selectedRows = new Set(checkedIdx);
-                window.groupSelectedRows(name);
-                window._renderWbsGroupSuggestModal(); // 인덱스가 전부 바뀌므로 통째로 다시 탐지+렌더
-            });
-        });
-        modal.querySelectorAll('.wbs-group-ignore-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() { btn.closest('.wbs-group-cand').remove(); });
-        });
-
-        // 🗂 [2026-10-26 신규, 사용자 요청] "한번에 묶기" — 카드마다 일일이 [묶기]를 누르지 않고,
-        //    기본 전부 체크된 상태에서 사람이 "안 맞는 것"만 체크 해제/무시한 뒤 한 번에 전부 적용.
-        //    인덱스가 아니라 memberRows(행 객체 참조)로 추적하므로, 앞선 카드를 적용해 뒤 카드들의
-        //    인덱스가 밀려도(위 메모 참고) globalData.indexOf(ref)로 매번 다시 찾아 항상 정확하다.
-        const applyAllBtn = document.getElementById('wbs-group-apply-all-btn');
-        if (applyAllBtn) {
-            applyAllBtn.addEventListener('click', function() {
-                const cards = Array.from(modal.querySelectorAll('.wbs-group-cand'));
-                let appliedGroups = 0, appliedTasks = 0, skipped = 0;
-                cards.forEach(function(card) {
-                    const ci = parseInt(card.dataset.ci, 10);
-                    const cand = candidates[ci];
-                    const name = card.querySelector('.wbs-group-name-input').value.trim();
-                    if (!cand || !name) { skipped++; return; }
-                    const checkedOrds = Array.from(card.querySelectorAll('.wbs-group-member-chk:checked')).map(function(cb) { return parseInt(cb.dataset.ord, 10); });
-                    if (checkedOrds.length < 2) { skipped++; return; }
-                    const refs = checkedOrds.map(function(o) { return cand.memberRows[o]; }).filter(Boolean);
-                    const curIdx = refs.map(function(r) { return globalData.indexOf(r); }).filter(function(i) { return i !== -1; });
-                    if (curIdx.length < 2) { skipped++; return; }
-                    window._selectedRows = new Set(curIdx);
-                    if (window.groupSelectedRows(name)) { appliedGroups++; appliedTasks += curIdx.length; }
-                    else skipped++;
-                });
-                window._renderWbsGroupSuggestModal(); // 전부 적용 후 통째로 다시 탐지+렌더(남은 후보만 보여줌)
-                if (window.showToast) window.showToast(_en
-                    ? `✅ Grouped ${appliedGroups} group(s), ${appliedTasks} task(s) at once.${skipped ? ` (${skipped} skipped)` : ''}`
-                    : `✅ ${appliedGroups}개 그룹(총 ${appliedTasks}개 업무)을 한번에 묶었습니다.${skipped ? ` (${skipped}개는 건너뜀)` : ''}`, 'info');
-            });
-        }
     };
 
     // 📥 GitHub raw 파일 강제 다운로드 (cross-origin에서 download 속성이 무시되는 문제 우회)

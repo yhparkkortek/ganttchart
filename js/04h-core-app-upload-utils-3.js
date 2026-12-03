@@ -9318,7 +9318,7 @@ ${docsJson}`;
         //          따로 보려고 `_qaRoute.confident` 를 쓰면 **그 필드는 없다**(이름이 `conf`) —
         //          처음에 그렇게 적었더니 조건이 늘 false 여서 **아무 일도 안 하는** 변경이었다.
         //       ⚠️ `project`·`action` 은 건너뛰지 않는다 — 그쪽은 실제로 쓸 도구가 있다
-        //          (`project_fact_scan`·`wbs_group_suggestions`·`project_list_search`).
+        //          (`project_fact_scan`·`project_list_search`).
         if (window._qaToolLoop && !window._questionMentionsSapIntent(question)
                 && !(_qaRoute && _qaRoute.cls === 'sap')
                 && !(_qaRoute && _qaRoute.cls === 'general')) {
@@ -9374,18 +9374,6 @@ ${docsJson}`;
                 window._ganttQaHistory.push({ role: 'ai', route: _qaRoute,
                     text: _toolRes.reply + (window._qaToolCallsFooter
                         ? window._qaToolCallsFooter(_toolRes.calls) : '') });
-                // 🗂 [2026-10-27] wbs_group_suggestions가 후보를 찾았으면 그 모달을 바로 열 수 있는
-                //    버튼을 **별도 말풍선**으로 덧붙인다 — 같은 말풍선에 합치려고 AI 답변 전체를
-                //    _mdToHtml로 다시 돌렸더니 AI가 제목을 따옴표로 감싼 것이 깨져("DP케이블..."가
-                //    "&DP케이블...&"로, 날짜 끝자리도 잘려 보임) 실측으로 걸렸다. 원래 답변은
-                //    평소 렌더 경로(_mdToHtml, m.rawHtml 없음) 그대로 두고, 버튼만 rawHtml:true인
-                //    새 메시지로 뒤에 붙이면 그 변환을 두 번 타지 않는다.
-                const _wbsCall = (_toolRes.calls || []).find(function (c) { return c.id === 'wbs_group_suggestions' && c.ok && c.count > 0; });
-                if (_wbsCall) {
-                    window._ganttQaHistory.push({ role: 'ai', rawHtml: true,
-                        text: '<button style="display:inline-block;margin-top:2px;padding:3px 10px;border:1px solid #c0a0d8;border-radius:4px;cursor:pointer;font-size:12px;background:#ede4f5;color:#5a3680;" onclick="window.openWbsGroupSuggestions()">🗂 '
-                            + window._t('그룹 제안 모달 열기', 'Open group suggestions') + '</button>' });
-                }
                 // 🔗 [2026-10-28] 목록형 도구 결과는 행 클릭 칩 표를 별도 말풍선으로 덧붙인다 —
                 //    AI의 번호 매긴 설명과, 사람이 정확한 식별자로 바로 이어갈 수 있는 표를 같이 둔다.
                 window._qaAttachRowChips(_toolRes.calls);

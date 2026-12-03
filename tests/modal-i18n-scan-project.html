@@ -16,7 +16,7 @@ var HAN = /[가-힣]/;
 var MAIL = { subject: '[Test] panel sample', from: 'a@b.com', to: 'c@d.com', date: ymd(-1), body: 'hello body', fileName: 'test_mail_1' };
 // [함수 이름, 인자] — 인자는 함수로 줄 수도 있다(W 를 받아 배열을 돌려준다)
 var OPENERS = [
-  ['openGanttOrganizeWizard', []], ['openWbsGroupSuggestions', []], ['openAiProjectSummaryModal', []],
+  ['openGanttOrganizeWizard', []], ['openAiProjectSummaryModal', []],
   ['openAlarmModal', [0]], ['openAlarmScheduleModal', [0]], ['calShowDayPopup', [ymd(0)]],
   ['dailyOpenModal', []], ['dailyOpenRoster', []], ['_showAiTaskMailModal', [3]],
   ['showMailRawModal', [{ uid: 'u1', mailRaw: MAIL, _mailRaw: MAIL, title: 'T', fileName: 'test_mail_1' }]],

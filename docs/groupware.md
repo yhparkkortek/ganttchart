@@ -752,7 +752,7 @@ UI 작업이라 사람 합의 후 별도로 설계할 것.
   표에 그리고, 행마다 어떤 칩을 보여줄지. 새 모듈을 추가하려면 여기 한 줄(+kind 하나)이면
   된다 — if 블록을 더 늘리지 않는다.
 - **렌더링**(`js/04h` `_qaBuildRowChipTable`/`_qaRowChipClick`): 도구 루프가 답변을 만든
-  직후(`wbs_group_suggestions` 버튼과 같은 자리), `_toolRes.calls`에 `QA_ROW_CHIPS`로 등록된
+  직후, `_toolRes.calls`에 `QA_ROW_CHIPS`로 등록된
   도구가 있으면 그 원본 `rows`로 표를 그려 **별도 말풍선**으로 덧붙인다. AI의 번호 매긴
   설명은 그대로 두고(이중 변환 없음), 표는 추가로만 붙는다.
 - **칩 실행**(`js/04h` `sendGanttQaMessage`의 `__gwApprovalRead__`/`__gwApprovalCopy__`/

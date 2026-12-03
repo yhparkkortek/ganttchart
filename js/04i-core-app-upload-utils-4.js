@@ -900,7 +900,9 @@
             <span id="rap-group" class="rap-btn rap-btn-group" title="선택한 업무들을 새 상위 그룹으로 묶기 (2개 이상 선택 시)" style="grid-column: span 3; width:100%; height:28px; font-size:11px; font-weight:bold; gap:4px;"><i class="ti ti-folder-plus" style="font-size:14px;"></i>그룹으로 묶기</span>
             <!-- ✅ [2026-11-09] 선택한 행 일괄 완료 — 다중 선택은 이미 있었는데 상태만 못 바꿨다.
                  (실측: 리프 2,272행 중 '완료' 80행 = 3.5%. 한 행씩 드롭다운 여는 길밖에 없었다) -->
-            <span id="rap-done" class="rap-btn" title="선택한 업무(하위 포함)를 '완료' 로 — 되돌리기는 Ctrl+Z · 상태 칸을 더블클릭해도 같습니다" style="grid-column: span 3; width:100%; height:28px; font-size:11px; font-weight:bold; gap:4px; color:#1f7a3d;">✅ 선택한 행 완료로</span>
+            <span id="rap-done" class="rap-btn" title="선택한 업무(하위 포함)를 '완료' 로 — 되돌리기는 Ctrl+Z · 상태 칸을 더블클릭해도 같습니다" style="grid-column: span 3; width:100%; height:28px; font-size:11px; font-weight:bold; gap:4px; color:#1f7a3d; white-space:nowrap;">✅ 선택한 행 완료로</span>
+            <!-- 🎯 [2026-12-03 사용자 요청] 고른 행(그룹 행이면 그 아래 업무 전부)을 이슈 카드로 — 간트 구조는 안 바꾼다 -->
+            <span id="rap-card" class="rap-btn" title="선택한 업무로 이슈 카드 만들기 · 기존 카드에 넣기 (그룹 행은 그 아래 업무 전부, 간트는 안 바뀜)" style="grid-column: span 3; width:100%; height:28px; font-size:11px; font-weight:bold; gap:4px;"><i class="ti ti-target"></i> 이슈 카드</span>
 
         </div>`;
         document.body.appendChild(popup);
@@ -980,6 +982,17 @@
         'rap-group': () => {
             const ok = window.groupSelectedRows && window.groupSelectedRows();
             if (ok) { popup.style.display = 'none'; window.clearRowHighlight(); }
+        },
+        // 🎯 메뉴를 연 이 행 + 그 뒤에 Shift/Ctrl 로 고른 행들 — 고르기 창은 js/88 이 띄운다.
+        //    메뉴는 일반 클릭으로만 열려서, Ctrl 로만 더 고르면 선택 목록에 이 행이 빠져 있다.
+        'rap-card': (e) => {
+            if (!window.wbFromGanttRows) return;
+            if (e) e.stopPropagation();   // 이 클릭이 '창 밖 클릭' 으로 닫히지 않게
+            const sel = window._selectedRows;
+            const idxs = [...new Set([rowIndex, ...(sel || [])])].sort((a, b) => a - b);
+            popup.style.display = 'none';
+            window.clearRowHighlight();
+            window.wbFromGanttRows(idxs, { ev: e });
         },
     };
     Object.entries(actions).forEach(([id, fn]) => {

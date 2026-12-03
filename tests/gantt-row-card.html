@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🎯 간트 행 메뉴 → 이슈 카드 · 그룹 제안 삭제</title></head><body style="margin:0">
+<!-- 🎯 [2026-12-03 사용자 요청 "이슈 카드가 신설되었으니 간트의 기존 기능을 정리"]
+     ① 업무명 칸을 누르면 뜨는 메뉴의 [이슈 카드] — 실제 클릭(일반·Shift·Ctrl·그룹 행) ② 일정 도구의 '그룹 제안' 삭제 ③ 남긴 중복·순서·레벨 정리.
+     진짜 kortek_pm.html·진짜 간트 렌더·진짜 클릭. 가짜는 NAS 경계(`nasAppFile.get/put/list`·`_msLoadProjectIndex`·`dailyEnsure*`·`dailyLoad*`·`dailyScanMyProjects`)와 prompt/confirm 뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=90000 --dump-dom file:///.../tests/gantt-row-card.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?ganttrowcard=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    var ts = function (m, d) { return new Date(2026, m - 1, d).getTime(); };
+    var mk = function (L, name, extra) { var r = ['', name, '', '', '', '진행', '']; r._level = L; r[['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][L]] = name; if (extra) for (var k in extra) r[k] = extra[k]; if (r._calcStartTs) { var d = new Date(r._calcStartTs); r[2] = r[3] = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); r._startForced = r._planForced = true; } return r; };
+    W.colIdx = { no: 0, bogo: -1, start: 2, plan: 3, period: 4, dur1: -1, dur2: -1, dur3: -1, dur4: -1, assignee: -1, taskType1: -1, taskType2: -1, taskType3: -1, taskType4: -1, status: 5, customer: -1, model: -1, inch: -1, devTeam: -1, content: 6 };
+    var gd = W.globalData; gd.length = 0;
+    gd.push(['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용']);
+    gd.push(mk(0, 'PROTO B'));
+    gd.push(mk(1, '금형'));
+    gd.push(mk(2, '금형 PO 공유', { _calcStartTs: ts(10, 8), _rowUid: 'u1' }));
+    gd.push(mk(2, '툴링 비용', { _calcStartTs: ts(10, 6), _rowUid: 'u2' }));
+    gd.push(mk(1, '회로'));
+    gd.push(mk(2, '회로 원가', { _calcStartTs: ts(10, 9), _rowUid: 'u3' }));
+    gd.push(mk(2, '회로 부품'));
+    gd.push(mk(3, '단가 문의', { _calcStartTs: ts(10, 10), _rowUid: 'u4' }));
+    gd.push(mk(3, '단가 문의', { _calcStartTs: ts(10, 10), _rowUid: 'u5' }));
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    var store = {}, MY = 'App_Config/WorkBundles/me1.json';
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [] });
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.list = W.nasAppFile.list; saved.idx = W._msLoadProjectIndex; saved.scan = W.dailyScanMyProjects;
+    W.nasAppFile.get = async function (rel) { return store[rel] ? JSON.parse(store[rel]) : null; };
+    W.nasAppFile.put = async function (rel, body) { store[rel] = JSON.stringify(body); return { ok: true }; };
+    W.nasAppFile.list = async function () { return [{ name: 'me1.json' }]; };
+    W._msLoadProjectIndex = async function () { return []; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadMonth = async function () { return {}; };
+    W.dailyLoad = async function () { return null; };
+    W.dailyScanMyProjects = async function () { return { results: [], done: 0, total: 0 }; };
+    var cards = function () { return JSON.parse(store[MY]).bundles; };
+    var names = function (b) { return (b.include || []).map(function (r) { return r.n; }).sort().join(','); };
+    var flush = async function () { await W._wbFlush(); await sleep(200); };
+    var show = async function () { W.switchTab('gantt'); await sleep(300); W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(700); };
+    var cell = function (i) { return D.querySelector('tr[data-row-index="' + i + '"] [onclick*="onRowNoClick"]'); };
+    var click = function (el, extra) { var r = el.getBoundingClientRect(); var o = { bubbles: true, cancelable: true, detail: 1, clientX: r.left + 12, clientY: r.top + r.height / 2 }; for (var k in extra || {}) o[k] = extra[k]; el.dispatchEvent(new W.MouseEvent('click', o)); };
+    var menu = function () { var p = D.getElementById('row-action-popup'); return p && p.style.display === 'block' ? p : null; };
+    var pick = function () { return D.getElementById('wb-pick-pop'); };
+    var pickTxt = function () { return pick() ? pick().innerText.replace(/\s+/g, ' ') : ''; };
+    var closeAll = async function () { W._wbClosePick && W._wbClosePick(); W.wbClose && W.wbClose(); var p = D.getElementById('row-action-popup'); if (p) p.style.display = 'none'; W.clearRowHighlight(); if (W._selectedRows) W._selectedRows.clear(); W._selAnchor = null; W.paintRowSelection(); await sleep(150); };
+    // 사람이 누르는 자리(버튼 한가운데)에 정말 그 버튼이 있는지까지 보고 누른다
+    var press = async function (id) {
+      var b = D.getElementById(id), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      var hit = D.elementFromPoint(x, y), reach = !!hit && (hit === b || b.contains(hit));
+      (reach ? hit : b).dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      await sleep(900); return reach;
+    };
+    var makeCard = async function (title) { D.getElementById('wb-bulk-title').value = title; D.getElementById('wb-bulk-new').click(); await sleep(1500); await flush(); return cards().filter(function (b) { return b.title === title; })[0]; };
+    var snap = function () { return JSON.stringify(gd.map(function (r) { return [r.slice(), r._level]; })); };
+
+    await show();
+    // ══ A. 메뉴 하나짜리 — 업무명 칸 클릭 → [이슈 카드]
+    chk(!!cell(3), '업무명 칸이 메뉴를 여는 자리(onRowNoClick)');
+    var before = snap();
+    click(cell(3)); await sleep(400);
+    var btn = menu() && D.getElementById('rap-card');
+    chk(!!btn && /이슈 카드/.test(btn.textContent), '메뉴에 [🎯 이슈 카드] 버튼 — ' + (btn ? btn.textContent.trim() : '없음'));
+    chk(!!btn && btn.scrollWidth <= btn.clientWidth + 1 && btn.getBoundingClientRect().height <= 30, '버튼 글자가 넘치거나 두 줄이 되지 않는다');
+    var one = function (id) { var b = D.getElementById(id), rg = D.createRange(); rg.selectNodeContents(b); var tops = {}; [].forEach.call(rg.getClientRects(), function (r) { if (r.width > 1) tops[Math.round((r.top + r.bottom) / 12)] = 1; }); return b.scrollWidth <= b.clientWidth + 1 && Object.keys(tops).length <= 2 && b.scrollHeight <= b.clientHeight + 1; };
+    chk(one('rap-done') && D.getElementById('rap-done').scrollHeight <= 30, '[선택한 행 완료로] 도 한 줄(' + D.getElementById('rap-done').scrollWidth + '/' + D.getElementById('rap-done').clientWidth + ')');
+    chk(await press('rap-card'), '버튼 한가운데가 실제로 눌리는 자리');
+    chk(!!pick() && /지금 보이는 업무 1건/.test(pickTxt()), '고르기 창이 뜨고 계속 떠 있다 — ' + pickTxt().slice(0, 40));
+    chk(!menu(), '행 메뉴는 닫힌다');
+    var c1 = await makeCard('하나');
+    chk(!!c1 && names(c1) === '금형 PO 공유', '새 카드에 그 업무 1건 — ' + (c1 && names(c1)));
+    chk(snap() === before, '간트 데이터(칸·레벨)는 하나도 안 바뀐다');
+    await closeAll(); await show();
+
+    // ══ B. 첫 업무 클릭 → Shift 클릭(범위)
+    click(cell(3)); await sleep(300);
+    click(cell(4), { shiftKey: true }); await sleep(300);
+    chk(!!menu() && W._selectedRows.size === 2, 'Shift 클릭해도 메뉴는 그대로, 2행 선택(' + W._selectedRows.size + ')');
+    await press('rap-card');
+    chk(/지금 보이는 업무 2건/.test(pickTxt()), 'Shift 범위 2건 — ' + pickTxt().slice(0, 40));
+    var c2 = await makeCard('범위');
+    chk(!!c2 && names(c2) === '금형 PO 공유,툴링 비용', '카드에 두 업무 — ' + (c2 && names(c2)));
+    await closeAll(); await show();
+
+    // ══ C. 첫 업무 클릭 → Ctrl 클릭(떨어진 행) — 메뉴를 연 첫 업무도 들어간다
+    click(cell(3)); await sleep(300);
+    click(cell(6), { ctrlKey: true }); await sleep(300);
+    await press('rap-card');
+    chk(/지금 보이는 업무 2건/.test(pickTxt()), 'Ctrl 로 하나 더 → 메뉴를 연 업무까지 2건 — ' + pickTxt().slice(0, 40));
+    var c3 = await makeCard('떨어진');
+    chk(!!c3 && names(c3) === '금형 PO 공유,회로 원가', '카드에 첫 업무 + Ctrl 업무 — ' + (c3 && names(c3)));
+    await closeAll(); await show();
+
+    // ══ D. 그룹 행 → 아래 업무 전부 / 기존 카드에 넣기
+    click(cell(2)); await sleep(300);
+    await press('rap-card');
+    chk(/지금 보이는 업무 2건/.test(pickTxt()), '그룹 행(금형) → 아래 업무 2건 — ' + pickTxt().slice(0, 40));
+    var rowOf = function (t) { return [].slice.call(D.querySelectorAll('#wb-pick-pop [data-wb-bulk-i]')).filter(function (e) { return e.innerText.indexOf(t) >= 0; })[0]; };
+    chk(/새로 1건/.test((rowOf('하나') || {}).innerText || ''), '기존 카드 목록에 "새로 1건"');
+    rowOf('하나').click(); await sleep(600); await flush();
+    chk(names(cards().filter(function (b) { return b.title === '하나'; })[0]) === '금형 PO 공유,툴링 비용', '기존 카드에 중복 없이 더해진다');
+    chk(snap() === before, '여기까지 간트 데이터 그대로');
+    await closeAll(); await show();
+
+    // ══ E. 일정 도구 — 그룹 제안 삭제, 중복·순서·레벨 정리는 남음
+    D.getElementById('schedule-tools-btn').click(); await sleep(400);
+    var tp = D.getElementById('schedule-tools-popup'), tt = tp ? tp.innerText.replace(/\s+/g, ' ') : '';
+    chk(!!tp && tp.style.display === 'block' && !/그룹 제안/.test(tt), '일정 도구에 그룹 제안 없음');
+    chk(/중복·순서·레벨 정리/.test(tt), '일정 도구에 "중복·순서·레벨 정리" — ' + tt.slice(0, 90));
+    chk(typeof W.openWbsGroupSuggestions === 'undefined' && typeof W._wbsDetectGroupCandidates === 'undefined', '그룹 제안 함수는 없어졌다');
+    chk((W.QA_TOOLS || []).length > 0 && !W.QA_TOOLS.some(function (t) { return t.id === 'wbs_group_suggestions'; }), 'AI 문답 도구 목록에서도 빠짐(' + (W.QA_TOOLS || []).length + '개 남음)');
+    var item = [].slice.call(tp.querySelectorAll('div[onclick*="openGanttOrganizeWizard"]'))[0];
+    item.click(); await sleep(600);
+    var wz = D.getElementById('gantt-organize-wizard-modal'), wt = wz ? wz.innerText.replace(/\s+/g, ' ') : '';
+    chk(!!wz && wz.style.display === 'block' && /중복·순서·레벨 진단/.test(wt), '진단 창이 열린다 — ' + wt.slice(0, 50));
+    chk(!/그룹 제안|묶기|묶음/.test(wt), '진단 창에 그룹 제안 칸 없음');
+    chk(/중복 의심 \(1건\)/.test(wt) && /레벨 정규화/.test(wt) && /순서 정리/.test(wt), '중복 1건 · 레벨 · 순서 세 칸은 그대로');
+
+    // ══ F. 남긴 기능이 실제로 적용되는가
+    var n0 = gd.length;
+    wz.querySelector('.wow-dup-chk').click(); D.getElementById('wow-apply-dup-btn').click(); await sleep(1500);
+    chk(gd.length === n0 - 1, '중복 삭제 적용 — 행 ' + n0 + ' → ' + gd.length);
+    D.getElementById('wow-apply-sort-btn').click(); await sleep(1500);
+    gd = W.globalData;   // 정렬은 표 배열을 새로 만든다
+    var order = gd.map(function (r) { return r._origT2; });
+    chk(order.indexOf('툴링 비용') < order.indexOf('금형 PO 공유'), '순서 정리 적용 — 날짜가 이른 툴링 비용이 앞으로');
+    chk(/중복 의심 \(0건\)/.test(D.getElementById('gantt-organize-wizard-modal').innerText), '적용 뒤 다시 진단해 남은 것만 보여 준다');
+    D.getElementById('gantt-organize-wizard-modal').style.display = 'none';
+
+    // ══ G. 손으로 묶는 [그룹으로 묶기] 는 그대로
+    gd = W.globalData; gd.forEach(function (r) { if (r) r._wbsCollapsed = false; }); await show();   // 정렬 뒤 접힌 가지를 펼치고
+    var find = function (n) { for (var i = 1; i < gd.length; i++) if (gd[i]._origT2 === n) return i; return -1; };
+    var a = find('툴링 비용'), b = find('금형 PO 공유'), n1 = gd.length;
+    saved.prompt = W.prompt; W.prompt = function () { return '손 그룹'; };
+    click(cell(a)); await sleep(300); click(cell(b), { shiftKey: true }); await sleep(300);
+    await press('rap-group');
+    W.prompt = saved.prompt;
+    chk(W.globalData.length === n1 + 1 && W.globalData.some(function (r) { return [r._origDev, r._origT1, r._origT2].indexOf('손 그룹') >= 0; }), '그룹으로 묶기 — 새 상위 그룹 1줄');
+    W.globalData.length = 0;
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); fail++; }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
