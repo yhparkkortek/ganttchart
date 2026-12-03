@@ -4809,8 +4809,10 @@
         out = out.filter(function (v, i2) { return out.indexOf(v) === i2; }).sort(function (a2, b2) { return a2 - b2; });
         return out.length ? out : [1];
     };
+    // ⚠️ [2026-12-03 사용자 신고 "'~하는 중' 으로 오래 있고 다른 페이지 갔다 와야 도면이 보인다"] 기다림 표시를
+    //    Document 본문에서만 찾아, 고객 사양 하단 상자(#bs-cust-drawing)는 미리보기가 다 돼도 다시 안 그려졌다.
     var _pmRepaint = function () {
-        if (document.querySelector('#doc-page-body [data-doc-pm-wait]')) window._docRender();
+        if (document.querySelector('#doc-page-body [data-doc-pm-wait], #bs-cust-drawing [data-doc-pm-wait]')) window._docRender();
     };
     var _pmRenderPage = async function (k, p) {
         var pk = k + '#' + p;
@@ -6771,7 +6773,7 @@
     //    같은 그리기 동안만 결과를 기억하는 데 쓴다.
     var _docRenderSeq = 0;
     window._docRenderGen = 0;
-    // 📍 [2026-12-03] 사진 칸(photomark) 그리기를 함수로 뗐다 — 모델명세서 사진 칸과 **고객 사양 하단 '고객 도면 · 문서 그림'**
+    // 📍 [2026-12-03] 사진 칸(photomark) 그리기를 함수로 뗐다 — 모델명세서 사진 칸과 **고객 사양 하단 '고객 도면 · 파일'**
     //    (js/43 화면, 숨은 서식 `cust-drawing`)이 같은 코드를 쓴다(📍 표시·PDF/오피스 미리보기·쪽 고르기·다른 칸 파일 쓰기).
     //    돌려주는 것은 `<tr><td>…</td></tr>` 한 줄 — 부르는 쪽이 표로 감싼다.
     var _pmSectionHtml = function (formId, s) {
@@ -9500,7 +9502,7 @@
         };
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
     })();
-    // ── 📐 [2026-12-03 사용자 요청] 고객 사양 맨 아래 '고객 도면 · 문서 그림' ─────────────────────
+    // ── 📐 [2026-12-03 사용자 요청] 고객 사양 맨 아래 '고객 도면 · 파일' ─────────────────────
     //  "제일 하단에 고객 도면 또는 문서 그림 첨부하는 기능 — 모델명세서 기능을 상속" → 모델명세서 사진 칸(photomark)을
     //  **그대로** 쓴다: 끌어다 놓기·Ctrl+V·PDF/오피스 미리보기·쪽 고르기·📍 번호 표시·다른 칸 파일 쓰기.
     //  · 저장은 Document 엔진의 숨은 서식 `cust-drawing`(목록엔 안 보임) — 모델(제품구분자)마다 따로(`_docData`),
@@ -9511,10 +9513,10 @@
     var CUST_DRAWING_FORM = 'cust-drawing';
     if (!window.DOC_FORMS.some(function (f) { return f.id === CUST_DRAWING_FORM; })) {
         window.DOC_FORMS.push({
-            id: CUST_DRAWING_FORM, icon: '📐', label: '고객 도면·문서', folder: 'CUSTOMER DRAWING',
+            id: CUST_DRAWING_FORM, icon: '📐', label: '고객 도면·파일', folder: 'CUSTOMER DRAWING',
             hidden: true, ownFolder: true,
-            sections: [{ title: '고객 도면 · 문서 그림', kind: 'photomark', key: 'att_cust_drawing',
-                         hint: _t('고객 도면·사양서 그림을 끌어다 놓거나 Ctrl+V 로 붙여 주세요. 그림을 누르면 번호 표시(📍)를 추가할 수 있습니다.',
+            sections: [{ title: '고객 도면 · 파일', kind: 'photomark', key: 'att_cust_drawing',
+                         hint: _t('고객 도면·파일(그림·PDF·오피스)을 끌어다 놓거나 Ctrl+V 로 붙여 주세요. 그림을 누르면 번호 표시(📍)를 추가할 수 있습니다.',
                                   'Drop or paste customer drawings / document images. Click an image to add a numbered mark.') }]
         });
     }
@@ -9538,7 +9540,7 @@
         var sec = fm.sections[0];
         var n = ((_docData(CUST_DRAWING_FORM).att || {})[sec.key] || []).length;
         var unit = window.mcActiveUnit || '';
-        box.innerHTML = '<div class="bs-cd-head">📐 ' + _esc(_t('고객 도면 · 문서 그림', 'Customer drawings · document images'))
+        box.innerHTML = '<div class="bs-cd-head">📐 ' + _esc(_t('고객 도면 · 파일', 'Customer drawings · files'))
             + (unit ? ' <span class="bs-cd-sub">— ' + _esc(unit) + '</span>' : '')
             + (n ? ' <span class="bs-cd-sub">(' + n + ')</span>' : '') + '</div>'
             + '<table class="bs-cd-tbl"><tbody>' + _pmSectionHtml(CUST_DRAWING_FORM, sec) + '</tbody></table>';
