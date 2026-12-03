@@ -1239,13 +1239,19 @@
         { key: 'VIDEO F/W', from: 'specFw', ko: 'VIDEO F/W', en: 'VIDEO F/W', notePrefix: true },
         { key: 'TOUCH F/W', from: 'specTouchFw', ko: 'TOUCH F/W', en: 'TOUCH F/W', notePrefix: true }
     ];
-    var _labelQuickFields = function (formId) {
+    // 🔝 [2026-12-03, 사용자 요청 "맨위 품목 코드 추가해줘"] 이 라벨 줄 자신의 코드(itemCode,
+    //    `_docLabelNoteQuickPick`의 `code` 파라미터와 같은 값)를 맨 위에 — meta/spec 에서
+    //    오는 다른 항목과 달리 **이 행 자신의 정체성**이라 `_autoOf` 목록에 못 넣는다(그 목록은
+    //    프로젝트 공용 값만 다룬다). 코드가 아직 없으면(새 행) 조용히 빠진다.
+    var _labelQuickFields = function (formId, itemCode) {
         var d = _docData(formId), ctx = window._dgCollect ? window._dgCollect() : {};
         var get = function (key, from) {
             var own = d.fields && d.fields[key] != null ? String(d.fields[key]).trim() : '';
             return own || _autoOf(ctx, from).v;
         };
         var out = [];
+        var ic = String(itemCode || '').trim();
+        if (ic) out.push({ def: { key: '품목 코드', notePrefix: true }, label: _t('품목 코드', 'Item Code'), value: ic });
         _LABEL_QUICK_DEFS.forEach(function (fd) {
             var v = get(fd.key, fd.from);
             if (v) out.push({ def: fd, label: _t(fd.ko, fd.en), value: v });
@@ -1696,12 +1702,14 @@
     //    `pointer-events:none` 이라 안에 있는 표시·마크를 클릭할 수 있고, 박스를 옮기려면 그
     //    가는 띠만 잡으면 된다(끝쪽 손잡이·✕ 는 따로 pointer-events:auto).
     window._docLabelBoxDragWire = function (handle, img, code, idx, wrap) {
-        var moved = false;
+        // 🖱️🫳 [2026-12-03] note 와 같은 "잡은 지점의 차이를 기억해 델타만 더하기"로 — 절대
+        //    좌표로 바로 옮기면 띠를 중앙이 아닌 자리에서 잡았을 때 튄다.
+        var moved = false, startClientX, startClientY, startX, startY;
         var onMove = function (ev) {
             moved = true;
             var r = img.getBoundingClientRect();
-            var x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
-            var y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+            var x = Math.min(1, Math.max(0, startX + (ev.clientX - startClientX) / r.width));
+            var y = Math.min(1, Math.max(0, startY + (ev.clientY - startClientY) / r.height));
             wrap.style.left = (x * 100) + '%'; wrap.style.top = (y * 100) + '%';
             var list = window._docLabelBoxesCache[code] || [];
             if (list[idx]) { list[idx].x = x; list[idx].y = y; }
@@ -1719,6 +1727,10 @@
             window._docLabelActiveBox = { code: code, idx: idx };
             window._docLabelMarkerSyncSelection();
             moved = false;
+            startClientX = ev.clientX; startClientY = ev.clientY;
+            var list = window._docLabelBoxesCache[code] || [];
+            startX = (list[idx] && typeof list[idx].x === 'number') ? list[idx].x : (parseFloat(wrap.style.left) || 0) / 100;
+            startY = (list[idx] && typeof list[idx].y === 'number') ? list[idx].y : (parseFloat(wrap.style.top) || 0) / 100;
             document.addEventListener('mousemove', onMove);
             document.addEventListener('mouseup', onUp);
         };
@@ -1860,12 +1872,13 @@
     //    겹쳐 둘 일이 없으니(박스와 다름) 몸통 전체를 끌 수 있게 **wrap 자신**을 손잡이로 쓴다.
     //    단 크기조절 손잡이·✏️·✕ 위에서 누른 건 그쪽이 먼저 처리하게 건너뛴다.
     window._docLabelCodeDragWire = function (wrap, img, code, idx) {
-        var moved = false;
+        // 🖱️🫳 [2026-12-03] note 와 같은 델타 드래그로 — 끄는 중 첫 이동에서 안 튄다.
+        var moved = false, startClientX, startClientY, startX, startY;
         var onMove = function (ev) {
             moved = true;
             var r = img.getBoundingClientRect();
-            var x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
-            var y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+            var x = Math.min(1, Math.max(0, startX + (ev.clientX - startClientX) / r.width));
+            var y = Math.min(1, Math.max(0, startY + (ev.clientY - startClientY) / r.height));
             wrap.style.left = (x * 100) + '%'; wrap.style.top = (y * 100) + '%';
             var list = window._docLabelCodesCache[code] || [];
             if (list[idx]) { list[idx].x = x; list[idx].y = y; }
@@ -1884,6 +1897,10 @@
             window._docLabelActiveCode = { code: code, idx: idx };
             window._docLabelMarkerSyncSelection();
             moved = false;
+            startClientX = ev.clientX; startClientY = ev.clientY;
+            var list = window._docLabelCodesCache[code] || [];
+            startX = (list[idx] && typeof list[idx].x === 'number') ? list[idx].x : (parseFloat(wrap.style.left) || 0) / 100;
+            startY = (list[idx] && typeof list[idx].y === 'number') ? list[idx].y : (parseFloat(wrap.style.top) || 0) / 100;
             document.addEventListener('mousemove', onMove);
             document.addEventListener('mouseup', onUp);
         };
@@ -2312,12 +2329,13 @@
     };
     // 🖱📏 [2026-11-13] 인증마크 끌어서 옮기기·크기 조절 — 표시(notes)의 드래그/너비조절과 같은 짝.
     window._docLabelMarkDragWire = function (wrap, img, code, idx) {
-        var moved = false;
+        // 🖱️🫳 [2026-12-03] note 와 같은 델타 드래그로 — 끄는 중 첫 이동에서 안 튄다.
+        var moved = false, startClientX, startClientY, startX, startY;
         var onMove = function (ev) {
             moved = true;
             var r = img.getBoundingClientRect();
-            var x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
-            var y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+            var x = Math.min(1, Math.max(0, startX + (ev.clientX - startClientX) / r.width));
+            var y = Math.min(1, Math.max(0, startY + (ev.clientY - startClientY) / r.height));
             wrap.style.left = (x * 100) + '%'; wrap.style.top = (y * 100) + '%';
             var list = window._docLabelMarksCache[code] || [];
             if (list[idx]) { list[idx].x = x; list[idx].y = y; }
@@ -2335,6 +2353,10 @@
             window._docLabelActiveMark = { code: code, idx: idx };
             window._docLabelMarkerSyncSelection();
             moved = false;
+            startClientX = ev.clientX; startClientY = ev.clientY;
+            var list = window._docLabelMarksCache[code] || [];
+            startX = (list[idx] && typeof list[idx].x === 'number') ? list[idx].x : (parseFloat(wrap.style.left) || 0) / 100;
+            startY = (list[idx] && typeof list[idx].y === 'number') ? list[idx].y : (parseFloat(wrap.style.top) || 0) / 100;
             document.addEventListener('mousemove', onMove);
             document.addEventListener('mouseup', onUp);
         };
@@ -2446,9 +2468,9 @@
     //    **각각을 별개의 표시로** 추가한다(모두 같은 자리에서 시작하되 겹치지 않게 아래로 조금씩
     //    떼어 찍는다 — 그 뒤엔 각자 자유롭게 끌어서 배치). 한 번만 다시 그리고 한 번만 저장한다
     //    (항목마다 다시 그리면 느리고, 저장도 한 번으로 묶어야 한다).
-    var _docLabelNoteQuickPick = function (code, x, y, clientX, clientY) {
+    var _docLabelNoteQuickPick = function (code, x, y, clientX, clientY, imgW, imgH) {
         var formId = (window._docState && window._docState.formId) || 'label-spec';
-        var fields = _labelQuickFields(formId);
+        var fields = _labelQuickFields(formId, code);
         var place = function (text) {
             text = String(text || '').trim();
             if (!text) { _docLabelRefresh(); return; }
@@ -2530,11 +2552,17 @@
                 if (!checked.length) return;   // 하나도 안 고르면 그대로 메뉴를 열어 둔다
                 pop.style.display = 'none';
                 window._docLabelNotesCache[code] = window._docLabelNotesCache[code] || [];
+                // ↕️ [2026-12-03, 사용자 신고 "개별표시 누르면 겹치지 않게"] 고정 3.5% 간격은
+                //    가로가 세로보다 훨씬 긴 라벨(흔한 모양)에서 글자상자 한 줄 높이(이미지 **폭**
+                //    기준 글꼴, `_docLabelNoteFontPx`)보다 좁아 바로 겹쳤다 — 간격을 이미지
+                //    **세로** 비율로 다시 맞춘다(폭/높이를 둘 다 받았을 때만, 못 받으면 예전 값).
+                var fontPx = (imgW && window._docLabelNoteFontPx) ? window._docLabelNoteFontPx(imgW) : 0;
+                var stepFrac = (fontPx && imgH) ? Math.min(0.12, Math.max(0.03, (fontPx * 1.8) / imgH)) : 0.035;
                 checked.forEach(function (cb, i) {
                     var f = fields[+cb.getAttribute('data-qp-chk')];
                     var t = String((f.def.notePrefix ? (f.label + ': ' + f.value) : f.value) || '').trim();
                     if (!t) return;
-                    window._docLabelNotesCache[code].push({ x: x, y: Math.min(0.97, y + i * 0.035), text: t });
+                    window._docLabelNotesCache[code].push({ x: x, y: Math.min(0.97, y + i * stepFrac), text: t });
                 });
                 _docLabelRefresh();
                 window._docLabelNotesSave(code);
@@ -2584,7 +2612,7 @@
         var x = (ev.clientX - rect.left) / rect.width;
         var y = (ev.clientY - rect.top) / rect.height;
         window._docLabelNotePlacing = null;                 // 한 번 찍으면 바로 해제 — 연속으로 안 찍힌다
-        _docLabelNoteQuickPick(code, x, y, ev.clientX, ev.clientY);
+        _docLabelNoteQuickPick(code, x, y, ev.clientX, ev.clientY, rect.width, rect.height);
     };
     window._docLabelNoteDel = async function (code, i) {
         var list = window._docLabelNotesCache[code] || [];
@@ -2796,12 +2824,16 @@
     //    모달에서만(표 썸네일은 보기 전용) `idle`(표시추가·자르기 중이 아닐 때)에만 건다 —
     //    그래야 "표시 추가" 클릭 대기 중에 마커를 끌다가 새 표시가 같이 찍히는 혼선이 없다.
     window._docLabelNoteDragWire = function (wrap, img, code, idx) {
-        var moved = false;
+        // 🖱️🫳 [2026-12-03, 사용자 신고 "TXT 마우스로 잡으면 마우스 위치로 TXT 가 튀는데"] 첫
+        //    mousemove 에서 커서의 **절대** 위치로 바로 옮겨버려, 상자 한가운데가 아니라 다른
+        //    자리를 눌러 끌면 그 틈만큼 "튀었다" — 이제 **잡은 순간의 커서~표시 자리 차이**를
+        //    기억해 두고, 끄는 동안은 커서가 움직인 **만큼만**(델타) 더해 옮긴다.
+        var moved = false, startClientX, startClientY, startX, startY;
         var onMove = function (ev) {
             moved = true;
             var r = img.getBoundingClientRect();
-            var x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
-            var y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+            var x = Math.min(1, Math.max(0, startX + (ev.clientX - startClientX) / r.width));
+            var y = Math.min(1, Math.max(0, startY + (ev.clientY - startClientY) / r.height));
             wrap.style.left = (x * 100) + '%'; wrap.style.top = (y * 100) + '%';
             var list = window._docLabelNotesCache[code] || [];
             if (list[idx]) { list[idx].x = x; list[idx].y = y; }
@@ -2820,6 +2852,10 @@
             window._docLabelActiveNote = { code: code, idx: idx };
             window._docLabelMarkerSyncSelection();
             moved = false;
+            startClientX = ev.clientX; startClientY = ev.clientY;
+            var list = window._docLabelNotesCache[code] || [];
+            startX = (list[idx] && typeof list[idx].x === 'number') ? list[idx].x : (parseFloat(wrap.style.left) || 0) / 100;
+            startY = (list[idx] && typeof list[idx].y === 'number') ? list[idx].y : (parseFloat(wrap.style.top) || 0) / 100;
             document.addEventListener('mousemove', onMove);
             document.addEventListener('mouseup', onUp);
         };
