@@ -44,7 +44,7 @@ const MS_LAST_AUTO_FETCH_KEY   = 'ms_last_auto_fetch_at';
 //    r.mailRaw.body2000(원문 보기용, 최대 8,000자)이 통째로 남아 예산 500KB 를 그대로 채웠다 → 둘 다 줄이고 예산도 낮춘다.
 //    원문은 보관함 카드·프로젝트 행의 mailRaw·NAS .eml 에 있다(_mbFullBody). 검토 대기(처리 안 된) 건은 그대로 보존.
 window.MS_QUEUE_SLIM_POLICY = window.MS_QUEUE_SLIM_POLICY || { maxItems: 300, doneBodyMax: 300, budgetKB: 250 };
-window.MS_AUTO_CATCHUP_DAYS = (window.MS_AUTO_CATCHUP_DAYS != null) ? window.MS_AUTO_CATCHUP_DAYS : 2;   // 자동수집이 따라잡는 최대 기간(일) — 0 이면 제한 없음(예전)
+window.MS_AUTO_CATCHUP_DAYS = (window.MS_AUTO_CATCHUP_DAYS != null) ? window.MS_AUTO_CATCHUP_DAYS : 0;   // 자동수집이 따라잡는 최대 기간(일) — 0 = 제한 없음(기본, 2026-12-03 사용자 결정: 쉬었던 PC 도 그 사이 메일을 놓치지 않게 — 중복 분석은 보관함·팀 기록 확인이 막는다)
 window.MS_QUEUE_SAME_BODY = '=body';
 window._msQueueRestoreBody = function(list) {
     (list || []).forEach(function(r) { if (r && r.mailRaw && r.mailRaw.body2000 === window.MS_QUEUE_SAME_BODY) r.mailRaw.body2000 = r.body || ''; });
@@ -1691,7 +1691,23 @@ window._autoMailFetchTick = async function() {
             ...discardedNames,
             ...newSenderNames
         ]);
-        const dedupedMails = data.data.filter(m => m.key ? !existingKeys.has(m.key) : !existingNames.has(m.fileName));
+        let dedupedMails = data.data.filter(m => m.key ? !existingKeys.has(m.key) : !existingNames.has(m.fileName));
+        // 👥 [2026-12-03 사용자 결정] AI 분석 **전에** 두 가지를 더 거른다 — 예전엔 분석이 끝난 뒤에야 보관함을 봤고,
+        //    팀원이 이미 배치한 메일은 아예 안 봤다(실측: 같은 메일 123장을 두 사람 PC 가 각자 AI 분석).
+        //    ① 내 보관함에 이미 있는 메일(대기열은 오래된 처리 건부터 덜어 내므로 거기 없을 수 있다)
+        //    ② 팀 배치 기록에 누가 이미 배치한 메일(js/74 mailRouteTeamPlaced) — 프로젝트 파일엔 이미 들어가 있다.
+        //       기록을 못 읽으면 거르지 않는다(놓치는 쪽보다 두 번 분석하는 쪽이 낫다).
+        const _inInbox = dedupedMails.filter(m => window._msMailAlreadyInInbox(m));
+        dedupedMails = dedupedMails.filter(m => _inInbox.indexOf(m) === -1);
+        let _teamPlaced = {};
+        try { if (window.mailRouteTeamPlaced) _teamPlaced = await window.mailRouteTeamPlaced(dedupedMails.map(m => m.key).filter(Boolean)); } catch (e) { _teamPlaced = {}; }
+        const _byTeam = dedupedMails.filter(m => m.key && _teamPlaced[m.key]);
+        dedupedMails = dedupedMails.filter(m => _byTeam.indexOf(m) === -1);
+        if (_inInbox.length || _byTeam.length) {
+            window._msTeamSkipped = { at: new Date().toISOString(), inbox: _inInbox.length, team: _byTeam.length,
+                                      list: _byTeam.slice(0, 50).map(m => ({ subject: m.subject, by: _teamPlaced[m.key].by, file: _teamPlaced[m.key].fname })) };
+            console.info('[메일 자동수집] AI 분석 건너뜀 — 내 보관함에 있음 ' + _inInbox.length + '건 · 팀원이 이미 배치 ' + _byTeam.length + '건 (window._msTeamSkipped)');
+        }
         if (!dedupedMails.length) {
             localStorage.setItem(MS_LAST_AUTO_FETCH_KEY, new Date().toISOString());
             return;

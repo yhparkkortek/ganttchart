@@ -52,6 +52,7 @@
         familyAllMax: 3,          // 형제 모두 배치의 상한 — 이보다 큰 가족은 모두에 뿌리지 않고 대기
         subjectMultiNamed: true,  // [2026-12-03 사용자 지시] 제목이 서로 다른 프로젝트를 각자 고유 식별자로 적었으면 적힌 곳 모두에(본문 판정엔 안 씀)
         subjectMultiMax: 4,       // 그 상한 — 넘으면 대기
+        teamSkipAnalysis: true,   // [2026-12-03 사용자 결정] 팀원이 이미 배치한 메일(팀 배치 기록)은 자동수집에서 AI 분석을 건너뛴다(js/15b)
         familyModelPrefixMin: 9,
         // [2026-11-25 실측] '강한 단서' 로 칠 숫자 — 제품 관리번호(5xxxxx)·고객 PN(7자리+)만. 반제품·원자재 코드(30xxxx·13xxxx)는
         //  여러 제품이 같이 쓴다 — SSBT 견적 메일 본문의 보드 코드 302601·303033 이 OBSIDIAN27 DB 로 끌고 갔다.
@@ -1108,6 +1109,24 @@
         }
     }
     window._mailRoutes = function () { return _routes.entries.slice(); };
+    /** 👥 [2026-12-03 사용자 결정 "다른 팀원이 받은 메일도 구분"] 팀 배치 기록(이번 달·지난달, 전 계정)에 이미 'placed' 로
+     *  있는 메일 열쇠 → {by, fname, at}. 자동수집(js/15b)이 AI 분석 **전에** 불러 팀원이 이미 배치한 메일은 건너뛴다
+     *  (실측: 같은 메일 123장을 두 사람 PC 가 각자 AI 분석 — 프로젝트 파일엔 행 중복 검사로 한 번만 들어갔지만 분석은 두 번).
+     *  그 뒤에 교정(correct/undo)된 열쇠는 빼고(틀린 배치였을 수 있다), 기록을 한 번도 못 읽었으면 먼저 읽는다.
+     *  기록을 못 읽으면 빈 결과 — 그러면 예전처럼 다 분석한다(놓치는 쪽보다 두 번 분석하는 쪽이 낫다). */
+    window.mailRouteTeamPlaced = async function (keys) {
+        var out = {};
+        if (!keys || !keys.length || P.teamSkipAnalysis === false) return out;
+        if (!_routes.loaded) { try { await reload(); } catch (e) { return out; } }
+        var want = {}; keys.forEach(function (k) { if (k) want[k] = 1; });
+        var undone = {};
+        _routes.entries.forEach(function (e) { if (e && e.key && want[e.key] && e.type !== 'placed') undone[e.key] = 1; });
+        _routes.entries.forEach(function (e) {
+            if (!e || e.type !== 'placed' || !e.key || !want[e.key] || undone[e.key]) return;
+            if (!out[e.key]) out[e.key] = { by: e.by || '', fname: e.fname || '', at: e.at || '' };
+        });
+        return out;
+    };
     window._mailRoutesFlush = flush;
     window._mailRoutesReload = reload;
 
