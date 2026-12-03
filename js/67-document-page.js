@@ -1761,7 +1761,10 @@
             var wrapStyle = 'position:absolute; left:' + (b.x * 100) + '%; top:' + (b.y * 100) + '%;'
                 + ' width:' + (b.wem || 10) + 'em; height:' + (b.hem || 1.3) + 'em;'
                 // 🔵 [2026-11-13, 사용자 요청] "박스 모서리 R값 적용해줘" — 0.3em → 0.5em(더 뚜렷하게).
-                + ' border:2px solid #808080; border-radius:0.5em; background:transparent; z-index:0; pointer-events:none;'
+                // 🏷 [2026-12-03 3차, 사용자 요청 "또 놓치는거 있으면 알려주고"] 박스 테두리도
+                //    회색(#808080) → 보색(`--doc-label-mark`) — 표시·인증마크와 같은 CSS 라
+                //    이미지 재굽기 없이 바로 라이브 테마를 따라간다.
+                + ' border:2px solid var(--doc-label-mark,#800d00); border-radius:0.5em; background:transparent; z-index:0; pointer-events:none;'
                 + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:2px;' : '');
             return '<span data-box-wrap data-box-idx="' + bi + '" style="' + wrapStyle + '">'
                 + (draggable ? '<span data-box-drag title="' + _esc(_t('끌어서 옮기기', 'drag to move')) + '"'
@@ -1774,7 +1777,7 @@
                   + ' background:transparent; cursor:nwse-resize; z-index:2; pointer-events:auto;"></span>'
                   + '<a href="#" onclick="window._docLabelBoxDel(\'' + _esc(code) + '\',' + bi + ');return false;"'
                   + ' style="position:absolute; left:-0.6em; top:-0.6em; width:1em; height:1em; line-height:1em; text-align:center;'
-                  + ' background:#808080; color:#fff; border-radius:50%; font-size:0.7em; font-weight:bold; text-decoration:none;'
+                  + ' background:var(--doc-label-mark,#800d00); color:#fff; border-radius:50%; font-size:0.7em; font-weight:bold; text-decoration:none;'
                   + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✕</a>' : '')
                 + '</span>';
         }).join('');
@@ -1939,7 +1942,8 @@
             var wrapStyle = 'position:absolute; left:' + (c.x * 100) + '%; top:' + (c.y * 100) + '%;'
                 + ' transform:translate(-50%,-50%); width:' + (c.wem || (c.kind === 'qr' ? 6 : 10)) + 'em;'
                 + ' height:' + (c.hem || (c.kind === 'qr' ? 6 : 3.5)) + 'em; background:transparent;'
-                + (c.kind === 'qr' ? ' border:1px solid #808080;' : '')
+                // 🏷 [2026-12-03 3차] 테두리도 회색 → 보색(CSS 라 바로 라이브 테마를 따라간다).
+                + (c.kind === 'qr' ? ' border:1px solid var(--doc-label-mark,#800d00);' : '')
                 + ' border-radius:0.2em; z-index:1; box-sizing:border-box; padding:0.2em;'
                 + (draggable ? ' cursor:grab;' : '')
                 + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:2px;' : '');
@@ -1957,7 +1961,7 @@
                   + ' text-decoration:none; box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✏</a>'
                   + '<a href="#" onclick="window._docLabelCodeDel(\'' + _esc(code) + '\',' + ci + ');return false;"'
                   + ' style="position:absolute; left:-0.6em; top:-0.6em; width:1em; height:1em; line-height:1em; text-align:center;'
-                  + ' background:#808080; color:#fff; border-radius:50%; font-size:0.7em; font-weight:bold; text-decoration:none;'
+                  + ' background:var(--doc-label-mark,#800d00); color:#fff; border-radius:50%; font-size:0.7em; font-weight:bold; text-decoration:none;'
                   + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✕</a>' : '')
                 + '</span>';
         }).join('');
@@ -2191,7 +2195,9 @@
             wrap.style.cssText = 'position:absolute; left:' + x1 + 'px; top:' + y1 + 'px; width:' + len + 'px; height:0;'
                 + ' transform:rotate(' + angle + 'deg); transform-origin:0 0; z-index:0; pointer-events:none;';
             var bar = document.createElement('span');
-            bar.style.cssText = 'display:block; width:100%; height:3px; margin-top:-1.5px; background:#808080; border-radius:1.5px;';
+            // 🏷 [2026-12-03 3차, 사용자 요청 "또 놓치는거 있으면 알려주고"] 직선(line)도 회색 →
+            //    보색(`--doc-label-mark`) — 막대·양끝 손잡이·삭제 배지 전부.
+            bar.style.cssText = 'display:block; width:100%; height:3px; margin-top:-1.5px; background:var(--doc-label-mark,#800d00); border-radius:1.5px;';
             wrap.appendChild(bar);
             if (draggable) {
                 // 🖐 [2026-11-13] 3px 짜리 선은 그대로 잡기엔 너무 얇다(핀 막대와 같은 함정) —
@@ -2207,8 +2213,8 @@
                     var dot = document.createElement('span');
                     dot.setAttribute('data-line-handle', which);
                     dot.style.cssText = 'position:absolute; top:-5px; ' + (which === 'a' ? 'left:-5px;' : 'left:' + (len - 5) + 'px;')
-                        + ' width:10px; height:10px; border-radius:50%; background:#808080; border:2px solid #fff;'
-                        + ' box-shadow:0 0 0 1px #808080; cursor:move; pointer-events:auto;';
+                        + ' width:10px; height:10px; border-radius:50%; background:var(--doc-label-mark,#800d00); border:2px solid #fff;'
+                        + ' box-shadow:0 0 0 1px var(--doc-label-mark,#800d00); cursor:move; pointer-events:auto;';
                     wrap.appendChild(dot);
                     window._docLabelLineEndpointWire(dot, img, code, li, which);
                 });
@@ -2217,7 +2223,7 @@
                 delBtn.textContent = '✕';
                 delBtn.setAttribute('data-line-del', '');
                 delBtn.style.cssText = 'position:absolute; left:' + (len / 2 - 7) + 'px; top:-18px; width:14px; height:14px;'
-                    + ' line-height:14px; text-align:center; background:#808080; color:#fff; border-radius:50%;'
+                    + ' line-height:14px; text-align:center; background:var(--doc-label-mark,#800d00); color:#fff; border-radius:50%;'
                     + ' font-size:9px; font-weight:bold; text-decoration:none; box-shadow:0 0 0 1px #fff; pointer-events:auto; transform:rotate(' + (-angle) + 'deg);';
                 delBtn.onclick = function (ev) { ev.preventDefault(); window._docLabelLineDel(code, li); };
                 wrap.appendChild(delBtn);
