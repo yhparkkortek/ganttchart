@@ -1891,7 +1891,7 @@
         //    다시 그리듯 가벼운 연산 — QR 1~3개뿐이라 매 move 마다 돌려도 무리 없다).
         var redraw = function () {
             var bodyEl2 = document.getElementById('doclabelart-body');
-            if (bodyEl2) window._docLabelCodesApply(bodyEl2, code);
+            if (bodyEl2) { window._docLabelCodesApply(bodyEl2, code); window._docLabelMarksApply(bodyEl2); }
         };
         var onMove = function (ev) {
             moved = true;
@@ -1962,6 +1962,16 @@
                 + '</span>';
         }).join('');
     };
+    // 🎯 [2026-12-03, 사용자 신고 "인증마크 색상은 아직도 갈색? 보색으로 적용해줘 바코드 QR도
+    //    함께"] 지금 보색(`--doc-label-mark`)을 **읽는 곳 하나** — QR·바코드·인증마크(PNG 재색칠)
+    //    가 전부 이 함수로 읽는다(흩어져서 적으면 테마가 바뀔 때 한쪽만 갱신된다).
+    var _docLabelMarkColor = function () {
+        try {
+            var v = getComputedStyle(document.documentElement).getPropertyValue('--doc-label-mark');
+            v = (v || '').trim();
+            return v || '#800d00';
+        } catch (e) { return '#800d00'; }
+    };
     // 실제 그림 생성 — `_docLabelLinesApply` 와 같은 "렌더 직후, 매번 다시 그린다" 패턴.
     //    ⚠️ QRCode.js 는 대상 엘리먼트를 스스로 비우지 않는다 — 다시 그릴 때마다 직접 비울 것.
     window._docLabelCodesApply = function (container, code) {
@@ -1995,7 +2005,7 @@
                     //    사진이 그 사이로 비치므로, 배경 대비가 약한 사진에서는 QR 인식률이 떨어질
                     //    수 있다(요청한 사람도 인지한 트레이드오프).
                     new window.QRCode(canvas, { text: value, width: w, height: w,
-                        colorDark: '#808080', colorLight: 'rgba(0,0,0,0)',
+                        colorDark: _docLabelMarkColor(), colorLight: 'rgba(0,0,0,0)',
                         correctLevel: window.QRCode.CorrectLevel.M });
                 } else {
                     if (!window.JsBarcode) return;
@@ -2009,8 +2019,9 @@
                     //    중앙으로 이동 배치해줘"] 세로 위치만 중앙(`vbH/2`) → **하단**으로.
                     //    가로는 원래부터 중앙(`text-anchor:middle`, `x:vbW/2`) 그대로.
                     var fontSize = Math.max(8, h * 0.18);
+                    var markColor = _docLabelMarkColor();
                     window.JsBarcode(svg, value, { format: 'CODE128', displayValue: false,
-                        height: h, margin: 0, lineColor: '#808080', background: 'transparent' });
+                        height: h, margin: 0, lineColor: markColor, background: 'transparent' });
                     svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%');
                     svg.style.display = 'block';
                     var vb = svg.viewBox && svg.viewBox.baseVal;
@@ -2025,13 +2036,59 @@
                     var txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
                     txt.setAttribute('x', String(vbW / 2)); txt.setAttribute('y', String(textY));
                     txt.setAttribute('text-anchor', 'middle'); txt.setAttribute('dominant-baseline', 'middle');
-                    txt.setAttribute('font-size', String(fontSize)); txt.setAttribute('fill', '#808080');
+                    txt.setAttribute('font-size', String(fontSize)); txt.setAttribute('fill', markColor);
                     txt.textContent = value;
                     svg.appendChild(txt);
                 }
             } catch (e) {
                 canvas.innerHTML = '<span style="color:#808080; font-size:0.6em;">' + _esc(_t('생성 실패', 'render failed')) + '</span>';
             }
+        });
+    };
+    // 🎯🎯 [2026-12-03 2차] 인증마크(UL·CE·FCC·DC·AC) PNG 를 **매번 지금 보색으로 다시 칠한다**
+    //    — `_docLabelCodesApply`(QR·바코드)와 같은 "렌더 직후, 매번 다시 그린다" 패턴. 원본
+    //    흑백 PNG 는 `<img>` 로 한 번 받아 **모듈 캐시**(`_certMarkImgCache`, 키당 1개)에 두고
+    //    매번 새로 받지 않는다 — 캔버스에 그린 뒤 알파가 있는 칸만 지금 색으로 덮어 칠한다
+    //    (`tools/recolor-certmarks.py` 와 같은 "알파는 그대로, RGB 만 치환" 규칙).
+    //    ⚠️ 로딩 실패·아직 못 받았으면 **조용히 건너뛴다**(캔버스가 비어 있을 뿐 — 다음 렌더에서
+    //    다시 시도, 과거 mask-image 처럼 엉뚱한 사각형을 그리지 않는다).
+    var _certMarkImgCache = {};
+    var _certMarkImg = function (keyLc) {
+        var cached = _certMarkImgCache[keyLc];
+        if (cached) return cached;
+        var img = new Image();
+        img.src = 'assets/certmarks/' + keyLc + '.png?v=' + CERT_MARK_ASSET_VER;
+        cached = { img: img, ready: false };
+        img.onload = function () { cached.ready = true; _docLabelRefresh(); };
+        _certMarkImgCache[keyLc] = cached;
+        return cached;
+    };
+    window._docLabelMarksApply = function (container) {
+        if (!container) return;
+        var color = _docLabelMarkColor();
+        [].slice.call(container.querySelectorAll('[data-mark-canvas]')).forEach(function (canvas) {
+            var key = canvas.getAttribute('data-mark-key');
+            if (!key) return;
+            var entry = _certMarkImg(key);
+            if (!entry.ready) return;   // 아직 못 받음 — onload 가 다시 불러준다
+            var r = canvas.getBoundingClientRect();
+            var w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
+            if (canvas.width === w && canvas.height === h && canvas.getAttribute('data-mark-color') === color) return;   // 바뀐 게 없으면 다시 안 그림
+            canvas.width = w; canvas.height = h;
+            canvas.setAttribute('data-mark-color', color);
+            try {
+                var ctx2d = canvas.getContext('2d');
+                ctx2d.clearRect(0, 0, w, h);
+                ctx2d.drawImage(entry.img, 0, 0, w, h);
+                var hx = String(color).replace('#', '');
+                if (hx.length === 3) hx = hx.split('').map(function (c) { return c + c; }).join('');
+                var rgb = [parseInt(hx.slice(0, 2), 16) || 0, parseInt(hx.slice(2, 4), 16) || 0, parseInt(hx.slice(4, 6), 16) || 0];
+                var id = ctx2d.getImageData(0, 0, w, h), px = id.data;
+                for (var i = 0; i < px.length; i += 4) {
+                    if (px[i + 3] > 0) { px[i] = rgb[0]; px[i + 1] = rgb[1]; px[i + 2] = rgb[2]; }
+                }
+                ctx2d.putImageData(id, 0, 0);
+            } catch (eDraw) { /* 캔버스 실패 — 다음 렌더에서 다시 시도, 조용히 넘어간다 */ }
         });
     };
     // 📏 [2026-11-13, 사용자 요청] "직선도 그릴 수 있으면 좋겠다(TXT 와 같은 색상)" — 두 끝점을
@@ -2331,9 +2388,17 @@
                     + ' font-weight:bold; background:transparent; color:var(--doc-label-mark,#800d00); font-size:1.3em; white-space:nowrap;">' + _esc(cat.label) + '</span>';
             } else {
                 wrapStyle += ' width:' + (m.wem || 4) + 'em; aspect-ratio:' + cat.w + '/' + cat.h + ';';
-                var markUrl = 'assets/certmarks/' + cat.key + '.png?v=' + CERT_MARK_ASSET_VER;
-                inner = '<img data-mark-img src="' + markUrl + '" draggable="false" ondragstart="return false;"'
-                    + ' style="display:block; width:100%; height:100%;">';
+                // 🎯🎯 [2026-12-03 2차, 사용자 신고 "인증마크 색상은 아직도 갈색? 보색으로
+                //    적용해줘"] 1차(아래 📍 주석)는 PNG 파일 RGB 자체를 **한 번 구워서** 고정
+                //    색을 입혔는데, 그 고정값(#800d00)이 이 프로젝트의 실제 라이브 보색(파랑
+                //    계열)과 달라 "여전히 갈색"으로 보였다 — 테마가 바뀔 때마다 다시 구워야
+                //    하는 한계가 그대로 드러난 것. → **캔버스로 매번 다시 칠한다**(QR·바코드와
+                //    같은 "렌더 직후 JS 가 그린다" 패턴, `window._docLabelMarksApply`) — 파일은
+                //    흑백 원본 그대로 두고, 화면에 그릴 때마다 지금의 `_docLabelMarkColor()` 로
+                //    덮어 칠해서 테마가 바뀌면 다음 렌더에 저절로 따라간다(PNG 를 다시 구울 필요
+                //    없음). ⚠️ CSS `mask-image` 는 과거 실측 버그(마스크 로드 실패 시 사각형
+                //    그대로 노출)로 버린 전력이 있다 — 그 방식은 다시 쓰지 않는다.
+                inner = '<canvas data-mark-canvas data-mark-key="' + _esc(cat.key) + '" style="display:block; width:100%; height:100%;"></canvas>';
             }
             return '<span data-mark-wrap data-mark-idx="' + mi + '" title="' + _esc(cat.label) + '" style="' + wrapStyle + '">'
                 + inner
@@ -3571,6 +3636,7 @@
                 window._docLabelNotesApplyFont(bodyEl, img, code, wPx);
                 window._docLabelLinesApply(bodyEl, img, code, idle);
                 window._docLabelCodesApply(bodyEl, code);
+                window._docLabelMarksApply(bodyEl);
             });
         }
         if (img && cropping) window._docLabelCropWire(img);
@@ -3582,6 +3648,7 @@
                     window._docLabelNotesApplyFont(bodyEl, img, code);
                     window._docLabelLinesApply(bodyEl, img, code, idle);
                     window._docLabelCodesApply(bodyEl, code);
+                    window._docLabelMarksApply(bodyEl);
                 }, { once: true });
             }
         }
@@ -3621,7 +3688,7 @@
             });
         }
         // 📏 [2026-11-13] 직선 — idle 이 아니어도 보여는 준다(끌기만 idle 일 때). 코드도 같이.
-        if (img) { window._docLabelLinesApply(bodyEl, img, code, idle); window._docLabelCodesApply(bodyEl, code); }
+        if (img) { window._docLabelLinesApply(bodyEl, img, code, idle); window._docLabelCodesApply(bodyEl, code); window._docLabelMarksApply(bodyEl); }
         // ⠿ [2026-11-13] 번호 목록 순서 바꾸기 — 도안 유무·idle 상태와 무관하게 목록 자체는
         //    늘 보이므로 이 감싸는 `if` 바깥에서 건다.
         [].slice.call(bodyEl.querySelectorAll('[data-note-reorder-handle]')).forEach(function (handle) {
@@ -4047,6 +4114,7 @@
                     window._docLabelNotesApplyFont(wrap, img, cur.code);
                     window._docLabelLinesApply(wrap, img, cur.code, false);
                     window._docLabelCodesApply(wrap, cur.code);
+                    window._docLabelMarksApply(wrap);
                 };
                 if (img.complete) applyFont(); else img.addEventListener('load', applyFont, { once: true });
             }
@@ -8314,15 +8382,18 @@
                 window._docLabelNotesApplyFont(twrap, timg, tcode, wPx);
                 window._docLabelLinesApply(twrap, timg, tcode, false);
                 window._docLabelCodesApply(twrap, tcode);
+                window._docLabelMarksApply(twrap);
             });
             window._docLabelNotesApplyFont(twrap, timg, tcode);
             window._docLabelLinesApply(twrap, timg, tcode, false);
             window._docLabelCodesApply(twrap, tcode);
+            window._docLabelMarksApply(twrap);
             if (!timg.complete) {
                 timg.addEventListener('load', function () {
                     window._docLabelNotesApplyFont(twrap, timg, tcode);
                     window._docLabelLinesApply(twrap, timg, tcode, false);
                     window._docLabelCodesApply(twrap, tcode);
+                    window._docLabelMarksApply(twrap);
                 }, { once: true });
             }
         });
@@ -9579,7 +9650,8 @@
             window._docLabelNotesApplyFont(root, img, code, W);
             window._docLabelLinesApply(root, img, code, false);
             window._docLabelCodesApply(root, code);
-            await new Promise(function (res) { setTimeout(res, 60); });   // QRCode.js 가 img 를 채우는 틈
+            window._docLabelMarksApply(root);
+            await new Promise(function (res) { setTimeout(res, 60); });   // QRCode.js·인증마크 캔버스가 채워지는 틈
             // 캔버스 → 그림, 그림 주소 → dataURL(foreignObject 는 바깥 주소를 못 불러온다)
             [].slice.call(root.querySelectorAll('canvas')).forEach(function (cv) {
                 var r = cv.getBoundingClientRect(), im = document.createElement('img');
