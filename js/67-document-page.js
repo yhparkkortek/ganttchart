@@ -1553,7 +1553,10 @@
     //    성공했지만 화면만 안 바뀌었다. 덮어쓸 때마다 올리는 버전 번호를 쿼리에 실어 매번 다른
     //    주소로 만든다(코드 하나에 번호 하나 — 모달·표 썸네일 둘 다 이 번호를 같이 쓴다).
     window._docLabelArtVer = window._docLabelArtVer || {};
-    var _docLabelBumpVer = function (code) { window._docLabelArtVer[code] = (window._docLabelArtVer[code] || 0) + 1; };
+    var _docLabelBumpVer = function (code) {
+        window._docLabelArtVer[code] = (window._docLabelArtVer[code] || 0) + 1;
+        if (window._docLabelThumbSnapCache) delete window._docLabelThumbSnapCache[code];   // 도안 파일 자체가 바뀌었다 — 썸네일도 다시 굽는다
+    };
     var _docLabelArtSrc = function (code, artFile) {
         return BACKEND + '/doc/get?folder=' + encodeURIComponent(_LABEL_ART_FOLDER) + '&name=' + encodeURIComponent(artFile)
             + '&_v=' + (window._docLabelArtVer[code] || 0);
@@ -1563,6 +1566,9 @@
     //    충돌하지 않게). 끌 때 비율을 지킬지는 전역 체크(`_docLabelAspectLock`) 하나로 모달·표 둘 다 같이 쓴다.
     window._docLabelThumbSizeCache = window._docLabelThumbSizeCache || {};   // code -> {w,h} | null
     window._docLabelAspectLock = window._docLabelAspectLock !== false;       // 기본 켬
+    // 🖼️ [2026-12-03] 표 썸네일용 평평한 스냅샷 그림 캐시 — code -> dataURL(완성) | 'pending'(굽는 중) | null(실패).
+    //    `_docLabelThumbSnapEnsure`(아래 `_docLabelArtSnapshotPng` 근처)가 채운다.
+    window._docLabelThumbSnapCache = window._docLabelThumbSnapCache || {};
     // 🗑️ [2026-11-13, 사용자 결정] "기재내용 기능은 필요없으니 삭제" — Part No 등 고정 항목표
     //    기능을 뺐다(도안 위 "표시"(드래그 핀)로 실제로 쓰고 있어 중복이었다). 예전에 저장된
     //    `it.fields`/`it.fieldsCustom` 값은 건드리지 않는다(화면에서만 빠진다).
@@ -2271,6 +2277,7 @@
         _docLabelRefresh();
     };
     window._docLabelNotesSave = async function (code) {
+        if (window._docLabelThumbSnapCache) delete window._docLabelThumbSnapCache[code];   // 표시가 바뀌었다 — 썸네일 스냅샷도 다시 굽는다
         var notes = window._docLabelNotesCache[code] || [];
         var size = window._docLabelSizeCache[code] || null;
         var thumbSize = window._docLabelThumbSizeCache[code] || null;
@@ -2585,6 +2592,37 @@
         if (!list[i]) return;
         if (!confirm(_t('이 표시를 지웁니다:\n\n' + list[i].text, 'Delete this note?'))) return;
         list.splice(i, 1);
+        _docLabelRefresh();
+        await window._docLabelNotesSave(code);
+    };
+    // ☑️🗑️ [2026-12-03, 사용자 요청 "여러 항목을 실수로 만들었는데 지우려면 하나씩 지워야 해서
+    //    불편하다 — 일괄로 삭제할수 있는 기능"] 하단 표시 목록의 체크박스 선택 상태(화면 전용,
+    //    서버엔 안 저장) + 선택한 것만 한 번에 지운다.
+    window._docLabelNoteBulkSel = window._docLabelNoteBulkSel || {};   // code -> {idx: true}
+    window._docLabelNoteBulkToggle = function (code, idx, checked) {
+        var sel = window._docLabelNoteBulkSel[code] = window._docLabelNoteBulkSel[code] || {};
+        if (checked) sel[idx] = true; else delete sel[idx];
+        _docLabelRefresh();
+    };
+    window._docLabelNoteBulkToggleAll = function (code, checked) {
+        var notes = window._docLabelNotesCache[code] || [];
+        var sel = {};
+        if (checked) notes.forEach(function (n, i) { sel[i] = true; });
+        window._docLabelNoteBulkSel[code] = sel;
+        _docLabelRefresh();
+    };
+    window._docLabelNoteBulkDelete = async function (code) {
+        var sel = window._docLabelNoteBulkSel[code] || {};
+        var idxs = Object.keys(sel).filter(function (k) { return sel[k]; }).map(Number);
+        if (!idxs.length) return;
+        var list = window._docLabelNotesCache[code] || [];
+        if (!confirm(_t('선택한 표시 ' + idxs.length + '개를 지웁니다 — 되돌릴 수 없습니다.',
+                         'Delete the ' + idxs.length + ' selected note(s) — this cannot be undone.'))) return;
+        var dropSet = {};
+        idxs.forEach(function (i) { dropSet[i] = true; });
+        window._docLabelNotesCache[code] = list.filter(function (n, i) { return !dropSet[i]; });
+        window._docLabelNoteBulkSel[code] = {};
+        if (window._docLabelActiveNote && window._docLabelActiveNote.code === code) window._docLabelActiveNote = null;
         _docLabelRefresh();
         await window._docLabelNotesSave(code);
     };
@@ -3592,6 +3630,25 @@
             //    Ctrl+Enter 로**(또는 ＋ 추가 버튼).
             // 📜 [2026-11-19, 사용자 요청] "5개 넘어가면 스크롤" — 목록 자체가 끝없이 길어지던 것을
             //    5줄 높이로 고정하고 그 안에서만 스크롤(`overflow-y:auto`).
+            // 🗑️☑️ [2026-12-03, 사용자 요청 "실수로 여러개 만들었는데 지우려면 하나씩 지워야
+            //    하니 불편하네 / 일괄로 수정 삭제할수 있는 기능 넣어줘"] 체크박스로 여러 개
+            //    고른 뒤 한 번에 지운다(수정은 여전히 한 줄씩 — 글이 전부 달라서 "일괄 수정"은
+            //    뜻이 없다). 선택 상태는 `window._docLabelNoteBulkSel[code]` — 서버에 안 저장,
+            //    화면 전용. 되돌리기가 없으니(라벨 표시엔 Undo 기록이 없다) `confirm()` 으로 막는다.
+            + (notes.length > 1 ? (function () {
+                var sel = window._docLabelNoteBulkSel[code] || {};
+                var n = Object.keys(sel).filter(function (k) { return sel[k]; }).length;
+                var allOn = n > 0 && n === notes.length;
+                return '<div data-note-bulkbar style="display:flex; align-items:center; gap:10px; margin-top:8px;'
+                    + ' padding-top:6px; border-top:1px solid #e9ecef; font-size:11px;">'
+                    + '<label style="display:flex; align-items:center; gap:4px; cursor:pointer; color:#495057;">'
+                    + '<input type="checkbox" onclick="window._docLabelNoteBulkToggleAll(\'' + _esc(code) + '\',this.checked);"'
+                    + (allOn ? ' checked' : '') + '> ' + _esc(_t('전체 선택', 'Select all')) + '</label>'
+                    + '<a href="#" onclick="window._docLabelNoteBulkDelete(\'' + _esc(code) + '\');return false;"'
+                    + ' style="color:' + (n ? '#b1432f' : '#adb5bd') + '; font-weight:bold;'
+                    + (n ? ' cursor:pointer;' : ' cursor:default; pointer-events:none;') + '">🗑️ '
+                    + _esc(_t('선택 삭제', 'Delete selected')) + (n ? ' (' + n + ')' : '') + '</a></div>';
+            })() : '')
             + (notes.length ? '<div data-note-list data-note-list-code="' + _esc(code) + '" style="text-align:left; font-size:11.5px;'
                 + ' color:#495057; margin-top:8px; border-top:1px solid #e9ecef; padding-top:6px;'
                 + (notes.length > 5 ? ' max-height:150px; overflow-y:auto;' : '') + '">'
@@ -3613,7 +3670,10 @@
                     // 🗑️🗑️ [2026-11-19, 사용자 요청] "각 행에 붙여둔 X 버튼도 삭제" — Delete 키로
                     //    지금 선택된 표시를 지울 수 있게 되면서(⌨️ 키다운 핸들러), 줄마다 있던
                     //    ✕ 버튼은 더 안 둔다.
+                    var bulkSel = window._docLabelNoteBulkSel[code] || {};
                     return '<div data-note-row data-note-idx2="' + ni + '" style="display:flex; align-items:flex-start; gap:4px; margin-top:2px;">'
+                        + (notes.length > 1 ? '<input type="checkbox" onclick="window._docLabelNoteBulkToggle(\'' + _esc(code) + '\',' + ni
+                          + ',this.checked);" style="margin-top:3px; cursor:pointer;"' + (bulkSel[ni] ? ' checked' : '') + '>' : '')
                         + '<span data-note-reorder-handle title="' + _esc(_t('끌어서 순서 바꾸기', 'drag to reorder')) + '"'
                         + ' style="flex:0 0 1.1em; text-align:center; padding-top:2px; cursor:grab; color:#adb5bd; user-select:none;">⠿</span>'
                         + '<span style="flex:0 0 1.6em; text-align:right; padding-top:2px;">' + (ni + 1) + '.</span>'
@@ -7690,6 +7750,7 @@
                     var marks = (itCode && window._docLabelMarksCache[itCode]) || [];
                     var boxes = (itCode && window._docLabelBoxesCache[itCode]) || [];
                     var codes = (itCode && window._docLabelCodesCache[itCode]) || [];
+                    var lines = (itCode && window._docLabelLinesCache[itCode]) || [];
                     var artCell;
                     // 📤 [2026-11-13, 사용자 요청] "PPT 등으로 완성한 이미지를 바로 올릴 수 있나" — 코드만
                     //    있으면 SAP 검색 없이도 로컬 파일을 바로 공용 도안으로 올린다(크기·회전과 같이
@@ -7741,17 +7802,35 @@
                             + ((thumbSz && thumbSz.w && thumbSz.h)
                                ? (' width:' + thumbSz.w + 'px; height:' + thumbSz.h + 'px; max-height:none;')
                                : ' max-height:400px;');
-                        // 🔤 [2026-11-13, 사용자 요청] "모달에서 수정한 내용을 도표에서도 실시간으로" —
-                        //    표 썸네일에도 **같은 마커**(보기 전용, 끌기는 모달에서만)를 얹는다. 모달에서
-                        //    표시를 고치면 `_docLabelRefresh()` 가 이 표도 같이 다시 그려서 따로 손댈 게 없다.
+                        // 🖼️🖼️ [2026-12-03, 사용자 요청 "엑셀 원본 문서에서처럼 라벨을 그림으로
+                        //    표시해주는데 썸네일도 그림으로 표시해줘 / TXT 크기 위치가 맞지 않아서
+                        //    썸네일 라벨이 엉망으로 표시됨"] 작은 표 썸네일에서는 글자상자(note)의
+                        //    `em` 글자 크기가 **최소 9px 바닥**(`_docLabelNoteFontPx`)에 걸려 이미지
+                        //    폭에 안 맞게 커져 버린다 — 라이브 HTML 오버레이 대신, 원본저장 엑셀과
+                        //    **같은 함수**(`_docLabelArtSnapshotPng`)로 도안+표시를 한 장의 그림으로
+                        //    평평하게 구워 그 그림만 보여준다(그리는 규칙 한 벌 — 화면·엑셀이 항상 같다).
+                        //    아직 안 구워졌으면 원본 그림만(오버레이 없이) 먼저 보여주고 뒤에서 굽는다.
+                        var hasOverlay = !!(notes.length || marks.length || boxes.length || codes.length || lines.length);
+                        var thumbSnap = hasOverlay ? window._docLabelThumbSnapCache[itCode] : undefined;
+                        if (hasOverlay && thumbSnap === undefined && window._docLabelThumbSnapEnsure) {
+                            window._docLabelThumbSnapEnsure(itCode);
+                        }
+                        // 굽기에 실패했으면(snap===null) 예전처럼 라이브 오버레이로 대신 보여준다.
+                        var useLiveOverlay = hasOverlay && thumbSnap === null;
+                        var thumbSrc = (hasOverlay && typeof thumbSnap === 'string') ? thumbSnap : _docLabelArtSrc(itCode, artFile);
                         artCell = '<div style="position:relative; display:inline-block;">'
-                                + '<img data-thumb-img="' + _esc(itCode) + '" src="' + _esc(_docLabelArtSrc(itCode, artFile))
+                                + '<img data-thumb-img="' + _esc(itCode) + '" src="' + _esc(thumbSrc)
                                 + '" style="' + thumbImgStyle + '"'
                                 + ' onclick="window._docLabelArtModalOpen(\'' + _esc(form.id) + '\',' + i + ');return false;">'
-                                + _docLabelNoteMarkersHtml(notes, false, itCode)
-                                + _docLabelMarkMarkersHtml(marks, false, itCode)
-                                + _docLabelBoxMarkersHtml(boxes, false, itCode)
-                                + _docLabelCodeMarkersHtml(codes, false, itCode)
+                                + (useLiveOverlay ? (
+                                      _docLabelNoteMarkersHtml(notes, false, itCode)
+                                    + _docLabelMarkMarkersHtml(marks, false, itCode)
+                                    + _docLabelBoxMarkersHtml(boxes, false, itCode)
+                                    + _docLabelCodeMarkersHtml(codes, false, itCode)
+                                  ) : '')
+                                + (hasOverlay && thumbSnap === 'pending' ? '<div class="doc-noprint" style="position:absolute; left:2px; top:2px;'
+                                  + ' font-size:10px; color:#868e96; background:rgba(255,255,255,.85); padding:1px 4px; border-radius:3px;">'
+                                  + _esc(_t('그리는 중…', 'rendering…')) + '</div>' : '')
                                 // 🧹 [2026-11-19, 사용자 요청] "썸네일 오른쪽 하단 모서리 사각형도
                                 //    삭제" — 다른 크기조절 손잡이와 같은 방식(보이는 사각형만
                                 //    없애고, 끌 수 있는 영역은 그대로 투명하게 남긴다).
@@ -9685,6 +9764,20 @@
         } finally {
             if (host && host.parentNode) host.parentNode.removeChild(host);
         }
+    };
+    // 🖼️ [2026-12-03] 표 썸네일이 쓰는 입구 — 한 번에 하나씩만 굽는다('pending' 가드), 끝나면
+    //    표를 한 번 더 그려서 평평한 그림으로 바꿔 끼운다. `_docLabelBumpVer`/`_docLabelNotesSave`
+    //    가 캐시를 지우면 다음 렌더에서 다시 불린다.
+    window._docLabelThumbSnapEnsure = function (code) {
+        if (!code || window._docLabelThumbSnapCache[code] !== undefined) return;
+        window._docLabelThumbSnapCache[code] = 'pending';
+        window._docLabelArtSnapshotPng(code).then(function (dataUrl) {
+            window._docLabelThumbSnapCache[code] = dataUrl || null;
+            if (window._docRender) window._docRender();
+        }).catch(function () {
+            window._docLabelThumbSnapCache[code] = null;
+            if (window._docRender) window._docRender();
+        });
     };
 
     window._docLabelSpecFields = function (formId) {
