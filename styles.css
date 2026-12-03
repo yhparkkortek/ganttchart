@@ -3085,6 +3085,10 @@ tr.jira-zebra-b { background: #e8f2f3; }
 /*  ↳ [같은 날] 🔍 점검 보기도 같은 규칙 — 거기선 겹치진 않았지만 이름 뒷부분이 입력칸 밑에 **잘려** 끝까지 못 읽었다(실측 24칸). */
 #doc-page-body table.doc-t th,
 #doc-page-body table.doc-t td.doc-lab { white-space:normal; word-break:keep-all; overflow-wrap:anywhere; }
+/* [2026-12-03 사용자 요청] 모델명세서 SPECIFICATION 표의 TYPE·ITEM 은 이름표 칸(doc-lab)이면서 doc-clip — 위 줄바꿈 규칙에 덮여 두 줄로 깨졌다.
+   한 줄로 자르고 긴 글은 말풍선(js/67 mouseover 가 title 을 단다). 인쇄는 아래 print 규칙대로 줄바꿈. */
+#doc-page-body table.doc-t td.doc-lab.doc-clip { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media print { #doc-page-body table.doc-t td.doc-lab.doc-clip { white-space:normal; overflow:visible; } }
 #doc-page-body.doc-mode-write .doc-in { border-color:transparent; background:transparent; border-radius:2px; padding:3px 4px; }
 #doc-page-body.doc-mode-write .doc-in:hover { background:#f8f9fa; }
 #doc-page-body.doc-mode-write .doc-in.own { border-color:transparent; background:transparent; font-weight:normal;
