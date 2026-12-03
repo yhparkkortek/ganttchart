@@ -718,7 +718,9 @@
     //    적었을 때만** 기본값으로 쓴다. 사람이 적으면(_labelCommonSet) 그 값이 그대로 이긴다.
     var LABEL_COMMON_DEFAULTS = {
         mfr: 'KORTEK CORPORATION',
-        addr: '26, Venture-ro 24 beon-gil, Yeonsu-gu Incheon, Korea'
+        addr: '26, Venture-ro 24 beon-gil, Yeonsu-gu Incheon, Korea',
+        // 🆔 [2026-12-03 사용자 요청] VENDOR I.D — 제조사·주소와 같은 "실측 라벨 그대로"의 회사 공통값.
+        vendorId: '4238'
     };
     var _labelCommonGet = function () {
         var o; try { o = JSON.parse(localStorage.getItem(LABEL_COMMON_KEY) || '{}') || {}; } catch (e) { o = {}; }
@@ -820,6 +822,11 @@
             var mv = String(_autoOf(ctx, 'meta.모델풀네임').v || '').replace(/^\d{6}_/, '').trim();
             return { v: mv, src: mv ? _t('Summary ▸ KTK PN_모델명(6자리 코드 제외)', 'Summary ▸ KTK PN_Model (code stripped)')
                                      : _t('Summary 에 모델명 없음', 'No model name in Summary') };
+        }
+        // 🏷 [2026-12-03 사용자 요청] DATE CODE — 실제 생산 년/주는 매 제작마다 달라 앱이 모른다.
+        //    항상 **빈칸 서식 문구**만 넣어 두고, 년/주는 사람이 직접 고쳐 적는다.
+        if (from === 'label:dateCodeTemplate') {
+            return { v: 'xx/xx (Year/week)', src: _t('고정 서식 — 실제 년/주는 직접 고쳐 적어 주세요', 'Fixed placeholder — fill in the actual year/week') };
         }
         // 🏭🏭 [2026-12-02 실측] 사용자가 건넨 실제 "LNW Label information(Stellar 32inch).pptx" 를
         //    열어 보니 라벨 문구가 'Made in Vietnam' — **제조사/주소와 달리 제조지(원산지)는 회사
@@ -1210,7 +1217,17 @@
         { key: '제조사', from: 'common:mfr', ko: '제조사', en: 'Manufacturer', notePrefix: true },
         { key: '주소', from: 'common:addr', ko: '주소', en: 'Address', notePrefix: true },
         // 제조지는 "Made in Vietnam" 처럼 그 자체로 완결된 문구라 접두어를 안 붙인다(실측 pptx).
-        { key: '제조지', from: 'pl:factory', ko: '제조지', en: 'Made in', notePrefix: false }
+        { key: '제조지', from: 'pl:factory', ko: '제조지', en: 'Made in', notePrefix: false },
+        // 🆔🏷 [2026-12-03 사용자 요청] VENDOR I.D·DATE CODE·VIDEO F/W·TOUCH F/W 추가.
+        //    VENDOR I.D 는 제조사·주소와 같은 "이 PC 공용 회사 정보"(`common:`, 기본값 4238).
+        //    DATE CODE 는 실제 값이 아니라 제작 때마다 바뀌는 **빈칸 서식**이라(`label:
+        //    dateCodeTemplate`) 항상 같은 고정 문구만 넣고, 년/주는 사람이 직접 고쳐 적는다.
+        //    VIDEO F/W·TOUCH F/W 는 이미 있는 Customer SPEC 별칭(`specFw`/`specTouchFw`,
+        //    js/67 `_SPEC_ALIAS`)을 그대로 — 두 벌로 새로 만들지 않는다.
+        { key: 'VENDOR I.D', from: 'common:vendorId', ko: 'VENDOR I.D', en: 'VENDOR I.D', notePrefix: true },
+        { key: 'DATE CODE', from: 'label:dateCodeTemplate', ko: 'DATE CODE', en: 'DATE CODE', notePrefix: true },
+        { key: 'VIDEO F/W', from: 'specFw', ko: 'VIDEO F/W', en: 'VIDEO F/W', notePrefix: true },
+        { key: 'TOUCH F/W', from: 'specTouchFw', ko: 'TOUCH F/W', en: 'TOUCH F/W', notePrefix: true }
     ];
     var _labelQuickFields = function (formId) {
         var d = _docData(formId), ctx = window._dgCollect ? window._dgCollect() : {};
