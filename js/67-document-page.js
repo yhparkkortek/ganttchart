@@ -1947,22 +1947,20 @@
                 + ' border-radius:0.2em; z-index:1; box-sizing:border-box; padding:0.2em;'
                 + (draggable ? ' cursor:grab;' : '')
                 + (isSel ? ' outline:2px dashed #2f9e44; outline-offset:2px;' : '');
+            // 🖱️🗑️ [2026-12-03, 사용자 요청 "DEL 누르면 삭제되니 X 표시 지웁시다 / 더블클릭하면
+            //    수정되도록 만들고 수정을 위한 도트도 삭제합시다"] ✏(수정)·✕(삭제) 배지를
+            //    없앴다 — 삭제는 **Delete 키**(선택된 QR/바코드를 지우는 전역 핸들러, 이미
+            //    있음)로, 수정은 **더블클릭**(표시(note)의 더블클릭 수정과 같은 UX)으로.
+            var codeTitle = c.value + (draggable ? ' (' + _t('더블클릭하면 값을 고칠 수 있습니다', 'double-click to edit') + ')' : '');
             return '<span data-code-wrap data-code-idx="' + ci + '" data-code-kind="' + _esc(c.kind) + '"'
-                + ' data-code-value="' + _esc(c.value) + '" title="' + _esc(c.value) + '" style="' + wrapStyle + '">'
+                + ' data-code-value="' + _esc(c.value) + '" title="' + _esc(codeTitle) + '" style="' + wrapStyle + '"'
+                + (draggable ? ' ondblclick="window._docLabelCodeEdit(\'' + _esc(code) + '\',' + ci + ');"' : '') + '>'
                 + '<span data-code-canvas style="display:block; width:100%; height:100%; pointer-events:none;"></span>'
                 // 🧹 [2026-11-19, 사용자 요청] "크기 조정용 모서리 사각형 표시 삭제해줘(모두)" —
                 //    보이는 사각형만 없앤다 — 잡는 영역은 그대로 투명하게 남겨 끌기는 그대로 된다.
                 + (draggable ? '<span data-code-resize title="' + _esc(_t('끌어서 크기 조절', 'drag to resize')) + '"'
                   + ' style="position:absolute; right:-0.5em; bottom:-0.5em; width:1em; height:1em;'
-                  + ' background:transparent; cursor:nwse-resize; z-index:2; pointer-events:auto;"></span>'
-                  + '<a href="#" onclick="window._docLabelCodeEdit(\'' + _esc(code) + '\',' + ci + ');return false;"'
-                  + ' title="' + _esc(_t('값 고치기', 'edit value')) + '" style="position:absolute; left:-0.6em; bottom:-0.6em; width:1em; height:1em;'
-                  + ' line-height:1em; text-align:center; background:#1971c2; color:#fff; border-radius:50%; font-size:0.6em;'
-                  + ' text-decoration:none; box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✏</a>'
-                  + '<a href="#" onclick="window._docLabelCodeDel(\'' + _esc(code) + '\',' + ci + ');return false;"'
-                  + ' style="position:absolute; left:-0.6em; top:-0.6em; width:1em; height:1em; line-height:1em; text-align:center;'
-                  + ' background:var(--doc-label-mark,#800d00); color:#fff; border-radius:50%; font-size:0.7em; font-weight:bold; text-decoration:none;'
-                  + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✕</a>' : '')
+                  + ' background:transparent; cursor:nwse-resize; z-index:2; pointer-events:auto;"></span>' : '')
                 + '</span>';
         }).join('');
     };
