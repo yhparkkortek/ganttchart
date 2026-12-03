@@ -2411,16 +2411,15 @@
                 //    그대로 노출)로 버린 전력이 있다 — 그 방식은 다시 쓰지 않는다.
                 inner = '<canvas data-mark-canvas data-mark-key="' + _esc(cat.key) + '" style="display:block; width:100%; height:100%;"></canvas>';
             }
+            // 🗑️ [2026-12-03, 사용자 요청 "로고에 X 표시도 삭제해줘"] QR·바코드와 같은 이유 —
+            //    Delete 키 전역 핸들러가 선택된 인증마크도 이미 지운다(`_docLabelActiveMark`/
+            //    `_docLabelMarkDel`), ✕ 배지는 중복이었다.
             return '<span data-mark-wrap data-mark-idx="' + mi + '" title="' + _esc(cat.label) + '" style="' + wrapStyle + '">'
                 + inner
                 // 🧹 [2026-11-13, 사용자 요청] "상자 오른쪽 붉은색 바 삭제해줘" — 보이는 빨간 줄만
                 //    없앤다. 크기조절 손잡이 자체(끌 수 있는 영역)는 그대로 남긴다(투명).
                 + ((draggable && !cat.noImage) ? '<span data-mark-wresize title="' + _esc(_t('끌어서 크기 조절', 'drag to resize')) + '"'
                   + ' style="position:absolute; right:-0.5em; top:0; bottom:0; width:1em; cursor:ew-resize; z-index:2;"></span>' : '')
-                + (draggable ? '<a href="#" onclick="window._docLabelMarkDel(\'' + _esc(code) + '\',' + mi + ');return false;"'
-                  + ' style="position:absolute; left:-0.6em; top:-0.6em; width:1em; height:1em; line-height:1em; text-align:center;'
-                  + ' background:var(--doc-label-mark,#800d00); color:#fff; border-radius:50%; font-size:0.7em; font-weight:bold; text-decoration:none;'
-                  + ' box-shadow:0 0 0 1px #fff;">✕</a>' : '')
                 + '</span>';
         }).join('');
     };
@@ -9719,8 +9718,17 @@
             host = document.createElement('div');
             host.style.cssText = 'position:fixed; left:-30000px; top:0; width:' + W + 'px; pointer-events:none;';
             var ff = getComputedStyle(document.body).fontFamily;
+            // 🎨🎨 [2026-12-03, 사용자 신고 "썸네일 글씨는 갈색으로 보여주네 .. 보색이 아니고"]
+            //    `var(--doc-label-mark,#800d00)` 를 쓰는 **CSS**(글자색·테두리 — CB 같은 글자만
+            //    배지·박스/QR 테두리·직선)는 이 함수가 `data:image/svg+xml` 로 띄우는 **분리된
+            //    문서**(foreignObject) 안에서 렌더링되는데, 그 문서는 메인 페이지의 `:root` 에
+            //    달린 변수를 못 본다 — 그래서 변수가 안 풀려 **매번 대체값(#800d00, 갈색)으로
+            //    떨어졌다**(캔버스로 직접 칠하는 인증마크·QR·바코드는 직렬화 전에 이미 그려 둬서
+            //    괜찮았다). 지금 실제 보색을 이 subtree 의 조상(data-snap-root)에 인라인으로 다시
+            //    선언해 두면 그 변수가 **같이 직렬화**되어 분리된 문서 안에서도 그대로 상속된다.
             host.innerHTML = '<div data-snap-root style="position:relative; width:' + W + 'px; height:' + H + 'px; overflow:hidden;'
-                + ' background:#fff; font-family:' + _esc(ff).replace(/&quot;/g, "'") + '; text-align:left; color:#000;">'
+                + ' background:#fff; font-family:' + _esc(ff).replace(/&quot;/g, "'") + '; text-align:left; color:#000;'
+                + ' --doc-label-mark:' + _esc(_docLabelMarkColor()) + ';">'
                 + '<img data-snap-img src="' + artUrl + '" style="display:block; width:' + W + 'px; height:' + H + 'px;">'
                 + _docLabelNoteMarkersHtml(window._docLabelNotesCache[code] || [], false, code)
                 + _docLabelMarkMarkersHtml(window._docLabelMarksCache[code] || [], false, code)
