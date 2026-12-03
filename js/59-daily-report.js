@@ -2822,22 +2822,9 @@
         }, true);
         document.addEventListener('paste', function (e) {
             if (!modalOpen()) return;
-            var items = (e.clipboardData && e.clipboardData.items) || [];
-            var out = [];
-            for (var i = 0; i < items.length; i++) {
-                if (items[i].kind !== 'file') continue;
-                var f = items[i].getAsFile();
-                if (!f) continue;
-                // 📋 화면 캡처는 이름이 없다(또는 전부 `image.png`) — 날짜로 지어 준다.
-                var nm = String(f.name || '');
-                if (!nm || nm === 'image.png' || nm === 'blob') {
-                    try {
-                        f = new File([f], 'capture_' + ymd() + '_' + String(Date.now()).slice(-6) + '.png',
-                                     { type: f.type || 'image/png' });
-                    } catch (e2) { /* File 생성이 막히면 원본 이름으로 */ }
-                }
-                out.push(f);
-            }
+            // 📋 공용 헬퍼(js/73) — 엑셀·워드에서 글자를 복사하면 글자를 찍은 그림도 같이 와서
+            //   여기 따로 있던 복사본이 그 그림을 첨부로 가로챘다(2026-12-03 신고). 글자가 있으면 빈 배열.
+            var out = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(e, 'capture') : [];
             if (!out.length) return;                  // 글자 붙여넣기는 그대로 입력칸으로
             e.preventDefault();
             e.stopPropagation();

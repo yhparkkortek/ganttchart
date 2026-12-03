@@ -12,9 +12,26 @@
     // 클립보드 붙여넣기 이벤트에서 파일 배열을 뽑는다. 스크린샷은 파일 이름이 없거나
     // `image.png`/`blob`로 다 똑같이 와서, 그럴 때만 `namePrefix_날짜_시각.png`로 지어 준다
     // (실제 파일명이 있으면 그대로 둔다 — 지어내지 않는다).
+    // 📝 클립보드에 **글자**가 있나 — 2026-12-03 사용자 신고 "다른 프로그램에서 TXT 를 복사해서
+    //   붙여 넣기가 안됨 / 그림으로 붙여넣기가 되는 것 같음". 엑셀·워드·파워포인트·일부 메신저는
+    //   글자를 복사해도 클립보드에 글자(text/plain)와 **그 글자를 찍은 그림(image/png)** 을 같이
+    //   올린다. 파일 항목만 보던 이 헬퍼가 그 그림을 집어 preventDefault 로 글자 붙여넣기를 막았다.
+    //   → 비어 있지 않은 글자가 있으면 "글자 붙여넣기"로 본다. 화면 캡처·탐색기 파일 복사는
+    //   글자가 없으므로 예전처럼 첨부된다. (브라우저 '이미지 복사' 는 text/html 만 함께 오고
+    //   text/plain 은 없어서 그대로 그림으로 받는다.)
+    window._dzClipboardHasText = function (e) {
+        var cd = e && e.clipboardData;
+        if (!cd) return false;
+        try {
+            var t = cd.getData('text/plain');
+            return !!(t && String(t).trim());
+        } catch (e2) { return false; }
+    };
+
     window._dzFilesFromClipboard = function (e, namePrefix) {
         var items = (e.clipboardData && e.clipboardData.items) || [];
         var out = [];
+        if (window._dzClipboardHasText(e)) return out;   // 글자가 이긴다 — 위 설명
         for (var i = 0; i < items.length; i++) {
             if (items[i].kind !== 'file') continue;
             var f = items[i].getAsFile();
