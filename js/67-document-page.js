@@ -1787,25 +1787,33 @@
     //    직선의 `_docLabelLinesApply` 와 같은 6곳에서 같이 불린다.
     window._docLabelCodesCache = window._docLabelCodesCache || {};   // code -> [{kind:'qr'|'barcode', value, x, y, wem, hem}]
     // 🔖🔖 [2026-12-03, 사용자 요청 "QR 바코드 표시는 인치두자리/모델구분 앞자리 하나/년월4자리/
-    //    베트남이면 V/씨리얼 5자리"] 앱이 이미 아는 조각(인치·모델구분·오늘 년월·생산국)은 미리
-    //    채우고, **씨리얼만** 사람이 실제 번호로 고쳐 쓴다(제작마다 다른 고유번호라 앱이 모른다
-    //    — DATE CODE 와 달리 날짜로 유도할 수 없다). 모르는 조각은 빈 채로 생략한다(지어내지
-    //    않는다). 인치 2자리는 정수부만(4.3"→04 · 32"→32), 모델구분은 M.C/BOM/Customer SPEC
-    //    과 같은 제품구분자(`window.mcActiveUnit`, MVD→M)의 첫 글자, 생산국은 라벨 제조지와
-    //    같은 자리(`pl:factory`)를 그대로 재사용한다(두 벌로 안 둔다).
+    //    베트남이면 V/씨리얼 5자리" → 2차 "/ 삭제해주고 베트남인데 V가 없음 / 씨리얼은 12345로"]
+    //    앱이 이미 아는 조각(인치·모델구분·오늘 년월·생산국)은 미리 채우고, **씨리얼만** 사람이
+    //    실제 번호로 고쳐 쓴다(제작마다 다른 고유번호라 앱이 모른다 — DATE CODE 와 달리 날짜로
+    //    유도할 수 없다, 기본값 12345). 모르는 조각은 빈 채로 생략한다(지어내지 않는다). 조각
+    //    사이 구분자는 없음(2차 요청 — 전부 그대로 이어 붙인다).
+    //    인치 2자리는 정수부만(4.3"→04 · 32"→32), 모델구분은 M.C/BOM/Customer SPEC 과 같은
+    //    제품구분자(`window.mcActiveUnit`, MVD→M)의 첫 글자.
+    //    ⚠️⚠️ 생산국은 **라벨사양서 칸(제조지)에 사람이 직접 고른 값이 있으면 그걸 먼저** 본다
+    //    (`_labelQuickFields`의 `d.fields[key] || _autoOf(...)` 와 같은 우선순위) — Project
+    //    list 자동값(`pl:factory`)만 보면, 사람이 라벨 칸에서 Vietnam 을 **직접 골라 둬도**
+    //    Project list 쪽이 비어 있거나 Korea 면 V 가 안 붙는 조용한 불일치가 났다.
     var _docLabelSerialAuto = function () {
         var ctx = _ctx();
         var inchN = parseFloat((ctx.meta && ctx.meta.인치) || '');
         var inch2 = isNaN(inchN) ? '' : ((Math.floor(inchN) < 10 ? '0' : '') + Math.floor(inchN));
         var modelLetter = String(window.mcActiveUnit || '').trim().charAt(0).toUpperCase();
-        var d = new Date(), mo = d.getMonth() + 1;
-        var ym4 = String(d.getFullYear()).slice(-2) + (mo < 10 ? '0' : '') + mo;
-        var origin = String((_autoOf(ctx, 'pl:factory') || {}).v || '');
+        var today = new Date(), mo = today.getMonth() + 1;
+        var ym4 = String(today.getFullYear()).slice(-2) + (mo < 10 ? '0' : '') + mo;
+        var formId = (window._docState && window._docState.formId) || 'label-spec';
+        var fd = _docData(formId).fields || {};
+        var origin = (fd['제조지'] != null && String(fd['제조지']).trim())
+            || String((_autoOf(ctx, 'pl:factory') || {}).v || '');
         var originLetter = /vietnam|베트남/i.test(origin) ? 'V' : '';
         var parts = [inch2, modelLetter, ym4];
         if (originLetter) parts.push(originLetter);
-        parts.push('xxxxx');   // 씨리얼 5자리 — 여기만 실제 번호로 고쳐 적는다
-        return parts.filter(function (p) { return p !== ''; }).join('/');
+        parts.push('12345');   // 씨리얼 5자리 — 여기만 실제 번호로 고쳐 적는다
+        return parts.filter(function (p) { return p !== ''; }).join('');
     };
     window._docLabelCodeAdd = function (code, kind) {
         var value = prompt(kind === 'qr' ? _t('QR 코드에 넣을 값을 입력하세요(끝 5자리는 실제 시리얼로 고쳐 주세요).', 'Enter the value to encode as a QR code (edit the last 5 digits to the real serial).')
@@ -1995,8 +2003,11 @@
                     canvas.appendChild(svg);
                     // 📍 [2026-11-19, 사용자 요청] "바코드 하단 표시를 중앙으로" — JsBarcode 는
                     //    displayValue 글자 위치로 top/bottom 만 주고 "중앙"은 없다 → displayValue
-                    //    를 끄고 막대 전체 높이로 그린 뒤, 세로 중앙에 직접 글자를 겹쳐 그린다.
-                    //    막대와 겹치면 안 읽히므로 글자 뒤에 옅은 흰 띠를 깔아 가독성을 확보한다.
+                    //    를 끄고 막대 전체 높이로 그린 뒤, 직접 글자를 겹쳐 그린다. 막대와 겹치면
+                    //    안 읽히므로 글자 뒤에 옅은 흰 띠를 깔아 가독성을 확보한다.
+                    // 📍📍 [2026-12-03 사용자 요청 "바코드 중앙에 숫자 표기해주고 있는데 하단
+                    //    중앙으로 이동 배치해줘"] 세로 위치만 중앙(`vbH/2`) → **하단**으로.
+                    //    가로는 원래부터 중앙(`text-anchor:middle`, `x:vbW/2`) 그대로.
                     var fontSize = Math.max(8, h * 0.18);
                     window.JsBarcode(svg, value, { format: 'CODE128', displayValue: false,
                         height: h, margin: 0, lineColor: '#808080', background: 'transparent' });
@@ -2004,14 +2015,15 @@
                     svg.style.display = 'block';
                     var vb = svg.viewBox && svg.viewBox.baseVal;
                     var vbW = (vb && vb.width) || w, vbH = (vb && vb.height) || h;
-                    var midY = vbH / 2;
+                    var bandH = fontSize * 1.3;
+                    var textY = vbH - bandH / 2;   // 띠(흰 배경+글자)의 세로 중심을 바닥에 붙인다
                     var bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-                    bg.setAttribute('x', '0'); bg.setAttribute('y', String(Math.max(0, midY - fontSize * 0.65)));
-                    bg.setAttribute('width', String(vbW)); bg.setAttribute('height', String(fontSize * 1.3));
+                    bg.setAttribute('x', '0'); bg.setAttribute('y', String(Math.max(0, textY - fontSize * 0.65)));
+                    bg.setAttribute('width', String(vbW)); bg.setAttribute('height', String(bandH));
                     bg.setAttribute('fill', 'rgba(255,255,255,0.85)');
                     svg.appendChild(bg);
                     var txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-                    txt.setAttribute('x', String(vbW / 2)); txt.setAttribute('y', String(midY));
+                    txt.setAttribute('x', String(vbW / 2)); txt.setAttribute('y', String(textY));
                     txt.setAttribute('text-anchor', 'middle'); txt.setAttribute('dominant-baseline', 'middle');
                     txt.setAttribute('font-size', String(fontSize)); txt.setAttribute('fill', '#808080');
                     txt.textContent = value;
