@@ -359,6 +359,7 @@
             while ((m = re.exec(String(s || '')))) if (bomCodes[m[2]]) return m[2];
             return '';
         };
+        v.codeIn = codeIn;
         var walk = function (node, path, names, grp) {
             var nm = node.name || '';
             var trail = nm ? names.concat(nm) : names;
@@ -427,7 +428,8 @@
         var seen = {};
         v.parts.forEach(function (p) {
             if (sh.parts[p.userData.key]) return;
-            var c = p.userData.grpCode;
+            var nm2 = (sh.names || {})[p.userData.grp];
+            var c = (nm2 && v.codeIn ? v.codeIn(nm2) : '') || p.userData.grpCode;
             if (!c || !codes[c]) return;
             sh.parts[p.userData.key] = { code: c, name: p.userData.name, auto: true, inst: p.userData.grp };
             if (!seen[p.userData.grp]) { seen[p.userData.grp] = 1; n++; }
@@ -734,7 +736,12 @@
                 cv.setPointerCapture(ev.pointerId);
             }
         });
-        cv.addEventListener('dblclick', function (ev) { if (v.hDraw) { ev.preventDefault(); if (v.hDraw.pts.length > 2) v.hDraw.pts.pop(); hFinish(v); } });
+        cv.addEventListener('dblclick', function (ev) {
+            if (v.hDraw) { ev.preventDefault(); if (v.hDraw.pts.length > 2) v.hDraw.pts.pop(); hFinish(v); return; }
+            if (v.dragMode || hPick(v, ev)) return;
+            var p = pick(v, ev);
+            if (p) { ev.preventDefault(); renameGroup(v, p.userData.grp); }
+        });
         cv.addEventListener('contextmenu', function (ev) {
             ev.preventDefault();
             var hid0 = hPick(v, ev);
@@ -797,7 +804,7 @@
             if (p === v.hover) return;
             v.hover = p;
             var a = p && (v.sheet.parts || {})[p.userData.key];
-            status(v, p ? (p.userData.trail || p.userData.name) + (a ? '  →  ' + a.code : '') : '');
+            status(v, p ? gName(v, p.userData.grp) + '   ·   ' + (p.userData.trail || '') + (a ? '  →  ' + a.code : '') + _t('   (두 번 누르기 = 이름 바꾸기)', '') : '');
             cv.style.cursor = p ? (v.dragMode ? 'move' : ((I().state || {}).armed ? 'crosshair' : 'pointer')) : 'grab';
             refresh(v.sheet, v);
         });
@@ -842,17 +849,53 @@
             var g = p.userData.grp;
             if (seen[g]) return;
             seen[g] = 1;
-            var a = parts[p.userData.key], nm = p.userData.name || '', hay = (nm + ' ' + p.userData.trail + ' ' + (a ? a.code : '')).toLowerCase();
+            var a = parts[p.userData.key], nm = gName(v, g) || '', org = gOrig(v, g), hay = (nm + ' ' + org + ' ' + p.userData.trail + ' ' + (a ? a.code : '')).toLowerCase();
             if (q && hay.indexOf(q) < 0) return;
-            rows.push({ g: g, nm: nm, code: a ? a.code : '', n: (v.groups[g] || []).length, hidden: !(v.groups[g] || [p]).some(function (x) { return x.visible; }) });
+            rows.push({ g: g, nm: nm, ren: nm !== org, org: org, code: a ? a.code : '', n: (v.groups[g] || []).length, hidden: !(v.groups[g] || [p]).some(function (x) { return x.visible; }) });
         });
         box.innerHTML = rows.slice(0, 400).map(function (r) {
             return '<div data-b3g="' + _esc(r.g) + '" style="display:flex; gap:6px; align-items:center; padding:4px 8px; border-bottom:1px solid #f1f3f5; cursor:pointer;' + (v.sel === r.g ? ' background:#ebfbee;' : '') + (r.hidden ? ' opacity:.5;' : '') + '">'
-                + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + _esc(r.nm) + '">' + _esc(r.nm || '-') + '</span>'
+                + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' + (r.ren ? ' color:#1971c2;' : '') + '" title="' + _esc(r.nm + (r.ren ? _t('\n(원래 이름: ', '\n(original: ') + r.org + ')' : '')) + '">' + (r.ren ? '✏️ ' : '') + _esc(r.nm || '-') + '</span>'
                 + (r.code ? '<span style="font:600 11px monospace; color:#c92a2a;">' + _esc(r.code) + '</span>' : '')
+                + '<a data-b3ren="' + _esc(r.g) + '" title="' + _esc(_t('이름 바꾸기 (3D 파일은 그대로)', 'Rename (app only)')) + '" style="cursor:pointer; padding:0 3px; text-decoration:none;">✏️</a>'
                 + '</div>';
         }).join('') + (rows.length > 400 ? '<div style="padding:6px 8px; color:#888;">… +' + (rows.length - 400) + _t(' — 찾는 말을 더 적어 주세요', ' more') + '</div>' : '')
             + (!rows.length ? '<div style="padding:16px 8px; color:#999; text-align:center;">' + _esc(_t('해당하는 부품이 없습니다', 'No match')) + '</div>' : '');
+    };
+    // ✏️ [2026-12-04 사용자 요청 "3D 에 저장된 이름 바꾸기 — 설계자가 잘못 적음 / 공용 부품은?"] 3D 파일은 그대로 두고
+    //    이 앱에만 바꾼 이름을 적는다(sheet.names[부품그룹]). 공용 부품(같은 원래 이름이 여러 개)은 한 번에 모두.
+    //    바꾼 이름에 BOM 코드(6자리)가 있으면 그 코드로 자동 지정 — 사람이 직접 지정한 부품은 안 건드린다.
+    var gOrig = function (v, g) { var q = (v.groups[g] || [])[0]; return q ? q.userData.name : ''; };
+    var gName = function (v, g) { return ((v.sheet && v.sheet.names) || {})[g] || gOrig(v, g); };
+    var renameGroup = function (v, g) {
+        var ii = I(), d = ii.dataW ? ii.dataW() : null, cur = d ? d.sheets.filter(function (s2) { return s2.id === v.sheet.id; })[0] : v.sheet;
+        if (!cur) return;
+        var orig = gOrig(v, g), now = gName(v, g);
+        var nv = prompt(_t('부품 이름 — 3D 파일은 그대로 두고 이 앱에서만 바꿉니다.\n이름에 BOM 코드(6자리)를 넣으면 그 코드로 자동 지정됩니다. 비우면 원래 이름.\n원래 이름: ', 'Part name (app only). Leave empty to restore.\nOriginal: ') + orig, now);
+        if (nv == null) return;
+        nv = nv.trim();
+        var same = Object.keys(v.groups).filter(function (x) { return gOrig(v, x) === orig; });
+        var targets = [g];
+        if (same.length > 1 && confirm(_t('같은 원래 이름("' + orig + '")의 부품이 ' + same.length + '개 있습니다(공용 부품).\n[확인] 모두 바꾸기 · [취소] 이것만', same.length + ' parts share this name. OK = all, Cancel = this one'))) targets = same;
+        cur.names = cur.names || {};
+        cur.parts = cur.parts || {};
+        var codes = {}; (ii.level1 ? ii.level1() : []).forEach(function (it) { codes[it.code] = 1; });
+        var nAs = 0, code = nv && v.codeIn ? v.codeIn(nv) : '';
+        targets.forEach(function (x) {
+            if (!nv || nv === orig) delete cur.names[x]; else cur.names[x] = nv;
+            var ms = v.groups[x] || [];
+            var manual = ms.some(function (q) { var a = cur.parts[q.userData.key]; return a && !a.auto; });
+            if (manual) return;   // 사람이 직접 붙인 코드는 그대로
+            ms.forEach(function (q) { delete cur.parts[q.userData.key]; });
+            var c = code || v.codeIn(orig) || '';
+            if (c && codes[c]) { ms.forEach(function (q) { cur.parts[q.userData.key] = { code: c, name: q.userData.name, auto: true, inst: x }; }); nAs++; }
+        });
+        if (ii.dirty) ii.dirty();
+        var L = code && ii.leftOf ? ii.leftOf(code) : null;
+        _toast(_t('이름을 바꿨습니다(' + targets.length + '개)', 'Renamed (' + targets.length + ')') + (code ? _t(' — ' + code + ' 로 ' + nAs + '개 지정', ' — assigned ' + nAs + ' to ' + code) : '')
+            + (L && L.it && L.have > L.need ? _t(' ⚠️ BOM 수량(' + L.need + ')보다 많습니다(' + L.have + ')', ' ⚠️ more than BOM qty') : ''), L && L.it && L.have > L.need ? 'warning' : 'success', 4500);
+        if (ii.renderAll) ii.renderAll();
+        treeRender(v);
     };
     var treePick = function (v, g) {
         v.sel = v.sel === g ? '' : g;
@@ -889,7 +932,7 @@
             v.sel = v.sel === gid ? '' : gid;
             v.xray = false; treeRender(v);
             if (a && v.sel && window.bomPlacementJump) window.bomPlacementJump(a.code);
-            else if (!a && v.sel) _toast(p.userData.name + _t(' — 왼쪽 목록에서 BOM 부품을 누르면 이 부품에 그 코드가 붙습니다.', ' — click a BOM item on the left to assign it.'), 'info', 3500);
+            else if (!a && v.sel) _toast(gName(v, gid) + _t(' — 왼쪽 목록에서 BOM 부품을 누르면 이 부품에 그 코드가 붙습니다.', ' — click a BOM item on the left to assign it.'), 'info', 3500);
             refresh(sh, v);
             return;
         }
@@ -969,6 +1012,8 @@
                 host.addEventListener('click', function (ev) {
                     var b = ev.target.closest('[data-b3]');
                     if (b) { ev.stopPropagation(); btn(vv, b.getAttribute('data-b3')); return; }
+                    var rn = ev.target.closest('[data-b3ren]');
+                    if (rn) { ev.stopPropagation(); if (vv.ready) renameGroup(vv, rn.getAttribute('data-b3ren')); return; }
                     var tg = ev.target.closest('[data-b3g]');
                     if (tg) { ev.stopPropagation(); if (vv.ready) treePick(vv, tg.getAttribute('data-b3g')); return; }
                     var l = ev.target.closest('[data-b3code]');
