@@ -9762,9 +9762,7 @@ def doc_docx():
         if not any(v.strip() for v in vals):      # 빈 줄 = 구역 끝
             flush()
             continue
-        # 🏷 제목 = **칸이 하나뿐인 줄**. [2026-12-04 원본저장 최종 점검] 예전엔 "값 있는 칸이 하나" 로 봐서,
-        #    값이 빈 칸 줄(['제품 코드', ''])까지 제목으로 바뀌어 의뢰서 2쪽이 파란 제목만 줄줄이 나왔다(PDF 로 확인).
-        if len(vals) == 1 and vals[0].strip():
+        if len([v for v in vals if v.strip()]) == 1 and vals[0].strip():
             flush()
             if first:
                 doc.add_heading(vals[0].strip(), level=0)
@@ -9910,37 +9908,6 @@ def _model_spec_extra_pages(ws, photos, XLImage):
     return placed, want
 
 
-# 기본 글꼴 → 숫자 한 자 폭(px, 96dpi). 모르는 글꼴은 7(Calibri 11). 맑은 고딕 11 = 8 은 Excel 로 실측(모델명세서 양식).
-_XLSX_MAX_DIGIT_PX = {('calibri', 11): 7, ('맑은 고딕', 11): 8, ('malgun gothic', 11): 8, ('맑은 고딕', 10): 7, ('malgun gothic', 10): 7}
-
-
-def _xlsx_max_digit_px(ws):
-    try:
-        f = ws.parent._fonts[0]
-        return _XLSX_MAX_DIGIT_PX.get((str(f.name or '').strip().lower(), int(round(float(f.sz or 11)))), 7)
-    except Exception:
-        return 7
-
-
-def _xlsx_fit_width(ws, landscape=None):
-    """인쇄를 가로 한 쪽에 맞춘다(세로는 쪽 수 제한 없음). 이미 '한 쪽에 맞춤'·인쇄 영역이 있는 시트는 손대지 않는다."""
-    try:
-        sp = ws.sheet_properties.pageSetUpPr
-        if (sp is not None and sp.fitToPage) or ws.print_area:
-            return False
-        from openpyxl.worksheet.properties import PageSetupProperties
-        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
-        ws.page_setup.fitToWidth = 1
-        ws.page_setup.fitToHeight = 0
-        if not ws.page_setup.paperSize:
-            ws.page_setup.paperSize = 9          # A4
-        if landscape is not None:
-            ws.page_setup.orientation = 'landscape' if landscape else 'portrait'
-        return True
-    except Exception:
-        return False
-
-
 def _xlsx_place_photos(ws, area, blobs, XLImage):
     """그림 여러 장을 칸 범위 안에 격자로(비율 유지·가운데) 놓는다. 놓은 장 수를 돌려준다."""
     import base64, math
@@ -9957,10 +9924,6 @@ def _xlsx_place_photos(ws, area, blobs, XLImage):
                 ws.row_dimensions[r].height = each_pt
     # ⚠️ column_dimensions[x] / row_dimensions[r] 는 **없으면 새로 만든다**(열은 너비 13짜리) — 읽기만 해도
     #    양식 열 너비가 바뀌어 표가 넓어졌다(2026-12-01 서명 칸 R~V). 그래서 있는 것만 훑어 읽는다.
-    # 📏 [2026-12-04 원본저장 최종 점검] 열 폭은 **그 통합문서 기본 글꼴의 숫자 폭(mdw)** 으로 잰다(Excel 과 같은 식).
-    #    예전 `w*7+5` 는 Calibri 가정이라 맑은 고딕 양식(모델명세서)에선 9% 넓게 잡혀 넓은 그림이 오른쪽 테두리(AF)를 덮었다
-    #    (실측: B~AF Excel 656px · 옛 계산 717px · 이 식 656px).
-    mdw = _xlsx_max_digit_px(ws)
     def col_px(c):
         w = None
         for d in ws.column_dimensions.values():
@@ -9969,7 +9932,7 @@ def _xlsx_place_photos(ws, area, blobs, XLImage):
                 w = d.width
         if not w:
             w = ws.sheet_format.defaultColWidth or 8.43
-        return int(((256 * w + int(128 / mdw)) / 256.0) * mdw)
+        return int(w * 7 + 5)
     def row_px(r):
         d = ws.row_dimensions.get(r) if hasattr(ws.row_dimensions, 'get') else None
         h = d.height if d is not None else None
@@ -10230,8 +10193,6 @@ def doc_label_spec_xlsx():
             else:
                 for rr in range(r0, r1 + 1):
                     ws.row_dimensions[rr].hidden = True
-        # 🖨 [2026-12-04 원본저장 최종 점검] 양식에 인쇄 설정이 없어 표(A~AB)가 가로 3쪽으로 쪼개져 나왔다 → 가로 한 쪽
-        _xlsx_fit_width(ws, landscape=False)
         bio = io.BytesIO()
         wb.save(bio)
         bio.seek(0)
@@ -10594,9 +10555,6 @@ def doc_xlsx_fill():
             c.value = val
             if is_text and isinstance(val, str) and val.startswith('='):
                 c.data_type = 's'
-        # 🖨 [2026-12-04 원본저장 최종 점검] 인쇄 설정이 없는 시트(개발발의서 '첨부1. 인건비 산출표')가 가로 2쪽×세로 2쪽으로 쪼개졌다
-        for _ws in wb.worksheets:
-            _xlsx_fit_width(_ws, landscape=(_ws.max_column >= 15 and _ws.max_column > _ws.max_row * 0.6))   # 넓은 표는 가로로
         bio = io.BytesIO()
         wb.save(bio)
         bio.seek(0)
@@ -10818,13 +10776,6 @@ _DR_TEMPLATE_PPTX = os.path.join(BASE_DIR, 'templates', 'DR_발표자료_양식.
 _PPTX_A_NS = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 
 
-try:
-    from pptx.util import Pt as _PptPt
-    _DR_DATA_PT = _PptPt(10)
-except Exception:          # python-pptx 가 없는 PC — 라우트가 따로 알린다
-    _DR_DATA_PT = None
-
-
 def _dr_fill_table_rows(tbl, rows):
     """표의 데이터 행 개수를 `rows` 개수에 맞추고(모자라면 데이터 행 하나를 복제, 남으면
     뒤에서부터 지운다) 값을 채운다. 0행(머리글)은 건드리지 않는다.
@@ -10850,12 +10801,6 @@ def _dr_fill_table_rows(tbl, rows):
         for ci, val in enumerate(row_vals):
             if ci < len(row.cells):
                 row.cells[ci].text = str(val) if val not in (None, '') else '-'
-                # 🔤 [2026-12-04 원본저장 최종 점검] 양식의 데이터 행엔 글자 크기가 없어 18pt 기본으로 그려졌다 —
-                #    SPECIFICATION 16줄이 슬라이드 아래로 넘쳐 14~16번이 잘렸다(PDF 로 확인). 머리글(11pt)보다 한 단계 작게.
-                for _p in row.cells[ci].text_frame.paragraphs:
-                    for _r in _p.runs:
-                        if _r.font.size is None:
-                            _r.font.size = _DR_DATA_PT
 
 
 def _dr_clone_slide(prs, index):
