@@ -19,7 +19,9 @@
 //
 // ■ 사이드바 끌어서 순서 바꾸기(js/23 · js/19b)와 부딪치지 않게
 //   · 하위 메뉴는 `.sb-item` 이 아니라 **형제 div**(`#sb-sub`)이고 `data-tab` 이 없다 — 저장되는 순서에 안 섞인다.
-//   · 끌기가 시작되면 접는다(끌린 항목만 옮겨지고 하위 메뉴가 엉뚱한 자리에 남지 않게).
+//   · 메인 메뉴 끌기가 시작되면 접는다(끌린 항목만 옮겨지고 하위 메뉴가 엉뚱한 자리에 남지 않게).
+//   · 하위 항목도 끌어서 순서를 바꾼다(2026-12-04 사용자 요청) — 헤더 드롭다운과 **같은 저장 키**(`orderKey`)라 한쪽에서 바꾸면 둘 다 바뀐다.
+//     하위 항목은 `#sb-sub` 안에서만 움직인다(메인 메뉴 끌기는 `.sb-item` 에만 걸려 있어 안 섞인다).
 //   · 가로채기는 #sb-nav 의 capture 단계 click 한 곳 — 항목 HTML(onclick)은 손대지 않는다.
 //
 // 끄기: localStorage.gantt_sb_submenu_off = '1'
@@ -40,6 +42,7 @@
      */
     var SB_SUBMENUS = {
         document: {
+            orderKey: 'gantt_docform_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
             items: function () {
                 var forms = window._docVisibleForms ? window._docVisibleForms() : [];
                 return order('gantt_docform_order_v1', forms, function (f) { return f.id; }).map(function (f) {
@@ -50,6 +53,7 @@
             pick: function (id) { if (window._docPick) window._docPick(id); }
         },
         elecparts: {
+            orderKey: 'gantt_elecview_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
             items: function () {
                 var opts = window._getElecDropdownOptions ? window._getElecDropdownOptions() : [];
                 return order('gantt_elecview_order_v1', opts, function (o) { return o.key; }).map(function (o) {
@@ -60,6 +64,7 @@
             pick: function (id) { if (window._switchElecView) window._switchElecView(id); }
         },
         alarm: {
+            orderKey: 'gantt_alarmview_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
             items: function () {
                 var meta = window.ALARM_VIEW_META || {};
                 var opts = Object.keys(meta).map(function (k) { return Object.assign({ key: k }, meta[k]); });
@@ -72,6 +77,7 @@
         },
         // 보고/리뷰 — 사이드바 항목은 data-tab="weekly" 하나(js/78 이 리뷰 항목을 숨긴다)
         weekly: {
+            orderKey: 'gantt_rptview_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
             items: function () {
                 return order('gantt_rptview_order_v1', ['weekly', 'psummary'], function (k) { return k; }).map(function (k) {
                     return { id: k, labelHtml: window._pageTitleHtml ? window._pageTitleHtml(k) : k };
@@ -134,8 +140,11 @@
         box.innerHTML = items.length ? items.map(function (o) {
             var on = o.id === cur;
             return '<div class="sb-sub-item' + (on ? ' active' : '') + '" data-sub-id="' + esc(o.id) + '" title="' + esc(String(o.labelHtml).replace(/<[^>]*>/g, '').trim()) + '">'
+                 + '<span class="sb-sub-grip" title="' + esc(_t('끌어서 순서 바꾸기', 'drag to reorder')) + '">⠿</span>'
                  + '<span class="sb-sub-label">' + o.labelHtml + '</span></div>';
         }).join('') : '<div class="sb-sub-empty">' + esc(_t('항목 없음', 'No items')) + '</div>';
+        // 🖱️ 끌어서 순서 바꾸기 — 드롭다운과 같은 헬퍼·같은 저장 키(js/19b). 다시 그릴 때마다 다시 건다(innerHTML 로 항목이 새로 생긴다).
+        if (def.orderKey && window._ddReorder && items.length > 1) window._ddReorder.init(box, def.orderKey, 'data-sub-id', 'sb-sub-dragging');
     }
 
     function toggle(tab) {
@@ -173,7 +182,11 @@
             toggle(tab);
         }, true);
         // 끌기 시작하면 접는다 — 끌린 항목만 옮겨지고 하위 메뉴가 엉뚱한 자리에 남지 않게
-        n.addEventListener('dragstart', function () { if (_openTab) close(); }, true);
+        //   ⚠️ 하위 항목을 끄는 것은 예외 — 그걸 닫으면 잡는 순간 메뉴가 사라진다.
+        n.addEventListener('dragstart', function (e) {
+            if (e.target && e.target.closest && e.target.closest('#sb-sub')) return;
+            if (_openTab) close();
+        }, true);
     }
 
     // ── 동기화: 화면을 바꾸는 함수들을 감싼다 ─────────────────────────
@@ -221,6 +234,12 @@
         w._sbSubWrapped = true;
         window._applyPageTitles = w;
     }
+
+    // 헤더 드롭다운에서 끌어 순서를 바꿨으면(같은 저장 키) 펼쳐 둔 하위 메뉴도 바로 그 순서로 — 저장은 dragend 에서 하므로 그 뒤에 다시 그린다
+    document.addEventListener('dragend', function (e) {
+        if (!_openTab || (e.target && e.target.closest && e.target.closest('#sb-nav'))) return;
+        setTimeout(function () { try { render(); } catch (err) { /* 무시 */ } }, 0);
+    }, true);
 
     function init() {
         bindNav();

@@ -970,6 +970,11 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
     transition: background 0.15s ease;
 }
 #app-sidebar .sb-sub-item:hover { background: rgba(255,255,255,0.35); }
+/* 🖱️ 하위 항목 끌기 — 잡기 커서 + ⠿ 손잡이는 마우스를 올렸을 때만(좁은 사이드바 폭을 안 먹게) */
+#app-sidebar .sb-sub-item { cursor: grab; position: relative; }
+#app-sidebar .sb-sub-item .sb-sub-grip { position: absolute; left: 34px; top: 50%; transform: translateY(-50%); font-size: 11px; opacity: 0; user-select: none; transition: opacity 0.15s ease; }
+#app-sidebar .sb-sub-item:hover .sb-sub-grip { opacity: 0.55; }
+#app-sidebar .sb-sub-item.sb-sub-dragging { opacity: 0.4; cursor: grabbing; }
 #app-sidebar .sb-sub-item.active { font-weight: bold; background: rgba(255,255,255,0.45); border-left-color: #e67e22; }
 #app-sidebar .sb-sub-item .sb-sub-tag { margin-left: 6px; font-size: 10px; font-weight: normal; opacity: 0.7; }
 #app-sidebar .sb-sub-empty { padding: 6px 10px 6px 52px; font-size: 12px; opacity: 0.6; color: #00636e; }
