@@ -432,6 +432,18 @@
         };
         tick();
     };
+    // 강조 코드만 다시 칠한다(다시 그리지 않음 — 도면 스크롤·3D 시점 그대로)
+    var paintHl = function () {
+        if (!isOpen()) return;
+        var sh = activeSheet();
+        if (!sh) return;
+        if (sh.kind === 'step') { if (window._bp3dRepaint) window._bp3dRepaint(sh); return; }
+        var marks = sh.marks || [];
+        document.querySelectorAll('#bp-canvas [data-bp-pin]').forEach(function (el) {
+            var m = marks[+el.getAttribute('data-bp-pin')];
+            el.classList.toggle('hl', !!m && (ST.armed === m.code || ST.hlCode === m.code));
+        });
+    };
     window.bomPlacementJump = function (code) {
         code = String(code || '').trim();
         if (!code) return;
@@ -441,10 +453,14 @@
         var canScroll = sc && sc.scrollHeight > sc.clientHeight + 2;
         if (ST.jump && ST.jump.code === code) {          // 같은 코드 다시 = 원래 자리
             if (canScroll) sc.scrollTop = ST.jump.top; else window.scrollTo(0, ST.jump.winTop || 0);
-            ST.jump = null; renderLeft();
+            ST.jump = null;
+            if (ST.hlCode === code) { ST.hlCode = ''; paintHl(); }   // 초록 표시도 끈다
+            renderLeft();
             _toast(_t('원래 위치로 돌아왔습니다.', 'Back to where you were.'), 'info', 1500);
             return;
         }
+        // 🟢 [2026-12-04 사용자 요청 "칩·목록을 눌러도 부품이 녹색으로"] — 도면·3D 에서 그 코드의 부품(핀)을 초록으로
+        if (isOpen() && ST.hlCode !== code && !ST.armed) { ST.hlCode = code; paintHl(); }
         var inp = document.querySelector('#bom-body input[data-bom-note="' + _cssEsc(code) + '"]');
         var tr = inp && inp.closest('tr');
         if (!tr) { flashListItem(code); _toast(_t('BOM 표에서 ' + code + ' 행이 보이지 않습니다 — 검색어·접힌 레벨을 확인하세요.', 'Row ' + code + ' is not visible in the BOM table.'), 'warning'); return; }

@@ -161,8 +161,20 @@ var STEP = new URLSearchParams(location.search).get('step');
     lbl = null;
     for (var lw2 = 0; lw2 < 20 && !(lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]')); lw2++) await sleep(300);
     if (!lbl) { W._bp3dInternals.labelsNow(sh.id); lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]'); }   // 헤드리스 rAF 지연 — 같은 그리기를 직접
+    // 🟢 칩·목록 코드를 누르면 그 부품이 초록 — 고른 것·준비 상태를 먼저 지워 그 덕이 아님을 확인
+    var vg = W._bp3dInternals.views[sh.id], C3 = W._bp3dInternals.config;
+    var colOf = function () { var key = Object.keys(I.data().sheets[0].parts)[0]; var p = vg.parts.filter(function (m) { return m.userData.key === key; })[0]; return p ? p.material.color.getHex() : -1; };
+    I.state.armed = ''; I.state.hlCode = ''; vg.sel = ''; vg.hover = null; W._bp3dRepaint(I.data().sheets[0]);
+    ok(colOf() !== C3.armedColor, '고른 것 없으면 초록 아님');
     if (lbl) { lbl.click(); await sleep(200); }
     ok(I.state.jump && I.state.jump.code === '111111', '이름표 누르기 → BOM 행으로');
+    ok(colOf() === C3.armedColor, '이름표 누르기 → 그 부품 초록');
+    W.bomPlacementJump('111111'); await sleep(100);
+    ok(colOf() !== C3.armedColor, '같은 칩 다시(원래 자리) → 초록 끔');
+    var lc = D.querySelector('#bp-list [data-bp-code="111111"]');
+    if (lc) { lc.click(); await sleep(200); }
+    ok(!!lc && colOf() === C3.armedColor, '왼쪽 목록 코드 누르기 → 그 부품 초록');
+    W.bomPlacementJump('111111'); await sleep(100);
     // 창을 다시 그려도 3D 가 유지
     W.bomPlacementRender(); await sleep(300);
     ok(W._bp3dInternals.views[sh.id].renderer.domElement === D.querySelector('#bp-3d-slot canvas'), '창을 다시 그려도 같은 3D(다시 안 읽음)');

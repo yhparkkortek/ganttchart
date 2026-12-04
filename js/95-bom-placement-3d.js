@@ -1026,6 +1026,8 @@
         if (!v.ready && !v.loading && !v.err) load(sh, v);
         else if (v.ready) { resize(v); applyPos(sh, v); refresh(sh, v); }
     };
+    // 강조 코드가 바뀌었을 때 색만 다시(js/94 paintHl)
+    window._bp3dRepaint = function (sh) { var v = _views[sh.id]; if (v && v.ready) refresh(sh, v); };
     // 자료를 지우면 그 보기도 버린다(메모리)
     window._bp3dDrop = function (sheetId) {
         var v = _views[sheetId];
