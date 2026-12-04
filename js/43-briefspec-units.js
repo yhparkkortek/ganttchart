@@ -710,6 +710,7 @@
         { title: 'Optical', start: 'Color coordinate(x/y)' },
         { title: 'Board · Firmware', start: 'AD Board' },
         { title: 'Back Light', start: 'LED String Current' },
+        { title: 'LED Light', start: 'LED Lighting' },              // 🗂 2026-12-04 사용자 요청 "[LED Light] 구분자 추가"
         { title: 'Mechanical', start: 'Black Border (L/R/Top/Bottom)' },
         { title: 'Certification', start: 'Certification' },
         { title: 'Environment', start: 'Storage temperature' },   // 🗂 2026-12-02 사용자 요청 "분리"
