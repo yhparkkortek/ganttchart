@@ -36,10 +36,10 @@
         chipGap: 26,                 // 칩을 모델 바깥 테두리에서 띄우는 거리(px)
         maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
         harnessColor: 0x8d959e,      // 🔌 하네스(케이블) 색 — 부품보다 조금 진한 회색(사용자 요청), 고르면 초록
-        harnessRadius: 0.004,        // 굵기 = 모델 크기 × 이 비율
+        harnessRadius: 0.002,        // 굵기 = 모델 크기 × 이 비율 (사용자 요청으로 0.004 → 절반)
         harnessRoute: 'elbow',       // 새 하네스 모양 — 'elbow'(PPT 꺾은선 연결선) / 'curve'(곡선)
         handleColor: 0xfcc419,       // 꺾은선 조절점(노란 점, PPT 연결선 노란 점과 같은 뜻)
-        handleScale: 1.6,            // 노란 점 크기 = 하네스 굵기 × 이 값
+        handleScale: 3.2,            // 노란 점 크기 = 하네스 굵기 × 이 값 (굵기를 절반으로 줄여도 노란 점은 그대로)
         harnessClear: 0.03,          // 커넥터에서 바깥(부품 면에서 수직)으로 띄우는 기본 거리 = 모델 크기 × 이 비율
         maxLabels: 400,
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
@@ -230,6 +230,7 @@
             + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(돌리기는 꺼짐) — 옮긴 자리는 저장', 'Drag parts to move them (saved)'))
             + B('reset', '↺ ' + _t('조립', 'Assemble'), _t('분해·옮긴 자리를 모두 원래대로', 'Reset explode and moves'))
             + B('harness', '🔌 ' + _t('하네스', 'Harness'), _t('커넥터를 차례로 눌러 하네스(케이블)를 그린다 — 중간 경유점도 누르기 · 더블클릭/Enter/다시 누르기 = 완료 · Backspace 한 점 취소 · Esc 취소', 'Click connectors to draw a harness'))
+            + B('hshow', _t('하네스 보기', 'Show harness'), _t('그린 하네스를 보이기/감추기 — 감추면 하네스 코드 칩도 같이 숨는다', 'Show/hide harnesses'))
             + B('hroute', '⌐ ' + _t('꺾은선', 'Elbow'), _t('고른 하네스를 꺾은선 ↔ 곡선으로 — 꺾은선은 노란 점을 끌어 꺾이는 자리를 옮긴다(부품을 돌아가게)', 'Toggle selected harness elbow/curve'))
             + B('tree', '🔍 ' + _t('부품 목록', 'Parts'), _t('부품 이름으로 찾아 고르기 — 안쪽에 가려 누를 수 없는 부품(보드 등)도', 'Find parts by name — even hidden inside'))
             + B('shot', '📸 ' + _t('도면으로', 'To drawing'), _t('지금 화면을 2D 도면으로 등록(그 위에 지시선 핀)', 'Save this view as a 2D drawing')) + '</span></div>'
@@ -604,7 +605,7 @@
         }
     };
     var hPick = function (v, ev) {
-        if (!v.hGroup || !v.hGroup.children.length) return null;
+        if (!v.hGroup || !v.hGroup.visible || !v.hGroup.children.length) return null;   // 감춘 하네스는 누르기 대상도 아니다
         var THREE = v.THREE, r = v.renderer.domElement.getBoundingClientRect();
         var rc = new THREE.Raycaster();
         rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
@@ -612,7 +613,7 @@
         return hits.length ? hits[0].object.userData.harness : null;
     };
     var hHandlePick = function (v, ev) {
-        if (!v.hGroup) return null;
+        if (!v.hGroup || !v.hGroup.visible) return null;
         v.hGroup.updateMatrixWorld(true);   // 방금 만든 조절점은 다음 그리기 전엔 자리 행렬이 비어 있다
         var THREE = v.THREE, r = v.renderer.domElement.getBoundingClientRect(), rc = new THREE.Raycaster();
         rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
@@ -636,7 +637,7 @@
     };
     var hFinish = function (v) {
         var dr = v.hDraw; v.hDraw = null;
-        var bh = v.host.querySelector('[data-b3="harness"]'); if (bh) bh.style.boxShadow = '';
+        paintToggles(v);
         if (!dr || dr.pts.length < 2) { buildHarness(v); status(v, dr ? _t('하네스는 점이 2개 이상이어야 합니다 — 취소했습니다.', 'Need 2+ points — cancelled.') : ''); render(v); return; }
         var ii = I(), st = ii.state || {}, code = st.armed || '';
         if (code && ii.leftOf) { var L = ii.leftOf(code); if (L.it && !L.left) { _toast(ii.fullMsg(L), 'warning', 4000); code = ''; } }
@@ -778,7 +779,7 @@
             if (!sp.ok) return;
             (byCode[a.code] = byCode[a.code] || []).push(sp);
         });
-        if (v.hGroup) v.hGroup.children.forEach(function (o) {
+        if (v.hGroup && v.hGroup.visible) v.hGroup.children.forEach(function (o) {
             var hh3 = o.userData.harness && o.userData.mid && hFind(v, o.userData.harness);
             if (!hh3 || !hh3.code) return;
             var sp3 = proj(o.userData.mid);
@@ -1106,11 +1107,13 @@
     };
     // ✓ [사용자 "외곽선 V 표시가 없다 — 켜졌는지 모르겠다"] 켜고 끄는 단추는 켜졌으면 ✓ + 연한 초록
     var paintToggles = function (v) {
-        [['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['drag', !!v.dragMode]].forEach(function (t) {
+        [['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['drag', !!v.dragMode], ['hshow', v.hShow !== false], ['harness', !!v.hDraw]].forEach(function (t) {
             var b = v.host.querySelector('[data-b3="' + t[0] + '"]');
             if (!b) return;
-            if (b.dataset.lbl == null) b.dataset.lbl = b.textContent.replace(/^[✓▢]\s*/, '');
-            b.textContent = (t[1] ? '✓ ' : '') + b.dataset.lbl;
+            // ✓ 는 따로 붙인 표시만 바꾼다 — 단추 글자를 통째로 쓰면 앱이 이모지 대신 넣은 아이콘(js/19)이 지워진다
+            var ck = b.querySelector('.b3-chk');
+            if (!ck) { ck = document.createElement('span'); ck.className = 'b3-chk'; b.insertBefore(ck, b.firstChild); }
+            ck.textContent = t[1] ? '✓ ' : '';
             b.style.background = t[1] ? '#e6f7e9' : '';
             b.style.boxShadow = t[1] ? 'inset 0 0 0 2px #4cd137' : '';
             b.style.color = t[1] ? '#2b8a3e' : '';
@@ -1124,6 +1127,12 @@
         if (!v.ready) return;
         if (a === 'ghost') { v.ghost = !v.ghost; paintToggles(v); refresh(v.sheet, v); return; }
         if (a === 'showall') { v.parts.forEach(function (p) { p.visible = true; }); v.hidden = 0; render(v); return; }
+        if (a === 'hshow') {   // 🔌 [2026-12-04 사용자 요청 "하네스 보기 감추기 칩"]
+            v.hShow = v.hShow === false;
+            if (v.hGroup) v.hGroup.visible = v.hShow;
+            if (!v.hShow && v.sel && String(v.sel).indexOf('h:') === 0) v.sel = '';
+            paintToggles(v); render(v); return;
+        }
         if (a === 'hroute') {
             var hr = v.sel && String(v.sel).indexOf('h:') === 0 ? hFind(v, String(v.sel).slice(2)) : null;
             if (!hr) { status(v, _t('⌐ 하네스를 먼저 누르세요(초록) — 그 하네스를 꺾은선 ↔ 곡선으로 바꿉니다', 'Select a harness first')); return; }
@@ -1135,8 +1144,9 @@
         if (a === 'harness') {
             if (v.hDraw) { hFinish(v); return; }
             v.hDraw = { pts: [] }; v.sel = '';
+            if (v.hShow === false) btn(v, 'hshow');   // 그리려면 보여야 한다
             if (v.dragMode) btn(v, 'drag');
-            var bh = v.host.querySelector('[data-b3="harness"]'); if (bh) bh.style.boxShadow = 'inset 0 0 0 2px ' + '#f08c00';
+            paintToggles(v);
             hStatus(v); return;
         }
         if (a === 'tree') {
