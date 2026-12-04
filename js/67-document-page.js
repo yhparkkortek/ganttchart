@@ -8643,7 +8643,7 @@
                 //    찾아 저장하면 **다른 프로젝트에서도 같은 코드면 바로 보인다**(재검색 불필요).
                 //    ⚠️ 한 파일에 로고·치수도면 등 10개 넘게 섞여 있어 자동으로 고르지 않는다.
                 var litems = _docData(form.id).labelItems = _docData(form.id).labelItems || [];
-                var lsFrom = form.perRound ? _labelRoundCopySource() : '';
+                var lsFrom = (form.perRound && !(window._docStartBannerHtml && window._docStartBannerHtml(form))) ? _labelRoundCopySource() : '';
                 if (lsFrom) {
                     h += '<tr><td class="doc-noprint" style="padding:6px 8px; background:#fff8e1; font-size:12px;">'
                        + _esc(_t('이 회차(' + ((window._docState && window._docState.round) || '') + ')는 아직 비어 있습니다.', 'This stage is empty.'))
@@ -10236,7 +10236,8 @@
                 return n < curN ? 1000 - (curN - n) : 800 + n;               // 바로 앞 리비전이 맨 위
             }
             var sameRound = !form.perRound || x.round === (window._docState.round || '');
-            return (sameRound ? 500 : 200) + (x.rev === here.rev ? 50 : 0) + rn(x.rev);
+            // 같은 회차의 다른 모델이면 같은 리비전 번호가 먼저(MVD R2 ↔ TVD R2), 다른 회차면 가장 최근 리비전이 먼저
+            return sameRound ? 500 + (x.rev === here.rev ? 50 : 0) + rn(x.rev) : 200 + rn(x.rev);
         };
         return all.sort(function (a, b) { return rank(b) - rank(a); });
     };
@@ -10257,6 +10258,13 @@
         var h = '<div id="doc-start-banner" class="doc-noprint" style="margin:0 0 12px; padding:8px 12px; background:#fff8e1; border:1px solid #f1d58a;'
               + ' border-radius:6px; font-size:12px; color:#5c4a12;">'
               + '<div style="margin-bottom:4px;">📝 ' + _esc(_t('처음 쓰는 문서입니다 — 비슷한 문서를 가져와 바뀐 곳만 고치세요.', 'New document — start from a similar one and edit what changed.')) + '</div>';
+        // 🏷 [2026-12-04 라벨사양서] 회차·리비전을 같이 쓰는 서식은 **이 회차가 통째로 비었을 때** 이전 회차를 리비전째(R1·R2…) 가져오는 단추가 먼저
+        //    (예전엔 표 안에 따로 '이 회차는 아직 비어 있습니다' 줄이 떴다 — 띠와 두 번 묻지 않게 그 줄은 띠가 있을 땐 안 띄운다)
+        var roundFrom = (form.perRound && form.perRevision && form.id === 'label-spec') ? _labelRoundCopySource() : '';
+        if (roundFrom) {
+            h += '<button onclick="window._docLabelRoundCopy(\'' + _esc(roundFrom) + '\')" title="' + _esc(_t(roundFrom + ' 의 리비전 전부(R1·R2…)를 이 회차로 가져옵니다', 'Copy all revisions of ' + roundFrom)) + '" style="' + btn + '">📦 '
+               + _esc(_t(roundFrom + ' 전체(리비전째) 가져오기', 'Copy all of ' + roundFrom)) + '</button>';
+        }
         _docStartList.forEach(function (x, i) {
             h += '<button onclick="window._docStartFrom(' + i + ')" style="' + btn + '">📋 ' + _esc(_docCopyLabel(x)) + _esc(_t(' 에서 가져오기', '')) + '</button>';
         });
@@ -10753,7 +10761,10 @@
     //    표지와 "1. Model Description" 블록 **둘 다**에 쓰인다(원본도 같은 값을 두 번 적는다).
     window._docModelSpecFields = function (formId) {
         var ctx = window._dgCollect(), d = _docData(formId);
-        var val = function (key, from) { return _hasOwn(formId, key) ? d.fields[key] : _autoOf(ctx, from).v; };
+        // 🔗 [2026-12-04 원본저장 점검] 자동값 출처는 서식 정의(화면과 같은 `from`)가 먼저 — 아래 적힌 출처는 서식에 없는 칸의 폴백
+        var fromOf = {};
+        ((_formById(formId) || {}).sections || []).forEach(function (s) { (s.fields || []).forEach(function (f) { if (f.key && f.from) fromOf[f.key] = f.from; }); });
+        var val = function (key, from) { return _hasOwn(formId, key) ? d.fields[key] : _autoOf(ctx, fromOf[key] || from).v; };
         var sv = function (from) { return _autoOf(ctx, from).v; };
         var pn = val('PART NUMBER', 'meta.제품코드'), mn = val('MODEL NAME', 'meta.모델풀네임');
         var reportDate = val('REPORTING DATE', 'today');
@@ -10882,6 +10893,24 @@
             sp.className = 'dh-val' + (L.tagName === 'TEXTAREA' ? ' dh-area' : '');
             C.parentNode.replaceChild(sp, C);
         }
+        // 🖼 [2026-12-04 라벨사양서] 표 칸이 화면 전용(doc-noprint)이라도 **그림이 든 열**은 살린다 — 라벨 도안 열이
+        //    통째로 doc-noprint 라 배포 파일에 도안이 하나도 안 나왔다. 그 열에선 그림만 남기고 단추·링크·안내 글은 지운다.
+        clone.querySelectorAll('table').forEach(function (tb) {
+            var keep = {};
+            [].slice.call(tb.rows).forEach(function (tr) {
+                [].slice.call(tr.cells).forEach(function (c, ci) { if (c.classList.contains('doc-noprint') && c.querySelector('img')) keep[ci] = 1; });
+            });
+            [].slice.call(tb.rows).forEach(function (tr) {
+                [].slice.call(tr.cells).forEach(function (c, ci) {
+                    if (!keep[ci] || !c.classList.contains('doc-noprint')) return;
+                    c.classList.remove('doc-noprint');
+                    if (tr.parentNode && tr.parentNode.tagName === 'THEAD' || c.tagName === 'TH') return;   // 머리글 글자는 그대로
+                    var ims = [].slice.call(c.querySelectorAll('img'));
+                    c.innerHTML = '';
+                    ims.forEach(function (im) { im.style.maxWidth = '100%'; c.appendChild(im); });
+                });
+            });
+        });
         // 화면 전용(인쇄 안 되는 것)·버튼은 뺀다, 접힌 구역은 편다, 누르는 속성은 지운다
         clone.querySelectorAll('.doc-noprint, button, script, #doc-start-banner').forEach(function (e) { e.remove(); });
         clone.querySelectorAll('[style*="display:none"], [style*="display: none"]').forEach(function (e) {
@@ -11092,7 +11121,11 @@
 
     window._docLabelSpecFields = function (formId) {
         var ctx = window._dgCollect(), d = _docData(formId);
-        var val = function (key, from) { return _hasOwn(formId, key) ? d.fields[key] : _autoOf(ctx, from).v; };
+        // 🔗 [2026-12-04 원본저장 점검] 자동값 출처는 **서식 정의(화면과 같은 `from`)** 에서 읽는다 — 여기 따로 적어 둔 출처가
+        //    화면과 달라서 REV 는 늘 빈칸(화면은 'revision' = R2), MODEL 은 다른 값('meta.모델풀네임' vs 화면 'label:modelNoCode')이 나갔다.
+        var fromOf = {};
+        ((_formById(formId) || {}).sections || []).forEach(function (s) { (s.fields || []).forEach(function (f) { if (f.key && f.from) fromOf[f.key] = f.from; }); });
+        var val = function (key, from) { return _hasOwn(formId, key) ? d.fields[key] : _autoOf(ctx, fromOf[key] || from).v; };
         var lc = d.labelCerts || {};
         var certs = (lc.certs || []).map(function (r) { return { name: r.name || '', value: r.check || '' }; })
             .concat((lc.ratings || []).map(function (r) { return { name: r.name || '', value: r.spec || '' }; }));

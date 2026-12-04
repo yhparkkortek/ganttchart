@@ -389,7 +389,7 @@ f.onload = async function () {
     var msD = W._docDataOf('model-spec');
     msD.att.att_pic_packing = [{ name: 'all.pdf', orig: 'all.pdf', type: 'application/pdf', folder: 'F/attach', at: '2026-12-02T00:00:00Z' }];
     W._docPick('label-spec'); await sleep(400); body = D.getElementById('doc-page-body');
-    var laBtn = [].slice.call(body.querySelectorAll('button')).filter(function (b) { return (b.getAttribute('onclick') || '').indexOf("_docLabelAttachLinkToggle('label-spec','product')") >= 0; })[0];
+    var laBtn = [].slice.call(body.querySelectorAll('button')).filter(function (b) { return (b.getAttribute('onclick') || '').indexOf("_docLabelAttachLinkToggle('label-spec','product'") >= 0; })[0];
     chk(!!laBtn, '⑰ 부착 위치(제품 도면)에 "다른 칸 파일 쓰기" 버튼');
     laBtn.click(); await sleep(200); body = D.getElementById('doc-page-body');
     var laRow = [].slice.call(body.querySelectorAll('[onclick*="_docLabelAttachLinkPick(\'label-spec\',\'product\'"]'))[0];
