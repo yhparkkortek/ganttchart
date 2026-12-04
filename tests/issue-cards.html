@@ -76,13 +76,14 @@ f.onload = async function () {
     chk(nb && !!nb.statusAt, '상태가 정해진 때(statusAt) 기록');
     chk(M() && M().style.display !== 'none', '카드 창이 열렸다');
     var askIn = D.getElementById('wb-ask-in');
-    chk(!!askIn && /회로 원가 협의가 늦어져/.test(askIn.value), '열린 카드의 쟁점·요청 칸에 그 글이 보인다(바로 고쳐 쓸 수 있게) — ' + (askIn && askIn.value));
+    var noteTxt = [].slice.call(D.querySelectorAll('#wb-notes [data-wb-note-text]')).map(function (x) { return x.textContent; }).join('|');
+    chk(!!askIn && !askIn.value && /회로 원가 협의가 늦어져/.test(noteTxt), '열린 카드에 그 글이 첫 의견으로 보이고, 아래 칸은 새 의견용으로 비어 있다 — ' + noteTxt);
     chk(/회로 Cost/.test((M().querySelector('input[placeholder]') || {}).value || '') || /회로 Cost/.test(txt()), '방금 만든 카드가 선택돼 있다(고르세요 안내가 아니다)');
 
     // ② 쟁점·요청을 고치면 저장된다
     askIn.value = '공급사 회신 → 팀장 결정 요청'; askIn.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(300);
     await W._wbFlush(); await sleep(100);
-    chk(doc().bundles.filter(function (b) { return b.title === '회로 Cost'; })[0].ask === '공급사 회신 → 팀장 결정 요청', '쟁점·요청 수정이 저장된다');
+    chk(doc().bundles.filter(function (b) { return b.title === '회로 Cost'; })[0].ask === '공급사 회신 → 팀장 결정 요청', '새 의견이 저장되고 가장 최근 의견이 된다');
 
     // ③ 상태 이름 — 진행 중 / 막힘 / 결정·요청 / 해결
     var sel = [].slice.call(M().querySelectorAll('select')).filter(function (s) { return /해결/.test(s.innerText || s.textContent); })[0];
@@ -149,7 +150,7 @@ f.onload = async function () {
     var tcard = D.querySelector('#wb-board [data-wb-card="tX"]'); tcard.click(); await sleep(1200);
     chk(/타팀원 카드/.test(txt()) && /김팀원/.test(txt()), '팀원 카드를 누르면 그 사람 카드로 열린다');
     var putsBefore = store[TM];
-    W._wbField('ask', '바꿔 보기'); W._wbField('status', '완료'); await W._wbFlush(); await sleep(200);
+    W._wbNoteAdd('바꿔 보기'); W._wbField('status', '완료'); await W._wbFlush(); await sleep(200);
     chk(store[TM] === putsBefore, '팀원 카드는 읽기 전용 — 고쳐도 그 사람 파일은 그대로');
     chk(JSON.parse(store[MY]).bundles.every(function (b) { return b.ask !== '바꿔 보기'; }), '내 카드로 새지도 않는다');
     chk(scans >= 0, '(참고) 전체 훑기 호출 ' + scans + '회');

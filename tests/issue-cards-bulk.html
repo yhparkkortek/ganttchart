@@ -52,37 +52,13 @@ f.onload = async function () {
     var popTxt = function () { var p = D.getElementById('wb-pick-pop'); return p ? p.innerText.replace(/\s+/g, ' ') : ''; };
     var flush = async function () { await W._wbFlush(); await sleep(150); };
 
-    // ══ A. 카드 보는 방식 옵션 — 목록(드롭다운) / 카드(개별 카드)
+    // ══ A. 헤더 — [2026-12-04] [목록][카드] 보기 옵션은 삭제, 🔍 검색이 그 자리
     W.switchTab('gantt'); await sleep(300);
     W.renderTable(gd); W.applyFilters && W.applyFilters(); await sleep(600);
     await W.wbOpen(); await sleep(1200);
-    W._wbSelect('bA'); await sleep(400);   // 창은 보드부터 — 카드 고르기 방식은 카드 화면에서 본다
-    var M = D.getElementById('wb-modal'), strip = function () { return D.getElementById('wb-strip'); };
-    var tog = function (v) { return [].slice.call(M.querySelectorAll('#wb-view-tgl button')).filter(function (b) { return (b.getAttribute('onclick') || '').indexOf("_wbPickView('" + v + "')") >= 0 || (b.getAttribute('onclick') || '').indexOf("_wbPickView(\\'" + v + "\\')") >= 0; })[0]; };
-    chk(!!tog('list') && !!tog('cards'), '위쪽 줄에 [목록][카드] 보기 옵션 버튼 — ' + (tog('list') ? tog('list').textContent.trim() : '없음') + ' / ' + (tog('cards') ? tog('cards').textContent.trim() : '없음'));
-    chk(!!strip() && strip().style.display === 'none', '기본은 목록(드롭다운) — 카드 줄은 숨김');
-    chk(!!D.getElementById('wb-list-btn'), '목록 보기에는 ▾ 카드 고르기 버튼이 그대로');
-    tog('cards').click(); await sleep(400);
-    chk(strip().style.display === 'flex', '[카드] 를 누르면 카드 줄이 나타난다');
-    var tiles = [].slice.call(strip().querySelectorAll('[data-wb-tile]'));
-    chk(tiles.length === 2, '카드마다 작은 카드 — ' + tiles.length + '개(원가 검토 · 금형 일정)');
-    var ttxt = strip().innerText.replace(/\s+/g, ' ');
-    chk(/원가 검토/.test(ttxt) && /결정·요청/.test(ttxt) && /원가 확정 필요/.test(ttxt), '카드에 이름·상태·쟁점이 보인다 — ' + ttxt.slice(0, 80));
-    chk(/쟁점·요청 없음/.test(ttxt), '쟁점이 없는 카드는 "쟁점·요청 없음" 으로 흐리게');
-    chk(/업무 \d+건/.test(ttxt), '카드에 업무 수');
-    chk(!!strip().querySelector('[data-wb-tile="bA"]') && /새 카드/.test(strip().lastElementChild.textContent), '맨 끝에 ＋ 새 카드');
-    chk(W.localStorage.getItem('gantt_wb_pickview_v1') === 'cards', '고른 보기 방식이 기억된다(이 PC)');
-    strip().querySelector('[data-wb-tile="bB"]').click(); await sleep(400);
-    var stB = strip().querySelector('[data-wb-tile="bB"]').getAttribute('style') || '', stA = strip().querySelector('[data-wb-tile="bA"]').getAttribute('style') || '';
-    chk(/background:var\(--modal-hdr-bg/.test(stB) && !/background:var\(--modal-hdr-bg/.test(stA) && !/box-shadow/.test(stB), '카드를 누르면 그 카드가 선택되고(배경 채움 — 테두리는 굵게 안 함) 아래 내용이 바뀐다');
-    chk(/금형 일정/.test((D.getElementById('wb-title-in') || {}).value || ''), '선택한 카드의 이름 칸 = 금형 일정');
-    strip().querySelector('div[onclick*="_wbNew"]').click(); await sleep(400);
-    chk(doc().bundles.length === 2 && strip().querySelectorAll('[data-wb-tile]').length === 3, '＋ 새 카드 타일 → 새 카드가 목록에 생겼다(' + strip().querySelectorAll('[data-wb-tile]').length + '개)');
-    // 새로 만든 빈 카드는 되돌려 둔다
-    var _cf = W.confirm; W.confirm = function () { return true; };
-    W._wbDelete && W._wbDelete(); await sleep(300); await flush(); W.confirm = _cf;
-    tog('list').click(); await sleep(300);
-    chk(strip().style.display === 'none' && W.localStorage.getItem('gantt_wb_pickview_v1') === 'list', '[목록] 으로 돌아오면 카드 줄이 사라진다');
+    var M = D.getElementById('wb-modal');
+    chk(!D.getElementById('wb-view-tgl') && !D.getElementById('wb-strip') && !/목록|▦/.test(D.getElementById('wb-drag').textContent), '헤더에 목록/카드 버튼이 없다');
+    chk(!!D.querySelector('#wb-drag #wb-search-bar .hdr-find-btn'), '헤더에 🔍 검색 버튼');
     W.wbClose();
 
     // ══ B. 간트 — 검색해서 한 번에

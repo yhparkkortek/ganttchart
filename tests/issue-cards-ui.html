@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🎯 이슈 카드 — 보드 토글 · 의견 · JIRA 번호 단추 · 검색</title></head><body style="margin:0">
+<!-- [2026-12-04 사용자 요청] 보드 토글 한 단추 · 지금 요약을 맨 위로 + 의견 · JIRA 번호만(제목은 말풍선, 다시 누르면 닫힘) · 키워드 줄을 제목 아래 · 헤더 목록/카드 삭제 + 🔍.
+     진짜 kortek_pm.html·진짜 카드 창·진짜 JIRA 이슈 창·진짜 헤더 검색 위젯. 가짜는 NAS 경계와 백엔드 `/jira/*` 응답뿐.
+     ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=90000 --dump-dom file:///.../tests/issue-cards-ui.html → <pre id="out"> (마지막 줄 N/M). `?shot=card|board` 는 화면 찍기용. -->
+<iframe id="f" src="../kortek_pm.html?issueui=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0, SHOT = (location.search.match(/shot=(\w+)/) || [])[1];
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    try { ['gantt_wb_boardst_v1', 'gantt_wb_pickview_v1'].forEach(function (k) { W.localStorage.removeItem(k); }); } catch (e) {}
+    var ts = function (m, d) { return new Date(2026, m - 1, d).getTime(); };
+    var mk = function (name, content, uid, day) {
+      var r = ['', name, '', '', '', '진행', content]; r._level = 2; r._origT2 = name; r._rowUid = uid; r._calcStartTs = ts(11, day);
+      r._mailRaw = { subject: name, from: 'a@x.test', date: '2026-11-' + ('0' + day).slice(-2) + ' 09:00', body2000: '원문 ' + uid, key: 'k' + uid, refs: [] };
+      return r;
+    };
+    W.colIdx = { no: 0, bogo: -1, start: 2, plan: 3, period: 4, dur1: -1, dur2: -1, dur3: -1, dur4: -1, assignee: -1, taskType1: -1, taskType2: -1, taskType3: -1, taskType4: -1, status: 5, customer: -1, model: -1, inch: -1, devTeam: -1, content: 6 };
+    var gd = W.globalData; gd.length = 0;
+    gd.push(['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용']);
+    var top = ['', 'PROTO B', '', '', '', '진행', '']; top._level = 0; top._origDev = 'PROTO B'; gd.push(top);
+    gd.push(mk('황변 불량 시료 사진', '[요청]\n[핵심내용] 황변 불량 SET 사진 송부\n[To do] 황변 불량 시료 사진 확인 및 추가 조치 검토 요청', 'u1', 19));
+    gd.push(mk('패널 내부 분해 검토', '[검토]\n[핵심내용] 패널 분해 검토\n[문제점] 패널 내부(BLU+LED) 미확인으로 불량 유형 확신 불가', 'u2', 17));
+    gd.push(mk('불량 시료 분석 회신', '[회신]\n[핵심내용] 레포트 회신\n[To do] 차주까지 시료 검토 후 레포트 공유', 'u3', 25));
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    var store = {}, MY = 'App_Config/WorkBundles/me1.json';
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [
+      { id: 'bY', title: '황변 불량', status: '막힘', statusAt: new Date(Date.now() - 3 * 86400000).toISOString(), updatedAt: '2026-11-20T00:00:00Z', ask: '고객 8D 요청', rule: {}, keys: ['불량', '분해'], keyProjects: ['PX'], include: [], exclude: [], seen: [], jira: ['GABJO-14'] },
+      { id: 'bG', title: '금형 일정', status: '진행', rule: {}, include: [], exclude: [], seen: [], jira: [] },
+      { id: 'bC', title: '원가 결정', status: '대기', ask: '단가 확정 필요', rule: {}, include: [], exclude: [], seen: [], jira: [] }
+    ] });
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.list = W.nasAppFile.list; saved.idx = W._msLoadProjectIndex; saved.scan = W.dailyScanMyProjects;
+    W.nasAppFile.get = async function (rel) { return store[rel] ? JSON.parse(store[rel]) : null; };
+    W.nasAppFile.put = async function (rel, body) { store[rel] = JSON.stringify(body); return { ok: true }; };
+    W.nasAppFile.list = async function () { return [{ name: 'me1.json' }]; };
+    W._msLoadProjectIndex = async function () { return []; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadMonth = async function () { return {}; };
+    W.dailyLoad = async function () { return null; };
+    W.dailyScanMyProjects = async function () { return { results: [], done: 0, total: 0 }; };
+    var realFetch = W.fetch;
+    W.fetch = function (u, o) {
+      var url = String(u && u.url || u);
+      if (url.indexOf('/jira/') < 0) return realFetch.apply(this, arguments);
+      var body = { ok: true, issues: [], transitions: [], priorities: [], configured: true, verified: true, reachable: true };
+      var m = /\/jira\/issue\/([A-Z]+-\d+)(\?|$)/.exec(url);
+      if (m) body = { ok: true, issue: { key: m[1], summary: '[LNW] 패널 황변 발생', description: '', status: '진행 중', assignee: '박용훈', reporter: '', priority: 'Major', comments: [], attachments: [], components: [], labels: [] } };
+      return Promise.resolve(new W.Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    };
+    var $ = function (id) { return D.getElementById(id); };
+    var Q = function (s) { return D.querySelector(s); };
+    var all = function (s) { return [].slice.call(D.querySelectorAll(s)); };
+    var rect = function (el) { return el.getBoundingClientRect(); };
+    var hit = function (el) { var r = rect(el), h = D.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === el || el.contains(h)); };
+    var card = function (id) { return JSON.parse(store[MY]).bundles.filter(function (b) { return b.id === id; })[0]; };
+    var flush = async function () { await W._wbFlush(); await sleep(150); };
+    var notes = function () { return all('#wb-notes [data-wb-note-text]').map(function (x) { return x.textContent; }); };
+    var cards = function () { return all('#wb-board [data-wb-card]').map(function (x) { return x.getAttribute('data-wb-card'); }).sort().join(','); };
+    var search = async function (v) { var i = $('wb-search-input'); i.value = v; i.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(600); };
+    var count = function () { return ($('wb-search-count') || {}).textContent; };
+
+    W.switchTab('gantt'); await sleep(300); W.renderTable(gd); await sleep(500);
+    await W.wbOpen(); await sleep(1500);
+    if (SHOT === 'board') return;
+
+    // ══ A. 헤더와 보드 토글
+    chk(!$('wb-view-tgl') && !$('wb-strip'), '헤더의 목록/카드 버튼 삭제');
+    var findBtn = Q('#wb-drag #wb-search-bar .hdr-find-btn');
+    chk(!!findBtn && hit(findBtn), '헤더에 🔍 검색 버튼(눌리는 자리)');
+    var t1 = $('wb-board-tgl'), r1 = rect(t1);
+    chk(!!t1 && t1.getAttribute('aria-pressed') === 'true', '보드에서 [보드] 단추 켜짐');
+    t1.click(); await sleep(600);
+    var t2 = $('wb-board-tgl'), r2 = rect(t2);
+    chk(!Q('#wb-board') && t2.getAttribute('aria-pressed') === 'false' && !!$('wb-title-in'), '한 번 더 누르면 카드 화면');
+    chk(Math.abs(r1.left - r2.left) < 2 && Math.abs(r1.top - r2.top) < 2, '같은 자리의 한 단추(' + Math.round(r1.left) + '→' + Math.round(r2.left) + ')');
+    chk(all('#wb-list button').filter(function (b) { return /보드/.test(b.textContent); }).length === 1, '보드 단추는 하나뿐');
+    t2.click(); await sleep(500);
+    chk(!!Q('#wb-board'), '다시 누르면 보드');
+    chk(/💬|고객 8D 요청/.test(Q('[data-wb-card="bY"]').textContent), '보드 카드에 최근 의견');
+
+    // ══ B. 카드 화면 배치
+    Q('[data-wb-card="bY"]').click(); await sleep(900);
+    if (SHOT === 'card') { W._wbNoteAdd('BOE 분석 회신 받기 전까지 출하 보류'); await sleep(900); W.fetch = W.fetch; return; }
+    var title = $('wb-title-in'), keys = $('wb-keys'), now = $('wb-now'), body = $('wb-body');
+    chk(rect(keys).top - rect(title).bottom >= 0 && rect(keys).top - rect(title).bottom <= 20, '자동 담기 키워드는 제목 바로 아래(' + Math.round(rect(keys).top - rect(title).bottom) + 'px)');
+    chk(body.firstElementChild === now && /지금 · 마지막 움직임/.test(now.textContent) && /최근 할 일/.test(now.textContent) && /최근 막힌 일/.test(now.textContent), '"지금" 요약이 내용의 맨 위');
+    chk(all('#wb-now').length === 1 && rect(now).top < rect(Q('#wb-body [data-wb-week]')).top, '요약은 한 곳(아래쪽에 또 없다)');
+    chk(!/쟁점/.test($('wb-modal').textContent) && /의견/.test($('wb-notes').textContent), '"쟁점·요청" 대신 "의견"');
+    chk(notes().join('|') === '고객 8D 요청', '옛 한 줄 글은 첫 의견으로 — ' + notes().join('|'));
+    var inp = $('wb-ask-in');
+    chk(!!inp && !inp.value && hit(inp), '요약 안에 의견 입력칸');
+
+    // ══ C. 의견 달기
+    inp.focus(); inp.value = '공급사 회신 요청'; inp.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(500); await flush();
+    chk(notes().join('|') === '고객 8D 요청|공급사 회신 요청' && !$('wb-ask-in').value, 'Enter 로 의견이 쌓이고 칸은 비워진다(두 번 들어가지 않는다) — ' + notes().join('|'));
+    var c = card('bY');
+    chk(c.notes.length === 2 && !!c.notes[1].at && c.ask === '공급사 회신 요청', '날짜와 함께 저장 · 최근 의견');
+    $('wb-ask-in').value = '팀장 결정 필요'; $('wb-ask-in').dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(500); await flush();
+    chk(card('bY').notes.length === 3, '칸을 벗어나도(change) 남는다');
+    // 치던 글은 다시 그려도 남는다
+    var i2 = $('wb-ask-in'); i2.focus(); i2.value = '치는 중'; i2.setSelectionRange(2, 2);
+    W._wbOpenAll(); await sleep(400);
+    chk($('wb-ask-in').value === '치는 중' && D.activeElement === $('wb-ask-in') && $('wb-ask-in').selectionStart === 2 && card('bY').notes.length === 3, '다시 그려도 치던 글·커서 유지(저절로 등록 안 됨)');
+    $('wb-ask-in').value = ''; $('wb-ask-in').blur();
+    all('#wb-notes [data-wb-note-del]')[0].click(); await sleep(500); await flush();
+    chk(notes().join('|') === '공급사 회신 요청|팀장 결정 필요' && card('bY').notes.length === 2, '✕ 로 의견 지우기');
+    $('wb-board-tgl').click(); await sleep(500);
+    var bn = Q('[data-wb-card="bY"] [data-wb-cardnote]');
+    chk(!!bn && /💬|2/.test(bn.textContent) && /팀장 결정 필요/.test(bn.textContent), '보드 카드: 건수와 가장 최근 의견 — ' + (bn && bn.textContent));
+    $('wb-board-tgl').click(); await sleep(500);
+
+    // ══ D. JIRA 번호 단추
+    await sleep(600);
+    var chip = Q('[data-wb-jira="GABJO-14"] [data-wb-jira-open]');
+    var chipTxt = Q('[data-wb-jira="GABJO-14"]').textContent;
+    var tip = chip.getAttribute('title') || chip.getAttribute('data-tip') || '';
+    chk(/GABJO-14/.test(chipTxt) && !/황변 발생|진행 중/.test(chipTxt), '단추에는 번호만 — "' + chipTxt.replace(/\s+/g, ' ').trim() + '"');
+    chk(/패널 황변 발생/.test(tip), 'JIRA 제목은 말풍선 — ' + tip.split('\n')[0]);
+    var shown = function () { var w = $('jira-issue-modal'), b = $('jira-issue-box'); return !!w && !!b && W.getComputedStyle(w).display !== 'none' && b.getClientRects().length > 0; };
+    chip.click(); await sleep(900);
+    chk(shown() && /GABJO-14/.test($('jira-issue-box').textContent), '누르면 이슈 창이 열린다');
+    chip = Q('[data-wb-jira="GABJO-14"] [data-wb-jira-open]');
+    chk(hit(chip), '이슈 창이 열려도 번호 단추는 가려지지 않는다');
+    chip.click(); await sleep(400);
+    chk(!shown(), '다시 누르면 닫힌다');
+    Q('[data-wb-jira="GABJO-14"] [data-wb-jira-open]').click(); await sleep(700);
+    chk(shown(), '또 누르면 다시 열린다');
+    $('jira-issue-modal').style.display = 'none';
+
+    // ══ E. 검색 — 카드 화면
+    findBtn = Q('#wb-drag .hdr-find-btn'); findBtn.click(); await sleep(300);
+    var pop = $('wb-search-input').closest('.hdr-find-pop');
+    chk(pop.style.display === 'flex' && hit($('wb-search-input')), '🔍 를 누르면 검색칸이 창 위에 뜬다');
+    await search('분해');
+    var found = all('#wb-body [data-wb-title]').map(function (x) { return x.textContent; });
+    chk(found.join() === '패널 내부 분해 검토' && /^1 \/ 3$/.test(count()), '카드 화면: 맞는 업무만 + 개수 — ' + found.join() + ' (' + count() + ')');
+    chk(!!$('wb-now') && D.activeElement === $('wb-search-input'), '요약은 그대로 · 검색칸 커서 유지');
+    await search('없는말zzz');
+    chk(/이 카드에는 맞는 업무가 없습니다/.test($('wb-body').textContent), '없으면 알려 준다');
+    await search('');
+    chk(!!Q('#wb-body [data-wb-week]') && !count(), '지우면 원래대로');
+
+    // ══ F. 검색 — 보드
+    $('wb-board-tgl').click(); await sleep(500);
+    chk(cards() === 'bC,bY', '(준비) 보드 — 막힘·결정 요청 카드');
+    await search('금형');
+    chk(cards() === 'bG' && /검색 중/.test($('wb-detail').textContent) && /^1 \/ 3$/.test(count()), '보드: 숨긴 상태(진행 중)의 카드도 찾는다 — ' + cards() + ' (' + count() + ')');
+    await search('시료 레포트');
+    chk(cards() === 'bY', '카드에 든 업무 내용으로도 찾는다 — ' + cards());
+    await search('단가 확정');
+    chk(cards() === 'bC', '의견 글로도 찾는다 — ' + cards());
+    await search('GABJO-14');
+    chk(cards() === 'bY', 'JIRA 번호로 찾는다 — ' + cards());
+    W.wbClose(); await sleep(200);
+    chk(pop.style.display === 'none', '창을 닫으면 검색칸도 닫힌다');
+    await W.wbOpen(); await sleep(900);
+    chk(cards() === 'bC,bY' && !$('wb-search-input').value && !!Q('#wb-drag #wb-search-bar'), '다시 열면 검색은 비어 있고 🔍 는 그대로');
+    chk(D.querySelectorAll('#wb-search-input').length === 1, '검색칸이 쌓이지 않는다');
+    W.wbClose(); W.fetch = realFetch; gd.length = 0;
+  } catch (e) { if (e.message !== 'skip') { out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); fail++; } }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; }
+  if ('fname' in saved) W.currentDriveFileName = saved.fname;
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

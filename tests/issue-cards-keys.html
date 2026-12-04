@@ -76,13 +76,12 @@ f.onload = async function () {
     chk(!!Q('#wb-board') && cols() === '막힘,대기', '창을 열면 보드부터 · 처음엔 막힘·결정·요청 칸 — ' + cols());
     chk(!!Q('[data-wb-card="bBlk"]') && !Q('[data-wb-card="bRun"]'), '막힌 카드는 보이고 진행 중 카드는 숨어 있다(건수만 단추에)');
     chk(!/마일스톤/.test(Q('#wb-detail').textContent), '마일스톤별 보기 없음');
-    chk(Q('#wb-strip').style.display === 'none', '보드에서는 카드 타일 줄을 겹쳐 보이지 않는다');
     // 카드 누르면 상세 → ‹ 보드
     Q('[data-wb-card="bBlk"]').click(); await sleep(500);
-    var back = D.getElementById('wb-back');
-    chk(!Q('#wb-board') && /막힌 금형/.test((D.getElementById('wb-title-in') || {}).value || '') && !!back && /보드/.test(back.textContent), '카드를 누르면 상세 화면 + 왼쪽 위 [‹ 보드]');
+    var back = D.getElementById('wb-board-tgl');
+    chk(!Q('#wb-board') && /막힌 금형/.test((D.getElementById('wb-title-in') || {}).value || '') && !!back && /보드/.test(back.textContent) && back.getAttribute('aria-pressed') === 'false', '카드를 누르면 상세 화면 + 왼쪽 위 [보드] 단추(꺼짐)');
     var hit = function (el) { var r = el.getBoundingClientRect(), h = D.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && (h === el || el.contains(h)); };
-    chk(hit(back), '[‹ 보드] 가 실제로 눌리는 자리');
+    chk(hit(back), '[보드] 단추가 실제로 눌리는 자리');
     // ══ B. 원문 메일 단추
     var r3 = row('금형 PO'), mb = r3 && r3.querySelector('[data-wb-mail]');
     chk(!!mb && mb.getBoundingClientRect().width >= 18 && hit(mb), '업무 줄에 원문 메일 단추(🔗·✕ 옆, 눌리는 크기 ' + (mb ? Math.round(mb.getBoundingClientRect().width) : 0) + 'px)');
@@ -92,8 +91,8 @@ f.onload = async function () {
     chk(!!mm && mm.style.display !== 'none' && !!topEl && box.contains(topEl), '누르면 메일 원문 창이 카드 창보다 앞에 뜬다');
     chk(/원문 본문 u3/.test((box || {}).innerText || '') || /원문 본문 u3/.test((Q('#inbox-mailraw-body') || {}).value || ''), '그 업무의 원문 본문');
     mm.style.display = 'none';
-    back.click(); await sleep(500);
-    chk(!!Q('#wb-board') && cols() === '막힘,대기', '[‹ 보드] → 보던 보드로');
+    D.getElementById('wb-board-tgl').click(); await sleep(500);
+    chk(!!Q('#wb-board') && cols() === '막힘,대기' && D.getElementById('wb-board-tgl').getAttribute('aria-pressed') === 'true', '[보드] → 보던 보드로(단추 켜짐)');
     W.wbClose(); await sleep(200);
 
     // ══ C. 검색해서 만든 카드 — 검색어가 자동 담기 키워드

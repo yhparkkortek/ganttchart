@@ -1810,6 +1810,7 @@
             wrap.style.cssText = 'display:none; position:fixed; inset:0; z-index:9400; pointer-events:none; background:none;';
             document.body.appendChild(wrap);
         }
+        wrap.setAttribute('data-key', key);   // 어느 이슈를 보여 주는지(이슈 카드의 번호 단추가 다시 누르면 닫는다)
         wrap.innerHTML =
             // 🩹 [2026-11-26] 하단 고정 taskbar 와 안 겹치게 — jira-search-box 와 같은 처리(--mt-reserve)
             '<div id="jira-issue-box" style="pointer-events:all; position:fixed; left:50%; top:calc(50% - var(--mt-reserve, 0px) / 2); transform:translate(-50%,-50%);'

@@ -404,43 +404,6 @@
         return { n: mem ? mem.length : null, stage: mem ? stageOfMembers(mem) : '', nNew: mem && seen.length ? mem.filter(function (m) { return seen.indexOf(m.t.id) < 0; }).length : 0 };
     }
     function whoName() { return _who ? ((_people || []).filter(function (p) { return p.key === _who; })[0] || { name: _who }).name : ''; }
-    // 🗂 [2026-12-02 사용자 요청 "모달 상단에 이슈 카드를 (이전처럼) 카드 형태로도 볼 수 있는 옵션 버튼 — 드롭다운형 / 개별 카드형, 직관적"]
-    //    카드 고르기 방식 둘: [☰ 목록] ▾ 목록 하나(많아도 줄이 안 넘친다 — 6차 간소화) / [▦ 카드] 카드마다 작은 카드(상태 색 띠·이름·쟁점·업무 수)를 가로로 늘어놓는다.
-    //    고른 방식은 이 PC 에 기억(`gantt_wb_pickview_v1`). 카드 줄은 #wb-strip — 위쪽 줄(#wb-list) 바로 아래, 옆으로만 스크롤해 창 높이를 거의 안 먹는다.
-    var _pickView = (function () { try { return localStorage.getItem('gantt_wb_pickview_v1') === 'cards' ? 'cards' : 'list'; } catch (e) { return 'list'; } })();
-    window._wbPickView = function (v) {
-        _pickView = v === 'cards' ? 'cards' : 'list';
-        try { localStorage.setItem('gantt_wb_pickview_v1', _pickView); } catch (e) { /* 기억 못 해도 쓸 수 있다 */ }
-        closePick(); paint();
-    };
-    function viewToggleHtml() {
-        // 모달 헤더(제목줄) 오른쪽 — 위쪽 줄은 600px 창에서 한 줄이 빠듯해 거기엔 못 둔다. 헤더 색 위라 모달 공용 아이콘 색을 쓴다.
-        var on = _pickView === 'cards';
-        var b = function (v, active, label, r) {
-            return '<button onclick="window._wbPickView(' + "'" + v + "'" + ')" aria-pressed="' + active + '" style="background:' + (active ? 'var(--modal-icon-text)' : 'var(--modal-icon-bg)') + '; color:' + (active ? 'var(--modal-hdr-bg, #fff)' : 'var(--modal-icon-text)') +
-                '; border:1px solid var(--modal-icon-border); ' + r + ' height:26px; padding:0 9px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;">' + label + '</button>';
-        };
-        return '<span style="display:inline-flex;" title="' + esc(T('카드 보는 방식 — 목록(드롭다운) / 카드(개별 카드로 늘어놓기)', 'How to pick cards — list (dropdown) / cards')) + '">' +
-            b('list', !on, '☰ ' + esc(T('목록', 'List')), 'border-radius:6px 0 0 6px;') + b('cards', on, '▦ ' + esc(T('카드', 'Cards')), 'border-radius:0 6px 6px 0; margin-left:-1px;') + '</span>';
-    }
-    /** 카드형 — 카드마다 작은 카드. 눌러서 고른다. 팀원 카드를 보는 중이면 그 사람 카드들(읽기 전용). */
-    function stripHtml() {
-        var d = shownDoc(), bs = (d && d.bundles) || [];
-        var tile = 'flex:0 0 172px; box-sizing:border-box; height:62px; padding:5px 8px; border:1px solid var(--ui-cell-line, #cfd8e3); border-radius:6px; cursor:pointer; overflow:hidden; display:flex; flex-direction:column; gap:2px;';
-        var h = bs.map(function (b) {
-            var st = stOf(b), c = ST_COL[st] || ST_COL['진행'], on = !_board && b.id === _sel, m = bundleMeta(b);
-            var days = b.statusAt && (st === '막힘' || st === '대기') ? Math.max(0, daysBetween(ymdOf(Date.parse(b.statusAt)), todayYmd())) : 0;
-            return '<div data-wb-tile="' + esc(b.id) + '" onclick="window._wbSelect(\'' + esc(b.id) + '\')" title="' + esc((b.title || '') + (b.ask ? '\n' + b.ask : '')) + '" style="' + tile +
-                    ' border-left:4px solid ' + c[1] + '; background:' + (on ? 'var(--modal-hdr-bg, #e0f5f7)' : '#fff') + ';' + '">' +
-                '<div style="display:flex; gap:4px; align-items:center;"><b style="flex:1; min-width:0; font-size:12px; color:var(--ui-accent, #2c5f8a); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
-                    '<span style="font-size:10px; font-weight:bold; color:' + c[1] + '; background:' + c[0] + '; border-radius:7px; padding:0 5px; white-space:nowrap;">' + esc(stName(st)) + (days >= 1 ? ' ' + esc(T(days + '일', days + 'd')) : '') + '</span></div>' +
-                '<div style="font-size:11px; color:' + (b.ask ? '#555' : '#bbb') + '; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.ask || T('쟁점·요청 없음', 'no issue noted')) + '</div>' +
-                '<div style="font-size:10.5px; color:#888;">' + esc([m.stage, m.n != null ? T('업무 ' + m.n + '건', m.n + ' tasks') : '', m.nNew ? T('새 ' + m.nNew, '+' + m.nNew + ' new') : '', b.due ? '~' + b.due.slice(5) : ''].filter(Boolean).join(' · ')) + '</div></div>';
-        }).join('');
-        if (!_who) h += '<div onclick="window._wbNew()" title="' + esc(T('새 카드', 'New card')) + '" style="' + tile + ' flex-basis:96px; align-items:center; justify-content:center; border-style:dashed; border-color:var(--ui-accent, #00707d); color:var(--ui-accent, #00707d); font-weight:bold;">＋ ' + esc(T('새 카드', 'New')) + '</div>';
-        else if (!bs.length) h = '<div style="color:#999; font-size:12px; padding:8px;">' + esc(T('이 사람은 아직 카드가 없습니다', 'No cards yet')) + '</div>';
-        return h;
-    }
     function listHtml() {
         var d = shownDoc(), bs = (d && d.bundles) || [], b = _board ? null : cur();
         var head;
@@ -453,14 +416,14 @@
             head = '<b style="flex:1 1 160px; min-width:0; font-size:13px; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
                 '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc([bundleMeta(b).stage, b.due ? '~' + b.due.slice(5) : '', stName(stOf(b))].filter(Boolean).join(' · ')) + '</span>';
         } else head = '<span style="flex:1 1 auto;"></span>';
-        var back = b ? '<button id="wb-back" onclick="window._wbBoard()" title="' + esc(T('카드 보드로 돌아가기', 'Back to the board')) + '" style="' + pill(false, ' white-space:nowrap;') + '">‹ ' + esc(T('보드', 'Board')) + '</button>' : '';
-        return back + '<button id="wb-list-btn" onclick="window._wbListOpen()" title="' + esc(T('카드 고르기 — 찾기 · 팀원 카드 보기', 'Pick a card — search · team members')) + '" style="' + pill(false, ' white-space:nowrap;') + '">▾ ' +
+        // [2026-12-04 사용자 "토글 버튼이어야 하는데 멀리 떨어져 있음"] 보드 ↔ 카드 는 늘 맨 왼쪽 한 단추
+        var tgl = '<button id="wb-board-tgl" aria-pressed="' + !!_board + '" onclick="window._wbBoard()" title="' + esc(_board ? T('보던 카드로', 'Back to the card') : T('카드 보드 — 상태별로 한눈에 · 팀 전체 · 프로젝트로 거르기 · 엑셀', 'Card board — by status, whole team, Excel')) + '" style="' + pill(_board, ' white-space:nowrap;') + '">🗺 ' + esc(T('보드', 'Board')) + '</button>';
+        return tgl + '<button id="wb-list-btn" onclick="window._wbListOpen()" title="' + esc(T('카드 고르기 — 찾기 · 팀원 카드 보기', 'Pick a card — search · team members')) + '" style="' + pill(false, ' white-space:nowrap;') + '">▾ ' +
                 esc(_who ? '👀 ' + whoName() : T('카드', 'Cards')) + ' ' + bs.length + '</button>' +
             (_who ? '' : '<button onclick="window._wbNew()" title="' + esc(T('새 카드', 'New card')) + '" style="' + btnSt('accent') + '">＋</button>') +
             head +
             (_who ? '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc(T('읽기 전용', 'Read-only')) + '</span>' : '') +
-            (_who && _whoErr ? '<span style="color:#b1432f; font-size:12px;">⚠️ ' + esc(_whoErr) + '</span>' : '') +
-            (b ? '' : '<button onclick="window._wbBoard()" title="' + esc(T('카드 보드 — 상태별로 한눈에 · 상태 골라 보기 · 팀 전체 · 프로젝트로 거르기 · 엑셀 리포트', 'Card board — by status, whole team, Excel report')) + '" style="' + pill(_board, ' white-space:nowrap;') + '">🗺 ' + esc(T('보드', 'Board')) + '</button>');
+            (_who && _whoErr ? '<span style="color:#b1432f; font-size:12px;">⚠️ ' + esc(_whoErr) + '</span>' : '');
     }
     /** ▾ 카드 목록 — 고르기 · 찾기(많을 때) · 팀원 카드 · 새 카드. 카드가 수십 개가 돼도 위쪽 줄은 한 줄 그대로다. */
     window._wbListOpen = function () {
@@ -499,11 +462,37 @@
         q = String(q || '').trim().toLowerCase();
         [].forEach.call(document.querySelectorAll('#wb-list-items [data-wb-sel]'), function (el) { el.style.display = !q || el.getAttribute('data-wb-title').indexOf(q) >= 0 ? '' : 'none'; });
     };
-    /** 쟁점·요청 — 이 카드로 지켜보는 이유 한 줄(무엇이 막혔나 · 누구에게 무슨 결정을 요청하나). 보드 카드에도 그대로 보인다. */
-    function askRowHtml(b) {
-        return '<div style="display:flex; gap:4px; align-items:center; margin-bottom:6px;">' +
-            '<span style="font-size:11px; color:#c26a00; white-space:nowrap; font-weight:bold;" title="' + esc(T('팀장과 같이 볼 때 이 한 줄이 먼저 읽힌다', 'Read first in reviews')) + '">' + esc(T('쟁점·요청', 'Issue / ask')) + '</span>' +
-            '<input id="wb-ask-in" value="' + esc(b.ask || '') + '" placeholder="' + esc(T('무엇이 막혔나 · 누구에게 어떤 결정을 요청하나 — 예: 금형 수정 일정, 공급사 회신 필요 · 팀장 결정 요청', 'What is blocked · what decision is needed from whom')) + '" onchange="window._wbField(\'ask\', this.value)" onkeydown="if(event.key===\'Enter\'){this.blur();}" style="' + inpSt() + ' flex:1 1 auto; min-width:140px;">' +
+    // 💬 [2026-12-04 사용자 요청 "쟁점 요청이라는 표현보다는 이슈 카드의 추가 의견 · 요약을 맨 위로 올리고 여기에 의견을 다는 기능"]
+    //    의견은 b.notes=[{at,text}] 로 쌓는다. b.ask 는 **가장 최근 의견**을 그대로 담아 둔다(옛 한 줄 칸을 읽는 곳과 호환).
+    //    옛 카드의 한 줄(b.ask)은 첫 의견으로 보인다.
+    function notesOf(b) { return Array.isArray(b.notes) ? b.notes : (b.ask ? [{ at: b.updatedAt || b.createdAt || '', text: b.ask }] : []); }
+    function noteDay(at) { var ts = Date.parse(at); return ts ? mmdd(ymdOf(ts)) : ''; }
+    function setNotes(b, list) { b.notes = list; b.ask = list.length ? list[list.length - 1].text : ''; b.updatedAt = new Date().toISOString(); saveSoon(); paint(); }
+    window._wbNoteAdd = function (v) {
+        if (_who) return; var b = cur(); if (!b) return;
+        v = String(v || '').trim(); if (!v) return;
+        var inp = document.getElementById('wb-ask-in'); if (inp) inp.value = '';   // 다시 그릴 때 '치던 글' 로 되살아나지 않게
+        setNotes(b, notesOf(b).concat([{ at: new Date().toISOString(), text: v }]));
+        var again = document.getElementById('wb-ask-in'); if (again) again.focus({ preventScroll: true });
+    };
+    window._wbNoteDel = function (i) {
+        if (_who) return; var b = cur(); if (!b) return;
+        var list = notesOf(b).slice(); if (!list[i]) return;
+        list.splice(i, 1); setNotes(b, list);
+    };
+    function notesHtml(b) {
+        var list = notesOf(b);
+        var rows = list.map(function (n, i) {
+            return '<div data-wb-note style="display:flex; gap:6px; align-items:flex-start; padding:2px 0 2px 10px; font-size:12.5px; color:#333;">' +
+                '<span style="flex:0 0 auto; color:#888; font-size:11px;">' + esc(noteDay(n.at)) + '</span>' +
+                '<span data-wb-note-text style="flex:1 1 auto; min-width:0; white-space:pre-wrap;">' + esc(n.text) + '</span>' +
+                (_who ? '' : '<span data-wb-note-del onclick="window._wbNoteDel(' + i + ')" title="' + esc(T('이 의견 지우기', 'Delete this note')) + '" style="flex:0 0 auto; cursor:pointer; color:#b1432f; padding:0 4px;">✕</span>') +
+                '</div>';
+        }).join('');
+        return '<div id="wb-notes" style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--ui-cell-line, #e3e6ea);">' +
+            '<div style="font-size:12px; font-weight:bold; color:#c26a00;">💬 ' + esc(T('의견', 'Notes')) + '</div>' + rows +
+            (_who ? (list.length ? '' : '<div style="font-size:11.5px; color:#888; padding-left:10px;">' + esc(T('남긴 의견이 없습니다', 'No notes')) + '</div>')
+                  : '<input id="wb-ask-in" autocomplete="off" placeholder="' + esc(T('의견 남기기 — 적고 Enter (예: 공급사 회신 필요 · 팀장 결정 요청)', 'Add a note — type and press Enter')) + '" onchange="window._wbNoteAdd(this.value)" onkeydown="if(event.key===\'Enter\' &amp;&amp; !event.isComposing){event.preventDefault(); window._wbNoteAdd(this.value);}" style="' + inpSt() + ' width:100%; box-sizing:border-box; margin-top:3px;">') +
             '</div>';
     }
     /** 신호 — 업무에 막힌 일이 있는데 카드가 '진행 중' 이거나, 막힘·결정요청이 오래됐거나, 업무가 오래 안 움직였을 때만 한 줄로 알린다. */
@@ -800,20 +789,41 @@
                 '</div></div>');
         });
         flushQuiet();
-        // 지금
-        var n = st.now, nowHtml = '<div style="margin-top:6px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-left:3px solid var(--ui-accent, #00707d); border-radius:6px; background:#fff;">' +
-            '<div style="font-size:12.5px; color:#333;"><b>' + esc(T('지금', 'Now')) + '</b> · ' + esc(T('마지막 움직임 ', 'last activity ') + mmdd(n.last)) +
-              ' <span style="color:' + (n.ago > P.story.staleDays ? '#e8590c' : '#888') + ';">(' + esc(n.ago <= 0 ? T('오늘', 'today') : T(n.ago + '일 전', n.ago + ' days ago')) + ')</span>' +
-              (n.due ? ' · ' + esc(T('기한 ', 'due ')) + esc(mmdd(n.due)) + (n.dLeft != null ? ' <span style="color:' + (n.dLeft < 0 && n.status !== '완료' ? '#e03131' : '#888') + ';">(' + esc(n.dLeft < 0 ? T(-n.dLeft + '일 지남', -n.dLeft + 'd over') : T(n.dLeft + '일 남음', n.dLeft + 'd left')) + ')</span>' : '') : '') +
-            '</div>' +
-            (n.todo.length ? '<div style="font-size:12px; margin-top:4px;"><span style="color:#1971c2; font-weight:bold;">' + esc(T('최근 할 일', 'Recent to-do')) + '</span>' +
-                n.todo.map(function (x) { return '<div style="padding-left:10px; color:#333;">· ' + esc(cut(x.todo)) + ' <span style="color:#888; font-size:11px;">' + esc(mmdd(x.d) + ' ' + cut(x.title, 30)) + '</span>' + mailBtn(x.mailRaw) + '</div>'; }).join('') + '</div>' : '') +
-            (n.blocked.length ? '<div style="font-size:12px; margin-top:4px;"><span style="color:#b1432f; font-weight:bold;">' + esc(T('최근 막힌 일', 'Recently blocked')) + '</span> <span style="color:#888; font-size:11px;">' + esc(T('(풀렸는지는 업무·일일보고에서 확인)', '(check whether resolved)')) + '</span>' +
-                n.blocked.map(function (x) { return '<div style="padding-left:10px; color:#333;">· ' + esc(cut(x.issue)) + ' <span style="color:#888; font-size:11px;">' + esc(mmdd(x.d) + ' ' + cut(x.title, 30)) + '</span>' + mailBtn(x.mailRaw) + '</div>'; }).join('') + '</div>' : '') +
-            (!n.todo.length && !n.blocked.length ? '<div style="font-size:11.5px; color:#888; margin-top:4px;">' + esc(T('최근 ' + P.story.nowDays + '일 사이 적힌 할 일·막힌 일이 없습니다.', 'No to-do or blocker in the last ' + P.story.nowDays + ' days.')) + '</div>' : '') +
-            '</div>';
         // 📐 끊김 없는 긴 글(파일 이름·코드·주소)도 줄을 바꾼다 — 600px 창(1366·1280)에서 옆 스크롤이 생기지 않게
-        return '<div style="overflow-wrap:anywhere;">' + head + storyAiHtml(b, st) + '<div style="margin-top:6px;">' + rows.join('') + undatedHtml + '</div>' + nowHtml + '</div>';
+        return '<div style="overflow-wrap:anywhere;">' + head + storyAiHtml(b, st) + '<div style="margin-top:6px;">' + rows.join('') + undatedHtml + '</div></div>';
+    }
+    /** 📌 카드 화면 맨 위 — 지금(마지막 움직임·신호·최근 할 일·막힌 일) + 의견 */
+    function nowBoxHtml(b, mem) {
+        var st = mem.length ? storyOf(b, mem) : null, n = st && st.now;
+        var lines = '';
+        if (n) {
+            lines = (n.todo.length ? '<div style="font-size:12px; margin-top:4px;"><span style="color:#1971c2; font-weight:bold;">' + esc(T('최근 할 일', 'Recent to-do')) + '</span>' +
+                    n.todo.map(function (x) { return '<div style="padding-left:10px; color:#333;">· ' + esc(cut(x.todo)) + ' <span style="color:#888; font-size:11px;">' + esc(mmdd(x.d) + ' ' + cut(x.title, 30)) + '</span>' + mailBtn(x.mailRaw) + '</div>'; }).join('') + '</div>' : '') +
+                (n.blocked.length ? '<div style="font-size:12px; margin-top:4px;"><span style="color:#b1432f; font-weight:bold;">' + esc(T('최근 막힌 일', 'Recently blocked')) + '</span> <span style="color:#888; font-size:11px;">' + esc(T('(풀렸는지는 업무·일일보고에서 확인)', '(check whether resolved)')) + '</span>' +
+                    n.blocked.map(function (x) { return '<div style="padding-left:10px; color:#333;">· ' + esc(cut(x.issue)) + ' <span style="color:#888; font-size:11px;">' + esc(mmdd(x.d) + ' ' + cut(x.title, 30)) + '</span>' + mailBtn(x.mailRaw) + '</div>'; }).join('') + '</div>' : '') +
+                (!n.todo.length && !n.blocked.length ? '<div style="font-size:11.5px; color:#888; margin-top:4px;">' + esc(T('최근 ' + P.story.nowDays + '일 사이 적힌 할 일·막힌 일이 없습니다.', 'No to-do or blocker in the last ' + P.story.nowDays + ' days.')) + '</div>' : '');
+        }
+        var sig = signalHtml(b, mem);
+        return '<div id="wb-now" style="margin-bottom:8px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-left:3px solid var(--ui-accent, #00707d); border-radius:6px; background:#fff; overflow-wrap:anywhere;">' +
+            '<div style="font-size:12.5px; color:#333;"><b>' + esc(T('지금', 'Now')) + '</b>' +
+              (n ? ' · ' + esc(T('마지막 움직임 ', 'last activity ') + mmdd(n.last)) +
+                   ' <span style="color:' + (n.ago > P.story.staleDays ? '#e8590c' : '#888') + ';">(' + esc(n.ago <= 0 ? T('오늘', 'today') : T(n.ago + '일 전', n.ago + ' days ago')) + ')</span>' +
+                   (n.due ? ' · ' + esc(T('기한 ', 'due ')) + esc(mmdd(n.due)) + (n.dLeft != null ? ' <span style="color:' + (n.dLeft < 0 && n.status !== '완료' ? '#e03131' : '#888') + ';">(' + esc(n.dLeft < 0 ? T(-n.dLeft + '일 지남', -n.dLeft + 'd over') : T(n.dLeft + '일 남음', n.dLeft + 'd left')) + ')</span>' : '') : '')
+                 : '') +
+            '</div>' +
+            (sig ? '<div style="margin-top:4px;">' + sig + '</div>' : '') +
+            lines + notesHtml(b) +
+            '</div>';
+    }
+    /** 🔍 카드 화면에서 찾는 중 — 맞는 업무·일일보고만 날짜순으로 내용까지 */
+    function foundHtml(mem, tk) {
+        window._wbMem = mem;
+        var all = flowEvents(mem).map(storyNorm), multi = {};
+        all.forEach(function (x) { if (x.p) multi[x.p] = 1; });
+        var hits = all.filter(function (x) { return matches(evHay(x), tk); });
+        _findCount = hits.length + ' / ' + all.length;
+        if (!hits.length) return '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(T('이 카드에는 맞는 업무가 없습니다. 다른 카드에서 찾으려면 🗺 보드를 누르세요.', 'Nothing in this card — press Board to search all cards.')) + '</div>';
+        return '<div style="overflow-wrap:anywhere;">' + hits.map(function (x) { return '<div style="border-top:1px solid var(--ui-cell-line, #eef0f3);">' + evLine(x, true, Object.keys(multi).length > 1) + '</div>'; }).join('') + '</div>';
     }
     /** 🤖 한 문단 — 사건 목록만 주고, #E 를 단 문장만 남긴다. 눌렀을 때만 1회. */
     function storyPrompt(b, st) {
@@ -910,21 +920,62 @@
             '<span style="font-size:11.5px;">' + esc(T('자동 담기 키워드를 넣으면 업무가 저절로 모이고, 아닌 것만 ✕ 로 빼면 됩니다.', 'Add keywords; matching tasks gather by themselves — remove the odd ones with ✕.')) + '</span></div>';
         var mem = membersOf(b);
         var nNew = (b.seen || []).length ? mem.filter(function (m) { return (b.seen || []).indexOf(m.t.id) < 0; }).length : 0;
-        var form = askRowHtml(b) + signalHtml(b, mem) + jiraRowHtml(b, mem) + ruleBarHtml(b);
+        // [2026-12-04 사용자 요청] 자동 담기 키워드는 제목 바로 아래, 요약(지금·의견)은 내용의 맨 위
+        var form = ruleBarHtml(b) + jiraRowHtml(b, mem);
         if (_who) form = '<fieldset disabled style="border:0; padding:0; margin:0; min-width:0;">' + form + '</fieldset>';
-        var story = storyHtml(b, mem);   // 먼저 그려야 '모두 펼쳐졌나'(_allOpen)를 안다
-        return form +
-            '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
-              '<span data-wb-count style="font-size:12px; font-weight:bold; color:#555; white-space:nowrap;">' + esc(T('업무 ' + mem.length, mem.length + ' tasks')) + '</span>' +
-              (mem.length ? '<button id="wb-open-all" onclick="window._wbOpenAll()" style="' + pill(false) + '">' + (_allOpen ? '🔼 ' + esc(T('접기', 'Collapse')) : '🔽 ' + esc(T('전체 펼치기', 'Expand all'))) + '</button>' : '') +
-              (nNew ? '<span style="color:#e03131; font-size:11px; font-weight:bold;">' + esc(T('새로 들어옴 ' + nNew, nNew + ' new')) + '</span>' : '') +
-              '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
-              '<span style="flex:1;"></span>' +
-              '<button onclick="window._wbExcel(\'one\')" title="' + esc(T('이 카드를 엑셀 리포트로', 'Excel report of this card')) + '" style="' + btnSt() + '">📊</button>' +
-              '<button onclick="window._wbRescan()" title="' + esc(T('프로젝트 업무를 다시 모은다', 'Gather again')) + '" style="' + btnSt() + '">🔄</button>' +
-            '</div>' +
-            linkPanelHtml(b, mem) +
-            '<div id="wb-body" data-wb-card="' + esc(b.id) + '" style="flex:1 1 auto; min-height:0; overflow:auto;">' + story + '</div>';
+        var tk = qTokens();
+        var story = tk.length ? foundHtml(mem, tk) : storyHtml(b, mem);   // 먼저 그려야 '모두 펼쳐졌나'(_allOpen)를 안다
+        return '<div id="wb-meta" style="flex:0 0 auto; border-bottom:1px solid var(--ui-cell-line, #e3e6ea); margin-bottom:8px;">' + form + '</div>' +
+            '<div id="wb-body" data-wb-card="' + esc(b.id) + '" style="flex:1 1 auto; min-height:0; overflow:auto;">' +
+              nowBoxHtml(b, mem) +
+              '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
+                '<span data-wb-count style="font-size:12px; font-weight:bold; color:#555; white-space:nowrap;">' + esc(T('업무 ' + mem.length, mem.length + ' tasks')) + '</span>' +
+                (mem.length && !tk.length ? '<button id="wb-open-all" onclick="window._wbOpenAll()" style="' + pill(false) + '">' + (_allOpen ? '🔼 ' + esc(T('접기', 'Collapse')) : '🔽 ' + esc(T('전체 펼치기', 'Expand all'))) + '</button>' : '') +
+                (nNew ? '<span style="color:#e03131; font-size:11px; font-weight:bold;">' + esc(T('새로 들어옴 ' + nNew, nNew + ' new')) + '</span>' : '') +
+                '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
+                '<span style="flex:1;"></span>' +
+                '<button onclick="window._wbExcel(\'one\')" title="' + esc(T('이 카드를 엑셀 리포트로', 'Excel report of this card')) + '" style="' + btnSt() + '">📊</button>' +
+                '<button onclick="window._wbRescan()" title="' + esc(T('프로젝트 업무를 다시 모은다', 'Gather again')) + '" style="' + btnSt() + '">🔄</button>' +
+              '</div>' +
+              linkPanelHtml(b, mem) + story +
+            '</div>';
+    }
+    // ── 🔍 헤더 검색 — 다른 페이지와 같은 위젯(js/22b `_hdrFindWidget`). 보드에서는 카드, 카드에서는 그 카드의 업무를 거른다 ──
+    var _q = '', _findW = null, _findT = null, _findCount = '';
+    function qTokens() { return (_q.trim() && window._searchTokens) ? window._searchTokens(_q) : []; }
+    function matches(hay, tk) { return window._searchMatchAll ? window._searchMatchAll(hay, tk) : String(hay).toLowerCase().indexOf(_q.trim().toLowerCase()) >= 0; }
+    function evHay(x) { return [x.title, x.text, x.todo, x.issue, x.p, x.d].join(' \n '); }
+    function cardHay(s) {
+        var b = s.b;
+        return [b.title, notesOf(b).map(function (n) { return n.text; }).join(' '), (b.keys || []).join(' '),
+                (b.jira || []).map(function (k) { return k + ' ' + ((_jira[k] || {}).summary || ''); }).join(' '), s.projs.join(' '), b.due || '', stName(s.status)]
+            .concat(s.mem.map(function (m) { return [m.t.n, m.t.core, m.t.todo, m.t.issue, m.t.p, ymdOf(m.t.date || m.t.start)].join(' '); })).join(' \n ');
+    }
+    /** 보드에 보일 카드 — 찾는 중이면 상태 단추와 상관없이 맞는 카드 전부 */
+    function visibleSums(sums) { var tk = qTokens(); return tk.length ? sums.filter(function (x) { return matches(cardHay(x), tk); }) : shownSums(sums); }
+    function ensureFind() {
+        var slot = document.getElementById('wb-find-slot');
+        if (!slot || !window._hdrFindWidget) return;
+        if (!_findW) {
+            _findW = window._hdrFindWidget({ id: 'wb-search-bar', inputId: 'wb-search-input', countId: 'wb-search-count', dates: true,
+                ko: '🔍 카드·업무 찾기 — 이름·의견·키워드·JIRA·업무 내용', en: '🔍 Find cards and tasks',
+                titleKo: '이슈 카드 검색 — 보드에서는 카드, 카드에서는 그 카드의 업무', titleEn: 'Search cards (board) or this card\'s tasks' });
+            _findW.el.style.margin = '0';
+            var pop = _findW.el.querySelector('.hdr-find-pop');
+            pop.style.zIndex = '2147483000';
+            document.body.appendChild(pop);   // 창에 transform 이 걸려 있어 안에 두면 엉뚱한 곳에 뜬다(보관함 검색과 같다)
+            _findW.el.addEventListener('mousedown', function (e) { e.stopPropagation(); });   // 헤더는 끌기 손잡이
+            _findW.input.addEventListener('input', function () {
+                clearTimeout(_findT);
+                _findT = setTimeout(function () { _q = _findW.input.value; if (isOpen()) paint(); }, 200);
+            });
+            _findW.input.addEventListener('keydown', function (e) { if (e.key === 'Escape' && _findW.input.value) { _findW.input.value = ''; _q = ''; paint(); _findW.sync(); } });
+        }
+        if (_findW.el.parentNode !== slot) slot.appendChild(_findW.el);
+    }
+    function clearFind() {
+        _q = ''; _findCount = ''; clearTimeout(_findT);
+        if (_findW) { _findW.input.value = ''; _findW.count.textContent = ''; _findW.sync(); _findW.close(); }
     }
     function paintScan() { var s = document.getElementById('wb-scan'); if (s) s.textContent = scanText(); }
     function paintSave() {
@@ -936,20 +987,25 @@
         _mrArr = [];   // 📧 원문 번호표는 그릴 때마다 새로
         var l = document.getElementById('wb-list'), d = document.getElementById('wb-detail');
         if (l) l.innerHTML = listHtml();
-        var vt = document.getElementById('wb-view-tgl'); if (vt) vt.innerHTML = viewToggleHtml();
-        var sp = document.getElementById('wb-strip');
-        if (sp) { var strip = _pickView === 'cards' && !_board; sp.style.display = strip ? 'flex' : 'none'; sp.innerHTML = strip ? stripHtml() : ''; }
+        if (l) { var inCard = !_board && !!cur(); l.style.borderBottomWidth = inCard ? '0' : '1px'; l.style.paddingBottom = inCard ? '0' : '8px'; }
+        _findCount = '';
         if (d) {
             // 펼치기·✕·이슈 담기로 다시 그려도 보던 자리를 지킨다(같은 카드일 때만)
             var body = document.getElementById('wb-body'), jl = document.getElementById('wb-jp-list'), q = document.getElementById('wb-jp-q');
             var top = (body && body.getAttribute('data-wb-card') === String(_sel)) ? body.scrollTop : 0, jtop = jl ? jl.scrollTop : 0;
             var typing = q && document.activeElement === q ? q.selectionStart : null;
+            // 의견을 치던 중에 다시 그려도(업무 모으기·JIRA 읽기) 글과 커서를 지킨다
+            var ni = document.getElementById('wb-ask-in'), draft = '', dpos = null;
+            if (ni && body && body.getAttribute('data-wb-card') === String(_sel)) { draft = ni.value; if (document.activeElement === ni) dpos = ni.selectionStart; ni.value = ''; }
             d.innerHTML = detailHtml();
+            var nn = document.getElementById('wb-ask-in');
+            if (nn && (draft || dpos != null)) { nn.value = draft; if (dpos != null) { nn.focus({ preventScroll: true }); nn.setSelectionRange(dpos, dpos); } }
             var nb = document.getElementById('wb-body'), nj = document.getElementById('wb-jp-list'), nq = document.getElementById('wb-jp-q');
             if (nb && top) nb.scrollTop = top;
             if (nj && jtop) nj.scrollTop = jtop;
             if (nq && typing != null) { nq.focus(); nq.setSelectionRange(typing, typing); }
         }
+        if (_findW) _findW.count.textContent = qTokens().length ? _findCount : '';
         markSeen();
         if (!_board && cur() && !_flowDaily) ensureFlowDaily();
     }
@@ -975,17 +1031,17 @@
 '<div id="wb-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(1100px,95vw); height:86vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
   '<div id="wb-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">' +
     '<span>🎯 ' + esc(T('이슈 카드', 'Issue cards')) + ' <span id="wb-save" style="margin-left:8px; font-size:11px; font-weight:normal; opacity:.75;"></span></span>' +
-    '<span style="display:inline-flex; gap:8px; align-items:center;"><span id="wb-view-tgl"></span>' +
+    '<span style="display:inline-flex; gap:8px; align-items:center;"><span id="wb-find-slot" style="display:inline-flex;"></span>' +
     '<button onclick="window.wbClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button></span>' +
   '</div>' +
   // 📐 [2026-12-01 사용자 요청] 카드 목록·버튼은 위쪽 줄(#wb-list), 아래는 통째로 내용 — 표가 창 폭을 다 쓴다
   '<div style="flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; padding:8px 14px 10px;">' +
     '<div id="wb-list" style="flex:0 0 auto; max-height:96px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-bottom:8px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea);"></div>' +
-    '<div id="wb-strip" style="display:none; flex:0 0 auto; gap:6px; overflow-x:auto; overflow-y:hidden; padding:0 0 8px; border-bottom:1px solid var(--ui-cell-line, #e3e6ea);"></div>' +
     '<div id="wb-detail" style="flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column;"></div>' +
   '</div>' +
 '</div>';
         wrap.style.display = 'flex';
+        ensureFind();
         paint(); paintSave();
         if (window._makeDraggable) window._makeDraggable('wb-box', 'wb-drag');
         if (window.bringModalToFront) window.bringModalToFront('wb-modal');
@@ -1000,7 +1056,7 @@
         paint();
         collectTasks(false);
     };
-    window.wbClose = function () { var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; if (_saveState === 'dirty') saveNow(); };
+    window.wbClose = function () { var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
     function isOpen() { var m = document.getElementById('wb-modal'); return !!m && getComputedStyle(m).display !== 'none'; }
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
     window._wbSelect = function (id) { _sel = id; _linkFor = null; _board = false; paint(); };
@@ -1061,7 +1117,7 @@
         dropFlowDaily(); _jl = {}; collectTasks(true); paint();
     };
     /** 하네스용 — 읽어 둔 것을 버려 다음 열기에서 파일부터 다시 읽게 한다(화면 동작과 무관). */
-    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; dropFlowDaily(); _open = {}; _openFor = null; _pjJira = {}; _jp = null; _jl = {}; _idx = null; _gl = null; _glTried = false; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = true; _boardProj = ''; };
+    window._wbReset = function () { _doc = null; _tasks = null; _tasksAt = 0; _sel = null; _linkFor = null; dropFlowDaily(); _open = {}; _openFor = null; _pjJira = {}; _jp = null; _jl = {}; _idx = null; _gl = null; _glTried = false; _bg = 0; _who = ''; _whoDoc = null; _people = null; _scope = 'mine'; _jira = {}; _board = true; _boardProj = ''; clearFind(); };
     function taskById(id) { return (_tasks || []).filter(function (t) { return t.id === id; })[0]; }
     window._wbExclude = function (id) {
         if (_who) return; var b = cur(), t = taskById(id); if (!b || !t) return;
@@ -1106,7 +1162,7 @@
     }
     function ensureFlowDaily() {
         if (!_flowP) _flowP = loadFlowDaily().then(function () {
-            var ae = document.activeElement;   // 쟁점·요청을 치는 중이면 다시 그리지 않는다(다음에 그릴 때 들어온다)
+            var ae = document.activeElement;   // 의견을 치는 중이면 다시 그리지 않는다(다음에 그릴 때 들어온다)
             if (isOpen() && _flowDaily && _flowDaily.length && !(ae && ae.id === 'wb-ask-in')) paint();
         });
         return _flowP;
@@ -1385,7 +1441,7 @@
         _doc.bundles.unshift(b);
         _who = ''; _sel = b.id; _linkFor = null; _board = false;
         closePick(); saveSoon();
-        toast('🎯 ' + T('이슈 카드 "' + title + '" — 업무 ' + refs.length + '건을 묶었습니다' + (keys.length ? ' · 앞으로 ‘' + keys.join('’, ‘') + '’ 업무도 자동으로 담깁니다' : '') + '. 쟁점·요청을 적어 두세요', 'Created "' + title + '" with ' + refs.length + ' tasks'), 'success', 4500);
+        toast('🎯 ' + T('이슈 카드 "' + title + '" — 업무 ' + refs.length + '건을 묶었습니다' + (keys.length ? ' · 앞으로 ‘' + keys.join('’, ‘') + '’ 업무도 자동으로 담깁니다' : '') + '. 의견을 남겨 두세요', 'Created "' + title + '" with ' + refs.length + ' tasks'), 'success', 4500);
         Promise.resolve(window.wbOpen()).then(function () { paint(); var a = document.getElementById('wb-ask-in'); if (a) a.focus(); });
     }
     function bulkAdd(i) {
@@ -1418,7 +1474,7 @@
     window.wbNewFromTask = function (p, n) {
         if (!_doc) return;
         var t = taskRefPN(p, n);
-        // 🎯 업무가 이미 막혀 있거나(막힌 일·지연) 결정 요청(대기) 중이면 카드도 그 상태로 시작한다 — 쟁점·요청 칸에는 그 막힌 내용을 먼저 적어 둔다
+        // 🎯 업무가 이미 막혀 있거나(막힌 일·지연) 결정 요청(대기) 중이면 카드도 그 상태로 시작한다 — 막힌 내용은 첫 의견으로 적어 둔다
         var gs = String(t.status || ''), st = '진행', ask = '';
         if (t.issue || gs === '지연') { st = '막힘'; ask = String(t.issue || '').replace(/\s+/g, ' ').trim(); }
         else if (gs === '대기') st = '대기';
@@ -1427,7 +1483,7 @@
         _doc.bundles.unshift(b);
         _who = ''; _sel = b.id; _linkFor = null; _board = false;
         saveSoon();
-        toast('🎯 ' + T('이슈 카드 "' + n + '" 을 만들었습니다 — 쟁점·요청을 적어 두세요', 'Created issue card "' + n + '"'), 'success', 4000);
+        toast('🎯 ' + T('이슈 카드 "' + n + '" 을 만들었습니다 — 의견을 남겨 두세요', 'Created issue card "' + n + '"'), 'success', 4000);
         Promise.resolve(window.wbOpen()).then(function () { paint(); var a = document.getElementById('wb-ask-in'); if (a) a.focus(); });
     };
 
@@ -1571,13 +1627,12 @@
         var keys = b.jira || [];
         if (keys.length) jiraLoad(keys);
         var chips = keys.map(function (k, i) {
-            var c = _jira[k] || {}, col = jiraStatusColor(c.status);
-            var tip = c.ok ? (c.summary + (c.assignee ? ' · ' + c.assignee : '')) : (c.busy || !c.at ? T('읽는 중…', 'Loading…') : T('JIRA 를 못 읽었습니다 — JIRA 탭에서 로그인했는지 보세요: ', 'Could not read JIRA: ') + (c.msg || ''));
-            return '<span data-wb-jira="' + esc(k) + '" data-wb-jira-state="' + (c.ok ? 'ok' : c.ok === false ? 'err' : 'wait') + '" style="display:inline-flex; align-items:center; gap:3px; border:1px solid #c5d6ea; border-radius:10px; padding:0 4px 0 8px; height:20px; font-size:11.5px; background:#fff; max-width:320px;">' +
-                '<span onclick="window._jiraOpenIssueModal && window._jiraOpenIssueModal(\'' + esc(k) + '\')" title="' + esc(tip) + '" style="cursor:pointer; color:#1971c2; font-weight:bold; white-space:nowrap;">🎫 ' + esc(k) + '</span>' +
-                (c.ok ? '<span style="background:' + col[0] + '; color:' + col[1] + '; border-radius:8px; padding:0 6px; font-size:10.5px; white-space:nowrap;">' + esc(c.status || '?') + '</span>' +
-                        '<span style="color:#555; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;" title="' + esc(tip) + '">' + esc(c.summary) + '</span>'
-                      : '<span style="color:#aaa; font-size:10.5px;">' + (c.ok === false ? '⚠️' : '…') + '</span>') +
+            var c = _jira[k] || {};
+            var tip = (c.ok ? [c.summary, [c.status, c.assignee].filter(Boolean).join(' · ')].filter(Boolean).join('\n')
+                            : (c.busy || !c.at ? T('읽는 중…', 'Loading…') : T('JIRA 를 못 읽었습니다 — JIRA 탭에서 로그인했는지 보세요: ', 'Could not read JIRA: ') + (c.msg || ''))) +
+                '\n' + T('눌러서 열기 · 다시 누르면 닫기', 'Click to open, click again to close');
+            return '<span data-wb-jira="' + esc(k) + '" data-wb-jira-state="' + (c.ok ? 'ok' : c.ok === false ? 'err' : 'wait') + '" style="display:inline-flex; align-items:center; gap:3px; border:1px solid #c5d6ea; border-radius:10px; padding:0 4px 0 8px; height:20px; font-size:11.5px; background:#fff;">' +
+                '<span data-wb-jira-open onclick="window._wbJiraToggle(\'' + esc(k) + '\')" title="' + esc(tip) + '" style="cursor:pointer; color:#1971c2; font-weight:bold; white-space:nowrap;">🎫 ' + esc(k) + (c.ok === false ? ' ⚠️' : '') + '</span>' +
                 (_who ? '' : '<span onclick="window._wbJiraDel(' + i + ')" title="' + esc(T('연결 끊기(JIRA 이슈는 그대로)', 'Unlink')) + '" style="cursor:pointer; color:#b1432f; padding:0 2px;">✕</span>') +
                 '</span>';
         }).join(' ');
@@ -1595,6 +1650,23 @@
                 sug.slice(0, 6).map(function (k) { return '<button data-wb-sug="' + esc(k) + '" onclick="window._wbJiraAdd(\'' + esc(k) + '\')" title="' + esc(T('눌러서 연결', 'Click to link')) + '" style="' + pill(false) + '">＋ ' + esc(k) + '</button>'; }).join('') : '') +
             '</div>' + jiraPickHtml(b, cc);
     }
+    /** JIRA 번호 단추 — 누르면 이슈 창, 그 이슈 창이 열려 있으면 닫는다. 이슈 창이 카드 창을 덮으면 옆으로 비켜 놓는다(다시 누를 수 있게) */
+    window._wbJiraToggle = function (k) {
+        var wrap = document.getElementById('jira-issue-modal'), box = document.getElementById('jira-issue-box');
+        if (wrap && box && wrap.getAttribute('data-key') === k && getComputedStyle(wrap).display !== 'none' && box.getClientRects().length) { wrap.style.display = 'none'; return; }
+        if (!window._jiraOpenIssueModal) return;
+        window._jiraOpenIssueModal(k);
+        setTimeout(function () {
+            var bx = document.getElementById('jira-issue-box'), mine = document.getElementById('wb-box');
+            if (!bx || !mine) return;
+            var m = mine.getBoundingClientRect(), r = bx.getBoundingClientRect(), room = m.left - 16;
+            if (r.right <= m.left || r.left >= m.right || room < 420) return;
+            var w = Math.min(r.width, room);
+            bx.style.width = w + 'px';
+            bx.style.left = (m.left - 8 - w) + 'px';
+            bx.style.transform = 'translateY(-50%)';
+        }, 60);
+    };
     window._wbJiraAdd = function (v) {
         if (_who) return; var b = cur(); if (!b) return;
         var k = String(v || '').trim().toUpperCase();
@@ -1667,7 +1739,7 @@
                  status: st, dLeft: dLeft, overdue: dLeft != null && dLeft < 0 && st !== '완료', statusDays: statusDays, staleDays: staleDays };
     }
     // 🎯 보드 — 상태별 칸(볼 상태는 위에서 고른다), 내 카드 또는 팀 전체. (마일스톤별 보기는 2026-12-03 삭제)
-    //    팀장이 회의에서 "막힌 것·결정 요청한 것" 부터 보게 하는 화면 — 카드마다 쟁점·요청, 그 상태로 며칠째, 정체 일수, 막힌 업무 수가 보인다.
+    //    팀장이 회의에서 "막힌 것·결정 요청한 것" 부터 보게 하는 화면 — 카드마다 최근 의견, 그 상태로 며칠째, 정체 일수, 막힌 업무 수가 보인다.
     //    ⚠️ 새로 판정하지 않는다 — 숫자는 전부 bundleSummary(= membersOf 같은 판정). 팀 전체는 팀원 카드 파일을 읽기만 한다.
     var _boardTeam = false, _teamDocs = null, _teamBusy = false;
     // 🚦 [2026-12-03 사용자 요청] 보드에서 볼 상태 고르기 — 처음엔 막힘·결정·요청, 바꾼 선택은 이 PC 에 기억
@@ -1740,7 +1812,7 @@
             '<div style="display:flex; gap:4px; align-items:flex-start;"><b style="flex:1; min-width:0; font-size:12.5px; color:var(--ui-accent, #2c5f8a); word-break:break-all;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
               (_boardTeam && s.ownerName ? '<span title="' + esc(T('이 카드를 만든 사람', 'Owner')) + '" style="font-size:10.5px; color:var(--ui-accent, #5f3dc4); background:var(--ui-head-tint, #f3f0ff); border-radius:8px; padding:0 6px; white-space:nowrap; flex:0 0 auto;">' + esc(s.ownerName) + '</span>' : '') +
               '</div>' +
-            (b.ask ? '<div title="' + esc(b.ask) + '" style="margin-top:4px; font-size:11.5px; color:#333; background:#fff8e6; border-left:3px solid #f0a020; padding:2px 6px; border-radius:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">' + esc(b.ask) + '</div>' : '') +
+            (notesOf(b).length ? '<div data-wb-cardnote title="' + esc(notesOf(b).map(function (n) { return (noteDay(n.at) + ' ' + n.text).trim(); }).join('\n')) + '" style="margin-top:4px; font-size:11.5px; color:#333; background:#fff8e6; border-left:3px solid #f0a020; padding:2px 6px; border-radius:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">💬 ' + (notesOf(b).length > 1 ? '<b>' + notesOf(b).length + '</b> · ' : '') + esc(notesOf(b)[notesOf(b).length - 1].text) + '</div>' : '') +
             '<div style="font-size:11px; color:#888; margin-top:4px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' + meta.join('') + '</div>' +
             (s.blocked ? '<div style="font-size:11px; color:#b1432f; margin-top:3px;">⚠️ ' + esc(T('업무에 막힌 일 ' + s.blocked + '건', s.blocked + ' blocked task(s)')) + '</div>' : '') +
             (s.lastTodo ? '<div style="font-size:11px; color:#1971c2; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(s.lastTodo) + '">To do: ' + esc(s.lastTodo) + '</div>' : '') +
@@ -1753,8 +1825,10 @@
         if (allKeys.length) jiraLoad(allKeys);
         var projOpts = {};
         boardEntries().forEach(function (e) { bundleSummary(e.b).projs.forEach(function (p) { projOpts[p] = 1; }); ((e.b.rule || {}).projects || []).concat(e.b.keyProjects || []).forEach(function (p) { projOpts[p] = 1; }); });
-        var colDefs = STATUSES.filter(function (v) { return _boardSt.indexOf(v) >= 0; }).map(function (v) {
-            var items = sums.filter(function (x) { return x.status === v; });
+        var finding = qTokens().length > 0, vis = visibleSums(sums);
+        if (finding) _findCount = vis.length + ' / ' + sums.length;
+        var colDefs = STATUSES.filter(function (v) { return finding ? vis.some(function (x) { return x.status === v; }) : _boardSt.indexOf(v) >= 0; }).map(function (v) {
+            var items = vis.filter(function (x) { return x.status === v; });
             items.sort(function (a, c) {   // 막힘·결정요청은 오래된 것부터(가장 오래 못 푼 것), 나머지는 기한 가까운 순, 해결은 최근 것 위로
                 if (v === '막힘' || v === '대기') { var x = a.statusDays == null ? -1 : a.statusDays, y = c.statusDays == null ? -1 : c.statusDays; return y - x; }
                 if (v === '완료') return (c.last || 0) - (a.last || 0);
@@ -1779,17 +1853,22 @@
               '<select onchange="window._wbBoardProj(this.value)" title="' + esc(T('이 프로젝트 업무가 든 카드만', 'Cards with tasks in this project')) + '" style="' + selSt(!!_boardProj) + '">' +
                 '<option value="">' + esc(T('프로젝트 전체', 'All projects')) + '</option>' +
                 Object.keys(projOpts).sort().map(function (p) { return '<option value="' + esc(p) + '"' + (p === _boardProj ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>' +
-              '<span style="font-size:11px; color:#888;">' + esc(T('카드 ', '') + shownSums(sums).length + '/' + sums.length + T('개', ' cards')) + '</span>' +
+              '<span style="font-size:11px; color:#888;">' + esc(T('카드 ', '') + vis.length + '/' + sums.length + T('개', ' cards')) + '</span>' +
+              (finding ? '<span data-wb-finding style="font-size:11px; color:#e8590c;">' + esc(T('검색 중 — 상태 구분 없이', 'Searching — all statuses')) + '</span>' : '') +
               (nOver ? '<span style="font-size:11px; color:#e03131; font-weight:bold;">' + esc(T('기한 지남 ' + nOver, nOver + ' overdue')) + '</span>' : '') +
               (_teamBusy ? '<span style="font-size:11px; color:#888;">⏳ ' + esc(T('팀원 카드를 읽는 중…', 'Reading…')) + '</span>' : '') +
               '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
               '<span style="flex:1;"></span>' +
               '<button onclick="window._wbExcel(\'all\')" title="' + esc(T('보이는 카드를 엑셀 리포트로(요약 + 업무)', 'Excel report of the cards shown')) + '" style="' + btnSt() + '">📊 ' + esc(T('엑셀', 'Excel')) + '</button>' +
             '</div>' +
-            (shownSums(sums).length || (sums.length && _boardSt.length) ? '<div id="wb-board" style="flex:1 1 auto; min-height:0; display:flex; gap:8px; overflow-x:auto;">' + colHtml + '</div>'
-                         : '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(_boardTeam && _teamBusy ? T('읽는 중…', 'Reading…') : sums.length ? T('위에서 볼 상태를 눌러 주세요.', 'Pick a status above.') : _boardProj ? T('이 프로젝트 업무가 든 카드가 없습니다.', 'No cards for this project.') : T('카드가 없습니다.', 'No cards.')) + '</div>');
+            ((finding ? vis.length : (vis.length || (sums.length && _boardSt.length))) ? '<div id="wb-board" style="flex:1 1 auto; min-height:0; display:flex; gap:8px; overflow-x:auto;">' + colHtml + '</div>'
+                         : '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(_boardTeam && _teamBusy ? T('읽는 중…', 'Reading…') : finding && sums.length ? T('검색에 맞는 카드가 없습니다.', 'No cards match.') : sums.length ? T('위에서 볼 상태를 눌러 주세요.', 'Pick a status above.') : _boardProj ? T('이 프로젝트 업무가 든 카드가 없습니다.', 'No cards for this project.') : T('카드가 없습니다.', 'No cards.')) + '</div>');
     }
-    window._wbBoard = function () { _board = !_board; _linkFor = null; paint(); };
+    window._wbBoard = function () {
+        _board = !_board; _linkFor = null;
+        if (!_board && !cur()) { var bs = (shownDoc() && shownDoc().bundles) || []; _sel = bs[0] ? bs[0].id : null; }
+        paint();
+    };
     window._wbBoardProj = function (p) { _boardProj = String(p || ''); paint(); };
     window._wbBoardTeam = function (on) { _boardTeam = !!on; if (_boardTeam) loadTeamDocs(); else paint(); };
     /** 카드를 누르면 그 카드 화면으로 — 팀원 카드면 그 사람 카드(읽기 전용)로 열고 그 카드를 고른다. */
@@ -1804,7 +1883,7 @@
     window._wbExcel = async function (scope) {
         if (typeof XLSX === 'undefined') { toast(T('엑셀 라이브러리를 못 불러왔습니다.', 'Excel library not loaded.'), 'error'); return false; }
         if (_scan.busy || !_tasks) { toast(T('업무를 모으는 중입니다 — 끝나면 다시 눌러 주세요.', 'Still gathering tasks — try again shortly.'), 'warning'); return false; }
-        var sums = scope === 'one' ? (cur() ? [bundleSummary(cur())] : []) : shownSums(boardSums());
+        var sums = scope === 'one' ? (cur() ? [bundleSummary(cur())] : []) : visibleSums(boardSums());
         if (!sums.length) { toast(T('내보낼 카드가 없습니다.', 'No cards to export.'), 'warning'); return false; }
         var keys = []; sums.forEach(function (s) { (s.b.jira || []).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
         if (keys.length) { try { await jiraLoad(keys); } catch (e) { /* 번호만 적는다 */ } }
@@ -1832,11 +1911,11 @@
             var stLabel = function (s) { return window._ganttStatusLabel ? window._ganttStatusLabel(s) : s; };
             var jiraTxt = function (b) { return (b.jira || []).map(function (k) { var c = _jira[k] || {}; return k + (c.ok ? ' (' + c.status + ')' : ''); }).join('\n'); };
             // ① 카드 요약
-            var h1 = en ? ['Milestone', 'Card', 'Status', 'Issue / ask', 'Due', 'Tasks', 'Projects', 'Last activity', 'Blocked', 'Latest To do', 'JIRA', 'Owner']
-                        : ['마일스톤', '카드', '상태', '쟁점·요청', '기한', '업무 수', '프로젝트', '최근 활동', '막힌 일', '마지막 To do', 'JIRA', '담당'];
+            var h1 = en ? ['Milestone', 'Card', 'Status', 'Notes', 'Due', 'Tasks', 'Projects', 'Last activity', 'Blocked', 'Latest To do', 'JIRA', 'Owner']
+                        : ['마일스톤', '카드', '상태', '의견', '기한', '업무 수', '프로젝트', '최근 활동', '막힌 일', '마지막 To do', 'JIRA', '담당'];
             var a1 = [h1], z1 = [false], red1 = {};
             sums.forEach(function (s, i) {
-                a1.push([s.ms || '', s.b.title || '', stName(s.status) + (s.statusDays >= 1 && (s.status === '막힘' || s.status === '대기') ? ' ' + (en ? s.statusDays + 'd' : s.statusDays + '일째') : ''), s.b.ask || '', (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''),
+                a1.push([s.ms || '', s.b.title || '', stName(s.status) + (s.statusDays >= 1 && (s.status === '막힘' || s.status === '대기') ? ' ' + (en ? s.statusDays + 'd' : s.statusDays + '일째') : ''), notesOf(s.b).map(function (n) { return (noteDay(n.at) + ' ' + n.text).trim(); }).join('\n'), (s.b.due || '') + (s.overdue ? (en ? ' (over)' : ' (지남)') : ''),
                          s.mem.length, s.projs.join('\n'), s.last ? ymdOf(s.last) : '', s.blocked || '', s.lastTodo, jiraTxt(s.b), s.ownerName || '']);
                 z1.push(i % 2 === 1);
                 if (s.overdue) red1[(i + 1) + ':4'] = 1;

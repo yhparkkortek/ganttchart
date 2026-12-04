@@ -140,7 +140,9 @@ f.onload = async function () {
     chk(!!sugBtn, '묶음 업무 글에 나온 JIRA 번호를 연결 후보로 보여 준다(저절로 달지 않는다)');
     sugBtn.click(); await sleep(800);
     var det = D.getElementById('wb-detail').textContent;
-    chk(/GABJO-12/.test(det) && /진행 중/.test(det) && /CE 인증 일정 지연/.test(det), '연결한 이슈의 상태·요약을 JIRA 에서 읽어 보여 준다');
+    var tip12 = (D.querySelector('#wb-detail [data-wb-jira="GABJO-12"] [data-wb-jira-open]') || { getAttribute: function () { return ''; } });
+    var tipTxt = tip12.getAttribute('title') || tip12.getAttribute('data-tip') || '';
+    chk(/GABJO-12/.test(det) && !/CE 인증 일정 지연/.test(D.querySelector('#wb-detail [data-wb-jira="GABJO-12"]').textContent) && /CE 인증 일정 지연/.test(tipTxt) && /진행 중/.test(tipTxt), '칩에는 번호만, 제목·상태는 말풍선 — ' + tipTxt.replace(/\n/g, ' / '));
     var nCalls = jiraCalls.length;
     W._wbJiraAdd('abc'); await sleep(200);
     W._wbJiraAdd('zzz-9'); await sleep(800);

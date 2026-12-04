@@ -176,9 +176,6 @@ f.onload = async function () {
     await W.wbOpen(); await sleep(1500);
     var wbox = D.getElementById('wb-box');
     chk(wbox && wbox.dataset.fitDocked === '1', '(준비) 업무 묶음 창이 오른쪽에 붙어 열림 — 창 ' + (wbox ? Math.round(wbox.getBoundingClientRect().width) : 0) + 'px · 페이지 헤더 폭 ' + bRect0 + ' → ' + Math.round(h.getBoundingClientRect().width) + 'px');
-    // [2026-12-01 사용자 요청 "1366에서 옆 스크롤 없게"] 붙은 창 폭으로 표 모양이 정해진다 — 표 자리가 700px 보다 좁으면 좁은 표
-    var wdet = D.getElementById('wb-detail'), wdetW = wdet ? wdet.clientWidth : 0;
-    chk(typeof W._wbIsCompact === 'function' && W._wbIsCompact() === (wdetW < W.WORK_BUNDLE_POLICY.tableMinW), '업무 표 모양이 붙은 창 폭을 따른다 — 표 자리 ' + Math.round(wdetW) + 'px → ' + (W._wbIsCompact && W._wbIsCompact() ? '좁은 표(옆 스크롤 없음)' : '넓은 표'));
     // [2026-12-01 사용자 요청 "1366에서 페이지 본문 좁아지는 것"] 업무 묶음 창은 넓지만, 페이지를 쓰기 창 때보다 더 좁히지 않는다(화면이 좁으면 같은 폭)
     var wbHdrW = Math.round(h.getBoundingClientRect().width);
     chk(wbHdrW >= Math.min(writeHdrW, 520) - 2, '업무 묶음 창을 열어도 페이지가 쓰기 창 때보다 좁아지지 않는다(넓은 화면은 페이지 ' + 520 + 'px 이상 남김) — 페이지 헤더 ' + wbHdrW + 'px (쓰기 창 때 ' + writeHdrW + 'px)');
