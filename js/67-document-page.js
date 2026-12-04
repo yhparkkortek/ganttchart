@@ -838,7 +838,10 @@
             var dcDays = Math.floor((dcD - dcStart) / 86400000);
             var dcWk = Math.ceil((dcDays + dcStart.getDay() + 1) / 7);
             var dcWW = (dcWk < 10 ? '0' : '') + dcWk;
-            return { v: dcYY + '/' + dcWW, src: _t('오늘 기준 년/주(YY/WW) — 실제 제작 주가 다르면 직접 고쳐 적어 주세요',
+            // 🏷️🏷️ [2026-12-04 3차, 사용자 요청 "DATE CODE 26/49(Year/week) 추가 표시해줘"]
+            //    2차에서 뺀 "(Year/week)" 설명을 숫자 **뒤**에 다시 붙인다 — 이번엔 자리를
+            //    대신하는 게 아니라 실제 계산값 옆에 괄호로 덧붙여 무슨 숫자인지 밝힌다.
+            return { v: dcYY + '/' + dcWW + '(Year/week)', src: _t('오늘 기준 년/주(YY/WW) — 실제 제작 주가 다르면 직접 고쳐 적어 주세요',
                                                      "Today's year/week (YY/WW) — edit if the actual production week differs") };
         }
         // 🏭🏭 [2026-12-02 실측] 사용자가 건넨 실제 "LNW Label information(Stellar 32inch).pptx" 를
@@ -2494,7 +2497,14 @@
         if (ev && ev.stopPropagation) ev.stopPropagation();
         var img = document.getElementById('doclabelart-img');
         var rect = img ? img.getBoundingClientRect() : null;
-        var x = 0.5, y = 0.12;
+        // 🧩🧩 [2026-12-04, 사용자 신고 "묶음 표시 누르면 첨부와 같이 썸네일에 글자가 생기는
+        //    버그"] 전엔 늘 같은 자리(0.5, 0.12)에 찍어서, "표시 추가"를 여러 번 누르면
+        //    새 표시가 **전부 완전히 같은 자리에 겹쳐 찍혔다**(글자상자는 배경이 투명이라
+        //    겹치면 글자끼리 섞여 보인다 — 썸네일에선 그게 뭉개진 글자처럼 보였다). 이미
+        //    있는 표시 개수만큼 대각선으로 조금씩 흘려서(마크·박스가 쓰는 것과 같은 방식)
+        //    겹치지 않게 한다.
+        var _armN = (window._docLabelNotesCache[code] || []).length;
+        var x = Math.min(0.85, 0.5 + (_armN % 4) * 0.03), y = Math.min(0.85, 0.12 + (_armN % 4) * 0.06);
         var clientX = (ev && ev.clientX) || (rect ? (rect.left + rect.width * x) : 0);
         var clientY = (ev && ev.clientY) || (rect ? (rect.top + rect.height * y) : 0);
         _docLabelNoteQuickPick(code, x, y, clientX, clientY, rect ? rect.width : 0, rect ? rect.height : 0);
@@ -2524,6 +2534,12 @@
     var _docLabelNoteQuickPick = function (code, x, y, clientX, clientY, imgW, imgH) {
         var formId = (window._docState && window._docState.formId) || 'label-spec';
         var fields = _labelQuickFields(formId, code);
+        // 🖱️🖱️ [2026-12-04, 사용자 요청 "각 항목을 마우스로 잡아서 이동 표시 순서 바꿀수
+        //    있게 해줘"] js/19b 의 공용 "끌어서 순서 바꾸기" 가 쓰는 **같은 저장 규칙**
+        //    (localStorage, 이 PC 전용)으로 순서만 재배열 — 체크박스가 걸린 줄이라 그 헬퍼의
+        //    `init`(줄 전체를 draggable 로)은 안 쓴다(체크박스를 누르다 드래그로 먹힐 수
+        //    있다). 아래에서 **⠿ 손잡이만** draggable 로 따로 단다.
+        if (window._ddReorder) fields = window._ddReorder.order('gantt_label_qp_order_v1', fields, function (f) { return f.def.key; });
         var place = function (text) {
             text = String(text || '').trim();
             if (!text) { _docLabelRefresh(); return; }
@@ -2544,8 +2560,12 @@
         }
         var hov = ' onmouseover="this.style.background=\'#f1f3f5\';" onmouseout="this.style.background=\'transparent\';"';
         pop.innerHTML = fields.map(function (f, i) {
-            return '<label data-qp-row' + hov + ' style="display:flex; align-items:center; gap:7px; padding:7px 10px;'
+            return '<label data-qp-row data-qp-row-id="' + _esc(f.def.key) + '"' + hov + ' style="display:flex; align-items:center; gap:7px; padding:7px 10px;'
                 + ' border-radius:4px; cursor:pointer; color:#333;">'
+                // ⠿ [2026-12-04, 사용자 요청] 이 손잡이만 끌 수 있다(체크박스는 그대로 클릭용).
+                + '<span data-qp-drag draggable="true" title="' + _esc(_t('끌어서 순서 바꾸기', 'drag to reorder')) + '"'
+                + ' style="flex:none; cursor:grab; color:#adb5bd; user-select:none;"'
+                + ' onclick="event.stopPropagation(); event.preventDefault();">⠿</span>'
                 + '<input type="checkbox" data-qp-chk="' + i + '" style="width:14px; height:14px; margin:0; flex:none;">'
                 + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">'
                 + '<b>' + _esc(f.label) + '</b><span style="color:#777; margin-left:6px;">' + _esc(f.value) + '</span></span>'
@@ -2572,6 +2592,40 @@
             + '<div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>'
         ) : '')
         + '<a href="#" data-qp-custom' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; color:#333; text-decoration:none;">' + _esc(_t('✏️ 직접 입력…', '✏️ Type custom text…')) + '</a>';
+        // 🖱️🖱️ [2026-12-04] ⠿ 손잡이만 끌 수 있게 — 체크박스·줄 전체는 그대로 클릭용으로 둔다.
+        //    놓을 때 지금 줄 순서를 저장(`js/19b` 와 같은 localStorage 키 규칙, 이 PC 전용).
+        (function () {
+            var dragRow = null;
+            [].slice.call(pop.querySelectorAll('[data-qp-drag]')).forEach(function (handle) {
+                var row = handle.closest('[data-qp-row]');
+                if (!row) return;
+                handle.addEventListener('dragstart', function (ev4) {
+                    dragRow = row;
+                    row.style.opacity = '0.4';
+                    ev4.dataTransfer.effectAllowed = 'move';
+                    try { ev4.dataTransfer.setData('text/plain', row.getAttribute('data-qp-row-id') || ''); } catch (e4) { /* 〃 */ }
+                });
+                handle.addEventListener('dragend', function () {
+                    row.style.opacity = '';
+                    dragRow = null;
+                    var order = [].slice.call(pop.querySelectorAll('[data-qp-row]')).map(function (r) { return r.getAttribute('data-qp-row-id'); });
+                    try { localStorage.setItem('gantt_label_qp_order_v1', JSON.stringify(order)); } catch (e4) { /* 〃 */ }
+                });
+                row.addEventListener('dragover', function (ev4) {
+                    if (!dragRow || dragRow === row) return;
+                    ev4.preventDefault();
+                    var rect = row.getBoundingClientRect();
+                    var before = (ev4.clientY - rect.top) < rect.height / 2;
+                    pop.insertBefore(dragRow, before ? row : row.nextSibling);
+                });
+                row.addEventListener('drop', function (ev4) {
+                    ev4.preventDefault();
+                    if (!dragRow || dragRow === row) return;
+                    var rect = row.getBoundingClientRect();
+                    pop.insertBefore(dragRow, (ev4.clientY - rect.top) < rect.height / 2 ? row : row.nextSibling);
+                });
+            });
+        })();
         var toggleBtn = pop.querySelector('[data-qp-toggleall]');
         var syncToggleLabel = function () {
             if (!toggleBtn) return;
@@ -2597,7 +2651,10 @@
                 var checkedB = [].slice.call(pop.querySelectorAll('[data-qp-chk]')).filter(function (cb) { return cb.checked; });
                 if (!checkedB.length) return;
                 pop.style.display = 'none';
-                place(checkedB.map(function (cb) { return markText(fields[+cb.getAttribute('data-qp-chk')]); }).join(' / '));
+                // ⏎ [2026-12-04, 사용자 요청 "묶음 표시에서 / 대신 줄바꿈 적용해줘"] 한 줄로
+                //    이어 붙이던 것을 줄바꿈으로 — 글자상자가 `white-space:pre-wrap` 이라
+                //    `\n` 을 그대로 여러 줄로 보여준다.
+                place(checkedB.map(function (cb) { return markText(fields[+cb.getAttribute('data-qp-chk')]); }).join('\n'));
                 return;
             }
             if (ev2.target.closest('[data-qp-place]')) {
@@ -2636,6 +2693,15 @@
             //    입력"하도록 네이티브 대화상자 없이 이 메뉴 자체에 textarea + 확인/취소를 띄운다.
             if (ev2.target.closest('[data-qp-custom]')) {
                 ev2.preventDefault();
+                // ⚠️⚠️ [2026-12-04, 사용자 신고 "직접 입력 커서 없고 글자 못 적음"] 아래
+                //    `outerHTML` 로 이 클릭의 **대상 자신**(`<a data-qp-custom>`)을 지우고
+                //    textarea 로 바꿔치기한다 — 그러면 이 클릭 이벤트가 `document` 까지
+                //    거품처럼 번질 때 `ev.target` 은 이미 DOM 에서 **떨어져 나간** 그 옛
+                //    `<a>` 라서 `pop.contains(ev.target)` 가 거짓이 되고, "바깥을 눌렀다"로
+                //    오판해 팝업을 그 자리에서 바로 숨겨버렸다(포커스는 줬지만 그 직후 사라져
+                //    커서도 타이핑도 안 먹힌 것처럼 보였다). `stopPropagation()` 으로 그
+                //    거품 자체를 막는다.
+                ev2.stopPropagation();
                 var customA = ev2.target.closest('[data-qp-custom]');
                 customA.outerHTML = '<div data-qp-custom-box style="padding:7px 10px;">'
                     + '<textarea data-qp-custom-input rows="2" style="width:100%; box-sizing:border-box; font-size:12.5px;'
@@ -2897,6 +2963,11 @@
     window._docLabelMarkerSyncSelection = function () {
         var bodyEl = document.getElementById('doclabelart-body');
         if (!bodyEl) return;
+        // 🖱️🖱️ [2026-12-04, 사용자 요청 "txt 박스를 드래그해선 한번에 잡고"] 배경을 끌어
+        //    고른 묶음(표시만 해당, `_docLabelImgMouseDown`)도 같은 점선 테두리로 —
+        //    묶음 전체가 "지금 같이 다룰 대상"임을 보여준다.
+        var m = window._docLabelArtModal;
+        var bulkSel = (m && window._docLabelNoteBulkSel[m.code]) || {};
         [
             // 🎯🎯 [2026-12-03 2차, 사용자 신고(스크린샷) "TXT 박스에 점선 표시가 동그라미 번호에
             //    가있음"] 바로 위(1차) 판단이 틀렸다 — 원은 "독립 기준점"이라 거기 테두리를 둔
@@ -2904,14 +2975,14 @@
             //    더블클릭 수정이 전부 글자상자 쪽). 선택 표시를 **글자상자(`data-note-widthbox`)로
             //    되돌린다** — 이 요소는 원과 달리 permanent 한 border-radius 가 없어
             //    `radius:true`(해제 시 지움)를 써도 안전하다(원에 썼을 때만 위험했다).
-            { sel: '[data-note-wrap] [data-note-widthbox]', attr: 'data-note-idx', active: window._docLabelActiveNote, radius: true },
+            { sel: '[data-note-wrap] [data-note-widthbox]', attr: 'data-note-idx', active: window._docLabelActiveNote, radius: true, bulk: bulkSel },
             { sel: '[data-mark-wrap]', attr: 'data-mark-idx', active: window._docLabelActiveMark, radius: false },
             { sel: '[data-box-wrap]', attr: 'data-box-idx', active: window._docLabelActiveBox, radius: false },
             { sel: '[data-code-wrap]', attr: 'data-code-idx', active: window._docLabelActiveCode, radius: false }
         ].forEach(function (s) {
             [].slice.call(bodyEl.querySelectorAll(s.sel)).forEach(function (wrap) {
                 var idx = Number(wrap.getAttribute(s.attr));
-                var isSel = s.active && idx === s.active.idx;
+                var isSel = (s.active && idx === s.active.idx) || (s.bulk && s.bulk[idx]);
                 wrap.style.outline = isSel ? '2px dashed #2f9e44' : 'none';
                 wrap.style.outlineOffset = isSel ? '1px' : '';
                 if (s.radius) wrap.style.borderRadius = isSel ? '6px' : '';
@@ -2927,9 +2998,31 @@
         //    자리를 눌러 끌면 그 틈만큼 "튀었다" — 이제 **잡은 순간의 커서~표시 자리 차이**를
         //    기억해 두고, 끄는 동안은 커서가 움직인 **만큼만**(델타) 더해 옮긴다.
         var moved = false, startClientX, startClientY, startX, startY;
+        // 🖱️🖱️ [2026-12-04, 사용자 요청 "txt 박스를 드래그해선 한번에 잡고 글자 크기 및 위치
+        //    변경 기타 기능이 적용되면 좋겠음"] 배경을 끌어 여러 표시를 한 번에 고르면
+        //    (아래 `_docLabelImgMouseDown`) 그 묶음을 `window._docLabelNoteBulkSel[code]`
+        //    에 담아 둔다 — 그 묶음 **안의 하나**를 잡아 끌면 묶음 전체를 같은 만큼 같이
+        //    옮긴다(묶음 밖을 잡으면 평소처럼 그 하나만).
+        var groupIdxs = null, groupStart = null;
         var onMove = function (ev) {
             moved = true;
             var r = img.getBoundingClientRect();
+            if (groupIdxs) {
+                var dxFrac = (ev.clientX - startClientX) / r.width;
+                var dyFrac = (ev.clientY - startClientY) / r.height;
+                var glist = window._docLabelNotesCache[code] || [];
+                var gBody = document.getElementById('doclabelart-body');
+                groupIdxs.forEach(function (gi) {
+                    var st = groupStart[gi];
+                    if (!st || !glist[gi]) return;
+                    var gx = Math.min(1, Math.max(0, st.x + dxFrac));
+                    var gy = Math.min(1, Math.max(0, st.y + dyFrac));
+                    glist[gi].x = gx; glist[gi].y = gy;
+                    var gw = gBody && gBody.querySelector('[data-note-wrap][data-note-idx="' + gi + '"]');
+                    if (gw) { gw.style.left = (gx * 100) + '%'; gw.style.top = (gy * 100) + '%'; }
+                });
+                return;
+            }
             var x = Math.min(1, Math.max(0, startX + (ev.clientX - startClientX) / r.width));
             var y = Math.min(1, Math.max(0, startY + (ev.clientY - startClientY) / r.height));
             wrap.style.left = (x * 100) + '%'; wrap.style.top = (y * 100) + '%';
@@ -2943,12 +3036,23 @@
         };
         wrap.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
-            // 🔤 [2026-11-13 3차, 사용자 요청] "하단 박스 말고 그림 박스 클릭해도 변경 가능하게" —
-            //    도안 위 마커(그림 박스)를 눌러도 글자크기 조정 대상이 되도록, 드래그 시작과
-            //    동시에 이 표시를 "지금 조절 대상"으로 기억한다(실제로 끌지 않고 짧게 눌러도 된다).
-            window._docLabelClearOtherActive('note');
-            window._docLabelActiveNote = { code: code, idx: idx };
-            window._docLabelMarkerSyncSelection();
+            var bulkSel = window._docLabelNoteBulkSel[code] || {};
+            var bulkIdxs = Object.keys(bulkSel).filter(function (k) { return bulkSel[k]; }).map(Number);
+            if (bulkIdxs.length >= 2 && bulkIdxs.indexOf(idx) !== -1) {
+                // 묶음 안의 하나를 잡았다 — 단일 선택으로 되돌리지 않고 묶음 그대로 유지한다.
+                groupIdxs = bulkIdxs;
+                groupStart = {};
+                var list0 = window._docLabelNotesCache[code] || [];
+                groupIdxs.forEach(function (gi) { if (list0[gi]) groupStart[gi] = { x: list0[gi].x, y: list0[gi].y }; });
+            } else {
+                groupIdxs = null;
+                // 🔤 [2026-11-13 3차, 사용자 요청] "하단 박스 말고 그림 박스 클릭해도 변경 가능하게" —
+                //    도안 위 마커(그림 박스)를 눌러도 글자크기 조정 대상이 되도록, 드래그 시작과
+                //    동시에 이 표시를 "지금 조절 대상"으로 기억한다(실제로 끌지 않고 짧게 눌러도 된다).
+                window._docLabelClearOtherActive('note');
+                window._docLabelActiveNote = { code: code, idx: idx };
+                window._docLabelMarkerSyncSelection();
+            }
             moved = false;
             startClientX = ev.clientX; startClientY = ev.clientY;
             var list = window._docLabelNotesCache[code] || [];
@@ -3002,9 +3106,13 @@
         //    (`window._docLabelActiveNote`)인 표시엔 테두리를 둘러 "이게 선택된 것"임을 눈으로
         //    보여준다. 표(`draggable===false`) 썸네일에선 끌 수 없으니 선택 표시도 안 보인다.
         var active = window._docLabelActiveNote;
+        // 🖱️🖱️ [2026-12-04, 사용자 요청] 배경을 끌어 고른 묶음도 같은 점선 테두리로 표시한다
+        //    (`_docLabelMarkerSyncSelection` 과 같은 기준 — 그쪽은 다시 그리지 않고 DOM 만
+        //    patch, 여기는 `_docLabelRefresh()` 가 통째로 다시 그릴 때).
+        var bulkSel = window._docLabelNoteBulkSel[code] || {};
         return (notes || []).map(function (n, ni) {
             var wStyle = (n.wem ? (' width:' + n.wem + 'em; max-width:none;') : ' max-width:14em;');
-            var isSel = draggable && active && active.code === code && active.idx === ni;
+            var isSel = draggable && ((active && active.code === code && active.idx === ni) || bulkSel[ni]);
             var hit = draggable ? ' pointer-events:auto; cursor:grab;' : ' pointer-events:none;';
             var tip = ' title="' + _esc(n.text) + '"';
             // 🎯🎯 [2026-12-03, 사용자 신고 "왼쪽 목록의 썸네일은 글자 크기 위치가 맞지 않는데"]
@@ -5633,6 +5741,20 @@
         _pmPrevSeed(vd.src, file);   // 방금 고른 파일로 바로 그린다(NAS 에서 다시 받지 않는다)
         _markDirty(); window._docRender();
     };
+    // 📋 [2026-12-04, 사용자 요청 "도면 올리기에서 그림 복사 붙여넣기도 바로 적용되도록"] 파일
+    //    고르기(`_docLabelAttachPick`)와 같은 적용 함수를 Ctrl+V 로도 — 화면에 "📤 도면
+    //    올리기" 버튼(= 아직 그 면의 도면이 없는 자리)이 보이면 거기로 바로 붙여넣는다.
+    //    공용 클립보드 헬퍼(`js/73`)가 파일 item 만 뽑아 이름을 지어 돌려준다.
+    document.addEventListener('paste', function (ev) {
+        var btn = document.querySelector('[data-la-pick]');
+        if (!btn) return;
+        var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(ev, 'drawing') : [];
+        if (!files.length) return;
+        ev.preventDefault(); ev.stopPropagation();
+        var parts = (btn.getAttribute('data-la-pick') || '').split('|');
+        if (parts.length < 2) return;
+        window._docLabelAttachUploadApply(parts[0], parts[1], files[0]);
+    });
     // 🔗 부착 위치에서 다른 칸 파일 쓰기 — 사진 칸(7~11)·다른 면·다른 도면 파일을 참조로 붙인다(다시 올리지 않음)
     window._docLabelAttachLinkOpen = window._docLabelAttachLinkOpen || null;
     window._docLabelAttachLinkToggle = function (id, scope) {
@@ -8153,9 +8275,12 @@
                        + _esc(_t('위 라벨 목록에 라벨을 먼저 추가하세요.', 'Add labels in the list above first.')) + '</div>';
                 } else if (!_laViewFile(vd2)) {
                     h += '<div style="color:#868e96; font-size:11.5px; margin-bottom:8px;">'
-                       + _esc(_t('이 면의 도면(PDF·이미지)을 올리면 라벨을 어디에 붙일지 표시할 수 있습니다.',
-                                 'Upload this view\'s drawing (PDF/image) to mark where each label attaches.')) + '</div>'
-                       + '<button onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\')" style="padding:5px 12px;'
+                       + _esc(_t('이 면의 도면(PDF·이미지)을 올리면 라벨을 어디에 붙일지 표시할 수 있습니다. (Ctrl+V 로 붙여넣기도 됩니다)',
+                                 'Upload this view\'s drawing (PDF/image) to mark where each label attaches. (Ctrl+V paste also works)')) + '</div>'
+                       // 📋 [2026-12-04, 사용자 요청 "도면 올리기에서 그림 복사 붙여넣기도 바로
+                       //    적용되도록"] `data-la-pick` 에 지금 이 자리의 id·scope 를 실어 둬서
+                       //    아래 전역 paste 리스너가 "지금 보이는, 아직 도면이 없는 자리"를 찾는다.
+                       + '<button data-la-pick="' + _esc(form.id) + '|' + _esc(scope2) + '" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\')" style="padding:5px 12px;'
                        + ' font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0; background:#e0f5f7; color:#000; border-radius:5px; font-weight:bold;">📤 '
                        + _esc(_t('도면 올리기', 'Upload drawing')) + '</button>'
                        + _laLinkBtnHtml(form.id, scope2)
