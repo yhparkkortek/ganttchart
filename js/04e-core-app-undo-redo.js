@@ -132,6 +132,11 @@
         const isInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' ||
                          activeEl.isContentEditable || activeEl.getAttribute('contenteditable') === 'true');
         if (isInput) return; // 셀 편집 중에는 브라우저 기본 텍스트 undo에 맡김
+        // ↩️ [2026-12-04] 간트 탭에서만 — 다른 페이지에서 누르면 보이지 않는 간트 데이터가 조용히 되돌아갔다.
+        //    다른 페이지는 js/96 입력칸 되돌리기가 맡는다. 다른 화면이 이미 처리한 키도 건드리지 않는다.
+        if (e.defaultPrevented) return;
+        const _ap = document.querySelector('.tab-panel.active');
+        if (_ap && _ap.id !== 'tab-gantt') return;
         const ctrl = e.ctrlKey || e.metaKey;
         if (!ctrl) return;
         if (e.key === 'z' || e.key === 'Z') {

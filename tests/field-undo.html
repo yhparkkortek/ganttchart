@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>입력칸 되돌리기(js/96) 시험</title>
+<style>body{font:14px sans-serif;margin:20px} .tab-panel{display:none;border:1px solid #ccc;padding:12px;margin:8px 0} .tab-panel.active{display:block} input,select{margin:4px;font-size:14px}</style>
+</head><body>
+<!-- ↩️ [2026-12-04] js/96 입력칸 되돌리기 — 진짜 js/96, 가짜는 페이지 껍데기(탭·칸)뿐.
+     isTrusted 이벤트가 필요해서 사람이(또는 브라우저 자동화가) 실제로 눌러야 한다:
+       ① 텍스트칸 A 에 글자를 바꾸고 다른 곳 클릭 ② 체크박스 클릭 ③ 선택상자 바꾸기 ④ 라디오 바꾸기
+       ⑤ 빈 곳을 누르고 Ctrl+Z 네 번 → 전부 처음 값, Ctrl+Y 네 번 → 다시 바뀐 값
+       ⑥ 간트 탭(#tab-gantt) 칸은 기록 안 됨 · 글자 치는 중 Ctrl+Z 는 브라우저 기본
+     로그는 #log (change 를 받은 횟수 = 페이지 저장 코드가 받는 신호). -->
+<div id="tab-summary" class="tab-panel active">
+  A <input id="fa" value="처음A">
+  <label><input id="fc" type="checkbox"> 체크</label>
+  <select id="fs"><option>하나</option><option>둘</option><option>셋</option></select>
+  <label><input type="radio" name="r" id="r1" checked>r1</label><label><input type="radio" name="r" id="r2">r2</label>
+</div>
+<div id="tab-gantt" class="tab-panel"><input id="fg" value="간트칸"></div>
+<pre id="log"></pre>
+<script>
+var n = 0;
+document.addEventListener('change', function (e) { n++; document.getElementById('log').textContent = 'change ' + n + ' · 마지막 ' + e.target.id + (e.isTrusted ? '' : ' (되돌리기)'); });
+window._state = function () { return { a: fa.value, c: fc.checked, s: fs.value, r1: r1.checked, r2: r2.checked, st: window._fieldUndo.stacks() }; };
+</script>
+<script src="../js/96-field-undo.js"></script>
+</body></html>
