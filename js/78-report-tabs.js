@@ -40,7 +40,7 @@
     };
     var VIEWS = ['weekly', 'psummary'];   // 드롭다운에 오르는 화면 — 이름·아이콘은 js/23 PAGE_TITLES 한 곳에서 읽는다
 
-    function navItem(tab) { return document.querySelector('#sb-nav .sb-item[data-tab="' + tab + '"]'); }
+    function navItem(tab) { return document.querySelector('#app-sidebar .sb-item[data-tab="' + tab + '"]'); }
 
     /** 사이드바: 리뷰 항목 숨김 + 주간 항목을 '보고/리뷰' 로. 언어가 바뀌면 다시(js/23 이 라벨을 덮어쓰므로). */
     function applyNav() {

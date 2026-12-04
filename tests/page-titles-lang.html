@@ -17,7 +17,7 @@ f.onload = async function () {
   try {
     var T = W.PAGE_TITLES;
     chk(!!T, 'PAGE_TITLES 표가 있다');
-    function sb() { var o = {}; D.querySelectorAll('#sb-nav .sb-item[data-tab]').forEach(function (el) { o[el.dataset.tab] = el.querySelector('.sb-label').textContent; }); return o; }
+    function sb() { var o = {}; D.querySelectorAll('#app-sidebar .sb-item[data-tab]').forEach(function (el) { o[el.dataset.tab] = el.querySelector('.sb-label').textContent; }); return o; }
     function hd() { var o = {}; D.querySelectorAll('[data-page-title]').forEach(function (el) { o[el.getAttribute('data-page-title')] = el.textContent; }); return o; }
     // 'weekly' 는 js/78 이 '보고/리뷰' 로 다시 붙인다(주간 보고 + 프로젝트 리뷰 한 메뉴) — 표와 달라도 정상
     var tabs = Object.keys(T).filter(function (k) { return k !== 'weekly'; });

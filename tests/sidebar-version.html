@@ -22,7 +22,7 @@ f.onload = async function () {
     chk(m && m[1] === W.APP_VERSION && okDate, '① 글자 — "' + txt + '" (빌드 날짜는 실제 있는 날·오늘 이전)');
     var r = el.getBoundingClientRect(), s = sb.getBoundingClientRect(), n = nav.getBoundingClientRect();
     chk(Math.abs(r.bottom - s.bottom) <= 1 && r.top >= n.bottom - 1 && r.height > 10, '② 맨 아래·메뉴 밑 — 글자 ' + Math.round(r.top) + '~' + Math.round(r.bottom) + ' · 사이드바 끝 ' + Math.round(s.bottom) + ' · 메뉴 끝 ' + Math.round(n.bottom));
-    var ico = D.querySelector('#sb-nav .sb-item .sb-ico'), range = D.createRange(); range.selectNodeContents(el.querySelector('.sb-ver-long'));
+    var ico = D.querySelector('#app-sidebar .sb-item .sb-ico'), range = D.createRange(); range.selectNodeContents(el.querySelector('.sb-ver-long'));
     var tl = range.getBoundingClientRect().left, il = ico.getBoundingClientRect().left;
     chk(Math.abs(tl - il) <= 1, '⑤ 왼쪽 맞춤 — 글자 시작 ' + Math.round(tl) + ' · 메뉴 아이콘 ' + Math.round(il));
     W.toggleSidebar(); await sleep(400);

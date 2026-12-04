@@ -13,7 +13,7 @@
 
     function activeTab() { var p = document.querySelector('.tab-panel.active'); return p ? p.id.replace(/^tab-/, '') : ''; }
     function tabLabel(name) {
-        var n = name && document.querySelector('#sb-nav .sb-item[data-tab="' + name + '"]');
+        var n = name && document.querySelector('#app-sidebar .sb-item[data-tab="' + name + '"]');
         return n ? n.textContent.replace(/\s+/g, ' ').trim() : (name || '');
     }
     /** 바깥에서부터 가장 먼저 만나는 fixed + id 요소 — 겹쳐 떠 있는 창의 바깥 요소(bringModalToFront 가 받는 그 id). */

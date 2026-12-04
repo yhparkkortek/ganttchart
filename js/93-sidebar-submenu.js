@@ -89,7 +89,7 @@
     var _openTab = null;   // 지금 펼쳐 둔 사이드바 항목(data-tab) — 한 번에 하나
 
     function nav() { return document.getElementById('sb-nav'); }
-    function itemOf(tab) { return document.querySelector('#sb-nav .sb-item[data-tab="' + tab + '"]'); }
+    function itemOf(tab) { return document.querySelector('#app-sidebar .sb-item[data-tab="' + tab + '"]'); }
     function collapsed() { var sb = document.getElementById('app-sidebar'); return !!(sb && sb.classList.contains('collapsed')); }
 
     /** 하위 메뉴가 있는 항목에 ▾ 표시를 단다(열린 페이지에서만 CSS 가 보인다). 라벨 글자는 js/23 이 바꾸므로 따로 둔 span. */

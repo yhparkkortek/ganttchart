@@ -39,9 +39,9 @@
         if (prevTab === 'mctable' && tabName !== 'mctable' && window.mcFlushChangeReasons) window.mcFlushChangeReasons();
 
         document.querySelectorAll('.tab-panel').forEach(function(el) { el.classList.remove('active'); });
-        document.querySelectorAll('#sb-nav .sb-item[data-tab]').forEach(function(el) { el.classList.remove('active'); });
+        document.querySelectorAll('#app-sidebar .sb-item[data-tab]').forEach(function(el) { el.classList.remove('active'); });
         const panel = document.getElementById('tab-' + tabName);
-        const navItem = document.querySelector('#sb-nav .sb-item[data-tab="' + tabName + '"]');
+        const navItem = document.querySelector('#app-sidebar .sb-item[data-tab="' + tabName + '"]');
         if (panel) panel.classList.add('active');
         if (navItem) navItem.classList.add('active');
         try { localStorage.setItem('gantt_active_tab', tabName); } catch(e) {}
@@ -218,7 +218,7 @@
             var el = document.getElementById(id);
             if (el) el.textContent = window.MODAL_TITLES[id][_mEn ? 1 : 0];
         });
-        document.querySelectorAll('#sb-nav .sb-item[data-tab]').forEach(function (el) {
+        document.querySelectorAll('#app-sidebar .sb-item[data-tab]').forEach(function (el) {
             var lab = el.querySelector('.sb-label'), t = window._pageTitle(el.dataset.tab);
             if (lab && t) lab.textContent = t;
             var ico = el.querySelector('.sb-ico'), pm = window.PAGE_TITLES[el.dataset.tab];
