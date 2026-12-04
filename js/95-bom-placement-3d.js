@@ -25,9 +25,16 @@
         occtWasm: 'https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/occt-import-js.wasm',
         three:    'https://esm.sh/three@0.170.0',
         orbit:    'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js',
-        baseColor: 0xb7c0c9,
-        assignedColor: 0x4dabf7,
-        armedColor: 0xff922b,
+        // 🎨 [2026-12-04 사용자 요청 "색이 다 똑같음 — 첨부처럼 외곽선 / 회색 계열, 선택하면 구분"] eDrawings 처럼
+        baseColor: 0xd9dde2,         // 부품 기본(밝은 회색)
+        assignedColor: 0xc5d0dc,     // 코드가 지정된 부품(살짝 푸른 회색 — 칩으로 구분하므로 튀지 않게)
+        armedColor: 0x4cd137,        // 고른·찾는 부품(초록 — eDrawings 선택색)
+        hoverColor: 0x9be89b,
+        edgeColor: 0x3d4247,         // 외곽선
+        edgeAngle: 25,               // 이 각도보다 꺾인 모서리만 선으로
+        explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
+        chipGap: 26,                 // 칩을 모델 바깥 테두리에서 띄우는 거리(px)
+        maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
         maxLabels: 400,
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
         cacheSuffix: '.mesh.gz',     // 원본 옆에 '<원본이름>.mesh.gz'
@@ -202,7 +209,18 @@
             + '<span style="display:flex; flex-wrap:wrap; gap:4px; pointer-events:auto;">'
             + B('fit', _t('맞춤', 'Fit')) + B('front', _t('정면', 'Front')) + B('top', _t('위', 'Top')) + B('right', _t('옆', 'Side')) + B('iso', _t('등각', 'Iso'))
             + B('ghost', '👻', _t('지정 안 된 부품 반투명', 'Ghost unassigned parts')) + B('showall', '👁', _t('숨긴 부품 모두 보이기', 'Show hidden parts'))
+            + B('edges', '▢ ' + _t('외곽선', 'Edges'), _t('외곽선 보이기/숨기기', 'Toggle edges'))
+            + '<span title="' + _esc(_t('분해 — 부품을 중심에서 바깥으로 벌린다', 'Explode')) + '" style="display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid #cfd8e3; border-radius:6px; padding:0 6px; height:22px; font-size:11.5px; color:#555;">'
+            + _esc(_t('분해', 'Explode')) + ' <input data-b3ex type="range" min="0" max="100" value="0" style="width:90px; height:14px; margin:0;"></span>'
+            + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(돌리기는 꺼짐) — 옮긴 자리는 저장', 'Drag parts to move them (saved)'))
+            + B('reset', '↺ ' + _t('조립', 'Assemble'), _t('분해·옮긴 자리를 모두 원래대로', 'Reset explode and moves'))
+            + B('tree', '🔍 ' + _t('부품 목록', 'Parts'), _t('부품 이름으로 찾아 고르기 — 안쪽에 가려 누를 수 없는 부품(보드 등)도', 'Find parts by name — even hidden inside'))
             + B('shot', '📸 ' + _t('도면으로', 'To drawing'), _t('지금 화면을 2D 도면으로 등록(그 위에 지시선 핀)', 'Save this view as a 2D drawing')) + '</span></div>'
+            + '<div class="b3-tree" style="display:none; position:absolute; left:8px; top:40px; bottom:30px; width:300px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden;">'
+            + '<div style="display:flex; gap:4px; padding:6px; border-bottom:1px solid #e3e8ee;"><input data-b3tq placeholder="' + _esc(_t('부품 이름·코드 찾기 (예: ADB)', 'Find part (e.g. ADB)')) + '" style="flex:1; min-width:0; height:24px; border:1px solid #cfd8e3; border-radius:6px; padding:0 8px; font-size:12px;">'
+            + '<button data-b3="tree" title="' + _esc(_t('닫기', 'Close')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + '">✕</button></div>'
+            + '<div class="b3-tree-list" style="flex:1; min-height:0; overflow-y:auto; font-size:12px;"></div>'
+            + '<div style="padding:5px 8px; border-top:1px solid #e3e8ee; font-size:11px; color:#888;">' + _esc(_t('누르면 고르기(초록·나머지 반투명) → 왼쪽 BOM 목록을 누르면 그 코드가 붙습니다', 'Click to select, then click a BOM item on the left')) + '</div></div>'
             + '<div class="b3-labels" style="position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden;"></div>'
             + '<div class="b3-status" style="position:absolute; left:8px; bottom:8px; right:8px; z-index:3; font-size:11.5px; color:#555; pointer-events:none; text-shadow:0 0 3px #fff;"></div>'
             + '<div class="b3-wait" style="position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; background:#f4f6f8; color:#666; font-size:12.5px; text-align:center; padding:20px;"></div>';
@@ -312,10 +330,10 @@
         var THREE = lib.THREE;
         v.THREE = THREE;
         var w = Math.max(10, v.host.clientWidth), h = Math.max(10, v.host.clientHeight);
-        var renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        var renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
         renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
         renderer.setSize(w, h);
-        renderer.setClearColor(0xf4f6f8);
+        renderer.setClearColor(0x000000, 0);   // 배경은 보기 상자의 그라디언트
         renderer.domElement.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; display:block;';
         v.host.insertBefore(renderer.domElement, v.host.firstChild);
         var scene = new THREE.Scene();
@@ -328,9 +346,21 @@
         scene.add(group);
         // 조립 트리를 따라 메시를 만든다 — 열쇠는 '트리 자리:메시 번호'
         var parts = [];
-        var walk = function (node, path, names) {
+        // 🧩 부품(인스턴스) 단위 = 이름에 6자리 코드가 든 가장 가까운 노드. 없으면 그 메시의 노드.
+        //    STEP 하위 조립품(예: BASE 안 PEM 너트)은 그 조립품 하나로 센다 — 전엔 메시마다 세어 '30/1' 이 됐다.
+        //    ⚠️ BOM 1레벨에 있는 코드만 — 최상위 이름 'LNW S32 … 261204'(날짜)의 숫자를 코드로 보면 모델 전체가 한 부품이 됐다(실측)
+        var bomCodes = {};
+        (I().level1 ? I().level1() : []).forEach(function (it) { bomCodes[it.code] = 1; });
+        var codeIn = function (s) {
+            var re = /(^|[^0-9])([0-9]{6})(?![0-9])/g, m;
+            while ((m = re.exec(String(s || '')))) if (bomCodes[m[2]]) return m[2];
+            return '';
+        };
+        var walk = function (node, path, names, grp) {
             var nm = node.name || '';
             var trail = nm ? names.concat(nm) : names;
+            var nc = codeIn(nm);
+            if (nc) grp = { id: path, code: nc };
             (node.meshes || []).forEach(function (mi) {
                 var m = model.meshes[mi];
                 if (!m) return;
@@ -344,22 +374,38 @@
                 var mat = new THREE.MeshStandardMaterial({ color: base.clone(), metalness: 0.1, roughness: 0.75, side: THREE.DoubleSide, transparent: true, opacity: 1 });
                 var obj = new THREE.Mesh(g, mat);
                 var key = path + ':' + mi;
-                obj.userData = { key: key, name: m.name || nm || ('#' + mi), trail: trail.join(' ▸ '), base: base };
+                var mc = codeIn(m.name);
+                var g0 = mc ? { id: key, code: mc } : (grp || { id: path, code: '' });   // 코드가 없으면 그 부품 자기 노드 하나
+                obj.userData = { key: key, name: m.name || nm || ('#' + mi), trail: trail.join(' ▸ '), base: new THREE.Color(C.baseColor), grp: g0.id, grpCode: g0.code };
                 group.add(obj);
                 parts.push(obj);
             });
-            (node.children || []).forEach(function (c, i) { walk(c, path + '.' + i, trail); });
+            (node.children || []).forEach(function (c, i) { walk(c, path + '.' + i, trail, grp); });
         };
-        walk(model.root || { meshes: [], children: [] }, '0', []);
+        walk(model.root || { meshes: [], children: [] }, '0', [], null);
         v.renderer = renderer; v.scene = scene; v.camera = camera; v.group = group; v.parts = parts; v.byKey = {};
         parts.forEach(function (p) { v.byKey[p.userData.key] = p; });
+        v.groups = {};
+        parts.forEach(function (p) { (v.groups[p.userData.grp] = v.groups[p.userData.grp] || []).push(p); });
         var controls = new lib.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = false;
         controls.addEventListener('change', function () { render(v); });
         v.controls = controls;
         var box = new THREE.Box3().setFromObject(group);
         v.box = box;
+        // 분해 방향 — 부품(그룹)마다 중심이 모델 중심에서 떨어진 쪽으로
+        var mc0 = box.getCenter(new THREE.Vector3());
+        v.grpDir = {};
+        Object.keys(v.groups).forEach(function (gid) {
+            var gb = new THREE.Box3();
+            v.groups[gid].forEach(function (p) { gb.union(p.geometry.boundingBox); });
+            v.grpDir[gid] = gb.getCenter(new THREE.Vector3()).sub(mc0);
+        });
+        v.explode = 0;
+        migrateAuto(sh, v);
         autoAssign(sh, v);
+        applyPos(sh, v);
+        buildEdges(v);
         view(v, 'iso');
         wirePointer(sh, v);
         v.ro = new ResizeObserver(function () { resize(v); });
@@ -374,14 +420,13 @@
         items.forEach(function (it) { codes[it.code] = 1; });
         var n = 0;
         sh.parts = sh.parts || {};
+        var seen = {};
         v.parts.forEach(function (p) {
             if (sh.parts[p.userData.key]) return;
-            var hay = p.userData.trail + ' ' + p.userData.name;
-            var m = hay.match(/(^|[^0-9])([0-9]{6})(?![0-9])/g) || [];
-            for (var i = 0; i < m.length; i++) {
-                var c = m[i].replace(/[^0-9]/g, '');
-                if (codes[c]) { sh.parts[p.userData.key] = { code: c, name: p.userData.name, auto: true }; n++; break; }
-            }
+            var c = p.userData.grpCode;
+            if (!c || !codes[c]) return;
+            sh.parts[p.userData.key] = { code: c, name: p.userData.name, auto: true, inst: p.userData.grp };
+            if (!seen[p.userData.grp]) { seen[p.userData.grp] = 1; n++; }
         });
         if (n) {
             if (I().dirty) I().dirty();
@@ -390,8 +435,48 @@
         }
     };
 
+    // 예전 자동 지정(메시마다 1개로 세던 것, inst 없음)은 지우고 부품 단위로 다시 — 사람이 지정한 것은 그대로
+    var migrateAuto = function (sh, v) {
+        var parts = sh.parts || {}, n = 0;
+        Object.keys(parts).forEach(function (k) { if (parts[k].auto && !parts[k].inst) { delete parts[k]; n++; } });
+        if (n && I().dirty) I().dirty();
+    };
+    // 분해·끌어 옮긴 자리 반영 — 자리 = 분해(방향 × 비율) + 사람이 옮긴 만큼(sheet.moves, 저장)
+    var applyPos = function (sh, v) {
+        var mv = (sh && sh.moves) || {}, f = v.explode * C.explodeMax;
+        Object.keys(v.groups).forEach(function (gid) {
+            var d = v.grpDir[gid], m = mv[gid] || [0, 0, 0];
+            v.groups[gid].forEach(function (p) { p.position.set(d.x * f + m[0], d.y * f + m[1], d.z * f + m[2]); });
+        });
+        render(v);
+    };
+    // 외곽선 — 큰 모델은 한 번에 만들면 멈추므로 조금씩
+    var buildEdges = function (v) {
+        var THREE = v.THREE, i = 0, mat = new THREE.LineBasicMaterial({ color: C.edgeColor, transparent: true, opacity: 0.75 });
+        v.edgesOn = v.edgesOn !== false;
+        var step = function () {
+            if (!v.renderer) return;
+            var t0 = performance.now();
+            while (i < v.parts.length && performance.now() - t0 < 30) {
+                var p = v.parts[i++];
+                try {
+                    var e = new THREE.LineSegments(new THREE.EdgesGeometry(p.geometry, C.edgeAngle), mat);
+                    e.raycast = function () {};   // 선은 누르기 대상이 아니다
+                    e.visible = v.edgesOn;
+                    p.add(e); p.userData.edge = e;
+                } catch (err) { /* 이 부품만 선 없이 */ }
+            }
+            render(v);
+            if (i < v.parts.length) setTimeout(step, 0);
+        };
+        setTimeout(step, 0);
+    };
     var view = function (v, kind) {
         var THREE = v.THREE, box = v.box;
+        if (v.group && (v.explode || (v.sheet && v.sheet.moves && Object.keys(v.sheet.moves).length))) {   // 분해·옮긴 상태면 그 모양 전체로 맞춘다
+            box = new THREE.Box3();
+            v.parts.forEach(function (p) { if (!p.visible) return; var b = p.geometry.boundingBox.clone(); b.min.add(p.position); b.max.add(p.position); box.union(b); });
+        }
         if (!box || box.isEmpty()) return;
         var c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
         var r = Math.max(size.x, size.y, size.z) || 1;
@@ -432,46 +517,95 @@
     var refresh = function (sh, v) {
         if (!v.ready) return;
         var parts = sh.parts || {}, armed = (I().state || {}).armed || '', hlc = (I().state || {}).hlCode || '';
+        var hovG = v.hover ? v.hover.userData.grp : '';
         v.parts.forEach(function (p) {
-            var a = parts[p.userData.key], mat = p.material;
-            var col = a ? ((armed && a.code === armed) || (hlc && a.code === hlc) ? C.armedColor : C.assignedColor) : null;
-            mat.color.copy(col != null ? new v.THREE.Color(col) : p.userData.base);
-            mat.opacity = (!a && v.ghost) ? 0.18 : 1;
+            var a = parts[p.userData.key], mat = p.material, g = p.userData.grp;
+            var sel = (v.sel && v.sel === g) || (a && ((armed && a.code === armed) || (hlc && a.code === hlc)));
+            var col = sel ? C.armedColor : (g === hovG ? C.hoverColor : (a ? C.assignedColor : C.baseColor));
+            mat.color.setHex(col);
+            mat.opacity = sel ? 1 : (v.xray && v.sel ? 0.12 : ((!a && v.ghost) ? 0.18 : 1));
             mat.depthWrite = mat.opacity === 1;
-            mat.emissive && mat.emissive.setHex(p === v.hover ? 0x333300 : 0);
         });
         v.sheet = sh;
         render(v);
     };
+    // 🏷 [2026-12-04 사용자 요청 "코드 칩 ×수량 · 선으로 부품에 연결"] 코드마다 칩 하나('117451 ×28') —
+    //    모델 바깥 테두리(화면 기준)에 두고 그 코드의 부품마다 지시선. 칩끼리 겹치면 세로로 민다.
     var labels = function (v) {
         var el = v.host.querySelector('.b3-labels');
         if (!el) return;
-        var sh = v.sheet, parts = (sh && sh.parts) || {}, keys = Object.keys(parts);
+        var sh = v.sheet, parts = (sh && sh.parts) || {};
         var THREE = v.THREE, w = v.host.clientWidth, h = v.host.clientHeight;
         var items = {}, list = I().level1 ? I().level1() : [];
         list.forEach(function (it) { items[it.code] = it; });
         var pm = I().placedMap ? I().placedMap() : {};
-        var html = '', n = 0, armed = (I().state || {}).armed || '';
-        keys.forEach(function (k) {
-            if (n >= C.maxLabels) return;
-            var p = v.byKey[k];
+        var st = I().state || {}, armed = st.armed || '', hlc = st.hlCode || '';
+        var proj = function (vec) { var s2 = vec.clone().project(v.camera); return { x: (s2.x + 1) / 2 * w, y: (1 - s2.y) / 2 * h, ok: s2.z > -1 && s2.z < 1 }; };
+        // 코드 → 부품(그룹)들의 화면 위치
+        var byCode = {}, grpSeen = {};
+        Object.keys(parts).forEach(function (k) {
+            var p = v.byKey[k], a = parts[k];
             if (!p || !p.visible) return;
-            if (!p.userData.center) p.userData.center = p.geometry.boundingBox.getCenter(new THREE.Vector3());
-            var s = p.userData.center.clone().project(v.camera);
-            if (s.z > 1 || s.z < -1) return;
-            var x = (s.x + 1) / 2 * w, y = (1 - s.y) / 2 * h;
-            if (x < -40 || y < -20 || x > w + 40 || y > h + 20) return;
-            n++;
-            var code = parts[k].code, it = items[code];
-            var tip = (it && I().tipOf ? I().tipOf(it, pm[code] || 0) : code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드', '\n⚠️ not in BOM level 1'))
-                + '\n' + _t('3D 부품: ', '3D part: ') + p.userData.trail + (parts[k].auto ? _t(' (이름으로 자동 지정)', ' (auto)') : '')
-                + '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리)', 'Click → BOM row (again → back)');
-            html += '<span data-b3code="' + _esc(code) + '" title="' + _esc(tip) + '" style="position:absolute; left:' + Math.round(x) + 'px; top:' + Math.round(y) + 'px;'
-                + ' transform:translate(-50%,-50%); pointer-events:auto; cursor:pointer; background:#fff; border:2px solid ' + (it ? (code === armed ? '#f76707' : '#e03131') : '#999') + ';'
-                + (it ? '' : ' border-style:dashed;') + ' color:' + (it ? '#c92a2a' : '#777') + '; border-radius:4px; padding:0 4px; font:600 11px/16px monospace; box-shadow:0 1px 3px rgba(0,0,0,.25); white-space:nowrap;">'
-                + _esc(code) + '</span>';
+            var gid = a.inst || k;
+            if (grpSeen[gid]) return;
+            grpSeen[gid] = 1;
+            var gp = (v.groups[p.userData.grp] || [p]).filter(function (q) { return q.visible; });
+            var gb = new THREE.Box3();
+            gp.forEach(function (q) { var b = q.geometry.boundingBox.clone(); b.min.add(q.position); b.max.add(q.position); gb.union(b); });
+            var sp = proj(gb.getCenter(new THREE.Vector3()));
+            if (!sp.ok) return;
+            (byCode[a.code] = byCode[a.code] || []).push(sp);
         });
-        el.innerHTML = html;
+        // 모델의 화면 테두리(보이는 부품 상자 8꼭짓점)
+        var mb = new THREE.Box3();
+        v.parts.forEach(function (p) { if (!p.visible) return; var b = p.geometry.boundingBox.clone(); b.min.add(p.position); b.max.add(p.position); mb.union(b); });
+        if (mb.isEmpty()) { el.innerHTML = ''; return; }
+        var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+        [[0,0,0],[1,0,0],[0,1,0],[0,0,1],[1,1,0],[1,0,1],[0,1,1],[1,1,1]].forEach(function (c) {
+            var q = proj(new THREE.Vector3(c[0] ? mb.max.x : mb.min.x, c[1] ? mb.max.y : mb.min.y, c[2] ? mb.max.z : mb.min.z));
+            minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x); minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y);
+        });
+        var cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        // 칩 자리: 부품들 무게중심에서 가까운 쪽(왼/오른) 테두리 밖. 세로는 무게중심 높이에서 시작해 겹치면 민다.
+        var chips = Object.keys(byCode).map(function (code) {
+            var pts = byCode[code], mx = 0, my = 0;
+            pts.forEach(function (q) { mx += q.x; my += q.y; });
+            mx /= pts.length; my /= pts.length;
+            var right = mx >= cx;
+            return { code: code, pts: pts, mx: mx, side: right ? 1 : -1, x: right ? Math.min(w - 95, maxX + C.chipGap) : Math.max(70, minX - C.chipGap), y: my };
+        });
+        // 한쪽으로 몰리면(차이 2 넘게) 가운데에 가까운 칩부터 반대쪽으로 — 지시선이 덜 엉키게
+        var cntSide = function (sd) { return chips.filter(function (c) { return c.side === sd; }).length; };
+        for (var guard = 0; guard < chips.length && Math.abs(cntSide(1) - cntSide(-1)) > 2; guard++) {
+            var big = cntSide(1) > cntSide(-1) ? 1 : -1;
+            var mv = chips.filter(function (c) { return c.side === big; }).sort(function (a, b) { return Math.abs(a.mx - cx) - Math.abs(b.mx - cx); })[0];
+            mv.side = -big;
+            mv.x = mv.side > 0 ? Math.min(w - 95, maxX + C.chipGap) : Math.max(70, minX - C.chipGap);
+        }
+        [-1, 1].forEach(function (side) {
+            var col = chips.filter(function (c) { return c.side === side; }).sort(function (a, b) { return a.y - b.y; });
+            for (var i = 1; i < col.length; i++) if (col[i].y - col[i - 1].y < 20) col[i].y = col[i - 1].y + 20;
+            var over = col.length ? col[col.length - 1].y - (h - 12) : 0;   // 아래로 넘치면 전체를 끌어올린다
+            if (over > 0) col.forEach(function (c) { c.y = Math.max(12, c.y - over); });
+        });
+        var svg = '', html = '';
+        chips.forEach(function (c) {
+            var it = items[c.code], on = c.code === armed || c.code === hlc;
+            var stroke = !it ? '#999' : (on ? '#2f9e44' : '#e03131');
+            var ax = c.x - c.side * 4;   // 칩 안쪽 가장자리에서 선 시작
+            c.pts.slice(0, C.maxLeaders).forEach(function (q) {
+                svg += '<line x1="' + ax.toFixed(1) + '" y1="' + c.y.toFixed(1) + '" x2="' + q.x.toFixed(1) + '" y2="' + q.y.toFixed(1) + '" stroke="' + stroke + '" stroke-width="1" opacity="' + (on ? 0.95 : 0.55) + '"/>'
+                    + '<circle cx="' + q.x.toFixed(1) + '" cy="' + q.y.toFixed(1) + '" r="2.4" fill="' + stroke + '"/>';
+            });
+            var n = c.pts.length;
+            var tip = (it && I().tipOf ? I().tipOf(it, pm[c.code] || 0) : c.code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드', '\n⚠️ not in BOM level 1'))
+                + '\n' + _t('3D 에서 지정 ' + n + '개', n + ' assigned in 3D') + '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리)', 'Click → BOM row (again → back)');
+            html += '<span data-b3code="' + _esc(c.code) + '" title="' + _esc(tip) + '" style="position:absolute; left:' + Math.round(c.x) + 'px; top:' + Math.round(c.y) + 'px;'
+                + ' transform:translate(' + (c.side > 0 ? '0' : '-100%') + ',-50%); pointer-events:auto; cursor:pointer; background:' + (on ? '#ebfbee' : '#fff') + '; border:2px solid ' + stroke + ';'
+                + (it ? '' : ' border-style:dashed;') + ' color:' + (!it ? '#777' : (on ? '#2b8a3e' : '#c92a2a')) + '; border-radius:4px; padding:0 4px; font:600 11px/16px monospace; box-shadow:0 1px 3px rgba(0,0,0,.25); white-space:nowrap;">'
+                + _esc(c.code) + (n > 1 ? '<span style="display:inline-block; margin-left:3px; padding:0 4px; border-radius:3px; background:' + stroke + '; color:#fff; font:700 10.5px/14px monospace;">×' + n + '</span>' : '') + '</span>';
+        });
+        el.innerHTML = '<svg style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible;">' + svg + '</svg>' + html;
     };
 
     // ── 누르기 ───────────────────────────────────────────────────────
@@ -484,14 +618,34 @@
         return hits.length ? hits[0].object : null;
     };
     var wirePointer = function (sh, v) {
-        var cv = v.renderer.domElement, down = null, lastHover = 0;
-        cv.addEventListener('pointerdown', function (ev) { down = { x: ev.clientX, y: ev.clientY, b: ev.button }; });
+        var cv = v.renderer.domElement, down = null, lastHover = 0, drag = null;
+        cv.addEventListener('pointerdown', function (ev) {
+            down = { x: ev.clientX, y: ev.clientY, b: ev.button };
+            if (v.dragMode && ev.button === 0) {   // ✋ 끌어서 분해 — 누른 부품(그룹)을 화면과 평행한 면에서 옮긴다
+                var p = pick(v, ev);
+                if (!p) return;
+                var THREE = v.THREE, n = new THREE.Vector3();
+                v.camera.getWorldDirection(n);
+                var hit = rayAt(v, ev), plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, hit || new THREE.Vector3());
+                var sh0 = v.sheet, mv = (sh0.moves = sh0.moves || {}), gid = p.userData.grp;
+                drag = { gid: gid, plane: plane, start: hit, base: (mv[gid] || [0, 0, 0]).slice() };
+                v.controls.enabled = false;
+                cv.setPointerCapture(ev.pointerId);
+            }
+        });
         cv.addEventListener('contextmenu', function (ev) {
             ev.preventDefault();
             var p = pick(v, ev);
             if (p) { p.visible = false; v.hidden = (v.hidden || 0) + 1; status(v, _t('숨김: ', 'Hidden: ') + p.userData.name + _t(' · 👁 로 다시 보이기', ' · 👁 to show')); render(v); }
         });
         cv.addEventListener('pointerup', function (ev) {
+            if (drag) {
+                var moved0 = down && Math.abs(ev.clientX - down.x) + Math.abs(ev.clientY - down.y) > 4;
+                drag = null; v.controls.enabled = true; down = null;
+                if (moved0) { if (I().dirty) I().dirty(); return; }
+                // 끌지 않고 누르기만 했으면 아래의 보통 누르기로
+                down = { x: ev.clientX, y: ev.clientY, b: 0 };
+            }
             if (!down || ev.button !== 0) { down = null; return; }
             var moved = Math.abs(ev.clientX - down.x) + Math.abs(ev.clientY - down.y) > 4;
             down = null;
@@ -502,6 +656,14 @@
             clickPart(v.sheet || sh, v, p);
         });
         cv.addEventListener('pointermove', function (ev) {
+            if (drag) {
+                var hit = rayAt(v, ev, drag.plane);
+                if (!hit || !drag.start) return;
+                var dlt = hit.clone().sub(drag.start);
+                v.sheet.moves[drag.gid] = [drag.base[0] + dlt.x, drag.base[1] + dlt.y, drag.base[2] + dlt.z];
+                applyPos(v.sheet, v);
+                return;
+            }
             if (down) return;
             var now = Date.now();
             if (now - lastHover < C.hoverMs) return;
@@ -511,33 +673,93 @@
             v.hover = p;
             var a = p && (v.sheet.parts || {})[p.userData.key];
             status(v, p ? (p.userData.trail || p.userData.name) + (a ? '  →  ' + a.code : '') : '');
-            cv.style.cursor = p ? ((I().state || {}).armed ? 'crosshair' : 'pointer') : 'grab';
+            cv.style.cursor = p ? (v.dragMode ? 'move' : ((I().state || {}).armed ? 'crosshair' : 'pointer')) : 'grab';
             refresh(v.sheet, v);
         });
     };
-    var clickPart = function (sh, v, p) {
-        var ii = I(), st = ii.state || {}, armed = st.armed || '';
-        var d = ii.dataW ? ii.dataW() : null;
+    // 화면 좌표 → 3D 점(부품 표면, 또는 주어진 평면)
+    var rayAt = function (v, ev, plane) {
+        var THREE = v.THREE, r = v.renderer.domElement.getBoundingClientRect();
+        var rc = new THREE.Raycaster();
+        rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
+        if (plane) return rc.ray.intersectPlane(plane, new THREE.Vector3());
+        var hits = rc.intersectObjects(v.parts.filter(function (p) { return p.visible && p.material.opacity > 0.5; }), false);
+        return hits.length ? hits[0].point : null;
+    };
+    // 부품(그룹) 하나를 코드로 지정/해제 — 그룹 안 메시 전부, 수량은 그룹 하나 = 1
+    var assignGroup = function (sh, v, gid, code) {
+        var ii = I(), d = ii.dataW ? ii.dataW() : null;
         var cur = d ? d.sheets.filter(function (s) { return s.id === sh.id; })[0] : sh;
-        if (!cur) return;
+        if (!cur) return false;
         cur.parts = cur.parts || {};
-        var k = p.userData.key, a = cur.parts[k];
-        if (!armed) {
-            if (a) { if (window.bomPlacementJump) window.bomPlacementJump(a.code); return; }
-            _toast(p.userData.name + _t(' — 왼쪽 목록에서 BOM 부품을 고른 뒤 누르면 그 코드로 지정됩니다.', ' — pick a BOM item on the left, then click a part to assign.'), 'info', 3500);
-            return;
-        }
-        if (a && a.code === armed) { delete cur.parts[k]; _toast(_t('지정 해제: ', 'Unassigned: ') + p.userData.name, 'info', 1500); }
-        else {
-            var L = ii.leftOf ? ii.leftOf(armed) : null;   // 수량만큼 이미 지정됐으면 더 안 받는다(js/94 와 같은 판정)
-            if (L && L.it && !L.left) { _toast(ii.fullMsg(L), 'warning', 4000); st.armed = ''; if (ii.renderAll) ii.renderAll(); return; }
-            if (a) _toast(_t(a.code + ' → ' + armed + ' 로 바꿨습니다.', 'Changed ' + a.code + ' → ' + armed), 'info', 2000);
-            cur.parts[k] = { code: armed, name: p.userData.name };
-            var it = (ii.level1 ? ii.level1() : []).filter(function (x) { return x.code === armed; })[0];
-            var have = (ii.placedMap ? ii.placedMap() : {})[armed] || 0;
-            if (it && ii.needOf && have >= ii.needOf(it)) st.armed = '';   // 수량만큼 지정하면 끝
+        var ms = v.groups[gid] || [];
+        var a = ms.length && cur.parts[ms[0].userData.key];
+        if (a && a.code === code) {
+            ms.forEach(function (q) { delete cur.parts[q.userData.key]; });
+            _toast(_t('지정 해제: ', 'Unassigned: ') + (ms[0] && ms[0].userData.name), 'info', 1500);
+        } else {
+            var L = ii.leftOf ? ii.leftOf(code) : null;
+            if (L && L.it && !L.left) { _toast(ii.fullMsg(L), 'warning', 4000); return false; }
+            if (a) _toast(_t(a.code + ' → ' + code + ' 로 바꿨습니다.', 'Changed ' + a.code + ' → ' + code), 'info', 2000);
+            ms.forEach(function (q) { cur.parts[q.userData.key] = { code: code, name: q.userData.name, inst: gid }; });
         }
         if (ii.dirty) ii.dirty();
+        return true;
+    };
+    // 🔍 [2026-12-04 사용자 신고 "AD BD 가 안 잡힘"] 보드는 PCB 커버 안쪽이라 클릭이 닿지 않았다 — eDrawings 부품 트리처럼
+    //    이름으로 찾아 고른다. 고르면 나머지는 반투명(v.xray)이 되어 안쪽 부품이 보인다.
+    var treeRender = function (v) {
+        var box = v.host.querySelector('.b3-tree-list');
+        if (!box || !v.ready) return;
+        var q = String((v.host.querySelector('[data-b3tq]') || {}).value || '').trim().toLowerCase();
+        var parts = (v.sheet && v.sheet.parts) || {}, rows = [], seen = {};
+        v.parts.forEach(function (p) {
+            var g = p.userData.grp;
+            if (seen[g]) return;
+            seen[g] = 1;
+            var a = parts[p.userData.key], nm = p.userData.name || '', hay = (nm + ' ' + p.userData.trail + ' ' + (a ? a.code : '')).toLowerCase();
+            if (q && hay.indexOf(q) < 0) return;
+            rows.push({ g: g, nm: nm, code: a ? a.code : '', n: (v.groups[g] || []).length, hidden: !(v.groups[g] || [p]).some(function (x) { return x.visible; }) });
+        });
+        box.innerHTML = rows.slice(0, 400).map(function (r) {
+            return '<div data-b3g="' + _esc(r.g) + '" style="display:flex; gap:6px; align-items:center; padding:4px 8px; border-bottom:1px solid #f1f3f5; cursor:pointer;' + (v.sel === r.g ? ' background:#ebfbee;' : '') + (r.hidden ? ' opacity:.5;' : '') + '">'
+                + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + _esc(r.nm) + '">' + _esc(r.nm || '-') + '</span>'
+                + (r.code ? '<span style="font:600 11px monospace; color:#c92a2a;">' + _esc(r.code) + '</span>' : '')
+                + '</div>';
+        }).join('') + (rows.length > 400 ? '<div style="padding:6px 8px; color:#888;">… +' + (rows.length - 400) + _t(' — 찾는 말을 더 적어 주세요', ' more') + '</div>' : '')
+            + (!rows.length ? '<div style="padding:16px 8px; color:#999; text-align:center;">' + _esc(_t('해당하는 부품이 없습니다', 'No match')) + '</div>' : '');
+    };
+    var treePick = function (v, g) {
+        v.sel = v.sel === g ? '' : g;
+        v.xray = !!v.sel;
+        (v.groups[g] || []).forEach(function (p) { p.visible = true; });
+        var a = v.sel && (v.sheet.parts || {})[(v.groups[g] || [])[0].userData.key];
+        status(v, v.sel ? ((v.groups[g] || [])[0].userData.trail + (a ? '  →  ' + a.code : _t('  — 왼쪽 BOM 목록을 누르면 이 부품에 코드가 붙습니다', ''))) : '');
+        refresh(v.sheet, v); treeRender(v);
+    };
+    // js/94 — 3D 에서 부품을 먼저 고르고(초록) 왼쪽 목록을 누르면 그 코드로 지정
+    window._bp3dAssignSelected = function (sh, code) {
+        var v = _views[sh.id];
+        if (!v || !v.ready || !v.sel) return false;
+        var ok = assignGroup(sh, v, v.sel, code);
+        if (ok) { v.sel = ''; v.xray = false; treeRender(v); if (I().renderAll) I().renderAll(); }
+        return true;
+    };
+    var clickPart = function (sh, v, p) {
+        var ii = I(), st = ii.state || {}, armed = st.armed || '';
+        var a = (sh.parts || {})[p.userData.key], gid = p.userData.grp;
+        if (!armed) {   // 고르기(초록) — 다시 누르면 해제. 지정된 부품이면 BOM 행으로도.
+            v.sel = v.sel === gid ? '' : gid;
+            v.xray = false; treeRender(v);
+            if (a && v.sel && window.bomPlacementJump) window.bomPlacementJump(a.code);
+            else if (!a && v.sel) _toast(p.userData.name + _t(' — 왼쪽 목록에서 BOM 부품을 누르면 이 부품에 그 코드가 붙습니다.', ' — click a BOM item on the left to assign it.'), 'info', 3500);
+            refresh(sh, v);
+            return;
+        }
+        if (!assignGroup(sh, v, gid, armed)) { st.armed = ''; if (ii.renderAll) ii.renderAll(); return; }
+        var it = (ii.level1 ? ii.level1() : []).filter(function (x) { return x.code === armed; })[0];
+        var have = (ii.placedMap ? ii.placedMap() : {})[armed] || 0;
+        if (it && ii.needOf && have >= ii.needOf(it)) st.armed = '';   // 수량만큼 지정하면 끝
         if (ii.renderAll) ii.renderAll();
     };
     var btn = function (v, a) {
@@ -547,9 +769,34 @@
         if (!v.ready) return;
         if (a === 'ghost') { v.ghost = !v.ghost; refresh(v.sheet, v); return; }
         if (a === 'showall') { v.parts.forEach(function (p) { p.visible = true; }); v.hidden = 0; render(v); return; }
+        if (a === 'tree') {
+            var tb = v.host.querySelector('.b3-tree'), open = tb.style.display === 'none';
+            tb.style.display = open ? 'flex' : 'none';
+            if (open) { treeRender(v); var qi = v.host.querySelector('[data-b3tq]'); if (qi) qi.focus(); }
+            else if (v.xray) { v.xray = false; refresh(v.sheet, v); }
+            return;
+        }
+        if (a === 'edges') { v.edgesOn = !v.edgesOn; v.parts.forEach(function (p) { if (p.userData.edge) p.userData.edge.visible = v.edgesOn; }); render(v); return; }
+        if (a === 'drag') {
+            v.dragMode = !v.dragMode;
+            var bd = v.host.querySelector('[data-b3="drag"]');
+            if (bd) bd.style.boxShadow = v.dragMode ? 'inset 0 0 0 2px #4cd137' : '';
+            v.controls.enableRotate = !v.dragMode;   // 끄는 동안 왼쪽 끌기 = 부품 옮기기(오른쪽 끌기 이동·휠 확대는 그대로)
+            status(v, v.dragMode ? _t('✋ 부품을 끌어 옮기세요 — 다시 누르면 돌리기로', '✋ Drag parts — click again to rotate') : '');
+            return;
+        }
+        if (a === 'reset') {
+            v.explode = 0; var ex = v.host.querySelector('[data-b3ex]'); if (ex) ex.value = 0;
+            if (v.sheet && v.sheet.moves && Object.keys(v.sheet.moves).length) { v.sheet.moves = {}; if (I().dirty) I().dirty(); }
+            applyPos(v.sheet, v); return;
+        }
         if (a === 'shot') {
             v.renderer.render(v.scene, v.camera);
-            v.renderer.domElement.toBlob(function (b) {
+            // 배경이 투명이라 흰 바탕에 얹어 캡처(도면으로 쓸 그림)
+            var src = v.renderer.domElement, cap = document.createElement('canvas');
+            cap.width = src.width; cap.height = src.height;
+            var cx2 = cap.getContext('2d'); cx2.fillStyle = '#ffffff'; cx2.fillRect(0, 0, cap.width, cap.height); cx2.drawImage(src, 0, 0);
+            cap.toBlob(function (b) {
                 if (!b) { _toast(_t('화면을 그림으로 만들지 못했습니다.', 'Could not capture.'), 'error'); return; }
                 var f = new File([b], 'step_view_' + Date.now() + '.png', { type: 'image/png' });
                 if (I().addFiles) I().addFiles([f], { from: (v.sheet && v.sheet.title) || 'STEP' });
@@ -565,15 +812,21 @@
         if (!v) {
             var host = document.createElement('div');
             host.className = 'b3-host';
-            host.style.cssText = 'position:absolute; inset:0; overflow:hidden; background:#f4f6f8;';
+            host.style.cssText = 'position:absolute; inset:0; overflow:hidden; background:linear-gradient(#f3f5f8,#c3ccd6);';
             host.innerHTML = hostHtml();
             v = _views[sh.id] = { host: host, sheet: sh, parts: [] };
             // 🐞 [2026-12-04 사용자 신고 "3D 변환 도구 설치 누르면 아무 동작 없음"] 이 연결이 3D 를 그릴 때(build)만 붙어서
             //    그리기 전에 뜨는 버튼(설치·취소·다시 시도)은 죽어 있었다 — 보기를 만들 때 한 번만 붙인다(다시 그려도 겹치지 않게).
             (function (vv) {
+                host.addEventListener('input', function (ev) {
+                    if (ev.target.matches && ev.target.matches('[data-b3ex]') && vv.ready) { vv.explode = +ev.target.value / 100; applyPos(vv.sheet, vv); }
+                    if (ev.target.matches && ev.target.matches('[data-b3tq]')) treeRender(vv);
+                });
                 host.addEventListener('click', function (ev) {
                     var b = ev.target.closest('[data-b3]');
                     if (b) { ev.stopPropagation(); btn(vv, b.getAttribute('data-b3')); return; }
+                    var tg = ev.target.closest('[data-b3g]');
+                    if (tg) { ev.stopPropagation(); if (vv.ready) treePick(vv, tg.getAttribute('data-b3g')); return; }
                     var l = ev.target.closest('[data-b3code]');
                     if (l) { ev.stopPropagation(); if (window.bomPlacementJump) window.bomPlacementJump(l.getAttribute('data-b3code')); }
                 });
@@ -582,7 +835,7 @@
         v.sheet = sh;
         slot.appendChild(v.host);
         if (!v.ready && !v.loading && !v.err) load(sh, v);
-        else if (v.ready) { resize(v); refresh(sh, v); }
+        else if (v.ready) { resize(v); applyPos(sh, v); refresh(sh, v); }
     };
     // 자료를 지우면 그 보기도 버린다(메모리)
     window._bp3dDrop = function (sheetId) {

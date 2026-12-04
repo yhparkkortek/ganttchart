@@ -143,7 +143,13 @@
         (d || data()).sheets.forEach(function (sh) {
             (sh.marks || []).forEach(function (mk) { m[mk.code] = (m[mk.code] || 0) + (mk.qty > 0 ? mk.qty : 1); });
             // 3D(STEP) 자료 — 지정한 부품 하나 = 1개 (js/95)
-            Object.keys(sh.parts || {}).forEach(function (k) { var c = sh.parts[k].code; if (c) m[c] = (m[c] || 0) + 1; });
+            //   부품(인스턴스) 하나 = 1 — 한 부품이 메시 여러 조각이어도(inst 같음) 한 번만 센다
+            var seen = {};
+            Object.keys(sh.parts || {}).forEach(function (k) {
+                var a = sh.parts[k], c = a.code, id = a.inst || k;
+                if (!c || seen[id]) return;
+                seen[id] = 1; m[c] = (m[c] || 0) + 1;
+            });
         });
         return m;
     };
@@ -890,6 +896,8 @@
         if (!sh || !(sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'step')) {
             _toast(_t('먼저 사진·도면을 올리거나 고르세요(3D 는 화면 캡처를 Ctrl+V).', 'Upload or pick a drawing first.'), 'warning');
         }
+        // 3D 에서 부품을 먼저 골랐으면(초록) 그 부품에 바로 이 코드를 붙인다
+        if (sh && sh.kind === 'step' && window._bp3dAssignSelected && window._bp3dAssignSelected(sh, code)) return;
         var L0 = leftOf(code);
         if (L0.it && !L0.left && sh && sh.kind === 'step') {
             // 3D 는 지정된 부품을 다시 눌러 해제하는 길이 '무장' 이라 막지 않는다 — 새 부품 지정은 js/95 가 같은 판정으로 막는다
