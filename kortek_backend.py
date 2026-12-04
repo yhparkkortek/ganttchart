@@ -10923,9 +10923,15 @@ def doc_stage_dr_pptx():
         for ci, val in enumerate(summary[:5]):
             tbl1.rows[1].cells[ci].text = str(val) if val not in (None, '') else '-'
         ov_lines = [str(x) for x in (f.get('overview') or []) if x]
-        ov_shapes = [s for s in s1_shapes if s.has_text_frame]
-        if len(ov_shapes) > 6:
-            set_run(ov_shapes[6], '\n'.join(ov_lines) if ov_lines
+        # 🐛 [2026-12-04, 사용자 요청 "원본저장 잘 나오게 최종 점검" 중 발견] 이 자리는
+        #    **텍스트가 있는 도형만 걸러낸 뒤** 7번째(인덱스 6)를 짚었는데, 실제 양식은 표
+        #    도형(인덱스 5, 걸러지면서 빠짐) 하나 때문에 걸러진 목록이 6개뿐이라 `ov_shapes[6]`
+        #    가 **항상** 범위를 벗어나 `if len(ov_shapes) > 6` 가드에 걸려 조용히 아무 것도
+        #    안 썼다 — 프로젝트 개요 문단이 한 번도 원본저장 출력에 나온 적이 없었다
+        #    (검증: tests/test_stage_dr_pptx.py). 걸러낸 목록이 아니라 **원래 도형 순서**(이
+        #    함수의 다른 자리(shapes[0]/[1]/[3]/[4])와 같은 방식)로 6번째를 바로 짚는다.
+        if len(s1_shapes) > 6 and s1_shapes[6].has_text_frame:
+            set_run(s1_shapes[6], '\n'.join(ov_lines) if ov_lines
                     else '(Summary 탭 ▸ 프로젝트 개요가 비어 있습니다)')
 
         # 슬라이드2 — 조직도
