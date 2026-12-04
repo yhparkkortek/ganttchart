@@ -3452,3 +3452,10 @@ tr.jira-zebra-b { background: #e8f2f3; }
     border-radius:6px; background:#f7fcfd; min-height:64px; align-items:flex-start; max-width:1100px; }
 #bs-cust-drawing .doc-in { width:100%; box-sizing:border-box; padding:3px 5px; border:1px solid #ced4da; border-radius:4px; font-size:12px; }
 @media print { #bs-cust-drawing .doc-noprint { display:none !important; } }
+
+/* 📧 [2026-12-04 사용자 "메일 원문 보기 아이콘 시인성 — 칩 버튼처럼 색상"] 아이콘만 있는 '메일 원문 보기' 한 벌.
+   색은 글자 있는 원문 버튼(간트·보관함·주간 보고)과 같은 파랑. 쓰는 곳: 일일 보고·이슈 카드·AI 답변(class="mail-chip"). */
+.mail-chip { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; height:20px; min-width:26px; padding:0 6px; margin:0 1px;
+  border:1px solid #a5c8f0 !important; border-radius:10px; background:#e7f3ff !important; color:#1971c2 !important; font-size:12px; line-height:1; vertical-align:middle; cursor:pointer; text-decoration:none; flex:0 0 auto; }
+.mail-chip:hover { background:#1971c2 !important; border-color:#1971c2 !important; color:#fff !important; }
+@media print { .mail-chip { display:none !important; } }

@@ -38,7 +38,7 @@ f.onload = async function () {
     var opened = []; W.dailyOpenRel = function (rel, name) { opened.push(rel); return true; };
     W.DAILY_SCAN.otherProjects = false;
     W.switchTab('daily'); await sleep(400);
-    W._dailyTabDate = DATE; await W.dailyRenderTab(); await sleep(800);
+    W._dailyView = 'day'; W._dailyTabDate = DATE; await W.dailyRenderTab(); await sleep(800);
     var shown = function (id) { var m = D.getElementById(id); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var rowOf = function (k) { return [].slice.call(D.querySelectorAll('#daily-report-page tr[ondblclick]')).filter(function (tr) { return tr.getAttribute('ondblclick').indexOf("'" + k + "'") !== -1; })[0]; };
     var dbl = function (el) { el.dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true })); };

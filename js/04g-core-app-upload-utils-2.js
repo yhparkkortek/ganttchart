@@ -1413,7 +1413,7 @@ ${question}
         if (row) {
             if (row._mailRaw) {
                 // 💡 [2026-08-30 축소] "📧원문"이었던 걸 아이콘만(📧)으로 — 글자 최소화 요청
-                extra += `<span class="ai-mail-ref" onclick="window._showAiTaskMailModal(${rowIndex}); event.stopPropagation();" title="${_en ? 'View the original mail for this task' : '이 업무의 원본 메일 보기'}" style="cursor:pointer; margin-left:4px; font-size:11px;">📧</span>`;
+                extra += `<span class="ai-mail-ref mail-chip" onclick="window._showAiTaskMailModal(${rowIndex}); event.stopPropagation();" title="${_en ? 'View the original mail for this task' : '이 업무의 원본 메일 보기'}" style="margin-left:4px;">📧</span>`;
             }
             const contentStr = (typeof colIdx !== 'undefined' && colIdx.content !== -1) ? (row[colIdx.content] || '').toString() : '';
             const mailPeople = window._extractMailSenderReceiver ? window._extractMailSenderReceiver(contentStr) : { sender: '' };

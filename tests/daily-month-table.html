@@ -104,6 +104,17 @@ f.onload = async function () {
     W._dailyTabDate = '2026-10-15'; await W.dailyRenderTab(); await sleep(300);
     chk(!W._dailyFilter.day, '다른 달로 넘어가면 날짜 거르기는 버린다');
     W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
+    // 📧 [2026-12-04] 메일 원문 = 색 칩, 카드 칩과 겹치지 않는다
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' }; W._dailyTabDate = '2026-11-15';
+    DOCS['me1|2026-11-05'].items[0].name = '업무 오일 — 아주 긴 이름으로 줄을 꽉 채워서 칩이 글과 겹치는지 보는 업무'; mt = 11;
+    await W.dailyRenderTab(); await sleep(600);
+    var mc = D.querySelector('#daily-day-tbl .mail-chip');
+    var cs = mc && W.getComputedStyle(mc), mr = mc && mc.getBoundingClientRect();
+    chk(!!mc && cs.backgroundColor === 'rgb(231, 243, 255)' && mr.width >= 24 && mr.height >= 18, '메일 원문 = 색 칩 — ' + (cs && cs.backgroundColor) + ' ' + (mr && Math.round(mr.width) + 'x' + Math.round(mr.height)));
+    var td = mc && mc.closest('td'), nm = td && td.querySelector('b'), pk = td && td.querySelector('.wb-pick-btn');
+    var hit = function (x, y) { return !(x.right <= y.left + 0.5 || y.right <= x.left + 0.5 || x.bottom <= y.top + 0.5 || y.bottom <= x.top + 0.5); };
+    chk(!!pk && !hit(pk.getBoundingClientRect(), mr) && !hit(pk.getBoundingClientRect(), nm.getBoundingClientRect()) && !hit(mr, nm.getBoundingClientRect()), '카드 칩·메일 칩·업무명이 서로 안 겹친다');
+    chk(!!pk && Math.abs((pk.getBoundingClientRect().top + pk.getBoundingClientRect().height / 2) - (mr.top + mr.height / 2)) < 4 && pk.getBoundingClientRect().left >= mr.right, '두 칩은 같은 줄에 나란히');
     W._ft.reset('daily-month'); W._dailyView = 'day'; W._dailyMonthGridOpen = false;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   out.push(pass + '/' + (pass + fail));

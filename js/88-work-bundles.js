@@ -75,7 +75,12 @@
             '@media print{.wb-cell,.wb-ops-btn{display:none !important;}}' +
             // 안 든 줄의 '카드 ▾' 은 자리를 차지하지 않는다(안 보이는 단추가 📧 를 다음 줄로 밀었다) — 칸 오른쪽 위에 겹쳐 뜬다
             '.wb-cell.wb-empty{width:0;height:0;margin:0;position:relative;overflow:visible;}' +
-            '.wb-cell.wb-empty .wb-pick-btn{position:absolute;right:0;top:0;z-index:1;}';
+            '.wb-cell.wb-empty .wb-pick-btn{position:absolute;right:0;top:0;z-index:1;}' +
+            // [2026-12-04] 일일보고 표: 메일 칩·카드 칩은 업무명 아래 한 줄(.task-chips)에 제 자리를 갖는다 — 겨침 없음(간트는 줄 높이가 고정이라 위 방식 그대로)
+            '.task-chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px;min-height:20px;}' +
+            '.task-chips .mail-chip{margin:0;}' +
+            '.task-chips .wb-cell,.task-chips .wb-cell.wb-empty{float:none;width:auto;height:auto;margin:0;position:static;}' +
+            '.task-chips .wb-cell.wb-empty .wb-pick-btn{position:static;}';
         (document.head || document.documentElement).appendChild(st);
     })();
     // 🎯 [2026-12-02 사용자 요청 "이름부터 다시 — 중요 이슈·관리 업무를 카드로 만들어 팀장과 같이 지켜보고, 막히면 풀고, 결정 요청을 관리"]
@@ -389,7 +394,7 @@
     function mailBtn(mr) {
         if (!mr || typeof mr !== 'object') return '';
         _mrArr.push(mr);
-        return ' <span onclick="event.stopPropagation(); window._wbMailRaw(' + (_mrArr.length - 1) + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; font-size:11px;">📧</span>';
+        return ' <span onclick="event.stopPropagation(); window._wbMailRaw(' + (_mrArr.length - 1) + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>';
     }
     window._wbMailRaw = function (i) { var mr = _mrArr[i]; if (mr && window.showMailRawModal) window.showMailRawModal(mr); };
 
@@ -552,7 +557,7 @@
         // 📧 [2026-12-03 사용자 "원문 메일 보기 기능이 없네"] 업무 이름 뒤 작은 아이콘은 못 알아봤다 → 🔗·✕ 옆의 단추로. 원문이 없는 업무는 같은 폭의 빈자리.
         var mr = m.t.mailRaw && typeof m.t.mailRaw === 'object' ? m.t.mailRaw : null, mrNo = mr ? _mrArr.push(mr) - 1 : -1;
         var mail = '<button ' + (mr ? 'data-wb-mail onclick="event.stopPropagation(); window._wbMailRaw(' + mrNo + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '"' : 'disabled aria-hidden="true"') +
-            ' style="' + btnSt() + ' height:20px; padding:0 5px;' + (mr ? '' : ' visibility:hidden;') + '">📧</button>';
+            ' class="mail-chip"' + (mr ? '' : ' style="visibility:hidden;"') + '>📧</button>';
         return '<span style="flex:0 0 auto; display:inline-flex; gap:3px; align-items:center; white-space:nowrap;">' + chip + mail +
             (_who ? '' : '<button data-wb-act="link" onclick="event.stopPropagation(); window._wbLinkAt(' + i + ')" title="' + esc(T('이어진 업무 — 같은 메일·코드·JIRA', 'Linked tasks')) + '" style="' + btnSt() + ' height:20px; padding:0 5px;">🔗</button>' +
                          '<button data-wb-act="drop" onclick="event.stopPropagation(); window._wbExcludeAt(' + i + ')" title="' + esc(T('이 카드에서 빼기(다시 안 들어온다)', 'Remove from card')) + '" style="' + btnSt('danger') + ' height:20px; padding:0 5px;">✕</button>') +

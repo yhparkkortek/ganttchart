@@ -28,8 +28,11 @@ f.onload = async function () {
     var go = async function (b) { b.click(); await sleep(700); };
     var tx = function (e) { return e.textContent.replace(/\s+/g, ' ').trim(); };
     var ymd = W._dailyYmd;
-    // ── 하루 보기(기본)는 그대로 ──
-    W._dailyTabDate = '2026-11-26'; W.dailyRenderTab(); await sleep(600);
+    // ── [2026-12-04] 처음은 월 보기 + 단추는 "일일 보기" ──
+    chk(W._dailyView === 'month' && /일일 보기/.test(tx(view)), '처음엔 월 보기 · 단추 이름 "일일 보기" — ' + W._dailyView + ' / ' + tx(view));
+    // ── 일일 보기 ──
+    W._dailyTabDate = '2026-11-26'; await go(view);
+    chk(W._dailyView === 'day' && /월 보기/.test(tx(view)), '"일일 보기" 를 누르면 일일 보기 · 단추는 "월 보기" — ' + tx(view));
     chk(/이전날/.test(tx(prev)) && /다음날/.test(tx(next)), '하루 보기 라벨은 이전날·다음날 — ' + tx(prev) + ' / ' + tx(next));
     await go(prev); chk(W._dailyTabDate === '2026-11-25', '하루 보기: ◀ 는 하루 전 — ' + W._dailyTabDate);
     await go(next); await go(next); chk(W._dailyTabDate === '2026-11-27', '하루 보기: ▶ 는 하루 뒤 — ' + W._dailyTabDate);

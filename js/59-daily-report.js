@@ -1491,7 +1491,7 @@
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (c) { return c.name || ''; }, html: function (c, i, isChild) {
                     return (isChild ? window._fdup.childMark(c) : '') + '<b style="color:#2c5f8a;">' + esc(c.name) + '</b>' + window._fdup.cellHtml('daily-cand', c, isChild) +
                         (c.mailRaw
-                            ? ' <span onclick="event.stopPropagation(); window._dailyCandShowMailRawC(' + c._cid + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>'
+                            ? ' <span onclick="event.stopPropagation(); window._dailyCandShowMailRawC(' + c._cid + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>'
                             : (c.isMail ? ' <span title="' + esc(T('메일 분석에서 온 업무', 'From mail analysis')) + '">📧</span>' : '')) +
                         (c.late ? ' <span style="color:#b1432f; font-size:10.5px;">' + esc(T('지연', 'late')) + '</span>' : '');
                 } },
@@ -1635,7 +1635,7 @@
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (r) { return r.name; }, html: function (r) {
                     var it = r.it;
                     return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' +
-                        (it.mailRaw ? ' <span onclick="event.stopPropagation(); window._dailyShowMailRaw(' + r.i + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '') +
+                        (it.mailRaw ? ' <span onclick="event.stopPropagation(); window._dailyShowMailRaw(' + r.i + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>' : '') +
                         (it.manual && !ganttNames[it.name]
                             ? ' <span title="' + esc(T('직접 추가한 업무 이름이 오늘 간트 일정 어디에도 없습니다 — 오타이거나 다른 프로젝트일 수 있습니다.', 'This manually-typed name does not match any task on today\'s Gantt schedule.')) +
                               '" style="color:#a23b2e; font-size:10.5px;">⚠️ ' + esc(T('간트에 없음', 'Not on Gantt')) + '</span>' : '');
@@ -2327,7 +2327,7 @@
                 { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (r) { return r.name; }, html: function (r) {
                     return '<b style="color:#2c5f8a;">' + esc(r.name) + '</b>' +
                         (r.mailRaw ? ' <span onclick="event.stopPropagation(); window.dailyOpenViewMailRaw(' + (window._dailyViewMailRaw.push(r.mailRaw) - 1) + ')" title="' +
-                                     esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '');
+                                     esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>' : '');
                 } },
                 // 📖 쓰기 창과 같은 칸 — 메일 핵심내용 + 한 일·해야 할 일·막힌 일(이름표 붙은 줄, 읽기 전용 글) + 사진 카드
                 { id: 'text', label: T('내용', 'Content'), w: '46%', sort: function (r) { return r.core || r.note || r.next || r.issue; }, html: function (r) {
@@ -3016,9 +3016,9 @@
      .concat([{ ko: '첨부', en: 'Files', w: '58px' }]);
 
     window._dailyTabDate = null;
-    window._dailyView = 'day';       // 'day' | 'month'
+    window._dailyView = 'month';     // 'day' | 'month' — 처음엔 월 보기(2026-12-04 사용자 요청)
 
-    /** 하루 보기 ↔ 월 보기 */
+    /** 일일 보기 ↔ 월 보기 */
     window.dailyToggleView = function () {
         window._dailyView = (window._dailyView === 'day') ? 'month' : 'day';
         window.dailyRenderTab();
@@ -3130,7 +3130,7 @@
   '</div>' +
   '<div style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;">' +
     '<div style="font-size:12px; color:#555; margin-bottom:10px;">' + esc(T('받을 범위를 고르세요. 기준 날짜는 지금 보고 있는 날입니다(◀ ▶ 로 바꿉니다).', 'Pick the range. The base date is the day you are viewing (change it with ◀ ▶).')) + '</div>' +
-    opt('day', T('하루 — ', 'Day — ') + dayLabel(date), T('그 날 모든 사람의 보고 · 한 업무가 한 줄(이름·종류·구분·업무·프로젝트·세 칸·첨부·작성 시각)', 'Everyone\'s report for that day · one task per row')) +
+    opt('day', T('일일 — ', 'Day — ') + dayLabel(date), T('그 날 모든 사람의 보고 · 한 업무가 한 줄(이름·종류·구분·업무·프로젝트·세 칸·첨부·작성 시각)', 'Everyone\'s report for that day · one task per row')) +
     opt('month', T('한 달 — ', 'Month — ') + monthTxt, T('그 달 사람별 작성 현황(O 작성 · X 미작성 · 쉬는 날은 빈칸)', 'Who wrote each day of that month (O / X, off-days blank)')) +
     '<div style="display:flex; justify-content:flex-end; margin-top:6px;">' +
       '<button onclick="window._dailyExportRun()" style="height:31px; padding:0 16px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer;">📊 ' + esc(T('엑셀로 받기', 'Download Excel')) + '</button>' +
@@ -3492,23 +3492,31 @@
         var panel = document.getElementById('tab-daily');
         if (!panel || !panel.classList.contains('active')) return;
         if (!storageReady()) return;
-        if (window._dailyView === 'month') return;      // 월 보기는 O/X 라 1분마다 볼 값이 아니다
+        // [2026-12-04] 월 보기가 기본이 됐고 업무 표를 보여주므로 월 보기도 갱신한다(그 달 파일 목록 1콜은 같다)
+        var month = window._dailyView === 'month';
         var date = window._dailyTabDate || ymd();
+        var sigKey = month ? 'M:' + date.slice(0, 7) : date;
         _pollBusy = true;
         try {
             var items = await window.nasAppFile.list(window.DAILY_PATHS.month(date));
             var sig = (items || []).filter(function (it) {
                 var p = window.DAILY_PATHS.parse(it && it.name);
-                return p && p.ymd === date;
+                return p && (month || p.ymd === date);
             }).map(function (it) {
                 return it.name + ':' + (it.size || '') + ':' + (it.mtime || '');
             }).sort().join('|');
             // ⚠️ [2026-11-21] 날짜를 옮긴 뒤(◀▶·달력 클릭) 첫 바퀴는 다른 날 파일 목록이라 서명이 반드시 다르다 —
             //    그걸 "갱신" 으로 보고 통째로 다시 그리며 토스트를 띄웠다(사람이 바꾼 걸 남이 바꾼 것처럼). 기준만 다시 잡는다.
-            if (_pollSig === null || _pollSigDate !== date) { _pollSig = sig; _pollSigDate = date; return; }    // 첫 바퀴·날짜 바뀜은 기준만 잡는다
+            if (_pollSig === null || _pollSigDate !== sigKey) { _pollSig = sig; _pollSigDate = sigKey; return; }    // 첫 바퀴·날짜(달) 바뀜은 기준만 잡는다
             if (sig === _pollSig) return;
             _pollSig = sig;
+            // 다시 그려도 보던 자리(아래 업무 표·작성 현황 옆 스크롤)는 그대로
+            var tb = document.getElementById('daily-day-tbl'), gr = document.getElementById('daily-month-grid');
+            var top = tb ? tb.scrollTop : 0, left = gr ? gr.scrollLeft : 0;
             await window.dailyRenderTab();
+            tb = document.getElementById('daily-day-tbl'); gr = document.getElementById('daily-month-grid');
+            if (tb) tb.scrollTop = top;
+            if (gr) gr.scrollLeft = left;
             toast('🔄 ' + T('일일보고가 갱신되었습니다.', 'Daily report updated.'), 'info', 3500);
         } catch (e) {
             // 조용히 접는다 — 자동 갱신이 안 됐다고 화면을 어지럽히지 않는다(다음 바퀴에 또 본다).
@@ -4094,7 +4102,7 @@
         var vb = document.getElementById('daily-view-btn');
         if (vb) {
             vb.textContent = (window._dailyView === 'month')
-                ? '📅 ' + T('하루 보기', 'Day')
+                ? '📅 ' + T('일일 보기', 'Day')
                 : '🗓️ ' + T('월 보기', 'Month');
         }
         if (!storageReady()) {
@@ -4319,9 +4327,11 @@
                     if (r.kind === 'etc') return '<span style="color:#888;">' + esc(T('(기타)', '(other)')) + '</span>';
                     if (r.kind !== 'item') return r.kind === 'type' ? dash : '';
                     var it = r.it;
-                    return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' + (window.wbCellHtml ? window.wbCellHtml(r.project, it.name) : '') +
-                        (r.mailRaw ? ' <span onclick="event.stopPropagation(); window.dailyOpenDayMailRaw(' + (window._dailyDayMailRaw.push(r.mailRaw) - 1) + ')" title="' +
-                                      esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" style="cursor:pointer; text-decoration:underline dotted;">📧</span>' : '');
+                    // [2026-12-04 사용자 "카드 칩 버튼이랑 격치는 것"] 메일 칩과 카드 칩은 업무명 **아래 한 줄**에 나란히 — 글이나 서로를 덮지 않는다
+                    var chips = (r.mailRaw ? '<span onclick="event.stopPropagation(); window.dailyOpenDayMailRaw(' + (window._dailyDayMailRaw.push(r.mailRaw) - 1) + ')" title="' +
+                                      esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>' : '') +
+                        (window.wbCellHtml ? window.wbCellHtml(r.project, it.name) : '');
+                    return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' + (chips ? '<div class="task-chips">' + chips + '</div>' : '');
                 } },
                 { id: 'text', label: T('내용', 'Content'), w: '34%', sort: function (r) { return r.core || r.note || r.etcTxt || ''; }, html: function (r) {
                     if (r.kind === 'etc') return '<div style="white-space:pre-line; color:#333;">' + esc(r.etcTxt || '-') + '</div>';
