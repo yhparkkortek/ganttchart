@@ -131,7 +131,20 @@ function clickAt(W, el, fx, fy) {
     // 목록 코드 누르기도 같은 길
     D.querySelector('#bp-list [data-bp-code="555555"]').click(); await sleep(100);
     ok(I.state.jump && I.state.jump.code === '555555' && I.state.armed === '', '목록의 코드 = BOM 이동(찍기 준비 아님)');
-    // ── 누락·점검 ──
+    // ── 📍 BOM 표 행 누르기 → 도면의 그 핀으로(창이 열려 있을 때) · 📐 맞춤은 가로·세로 둘 다 ──
+    await sleep(1800);
+    if (I.state.jump) { D.querySelector('#bp-list [data-bp-code="555555"]').click(); await sleep(100); }   // 원래 자리로 돌려 두기
+    var stg = D.getElementById('bp-stage'), imgF = D.querySelector('#bp-canvas img.bp-img');
+    ok(I.state.fit && imgF.getBoundingClientRect().height <= stg.clientHeight && imgF.getBoundingClientRect().width <= stg.clientWidth, '맞춤 = 그림 전체가 창 안(가로·세로) (' + Math.round(imgF.getBoundingClientRect().width) + '×' + Math.round(imgF.getBoundingClientRect().height) + ' in ' + stg.clientWidth + '×' + stg.clientHeight + ')');
+    D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); await sleep(150);
+    I.state.locIdx = {};
+    var qaOpen0 = !!(D.getElementById('gantt-qa-modal') && W.getComputedStyle(D.getElementById('gantt-qa-modal')).display !== 'none');
+    D.querySelector('#bom-body input[data-bom-note="333333"]').closest('tr').cells[1].click(); await sleep(400);
+    var pinL = D.querySelector('#bp-canvas [data-bp-pin="1"]');
+    ok(I.state.hlCode === '333333' && pinL && pinL.classList.contains('hl'), 'BOM 표 행 누르기 → 그 코드 핀 강조');
+    var qaOpen1 = !!(D.getElementById('gantt-qa-modal') && W.getComputedStyle(D.getElementById('gantt-qa-modal')).display !== 'none');
+    ok(qaOpen1 === qaOpen0, '창이 열려 있는 동안 행 누르기는 AI 문답을 열지 않는다');
+    D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(150);
     var miss = D.querySelectorAll('#bp-list .st-miss');
     ok(miss.length === 2, '누락 2종(111111·555555) (' + miss.length + ')');
     D.querySelector('#bp-left [data-bp-act="check"]').click(); await sleep(100);

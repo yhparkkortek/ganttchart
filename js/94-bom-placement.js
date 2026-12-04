@@ -72,6 +72,9 @@
         cat: 'all',         // 자료 분류 필터 — all | photo | drawing | explode | model3d | etc (올릴 때 그 분류로 등록)
         armQty: 1,          // 이번에 찍을 핀 하나의 수량(한 자리에 2개 들어가는 부품 → ×2)
         zoom: 1,
+        fit: true,          // 📐 맞춤 — 가로·세로 둘 다 창 안에 들어오게(기본). 확대·축소를 누르면 그 배율로
+        fitZoom: 1,         // 맞춤일 때 실제로 계산된 배율(표시·확대 시작점)
+        locIdx: {},         // 코드 → 다음에 보여 줄 핀 번호(같은 코드를 또 누르면 다음 위치로)
         panel: '',          // '' | 'check' | 'auto'
         autoCands: null,
         jump: null,         // { code, top } — BOM 깜박임 이동 전 자리
@@ -448,6 +451,61 @@
         renderLeft();
         flashListItem(code);
     };
+    // 📍 [2026-12-04 사용자 요청 "도표 아이템 누르면 해당 위치로 이동해서 깜박여줘"] — 그 코드가 찍힌 자료·쪽으로 가서
+    //    핀이 보이게 스크롤하고 깜박인다. 같은 코드를 또 누르면 다음 위치(수량 여러 개·자료 여러 장). 3D 는 그 부품을 강조색으로.
+    var locatePin = function (code) {
+        if (!isOpen()) return false;
+        var d = data(), spots = [];
+        d.sheets.forEach(function (s) {
+            (s.marks || []).forEach(function (m, i) { if (m.code === code) spots.push({ s: s, mi: i, p: m.p || 1 }); });
+            if (Object.keys(s.parts || {}).some(function (k) { return s.parts[k].code === code; })) spots.push({ s: s, mi: -1 });
+        });
+        if (!spots.length) return false;
+        var n = (ST.locIdx[code] || 0) % spots.length;
+        ST.locIdx[code] = n + 1;
+        var sp = spots[n];
+        if (sp.s.id !== (activeSheet(d) || {}).id || ST.panel) {
+            d.active = sp.s.id;
+            if (ST.cat !== 'all' && (sp.s.cat || 'etc') !== ST.cat) ST.cat = 'all';
+            ST.panel = '';
+        }
+        if (sp.mi >= 0) ST.page[sp.s.id] = sp.p;
+        ST.hlCode = code;
+        renderRight();
+        if (sp.mi < 0) return true;   // 3D — js/95 가 hlCode 를 강조색으로 칠한다
+        var go = function (tries) {
+            var pin = document.querySelector('#bp-canvas [data-bp-pin="' + sp.mi + '"]'), st = document.getElementById('bp-stage');
+            var img = document.querySelector('#bp-canvas img.bp-img');
+            if (!pin || !st || !img || !img.naturalWidth) { if (tries < 30) setTimeout(function () { go(tries + 1); }, 150); return; }
+            var pr = pin.getBoundingClientRect(), sr = st.getBoundingClientRect();
+            st.scrollLeft += (pr.left + pr.width / 2) - (sr.left + sr.width / 2);
+            st.scrollTop += (pr.top + pr.height / 2) - (sr.top + sr.height / 2);
+            var lbl = pin.querySelector('.bp-pin-lbl');
+            if (lbl) flashEl(lbl);
+        };
+        setTimeout(function () { go(0); }, 30);
+        if (spots.length > 1) _toast(_t(code + ' 위치 ' + (n + 1) + '/' + spots.length + ' — 다시 누르면 다음 위치', code + ' spot ' + (n + 1) + '/' + spots.length), 'info', 1800);
+        return true;
+    };
+    // BOM 표(페이지)의 행을 누르면 — 부품배치 창이 열려 있을 때만. 2레벨 아래 행은 위쪽 1레벨 부품으로.
+    document.addEventListener('click', function (ev) {
+        if (!isOpen() || !ev.target.closest) return;
+        var tr = ev.target.closest('#bom-body tr');
+        if (!tr || ev.target.closest('input, textarea, select, button, a')) return;
+        var codeOf = function (r) { var i = r && r.querySelector('input[data-bom-note]'); return i ? i.getAttribute('data-bom-note') : ''; };
+        var set = {}; level1().forEach(function (it) { set[it.code] = 1; });
+        var r = tr, c = codeOf(r);
+        while (r && c && !set[c]) { r = r.previousElementSibling; c = codeOf(r); }
+        if (!c || !set[c]) return;
+        // 창이 열려 있는 동안 행 누르기 = 도면 위치(원래의 AI 문답 조회 칩은 창을 닫으면 그대로)
+        ev.stopPropagation(); ev.preventDefault();
+        if (!locatePin(c)) {
+            ST.hlCode = '';
+            _toast(_t(c + ' 은(는) 아직 도면에 표시되지 않았습니다 — 왼쪽 목록에서 누르고 도면을 찍으세요.', c + ' is not placed yet.'), 'info', 2500);
+        }
+        flashListItem(c);
+    }, true);
+
     // 🔦 [2026-12-04 사용자 요청 "6자리 누르면 모달의 품목에도 깜박임"] — 걸러져 안 보이면 '전체' 로 풀어서 보여 준다
     var flashListItem = function (code) {
         if (!isOpen()) return;
@@ -660,7 +718,7 @@
                 + (sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office'
                     ? '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>'
                       + '<button data-bp-act="zoom-" title="' + _esc(_t('축소', 'Zoom out')) + '" style="' + BTN() + '">－</button>'
-                      + '<span style="color:#555; min-width:38px; text-align:center;">' + Math.round(ST.zoom * 100) + '%</span>'
+                      + '<span id="bp-zoom-lbl" style="color:#555; min-width:38px; text-align:center;">' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 100) + '%</span>'
                       + '<button data-bp-act="zoom+" title="' + _esc(_t('확대', 'Zoom in')) + '" style="' + BTN() + '">＋</button>'
                       + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤', 'Fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
@@ -768,7 +826,7 @@
                 + '" stroke="#e03131" stroke-width="1.6" vector-effect="non-scaling-stroke"></line>';
         }).join('');
         var hh2 = '<div id="bp-stage" style="flex:1; min-height:0; overflow:auto; background:#f4f6f8; padding:10px;">'
-            + '<div id="bp-canvas" class="' + (ST.armed || ST.armPt ? 'armed' : '') + '" style="width:' + Math.round(ST.zoom * 100) + '%;">'
+            + '<div id="bp-canvas" class="' + (ST.armed || ST.armPt ? 'armed' : '') + '" style="width:' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 1000) / 10 + '%;">'
             + '<img class="bp-img" data-bp-img src="' + _esc(src) + '" draggable="false" ondragstart="return false;">'
             + (lines ? '<svg style="position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none;" viewBox="0 0 100 100" preserveAspectRatio="none">' + lines + '</svg>' : '');
         marks.forEach(function (o) {
@@ -800,12 +858,34 @@
         }
         var ns = document.getElementById('bp-stage');
         if (ns && keep) { ns.scrollLeft = keep[0]; ns.scrollTop = keep[1]; }
+        applyFit();
     };
+    // 📐 [2026-12-04 사용자 요청 "맞춤은 가로·세로 다 보고"] 그림 비율로 창 안에 통째로 들어가는 폭을 계산한다
+    //    (전엔 폭 100% 만이라 세로로 긴 도면·넓은 창에선 아래가 잘렸다). 그림이 아직 안 왔으면 오면 다시.
+    var applyFit = function () {
+        if (!ST.fit) return;
+        var st = document.getElementById('bp-stage'), img = document.querySelector('#bp-canvas img.bp-img'), cv = document.getElementById('bp-canvas');
+        if (!st || !img || !cv) return;
+        if (!img.naturalWidth) { img.addEventListener('load', function () { applyFit(); }, { once: true }); return; }
+        var w = st.clientWidth - 20, h = st.clientHeight - 20;
+        if (w < 20 || h < 20) return;
+        var fitW = Math.min(w, h * img.naturalWidth / img.naturalHeight);
+        ST.fitZoom = Math.max(0.05, fitW / w);
+        cv.style.width = (ST.fitZoom * 100) + '%';
+        var lb = document.getElementById('bp-zoom-lbl');
+        if (lb) lb.textContent = Math.round(ST.fitZoom * 100) + '%';
+    };
+    // 창 크기가 바뀌면(⛶ 전체 크기·창 끌기) 맞춤을 다시
+    if (window.ResizeObserver) {
+        var _fitRO = new ResizeObserver(function () { applyFit(); });
+        var _fitWatch = setInterval(function () { var b = document.getElementById('bp-right'); if (b) { _fitRO.observe(b); clearInterval(_fitWatch); } }, 1000);
+    }
     window.bomPlacementRender = function () { if (isOpen()) renderAll(); };
 
     // ── 동작 ─────────────────────────────────────────────────────────
     var arm = function (code) {
         if (ST.armed === code) { ST.armed = ''; renderAll(); return; }
+        ST.hlCode = '';
         var sh = activeSheet();
         if (!sh || !(sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'step')) {
             _toast(_t('먼저 사진·도면을 올리거나 고르세요(3D 는 화면 캡처를 Ctrl+V).', 'Upload or pick a drawing first.'), 'warning');
@@ -931,7 +1011,12 @@
         box.addEventListener('click', function (ev) {
             var t = ev.target, a;
             if ((a = t.closest('[data-bp-pinact]'))) { ev.stopPropagation(); pinAct(a.getAttribute('data-bp-pinact'), +a.getAttribute('data-mi')); return; }
-            if ((a = t.closest('[data-bp-code]'))) { ev.stopPropagation(); window.bomPlacementJump(a.getAttribute('data-bp-code')); return; }
+            if ((a = t.closest('[data-bp-code]'))) {
+                ev.stopPropagation();
+                var cc = a.getAttribute('data-bp-code');
+                if (a.closest('#bp-list') && !(ST.jump && ST.jump.code === cc)) locatePin(cc);   // 목록 코드 = BOM 행 + 도면 그 자리
+                window.bomPlacementJump(cc); return;
+            }
             if ((a = t.closest('[data-bp-skip]'))) {
                 ev.stopPropagation();
                 var d0 = dataW(), c0 = a.getAttribute('data-bp-skip');
@@ -1032,9 +1117,13 @@
             var n = _pages[fkey(sh.file)] || 1, p = pageOf(sh) + (a === 'pg+' ? 1 : -1);
             ST.page[sh.id] = Math.max(1, Math.min(n, p)); renderRight(); return;
         }
-        if (a === 'zoom+') { ST.zoom = Math.min(4, Math.round((ST.zoom * 1.25) * 100) / 100); renderRight(); return; }
-        if (a === 'zoom-') { ST.zoom = Math.max(0.25, Math.round((ST.zoom / 1.25) * 100) / 100); renderRight(); return; }
-        if (a === 'zoom0') { ST.zoom = 1; renderRight(); return; }
+        if (a === 'zoom+' || a === 'zoom-') {
+            var z0 = ST.fit ? ST.fitZoom : ST.zoom;
+            ST.fit = false;
+            ST.zoom = a === 'zoom+' ? Math.min(4, Math.round(z0 * 1.25 * 100) / 100) : Math.max(0.1, Math.round(z0 / 1.25 * 100) / 100);
+            renderRight(); return;
+        }
+        if (a === 'zoom0') { ST.fit = true; renderRight(); return; }
         if (a === 'open') {
             if (window._dsOpenNative) window._dsOpenNative(sh.file.folder, sh.file.name);
             else window.open(fileUrl(sh.file), '_blank');
@@ -1115,7 +1204,7 @@
     } catch (e) { /* 무시 */ }
 
     // 하네스용
-    window._bomPlacementInternals = { leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
+    window._bomPlacementInternals = { locatePin: function (c) { return locatePin(c); }, applyFit: function () { applyFit(); }, leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
         data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
         // js/95(3D) 가 쓰는 입구
         renderAll: function () { renderAll(); }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,

@@ -90,8 +90,8 @@
             ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : raw;
         var hl = new Uint32Array(buf, 0, 1)[0];
         var head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)).split(String.fromCharCode(0)).join(''));
-        if (head.v !== C.cacheVer) return null;
-        if (srcSize && head.srcSize && head.srcSize !== srcSize) return null;
+        if (head.v !== C.cacheVer) { _cacheWhy = _t('저장본 형식 버전이 다릅니다(' + head.v + ')', 'cache version differs'); return null; }
+        if (srcSize && head.srcSize && head.srcSize !== srcSize) { _cacheWhy = _t('원본 크기가 저장본과 다릅니다(' + srcSize + ' ≠ ' + head.srcSize + ')', 'source size differs'); return null; }
         var off = 4 + hl;
         var take = function (Ctor, n) { var a = new Ctor(buf, off, n); off += n * 4; return a; };
         var meshes = head.meshes.map(function (h) {
@@ -100,13 +100,15 @@
         });
         return { root: head.root, meshes: meshes, ms: head.ms, fromCache: true };
     };
+    var _cacheWhy = '';   // 저장본을 못 쓴 이유(백엔드 변환 뒤 실패를 사람에게 말하려고)
     var loadCache = async function (sh) {
-        if (!window.DecompressionStream) return null;
+        _cacheWhy = '';
+        if (!window.DecompressionStream) { _cacheWhy = _t('이 브라우저는 압축 풀기를 지원하지 않습니다', 'no DecompressionStream'); return null; }
         try {
             var r = await fetch(I().fileUrl(cacheFile(sh.file)));
-            if (!r.ok) return null;
+            if (!r.ok) { _cacheWhy = 'HTTP ' + r.status; return null; }
             return await decodeModel(await r.blob(), sh.file.size || 0);
-        } catch (e) { return null; }   // 저장본이 없거나 깨졌으면 원본에서 다시 읽는다
+        } catch (e) { _cacheWhy = (e && e.message) || String(e); return null; }   // 저장본이 없거나 깨졌으면 원본에서 다시 읽는다
     };
     var saveCache = async function (sh, model, srcSize) {
         if (!window.CompressionStream || !window._dgUploadBlob) return;
@@ -150,7 +152,8 @@
             }
         }
         var model = await loadCache(sh);
-        if (!model) throw new Error(_t('변환은 끝났는데 저장본을 읽지 못했습니다', 'Converted, but could not read the saved 3D'));
+        if (!model) throw new Error(_t('변환은 끝났는데 저장본을 읽지 못했습니다', 'Converted, but could not read the saved 3D') + (_cacheWhy ? ' — ' + _cacheWhy : '')
+            + _t('\n(Ctrl+F5 로 새로고침한 뒤 다시 열어 보세요 — 옛 화면 코드일 수 있습니다)', '\n(Reload with Ctrl+F5 and try again)'));
         return { model: model };
     };
     var backendInstall = async function (v) {
@@ -428,10 +431,10 @@
     // 색·이름표 다시 맞추기(지정·고른 코드가 바뀔 때)
     var refresh = function (sh, v) {
         if (!v.ready) return;
-        var parts = sh.parts || {}, armed = (I().state || {}).armed || '';
+        var parts = sh.parts || {}, armed = (I().state || {}).armed || '', hlc = (I().state || {}).hlCode || '';
         v.parts.forEach(function (p) {
             var a = parts[p.userData.key], mat = p.material;
-            var col = a ? (armed && a.code === armed ? C.armedColor : C.assignedColor) : null;
+            var col = a ? ((armed && a.code === armed) || (hlc && a.code === hlc) ? C.armedColor : C.assignedColor) : null;
             mat.color.copy(col != null ? new v.THREE.Color(col) : p.userData.base);
             mat.opacity = (!a && v.ghost) ? 0.18 : 1;
             mat.depthWrite = mat.opacity === 1;
