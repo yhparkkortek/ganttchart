@@ -951,6 +951,24 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
 #app-sidebar .sb-item.sb-dragging { opacity: 0.4; cursor: grabbing; }
 #app-sidebar.collapsed { width: var(--sb-w-collapsed); }
 #app-sidebar.collapsed .sb-label { opacity: 0; max-width: 0; }
+/* 📂 [2026-12-04] 사이드바 하위 메뉴(아코디언, js/93) — 열린 페이지 항목을 한 번 더 누르면 헤더 드롭다운 항목이 아래로.
+   ▾ 표시는 하위 메뉴가 있는 항목이 열려 있을 때만, 펼치면 뒤집힌다. 색은 메뉴 글자색(팔레트, js/21)을 따른다. */
+#app-sidebar .sb-item .sb-caret { margin-left: auto; margin-right: 12px; font-size: 14px; line-height: 1; opacity: 0; transition: transform 0.15s ease, opacity 0.15s ease; }
+#app-sidebar .sb-item.active.sb-has-sub .sb-caret { opacity: 0.7; }
+#app-sidebar .sb-item.sb-sub-open .sb-caret { transform: rotate(180deg); }
+#app-sidebar.collapsed .sb-caret { display: none; }
+#app-sidebar .sb-sub { padding: 2px 0 6px; }
+#app-sidebar.collapsed .sb-sub { display: none; }
+#app-sidebar .sb-sub-item {
+    /* 라벨 시작(테두리 3 + 여백 21 + 아이콘 18 + 간격 10 = 52px)에 맞춰 들인다 */
+    padding: 6px 10px 6px 49px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-size: 12.5px; font-weight: normal; color: #00636e; border-left: 3px solid transparent;
+    transition: background 0.15s ease;
+}
+#app-sidebar .sb-sub-item:hover { background: rgba(255,255,255,0.35); }
+#app-sidebar .sb-sub-item.active { font-weight: bold; background: rgba(255,255,255,0.45); border-left-color: #e67e22; }
+#app-sidebar .sb-sub-item .sb-sub-tag { margin-left: 6px; font-size: 10px; font-weight: normal; opacity: 0.7; }
+#app-sidebar .sb-sub-empty { padding: 6px 10px 6px 52px; font-size: 12px; opacity: 0.6; color: #00636e; }
 /* 🏷 [2026-11-30] 사이드바 맨 아래 버전 표시(js/23 APP_VERSION) — 메뉴와 같은 색을 흐리게, 접히면 짧은 글자만 */
 #app-sidebar .sb-ver {
     /* ⬅ [2026-11-30 사용자 요청] 왼쪽 맞춤 — 메뉴 아이콘 왼쪽 끝(테두리 3 + 여백 21 = 24px)에 맞춘다. 접히면 가운데. */

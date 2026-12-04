@@ -1,0 +1,238 @@
+// ══════════════════════════════════════════════════════
+// 📂 사이드바 하위 메뉴(아코디언) — 2026-12-04 사용자 요청
+//    "문서가 선택된 상태에서 문서를 한번 더 클릭하면 드롭다운 항목들이 하위 메뉴로 보이고
+//     한번 더 클릭하면 접히고 선택하고"
+//
+// ■ 동작
+//   · 그 페이지가 **이미 열려 있을 때** 사이드바 항목을 한 번 더 누르면 → 헤더 드롭다운과 같은 항목이
+//     그 아래로 펼쳐진다. 다시 누르면 접힌다. 하위 항목을 누르면 그 화면으로 바뀐다(드롭다운과 같은 함수).
+//   · 페이지가 열려 있지 않으면 예전처럼 그 페이지로 가기만 한다(이 파일은 끼어들지 않는다).
+//   · 사이드바가 접혀(아이콘만) 있으면 펼치지 않는다 — 누르면 예전 동작 그대로.
+//   · 다른 페이지로 가면 접는다.
+//
+// ■ 목록은 새로 만들지 않는다 — 각 헤더 드롭다운이 쓰는 원본·순서 키를 그대로 쓴다(`SB_SUBMENUS`, 데이터).
+//   순서는 js/19b `_ddReorder.order(<드롭다운의 저장 키>)` — 드롭다운에서 끌어 바꾼 순서가 그대로 따라온다.
+//   숨긴 서식(문서 `hidden`)은 `_docVisibleForms()` 가 이미 거른다.
+//
+// ■ 드롭다운 ↔ 하위 메뉴 동기화 — 화면을 바꾸는 함수(_docPick·_switchElecView·_switchAlarmView·switchTab)를
+//   감싸서, 어느 쪽에서 고르든 하위 메뉴 강조를 다시 칠한다(드롭다운은 열 때마다 지금 값으로 그리므로 원래 맞다).
+//
+// ■ 사이드바 끌어서 순서 바꾸기(js/23 · js/19b)와 부딪치지 않게
+//   · 하위 메뉴는 `.sb-item` 이 아니라 **형제 div**(`#sb-sub`)이고 `data-tab` 이 없다 — 저장되는 순서에 안 섞인다.
+//   · 끌기가 시작되면 접는다(끌린 항목만 옮겨지고 하위 메뉴가 엉뚱한 자리에 남지 않게).
+//   · 가로채기는 #sb-nav 의 capture 단계 click 한 곳 — 항목 HTML(onclick)은 손대지 않는다.
+//
+// 끄기: localStorage.gantt_sb_submenu_off = '1'
+(function () {
+    'use strict';
+    try { if (localStorage.getItem('gantt_sb_submenu_off') === '1') return; } catch (e) { /* 무시 */ }
+
+    var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var tag = function (s) { return '<span class="sb-sub-tag">' + esc(s) + '</span>'; };
+    var order = function (key, items, idOf) { return window._ddReorder ? window._ddReorder.order(key, items, idOf) : items; };
+
+    /**
+     * 사이드바 항목(data-tab) → 하위 메뉴 정의. 새 페이지 드롭다운이 생기면 여기 한 줄.
+     *   items()  : [{ id, labelHtml }] — 헤더 드롭다운과 같은 원본·같은 순서
+     *   current(): 지금 보고 있는 항목 id
+     *   pick(id) : 그 화면으로 바꾸기 — 드롭다운이 부르는 함수 그대로
+     */
+    var SB_SUBMENUS = {
+        document: {
+            items: function () {
+                var forms = window._docVisibleForms ? window._docVisibleForms() : [];
+                return order('gantt_docform_order_v1', forms, function (f) { return f.id; }).map(function (f) {
+                    return { id: f.id, labelHtml: (f.icon || '📄') + ' ' + esc(f.label) + (f.builder ? tag('PPT') : '') };   // 드롭다운과 같은 꼬리표
+                });
+            },
+            current: function () { return (window._docState || {}).formId; },
+            pick: function (id) { if (window._docPick) window._docPick(id); }
+        },
+        elecparts: {
+            items: function () {
+                var opts = window._getElecDropdownOptions ? window._getElecDropdownOptions() : [];
+                return order('gantt_elecview_order_v1', opts, function (o) { return o.key; }).map(function (o) {
+                    return { id: o.key, labelHtml: (o.icon || '') + ' ' + esc(o.label) + (o.generic ? tag(_t('기본항목', 'basic')) : '') };
+                });
+            },
+            current: function () { return window._elecView; },
+            pick: function (id) { if (window._switchElecView) window._switchElecView(id); }
+        },
+        alarm: {
+            items: function () {
+                var meta = window.ALARM_VIEW_META || {};
+                var opts = Object.keys(meta).map(function (k) { return Object.assign({ key: k }, meta[k]); });
+                return order('gantt_alarmview_order_v1', opts, function (o) { return o.key; }).map(function (o) {
+                    return { id: o.key, labelHtml: window._alarmViewLabelHtml ? window._alarmViewLabelHtml(o) : esc(o.key) };
+                });
+            },
+            current: function () { return window._alarmView; },
+            pick: function (id) { if (window._switchAlarmView) window._switchAlarmView(id); }
+        },
+        // 보고/리뷰 — 사이드바 항목은 data-tab="weekly" 하나(js/78 이 리뷰 항목을 숨긴다)
+        weekly: {
+            items: function () {
+                return order('gantt_rptview_order_v1', ['weekly', 'psummary'], function (k) { return k; }).map(function (k) {
+                    return { id: k, labelHtml: window._pageTitleHtml ? window._pageTitleHtml(k) : k };
+                });
+            },
+            current: function () {
+                var ps = document.getElementById('tab-psummary');
+                return ps && ps.classList.contains('active') ? 'psummary' : 'weekly';
+            },
+            pick: function (id) { if (window.switchTab) window.switchTab(id); }
+        }
+    };
+    window.SB_SUBMENUS = SB_SUBMENUS;
+
+    var _openTab = null;   // 지금 펼쳐 둔 사이드바 항목(data-tab) — 한 번에 하나
+
+    function nav() { return document.getElementById('sb-nav'); }
+    function itemOf(tab) { return document.querySelector('#sb-nav .sb-item[data-tab="' + tab + '"]'); }
+    function collapsed() { var sb = document.getElementById('app-sidebar'); return !!(sb && sb.classList.contains('collapsed')); }
+
+    /** 하위 메뉴가 있는 항목에 ▾ 표시를 단다(열린 페이지에서만 CSS 가 보인다). 라벨 글자는 js/23 이 바꾸므로 따로 둔 span. */
+    function ensureCarets() {
+        Object.keys(SB_SUBMENUS).forEach(function (tab) {
+            var it = itemOf(tab);
+            if (!it) return;
+            it.classList.add('sb-has-sub');
+            if (!it.querySelector('.sb-caret')) {
+                var c = document.createElement('span');
+                c.className = 'sb-caret';
+                c.innerHTML = '<i class="ti ti-chevron-down"></i>';
+                it.appendChild(c);
+            }
+            it.classList.toggle('sb-sub-open', _openTab === tab);
+            var c2 = it.querySelector('.sb-caret');
+            if (c2) c2.title = _openTab === tab ? _t('하위 메뉴 접기', 'Collapse') : _t('한 번 더 누르면 하위 메뉴', 'Click again for sub-menu');
+        });
+    }
+
+    function close() {
+        _openTab = null;
+        var box = document.getElementById('sb-sub');
+        if (box) box.remove();
+        ensureCarets();
+    }
+
+    /** 펼친 하위 메뉴를 다시 그린다(목록·강조). 열려 있지 않으면 표시만 맞춘다. */
+    function render() {
+        ensureCarets();
+        if (!_openTab) return;
+        var def = SB_SUBMENUS[_openTab], it = itemOf(_openTab);
+        if (!def || !it || !it.classList.contains('active')) { close(); return; }
+        var items = [];
+        try { items = def.items() || []; } catch (e) { items = []; }
+        var cur = null;
+        try { cur = def.current(); } catch (e) { /* 무시 */ }
+        var box = document.getElementById('sb-sub');
+        if (!box) { box = document.createElement('div'); box.id = 'sb-sub'; box.className = 'sb-sub'; }
+        if (box.previousElementSibling !== it) it.parentNode.insertBefore(box, it.nextSibling);
+        box.setAttribute('data-sub-of', _openTab);
+        box.innerHTML = items.length ? items.map(function (o) {
+            var on = o.id === cur;
+            return '<div class="sb-sub-item' + (on ? ' active' : '') + '" data-sub-id="' + esc(o.id) + '" title="' + esc(String(o.labelHtml).replace(/<[^>]*>/g, '').trim()) + '">'
+                 + '<span class="sb-sub-label">' + o.labelHtml + '</span></div>';
+        }).join('') : '<div class="sb-sub-empty">' + esc(_t('항목 없음', 'No items')) + '</div>';
+    }
+
+    function toggle(tab) {
+        if (_openTab === tab) { close(); return; }
+        _openTab = tab;
+        render();
+        var box = document.getElementById('sb-sub');
+        if (box && box.scrollIntoView) { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 무시 */ } }
+    }
+    window._sbSubToggle = toggle;
+    window._sbSubRefresh = render;
+    window._sbSubOpenTab = function () { return _openTab; };
+
+    // ── 클릭 가로채기: #sb-nav capture 단계 ──────────────────────────
+    function bindNav() {
+        var n = nav();
+        if (!n || n._sbSubBound) return;
+        n._sbSubBound = true;
+        n.addEventListener('click', function (e) {
+            // ① 하위 항목
+            var sub = e.target.closest && e.target.closest('.sb-sub-item');
+            if (sub) {
+                e.stopPropagation();
+                var def = SB_SUBMENUS[_openTab];
+                if (def) { try { def.pick(sub.getAttribute('data-sub-id')); } catch (err) { console.warn('[sb-sub] pick', err); } }
+                render();
+                return;
+            }
+            // ② 이미 열린 페이지의 항목을 한 번 더 → 펼치기/접기 (사이드바 접힘이면 예전대로)
+            var it = e.target.closest && e.target.closest('.sb-item[data-tab]');
+            if (!it || collapsed()) return;
+            var tab = it.getAttribute('data-tab');
+            if (!SB_SUBMENUS[tab] || !it.classList.contains('active')) return;
+            e.stopPropagation();   // 항목의 onclick(switchTab — 같은 페이지 다시 그리기)은 부르지 않는다
+            toggle(tab);
+        }, true);
+        // 끌기 시작하면 접는다 — 끌린 항목만 옮겨지고 하위 메뉴가 엉뚱한 자리에 남지 않게
+        n.addEventListener('dragstart', function () { if (_openTab) close(); }, true);
+    }
+
+    // ── 동기화: 화면을 바꾸는 함수들을 감싼다 ─────────────────────────
+    function wrap(name) {
+        var orig = window[name];
+        if (typeof orig !== 'function' || orig._sbSubWrapped) return;
+        var w = function () {
+            var r = orig.apply(this, arguments);
+            try { render(); } catch (e) { /* 강조만 — 화면 전환을 막지 않는다 */ }
+            return r;
+        };
+        w._sbSubWrapped = true;
+        window[name] = w;
+    }
+    function wrapSwitchTab() {
+        var orig = window.switchTab;
+        if (typeof orig !== 'function' || orig._sbSubWrapped) return;
+        var w = function (tabName) {
+            var r = orig.apply(this, arguments);
+            try {
+                // 다른 페이지로 가면 접는다(보고/리뷰는 weekly·psummary 두 패널이 한 항목)
+                if (_openTab) {
+                    var it = itemOf(_openTab);
+                    if (!it || !it.classList.contains('active')) close(); else render();
+                } else ensureCarets();
+            } catch (e) { /* 무시 */ }
+            return r;
+        };
+        w._sbSubWrapped = true;
+        window.switchTab = w;
+    }
+    // 사이드바 접기 — 접히면 하위 메뉴도 접는다
+    function wrapToggleSidebar() {
+        var orig = window.toggleSidebar;
+        if (typeof orig !== 'function' || orig._sbSubWrapped) return;
+        var w = function () { var r = orig.apply(this, arguments); try { if (collapsed()) close(); } catch (e) { /* 무시 */ } return r; };
+        w._sbSubWrapped = true;
+        window.toggleSidebar = w;
+    }
+    // 언어 전환 — 라벨이 바뀌므로 다시 그린다(js/23 _applyPageTitles 가 사이드바 라벨을 다시 쓴다)
+    function wrapTitles() {
+        var orig = window._applyPageTitles;
+        if (typeof orig !== 'function' || orig._sbSubWrapped) return;
+        var w = function () { var r = orig.apply(this, arguments); try { render(); } catch (e) { /* 무시 */ } return r; };
+        w._sbSubWrapped = true;
+        window._applyPageTitles = w;
+    }
+
+    function init() {
+        bindNav();
+        wrap('_docPick');
+        wrap('_switchElecView');
+        wrap('_switchAlarmView');
+        wrapSwitchTab();
+        wrapToggleSidebar();
+        wrapTitles();
+        ensureCarets();
+    }
+    init();
+    // js/23 의 마지막 탭 복원이 DOMContentLoaded 에 switchTab 을 한 번 더 부른다 — 그 뒤에도 표시가 맞게
+    window.addEventListener('DOMContentLoaded', function () { try { init(); render(); } catch (e) { /* 무시 */ } });
+})();

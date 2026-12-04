@@ -288,6 +288,7 @@ window._cpApplyLive = function(hex, skipSave) {
         + '#app-sidebar .sb-item.active { background: ' + genNav.active + ' !important; }\n'
         + '#app-sidebar .sb-toggle-btn { color: ' + genNav.text + ' !important; }\n'
         + '#app-sidebar .sb-ver { color: ' + genNav.text + ' !important; }\n'
+        + '#app-sidebar .sb-sub-item, #app-sidebar .sb-sub-empty { color: ' + genNav.text + ' !important; }\n'   // 📂 사이드바 하위 메뉴(js/93)
         + '#app-sidebar .sb-toggle-btn:hover { background: ' + genNav.hover + ' !important; }\n'
         + '.topbar-btn { color: ' + genNav.text + ' !important; }\n'
         + '.topbar-btn:hover { background: ' + genNav.hover + ' !important; }\n'
