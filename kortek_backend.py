@@ -5465,6 +5465,16 @@ def _approval_fill_xlsx(tpl_path, out_path, r, ctx):
         if ctx.get(_key):
             ws[_addr] = ctx[_key]
             ws[_addr].alignment = _Align(horizontal='center', vertical='center', wrap_text=True)
+    # 📜 [2026-12-04] 표지는 한 쪽에 맞춘다 — 양식 행 높이 합(745pt)이 A4 인쇄 높이(734pt)보다 11pt 커서
+    #    배율 101% 로는 빈 마지막 행이 2쪽으로 밀려 꼬리말만 있는 빈 쪽이 생겼고, 개정이력이 3쪽이 됐다.
+    if ws.sheet_properties.pageSetUpPr is None:
+        from openpyxl.worksheet.properties import PageSetupProperties
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties()
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 1
+    if ctx.get('rev_rows'):
+        _approval_add_rev_sheet(wb, ctx['rev_rows'])
     wb.save(out_path)
 
 
@@ -5614,7 +5624,255 @@ def _approval_fill_docx(tpl_path, out_path, r, ctx):
                 _sz = _et.SubElement(_rPr, _tag)
             _sz.set(_qn('w:val'), '2')
 
+    if ctx.get('rev_rows'):
+        _approval_add_rev_docx(doc, ctx['rev_rows'])
     doc.save(out_path)
+
+
+# ── 📜 승인원 표지 2쪽 — 개정이력(Revision History) ─────────────────────
+#    [2026-12-04 신규, 팀원 요청 "승인원 표지 만들면 2페이지에 Revision History도 나오게"]
+#    협력사가 채워 보내는 실제 승인원 엑셀은 2번째 시트가 `개정이력`이다(실측: 원자재승인원 폴더
+#    여러 파일 — 열 Revision · Step · Date · In Charge · Revision History · Approval, 20줄).
+#    같은 열로 2쪽을 붙인다. 줄은 ① 그 자재의 이전 승인원(ZDMSR004 로 받아 둔 로컬 사본)의
+#    `개정이력` 시트에서 **그대로** 옮기고 ② 이번 Rev 줄을 더한다. 이력 문구는 사람만 아는 내용이라
+#    지어내지 않는다 — 이전 파일이 없으면 이번 줄만(Rev 00 이면 'First Release').
+#    템플릿 바이너리는 안 바꾸고 만들 때 코드로 붙인다(양식 파일은 협력사 공용이라 손대지 않는다).
+_APPROVAL_REV_POLICY = {
+    'cols': ['Revision', 'Step', 'Date', 'In Charge', 'Revision History', 'Approval'],
+    'colWidths': [11, 10, 13, 13, 44, 13],        # 엑셀 열 너비(B~G)
+    'docxWidthsCm': [2.0, 1.8, 2.6, 2.6, 6.6, 2.4],
+    'minRows': 20,                                 # 실측 양식이 20줄 — 빈 줄도 칸은 그린다
+    'sheetNames': ['개정이력', 'Revision History', 'Revision'],
+    'firstRelease': 'First Release',
+    'maxFiles': 12,                                # 한 자재에서 열어볼 이전 파일 상한
+}
+
+
+def _approval_rev_num(v):
+    """'02'·2·'Rev02'·'2.0' → 2, 못 읽으면 None."""
+    import re
+    m = re.search(r'\d+', str(v if v is not None else ''))
+    return int(m.group(0)) if m else None
+
+
+def _approval_rev_cell_text(v):
+    from datetime import datetime as _dt, date as _d
+    if v is None:
+        return ''
+    if isinstance(v, (_dt, _d)):
+        return v.strftime('%Y.%m.%d')
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()
+
+
+def _approval_rev_rows_from_wb(wb):
+    """워크북에서 개정이력 표를 찾아 [{Revision,…}] 로 읽는다. 머리글 이름으로 열을 정한다(좌표 안 박음)."""
+    import re
+    P = _APPROVAL_REV_POLICY
+    sheets = [ws for ws in wb.worksheets if ws.title.strip() in P['sheetNames']] or list(wb.worksheets)
+    for ws in sheets:
+        head_row, colmap = None, {}
+        for row in ws.iter_rows(min_row=1, max_row=min(ws.max_row, 60)):
+            labels = {}
+            for c in row:
+                if isinstance(c.value, str):
+                    labels[re.sub(r'\s+', ' ', c.value).strip().lower()] = c.column
+            if 'revision history' in labels and 'revision' in labels:
+                head_row = row[0].row
+                for name in P['cols']:
+                    if name.lower() in labels:
+                        colmap[name] = labels[name.lower()]
+                break
+        if not head_row:
+            continue
+        out, blank_run = [], 0
+        for r in range(head_row + 1, min(ws.max_row, head_row + 200) + 1):
+            rec = {name: _approval_rev_cell_text(ws.cell(r, col).value) for name, col in colmap.items()}
+            if not any(rec.values()):
+                blank_run += 1
+                if blank_run >= 3:
+                    break
+                continue
+            blank_run = 0
+            out.append(rec)
+        return out
+    return []
+
+
+def _approval_prior_rev_rows(code):
+    """이 자재의 이전 승인원(로컬 사본)에서 개정이력을 읽는다 → (rows, 출처 파일 이름).
+    폴더 `<코드>_<문서번호>` 중 문서번호가 큰(최근) 것부터, 표를 처음 찾은 파일을 쓴다."""
+    import zipfile, io
+    import openpyxl
+    P = _APPROVAL_REV_POLICY
+    root = sap_folder_path('docs_P01', create=False)
+    if not root or not os.path.isdir(root):
+        return [], ''
+    cands = []
+    try:
+        for name in os.listdir(root):
+            full = os.path.join(root, name)
+            if name.startswith(f'{code}_') and os.path.isdir(full):
+                for fn in os.listdir(full):
+                    cands.append((name, os.path.join(full, fn)))
+            elif name.startswith(f'{code}') and os.path.isfile(full):
+                cands.append(('', full))
+    except Exception:
+        return [], ''
+    cands.sort(key=lambda t: (t[0], os.path.getmtime(t[1]) if os.path.exists(t[1]) else 0), reverse=True)
+    tried = 0
+    for _folder, path in cands:
+        low = path.lower()
+        books = []
+        try:
+            if low.endswith(('.xlsx', '.xlsm')):
+                books.append((os.path.basename(path), open(path, 'rb').read()))
+            elif low.endswith('.zip'):
+                with zipfile.ZipFile(path) as z:
+                    for m in z.namelist():
+                        if m.lower().endswith(('.xlsx', '.xlsm')):
+                            books.append((os.path.basename(path), z.read(m)))
+            else:
+                continue
+        except Exception:
+            continue
+        for label, data in books:
+            tried += 1
+            if tried > P['maxFiles']:
+                return [], ''
+            try:
+                wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True, read_only=False)
+                rows = _approval_rev_rows_from_wb(wb)
+            except Exception:
+                rows = []
+            if rows:
+                return rows, label
+    return [], ''
+
+
+def _approval_build_rev_rows(code, rev, writer, remark, is_pre):
+    """2쪽에 그릴 줄 목록과 설명 한 줄을 만든다."""
+    P = _APPROVAL_REV_POLICY
+    cur = _approval_rev_num(rev)
+    try:
+        prior, src = _approval_prior_rev_rows(code)
+    except Exception:
+        prior, src = [], ''
+    # 이번 Rev 와 같거나 뒤의 줄은 빼고(이번 줄로 다시 쓴다), 번호를 못 읽는 줄은 그대로 둔다
+    kept = [p for p in prior if cur is None or _approval_rev_num(p.get('Revision')) is None
+            or _approval_rev_num(p.get('Revision')) < cur]
+    hist = (remark or '').strip()   # 사람이 Remark 칸에 적은 그대로(가승인원 표시를 붙이기 전)
+    if hist == '.':
+        hist = ''
+    if not hist and (cur == 0) and not kept:
+        hist = P['firstRelease']
+    today = datetime.now(KST).strftime('%Y.%m.%d')
+    kept.append({'Revision': str(cur) if cur is not None else str(rev), 'Step': _APPROVAL_PRE_REMARK if is_pre else '',
+                 'Date': today, 'In Charge': writer or '', 'Revision History': hist, 'Approval': ''})
+    if src:
+        note = f'{code}: 이전 승인원({src})의 개정이력 {len(kept) - 1}줄 + 이번 Rev{rev}'
+    else:
+        note = f'{code}: 이전 승인원 개정이력 없음 — 이번 Rev{rev} 한 줄' + ('' if hist else ' (내용 칸은 비움)')
+    return kept, note
+
+
+def _approval_add_rev_sheet(wb, rows):
+    """엑셀: 표지 뒤에 `개정이력` 시트를 붙인다(A4 세로·한 쪽 맞춤, 표지와 같은 Arial)."""
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    P = _APPROVAL_REV_POLICY
+    ws = wb.create_sheet('개정이력')
+    thin = Side(style='thin', color='000000')
+    box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    ws.column_dimensions['A'].width = 3
+    for i, w in enumerate(P['colWidths']):
+        ws.column_dimensions[get_column_letter(2 + i)].width = w
+    last_col = get_column_letter(1 + len(P['cols']))
+    ws.merge_cells(f'B2:{last_col}2')
+    ws['B2'] = 'Revision History'
+    ws['B2'].font = Font(name='Arial', size=22, bold=True)
+    ws['B2'].alignment = Alignment(horizontal='center', vertical='center')
+    ws.row_dimensions[2].height = 40
+    head = 4
+    for i, name in enumerate(P['cols']):
+        c = ws.cell(head, 2 + i, name)
+        c.font = Font(name='Arial', size=11, bold=True)
+        c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        c.fill = PatternFill('solid', fgColor='D9D9D9')
+        c.border = box
+    ws.row_dimensions[head].height = 30
+    n = max(P['minRows'], len(rows))
+    for k in range(n):
+        r = head + 1 + k
+        rec = rows[k] if k < len(rows) else {}
+        for i, name in enumerate(P['cols']):
+            c = ws.cell(r, 2 + i, rec.get(name, '') or None)
+            c.font = Font(name='Arial', size=10)
+            c.alignment = Alignment(horizontal='left' if name == 'Revision History' else 'center',
+                                    vertical='center', wrap_text=True)
+            c.border = box
+        ws.row_dimensions[r].height = 30
+    ws.print_area = f'A1:{last_col}{head + n + 1}'
+    ws.page_setup.paperSize = 9
+    ws.page_setup.orientation = 'portrait'
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 1
+    ws.print_options.horizontalCentered = True
+
+
+def _approval_add_rev_docx(doc, rows):
+    """워드: 다음 쪽에 제목 + 개정이력 표를 붙인다(쪽 나눔은 제목 문단의 page_break_before —
+    빈 문단을 하나 더 넣으면 표지가 2쪽으로 밀릴 수 있다)."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Cm, Pt
+    P = _APPROVAL_REV_POLICY
+    title = doc.add_paragraph()
+    title.paragraph_format.page_break_before = True
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    run = title.add_run('Revision History')
+    run.bold = True
+    run.font.size = Pt(20)
+    run.font.name = 'Arial'
+    n = max(P['minRows'], len(rows))
+    tbl = doc.add_table(rows=1 + n, cols=len(P['cols']))
+    tblPr = tbl._tbl.tblPr
+    borders = OxmlElement('w:tblBorders')
+    for edge in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+        e = OxmlElement(f'w:{edge}')
+        e.set(qn('w:val'), 'single'); e.set(qn('w:sz'), '4'); e.set(qn('w:color'), '000000')
+        borders.append(e)
+    tblPr.append(borders)
+
+    def _put(cell, text, bold=False, center=True, shade=None):
+        cell.text = ''
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if center else WD_ALIGN_PARAGRAPH.LEFT
+        r = p.add_run(text or '')
+        r.bold = bold
+        r.font.size = Pt(9)
+        r.font.name = 'Arial'
+        cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+        if shade:
+            tcPr = cell._tc.get_or_add_tcPr()
+            shd = OxmlElement('w:shd')
+            shd.set(qn('w:val'), 'clear'); shd.set(qn('w:color'), 'auto'); shd.set(qn('w:fill'), shade)
+            tcPr.append(shd)
+
+    for i, name in enumerate(P['cols']):
+        _put(tbl.cell(0, i), name, bold=True, shade='D9D9D9')
+    for k in range(n):
+        rec = rows[k] if k < len(rows) else {}
+        for i, name in enumerate(P['cols']):
+            _put(tbl.cell(1 + k, i), rec.get(name, ''), center=(name != 'Revision History'))
+    for k, row in enumerate(tbl.rows):
+        row.height = Cm(1.0 if k else 0.9)
+        for i, w in enumerate(P['docxWidthsCm']):
+            row.cells[i].width = Cm(w)
 
 
 @app.route('/sap-vendor-lookup', methods=['GET'])
@@ -5993,6 +6251,7 @@ def sap_approval_generate():
         return jsonify({'ok': False, 'error': f'저장 폴더({_APPROVAL_OUT_DIR})를 만들지 못했습니다: {e}'}), 500
 
     made, failed = [], []
+    rev_notes = []  # 📜 2쪽 개정이력 — 어디서 가져왔는지 품목마다 한 줄
     last_good_vendor_info = {}  # ZMM006에 없는 자재는 같은 배치 이전 성공 결과를 carry-forward
     for r in ok_results:
         # 품목별 협력사 정보 조회 (ZMM006→LIFNR→ZMM005) — 품목마다 다른 업체일 수 있으므로 각각 조회
@@ -6020,6 +6279,7 @@ def sap_approval_generate():
         rev = ((pm.get('rev') or '').strip()) or shared_rev
         rev = rev or '00'
         remark = ((pm.get('remark') or '').strip()) or shared_remark
+        raw_remark = remark  # 2쪽 개정이력의 내용 칸 — 가승인원 표시·'.' 를 붙이기 전 사람이 적은 그대로
         # 품목별 출력형식·가승인원 여부
         r_fmt = (pm.get('format') or '').strip().lower() or shared_fmt
         if r_fmt not in ('xlsx', 'docx', 'both'):
@@ -6048,6 +6308,11 @@ def sap_approval_generate():
             'vendor_tel':     vendor_info.get('tel', ''),
             'vendor_rep':     vendor_info.get('representative', ''),
         }
+        try:
+            r_ctx['rev_rows'], _rev_note = _approval_build_rev_rows(r['code'], rev, writer, raw_remark, r_is_pre)
+            rev_notes.append(_rev_note)
+        except Exception as e:
+            rev_notes.append(f"{r['code']}: 개정이력 쪽을 만들지 못했습니다 — {e}")
         base = f"{prefix}_{r['code']}_Rev{rev}"
         need_xlsx = r_fmt in ('xlsx', 'both')
         need_docx = r_fmt in ('docx', 'both')
@@ -6073,9 +6338,12 @@ def sap_approval_generate():
         pass
 
     msg = f'승인원 표지 {len(made)}건이 생성되었습니다.'
+    if rev_notes:
+        msg += '\n\n📜 2쪽 개정이력:\n' + '\n'.join('- ' + n for n in rev_notes[:10])
     if failed:
         msg += f'\n\n실패 {len(failed)}건:\n' + '\n'.join(failed[:5])
-    return jsonify({'ok': True, 'made': made, 'failed': failed, 'folder': _APPROVAL_OUT_DIR, 'message': msg})
+    return jsonify({'ok': True, 'made': made, 'failed': failed, 'folder': _APPROVAL_OUT_DIR, 'message': msg,
+                    'revNotes': rev_notes})
 
 
 # 🛒 [2026-09-15 신규] "구매오더 요청" — AI 문답에 전자세금계산서/견적서 PDF를 첨부하면 항목을

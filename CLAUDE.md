@@ -804,6 +804,7 @@ Telegram 알람 + 주간 업무 보고 + 캘린더 뷰를 하나의 페이지에
 
 ## 작업 팁
 
+- **(2026-12-04) `python -I -X utf8 tests/test_approval_rev_history.py [자재코드]`** 20/20 — 승인원 표지 2쪽 개정이력(`_approval_build_rev_rows`, 이전 줄은 로컬 `원자재승인원/<코드>_*` 의 `개정이력` 시트에서 그대로, 문구는 지어내지 않음). 진짜 `/sap-approval-generate` 라우트, 가짜는 SAP 브릿지·startfile·출력 폴더, Word·Excel 로 실제 쪽 수(2쪽)까지 센다. 돌연변이(2쪽 붙이기 끊기) → 13건 실패
 - **(2026-11-25) `tests/document-page.browser.js` 118/118** — 원래 4건 실패(89/93)는 하네스가 앱 변경을 못 따라간 것이었다: ① DR/DVR PPT 는 11-19 부터 백엔드 `/doc/stage-dr-pptx`(원본 양식)가 먼저라 `PptxGenJS.writeFile` 덫에 안 닿았다 — 이제 백엔드를 **가짜로** 막고 원본 양식·404 폴백 두 길을 다 본다(옛 하네스는 진짜 백엔드를 불러 브라우저가 .pptx 를 진짜로 내려받았다) ② 11-17 부터 제품구분자는 **모델 카드가 쓰는 것만** 남아(`_mcPruneOrphanUnits`) 카드 없는 `mcUnits` 는 그릴 때 사라진다 — 하네스에 카드를 둔다. 그 예외로 G·H 25건이 아예 안 돌고 있었다.
 - **(2026-11-25) `node tests/edid-parse.test.js`** 40/40 — EDID 판독(기본·CTA·입력 모양 5가지·체크섬)과 js/69 `resKeyOf` 맞물림. 돌연변이(RB 를 블랭킹 폭만으로) → 38/40.
 - **(2026-11-24) 🏭 KTK PN_모델명 SAP 찾기**(js/28 `_sapPnFind`) — **새 프로젝트 마법사 4단계와 Summary 모델 카드 두 곳뿐**(사용자 결정: Project list·Document·Customer SPEC·M.C Table 에 붙였던 것은 "원하는 기능이 아니다"로 되돌렸다 — 다시 넓히기 전에 물을 것). 6자리면 `/sap-material-rows`, 글자면 `/sap-material-pattern`(*대문자*, 띄어 쓴 낱말은 `*` 로, 0건이면 원래 글자로 한 번 더, `📝 내역으로` 는 6자리가 섞여도 내역 검색), 결과는 사람이 골라 `코드_내역`으로 넣는다(1건이어도 자동 안 넣음), SAP 은 읽기만. 검증 headless 크롬 `tests/sap-pn-find.html` 20/20(가짜는 SAP fetch 하나).
