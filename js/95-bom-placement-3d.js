@@ -37,6 +37,8 @@
         maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
         harnessColor: 0xf08c00,      // 🔌 하네스(케이블) 색 — 회색 부품 위에서 보이게
         harnessRadius: 0.004,        // 굵기 = 모델 크기 × 이 비율
+        harnessRoute: 'elbow',       // 새 하네스 모양 — 'elbow'(PPT 꺾은선 연결선) / 'curve'(곡선)
+        handleColor: 0xfcc419,       // 꺾은선 조절점(노란 점, PPT 연결선 노란 점과 같은 뜻)
         maxLabels: 400,
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
         cacheSuffix: '.mesh.gz',     // 원본 옆에 '<원본이름>.mesh.gz'
@@ -217,6 +219,7 @@
             + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(돌리기는 꺼짐) — 옮긴 자리는 저장', 'Drag parts to move them (saved)'))
             + B('reset', '↺ ' + _t('조립', 'Assemble'), _t('분해·옮긴 자리를 모두 원래대로', 'Reset explode and moves'))
             + B('harness', '🔌 ' + _t('하네스', 'Harness'), _t('커넥터를 차례로 눌러 하네스(케이블)를 그린다 — 중간 경유점도 누르기 · 더블클릭/Enter/다시 누르기 = 완료 · Backspace 한 점 취소 · Esc 취소', 'Click connectors to draw a harness'))
+            + B('hroute', '⌐ ' + _t('꺾은선', 'Elbow'), _t('고른 하네스를 꺾은선 ↔ 곡선으로 — 꺾은선은 노란 점을 끌어 꺾이는 자리를 옮긴다(부품을 돌아가게)', 'Toggle selected harness elbow/curve'))
             + B('tree', '🔍 ' + _t('부품 목록', 'Parts'), _t('부품 이름으로 찾아 고르기 — 안쪽에 가려 누를 수 없는 부품(보드 등)도', 'Find parts by name — even hidden inside'))
             + B('shot', '📸 ' + _t('도면으로', 'To drawing'), _t('지금 화면을 2D 도면으로 등록(그 위에 지시선 핀)', 'Save this view as a 2D drawing')) + '</span></div>'
             + '<div class="b3-tree" style="display:none; position:absolute; left:8px; top:40px; bottom:30px; width:300px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden;">'
@@ -482,16 +485,73 @@
         });
         return out;
     };
+    // ⌐ [2026-12-04 사용자 요청 "PPT 꺾은선처럼 부품을 돌아서 연결, 노란 점으로 늘리고 줄이고"]
+    //   두 점 P→Q 사이를 축에 나란한 선으로: 가장 많이 벌어진 축(a)을 따라 m 까지 → 나머지 두 축을 차례로 → Q.
+    //   m = P_a + t·(Q_a−P_a), t 는 구간마다 h.mids[i](기본 0.5). t 가 0~1 밖이면 양 끝 바깥으로 돌아 나간다(PPT 와 같다).
+    //   t 는 비율이라 분해·끌어 옮겨도 모양이 따라간다.
+    var hElbow = function (v, h) {
+        var THREE = v.THREE, W = h.pts.map(function (q) { return hWorld(v, q); }), path = [], handles = [];
+        if (!W.length) return { path: path, handles: handles };
+        path.push(W[0].clone());
+        for (var i = 0; i + 1 < W.length; i++) {
+            var P = W[i], Q = W[i + 1], d = [Q.x - P.x, Q.y - P.y, Q.z - P.z], ab = [0, 1, 2].map(function (k) { return Math.abs(d[k]); });
+            var a = ab.indexOf(Math.max.apply(null, ab)), rest = [0, 1, 2].filter(function (k) { return k !== a; }).sort(function (x, y) { return ab[y] - ab[x]; });
+            var t = (h.mids && typeof h.mids[i] === 'number') ? h.mids[i] : 0.5;
+            var pa = P.getComponent(a), qa = Q.getComponent(a), m = pa + t * (qa - pa);
+            var c1 = P.clone(); c1.setComponent(a, m);
+            var c2 = c1.clone(); c2.setComponent(rest[0], Q.getComponent(rest[0]));
+            var c3 = c2.clone(); c3.setComponent(rest[1], Q.getComponent(rest[1]));
+            [c1, c2, c3, Q.clone()].forEach(function (c) { if (c.distanceTo(path[path.length - 1]) > 1e-9) path.push(c); });
+            handles.push({ i: i, pos: c1.clone().add(c2).multiplyScalar(0.5), axis: a, pa: pa, qa: qa });
+        }
+        return { path: path, handles: handles };
+    };
+    var hPoly = function (v, pts, color, data) {   // 꺾은선 — 구간마다 원기둥 + 꺾이는 자리 공
+        var THREE = v.THREE, R = hRadius(v), out = [], mat = function () { return new THREE.MeshStandardMaterial({ color: color, metalness: 0.05, roughness: 0.6 }); };
+        var up = new THREE.Vector3(0, 1, 0), total = 0;
+        for (var i = 0; i + 1 < pts.length; i++) total += pts[i].distanceTo(pts[i + 1]);
+        var half = total / 2, run = 0, mid = pts[0] ? pts[0].clone() : new THREE.Vector3();
+        for (var j = 0; j + 1 < pts.length; j++) {
+            var A = pts[j], Bp = pts[j + 1], L = A.distanceTo(Bp);
+            if (L < 1e-9) continue;
+            if (run <= half && run + L >= half) mid = A.clone().lerp(Bp, (half - run) / L);
+            run += L;
+            var cyl = new THREE.Mesh(new THREE.CylinderGeometry(R, R, L, 8, 1), mat());
+            cyl.position.copy(A).add(Bp).multiplyScalar(0.5);
+            cyl.quaternion.setFromUnitVectors(up, Bp.clone().sub(A).normalize());
+            cyl.userData = Object.assign({}, data || {});
+            out.push(cyl);
+        }
+        pts.forEach(function (pt, k) {
+            var end = k === 0 || k === pts.length - 1;
+            var s2 = new THREE.Mesh(new THREE.SphereGeometry(R * (end ? 2.2 : 1.0), 12, 8), mat());
+            s2.position.copy(pt); s2.userData = Object.assign({}, data || {});
+            out.push(s2);
+        });
+        if (out.length) out[0].userData.mid = mid;   // 코드 칩 지시선이 닿는 자리
+        return out;
+    };
+    var hIsElbow = function (h) { return (h.route || 'curve') === 'elbow'; };
     var buildHarness = function (v) {
         if (!v.hGroup) return;
         while (v.hGroup.children.length) { var c = v.hGroup.children.pop(); if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }
         var st = I().state || {}, armed = st.armed || '', hlc = st.hlCode || '';
         ((v.sheet && v.sheet.harness) || []).forEach(function (h) {
-            var on = v.sel === 'h:' + h.id || (h.code && (h.code === armed || h.code === hlc));
-            hTube(v, h.pts.map(function (q) { return hWorld(v, q); }), on ? C.armedColor : C.harnessColor, { harness: h.id }).forEach(function (o) { v.hGroup.add(o); });
+            var on = v.sel === 'h:' + h.id || (h.code && (h.code === armed || h.code === hlc)), col = on ? C.armedColor : C.harnessColor;
+            if (!hIsElbow(h)) { hTube(v, h.pts.map(function (q) { return hWorld(v, q); }), col, { harness: h.id }).forEach(function (o) { v.hGroup.add(o); }); return; }
+            var r0 = hElbow(v, h);
+            hPoly(v, r0.path, col, { harness: h.id }).forEach(function (o) { v.hGroup.add(o); });
+            if (v.sel === 'h:' + h.id) r0.handles.forEach(function (hd) {   // 고른 하네스에만 노란 조절점
+                var R = hRadius(v), THREE = v.THREE;
+                var ball = new THREE.Mesh(new THREE.SphereGeometry(R * 3, 16, 12), new THREE.MeshBasicMaterial({ color: C.handleColor, depthTest: false, transparent: true }));
+                ball.renderOrder = 999; ball.position.copy(hd.pos);
+                ball.userData = { hHandle: { id: h.id, i: hd.i, axis: hd.axis, pa: hd.pa, qa: hd.qa } };
+                v.hGroup.add(ball);
+            });
         });
         if (v.hDraw && v.hDraw.pts.length) {   // 그리는 중 — 반투명 미리보기
-            hTube(v, v.hDraw.pts.map(function (q) { return hWorld(v, q); }), C.armedColor, { preview: true }).forEach(function (o) {
+            var dr0 = { pts: v.hDraw.pts, route: C.harnessRoute };
+            (hIsElbow(dr0) ? hPoly(v, hElbow(v, dr0).path, C.armedColor, { preview: true }) : hTube(v, v.hDraw.pts.map(function (q) { return hWorld(v, q); }), C.armedColor, { preview: true })).forEach(function (o) {
                 o.material.transparent = true; o.material.opacity = 0.7; v.hGroup.add(o);
             });
         }
@@ -503,6 +563,24 @@
         rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
         var hits = rc.intersectObjects(v.hGroup.children.filter(function (o) { return o.userData.harness; }), false);
         return hits.length ? hits[0].object.userData.harness : null;
+    };
+    var hHandlePick = function (v, ev) {
+        if (!v.hGroup) return null;
+        v.hGroup.updateMatrixWorld(true);   // 방금 만든 조절점은 다음 그리기 전엔 자리 행렬이 비어 있다
+        var THREE = v.THREE, r = v.renderer.domElement.getBoundingClientRect(), rc = new THREE.Raycaster();
+        rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
+        var hits = rc.intersectObjects(v.hGroup.children.filter(function (o) { return o.userData.hHandle; }), false);
+        return hits.length ? hits[0].object : null;
+    };
+    // 마우스 광선과 조절점 축(직선) 사이 가장 가까운 점 → 그 축 좌표
+    var hAxisAt = function (v, ev, origin, axis) {
+        var THREE = v.THREE, r = v.renderer.domElement.getBoundingClientRect(), rc = new THREE.Raycaster();
+        rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
+        var e = new THREE.Vector3(); e.setComponent(axis, 1);
+        var d = rc.ray.direction, w0 = origin.clone().sub(rc.ray.origin), b = e.dot(d), den = 1 - b * b;
+        if (den < 1e-4) return null;   // 축을 정면으로 보고 있다 — 끌 방향이 없다
+        var sT = (b * d.dot(w0) - e.dot(w0)) / den;
+        return origin.getComponent(axis) + sT;
     };
     var hFind = function (v, id) { return ((v.sheet && v.sheet.harness) || []).filter(function (h) { return h.id === id; })[0]; };
     var hStatus = function (v) {
@@ -517,7 +595,7 @@
         if (code && ii.leftOf) { var L = ii.leftOf(code); if (L.it && !L.left) { _toast(ii.fullMsg(L), 'warning', 4000); code = ''; } }
         var d = ii.dataW ? ii.dataW() : null, cur = d ? d.sheets.filter(function (s2) { return s2.id === v.sheet.id; })[0] : v.sheet;
         cur.harness = cur.harness || [];
-        var h = { id: 'h' + Date.now().toString(36), code: code, pts: dr.pts };
+        var h = { id: 'h' + Date.now().toString(36), code: code, pts: dr.pts, route: C.harnessRoute };
         cur.harness.push(h);
         if (!code) v.sel = 'h:' + h.id;
         if (ii.dirty) ii.dirty();
@@ -721,9 +799,22 @@
         return hits.length ? hits[0].object : null;
     };
     var wirePointer = function (sh, v) {
-        var cv = v.renderer.domElement, down = null, lastHover = 0, drag = null;
+        var cv = v.renderer.domElement, down = null, lastHover = 0, drag = null, hdrag = null;
         cv.addEventListener('pointerdown', function (ev) {
             down = { x: ev.clientX, y: ev.clientY, b: ev.button };
+            if (ev.button === 0 && !v.hDraw) {   // ⌐ 노란 조절점 끌기 — 꺾이는 자리를 그 축으로 옮긴다
+                var hb = hHandlePick(v, ev);
+                if (hb) {
+                    var hk = hb.userData.hHandle, hh0 = hFind(v, hk.id);
+                    if (hh0 && Math.abs(hk.qa - hk.pa) > 1e-9) {
+                        hdrag = { h: hh0, k: hk, origin: hb.position.clone(), grab: hAxisAt(v, ev, hb.position, hk.axis), t0: (hh0.mids && typeof hh0.mids[hk.i] === 'number') ? hh0.mids[hk.i] : 0.5 };
+                        v.controls.enabled = false;
+                        cv.setPointerCapture(ev.pointerId);
+                        status(v, _t('⌐ 끄는 중 — 놓으면 저장', 'Dragging — release to save'));
+                        return;
+                    }
+                }
+            }
             if (v.dragMode && ev.button === 0 && !v.hDraw) {   // ✋ 끌어서 분해 — 누른 부품(그룹)을 화면과 평행한 면에서 옮긴다
                 var p = pick(v, ev);
                 if (!p) return;
@@ -750,6 +841,13 @@
             if (p) { p.visible = false; v.hidden = (v.hidden || 0) + 1; status(v, _t('숨김: ', 'Hidden: ') + p.userData.name + _t(' · 👁 로 다시 보이기', ' · 👁 to show')); render(v); }
         });
         cv.addEventListener('pointerup', function (ev) {
+            if (hdrag) {
+                var hm = down && Math.abs(ev.clientX - down.x) + Math.abs(ev.clientY - down.y) > 2;
+                hdrag = null; v.controls.enabled = true; down = null;
+                if (hm && I().dirty) I().dirty();
+                status(v, _t('⌐ 노란 점을 끌어 꺾이는 자리를 옮기세요 · Delete = 지우기', 'Drag the yellow handle · Delete = remove'));
+                return;
+            }
             if (drag) {
                 var moved0 = down && Math.abs(ev.clientX - down.x) + Math.abs(ev.clientY - down.y) > 4;
                 drag = null; v.controls.enabled = true; down = null;
@@ -777,7 +875,7 @@
             if (hid) {   // 하네스 누르기 — 고르기(초록), 코드가 있으면 BOM 행으로
                 v.sel = v.sel === 'h:' + hid ? '' : 'h:' + hid;
                 var hh2 = hFind(v, hid);
-                status(v, v.sel ? '🔌 ' + (hh2 && hh2.code ? hh2.code : _t('코드 없음 — 왼쪽 BOM 목록을 누르면 붙습니다', 'no code')) + _t(' · Delete 키 = 지우기', ' · Delete = remove') : '');
+                status(v, v.sel ? '🔌 ' + (hh2 && hh2.code ? hh2.code : _t('코드 없음 — 왼쪽 BOM 목록을 누르면 붙습니다', 'no code')) + (hh2 && hIsElbow(hh2) ? _t(' · 노란 점을 끌면 꺾이는 자리가 옮겨집니다', ' · drag the yellow handle') : _t(' · ⌐ 꺾은선으로 바꿀 수 있습니다', ' · ⌐ to make elbow')) + _t(' · Delete 키 = 지우기', ' · Delete = remove') : '');
                 if (v.sel && hh2 && hh2.code && window.bomPlacementJump) window.bomPlacementJump(hh2.code);
                 buildHarness(v); refresh(v.sheet, v);
                 return;
@@ -788,6 +886,17 @@
             clickPart(v.sheet || sh, v, p);
         });
         cv.addEventListener('pointermove', function (ev) {
+            if (hdrag) {
+                var at = hAxisAt(v, ev, hdrag.origin, hdrag.k.axis);
+                if (at === null || hdrag.grab === null) return;
+                var k = hdrag.k, span = k.qa - k.pa;
+                var t = hdrag.t0 + (at - hdrag.grab) / span;
+                hdrag.h.mids = hdrag.h.mids || [];
+                while (hdrag.h.mids.length < hdrag.h.pts.length - 1) hdrag.h.mids.push(0.5);
+                hdrag.h.mids[k.i] = Math.round(Math.max(-3, Math.min(4, t)) * 1000) / 1000;
+                buildHarness(v); render(v);
+                return;
+            }
             if (drag) {
                 var hit = rayAt(v, ev, drag.plane);
                 if (!hit || !drag.start) return;
@@ -949,6 +1058,14 @@
         if (!v.ready) return;
         if (a === 'ghost') { v.ghost = !v.ghost; refresh(v.sheet, v); return; }
         if (a === 'showall') { v.parts.forEach(function (p) { p.visible = true; }); v.hidden = 0; render(v); return; }
+        if (a === 'hroute') {
+            var hr = v.sel && String(v.sel).indexOf('h:') === 0 ? hFind(v, String(v.sel).slice(2)) : null;
+            if (!hr) { status(v, _t('⌐ 하네스를 먼저 누르세요(초록) — 그 하네스를 꺾은선 ↔ 곡선으로 바꿉니다', 'Select a harness first')); return; }
+            hr.route = hIsElbow(hr) ? 'curve' : 'elbow';
+            if (I().dirty) I().dirty();
+            status(v, hIsElbow(hr) ? _t('⌐ 꺾은선 — 노란 점을 끌어 꺾이는 자리를 옮기세요(부품을 돌아가게)', 'Elbow — drag the yellow handle') : _t('곡선으로 바꿨습니다', 'Curve'));
+            buildHarness(v); render(v); return;
+        }
         if (a === 'harness') {
             if (v.hDraw) { hFinish(v); return; }
             v.hDraw = { pts: [] }; v.sel = '';
@@ -1040,5 +1157,6 @@
         delete _views[sheetId];
     };
     window._bp3dInternals = { views: _views, models: _models, loadThree: loadThree, config: C,
+        hElbow: function (sid, h) { var v = _views[sid]; return v ? hElbow(v, h) : null; }, hAxisAt: function (sid, ev, o, a) { return hAxisAt(_views[sid], ev, o, a); },
         labelsNow: function (sid) { var v = _views[sid]; if (v && v.ready) labels(v); } };   // 하네스용 — 헤드리스는 rAF 가 늦게 돈다
 })();

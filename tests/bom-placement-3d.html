@@ -175,6 +175,43 @@ var STEP = new URLSearchParams(location.search).get('step');
     if (lc) { lc.click(); await sleep(200); }
     ok(!!lc && colOf() === C3.armedColor, '왼쪽 목록 코드 누르기 → 그 부품 초록');
     W.bomPlacementJump('111111'); await sleep(100);
+    // ⌐ 꺾은선 하네스 — 축에 나란한 선, 노란 점을 실제 마우스로 끌면 꺾이는 자리가 옮겨진다
+    var vh = W._bp3dInternals.views[sh.id], T3 = vh.THREE, bx = vh.box, g0 = vh.parts[0].userData.grp, o0 = vh.parts[0].position;
+    var A = [bx.min.x - o0.x, bx.min.y - o0.y, bx.max.z - o0.z], Bq = [bx.max.x - o0.x, bx.max.y - o0.y, bx.max.z - o0.z];
+    Bq[1] = A[1] + (bx.max.y - bx.min.y) * 0.6;
+    var hz = { id: 'htest', code: '', pts: [{ g: g0, p: A }, { g: g0, p: Bq }], route: 'elbow' };
+    var shd = I.data().sheets[0]; shd.harness = (shd.harness || []).concat([hz]);
+    var rt = W._bp3dInternals.hElbow(sh.id, hz);
+    var axisOk = rt.path.every(function (q, i) { if (!i) return true; var pr = rt.path[i - 1]; return [q.x !== pr.x, q.y !== pr.y, q.z !== pr.z].filter(Boolean).length === 1; });
+    ok(rt.path.length >= 3 && axisOk, '꺾은선: 모든 구간이 축에 나란함 (' + rt.path.length + '점)');
+    ok(rt.handles.length === 1, '구간 하나 = 노란 조절점 하나');
+    vh.sel = 'h:htest'; W._bp3dRepaint(shd);
+    var hball = vh.hGroup.children.filter(function (o) { return o.userData.hHandle; })[0];
+    ok(!!hball, '고른 하네스에 노란 조절점이 보인다');
+    if (hball) {
+      var cvh = D.querySelector('#bp-3d-slot canvas'), rr = cvh.getBoundingClientRect();
+      var scr = function (vec) { var q = vec.clone().project(vh.camera); return { x: rr.left + (q.x + 1) / 2 * rr.width, y: rr.top + (1 - q.y) / 2 * rr.height }; };
+      var ax = hball.userData.hHandle.axis, e3 = new T3.Vector3(); e3.setComponent(ax, (bx.max.x - bx.min.x) * 0.2);
+      var s1 = scr(hball.position), s2 = scr(hball.position.clone().add(e3));
+      var dx = s2.x - s1.x, dy = s2.y - s1.y, L = Math.hypot(dx, dy) || 1;
+      var m0 = rt.path[1].getComponent(ax);
+      var po = function (x, y) { return { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1 }; };
+      var dirty0 = 0, oldDirty = I.dirty; I.dirty = function () { dirty0++; };
+      cvh.dispatchEvent(new W.PointerEvent('pointerdown', po(s1.x, s1.y)));
+      cvh.dispatchEvent(new W.PointerEvent('pointermove', po(s1.x + dx / L * 40, s1.y + dy / L * 40)));
+      cvh.dispatchEvent(new W.PointerEvent('pointerup', po(s1.x + dx / L * 40, s1.y + dy / L * 40)));
+      I.dirty = oldDirty;
+      var rt2 = W._bp3dInternals.hElbow(sh.id, hz), m1 = rt2.path[1].getComponent(ax);
+      ok(hz.mids && hz.mids[0] !== 0.5 && m1 > m0, '노란 점 끌기 → 꺾이는 자리 이동 (t=' + (hz.mids && hz.mids[0]) + ')');
+      ok(dirty0 === 1, '끌기를 놓으면 저장 표시 1번');
+      ok(vh.controls.enabled, '끌기 뒤 화면 돌리기 다시 켜짐');
+      ok(rt2.path.every(function (q, i) { if (!i) return true; var pr = rt2.path[i - 1]; return [q.x !== pr.x, q.y !== pr.y, q.z !== pr.z].filter(Boolean).length === 1; }), '옮긴 뒤에도 축에 나란함');
+    }
+    D.querySelector('[data-b3="hroute"]').click(); await sleep(50);
+    ok(hz.route === 'curve', '⌐ 버튼 → 곡선으로');
+    D.querySelector('[data-b3="hroute"]').click(); await sleep(50);
+    ok(hz.route === 'elbow', '⌐ 다시 → 꺾은선으로');
+    shd.harness = shd.harness.filter(function (x) { return x.id !== 'htest'; }); vh.sel = ''; W._bp3dRepaint(shd);
     // 창을 다시 그려도 3D 가 유지
     W.bomPlacementRender(); await sleep(300);
     ok(W._bp3dInternals.views[sh.id].renderer.domElement === D.querySelector('#bp-3d-slot canvas'), '창을 다시 그려도 같은 3D(다시 안 읽음)');
