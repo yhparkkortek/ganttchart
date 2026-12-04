@@ -1687,6 +1687,17 @@ tr.bm-selected > td:last-child { border-right:2px solid #ffc107 !important; }
 }
 .unit-cycle-btn:hover { background:#a3d9e0; }
 .unit-cycle-btn .ucb-dd { font-size:10px; }
+/* 🔽 [2026-12-04 사용자 요청 "이것들도 적용"] BOM 헤더의 입력칸·선택칸(자재번호·다단계·레이아웃·환율)도 헤더 버튼과
+   같은 모양 — 연한 테마 배경·테마 글자·테두리 없음·31px·굵게. 인라인 테두리(#cfe3e5)를 이기려고 !important.
+   ⚠️ 폭은 그대로 둔다(BOM 헤더는 여유가 7px 뿐 — CLAUDE.md js/38). 팔레트 라이브 색은 js/21 `_cpApplyLive` 같은 규칙. */
+#bom-material, #bom-explosion, #bom-layout, #bom-usd-rate {
+    background-color:#e0f5f7 !important; border:none !important; border-radius:6px !important;
+    color:#00707d !important; font-size:12.5px !important; font-weight:bold !important; height:31px; box-sizing:border-box;
+    transition:background-color .15s;
+}
+#bom-explosion, #bom-layout { cursor:pointer; }
+#bom-material:hover, #bom-explosion:hover, #bom-layout:hover, #bom-usd-rate:hover { background-color:#a3d9e0 !important; }
+#bom-material::placeholder { color:#00707d; opacity:.45; font-weight:normal; }
 .elec-mode-btn-l { border-radius:6px 0 0 6px; border-right:none; }
 .elec-mode-btn-r { border-radius:0 6px 6px 0; }
 .elec-mode-btn:hover { background:#a3d9e0; }

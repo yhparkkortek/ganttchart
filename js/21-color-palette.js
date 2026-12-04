@@ -416,6 +416,10 @@ window._cpApplyLive = function(hex, skipSave) {
         //    올리면 hoverBg(.ep-theme-hover-btn 과 같은 공식). styles.css `.unit-cycle-btn` 과 같이 고칠 것.
         + '.unit-cycle-btn { background: ' + gen.bg + ' !important; color: ' + gen.darkText + ' !important; border-color: transparent !important; }\n'
         + '.unit-cycle-btn:hover { background: ' + gen.hoverBg + ' !important; color: ' + gen.darkText + ' !important; }\n'
+        // 🔽 [2026-12-04] BOM 헤더 입력칸·선택칸도 같은 모양(styles.css 와 같이 고칠 것)
+        + '#bom-material, #bom-explosion, #bom-layout, #bom-usd-rate { background-color: ' + gen.bg + ' !important; color: ' + gen.darkText + ' !important; }\n'
+        + '#bom-material:hover, #bom-explosion:hover, #bom-layout:hover, #bom-usd-rate:hover { background-color: ' + gen.hoverBg + ' !important; }\n'
+        + '#bom-material::placeholder { color: ' + gen.darkText + ' !important; }\n'
         // 💡 [2026-08-30 추가] 날짜 클릭 시 뜨는 "업무 목록" 팝업의 각 항목도 파스텔 호버(테두리+배경 채우기)
         // 적용 — 라벨 박스 호버와 동일한 규칙. 핀셋 알람 항목은 위 그리드 칩과 통일해서 보색 사용.
         + '.cal-day-popup-item { border-color: ' + gen.border + ' !important; }\n'
