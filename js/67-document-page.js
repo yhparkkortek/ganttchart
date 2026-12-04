@@ -2445,7 +2445,18 @@
                 + '</span>';
         }).join('');
     };
-    window._docLabelNoteArm = function (code) { window._docLabelNotePlacing = code; _docLabelRefresh(); };
+    // 🖱️🏭 [2026-12-04, 사용자 요청 "추가표시에서 이미지를 클릭하세요 없이 바로 첨부 모달
+    //    띄워줘"] "이미지를 클릭하세요" 대기 단계를 없애고 **누르는 즉시** 빠른 선택 메뉴를
+    //    띄운다 — 자리는 기본값(이미지 위쪽 가운데, 빈 칸이 몰려 있는 자리와 비슷)으로 찍고
+    //    그 뒤 각자 자유롭게 끌어서 옮기면 된다(개별 표시로 여러 개를 찍을 때도 그대로).
+    window._docLabelNoteArm = function (code, ev) {
+        var img = document.getElementById('doclabelart-img');
+        var rect = img ? img.getBoundingClientRect() : null;
+        var x = 0.5, y = 0.12;
+        var clientX = (ev && ev.clientX) || (rect ? (rect.left + rect.width * x) : 0);
+        var clientY = (ev && ev.clientY) || (rect ? (rect.top + rect.height * y) : 0);
+        _docLabelNoteQuickPick(code, x, y, clientX, clientY, rect ? rect.width : 0, rect ? rect.height : 0);
+    };
     window._docLabelNoteDisarm = function () { window._docLabelNotePlacing = null; _docLabelRefresh(); };
     // 🏭🏭 [2026-12-02 사용자 요청 "라벨 표시 추가에 기본정보를 자동으로 가져와서 써달라고"] —
     //    도안엔 Model/Rating/Address/Manufacturer 같은 빈칸이 이미 찍혀 있는데, 그 자리에
@@ -2594,25 +2605,13 @@
         var pop = document.getElementById('doc-label-note-quickpick');
         if (pop && pop.style.display === 'block' && !pop.contains(ev.target)) pop.style.display = 'none';
     });
+    // 🔲 [2026-11-18 2차, 사용자 요청] "배경 클릭하면 해제" — 마커(표시·인증마크·박스·QR/바코드)는
+    //    이미지 **위에 겹친 별도 요소**라 마커를 누르면 이 핸들러가 아예 안 불린다(형제 요소라
+    //    클릭이 안 거친다) — 그러니 여기 들어왔다는 것 자체가 "빈 배경을 눌렀다"는 뜻이다.
+    //    선택된 게 있으면 전부 푼다. ⚠️ [2026-12-04] "표시 추가" 가 더는 이 클릭을 기다리지
+    //    않는다(`_docLabelNoteArm` 이 바로 메뉴를 띄운다) — 배경 클릭의 뜻은 그대로.
     window._docLabelImgClick = function (ev, code) {
-        if (window._docLabelNotePlacing !== code) {
-            // 🔲 [2026-11-18 2차, 사용자 요청] "배경 클릭하면 해제" — 마커(표시·인증마크·박스·
-            //    QR/바코드)는 이미지 **위에 겹친 별도 요소**라 마커를 누르면 이 핸들러가 아예
-            //    안 불린다(형제 요소라 클릭이 안 거친다) — 그러니 여기 들어왔다는 것 자체가
-            //    "빈 배경을 눌렀다"는 뜻이다. 선택된 게 있으면 전부 푼다.
-            if (window._docLabelClearActiveMarkers) window._docLabelClearActiveMarkers();
-            return;
-        }
-        // ⚠️⚠️ [2026-12-02 실측 버그] 이 클릭이 그대로 document 까지 올라가면, 방금 띄운 빠른
-        //    선택 메뉴를 "바깥 클릭" 으로 보는 전역 리스너가 **같은 틱에** 바로 닫아 버린다
-        //    (열자마자 닫혀 "클릭해도 아무 반응 없음" 으로 보인다) — `_toggleDocFormDropdown`
-        //    과 같은 자리에서 멈춘다.
-        if (ev.stopPropagation) ev.stopPropagation();
-        var rect = ev.target.getBoundingClientRect();
-        var x = (ev.clientX - rect.left) / rect.width;
-        var y = (ev.clientY - rect.top) / rect.height;
-        window._docLabelNotePlacing = null;                 // 한 번 찍으면 바로 해제 — 연속으로 안 찍힌다
-        _docLabelNoteQuickPick(code, x, y, ev.clientX, ev.clientY, rect.width, rect.height);
+        if (window._docLabelClearActiveMarkers) window._docLabelClearActiveMarkers();
     };
     window._docLabelNoteDel = async function (code, i) {
         var list = window._docLabelNotesCache[code] || [];
@@ -3608,7 +3607,7 @@
                   : '<span style="color:#1971c2;">' + _esc(_t('드래그해서 영역을 고르세요…', 'Drag to select an area…')) + '</span>')
                  + ' <a href="#" onclick="window._docLabelCropCancel();return false;">' + _esc(_t('취소', 'cancel')) + '</a>'
                // 🖤 [2026-11-13, 사용자 요청] "글자색 검은색으로 통일해줘" — 이 줄의 색은 전부 검정으로.
-               : '<a href="#" onclick="window._docLabelNoteArm(\'' + _esc(code) + '\');return false;" style="color:#000;">✏️ '
+               : '<a href="#" onclick="window._docLabelNoteArm(\'' + _esc(code) + '\',event);return false;" style="color:#000;">✏️ '
                  + _esc(_t('표시 추가', 'Add note')) + '</a>'
                  + ' · <a href="#" onclick="window._docLabelCropArm(\'' + _esc(code) + '\');return false;" style="color:#000;">✂️ '
                  + _esc(_t('배경 잘라내기', 'Crop')) + '</a>'
