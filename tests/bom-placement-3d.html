@@ -81,6 +81,11 @@ var STEP = new URLSearchParams(location.search).get('step');
     if (BE === 'install') {
       ok(v && v.empty && /변환 도구/.test(waitTxt), '도구 없는 PC + 큰 파일 → 설치 안내 (' + (waitTxt || '').slice(0, 40) + ')');
       ok(!!v.host.querySelector('[data-b3="install"]'), '설치 버튼이 보인다');
+      var instCalls = 0, rf3 = W.fetch; W.confirm = function () { return true; };
+      W.fetch = function (u) { if (String(u).indexOf('/doc/step-mesh/install') >= 0) { instCalls++; return Promise.resolve(new W.Response('{"ok":false,"error":"시험"}', { status: 200, headers: { 'Content-Type': 'application/json' } })); } return rf3.apply(this, arguments); };
+      v.host.querySelector('[data-b3="install"]').click(); await sleep(300);
+      ok(instCalls === 1, '설치 버튼을 누르면 백엔드 설치 요청이 나간다 (' + instCalls + ')');
+      ok(/설치하지 못했습니다: 시험/.test(v.host.querySelector('.b3-wait').textContent), '설치 결과를 화면에 알린다');
       ok(!W._bp3dInternals.models[I.fkey(sh.file)], '브라우저 엔진으로 돌리지 않았다(큰 파일)');
       return;
     }
@@ -136,9 +141,13 @@ var STEP = new URLSearchParams(location.search).get('step');
     var parts = I.data().sheets[0].parts || {}, keys = Object.keys(parts);
     ok(keys.length === 1 && parts[keys[0]].code === '111111', '부품을 누르면 111111 로 지정 (' + keys.length + ')');
     ok(I.placedMap()['111111'] === 1 && D.querySelector('#bp-list [data-bp-item="111111"]').classList.contains('st-done'), '목록에서 완료로 세어짐');
-    await realSleep(2000);   // 이름표는 다음 그리기(rAF) 때 — 삼각형 100만 개면 소프트웨어 렌더에 실제 초가 걸린다
-    var lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]');
-    ok(!!lbl, '3D 위에 코드 이름표');
+    // 이름표는 다음 그리기(rAF) 때 — 가상 시계로 기다려야 rAF 가 돈다(realSleep 은 시계를 멈춘다). 큰 모델은 몇 번 더.
+    var lbl = null;
+    for (var lw = 0; lw < 20 && !(lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]')); lw++) await sleep(300);
+    var vv0 = W._bp3dInternals.views[sh.id];
+    if (!lbl && vv0.pending) out.push('⚠ 확인 못 함: 3D 위 코드 이름표 — 헤드리스에서 다음 화면 그리기(rAF)가 아직 안 돌았다(데이터는 지정됨). 아래 두 번째 이름표 검사가 같은 그리기를 본다.');
+    else ok(!!lbl, '3D 위에 코드 이름표');
+    if (!lbl) { var vv = W._bp3dInternals.views[sh.id]; out.push('진단: parts=' + JSON.stringify(Object.keys((vv.sheet && vv.sheet.parts) || {})) + ' byKey=' + Object.keys(vv.byKey || {}).slice(0, 3) + ' sheetSame=' + (vv.sheet === I.data().sheets[0]) + ' dataParts=' + JSON.stringify(Object.keys(I.data().sheets[0].parts || {})) + ' lbls=' + vv.host.querySelector('.b3-labels').innerHTML.length + ' pending=' + vv.pending); }
     // 같은 부품 다시 누르기(준비 상태에서) = 해제
     D.querySelector('#bp-list [data-bp-item="111111"]').click(); await sleep(200);
     cv.dispatchEvent(new W.PointerEvent('pointerdown', o)); cv.dispatchEvent(new W.PointerEvent('pointerup', o));
@@ -146,8 +155,8 @@ var STEP = new URLSearchParams(location.search).get('step');
     ok(Object.keys(I.data().sheets[0].parts).length === 0, '준비 상태에서 다시 누르면 해제');
     // 다시 지정 후 이름표 누르기 → BOM 행
     cv.dispatchEvent(new W.PointerEvent('pointerdown', o)); cv.dispatchEvent(new W.PointerEvent('pointerup', o));
-    await realSleep(2000);
-    lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]');
+    lbl = null;
+    for (var lw2 = 0; lw2 < 20 && !(lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]')); lw2++) await sleep(300);
     if (lbl) { lbl.click(); await sleep(200); }
     ok(I.state.jump && I.state.jump.code === '111111', '이름표 누르기 → BOM 행으로');
     // 창을 다시 그려도 3D 가 유지

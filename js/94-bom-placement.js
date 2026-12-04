@@ -53,7 +53,14 @@
             { re: /분해|explod|exploded/i, k: 'explode' },
             { re: /\.(stp|step|igs|iges|stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|catpart|catproduct|prt|asm|ipt|iam|3dxml|jt|fbx|3ds|edrw|easm|eprt)$/i, k: 'model3d' },
             { re: /도면|drawing|drw|dwg|dxf|2d|assy|\.pdf$/i, k: 'drawing' },
+            { re: /사진|photo|picture|pic[_ -]|img[_ -]|dsc[_ -]?\d|kakaotalk|screenshot|캡처/i, k: 'photo' },
             { re: /\.(png|jpe?g|gif|bmp|webp)$/i, k: 'photo' }
+        ],
+        // 이름으로 못 가르면 어디서 왔는지(Document 칸 이름 등)로 — 예: 모델명세서 '2D Drawing' 칸의 그림 = 도면
+        catHint: [
+            { re: /분해|explod/i, k: 'explode' },
+            { re: /drawing|도면|2d|dwg|cust[_ -]?drawing/i, k: 'drawing' },
+            { re: /picture|photo|사진|sample|pack|pallet|container/i, k: 'photo' }
         ]
     };
 
@@ -62,6 +69,8 @@
         armed: '',          // 찍을 부품 코드
         armPt: null,        // { sid, mi } — 지시선 끝점 찍기
         filter: 'all',      // all | miss | part | done
+        cat: 'all',         // 자료 분류 필터 — all | photo | drawing | explode | model3d | etc (올릴 때 그 분류로 등록)
+        armQty: 1,          // 이번에 찍을 핀 하나의 수량(한 자리에 2개 들어가는 부품 → ×2)
         zoom: 1,
         panel: '',          // '' | 'check' | 'auto'
         autoCands: null,
@@ -90,7 +99,13 @@
         return d;
     };
     var sheetById = function (d, id) { for (var i = 0; i < d.sheets.length; i++) if (d.sheets[i].id === id) return d.sheets[i]; return null; };
-    var activeSheet = function (d) { d = d || data(); return sheetById(d, d.active) || d.sheets[0] || null; };
+    // 분류 필터(ST.cat)에 드는 자료만 — 지금 자료가 필터 밖이면 그 분류의 첫 자료
+    var visSheets = function (d) { d = d || data(); return ST.cat === 'all' ? d.sheets : d.sheets.filter(function (s) { return (s.cat || 'etc') === ST.cat; }); };
+    var activeSheet = function (d) {
+        d = d || data();
+        var vis = visSheets(d), a = sheetById(d, d.active);
+        return (a && vis.indexOf(a) >= 0) ? a : (vis[0] || null);
+    };
 
     var num = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
     var bomStore = function () { return window._bomStore ? window._bomStore() : null; };
@@ -129,6 +144,14 @@
         });
         return m;
     };
+    // 🔢 [2026-12-04 사용자 요청 "수량 1개는 중복 등록 못 하게"] 더 찍을 수 있는 수량 — 판정은 여기 한 곳(도면 핀·3D 지정·수량 고치기)
+    var leftOf = function (code, d) {
+        var it = level1().filter(function (o) { return o.code === code; })[0];
+        if (!it) return { it: null, have: 0, need: 0, left: Infinity };
+        var have = placedMap(d)[code] || 0, need = needOf(it);
+        return { it: it, have: have, need: need, left: Math.max(0, need - have) };
+    };
+    var fullMsg = function (L) { return _t(L.it.code + ' 은(는) 이미 BOM 수량만큼 표시됐습니다 (' + L.have + '/' + L.need + ') — 옮기려면 기존 핀을 끌거나 지우세요.', L.it.code + ' is already placed ' + L.have + '/' + L.need + '.'); };
     var statusOf = function (it, pm, d) {
         d = d || data();
         if (d.skip[it.code]) return 'skip';
@@ -165,9 +188,14 @@
         if (/pdf/i.test(type || '')) return 'pdf';
         return 'other';
     };
-    var catGuess = function (name, kind) {
-        for (var i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '')) return P.catGuess[i].k;
-        return kind === 'image' ? 'photo' : (kind === 'cad' ? 'model3d' : 'etc');
+    // 🗂 [2026-12-04 사용자 요청 "자료를 등록할 때 사진·도면·3D … 자동 구분"] 이름 → 출처 힌트 → 파일 종류 순서.
+    var catGuess = function (name, kind, hint) {
+        var i;
+        if (kind === 'step' || kind === 'cad') return 'model3d';
+        for (i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '') && P.catGuess[i].k !== 'photo') return P.catGuess[i].k;
+        if (hint) for (i = 0; i < P.catHint.length; i++) if (P.catHint[i].re.test(hint)) return P.catHint[i].k;
+        for (i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '')) return P.catGuess[i].k;
+        return kind === 'image' ? 'photo' : 'etc';
     };
     var catMeta = function (k) { for (var i = 0; i < P.cats.length; i++) if (P.cats[i].k === k) return P.cats[i]; return P.cats[P.cats.length - 1]; };
     var projFolderName = function () {
@@ -257,8 +285,8 @@
             if (!r || !r.ok) { _toast('⚠️ ' + (f.name || '') + ' — ' + ((r && r.error) || _t('업로드 실패', 'upload failed')), 'error', 7000); continue; }
             var kind = kindOf(f.name, f.type);
             var file = { folder: folder, name: r.name || nm, orig: f.name || nm, type: f.type || '', size: f.size || 0 };
-            var sh = { id: newId(), title: String(f.name || nm).replace(/\.[^.]+$/, ''), cat: opts.cat || catGuess(f.name, kind), kind: kind, file: file, page: 1, marks: [] };
-            if (opts.from) { sh.from = opts.from; sh.title = opts.from + _t(' 캡처', ' capture'); sh.cat = 'model3d'; }
+            var sh = { id: newId(), title: String(f.name || nm).replace(/\.[^.]+$/, ''), cat: opts.cat || (ST.cat !== 'all' ? ST.cat : catGuess(f.name, kind)), kind: kind, file: file, page: 1, marks: [] };
+            if (opts.from) { sh.from = opts.from; sh.title = opts.from + _t(' 캡처', ' capture'); sh.cat = ST.cat !== 'all' ? ST.cat : 'model3d'; }
             if (kind === 'image') { try { _seed[fkey(file)] = URL.createObjectURL(f); } catch (e) { /* 미리보기만 늦다 */ } }
             else if (kind === 'pdf') { try { pdfLoad(sh, await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
             else if (kind === 'step' && window._bp3dSeed) { try { window._bp3dSeed(fkey(file), await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
@@ -279,7 +307,8 @@
             var kind = kindOf(f.name, f.type);
             if (kind === 'other') return;
             seen[k] = 1;
-            out.push({ file: { folder: f.folder, name: f.name, orig: f.orig || f.name, type: f.type || '', size: f.size || 0 }, kind: kind, src: src, pri: pri });
+            out.push({ file: { folder: f.folder, name: f.name, orig: f.orig || f.name, type: f.type || '', size: f.size || 0 }, kind: kind, src: src, pri: pri,
+                cat: catGuess(f.orig || f.name, kind, src) });
         };
         // ① NAS 부품배치 폴더(다른 PC 에서 올렸거나 NAS 에 직접 넣은 파일)
         try {
@@ -369,6 +398,16 @@
     };
 
     // ── BOM 행 깜박임 · 다시 누르면 원래 자리 ────────────────────────
+    // 🎨 강조는 팔레트 **보색**(js/21 이 --doc-label-mark 에 보색 진한 글자색을 넣는다 — 캘린더 핀셋·출고 이력 '지금' 과 같은 규칙)
+    var HL = 'color-mix(in srgb, var(--doc-label-mark, #800d00) 38%, #fff)';
+    var flashEl = function (el) {   // 왼쪽 목록 칸 — 같은 박자로 깜박
+        var n = 0;
+        var tick = function () {
+            if (n % 2 === 0) el.style.setProperty('background-color', HL, 'important'); else el.style.removeProperty('background-color');
+            if (++n < 6) setTimeout(tick, 280);
+        };
+        tick();
+    };
     var flashRow = function (tr) {
         var cells = Array.prototype.slice.call(tr.cells || []);
         var saved = cells.map(function (td) { return [td.style.getPropertyValue('background-color'), td.style.getPropertyPriority('background-color')]; });
@@ -376,7 +415,7 @@
         var tick = function () {
             var on = n % 2 === 0;
             cells.forEach(function (td, i) {
-                if (on) td.style.setProperty('background-color', 'rgba(230,126,34,.55)', 'important');
+                if (on) td.style.setProperty('background-color', HL, 'important');
                 else td.style.setProperty('background-color', saved[i][0] || '', saved[i][1] || '');
             });
             if (++n < 6) setTimeout(tick, 280);
@@ -398,7 +437,7 @@
         }
         var inp = document.querySelector('#bom-body input[data-bom-note="' + _cssEsc(code) + '"]');
         var tr = inp && inp.closest('tr');
-        if (!tr) { _toast(_t('BOM 표에서 ' + code + ' 행이 보이지 않습니다 — 검색어·접힌 레벨을 확인하세요.', 'Row ' + code + ' is not visible in the BOM table.'), 'warning'); return; }
+        if (!tr) { flashListItem(code); _toast(_t('BOM 표에서 ' + code + ' 행이 보이지 않습니다 — 검색어·접힌 레벨을 확인하세요.', 'Row ' + code + ' is not visible in the BOM table.'), 'warning'); return; }
         if (!ST.jump) ST.jump = { top: sc ? sc.scrollTop : 0, winTop: window.scrollY || 0 };
         ST.jump.code = code;
         if (canScroll) {
@@ -407,6 +446,17 @@
         } else tr.scrollIntoView({ block: 'center' });
         flashRow(tr);
         renderLeft();
+        flashListItem(code);
+    };
+    // 🔦 [2026-12-04 사용자 요청 "6자리 누르면 모달의 품목에도 깜박임"] — 걸러져 안 보이면 '전체' 로 풀어서 보여 준다
+    var flashListItem = function (code) {
+        if (!isOpen()) return;
+        var sel = '#bp-list [data-bp-item="' + _cssEsc(code) + '"]';
+        if (!document.querySelector(sel) && ST.filter !== 'all') { ST.filter = 'all'; renderLeft(); }
+        var el = document.querySelector(sel);
+        if (!el) return;
+        el.scrollIntoView({ block: 'nearest' });
+        flashEl(el);
     };
 
     // ── 모달 틀 ──────────────────────────────────────────────────────
@@ -419,7 +469,7 @@
             '#bomplace-box .bp-item{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--ui-cell-line,#e3e8ee);cursor:pointer;font-size:12px;}',
             '#bomplace-box .bp-item:hover{background:var(--ui-zebra,#f6f8fa);}',
             '#bomplace-box .bp-item.armed{background:#fff3cd;}',
-            '#bomplace-box .bp-item.jumped{box-shadow:inset 3px 0 0 #f08c00;}',
+            '#bomplace-box .bp-item.jumped{box-shadow:inset 3px 0 0 var(--doc-label-mark,#800d00);}',
             '#bomplace-box .bp-code{font-family:monospace;font-weight:600;color:var(--ui-accent,#00707d);text-decoration:underline dotted;cursor:pointer;}',
             '#bomplace-box .bp-desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333;}',
             '#bomplace-box .bp-cnt{font-size:11px;color:#888;white-space:nowrap;}',
@@ -433,7 +483,9 @@
             '#bp-canvas .bp-pin{position:absolute;transform:translate(-50%,-50%);z-index:2;cursor:grab;white-space:nowrap;}',
             '#bp-canvas .bp-pin-lbl{display:inline-block;background:#fff;border:2px solid #e03131;color:#c92a2a;border-radius:4px;padding:0 4px;font:600 11px/16px monospace;box-shadow:0 1px 3px rgba(0,0,0,.25);}',
             '#bp-canvas .bp-pin.orphan .bp-pin-lbl{border-style:dashed;border-color:#999;color:#777;}',
-            '#bp-canvas .bp-pin.hl .bp-pin-lbl{background:#fff3bf;box-shadow:0 0 0 3px rgba(250,176,5,.65);}',
+            '#bp-canvas .bp-pin.hl .bp-pin-lbl{background:color-mix(in srgb, var(--doc-label-mark,#800d00) 18%, #fff);box-shadow:0 0 0 3px color-mix(in srgb, var(--doc-label-mark,#800d00) 55%, transparent);}',
+            '#bp-canvas .bp-pin-x{display:inline-block;margin-left:3px;padding:0 4px;border-radius:3px;background:#e03131;color:#fff;font:700 10.5px/14px monospace;}',
+            '#bp-canvas .bp-pin.orphan .bp-pin-x{background:#999;}',
             '#bp-canvas .bp-pin-tools{display:none;position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:3px;background:#fff;border:1px solid #ced4da;border-radius:4px;padding:0 2px;box-shadow:0 1px 4px rgba(0,0,0,.15);}',
             '#bp-canvas .bp-pin:hover .bp-pin-tools{display:inline-flex;}',
             '#bp-canvas .bp-pin-tools a{padding:0 3px;cursor:pointer;font-size:11px;line-height:18px;text-decoration:none;color:#333;}',
@@ -574,14 +626,24 @@
     };
 
     var toolbarHtml = function (d, sh) {
-        var h = '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">';
-        d.sheets.forEach(function (s) {
+        // 🗂 분류 칩 — 누르면 그 분류 자료만 보이고, ＋ 자료·Ctrl+V·끌어놓기가 그 분류로 등록된다
+        var cc = { all: d.sheets.length };
+        d.sheets.forEach(function (s) { var c = s.cat || 'etc'; cc[c] = (cc[c] || 0) + 1; });
+        var h = '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 10px 4px;">'
+            + '<button data-bp-cat-f="all" style="' + PILL(ST.cat === 'all') + '">' + _esc(_t('전체', 'All')) + ' ' + cc.all + '</button>'
+            + P.cats.map(function (c) {
+                return '<button data-bp-cat-f="' + c.k + '" title="' + _esc(_t(c.ko + ' 자료만 보기 — 이 상태에서 올리면 ' + c.ko + '(으)로 등록', 'Show ' + c.en + ' only — uploads go to ' + c.en)) + '" style="' + PILL(ST.cat === c.k) + '">'
+                    + c.ic + ' ' + _esc(_t(c.ko, c.en)) + (cc[c.k] ? ' ' + cc[c.k] : '') + '</button>';
+            }).join('') + '</div>';
+        h += '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:4px 10px 8px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">';
+        var catNow = ST.cat !== 'all' ? catMeta(ST.cat) : null;
+        visSheets(d).forEach(function (s) {
             var cm = catMeta(s.cat), on = sh && s.id === sh.id;
             var n = (s.marks || []).length;
             h += '<button class="bp-tab" data-bp-sheet="' + _esc(s.id) + '" title="' + _esc((s.file && s.file.orig) || s.title) + '\n' + _esc(_t('두 번 누르면 이름 바꾸기', 'Double-click to rename')) + '" style="' + PILL(on) + '">'
                 + cm.ic + ' <span class="t">' + _esc(s.title || '-') + '</span>' + (n ? ' <span style="opacity:.7;">' + n + '</span>' : '') + '</button>';
         });
-        h += '<button data-bp-act="upload" title="' + _esc(_t('사진·도면·분해도·3D·기타 파일 올리기 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload photos, drawings, 3D… (drag & drop / Ctrl+V)')) + '" style="' + BTN('accent') + '">＋ ' + _esc(_t('자료', 'File')) + '</button>'
+        h += '<button data-bp-act="upload" title="' + _esc(catNow ? _t(catNow.ko + ' 올리기 (끌어다 놓기·Ctrl+V 캡처도 ' + catNow.ko + '(으)로)', 'Upload ' + catNow.en) : _t('자료 올리기 — 사진·도면·분해도·3D 를 이름·형식으로 자동 구분 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload — auto-sorted into photo/drawing/3D')) + '" style="' + BTN('accent') + '">＋ ' + _esc(catNow ? _t(catNow.ko, catNow.en) : _t('자료', 'File')) + '</button>'
             + '<button data-bp-act="auto" title="' + _esc(_t('NAS 부품배치 폴더·Document 첨부에서 가져오기', 'Import from NAS folder / Document attachments')) + '" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button>'
             + '</div>';
         if (sh) {
@@ -603,15 +665,21 @@
                 + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 목록에서 삭제 (NAS 파일은 남깁니다)', 'Remove this sheet and its marks (NAS file is kept)')) + '" style="' + BTN('danger') + '">🗑️</button>'
                 + '</div>';
         }
-        var banner = '';
+        var banner = '', qtyCtl = '';
         if (ST.armPt) banner = '🎯 ' + _t('지시선 끝(정확한 위치)을 도면에서 누르세요 · Esc 취소', 'Click the exact point on the drawing · Esc to cancel');
         else if (ST.armed) {
             var it = level1().filter(function (x) { return x.code === ST.armed; })[0];
             var left = it ? Math.max(0, needOf(it) - (placedMap()[it.code] || 0)) : 0;
             var is3d = sh && sh.kind === 'step';
             banner = '📍 ' + ST.armed + ' ' + (it ? it.desc : '') + ' — ' + (is3d ? _t('3D 에서 그 부품을 누르세요(다시 누르면 해제)', 'click that part in 3D (again to unassign)') : _t('도면을 눌러 위치를 찍으세요', 'click the drawing to place')) + (left ? _t(' (남은 수량 ' + left + ')', ' (' + left + ' left)') : '') + ' · Esc ' + _t('끝', 'done');
+            if (!is3d && left > 1) {   // 한 자리에 2개 이상 들어가는 부품 — 이 핀 하나의 수량(칩에 ×N)
+                if (ST.armQty > left) ST.armQty = left;
+                qtyCtl = ' <span style="display:inline-flex; align-items:center; gap:3px; margin-left:8px;">' + _esc(_t('이 자리 수량', 'Qty here')) + ' '
+                    + '<button data-bp-act="aq-" style="' + BTN() + '">－</button><b style="min-width:22px; text-align:center;">×' + (ST.armQty || 1) + '</b>'
+                    + '<button data-bp-act="aq+" style="' + BTN() + '">＋</button></span>';
+            }
         }
-        if (banner) h += '<div style="flex-shrink:0; padding:5px 10px; background:#fff3cd; color:#7a5200; font-size:12px; border-bottom:1px solid #f1d98a;">' + _esc(banner) + '</div>';
+        if (banner) h += '<div style="flex-shrink:0; padding:5px 10px; background:#fff3cd; color:#7a5200; font-size:12px; border-bottom:1px solid #f1d98a; display:flex; flex-wrap:wrap; align-items:center;">' + _esc(banner) + (qtyCtl || '') + '</div>';
         return h;
     };
 
@@ -640,17 +708,29 @@
                 + '<button data-bp-act="panel-close" style="' + BTN() + '">' + _esc(_t('닫기', 'Close')) + '</button></span></div>';
             if (!cands) hh += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('찾는 중…', 'Searching…')) + '</div>';
             else if (!cands.length) hh += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('가져올 새 자료가 없습니다. ＋ 자료로 올려 주세요.', 'Nothing new to import.')) + '</div>';
-            else cands.forEach(function (c, i) {
+            else {
+                // 🗂 [2026-12-04 사용자 요청] 기본은 전부 해제 — 사람이 고른 것만 등록. 분류는 자동으로 추정해 두고 고칠 수 있게.
+                //    분류 필터를 걸어 두었으면 그 분류로 추정된 것이 위로 온다.
+                var order = cands.map(function (c, i) { return i; });
+                if (ST.cat !== 'all') order.sort(function (a, b) { return (cands[a].cat === ST.cat ? 0 : 1) - (cands[b].cat === ST.cat ? 0 : 1) || a - b; });
+                hh += '<div style="padding:5px 10px; font-size:11.5px; color:#888; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">' + _esc(_t('분류는 이름·출처로 자동 추정했습니다 — 틀리면 오른쪽에서 고쳐 등록하세요.', 'Categories are guessed from names/sources — fix them before adding.')) + '</div>';
+                order.forEach(function (i) {
+                var c = cands[i];
                 hh += '<label style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12.5px; cursor:pointer;">'
-                    + '<input type="checkbox" data-bp-cand="' + i + '"' + (c.pri < 2 ? ' checked' : '') + ' style="width:14px; height:14px;">'
-                    + catMeta(catGuess(c.file.orig || c.file.name, c.kind)).ic + ' <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + _esc(c.file.orig || c.file.name) + '">' + _esc(c.file.orig || c.file.name) + '</span>'
-                    + '<span style="color:#888; font-size:11px; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + _esc(c.src) + '">' + _esc(c.src) + '</span></label>';
-            });
+                    + '<input type="checkbox" data-bp-cand="' + i + '" style="width:14px; height:14px;">'
+                    + '<select data-bp-cand-cat="' + i + '" style="height:22px; ' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + '">'
+                    + P.cats.map(function (x) { return '<option value="' + x.k + '"' + (x.k === c.cat ? ' selected' : '') + '>' + x.ic + ' ' + _esc(_t(x.ko, x.en)) + '</option>'; }).join('') + '</select>'
+                    + ' <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + _esc(c.file.orig || c.file.name) + '">' + _esc(c.file.orig || c.file.name) + '</span>'
+                    + '<span style="color:#888; font-size:11px; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + _esc(c.src) + '">' + _esc(c.src) + '</span></label>';
+                });
+            }
             return hh + '</div>';
         }
         if (!sh) {
+            var cm0 = ST.cat !== 'all' ? catMeta(ST.cat) : null;
             return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop">'
-                + _esc(_t('사진 · 도면 · 분해도 · 3D · 기타 자료를 여기에 끌어다 놓거나', 'Drop photos, drawings, exploded views, 3D files here, or')) + '<br>'
+                + (cm0 ? _esc(_t(cm0.ic + ' ' + cm0.ko + ' 자료가 아직 없습니다. 여기에 끌어다 놓으면 ' + cm0.ko + '(으)로 등록됩니다 —', 'No ' + cm0.en + ' yet. Drop files here —'))
+                    : _esc(_t('사진 · 도면 · 분해도 · 3D · 기타 자료를 여기에 끌어다 놓거나 (이름·형식으로 자동 구분)', 'Drop photos, drawings, exploded views, 3D files here (auto-sorted), or'))) + '<br>'
                 + '<button data-bp-act="upload" style="' + BTN('accent') + '">＋ ' + _esc(_t('자료 올리기', 'Upload')) + '</button> '
                 + '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>'
                 + _esc(_t('화면 캡처는 이 창에서 Ctrl+V', 'Paste a screen capture with Ctrl+V')) + '</div></div>';
@@ -690,8 +770,8 @@
             var m = o.m, it = codes[m.code];
             var tip = it ? tipOf(it, pm[m.code] || 0) : m.code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드입니다', '\n⚠️ not in the current BOM level 1');
             tip += '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리) · 끌어서 이동 · 두 번 누르면 수량', 'Click → BOM row (again → back) · drag to move · double-click → qty');
-            hh2 += '<div class="bp-pin' + (it ? '' : ' orphan') + (ST.armed === m.code ? ' hl' : '') + '" data-bp-pin="' + o.i + '" style="left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%;" title="' + _esc(tip) + '">'
-                + '<span class="bp-pin-lbl">' + _esc(m.code) + ((m.qty || 1) > 1 ? ' ×' + m.qty : '') + '</span>'
+            hh2 += '<div class="bp-pin' + (it ? '' : ' orphan') + ((ST.armed === m.code || ST.hlCode === m.code) ? ' hl' : '') + '" data-bp-pin="' + o.i + '" style="left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%;" title="' + _esc(tip) + '">'
+                + '<span class="bp-pin-lbl">' + _esc(m.code) + ((m.qty || 1) > 1 ? '<span class="bp-pin-x">×' + m.qty + '</span>' : '') + '</span>'
                 + '<span class="bp-pin-tools">'
                 + '<a data-bp-pinact="pt" data-mi="' + o.i + '" title="' + _esc(m.pt ? _t('지시선 지우기', 'Remove leader line') : _t('지시선 — 정확한 위치 찍기', 'Leader line — click the exact point')) + '">🎯</a>'
                 + '<a data-bp-pinact="qty" data-mi="' + o.i + '" title="' + _esc(_t('수량', 'Qty')) + '">✏️</a>'
@@ -725,7 +805,19 @@
         if (!sh || !(sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'step')) {
             _toast(_t('먼저 사진·도면을 올리거나 고르세요(3D 는 화면 캡처를 Ctrl+V).', 'Upload or pick a drawing first.'), 'warning');
         }
-        ST.armed = code; ST.armPt = null; ST.panel = '';
+        var L0 = leftOf(code);
+        if (L0.it && !L0.left && sh && sh.kind === 'step') {
+            // 3D 는 지정된 부품을 다시 눌러 해제하는 길이 '무장' 이라 막지 않는다 — 새 부품 지정은 js/95 가 같은 판정으로 막는다
+            _toast(_t(code + ' 은(는) 이미 ' + L0.have + '/' + L0.need + ' 지정됨 — 지정된 부품을 누르면 해제됩니다.', code + ' fully assigned — click an assigned part to unassign.'), 'info', 3000);
+        } else if (L0.it && !L0.left) {
+            var dd = data(), at = dd.sheets.filter(function (s) { return (s.marks || []).some(function (m) { return m.code === code; }) || Object.keys(s.parts || {}).some(function (k) { return s.parts[k].code === code; }); })[0];
+            if (at) { dd.active = at.id; if (ST.cat !== 'all' && (at.cat || 'etc') !== ST.cat) ST.cat = 'all'; }
+            ST.armed = ''; ST.hlCode = code;
+            _toast(fullMsg(L0), 'info', 3500);
+            renderAll(); flashListItem(code);
+            return;
+        }
+        ST.armed = code; ST.armPt = null; ST.panel = ''; ST.armQty = 1; ST.hlCode = '';
         // 이미 찍힌 핀이 다른 쪽·다른 자료에 있고 지금 자료엔 없으면 그 자료로 넘어간다
         var d = data();
         if (sh && !(sh.marks || []).some(function (m) { return m.code === code; })) {
@@ -748,16 +840,16 @@
             return;
         }
         if (!ST.armed) return;
-        var it = level1().filter(function (o) { return o.code === ST.armed; })[0];
-        var have = placedMap(d)[ST.armed] || 0;
-        var need = it ? needOf(it) : 1;
-        var qty = 1;
+        var L = leftOf(ST.armed, d);
+        if (L.it && !L.left) { _toast(fullMsg(L), 'warning', 4000); ST.armed = ''; renderAll(); return; }
+        var qty = Math.max(1, Math.min(ST.armQty || 1, L.it ? L.left : (ST.armQty || 1)));
         sh.marks = sh.marks || [];
         var m = { code: ST.armed, qty: qty, x: x, y: y };
         var p = pageOf(sh); if (p > 1) m.p = p;
         sh.marks.push(m);
         _dirty();
-        if (have + qty >= need) ST.armed = '';   // 수량만큼 다 찍으면 끝
+        if (L.it && qty >= L.left) ST.armed = '';   // 수량만큼 다 찍으면 끝
+        ST.armQty = 1;
         renderAll();
     };
     var pinAct = function (act, mi) {
@@ -773,6 +865,11 @@
             if (v == null) return;
             var n = parseInt(v, 10);
             if (!(n > 0)) { _toast(_t('1 이상의 숫자를 적어 주세요.', 'Enter a number ≥ 1.'), 'warning'); return; }
+            var Lq = leftOf(m.code, d);
+            if (Lq.it && n > (m.qty || 1) + Lq.left) {
+                _toast(_t(m.code + ' — BOM 수량 ' + Lq.need + ' 을(를) 넘습니다. 이 자리엔 최대 ' + ((m.qty || 1) + Lq.left) + '개까지.', 'Exceeds BOM qty ' + Lq.need + '.'), 'warning', 4000);
+                return;
+            }
             m.qty = n; _dirty(); renderAll(); return;
         }
         if (act === 'pt') {
@@ -837,6 +934,7 @@
                 _dirty(); renderLeft(); return;
             }
             if ((a = t.closest('[data-bp-item]'))) { arm(a.getAttribute('data-bp-item')); return; }
+            if ((a = t.closest('[data-bp-cat-f]'))) { ST.cat = a.getAttribute('data-bp-cat-f'); ST.armPt = null; if (ST.panel !== 'auto') ST.panel = ''; renderRight(); return; }
             if ((a = t.closest('[data-bp-filter]'))) { ST.filter = a.getAttribute('data-bp-filter'); renderLeft(); return; }
             if ((a = t.closest('[data-bp-sheet]'))) {
                 var d1 = dataW(); d1.active = a.getAttribute('data-bp-sheet'); ST.panel = ''; ST.armPt = null;
@@ -845,6 +943,7 @@
             if (t.matches && t.matches('img.bp-img')) { placeAt(ev); return; }
             if ((a = t.closest('[data-bp-act]'))) act(a.getAttribute('data-bp-act'));
         });
+        box.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('[data-bp-cand-cat]')) ev.preventDefault(); }, true);
         box.addEventListener('dblclick', function (ev) {
             if (ev.target.closest('#bomplace-drag') && !ev.target.closest('button')) { window.bomPlacementMax(); return; }
             var a = ev.target.closest('[data-bp-sheet]');
@@ -861,7 +960,7 @@
         box.addEventListener('change', function (ev) {
             if (ev.target.matches('[data-bp-cat]')) {
                 var sh = activeSheet(dataW());
-                if (sh) { sh.cat = ev.target.value; _dirty(); renderRight(); }
+                if (sh) { sh.cat = ev.target.value; _dirty(); if (ST.cat !== 'all') ST.cat = sh.cat; renderRight(); }
             }
         });
         var fi = box.querySelector('#bp-file');
@@ -892,16 +991,25 @@
             return;
         }
         if (a === 'auto-add') {
-            var picks = Array.prototype.slice.call(document.querySelectorAll('#bp-right [data-bp-cand]:checked')).map(function (c) { return ST.autoCands[+c.getAttribute('data-bp-cand')]; });
+            var picks = Array.prototype.slice.call(document.querySelectorAll('#bp-right [data-bp-cand]:checked')).map(function (c) {
+                var i = +c.getAttribute('data-bp-cand'), sel = document.querySelector('#bp-right [data-bp-cand-cat="' + i + '"]');
+                if (sel) ST.autoCands[i].cat = sel.value;
+                return ST.autoCands[i];
+            });
             if (!picks.length) { _toast(_t('고른 자료가 없습니다.', 'Nothing selected.'), 'warning'); return; }
             var dw = dataW();
             picks.forEach(function (c) {
-                var s = { id: newId(), title: String(c.file.orig || c.file.name).replace(/\.[^.]+$/, ''), cat: catGuess(c.file.orig || c.file.name, c.kind), kind: c.kind, file: c.file, page: 1, marks: [] };
+                var s = { id: newId(), title: String(c.file.orig || c.file.name).replace(/\.[^.]+$/, ''), cat: c.cat || catGuess(c.file.orig || c.file.name, c.kind, c.src), kind: c.kind, file: c.file, page: 1, marks: [] };
                 dw.sheets.push(s); dw.active = s.id;
             });
             _dirty(); ST.panel = ''; ST.autoCands = null;
             _toast(_t('자료 ' + picks.length + '개를 등록했습니다.', picks.length + ' added.'), 'success');
             renderAll(); return;
+        }
+        if (a === 'aq-' || a === 'aq+') {
+            var La = leftOf(ST.armed);
+            ST.armQty = Math.max(1, Math.min(La.it ? La.left : 99, (ST.armQty || 1) + (a === 'aq+' ? 1 : -1)));
+            renderRight(); return;
         }
         if (a === 'next') {
             var pm = placedMap(d), items = level1();
@@ -1002,7 +1110,7 @@
     } catch (e) { /* 무시 */ }
 
     // 하네스용
-    window._bomPlacementInternals = { level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
+    window._bomPlacementInternals = { leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
         data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
         // js/95(3D) 가 쓰는 입구
         renderAll: function () { renderAll(); }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,

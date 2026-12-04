@@ -149,6 +149,7 @@
         return { model: model };
     };
     var backendInstall = async function (v) {
+        if (v.installing) return;
         if (!confirm(_t('이 PC 에 3D 변환 도구(cadquery-ocp, 약 600MB)를 설치합니다. 몇 분 걸립니다. 진행할까요?', 'Install the 3D converter (~600 MB) on this PC?'))) return;
         v.installing = true;
         try {
@@ -505,12 +506,6 @@
             cv.style.cursor = p ? ((I().state || {}).armed ? 'crosshair' : 'pointer') : 'grab';
             refresh(v.sheet, v);
         });
-        v.host.addEventListener('click', function (ev) {
-            var b = ev.target.closest('[data-b3]');
-            if (b) { ev.stopPropagation(); btn(v, b.getAttribute('data-b3')); return; }
-            var l = ev.target.closest('[data-b3code]');
-            if (l) { ev.stopPropagation(); if (window.bomPlacementJump) window.bomPlacementJump(l.getAttribute('data-b3code')); }
-        });
     };
     var clickPart = function (sh, v, p) {
         var ii = I(), st = ii.state || {}, armed = st.armed || '';
@@ -526,6 +521,8 @@
         }
         if (a && a.code === armed) { delete cur.parts[k]; _toast(_t('지정 해제: ', 'Unassigned: ') + p.userData.name, 'info', 1500); }
         else {
+            var L = ii.leftOf ? ii.leftOf(armed) : null;   // 수량만큼 이미 지정됐으면 더 안 받는다(js/94 와 같은 판정)
+            if (L && L.it && !L.left) { _toast(ii.fullMsg(L), 'warning', 4000); st.armed = ''; if (ii.renderAll) ii.renderAll(); return; }
             if (a) _toast(_t(a.code + ' → ' + armed + ' 로 바꿨습니다.', 'Changed ' + a.code + ' → ' + armed), 'info', 2000);
             cur.parts[k] = { code: armed, name: p.userData.name };
             var it = (ii.level1 ? ii.level1() : []).filter(function (x) { return x.code === armed; })[0];
@@ -563,6 +560,16 @@
             host.style.cssText = 'position:absolute; inset:0; overflow:hidden; background:#f4f6f8;';
             host.innerHTML = hostHtml();
             v = _views[sh.id] = { host: host, sheet: sh, parts: [] };
+            // 🐞 [2026-12-04 사용자 신고 "3D 변환 도구 설치 누르면 아무 동작 없음"] 이 연결이 3D 를 그릴 때(build)만 붙어서
+            //    그리기 전에 뜨는 버튼(설치·취소·다시 시도)은 죽어 있었다 — 보기를 만들 때 한 번만 붙인다(다시 그려도 겹치지 않게).
+            (function (vv) {
+                host.addEventListener('click', function (ev) {
+                    var b = ev.target.closest('[data-b3]');
+                    if (b) { ev.stopPropagation(); btn(vv, b.getAttribute('data-b3')); return; }
+                    var l = ev.target.closest('[data-b3code]');
+                    if (l) { ev.stopPropagation(); if (window.bomPlacementJump) window.bomPlacementJump(l.getAttribute('data-b3code')); }
+                });
+            })(v);
         }
         v.sheet = sh;
         slot.appendChild(v.host);

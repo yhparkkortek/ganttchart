@@ -114,9 +114,13 @@ function clickAt(W, el, fx, fy) {
     D.dispatchEvent(new W.MouseEvent('mouseup', opt));
     await sleep(400);
     var row = D.querySelector('#bom-body input[data-bom-note="333333"]').closest('tr');
-    var flashed = Array.prototype.some.call(row.cells, function (td) { return /230, ?126, ?34/.test(td.style.backgroundColor); });
+    var flashed = Array.prototype.some.call(row.cells, function (td) { return !!td.style.backgroundColor && td.style.getPropertyPriority('background-color') === 'important'; });
+    var li333 = D.querySelector('#bp-list [data-bp-item="333333"]');
     ok(I.state.jump && I.state.jump.code === '333333', '핀을 누르면 BOM 행으로 이동 상태');
     ok(flashed, 'BOM 행이 깜박인다');
+    ok(li333 && !!li333.style.backgroundColor, '모달 왼쪽 목록의 그 품목도 깜박인다 (' + (li333 && li333.style.backgroundColor) + ')');
+    var hlv = W.getComputedStyle(D.documentElement).getPropertyValue('--doc-label-mark').trim() || '#800d00';
+    ok(/color-mix|rgb/.test(li333.style.backgroundColor) , '깜박임 색 = 팔레트 보색(--doc-label-mark ' + hlv + ' 기반)');
     ok(sc.scrollTop > 0, 'BOM 표가 그 행으로 스크롤 (' + sc.scrollTop + ')');
     await sleep(1800);
     pin0 = D.querySelector('#bp-canvas [data-bp-pin="0"]');
@@ -175,6 +179,10 @@ function clickAt(W, el, fx, fy) {
     var cands = D.querySelectorAll('#bp-right [data-bp-cand]');
     ok(cands.length === 2, '자동 후보 = NAS 폴더 1 + Document 첨부 1 (' + cands.length + ')');
     var cbs = function () { return Array.prototype.slice.call(D.querySelectorAll('#bp-right [data-bp-cand]')); };
+    ok(cbs().every(function (c) { return !c.checked; }), '자동 가져오기 — 처음엔 전부 체크 해제');
+    var c2d = cbs().filter(function (c) { return /2D\.pdf/.test(c.closest('label').textContent); })[0];
+    var sel2d = c2d && D.querySelector('#bp-right [data-bp-cand-cat="' + c2d.getAttribute('data-bp-cand') + '"]');
+    ok(D.querySelectorAll('#bp-right [data-bp-cand-cat]').length === 2 && sel2d && sel2d.value === 'drawing', '후보마다 분류 자동 추정(2D.pdf → 도면) (' + (sel2d && sel2d.value) + ')');
     ok(/선택파일 등록/.test(D.getElementById('bp-right').textContent), '버튼 이름 "선택파일 등록"');
     D.querySelector('#bp-right [data-bp-act="auto-all"]').click(); await sleep(50);
     var on1 = cbs().filter(function (c) { return c.checked; }).length;
@@ -186,11 +194,49 @@ function clickAt(W, el, fx, fy) {
     var n0 = I.data().sheets.length;
     D.querySelector('#bp-right [data-bp-act="auto-add"]').click(); await sleep(200);
     ok(I.data().sheets.length === n0 + 2, '고른 후보가 자료로 등록');
+    // ── 🗂 분류 필터 · 그 분류로 올리기 ──
+    var autoChecked = 0;
+    D.querySelector('#bp-right [data-bp-cat-f="photo"]').click(); await sleep(100);
+    ok(D.querySelectorAll('#bp-right [data-bp-sheet]').length === 0 && /사진 자료가 아직 없습니다/.test(D.getElementById('bp-right').textContent), '📷 사진 필터 — 사진이 없으면 그 분류 안내');
+    var dtP = new W.DataTransfer(); dtP.items.add(pngFile(W, 'scan.png'));
+    D.getElementById('bp-right').dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtP })); await sleep(600);
+    ok(I.data().sheets[I.data().sheets.length - 1].cat === 'photo', '사진 필터에서 올린 것 = 사진');
+    D.querySelector('#bp-right [data-bp-cat-f="drawing"]').click(); await sleep(100);
+    var tabsD = Array.prototype.map.call(D.querySelectorAll('#bp-right [data-bp-sheet]'), function (b) { return b.getAttribute('data-bp-sheet'); });
+    var drawIds = I.data().sheets.filter(function (x) { return x.cat === 'drawing'; }).map(function (x) { return x.id; });
+    ok(tabsD.length >= 1 && tabsD.join() === drawIds.join(), '📐 도면 필터 — 도면 자료만 (' + tabsD.length + '/' + I.data().sheets.length + ')');
+    D.querySelector('#bp-right [data-bp-cat-f="all"]').click(); await sleep(100);
     // ── BOM 다시 그리면 창도 같이 ──
     W.tabData.bomByUnit[''].rows.push({ _level: 1, IDNRK: '666666', OJTXP: 'NEW PART', MENGE: '1', MMEIN: 'EA' });
     W.bomRender(); await sleep(150);
     ok(!!D.querySelector('#bp-list [data-bp-item="666666"]') || /666666/.test(D.getElementById('bp-left').textContent) || D.querySelectorAll('#bp-list [data-bp-item]').length === 5, 'BOM 재조회 → 목록 갱신');
     ok((W.__dirty || 0) > 5, '바꿀 때마다 저장 표시 (' + W.__dirty + ')');
+    // ── 🔢 수량 — 다 찍은 부품은 더 안 찍힘 · 한 자리 ×N ──
+    var shD = I.data().sheets.filter(function (s) { return s.kind === 'image' && s.cat === 'drawing'; })[0];
+    I.data().active = shD.id; W.bomPlacementRender(); await sleep(400);
+    var nMk = shD.marks.length;
+    D.querySelector('#bp-list [data-bp-item="111111"]').click(); await sleep(100);
+    ok(I.state.armed === '' , '수량 1 다 찍은 부품을 누르면 찍기 준비가 안 된다');
+    clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.6, 0.2); await sleep(120);
+    ok(shD.marks.length === nMk, '중복 핀이 안 생김');
+    W.tabData.bomByUnit[''].rows.push({ _level: 1, IDNRK: '777777', OJTXP: 'CLIP', MENGE: '3', MMEIN: 'EA' });
+    W.bomRender(); await sleep(150);
+    D.querySelector('#bp-list [data-bp-item="777777"]').click(); await sleep(100);
+    ok(!!D.querySelector('#bp-right [data-bp-act="aq+"]'), '남은 수량 3 — 배너에 "이 자리 수량" 고르기');
+    D.querySelector('#bp-right [data-bp-act="aq+"]').click(); await sleep(60);
+    clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.55, 0.45); await sleep(150);
+    var m7 = shD.marks.filter(function (m) { return m.code === '777777'; });
+    ok(m7.length === 1 && m7[0].qty === 2, '핀 하나에 수량 2 (' + JSON.stringify(m7) + ')');
+    var chip = Array.prototype.filter.call(D.querySelectorAll('#bp-canvas .bp-pin'), function (e) { return /777777/.test(e.textContent); })[0];
+    ok(chip && chip.querySelector('.bp-pin-x') && chip.querySelector('.bp-pin-x').textContent === '×2', '칩 "777777 ×2"');
+    ok(I.state.armed === '777777' && !D.querySelector('#bp-right [data-bp-act="aq+"]'), '남은 1 — 계속 준비, 수량 고르기는 숨김');
+    var oldPr = W.prompt; W.prompt = function () { return '4'; };
+    var mi7 = shD.marks.indexOf(m7[0]);
+    D.querySelector('#bp-canvas [data-bp-pinact="qty"][data-mi="' + mi7 + '"]').click(); await sleep(80);
+    ok(m7[0].qty === 2, '수량 고치기도 BOM 수량을 못 넘음 (4 → 거부, 이 자리 최대 3)');
+    W.prompt = oldPr;
+    clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.65, 0.45); await sleep(150);
+    ok(I.state.armed === '' && D.querySelector('#bp-list [data-bp-item="777777"]').classList.contains('st-done'), '3/3 → 완료, 준비 끝');
     ok(!!W.tabData.bomPlacementByUnit[''], 'tabData.bomPlacementByUnit 에 저장(통째 저장 대상)');
     // 페이지 이동 시 주차 목록 등록
     ok((W.PAGE_PARK_MODALS || []).indexOf('bomplace-overlay') >= 0 && (W.MODAL_FIT_WIDE || []).indexOf('bomplace-box') >= 0, '주차·여백맞춤 목록 등록');
