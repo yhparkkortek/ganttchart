@@ -2346,7 +2346,20 @@ def _zmm009_read_grid_rows(session):
         return []
 
     # ZTEXT 레이아웃 적용 — 실패해도 진행(없는 컬럼은 빈 문자열)
-    ok, _diag = _sap_select_alv_layout(session, grid, _ZMM009_LAYOUT_VARIANT)
+    # ⏱ [2026-12-04 실측] 지금 화면에 ZTEXT 열이 **이미 있으면** 레이아웃 팝업을 열지 않는다.
+    #    이 계정 카탈로그엔 'ZTEXT' 레이아웃이 없어(`not_in_catalog:/BJK | /HC | … | /YY`) 매번
+    #    팝업만 열었다 닫는 헛걸음이었고(묶음당 ~1초), 기본 레이아웃(120열)에 ZTEXT 가 이미 있어
+    #    값은 정상으로 읽혔다. 기본 레이아웃에 ZTEXT 가 **없을 때만** 예전처럼 강제 적용한다.
+    #    ⚠️ BOM(ZPP033)의 기본 레이아웃 되돌리기(`_sap_ensure_default_layout`)와는 무관하다.
+    ok, layout_note = False, ''
+    try:
+        _cols_now = [str(c) for c in list(grid.ColumnOrder)]
+    except Exception:
+        _cols_now = []
+    if 'ZTEXT' in _cols_now:
+        layout_note = 'skipped:ZTEXT_present'
+    else:
+        ok, layout_note = _sap_select_alv_layout(session, grid, _ZMM009_LAYOUT_VARIANT)
     if ok:
         wnd = session.findById('wnd[0]')
         grid = _sap_find_grid(wnd)
@@ -2376,7 +2389,8 @@ def _zmm009_read_grid_rows(session):
     except Exception:
         pass
     _ZMM009_LAST_GRID_DIAG = {'columns': avail, 'currencyCol': cur_col,
-                              'layoutApplied': bool(ok), 'rows': total_rows}
+                              'layoutApplied': bool(ok), 'layoutNote': layout_note,
+                              'rows': total_rows}
 
     materials = []
     for row in range(row_count):
@@ -2415,9 +2429,75 @@ def resolve_materials_via_zmm009(materials, lgort='1000'):
         raise RuntimeError('조회할 자재번호가 없습니다.')
 
     session = _get_sap_session()
-    wnd = session.findById('wnd[0]')
     _sap_close_stray_popups(session)
 
+    # 🛡 [2026-12-04 실측 사고] 80개를 넣었는데 F8 이 **자재 조건 없이** 돌아 저장위치 1000 전체
+    #    (33,858건)를 조회했다 — F8 한 번 392초, 그동안 SAP 세션이 묶였고 받은 500행엔 요청 코드가
+    #    거의 없어 보강이 조용히 비었다. 같은 80개를 다시 하면 정상(간헐, 원인 미확인 — 클립보드 경합 의심).
+    #    → ① F8 **전에** 조건이 정말 들어갔는지 본다(팝업 행 수 증가 + 선택화면 첫 칸 = 첫 자재).
+    #      안 들어갔으면 **실행하지 않고** 처음부터 1회 다시, 그래도 안 되면 실패로 돌려준다.
+    #    ② F8 **뒤** 결과 행 수가 요청보다 터무니없이 많으면 읽지 않고 실패로 돌려준다(아래 `_zmm009_rowcount_limit`).
+    #    수치·측정 → docs/sap-lookup.md "ZMM009 보강 — 묶음 크기별 실측 (2026-12-04)"
+    want = len(set(m.lstrip('0') for m in mat_list))
+    first = mat_list[0].lstrip('0')
+    tries = []
+    for attempt in (1, 2):
+        chk = _zmm009_fill_multi_select(session, mat_list, lgort)
+        chk['attempt'] = attempt
+        tries.append(chk)
+        added, low = chk.get('added'), chk.get('low')
+        # 팝업 행 수를 못 읽은 경우(None)는 그 신호로 막지 않는다 — 막을 근거 없이 보강을 통째로 끄지 않게.
+        ok_rows = added is None or added >= want
+        ok_low = low is None or low.lstrip('0') == first
+        if ok_rows and ok_low:
+            break
+        _sap_close_stray_popups(session)
+    else:
+        global _ZMM009_LAST_GRID_DIAG
+        _ZMM009_LAST_GRID_DIAG = {'filterCheck': tries}
+        raise RuntimeError(f'ZMM009 복수 선택에 자재번호가 들어가지 않아 실행(F8)하지 않았습니다 '
+                           f'(요청 {want}건, 들어간 것 {tries[-1].get("added")}건, 첫 칸 "{tries[-1].get("low")}") '
+                           f'— 조건 없이 실행하면 저장위치 전체를 몇 분 동안 조회합니다.')
+
+    wnd = session.findById('wnd[0]')
+    try:
+        wnd.findById('tbar[1]/btn[8]').press()  # 실행(F8)
+    except Exception as e:
+        raise RuntimeError(f'ZMM009 실행(F8) 중 오류가 발생했습니다: {e}')
+    time.sleep(1.5)
+
+    # ② 결과 행 수 확인 — 조건이 빠졌으면 수만 건이다(실측 33,858). 그 결과는 읽지 않는다.
+    grid = _sap_find_grid(session.findById('wnd[0]'))
+    if grid is not None:
+        try:
+            got = int(grid.RowCount)
+        except Exception:
+            got = None
+        if got is not None and got > _zmm009_rowcount_limit(want):
+            _ZMM009_LAST_GRID_DIAG = {'filterCheck': tries, 'rows': got}
+            raise RuntimeError(f'ZMM009 결과가 {got}건으로 요청 {want}건보다 너무 많습니다 — 자재 조건이 빠진 채 '
+                               f'실행된 것으로 보고 결과를 쓰지 않았습니다.')
+
+    rows = _zmm009_read_grid_rows(session)
+    try:
+        _ZMM009_LAST_GRID_DIAG['filterCheck'] = tries
+    except Exception:
+        pass
+    return rows
+
+
+def _zmm009_rowcount_limit(want):
+    """자재 n개 조회 결과로 받아들일 최대 행 수. 실측은 n개 → 정확히 n행(10·40·60·80개).
+    한 자재가 두 줄로 나오는 경우를 넉넉히 허용하되, 조건이 빠진 경우(수만 건)는 확실히 거른다."""
+    return want * 3 + 20
+
+
+def _zmm009_fill_multi_select(session, mat_list, lgort):
+    """ZMM009 선택화면에 들어가 저장위치·자재 복수 선택(클립보드 붙여넣기)을 채우고 팝업을 닫는다.
+    실행(F8)은 하지 않는다. 반환: {'before','after','added','low'} — 팝업 행 수 변화와
+    선택화면 자재 첫 칸 값(못 읽으면 None). 화면 순서는 사용자 녹화 매크로(ZMM009.vbs) 그대로."""
+    out = {'before': None, 'after': None, 'added': None, 'low': None}
+    wnd = session.findById('wnd[0]')
     session.findById('wnd[0]/tbar[0]/okcd').text = '/nZMM009'
     wnd.sendVKey(0)
     _settle_tcode(session, 'ZMM009', 0.8)
@@ -2438,6 +2518,10 @@ def resolve_materials_via_zmm009(materials, lgort='1000'):
         table = session.findById(_SAP_MULTI_SELECT_POPUP_TABLE)
     except Exception:
         raise RuntimeError('"자재코드 복수 선택" 팝업의 입력 표를 찾지 못했습니다.')
+    try:
+        out['before'] = int(table.RowCount)
+    except Exception:
+        pass
     # Shift+F12(클립보드 붙여넣기) — SAP가 스크롤까지 알아서 처리해 건수 제한이 없다.
     # fetch_zmm009_material_list의 2026-09-23 버그수정 주석 참고(FirstVisibleRow는 안 먹는다).
     # 🐛 [2026-10-28 버그 수정, 실사용 제보 "Excel 클립보드 팝업"] fetch_zmm009_material_list와
@@ -2456,6 +2540,14 @@ def resolve_materials_via_zmm009(materials, lgort='1000'):
     finally:
         _clear_windows_clipboard()
 
+    # 실측(2026-12-04): 빈 팝업 15행 → 40개 붙이면 55행, 80개면 95행 = 늘어난 만큼이 들어간 개수.
+    try:
+        out['after'] = int(session.findById(_SAP_MULTI_SELECT_POPUP_TABLE).RowCount)
+        if out['before'] is not None:
+            out['added'] = out['after'] - out['before']
+    except Exception:
+        pass
+
     try:
         session.findById('wnd[1]/tbar[0]/btn[24]').press()
         time.sleep(0.3)
@@ -2464,14 +2556,17 @@ def resolve_materials_via_zmm009(materials, lgort='1000'):
         raise RuntimeError(f'"자재코드 복수 선택" 팝업을 확인하는 중 오류가 발생했습니다: {e}')
     time.sleep(0.8)
 
-    wnd = session.findById('wnd[0]')
+    # 선택화면 자재 첫 칸(LOW) — 복수 선택을 확정하면 첫 자재가 여기 보인다(실측 "502574").
     try:
-        wnd.findById('tbar[1]/btn[8]').press()  # 실행(F8)
-    except Exception as e:
-        raise RuntimeError(f'ZMM009 실행(F8) 중 오류가 발생했습니다: {e}')
-    time.sleep(1.5)
-
-    return _zmm009_read_grid_rows(session)
+        low_fld = session.findById('wnd[0]/usr/ctxtP_MATNR-LOW')
+    except Exception:
+        low_fld = _find_by_id_substring(session.findById('wnd[0]'), 'ctxtP_MATNR-LOW')
+    try:
+        if low_fld is not None:
+            out['low'] = (low_fld.Text or '').strip()
+    except Exception:
+        pass
+    return out
 
 
 # ── "승인원 표지 생성" 전용 헬퍼 ────────────────────────────────────────
