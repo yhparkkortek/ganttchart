@@ -202,11 +202,19 @@ var STEP = new URLSearchParams(location.search).get('step');
       cvh.dispatchEvent(new W.PointerEvent('pointerup', po(s1.x + dx / L * 40, s1.y + dy / L * 40)));
       I.dirty = oldDirty;
       var rt2 = W._bp3dInternals.hElbow(sh.id, hz), m1 = rt2.path[1].getComponent(ax);
-      ok(hz.mids && hz.mids[0] !== 0.5 && m1 > m0, '노란 점 끌기 → 꺾이는 자리 이동 (t=' + (hz.mids && hz.mids[0]) + ')');
+      ok(hz.offs && m1 > m0, '노란 점 끌기 → 꺾이는 자리 이동 (' + m0.toFixed(1) + ' → ' + m1.toFixed(1) + ')');
       ok(dirty0 === 1, '끌기를 놓으면 저장 표시 1번');
       ok(vh.controls.enabled, '끌기 뒤 화면 돌리기 다시 켜짐');
       ok(rt2.path.every(function (q, i) { if (!i) return true; var pr = rt2.path[i - 1]; return [q.x !== pr.x, q.y !== pr.y, q.z !== pr.z].filter(Boolean).length === 1; }), '옮긴 뒤에도 축에 나란함');
     }
+    // 같은 면(바깥 방향 +z)에 있는 두 커넥터 — 먼저 면 바깥으로 나가 건너간 뒤 내려온다(보드를 지나치지 않게)
+    var zTop = bx.max.z - o0.z, hn = { id: 'hn', pts: [{ g: g0, p: [A[0], A[1], zTop], n: [0, 0, 1] }, { g: g0, p: [Bq[0], Bq[1], zTop], n: [0, 0, 1] }], route: 'elbow' };
+    var rn = W._bp3dInternals.hElbow(sh.id, hn), zw = bx.max.z;
+    ok(rn.path.length === 5 && rn.path[1].z > zw + 1e-6 && rn.path[2].z > zw + 1e-6 && rn.path[3].z > zw + 1e-6 && Math.abs(rn.path[1].x - rn.path[0].x) < 1e-9 && Math.abs(rn.path[1].y - rn.path[0].y) < 1e-9,
+       '같은 면 두 커넥터 → 면 바깥(위)으로 띄워 건너감 (' + rn.path.map(function (q) { return q.z.toFixed(0); }).join('→') + ')');
+    var hsz = vh.hGroup.children.filter(function (o) { return o.userData.hHandle; })[0];
+    var sph = vh.hGroup.children.filter(function (o) { return o.userData.harness && o.geometry.type === 'SphereGeometry'; })[0];
+    ok(hsz && sph && hsz.geometry.parameters.radius < sph.geometry.parameters.radius, '노란 점이 커넥터 점보다 작다');
     D.querySelector('[data-b3="hroute"]').click(); await sleep(50);
     ok(hz.route === 'curve', '⌐ 버튼 → 곡선으로');
     D.querySelector('[data-b3="hroute"]').click(); await sleep(50);

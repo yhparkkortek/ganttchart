@@ -39,6 +39,8 @@
         harnessRadius: 0.004,        // 굵기 = 모델 크기 × 이 비율
         harnessRoute: 'elbow',       // 새 하네스 모양 — 'elbow'(PPT 꺾은선 연결선) / 'curve'(곡선)
         handleColor: 0xfcc419,       // 꺾은선 조절점(노란 점, PPT 연결선 노란 점과 같은 뜻)
+        handleScale: 1.6,            // 노란 점 크기 = 하네스 굵기 × 이 값
+        harnessClear: 0.03,          // 커넥터에서 바깥(부품 면에서 수직)으로 띄우는 기본 거리 = 모델 크기 × 이 비율
         maxLabels: 400,
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
         cacheSuffix: '.mesh.gz',     // 원본 옆에 '<원본이름>.mesh.gz'
@@ -489,20 +491,33 @@
     //   두 점 P→Q 사이를 축에 나란한 선으로: 가장 많이 벌어진 축(a)을 따라 m 까지 → 나머지 두 축을 차례로 → Q.
     //   m = P_a + t·(Q_a−P_a), t 는 구간마다 h.mids[i](기본 0.5). t 가 0~1 밖이면 양 끝 바깥으로 돌아 나간다(PPT 와 같다).
     //   t 는 비율이라 분해·끌어 옮겨도 모양이 따라간다.
+    // ⌐ 2차 [사용자 "BD 를 지나쳐 가지 말고 돌아서"] — 커넥터를 누를 때 그 면의 방향(n)을 같이 적어 두고,
+    //   PPT 연결선이 상자 옆면에서 수직으로 나가듯 **면 바깥으로 먼저 나간 뒤** 건너가 내려온다.
+    //   꺾이는 자리는 h.offs[i](P 기준 그 축으로 얼마나 나갔나, 모델 단위) — 두 커넥터가 같은 면에 있어도 정해진다.
+    //   n 이 없는 옛 점은 가장 벌어진 축으로(1차 방식), 1차의 h.mids(비율)도 그대로 읽는다.
+    var hAxisOf = function (n) { var ab = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])], a = ab.indexOf(Math.max.apply(null, ab)); return { a: a, s: n[a] >= 0 ? 1 : -1 }; };
     var hElbow = function (v, h) {
         var THREE = v.THREE, W = h.pts.map(function (q) { return hWorld(v, q); }), path = [], handles = [];
         if (!W.length) return { path: path, handles: handles };
+        var sz = v.box.getSize(new THREE.Vector3()), clr = Math.max(sz.x, sz.y, sz.z) * C.harnessClear;
         path.push(W[0].clone());
         for (var i = 0; i + 1 < W.length; i++) {
             var P = W[i], Q = W[i + 1], d = [Q.x - P.x, Q.y - P.y, Q.z - P.z], ab = [0, 1, 2].map(function (k) { return Math.abs(d[k]); });
-            var a = ab.indexOf(Math.max.apply(null, ab)), rest = [0, 1, 2].filter(function (k) { return k !== a; }).sort(function (x, y) { return ab[y] - ab[x]; });
-            var t = (h.mids && typeof h.mids[i] === 'number') ? h.mids[i] : 0.5;
-            var pa = P.getComponent(a), qa = Q.getComponent(a), m = pa + t * (qa - pa);
+            var nP = h.pts[i].n, a, sg = 0;
+            if (nP) { var ax0 = hAxisOf(nP); a = ax0.a; sg = ax0.s; } else a = ab.indexOf(Math.max.apply(null, ab));
+            var rest = [0, 1, 2].filter(function (k) { return k !== a; }).sort(function (x, y) { return ab[y] - ab[x]; });
+            var pa = P.getComponent(a), qa = Q.getComponent(a), off;
+            if (h.offs && typeof h.offs[i] === 'number') off = h.offs[i];
+            else if (h.mids && typeof h.mids[i] === 'number') off = h.mids[i] * (qa - pa);
+            else if (sg) { var ahead = (qa - pa) * sg; off = ahead > clr * 2 ? (qa - pa) / 2 : sg * (Math.max(0, ahead) + clr); }
+            else off = (qa - pa) / 2;
+            var m = pa + off;
             var c1 = P.clone(); c1.setComponent(a, m);
             var c2 = c1.clone(); c2.setComponent(rest[0], Q.getComponent(rest[0]));
             var c3 = c2.clone(); c3.setComponent(rest[1], Q.getComponent(rest[1]));
             [c1, c2, c3, Q.clone()].forEach(function (c) { if (c.distanceTo(path[path.length - 1]) > 1e-9) path.push(c); });
-            handles.push({ i: i, pos: c1.clone().add(c2).multiplyScalar(0.5), axis: a, pa: pa, qa: qa });
+            var hp = c1.distanceTo(c2) > 1e-9 ? c1.clone().add(c2).multiplyScalar(0.5) : c1.clone().add(c3).multiplyScalar(0.5);
+            handles.push({ i: i, pos: hp, axis: a, pa: pa, m: m });
         }
         return { path: path, handles: handles };
     };
@@ -543,9 +558,9 @@
             hPoly(v, r0.path, col, { harness: h.id }).forEach(function (o) { v.hGroup.add(o); });
             if (v.sel === 'h:' + h.id) r0.handles.forEach(function (hd) {   // 고른 하네스에만 노란 조절점
                 var R = hRadius(v), THREE = v.THREE;
-                var ball = new THREE.Mesh(new THREE.SphereGeometry(R * 3, 16, 12), new THREE.MeshBasicMaterial({ color: C.handleColor, depthTest: false, transparent: true }));
+                var ball = new THREE.Mesh(new THREE.SphereGeometry(R * C.handleScale, 16, 12), new THREE.MeshBasicMaterial({ color: C.handleColor, depthTest: false, transparent: true }));
                 ball.renderOrder = 999; ball.position.copy(hd.pos);
-                ball.userData = { hHandle: { id: h.id, i: hd.i, axis: hd.axis, pa: hd.pa, qa: hd.qa } };
+                ball.userData = { hHandle: { id: h.id, i: hd.i, axis: hd.axis, pa: hd.pa, m: hd.m } };
                 v.hGroup.add(ball);
             });
         });
@@ -806,8 +821,8 @@
                 var hb = hHandlePick(v, ev);
                 if (hb) {
                     var hk = hb.userData.hHandle, hh0 = hFind(v, hk.id);
-                    if (hh0 && Math.abs(hk.qa - hk.pa) > 1e-9) {
-                        hdrag = { h: hh0, k: hk, origin: hb.position.clone(), grab: hAxisAt(v, ev, hb.position, hk.axis), t0: (hh0.mids && typeof hh0.mids[hk.i] === 'number') ? hh0.mids[hk.i] : 0.5 };
+                    if (hh0) {
+                        hdrag = { h: hh0, k: hk, origin: hb.position.clone(), grab: hAxisAt(v, ev, hb.position, hk.axis) };
                         v.controls.enabled = false;
                         cv.setPointerCapture(ev.pointerId);
                         status(v, _t('⌐ 끄는 중 — 놓으면 저장', 'Dragging — release to save'));
@@ -866,8 +881,9 @@
                 if (!hs.length) { status(v, _t('🔌 부품 위를 누르세요', '🔌 Click on a part')); return; }
                 var hh = hs[0], nrm = hh.face ? hh.face.normal.clone().transformDirection(hh.object.matrixWorld) : new THREE.Vector3();
                 if (nrm.dot(rc0.ray.direction) > 0) nrm.negate();
+                var nn = [+nrm.x.toFixed(3), +nrm.y.toFixed(3), +nrm.z.toFixed(3)];   // 그 면의 바깥 방향 — 꺾은선이 여기로 먼저 나간다
                 var wp = hh.point.clone().add(nrm.multiplyScalar(hRadius(v) * 1.5)), o0 = hh.object.position;
-                v.hDraw.pts.push({ g: hh.object.userData.grp, p: [wp.x - o0.x, wp.y - o0.y, wp.z - o0.z] });
+                v.hDraw.pts.push({ g: hh.object.userData.grp, p: [wp.x - o0.x, wp.y - o0.y, wp.z - o0.z], n: nn });
                 hStatus(v); buildHarness(v); render(v);
                 return;
             }
@@ -889,11 +905,13 @@
             if (hdrag) {
                 var at = hAxisAt(v, ev, hdrag.origin, hdrag.k.axis);
                 if (at === null || hdrag.grab === null) return;
-                var k = hdrag.k, span = k.qa - k.pa;
-                var t = hdrag.t0 + (at - hdrag.grab) / span;
-                hdrag.h.mids = hdrag.h.mids || [];
-                while (hdrag.h.mids.length < hdrag.h.pts.length - 1) hdrag.h.mids.push(0.5);
-                hdrag.h.mids[k.i] = Math.round(Math.max(-3, Math.min(4, t)) * 1000) / 1000;
+                var k = hdrag.k, hz = hdrag.h, nSeg = hz.pts.length - 1;
+                if (!hz.offs) {   // 처음 끌 때 지금 모양(기본값·옛 mids)을 offs 로 굳힌다 — 다른 구간이 튀지 않게
+                    var cur = hElbow(v, hz).handles; hz.offs = [];
+                    for (var ci = 0; ci < nSeg; ci++) hz.offs.push(cur[ci] ? cur[ci].m - cur[ci].pa : 0);
+                    delete hz.mids;
+                }
+                hz.offs[k.i] = (k.m + at - hdrag.grab) - k.pa;
                 buildHarness(v); render(v);
                 return;
             }
