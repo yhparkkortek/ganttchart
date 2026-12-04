@@ -29,6 +29,8 @@
         assignedColor: 0x4dabf7,
         armedColor: 0xff922b,
         maxLabels: 400,
+        cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
+        cacheSuffix: '.mesh.gz',     // 원본 옆에 '<원본이름>.mesh.gz'
         hoverMs: 120
     };
     var I = function () { return window._bomPlacementInternals || {}; };
@@ -61,6 +63,57 @@
         '  } catch (err) { self.postMessage({ ok: false, error: String(err && err.message || err) }); }',
         '};'
     ].join('\n');
+    // ── 💾 NAS 저장본 (2026-12-04 사용자 요청 "저장해 두기") ─────────────
+    //   큰 STEP 은 읽는 데 40~60초 — 한 번 읽은 결과(삼각형)를 원본 옆 `<원본>.mesh.gz` 로 올려 두고,
+    //   다음엔(어느 PC 든) 그걸 받아 몇 초 만에 연다. 형식: [머리 길이 4바이트][머리 JSON(4바이트 맞춤)][메시마다 pos·nrm·idx] 를 gzip.
+    //   머리엔 형식 버전·원본 크기를 적어, 원본이 바뀌었거나(크기 다름) 형식이 다르면 쓰지 않고 다시 읽는다.
+    var cacheFile = function (f) { return { folder: f.folder, name: f.name + C.cacheSuffix }; };
+    var encodeModel = async function (model, srcSize) {
+        var head = { v: C.cacheVer, srcSize: srcSize, ms: model.ms, root: model.root,
+            meshes: model.meshes.map(function (m) { return { name: m.name, color: m.color, np: m.pos.length, nn: m.nrm ? m.nrm.length : 0, ni: m.idx.length }; }) };
+        var hb = new TextEncoder().encode(JSON.stringify(head));
+        var pad = (4 - (hb.length % 4)) % 4;
+        var parts = [new Uint32Array([hb.length + pad]).buffer, hb, new Uint8Array(pad)];
+        model.meshes.forEach(function (m) { parts.push(m.pos); if (m.nrm) parts.push(m.nrm); parts.push(m.idx); });
+        var gz = new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'));
+        return await new Response(gz).blob();
+    };
+    var decodeModel = async function (blob, srcSize) {
+        var buf = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+        var hl = new Uint32Array(buf, 0, 1)[0];
+        var head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)).split(String.fromCharCode(0)).join(''));
+        if (head.v !== C.cacheVer) return null;
+        if (srcSize && head.srcSize && head.srcSize !== srcSize) return null;
+        var off = 4 + hl;
+        var take = function (Ctor, n) { var a = new Ctor(buf, off, n); off += n * 4; return a; };
+        var meshes = head.meshes.map(function (h) {
+            var pos = take(Float32Array, h.np), nrm = h.nn ? take(Float32Array, h.nn) : null, idx = take(Uint32Array, h.ni);
+            return { name: h.name, color: h.color, pos: pos, nrm: nrm, idx: idx };
+        });
+        return { root: head.root, meshes: meshes, ms: head.ms, fromCache: true };
+    };
+    var loadCache = async function (sh) {
+        if (!window.DecompressionStream) return null;
+        try {
+            var r = await fetch(I().fileUrl(cacheFile(sh.file)));
+            if (!r.ok) return null;
+            return await decodeModel(await r.blob(), sh.file.size || 0);
+        } catch (e) { return null; }   // 저장본이 없거나 깨졌으면 원본에서 다시 읽는다
+    };
+    var saveCache = async function (sh, model, srcSize) {
+        if (!window.CompressionStream || !window._dgUploadBlob) return;
+        try {
+            var blob = await encodeModel(model, srcSize);
+            var cf = cacheFile(sh.file);
+            var r = await window._dgUploadBlob(cf.folder, cf.name, blob, { forceOverwrite: true });
+            if (r && r.ok) _toast(_t('3D 를 NAS 에 저장했습니다(' + (blob.size / 1048576).toFixed(1) + 'MB) — 다음부터 빨리 열립니다.', '3D saved to NAS — opens faster next time.'), 'success', 3000);
+            else _toast('⚠️ ' + _t('3D 저장본을 NAS 에 못 올렸습니다: ', 'Could not save 3D to NAS: ') + ((r && r.error) || ''), 'warning', 6000);
+        } catch (e) {
+            _toast('⚠️ ' + _t('3D 저장본을 만들지 못했습니다: ', 'Could not build the 3D cache: ') + (e && e.message || e), 'warning', 6000);
+        }
+    };
+    window._bp3dCodec = { encode: encodeModel, decode: decodeModel };
+
     var _models = {};      // 파일열쇠 → { root, meshes, ms }   (이 탭 메모리)
     var _seedBuf = {};     // 파일열쇠 → 방금 올린 바이트(NAS 다시 받기 생략)
     window._bp3dSeed = function (key, buf) { _seedBuf[key] = buf; };
@@ -106,6 +159,11 @@
         try {
             var threeP = loadThree();
             var model = _models[key];
+            if (!model && !_seedBuf[key]) {   // 방금 올린 파일은 저장본이 있을 리 없다
+                tick(_t('NAS 저장본 확인 중…', 'Checking the saved 3D…'));
+                model = await loadCache(sh);
+                if (model) _models[key] = model;
+            }
             if (!model) {
                 tick(_t('STEP 파일 받는 중…', 'Downloading STEP…'));
                 var buf = _seedBuf[key];
@@ -122,16 +180,19 @@
                 var msg = _t('3D 읽는 중… (' + mb + 'MB · 처음엔 엔진 ≈8MB 도 받습니다 · 큰 조립품은 수십 초)', 'Reading STEP… (' + mb + ' MB)');
                 tick(msg);
                 timer = setInterval(function () { tick(msg); }, 1000);
+                var srcSize = buf.byteLength;
                 model = await parse(v, buf, /\.(igs|iges)$/i.test(sh.file.name || ''));
                 _models[key] = model;
                 delete _seedBuf[key];
+                saveCache(sh, model, srcSize);   // 기다리지 않는다 — 화면을 먼저
             }
             if (timer) { clearInterval(timer); timer = null; }
             tick(_t('3D 화면 준비 중…', 'Preparing 3D view…'));
             var lib = await threeP;
             build(sh, v, lib, model);
             setWait(v, '');
-            status(v, _t('부품 ' + v.parts.length + '개 · 읽기 ' + (model.ms / 1000).toFixed(1) + '초 · 끌기=회전 · 오른쪽 끌기=이동 · 휠=확대 · Alt+클릭=숨기기',
+            var took = ((Date.now() - t0) / 1000).toFixed(1);
+            status(v, _t('부품 ' + v.parts.length + '개 · ' + (model.fromCache ? 'NAS 저장본 ' : '읽기 ') + took + '초 · 끌기=회전 · 오른쪽 끌기=이동 · 휠=확대 · Alt+클릭=숨기기',
                 v.parts.length + ' parts · drag=rotate · right-drag=pan · wheel=zoom · Alt+click=hide'));
         } catch (e) {
             if (timer) clearInterval(timer);

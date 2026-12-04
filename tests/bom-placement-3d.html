@@ -25,7 +25,18 @@ var STEP = new URLSearchParams(location.search).get('step');
     await sleep(3000);
     var W = f.contentWindow, D = f.contentDocument, I = W._bomPlacementInternals;
     ok(!!W._bp3dAttach, 'js/95 로드');
-    W._dgUploadBlob = async function (folder, name, blob) { return { ok: true, name: name, size: blob.size }; };
+    // NAS 경계 가짜 — 올린 것을 메모리에 두고 /doc/get 으로 돌려준다(저장본 왕복을 진짜 코드로 지나게)
+    var nas = {};
+    W._dgUploadBlob = async function (folder, name, blob) { nas[folder + '|' + name] = blob; return { ok: true, name: name, size: blob.size }; };
+    var rf = W.fetch;
+    W.fetch = function (u) {
+      var su = String(u), qi = su.indexOf('/doc/get?');
+      if (qi >= 0) {
+        var q = new URLSearchParams(su.slice(qi + 9)), k = q.get('folder') + '|' + q.get('name');
+        return Promise.resolve(nas[k] ? new W.Response(nas[k], { status: 200 }) : new W.Response('{"ok":false,"error":"파일이 없습니다"}', { status: 404 }));
+      }
+      return rf.apply(this, arguments);
+    };
     W._markNonGanttDirty = function () {};
     W.tabData = W.tabData || {};
     W.tabData.bomByUnit = { '': { material: '999001', explosion: 'multi', hierarchyOk: true, notes: {}, locations: {}, _collapsed: {},
@@ -100,6 +111,22 @@ var STEP = new URLSearchParams(location.search).get('step');
     D.querySelector('#bp-3d-slot [data-b3="shot"]').click(); await sleep(1500);
     var last = I.data().sheets[I.data().sheets.length - 1];
     ok(I.data().sheets.length === n0 + 1 && last.kind === 'image' && !!last.from, '📸 → 2D 도면 등록 (' + (last && last.title) + ')');
+    // 💾 NAS 저장본 — 첫 읽기 뒤 '<원본>.mesh.gz' 가 올라가고, 메모리를 비우고 다시 열면 그걸로 연다
+    var ck = sh.file.folder + '|' + sh.file.name + '.mesh.gz';
+    for (var w1 = 0; w1 < 60 && !nas[ck]; w1++) await realSleep(500);
+    ok(!!nas[ck], '3D 저장본이 NAS 에 올라감 (' + (nas[ck] ? (nas[ck].size / 1048576).toFixed(1) + 'MB' : '없음') + ')');
+    var nParts = W._bp3dInternals.views[sh.id].parts.length;
+    W._bp3dDrop(sh.id); delete W._bp3dInternals.models[I.fkey(sh.file)];
+    var t1 = Date.now();
+    I.data().active = sh.id; W.bomPlacementRender();
+    var v2 = null;
+    for (var w2 = 0; w2 < 300; w2++) { v2 = W._bp3dInternals.views[sh.id]; if (v2 && (v2.ready || v2.err)) break; await realSleep(200); }
+    out.push('다시 열기(저장본) ' + ((Date.now() - t1) / 1000).toFixed(1) + '초(실시간 서버일 때만 실제 값)');
+    ok(v2 && v2.ready && W._bp3dInternals.models[I.fkey(sh.file)].fromCache, '다시 열면 저장본으로' + (v2 && v2.err ? ' 오류: ' + v2.err : ''));
+    ok(v2 && v2.parts.length === nParts, '저장본 부품 수 같음 (' + (v2 && v2.parts.length) + '/' + nParts + ')');
+    var pk = Object.keys(I.data().sheets[0].parts || {});
+    ok(pk.length === 1 && !!v2.byKey[pk[0]], '지정한 부품 열쇠가 저장본에서도 같은 부품');
+    ok((await W._bp3dCodec.decode(nas[ck], 12345)) === null, '원본 크기가 다르면 저장본 무시');
     // 눈으로 볼 화면 = 3D 자료로 돌아가 준비 상태
     I.data().active = sh.id; I.state.armed = '222222'; W.bomPlacementRender();
   } catch (e) { fail++; out.push('ERROR ' + (e && e.stack || e)); }
