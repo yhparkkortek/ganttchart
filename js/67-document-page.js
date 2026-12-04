@@ -3554,6 +3554,49 @@
                     }
                     return;
                 }
+                // ⌨️📏 [2026-12-04, 사용자 요청 "라벨에 txt 및 아이콘 바코드를 올려놓고 도안을
+                //    늘리고 줄이면 비율에 맞추어 자동 변경되어야 하는데 그렇지 않음 / 키보드로
+                //    크기를 변경할수 있었으면 좋겠음 crtl + 방향키"] 위 Delete 블록과 같은 방식
+                //    으로 네 종류(표시·인증마크·박스·QR/바코드) 중 지금 모달과 같은 code 로
+                //    선택된 것을 찾아 Ctrl(Cmd)+방향키로 크기를 바꾼다. `wem`/`hem` 은 처음부터
+                //    em 단위로 저장돼 있어 px 환산 없이 바로 더하면 된다 — 그래서 위에서 고친
+                //    "드래그가 inline px 를 남겨 도안 전체 리사이즈를 안 따라가던" 함정 자체에
+                //    안 걸린다. →/← 는 가로(wem), ↑/↓ 는 세로(hem) — `hem` 이 없는 표시·
+                //    인증마크는 가로 하나뿐이라 ↑/↓ 도 같은 wem 을 바꾼다. QR 은 늘 정사각형을
+                //    유지(어느 방향이든 wem=hem 같이 바뀐다). Shift 는 큰 걸음(1em).
+                var rdirs = { ArrowLeft: { axis: 'w', sign: -1 }, ArrowRight: { axis: 'w', sign: 1 }, ArrowUp: { axis: 'h', sign: -1 }, ArrowDown: { axis: 'h', sign: 1 } };
+                if ((ev.ctrlKey || ev.metaKey) && rdirs[ev.key]) {
+                    var m6 = window._docLabelArtModal;
+                    if (!m6) return;
+                    var rkinds = [
+                        { active: window._docLabelActiveNote, cache: window._docLabelNotesCache, hasH: false, minW: 3, defW: 10 },
+                        { active: window._docLabelActiveMark, cache: window._docLabelMarksCache, hasH: false, minW: 0.5, defW: 4 },
+                        { active: window._docLabelActiveBox, cache: window._docLabelBoxesCache, hasH: true, minW: 1.5, minH: 1, defW: 10, defH: 1.3 },
+                        { active: window._docLabelActiveCode, cache: window._docLabelCodesCache, hasH: true, minW: 2, minH: 1, defW: 10, defH: 3.5 }
+                    ];
+                    var rhit = null;
+                    for (var rki = 0; rki < rkinds.length; rki++) {
+                        if (rkinds[rki].active && rkinds[rki].active.code === m6.code) { rhit = rkinds[rki]; break; }
+                    }
+                    if (!rhit) return;
+                    var rlist = rhit.cache[m6.code] || [];
+                    var ritem = rlist[rhit.active.idx];
+                    if (!ritem) return;
+                    ev.preventDefault();
+                    var rd = rdirs[ev.key];
+                    var rstep = ev.shiftKey ? 1 : 0.3;
+                    var isQr = (ritem.kind === 'qr');
+                    if (rd.axis === 'w' || !rhit.hasH || isQr) {
+                        ritem.wem = Math.round(Math.max(rhit.minW, (typeof ritem.wem === 'number' ? ritem.wem : rhit.defW) + rd.sign * rstep) * 100) / 100;
+                        if (!rhit.hasH || isQr) ritem.hem = ritem.wem;
+                    } else {
+                        ritem.hem = Math.round(Math.max(rhit.minH, (typeof ritem.hem === 'number' ? ritem.hem : rhit.defH) + rd.sign * rstep) * 100) / 100;
+                    }
+                    _docLabelRefresh();
+                    clearTimeout(window._docLabelNoteKeyNudgeTimer);
+                    window._docLabelNoteKeyNudgeTimer = setTimeout(function () { window._docLabelNotesSave(m6.code); }, 400);
+                    return;
+                }
                 var dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
                 var d = dirs[ev.key];
                 if (!d) return;
