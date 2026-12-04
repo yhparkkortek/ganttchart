@@ -3101,12 +3101,23 @@
         var w = widthPxOverride || img.getBoundingClientRect().width;
         if (!w) return;
         var px = window._docLabelNoteFontPx(w);
-        [].slice.call(bodyEl.querySelectorAll('[data-note-wrap], [data-mark-wrap], [data-box-wrap], [data-code-wrap]'))
+        // 마크·박스·QR/바코드는 `fontScale` 이 없는 종류라 공통 바닥(px)을 그대로.
+        [].slice.call(bodyEl.querySelectorAll('[data-mark-wrap], [data-box-wrap], [data-code-wrap]'))
             .forEach(function (el) { el.style.fontSize = px + 'px'; });
-        // 🔤🔤 [2026-11-13 2차] 글자 상자 안 **글자 자신**(`[data-note-text]`)은 그 표시 하나만의
-        //    `fontScale` 을 따로 적용 — wrap 의 px 와 분리해 그 표시만 커지고 너비박스
-        //    틀은 그대로 둔다(틀을 같이 키우면 다른 표시까지 밀려 레이아웃이 흔들린다).
         var notesArr = window._docLabelNotesCache[code] || [];
+        // 📏📏 [2026-12-04, 사용자 요청 "글자 크기를 키우면 점선 박스도 글자 크기와 비례적으로
+        //    커져서 글자가 1행을 유지하도록"] 전엔 표시(note)의 **wrap**(너비박스가 `wem em`을
+        //    읽는 그 조상)도 공통 바닥(px)에 고정해 두고 글자(`[data-note-text]`)만 그 표시의
+        //    `fontScale`로 커졌다 — 그래서 글자를 키우면 너비는 그대로인 채 글자만 커져 2행으로
+        //    접혔다(선택 중엔 그 너비박스에 초록 점선 테두리가 보인다). wrap 의 font-size도
+        //    **같은 `fontScale`**(`_docLabelNoteTextFontPx`, 글자와 완전히 같은 값)로 맞추면
+        //    `wem em` 너비가 글자와 같은 비율로 같이 커져 1행 그대로 유지된다. (다른 표시를
+        //    밀어내는 것에 대한 옛 우려는 — 표시마다 `x,y`가 독립 좌표라 애초에 서로 안 민다.)
+        [].slice.call(bodyEl.querySelectorAll('[data-note-wrap]')).forEach(function (el) {
+            var ni = Number(el.getAttribute('data-note-idx'));
+            var n = notesArr[ni];
+            el.style.fontSize = window._docLabelNoteTextFontPx(w, n) + 'px';
+        });
         [].slice.call(bodyEl.querySelectorAll('[data-note-text]')).forEach(function (el) {
             var ni = Number(el.getAttribute('data-note-idx2'));
             var n = notesArr[ni];
