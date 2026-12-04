@@ -120,7 +120,7 @@ Telegram 알람 + 주간 업무 보고 + 캘린더 뷰를 하나의 페이지에
 | `06-theme-color-chart.js` | 테마 색상 반영 & 차트 막대 색 |
 | `07-data-loss-safeguard.js` | 데이터 유실 방지 안전장치 |
 | `08-filter-ui.js` | 필터 UI |
-| `09-autosave-user-id.js` | 1분 자동 저장, 로컬 사용자 식별 |
+| `09-autosave-user-id.js` | 💾 자동 저장(2026-12-04 사용자 결정 — 입력이 60초 멈추면 · 계속 작업해도 바뀐 지 5분 넘으면 입력 5초 틈에 · 탭을 숨길 때, 수치 `AUTOSAVE_POLICY` 데이터, 저장마다 파일 통째라 간격을 더 줄이기 전에 측정 기록부터 · 옛 규칙은 "3분 무입력" 하나였다), 로컬 사용자 식별 |
 | `10-gantt-filter-date-ui.js` | 필터 티어드롭 팝업, 날짜 UI |
 | `11-mobile-detect.js` | 모바일/카카오톡 인앱 브라우저 감지 |
 | `12-mobile-longpress.js` | 모바일 롱탭 → 텍스트 수정 |

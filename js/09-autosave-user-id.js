@@ -141,48 +141,73 @@
         window.currentUserName = tempUser; 
     };
 
-  // 3분 자동 저장 (마지막 저장 기록 대비 수정이 있을 때만 작동)
-    let inactivityTimer = null;
-    function resetInactivityTimer() {
-        clearTimeout(inactivityTimer);
-        inactivityTimer = setTimeout(() => {
-            let currentLogs = window.changeLogs ? window.changeLogs.length : 0;
-            let savedLogs = window.lastSavedLogCount || 0;
-            // 💡 Gantt 표 편집뿐 아니라 Summary/Brief SPEC/M.C Table 편집도 같이 확인
-            const hasChanges = currentLogs > savedLogs || window._nonGanttDirty || window._cpThemeDirty;
-            if (!hasChanges) return;
-            if (window.currentDriveFileId) {
-                // 🐛 [2026-09-11 버그 수정] Summary 필수 항목(고객사/고객모델명/KTK PN_모델명/담당자)을
-                //    수정하려고 잠깐 지워둔 사이 이 3분 타이머가 돌면, saveToGoogleDrive()가 내부적으로
-                //    validateRequiredProjectInfo()에 걸려 alert()로 "필수 정보를 입력하세요" 팝업을
-                //    사용자가 한창 편집 중인데 갑자기 띄웠다(그 alert이 Summary 탭으로 강제 전환까지 시킴).
-                //    자동저장은 "새 프로젝트" 분기처럼 조용히 실패해야 한다 — suppressAlert로 alert을
-                //    막고, 막힌 경우엔 토스트 + 로컬 백업으로만 알린다(다음 3분 뒤 필드가 채워져 있으면
-                //    정상적으로 저장됨).
-                saveToGoogleDrive({ suppressAlert: true }).then(function(ok) {
-                    if (ok === false && window.showToast) {
-                        window.showToast(window._t(
-                            '💾 Summary 필수 항목이 비어 있어 자동저장을 건너뛰었습니다 — 입력을 마친 뒤 저장해주세요',
-                            '💾 Auto-save skipped — a required Summary field is empty. Please fill it in and save.'
-                        ), 'warning', 6000);
-                        if (window._saveLocalBackup) window._saveLocalBackup('autosave-missing-required-info');
-                    }
-                });
-            } else if (window.showToast) {
-                // 💡 [버그 수정] 아직 한 번도 저장 안 한 "새 프로젝트"는 자동저장을 그대로 걸면 3분 타이머가
-                //    느닷없이 관리자 비밀번호 입력창(prompt)을 띄우게 되어 당황스럽다. 대신 조용한 알림으로
-                //    "저장 안 됐다"는 사실만 계속 상기시킨다 — 예전엔 이 경우 자동저장도, 알림도 전혀 없이
-                //    조용히 넘어가서 작업 내용이 사라져도 알아챌 방법이 없었다.
-                window.showToast(window._t('💾 아직 저장 안 된 새 프로젝트 작업이 있습니다 — 수동으로 저장해주세요', '💾 You have unsaved work on a new project — please save manually'), 'warning', 6000);
-                // 💡 [2026-08-25 신규] Drive에 올릴 곳(fileId)이 아직 없는 새 프로젝트는 saveToGoogleDrive() 자체를
-                //    안 타서 위 disconnect 경로도 안 거친다 — 그래도 브라우저가 꺼지면 그대로 유실되므로 이 경로에서도
-                //    별도로 로컬 백업을 남겨 최소한의 안전장치를 확보한다.
-                if (window._saveLocalBackup) window._saveLocalBackup('new-project-no-drive-file');
+  // 💾 자동 저장 (마지막 저장 기록 대비 수정이 있을 때만 작동)
+    // ⏱ [2026-12-04 사용자 결정 "추천부터 적용하고 지켜보기"] 예전엔 "입력이 3분 멈추면" 하나뿐이라 계속 작업하면 영영 안 저장했다.
+    //    → ① 입력이 idleSec(60초) 멈추면 저장 ② 계속 작업 중이어도 바뀐 지 maxDirtyMin(5분)이 넘으면 입력이 inputGapSec(5초)
+    //    멈춘 틈에 저장(타자 도중엔 안 끼어든다) ③ 탭을 숨기거나 다른 창으로 갈 때 바뀐 게 있으면 바로 저장.
+    //    수치는 데이터 — 지켜보다 바꾸려면 여기 한 곳. 저장은 원래대로 saveToGoogleDrive(차례 대기열이 겹치지 않게 한다).
+    //    ⚠️ 저장마다 프로젝트 파일을 통째로 올린다(STELLAR32 ≈5MB, 실측 한 번에 0.26~0.4초 멈춤 몇 번) — 간격을 더 줄이기 전에
+    //    측정 기록(js/85)으로 저장 횟수·멈춤을 볼 것. 브라우저 로컬 사본(_saveLocalBackup)은 매번 쓰지 않는다(전체 직렬화라 무겁다 —
+    //    2026-10-28 클릭마다 넣었다가 앱이 느려졌다), 저장 실패 때만 쓴다(아래).
+    window.AUTOSAVE_POLICY = window.AUTOSAVE_POLICY || { idleSec: 60, maxDirtyMin: 5, inputGapSec: 5, onHide: true, checkSec: 5, failBackoffMin: 3, newProjectRemindSec: 180 };
+    const _asHasChanges = function() {
+        const currentLogs = window.changeLogs ? window.changeLogs.length : 0;
+        const savedLogs = window.lastSavedLogCount || 0;
+        // 💡 Gantt 표 편집뿐 아니라 Summary/Brief SPEC/M.C Table 편집도 같이 확인
+        return currentLogs > savedLogs || !!window._nonGanttDirty || !!window._cpThemeDirty;
+    };
+    let _asLastInputAt = Date.now(), _asDirtySince = 0, _asInFlight = false, _asBackoffUntil = 0, _asRemindedAt = 0;
+    window._autosaveState = function() { return { lastInputAt: _asLastInputAt, dirtySince: _asDirtySince, inFlight: _asInFlight, backoffUntil: _asBackoffUntil, policy: window.AUTOSAVE_POLICY }; };
+    const _asSave = function(why) {
+        if (_asInFlight) return;
+        _asInFlight = true;
+        // 🐛 [2026-09-11 버그 수정] Summary 필수 항목(고객사/고객모델명/KTK PN_모델명/담당자)을
+        //    수정하려고 잠깐 지워둔 사이 자동저장이 돌면, saveToGoogleDrive()가 내부적으로
+        //    validateRequiredProjectInfo()에 걸려 alert()로 "필수 정보를 입력하세요" 팝업을
+        //    사용자가 한창 편집 중인데 갑자기 띄웠다(그 alert이 Summary 탭으로 강제 전환까지 시킴).
+        //    자동저장은 "새 프로젝트" 분기처럼 조용히 실패해야 한다 — suppressAlert로 alert을
+        //    막고, 막힌 경우엔 토스트 + 로컬 백업으로만 알린다(필드가 채워져 있으면 다음 차례에 정상 저장).
+        Promise.resolve().then(function() { return saveToGoogleDrive({ suppressAlert: true }); }).then(function(ok) {
+            if (ok === false) {
+                _asBackoffUntil = Date.now() + (window.AUTOSAVE_POLICY.failBackoffMin || 3) * 60000;   // 5초마다 토스트가 쏟아지지 않게
+                if (window.showToast) window.showToast(window._t(
+                    '💾 Summary 필수 항목이 비어 있어 자동저장을 건너뛰었습니다 — 입력을 마친 뒤 저장해주세요',
+                    '💾 Auto-save skipped — a required Summary field is empty. Please fill it in and save.'
+                ), 'warning', 6000);
+                if (window._saveLocalBackup) window._saveLocalBackup('autosave-missing-required-info');
             }
-        }, 180000);
-    }
-    ['mousemove', 'keydown', 'click', 'scroll', 'wheel'].forEach(evt => window.addEventListener(evt, resetInactivityTimer));
-    resetInactivityTimer();
+        }, function(e) {
+            _asBackoffUntil = Date.now() + (window.AUTOSAVE_POLICY.failBackoffMin || 3) * 60000;
+            console.warn('[자동저장] 실패(' + why + '):', e && e.message);
+        }).then(function() { _asInFlight = false; });
+    };
+    const _asTick = function(fromHide) {
+        const P = window.AUTOSAVE_POLICY || {};
+        const now = Date.now();
+        if (!_asHasChanges()) { _asDirtySince = 0; return; }
+        if (!_asDirtySince) _asDirtySince = now;
+        if (_asInFlight || now < _asBackoffUntil) return;
+        const idleMs = now - _asLastInputAt;
+        if (window.currentDriveFileId) {
+            if (fromHide) { if (P.onHide !== false) _asSave('hide'); return; }
+            if (idleMs >= (P.idleSec || 60) * 1000) { _asSave('idle'); return; }
+            if (now - _asDirtySince >= (P.maxDirtyMin || 5) * 60000 && idleMs >= (P.inputGapSec || 5) * 1000) { _asSave('max-dirty'); return; }
+        } else if (!fromHide && idleMs >= (P.newProjectRemindSec || 180) * 1000 && _asRemindedAt < _asLastInputAt) {
+            // 💡 [버그 수정] 아직 한 번도 저장 안 한 "새 프로젝트"는 자동저장을 그대로 걸면 느닷없이 관리자 비밀번호
+            //    입력창(prompt)을 띄우게 되어 당황스럽다. 대신 조용한 알림으로 "저장 안 됐다"는 사실만 상기시킨다
+            //    (입력이 한 번 멈출 때마다 한 번).
+            _asRemindedAt = now;
+            if (window.showToast) window.showToast(window._t('💾 아직 저장 안 된 새 프로젝트 작업이 있습니다 — 수동으로 저장해주세요', '💾 You have unsaved work on a new project — please save manually'), 'warning', 6000);
+            // 💡 [2026-08-25 신규] Drive에 올릴 곳(fileId)이 아직 없는 새 프로젝트는 saveToGoogleDrive() 자체를
+            //    안 타서 위 disconnect 경로도 안 거친다 — 그래도 브라우저가 꺼지면 그대로 유실되므로 이 경로에서도
+            //    별도로 로컬 백업을 남겨 최소한의 안전장치를 확보한다.
+            if (window._saveLocalBackup) window._saveLocalBackup('new-project-no-drive-file');
+        }
+    };
+    ['mousemove', 'keydown', 'click', 'scroll', 'wheel'].forEach(evt => window.addEventListener(evt, function() { _asLastInputAt = Date.now(); }, { passive: true }));
+    setInterval(function() { _asTick(false); }, ((window.AUTOSAVE_POLICY || {}).checkSec || 5) * 1000);
+    document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'hidden') _asTick(true); });
+    window._autosaveTick = _asTick;   // 하네스용
 
     // 안전장치: 뒤로가기(백스페이스) 차단
     window.addEventListener('keydown', function(e) {
