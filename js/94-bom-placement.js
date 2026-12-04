@@ -150,6 +150,7 @@
                 if (!c || seen[id]) return;
                 seen[id] = 1; m[c] = (m[c] || 0) + 1;
             });
+            (sh.harness || []).forEach(function (h) { if (h.code) m[h.code] = (m[h.code] || 0) + 1; });   // 🔌 하네스 하나 = 1
         });
         return m;
     };
@@ -464,7 +465,7 @@
         var d = data(), spots = [];
         d.sheets.forEach(function (s) {
             (s.marks || []).forEach(function (m, i) { if (m.code === code) spots.push({ s: s, mi: i, p: m.p || 1 }); });
-            if (Object.keys(s.parts || {}).some(function (k) { return s.parts[k].code === code; })) spots.push({ s: s, mi: -1 });
+            if (Object.keys(s.parts || {}).some(function (k) { return s.parts[k].code === code; }) || (s.harness || []).some(function (h) { return h.code === code; })) spots.push({ s: s, mi: -1 });
         });
         if (!spots.length) return false;
         var n = (ST.locIdx[code] || 0) % spots.length;

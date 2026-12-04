@@ -35,6 +35,8 @@
         explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
         chipGap: 26,                 // 칩을 모델 바깥 테두리에서 띄우는 거리(px)
         maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
+        harnessColor: 0xf08c00,      // 🔌 하네스(케이블) 색 — 회색 부품 위에서 보이게
+        harnessRadius: 0.004,        // 굵기 = 모델 크기 × 이 비율
         maxLabels: 400,
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
         cacheSuffix: '.mesh.gz',     // 원본 옆에 '<원본이름>.mesh.gz'
@@ -214,6 +216,7 @@
             + _esc(_t('분해', 'Explode')) + ' <input data-b3ex type="range" min="0" max="100" value="0" style="width:90px; height:14px; margin:0;"></span>'
             + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(돌리기는 꺼짐) — 옮긴 자리는 저장', 'Drag parts to move them (saved)'))
             + B('reset', '↺ ' + _t('조립', 'Assemble'), _t('분해·옮긴 자리를 모두 원래대로', 'Reset explode and moves'))
+            + B('harness', '🔌 ' + _t('하네스', 'Harness'), _t('커넥터를 차례로 눌러 하네스(케이블)를 그린다 — 중간 경유점도 누르기 · 더블클릭/Enter/다시 누르기 = 완료 · Backspace 한 점 취소 · Esc 취소', 'Click connectors to draw a harness'))
             + B('tree', '🔍 ' + _t('부품 목록', 'Parts'), _t('부품 이름으로 찾아 고르기 — 안쪽에 가려 누를 수 없는 부품(보드 등)도', 'Find parts by name — even hidden inside'))
             + B('shot', '📸 ' + _t('도면으로', 'To drawing'), _t('지금 화면을 2D 도면으로 등록(그 위에 지시선 핀)', 'Save this view as a 2D drawing')) + '</span></div>'
             + '<div class="b3-tree" style="display:none; position:absolute; left:8px; top:40px; bottom:30px; width:300px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden;">'
@@ -384,6 +387,7 @@
         };
         walk(model.root || { meshes: [], children: [] }, '0', [], null);
         v.renderer = renderer; v.scene = scene; v.camera = camera; v.group = group; v.parts = parts; v.byKey = {};
+        v.hGroup = new THREE.Group(); scene.add(v.hGroup);
         parts.forEach(function (p) { v.byKey[p.userData.key] = p; });
         v.groups = {};
         parts.forEach(function (p) { (v.groups[p.userData.grp] = v.groups[p.userData.grp] || []).push(p); });
@@ -448,8 +452,98 @@
             var d = v.grpDir[gid], m = mv[gid] || [0, 0, 0];
             v.groups[gid].forEach(function (p) { p.position.set(d.x * f + m[0], d.y * f + m[1], d.z * f + m[2]); });
         });
+        buildHarness(v);
         render(v);
     };
+    // ── 🔌 하네스 (2026-12-04 사용자 요청 "커넥터를 클릭해서 HARNESS 연결을 만들고 코드를 배치") ──
+    //   sheet.harness = [{ id, code, pts:[{ g:부품그룹, p:[x,y,z] (그 부품 기준 자리) }] }] — 점은 누른 부품에 붙어
+    //   분해·끌어 옮겨도 따라간다. 하네스 하나 = 그 코드 1개(js/94 placedMap).
+    var hWorld = function (v, q) {
+        var THREE = v.THREE, g = (v.groups[q.g] || [])[0], o = g ? g.position : new THREE.Vector3();
+        return new THREE.Vector3(q.p[0] + o.x, q.p[1] + o.y, q.p[2] + o.z);
+    };
+    var hRadius = function (v) { var sz = v.box.getSize(new v.THREE.Vector3()); return Math.max(sz.x, sz.y, sz.z) * C.harnessRadius; };
+    var hTube = function (v, pts, color, data) {
+        var THREE = v.THREE, R = hRadius(v), out = [];
+        if (pts.length >= 2) {
+            var curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+            var tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(24, pts.length * 20), R, 8, false),
+                new THREE.MeshStandardMaterial({ color: color, metalness: 0.05, roughness: 0.6 }));
+            tube.userData = Object.assign({ mid: curve.getPoint(0.5) }, data || {});
+            out.push(tube);
+        }
+        pts.forEach(function (pt, i) {   // 커넥터(양 끝)는 큰 점, 경유점은 작은 점
+            var end = i === 0 || i === pts.length - 1;
+            var s2 = new THREE.Mesh(new THREE.SphereGeometry(R * (end ? 2.2 : 1.3), 12, 8), new THREE.MeshStandardMaterial({ color: color }));
+            s2.position.copy(pt); s2.userData = Object.assign({}, data || {});
+            out.push(s2);
+        });
+        return out;
+    };
+    var buildHarness = function (v) {
+        if (!v.hGroup) return;
+        while (v.hGroup.children.length) { var c = v.hGroup.children.pop(); if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }
+        var st = I().state || {}, armed = st.armed || '', hlc = st.hlCode || '';
+        ((v.sheet && v.sheet.harness) || []).forEach(function (h) {
+            var on = v.sel === 'h:' + h.id || (h.code && (h.code === armed || h.code === hlc));
+            hTube(v, h.pts.map(function (q) { return hWorld(v, q); }), on ? C.armedColor : C.harnessColor, { harness: h.id }).forEach(function (o) { v.hGroup.add(o); });
+        });
+        if (v.hDraw && v.hDraw.pts.length) {   // 그리는 중 — 반투명 미리보기
+            hTube(v, v.hDraw.pts.map(function (q) { return hWorld(v, q); }), C.armedColor, { preview: true }).forEach(function (o) {
+                o.material.transparent = true; o.material.opacity = 0.7; v.hGroup.add(o);
+            });
+        }
+    };
+    var hPick = function (v, ev) {
+        if (!v.hGroup || !v.hGroup.children.length) return null;
+        var THREE = v.THREE, r = v.renderer.domElement.getBoundingClientRect();
+        var rc = new THREE.Raycaster();
+        rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
+        var hits = rc.intersectObjects(v.hGroup.children.filter(function (o) { return o.userData.harness; }), false);
+        return hits.length ? hits[0].object.userData.harness : null;
+    };
+    var hFind = function (v, id) { return ((v.sheet && v.sheet.harness) || []).filter(function (h) { return h.id === id; })[0]; };
+    var hStatus = function (v) {
+        var n = v.hDraw ? v.hDraw.pts.length : 0;
+        status(v, '🔌 ' + (n ? _t('점 ' + n + '개 — 다음 커넥터·경유점을 누르세요 · 더블클릭/Enter/🔌 다시 = 완료 · Backspace 한 점 취소 · Esc 취소', n + ' point(s)') : _t('첫 커넥터를 누르세요 (Esc 취소)', 'Click the first connector')));
+    };
+    var hFinish = function (v) {
+        var dr = v.hDraw; v.hDraw = null;
+        var bh = v.host.querySelector('[data-b3="harness"]'); if (bh) bh.style.boxShadow = '';
+        if (!dr || dr.pts.length < 2) { buildHarness(v); status(v, dr ? _t('하네스는 점이 2개 이상이어야 합니다 — 취소했습니다.', 'Need 2+ points — cancelled.') : ''); render(v); return; }
+        var ii = I(), st = ii.state || {}, code = st.armed || '';
+        if (code && ii.leftOf) { var L = ii.leftOf(code); if (L.it && !L.left) { _toast(ii.fullMsg(L), 'warning', 4000); code = ''; } }
+        var d = ii.dataW ? ii.dataW() : null, cur = d ? d.sheets.filter(function (s2) { return s2.id === v.sheet.id; })[0] : v.sheet;
+        cur.harness = cur.harness || [];
+        var h = { id: 'h' + Date.now().toString(36), code: code, pts: dr.pts };
+        cur.harness.push(h);
+        if (!code) v.sel = 'h:' + h.id;
+        if (ii.dirty) ii.dirty();
+        _toast(code ? _t('하네스 ' + code + ' 를 그렸습니다.', 'Harness ' + code + ' added.') : _t('하네스를 그렸습니다 — 왼쪽 BOM 목록에서 하네스 코드를 누르면 붙습니다.', 'Harness drawn — click its BOM code on the left.'), 'success', 3500);
+        if (code) { var it = (ii.level1 ? ii.level1() : []).filter(function (x) { return x.code === code; })[0]; var have = (ii.placedMap ? ii.placedMap() : {})[code] || 0; if (it && have >= ii.needOf(it)) st.armed = ''; }
+        if (ii.renderAll) ii.renderAll(); else { buildHarness(v); render(v); }
+    };
+    var hDelete = function (v, id) {
+        var h = hFind(v, id);
+        if (!h || !confirm(_t('하네스' + (h.code ? ' ' + h.code : '') + ' 를 지웁니다.', 'Delete this harness?'))) return;
+        var ii = I(), d = ii.dataW ? ii.dataW() : null, cur = d ? d.sheets.filter(function (s2) { return s2.id === v.sheet.id; })[0] : v.sheet;
+        cur.harness = (cur.harness || []).filter(function (x) { return x.id !== id; });
+        if (v.sel === 'h:' + id) v.sel = '';
+        if (ii.dirty) ii.dirty();
+        if (ii.renderAll) ii.renderAll();
+    };
+    document.addEventListener('keydown', function (ev) {
+        var v = null;
+        Object.keys(_views).forEach(function (k) { if (_views[k].hDraw || (_views[k].sel && String(_views[k].sel).indexOf('h:') === 0)) v = _views[k]; });
+        if (!v || !v.host.isConnected || /INPUT|TEXTAREA|SELECT/.test((ev.target && ev.target.tagName) || '')) return;
+        if (v.hDraw) {
+            if (ev.key === 'Enter') { ev.preventDefault(); hFinish(v); }
+            else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); v.hDraw.pts = []; hFinish(v); }
+            else if (ev.key === 'Backspace') { ev.preventDefault(); v.hDraw.pts.pop(); hStatus(v); buildHarness(v); render(v); }
+            return;
+        }
+        if (ev.key === 'Delete') { ev.preventDefault(); hDelete(v, String(v.sel).slice(2)); }
+    }, true);
     // 외곽선 — 큰 모델은 한 번에 만들면 멈추므로 조금씩
     var buildEdges = function (v) {
         var THREE = v.THREE, i = 0, mat = new THREE.LineBasicMaterial({ color: C.edgeColor, transparent: true, opacity: 0.75 });
@@ -527,6 +621,7 @@
             mat.depthWrite = mat.opacity === 1;
         });
         v.sheet = sh;
+        buildHarness(v);
         render(v);
     };
     // 🏷 [2026-12-04 사용자 요청 "코드 칩 ×수량 · 선으로 부품에 연결"] 코드마다 칩 하나('117451 ×28') —
@@ -555,6 +650,12 @@
             var sp = proj(gb.getCenter(new THREE.Vector3()));
             if (!sp.ok) return;
             (byCode[a.code] = byCode[a.code] || []).push(sp);
+        });
+        if (v.hGroup) v.hGroup.children.forEach(function (o) {
+            var hh3 = o.userData.harness && o.userData.mid && hFind(v, o.userData.harness);
+            if (!hh3 || !hh3.code) return;
+            var sp3 = proj(o.userData.mid);
+            if (sp3.ok) (byCode[hh3.code] = byCode[hh3.code] || []).push(sp3);
         });
         // 모델의 화면 테두리(보이는 부품 상자 8꼭짓점)
         var mb = new THREE.Box3();
@@ -621,7 +722,7 @@
         var cv = v.renderer.domElement, down = null, lastHover = 0, drag = null;
         cv.addEventListener('pointerdown', function (ev) {
             down = { x: ev.clientX, y: ev.clientY, b: ev.button };
-            if (v.dragMode && ev.button === 0) {   // ✋ 끌어서 분해 — 누른 부품(그룹)을 화면과 평행한 면에서 옮긴다
+            if (v.dragMode && ev.button === 0 && !v.hDraw) {   // ✋ 끌어서 분해 — 누른 부품(그룹)을 화면과 평행한 면에서 옮긴다
                 var p = pick(v, ev);
                 if (!p) return;
                 var THREE = v.THREE, n = new THREE.Vector3();
@@ -633,8 +734,11 @@
                 cv.setPointerCapture(ev.pointerId);
             }
         });
+        cv.addEventListener('dblclick', function (ev) { if (v.hDraw) { ev.preventDefault(); if (v.hDraw.pts.length > 2) v.hDraw.pts.pop(); hFinish(v); } });
         cv.addEventListener('contextmenu', function (ev) {
             ev.preventDefault();
+            var hid0 = hPick(v, ev);
+            if (hid0) { hDelete(v, hid0); return; }
             var p = pick(v, ev);
             if (p) { p.visible = false; v.hidden = (v.hidden || 0) + 1; status(v, _t('숨김: ', 'Hidden: ') + p.userData.name + _t(' · 👁 로 다시 보이기', ' · 👁 to show')); render(v); }
         });
@@ -650,6 +754,27 @@
             var moved = Math.abs(ev.clientX - down.x) + Math.abs(ev.clientY - down.y) > 4;
             down = null;
             if (moved) return;
+            if (v.hDraw) {   // 🔌 그리는 중 — 부품 표면을 누른 자리(표면에서 굵기만큼 띄운 점)를 그 부품에 붙여 둔다
+                var THREE = v.THREE, rr = v.renderer.domElement.getBoundingClientRect(), rc0 = new THREE.Raycaster();
+                rc0.setFromCamera(new THREE.Vector2(((ev.clientX - rr.left) / rr.width) * 2 - 1, -((ev.clientY - rr.top) / rr.height) * 2 + 1), v.camera);
+                var hs = rc0.intersectObjects(v.parts.filter(function (q) { return q.visible && q.material.opacity > 0.5; }), false);
+                if (!hs.length) { status(v, _t('🔌 부품 위를 누르세요', '🔌 Click on a part')); return; }
+                var hh = hs[0], nrm = hh.face ? hh.face.normal.clone().transformDirection(hh.object.matrixWorld) : new THREE.Vector3();
+                if (nrm.dot(rc0.ray.direction) > 0) nrm.negate();
+                var wp = hh.point.clone().add(nrm.multiplyScalar(hRadius(v) * 1.5)), o0 = hh.object.position;
+                v.hDraw.pts.push({ g: hh.object.userData.grp, p: [wp.x - o0.x, wp.y - o0.y, wp.z - o0.z] });
+                hStatus(v); buildHarness(v); render(v);
+                return;
+            }
+            var hid = hPick(v, ev);
+            if (hid) {   // 하네스 누르기 — 고르기(초록), 코드가 있으면 BOM 행으로
+                v.sel = v.sel === 'h:' + hid ? '' : 'h:' + hid;
+                var hh2 = hFind(v, hid);
+                status(v, v.sel ? '🔌 ' + (hh2 && hh2.code ? hh2.code : _t('코드 없음 — 왼쪽 BOM 목록을 누르면 붙습니다', 'no code')) + _t(' · Delete 키 = 지우기', ' · Delete = remove') : '');
+                if (v.sel && hh2 && hh2.code && window.bomPlacementJump) window.bomPlacementJump(hh2.code);
+                buildHarness(v); refresh(v.sheet, v);
+                return;
+            }
             var p = pick(v, ev);
             if (!p) return;
             if (ev.altKey) { p.visible = false; v.hidden = (v.hidden || 0) + 1; render(v); return; }
@@ -741,6 +866,18 @@
     window._bp3dAssignSelected = function (sh, code) {
         var v = _views[sh.id];
         if (!v || !v.ready || !v.sel) return false;
+        if (String(v.sel).indexOf('h:') === 0) {
+            var hh = hFind(v, String(v.sel).slice(2));
+            if (!hh) return false;
+            if (hh.code === code) hh.code = '';
+            else {
+                var L = I().leftOf ? I().leftOf(code) : null;
+                if (L && L.it && !L.left) { _toast(I().fullMsg(L), 'warning', 4000); return true; }
+                hh.code = code;
+            }
+            v.sel = ''; if (I().dirty) I().dirty(); if (I().renderAll) I().renderAll();
+            return true;
+        }
         var ok = assignGroup(sh, v, v.sel, code);
         if (ok) { v.sel = ''; v.xray = false; treeRender(v); if (I().renderAll) I().renderAll(); }
         return true;
@@ -769,6 +906,13 @@
         if (!v.ready) return;
         if (a === 'ghost') { v.ghost = !v.ghost; refresh(v.sheet, v); return; }
         if (a === 'showall') { v.parts.forEach(function (p) { p.visible = true; }); v.hidden = 0; render(v); return; }
+        if (a === 'harness') {
+            if (v.hDraw) { hFinish(v); return; }
+            v.hDraw = { pts: [] }; v.sel = '';
+            if (v.dragMode) btn(v, 'drag');
+            var bh = v.host.querySelector('[data-b3="harness"]'); if (bh) bh.style.boxShadow = 'inset 0 0 0 2px ' + '#f08c00';
+            hStatus(v); return;
+        }
         if (a === 'tree') {
             var tb = v.host.querySelector('.b3-tree'), open = tb.style.display === 'none';
             tb.style.display = open ? 'flex' : 'none';
