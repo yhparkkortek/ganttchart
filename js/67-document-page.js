@@ -2699,8 +2699,17 @@
     //    클릭이 안 거친다) — 그러니 여기 들어왔다는 것 자체가 "빈 배경을 눌렀다"는 뜻이다.
     //    선택된 게 있으면 전부 푼다. ⚠️ [2026-12-04] "표시 추가" 가 더는 이 클릭을 기다리지
     //    않는다(`_docLabelNoteArm` 이 바로 메뉴를 띄운다) — 배경 클릭의 뜻은 그대로.
+    // 🔁🔁 [2026-12-04 2차, 사용자 요청 "무언가를 바꾸고 썸네일을 클릭하면 변경 이미지 반영
+    //    되는데 그 클릭 기능을 라벨 도안 배경 클릭시에도 동일하게 동작하도록"] 표 썸네일
+    //    클릭(`_docLabelArtModalOpen`)은 모달을 열기 **전에** `_docRender()`를 한 번 더 불러
+    //    그 행 썸네일을 최신으로 맞춘다(위 2026-11-19 주석) — 모달이 이미 열려 있는 동안엔
+    //    그 계기가 없어, 안에서 고치고 **닫지 않은 채** 표를 보면 썸네일이 당장은 그대로였다.
+    //    배경을 누를 때도 같은 `_docRender()`를 불러 같은 효과를 낸다(모달 본문은 그대로 —
+    //    `_docRender()`는 `#doc-page-body`만 다시 그리고 모달(`#doclabelart-overlay`)은 별도
+    //    오버레이라 서로 안 건드린다).
     window._docLabelImgClick = function (ev, code) {
         if (window._docLabelClearActiveMarkers) window._docLabelClearActiveMarkers();
+        if (window._docRender) window._docRender();
     };
     window._docLabelNoteDel = async function (code, i) {
         var list = window._docLabelNotesCache[code] || [];
