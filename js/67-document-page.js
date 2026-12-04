@@ -7891,7 +7891,7 @@
                + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">'
                + _esc(_t('열기', 'Open')) + '</a>'
                + '<a href="#" onclick="window._docAttachRemove(' + pmArgs + ');return false;"'
-               + ' style="font-size:10px; color:#b1432f;">' + _esc(_t('떼기', 'Remove')) + '</a>'
+               + ' style="font-size:10px; color:#b1432f;">🗑️ ' + _esc(_t('삭제', 'Delete')) + '</a>'
                + '</div></div>';
         });
         h += '</div><div class="doc-noprint" style="margin-top:6px;">'
@@ -8143,7 +8143,7 @@
                        + '<div class="doc-noprint" style="text-align:right;">'
                        + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" style="font-size:10px; color:var(--ui-accent, #00707d);">열기</a> '
                        + '<a href="#" onclick="window._docAttachRemove(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i + ');return false;"'
-                       + ' style="font-size:10px; color:#b1432f;">떼기</a></div></div>';
+                       + ' style="font-size:10px; color:#b1432f;">🗑️ ' + _esc(_t('삭제', 'Delete')) + '</a></div></div>';
                 });
                 h += '</div><div class="doc-noprint" style="margin-top:6px;">'
                    + '<button onclick="window._docAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
@@ -8826,7 +8826,7 @@
                                     + ' · <a href="#" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#000;">↺ '
                                     + _esc(_t('도면 바꾸기', 'Replace drawing')) + '</a>'
                                     + ' · <a href="#" onclick="window._docLabelAttachReset(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#b1432f;">🗑️ '
-                                    + _esc(_t('지우기', 'Clear')) + '</a>')
+                                    + _esc(_t('삭제', 'Delete')) + '</a>')
                                + '</div>'
                                + (placing2 == null ? '<div style="margin-top:6px;">' + _laLinkBtnHtml(form.id, scope2, view2, true) + '</div>' : '')
                                + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 + '|' + view2 ? _laLinkListHtml(form.id, scope2, view2) : '');
