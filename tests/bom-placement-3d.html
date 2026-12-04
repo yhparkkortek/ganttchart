@@ -64,6 +64,25 @@ var STEP = new URLSearchParams(location.search).get('step');
     var names = v.parts.slice(0, 12).map(function (p) { return '  · ' + p.userData.trail + ' / ' + p.userData.name; });
     out.push('부품 이름 예:\n' + names.join('\n'));
     ok(v.parts.length > 0, '부품 메시가 만들어졌다');
+    // 진짜 그려졌나 — 캔버스에서 배경색이 아닌 픽셀 비율 + 모델 상자 + WebGL 상태
+    var drawn = function (vv) {
+      vv.renderer.render(vv.scene, vv.camera);
+      var gl = vv.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      var n = 0; for (var q = 0; q < px.length; q += 16) if (Math.abs(px[q] - 244) + Math.abs(px[q + 1] - 246) + Math.abs(px[q + 2] - 248) > 12) n++;
+      var sz = vv.box.getSize(new vv.THREE.Vector3()), tri = 0; vv.parts.forEach(function (p) { tri += p.geometry.getIndex().count / 3; });
+      return { pct: Math.round(n / (px.length / 16) * 1000) / 10, size: [sz.x, sz.y, sz.z].map(Math.round).join('×'), tri: tri, lost: gl.isContextLost(), cam: vv.camera.position.toArray().map(Math.round).join(',') };
+    };
+    var d1 = drawn(v); out.push('그림: ' + JSON.stringify(d1));
+    if (!d1.tri) {   // 엔진이 이름만 읽은 큰 조립품 — 빈 화면 대신 안내, 이름 코드 자동 지정, 빈 저장본 안 만듦
+      var wt = v.host.querySelector('.b3-wait');
+      ok(wt.style.display !== 'none' && /형상\(3D 모양\)은 만들지 못했습니다/.test(wt.textContent), '형상 0 → 빈 화면 대신 이유·대안 안내');
+      out.push('이름에서 자동 지정: ' + Object.keys(I.data().sheets[0].parts || {}).length + '개');
+      await realSleep(3000);
+      ok(!nas[sh.file.folder + '|' + sh.file.name + '.mesh.gz'], '형상 0 이면 저장본을 만들지 않음');
+      return;
+    }
+    ok(d1.pct > 1 && !d1.lost, '첫 열기 — 화면에 실제로 그려짐 (' + d1.pct + '%)');
     ok(!!D.querySelector('#bp-3d-slot canvas'), '3D 캔버스가 창에 붙었다');
     // 부품 하나 누르기 — 그 부품 중심을 화면 좌표로
     D.querySelector('#bp-list [data-bp-item="111111"]').click(); await sleep(200);
@@ -124,6 +143,7 @@ var STEP = new URLSearchParams(location.search).get('step');
     out.push('다시 열기(저장본) ' + ((Date.now() - t1) / 1000).toFixed(1) + '초(실시간 서버일 때만 실제 값)');
     ok(v2 && v2.ready && W._bp3dInternals.models[I.fkey(sh.file)].fromCache, '다시 열면 저장본으로' + (v2 && v2.err ? ' 오류: ' + v2.err : ''));
     ok(v2 && v2.parts.length === nParts, '저장본 부품 수 같음 (' + (v2 && v2.parts.length) + '/' + nParts + ')');
+    if (v2 && v2.ready) { var d2 = drawn(v2); out.push('저장본 그림: ' + JSON.stringify(d2)); ok(d2.pct > 1 && !d2.lost && d2.size === d1.size, '저장본으로 열어도 화면에 그려짐·크기 같음 (' + d2.pct + '%)'); }
     var pk = Object.keys(I.data().sheets[0].parts || {});
     ok(pk.length === 1 && !!v2.byKey[pk[0]], '지정한 부품 열쇠가 저장본에서도 같은 부품');
     ok((await W._bp3dCodec.decode(nas[ck], 12345)) === null, '원본 크기가 다르면 저장본 무시');

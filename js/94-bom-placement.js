@@ -461,8 +461,11 @@
             + '<div id="bomplace-drag" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; gap:10px;'
             + ' padding:13px 18px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold; font-size:15px; cursor:grab;">'
             + '<span id="bomplace-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>'
+            + '<span style="display:flex; gap:6px; flex-shrink:0;">'
+            + '<button id="bomplace-max" onclick="window.bomPlacementMax()" title="' + _esc(_t('창 전체 크기 ↔ 원래 크기 (머리 줄 두 번 누르기도 됩니다)', 'Full size ↔ normal size (or double-click the header)')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+            + ' color:var(--modal-icon-text); border-radius:6px; font-size:15px; cursor:pointer; width:28px; height:28px;">⛶</button>'
             + '<button onclick="window.bomPlacementClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="flex-shrink:0; background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
-            + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+            + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></span></div>'
             + '<div id="bomplace-body" style="flex:1; min-height:0; display:flex;">'
             + '<div id="bp-left" style="width:clamp(200px, 34%, 300px); flex-shrink:0; display:flex; flex-direction:column; border-right:1px solid var(--ui-cell-line,#e3e8ee); min-height:0;"></div>'
             + '<div id="bp-right" style="flex:1; min-width:0; display:flex; flex-direction:column; min-height:0;"></div>'
@@ -485,6 +488,26 @@
         if (window.bringModalToFront) { try { window.bringModalToFront(OV); } catch (e) { /* 무시 */ } }
         renderAll();
     };
+    // ⛶ [2026-12-04 사용자 요청 "모달 크기를 전체로 보고 다시 원래 크기로 왔다 갔다"] — 원래 자리·크기를 기억했다가 되돌린다.
+    var _maxPrev = null;
+    window.bomPlacementMax = function () {
+        var box = document.getElementById('bomplace-box'), b = document.getElementById('bomplace-max');
+        if (!box) return;
+        var K = ['left', 'top', 'width', 'height', 'transform', 'right', 'bottom'];
+        if (!_maxPrev) {
+            _maxPrev = {}; K.forEach(function (k) { _maxPrev[k] = box.style[k]; });
+            var bot = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--mt-reserve'), 10) || 0;
+            box.style.left = '8px'; box.style.top = '8px'; box.style.right = ''; box.style.bottom = ''; box.style.transform = 'none';
+            box.style.width = 'calc(100vw - 16px)'; box.style.height = 'calc(100vh - ' + (16 + bot) + 'px)';
+            if (b) { b.textContent = '❐'; b.title = _t('원래 크기로', 'Restore size'); }
+        } else {
+            K.forEach(function (k) { box.style[k] = _maxPrev[k]; });
+            _maxPrev = null;
+            if (b) { b.textContent = '⛶'; b.title = _t('창 전체 크기 ↔ 원래 크기 (머리 줄 두 번 누르기도 됩니다)', 'Full size ↔ normal size'); }
+        }
+        if (window.bringModalToFront) { try { window.bringModalToFront(OV); } catch (e) { /* 무시 */ } }
+    };
+    window.bomPlacementIsMax = function () { return !!_maxPrev; };
     window.bomPlacementClose = function () {
         var ov = document.getElementById(OV);
         if (ov) ov.style.display = 'none';
@@ -612,7 +635,8 @@
             var hh = '<div style="flex:1; min-height:0; overflow:auto;">'
                 + '<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">'
                 + '<b style="color:var(--ui-accent,#00707d);">🔄 ' + _esc(_t('자동 가져오기 — NAS 부품배치 폴더 · Document 첨부', 'Auto import')) + '</b>'
-                + '<span><button data-bp-act="auto-add" style="' + BTN('accent') + '">' + _esc(_t('고른 것 등록', 'Add selected')) + '</button> '
+                + '<span>' + (cands && cands.length ? '<button data-bp-act="auto-all" style="' + BTN() + '">' + _esc(_t('전체 선택/해제', 'Select all / none')) + '</button> ' : '')
+                + '<button data-bp-act="auto-add" style="' + BTN('accent') + '">' + _esc(_t('선택파일 등록', 'Add selected files')) + '</button> '
                 + '<button data-bp-act="panel-close" style="' + BTN() + '">' + _esc(_t('닫기', 'Close')) + '</button></span></div>';
             if (!cands) hh += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('찾는 중…', 'Searching…')) + '</div>';
             else if (!cands.length) hh += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('가져올 새 자료가 없습니다. ＋ 자료로 올려 주세요.', 'Nothing new to import.')) + '</div>';
@@ -822,6 +846,7 @@
             if ((a = t.closest('[data-bp-act]'))) act(a.getAttribute('data-bp-act'));
         });
         box.addEventListener('dblclick', function (ev) {
+            if (ev.target.closest('#bomplace-drag') && !ev.target.closest('button')) { window.bomPlacementMax(); return; }
             var a = ev.target.closest('[data-bp-sheet]');
             if (a) {
                 var d = dataW(), sh = sheetById(d, a.getAttribute('data-bp-sheet'));
@@ -859,6 +884,12 @@
         if (a === 'auto') {
             ST.panel = 'auto'; ST.autoCands = null; renderRight();
             ST.autoCands = await collectAutoCands(); renderRight(); return;
+        }
+        if (a === 'auto-all') {   // 하나라도 꺼져 있으면 전부 켜고, 전부 켜져 있으면 전부 끈다
+            var cbs = Array.prototype.slice.call(document.querySelectorAll('#bp-right [data-bp-cand]'));
+            var allOn = cbs.every(function (c) { return c.checked; });
+            cbs.forEach(function (c) { c.checked = !allOn; });
+            return;
         }
         if (a === 'auto-add') {
             var picks = Array.prototype.slice.call(document.querySelectorAll('#bp-right [data-bp-cand]:checked')).map(function (c) { return ST.autoCands[+c.getAttribute('data-bp-cand')]; });

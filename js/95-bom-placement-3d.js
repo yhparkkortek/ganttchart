@@ -114,6 +114,7 @@
     };
     window._bp3dCodec = { encode: encodeModel, decode: decodeModel };
 
+    var triCount = function (model) { var n = 0; (model.meshes || []).forEach(function (m) { n += (m.idx ? m.idx.length : 0) / 3; }); return n; };
     var _models = {};      // 파일열쇠 → { root, meshes, ms }   (이 탭 메모리)
     var _seedBuf = {};     // 파일열쇠 → 방금 올린 바이트(NAS 다시 받기 생략)
     window._bp3dSeed = function (key, buf) { _seedBuf[key] = buf; };
@@ -148,7 +149,7 @@
         w.style.color = err ? '#c92a2a' : '#666';
         w.innerHTML = '<div>' + _esc(msg).replace(/\n/g, '<br>') + '</div>'
             + (v.worker ? '<button data-b3="cancel" style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger') : '') + '">' + _esc(_t('취소', 'Cancel')) + '</button>' : '')
-            + (err ? '<button data-b3="retry" style="' + (window._uiBtnStyle ? window._uiBtnStyle('accent') : '') + '">' + _esc(_t('다시 시도', 'Retry')) + '</button>' : '');
+            + (err && !v.empty ? '<button data-b3="retry" style="' + (window._uiBtnStyle ? window._uiBtnStyle('accent') : '') + '">' + _esc(_t('다시 시도', 'Retry')) + '</button>' : '');
     };
     var status = function (v, msg) { var s = v.host.querySelector('.b3-status'); if (s) s.textContent = msg || ''; };
 
@@ -184,13 +185,25 @@
                 model = await parse(v, buf, /\.(igs|iges)$/i.test(sh.file.name || ''));
                 _models[key] = model;
                 delete _seedBuf[key];
-                saveCache(sh, model, srcSize);   // 기다리지 않는다 — 화면을 먼저
+                // 형상이 0 인 결과(엔진이 이름만 읽은 경우)는 저장하지 않는다 — 다음에 다시 시도하게
+                if (triCount(model)) saveCache(sh, model, srcSize);   // 기다리지 않는다 — 화면을 먼저
             }
             if (timer) { clearInterval(timer); timer = null; }
             tick(_t('3D 화면 준비 중…', 'Preparing 3D view…'));
             var lib = await threeP;
             build(sh, v, lib, model);
-            setWait(v, '');
+            var tris = triCount(model);
+            if (!tris) {
+                // ⚠️ [2026-12-04 사용자 신고 "아무것도 안 보여주는데"] 118MB SOLIDWORKS STEP — 엔진이 부품 이름 1,058개는
+                //    읽고 형상은 0 을 돌려줬다(옵션 세 가지 다 같음, 16MB 는 정상 → 큰 조립품에서 엔진 한계로 본다).
+                //    조용히 빈 화면을 두지 않고 이유·대안을 말한다. 이름에 든 6자리 코드 자동 지정은 그대로 쓴다.
+                v.empty = true;
+                setWait(v, _t('⚠️ 이 STEP 은 부품 이름 ' + v.parts.length + '개만 읽고 형상(3D 모양)은 만들지 못했습니다.\n'
+                    + '큰 조립품(약 100MB 이상)에서 브라우저 3D 엔진의 한계로 보입니다.\n\n'
+                    + '· 부품 이름에 든 6자리 코드는 그대로 BOM 과 맞췄습니다(왼쪽 목록).\n'
+                    + '· 3D 로 보려면 하위 조립품별로 나눠 STEP 저장하거나, 🖥 열기(eDrawings)로 열어 화면 캡처를 Ctrl+V 하세요.',
+                    'This STEP gave part names only (no geometry) — likely too large for the browser engine.'), true);
+            } else setWait(v, '');
             var took = ((Date.now() - t0) / 1000).toFixed(1);
             status(v, _t('부품 ' + v.parts.length + '개 · ' + (model.fromCache ? 'NAS 저장본 ' : '읽기 ') + took + '초 · 끌기=회전 · 오른쪽 끌기=이동 · 휠=확대 · Alt+클릭=숨기기',
                 v.parts.length + ' parts · drag=rotate · right-drag=pan · wheel=zoom · Alt+click=hide'));

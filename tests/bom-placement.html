@@ -174,6 +174,15 @@ function clickAt(W, el, fx, fy) {
     D.querySelector('#bp-right [data-bp-act="auto"]').click(); await sleep(500);
     var cands = D.querySelectorAll('#bp-right [data-bp-cand]');
     ok(cands.length === 2, '자동 후보 = NAS 폴더 1 + Document 첨부 1 (' + cands.length + ')');
+    var cbs = function () { return Array.prototype.slice.call(D.querySelectorAll('#bp-right [data-bp-cand]')); };
+    ok(/선택파일 등록/.test(D.getElementById('bp-right').textContent), '버튼 이름 "선택파일 등록"');
+    D.querySelector('#bp-right [data-bp-act="auto-all"]').click(); await sleep(50);
+    var on1 = cbs().filter(function (c) { return c.checked; }).length;
+    D.querySelector('#bp-right [data-bp-act="auto-all"]').click(); await sleep(50);
+    var on2 = cbs().filter(function (c) { return c.checked; }).length;
+    var nC = cbs().length;
+    ok((on1 === 0 && on2 === nC) || (on1 === nC && on2 === 0), '전체 선택/해제 — 누를 때마다 전부 끄기↔전부 켜기 (' + on1 + ' → ' + on2 + ' / ' + nC + ')');
+    if (on2 !== nC) { D.querySelector('#bp-right [data-bp-act="auto-all"]').click(); await sleep(50); }
     var n0 = I.data().sheets.length;
     D.querySelector('#bp-right [data-bp-act="auto-add"]').click(); await sleep(200);
     ok(I.data().sheets.length === n0 + 2, '고른 후보가 자료로 등록');
@@ -185,6 +194,16 @@ function clickAt(W, el, fx, fy) {
     ok(!!W.tabData.bomPlacementByUnit[''], 'tabData.bomPlacementByUnit 에 저장(통째 저장 대상)');
     // 페이지 이동 시 주차 목록 등록
     ok((W.PAGE_PARK_MODALS || []).indexOf('bomplace-overlay') >= 0 && (W.MODAL_FIT_WIDE || []).indexOf('bomplace-box') >= 0, '주차·여백맞춤 목록 등록');
+    // ── ⛶ 전체 크기 ↔ 원래 크기 ──
+    var bx = D.getElementById('bomplace-box'), w0 = bx.getBoundingClientRect().width, l0 = bx.getBoundingClientRect().left;
+    D.getElementById('bomplace-max').click(); await sleep(150);
+    var wMax = bx.getBoundingClientRect().width;
+    ok(wMax >= W.innerWidth - 20 && W.bomPlacementIsMax(), '⛶ → 창 전체 크기 (' + Math.round(w0) + ' → ' + Math.round(wMax) + 'px)');
+    D.getElementById('bomplace-max').click(); await sleep(150);
+    ok(Math.abs(bx.getBoundingClientRect().width - w0) < 2 && Math.abs(bx.getBoundingClientRect().left - l0) < 2 && !W.bomPlacementIsMax(), '다시 누르면 원래 크기·자리');
+    D.getElementById('bomplace-title').dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true })); await sleep(150);
+    ok(W.bomPlacementIsMax(), '머리 줄 두 번 누르기도 전체 크기');
+    D.getElementById('bomplace-title').dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true })); await sleep(150);
     // ── 🗑️ 자료 삭제 = NAS 파일도 (이 기능이 올린 것만) ──
     var dels = [], delMode = 'ok';
     W._dsDelete = async function (folder, name) {
