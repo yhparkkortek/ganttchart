@@ -5931,26 +5931,39 @@
         DOC_LABEL_ATTACH_VIEWS.forEach(function (v) {
             la.views[v.key] = la.views[v.key] || { img: null, folder: null, marks: [] };
         });
+        // 🗂️🗂️ [2026-12-04, 사용자 신고 "전체가 전후측 모두 보여주는 기능인데 동작 안됨 /
+        //    아니면 전후측 중복 선택도 가능하게"] 단일 선택(`la.view`)을 다중 선택
+        //    (`la.viewSel`)으로 — 옛 데이터가 들고 있던 하나는 그대로 선택된 것 하나로
+        //    들여온다(화면이 안 바뀐다). 적어도 하나는 항상 선택돼 있게 보장.
+        if (!la.viewSel) la.viewSel = {};
+        if (!DOC_LABEL_ATTACH_VIEWS.some(function (v) { return la.viewSel[v.key]; })) la.viewSel[la.view] = true;
         return la;
     };
-    window._docLabelAttachViewSet = function (id, scope, view) {
+    window._docLabelAttachViewToggle = function (id, scope, view) {
         var la = _docLabelAttachData(id, scope);
-        la.view = view;
+        var on = !!la.viewSel[view];
+        var selCount = DOC_LABEL_ATTACH_VIEWS.filter(function (v) { return la.viewSel[v.key]; }).length;
+        if (on && selCount <= 1) {
+            _toast('⚠️ ' + _t('적어도 하나는 선택돼 있어야 합니다.', 'At least one view must stay selected.'), 'error');
+            return;
+        }
+        la.viewSel[view] = !on;
+        if (!on) la.view = view;   // 새로 켠 면이 '표시할 라벨' 등 기본 작업 대상이 된다
         window._docLabelAttachPlacing = null;
+        window._docLabelAttachPointPlacing = null;
         _markDirty(); window._docRender();
     };
-    window._docLabelAttachPick = function (id, scope) {
+    window._docLabelAttachPick = function (id, scope, view) {
         var inp = document.createElement('input');
         inp.type = 'file'; inp.accept = 'image/*,.pdf,application/pdf,.doc,.docx,.xls,.xlsx,.xlsm,.ppt,.pptx';
-        inp.onchange = function () { if (inp.files && inp.files[0]) window._docLabelAttachUploadApply(id, scope, inp.files[0]); };
+        inp.onchange = function () { if (inp.files && inp.files[0]) window._docLabelAttachUploadApply(id, scope, view, inp.files[0]); };
         inp.click();
     };
     // 📄 PDF 는 pdf.js 로 1페이지를 PNG 로 — `_docLabelPickPdfPage` 와 같은 변환, 다만 여기는
     //    서버에서 받아오는 게 아니라 **사람이 고른 로컬 파일**이라 `file.arrayBuffer()` 로 직접 읽는다.
-    window._docLabelAttachUploadApply = async function (id, scope, file) {
+    window._docLabelAttachUploadApply = async function (id, scope, view, file) {
         if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return; }
         var la = _docLabelAttachData(id, scope);
-        var view = la.view;
         // 📄 [2026-12-02 사용자 요청 "중복 선택"] PDF 는 **원본 그대로** 올린다(예전엔 1쪽만 그림으로 바꿨다) —
         //    사진 칸과 같은 미리보기 엔진(`_pmPrevLoad`/`_pmRenderPage`)으로 그리고 쪽을 여러 개 고른다.
         var ext = (String(file.name || '').split('.').pop() || 'png').toLowerCase();
@@ -5985,28 +5998,28 @@
         if (!files.length) return;
         ev.preventDefault(); ev.stopPropagation();
         var parts = (btn.getAttribute('data-la-pick') || '').split('|');
-        if (parts.length < 2) return;
-        window._docLabelAttachUploadApply(parts[0], parts[1], files[0]);
+        if (parts.length < 3) return;
+        window._docLabelAttachUploadApply(parts[0], parts[1], parts[2], files[0]);
     });
     // 🔗 부착 위치에서 다른 칸 파일 쓰기 — 사진 칸(7~11)·다른 면·다른 도면 파일을 참조로 붙인다(다시 올리지 않음)
     window._docLabelAttachLinkOpen = window._docLabelAttachLinkOpen || null;
-    window._docLabelAttachLinkToggle = function (id, scope) {
-        var k = id + '|' + scope;
+    window._docLabelAttachLinkToggle = function (id, scope, view) {
+        var k = id + '|' + scope + '|' + view;
         window._docLabelAttachLinkOpen = window._docLabelAttachLinkOpen === k ? null : k;
         window._docRender();
     };
-    var _laLinkCandidates = function (id, scope) {
-        var la = _docLabelAttachData(id, scope), cur = _laViewFile(la.views[la.view]);
+    var _laLinkCandidates = function (id, scope, view) {
+        var la = _docLabelAttachData(id, scope), cur = _laViewFile(la.views[view]);
         var curK = cur ? _pmPrevKey(cur) : '';
         return _docFileCandidates(function (o) {
-            return _pmPrevKey(o.a) === curK || (o.where === 'la' && o.fid === id && o.scope === scope && o.view === la.view);
+            return _pmPrevKey(o.a) === curK || (o.where === 'la' && o.fid === id && o.scope === scope && o.view === view);
         });
     };
-    window._docLabelAttachLinkPick = function (id, scope, i) {
-        var o = _laLinkCandidates(id, scope)[i];
+    window._docLabelAttachLinkPick = function (id, scope, view, i) {
+        var o = _laLinkCandidates(id, scope, view)[i];
         window._docLabelAttachLinkOpen = null;
         if (!o) { window._docRender(); return; }
-        var la = _docLabelAttachData(id, scope), vd = la.views[la.view];
+        var la = _docLabelAttachData(id, scope), vd = la.views[view];
         var src = o.a;
         vd.src = { name: src.name, orig: src.orig || '', size: src.size || 0, type: src.type || '',
                    at: new Date().toISOString(), folder: src.folder || (_projFolder(_ctx()) + '/attach') };
@@ -6015,44 +6028,44 @@
         _markDirty(); window._docRender();
         _toast('🔗 ' + _t('같은 파일을 이 면 도면으로 씁니다 — 보일 쪽은 여기서 따로 고르세요.', 'Linked — pick pages here.'), 'success');
     };
-    var _laLinkBtnHtml = function (id, scope, replace) {
-        return '<button onclick="window._docLabelAttachLinkToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\')"'
+    var _laLinkBtnHtml = function (id, scope, view, replace) {
+        return '<button onclick="window._docLabelAttachLinkToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\')"'
              + ' title="' + _esc(_t('다른 칸에 이미 올린 파일(모델명세서 사진 칸·다른 면 도면)을 다시 올리지 않고 함께 씁니다 — 보일 쪽은 여기서 따로 고릅니다.',
                                    'Reuse a file from another section — pick pages here.')) + '"'
              + ' style="margin-left:' + (replace ? '0' : '6px') + '; padding:5px 12px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
              + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">🔗 '
              + _esc(replace ? _t('다른 칸 파일로 바꾸기', 'Replace with file from another section') : _t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>';
     };
-    var _laLinkListHtml = function (id, scope) {
-        return _linkListBox(_laLinkCandidates(id, scope), function (i) {
-            return 'window._docLabelAttachLinkPick(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',' + i + ')';
+    var _laLinkListHtml = function (id, scope, view) {
+        return _linkListBox(_laLinkCandidates(id, scope, view), function (i) {
+            return 'window._docLabelAttachLinkPick(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\',' + i + ')';
         });
     };
-    window._docLabelAttachPagesSet = function (id, scope, v) {
-        var la = _docLabelAttachData(id, scope), vd = la.views[la.view];
+    window._docLabelAttachPagesSet = function (id, scope, view, v) {
+        var la = _docLabelAttachData(id, scope), vd = la.views[view];
         v = String(v == null ? '' : v).trim();
         if (v === '1') v = '';
         if ((vd.pages || '') === v) return;
         if (v) vd.pages = v; else delete vd.pages;
         _markDirty(); window._docRender();
     };
-    window._docLabelAttachPageToggle = function (id, scope, pg) {
-        var la = _docLabelAttachData(id, scope), vd = la.views[la.view], f = _laViewFile(vd);
+    window._docLabelAttachPageToggle = function (id, scope, view, pg) {
+        var la = _docLabelAttachData(id, scope), vd = la.views[view], f = _laViewFile(vd);
         if (!f) return;
         var n = _pmPages[_pmPrevKey(f)] || pg;
         var sel = _pmParsePages(vd.pages, n), at = sel.indexOf(pg);
         if (at >= 0) { if (sel.length === 1) return; sel.splice(at, 1); } else sel.push(pg);
         sel.sort(function (x, y) { return x - y; });
-        window._docLabelAttachPagesSet(id, scope, sel.length === n && n > 1 ? '전부' : sel.join(','));
+        window._docLabelAttachPagesSet(id, scope, view, sel.length === n && n > 1 ? '전부' : sel.join(','));
     };
-    window._docLabelAttachReset = function (id, scope) {
+    window._docLabelAttachReset = function (id, scope, view) {
         var la = _docLabelAttachData(id, scope);
         if (!confirm(_t('이 면의 도면·표시를 모두 지웁니다(NAS 원본 파일은 그대로 둡니다).', 'Clear this view\'s drawing and marks?'))) return;
-        la.views[la.view] = { img: null, folder: null, marks: [] };
+        la.views[view] = { img: null, folder: null, marks: [] };
         _markDirty(); window._docRender();
     };
-    window._docLabelAttachArm = function (id, scope, labelIdx) {
-        window._docLabelAttachPlacing = { id: id, scope: scope, labelIdx: labelIdx };
+    window._docLabelAttachArm = function (id, scope, view, labelIdx) {
+        window._docLabelAttachPlacing = { id: id, scope: scope, view: view, labelIdx: labelIdx };
         window._docRender();
     };
     window._docLabelAttachDisarm = function () {
@@ -6063,19 +6076,19 @@
     //    표시하기"] 핀(라벨 그림)은 읽기 좋은 빈 자리에 두고, **정확한 부착 지점**은 따로
     //    찍어 그 둘을 빨간 선으로 잇는다(실제 조립도면의 지시선과 같은 방식). 지점은 핀의
     //    `mark.pt = {x,y}` 하나뿐 — 핀 자체(`mark.x/y`)는 그대로 둔다.
-    window._docLabelAttachPointPlacing = window._docLabelAttachPointPlacing || null;   // {id, scope, mi} | null
-    window._docLabelAttachPointArm = function (id, scope, mi, ev) {
+    window._docLabelAttachPointPlacing = window._docLabelAttachPointPlacing || null;   // {id, scope, view, mi} | null
+    window._docLabelAttachPointArm = function (id, scope, view, mi, ev) {
         if (ev && ev.stopPropagation) ev.stopPropagation();
-        window._docLabelAttachPointPlacing = { id: id, scope: scope, mi: mi };
+        window._docLabelAttachPointPlacing = { id: id, scope: scope, view: view, mi: mi };
         window._docRender();
     };
     window._docLabelAttachPointDisarm = function () {
         window._docLabelAttachPointPlacing = null;
         window._docRender();
     };
-    window._docLabelAttachPointDel = function (id, scope, mi) {
+    window._docLabelAttachPointDel = function (id, scope, view, mi) {
         var la = _docLabelAttachData(id, scope);
-        var list = la.views[la.view].marks || [];
+        var list = la.views[view].marks || [];
         if (!list[mi] || !list[mi].pt) return;
         delete list[mi].pt;
         _markDirty(); window._docRender();
@@ -6084,41 +6097,41 @@
     //    핀의 🎯 하나로 추가·삭제를 겸한다 — 아직 지점이 없으면 찍기 모드로 무장하고,
     //    이미 있으면 바로 지운다(점을 직접 눌러 지우던 예전 방식은 없앴다 — 헷갈리지
     //    않게 "찍고 지우는 건 항상 이 🎯 하나로"가 규칙).
-    window._docLabelAttachPointToggle = function (id, scope, mi, ev) {
+    window._docLabelAttachPointToggle = function (id, scope, view, mi, ev) {
         if (ev && ev.stopPropagation) ev.stopPropagation();
         var la = _docLabelAttachData(id, scope);
-        var mk = (la.views[la.view].marks || [])[mi];
-        if (mk && mk.pt) { window._docLabelAttachPointDel(id, scope, mi); return; }
-        window._docLabelAttachPointArm(id, scope, mi, null);
+        var mk = (la.views[view].marks || [])[mi];
+        if (mk && mk.pt) { window._docLabelAttachPointDel(id, scope, view, mi); return; }
+        window._docLabelAttachPointArm(id, scope, view, mi, null);
     };
-    window._docLabelAttachImgClick = function (ev, id, scope, pg) {
+    window._docLabelAttachImgClick = function (ev, id, scope, view, pg) {
         var pp = window._docLabelAttachPointPlacing;
-        if (pp && pp.id === id && pp.scope === scope) {
+        if (pp && pp.id === id && pp.scope === scope && pp.view === view) {
             var rect2 = ev.target.getBoundingClientRect();
             var px = Math.min(1, Math.max(0, (ev.clientX - rect2.left) / rect2.width));
             var py = Math.min(1, Math.max(0, (ev.clientY - rect2.top) / rect2.height));
             var la2 = _docLabelAttachData(id, scope);
-            var mk2 = (la2.views[la2.view].marks || [])[pp.mi];
+            var mk2 = (la2.views[view].marks || [])[pp.mi];
             if (mk2) { mk2.pt = { x: px, y: py }; _markDirty(); }
             window._docLabelAttachPointPlacing = null;
             window._docRender();
             return;
         }
         var p = window._docLabelAttachPlacing;
-        if (!p || p.id !== id || p.scope !== scope) return;   // 그냥 보는 중이면 클릭은 아무 일도 안 한다
+        if (!p || p.id !== id || p.scope !== scope || p.view !== view) return;   // 그냥 보는 중이면 클릭은 아무 일도 안 한다
         var rect = ev.target.getBoundingClientRect();
         var x = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
         var y = Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height));
         var la = _docLabelAttachData(id, scope);
         var mk = { labelIdx: p.labelIdx, x: x, y: y };
         if (pg && pg > 1) mk.p = pg;
-        la.views[la.view].marks.push(mk);
+        la.views[view].marks.push(mk);
         window._docLabelAttachPlacing = null;
         _markDirty(); window._docRender();
     };
-    window._docLabelAttachMarkDel = function (id, scope, idx) {
+    window._docLabelAttachMarkDel = function (id, scope, view, idx) {
         var la = _docLabelAttachData(id, scope);
-        var list = la.views[la.view].marks || [];
+        var list = la.views[view].marks || [];
         if (!list[idx]) return;
         if (!confirm(_t('이 표시를 지웁니다.', 'Delete this mark?'))) return;
         list.splice(idx, 1);
@@ -6140,7 +6153,7 @@
     //    물어봐줘 — 너무 쉽게 이동되면 나중에 실수로 위치 이동되어 저장될 수 있을 것 같음" —
     //    끄는 동안엔 그대로 눈으로 보여주되(기존과 동일), **놓을 때** 한 번 확인창을 띄운다.
     //    취소하면 원래 자리(끌기 시작 전 x/y)로 데이터·화면 둘 다 되돌리고 저장하지 않는다.
-    window._docLabelAttachMarkDragWire = function (wrap, img, id, scope, idx) {
+    window._docLabelAttachMarkDragWire = function (wrap, img, id, scope, view, idx) {
         var moved = false, origX, origY;
         var onMove = function (ev) {
             moved = true;
@@ -6149,7 +6162,7 @@
             var y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
             wrap.style.left = (x * 100) + '%'; wrap.style.top = (y * 100) + '%';
             var la = _docLabelAttachData(id, scope);
-            var list = la.views[la.view].marks || [];
+            var list = la.views[view].marks || [];
             if (list[idx]) { list[idx].x = x; list[idx].y = y; }
         };
         var onUp = function () {
@@ -6164,7 +6177,7 @@
             //    — 다음 틱에 한 번 더 꺼서 보증한다(마퀴 선택과 같은 안전장치).
             setTimeout(function () { window._docLabelAttachJustMoved = false; }, 0);
             var la = _docLabelAttachData(id, scope);
-            var list = la.views[la.view].marks || [];
+            var list = la.views[view].marks || [];
             var it = list[idx];
             if (!it) return;
             if (confirm(_t('위치를 변경하시겠습니까?', 'Change the position?'))) {
@@ -6179,7 +6192,7 @@
             ev.preventDefault(); ev.stopPropagation();
             moved = false;
             var la0 = _docLabelAttachData(id, scope);
-            var it0 = (la0.views[la0.view].marks || [])[idx];
+            var it0 = (la0.views[view].marks || [])[idx];
             origX = it0 ? it0.x : 0; origY = it0 ? it0.y : 0;
             document.addEventListener('mousemove', onMove);
             document.addEventListener('mouseup', onUp);
@@ -6189,7 +6202,7 @@
     //    넣어주세요" — 도안 이미지를 끌어서 너비만 조절(세로는 원본 비율대로 자동, 라벨은
     //    원래 비율을 유지해야 알아볼 수 있다). 번호 원 대체(artFile 없음)일 땐 크기조절이
     //    의미 없어 손잡이를 안 둔다.
-    window._docLabelAttachMarkResizeWire = function (handle, wrap, id, scope, idx) {
+    window._docLabelAttachMarkResizeWire = function (handle, wrap, id, scope, view, idx) {
         var startX, startW, moved = false;
         var onMove = function (ev) {
             moved = true;
@@ -6197,7 +6210,7 @@
             var img2 = wrap.querySelector('img');
             if (img2) img2.style.width = w + 'px';
             var la = _docLabelAttachData(id, scope);
-            var list = la.views[la.view].marks || [];
+            var list = la.views[view].marks || [];
             if (list[idx]) list[idx].wpx = Math.round(w);
         };
         var onUp = function () {
@@ -6219,7 +6232,7 @@
     //    (`img`, data-attach-img)이다. 끄는 동안은 그 지점의 wrap 과 이어진 `<line>` 끝점만
     //    직접 고친다(전체를 다시 그리면 끄는 손맛이 끊긴다). 지우기는 이제 핀의 🎯 로만
     //    하므로(`_docLabelAttachPointToggle`) 그냥 누르기(안 끌기)는 아무 일도 안 한다.
-    window._docLabelAttachPointDragWire = function (wrap, img, id, scope, idx) {
+    window._docLabelAttachPointDragWire = function (wrap, img, id, scope, view, idx) {
         var moved = false, startClientX, startClientY;
         var onMove = function (ev) {
             if (!moved && Math.abs(ev.clientX - startClientX) < 3 && Math.abs(ev.clientY - startClientY) < 3) return;
@@ -6229,7 +6242,7 @@
             var y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
             wrap.style.left = (x * 100) + '%'; wrap.style.top = (y * 100) + '%';
             var la = _docLabelAttachData(id, scope);
-            var list = la.views[la.view].marks || [];
+            var list = la.views[view].marks || [];
             if (list[idx] && list[idx].pt) { list[idx].pt.x = x; list[idx].pt.y = y; }
             var svg = wrap.parentElement && wrap.parentElement.querySelector('svg');
             var line = svg && svg.querySelector('[data-attach-line-idx="' + idx + '"]');
@@ -6268,7 +6281,7 @@
         });
         return h;
     };
-    var _docLabelAttachMarkersHtml = function (marks, draggable, id, scope, litems, pg) {
+    var _docLabelAttachMarkersHtml = function (marks, draggable, id, scope, view, litems, pg) {
         // 🎯🧵 [2026-12-04, 사용자 요청(스크린샷) "이런 표시를 넣을수 있는 기능을 추가해줘 라벨
         //    위치 표시하기"] 핀과 정확한 부착 지점(`m.pt`)을 잇는 지시선 — 두 점이 각각
         //    서로 다른 가로·세로 축척(%)이라 보통 CSS 로 바로 그으면 각도가 틀어진다. SVG
@@ -6342,14 +6355,14 @@
                 + (draggable && artFile ? '<span data-attach-mark-resize title="' + _esc(_t('끌어서 크기 조절', 'drag to resize')) + '"'
                   + ' style="position:absolute; right:-7px; bottom:-7px; width:14px; height:14px;'
                   + ' background:transparent; cursor:nwse-resize; z-index:2; pointer-events:auto;"></span>' : '')
-                + (draggable ? '<a href="#" onclick="window._docLabelAttachMarkDel(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',' + mi + ');return false;"'
+                + (draggable ? '<a href="#" onclick="window._docLabelAttachMarkDel(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\',' + mi + ');return false;"'
                   + ' style="position:absolute; right:-7px; top:-7px; width:20px; height:20px; line-height:20px; text-align:center;'
                   + ' background:#b1432f; color:#fff; border-radius:50%; font-size:11px; font-weight:bold; text-decoration:none;'
                   + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✕</a>' : '')
                 // 🎯🎯 [2026-12-04 2차, 사용자 요청 "타겟을 누르면 삭제/추가 할수 있는 기능으로
                 //    변경해줘"] 🎯 하나로 추가·삭제를 겸한다 — 지점이 없으면 찍기모드로
                 //    무장, 있으면 `_docLabelAttachPointToggle` 이 바로 지운다.
-                + (draggable && artFile ? '<a href="#" onclick="window._docLabelAttachPointToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',' + mi + ',event);return false;"'
+                + (draggable && artFile ? '<a href="#" onclick="window._docLabelAttachPointToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\',' + mi + ',event);return false;"'
                   + ' title="' + _esc(m.pt ? _t('정확한 부착 지점 지우기', 'Remove the exact attach point')
                                             : _t('정확한 부착 지점 찍기', 'Mark the exact attach point')) + '"'
                   + ' style="position:absolute; left:-7px; bottom:-7px; width:16px; height:16px; line-height:16px; text-align:center;'
@@ -8651,105 +8664,126 @@
                 var scope2 = s.scope || 'product';
                 var la2 = _docLabelAttachData(form.id, scope2);
                 var litems2 = _docData(form.id).labelItems || [];
-                var placing2 = (window._docLabelAttachPlacing && window._docLabelAttachPlacing.id === form.id
-                    && window._docLabelAttachPlacing.scope === scope2) ? window._docLabelAttachPlacing.labelIdx : null;
-                // 🎯 [2026-12-04, 사용자 요청] 핀 배치와 같은 식의 "도면을 클릭하세요" 대기 상태 —
-                //    정확한 부착 지점을 찍는 중인지.
-                var pointPlacing2 = (window._docLabelAttachPointPlacing && window._docLabelAttachPointPlacing.id === form.id
-                    && window._docLabelAttachPointPlacing.scope === scope2) ? window._docLabelAttachPointPlacing.mi : null;
-                var vd2 = la2.views[la2.view];
+                // 🗂️🗂️ [2026-12-04, 사용자 신고(스크린샷) "전체가 전후측 모두 보여주는 기능인데
+                //    동작 안됨 / 아니면 전후측 중복 선택도 가능하게"] 탭(단일 선택)을 토글
+                //    (다중 선택)로 — 고른 면을 전부 아래에 차례로 보여준다. 2개 이상 고르면
+                //    각자 제 사진 위에서 그대로 표시·지점을 찍고 끌 수 있다(각자 독립된 데이터라
+                //    `view2` 를 그 블록 안 모든 호출에 같이 실어 보낸다).
                 h += '<tr><td class="doc-noprint" style="padding:8px;">'
                    + '<div style="margin-bottom:8px;">' + DOC_LABEL_ATTACH_VIEWS.map(function (v) {
-                       var on = v.key === la2.view;
-                       return '<a href="#" onclick="window._docLabelAttachViewSet(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\''
+                       var on = !!la2.viewSel[v.key];
+                       return '<a href="#" onclick="window._docLabelAttachViewToggle(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\''
                            + _esc(v.key) + '\');return false;" style="margin-right:8px; padding:3px 12px; border-radius:5px; text-decoration:none;'
                            + ' font-weight:bold;' + (on ? ' background:#1971c2; color:#fff;' : ' background:#f1f3f5; color:#000;') + '">'
                            + _esc(_t(v.label, v.labelEn)) + '</a>';
-                   }).join('') + '</div>';
+                   }).join('')
+                   + '<span style="font-size:10.5px; color:#868e96; font-weight:normal;">'
+                   + _esc(_t('(여러 면을 함께 고를 수 있습니다)', '(pick more than one to show them together)')) + '</span>'
+                   + '</div>';
                 if (!litems2.length) {
                     h += '<div style="color:#868e96; font-size:11.5px;">'
                        + _esc(_t('위 라벨 목록에 라벨을 먼저 추가하세요.', 'Add labels in the list above first.')) + '</div>';
-                } else if (!_laViewFile(vd2)) {
-                    h += '<div style="color:#868e96; font-size:11.5px; margin-bottom:8px;">'
-                       + _esc(_t('이 면의 도면(PDF·이미지)을 올리면 라벨을 어디에 붙일지 표시할 수 있습니다. (Ctrl+V 로 붙여넣기도 됩니다)',
-                                 'Upload this view\'s drawing (PDF/image) to mark where each label attaches. (Ctrl+V paste also works)')) + '</div>'
-                       // 📋 [2026-12-04, 사용자 요청 "도면 올리기에서 그림 복사 붙여넣기도 바로
-                       //    적용되도록"] `data-la-pick` 에 지금 이 자리의 id·scope 를 실어 둬서
-                       //    아래 전역 paste 리스너가 "지금 보이는, 아직 도면이 없는 자리"를 찾는다.
-                       + '<button data-la-pick="' + _esc(form.id) + '|' + _esc(scope2) + '" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\')" style="padding:5px 12px;'
-                       + ' font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0; background:#e0f5f7; color:#000; border-radius:5px; font-weight:bold;">📤 '
-                       + _esc(_t('도면 올리기', 'Upload drawing')) + '</button>'
-                       + _laLinkBtnHtml(form.id, scope2)
-                       + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 ? _laLinkListHtml(form.id, scope2) : '');
                 } else {
-                    var laF = _laViewFile(vd2), laK = _pmPrevKey(laF);
-                    var laIsPdf = _pmIsPdf(laF), laN = 0, laPgs = [1], laSrc = {};
-                    var laWait = '';
-                    if (laIsPdf) {
-                        laN = _pmPages[laK] || 0;
-                        if (_pmPrevFail[laK]) laWait = _t('미리보기를 못 만들었습니다 (', 'Preview failed (') + _pmPrevFail[laK] + ')';
-                        else if (!laN) { _pmPrevLoad(laF); laWait = _pmWaitMsg(laF); }
-                        else {
-                            laPgs = _pmParsePages(vd2.pages, laN).slice(0, PM_MAX_PAGES);
-                            laPgs.forEach(function (pg) {
-                                laSrc[pg] = _pmPrev[laK + '#' + pg];
-                                if (!laSrc[pg] && !_pmPrevFail[laK + '#' + pg]) _pmRenderPage(laK, pg);
+                    var selViews2 = DOC_LABEL_ATTACH_VIEWS.filter(function (v) { return la2.viewSel[v.key]; });
+                    selViews2.forEach(function (vv2, vi2) {
+                        var view2 = vv2.key;
+                        var vd2 = la2.views[view2];
+                        var placing2 = (window._docLabelAttachPlacing && window._docLabelAttachPlacing.id === form.id
+                            && window._docLabelAttachPlacing.scope === scope2 && window._docLabelAttachPlacing.view === view2)
+                            ? window._docLabelAttachPlacing.labelIdx : null;
+                        // 🎯 [2026-12-04, 사용자 요청] 핀 배치와 같은 식의 "도면을 클릭하세요" 대기 상태 —
+                        //    정확한 부착 지점을 찍는 중인지.
+                        var pointPlacing2 = (window._docLabelAttachPointPlacing && window._docLabelAttachPointPlacing.id === form.id
+                            && window._docLabelAttachPointPlacing.scope === scope2 && window._docLabelAttachPointPlacing.view === view2)
+                            ? window._docLabelAttachPointPlacing.mi : null;
+                        // 🏷️ 2개 이상 함께 보일 때만 그 면 이름을 작게 끼워 "지금 보는 게 어느 면인지" 알려준다.
+                        if (selViews2.length > 1) h += '<div style="font-size:12px; font-weight:bold; color:#000; margin:' + (vi2 ? '16px' : '0') + ' 0 4px;'
+                            + ' padding-top:' + (vi2 ? '10px' : '0') + ';' + (vi2 ? ' border-top:1px dashed #dee2e6;' : '') + '">'
+                            + _esc(_t(vv2.label, vv2.labelEn)) + '</div>';
+                        if (!_laViewFile(vd2)) {
+                            h += '<div style="color:#868e96; font-size:11.5px; margin-bottom:8px;">'
+                               + _esc(_t('이 면의 도면(PDF·이미지)을 올리면 라벨을 어디에 붙일지 표시할 수 있습니다. (Ctrl+V 로 붙여넣기도 됩니다)',
+                                         'Upload this view\'s drawing (PDF/image) to mark where each label attaches. (Ctrl+V paste also works)')) + '</div>'
+                               // 📋 [2026-12-04, 사용자 요청 "도면 올리기에서 그림 복사 붙여넣기도 바로
+                               //    적용되도록"] `data-la-pick` 에 지금 이 자리의 id·scope·면을 실어 둬서
+                               //    아래 전역 paste 리스너가 "지금 보이는, 아직 도면이 없는 자리"를 찾는다.
+                               + '<button data-la-pick="' + _esc(form.id) + '|' + _esc(scope2) + '|' + _esc(view2) + '" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\')" style="padding:5px 12px;'
+                               + ' font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0; background:#e0f5f7; color:#000; border-radius:5px; font-weight:bold;">📤 '
+                               + _esc(_t('도면 올리기', 'Upload drawing')) + '</button>'
+                               + _laLinkBtnHtml(form.id, scope2, view2)
+                               + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 + '|' + view2 ? _laLinkListHtml(form.id, scope2, view2) : '');
+                        } else {
+                            var laF = _laViewFile(vd2), laK = _pmPrevKey(laF);
+                            var laIsPdf = _pmIsPdf(laF), laN = 0, laPgs = [1], laSrc = {};
+                            var laWait = '';
+                            if (laIsPdf) {
+                                laN = _pmPages[laK] || 0;
+                                if (_pmPrevFail[laK]) laWait = _t('미리보기를 못 만들었습니다 (', 'Preview failed (') + _pmPrevFail[laK] + ')';
+                                else if (!laN) { _pmPrevLoad(laF); laWait = _pmWaitMsg(laF); }
+                                else {
+                                    laPgs = _pmParsePages(vd2.pages, laN).slice(0, PM_MAX_PAGES);
+                                    laPgs.forEach(function (pg) {
+                                        laSrc[pg] = _pmPrev[laK + '#' + pg];
+                                        if (!laSrc[pg] && !_pmPrevFail[laK + '#' + pg]) _pmRenderPage(laK, pg);
+                                    });
+                                }
+                            } else laSrc[1] = _attUrl(laF);
+                            if (laIsPdf && laN > 1) {
+                                h += '<div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
+                                   + '<span>' + _esc(_t('보일 쪽', 'Pages')) + '</span>'
+                                   + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + laN + _t('쪽', '')) + '</span>'
+                                   + _pageBtnsHtml(laN, vd2.pages,
+                                        function (pg) { return 'window._docLabelAttachPageToggle(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\',' + pg + ')'; },
+                                        'window._docLabelAttachPagesSet(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\',\'전부\')')
+                                   + '</div>';
+                            }
+                            if (laWait) {
+                                h += '<div data-doc-pm-wait="1" style="height:120px; display:flex; align-items:center; justify-content:center; border:1px dashed #ced4da;'
+                                   + ' border-radius:4px; color:#868e96; font-size:11.5px;">📄 ' + _esc(laWait) + '</div>';
+                            }
+                            if (!laWait) laPgs.forEach(function (pg, pi) {
+                                if (laPgs.length > 1) h += '<div style="font-size:10.5px; color:#888; margin:' + (pi ? '10px' : '0') + ' 0 2px;">'
+                                    + _esc(pg + _t('쪽', ' p') + ' / ' + laN) + '</div>';
+                                if (!laSrc[pg]) {
+                                    h += '<div data-doc-pm-wait="1" style="height:120px; display:flex; align-items:center; justify-content:center; border:1px dashed #ced4da;'
+                                       + ' border-radius:4px; color:#868e96; font-size:11.5px;">📄 ' + _esc(pg + _t('쪽 그리는 중…', ' p rendering…')) + '</div>';
+                                    return;
+                                }
+                                h += '<div style="position:relative; display:inline-block;">'
+                                   + '<img data-attach-img data-attach-img-id="' + _esc(form.id) + '" data-attach-img-scope="' + _esc(scope2)
+                                   + '" data-attach-img-view="' + _esc(view2) + '"'
+                                   + ' src="' + _esc(laSrc[pg])
+                                   + '" style="max-width:100%; max-height:70vh; display:block; border:1px solid #dee2e6; border-radius:3px;'
+                                   + (placing2 != null || pointPlacing2 != null ? ' cursor:crosshair;' : ' cursor:default;')
+                                   + '" onclick="window._docLabelAttachImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\',' + pg + ')">'
+                                   + _docLabelAttachMarkersHtml(vd2.marks, placing2 == null && pointPlacing2 == null, form.id, scope2, view2, litems2, laIsPdf ? pg : 0)
+                                   + '</div>';
                             });
+                            h += '<div style="font-size:10px; word-break:break-all; margin-top:3px; color:#555;">' + _esc(laF.orig || laF.name) + '</div>'
+                               + '<div style="margin-top:6px; font-size:11.5px;">'
+                               + (placing2 != null
+                                  ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('도면을 클릭하세요…', 'Click the drawing…')) + '</span>'
+                                    + ' <a href="#" onclick="window._docLabelAttachDisarm();return false;" style="color:#000;">'
+                                    + _esc(_t('취소', 'cancel')) + '</a>'
+                                  : pointPlacing2 != null
+                                  ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('정확한 부착 지점을 클릭하세요…', 'Click the exact attach point…')) + '</span>'
+                                    + ' <a href="#" onclick="window._docLabelAttachPointDisarm();return false;" style="color:#000;">'
+                                    + _esc(_t('취소', 'cancel')) + '</a>'
+                                  : '<span style="color:#000;">' + _esc(_t('표시할 라벨: ', 'Mark label: ')) + '</span>'
+                                    + litems2.map(function (it, li) {
+                                        return '<a href="#" onclick="window._docLabelAttachArm(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\',' + li + ');return false;"'
+                                            + ' title="' + _esc((it.code || it.size || '-') + (it.position ? ' / ' + it.position : '')) + '"'
+                                            + ' style="margin-right:8px; color:#000; font-weight:bold;">📍' + (li + 1) + '</a>';
+                                      }).join('')
+                                    + ' · <a href="#" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#000;">↺ '
+                                    + _esc(_t('도면 바꾸기', 'Replace drawing')) + '</a>'
+                                    + ' · <a href="#" onclick="window._docLabelAttachReset(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#b1432f;">🗑️ '
+                                    + _esc(_t('지우기', 'Clear')) + '</a>')
+                               + '</div>'
+                               + (placing2 == null ? '<div style="margin-top:6px;">' + _laLinkBtnHtml(form.id, scope2, view2, true) + '</div>' : '')
+                               + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 + '|' + view2 ? _laLinkListHtml(form.id, scope2, view2) : '');
                         }
-                    } else laSrc[1] = _attUrl(laF);
-                    if (laIsPdf && laN > 1) {
-                        h += '<div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
-                           + '<span>' + _esc(_t('보일 쪽', 'Pages')) + '</span>'
-                           + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + laN + _t('쪽', '')) + '</span>'
-                           + _pageBtnsHtml(laN, vd2.pages,
-                                function (pg) { return 'window._docLabelAttachPageToggle(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',' + pg + ')'; },
-                                'window._docLabelAttachPagesSet(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'전부\')')
-                           + '</div>';
-                    }
-                    if (laWait) {
-                        h += '<div data-doc-pm-wait="1" style="height:120px; display:flex; align-items:center; justify-content:center; border:1px dashed #ced4da;'
-                           + ' border-radius:4px; color:#868e96; font-size:11.5px;">📄 ' + _esc(laWait) + '</div>';
-                    }
-                    if (!laWait) laPgs.forEach(function (pg, pi) {
-                        if (laPgs.length > 1) h += '<div style="font-size:10.5px; color:#888; margin:' + (pi ? '10px' : '0') + ' 0 2px;">'
-                            + _esc(pg + _t('쪽', ' p') + ' / ' + laN) + '</div>';
-                        if (!laSrc[pg]) {
-                            h += '<div data-doc-pm-wait="1" style="height:120px; display:flex; align-items:center; justify-content:center; border:1px dashed #ced4da;'
-                               + ' border-radius:4px; color:#868e96; font-size:11.5px;">📄 ' + _esc(pg + _t('쪽 그리는 중…', ' p rendering…')) + '</div>';
-                            return;
-                        }
-                        h += '<div style="position:relative; display:inline-block;">'
-                           + '<img data-attach-img data-attach-img-id="' + _esc(form.id) + '" data-attach-img-scope="' + _esc(scope2)
-                           + '" src="' + _esc(laSrc[pg])
-                           + '" style="max-width:100%; max-height:70vh; display:block; border:1px solid #dee2e6; border-radius:3px;'
-                           + (placing2 != null || pointPlacing2 != null ? ' cursor:crosshair;' : ' cursor:default;')
-                           + '" onclick="window._docLabelAttachImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',' + pg + ')">'
-                           + _docLabelAttachMarkersHtml(vd2.marks, placing2 == null && pointPlacing2 == null, form.id, scope2, litems2, laIsPdf ? pg : 0)
-                           + '</div>';
                     });
-                    h += '<div style="font-size:10px; word-break:break-all; margin-top:3px; color:#555;">' + _esc(laF.orig || laF.name) + '</div>'
-                       + '<div style="margin-top:6px; font-size:11.5px;">'
-                       + (placing2 != null
-                          ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('도면을 클릭하세요…', 'Click the drawing…')) + '</span>'
-                            + ' <a href="#" onclick="window._docLabelAttachDisarm();return false;" style="color:#000;">'
-                            + _esc(_t('취소', 'cancel')) + '</a>'
-                          : pointPlacing2 != null
-                          ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('정확한 부착 지점을 클릭하세요…', 'Click the exact attach point…')) + '</span>'
-                            + ' <a href="#" onclick="window._docLabelAttachPointDisarm();return false;" style="color:#000;">'
-                            + _esc(_t('취소', 'cancel')) + '</a>'
-                          : '<span style="color:#000;">' + _esc(_t('표시할 라벨: ', 'Mark label: ')) + '</span>'
-                            + litems2.map(function (it, li) {
-                                return '<a href="#" onclick="window._docLabelAttachArm(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',' + li + ');return false;"'
-                                    + ' title="' + _esc((it.code || it.size || '-') + (it.position ? ' / ' + it.position : '')) + '"'
-                                    + ' style="margin-right:8px; color:#000; font-weight:bold;">📍' + (li + 1) + '</a>';
-                              }).join('')
-                            + ' · <a href="#" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\');return false;" style="color:#000;">↺ '
-                            + _esc(_t('도면 바꾸기', 'Replace drawing')) + '</a>'
-                            + ' · <a href="#" onclick="window._docLabelAttachReset(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\');return false;" style="color:#b1432f;">🗑️ '
-                            + _esc(_t('지우기', 'Clear')) + '</a>')
-                       + '</div>'
-                       + (placing2 == null ? '<div style="margin-top:6px;">' + _laLinkBtnHtml(form.id, scope2, true) + '</div>' : '')
-                       + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 ? _laLinkListHtml(form.id, scope2) : '');
                 }
                 h += '</td></tr>';
             } else if (s.kind === 'text') {
@@ -9164,18 +9198,21 @@
         [].slice.call(body.querySelectorAll('[data-attach-img]')).forEach(function (attachImg) {
             var attachId = attachImg.getAttribute('data-attach-img-id');
             var attachScope = attachImg.getAttribute('data-attach-img-scope');
+            // 🗂️ [2026-12-04] 전후측 중복 선택 — 같은 scope 안에 면마다 자기 `<img>` 가 따로
+            //    있을 수 있어(각자 `data-attach-img-view`) 표시도 각자 제 면으로 와이어링한다.
+            var attachView = attachImg.getAttribute('data-attach-img-view');
             var attachBox = attachImg.parentElement;   // 그 도면 하나만 담은 wrap
             if (!attachBox) return;
             [].slice.call(attachBox.querySelectorAll('[data-attach-mark-wrap]')).forEach(function (wrap) {
                 var aidx = Number(wrap.getAttribute('data-attach-mark-idx'));
-                window._docLabelAttachMarkDragWire(wrap, attachImg, attachId, attachScope, aidx);
+                window._docLabelAttachMarkDragWire(wrap, attachImg, attachId, attachScope, attachView, aidx);
                 var rHandle = wrap.querySelector('[data-attach-mark-resize]');
-                if (rHandle) window._docLabelAttachMarkResizeWire(rHandle, wrap, attachId, attachScope, aidx);
+                if (rHandle) window._docLabelAttachMarkResizeWire(rHandle, wrap, attachId, attachScope, attachView, aidx);
             });
             // 🎯 [2026-12-04, 사용자 요청] 정확한 부착 지점 — 끌기/지우기.
             [].slice.call(attachBox.querySelectorAll('[data-attach-point-wrap]')).forEach(function (pwrap) {
                 var pidx = Number(pwrap.getAttribute('data-attach-point-idx'));
-                window._docLabelAttachPointDragWire(pwrap, attachImg, attachId, attachScope, pidx);
+                window._docLabelAttachPointDragWire(pwrap, attachImg, attachId, attachScope, attachView, pidx);
             });
         });
         // 🏷 라벨 사양서 — 표 썸네일 크기조절 손잡이(렌더마다 다시 그려지므로 매번 새로 건다)
