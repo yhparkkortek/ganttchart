@@ -1234,10 +1234,15 @@
         //    dateCodeTemplate`) 항상 같은 고정 문구만 넣고, 년/주는 사람이 직접 고쳐 적는다.
         //    VIDEO F/W·TOUCH F/W 는 이미 있는 Customer SPEC 별칭(`specFw`/`specTouchFw`,
         //    js/67 `_SPEC_ALIAS`)을 그대로 — 두 벌로 새로 만들지 않는다.
-        { key: 'VENDOR I.D', from: 'common:vendorId', ko: 'VENDOR I.D', en: 'VENDOR I.D', notePrefix: true },
-        { key: 'DATE CODE', from: 'label:dateCodeTemplate', ko: 'DATE CODE', en: 'DATE CODE', notePrefix: true },
-        { key: 'VIDEO F/W', from: 'specFw', ko: 'VIDEO F/W', en: 'VIDEO F/W', notePrefix: true },
-        { key: 'TOUCH F/W', from: 'specTouchFw', ko: 'TOUCH F/W', en: 'TOUCH F/W', notePrefix: true }
+        // 🏷️✂️ [2026-12-04, 사용자 요청 "하기 항목을 제외하고는 도안에 표시할때 내역만 표시해줘
+        //    (품목코드 105621 에서 105621 만)"] `notePrefix`는 **비고(새 라벨 행) 자동채움**
+        //    전용으로 그대로 두고(건드리면 위 "같은 후보 목록을 공유한다" 로 묶인 비고 채움이
+        //    같이 바뀐다 — 요청받은 적 없다), **도안 위 표시**에만 쓰는 `markPrefix`를 새로
+        //    둔다 — 라벨을 붙여야 하는 이 넷만 true, 나머지는 전부 값만(아래 default).
+        { key: 'VENDOR I.D', from: 'common:vendorId', ko: 'VENDOR I.D', en: 'VENDOR I.D', notePrefix: true, markPrefix: true },
+        { key: 'DATE CODE', from: 'label:dateCodeTemplate', ko: 'DATE CODE', en: 'DATE CODE', notePrefix: true, markPrefix: true },
+        { key: 'VIDEO F/W', from: 'specFw', ko: 'VIDEO F/W', en: 'VIDEO F/W', notePrefix: true, markPrefix: true },
+        { key: 'TOUCH F/W', from: 'specTouchFw', ko: 'TOUCH F/W', en: 'TOUCH F/W', notePrefix: true, markPrefix: true }
     ];
     // 🔝 [2026-12-03, 사용자 요청 "맨위 품목 코드 추가해줘"] 이 라벨 줄 자신의 코드(itemCode,
     //    `_docLabelNoteQuickPick`의 `code` 파라미터와 같은 값)를 맨 위에 — meta/spec 에서
@@ -2450,6 +2455,11 @@
     //    띄운다 — 자리는 기본값(이미지 위쪽 가운데, 빈 칸이 몰려 있는 자리와 비슷)으로 찍고
     //    그 뒤 각자 자유롭게 끌어서 옮기면 된다(개별 표시로 여러 개를 찍을 때도 그대로).
     window._docLabelNoteArm = function (code, ev) {
+        // ⚠️⚠️ [2026-12-04, 사용자 신고 "빠른선택 메뉴 안뜸"] 이 클릭이 그대로 document 까지
+        //    올라가면, 방금 띄운 메뉴를 "바깥 클릭"으로 보는 전역 리스너가 **같은 틱에** 바로
+        //    닫아 버린다(옛 `_docLabelImgClick`가 이미 겪은 바로 그 버그 — 거기선 멈춰 뒀는데
+        //    여기선 빠뜨렸다). 메뉴를 띄우기 **전에** 멈춰야 한다.
+        if (ev && ev.stopPropagation) ev.stopPropagation();
         var img = document.getElementById('doclabelart-img');
         var rect = img ? img.getBoundingClientRect() : null;
         var x = 0.5, y = 0.12;
@@ -2548,14 +2558,14 @@
                 syncToggleLabel();
                 return;
             }
+            // 🏷️ [2026-12-04, 사용자 요청] 도안 위에 찍을 때는 `markPrefix`(기본 false=값만) —
+            //    비고 자동채움이 쓰는 `notePrefix` 와 **다른 규칙**이다(위 _LABEL_QUICK_DEFS 주석).
+            var markText = function (f) { return (f.def.markPrefix ? (f.label + ': ' + f.value) : f.value) || ''; };
             if (ev2.target.closest('[data-qp-place-bundle]')) {
                 var checkedB = [].slice.call(pop.querySelectorAll('[data-qp-chk]')).filter(function (cb) { return cb.checked; });
                 if (!checkedB.length) return;
                 pop.style.display = 'none';
-                place(checkedB.map(function (cb) {
-                    var f = fields[+cb.getAttribute('data-qp-chk')];
-                    return f.def.notePrefix ? (f.label + ': ' + f.value) : f.value;
-                }).join(' / '));
+                place(checkedB.map(function (cb) { return markText(fields[+cb.getAttribute('data-qp-chk')]); }).join(' / '));
                 return;
             }
             if (ev2.target.closest('[data-qp-place]')) {
@@ -2563,17 +2573,23 @@
                 if (!checked.length) return;   // 하나도 안 고르면 그대로 메뉴를 열어 둔다
                 pop.style.display = 'none';
                 window._docLabelNotesCache[code] = window._docLabelNotesCache[code] || [];
-                // ↕️ [2026-12-03, 사용자 신고 "개별표시 누르면 겹치지 않게"] 고정 3.5% 간격은
-                //    가로가 세로보다 훨씬 긴 라벨(흔한 모양)에서 글자상자 한 줄 높이(이미지 **폭**
-                //    기준 글꼴, `_docLabelNoteFontPx`)보다 좁아 바로 겹쳤다 — 간격을 이미지
-                //    **세로** 비율로 다시 맞춘다(폭/높이를 둘 다 받았을 때만, 못 받으면 예전 값).
+                // ↔️↔️ [2026-12-04, 사용자 신고 "뭉쳐서 안 보이게 — TXT 가 1열로 옆으로 길게"]
+                //    세로로 쌓던 것을 **한 줄(가로)** 로 바꾼다 — 글자 길이에 맞춰 상자 너비(wem)를
+                //    넉넉히 잡아(한 줄에 다 들어가게) 옆으로 이어 붙이고, 이미지 오른쪽 끝에 닿으면
+                //    다음 줄로 내린다. 정확한 자리는 "나중에 사용자가 크기 맞출" 거라 대략이면 된다.
                 var fontPx = (imgW && window._docLabelNoteFontPx) ? window._docLabelNoteFontPx(imgW) : 0;
-                var stepFrac = (fontPx && imgH) ? Math.min(0.12, Math.max(0.03, (fontPx * 1.8) / imgH)) : 0.035;
-                checked.forEach(function (cb, i) {
-                    var f = fields[+cb.getAttribute('data-qp-chk')];
-                    var t = String((f.def.notePrefix ? (f.label + ': ' + f.value) : f.value) || '').trim();
+                var gapFrac = (fontPx && imgW) ? (fontPx * 0.9) / imgW : 0.015;
+                var rowStepFrac = (fontPx && imgH) ? Math.min(0.12, Math.max(0.03, (fontPx * 1.8) / imgH)) : 0.035;
+                var curX = x, curY = y;
+                checked.forEach(function (cb) {
+                    var t = String(markText(fields[+cb.getAttribute('data-qp-chk')])).trim();
                     if (!t) return;
-                    window._docLabelNotesCache[code].push({ x: x, y: Math.min(0.97, y + i * stepFrac), text: t });
+                    var wem = Math.max(3, Math.min(40, Math.round((t.length * 0.62 + 1) * 10) / 10));
+                    var wFrac = (fontPx && imgW) ? (wem * fontPx) / imgW : 0.14;
+                    if (curX + wFrac > 0.98 && curX > x) { curX = x; curY = Math.min(0.97, curY + rowStepFrac); }
+                    var cx = Math.min(0.99, curX + wFrac / 2);
+                    window._docLabelNotesCache[code].push({ x: cx, y: curY, wem: wem, text: t });
+                    curX = curX + wFrac + gapFrac;
                 });
                 _docLabelRefresh();
                 window._docLabelNotesSave(code);
