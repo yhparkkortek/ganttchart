@@ -897,9 +897,35 @@
             return;
         }
         if (a === 'sheet-del') {
+            // 🗑️ [2026-12-04 사용자 요청 "잘못 올린 파일은 앱에서 삭제하면 NAS 에서도 삭제"]
+            //    이 기능이 올린 파일(NAS `…/BOM 부품배치/`)만 지운다 — Document 첨부 등 자동 가져오기로
+            //    빌려 온 파일은 다른 곳의 것이라 남긴다. 다른 모델·다른 자료가 같은 파일을 쓰면 남긴다.
+            //    3D 는 그 옆 저장본(.mesh.gz)도 같이. 지우기가 실패하면(없는 파일 제외) 목록에서도 안 뺀다(고아 방지).
             var nm = (sh.marks || []).length + Object.keys(sh.parts || {}).length;
-            if (!confirm(_t('"' + sh.title + '" 자료를 목록에서 삭제합니다' + (nm ? ' (표시 ' + nm + '개도 같이)' : '') + '.\nNAS 파일은 남습니다.',
-                'Remove "' + sh.title + '"' + (nm ? ' and its ' + nm + ' marks' : '') + '? The NAS file is kept.'))) return;
+            var f0 = sh.file || {};
+            var own = !!f0.folder && f0.folder.slice(-P.folder.length - 1) === '/' + P.folder;   // 이 기능의 폴더
+            var shared = 0, allU = (window.tabData && window.tabData.bomPlacementByUnit) || {};
+            Object.keys(allU).forEach(function (u) {
+                (allU[u].sheets || []).forEach(function (s) { if (s.id !== sh.id && fkey(s.file) === fkey(f0)) shared++; });
+            });
+            var killNas = own && !shared;
+            var why = !own ? _t('Document 등 다른 곳의 파일이라 NAS 파일은 남깁니다.', 'File belongs elsewhere — kept on NAS.')
+                : (shared ? _t('다른 자료(모델)도 이 파일을 써서 NAS 파일은 남깁니다.', 'Used by another sheet — kept on NAS.')
+                          : _t('NAS 파일도 삭제합니다 — 되돌릴 수 없습니다(팀 공유 폴더).', 'The NAS file is deleted too — cannot be undone.'));
+            if (!confirm(_t('"' + sh.title + '" 자료를 삭제합니다' + (nm ? ' (표시 ' + nm + '개도 같이)' : '') + '.\n', 'Delete "' + sh.title + '"' + (nm ? ' and its ' + nm + ' marks' : '') + '?\n') + why)) return;
+            if (killNas) {
+                if (!window._dsDelete) { _toast('⚠️ ' + _t('삭제 기능을 불러오지 못했습니다.', 'Delete unavailable.'), 'error'); return; }
+                try { await window._dsDelete(f0.folder, f0.name); }
+                catch (e) {
+                    // ⚠️ `_dsDelete` 는 실패를 예외로 준다 — 이미 없는 파일(404)은 지운 것과 같다
+                    if (!/파일이 없|404|not found/i.test(String(e && e.message || e))) {
+                        _toast('⚠️ ' + _t('NAS 파일을 지우지 못해 목록에 남겨 둡니다: ', 'Could not delete the NAS file: ') + (e && e.message || e), 'error', 7000);
+                        return;
+                    }
+                }
+                if (sh.kind === 'step') { try { await window._dsDelete(f0.folder, f0.name + '.mesh.gz'); } catch (e2) { /* 저장본이 없을 수 있다 */ } }
+                if (window._dsInvalidateList) window._dsInvalidateList(f0.folder);
+            }
             var dw2 = dataW();
             dw2.sheets = dw2.sheets.filter(function (s) { return s.id !== sh.id; });
             if (window._bp3dDrop) window._bp3dDrop(sh.id);
