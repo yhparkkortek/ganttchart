@@ -1037,5 +1037,6 @@
         if (v.renderer) { v.renderer.dispose(); if (v.renderer.forceContextLoss) v.renderer.forceContextLoss(); }
         delete _views[sheetId];
     };
-    window._bp3dInternals = { views: _views, models: _models, loadThree: loadThree, config: C };
+    window._bp3dInternals = { views: _views, models: _models, loadThree: loadThree, config: C,
+        labelsNow: function (sid) { var v = _views[sid]; if (v && v.ready) labels(v); } };   // 하네스용 — 헤드리스는 rAF 가 늦게 돈다
 })();

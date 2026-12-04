@@ -160,6 +160,7 @@ var STEP = new URLSearchParams(location.search).get('step');
     cv.dispatchEvent(new W.PointerEvent('pointerdown', o)); cv.dispatchEvent(new W.PointerEvent('pointerup', o));
     lbl = null;
     for (var lw2 = 0; lw2 < 20 && !(lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]')); lw2++) await sleep(300);
+    if (!lbl) { W._bp3dInternals.labelsNow(sh.id); lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]'); }   // 헤드리스 rAF 지연 — 같은 그리기를 직접
     if (lbl) { lbl.click(); await sleep(200); }
     ok(I.state.jump && I.state.jump.code === '111111', '이름표 누르기 → BOM 행으로');
     // 창을 다시 그려도 3D 가 유지
