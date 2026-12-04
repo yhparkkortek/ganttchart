@@ -1712,6 +1712,7 @@
     //    1.3em(한 줄+여백)으로. 이미 찍어 둔 박스는 그대로 두고(옛 데이터는 안 건드림), 새로
     //    추가하는 박스부터 적용된다 — 기존 박스는 모서리 손잡이로 직접 줄이면 된다.
     window._docLabelBoxAdd = function (code) {
+        window._docLabelUndoPush(code);
         var list = window._docLabelBoxesCache[code] = window._docLabelBoxesCache[code] || [];
         var n = list.length;
         list.push({ x: Math.min(0.85, 0.2 + (n % 3) * 0.12), y: Math.min(0.85, 0.2 + Math.floor(n / 3) * 0.12), wem: 10, hem: 1.3 });
@@ -1722,6 +1723,7 @@
         var list = window._docLabelBoxesCache[code] || [];
         if (!list[idx]) return;
         if (!confirm(_t('이 박스를 지웁니다.', 'Delete this box?'))) return;
+        window._docLabelUndoPush(code);
         list.splice(idx, 1);
         _docLabelRefresh();
         await window._docLabelNotesSave(code);
@@ -1750,6 +1752,7 @@
         };
         handle.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
+            window._docLabelUndoPush(code);
             // 🔲 [2026-11-18 2차, 사용자 요청] 박스도 같은 선택 표시 — 끄는 띠를 누르는 순간
             //    "지금 조절 대상"으로 기억한다.
             window._docLabelClearOtherActive('box');
@@ -1876,6 +1879,7 @@
                             _docLabelSerialAuto());
         value = value && value.trim();
         if (!value) return;
+        window._docLabelUndoPush(code);
         var list = window._docLabelCodesCache[code] = window._docLabelCodesCache[code] || [];
         list.push({ kind: kind, value: value, x: 0.5, y: 0.5, wem: kind === 'qr' ? 6 : 10, hem: kind === 'qr' ? 6 : 3.5 });
         _docLabelRefresh();
@@ -1888,6 +1892,7 @@
         if (value == null) return;   // 취소
         value = value.trim();
         if (!value) return;
+        window._docLabelUndoPush(code);
         it.value = value;
         _docLabelRefresh();
         await window._docLabelNotesSave(code);
@@ -1896,6 +1901,7 @@
         var list = window._docLabelCodesCache[code] || [];
         if (!list[idx]) return;
         if (!confirm(_t('이 코드를 지웁니다.', 'Delete this code?'))) return;
+        window._docLabelUndoPush(code);
         list.splice(idx, 1);
         _docLabelRefresh();
         await window._docLabelNotesSave(code);
@@ -1925,6 +1931,7 @@
         wrap.onmousedown = function (ev) {
             if (ev.target && ev.target.closest && ev.target.closest('[data-code-resize], a')) return;
             ev.preventDefault(); ev.stopPropagation();
+            window._docLabelUndoPush(code);
             // 🔲 [2026-11-18 2차, 사용자 요청] "바코드 또는 이미지 모두 기능 적용" — QR·바코드도
             //    누르면(끌지 않아도) 선택 표시가 켜진다.
             window._docLabelClearOtherActive('code');
@@ -1974,6 +1981,7 @@
         };
         handle.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
+            window._docLabelUndoPush(code);
             moved = false;
             startX = ev.clientX; startY = ev.clientY;
             var r = wrap.getBoundingClientRect();
@@ -2346,9 +2354,73 @@
         if (!res.ok) _toast('⚠️ ' + _t('표시를 저장하지 못했습니다: ', 'Could not save the note: ') + (res.error || ''), 'error');
         return res.ok;
     };
+    // ↩️↪️ [2026-12-04, 사용자 요청 "ctrl+z,y 기능 넣어줘" / "일반적인 워드 기능 넣는거를
+    //    기본으로 해줘"] 라벨 도안 편집(표시·마크·박스·QR바코드의 이동·크기·글자크기·추가·삭제)을
+    //    Ctrl+Z 되돌리기·Ctrl+Y(또는 Ctrl+Shift+Z — 워드·대부분 편집기의 표준 다시하기 보조키)
+    //    다시하기. "무엇이 바뀌었는지" 를 일일이 추적하지 않고, `_docLabelNotesSave` 가 저장하는
+    //    것과 똑같은 통째 스냅샷(이 code 의 notes/marks/boxes/lines/codes/size/thumbSize/
+    //    fontScale)을 찍어 두는 쪽이 훨씬 단순하고 덜 틀린다. **메모리에만** 있다 — 모달을
+    //    닫거나 새로고침하면 비워진다(그 라벨을 다시 열면 서버에 저장된 마지막 상태부터 다시
+    //    시작 — 보통의 워드프로세서도 문서를 닫으면 되돌리기 기록이 사라지는 것과 같다).
+    window._docLabelUndoStack = window._docLabelUndoStack || {};   // code -> [snapshot, ...]
+    window._docLabelRedoStack = window._docLabelRedoStack || {};   // code -> [snapshot, ...]
+    var _docLabelUndoSnap = function (code) {
+        return {
+            notes: JSON.parse(JSON.stringify(window._docLabelNotesCache[code] || [])),
+            marks: JSON.parse(JSON.stringify(window._docLabelMarksCache[code] || [])),
+            boxes: JSON.parse(JSON.stringify(window._docLabelBoxesCache[code] || [])),
+            lines: JSON.parse(JSON.stringify(window._docLabelLinesCache[code] || [])),
+            codes: JSON.parse(JSON.stringify(window._docLabelCodesCache[code] || [])),
+            size: window._docLabelSizeCache[code] || null,
+            thumbSize: window._docLabelThumbSizeCache[code] || null,
+            fontScale: window._docLabelNoteFontScale[code] || 1
+        };
+    };
+    // 바꾸기 **전에** 부른다 — 지금 상태를 "되돌아갈 자리"로 쌓아 둔다. 새 행동이 생기면
+    //    다시하기 기록은 버린다(워드도 똑같다 — 되돌린 뒤 새로 고치면 다시하기는 사라진다).
+    window._docLabelUndoPush = function (code) {
+        if (!code) return;
+        var stack = window._docLabelUndoStack[code] = window._docLabelUndoStack[code] || [];
+        stack.push(_docLabelUndoSnap(code));
+        if (stack.length > 50) stack.shift();
+        window._docLabelRedoStack[code] = [];
+    };
+    var _docLabelUndoApply = function (code, snap) {
+        window._docLabelNotesCache[code] = snap.notes;
+        window._docLabelMarksCache[code] = snap.marks;
+        window._docLabelBoxesCache[code] = snap.boxes;
+        window._docLabelLinesCache[code] = snap.lines;
+        window._docLabelCodesCache[code] = snap.codes;
+        window._docLabelSizeCache[code] = snap.size;
+        window._docLabelThumbSizeCache[code] = snap.thumbSize;
+        window._docLabelNoteFontScale[code] = snap.fontScale;
+        window._docLabelClearOtherActive('');
+        window._docLabelNoteBulkSel[code] = {};
+        _docLabelRefresh();
+        window._docLabelNotesSave(code);
+    };
+    window._docLabelUndo = function (code) {
+        var stack = window._docLabelUndoStack[code];
+        if (!stack || !stack.length) { _toast(_t('↩️ 되돌릴 것이 없습니다.', '↩️ Nothing to undo.'), 'info'); return; }
+        var redo = window._docLabelRedoStack[code] = window._docLabelRedoStack[code] || [];
+        redo.push(_docLabelUndoSnap(code));
+        if (redo.length > 50) redo.shift();
+        var snap = stack.pop();
+        _docLabelUndoApply(code, snap);
+    };
+    window._docLabelRedo = function (code) {
+        var redo = window._docLabelRedoStack[code];
+        if (!redo || !redo.length) { _toast(_t('↪️ 다시 할 것이 없습니다.', '↪️ Nothing to redo.'), 'info'); return; }
+        var stack = window._docLabelUndoStack[code] = window._docLabelUndoStack[code] || [];
+        stack.push(_docLabelUndoSnap(code));
+        if (stack.length > 50) stack.shift();
+        var snap = redo.pop();
+        _docLabelUndoApply(code, snap);
+    };
     // 🏷 [2026-11-13, 사용자 요청] 인증마크 추가 — 기본 자리는 오른쪽 위부터 3개씩 줄줄이(실제 라벨도
     //    보통 그 자리에 몰려 찍힌다), 정확한 자리는 드래그로. `wem` 기본 4(대략 글자 4개 폭).
     window._docLabelMarkAdd = function (code, key) {
+        window._docLabelUndoPush(code);
         var list = window._docLabelMarksCache[code] = window._docLabelMarksCache[code] || [];
         var n = list.length;
         list.push({ key: key, x: Math.min(0.92, 0.74 + (n % 3) * 0.09), y: Math.min(0.9, 0.08 + Math.floor(n / 3) * 0.13), wem: 4 });
@@ -2361,6 +2433,7 @@
         if (!m) return;
         var cat = CERT_MARK_CATALOG.filter(function (c) { return c.key === m.key; })[0];
         if (!confirm(_t('이 마크를 지웁니다: ' + ((cat && cat.label) || m.key), 'Delete this mark?'))) return;
+        window._docLabelUndoPush(code);
         list.splice(idx, 1);
         _docLabelRefresh();
         await window._docLabelNotesSave(code);
@@ -2385,6 +2458,7 @@
         };
         wrap.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
+            window._docLabelUndoPush(code);
             // 🔲 [2026-11-18 2차, 사용자 요청] "바코드 또는 이미지 모두 기능 적용" — 인증마크를
             //    누르면(끌지 않고 짧게 눌러도) "지금 조절 대상"으로 기억 + 외곽선을 켠다.
             window._docLabelClearOtherActive('mark');
@@ -2419,6 +2493,7 @@
         };
         handle.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
+            window._docLabelUndoPush(code);
             moved = false;
             startX = ev.clientX;
             var r = wrap.getBoundingClientRect();
@@ -2543,6 +2618,7 @@
         var place = function (text) {
             text = String(text || '').trim();
             if (!text) { _docLabelRefresh(); return; }
+            window._docLabelUndoPush(code);
             window._docLabelNotesCache[code] = window._docLabelNotesCache[code] || [];
             window._docLabelNotesCache[code].push({ x: x, y: y, text: text });
             _docLabelRefresh();
@@ -2775,13 +2851,76 @@
     //    `_docRender()`는 `#doc-page-body`만 다시 그리고 모달(`#doclabelart-overlay`)은 별도
     //    오버레이라 서로 안 건드린다).
     window._docLabelImgClick = function (ev, code) {
+        // 🖱️🖱️ [2026-12-04, 사용자 요청 "txt 박스를 드래그해선 한번에 잡고"] 마퀴 드래그가 막
+        //    끝난 그 클릭은 무시한다(`_docLabelImgMouseDown` 의 `onUp` 이 moved=true 일 때만
+        //    켠다) — 안 하면 방금 드래그로 묶은 선택이 뒤이어 바로 풀린다.
+        if (window._docLabelMarqueeJustMoved) { window._docLabelMarqueeJustMoved = false; return; }
         if (window._docLabelClearActiveMarkers) window._docLabelClearActiveMarkers();
+        // 빈 자리를 그냥(드래그 없이) 누르면 묶음 선택도 같이 풀린다 — 흔한 편집기 동작.
+        if (window._docLabelNoteBulkSel) window._docLabelNoteBulkSel[code] = {};
         if (window._docRender) window._docRender();
+    };
+    // 🖱️🖱️ [2026-12-04, 사용자 요청 "txt 박스를 드래그해선 한번에 잡고 글자 크기 및 위치 변경
+    //    기타 기능이 적용되면 좋겠음"] 빈 배경(표시·마크·박스·QR/바코드가 없는 자리)을 눌러
+    //    끌면 사각 영역을 긋고, 그 **기준점**(x,y)이 안에 든 표시(TXT, `window.
+    //    _docLabelNotesCache`)를 전부 `window._docLabelNoteBulkSel[code]` 에 묶어 담는다 —
+    //    그 묶음의 이동·글자크기·삭제는 이미 있는 함수들(`_docLabelNoteDragWire`·
+    //    `_docLabelNoteFontAdjust`·Delete 키)이 이 선택을 그대로 읽는다. 5px 못 넘으면
+    //    드래그로 안 보고 평소 배경 클릭(선택 해제)으로 둔다.
+    window._docLabelMarqueeJustMoved = false;
+    window._docLabelImgMouseDown = function (ev, code) {
+        if (ev.button !== 0) return;
+        if (window._docLabelNotePlacing === code) return;   // 표시 추가 대기 중엔 그쪽이 먼저 받는다
+        if (window._docLabelCropState && window._docLabelCropState.code === code) return;   // 자르기 중도 마찬가지
+        var img = document.getElementById('doclabelart-img');
+        var wrapEl = img && img.parentElement;
+        if (!img || !wrapEl) return;
+        var r = img.getBoundingClientRect();
+        var sx = ev.clientX, sy = ev.clientY;
+        var moved = false, box = null;
+        var onMove = function (ev2) {
+            if (!moved && Math.abs(ev2.clientX - sx) < 5 && Math.abs(ev2.clientY - sy) < 5) return;
+            moved = true;
+            if (!box) {
+                box = document.createElement('div');
+                box.style.cssText = 'position:absolute; border:1px dashed #1971c2; background:rgba(25,113,194,.12); pointer-events:none; z-index:50;';
+                wrapEl.appendChild(box);
+            }
+            var x0 = Math.min(sx, ev2.clientX), x1 = Math.max(sx, ev2.clientX);
+            var y0 = Math.min(sy, ev2.clientY), y1 = Math.max(sy, ev2.clientY);
+            box.style.left = (x0 - r.left) + 'px'; box.style.top = (y0 - r.top) + 'px';
+            box.style.width = (x1 - x0) + 'px'; box.style.height = (y1 - y0) + 'px';
+            var fx0 = Math.min(1, Math.max(0, (x0 - r.left) / r.width)), fx1 = Math.min(1, Math.max(0, (x1 - r.left) / r.width));
+            var fy0 = Math.min(1, Math.max(0, (y0 - r.top) / r.height)), fy1 = Math.min(1, Math.max(0, (y1 - r.top) / r.height));
+            var notes = window._docLabelNotesCache[code] || [];
+            var sel = {};
+            notes.forEach(function (n, ni) {
+                if (n.x >= fx0 && n.x <= fx1 && n.y >= fy0 && n.y <= fy1) sel[ni] = true;
+            });
+            window._docLabelNoteBulkSel[code] = sel;
+            if (window._docLabelMarkerSyncSelection) window._docLabelMarkerSyncSelection();
+        };
+        var onUp = function () {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            if (box && box.parentElement) box.parentElement.removeChild(box);
+            if (moved) {
+                window._docLabelMarqueeJustMoved = true;
+                // ⚠️ 마우스를 올린 자리가 img 밖이면 click 이 아예 안 떠 이 깃발을 아무도 안 끈다
+                //    — 다음 틱에 한 번 더 꺼서(이미 click 이 먼저 껐으면 그냥 false→false) 보증한다.
+                setTimeout(function () { window._docLabelMarqueeJustMoved = false; }, 0);
+                _docLabelRefresh();   // 하단 체크박스 목록도 선택 상태에 맞춰 같이 그린다
+            }
+        };
+        ev.preventDefault();
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
     };
     window._docLabelNoteDel = async function (code, i) {
         var list = window._docLabelNotesCache[code] || [];
         if (!list[i]) return;
         if (!confirm(_t('이 표시를 지웁니다:\n\n' + list[i].text, 'Delete this note?'))) return;
+        window._docLabelUndoPush(code);
         list.splice(i, 1);
         _docLabelRefresh();
         await window._docLabelNotesSave(code);
@@ -2807,8 +2946,9 @@
         var idxs = Object.keys(sel).filter(function (k) { return sel[k]; }).map(Number);
         if (!idxs.length) return;
         var list = window._docLabelNotesCache[code] || [];
-        if (!confirm(_t('선택한 표시 ' + idxs.length + '개를 지웁니다 — 되돌릴 수 없습니다.',
-                         'Delete the ' + idxs.length + ' selected note(s) — this cannot be undone.'))) return;
+        if (!confirm(_t('선택한 표시 ' + idxs.length + '개를 지웁니다.',
+                         'Delete the ' + idxs.length + ' selected note(s)?'))) return;
+        window._docLabelUndoPush(code);
         var dropSet = {};
         idxs.forEach(function (i) { dropSet[i] = true; });
         window._docLabelNotesCache[code] = list.filter(function (n, i) { return !dropSet[i]; });
@@ -3036,6 +3176,7 @@
         };
         wrap.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
+            window._docLabelUndoPush(code);
             var bulkSel = window._docLabelNoteBulkSel[code] || {};
             var bulkIdxs = Object.keys(bulkSel).filter(function (k) { return bulkSel[k]; }).map(Number);
             if (bulkIdxs.length >= 2 && bulkIdxs.indexOf(idx) !== -1) {
@@ -3085,6 +3226,7 @@
         };
         handle.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
+            window._docLabelUndoPush(code);
             moved = false;
             startX = ev.clientX;
             var r = widthBox.getBoundingClientRect();
@@ -3175,13 +3317,31 @@
     //    참조가 끊겼다**. 이제 `window._docLabelActiveNote`(순수 `{code,idx}` 데이터, 재렌더에도
     //    안 끊김)를 기준으로 삼아 +/- 를 연속으로 눌러도 선택이 유지된다.
     window._docLabelNoteFontAdjust = function (code, dir) {
+        var list = window._docLabelNotesCache[code] || [];
+        // 🖱️🔤 [2026-12-04, 사용자 요청 "txt 박스를 드래그해선 한번에 잡고 글자 크기 및 위치
+        //    변경 기타 기능이 적용되면 좋겠음"] 2개 이상 묶어 고른 상태면(배경 드래그 또는
+        //    아래 체크박스 목록) 그 묶음 전부를 같이 키우고/줄인다 — 단일 선택이 없을 때만
+        //    묶음을 본다(평소 하나를 고른 동작은 그대로).
+        var bulkSel = window._docLabelNoteBulkSel[code] || {};
+        var bulkIdxs = Object.keys(bulkSel).filter(function (k) { return bulkSel[k]; }).map(Number);
         var active = window._docLabelActiveNote;
         var idx = (active && active.code === code) ? active.idx : NaN;
-        var list = window._docLabelNotesCache[code] || [];
+        if (bulkIdxs.length >= 2 && (isNaN(idx) || bulkIdxs.indexOf(idx) !== -1)) {
+            window._docLabelUndoPush(code);
+            bulkIdxs.forEach(function (gi) {
+                if (!list[gi]) return;
+                var cur = list[gi].fontScale || 1;
+                list[gi].fontScale = Math.max(0.5, Math.min(3, Math.round((cur + dir * 0.15) * 100) / 100));
+            });
+            _docLabelRefresh();
+            window._docLabelNotesSave(code);
+            return;
+        }
         if (isNaN(idx) || !list[idx]) {
             _toast('⚠️ ' + _t('먼저 글자 크기를 바꿀 표시(입력칸 또는 도안 위 그림 박스)를 한 번 눌러주세요.', 'Click a note field or its marker on the drawing first.'), 'error');
             return;
         }
+        window._docLabelUndoPush(code);
         var cur = list[idx].fontScale || 1;
         var next = Math.max(0.5, Math.min(3, Math.round((cur + dir * 0.15) * 100) / 100));
         list[idx].fontScale = next;
@@ -3698,6 +3858,7 @@
                     var m4 = window._docLabelArtModal;
                     if (m4 && window._docLabelNoteClipboard) {
                         ev.preventDefault();
+                        window._docLabelUndoPush(m4.code);
                         var list4 = window._docLabelNotesCache[m4.code] = window._docLabelNotesCache[m4.code] || [];
                         var pasted = JSON.parse(JSON.stringify(window._docLabelNoteClipboard));
                         pasted.x = Math.min(0.97, (pasted.x || 0) + 0.03);
@@ -3711,12 +3872,36 @@
                     }
                     return;
                 }
+                // ↩️↪️ [2026-12-04, 사용자 요청 "ctrl+z,y 기능 넣어줘" / "일반적인 워드 기능
+                //    넣는거를 기본으로 해줘"] Ctrl+Z 되돌리기, Ctrl+Y **또는** Ctrl+Shift+Z
+                //    다시하기 — 워드·대부분 편집기가 다시하기에 이 둘을 같이 쓰는 표준 관행.
+                var m7 = window._docLabelArtModal;
+                if (m7 && (ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === 'z' || ev.key === 'Z') && !ev.shiftKey) {
+                    ev.preventDefault();
+                    window._docLabelUndo(m7.code);
+                    return;
+                }
+                if (m7 && (ev.ctrlKey || ev.metaKey) && !ev.altKey
+                    && ((ev.key === 'y' || ev.key === 'Y') || ((ev.key === 'z' || ev.key === 'Z') && ev.shiftKey))) {
+                    ev.preventDefault();
+                    window._docLabelRedo(m7.code);
+                    return;
+                }
                 // 🗑️⌨️ [2026-11-19, 사용자 요청] "DEL 도 가능하게" — 지금 선택된 것(표시·인증마크·
                 //    박스·QR/바코드 중 하나)을 Delete 키로도 지울 수 있게 한다. 각자의 기존 삭제
                 //    함수(확인창 포함)를 그대로 불러서 — 화면 ✕ 버튼을 누른 것과 똑같이 동작한다.
                 if (ev.key === 'Delete') {
                     var m5 = window._docLabelArtModal;
                     if (!m5) return;
+                    // 🖱️🗑️ [2026-12-04, 사용자 요청] 표시를 2개 이상 묶어 고른 상태면 Delete 로
+                    //    묶음 전체를 한 번에 지운다(`_docLabelNoteBulkDelete`, 자신의 확인창 포함).
+                    var bulkSelD = window._docLabelNoteBulkSel[m5.code] || {};
+                    var bulkIdxsD = Object.keys(bulkSelD).filter(function (k) { return bulkSelD[k]; }).map(Number);
+                    if (bulkIdxsD.length >= 2) {
+                        ev.preventDefault();
+                        window._docLabelNoteBulkDelete(m5.code);
+                        return;
+                    }
                     var delKinds = [
                         { active: window._docLabelActiveNote, fn: window._docLabelNoteDel },
                         { active: window._docLabelActiveMark, fn: window._docLabelMarkDel },
@@ -3761,6 +3946,7 @@
                     var ritem = rlist[rhit.active.idx];
                     if (!ritem) return;
                     ev.preventDefault();
+                    window._docLabelUndoPush(m6.code);
                     var rd = rdirs[ev.key];
                     var rstep = ev.shiftKey ? 1 : 0.3;
                     var isQr = (ritem.kind === 'qr');
@@ -3780,6 +3966,31 @@
                 if (!d) return;
                 var m2 = window._docLabelArtModal;
                 if (!m2) return;
+                // 🖱️⌨️ [2026-12-04, 사용자 요청] 표시를 2개 이상 묶어 고른 상태면 화살표 키로
+                //    묶음 전체를 같이 옮긴다(마우스 드래그·글자크기와 같은 묶음 규칙).
+                var bulkSelA = window._docLabelNoteBulkSel[m2.code] || {};
+                var bulkIdxsA = Object.keys(bulkSelA).filter(function (k) { return bulkSelA[k]; }).map(Number);
+                if (bulkIdxsA.length >= 2) {
+                    ev.preventDefault();
+                    window._docLabelUndoPush(m2.code);
+                    var aBodyEl = document.getElementById('doclabelart-body');
+                    var aImg = document.getElementById('doclabelart-img');
+                    var aR = aImg ? aImg.getBoundingClientRect() : null;
+                    var aStepPx = ev.shiftKey ? 10 : 1;
+                    var adx = (aR && aR.width) ? (aStepPx / aR.width) : 0.002;
+                    var ady = (aR && aR.height) ? (aStepPx / aR.height) : 0.002;
+                    var aList = window._docLabelNotesCache[m2.code] || [];
+                    bulkIdxsA.forEach(function (gi) {
+                        var it2 = aList[gi]; if (!it2) return;
+                        it2.x = Math.min(1, Math.max(0, it2.x + d[0] * adx));
+                        it2.y = Math.min(1, Math.max(0, it2.y + d[1] * ady));
+                        var gw2 = aBodyEl && aBodyEl.querySelector('[data-note-wrap][data-note-idx="' + gi + '"]');
+                        if (gw2) { gw2.style.left = (it2.x * 100) + '%'; gw2.style.top = (it2.y * 100) + '%'; }
+                    });
+                    clearTimeout(window._docLabelNoteKeyNudgeTimer);
+                    window._docLabelNoteKeyNudgeTimer = setTimeout(function () { window._docLabelNotesSave(m2.code); }, 400);
+                    return;
+                }
                 var kinds = [
                     { active: window._docLabelActiveNote, cache: window._docLabelNotesCache, sel: '[data-note-wrap]', attr: 'data-note-idx' },
                     { active: window._docLabelActiveMark, cache: window._docLabelMarksCache, sel: '[data-mark-wrap]', attr: 'data-mark-idx' },
@@ -3795,6 +4006,7 @@
                 var item = list[hit.active.idx];
                 if (!item) return;
                 ev.preventDefault();
+                window._docLabelUndoPush(m2.code);
                 var bodyEl = document.getElementById('doclabelart-body');
                 var img = document.getElementById('doclabelart-img');
                 var r = img ? img.getBoundingClientRect() : null;
@@ -3838,7 +4050,9 @@
         var h = '<div style="position:relative; display:inline-block;">'
             + '<img id="doclabelart-img" data-crop-img="' + _esc(code) + '" draggable="false" ondragstart="return false;"'
                 + ' src="' + _esc(_docLabelArtSrc(code, artFile))
-                + '" style="' + imgStyle + '" onclick="window._docLabelImgClick(event,\'' + _esc(code) + '\')">'
+                + '" style="' + imgStyle + '" onclick="window._docLabelImgClick(event,\'' + _esc(code) + '\')"'
+                // 🖱️🖱️ [2026-12-04, 사용자 요청] 빈 배경을 끌면 표시(TXT)를 사각 영역으로 묶어 고른다.
+                + ' onmousedown="window._docLabelImgMouseDown(event,\'' + _esc(code) + '\')">'
             // 🔤 [2026-11-13, 사용자 요청] 번호 원 + **실제 표시내용**을 도안 위에 같이 보여준다
             //    (전엔 원만 찍고 내용은 아래 목록·말풍선뿐이었다). `idle` 일 때만 끌 수 있게.
             + _docLabelNoteMarkersHtml(notes, idle, code)
@@ -3874,6 +4088,14 @@
                // 🖤 [2026-11-13, 사용자 요청] "글자색 검은색으로 통일해줘" — 이 줄의 색은 전부 검정으로.
                : '<a href="#" onclick="window._docLabelNoteArm(\'' + _esc(code) + '\',event);return false;" style="color:#000;">✏️ '
                  + _esc(_t('표시 추가', 'Add note')) + '</a>'
+                 // ↩️↪️ [2026-12-04, 사용자 요청 "ctrl+z,y" / "일반적인 워드 기능"] 단축키뿐 아니라
+                 //    눌러서도 되게 — 워드도 단축키·버튼을 같이 둔다. 쌓인 게 없으면 옅게.
+                 + ' · <a href="#" onclick="window._docLabelUndo(\'' + _esc(code) + '\');return false;" title="Ctrl+Z"'
+                   + ' style="color:' + (((window._docLabelUndoStack[code] || []).length) ? '#000' : '#ced4da') + ';">↩️ '
+                   + _esc(_t('되돌리기', 'Undo')) + '</a>'
+                 + ' <a href="#" onclick="window._docLabelRedo(\'' + _esc(code) + '\');return false;" title="Ctrl+Y"'
+                   + ' style="color:' + (((window._docLabelRedoStack[code] || []).length) ? '#000' : '#ced4da') + ';">↪️ '
+                   + _esc(_t('다시하기', 'Redo')) + '</a>'
                  + ' · <a href="#" onclick="window._docLabelCropArm(\'' + _esc(code) + '\');return false;" style="color:#000;">✂️ '
                  + _esc(_t('배경 잘라내기', 'Crop')) + '</a>'
                  + ' · <a href="#" onclick="window._docLabelRotate(\'' + _esc(code) + '\',-1);return false;" style="color:#000;">⟲ '
@@ -5847,6 +6069,16 @@
         list.splice(idx, 1);
         _markDirty(); window._docRender();
     };
+    // 🔍 [2026-12-04, 사용자 요청 "그 라벨의 디테일을 볼수 있도록 라벨 클릭하면 모달 띄워주면
+    //    좋겠음"] 핀의 그림을 누르면 그 라벨의 "라벨 도안" 편집기(`_docLabelArtModalOpen`)를
+    //    그대로 연다 — `idx` 는 이미 `labelItems` 안의 자리(`m.labelIdx`)라 그 함수가 바로
+    //    받는 인자와 같다.
+    window._docLabelAttachJustMoved = false;
+    window._docLabelAttachMarkImgClick = function (ev, id, idx) {
+        if (window._docLabelAttachJustMoved) { window._docLabelAttachJustMoved = false; return; }
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        window._docLabelArtModalOpen(id, idx);
+    };
     // 🖱️ 끌기 — QR·바코드와 같은 "몸통 전체가 손잡이" 방식(크기조절 손잡이·✕ 위를 누른 건
     //    그쪽이 먼저 처리).
     // ⚠️ [2026-11-19, 사용자 요청] "도면에 라벨 위치를 변경하면 '위치를 변경하시겠습니까?'
@@ -5869,6 +6101,13 @@
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
             if (!moved) return;
+            // 🔍🖱️ [2026-12-04] 핀 그림을 눌러 라벨 상세 모달을 바로 여는 클릭(아래
+            //    `_docLabelAttachMarkImgClick`)이 **이 드래그 끝의 클릭과 같은 클릭**이다 —
+            //    옮긴 직후(확인/취소 묻는 중에도) 모달이 따라 뜨지 않게 그 클릭 한 번을 삼킨다.
+            window._docLabelAttachJustMoved = true;
+            // ⚠️ 마우스를 놓은 자리가 그 핀 그림 밖이면 click 이 안 떠 이 깃발을 아무도 안 끈다
+            //    — 다음 틱에 한 번 더 꺼서 보증한다(마퀴 선택과 같은 안전장치).
+            setTimeout(function () { window._docLabelAttachJustMoved = false; }, 0);
             var la = _docLabelAttachData(id, scope);
             var list = la.views[la.view].marks || [];
             var it = list[idx];
@@ -5952,10 +6191,36 @@
             var artFile = pickedStillThere ? it.artFile : ((window._docLabelArtIndex && itCode) ? window._docLabelArtIndex[itCode] : null);
             var wrapStyle = 'position:absolute; left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%; transform:translate(-50%,-50%);'
                 + ' z-index:1;' + (draggable ? ' cursor:grab;' : '');
+            // 🖼️📝 [2026-12-04, 사용자 요청 "도면에 라벨 도안만 이미지로 올라오는데 적어놓은
+            //    내용도 같이 올라오면 좋겠음" + "라벨 클릭하면 모달 띄워주면"] 이 핀은 여태
+            //    **원본 도안 파일 그대로**(`_docLabelArtSrc`)만 보여줘서 "라벨 도안" 편집기에서
+            //    찍어 둔 표시(TXT)·마크·박스·QR/바코드가 하나도 안 보였다 — 표 썸네일(위
+            //    `thumbSnap`)과 **같은 평평하게 구운 그림**(`_docLabelArtSnapshotPng`)을 쓰면
+            //    같은 코드를 또 안 짜도 저절로 같이 보인다(굽기 전이면 원본 그림을 먼저
+            //    보여주고 뒤에서 구워지면 다시 그린다 — 표 썸네일과 같은 과정).
+            if (itCode && window._docLabelNotesCache[itCode] === undefined) {
+                window._docLabelNotesLoad(itCode).then(function () { if (window._docRender) window._docRender(); });
+            }
+            var ovNotes = (itCode && window._docLabelNotesCache[itCode]) || [];
+            var ovMarks = (itCode && window._docLabelMarksCache[itCode]) || [];
+            var ovBoxes = (itCode && window._docLabelBoxesCache[itCode]) || [];
+            var ovCodes = (itCode && window._docLabelCodesCache[itCode]) || [];
+            var ovLines = (itCode && window._docLabelLinesCache[itCode]) || [];
+            var hasOverlay = !!(ovNotes.length || ovMarks.length || ovBoxes.length || ovCodes.length || ovLines.length);
+            var thumbSnap = hasOverlay ? window._docLabelThumbSnapCache[itCode] : undefined;
+            if (hasOverlay && thumbSnap === undefined && window._docLabelThumbSnapEnsure) window._docLabelThumbSnapEnsure(itCode);
+            var pinSrc = (artFile && hasOverlay && typeof thumbSnap === 'string') ? thumbSnap : (artFile ? _docLabelArtSrc(itCode, artFile) : '');
+            // 🔍 [2026-12-04, 같은 요청 2차] "그 라벨의 디테일을 볼수 있도록 라벨 클릭하면
+            //    모달 띄워주면 좋겠음" — 핀 그림을 누르면 이 라벨의 "라벨 도안" 편집기
+            //    (`_docLabelArtModalOpen`)를 그대로 연다. 끌어서 위치를 옮긴 그 클릭은
+            //    (위 `_docLabelAttachMarkDragWire`의 `_docLabelAttachJustMoved`) 건너뛴다.
             var inner = artFile
-                ? '<img src="' + _esc(_docLabelArtSrc(itCode, artFile)) + '" draggable="false" ondragstart="return false;"'
+                ? '<img src="' + _esc(pinSrc) + '" draggable="false" ondragstart="return false;"'
+                  + ' onclick="window._docLabelAttachMarkImgClick(event,\'' + _esc(id) + '\',' + m.labelIdx + ');return false;"'
                   + ' style="display:block; width:' + (m.wpx || 80) + 'px; height:auto; border:1px solid #495057; border-radius:2px;'
-                  + ' background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.35);">'
+                  + ' background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.35); cursor:pointer;">'
+                  + (hasOverlay && thumbSnap === 'pending' ? '<span style="position:absolute; left:1px; top:1px; font-size:9px; color:#868e96;'
+                    + ' background:rgba(255,255,255,.85); padding:0 3px; border-radius:2px;">' + _esc(_t('그리는 중…', 'rendering…')) + '</span>' : '')
                 : '<span style="display:flex; width:20px; height:20px; border-radius:50%; background:#e03131; color:#fff;'
                   + ' font-weight:bold; align-items:center; justify-content:center; font-size:11px; box-shadow:0 0 0 2px #fff;">'
                   + (m.labelIdx + 1) + '</span>';
