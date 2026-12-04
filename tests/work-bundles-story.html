@@ -110,8 +110,8 @@ f.onload = async function () {
     week('2026-11-02').firstElementChild.click(); await sleep(300);
     chk(week('2026-11-02').getAttribute('data-wb-open') === '0' && week('2026-10-05').getAttribute('data-wb-open') === '1', '다시 누르면 접힌다(다른 주 상태는 유지)');
     // ④ 🤖 한 문단 — 누를 때만 1회, 근거 번호 없는 문장 버림, 묶음에 보관
-    var ab = [].slice.call(D.querySelectorAll('#wb-body button')).filter(function (b) { return /한 문단으로/.test(b.textContent); })[0];
-    chk(!!ab, '[🤖 한 문단으로] 단추');
+    var ab = [].slice.call(D.querySelectorAll('#wb-body button')).filter(function (b) { return /AI 한 문단 요약/.test(b.textContent); })[0];
+    chk(!!ab, '[🤖 AI 한 문단 요약] 단추');
     ab.click(); await sleep(600);
     chk(aiCalls.length === 1 && aiCalls[0].opt && aiCalls[0].opt.feature === 'work-bundle-story', 'AI 1회(feature work-bundle-story)');
     chk(/#E1 2026-10-06 \[메일·Proto\] PX · 금형 PO 공유 — 핵심: 글래스 브라켓 금형 PO 발행 \/ 할 일: 일정 회신/.test(aiCalls[0].prompt) && /\[일일보고\] PX · 금형 PO 공유 — 한 일: 공급사에 금형 수정 재촉 \/ 막힌 일:/.test(aiCalls[0].prompt), '프롬프트 = 번호 단 사건 목록(메일·일일보고)');
@@ -120,7 +120,7 @@ f.onload = async function () {
     var sto = doc && doc.bundles.filter(function (b) { return b.title === '금형 전개'; })[0];
     sto = sto && sto.story;
     chk(!!sto && sto.lines.length === 1 && sto.now.length === 1 && sto.dropped === 2, '근거 번호(#E) 없거나 없는 번호인 문장 2개 버림, 남은 문장만 묶음 파일에 보관 — ' + JSON.stringify(sto && [sto.lines, sto.now, sto.dropped]));
-    chk(/한 문단 요약/.test(txt()) && /10월 초 금형 PO 가 발행되었다/.test(txt()) && !/#E1/.test(txt()) && !/근거 없는 문장이다/.test(txt()), '화면엔 남은 문장만, #E 는 날짜 칩으로');
+    chk(/AI 한 문단 요약/.test(txt()) && /10월 초 금형 PO 가 발행되었다/.test(txt()) && !/#E1/.test(txt()) && !/근거 없는 문장이다/.test(txt()), '화면엔 남은 문장만, #E 는 날짜 칩으로');
     var chip = [].slice.call(D.querySelectorAll('#wb-body span[onclick*="_wbStoryGo"]')).filter(function (x) { return x.textContent === '10/06'; })[0];
     chk(!!chip, '#E1 → 날짜 칩 10/06');
     var oa = D.getElementById('wb-open-all'); if (oa && /접기/.test(oa.textContent)) { oa.click(); await sleep(300); }
@@ -186,10 +186,10 @@ f.onload = async function () {
     var wbx = written.length ? written[0].wb : null;
     chk(!!wbx && wbx.SheetNames.join(',') === '카드 요약,전개 요약,업무,흐름', '엑셀 시트 — 카드 요약 · 전개 요약 · 업무 · 흐름 — ' + (wbx && wbx.SheetNames.join(',')));
     var srows = (rx && rx.story || []).slice(1);
-    chk(srows.map(function (x) { return x[1]; }).join(',') === '한눈에,🤖 한 문단,주,조용함,주,주,조용함,주,지금', '전개 요약 줄 순서 — ' + srows.map(function (x) { return x[1]; }).join(','));
+    chk(srows.map(function (x) { return x[1]; }).join(',') === '한눈에,🤖 AI 한 문단 요약,주,조용함,주,주,조용함,주,지금', '전개 요약 줄 순서 — ' + srows.map(function (x) { return x[1]; }).join(','));
     var sr = function (k, n) { return srows.filter(function (x) { return x[1] === k; })[n || 0] || []; };
     chk(sr('한눈에')[2] === '2026-10-06 → 2026-11-20 (46일 · 7주)' && sr('한눈에')[3] === 'Proto → PP' && sr('한눈에')[4] === 11, '한눈에 줄 — 기간·단계 흐름·건수 — ' + sr('한눈에').slice(2, 5).join(' | '));
-    chk(/10월 초 금형 PO 가 발행되었다 \(10\/06\)/.test(sr('🤖 한 문단')[6]) && !/#E/.test(sr('🤖 한 문단')[6]) && /그 뒤로 업무가 바뀜/.test(sr('🤖 한 문단')[6]), '🤖 보관된 한 문단 — #E 는 (날짜)로, 바뀐 뒤면 그렇다고 적는다(AI 는 안 부른다)');
+    chk(/10월 초 금형 PO 가 발행되었다 \(10\/06\)/.test(sr('🤖 AI 한 문단 요약')[6]) && !/#E/.test(sr('🤖 AI 한 문단 요약')[6]) && /그 뒤로 업무가 바뀜/.test(sr('🤖 AI 한 문단 요약')[6]), '🤖 보관된 한 문단 — #E 는 (날짜)로, 바뀐 뒤면 그렇다고 적는다(AI 는 안 부른다)');
     chk(sr('주')[2] === '10/05~10/11' && /^10\/06 \[메일\] 금형 PO 공유 — 글래스 브라켓 금형 PO 발행/.test(sr('주')[6]) && /\+ 2건 더 \(흐름 시트\)/.test(sr('주')[6]), '첫 주 — 대표 줄 + "+ 2건 더 (흐름 시트)"');
     chk(sr('주', 2)[3] === 'Proto → PP' && sr('주', 2)[5] === 1 && /막힘: 금형 수정 지연/.test(sr('주', 2)[6]), '11/02 주 — 단계 바뀜 · 막힌 일 1');
     var ws4 = wbx && wbx.Sheets['전개 요약'];

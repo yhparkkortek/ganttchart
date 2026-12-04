@@ -607,7 +607,7 @@
     // ① 결정론(AI 0회): 흐름 사건(flowEvents — 화면·엑셀 흐름 시트와 같은 줄기)을 **주(월~일)** 로 묶어
     //    주마다 몇 건 · 단계가 바뀌었나 · 대표 줄 몇 개(막힌 일 → 메일 핵심 → 한 일 순). 조용했던 주는 한 줄로 접는다.
     //    맨 위 '한눈에'(기간·건수·단계 흐름·주별 막대), 맨 아래 '지금'(마지막 움직임·최근 할 일·최근 막힌 일·기한).
-    // ② AI 는 [🤖 한 문단으로] 을 **눌렀을 때만 1회** — 사건 번호(#E)를 단 문장만 남긴다(js/62 _psGround 와 같은 접지),
+    // ② AI 는 [🤖 AI 한 문단 요약] 을 **눌렀을 때만 1회** — 사건 번호(#E)를 단 문장만 남긴다(js/62 _psGround 와 같은 접지),
     //    결과는 카드에 보관(b.story) — 사건이 그대로면 다시 열어도 AI 0회, 바뀌면 "다시 만들 수 있다"고만 말한다.
     // ⚠️ 새 판정을 만들지 않는다 — 카드 업무는 membersOf, 사건은 flowEvents 그대로.
     function storyNorm(e, i) {
@@ -733,7 +733,7 @@
     function storyAiHtml(b, st) {
         var s = b.story, busy = _storyBusy === b.id;
         var btn = _who ? '' : '<button onclick="window._wbStoryAi()" ' + (busy ? 'disabled ' : '') + 'title="' + esc(T('사건 목록만 보고 한 문단으로 — AI 1회, 문장마다 근거 번호(#E)가 붙고 근거 없는 문장은 버린다', 'One paragraph from the events — 1 AI call, every sentence cites #E')) + '" style="' + btnSt() + '">' +
-            (busy ? '⏳ ' + esc(T('만드는 중…', 'Working…')) : '🤖 ' + esc(s ? T('다시 만들기', 'Regenerate') : T('한 문단으로', 'As a paragraph'))) + '</button>';
+            (busy ? '⏳ ' + esc(T('만드는 중…', 'Working…')) : '🤖 ' + esc(s ? T('다시 만들기', 'Regenerate') : T('AI 한 문단 요약', 'AI summary'))) + '</button>';
         if (!s) return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0 0 8px;">' + btn +
             '<span style="font-size:11px; color:#888;">' + esc(T('아래 요약·주별 목록은 AI 없이 만든 것입니다. 문장으로 읽고 싶으면 눌러 주세요(AI 1회).', 'The view below uses no AI. Press for a written paragraph (1 AI call).')) + '</span></div>';
         var stale = s.sig !== st.sig;
@@ -747,7 +747,7 @@
         }).join('') + '</div>';
         return '<div style="margin:0 0 8px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fafbfc;">' +
             '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px;">' +
-              '<b style="font-size:12px; color:#555;">🤖 ' + esc(T('한 문단 요약', 'Summary')) + '</b>' +
+              '<b style="font-size:12px; color:#555;">🤖 ' + esc(T('AI 한 문단 요약', 'AI summary')) + '</b>' +
               '<span style="font-size:11px; color:#888;">' + esc(atText(s.at).slice(0, 10)) + (s.dropped ? ' · ' + esc(T('근거 없는 문장 ' + s.dropped + '개 버림', s.dropped + ' ungrounded dropped')) : '') + '</span>' +
               (stale ? '<span style="font-size:11px; color:#e8590c;">' + esc(T('그 뒤로 업무가 바뀌었습니다 — 다시 만들 수 있습니다', 'Tasks changed since — you can regenerate')) + '</span>' : '') +
               '<span style="flex:1;"></span>' + logBtn + btn +
@@ -2078,7 +2078,7 @@
                 if (sto && ((sto.lines || []).length || (sto.now || []).length)) {
                     var refs = refsOfStory(sto, st);
                     var deE = function (txt) { return String(txt).replace(/\s*#E(\d+)/g, function (m0, n) { var x = refs[+n]; return x ? ' (' + mmdd(x.d) + ')' : ''; }); };
-                    push([bt, en ? 'AI summary' : '🤖 한 문단', atText(sto.at).slice(0, 10), '', '', '',
+                    push([bt, en ? 'AI summary' : '🤖 AI 한 문단 요약', atText(sto.at).slice(0, 10), '', '', '',
                           (sto.lines || []).map(deE).join('\n') + ((sto.now || []).length ? '\n▶ ' + (sto.now || []).map(deE).join(' ') : '') +
                           (sto.sig !== st.sig ? '\n' + (en ? '(tasks changed since — regenerate in the app)' : '(그 뒤로 업무가 바뀜 — 앱에서 다시 만들 수 있음)') : '')]);
                 }
