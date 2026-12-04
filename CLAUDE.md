@@ -262,7 +262,7 @@ Telegram 알람 + 주간 업무 보고 + 캘린더 뷰를 하나의 페이지에
 
 ### `docs/issue-inbox.md` — 🐛 버그/문제 기록 처리 장부 (2026-12-04)
 - **읽을 때**: AI 문답 🐛 버그/문제 기록·🚩 신고로 들어온 요청을 처리할 때. 매일 예약 작업(`daily-issue-inbox`)이 `python -I -X utf8 tools/issue-inbox-pull.py` 로 새 기록(장부에 없는 id)만 뽑아 표에 더한다 — 원본은 NAS `Backups/SAP_Issues/issues_*.json`, 자동 수집 이벤트는 제외
-- 기록 창(js/30): 🐛·🧩·🏭 는 빈 내용이면 저장 안 함, 🐛 에 직전 문답 질문 3개(`params.lastQs`) 동봉
+- 기록 창(js/30): 🐛·🧩·🏭 는 빈 내용이면 저장 안 함 · 🐛/🚩 엔 AI 문답 대화 전체(`chat`, `_issueChatSnapshot`, 상한 `ISSUE_CHAT_POLICY`) · 'AI 가 못 했다' 자동 신호(`AI_FAIL_KINDS`: 지원 안 함·도구 실패·재질문·👎…)엔 앞뒤 6개를 8초 뒤 다시 찍어 답변까지 — 사람이 안 눌러도 매일 점검이 "뭘 하고 싶었는데 안 됐나" 를 본다(장부는 `자동 신호 확인 시각` 이후만, `--mark`)
 
 ### `docs/improvements.md` — 🛠 개선 사항 메모 (계속 갱신하는 목록, 2026-11-05 시작)
 - **읽을 때**: "다음에 뭐를 고칠까" 를 정할 때, 성능 작업을 시작하기 전

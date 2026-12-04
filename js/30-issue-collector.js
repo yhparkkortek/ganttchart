@@ -86,8 +86,25 @@
     }
 
     // ── 아웃박스 ───────────────────────────────────────────────────────
+    // 'AI 문답이 못 했다/엉뚱했다' 신호(데이터) — 매일 점검(docs/issue-inbox.md)이 사람 기록과 함께 본다.
+    var AI_FAIL_KINDS = { sap_unsupported: 1, sap_needs_arg: 1, chain_unsupported: 1, qa_tool_fail: 1, reask: 1, user_thumbs_down: 1, route_wrong: 1, reroute: 1 };
+    var AI_FAIL_CHAT_MSGS = 6;              // 그 질문 앞뒤 몇 개만(자동 신호는 수가 많다)
+    var AI_FAIL_CHAT_REFRESH_MS = 8000;     // 답변이 붙을 시간 — 업로드(FLUSH_DELAY_MS 30초)보다 짧게
     function readOutbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]') || []; } catch (e) { return []; } }
-    function writeOutbox(arr) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(arr.slice(-OUTBOX_MAX))); } catch (e) { /* 용량 초과 등 — 무시 */ } }
+    function writeOutbox(arr) {
+        var a = arr.slice(-OUTBOX_MAX);
+        try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(a)); return; } catch (e) { /* 용량 초과 — 아래에서 대화부터 덜어낸다 */ }
+        // 💬 [2026-12-04] 대화(chat)를 실은 뒤로 한 건이 수 KB 다 — 저장 공간이 차면 새 기록까지 통째로 잃는다.
+        //    오래된 것부터 대화만 떼어 다시 시도한다(사람이 남긴 메모·질문은 남는다).
+        try {
+            for (var i = 0; i < a.length; i++) {
+                if (a[i] && a[i].chat) { a[i].chat = undefined; a[i].chatDropped = 1; }
+                if (i % 20 === 19 || i === a.length - 1) {
+                    try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(a)); return; } catch (e2) { /* 더 덜어낸다 */ }
+                }
+            }
+        } catch (e3) { /* 그래도 안 되면 포기 — 예전과 같다 */ }
+    }
 
     var _flushTimer = null;
     var _flushForce = false;   // 사람이 신고한 예약이 뒤 예약에 덮여 늦어지지 않게 — 한 번 force 면 그 예약이 끝날 때까지 force
@@ -112,7 +129,22 @@
                 if (e.result.errorNorm == null && e.result.errorRaw != null) e.result.errorNorm = window._issueNorm(e.result.errorRaw);
             }
             if (e.user_note) e.user_note = window._issueMask(e.user_note, 200);
+            if (e.question) e.question = window._issueMask(e.question, 200);   // qa_tool_fail 은 마스킹 없이 오던 칸
+            // 💬 [2026-12-04 사용자 요청 "AI 문답에서 해봤는데 안 되거나 엉뚱하면 기록이 남아서 기능 구현·버그 수정"]
+            //    'AI 가 못 했다' 신호에는 그때의 대화를 짧게 싣는다(질문 160자만으론 무엇을 원했고 AI 가 뭐라 했는지
+            //    모른다). 기록 순간엔 답변이 아직 없을 수 있어 몇 초 뒤 아직 안 올라갔으면 대화를 다시 찍는다.
+            var autoChat = AI_FAIL_KINDS[e.kind] && !e.chat;
+            if (autoChat) e.chat = window._issueChatSnapshot({ maxMsgs: AI_FAIL_CHAT_MSGS });
             var ob = readOutbox(); ob.push(e); writeOutbox(ob);
+            if (autoChat) {
+                setTimeout(function () {
+                    try {
+                        var o = readOutbox(), hit = false;
+                        for (var k = 0; k < o.length; k++) if (o[k].id === e.id) { o[k].chat = window._issueChatSnapshot({ maxMsgs: AI_FAIL_CHAT_MSGS }); hit = true; }
+                        if (hit) writeOutbox(o);
+                    } catch (er) { /* ignore */ }
+                }, AI_FAIL_CHAT_REFRESH_MS);
+            }
             scheduleFlush();
             return e.id;
         } catch (err) { return null; }
@@ -279,7 +311,7 @@
         try { var h = window._ganttQaHistory || []; for (var k = 0; k < h.length; k++) { if (h[k].uid === uid) return h[k]; } } catch (e) { /* ignore */ }
         return null;
     }
-    /** AI 문답 반응 이벤트. 질문은 마스킹한 앞 160자만 저장(답변 본문은 저장하지 않음 — 사내 기밀 정책 미확정). */
+    /** AI 문답 반응 이벤트. 질문은 마스킹한 앞 160자. 사람이 🚩 로 남긴 것만 x.chat(대화 전체, _issueChatSnapshot)을 싣는다 — 2026-12-04 사용자 결정. */
     window._issueLogQa = function (kind, extra) {
         try {
             var x = extra || {};
@@ -297,7 +329,7 @@
             }
             return window._issueLog({
                 domain: (kind === 'sap_feature_request' || rids.length) ? 'sap' : 'qa', kind: kind, rid: rids.length ? rids[rids.length - 1] : '', route: '',
-                params: params, user_note: x.note || undefined
+                params: params, user_note: x.note || undefined, chat: x.chat || undefined
             });
         } catch (e) { return null; }
     };
@@ -308,24 +340,51 @@
     //    ① note를 result.errorRaw로 넣으면 _issueLog가 항상 하던 마스킹+정규화(errorNorm)가 그대로
     //       적용돼 "비슷한 문구"끼리 자동으로 같은 시그니처로 묶이고, ② route에 "tab:<현재 탭>"을 넣어
     //       "같은 화면에서 난 문제"끼리도 함께 묶인다 — 둘 다 신고 때 사람이 고를 필요가 없다.
+    // 💬 [2026-12-04 사용자 결정 "채팅창 정보가 모두 기록되어야"] 사람이 🐛/🚩 로 남기는 기록에는 AI 문답
+    //    대화(질문 **과 답변**)를 같이 싣는다. 예전엔 "답변 본문은 저장하지 않음(사내 기밀 정책 미확정)" 이라
+    //    한 줄 메모만 남아, 나중에 "일일보고 정리 못함" 이 무엇을 시켰고 AI 가 뭐라고 했는지 알 수 없었다.
+    //    사람이 [기록]을 누른 건 대화 전체(maxMsgs), 'AI 가 못 했다' 자동 신호(AI_FAIL_KINDS)는 앞뒤 몇 개만
+    //    (opts.maxMsgs·글자 상한 autoCharsPerMsg — 자동 신호는 수가 많아 월 샤드가 커지지 않게).
+    //    숫자 5자리↑·이메일은 _issueMask 로 가린다(팀 공용 NAS 폴더라서 — 다른 기록과 같은 규칙).
+    //    상한은 데이터(ISSUE_CHAT_POLICY) — 월 샤드 파일이 통째로 올라가므로 무한정 싣지 않는다.
+    window.ISSUE_CHAT_POLICY = window.ISSUE_CHAT_POLICY || { maxMsgs: 40, maxCharsPerMsg: 3000, maxTotalChars: 60000, autoCharsPerMsg: 1200 };
+    function htmlToText(html) {
+        try {   // DOMParser 는 스크립트·onerror 를 실행하지 않는다(innerHTML 과 달리)
+            // 표 칸·줄이 붙어 읽히지 않게(칩 표 답변이 많다) 칸은 ' | ', 줄·문단은 줄바꿈으로
+            var src = String(html).replace(/<\/t[dh]>/gi, ' | </td>').replace(/<\/(tr|p|div|li|h\d)>|<br\s*\/?>/gi, '\n$&');
+            var d = new DOMParser().parseFromString(src, 'text/html');
+            return (d.body ? d.body.textContent : '') || '';
+        } catch (e) { return ''; }
+    }
+    window._issueChatSnapshot = function (opts) {
+        try {
+            var P = window.ISSUE_CHAT_POLICY, h = window._ganttQaHistory || [], out = [], total = 0;
+            var maxMsgs = (opts && opts.maxMsgs) || P.maxMsgs, perMsg = (opts && opts.maxMsgs) ? P.autoCharsPerMsg : P.maxCharsPerMsg;
+            for (var i = h.length - 1; i >= 0 && out.length < maxMsgs; i--) {
+                var m = h[i];
+                if (!m || m.pending) continue;
+                var t = m.text != null && String(m.text).trim() ? String(m.text) : (m.rawHtml ? htmlToText(m.rawHtml) : '');
+                t = t.replace(/\n{3,}/g, '\n\n').trim();
+                if (!t) continue;
+                t = window._issueMask(t, perMsg);
+                if (total + t.length > P.maxTotalChars) break;
+                total += t.length;
+                out.unshift({ r: m.role === 'user' ? 'u' : 'a', t: t, err: m.error ? 1 : undefined });
+            }
+            return out;
+        } catch (e) { return []; }
+    };
+
     window._issueLogBugReport = function (note, extra) {
         try {
             var x = extra || {};
             var tab = x.tab || currentTab();
             var rids = recentRids(10);
-            // 💡 [2026-12-04] "일일보고 정리 못함"처럼 한 줄만 남은 기록은 나중에 무엇을 시켰는지 모른다 —
-            //    직전 AI 문답 질문 3개를 같이 싣는다(params 는 _issueLog 가 안 가리므로 여기서 _issueMask).
-            var lastQs = [];
-            try {
-                var h = window._ganttQaHistory || [];
-                for (var i = h.length - 1; i >= 0 && lastQs.length < 3; i--) {
-                    if (h[i] && h[i].role === 'user' && h[i].text) lastQs.unshift(window._issueMask(String(h[i].text), 200));
-                }
-            } catch (e) { /* ignore */ }
             return window._issueLog({
                 domain: 'app', kind: 'bug_report', rid: rids.length ? rids[rids.length - 1] : '', route: tab ? ('tab:' + tab) : '',
-                params: { tab: tab, rids: rids, lastQs: lastQs },
-                result: { ok: false, errorRaw: note || '(내용 없음)' }
+                params: { tab: tab, rids: rids },
+                result: { ok: false, errorRaw: note || '(내용 없음)' },
+                chat: x.chat || undefined
             });
         } catch (e) { return null; }
     };
@@ -393,10 +452,10 @@
             //    버그(화면 깨짐·계산 오류 등)를 적을 칸이 없었다.
             document.getElementById('issue-report-title').textContent = uid ? t('🚩 문제 신고', '🚩 Report a problem') : t('🐛 버그/문제 기록', '🐛 Log a bug/problem');
             document.getElementById('issue-report-hint').textContent = uid
-                ? t('어떤 점이 문제였나요? 짧게 적어주세요(선택). 자재번호 등 숫자·이메일은 저장 전에 자동으로 가려집니다. 팀 이슈 리포트에 반영됩니다.',
-                    'What went wrong? A short note is enough (optional). Long numbers and emails are masked before saving. It will appear in the team issue report.')
-                : t('지금 보고 있는 화면(탭)은 자동으로 같이 기록됩니다. 숫자·이메일은 저장 전에 자동으로 가려집니다. 팀 이슈 리포트에 반영됩니다.',
-                    'The screen (tab) you are currently on is recorded automatically. Long numbers/emails are masked before saving. It will appear in the team issue report.');
+                ? t('어떤 점이 문제였나요? 짧게 적어주세요(선택). 지금 AI 문답 대화(질문·답변)도 같이 기록됩니다. 자재번호 등 숫자·이메일은 저장 전에 자동으로 가려집니다.',
+                    'What went wrong? A short note is enough (optional). The current AI chat (questions and answers) is recorded too. Long numbers and emails are masked before saving.')
+                : t('지금 보고 있는 화면(탭)과 AI 문답 대화(질문·답변)가 자동으로 같이 기록됩니다. 숫자·이메일은 저장 전에 자동으로 가려집니다.',
+                    'The current screen (tab) and the AI chat (questions and answers) are recorded automatically. Long numbers/emails are masked before saving.');
             document.getElementById('issue-report-note').value = '';
             var catEl = document.getElementById('issue-report-cat'), noteEl = document.getElementById('issue-report-note');
             var bugOpt = '<option value="bug">' + t('🐛 버그/오류 (화면이 깨짐·계산이 틀림·반응 없음 등)', '🐛 Bug/problem (broken display, wrong calculation, unresponsive, etc.)') + '</option>';
@@ -426,10 +485,10 @@
                 noteEl.style.borderColor = '#ddd';
                 modal.style.display = 'none';
                 if (cat === 'bug') {
-                    window._issueLogBugReport(note, { tab: currentTab() });
+                    window._issueLogBugReport(note, { tab: currentTab(), chat: window._issueChatSnapshot() });
                 } else {
                     var kindMap = { flag: 'user_flag', route: 'route_wrong', feature: 'sap_feature_request', app: 'feature_request' };
-                    window._issueLogQa(kindMap[cat] || 'user_flag', { uid: uid, note: note, cat: cat });
+                    window._issueLogQa(kindMap[cat] || 'user_flag', { uid: uid, note: note, cat: cat, chat: window._issueChatSnapshot() });
                 }
                 scheduleFlush(3000, true);   // 사람이 신고한 건은 간격과 무관하게 바로
                 if (window.showToast) window.showToast(t('✅ 기록되었습니다. 팀 이슈 리포트에 반영됩니다.', '✅ Logged. It will appear in the team issue report.'), 'info');
