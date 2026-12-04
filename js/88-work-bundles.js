@@ -417,7 +417,7 @@
         } else if (b) {
             head = '<b style="flex:1 1 160px; min-width:0; font-size:13px; color:#2c5f8a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
                 '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc([bundleMeta(b).stage, b.due ? '~' + b.due.slice(5) : '', stName(stOf(b))].filter(Boolean).join(' · ')) + '</span>';
-        } else head = '<span style="flex:1 1 auto;"></span>';
+        } else head = _board ? '' : '<span style="flex:1 1 auto;"></span>';   // 보드에선 이 자리에 거르기 줄(paint 가 옮겨 온다)
         // [2026-12-04 사용자 "토글 버튼이어야 하는데 멀리 떨어져 있음"] 보드 ↔ 카드 는 늘 맨 왼쪽 한 단추
         var tgl = '<button id="wb-board-tgl" aria-pressed="' + !!_board + '" onclick="window._wbBoard()" title="' + esc(_board ? T('보던 카드로', 'Back to the card') : T('카드 보드 — 상태별로 한눈에 · 팀 전체 · 프로젝트로 거르기 · 엑셀', 'Card board — by status, whole team, Excel')) + '" style="' + pill(_board, ' white-space:nowrap;') + '">🗺 ' + esc(T('보드', 'Board')) + '</button>';
         return tgl + '<button id="wb-list-btn" onclick="window._wbListOpen()" title="' + esc(T('카드 고르기 — 찾기 · 팀원 카드 보기', 'Pick a card — search · team members')) + '" style="' + pill(false, ' white-space:nowrap;') + '">▾ ' +
@@ -502,7 +502,8 @@
         if (stOf(b) === '완료') return '';
         var s = bundleSummary(b), chips = [];
         var chip = function (col, txt, tip) { return '<span title="' + esc(tip || '') + '" style="' + (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' background:#fff; color:' + col + '; border:1px solid ' + col + ';">' + txt + '</span>'; };
-        if (s.blocked) chips.push(chip('#c92a2a', esc(T('업무에 막힌 일 ' + s.blocked + '건', s.blocked + ' blocked task(s)')), T('업무 상세의 [문제점] 이 적힌 업무', 'Tasks with a problem noted')));
+        if (s.blocked) chips.push('<button data-wb-blkchip onclick="window._wbBlocked()" title="' + esc(T('업무 상세의 [문제점] 이 적힌 업무 — 누르면 그 위치로 차례대로 이동', 'Tasks with a problem noted — click to step through them')) + '" style="' +
+            (window._uiBadgeStyle ? window._uiBadgeStyle() : '') + ' background:#fff; color:#c92a2a; border:1px solid #c92a2a; cursor:pointer; font-family:inherit;">' + esc(T('업무에 막힌 일 ' + s.blocked + '건', s.blocked + ' blocked task(s)')) + ' ▼</button>');
         if ((s.status === '막힘' || s.status === '대기') && s.statusDays != null && s.statusDays >= 1) chips.push(chip(s.status === '막힘' ? '#c92a2a' : '#8b5a00', esc(stName(s.status) + ' ' + T(s.statusDays + '일째', s.statusDays + 'd')), T('이 상태로 바뀐 지', 'In this state for')));
         if (s.staleDays != null && s.staleDays > P.card.staleDays) chips.push(chip('#e8590c', '⏳ ' + esc(T('업무가 ' + s.staleDays + '일째 안 움직임', 'Idle ' + s.staleDays + 'd')), T('이 카드 업무의 마지막 날짜 기준', 'Based on the latest task date')));
         if (!chips.length) return '';
@@ -689,8 +690,10 @@
             var one = x.issue ? '<span style="color:#b1432f;">🔴 ' + esc(cut(x.issue)) + '</span>' : esc(cut(x.text || x.todo));
             if (one) body = ' — ' + one;
         }
-        return '<div data-wb-d="' + esc(x.d) + '" data-wb-ev="' + x.kind + '"' + (task ? ' data-wb-id="' + esc(t.id) + '"' : '') +
-            ' style="display:flex; gap:6px; align-items:flex-start; padding:' + (full ? '4px 0' : '2px 0') + '; font-size:12px; line-height:1.5;">' +
+        var blk = task && _blkAt && _blkAt.id === String(t.id) && cur() && _blkAt.card === cur().id;
+        return '<div data-wb-d="' + esc(x.d) + '" data-wb-ev="' + x.kind + '"' + (task ? ' data-wb-id="' + esc(t.id) + '"' : '') + (blk ? ' data-wb-blk' : '') +
+            ' style="display:flex; gap:6px; align-items:flex-start; padding:' + (full ? '4px 0' : '2px 0') + '; font-size:12px; line-height:1.5;' +
+            (blk ? ' animation:wb-blink .8s ease-in-out infinite alternate; border-left:4px solid #c92a2a; padding-left:4px;' : '') + '">' +
             '<div style="flex:1 1 auto; min-width:0;">' +
               // 메일 업무는 이름 뒤 📧(원문) 하나로 충분 — 앞에 편지 아이콘을 또 달면 같은 그림이 두 번 보인다. 일일보고만 📔
               '<span style="color:#888; font-size:11px;">' + esc(x.d ? mmdd(x.d) : '—') + '</span> ' + (task ? '' : '📔 ') +
@@ -978,6 +981,7 @@
             var bb = document.getElementById('wb-body'); if (bb) bb.scrollTop = back.top;
             return;
         }
+        if (_blkAt && _blkAt.card === b.id) { _barAt = { card: b.id, top: _blkAt.top, open: _blkAt.open }; _blkAt = null; }   // 막힌 일 이동 중이었으면 그 전 자리가 처음 자리
         if (!_barAt || _barAt.card !== b.id) _barAt = { card: b.id, top: body.scrollTop, open: copyOf(_open) };   // 다른 막대로 옮겨도 처음 자리를 기억
         _barAt.week = key;
         _openFor = b.id; _open = copyOf(_barAt.open); _open[key] = true;   // 그 주의 업무 내용까지 펼친다
@@ -986,6 +990,52 @@
         var row = nb.querySelector('[data-wb-week="' + key + '"]'), head = nb.querySelector('[data-wb-head]');
         if (row) nb.scrollTop += row.getBoundingClientRect().top - nb.getBoundingClientRect().top - (head ? head.offsetHeight : 0) - 4;
     };
+    // 🔴 [2026-12-04 사용자 "업무에 막힌 일 칩을 누르면 막힌 일 위치로 순서대로 이동·깜박임, 원래 자리로"]
+    //    날짜순(날짜 없는 것은 끝) → 마지막 다음에 누르면 누르기 전 자리·펼침으로.
+    var _blkAt = null;   // { card, i, id(업무), top, open }
+    function blockedTargets(b) {
+        var all = flowEvents(membersOf(b)).map(storyNorm).filter(function (x) { return x.kind === 'task' && x.issue; });
+        return all.filter(function (x) { return x.d; }).concat(all.filter(function (x) { return !x.d; }))
+            .map(function (x) { return { id: String(x.m.t.id), week: x.d ? mondayOf(x.d) : 'undated' }; });
+    }
+    window._wbBlockedBack = function () {
+        var back = _blkAt; if (!back) return;
+        _blkAt = null; _open = back.open; paint();
+        var body = document.getElementById('wb-body'); if (body) body.scrollTop = back.top;
+    };
+    window._wbBlocked = function (step) {
+        var b = cur(), body = document.getElementById('wb-body'); if (!b || !body) return;
+        var list = blockedTargets(b); if (!list.length) return;
+        var at = _blkAt && _blkAt.card === b.id ? _blkAt : null;
+        var i = at ? at.i + (step || 1) : 0;
+        if (at && i >= list.length) { window._wbBlockedBack(); return; }
+        if (i < 0) i = 0;
+        if (!at) {   // 막대로 이동해 있던 중이면 그 전 자리가 '원래 자리'
+            var prev = _barAt && _barAt.card === b.id ? _barAt : null;
+            at = { card: b.id, top: prev ? prev.top : body.scrollTop, open: copyOf(prev ? prev.open : _open) };
+            _barAt = null;
+        }
+        _blkAt = { card: at.card, top: at.top, open: at.open, i: i, id: list[i].id };
+        _openFor = b.id; _open = copyOf(at.open); _open[list[i].week] = true;
+        paint();
+        var nb = document.getElementById('wb-body'); if (!nb) return;
+        var row = nb.querySelector('[data-wb-blk]'), bar = nb.querySelector('[data-wb-blkbar]');
+        if (row) nb.scrollTop += row.getBoundingClientRect().top - nb.getBoundingClientRect().top - (bar ? bar.offsetHeight : 0) - 6;
+    };
+    /** 이동 중에만 — 내용 위에 붙어 있는 줄(지금 몇 번째 · 이전 · 다음 · 원래 자리) */
+    function blkBarHtml(b, tk) {
+        if (!_blkAt || _blkAt.card !== b.id || tk.length) return '';
+        var n = blockedTargets(b).length;
+        if (!n) return '';
+        var last = _blkAt.i >= n - 1;
+        return '<div data-wb-blkbar style="position:sticky; top:0; z-index:4; display:flex; gap:4px; align-items:center; flex-wrap:wrap; padding:6px 8px; margin-bottom:6px; background:#fff; border:1px solid #c92a2a; border-radius:6px; box-shadow:0 3px 8px rgba(0,0,0,.12);">' +
+            '<b data-wb-blkpos style="font-size:12px; color:#c92a2a; white-space:nowrap;">' + esc(T('막힌 일 ', 'Blocked ') + (_blkAt.i + 1) + ' / ' + n) + '</b>' +
+            '<span style="flex:1;"></span>' +
+            (_blkAt.i > 0 ? '<button data-wb-blkprev onclick="window._wbBlocked(-1)" style="' + btnSt() + '">▲ ' + esc(T('이전', 'Prev')) + '</button>' : '') +
+            (!last ? '<button data-wb-blknext onclick="window._wbBlocked()" style="' + btnSt() + '">▼ ' + esc(T('다음', 'Next')) + '</button>' : '') +
+            '<button data-wb-blkback onclick="window._wbBlockedBack()" style="' + btnSt(last ? 'accent' : '') + '">↩ ' + esc(T('원래 자리', 'Back')) + '</button>' +
+            '</div>';
+    }
     /** 🔽 전체 펼치기 / 🔼 접기 */
     window._wbOpenAll = function () {
         var b = cur(); if (!b) return;
@@ -1017,6 +1067,7 @@
         var story = tk.length ? foundHtml(mem, tk) : storyHtml(b, mem);   // 먼저 그려야 '모두 펼쳐졌나'(_allOpen)를 안다
         return '<div id="wb-meta" style="flex:0 0 auto; border-bottom:1px solid var(--ui-cell-line, #e3e6ea); margin-bottom:8px;">' + form + '</div>' +
             '<div id="wb-body" data-wb-card="' + esc(b.id) + '" style="flex:1 1 auto; min-height:0; overflow:auto;">' +
+              blkBarHtml(b, tk) +
               aiTopHtml(b, mem, tk) +
               nowBoxHtml(b, mem) +
               '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
@@ -1065,7 +1116,7 @@
         if (_findW.el.parentNode !== slot) slot.appendChild(_findW.el);
     }
     function clearFind() {
-        _q = ''; _findCount = ''; clearTimeout(_findT); _barAt = null;
+        _q = ''; _findCount = ''; clearTimeout(_findT); _barAt = null; _blkAt = null;
         if (_findW) { _findW.input.value = ''; _findW.count.textContent = ''; _findW.sync(); _findW.close(); }
     }
     function paintScan() { var s = document.getElementById('wb-scan'); if (s) s.textContent = scanText(); }
@@ -1096,6 +1147,9 @@
             if (nj && jtop) nj.scrollTop = jtop;
             if (nq && typing != null) { nq.focus(); nq.setSelectionRange(typing, typing); }
         }
+        // [2026-12-04 사용자 요청 "위치 이동배치"] 보드의 거르기 줄은 맨 위 줄의 빈 자리로
+        var bar = d && d.querySelector('#wb-board-bar');
+        if (bar && l) l.appendChild(bar);
         if (_findW) _findW.count.textContent = qTokens().length ? _findCount : '';
         markSeen();
         if (!_board && cur() && !_flowDaily) ensureFlowDaily();
@@ -1151,7 +1205,7 @@
     window.wbClose = function () { var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
     function isOpen() { var m = document.getElementById('wb-modal'); return !!m && getComputedStyle(m).display !== 'none'; }
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
-    window._wbSelect = function (id) { _logOpen = ''; _barAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
+    window._wbSelect = function (id) { _logOpen = ''; _barAt = null; _blkAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
@@ -1935,7 +1989,8 @@
                 '<div style="flex:1 1 auto; min-height:0; overflow-y:auto;">' + (c.items.map(function (x) { return cardHtml(x); }).join('') || '<div style="color:#bbb; font-size:11px; text-align:center; padding:12px 0;">—</div>') + '</div></div>';
         }).join('');
         var nOver = sums.filter(function (x) { return x.overdue; }).length;
-        return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">' +
+        // 거르기 줄 — paint() 가 맨 위 줄(보드·카드·＋ 옆)로 옮긴다. display:contents 라 단추들이 그 줄에 바로 이어진다
+        return '<div id="wb-board-bar" style="display:contents;">' + SEP +
               STATUSES.map(function (v) {
                 var on = _boardSt.indexOf(v) >= 0, n = sums.filter(function (x) { return x.status === v; }).length;
                 return '<button data-wb-st="' + v + '" aria-pressed="' + on + '" onclick="window._wbBoardSt(\'' + v + '\')" title="' + esc(T('눌러서 보이기/숨기기', 'Show / hide')) + '" style="' + pill(on) + '">' + esc(stName(v)) + ' <b style="color:' + (on ? 'inherit' : (ST_COL[v] || ST_COL['진행'])[1]) + ';">' + n + '</b></button>';
@@ -1950,14 +2005,14 @@
               (nOver ? '<span style="font-size:11px; color:#e03131; font-weight:bold;">' + esc(T('기한 지남 ' + nOver, nOver + ' overdue')) + '</span>' : '') +
               (_teamBusy ? '<span style="font-size:11px; color:#888;">⏳ ' + esc(T('팀원 카드를 읽는 중…', 'Reading…')) + '</span>' : '') +
               '<span id="wb-scan" style="font-size:11px; color:#888; margin-left:6px;">' + esc(scanText()) + '</span>' +
-              '<span style="flex:1;"></span>' +
-              '<button onclick="window._wbExcel(\'all\')" title="' + esc(T('보이는 카드를 엑셀 리포트로(요약 + 업무)', 'Excel report of the cards shown')) + '" style="' + btnSt() + '">📊 ' + esc(T('엑셀', 'Excel')) + '</button>' +
+              // 줄이 바뀌어도 엑셀은 늘 오른쪽 끝(빈칸 늘리기 대신 margin-left:auto)
+              '<button onclick="window._wbExcel(\'all\')" title="' + esc(T('보이는 카드를 엑셀 리포트로(요약 + 업무)', 'Excel report of the cards shown')) + '" style="' + btnSt() + ' margin-left:auto;">📊 ' + esc(T('엑셀', 'Excel')) + '</button>' +
             '</div>' +
             ((finding ? vis.length : (vis.length || (sums.length && _boardSt.length))) ? '<div id="wb-board" style="flex:1 1 auto; min-height:0; display:flex; gap:8px; overflow-x:auto;">' + colHtml + '</div>'
                          : '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(_boardTeam && _teamBusy ? T('읽는 중…', 'Reading…') : finding && sums.length ? T('검색에 맞는 카드가 없습니다.', 'No cards match.') : sums.length ? T('위에서 볼 상태를 눌러 주세요.', 'Pick a status above.') : _boardProj ? T('이 프로젝트 업무가 든 카드가 없습니다.', 'No cards for this project.') : T('카드가 없습니다.', 'No cards.')) + '</div>');
     }
     window._wbBoard = function () {
-        _board = !_board; _linkFor = null; _barAt = null;
+        _board = !_board; _linkFor = null; _barAt = null; _blkAt = null;
         if (!_board && !cur()) { var bs = (shownDoc() && shownDoc().bundles) || []; _sel = bs[0] ? bs[0].id : null; }
         paint();
     };

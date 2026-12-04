@@ -85,7 +85,7 @@ f.onload = async function () {
     chk(/막힌 일 1건/.test(cA.textContent) && /To do: T1 수정 확인/.test(cA.textContent), '카드에 막힌 일 수 · 가장 최근 To do');
     await sleep(600);
     chk(/GABJO-12/.test(D.querySelector('[data-wb-card="bA"]').textContent) && /진행 중/.test(D.querySelector('[data-wb-card="bA"]').textContent), '카드에 연결한 JIRA 번호와 상태');
-    chk(/기한 지남 1/.test(D.getElementById('wb-detail').textContent), '보드 머리에 기한 지난 묶음 수');
+    chk(/기한 지남 1/.test(D.getElementById('wb-list').textContent), '보드 머리에 기한 지난 묶음 수');
     var cC = D.querySelector('[data-wb-card="bC"]');
     chk(/opacity:\s*\.75/.test(cC.getAttribute('style')) && /PX 외 1/.test(cC.textContent), '완료 묶음은 흐리게 · 여러 프로젝트면 "외 N"');
     // ② 프로젝트로 거르기
