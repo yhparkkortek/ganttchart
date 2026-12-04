@@ -313,9 +313,18 @@
             var x = extra || {};
             var tab = x.tab || currentTab();
             var rids = recentRids(10);
+            // 💡 [2026-12-04] "일일보고 정리 못함"처럼 한 줄만 남은 기록은 나중에 무엇을 시켰는지 모른다 —
+            //    직전 AI 문답 질문 3개를 같이 싣는다(params 는 _issueLog 가 안 가리므로 여기서 _issueMask).
+            var lastQs = [];
+            try {
+                var h = window._ganttQaHistory || [];
+                for (var i = h.length - 1; i >= 0 && lastQs.length < 3; i--) {
+                    if (h[i] && h[i].role === 'user' && h[i].text) lastQs.unshift(window._issueMask(String(h[i].text), 200));
+                }
+            } catch (e) { /* ignore */ }
             return window._issueLog({
                 domain: 'app', kind: 'bug_report', rid: rids.length ? rids[rids.length - 1] : '', route: tab ? ('tab:' + tab) : '',
-                params: { tab: tab, rids: rids },
+                params: { tab: tab, rids: rids, lastQs: lastQs },
                 result: { ok: false, errorRaw: note || '(내용 없음)' }
             });
         } catch (e) { return null; }
@@ -405,6 +414,16 @@
             document.getElementById('issue-report-submit').onclick = function () {
                 var note = document.getElementById('issue-report-note').value || '';
                 var cat = catEl.value;
+                // 💡 [2026-12-04] 버그·기능 요청은 내용이 곧 기록의 전부다 — 실측 9건 중 2건(기능 요청)이
+                //    빈 칸으로 저장돼 무엇을 원했는지 영영 알 수 없었다. 답변 신고(flag/route)는 답변 자체가
+                //    맥락이라 그대로 선택 사항으로 둔다.
+                if (!note.trim() && (cat === 'bug' || cat === 'feature' || cat === 'app')) {
+                    noteEl.style.borderColor = '#d32f2f';
+                    noteEl.focus();
+                    if (window.showToast) window.showToast(t('내용을 적어주세요 — 빈 기록은 나중에 무엇이었는지 알 수 없습니다.', 'Please describe it — an empty entry cannot be acted on later.'), 'warning');
+                    return;
+                }
+                noteEl.style.borderColor = '#ddd';
                 modal.style.display = 'none';
                 if (cat === 'bug') {
                     window._issueLogBugReport(note, { tab: currentTab() });
