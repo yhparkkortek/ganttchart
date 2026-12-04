@@ -25,7 +25,46 @@
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     };
     var _toast = function (m, k, ms) { if (window.showToast) window.showToast(m, k || 'info', ms); };
-    var _dirty = function () { if (window._markNonGanttDirty) window._markNonGanttDirty(); };
+    var _dirty = function () { if (window._markNonGanttDirty) window._markNonGanttDirty(); try { uhRecord(); } catch (e) { /* 되돌리기 기록 실패가 저장을 막지 않게 */ } };
+    // ↶↷ [2026-12-04 사용자 요청 "Ctrl+Z,Y"] — 이 창의 모든 변경은 _dirty 를 지나므로 거기서 '바뀐 뒤 모습'을 쌓는다
+    //   (간트 되돌리기 js/04e 와 같은 방식: 맨 위를 버리고 그 아래로). 모델(제품구분자)마다 따로, 창을 열 때 새로 시작.
+    var UH = { u: null, stack: [], idx: -1, max: 60 };
+    var uhSnap = function () { var all = (window.tabData && window.tabData.bomPlacementByUnit) || {}; return JSON.stringify(all[unitOf()] || EMPTY()); };
+    var uhReset = function () { UH.u = unitOf(); UH.stack = [uhSnap()]; UH.idx = 0; };
+    var uhRecord = function () {
+        if (UH.u !== unitOf()) { uhReset(); return; }
+        var sn = uhSnap();
+        if (sn === UH.stack[UH.idx]) return;
+        UH.stack = UH.stack.slice(0, UH.idx + 1); UH.stack.push(sn);
+        if (UH.stack.length > UH.max) UH.stack.shift();
+        UH.idx = UH.stack.length - 1;
+    };
+    // NAS 파일까지 지운 자료는 되돌리기로 살아나면 빈 자료가 된다 — 기록에서도 뺀다
+    var uhPurgeSheet = function (id) {
+        var out = [], idx = 0;
+        UH.stack.forEach(function (sn, i) {
+            var o = JSON.parse(sn);
+            o.sheets = (o.sheets || []).filter(function (x) { return x.id !== id; });
+            if (o.active === id) o.active = o.sheets.length ? o.sheets[o.sheets.length - 1].id : '';
+            var t = JSON.stringify(o);
+            if (!out.length || out[out.length - 1] !== t) out.push(t);
+            if (i <= UH.idx) idx = out.length - 1;
+        });
+        UH.stack = out; UH.idx = idx;
+    };
+    var uhGo = function (dir) {
+        if (UH.u !== unitOf()) uhReset();
+        var to = UH.idx + dir;
+        if (to < 0 || to >= UH.stack.length) { _toast(dir < 0 ? _t('더 되돌릴 것이 없습니다.', 'Nothing to undo.') : _t('다시 할 것이 없습니다.', 'Nothing to redo.'), 'info', 1500); return; }
+        UH.idx = to;
+        var td = window.tabData = window.tabData || {};
+        td.bomPlacementByUnit = td.bomPlacementByUnit || {};
+        td.bomPlacementByUnit[unitOf()] = JSON.parse(UH.stack[to]);
+        ST.armed = ''; ST.armPt = null; ST.hlCode = '';
+        if (window._markNonGanttDirty) window._markNonGanttDirty();
+        renderAll();
+        _toast((dir < 0 ? '↶ ' + _t('되돌림', 'Undo') : '↷ ' + _t('다시', 'Redo')) + ' (' + UH.idx + '/' + (UH.stack.length - 1) + ')', 'info', 1200);
+    };
     var _cssEsc = function (s) { return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); };
 
     var P = window.BOMPLACE_POLICY = window.BOMPLACE_POLICY || {
@@ -34,6 +73,9 @@
         staleDays: 30,                               // BOM 조회가 이보다 오래되면 점검에 알림
         tipChildren: 8,                              // 말풍선에 보일 하위 구성품 수
         maxListInCheck: 12,                          // 점검 결과 한 항목에 늘어놓을 코드 수
+        // 📦 [2026-12-04 사용자 요청 "포장 자재는 누락에서 포장자재라고 별도 표시"] — BOM 자재그룹(Group2 = 대분류/중분류)
+        //    앞머리로 가른다(사내 자재그룹표 matgroups.json 의 대분류 '포장자재' + 반제품 'PACKING ASSY')
+        packGroups: ['포장자재', 'PACKING ASSY'],
         cats: [
             { k: 'photo',   ko: '사진',   en: 'Photo',    ic: '📷' },
             { k: 'drawing', ko: '도면',   en: 'Drawing',  ic: '📐' },
@@ -113,6 +155,10 @@
     var num = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
     var bomStore = function () { return window._bomStore ? window._bomStore() : null; };
 
+    var isPack = function (r) {
+        var g = String(r.WGBEZ60 || '').toUpperCase();
+        return !!g && (P.packGroups || []).some(function (w) { return g.indexOf(String(w).toUpperCase()) >= 0; });
+    };
     // BOM 1레벨 아이템 — 같은 코드가 여러 줄이면 수량을 합친다(줄 수는 dup 으로 기억).
     var level1 = function (st) {
         st = st || bomStore();
@@ -122,7 +168,7 @@
             if (r._level !== 1) return;
             var c = String(r.IDNRK || '').trim();
             if (!c) return;
-            if (!map[c]) { map[c] = { code: c, desc: r.OJTXP || '', desc2: r.ZTEXT || '', unit: String(r.MMEIN || '').trim(), qty: 0, rows: [], idx: [], children: [] }; order.push(c); }
+            if (!map[c]) { map[c] = { code: c, desc: r.OJTXP || '', desc2: r.ZTEXT || '', unit: String(r.MMEIN || '').trim(), qty: 0, rows: [], idx: [], children: [], pack: isPack(r) }; order.push(c); }
             var it = map[c];
             it.qty += num(r.MENGE); it.rows.push(r); it.idx.push(i);
             if (hier) {   // 바로 아래 2레벨 — 말풍선용
@@ -554,6 +600,7 @@
             '#bomplace-box .bp-code{font-family:monospace;font-weight:600;color:var(--ui-accent,#00707d);text-decoration:underline dotted;cursor:pointer;}',
             '#bomplace-box .bp-desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333;}',
             '#bomplace-box .bp-cnt{font-size:11px;color:#888;white-space:nowrap;}',
+            '#bomplace-box .bp-pack{flex-shrink:0;font-size:10.5px;line-height:16px;padding:0 5px;border-radius:8px;background:#fff4e0;color:#8a5a00;border:1px solid #f0d49a;white-space:nowrap;}',
             '#bomplace-box .bp-st{width:14px;text-align:center;font-weight:700;}',
             '#bomplace-box .st-done .bp-st{color:#2b8a3e;} #bomplace-box .st-part .bp-st{color:#e67700;} #bomplace-box .st-miss .bp-st{color:#c92a2a;} #bomplace-box .st-skip{opacity:.5;}',
             '#bomplace-box .bp-skip{font-size:11px;color:#aaa;text-decoration:none;padding:0 2px;}',
@@ -624,6 +671,7 @@
         ov.classList.remove('page-parked');
         ov.style.display = 'block';
         if (window.bringModalToFront) { try { window.bringModalToFront(OV); } catch (e) { /* 무시 */ } }
+        uhReset();
         renderAll();
     };
     // ⛶ [2026-12-04 사용자 요청 "모달 크기를 전체로 보고 다시 원래 크기로 왔다 갔다"] — 원래 자리·크기를 기억했다가 되돌린다.
@@ -637,10 +685,16 @@
             var bot = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--mt-reserve'), 10) || 0;
             box.style.left = '8px'; box.style.top = '8px'; box.style.right = ''; box.style.bottom = ''; box.style.transform = 'none';
             box.style.width = 'calc(100vw - 16px)'; box.style.height = 'calc(100vh - ' + (16 + bot) + 'px)';
+            // ⚠️ 저장하면 프로젝트 탭 줄이 바뀌고, js/19 의 '붙은 넓은 창 다시 붙이기' 가 이 창을 원래 크기로 되돌렸다(사용자 신고)
+            //    — 전체 크기인 동안은 '붙은 창' 이 아니라고 알린다
+            _maxPrev._dock = box.dataset.fitDocked || ''; box.dataset.fitDocked = '0';
+            if (window._modalDockSync) window._modalDockSync();
             if (b) { b.textContent = '❐'; b.title = _t('원래 크기로', 'Restore size'); }
         } else {
             K.forEach(function (k) { box.style[k] = _maxPrev[k]; });
+            if (_maxPrev._dock) box.dataset.fitDocked = _maxPrev._dock; else delete box.dataset.fitDocked;
             _maxPrev = null;
+            if (window._modalDockSync) window._modalDockSync();
             if (b) { b.textContent = '⛶'; b.title = _t('창 전체 크기 ↔ 원래 크기 (머리 줄 두 번 누르기도 됩니다)', 'Full size ↔ normal size'); }
         }
         if (window.bringModalToFront) { try { window.bringModalToFront(OV); } catch (e) { /* 무시 */ } }
@@ -673,6 +727,8 @@
         }
         var cnt = { done: 0, part: 0, miss: 0, skip: 0 };
         items.forEach(function (it) { cnt[statusOf(it, pm, d)]++; });
+        var packN = items.filter(function (it) { return it.pack; }).length;
+        var packMiss = items.filter(function (it) { return it.pack && statusOf(it, pm, d) === 'miss'; }).length;
         var target = items.length - cnt.skip, pct = target ? Math.round(cnt.done / target * 100) : 100;
         var fl = function (k, label, n) { return '<button data-bp-filter="' + k + '" style="' + PILL(ST.filter === k) + '">' + _esc(label) + (n != null ? ' ' + n : '') + '</button>'; };
         var h = '<div style="padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px; flex-shrink:0;">'
@@ -682,21 +738,24 @@
             + '<div style="height:6px; background:#eef1f4; border-radius:3px; overflow:hidden; margin-bottom:6px;"><div style="height:100%; width:' + pct + '%; background:' + (pct === 100 ? '#2b8a3e' : 'var(--ui-accent,#00707d)') + ';"></div></div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">'
             + fl('all', _t('전체', 'All'), items.length) + fl('miss', _t('누락', 'Missing'), cnt.miss) + fl('part', _t('일부', 'Partial'), cnt.part) + fl('done', _t('완료', 'Done'), cnt.done)
+            + (packN ? fl('pack', '📦 ' + _t('포장자재', 'Packing'), packN) : '')
             + ((cnt.miss + cnt.part) ? '<button data-bp-act="next" title="' + _esc(_t('다음 누락 부품을 찍을 준비', 'Arm the next missing item')) + '" style="' + BTN('danger') + '">▶ ' + _esc(_t('다음 누락', 'Next missing')) + '</button>' : '')
             + '</div>'
+            + (packMiss ? '<div style="margin-top:4px; color:#8a6d3b; font-size:11px;">' + _esc(_t('📦 누락 ' + cnt.miss + '개 중 포장자재 ' + packMiss + '개', packMiss + ' of ' + cnt.miss + ' missing are packing')) + '</div>' : '')
             + (cnt.skip ? '<div style="margin-top:4px; color:#888; font-size:11px;">' + _esc(_t('⊘ 배치 불필요로 뺀 부품 ' + cnt.skip + '개', cnt.skip + ' excluded')) + '</div>' : '')
             + '</div><div id="bp-list" style="flex:1; min-height:0; overflow-y:auto;">';
         var icon = { done: '✓', part: '◐', miss: '○', skip: '⊘' };
         var shown = 0;
         items.forEach(function (it) {
             var s = statusOf(it, pm, d);
-            if (ST.filter !== 'all' && ST.filter !== s) return;
+            if (ST.filter === 'pack' ? !it.pack : (ST.filter !== 'all' && ST.filter !== s)) return;
             shown++;
             var have = pm[it.code] || 0;
             h += '<div class="bp-item st-' + s + (ST.armed === it.code ? ' armed' : '') + (ST.jump && ST.jump.code === it.code ? ' jumped' : '') + '"'
                 + ' data-bp-item="' + _esc(it.code) + '" title="' + _esc(tipOf(it, have) + '\n\n' + _t('누르면 도면에 찍을 준비 · 코드를 누르면 BOM 행으로', 'Click to place · click the code to jump to the BOM row')) + '">'
                 + '<span class="bp-st">' + icon[s] + '</span>'
                 + '<span class="bp-code" data-bp-code="' + _esc(it.code) + '">' + _esc(it.code) + '</span>'
+                + (it.pack ? '<span class="bp-pack" title="' + _esc(_t('포장자재 (BOM 자재그룹)', 'Packing material')) + '">📦 ' + _esc(_t('포장자재', 'Packing')) + '</span>' : '')
                 + '<span class="bp-desc">' + _esc(it.desc) + '</span>'
                 + '<span class="bp-cnt">' + have + '/' + needOf(it) + (countable(it) ? '' : ' ' + _esc(it.unit)) + '</span>'
                 + '<a class="bp-skip" data-bp-skip="' + _esc(it.code) + '" title="' + _esc(s === 'skip' ? _t('배치 대상으로 되돌리기', 'Include again') : _t('배치 불필요(누락 점검에서 뺌 — 소모품·포장재 등)', 'Exclude from placement check')) + '">' + (s === 'skip' ? '↺' : '⊘') + '</a>'
@@ -1188,7 +1247,9 @@
             dw2.sheets = dw2.sheets.filter(function (s) { return s.id !== sh.id; });
             if (window._bp3dDrop) window._bp3dDrop(sh.id);
             dw2.active = dw2.sheets.length ? dw2.sheets[dw2.sheets.length - 1].id : '';
-            _dirty(); renderAll();
+            _dirty();
+            if (killNas) uhPurgeSheet(sh.id);
+            renderAll();
         }
     };
 
@@ -1202,6 +1263,17 @@
         e.preventDefault(); e.stopImmediatePropagation();
         var sh = activeSheet();
         addFiles(files, (sh && (sh.kind === 'cad' || sh.kind === 'other')) ? { from: sh.title } : {});
+    }, true);
+    // Ctrl+Z / Ctrl+Y(또는 Ctrl+Shift+Z) — 창이 열려 있으면 간트 되돌리기(js/04e, window 버블)보다 먼저 가로챈다. 입력칸은 글자 되돌리기 그대로.
+    window.addEventListener('keydown', function (e) {
+        if (!isOpen() || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+        var k = (e.key || '').toLowerCase();
+        if (k !== 'z' && k !== 'y') return;
+        var ae = document.activeElement;
+        if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable)) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (k === 'z' && !e.shiftKey && window._bp3dDrawUndo && window._bp3dDrawUndo()) return;   // 하네스 그리는 중 = 마지막 점 취소
+        uhGo(k === 'z' && !e.shiftKey ? -1 : 1);
     }, true);
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape' || !isOpen() || !(ST.armed || ST.armPt)) return;
@@ -1232,6 +1304,6 @@
     window._bomPlacementInternals = { locatePin: function (c) { return locatePin(c); }, applyFit: function () { applyFit(); }, leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
         data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
         // js/95(3D) 가 쓰는 입구
-        renderAll: function () { renderAll(); }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,
+        renderAll: function () { renderAll(); }, undo: function () { uhGo(-1); }, redo: function () { uhGo(1); }, undoState: function () { return { idx: UH.idx, n: UH.stack.length }; }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,
         fkey: fkey, fileUrl: fileUrl, activeSheet: activeSheet };
 })();

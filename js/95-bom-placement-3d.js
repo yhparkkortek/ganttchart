@@ -35,7 +35,7 @@
         explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
         chipGap: 26,                 // 칩을 모델 바깥 테두리에서 띄우는 거리(px)
         maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
-        harnessColor: 0xf08c00,      // 🔌 하네스(케이블) 색 — 회색 부품 위에서 보이게
+        harnessColor: 0x8d959e,      // 🔌 하네스(케이블) 색 — 부품보다 조금 진한 회색(사용자 요청), 고르면 초록
         harnessRadius: 0.004,        // 굵기 = 모델 크기 × 이 비율
         harnessRoute: 'elbow',       // 새 하네스 모양 — 'elbow'(PPT 꺾은선 연결선) / 'curve'(곡선)
         handleColor: 0xfcc419,       // 꺾은선 조절점(노란 점, PPT 연결선 노란 점과 같은 뜻)
@@ -50,6 +50,15 @@
         hoverMs: 120
     };
     var I = function () { return window._bomPlacementInternals || {}; };
+    // ⚠️ [2026-12-04 사용자 신고 "끌어서 분해가 자꾸 풀린다"] 저장·되돌리기 등으로 데이터가 새 객체로 바뀌면 보기가 들고 있던
+    //    v.sheet 는 옛 객체 — 거기에 적은 옮김·하네스·이름은 저장되지 않고 다음 그리기에서 사라졌다. 고치기 전에 지금 데이터로 맞춘다.
+    var live = function (v) {
+        var d = I().data ? I().data() : null;
+        if (!d || !v || !v.sheet) return v && v.sheet;
+        var s0 = d.sheets.filter(function (x) { return x.id === v.sheet.id; })[0];
+        if (s0 && s0 !== v.sheet) v.sheet = s0;
+        return v.sheet;
+    };
 
     // ── 라이브러리 ──────────────────────────────────────────────────
     var _threeP = null;
@@ -215,7 +224,7 @@
             + '<span style="display:flex; flex-wrap:wrap; gap:4px; pointer-events:auto;">'
             + B('fit', _t('맞춤', 'Fit')) + B('front', _t('정면', 'Front')) + B('top', _t('위', 'Top')) + B('right', _t('옆', 'Side')) + B('iso', _t('등각', 'Iso'))
             + B('ghost', '👻', _t('지정 안 된 부품 반투명', 'Ghost unassigned parts')) + B('showall', '👁', _t('숨긴 부품 모두 보이기', 'Show hidden parts'))
-            + B('edges', '▢ ' + _t('외곽선', 'Edges'), _t('외곽선 보이기/숨기기', 'Toggle edges'))
+            + B('edges', _t('외곽선', 'Edges'), _t('외곽선 보이기/숨기기', 'Toggle edges'))
             + '<span title="' + _esc(_t('분해 — 부품을 중심에서 바깥으로 벌린다', 'Explode')) + '" style="display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid #cfd8e3; border-radius:6px; padding:0 6px; height:22px; font-size:11.5px; color:#555;">'
             + _esc(_t('분해', 'Explode')) + ' <input data-b3ex type="range" min="0" max="100" value="0" style="width:90px; height:14px; margin:0;"></span>'
             + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(돌리기는 꺼짐) — 옮긴 자리는 저장', 'Drag parts to move them (saved)'))
@@ -416,6 +425,7 @@
         autoAssign(sh, v);
         applyPos(sh, v);
         buildEdges(v);
+        paintToggles(v);
         view(v, 'iso');
         wirePointer(sh, v);
         v.ro = new ResizeObserver(function () { resize(v); });
@@ -496,28 +506,50 @@
     //   꺾이는 자리는 h.offs[i](P 기준 그 축으로 얼마나 나갔나, 모델 단위) — 두 커넥터가 같은 면에 있어도 정해진다.
     //   n 이 없는 옛 점은 가장 벌어진 축으로(1차 방식), 1차의 h.mids(비율)도 그대로 읽는다.
     var hAxisOf = function (n) { var ab = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])], a = ab.indexOf(Math.max.apply(null, ab)); return { a: a, s: n[a] >= 0 ? 1 : -1 }; };
+    // ⌐ 3차 [사용자 "노란 점이 X·Y 가 아니라 Z 로 움직인다"] — 면 방향(n)이 있는 점은 PPT 처럼 **한 평면 안에서** 꺾는다:
+    //   ① 면 바깥으로 띄운 높이 H 까지 올라가(H 는 자동 — 두 커넥터 중 더 바깥 + 띄움) ② 그 평면에서 PPT 꺾은선
+    //   (옆으로 m 까지 → 길게 건너감 → 옆으로 Q 까지) ③ Q 로 내려온다. 노란 점은 ② 가운데 다리를 **평면 안에서 옆으로** 민다.
+    //   m = P_r0 + h.io[i](없으면 가운데). 옆 방향 r0 = 평면 두 축 중 덜 벌어진 쪽 — 그래야 끌면 부품을 비켜 돌아간다.
+    //   n 이 없는 옛 점은 2차까지의 방식(가장 벌어진 축, h.offs/h.mids).
+    var hAxisOf = function (n) { var ab = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])], a = ab.indexOf(Math.max.apply(null, ab)); return { a: a, s: n[a] >= 0 ? 1 : -1 }; };
     var hElbow = function (v, h) {
         var THREE = v.THREE, W = h.pts.map(function (q) { return hWorld(v, q); }), path = [], handles = [];
         if (!W.length) return { path: path, handles: handles };
         var sz = v.box.getSize(new THREE.Vector3()), clr = Math.max(sz.x, sz.y, sz.z) * C.harnessClear;
+        var add = function (c) { if (c.distanceTo(path[path.length - 1]) > 1e-9) path.push(c); };
         path.push(W[0].clone());
         for (var i = 0; i + 1 < W.length; i++) {
             var P = W[i], Q = W[i + 1], d = [Q.x - P.x, Q.y - P.y, Q.z - P.z], ab = [0, 1, 2].map(function (k) { return Math.abs(d[k]); });
-            var nP = h.pts[i].n, a, sg = 0;
-            if (nP) { var ax0 = hAxisOf(nP); a = ax0.a; sg = ax0.s; } else a = ab.indexOf(Math.max.apply(null, ab));
-            var rest = [0, 1, 2].filter(function (k) { return k !== a; }).sort(function (x, y) { return ab[y] - ab[x]; });
-            var pa = P.getComponent(a), qa = Q.getComponent(a), off;
+            var nP = h.pts[i].n;
+            if (nP) {
+                var ax0 = hAxisOf(nP), a = ax0.a, sg = ax0.s;
+                var pl = [0, 1, 2].filter(function (k) { return k !== a; }).sort(function (x, y) { return ab[x] - ab[y]; });   // pl[0] = 덜 벌어진 쪽(옆), pl[1] = 건너가는 쪽
+                var r0 = pl[0], r1 = pl[1];
+                var pa = P.getComponent(a), qa = Q.getComponent(a);
+                var H = (qa - pa) * sg > clr * 2 ? qa : (sg > 0 ? Math.max(pa, qa) + clr : Math.min(pa, qa) - clr);
+                var p0 = P.getComponent(r0), q0 = Q.getComponent(r0);
+                var m = p0 + ((h.io && typeof h.io[i] === 'number') ? h.io[i] : (q0 - p0) / 2);
+                var L1 = P.clone(); L1.setComponent(a, H);
+                var c1 = L1.clone(); c1.setComponent(r0, m);
+                var c2 = c1.clone(); c2.setComponent(r1, Q.getComponent(r1));
+                var c3 = c2.clone(); c3.setComponent(r0, q0);
+                [L1, c1, c2, c3, Q.clone()].forEach(add);
+                handles.push({ i: i, pos: c1.clone().add(c2).multiplyScalar(0.5), axis: r0, pa: p0, m: m, field: 'io' });
+                continue;
+            }
+            var a2 = ab.indexOf(Math.max.apply(null, ab));
+            var rest = [0, 1, 2].filter(function (k) { return k !== a2; }).sort(function (x, y) { return ab[y] - ab[x]; });
+            var pa2 = P.getComponent(a2), qa2 = Q.getComponent(a2), off;
             if (h.offs && typeof h.offs[i] === 'number') off = h.offs[i];
-            else if (h.mids && typeof h.mids[i] === 'number') off = h.mids[i] * (qa - pa);
-            else if (sg) { var ahead = (qa - pa) * sg; off = ahead > clr * 2 ? (qa - pa) / 2 : sg * (Math.max(0, ahead) + clr); }
-            else off = (qa - pa) / 2;
-            var m = pa + off;
-            var c1 = P.clone(); c1.setComponent(a, m);
-            var c2 = c1.clone(); c2.setComponent(rest[0], Q.getComponent(rest[0]));
-            var c3 = c2.clone(); c3.setComponent(rest[1], Q.getComponent(rest[1]));
-            [c1, c2, c3, Q.clone()].forEach(function (c) { if (c.distanceTo(path[path.length - 1]) > 1e-9) path.push(c); });
-            var hp = c1.distanceTo(c2) > 1e-9 ? c1.clone().add(c2).multiplyScalar(0.5) : c1.clone().add(c3).multiplyScalar(0.5);
-            handles.push({ i: i, pos: hp, axis: a, pa: pa, m: m });
+            else if (h.mids && typeof h.mids[i] === 'number') off = h.mids[i] * (qa2 - pa2);
+            else off = (qa2 - pa2) / 2;
+            var m2 = pa2 + off;
+            var d1 = P.clone(); d1.setComponent(a2, m2);
+            var d2 = d1.clone(); d2.setComponent(rest[0], Q.getComponent(rest[0]));
+            var d3 = d2.clone(); d3.setComponent(rest[1], Q.getComponent(rest[1]));
+            [d1, d2, d3, Q.clone()].forEach(add);
+            var hp = d1.distanceTo(d2) > 1e-9 ? d1.clone().add(d2).multiplyScalar(0.5) : d1.clone().add(d3).multiplyScalar(0.5);
+            handles.push({ i: i, pos: hp, axis: a2, pa: pa2, m: m2, field: 'offs' });
         }
         return { path: path, handles: handles };
     };
@@ -560,7 +592,7 @@
                 var R = hRadius(v), THREE = v.THREE;
                 var ball = new THREE.Mesh(new THREE.SphereGeometry(R * C.handleScale, 16, 12), new THREE.MeshBasicMaterial({ color: C.handleColor, depthTest: false, transparent: true }));
                 ball.renderOrder = 999; ball.position.copy(hd.pos);
-                ball.userData = { hHandle: { id: h.id, i: hd.i, axis: hd.axis, pa: hd.pa, m: hd.m } };
+                ball.userData = { hHandle: { id: h.id, i: hd.i, axis: hd.axis, pa: hd.pa, m: hd.m, field: hd.field } };
                 v.hGroup.add(ball);
             });
         });
@@ -797,9 +829,10 @@
             var tip = (it && I().tipOf ? I().tipOf(it, pm[c.code] || 0) : c.code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드', '\n⚠️ not in BOM level 1'))
                 + '\n' + _t('3D 에서 지정 ' + n + '개', n + ' assigned in 3D') + '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리)', 'Click → BOM row (again → back)');
             html += '<span data-b3code="' + _esc(c.code) + '" title="' + _esc(tip) + '" style="position:absolute; left:' + Math.round(c.x) + 'px; top:' + Math.round(c.y) + 'px;'
-                + ' transform:translate(' + (c.side > 0 ? '0' : '-100%') + ',-50%); pointer-events:auto; cursor:pointer; background:' + (on ? '#ebfbee' : '#fff') + '; border:2px solid ' + stroke + ';'
-                + (it ? '' : ' border-style:dashed;') + ' color:' + (!it ? '#777' : (on ? '#2b8a3e' : '#c92a2a')) + '; border-radius:4px; padding:0 4px; font:600 11px/16px monospace; box-shadow:0 1px 3px rgba(0,0,0,.25); white-space:nowrap;">'
-                + _esc(c.code) + (n > 1 ? '<span style="display:inline-block; margin-left:3px; padding:0 4px; border-radius:3px; background:' + stroke + '; color:#fff; font:700 10.5px/14px monospace;">×' + n + '</span>' : '') + '</span>';
+                + ' transform:translate(' + (c.side > 0 ? '0' : '-100%') + ',-50%); pointer-events:auto; cursor:pointer; background:' + (on ? '#2f9e44' : '#fff') + '; border:2px solid ' + stroke + ';'
+                + (it ? '' : ' border-style:dashed;') + ' color:' + (!it ? '#777' : (on ? '#fff' : '#c92a2a')) + '; border-radius:4px; padding:0 4px; font:600 11px/16px monospace;'
+                + ' box-shadow:' + (on ? '0 0 0 3px rgba(47,158,68,.35), 0 1px 3px rgba(0,0,0,.3)' : '0 1px 3px rgba(0,0,0,.25)') + '; white-space:nowrap;"' + (on ? ' data-on="1"' : '') + '>'
+                + (on ? '✓ ' : '') + _esc(c.code) + (n > 1 ? '<span style="display:inline-block; margin-left:3px; padding:0 4px; border-radius:3px; background:' + (on ? '#fff' : stroke) + '; color:' + (on ? '#2f9e44' : '#fff') + '; font:700 10.5px/14px monospace;">×' + n + '</span>' : '') + '</span>';
         });
         el.innerHTML = '<svg style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible;">' + svg + '</svg>' + html;
     };
@@ -816,6 +849,7 @@
     var wirePointer = function (sh, v) {
         var cv = v.renderer.domElement, down = null, lastHover = 0, drag = null, hdrag = null;
         cv.addEventListener('pointerdown', function (ev) {
+            live(v);
             down = { x: ev.clientX, y: ev.clientY, b: ev.button };
             if (ev.button === 0 && !v.hDraw) {   // ⌐ 노란 조절점 끌기 — 꺾이는 자리를 그 축으로 옮긴다
                 var hb = hHandlePick(v, ev);
@@ -843,6 +877,7 @@
             }
         });
         cv.addEventListener('dblclick', function (ev) {
+            live(v);
             if (v.hDraw) { ev.preventDefault(); if (v.hDraw.pts.length > 2) v.hDraw.pts.pop(); hFinish(v); return; }
             if (v.dragMode || hPick(v, ev)) return;
             var p = pick(v, ev);
@@ -905,13 +940,13 @@
             if (hdrag) {
                 var at = hAxisAt(v, ev, hdrag.origin, hdrag.k.axis);
                 if (at === null || hdrag.grab === null) return;
-                var k = hdrag.k, hz = hdrag.h, nSeg = hz.pts.length - 1;
-                if (!hz.offs) {   // 처음 끌 때 지금 모양(기본값·옛 mids)을 offs 로 굳힌다 — 다른 구간이 튀지 않게
-                    var cur = hElbow(v, hz).handles; hz.offs = [];
-                    for (var ci = 0; ci < nSeg; ci++) hz.offs.push(cur[ci] ? cur[ci].m - cur[ci].pa : 0);
-                    delete hz.mids;
+                var k = hdrag.k, hz = hdrag.h, nSeg = hz.pts.length - 1, F = k.field || 'offs';
+                if (!hz[F]) {   // 처음 끌 때 지금 모양(기본값·옛 mids)을 굳힌다 — 다른 구간이 튀지 않게
+                    var cur = hElbow(v, hz).handles; hz[F] = [];
+                    for (var ci = 0; ci < nSeg; ci++) hz[F].push(cur[ci] && cur[ci].field === F ? cur[ci].m - cur[ci].pa : 0);
+                    if (F === 'offs') delete hz.mids;
                 }
-                hz.offs[k.i] = (k.m + at - hdrag.grab) - k.pa;
+                hz[F][k.i] = (k.m + at - hdrag.grab) - k.pa;
                 buildHarness(v); render(v);
                 return;
             }
@@ -1069,12 +1104,25 @@
         if (it && ii.needOf && have >= ii.needOf(it)) st.armed = '';   // 수량만큼 지정하면 끝
         if (ii.renderAll) ii.renderAll();
     };
+    // ✓ [사용자 "외곽선 V 표시가 없다 — 켜졌는지 모르겠다"] 켜고 끄는 단추는 켜졌으면 ✓ + 연한 초록
+    var paintToggles = function (v) {
+        [['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['drag', !!v.dragMode]].forEach(function (t) {
+            var b = v.host.querySelector('[data-b3="' + t[0] + '"]');
+            if (!b) return;
+            if (b.dataset.lbl == null) b.dataset.lbl = b.textContent.replace(/^[✓▢]\s*/, '');
+            b.textContent = (t[1] ? '✓ ' : '') + b.dataset.lbl;
+            b.style.background = t[1] ? '#e6f7e9' : '';
+            b.style.boxShadow = t[1] ? 'inset 0 0 0 2px #4cd137' : '';
+            b.style.color = t[1] ? '#2b8a3e' : '';
+        });
+    };
     var btn = function (v, a) {
+        live(v);
         if (a === 'cancel') { if (v.worker) { v.cancelled = true; v.worker.terminate(); v.worker = null; v.loading = false; setWait(v, _t('취소했습니다.', 'Cancelled.'), true); } return; }
         if (a === 'retry') { if (v.sheet) load(v.sheet, v); return; }
         if (a === 'install') { backendInstall(v); return; }
         if (!v.ready) return;
-        if (a === 'ghost') { v.ghost = !v.ghost; refresh(v.sheet, v); return; }
+        if (a === 'ghost') { v.ghost = !v.ghost; paintToggles(v); refresh(v.sheet, v); return; }
         if (a === 'showall') { v.parts.forEach(function (p) { p.visible = true; }); v.hidden = 0; render(v); return; }
         if (a === 'hroute') {
             var hr = v.sel && String(v.sel).indexOf('h:') === 0 ? hFind(v, String(v.sel).slice(2)) : null;
@@ -1098,11 +1146,10 @@
             else if (v.xray) { v.xray = false; refresh(v.sheet, v); }
             return;
         }
-        if (a === 'edges') { v.edgesOn = !v.edgesOn; v.parts.forEach(function (p) { if (p.userData.edge) p.userData.edge.visible = v.edgesOn; }); render(v); return; }
+        if (a === 'edges') { v.edgesOn = !v.edgesOn; v.parts.forEach(function (p) { if (p.userData.edge) p.userData.edge.visible = v.edgesOn; }); paintToggles(v); render(v); return; }
         if (a === 'drag') {
             v.dragMode = !v.dragMode;
-            var bd = v.host.querySelector('[data-b3="drag"]');
-            if (bd) bd.style.boxShadow = v.dragMode ? 'inset 0 0 0 2px #4cd137' : '';
+            paintToggles(v);
             v.controls.enableRotate = !v.dragMode;   // 끄는 동안 왼쪽 끌기 = 부품 옮기기(오른쪽 끌기 이동·휠 확대는 그대로)
             status(v, v.dragMode ? _t('✋ 부품을 끌어 옮기세요 — 다시 누르면 돌리기로', '✋ Drag parts — click again to rotate') : '');
             return;
@@ -1160,6 +1207,13 @@
         slot.appendChild(v.host);
         if (!v.ready && !v.loading && !v.err) load(sh, v);
         else if (v.ready) { resize(v); applyPos(sh, v); refresh(sh, v); }
+    };
+    // Ctrl+Z 를 하네스 그리는 중에 누르면 = 마지막 점 취소(js/94 가 부른다)
+    window._bp3dDrawUndo = function () {
+        var v = null; Object.keys(_views).forEach(function (k) { if (_views[k].hDraw && _views[k].host.isConnected) v = _views[k]; });
+        if (!v) return false;
+        v.hDraw.pts.pop(); hStatus(v); buildHarness(v); render(v);
+        return true;
     };
     // 강조 코드가 바뀌었을 때 색만 다시(js/94 paintHl)
     window._bp3dRepaint = function (sh) { var v = _views[sh.id]; if (v && v.ready) refresh(sh, v); };

@@ -166,9 +166,16 @@ var STEP = new URLSearchParams(location.search).get('step');
     var colOf = function () { var key = Object.keys(I.data().sheets[0].parts)[0]; var p = vg.parts.filter(function (m) { return m.userData.key === key; })[0]; return p ? p.material.color.getHex() : -1; };
     I.state.armed = ''; I.state.hlCode = ''; vg.sel = ''; vg.hover = null; W._bp3dRepaint(I.data().sheets[0]);
     ok(colOf() !== C3.armedColor, '고른 것 없으면 초록 아님');
+    var bEd = vg.host.querySelector('[data-b3="edges"]'), bGh = vg.host.querySelector('[data-b3="ghost"]');
+    ok(/^✓/.test(bEd.textContent) && !/^✓/.test(bGh.textContent), '켜진 단추(외곽선)는 ✓, 꺼진 단추(반투명)는 없음');
+    bGh.click(); await sleep(50); ok(/^✓/.test(bGh.textContent), '반투명 켜면 ✓'); bGh.click(); await sleep(50);
+    bEd.click(); await sleep(50); ok(!/^✓/.test(bEd.textContent), '외곽선 끄면 ✓ 사라짐'); bEd.click(); await sleep(50);
+    W._bp3dInternals.labelsNow(sh.id); lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]');   // 단추를 눌러 이름표가 다시 그려졌다
     if (lbl) { lbl.click(); await sleep(200); }
     ok(I.state.jump && I.state.jump.code === '111111', '이름표 누르기 → BOM 행으로');
     ok(colOf() === C3.armedColor, '이름표 누르기 → 그 부품 초록');
+    W._bp3dInternals.labelsNow(sh.id);
+    ok(!!vg.host.querySelector('[data-b3code="111111"][data-on="1"]'), '누른 칩은 채운 초록(눌린 표시)');
     W.bomPlacementJump('111111'); await sleep(100);
     ok(colOf() !== C3.armedColor, '같은 칩 다시(원래 자리) → 초록 끔');
     var lc = D.querySelector('#bp-list [data-bp-code="111111"]');
@@ -197,6 +204,10 @@ var STEP = new URLSearchParams(location.search).get('step');
       var m0 = rt.path[1].getComponent(ax);
       var po = function (x, y) { return { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1 }; };
       var dirty0 = 0, oldDirty = I.dirty; I.dirty = function () { dirty0++; };
+      // 저장·되돌리기로 데이터가 새 객체로 바뀐 상황 — 끌기는 새 데이터에 적혀야 한다
+      var dU = W.tabData.bomPlacementByUnit[Object.keys(W.tabData.bomPlacementByUnit)[0]];
+      dU.sheets = JSON.parse(JSON.stringify(dU.sheets));
+      hz = I.data().sheets[0].harness.filter(function (x) { return x.id === 'htest'; })[0]; shd = I.data().sheets[0];
       cvh.dispatchEvent(new W.PointerEvent('pointerdown', po(s1.x, s1.y)));
       cvh.dispatchEvent(new W.PointerEvent('pointermove', po(s1.x + dx / L * 40, s1.y + dy / L * 40)));
       cvh.dispatchEvent(new W.PointerEvent('pointerup', po(s1.x + dx / L * 40, s1.y + dy / L * 40)));
@@ -204,14 +215,20 @@ var STEP = new URLSearchParams(location.search).get('step');
       var rt2 = W._bp3dInternals.hElbow(sh.id, hz), m1 = rt2.path[1].getComponent(ax);
       ok(hz.offs && m1 > m0, '노란 점 끌기 → 꺾이는 자리 이동 (' + m0.toFixed(1) + ' → ' + m1.toFixed(1) + ')');
       ok(dirty0 === 1, '끌기를 놓으면 저장 표시 1번');
+      ok(vh.sheet === I.data().sheets[0], '끌기는 지금 데이터(새 객체)에 적힘 — 저장 후 풀리지 않음');
       ok(vh.controls.enabled, '끌기 뒤 화면 돌리기 다시 켜짐');
       ok(rt2.path.every(function (q, i) { if (!i) return true; var pr = rt2.path[i - 1]; return [q.x !== pr.x, q.y !== pr.y, q.z !== pr.z].filter(Boolean).length === 1; }), '옮긴 뒤에도 축에 나란함');
     }
     // 같은 면(바깥 방향 +z)에 있는 두 커넥터 — 먼저 면 바깥으로 나가 건너간 뒤 내려온다(보드를 지나치지 않게)
     var zTop = bx.max.z - o0.z, hn = { id: 'hn', pts: [{ g: g0, p: [A[0], A[1], zTop], n: [0, 0, 1] }, { g: g0, p: [Bq[0], Bq[1], zTop], n: [0, 0, 1] }], route: 'elbow' };
     var rn = W._bp3dInternals.hElbow(sh.id, hn), zw = bx.max.z;
-    ok(rn.path.length === 5 && rn.path[1].z > zw + 1e-6 && rn.path[2].z > zw + 1e-6 && rn.path[3].z > zw + 1e-6 && Math.abs(rn.path[1].x - rn.path[0].x) < 1e-9 && Math.abs(rn.path[1].y - rn.path[0].y) < 1e-9,
+    var midZ = rn.path.slice(1, -1).every(function (q) { return q.z > zw + 1e-6; });
+    ok(rn.path.length === 6 && midZ && Math.abs(rn.path[1].x - rn.path[0].x) < 1e-9 && Math.abs(rn.path[1].y - rn.path[0].y) < 1e-9,
        '같은 면 두 커넥터 → 면 바깥(위)으로 띄워 건너감 (' + rn.path.map(function (q) { return q.z.toFixed(0); }).join('→') + ')');
+    ok(rn.handles[0].axis !== 2 && rn.handles[0].field === 'io', '노란 점은 면 안(X·Y)으로 움직인다 (축 ' + rn.handles[0].axis + ')');
+    hn.io = [rn.handles[0].m - rn.handles[0].pa + 200];
+    var rn2 = W._bp3dInternals.hElbow(sh.id, hn), ax2 = rn.handles[0].axis;
+    ok(Math.abs(rn2.path[2].getComponent(ax2) - rn.path[2].getComponent(ax2) - 200) < 1e-6 && rn2.path.slice(1, -1).every(function (q) { return q.z > zw + 1e-6; }), '옆으로 밀면 같은 높이에서 옆으로 돌아간다');
     var hsz = vh.hGroup.children.filter(function (o) { return o.userData.hHandle; })[0];
     var sph = vh.hGroup.children.filter(function (o) { return o.userData.harness && o.geometry.type === 'SphereGeometry'; })[0];
     ok(hsz && sph && hsz.geometry.parameters.radius < sph.geometry.parameters.radius, '노란 점이 커넥터 점보다 작다');

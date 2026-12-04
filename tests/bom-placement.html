@@ -251,6 +251,37 @@ function clickAt(W, el, fx, fy) {
     clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.65, 0.45); await sleep(150);
     ok(I.state.armed === '' && D.querySelector('#bp-list [data-bp-item="777777"]').classList.contains('st-done'), '3/3 → 완료, 준비 끝');
     ok(!!W.tabData.bomPlacementByUnit[''], 'tabData.bomPlacementByUnit 에 저장(통째 저장 대상)');
+    // ── ↶↷ Ctrl+Z / Ctrl+Y (진짜 키 이벤트) ──
+    var key = function (k, shift, tgt) { (tgt || D.body).dispatchEvent(new W.KeyboardEvent('keydown', { key: k, ctrlKey: true, shiftKey: !!shift, bubbles: true, cancelable: true })); };
+    var shId = shD.id, cnt7 = function () { var s0 = I.data().sheets.filter(function (x) { return x.id === shId; })[0]; return s0 ? s0.marks.filter(function (m) { return m.code === '777777'; }).length : -1; };
+    var gUndo = 0, oldU = W.undoLastAction, oldR = W.redoLastAction; W.undoLastAction = function () { gUndo++; }; W.redoLastAction = function () { gUndo++; };
+    if (D.activeElement && D.activeElement.blur) D.activeElement.blur();
+    var c0 = cnt7();
+    key('z'); await sleep(120);
+    ok(cnt7() === c0 - 1, 'Ctrl+Z → 마지막 핀이 사라짐 (' + c0 + ' → ' + cnt7() + ')');
+    ok(!D.querySelector('#bp-list [data-bp-item="777777"]').classList.contains('st-done'), '되돌리면 목록도 다시 미완료');
+    key('y'); await sleep(120);
+    ok(cnt7() === c0, 'Ctrl+Y → 다시 생김');
+    key('z'); await sleep(80); key('z', true); await sleep(120);
+    ok(cnt7() === c0, 'Ctrl+Shift+Z 도 다시 하기');
+    ok(gUndo === 0, '창이 열려 있으면 간트 되돌리기는 안 불림');
+    var inp = D.createElement('input'); D.getElementById('bomplace-box').appendChild(inp); inp.focus();
+    var stA = I.undoState(); key('z', false, inp); await sleep(80);
+    ok(I.undoState().idx === stA.idx && cnt7() === c0, '입력칸에서는 글자 되돌리기 그대로(창 되돌리기 안 함)');
+    inp.remove();
+    W.undoLastAction = oldU; W.redoLastAction = oldR;
+    // ── 📦 포장자재 — 누락 목록에서 따로 표시 ──
+    W.tabData.bomByUnit[''].rows.push({ _level: 1, IDNRK: '888888', OJTXP: 'BOX,OUTER', MENGE: '1', MMEIN: 'EA', WGBEZ60: '포장자재/BOX' });
+    W.bomRender(); await sleep(150);
+    var pk = D.querySelector('#bp-list [data-bp-item="888888"] .bp-pack');
+    ok(!!pk && /포장자재/.test(pk.textContent), '포장자재 부품에 "📦 포장자재" 표시');
+    ok(!D.querySelector('#bp-list [data-bp-item="777777"] .bp-pack'), '다른 부품엔 표시 없음');
+    var pf = D.querySelector('#bp-left [data-bp-filter="pack"]');
+    ok(!!pf && /1/.test(pf.textContent), '📦 포장자재 거르기 칩 (' + (pf && pf.textContent) + ')');
+    ok(/포장자재 1개/.test(D.getElementById('bp-left').textContent), '누락 중 포장자재 개수 안내');
+    pf.click(); await sleep(80);
+    ok(D.querySelectorAll('#bp-list [data-bp-item]').length === 1, '포장자재만 보기');
+    D.querySelector('#bp-left [data-bp-filter="all"]').click(); await sleep(80);
     // 페이지 이동 시 주차 목록 등록
     ok((W.PAGE_PARK_MODALS || []).indexOf('bomplace-overlay') >= 0 && (W.MODAL_FIT_WIDE || []).indexOf('bomplace-box') >= 0, '주차·여백맞춤 목록 등록');
     // ── ⛶ 전체 크기 ↔ 원래 크기 ──
@@ -262,6 +293,9 @@ function clickAt(W, el, fx, fy) {
     ok(Math.abs(bx.getBoundingClientRect().width - w0) < 2 && Math.abs(bx.getBoundingClientRect().left - l0) < 2 && !W.bomPlacementIsMax(), '다시 누르면 원래 크기·자리');
     D.getElementById('bomplace-title').dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true })); await sleep(150);
     ok(W.bomPlacementIsMax(), '머리 줄 두 번 누르기도 전체 크기');
+    var wM2 = bx.getBoundingClientRect().width;
+    if (W._modalRefitDocked) W._modalRefitDocked(); await sleep(150);   // 저장 → 프로젝트 탭 줄 변화 → 붙은 창 다시 붙이기
+    ok(Math.abs(bx.getBoundingClientRect().width - wM2) < 2, '전체 크기 중 "붙은 창 다시 붙이기"(저장 때 돈다)가 와도 전체 크기 유지');
     D.getElementById('bomplace-title').dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true })); await sleep(150);
     // ── 🗑️ 자료 삭제 = NAS 파일도 (이 기능이 올린 것만) ──
     var dels = [], delMode = 'ok';
@@ -276,6 +310,10 @@ function clickAt(W, el, fx, fy) {
     var sOwn = byTitle(/^조립 도면$/);
     await delSheet(sOwn);
     ok(dels.length === 1 && dels[0] === sOwn.file.folder + '|' + sOwn.file.name && !byTitle(/^조립 도면$/), '내가 올린 자료 삭제 → NAS 파일도 삭제 (' + dels.join(',') + ')');
+    if (D.activeElement && D.activeElement.blur) D.activeElement.blur();
+    key('z'); await sleep(120); key('z'); await sleep(120);
+    ok(!byTitle(/^조립 도면$/), 'NAS 파일까지 지운 자료는 Ctrl+Z 로 살아나지 않음');
+    key('y'); await sleep(80); key('y'); await sleep(120);
     var sDoc = I.data().sheets.filter(function (s) { return /MODEL SPEC/.test(s.file.folder); })[0];
     dels = []; await delSheet(sDoc);
     ok(!dels.length && !I.data().sheets.some(function (s) { return s.id === sDoc.id; }), 'Document 첨부를 빌린 자료 → 목록에서만 삭제, NAS 파일은 남김');
