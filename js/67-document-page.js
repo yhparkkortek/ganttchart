@@ -6155,6 +6155,15 @@
     //    취소하면 원래 자리(끌기 시작 전 x/y)로 데이터·화면 둘 다 되돌리고 저장하지 않는다.
     window._docLabelAttachMarkDragWire = function (wrap, img, id, scope, view, idx) {
         var moved = false, origX, origY;
+        // 🧵 [2026-12-04, 사용자 신고 "라벨 위치 이동하면 선이 따라 와야 하는데"] 정확한 부착
+        //    지점으로 잇는 지시선은 `m.x/m.y`(핀)→`m.pt`(지점) 두 끝점을 잇는데, 핀을 끄는
+        //    동안 지금까지 끝점(x1,y1)을 안 고쳐서 선은 그대로 두고 핀만 움직이는 것처럼
+        //    보였다 — `_docLabelAttachPointDragWire`(지점 쪽 끝 고치기)와 같은 식으로 이
+        //    끝점도 같이 고친다(전체를 다시 그리지 않아 끄는 손맛이 끊기지 않는다).
+        var _lineEl = function () {
+            var svg = wrap.parentElement && wrap.parentElement.querySelector('svg');
+            return svg && svg.querySelector('[data-attach-line-idx="' + idx + '"]');
+        };
         var onMove = function (ev) {
             moved = true;
             var r = img.getBoundingClientRect();
@@ -6164,6 +6173,8 @@
             var la = _docLabelAttachData(id, scope);
             var list = la.views[view].marks || [];
             if (list[idx]) { list[idx].x = x; list[idx].y = y; }
+            var line = _lineEl();
+            if (line) { line.setAttribute('x1', x * 100); line.setAttribute('y1', y * 100); }
         };
         var onUp = function () {
             document.removeEventListener('mousemove', onMove);
@@ -6185,6 +6196,8 @@
             } else {
                 it.x = origX; it.y = origY;
                 wrap.style.left = (origX * 100) + '%'; wrap.style.top = (origY * 100) + '%';
+                var line2 = _lineEl();
+                if (line2) { line2.setAttribute('x1', origX * 100); line2.setAttribute('y1', origY * 100); }
             }
         };
         wrap.onmousedown = function (ev) {
