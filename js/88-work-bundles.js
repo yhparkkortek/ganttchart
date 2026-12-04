@@ -409,7 +409,9 @@
         var head;
         if (b && !_who) {
             head = '<input id="wb-title-in" value="' + esc(b.title || '') + '" placeholder="' + esc(T('카드 이름 — 예: 글래스 브라켓 금형 수정', 'Card name')) + '" onchange="window._wbField(\'title\', this.value)" style="' + inpSt() + ' flex:1 1 80px; min-width:70px; font-weight:bold; font-size:13px;">' +
-                '<input type="date" value="' + esc(b.due || '') + '" onchange="window._wbField(\'due\', this.value)" title="' + esc(T('기한', 'Due')) + '" style="' + inpSt() + ' width:112px; padding:0 4px;">' +
+                // [2026-12-04 사용자 "이 날짜는 기간 검색용?"] 이름이 없어 헷갈렸다 → '기한' 이름표
+                '<label data-wb-due title="' + esc(T('이 카드의 마감일 — 보드에 D-n · 지남이 뜨고 진행 중 카드는 가까운 순. 담기는 업무에는 영향 없음', 'Due date of this card — shows D-n on the board')) + '" style="display:inline-flex; gap:3px; align-items:center; white-space:nowrap; font-size:11px; color:#888; margin:0;">' + esc(T('기한', 'Due')) +
+                '<input type="date" value="' + esc(b.due || '') + '" onchange="window._wbField(\'due\', this.value)" style="' + inpSt() + ' width:112px; padding:0 4px;"></label>' +
                 '<select onchange="window._wbField(\'status\', this.value)" title="' + esc(T('상태 — 막힘·결정·요청은 팀장 보기(보드)의 맨 앞에 올라간다', 'Status')) + '" style="' + selSt(false) + ' font-weight:bold; color:' + (ST_COL[stOf(b)] || ST_COL['진행'])[1] + ';">' + ['진행', '막힘', '대기', '완료'].map(function (v) { return '<option value="' + v + '"' + (stOf(b) === v ? ' selected' : '') + '>' + esc(stName(v)) + '</option>'; }).join('') + '</select>' +
                 '<button onclick="window._wbDelete()" title="' + esc(T('이 카드 지우기(업무는 그대로)', 'Delete card')) + '" style="' + btnSt('danger') + '">🗑️</button>';
         } else if (b) {
@@ -703,8 +705,8 @@
         var s = b.story, busy = _storyBusy === b.id;
         var btn = _who ? '' : '<button onclick="window._wbStoryAi()" ' + (busy ? 'disabled ' : '') + 'title="' + esc(T('사건 목록만 보고 한 문단으로 — AI 1회, 문장마다 근거 번호(#E)가 붙고 근거 없는 문장은 버린다', 'One paragraph from the events — 1 AI call, every sentence cites #E')) + '" style="' + btnSt() + '">' +
             (busy ? '⏳ ' + esc(T('만드는 중…', 'Working…')) : '🤖 ' + esc(s ? T('다시 만들기', 'Regenerate') : T('한 문단으로', 'As a paragraph'))) + '</button>';
-        if (!s) return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:8px 0 2px;">' + btn +
-            '<span style="font-size:11px; color:#888;">' + esc(T('아래 주별 요약은 AI 없이 만든 것입니다. 문장으로 읽고 싶으면 눌러 주세요(AI 1회).', 'The weekly view below uses no AI. Press for a written paragraph (1 AI call).')) + '</span></div>';
+        if (!s) return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0 0 8px;">' + btn +
+            '<span style="font-size:11px; color:#888;">' + esc(T('아래 요약·주별 목록은 AI 없이 만든 것입니다. 문장으로 읽고 싶으면 눌러 주세요(AI 1회).', 'The view below uses no AI. Press for a written paragraph (1 AI call).')) + '</span></div>';
         var chipE = function (txt) {
             return esc(txt).replace(/#E(\d+)/g, function (m0, n) {
                 var x = (_storyEv || [])[+n - 1];
@@ -712,7 +714,7 @@
             });
         };
         var stale = s.sig !== _storySig;
-        return '<div style="margin:8px 0 4px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fafbfc;">' +
+        return '<div style="margin:0 0 8px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fafbfc;">' +
             '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px;">' +
               '<b style="font-size:12px; color:#555;">🤖 ' + esc(T('한 문단 요약', 'Summary')) + '</b>' +
               '<span style="font-size:11px; color:#888;">' + esc(String(s.at || '').slice(0, 10)) + (s.dropped ? ' · ' + esc(T('근거 없는 문장 ' + s.dropped + '개 버림', s.dropped + ' ungrounded dropped')) : '') + '</span>' +
@@ -815,9 +817,17 @@
         });
         flushQuiet();
         // 📐 끊김 없는 긴 글(파일 이름·코드·주소)도 줄을 바꾼다 — 600px 창(1366·1280)에서 옆 스크롤이 생기지 않게
-        return '<div style="overflow-wrap:anywhere;">' + head + storyAiHtml(b, st) + '<div style="margin-top:6px;">' + rows.join('') + undatedHtml + '</div></div>';
+        return '<div style="overflow-wrap:anywhere;">' + head + '<div style="margin-top:6px;">' + rows.join('') + undatedHtml + '</div></div>';
     }
-    /** 📌 카드 화면 맨 위 — 지금(마지막 움직임·신호·최근 할 일·막힌 일) + 의견 */
+    /** 🤖 한 문단 요약 — [2026-12-04 사용자 요청] 카드 화면의 맨 위(지금 상자 위). 찾는 중이거나 날짜 있는 업무가 없으면 없다 */
+    function aiTopHtml(b, mem, tk) {
+        if (tk.length || !mem.length) return '';
+        var st = storyOf(b, mem);
+        if (!st.ev.length) return '';
+        _storyEv = st.all; _storySig = st.sig;
+        return '<div data-wb-ai style="overflow-wrap:anywhere;">' + storyAiHtml(b, st) + '</div>';
+    }
+    /** 📌 지금(마지막 움직임·신호·최근 할 일·막힌 일) + 의견 */
     function nowBoxHtml(b, mem) {
         var st = mem.length ? storyOf(b, mem) : null, n = st && st.now;
         var lines = '';
@@ -918,7 +928,8 @@
         var body = document.getElementById('wb-body'); if (!body) return;
         var hs = [].slice.call(body.querySelectorAll('[data-wb-d]')).filter(function (x) { return x.getAttribute('data-wb-d'); });
         var h = hs.filter(function (x) { return x.getAttribute('data-wb-d') >= ymd; })[0] || hs[hs.length - 1];
-        if (h) { body.scrollTop += h.getBoundingClientRect().top - body.getBoundingClientRect().top - 4; h.style.background = 'var(--modal-hdr-bg, #e0f5f7)'; setTimeout(function () { h.style.background = ''; }, 1500); }
+        var stuck = _barAt && _barAt.card === b.id ? body.querySelector('[data-wb-head]') : null;
+        if (h) { body.scrollTop += h.getBoundingClientRect().top - body.getBoundingClientRect().top - (stuck ? stuck.offsetHeight : 0) - 4; h.style.background = 'var(--modal-hdr-bg, #e0f5f7)'; setTimeout(function () { h.style.background = ''; }, 1500); }
     };
     window._wbWeek = function (key, isOpenNow) { _open[key] = !isOpenNow; paint(); };
     // 📊 [2026-12-04 사용자 "막대 클릭하면 해당 업무 상황 내용으로 이동해서 깜박임 하이라이트 유지, 다시 클릭하면 원래 위치로"]
@@ -970,6 +981,7 @@
         var story = tk.length ? foundHtml(mem, tk) : storyHtml(b, mem);   // 먼저 그려야 '모두 펼쳐졌나'(_allOpen)를 안다
         return '<div id="wb-meta" style="flex:0 0 auto; border-bottom:1px solid var(--ui-cell-line, #e3e6ea); margin-bottom:8px;">' + form + '</div>' +
             '<div id="wb-body" data-wb-card="' + esc(b.id) + '" style="flex:1 1 auto; min-height:0; overflow:auto;">' +
+              aiTopHtml(b, mem, tk) +
               nowBoxHtml(b, mem) +
               '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
                 '<span data-wb-count style="font-size:12px; font-weight:bold; color:#555; white-space:nowrap;">' + esc(T('업무 ' + mem.length, mem.length + ' tasks')) + '</span>' +

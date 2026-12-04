@@ -95,13 +95,18 @@ f.onload = async function () {
     if (SHOT === 'card') { W._wbNoteAdd('BOE 분석 회신 받기 전까지 출하 보류'); await sleep(900); W.fetch = W.fetch; return; }
     var title = $('wb-title-in'), keys = $('wb-keys'), now = $('wb-now'), body = $('wb-body');
     chk(rect(keys).top - rect(title).bottom >= 0 && rect(keys).top - rect(title).bottom <= 20, '자동 담기 키워드는 제목 바로 아래(' + Math.round(rect(keys).top - rect(title).bottom) + 'px)');
-    chk(body.firstElementChild === now && /지금 · 마지막 움직임/.test(now.textContent) && /최근 할 일/.test(now.textContent) && /최근 막힌 일/.test(now.textContent), '"지금" 요약이 내용의 맨 위');
+    var ai = Q('#wb-body [data-wb-ai]');
+    chk(!!ai && body.firstElementChild === ai && /한 문단/.test(ai.textContent) && ai.nextElementSibling === now, '한 문단 요약이 내용의 맨 위, 그 아래가 "지금"');
+    chk(/지금 · 마지막 움직임/.test(now.textContent) && /최근 할 일/.test(now.textContent) && /최근 막힌 일/.test(now.textContent), '"지금" 요약 내용');
+    chk(all('#wb-body [data-wb-ai]').length === 1 && all('#wb-body button').filter(function (b) { return /_wbStoryAi/.test(b.getAttribute('onclick') || ''); }).length === 1, '한 문단 단추는 한 곳');
     chk(all('#wb-now').length === 1 && rect(now).top < rect(Q('#wb-body [data-wb-week]')).top, '요약은 한 곳(아래쪽에 또 없다)');
     chk(!/쟁점/.test($('wb-modal').textContent) && /의견/.test($('wb-notes').textContent), '"쟁점·요청" 대신 "의견"');
     chk(notes().join('|') === '고객 8D 요청', '옛 한 줄 글은 첫 의견으로 — ' + notes().join('|'));
     var inp = $('wb-ask-in');
     chk(!!inp && !inp.value && hit(inp), '요약 안에 의견 입력칸');
 
+    var due = Q('#wb-list [data-wb-due]');
+    chk(!!due && /^기한/.test(due.textContent.trim()) && !!due.querySelector('input[type=date]') && rect(due).height < 34 && Math.abs(rect(due).top - rect($('wb-title-in')).top) < 8, '날짜 칸 앞에 "기한" 이름 — 제목 줄에 한 줄로');
     // ══ C. 의견 달기
     inp.focus(); inp.value = '공급사 회신 요청'; inp.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(500); await flush();
     chk(notes().join('|') === '고객 8D 요청|공급사 회신 요청' && !$('wb-ask-in').value, 'Enter 로 의견이 쌓이고 칸은 비워진다(두 번 들어가지 않는다) — ' + notes().join('|'));
