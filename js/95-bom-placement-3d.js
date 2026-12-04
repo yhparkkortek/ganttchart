@@ -82,7 +82,12 @@
         return await new Response(gz).blob();
     };
     var decodeModel = async function (blob, srcSize) {
-        var buf = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+        // 🐞 [2026-12-04 사용자 신고 "변환은 끝났는데 저장본을 읽지 못했습니다"] 백엔드 /doc/get(Flask send_file)이
+        //    '.gz' 이름을 보고 Content-Encoding: gzip 을 붙여 **브라우저가 이미 풀어서** 준다 — 그걸 또 풀면 실패했다.
+        //    gzip 머리(1f 8b)가 있을 때만 푼다(백엔드를 안 고쳐도, 고쳐도 둘 다 읽힌다).
+        var raw = await blob.arrayBuffer(), u8 = new Uint8Array(raw, 0, Math.min(2, raw.byteLength));
+        var buf = (u8[0] === 0x1f && u8[1] === 0x8b)
+            ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : raw;
         var hl = new Uint32Array(buf, 0, 1)[0];
         var head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)).split(String.fromCharCode(0)).join(''));
         if (head.v !== C.cacheVer) return null;

@@ -41,6 +41,9 @@ var STEP = new URLSearchParams(location.search).get('step');
     var BE = new URLSearchParams(location.search).get('backend'), beCalls = [];
     if (BE) {
       var meshBlob = BE === 'install' ? null : await (await fetch(BE)).blob();
+      // &enc=1 — 실제 백엔드(Flask send_file)는 '.gz' 에 Content-Encoding: gzip 을 붙여 브라우저가 **풀어서** 준다(2026-12-04 신고 원인)
+      if (meshBlob && new URLSearchParams(location.search).get('enc') === '1')
+        meshBlob = await new Response(meshBlob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
       var rf2 = W.fetch, polls = 0;
       W.fetch = function (u, o) {
         var su = String(u);
