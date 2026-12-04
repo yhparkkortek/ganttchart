@@ -2049,6 +2049,9 @@ Object.assign(window.MODAL_HDR_ICONS, {
     '🔹': 'diamond', '◻': 'square', '📮': 'mailbox', '🪗': 'music', '🪢': 'link', '📕': 'book', '📙': 'book',
     '🎬': 'movie', '🌙': 'moon', '🛌': 'bed', '✨': 'sparkles', '📺': 'device-tv', '🪂': 'parachute',
     '🔣': 'math-symbols', '🤝': 'heart-handshake', '🅰': 'letter-a', '🅱': 'letter-b',
+    // [2026-12-04 "표에 없는 이모지 추가"] 아이콘 전환 뒤 새 기능에 들어와 이모지로 남던 13종(부품배치 3D·이슈 카드·문서·발의서·리뷰·진단)
+    '🩺': 'stethoscope', '🧵': 'needle-thread', '🧊': 'cube', '👁': 'eye', '🐢': 'snail', '👻': 'ghost', '📸': 'camera',
+    '🖌': 'brush', '🌱': 'plant', '🖊': 'ballpen', '✋': 'hand-stop', '🚦': 'traffic-lights', '💲': 'currency-dollar',
     // 색이 곧 뜻인 점·네모 — 같은 색 아이콘(글꼴에 채운 아이콘이 없어 circle-dot·square-rounded)(아래 ICON_TINT)
     '🟢': 'circle-dot', '🔴': 'circle-dot', '🔵': 'circle-dot', '🟡': 'circle-dot', '🟠': 'circle-dot',
     '🟣': 'circle-dot', '⚪': 'circle', '⬜': 'square', '🟩': 'square-rounded', '🟨': 'square-rounded',
