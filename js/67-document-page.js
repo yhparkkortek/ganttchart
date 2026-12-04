@@ -8252,6 +8252,8 @@
                + _esc(_t('프로젝트가 열려 있지 않습니다 — 자동으로 채울 값이 없습니다.', 'No project open.')) + '</div>';
         }
         h += '<div class="doc-title">' + _esc(form.label) + '</div>';
+        // 🧭 [2026-12-04] 처음 쓰는 문서(사람이 적은 값이 하나도 없음)면 — 이전 리비전·다른 모델·유사 프로젝트 문서에서 시작하라는 띠
+        if (window._docStartBannerHtml) h += window._docStartBannerHtml(form);
         if (form.stages) {
             h += '<div class="doc-noprint" style="margin-bottom:10px; font-size:12px;">' + _esc(_t('단계', 'Stage')) + ': ';
             form.stages.forEach(function (sv) {
@@ -9987,7 +9989,26 @@
     //  ⚠️ 출처 문서는 **읽기만** 한다(다른 프로젝트 파일은 절대 안 쓴다 — 열어 둔 앱이 옛 값으로 되돌린다).
     //  ⚠️ 기본은 "빈 칸만 채우기" — 지금 문서에 사람이 적은 값은 안 건드린다. "통째로 바꾸기"만 확인을 묻는다.
     //  ⚠️ 출고 이력(`history`)·리비전 목록 자체는 안 옮긴다 — 프로젝트마다의 기록이다.
-    var DOC_COPY_SKIP_KEYS = ['history', 'revisions', '_roundMoved'];
+    var DOC_COPY_SKIP_KEYS = ['history', 'revisions', '_roundMoved', '_startDismissed'];
+    // 🧭 [2026-12-04 사용자 요청 "최초 작성할 때 유사한 모델·이전 Rev 문서를 가져와 고쳐 쓰는 방식으로"]
+    //    다른 프로젝트가 지금 프로젝트와 얼마나 비슷한가 — 같은 고객사·같은 프로젝트 이름·같은 인치·같은 팀.
+    //    점수 규칙은 데이터(`DOC_SIMILAR_SCORE`), 색인 항목(customer·inch·team)만 본다(파일을 안 읽는다).
+    window.DOC_SIMILAR_SCORE = window.DOC_SIMILAR_SCORE || { customer: 3, project: 2, inch: 2, team: 1, min: 3 };
+    var _docSimNorm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
+    var _docSimInch = function (s) { var m = String(s || '').match(/(\d{2}(?:\.\d)?)/); return m ? String(parseFloat(m[1])) : ''; };
+    window._docSimilarScore = function (entry, meta) {
+        var W = window.DOC_SIMILAR_SCORE, sc = 0;
+        meta = meta || window.projectMeta || {};
+        var cs = String(meta.고객사 || '').split('>').map(_docSimNorm);
+        var es = String((entry && entry.customer) || '').split('>').map(_docSimNorm);
+        if (cs[0] && es[0] && cs[0] === es[0]) sc += W.customer;
+        if (cs[1] && es[1] && cs[1] === es[1]) sc += W.project;
+        var ci = _docSimInch(meta.인치), ei = _docSimInch(entry && entry.inch);
+        if (ci && ei && ci === ei) sc += W.inch;
+        var ct = _docSimNorm(meta.팀 || meta.개발팀), et = _docSimNorm(entry && entry.team);
+        if (ct && et && ct === et) sc += W.team;
+        return sc;
+    };
     var _docCopyEmpty = function (v) {
         if (v == null) return true;
         if (typeof v === 'string') return !v.trim();
@@ -10122,7 +10143,8 @@
             var list = window._loadProjectIndexForModal ? await window._loadProjectIndexForModal() : [];
             var cur = window.currentDriveFileId || '';
             _docCopyState.projects = (list || []).filter(function (p) { return p && p.drive_file_id && p.drive_file_id !== cur; })
-                .sort(function (a, b) { return String(b.updated_at || '').localeCompare(String(a.updated_at || '')); });
+                .map(function (p) { p._sim = window._docSimilarScore(p); return p; })
+                .sort(function (a, b) { return (b._sim - a._sim) || String(b.updated_at || '').localeCompare(String(a.updated_at || '')); });
             if (!_docCopyState.projects.length) _docCopyState.err = _t('다른 프로젝트 목록을 읽지 못했습니다(저장소 연결을 확인해 주세요).', 'Could not read the project list.');
         } catch (e) { _docCopyState.err = String(e && e.message || e); _docCopyState.projects = []; }
         _docCopyState.loading = false; _docCopyRender();
@@ -10162,7 +10184,7 @@
             h += '<div style="margin-bottom:8px;"><select onchange="window._docCopyPickProject(this.value)" style="height:28px; max-width:100%; font-size:12px; border:1px solid var(--ui-cell-line, #dee2e6); border-radius:6px; font-family:inherit;">'
                + '<option value="">' + _esc(S.projects ? _t('— 프로젝트 고르기 (' + S.projects.length + ') —', '— pick a project —') : _t('목록 읽는 중…', 'Loading…')) + '</option>';
             (S.projects || []).forEach(function (p) {
-                var nm = [p.customer, p.model].filter(Boolean).join(' · ') || p.file_name;
+                var nm = (p._sim >= window.DOC_SIMILAR_SCORE.min ? '★ ' : '') + ([p.customer, p.model].filter(Boolean).join(' · ') || p.file_name);
                 h += '<option value="' + _esc(p.drive_file_id) + '"' + (p.drive_file_id === S.projId ? ' selected' : '') + '>'
                    + _esc(nm + (p.team ? '  [' + p.team + ']' : '') + (p.assignee ? '  👤' + p.assignee : '')) + '</option>';
             });
@@ -10189,6 +10211,76 @@
             h += '</tbody></table>';
         }
         body.innerHTML = h;
+    };
+    // ── 🧭 처음 쓰는 문서 — "비슷한 문서를 가져와 고쳐 쓰기" 띠 (2026-12-04 사용자 요청) ─────────────
+    //  "문서를 최초 작성할 때 유사한 모델 및 현재 프로젝트 이전 Rev 문서를 가져와서 수정하는 방식으로"
+    //  → 지금 문서에 사람이 적은 값이 하나도 없으면 종이 맨 위에 띠를 띄운다(인쇄엔 안 나온다):
+    //    ① 이 프로젝트의 가장 가까운 문서 둘까지(같은 모델의 앞 리비전 → 같은 모델 다른 리비전 → 다른 모델·회차)
+    //    ② 색인 점수로 가장 비슷한 다른 프로젝트(★, `_docSimilarScore`) → 누르면 그 프로젝트를 고른 채 창이 열린다
+    //    ③ 더 보기(창) · 처음부터 쓰기(띠 닫기 — `_startDismissed`, 저장된다)
+    //  가져오기는 '빈 칸만 채우기'(빈 문서라 통째와 같다 — 확인창 없음).
+    var _docStartList = [];
+    var _docStartPick = function (formId) {
+        var form = _formById(formId), here = _docCopyHere(formId);
+        var all = _docCopyCandidates((window.tabData || {}).documents, formId)
+            .filter(function (x) { return !(x.key === here.key && x.rev === here.rev); });
+        var rn = function (r) { var m = String(r || '').match(/^R(\d+)$/); return m ? parseInt(m[1], 10) : 0; };
+        var curN = rn(here.rev);
+        var rank = function (x) {
+            if (x.key === here.key) {                                       // 같은 모델·회차의 다른 리비전
+                var n = rn(x.rev);
+                return n < curN ? 1000 - (curN - n) : 800 + n;               // 바로 앞 리비전이 맨 위
+            }
+            var sameRound = !form.perRound || x.round === (window._docState.round || '');
+            return (sameRound ? 500 : 200) + (x.rev === here.rev ? 50 : 0) + rn(x.rev);
+        };
+        return all.sort(function (a, b) { return rank(b) - rank(a); });
+    };
+    window._docStartBannerHtml = function (form) {
+        if (!form || form.noStartBanner) return '';
+        var leaf = _docData(form.id);
+        if (leaf._startDismissed || _docCopyCount(leaf)) return '';
+        var S = _docCopyState;
+        _docStartList = _docStartPick(form.id).slice(0, 2);
+        var open = !!((window.projectMeta || {}).고객사 || (window.projectMeta || {}).모델명);
+        if (open && !S.projects && !S.loading && !S._bannerLoad && window._loadProjectIndexForModal) {
+            S._bannerLoad = true;
+            window._docCopyLoadProjects().then(function () { if (document.getElementById('doc-start-banner')) window._docRender(); });
+        }
+        var sim = (S.projects || []).filter(function (p) { return p._sim >= window.DOC_SIMILAR_SCORE.min; })[0];
+        var btn = 'height:24px; padding:0 10px; border-radius:12px; font-size:11.5px; font-weight:bold; cursor:pointer; font-family:inherit;'
+                + ' background:#fff; color:var(--ui-accent, #00707d); border:1px solid var(--ui-accent, #00707d); margin:2px 4px 2px 0;';
+        var h = '<div id="doc-start-banner" class="doc-noprint" style="margin:0 0 12px; padding:8px 12px; background:#fff8e1; border:1px solid #f1d58a;'
+              + ' border-radius:6px; font-size:12px; color:#5c4a12;">'
+              + '<div style="margin-bottom:4px;">📝 ' + _esc(_t('처음 쓰는 문서입니다 — 비슷한 문서를 가져와 바뀐 곳만 고치세요.', 'New document — start from a similar one and edit what changed.')) + '</div>';
+        _docStartList.forEach(function (x, i) {
+            h += '<button onclick="window._docStartFrom(' + i + ')" style="' + btn + '">📋 ' + _esc(_docCopyLabel(x)) + _esc(_t(' 에서 가져오기', '')) + '</button>';
+        });
+        if (sim) {
+            var nm = [sim.customer, sim.model].filter(Boolean).join(' · ') || sim.file_name;
+            h += '<button onclick="window._docStartOther(\'' + _esc(sim.drive_file_id) + '\')" title="' + _esc(_t('고객사·프로젝트·인치·팀이 비슷한 프로젝트 — 그 프로젝트의 문서 목록을 엽니다', 'Similar project')) + '" style="' + btn + '">★ '
+               + _esc(_t('유사 프로젝트: ', 'Similar: ') + nm) + '</button>';
+        }
+        h += '<button onclick="window._docCopyOpen()" style="' + btn + '">📂 ' + _esc(_t('다른 문서 고르기…', 'Pick another…')) + '</button>'
+           + '<a href="#" onclick="window._docStartDismiss();return false;" style="margin-left:6px; color:#888; font-size:11.5px;">' + _esc(_t('처음부터 쓰기', 'Start blank')) + '</a>'
+           + '</div>';
+        return h;
+    };
+    window._docStartFrom = function (i) {
+        var x = _docStartList[i], formId = window._docState.formId; if (!x) return;
+        var n = window._docCopyApply(formId, x.leaf, 'fill');
+        window._docRender();
+        _toast('📋 ' + _t('[' + _docCopyLabel(x) + '] 에서 ' + n + '칸을 가져왔습니다 — 바뀐 곳만 고치세요.', 'Imported ' + n + ' field(s).'), 'success');
+    };
+    window._docStartOther = function (fileId) {
+        window._docCopyOpen();
+        _docCopyState.src = 'other';
+        window._docCopyPickProject(fileId);
+    };
+    window._docStartDismiss = function () {
+        var formId = window._docState.formId; if (!formId) return;
+        _docData(formId)._startDismissed = true;
+        _markDirty(); window._docRender();
     };
     window._docCopyDo = function (i, mode) {
         var S = _docCopyState, x = S.list[i]; if (!x) return;
