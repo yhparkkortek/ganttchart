@@ -6048,7 +6048,40 @@
         window._docLabelAttachPlacing = null;
         window._docRender();
     };
+    // 🎯 [2026-12-04, 사용자 요청(스크린샷) "이런 표시를 넣을수 있는 기능을 추가해줘 라벨 위치
+    //    표시하기"] 핀(라벨 그림)은 읽기 좋은 빈 자리에 두고, **정확한 부착 지점**은 따로
+    //    찍어 그 둘을 빨간 선으로 잇는다(실제 조립도면의 지시선과 같은 방식). 지점은 핀의
+    //    `mark.pt = {x,y}` 하나뿐 — 핀 자체(`mark.x/y`)는 그대로 둔다.
+    window._docLabelAttachPointPlacing = window._docLabelAttachPointPlacing || null;   // {id, scope, mi} | null
+    window._docLabelAttachPointArm = function (id, scope, mi, ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        window._docLabelAttachPointPlacing = { id: id, scope: scope, mi: mi };
+        window._docRender();
+    };
+    window._docLabelAttachPointDisarm = function () {
+        window._docLabelAttachPointPlacing = null;
+        window._docRender();
+    };
+    window._docLabelAttachPointDel = function (id, scope, mi) {
+        var la = _docLabelAttachData(id, scope);
+        var list = la.views[la.view].marks || [];
+        if (!list[mi] || !list[mi].pt) return;
+        delete list[mi].pt;
+        _markDirty(); window._docRender();
+    };
     window._docLabelAttachImgClick = function (ev, id, scope, pg) {
+        var pp = window._docLabelAttachPointPlacing;
+        if (pp && pp.id === id && pp.scope === scope) {
+            var rect2 = ev.target.getBoundingClientRect();
+            var px = Math.min(1, Math.max(0, (ev.clientX - rect2.left) / rect2.width));
+            var py = Math.min(1, Math.max(0, (ev.clientY - rect2.top) / rect2.height));
+            var la2 = _docLabelAttachData(id, scope);
+            var mk2 = (la2.views[la2.view].marks || [])[pp.mi];
+            if (mk2) { mk2.pt = { x: px, y: py }; _markDirty(); }
+            window._docLabelAttachPointPlacing = null;
+            window._docRender();
+            return;
+        }
         var p = window._docLabelAttachPlacing;
         if (!p || p.id !== id || p.scope !== scope) return;   // 그냥 보는 중이면 클릭은 아무 일도 안 한다
         var rect = ev.target.getBoundingClientRect();
@@ -6160,6 +6193,42 @@
             document.addEventListener('mouseup', onUp);
         };
     };
+    // 🎯 [2026-12-04, 사용자 요청] 정확한 부착 지점 끌기 — 좌표는 핀이 아니라 **도면 전체**
+    //    기준(`img`, data-attach-img)이다. 끄는 동안은 그 지점의 wrap 과 이어진 `<line>`
+    //    끝점만 직접 고친다(전체를 다시 그리면 끄는 손맛이 끊긴다). 그냥 누르기만(끌지
+    //    않고) 하면 확인창을 묻고 그 지점만 지운다(핀 전체는 그대로).
+    window._docLabelAttachPointDragWire = function (wrap, img, id, scope, idx) {
+        var moved = false, startClientX, startClientY;
+        var onMove = function (ev) {
+            if (!moved && Math.abs(ev.clientX - startClientX) < 3 && Math.abs(ev.clientY - startClientY) < 3) return;
+            moved = true;
+            var r = img.getBoundingClientRect();
+            var x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+            var y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+            wrap.style.left = (x * 100) + '%'; wrap.style.top = (y * 100) + '%';
+            var la = _docLabelAttachData(id, scope);
+            var list = la.views[la.view].marks || [];
+            if (list[idx] && list[idx].pt) { list[idx].pt.x = x; list[idx].pt.y = y; }
+            var svg = wrap.parentElement && wrap.parentElement.querySelector('svg');
+            var line = svg && svg.querySelector('[data-attach-line-idx="' + idx + '"]');
+            if (line) { line.setAttribute('x2', x * 100); line.setAttribute('y2', y * 100); }
+        };
+        var onUp = function () {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            if (moved) { _markDirty(); return; }
+            if (confirm(_t('이 부착 지점 표시를 지웁니다.', 'Remove this attach-point marker?'))) {
+                window._docLabelAttachPointDel(id, scope, idx);
+            }
+        };
+        wrap.onmousedown = function (ev) {
+            ev.preventDefault(); ev.stopPropagation();
+            moved = false;
+            startClientX = ev.clientX; startClientY = ev.clientY;
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        };
+    };
     // 🖼️ [2026-11-13, 사용자 신고 "지금은 동그라미 숫자가 올라가고 있는데 잘못된 방향임"] —
     //    번호 원 대신 **그 라벨의 실제 도안 이미지**를 도면 위에 작게 올린다(어떤 라벨이
     //    거기 붙는지 그림으로 바로 보여야 한다는 지적). NO 는 구석 작은 배지로만 — 표의
@@ -6181,7 +6250,24 @@
         return h;
     };
     var _docLabelAttachMarkersHtml = function (marks, draggable, id, scope, litems, pg) {
-        return (marks || []).map(function (m, mi) {
+        // 🎯🧵 [2026-12-04, 사용자 요청(스크린샷) "이런 표시를 넣을수 있는 기능을 추가해줘 라벨
+        //    위치 표시하기"] 핀과 정확한 부착 지점(`m.pt`)을 잇는 지시선 — 두 점이 각각
+        //    서로 다른 가로·세로 축척(%)이라 보통 CSS 로 바로 그으면 각도가 틀어진다. SVG
+        //    `viewBox="0 0 100 100"` + `preserveAspectRatio="none"` 를 쓰면 가로축·세로축이
+        //    각자 그 컨테이너의 실제 폭·높이에 맞게 따로 늘어나 핀의 `left:%`/`top:%` 와
+        //    똑같은 셈법이 된다(그래서 좌표를 그대로 0~100 으로 넣으면 된다).
+        var lineSvg = (marks || []).map(function (m, mi0) {
+            if (pg && (m.p || 1) !== pg) return '';
+            if (!m.pt) return '';
+            // `data-attach-line-idx` 로 지점을 끄는 동안(`_docLabelAttachPointDragWire`) 이 선의
+            // 끝점만 바로 찾아 고친다 — 전체를 다시 그리지 않는다(끄는 손맛이 끊기지 않게).
+            return '<line data-attach-line-idx="' + mi0 + '" x1="' + (m.x * 100) + '" y1="' + (m.y * 100)
+                + '" x2="' + (m.pt.x * 100) + '" y2="' + (m.pt.y * 100)
+                + '" stroke="#e03131" stroke-width="0.35" vector-effect="non-scaling-stroke"></line>';
+        }).join('');
+        var out = lineSvg ? ('<svg style="position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:0;"'
+            + ' viewBox="0 0 100 100" preserveAspectRatio="none">' + lineSvg + '</svg>') : '';
+        out += (marks || []).map(function (m, mi) {
             if (pg && (m.p || 1) !== pg) return '';
             var it = litems[m.labelIdx] || {};
             var itCode = String(it.code || '').trim();
@@ -6240,8 +6326,25 @@
                   + ' style="position:absolute; right:-7px; top:-7px; width:20px; height:20px; line-height:20px; text-align:center;'
                   + ' background:#b1432f; color:#fff; border-radius:50%; font-size:11px; font-weight:bold; text-decoration:none;'
                   + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✕</a>' : '')
-                + '</span>';
+                // 🎯 [2026-12-04, 같은 요청] 핀과 떨어진 자리에 정확한 부착 지점을 새로 찍는다
+                //    (이미 하나 있으면 다시 눌러 옮길 수 있다 — `_docLabelAttachPointArm` 이
+                //    이 핀 번호로 다시 무장한다).
+                + (draggable && artFile ? '<a href="#" onclick="window._docLabelAttachPointArm(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',' + mi + ',event);return false;"'
+                  + ' title="' + _esc(_t('정확한 부착 지점 찍기/옮기기', 'Mark / move the exact attach point')) + '"'
+                  + ' style="position:absolute; left:-7px; bottom:-7px; width:16px; height:16px; line-height:16px; text-align:center;'
+                  + ' background:#495057; color:#fff; border-radius:50%; font-size:10px; text-decoration:none;'
+                  + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">🎯</a>' : '')
+                + '</span>'
+                // 🎯 [2026-12-04, 같은 요청] 지정된 지점 자체는 핀 wrap **밖**(형제)에 둔다 — 핀은
+                //    보기 좋은 자리에, 지점은 실제 위치에 따로 있어서 좌표계가 다르다.
+                + (m.pt ? ('<span data-attach-point-wrap data-attach-point-idx="' + mi + '"'
+                    + ' title="' + _esc(_t('정확한 부착 지점 — 끌어서 옮기기, 눌러서 지우기', 'Exact attach point — drag to move, click to remove')) + '"'
+                    + ' style="position:absolute; left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%; transform:translate(-50%,-50%);'
+                    + ' width:16px; height:16px; border-radius:50%; background:#e03131; color:#fff; font-size:10px; font-weight:bold;'
+                    + ' display:flex; align-items:center; justify-content:center; box-shadow:0 0 0 2px #fff; z-index:3;'
+                    + (draggable ? ' cursor:grab;' : '') + '">✕</span>') : '');
         }).join('');
+        return out;
     };
 
     // ── 🔬 광학 측정 이력 (Gamma 리포트 zip, 바코드별) ────────────────────
@@ -8526,6 +8629,10 @@
                 var litems2 = _docData(form.id).labelItems || [];
                 var placing2 = (window._docLabelAttachPlacing && window._docLabelAttachPlacing.id === form.id
                     && window._docLabelAttachPlacing.scope === scope2) ? window._docLabelAttachPlacing.labelIdx : null;
+                // 🎯 [2026-12-04, 사용자 요청] 핀 배치와 같은 식의 "도면을 클릭하세요" 대기 상태 —
+                //    정확한 부착 지점을 찍는 중인지.
+                var pointPlacing2 = (window._docLabelAttachPointPlacing && window._docLabelAttachPointPlacing.id === form.id
+                    && window._docLabelAttachPointPlacing.scope === scope2) ? window._docLabelAttachPointPlacing.mi : null;
                 var vd2 = la2.views[la2.view];
                 h += '<tr><td class="doc-noprint" style="padding:8px;">'
                    + '<div style="margin-bottom:8px;">' + DOC_LABEL_ATTACH_VIEWS.map(function (v) {
@@ -8591,9 +8698,9 @@
                            + '<img data-attach-img data-attach-img-id="' + _esc(form.id) + '" data-attach-img-scope="' + _esc(scope2)
                            + '" src="' + _esc(laSrc[pg])
                            + '" style="max-width:100%; max-height:70vh; display:block; border:1px solid #dee2e6; border-radius:3px;'
-                           + (placing2 != null ? ' cursor:crosshair;' : ' cursor:default;')
+                           + (placing2 != null || pointPlacing2 != null ? ' cursor:crosshair;' : ' cursor:default;')
                            + '" onclick="window._docLabelAttachImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',' + pg + ')">'
-                           + _docLabelAttachMarkersHtml(vd2.marks, placing2 == null, form.id, scope2, litems2, laIsPdf ? pg : 0)
+                           + _docLabelAttachMarkersHtml(vd2.marks, placing2 == null && pointPlacing2 == null, form.id, scope2, litems2, laIsPdf ? pg : 0)
                            + '</div>';
                     });
                     h += '<div style="font-size:10px; word-break:break-all; margin-top:3px; color:#555;">' + _esc(laF.orig || laF.name) + '</div>'
@@ -8601,6 +8708,10 @@
                        + (placing2 != null
                           ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('도면을 클릭하세요…', 'Click the drawing…')) + '</span>'
                             + ' <a href="#" onclick="window._docLabelAttachDisarm();return false;" style="color:#000;">'
+                            + _esc(_t('취소', 'cancel')) + '</a>'
+                          : pointPlacing2 != null
+                          ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('정확한 부착 지점을 클릭하세요…', 'Click the exact attach point…')) + '</span>'
+                            + ' <a href="#" onclick="window._docLabelAttachPointDisarm();return false;" style="color:#000;">'
                             + _esc(_t('취소', 'cancel')) + '</a>'
                           : '<span style="color:#000;">' + _esc(_t('표시할 라벨: ', 'Mark label: ')) + '</span>'
                             + litems2.map(function (it, li) {
@@ -9036,6 +9147,11 @@
                 window._docLabelAttachMarkDragWire(wrap, attachImg, attachId, attachScope, aidx);
                 var rHandle = wrap.querySelector('[data-attach-mark-resize]');
                 if (rHandle) window._docLabelAttachMarkResizeWire(rHandle, wrap, attachId, attachScope, aidx);
+            });
+            // 🎯 [2026-12-04, 사용자 요청] 정확한 부착 지점 — 끌기/지우기.
+            [].slice.call(attachBox.querySelectorAll('[data-attach-point-wrap]')).forEach(function (pwrap) {
+                var pidx = Number(pwrap.getAttribute('data-attach-point-idx'));
+                window._docLabelAttachPointDragWire(pwrap, attachImg, attachId, attachScope, pidx);
             });
         });
         // 🏷 라벨 사양서 — 표 썸네일 크기조절 손잡이(렌더마다 다시 그려지므로 매번 새로 건다)
