@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>BOM 부품배치 3D(STEP) 하네스</title></head><body style="margin:0">
+<!-- 🧊 js/95 — 진짜 앱 + 진짜 STEP 파일로: 업로드 → CDN 엔진(occt-import-js wasm) → 워커에서 읽기 → three.js 3D →
+     부품 누르기(지정) → 이름표 → 이름표 누르기(BOM 행) → 📸 도면으로. 가짜는 NAS 업로드 하나.
+     ⚠️ 고객 STEP 은 저장소에 넣지 않는다 — 경로를 ?step=file:///D:/.../x.stp 로 준다(없으면 건너뜀).
+     실행: chrome --headless=new --allow-file-access-from-files --window-size=1400,900 --virtual-time-budget=900000
+           --dump-dom "file:///.../tests/bom-placement-3d.html?step=file:///D:/.../x.stp"  → <pre id="out"> -->
+<iframe id="f" style="border:0; width:1366px; height:800px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0, f = document.getElementById('f');
+function ok(c, m) { if (c) pass++; else fail++; out.push((c ? 'PASS ' : 'FAIL ') + m); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+// 실제 시간으로 기다리기 — 헤드리스 가상 시계는 워커 계산을 안 기다리고 앞서 흐른다. 테스트 서버의 /__wait 가 있으면
+// 네트워크 대기 동안 가상 시계가 멈추므로 실제 시간이 된다(없으면 그냥 sleep).
+function realSleep(ms) { return fetch('/__wait?ms=' + ms).then(function (r) { if (!r.ok) throw 0; return r.text(); }).catch(function () { return sleep(ms); }); }
+var STEP = new URLSearchParams(location.search).get('step');
+(async function () {
+  try {
+    if (!STEP) { out.push('SKIP ?step= 로 STEP 파일 경로를 주세요'); return; }
+    var bytes = await (await fetch(STEP)).arrayBuffer();
+    out.push('STEP ' + decodeURIComponent(STEP.split('/').pop()) + ' ' + (bytes.byteLength / 1048576).toFixed(1) + 'MB');
+    f.src = '../kortek_pm.html?bomplace3d=1';
+    await new Promise(function (r) { f.onload = r; });
+    await sleep(3000);
+    var W = f.contentWindow, D = f.contentDocument, I = W._bomPlacementInternals;
+    ok(!!W._bp3dAttach, 'js/95 로드');
+    W._dgUploadBlob = async function (folder, name, blob) { return { ok: true, name: name, size: blob.size }; };
+    W._markNonGanttDirty = function () {};
+    W.tabData = W.tabData || {};
+    W.tabData.bomByUnit = { '': { material: '999001', explosion: 'multi', hierarchyOk: true, notes: {}, locations: {}, _collapsed: {},
+      rows: [ { _level: 1, IDNRK: '111111', OJTXP: 'REAR COVER', MENGE: '1', MMEIN: 'EA' },
+              { _level: 1, IDNRK: '222222', OJTXP: 'BRACKET', MENGE: '2', MMEIN: 'EA' } ] } };
+    W.switchTab('bom'); W.bomRender(); await sleep(200);
+    D.getElementById('bom-place-btn').click(); await sleep(300);
+    var fi = D.getElementById('bp-file'), dt = new W.DataTransfer();
+    dt.items.add(new W.File([bytes], decodeURIComponent(STEP.split('/').pop()), { type: '' }));
+    fi.files = dt.files; fi.dispatchEvent(new W.Event('change', { bubbles: true }));
+    for (var w0 = 0; w0 < 60 && !I.data().sheets.length; w0++) await sleep(500);   // 큰 파일은 바이트 읽기가 걸린다
+    var sh = I.data().sheets[0];
+    ok(sh && sh.kind === 'step', 'STEP → 3D 자료 (' + (sh && sh.kind) + ')');
+    var t0 = Date.now(), v = null;
+    for (var i = 0; i < 900; i++) {
+      v = W._bp3dInternals.views[sh.id];
+      if (v && (v.ready || v.err)) break;
+      await realSleep(1000);
+    }
+    var waitTxt = v && v.host.querySelector('.b3-wait').textContent;
+    ok(v && v.ready, '3D 준비 완료 (' + Math.round((Date.now() - t0) / 1000) + '초' + (v && v.err ? ' 오류: ' + v.err : '') + ')');
+    if (!v || !v.ready) { out.push('wait: ' + waitTxt); return; }
+    var model = W._bp3dInternals.models[I.fkey(sh.file)];
+    out.push('읽기 ' + (model.ms / 1000).toFixed(1) + '초 · 부품(메시) ' + v.parts.length);
+    var names = v.parts.slice(0, 12).map(function (p) { return '  · ' + p.userData.trail + ' / ' + p.userData.name; });
+    out.push('부품 이름 예:\n' + names.join('\n'));
+    ok(v.parts.length > 0, '부품 메시가 만들어졌다');
+    ok(!!D.querySelector('#bp-3d-slot canvas'), '3D 캔버스가 창에 붙었다');
+    // 부품 하나 누르기 — 그 부품 중심을 화면 좌표로
+    D.querySelector('#bp-list [data-bp-item="111111"]').click(); await sleep(200);
+    v = W._bp3dInternals.views[sh.id];
+    var cv = v.renderer.domElement, r = cv.getBoundingClientRect();
+    // 표면 위 점(첫 삼각형들의 중심)을 화면 좌표로 — 상자 중심은 속이 빈 부품이면 허공이다
+    var target = null;
+    for (var k = 0; k < v.parts.length && !target; k++) {
+      var g = v.parts[k].geometry, pos = g.getAttribute('position'), ix = g.getIndex();
+      for (var tri = 0, step = Math.max(1, Math.floor(ix.count / 3 / 300)); tri < ix.count / 3 && !target; tri += step) {
+        var cc = new v.THREE.Vector3();
+        for (var q = 0; q < 3; q++) cc.add(new v.THREE.Vector3().fromBufferAttribute(pos, ix.getX(tri * 3 + q)));
+        var c = cc.multiplyScalar(1 / 3).project(v.camera);
+        if (Math.abs(c.x) < 0.6 && Math.abs(c.y) < 0.6 && c.z > -1 && c.z < 1) target = c;
+      }
+    }
+    ok(!!target, '누를 표면 점을 찾음');
+    if (!target) return;
+    var px = r.left + (target.x + 1) / 2 * r.width, py = r.top + (1 - target.y) / 2 * r.height;
+    var o = { bubbles: true, cancelable: true, clientX: px, clientY: py, button: 0, pointerId: 1 };
+    cv.dispatchEvent(new W.PointerEvent('pointerdown', o)); cv.dispatchEvent(new W.PointerEvent('pointerup', o));
+    await sleep(400);
+    var parts = I.data().sheets[0].parts || {}, keys = Object.keys(parts);
+    ok(keys.length === 1 && parts[keys[0]].code === '111111', '부품을 누르면 111111 로 지정 (' + keys.length + ')');
+    ok(I.placedMap()['111111'] === 1 && D.querySelector('#bp-list [data-bp-item="111111"]').classList.contains('st-done'), '목록에서 완료로 세어짐');
+    await sleep(300);
+    var lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]');
+    ok(!!lbl, '3D 위에 코드 이름표');
+    // 같은 부품 다시 누르기(준비 상태에서) = 해제
+    D.querySelector('#bp-list [data-bp-item="111111"]').click(); await sleep(200);
+    cv.dispatchEvent(new W.PointerEvent('pointerdown', o)); cv.dispatchEvent(new W.PointerEvent('pointerup', o));
+    await sleep(300);
+    ok(Object.keys(I.data().sheets[0].parts).length === 0, '준비 상태에서 다시 누르면 해제');
+    // 다시 지정 후 이름표 누르기 → BOM 행
+    cv.dispatchEvent(new W.PointerEvent('pointerdown', o)); cv.dispatchEvent(new W.PointerEvent('pointerup', o));
+    await sleep(500);
+    lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]');
+    if (lbl) { lbl.click(); await sleep(200); }
+    ok(I.state.jump && I.state.jump.code === '111111', '이름표 누르기 → BOM 행으로');
+    // 창을 다시 그려도 3D 가 유지
+    W.bomPlacementRender(); await sleep(300);
+    ok(W._bp3dInternals.views[sh.id].renderer.domElement === D.querySelector('#bp-3d-slot canvas'), '창을 다시 그려도 같은 3D(다시 안 읽음)');
+    // 📸
+    var n0 = I.data().sheets.length;
+    D.querySelector('#bp-3d-slot [data-b3="shot"]').click(); await sleep(1500);
+    var last = I.data().sheets[I.data().sheets.length - 1];
+    ok(I.data().sheets.length === n0 + 1 && last.kind === 'image' && !!last.from, '📸 → 2D 도면 등록 (' + (last && last.title) + ')');
+    // 눈으로 볼 화면 = 3D 자료로 돌아가 준비 상태
+    I.data().active = sh.id; I.state.armed = '222222'; W.bomPlacementRender();
+  } catch (e) { fail++; out.push('ERROR ' + (e && e.stack || e)); }
+  finally {
+    out.unshift('== ' + pass + '/' + (pass + fail) + ' ==');
+    document.getElementById('out').textContent = out.join('\n');
+  }
+})();
+</script></body></html>

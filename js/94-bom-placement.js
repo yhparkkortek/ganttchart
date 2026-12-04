@@ -46,7 +46,8 @@
             { k: 'image',  re: /\.(png|jpe?g|gif|bmp|webp|svg)$/i },
             { k: 'pdf',    re: /\.pdf$/i },
             { k: 'office', re: /\.(docx?|docm|rtf|xlsx?|xlsm|xlsb|pptx?|pptm|ppsx?)$/i },   // 백엔드 /doc/to-pdf 와 같게
-            { k: 'cad',    re: /\.(stp|step|igs|iges|stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwg|dxf|dwf|edrw|easm|eprt)$/i }
+            { k: 'step',   re: /\.(stp|step|igs|iges)$/i },   // js/95 가 창 안에서 3D 로 그린다
+            { k: 'cad',    re: /\.(stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwg|dxf|dwf|edrw|easm|eprt)$/i }
         ],
         catGuess: [   // 파일 이름 낱말 → 분류(앞에서부터)
             { re: /분해|explod|exploded/i, k: 'explode' },
@@ -123,6 +124,8 @@
         var m = {};
         (d || data()).sheets.forEach(function (sh) {
             (sh.marks || []).forEach(function (mk) { m[mk.code] = (m[mk.code] || 0) + (mk.qty > 0 ? mk.qty : 1); });
+            // 3D(STEP) 자료 — 지정한 부품 하나 = 1개 (js/95)
+            Object.keys(sh.parts || {}).forEach(function (k) { var c = sh.parts[k].code; if (c) m[c] = (m[c] || 0) + 1; });
         });
         return m;
     };
@@ -258,6 +261,7 @@
             if (opts.from) { sh.from = opts.from; sh.title = opts.from + _t(' 캡처', ' capture'); sh.cat = 'model3d'; }
             if (kind === 'image') { try { _seed[fkey(file)] = URL.createObjectURL(f); } catch (e) { /* 미리보기만 늦다 */ } }
             else if (kind === 'pdf') { try { pdfLoad(sh, await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
+            else if (kind === 'step' && window._bp3dSeed) { try { window._bp3dSeed(fkey(file), await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
             var d = dataW();
             d.sheets.push(sh); d.active = sh.id; added++;
         }
@@ -349,7 +353,10 @@
         // 배치 쪽 점검
         var codes = {}; items.forEach(function (it) { codes[it.code] = it; });
         var orphan = [];
-        d.sheets.forEach(function (sh) { (sh.marks || []).forEach(function (m) { if (!codes[m.code] && orphan.indexOf(m.code) < 0) orphan.push(m.code); }); });
+        d.sheets.forEach(function (sh) {
+            (sh.marks || []).forEach(function (m) { if (!codes[m.code] && orphan.indexOf(m.code) < 0) orphan.push(m.code); });
+            Object.keys(sh.parts || {}).forEach(function (k) { var c = sh.parts[k].code; if (c && !codes[c] && orphan.indexOf(c) < 0) orphan.push(c); });
+        });
         if (orphan.length) add('warn', _t('BOM 1레벨에 없는 코드의 표시 ' + orphan.length + '개 — BOM 이 바뀌었는지 확인(회색 점선 핀)', orphan.length + ' mark(s) for codes not in the BOM'), orphan);
         var over = items.filter(function (it) { return countable(it) && (pm[it.code] || 0) > needOf(it); }).map(function (it) { return it.code; });
         if (over.length) add('info', _t('BOM 수량보다 많이 표시된 부품 ' + over.length + '개', over.length + ' item(s) placed more than BOM qty'), over);
@@ -578,7 +585,8 @@
         else if (ST.armed) {
             var it = level1().filter(function (x) { return x.code === ST.armed; })[0];
             var left = it ? Math.max(0, needOf(it) - (placedMap()[it.code] || 0)) : 0;
-            banner = '📍 ' + ST.armed + ' ' + (it ? it.desc : '') + ' — ' + _t('도면을 눌러 위치를 찍으세요', 'click the drawing to place') + (left ? _t(' (남은 수량 ' + left + ')', ' (' + left + ' left)') : '') + ' · Esc ' + _t('끝', 'done');
+            var is3d = sh && sh.kind === 'step';
+            banner = '📍 ' + ST.armed + ' ' + (it ? it.desc : '') + ' — ' + (is3d ? _t('3D 에서 그 부품을 누르세요(다시 누르면 해제)', 'click that part in 3D (again to unassign)') : _t('도면을 눌러 위치를 찍으세요', 'click the drawing to place')) + (left ? _t(' (남은 수량 ' + left + ')', ' (' + left + ' left)') : '') + ' · Esc ' + _t('끝', 'done');
         }
         if (banner) h += '<div style="flex-shrink:0; padding:5px 10px; background:#fff3cd; color:#7a5200; font-size:12px; border-bottom:1px solid #f1d98a;">' + _esc(banner) + '</div>';
         return h;
@@ -623,10 +631,13 @@
                 + '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>'
                 + _esc(_t('화면 캡처는 이 창에서 Ctrl+V', 'Paste a screen capture with Ctrl+V')) + '</div></div>';
         }
+        if (sh.kind === 'step') {   // 3D — 자리만 두고 js/95 가 (창을 다시 그려도 유지되는) 보기를 붙인다
+            return '<div id="bp-3d-slot" style="flex:1; min-height:0; position:relative;"></div>';
+        }
         if (sh.kind === 'cad' || sh.kind === 'other') {
             return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop" style="text-align:left;">'
                 + '<div style="font-size:14px; color:#333; margin-bottom:6px;">🧊 <b>' + _esc((sh.file && sh.file.orig) || sh.title) + '</b></div>'
-                + _esc(_t('이 파일(3D·CAD)은 브라우저에서 바로 그릴 수 없습니다.', 'This 3D/CAD file cannot be drawn in the browser.')) + '<br>'
+                + _esc(_t('이 형식(Parasolid·SOLIDWORKS·DWG 등)은 브라우저에서 바로 그릴 수 없습니다. STEP(.stp/.step)으로 저장하면 이 창에서 3D 로 열립니다.', 'This format cannot be drawn in the browser — save as STEP to view it in 3D here.')) + '<br>'
                 + '① <button data-bp-act="open" style="' + BTN('accent') + '">🖥 ' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '</button> '
                 + _esc(_t('— 부품이 잘 보이는 방향으로 돌려 놓고', '— rotate to a good view,')) + '<br>'
                 + '② ' + _esc(_t('Win+Shift+S 로 화면을 캡처한 뒤 이 창에 Ctrl+V', 'capture with Win+Shift+S and press Ctrl+V here')) + '<br>'
@@ -673,6 +684,11 @@
         var stg = document.getElementById('bp-stage');
         var keep = stg ? [stg.scrollLeft, stg.scrollTop] : null;
         el.innerHTML = toolbarHtml(d, sh) + stageHtml(d, sh);
+        var slot = document.getElementById('bp-3d-slot');
+        if (slot && sh) {
+            if (window._bp3dAttach) window._bp3dAttach(slot, sh);
+            else slot.innerHTML = '<div style="padding:24px; color:#c92a2a; font-size:12.5px;">' + _esc(_t('3D 보기(js/95)를 불러오지 못했습니다.', '3D viewer not loaded.')) + '</div>';
+        }
         var ns = document.getElementById('bp-stage');
         if (ns && keep) { ns.scrollLeft = keep[0]; ns.scrollTop = keep[1]; }
     };
@@ -682,7 +698,7 @@
     var arm = function (code) {
         if (ST.armed === code) { ST.armed = ''; renderAll(); return; }
         var sh = activeSheet();
-        if (!sh || !(sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office')) {
+        if (!sh || !(sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'step')) {
             _toast(_t('먼저 사진·도면을 올리거나 고르세요(3D 는 화면 캡처를 Ctrl+V).', 'Upload or pick a drawing first.'), 'warning');
         }
         ST.armed = code; ST.armPt = null; ST.panel = '';
@@ -881,11 +897,12 @@
             return;
         }
         if (a === 'sheet-del') {
-            var nm = (sh.marks || []).length;
+            var nm = (sh.marks || []).length + Object.keys(sh.parts || {}).length;
             if (!confirm(_t('"' + sh.title + '" 자료를 목록에서 삭제합니다' + (nm ? ' (표시 ' + nm + '개도 같이)' : '') + '.\nNAS 파일은 남습니다.',
                 'Remove "' + sh.title + '"' + (nm ? ' and its ' + nm + ' marks' : '') + '? The NAS file is kept.'))) return;
             var dw2 = dataW();
             dw2.sheets = dw2.sheets.filter(function (s) { return s.id !== sh.id; });
+            if (window._bp3dDrop) window._bp3dDrop(sh.id);
             dw2.active = dw2.sheets.length ? dw2.sheets[dw2.sheets.length - 1].id : '';
             _dirty(); renderAll();
         }
@@ -929,5 +946,8 @@
 
     // 하네스용
     window._bomPlacementInternals = { level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
-        data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf };
+        data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
+        // js/95(3D) 가 쓰는 입구
+        renderAll: function () { renderAll(); }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,
+        fkey: fkey, fileUrl: fileUrl, activeSheet: activeSheet };
 })();

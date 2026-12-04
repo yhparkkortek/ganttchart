@@ -151,11 +151,11 @@ function clickAt(W, el, fx, fy) {
     ok(/BOM 1레벨에 없는 코드의 표시 1개/.test(D.getElementById('bp-right').textContent), '점검: BOM 에 없는 코드 핀');
     I.data().sheets[0].marks.pop();
     D.querySelector('#bp-right [data-bp-act="panel-close"]').click(); await sleep(100);
-    // ── 3D 파일 + 캡처 붙여넣기 ──
-    var dt2 = new W.DataTransfer(); dt2.items.add(new W.File(['solid x'], 'frame.step', { type: '' }));
+    // ── 브라우저가 못 그리는 3D(.x_t) + 캡처 붙여넣기 (STEP 은 tests/bom-placement-3d.html) ──
+    var dt2 = new W.DataTransfer(); dt2.items.add(new W.File(['**PARASOLID'], 'frame.x_t', { type: '' }));
     fi.files = dt2.files; fi.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(500);
     var sh3 = I.data().sheets[I.data().sheets.length - 1];
-    ok(sh3.kind === 'cad' && sh3.cat === 'model3d', 'STEP → 3D·CAD 자료 (' + sh3.kind + '/' + sh3.cat + ')');
+    ok(sh3.kind === 'cad' && sh3.cat === 'model3d', 'Parasolid(.x_t) → 3D·CAD 자료(열기·캡처) (' + sh3.kind + '/' + sh3.cat + ')');
     ok(/연결 프로그램으로 열기/.test(D.getElementById('bp-right').textContent), '3D 자료는 열기·캡처 안내');
     var cd = new W.DataTransfer(); cd.items.add(pngFile(W, 'image.png'));
     var pe = new W.ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: cd });
