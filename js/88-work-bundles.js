@@ -1945,19 +1945,34 @@
                 (c.ok ? ' <span style="background:' + col[0] + '; color:' + col[1] + '; border-radius:6px; padding:0 4px;">' + esc(c.status) + '</span>' : '') + '</span>';
         }).join(' ');
     }
+    // 🏷 [2026-12-04 사용자 요청] 카드의 프로젝트·담당자를 색 칩으로 — 같은 이름은 늘 같은 색(이름 해시), 색 목록은 데이터.
+    //    담당자 = 채운 칩(👤), 프로젝트 = 흰 바탕 + 색 테두리(누르면 그 프로젝트로 거르기) — 색이 겹쳐도 모양으로 갈린다.
+    var CHIP_COLORS = [['#e7f5ff', '#1864ab', '#a5d8ff'], ['#ebfbee', '#2b8a3e', '#b2f2bb'], ['#fff4e6', '#d9480f', '#ffd8a8'], ['#f3f0ff', '#5f3dc4', '#d0bfff'],
+                       ['#fff0f6', '#a61e4d', '#fcc2d7'], ['#e3fafc', '#0b7285', '#99e9f2'], ['#fff9db', '#a86b00', '#ffe066'], ['#f8f0fc', '#862e9c', '#eebefa'],
+                       ['#f4fce3', '#5c940d', '#d8f5a2'], ['#edf2ff', '#364fc7', '#bac8ff'], ['#e6fcf5', '#087f5b', '#96f2d7'], ['#f1f3f5', '#495057', '#ced4da']];
+    function chipColor(name) { var h = 2166136261, t = String(name || ''); for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return CHIP_COLORS[h % CHIP_COLORS.length]; }
+    function chipHtml(text, tip, kind, onclick) {
+        var c = chipColor(kind + ':' + text);
+        return '<span data-wb-chip="' + kind + '" title="' + esc(tip) + '"' + (onclick ? ' onclick="event.stopPropagation(); ' + onclick + '"' : '') +
+            ' style="display:inline-flex; align-items:center; gap:2px; font-size:10.5px; line-height:16px; padding:0 7px; border-radius:8px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; background:' + (kind === 'who' ? c[0] : '#fff') + '; color:' + c[1] + '; border:1px solid ' + (kind === 'who' ? c[2] : c[1]) + ';' + (onclick ? ' cursor:pointer;' : '') + '">' + esc(text) + '</span>';
+    }
+    window._wbChipColor = chipColor;
     function cardHtml(s) {
         var b = s.b, st = s.status, open = (st !== '완료');
         var stale = open && s.staleDays != null && s.staleDays > P.card.staleDays;
         var meta = [];
         if (open && s.statusDays != null && s.statusDays >= 1 && (st === '막힘' || st === '대기')) meta.push('<b style="color:' + (st === '막힘' ? '#c92a2a' : '#8b5a00') + ';" title="' + esc(T('이 상태로 바뀐 지', 'In this state for')) + '">' + esc(T(s.statusDays + '일째', s.statusDays + 'd')) + '</b>');
         meta.push('<span>' + esc(T('업무 ', '') + s.mem.length + T('건', ' tasks')) + '</span>');
-        if (s.projs.length) meta.push('<span title="' + esc(s.projs.join('\n')) + '">📂 ' + esc(s.projs[0]) + (s.projs.length > 1 ? esc(T(' 외 ' + (s.projs.length - 1), ' +' + (s.projs.length - 1))) : '') + '</span>');
+        var projChips = s.projs.slice(0, 2).map(function (p) {
+            return chipHtml(p, T('프로젝트 — 눌러서 이 프로젝트 카드만 보기', 'Project — click to filter') + '\n' + p, 'proj', "window._wbBoardProj(" + JSON.stringify(p).replace(/"/g, '&quot;') + ")");
+        }).join('') + (s.projs.length > 2 ? '<span title="' + esc(s.projs.slice(2).join('\n')) + '" style="font-size:10.5px; color:#888;">' + esc(T('외 ' + (s.projs.length - 2), '+' + (s.projs.length - 2))) + '</span>' : '');
         if (s.last) meta.push('<span' + (stale ? ' style="color:#e8590c; font-weight:bold;" title="' + esc(T('업무가 마지막으로 움직인 지 ' + s.staleDays + '일', 'No task activity for ' + s.staleDays + ' days')) + '"' : '') + '>' + esc((stale ? '⏳ ' + T(s.staleDays + '일 정체', s.staleDays + 'd idle') : T('최근 ', 'last ') + ymdOf(s.last).slice(5))) + '</span>');
         var due = dueHtml(s); if (due) meta.push(due);
         return '<div data-wb-card="' + esc(b.id) + '" onclick="window._wbBoardOpen(\'' + esc(b.id) + '\', \'' + esc(s.ownerKey || '') + '\')" title="' + esc(T('눌러서 이 카드 열기', 'Open this card')) + '" style="cursor:pointer; background:#fff; border:1px solid var(--ui-cell-line, #dde3ea); border-left:3px solid ' + (ST_COL[st] || ST_COL['진행'])[1] + '; border-radius:6px; padding:7px 8px; margin-bottom:6px;' + (st === '완료' ? ' opacity:.75;' : '') + '">' +
             '<div style="display:flex; gap:4px; align-items:flex-start;"><b style="flex:1; min-width:0; font-size:12.5px; color:var(--ui-accent, #2c5f8a); word-break:break-all;">' + esc(b.title || T('(이름 없음)', '(untitled)')) + '</b>' +
-              (_boardTeam && s.ownerName ? '<span title="' + esc(T('이 카드를 만든 사람', 'Owner')) + '" style="font-size:10.5px; color:var(--ui-accent, #5f3dc4); background:var(--ui-head-tint, #f3f0ff); border-radius:8px; padding:0 6px; white-space:nowrap; flex:0 0 auto;">' + esc(s.ownerName) + '</span>' : '') +
               '</div>' +
+            ((projChips || (_boardTeam && s.ownerName)) ? '<div style="margin-top:4px; display:flex; gap:3px; flex-wrap:wrap; align-items:center;">' +
+              (_boardTeam && s.ownerName ? chipHtml('👤 ' + s.ownerName, T('이 카드를 만든 사람', 'Owner'), 'who') : '') + projChips + '</div>' : '') +
             (notesOf(b).length ? '<div data-wb-cardnote title="' + esc(notesOf(b).map(function (n) { return (noteDay(n.at) + ' ' + n.text).trim(); }).join('\n')) + '" style="margin-top:4px; font-size:11.5px; color:#333; background:#fff8e6; border-left:3px solid #f0a020; padding:2px 6px; border-radius:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">💬 ' + (notesOf(b).length > 1 ? '<b>' + notesOf(b).length + '</b> · ' : '') + esc(notesOf(b)[notesOf(b).length - 1].text) + '</div>' : '') +
             '<div style="font-size:11px; color:#888; margin-top:4px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' + meta.join('') + '</div>' +
             (s.blocked ? '<div style="font-size:11px; color:#b1432f; margin-top:3px;">⚠️ ' + esc(T('업무에 막힌 일 ' + s.blocked + '건', s.blocked + ' blocked task(s)')) + '</div>' : '') +
