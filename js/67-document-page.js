@@ -1690,7 +1690,12 @@
         //    막대+점선/막대+물결 모양을 정확히 못 그려서(폰트마다 다르게 보임) 캔버스로 직접
         //    그려 구운 그림. IEC 표준 모양(막대 하나 + 그 아래 점선 셋/물결)과 같은 비율.
         { key: 'DC', label: 'DC', w: 210, h: 78 },
-        { key: 'AC', label: 'AC', w: 210, h: 94 }
+        { key: 'AC', label: 'AC', w: 210, h: 94 },
+        // 〜 [2026-12-04, 사용자 요청 "인증마크 추가에 세로 방향 물결 이미지 추가해줘"] 세로로
+        //    긴 라벨 칸에 끼워 넣을 수 있는 **세로 방향** 물결선(위 AC 는 가로). 다른 마크와
+        //    같이 투명 배경 + 검정 선(알파만 모양, RGB는 `_docLabelMarksApply`가 매번 지금
+        //    보색으로 다시 칠한다).
+        { key: 'WAVEV', label: '〜', w: 78, h: 210 }
     ];
     window._docLabelMarksCache = window._docLabelMarksCache || {};   // code -> [{key,x,y,wem}]
     // ⬜ [2026-11-13, 사용자 요청] "도안 위에 도표를 그려 넣고 싶은데" — 빈 네모 칸을 여러 개 올려
@@ -2349,7 +2354,7 @@
         var m = list[idx];
         if (!m) return;
         var cat = CERT_MARK_CATALOG.filter(function (c) { return c.key === m.key; })[0];
-        if (!confirm(_t('이 인증마크를 지웁니다: ' + ((cat && cat.label) || m.key), 'Delete this certification mark?'))) return;
+        if (!confirm(_t('이 마크를 지웁니다: ' + ((cat && cat.label) || m.key), 'Delete this mark?'))) return;
         list.splice(idx, 1);
         _docLabelRefresh();
         await window._docLabelNotesSave(code);
@@ -3763,7 +3768,10 @@
             //    누르면 바로 도안 위에 찍힌다(기본 자리는 오른쪽 위) — 정확한 위치는 끌어서.
             // 🖤 [2026-11-13, 사용자 요청] "글자색 검은색으로 통일해줘" — 아래 줄도 전부 검정.
             //    🔲▮ [같은 요청] "바코드 아이콘은 ▮ 하나만 써줘" — ▮▮ → ▮.
-            + (idle ? '<div style="margin-top:6px; font-size:12px; color:#000;">🏷 ' + _esc(_t('인증마크 추가', 'Add cert mark')) + ': '
+            // 🏷➡️🏷 [2026-12-04, 사용자 요청 "인증마크를 마크 추가로 개명해줘"] 세로 물결처럼
+            //    인증과 무관한 마크도 들어와 "인증마크" 란 이름이 더는 범위를 안 맞는다 — "마크
+            //    추가"로.
+            + (idle ? '<div style="margin-top:6px; font-size:12px; color:#000;">🏷 ' + _esc(_t('마크 추가', 'Add mark')) + ': '
               + CERT_MARK_CATALOG.map(function (c) {
                   return '<a href="#" onclick="window._docLabelMarkAdd(\'' + _esc(code) + '\',\'' + _esc(c.key) + '\');return false;"'
                       + ' style="margin-right:10px; color:#000; font-weight:bold;">' + _esc(c.label) + '</a>';
@@ -9623,7 +9631,7 @@
                 });
             } else if (s.kind === 'labelitems') {
                 push([_t('라벨규격', 'Size'), _t('라벨품목코드', 'Code'), _t('부착위치', 'Position'), _t('비고', 'Note'),
-                      _t('인증마크', 'Cert marks'), _t('도안 표시사항', 'Artwork notes')], 'thead');
+                      _t('마크', 'Marks'), _t('도안 표시사항', 'Artwork notes')], 'thead');
                 (d.labelItems || []).forEach(function (it) {
                     // 📍 도안 위 표시(화면의 번호 목록)·인증마크도 같이 — 불러온 적 없으면 빈칸(강제로 불러오진 않는다)
                     var codeKey = String(it.code || '').trim();
