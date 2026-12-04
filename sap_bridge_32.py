@@ -2460,11 +2460,31 @@ def resolve_materials_via_zmm009(materials, lgort='1000'):
                            f'— 조건 없이 실행하면 저장위치 전체를 몇 분 동안 조회합니다.')
 
     wnd = session.findById('wnd[0]')
+    info = session.Info
+    try:
+        sel_screen = info.ScreenNumber
+    except Exception:
+        sel_screen = None
     try:
         wnd.findById('tbar[1]/btn[8]').press()  # 실행(F8)
     except Exception as e:
         raise RuntimeError(f'ZMM009 실행(F8) 중 오류가 발생했습니다: {e}')
-    time.sleep(1.5)
+    # ⏱ [2026-12-04] 고정 1.5초 → 선택화면을 떠났거나(결과 화면) 팝업·상태바 메시지가 뜨면 바로(상한 1.5초 그대로).
+    #    그리드 탐색(트리 순회)은 폴링마다 하기엔 비싸서 화면 번호 변화로 본다. press()는 동기라
+    #    10-29 측정에서 F8 직후 0.003초에 결과가 이미 있었다.
+    _sbar = None
+    try:
+        _sbar = session.findById('wnd[0]/sbar')
+    except Exception:
+        pass
+
+    def _f8_done():
+        if sel_screen is not None and info.ScreenNumber != sel_screen:
+            return True
+        if _has_popup(session):
+            return True
+        return _sbar is not None and bool((_sbar.Text or '').strip())
+    _settle(session, _f8_done, 1.5)
 
     # ② 결과 행 수 확인 — 조건이 빠졌으면 수만 건이다(실측 33,858). 그 결과는 읽지 않는다.
     grid = _sap_find_grid(session.findById('wnd[0]'))
@@ -2512,7 +2532,8 @@ def _zmm009_fill_multi_select(session, mat_list, lgort):
     if multi_btn is None:
         raise RuntimeError('ZMM009 화면에서 "자재코드 복수 선택" 버튼을 찾지 못했습니다.')
     multi_btn.press()
-    time.sleep(0.8)
+    # ⏱ [2026-12-04] 고정 0.8초 → 팝업 입력 표가 보이면 바로(상한 0.8초 그대로).
+    _settle(session, lambda: session.findById(_SAP_MULTI_SELECT_POPUP_TABLE) is not None, 0.8)
 
     try:
         table = session.findById(_SAP_MULTI_SELECT_POPUP_TABLE)
@@ -2534,7 +2555,16 @@ def _zmm009_fill_multi_select(session, mat_list, lgort):
     try:
         table.SetFocus()
         session.findById('wnd[1]').sendVKey(24)
-        time.sleep(0.5 + 0.05 * len(mat_list))
+        # ⏱ [2026-12-04] 고정 0.5+0.05×n초 → 팝업 행 수가 넣은 개수만큼 늘면 바로(상한은 그대로).
+        #    행 수를 못 읽는 화면이면 조건이 참이 안 되므로 예전처럼 상한까지 기다린다.
+        _want_rows = len(set(m.lstrip('0') for m in mat_list))
+        _before = out['before']
+
+        def _pasted():
+            if _before is None:
+                return False
+            return int(session.findById(_SAP_MULTI_SELECT_POPUP_TABLE).RowCount) - _before >= _want_rows
+        _settle(session, _pasted, 0.5 + 0.05 * len(mat_list))
     except Exception as e:
         raise RuntimeError(f'"자재코드 복수 선택" 팝업에 클립보드 붙여넣기(Shift+F12)를 실행하지 못했습니다: {e}')
     finally:
@@ -2554,7 +2584,8 @@ def _zmm009_fill_multi_select(session, mat_list, lgort):
         session.findById('wnd[1]/tbar[0]/btn[8]').press()
     except Exception as e:
         raise RuntimeError(f'"자재코드 복수 선택" 팝업을 확인하는 중 오류가 발생했습니다: {e}')
-    time.sleep(0.8)
+    # ⏱ [2026-12-04] 고정 0.8초 → 팝업이 닫히면 바로(상한 0.8초 그대로).
+    _settle(session, lambda: not _has_popup(session), 0.8)
 
     # 선택화면 자재 첫 칸(LOW) — 복수 선택을 확정하면 첫 자재가 여기 보인다(실측 "502574").
     try:
