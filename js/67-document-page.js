@@ -6080,6 +6080,17 @@
         delete list[mi].pt;
         _markDirty(); window._docRender();
     };
+    // 🎯 [2026-12-04 2차, 사용자 요청 "타겟을 누르면 삭제/추가 할수 있는 기능으로 변경해줘"]
+    //    핀의 🎯 하나로 추가·삭제를 겸한다 — 아직 지점이 없으면 찍기 모드로 무장하고,
+    //    이미 있으면 바로 지운다(점을 직접 눌러 지우던 예전 방식은 없앴다 — 헷갈리지
+    //    않게 "찍고 지우는 건 항상 이 🎯 하나로"가 규칙).
+    window._docLabelAttachPointToggle = function (id, scope, mi, ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        var la = _docLabelAttachData(id, scope);
+        var mk = (la.views[la.view].marks || [])[mi];
+        if (mk && mk.pt) { window._docLabelAttachPointDel(id, scope, mi); return; }
+        window._docLabelAttachPointArm(id, scope, mi, null);
+    };
     window._docLabelAttachImgClick = function (ev, id, scope, pg) {
         var pp = window._docLabelAttachPointPlacing;
         if (pp && pp.id === id && pp.scope === scope) {
@@ -6204,10 +6215,10 @@
             document.addEventListener('mouseup', onUp);
         };
     };
-    // 🎯 [2026-12-04, 사용자 요청] 정확한 부착 지점 끌기 — 좌표는 핀이 아니라 **도면 전체**
-    //    기준(`img`, data-attach-img)이다. 끄는 동안은 그 지점의 wrap 과 이어진 `<line>`
-    //    끝점만 직접 고친다(전체를 다시 그리면 끄는 손맛이 끊긴다). 그냥 누르기만(끌지
-    //    않고) 하면 확인창을 묻고 그 지점만 지운다(핀 전체는 그대로).
+    // 🎯🎯 [2026-12-04 2차] 정확한 부착 지점 끌기 — 좌표는 핀이 아니라 **도면 전체** 기준
+    //    (`img`, data-attach-img)이다. 끄는 동안은 그 지점의 wrap 과 이어진 `<line>` 끝점만
+    //    직접 고친다(전체를 다시 그리면 끄는 손맛이 끊긴다). 지우기는 이제 핀의 🎯 로만
+    //    하므로(`_docLabelAttachPointToggle`) 그냥 누르기(안 끌기)는 아무 일도 안 한다.
     window._docLabelAttachPointDragWire = function (wrap, img, id, scope, idx) {
         var moved = false, startClientX, startClientY;
         var onMove = function (ev) {
@@ -6227,10 +6238,7 @@
         var onUp = function () {
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
-            if (moved) { _markDirty(); return; }
-            if (confirm(_t('이 부착 지점 표시를 지웁니다.', 'Remove this attach-point marker?'))) {
-                window._docLabelAttachPointDel(id, scope, idx);
-            }
+            if (moved) _markDirty();
         };
         wrap.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
@@ -6272,9 +6280,10 @@
             if (!m.pt) return '';
             // `data-attach-line-idx` 로 지점을 끄는 동안(`_docLabelAttachPointDragWire`) 이 선의
             // 끝점만 바로 찾아 고친다 — 전체를 다시 그리지 않는다(끄는 손맛이 끊기지 않게).
+            // 🖊️ [2026-12-04 3차, 사용자 요청 "선 굵기는 더 굵었으면"] 0.35 → 0.9.
             return '<line data-attach-line-idx="' + mi0 + '" x1="' + (m.x * 100) + '" y1="' + (m.y * 100)
                 + '" x2="' + (m.pt.x * 100) + '" y2="' + (m.pt.y * 100)
-                + '" stroke="#e03131" stroke-width="0.35" vector-effect="non-scaling-stroke"></line>';
+                + '" stroke="#e03131" stroke-width="0.9" vector-effect="non-scaling-stroke"></line>';
         }).join('');
         var out = lineSvg ? ('<svg style="position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:0;"'
             + ' viewBox="0 0 100 100" preserveAspectRatio="none">' + lineSvg + '</svg>') : '';
@@ -6337,23 +6346,27 @@
                   + ' style="position:absolute; right:-7px; top:-7px; width:20px; height:20px; line-height:20px; text-align:center;'
                   + ' background:#b1432f; color:#fff; border-radius:50%; font-size:11px; font-weight:bold; text-decoration:none;'
                   + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✕</a>' : '')
-                // 🎯 [2026-12-04, 같은 요청] 핀과 떨어진 자리에 정확한 부착 지점을 새로 찍는다
-                //    (이미 하나 있으면 다시 눌러 옮길 수 있다 — `_docLabelAttachPointArm` 이
-                //    이 핀 번호로 다시 무장한다).
-                + (draggable && artFile ? '<a href="#" onclick="window._docLabelAttachPointArm(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',' + mi + ',event);return false;"'
-                  + ' title="' + _esc(_t('정확한 부착 지점 찍기/옮기기', 'Mark / move the exact attach point')) + '"'
+                // 🎯🎯 [2026-12-04 2차, 사용자 요청 "타겟을 누르면 삭제/추가 할수 있는 기능으로
+                //    변경해줘"] 🎯 하나로 추가·삭제를 겸한다 — 지점이 없으면 찍기모드로
+                //    무장, 있으면 `_docLabelAttachPointToggle` 이 바로 지운다.
+                + (draggable && artFile ? '<a href="#" onclick="window._docLabelAttachPointToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',' + mi + ',event);return false;"'
+                  + ' title="' + _esc(m.pt ? _t('정확한 부착 지점 지우기', 'Remove the exact attach point')
+                                            : _t('정확한 부착 지점 찍기', 'Mark the exact attach point')) + '"'
                   + ' style="position:absolute; left:-7px; bottom:-7px; width:16px; height:16px; line-height:16px; text-align:center;'
                   + ' background:#495057; color:#fff; border-radius:50%; font-size:10px; text-decoration:none;'
                   + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">🎯</a>' : '')
                 + '</span>'
-                // 🎯 [2026-12-04, 같은 요청] 지정된 지점 자체는 핀 wrap **밖**(형제)에 둔다 — 핀은
-                //    보기 좋은 자리에, 지점은 실제 위치에 따로 있어서 좌표계가 다르다.
+                // 🔵 [2026-12-04 3차, 사용자 요청 "빨간 점 말고 파란 번호가 좋겠어" / "크기는
+                //    줄이지말아줘"] 핀과 같은 파란 번호 배지로 — 빨간 점+✕ 는 없앴다. 크기는
+                //    처음 그대로(16px) 유지, 지우기는 이제 🎯 로만(점 자체 클릭 삭제는 없앰).
+                //    지정된 지점 자체는 핀 wrap **밖**(형제)에 둔다 — 핀은 보기 좋은 자리에,
+                //    지점은 실제 위치에 따로 있어서 좌표계가 다르다.
                 + (m.pt ? ('<span data-attach-point-wrap data-attach-point-idx="' + mi + '"'
-                    + ' title="' + _esc(_t('정확한 부착 지점 — 끌어서 옮기기, 눌러서 지우기', 'Exact attach point — drag to move, click to remove')) + '"'
+                    + ' title="' + _esc(_t('정확한 부착 지점 — 끌어서 옮기기', 'Exact attach point — drag to move')) + '"'
                     + ' style="position:absolute; left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%; transform:translate(-50%,-50%);'
-                    + ' width:16px; height:16px; border-radius:50%; background:#e03131; color:#fff; font-size:10px; font-weight:bold;'
+                    + ' width:16px; height:16px; border-radius:50%; background:#1971c2; color:#fff; font-size:10px; font-weight:bold;'
                     + ' display:flex; align-items:center; justify-content:center; box-shadow:0 0 0 2px #fff; z-index:3;'
-                    + (draggable ? ' cursor:grab;' : '') + '">✕</span>') : '');
+                    + (draggable ? ' cursor:grab;' : '') + '">' + (m.labelIdx + 1) + '</span>') : '');
         }).join('');
         return out;
     };
