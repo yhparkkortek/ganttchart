@@ -170,3 +170,22 @@
         if (it && typeof cb === 'function') cb(it.id);
     };
 })();
+
+// 🏷 모델(제품구분자) 고르기 — BOM·M.C·Customer SPEC·JIRA 가 같이 쓴다(2026-12-04 "다른 곳도 적용").
+//   목록 = getMcUnits()(Summary 모델 카드 순서, js/22g), 옆 작은 글씨 = 그 카드의 KTK 모델명.
+//   고르면 mcSwitchUnit — 모든 탭이 같은 모델을 본다. after(u) 는 그 탭만의 다시 그리기(필요할 때만).
+window._unitPickDropdown = function (ev, el, after) {
+    var units = window.getMcUnits ? window.getMcUnits() : [];
+    if (!units.length) return;
+    var models = (window.tabData && window.tabData.projectModels) || [];
+    var cur = window.mcActiveUnit || units[0];
+    var items = units.map(function (u) {
+        var m = models.filter(function (x) { return x && x.unitId === u; })[0];
+        return { id: u, label: u, sub: m ? (m.KTK모델명 || m.고객모델명 || '') : '' };
+    });
+    window._pickDropdown(ev, el, items, cur, function (u) {
+        if (u === cur) return;
+        if (window.mcSwitchUnit) window.mcSwitchUnit(u); else window.mcActiveUnit = u;
+        if (typeof after === 'function') after(u);
+    });
+};

@@ -1291,9 +1291,12 @@
         if (!units.length) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
         var cur = window._bomActiveUnit();
         bar.style.display = 'flex';
-        bar.innerHTML = '<button class="unit-cycle-btn" onclick="window.bomCycleUnit()" title="' + _esc(_t('클릭할 때마다 다음 모델로 전환', 'Click to switch to the next model')) + '"'
-            + ' style="padding:6px 10px; min-width:auto; border:1px solid #00707d; border-radius:5px; cursor:pointer; font-size:12px; font-weight:bold; background:#00707d; color:#fff;">'
-            + _esc(cur) + '</button>';
+        // 🔽 [2026-12-04] 누르면 모델 목록이 열린다(js/19b `_unitPickDropdown`) — 모양·색은 `.unit-cycle-btn`(styles.css·js/21)이 정한다.
+        bar.innerHTML = '<button id="bom-unit-trigger" class="unit-cycle-btn" onclick="window.bomUnitPick(event, this)" title="' + _esc(_t('모델 고르기', 'Pick a model')) + '">'
+            + _esc(cur) + '<span class="ucb-dd">▾</span></button>';
+    };
+    window.bomUnitPick = function (ev, el) {
+        window._unitPickDropdown(ev, el, function () { window.bomRender(); });
     };
 
     window.bomCycleUnit = function () {

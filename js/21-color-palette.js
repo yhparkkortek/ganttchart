@@ -412,8 +412,10 @@ window._cpApplyLive = function(hex, skipSave) {
         // `.unit-cycle-btn` 하나를 같이 쓴다. 보라색이 박혀 있어 팔레트를 바꿔도 혼자 안 바뀌었다(사용자 지적).
         // 처음엔 보색으로 했는데, **Elec Parts의 SPEC/BOM 토글 활성 상태와 같게** 해 달라는 요청(2026-10-21).
         // → 팔레트 안에서 가장 진한 색(darkText) 배경 + 흰 글자. 아래 .elec-mode-btn-active 와 같은 공식이다.
-        + '.unit-cycle-btn, .unit-cycle-btn:hover { background: ' + gen.darkText + ' !important;'
-        + ' color: #fff !important; border-color: ' + gen.darkText + ' !important; }\n'
+        // 🔽 [2026-12-04 사용자 요청] 헤더 버튼과 같은 모양으로 바꿨다 — 연한 테마 배경(gen.bg)·진한 테마 글자·테두리 없음,
+        //    올리면 hoverBg(.ep-theme-hover-btn 과 같은 공식). styles.css `.unit-cycle-btn` 과 같이 고칠 것.
+        + '.unit-cycle-btn { background: ' + gen.bg + ' !important; color: ' + gen.darkText + ' !important; border-color: transparent !important; }\n'
+        + '.unit-cycle-btn:hover { background: ' + gen.hoverBg + ' !important; color: ' + gen.darkText + ' !important; }\n'
         // 💡 [2026-08-30 추가] 날짜 클릭 시 뜨는 "업무 목록" 팝업의 각 항목도 파스텔 호버(테두리+배경 채우기)
         // 적용 — 라벨 박스 호버와 동일한 규칙. 핀셋 알람 항목은 위 그리드 칩과 통일해서 보색 사용.
         + '.cal-day-popup-item { border-color: ' + gen.border + ' !important; }\n'

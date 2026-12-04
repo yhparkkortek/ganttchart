@@ -273,7 +273,26 @@ window.mcSwitchRevision = function(rev) {
     window.mcRenderUnitTabs();
 
     const revBtn = document.getElementById('mc-rev-cycle-btn');
-    if (revBtn) { revBtn.textContent = rev; revBtn.dataset.rev = rev; }
+    if (revBtn) { revBtn.innerHTML = window._mcRevBtnHtml(rev); revBtn.dataset.rev = rev; }
+};
+
+// 🔽 [2026-12-04 사용자 요청 "토글 버튼 → 드롭다운, 다른 곳도"] 리비전(R1…) 버튼은 누르면 목록이 열린다.
+//    목록은 있는 리비전 전부(번호순), 금액이 없는 리비전엔 '금액 없음'. 순환 함수(mcCycleRevision)는 옛 호출용으로 남긴다.
+window._mcRevBtnHtml = function(rev) {
+    return String(rev || 'R1').replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; })
+        + '<span class="ucb-dd">▾</span>';
+};
+window.mcRevPick = function(ev, el) {
+    const td = window.tabData || {};
+    td.mcRevisions = td.mcRevisions || {};
+    const cur = td.mcActiveRevision || 'R1';
+    const list = window._mcRevList(td.mcRevisions, { include: cur });
+    const _tt = window._t || function(ko) { return ko; };
+    window._pickDropdown(ev, el, list.map(function(r) {
+        return { id: r, label: r, sub: (r === cur || window._mcHasRealMoney(td.mcRevisions[r])) ? '' : _tt('금액 없음', 'no amounts') };
+    }), cur, function(r) {
+        if (r !== cur) window.mcSwitchRevision(r);
+    });
 };
 
 // 💡 행(TYPE/ITEM/GROUP/Note 등)은 그대로 두고, 금액 칸(Cost/NRE 전부)만 비움

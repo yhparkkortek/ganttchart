@@ -551,11 +551,12 @@
         if (!units.length) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
         var cur = jiraActiveUnit() || units[0];
         bar.style.display = 'flex';
-        bar.innerHTML = '<button class="unit-cycle-btn" onclick="window.jiraCycleUnit()" title="'
-            + esc(T('클릭할 때마다 다음 모델로 전환', 'Click to switch to the next model')) + '"'
-            + ' style="padding:6px 10px; min-width:auto; border-radius:5px; cursor:pointer; font-size:12px; font-weight:bold;">'
-            + esc(cur) + '</button>';
+        // 🔽 [2026-12-04] 누르면 모델 목록이 열린다(js/19b `_unitPickDropdown`) — 모양·색은 `.unit-cycle-btn`.
+        bar.innerHTML = '<button id="jira-unit-trigger" class="unit-cycle-btn" onclick="window.jiraUnitPick(event, this)" title="'
+            + esc(T('모델 고르기', 'Pick a model')) + '">'
+            + esc(cur) + '<span class="ucb-dd">▾</span></button>';
     };
+    window.jiraUnitPick = function (ev, el) { window._unitPickDropdown(ev, el); };
 
     window.jiraCycleUnit = function () {
         var units = window.getMcUnits ? window.getMcUnits() : [];
