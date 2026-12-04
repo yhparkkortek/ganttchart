@@ -87,6 +87,10 @@ f.onload = async function () {
     chk(/T0 샘플 품질[\s\S]*도장 얼룩 발생/.test(txt()), '막힌 일(문제점)은 대표 줄에서 🔴 로 먼저');
     var bars = D.querySelectorAll('#wb-body div[title*="주별 움직임"] > div');
     chk(bars.length === 7, '주별 막대 7개');
+    var leg = D.querySelector('#wb-body [data-wb-legend]'), marks = [].slice.call(D.querySelectorAll('#wb-body [data-wb-bardate]'));
+    chk(!!leg && /업무 있음/.test(leg.textContent) && /막힌 일이 있던 주/.test(leg.textContent) && /조용한 주/.test(leg.textContent) && /높이 = 건수/.test(leg.textContent), '막대 범례 — ' + (leg && leg.textContent));
+    var rs = marks.map(function (m) { return m.getBoundingClientRect(); }), apart = rs.every(function (r, i) { return !i || r.left >= rs[i - 1].right; });
+    chk(marks.length >= 2 && marks[0].parentNode === bars[0] && marks[marks.length - 1].parentNode === bars[bars.length - 1] && apart && rs.every(function (r) { return r.height > 0; }), '날짜 눈금: 첫 주·마지막 주 포함, 서로 안 겹친다 — ' + marks.map(function (m) { return m.textContent; }).join(' '));
     // ② 지금
     chk(/지금 · 마지막 움직임 11\/19/.test(txt()) && /기한 12\/20/.test(txt()), '지금 — 마지막 움직임 11/19 · 기한 12/20');
     chk(st.now.todo.map(function (x) { return x.todo; }).join('|') === 'T1 샘플 확인|출하 일정 확정', '최근 할 일(최근 것부터) — ' + st.now.todo.map(function (x) { return x.todo; }).join('|'));

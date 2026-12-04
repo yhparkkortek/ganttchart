@@ -121,6 +121,34 @@ f.onload = async function () {
     chk(!!bn && /💬|2/.test(bn.textContent) && /팀장 결정 필요/.test(bn.textContent), '보드 카드: 건수와 가장 최근 의견 — ' + (bn && bn.textContent));
     $('wb-board-tgl').click(); await sleep(500);
 
+    // ══ C-2. 주별 막대 — 누르면 그 주로 이동·깜박임, 같은 막대를 다시 누르면 원래 자리
+    var bd = function () { return $('wb-body'); };
+    var bar = function (i) { return all('#wb-body [data-wb-bar]')[i]; };
+    var wk = bar(0).getAttribute('data-wb-bar');
+    chk(!!Q('#wb-body [data-wb-legend]') && /막대를 누르면/.test(Q('#wb-body [data-wb-legend]').textContent), '범례에 누르는 법');
+    bd().scrollTop = 0; bar(0).scrollIntoView({ block: 'center' }); await sleep(200);
+    var top0 = bd().scrollTop, openBefore = Q('#wb-body [data-wb-week="' + wk + '"]').getAttribute('data-wb-open');
+    chk(hit(bar(0)), '(준비) 막대는 낮아도 칸 전체가 눌리는 자리');
+    bar(0).click(); await sleep(500);
+    var row = Q('#wb-body [data-wb-week="' + wk + '"]'), head = Q('#wb-body [data-wb-head]');
+    chk(row.hasAttribute('data-wb-hit') && /wb-blink/.test(row.getAttribute('style')) && row.getAttribute('data-wb-open') === '1' && row.getAnimations().length === 1, '그 주가 펼쳐지고 계속 깜박인다');
+    chk(rect(row).top < rect(bd()).bottom - 10 && rect(row).top >= rect(bd()).top - 1, '그 주가 보이는 자리로 이동');
+    chk(bd().scrollTop > top0 ? (Math.abs(rect(head).top - rect(bd()).top) < 2 && hit(bar(0))) : hit(bar(0)), '그래프는 계속 보여서 같은 막대를 누를 수 있다');
+    W._wbRescan(); await sleep(900);
+    chk(!!Q('#wb-body [data-wb-hit]'), '다시 그려도 깜박임 유지');
+    bar(0).click(); await sleep(500);
+    chk(!Q('#wb-body [data-wb-hit]') && Math.abs(bd().scrollTop - top0) < 2 && Q('#wb-body [data-wb-week="' + wk + '"]').getAttribute('data-wb-open') === openBefore && !/sticky/.test(Q('#wb-body [data-wb-head]').getAttribute('style')), '다시 누르면 원래 위치·원래 펼침으로 — ' + Math.round(top0) + ' → ' + Math.round(bd().scrollTop));
+    // 다른 막대로 옮겨 가도 처음 자리를 기억
+    var other = all('#wb-body [data-wb-bar][onclick]')[1];
+    if (other) {
+      var ok = other.getAttribute('data-wb-bar');
+      bar(0).click(); await sleep(400); Q('#wb-body [data-wb-bar="' + ok + '"]').click(); await sleep(400);
+      chk(all('#wb-body [data-wb-hit]').length === 1 && Q('#wb-body [data-wb-hit]').getAttribute('data-wb-week') === ok, '다른 막대를 누르면 깜박임이 옮겨 간다');
+      Q('#wb-body [data-wb-bar="' + ok + '"]').click(); await sleep(400);
+      chk(!Q('#wb-body [data-wb-hit]') && Math.abs(bd().scrollTop - top0) < 2, '돌아가면 처음 누르기 전 자리');
+    }
+    bd().scrollTop = 0; await sleep(100);
+
     // ══ D. JIRA 번호 단추
     await sleep(600);
     var chip = Q('[data-wb-jira="GABJO-14"] [data-wb-jira-open]');

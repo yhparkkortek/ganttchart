@@ -746,13 +746,36 @@
         if (!st.ev.length) return '<div style="overflow-wrap:anywhere;">' + emptyBox(T('날짜가 있는 업무·일일보고가 없습니다.', 'No dated tasks.')) + undatedHtml + '</div>';
         var nW = st.weeks.length, maxN = 1; st.weeks.forEach(function (w) { if (w.n > maxN) maxN = w.n; });
         // 한눈에
-        var bars = st.weeks.map(function (w) {
+        // [2026-12-04 사용자 "이건 뭘 표현하는거야 → 범례·날짜 달기"] 날짜 = 그 주 월요일. 첫 주·마지막 주 + 달이 바뀌는 주만(겹치지 않게 간격을 둔다)
+        var minGap = Math.max(2, Math.ceil(36 / Math.min(24, 560 / nW))), marks = [0];
+        for (var wi = 1; wi < nW; wi++) {
+            if (st.weeks[wi].key.slice(0, 7) !== st.weeks[wi - 1].key.slice(0, 7) && wi - marks[marks.length - 1] >= minGap) marks.push(wi);
+        }
+        if (nW > 1 && marks[marks.length - 1] !== nW - 1) {
+            if (marks.length > 1 && nW - 1 - marks[marks.length - 1] < minGap) marks.pop();
+            if (nW - 1 - marks[marks.length - 1] >= minGap) marks.push(nW - 1);
+        }
+        var BAR_ON = 'var(--ui-accent, #00707d)', BAR_BLK = '#e8590c', BAR_OFF = 'var(--ui-cell-line, #e3e6ea)';
+        var jumped = _barAt && _barAt.card === b.id ? _barAt.week : '';
+        var bars = st.weeks.map(function (w, k) {
             var h = w.n ? Math.max(4, Math.round(26 * w.n / maxN)) : 1;
-            return '<div title="' + esc(mmdd(w.key) + '~' + mmdd(w.to) + ' · ' + w.n + T('건', '') + (w.blocked ? T(' · 막힌 일 ', ' · blocked ') + w.blocked : '')) + '" style="flex:1 1 0; min-width:2px; max-width:22px; height:' + h + 'px; border-radius:2px 2px 0 0; background:' +
-                (w.blocked ? '#e8590c' : w.n ? 'var(--ui-accent, #00707d)' : 'var(--ui-cell-line, #e3e6ea)') + ';"></div>';
+            return '<div data-wb-bar="' + esc(w.key) + '" title="' + esc(mmdd(w.key) + '~' + mmdd(w.to) + ' · ' + w.n + T('건', '') + (w.blocked ? T(' · 막힌 일 ', ' · blocked ') + w.blocked : '') + (w.n ? (jumped === w.key ? T(' — 다시 누르면 원래 위치로', ' — click again to go back') : T(' — 누르면 그 주로', ' — click to jump')) : '')) + '"' +
+                (w.n ? ' onclick="window._wbBar(\'' + esc(w.key) + '\')"' : '') +
+                ' style="flex:1 1 0; min-width:2px; max-width:22px; height:28px; position:relative;' + (w.n ? ' cursor:pointer;' : '') + (jumped === w.key ? ' background:#fff3bf; box-shadow:0 0 0 2px #f0a020; border-radius:2px;' : '') + '">' +
+                '<i style="position:absolute; left:0; right:0; bottom:0; height:' + h + 'px; border-radius:2px 2px 0 0; background:' + (w.blocked ? BAR_BLK : w.n ? BAR_ON : BAR_OFF) + ';"></i>' +
+                (marks.indexOf(k) >= 0 ? '<span data-wb-bardate style="position:absolute; left:0; bottom:-14px; font-size:10px; line-height:12px; color:#888; white-space:nowrap;">' + esc(mmdd(w.key)) + '</span>' : '') +
+                '</div>';
         }).join('');
+        var legendKey = function (color, h2, label) { return '<span style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;"><i style="display:inline-block; width:9px; height:' + h2 + 'px; border-radius:2px; background:' + color + ';"></i>' + esc(label) + '</span>'; };
+        var legend = '<div data-wb-legend style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:11px; color:#888; margin-top:6px;">' +
+            '<span style="color:#555;">' + esc(T('주별 움직임', 'Weekly activity')) + '</span>' +
+            legendKey(BAR_ON, 9, T('업무 있음', 'activity')) + legendKey(BAR_BLK, 9, T('막힌 일이 있던 주', 'had a blocker')) + legendKey(BAR_OFF, 2, T('조용한 주', 'quiet')) +
+            '<span>' + esc(T('높이 = 건수(최다 ' + maxN + '건) · 날짜 = 그 주 월요일', 'height = count (max ' + maxN + ') · date = Monday')) + '</span>' +
+            (jumped ? '<b data-wb-barhint style="color:#c26a00;">' + esc(T('노란 막대를 다시 누르면 원래 위치로', 'Click the yellow bar again to go back')) + '</b>' : '<span>' + esc(T('막대를 누르면 그 주로 이동', 'click a bar to jump')) + '</span>') +
+            '</div>';
         var path = st.stagePath.length > 1 ? st.stagePath.join(' → ') : '';   // 업무 단계가 바뀐 적이 있을 때만(한 단계뿐이면 위 마일스톤과 겹쳐 헷갈린다)
-        var head = '<div style="padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fff;">' +
+        // 막대로 이동해 있는 동안은 그래프가 위에 붙어 있다(같은 막대를 다시 눌러 돌아올 수 있게)
+        var head = '<div data-wb-head style="padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fff;' + (jumped ? ' position:sticky; top:0; z-index:3; box-shadow:0 3px 8px rgba(0,0,0,.12);' : '') + '">' +
             '<div style="font-size:12.5px; color:#333; line-height:1.6;">' +
               '<b>' + esc(st.first) + '</b> ' + esc(T('시작', 'start')) + ' → <b>' + esc(st.last) + '</b> ' + esc(T('마지막', 'last')) +
               ' <span style="color:#888;">(' + esc(T((daysBetween(st.first, st.last) + 1) + '일 · ' + nW + '주', (daysBetween(st.first, st.last) + 1) + ' days · ' + nW + ' wks')) + ')</span>' +
@@ -762,7 +785,8 @@
               (path ? ' · ' + esc(T('업무 단계 ', 'task stage ')) + '<b>' + esc(path) + '</b>' : '') +
               (st.undated ? ' · <span style="color:#888;">' + esc(T('날짜 없는 ' + st.undated + '건은 아래에', st.undated + ' undated below')) + '</span>' : '') +
             '</div>' +
-            '<div title="' + esc(T('주별 움직임(주황 = 막힌 일이 있던 주)', 'Activity per week (orange = blocked)')) + '" style="display:flex; align-items:flex-end; gap:2px; height:28px; margin-top:4px;">' + bars + '</div>' +
+            legend +
+            '<div title="' + esc(T('주별 움직임(주황 = 막힌 일이 있던 주)', 'Activity per week (orange = blocked)')) + '" style="display:flex; align-items:flex-end; gap:2px; height:28px; margin-top:4px; margin-bottom:14px;">' + bars + '</div>' +
             '</div>';
         // 주별 줄기 — 조용한 주는 이어 붙여 한 줄
         var rows = [], quiet = null;
@@ -778,7 +802,8 @@
             var list = open ? st.ev.filter(function (x) { return mondayOf(x.d) === w.key; }) : w.picks;
             var hidden = w.n - w.picks.length;   // 같은 업무가 겹친 줄까지 — 펼치면 하나도 안 빠진다
             var tgl = 'window._wbWeek(\'' + esc(w.key) + '\', ' + open + ')';
-            rows.push('<div data-wb-week="' + esc(w.key) + '" data-wb-open="' + (open ? 1 : 0) + '" style="display:flex; gap:8px; padding:6px 0; border-top:1px solid var(--ui-cell-line, #eef0f3);">' +
+            rows.push('<div data-wb-week="' + esc(w.key) + '" data-wb-open="' + (open ? 1 : 0) + '"' + (jumped === w.key ? ' data-wb-hit' : '') + ' style="display:flex; gap:8px; padding:6px 0; border-top:1px solid var(--ui-cell-line, #eef0f3);' +
+                    (jumped === w.key ? ' animation:wb-blink .8s ease-in-out infinite alternate; border-left:4px solid #f0a020; padding-left:4px;' : '') + '">' +
                 '<div onclick="' + tgl + '" title="' + esc(open ? T('접기', 'Collapse') : T('이 주의 업무를 내용까지 모두 보기', 'Show everything this week')) + '" style="flex:0 0 82px; white-space:nowrap; cursor:pointer;">' +
                   '<div style="font-weight:bold; font-size:12px; color:var(--ui-accent, #00707d);">' + (open ? '▾ ' : '▸ ') + esc(mmdd(w.key) + '~' + mmdd(w.to)) + '</div>' +
                   '<div style="font-size:10.5px; color:#888;">' + esc(T(w.n + '건', w.n + '')) + (w.blocked ? ' · <span style="color:#e8590c;">' + esc(T('막힘 ', 'blk ') + w.blocked) + '</span>' : '') + '</div>' +
@@ -896,6 +921,24 @@
         if (h) { body.scrollTop += h.getBoundingClientRect().top - body.getBoundingClientRect().top - 4; h.style.background = 'var(--modal-hdr-bg, #e0f5f7)'; setTimeout(function () { h.style.background = ''; }, 1500); }
     };
     window._wbWeek = function (key, isOpenNow) { _open[key] = !isOpenNow; paint(); };
+    // 📊 [2026-12-04 사용자 "막대 클릭하면 해당 업무 상황 내용으로 이동해서 깜박임 하이라이트 유지, 다시 클릭하면 원래 위치로"]
+    var _barAt = null;   // { card, week, top: 누르기 전 스크롤, open: 누르기 전 펼침 }
+    var copyOf = function (o) { var c = {}; Object.keys(o).forEach(function (k) { c[k] = o[k]; }); return c; };
+    window._wbBar = function (key) {
+        var b = cur(), body = document.getElementById('wb-body'); if (!b || !body) return;
+        if (_barAt && _barAt.card === b.id && _barAt.week === key) {   // 같은 막대 = 원래 자리로
+            var back = _barAt; _barAt = null; _open = back.open; paint();
+            var bb = document.getElementById('wb-body'); if (bb) bb.scrollTop = back.top;
+            return;
+        }
+        if (!_barAt || _barAt.card !== b.id) _barAt = { card: b.id, top: body.scrollTop, open: copyOf(_open) };   // 다른 막대로 옮겨도 처음 자리를 기억
+        _barAt.week = key;
+        _openFor = b.id; _open = copyOf(_barAt.open); _open[key] = true;   // 그 주의 업무 내용까지 펼친다
+        paint();
+        var nb = document.getElementById('wb-body'); if (!nb) return;
+        var row = nb.querySelector('[data-wb-week="' + key + '"]'), head = nb.querySelector('[data-wb-head]');
+        if (row) nb.scrollTop += row.getBoundingClientRect().top - nb.getBoundingClientRect().top - (head ? head.offsetHeight : 0) - 4;
+    };
     /** 🔽 전체 펼치기 / 🔼 접기 */
     window._wbOpenAll = function () {
         var b = cur(); if (!b) return;
@@ -974,7 +1017,7 @@
         if (_findW.el.parentNode !== slot) slot.appendChild(_findW.el);
     }
     function clearFind() {
-        _q = ''; _findCount = ''; clearTimeout(_findT);
+        _q = ''; _findCount = ''; clearTimeout(_findT); _barAt = null;
         if (_findW) { _findW.input.value = ''; _findW.count.textContent = ''; _findW.sync(); _findW.close(); }
     }
     function paintScan() { var s = document.getElementById('wb-scan'); if (s) s.textContent = scanText(); }
@@ -1028,6 +1071,7 @@
             document.body.appendChild(wrap);
         }
         wrap.innerHTML =
+'<style>@keyframes wb-blink { from { background:#ffe066; } to { background:#fffbe6; } }</style>' +
 '<div id="wb-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(1100px,95vw); height:86vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
   '<div id="wb-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">' +
     '<span>🎯 ' + esc(T('이슈 카드', 'Issue cards')) + ' <span id="wb-save" style="margin-left:8px; font-size:11px; font-weight:normal; opacity:.75;"></span></span>' +
@@ -1059,7 +1103,7 @@
     window.wbClose = function () { var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
     function isOpen() { var m = document.getElementById('wb-modal'); return !!m && getComputedStyle(m).display !== 'none'; }
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
-    window._wbSelect = function (id) { _sel = id; _linkFor = null; _board = false; paint(); };
+    window._wbSelect = function (id) { _barAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
@@ -1865,7 +1909,7 @@
                          : '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(_boardTeam && _teamBusy ? T('읽는 중…', 'Reading…') : finding && sums.length ? T('검색에 맞는 카드가 없습니다.', 'No cards match.') : sums.length ? T('위에서 볼 상태를 눌러 주세요.', 'Pick a status above.') : _boardProj ? T('이 프로젝트 업무가 든 카드가 없습니다.', 'No cards for this project.') : T('카드가 없습니다.', 'No cards.')) + '</div>');
     }
     window._wbBoard = function () {
-        _board = !_board; _linkFor = null;
+        _board = !_board; _linkFor = null; _barAt = null;
         if (!_board && !cur()) { var bs = (shownDoc() && shownDoc().bundles) || []; _sel = bs[0] ? bs[0].id : null; }
         paint();
     };
