@@ -109,3 +109,64 @@
         reset: function (key) { try { localStorage.removeItem(key); } catch (e) { /* ignore */ } }
     };
 })();
+
+// ══════════════════════════════════════════════════════════════════════════
+// 🔽 고르기 드롭다운 공용 헬퍼 — 2026-12-04 사용자 요청 "토글 버튼이 쓰기 불편한데 드롭다운으로"
+// ──────────────────────────────────────────────────────────────────────────
+// 모델(제품구분자)·회차·리비전처럼 "누를 때마다 다음 것" 이던 순환 버튼을 **누르면 목록이 열리는**
+// 버튼으로 바꾼다. 버튼 모양(`.unit-cycle-btn`)은 그대로 두고 글자 끝에 ▾ 만 붙인다 — 목록 팝업은
+// 헤더 문서 고르기·PARTS 와 같은 `.row-action-popup`(틀·그림자·항목 크기 한 벌, docs/ui-conventions.md).
+// 순서는 끌어서 안 바꾼다(모델 순서는 Summary 카드 순서가 정한다) — 그래서 ⠿ 손잡이도 없다.
+//   쓰는 법: onclick="window._pickDropdown(event, this, items, current, onPick)"
+//     items  = [{ id, label, sub? }]   (label 은 글자 — 여기서 이스케이프한다)
+//     onPick = function (id) { … }     (지금 것을 다시 골라도 부른다 — 받는 쪽이 같으면 무시)
+//   인라인 onclick 에서 배열·함수를 넘기기 어려우므로 보통은 이 헬퍼를 감싼 함수(예: js/67 `_docUnitPick`)를 부른다.
+(function () {
+    'use strict';
+    var _esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+    var state = { items: [], onPick: null, anchor: null };
+
+    function popEl() {
+        var pop = document.getElementById('pick-dd-pop');
+        if (pop) return pop;
+        pop = document.createElement('div');
+        pop.id = 'pick-dd-pop';
+        pop.className = 'row-action-popup';
+        pop.style.cssText = 'min-width:120px; max-height:60vh; overflow-y:auto; padding:6px;';
+        document.body.appendChild(pop);
+        document.addEventListener('click', function () { pop.style.display = 'none'; state.anchor = null; });
+        window.addEventListener('resize', function () { pop.style.display = 'none'; state.anchor = null; });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop.style.display === 'block') { pop.style.display = 'none'; state.anchor = null; } });
+        return pop;
+    }
+
+    window._pickDropdown = function (ev, anchor, items, current, onPick) {
+        if (ev) ev.stopPropagation();
+        var pop = popEl();
+        if (pop.style.display === 'block' && state.anchor === anchor) { pop.style.display = 'none'; state.anchor = null; return; }
+        state.items = items || []; state.onPick = onPick; state.anchor = anchor;
+        pop.innerHTML = state.items.map(function (it, i) {
+            var on = it.id === current;
+            return '<div data-pick-dd="' + i + '" onclick="window._pickDropdownChoose(' + i + ')"'
+                + ' style="padding:7px 10px; cursor:pointer; border-radius:4px; font-size:12.5px; font-weight:bold; white-space:nowrap;'
+                + ' display:flex; align-items:center; gap:8px; background:' + (on ? '#2c5f8a' : 'transparent') + '; color:' + (on ? '#fff' : '#333') + ';"'
+                + (on ? '' : ' onmouseover="this.style.background=\'#f1f3f5\'" onmouseout="this.style.background=\'transparent\'"') + '>'
+                + '<span style="flex:1 1 auto;">' + _esc(it.label) + '</span>'
+                + (it.sub ? '<span style="font-size:11px; font-weight:normal; opacity:.7;">' + _esc(it.sub) + '</span>' : '')
+                + '</div>';
+        }).join('');
+        var r = anchor.getBoundingClientRect();
+        pop.style.display = 'block';
+        var left = Math.min(r.left, window.innerWidth - pop.offsetWidth - 8);
+        pop.style.left = Math.max(4, left) + 'px';
+        pop.style.top = (r.bottom + 4) + 'px';
+    };
+
+    window._pickDropdownChoose = function (i) {
+        var pop = popEl();
+        pop.style.display = 'none';
+        var it = state.items[i], cb = state.onPick;
+        state.anchor = null;
+        if (it && typeof cb === 'function') cb(it.id);
+    };
+})();

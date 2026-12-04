@@ -5095,6 +5095,41 @@
         if (window.mcSwitchUnit) window.mcSwitchUnit(next); else window.mcActiveUnit = next;
         window._docRender();
     };
+    // 🔽 [2026-12-04 사용자 요청 "토글 버튼이 쓰기 불편 — 드롭다운으로"] 모델·회차·리비전 버튼은 누르면 **목록이 열린다**
+    //    (js/19b `_pickDropdown`). 순환 함수(docCycleUnit·_docRoundGo·_docRevGo)는 옛 호출·하네스용으로 남긴다.
+    //    모델 순서는 Summary 모델 카드 순서다(js/22g `_mcPruneOrphanUnits` 가 mcUnits 를 그 순서로 세운다).
+    window._docUnitPick = function (ev, el) {
+        var units = window.getMcUnits ? window.getMcUnits() : [];
+        var models = (window.tabData && window.tabData.projectModels) || [];
+        var items = units.map(function (u) {
+            var m = models.filter(function (x) { return x && x.unitId === u; })[0];
+            return { id: u, label: u, sub: m ? (m.KTK모델명 || m.고객모델명 || '') : '' };
+        });
+        window._pickDropdown(ev, el, items, window.mcActiveUnit || units[0], function (u) {
+            if (u === (window.mcActiveUnit || units[0])) return;
+            if (window.mcSwitchUnit) window.mcSwitchUnit(u); else window.mcActiveUnit = u;
+            window._docRender();
+        });
+    };
+    window._docRoundPick = function (ev, el) {
+        var rounds = _docRounds();
+        window._pickDropdown(ev, el, rounds.map(function (r) { return { id: r, label: '📦 ' + r }; }), window._docState.round || rounds[0], function (r) {
+            if (r === window._docState.round) return;
+            window._docState.round = r;
+            window._docRender();
+        });
+    };
+    window._docRevPick = function (ev, el, formId) {
+        var list = window._docRevisions(formId);
+        var cur = _docActiveRevision(formId) || 'R1';
+        window._pickDropdown(ev, el, list.map(function (r) {
+            return { id: r, label: r, sub: window._docRevisionHasData(formId, r) ? '' : _t('비어 있음', 'empty') };
+        }), cur, function (r) {
+            if (r === cur) return;
+            window._docState.revision = r;
+            window._docRender();
+        });
+    };
     // 🏷🏷 [2026-11-17 2차, "MC TABLE 기능 상속해줘"] 리비전(R1/R2/R3…) 넘기기 — M.C 의
     //    단일 순환 버튼(`mcCycleUnit`)과 **완전히 같은 규칙**으로 바꿨다: 있는 리비전
     //    전부를 그냥 돈다(내용 유무로 거르지 않는다) — 빈 리비전도 사람이 ➕로 일부러
@@ -7931,11 +7966,11 @@
         if (_docUnits.length) {
             var _docUnitCur = window.mcActiveUnit || _docUnits[0];
             th += '<span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 8px;"></span>'
-                + '<button class="unit-cycle-btn" onclick="window.docCycleUnit()" title="'
-                + _esc(_t('클릭할 때마다 다음 모델로 전환 — 모델마다 문서가 따로입니다', 'Click to switch to the next model — each model keeps its own documents')) + '"'
+                + '<button id="doc-unit-trigger" class="unit-cycle-btn" onclick="window._docUnitPick(event, this)" title="'
+                + _esc(_t('모델 고르기 — 모델마다 문서가 따로입니다', 'Pick a model — each model keeps its own documents')) + '"'
                 + ' style="padding:6px 10px; min-width:auto; border:1px solid #00707d; border-radius:5px; cursor:pointer;'
                 + ' font-size:12px; font-weight:bold; background:#00707d; color:#fff; flex-shrink:0;">'
-                + _esc(_docUnitCur) + '</button>';
+                + _esc(_docUnitCur) + ' <span style="font-size:10px;">▾</span></button>';
         }
         // 📦 [2026-11-17 3차, "샘플 리포트도 동일 기능 상속"] 회차 바 — 리비전 바와 **같은
         //    모양**(M.C 제품구분자 패널): [회차 순환 버튼] [▶/◀ 토글] [열리면 ✏️➕🗑️ 슬라이드].
@@ -7945,10 +7980,10 @@
             var _docRoundMgOpen = !!window._docState.roundManageOpen;
             th += '<span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 8px;"></span>'
                 + '<div id="doc-round-bar" style="display:flex; align-items:center; gap:2px; flex-shrink:0;">'
-                + '<button class="unit-cycle-btn" onclick="window._docRoundGo(1)" title="'
-                + _esc(_t('클릭할 때마다 다음 회차로 전환 — 회차마다 문서가 따로입니다', 'Click to switch to the next round')) + '"'
+                + '<button id="doc-round-trigger" class="unit-cycle-btn" onclick="window._docRoundPick(event, this)" title="'
+                + _esc(_t('회차 고르기 — 회차마다 문서가 따로입니다', 'Pick a round — each round keeps its own document')) + '"'
                 + ' style="padding:6px 10px; min-width:auto; border:1px solid #00707d; border-radius:5px; cursor:pointer;'
-                + ' font-size:12px; font-weight:bold; background:#00707d; color:#fff;">📦 ' + _esc(_docRoundCur) + '</button>'
+                + ' font-size:12px; font-weight:bold; background:#00707d; color:#fff;">📦 ' + _esc(_docRoundCur) + ' <span style="font-size:10px;">▾</span></button>'
                 + '<button id="doc-round-actions-toggle" onclick="window._docRoundToggleManage()" title="'
                 + _esc(_docRoundMgOpen ? _t('접기', 'Collapse') : _t('회차 관리(이름변경/추가/삭제)', 'Manage rounds (rename/add/delete)')) + '"'
                 + ' style="margin:0 2px; padding:6px 8px; min-width:auto; border:none; background:' + (_docRoundMgOpen ? '#e9ecef' : 'none')
@@ -7975,10 +8010,10 @@
             var _docRevMgOpen = !!window._docState.revManageOpen;
             th += '<span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 8px;"></span>'
                 + '<div id="doc-rev-bar" style="display:flex; align-items:center; gap:2px; flex-shrink:0;">'
-                + '<button class="unit-cycle-btn" onclick="window._docRevGo(\'' + _esc(form.id) + '\',1)" title="'
-                + _esc(_t('클릭할 때마다 다음 리비전으로 전환 — 리비전마다 라벨 목록이 따로입니다', 'Click to switch to the next revision')) + '"'
+                + '<button id="doc-rev-trigger" class="unit-cycle-btn" onclick="window._docRevPick(event, this, \'' + _esc(form.id) + '\')" title="'
+                + _esc(_t('리비전 고르기 — 리비전마다 내용이 따로입니다', 'Pick a revision — each revision keeps its own content')) + '"'
                 + ' style="padding:6px 10px; min-width:auto; border:1px solid #00707d; border-radius:5px; cursor:pointer;'
-                + ' font-size:12px; font-weight:bold; background:#00707d; color:#fff;">' + _esc(_docRevCur) + '</button>'
+                + ' font-size:12px; font-weight:bold; background:#00707d; color:#fff;">' + _esc(_docRevCur) + ' <span style="font-size:10px;">▾</span></button>'
                 + '<button id="doc-rev-actions-toggle" onclick="window._docRevToggleManage()" title="'
                 + _esc(_docRevMgOpen ? _t('접기', 'Collapse') : _t('리비전 관리(이름변경/추가/삭제)', 'Manage revisions (rename/add/delete)')) + '"'
                 + ' style="margin:0 2px; padding:6px 8px; min-width:auto; border:none; background:' + (_docRevMgOpen ? '#e9ecef' : 'none')

@@ -318,11 +318,30 @@ window._mcPruneOrphanUnits = function() {
     var used = {};
     models.forEach(function(m) { if (m && m.unitId) used[m.unitId] = true; });
     var units = window.getMcUnits();
+    // 🔀 [2026-12-04 사용자 신고 "MVD TVD TPR 순서인데 다른 페이지 토글은 왜 다르게 순환되나"]
+    //    mcUnits 는 제품구분자를 **처음 만든 순서**로 쌓여 있어서, Summary 모델 카드 순서(#1·#2·#3)와
+    //    달랐다(실측 STELLAR32: 카드 MVD·TVD·TPR ↔ 목록 TPR·MVD·TVD). BOM·M.C·Customer SPEC·Document·JIRA
+    //    의 모델 고르기가 전부 이 배열을 보므로, 여기서 **카드 순서대로** 다시 세운다(같은 배열을 제자리에서).
+    //    카드 ▲▼ 로 순서를 바꾸면 renderProjectModels → 이 함수가 다시 돌아 따라간다.
+    var order = [];
+    models.forEach(function(m) { if (m && m.unitId && order.indexOf(m.unitId) === -1 && units.indexOf(m.unitId) !== -1) order.push(m.unitId); });
+    var reordered = false;
+    if (order.length) {
+        var rest = units.filter(function(u) { return order.indexOf(u) === -1; });
+        var next = order.concat(rest);
+        if (next.join('\u0000') !== units.join('\u0000')) {
+            units.splice.apply(units, [0, units.length].concat(next));
+            reordered = true;
+        }
+    }
     var removed = [];
     for (var i = units.length - 1; i >= 0; i--) {
         if (!used[units[i]]) { removed.unshift(units[i]); units.splice(i, 1); }
     }
-    if (!removed.length) return;
+    if (!removed.length) {
+        if (reordered && window.mcRenderUnitTabs) window.mcRenderUnitTabs();
+        return;
+    }
     if (window.mcActiveUnit && used[window.mcActiveUnit] !== true && removed.indexOf(window.mcActiveUnit) !== -1) {
         window.mcActiveUnit = '';
     }
