@@ -949,6 +949,17 @@
             return { v: mv, src: mv ? _t('Summary ▸ 프로젝트 멤버 (PM/FW/기구)', 'Summary ▸ members')
                                     : _t('앱에 값 없음 — Summary ▸ 프로젝트 멤버', 'empty — Summary members') };
         }
+        // 🏷🏷 [2026-12-04, 사용자 신고(스크린샷, 라벨사양서 BUYER) "고객명 LNW 만 가져와야
+        //    하는데"] `meta.고객사` 원본은 "고객사>프로젝트명"(예: "LNW>STELLAR32") 형태로
+        //    저장돼 있다 — 다른 파일들은 이미 같은 식으로 쪼갠다(js/74 `customerRoot`, js/76
+        //    `_custKey`/`ctx.meta.고객사.split('>')[0]`). 이 `from` 을 쓰는 BUYER/Customer/
+        //    고객사 칸이 전부(개발발의서·Sample Report·시제품 제작의뢰서·DR/DVR·모델명세서·
+        //    라벨사양서) 원본 그대로 보여주고 있었다 — 여기 한 곳에서 쪼개면 전부 같이 고쳐진다.
+        if (from === 'meta.고객사') {
+            var cRaw = String((ctx.meta && ctx.meta.고객사) || '').trim();
+            var cShort = cRaw.split('>')[0].trim();
+            return { v: cShort, src: cShort ? _srcLabel(from) : _t('앱에 값 없음 — ', 'empty — ') + _srcLabel(from) };
+        }
         var cur = ctx, parts = from.split('.');
         for (var i = 0; i < parts.length; i++) { if (cur == null) break; cur = cur[parts[i]]; }
         var v = (cur == null) ? '' : String(cur).trim();
