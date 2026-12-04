@@ -79,6 +79,31 @@ f.onload = async function () {
     dth.click(); await sleep(300); dth = [].slice.call(D.querySelectorAll('#daily-day-tbl th')).filter(function (t) { return /날짜/.test(t.textContent); })[0]; dth.click(); await sleep(300);
     var n4 = [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr b')).map(function (b) { return b.textContent; });
     chk(n4.length === 3 && (n4[0] === '업무 오일' || n4[2] === '업무 오일'), '날짜 머리글로 정렬 — ' + n4.join(','));
+    W._ft.reset('daily-month'); await W.dailyRenderTab(); await sleep(300);
+    // 📅 [2026-12-04] 작성 현황 칸 = 보기는 그대로, 아래 표만 그 사람·그 날로
+    var cell = function (k, d) { return D.querySelector('#daily-month-grid [data-daily-cell="' + k + '|' + d + '"]'); };
+    var rowsB = function () { return [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr b')).map(function (b) { return b.textContent; }).join(','); };
+    reads = 0; cell('me1', '2026-11-05').click(); await sleep(500);
+    chk(W._dailyView === 'month' && !!D.getElementById('daily-month-grid'), '칸을 눌러도 월 보기 그대로');
+    chk(rowsB() === '업무 오일' && reads === 0, '아래 표는 그 사람·그 날만(NAS 안 읽음) — ' + rowsB() + ' / ' + reads);
+    chk(!!cell('me1', '2026-11-05').hasAttribute('data-picked') && D.querySelectorAll('#daily-month-grid [data-picked]').length === 1, '고른 칸에 테두리');
+    var chip = D.querySelector('#daily-report-page [data-daily-daychip]');
+    chk(!!chip && /11\/5/.test(chip.textContent) && /필터 적용 중/.test(D.getElementById('daily-report-page').textContent), '필터 줄에 "11/5 ✕" 와 "(필터 적용 중)"');
+    chk(D.querySelectorAll('#daily-month-grid tbody tr').length === 3, '격자는 전원 그대로');
+    chk(W._dailyTabDate === '2026-11-05', '기준 날짜도 그 날(하루 보기·내 보고 쓰기가 그 날)');
+    cell('u2', '2026-11-04').click(); await sleep(400);
+    chk(rowsB() === '업무 사일' && D.querySelectorAll('#daily-month-grid [data-picked]').length === 1, '다른 칸을 누르면 그쪽으로 — ' + rowsB());
+    cell('u2', '2026-11-04').click(); await sleep(400);
+    chk(rowsB() === '업무 삼일,업무 사일,업무 오일' && !D.querySelector('[data-daily-daychip]'), '같은 칸을 다시 누르면 해제 — ' + rowsB());
+    cell('u3', '2026-11-05').click(); await sleep(400);
+    chk(rowsB() === '' && /조건에 맞는 업무가 없습니다/.test(D.getElementById('daily-day-tbl').textContent), '안 쓴 칸 = 빈 표');
+    D.querySelector('[data-daily-daychip]').click(); await sleep(400);
+    chk(rowsB() === '' && !D.querySelector('[data-daily-daychip]') && W._dailyFilter.who === 'u3', '"11/5 ✕" 는 날짜만 풀고 담당자는 남긴다');
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' }; await W.dailyRenderTab(); await sleep(300);
+    cell('me1', '2026-11-05').click(); await sleep(400);
+    W._dailyTabDate = '2026-10-15'; await W.dailyRenderTab(); await sleep(300);
+    chk(!W._dailyFilter.day, '다른 달로 넘어가면 날짜 거르기는 버린다');
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
     W._ft.reset('daily-month'); W._dailyView = 'day'; W._dailyMonthGridOpen = false;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   out.push(pass + '/' + (pass + fail));

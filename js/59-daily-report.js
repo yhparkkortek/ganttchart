@@ -2993,10 +2993,13 @@
         //    (찾기는 헤더 🔍 검색으로 옮겼다 — 남아 있으면 검색칸처럼 보인다). 해제는 공용 ↺(danger).
         return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +   // 📐 2026-11-30 표 위 줄 아래 6px 한 벌
             sel('who', T('담당자 전체', 'All people'), who, F.who || '') +
+            ((F.day && window._dailyView === 'month')
+                ? '<button data-daily-daychip onclick="window._dailyClearDay()" title="' + esc(T('날짜 거르기 풀기', 'Clear the day filter')) + '" style="' + window._uiPillStyle(true) + '">' + (+F.day.slice(5, 7)) + '/' + (+F.day.slice(8, 10)) + ' ✕</button>'
+                : '') +
             sel('proj', T('프로젝트 전체', 'All projects'), Object.keys(projs).sort().map(function (k) { return [k, k]; }), F.proj || '') +
             sel('cat', T('구분 전체', 'All disciplines'), Object.keys(cats).sort().map(function (k) { return [k, k]; }), F.cat || '') +
             // 🔍 찾기칸은 헤더의 🔍 버튼으로 옮겼다(2026-11-24, dailyEnsureSearchWidget) — 여기선 해제만 같이
-            ((F.who || F.proj || F.cat || F.q)
+            ((F.who || F.proj || F.cat || F.q || (F.day && window._dailyView === 'month'))
                 ? '<button onclick="window._dailyFilter={who:\'\',proj:\'\',cat:\'\',q:\'\'}; var _si=document.getElementById(\'daily-search-input\'); if(_si) _si.value=\'\'; window.dailyRenderTab();" ' +
                   'title="' + esc(T('필터 초기화', 'Reset filters')) + '" style="' + window._uiBtnStyle('danger', true) + '">↺</button>'
                 : '') +
@@ -3431,9 +3434,21 @@
         }
     };
 
-    window._dailyGoDay = function (d) {
-        window._dailyTabDate = d;
-        window._dailyView = 'day';
+    // 📅 [2026-12-04 사용자 "칸을 누르면 왜 보기가 바뀌나, 필터만 걸리면 되지"] 작성 현황 칸 = 월 보기 그대로,
+    //    아래 표를 그 사람·그 날로 거른다. 같은 칸을 다시 누르면 해제. 기준 날짜도 그 날이 된다(하루 보기·내 보고 쓰기가 그 날).
+    window._dailyGridPick = async function (key, d) {
+        var F = window._dailyFilter || (window._dailyFilter = { who: '', proj: '', cat: '', q: '' });
+        if (F.who === key && F.day === d) { F.who = ''; F.day = ''; }
+        else { F.who = key; F.day = d; window._dailyTabDate = d; }
+        var g = document.getElementById('daily-month-grid'), left = g ? g.scrollLeft : 0;
+        window._dailySearchRerender = true;   // 방금 읽은 것으로 다시 그린다(NAS 안 읽음)
+        await window.dailyRenderTab();
+        g = document.getElementById('daily-month-grid');
+        if (g) g.scrollLeft = left;
+    };
+    window._dailyClearDay = function () {
+        if (window._dailyFilter) window._dailyFilter.day = '';
+        window._dailySearchRerender = true;
         window.dailyRenderTab();
     };
 
@@ -4097,7 +4112,7 @@
 
         // ── 📋 [2026-11-30 사용자 요청 "월 보기 표도 동일하게" → 업무 표로] 월 보기도 하루 보기와 **같은 표**(날짜 열 하나 더).
         //    그 달 보고 파일을 읽는다(`dailyLoadMonthDocs` — 바뀐 파일만). 사람×날짜 작성 현황 격자는 표 위에 **접어서** 남긴다
-        //    (누가 어느 날 안 썼는지는 격자가 한눈에 보인다 — 칸을 누르면 그 날 하루 보기로).
+        //    (누가 어느 날 안 썼는지는 격자가 한눈에 보인다 — 칸을 누르면 아래 표만 그 사람·그 날로 거른다).
         var roster, docs, byM = null;
         if (useCache) { roster = _dailyDayCache.roster; docs = _dailyDayCache.docs; byM = _dailyDayCache.byM || null; }
         else {
@@ -4117,6 +4132,9 @@
             _dailyDayCache = { date: cacheKey, roster: roster, docs: docs, byM: byM };
         }
         var monthGridBlock = '';
+        var pickF = window._dailyFilter || {};
+        if (monthView && pickF.day && pickF.day.slice(0, 7) !== date.slice(0, 7)) pickF.day = '';   // 다른 달로 넘어가면 날짜 거르기는 버린다
+        var pickDay = monthView ? (pickF.day || '') : '';
         if (monthView) {
             var byKeyM = byM || {};
             var peopleM = (roster && roster.length) ? roster.filter(function (m) { return m && m.active !== false; })
@@ -4125,7 +4143,7 @@
             var gridOpen = window._dailyMonthGridOpen !== false;   // 기본은 펼침(2026-11-30 요청) — 접으면 false
             var gridHead = '<div style="margin:2px 0 6px;"><span onclick="window._dailyMonthGridOpen=(window._dailyMonthGridOpen===false); window._dailySearchRerender=true; window.dailyRenderTab();" ' +
                 'style="cursor:pointer; font-size:12.5px; color:var(--ui-accent, #00707d); font-weight:600;" title="' +
-                esc(T('누가 어느 날 보고를 썼는지 — 칸을 누르면 그 날 하루 보기로 갑니다', 'Who wrote on which day — click a cell to open that day')) + '">' +
+                esc(T('누가 어느 날 보고를 썼는지 — 칸을 누르면 아래 표가 그 사람·그 날만 보입니다(다시 누르면 해제)', 'Who wrote on which day — click a cell to filter the table below (click again to clear)')) + '">' +
                 (gridOpen ? '▾ ' : '▸ ') + esc(T('작성 현황 (사람 × 날짜)', 'Written status (person × day)')) + '</span></div>';
             var gridTbl = '';
             if (gridOpen) {
@@ -4142,7 +4160,8 @@
                             var off = offDay(d), has = !!(byKeyM[p.key] && byKeyM[p.key][d]);
                             var cls = (!off && has) ? ' class="daily-mcell-has"' : '';
                             var mk = off ? '' : (has ? '✓' : '·');
-                            return '<td' + cls + ' onclick="window._dailyGoDay(\'' + d + '\')" title="' + d + '" style="cursor:pointer; text-align:center; padding:3px 0; border:1px solid #e3e6ea; font-size:11px; color:' + (has ? '#2f7d3a' : '#b1432f') + ';">' + mk + '</td>';
+                            var picked = pickDay === d && String(pickF.who || '') === String(p.key || '');
+                            return '<td' + cls + ' data-daily-cell="' + esc(p.key) + '|' + d + '"' + (picked ? ' data-picked' : '') + ' onclick="window._dailyGridPick(\'' + esc(p.key) + '\', \'' + d + '\')" title="' + esc((p.name || p.key) + ' · ' + d) + '" style="cursor:pointer; text-align:center; padding:3px 0; border:1px solid #e3e6ea; font-size:11px; color:' + (has ? '#2f7d3a' : '#b1432f') + ';' + (picked ? ' box-shadow:inset 0 0 0 2px var(--ui-accent, #00707d);' : '') + '">' + mk + '</td>';
                         }).join('') + '</tr>';
                 }).join('');
                 gridTbl = '<div id="daily-month-grid" style="overflow-x:auto; margin-bottom:10px;"><table class="ui-line-tbl" style="border-collapse:collapse; table-layout:fixed; width:' + (84 + daysM.length * 28) + 'px;"><colgroup><col style="width:84px;">' + daysM.map(function () { return '<col style="width:28px;">'; }).join('') + '</colgroup><thead><tr style="background:#eef6f7;">' + th + '</tr></thead>' +
@@ -4240,7 +4259,7 @@
             // 월 보기: 날짜 순 → 같은 날은 명단 순. 미작성 줄은 없다(위 작성 현황 격자가 말한다). 필터에 안 걸린 날은 뺀다.
             var ordM = {};
             people.forEach(function (p, i) { ordM[String(p.key || '').toLowerCase()] = i; });
-            docs.filter(function (d) { return ordM.hasOwnProperty(String(d.key || '').toLowerCase()); })
+            docs.filter(function (d) { return ordM.hasOwnProperty(String(d.key || '').toLowerCase()) && (!pickDay || String(d.date || '') === pickDay); })
                 .sort(function (a, b) {
                     var da = String(a.date || ''), db = String(b.date || '');
                     return da < db ? -1 : da > db ? 1 : ordM[String(a.key || '').toLowerCase()] - ordM[String(b.key || '').toLowerCase()];
@@ -4256,7 +4275,7 @@
         var dash = '<span style="color:#ccc;">-</span>';
         var zbLast = null, zbOn = true;
         var dayCfg = {
-            empty: (F.who || F.proj || F.cat || F.q)
+            empty: (F.who || F.proj || F.cat || F.q || pickDay)
                 ? T('조건에 맞는 업무가 없습니다 — 필터 해제로 전부 볼 수 있습니다.', 'No task matches — use Clear to see all.')
                 : (monthView ? T('이 달에 작성된 보고가 없습니다.', 'No reports this month.') : T('이 날짜에 작성된 보고가 없습니다.', 'No reports for this date.')),
             repaint: function () { window._dailySearchRerender = true; window.dailyRenderTab(); },   // 정렬 — 방금 읽은 것으로 다시 그린다(NAS 안 읽음)
@@ -4341,7 +4360,7 @@
         var dayTableHtml = dayBuilt.html;
         // 📊 [2026-11-30 "엑셀 출력도 표와 동일하게"] 엑셀이 **화면 표의 줄 그대로**(정렬·필터·찾기 포함) 쓰도록 남긴다
         window._dailyTableSnap = { key: cacheKey, rows: dayBuilt.view || erows, byM: byM, roster: roster,
-                                   filtered: !!(F.who || F.proj || F.cat || F.q) };
+                                   filtered: !!(F.who || F.proj || F.cat || F.q || pickDay) };
 
         var written = people.filter(function (p) { return byKey[String(p.key || '').toLowerCase()]; }).length;
         // 🔍 헤더 🔍 버튼에 보일 개수 — 걸린 업무 수(사람 수가 아니라)
@@ -4359,7 +4378,7 @@
           '<div style="margin-bottom:6px; font-size:11px; color:#888;">' +   // 📐 2026-11-30 표 위 줄 글자 11px·아래 6px 한 벌
             (monthView ? esc(T('이 달 보고 ', 'Reports this month ')) + '<b>' + docs.length + '</b>' + esc(T('건 · ', ' · ')) : '') +
             esc(T('작성 ', 'Written ')) + '<b>' + written + '</b> / ' + people.length +
-            ((F.who || F.proj || F.cat || F.q) ? ' <span style="color:var(--ui-accent, #00707d);">' + esc(T('(필터 적용 중)', '(filtered)')) + '</span>' : '') +
+            ((F.who || F.proj || F.cat || F.q || pickDay) ? ' <span style="color:var(--ui-accent, #00707d);">' + esc(T('(필터 적용 중)', '(filtered)')) + '</span>' : '') +
             (roster && roster.length ? '' : ' <span style="color:#b1432f;">' + esc(T('(명단 파일이 없어 쓴 사람만 보입니다)', '(no roster file — showing authors only)')) + '</span>') +
           '</div>' +
           monthGridBlock +
