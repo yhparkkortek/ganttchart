@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>BOM 부품배치 하네스</title></head><body style="margin:0">
+<!-- 🧩 BOM 부품배치(js/94) — 진짜 kortek_pm.html 을 iframe 으로 띄워 사람이 지나는 길(헤더 버튼 → 모달 → 자료 올리기 →
+     부품 누르고 도면 찍기 → 🎯 지시선 → 핀 누르기 = BOM 행 깜박임/원래 자리 → 누락·점검 → 3D 캡처 붙여넣기 → 자동 가져오기)을
+     클릭·이벤트로 그대로 지난다. 가짜는 경계 둘뿐: NAS 업로드(_dgUploadBlob)·NAS 목록 fetch(/doc/list).
+     BOM 은 합성(tabData.bomByUnit) — 프로젝트를 열지 않으므로 저장되지 않는다.
+     실행: chrome --headless=new --allow-file-access-from-files --window-size=1500,900 --virtual-time-budget=60000
+           --dump-dom file:///.../tests/bom-placement.html  → <pre id="out"> -->
+<iframe id="f" style="border:0; width:1366px; height:800px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0, f = document.getElementById('f');
+function ok(c, m) { if (c) pass++; else fail++; out.push((c ? 'PASS ' : 'FAIL ') + m); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function pngFile(W, name) {
+  var cv = W.document.createElement('canvas'); cv.width = 400; cv.height = 300;
+  var g = cv.getContext('2d'); g.fillStyle = '#ddeeff'; g.fillRect(0, 0, 400, 300); g.fillStyle = '#333'; g.fillRect(50, 50, 100, 80);
+  var bin = atob(cv.toDataURL('image/png').split(',')[1]), u = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new W.File([u], name, { type: 'image/png' });
+}
+function clickAt(W, el, fx, fy) {
+  var r = el.getBoundingClientRect();
+  el.dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy }));
+}
+(async function () {
+  try {
+    f.src = '../kortek_pm.html?bomplace=1';
+    await new Promise(function (r) { f.onload = r; });
+    await sleep(3000);
+    var W = f.contentWindow, D = f.contentDocument, I = W._bomPlacementInternals;
+    ok(!!I, 'js/94 가 로드됨');
+    // ── 경계 가짜: NAS ──
+    var uploads = [];
+    W._dgUploadBlob = async function (folder, name, blob) { uploads.push({ folder: folder, name: name, size: blob.size }); return { ok: true, name: name, size: blob.size }; };
+    var realFetch = W.fetch;
+    W.fetch = function (u, o) {
+      if (String(u).indexOf('/doc/list') >= 0) return Promise.resolve(new W.Response(JSON.stringify({ ok: true, files: [{ name: 'nas_exploded.pdf', size: 10 }] }), { status: 200 }));
+      return realFetch.apply(this, arguments);
+    };
+    W._markNonGanttDirty = function () { W.__dirty = (W.__dirty || 0) + 1; };
+    // ── 합성 BOM ──
+    W.tabData = W.tabData || {};
+    W.tabData.bomByUnit = { '': { material: '999001', explosion: 'multi', fetchedAt: new Date().toISOString(), hierarchyOk: true,
+      rows: [
+        { _level: 1, IDNRK: '111111', OJTXP: 'PANEL ASSY', MENGE: '1', MMEIN: 'EA', EBORT: '' },
+        { _level: 2, IDNRK: '222222', OJTXP: 'LCD CELL', MENGE: '1', MMEIN: 'EA' },
+        { _level: 2, IDNRK: '222223', OJTXP: 'BLU', MENGE: '1', MMEIN: 'EA' },
+      ].concat(Array.apply(null, Array(40)).map(function (_, i) { return { _level: 2, IDNRK: String(700000 + i), OJTXP: 'FILLER ' + i, MENGE: '1', MMEIN: 'EA' }; })).concat([
+        { _level: 1, IDNRK: '333333', OJTXP: 'SCREW M3', MENGE: '2', MMEIN: 'EA', EBORT: 'A1,A2' },
+        { _level: 1, IDNRK: '444444', OJTXP: 'TAPE', MENGE: '0.5', MMEIN: 'M' },
+        { _level: 1, IDNRK: '555555', OJTXP: 'BOX', MENGE: '1', MMEIN: 'EA', EBORT: 'X1,X2,X3' }
+      ]), notes: {}, locations: {}, _collapsed: {} } };
+    W.switchTab('bom'); await sleep(300);
+    W.bomRender(); await sleep(200);
+    // ── 헤더 버튼 ──
+    var btn = D.getElementById('bom-place-btn');
+    ok(btn && btn.getBoundingClientRect().width > 0, '헤더에 🧩 부품배치 버튼이 보인다');
+    var hdr = D.querySelector('#tab-bom .concept-header-box');
+    ok(hdr && hdr.scrollWidth - hdr.clientWidth <= 0, '1366px 헤더 넘침 없음 (' + (hdr.scrollWidth - hdr.clientWidth) + 'px)');
+    ok(btn && btn.getBoundingClientRect().height <= 34, '버튼 글자 한 줄 (' + Math.round(btn.getBoundingClientRect().height) + 'px)');
+    btn.click(); await sleep(300);
+    var ov = D.getElementById('bomplace-overlay');
+    ok(ov && ov.style.display === 'block', '버튼을 누르면 모달이 열린다');
+    var items = D.querySelectorAll('#bp-list [data-bp-item]');
+    ok(items.length === 4, '1레벨 부품 4종이 목록에 (' + items.length + ')');
+    var it1 = D.querySelector('#bp-list [data-bp-item="111111"]');
+    ok(it1 && /LCD CELL/.test(it1.title) && /BLU/.test(it1.title), '말풍선에 하위 구성품 내역');
+    // ── 자료 올리기(파일 고르기 경로) ──
+    var fi = D.getElementById('bp-file');
+    var dt = new W.DataTransfer(); dt.items.add(pngFile(W, '조립 도면.png'));
+    fi.files = dt.files; fi.dispatchEvent(new W.Event('change', { bubbles: true }));
+    await sleep(800);
+    ok(uploads.length === 1 && uploads[0].folder === 'DOCUMENT/ETC/BOM 부품배치', '업로드 폴더 = DOCUMENT/<프로젝트>/BOM 부품배치 (' + (uploads[0] && uploads[0].folder) + ')');
+    var d = I.data();
+    ok(d.sheets.length === 1 && d.sheets[0].kind === 'image' && d.sheets[0].cat === 'drawing', '자료 1개·그림·분류=도면 (' + (d.sheets[0] && d.sheets[0].cat) + ')');
+    await sleep(500);
+    var img = D.querySelector('#bp-canvas img.bp-img');
+    ok(img && img.naturalWidth > 0, '도면 그림이 그려졌다');
+    // ── 부품 누르고 찍기 ──
+    D.querySelector('#bp-list [data-bp-item="333333"]').click(); await sleep(100);
+    ok(I.state.armed === '333333', '부품을 누르면 찍을 준비(armed)');
+    img = D.querySelector('#bp-canvas img.bp-img');
+    clickAt(W, img, 0.25, 0.3); await sleep(150);
+    ok(I.state.armed === '333333', '수량 2 중 1개 찍은 뒤에도 계속 준비 상태');
+    img = D.querySelector('#bp-canvas img.bp-img');
+    clickAt(W, img, 0.7, 0.6); await sleep(150);
+    ok(I.state.armed === '', '수량만큼 찍으면 끝');
+    var marks = I.data().sheets[0].marks;
+    ok(marks.length === 2 && Math.abs(marks[0].x - 0.25) < 0.02 && Math.abs(marks[0].y - 0.3) < 0.02, '핀 좌표가 그림 비율로 저장 (' + JSON.stringify(marks[0]) + ')');
+    ok(D.querySelector('#bp-list [data-bp-item="333333"]').classList.contains('st-done'), '목록에서 완료(✓)');
+    var pins = D.querySelectorAll('#bp-canvas [data-bp-pin]');
+    ok(pins.length === 2 && /333333/.test(pins[0].textContent), '도면 위 핀에 6자리 코드 표시');
+    // 비정수 단위(M) — 핀 1개로 완료
+    D.querySelector('#bp-list [data-bp-item="444444"]').click(); await sleep(80);
+    clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.5, 0.5); await sleep(120);
+    ok(D.querySelector('#bp-list [data-bp-item="444444"]').classList.contains('st-done'), '단위 M 0.5 → 핀 1개로 완료');
+    // ── 🎯 지시선 ──
+    var tool = D.querySelector('#bp-canvas [data-bp-pinact="pt"][data-mi="0"]');
+    tool.click(); await sleep(80);
+    ok(I.state.armPt && I.state.armPt.mi === 0, '🎯 → 지시선 끝 찍기 준비');
+    clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.1, 0.9); await sleep(120);
+    var m0 = I.data().sheets[0].marks[0];
+    ok(m0.pt && Math.abs(m0.pt.x - 0.1) < 0.02, '지시선 끝 좌표 저장');
+    ok(!!D.querySelector('#bp-canvas svg line[data-bp-line="0"]') && !!D.querySelector('#bp-canvas [data-bp-pt="0"]'), '빨간 선·끝점이 그려진다');
+    // ── 핀 누르기 = BOM 행 깜박임, 다시 누르면 원래 자리 ──
+    var sc = D.getElementById('bom-table-scroll');
+    sc.scrollTop = 0;
+    ok(sc.scrollHeight > sc.clientHeight, '(전제) BOM 표가 넘쳐 스크롤된다 ' + sc.scrollHeight + '>' + sc.clientHeight);
+    var pin0 = D.querySelector('#bp-canvas [data-bp-pin="0"]');
+    var r0 = pin0.querySelector('.bp-pin-lbl').getBoundingClientRect();
+    var opt = { bubbles: true, cancelable: true, clientX: r0.left + 3, clientY: r0.top + 3 };
+    pin0.querySelector('.bp-pin-lbl').dispatchEvent(new W.MouseEvent('mousedown', opt));
+    D.dispatchEvent(new W.MouseEvent('mouseup', opt));
+    await sleep(400);
+    var row = D.querySelector('#bom-body input[data-bom-note="333333"]').closest('tr');
+    var flashed = Array.prototype.some.call(row.cells, function (td) { return /230, ?126, ?34/.test(td.style.backgroundColor); });
+    ok(I.state.jump && I.state.jump.code === '333333', '핀을 누르면 BOM 행으로 이동 상태');
+    ok(flashed, 'BOM 행이 깜박인다');
+    ok(sc.scrollTop > 0, 'BOM 표가 그 행으로 스크롤 (' + sc.scrollTop + ')');
+    await sleep(1800);
+    pin0 = D.querySelector('#bp-canvas [data-bp-pin="0"]');
+    pin0.querySelector('.bp-pin-lbl').dispatchEvent(new W.MouseEvent('mousedown', opt));
+    D.dispatchEvent(new W.MouseEvent('mouseup', opt));
+    await sleep(400);
+    ok(!I.state.jump && sc.scrollTop === 0, '다시 누르면 원래 자리로 (' + sc.scrollTop + ')');
+    // 목록 코드 누르기도 같은 길
+    D.querySelector('#bp-list [data-bp-code="555555"]').click(); await sleep(100);
+    ok(I.state.jump && I.state.jump.code === '555555' && I.state.armed === '', '목록의 코드 = BOM 이동(찍기 준비 아님)');
+    // ── 누락·점검 ──
+    var miss = D.querySelectorAll('#bp-list .st-miss');
+    ok(miss.length === 2, '누락 2종(111111·555555) (' + miss.length + ')');
+    D.querySelector('#bp-left [data-bp-act="check"]').click(); await sleep(100);
+    var chk = D.getElementById('bp-right').textContent;
+    ok(/표시 안 된 1레벨 부품 2개/.test(chk), '점검: 누락 2개 알림');
+    ok(/설치지점 수와 수량이 다른 부품 1개/.test(chk), '점검: 설치지점 3 ≠ 수량 1 (555555)');
+    D.querySelector('#bp-list [data-bp-skip="555555"]').click(); await sleep(80);
+    D.querySelector('#bp-list [data-bp-item="111111"]').click(); await sleep(80);
+    clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.4, 0.2); await sleep(120);
+    D.querySelector('#bp-left [data-bp-act="check"]').click(); await sleep(100);
+    ok(/모든 1레벨 부품이 위치를 찾았습니다/.test(D.getElementById('bp-right').textContent), '전부 찾으면 ✅ (⊘ 제외 1 포함)');
+    ok(/100%/.test(D.getElementById('bp-left').textContent), '진행률 100%');
+    // 자재 불일치
+    var oldDef = W._bomDefaultMaterial; W._bomDefaultMaterial = function () { return '123456'; };
+    D.querySelector('#bp-left [data-bp-act="check"]').click(); await sleep(80);
+    ok(/Summary 모델 카드 KTK PN\(123456\)과 다릅니다/.test(D.getElementById('bp-right').textContent), '점검: Summary KTK PN 과 다르면 경고');
+    W._bomDefaultMaterial = oldDef;
+    // BOM 에서 빠진 코드의 핀
+    I.data().sheets[0].marks.push({ code: '999999', qty: 1, x: 0.9, y: 0.1 });
+    D.querySelector('#bp-left [data-bp-act="check"]').click(); await sleep(80);
+    ok(/BOM 1레벨에 없는 코드의 표시 1개/.test(D.getElementById('bp-right').textContent), '점검: BOM 에 없는 코드 핀');
+    I.data().sheets[0].marks.pop();
+    D.querySelector('#bp-right [data-bp-act="panel-close"]').click(); await sleep(100);
+    // ── 3D 파일 + 캡처 붙여넣기 ──
+    var dt2 = new W.DataTransfer(); dt2.items.add(new W.File(['solid x'], 'frame.step', { type: '' }));
+    fi.files = dt2.files; fi.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(500);
+    var sh3 = I.data().sheets[I.data().sheets.length - 1];
+    ok(sh3.kind === 'cad' && sh3.cat === 'model3d', 'STEP → 3D·CAD 자료 (' + sh3.kind + '/' + sh3.cat + ')');
+    ok(/연결 프로그램으로 열기/.test(D.getElementById('bp-right').textContent), '3D 자료는 열기·캡처 안내');
+    var cd = new W.DataTransfer(); cd.items.add(pngFile(W, 'image.png'));
+    var pe = new W.ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: cd });
+    D.getElementById('bp-right').dispatchEvent(pe); await sleep(600);
+    var shC = I.data().sheets[I.data().sheets.length - 1];
+    ok(shC.kind === 'image' && shC.from === 'frame' && /캡처/.test(shC.title), 'Ctrl+V 캡처 → "frame 캡처" 도면 (' + shC.title + ')');
+    // ── 끌어다 놓기는 전역 드롭으로 안 샌다 ──
+    var leaked = 0; var lk = function () { leaked++; }; D.addEventListener('drop', lk);
+    var dt3 = new W.DataTransfer(); dt3.items.add(pngFile(W, '분해도.png'));
+    D.getElementById('bp-right').dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt3 }));
+    await sleep(600); D.removeEventListener('drop', lk);
+    ok(leaked === 0, '드롭이 앱 전역 드롭으로 새지 않는다');
+    ok(I.data().sheets[I.data().sheets.length - 1].cat === 'explode', '파일 이름 "분해도" → 분류 분해도');
+    // ── 자동 가져오기 ──
+    W.tabData.documents = { 'model-spec#': { revisions: { R1: { att: { att_drawing: [{ name: 'MVD_2D.pdf', folder: 'DOCUMENT/ETC/MODEL SPEC/attach', orig: '2D.pdf' }] } } } } };
+    D.querySelector('#bp-right [data-bp-act="auto"]').click(); await sleep(500);
+    var cands = D.querySelectorAll('#bp-right [data-bp-cand]');
+    ok(cands.length === 2, '자동 후보 = NAS 폴더 1 + Document 첨부 1 (' + cands.length + ')');
+    var n0 = I.data().sheets.length;
+    D.querySelector('#bp-right [data-bp-act="auto-add"]').click(); await sleep(200);
+    ok(I.data().sheets.length === n0 + 2, '고른 후보가 자료로 등록');
+    // ── BOM 다시 그리면 창도 같이 ──
+    W.tabData.bomByUnit[''].rows.push({ _level: 1, IDNRK: '666666', OJTXP: 'NEW PART', MENGE: '1', MMEIN: 'EA' });
+    W.bomRender(); await sleep(150);
+    ok(!!D.querySelector('#bp-list [data-bp-item="666666"]') || /666666/.test(D.getElementById('bp-left').textContent) || D.querySelectorAll('#bp-list [data-bp-item]').length === 5, 'BOM 재조회 → 목록 갱신');
+    ok((W.__dirty || 0) > 5, '바꿀 때마다 저장 표시 (' + W.__dirty + ')');
+    ok(!!W.tabData.bomPlacementByUnit[''], 'tabData.bomPlacementByUnit 에 저장(통째 저장 대상)');
+    // 페이지 이동 시 주차 목록 등록
+    ok((W.PAGE_PARK_MODALS || []).indexOf('bomplace-overlay') >= 0 && (W.MODAL_FIT_WIDE || []).indexOf('bomplace-box') >= 0, '주차·여백맞춤 목록 등록');
+    // 눈으로 볼 화면: 첫 도면 + 찍기 준비 상태로 끝낸다
+    I.data().active = I.data().sheets[0].id; I.state.armed = '666666'; W.bomPlacementRender();
+  } catch (e) { fail++; out.push('ERROR ' + (e && e.stack || e)); }
+  out.unshift('== ' + pass + '/' + (pass + fail) + ' ==');
+  document.getElementById('out').textContent = out.join('\n');
+})();
+</script></body></html>

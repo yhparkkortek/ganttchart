@@ -1,0 +1,933 @@
+// ════════════════════════════════════════════════════════════════════════════
+// 🧩 BOM 부품배치 (2026-12-04 사용자 요청)
+//   "BOM 페이지 헤더에 부품배치 버튼 → 모달에서 사진·도면·분해도·기타 자료를 등록하거나
+//    자동으로 가져와 BOM 1레벨 아이템(6자리 코드·수량)의 위치를 도면에 표시 — 라벨사양서처럼
+//    선으로 위치 표시, 코드 말풍선으로 구성부품 내역, 코드 클릭 → BOM 행 깜박임·다시 누르면
+//    원래 자리, 표시 안 된 아이템(누락) 알림, BOM 이 잘 등록됐는지 점검"
+//
+//   · 저장: tabData.bomPlacementByUnit[모델] = { sheets:[{id,title,cat,kind,file,page,from?,marks:[]}], active, skip:{코드:true} }
+//       mark = { code, qty, x, y, p(쪽), pt:{x,y}|없음 }  — 좌표는 그림 기준 0~1 비율(확대·창 크기와 무관)
+//     tabData 는 통째 저장되므로 따로 저장 코드가 없다 — 바꿀 때 `_markNonGanttDirty()` 만.
+//   · 자료 바이트는 NAS `DOCUMENT/<프로젝트>/BOM 부품배치/` (`_dgUploadBlob`, js/66) — 프로젝트엔 참조만.
+//   · BOM(js/38)은 **읽기만** 한다 — 행 찾기는 표의 비고 입력칸 `data-bom-note=<코드>` 로.
+//   · 지시선은 라벨사양서 부착 위치(js/67)와 같은 방식(SVG viewBox 0~100 + preserveAspectRatio=none).
+//   · 3D·CAD 파일(STEP·STL·DWG…)은 브라우저가 못 그린다 → 등록·연결 프로그램으로 열기까지,
+//     그 프로그램 화면을 캡처해 이 창에 Ctrl+V 하면 그 캡처가 배치 도면이 된다(원본 이름을 `from` 으로 기억).
+//   · AI 0회. 수치·어휘는 `BOMPLACE_POLICY`(데이터).
+//   · 끄기: localStorage `gantt_bomplace_off=1` (버튼만 숨긴다 — 저장된 데이터는 그대로)
+// ════════════════════════════════════════════════════════════════════════════
+(function () {
+    'use strict';
+    var BACKEND = 'http://127.0.0.1:5000';
+    var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
+    var _esc = function (v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    };
+    var _toast = function (m, k, ms) { if (window.showToast) window.showToast(m, k || 'info', ms); };
+    var _dirty = function () { if (window._markNonGanttDirty) window._markNonGanttDirty(); };
+    var _cssEsc = function (s) { return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); };
+
+    var P = window.BOMPLACE_POLICY = window.BOMPLACE_POLICY || {
+        folder: 'BOM 부품배치',                       // DOCUMENT/<프로젝트>/ 아래 폴더 이름
+        countUnits: ['EA', 'PC', 'PCS', 'SET', 'ST', 'EA.', '개'],   // 이 단위면 수량 = 표시해야 할 핀 개수의 합
+        staleDays: 30,                               // BOM 조회가 이보다 오래되면 점검에 알림
+        tipChildren: 8,                              // 말풍선에 보일 하위 구성품 수
+        maxListInCheck: 12,                          // 점검 결과 한 항목에 늘어놓을 코드 수
+        cats: [
+            { k: 'photo',   ko: '사진',   en: 'Photo',    ic: '📷' },
+            { k: 'drawing', ko: '도면',   en: 'Drawing',  ic: '📐' },
+            { k: 'explode', ko: '분해도', en: 'Exploded', ic: '🧩' },
+            { k: 'model3d', ko: '3D',     en: '3D',       ic: '🧊' },
+            { k: 'etc',     ko: '기타',   en: 'Other',    ic: '📄' }
+        ],
+        // 확장자 → 종류. image 는 그대로, pdf·office 는 pdf.js 로 쪽을 그림으로, cad 는 연결 프로그램으로만.
+        kinds: [
+            { k: 'image',  re: /\.(png|jpe?g|gif|bmp|webp|svg)$/i },
+            { k: 'pdf',    re: /\.pdf$/i },
+            { k: 'office', re: /\.(docx?|docm|rtf|xlsx?|xlsm|xlsb|pptx?|pptm|ppsx?)$/i },   // 백엔드 /doc/to-pdf 와 같게
+            { k: 'cad',    re: /\.(stp|step|igs|iges|stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwg|dxf|dwf|edrw|easm|eprt)$/i }
+        ],
+        catGuess: [   // 파일 이름 낱말 → 분류(앞에서부터)
+            { re: /분해|explod|exploded/i, k: 'explode' },
+            { re: /\.(stp|step|igs|iges|stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|catpart|catproduct|prt|asm|ipt|iam|3dxml|jt|fbx|3ds|edrw|easm|eprt)$/i, k: 'model3d' },
+            { re: /도면|drawing|drw|dwg|dxf|2d|assy|\.pdf$/i, k: 'drawing' },
+            { re: /\.(png|jpe?g|gif|bmp|webp)$/i, k: 'photo' }
+        ]
+    };
+
+    // ── 상태(이 탭 메모리) ───────────────────────────────────────────
+    var ST = {
+        armed: '',          // 찍을 부품 코드
+        armPt: null,        // { sid, mi } — 지시선 끝점 찍기
+        filter: 'all',      // all | miss | part | done
+        zoom: 1,
+        panel: '',          // '' | 'check' | 'auto'
+        autoCands: null,
+        jump: null,         // { code, top } — BOM 깜박임 이동 전 자리
+        page: {}            // sid → 보고 있는 쪽
+    };
+    var _seed = {};         // 'folder|name' → 방금 올린 로컬 그림 URL(NAS 다시 받기 안 기다림)
+    var _pdf = {}, _pages = {}, _prev = {}, _busy = {}, _fail = {};
+
+    // ── 데이터 ───────────────────────────────────────────────────────
+    var unitOf = function () { return window._bomActiveUnit ? window._bomActiveUnit() : ''; };
+    var EMPTY = function () { return { sheets: [], active: '', skip: {} }; };
+    var data = function () {      // 읽기 — 없으면 저장 안 된 빈 것
+        var all = (window.tabData && window.tabData.bomPlacementByUnit) || {};
+        var d = all[unitOf()] || EMPTY();
+        d.sheets = d.sheets || []; d.skip = d.skip || {};
+        return d;
+    };
+    var dataW = function () {     // 쓰기 — 없으면 만들어 붙인다
+        var td = window.tabData = window.tabData || {};
+        td.bomPlacementByUnit = td.bomPlacementByUnit || {};
+        var u = unitOf();
+        if (!td.bomPlacementByUnit[u]) td.bomPlacementByUnit[u] = EMPTY();
+        var d = td.bomPlacementByUnit[u];
+        d.sheets = d.sheets || []; d.skip = d.skip || {};
+        return d;
+    };
+    var sheetById = function (d, id) { for (var i = 0; i < d.sheets.length; i++) if (d.sheets[i].id === id) return d.sheets[i]; return null; };
+    var activeSheet = function (d) { d = d || data(); return sheetById(d, d.active) || d.sheets[0] || null; };
+
+    var num = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
+    var bomStore = function () { return window._bomStore ? window._bomStore() : null; };
+
+    // BOM 1레벨 아이템 — 같은 코드가 여러 줄이면 수량을 합친다(줄 수는 dup 으로 기억).
+    var level1 = function (st) {
+        st = st || bomStore();
+        if (!st || !st.rows) return [];
+        var map = {}, order = [], hier = window._bomHierOk ? window._bomHierOk(st) : true;
+        st.rows.forEach(function (r, i) {
+            if (r._level !== 1) return;
+            var c = String(r.IDNRK || '').trim();
+            if (!c) return;
+            if (!map[c]) { map[c] = { code: c, desc: r.OJTXP || '', desc2: r.ZTEXT || '', unit: String(r.MMEIN || '').trim(), qty: 0, rows: [], idx: [], children: [] }; order.push(c); }
+            var it = map[c];
+            it.qty += num(r.MENGE); it.rows.push(r); it.idx.push(i);
+            if (hier) {   // 바로 아래 2레벨 — 말풍선용
+                for (var j = i + 1; j < st.rows.length && st.rows[j]._level > 1; j++) {
+                    if (st.rows[j]._level === 2) it.children.push(st.rows[j]);
+                }
+            }
+        });
+        return order.map(function (k) { return map[k]; });
+    };
+    var countable = function (it) {
+        var u = String(it.unit || '').toUpperCase();
+        return P.countUnits.some(function (x) { return String(x).toUpperCase() === u; }) && Math.abs(it.qty - Math.round(it.qty)) < 1e-9;
+    };
+    var needOf = function (it) { return countable(it) ? Math.max(1, Math.round(it.qty)) : 1; };
+    var placedMap = function (d) {
+        var m = {};
+        (d || data()).sheets.forEach(function (sh) {
+            (sh.marks || []).forEach(function (mk) { m[mk.code] = (m[mk.code] || 0) + (mk.qty > 0 ? mk.qty : 1); });
+        });
+        return m;
+    };
+    var statusOf = function (it, pm, d) {
+        d = d || data();
+        if (d.skip[it.code]) return 'skip';
+        var have = (pm || placedMap(d))[it.code] || 0, need = needOf(it);
+        if (have >= need) return 'done';
+        return have > 0 ? 'part' : 'miss';
+    };
+    var tipOf = function (it, have) {
+        var L = [];
+        L.push(it.code + '  ' + (it.desc || ''));
+        if (it.desc2) L.push(_t('내역2: ', 'Desc 2: ') + it.desc2);
+        L.push(_t('수량: ', 'Qty: ') + (Math.round(it.qty * 1000) / 1000) + ' ' + (it.unit || '')
+            + (it.rows.length > 1 ? _t('  (BOM ' + it.rows.length + '줄 합계)', '  (sum of ' + it.rows.length + ' rows)') : '')
+            + (have != null ? _t('  · 표시 ', '  · placed ') + have + '/' + needOf(it) : ''));
+        var r0 = it.rows[0] || {};
+        if (r0.WGBEZ60) L.push('Group2: ' + r0.WGBEZ60);
+        if (r0.MFRPN) L.push(_t('제조사: ', 'Maker: ') + r0.MFRPN);
+        if (r0.EBORT) L.push(_t('설치지점: ', 'Install pt: ') + String(r0.EBORT).slice(0, 80));
+        if (it.children.length) {
+            L.push(_t('하위 구성품 ', 'Sub-components ') + it.children.length + ':');
+            it.children.slice(0, P.tipChildren).forEach(function (c) {
+                L.push('  · ' + (c.IDNRK || '') + ' ' + (c.OJTXP || '') + ' ×' + (c.MENGE || ''));
+            });
+            if (it.children.length > P.tipChildren) L.push('  … +' + (it.children.length - P.tipChildren));
+        }
+        return L.join('\n');
+    };
+
+    // ── 파일 ─────────────────────────────────────────────────────────
+    var kindOf = function (name, type) {
+        name = String(name || '');
+        if (/^image\//.test(type || '') && !/\.(tif|tiff)$/i.test(name)) return 'image';
+        for (var i = 0; i < P.kinds.length; i++) if (P.kinds[i].re.test(name)) return P.kinds[i].k;
+        if (/pdf/i.test(type || '')) return 'pdf';
+        return 'other';
+    };
+    var catGuess = function (name, kind) {
+        for (var i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '')) return P.catGuess[i].k;
+        return kind === 'image' ? 'photo' : (kind === 'cad' ? 'model3d' : 'etc');
+    };
+    var catMeta = function (k) { for (var i = 0; i < P.cats.length; i++) if (P.cats[i].k === k) return P.cats[i]; return P.cats[P.cats.length - 1]; };
+    var projFolderName = function () {
+        var n = window._dsCurrentProjectFolderName ? window._dsCurrentProjectFolderName() : '';
+        return n || 'ETC';
+    };
+    var folderRel = function () { return 'DOCUMENT/' + projFolderName() + '/' + P.folder; };
+    var fkey = function (f) { return ((f && f.folder) || '') + '|' + ((f && f.name) || ''); };
+    var fileUrl = function (f) {
+        return BACKEND + '/doc/get?folder=' + encodeURIComponent(f.folder || '') + '&name=' + encodeURIComponent(f.name || '');
+    };
+    var safeName = function (s) { return String(s || '').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim(); };
+    var stamp = function () {
+        var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
+        return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+    };
+    var newId = function () { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
+
+    // ── PDF·오피스 → 쪽 그림 (Document 사진 칸과 같은 길: pdf.js, 오피스는 /doc/to-pdf) ──
+    var pdfLoad = async function (sh, buf) {
+        var k = fkey(sh.file);
+        if (_pdf[k] || _busy[k] || _fail[k]) return;
+        if (!window.pdfjsLib) { _fail[k] = _t('PDF 기능을 불러오지 못했습니다', 'PDF support unavailable'); renderRight(); return; }
+        _busy[k] = true;
+        try {
+            if (!buf) {
+                var url = fileUrl(sh.file);
+                if (sh.kind === 'office') url = url.replace('/doc/get?', '/doc/to-pdf?');
+                var r = await fetch(url);
+                if (!r.ok) {
+                    var why = 'HTTP ' + r.status;
+                    try { var j = await r.json(); if (j && j.error) why = j.error; } catch (e2) { /* 본문 없음 */ }
+                    if (sh.kind === 'office' && r.status === 404 && !/파일이 없/.test(why)) why = _t('백엔드를 재시작해야 오피스 문서 미리보기가 됩니다', 'Restart the backend to preview Office files');
+                    throw new Error(why);
+                }
+                buf = await r.arrayBuffer();
+            }
+            _pdf[k] = await window.pdfjsLib.getDocument({ data: buf }).promise;
+            _pages[k] = _pdf[k].numPages || 1;
+        } catch (e) {
+            _fail[k] = (e && e.message) || String(e);
+        } finally { delete _busy[k]; }
+        renderRight();
+    };
+    var pageRender = async function (sh, p) {
+        var k = fkey(sh.file), pk = k + '#' + p;
+        if (_prev[pk] || _busy[pk] || _fail[pk] || !_pdf[k]) return;
+        _busy[pk] = true;
+        try {
+            var page = await _pdf[k].getPage(p);
+            var vp1 = page.getViewport({ scale: 1 });
+            var vp = page.getViewport({ scale: Math.max(1, Math.min(4, 2200 / (vp1.width || 2200))) });
+            var cv = document.createElement('canvas');
+            cv.width = vp.width; cv.height = vp.height;
+            await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+            _prev[pk] = cv.toDataURL('image/png');
+        } catch (e) { _fail[pk] = (e && e.message) || String(e); } finally { delete _busy[pk]; }
+        renderRight();
+    };
+    var pageOf = function (sh) { return ST.page[sh.id] || sh.page || 1; };
+    // 지금 보이는 그림 주소 — 없으면 '' (불러오는 중이면 불러오기를 건다)
+    var srcOf = function (sh) {
+        if (!sh || !sh.file) return '';
+        var k = fkey(sh.file);
+        if (sh.kind === 'image') return _seed[k] || fileUrl(sh.file);
+        if (sh.kind === 'pdf' || sh.kind === 'office') {
+            if (!_pdf[k]) { pdfLoad(sh); return ''; }
+            var p = Math.min(pageOf(sh), _pages[k] || 1);
+            if (!_prev[k + '#' + p]) { pageRender(sh, p); return ''; }
+            return _prev[k + '#' + p];
+        }
+        return '';
+    };
+
+    // ── 업로드 ───────────────────────────────────────────────────────
+    var addFiles = async function (files, opts) {
+        opts = opts || {};
+        files = Array.prototype.slice.call(files || []);
+        if (!files.length) return;
+        if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return; }
+        var folder = folderRel(), added = 0, u = unitOf();
+        for (var i = 0; i < files.length; i++) {
+            var f = files[i];
+            var nm = safeName((u ? u + '_' : '') + stamp() + '_' + (i + 1) + '_' + (f.name || 'file'));
+            _toast(_t('올리는 중… ', 'Uploading… ') + (f.name || ''), 'info', 2000);
+            var r = await window._dgUploadBlob(folder, nm, f, { forceOverwrite: false });
+            if (!r || !r.ok) { _toast('⚠️ ' + (f.name || '') + ' — ' + ((r && r.error) || _t('업로드 실패', 'upload failed')), 'error', 7000); continue; }
+            var kind = kindOf(f.name, f.type);
+            var file = { folder: folder, name: r.name || nm, orig: f.name || nm, type: f.type || '', size: f.size || 0 };
+            var sh = { id: newId(), title: String(f.name || nm).replace(/\.[^.]+$/, ''), cat: opts.cat || catGuess(f.name, kind), kind: kind, file: file, page: 1, marks: [] };
+            if (opts.from) { sh.from = opts.from; sh.title = opts.from + _t(' 캡처', ' capture'); sh.cat = 'model3d'; }
+            if (kind === 'image') { try { _seed[fkey(file)] = URL.createObjectURL(f); } catch (e) { /* 미리보기만 늦다 */ } }
+            else if (kind === 'pdf') { try { pdfLoad(sh, await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
+            var d = dataW();
+            d.sheets.push(sh); d.active = sh.id; added++;
+        }
+        if (added) { _dirty(); _toast(_t('자료 ' + added + '개를 등록했습니다.', added + ' file(s) added.'), 'success'); }
+        renderAll();
+    };
+
+    // ── 자동 가져오기 후보 — NAS 부품배치 폴더 + Document 페이지에 이미 올린 첨부 ──
+    var collectAutoCands = async function () {
+        var d = data(), have = {}, out = [], seen = {};
+        d.sheets.forEach(function (s) { have[fkey(s.file)] = 1; });
+        var push = function (f, src, pri) {
+            var k = fkey(f);
+            if (!f.name || have[k] || seen[k]) return;
+            var kind = kindOf(f.name, f.type);
+            if (kind === 'other') return;
+            seen[k] = 1;
+            out.push({ file: { folder: f.folder, name: f.name, orig: f.orig || f.name, type: f.type || '', size: f.size || 0 }, kind: kind, src: src, pri: pri });
+        };
+        // ① NAS 부품배치 폴더(다른 PC 에서 올렸거나 NAS 에 직접 넣은 파일)
+        try {
+            var r = await fetch(BACKEND + '/doc/list?folder=' + encodeURIComponent(folderRel()));
+            var j = await r.json().catch(function () { return {}; });
+            (j.files || []).forEach(function (f) { push({ folder: folderRel(), name: f.name, size: f.size }, _t('NAS ▸ ', 'NAS ▸ ') + P.folder, 0); });
+        } catch (e) { /* 백엔드 없음 — 문서 첨부만 */ }
+        // ② Document 페이지 첨부(모델명세서 사진·2D 도면·고객 도면 등) — tabData.documents 를 훑는다
+        var u = unitOf(), docs = (window.tabData && window.tabData.documents) || {};
+        var defFolder = 'DOCUMENT/' + projFolderName() + '/attach';
+        var walk = function (o, path, depth) {
+            if (!o || depth > 9) return;
+            if (Array.isArray(o)) {
+                o.forEach(function (a) {
+                    if (a && typeof a === 'object' && typeof a.name === 'string' && (a.folder || a.orig)) {
+                        var pathTxt = path.join(' ▸ ');
+                        var mine = !u || pathTxt.indexOf('#' + u) >= 0 || pathTxt.indexOf('#') < 0;
+                        push({ folder: a.folder || defFolder, name: a.name, orig: a.orig, type: a.type, size: a.size }, 'Document ▸ ' + pathTxt, mine ? 1 : 2);
+                    } else walk(a, path, depth + 1);
+                });
+                return;
+            }
+            if (typeof o !== 'object') return;
+            Object.keys(o).forEach(function (k) { walk(o[k], path.concat(k), depth + 1); });
+        };
+        walk(docs, [], 0);
+        out.sort(function (a, b) { return a.pri - b.pri; });
+        return out;
+    };
+
+    // ── BOM 등록 점검 ────────────────────────────────────────────────
+    var checkBom = function () {
+        var st = bomStore(), res = [], u = unitOf();
+        var add = function (lv, msg, codes) { res.push({ lv: lv, msg: msg, codes: codes || [] }); };
+        if (!st || !st.rows || !st.rows.length) {
+            add('err', _t('이 모델(' + (u || '-') + ')에 BOM 이 없습니다 — 헤더의 🔄 SAP 조회로 먼저 가져오세요.', 'No BOM for this model — fetch it from SAP first.'));
+            return res;
+        }
+        var items = level1(st), d = data(), pm = placedMap(d);
+        add('info', _t('자재 ' + (st.material || '-') + ' · ' + (st.explosion === 'single' ? '단일 레벨' : '다단계') + ' · 전체 ' + st.rows.length + '줄 · 1레벨 ' + items.length + '종',
+            'Material ' + (st.material || '-') + ' · ' + st.rows.length + ' rows · ' + items.length + ' level-1 items'));
+        var def = window._bomDefaultMaterial ? String(window._bomDefaultMaterial(u) || '') : '';
+        var nz = function (s) { return String(s || '').trim().replace(/^0+/, ''); };
+        if (def && st.material && nz(def) !== nz(st.material))
+            add('warn', _t('조회한 자재 ' + st.material + ' 가 Summary 모델 카드 KTK PN(' + def + ')과 다릅니다 — 다른 제품의 BOM 일 수 있습니다.',
+                'Fetched material ' + st.material + ' differs from the Summary KTK PN (' + def + ').'));
+        else if (def) add('ok', _t('자재번호가 Summary 모델 카드 KTK PN 과 같습니다.', 'Material matches the Summary KTK PN.'));
+        if (st.truncated) add('err', _t('SAP 결과가 잘렸습니다(총 ' + st.totalRows + '줄 중 일부) — 다시 조회하세요.', 'SAP result was truncated — fetch again.'));
+        if (window._bomHierOk && !window._bomHierOk(st)) add('warn', _t('계층(모자 관계)이 깨진 응답입니다 — ALV 정렬 확인. 1레벨 목록은 맞지만 하위 구성품 말풍선은 비어 있습니다.', 'Hierarchy is broken (ALV sort).'));
+        if (st.locOverflow) add('warn', _t('설치지점 ' + st.locOverflow + '줄을 부품에 붙이지 못했습니다(정렬된 레이아웃).', st.locOverflow + ' install-point rows could not be attached.'));
+        if (st.layoutApplied === false) add('info', _t('요청한 ALV 레이아웃이 적용되지 않았습니다(화면 기본 레이아웃으로 조회).', 'Requested ALV layout was not applied.'));
+        if (st.fetchedAt) {
+            var days = Math.floor((Date.now() - new Date(st.fetchedAt).getTime()) / 86400000);
+            if (days > P.staleDays) add('info', _t('BOM 조회가 ' + days + '일 전입니다 — 변경(ECO)이 있었다면 다시 조회하세요.', 'BOM was fetched ' + days + ' days ago.'));
+        }
+        if (!items.length) add('err', _t('1레벨 구성품이 없습니다 — 단일 레벨/다단계·자재번호를 확인하세요.', 'No level-1 components.'));
+        var noQty = items.filter(function (it) { return !(it.qty > 0); }).map(function (it) { return it.code; });
+        if (noQty.length) add('warn', _t('수량이 0/빈 1레벨 부품 ' + noQty.length + '개', noQty.length + ' level-1 item(s) with zero qty'), noQty);
+        var noDesc = items.filter(function (it) { return !String(it.desc || '').trim(); }).map(function (it) { return it.code; });
+        if (noDesc.length) add('warn', _t('구성부품내역이 빈 부품 ' + noDesc.length + '개', noDesc.length + ' item(s) without description'), noDesc);
+        var dup = items.filter(function (it) { return it.rows.length > 1; }).map(function (it) { return it.code; });
+        if (dup.length) add('info', _t('1레벨에 같은 코드가 여러 줄인 부품 ' + dup.length + '개(수량을 합쳐 셉니다)', dup.length + ' code(s) appear on several rows (summed)'), dup);
+        var locBad = [];
+        st.rows.forEach(function (r) {
+            var loc = String(r.EBORT || '').trim();
+            if (!loc) return;
+            var n = loc.split(',').filter(function (x) { return x.trim(); }).length, q = num(r.MENGE);
+            if (q > 0 && Math.abs(q - Math.round(q)) < 1e-9 && n !== Math.round(q)) locBad.push(String(r.IDNRK || ''));
+        });
+        if (locBad.length) add('warn', _t('설치지점 수와 수량이 다른 부품 ' + locBad.length + '개', locBad.length + ' item(s) whose install points ≠ qty'), locBad);
+        // 배치 쪽 점검
+        var codes = {}; items.forEach(function (it) { codes[it.code] = it; });
+        var orphan = [];
+        d.sheets.forEach(function (sh) { (sh.marks || []).forEach(function (m) { if (!codes[m.code] && orphan.indexOf(m.code) < 0) orphan.push(m.code); }); });
+        if (orphan.length) add('warn', _t('BOM 1레벨에 없는 코드의 표시 ' + orphan.length + '개 — BOM 이 바뀌었는지 확인(회색 점선 핀)', orphan.length + ' mark(s) for codes not in the BOM'), orphan);
+        var over = items.filter(function (it) { return countable(it) && (pm[it.code] || 0) > needOf(it); }).map(function (it) { return it.code; });
+        if (over.length) add('info', _t('BOM 수량보다 많이 표시된 부품 ' + over.length + '개', over.length + ' item(s) placed more than BOM qty'), over);
+        var miss = items.filter(function (it) { return statusOf(it, pm, d) === 'miss'; }).map(function (it) { return it.code; });
+        var part = items.filter(function (it) { return statusOf(it, pm, d) === 'part'; }).map(function (it) { return it.code; });
+        if (miss.length) add('warn', _t('도면에 표시 안 된 1레벨 부품 ' + miss.length + '개', miss.length + ' item(s) not placed'), miss);
+        if (part.length) add('warn', _t('수량만큼 다 표시 안 된 부품 ' + part.length + '개', part.length + ' item(s) partly placed'), part);
+        if (!miss.length && !part.length && items.length) add('ok', _t('모든 1레벨 부품이 위치를 찾았습니다 ✓', 'Every level-1 item is placed ✓'));
+        return res;
+    };
+
+    // ── BOM 행 깜박임 · 다시 누르면 원래 자리 ────────────────────────
+    var flashRow = function (tr) {
+        var cells = Array.prototype.slice.call(tr.cells || []);
+        var saved = cells.map(function (td) { return [td.style.getPropertyValue('background-color'), td.style.getPropertyPriority('background-color')]; });
+        var n = 0;
+        var tick = function () {
+            var on = n % 2 === 0;
+            cells.forEach(function (td, i) {
+                if (on) td.style.setProperty('background-color', 'rgba(230,126,34,.55)', 'important');
+                else td.style.setProperty('background-color', saved[i][0] || '', saved[i][1] || '');
+            });
+            if (++n < 6) setTimeout(tick, 280);
+        };
+        tick();
+    };
+    window.bomPlacementJump = function (code) {
+        code = String(code || '').trim();
+        if (!code) return;
+        var tab = document.getElementById('tab-bom');
+        if (tab && !tab.classList.contains('active') && window.switchTab) window.switchTab('bom');
+        var sc = document.getElementById('bom-table-scroll');
+        var canScroll = sc && sc.scrollHeight > sc.clientHeight + 2;
+        if (ST.jump && ST.jump.code === code) {          // 같은 코드 다시 = 원래 자리
+            if (canScroll) sc.scrollTop = ST.jump.top; else window.scrollTo(0, ST.jump.winTop || 0);
+            ST.jump = null; renderLeft();
+            _toast(_t('원래 위치로 돌아왔습니다.', 'Back to where you were.'), 'info', 1500);
+            return;
+        }
+        var inp = document.querySelector('#bom-body input[data-bom-note="' + _cssEsc(code) + '"]');
+        var tr = inp && inp.closest('tr');
+        if (!tr) { _toast(_t('BOM 표에서 ' + code + ' 행이 보이지 않습니다 — 검색어·접힌 레벨을 확인하세요.', 'Row ' + code + ' is not visible in the BOM table.'), 'warning'); return; }
+        if (!ST.jump) ST.jump = { top: sc ? sc.scrollTop : 0, winTop: window.scrollY || 0 };
+        ST.jump.code = code;
+        if (canScroll) {
+            var off = tr.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+            sc.scrollTop += off - sc.clientHeight / 2 + tr.offsetHeight / 2;
+        } else tr.scrollIntoView({ block: 'center' });
+        flashRow(tr);
+        renderLeft();
+    };
+
+    // ── 모달 틀 ──────────────────────────────────────────────────────
+    var OV = 'bomplace-overlay';
+    var ensureStyle = function () {
+        if (document.getElementById('bp-style')) return;
+        var s = document.createElement('style');
+        s.id = 'bp-style';
+        s.textContent = [
+            '#bomplace-box .bp-item{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--ui-cell-line,#e3e8ee);cursor:pointer;font-size:12px;}',
+            '#bomplace-box .bp-item:hover{background:var(--ui-zebra,#f6f8fa);}',
+            '#bomplace-box .bp-item.armed{background:#fff3cd;}',
+            '#bomplace-box .bp-item.jumped{box-shadow:inset 3px 0 0 #f08c00;}',
+            '#bomplace-box .bp-code{font-family:monospace;font-weight:600;color:var(--ui-accent,#00707d);text-decoration:underline dotted;cursor:pointer;}',
+            '#bomplace-box .bp-desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333;}',
+            '#bomplace-box .bp-cnt{font-size:11px;color:#888;white-space:nowrap;}',
+            '#bomplace-box .bp-st{width:14px;text-align:center;font-weight:700;}',
+            '#bomplace-box .st-done .bp-st{color:#2b8a3e;} #bomplace-box .st-part .bp-st{color:#e67700;} #bomplace-box .st-miss .bp-st{color:#c92a2a;} #bomplace-box .st-skip{opacity:.5;}',
+            '#bomplace-box .bp-skip{font-size:11px;color:#aaa;text-decoration:none;padding:0 2px;}',
+            '#bomplace-box .bp-skip:hover{color:#c92a2a;}',
+            '#bp-canvas{position:relative;margin:0 auto;}',
+            '#bp-canvas img.bp-img{display:block;width:100%;user-select:none;-webkit-user-drag:none;}',
+            '#bp-canvas.armed img.bp-img{cursor:crosshair;}',
+            '#bp-canvas .bp-pin{position:absolute;transform:translate(-50%,-50%);z-index:2;cursor:grab;white-space:nowrap;}',
+            '#bp-canvas .bp-pin-lbl{display:inline-block;background:#fff;border:2px solid #e03131;color:#c92a2a;border-radius:4px;padding:0 4px;font:600 11px/16px monospace;box-shadow:0 1px 3px rgba(0,0,0,.25);}',
+            '#bp-canvas .bp-pin.orphan .bp-pin-lbl{border-style:dashed;border-color:#999;color:#777;}',
+            '#bp-canvas .bp-pin.hl .bp-pin-lbl{background:#fff3bf;box-shadow:0 0 0 3px rgba(250,176,5,.65);}',
+            '#bp-canvas .bp-pin-tools{display:none;position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:3px;background:#fff;border:1px solid #ced4da;border-radius:4px;padding:0 2px;box-shadow:0 1px 4px rgba(0,0,0,.15);}',
+            '#bp-canvas .bp-pin:hover .bp-pin-tools{display:inline-flex;}',
+            '#bp-canvas .bp-pin-tools a{padding:0 3px;cursor:pointer;font-size:11px;line-height:18px;text-decoration:none;color:#333;}',
+            '#bp-canvas .bp-pt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#e03131;border:1.5px solid #fff;box-shadow:0 0 0 1px #e03131;z-index:1;cursor:move;}',
+            '#bomplace-box .bp-tab{display:inline-flex;align-items:center;gap:4px;max-width:180px;}',
+            '#bomplace-box .bp-tab span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+            '#bomplace-box .bp-chk-row{padding:6px 10px;border-bottom:1px solid var(--ui-cell-line,#e3e8ee);font-size:12.5px;}',
+            '#bomplace-box .bp-drop{border:2px dashed var(--ui-cell-line,#cfd8e3);border-radius:8px;padding:28px 16px;text-align:center;color:#888;font-size:12.5px;line-height:1.8;}'
+        ].join('\n');
+        document.head.appendChild(s);
+    };
+    var BTN = function (kind) { return window._uiBtnStyle ? window._uiBtnStyle(kind) : 'padding:0 9px; height:22px; border:1px solid #cfd8e3; border-radius:6px; background:#fff; cursor:pointer;'; };
+    var PILL = function (on) { return window._uiPillStyle ? window._uiPillStyle(on) : ''; };
+
+    var ensureModal = function () {
+        var ov = document.getElementById(OV);
+        if (ov) return ov;
+        ensureStyle();
+        ov = document.createElement('div');
+        ov.id = OV;
+        ov.style.cssText = 'display:none; position:fixed; inset:0; z-index:9500; pointer-events:none; background:none;';
+        ov.innerHTML = '<div id="bomplace-box" style="pointer-events:all; position:fixed; left:50%; top:6%; transform:translateX(-50%);'
+            + ' width:min(1200px,96vw); height:84vh; display:flex; flex-direction:column; background:#fff; border:1px solid #a3d9e0;'
+            + ' border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); overflow:hidden;">'
+            + '<div id="bomplace-drag" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; gap:10px;'
+            + ' padding:13px 18px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold; font-size:15px; cursor:grab;">'
+            + '<span id="bomplace-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>'
+            + '<button onclick="window.bomPlacementClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="flex-shrink:0; background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+            + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+            + '<div id="bomplace-body" style="flex:1; min-height:0; display:flex;">'
+            + '<div id="bp-left" style="width:clamp(200px, 34%, 300px); flex-shrink:0; display:flex; flex-direction:column; border-right:1px solid var(--ui-cell-line,#e3e8ee); min-height:0;"></div>'
+            + '<div id="bp-right" style="flex:1; min-width:0; display:flex; flex-direction:column; min-height:0;"></div>'
+            + '</div><input type="file" id="bp-file" multiple style="display:none"></div>';
+        document.body.appendChild(ov);
+        wire(ov);
+        if (window._makeDraggable) { try { window._makeDraggable('bomplace-box', 'bomplace-drag'); } catch (e) { /* 틀 실패가 기능을 막지 않게 */ } }
+        if (window._bindClickToFront) { try { window._bindClickToFront(OV); } catch (e) { /* 〃 */ } }
+        return ov;
+    };
+    var isOpen = function () {
+        var ov = document.getElementById(OV);
+        return !!(ov && ov.style.display !== 'none' && !ov.classList.contains('page-parked'));
+    };
+    window.bomPlacementIsOpen = isOpen;
+    window.bomPlacementOpen = function () {
+        var ov = ensureModal();
+        ov.classList.remove('page-parked');
+        ov.style.display = 'block';
+        if (window.bringModalToFront) { try { window.bringModalToFront(OV); } catch (e) { /* 무시 */ } }
+        renderAll();
+    };
+    window.bomPlacementClose = function () {
+        var ov = document.getElementById(OV);
+        if (ov) ov.style.display = 'none';
+        ST.armed = ''; ST.armPt = null;
+    };
+
+    // ── 그리기 ───────────────────────────────────────────────────────
+    var renderAll = function () {
+        if (!document.getElementById(OV)) return;
+        var st = bomStore(), u = unitOf();
+        var tEl = document.getElementById('bomplace-title');
+        if (tEl) tEl.textContent = '🧩 ' + _t('부품배치', 'Part placement') + (u ? ' — ' + u : '') + (st && st.material ? ' · ' + st.material : '');
+        renderLeft(); renderRight();
+    };
+
+    var renderLeft = function () {
+        var el = document.getElementById('bp-left');
+        if (!el) return;
+        var st = bomStore(), d = data(), items = level1(st), pm = placedMap(d);
+        if (!items.length) {
+            el.innerHTML = '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">'
+                + _esc(_t('BOM 1레벨 부품이 없습니다.\nBOM 페이지에서 🔄 SAP 조회를 먼저 하세요.', 'No level-1 BOM items. Fetch the BOM first.')).replace(/\n/g, '<br>')
+                + '<div style="margin-top:10px;"><button data-bp-act="check" style="' + BTN('accent') + '">🩺 ' + _esc(_t('BOM 점검', 'Check BOM')) + '</button></div></div>';
+            return;
+        }
+        var cnt = { done: 0, part: 0, miss: 0, skip: 0 };
+        items.forEach(function (it) { cnt[statusOf(it, pm, d)]++; });
+        var target = items.length - cnt.skip, pct = target ? Math.round(cnt.done / target * 100) : 100;
+        var fl = function (k, label, n) { return '<button data-bp-filter="' + k + '" style="' + PILL(ST.filter === k) + '">' + _esc(label) + (n != null ? ' ' + n : '') + '</button>'; };
+        var h = '<div style="padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px; flex-shrink:0;">'
+            + '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">'
+            + '<b style="color:var(--ui-accent,#00707d);">' + _esc(_t('1레벨 ' + items.length + '종 · 위치 확인 ', items.length + ' level-1 · placed ')) + pct + '%</b>'
+            + '<button data-bp-act="check" title="' + _esc(_t('BOM 이 잘 등록됐는지·누락이 없는지 점검', 'Check BOM registration and missing items')) + '" style="' + BTN('accent') + '">🩺 ' + _esc(_t('점검', 'Check')) + '</button></div>'
+            + '<div style="height:6px; background:#eef1f4; border-radius:3px; overflow:hidden; margin-bottom:6px;"><div style="height:100%; width:' + pct + '%; background:' + (pct === 100 ? '#2b8a3e' : 'var(--ui-accent,#00707d)') + ';"></div></div>'
+            + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">'
+            + fl('all', _t('전체', 'All'), items.length) + fl('miss', _t('누락', 'Missing'), cnt.miss) + fl('part', _t('일부', 'Partial'), cnt.part) + fl('done', _t('완료', 'Done'), cnt.done)
+            + ((cnt.miss + cnt.part) ? '<button data-bp-act="next" title="' + _esc(_t('다음 누락 부품을 찍을 준비', 'Arm the next missing item')) + '" style="' + BTN('danger') + '">▶ ' + _esc(_t('다음 누락', 'Next missing')) + '</button>' : '')
+            + '</div>'
+            + (cnt.skip ? '<div style="margin-top:4px; color:#888; font-size:11px;">' + _esc(_t('⊘ 배치 불필요로 뺀 부품 ' + cnt.skip + '개', cnt.skip + ' excluded')) + '</div>' : '')
+            + '</div><div id="bp-list" style="flex:1; min-height:0; overflow-y:auto;">';
+        var icon = { done: '✓', part: '◐', miss: '○', skip: '⊘' };
+        var shown = 0;
+        items.forEach(function (it) {
+            var s = statusOf(it, pm, d);
+            if (ST.filter !== 'all' && ST.filter !== s) return;
+            shown++;
+            var have = pm[it.code] || 0;
+            h += '<div class="bp-item st-' + s + (ST.armed === it.code ? ' armed' : '') + (ST.jump && ST.jump.code === it.code ? ' jumped' : '') + '"'
+                + ' data-bp-item="' + _esc(it.code) + '" title="' + _esc(tipOf(it, have) + '\n\n' + _t('누르면 도면에 찍을 준비 · 코드를 누르면 BOM 행으로', 'Click to place · click the code to jump to the BOM row')) + '">'
+                + '<span class="bp-st">' + icon[s] + '</span>'
+                + '<span class="bp-code" data-bp-code="' + _esc(it.code) + '">' + _esc(it.code) + '</span>'
+                + '<span class="bp-desc">' + _esc(it.desc) + '</span>'
+                + '<span class="bp-cnt">' + have + '/' + needOf(it) + (countable(it) ? '' : ' ' + _esc(it.unit)) + '</span>'
+                + '<a class="bp-skip" data-bp-skip="' + _esc(it.code) + '" title="' + _esc(s === 'skip' ? _t('배치 대상으로 되돌리기', 'Include again') : _t('배치 불필요(누락 점검에서 뺌 — 소모품·포장재 등)', 'Exclude from placement check')) + '">' + (s === 'skip' ? '↺' : '⊘') + '</a>'
+                + '</div>';
+        });
+        if (!shown) h += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('해당하는 부품이 없습니다.', 'Nothing here.')) + '</div>';
+        h += '</div>';
+        var keep = document.getElementById('bp-list');
+        var top = keep ? keep.scrollTop : 0;
+        el.innerHTML = h;
+        var nl = document.getElementById('bp-list');
+        if (nl) nl.scrollTop = top;
+    };
+
+    var toolbarHtml = function (d, sh) {
+        var h = '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">';
+        d.sheets.forEach(function (s) {
+            var cm = catMeta(s.cat), on = sh && s.id === sh.id;
+            var n = (s.marks || []).length;
+            h += '<button class="bp-tab" data-bp-sheet="' + _esc(s.id) + '" title="' + _esc((s.file && s.file.orig) || s.title) + '\n' + _esc(_t('두 번 누르면 이름 바꾸기', 'Double-click to rename')) + '" style="' + PILL(on) + '">'
+                + cm.ic + ' <span class="t">' + _esc(s.title || '-') + '</span>' + (n ? ' <span style="opacity:.7;">' + n + '</span>' : '') + '</button>';
+        });
+        h += '<button data-bp-act="upload" title="' + _esc(_t('사진·도면·분해도·3D·기타 파일 올리기 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload photos, drawings, 3D… (drag & drop / Ctrl+V)')) + '" style="' + BTN('accent') + '">＋ ' + _esc(_t('자료', 'File')) + '</button>'
+            + '<button data-bp-act="auto" title="' + _esc(_t('NAS 부품배치 폴더·Document 첨부에서 가져오기', 'Import from NAS folder / Document attachments')) + '" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button>'
+            + '</div>';
+        if (sh) {
+            var k = fkey(sh.file), pages = _pages[k] || 0, p = pageOf(sh);
+            h += '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">'
+                + '<select data-bp-cat style="height:22px; ' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + '">'
+                + P.cats.map(function (c) { return '<option value="' + c.k + '"' + (c.k === sh.cat ? ' selected' : '') + '>' + c.ic + ' ' + _esc(_t(c.ko, c.en)) + '</option>'; }).join('') + '</select>'
+                + (pages > 1 ? '<button data-bp-act="pg-" style="' + BTN() + '">◀</button><span style="color:#555;">' + p + ' / ' + pages + '</span><button data-bp-act="pg+" style="' + BTN() + '">▶</button>' : '')
+                + (sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office'
+                    ? '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>'
+                      + '<button data-bp-act="zoom-" title="' + _esc(_t('축소', 'Zoom out')) + '" style="' + BTN() + '">－</button>'
+                      + '<span style="color:#555; min-width:38px; text-align:center;">' + Math.round(ST.zoom * 100) + '%</span>'
+                      + '<button data-bp-act="zoom+" title="' + _esc(_t('확대', 'Zoom in')) + '" style="' + BTN() + '">＋</button>'
+                      + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤', 'Fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
+                    : '')
+                + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
+                + (sh.from ? '<span style="color:#888;" title="' + _esc(_t('3D/CAD 파일 화면을 캡처한 도면', 'Capture of a 3D/CAD file')) + '">🧊 ' + _esc(sh.from) + '</span>' : '')
+                + '<span style="flex:1;"></span>'
+                + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 목록에서 삭제 (NAS 파일은 남깁니다)', 'Remove this sheet and its marks (NAS file is kept)')) + '" style="' + BTN('danger') + '">🗑️</button>'
+                + '</div>';
+        }
+        var banner = '';
+        if (ST.armPt) banner = '🎯 ' + _t('지시선 끝(정확한 위치)을 도면에서 누르세요 · Esc 취소', 'Click the exact point on the drawing · Esc to cancel');
+        else if (ST.armed) {
+            var it = level1().filter(function (x) { return x.code === ST.armed; })[0];
+            var left = it ? Math.max(0, needOf(it) - (placedMap()[it.code] || 0)) : 0;
+            banner = '📍 ' + ST.armed + ' ' + (it ? it.desc : '') + ' — ' + _t('도면을 눌러 위치를 찍으세요', 'click the drawing to place') + (left ? _t(' (남은 수량 ' + left + ')', ' (' + left + ' left)') : '') + ' · Esc ' + _t('끝', 'done');
+        }
+        if (banner) h += '<div style="flex-shrink:0; padding:5px 10px; background:#fff3cd; color:#7a5200; font-size:12px; border-bottom:1px solid #f1d98a;">' + _esc(banner) + '</div>';
+        return h;
+    };
+
+    var stageHtml = function (d, sh) {
+        if (ST.panel === 'check') {
+            var res = checkBom(), col = { err: '#c92a2a', warn: '#e67700', info: '#555', ok: '#2b8a3e' }, ic = { err: '⛔', warn: '⚠️', info: 'ℹ️', ok: '✅' };
+            return '<div style="flex:1; min-height:0; overflow:auto;">'
+                + '<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">'
+                + '<b style="color:var(--ui-accent,#00707d);">🩺 ' + _esc(_t('BOM 등록 · 배치 점검', 'BOM & placement check')) + '</b>'
+                + '<button data-bp-act="panel-close" style="' + BTN() + '">' + _esc(_t('도면으로', 'Back to drawing')) + '</button></div>'
+                + res.map(function (r) {
+                    var codes = r.codes.slice(0, P.maxListInCheck).map(function (c) {
+                        return '<span class="bp-code" data-bp-code="' + _esc(c) + '" style="margin-right:6px;">' + _esc(c) + '</span>';
+                    }).join('') + (r.codes.length > P.maxListInCheck ? '<span style="color:#888;">… +' + (r.codes.length - P.maxListInCheck) + '</span>' : '');
+                    return '<div class="bp-chk-row"><span style="color:' + col[r.lv] + ';">' + ic[r.lv] + ' ' + _esc(r.msg) + '</span>'
+                        + (codes ? '<div style="margin:3px 0 0 22px; font-size:12px;">' + codes + '</div>' : '') + '</div>';
+                }).join('') + '</div>';
+        }
+        if (ST.panel === 'auto') {
+            var cands = ST.autoCands;
+            var hh = '<div style="flex:1; min-height:0; overflow:auto;">'
+                + '<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">'
+                + '<b style="color:var(--ui-accent,#00707d);">🔄 ' + _esc(_t('자동 가져오기 — NAS 부품배치 폴더 · Document 첨부', 'Auto import')) + '</b>'
+                + '<span><button data-bp-act="auto-add" style="' + BTN('accent') + '">' + _esc(_t('고른 것 등록', 'Add selected')) + '</button> '
+                + '<button data-bp-act="panel-close" style="' + BTN() + '">' + _esc(_t('닫기', 'Close')) + '</button></span></div>';
+            if (!cands) hh += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('찾는 중…', 'Searching…')) + '</div>';
+            else if (!cands.length) hh += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('가져올 새 자료가 없습니다. ＋ 자료로 올려 주세요.', 'Nothing new to import.')) + '</div>';
+            else cands.forEach(function (c, i) {
+                hh += '<label style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12.5px; cursor:pointer;">'
+                    + '<input type="checkbox" data-bp-cand="' + i + '"' + (c.pri < 2 ? ' checked' : '') + ' style="width:14px; height:14px;">'
+                    + catMeta(catGuess(c.file.orig || c.file.name, c.kind)).ic + ' <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + _esc(c.file.orig || c.file.name) + '">' + _esc(c.file.orig || c.file.name) + '</span>'
+                    + '<span style="color:#888; font-size:11px; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + _esc(c.src) + '">' + _esc(c.src) + '</span></label>';
+            });
+            return hh + '</div>';
+        }
+        if (!sh) {
+            return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop">'
+                + _esc(_t('사진 · 도면 · 분해도 · 3D · 기타 자료를 여기에 끌어다 놓거나', 'Drop photos, drawings, exploded views, 3D files here, or')) + '<br>'
+                + '<button data-bp-act="upload" style="' + BTN('accent') + '">＋ ' + _esc(_t('자료 올리기', 'Upload')) + '</button> '
+                + '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>'
+                + _esc(_t('화면 캡처는 이 창에서 Ctrl+V', 'Paste a screen capture with Ctrl+V')) + '</div></div>';
+        }
+        if (sh.kind === 'cad' || sh.kind === 'other') {
+            return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop" style="text-align:left;">'
+                + '<div style="font-size:14px; color:#333; margin-bottom:6px;">🧊 <b>' + _esc((sh.file && sh.file.orig) || sh.title) + '</b></div>'
+                + _esc(_t('이 파일(3D·CAD)은 브라우저에서 바로 그릴 수 없습니다.', 'This 3D/CAD file cannot be drawn in the browser.')) + '<br>'
+                + '① <button data-bp-act="open" style="' + BTN('accent') + '">🖥 ' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '</button> '
+                + _esc(_t('— 부품이 잘 보이는 방향으로 돌려 놓고', '— rotate to a good view,')) + '<br>'
+                + '② ' + _esc(_t('Win+Shift+S 로 화면을 캡처한 뒤 이 창에 Ctrl+V', 'capture with Win+Shift+S and press Ctrl+V here')) + '<br>'
+                + '③ ' + _esc(_t('그 캡처가 "' + sh.title + ' 캡처" 도면으로 등록되고, 그 위에 부품을 찍습니다.', 'the capture becomes a drawing you can place parts on.'))
+                + '</div></div>';
+        }
+        var src = srcOf(sh), k = fkey(sh.file), p = pageOf(sh);
+        if (!src) {
+            var fail = _fail[k] || _fail[k + '#' + p];
+            return '<div style="flex:1; display:flex; align-items:center; justify-content:center; color:' + (fail ? '#c92a2a' : '#999') + '; font-size:12.5px; padding:20px; text-align:center;">'
+                + _esc(fail ? '⚠️ ' + _t('미리보기를 못 만들었습니다: ', 'Preview failed: ') + fail
+                    : (sh.kind === 'office' ? _t('오피스 문서를 PDF 로 바꾸는 중… (처음 한 번은 10~20초)', 'Converting the Office file…') : _t('미리보기 준비 중…', 'Preparing preview…'))) + '</div>';
+        }
+        var codes = {}; level1().forEach(function (it) { codes[it.code] = it; });
+        var pm = placedMap(d);
+        var marks = (sh.marks || []).map(function (m, i) { return { m: m, i: i }; }).filter(function (o) { return (o.m.p || 1) === p; });
+        var lines = marks.filter(function (o) { return o.m.pt; }).map(function (o) {
+            return '<line data-bp-line="' + o.i + '" x1="' + (o.m.x * 100) + '" y1="' + (o.m.y * 100) + '" x2="' + (o.m.pt.x * 100) + '" y2="' + (o.m.pt.y * 100)
+                + '" stroke="#e03131" stroke-width="1.6" vector-effect="non-scaling-stroke"></line>';
+        }).join('');
+        var hh2 = '<div id="bp-stage" style="flex:1; min-height:0; overflow:auto; background:#f4f6f8; padding:10px;">'
+            + '<div id="bp-canvas" class="' + (ST.armed || ST.armPt ? 'armed' : '') + '" style="width:' + Math.round(ST.zoom * 100) + '%;">'
+            + '<img class="bp-img" data-bp-img src="' + _esc(src) + '" draggable="false" ondragstart="return false;">'
+            + (lines ? '<svg style="position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none;" viewBox="0 0 100 100" preserveAspectRatio="none">' + lines + '</svg>' : '');
+        marks.forEach(function (o) {
+            var m = o.m, it = codes[m.code];
+            var tip = it ? tipOf(it, pm[m.code] || 0) : m.code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드입니다', '\n⚠️ not in the current BOM level 1');
+            tip += '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리) · 끌어서 이동 · 두 번 누르면 수량', 'Click → BOM row (again → back) · drag to move · double-click → qty');
+            hh2 += '<div class="bp-pin' + (it ? '' : ' orphan') + (ST.armed === m.code ? ' hl' : '') + '" data-bp-pin="' + o.i + '" style="left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%;" title="' + _esc(tip) + '">'
+                + '<span class="bp-pin-lbl">' + _esc(m.code) + ((m.qty || 1) > 1 ? ' ×' + m.qty : '') + '</span>'
+                + '<span class="bp-pin-tools">'
+                + '<a data-bp-pinact="pt" data-mi="' + o.i + '" title="' + _esc(m.pt ? _t('지시선 지우기', 'Remove leader line') : _t('지시선 — 정확한 위치 찍기', 'Leader line — click the exact point')) + '">🎯</a>'
+                + '<a data-bp-pinact="qty" data-mi="' + o.i + '" title="' + _esc(_t('수량', 'Qty')) + '">✏️</a>'
+                + '<a data-bp-pinact="del" data-mi="' + o.i + '" title="' + _esc(_t('삭제', 'Delete')) + '">✕</a></span></div>';
+            if (m.pt) hh2 += '<div class="bp-pt" data-bp-pt="' + o.i + '" style="left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%;" title="' + _esc(m.code + ' — ' + _t('끌어서 지점 이동', 'drag to move')) + '"></div>';
+        });
+        return hh2 + '</div></div>';
+    };
+
+    var renderRight = function () {
+        var el = document.getElementById('bp-right');
+        if (!el) return;
+        var d = data(), sh = activeSheet(d);
+        var stg = document.getElementById('bp-stage');
+        var keep = stg ? [stg.scrollLeft, stg.scrollTop] : null;
+        el.innerHTML = toolbarHtml(d, sh) + stageHtml(d, sh);
+        var ns = document.getElementById('bp-stage');
+        if (ns && keep) { ns.scrollLeft = keep[0]; ns.scrollTop = keep[1]; }
+    };
+    window.bomPlacementRender = function () { if (isOpen()) renderAll(); };
+
+    // ── 동작 ─────────────────────────────────────────────────────────
+    var arm = function (code) {
+        if (ST.armed === code) { ST.armed = ''; renderAll(); return; }
+        var sh = activeSheet();
+        if (!sh || !(sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office')) {
+            _toast(_t('먼저 사진·도면을 올리거나 고르세요(3D 는 화면 캡처를 Ctrl+V).', 'Upload or pick a drawing first.'), 'warning');
+        }
+        ST.armed = code; ST.armPt = null; ST.panel = '';
+        // 이미 찍힌 핀이 다른 쪽·다른 자료에 있고 지금 자료엔 없으면 그 자료로 넘어간다
+        var d = data();
+        if (sh && !(sh.marks || []).some(function (m) { return m.code === code; })) {
+            var other = d.sheets.filter(function (s) { return (s.marks || []).some(function (m) { return m.code === code; }); })[0];
+            if (other && other.id !== sh.id && (ST.filter === 'done' || ST.filter === 'part')) d.active = other.id;
+        }
+        renderAll();
+    };
+    var placeAt = function (ev) {
+        var img = ev.target;
+        var r = img.getBoundingClientRect();
+        var x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+        var y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+        var d = dataW(), sh = activeSheet(d);
+        if (!sh) return;
+        if (ST.armPt) {
+            var mk = (sh.marks || [])[ST.armPt.mi];
+            if (mk) { mk.pt = { x: x, y: y }; _dirty(); }
+            ST.armPt = null; renderRight();
+            return;
+        }
+        if (!ST.armed) return;
+        var it = level1().filter(function (o) { return o.code === ST.armed; })[0];
+        var have = placedMap(d)[ST.armed] || 0;
+        var need = it ? needOf(it) : 1;
+        var qty = 1;
+        sh.marks = sh.marks || [];
+        var m = { code: ST.armed, qty: qty, x: x, y: y };
+        var p = pageOf(sh); if (p > 1) m.p = p;
+        sh.marks.push(m);
+        _dirty();
+        if (have + qty >= need) ST.armed = '';   // 수량만큼 다 찍으면 끝
+        renderAll();
+    };
+    var pinAct = function (act, mi) {
+        var d = dataW(), sh = activeSheet(d);
+        var m = sh && (sh.marks || [])[mi];
+        if (!m) return;
+        if (act === 'del') {
+            if (!confirm(_t(m.code + ' 표시를 삭제합니다.', 'Delete the mark for ' + m.code + '?'))) return;
+            sh.marks.splice(mi, 1); _dirty(); renderAll(); return;
+        }
+        if (act === 'qty') {
+            var v = prompt(_t(m.code + ' — 이 자리에 있는 수량', m.code + ' — quantity at this spot'), String(m.qty || 1));
+            if (v == null) return;
+            var n = parseInt(v, 10);
+            if (!(n > 0)) { _toast(_t('1 이상의 숫자를 적어 주세요.', 'Enter a number ≥ 1.'), 'warning'); return; }
+            m.qty = n; _dirty(); renderAll(); return;
+        }
+        if (act === 'pt') {
+            if (m.pt) { delete m.pt; _dirty(); renderRight(); return; }
+            ST.armPt = { mi: mi }; ST.armed = ''; renderAll();
+        }
+    };
+    var _pinClickTimer = null;
+    var dragPin = function (ev, pinEl, mi, isPt) {
+        var img = document.querySelector('#bp-canvas img.bp-img');
+        if (!img) return;
+        var d = dataW(), sh = activeSheet(d), m = sh && sh.marks[mi];
+        if (!m) return;
+        var sx = ev.clientX, sy = ev.clientY, moved = false;
+        var ox = isPt ? m.pt.x : m.x, oy = isPt ? m.pt.y : m.y;
+        var line = document.querySelector('#bp-canvas [data-bp-line="' + mi + '"]');
+        var onMove = function (e) {
+            if (!moved && Math.abs(e.clientX - sx) < 3 && Math.abs(e.clientY - sy) < 3) return;
+            moved = true;
+            var r = img.getBoundingClientRect();
+            var x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+            var y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+            pinEl.style.left = (x * 100) + '%'; pinEl.style.top = (y * 100) + '%';
+            if (isPt) { m.pt.x = x; m.pt.y = y; if (line) { line.setAttribute('x2', x * 100); line.setAttribute('y2', y * 100); } }
+            else { m.x = x; m.y = y; if (line) { line.setAttribute('x1', x * 100); line.setAttribute('y1', y * 100); } }
+        };
+        var onUp = function () {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            if (!moved) {   // 누르기 = BOM 행으로 — 두 번 누르기(수량)와 겹치지 않게 잠깐 기다린다
+                if (!isPt) { clearTimeout(_pinClickTimer); _pinClickTimer = setTimeout(function () { window.bomPlacementJump(m.code); }, 240); }
+                return;
+            }
+            // 실수로 끌린 이동이 저장되지 않게 — 라벨사양서 부착 위치와 같은 규칙(핀만, 지시선 끝은 묻지 않음)
+            if (isPt || confirm(_t('위치를 변경하시겠습니까?', 'Change the position?'))) { _dirty(); return; }
+            m.x = ox; m.y = oy;
+            pinEl.style.left = (ox * 100) + '%'; pinEl.style.top = (oy * 100) + '%';
+            if (line) { line.setAttribute('x1', ox * 100); line.setAttribute('y1', oy * 100); }
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    };
+
+    var wire = function (ov) {
+        var box = ov.querySelector('#bomplace-box');
+        box.addEventListener('mousedown', function (ev) {
+            var t = ev.target;
+            if (t.closest('[data-bp-pinact]')) return;
+            var pt = t.closest('[data-bp-pt]');
+            if (pt) { ev.preventDefault(); ev.stopPropagation(); dragPin(ev, pt, +pt.getAttribute('data-bp-pt'), true); return; }
+            var pin = t.closest('[data-bp-pin]');
+            if (pin) { ev.preventDefault(); ev.stopPropagation(); dragPin(ev, pin, +pin.getAttribute('data-bp-pin'), false); }
+        });
+        box.addEventListener('click', function (ev) {
+            var t = ev.target, a;
+            if ((a = t.closest('[data-bp-pinact]'))) { ev.stopPropagation(); pinAct(a.getAttribute('data-bp-pinact'), +a.getAttribute('data-mi')); return; }
+            if ((a = t.closest('[data-bp-code]'))) { ev.stopPropagation(); window.bomPlacementJump(a.getAttribute('data-bp-code')); return; }
+            if ((a = t.closest('[data-bp-skip]'))) {
+                ev.stopPropagation();
+                var d0 = dataW(), c0 = a.getAttribute('data-bp-skip');
+                if (d0.skip[c0]) delete d0.skip[c0]; else d0.skip[c0] = true;
+                _dirty(); renderLeft(); return;
+            }
+            if ((a = t.closest('[data-bp-item]'))) { arm(a.getAttribute('data-bp-item')); return; }
+            if ((a = t.closest('[data-bp-filter]'))) { ST.filter = a.getAttribute('data-bp-filter'); renderLeft(); return; }
+            if ((a = t.closest('[data-bp-sheet]'))) {
+                var d1 = dataW(); d1.active = a.getAttribute('data-bp-sheet'); ST.panel = ''; ST.armPt = null;
+                renderRight(); return;
+            }
+            if (t.matches && t.matches('img.bp-img')) { placeAt(ev); return; }
+            if ((a = t.closest('[data-bp-act]'))) act(a.getAttribute('data-bp-act'));
+        });
+        box.addEventListener('dblclick', function (ev) {
+            var a = ev.target.closest('[data-bp-sheet]');
+            if (a) {
+                var d = dataW(), sh = sheetById(d, a.getAttribute('data-bp-sheet'));
+                if (!sh) return;
+                var v = prompt(_t('자료 이름', 'Sheet name'), sh.title || '');
+                if (v != null && v.trim()) { sh.title = v.trim(); _dirty(); renderRight(); }
+                return;
+            }
+            var pin = ev.target.closest('[data-bp-pin]');
+            if (pin) { clearTimeout(_pinClickTimer); pinAct('qty', +pin.getAttribute('data-bp-pin')); }
+        });
+        box.addEventListener('change', function (ev) {
+            if (ev.target.matches('[data-bp-cat]')) {
+                var sh = activeSheet(dataW());
+                if (sh) { sh.cat = ev.target.value; _dirty(); renderRight(); }
+            }
+        });
+        var fi = box.querySelector('#bp-file');
+        fi.addEventListener('change', function () {
+            addFiles(fi.files, {}).then(function () { fi.value = ''; });
+        });
+        // 끌어다 놓기 — 앱 전역 드롭(js/04f, 엑셀 통째 불러오기)이 같이 돌지 않게 막는다
+        box.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.stopPropagation(); });
+        box.addEventListener('drop', function (ev) {
+            ev.preventDefault(); ev.stopPropagation();
+            var fs = ev.dataTransfer && ev.dataTransfer.files;
+            if (fs && fs.length) addFiles(fs, {});
+        });
+    };
+    var act = async function (a) {
+        var d = data(), sh = activeSheet(d);
+        if (a === 'upload') { var fi = document.getElementById('bp-file'); if (fi) fi.click(); return; }
+        if (a === 'check') { ST.panel = 'check'; ST.armed = ''; ST.armPt = null; renderAll(); return; }
+        if (a === 'panel-close') { ST.panel = ''; renderRight(); return; }
+        if (a === 'auto') {
+            ST.panel = 'auto'; ST.autoCands = null; renderRight();
+            ST.autoCands = await collectAutoCands(); renderRight(); return;
+        }
+        if (a === 'auto-add') {
+            var picks = Array.prototype.slice.call(document.querySelectorAll('#bp-right [data-bp-cand]:checked')).map(function (c) { return ST.autoCands[+c.getAttribute('data-bp-cand')]; });
+            if (!picks.length) { _toast(_t('고른 자료가 없습니다.', 'Nothing selected.'), 'warning'); return; }
+            var dw = dataW();
+            picks.forEach(function (c) {
+                var s = { id: newId(), title: String(c.file.orig || c.file.name).replace(/\.[^.]+$/, ''), cat: catGuess(c.file.orig || c.file.name, c.kind), kind: c.kind, file: c.file, page: 1, marks: [] };
+                dw.sheets.push(s); dw.active = s.id;
+            });
+            _dirty(); ST.panel = ''; ST.autoCands = null;
+            _toast(_t('자료 ' + picks.length + '개를 등록했습니다.', picks.length + ' added.'), 'success');
+            renderAll(); return;
+        }
+        if (a === 'next') {
+            var pm = placedMap(d), items = level1();
+            var nx = items.filter(function (it) { var s = statusOf(it, pm, d); return s === 'miss' || s === 'part'; });
+            if (!nx.length) return;
+            var i0 = 0;
+            for (var i = 0; i < nx.length; i++) if (nx[i].code === ST.armed) { i0 = (i + 1) % nx.length; break; }
+            ST.armed = ''; arm(nx[i0].code);
+            var el = document.querySelector('#bp-list [data-bp-item="' + _cssEsc(nx[i0].code) + '"]');
+            if (el) el.scrollIntoView({ block: 'nearest' });
+            return;
+        }
+        if (!sh) return;
+        if (a === 'pg-' || a === 'pg+') {
+            var n = _pages[fkey(sh.file)] || 1, p = pageOf(sh) + (a === 'pg+' ? 1 : -1);
+            ST.page[sh.id] = Math.max(1, Math.min(n, p)); renderRight(); return;
+        }
+        if (a === 'zoom+') { ST.zoom = Math.min(4, Math.round((ST.zoom * 1.25) * 100) / 100); renderRight(); return; }
+        if (a === 'zoom-') { ST.zoom = Math.max(0.25, Math.round((ST.zoom / 1.25) * 100) / 100); renderRight(); return; }
+        if (a === 'zoom0') { ST.zoom = 1; renderRight(); return; }
+        if (a === 'open') {
+            if (window._dsOpenNative) window._dsOpenNative(sh.file.folder, sh.file.name);
+            else window.open(fileUrl(sh.file), '_blank');
+            return;
+        }
+        if (a === 'sheet-del') {
+            var nm = (sh.marks || []).length;
+            if (!confirm(_t('"' + sh.title + '" 자료를 목록에서 삭제합니다' + (nm ? ' (표시 ' + nm + '개도 같이)' : '') + '.\nNAS 파일은 남습니다.',
+                'Remove "' + sh.title + '"' + (nm ? ' and its ' + nm + ' marks' : '') + '? The NAS file is kept.'))) return;
+            var dw2 = dataW();
+            dw2.sheets = dw2.sheets.filter(function (s) { return s.id !== sh.id; });
+            dw2.active = dw2.sheets.length ? dw2.sheets[dw2.sheets.length - 1].id : '';
+            _dirty(); renderAll();
+        }
+    };
+
+    // Ctrl+V — 이 창이 열려 있고 입력칸이 아닐 때만. 3D/CAD 자료를 보고 있으면 그 캡처로 이어 등록.
+    document.addEventListener('paste', function (e) {
+        if (!isOpen()) return;
+        var tg = e.target;
+        if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+        var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(e, 'bom_capture') : [];
+        if (!files.length) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        var sh = activeSheet();
+        addFiles(files, (sh && (sh.kind === 'cad' || sh.kind === 'other')) ? { from: sh.title } : {});
+    }, true);
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || !isOpen() || !(ST.armed || ST.armPt)) return;
+        ST.armed = ''; ST.armPt = null; renderAll();
+        e.stopPropagation();
+    }, true);
+
+    // BOM 이 다시 그려지면(조회·모델 전환) 열린 창도 같이
+    if (typeof window.bomRender === 'function' && !window.bomRender._bpWrapped) {
+        var _orig = window.bomRender;
+        window.bomRender = function () {
+            var r = _orig.apply(this, arguments);
+            try { if (isOpen()) { ST.jump = null; renderAll(); } } catch (e) { /* 창 갱신 실패가 BOM 을 막지 않게 */ }
+            return r;
+        };
+        window.bomRender._bpWrapped = true;
+    }
+    // 모달 규칙 등록(데이터 목록 — js/19 여백 맞춤 · js/82 페이지 주차)
+    if (window.MODAL_FIT_WIDE && window.MODAL_FIT_WIDE.indexOf('bomplace-box') < 0) window.MODAL_FIT_WIDE.push('bomplace-box');
+    if (window.PAGE_PARK_MODALS && window.PAGE_PARK_MODALS.indexOf(OV) < 0) window.PAGE_PARK_MODALS.push(OV);
+    try {
+        if (localStorage.getItem('gantt_bomplace_off') === '1') {
+            var b = document.getElementById('bom-place-btn'); if (b) b.style.display = 'none';
+        }
+    } catch (e) { /* 무시 */ }
+
+    // 하네스용
+    window._bomPlacementInternals = { level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
+        data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf };
+})();
