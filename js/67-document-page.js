@@ -320,7 +320,10 @@
                         //    자동(Project list ▸ Factory, 없으면 공통값)은 그대로 맨 위에 두고, 둘 중
                         //    하나를 바로 고를 수 있게 드롭다운도 같이 둔다. 다른 생산지가 생기면 여기
                         //    한 줄만 추가.
-                        { key: '제조지', from: 'pl:factory', hint: '예: Made in Vietnam (Project list ▸ Factory)',
+                        // 🏭➡️🌱 [2026-12-04, 사용자 요청 "제조지는 생산지로 변경"] 칸 이름(key)은
+                        //    그대로 둔다 — 저장 열쇠라 바꾸면 이미 적어 둔 값·`_docLabelSerialAuto`
+                        //    의 `fd['제조지']` 조회가 끊긴다. 화면에 보이는 이름만 `label` 로.
+                        { key: '제조지', label: '생산지', from: 'pl:factory', hint: '예: Made in Vietnam (Project list ▸ Factory)',
                           options: [{ v: 'Made in Korea', label: 'Korea' },
                                     { v: 'Made in Vietnam', label: 'Vietnam' }] },
                         // 📦 [2026-12-02 사용자 요청] "개발 단계도 표시해야 하니 셀 하나 추가 / PROTO·MP
@@ -1227,7 +1230,9 @@
         { key: '제조사', from: 'common:mfr', ko: '제조사', en: 'Manufacturer', notePrefix: true },
         { key: '주소', from: 'common:addr', ko: '주소', en: 'Address', notePrefix: true },
         // 제조지는 "Made in Vietnam" 처럼 그 자체로 완결된 문구라 접두어를 안 붙인다(실측 pptx).
-        { key: '제조지', from: 'pl:factory', ko: '제조지', en: 'Made in', notePrefix: false },
+        // 🌱 [2026-12-04, 사용자 요청 "제조지는 생산지로 변경"] 화면 이름만 바꾼다 — `key` 는
+        //    저장 열쇠라 그대로(`_docLabelSerialAuto`의 `fd['제조지']` 조회와 공유).
+        { key: '제조지', from: 'pl:factory', ko: '생산지', en: 'Made in', notePrefix: false },
         // 🆔🏷 [2026-12-03 사용자 요청] VENDOR I.D·DATE CODE·VIDEO F/W·TOUCH F/W 추가.
         //    VENDOR I.D 는 제조사·주소와 같은 "이 PC 공용 회사 정보"(`common:`, 기본값 4238).
         //    DATE CODE 는 실제 값이 아니라 제작 때마다 바뀌는 **빈칸 서식**이라(`label:
@@ -1260,6 +1265,14 @@
         _LABEL_QUICK_DEFS.forEach(function (fd) {
             var v = get(fd.key, fd.from);
             if (v) out.push({ def: fd, label: _t(fd.ko, fd.en), value: v });
+            // 🌏🆔 [2026-12-04, 사용자 요청 "제조지가 베트남인경우 VN1 이라는 식별 코드를 넣어야
+            //    하니까 제조지 식별코드 : VN1 로 하나 추가, 생산지 아래에"] 같은 정규식을
+            //    `_docLabelSerialAuto`(QR/바코드 자동 번호)에서 이미 쓰고 있다 — 거기와 **같은
+            //    판정**(영문 vietnam·한글 베트남 둘 다) 재사용. 아는 나라만(베트남→VN1), 모르는
+            //    나라는 지어내지 않고 조용히 뺀다(한국도 아직 코드를 안 받았다).
+            if (fd.key === '제조지' && v && /vietnam|베트남/i.test(v)) {
+                out.push({ def: { key: '생산지 식별코드', notePrefix: true }, label: _t('생산지 식별코드', 'Origin Code'), value: 'VN1' });
+            }
         });
         return out;
     };
