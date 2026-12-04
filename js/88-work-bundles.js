@@ -55,7 +55,7 @@
             prefixMinRatio: 0.5,        // 이어진 제목: 짧은 쪽 길이 / 긴 쪽 길이 가 이 이상이어야
             autoMax: 20                 // '모두 묶기' 로 한 번에 넣는 상한 — 넘으면 하나씩만
         },
-        story: { perWeek: 3, lineMax: 90, nowDays: 14, nowMax: 3, staleDays: 14, aiMaxEvents: 80, aiLineMax: 220, quietDays: 7 }   // quietDays: 흐름 보기에서 이보다 길게 비면 'N일 조용함' 한 줄
+        story: { perWeek: 3, lineMax: 90, nowDays: 14, nowMax: 3, staleDays: 14, aiMaxEvents: 80, aiLineMax: 220, quietDays: 7, keepMax: 30 }   // quietDays: 흐름 보기에서 이보다 길게 비면 'N일 조용함' 한 줄 · keepMax: 카드마다 보관하는 지난 AI 요약 수(넘으면 오래된 것부터 버림)
     };
     var P = window.WORK_BUNDLE_POLICY;
     // 📐 다른 표(일일보고·리뷰) 업무 칸의 카드 표시 — 칸 오른쪽 끝, 글자 칩. `카드 ▾` 은 줄에 마우스를 올렸을 때만(평소엔 표가 조용하게)
@@ -701,31 +701,61 @@
               (full ? sub('', x.text, '#333') + sub(T('할 일', 'To do'), x.todo, '#1971c2') + sub(T('막힌 일', 'Blocked'), x.issue, '#b1432f') : '') +
             '</div>' + (task ? evActions(x.m) : '') + '</div>';
     }
+    /** 요약 문장의 #E 번호가 가리키던 사건(날짜·이름) — 업무가 바뀌면 번호가 밀리므로 만들 때 적어 둔다 */
+    function storyRefs(s, events) {
+        var r = {};
+        (s.lines || []).concat(s.now || []).forEach(function (l) {
+            (String(l).match(/#E\d+/g) || []).forEach(function (m) { var n = +m.slice(2), x = events[n - 1]; if (x && x.d) r[n] = { d: x.d, t: x.title }; });
+        });
+        return r;
+    }
+    /** 보관된 요약의 근거. 적어 둔 것이 없는 옛 요약은 사건이 그대로일 때만 지금 목록에서(아니면 날짜 칩 없이 — 틀린 날짜를 달지 않는다) */
+    function refsOfStory(s, st) { return s.refs || (s.sig === st.sig ? storyRefs(s, st.all) : {}); }
+    /** ISO 시각 → 이 PC 시각 'YYYY-MM-DD HH:mm' */
+    function atText(iso) {
+        var d = new Date(iso || ''); if (isNaN(d.getTime())) return String(iso || '').slice(0, 10);
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    /** 요약 본문(전개 문장 + 지금) — #E 는 날짜 칩으로 */
+    function storyBodyHtml(s, refs) {
+        var chipE = function (txt) {
+            return esc(txt).replace(/#E(\d+)/g, function (m0, n) {
+                var x = refs[+n];
+                return x ? '<span onclick="window._wbStoryGo(\'' + esc(x.d) + '\')" title="' + esc(x.t) + '" style="cursor:pointer; color:var(--ui-accent, #00707d); font-size:10.5px; border-bottom:1px dotted currentColor;">' + esc(mmdd(x.d)) + '</span>' : '';
+            });
+        };
+        return (s.lines || []).map(function (l) { return '<div style="font-size:12.5px; line-height:1.6; color:#333;">' + chipE(l) + '</div>'; }).join('') +
+            ((s.now || []).length ? '<div style="font-size:12.5px; line-height:1.6; color:#1971c2; margin-top:4px;">▶ ' + (s.now || []).map(chipE).join(' ') + '</div>' : '');
+    }
+    var _logOpen = '';   // 지난 요약을 펼쳐 둔 카드 id
+    window._wbStoryLog = function () { var b = cur(); if (!b) return; _logOpen = _logOpen === b.id ? '' : b.id; paint(); };
     function storyAiHtml(b, st) {
         var s = b.story, busy = _storyBusy === b.id;
         var btn = _who ? '' : '<button onclick="window._wbStoryAi()" ' + (busy ? 'disabled ' : '') + 'title="' + esc(T('사건 목록만 보고 한 문단으로 — AI 1회, 문장마다 근거 번호(#E)가 붙고 근거 없는 문장은 버린다', 'One paragraph from the events — 1 AI call, every sentence cites #E')) + '" style="' + btnSt() + '">' +
             (busy ? '⏳ ' + esc(T('만드는 중…', 'Working…')) : '🤖 ' + esc(s ? T('다시 만들기', 'Regenerate') : T('한 문단으로', 'As a paragraph'))) + '</button>';
         if (!s) return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0 0 8px;">' + btn +
             '<span style="font-size:11px; color:#888;">' + esc(T('아래 요약·주별 목록은 AI 없이 만든 것입니다. 문장으로 읽고 싶으면 눌러 주세요(AI 1회).', 'The view below uses no AI. Press for a written paragraph (1 AI call).')) + '</span></div>';
-        var chipE = function (txt) {
-            return esc(txt).replace(/#E(\d+)/g, function (m0, n) {
-                var x = (_storyEv || [])[+n - 1];
-                return x ? '<span onclick="window._wbStoryGo(\'' + esc(x.d) + '\')" title="' + esc(x.title) + '" style="cursor:pointer; color:var(--ui-accent, #00707d); font-size:10.5px; border-bottom:1px dotted currentColor;">' + esc(mmdd(x.d)) + '</span>' : '';
-            });
-        };
-        var stale = s.sig !== _storySig;
+        var stale = s.sig !== st.sig;
+        var log = b.storyLog || [], logOn = _logOpen === b.id && log.length;
+        var logBtn = log.length ? '<button data-wb-sumlog aria-expanded="' + !!logOn + '" onclick="window._wbStoryLog()" title="' + esc(T('다시 만들기 전의 요약들 — 그때의 상황을 날짜별로. AI 에 다시 넣지는 않습니다', 'Earlier summaries by date — never fed back to the AI')) + '" style="' + btnSt() + '">' +
+            esc(T('지난 요약 ', 'History ')) + log.length + (logOn ? ' 🔼' : ' 🔽') + '</button>' : '';
+        var logHtml = !logOn ? '' : '<div data-wb-oldsums style="margin-top:8px; max-height:260px; overflow-y:auto;">' + log.map(function (o) {
+            return '<div data-wb-oldsum style="padding:6px 0 4px; border-top:1px dashed var(--ui-cell-line, #d8dde3);">' +
+                '<div style="font-size:11px; color:#888;">' + esc(atText(o.at)) + (o.n ? ' · ' + esc(T('업무 ' + o.n + '건 기준', 'from ' + o.n + ' events')) : '') + '</div>' +
+                storyBodyHtml(o, o.refs || {}) + '</div>';
+        }).join('') + '</div>';
         return '<div style="margin:0 0 8px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fafbfc;">' +
             '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px;">' +
               '<b style="font-size:12px; color:#555;">🤖 ' + esc(T('한 문단 요약', 'Summary')) + '</b>' +
-              '<span style="font-size:11px; color:#888;">' + esc(String(s.at || '').slice(0, 10)) + (s.dropped ? ' · ' + esc(T('근거 없는 문장 ' + s.dropped + '개 버림', s.dropped + ' ungrounded dropped')) : '') + '</span>' +
+              '<span style="font-size:11px; color:#888;">' + esc(atText(s.at).slice(0, 10)) + (s.dropped ? ' · ' + esc(T('근거 없는 문장 ' + s.dropped + '개 버림', s.dropped + ' ungrounded dropped')) : '') + '</span>' +
               (stale ? '<span style="font-size:11px; color:#e8590c;">' + esc(T('그 뒤로 업무가 바뀌었습니다 — 다시 만들 수 있습니다', 'Tasks changed since — you can regenerate')) + '</span>' : '') +
-              '<span style="flex:1;"></span>' + btn +
+              '<span style="flex:1;"></span>' + logBtn + btn +
             '</div>' +
-            (s.lines || []).map(function (l) { return '<div style="font-size:12.5px; line-height:1.6; color:#333;">' + chipE(l) + '</div>'; }).join('') +
-            ((s.now || []).length ? '<div style="font-size:12.5px; line-height:1.6; color:#1971c2; margin-top:4px;">▶ ' + (s.now || []).map(chipE).join(' ') + '</div>' : '') +
+            storyBodyHtml(s, refsOfStory(s, st)) + logHtml +
             '</div>';
     }
-    var _storyEv = null, _storySig = '', _storyBusy = '';
+    var _storyEv = null, _storyBusy = '';
     function storyHtml(b, mem) {
         if (_openFor !== b.id) { _open = {}; _openFor = b.id; }
         window._wbMem = mem;
@@ -735,7 +765,7 @@
             ? T('위 줄에 자동 담기 키워드를 넣거나, 업무 하나에서 🔗 이어진 업무로 모으세요.', 'Add a keyword above, or gather linked tasks with 🔗.')
             : T('맞는 업무가 없습니다.', 'No tasks match.'));
         var st = storyOf(b, mem);
-        _storyEv = st.all; _storySig = st.sig;
+        _storyEv = st.all;
         var multiP = st.projs.length > 1;
         // 날짜 없는 업무는 주에 못 넣는다 — 따로 모아 둬야 현황·🔗·✕ 가 닿는다
         var undated = st.all.filter(function (x) { return !x.d; });
@@ -824,7 +854,7 @@
         if (tk.length || !mem.length) return '';
         var st = storyOf(b, mem);
         if (!st.ev.length) return '';
-        _storyEv = st.all; _storySig = st.sig;
+        _storyEv = st.all;
         return '<div data-wb-ai style="overflow-wrap:anywhere;">' + storyAiHtml(b, st) + '</div>';
     }
     /** 📌 지금(마지막 움직임·신호·최근 할 일·막힌 일) + 의견 */
@@ -909,7 +939,13 @@
             var j = JSON.parse(m[0]);
             var a = storyGround(j['전개'] || j.story, st.all.length), c = storyGround(j['지금'] || j.now, st.all.length);
             if (!a.kept.length && !c.kept.length) throw new Error(T('근거 번호(#E)를 단 문장이 하나도 없습니다 — 버렸습니다.', 'No sentence cited an event (#E).'));
+            var prev = b.story;
+            if (prev && ((prev.lines || []).length || (prev.now || []).length)) {
+                prev.refs = refsOfStory(prev, st);   // 옛 요약은 지금이 마지막 기회 — 사건이 그대로면 근거 날짜를 적어 둔다
+                b.storyLog = [prev].concat(b.storyLog || []).slice(0, P.story.keepMax);
+            }
             b.story = { sig: st.sig, at: new Date().toISOString(), by: myKey(), lines: a.kept, now: c.kept, dropped: a.dropped + c.dropped, n: st.all.length };
+            b.story.refs = storyRefs(b.story, st.all);
             b.updatedAt = b.story.at;
             saveSoon();
             toast('🤖 ' + T('전개 요약을 만들었습니다 — 카드에 보관(업무가 그대로면 다시 열어도 AI 0회)', 'Summary saved with the card') + (b.story.dropped ? T(' · 근거 없는 문장 ' + b.story.dropped + '개 버림', ' · ' + b.story.dropped + ' dropped') : ''), 'success');
@@ -1115,7 +1151,7 @@
     window.wbClose = function () { var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
     function isOpen() { var m = document.getElementById('wb-modal'); return !!m && getComputedStyle(m).display !== 'none'; }
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
-    window._wbSelect = function (id) { _barAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
+    window._wbSelect = function (id) { _logOpen = ''; _barAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
@@ -2040,8 +2076,9 @@
                       (st.undated ? '\n' + (en ? st.undated + ' undated skipped' : '날짜 없는 ' + st.undated + '건 뺌') : '')], !!nBlk);
                 var sto = s.b.story;
                 if (sto && ((sto.lines || []).length || (sto.now || []).length)) {
-                    var deE = function (txt) { return String(txt).replace(/\s*#E(\d+)/g, function (m0, n) { var x = st.all[+n - 1]; return x && x.d ? ' (' + mmdd(x.d) + ')' : ''; }); };
-                    push([bt, en ? 'AI summary' : '🤖 한 문단', String(sto.at || '').slice(0, 10), '', '', '',
+                    var refs = refsOfStory(sto, st);
+                    var deE = function (txt) { return String(txt).replace(/\s*#E(\d+)/g, function (m0, n) { var x = refs[+n]; return x ? ' (' + mmdd(x.d) + ')' : ''; }); };
+                    push([bt, en ? 'AI summary' : '🤖 한 문단', atText(sto.at).slice(0, 10), '', '', '',
                           (sto.lines || []).map(deE).join('\n') + ((sto.now || []).length ? '\n▶ ' + (sto.now || []).map(deE).join(' ') : '') +
                           (sto.sig !== st.sig ? '\n' + (en ? '(tasks changed since — regenerate in the app)' : '(그 뒤로 업무가 바뀜 — 앱에서 다시 만들 수 있음)') : '')]);
                 }

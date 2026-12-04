@@ -138,6 +138,47 @@ f.onload = async function () {
     DAILY['2026-11-20'] = [{ name: '금형 PO 공유', project: 'PX.json', note: 'T1 샘플 측정', next: '', issue: '' }];
     W._wbRescan(); await sleep(1500);
     chk(/그 뒤로 업무가 바뀌었습니다/.test(txt()) && aiCalls.length === 1, '사건이 바뀌면 "다시 만들 수 있다" 안내만(저절로 AI 안 부름)');
+    // ⑤-0 🗂 [2026-12-04 "지난 요약 보관"] 다시 만들면 앞 요약을 보관 — 옛 방식(근거를 안 적은) 요약도, 사건 번호가 밀려도
+    var sumBtn = function () { return D.querySelector('#wb-body [data-wb-sumlog]'); };
+    var regen = function () { return [].slice.call(D.querySelectorAll('#wb-body button')).filter(function (b) { return /_wbStoryAi/.test(b.getAttribute('onclick') || ''); })[0]; };
+    var bundle = function () { var j = JSON.parse(store['App_Config/WorkBundles/me1.json']); return j.bundles.filter(function (b) { return b.title === '금형 전개'; })[0]; };
+    var chips = function (el) { return [].slice.call(el.querySelectorAll('span[onclick*="_wbStoryGo"]')).map(function (x) { return x.textContent; }).join(','); };
+    chk(!sumBtn(), '요약이 하나뿐이면 "지난 요약" 단추 없음');
+    var first = bundle().story;
+    chk(!!first.refs && first.refs[1] && first.refs[1].d === '2026-10-06', '만들 때 #E 가 가리킨 사건의 날짜를 같이 보관 — ' + JSON.stringify(first.refs));
+    var okText = W._extractGanttQaAiText;
+    W._extractGanttQaAiText = function () { return JSON.stringify({ '전개': ['T1 샘플 측정까지 왔다 #E1'], '지금': ['측정 결과 확인이 남았다 #E2'] }); };
+    regen().click(); await sleep(700); W._wbFlush && await W._wbFlush(); await sleep(200);
+    var b2 = bundle();
+    chk(aiCalls.length === 2 && (b2.storyLog || []).length === 1 && b2.storyLog[0].at === first.at && b2.storyLog[0].lines[0] === first.lines[0] && /T1 샘플 측정까지/.test(b2.story.lines[0]), '다시 만들면 앞 요약은 보관, 새 요약이 현재');
+    chk(!/10월 초 금형 PO 가 발행되었다/.test(aiCalls[1].prompt), '보관한 요약은 AI 에 다시 넣지 않는다');
+    chk(!!sumBtn() && /지난 요약 1/.test(sumBtn().textContent) && !D.querySelector('#wb-body [data-wb-oldsum]') && !/10월 초 금형 PO 가 발행되었다/.test(D.querySelector('#wb-body [data-wb-ai]').textContent), '"지난 요약 1" 단추 — 접힌 채');
+    sumBtn().click(); await sleep(300);
+    var olds = D.querySelectorAll('#wb-body [data-wb-oldsum]');
+    chk(olds.length === 1 && /10월 초 금형 PO 가 발행되었다/.test(olds[0].textContent) && /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(olds[0].textContent) && /업무 \d+건 기준/.test(olds[0].textContent) && !/#E/.test(olds[0].textContent), '펼치면 날짜·시각·기준 건수와 함께 — ' + (olds[0] && olds[0].textContent.slice(0, 60)));
+    chk(chips(olds[0]).indexOf('10/06') >= 0, '지난 요약의 날짜 칩은 그때의 사건 — ' + chips(olds[0]));
+    // 근거를 안 적은 옛 요약(이전 버전이 저장한 모양) + 업무가 바뀐 뒤 → 틀린 날짜를 달지 않는다
+    var reload = async function (mutate) {
+      var j = JSON.parse(store['App_Config/WorkBundles/me1.json']);
+      mutate(j.bundles.filter(function (b) { return b.title === '금형 전개'; })[0]);
+      store['App_Config/WorkBundles/me1.json'] = JSON.stringify(j);
+      W.wbClose(); W._wbReset(); await sleep(150); await W.wbOpen(); await sleep(1500);
+      W._wbListOpen(); await sleep(100);
+      [].slice.call(D.querySelectorAll('#wb-list-items [data-wb-sel]')).filter(function (x) { return /금형 전개/.test(x.textContent); })[0].click(); await sleep(900);
+    };
+    var topChips = function () { return D.querySelectorAll('#wb-body [data-wb-ai] > div > div > span[onclick*="_wbStoryGo"]').length; };
+    var keepRefs = bundle().story.refs;
+    await reload(function (b) { delete b.story.refs; b.story.sig = 'old'; });
+    chk(/T1 샘플 측정까지 왔다/.test(txt()) && topChips() === 0, '근거를 안 적은 옛 요약은 업무가 바뀐 뒤엔 날짜 칩 없이 — ' + topChips());
+    await reload(function (b) { b.story.refs = keepRefs; });
+    chk(topChips() > 0, '근거를 적은 요약은 날짜 칩 — ' + topChips());
+    W.WORK_BUNDLE_POLICY.story.keepMax = 2;
+    regen().click(); await sleep(700); regen().click(); await sleep(700); W._wbFlush && await W._wbFlush(); await sleep(200);
+    chk(bundle().storyLog.length === 2 && !bundle().storyLog.some(function (s) { return s.at === first.at; }), '상한(keepMax)을 넘으면 오래된 것부터 버린다 — ' + bundle().storyLog.length);
+    chk(bundle().storyLog[0].at > bundle().storyLog[1].at, '새것이 위');
+    W.WORK_BUNDLE_POLICY.story.keepMax = 30;
+    // 아래 엑셀 검사를 위해 처음 요약 상태로 되돌린다
+    await reload(function (b) { b.story = first; delete b.storyLog; }); W._extractGanttQaAiText = okText; aiCalls.length = 1;
     // ⑤-1 📊 엑셀 리포트에도 — 둘째 시트 '전개 요약', 화면과 같은 storyOf(가짜는 writeFile 하나 — 통에 담긴 시트를 본다)
     var written = []; saved.wf = W.XLSX.writeFile; W.XLSX.writeFile = function (wb, fn) { written.push({ wb: wb, fn: fn }); };
     var rx = await W._wbExcel('one'); await sleep(200);
