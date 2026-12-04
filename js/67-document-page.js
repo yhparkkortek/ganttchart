@@ -10512,6 +10512,29 @@
             if (window._docRender) window._docRender();
         });
     };
+    // 🎨 [2026-12-04, 사용자 신고 "팔렛트 색상 바꾸면 보색으로 안바뀌는데 — 라벨 글씨 로고
+    //    바코드...기타"] `--doc-label-mark`(js/21 `_cpApplyLive`) 자체는 팔레트를 바꿀 때마다
+    //    바로 갱신되지만, 그걸로 충분한 건 **순수 CSS**(글씨·박스 테두리·표시 손잡이, var() 참조라
+    //    자동 재적용)뿐이다. 인증마크(PNG)·QR·바코드는 `_docLabelMarksApply`/`_docLabelCodesApply`
+    //    가 **그 순간** 캔버스/SVG 에 색을 구워 넣으므로, 팔레트가 바뀐 뒤에도 다시 불러 그려주지
+    //    않으면 옛 색 그대로 남는다 — 부착 위치 핀 미리보기의 구운 썸네일(`_docLabelThumbSnapCache`)
+    //    도 구운 그 순간 색으로 고정된다. js/21 이 팔레트를 바꿀 때마다 이 한 곳을 부른다.
+    window._docLabelOnPaletteChange = function () {
+        if (window._docLabelThumbSnapCache) {
+            Object.keys(window._docLabelThumbSnapCache).forEach(function (k) { delete window._docLabelThumbSnapCache[k]; });
+        }
+        var m = window._docLabelArtModal;
+        if (m && m.code) {
+            var bodyEl = document.getElementById('doclabelart-body');
+            if (bodyEl) {
+                if (window._docLabelCodesApply) window._docLabelCodesApply(bodyEl, m.code);
+                if (window._docLabelMarksApply) window._docLabelMarksApply(bodyEl);
+            }
+        }
+        // 문서 페이지가 열려 있으면 다시 그려 부착 위치 핀 썸네일도 새 색으로 다시 굽는다
+        // (닫혀 있으면 `_docRenderNow` 가 `#doc-page-body` 를 못 찾아 조용히 건너뛴다).
+        if (window._docRender) { try { window._docRender(); } catch (e) { /* 무시 */ } }
+    };
 
     window._docLabelSpecFields = function (formId) {
         var ctx = window._dgCollect(), d = _docData(formId);

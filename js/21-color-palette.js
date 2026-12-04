@@ -529,6 +529,11 @@ window._cpApplyLive = function(hex, skipSave) {
     //    와 같은 규칙(테마색이 아니라 **보색**)을 그대로 재사용 — "이건 앱이 얹은 표시다"라는
     //    같은 뜻을 이미 쓰고 있어서다. 기본값(팔레트 미적용)은 styles.css :root.
     document.documentElement.style.setProperty('--doc-label-mark', compGen.darkText);
+    // 🎨 [2026-12-04, 사용자 신고 "팔렛트 색상 바꾸면 보색으로 안바뀌는데 — 라벨 글씨 로고
+    //    바코드...기타"] 위 CSS 변수는 순수 CSS 요소(글씨·박스테두리 등, var() 참조)엔 바로
+    //    먹히지만, 인증마크(PNG)·QR·바코드는 js/67 이 그 순간 캔버스/SVG 에 색을 "구워" 넣어서
+    //    다시 불러 그려줘야 한다(부착 위치 핀의 구운 썸네일도 마찬가지) — js/67 쪽 한 곳(`_docLabelOnPaletteChange`)에 맡긴다.
+    if (window._docLabelOnPaletteChange) window._docLabelOnPaletteChange();
     // 💡 [2026-09-02 추가] 하단 taskbar 칩(최소화된 모달 칩 + 기본 바로가기 런처)이 프로젝트/테마 전환
     // 시 색이 안 바뀌던 문제 — 칩의 인라인 style hex는 [style*="#hex"] 규칙에 안 잡히는 경우가 있어서
     // (이전 테마의 bg hex가 CP_CURRENT_TEAL 맵에 없으면 매핑 자체가 없음) 클래스 기반 명시 규칙을
