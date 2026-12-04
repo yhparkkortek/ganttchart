@@ -7977,6 +7977,8 @@ _SELF_UPDATE_FILES = [
     'kortek_backend_install.bat',
     'kortek_backend_start_minimized.vbs',
     'matgroups.json',
+    # 🧊 부품배치 큰 STEP 변환기(2026-12-04) — /doc/step-mesh 가 별도 프로세스로 돌린다(cadquery-ocp 필요, 앱에서 설치)
+    'step_to_mesh.py',
     'templates/승인원_양식.xlsx',
     'templates/승인원_양식.docx',
     'templates/모델명세서_양식.xlsx',
@@ -9654,6 +9656,129 @@ def doc_delete():
     except Exception as e:
         return jsonify({'ok': False, 'error': f'삭제 실패: {e}'}), 500
     return jsonify({'ok': True, 'folder': folder, 'name': name})
+
+
+# ── 🧊 부품배치 STEP → 3D 저장본 변환 (2026-12-04 사용자 요청 "백엔드 변환 시험") ─────────────
+#   브라우저 엔진(occt-import-js, 32비트 wasm)이 큰 조립품에서 형상 0 을 냈다(실측 118MB SOLIDWORKS STEP).
+#   같은 OpenCascade 를 64비트 파이썬(cadquery-ocp)으로 돌려 원본 옆에 `<원본>.mesh.gz`(js/95 저장본 형식)를 쓴다
+#   → 앱은 "NAS 저장본"으로 연다. 실측: 118MB → 75초, 부품 181·삼각형 105만, 저장본 7.5MB.
+#   · 변환은 **별도 프로세스**(`step_to_mesh.py`) — 메모리를 많이 쓰고 오래 걸려 백엔드가 같이 죽지 않게. 시간 상한 `_STEP_MESH_TIMEOUT`.
+#   · cadquery-ocp(≈600MB)가 없으면 {need:'install'} — 앱의 버튼으로만 설치(`/doc/step-mesh/install`, 그 PC 한 번). 자동 설치 안 함.
+#   · 같은 파일 변환이 돌고 있으면 그 작업을 돌려준다(두 번 안 돌린다). 결과는 임시 이름으로 쓰고 os.replace.
+_STEP_MESH_TIMEOUT = 1800
+_STEP_JOBS = {}
+_STEP_JOBS_LOCK = threading.Lock()
+_STEP_OCP_OK = None
+
+
+def _step_ocp_ok(force=False):
+    global _STEP_OCP_OK
+    if _STEP_OCP_OK is None or force:
+        try:
+            r = subprocess.run([sys.executable, '-I', '-c', 'import OCP.STEPCAFControl'], capture_output=True, timeout=120,
+                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            _STEP_OCP_OK = (r.returncode == 0)
+        except Exception:
+            _STEP_OCP_OK = False
+    return _STEP_OCP_OK
+
+
+def _step_job_run(job_id, src, dst):
+    job = _STEP_JOBS[job_id]
+    tmp = dst + '.part'
+    try:
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'step_to_mesh.py')
+        r = subprocess.run([sys.executable, '-I', script, src, tmp], capture_output=True, timeout=_STEP_MESH_TIMEOUT,
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        out = (r.stdout or b'').decode('utf-8', 'replace').strip().splitlines()
+        if r.returncode != 0 or not os.path.isfile(tmp):
+            err = (r.stderr or b'').decode('utf-8', 'replace').strip().splitlines()
+            raise RuntimeError((err[-1] if err else '') or '변환 실패(코드 %s)' % r.returncode)
+        info = {}
+        try:
+            info = json.loads(out[-1]) if out else {}
+        except Exception:
+            info = {}
+        if not info.get('tris'):
+            try: os.remove(tmp)
+            except Exception: pass
+            raise RuntimeError('형상(삼각형)이 0 입니다 — STEP 안에 3D 형상이 없거나 읽지 못했습니다')
+        os.replace(tmp, dst)
+        job.update(state='done', info=info, finishedAt=time.time())
+    except subprocess.TimeoutExpired:
+        job.update(state='error', error='%d초 안에 끝나지 않았습니다' % _STEP_MESH_TIMEOUT)
+    except Exception as e:
+        job.update(state='error', error=str(e)[:400])
+    finally:
+        try:
+            if os.path.isfile(tmp): os.remove(tmp)
+        except Exception:
+            pass
+
+
+@app.route('/doc/step-mesh', methods=['POST'])
+def doc_step_mesh():
+    cfg = _docstore_load()
+    req = request.get_json(force=True, silent=True) or {}
+    folder = str(req.get('folder') or '')
+    path, err = _docstore_dir(folder, cfg)
+    if err:
+        return jsonify({'ok': False, 'error': err}), 400
+    name = _docstore_safe_name(req.get('name'))
+    if not name or not re.search(r'\.(stp|step|igs|iges)$', name, re.I):
+        return jsonify({'ok': False, 'error': 'STEP/IGES 파일만 변환합니다.'}), 400
+    src = os.path.join(path, name)
+    if not os.path.isfile(src):
+        return jsonify({'ok': False, 'error': f'파일이 없습니다: {name}'}), 404
+    if not _step_ocp_ok():
+        return jsonify({'ok': False, 'need': 'install', 'error': '이 PC 에 3D 변환 도구(cadquery-ocp)가 없습니다.'})
+    key = folder + '|' + name
+    with _STEP_JOBS_LOCK:
+        for jid, j in _STEP_JOBS.items():
+            if j.get('key') == key and j.get('state') == 'running':
+                return jsonify({'ok': True, 'job': jid, 'reused': True})
+        jid = uuid.uuid4().hex[:12]
+        _STEP_JOBS[jid] = {'key': key, 'state': 'running', 'startedAt': time.time(), 'size': os.path.getsize(src)}
+    threading.Thread(target=_step_job_run, args=(jid, src, src + '.mesh.gz'), daemon=True).start()
+    return jsonify({'ok': True, 'job': jid})
+
+
+@app.route('/doc/step-mesh/status', methods=['GET'])
+def doc_step_mesh_status():
+    j = _STEP_JOBS.get(request.args.get('job') or '')
+    if not j:
+        return jsonify({'ok': False, 'error': '작업을 찾을 수 없습니다(백엔드가 다시 시작됐을 수 있습니다).'}), 404
+    out = dict(j)
+    out['elapsed'] = round(time.time() - j.get('startedAt', time.time()), 1)
+    return jsonify({'ok': True, **out})
+
+
+@app.route('/doc/step-mesh/install', methods=['POST'])
+def doc_step_mesh_install():
+    """사람이 앱에서 누를 때만 — 이 PC 의 백엔드 파이썬에 cadquery-ocp 설치(≈600MB, 몇 분)."""
+    with _STEP_JOBS_LOCK:
+        j = _STEP_JOBS.get('install')
+        if j and j.get('state') == 'running':
+            return jsonify({'ok': True, 'job': 'install', 'reused': True})
+        if _step_ocp_ok(force=True):
+            return jsonify({'ok': True, 'job': None, 'already': True})
+        _STEP_JOBS['install'] = {'key': 'install', 'state': 'running', 'startedAt': time.time()}
+
+    def run():
+        job = _STEP_JOBS['install']
+        try:
+            r = subprocess.run([sys.executable, '-m', 'pip', 'install', 'cadquery-ocp', '--quiet', '--disable-pip-version-check'],
+                               capture_output=True, timeout=3600, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            if r.returncode != 0:
+                err = (r.stderr or b'').decode('utf-8', 'replace').strip().splitlines()
+                raise RuntimeError(err[-1] if err else 'pip 설치 실패')
+            if not _step_ocp_ok(force=True):
+                raise RuntimeError('설치는 끝났는데 불러오지 못합니다')
+            job.update(state='done', finishedAt=time.time())
+        except Exception as e:
+            job.update(state='error', error=str(e)[:400])
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify({'ok': True, 'job': 'install'})
 
 
 @app.route('/doc/rmdir', methods=['POST'])

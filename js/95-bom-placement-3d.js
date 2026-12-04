@@ -31,6 +31,9 @@
         maxLabels: 400,
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
         cacheSuffix: '.mesh.gz',     // 원본 옆에 '<원본이름>.mesh.gz'
+        backend: 'http://127.0.0.1:5000',
+        backendMinMB: 40,            // 이보다 큰 STEP 은 백엔드(64비트 OpenCascade)로 먼저 변환 — 브라우저 엔진은 118MB 에서 형상 0 이었다
+        backendPollMs: 2000,
         hoverMs: 120
     };
     var I = function () { return window._bomPlacementInternals || {}; };
@@ -114,6 +117,59 @@
     };
     window._bp3dCodec = { encode: encodeModel, decode: decodeModel };
 
+    // ── 🖥 백엔드 변환 (2026-12-04 "백엔드 변환 시험") ─────────────────────
+    //   백엔드(/doc/step-mesh)가 같은 OpenCascade 를 64비트 파이썬으로 돌려 원본 옆에 저장본(.mesh.gz)을 쓰고,
+    //   앱은 끝나면 그 저장본을 연다. 돌려주는 것: {model} | {need:'install'} | {skip:'이유'}.
+    //   · 변환 도구(cadquery-ocp)가 없는 PC → need:'install' (사람이 버튼으로만 설치 — 자동 설치 안 함)
+    //   · 백엔드가 옛 버전(404)·꺼짐 → skip (브라우저 엔진으로 넘어간다)
+    var backendConvert = async function (sh, v, tick) {
+        var r;
+        try {
+            r = await fetch(C.backend + '/doc/step-mesh', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ folder: sh.file.folder, name: sh.file.name }) });
+        } catch (e) { return { skip: _t('백엔드가 꺼져 있습니다', 'backend is off') }; }
+        if (r.status === 404 && !(r.headers.get('content-type') || '').includes('json')) return { skip: _t('백엔드를 재시작해야 이 기능이 생깁니다', 'restart the backend for this') };
+        var j = {}; try { j = await r.json(); } catch (e) { /* 본문 없음 */ }
+        if (j.need === 'install') return { need: 'install' };
+        if (!j.ok) throw new Error(_t('백엔드 변환을 시작하지 못했습니다: ', 'Backend conversion failed: ') + (j.error || ('HTTP ' + r.status)));
+        if (j.job) {
+            var t0 = Date.now();
+            for (;;) {
+                if (v.cancelled) throw new Error(_t('취소했습니다.', 'Cancelled.'));
+                tick(_t('백엔드에서 3D 변환 중… (큰 조립품은 1~3분 · 한 번 하면 NAS 에 저장돼 다음부턴 몇 초)', 'Converting on the backend…'));
+                await new Promise(function (res) { setTimeout(res, C.backendPollMs); });
+                var s = await (await fetch(C.backend + '/doc/step-mesh/status?job=' + encodeURIComponent(j.job))).json().catch(function () { return {}; });
+                if (s.state === 'done') break;
+                if (s.state === 'error' || !s.ok) throw new Error(_t('백엔드 변환 실패: ', 'Backend conversion failed: ') + (s.error || '?'));
+                if (Date.now() - t0 > 40 * 60000) throw new Error(_t('백엔드 변환이 40분 안에 안 끝났습니다', 'Backend conversion timed out'));
+            }
+        }
+        var model = await loadCache(sh);
+        if (!model) throw new Error(_t('변환은 끝났는데 저장본을 읽지 못했습니다', 'Converted, but could not read the saved 3D'));
+        return { model: model };
+    };
+    var backendInstall = async function (v) {
+        if (!confirm(_t('이 PC 에 3D 변환 도구(cadquery-ocp, 약 600MB)를 설치합니다. 몇 분 걸립니다. 진행할까요?', 'Install the 3D converter (~600 MB) on this PC?'))) return;
+        v.installing = true;
+        try {
+            var j = await (await fetch(C.backend + '/doc/step-mesh/install', { method: 'POST' })).json();
+            if (!j.ok) throw new Error(j.error || '?');
+            var t0 = Date.now();
+            while (j.job) {
+                setWait(v, _t('3D 변환 도구 설치 중… ', 'Installing… ') + Math.round((Date.now() - t0) / 1000) + _t('초', 's'));
+                await new Promise(function (res) { setTimeout(res, 3000); });
+                var s = await (await fetch(C.backend + '/doc/step-mesh/status?job=install')).json().catch(function () { return {}; });
+                if (s.state === 'done') break;
+                if (s.state === 'error' || !s.ok) throw new Error(s.error || '?');
+            }
+            _toast(_t('3D 변환 도구를 설치했습니다 — 변환을 시작합니다.', 'Installed — converting now.'), 'success', 4000);
+            v.forceBackend = true;
+            if (v.sheet) load(v.sheet, v);
+        } catch (e) {
+            setWait(v, '⚠️ ' + _t('설치하지 못했습니다: ', 'Install failed: ') + (e && e.message || e), true);
+        } finally { v.installing = false; }
+    };
+
     var triCount = function (model) { var n = 0; (model.meshes || []).forEach(function (m) { n += (m.idx ? m.idx.length : 0) / 3; }); return n; };
     var _models = {};      // 파일열쇠 → { root, meshes, ms }   (이 탭 메모리)
     var _seedBuf = {};     // 파일열쇠 → 방금 올린 바이트(NAS 다시 받기 생략)
@@ -149,12 +205,13 @@
         w.style.color = err ? '#c92a2a' : '#666';
         w.innerHTML = '<div>' + _esc(msg).replace(/\n/g, '<br>') + '</div>'
             + (v.worker ? '<button data-b3="cancel" style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger') : '') + '">' + _esc(_t('취소', 'Cancel')) + '</button>' : '')
+            + (err && v.needInstall && !v.installing ? '<button data-b3="install" style="' + (window._uiBtnStyle ? window._uiBtnStyle('accent') : '') + '">' + _esc(_t('🖥 3D 변환 도구 설치', 'Install 3D converter')) + '</button>' : '')
             + (err && !v.empty ? '<button data-b3="retry" style="' + (window._uiBtnStyle ? window._uiBtnStyle('accent') : '') + '">' + _esc(_t('다시 시도', 'Retry')) + '</button>' : '');
     };
     var status = function (v, msg) { var s = v.host.querySelector('.b3-status'); if (s) s.textContent = msg || ''; };
 
     var load = async function (sh, v) {
-        v.loading = true; v.err = '';
+        v.loading = true; v.err = ''; v.empty = false; v.needInstall = false; v.cancelled = false;
         var key = I().fkey(sh.file), t0 = Date.now(), timer = null;
         var tick = function (what) { setWait(v, what + '\n' + Math.round((Date.now() - t0) / 1000) + _t('초', 's')); };
         try {
@@ -164,6 +221,22 @@
                 tick(_t('NAS 저장본 확인 중…', 'Checking the saved 3D…'));
                 model = await loadCache(sh);
                 if (model) _models[key] = model;
+            }
+            var bigMB = (sh.file.size || 0) / 1048576;
+            var triedBackend = false, needInstall = false;
+            if (!model && (v.forceBackend || bigMB >= C.backendMinMB)) {
+                triedBackend = true;
+                var bres = await backendConvert(sh, v, tick);
+                if (bres.model) { model = bres.model; _models[key] = model; }
+                else if (bres.need) needInstall = true;
+            }
+            if (!model && needInstall && bigMB >= C.backendMinMB) {
+                // 큰 파일은 브라우저 엔진이 형상을 못 만든다(실측) — 받아서 돌려 보기 전에 설치를 권한다
+                v.empty = true; v.needInstall = true; v.err = 'need-install';
+                setWait(v, _t('이 STEP 은 ' + bigMB.toFixed(0) + 'MB 라 브라우저로는 3D 를 만들지 못합니다.\n'
+                    + '이 PC 에 3D 변환 도구를 한 번 설치하면(약 600MB, 몇 분) 백엔드가 변환해 NAS 에 저장하고,\n그 뒤로는 어느 PC 에서든 몇 초 만에 열립니다.',
+                    'This STEP is too large for the browser engine. Install the 3D converter once on this PC.'), true);
+                return;
             }
             if (!model) {
                 tick(_t('STEP 파일 받는 중…', 'Downloading STEP…'));
@@ -193,6 +266,16 @@
             var lib = await threeP;
             build(sh, v, lib, model);
             var tris = triCount(model);
+            if (!tris && !triedBackend && !model.fromCache) {
+                // 브라우저 엔진이 형상 0 — 백엔드(64비트)로 한 번 더
+                var b2 = await backendConvert(sh, v, tick);
+                if (b2.model) {
+                    model = b2.model; _models[key] = model;
+                    if (v.renderer) { try { v.renderer.domElement.remove(); v.renderer.dispose(); } catch (e3) { /* 무시 */ } }
+                    build(sh, v, lib, model);
+                    tris = triCount(model);
+                } else if (b2.need) v.needInstall = true;
+            }
             if (!tris) {
                 // ⚠️ [2026-12-04 사용자 신고 "아무것도 안 보여주는데"] 118MB SOLIDWORKS STEP — 엔진이 부품 이름 1,058개는
                 //    읽고 형상은 0 을 돌려줬다(옵션 세 가지 다 같음, 16MB 는 정상 → 큰 조립품에서 엔진 한계로 본다).
@@ -201,7 +284,8 @@
                 setWait(v, _t('⚠️ 이 STEP 은 부품 이름 ' + v.parts.length + '개만 읽고 형상(3D 모양)은 만들지 못했습니다.\n'
                     + '큰 조립품(약 100MB 이상)에서 브라우저 3D 엔진의 한계로 보입니다.\n\n'
                     + '· 부품 이름에 든 6자리 코드는 그대로 BOM 과 맞췄습니다(왼쪽 목록).\n'
-                    + '· 3D 로 보려면 하위 조립품별로 나눠 STEP 저장하거나, 🖥 열기(eDrawings)로 열어 화면 캡처를 Ctrl+V 하세요.',
+                    + (v.needInstall ? '· 이 PC 에 3D 변환 도구를 설치하면 백엔드가 3D 로 바꿔 NAS 에 저장합니다(아래 버튼).'
+                        : '· 3D 로 보려면 하위 조립품별로 나눠 STEP 저장하거나, 🖥 열기(eDrawings)로 열어 화면 캡처를 Ctrl+V 하세요.'),
                     'This STEP gave part names only (no geometry) — likely too large for the browser engine.'), true);
             } else setWait(v, '');
             var took = ((Date.now() - t0) / 1000).toFixed(1);
@@ -454,6 +538,7 @@
     var btn = function (v, a) {
         if (a === 'cancel') { if (v.worker) { v.cancelled = true; v.worker.terminate(); v.worker = null; v.loading = false; setWait(v, _t('취소했습니다.', 'Cancelled.'), true); } return; }
         if (a === 'retry') { if (v.sheet) load(v.sheet, v); return; }
+        if (a === 'install') { backendInstall(v); return; }
         if (!v.ready) return;
         if (a === 'ghost') { v.ghost = !v.ghost; refresh(v.sheet, v); return; }
         if (a === 'showall') { v.parts.forEach(function (p) { p.visible = true; }); v.hidden = 0; render(v); return; }

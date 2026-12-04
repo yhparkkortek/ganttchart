@@ -37,6 +37,27 @@ var STEP = new URLSearchParams(location.search).get('step');
       }
       return rf.apply(this, arguments);
     };
+    // 🖥 백엔드 변환 모의 (?backend=<미리 만든 .mesh.gz 주소> | ?backend=install) — 백엔드 경계만 가짜, 저장본 읽기·화면은 진짜
+    var BE = new URLSearchParams(location.search).get('backend'), beCalls = [];
+    if (BE) {
+      var meshBlob = BE === 'install' ? null : await (await fetch(BE)).blob();
+      var rf2 = W.fetch, polls = 0;
+      W.fetch = function (u, o) {
+        var su = String(u);
+        if (su.indexOf('/doc/step-mesh/status') >= 0) {
+          beCalls.push('status');
+          if (++polls < 2) return Promise.resolve(new W.Response('{"ok":true,"state":"running"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          var q = JSON.parse(beCalls.req); nas[q.folder + '|' + q.name + '.mesh.gz'] = meshBlob;
+          return Promise.resolve(new W.Response('{"ok":true,"state":"done"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        if (su.indexOf('/doc/step-mesh') >= 0) {
+          beCalls.push('start'); beCalls.req = o && o.body;
+          return Promise.resolve(new W.Response(BE === 'install' ? '{"ok":false,"need":"install"}' : '{"ok":true,"job":"j1"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return rf2.apply(this, arguments);
+      };
+      W.BOMPLACE_3D.backendPollMs = 300;
+    }
     W._markNonGanttDirty = function () {};
     W.tabData = W.tabData || {};
     W.tabData.bomByUnit = { '': { material: '999001', explosion: 'multi', hierarchyOk: true, notes: {}, locations: {}, _collapsed: {},
@@ -57,6 +78,13 @@ var STEP = new URLSearchParams(location.search).get('step');
       await realSleep(1000);
     }
     var waitTxt = v && v.host.querySelector('.b3-wait').textContent;
+    if (BE === 'install') {
+      ok(v && v.empty && /변환 도구/.test(waitTxt), '도구 없는 PC + 큰 파일 → 설치 안내 (' + (waitTxt || '').slice(0, 40) + ')');
+      ok(!!v.host.querySelector('[data-b3="install"]'), '설치 버튼이 보인다');
+      ok(!W._bp3dInternals.models[I.fkey(sh.file)], '브라우저 엔진으로 돌리지 않았다(큰 파일)');
+      return;
+    }
+    if (BE) ok(beCalls[0] === 'start' && beCalls.indexOf('status') > 0, '큰 파일은 백엔드 변환을 먼저 요청 (' + beCalls.join(',') + ')');
     ok(v && v.ready, '3D 준비 완료 (' + Math.round((Date.now() - t0) / 1000) + '초' + (v && v.err ? ' 오류: ' + v.err : '') + ')');
     if (!v || !v.ready) { out.push('wait: ' + waitTxt); return; }
     var model = W._bp3dInternals.models[I.fkey(sh.file)];
@@ -108,7 +136,7 @@ var STEP = new URLSearchParams(location.search).get('step');
     var parts = I.data().sheets[0].parts || {}, keys = Object.keys(parts);
     ok(keys.length === 1 && parts[keys[0]].code === '111111', '부품을 누르면 111111 로 지정 (' + keys.length + ')');
     ok(I.placedMap()['111111'] === 1 && D.querySelector('#bp-list [data-bp-item="111111"]').classList.contains('st-done'), '목록에서 완료로 세어짐');
-    await sleep(300);
+    await realSleep(2000);   // 이름표는 다음 그리기(rAF) 때 — 삼각형 100만 개면 소프트웨어 렌더에 실제 초가 걸린다
     var lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]');
     ok(!!lbl, '3D 위에 코드 이름표');
     // 같은 부품 다시 누르기(준비 상태에서) = 해제
@@ -118,7 +146,7 @@ var STEP = new URLSearchParams(location.search).get('step');
     ok(Object.keys(I.data().sheets[0].parts).length === 0, '준비 상태에서 다시 누르면 해제');
     // 다시 지정 후 이름표 누르기 → BOM 행
     cv.dispatchEvent(new W.PointerEvent('pointerdown', o)); cv.dispatchEvent(new W.PointerEvent('pointerup', o));
-    await sleep(500);
+    await realSleep(2000);
     lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]');
     if (lbl) { lbl.click(); await sleep(200); }
     ok(I.state.jump && I.state.jump.code === '111111', '이름표 누르기 → BOM 행으로');
