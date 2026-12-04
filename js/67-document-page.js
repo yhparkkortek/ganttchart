@@ -6099,6 +6099,182 @@
         la.views[view] = { img: null, folder: null, marks: [] };
         _markDirty(); window._docRender();
     };
+    // 📐 [2026-12-04, 사용자 요청 "그림 크기도 늘리고 줄일수 있도록"] 도면의 보이는 크기 — 라벨
+    //    도안 편집기의 `_docLabelSizeWire`와 같은 손잡이 방식(비율 고정 체크도 같은 전역을
+    //    공유), 다만 저장은 별도 캐시가 아니라 그 면의 데이터(`vd.size`)에 바로 둔다 — 이미
+    //    프로젝트 파일에 같이 저장되는 자리라 `_markDirty()` 하나로 충분하다.
+    window._docLabelAttachSizeReset = function (id, scope, view) {
+        var la = _docLabelAttachData(id, scope);
+        la.views[view].size = null;
+        _markDirty(); window._docRender();
+    };
+    window._docLabelAttachSizeWire = function (handle, img, id, scope, view) {
+        var startX, startY, startW, startH, ratio, moved = false;
+        var onMove = function (ev) {
+            moved = true;
+            var w = Math.max(80, startW + (ev.clientX - startX));
+            var h = window._docLabelAspectLock ? Math.max(60, Math.round(w / ratio))
+                                                : Math.max(60, startH + (ev.clientY - startY));
+            img.style.width = w + 'px'; img.style.height = h + 'px';
+            img.style.maxWidth = 'none'; img.style.maxHeight = 'none';
+            var la = _docLabelAttachData(id, scope);
+            la.views[view].size = { w: Math.round(w), h: Math.round(h) };
+        };
+        var onUp = function () {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            if (moved) _markDirty();
+        };
+        handle.onmousedown = function (ev) {
+            ev.preventDefault(); ev.stopPropagation();
+            moved = false;
+            startX = ev.clientX; startY = ev.clientY;
+            var r = img.getBoundingClientRect();
+            startW = r.width; startH = r.height;
+            ratio = (img.naturalWidth && img.naturalHeight) ? (img.naturalWidth / img.naturalHeight) : (startW / startH || 1);
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        };
+    };
+    // ✂️ [2026-12-04, 사용자 요청 "여백도 자를수 있도록"] 라벨 도안 편집기의 자르기
+    //    (`_docLabelCropWire`/`_docLabelCropApply`)와 같은 식 — 다만 코드(code) 하나가 아니라
+    //    (id,scope,view) 세 조각이 이 도면의 정체다. 여러 쪽(PDF)은 **한 쪽만 보일 때**만
+    //    잘라서 애매함을 없앤다(`canCrop2`, 렌더 쪽) — 자른 결과는 항상 PNG 한 장으로 그
+    //    면의 도면을 통째로 바꾼다(쪽 선택은 사라진다).
+    window._docLabelAttachCropState = window._docLabelAttachCropState || null;   // {id, scope, view, sel} | null
+    window._docLabelAttachCropArm = function (id, scope, view) {
+        window._docLabelAttachPlacing = null;
+        window._docLabelAttachPointPlacing = null;
+        window._docLabelAttachCropState = { id: id, scope: scope, view: view, sel: null };
+        window._docRender();
+    };
+    window._docLabelAttachCropCancel = function () {
+        window._docLabelAttachCropState = null;
+        window._docRender();
+    };
+    // 렌더 직후 매번 불린다 — `state` 가 이 (id,scope,view) 와 다르면 조용히 건너뛴다(라벨
+    // 도안의 `_docLabelCropWire`와 같은 규칙).
+    window._docLabelAttachCropWire = function (img, id, scope, view) {
+        var state = window._docLabelAttachCropState;
+        if (!state || state.id !== id || state.scope !== scope || state.view !== view) return;
+        var wrap = img.parentElement;
+        var box = null, start = null;
+        var toFrac = function (ev) {
+            var r = img.getBoundingClientRect();
+            return { x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)),
+                     y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) };
+        };
+        var onMove = function (ev) {
+            if (!start) return;
+            var p = toFrac(ev);
+            var x0 = Math.min(start.x, p.x), x1 = Math.max(start.x, p.x);
+            var y0 = Math.min(start.y, p.y), y1 = Math.max(start.y, p.y);
+            if (!box) {
+                box = document.createElement('div');
+                box.className = 'doc-noprint';
+                box.style.cssText = 'position:absolute; border:2px dashed #1971c2; border-radius:3px; background:rgba(25,113,194,.15); pointer-events:none; z-index:4;';
+                wrap.appendChild(box);
+            }
+            box.style.left = (x0 * 100) + '%'; box.style.top = (y0 * 100) + '%';
+            box.style.width = ((x1 - x0) * 100) + '%'; box.style.height = ((y1 - y0) * 100) + '%';
+            state.sel = { x0: x0, y0: y0, x1: x1, y1: y1 };
+        };
+        var onUp = function () {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            var hadSel = start && box;
+            start = null;
+            if (hadSel) window._docRender();   // "적용" 버튼을 보이게 — 드래그 중엔 다시 안 그린다(끊기지 않게)
+        };
+        img.onmousedown = function (ev) {
+            ev.preventDefault(); ev.stopPropagation();
+            start = toFrac(ev);
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        };
+    };
+    // ⚠️⚠️ [라벨 도안 11차와 같은 교훈] try/catch 없이 두면 어느 단계든(fetch·로딩·canvas·업로드)
+    //    예외가 나면 토스트 한 줄 없이 조용히 멈춘다 — 뭐가 나든 토스트로 드러낸다.
+    window._docLabelAttachCropApply = async function () {
+        var state = window._docLabelAttachCropState;
+        if (!state || !state.sel) return;
+        var id = state.id, scope = state.scope, view = state.view, sel = state.sel;
+        if ((sel.x1 - sel.x0) < 0.02 || (sel.y1 - sel.y0) < 0.02) {
+            _toast('⚠️ ' + _t('선택한 영역이 너무 작습니다 — 다시 드래그해 주세요.', 'Selection too small — drag again.'), 'error');
+            return;
+        }
+        if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return; }
+        var la = _docLabelAttachData(id, scope), vd = la.views[view];
+        var laF = _laViewFile(vd);
+        if (!laF) { _toast('⚠️ ' + _t('도면을 찾을 수 없습니다.', 'Drawing not found.'), 'error'); return; }
+        _toast('⏳ ' + _t('자르는 중…', 'Cropping…'), 'info');
+        try {
+            var isPdf = _pmIsPdf(laF);
+            var srcUrl;
+            if (isPdf) {
+                var laK = _pmPrevKey(laF);
+                var pgs = _pmParsePages(vd.pages, _pmPages[laK] || 1);
+                srcUrl = _pmPrev[laK + '#' + pgs[0]];   // 지금 보이는(한 쪽만 골랐을 때의) 그 쪽
+                if (!srcUrl) { _toast('⚠️ ' + _t('아직 그려지지 않았습니다 — 잠시 후 다시 시도하세요.', 'Still rendering — try again shortly.'), 'error'); return; }
+            } else {
+                // ⚠️ 캔버스로 읽으려면 브라우저 캐시의 옛 그림이 아니라 지금 파일이어야 한다
+                srcUrl = _attUrl(laF) + '&_cb=' + Date.now();
+            }
+            var img = new Image();
+            // ⚠️⚠️ `crossOrigin` 을 `src` **전에** 안 주면 — 백엔드가 CORS 헤더를 이미 돌려주고
+            //    있어도(전역 CORS) — 브라우저가 이 이미지를 "오염된" 것으로 표시해
+            //    `canvas.toBlob()` 이 SecurityError 로 죽는다(앱과 백엔드가 다른 포트).
+            img.crossOrigin = 'anonymous';
+            var loaded = await new Promise(function (resolve) {
+                img.onload = function () { resolve(true); };
+                img.onerror = function () { resolve(false); };
+                img.src = srcUrl;
+            });
+            if (!loaded) { _toast('⚠️ ' + _t('이미지를 불러오지 못했습니다.', 'Could not load the image.'), 'error'); return; }
+            var sx = Math.round(sel.x0 * img.naturalWidth), sy = Math.round(sel.y0 * img.naturalHeight);
+            var sw = Math.max(1, Math.round((sel.x1 - sel.x0) * img.naturalWidth));
+            var sh = Math.max(1, Math.round((sel.y1 - sel.y0) * img.naturalHeight));
+            var canvas = document.createElement('canvas');
+            canvas.width = sw; canvas.height = sh;
+            canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+            var blob = await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/png'); });
+            if (!blob) { _toast('⚠️ ' + _t('자르기에 실패했습니다.', 'Crop failed.'), 'error'); return; }
+            var folder = _attFolder(_ctx());
+            var fname = _today() + '_' + _safe(id) + '_attach_' + scope + '_' + view + '_crop.png';
+            var res = await window._dgUploadBlob(folder, fname, blob, { forceOverwrite: true });
+            if (!res.ok) { _toast('⚠️ ' + _t('저장하지 못했습니다: ', 'Could not save: ') + (res.error || ''), 'error'); return; }
+            vd.src = { name: res.name || fname, orig: (laF.orig || laF.name) || '', size: blob.size || 0,
+                       type: 'image/png', at: new Date().toISOString(), folder: folder };
+            vd.img = null; vd.folder = null; delete vd.pages;
+            // 같은 (id,scope,view) 자리를 늘 같은 이름(`..._crop.png`)으로 덮어쓰므로 예전 미리보기는 버린다
+            var pk = _pmPrevKey(vd.src);
+            Object.keys(_pmPrev).forEach(function (k) { if (k === pk || k.indexOf(pk + '#') === 0) delete _pmPrev[k]; });
+            delete _pmPages[pk]; delete _pmPdf[pk]; delete _pmPrevFail[pk];
+            // 📍 잘린 범위 밖으로 나간 핀은 지운다(안쪽은 새 비율로 다시 맞춘다) — 핀에 딸린
+            //    정확한 부착 지점(`m.pt`)도 같이 옮기되, 범위를 살짝 벗어나면 0~1 로 눌러 담는다
+            //    (지점만 따로 지우면 "핀은 있는데 지점이 사라진" 어색한 상태가 된다).
+            var marks = vd.marks || [];
+            var kept = [], dropped = 0;
+            marks.forEach(function (m) {
+                if (m.x >= sel.x0 && m.x <= sel.x1 && m.y >= sel.y0 && m.y <= sel.y1) {
+                    var nm = { labelIdx: m.labelIdx, x: (m.x - sel.x0) / (sel.x1 - sel.x0), y: (m.y - sel.y0) / (sel.y1 - sel.y0) };
+                    if (m.wpx) nm.wpx = m.wpx;
+                    if (m.pt) nm.pt = { x: Math.min(1, Math.max(0, (m.pt.x - sel.x0) / (sel.x1 - sel.x0))),
+                                        y: Math.min(1, Math.max(0, (m.pt.y - sel.y0) / (sel.y1 - sel.y0))) };
+                    kept.push(nm);
+                } else dropped++;
+            });
+            vd.marks = kept;
+            vd.size = null;   // 잘렸으니 가로세로 비율이 달라진다 — 기본 크기로
+            window._docLabelAttachCropState = null;
+            _markDirty();
+            _toast('✅ ' + _t('잘라서 저장했습니다' + (dropped ? ' (표시 ' + dropped + '개는 범위 밖이라 지워졌습니다)' : '.'),
+                              'Cropped and saved.'), 'success');
+            window._docRender();
+        } catch (e) {
+            _toast('⚠️ ' + _t('자르기 중 오류가 났습니다: ', 'Crop failed: ') + (e && e.message || e), 'error');
+        }
+    };
     window._docLabelAttachArm = function (id, scope, view, labelIdx) {
         window._docLabelAttachPlacing = { id: id, scope: scope, view: view, labelIdx: labelIdx };
         window._docRender();
@@ -7966,11 +8142,11 @@
         if (_docUnits.length) {
             var _docUnitCur = window.mcActiveUnit || _docUnits[0];
             th += '<span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 8px;"></span>'
-                + '<button id="doc-unit-trigger" class="unit-cycle-btn" onclick="window._docUnitPick(event, this)" title="'
+                + '<button id="doc-unit-trigger" class="doc-pick-btn ep-theme-hover-btn" onclick="window._docUnitPick(event, this)" title="'
                 + _esc(_t('모델 고르기 — 모델마다 문서가 따로입니다', 'Pick a model — each model keeps its own documents')) + '"'
-                + ' style="padding:6px 10px; min-width:auto; border:1px solid #00707d; border-radius:5px; cursor:pointer;'
-                + ' font-size:12px; font-weight:bold; background:#00707d; color:#fff; flex-shrink:0;">'
-                + _esc(_docUnitCur) + ' <span style="font-size:10px;">▾</span></button>';
+                + ' style="height:31px; box-sizing:border-box; padding:0 12px; display:inline-flex; align-items:center; gap:4px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; cursor:pointer;'
+                + ' font-size:13px; font-weight:bold; flex-shrink:0; white-space:nowrap;">'
+                + _esc(_docUnitCur) + '<span style="font-size:10px;">▾</span></button>';
         }
         // 📦 [2026-11-17 3차, "샘플 리포트도 동일 기능 상속"] 회차 바 — 리비전 바와 **같은
         //    모양**(M.C 제품구분자 패널): [회차 순환 버튼] [▶/◀ 토글] [열리면 ✏️➕🗑️ 슬라이드].
@@ -7980,10 +8156,10 @@
             var _docRoundMgOpen = !!window._docState.roundManageOpen;
             th += '<span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 8px;"></span>'
                 + '<div id="doc-round-bar" style="display:flex; align-items:center; gap:2px; flex-shrink:0;">'
-                + '<button id="doc-round-trigger" class="unit-cycle-btn" onclick="window._docRoundPick(event, this)" title="'
+                + '<button id="doc-round-trigger" class="doc-pick-btn ep-theme-hover-btn" onclick="window._docRoundPick(event, this)" title="'
                 + _esc(_t('회차 고르기 — 회차마다 문서가 따로입니다', 'Pick a round — each round keeps its own document')) + '"'
-                + ' style="padding:6px 10px; min-width:auto; border:1px solid #00707d; border-radius:5px; cursor:pointer;'
-                + ' font-size:12px; font-weight:bold; background:#00707d; color:#fff;">📦 ' + _esc(_docRoundCur) + ' <span style="font-size:10px;">▾</span></button>'
+                + ' style="height:31px; box-sizing:border-box; padding:0 12px; display:inline-flex; align-items:center; gap:4px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; cursor:pointer;'
+                + ' font-size:13px; font-weight:bold; flex-shrink:0; white-space:nowrap;">📦 ' + _esc(_docRoundCur) + '<span style="font-size:10px;">▾</span></button>'
                 + '<button id="doc-round-actions-toggle" onclick="window._docRoundToggleManage()" title="'
                 + _esc(_docRoundMgOpen ? _t('접기', 'Collapse') : _t('회차 관리(이름변경/추가/삭제)', 'Manage rounds (rename/add/delete)')) + '"'
                 + ' style="margin:0 2px; padding:6px 8px; min-width:auto; border:none; background:' + (_docRoundMgOpen ? '#e9ecef' : 'none')
@@ -8010,10 +8186,10 @@
             var _docRevMgOpen = !!window._docState.revManageOpen;
             th += '<span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 8px;"></span>'
                 + '<div id="doc-rev-bar" style="display:flex; align-items:center; gap:2px; flex-shrink:0;">'
-                + '<button id="doc-rev-trigger" class="unit-cycle-btn" onclick="window._docRevPick(event, this, \'' + _esc(form.id) + '\')" title="'
+                + '<button id="doc-rev-trigger" class="doc-pick-btn ep-theme-hover-btn" onclick="window._docRevPick(event, this, \'' + _esc(form.id) + '\')" title="'
                 + _esc(_t('리비전 고르기 — 리비전마다 내용이 따로입니다', 'Pick a revision — each revision keeps its own content')) + '"'
-                + ' style="padding:6px 10px; min-width:auto; border:1px solid #00707d; border-radius:5px; cursor:pointer;'
-                + ' font-size:12px; font-weight:bold; background:#00707d; color:#fff;">' + _esc(_docRevCur) + ' <span style="font-size:10px;">▾</span></button>'
+                + ' style="height:31px; box-sizing:border-box; padding:0 12px; display:inline-flex; align-items:center; gap:4px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; cursor:pointer;'
+                + ' font-size:13px; font-weight:bold; flex-shrink:0; white-space:nowrap;">' + _esc(_docRevCur) + '<span style="font-size:10px;">▾</span></button>'
                 + '<button id="doc-rev-actions-toggle" onclick="window._docRevToggleManage()" title="'
                 + _esc(_docRevMgOpen ? _t('접기', 'Collapse') : _t('리비전 관리(이름변경/추가/삭제)', 'Manage revisions (rename/add/delete)')) + '"'
                 + ' style="margin:0 2px; padding:6px 8px; min-width:auto; border:none; background:' + (_docRevMgOpen ? '#e9ecef' : 'none')
@@ -8744,6 +8920,10 @@
                         var pointPlacing2 = (window._docLabelAttachPointPlacing && window._docLabelAttachPointPlacing.id === form.id
                             && window._docLabelAttachPointPlacing.scope === scope2 && window._docLabelAttachPointPlacing.view === view2)
                             ? window._docLabelAttachPointPlacing.mi : null;
+                        // ✂️ [2026-12-04, 사용자 요청 "여백도 자를수 있도록"] 지금 이 자리에서
+                        //    범위를 드래그해 고르는 중인지 — 핀·지점 찍기와 같은 틀(하나만).
+                        var cropping2 = !!(window._docLabelAttachCropState && window._docLabelAttachCropState.id === form.id
+                            && window._docLabelAttachCropState.scope === scope2 && window._docLabelAttachCropState.view === view2);
                         // 🏷️ 2개 이상 함께 보일 때만 그 면 이름을 작게 끼워 "지금 보는 게 어느 면인지" 알려준다.
                         if (selViews2.length > 1) h += '<div style="font-size:12px; font-weight:bold; color:#000; margin:' + (vi2 ? '16px' : '0') + ' 0 4px;'
                             + ' padding-top:' + (vi2 ? '10px' : '0') + ';' + (vi2 ? ' border-top:1px dashed #dee2e6;' : '') + '">'
@@ -8776,6 +8956,9 @@
                                     });
                                 }
                             } else laSrc[1] = _attUrl(laF);
+                            // ✂️ [2026-12-04] 여러 쪽이 한꺼번에 보이면 "어느 쪽을 자르는 건지"가
+                            //    애매해진다 — 한 쪽만 고른 PDF 또는 평범한 이미지일 때만 자를 수 있다.
+                            var canCrop2 = !laIsPdf || laPgs.length === 1;
                             if (laIsPdf && laN > 1) {
                                 h += '<div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
                                    + '<span>' + _esc(_t('보일 쪽', 'Pages')) + '</span>'
@@ -8801,10 +8984,17 @@
                                    + '<img data-attach-img data-attach-img-id="' + _esc(form.id) + '" data-attach-img-scope="' + _esc(scope2)
                                    + '" data-attach-img-view="' + _esc(view2) + '"'
                                    + ' src="' + _esc(laSrc[pg])
-                                   + '" style="max-width:100%; max-height:70vh; display:block; border:1px solid #dee2e6; border-radius:3px;'
-                                   + (placing2 != null || pointPlacing2 != null ? ' cursor:crosshair;' : ' cursor:default;')
+                                   // 📐 [2026-12-04, 사용자 요청 "그림 크기도 늘리고 줄일수 있도록"] 고른 크기(`vd2.size`)가
+                                   //    있으면 그걸 쓰고, 없으면 예전처럼 화면에 맞춰 자동으로 줄어든다.
+                                   + '" style="' + (vd2.size ? ('width:' + vd2.size.w + 'px; height:' + vd2.size.h + 'px; ') : 'max-width:100%; max-height:70vh; ')
+                                   + 'display:block; border:1px solid #dee2e6; border-radius:3px;'
+                                   + (placing2 != null || pointPlacing2 != null || cropping2 ? ' cursor:crosshair;' : ' cursor:default;')
                                    + '" onclick="window._docLabelAttachImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\',' + pg + ')">'
                                    + _docLabelAttachMarkersHtml(vd2.marks, placing2 == null && pointPlacing2 == null, form.id, scope2, view2, litems2, laIsPdf ? pg : 0)
+                                   // 📐 끌어서 크기 조절 — 자르는 중엔 선택 드래그와 겹치지 않게 숨긴다.
+                                   + (cropping2 ? '' : '<span data-attach-size-handle title="' + _esc(_t('끌어서 크기 조절', 'drag to resize'))
+                                       + '" style="position:absolute; right:-5px; bottom:-5px; width:14px; height:14px; background:#fff;'
+                                       + ' border:1px solid #868e96; border-radius:2px; cursor:nwse-resize; z-index:3;"></span>')
                                    + '</div>';
                             });
                             h += '<div style="font-size:10px; word-break:break-all; margin-top:3px; color:#555;">' + _esc(laF.orig || laF.name) + '</div>'
@@ -8817,6 +9007,15 @@
                                   ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('정확한 부착 지점을 클릭하세요…', 'Click the exact attach point…')) + '</span>'
                                     + ' <a href="#" onclick="window._docLabelAttachPointDisarm();return false;" style="color:#000;">'
                                     + _esc(_t('취소', 'cancel')) + '</a>'
+                                  // ✂️ [2026-12-04, 사용자 요청 "여백도 자를수 있도록"] 핀·지점 찍기와 같은 틀 —
+                                  //    범위를 고르기 전엔 취소만, 고르고 나면 적용도 같이 보인다.
+                                  : cropping2
+                                  ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('드래그해서 자를 범위를 고르세요…', 'Drag to select the crop area…')) + '</span>'
+                                    + (window._docLabelAttachCropState.sel
+                                       ? ' <a href="#" onclick="window._docLabelAttachCropApply();return false;" style="color:#1971c2; font-weight:bold;">✂️ ' + _esc(_t('적용', 'Apply')) + '</a>'
+                                       : '')
+                                    + ' <a href="#" onclick="window._docLabelAttachCropCancel();return false;" style="color:#000;">'
+                                    + _esc(_t('취소', 'cancel')) + '</a>'
                                   : '<span style="color:#000;">' + _esc(_t('표시할 라벨: ', 'Mark label: ')) + '</span>'
                                     + litems2.map(function (it, li) {
                                         return '<a href="#" onclick="window._docLabelAttachArm(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\',' + li + ');return false;"'
@@ -8825,6 +9024,10 @@
                                       }).join('')
                                     + ' · <a href="#" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#000;">↺ '
                                     + _esc(_t('도면 바꾸기', 'Replace drawing')) + '</a>'
+                                    + (canCrop2 ? ' · <a href="#" onclick="window._docLabelAttachCropArm(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#000;">✂️ '
+                                        + _esc(_t('여백 자르기', 'Crop margins')) + '</a>' : '')
+                                    + (vd2.size ? ' · <a href="#" onclick="window._docLabelAttachSizeReset(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#000;">↺ '
+                                        + _esc(_t('원본 크기', 'Original size')) + '</a>' : '')
                                     + ' · <a href="#" onclick="window._docLabelAttachReset(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#b1432f;">🗑️ '
                                     + _esc(_t('삭제', 'Delete')) + '</a>')
                                + '</div>'
@@ -9262,6 +9465,12 @@
                 var pidx = Number(pwrap.getAttribute('data-attach-point-idx'));
                 window._docLabelAttachPointDragWire(pwrap, attachImg, attachId, attachScope, attachView, pidx);
             });
+            // 📐 [2026-12-04, 사용자 요청 "그림 크기도 늘리고 줄일수 있도록"] 도면 크기조절 손잡이.
+            var attachSizeHandle = attachBox.querySelector('[data-attach-size-handle]');
+            if (attachSizeHandle) window._docLabelAttachSizeWire(attachSizeHandle, attachImg, attachId, attachScope, attachView);
+            // ✂️ [2026-12-04, 사용자 요청 "여백도 자를수 있도록"] 자르기 모드일 때만 안에서 자신이
+            //    맞는 (id,scope,view) 인지 보고 거는다 — 아니면 조용히 아무 일도 안 한다.
+            window._docLabelAttachCropWire(attachImg, attachId, attachScope, attachView);
         });
         // 🏷 라벨 사양서 — 표 썸네일 크기조절 손잡이(렌더마다 다시 그려지므로 매번 새로 건다)
         //    + 마커 글자 크기를 썸네일 폭에 맞춘다(모달과 같은 계산, `_docLabelNotesApplyFont`).
