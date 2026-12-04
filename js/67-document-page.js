@@ -2563,7 +2563,7 @@
             + '</div>'
             + '<div style="border-top:1px solid #e9ecef; margin:4px 0;"></div>'
         ) : '')
-        + '<a href="#" data-qp="custom"' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; color:#333; text-decoration:none;">' + _esc(_t('✏️ 직접 입력…', '✏️ Type custom text…')) + '</a>';
+        + '<a href="#" data-qp-custom' + hov + ' style="display:block; padding:7px 10px; font-size:12.5px; border-radius:4px; color:#333; text-decoration:none;">' + _esc(_t('✏️ 직접 입력…', '✏️ Type custom text…')) + '</a>';
         var toggleBtn = pop.querySelector('[data-qp-toggleall]');
         var syncToggleLabel = function () {
             if (!toggleBtn) return;
@@ -2621,12 +2621,54 @@
             }
             // 체크박스·그 줄(label) 클릭은 기본 토글에 맡긴다(preventDefault 금지).
             if (ev2.target.closest('[data-qp-chk]') || ev2.target.closest('[data-qp-row]')) return;
-            var a = ev2.target.closest('[data-qp]'); if (!a) return;
-            ev2.preventDefault();
-            pop.style.display = 'none';
-            var text = prompt(_t('이 위치에 표시할 내용을 입력하세요(예: REV 정보는 영업 P/O 정보와 반드시 일치해야 함)',
-                                  'Enter the note text for this spot:'));
-            place(text);
+            // ✅✅ [2026-12-04, 사용자 신고 "직접 입력에 작성하고 확인 누르면 표시되도록"] 전엔
+            //    `prompt()`(브라우저 네이티브 팝업)를 썼는데, 이 앱이 열리는 일부 webview·인앱
+            //    브라우저(카카오톡 등, js/11)에선 `prompt()` 가 아예 지원이 안 돼 조용히 아무
+            //    반응 없이 끝나는 경우가 있다 — 사용자가 설명한 그대로 "팝업 **안에서** 글자를
+            //    입력"하도록 네이티브 대화상자 없이 이 메뉴 자체에 textarea + 확인/취소를 띄운다.
+            if (ev2.target.closest('[data-qp-custom]')) {
+                ev2.preventDefault();
+                var customA = ev2.target.closest('[data-qp-custom]');
+                customA.outerHTML = '<div data-qp-custom-box style="padding:7px 10px;">'
+                    + '<textarea data-qp-custom-input rows="2" style="width:100%; box-sizing:border-box; font-size:12.5px;'
+                    + ' font-family:inherit; border:1px solid #ced4da; border-radius:4px; padding:5px 7px; resize:vertical;"'
+                    + ' placeholder="' + _esc(_t('예: REV 정보는 영업 P/O 정보와 반드시 일치해야 함', 'Enter the note text')) + '"></textarea>'
+                    + '<div style="display:flex; gap:6px; margin-top:5px;">'
+                    + '<button type="button" data-qp-custom-ok style="flex:1; padding:5px 6px; font-size:11.5px; border:1px solid #ced4da;'
+                    + ' border-radius:4px; background:#fff; cursor:pointer; color:var(--ui-accent,#00707d); font-weight:600;">'
+                    + _esc(_t('확인', 'OK')) + '</button>'
+                    + '<button type="button" data-qp-custom-cancel style="flex:1; padding:5px 6px; font-size:11.5px; border:1px solid #ced4da;'
+                    + ' border-radius:4px; background:#fff; cursor:pointer; color:#666;">' + _esc(_t('취소', 'Cancel')) + '</button>'
+                    + '</div></div>';
+                var ta0 = pop.querySelector('[data-qp-custom-input]');
+                if (ta0) ta0.focus();
+                return;
+            }
+            if (ev2.target.closest('[data-qp-custom-cancel]')) {
+                pop.style.display = 'none';
+                return;
+            }
+            if (ev2.target.closest('[data-qp-custom-ok]')) {
+                var ta1 = pop.querySelector('[data-qp-custom-input]');
+                var text = ta1 ? ta1.value : '';
+                pop.style.display = 'none';
+                place(text);
+                return;
+            }
+        };
+        // ⌨️ [2026-12-04] textarea 안에서 Ctrl+Enter = 확인, Esc = 취소(Enter 하나는 줄바꿈으로
+        //    남겨둔다 — 여러 줄 메모도 적을 수 있게).
+        pop.onkeydown = function (ev3) {
+            if (!ev3.target.closest('[data-qp-custom-input]')) return;
+            if ((ev3.ctrlKey || ev3.metaKey) && ev3.key === 'Enter') {
+                ev3.preventDefault();
+                var ta2 = ev3.target;
+                pop.style.display = 'none';
+                place(ta2.value);
+            } else if (ev3.key === 'Escape') {
+                ev3.preventDefault();
+                pop.style.display = 'none';
+            }
         };
         // 🏭🏭 [2026-12-02 실측 버그 2] "라벨 도안" 모달은 열릴 때 `bringModalToFront`로 그때그때
         //    `window._topModalZ`를 올려 쓴다 — 세션 중 다른 모달을 몇 번 띄웠는지에 따라 9999를
