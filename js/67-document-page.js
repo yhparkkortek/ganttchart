@@ -1767,7 +1767,12 @@
         var onUp = function () {
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
-            if (moved) window._docLabelNotesSave(code);
+            // 🔁📐 [2026-12-04, 사용자 신고 "도안을 늘리고 줄이면 비율에 맞추어 자동 변경되어야
+            //    하는데 그렇지 않음"] 끄는 동안 `wrap.style.width/height` 를 **고정 px** 로 바꿔
+            //    둔 채 끝나서, 그 뒤 도안 전체를 늘려도(`_docLabelNotesApplyFont` 는 font-size 만
+            //    바꾼다) 이 칸은 안 따라왔다 — 저장된 em(`wem`/`hem`) 값으로 다시 그려서 em 기반
+            //    스타일로 되돌린다(그래야 font-size 가 바뀔 때 같이 커지고 작아진다).
+            if (moved) { _docLabelRefresh(); window._docLabelNotesSave(code); }
         };
         handle.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
@@ -1950,7 +1955,11 @@
         var onUp = function () {
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
-            if (moved) { redraw(); window._docLabelNotesSave(code); }
+            // 🔁📐 [2026-12-04, 사용자 신고 "도안을 늘리고 줄이면 비율에 맞추어 자동 변경되어야
+            //    하는데 그렇지 않음"] `wrap.style.width/height` 가 고정 px 로 남은 채 끝나서,
+            //    그 뒤 도안 전체를 늘려도(폰트 크기만 바뀐다) 이 칸은 안 따라왔다 — 저장된
+            //    em(`wem`/`hem`)으로 다시 그려 em 기반 스타일로 되돌린다.
+            if (moved) { _docLabelRefresh(); window._docLabelNotesSave(code); }
         };
         handle.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
@@ -2393,7 +2402,9 @@
         var onUp = function () {
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
-            if (moved) window._docLabelNotesSave(code);
+            // 🔁📐 [2026-12-04, 사용자 신고 "도안을 늘리고 줄이면 비율에 맞추어 자동 변경되어야
+            //    하는데 그렇지 않음"] — 박스·QR/바코드와 같은 이유로 고정 px 를 em 기반으로 되돌린다.
+            if (moved) { _docLabelRefresh(); window._docLabelNotesSave(code); }
         };
         handle.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
@@ -2903,7 +2914,11 @@
         var onUp = function () {
             document.removeEventListener('mousemove', onMove);
             document.removeEventListener('mouseup', onUp);
-            if (moved) window._docLabelNotesSave(code);
+            // 🔁📐 [2026-12-04, 사용자 신고 "도안을 늘리고 줄이면 비율에 맞추어 자동 변경되어야
+            //    하는데 그렇지 않음"] — 박스·마크·QR/바코드와 같은 이유로 고정 px 를 em 기반으로
+            //    되돌린다(안 그러면 도안 전체를 늘릴 때 font-size 만 바뀌고 이 상자 너비는
+            //    그대로 남는다).
+            if (moved) { _docLabelRefresh(); window._docLabelNotesSave(code); }
         };
         handle.onmousedown = function (ev) {
             ev.preventDefault(); ev.stopPropagation();
