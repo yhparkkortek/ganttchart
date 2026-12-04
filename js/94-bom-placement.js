@@ -486,9 +486,14 @@
             '#bp-canvas .bp-pin.hl .bp-pin-lbl{background:color-mix(in srgb, var(--doc-label-mark,#800d00) 18%, #fff);box-shadow:0 0 0 3px color-mix(in srgb, var(--doc-label-mark,#800d00) 55%, transparent);}',
             '#bp-canvas .bp-pin-x{display:inline-block;margin-left:3px;padding:0 4px;border-radius:3px;background:#e03131;color:#fff;font:700 10.5px/14px monospace;}',
             '#bp-canvas .bp-pin.orphan .bp-pin-x{background:#999;}',
-            '#bp-canvas .bp-pin-tools{display:none;position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:3px;background:#fff;border:1px solid #ced4da;border-radius:4px;padding:0 2px;box-shadow:0 1px 4px rgba(0,0,0,.15);}',
-            '#bp-canvas .bp-pin:hover .bp-pin-tools{display:inline-flex;}',
-            '#bp-canvas .bp-pin-tools a{padding:0 3px;cursor:pointer;font-size:11px;line-height:18px;text-decoration:none;color:#333;}',
+            // 🖱 [2026-12-04 사용자 신고 "자꾸 사라져서 클릭을 못하겠음"] 핀과 도구 사이 3px 틈에서 hover 가 끊겼다 —
+            //    틈을 투명 다리(::before)로 메우고, 마우스가 벗어나도 0.5초 머문다(다시 들어오면 그대로).
+            '#bp-canvas .bp-pin-tools{display:inline-flex;visibility:hidden;opacity:0;transition:opacity .12s .5s,visibility 0s .62s;position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:4px;background:#fff;border:1px solid #ced4da;border-radius:4px;padding:0 2px;box-shadow:0 1px 4px rgba(0,0,0,.15);z-index:3;}',
+            '#bp-canvas .bp-pin-tools::before{content:"";position:absolute;right:100%;top:-6px;bottom:-6px;width:8px;}',
+            '#bp-canvas .bp-pin:hover{z-index:4;}',
+            '#bp-canvas .bp-pin:hover .bp-pin-tools{visibility:visible;opacity:1;transition:opacity .1s 0s,visibility 0s 0s;}',
+            '#bp-canvas .bp-pin-tools a{padding:0 4px;cursor:pointer;font-size:12px;line-height:20px;text-decoration:none;color:#333;}',
+            '#bp-canvas .bp-pin-tools a:hover{background:var(--ui-zebra,#f1f3f5);border-radius:3px;}',
             '#bp-canvas .bp-pt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#e03131;border:1.5px solid #fff;box-shadow:0 0 0 1px #e03131;z-index:1;cursor:move;}',
             '#bomplace-box .bp-tab{display:inline-flex;align-items:center;gap:4px;max-width:180px;}',
             '#bomplace-box .bp-tab span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
