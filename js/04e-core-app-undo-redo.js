@@ -1657,10 +1657,13 @@
 
         const dupHtml = dups.length ? dups.map(function(d, di) {
             return `<div class="wow-dup-cand" data-di="${di}" style="border:1px solid #f0d0c8; border-radius:8px; padding:10px 12px; margin-bottom:8px; background:#fff8f6;">
-                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold; font-size:12.5px; color:#b1432f;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                <label style="flex:1; min-width:0; display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold; font-size:12.5px; color:#b1432f;">
                     <input type="checkbox" class="wow-dup-chk">
                     ${escapeHtml(d.title)} ${d.dateLabel ? `<span style="font-weight:normal; color:#999; font-size:10.5px;">📅 ${escapeHtml(d.dateLabel)}</span>` : ''}
                 </label>
+                <button class="wow-dup-one-btn" data-di="${di}" title="${_en ? 'Clean up this card only (keep the first row, delete the rest) — Ctrl+Z to undo' : '이 카드만 정리합니다(남김 1건만 두고 삭제) — Ctrl+Z 로 되돌림'}" style="padding:3px 9px; background:#eef7f5; border:1px solid #8fc4ba; border-radius:5px; font-size:10.5px; cursor:pointer; color:#0f6b5c; flex-shrink:0; white-space:nowrap;">${_en ? 'Apply' : '이 카드 적용'}</button>
+                </div>
                 <div style="margin-top:5px; font-size:11px; color:#666; line-height:1.6; padding-left:24px;">
                     ${d.memberRows.map(function(r, ri) { return `<div>${ri === 0 ? (_en ? '✅ Keep: ' : '✅ 남김: ') : (_en ? '🗑️ Delete: ' : '🗑️ 삭제: ')}${rowPreview(r) || (_en ? '(no detail)' : '(상세 없음)')}</div>`; }).join('')}
                 </div>
@@ -1732,13 +1735,15 @@
         const demoteBtn = document.getElementById('wow-apply-demote-btn');
         const dupBtn = document.getElementById('wow-apply-dup-btn');
         const sortBtn = document.getElementById('wow-apply-sort-btn');
-        const allApplyBtns = [applyBtn, demoteBtn, dupBtn, sortBtn].filter(Boolean);
+        // 🃏 [2026-12-04 사용자 요청 "중복 의심 개별 카드 실행 가능하게"] 카드마다 '이 카드 적용' — 그 카드만 정리(dupOne)
+        const oneBtns = Array.from(modal.querySelectorAll('.wow-dup-one-btn'));
+        const allApplyBtns = [applyBtn, demoteBtn, dupBtn, sortBtn].concat(oneBtns).filter(Boolean);
 
         // 🆕 (2026-10-27) scope별로 한 기능만 돌릴 수 있게 분리 — scope='all'이면 기존(체크박스 기준)
         //    전체 일괄 적용과 동일하게 동작, 그 외 scope는 체크 여부와 무관하게 그 섹션만 실행한다.
         //    🐛 [2026-10-27, 실사용 제보] "눌렀는데 멎었는지 진행 중인지 알 수가 없다" — 진행률 바 + 단계 라벨을 두고
         //    매 단계 사이 setTimeout(0)으로 한 틱 양보한다. 재계산은 맨 끝에서 딱 한 번.
-        const doApply = async function(scope) {
+        const doApply = async function(scope, oneDi) {
             const progWrap = document.getElementById('wow-apply-progress');
             const progLabel = document.getElementById('wow-apply-progress-label');
             const progFill = document.getElementById('wow-apply-progress-fill');
@@ -1755,7 +1760,7 @@
 
             let demoted = 0, dupDeleted = 0, sorted = false;
             const runDemote = scope === 'all' || scope === 'demote';
-            const runDup = scope === 'all' || scope === 'dup';
+            const runDup = scope === 'all' || scope === 'dup' || scope === 'dupOne';
             const runSort = scope === 'all' || scope === 'sort';
 
             // 0) 레벨 정규화 — 레벨3 리프를 레벨4로 강등. 제일 먼저 해야 이후 중복 판정이
@@ -1773,6 +1778,7 @@
             //    아직 안 부른다(맨 마지막에 한 번만).
             if (runDup) {
                 const checkedDupCards = Array.from(modal.querySelectorAll('.wow-dup-cand')).filter(function(c) {
+                    if (scope === 'dupOne') return parseInt(c.dataset.di, 10) === oneDi;   // 누른 카드 하나만(체크와 무관)
                     const chk = c.querySelector('.wow-dup-chk'); return chk && chk.checked;
                 });
                 if (checkedDupCards.length) {
@@ -1793,7 +1799,7 @@
             // scope가 특정 섹션인데 실제로 한 일이 없으면(체크 해제 등) 재계산/재렌더 없이 바로 안내
             if (scope !== 'all') {
                 const nothingDone = (scope === 'demote' && demoted === 0)
-                    || (scope === 'dup' && dupDeleted === 0);
+                    || ((scope === 'dup' || scope === 'dupOne') && dupDeleted === 0);
                 if (nothingDone && scope !== 'sort') {
                     if (progWrap) progWrap.style.display = 'none';
                     window._renderGanttOrganizeWizard(); // 재렌더가 버튼 disabled 상태까지 전부 새로 그린다
@@ -1826,6 +1832,7 @@
         if (demoteBtn) demoteBtn.addEventListener('click', function() { doApply('demote'); });
         if (dupBtn) dupBtn.addEventListener('click', function() { doApply('dup'); });
         if (sortBtn) sortBtn.addEventListener('click', function() { doApply('sort'); });
+        oneBtns.forEach(function(b) { b.addEventListener('click', function(e) { e.stopPropagation(); doApply('dupOne', parseInt(b.dataset.di, 10)); }); });
     };
 
     // 📥 GitHub raw 파일 강제 다운로드 (cross-origin에서 download 속성이 무시되는 문제 우회)
