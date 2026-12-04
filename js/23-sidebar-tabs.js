@@ -567,18 +567,37 @@
     }
 
     // 새로고침해도 마지막 상태 복원
+    // 🐛🐛 [2026-12-04, 사용자 신고 "새로고침하면 디폴트 페이지로 가는것 같은데 이전에 작업
+    //    하던 페이지로 가는거 못해"] 예전엔 사이드바 순서 복원·접기 복원·탭 복원이 **한
+    //    try 블록**에 같이 있었다 — 서로 무관한 기능인데, 앞쪽(순서·접기)에서 하나라도 예외가
+    //    나면 `catch(e){}` 가 조용히 삼키면서 **맨 뒤의 탭 복원까지 통째로 건너뛰어** 정적
+    //    HTML 이 baked-in 으로 가진 기본값(Gantt 탭)이 그대로 보였다 — 오류 메시지 하나 없이.
+    //    → 독립 기능마다 **자기 try/catch** 로 가른다(한쪽이 깨져도 다른 쪽은 그대로 돈다).
+    try { _sbApplySavedOrder(); } catch (e) { /* 순서 복원 실패해도 아래 복원은 계속 */ }
+    try { _sbInitDragReorder(); } catch (e) { /* 〃 */ }
     try {
-        _sbApplySavedOrder();
-        _sbInitDragReorder();
         if (localStorage.getItem('gantt_sidebar_collapsed') === '1') applySidebarState(true);
+    } catch (e) { /* 〃 */ }
+    try {
         let lastTab = localStorage.getItem('gantt_active_tab');
         if (lastTab === 'notice') { lastTab = 'alarm'; try { localStorage.setItem('gantt_alarm_view', 'notice'); } catch(e) {} }
         // 💡 [2026-08-26] Panel Compare가 최상위 탭에서 Elec Parts > PANEL 서브탭으로 이동하면서, 예전에
         //    저장된 "마지막 탭=panelcompare" 값이 있는 사용자가 새로고침해도 조용히 기본 Gantt 탭으로
         //    떨어지지 않도록 Elec Parts의 PANEL 뷰로 이어준다(Notice→Alarm 이관과 동일한 패턴).
         if (lastTab === 'panelcompare') { lastTab = 'elecparts'; try { localStorage.setItem('gantt_elec_view', 'panel'); } catch(e) {} }
-        if (lastTab && document.getElementById('tab-' + lastTab)) window.switchTab(lastTab);
-    } catch(e) {}
+        if (lastTab && document.getElementById('tab-' + lastTab)) {
+            window.switchTab(lastTab);   // 지금 바로 — 깜빡임(기본 Gantt→복원) 없이
+            // 🔁 [2026-12-04 2차] 탭마다 "들어올 때 다시 그리기" 훅(_docOnTabShown·plOnTabShown·
+            //    dailyOnTabShown·_psOnTabShown·_jiraOnTabShown)은 **이 파일(js/23)보다 나중에
+            //    로드되는 파일**(js/55·59·62·67·70)이 정의한다 — 지금(이 줄이 도는 시점)은
+            //    아직 `window`에 없어 `switchTab()` 안의 `if (window.X) ...` 가 조용히
+            //    건너뛴다. 문서 전체가 파싱·실행을 마쳐야 뜨는 DOMContentLoaded 에서 같은
+            //    탭으로 한 번 더 불러 그 훅들이 실제로 돌게 한다(이 시점엔 전부 갖춰져 있다).
+            window.addEventListener('DOMContentLoaded', function () {
+                try { if (document.getElementById('tab-' + lastTab)) window.switchTab(lastTab); } catch (e) {}
+            });
+        }
+    } catch (e) { /* 〃 */ }
 })();
 
 // 🏷 [2026-11-30 사용자 요청 "사이드바 하단 위치에 VER 표시"] — 버전 이름은 데이터 한 줄(APP_VERSION),
