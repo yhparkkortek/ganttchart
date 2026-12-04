@@ -270,7 +270,7 @@ window._openImageLightbox = function(images, startIdx, title, onSync) {
             </div>
             <div style="position:relative; flex:1; display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto; background:#fff; min-height:0;">
                 <button id="ep-lightbox-prev" onclick="window._epLightboxNav(-1)" title="Previous" style="position:absolute; left:10px; top:50%; transform:translateY(-50%); background:rgba(255,255,255,0.85); border:1px solid #ddd; border-radius:50%; width:34px; height:34px; font-size:18px; cursor:pointer; display:flex; align-items:center; justify-content:center;">‹</button>
-                <img id="ep-lightbox-img" style="width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain;">
+                <img id="ep-lightbox-img" title="누르면 닫힙니다" onclick="document.getElementById('ep-lightbox-modal').style.display='none'" style="cursor:zoom-out; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain;">
                 <button id="ep-lightbox-next" onclick="window._epLightboxNav(1)" title="Next" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:rgba(255,255,255,0.85); border:1px solid #ddd; border-radius:50%; width:34px; height:34px; font-size:18px; cursor:pointer; display:flex; align-items:center; justify-content:center;">›</button>
             </div>
             <div id="ep-lightbox-counter" style="text-align:center; padding:8px; font-size:12px; color:#666; flex-shrink:0;"></div>
