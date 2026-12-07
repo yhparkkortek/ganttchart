@@ -21,7 +21,8 @@
         maxRows: 40,
         // [2026-12-07 실측] "다음 마일스톤까지 남은 일 중 우선순위 높은 거 3개 골라줘" 를 표만 주고 끝냈다 — 고르는·판단하는 질문은 AI 로 보낸다
         judge: /우선순위|골라|추려|중요한|급한|위험|추천|판단|분석|어떻게\s*해|왜/,
-        mine: /내가\s*맡은|내\s*담당|내\s*업무|내\s*일|나한테|나에게|my\s+task/i,
+        // ⚠️ '내일'(tomorrow)과 '내 일' 을 가른다 — 띄어 쓴 '내 일' 만 내 업무다
+        mine: /내가\s*맡은|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task/i,
         task: /업무|할\s*일|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
         kinds: [
@@ -270,9 +271,9 @@
             L.push(T('다음 마일스톤: **' + next.label + '** — ' + dl + next.date + ' (D-' + dd + ')', 'Next: **' + next.label + '** — ' + dl + next.date + ' (D-' + dd + ')')
                    + (next.fc && next.fc !== next.date ? T(' · 실적 칸 예정일 ' + next.fc, ' · actual cell says ' + next.fc) : ''));
             if (parsed.remain && (src.gd || []).length > 1) {
-                var res = window._qaGanttDatesPick({ kind: { id: 'due' }, period: null, range: [new Date(today), new Date(next.ts)] }, now, src);
+                var res = window._qaGanttDatesPick({ kind: { id: 'due' }, period: null, mine: !!parsed.mine, range: [new Date(today), new Date(next.ts)] }, now, src);
                 var open = res.rows.filter(function (x) { return !x.done; });
-                L.push('', T('그날까지 마감인 미완료 업무 ' + open.length + '건', open.length + ' open tasks due by then') + (open.length ? ':' : '.'));
+                L.push('', T('그날까지 마감인 ' + (parsed.mine ? '내 ' : '') + '미완료 업무 ' + open.length + '건', open.length + ' open tasks due by then') + (open.length ? ':' : '.'));
                 open.slice(0, 15).forEach(function (x) { L.push('- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (' + ymd(x.end) + (x.who ? ' · ' + cell(x.who) : '') + ')'); });
                 if (open.length > 15) L.push(T('- … 외 ' + (open.length - 15) + '건', '- … ' + (open.length - 15) + ' more'));
             }
@@ -292,8 +293,52 @@
     // 🧭 [2026-12-07 실측] "다음 마일스톤까지 남은 일 중 우선순위 높은 거 3개 골라줘" — 고르는 질문이라 AI 로 넘겼더니 JIRA 만 봤다.
     //    AI 도구 루프가 읽을 수 있게 같은 마일스톤·남은 업무 표를 도구로 연다(js/40 qa_next_milestone, 읽기만).
     window._qaNextMilestoneTool = async function (args) {
-        var got = await sourcesFor(String((args && args.q) || ''));
-        return { summary: window._qaMilestoneAnswer({ remain: true }, new Date(), got.srcs, got.note) };
+        var q = String((args && args.q) || '');
+        var got = await sourcesFor(q);
+        return { summary: window._qaMilestoneAnswer({ remain: true, mine: window.QA_GANTT_DATES.mine.test(q) }, new Date(), got.srcs, got.note) };
+    };
+
+    // 🙋 [2026-12-07 실측] "이번 주 내 업무 중 오늘 먼저 해야 할 일 추천해줘" — AI 가 마일스톤 도구를 골라 **프로젝트 전체** 업무 3건을
+    //    추천했다(내 업무로 거르지 않음). 고르는 건 AI 에 맡기되, 고를 재료는 코드가 **내 업무만** 모아 준다(js/40 qa_my_tasks).
+    //    재료 = 내 리프 업무 중 끝나지 않은 것: 지연(마감 지남) · 막힌 일 · 그 기간 마감 · 그 기간 시작. 메일 행은 지연·마감 규칙대로 뺀다.
+    window._qaMyTasksTool = async function (args) {
+        var P = window.QA_GANTT_DATES, q = String((args && args.q) || '');
+        // "이번 주 내 업무 중 오늘 먼저 할 일" — 고를 범위는 넓은 쪽(이번 주), '오늘' 은 고르는 기준이다
+        var hits = P.periods.filter(function (p) { return p.re.test(q); });
+        var per = hits.find(function (p) { return !/^(today|tomorrow|yesterday)$/.test(p.id); }) || hits[0]
+               || P.periods.find(function (p) { return p.id === 'thisweek'; });
+        var got = await sourcesFor(q), now = new Date();
+        var groups = [
+            { id: 'late', ko: '지연(마감 지남)', parsed: { kind: { id: 'late' }, period: null, mine: true } },
+            { id: 'blocked', ko: '막힌 일', parsed: { kind: { id: 'blocked' }, period: null, mine: true } },
+            { id: 'due', ko: per.ko + ' 마감', parsed: { kind: { id: 'due' }, period: per, mine: true } },
+            { id: 'start', ko: per.ko + ' 시작', parsed: { kind: { id: 'start' }, period: per, mine: true } }
+        ];
+        var L = [], total = 0, seen = {};
+        got.srcs.forEach(function (src) {
+            var multi = got.srcs.length > 1;
+            L.push('🙋 **' + cell(src.label) + '** ' + T('내 업무(끝나지 않은 것)', 'my open tasks') + ' — ' + per.ko + ' 기준');
+            groups.forEach(function (g) {
+                var rows = window._qaGanttDatesPick(g.parsed, now, src).rows.filter(function (x) {
+                    var k = (multi ? src.label + '|' : '') + x.g;
+                    if (x.done || seen[k]) return false;
+                    seen[k] = 1; return true;
+                });
+                if (!rows.length) return;
+                total += rows.length;
+                L.push('', '[' + g.ko + '] ' + rows.length + T('건', ''));
+                rows.slice(0, 15).forEach(function (x) {
+                    var stLabel = window._ganttStatusLabel ? window._ganttStatusLabel(x.status) : x.status;
+                    L.push('- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (시작 ' + ymd(x.start) + ' · 마감 ' + ymd(x.end)
+                           + (stLabel ? ' · ' + cell(stLabel) : '') + (x.who ? ' · ' + cell(x.who) : '') + ')');
+                });
+                if (rows.length > 15) L.push(T('- … 외 ' + (rows.length - 15) + '건', '- … ' + (rows.length - 15) + ' more'));
+            });
+        });
+        if (!total) L.push('', T('내 담당으로 잡힌 끝나지 않은 업무가 없습니다(간트 담당 구분 → 프로젝트 멤버 기준). 다른 사람 업무를 추천하지 말고 그렇게 답하라.',
+                                 'No open tasks assigned to me.'));
+        if (got.note) L.push('', got.note);
+        return { summary: L.join('\n'), count: total };
     };
 
     function render() { if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } }

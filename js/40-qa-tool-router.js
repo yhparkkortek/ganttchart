@@ -44,6 +44,10 @@
         { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } },
         { re: /M\.C|\bMC\b|원가|재료비/i, not: /\d{6}/, id: 'qa_project_mc', args: {} },     // 자재번호가 있으면 SAP 단가 질문
         { re: /마일\s*스톤|milestone/i, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-07 실측] "이번 주 내 업무 중 오늘 먼저 해야 할 일 추천해줘" — 마일스톤 도구로 프로젝트 전체 업무를 추천했다
+        { re: /내가\s*맡은|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테\s*(온|배정)/,
+          not: /그룹웨어|결재|메일|jira|지라|\bsap\b|자재|회의실|보관함|일일\s*(업무\s*)?보고|마일\s*스톤|milestone/i,
+          id: 'qa_my_tasks', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "개발3팀 사람 몇 명" — AI 가 그룹웨어 주소록(이름만 찾음)을 세 번 고르고 0명이라 했다
         { re: /([가-힣A-Za-z0-9]+(?:팀|실|부|센터))\s*(?:사람|인원|직원|명단|구성원|몇\s*명|누구|멤버)/,
           id: 'qa_address_book', argsFrom: function (q) { var m = /([가-힣A-Za-z0-9]+(?:팀|실|부|센터))\s*(?:사람|인원|직원|명단|구성원|몇\s*명|누구|멤버)/.exec(q); return { dept: m ? m[1] : '' }; } }
@@ -757,7 +761,15 @@
             desc: '열린(또는 q 에 이름이 든) 프로젝트의 마일스톤 계획·실적, 다음 마일스톤, 그날까지 마감인 미완료 간트 업무(#G 번호). '
                 + '"마일스톤까지 남은 일 중 중요한 것·우선순위" 같은 판단 질문은 이걸 읽고 골라라(JIRA 이슈와 다르다).',
             local: '_qaNextMilestoneTool', pick: null,
-            params: [ { name: 'q', type: 'text', max: 60, desc: '프로젝트 이름(비우면 열린 프로젝트)' } ]
+            params: [ { name: 'q', type: 'text', max: 60, desc: '프로젝트 이름(비우면 열린 프로젝트). "내" 가 들어 있으면 내 업무만' } ]
+        },
+        {
+            id: 'qa_my_tasks', mode: 'read',
+            title: '내 간트 업무(끝나지 않은 것)',
+            desc: '열린(또는 q 에 이름이 든) 프로젝트 간트에서 **내 담당** 리프 업무 중 끝나지 않은 것 — 지연·막힌 일·그 기간 마감·그 기간 시작(#G 번호). '
+                + '"내 업무 중 먼저 할 일·우선순위·추천" 은 이걸 읽고 골라라. 다른 사람 업무는 추천하지 마라. q 에 오늘/이번 주/다음 주 같은 기간을 넣으면 그 기간(없으면 이번 주).',
+            local: '_qaMyTasksTool', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(기간·프로젝트 이름을 읽는다)' } ]
         },
         {
             id: 'qa_address_book', mode: 'read',
