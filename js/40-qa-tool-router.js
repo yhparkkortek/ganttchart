@@ -32,6 +32,15 @@
     window.QA_ROW_DETAIL_KEYS = window.QA_ROW_DETAIL_KEYS ||
         ['position', 'email', 'mobile', 'tel', 'phone', 'asset', 'item', 'end', 'location', 'place', 'apprStatus'];
 
+    // ⚡ 말만으로 어느 조회인지 분명한 질문은 AI 가 고르기 전에 코드가 먼저 조회한다(_qaToolLoop 첫머리).
+    //    re 가 맞는 줄마다 한 번씩. AI 는 그 결과를 보고 답하거나 더 조회한다.
+    window.QA_TOOL_PREFETCH = window.QA_TOOL_PREFETCH || [
+        { re: /결재.{0,12}(예정|곧\s*내\s*차례)|(예정|곧\s*내\s*차례).{0,12}결재/, id: 'gw_approval_box', args: { box: 'upcoming' } },
+        { re: /결재.{0,12}(대기|내\s*차례)|(대기|내\s*차례).{0,12}결재|결재할|처리할\s*결재/, not: /(참조|열람|수신).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todo' } },
+        { re: /수신.{0,6}대기/, id: 'gw_approval_box', args: { box: 'todoreception' } },
+        { re: /(참조|열람).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todoviewer' } }
+    ];
+
     // 📅 [2026-12-07 실측] "이번 주 회의실 예약 현황" — 예약 조회가 날짜 하나씩이라 AI 가 날짜를 직접 골라
     //    여러 번 불렀는데, 월을 틀려 2026-02-08~10 을 조회하고 받은 오늘 35건마저 "없음" 으로 답했다.
     //    기간을 한 번에 받게 한다 — 날짜 계산·나누어 부르기는 코드가(백엔드는 하루씩만 안다).
@@ -1291,6 +1300,27 @@
         var onStep = opts.onStep || function () {};
         var MAX_TURNS = 4, MAX_CALLS = 6;
         var steps = [], calls = [], gwChecked = false, insaChecked = false, jiraChecked = false;
+
+        // ⚡ [2026-12-07 실측] 문서함을 AI 가 고르게 두니 "결재 예정" 에 결재함(approve)만 보고 예정 문서를 놓쳤다
+        //    (프롬프트 지침을 더해도 그대로). 말로 분명한 것은 **코드가 먼저 조회**해 결과를 쥐여 주고,
+        //    AI 는 그걸 보고 답만(필요하면 더 조회). 규칙은 데이터(QA_TOOL_PREFETCH).
+        var _pre = (window.QA_TOOL_PREFETCH || []).filter(function (p) { return p.re.test(question) && !(p.not && p.not.test(question)); });
+        for (var _pi = 0; _pi < _pre.length && calls.length < MAX_CALLS; _pi++) {
+            var _pt = window._qaToolById(_pre[_pi].id);
+            if (!_pt) continue;
+            if (_pt.requires === 'gw' && !gwChecked) {
+                gwChecked = true;
+                var _pg = window._gwEnsureLogin ? await window._gwEnsureLogin(onStep) : { ok: true };
+                if (!_pg.ok) return { reply: _pg.message, calls: calls };
+            }
+            onStep('🔍 ' + window._t(_pt.title + ' 조회 중...', 'Running ' + _pt.id + '...'));
+            var _pr = await window._qaRunTool(_pre[_pi].id, _pre[_pi].args);
+            steps.push(_pr);
+            var _pc = { id: _pr.id, args: _pr.args || {}, ok: _pr.ok, count: _pr.count, message: _pr.message || '' };
+            if (_pr.ok && (window.QA_ROW_CHIPS || {})[_pr.id] && Array.isArray(_pr.rows) && _pr.rows.length) _pc.rows = _pr.rows;
+            calls.push(_pc);
+            if (window._qaLogToolCall) window._qaLogToolCall(question, _pr);
+        }
 
         for (var turn = 1; turn <= MAX_TURNS; turn++) {
             onStep(turn === 1
