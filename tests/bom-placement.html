@@ -306,6 +306,34 @@ function clickAt(W, el, fx, fy) {
     ok(/포장자재 1개/.test(D.getElementById('bp-left').textContent), '누락 중 포장자재 개수 안내');
     pf.click(); await sleep(80);
     ok(D.querySelectorAll('#bp-list [data-bp-item]').length === 1, '포장자재만 보기');
+    D.querySelector('#bp-left [data-bp-filter="pack"]').click(); await sleep(80);
+    // 🏷 다른 자재그룹도 같은 표시 + 그룹마다 다른 색(목록 이름표·거르기 칩·도면 칩)
+    W.tabData.bomByUnit[''].rows.push({ _level: 1, IDNRK: '889901', OJTXP: 'TAPE,ACRL', MENGE: '1', MMEIN: 'EA', WGBEZ60: '기구자재/TAPE' });
+    W.tabData.bomByUnit[''].rows.push({ _level: 1, IDNRK: '889902', OJTXP: 'HARNESS,VBY1', MENGE: '1', MMEIN: 'EA', WGBEZ60: '전장자재/HARNESS' });
+    W.tabData.bomByUnit[''].rows.push({ _level: 1, IDNRK: '889903', OJTXP: 'ODD', MENGE: '1', MMEIN: 'EA', WGBEZ60: '신규분류/XX' });
+    W.bomRender(); await sleep(150);
+    var fbtn0 = function (k) { return D.querySelector('#bp-left [data-bp-filter="' + k + '"]'); };
+    var gtag = function (c) { return D.querySelector('#bp-list [data-bp-item="' + c + '"] .bp-grp'); };
+    var gcol = function (e) { return e ? W.getComputedStyle(e).color : ''; };
+    ok(gtag('889901') && /기구/.test(gtag('889901').textContent) && gtag('889902') && /전장/.test(gtag('889902').textContent), '기구·전장 그룹 표시 (' + (gtag('889901') && gtag('889901').textContent) + ' / ' + (gtag('889902') && gtag('889902').textContent) + ')');
+    ok(gtag('889903') && /신규분류/.test(gtag('889903').textContent), '목록에 없는 대분류도 그 이름으로 표시');
+    var cols = ['888888', '889901', '889902', '889903'].map(function (c) { return gcol(gtag(c)); });
+    ok(cols.every(function (c) { return c; }) && cols.filter(function (c, i) { return cols.indexOf(c) === i; }).length === 4, '그룹마다 다른 색 (' + cols.join(' | ') + ')');
+    ok(/BOM 자재그룹: 기구자재\/TAPE/.test(gtag('889901').getAttribute('title') || ''), '이름표 말풍선 = 전체 Group2');
+    var gf = fbtn0('g:기구자재'), gf2 = fbtn0('g:전장자재');
+    ok(gf && gf2 && /기구 1/.test(gf.textContent) && W.getComputedStyle(gf).color === cols[1], '그룹 거르기 칩 — 제 색 (' + (gf && gf.textContent) + ')');
+    gf.click(); await sleep(80); fbtn0('g:전장자재').click(); await sleep(80);
+    var gl = Array.prototype.map.call(D.querySelectorAll('#bp-list [data-bp-item]'), function (e) { return e.getAttribute('data-bp-item'); }).sort().join(',');
+    ok(gl === '889901,889902', '그룹끼리는 "또는" (' + gl + ')');
+    ok(W.getComputedStyle(fbtn0('g:기구자재')).backgroundColor === cols[1], '켜진 그룹 칩은 그 색으로 채움');
+    fbtn0('all').click(); await sleep(80);
+    // 도면 칩 색 = 그룹 색
+    var shG = I.activeSheet ? I.activeSheet() : null;
+    W.tabData.bomPlacementByUnit[''].sheets.forEach(function (s) { if (s.id === (shG && shG.id)) s.marks.push({ code: '889901', x: 0.9, y: 0.9, qty: 1, p: 1 }); });
+    W.bomRender(); await sleep(150);
+    var gpin = Array.prototype.filter.call(D.querySelectorAll('#bp-canvas [data-bp-pin] .bp-pin-lbl'), function (e) { return e.textContent.indexOf('889901') === 0; })[0];
+    ok(gpin && W.getComputedStyle(gpin).borderTopColor === cols[1], '도면 칩도 그룹 색 (' + (gpin && W.getComputedStyle(gpin).borderTopColor) + ')');
+    fbtn0('pack').click(); await sleep(80);   // 아래 흐름은 "포장자재 켜진 상태"에서 이어진다
     // ☑ 여러 개 같이 고르기 — 누르면 켜짐·다시 누르면 꺼짐, 상태끼리는 "또는", 포장자재·수량은 "그리고"
     var fbtn = function (k) { return D.querySelector('#bp-left [data-bp-filter="' + k + '"]'); };
     var listCodes = function () { return Array.prototype.map.call(D.querySelectorAll('#bp-list [data-bp-item]'), function (e) { return e.getAttribute('data-bp-item'); }); };

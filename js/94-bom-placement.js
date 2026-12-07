@@ -77,6 +77,18 @@
         // 📦 [2026-12-04 사용자 요청 "포장 자재는 누락에서 포장자재라고 별도 표시"] — BOM 자재그룹(Group2 = 대분류/중분류)
         //    앞머리로 가른다(사내 자재그룹표 matgroups.json 의 대분류 '포장자재' + 반제품 'PACKING ASSY')
         packGroups: ['포장자재', 'PACKING ASSY'],
+        // 🏷 [2026-12-07 사용자 요청 "포장자재 표시처럼 다른 부품도 그룹 표시 / 칩 색상 다르게"] — BOM 자재그룹(Group2)
+        //    대분류(앞머리, '/' 앞)로 묶는다. m = 대분류 앞머리(대소문자 무시), ko = 목록 표시, c = 목록 이름표·도면/3D 칩 색.
+        //    목록에 없는 대분류는 그 이름 그대로 + groupPalette 색(이름마다 늘 같은 색). 초록(#2f9e44)은 고른 칩·회색은 BOM 에 없는 코드라 쓰지 않는다.
+        groups: [
+            { m: '포장자재',  ko: '포장자재', en: 'Packing',    ic: '📦', c: '#b35c00' },
+            { m: '기구자재',  ko: '기구',     en: 'Mech',       ic: '🔩', c: '#1971c2' },
+            { m: '전장자재',  ko: '전장',     en: 'Elec',       ic: '🔌', c: '#7048e8' },
+            { m: 'BD 반제품', ko: 'PBA',      en: 'PBA',        ic: '🧩', c: '#0c8599' },
+            { m: 'DISPLAY',   ko: '패널',     en: 'Panel',      ic: '🖥', c: '#c2255c' },
+            { m: '완제품',    ko: '완제품',   en: 'Finished',   ic: '🏁', c: '#495057' }
+        ],
+        groupPalette: ['#e03131', '#e8590c', '#5f3dc4', '#a61e4d', '#1864ab', '#862e9c', '#d6336c', '#364fc7'],
         cats: [
             { k: 'photo',   ko: '사진',   en: 'Photo',    ic: '📷' },
             { k: 'drawing', ko: '도면',   en: 'Drawing',  ic: '📐' },
@@ -143,7 +155,8 @@
     var filterPass = function (it, s) {
         var F = ST.filters, st = FILTER_STATUS.filter(function (k) { return F[k]; });
         if (st.length && st.indexOf(s) < 0) return false;
-        if (F.pack && !it.pack) return false;
+        var gk = Object.keys(F).filter(function (k) { return k === 'pack' || k.indexOf('g:') === 0; });
+        if (gk.length && !(it.grp && F[it.grp.key])) return false;   // 그룹끼리는 "또는"
         if (F.multi && !(needOf(it) > 1)) return false;
         return true;
     };
@@ -185,6 +198,29 @@
         var g = String(r.WGBEZ60 || '').toUpperCase();
         return !!g && (P.packGroups || []).some(function (w) { return g.indexOf(String(w).toUpperCase()) >= 0; });
     };
+    // 🏷 자재그룹 묶음 — 포장자재는 filter 열쇠 'pack'(예전 그대로), 나머지는 'g:<대분류>'
+    var _grpCache = {};
+    var groupOf = function (r) {
+        var full = String((r && r.WGBEZ60) || '').trim();
+        if (!full) return null;
+        if (_grpCache[full]) return _grpCache[full];
+        var big = full.split('/')[0].trim(), BIG = big.toUpperCase(), d = null;
+        if (isPack(r)) d = (P.groups || []).filter(function (x) { return x.m === '포장자재'; })[0] || { m: '포장자재', ko: '포장자재', en: 'Packing', ic: '📦', c: '#b35c00' };
+        else (P.groups || []).some(function (x) { if (BIG.indexOf(String(x.m).toUpperCase()) === 0) { d = x; return true; } return false; });
+        var g;
+        if (d) g = { key: d.m === '포장자재' ? 'pack' : 'g:' + d.m, ko: d.ko, en: d.en || d.ko, ic: d.ic || '🏷', c: d.c };
+        else {
+            var pal = P.groupPalette || ['#e03131'], hsh = 0;
+            for (var i = 0; i < big.length; i++) hsh = (hsh * 31 + big.charCodeAt(i)) | 0;
+            g = { key: 'g:' + big, ko: big, en: big, ic: '🏷', c: pal[Math.abs(hsh) % pal.length] };
+        }
+        g.full = full;
+        return (_grpCache[full] = g);
+    };
+    var grpTagHtml = function (g) {
+        if (!g) return '';
+        return '<span class="bp-grp' + (g.key === 'pack' ? ' bp-pack' : '') + '" style="--gc:' + g.c + ';" title="' + _esc(_t('BOM 자재그룹: ', 'BOM group: ') + g.full) + '">' + g.ic + ' ' + _esc(_t(g.ko, g.en)) + '</span>';
+    };
     // BOM 1레벨 아이템 — 같은 코드가 여러 줄이면 수량을 합친다(줄 수는 dup 으로 기억).
     var level1 = function (st) {
         st = st || bomStore();
@@ -194,7 +230,7 @@
             if (r._level !== 1) return;
             var c = String(r.IDNRK || '').trim();
             if (!c) return;
-            if (!map[c]) { map[c] = { code: c, desc: r.OJTXP || '', desc2: r.ZTEXT || '', unit: String(r.MMEIN || '').trim(), qty: 0, rows: [], idx: [], children: [], pack: isPack(r) }; order.push(c); }
+            if (!map[c]) { map[c] = { code: c, desc: r.OJTXP || '', desc2: r.ZTEXT || '', unit: String(r.MMEIN || '').trim(), qty: 0, rows: [], idx: [], children: [], pack: isPack(r), grp: groupOf(r) }; order.push(c); }
             var it = map[c];
             it.qty += num(r.MENGE); it.rows.push(r); it.idx.push(i);
             if (hier) {   // 바로 아래 2레벨 — 말풍선용
@@ -980,7 +1016,7 @@
             '#bomplace-box .bp-code{font-family:monospace;font-weight:600;color:var(--ui-accent,#00707d);text-decoration:underline dotted;cursor:pointer;}',
             '#bomplace-box .bp-desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333;}',
             '#bomplace-box .bp-cnt{font-size:11px;color:#888;white-space:nowrap;}',
-            '#bomplace-box .bp-pack{flex-shrink:0;font-size:10.5px;line-height:16px;padding:0 5px;border-radius:8px;background:#fff4e0;color:#8a5a00;border:1px solid #f0d49a;white-space:nowrap;}',
+            '#bomplace-box .bp-grp{flex-shrink:0;font-size:10.5px;line-height:16px;padding:0 5px;border-radius:8px;background:color-mix(in srgb, var(--gc,#888) 10%, #fff);color:var(--gc,#888);border:1px solid color-mix(in srgb, var(--gc,#888) 40%, #fff);white-space:nowrap;}',
             '#bomplace-box .bp-st{width:14px;text-align:center;font-weight:700;}',
             '#bomplace-box .bp-eye{width:16px;flex-shrink:0;text-align:center;color:#bbb;font-size:11px;}',
             '#bomplace-box .bp-eye.on{color:#2b8a3e;}',
@@ -1016,10 +1052,10 @@
             '#bp-canvas img.bp-img{display:block;width:100%;user-select:none;-webkit-user-drag:none;}',
             '#bp-canvas.armed img.bp-img{cursor:crosshair;}',
             '#bp-canvas .bp-pin{position:absolute;transform:translate(-50%,-50%);z-index:2;cursor:grab;white-space:nowrap;}',
-            '#bp-canvas .bp-pin-lbl{display:inline-block;background:#fff;border:2px solid #e03131;color:#c92a2a;border-radius:4px;padding:0 4px;font:600 11px/16px monospace;box-shadow:0 1px 3px rgba(0,0,0,.25);}',
+            '#bp-canvas .bp-pin-lbl{display:inline-block;background:#fff;border:2px solid var(--gc,#e03131);color:var(--gc,#c92a2a);border-radius:4px;padding:0 4px;font:600 11px/16px monospace;box-shadow:0 1px 3px rgba(0,0,0,.25);}',
             '#bp-canvas .bp-pin.orphan .bp-pin-lbl{border-style:dashed;border-color:#999;color:#777;}',
             '#bp-canvas .bp-pin.hl .bp-pin-lbl{background:color-mix(in srgb, var(--doc-label-mark,#800d00) 18%, #fff);box-shadow:0 0 0 3px color-mix(in srgb, var(--doc-label-mark,#800d00) 55%, transparent);}',
-            '#bp-canvas .bp-pin-x{display:inline-block;margin-left:3px;padding:0 4px;border-radius:3px;background:#e03131;color:#fff;font:700 10.5px/14px monospace;}',
+            '#bp-canvas .bp-pin-x{display:inline-block;margin-left:3px;padding:0 4px;border-radius:3px;background:var(--gc,#e03131);color:#fff;font:700 10.5px/14px monospace;}',
             '#bp-canvas .bp-pin.orphan .bp-pin-x{background:#999;}',
             // 🖱 [2026-12-04 사용자 신고 "자꾸 사라져서 클릭을 못하겠음"] 핀과 도구 사이 3px 틈에서 hover 가 끊겼다 —
             //    틈을 투명 다리(::before)로 메우고, 마우스가 벗어나도 0.5초 머문다(다시 들어오면 그대로).
@@ -1029,7 +1065,7 @@
             '#bp-canvas .bp-pin:hover .bp-pin-tools{visibility:visible;opacity:1;transition:opacity .1s 0s,visibility 0s 0s;}',
             '#bp-canvas .bp-pin-tools a{padding:0 4px;cursor:pointer;font-size:12px;line-height:20px;text-decoration:none;color:#333;}',
             '#bp-canvas .bp-pin-tools a:hover{background:var(--ui-zebra,#f1f3f5);border-radius:3px;}',
-            '#bp-canvas .bp-pt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#e03131;border:1.5px solid #fff;box-shadow:0 0 0 1px #e03131;z-index:1;cursor:move;}',
+            '#bp-canvas .bp-pt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--gc,#e03131);border:1.5px solid #fff;box-shadow:0 0 0 1px var(--gc,#e03131);z-index:1;cursor:move;}',
             '#bomplace-box .bp-tab{display:inline-flex;align-items:center;gap:4px;max-width:180px;}',
             '#bomplace-box .bp-tab span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
             '#bomplace-box .bp-chk-row{padding:6px 10px;border-bottom:1px solid var(--ui-cell-line,#e3e8ee);font-size:12.5px;}',
@@ -1152,16 +1188,20 @@
         var cnt = { done: 0, part: 0, miss: 0, skip: 0 };
         items.forEach(function (it) { cnt[statusOf(it, pm, d)]++; });
         var packN = items.filter(function (it) { return it.pack; }).length;
+        var grpList = [], grpN = {};
+        items.forEach(function (it) { var g = it.grp; if (!g) return; if (!grpN[g.key]) { grpN[g.key] = 0; grpList.push(g); } grpN[g.key]++; });
         var packMiss = items.filter(function (it) { return it.pack && statusOf(it, pm, d) === 'miss'; }).length;
         var target = items.length - cnt.skip, pct = target ? Math.round(cnt.done / target * 100) : 100;
         var multiN = items.filter(function (it) { return needOf(it) > 1; }).length;
         // 목록·도면 칩이 같이 쓰는 통과 표(코드 → true). 거르기가 없으면 null
         ST._fpass = null;
         if (filterOn()) { ST._fpass = {}; items.forEach(function (it) { if (filterPass(it, statusOf(it, pm, d))) ST._fpass[it.code] = true; }); }
-        var FTIP = _t(' — 누르면 보이고 다시 누르면 꺼짐 · 여러 개 같이 고를 수 있음(상태끼리는 "또는", 포장자재·수량은 "그리고") · 도면 칩도 같이 걸러짐', ' — click to toggle; combine several');
-        var fl = function (k, ic, label, n, tip) {
+        var FTIP = _t(' — 누르면 보이고 다시 누르면 꺼짐 · 여러 개 같이 고를 수 있음(상태끼리·그룹끼리는 "또는", 상태·그룹·수량 사이는 "그리고") · 도면 칩도 같이 걸러짐', ' — click to toggle; combine several');
+        var fl = function (k, ic, label, n, tip, gc) {
             var on = k === 'all' ? !filterOn() : !!ST.filters[k];
-            return '<button data-bp-filter="' + k + '" title="' + _esc((tip || label) + (k === 'all' ? _t(' — 거르기 모두 풀기', ' — clear filters') : FTIP)) + '" style="' + PILL(on) + '">' + ic + ' ' + _esc(label) + (n != null ? ' ' + n : '') + '</button>';
+            // 그룹 칩은 제 색 — 켜지면 그 색으로 채우고, 꺼지면 그 색 테두리·글자
+            var gst = gc ? (on ? 'background:' + gc + ' !important; border-color:' + gc + ' !important; color:#fff !important;' : 'border-color:' + gc + ' !important; color:' + gc + ' !important;') : '';
+            return '<button data-bp-filter="' + _esc(k) + '" title="' + _esc((tip || label) + (k === 'all' ? _t(' — 거르기 모두 풀기', ' — clear filters') : FTIP)) + '" style="' + PILL(on) + gst + '">' + ic + ' ' + _esc(label) + (n != null ? ' ' + n : '') + '</button>';
         };
         var h = '<div style="padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px; flex-shrink:0;">'
             + '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">'
@@ -1174,7 +1214,7 @@
             + fl('all', '☰', _t('전체', 'All'), items.length) + fl('miss', '○', _t('누락', 'Missing'), cnt.miss, _t('아직 하나도 안 찍은 부품', 'Not placed')) + fl('part', '◐', _t('일부', 'Partial'), cnt.part, _t('수량 중 일부만 찍은 부품', 'Partly placed')) + fl('done', '✓', _t('완료', 'Done'), cnt.done, _t('수량만큼 다 찍은 부품', 'Fully placed'))
             + (cnt.skip ? fl('skip', '⊘', _t('제외', 'Excluded'), cnt.skip, _t('배치 불필요로 뺀 부품', 'Excluded')) : '')
             + (multiN ? fl('multi', '🔢', _t('수량 2개↑', 'Qty 2+'), multiN, _t('BOM 수량이 2개 이상인 부품', 'BOM qty 2 or more')) : '')
-            + (packN ? fl('pack', '📦', _t('포장자재', 'Packing'), packN) : '')
+            + grpList.map(function (g) { return fl(g.key, g.ic, _t(g.ko, g.en), grpN[g.key], _t('BOM 자재그룹 ', 'BOM group ') + g.ko + _t(' 부품', ' items'), g.c); }).join('')
             + chipBtnHtml()
             + ((cnt.miss + cnt.part) ? '<button data-bp-act="next" title="' + _esc(_t('다음 누락 부품을 찍을 준비', 'Arm the next missing item')) + '" style="' + BTN('danger') + '">▶ ' + _esc(_t('다음 누락', 'Next missing')) + '</button>' : '')
             + '</div>'
@@ -1193,7 +1233,7 @@
                 + '<span class="bp-st">' + icon[s] + '</span>'
                 + (ST.chipPick ? '<span class="bp-eye' + (ST.chipPick[it.code] ? ' on' : '') + '" title="' + _esc(ST.chipPick[it.code] ? _t('칩 보임 — 누르면 끔', 'Chip shown — click to hide') : _t('칩 꺼짐 — 누르면 켬', 'Chip hidden — click to show')) + '">' + (ST.chipPick[it.code] ? '🏷' : '·') + '</span>' : '')
                 + '<span class="bp-code" data-bp-code="' + _esc(it.code) + '">' + _esc(it.code) + '</span>'
-                + (it.pack ? '<span class="bp-pack" title="' + _esc(_t('포장자재 (BOM 자재그룹)', 'Packing material')) + '">📦 ' + _esc(_t('포장자재', 'Packing')) + '</span>' : '')
+                + grpTagHtml(it.grp)
                 + '<span class="bp-desc">' + _esc(it.desc) + '</span>'
                 + '<span class="bp-cnt">' + have + '/' + needOf(it) + (countable(it) ? '' : ' ' + _esc(it.unit)) + '</span>'
                 + '<a class="bp-skip" data-bp-skip="' + _esc(it.code) + '" title="' + _esc(s === 'skip' ? _t('배치 대상으로 되돌리기', 'Include again') : _t('배치 불필요(누락 점검에서 뺌 — 소모품·포장재 등)', 'Exclude from placement check')) + '">' + (s === 'skip' ? '↺' : '⊘') + '</a>'
@@ -1386,7 +1426,7 @@
         var marks = (sh.marks || []).map(function (m, i) { return { m: m, i: i }; }).filter(function (o) { return (o.m.p || 1) === p; });
         var lines = marks.filter(function (o) { return o.m.pt; }).map(function (o) {
             return '<line data-bp-line="' + o.i + '" x1="' + (o.m.x * 100) + '" y1="' + (o.m.y * 100) + '" x2="' + (o.m.pt.x * 100) + '" y2="' + (o.m.pt.y * 100)
-                + '" stroke="#e03131" stroke-width="1.6" vector-effect="non-scaling-stroke"></line>';
+                + '" stroke="' + ((codes[o.m.code] && codes[o.m.code].grp && codes[o.m.code].grp.c) || '#e03131') + '" stroke-width="1.6" vector-effect="non-scaling-stroke"></line>';
         }).join('');
         var hh2 = '<div id="bp-stage" style="flex:1; min-height:0; overflow:auto; background:#f4f6f8; padding:10px;">'
             + '<div id="bp-canvas" data-rot="' + rotOf(sh) + '" class="' + (ST.armed || ST.armPt ? 'armed' : '') + (ST.meas.on && (sh.kind === 'dxf' || sh.kind === 'dwg') ? ' measuring' : '') + '" style="width:' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 1000) / 10 + '%;">'
@@ -1398,13 +1438,13 @@
             if (!chipShown(m.code, sh) && ST.armed !== m.code) return;   // 🏷 끈 칩·숨긴 칩(찍는 중인 코드는 보인다)
             var tip = it ? tipOf(it, pm[m.code] || 0) : m.code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드입니다', '\n⚠️ not in the current BOM level 1');
             tip += '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리) · 끌어서 이동 · 두 번 누르면 수량', 'Click → BOM row (again → back) · drag to move · double-click → qty');
-            hh2 += '<div class="bp-pin' + (it ? '' : ' orphan') + ((ST.armed === m.code || ST.hlCode === m.code) ? ' hl' : '') + '" data-bp-pin="' + o.i + '" style="left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%;" title="' + _esc(tip) + '">'
+            hh2 += '<div class="bp-pin' + (it ? '' : ' orphan') + ((ST.armed === m.code || ST.hlCode === m.code) ? ' hl' : '') + '" data-bp-pin="' + o.i + '" style="left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%;' + (it && it.grp ? ' --gc:' + it.grp.c + ';' : '') + '" title="' + _esc(tip) + '">'
                 + '<span class="bp-pin-lbl">' + _esc(m.code) + ((m.qty || 1) > 1 ? '<span class="bp-pin-x">×' + m.qty + '</span>' : '') + '</span>'
                 + '<span class="bp-pin-tools">'
                 + '<a data-bp-pinact="pt" data-mi="' + o.i + '" title="' + _esc(m.pt ? _t('지시선 지우기', 'Remove leader line') : _t('지시선 — 정확한 위치 찍기', 'Leader line — click the exact point')) + '">🎯</a>'
                 + '<a data-bp-pinact="qty" data-mi="' + o.i + '" title="' + _esc(_t('수량', 'Qty')) + '">✏️</a>'
                 + '<a data-bp-pinact="del" data-mi="' + o.i + '" title="' + _esc(_t('삭제', 'Delete')) + '">✕</a></span></div>';
-            if (m.pt && (chipShown(m.code, sh) || ST.armed === m.code)) hh2 += '<div class="bp-pt" data-bp-pt="' + o.i + '" style="left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%;" title="' + _esc(m.code + ' — ' + _t('끌어서 지점 이동', 'drag to move')) + '"></div>';
+            if (m.pt && (chipShown(m.code, sh) || ST.armed === m.code)) hh2 += '<div class="bp-pt" data-bp-pt="' + o.i + '" style="left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%;' + (it && it.grp ? ' --gc:' + it.grp.c + ';' : '') + '" title="' + _esc(m.code + ' — ' + _t('끌어서 지점 이동', 'drag to move')) + '"></div>';
         });
         hh2 += '</div></div>';
         if (sh.kind === 'dxf' || sh.kind === 'dwg') hh2 += '<div id="bp-sbar" class="bp-sbar" style="display:none;"></div>';
@@ -2353,7 +2393,7 @@
     else setTimeout(_launch, 420);
 
     // 하네스용
-    window._bomPlacementInternals = { imgClient: function (img, x, y) { return imgClient(img, x, y); }, imgFrac: function (img, x, y) { return imgFrac(img, x, y); }, measGeo: function (sh) { return measGeo(sh || activeSheet()); }, measSnap: function (G, X, Y, r) { return measSnap(G, X, Y, r); }, locatePin: function (c) { return locatePin(c); }, applyFit: function () { applyFit(); }, leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
+    window._bomPlacementInternals = { imgClient: function (img, x, y) { return imgClient(img, x, y); }, imgFrac: function (img, x, y) { return imgFrac(img, x, y); }, measGeo: function (sh) { return measGeo(sh || activeSheet()); }, measSnap: function (G, X, Y, r) { return measSnap(G, X, Y, r); }, locatePin: function (c) { return locatePin(c); }, applyFit: function () { applyFit(); }, leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, groupOf: groupOf, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
         data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
         // js/95(3D) 가 쓰는 입구
         renderAll: function () { renderAll(); }, undo: function () { uhGo(-1); }, redo: function () { uhGo(1); }, undoState: function () { return { idx: UH.idx, n: UH.stack.length }; }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,

@@ -883,7 +883,7 @@
         var svg = '', html = '';
         chips.forEach(function (c) {
             var it = items[c.code], on = c.code === armed || c.code === hlc;
-            var stroke = !it ? '#999' : (on ? '#2f9e44' : '#e03131');
+            var stroke = !it ? '#999' : (on ? '#2f9e44' : ((it.grp && it.grp.c) || '#e03131'));   // 🏷 BOM 자재그룹 색(js/94 groups)
             var ax = c.x - c.side * 4;   // 칩 안쪽 가장자리에서 선 시작
             c.pts.slice(0, C.maxLeaders).forEach(function (q) {
                 svg += '<line x1="' + ax.toFixed(1) + '" y1="' + c.y.toFixed(1) + '" x2="' + q.x.toFixed(1) + '" y2="' + q.y.toFixed(1) + '" stroke="' + stroke + '" stroke-width="1" opacity="' + (on ? 0.95 : 0.55) + '"/>'
@@ -894,7 +894,7 @@
                 + '\n' + _t('3D 에서 지정 ' + n + '개', n + ' assigned in 3D') + '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리) · 오른쪽 클릭 = 숨기기/지정 지우기', 'Click → BOM row (again → back) · right-click → hide/delete');
             html += '<span data-b3code="' + _esc(c.code) + '" title="' + _esc(tip) + '" style="position:absolute; left:' + Math.round(c.x) + 'px; top:' + Math.round(c.y) + 'px;'
                 + ' transform:translate(' + (c.side > 0 ? '0' : '-100%') + ',-50%); pointer-events:auto; cursor:pointer; background:' + (on ? '#2f9e44' : '#fff') + '; border:2px solid ' + stroke + ';'
-                + (it ? '' : ' border-style:dashed;') + ' color:' + (!it ? '#777' : (on ? '#fff' : '#c92a2a')) + '; border-radius:4px; padding:0 4px; font:600 11px/16px monospace;'
+                + (it ? '' : ' border-style:dashed;') + ' color:' + (!it ? '#777' : (on ? '#fff' : stroke)) + '; border-radius:4px; padding:0 4px; font:600 11px/16px monospace;'
                 + ' box-shadow:' + (on ? '0 0 0 3px rgba(47,158,68,.35), 0 1px 3px rgba(0,0,0,.3)' : '0 1px 3px rgba(0,0,0,.25)') + '; white-space:nowrap;"' + (on ? ' data-on="1"' : '') + '>'
                 + (on ? '✓ ' : '') + _esc(c.code) + (n > 1 ? '<span style="display:inline-block; margin-left:3px; padding:0 4px; border-radius:3px; background:' + (on ? '#fff' : stroke) + '; color:' + (on ? '#2f9e44' : '#fff') + '; font:700 10.5px/14px monospace;">×' + n + '</span>' : '') + '</span>';
         });
