@@ -26,6 +26,12 @@ t('text escaped', r.svg.includes('A&lt;B&amp;'));
 t('hatch skipped', r.skipped.HATCH === 1);
 // 블록 회전 90°·배율 2 → (200,0)~(200,20) 세로선이 들어가야 범위가 x 200 까지
 t('extent from insert', r.w > r.h * 2.5);
+// 📏 치수 재기용 변환값·스냅 점 + 단위($INSUNITS 4 = mm)
+t('geo', r.geo && r.geo.w > 0 && r.geo.units === '' && r.snap.length > 10 && r.snap.length % 2 === 0);
+const ru = f(D(sec('HEADER', D('9', '$INSUNITS', '70', '4')), sec('ENTITIES', D('0', 'LINE', '10', '0', '20', '0', '11', '10', '21', '0', '0', 'LEADER', '10', '0', '20', '5', '10', '3', '20', '8')), '0', 'EOF'));
+t('units mm', ru.geo.units === 'mm');
+t('leader drawn', ru.n === 2 && !ru.skipped.LEADER);
+t('snap has line ends', Array.from(ru.snap).join(',').indexOf('0,0,10,0') === 0);
 let thrown = false; try { f(D(sec('ENTITIES', D('0', 'HATCH')), '0', 'EOF')); } catch (e) { thrown = /그릴 선/.test(e.message); }
 t('empty throws', thrown);
 thrown = false; try { f('AutoCAD Binary DXF\r\n\x1a\x00'); } catch (e) { thrown = /이진/.test(e.message); }

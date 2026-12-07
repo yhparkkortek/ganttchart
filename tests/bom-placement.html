@@ -409,6 +409,32 @@ function clickAt(W, el, fx, fy) {
     imz.dispatchEvent(new W.MouseEvent('mousedown', mm)); D.dispatchEvent(new W.MouseEvent('mouseup', { button: 1, bubbles: true }));
     imz.dispatchEvent(new W.MouseEvent('mousedown', mm)); D.dispatchEvent(new W.MouseEvent('mouseup', { button: 1, bubbles: true }));
     ok(I.state.fit === true, '가운데 버튼 두 번 = 맞춤');
+    // 📏 치수 재기 — 도면 좌표(사각형 0~400 × 0~300, 여백 2% = 8)
+    await sleep(100);
+    var mb = D.querySelector('#bp-right [data-bp-act="measure"]');
+    ok(!!mb, 'DWG·DXF 자료에 📏 치수 버튼');
+    mb.click(); await sleep(80);
+    ok(D.getElementById('bp-canvas').classList.contains('measuring'), '치수 버튼 → 재기 상태');
+    var mAt = function (X, Y, shift) {
+      var im = D.querySelector('#bp-canvas img.bp-img'), r = im.getBoundingClientRect();
+      var cx = r.left + (X + 8) / 416 * r.width, cy = r.top + (308 - Y) / 316 * r.height, o = { clientX: cx, clientY: cy, button: 0, shiftKey: !!shift, bubbles: true, cancelable: true };
+      im.dispatchEvent(new W.MouseEvent('mousedown', o)); D.dispatchEvent(new W.MouseEvent('mouseup', o)); im.dispatchEvent(new W.MouseEvent('click', o));
+    };
+    var nMk3 = (sDxf.marks || []).length;
+    mAt(2, 1.5); await sleep(30); mAt(398.5, -1); await sleep(80);
+    var lb = D.querySelector('#bp-meas .bm-lbl:not(.live)');
+    ok(!!lb && Math.abs(+lb.getAttribute('data-bm-len') - 400) < 1e-6, '두 점 → 거리 (꼭짓점에 붙어 정확히 400) — ' + (lb && lb.textContent));
+    ok((sDxf.marks || []).length === nMk3, '재는 동안 누르기가 핀을 찍지 않음');
+    mAt(200, 150); await sleep(30); mAt(330, 151.7, true); await sleep(80);
+    var lbs = D.querySelectorAll('#bp-meas .bm-lbl:not(.live)');
+    ok(lbs.length === 2 && /ΔY 0\.000/.test(lbs[1].textContent), 'Shift = 수평/수직 (' + (lbs[1] && lbs[1].textContent) + ')');
+    var mc = D.querySelector('#bp-right [data-bp-act="meas-clear"]');
+    ok(!!mc && /2/.test(mc.textContent), '잰 치수 개수 + 지우기 버튼');
+    D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(60);
+    ok(!I.state.meas.on && !D.getElementById('bp-canvas').classList.contains('measuring') && D.querySelectorAll('#bp-meas .bm-lbl').length === 2, 'Esc = 도구 끄기(잰 치수는 남음)');
+    D.querySelector('#bp-right [data-bp-act="meas-clear"]').click(); await sleep(60);
+    ok(!D.getElementById('bp-meas'), '치수 지우기');
     ok(/부품배치\(도면뷰어\)/.test((D.getElementById('bom-place-btn') || {}).textContent || ''), 'BOM 헤더 버튼 이름 = 부품배치(도면뷰어)');
     var dwgMode = 'none', fetch0 = W.fetch, viewStore = {}, up0 = W._dgUploadBlob, convCalls = 0;
     W._dgUploadBlob = async function (folder, name, blob, opts) {
