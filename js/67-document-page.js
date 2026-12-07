@@ -9993,7 +9993,7 @@
     //  ⚠️ 출처 문서는 **읽기만** 한다(다른 프로젝트 파일은 절대 안 쓴다 — 열어 둔 앱이 옛 값으로 되돌린다).
     //  ⚠️ 기본은 "빈 칸만 채우기" — 지금 문서에 사람이 적은 값은 안 건드린다. "통째로 바꾸기"만 확인을 묻는다.
     //  ⚠️ 출고 이력(`history`)·리비전 목록 자체는 안 옮긴다 — 프로젝트마다의 기록이다.
-    var DOC_COPY_SKIP_KEYS = ['history', 'revisions', '_roundMoved', '_startDismissed'];
+    var DOC_COPY_SKIP_KEYS = ['history', 'revisions', '_roundMoved', '_startDismissed', 'savedAt'];
     // 🧭 [2026-12-04 사용자 요청 "최초 작성할 때 유사한 모델·이전 Rev 문서를 가져와 고쳐 쓰는 방식으로"]
     //    다른 프로젝트가 지금 프로젝트와 얼마나 비슷한가 — 같은 고객사·같은 프로젝트 이름·같은 인치·같은 팀.
     //    점수 규칙은 데이터(`DOC_SIMILAR_SCORE`), 색인 항목(customer·inch·team)만 본다(파일을 안 읽는다).
@@ -10026,6 +10026,25 @@
         Object.keys(leaf || {}).forEach(function (k) {
             if (DOC_COPY_SKIP_KEYS.indexOf(k) >= 0) return;
             var v = leaf[k];
+            // 🏷 [2026-12-07 사용자 신고 "라벨 사양서만 '처음 쓰는 문서' 띠가 안 뜸"] 화면을 그리기만 해도 생기는 빈 틀은 세지 않는다
+            //    — 부착 위치(`labelAttach`)는 그릴 때 {view:'all', views:{…}} 를 만들어 두고, 라벨 행은 ＋ 만 눌러도 메모가 자동으로 찬다.
+            //    도면 그림·표시가 있는 면, 규격·코드·부착위치 중 하나라도 적힌 행만 센다.
+            if (k === 'labelAttach' && v && typeof v === 'object') {
+                Object.keys(v).forEach(function (sc) {
+                    var views = (v[sc] && v[sc].views) || {};
+                    Object.keys(views).forEach(function (vk) {
+                        var w = views[vk] || {};
+                        if (w.img || (w.marks && w.marks.length)) n++;
+                    });
+                });
+                return;
+            }
+            if (k === 'labelItems' && Array.isArray(v)) {
+                v.forEach(function (it) {
+                    if (it && (String(it.size || '').trim() || String(it.code || '').trim() || String(it.position || '').trim())) n++;
+                });
+                return;
+            }
             if (v && typeof v === 'object' && !Array.isArray(v)) {
                 Object.keys(v).forEach(function (s) { if (!_docCopyEmpty(v[s])) n++; });
             } else if (!_docCopyEmpty(v)) n += Array.isArray(v) ? v.length : 1;
