@@ -89,7 +89,9 @@
             { k: 'pdf',    re: /\.pdf$/i },
             { k: 'office', re: /\.(docx?|docm|rtf|xlsx?|xlsm|xlsb|pptx?|pptm|ppsx?)$/i },   // 백엔드 /doc/to-pdf 와 같게
             { k: 'step',   re: /\.(stp|step|igs|iges)$/i },   // js/95 가 창 안에서 3D 로 그린다
-            { k: 'cad',    re: /\.(stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwg|dxf|dwf|edrw|easm|eprt)$/i }
+            { k: 'dxf',    re: /\.dxf$/i },                   // 📐 2D 도면 — js/97 이 그림(SVG)으로 (2026-12-07)
+            { k: 'dwg',    re: /\.dwg$/i },                   // 📐 2D 도면 — 백엔드 /doc/dwg-dxf 가 이 PC 의 변환기로 DXF 로 바꾼 뒤 js/97
+            { k: 'cad',    re: /\.(stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwf|edrw|easm|eprt)$/i }
         ],
         catGuess: [   // 파일 이름 낱말 → 분류(앞에서부터)
             { re: /분해|explod|exploded/i, k: 'explode' },
@@ -120,8 +122,18 @@
         panel: '',          // '' | 'check' | 'auto'
         autoCands: null,
         jump: null,         // { code, top } — BOM 깜박임 이동 전 자리
-        page: {}            // sid → 보고 있는 쪽
+        page: {},           // sid → 보고 있는 쪽
+        // 🏷 [2026-12-07 사용자 요청 "6자리 코드 칩을 골라서 보기"] null = 칩 전부 보임, {code:1} = 고른 코드 칩만(전체 해제 상태에서 품목을 눌러 켜고 끔)
+        chipPick: null,
+        leftFold: (function () { try { return localStorage.getItem('gantt_bomplace_leftfold') === '1'; } catch (e) { return false; } })()   // ◀ 왼쪽 목록 접기(이 PC)
     };
+    // 이 코드 칩을 그릴까 — 칩 고르기(ST.chipPick) + 이 자료에서 숨긴 칩(sheet.hideCodes, 저장). 2D 핀·3D 칩이 같이 쓴다(js/95)
+    var chipShown = function (code, sh) {
+        if (sh && sh.hideCodes && sh.hideCodes[code]) return false;
+        if (ST.chipPick && !ST.chipPick[code]) return false;
+        return true;
+    };
+    window._bpChipShown = chipShown;
     var _seed = {};         // 'folder|name' → 방금 올린 로컬 그림 URL(NAS 다시 받기 안 기다림)
     var _pdf = {}, _pages = {}, _prev = {}, _busy = {}, _fail = {};
 
@@ -248,6 +260,7 @@
     var catGuess = function (name, kind, hint) {
         var i;
         if (kind === 'step' || kind === 'cad') return 'model3d';
+        if (kind === 'dxf' || kind === 'dwg') return /분해|explod/i.test(name || '') ? 'explode' : 'drawing';
         for (i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '') && P.catGuess[i].k !== 'photo') return P.catGuess[i].k;
         if (hint) for (i = 0; i < P.catHint.length; i++) if (P.catHint[i].re.test(hint)) return P.catHint[i].k;
         for (i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '')) return P.catGuess[i].k;
@@ -311,12 +324,47 @@
         } catch (e) { _fail[pk] = (e && e.message) || String(e); } finally { delete _busy[pk]; }
         renderRight();
     };
+    // ── 📐 DXF·DWG → 그림 (2026-12-07 사용자 요청 "2D DWG 뷰어") ── DWG 는 백엔드가 그 PC 의 변환기로 DXF 로 바꿔 준다
+    var cad2dLoad = async function (sh, text) {
+        var k = fkey(sh.file), pk = k + '#1';
+        if (_prev[pk] || _busy[k] || _fail[k]) return;
+        if (!window._dxfToSvg) { _fail[k] = _t('DXF 보기(js/97)를 불러오지 못했습니다', 'DXF viewer not loaded'); renderRight(); return; }
+        _busy[k] = true;
+        try {
+            if (text == null) {
+                var url = fileUrl(sh.file);
+                if (sh.kind === 'dwg') url = url.replace('/doc/get?', '/doc/dwg-dxf?');
+                var r = await fetch(url);
+                if (!r.ok) {
+                    var why = 'HTTP ' + r.status, j = null;
+                    try { j = await r.json(); if (j && j.error) why = j.error; } catch (e2) { /* 본문 없음 */ }
+                    if (j && j.noConverter) _noConv[k] = true;
+                    else if (sh.kind === 'dwg' && r.status === 404 && !/파일이 없/.test(why)) why = _t('백엔드를 재시작해야 DWG 미리보기가 됩니다', 'Restart the backend to preview DWG files');
+                    throw new Error(why);
+                }
+                text = await r.text();
+            }
+            var res = window._dxfToSvg(text);
+            _prev[pk] = URL.createObjectURL(new Blob([res.svg], { type: 'image/svg+xml' }));
+            _pages[k] = 1;
+            var sk = Object.keys(res.skipped || {});
+            if (sk.length) _cadNote[k] = _t('못 그린 요소: ', 'Not drawn: ') + sk.map(function (t) { return t + ' ' + res.skipped[t]; }).join(', ');
+        } catch (e) {
+            _fail[k] = (e && e.message) || String(e);
+        } finally { delete _busy[k]; }
+        renderRight();
+    };
+    var _noConv = {}, _cadNote = {};
     var pageOf = function (sh) { return ST.page[sh.id] || sh.page || 1; };
     // 지금 보이는 그림 주소 — 없으면 '' (불러오는 중이면 불러오기를 건다)
     var srcOf = function (sh) {
         if (!sh || !sh.file) return '';
         var k = fkey(sh.file);
         if (sh.kind === 'image') return _seed[k] || fileUrl(sh.file);
+        if (sh.kind === 'dxf' || sh.kind === 'dwg') {
+            if (!_prev[k + '#1']) { cad2dLoad(sh); return ''; }
+            return _prev[k + '#1'];
+        }
         if (sh.kind === 'pdf' || sh.kind === 'office') {
             if (!_pdf[k]) { pdfLoad(sh); return ''; }
             var p = Math.min(pageOf(sh), _pages[k] || 1);
@@ -345,6 +393,7 @@
             if (opts.from) { sh.from = opts.from; sh.title = opts.from + _t(' 캡처', ' capture'); sh.cat = ST.cat !== 'all' ? ST.cat : 'model3d'; }
             if (kind === 'image') { try { _seed[fkey(file)] = URL.createObjectURL(f); } catch (e) { /* 미리보기만 늦다 */ } }
             else if (kind === 'pdf') { try { pdfLoad(sh, await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
+            else if (kind === 'dxf') { try { cad2dLoad(sh, await f.text()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
             else if (kind === 'step' && window._bp3dSeed) { try { window._bp3dSeed(fkey(file), await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
             var d = dataW();
             d.sheets.push(sh); d.active = sh.id; added++;
@@ -442,7 +491,7 @@
             (sh.marks || []).forEach(function (m) { if (!codes[m.code] && orphan.indexOf(m.code) < 0) orphan.push(m.code); });
             Object.keys(sh.parts || {}).forEach(function (k) { var c = sh.parts[k].code; if (c && !codes[c] && orphan.indexOf(c) < 0) orphan.push(c); });
         });
-        if (orphan.length) add('warn', _t('BOM 1레벨에 없는 코드의 표시 ' + orphan.length + '개 — BOM 이 바뀌었는지 확인(회색 점선 핀)', orphan.length + ' mark(s) for codes not in the BOM'), orphan);
+        if (orphan.length) { add('warn', _t('BOM 1레벨에 없는 코드의 표시 ' + orphan.length + '개 — BOM 이 바뀌었는지 확인(회색 점선 핀) · 칩 오른쪽 클릭 = 숨기기/지우기', orphan.length + ' mark(s) for codes not in the BOM · right-click a chip to hide/delete'), orphan); res[res.length - 1].act = 'orphan-del'; res[res.length - 1].actLabel = _t('🗑️ 이 코드 표시 모두 지우기', '🗑️ Delete all these marks'); }
         var over = items.filter(function (it) { return countable(it) && (pm[it.code] || 0) > needOf(it); }).map(function (it) { return it.code; });
         if (over.length) add('info', _t('BOM 수량보다 많이 표시된 부품 ' + over.length + '개', over.length + ' item(s) placed more than BOM qty'), over);
         var miss = items.filter(function (it) { return statusOf(it, pm, d) === 'miss'; }).map(function (it) { return it.code; });
@@ -560,14 +609,14 @@
     document.addEventListener('click', function (ev) {
         if (!isOpen() || !ev.target.closest) return;
         var tr = ev.target.closest('#bom-body tr');
-        if (!tr || ev.target.closest('input, textarea, select, button, a')) return;
+        if (!tr || ev.target.closest('input, textarea, select, button, a, [onclick*="bomToggle"]')) return;   // ▸ 하위 펼치기는 그대로
         var codeOf = function (r) { var i = r && r.querySelector('input[data-bom-note]'); return i ? i.getAttribute('data-bom-note') : ''; };
         var set = {}; level1().forEach(function (it) { set[it.code] = 1; });
         var r = tr, c = codeOf(r);
         while (r && c && !set[c]) { r = r.previousElementSibling; c = codeOf(r); }
         if (!c || !set[c]) return;
-        // 창이 열려 있는 동안 행 누르기 = 도면 위치(원래의 AI 문답 조회 칩은 창을 닫으면 그대로)
-        ev.stopPropagation(); ev.preventDefault();
+        // 🔁 [2026-12-07 사용자 신고 "하위 자재 펼치기·문답 SAP 자동 복사가 안 된다"] 예전엔 여기서 클릭을 삼켰다 —
+        //    이제 도면 위치만 같이 보여 주고 원래 동작(행 누르기 = AI 문답 SAP 조회·복사, ▸ = 하위 펼치기)은 그대로 둔다.
         if (!locatePin(c)) {
             ST.hlCode = '';
             _toast(_t(c + ' 은(는) 아직 도면에 표시되지 않았습니다 — 왼쪽 목록에서 누르고 도면을 찍으세요.', c + ' is not placed yet.'), 'info', 2500);
@@ -602,6 +651,13 @@
             '#bomplace-box .bp-cnt{font-size:11px;color:#888;white-space:nowrap;}',
             '#bomplace-box .bp-pack{flex-shrink:0;font-size:10.5px;line-height:16px;padding:0 5px;border-radius:8px;background:#fff4e0;color:#8a5a00;border:1px solid #f0d49a;white-space:nowrap;}',
             '#bomplace-box .bp-st{width:14px;text-align:center;font-weight:700;}',
+            '#bomplace-box .bp-eye{width:16px;flex-shrink:0;text-align:center;color:#bbb;font-size:11px;}',
+            '#bomplace-box .bp-eye.on{color:#2b8a3e;}',
+            '#bomplace-box .bp-ctx{position:fixed;z-index:100000;background:#fff;border:1px solid #ced4da;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.15);padding:6px;font-size:12.5px;}',
+            '#bomplace-box .bp-ctx div{padding:7px 10px;border-radius:5px;cursor:pointer;white-space:nowrap;}',
+            '#bomplace-box .bp-ctx div:hover{background:var(--ui-zebra,#f1f3f5);}',
+            '#bomplace-box .bp-ctx .t{cursor:default;color:#888;font-size:11.5px;padding:3px 10px 5px;}',
+            '#bomplace-box .bp-ctx .t:hover{background:none;}',
             '#bomplace-box .st-done .bp-st{color:#2b8a3e;} #bomplace-box .st-part .bp-st{color:#e67700;} #bomplace-box .st-miss .bp-st{color:#c92a2a;} #bomplace-box .st-skip{opacity:.5;}',
             '#bomplace-box .bp-skip{font-size:11px;color:#aaa;text-decoration:none;padding:0 2px;}',
             '#bomplace-box .bp-skip:hover{color:#c92a2a;}',
@@ -711,7 +767,7 @@
         if (!document.getElementById(OV)) return;
         var st = bomStore(), u = unitOf();
         var tEl = document.getElementById('bomplace-title');
-        if (tEl) tEl.textContent = '🧩 ' + _t('부품배치', 'Part placement') + (u ? ' — ' + u : '') + (st && st.material ? ' · ' + st.material : '');
+        if (tEl) tEl.textContent = '🧩 ' + _t('부품배치(도면뷰어)', 'Part placement (viewer)') + (u ? ' — ' + u : '') + (st && st.material ? ' · ' + st.material : '');
         renderLeft(); renderRight();
     };
 
@@ -719,6 +775,12 @@
         var el = document.getElementById('bp-left');
         if (!el) return;
         var st = bomStore(), d = data(), items = level1(st), pm = placedMap(d);
+        // ◀ [2026-12-07 사용자 요청 "접었다 폈다"] 접으면 좁은 띠 하나 — 누르면 다시 펼친다
+        el.style.width = ST.leftFold ? '30px' : 'clamp(200px, 34%, 300px)';
+        if (ST.leftFold) {
+            el.innerHTML = '<button data-bp-act="left-fold" title="' + _esc(_t('부품 목록 펼치기', 'Show the part list')) + '" style="flex:1; border:none; background:var(--ui-zebra,#f6f8fa); cursor:pointer; color:var(--ui-accent,#00707d); font-size:12px; font-weight:600; writing-mode:vertical-rl; letter-spacing:2px; padding:10px 0;">▶ ' + _esc(_t('부품 목록', 'Parts')) + ' ' + items.length + '</button>';
+            return;
+        }
         if (!items.length) {
             el.innerHTML = '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">'
                 + _esc(_t('BOM 1레벨 부품이 없습니다.\nBOM 페이지에서 🔄 SAP 조회를 먼저 하세요.', 'No level-1 BOM items. Fetch the BOM first.')).replace(/\n/g, '<br>')
@@ -734,11 +796,16 @@
         var h = '<div style="padding:8px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px; flex-shrink:0;">'
             + '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">'
             + '<b style="color:var(--ui-accent,#00707d);">' + _esc(_t('1레벨 ' + items.length + '종 · 위치 확인 ', items.length + ' level-1 · placed ')) + pct + '%</b>'
-            + '<button data-bp-act="check" title="' + _esc(_t('BOM 이 잘 등록됐는지·누락이 없는지 점검', 'Check BOM registration and missing items')) + '" style="' + BTN('accent') + '">🩺 ' + _esc(_t('점검', 'Check')) + '</button></div>'
+            + '<span style="display:flex; gap:4px;">'
+            + '<button data-bp-act="check" title="' + _esc(_t('BOM 이 잘 등록됐는지·누락이 없는지 점검', 'Check BOM registration and missing items')) + '" style="' + BTN('accent') + '">🩺 ' + _esc(_t('점검', 'Check')) + '</button>'
+            + '<button data-bp-act="left-fold" title="' + _esc(_t('부품 목록 접기 (도면을 넓게)', 'Collapse the list')) + '" style="' + BTN() + '">◀</button></span></div>'
             + '<div style="height:6px; background:#eef1f4; border-radius:3px; overflow:hidden; margin-bottom:6px;"><div style="height:100%; width:' + pct + '%; background:' + (pct === 100 ? '#2b8a3e' : 'var(--ui-accent,#00707d)') + ';"></div></div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">'
             + fl('all', _t('전체', 'All'), items.length) + fl('miss', _t('누락', 'Missing'), cnt.miss) + fl('part', _t('일부', 'Partial'), cnt.part) + fl('done', _t('완료', 'Done'), cnt.done)
             + (packN ? fl('pack', '📦 ' + _t('포장자재', 'Packing'), packN) : '')
+            + (ST.chipPick
+                ? '<button data-bp-act="chip-all" title="' + _esc(_t('코드 칩 전부 다시 보이기', 'Show every code chip')) + '" style="' + PILL(true) + '">🏷 ' + _esc(_t('칩 고르는 중 ' + Object.keys(ST.chipPick).length + ' · 전체 보기', 'Picking ' + Object.keys(ST.chipPick).length + ' · show all')) + '</button>'
+                : '<button data-bp-act="chip-none" title="' + _esc(_t('도면 위 코드 칩을 전부 끄고, 품목을 눌러 보고 싶은 것만 켭니다', 'Hide every code chip, then click items to show just those')) + '" style="' + PILL(false) + '">🏷 ' + _esc(_t('칩 전체 해제', 'Hide all chips')) + '</button>')
             + ((cnt.miss + cnt.part) ? '<button data-bp-act="next" title="' + _esc(_t('다음 누락 부품을 찍을 준비', 'Arm the next missing item')) + '" style="' + BTN('danger') + '">▶ ' + _esc(_t('다음 누락', 'Next missing')) + '</button>' : '')
             + '</div>'
             + (packMiss ? '<div style="margin-top:4px; color:#8a6d3b; font-size:11px;">' + _esc(_t('📦 누락 ' + cnt.miss + '개 중 포장자재 ' + packMiss + '개', packMiss + ' of ' + cnt.miss + ' missing are packing')) + '</div>' : '')
@@ -752,8 +819,9 @@
             shown++;
             var have = pm[it.code] || 0;
             h += '<div class="bp-item st-' + s + (ST.armed === it.code ? ' armed' : '') + (ST.jump && ST.jump.code === it.code ? ' jumped' : '') + '"'
-                + ' data-bp-item="' + _esc(it.code) + '" title="' + _esc(tipOf(it, have) + '\n\n' + _t('누르면 도면에 찍을 준비 · 코드를 누르면 BOM 행으로', 'Click to place · click the code to jump to the BOM row')) + '">'
+                + ' data-bp-item="' + _esc(it.code) + '" title="' + _esc(tipOf(it, have) + '\n\n' + (ST.chipPick ? _t('누르면 이 코드 칩을 켜고 끔 · 코드를 누르면 BOM 행으로', 'Click to show/hide this chip · click the code to jump to the BOM row') : _t('누르면 도면에 찍을 준비 · 코드를 누르면 BOM 행으로', 'Click to place · click the code to jump to the BOM row'))) + '">'
                 + '<span class="bp-st">' + icon[s] + '</span>'
+                + (ST.chipPick ? '<span class="bp-eye' + (ST.chipPick[it.code] ? ' on' : '') + '" title="' + _esc(ST.chipPick[it.code] ? _t('칩 보임 — 누르면 끔', 'Chip shown — click to hide') : _t('칩 꺼짐 — 누르면 켬', 'Chip hidden — click to show')) + '">' + (ST.chipPick[it.code] ? '🏷' : '·') + '</span>' : '')
                 + '<span class="bp-code" data-bp-code="' + _esc(it.code) + '">' + _esc(it.code) + '</span>'
                 + (it.pack ? '<span class="bp-pack" title="' + _esc(_t('포장자재 (BOM 자재그룹)', 'Packing material')) + '">📦 ' + _esc(_t('포장자재', 'Packing')) + '</span>' : '')
                 + '<span class="bp-desc">' + _esc(it.desc) + '</span>'
@@ -797,7 +865,7 @@
                 + '<select data-bp-cat style="height:22px; ' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + '">'
                 + P.cats.map(function (c) { return '<option value="' + c.k + '"' + (c.k === sh.cat ? ' selected' : '') + '>' + c.ic + ' ' + _esc(_t(c.ko, c.en)) + '</option>'; }).join('') + '</select>'
                 + (pages > 1 ? '<button data-bp-act="pg-" style="' + BTN() + '">◀</button><span style="color:#555;">' + p + ' / ' + pages + '</span><button data-bp-act="pg+" style="' + BTN() + '">▶</button>' : '')
-                + (sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office'
+                + (sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'dxf' || sh.kind === 'dwg'
                     ? '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>'
                       + '<button data-bp-act="zoom-" title="' + _esc(_t('축소', 'Zoom out')) + '" style="' + BTN() + '">－</button>'
                       + '<span id="bp-zoom-lbl" style="color:#555; min-width:38px; text-align:center;">' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 100) + '%</span>'
@@ -805,6 +873,8 @@
                       + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤', 'Fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
                 + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
+                + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
+                + (_cadNote[k] ? '<span style="color:#888; font-size:11px;" title="' + _esc(_cadNote[k]) + '">ⓘ ' + _esc(_t('일부 요소 생략', 'Some entities skipped')) + '</span>' : '')
                 + (sh.from ? '<span style="color:#888;" title="' + _esc(_t('3D/CAD 파일 화면을 캡처한 도면', 'Capture of a 3D/CAD file')) + '">🧊 ' + _esc(sh.from) + '</span>' : '')
                 + '<span style="flex:1;"></span>'
                 + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 목록에서 삭제 (NAS 파일은 남깁니다)', 'Remove this sheet and its marks (NAS file is kept)')) + '" style="' + BTN('danger') + '">🗑️</button>'
@@ -840,6 +910,7 @@
                         return '<span class="bp-code" data-bp-code="' + _esc(c) + '" style="margin-right:6px;">' + _esc(c) + '</span>';
                     }).join('') + (r.codes.length > P.maxListInCheck ? '<span style="color:#888;">… +' + (r.codes.length - P.maxListInCheck) + '</span>' : '');
                     return '<div class="bp-chk-row"><span style="color:' + col[r.lv] + ';">' + ic[r.lv] + ' ' + _esc(r.msg) + '</span>'
+                        + (r.act ? ' <button data-bp-act="' + r.act + '" style="' + BTN('danger') + '">' + _esc(r.actLabel) + '</button>' : '')
                         + (codes ? '<div style="margin:3px 0 0 22px; font-size:12px;">' + codes + '</div>' : '') + '</div>';
                 }).join('') + '</div>';
         }
@@ -880,6 +951,7 @@
                 + '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>'
                 + _esc(_t('화면 캡처는 이 창에서 Ctrl+V', 'Paste a screen capture with Ctrl+V')) + '</div></div>';
         }
+        if (sh.kind === 'cad' && sh.file && /\.(dwg|dxf)$/i.test(sh.file.name || '')) sh.kind = kindOf(sh.file.name);   // 📐 예전에 '연결 프로그램만' 으로 올린 DWG·DXF 도 이제 창 안에서
         if (sh.kind === 'step') {   // 3D — 자리만 두고 js/95 가 (창을 다시 그려도 유지되는) 보기를 붙인다
             return '<div id="bp-3d-slot" style="flex:1; min-height:0; position:relative;"></div>';
         }
@@ -894,6 +966,17 @@
                 + '</div></div>';
         }
         var src = srcOf(sh), k = fkey(sh.file), p = pageOf(sh);
+        if (!src && _noConv[k]) {   // 📐 DWG 변환기가 없는 PC — 설치 안내 + 지금 할 수 있는 길
+            return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop" style="text-align:left;">'
+                + '<div style="font-size:14px; color:#333; margin-bottom:6px;">📐 <b>' + _esc((sh.file && sh.file.orig) || sh.title) + '</b></div>'
+                + _esc(_t('DWG 는 닫힌 형식이라 이 PC 에 변환기가 있어야 창 안에서 보입니다.', 'DWG needs a converter on this PC to show here.')) + '<br>'
+                + '① ' + _esc(_t('ODA File Converter(무료, Open Design Alliance 사이트)를 설치하면 — 다시 열 때 자동으로 보입니다(백엔드가 찾아 씁니다).', 'Install ODA File Converter (free) and reopen.')) + '<br>'
+                + '② ' + _esc(_t('또는 CAD 에서 DXF·PDF 로 저장해 올리면 바로 보입니다.', 'Or save as DXF/PDF from CAD and upload.')) + '<br>'
+                + '③ <button data-bp-act="open" style="' + BTN('accent') + '">🖥 ' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '</button> '
+                + _esc(_t('(DWG TrueView 등) — 화면을 Win+Shift+S 로 캡처해 Ctrl+V 하면 그 위에 찍을 수 있습니다.', '— capture with Win+Shift+S and Ctrl+V.'))
+                + ' <button data-bp-act="cad-retry" style="' + BTN() + '">↻ ' + _esc(_t('다시 시도', 'Retry')) + '</button>'
+                + '</div></div>';
+        }
         if (!src) {
             var fail = _fail[k] || _fail[k + '#' + p];
             return '<div style="flex:1; display:flex; align-items:center; justify-content:center; color:' + (fail ? '#c92a2a' : '#999') + '; font-size:12.5px; padding:20px; text-align:center;">'
@@ -913,6 +996,7 @@
             + (lines ? '<svg style="position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none;" viewBox="0 0 100 100" preserveAspectRatio="none">' + lines + '</svg>' : '');
         marks.forEach(function (o) {
             var m = o.m, it = codes[m.code];
+            if (!chipShown(m.code, sh) && ST.armed !== m.code) return;   // 🏷 끈 칩·숨긴 칩(찍는 중인 코드는 보인다)
             var tip = it ? tipOf(it, pm[m.code] || 0) : m.code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드입니다', '\n⚠️ not in the current BOM level 1');
             tip += '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리) · 끌어서 이동 · 두 번 누르면 수량', 'Click → BOM row (again → back) · drag to move · double-click → qty');
             hh2 += '<div class="bp-pin' + (it ? '' : ' orphan') + ((ST.armed === m.code || ST.hlCode === m.code) ? ' hl' : '') + '" data-bp-pin="' + o.i + '" style="left:' + (m.x * 100) + '%; top:' + (m.y * 100) + '%;" title="' + _esc(tip) + '">'
@@ -921,7 +1005,7 @@
                 + '<a data-bp-pinact="pt" data-mi="' + o.i + '" title="' + _esc(m.pt ? _t('지시선 지우기', 'Remove leader line') : _t('지시선 — 정확한 위치 찍기', 'Leader line — click the exact point')) + '">🎯</a>'
                 + '<a data-bp-pinact="qty" data-mi="' + o.i + '" title="' + _esc(_t('수량', 'Qty')) + '">✏️</a>'
                 + '<a data-bp-pinact="del" data-mi="' + o.i + '" title="' + _esc(_t('삭제', 'Delete')) + '">✕</a></span></div>';
-            if (m.pt) hh2 += '<div class="bp-pt" data-bp-pt="' + o.i + '" style="left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%;" title="' + _esc(m.code + ' — ' + _t('끌어서 지점 이동', 'drag to move')) + '"></div>';
+            if (m.pt && (chipShown(m.code, sh) || ST.armed === m.code)) hh2 += '<div class="bp-pt" data-bp-pt="' + o.i + '" style="left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%;" title="' + _esc(m.code + ' — ' + _t('끌어서 지점 이동', 'drag to move')) + '"></div>';
         });
         return hh2 + '</div></div>';
     };
@@ -969,7 +1053,7 @@
         if (ST.armed === code) { ST.armed = ''; renderAll(); return; }
         ST.hlCode = '';
         var sh = activeSheet();
-        if (!sh || !(sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'step')) {
+        if (!sh || !(sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'step' || sh.kind === 'dxf' || sh.kind === 'dwg')) {
             _toast(_t('먼저 사진·도면을 올리거나 고르세요(3D 는 화면 캡처를 Ctrl+V).', 'Upload or pick a drawing first.'), 'warning');
         }
         // 3D 에서 부품을 먼저 골랐으면(초록) 그 부품에 바로 이 코드를 붙인다
@@ -1107,7 +1191,15 @@
                 if (d0.skip[c0]) delete d0.skip[c0]; else d0.skip[c0] = true;
                 _dirty(); renderLeft(); return;
             }
-            if ((a = t.closest('[data-bp-item]'))) { arm(a.getAttribute('data-bp-item')); return; }
+            if ((a = t.closest('[data-bp-item]'))) {
+                var ic = a.getAttribute('data-bp-item');
+                if (ST.chipPick) {   // 🏷 칩 고르는 중 — 누르면 그 코드 칩을 켜고 끈다(켜면 초록으로 어디인지 보여 준다)
+                    if (ST.chipPick[ic]) { delete ST.chipPick[ic]; if (ST.hlCode === ic) ST.hlCode = ''; }
+                    else { ST.chipPick[ic] = 1; ST.hlCode = ic; }
+                    renderAll(); paintHl(); return;
+                }
+                arm(ic); return;
+            }
             if ((a = t.closest('[data-bp-cat-f]'))) { ST.cat = a.getAttribute('data-bp-cat-f'); ST.armPt = null; if (ST.panel !== 'auto') ST.panel = ''; renderRight(); return; }
             if ((a = t.closest('[data-bp-filter]'))) { ST.filter = a.getAttribute('data-bp-filter'); renderLeft(); return; }
             if ((a = t.closest('[data-bp-sheet]'))) {
@@ -1118,6 +1210,14 @@
             if ((a = t.closest('[data-bp-act]'))) act(a.getAttribute('data-bp-act'));
         });
         box.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('[data-bp-cand-cat]')) ev.preventDefault(); }, true);
+        box.addEventListener('contextmenu', function (ev) {   // 🏷 칩 오른쪽 클릭 = 숨기기/지정 지우기 (2D 핀 · 3D 칩)
+            var c = ev.target.closest && ev.target.closest('[data-b3code], [data-bp-pin]');
+            if (!c) return;
+            ev.preventDefault(); ev.stopPropagation();
+            var code = c.getAttribute('data-b3code');
+            if (!code) { var sh0 = activeSheet(); var mk = sh0 && (sh0.marks || [])[+c.getAttribute('data-bp-pin')]; code = mk && mk.code; }
+            chipMenu(ev, code);
+        });
         box.addEventListener('dblclick', function (ev) {
             if (ev.target.closest('#bomplace-drag') && !ev.target.closest('button')) { window.bomPlacementMax(); return; }
             var a = ev.target.closest('[data-bp-sheet]');
@@ -1149,9 +1249,82 @@
             if (fs && fs.length) addFiles(fs, {});
         });
     };
+    // ── 🏷 칩 숨기기 · 지정 지우기 (2026-12-07 사용자 요청 "3D 파일과 표가 안 맞는 건 지우거나 숨기기") ──
+    //    숨기기 = 이 자료에서 칩만 안 그린다(sheet.hideCodes, 저장 — 수량은 그대로 센다)
+    //    지우기 = 이 자료에서 그 코드의 핀·3D 지정·하네스 코드를 뗀다. 이름으로 자동 지정됐던 3D 부품은 다시 붙지 않게 sheet.noAuto 에 적는다.
+    var codeDelInSheet = function (sh, code) {
+        var n = 0;
+        sh.marks = (sh.marks || []).filter(function (m) { if (m.code === code) { n++; return false; } return true; });
+        Object.keys(sh.parts || {}).forEach(function (k) {
+            var a = sh.parts[k];
+            if (a.code !== code) return;
+            if (a.auto) { sh.noAuto = sh.noAuto || {}; sh.noAuto[a.inst || k] = 1; }
+            delete sh.parts[k]; n++;
+        });
+        (sh.harness || []).forEach(function (h) { if (h.code === code) { h.code = ''; n++; } });
+        if (sh.hideCodes) { delete sh.hideCodes[code]; if (!Object.keys(sh.hideCodes).length) delete sh.hideCodes; }
+        return n;
+    };
+    var orphanDelAll = function () {
+        var codes = {}; level1().forEach(function (it) { codes[it.code] = 1; });
+        var d = dataW(), list = {}, n = 0;
+        d.sheets.forEach(function (sh) {
+            (sh.marks || []).forEach(function (m) { if (!codes[m.code]) list[m.code] = 1; });
+            Object.keys(sh.parts || {}).forEach(function (k) { var c = sh.parts[k].code; if (c && !codes[c]) list[c] = 1; });
+        });
+        var ks = Object.keys(list);
+        if (!ks.length) return;
+        if (!confirm(_t('BOM 1레벨에 없는 코드 ' + ks.length + '개(' + ks.slice(0, 8).join(', ') + (ks.length > 8 ? ' …' : '') + ')의 표시·3D 지정을 모든 자료에서 지웁니다.\n(Ctrl+Z 로 되돌릴 수 있습니다)', 'Delete marks for ' + ks.length + ' code(s) not in the BOM?'))) return;
+        d.sheets.forEach(function (sh) { ks.forEach(function (c) { n += codeDelInSheet(sh, c); }); });
+        _dirty(); _toast(_t('표시 ' + n + '개를 지웠습니다.', n + ' mark(s) removed.'), 'success');
+        renderAll(); paintHl();
+    };
+    var ctxClose = function () { var m = document.querySelector('#bomplace-box .bp-ctx'); if (m) m.remove(); };
+    var chipMenu = function (ev, code) {
+        ctxClose();
+        var sh = activeSheet(dataW());
+        if (!sh || !code) return;
+        var inBom = level1().some(function (it) { return it.code === code; });
+        var m = document.createElement('div');
+        m.className = 'bp-ctx';
+        m.innerHTML = '<div class="t">' + _esc(code) + (inBom ? '' : ' · ' + _t('BOM 에 없음', 'not in BOM')) + '</div>'
+            + '<div data-bp-ctx="hide">🙈 ' + _esc(_t('이 자료에서 칩 숨기기', 'Hide this chip here')) + '</div>'
+            + '<div data-bp-ctx="del" style="color:#c92a2a;">🗑️ ' + _esc(_t('이 자료에서 지정 지우기', 'Delete its marks here')) + '</div>';
+        document.getElementById('bomplace-box').appendChild(m);
+        var r = m.getBoundingClientRect();
+        m.style.left = Math.min(ev.clientX, window.innerWidth - r.width - 6) + 'px';
+        m.style.top = Math.min(ev.clientY, window.innerHeight - r.height - 6) + 'px';
+        m.addEventListener('click', function (e) {
+            var k = e.target.closest('[data-bp-ctx]');
+            if (!k) return;
+            e.stopPropagation();
+            var s2 = activeSheet(dataW());
+            if (!s2) { ctxClose(); return; }
+            if (k.getAttribute('data-bp-ctx') === 'hide') {
+                s2.hideCodes = s2.hideCodes || {}; s2.hideCodes[code] = true;
+                _toast(_t(code + ' 칩을 이 자료에서 숨겼습니다 — 위 🙈 숨긴 칩 · 보이기로 되돌립니다.', code + ' hidden here.'), 'info');
+            } else {
+                var n = codeDelInSheet(s2, code);
+                _toast(_t(code + ' 표시 ' + n + '개를 이 자료에서 지웠습니다 (Ctrl+Z 되돌리기).', n + ' mark(s) removed.'), 'success');
+            }
+            if (ST.hlCode === code) ST.hlCode = '';
+            ctxClose(); _dirty(); renderAll(); paintHl();
+        });
+    };
+    window._bpChipMenu = chipMenu;
+    document.addEventListener('mousedown', function (e) { if (!e.target.closest || !e.target.closest('.bp-ctx')) ctxClose(); }, true);
+
     var act = async function (a) {
         var d = data(), sh = activeSheet(d);
         if (a === 'upload') { var fi = document.getElementById('bp-file'); if (fi) fi.click(); return; }
+        if (a === 'left-fold') {
+            ST.leftFold = !ST.leftFold;
+            try { localStorage.setItem('gantt_bomplace_leftfold', ST.leftFold ? '1' : '0'); } catch (e) { /* 이번 화면만 */ }
+            renderLeft(); setTimeout(applyFit, 30); return;
+        }
+        if (a === 'chip-none') { ST.chipPick = {}; ST.armed = ''; ST.hlCode = ''; renderAll(); paintHl(); return; }
+        if (a === 'chip-all') { ST.chipPick = null; renderAll(); paintHl(); return; }
+        if (a === 'orphan-del') { orphanDelAll(); return; }
         if (a === 'check') { ST.panel = 'check'; ST.armed = ''; ST.armPt = null; renderAll(); return; }
         if (a === 'panel-close') { ST.panel = ''; renderRight(); return; }
         if (a === 'auto') {
@@ -1208,6 +1381,8 @@
             renderRight(); return;
         }
         if (a === 'zoom0') { ST.fit = true; renderRight(); return; }
+        if (a === 'cad-retry') { var kr = fkey(sh.file); delete _fail[kr]; delete _noConv[kr]; renderRight(); return; }
+        if (a === 'unhide') { var swu = activeSheet(dataW()); if (swu) { delete swu.hideCodes; _dirty(); renderAll(); paintHl(); } return; }
         if (a === 'open') {
             if (window._dsOpenNative) window._dsOpenNative(sh.file.folder, sh.file.name);
             else window.open(fileUrl(sh.file), '_blank');
@@ -1300,10 +1475,32 @@
         }
     } catch (e) { /* 무시 */ }
 
+    // 🧩 [2026-12-07 사용자 요청 "부품배치(도면뷰어) 를 모달 카드 하단에 — AI 업무분석 자리에"] 하단 고정 칩.
+    //    다른 페이지에서 누르면 BOM 으로 넘어가 연다(창은 BOM 페이지 모달 — 다른 페이지로 가면 js/82 가 숨긴다).
+    window.bomPlacementToggle = function () {
+        if (isOpen()) { window.bomPlacementClose(); return; }
+        var tb = document.getElementById('tab-bom');
+        if (window.switchTab && !(tb && tb.classList.contains('active'))) window.switchTab('bom');
+        setTimeout(function () { if (!isOpen()) window.bomPlacementOpen(); var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); }, 60);
+    };
+    var _launch = function () {
+        if (!window._taskbarLauncher) return;
+        if ((function () { try { return localStorage.getItem('gantt_bomplace_off') === '1'; } catch (e) { return false; } })()) return;
+        window._taskbarLauncher({ id: 'bomplace', label: _t('부품배치(도면뷰어)', 'Part placement'), ti: 'puzzle', afterHandle: 'gantt-qa-drag',
+            isOpen: isOpen, toggle: function () { window.bomPlacementToggle(); } });
+        var ov = ensureModal();
+        if (!ov._mtlObs) {
+            ov._mtlObs = new MutationObserver(function () { var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); });
+            ov._mtlObs.observe(ov, { attributes: true, attributeFilter: ['style', 'class'] });
+        }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(_launch, 420); });
+    else setTimeout(_launch, 420);
+
     // 하네스용
     window._bomPlacementInternals = { locatePin: function (c) { return locatePin(c); }, applyFit: function () { applyFit(); }, leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
         data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
         // js/95(3D) 가 쓰는 입구
         renderAll: function () { renderAll(); }, undo: function () { uhGo(-1); }, redo: function () { uhGo(1); }, undoState: function () { return { idx: UH.idx, n: UH.stack.length }; }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,
-        fkey: fkey, fileUrl: fileUrl, activeSheet: activeSheet };
+        fkey: fkey, fileUrl: fileUrl, activeSheet: activeSheet, chipShown: chipShown, codeDelInSheet: codeDelInSheet, chipMenu: chipMenu };
 })();

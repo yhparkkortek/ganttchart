@@ -1,0 +1,155 @@
+// =========================================================
+// 📐 DXF 2D 도면 → SVG (2026-12-07 사용자 요청 "부품배치에 2D 파일도 가져와서 보기")
+//   · 외부 라이브러리 없이 DXF(글자 형식) 그룹코드를 직접 읽는다 — 번들러가 없는 앱이라 가볍게, 결과를 검증할 수 있게.
+//   · 그리는 것: LINE · LWPOLYLINE · POLYLINE/VERTEX · CIRCLE · ARC · ELLIPSE · SPLINE(조정점 근사) · POINT · SOLID ·
+//     TEXT · MTEXT · INSERT(블록, 위치·배율·회전, 중첩 6단계까지). 모르는 엔티티는 세어서 `skipped` 로 알린다(조용히 버리지 않음).
+//   · 이진 DXF·DWG 는 못 읽는다 — DWG 는 CAD 에서 DXF/PDF 로 내보내야 한다(js/94 가 안내).
+//   · 결과 SVG 는 Y 를 뒤집어(도면 좌표는 위가 +) 흰 바탕·검은 선으로. js/94 는 이걸 그림처럼 보여 주고 그 위에 핀을 찍는다.
+// =========================================================
+(function () {
+    'use strict';
+    var P = window.DXF_VIEW_POLICY = window.DXF_VIEW_POLICY || {
+        maxPx: 2400,          // SVG 긴 변(px) — 핀 좌표는 비율이라 크기는 보기 품질만 정한다
+        margin: 0.02,         // 바깥 여백(도면 크기 비율)
+        stroke: 1.2,          // 선 굵기(px, 확대해도 같은 굵기)
+        maxDepth: 6,          // 블록 안 블록 최대 깊이
+        arcSeg: 48            // 원호 한 바퀴를 몇 조각으로(타원·회전 블록용)
+    };
+    var ACI = { 1: '#e03131', 2: '#e0a800', 3: '#2b8a3e', 4: '#0c8599', 5: '#1c56c9', 6: '#ae3ec9' };   // 흰 바탕에서 7(흰/검)은 검정
+
+    var parsePairs = function (text) {
+        var lines = String(text || '').split(/\r\n|\r|\n/), out = [];
+        for (var i = 0; i + 1 < lines.length; i += 2) {
+            var c = parseInt(lines[i], 10);
+            if (isNaN(c)) { i -= 1; continue; }   // 어긋난 줄 하나는 건너뛰고 다시 맞춘다
+            out.push([c, lines[i + 1]]);
+        }
+        return out;
+    };
+    // 엔티티 목록으로 묶기 — 0 코드가 나올 때마다 새 레코드
+    var records = function (pairs, from, to) {
+        var recs = [], cur = null;
+        for (var i = from; i < to; i++) {
+            var p = pairs[i];
+            if (p[0] === 0) { cur = { type: String(p[1]).trim(), g: [] }; recs.push(cur); }
+            else if (cur) cur.g.push(p);
+        }
+        return recs;
+    };
+    var num = function (v) { var n = parseFloat(v); return isFinite(n) ? n : 0; };
+    var get = function (r, c, d) { for (var i = 0; i < r.g.length; i++) if (r.g[i][0] === c) return r.g[i][1]; return d; };
+    var all = function (r, c) { var o = []; r.g.forEach(function (p) { if (p[0] === c) o.push(p[1]); }); return o; };
+
+    window._dxfToSvg = function (text) {
+        var pairs = parsePairs(text);
+        if (!pairs.length || /^AutoCAD Binary DXF/.test(String(text).slice(0, 22))) throw new Error('이진 DXF 는 읽을 수 없습니다 — CAD 에서 글자(ASCII) DXF 로 저장하세요');
+        // 구역 찾기
+        var secs = {}, i, name = '';
+        for (i = 0; i < pairs.length; i++) {
+            if (pairs[i][0] === 0 && String(pairs[i][1]).trim() === 'SECTION' && pairs[i + 1] && pairs[i + 1][0] === 2) { name = String(pairs[i + 1][1]).trim(); secs[name] = { from: i + 2 }; }
+            else if (pairs[i][0] === 0 && String(pairs[i][1]).trim() === 'ENDSEC' && name) { secs[name].to = i; name = ''; }
+        }
+        var ent = secs.ENTITIES ? records(pairs, secs.ENTITIES.from, secs.ENTITIES.to || pairs.length) : records(pairs, 0, pairs.length);
+        // 블록
+        var blocks = {};
+        if (secs.BLOCKS) {
+            var br = records(pairs, secs.BLOCKS.from, secs.BLOCKS.to || pairs.length), cb = null;
+            br.forEach(function (r) {
+                if (r.type === 'BLOCK') { cb = { name: String(get(r, 2, '')).trim(), bx: num(get(r, 10, 0)), by: num(get(r, 20, 0)), ents: [] }; blocks[cb.name] = cb; }
+                else if (r.type === 'ENDBLK') cb = null;
+                else if (cb) cb.ents.push(r);
+            });
+        }
+        // 선 모으기 — 모든 좌표는 변환을 거친 뒤 도면 좌표로 모은다
+        var polys = [], texts = [], skipped = {}, minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
+        var ext = function (x, y) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; };
+        var colorOf = function (r, inh) { var c = parseInt(get(r, 62, ''), 10); if (!c || c === 256 || c === 0) return inh || '#222'; return ACI[Math.abs(c)] || '#222'; };
+        var walk = function (list, T, depth, inh) {
+            list.forEach(function (r) {
+                var col = colorOf(r, inh), pts, k;
+                var push = function (arr, closed) { if (arr.length < 2) return; var o = arr.map(function (q) { return T(q[0], q[1]); }); o.forEach(function (q) { ext(q[0], q[1]); }); polys.push({ p: o, c: closed, col: col }); };
+                var arc = function (cx, cy, rr, a0, a1, rx2, rot) {   // a0~a1 도(반시계), rx2 = 단축 비율(타원), rot = 장축 각도(라디안)
+                    if (a1 < a0) a1 += 360;
+                    var n = Math.max(6, Math.ceil(P.arcSeg * (a1 - a0) / 360)), o = [];
+                    for (var s = 0; s <= n; s++) {
+                        var t = (a0 + (a1 - a0) * s / n) * Math.PI / 180, ex = rr * Math.cos(t), ey = rr * (rx2 == null ? 1 : rx2) * Math.sin(t);
+                        var cr = Math.cos(rot || 0), sr = Math.sin(rot || 0);
+                        o.push([cx + ex * cr - ey * sr, cy + ex * sr + ey * cr]);
+                    }
+                    return o;
+                };
+                switch (r.type) {
+                    case 'LINE': push([[num(get(r, 10)), num(get(r, 20))], [num(get(r, 11)), num(get(r, 21))]]); break;
+                    case 'LWPOLYLINE': {
+                        var xs = all(r, 10), ys = all(r, 20);
+                        pts = xs.map(function (x, j) { return [num(x), num(ys[j])]; });
+                        push(pts, (parseInt(get(r, 70, '0'), 10) & 1) === 1); break;
+                    }
+                    case 'CIRCLE': push(arc(num(get(r, 10)), num(get(r, 20)), num(get(r, 40)), 0, 360), true); break;
+                    case 'ARC': push(arc(num(get(r, 10)), num(get(r, 20)), num(get(r, 40)), num(get(r, 50)), num(get(r, 51)))); break;
+                    case 'ELLIPSE': {
+                        var mx = num(get(r, 11)), my = num(get(r, 21)), ra = Math.sqrt(mx * mx + my * my);
+                        var t0 = num(get(r, 41, 0)) * 180 / Math.PI, t1 = num(get(r, 42, 2 * Math.PI)) * 180 / Math.PI;
+                        push(arc(num(get(r, 10)), num(get(r, 20)), ra, t0, t1, num(get(r, 40, 1)), Math.atan2(my, mx))); break;
+                    }
+                    case 'SPLINE': {   // 맞춤점이 있으면 그것, 없으면 조정점을 이어 근사
+                        var fx = all(r, 11), fy = all(r, 21), cx2 = all(r, 10), cy2 = all(r, 20);
+                        pts = (fx.length > 1 ? fx.map(function (x, j) { return [num(x), num(fy[j])]; }) : cx2.map(function (x, j) { return [num(x), num(cy2[j])]; }));
+                        push(pts); break;
+                    }
+                    case 'POLYLINE': r._poly = { pts: [], closed: (parseInt(get(r, 70, '0'), 10) & 1) === 1, col: col }; walk._open = r._poly; break;
+                    case 'VERTEX': if (walk._open) walk._open.pts.push([num(get(r, 10)), num(get(r, 20))]); break;
+                    case 'SEQEND': if (walk._open) { var op = walk._open; walk._open = null; push(op.pts, op.closed); } break;
+                    case 'POINT': { var px = num(get(r, 10)), py = num(get(r, 20)); push([[px, py], [px + 1e-6, py]]); break; }
+                    case 'SOLID': case '3DFACE': {
+                        var q4 = [[num(get(r, 10)), num(get(r, 20))], [num(get(r, 11)), num(get(r, 21))], [num(get(r, 13, get(r, 12))), num(get(r, 23, get(r, 22)))], [num(get(r, 12)), num(get(r, 22))]];
+                        push(q4, true); break;
+                    }
+                    case 'TEXT': case 'MTEXT': case 'ATTRIB': {
+                        var tx = String(get(r, 1, '') + all(r, 3).join('')).replace(/\\P/g, ' ').replace(/\\[A-Za-z][^;]*;/g, '').replace(/[{}]/g, '').trim();
+                        if (!tx) break;
+                        var tp = T(num(get(r, 10)), num(get(r, 20))), tq = T(num(get(r, 10)) + num(get(r, 40, 1)), num(get(r, 20)));
+                        ext(tp[0], tp[1]);
+                        texts.push({ x: tp[0], y: tp[1], h: Math.max(1e-9, Math.hypot(tq[0] - tp[0], tq[1] - tp[1])), t: tx, col: col });
+                        break;
+                    }
+                    case 'INSERT': {
+                        var b = blocks[String(get(r, 2, '')).trim()];
+                        if (!b || depth >= P.maxDepth) { skipped.INSERT = (skipped.INSERT || 0) + 1; break; }
+                        var ix = num(get(r, 10)), iy = num(get(r, 20)), sx = num(get(r, 41, 1)) || 1, sy = num(get(r, 42, 1)) || 1, ang = num(get(r, 50, 0)) * Math.PI / 180;
+                        var ca = Math.cos(ang), sa = Math.sin(ang);
+                        var T2 = function (x, y) { var lx = (x - b.bx) * sx, ly = (y - b.by) * sy; return T(ix + lx * ca - ly * sa, iy + lx * sa + ly * ca); };
+                        walk(b.ents, T2, depth + 1, col === '#222' ? inh : col);
+                        break;
+                    }
+                    case 'ATTDEF': case 'VIEWPORT': case 'HATCH': case 'DIMENSION': case 'LEADER': case 'MLEADER': case 'IMAGE': case 'WIPEOUT': case 'OLE2FRAME':
+                    default:
+                        skipped[r.type] = (skipped[r.type] || 0) + 1;
+                }
+            });
+        };
+        walk(ent, function (x, y) { return [x, y]; }, 0, '');
+        // DIMENSION 은 보통 익명 블록(*D…)으로 그려져 있다 — 블록을 그려 준다
+        ent.forEach(function (r) {
+            if (r.type !== 'DIMENSION') return;
+            var b = blocks[String(get(r, 2, '')).trim()];
+            if (b) { walk(b.ents, function (x, y) { return [x, y]; }, 1, ''); skipped.DIMENSION--; if (!skipped.DIMENSION) delete skipped.DIMENSION; }
+        });
+        if (!polys.length && !texts.length) throw new Error('그릴 선이 없습니다(모르는 엔티티: ' + Object.keys(skipped).join(', ') + ')');
+        var w = maxX - minX, h = maxY - minY, sz = Math.max(w, h) || 1, mg = sz * P.margin;
+        minX -= mg; minY -= mg; w += mg * 2; h += mg * 2;
+        var sc = P.maxPx / Math.max(w, h), W = Math.max(1, Math.round(w * sc)), H = Math.max(1, Math.round(h * sc));
+        var X = function (x) { return ((x - minX) * sc).toFixed(1); }, Y = function (y) { return ((minY + h - y) * sc).toFixed(1); };
+        var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+        var body = polys.map(function (o) {
+            var d = o.p.map(function (q, j) { return (j ? 'L' : 'M') + X(q[0]) + ' ' + Y(q[1]); }).join('') + (o.c ? 'Z' : '');
+            return '<path d="' + d + '" stroke="' + o.col + '"/>';
+        }).join('');
+        var tb = texts.map(function (t) { return '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + (t.h * sc).toFixed(1) + '" fill="' + t.col + '">' + esc(t.t) + '</text>'; }).join('');
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'
+            + '<rect width="100%" height="100%" fill="#fff"/>'
+            + '<g fill="none" stroke-width="' + P.stroke + '" stroke-linecap="round" stroke-linejoin="round">' + body + '</g>'
+            + '<g font-family="Arial, sans-serif">' + tb + '</g></svg>';
+        return { svg: svg, n: polys.length + texts.length, skipped: skipped, w: W, h: H };
+    };
+})();

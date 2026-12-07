@@ -9879,6 +9879,113 @@ def doc_to_pdf():
                      download_name=os.path.splitext(name)[0] + '.pdf')
 
 
+# 📐 [2026-12-07 사용자 요청 "부품배치에서 2D DWG 도 보고 싶다"] DWG → DXF.
+#    DWG 는 닫힌 이진 형식이라 브라우저가 못 읽는다 — 이 PC 에 깔린 변환기로 DXF 를 만들어 돌려주면
+#    프런트(js/97 `_dxfToSvg`)가 그림으로 그린다. 변환기는 찾은 순서대로(데이터 `_DWG_CONVERTERS`):
+#      ① ODA File Converter(무료, Open Design Alliance) ② LibreDWG dwg2dxf(GPL) — PATH 또는 `tools/libredwg/`.
+#    ⚠️ 앱이 변환기를 내려받아 깔지 않는다 — 사람이 설치한다(없으면 `noConverter:true` 로 안내만).
+#    ⚠️ 별도 프로세스 + 시간 제한, 원본은 임시 폴더로 복사해서 넘긴다(NAS 원본을 잡지 않게). 결과는 %TEMP% 에 원본 경로·크기·수정시각 열쇠로 보관.
+_DWG_DXF_DIR = os.path.join(os.environ.get('TEMP') or BASE_DIR, 'kortek_dwg_dxf')
+_DWG_DXF_TIMEOUT = 150
+_DWG_DXF_LOCK = threading.Lock()
+_DWG_CONVERTERS = [
+    {'k': 'oda', 'globs': [r'C:\Program Files\ODA\ODAFileConverter*\ODAFileConverter.exe', r'C:\Program Files (x86)\ODA\ODAFileConverter*\ODAFileConverter.exe']},
+    {'k': 'libredwg', 'exe': 'dwg2dxf', 'local': os.path.join(BASE_DIR, 'tools', 'libredwg', 'dwg2dxf.exe')},
+]
+
+
+def _dwg_find_converter():
+    """(kind, exe) — 없으면 (None, None). 환경변수 KORTEK_DWG_CONVERTER 로 직접 지정할 수도 있다(dwg2dxf 형식 또는 ODA)."""
+    import glob as _glob
+    env = (os.environ.get('KORTEK_DWG_CONVERTER') or '').strip().strip('"')
+    if env and os.path.isfile(env):
+        return ('oda' if 'odafileconverter' in os.path.basename(env).lower() else 'libredwg'), env
+    for c in _DWG_CONVERTERS:
+        for g0 in c.get('globs') or []:
+            hits = sorted(_glob.glob(g0))
+            if hits:
+                return c['k'], hits[-1]
+        if c.get('local') and os.path.isfile(c['local']):
+            return c['k'], c['local']
+        if c.get('exe'):
+            w = shutil.which(c['exe'])
+            if w:
+                return c['k'], w
+    return None, None
+
+
+def _dwg_to_dxf(fp):
+    """DWG 파일 경로 → (DXF 경로, 이유). 같은 원본(경로·크기·수정시각)은 다시 변환하지 않는다."""
+    kind, exe = _dwg_find_converter()
+    if not kind:
+        return None, 'no_converter'
+    st = os.stat(fp)
+    key = hashlib.sha1(f'{os.path.abspath(fp)}|{st.st_size}|{int(st.st_mtime)}'.encode('utf-8')).hexdigest()[:20]
+    os.makedirs(_DWG_DXF_DIR, exist_ok=True)
+    out = os.path.join(_DWG_DXF_DIR, key + '.dxf')
+    if os.path.isfile(out) and os.path.getsize(out) > 0:
+        return out, ''
+    with _DWG_DXF_LOCK:
+        if os.path.isfile(out) and os.path.getsize(out) > 0:
+            return out, ''
+        work = os.path.join(_DWG_DXF_DIR, key + '_work')
+        src_dir, dst_dir = os.path.join(work, 'in'), os.path.join(work, 'out')
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(src_dir); os.makedirs(dst_dir)
+        try:
+            src = os.path.join(src_dir, 'drawing.dwg')
+            shutil.copyfile(fp, src)
+            if kind == 'oda':
+                # ODAFileConverter "입력폴더" "출력폴더" 출력버전 출력형식 하위폴더(0) 검사(1) 거르기
+                cmd = [exe, src_dir, dst_dir, 'ACAD2018', 'DXF', '0', '1', '*.DWG']
+            else:
+                cmd = [exe, '-y', '-o', os.path.join(dst_dir, 'drawing.dxf'), src]
+            flags = 0x08000000 if os.name == 'nt' else 0   # CREATE_NO_WINDOW
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=_DWG_DXF_TIMEOUT, creationflags=flags)
+            except subprocess.TimeoutExpired:
+                return None, f'변환이 {_DWG_DXF_TIMEOUT}초 안에 끝나지 않았습니다.'
+            made = [f for f in os.listdir(dst_dir) if f.lower().endswith('.dxf')]
+            if not made:
+                tail = (r.stderr or r.stdout or b'').decode('utf-8', 'replace').strip()[-300:]
+                return None, f'변환기({kind})가 DXF 를 만들지 못했습니다' + (f': {tail}' if tail else '.')
+            shutil.move(os.path.join(dst_dir, made[0]), out)
+            return out, ''
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+@app.route('/doc/dwg-dxf', methods=['GET'])
+def doc_dwg_dxf():
+    """NAS 의 DWG 를 DXF(글자)로 바꿔 돌려준다 — 미리보기용(원본은 안 바꾼다). status=1 이면 변환기 유무만."""
+    if (request.args.get('status') or '') == '1':
+        kind, exe = _dwg_find_converter()
+        return jsonify({'ok': True, 'converter': kind, 'exe': os.path.basename(exe) if exe else ''})
+    folder = request.args.get('folder') or ''
+    path, err = _docstore_dir(folder)
+    if err:
+        return jsonify({'ok': False, 'error': err}), 400
+    name = _docstore_safe_name(request.args.get('name'))
+    if not name:
+        return jsonify({'ok': False, 'error': '파일 이름이 올바르지 않습니다.'}), 400
+    if os.path.splitext(name)[1].lower() != '.dwg':
+        return jsonify({'ok': False, 'error': 'DWG 파일이 아닙니다.'}), 400
+    fp = os.path.join(path, name)
+    if not os.path.isfile(fp):
+        return jsonify({'ok': False, 'error': f'파일이 없습니다: {name}'}), 404
+    try:
+        dxf, why = _dwg_to_dxf(fp)
+    except Exception as e:
+        dxf, why = None, f'변환 중 오류: {e}'
+    if not dxf:
+        if why == 'no_converter':
+            return jsonify({'ok': False, 'noConverter': True,
+                            'error': '이 PC 에 DWG 변환기가 없습니다 — ODA File Converter(무료)를 설치하면 창 안에서 보입니다.'}), 501
+        return jsonify({'ok': False, 'error': why}), 500
+    return send_file(dxf, mimetype='text/plain', as_attachment=False,
+                     download_name=os.path.splitext(name)[0] + '.dxf')
+
+
 @app.route('/doc/put', methods=['POST'])
 def doc_put():
     """업로드. 같은 이름이 있으면 기본은 거부 — 덮어쓰려면 overwrite=1.

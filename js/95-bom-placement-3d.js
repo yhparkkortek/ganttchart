@@ -33,13 +33,17 @@
         edgeColor: 0x3d4247,         // 외곽선
         edgeAngle: 25,               // 이 각도보다 꺾인 모서리만 선으로
         explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
+        axialSpread: 0.5,            // ↕ 축 방향 분해 — 가장 얇은 축(쌓인 방향)으로만, 두께 대비 큰 변 비율만큼 키워 벌린다
         chipGap: 26,                 // 칩을 모델 바깥 테두리에서 띄우는 거리(px)
         maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
         harnessColor: 0x8d959e,      // 🔌 하네스(케이블) 색 — 부품보다 조금 진한 회색(사용자 요청), 고르면 초록
         harnessRadius: 0.002,        // 굵기 = 모델 크기 × 이 비율 (사용자 요청으로 0.004 → 절반)
         harnessRoute: 'elbow',       // 새 하네스 모양 — 'elbow'(PPT 꺾은선 연결선) / 'curve'(곡선)
-        handleColor: 0xfcc419,       // 꺾은선 조절점(노란 점, PPT 연결선 노란 점과 같은 뜻)
-        handleScale: 3.2,            // 노란 점 크기 = 하네스 굵기 × 이 값 (굵기를 절반으로 줄여도 노란 점은 그대로)
+        handleColor: 0xfcc419,       // 꺾은선 조절점(노란 점, PPT 연결선 노란 점과 같은 뜻) — 옆으로(가운데 다리)
+        liftColor: 0xff922b,         // 🟠 높이 조절점(면에서 띄운 높이 — 위아래, 꺾이는 모서리)  [2026-12-07 "z축도 변경 가능하게"]
+        runColor: 0x4dabf7,          // 🔵 길이 조절점(건너가는 쪽으로 더 가거나 덜 가기)
+        handleScale: 2.6,            // 조절점 공 크기 = 하네스 굵기 × 이 값 — 하네스에 끼운 구슬처럼(2026-12-07 "3D 일체감")
+        handleArrow: 1.9,            // 조절점 양쪽 화살(끌 수 있는 방향) 길이 = 공 반지름 × 이 값
         harnessClear: 0.03,          // 커넥터에서 바깥(부품 면에서 수직)으로 띄우는 기본 거리 = 모델 크기 × 이 비율
         maxLabels: 400,
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
@@ -227,6 +231,7 @@
             + B('edges', _t('외곽선', 'Edges'), _t('외곽선 보이기/숨기기', 'Toggle edges'))
             + '<span title="' + _esc(_t('분해 — 부품을 중심에서 바깥으로 벌린다', 'Explode')) + '" style="display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid #cfd8e3; border-radius:6px; padding:0 6px; height:22px; font-size:11.5px; color:#555;">'
             + _esc(_t('분해', 'Explode')) + ' <input data-b3ex type="range" min="0" max="100" value="0" style="width:90px; height:14px; margin:0;"></span>'
+            + B('axial', '↕ ' + _t('축 방향', 'Axial'), _t('축 방향 분해 — 사방으로 흩지 않고 부품이 쌓인 방향(모델의 가장 얇은 축)으로만 층층이 벌린다', 'Axial explode — separate parts only along the stacking (thinnest) axis'))
             + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(돌리기는 꺼짐) — 옮긴 자리는 저장', 'Drag parts to move them (saved)'))
             + B('reset', '↺ ' + _t('조립', 'Assemble'), _t('분해·옮긴 자리를 모두 원래대로', 'Reset explode and moves'))
             + B('harness', '🔌 ' + _t('하네스', 'Harness'), _t('커넥터를 차례로 눌러 하네스(케이블)를 그린다 — 중간 경유점도 누르기 · 더블클릭/Enter/다시 누르기 = 완료 · Backspace 한 점 취소 · Esc 취소', 'Click connectors to draw a harness'))
@@ -444,6 +449,7 @@
         var seen = {};
         v.parts.forEach(function (p) {
             if (sh.parts[p.userData.key]) return;
+            if ((sh.noAuto || {})[p.userData.grp] || (sh.noAuto || {})[p.userData.key]) return;   // 🗑️ 사람이 지정을 지운 부품은 다시 안 붙인다(js/94 codeDelInSheet)
             var nm2 = (sh.names || {})[p.userData.grp];
             var c = (nm2 && v.codeIn ? v.codeIn(nm2) : '') || p.userData.grpCode;
             if (!c || !codes[c]) return;
@@ -466,8 +472,16 @@
     // 분해·끌어 옮긴 자리 반영 — 자리 = 분해(방향 × 비율) + 사람이 옮긴 만큼(sheet.moves, 저장)
     var applyPos = function (sh, v) {
         var mv = (sh && sh.moves) || {}, f = v.explode * C.explodeMax;
+        // ↕ [2026-12-07 사용자 요청 "사방이 아니라 수직 방향으로 분해"] 축 방향 분해 — 쌓인 방향(가장 얇은 축) 성분만, 순서는 그대로 두고 키운다
+        var ax = -1, amp = 1;
+        if (v.axial && v.box) {
+            var bs = v.box.getSize(new v.THREE.Vector3()), arr = [bs.x, bs.y, bs.z];
+            ax = arr.indexOf(Math.min.apply(null, arr));
+            amp = Math.max.apply(null, arr) / Math.max(1e-9, arr[ax]) * C.axialSpread;
+        }
         Object.keys(v.groups).forEach(function (gid) {
             var d = v.grpDir[gid], m = mv[gid] || [0, 0, 0];
+            if (ax >= 0) { var dd = [0, 0, 0]; dd[ax] = d.getComponent(ax) * amp; d = { x: dd[0], y: dd[1], z: dd[2] }; }
             v.groups[gid].forEach(function (p) { p.position.set(d.x * f + m[0], d.y * f + m[1], d.z * f + m[2]); });
         });
         buildHarness(v);
@@ -527,15 +541,22 @@
                 var pl = [0, 1, 2].filter(function (k) { return k !== a; }).sort(function (x, y) { return ab[x] - ab[y]; });   // pl[0] = 덜 벌어진 쪽(옆), pl[1] = 건너가는 쪽
                 var r0 = pl[0], r1 = pl[1];
                 var pa = P.getComponent(a), qa = Q.getComponent(a);
-                var H = (qa - pa) * sg > clr * 2 ? qa : (sg > 0 ? Math.max(pa, qa) + clr : Math.min(pa, qa) - clr);
-                var p0 = P.getComponent(r0), q0 = Q.getComponent(r0);
+                var H0 = (qa - pa) * sg > clr * 2 ? qa : (sg > 0 ? Math.max(pa, qa) + clr : Math.min(pa, qa) - clr);
+                // 🟠 높이(h.lift[i] = 자동 높이에서 더 띄운 만큼) · 🔵 길이(h.run[i] = 건너가는 쪽 끝을 Q 에서 더/덜 간 만큼) — 2026-12-07
+                var H = H0 + ((h.lift && typeof h.lift[i] === 'number') ? h.lift[i] : 0);
+                var p0 = P.getComponent(r0), q0 = Q.getComponent(r0), q1 = Q.getComponent(r1);
                 var m = p0 + ((h.io && typeof h.io[i] === 'number') ? h.io[i] : (q0 - p0) / 2);
+                var n1 = q1 + ((h.run && typeof h.run[i] === 'number') ? h.run[i] : 0);
                 var L1 = P.clone(); L1.setComponent(a, H);
                 var c1 = L1.clone(); c1.setComponent(r0, m);
-                var c2 = c1.clone(); c2.setComponent(r1, Q.getComponent(r1));
+                var c2 = c1.clone(); c2.setComponent(r1, n1);
                 var c3 = c2.clone(); c3.setComponent(r0, q0);
-                [L1, c1, c2, c3, Q.clone()].forEach(add);
+                var c4 = c3.clone(); c4.setComponent(r1, q1);
+                var Qa = Q.clone(); Qa.setComponent(a, H);   // Q 바로 위(띄운 높이)
+                [L1, c1, c2, c3, c4, Qa, Q.clone()].forEach(add);
                 handles.push({ i: i, pos: c1.clone().add(c2).multiplyScalar(0.5), axis: r0, pa: p0, m: m, field: 'io' });
+                handles.push({ i: i, pos: L1.distanceTo(c1) > 1e-9 ? L1.clone().add(c1).multiplyScalar(0.5) : L1.clone(), axis: a, pa: H0, m: H, field: 'lift' });
+                handles.push({ i: i, pos: c2.distanceTo(c3) > 1e-9 ? c2.clone().add(c3).multiplyScalar(0.5) : c2.clone(), axis: r1, pa: q1, m: n1, field: 'run' });
                 continue;
             }
             var a2 = ab.indexOf(Math.max.apply(null, ab));
@@ -589,12 +610,25 @@
             if (!hIsElbow(h)) { hTube(v, h.pts.map(function (q) { return hWorld(v, q); }), col, { harness: h.id }).forEach(function (o) { v.hGroup.add(o); }); return; }
             var r0 = hElbow(v, h);
             hPoly(v, r0.path, col, { harness: h.id }).forEach(function (o) { v.hGroup.add(o); });
-            if (v.sel === 'h:' + h.id) r0.handles.forEach(function (hd) {   // 고른 하네스에만 노란 조절점
-                var R = hRadius(v), THREE = v.THREE;
-                var ball = new THREE.Mesh(new THREE.SphereGeometry(R * C.handleScale, 16, 12), new THREE.MeshBasicMaterial({ color: C.handleColor, depthTest: false, transparent: true }));
-                ball.renderOrder = 999; ball.position.copy(hd.pos);
-                ball.userData = { hHandle: { id: h.id, i: hd.i, axis: hd.axis, pa: hd.pa, m: hd.m, field: hd.field } };
+            if (v.sel === 'h:' + h.id) r0.handles.forEach(function (hd) {   // 고른 하네스에만 조절점(🟡 옆 · 🟠 높이 · 🔵 길이)
+                // 🧊 [2026-12-07 사용자 요청 "노란 동그라미가 3D 일체감이 없다"] 납작한 단색(빛을 안 받고 늘 맨 위에 그림) →
+                //    빛을 받는 구슬(하네스 위에 끼운 모양, 가려지면 가려짐) + 끌 수 있는 방향으로 작은 화살 둘
+                var R = hRadius(v), THREE = v.THREE, rb = R * C.handleScale;
+                var col = hd.field === 'lift' ? C.liftColor : (hd.field === 'run' ? C.runColor : C.handleColor);
+                var ud = { hHandle: { id: h.id, i: hd.i, axis: hd.axis, pa: hd.pa, m: hd.m, field: hd.field } };
+                var mat = function () { return new THREE.MeshStandardMaterial({ color: col, metalness: 0.25, roughness: 0.35, emissive: col, emissiveIntensity: 0.22 }); };
+                var ball = new THREE.Mesh(new THREE.SphereGeometry(rb, 20, 14), mat());
+                ball.position.copy(hd.pos); ball.userData = ud;
                 v.hGroup.add(ball);
+                var dir = new THREE.Vector3(); dir.setComponent(hd.axis, 1);
+                [1, -1].forEach(function (sgn) {
+                    var cone = new THREE.Mesh(new THREE.ConeGeometry(rb * 0.55, rb * C.handleArrow * 0.6, 12), mat());
+                    var d = dir.clone().multiplyScalar(sgn);
+                    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+                    cone.position.copy(hd.pos).add(d.multiplyScalar(rb * (1 + C.handleArrow * 0.45)));
+                    cone.userData = { hHandle: ud.hHandle, arrow: true };
+                    v.hGroup.add(cone);
+                });
             });
         });
         if (v.hDraw && v.hDraw.pts.length) {   // 그리는 중 — 반투명 미리보기
@@ -796,6 +830,8 @@
         });
         var cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
         // 칩 자리: 부품들 무게중심에서 가까운 쪽(왼/오른) 테두리 밖. 세로는 무게중심 높이에서 시작해 겹치면 민다.
+        var shown = window._bpChipShown || function () { return true; };   // 🏷 칩 고르기·숨긴 칩(js/94) — 찍는 중·초록 강조 코드는 보인다
+        Object.keys(byCode).forEach(function (code) { if (!shown(code, sh) && code !== armed && code !== hlc) delete byCode[code]; });
         var chips = Object.keys(byCode).map(function (code) {
             var pts = byCode[code], mx = 0, my = 0;
             pts.forEach(function (q) { mx += q.x; my += q.y; });
@@ -828,7 +864,7 @@
             });
             var n = c.pts.length;
             var tip = (it && I().tipOf ? I().tipOf(it, pm[c.code] || 0) : c.code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드', '\n⚠️ not in BOM level 1'))
-                + '\n' + _t('3D 에서 지정 ' + n + '개', n + ' assigned in 3D') + '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리)', 'Click → BOM row (again → back)');
+                + '\n' + _t('3D 에서 지정 ' + n + '개', n + ' assigned in 3D') + '\n\n' + _t('누르면 BOM 행으로(다시 누르면 원래 자리) · 오른쪽 클릭 = 숨기기/지정 지우기', 'Click → BOM row (again → back) · right-click → hide/delete');
             html += '<span data-b3code="' + _esc(c.code) + '" title="' + _esc(tip) + '" style="position:absolute; left:' + Math.round(c.x) + 'px; top:' + Math.round(c.y) + 'px;'
                 + ' transform:translate(' + (c.side > 0 ? '0' : '-100%') + ',-50%); pointer-events:auto; cursor:pointer; background:' + (on ? '#2f9e44' : '#fff') + '; border:2px solid ' + stroke + ';'
                 + (it ? '' : ' border-style:dashed;') + ' color:' + (!it ? '#777' : (on ? '#fff' : '#c92a2a')) + '; border-radius:4px; padding:0 4px; font:600 11px/16px monospace;'
@@ -896,7 +932,7 @@
                 var hm = down && Math.abs(ev.clientX - down.x) + Math.abs(ev.clientY - down.y) > 2;
                 hdrag = null; v.controls.enabled = true; down = null;
                 if (hm && I().dirty) I().dirty();
-                status(v, _t('⌐ 노란 점을 끌어 꺾이는 자리를 옮기세요 · Delete = 지우기', 'Drag the yellow handle · Delete = remove'));
+                status(v, _t('⌐ 🟡 옆 · 🟠 높이 · 🔵 길이 조절점을 끌어 모양을 바꾸세요 · Delete = 지우기', 'Drag 🟡 side · 🟠 height · 🔵 length handles · Delete = remove'));
                 return;
             }
             if (drag) {
@@ -927,7 +963,7 @@
             if (hid) {   // 하네스 누르기 — 고르기(초록), 코드가 있으면 BOM 행으로
                 v.sel = v.sel === 'h:' + hid ? '' : 'h:' + hid;
                 var hh2 = hFind(v, hid);
-                status(v, v.sel ? '🔌 ' + (hh2 && hh2.code ? hh2.code : _t('코드 없음 — 왼쪽 BOM 목록을 누르면 붙습니다', 'no code')) + (hh2 && hIsElbow(hh2) ? _t(' · 노란 점을 끌면 꺾이는 자리가 옮겨집니다', ' · drag the yellow handle') : _t(' · ⌐ 꺾은선으로 바꿀 수 있습니다', ' · ⌐ to make elbow')) + _t(' · Delete 키 = 지우기', ' · Delete = remove') : '');
+                status(v, v.sel ? '🔌 ' + (hh2 && hh2.code ? hh2.code : _t('코드 없음 — 왼쪽 BOM 목록을 누르면 붙습니다', 'no code')) + (hh2 && hIsElbow(hh2) ? _t(' · 🟡 옆 · 🟠 높이 · 🔵 길이 조절점을 끌어 모양을 바꿉니다', ' · drag 🟡 side / 🟠 height / 🔵 length handles') : _t(' · ⌐ 꺾은선으로 바꿀 수 있습니다', ' · ⌐ to make elbow')) + _t(' · Delete 키 = 지우기', ' · Delete = remove') : '');
                 if (v.sel && hh2 && hh2.code && window.bomPlacementJump) window.bomPlacementJump(hh2.code);
                 buildHarness(v); refresh(v.sheet, v);
                 return;
@@ -944,7 +980,7 @@
                 var k = hdrag.k, hz = hdrag.h, nSeg = hz.pts.length - 1, F = k.field || 'offs';
                 if (!hz[F]) {   // 처음 끌 때 지금 모양(기본값·옛 mids)을 굳힌다 — 다른 구간이 튀지 않게
                     var cur = hElbow(v, hz).handles; hz[F] = [];
-                    for (var ci = 0; ci < nSeg; ci++) hz[F].push(cur[ci] && cur[ci].field === F ? cur[ci].m - cur[ci].pa : 0);
+                    for (var ci = 0; ci < nSeg; ci++) { var hc = cur.filter(function (x) { return x.i === ci && x.field === F; })[0]; hz[F].push(hc ? hc.m - hc.pa : 0); }
                     if (F === 'offs') delete hz.mids;
                 }
                 hz[F][k.i] = (k.m + at - hdrag.grab) - k.pa;
@@ -1107,7 +1143,7 @@
     };
     // ✓ [사용자 "외곽선 V 표시가 없다 — 켜졌는지 모르겠다"] 켜고 끄는 단추는 켜졌으면 ✓ + 연한 초록
     var paintToggles = function (v) {
-        [['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['drag', !!v.dragMode], ['hshow', v.hShow !== false], ['harness', !!v.hDraw]].forEach(function (t) {
+        [['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['axial', !!v.axial], ['drag', !!v.dragMode], ['hshow', v.hShow !== false], ['harness', !!v.hDraw]].forEach(function (t) {
             var b = v.host.querySelector('[data-b3="' + t[0] + '"]');
             if (!b) return;
             // ✓ 는 따로 붙인 표시만 바꾼다 — 단추 글자를 통째로 쓰면 앱이 이모지 대신 넣은 아이콘(js/19)이 지워진다
@@ -1126,6 +1162,11 @@
         if (a === 'install') { backendInstall(v); return; }
         if (!v.ready) return;
         if (a === 'ghost') { v.ghost = !v.ghost; paintToggles(v); refresh(v.sheet, v); return; }
+        if (a === 'axial') {   // ↕ 축 방향 분해 — 분해가 0 이면 보이게 조금 벌려 둔다
+            v.axial = !v.axial;
+            if (v.axial && !(v.explode > 0)) { v.explode = 0.5; var ex = v.host.querySelector('[data-b3ex]'); if (ex) ex.value = 50; }
+            paintToggles(v); applyPos(v.sheet, v); refresh(v.sheet, v); return;
+        }
         if (a === 'showall') { v.parts.forEach(function (p) { p.visible = true; }); v.hidden = 0; render(v); return; }
         if (a === 'hshow') {   // 🔌 [2026-12-04 사용자 요청 "하네스 보기 감추기 칩"]
             v.hShow = v.hShow === false;

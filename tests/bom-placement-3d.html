@@ -232,7 +232,20 @@ var STEP = new URLSearchParams(location.search).get('step');
     var hsz = vh.hGroup.children.filter(function (o) { return o.userData.hHandle; })[0];
     var sph = vh.hGroup.children.filter(function (o) { return o.userData.harness && o.geometry.type === 'SphereGeometry'; })[0];
     var mx3 = Math.max(bx.max.x - bx.min.x, bx.max.y - bx.min.y, bx.max.z - bx.min.z);
-    ok(hsz && Math.abs(hsz.geometry.parameters.radius - mx3 * 0.0064) < mx3 * 1e-6, '노란 점은 지난번 크기 그대로(굵기 절반이어도)');
+    ok(hsz && Math.abs(hsz.geometry.parameters.radius - mx3 * 0.0052) < mx3 * 1e-6, '조절점 = 하네스 굵기 × 2.6 구슬');
+    ok(hsz && hsz.material.type === 'MeshStandardMaterial' && hsz.material.depthTest !== false, '조절점은 빛을 받는 입체(가려지면 가려짐) — 납작한 단색 아님');
+    ok(vh.hGroup.children.filter(function (o) { return o.userData.hHandle && o.userData.arrow; }).length >= 2, '조절점 양쪽에 끌 방향 화살');
+    // 🟠 높이 · 🔵 길이 조절점 (면 방향 있는 점)
+    var fl = rn.handles.map(function (x) { return x.field; }).join(',');
+    ok(rn.handles.length === 3 && fl === 'io,lift,run', '면 방향 구간 = 조절점 셋(옆·높이·길이) (' + fl + ')');
+    var hl = rn.handles[1], hr = rn.handles[2];
+    ok(hl.axis === 2 && hr.axis !== 2 && hr.axis !== rn.handles[0].axis, '높이는 면 바깥 축(z), 길이는 나머지 축');
+    hn.lift = [150]; var rn3 = W._bp3dInternals.hElbow(sh.id, hn);
+    ok(Math.abs(rn3.path[1].z - rn.path[1].z - 150) < 1e-6 && rn3.path.every(function (q, i) { if (!i) return true; var pr = rn3.path[i - 1]; return [q.x !== pr.x, q.y !== pr.y, q.z !== pr.z].filter(Boolean).length === 1; }), '높이 올리면 띄운 평면이 그만큼 올라감·축 나란함 유지');
+    hn.run = [120]; var rn4 = W._bp3dInternals.hElbow(sh.id, hn), ra = hr.axis;
+    var far = Math.max.apply(null, rn4.path.map(function (q) { return q.getComponent(ra); })), far0 = Math.max.apply(null, rn3.path.map(function (q) { return q.getComponent(ra); }));
+    ok(Math.abs(rn4.path[rn4.path.length - 1].distanceTo(rn3.path[rn3.path.length - 1])) < 1e-9 && far > far0 + 100, '길이 늘리면 건너가는 쪽으로 더 갔다가 Q 로 돌아옴(끝점 그대로)');
+    delete hn.lift; delete hn.run;
     ok(Math.abs(W._bp3dInternals.config.harnessRadius - 0.002) < 1e-9, '하네스 굵기 절반(0.002)');
     var bHs = vh.host.querySelector('[data-b3="hshow"]');
     ok(/^✓/.test(bHs.textContent) && vh.hGroup.visible, '하네스 보기 단추 — 기본 켜짐 ✓');
@@ -252,6 +265,53 @@ var STEP = new URLSearchParams(location.search).get('step');
     D.querySelector('[data-b3="hroute"]').click(); await sleep(50);
     ok(hz.route === 'elbow', '⌐ 다시 → 꺾은선으로');
     shd.harness = shd.harness.filter(function (x) { return x.id !== 'htest'; }); vh.sel = ''; W._bp3dRepaint(shd);
+    // 🏷 칩 고르기 — 전체 해제 → 품목을 누르면 그 칩만
+    W.bomPlacementJump && I.state.hlCode && W.bomPlacementJump(I.state.hlCode);
+    I.state.hlCode = ''; I.state.armed = ''; W._bp3dRepaint(I.data().sheets[0]); await sleep(80);
+    var chipN = function () { W._bp3dInternals.labelsNow(sh.id); return vh.host.querySelectorAll('[data-b3code]').length; };
+    var c0 = chipN();
+    D.querySelector('#bp-left [data-bp-act="chip-none"]').click(); await sleep(120);
+    ok(c0 > 0 && chipN() === 0, '칩 전체 해제 → 3D 칩 0개 (' + c0 + '→0)');
+    var it1 = D.querySelector('#bp-list [data-bp-item="111111"]');
+    it1.click(); await sleep(120);
+    ok(chipN() === 1 && !!vh.host.querySelector('[data-b3code="111111"]'), '품목 누르면 그 칩만 켜짐');
+    D.querySelector('#bp-list [data-bp-item="111111"]').click(); await sleep(120);
+    ok(chipN() === 0, '다시 누르면 꺼짐');
+    D.querySelector('#bp-left [data-bp-act="chip-all"]').click(); await sleep(120);
+    ok(chipN() === c0, '전체 보기 → 칩 다시 다 보임');
+    // 🙈 칩 오른쪽 클릭 → 숨기기 / 지정 지우기
+    var ch1 = vh.host.querySelector('[data-b3code="111111"]'), r1 = ch1.getBoundingClientRect();
+    ch1.dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r1.left + 2, clientY: r1.top + 2 }));
+    await sleep(50);
+    var mHide = D.querySelector('.bp-ctx [data-bp-ctx="hide"]');
+    ok(!!mHide, '칩 오른쪽 클릭 → 메뉴');
+    mHide.click(); await sleep(120);
+    ok(!vh.host.querySelector('[data-b3code="111111"]') && I.data().sheets[0].hideCodes['111111'] && (I.placedMap()['111111'] || 0) > 0, '숨기기 → 칩만 안 보이고 수량은 그대로');
+    D.querySelector('#bp-right [data-bp-act="unhide"]').click(); await sleep(120);
+    ok(!!vh.host.querySelector('[data-b3code="111111"]') && !I.data().sheets[0].hideCodes, '🙈 숨긴 칩 · 보이기 → 다시 보임');
+    var autoK = Object.keys(I.data().sheets[0].parts || {}).filter(function (k) { return I.data().sheets[0].parts[k].code === '111111'; });
+    W._bpChipMenu({ clientX: 300, clientY: 300 }, '111111'); await sleep(30);
+    D.querySelector('.bp-ctx [data-bp-ctx="del"]').click(); await sleep(120);
+    ok(autoK.length && !Object.keys(I.data().sheets[0].parts || {}).some(function (k) { return I.data().sheets[0].parts[k].code === '111111'; }) && !vh.host.querySelector('[data-b3code="111111"]'), '지정 지우기 → 3D 지정 없어짐');
+    if (D.activeElement && D.activeElement.blur) D.activeElement.blur();
+    W.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); await sleep(200);
+    ok(Object.keys(I.data().sheets[0].parts || {}).some(function (k) { return I.data().sheets[0].parts[k].code === '111111'; }), 'Ctrl+Z → 지정 되살아남');
+    vh = W._bp3dInternals.views[sh.id];
+    // ↕ 축 방향 분해 — 가장 얇은 축으로만
+    var bAx = vh.host.querySelector('[data-b3="axial"]');
+    ok(!!bAx && !/^✓/.test(bAx.textContent), '축 방향 분해 단추 — 기본 꺼짐');
+    var bs = vh.box.getSize(new T3.Vector3()), arr = [bs.x, bs.y, bs.z], thin = arr.indexOf(Math.min.apply(null, arr));
+    bAx.click(); await sleep(80);
+    var offAx = vh.parts.every(function (p) { return [0, 1, 2].every(function (k) { return k === thin || Math.abs(p.position.getComponent(k)) < 1e-6; }); });
+    ok(/^✓/.test(bAx.textContent) && vh.explode > 0 && offAx, '켜면 ✓ · 쌓인 축(' + 'xyz'[thin] + ')으로만 벌어짐');
+    bAx.click(); await sleep(80);
+    ok(!/^✓/.test(bAx.textContent), '다시 누르면 사방 분해로');
+    D.querySelector('#bp-3d-slot [data-b3="reset"]').click(); await sleep(80);
+    // ◀ 왼쪽 목록 접기
+    D.querySelector('#bp-left [data-bp-act="left-fold"]').click(); await sleep(150);
+    ok(D.getElementById('bp-left').getBoundingClientRect().width < 40 && !D.getElementById('bp-list'), '◀ 목록 접기 → 좁은 띠');
+    D.querySelector('#bp-left [data-bp-act="left-fold"]').click(); await sleep(150);
+    ok(D.getElementById('bp-left').getBoundingClientRect().width > 150 && !!D.getElementById('bp-list'), '띠 누르면 다시 펼침');
     // 창을 다시 그려도 3D 가 유지
     W.bomPlacementRender(); await sleep(300);
     ok(W._bp3dInternals.views[sh.id].renderer.domElement === D.querySelector('#bp-3d-slot canvas'), '창을 다시 그려도 같은 3D(다시 안 읽음)');
@@ -278,7 +338,15 @@ var STEP = new URLSearchParams(location.search).get('step');
     ok(pk.length === 1 && !!v2.byKey[pk[0]], '지정한 부품 열쇠가 저장본에서도 같은 부품');
     ok((await W._bp3dCodec.decode(nas[ck], 12345)) === null, '원본 크기가 다르면 저장본 무시');
     // 눈으로 볼 화면 = 3D 자료로 돌아가 준비 상태
-    I.data().active = sh.id; I.state.armed = '222222'; W.bomPlacementRender();
+    I.data().active = sh.id; W.bomPlacementRender(); await sleep(300);
+    var vF = W._bp3dInternals.views[sh.id];
+    if (vF && vF.ready) {   // 눈으로 볼 화면 — 조절점 셋(🟡 옆·🟠 높이·🔵 길이)이 보이게 하네스 하나를 골라 둔다
+      var bF = vF.box, gF = vF.parts[0].userData.grp, oF = vF.parts[0].position, zF = bF.max.z - oF.z;
+      I.data().sheets.filter(function (x) { return x.id === sh.id; })[0].harness = [{ id: 'hview', code: '', route: 'elbow',
+        pts: [{ g: gF, p: [bF.min.x + (bF.max.x - bF.min.x) * 0.2 - oF.x, bF.min.y + (bF.max.y - bF.min.y) * 0.3 - oF.y, zF], n: [0, 0, 1] },
+              { g: gF, p: [bF.min.x + (bF.max.x - bF.min.x) * 0.8 - oF.x, bF.min.y + (bF.max.y - bF.min.y) * 0.6 - oF.y, zF], n: [0, 0, 1] }] }];
+      vF.sel = 'h:hview'; W._bp3dRepaint(I.data().sheets.filter(function (x) { return x.id === sh.id; })[0]);
+    }
   } catch (e) { fail++; out.push('ERROR ' + (e && e.stack || e)); }
   finally {
     out.unshift('== ' + pass + '/' + (pass + fail) + ' ==');

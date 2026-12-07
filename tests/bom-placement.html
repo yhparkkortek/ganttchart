@@ -91,6 +91,23 @@ function clickAt(W, el, fx, fy) {
     ok(D.querySelector('#bp-list [data-bp-item="333333"]').classList.contains('st-done'), '목록에서 완료(✓)');
     var pins = D.querySelectorAll('#bp-canvas [data-bp-pin]');
     ok(pins.length === 2 && /333333/.test(pins[0].textContent), '도면 위 핀에 6자리 코드 표시');
+    // 🏷 칩 고르기(2D 핀) — 전체 해제 → 품목 누르면 그 칩만
+    D.querySelector('#bp-left [data-bp-act="chip-none"]').click(); await sleep(100);
+    ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 0, '칩 전체 해제 → 도면 핀 0개');
+    D.querySelector('#bp-list [data-bp-item="333333"]').click(); await sleep(100);
+    ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 2 && I.state.armed === '' && !!D.querySelector('#bp-list [data-bp-item="333333"] .bp-eye.on'), '품목 누르면 그 코드 핀만 켜짐(찍기 준비는 아님)');
+    D.querySelector('#bp-list [data-bp-item="333333"]').click(); await sleep(100);
+    ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 0, '다시 누르면 꺼짐');
+    D.querySelector('#bp-left [data-bp-act="chip-all"]').click(); await sleep(100);
+    ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 2, '전체 보기 → 핀 다시 2개');
+    // 🙈 핀 오른쪽 클릭 → 숨기기
+    var pn = D.querySelector('#bp-canvas [data-bp-pin] .bp-pin-lbl'), pr = pn.getBoundingClientRect();
+    pn.dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: pr.left + 2, clientY: pr.top + 2 }));
+    await sleep(50);
+    D.querySelector('.bp-ctx [data-bp-ctx="hide"]').click(); await sleep(100);
+    ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 0 && D.querySelector('#bp-list [data-bp-item="333333"]').classList.contains('st-done'), '핀 숨기기 → 안 보이고 완료 수량은 그대로');
+    D.querySelector('#bp-right [data-bp-act="unhide"]').click(); await sleep(100);
+    ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 2, '숨긴 칩 · 보이기 → 다시 2개');
     // 비정수 단위(M) — 핀 1개로 완료
     D.querySelector('#bp-list [data-bp-item="444444"]').click(); await sleep(80);
     clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.5, 0.5); await sleep(120);
@@ -138,12 +155,20 @@ function clickAt(W, el, fx, fy) {
     ok(I.state.fit && imgF.getBoundingClientRect().height <= stg.clientHeight && imgF.getBoundingClientRect().width <= stg.clientWidth, '맞춤 = 그림 전체가 창 안(가로·세로) (' + Math.round(imgF.getBoundingClientRect().width) + '×' + Math.round(imgF.getBoundingClientRect().height) + ' in ' + stg.clientWidth + '×' + stg.clientHeight + ')');
     D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); await sleep(150);
     I.state.locIdx = {};
-    var qaOpen0 = !!(D.getElementById('gantt-qa-modal') && W.getComputedStyle(D.getElementById('gantt-qa-modal')).display !== 'none');
+    var selCalls = [], selOrig = W.bomSelectComponent;
+    W.bomSelectComponent = function (m) { selCalls.push(m); };   // 경계 가짜 — 원래는 AI 문답 SAP 조회·복사를 연다
     D.querySelector('#bom-body input[data-bom-note="333333"]').closest('tr').cells[1].click(); await sleep(400);
     var pinL = D.querySelector('#bp-canvas [data-bp-pin="1"]');
     ok(I.state.hlCode === '333333' && pinL && pinL.classList.contains('hl'), 'BOM 표 행 누르기 → 그 코드 핀 강조');
-    var qaOpen1 = !!(D.getElementById('gantt-qa-modal') && W.getComputedStyle(D.getElementById('gantt-qa-modal')).display !== 'none');
-    ok(qaOpen1 === qaOpen0, '창이 열려 있는 동안 행 누르기는 AI 문답을 열지 않는다');
+    ok(selCalls.length === 1 && selCalls[0] === '333333', '창이 열려 있어도 행 누르기의 원래 동작(AI 문답 SAP 조회·복사)이 같이 돈다 (' + selCalls.join(',') + ')');
+    // ▸ 하위 펼치기 삼각형 — 원래대로 접고 펼치기만(도면 이동 아님)
+    var tog = D.querySelector('#bom-body span[onclick*="bomToggleBranch"]'), hl0 = I.state.hlCode;
+    var togTxt0 = tog && tog.textContent;
+    if (tog) { tog.click(); await sleep(200); }
+    var tog2 = D.querySelector('#bom-body span[onclick*="bomToggleBranch"]');
+    ok(!!tog && tog2 && tog2.textContent !== togTxt0 && selCalls.length === 1, '▸ 삼각형 = 하위 접기/펼치기 (' + togTxt0 + '→' + (tog2 && tog2.textContent) + ')');
+    if (tog2) { tog2.click(); await sleep(200); }
+    W.bomSelectComponent = selOrig;
     D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(150);
     var miss = D.querySelectorAll('#bp-list .st-miss');
     ok(miss.length === 2, '누락 2종(111111·555555) (' + miss.length + ')');
@@ -332,6 +357,58 @@ function clickAt(W, el, fx, fy) {
     dws.sheets.push({ id: 'st1', title: 'frame3d', cat: 'model3d', kind: 'step', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'x_frame.stp', size: 10 }, marks: [], parts: {} });
     dels = []; await delSheet(I.data().sheets.filter(function (s) { return s.id === 'st1'; })[0]);
     ok(dels.length === 2 && /x_frame\.stp\.mesh\.gz$/.test(dels[1]), 'STEP 자료 삭제 → 원본과 3D 저장본(.mesh.gz) 둘 다 (' + dels.length + ')');
+    // 📐 DXF·DWG 2D 도면 — js/97 이 그림으로, DWG 는 백엔드 변환(경계 가짜)
+    var DXF = ['0','SECTION','2','ENTITIES','0','LWPOLYLINE','90','4','70','1','10','0','20','0','10','400','20','0','10','400','20','300','10','0','20','300',
+      '0','CIRCLE','10','200','20','150','40','60','0','TEXT','10','20','20','20','40','12','1','FRONT','0','ENDSEC','0','EOF'].join('\n');
+    var dt2 = new W.DataTransfer(); dt2.items.add(new W.File([DXF], 'front view.dxf', { type: '' }));
+    fi.files = dt2.files; fi.dispatchEvent(new W.Event('change', { bubbles: true }));
+    await sleep(900);
+    var sDxf = I.data().sheets.filter(function (s0) { return s0.kind === 'dxf'; })[0];
+    ok(!!sDxf && sDxf.cat === 'drawing', 'DXF 올리기 → 종류 dxf · 분류 도면');
+    var imD = D.querySelector('#bp-canvas img.bp-img');
+    for (var wd = 0; wd < 20 && !(imD && imD.naturalWidth); wd++) { await sleep(150); imD = D.querySelector('#bp-canvas img.bp-img'); }
+    ok(imD && /^blob:/.test(imD.src) && imD.naturalWidth > 0 && Math.abs(imD.naturalWidth / imD.naturalHeight - 400 / 300) < 0.1, 'DXF 가 창 안에 그림으로 그려짐 (' + (imD && imD.naturalWidth) + '×' + (imD && imD.naturalHeight) + ')');
+    D.querySelector('#bp-list [data-bp-item="555555"]').click(); await sleep(80);
+    clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.5, 0.5); await sleep(120);
+    ok((sDxf.marks || []).some(function (m) { return m.code === '555555'; }), 'DXF 도면 위에도 핀을 찍는다');
+    I.state.armed = '';
+    var dwgMode = 'none', fetch0 = W.fetch;
+    W.fetch = function (u, o) {
+      if (String(u).indexOf('/doc/dwg-dxf') >= 0) {
+        if (dwgMode === 'none') return Promise.resolve(new W.Response(JSON.stringify({ ok: false, noConverter: true, error: '변환기 없음' }), { status: 501 }));
+        return Promise.resolve(new W.Response(DXF, { status: 200 }));
+      }
+      return fetch0.apply(this, arguments);
+    };
+    var dw2 = I.dataW();
+    dw2.sheets.push({ id: 'dw1', title: 'rear', cat: 'drawing', kind: 'dwg', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'rear.dwg' }, marks: [] });
+    dw2.active = 'dw1'; if (!W.bomPlacementIsOpen()) W.bomPlacementOpen(); W.bomPlacementRender(); await sleep(400);
+    ok(/ODA File Converter/.test(D.getElementById('bp-right').textContent) && !!D.querySelector('#bp-right [data-bp-act="cad-retry"]'), 'DWG · 변환기 없음 → 설치 안내 + 다시 시도');
+    dwgMode = 'ok'; D.querySelector('#bp-right [data-bp-act="cad-retry"]').click(); await sleep(500);
+    var imW = D.querySelector('#bp-canvas img.bp-img');
+    for (var ww = 0; ww < 20 && !(imW && imW.naturalWidth); ww++) { await sleep(150); imW = D.querySelector('#bp-canvas img.bp-img'); }
+    ok(imW && imW.naturalWidth > 0, '변환기가 있으면(백엔드 DXF) DWG 도 창 안에 그려짐');
+    var dwOld = I.dataW(); dwOld.sheets.push({ id: 'dw2', title: 'old', cat: 'drawing', kind: 'cad', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'old.DWG' }, marks: [] });
+    dwOld.active = 'dw2'; W.bomPlacementRender(); await sleep(400);
+    ok(I.data().sheets.filter(function (s0) { return s0.id === 'dw2'; })[0].kind === 'dwg', '예전에 cad 로 올린 DWG 도 이제 dwg 로 보임');
+    W.fetch = fetch0;
+    I.dataW().sheets = I.data().sheets.filter(function (s0) { return s0.id !== 'dw1' && s0.id !== 'dw2' && s0.kind !== 'dxf'; });
+    // ◀ 목록 접기
+    D.querySelector('#bp-left [data-bp-act="left-fold"]').click(); await sleep(120);
+    ok(D.getElementById('bp-left').getBoundingClientRect().width < 40, '◀ 목록 접기');
+    D.querySelector('#bp-left [data-bp-act="left-fold"]').click(); await sleep(120);
+    ok(!!D.getElementById('bp-list'), '다시 펼치기');
+    // 🧩 하단 카드 — AI 업무 분석 자리(AI 문답 바로 뒤)에 부품배치(도면뷰어), AI 업무 분석 카드는 없다
+    var bar = D.querySelector('#mt-chip-bar, .modal-taskbar') || (D.getElementById('mtl-bomplace') && D.getElementById('mtl-bomplace').parentNode);
+    var ids = bar ? Array.prototype.map.call(bar.children, function (c) { return c.getAttribute('data-mt-id') || ''; }) : [];
+    var qi = ids.findIndex(function (x) { var inf = W._modalMinimized[x]; return inf && inf.handle && inf.handle.id === 'gantt-qa-drag'; });
+    ok(ids.indexOf('mtl-bomplace') >= 0 && ids.indexOf('mtl-bomplace') === qi + 1, '하단 카드: AI 문답 바로 뒤에 부품배치 (' + ids.join(',') + ')');
+    ok(!Object.keys(W._modalMinimized).some(function (k) { var inf = W._modalMinimized[k]; return inf && inf.handle && inf.handle.id === 'mail-drag-handle'; }), 'AI 업무 분석 카드 없음');
+    ok(/부품배치\(도면뷰어\)/.test(D.getElementById('mtl-bomplace').textContent) && /부품배치\(도면뷰어\)/.test(D.getElementById('bomplace-title').textContent), '이름 = 부품배치(도면뷰어)');
+    ok(typeof W._defaultPromptTemplate === 'string' && W._defaultPromptTemplate.length > 100, '메일 분석 기본 프롬프트 틀은 시작할 때 그대로 만들어짐');
+    W.bomPlacementClose(); W.switchTab('gantt'); await sleep(200);
+    D.getElementById('mtl-bomplace').click(); await sleep(500);
+    ok(D.getElementById('tab-bom').classList.contains('active') && W.bomPlacementIsOpen(), '다른 페이지에서 카드 누르면 BOM 으로 가서 열림');
     // 눈으로 볼 화면: 첫 도면 + 찍기 준비 상태로 끝낸다
     I.data().active = I.data().sheets[0].id; I.state.armed = '666666'; W.bomPlacementRender();
   } catch (e) { fail++; out.push('ERROR ' + (e && e.stack || e)); }

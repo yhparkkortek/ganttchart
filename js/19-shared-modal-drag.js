@@ -1245,7 +1245,9 @@ window._modalMinimized = window._modalMinimized || {};
 //    칩 자체를 없애(완전히 닫아)버려서, 한 번 닫으면 다시 메뉴에서 열어야 했다. 이 4개만 칩에서
 //    ✕(닫기) 버튼을 **아예 안 만든다**(▲/▼ 복원·재최소화만 남김) — 눌러도 안 닫히는 죽은 버튼을
 //    남기는 대신, 애초에 "닫을 수 없다"는 걸 버튼이 없는 것으로 보여준다.
-var PINNED_TASKBAR_HANDLE_IDS = ['gantt-qa-drag', 'mail-drag-handle', 'inbox-drag-handle', 'ai-summary-drag'];
+// 🧩 [2026-12-07 사용자 요청 "ai 업무분석 잘 안쓰니 삭제하고 그 자리에 부품배치(도면뷰어)"] 'mail-drag-handle' 을 뺐다 —
+//    그 자리에는 js/94 가 고정 칩(_taskbarLauncher, afterHandle:'gantt-qa-drag')으로 부품배치를 둔다. 메뉴에서 열면 보통 칩.
+var PINNED_TASKBAR_HANDLE_IDS = ['gantt-qa-drag', 'inbox-drag-handle', 'ai-summary-drag'];
 
 // 핸들(헤더) 안에서 실제 ✕ 닫기 버튼을 찾는다. 모든 모달이 --modal-icon-bg 스타일을 공용으로 쓰는
 // 규칙(styles.css 참고)을 이용 — 못 찾으면 텍스트가 ✕/×/X인 버튼으로 한 번 더 시도.
@@ -1841,7 +1843,6 @@ window._makeDraggable('cal-day-popup-modal', 'cal-day-popup-drag');
 (function() {
     var DEFAULTS = [
         { open: function() { if (window.openGanttQaModal)         window.openGanttQaModal(); },          handleId: 'gantt-qa-drag' },
-        { open: function() { if (window.showMailAnalyzer)          window.showMailAnalyzer(); },           handleId: 'mail-drag-handle' },
         { open: function() { if (window.openTaskInbox)             window.openTaskInbox(); },              handleId: 'inbox-drag-handle' },
         { open: function() { if (window.openAiProjectSummaryModal) window.openAiProjectSummaryModal(); }, handleId: 'ai-summary-drag' }
     ];
@@ -1860,6 +1861,8 @@ window._makeDraggable('cal-day-popup-modal', 'cal-day-popup-drag');
     document.addEventListener('DOMContentLoaded', function() {
         setTimeout(function() {
             DEFAULTS.forEach(_openAndMinimize);
+            // 🧩 [2026-12-07] AI 업무 분석 창을 더는 열었다 접지 않으므로, 그 창이 열릴 때 덤으로 만들던 기본 프롬프트 틀을 여기서
+            try { if (window._ensureDefaultPromptTemplate) window._ensureDefaultPromptTemplate(); } catch (e) { /* 메일 분석 창을 열 때 다시 만든다 */ }
             _syncTaskbarBounds(_modalTaskbarEl());
             // 💡 window.switchTab 후킹: 탭 전환 후 Summary·TabWrap 높이 변수 재계산
             //    - Summary: display:none → active 될 때 --summary-scroll-top 실측 갱신
@@ -1924,6 +1927,25 @@ window._taskbarLauncher = function (o) {
             chip.title = (o.label || '') + ' — ' + (open ? (en ? 'click to close' : '누르면 닫힙니다') : (en ? 'click to open' : '누르면 엽니다')) + (en ? ' · drag to move' : ' · 끌어서 자리 옮기기');
         };
         bar.appendChild(chip);
+        // 📍 [2026-12-07] o.afterHandle — 그 헤더(handle id)의 최소화 칩 바로 뒤에 처음 자리를 잡는다(사람이 옮긴 순서가 있으면 그 안에 끼운다)
+        if (o.afterHandle) {
+            let aid = '';
+            Object.keys(window._modalMinimized || {}).forEach(function (k) { const inf = window._modalMinimized[k]; if (inf && inf.handle && inf.handle.id === o.afterHandle) aid = k; });
+            if (aid) {
+                let saved = null;
+                try { saved = JSON.parse(localStorage.getItem(MT_ORDER_KEY) || 'null'); } catch (e) { saved = null; }
+                if (saved && saved.length) {
+                    if (saved.indexOf('mtl-' + o.id) === -1) {
+                        const p = saved.indexOf(aid);
+                        saved.splice(p === -1 ? 0 : p + 1, 0, 'mtl-' + o.id);
+                        try { localStorage.setItem(MT_ORDER_KEY, JSON.stringify(saved)); } catch (e) { /* 이번 화면만 */ }
+                    }
+                } else {
+                    const ac = bar.querySelector('[data-mt-id="' + aid + '"]');
+                    if (ac) bar.insertBefore(chip, ac.nextSibling);
+                }
+            }
+        }
         _relayoutTaskbarChips(bar);
         try { _syncTaskbarBounds(bar); } catch (e) { /* 자리 맞춤 실패가 칩을 막지 않게 */ }
     }

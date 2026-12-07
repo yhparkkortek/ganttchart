@@ -4,6 +4,20 @@
 // 📧 메일 분석 → 간트차트 자동 추가 (Gemini AI)
 // =========================================================
 
+// 🧩 [2026-12-07] 기본 프롬프트 틀 만들기를 따로 뺐다 — 예전엔 페이지를 열 때 하단 카드가 이 창을 열고 바로 접으면서
+//    부수적으로 만들어졌는데, 그 카드를 없애서(부품배치 카드로 교체) 시작할 때 js/19 가 이것만 따로 부른다.
+window._ensureDefaultPromptTemplate = function() {
+    if (!window._defaultPromptTemplate) {
+    // 🐛 [2026-10-07 버그 수정] mailDate 인자가 빠져 있어서(undefined) "메일 발송일" 줄도
+    //    "오늘 날짜" 줄과 똑같이 실제 날짜 문자열로 렌더링됐고, 아래 .replace()는 문자열 치환이라
+    //    맨 처음 1개(오늘 날짜 줄)만 ${todayStr}로 되돌리고 "메일 발송일" 줄은 그 날짜가 그대로
+    //    박혀버렸다 — 이 템플릿을 누군가 저장하면 그 날짜가 영구 고정되어, 이후 모든 메일 분석이
+    //    실제 메일 날짜와 무관하게 그 날짜를 "메일 발송일"로 받는 사고로 이어짐. 다른 인자들과
+    //    동일하게 '${mailDate}' 플레이스홀더 문자열을 그대로 넘겨서 제대로 보존되게 한다.
+    window._defaultPromptTemplate = window._msBuildDefaultPrompt('${projectAssignee}', '${projectCustomer}', '${projectModel}', '${projectInch}', '${mailText}', '${mailDate}').replace(new Date().toISOString().split('T')[0], '${todayStr}');
+    }
+};
+
 window.showMailAnalyzer = function() {
     // API 키 로드 (선택된 AI 제공사 기준)
     window.refreshAiKeyPanel();
@@ -13,15 +27,7 @@ window.showMailAnalyzer = function() {
     // ✅ 기본 프롬프트 미리 설정
     // 💡 [버그 수정] getSystemPrompt()가 아니라 _msBuildDefaultPrompt()를 직접 호출 — localStorage에
     //    저장된(오염됐을 수 있는) 프롬프트를 거치지 않고 항상 진짜 코드 기본값을 담도록 함
-        if (!window._defaultPromptTemplate) {
-        // 🐛 [2026-10-07 버그 수정] mailDate 인자가 빠져 있어서(undefined) "메일 발송일" 줄도
-        //    "오늘 날짜" 줄과 똑같이 실제 날짜 문자열로 렌더링됐고, 아래 .replace()는 문자열 치환이라
-        //    맨 처음 1개(오늘 날짜 줄)만 ${todayStr}로 되돌리고 "메일 발송일" 줄은 그 날짜가 그대로
-        //    박혀버렸다 — 이 템플릿을 누군가 저장하면 그 날짜가 영구 고정되어, 이후 모든 메일 분석이
-        //    실제 메일 날짜와 무관하게 그 날짜를 "메일 발송일"로 받는 사고로 이어짐. 다른 인자들과
-        //    동일하게 '${mailDate}' 플레이스홀더 문자열을 그대로 넘겨서 제대로 보존되게 한다.
-        window._defaultPromptTemplate = window._msBuildDefaultPrompt('${projectAssignee}', '${projectCustomer}', '${projectModel}', '${projectInch}', '${mailText}', '${mailDate}').replace(new Date().toISOString().split('T')[0], '${todayStr}');
-    }
+    window._ensureDefaultPromptTemplate();
 
     // 초기화
     document.getElementById('mail-content-input').value = '';
