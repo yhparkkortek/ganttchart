@@ -125,6 +125,194 @@
                  meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [], td: d.tabData || {} };
     }
 
+    // 🩺 [2026-12-07 사용자 요청] "PM 이 쓰는 프로젝트 관리 앱 — 현황·문제점·막힌 일·요청사항·놓치는 업무, 관련 없는 업무(오염),
+    //    업무 배열이 잘못된 것" — 열린 프로젝트 간트를 **코드가** 훑어 사실만 모은다(AI 0회). AI 는 이걸 읽고 정리·우선순위만 말한다.
+    //    ⚠️ 읽기만 한다 — 고치는 건 사람: 배열은 간트 ▸ 일정 도구 ▸ 🧹 중복·순서·레벨 정리(확인한 것만 적용),
+    //       다른 프로젝트 업무는 행을 지우거나 옮긴다(이 도구는 #G 번호만 준다).
+    window.QA_PROJECT_HEALTH = window.QA_PROJECT_HEALTH || {
+        listMax: 12,          // 칸마다 보여 줄 줄 수
+        soonDays: 7,          // '곧 마감' 범위
+        recentMailDays: 14,   // 최근 메일 할 일
+        // 다른 프로젝트로 판정됐을 때 '오염 의심' 으로 볼 판정 근거(제목·식별자처럼 강한 것만 — 약한 근거로 의심하면 멀쩡한 행을 지우게 된다)
+        strongBases: { identifier: 1, subject_identifier: 1, family: 1, subject_family: 1, family_inch: 1, subject_family_inch: 1, family_named: 1, subject_family_named: 1, thread: 1 }
+    };
+    /** 간트 리프 업무를 한 번에 — 점검·주간 돌아보기가 같이 쓴다. { leaves, cnt } */
+    function healthLeaves(src) {
+        var gd = src.gd || [], ci = src.ci || {};
+        var K = window.GANTT_STATUS_KIND || {}, kindOf = function (st) { return K[window._ganttStatusKo ? window._ganttStatusKo(st) : st] || 'todo'; };
+        var leaves = [], cnt = { done: 0, todo: 0, blocked: 0, decision: 0 };
+        for (var i = 1; i < gd.length; i++) {
+            var row = gd[i];
+            if (!row || row._level === undefined) continue;
+            var nx = gd[i + 1];
+            if (nx && typeof nx._level === 'number' && typeof row._level === 'number' && nx._level > row._level) continue;
+            var name = rowName(row, ci);
+            if (!name) continue;
+            var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
+            var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
+            var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
+            var x = { g: i, row: row, name: name, st: st, kind: kindOf(st), s: s, e: e,
+                      mail: window._ganttRowIsMail ? window._ganttRowIsMail(row, ci) : false,
+                      who: (row._담당자 || row._담당구분 || '') };
+            if (x.mail && ci.content >= 0 && window._mailContentParse) x.mc = window._mailContentParse(row[ci.content]) || null;
+            cnt[x.kind] = (cnt[x.kind] || 0) + 1;
+            leaves.push(x);
+        }
+        return { leaves: leaves, cnt: cnt };
+    }
+    function hLine(x, extra) { return '- #G' + x.g + ' ' + cell(x.name).slice(0, 60) + ' (' + ymd(x.s) + '~' + ymd(x.e) + (x.who ? ' · ' + cell(x.who) : '') + (extra ? ' · ' + extra : '') + ')'; }
+    function hSect(title, arr, fmt, max) {
+        if (!arr.length) return [title + ': 없음'];
+        var out = [title + ' ' + arr.length + '건:'];
+        arr.slice(0, max).forEach(function (x) { out.push(fmt ? fmt(x) : hLine(x)); });
+        if (arr.length > max) out.push('  … 외 ' + (arr.length - max) + '건');
+        return out;
+    }
+    window._qaProjectHealthTool = async function () {
+        var H = window.QA_PROJECT_HEALTH, src = openSrc(), gd = src.gd || [], ci = src.ci || {};
+        if (gd.length < 2) return { summary: '열린 프로젝트가 없다 — 프로젝트를 먼저 열어야 한다.' };
+        await ensureMine();
+        var today = day0(new Date()).getTime(), DAY = 86400000;
+        var hl = healthLeaves(src), leaves = hl.leaves, cnt = hl.cnt;
+        var line = function (x, extra) { return '- #G' + x.g + ' ' + cell(x.name).slice(0, 60) + ' (' + ymd(x.s) + '~' + ymd(x.e) + (x.who ? ' · ' + cell(x.who) : '') + (extra ? ' · ' + extra : '') + ')'; };
+        var sect = function (title, arr, fmt) {
+            if (!arr.length) return [title + ': 없음'];
+            var out = [title + ' ' + arr.length + '건:'];
+            arr.slice(0, H.listMax).forEach(function (x) { out.push(fmt ? fmt(x) : line(x)); });
+            if (arr.length > H.listMax) out.push('  … 외 ' + (arr.length - H.listMax) + '건');
+            return out;
+        };
+        var open = leaves.filter(function (x) { return x.kind !== 'done'; });
+        var tasks = open.filter(function (x) { return !x.mail; });                    // 메일 행은 사건 — 지연·마감에선 뺀다(지연 판정과 같은 규칙)
+        var blocked = open.filter(function (x) { return x.kind === 'blocked'; });
+        var decision = open.filter(function (x) { return x.kind === 'decision'; });
+        var late = tasks.filter(function (x) { return window._ganttIsOverdue ? window._ganttIsOverdue(x.row, ci, today) : (x.e && x.e < today); });
+        var soon = tasks.filter(function (x) { return x.e && x.e >= today && x.e <= today + H.soonDays * DAY; });
+        var noDate = tasks.filter(function (x) { return !x.s && !x.e; });
+        var noOwner = tasks.filter(function (x) { return !String(x.who || '').trim(); });
+        // 📧 최근 메일에서 받은 할 일·문제점 — 아직 닫히지 않은 것(놓치기 쉬운 것)
+        var recentMail = [], problems = [];
+        open.forEach(function (x) {
+            if (!x.mail || !x.s || x.s < today - H.recentMailDays * DAY) return;
+            var c = window._mailContentParse && ci.content >= 0 ? window._mailContentParse(x.row[ci.content]) : null;
+            if (!c) return;
+            if (c.issue) problems.push({ x: x, t: c.issue });
+            else if (c.todo) recentMail.push({ x: x, t: c.todo });
+        });
+        // 🧭 다른 프로젝트 업무(오염 의심) — 메일 배분과 **같은 판정기**(js/74)로 그 메일을 다시 보고, 강한 근거로 다른 프로젝트가 나오면
+        var foreign = [], judged = 0;
+        try {
+            var cands = window._msFilterCandidateProjects ? window._msFilterCandidateProjects(await window._msLoadProjectIndex()) : [];
+            var curId = window.currentDriveFileId || '';
+            var relOf = function (id) { return (window._storageRelOfId && id) ? (window._storageRelOfId(id) || id) : id; };
+            var curRel = relOf(curId);
+            if (cands.length && window.mailRouteJudge && curId) {
+                leaves.forEach(function (x) {
+                    if (!x.mail) return;
+                    var mr = x.row._mailRaw || {};
+                    var c = window._mailContentParse && ci.content >= 0 ? window._mailContentParse(x.row[ci.content]) : {};
+                    var subj = mr.subject || (c && c.source) || '';
+                    if (!subj) return;
+                    judged++;
+                    var j = window.mailRouteJudge({ subject: subj, sender: mr.sender || '', body: mr.body2000 || '', refs: mr.refs || [] }, cands, null);
+                    if (!j || j.decision !== 'auto' || !j.target || !H.strongBases[j.basis]) return;
+                    var tid = j.target.drive_file_id || '';
+                    var same = tid === curId || relOf(tid) === curRel || (j.extra || []).some(function (e) { return e && (e.drive_file_id === curId || relOf(e.drive_file_id) === curRel); });
+                    if (!same) foreign.push({ x: x, to: String(j.target.file_name || '').replace(/\.json$/i, ''), why: j.reason || j.basis, subj: subj });
+                });
+            }
+        } catch (err) { foreign = null; }
+        // 🧹 배열 — 간트 정리 엔진(js/04e)의 진단을 그대로(적용은 사람이 🧹 창에서)
+        var arr = {};
+        try { arr.dup = (window._wbsDetectDuplicateCandidates ? window._wbsDetectDuplicateCandidates() : []).length; } catch (e2) { arr.dup = '?'; }
+        try { arr.level = (window._wbsDetectLevelInconsistencies ? window._wbsDetectLevelInconsistencies() : []).length; } catch (e3) { arr.level = '?'; }
+        try { arr.order = window._wbsCountOutOfOrderSiblings ? window._wbsCountOutOfOrderSiblings() : 0; } catch (e4) { arr.order = '?'; }
+        try { arr.l3 = (window._wbsDetectLevel3Leaves ? window._wbsDetectLevel3Leaves() : []).length; } catch (e5) { arr.l3 = '?'; }
+        var badDate = tasks.filter(function (x) { return x.s && x.e && x.s > x.e; });
+
+        var L = ['🩺 **' + cell(src.label) + '** 프로젝트 점검 (오늘 ' + ymd(today) + ', 간트 칸에서 코드가 셈 — AI 0회)', ''];
+        L.push('■ 현황: 업무(리프) ' + leaves.length + '건 — 한 일 ' + (cnt.done || 0) + ' · 할 일 ' + (cnt.todo || 0) + ' · 막힌 일 ' + (cnt.blocked || 0) + ' · 결정·요청 ' + (cnt.decision || 0)
+               + ' (메일에서 들어온 행 ' + leaves.filter(function (x) { return x.mail; }).length + '건 포함)');
+        try { var ms = await window._qaNextMilestoneTool({ q: '' }); var nm = /다음 마일스톤: ([^\n]+)/.exec(ms.summary || ''); if (nm) L.push('■ 다음 마일스톤: ' + nm[1].replace(/\*\*/g, '')); } catch (e6) { /* 마일스톤 없음 */ }
+        L.push('');
+        L = L.concat(sect('■ 막힌 일', blocked));
+        L = L.concat(sect('■ 결정·요청 대기', decision));
+        L = L.concat(sect('■ 지연(마감 지남, 메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), function (x) { return line(x, Math.round((today - x.e) / DAY) + '일 지남'); }));
+        L = L.concat(sect('■ ' + H.soonDays + '일 안 마감', soon.sort(function (a, b) { return a.e - b.e; })));
+        L.push('');
+        L.push('■ 놓치기 쉬운 것');
+        L = L.concat(sect('  · 최근 ' + H.recentMailDays + '일 메일의 문제점(아직 안 닫힘)', problems, function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80); }));
+        L = L.concat(sect('  · 최근 ' + H.recentMailDays + '일 메일의 할 일(아직 안 닫힘)', recentMail, function (p) { return line(p.x) + ' — ' + cell(p.t).slice(0, 80); }));
+        L = L.concat(sect('  · 날짜 없는 업무', noDate));
+        L = L.concat(sect('  · 담당(구분) 없는 업무', noOwner));
+        L.push('');
+        L.push('■ 정보 오염 의심 — 다른 프로젝트 메일로 보이는 행 (메일 배분 판정기로 다시 봄, 강한 근거만 · 메일 행 ' + judged + '건 확인)');
+        if (foreign === null) L.push('  (판정기를 돌리지 못했다)');
+        else if (!foreign.length) L.push('  없음');
+        else {
+            foreign.slice(0, H.listMax).forEach(function (f) { L.push('- #G' + f.x.g + ' ' + cell(f.x.name).slice(0, 50) + ' → ' + cell(f.to) + ' 쪽으로 보임 (메일: ' + cell(f.subj).slice(0, 60) + ' · 근거 ' + cell(f.why).slice(0, 60) + ')'); });
+            if (foreign.length > H.listMax) L.push('  … 외 ' + (foreign.length - H.listMax) + '건');
+        }
+        L.push('');
+        L.push('■ 업무 배열 점검: 중복 의심 ' + arr.dup + '묶음 · 레벨 불일치 ' + arr.level + '건 · 날짜 순서가 어긋난 형제 ' + arr.order + '곳 · 너무 깊은 업무(3레벨) ' + arr.l3 + '건 · 시작이 마감보다 늦은 업무 ' + badDate.length + '건');
+        badDate.slice(0, 5).forEach(function (x) { L.push(line(x)); });
+        L.push('  → 고치기: 간트 ▸ 일정 도구 ▸ 🧹 중복·순서·레벨 정리(확인한 것만 적용, Ctrl+Z 로 되돌림). 오염 의심 행은 확인 후 사람이 지우거나 옮긴다.');
+        return { summary: L.join('\n'), foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length };
+    };
+
+    // 🗓 [2026-12-07 사용자 요청] "이번 주 주요 이슈는 무엇이었는지, 다음 주를 위해 챙겨야 할 업무는 무엇인지" —
+    //    이번 주(월~일) 메일 행의 문제점·핵심내용(사실) + 이번 주 닫은 일 · 다음 주 마감·시작 업무 + 아직 열린 막힌 일·결정 대기·이번 주 메일 할 일.
+    //    코드가 사실만 모은다(AI 0회). 'last' 를 주면 지난주를 '이번 주' 자리에 놓는다.
+    window._qaWeekReviewTool = async function (args) {
+        var q = String((args && args.q) || '');
+        var got = await sourcesFor(q);
+        var src = got.srcs[0] || openSrc();
+        if ((src.gd || []).length < 2) return { summary: '열린 프로젝트가 없다 — 프로젝트를 먼저 열어야 한다.' };
+        await ensureMine();
+        var max = (window.QA_PROJECT_HEALTH || {}).listMax || 12;
+        var base = /지난\s*주|전주|last\s*week/i.test(q) ? 'lastweek' : 'thisweek';
+        var wk = rangeOf(base, new Date()), DAY = 86400000;
+        var lo = wk[0].getTime(), hi = wk[1].getTime(), nlo = hi + DAY, nhi = hi + 7 * DAY;
+        var today = day0(new Date()).getTime();
+        var hl = healthLeaves(src), leaves = hl.leaves;
+        var mine = window.QA_GANTT_DATES.mine.test(q);
+        if (mine && window._dailyIsMine) leaves = leaves.filter(function (x) { return window._dailyIsMine(x.row, { ci: src.ci || {}, meta: src.meta || {}, members3: src.members3 || [] }); });
+        var inWk = function (t) { return t && t >= lo && t <= hi; };
+        var inNext = function (t) { return t && t >= nlo && t <= nhi; };
+        var issues = [], facts = [], todos = [];
+        leaves.forEach(function (x) {
+            if (!x.mail || !inWk(x.s) || !x.mc) return;
+            if (x.mc.issue) issues.push({ x: x, t: x.mc.issue });
+            else if (x.mc.core) facts.push({ x: x, t: x.mc.core });
+            if (x.mc.todo && x.kind !== 'done') todos.push({ x: x, t: x.mc.todo });
+        });
+        var tasks = leaves.filter(function (x) { return !x.mail; });
+        var doneWk = tasks.filter(function (x) { return x.kind === 'done' && inWk(x.e || x.s); });
+        var blocked = leaves.filter(function (x) { return x.kind === 'blocked'; });
+        var decision = leaves.filter(function (x) { return x.kind === 'decision'; });
+        var nextDue = tasks.filter(function (x) { return x.kind !== 'done' && inNext(x.e); });
+        var nextStart = tasks.filter(function (x) { return x.kind !== 'done' && inNext(x.s) && !inNext(x.e); });
+        var late = tasks.filter(function (x) { return x.kind !== 'done' && (window._ganttIsOverdue ? window._ganttIsOverdue(x.row, src.ci || {}, today) : (x.e && x.e < today)); });
+        var wkName = base === 'lastweek' ? '지난주' : '이번 주';
+        var fmtT = function (p) { return hLine(p.x) + ' — ' + cell(p.t).slice(0, 90); };
+        var L = ['🗓 **' + cell(src.label) + '** ' + (mine ? '내 업무 ' : '') + wkName + ' 돌아보기 (' + ymd(lo) + '~' + ymd(hi) + ') · 다음 주 준비 (' + ymd(nlo) + '~' + ymd(nhi) + ') — 간트 칸에서 코드가 모음, AI 0회', ''];
+        L.push('【' + wkName + ' 주요 이슈】');
+        L = L.concat(hSect('■ 메일로 들어온 문제점', issues, fmtT, max));
+        L = L.concat(hSect('■ 메일로 들어온 주요 사실(핵심내용)', facts, fmtT, max));
+        L = L.concat(hSect('■ ' + wkName + ' 마감인데 완료로 닫은 업무', doneWk, null, max));
+        L.push('');
+        L.push('【다음 주를 위해 챙길 것】');
+        L = L.concat(hSect('■ 아직 막힌 일', blocked, null, max));
+        L = L.concat(hSect('■ 결정·요청 대기', decision, null, max));
+        L = L.concat(hSect('■ ' + wkName + ' 메일로 받은 할 일(안 닫힘)', todos, fmtT, max));
+        L = L.concat(hSect('■ 다음 주 마감', nextDue.sort(function (a, b) { return a.e - b.e; }), null, max));
+        L = L.concat(hSect('■ 다음 주 시작', nextStart.sort(function (a, b) { return a.s - b.s; }), null, max));
+        L = L.concat(hSect('■ 이미 지연된 업무(메일 행 제외)', late.sort(function (a, b) { return a.e - b.e; }), function (x) { return hLine(x, Math.round((today - x.e) / DAY) + '일 지남'); }, max));
+        if (got.note) L.push('', got.note);
+        L.push('', '(메일 행의 문제점·핵심내용·To do 는 메일 분석이 적어 둔 칸 그대로다. 간트 상태를 안 닫은 행이 많으면 "아직 열림" 이 부풀 수 있다.)');
+        return { summary: L.join('\n') };
+    };
+
     // 🗂 [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자 누구야" 가 JIRA 프로젝트 목록으로 답했고, "이 제품에 쓰인 패널 뭐야" 는
     //    Project list 25개 제품을 늘어놓았다. 열린 프로젝트(또는 이름이 걸린 프로젝트 파일)의 담당자·모델·주요자재를 읽어 준다(읽기만).
     window._qaProjectInfoTool = async function (args) {
