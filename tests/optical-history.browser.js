@@ -197,10 +197,29 @@
 
             LOG.push('── F. DATA 출력 · 전체 회차 · 삭제 ──');
             var aoa = window._docToAoa('sample-report');
-            var flat = aoa.map(function (r) { return r.join('|'); }).join('\n');
-            ok('DATA 에 SPEC 줄', /SPEC\|[^\n]*305 ±0\.015/.test(flat), flat.slice(0, 300));
-            ok('DATA 에 SPL.1 자동 작성', /SPL\.1\|자동 작성\|231\.50/.test(flat));
-            ok('DATA 에 SPL.3 수동 작성', /SPL\.3\|수동 작성/.test(flat));
+            // 엑셀 저장도 화면과 같은 모양(2026-12-07 사용자 요청) — 따로 '광측정결과' 시트: 19열 머리글, 샘플당 4줄, 병합
+            ok('DATA 시트엔 광측정결과 시트 안내 한 줄', aoa.some(function (r) { return /광측정결과/.test(String(r[0])); }));
+            ok('DATA 시트엔 광학 표가 없다(열 폭이 섞이지 않게)', !aoa.some(function (r) { return r[0] === 'NO' && r[4] === 'Dim'; }));
+            aoa = window._docOpticalAoa('sample-report');
+            var hi = aoa.findIndex(function (r) { return r[0] === 'NO' && r[4] === 'Dim'; });
+            ok('DATA 머리글 = 화면과 같은 19열', hi >= 0 && aoa[hi].length === 19 && aoa[hi][10] === 'Aging (min)' && aoa[hi][17] === 'Gamut (%NTSC)', JSON.stringify(aoa[hi]));
+            ok('DATA 에 비고 열 없음', hi >= 0 && aoa[hi].indexOf('비고') < 0);
+            var sp = aoa[hi + 1] || [];
+            ok('DATA SPEC 줄(X 305 ±0.015)', /^SPEC/.test(sp[0]) && /305\n±0\.015/.test(String(sp[5])), JSON.stringify(sp));
+            var s1 = aoa[hi + 2] || [];
+            ok('DATA SPL.1 = 번호·자동 작성·바코드가 NO 칸에', /^SPL\.1\n자동 작성\nT001/.test(String(s1[0])), JSON.stringify(s1[0]));
+            ok('DATA SPL.1 R LUT·X(×1000)·Lv', s1[1] === '231.50' && s1[5] === 305.5 && s1[7] === 337.5, JSON.stringify(s1.slice(0, 8)));
+            eq('DATA SPL.1 원색 Rx', s1[13], '0.6794');
+            eq('DATA SPL.1 둘째 줄 = Y 원색', (aoa[hi + 3] || [])[12] + '/' + (aoa[hi + 3] || [])[15], 'Y/0.0618');
+            eq('DATA SPL.1 셋째 줄 = 비고 + 9P 번호', (aoa[hi + 4] || [])[1] + '/' + (aoa[hi + 4] || [])[9] + '/' + (aoa[hi + 4] || [])[18], '휘도 낮음 재측정/9P/9');
+            eq('DATA SPL.1 넷째 줄 = Lv 9칸', (aoa[hi + 5] || []).slice(9).join(','), 'Lv,255,282,282,255,322,275,258,298,271');
+            ok('DATA SPL.3 수동 작성', aoa.some(function (r) { return /^SPL\.3\n수동 작성/.test(String(r[0])); }));
+            var mg = aoa.__merges || [];
+            ok('병합: NO 4줄 · 비고 R~등급 2줄', mg.some(function (m) { return m.s.r === hi + 2 && m.s.c === 0 && m.e.r === hi + 5 && m.e.c === 0; })
+               && mg.some(function (m) { return m.s.r === hi + 4 && m.s.c === 1 && m.e.r === hi + 5 && m.e.c === 8; }));
+            var wsO = window._docBuildStyledSheet('sample-report', aoa);
+            ok('시트에 병합이 실린다', (wsO['!merges'] || []).length >= mg.length);
+            ok('9P 번호 칸은 머리글 색', !!(wsO[XLSX.utils.encode_cell({ r: hi + 4, c: 9 })] || {}).s && !!wsO[XLSX.utils.encode_cell({ r: hi + 4, c: 9 })].s.fill);
             window._docOpticalToggleAll(); await sleep(30);
             t = tbl();
             ok('전체 회차 보기 — 입력칸 없음(읽기 전용)', t && !t.querySelector('input[data-doc-opt]'));
