@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🧭 처음 쓰는 화면 — 비슷한 것 가져오기 (공용 엔진 js/98)</title></head><body style="margin:0">
+<!-- 🧭 [2026-12-07] Document 띠를 공용 엔진으로 옮기고 Customer SPEC·지원 해상도·M.C 에 붙인 것을 진짜 앱에서 돌린다.
+     진짜: kortek_pm.html · mcSwitchUnit · populateTabData · resOpenPicker · 띠 버튼 클릭 · 고르기 창 클릭 · Document 그리기.
+     가짜는 경계뿐: 프로젝트 목록(`_loadProjectIndexForModal`) · 다른 프로젝트 파일 읽기(`gapi.client.drive.files.get`) · 저장(`saveToGoogleDrive`·`_markNonGanttDirty` 기록).
+     ⚠️ 빈 앱 전용(프로젝트가 열려 있으면 건너뜀). 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1700,950
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/start-similar.html → <pre id="out"> (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?startsimilar=1" style="border:0;width:1700px;height:920px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko';
+    var dirty = 0; W._markNonGanttDirty = function () { dirty++; }; W.saveToGoogleDrive = function () {};
+    chk(typeof W._ssBannerHtml === 'function' && W.START_SIMILAR && W.START_SIMILAR.doc && W.START_SIMILAR['brief-spec'] && W.START_SIMILAR.resolution && W.START_SIMILAR['mc-table'], '엔진·어댑터 넷 등록');
+
+    // ── 경계 가짜: 다른 프로젝트 ──
+    var reads = [];
+    W._loadProjectIndexForModal = async function () { return [{ drive_file_id: 'p2', customer: 'LNW>S32', model: 'OTHER', inch: '32', team: '' }, { drive_file_id: 'p3', customer: 'ZZZ', model: 'FAR', inch: '55' }]; };
+    var OTHER = { tabData: {
+      briefSpecByUnit: { A1: [{ type: 'Panel', sub: '', modelA: 'OTHER PANEL', note: '' }, { type: 'Brightness', sub: '', modelA: '400nit', note: 'typ' }] },
+      resolutionSpecByUnit: { A1: {} } } };
+    W.gapi = W.gapi || {}; W.gapi.client = W.gapi.client || {}; W.gapi.client.drive = W.gapi.client.drive || {};
+    W.gapi.client.drive.files = W.gapi.client.drive.files || {};
+    var realGet = W.gapi.client.drive.files.get;
+    W.gapi.client.drive.files.get = async function (o) { reads.push(o.fileId); return { result: JSON.parse(JSON.stringify(OTHER)) }; };
+
+    // ── 합성 프로젝트: 모델 MVD(적힘)·TVD(빈)·TPR(빈) ──
+    W.projectMeta = { 고객사: 'LNW>S32', 모델명: 'S32', 인치: '32' };
+    var td = W.tabData = W.tabData || {};
+    td.mcUnits = ['MVD', 'TVD', 'TPR'];
+    td.projectModels = [{ unitId: 'MVD' }, { unitId: 'TVD' }, { unitId: 'TPR' }];
+    var ESD = W.BS_DEFAULT_VALUES['ESD (Air)'].modelA;
+    var tpl = function () { return [{ type: 'Panel', sub: '', modelA: '', note: '' }, { type: 'Power', sub: 'Input voltage', modelA: '', note: '' }, { type: 'Certification', sub: 'ESD (Air)', modelA: '', note: '' }]; };
+    var mvd = [{ type: 'Panel', sub: '', modelA: '[BOE] MV315', note: '' }, { type: 'Power', sub: 'Input voltage', modelA: 'DC 24V', note: 'molex' }, { type: 'Certification', sub: 'ESD (Air)', modelA: ESD, note: '' }];
+    var tvd = tpl(); tvd[2].modelA = ESD;            // 앱이 채운 기본값만 — 빈 것으로 봐야 한다
+    td.briefSpecByUnit = { MVD: mvd, TVD: tvd, TPR: tpl() };
+    td.briefSpecPanelFill = { MVD: { Panel: '[BOE] MV315' } };   // MVD Panel 은 주요자재 채우기 값 → 안 옮긴다
+    var R1080 = W.resKeyOf('1920x1080@60');
+    td.resolutionSpecByUnit = { MVD: {} }; td.resolutionSpecByUnit.MVD[R1080] = { label: '1920x1080@60', ports: { HDMI: 1 } };
+    td.mcRevisionsByUnit = { MVD: { R1: [{ type: '회로', item: 'AD Board', group: '', pn: '123456', spec: 'KTL', protoCost: '12.5', protoNre: '', protoBCost: '', protoBNre: '', mpCost: '10', mpNre: '', note: '' }] }, TVD: {}, TPR: {} };
+    td.mcRevisions = td.mcRevisionsByUnit.MVD; td.mcActiveRevision = 'R1';
+    td.documents = { 'stage-dr#MVD': { fields: { 'x1': 'MVD 값' } } };
+    W.mcActiveUnit = 'MVD';
+    td.briefSpec = mvd;
+    W.populateTabData();
+    await sleep(100);
+    chk(!D.getElementById('ss-banner-brief-spec'), 'MVD(적힌 모델) — Customer SPEC 띠 없음');
+    chk(!D.getElementById('ss-banner-mc-table'), 'MVD(금액 있음) — M.C 띠 없음');
+
+    // ── ① Customer SPEC: TVD 로 전환(진짜 mcSwitchUnit) ──
+    W.mcSwitchUnit('TVD');
+    await sleep(400);
+    var bb = D.getElementById('ss-banner-brief-spec');
+    chk(!!bb, 'TVD — Customer SPEC 띠가 뜬다(ESD 기본값만 있어도 빈 것으로 본다)');
+    chk(bb && bb.nextElementSibling && bb.nextElementSibling.querySelector('#briefspec-body'), '띠 자리 = 표 바로 위');
+    var b1 = bb && [].slice.call(bb.querySelectorAll('button')).filter(function (b) { return /MVD/.test(b.textContent); })[0];
+    chk(!!b1, '띠에 "🏷 MVD 에서 가져오기"');
+    await sleep(300);
+    bb = D.getElementById('ss-banner-brief-spec');
+    chk(bb && /유사 프로젝트: LNW>S32 · OTHER/.test(bb.textContent), '★ 유사 프로젝트(색인 점수) 단추 — 먼 프로젝트는 안 나옴');
+    b1 = bb && [].slice.call(bb.querySelectorAll('button')).filter(function (b) { return /MVD/.test(b.textContent); })[0];
+    b1 && b1.click();
+    await sleep(300);
+    var tv = W.tabData.briefSpecByUnit.TVD;
+    var row = function (rows, t) { return rows.filter(function (r) { return (String(r.sub || '').trim() || r.type) === t; })[0] || {}; };
+    chk(row(tv, 'Input voltage').modelA === 'DC 24V' && row(tv, 'Input voltage').note === 'molex', '사람 값(Power ▸ Input voltage) 가져옴 (' + JSON.stringify(row(tv, 'Input voltage')) + ')');
+    chk(!row(tv, 'Panel').modelA, '주요자재 채우기 값(Panel)은 안 옮김');
+    chk(/^DC 24V/.test(row(W.tabData.briefSpecByUnit.MVD, 'Input voltage').modelA || ''), '출처 MVD 는 그대로');
+    var inp = [].slice.call(D.querySelectorAll('#briefspec-body tr')).map(function (tr) { var a = tr.querySelector('[data-field="type"]'), sb = tr.querySelector('[data-field="sub"]'), b = tr.querySelector('[data-field="modelA"]'); return b && ((sb && sb.value) || (a && a.value)) === 'Input voltage' ? b.value : null; }).filter(Boolean)[0];
+    chk(/^DC 24V/.test(inp || ''), '화면 표에도 들어감 (' + inp + ')');
+    chk(!D.getElementById('ss-banner-brief-spec'), '가져온 뒤 띠가 사라진다');
+    chk(dirty > 0, '저장 표시');
+
+    // ── ② Customer SPEC 다른 프로젝트: TPR 로 전환 → ★ → 창에서 빈 칸만 채우기 ──
+    W.mcSwitchUnit('TPR');
+    await sleep(400);
+    bb = D.getElementById('ss-banner-brief-spec');
+    var star = bb && [].slice.call(bb.querySelectorAll('button')).filter(function (b) { return /유사 프로젝트/.test(b.textContent); })[0];
+    chk(!!star, 'TPR 띠에 ★ 유사 프로젝트');
+    star && star.click();
+    await sleep(400);
+    var ov = D.getElementById('doccopy-overlay');
+    chk(ov && ov.style.display === 'flex' && /Customer SPEC/.test(D.getElementById('doccopy-title').textContent), '고르기 창이 Customer SPEC 으로 열림');
+    chk(reads.indexOf('p2') >= 0, '그 프로젝트 파일을 읽음(읽기만)');
+    var fillBtn = D.querySelector('#doccopy-body button[onclick*="_ssDo(0,\'fill\')"]');
+    chk(!!fillBtn && /A1/.test(D.getElementById('doccopy-body').textContent), '창 목록에 다른 프로젝트 모델 A1');
+    fillBtn && fillBtn.click();
+    await sleep(300);
+    var tp = W.tabData.briefSpecByUnit.TPR;
+    chk(row(tp, 'Panel').modelA === 'OTHER PANEL', '다른 프로젝트 값이 빈 칸에 들어감');
+    chk(row(tp, 'Brightness').modelA === '400nit', '없던 항목은 줄을 더해 담음');
+    chk(ov.style.display === 'none', '창 닫힘');
+
+    // ── ③ 지원 해상도: TVD 로 가서 팝업 ──
+    W.mcSwitchUnit('TVD');
+    await sleep(300);
+    W.resOpenPicker();
+    await sleep(200);
+    var rb = D.getElementById('ss-banner-resolution');
+    chk(!!rb && rb.parentNode && rb.parentNode.id === 'respick-start', '해상도 팝업 맨 위에 띠');
+    var rbtn = rb && [].slice.call(rb.querySelectorAll('button')).filter(function (b) { return /MVD/.test(b.textContent); })[0];
+    rbtn && rbtn.click();
+    await sleep(200);
+    var tsel = (W.tabData.resolutionSpecByUnit.TVD || {})[R1080];
+    chk(tsel && tsel.ports && tsel.ports.HDMI, 'MVD 의 고른 해상도가 TVD 로');
+    chk(!D.getElementById('ss-banner-resolution'), '해상도 띠 사라짐');
+    var cb = D.querySelector('#respick-body input[data-res="' + R1080 + '|HDMI"]');
+    chk(cb && cb.checked, '팝업 표에서도 체크됨');
+    W.resClosePicker();
+
+    // ── ④ M.C: TVD(빈) ──
+    W.switchTab && W.switchTab('mctable');
+    await sleep(200);
+    var mb = D.getElementById('ss-banner-mc-table');
+    chk(!!mb, 'TVD M.C — 띠가 뜬다');
+    chk(mb && !/유사 프로젝트/.test(mb.textContent), 'M.C 는 다른 프로젝트를 안 내민다');
+    var mbtn = mb && [].slice.call(mb.querySelectorAll('button')).filter(function (b) { return /MVD/.test(b.textContent); })[0];
+    mbtn && mbtn.click();
+    await sleep(300);
+    var mr = (W.tabData.mcRevisionsByUnit.TVD.R1 || [])[0] || {};
+    chk(mr.pn === '123456' && parseFloat(String(mr.protoCost).replace(/[^0-9.]/g, '')) === 12.5 && W.tabData.mcRevisionsByUnit.TVD.R1.length === 1, 'MVD R1 금액·P/N 이 TVD R1 로, 빈 행 안 남김 (' + JSON.stringify(mr).slice(0, 160) + ')');
+    chk(!D.getElementById('ss-banner-mc-table'), 'M.C 띠 사라짐');
+    chk(W.tabData.mcRevisionsByUnit.MVD.R1[0].pn === '123456', '출처 MVD 그대로');
+
+    // ── ⑤ 처음부터 쓰기(끄기): TPR M.C ──
+    W.mcSwitchUnit('TPR');
+    await sleep(300);
+    mb = D.getElementById('ss-banner-mc-table');
+    var dis = mb && mb.querySelector('a');
+    dis && dis.click();
+    await sleep(100);
+    chk(mb && !D.getElementById('ss-banner-mc-table'), '처음부터 쓰기 → 띠 닫힘');
+    W.populateTabData(); await sleep(100);
+    chk(!D.getElementById('ss-banner-mc-table'), '다시 그려도 안 뜸(기억)');
+
+    // ── ⑥ Document(첫 어댑터, 옛 입구 이름 그대로) ──
+    W.switchTab && W.switchTab('document');
+    await sleep(200);
+    W.mcSwitchUnit('TVD'); await sleep(200);
+    W._docState.formId = 'stage-dr';
+    W._docRender && W._docRender();
+    await sleep(200);
+    var db = D.getElementById('ss-banner-doc');
+    chk(!!db && /처음 쓰는 문서/.test(db.textContent), 'Document 띠 그대로(공용 엔진)');
+    var dbtn = db && [].slice.call(db.querySelectorAll('button')).filter(function (b) { return /MVD/.test(b.textContent); })[0];
+    chk(!!dbtn, 'Document 띠에 MVD 문서');
+    dbtn && dbtn.click(); await sleep(200);
+    var dk = Object.keys(W.tabData.documents).filter(function (k) { return k === 'stage-dr#TVD'; })[0];
+    chk(dk && W.tabData.documents[dk].fields.x1 === 'MVD 값', 'Document 가져오기(빈 칸만)');
+    chk(!D.getElementById('ss-banner-doc'), 'Document 띠 사라짐');
+    W._docCopyOpen(); await sleep(150);
+    chk(/DR \/ DVR/.test(D.getElementById('doccopy-title').textContent) && /파일에서/.test(D.getElementById('doccopy-body').textContent), '📂 불러오기 창(옛 입구) — 파일에서 단추');
+    W._docCopyClose();
+    W.gapi.client.drive.files.get = realGet;
+  } catch (e) { if (e.message !== 'skip') out.push('ERR ' + (e && e.stack || e)); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>

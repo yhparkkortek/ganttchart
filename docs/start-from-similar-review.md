@@ -1,7 +1,17 @@
 # 🧭 "처음 쓰는 화면 — 비슷한 것을 가져와 고쳐 쓰기" 띠를 Document 밖으로 넓히기 — 검토 (2026-12-07)
 
-> 상태: **검토만** — 코드 변경 없음. 사용자 결정(§6) 뒤에 구현한다.
+> 상태: ✅ **구현됨(2026-12-07)** — 사용자 결정 "추천 순서로 진행". 아래 §7 이 실제로 들어간 모양이다.
 > 출발점: Document 페이지(js/67)의 '처음 쓰는 문서' 띠(2026-12-04, `_docStartBannerHtml` 계열).
+
+## 7. 구현 (2026-12-07)
+
+- 엔진 `js/98-start-similar.js` — 띠(`_ssBannerHtml`/`_ssMount`)·고르기 창(`_ssOpen`, 창 id `doccopy-overlay` 그대로)·순위(`_ssRank`)·유사 프로젝트(`_docSimilarScore`·`DOC_SIMILAR_SCORE` 를 js/67 에서 옮김)·다른 프로젝트 읽기(`_ssPickProject`, 읽기만).
+- 어댑터 넷: `doc`(js/67 — 옛 입구 `_docStartBannerHtml`·`_docCopyOpen`·`_docCopyClose`·`_docCopyFile`·`_docStartDismiss` 이름은 남겨 엔진을 부른다) · `brief-spec` · `resolution`(js/69 에 `#respick-start` 자리와 `resRepaint()` 를 더함) · `mc-table`.
+- §6 의 나머지 결정은 추천대로 넣었다: ② M.C 는 이 프로젝트만(`other:false`) ③ 유사 기준은 지금 색인 점수 그대로 ④ 자동값 칸은 가져오지 않는다(그 모델에서 다시 계산).
+- 실측으로 고친 것: Customer SPEC 은 묶음 둘째 줄부터 TYPE 이 비어 있어 `TYPE+ITEM` 으로 짝지으면 하나도 안 맞았다 → 줄 이름(ITEM∥TYPE, js/43 규칙) + 몇 번째. M.C 빈 리비전에 빈 행이 하나 남아 있어 '빈 칸만'이 그 아래에 붙였다 → 빈 리비전이면 통째로.
+- 띠를 다시 보는 때: `populateTabData` 뒤·표 change·`mcSwitchRevision` 뒤·해상도 팝업 그리기/체크 뒤.
+- 검증 `tests/start-similar.html` 36/36 — headless 크롬, 진짜 `mcSwitchUnit`·`populateTabData`·`resOpenPicker`·띠/창 버튼 클릭·Document 그리기. 가짜는 프로젝트 목록·다른 프로젝트 파일 읽기·저장 경계. 돌연변이(자동값 제외 끄기) → 띠가 안 떠 7/19.
+- ⚠️ 확인 못 한 것: 실제 NAS 프로젝트를 연 상태에서 다른 프로젝트 파일 읽기(가짜 경계로만) · 실제 프로젝트 데이터의 Customer SPEC(합성 3줄 + 표준 서식으로만).
 
 ## 1. Document 띠가 지금 하는 일 (실측, js/67 ≈9990~10330줄)
 

@@ -3459,3 +3459,5 @@ tr.jira-zebra-b { background: #e8f2f3; }
   border:1px solid #a5c8f0 !important; border-radius:10px; background:#e7f3ff !important; color:#1971c2 !important; font-size:12px; line-height:1; vertical-align:middle; cursor:pointer; text-decoration:none; flex:0 0 auto; }
 .mail-chip:hover { background:#1971c2 !important; border-color:#1971c2 !important; color:#fff !important; }
 @media print { .mail-chip { display:none !important; } }
+/* 🧭 [2026-12-07] 처음 쓰는 화면 띠(js/98) — 종이·인쇄엔 안 나온다 */
+@media print { .ss-banner { display:none !important; } }

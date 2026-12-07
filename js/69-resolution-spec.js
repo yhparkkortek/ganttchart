@@ -282,6 +282,8 @@
                 + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
                 + '<div id="respick-bar" style="flex-shrink:0; padding:8px 12px; border-bottom:1px solid #cfe3e5;'
                 + ' display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px;"></div>'
+                // 🧭 [2026-12-07] 처음 쓰는 화면 띠(js/98 공용 엔진) — 이 모델에 고른 해상도가 없으면 다른 모델·유사 프로젝트에서 가져오기
+                + '<div id="respick-start" style="flex-shrink:0; padding:8px 12px 0;"></div>'
                 + '<div id="respick-body" style="flex:1; min-height:0; overflow-y:auto; padding:0 12px 10px;"></div>'
                 + '<div id="respick-foot" style="flex-shrink:0; padding:8px 12px; border-top:1px solid #cfe3e5;'
                 + ' background:#eef6f7; display:flex; align-items:center; gap:10px; font-size:12px;"></div></div>';
@@ -308,6 +310,7 @@
                 var parts = k.split('|');
                 window.resSetPort(parts[0], el.getAttribute('data-res-label') || parts[0], parts[1], el.checked);
                 _paintFoot(); _paintColChecks();
+                if (window._ssMount) window._ssMount('resolution');
             });
         }
         ov.style.display = 'flex';
@@ -427,6 +430,14 @@
             + _esc(_t('닫기', 'Close')) + '</button>';
 
         _paintRows(); _paintFoot(); _paintToggleBtn(); _paintEdidStatus();
+        if (window._ssMount) window._ssMount('resolution');
+    };
+    /** 열려 있으면 다시 그린다 — 바깥(js/98 '처음 쓰는 화면' 가져오기)이 고른 표시를 바꾼 뒤 */
+    window.resRepaint = function () {
+        var ov = document.getElementById('respick-overlay');
+        if (!ov || ov.style.display === 'none') return;
+        _onlyChecked = Object.keys(_store()).length > 0;
+        _render();
     };
 
     var _paintRows = function () {

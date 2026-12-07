@@ -9994,25 +9994,6 @@
     //  ⚠️ 기본은 "빈 칸만 채우기" — 지금 문서에 사람이 적은 값은 안 건드린다. "통째로 바꾸기"만 확인을 묻는다.
     //  ⚠️ 출고 이력(`history`)·리비전 목록 자체는 안 옮긴다 — 프로젝트마다의 기록이다.
     var DOC_COPY_SKIP_KEYS = ['history', 'revisions', '_roundMoved', '_startDismissed', 'savedAt'];
-    // 🧭 [2026-12-04 사용자 요청 "최초 작성할 때 유사한 모델·이전 Rev 문서를 가져와 고쳐 쓰는 방식으로"]
-    //    다른 프로젝트가 지금 프로젝트와 얼마나 비슷한가 — 같은 고객사·같은 프로젝트 이름·같은 인치·같은 팀.
-    //    점수 규칙은 데이터(`DOC_SIMILAR_SCORE`), 색인 항목(customer·inch·team)만 본다(파일을 안 읽는다).
-    window.DOC_SIMILAR_SCORE = window.DOC_SIMILAR_SCORE || { customer: 3, project: 2, inch: 2, team: 1, min: 3 };
-    var _docSimNorm = function (s) { return String(s || '').replace(/\s+/g, '').toUpperCase(); };
-    var _docSimInch = function (s) { var m = String(s || '').match(/(\d{2}(?:\.\d)?)/); return m ? String(parseFloat(m[1])) : ''; };
-    window._docSimilarScore = function (entry, meta) {
-        var W = window.DOC_SIMILAR_SCORE, sc = 0;
-        meta = meta || window.projectMeta || {};
-        var cs = String(meta.고객사 || '').split('>').map(_docSimNorm);
-        var es = String((entry && entry.customer) || '').split('>').map(_docSimNorm);
-        if (cs[0] && es[0] && cs[0] === es[0]) sc += W.customer;
-        if (cs[1] && es[1] && cs[1] === es[1]) sc += W.project;
-        var ci = _docSimInch(meta.인치), ei = _docSimInch(entry && entry.inch);
-        if (ci && ei && ci === ei) sc += W.inch;
-        var ct = _docSimNorm(meta.팀 || meta.개발팀), et = _docSimNorm(entry && entry.team);
-        if (ct && et && ct === et) sc += W.team;
-        return sc;
-    };
     var _docCopyEmpty = function (v) {
         if (v == null) return true;
         if (typeof v === 'string') return !v.trim();
@@ -10112,7 +10093,6 @@
         if (n) _markDirty();
         return n;
     };
-    var _docCopyState = { formId: null, src: 'here', projects: null, projId: '', docs: null, loading: false, err: '', list: [] };
     var _docCopyLabel = function (x) {
         var parts = [];
         if (x.unit) parts.push('🏷 ' + x.unit);
@@ -10120,211 +10100,65 @@
         if (x.rev) parts.push(x.rev);
         return parts.join(' · ') || _t('(모델 구분 없음)', '(no model)');
     };
-    window._docCopyOpen = function () {
-        var form = _formById(window._docState.formId);
-        if (!form) return;
-        _docCopyState.formId = form.id;
-        var ov = document.getElementById('doccopy-overlay');
-        if (!ov) {
-            ov = document.createElement('div');
-            ov.id = 'doccopy-overlay';
-            ov.style.cssText = 'display:flex; position:fixed; inset:0; z-index:9500; pointer-events:none; background:none;';
-            ov.innerHTML = '<div id="doccopy-box" style="pointer-events:all; position:fixed; left:50%; top:9%;'
-                + ' transform:translateX(-50%); width:min(720px,94vw); max-height:80vh; display:flex; flex-direction:column;'
-                + ' background:#fff; border:1px solid #ced4da; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); overflow:hidden;">'
-                + '<div id="doccopy-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
-                + ' padding:13px 18px; font-weight:bold; font-size:13px; cursor:grab;"><span id="doccopy-title"></span>'
-                + '<button onclick="window._docCopyClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
-                + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
-                + '<div id="doccopy-body" style="flex:1; min-height:0; overflow-y:auto; padding:12px 18px;"></div></div>';
-            document.body.appendChild(ov);
-            if (window._makeDraggable) { try { window._makeDraggable('doccopy-box', 'doccopy-head'); } catch (e) { /* 〃 */ } }
-            if (window._bindClickToFront) { try { window._bindClickToFront('doccopy-overlay'); } catch (e) { /* 〃 */ } }
-        }
-        ov.style.display = 'flex';
-        if (window.bringModalToFront) { try { window.bringModalToFront('doccopy-overlay'); } catch (e) { /* 〃 */ } }
-        document.getElementById('doccopy-title').textContent = '📂 ' + _t('불러오기 — ', 'Import — ') + (form.label || form.id);
-        _docCopyRender();
-    };
-    window._docCopyClose = function () {
-        var ov = document.getElementById('doccopy-overlay'); if (ov) ov.style.display = 'none';
-    };
-    window._docCopyFile = function () {
-        window._docCopyClose();
-        var form = _formById(window._docState.formId);
-        if (form && typeof form.importPick === 'function') { form.importPick(); return; }
-        window._docImportFilePick();
-    };
-    window._docCopySource = function (src) {
-        _docCopyState.src = src;
-        if (src === 'other' && !_docCopyState.projects) window._docCopyLoadProjects();
-        _docCopyRender();
-    };
-    window._docCopyLoadProjects = async function () {
-        _docCopyState.loading = true; _docCopyState.err = ''; _docCopyRender();
-        try {
-            var list = window._loadProjectIndexForModal ? await window._loadProjectIndexForModal() : [];
-            var cur = window.currentDriveFileId || '';
-            _docCopyState.projects = (list || []).filter(function (p) { return p && p.drive_file_id && p.drive_file_id !== cur; })
-                .map(function (p) { p._sim = window._docSimilarScore(p); return p; })
-                .sort(function (a, b) { return (b._sim - a._sim) || String(b.updated_at || '').localeCompare(String(a.updated_at || '')); });
-            if (!_docCopyState.projects.length) _docCopyState.err = _t('다른 프로젝트 목록을 읽지 못했습니다(저장소 연결을 확인해 주세요).', 'Could not read the project list.');
-        } catch (e) { _docCopyState.err = String(e && e.message || e); _docCopyState.projects = []; }
-        _docCopyState.loading = false; _docCopyRender();
-    };
-    window._docCopyPickProject = async function (fileId) {
-        _docCopyState.projId = fileId; _docCopyState.docs = null; _docCopyState.err = '';
-        if (!fileId) { _docCopyRender(); return; }
-        _docCopyState.loading = true; _docCopyRender();
-        try {
-            var res = await gapi.client.drive.files.get({ fileId: fileId, alt: 'media', supportsAllDrives: true });
-            var d = res && (res.result || (typeof res.body === 'string' ? JSON.parse(res.body) : null));
-            _docCopyState.docs = (d && d.tabData && d.tabData.documents) || {};
-        } catch (e) { _docCopyState.err = _t('그 프로젝트 파일을 읽지 못했습니다: ', 'Could not read that project: ') + (e && (e.message || (e.result && e.result.error && e.result.error.message)) || e); }
-        _docCopyState.loading = false; _docCopyRender();
-    };
-    var _docCopyRender = function () {
-        var body = document.getElementById('doccopy-body'); if (!body) return;
-        var S = _docCopyState, form = _formById(S.formId); if (!form) return;
-        var here = _docCopyHere(form.id);
-        var hereLbl = _docCopyLabel({ unit: window.mcActiveUnit || '', round: form.perRound ? (window._docState.round || '') : '', rev: here.rev });
-        var pill = function (on) {
-            return 'height:28px; padding:0 12px; border-radius:14px; font-size:12px; font-weight:bold; cursor:pointer; font-family:inherit;'
-                + (on ? ' background:var(--ui-accent, #00707d); color:#fff; border:1px solid var(--ui-accent, #00707d);'
-                      : ' background:#fff; color:#555; border:1px solid var(--ui-cell-line, #dee2e6);');
-        };
-        var h = '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">'
-            + '<button onclick="window._docCopySource(\'here\')" style="' + pill(S.src === 'here') + '">' + _esc(_t('이 프로젝트', 'This project')) + '</button>'
-            + '<button onclick="window._docCopySource(\'other\')" style="' + pill(S.src === 'other') + '">' + _esc(_t('다른 프로젝트', 'Other project')) + '</button>'
-            + '<span style="flex:1;"></span>'
-            + '<button onclick="window._docCopyFile()" style="' + pill(false) + '">📄 ' + _esc(_t('파일에서', 'From file')) + '</button></div>'
-            + '<div style="font-size:12px; color:#555; margin-bottom:8px;">' + _esc(_t('담을 곳: 지금 보고 있는 문서 — ', 'Into: the document you are viewing — ')) + '<b>' + _esc(hereLbl) + '</b></div>';
-        var list = [];
-        if (S.src === 'here') {
-            list = _docCopyCandidates((window.tabData || {}).documents, form.id)
-                .filter(function (x) { return !(x.key === here.key && x.rev === here.rev); });
-        } else {
-            h += '<div style="margin-bottom:8px;"><select onchange="window._docCopyPickProject(this.value)" style="height:28px; max-width:100%; font-size:12px; border:1px solid var(--ui-cell-line, #dee2e6); border-radius:6px; font-family:inherit;">'
-               + '<option value="">' + _esc(S.projects ? _t('— 프로젝트 고르기 (' + S.projects.length + ') —', '— pick a project —') : _t('목록 읽는 중…', 'Loading…')) + '</option>';
-            (S.projects || []).forEach(function (p) {
-                var nm = (p._sim >= window.DOC_SIMILAR_SCORE.min ? '★ ' : '') + ([p.customer, p.model].filter(Boolean).join(' · ') || p.file_name);
-                h += '<option value="' + _esc(p.drive_file_id) + '"' + (p.drive_file_id === S.projId ? ' selected' : '') + '>'
-                   + _esc(nm + (p.team ? '  [' + p.team + ']' : '') + (p.assignee ? '  👤' + p.assignee : '')) + '</option>';
-            });
-            h += '</select></div>';
-            if (S.docs) list = _docCopyCandidates(S.docs, form.id);
-        }
-        S.list = list;
-        if (S.err) h += '<div style="color:#b1432f; font-size:12px; margin-bottom:8px;">⚠️ ' + _esc(S.err) + '</div>';
-        if (S.loading) h += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">⏳ ' + _esc(_t('읽는 중…', 'Loading…')) + '</div>';
-        else if (S.src === 'other' && !S.docs) h += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('위에서 프로젝트를 고르세요.', 'Pick a project above.')) + '</div>';
-        else if (!list.length) h += '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('가져올 ' + (form.label || '') + ' 문서가 없습니다(적힌 내용이 있는 것만 보입니다).', 'No document with content.')) + '</div>';
-        else {
-            h += '<table class="ui-line-tbl" style="border-collapse:collapse; width:100%; font-size:12.5px;"><thead><tr>'
-               + '<th style="padding:10px 8px; border:1px solid var(--ui-cell-line, #dee2e6);">' + _esc(_t('문서', 'Document')) + '</th>'
-               + '<th style="padding:10px 8px; border:1px solid var(--ui-cell-line, #dee2e6); width:70px;">' + _esc(_t('적힌 칸', 'Filled')) + '</th>'
-               + '<th style="padding:10px 8px; border:1px solid var(--ui-cell-line, #dee2e6); width:210px;">' + _esc(_t('가져오기', 'Import')) + '</th></tr></thead><tbody>';
-            list.forEach(function (x, i) {
-                h += '<tr><td style="padding:6px 8px; border:1px solid var(--ui-cell-line, #dee2e6);">' + _esc(_docCopyLabel(x)) + '</td>'
-                   + '<td style="padding:6px 8px; border:1px solid var(--ui-cell-line, #dee2e6); text-align:right;">' + x.n + '</td>'
-                   + '<td style="padding:6px 8px; border:1px solid var(--ui-cell-line, #dee2e6); text-align:center; white-space:nowrap;">'
-                   + '<button onclick="window._docCopyDo(' + i + ',\'fill\')" title="' + _esc(_t('지금 문서의 빈 칸만 채웁니다 — 적어 둔 값은 그대로', 'Fill empty fields only')) + '" style="' + pill(false) + ' height:22px; padding:0 8px; font-size:11.5px;">' + _esc(_t('빈 칸만 채우기', 'Fill empty')) + '</button> '
-                   + '<button onclick="window._docCopyDo(' + i + ',\'replace\')" title="' + _esc(_t('지금 문서를 이 문서 내용으로 통째로 바꿉니다', 'Replace everything')) + '" style="' + pill(false) + ' height:22px; padding:0 8px; font-size:11.5px; color:#c92a2a;">' + _esc(_t('통째로 바꾸기', 'Replace')) + '</button></td></tr>';
-            });
-            h += '</tbody></table>';
-        }
-        body.innerHTML = h;
-    };
-    // ── 🧭 처음 쓰는 문서 — "비슷한 문서를 가져와 고쳐 쓰기" 띠 (2026-12-04 사용자 요청) ─────────────
+    // ── 🧭 처음 쓰는 문서 — "비슷한 문서를 가져와 고쳐 쓰기" 띠 · 📂 불러오기 창 (2026-12-04 사용자 요청) ──────
     //  "문서를 최초 작성할 때 유사한 모델 및 현재 프로젝트 이전 Rev 문서를 가져와서 수정하는 방식으로"
-    //  → 지금 문서에 사람이 적은 값이 하나도 없으면 종이 맨 위에 띠를 띄운다(인쇄엔 안 나온다):
-    //    ① 이 프로젝트의 가장 가까운 문서 둘까지(같은 모델의 앞 리비전 → 같은 모델 다른 리비전 → 다른 모델·회차)
-    //    ② 색인 점수로 가장 비슷한 다른 프로젝트(★, `_docSimilarScore`) → 누르면 그 프로젝트를 고른 채 창이 열린다
-    //    ③ 더 보기(창) · 처음부터 쓰기(띠 닫기 — `_startDismissed`, 저장된다)
-    //  가져오기는 '빈 칸만 채우기'(빈 문서라 통째와 같다 — 확인창 없음).
-    var _docStartList = [];
-    var _docStartPick = function (formId) {
-        var form = _formById(formId), here = _docCopyHere(formId);
-        var all = _docCopyCandidates((window.tabData || {}).documents, formId)
-            .filter(function (x) { return !(x.key === here.key && x.rev === here.rev); });
-        var rn = function (r) { var m = String(r || '').match(/^R(\d+)$/); return m ? parseInt(m[1], 10) : 0; };
-        var curN = rn(here.rev);
-        var rank = function (x) {
-            if (x.key === here.key) {                                       // 같은 모델·회차의 다른 리비전
-                var n = rn(x.rev);
-                return n < curN ? 1000 - (curN - n) : 800 + n;               // 바로 앞 리비전이 맨 위
-            }
-            var sameRound = !form.perRound || x.round === (window._docState.round || '');
-            // 같은 회차의 다른 모델이면 같은 리비전 번호가 먼저(MVD R2 ↔ TVD R2), 다른 회차면 가장 최근 리비전이 먼저
-            return sameRound ? 500 + (x.rev === here.rev ? 50 : 0) + rn(x.rev) : 200 + rn(x.rev);
-        };
-        return all.sort(function (a, b) { return rank(b) - rank(a); });
-    };
-    window._docStartBannerHtml = function (form) {
-        if (!form || form.noStartBanner) return '';
-        var leaf = _docData(form.id);
-        if (leaf._startDismissed || _docCopyCount(leaf)) return '';
-        var S = _docCopyState;
-        _docStartList = _docStartPick(form.id).slice(0, 2);
-        var open = !!((window.projectMeta || {}).고객사 || (window.projectMeta || {}).모델명);
-        if (open && !S.projects && !S.loading && !S._bannerLoad && window._loadProjectIndexForModal) {
-            S._bannerLoad = true;
-            window._docCopyLoadProjects().then(function () { if (document.getElementById('doc-start-banner')) window._docRender(); });
-        }
-        var sim = (S.projects || []).filter(function (p) { return p._sim >= window.DOC_SIMILAR_SCORE.min; })[0];
-        var btn = 'height:24px; padding:0 10px; border-radius:12px; font-size:11.5px; font-weight:bold; cursor:pointer; font-family:inherit;'
-                + ' background:#fff; color:var(--ui-accent, #00707d); border:1px solid var(--ui-accent, #00707d); margin:2px 4px 2px 0;';
-        var h = '<div id="doc-start-banner" class="doc-noprint" style="margin:0 0 12px; padding:8px 12px; background:#fff8e1; border:1px solid #f1d58a;'
-              + ' border-radius:6px; font-size:12px; color:#5c4a12;">'
-              + '<div style="margin-bottom:4px;">📝 ' + _esc(_t('처음 쓰는 문서입니다 — 비슷한 문서를 가져와 바뀐 곳만 고치세요.', 'New document — start from a similar one and edit what changed.')) + '</div>';
+    //  [2026-12-07] 띠·고르기 창·유사 프로젝트 점수는 **공용 엔진**(js/98-start-similar.js)으로 옮겼다 —
+    //    Customer SPEC·지원 해상도·M.C 도 같은 띠를 쓴다(docs/start-from-similar-review.md). 여기는 Document 어댑터만:
+    //    빈 판정 `_docCopyCount` · 후보 `_docCopyCandidates` · 가져오기 `_docCopyApply`(위, 그대로).
+    //  ⚠️ 출처 문서는 **읽기만** 한다(엔진에 다른 프로젝트 쓰기 길이 없다). 기본은 '빈 칸만 채우기'.
+    var _docFormNow = function () { return _formById((window._docState || {}).formId); };
+    window.START_SIMILAR = window.START_SIMILAR || {};
+    window.START_SIMILAR['doc'] = {
+        get label() { var f = _docFormNow(); return f ? (f.label || f.id) : 'Document'; },
+        other: true,
+        get pickText() { return _t('다른 문서 고르기…', 'Pick another…'); },
+        get bannerText() { return _t('처음 쓰는 문서입니다 — 비슷한 문서를 가져와 바뀐 곳만 고치세요.', 'New document — start from a similar one and edit what changed.'); },
+        noBanner: function () { var f = _docFormNow(); return !f || !!f.noStartBanner; },
+        dismissed: function () { var f = _docFormNow(); return !!(f && _docData(f.id)._startDismissed); },
+        dismiss: function () {
+            var f = _docFormNow(); if (!f) return;
+            _docData(f.id)._startDismissed = true;
+            _markDirty();
+        },
+        here: function () {
+            var f = _docFormNow(), h = _docCopyHere(f.id);
+            return { key: h.key, unit: window.mcActiveUnit || '', round: f.perRound ? ((window._docState && window._docState.round) || '') : '', rev: h.rev };
+        },
+        hereLabel: function () { var h = this.here(); return _docCopyLabel(h); },
+        hereCount: function () { var f = _docFormNow(); return f ? _docCopyCount(_docData(f.id)) : 0; },
+        candidates: function (td) {
+            var f = _docFormNow(); if (!f) return [];
+            return _docCopyCandidates((td || {}).documents, f.id).map(function (x) { x.data = x.leaf; return x; });
+        },
+        apply: function (cand, mode) {
+            var f = _docFormNow(); if (!f) return 0;
+            var n = window._docCopyApply(f.id, cand.data, mode);
+            window._docRender();
+            return n;
+        },
+        rerender: function () { window._docRender(); },
+        labelOf: function (x) { return _docCopyLabel(x); },
+        fileImport: function () {
+            var f = _docFormNow();
+            if (f && typeof f.importPick === 'function') { f.importPick(); return; }
+            window._docImportFilePick();
+        },
         // 🏷 [2026-12-04 라벨사양서] 회차·리비전을 같이 쓰는 서식은 **이 회차가 통째로 비었을 때** 이전 회차를 리비전째(R1·R2…) 가져오는 단추가 먼저
         //    (예전엔 표 안에 따로 '이 회차는 아직 비어 있습니다' 줄이 떴다 — 띠와 두 번 묻지 않게 그 줄은 띠가 있을 땐 안 띄운다)
-        var roundFrom = (form.perRound && form.perRevision && form.id === 'label-spec') ? _labelRoundCopySource() : '';
-        if (roundFrom) {
-            h += '<button onclick="window._docLabelRoundCopy(\'' + _esc(roundFrom) + '\')" title="' + _esc(_t(roundFrom + ' 의 리비전 전부(R1·R2…)를 이 회차로 가져옵니다', 'Copy all revisions of ' + roundFrom)) + '" style="' + btn + '">📦 '
+        extraHtml: function (btn) {
+            var f = _docFormNow();
+            var roundFrom = (f && f.perRound && f.perRevision && f.id === 'label-spec') ? _labelRoundCopySource() : '';
+            if (!roundFrom) return '';
+            return '<button onclick="window._docLabelRoundCopy(\'' + _esc(roundFrom) + '\')" title="' + _esc(_t(roundFrom + ' 의 리비전 전부(R1·R2…)를 이 회차로 가져옵니다', 'Copy all revisions of ' + roundFrom)) + '" style="' + btn + '">📦 '
                + _esc(_t(roundFrom + ' 전체(리비전째) 가져오기', 'Copy all of ' + roundFrom)) + '</button>';
         }
-        _docStartList.forEach(function (x, i) {
-            h += '<button onclick="window._docStartFrom(' + i + ')" style="' + btn + '">📋 ' + _esc(_docCopyLabel(x)) + _esc(_t(' 에서 가져오기', '')) + '</button>';
-        });
-        if (sim) {
-            var nm = [sim.customer, sim.model].filter(Boolean).join(' · ') || sim.file_name;
-            h += '<button onclick="window._docStartOther(\'' + _esc(sim.drive_file_id) + '\')" title="' + _esc(_t('고객사·프로젝트·인치·팀이 비슷한 프로젝트 — 그 프로젝트의 문서 목록을 엽니다', 'Similar project')) + '" style="' + btn + '">★ '
-               + _esc(_t('유사 프로젝트: ', 'Similar: ') + nm) + '</button>';
-        }
-        h += '<button onclick="window._docCopyOpen()" style="' + btn + '">📂 ' + _esc(_t('다른 문서 고르기…', 'Pick another…')) + '</button>'
-           + '<a href="#" onclick="window._docStartDismiss();return false;" style="margin-left:6px; color:#888; font-size:11.5px;">' + _esc(_t('처음부터 쓰기', 'Start blank')) + '</a>'
-           + '</div>';
-        return h;
     };
-    window._docStartFrom = function (i) {
-        var x = _docStartList[i], formId = window._docState.formId; if (!x) return;
-        var n = window._docCopyApply(formId, x.leaf, 'fill');
-        window._docRender();
-        _toast('📋 ' + _t('[' + _docCopyLabel(x) + '] 에서 ' + n + '칸을 가져왔습니다 — 바뀐 곳만 고치세요.', 'Imported ' + n + ' field(s).'), 'success');
-    };
-    window._docStartOther = function (fileId) {
-        window._docCopyOpen();
-        _docCopyState.src = 'other';
-        window._docCopyPickProject(fileId);
-    };
-    window._docStartDismiss = function () {
-        var formId = window._docState.formId; if (!formId) return;
-        _docData(formId)._startDismissed = true;
-        _markDirty(); window._docRender();
-    };
-    window._docCopyDo = function (i, mode) {
-        var S = _docCopyState, x = S.list[i]; if (!x) return;
-        var form = _formById(S.formId);
-        var from = (S.src === 'other' ? _t('다른 프로젝트 ', 'other project ') : '') + _docCopyLabel(x);
-        if (mode === 'replace' && !confirm(_t('지금 보고 있는 ' + (form.label || '') + ' 문서를 [' + from + '] 내용으로 통째로 바꿉니다.\n지금 적혀 있는 값은 사라집니다. 계속할까요?',
-                                              'Replace the current document with [' + from + ']? Current values will be lost.'))) return;
-        var n = window._docCopyApply(S.formId, x.leaf, mode);
-        window._docCopyClose();
-        window._docRender();
-        _toast('📂 ' + (n ? _t('[' + from + '] 에서 ' + n + '칸을 가져왔습니다.', 'Imported ' + n + ' field(s) from [' + from + '].')
-                          : _t('가져올 빈 칸이 없었습니다 — 이미 다 적혀 있습니다.', 'Nothing to fill.')), n ? 'success' : 'info');
-    };
+    // 옛 입구 이름은 그대로 둔다(📂 불러오기 단추·표 안 회차 줄·인쇄 정리가 부른다)
+    window._docStartBannerHtml = function () { return window._ssBannerHtml ? window._ssBannerHtml('doc') : ''; };
+    window._docCopyOpen = function () { if (window._ssOpen) window._ssOpen('doc'); };
+    window._docCopyClose = function () { if (window._ssClose) window._ssClose(); };
+    window._docCopyFile = function () { if (window._ssFile) window._ssFile(); };
+    window._docStartDismiss = function () { if (window._ssDismiss) window._ssDismiss('doc'); };
 
     // ── 💾 원본저장 (.docx) ─────────────────────────────────────────────
     //  [2026-11-09 사용자 요청] "문서 출력 버튼은 브라우저 인쇄로 대체할 거니까 삭제하고,
@@ -10931,7 +10765,7 @@
             });
         });
         // 화면 전용(인쇄 안 되는 것)·버튼은 뺀다, 접힌 구역은 편다, 누르는 속성은 지운다
-        clone.querySelectorAll('.doc-noprint, button, script, #doc-start-banner').forEach(function (e) { e.remove(); });
+        clone.querySelectorAll('.doc-noprint, button, script, .ss-banner').forEach(function (e) { e.remove(); });
         clone.querySelectorAll('[style*="display:none"], [style*="display: none"]').forEach(function (e) {
             if (e.classList.contains('doc-sec-wrap') || e.closest('.doc-sec-wrap')) e.style.display = '';
         });
