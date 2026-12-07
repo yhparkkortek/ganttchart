@@ -440,6 +440,13 @@
         var v = validateWriteArgs(tool, rawArgs);
         if (v.error) return { ok: false, tool: tool, message: v.error };
 
+        // [2026-12-07 실측] 전체 답장 초안의 참조(cc)에 내 주소가 들어갔다(지시해도 AI 가 안 뺐다) — 코드가 뺀다
+        if (tool.id === 'gw_mail_send' && v.args.cc) {
+            var meN = (window.getActiveUserName && window.getActiveUserName()) || '';
+            var meE = meN && window._addrFindByName ? ((window._addrFindByName(meN) || {}).email || '') : '';
+            if (meE) v.args.cc = String(v.args.cc).split(',').map(function (x) { return x.trim(); })
+                .filter(function (x) { return x && x.toLowerCase() !== meE.toLowerCase(); }).join(', ');
+        }
         if (tool.id === 'gw_mail_send' && context) {
             var known = _qaCollectKnownEmails(context.steps, context.question);
             var bad = _qaUnknownEmails(v.args.to, known).concat(_qaUnknownEmails(v.args.cc, known));
