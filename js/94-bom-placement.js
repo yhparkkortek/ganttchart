@@ -696,6 +696,8 @@
             '#bp-meas .bm-lbl{position:absolute;transform:translate(-50%,-130%);white-space:nowrap;background:#1c7ed6;color:#fff;border-radius:4px;padding:1px 6px;font:600 11.5px/16px Arial,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.3);}',
             '#bp-meas .bm-lbl small{font-weight:400;opacity:.85;margin-left:6px;}',
             '#bp-meas .bm-lbl.live{background:#495057;}',
+            '#bp-meas .bm-lbl a{pointer-events:auto;cursor:pointer;margin-left:6px;padding:0 3px;border-radius:3px;color:#fff;opacity:.75;text-decoration:none;}',
+            '#bp-meas .bm-lbl a:hover{opacity:1;background:#c92a2a;}',
             '#bp-stage{cursor:grab;display:flex;flex-direction:column;}', '#bp-stage>#bp-canvas{margin:auto;flex:none;}',   // 작으면 가운데(확대해도 커서 자리 고정), 크면 스크롤 '#bp-stage.bp-panning,#bp-stage.bp-panning *{cursor:grabbing !important;}',
             '#bp-canvas img.bp-img{display:block;width:100%;user-select:none;-webkit-user-drag:none;}',
             '#bp-canvas.armed img.bp-img{cursor:crosshair;}',
@@ -1283,12 +1285,13 @@
         var segs = list.map(function (m) { return { a: m.a, b: m.b, live: false }; });
         if (M.on && M.a && M.hover) segs.push({ a: M.a, b: M.hover, live: true });
         var svg = '', h = '';
-        segs.forEach(function (s0) {
+        segs.forEach(function (s0, si) {
             svg += '<line x1="' + fx(s0.a) + '" y1="' + fy(s0.a) + '" x2="' + fx(s0.b) + '" y2="' + fy(s0.b) + '" stroke="' + (s0.live ? '#495057' : '#1c7ed6') + '" stroke-width="1.6"' + (s0.live ? ' stroke-dasharray="5 4"' : '') + ' vector-effect="non-scaling-stroke"/>';
             var dx = s0.b.x - s0.a.x, dy = s0.b.y - s0.a.y, L = Math.sqrt(dx * dx + dy * dy);
             h += '<div class="bm-pt" style="left:' + fx(s0.a) + '%;top:' + fy(s0.a) + '%;"></div><div class="bm-pt" style="left:' + fx(s0.b) + '%;top:' + fy(s0.b) + '%;"></div>'
                 + '<div class="bm-lbl' + (s0.live ? ' live' : '') + '" data-bm-len="' + L + '" style="left:' + (fx(s0.a) + fx(s0.b)) / 2 + '%;top:' + (fy(s0.a) + fy(s0.b)) / 2 + '%;">' + _esc(measFmt(L, u))
-                + '<small>ΔX ' + _esc(measFmt(Math.abs(dx), '')) + ' · ΔY ' + _esc(measFmt(Math.abs(dy), '')) + '</small></div>';
+                + '<small>ΔX ' + _esc(measFmt(Math.abs(dx), '')) + ' · ΔY ' + _esc(measFmt(Math.abs(dy), '')) + '</small>'
+                + (s0.live ? '' : '<a data-bm-del="' + si + '" title="' + _esc(_t('이 치수 지우기', 'Delete this measurement')) + '">✕</a>') + '</div>';
         });
         if (M.on && M.hover && !(M.a && M.hover)) h += '<div class="bm-pt' + (M.hover.snap ? ' snap' : '') + '" style="left:' + fx(M.hover) + '%;top:' + fy(M.hover) + '%;"></div>';
         else if (M.on && M.hover && M.hover.snap) h += '<div class="bm-pt snap" style="left:' + fx(M.hover) + '%;top:' + fy(M.hover) + '%;"></div>';
@@ -1395,6 +1398,12 @@
             if ((a = t.closest('[data-bp-filter]'))) { ST.filter = a.getAttribute('data-bp-filter'); renderLeft(); return; }
             if ((a = t.closest('[data-bp-sheet]'))) {
                 var d1 = dataW(); d1.active = a.getAttribute('data-bp-sheet'); ST.panel = ''; ST.armPt = null;
+                renderRight(); return;
+            }
+            if ((a = t.closest('[data-bm-del]'))) {   // 📏 치수 하나 지우기(Ctrl+Z 로 되살림)
+                ev.stopPropagation();
+                var shd = activeSheet(dataW()), di = +a.getAttribute('data-bm-del');
+                if (shd && shd.meas && shd.meas[di]) { shd.meas.splice(di, 1); if (!shd.meas.length) delete shd.meas; _dirty(); }
                 renderRight(); return;
             }
             if (ST.meas.on && t.closest('#bp-canvas') && measGeo(activeSheet())) { measClick(ev); return; }

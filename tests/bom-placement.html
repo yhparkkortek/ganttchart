@@ -437,6 +437,13 @@ function clickAt(W, el, fx, fy) {
     ok(smz.meas && smz.meas.length === 2 && smz.meas[0].a.x === 0 && smz.meas[0].b.x === 400, '잰 치수가 자료에 저장됨(도면 좌표)');
     W.bomPlacementClose && W.bomPlacementClose(); W.bomPlacementOpen(); I.dataW().active = sDxf.id; W.bomPlacementRender(); await sleep(300);
     ok(D.querySelectorAll('#bp-meas .bm-lbl').length === 2, '창을 다시 열어도 잰 치수가 보임');
+    var dl = D.querySelectorAll('#bp-meas [data-bm-del]');
+    ok(dl.length === 2, '치수마다 ✕ 지우기');
+    dl[0].dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true })); await sleep(60);
+    var sm1 = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0].meas;
+    ok(sm1 && sm1.length === 1 && Math.abs(sm1[0].a.x - 200) < 2 && D.querySelectorAll('#bp-meas .bm-lbl').length === 1, '✕ = 그 치수 하나만 지움(저장에서도)');
+    D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); await sleep(80);
+    ok(D.querySelectorAll('#bp-meas .bm-lbl').length === 2, 'Ctrl+Z 로 지운 치수 되살림');
     D.querySelector('#bp-right [data-bp-act="meas-clear"]').click(); await sleep(60);
     ok(!D.getElementById('bp-meas') && !I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0].meas, '치수 지우기(저장에서도)');
     ok(/부품배치\(도면뷰어\)/.test((D.getElementById('bom-place-btn') || {}).textContent || ''), 'BOM 헤더 버튼 이름 = 부품배치(도면뷰어)');
