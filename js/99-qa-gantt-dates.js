@@ -155,15 +155,19 @@
         var L = ['🏁 **' + cell((ctx.meta && (ctx.meta.프로젝트명 || ctx.meta.모델명)) || T('열린 프로젝트', 'open project')) + '** ' + T('마일스톤', 'milestones'), '',
                  '| ' + T('단계', 'Stage') + ' | ' + T('계획', 'Plan') + ' | ' + T('실적', 'Actual') + ' |', '|---|---|---|'];
         (window.DOC_MILESTONES || []).forEach(function (m) {
-            var p = ms.plan[m.stage] || '', a = ms.actual[m.stage] || '', pt = tsOf(p);
-            var isNext = !next && !a && pt && pt >= today;
-            if (isNext) next = { label: m.label, ts: pt, date: p };
-            L.push('| ' + (isNext ? '**▶ ' + m.label + '**' : m.label) + ' | ' + (p || '-') + ' | ' + (a || '-') + ' |');
+            var p = ms.plan[m.stage] || '', a = ms.actual[m.stage] || '', pt = tsOf(p), at = tsOf(a);
+            // ⚠️ [2026-12-07 실측] 실적 칸에 **앞날 날짜**(예상일)를 적어 두는 프로젝트가 있다(STELLAR32 ES End 실적 2027-02-11).
+            //    실적이 적혀 있다고 끝난 게 아니다 — 그 날이 지났을 때만 끝난 단계로 본다.
+            var done = !!at && at <= today;
+            var isNext = !next && !done && ((pt && pt >= today) || (at && at > today));
+            if (isNext) next = { label: m.label, ts: pt || at, date: p || a, fc: (at && at > today) ? a : '' };
+            L.push('| ' + (isNext ? '**▶ ' + m.label + '**' : m.label) + ' | ' + (p || '-') + ' | ' + (a ? a + (at > today ? T(' (예정)', ' (planned)') : '') : '-') + ' |');
         });
         L.push('');
         if (next) {
             var dd = Math.round((next.ts - today) / 86400000);
-            L.push(T('다음 마일스톤: **' + next.label + '** — ' + next.date + ' (D-' + dd + ')', 'Next: **' + next.label + '** — ' + next.date + ' (D-' + dd + ')'));
+            L.push(T('다음 마일스톤: **' + next.label + '** — 계획 ' + next.date + ' (D-' + dd + ')', 'Next: **' + next.label + '** — plan ' + next.date + ' (D-' + dd + ')')
+                   + (next.fc && next.fc !== next.date ? T(' · 실적 칸 예정일 ' + next.fc, ' · actual cell says ' + next.fc) : ''));
             if (parsed.remain && (window.globalData || []).length > 1) {
                 var res = window._qaGanttDatesPick({ kind: { id: 'due' }, period: null, range: [new Date(today), new Date(next.ts)] }, now);
                 var open = res.rows.filter(function (x) { return !x.done; });
