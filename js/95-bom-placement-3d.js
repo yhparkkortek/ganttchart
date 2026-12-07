@@ -238,7 +238,7 @@
             + '<span title="' + _esc(_t('분해 — 부품을 중심에서 바깥으로 벌린다', 'Explode')) + '" style="display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid #cfd8e3; border-radius:6px; padding:0 6px; height:22px; font-size:11.5px; color:#555;">'
             + _esc(_t('분해', 'Explode')) + ' <input data-b3ex type="range" min="0" max="100" value="0" style="width:90px; height:14px; margin:0;"></span>'
             + B('axial', '↕ ' + _t('축 방향', 'Axial'), _t('축 방향 분해 — 사방으로 흩지 않고 부품이 쌓인 방향(모델의 가장 얇은 축)으로만 층층이 벌린다', 'Axial explode — separate parts only along the stacking (thinnest) axis'))
-            + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(돌리기는 꺼짐) — 옮긴 자리는 저장', 'Drag parts to move them (saved)'))
+            + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(빈 곳을 끌면 돌리기) — 옮긴 자리는 저장', 'Drag parts to move them (saved); drag empty space to rotate'))
             + B('reset', '↺ ' + _t('조립', 'Assemble'), _t('분해·옮긴 자리를 모두 원래대로', 'Reset explode and moves'))
             + B('harness', '🔌 ' + _t('하네스', 'Harness'), _t('커넥터를 차례로 눌러 하네스(케이블)를 그린다 — 중간 경유점도 누르기 · 더블클릭/Enter/다시 누르기 = 완료 · Backspace 한 점 취소 · Esc 취소', 'Click connectors to draw a harness'))
             + B('hshow', _t('하네스 보기', 'Show harness'), _t('그린 하네스를 보이기/감추기 — 감추면 하네스 코드 칩도 같이 숨는다', 'Show/hide harnesses'))
@@ -1301,8 +1301,10 @@
         if (a === 'drag') {
             v.dragMode = !v.dragMode;
             paintToggles(v);
-            v.controls.enableRotate = !v.dragMode;   // 끄는 동안 왼쪽 끌기 = 부품 옮기기(오른쪽 끌기 이동·휠 확대는 그대로)
-            status(v, v.dragMode ? _t('✋ 부품을 끌어 옮기세요 — 다시 누르면 돌리기로', '✋ Drag parts — click again to rotate') : '');
+            // 🔄 [2026-12-07 사용자 신고 "끌어서 분해를 클릭하면 뷰어 회전이 안되네"] 돌리기는 끄지 않는다 —
+            //    부품 위에서 누르면 그 부품을 옮기고(pointerdown 이 controls 를 잠시 끈다), 빈 곳을 끌면 돌린다
+            v.controls.enableRotate = true;
+            status(v, v.dragMode ? _t('✋ 부품을 끌어 옮기세요 — 빈 곳을 끌면 돌리기 · 다시 누르면 끔', '✋ Drag parts — drag empty space to rotate') : '');
             return;
         }
         if (a === 'reset') {
