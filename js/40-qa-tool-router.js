@@ -42,7 +42,10 @@
         // 이 앱 자체 데이터 — 그룹웨어 '보고'·메일 서버 미분류 큐로 새던 질문(2026-12-07 실측)
         { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine', args: {} },
         { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } },
-        { re: /M\.C|\bMC\b|원가|재료비/i, not: /\d{6}/, id: 'qa_project_mc', args: {} }      // 자재번호가 있으면 SAP 단가 질문
+        { re: /M\.C|\bMC\b|원가|재료비/i, not: /\d{6}/, id: 'qa_project_mc', args: {} },     // 자재번호가 있으면 SAP 단가 질문
+        // [2026-12-07 실측] "개발3팀 사람 몇 명" — AI 가 그룹웨어 주소록(이름만 찾음)을 세 번 고르고 0명이라 했다
+        { re: /([가-힣A-Za-z0-9]+(?:팀|실|부|센터))\s*(?:사람|인원|직원|명단|구성원|몇\s*명|누구|멤버)/,
+          id: 'qa_address_book', argsFrom: function (q) { var m = /([가-힣A-Za-z0-9]+(?:팀|실|부|센터))\s*(?:사람|인원|직원|명단|구성원|몇\s*명|누구|멤버)/.exec(q); return { dept: m ? m[1] : '' }; } }
     ];
 
     // 📅 [2026-12-07 실측] "이번 주 회의실 예약 현황" — 예약 조회가 날짜 하나씩이라 AI 가 날짜를 직접 골라
@@ -1512,7 +1515,7 @@
                 if (!_pg.ok) return { reply: _pg.message, calls: calls };
             }
             onStep('🔍 ' + window._t(_pt.title + ' 조회 중...', 'Running ' + _pt.id + '...'));
-            var _pr = await window._qaRunTool(_pre[_pi].id, _pre[_pi].args);
+            var _pr = await window._qaRunTool(_pre[_pi].id, _pre[_pi].argsFrom ? _pre[_pi].argsFrom(question) : _pre[_pi].args);
             steps.push(_pr);
             var _pc = { id: _pr.id, args: _pr.args || {}, ok: _pr.ok, count: _pr.count, message: _pr.message || '' };
             if (_pr.ok && (window.QA_ROW_CHIPS || {})[_pr.id] && Array.isArray(_pr.rows) && _pr.rows.length) _pc.rows = _pr.rows;
