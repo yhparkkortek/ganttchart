@@ -15,7 +15,9 @@
         maxDepth: 6,          // 블록 안 블록 최대 깊이
         arcSeg: 48,           // 원호 한 바퀴를 몇 조각으로(타원·회전 블록용)
         snapMax: 400000,      // 📏 치수 재기 스냅 점(선 꼭짓점) 최대 개수 — 넘으면 앞에서부터만
-        circleMax: 50000      // 📏 반지름 재기용 원·호 최대 개수
+        circleMax: 50000,     // 📏 반지름 재기용 원·호 최대 개수
+        closedMax: 20000,     // 📏 면적 재기용 닫힌 도형 최대 개수
+        closedPtsMax: 5000    //    도형 하나의 꼭짓점이 이보다 많으면 면적 고르기에서 뺀다
     };
     // $INSUNITS → 단위 이름(모르면 '' — 숫자만 보여 준다)
     var UNITS = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm', 8: 'µin', 9: 'mil', 10: 'yd', 13: 'µm', 14: 'dm'
@@ -172,6 +174,20 @@
         if (secs.HEADER) for (i = secs.HEADER.from; i < (secs.HEADER.to || pairs.length) - 1; i++) {
             if (pairs[i][0] === 9 && String(pairs[i][1]).trim() === '$INSUNITS') { units = UNITS[parseInt(pairs[i + 1][1], 10)] || ''; break; }
         }
+        // 📏 면적 재기용 닫힌 도형(닫힌 폴리선·원·SOLID, 또는 첫 점 = 끝 점) — [x0,y0,x1,y1,…]
+        var closedOf = function () {
+            var out = [];
+            for (var ci = 0; ci < polys.length && out.length < P.closedMax; ci++) {
+                var o = polys[ci], q = o.p, n = q.length;
+                if (n < 3 || n > P.closedPtsMax) continue;
+                var shut = o.c || (q[0][0] === q[n - 1][0] && q[0][1] === q[n - 1][1]);
+                if (!shut) continue;
+                var fa = new Float64Array(n * 2);
+                for (var cj = 0; cj < n; cj++) { fa[cj * 2] = q[cj][0]; fa[cj * 2 + 1] = q[cj][1]; }
+                out.push(fa);
+            }
+            return out;
+        };
         var cnt = 0; polys.forEach(function (o) { cnt += o.p.length; });
         var snap = new Float64Array(Math.min(cnt, P.snapMax) * 2), si = 0;
         for (var pi = 0; pi < polys.length && si < snap.length; pi++) {
@@ -179,6 +195,6 @@
             for (var qi = 0; qi < pp.length && si < snap.length; qi++) { snap[si++] = pp[qi][0]; snap[si++] = pp[qi][1]; }
         }
         return { svg: svg, n: polys.length + texts.length, skipped: skipped, w: W, h: H,
-            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, circles: circles };
+            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, circles: circles, closed: closedOf() };
     };
 })();
