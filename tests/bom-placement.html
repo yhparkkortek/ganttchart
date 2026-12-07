@@ -463,15 +463,45 @@ function clickAt(W, el, fx, fy) {
     for (var pw = 0; pw < 30 && !W._bpLastPng; pw++) await sleep(100);
     W.HTMLAnchorElement.prototype.click = aClick0;
     ok(W._bpLastPng && W._bpLastPng.type === 'image/png' && W._bpLastPng.size > 1000 && /\.png$/.test(dlName), '🖼 그림 저장 — PNG (' + (W._bpLastPng && W._bpLastPng.size) + ' bytes, ' + dlName + ')');
+    // ⟳ 회전 보기 — 핀·치수 좌표는 돌리기 전 기준 그대로
+    D.querySelector('#bp-right [data-bp-act="rot-r"]').click(); await sleep(250);
+    var cvR = D.getElementById('bp-canvas'), rR = cvR.getBoundingClientRect();
+    var shRot = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
+    ok(shRot.rot === 90 && cvR.getAttribute('data-rot') === '90' && rR.height > rR.width * 1.2, '⟳ 90° — 가로 도면이 세로로 (' + Math.round(rR.width) + '×' + Math.round(rR.height) + ')');
+    var imR = D.querySelector('#bp-canvas img.bp-img'), ptR = I.imgClient(imR, 0.25, 0.25), backR = I.imgFrac(imR, ptR.x, ptR.y);
+    ok(Math.abs(backR.x - 0.25) < 1e-6 && Math.abs(backR.y - 0.25) < 1e-6, '화면 ↔ 그림 좌표 왕복');
+    var nMkR = (shRot.marks || []).length;
+    D.querySelector('#bp-list [data-bp-item="666666"]').click(); await sleep(80);
+    imR = D.querySelector('#bp-canvas img.bp-img'); ptR = I.imgClient(imR, 0.25, 0.25);
+    var oR = { clientX: ptR.x, clientY: ptR.y, button: 0, bubbles: true, cancelable: true };
+    imR.dispatchEvent(new W.MouseEvent('mousedown', oR)); D.dispatchEvent(new W.MouseEvent('mouseup', oR)); imR.dispatchEvent(new W.MouseEvent('click', oR)); await sleep(150);
+    shRot = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
+    var mkR = (shRot.marks || [])[nMkR];
+    ok(mkR && Math.abs(mkR.x - 0.25) < 0.01 && Math.abs(mkR.y - 0.25) < 0.01, '돌린 채 찍은 핀도 돌리기 전 그림 기준으로 저장 (' + (mkR && mkR.x.toFixed(3) + ',' + mkR.y.toFixed(3)) + ')');
+    var pinEl = D.querySelector('#bp-canvas [data-bp-pin="' + nMkR + '"] .bp-pin-lbl'), pr2 = pinEl && pinEl.getBoundingClientRect();
+    imR = D.querySelector('#bp-canvas img.bp-img'); ptR = I.imgClient(imR, 0.25, 0.25);
+    ok(pr2 && Math.abs((pr2.left + pr2.width / 2) - ptR.x) < 3 && Math.abs((pr2.top + pr2.height / 2) - ptR.y) < 3 && pr2.width > pr2.height, '핀도 그 자리에 · 글자는 바로 서 있음');
+    I.state.armed = '';
+    W.HTMLAnchorElement.prototype.click = function () {}; W._bpLastPng = null; D.querySelector('#bp-right [data-bp-act="cad-png"]').click();
+    for (var pw2 = 0; pw2 < 30 && !W._bpLastPng; pw2++) await sleep(100);
+    W.HTMLAnchorElement.prototype.click = aClick0;
+    var bmR = W._bpLastPng && await W.createImageBitmap(W._bpLastPng);
+    ok(bmR && bmR.height > bmR.width, '그림 저장도 돌린 방향 그대로 (' + (bmR && bmR.width + '×' + bmR.height) + ')');
+    shRot.marks.splice(nMkR, 1);
+    D.querySelector('#bp-right [data-bp-act="rot-l"]').click(); await sleep(200);
+    shRot = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
+    ok(!shRot.rot && D.getElementById('bp-canvas').getAttribute('data-rot') === '0', '⟲ 되돌리기 → 0°');
     D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(80);
     if (/[?&]shot=cad/.test(location.search)) {   // 👀 눈으로 보기용 — 도구 줄·레이어·찾기·치수를 켠 채 멈춘다(헤드리스 --screenshot)
+      if (/rot/.test(location.search)) { D.querySelector('#bp-right [data-bp-act="rot-r"]').click(); await sleep(250); }
       D.querySelector('#bp-right [data-bp-act="layers"]').click(); await sleep(60);
       fin = D.getElementById('bp-find-in'); fin.value = 'ron'; fin.dispatchEvent(new W.Event('input', { bubbles: true }));
       D.querySelector('#bp-right [data-bp-act="measure"]').click(); await sleep(60);
-      var rr = D.querySelector('#bp-canvas img.bp-img').getBoundingClientRect();
-      [[0, 0], [400, 0]].forEach(function (q) { var o = { clientX: rr.left + (q[0] + 8) / 416 * rr.width, clientY: rr.top + (308 - q[1]) / 316 * rr.height, button: 0, bubbles: true, cancelable: true }; var im = D.querySelector('#bp-canvas img.bp-img'); im.dispatchEvent(new W.MouseEvent('mousedown', o)); D.dispatchEvent(new W.MouseEvent('mouseup', o)); im.dispatchEvent(new W.MouseEvent('click', o)); });
+      var imS = D.querySelector('#bp-canvas img.bp-img'), cS = function (X, Y) { return I.imgClient(imS, (X + 8) / 416, (308 - Y) / 316); };
+      [[0, 0], [400, 0]].forEach(function (q) { var cq = cS(q[0], q[1]), o = { clientX: cq.x, clientY: cq.y, button: 0, bubbles: true, cancelable: true }; var im = D.querySelector('#bp-canvas img.bp-img'); im.dispatchEvent(new W.MouseEvent('mousedown', o)); D.dispatchEvent(new W.MouseEvent('mouseup', o)); im.dispatchEvent(new W.MouseEvent('click', o)); });
       D.querySelector('#bp-right [data-bp-act="area"]').click(); await sleep(60);
-      var o2 = { clientX: rr.left + 108 / 416 * rr.width, clientY: rr.top + 208 / 316 * rr.height, button: 0, bubbles: true, cancelable: true }, im2 = D.querySelector('#bp-canvas img.bp-img');
+      imS = D.querySelector('#bp-canvas img.bp-img');   // 버튼을 누르면 그림이 다시 그려진다
+      var c2 = cS(100, 100), o2 = { clientX: c2.x, clientY: c2.y, button: 0, bubbles: true, cancelable: true }, im2 = D.querySelector('#bp-canvas img.bp-img');
       im2.dispatchEvent(new W.MouseEvent('mousedown', o2)); D.dispatchEvent(new W.MouseEvent('mouseup', o2)); im2.dispatchEvent(new W.MouseEvent('click', o2));
       await new Promise(function () {});
     }
