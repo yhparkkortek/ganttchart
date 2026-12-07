@@ -1889,6 +1889,36 @@
         return { b: b, mem: mem, projs: projs, ms: ms, last: last, lastTodo: lastTodo, lastCore: lastCore, blocked: blocked,
                  status: st, dLeft: dLeft, overdue: dLeft != null && dLeft < 0 && st !== '완료', statusDays: statusDays, staleDays: staleDays };
     }
+    // 🤖 [2026-12-07 사용자 요청 "이슈카드 확인해줘"] AI 문답(js/40 qa_issue_cards)이 읽는 요약 — 보드와 같은 bundleSummary, 읽기만.
+    //    업무 모으기가 안 끝났으면 최대 20초 기다리고, 그래도면 '업무 수는 아직' 이라고 적는다.
+    window.wbCardsBrief = async function () {
+        if (!_doc) await load();
+        if (!_doc) return { summary: _loadErr || '이슈 카드를 읽지 못했다.' };
+        var list = (_doc.bundles || []);
+        if (!list.length) return { summary: '이슈 카드가 없다(하단 바 "이슈 카드" 에서 만든다).' };
+        if (!_tasks) collectTasks(false);
+        var t0 = Date.now();
+        while ((_scan.busy || !_tasks) && Date.now() - t0 < 20000) await new Promise(function (r) { setTimeout(r, 400); });
+        _idx = null;
+        var order = { '막힘': 0, '대기': 1, '진행': 2, '완료': 3 };
+        var rows = list.map(bundleSummary).sort(function (a, c) { return (order[a.status] - order[c.status]) || ((c.statusDays || 0) - (a.statusDays || 0)); });
+        var L = ['내 이슈 카드 ' + rows.length + '장' + (_scan.busy ? ' (업무 모으는 중 — 업무 수는 일부)' : '')];
+        rows.forEach(function (s) {
+            var b = s.b, notes = Array.isArray(b.notes) ? b.notes : [];
+            var lastNote = notes.length ? notes[notes.length - 1] : null;
+            L.push('', '■ ' + (b.title || '(제목 없음)') + ' — ' + (ST_NAME[s.status] || [s.status])[0] + (s.statusDays != null ? ' ' + s.statusDays + '일째' : '')
+                   + (b.due ? ' · 기한 ' + b.due + (s.overdue ? '(지남)' : (s.dLeft != null ? '(D-' + s.dLeft + ')' : '')) : '')
+                   + ' · 업무 ' + s.mem.length + '건' + (s.blocked ? ' · 막힌 업무 ' + s.blocked : '') + (s.staleDays != null ? ' · 마지막 움직임 ' + s.staleDays + '일 전' : '')
+                   + (s.projs.length ? ' · ' + s.projs.slice(0, 3).join(', ') : '') + ((b.jira || []).length ? ' · JIRA ' + b.jira.join(',') : ''));
+            if (b.ask) L.push('  쟁점·요청: ' + String(b.ask).slice(0, 160));
+            if (lastNote) L.push('  최근 의견(' + (lastNote.at || lastNote.date || '') + '): ' + String(lastNote.text || lastNote.t || lastNote).slice(0, 160));
+            if (s.lastTodo) L.push('  최근 할 일: ' + String(s.lastTodo).slice(0, 140));
+            if (b.story && b.story.text) L.push('  AI 요약: ' + String(b.story.text).slice(0, 200));
+        });
+        L.push('', '(이슈 카드 보드와 같은 계산. 막힘·결정·요청이 먼저, 그 상태로 오래된 순.)');
+        return { count: rows.length, summary: L.join('\n') };
+    };
+
     // 🎯 보드 — 상태별 칸(볼 상태는 위에서 고른다), 내 카드 또는 팀 전체. (마일스톤별 보기는 2026-12-03 삭제)
     //    팀장이 회의에서 "막힌 것·결정 요청한 것" 부터 보게 하는 화면 — 카드마다 최근 의견, 그 상태로 며칠째, 정체 일수, 막힌 업무 수가 보인다.
     //    ⚠️ 새로 판정하지 않는다 — 숫자는 전부 bundleSummary(= membersOf 같은 판정). 팀 전체는 팀원 카드 파일을 읽기만 한다.

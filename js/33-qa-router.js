@@ -136,6 +136,10 @@
         });
         if (koFound.length) add('project', Math.min(4, koFound.length * 2), '프로젝트 데이터에 존재: ' + koFound.slice(0, 2).join(','));
 
+        // 🧭 [2026-12-07 실측] "고객 사양에서 비어 있는 항목 뭐야" 가 '일반 추론' 으로 분류돼 도구를 한 번도 못 불렀다.
+        //    앱 조회 도구가 먼저 읽기로 정해 둔 질문(js/40 QA_TOOL_PREFETCH, 데이터)이면 프로젝트 질문이다.
+        var pf = (window.QA_TOOL_PREFETCH || []).filter(function (p) { return p && p.re && p.re.test(q) && !(p.not && p.not.test(q)); });
+        if (pf.length) add('project', 6, '앱 조회 도구: ' + pf[0].id);
         if (ACTION_RE.test(q)) add('action', uniqCue.length ? 4 : 1, '앱 동작 표현');
         if (GENERAL_CUE_RE.test(q)) add('general', 2, '일반 질문 표현');
         if (sc.sap <= 1 && sc.project <= 1 && sc.action <= 1 && q.replace(/\s+/g, '').length > 6) add('general', 2, 'SAP·프로젝트 신호 없음');

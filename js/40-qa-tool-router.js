@@ -49,7 +49,18 @@
         { re: /(프로젝트|간트|업무).{0,10}(점검|진단|건강|상태\s*어때|문제\s*(있|점)|현황)|놓친|놓치는|빠뜨린|관련\s*없는\s*업무|다른\s*프로젝트\s*(업무|메일)|오염|배열|순서가?\s*(잘못|이상|엉)|중복\s*업무/,
           not: /jira|지라|결재|\bsap\b|자재\s*코드|\d{6}/i, id: 'qa_project_health', args: {} },
         { re: /(이번|지난|금)\s*주.{0,12}(주요|핵심)?\s*(이슈|문제|있었던|한\s*일|돌아|정리|요약)|다음\s*주.{0,12}(챙길|챙겨|준비|할\s*일|해야|업무)/,
-          not: /jira|지라|결재|회의실|그룹웨어\s*일정|일일\s*(업무\s*)?보고/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
+          not: /jira|지라|결재|회의실|그룹웨어\s*일정|일일\s*(업무\s*)?보고|팀원|우리\s*팀|팀\s*전체/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
+        { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', args: {} },
+        // [2026-12-07 사용자 질문] "정민희가 담당하는 프로젝트는 뭐야?"
+        { re: /([가-힣]{2,4})\s*(?:책임|선임|매니저|팀장|파트장|수석|님)?\s*(?:이|가|은|는|의)?\s*(?:담당|맡은|맡고|하는|진행).{0,8}프로젝트/,
+          not: /^(이|그|저|내|우리|어느|무슨|이번)/, id: 'qa_person_projects',
+          argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(?:책임|선임|매니저|팀장|파트장|수석|님)?\s*(?:이|가|은|는|의)?\s*(?:담당|맡은|맡고|하는|진행).{0,8}프로젝트/.exec(q); var n = m ? m[1].replace(/(이|가|은|는|의)$/, '') : ''; return { name: n }; } },
+        // [2026-12-07 사용자 요청] "팀원 주간 보고 부탁해"
+        { re: /(팀원|팀|우리\s*팀|구성원).{0,8}(주간|이번\s*주|지난\s*주|한\s*주).{0,8}(보고|업무|정리|요약|뭐\s*했)|주간\s*보고.{0,6}(팀원|팀)|(지난|이번)\s*주.{0,6}(팀원|우리\s*팀|팀\s*전체).{0,8}(업무|보고|정리|뭐)/,
+          not: /jira|지라|결재|그룹웨어/i, id: 'qa_team_week', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-07 사용자 요청] 메일 답장·담당자 전달 — 메일 전문과 업무 담당자를 먼저 읽힌다
+        { re: /메일.{0,20}(답장|답변|회신|전달|포워드|forward|reply)|(답장|답변|회신).{0,10}(써|작성|초안)|담당자(에게|한테)\s*.{0,10}(전달|보내|포워드)/i,
+          id: 'qa_mail_context', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] 팀 일일보고 현황 · 샘플 출고 이력 · 고객 사양 빈 칸 — 셋 다 엉뚱한 곳을 보거나 못 답했다
         { re: /일일\s*(업무\s*)?보고.{0,15}(누가|누구|안\s*쓴|미작성|안\s*쓴\s*사람|쓴\s*사람|현황|팀원)|(누가|누구).{0,10}(일일\s*)?보고.{0,6}안\s*썼/,
           id: 'qa_daily_team', argsFrom: function (q) {
@@ -192,6 +203,74 @@
                  dayType: (d && d.dayType) || '', files: d ? (d.files || []).length : 0, count: items.length, items: items };
     };
 
+    // ✉️ [2026-12-07 사용자 요청] "수신된 메일을 읽고 앱 정보를 참조해 답변 메일도 써 주는 / 상황 파악해서 업무 담당자에게 메일을 전달해 주는"
+    //    메일 목록(gw_mail)엔 발췌뿐이다. 메일 분석으로 간트에 들어온 메일은 **전문**(NAS .eml → Drive → 앞 2,000자)과
+    //    그 업무(#G·상태·요약)·담당 역할·담당자 메일 주소(주소록)까지 이어져 있다 — 그걸 한 번에 꺼내 준다(읽기만).
+    //    답장·전달은 이 결과를 보고 AI 가 gw_mail_send **초안**을 만들고, 사람이 '발송' 을 입력해야 나간다(js/41).
+    window._qaMailContext = async function (args) {
+        var q = String((args && args.q) || '').trim();
+        var gd = window.globalData || [], ci = window.colIdx || {};
+        if (gd.length < 2) return { summary: '열린 프로젝트가 없다 — 메일 분석으로 들어온 메일은 프로젝트 간트에 있다. 그룹웨어 받은편지함은 gw_mail 로 본다(발췌만).' };
+        var stop = /^(메일|답장|답변|회신|전달|포워드|써줘|써|줘|해줘|보내|보내줘|작성|초안|담당자|담당|에게|한테|내용|읽고|읽어|확인|관련|그|이|저|건|어제|오늘|받은|온|수신|수신된)$/;
+        var toks = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).filter(function (w) { return w && w.length >= 2 && !stop.test(w); });
+        var today = new Date(); today.setHours(0, 0, 0, 0);
+        var hits = [];
+        for (var i = 1; i < gd.length; i++) {
+            var row = gd[i];
+            if (!row || !(window._ganttRowIsMail && window._ganttRowIsMail(row, ci))) continue;
+            var mr = row._mailRaw || {};
+            var content = ci.content >= 0 ? String(row[ci.content] || '') : '';
+            var c = window._mailContentParse ? (window._mailContentParse(content) || {}) : {};
+            var subj = mr.subject || c.source || '';
+            var hay = [subj, mr.sender || '', content].join(' ');
+            var score = 0;
+            if (toks.length) {
+                toks.forEach(function (w) { if (hay.toLowerCase().indexOf(w.toLowerCase()) >= 0) score += (subj.toLowerCase().indexOf(w.toLowerCase()) >= 0 ? 3 : 1); });
+                if (!score) continue;
+            }
+            var ts = row._calcStartTs || 0;
+            hits.push({ g: i, row: row, mr: mr, c: c, subj: subj, score: score, ts: ts });
+        }
+        hits.sort(function (a, b) { return (b.score - a.score) || (b.ts - a.ts); });
+        var top = hits.slice(0, toks.length ? 3 : 5);
+        if (!top.length) return { summary: '열린 프로젝트 간트의 메일 업무에서 "' + toks.join(' ') + '" 를 찾지 못했다. 그룹웨어 받은편지함(gw_mail, keyword)으로 찾아 보라 — 거기선 본문 발췌만 있다.' };
+        var pm = window.projectMeta || {}, m3 = (window.tabData || {}).projectMembers3 || [];
+        var who = function (row) {
+            var direct = String(row._담당자 || '').trim();
+            var names = [];
+            if (direct) names = direct.split(/[,，]/);
+            else String(row._담당구분 || '').split(',').forEach(function (cat) {
+                var n = window._dailyCatAssignee ? window._dailyCatAssignee(String(cat).trim(), pm, m3) : '';
+                if (n) n.split(/[,，]/).forEach(function (x) { names.push(x); });
+            });
+            return names.map(function (n) {
+                n = String(n).trim(); if (!n) return null;
+                var a = window._addrFindByName ? window._addrFindByName(n) : null;
+                return { name: n, email: a && a.email ? a.email : '', dept: a && a.dept ? a.dept : '' };
+            }).filter(Boolean);
+        };
+        var L = ['프로젝트 ' + (pm.프로젝트명 || pm.모델명 || '') + ' 간트의 메일 업무에서 찾은 ' + top.length + '건' + (hits.length > top.length ? '(후보 ' + hits.length + '건 중)' : '') + ':'];
+        for (var k = 0; k < top.length; k++) {
+            var h = top[k];
+            var full = { body: h.mr.body2000 || '' };
+            if (k === 0 && window._mbFullBody) { try { full = await window._mbFullBody(h.mr); } catch (e) { /* 앞부분만 */ } }
+            var owners = who(h.row);
+            var st = ci.status >= 0 ? String(h.row[ci.status] || '') : '';
+            var name = h.row._level === 0 ? h.row._origDev : (h.row['_origT' + h.row._level] || (ci.wbs >= 0 ? h.row[ci.wbs] : ''));
+            L.push('', '■ #G' + h.g + ' ' + String(name || '').replace(/\s*＊AI📧?\s*$/, '') + ' [' + (window._ganttStatusLabel ? window._ganttStatusLabel(st) : st) + '] · 담당 구분 ' + (h.row._담당구분 || '-'));
+            L.push('  메일 제목: ' + h.subj);
+            L.push('  보낸 사람: ' + (h.mr.sender || '-') + ' · 받는 사람: ' + (h.mr.to || '-') + (h.mr.cc ? ' · 참조: ' + h.mr.cc : '') + ' · 날짜: ' + (h.mr.date || '-'));
+            L.push('  업무 담당자: ' + (owners.length ? owners.map(function (o) { return o.name + (o.email ? ' <' + o.email + '>' : ' (주소록에 메일 없음)') + (o.dept ? ' ' + o.dept : ''); }).join(', ') : '(담당 구분·담당자 없음)'));
+            if (h.c.core) L.push('  핵심내용: ' + String(h.c.core).slice(0, 300));
+            if (h.c.todo) L.push('  To do: ' + String(h.c.todo).slice(0, 300));
+            if (h.c.issue) L.push('  문제점: ' + String(h.c.issue).slice(0, 300));
+            var body = String(full.body || '').replace(/\r/g, '');
+            L.push('  본문' + (k === 0 ? '(' + (full.source || 'preview') + ')' : '(앞부분)') + ':\n' + body.slice(0, k === 0 ? 4000 : 600).split('\n').map(function (x) { return '    ' + x; }).join('\n'));
+        }
+        L.push('', '(답장은 보낸 사람에게, 담당자 전달은 위 업무 담당자 메일로 gw_mail_send 초안을 만든다 — 본문에 앱 정보(일정·상태·사양)를 근거와 함께. 발송은 사람이 확인한다.)');
+        return { count: top.length, summary: L.join('\n') };
+    };
+
     // 👥 [2026-12-07 실측] "어제 일일보고 누가 안 썼어" — "전체 미작성자 조회 기능이 없다" 고 답했다. 일일보고 하루 보기와 같은 규칙:
     //    명단(사용 안 함 제외)과 그 날 파일을 맞대고, 명단이 비면 쓴 사람만(없는 명단을 '전원 미작성' 으로 말하지 않는다), 쉬는 날은 그렇다고 적는다.
     window._qaDailyTeam = async function (args) {
@@ -223,6 +302,80 @@
                         + (people.length ? '' : ' — 팀 명단이 비어 있어 쓴 사람만 안다(미작성은 판정 못 함)')
                         + '\n작성 ' + wrote.length + '명: ' + (wrote.join(', ') || '없음')
                         + (people.length ? '\n미작성 ' + missing.length + '명: ' + (missing.join(', ') || '없음') : '') };
+    };
+
+    // 🙋 [2026-12-07 사용자 질문 "정민희가 담당하는 프로젝트는 뭐야?"] 사람 이름 → 그 사람이 PM(프로젝트 담당자)이거나
+    //    멤버(…담당자 칸)로 든 프로젝트. 프로젝트 색인(project_index)의 assignee·members 를 본다(파일을 안 연다).
+    window._qaPersonProjects = async function (args) {
+        var name = String((args && args.name) || '').replace(/\s+/g, '').trim();
+        if (!name) return { summary: '사람 이름을 못 읽었다.' };
+        var idx = window._msLoadProjectIndex ? await window._msLoadProjectIndex() : [];
+        var has = function (v) {
+            return String(v || '').split(/[,，/·]/).some(function (x) { var n = x.replace(/\s+/g, '').replace(/(책임|선임|매니저|팀장|파트장|수석|연구원|님)$/g, ''); return n === name; });
+        };
+        var pmOf = [], memOf = [];
+        (idx || []).forEach(function (e) {
+            var label = String(e.file_name || '').replace(/\.json$/i, '') + (e.team ? ' (' + e.team + ')' : '') + (String(e.completed) === 'true' || e.completed === true ? ' [완료]' : '');
+            if (has(e.assignee)) pmOf.push(label);
+            else if ((e.members || []).some(has)) memOf.push(label);
+        });
+        var L = [name + ' — PM(프로젝트 담당자) ' + pmOf.length + '개 · 멤버(역할 담당자) ' + memOf.length + '개 (프로젝트 색인 ' + (idx || []).length + '개 중)'];
+        if (pmOf.length) L.push('PM: ' + pmOf.join(', '));
+        if (memOf.length) L.push('멤버: ' + memOf.join(', '));
+        if (!pmOf.length && !memOf.length) L.push('색인에 이 이름이 담당자로 든 프로젝트가 없다(이름 철자·직함이 붙어 있는지, 다른 팀 프로젝트인지 확인).');
+        L.push('(역할별 자세한 담당은 그 프로젝트 이름으로 qa_project_info 를 부르면 나온다.)');
+        return { count: pmOf.length + memOf.length, summary: L.join('\n') };
+    };
+
+    // 🗓👥 [2026-12-07 사용자 요청 "팀원 주간 보고 부탁해"] 팀원마다 그 주(월~일) 일일보고를 모아 한 일·할 일·막힌 일로 정리할 재료.
+    //    주 초(월·화)에 '이번 주' 를 물으면 지난주를 본다(아직 쓴 게 거의 없다). 날마다 dailyLoadDay 한 번 — 7번 읽는다.
+    window._qaTeamWeek = async function (args) {
+        if (typeof window.dailyLoadDay !== 'function') throw new Error('일일보고 기능이 로드되지 않았습니다');
+        var q = String((args && args.q) || '');
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        var f = function (d) { return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+        var t = new Date(); t.setHours(0, 0, 0, 0);
+        var mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+        var last = /지난\s*주|전주|last\s*week/i.test(q) || (!/이번\s*주|금주|this\s*week/i.test(q) && (t - mon) < 2 * 86400000);
+        if (last) mon.setDate(mon.getDate() - 7);
+        if (window.dailyEnsureIdentity) { try { await window.dailyEnsureIdentity(); } catch (e) { /* 계정 모름 */ } }
+        var roster = [];
+        try { roster = (await window.dailyLoadRoster()) || []; } catch (e) { roster = window._dailyRoster ? window._dailyRoster() : []; }
+        var people = roster.filter(function (m) { return m && m.active !== false; });
+        var by = {}, names = {};
+        people.forEach(function (m) { var k = String(m.key || '').toLowerCase(); by[k] = []; names[k] = m.name || m.key; });
+        var DOWK = ['일', '월', '화', '수', '목', '금', '토'], days = [];
+        for (var i = 0; i < 7; i++) {
+            var d = new Date(mon); d.setDate(mon.getDate() + i);
+            var ds = f(d);
+            if (d > t) break;
+            days.push(ds);
+            var docs = [];
+            try { docs = await window.dailyLoadDay(ds); } catch (e) { /* 그 날 못 읽음 */ }
+            docs.forEach(function (doc) {
+                var k = String(doc.key || '').toLowerCase();
+                if (!by[k]) { by[k] = []; names[k] = (doc.name || doc.key) + ' (명단 밖)'; }
+                (doc.items || []).forEach(function (it) {
+                    by[k].push({ d: ds.slice(5) + '(' + DOWK[d.getDay()] + ')', name: it.name || '', project: it.project || '', cat: it.cat || '',
+                                 note: it.note || '', next: it.next || '', issue: it.issue || '' });
+                });
+                if (!(doc.items || []).length && (doc.dayType || doc.aiDone)) by[k].push({ d: ds.slice(5) + '(' + DOWK[d.getDay()] + ')', name: '(' + (doc.dayType || '보고') + ')', note: doc.aiDone || '', next: doc.next || '', issue: doc.issue || '' });
+            });
+        }
+        var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+        var L = ['팀원 주간 일일보고 모음 ' + days[0] + ' ~ ' + days[days.length - 1] + (last ? ' (지난주)' : ' (이번 주)') + ' — 명단 ' + people.length + '명'];
+        Object.keys(by).forEach(function (k) {
+            var rows = by[k];
+            var wroteDays = {}; rows.forEach(function (r) { wroteDays[r.d] = 1; });
+            L.push('', '■ ' + names[k] + ' — 보고 ' + Object.keys(wroteDays).length + '일 · 항목 ' + rows.length + '개');
+            rows.slice(0, 25).forEach(function (r) {
+                L.push('  - ' + r.d + ' ' + cut(r.name, 40) + (r.project ? ' [' + cut(r.project, 24) + ']' : '') + (r.cat ? ' {' + r.cat + '}' : '')
+                       + (r.note ? ' | 한 일: ' + cut(r.note, 110) : '') + (r.next ? ' | 할 일: ' + cut(r.next, 80) : '') + (r.issue ? ' | 막힌 일: ' + cut(r.issue, 80) : ''));
+            });
+            if (rows.length > 25) L.push('  … 외 ' + (rows.length - 25) + '개');
+        });
+        L.push('', '(이 앱 일일 업무보고에서 그대로 모음. 보고 0일인 사람은 그 주 일일보고를 안 쓴 것이다. 정리할 땐 사람마다 한 일·다음 주 할 일·막힌 일로 묶고, 없는 내용을 지어내지 마라.)');
+        return { summary: L.join('\n'), people: Object.keys(by).length };
     };
 
     // 📦 [2026-12-07 실측] "샘플 출고 이력 알려줘" — Project list 25개 제품을 늘어놓았다. 출고 이력은 Document ▸ 시제품 제작의뢰서/Sample Report 의
@@ -923,6 +1076,39 @@
                 + '**다음 주에 챙길 것**(막힌 일·결정 대기·메일 할 일·다음 주 마감/시작·지연). "이번 주 주요 이슈", "다음 주 챙길 업무" 는 이걸 써라. q 에 "내" 가 있으면 내 업무만.',
             local: '_qaWeekReviewTool', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(지난주/이번 주·프로젝트 이름·"내" 를 읽는다)' } ]
+        },
+        {
+            id: 'qa_issue_cards', mode: 'read',
+            title: '내 이슈 카드',
+            desc: '이 앱 이슈 카드(하단 바 "이슈 카드") — 카드마다 상태(막힘·결정·요청·진행 중·해결)와 며칠째, 기한, 담긴 업무 수·막힌 업무, 마지막 움직임, 쟁점·요청, 최근 의견·할 일. '
+                + '"이슈 카드 확인", "막힌 이슈", "결정 필요한 것" 은 이걸 써라.',
+            local: 'wbCardsBrief', pick: null, params: []
+        },
+        {
+            id: 'qa_person_projects', mode: 'read',
+            title: '사람이 맡은 프로젝트',
+            desc: '사람 이름으로 그 사람이 PM(프로젝트 담당자)이거나 역할 담당자(HW·FW·기구…)로 든 프로젝트 목록(프로젝트 색인). '
+                + '"OOO 가 담당하는 프로젝트", "OOO 무슨 프로젝트 해" 는 이걸 써라(JIRA·그룹웨어 주소록이 아니다).',
+            local: '_qaPersonProjects', pick: null,
+            params: [ { name: 'name', type: 'text', max: 20, req: true, desc: '사람 이름(직함 없이)' } ]
+        },
+        {
+            id: 'qa_team_week', mode: 'read',
+            title: '팀원 주간 보고(일일보고 모음)',
+            desc: '팀 명단의 사람마다 그 주(월~일) 이 앱 일일보고 항목(날짜·업무·프로젝트·한 일·할 일·막힌 일)을 모은다. '
+                + '"팀원 주간 보고", "팀 이번 주 뭐 했어" 는 이걸 읽고 사람마다 한 일·다음 주 할 일·막힌 일로 정리하라. '
+                + 'q 에 "지난주"/"이번 주"(주 초 월·화엔 기본이 지난주).',
+            local: '_qaTeamWeek', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(지난주/이번 주를 읽는다)' } ]
+        },
+        {
+            id: 'qa_mail_context', mode: 'read',
+            title: '메일 전문 + 관련 업무·담당자(답장·전달용)',
+            desc: '메일 분석으로 열린 프로젝트 간트에 들어온 메일을 q(제목·보낸 사람·내용 낱말)로 찾아 **본문 전문**, 보낸·받는 사람, '
+                + '그 업무(#G·상태·핵심내용·To do·문제점), **업무 담당자와 주소록 메일 주소**를 준다. '
+                + '"이 메일 답장 써줘", "OO 메일 담당자에게 전달해줘" 는 이걸 먼저 읽고, 앱 정보(일정·사양·M.C 등 다른 도구)를 근거로 gw_mail_send 초안을 만든다.',
+            local: '_qaMailContext', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '찾을 메일 낱말(제목 일부·고객사·보낸 사람)' } ]
         },
         {
             id: 'qa_stage_history', mode: 'read',
