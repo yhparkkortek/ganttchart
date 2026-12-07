@@ -21,6 +21,9 @@
 
     // 2. 사이트 이탈 방어
        window.addEventListener('beforeunload', function (e) {
+        // 🔄 [2026-12-07] 명령줄 새로고침(js/60 TG_QA_ACTIONS.reload)이 저장 안 한 변경이 없음을 확인한 뒤엔 묻지 않는다 —
+        //    이 확인창이 뜨면 페이지가 그대로 멈춰 사람이 눌러 줄 때까지 앱이 응답하지 않았다(실측).
+        if (window._reloadVerifiedClean) return;
         e.preventDefault();
         e.returnValue = '';
         return '';

@@ -151,7 +151,18 @@
         if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) {
             return '⚠️ ' + T('저장 안 한 변경이 있어 새로고침하지 않았습니다 — 저장한 뒤 다시 요청해 주세요.', 'Unsaved changes — not reloaded.');
         }
-        setTimeout(function () { (window._appUserReload || function () { location.reload(); })(); }, 4000);
+        // 다른 시트(멀티시트 배경)에 저장 안 한 변경이 있어도 거절 — js/09 beforeunload 와 같은 기준
+        var bg = (window._sheets || []).some(function (sh) {
+            if (!sh || sh.key === window._activeSheetKey || !sh.snapshot) return false;
+            return ((sh.snapshot.changeLogs || []).length) > (sh.snapshot.lastSavedLogCount || 0);
+        });
+        if (bg) return '⚠️ ' + T('다른 시트에 저장 안 한 변경이 있어 새로고침하지 않았습니다.', 'Another sheet has unsaved changes — not reloaded.');
+        setTimeout(function () {
+            // 그 사이 고친 게 있으면 그만둔다
+            if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) { note('⚠️ ' + T('새로고침 직전에 변경이 생겨 그만뒀습니다.', 'Change appeared — reload cancelled.')); return; }
+            window._reloadVerifiedClean = true;      // js/07 의 '나가시겠습니까' 확인창을 건너뛴다(뜨면 페이지가 멈춘다)
+            (window._appUserReload || function () { location.reload(); })();
+        }, 4000);
         note('🔄 ' + T('명령줄 요청으로 4초 뒤 새로고침합니다.', 'Reloading in 4s (command-line request).'));
         return '🔄 ' + T('4초 뒤 새로고침합니다.', 'Reloading in 4s.');
     };
