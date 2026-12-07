@@ -176,6 +176,20 @@
             undoNote: '없다. 삭제하면 되돌릴 수 없다.'
         },
         {
+            // 📌 [2026-12-07 사용자 요청 "중요한 확인해야 하는 업무 알람 걸어줘"] 간트 핀셋 알람(No. 칸 막대)과 같은 데이터 row._알림 —
+            //    알람 탭의 규칙(날짜·수신자)대로 나간다. 열린 프로젝트의 업무만, 사람이 확인한 뒤에만 바뀐다(Ctrl+Z 로 되돌림).
+            id: 'gantt_pin_alarm', mode: 'write', verified: 'live', danger: 'low',
+            exec: 'pinAlarm',
+            title: '간트 업무 핀셋 알람 켜기/끄기',
+            desc: '지금 열린 프로젝트 간트 업무(#G 번호)에 핀셋 알람을 켜거나 끈다 — 간트 No. 칸 막대와 같다. 켠 업무는 알람 탭 목록에 올라가고 '
+                + '그 탭의 발송 규칙(날짜·수신자)대로 알린다. 번호는 조회 결과의 #G 번호를 **그대로** 쓴다(지어내지 말 것). 다른 프로젝트 업무는 안 된다.',
+            params: [
+                { name: 'rows', type: 'text', max: 200, req: true, desc: '#G 번호 목록(쉼표) 예: 1037,1040' },
+                { name: 'on', type: 'text', max: 5, desc: 'on(기본) 또는 off' }
+            ],
+            undoNote: '간트에서 Ctrl+Z, 또는 No. 칸 막대를 다시 누르면 꺼진다.'
+        },
+        {
             id: 'insa_fill_workplan', mode: 'write', verified: 'live', danger: 'low', requires: 'insa',
             title: '근무계획 수정 신청서 칸 채우기',
             desc: '인사관리 근무계획 수정 신청서를 열어 **칸만 채운다. [등록]은 누르지 않는다** — '
@@ -268,6 +282,26 @@
 
     // 시간(HH:MM) 검증 — 읽기 쪽 스키마에 없는 타입이라 여기서 보탠다
     var TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+
+    // #G 번호(= globalData 자리) → 열린 프로젝트의 실제 업무. 없는 번호·그룹 줄은 막는다(지어낸 번호로 엉뚱한 행이 켜지지 않게)
+    function _qaPinResolve(list) {
+        var gd = window.globalData || [], ci = window.colIdx || {};
+        if (gd.length < 2) return { ok: false, message: '열린 프로젝트가 없습니다 — 프로젝트를 연 뒤 다시 요청해 주세요.' };
+        var nums = String(list || '').split(/[^0-9]+/).filter(Boolean).map(function (x) { return parseInt(x, 10); });
+        var seen = {}, idx = [], bad = [], lines = [];
+        nums.forEach(function (n) {
+            if (seen[n]) return; seen[n] = 1;
+            var row = gd[n];
+            if (!row || n < 1) { bad.push('#G' + n); return; }
+            var nm = row._level === 0 ? row._origDev : (row['_origT' + row._level] || (ci.wbs >= 0 ? row[ci.wbs] : ''));
+            idx.push(n);
+            lines.push('#G' + n + ' ' + String(nm || '(이름 없음)').replace(/\s*＊AI📧?\s*$/, '') + (row._알림 ? ' (이미 켜짐)' : ''));
+        });
+        if (bad.length) return { ok: false, message: '지금 열린 프로젝트에 없는 번호입니다: ' + bad.join(', ') + ' — 업무를 먼저 조회해 #G 번호를 확인해 주세요.' };
+        if (!idx.length) return { ok: false, message: '켤 업무 번호(#G)가 없습니다.' };
+        if (idx.length > 50) return { ok: false, message: '한 번에 50건까지만 켭니다(' + idx.length + '건).' };
+        return { ok: true, idx: idx, lines: lines };
+    }
 
     function validateWriteArgs(tool, raw) {
         var given = (raw && typeof raw === 'object') ? raw : {};
@@ -417,10 +451,17 @@
             }
         }
 
+        if (tool.exec === 'pinAlarm') {
+            var pr = _qaPinResolve(v.args.rows);
+            if (!pr.ok) return { ok: false, tool: tool, message: pr.message };
+            v.args.rows = pr.idx.join(',');
+            v.args.on = (/^off$/i.test(String(v.args.on || ''))) ? 'off' : 'on';
+            var pinPreview = pr.lines;
+        }
         var nonce = 'w' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
         var draft = {
             ok: true, id: tool.id, tool: tool, args: v.args, notes: v.notes || [],
-            nonce: nonce, blocked: (tool.verified !== 'live'),
+            nonce: nonce, blocked: (tool.verified !== 'live'), preview: (typeof pinPreview !== 'undefined' ? pinPreview : null),
             at: Date.now()
         };
         window._qaPendingWrite = draft;      // 실행기는 이 nonce만 받아들인다
@@ -444,6 +485,7 @@
             lines.push('- ' + p.name + ': `' + shown + '`');
         });
         if (!Object.keys(draft.args).length) lines.push('- (인자 없음)');
+        if (draft.preview && draft.preview.length) { lines.push(''); lines.push('대상 업무:'); draft.preview.forEach(function (x) { lines.push('- ' + x); }); }
         if (draft.notes && draft.notes.length) {
             lines.push('');
             lines.push('⚠️ ' + draft.notes.join(' / '));
@@ -492,7 +534,21 @@
 
         var r;
         try {
-            if (t.exec === 'approvalDraft') {
+            if (t.exec === 'pinAlarm') {
+                var pr2 = _qaPinResolve(d.args.rows);
+                if (!pr2.ok) r = { ok: false, id: t.id, args: d.args, message: pr2.message };
+                else {
+                    var onV = d.args.on !== 'off', gd = window.globalData;
+                    pr2.idx.forEach(function (i) { gd[i]._알림 = onV; });
+                    if (window.logChange) try { window.logChange(pr2.idx[0], -1, '알림 설정', (onV ? '알림 켜짐' : '알림 꺼짐') + ' (AI 문답 ' + pr2.idx.length + '건)'); } catch (e0) { /* 기록 실패는 무시 */ }
+                    if (window.pushUndoSnapshot) try { window.pushUndoSnapshot(); } catch (e1) { /* 되돌리기 지점 실패 무시 */ }
+                    pr2.idx.forEach(function (i) { if (window._patchPinRowDom) try { window._patchPinRowDom(i); } catch (e2) { /* 화면만 */ } });
+                    if (window.applyFilters) try { window.applyFilters(); } catch (e3) { /* 화면만 */ }
+                    var ap = document.getElementById('tab-alarm');
+                    if (ap && ap.classList.contains('active') && window.renderAlarmTab) window.renderAlarmTab();
+                    r = { ok: true, id: t.id, args: d.args, data: { message: '핀셋 알람 ' + (onV ? '켬' : '끔') + ' ' + pr2.idx.length + '건 — 알람 탭 규칙대로 알립니다.\n' + pr2.lines.join('\n') } };
+                }
+            } else if (t.exec === 'approvalDraft') {
                 r = { ok: false, message: '이 도구는 기존 기안 흐름(04h)에서 실행합니다.' };
             } else if (t.exec === 'approvalCompose') {
                 // ⚠️ 여기서 바로 쓰지 않는다 — **칸마다 출처를 보여주는 확인 화면**을 열고,

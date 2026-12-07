@@ -23,7 +23,7 @@
         judge: /우선순위|골라|추려|중요한|급한|위험|추천|판단|분석|어떻게\s*해|왜/,
         // ⚠️ '내일'(tomorrow)과 '내 일' 을 가른다 — 띄어 쓴 '내 일' 만 내 업무다
         //    [실측] "내 지연 업무" · "다음 달 내 시작 업무" 를 못 읽었다 — 띄어 쓴 '내' 도 받되, '이번 주 내·달 내·기간 내'(…안에)는 뺀다
-        mine: /내가\s*맡은|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
+        mine: /내가\s*(맡은|챙겨|해야|할\s|처리)|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
         task: /업무|할\s*일|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
         kinds: [
@@ -474,6 +474,39 @@
         return { srcs: out, note: note };
     }
     window._qaGanttSourcesFor = sourcesFor;
+    // 🙋 [2026-12-07 실측] "다음 주 내가 챙겨야 할 마감 업무" — 그때 열린 프로젝트(남이 연 Obsidian)만 봤다. 사람은 여러 프로젝트를 맡는다.
+    //    프로젝트 이름이 없는 '내 업무' 질문은 색인에서 내가 PM·멤버인 진행 중 프로젝트를 모두 읽는다(읽기만, 열린 것은 그대로)
+    var MINE_SRC_MAX = 10;
+    async function mineSourcesFor(q) {
+        var men = await window._qaProjMentioned(q);
+        if (men) return sourcesFor(q);
+        var names = window._dailyMyNames ? window._dailyMyNames() : {};
+        if (!Object.keys(names).length) return sourcesFor(q);
+        var idx = [];
+        try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
+        var has = function (v) {
+            return String(v || '').split(/[,，/·]/).some(function (x) {
+                var n = x.replace(/\s+/g, '').replace(/(책임|선임|매니저|팀장|파트장|수석|연구원|님)$/g, '').toLowerCase();
+                return n && names[n];
+            });
+        };
+        var mine = idx.filter(function (e) {
+            if (e.completed === true || String(e.completed) === 'true') return false;
+            return has(e.assignee) || (e.members || []).some(has);
+        });
+        if (!mine.length) return sourcesFor(q);
+        var out = [], fail = [];
+        for (var i = 0; i < mine.length && out.length < MINE_SRC_MAX; i++) {
+            var e = mine[i];
+            if (window.currentDriveFileId && e.drive_file_id === window.currentDriveFileId) { out.push(openSrc()); continue; }
+            try { var s2 = await fileSrc(e); if (s2) out.push(s2); else fail.push(e.file_name); } catch (err) { fail.push(e.file_name); }
+        }
+        var note = T('ℹ️ 내가 PM·멤버인 진행 중 프로젝트 ' + mine.length + '개에서 찾았습니다', 'ℹ️ Searched my ' + mine.length + ' active projects')
+                 + (mine.length > MINE_SRC_MAX ? T(' (앞 ' + MINE_SRC_MAX + '개만)', ' (first ' + MINE_SRC_MAX + ')') : '')
+                 + (fail.length ? T(' · 읽지 못함: ', ' · could not read: ') + fail.join(', ') : '');
+        return { srcs: out.length ? out : [openSrc()], note: note };
+    }
+    window._qaMineSourcesFor = mineSourcesFor;
 
     function rowName(row, ci) {
         var n = '';
@@ -643,7 +676,7 @@
         var per = hits.find(function (p) { return !/^(today|tomorrow|yesterday)$/.test(p.id); }) || hits[0]
                || P.periods.find(function (p) { return p.id === 'thisweek'; });
         await ensureMine();
-        var got = await sourcesFor(q), now = new Date();
+        var got = await mineSourcesFor(q), now = new Date();
         var groups = [
             { id: 'late', ko: '지연(마감 지남)', parsed: { kind: { id: 'late' }, period: null, mine: true } },
             { id: 'blocked', ko: '막힌 일', parsed: { kind: { id: 'blocked' }, period: null, mine: true } },
@@ -690,7 +723,7 @@
             var self = this, args = arguments;
             var src;
             if (parsed && parsed.mine) await ensureMine();
-            try { src = await sourcesFor(q); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
+            try { src = await ((parsed && parsed.mine) ? mineSourcesFor(q) : sourcesFor(q)); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
                 return orig.apply(self, args);

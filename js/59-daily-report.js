@@ -557,6 +557,7 @@
     window._dailyCatAssignee = catAssignee;
     // 👤 [2026-12-07] AI 문답 "내가 맡은 막힌 일"(js/99)이 같은 판정을 쓰게 연다 — 두 벌이면 갈라진다.
     window._dailyIsMine = function (row, ctx) { return isMine(row, ctx); };
+    window._dailyMyNames = function () { return myNames(); };   // js/99 '내 업무' 를 내 프로젝트 전부에서 찾을 때(색인의 담당자와 대조)
 
     /**
      * 상세내용에서 업무 담당자 — `[요청][보낸이 → 받는이]` 의 **받는이 중 사내 사람**.
