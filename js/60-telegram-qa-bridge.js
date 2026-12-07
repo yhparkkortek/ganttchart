@@ -301,8 +301,12 @@
             messages = [text];
         }
         if (needConfirm || rawOnly) {
-            var warn = '⚠️ ' + T('확인·선택이 필요한 단계입니다 — PC 앱의 AI 문답창에서 버튼을 눌러 주세요.',
-                                 'This step needs a confirmation/choice — press the button in the app\'s AI Q&A window.');
+            // [2026-12-07] 표만 그린 말풍선(결재함 칩 표 등)은 '확인 필요' 가 아니다 — 확인 단계로 오해했다.
+            var warn = needConfirm
+                ? '⚠️ ' + T('확인·선택이 필요한 단계입니다 — PC 앱의 AI 문답창에서 버튼을 눌러 주세요.',
+                            'This step needs a confirmation/choice — press the button in the app\'s AI Q&A window.')
+                : '📋 ' + T('표로 된 결과가 더 있습니다 — PC 앱의 AI 문답창에서 볼 수 있습니다.',
+                            'There is also a table result — see the app\'s AI Q&A window.');
             text += (text ? '\n\n' : '') + warn;
             if (messages.length) messages[messages.length - 1] += '\n\n' + warn; else messages = [warn];
         }

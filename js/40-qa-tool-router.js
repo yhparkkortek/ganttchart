@@ -28,6 +28,39 @@
 
     var BACKEND = 'http://127.0.0.1:5000';
 
+    // 📇 조회 결과 행에서 **늘 AI 에 싣는 칸**(rowsToText) — 이름·제목만 넘기면 연락처·장소·시간이 빠졌다.
+    window.QA_ROW_DETAIL_KEYS = window.QA_ROW_DETAIL_KEYS ||
+        ['position', 'email', 'mobile', 'tel', 'phone', 'asset', 'item', 'end', 'location', 'place', 'apprStatus'];
+
+    // 📅 [2026-12-07 실측] "이번 주 회의실 예약 현황" — 예약 조회가 날짜 하나씩이라 AI 가 날짜를 직접 골라
+    //    여러 번 불렀는데, 월을 틀려 2026-02-08~10 을 조회하고 받은 오늘 35건마저 "없음" 으로 답했다.
+    //    기간을 한 번에 받게 한다 — 날짜 계산·나누어 부르기는 코드가(백엔드는 하루씩만 안다).
+    var ASSET_RANGE_MAX_DAYS = 14;
+    window._qaAssetReservationsRange = async function (args) {
+        args = args || {};
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        var ymd = function (d) { return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+        var parse = function (s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+        var a = parse(args.from) || parse(args.date) || new Date();
+        var b = parse(args.to) || (args.from ? a : (parse(args.date) || a));
+        if (b < a) { var t = a; a = b; b = t; }
+        var days = [];
+        for (var d = new Date(a.getFullYear(), a.getMonth(), a.getDate()); d <= b && days.length < ASSET_RANGE_MAX_DAYS; d.setDate(d.getDate() + 1)) days.push(ymd(d));
+        var out = [], errs = [];
+        for (var i = 0; i < days.length; i++) {
+            var qs = 'date=' + days[i] + (args.assetId ? '&assetId=' + encodeURIComponent(args.assetId) : '');
+            try {
+                var r = await fetch(BACKEND + '/gw/asset/reservations?' + qs);
+                var j = await r.json();
+                if (!j || j.ok === false) { errs.push(days[i] + ': ' + ((j && j.message) || ('HTTP ' + r.status))); continue; }
+                (j.reservations || []).forEach(function (x) { if (!x.error) out.push(x); });
+            } catch (e) { errs.push(days[i] + ': ' + (e && e.message || e)); }
+        }
+        if (errs.length && !out.length) throw new Error('예약 조회 실패 — ' + errs.join(' / '));
+        return { date: days.length === 1 ? days[0] : undefined, from: days[0], to: days[days.length - 1], count: out.length, reservations: out,
+                 truncated: (b - a) / 86400000 + 1 > ASSET_RANGE_MAX_DAYS || undefined, errors: errs.length ? errs : undefined };
+    };
+
     // ── 도구 레지스트리 (데이터) ─────────────────────────────────────
     // 새 읽기 라우트를 만들면 **여기 한 줄만** 추가하면 AI가 쓸 수 있다.
     //   path   : BACKEND 아래 경로. 반드시 '/'로 시작. AI는 이 값을 못 고른다(id만 고름).
@@ -386,10 +419,13 @@
         {
             id: 'gw_asset_reservations', mode: 'read', requires: 'gw',
             title: '예약 현황',
-            desc: '해당 날짜의 회의실·차량 예약 현황(시간·사용자). 비어 있는 시간을 찾을 때도 이걸 본다.',
-            path: '/gw/asset/reservations', pick: 'reservations',
+            desc: '회의실·차량 예약 현황(시간·사용자). 비어 있는 시간을 찾을 때도 이걸 본다. '
+                + '기간("이번 주", "다음 주")은 날짜를 하나씩 부르지 말고 from/to 로 **한 번에** 불러라(최대 14일).',
+            local: '_qaAssetReservationsRange', pick: 'reservations',
             params: [
-                { name: 'date', type: 'date', desc: '날짜 YYYY-MM-DD (기본: 오늘)' },
+                { name: 'date', type: 'date', desc: '하루만 볼 때 날짜 YYYY-MM-DD (기본: 오늘)' },
+                { name: 'from', type: 'date', desc: '기간 시작 YYYY-MM-DD' },
+                { name: 'to', type: 'date', desc: '기간 끝 YYYY-MM-DD' },
                 { name: 'assetId', type: 'int', min: 1, max: 99999, desc: '특정 자원만 (gw_asset_list로 id 확인)' }
             ]
         },
@@ -1127,6 +1163,24 @@
             var gotTitle = ['subject', 'title', 'name'].some(function (k) { if (x[k]) { parts.push(String(x[k])); return true; } return false; });
             if (x.members) parts.push('👤' + x.members);
             if (x.seen === false) parts.push('[안읽음]');
+            // 📇 [2026-12-07 실측] 위 그룹에 이름이 걸리면 나머지 칸이 통째로 빠졌다 — 주소록 행은
+            //    이름·부서만 넘어가 "박성준 연락처" 에 전화·메일을 못 보여 주고 되물었다. 연락·장소·시간처럼
+            //    **답에 그대로 쓰이는 칸**은 늘 싣는다(이름 목록은 데이터 QA_ROW_DETAIL_KEYS).
+            var shownDetail = {};
+            (window.QA_ROW_DETAIL_KEYS || []).forEach(function (k) {
+                var v = x[k];
+                if (v === undefined || v === null || v === '' || typeof v === 'object') return;
+                shownDetail[k] = 1;
+                parts.push(k + ':' + String(v).slice(0, 80));
+            });
+            // ✍️ [2026-12-07 실측] 결재함의 '진행중' 문서를 AI 가 "내가 결재할 차례" 로 답했다(실제 현재
+            //    결재자는 다른 사람). 차례 판정은 코드가 — 현재 결재자에 내 이름이 있을 때만 [내 차례].
+            if (x.currentUsers) {
+                var me = (window.getActiveUserName && window.getActiveUserName()) || '';
+                var mine = me && String(x.currentUsers).split(/[,\s·]+/).indexOf(me) >= 0;
+                parts.push(mine ? '[내 차례]' : '현재결재자:' + x.currentUsers + '(내 차례 아님)');
+                shownDetail.currentUsers = 1;
+            }
             // 🧩 [2026-10-26, Works 등] 제목/작성자/맥락(위 세 그룹) 중 **사람이 "이게 뭔지" 알 수 있는
             //    것이 하나도 안 걸렸으면** 그 행의 나머지 키를 전부 압축해서 보여준다.
             //    ⚠️ [2026-10-27 실사용 제보] 원래는 "id류 말고 아무것도 안 걸렸을 때만"이었다 —
@@ -1138,7 +1192,7 @@
                 var known = { id: 1, preview: 1, summary: 1, body: 1, bodyNote: 1 };
                 if (gotDate) { ['at', 'date', 'createdAt', 'start', 'dueDate'].forEach(function (k) { known[k] = 1; }); }
                 Object.keys(x).forEach(function (k) {
-                    if (known[k] || /Id$/.test(k) || x[k] === undefined || x[k] === null || x[k] === '') return;
+                    if (known[k] || shownDetail[k] || /Id$/.test(k) || x[k] === undefined || x[k] === null || x[k] === '') return;
                     var v = x[k];
                     if (typeof v === 'object') return;      // 배열/객체는 건너뛴다(노이즈)
                     parts.push(k + ':' + String(v).slice(0, 80));
@@ -1213,6 +1267,8 @@
             + '- id가 필요한데 모르면 목록 도구로 먼저 찾아라(예: 자원 목록 → 항목 목록).\n'
             + '- 조회가 0건이면 "없다"는 뜻이다. 다만 검색 조건이 틀렸을 수 있으면 한 번만 바꿔 재시도하라.\n'
             + '- 필요한 정보가 사용자 요청에 없으면(예: 참석자) 지어내지 말고 **되물어라**(3번 형식).\n'
+            + '- 조회만 하는 질문에 결과가 몇 건(5건 이하)이면 되묻지 말고 **모두** 보여라(동명이인이면 부서와 함께 각각).\n'
+            + '- 결재 "대기·내 차례" 는 결과의 [내 차례] 표시로만 판단하라. 표시가 없으면 내 차례가 아니다.\n'
             + '- 설명·사과를 붙이지 마라.';
     };
 
