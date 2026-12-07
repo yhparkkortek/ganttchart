@@ -455,7 +455,7 @@
             fd.append('file', blob, name);
             var u = BACKEND + '/doc/put?folder=' + encodeURIComponent(folder)
                   + '&name=' + encodeURIComponent(name) + (overwrite ? '&overwrite=1' : '');
-            var r = await fetch(u, { method: 'POST', body: fd });
+            var r = await fetch(u, { method: 'POST', body: fd, signal: AbortSignal.timeout(120000) }); // 응답이 안 오면 2분 뒤 실패로(무한 대기 금지)
             return { status: r.status, body: await r.json().catch(function () { return {}; }) };
         };
         try {

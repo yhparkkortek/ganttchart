@@ -181,6 +181,40 @@
             window._docOpticalRemove('sample-report', 1); await sleep(30);
             eq('삭제 뒤 2건', ((window.tabData.documents['sample-report@PROTO A'] || {}).opticalLogs || []).length, 2);
             ok('번호가 다시 매겨진다(SPL.3 없음)', !/SPL\.3/.test(tbl().textContent));
+
+            // 2026-12-07 사용자 신고 "TXT 여러 개 올리면 올리는 중으로 멈춤" — NAS 에 같은 이름이 이미 있으면
+            // 끝에 confirm 을 띄워 멈췄다. 여기선 진짜 _dgUploadBlob 을 쓰고 가짜는 fetch(/doc/list·/doc/put) 경계만.
+            LOG.push('── G. NAS 에 같은 이름이 이미 있을 때(확인창 없이 끝까지) ──');
+            window._dgUploadBlob = keep.up;
+            var confirms = 0, puts = [], listed = {};
+            window.confirm = function () { confirms++; return true; };
+            await window._docOpticalImportFiles('sample-report', [
+                new File([utf16(report('T003', ['200.00', '210.00', '255.00'], 150, ['0.3050', '0.3350', '320.0'], ['0.6794', '0.2605', '0.1428', '0.3156', '0.6783', '0.0618'], '95.1', false))], 'T003_Final_Report.txt'),
+                new File([utf16(report('T004', ['201.00', '211.00', '255.00'], 151, ['0.3051', '0.3351', '321.0'], ['0.6794', '0.2605', '0.1428', '0.3156', '0.6783', '0.0618'], '95.1', false))], 'T004_Final_Report.txt')
+            ]);
+            var pi = window._docOpticalPending.items;
+            listed['PROTO A_T003_Final_Report.txt'] = new Blob([pi[0].reportText]).size;       // 같은 파일
+            listed['PROTO A_T004_Final_Report.txt'] = new Blob([pi[1].reportText]).size + 5;   // 같은 이름, 다른 내용(재측정)
+            var realFetch = window.fetch;
+            window.fetch = function (u) {
+                u = String(u);
+                if (/\/doc\/list\?/.test(u)) return Promise.resolve(new Response(JSON.stringify({ ok: true, files: Object.keys(listed).map(function (k) { return { name: k, size: listed[k] }; }) })));
+                if (/\/doc\/put\?/.test(u)) {
+                    var nm = decodeURIComponent((u.match(/name=([^&]+)/) || [])[1] || ''); puts.push(nm);
+                    var ex = Object.prototype.hasOwnProperty.call(listed, nm);
+                    return Promise.resolve(new Response(JSON.stringify(ex ? { ok: false, exists: true } : { ok: true, name: nm }), { status: ex ? 409 : 200 }));
+                }
+                return realFetch.apply(this, arguments);
+            };
+            try { await window._docOpticalApply(); } finally { window.fetch = realFetch; }
+            await sleep(30);
+            eq('확인창 0번', confirms, 0);
+            ok('미리보기 창이 닫혔다(멈추지 않음)', document.getElementById('docopt-overlay').style.display === 'none');
+            ok('같은 파일(T003)은 다시 안 올린다', puts.indexOf('PROTO A_T003_Final_Report.txt') < 0, JSON.stringify(puts));
+            ok('내용이 다른 T004 는 _2 로 따로 올린다(덮어쓰지 않음)', puts.indexOf('PROTO A_T004_Final_Report_2.txt') >= 0, JSON.stringify(puts));
+            var rowsG = (window.tabData.documents['sample-report@PROTO A'] || {}).opticalLogs || [];
+            eq('2건 더 들어와 4건', rowsG.length, 4);
+            eq('T003 은 NAS 에 있던 파일에 연결', ((rowsG[2] || {}).files || [])[0] && rowsG[2].files[0].name, 'PROTO A_T003_Final_Report.txt');
         } catch (e) {
             ok('예외 없이 끝까지', false, e && e.stack);
         } finally {

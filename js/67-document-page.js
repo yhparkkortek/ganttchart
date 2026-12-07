@@ -6826,27 +6826,36 @@
                 uploads.push({ pIdx: pIdx, kind: 'log', name: logName, blob: new Blob([it.logText || ''], { type: 'text/plain' }) });
             }
         });
-        // ── 1차: 안 겹치는 파일은 그대로 올린다 · 겹치는 파일은 묻지 않고 모아만 둔다
-        //    (파일마다 confirm 을 띄우면 샘플 16개×2 파일 = 32번 뜬다, 2026-11-12 신고) ──
+        // ── NAS 에 올린다 — 확인창(confirm) 없이 끝까지 간다 ──────────────────────────
+        //    (2026-12-07 사용자 신고 "TXT 여러 개 올리면 올리는 중으로 멈춤": 같은 이름이 이미 있으면
+        //     끝에 '전부 덮어쓸까요?' confirm 을 띄웠고, 거기서 화면이 멈춰 보였다.)
+        //    · 같은 이름·같은 크기 = 같은 측정 리포트 → 다시 올리지 않고 그 파일을 쓴다
+        //    · 같은 이름인데 크기가 다르면(재측정) 덮어쓰지 않고 `_2`·`_3` 을 붙여 따로 올린다(팀 공유라 지우지 않는다)
         var up1 = {}; // key = pIdx+'|'+kind → {ok,name}
-        var conflicts = [];
-        for (var u = 0; u < uploads.length; u++) {
-            var upl = uploads[u];
-            var r = await window._dgUploadBlob(folder, upl.name, upl.blob, { forceOverwrite: false });
-            if (r.ok) up1[upl.pIdx + '|' + upl.kind] = r;
-            else if (r.exists) conflicts.push(upl);
-        }
-        // ── 2차: 겹친 파일이 있으면 **전체를 한 번만** 묻고, 좋다면 전부 덮어쓴다 ──
-        if (conflicts.length) {
-            var ovwAll = confirm(_t('NAS 에 같은 이름의 파일이 이미 ' + conflicts.length + '개 있습니다.\n\n'
-                                    + '전부 덮어쓸까요? (되돌릴 수 없습니다 — 팀 공유 폴더입니다)',
-                                    conflicts.length + ' file(s) already exist on NAS.\n\nOverwrite all? (cannot be undone — shared team folder)'));
-            for (var c = 0; c < conflicts.length; c++) {
-                var cu = conflicts[c];
-                if (!ovwAll) continue;
-                var r2 = await window._dgUploadBlob(folder, cu.name, cu.blob, { forceOverwrite: true });
-                if (r2.ok) up1[cu.pIdx + '|' + cu.kind] = r2;
+        var have = {}; // 폴더에 이미 있는 파일 이름 → 크기 (한 번만 묻는다)
+        try {
+            var lr = await fetch(BACKEND + '/doc/list?folder=' + encodeURIComponent(folder), { signal: AbortSignal.timeout(20000) });
+            var lj = await lr.json();
+            (lj.files || []).forEach(function (fl) { have[fl.name] = fl.size; });
+        } catch (e) { /* 목록을 못 받으면 올리기 결과(409)로 판단한다 */ }
+        var failed = [], reused = 0;
+        try {
+            for (var u = 0; u < uploads.length; u++) {
+                var upl = uploads[u];
+                if (btn) btn.textContent = _t('올리는 중… ', 'uploading… ') + (u + 1) + '/' + uploads.length;
+                var nm = upl.name;
+                if (Object.prototype.hasOwnProperty.call(have, nm)) {
+                    if (have[nm] === upl.blob.size) { up1[upl.pIdx + '|' + upl.kind] = { ok: true, name: nm }; reused++; continue; }
+                    var dot = nm.lastIndexOf('.'), base = dot > 0 ? nm.slice(0, dot) : nm, ext = dot > 0 ? nm.slice(dot) : '';
+                    for (var k = 2; Object.prototype.hasOwnProperty.call(have, nm); k++) nm = base + '_' + k + ext;
+                }
+                var r = await window._dgUploadBlob(folder, nm, upl.blob, { forceOverwrite: false });
+                if (r.ok) { up1[upl.pIdx + '|' + upl.kind] = r; have[r.name || nm] = upl.blob.size; }
+                else if (r.exists) { up1[upl.pIdx + '|' + upl.kind] = { ok: true, name: nm }; reused++; }
+                else failed.push(nm + ' — ' + (r.error || '?'));
             }
+        } catch (e) {
+            failed.push(String(e && e.message || e));
         }
 
         var okCount = 0;
@@ -6875,7 +6884,10 @@
         }
         _markDirty();
         window._docOpticalCancel();
-        _toast('✅ ' + okCount + _t('건을 가져왔습니다.', ' item(s) imported.'), 'success');
+        _toast('✅ ' + okCount + _t('건을 가져왔습니다.', ' item(s) imported.')
+            + (reused ? ' ' + _t('(NAS 에 이미 있던 같은 파일 ' + reused + '개는 그대로 연결)', '(' + reused + ' existing file(s) linked)') : ''), 'success');
+        if (failed.length) _toast('⚠️ ' + _t('NAS 에 못 올린 파일 ' + failed.length + '개 — 값은 가져왔고 원본 파일 연결만 빠졌습니다: ',
+            failed.length + ' file(s) not uploaded: ') + failed.slice(0, 2).join(' · '), 'warning');
         window._docRender();
     };
     window._docOpticalRemove = function (formId, idx) {
