@@ -28,6 +28,40 @@
 
     var BACKEND = 'http://127.0.0.1:5000';
 
+    // 🧭 [2026-12-07 실측·사용자 요청 "정확한 문의를 하지 않았다면 세심한 질문으로 가이드"] 빠진 게 분명한 실행 요청은 AI 가 초안을
+    //    지어내기 전에(실측: "알람 걸어줘" → 제목 '알람' 일정 초안, "내일 연장근무 신청" → 18~21시·식사를 지어냄) 필요한 것을 묻는다.
+    //    re 가 맞고 has(이미 적힌 정보)가 없을 때만. 어휘·문구는 데이터.
+    window.QA_VAGUE_GUIDE = window.QA_VAGUE_GUIDE || [
+        { re: /^(메일|이메일)\s*(좀|하나)?\s*(써|보내|작성)\s*(줘|주세요|줄래)?[.!?]*$/,
+          ask: '메일을 쓰려면 이것만 알려 주세요:\n1) **누구에게** — 이름(주소록에서 찾습니다)\n2) **무슨 내용** — 한두 줄 요지, 또는 답장할 메일(제목 일부·보낸 사람)\n3) (선택) 관련 프로젝트 — 일정·사양을 근거로 넣습니다\n\n예: "임희철에게 STELLAR Proto B 출고 일정 공유 메일 써줘" · "ZITRO 신뢰성 메일 답장 초안 써줘"' },
+        { re: /^(알람|알림)\s*(좀)?\s*(걸어|설정|맞춰|등록)\s*(줘|주세요)?[.!?]*$/,
+          ask: '알람을 걸 대상을 알려 주세요:\n1) **어느 업무** — 간트 #G 번호나 업무명 (또는 "이 프로젝트 막힌 일 전부")\n2) **언제** — 날짜·시각, 또는 마감 며칠 전(D-3 등)\n3) **누구에게** — 나 / 업무 담당자 (메일·텔레그램)\n\n간트의 업무는 No. 칸 왼쪽 막대를 누르면 핀셋 알람이 켜집니다. 예: "#G1037 마감 하루 전에 나한테 텔레그램 알람"' },
+        { re: /(연장\s*근무|야근|특근).{0,8}(신청|올려|등록|해\s*줘)/, has: /\d{1,2}\s*(시|:)|\d{1,2}\s*~\s*\d{1,2}/,
+          ask: '연장근무 신청서를 채우려면 이것만 알려 주세요(지어내지 않습니다):\n1) **날짜** (예: 내일, 12/10)\n2) **시간** — 시작~끝 (30분 단위, 예: 18:00~21:00)\n3) **식사** — 점심·저녁 각각 식사/휴게/근무/해당없음\n4) **사유** (선택)\n\n예: "내일 18시~21시 연장근무 신청해줘, 저녁 식사, 사유 Proto B 샘플 검사" — 칸만 채우고 [등록]은 직접 누릅니다.' },
+        { re: /근무\s*계획.{0,8}(변경|수정|바꿔|신청)/, has: /\d{1,2}\s*(시|:)|\d{1,2}\s*~\s*\d{1,2}/,
+          ask: '근무계획 변경 신청서를 채우려면 알려 주세요:\n1) **날짜** (여러 날이면 모두)\n2) **바꿀 시간** — 출근·퇴근 (30분 단위)\n3) **식사** — 점심·저녁 (선택)\n\n예: "12/9 근무계획 10시 출근 19시 퇴근으로 변경 신청해줘" — 칸만 채우고 [등록]은 직접 누릅니다.' },
+        { re: /(연차|반차|시간\s*연차|휴가).{0,8}(신청|올려|써|등록|해\s*줘)/,
+          ask: '연차·반차·시간연차는 앱이 대신 신청하지 않습니다 — 연차는 법정 문서라 인사관리(kInsa) ▸ 연차휴가사용계획에서 직접 올려 주세요.\n대신 도와드릴 수 있는 것:\n- "남은 연차 며칠이야" (잔여 확인)\n- "이번 달 근무계획 보여줘"\n- 그날 근무계획 변경이 필요하면 "12/9 근무계획 변경 신청해줘 …"' },
+        { re: /^(회의실|차량|차)\s*(좀)?\s*(예약|잡아)\s*(해\s*)?(줘|주세요)?[.!?]*$/,
+          ask: '예약하려면 알려 주세요:\n1) **날짜** · **시간**(시작~끝, 차량은 "하루종일"도 됩니다)\n2) **용도/제목**\n3) 회의실이면 **참석자**\n\n예: "12/20 하루종일 차량 예약, 용인 CTK EMI 시험" · "내일 14시~15시 회의실, Proto B 리뷰, 참석 임희철·서경인"' },
+        { re: /^(일정)\s*(좀)?\s*(등록|잡아|넣어)\s*(해\s*)?(줘|주세요)?[.!?]*$/,
+          ask: '일정을 등록하려면 **날짜·시간·제목**을 알려 주세요. 예: "12/14 11:30 PM 업무 회의 일정 등록해줘"' }
+    ];
+    window._qaVagueGuide = function (q) {
+        var s = String(q || '').trim();
+        var g = (window.QA_VAGUE_GUIDE || []).filter(function (x) { return x.re.test(s) && !(x.has && x.has.test(s)); })[0];
+        return g ? g.ask : '';
+    };
+
+    // 💲 M.C 품목 찾기 — 사람이 부르는 부품 이름 → M.C 표의 TYPE·ITEM·GROUP 에 실제로 적힌 말(STELLAR32 실측)
+    window.QA_MC_ITEM_ALIASES = window.QA_MC_ITEM_ALIASES || {
+        '패널': ['lcm', 'fog', 'panel', 'pbm'], 'panel': ['lcm', 'fog'], '엘씨엠': ['lcm'],
+        '터치': ['touch', 'tsp', 'ic_tch'], 'tsp': ['touch'], '유리': ['glass'], '글라스': ['glass'],
+        '보드': ['bd 반제품', 'pba'], 'adbd': ['pba-ad', 'bd 반제품'], '컨버터': ['converter', 'conv'],
+        '하네스': ['harness', 'hn '], '케이블': ['cable'], '포장': ['포장', 'packing'], '기구': ['mech', 'metal', 'mold'],
+        '금형': ['tooling', 'mold tool', 'press tool'], '백라이트': ['blu'], '스피커': ['speaker'], '팬': ['fan'], '어댑터': ['adaptor', 'power']
+    };
+
     // 📇 조회 결과 행에서 **늘 AI 에 싣는 칸**(rowsToText) — 이름·제목만 넘기면 연락처·장소·시간이 빠졌다.
     window.QA_ROW_DETAIL_KEYS = window.QA_ROW_DETAIL_KEYS ||
         ['position', 'email', 'mobile', 'tel', 'phone', 'asset', 'item', 'end', 'location', 'place', 'apprStatus'];
@@ -47,12 +81,12 @@
         { re: /마일\s*스톤|milestone/i, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 사용자 요청] PM 점검·주간 돌아보기 — 현황/문제점/막힌 일/요청/놓친 업무/오염/배열, 이번 주 이슈·다음 주 준비
         { re: /(프로젝트|간트|업무).{0,10}(점검|진단|건강|상태\s*어때|문제\s*(있|점)|현황)|놓친|놓치는|빠뜨린|관련\s*없는\s*업무|다른\s*프로젝트\s*(업무|메일)|오염|배열|순서가?\s*(잘못|이상|엉)|중복\s*업무/,
-          not: /jira|지라|결재|\bsap\b|자재\s*코드|\d{6}/i, id: 'qa_project_health', args: {} },
+          not: /jira|지라|결재|\bsap\b|자재\s*코드|\d{6}/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
         { re: /(이번|지난|금)\s*주.{0,12}(주요|핵심)?\s*(이슈|문제|있었던|한\s*일|돌아|정리|요약)|다음\s*주.{0,12}(챙길|챙겨|준비|할\s*일|해야|업무)/,
           not: /jira|지라|결재|회의실|그룹웨어\s*일정|일일\s*(업무\s*)?보고|팀원|우리\s*팀|팀\s*전체/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', args: {} },
         // [2026-12-07 사용자 요청] "프로젝트 리뷰해서 회의 자료 만들어줘" — 점검표 + 주간 돌아보기 + 이슈 카드를 같이 읽힌다
-        { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_project_health', args: {} },
+        { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
         { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
         { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료/, not: /jira|지라|결재/i, id: 'qa_issue_cards', args: {} },
         // [2026-12-07 사용자 질문] "정민희가 담당하는 프로젝트는 뭐야?"
@@ -72,8 +106,8 @@
               if (/어제/.test(q)) d.setDate(d.getDate() - 1); else if (/그제|그저께/.test(q)) d.setDate(d.getDate() - 2);
               return { date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) }; } },
         { re: /(proto|프로토)\s*-?\s*[a-e]\b.{0,20}(이력|출고|나갔|몇\s*set|몇\s*세트|몇\s*대|제작|정리|언제)|\b(es|pp|mp)\b.{0,6}(단계\s*)?이력/i, id: 'qa_stage_history', argsFrom: function (q) { return { q: q }; } },
-        { re: /샘플.{0,8}(출고|이력|몇\s*번|나갔)|출고\s*이력/i, not: /(proto|프로토)\s*-?\s*[a-e]\b/i, id: 'qa_sample_history', args: {} },
-        { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', args: {} },
+        { re: /샘플.{0,8}(출고|이력|몇\s*번|나갔)|출고\s*이력/i, not: /(proto|프로토)\s*-?\s*[a-e]\b/i, id: 'qa_sample_history', argsFrom: function (q) { return { q: q }; } },
+        { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자" → JIRA, "이 제품에 쓰인 패널" → Project list 전체
         { re: /(프로젝트|제품|모델).{0,12}(담당자|담당|멤버|PM|피엠|누가\s*맡)|(이|우리)\s*(제품|프로젝트|모델).{0,12}(패널|터치|TSP|AD\s*BD|보드|컨버터|주요\s*자재|KTK\s*PN|고객\s*모델)/i,
           not: /jira|지라|\d{6}/i, id: 'qa_project_info', argsFrom: function (q) { return { q: q }; } },
@@ -213,33 +247,40 @@
     //    답장·전달은 이 결과를 보고 AI 가 gw_mail_send **초안**을 만들고, 사람이 '발송' 을 입력해야 나간다(js/41).
     window._qaMailContext = async function (args) {
         var q = String((args && args.q) || '').trim();
-        var gd = window.globalData || [], ci = window.colIdx || {};
-        if (gd.length < 2) return { summary: '열린 프로젝트가 없다 — 메일 분석으로 들어온 메일은 프로젝트 간트에 있다. 그룹웨어 받은편지함은 gw_mail 로 본다(발췌만).' };
-        var stop = /^(메일|답장|답변|회신|전달|포워드|써줘|써|줘|해줘|보내|보내줘|작성|초안|담당자|담당|에게|한테|내용|읽고|읽어|확인|관련|그|이|저|건|어제|오늘|받은|온|수신|수신된)$/;
+        var stop = /^(메일|답장|답변|회신|전달|포워드|써줘|써|줘|해줘|보내|보내줘|작성|초안|담당자|담당|에게|한테|내용|읽고|읽어|확인|관련|그|이|저|건|어제|오늘|받은|온|수신|수신된|메일에|메일을|답장을|답장해줘)$/;
         var toks = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).filter(function (w) { return w && w.length >= 2 && !stop.test(w); });
-        var today = new Date(); today.setHours(0, 0, 0, 0);
-        var hits = [];
-        for (var i = 1; i < gd.length; i++) {
-            var row = gd[i];
-            if (!row || !(window._ganttRowIsMail && window._ganttRowIsMail(row, ci))) continue;
-            var mr = row._mailRaw || {};
-            var content = ci.content >= 0 ? String(row[ci.content] || '') : '';
-            var c = window._mailContentParse ? (window._mailContentParse(content) || {}) : {};
-            var subj = mr.subject || c.source || '';
-            var hay = [subj, mr.sender || '', content].join(' ');
-            var score = 0;
-            if (toks.length) {
-                toks.forEach(function (w) { if (hay.toLowerCase().indexOf(w.toLowerCase()) >= 0) score += (subj.toLowerCase().indexOf(w.toLowerCase()) >= 0 ? 3 : 1); });
-                if (!score) continue;
-            }
-            var ts = row._calcStartTs || 0;
-            hits.push({ g: i, row: row, mr: mr, c: c, subj: subj, score: score, ts: ts });
+        // [2026-12-07 실측] "ZITRO 신뢰성 메일 답장" 에 열린 STELLAR32 의 '신뢰성' 메일을 집었다 — ① 질문에 이름 든 프로젝트도 훑고
+        //    ② 낱말 대부분(60%)이 맞는 메일만 고른다
+        var srcs = [];
+        try { var got = window._qaSourcesFor ? await window._qaSourcesFor(q) : null; if (got && got.srcs) srcs = got.srcs.slice(); } catch (e) { /* 열린 것만 */ }
+        if (!srcs.some(function (s) { return s.open; }) && (window.globalData || []).length > 1) {
+            var pm0 = window.projectMeta || {};
+            srcs.push({ open: true, gd: window.globalData, ci: window.colIdx || {}, meta: pm0, members3: (window.tabData || {}).projectMembers3 || [], label: pm0.프로젝트명 || pm0.모델명 || '' });
         }
+        if (!srcs.length) return { summary: '열린 프로젝트가 없다 — 메일 분석으로 들어온 메일은 프로젝트 간트에 있다. 그룹웨어 받은편지함은 gw_mail(keyword)로 본다(발췌만).' };
+        var need = toks.length ? Math.max(1, Math.ceil(toks.length * 0.6)) : 0;
+        var hits = [];
+        srcs.forEach(function (src) {
+            var gd = src.gd || [], ci = src.ci || {};
+            for (var i = 1; i < gd.length; i++) {
+                var row = gd[i];
+                if (!row || !(window._ganttRowIsMail && window._ganttRowIsMail(row, ci))) continue;
+                var mr = row._mailRaw || {};
+                var content = ci.content >= 0 ? String(row[ci.content] || '') : '';
+                var c = window._mailContentParse ? (window._mailContentParse(content) || {}) : {};
+                var subj = mr.subject || c.source || '';
+                var hay = ([subj, mr.sender || '', content, src.label || '', (src.meta || {}).고객사 || ''].join(' ')).toLowerCase();
+                var matched = 0, score = 0;
+                toks.forEach(function (w) { var lw = w.toLowerCase(); if (hay.indexOf(lw) >= 0) { matched++; score += (subj.toLowerCase().indexOf(lw) >= 0 ? 3 : 1); } });
+                if (toks.length && matched < need) continue;
+                hits.push({ g: i, src: src, row: row, mr: mr, c: c, subj: subj, score: score, ts: row._calcStartTs || 0, ci: ci });
+            }
+        });
         hits.sort(function (a, b) { return (b.score - a.score) || (b.ts - a.ts); });
         var top = hits.slice(0, toks.length ? 3 : 5);
-        if (!top.length) return { summary: '열린 프로젝트 간트의 메일 업무에서 "' + toks.join(' ') + '" 를 찾지 못했다. 그룹웨어 받은편지함(gw_mail, keyword)으로 찾아 보라 — 거기선 본문 발췌만 있다.' };
-        var pm = window.projectMeta || {}, m3 = (window.tabData || {}).projectMembers3 || [];
-        var who = function (row) {
+        if (!top.length) return { summary: '프로젝트 간트의 메일 업무에서 "' + toks.join(' ') + '" 가 든 메일을 찾지 못했다(훑은 프로젝트: ' + srcs.map(function (s) { return s.label; }).join(', ') + '). 아직 간트에 안 들어온 메일일 수 있다 — gw_mail(keyword)로 받은편지함을 찾아라(본문은 발췌만).' };
+        var who = function (h) {
+            var pm = h.src.meta || {}, m3 = h.src.members3 || [], row = h.row;
             var direct = String(row._담당자 || '').trim();
             var names = [];
             if (direct) names = direct.split(/[,，]/);
@@ -247,31 +288,36 @@
                 var n = window._dailyCatAssignee ? window._dailyCatAssignee(String(cat).trim(), pm, m3) : '';
                 if (n) n.split(/[,，]/).forEach(function (x) { names.push(x); });
             });
-            return names.map(function (n) {
-                n = String(n).trim(); if (!n) return null;
-                var a = window._addrFindByName ? window._addrFindByName(n) : null;
-                return { name: n, email: a && a.email ? a.email : '', dept: a && a.dept ? a.dept : '' };
-            }).filter(Boolean);
+            return names.map(function (n) { return String(n).trim(); }).filter(Boolean);
         };
-        var L = ['프로젝트 ' + (pm.프로젝트명 || pm.모델명 || '') + ' 간트의 메일 업무에서 찾은 ' + top.length + '건' + (hits.length > top.length ? '(후보 ' + hits.length + '건 중)' : '') + ':'];
+        var addr = function (n) {
+            var a = window._addrFindByName ? window._addrFindByName(n) : null;
+            return n + (a && a.email ? ' <' + a.email + '>' : ' (주소록에 메일 없음)') + (a && a.dept ? ' ' + a.dept : '');
+        };
+        var L = ['메일 업무에서 찾은 ' + top.length + '건' + (hits.length > top.length ? '(후보 ' + hits.length + '건 중)' : '') + ':'];
         for (var k = 0; k < top.length; k++) {
-            var h = top[k];
+            var h = top[k], ci = h.ci;
             var full = { body: h.mr.body2000 || '' };
             if (k === 0 && window._mbFullBody) { try { full = await window._mbFullBody(h.mr); } catch (e) { /* 앞부분만 */ } }
-            var owners = who(h.row);
             var st = ci.status >= 0 ? String(h.row[ci.status] || '') : '';
             var name = h.row._level === 0 ? h.row._origDev : (h.row['_origT' + h.row._level] || (ci.wbs >= 0 ? h.row[ci.wbs] : ''));
-            L.push('', '■ #G' + h.g + ' ' + String(name || '').replace(/\s*＊AI📧?\s*$/, '') + ' [' + (window._ganttStatusLabel ? window._ganttStatusLabel(st) : st) + '] · 담당 구분 ' + (h.row._담당구분 || '-'));
+            L.push('', '■ [' + (h.src.label || '') + (h.src.open ? '' : ', 그 프로젝트 파일') + '] ' + (h.src.open ? '#G' + h.g + ' ' : '') + String(name || '').replace(/\s*＊AI📧?\s*$/, '') + ' [' + (window._ganttStatusLabel ? window._ganttStatusLabel(st) : st) + '] · 담당 구분 ' + (h.row._담당구분 || '-'));
             L.push('  메일 제목: ' + h.subj);
             L.push('  보낸 사람: ' + (h.mr.sender || '-') + ' · 받는 사람: ' + (h.mr.to || '-') + (h.mr.cc ? ' · 참조: ' + h.mr.cc : '') + ' · 날짜: ' + (h.mr.date || '-'));
-            L.push('  업무 담당자: ' + (owners.length ? owners.map(function (o) { return o.name + (o.email ? ' <' + o.email + '>' : ' (주소록에 메일 없음)') + (o.dept ? ' ' + o.dept : ''); }).join(', ') : '(담당 구분·담당자 없음)'));
+            var owners = who(h);
+            L.push('  업무 담당자: ' + (owners.length ? owners.map(addr).join(', ') : '(담당 구분·담당자 없음)'));
+            // 본문·요약에 나온 사람(이름+직함) — 주소록에서 찾은 메일 주소만 쓴다(지어내지 않게)
+            var txt = [h.c.core, h.c.todo, h.c.issue].join(' ');
+            var mentioned = [];
+            (txt.match(/[가-힣]{2,4}(?=\s*(책임|선임|수석|매니저|팀장|파트장|님|대리|과장|부장|차장|이사|프로))/g) || []).forEach(function (n) { if (mentioned.indexOf(n) < 0 && owners.indexOf(n) < 0) mentioned.push(n); });
+            if (mentioned.length) L.push('  내용에 나온 사람: ' + mentioned.slice(0, 8).map(addr).join(', '));
             if (h.c.core) L.push('  핵심내용: ' + String(h.c.core).slice(0, 300));
             if (h.c.todo) L.push('  To do: ' + String(h.c.todo).slice(0, 300));
             if (h.c.issue) L.push('  문제점: ' + String(h.c.issue).slice(0, 300));
             var body = String(full.body || '').replace(/\r/g, '');
             L.push('  본문' + (k === 0 ? '(' + (full.source || 'preview') + ')' : '(앞부분)') + ':\n' + body.slice(0, k === 0 ? 4000 : 600).split('\n').map(function (x) { return '    ' + x; }).join('\n'));
         }
-        L.push('', '(답장은 보낸 사람에게, 담당자 전달은 위 업무 담당자 메일로 gw_mail_send 초안을 만든다 — 본문에 앱 정보(일정·상태·사양)를 근거와 함께. 발송은 사람이 확인한다.)');
+        L.push('', '(답장은 보낸 사람에게, 담당자 전달은 업무 담당자에게 gw_mail_send 초안을 만든다 — 메일 주소는 **위에 적힌 것만** 쓴다(없으면 "주소록에 없음" 이라고 묻는다). 본문에 앱 정보(일정·상태·사양)를 근거와 함께. 발송은 사람이 확인한다.)');
         return { count: top.length, summary: L.join('\n') };
     };
 
@@ -384,8 +430,9 @@
 
     // 📦 [2026-12-07 실측] "샘플 출고 이력 알려줘" — Project list 25개 제품을 늘어놓았다. 출고 이력은 Document ▸ 시제품 제작의뢰서/Sample Report 의
     //    '샘플 출고 이력' 표(js/67, 모델마다 `documents['proto-req#모델'].history`). 읽기만 — 저장 구조를 만들지 않는다.
-    window._qaSampleHistory = function () {
-        var docs = (window.tabData && window.tabData.documents) || {};
+    window._qaSampleHistory = async function (shArgs) {
+        var shSrc = await qaTdFor(String((shArgs && shArgs.q) || ''));
+        var docs = shSrc.td.documents || {};
         var out = [];
         Object.keys(docs).forEach(function (k) {
             var m = /^proto-req(?:@[^#]*)?(?:#(.*))?$/.exec(k);
@@ -407,9 +454,10 @@
     };
 
     // 📋 [2026-12-07 실측] "고객 사양에서 비어 있는 항목 뭐야" — 답을 못 했다. 모델마다 Customer SPEC 줄 중 값이 빈(또는 '-') 줄.
-    window._qaSpecGaps = function () {
-        var td = window.tabData || {};
-        if (window.collectTabData) { try { window.collectTabData(); } catch (e) { /* 화면 없음 */ } }
+    window._qaSpecGaps = async function (sgArgs) {
+        var sgSrc = await qaTdFor(String((sgArgs && sgArgs.q) || ''));
+        var td = sgSrc.td;
+        if (sgSrc.open && window.collectTabData) { try { window.collectTabData(); } catch (e) { /* 화면 없음 */ } }
         var by = td.briefSpecByUnit || {};
         var units = Object.keys(by);
         if (!units.length && Array.isArray(td.briefSpec)) { by = { '': td.briefSpec }; units = ['']; }
@@ -434,22 +482,37 @@
 
     // 💲 [2026-12-07 실측] "이 프로젝트 M.C 원가 얼마야" 에 "M.C 항목이 없다" 고 답했다 — 프로젝트 스캔에 M.C 가 안 실렸다.
     //    M.C Table 화면(js/22g)과 같은 규칙으로 모델(제품구분자)마다 가장 최근 금액 리비전의 TOTAL(M.C)·영업판가를 낸다.
-    window._qaProjectMc = function () {
-        var td = window.tabData || {};
+    // 🗂 [2026-12-07 사용자 요청 "열려 있지 않은 프로젝트도 물어보면 답해줘"] 질문(q)에 다른 프로젝트 이름이 있으면 그 파일의 tabData 를,
+    //    아니면 열린 프로젝트를. { td, label, open, note } — 다른 프로젝트 파일은 js/99 sourcesFor 로 **읽기만** 한다.
+    async function qaTdFor(q) {
+        if (q && window._qaSourcesFor) {
+            try {
+                var got = await window._qaSourcesFor(q), s0 = got && got.srcs && got.srcs[0];
+                if (s0 && !s0.open) return { td: s0.td || {}, label: s0.label, open: false, note: got.note || '' };
+            } catch (e) { /* 열린 프로젝트로 */ }
+        }
+        var pm = window.projectMeta || {};
+        return { td: window.tabData || {}, label: pm.프로젝트명 || pm.모델명 || '', open: true, note: '' };
+    }
+
+    window._qaProjectMc = async function (mcArgs) {
+        var mcSrc = await qaTdFor(String((mcArgs && mcArgs.q) || ''));
+        var td = mcSrc.td;
         var num = function (v) { if (v === undefined || v === null) return 0; var n = parseFloat(String(v).replace(/[^0-9.-]+/g, '')); return isNaN(n) ? 0 : n; };
         var F = ['protoBCost', 'protoBNre', 'protoCost', 'protoNre', 'mpCost', 'mpNre'];
-        var units = ((window.getMcUnits && window.getMcUnits()) || []).slice();
+        var units = mcSrc.open ? ((window.getMcUnits && window.getMcUnits()) || []).slice() : (td.mcUnits || []).slice();
         if (!units.length) units = [''];
-        var active = window.mcActiveUnit || '';
+        var active = mcSrc.open ? (window.mcActiveUnit || '') : '\u0000';   // 다른 파일은 모델마다 mcRevisionsByUnit
+
         var out = [];
         units.forEach(function (u) {
-            var revs = (u === active) ? (td.mcRevisions || {}) : ((td.mcRevisionsByUnit || {})[u] || {});
+            var revs = (u === active) ? (td.mcRevisions || {}) : ((td.mcRevisionsByUnit || {})[u] || (u === '' ? td.mcRevisions : null) || {});
             var rev = window._mcLatestRevWithData ? window._mcLatestRevWithData(revs) : 'R1';
             var rows = (revs[rev] || []).filter(function (r) { var t = String(r.type || '').toUpperCase().replace(/\s/g, ''); return t !== 'SUBTOTAL' && t !== 'TOTAL'; });
             if (!window._mcHasRealMoney || !window._mcHasRealMoney(rows)) return;
             var tot = {}; F.forEach(function (f) { tot[f] = 0; });
             rows.forEach(function (r) { F.forEach(function (f) { tot[f] += num(r[f]); }); });
-            var sales = (u === active ? td.mcSalesPriceDetail : ((td.mcSalesPriceDetailByUnit || {})[u])) || {};
+            var sales = (u === active ? td.mcSalesPriceDetail : ((td.mcSalesPriceDetailByUnit || {})[u] || (u === '' ? td.mcSalesPriceDetail : null))) || {};
             var sp = sales[rev] || {};
             var o = { model: u || '(기본)', revision: rev, revisions: window._mcRevList ? window._mcRevList(revs, { onlyWithMoney: true }).join(',') : rev, rows: rows.length, currency: 'USD' };
             F.forEach(function (f) { if (tot[f]) o[f] = Math.round(tot[f] * 100) / 100; if (num(sp[f])) o['sales_' + f] = num(sp[f]); });
@@ -464,10 +527,14 @@
             out.push(o);
         });
         // 글로 — 행 표로 넘기면 배열(items)·sales_* 칸이 빠진다(rowsToText 는 평평한 몇 칸만 싣는다)
-        var q = String((arguments[0] && arguments[0].q) || '').trim().toLowerCase();
-        var qWords = q ? q.split(/[\s,]+/).filter(function (w) { return w.length >= 2 && !/^(가격|단가|얼마|원가|재료비|판가|비율|m\.?c|mc|확인|알려|줘|해줘|이|프로젝트|모델|부품)$/i.test(w); }) : [];
+        var q = String((mcArgs && mcArgs.q) || '').trim().toLowerCase();
+        var qWords = q ? q.split(/[\s,]+/).map(function (w) { return w.replace(/(가격|단가|은|는|이|가|의)$/, ''); }).filter(function (w) { return w.length >= 2 && !/^(가격|단가|얼마|얼마야|원가|재료비|판가|비율|m\.?c|mc|확인|알려|알려줘|줘|해줘|이|프로젝트|모델|부품)$/i.test(w); }) : [];
+        // [2026-12-07 실측] "패널 가격" 이 0건 — M.C 표에선 패널이 'LCM'(TYPE)·'LCM IPS'(GROUP) 로 적혀 있었다. 사람 말 → M.C 이름(데이터)
+        var AL = window.QA_MC_ITEM_ALIASES || {};
+        qWords = [].concat.apply([], qWords.map(function (w) { var k = Object.keys(AL).filter(function (a) { return a === w || w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; }));
         var money = function (v) { return v ? '$' + (Math.round(v * 100) / 100).toLocaleString('en-US') : '-'; };
-        var L = [];
+        var L = ['프로젝트 ' + mcSrc.label + (mcSrc.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서 읽음)')];
+        if (mcSrc.note) L.push(mcSrc.note);
         out.forEach(function (o) {
             L.push('■ 모델 ' + o.model + ' — ' + o.revision + '(금액 있는 리비전 ' + o.revisions + ', USD)');
             L.push('  M.C 합계: Proto B ' + money(o.protoBCost) + ' · Proto A ' + money(o.protoCost) + ' · MP ' + money(o.mpCost) + ' / 개발비(NRE) MP ' + money(o.mpNre));
@@ -1071,7 +1138,8 @@
                 + '놓치기 쉬운 것(최근 메일의 문제점·할 일 중 안 닫힌 것, 날짜·담당 없는 업무), **다른 프로젝트 메일로 보이는 행(오염 의심, #G)**, '
                 + '업무 배열 문제(중복·레벨·순서·시작>마감). "프로젝트 점검", "문제 있는 거", "놓친 업무", "관련 없는 업무", "배열 정리" 는 이걸 써라. '
                 + '읽기만 한다 — 고치기는 사람에게 안내(🧹 중복·순서·레벨 정리, 행 삭제).',
-            local: '_qaProjectHealthTool', pick: null, params: []
+            local: '_qaProjectHealthTool', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(다른 프로젝트 이름이 있으면 그 프로젝트 파일을 읽는다)' } ]
         },
         {
             id: 'qa_week_review', mode: 'read',
@@ -1135,13 +1203,15 @@
             title: '샘플 출고 이력(문서 페이지)',
             desc: '열린 프로젝트의 **샘플 출고 이력**(문서 ▸ Sample Report 맨 위 표 — 모델·단계/회차·출고일·수량·의뢰서). '
                 + '"샘플 몇 번 나갔어", "Proto B 언제 출고" 는 이걸 쓴다(Project list·SAP 이 아니다).',
-            local: '_qaSampleHistory', pick: null, params: []
+            local: '_qaSampleHistory', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(다른 프로젝트 이름이 있으면 그 프로젝트 파일을 읽는다)' } ]
         },
         {
             id: 'qa_spec_gaps', mode: 'read',
             title: '고객 사양(Customer SPEC) 빈 항목',
             desc: '열린 프로젝트의 고객 사양 표에서 모델마다 **값이 비었거나 "-" 인 줄**. "고객 사양 빠진 것·안 채운 항목" 은 이걸 쓴다.',
-            local: '_qaSpecGaps', pick: null, params: []
+            local: '_qaSpecGaps', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(다른 프로젝트 이름이 있으면 그 프로젝트 파일을 읽는다)' } ]
         },
         {
             id: 'qa_project_info', mode: 'read',
@@ -1927,6 +1997,8 @@
         // ⚡ [2026-12-07 실측] 문서함을 AI 가 고르게 두니 "결재 예정" 에 결재함(approve)만 보고 예정 문서를 놓쳤다
         //    (프롬프트 지침을 더해도 그대로). 말로 분명한 것은 **코드가 먼저 조회**해 결과를 쥐여 주고,
         //    AI 는 그걸 보고 답만(필요하면 더 조회). 규칙은 데이터(QA_TOOL_PREFETCH).
+        var _vg = window._qaVagueGuide ? window._qaVagueGuide(question) : '';
+        if (_vg) return { reply: _vg, calls: [] };          // 빠진 게 분명한 실행 요청 — 초안을 지어내기 전에 묻는다(AI 0회)
         var _preSeen = {};
         var _pre = (window.QA_TOOL_PREFETCH || []).filter(function (p) {
             if (!p.re.test(question) || (p.not && p.not.test(question)) || _preSeen[p.id]) return false;

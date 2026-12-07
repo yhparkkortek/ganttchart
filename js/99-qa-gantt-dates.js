@@ -122,7 +122,7 @@
         var pm = d.projectMeta || {};
         return { open: false, label: pm.프로젝트명 || pm.모델명 || String(entry.file_name).replace(/\.json$/i, ''),
                  gd: window._deserializeGlobalDataForMerge(d.globalData) || [], ci: d.colIdx || {}, ms: msFromTabData(d.tabData),
-                 meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [], td: d.tabData || {} };
+                 meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [], td: d.tabData || {}, fid: entry.drive_file_id || '' };
     }
 
     // 🩺 [2026-12-07 사용자 요청] "PM 이 쓰는 프로젝트 관리 앱 — 현황·문제점·막힌 일·요청사항·놓치는 업무, 관련 없는 업무(오염),
@@ -168,9 +168,11 @@
         if (arr.length > max) out.push('  … 외 ' + (arr.length - max) + '건');
         return out;
     }
-    window._qaProjectHealthTool = async function () {
-        var H = window.QA_PROJECT_HEALTH, src = openSrc(), gd = src.gd || [], ci = src.ci || {};
-        if (gd.length < 2) return { summary: '열린 프로젝트가 없다 — 프로젝트를 먼저 열어야 한다.' };
+    window._qaProjectHealthTool = async function (args) {
+        // [2026-12-07 사용자 요청 "열려 있지 않은 프로젝트도 물어보면 답해줘"] q 에 프로젝트 이름이 있으면 그 파일을 읽기만 한다
+        var got = await sourcesFor(String((args && args.q) || ''));
+        var H = window.QA_PROJECT_HEALTH, src = got.srcs[0] || openSrc(), gd = src.gd || [], ci = src.ci || {};
+        if (gd.length < 2) return { summary: '열린 프로젝트가 없다 — 프로젝트를 먼저 열거나 질문에 프로젝트 이름을 넣어야 한다.' + (got.note ? '\n' + got.note : '') };
         await ensureMine();
         var today = day0(new Date()).getTime(), DAY = 86400000;
         var hl = healthLeaves(src), leaves = hl.leaves, cnt = hl.cnt;
@@ -203,7 +205,7 @@
         var foreign = [], judged = 0;
         try {
             var cands = window._msFilterCandidateProjects ? window._msFilterCandidateProjects(await window._msLoadProjectIndex()) : [];
-            var curId = window.currentDriveFileId || '';
+            var curId = src.open ? (window.currentDriveFileId || '') : (src.fid || '');
             var relOf = function (id) { return (window._storageRelOfId && id) ? (window._storageRelOfId(id) || id) : id; };
             var curRel = relOf(curId);
             if (cands.length && window.mailRouteJudge && curId) {
@@ -223,17 +225,20 @@
             }
         } catch (err) { foreign = null; }
         // 🧹 배열 — 간트 정리 엔진(js/04e)의 진단을 그대로(적용은 사람이 🧹 창에서)
-        var arr = {};
-        try { arr.dup = (window._wbsDetectDuplicateCandidates ? window._wbsDetectDuplicateCandidates() : []).length; } catch (e2) { arr.dup = '?'; }
-        try { arr.level = (window._wbsDetectLevelInconsistencies ? window._wbsDetectLevelInconsistencies() : []).length; } catch (e3) { arr.level = '?'; }
-        try { arr.order = window._wbsCountOutOfOrderSiblings ? window._wbsCountOutOfOrderSiblings() : 0; } catch (e4) { arr.order = '?'; }
-        try { arr.l3 = (window._wbsDetectLevel3Leaves ? window._wbsDetectLevel3Leaves() : []).length; } catch (e5) { arr.l3 = '?'; }
+        var arr = { dup: '-', level: '-', order: '-', l3: '-' };
+        if (src.open) try { arr.dup = (window._wbsDetectDuplicateCandidates ? window._wbsDetectDuplicateCandidates() : []).length; } catch (e2) { arr.dup = '?'; }
+        if (src.open) try { arr.level = (window._wbsDetectLevelInconsistencies ? window._wbsDetectLevelInconsistencies() : []).length; } catch (e3) { arr.level = '?'; }
+        if (src.open) try { arr.order = window._wbsCountOutOfOrderSiblings ? window._wbsCountOutOfOrderSiblings() : 0; } catch (e4) { arr.order = '?'; }
+        if (src.open) try { arr.l3 = (window._wbsDetectLevel3Leaves ? window._wbsDetectLevel3Leaves() : []).length; } catch (e5) { arr.l3 = '?'; }
         var badDate = tasks.filter(function (x) { return x.s && x.e && x.s > x.e; });
 
-        var L = ['🩺 **' + cell(src.label) + '** 프로젝트 점검 (오늘 ' + ymd(today) + ', 간트 칸에서 코드가 셈 — AI 0회)', ''];
+        // [2026-12-07 실측] AI 가 이 프로젝트(LNW>S32>LOWER = STELLAR32)의 'Stellar' 메일을 "다른 프로젝트" 로 읽었다 — 파일 이름·모델을 같이 적는다
+        var pmH = src.open ? (window.projectMeta || {}) : (src.meta || {});
+        var aka = [pmH.모델명, pmH.고객사, pmH.프로젝트명].filter(Boolean).join(' / ');
+        var L = ['🩺 **' + cell(src.label) + '** 프로젝트 점검 (오늘 ' + ymd(today) + ', 간트 칸에서 코드가 셈 — AI 0회)' + (aka ? ' · 이 프로젝트의 다른 이름: ' + cell(aka) : ''), ''];
         L.push('■ 현황: 업무(리프) ' + leaves.length + '건 — 한 일 ' + (cnt.done || 0) + ' · 할 일 ' + (cnt.todo || 0) + ' · 막힌 일 ' + (cnt.blocked || 0) + ' · 결정·요청 ' + (cnt.decision || 0)
                + ' (메일에서 들어온 행 ' + leaves.filter(function (x) { return x.mail; }).length + '건 포함)');
-        try { var ms = await window._qaNextMilestoneTool({ q: '' }); var nm = /다음 마일스톤: ([^\n]+)/.exec(ms.summary || ''); if (nm) L.push('■ 다음 마일스톤: ' + nm[1].replace(/\*\*/g, '')); } catch (e6) { /* 마일스톤 없음 */ }
+        try { var ms = await window._qaNextMilestoneTool({ q: src.open ? '' : String((args && args.q) || '') }); var nm = /다음 마일스톤: ([^\n]+)/.exec(ms.summary || ''); if (nm) L.push('■ 다음 마일스톤: ' + nm[1].replace(/\*\*/g, '')); } catch (e6) { /* 마일스톤 없음 */ }
         L.push('');
         L = L.concat(sect('■ 막힌 일', blocked));
         L = L.concat(sect('■ 결정·요청 대기', decision));
@@ -248,7 +253,7 @@
         L.push('');
         L.push('■ 정보 오염 의심 — 다른 프로젝트 메일로 보이는 행 (메일 배분 판정기로 다시 봄, 강한 근거만 · 메일 행 ' + judged + '건 확인)');
         if (foreign === null) L.push('  (판정기를 돌리지 못했다)');
-        else if (!foreign.length) L.push('  없음');
+        else if (!foreign.length) L.push('  없음 — 메일 행은 모두 이 프로젝트로 판정됐다(위 이슈들은 이 프로젝트 것이다. 오염이 없다고 답하라).');
         else {
             foreign.slice(0, H.listMax).forEach(function (f) { L.push('- #G' + f.x.g + ' ' + cell(f.x.name).slice(0, 50) + ' → ' + cell(f.to) + ' 쪽으로 보임 (메일: ' + cell(f.subj).slice(0, 60) + ' · 근거 ' + cell(f.why).slice(0, 60) + ')'); });
             if (foreign.length > H.listMax) L.push('  … 외 ' + (foreign.length - H.listMax) + '건');
@@ -256,7 +261,9 @@
         L.push('');
         L.push('■ 업무 배열 점검: 중복 의심 ' + arr.dup + '묶음 · 레벨 불일치 ' + arr.level + '건 · 날짜 순서가 어긋난 형제 ' + arr.order + '곳 · 너무 깊은 업무(3레벨) ' + arr.l3 + '건 · 시작이 마감보다 늦은 업무 ' + badDate.length + '건');
         badDate.slice(0, 5).forEach(function (x) { L.push(line(x)); });
+        if (!src.open) L.push('  (중복·레벨·순서 진단은 그 프로젝트를 열어야 볼 수 있다 — 지금은 그 파일을 읽기만 했다)');
         L.push('  → 고치기: 간트 ▸ 일정 도구 ▸ 🧹 중복·순서·레벨 정리(확인한 것만 적용, Ctrl+Z 로 되돌림). 오염 의심 행은 확인 후 사람이 지우거나 옮긴다.');
+        if (got.note) L.push('', got.note);
         return { summary: L.join('\n'), foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length };
     };
 
@@ -436,8 +443,19 @@
             m.forEach(function (e) { hit[e.drive_file_id || e.file_name] = e; });
         });
         var entries = Object.keys(hit).map(function (k) { return hit[k]; });
+        // [2026-12-07 실측] "OBSIDIAN 27 다음 마일스톤" — 27 을 안 봐서 OBSIDIAN 4개를 다 읽었다. 질문의 숫자(인치·버전)로 한 번 더 좁힌다(남는 게 있을 때만)
+        var nums = String(q || '').match(/(^|[^0-9.])(\d{2}(?:\.\d)?)(?![0-9])/g) || [];
+        nums = nums.map(function (n) { return n.replace(/^[^0-9]/, ''); });
+        if (entries.length > 1 && nums.length) {
+            var narrow = entries.filter(function (e) {
+                var h = hay(e) + ' ' + String(e.inch || '');
+                return nums.some(function (n) { return new RegExp('(^|[^0-9.])' + n.replace('.', '\\.') + '(?![0-9])').test(h); });
+            });
+            if (narrow.length) entries = narrow;
+        }
         return entries.length ? { entries: entries.slice(0, 6), more: Math.max(0, entries.length - 6), words: words } : null;
     };
+    window._qaSourcesFor = function (q) { return sourcesFor(q); };   // js/40 도구가 다른 프로젝트 파일을 읽을 때(읽기만)
     async function sourcesFor(q) {
         var men = await window._qaProjMentioned(q);
         if (!men) return { srcs: [openSrc()], note: '' };
