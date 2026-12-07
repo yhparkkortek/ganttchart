@@ -407,6 +407,7 @@
             + '<button data-bp-act="rot-r" title="' + _esc(_t('오른쪽으로 90° 돌려 보기', 'Rotate view 90° right')) + '" style="' + BTN() + '">⟳</button>'
             + '<button data-bp-act="cad-dark" title="' + _esc(_t('검은 배경(CAD 화면처럼) ↔ 흰 배경 — 이 PC 에 기억', 'Dark background ↔ white')) + '" style="' + PILL(cadDark()) + '">◐ ' + _esc(_t('검은 배경', 'Dark')) + '</button>'
             + '<button data-bp-act="cad-png" title="' + _esc(_t('지금 보이는 레이어·배경 그대로 도면 전체를 PNG 그림으로 저장', 'Save the whole drawing as PNG (current layers/background)')) + '" style="' + BTN() + '">🖼 ' + _esc(_t('그림 저장', 'Save PNG')) + '</button>'
+            + '<button data-bp-act="cad-print" title="' + _esc(_t('지금 보이는 그대로(레이어·회전·핀·치수) 흰 바탕으로 인쇄 — 종이 방향은 도면 모양에 맞춰 자동, PDF 로 저장도 이 창에서', 'Print as shown (layers/rotation/pins/measures) on white')) + '" style="' + BTN() + '">🖨 ' + _esc(_t('인쇄', 'Print')) + '</button>'
             + '<span id="bp-xy" title="' + _esc(_t('커서 자리 도면 좌표 (Shift+끌기 = 그 영역 확대)', 'Cursor coordinates (Shift+drag = zoom to area)')) + '" style="margin-left:auto; color:#888; font:11px/1 monospace; white-space:nowrap;"></span>';
     };
     var textWidth = function (t, h) { var n = 0; for (var i = 0; i < t.length; i++) n += t.charCodeAt(i) > 0x2e80 ? 1 : 0.62; return n * h; };
@@ -468,6 +469,53 @@
             }, 'image/png');
         };
         im.src = src;
+    };
+    // 🖨 인쇄 (2026-12-07 사용자 요청 "DWG 인쇄 기능") — 지금 보이는 그대로(레이어·회전·핀·치수) 흰 바탕으로 한 장.
+    //    그림은 SVG 그대로라 종이에서도 선이 깨지지 않는다. 핀·치수는 화면 DOM 을 복제하고 화면 CSS(#bp-style)를 그대로 쓴다
+    //    (그리는 코드를 두 벌로 두지 않으려고). 숨은 iframe 에서 인쇄하므로 앱의 beforeprint(간트 인쇄 준비)는 안 돈다.
+    var cadPrint = function () {
+        var sh = activeSheet(); if (!sh || !sh.file) return;
+        var k = fkey(sh.file), G = _geo[k], rot = document.getElementById('bp-rot'), img = rot && rot.querySelector('img.bp-img');
+        if (!G || !G.svg || !img || !img.naturalWidth) { if (window.showToast) window.showToast(_t('도면이 아직 그려지지 않았습니다', 'Drawing not ready'), 'warning'); return; }
+        var off = layersOffOf(sh, G), css = [];
+        G.layers.forEach(function (L, i) { if (off[L.name]) css.push('g[data-l="' + i + '"]'); });
+        var url = URL.createObjectURL(new Blob([G.svg.replace('/*LAYER-OFF*/', css.length ? css.join(',') + '{display:none}' : '')], { type: 'image/svg+xml' }));   // ◐ 검은 배경이어도 종이는 흰 바탕
+        var cl = rot.cloneNode(true);
+        cl.querySelectorAll('#bp-findov, .bp-pin-tools, [data-bm-del], .live, .bm-pt').forEach(function (e) { e.remove(); });
+        var ci = cl.querySelector('img.bp-img'); ci.src = url; ci.removeAttribute('style');
+        ci.style.cssText = 'display:block; width:100%; height:auto;';
+        var a = curRot(), nw = img.naturalWidth, nh = img.naturalHeight, side = a % 180 !== 0, R = side ? nh / nw : nw / nh;
+        var st = document.getElementById('bp-style');
+        var title = String(sh.title || (sh.file && sh.file.name) || 'drawing');
+        var d0 = new Date(), ds = d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2);
+        var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + _esc(title) + '</title><style>'
+            + (st ? st.textContent : '')
+            + '@page{size:' + (R >= 1 ? 'landscape' : 'portrait') + ';margin:8mm;}'
+            + 'html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:Arial,sans-serif;}'
+            + '.bpp-cap{font-size:10px;color:#555;height:5mm;line-height:5mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
+            + '.bpp-pg{width:100%;height:calc(100vh - 6mm);display:flex;align-items:center;justify-content:center;}'
+            + '#bp-canvas{width:min(100%, calc((100vh - 6mm) * ' + R + '));aspect-ratio:' + (side ? nh + ' / ' + nw : nw + ' / ' + nh) + ';overflow:hidden;}'
+            + '#bp-canvas .bp-pin{cursor:default;}'
+            + '</style></head><body><div class="bpp-cap">' + _esc(title + ' · ' + ds + (a ? ' · ' + a + '°' : '')) + '</div>'
+            + '<div class="bpp-pg"><div id="bp-canvas" data-rot="' + a + '"></div></div></body></html>';
+        var old = document.getElementById('bp-print-frame'); if (old) old.remove();
+        var fr = document.createElement('iframe'); fr.id = 'bp-print-frame';
+        fr.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
+        document.body.appendChild(fr);
+        var dc = fr.contentDocument; dc.open(); dc.write(html); dc.close();
+        var cv = dc.getElementById('bp-canvas'), node = dc.importNode(cl, true);
+        node.style.cssText = a ? 'position:absolute; left:50%; top:50%; width:' + (side ? 100 * nw / nh : 100) + '%; transform:translate(-50%,-50%) rotate(' + a + 'deg);' : 'position:relative;';
+        cv.style.position = 'relative'; cv.appendChild(node);
+        var pi = dc.querySelector('img.bp-img'), done = false;
+        var go = function () {
+            if (done) return; done = true;
+            setTimeout(function () {
+                if (typeof window._bpPrintHook === 'function' && window._bpPrintHook(dc) === true) return;   // 하네스가 본다
+                try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { if (window.showToast) window.showToast(_t('인쇄 창을 열지 못했습니다: ', 'Print failed: ') + e.message, 'error'); }
+                setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { /* 무시 */ } }, 60000);
+            }, 80);
+        };
+        if (pi.complete && pi.naturalWidth) go(); else { pi.onload = go; pi.onerror = go; setTimeout(go, 4000); }
     };
     var layerPanelHtml = function (sh, k) {
         var G = _geo[k];
@@ -1993,6 +2041,7 @@
         if (a === 'find-next' || a === 'find-prev') { findGo(a === 'find-next' ? 1 : -1); return; }
         if (a === 'cad-dark') { try { if (cadDark()) localStorage.removeItem('gantt_bomplace_cad_dark'); else localStorage.setItem('gantt_bomplace_cad_dark', '1'); } catch (e) { /* 무시 */ } var shd2 = activeSheet(); if (shd2) cadBlobApply(shd2); renderRight(); return; }
         if (a === 'cad-png') { cadPng(); return; }
+        if (a === 'cad-print') { cadPrint(); return; }
         if (a === 'rot-l' || a === 'rot-r') {   // ⟳ 보기 회전 — 자료에 저장(팀원도 같은 방향), Ctrl+Z 로 되돌림
             var shr = activeSheet(dataW()); if (!shr) return;
             var nr = ((rotOf(shr) + (a === 'rot-r' ? 90 : 270)) % 360);

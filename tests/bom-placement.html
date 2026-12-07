@@ -487,6 +487,30 @@ function clickAt(W, el, fx, fy) {
     W.HTMLAnchorElement.prototype.click = aClick0;
     var bmR = W._bpLastPng && await W.createImageBitmap(W._bpLastPng);
     ok(bmR && bmR.height > bmR.width, '그림 저장도 돌린 방향 그대로 (' + (bmR && bmR.width + '×' + bmR.height) + ')');
+    // 🖨 인쇄 — 돌린 채·검은 배경 켠 채 눌러도 종이는 흰 바탕, 핀은 그 자리
+    var dark0 = W.localStorage.getItem('gantt_bomplace_cad_dark') === '1'; if (!dark0) { D.querySelector('#bp-right [data-bp-act="cad-dark"]').click(); await sleep(200); }
+    var pDoc = null;
+    W._bpPrintHook = function (dc) { var fe = dc.defaultView.frameElement; fe.style.width = '600px'; fe.style.height = '800px'; pDoc = dc; return true; };
+    D.querySelector('#bp-right [data-bp-act="cad-print"]').click();
+    for (var pw3 = 0; pw3 < 40 && !pDoc; pw3++) await sleep(100);
+    await sleep(150);
+    W._bpPrintHook = null;
+    ok(!!pDoc, '🖨 인쇄 — 인쇄용 문서가 만들어짐');
+    if (pDoc) {
+      var pcv = pDoc.getElementById('bp-canvas'), pim = pDoc.querySelector('img.bp-img'), pcr = pcv.getBoundingClientRect();
+      var pcss = Array.prototype.map.call(pDoc.querySelectorAll('style'), function (s0) { return s0.textContent; }).join('');
+      ok(pcv.getAttribute('data-rot') === '90' && /size:portrait/.test(pcss) && pcr.height > pcr.width, '인쇄도 돌린 방향 · 세로 종이 (' + Math.round(pcr.width) + '×' + Math.round(pcr.height) + ')');
+      var psvg = await (await W.fetch(pim.src)).text(), ssvg = await (await W.fetch(D.querySelector('#bp-canvas img.bp-img').src)).text();
+      var hideOf = function (t) { var m = t.match(/((?:g\[data-l="\d+"\],?)+)\{display:none\}/); return m ? m[1] : ''; };
+      ok(pim.naturalWidth > 0 && /#1e1e1e/.test(ssvg) && !/#1e1e1e/.test(psvg), '화면은 검은 배경이어도 인쇄는 흰 바탕');
+      ok(hideOf(psvg) === hideOf(ssvg), '꺼진 레이어는 인쇄에서도 화면과 똑같이 숨김 (' + (hideOf(psvg) || '꺼진 것 없음') + ')');
+      var ppin = pDoc.querySelector('[data-bp-pin="' + nMkR + '"] .bp-pin-lbl');
+      ok(ppin && /666666/.test(ppin.textContent) && !pDoc.querySelector('.bp-pin-tools, [data-bm-del], #bp-findov'), '핀은 인쇄에 · 편집 단추·찾기 표시는 빠짐');
+      var pr3 = ppin && ppin.getBoundingClientRect();
+      // 그림 기준 (0.25,0.25) 를 90° 돌리면 → 화면 (0.75, 0.25)
+      ok(pr3 && Math.abs((pr3.left + pr3.width / 2) - (pcr.left + pcr.width * 0.75)) < 4 && Math.abs((pr3.top + pr3.height / 2) - (pcr.top + pcr.height * 0.25)) < 4, '핀 자리도 돌린 그림 그대로 (' + (pr3 && Math.round(pr3.left + pr3.width / 2 - pcr.left) + ',' + Math.round(pr3.top + pr3.height / 2 - pcr.top)) + ' / ' + Math.round(pcr.width) + '×' + Math.round(pcr.height) + ')');
+    }
+    if (!dark0) { D.querySelector('#bp-right [data-bp-act="cad-dark"]').click(); await sleep(200); }
     shRot.marks.splice(nMkR, 1);
     D.querySelector('#bp-right [data-bp-act="rot-l"]').click(); await sleep(200);
     shRot = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
