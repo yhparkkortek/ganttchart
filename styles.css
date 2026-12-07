@@ -3070,18 +3070,13 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body .opt-in:hover, #doc-page-body .opt-in:focus { border-color:#ced4da; background:#fff; }
 #doc-page-body .opt-in.wide { width:100%; min-width:48px; text-align:left; }
 #doc-page-body .opt-in.sm { width:28px; }
-#doc-page-body .opt-in.xy { width:42px; }
+#doc-page-body .opt-in.xy { width:38px; }
 #doc-page-body .opt-in.pt { width:34px; }
-#doc-page-body table.doc-opt tr.opt-pts-row > td { text-align:right; padding:0 !important; border-top:0 !important; }
-#doc-page-body .opt-pts-box { display:flex; align-items:stretch; justify-content:flex-end; gap:0; }
-#doc-page-body .opt-pts-cap { display:flex; align-items:center; padding:0 8px; font-size:10px; color:#868e96; white-space:nowrap; }
-#doc-page-body table.opt-pts { border-collapse:collapse; width:auto !important; min-width:0 !important; table-layout:auto !important; font-size:10.5px; margin:0; border:0; }
-#doc-page-body table.opt-pts tr:first-child > * { border-top:0; }
-#doc-page-body table.opt-pts tr:last-child > * { border-bottom:0; }
-#doc-page-body table.opt-pts tr > *:last-child { border-right:0; }
-#doc-page-body table.opt-pts th, #doc-page-body table.opt-pts td { border:1px solid #e3eef0; padding:1px 2px !important; height:auto !important; line-height:1.3; text-align:center; }
-#doc-page-body table.opt-pts th { background:#f4fafb; color:#00707d; font-weight:bold; min-width:22px; }
-#doc-page-body table.opt-pts .opt-in.pt { width:40px; }
+#doc-page-body table.doc-opt td.opt-pts-cap { text-align:right; padding-right:8px; font-size:10px; color:#868e96; white-space:nowrap; }
+#doc-page-body table.doc-opt th.opt-pts-h { background:#f4fafb; font-size:10px; padding:1px 2px; }
+#doc-page-body table.doc-opt tr.opt-pts-row > *, #doc-page-body table.doc-opt tr.opt-pts-row2 > * { padding:1px 2px !important; height:18px !important; line-height:1.2 !important; }
+#doc-page-body table.doc-opt td.opt-pt { padding:1px 1px !important; }
+#doc-page-body table.doc-opt td.opt-pt .opt-in.pt { width:100%; min-width:24px; }
 #doc-page-body a.opt-pts-btn { font-size:9.5px; text-decoration:none; color:var(--ui-accent, #00707d); }
 #doc-page-body .opt-files a { text-decoration:none; font-size:10px; }
 #doc-page-body .opt-in::placeholder { color:#c4c9cf; }

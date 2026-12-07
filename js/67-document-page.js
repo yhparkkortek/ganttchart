@@ -9335,28 +9335,30 @@
                 };
                 var nLeft = 13 + (showAll ? 1 : 0);
                 var nCols = nLeft + 1 + 3 + 3;
+                // 📏 오른쪽 10열(구분~PQ)은 같은 폭 — 그 아래 9P Lv 10칸과 등간격으로 맞는다(2026-12-07 사용자 요청)
+                var EQ = 'width:42px; min-width:42px;';
                 var TH = function (label, tip, style, rawLabel) {
                     return '<th' + (style ? ' style="' + style + '"' : '') + ' title="' + _esc(tip) + '">' + (rawLabel ? label : _esc(label)) + '</th>';
                 };
                 h += '<div class="opt-wrap"><table class="doc-t doc-opt"><thead><tr>'
                    + (showAll ? '<th>' + _esc(_t('회차', 'Round')) + '</th>' : '')
                    // 🏷 [2026-12-07 사용자 요청] 머리글은 짧게, 풀이는 말풍선(title)
-                   + TH('NO', _t('샘플 번호 — 눌러서 행 이동·추가·삭제', 'Sample no.'), 'min-width:50px;')
+                   + TH('NO', _t('샘플 번호 — 눌러서 행 이동·추가·삭제', 'Sample no.'), 'min-width:46px;')
                    + TH('R', _t('R LUT — 보정 결과 표 Index 255 줄', 'R LUT (Index 255)')) + TH('G', _t('G LUT — Index 255 줄', 'G LUT (Index 255)'))
                    + TH('B', _t('B LUT — Index 255 줄', 'B LUT (Index 255)')) + TH('Dim', _t('Dimming — 리포트의 PWM 값', 'Dimming (report PWM)'))
                    + TH('X', _t('색좌표 x ×1000 (0.305 = 305)', 'x ×1000')) + TH('Y', _t('색좌표 y ×1000', 'y ×1000'))
                    + TH('Lv', _t('휘도 cd/m² — Index 255 줄', 'Luminance cd/m²'))
                    + TH(_t('등급', 'Grade'), _t('등급', 'Grade')) + TH(_t('비고', 'Remark'), _t('비고', 'Remark'), 'min-width:48px;')
-                   + TH(_t('구분', 'Type'), _t('구분', 'Type')) + TH('Aging<br>(min)', _t('Aging 시간(분)', 'Aging time (min)'), 'white-space:nowrap; word-break:normal;', true)
-                   + TH(_t('라벨', 'Label'), _t('라벨', 'Label'))
-                   + '<th class="opt-axis-h"><a href="#" class="doc-noprint" onclick="window._docOpticalTogglePts();return false;"'
+                   + TH(_t('구분', 'Type'), _t('구분', 'Type'), EQ) + TH('Aging<br>(min)', _t('Aging 시간(분)', 'Aging time (min)'), EQ + ' white-space:nowrap; word-break:normal;', true)
+                   + TH(_t('라벨', 'Label'), _t('라벨', 'Label'), EQ)
+                   + '<th class="opt-axis-h" style="' + EQ + '"><a href="#" class="doc-noprint" onclick="window._docOpticalTogglePts();return false;"'
                    + ' title="' + _esc(ptsAll ? _t('9포인트 모두 접기', 'Fold all 9 points') : _t('9포인트(균일도) 모두 펼치기 — 손으로 적는 값, 샘플 아래 줄에 펼쳐져 표 폭은 그대로', 'Unfold all 9 points (manual) — opens below each sample')) + '">'
                    + (ptsAll ? '▾ 9P' : '▸ 9P') + '</a></th>';
-                h += TH('R', _t('R 원색 좌표 (위 x · 아래 y)', 'Red primary x / y')) + TH('G', _t('G 원색 좌표 (위 x · 아래 y)', 'Green primary x / y'))
-                   + TH('B', _t('B 원색 좌표 (위 x · 아래 y)', 'Blue primary x / y'))
-                   + TH('Unif.', _t('Uniformity(균일도) = 9포인트 Lv 최소/최대', 'Uniformity = 9-point Lv min/max'))
-                   + TH('Gamut', _t('Color Gamut (%NTSC) — 누르면 NTSC 대비 CIE 그래프', 'Color Gamut (%NTSC)'))
-                   + TH('PQ', _t('LNW PQ Check — 리포트 판정', 'LNW PQ check'))
+                h += TH('R', _t('R 원색 좌표 (위 x · 아래 y)', 'Red primary x / y'), EQ) + TH('G', _t('G 원색 좌표 (위 x · 아래 y)', 'Green primary x / y'), EQ)
+                   + TH('B', _t('B 원색 좌표 (위 x · 아래 y)', 'Blue primary x / y'), EQ)
+                   + TH('Unif.', _t('Uniformity(균일도) = 9포인트 Lv 최소/최대', 'Uniformity = 9-point Lv min/max'), EQ)
+                   + TH('Gamut', _t('Color Gamut (%NTSC) — 누르면 NTSC 대비 CIE 그래프', 'Color Gamut (%NTSC)'), EQ)
+                   + TH('PQ', _t('LNW PQ Check — 리포트 판정', 'LNW PQ check'), EQ)
                    + '</tr></thead><tbody>';
                 // ── SPEC 줄(엑셀 F6~H8) — 사람이 적으면 그 값, 비우면 Customer SPEC → 리포트 타겟 ──
                 var SP = function (k, w, ph) {
@@ -9438,7 +9440,7 @@
                         + ' onclick="if(this.classList.contains(\'opt-gamut-link\'))window._docOpticalShowCIE(\'' + _esc(form.id) + '\',' + idx + (ro ? ',\'' + _esc(r.round) + '\'' : '') + ')">'
                         + (gam ? gam.pct + '%' : '') + _opticalBadgeHtml(_opticalSpecCheck('Color Gamut', gam ? gam.pct : null)) + '</td>';
                     if (pq.auto || ro) {
-                        tr1 += '<td' + rs + ' class="opt-rs" style="font-weight:bold; color:' + (pq.ok === true ? '#1f7a3d' : pq.ok === false ? '#c92a2a' : '#868e96') + ';"'
+                        tr1 += '<td' + rs + ' class="opt-rs" style="white-space:normal; line-height:1.2; font-weight:bold; color:' + (pq.ok === true ? '#1f7a3d' : pq.ok === false ? '#c92a2a' : '#868e96') + ';"'
                             + (pq.auto ? ' title="' + _esc(_t('Gamma 리포트 PQ Check ', 'report PQ check ') + it.pqPass + '/' + it.pqTotal) + '"' : '') + '>' + _esc(pq.txt) + '</td>';
                     } else {
                         tr1 += '<td' + rs + ' class="opt-rs"><select class="opt-in" data-doc-opt="' + key('pqManual') + '">'
@@ -9448,20 +9450,18 @@
                     tr1 += '</tr>';
                     h += tr1 + '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + axisRow('Y', 'pointsY', 'y') + '</tr>';
                     if (ptsOpen) {
-                        // 샘플 아래 전체 폭 한 줄 — 안쪽 작은 표(1~9 × X/Y/Lv)라 바깥 표 폭은 안 바뀐다
-                        var pt = '<table class="opt-pts"><tr><th>9P</th>';
-                        for (var hp = 1; hp <= 9; hp++) pt += '<th>' + hp + '</th>';
-                        pt += '</tr>';
-                        // 2026-12-07 사용자 요청 "X/Y는 비우고 Lv만 입력" — 9포인트는 Lv 한 줄만(예전 X/Y 값은 저장에 남아 있고 엑셀 자리는 비워 둔다)
-                        [['Lv', 'points', '']].forEach(function (a) {
-                            var arr = it[a[1]] || [];
-                            pt += '<tr><th>' + a[0] + '</th>';
-                            for (var p = 0; p < 9; p++) pt += '<td>' + (ro ? _esc(arr[p] || '') : IN(key(a[1] + '|' + p), arr[p] || '', 'pt', a[2])) + '</td>';
-                            pt += '</tr>';
-                        });
-                        pt += '</table>';
-                        h += '<tr class="opt-pts-row' + (gi % 2 ? ' opt-alt' : '') + '"><td colspan="' + nCols + '">'
-                           + '<div class="opt-pts-box"><span class="opt-pts-cap" title="' + _esc(_t('9포인트 휘도 — Uniformity = Lv 최소/최대', '9-point luminance — uniformity = Lv min/max')) + '">SPL.' + r.no + ' 9P Lv</span>' + pt + '</div></td></tr>';
+                        // 📐 [2026-12-07 사용자 요청 "10칸 등간격"] 9P 표를 따로 그리지 않고 바깥 표의 마지막 10열
+                        //    (구분·Aging·라벨·9P·R·G·B·Unif.·Gamut·PQ)에 그대로 얹는다 → 위 칸과 열이 맞는다, 표 폭은 그대로.
+                        //    2026-12-07 "X/Y는 비우고 Lv만 입력" — Lv 한 줄만(예전 X/Y 값은 저장에 남고 엑셀 자리는 비워 둔다)
+                        var leftSpan = nCols - 10, alt = gi % 2 ? ' opt-alt' : '';
+                        var arrP = it.points || [];
+                        var hr = '<tr class="opt-pts-row' + alt + '"><td class="opt-pts-cap" rowspan="2" colspan="' + leftSpan + '"'
+                            + ' title="' + _esc(_t('9포인트 휘도 — Uniformity = Lv 최소/최대', '9-point luminance — uniformity = Lv min/max')) + '">SPL.' + r.no + ' 9P Lv</td>'
+                            + '<th class="opt-pts-h">9P</th>';
+                        for (var hp = 1; hp <= 9; hp++) hr += '<th class="opt-pts-h">' + hp + '</th>';
+                        hr += '</tr><tr class="opt-pts-row2' + alt + '"><th class="opt-pts-h">Lv</th>';
+                        for (var p = 0; p < 9; p++) hr += '<td class="opt-pt">' + (ro ? _esc(arrP[p] || '') : IN(key('points|' + p), arrP[p] || '', 'pt')) + '</td>';
+                        h += hr + '</tr>';
                     }
                 });
                 h += '</tbody></table></div>';

@@ -142,7 +142,14 @@
             var w0 = tbl().getBoundingClientRect().width, cols0 = tbl().querySelectorAll('thead th').length;
             window._docOpticalTogglePts(); await sleep(30);
             t = tbl();
-            eq('펼침 = 샘플당 2줄 + 9포인트 줄', t.querySelectorAll(':scope > tbody > tr').length, 7);
+            eq('펼침 = 샘플당 2줄 + 9포인트 2줄', t.querySelectorAll(':scope > tbody > tr').length, 9);
+            var lastTh = [].slice.call(t.querySelectorAll('thead th')).slice(-10);
+            var ptTh = [].slice.call(t.querySelectorAll('tr.opt-pts-row th.opt-pts-h')).slice(0, 10);
+            var ws = lastTh.map(function (c) { return Math.round(c.getBoundingClientRect().width); });
+            ok('오른쪽 10열 등간격(폭 차이 2px 이하)', Math.max.apply(null, ws) - Math.min.apply(null, ws) <= 2, ws.join(','));
+            ok('9P 10칸이 위 마지막 10열과 같은 위치·폭', ptTh.length === 10 && ptTh.every(function (c, i) {
+                var a = c.getBoundingClientRect(), b = lastTh[i].getBoundingClientRect(); return Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1; }),
+                ptTh.map(function (c, i) { return Math.round(c.getBoundingClientRect().left) + '/' + Math.round(lastTh[i].getBoundingClientRect().left); }).join(' '));
             eq('펼쳐도 열 수 그대로(머리글)', t.querySelectorAll('thead th').length, cols0);
             ok('펼쳐도 표 폭 그대로', Math.abs(t.getBoundingClientRect().width - w0) < 1, w0 + ' → ' + t.getBoundingClientRect().width);
             ok('표가 바깥 상자보다 넓지 않다', t.scrollWidth <= t.parentNode.clientWidth + 1, t.scrollWidth + ' / ' + t.parentNode.clientWidth);
