@@ -331,6 +331,7 @@
         if (!window._dxfToSvg) { _fail[k] = _t('DXF 보기(js/97)를 불러오지 못했습니다', 'DXF viewer not loaded'); renderRight(); return; }
         _busy[k] = true;
         try {
+            if (text == null && sh.kind === 'dwg') text = await dwgViewGet(sh.file);   // 💾 다른 PC 가 한 번 변환해 둔 NAS 저장본
             if (text == null) {
                 var url = fileUrl(sh.file);
                 if (sh.kind === 'dwg') url = url.replace('/doc/get?', '/doc/dwg-dxf?');
@@ -343,6 +344,7 @@
                     throw new Error(why);
                 }
                 text = await r.text();
+                if (sh.kind === 'dwg') dwgViewPut(sh.file, text);   // 기다리지 않는다 — 저장이 실패해도 보기는 된다
             }
             var res = window._dxfToSvg(text);
             _prev[pk] = URL.createObjectURL(new Blob([res.svg], { type: 'image/svg+xml' }));
@@ -355,6 +357,27 @@
         renderRight();
     };
     var _noConv = {}, _cadNote = {};
+    // 💾 [2026-12-07 사용자 요청 "다른 사용자는?"] DWG 변환기는 PC 마다 깔아야 한다 — 한 PC 가 변환한 결과를 원본 옆 NAS
+    //    `<원본>.dwgview.txt`(DXF 글자 + 맨 앞 999 주석 줄에 원본 크기)로 올려 두고, 다른 PC 는 그걸 읽어 변환기 없이 본다(3D 의 .mesh.gz 와 같은 생각).
+    //    ⚠️ 원본 크기가 다르면(DWG 를 고쳐 다시 올림) 저장본을 안 쓴다. 확장자 .txt 라 자동 가져오기 후보에 안 섞인다.
+    var DWG_VIEW_SUFFIX = '.dwgview.txt';
+    var dwgViewFile = function (f) { return { folder: f.folder, name: f.name + DWG_VIEW_SUFFIX }; };
+    var dwgViewGet = async function (f) {
+        try {
+            var r = await fetch(fileUrl(dwgViewFile(f)) + '&_cb=' + Date.now(), { cache: 'no-store' });
+            if (!r.ok) return null;
+            var t = await r.text(), m = /^999\r?\nKORTEK_DWGVIEW size=(\d+)/.exec(t);
+            if (!m) return null;
+            if (f.size && +m[1] && +m[1] !== +f.size) return null;   // 원본이 바뀌었다 — 다시 변환
+            return t;
+        } catch (e) { return null; }
+    };
+    var dwgViewPut = function (f, text) {
+        if (!window._dgUploadBlob || !text) return;
+        var head = '999\nKORTEK_DWGVIEW size=' + (f.size || 0) + '\n';
+        window._dgUploadBlob(f.folder, f.name + DWG_VIEW_SUFFIX, new Blob([head + text], { type: 'text/plain' }), { forceOverwrite: true })
+            .catch(function () { /* 다음에 다시 변환해 올린다 */ });
+    };
     var pageOf = function (sh) { return ST.page[sh.id] || sh.page || 1; };
     // 지금 보이는 그림 주소 — 없으면 '' (불러오는 중이면 불러오기를 건다)
     var srcOf = function (sh) {
@@ -969,7 +992,7 @@
         if (!src && _noConv[k]) {   // 📐 DWG 변환기가 없는 PC — 설치 안내 + 지금 할 수 있는 길
             return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop" style="text-align:left;">'
                 + '<div style="font-size:14px; color:#333; margin-bottom:6px;">📐 <b>' + _esc((sh.file && sh.file.orig) || sh.title) + '</b></div>'
-                + _esc(_t('DWG 는 닫힌 형식이라 이 PC 에 변환기가 있어야 창 안에서 보입니다.', 'DWG needs a converter on this PC to show here.')) + '<br>'
+                + _esc(_t('DWG 는 닫힌 형식이라 변환기가 있는 PC 에서 한 번 열어야 합니다 — 그러면 변환 결과가 NAS 에 저장돼 다른 PC(이 PC 포함)는 변환기 없이 봅니다.', 'Open it once on a PC with a converter — the result is saved on the NAS and every other PC can view it.')) + '<br>'
                 + '① ' + _esc(_t('ODA File Converter(무료, Open Design Alliance 사이트)를 설치하면 — 다시 열 때 자동으로 보입니다(백엔드가 찾아 씁니다).', 'Install ODA File Converter (free) and reopen.')) + '<br>'
                 + '② ' + _esc(_t('또는 CAD 에서 DXF·PDF 로 저장해 올리면 바로 보입니다.', 'Or save as DXF/PDF from CAD and upload.')) + '<br>'
                 + '③ <button data-bp-act="open" style="' + BTN('accent') + '">🖥 ' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '</button> '
@@ -1416,6 +1439,7 @@
                     }
                 }
                 if (sh.kind === 'step') { try { await window._dsDelete(f0.folder, f0.name + '.mesh.gz'); } catch (e2) { /* 저장본이 없을 수 있다 */ } }
+                if (sh.kind === 'dwg') { try { await window._dsDelete(f0.folder, f0.name + DWG_VIEW_SUFFIX); } catch (e3) { /* 저장본이 없을 수 있다 */ } }
                 if (window._dsInvalidateList) window._dsInvalidateList(f0.folder);
             }
             var dw2 = dataW();

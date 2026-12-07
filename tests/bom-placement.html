@@ -372,27 +372,54 @@ function clickAt(W, el, fx, fy) {
     clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.5, 0.5); await sleep(120);
     ok((sDxf.marks || []).some(function (m) { return m.code === '555555'; }), 'DXF 도면 위에도 핀을 찍는다');
     I.state.armed = '';
-    var dwgMode = 'none', fetch0 = W.fetch;
+    var dwgMode = 'none', fetch0 = W.fetch, viewStore = {}, up0 = W._dgUploadBlob, convCalls = 0;
+    W._dgUploadBlob = async function (folder, name, blob, opts) {
+      if (/\.dwgview\.txt$/.test(name)) { viewStore[folder + '|' + name] = await blob.text(); return { ok: true, name: name }; }
+      return up0.apply(this, arguments);
+    };
     W.fetch = function (u, o) {
+      var su = decodeURIComponent(String(u));
+      if (su.indexOf('.dwgview.txt') >= 0) {
+        var kv = Object.keys(viewStore).filter(function (k) { return su.indexOf(k.split('|')[1]) >= 0; })[0];
+        return Promise.resolve(kv ? new W.Response(viewStore[kv], { status: 200 }) : new W.Response('{"ok":false}', { status: 404 }));
+      }
       if (String(u).indexOf('/doc/dwg-dxf') >= 0) {
+        convCalls++;
         if (dwgMode === 'none') return Promise.resolve(new W.Response(JSON.stringify({ ok: false, noConverter: true, error: '변환기 없음' }), { status: 501 }));
         return Promise.resolve(new W.Response(DXF, { status: 200 }));
       }
       return fetch0.apply(this, arguments);
     };
     var dw2 = I.dataW();
-    dw2.sheets.push({ id: 'dw1', title: 'rear', cat: 'drawing', kind: 'dwg', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'rear.dwg' }, marks: [] });
+    dw2.sheets.push({ id: 'dw1', title: 'rear', cat: 'drawing', kind: 'dwg', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'rear.dwg', size: 1234 }, marks: [] });
     dw2.active = 'dw1'; if (!W.bomPlacementIsOpen()) W.bomPlacementOpen(); W.bomPlacementRender(); await sleep(400);
     ok(/ODA File Converter/.test(D.getElementById('bp-right').textContent) && !!D.querySelector('#bp-right [data-bp-act="cad-retry"]'), 'DWG · 변환기 없음 → 설치 안내 + 다시 시도');
     dwgMode = 'ok'; D.querySelector('#bp-right [data-bp-act="cad-retry"]').click(); await sleep(500);
     var imW = D.querySelector('#bp-canvas img.bp-img');
     for (var ww = 0; ww < 20 && !(imW && imW.naturalWidth); ww++) { await sleep(150); imW = D.querySelector('#bp-canvas img.bp-img'); }
     ok(imW && imW.naturalWidth > 0, '변환기가 있으면(백엔드 DXF) DWG 도 창 안에 그려짐');
+    await sleep(200);
+    var vk = 'DOCUMENT/ETC/BOM 부품배치|rear.dwg.dwgview.txt';
+    ok(!!viewStore[vk] && /^999\nKORTEK_DWGVIEW size=1234\n/.test(viewStore[vk]), '변환 결과가 NAS 원본 옆에 저장됨(rear.dwg.dwgview.txt, 원본 크기 기록)');
+    // 변환기가 없는 다른 PC — 저장본으로 본다(변환 요청 없음)
+    dwgMode = 'none'; convCalls = 0;
+    var dw3 = I.dataW(); dw3.sheets.push({ id: 'dw3', title: 'rear2', cat: 'drawing', kind: 'dwg', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'rear.dwg', size: 1234 }, marks: [] });
+    dw3.active = 'dw3'; I.state.page = {};
+    W._bomPlacementInternals.state.page = {};
+    W.bomPlacementRender(); await sleep(500);
+    var imC = D.querySelector('#bp-canvas img.bp-img');
+    ok(!!imC && convCalls === 0 && !/ODA File Converter/.test(D.getElementById('bp-right').textContent), '변환기 없는 PC 도 NAS 저장본으로 바로 보임(변환 요청 0)');
+    // 원본이 바뀌면(크기 다름) 저장본을 안 쓴다
+    viewStore['DOCUMENT/ETC/BOM 부품배치|side.dwg.dwgview.txt'] = viewStore[vk];   // 옛 원본(크기 1234)으로 만든 저장본
+    var dw4 = I.dataW(); dw4.sheets.push({ id: 'dw4', title: 'side', cat: 'drawing', kind: 'dwg', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'side.dwg', size: 9999 }, marks: [] });
+    dw4.active = 'dw4'; W.bomPlacementRender(); await sleep(500); W.bomPlacementRender(); await sleep(100);
+    ok(convCalls === 1 && /ODA File Converter/.test(D.getElementById('bp-right').textContent), '원본 크기가 다르면 저장본 무시 → 다시 변환 시도');
+    W._dgUploadBlob = up0;
     var dwOld = I.dataW(); dwOld.sheets.push({ id: 'dw2', title: 'old', cat: 'drawing', kind: 'cad', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'old.DWG' }, marks: [] });
     dwOld.active = 'dw2'; W.bomPlacementRender(); await sleep(400);
     ok(I.data().sheets.filter(function (s0) { return s0.id === 'dw2'; })[0].kind === 'dwg', '예전에 cad 로 올린 DWG 도 이제 dwg 로 보임');
     W.fetch = fetch0;
-    I.dataW().sheets = I.data().sheets.filter(function (s0) { return s0.id !== 'dw1' && s0.id !== 'dw2' && s0.kind !== 'dxf'; });
+    I.dataW().sheets = I.data().sheets.filter(function (s0) { return s0.kind !== 'dwg' && s0.kind !== 'dxf'; });
     // ◀ 목록 접기
     D.querySelector('#bp-left [data-bp-act="left-fold"]').click(); await sleep(120);
     ok(D.getElementById('bp-left').getBoundingClientRect().width < 40, '◀ 목록 접기');
