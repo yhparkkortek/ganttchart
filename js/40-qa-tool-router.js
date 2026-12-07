@@ -44,6 +44,17 @@
         { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } },
         { re: /M\.C|\bMC\b|원가|재료비/i, not: /\d{6}/, id: 'qa_project_mc', args: {} },     // 자재번호가 있으면 SAP 단가 질문
         { re: /마일\s*스톤|milestone/i, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-07 실측] 팀 일일보고 현황 · 샘플 출고 이력 · 고객 사양 빈 칸 — 셋 다 엉뚱한 곳을 보거나 못 답했다
+        { re: /일일\s*(업무\s*)?보고.{0,15}(누가|누구|안\s*쓴|미작성|안\s*쓴\s*사람|쓴\s*사람|현황|팀원)|(누가|누구).{0,10}(일일\s*)?보고.{0,6}안\s*썼/,
+          id: 'qa_daily_team', argsFrom: function (q) {
+              var p = function (n) { return (n < 10 ? '0' : '') + n; }, d = new Date();
+              if (/어제/.test(q)) d.setDate(d.getDate() - 1); else if (/그제|그저께/.test(q)) d.setDate(d.getDate() - 2);
+              return { date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) }; } },
+        { re: /샘플.{0,8}(출고|이력|몇\s*번|나갔)|출고\s*이력|(proto|프로토)\s*[a-e]?.{0,8}(출고|나갔)/i, id: 'qa_sample_history', args: {} },
+        { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', args: {} },
+        // [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자" → JIRA, "이 제품에 쓰인 패널" → Project list 전체
+        { re: /(프로젝트|제품|모델).{0,12}(담당자|담당|멤버|PM|피엠|누가\s*맡)|(이|우리)\s*(제품|프로젝트|모델).{0,12}(패널|터치|TSP|AD\s*BD|보드|컨버터|주요\s*자재|KTK\s*PN|고객\s*모델)/i,
+          not: /jira|지라|\d{6}/i, id: 'qa_project_info', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "이번 주 내 업무 중 오늘 먼저 해야 할 일 추천해줘" — 마일스톤 도구로 프로젝트 전체 업무를 추천했다
         //    '내' 판정은 js/99 QA_GANTT_DATES.mine 과 같은 말(이번 주 내·달 내 = …안에 는 뺀다)
         { re: /내가\s*맡은|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테\s*(온|배정)|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])(?=.*(업무|할\s*일|일|작업|task))/,
@@ -149,7 +160,22 @@
         var key = window.dailyEnsureIdentity ? await window.dailyEnsureIdentity() : '';
         if (!key) throw new Error('내 계정을 몰라 일일보고를 찾을 수 없습니다 — 로그인을 확인해 주세요');
         var p = function (n) { return (n < 10 ? '0' : '') + n; }, t = new Date();
-        var date = (args && args.date) || (t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()));
+        var f = function (x) { return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()); };
+        // 📆 [2026-12-07 실측] "지난주에 한 일" — AI 가 날짜 셋만 조회하고 나머지 나흘을 "없음" 이라 지어냈고 요일도 틀렸다(11/30 을 일요일).
+        //    기간(from~to)을 받으면 날마다 코드가 읽고 요일을 붙여 돌려준다.
+        var pd = function (s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+        var from = pd(args && args.from), to = pd(args && args.to);
+        if (from && to) {
+            if (to < from) { var tmp = from; from = to; to = tmp; }
+            var DOWK = ['일', '월', '화', '수', '목', '금', '토'], days = [], n = 0;
+            for (var c = new Date(from); c <= to && n < 31; c.setDate(c.getDate() + 1), n++) {
+                var r1 = await window._qaDailyMine({ date: f(c) });
+                days.push({ date: r1.date, dow: DOWK[c.getDay()], written: r1.written, dayType: r1.dayType, count: r1.count, items: r1.items });
+            }
+            return { from: f(from), to: f(to), account: key, writtenDays: days.filter(function (x) { return x.written; }).length,
+                     days: days, items: [].concat.apply([], days.map(function (x) { return x.items.map(function (it) { return Object.assign({ date: x.date + '(' + x.dow + ')' }, it); }); })) };
+        }
+        var date = (args && args.date) || f(t);
         var d = await window.dailyLoad(date, key);
         var items = ((d && d.items) || []).map(function (x) {
             return { name: x.name || '', project: x.project || '', cat: x.cat || '',
@@ -157,6 +183,89 @@
         });
         return { date: date, account: key, written: !!(d && (items.length || (d.files || []).length)),
                  dayType: (d && d.dayType) || '', files: d ? (d.files || []).length : 0, count: items.length, items: items };
+    };
+
+    // 👥 [2026-12-07 실측] "어제 일일보고 누가 안 썼어" — "전체 미작성자 조회 기능이 없다" 고 답했다. 일일보고 하루 보기와 같은 규칙:
+    //    명단(사용 안 함 제외)과 그 날 파일을 맞대고, 명단이 비면 쓴 사람만(없는 명단을 '전원 미작성' 으로 말하지 않는다), 쉬는 날은 그렇다고 적는다.
+    window._qaDailyTeam = async function (args) {
+        if (typeof window.dailyLoadDay !== 'function') throw new Error('일일보고 기능이 로드되지 않았습니다');
+        var p = function (n) { return (n < 10 ? '0' : '') + n; }, t = new Date();
+        var date = (args && args.date) || (t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()));
+        if (window.dailyEnsureIdentity) { try { await window.dailyEnsureIdentity(); } catch (e) { /* 계정 모름 */ } }
+        var roster = [];
+        try { roster = (await window.dailyLoadRoster()) || (window._dailyRoster ? window._dailyRoster() : []); } catch (e) { roster = window._dailyRoster ? window._dailyRoster() : []; }
+        var docs = await window.dailyLoadDay(date);
+        var by = {};
+        docs.forEach(function (d) { by[String(d.key || '').toLowerCase()] = d; });
+        var people = (roster || []).filter(function (m) { return m && m.active !== false; });
+        var DOWK = ['일', '월', '화', '수', '목', '금', '토'];
+        var off = window._dailyOffDay ? window._dailyOffDay(date) : false;
+        var typeTxt = function (d) { var x = (window.DAILY_DAY_TYPES || []).filter(function (y) { return y.key === d.dayType; })[0]; return x ? x.ko : ''; };
+        var rows = people.map(function (m) {
+            var d = by[String(m.key || '').toLowerCase()];
+            return { name: m.name || m.key, written: !!d, dayType: d ? typeTxt(d) : '', count: d ? (d.items || []).length : 0 };
+        });
+        var known = {};
+        people.forEach(function (m) { known[String(m.key || '').toLowerCase()] = 1; });
+        docs.forEach(function (d) { if (!known[String(d.key || '').toLowerCase()]) rows.push({ name: (d.name || d.key) + ' (명단 밖)', written: true, dayType: typeTxt(d), count: (d.items || []).length }); });
+        var missing = rows.filter(function (r) { return !r.written; }).map(function (r) { return r.name; });
+        var wrote = rows.filter(function (r) { return r.written; }).map(function (r) { return r.name + (r.dayType ? '(' + r.dayType + ')' : '') + ' 업무 ' + r.count; });
+        var dw = DOWK[new Date(date + 'T00:00:00').getDay()];
+        return { date: date + '(' + dw + ')', offDay: off, rosterCount: people.length, missingCount: missing.length,
+                 summary: date + '(' + dw + ')' + (off ? ' — 쉬는 날(주말·휴일)이라 미작성으로 보지 않는 날이다' : '')
+                        + (people.length ? '' : ' — 팀 명단이 비어 있어 쓴 사람만 안다(미작성은 판정 못 함)')
+                        + '\n작성 ' + wrote.length + '명: ' + (wrote.join(', ') || '없음')
+                        + (people.length ? '\n미작성 ' + missing.length + '명: ' + (missing.join(', ') || '없음') : '') };
+    };
+
+    // 📦 [2026-12-07 실측] "샘플 출고 이력 알려줘" — Project list 25개 제품을 늘어놓았다. 출고 이력은 Document ▸ 시제품 제작의뢰서/Sample Report 의
+    //    '샘플 출고 이력' 표(js/67, 모델마다 `documents['proto-req#모델'].history`). 읽기만 — 저장 구조를 만들지 않는다.
+    window._qaSampleHistory = function () {
+        var docs = (window.tabData && window.tabData.documents) || {};
+        var out = [];
+        Object.keys(docs).forEach(function (k) {
+            var m = /^proto-req(?:@[^#]*)?(?:#(.*))?$/.exec(k);
+            if (!m) return;
+            var h = docs[k] && docs[k].history;
+            if (!Array.isArray(h)) return;
+            h.forEach(function (r) {
+                if (!r) return;
+                var label = window._docRoundLabel ? window._docRoundLabel(r) : String(r.stage || '');
+                if (!label && !r.date && !r.qty) return;
+                out.push({ model: m[1] || '', round: label, date: String(r.date || ''), qty: String(r.qty || ''),
+                           doc: String(r.doc || ''), title: String(r.docTitle || '') });
+            });
+        });
+        out.sort(function (a, b) { return (a.model + a.date).localeCompare(b.model + b.date); });
+        return { count: out.length,
+                 summary: out.length ? out.map(function (r) { return '- ' + (r.model ? '[' + r.model + '] ' : '') + (r.round || '-') + ' · 출고일 ' + (r.date || '-') + ' · 수량 ' + (r.qty || '-') + (r.doc || r.title ? ' · 의뢰서 ' + [r.doc, r.title].filter(Boolean).join(' ') : ''); }).join('\n')
+                                     : '샘플 출고 이력이 비어 있다(문서 ▸ Sample Report 맨 위 "샘플 출고 이력" 표에 적는다).' };
+    };
+
+    // 📋 [2026-12-07 실측] "고객 사양에서 비어 있는 항목 뭐야" — 답을 못 했다. 모델마다 Customer SPEC 줄 중 값이 빈(또는 '-') 줄.
+    window._qaSpecGaps = function () {
+        var td = window.tabData || {};
+        if (window.collectTabData) { try { window.collectTabData(); } catch (e) { /* 화면 없음 */ } }
+        var by = td.briefSpecByUnit || {};
+        var units = Object.keys(by);
+        if (!units.length && Array.isArray(td.briefSpec)) { by = { '': td.briefSpec }; units = ['']; }
+        var models = units.map(function (u) {
+            var lastType = '', gaps = [], total = 0;
+            (by[u] || []).forEach(function (r) {
+                if (!r) return;
+                var type = String(r.type || '').trim(), sub = String(r.sub || '').trim();
+                if (type) lastType = type;
+                var label = sub ? (lastType && lastType !== sub ? lastType + ' ▸ ' + sub : sub) : type;
+                if (!label) return;
+                total++;
+                var v = String(r.modelA || r.modelB || r.modelC || '').trim();
+                if (!v || v === '-') gaps.push(label + (String(r.fold || '') === '1' ? '(숨김)' : ''));
+            });
+            return { model: u || '(기본)', rows: total, emptyCount: gaps.length, empty: gaps.join(', ') };
+        });
+        return { count: models.length,
+                 summary: models.map(function (m) { return '■ 모델 ' + m.model + ' — 전체 ' + m.rows + '줄 중 빈 칸 ' + m.emptyCount + '줄' + (m.empty ? ': ' + m.empty : ''); }).join('\n')
+                        + '\n(고객 사양(Customer SPEC) 표의 값 칸이 비었거나 "-" 인 줄. (숨김) = 접으면 숨기는 줄)' };
     };
 
     // 💲 [2026-12-07 실측] "이 프로젝트 M.C 원가 얼마야" 에 "M.C 항목이 없다" 고 답했다 — 프로젝트 스캔에 M.C 가 안 실렸다.
@@ -765,6 +874,36 @@
             params: [ { name: 'q', type: 'text', max: 60, desc: '프로젝트 이름(비우면 열린 프로젝트). "내" 가 들어 있으면 내 업무만' } ]
         },
         {
+            id: 'qa_daily_team', mode: 'read',
+            title: '팀 일일보고 작성 현황(그 날)',
+            desc: '이 앱 일일 업무보고에서 그 날 **팀원 누가 썼고 누가 안 썼는지**(팀 명단 기준, 쉬는 날 표시). '
+                + '"어제 일일보고 누가 안 썼어", "오늘 보고 쓴 사람" 은 이걸 쓴다(내 보고만 보는 qa_daily_mine 과 다르다).',
+            local: '_qaDailyTeam', pick: null,
+            params: [ { name: 'date', type: 'date', desc: '날짜 YYYY-MM-DD (기본: 오늘)' } ]
+        },
+        {
+            id: 'qa_sample_history', mode: 'read',
+            title: '샘플 출고 이력(문서 페이지)',
+            desc: '열린 프로젝트의 **샘플 출고 이력**(문서 ▸ Sample Report 맨 위 표 — 모델·단계/회차·출고일·수량·의뢰서). '
+                + '"샘플 몇 번 나갔어", "Proto B 언제 출고" 는 이걸 쓴다(Project list·SAP 이 아니다).',
+            local: '_qaSampleHistory', pick: null, params: []
+        },
+        {
+            id: 'qa_spec_gaps', mode: 'read',
+            title: '고객 사양(Customer SPEC) 빈 항목',
+            desc: '열린 프로젝트의 고객 사양 표에서 모델마다 **값이 비었거나 "-" 인 줄**. "고객 사양 빠진 것·안 채운 항목" 은 이걸 쓴다.',
+            local: '_qaSpecGaps', pick: null, params: []
+        },
+        {
+            id: 'qa_project_info', mode: 'read',
+            title: '프로젝트 담당자·모델·주요자재',
+            desc: '열린 프로젝트(또는 q 에 이름이 든 프로젝트 파일 — OBSIDIAN·SHUFFLER 등)의 역할별 담당자(PM·HW·FW·기구…)·고객사·팀, '
+                + '모델(제품구분자)마다 KTK PN·고객 모델명·프로젝트 코드·**주요자재(PANEL·TOUCH·AD BD…)**. '
+                + '"OO 프로젝트 담당자 누구야", "이 제품 패널 뭐야" 는 이걸 써라(JIRA 프로젝트·Project list 전체 목록이 아니다).',
+            local: '_qaProjectInfoTool', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(프로젝트 이름을 읽는다, 비우면 열린 프로젝트)' } ]
+        },
+        {
             id: 'qa_my_tasks', mode: 'read',
             title: '내 간트 업무(끝나지 않은 것)',
             desc: '열린(또는 q 에 이름이 든) 프로젝트 간트에서 **내 담당** 리프 업무 중 끝나지 않은 것 — 지연·막힌 일·그 기간 마감·그 기간 시작(#G 번호). '
@@ -805,10 +944,13 @@
             id: 'qa_daily_mine', mode: 'read',
             title: '내 일일 업무보고(이 앱)',
             desc: '이 앱의 **일일 업무보고**(Daily Report)에서 내 그날 보고를 읽는다 — 썼는지(written)·업무 항목(한 일 note / 할 일 next / 막힌 일 issue). '
-                + '"오늘 일일보고 썼어?", "어제 내 보고 내용" 은 이걸 쓴다. 그룹웨어 보고(주간업무보고)와 다르다.',
+                + '"오늘 일일보고 썼어?", "어제 내 보고 내용" 은 이걸 쓴다. 그룹웨어 보고(주간업무보고)와 다르다. '
+                + '**며칠치(지난주·이번 주)는 from·to 로 한 번에** 불러라 — 날짜를 몇 개만 골라 부르고 나머지를 짐작하지 마라. 요일은 결과의 dow 를 그대로 써라.',
             local: '_qaDailyMine', pick: 'items',
             params: [
-                { name: 'date', type: 'date', desc: '날짜 YYYY-MM-DD (기본: 오늘)' }
+                { name: 'date', type: 'date', desc: '날짜 YYYY-MM-DD (기본: 오늘)' },
+                { name: 'from', type: 'date', desc: '기간 시작 YYYY-MM-DD (to 와 같이, 최대 31일)' },
+                { name: 'to', type: 'date', desc: '기간 끝 YYYY-MM-DD' }
             ]
         }
     ];
@@ -1324,7 +1466,7 @@
         return '[기간] 어제 ' + f(add(t, -1)) + ' · 이번 주 ' + f(mon) + '~' + f(add(mon, 6))
             + ' · 지난주 ' + f(add(mon, -7)) + '~' + f(add(mon, -1)) + ' · 다음 주 ' + f(add(mon, 7)) + '~' + f(add(mon, 13))
             + ' · 이번 달 ' + f(m1) + '~' + f(m2) + ' · 지난달 ' + f(pm1) + '~' + f(pm2)
-            + ' (주는 월~일. 기간 말은 이 날짜를 그대로 써라)';
+            + ' (주는 월요일 시작~일요일. 기간 말은 이 날짜를 그대로 써라. 요일을 스스로 계산하지 말고 도구 결과의 요일만 써라)';
     }
 
     window._qaToolPlanPrompt = function (question, priorHistory) {

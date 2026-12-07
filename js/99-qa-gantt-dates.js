@@ -30,6 +30,8 @@
             // [2026-12-07 실측] "이번 주 내가 맡은 업무 중 막힌 일" 이 보관함 메일 목록으로 답했다 — 간트 상태 '막힌 일'(저장값 지연·옛 보류)
             { id: 'blocked', re: /막힌|막혔|막혀|블록|blocked|stuck/i,                  ko: '막힌 일', en: 'Blocked' },
             { id: 'late',  re: /지연|밀린|늦은|늦어진|overdue|delayed/i,              ko: '지연',  en: 'Overdue' },
+            // [2026-12-07 실측] "지난주에 완료한 업무 정리해줘" — 일일보고 사흘치만 보고 나머지를 지어냈다. 간트 상태 '완료'(한 일) + 마감이 그 기간
+            { id: 'done',  re: /완료한|완료된|완료했|끝낸|끝난|끝냈|마친|마무리한|처리한|completed|finished/i, ko: '완료한', en: 'Completed' },
             { id: 'start', re: /시작|착수|start/i,                                   ko: '시작',  en: 'Starting' },
             { id: 'due',   re: /마감|종료|끝나|끝내|완료\s*예정|완료\s*해야|due|deadline/i, ko: '마감', en: 'Due' }
         ],
@@ -120,8 +122,51 @@
         var pm = d.projectMeta || {};
         return { open: false, label: pm.프로젝트명 || pm.모델명 || String(entry.file_name).replace(/\.json$/i, ''),
                  gd: window._deserializeGlobalDataForMerge(d.globalData) || [], ci: d.colIdx || {}, ms: msFromTabData(d.tabData),
-                 meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [] };
+                 meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [], td: d.tabData || {} };
     }
+
+    // 🗂 [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자 누구야" 가 JIRA 프로젝트 목록으로 답했고, "이 제품에 쓰인 패널 뭐야" 는
+    //    Project list 25개 제품을 늘어놓았다. 열린 프로젝트(또는 이름이 걸린 프로젝트 파일)의 담당자·모델·주요자재를 읽어 준다(읽기만).
+    window._qaProjectInfoTool = async function (args) {
+        var q = String((args && args.q) || '');
+        var got = await sourcesFor(q);
+        if (window._syncProjectModelsFromDom) { try { window._syncProjectModelsFromDom(); } catch (e) { /* 화면 없음 */ } }
+        var out = got.srcs.map(function (src) {
+            var pm = src.open ? (window.projectMeta || {}) : (src.meta || {});
+            var td = src.open ? (window.tabData || {}) : (src.td || {});
+            var members = [];
+            (window.DOC_MEMBER_ROLES || []).forEach(function (r) {
+                var v = String(pm[r.metaKey] || '').trim();
+                if (v) members.push(r.role + ': ' + v);
+            });
+            var matLine = function (list) {
+                return (list || []).filter(function (m) { return m && (String(m.ktkPn || '').trim() || String(m.description || '').trim()); })
+                    .map(function (m) { return String(m.category || '').trim() + ' = ' + [String(m.ktkPn || '').trim(), String(m.description || '').trim()].filter(Boolean).join(' '); });
+            };
+            var models = (td.projectModels || []).map(function (m) {
+                return { model: m.unitId || '', KTKPN: m.KTKPN || '', KTK모델명: m.KTK모델명 || '', 고객모델명: m.고객모델명 || '',
+                         프로젝트코드: m.프로젝트코드 || '', 주요자재: matLine(m.materials) };
+            });
+            if (!models.length) models.push({ model: '', KTKPN: pm.KTKPN || '', KTK모델명: pm.KTK모델명 || '', 고객모델명: pm.고객모델명 || '',
+                                              프로젝트코드: pm.프로젝트코드 || '', 주요자재: matLine(td.projectMaterials) });
+            return { project: src.label, open: !!src.open, 고객사: pm.고객사 || '', 팀: pm.팀 || pm.개발팀 || '',
+                     인치: pm.인치 || '', 담당자: members, 모델: models };
+        });
+        // 도구 결과는 글 한 덩어리로 — 행 표로 넘기면 담당자·자재 배열이 빠진다(rowsToText 는 평평한 칸만 싣는다)
+        var L = [];
+        out.forEach(function (p, i) {
+            if (i) L.push('');
+            L.push('■ ' + p.project + (p.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' · 고객사 ' + (p.고객사 || '-') + ' · 팀 ' + (p.팀 || '-') + (p.인치 ? ' · ' + p.인치 + '"' : ''));
+            L.push('담당자: ' + (p.담당자.length ? p.담당자.join(' / ') : '(비어 있음)'));
+            p.모델.forEach(function (m) {
+                L.push('- 모델 ' + (m.model || '(기본)') + ': KTK PN ' + (m.KTKPN || '-') + (m.KTK모델명 ? '_' + m.KTK모델명 : '') + ' · 고객 모델명 ' + (m.고객모델명 || '-') + ' · 프로젝트 코드 ' + (m.프로젝트코드 || '-'));
+                L.push('  주요자재: ' + (m.주요자재.length ? m.주요자재.join(' | ') : '(비어 있음)'));
+            });
+        });
+        if (got.note) L.push('', got.note);
+        L.push('', '(프로젝트 개요 ▸ 멤버·모델 카드·주요자재에서 읽음. 패널·터치 같은 부품은 주요자재의 그 구분 줄이다.)');
+        return { count: out.length, summary: L.join('\n') };
+    };
     /** 질문에 든 프로젝트 — 없으면 null(열린 프로젝트를 본다). { entries, words } */
     window._qaProjMentioned = async function (q) {
         var words = (String(q || '').toUpperCase().match(/[A-Z][A-Z0-9.]{3,}/g) || []).filter(function (w) { return !QA_PROJ_STOP.test(w); });
@@ -191,6 +236,10 @@
                 if (hit && r) hit = e >= lo && e <= hi;                       // "지난주 지연" — 마감이 그 기간에 있던 것
                 // 뺀 메일 행도 **그 기간 것만** 센다(안 그러면 "지난주"에 전체 796건이라고 말했다 — 실측)
                 if (!hit && isMail && e && e < today && !done && (!r || (e >= lo && e <= hi))) mailSkipped++;
+            } else if (parsed.kind.id === 'done') {
+                // 완료 날짜 칸이 따로 없다 — 상태가 '완료'(한 일)이고 마감(없으면 시작)이 그 기간에 든 것
+                var dts = e || s;
+                hit = done && !!dts && dts >= lo && dts <= hi;
             } else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {
@@ -238,6 +287,8 @@
         }
         if (mailSkipped) L.push('', T('ℹ️ 메일에서 들어온 행 ' + mailSkipped + '건은 업무가 아니라 사건이라 뺐습니다(지연 판정과 같은 규칙).',
                                       'ℹ️ ' + mailSkipped + ' mail-derived rows were left out (they are events, not tasks).'));
+        if (parsed.kind.id === 'done') L.push('', T('ℹ️ 간트에서 상태를 **완료(한 일)** 로 닫은 업무만 셉니다(완료 날짜 칸이 없어 마감일로 기간을 봅니다). 일일보고에 적은 한 일은 "지난주 내 일일보고" 로 물어 주세요.',
+                                                  'ℹ️ Counts only tasks closed as Done in the Gantt.'));
         if (note) L.push('', note);
         L.push('', T('_(간트 칸에서 바로 읽었습니다 — AI 호출 0회. 그룹웨어 ToDO+ 를 보려면 "그룹웨어 ToDO 보드" 라고 물어 주세요.)_',
                      '_(Read straight from the Gantt — no AI call.)_'));
