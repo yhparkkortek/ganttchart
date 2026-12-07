@@ -489,17 +489,23 @@ function clickAt(W, el, fx, fy) {
     ok(bmR && bmR.height > bmR.width, '그림 저장도 돌린 방향 그대로 (' + (bmR && bmR.width + '×' + bmR.height) + ')');
     // 🖨 인쇄 — 돌린 채·검은 배경 켠 채 눌러도 종이는 흰 바탕, 핀은 그 자리
     var dark0 = W.localStorage.getItem('gantt_bomplace_cad_dark') === '1'; if (!dark0) { D.querySelector('#bp-right [data-bp-act="cad-dark"]').click(); await sleep(200); }
-    var pDoc = null;
-    W._bpPrintHook = function (dc) { var fe = dc.defaultView.frameElement; fe.style.width = '600px'; fe.style.height = '800px'; pDoc = dc; return true; };
-    D.querySelector('#bp-right [data-bp-act="cad-print"]').click();
-    for (var pw3 = 0; pw3 < 40 && !pDoc; pw3++) await sleep(100);
-    await sleep(150);
-    W._bpPrintHook = null;
+    var pDoc = null, pPlan = null, pr0 = W.localStorage.getItem('gantt_bomplace_print'); W.localStorage.removeItem('gantt_bomplace_print');
+    var doPrint = async function () {
+      pDoc = null; pPlan = null;
+      W._bpPrintHook = function (dc, pl) { var fe = dc.defaultView.frameElement; fe.style.width = '1000px'; fe.style.height = '1200px'; pDoc = dc; pPlan = pl; return true; };
+      D.querySelector('#bp-right [data-bp-act="cad-print-go"]').click();
+      for (var pw3 = 0; pw3 < 40 && !pDoc; pw3++) await sleep(100);
+      await sleep(150); W._bpPrintHook = null;
+    };
+    var setPr = async function (key, v) { var el = D.querySelector('#bp-printbar [data-bp-pr="' + key + '"]'); if (!el) return false; el.value = v; el.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(120); return true; };
+    D.querySelector('#bp-right [data-bp-act="cad-print"]').click(); await sleep(150);
+    ok(!!D.getElementById('bp-printbar') && /맞춤/.test(D.getElementById('bp-print-info').textContent), '🖨 → 용지·방향·축척 줄이 열림 (' + (D.getElementById('bp-print-info') || {}).textContent + ')');
+    await doPrint();
     ok(!!pDoc, '🖨 인쇄 — 인쇄용 문서가 만들어짐');
     if (pDoc) {
       var pcv = pDoc.getElementById('bp-canvas'), pim = pDoc.querySelector('img.bp-img'), pcr = pcv.getBoundingClientRect();
       var pcss = Array.prototype.map.call(pDoc.querySelectorAll('style'), function (s0) { return s0.textContent; }).join('');
-      ok(pcv.getAttribute('data-rot') === '90' && /size:portrait/.test(pcss) && pcr.height > pcr.width, '인쇄도 돌린 방향 · 세로 종이 (' + Math.round(pcr.width) + '×' + Math.round(pcr.height) + ')');
+      ok(pcv.getAttribute('data-rot') === '90' && /size:210mm 297mm/.test(pcss) && pcr.height > pcr.width, '인쇄도 돌린 방향 · 세로 종이 (' + Math.round(pcr.width) + '×' + Math.round(pcr.height) + ')');
       var psvg = await (await W.fetch(pim.src)).text(), ssvg = await (await W.fetch(D.querySelector('#bp-canvas img.bp-img').src)).text();
       var hideOf = function (t) { var m = t.match(/((?:g\[data-l="\d+"\],?)+)\{display:none\}/); return m ? m[1] : ''; };
       ok(pim.naturalWidth > 0 && /#1e1e1e/.test(ssvg) && !/#1e1e1e/.test(psvg), '화면은 검은 배경이어도 인쇄는 흰 바탕');
@@ -510,6 +516,30 @@ function clickAt(W, el, fx, fy) {
       // 그림 기준 (0.25,0.25) 를 90° 돌리면 → 화면 (0.75, 0.25)
       ok(pr3 && Math.abs((pr3.left + pr3.width / 2) - (pcr.left + pcr.width * 0.75)) < 4 && Math.abs((pr3.top + pr3.height / 2) - (pcr.top + pcr.height * 0.25)) < 4, '핀 자리도 돌린 그림 그대로 (' + (pr3 && Math.round(pr3.left + pr3.width / 2 - pcr.left) + ',' + Math.round(pr3.top + pr3.height / 2 - pcr.top)) + ' / ' + Math.round(pcr.width) + '×' + Math.round(pcr.height) + ')');
     }
+    // 📐 축척 — 도면 mm 를 종이 mm 로. 1:1 · A4 에 안 들어가면 지금 화면 가운데 한 장 / 여러 장
+    var pxPerMm = 96 / 25.4;
+    await setPr('scale', '1:1'); await doPrint();
+    if (pDoc && pPlan) {
+      var c1 = pDoc.querySelector('.bpp-cv').getBoundingClientRect();
+      ok(Math.abs(pPlan.k - 1) < 1e-9 && Math.abs(c1.width - pPlan.W0 * pxPerMm) < 2 && Math.abs(c1.height - pPlan.H0 * pxPerMm) < 2, '1:1 → 종이 위 크기 = 도면 크기 (' + Math.round(pPlan.W0) + '×' + Math.round(pPlan.H0) + 'mm, 화면 ' + Math.round(c1.width) + '×' + Math.round(c1.height) + 'px)');
+      ok(pPlan.over ? pDoc.querySelectorAll('.bpp-sheet').length === 1 : true, '넘쳐도 기본은 한 장(지금 화면 가운데)');
+    } else ok(false, '1:1 인쇄 문서');
+    // 여러 장: 도면이 A4 의 몇 배가 되도록 축척을 고른다
+    var Wd = pPlan ? Math.max(pPlan.W0, pPlan.H0) : 300, big = Math.max(2, Math.ceil(600 / Wd));
+    await setPr('scale', 'custom'); await setPr('custom', big + ':1');
+    ok(/1:|:1/.test(D.getElementById('bp-print-info').textContent) && !!D.querySelector('#bp-printbar [data-bp-pr="over"]'), '직접 입력 ' + big + ':1 → 넘치면 고르기 보임');
+    await setPr('over', 'tile'); await doPrint();
+    if (pDoc && pPlan) {
+      var sheets = pDoc.querySelectorAll('.bpp-sheet'), cvs = pDoc.querySelectorAll('.bpp-cv');
+      ok(pPlan.n > 1 && sheets.length === pPlan.n && cvs.length === pPlan.n && pPlan.cols * pPlan.aw >= pPlan.W - 0.5 && pPlan.rows * pPlan.ah >= pPlan.H - 0.5, '여러 장 나눠서 → ' + pPlan.cols + '×' + pPlan.rows + ' = ' + sheets.length + '장, 도면 전체를 덮음');
+      var l0 = parseFloat(cvs[0].style.left), l1 = parseFloat(cvs[1].style.left);
+      ok(Math.abs((l0 - l1) - pPlan.aw) < 0.01 && /1\/\d+/.test(pDoc.querySelectorAll('.bpp-cap')[0].textContent), '쪽마다 한 장 폭씩 밀림 · 머리줄에 쪽 번호');
+    } else ok(false, '여러 장 인쇄 문서');
+    await setPr('custom', 'abc');
+    var goB = D.querySelector('#bp-printbar [data-bp-act="cad-print-go"]');
+    ok(goB && goB.disabled && /읽지 못했/.test(D.getElementById('bp-print-info').textContent), '못 읽는 축척 → 인쇄 버튼 꺼짐');
+    if (pr0 === null) W.localStorage.removeItem('gantt_bomplace_print'); else W.localStorage.setItem('gantt_bomplace_print', pr0);
+    D.querySelector('#bp-right [data-bp-act="cad-print"]').click(); await sleep(100);
     if (!dark0) { D.querySelector('#bp-right [data-bp-act="cad-dark"]').click(); await sleep(200); }
     shRot.marks.splice(nMkR, 1);
     D.querySelector('#bp-right [data-bp-act="rot-l"]').click(); await sleep(200);
