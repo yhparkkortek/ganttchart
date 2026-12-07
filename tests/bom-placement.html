@@ -306,7 +306,31 @@ function clickAt(W, el, fx, fy) {
     ok(/포장자재 1개/.test(D.getElementById('bp-left').textContent), '누락 중 포장자재 개수 안내');
     pf.click(); await sleep(80);
     ok(D.querySelectorAll('#bp-list [data-bp-item]').length === 1, '포장자재만 보기');
-    D.querySelector('#bp-left [data-bp-filter="all"]').click(); await sleep(80);
+    // ☑ 여러 개 같이 고르기 — 누르면 켜짐·다시 누르면 꺼짐, 상태끼리는 "또는", 포장자재·수량은 "그리고"
+    var fbtn = function (k) { return D.querySelector('#bp-left [data-bp-filter="' + k + '"]'); };
+    var listCodes = function () { return Array.prototype.map.call(D.querySelectorAll('#bp-list [data-bp-item]'), function (e) { return e.getAttribute('data-bp-item'); }); };
+    var stOf = function (c) { var e = D.querySelector('#bp-list [data-bp-item="' + c + '"]'); return e ? e.className : ''; };
+    fbtn('pack').click(); await sleep(80);
+    ok(listCodes().length === D.querySelectorAll('#bp-list [data-bp-item]').length && I.state.filters && !I.state.filters.pack, '포장자재 다시 누르면 꺼짐');
+    var nAll = listCodes().length;
+    fbtn('miss').click(); await sleep(80); var nMiss = listCodes().length;
+    fbtn('done').click(); await sleep(80); var codesMD = listCodes();
+    ok(I.state.filters.miss && I.state.filters.done && codesMD.length > nMiss && codesMD.every(function (c) { return /st-(miss|done)/.test(stOf(c)); }) && codesMD.length < nAll, '누락 + 완료 같이 → 둘 다 보임(' + nMiss + ' → ' + codesMD.length + ' / ' + nAll + ')');
+    fbtn('miss').click(); await sleep(80);
+    ok(listCodes().every(function (c) { return /st-done/.test(stOf(c)); }), '누락만 끄면 완료만 남음');
+    ok(fbtn('all').getAttribute('style') !== fbtn('done').getAttribute('style'), '전체 칩은 꺼진 모양(거르는 중)');
+    fbtn('done').click(); await sleep(80);
+    var mb = fbtn('multi');
+    ok(!!mb && /2/.test(mb.textContent), '×2 수량 2개↑ 칩 (' + (mb && mb.textContent) + ')');
+    mb.click(); await sleep(150);
+    var mc = listCodes();
+    ok(mc.length >= 1 && mc.indexOf('333333') >= 0 && mc.indexOf('777777') >= 0 && mc.indexOf('555555') < 0, '수량 2개↑ 만 (' + mc.join(',') + ')');
+    var pinCodes = Array.prototype.map.call(D.querySelectorAll('#bp-canvas [data-bp-pin] .bp-pin-lbl'), function (e) { return e.textContent.slice(0, 6); });
+    ok(pinCodes.every(function (c) { return mc.indexOf(c) >= 0; }), '도면 칩도 같이 걸러짐 (' + pinCodes.join(',') + ')');
+    var chipBtns = D.querySelectorAll('#bp-left [data-bp-filter]');
+    ok(Array.prototype.every.call(chipBtns, function (e) { return /^\S+ \S/.test(e.textContent.trim()); }), '칩마다 아이콘 + 글자 (' + Array.prototype.map.call(chipBtns, function (e) { return e.textContent.trim(); }).join(' | ') + ')');
+    fbtn('all').click(); await sleep(80);
+    ok(listCodes().length === nAll && Object.keys(I.state.filters).length === 0, '전체 = 거르기 모두 풀기');
     // 페이지 이동 시 주차 목록 등록
     ok((W.PAGE_PARK_MODALS || []).indexOf('bomplace-overlay') >= 0 && (W.MODAL_FIT_WIDE || []).indexOf('bomplace-box') >= 0, '주차·여백맞춤 목록 등록');
     // ── ⛶ 전체 크기 ↔ 원래 크기 ──
