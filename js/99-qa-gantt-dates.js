@@ -234,7 +234,10 @@
 
         // [2026-12-07 실측] AI 가 이 프로젝트(LNW>S32>LOWER = STELLAR32)의 'Stellar' 메일을 "다른 프로젝트" 로 읽었다 — 파일 이름·모델을 같이 적는다
         var pmH = src.open ? (window.projectMeta || {}) : (src.meta || {});
-        var aka = [pmH.모델명, pmH.고객사, pmH.프로젝트명].filter(Boolean).join(' / ');
+        var akaL = [pmH.모델명, pmH.KTK모델명, pmH.고객모델명, pmH.고객사, pmH.프로젝트명];
+        String(pmH.메일키워드 || '').split(/[,，;\n]/).slice(0, 8).forEach(function (w) { akaL.push(w); });   // 메일키워드에 'STELLAR' 같은 부르는 이름이 있다
+        var akaSeen = {};
+        var aka = akaL.map(function (x) { return String(x || '').trim(); }).filter(function (x) { if (!x || akaSeen[x.toLowerCase()]) return false; akaSeen[x.toLowerCase()] = 1; return true; }).join(' / ');
         var L = ['🩺 **' + cell(src.label) + '** 프로젝트 점검 (오늘 ' + ymd(today) + ', 간트 칸에서 코드가 셈 — AI 0회)' + (aka ? ' · 이 프로젝트의 다른 이름: ' + cell(aka) : ''), ''];
         L.push('■ 현황: 업무(리프) ' + leaves.length + '건 — 한 일 ' + (cnt.done || 0) + ' · 할 일 ' + (cnt.todo || 0) + ' · 막힌 일 ' + (cnt.blocked || 0) + ' · 결정·요청 ' + (cnt.decision || 0)
                + ' (메일에서 들어온 행 ' + leaves.filter(function (x) { return x.mail; }).length + '건 포함)');
@@ -253,7 +256,7 @@
         L.push('');
         L.push('■ 정보 오염 의심 — 다른 프로젝트 메일로 보이는 행 (메일 배분 판정기로 다시 봄, 강한 근거만 · 메일 행 ' + judged + '건 확인)');
         if (foreign === null) L.push('  (판정기를 돌리지 못했다)');
-        else if (!foreign.length) L.push('  없음 — 메일 행은 모두 이 프로젝트로 판정됐다(위 이슈들은 이 프로젝트 것이다. 오염이 없다고 답하라).');
+        else if (!foreign.length) L.push('  없음 — 메일 행은 모두 이 프로젝트로 판정됐다(위 이슈들은 이 프로젝트 것이다. 오염이 없다고 답하라. 메일 본문에 다른 제품·이 프로젝트의 다른 이름이 나온다는 것만으로 "다른 프로젝트 내용" 이라고 말하지 마라).');
         else {
             foreign.slice(0, H.listMax).forEach(function (f) { L.push('- #G' + f.x.g + ' ' + cell(f.x.name).slice(0, 50) + ' → ' + cell(f.to) + ' 쪽으로 보임 (메일: ' + cell(f.subj).slice(0, 60) + ' · 근거 ' + cell(f.why).slice(0, 60) + ')'); });
             if (foreign.length > H.listMax) L.push('  … 외 ' + (foreign.length - H.listMax) + '건');

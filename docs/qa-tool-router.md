@@ -232,3 +232,27 @@ python gw_capture_write.py write_capture.json 90
 - **결재 "내 차례" 는 코드가 판정** — 결재함(`approve`)엔 내가 결재한 것과 할 것이 섞여 오고, AI 가 '진행중' 만 보고 "내 차례" 라고 답했다(실제 현재 결재자는 다른 사람). `rowsToText` 가 `currentUsers` 에 내 이름(`getActiveUserName`)이 있을 때만 `[내 차례]`, 아니면 `현재결재자:X(내 차례 아님)`. 그룹웨어의 진짜 결재 대기함은 `/api/approval/todo/all`(property 없이 — 넣으면 500)·`/api/approval/todo/count` 로 실측 확인(백엔드엔 아직 안 붙임 — 재시작 필요해서).
 - **예약 현황은 기간을 한 번에**(`gw_asset_reservations` → `local:'_qaAssetReservationsRange'`, from/to 최대 14일) — 날짜를 AI 가 하나씩 지어 부르다 월을 틀렸다(2월 조회).
 - **늘 싣는 칸 `QA_ROW_DETAIL_KEYS`**(데이터) — 행에 이름·제목이 걸리면 나머지 칸이 통째로 빠져 주소록 전화·메일이 AI 에 안 갔다.
+
+## 🤖 PM 에이전트 도구 묶음 (2026-12-07, 사용자 요청 연속 — 실측은 `docs/issue-inbox.md` 7~10차)
+
+전부 **읽기 전용·AI 0회 계산**이고, 결과는 글 한 덩어리(`summary`, `pick: null`)로 준다 — 행 표(`rowsToText`)는 평평한 몇 칸만 싣기 때문에
+배열·중첩 칸(담당자 목록·자재·품목 줄)이 빠졌다.
+
+| 도구 | 함수(파일) | 무엇 |
+|---|---|---|
+| `qa_project_health` | `_qaProjectHealthTool`(js/99) | 현황(상태별)·다음 마일스톤·막힌 일·결정 대기·지연(메일 행 제외)·7일 안 마감·놓친 것(최근 메일 문제점/할 일·날짜/담당 없음)·**오염 의심**(메일 배분 판정기 js/74 로 다시 봐 강한 근거로 다른 프로젝트인 행)·배열(🧹 정리 엔진 진단 + 시작>마감) |
+| `qa_week_review` | `_qaWeekReviewTool`(js/99) | 이번 주(월·화엔 지난주부터) 메일 문제점·핵심내용·닫은 업무 / 다음 주 막힌 일·결정·메일 할 일·마감·시작·지연 |
+| `qa_stage_history` | `_qaStageHistoryTool`(js/99) | Proto A/B/C·ES·PP·MP — 샘플 출고 이력(모델·날짜·수량·의뢰서)+그 단계 간트 업무+메일 기록 |
+| `qa_my_tasks` | `_qaMyTasksTool`(js/99) | 내 담당 리프 업무(지연·막힌 일·기간 마감·시작) — 판정 전 명단 로드(`ensureMine`, 안 하면 조용히 0건) |
+| `qa_project_info` | `_qaProjectInfoTool`(js/99) | 역할별 담당자·모델·KTK PN·주요자재 |
+| `qa_project_mc` | `_qaProjectMc`(js/40) | M.C 합계·영업판가·재료비율(M.C÷판가, js/04k 엑셀과 같은 식)·품목 줄(부품 별칭 `QA_MC_ITEM_ALIASES`) |
+| `qa_sample_history` · `qa_spec_gaps` | js/40 | 샘플 출고 이력 · 고객 사양 빈 줄 |
+| `qa_daily_team` · `qa_team_week` | js/40 | 그 날 팀 작성/미작성 · 팀원마다 한 주 일일보고 모음 |
+| `qa_person_projects` | js/40 | 사람 → PM·멤버인 프로젝트(색인) |
+| `qa_issue_cards` | `wbCardsBrief`(js/88) | 이슈 카드 보드와 같은 계산 |
+| `qa_mail_context` | js/40 | 간트에 들어온 메일 전문·업무·담당자·내용에 나온 사람(주소록 메일) — 답장/전달 초안 재료, 발송은 사람 확인 |
+
+- **다른 프로젝트**: 질문에 프로젝트 이름이 있으면 js/99 `sourcesFor`(= `window._qaSourcesFor`)가 그 파일을 **읽기만** 한다(숫자 27·55 로 한 번 더 좁힘). 점검의 배열 진단은 열린 프로젝트만.
+- **미리 조회** `QA_TOOL_PREFETCH`(데이터): 말만으로 분명한 질문은 AI 가 고르기 전에 코드가 부른다(같은 도구 한 번·최대 4개). 라우터(js/33)도 이 목록에 걸리면 '일반 추론' 으로 안 보낸다.
+- **모호한 실행 요청** `QA_VAGUE_GUIDE`(데이터): "메일 써줘"·"알람 걸어줘"·시간 없는 연장근무 등은 초안 전에 빠진 것을 예시와 함께 묻는다(AI 0회).
+- 단계 지침: 모호하면 앱 값으로 선택지 2~4개 · 답 끝 "💡 같이 보면 좋은 것" 1~3줄(바로 답할 수 있는 것만).

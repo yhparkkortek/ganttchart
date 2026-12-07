@@ -352,6 +352,12 @@
         var EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
         var known = {};
         (steps || []).forEach(function (s) {
+            // [2026-12-07 실측] 앱 안 읽기 도구(qa_mail_context 등)는 표가 아니라 글(summary)로 준다 —
+            //    거기 적힌 주소(메일 머리·주소록에서 찾은 것)도 조회 결과다. 안 보면 진짜 주소를 '지어냄'으로 막았다
+            if (s && s.data && typeof s.data.summary === 'string') {
+                var ms, rs = new RegExp(EMAIL_RE.source, 'g');
+                while ((ms = rs.exec(s.data.summary)) !== null) known[ms[0].toLowerCase()] = true;
+            }
             if (!s || !Array.isArray(s.rows)) return;
             s.rows.forEach(function (r) {
                 if (!r || typeof r !== 'object') return;

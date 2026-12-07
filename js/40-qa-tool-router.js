@@ -504,12 +504,22 @@
         if (!units.length) units = [''];
         var active = mcSrc.open ? (window.mcActiveUnit || '') : '\u0000';   // 다른 파일은 모델마다 mcRevisionsByUnit
 
-        var out = [];
+        var out = [], salesOnly = [];
         units.forEach(function (u) {
             var revs = (u === active) ? (td.mcRevisions || {}) : ((td.mcRevisionsByUnit || {})[u] || (u === '' ? td.mcRevisions : null) || {});
             var rev = window._mcLatestRevWithData ? window._mcLatestRevWithData(revs) : 'R1';
             var rows = (revs[rev] || []).filter(function (r) { var t = String(r.type || '').toUpperCase().replace(/\s/g, ''); return t !== 'SUBTOTAL' && t !== 'TOTAL'; });
-            if (!window._mcHasRealMoney || !window._mcHasRealMoney(rows)) return;
+            if (!window._mcHasRealMoney || !window._mcHasRealMoney(rows)) {
+                // [2026-12-07 실측] AMUSNET 3개는 M.C 품목이 다 비었는데 영업판가(R4 MP $350)는 적혀 있었다 — 판가만이라도 알린다
+                var spAll = (u === active ? td.mcSalesPriceDetail : ((td.mcSalesPriceDetailByUnit || {})[u] || (u === '' ? td.mcSalesPriceDetail : null))) || {};
+                var spRevs = Object.keys(spAll).filter(function (k) { return F.some(function (f) { return num((spAll[k] || {})[f]); }); })
+                    .sort(function (a, b) { return (parseInt(String(a).replace(/\D/g, ''), 10) || 0) - (parseInt(String(b).replace(/\D/g, ''), 10) || 0); });
+                if (spRevs.length) {
+                    var spr = spRevs[spRevs.length - 1], spv = spAll[spr] || {};
+                    salesOnly.push({ model: u || '(기본)', revision: spr, revisions: spRevs.join(','), protoBCost: num(spv.protoBCost), protoCost: num(spv.protoCost), mpCost: num(spv.mpCost) });
+                }
+                return;
+            }
             var tot = {}; F.forEach(function (f) { tot[f] = 0; });
             rows.forEach(function (r) { F.forEach(function (f) { tot[f] += num(r[f]); }); });
             var sales = (u === active ? td.mcSalesPriceDetail : ((td.mcSalesPriceDetailByUnit || {})[u] || (u === '' ? td.mcSalesPriceDetail : null))) || {};
@@ -548,9 +558,12 @@
                 its.slice(0, 40).forEach(function (x) { L.push('   - ' + x.type + ' ▸ ' + (x.item || '-') + (x.group ? ' (' + x.group + ')' : '') + ' : MP ' + money(x.mpCost) + ' · Proto A ' + money(x.protoCost) + ' · Proto B ' + money(x.protoBCost)); });
             } else L.push('  품목 ' + its.length + '줄(부품 이름을 말하면 그 줄만 보여 준다)');
         });
-        if (!out.length) L.push('M.C Table 에 금액이 적힌 리비전이 없다.');
+        if (!out.length) L.push('M.C Table 에 금액이 적힌 리비전이 없다(품목 원가가 비어 있어 재료비율은 계산할 수 없다).');
+        salesOnly.forEach(function (o) {
+            L.push('■ 모델 ' + o.model + ' — 영업판가만 있음: ' + o.revision + '(판가 적힌 리비전 ' + o.revisions + ', USD) Proto B ' + money(o.protoBCost) + ' · Proto A ' + money(o.protoCost) + ' · MP ' + money(o.mpCost));
+        });
         L.push('(M.C Table 화면과 같은 규칙: 모델마다 가장 최근 금액 리비전. 재료비율은 M.C 엑셀 출력의 "재료비율 (M.C ÷ 영업판가)" 와 같은 식. 자재코드(6자리)의 SAP 단가는 그 번호로 따로 물어라.)');
-        return { count: out.length, summary: L.join('\n') };
+        return { count: out.length + salesOnly.length, summary: L.join('\n') };
     };
 
     // 📒 [2026-12-07 실측] "주소록에서 개발3팀 사람 몇 명" 에 그룹웨어 주소록 검색(이름만 찾는다)으로 0명이라 답했다 —
