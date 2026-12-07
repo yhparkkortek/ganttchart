@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>광학 측정 이력 — 리뉴얼</title></head><body style="margin:0">
+<!-- 🔬 [2026-12-07] js/67 Sample Report 광학 측정 이력. 진짜 kortek_pm.html 을 iframe 으로 띄우고
+     tests/optical-history.browser.js 를 그 안에서 돌린다. ⚠️ 시작 전에 저장소를 'drive'(로그인 없음)로 돌려
+     앱이 NAS 에 붙지 않게 한다(같은 계정 앱을 하나 더 띄우면 보관함 백업을 서로 덮어쓴다).
+     실행: chrome --headless=new --allow-file-access-from-files --window-size=1600,900 --virtual-time-budget=30000
+           --dump-dom file:///.../tests/optical-history.html → <pre id="out"> -->
+<pre id="out">running…</pre>
+<script>
+var prevMode = localStorage.getItem('gantt_storage_backend');
+localStorage.setItem('gantt_storage_backend', 'drive');
+var f = document.createElement('iframe');
+f.style.cssText = 'border:0;width:1600px;height:900px;';
+f.src = '../kortek_pm.html?opt=1';
+document.body.insertBefore(f, document.body.firstChild);
+f.onload = function () {
+  setTimeout(async function () {
+    var W = f.contentWindow, out = document.getElementById('out');
+    try {
+      var s = W.document.createElement('script');
+      s.src = 'tests/optical-history.browser.js?v=' + Date.now();
+      await new Promise(function (r, j) { s.onload = r; s.onerror = j; W.document.body.appendChild(s); });
+      W.switchTab('document');
+      await new Promise(function (r) { setTimeout(r, 400); });
+      var shot = /shot/.test(location.search);
+      var res = await W.__opticalTest({ force: true, keep: shot, pts: /pts/.test(location.search) });
+      out.textContent = (res.log || []).join('\n');
+    } catch (e) { out.textContent = 'ERROR ' + (e && e.stack || e); }
+    if (/shot/.test(location.search)) {
+      out.style.display = 'none';
+      var css = W.document.createElement('style');
+      css.textContent = '#app-user-gate,#storage-cutover-banner,#storage-nas-offline-banner{display:none!important}';
+      W.document.head.appendChild(css);
+      var t = W.document.querySelector('#doc-page-body table.doc-opt');
+      if (t) {
+        t.scrollIntoView({ block: 'start' });
+        var wr = t.parentNode;
+        out.textContent += ' WIDTH table=' + t.scrollWidth + ' wrap=' + wr.clientWidth + ' cols=' + [].map.call(t.querySelectorAll('thead th'), function (h) { return h.textContent.trim() + ':' + Math.round(h.getBoundingClientRect().width); }).join(',');
+      }
+    }
+    if (prevMode === null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', prevMode);
+  }, 3000);
+};
+</script></body></html>

@@ -3052,6 +3052,35 @@ tr.jira-zebra-b { background: #e8f2f3; }
       110px 칸을 삐져나갔다. 한글은 낱말째 넘기고(keep-all), 긴 영문은 잘라서 넘긴다. */
 #doc-page-body table.doc-t td.doc-lab.doc-grp { white-space:normal; word-break:keep-all;
     overflow-wrap:anywhere; line-height:1.35; padding:4px 5px; }
+/* 🔬 [2026-12-07] 광학 측정 이력 — 엑셀 '광측정결과' 시트 모양(js/67 kind:'optical') */
+#doc-page-body .opt-wrap { overflow-x:auto; margin-bottom:4px; }
+#doc-page-body table.doc-opt { width:100%; min-width:0; table-layout:auto; font-size:10.5px; }
+#doc-page-body table.doc-opt th, #doc-page-body table.doc-opt td { padding:2px 2px; text-align:center; white-space:nowrap; vertical-align:middle; }
+#doc-page-body table.doc-opt th { line-height:1.2; font-size:10px; word-break:keep-all; overflow-wrap:normal; }
+#doc-page-body table.doc-opt tr > td:last-child, #doc-page-body table.doc-opt tr > th:last-child { border-right:1px solid #cfe3e5; }
+#doc-page-body table.doc-opt tr:last-child > td { border-bottom:1px solid #cfe3e5; }
+#doc-page-body table.doc-opt { border-right:0; border-bottom:0; }
+#doc-page-body table.doc-opt td.opt-no { text-align:center; width:auto; line-height:1.35; }
+#doc-page-body table.doc-opt td.opt-axis { color:#868e96; font-size:10px; }
+#doc-page-body table.doc-opt td.opt-remark { white-space:normal; min-width:48px; text-align:left; }
+#doc-page-body table.doc-opt tr.opt-spec > td { background:#fff9db; }
+#doc-page-body table.doc-opt tr.opt-alt > td:not(.doc-lab) { background:#f8fbfb; }
+#doc-page-body .opt-in { width:34px; box-sizing:border-box; padding:1px 2px; border:1px solid transparent; border-radius:3px;
+    background:transparent; font:inherit; color:inherit; text-align:center; }
+#doc-page-body .opt-in:hover, #doc-page-body .opt-in:focus { border-color:#ced4da; background:#fff; }
+#doc-page-body .opt-in.wide { width:100%; min-width:48px; text-align:left; }
+#doc-page-body .opt-in.sm { width:28px; }
+#doc-page-body .opt-in.xy { width:42px; }
+#doc-page-body .opt-in.pt { width:34px; }
+#doc-page-body .opt-files a { text-decoration:none; font-size:10px; }
+#doc-page-body .opt-in::placeholder { color:#c4c9cf; }
+#doc-page-body .opt-out, #doc-page-body .opt-in.opt-out { color:#c92a2a; font-weight:bold; }
+#doc-page-body .opt-src { display:inline-block; white-space:nowrap; margin-top:2px; padding:0 5px; border-radius:8px; font-size:9.5px; font-weight:bold; }
+#doc-page-body .opt-src.auto { background:#e7f5ff; color:#1971c2; }
+#doc-page-body .opt-src.manual { background:#fff4e6; color:#d9480f; }
+#doc-page-body .opt-bc { font-size:9.5px; font-weight:normal; color:#868e96; }
+#doc-page-body .opt-gamut-link { cursor:pointer; color:var(--ui-accent, #00707d); text-decoration:underline; font-weight:bold; }
+@media print { #doc-page-body .opt-in { border-color:transparent !important; background:transparent !important; } #doc-page-body .opt-wrap { overflow:visible; } }
 #doc-page-body .doc-in { width:100%; box-sizing:border-box; padding:3px 5px; border:1px solid #ced4da;
     border-radius:5px; font-size:12px; background:#fff; font-family:inherit; color:inherit; }
 /* ⌨️ 날짜 칸 = 글자 칸 + 📅 버튼 (2026-11-30) */

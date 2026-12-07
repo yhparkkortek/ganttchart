@@ -1,0 +1,204 @@
+// 🔬 Sample Report 광학 측정 이력(js/67 kind:'optical') 리뉴얼 검증 하네스 — 2026-12-07
+//
+//  돌리는 법: 앱을 열고(프로젝트 열지 않은 상태) 콘솔에 붙여넣은 뒤 `await __opticalTest()`
+//            실제 프로젝트가 열려 있으면 거부한다 → `await __opticalTest({force:true})`
+//
+//  ■ 진짜로 도는 것: js/67 의 TXT 읽기(UTF-16 해독·짝 맞추기·해석)·미리보기·가져오기·엑셀 모양 표 그리기·
+//    입력 위임(9포인트·SPEC)·균일도/Gamut 계산·SPEC 빨간 표시·CIE 그래프 창·DATA(aoa) 출력.
+//  ■ 가짜는 경계 넷: `_dgUploadBlob`(NAS 올리기) · 저장 두 함수 · `confirm`.
+//  ■ 리포트 글은 **합성**이다(실제 장비 파일 모양 그대로, 값만 지어냄 — 고객 파일은 저장소에 안 넣는다).
+(function () {
+    'use strict';
+    var OK = 0, FAIL = 0, LOG = [];
+    var ok = function (n, c, x) { if (c) { OK++; LOG.push('  ✅ ' + n); } else { FAIL++; LOG.push('  ❌ ' + n + (x !== undefined ? '  → ' + x : '')); } };
+    var eq = function (n, got, want) { ok(n + ' (' + JSON.stringify(want) + ')', String(got) === String(want), '실제: ' + JSON.stringify(got)); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+    var report = function (bc, lut, pwm, xyz, prim, gam, pqFail) {
+        var L = [
+            '-------------------------------------------------------------------------------',
+            '            \t\t\tRunning Time            \t\t\t',
+            ' MODEL NAME   :: TEST_MODEL_V1 ',
+            ' BARCODE NUM :: ' + bc + ' ',
+            ' Start Time   ::   2026.12.07    10:11:51 (hr:min:sec) ',
+            ' End Time    ::   2026.12.07    10:13:25 (hr:min:sec) ',
+            '            \t\t\tPreCondition Check            \t\t\t',
+            ' 1. Target Color Coordinates ',
+            '             MIN                   TYP                 MAX ',
+            '         X : 0.3000              0.3050              0.3100 ',
+            '         Y : 0.3300              0.3350              0.3400 ',
+            ' 2. Measured Panel Native Color Coordinates ( Gamma & CT RGB = Max )',
+            '         X : 0.3227 ',
+            '         Y : 0.3422 ',
+            ' 3. Measured Panel Luminance ( Gamma & CT RGB = Max )',
+            '         Max PWM LV : 591.64 ',
+            '         Default PWM LV : 427.88 ',
+            '            \t\t\tCalibratoin  Result            \t\t\t',
+            ' CT.Red = 128     CT.Green = 128    CT.Blue  = 128 ',
+            ' PWM = ' + pwm + ' ',
+            '|  Index  |   R-LUT   |   G-LUT   |   B-LUT   |      X      |      Y     |      LV',
+            ' ---------------------------------------------------------------------------------------',
+            '|    000  |      0.00   |      0.00   |      0.00   |   0.2531   |   0.2640   |   0.2944',
+            '|    254  |    230.50   |    246.50   |    254.00   |   0.3053   |   0.3350   |   334.5912',
+            '|    255  |    ' + lut[0] + '   |    ' + lut[1] + '   |    ' + lut[2] + '   |   ' + xyz[0] + '   |   ' + xyz[1] + '   |   ' + xyz[2],
+            '            \t\t\tColorGamut            \t\t\t',
+            '             R                   G                 B ',
+            '         X : ' + prim[0] + '              ' + prim[1] + '              ' + prim[2] + ' ',
+            '         Y : ' + prim[3] + '              ' + prim[4] + '              ' + prim[5] + ' ',
+            ' Color Gamut (%NTSC) :: ' + gam + ' % ',
+            '            \t\t\tLNW PQ Check            \t\t\t',
+            '|        0  |  0.00    |  0.0871       |  0.50     |  PASS',
+            '|        1  |  0.50    |  0.6458       |  0.76     |  ' + (pqFail ? 'FAIL' : 'PASS'),
+            '|        3  |  0.29    |  0.3048       |  0.32     |  PASS'
+        ];
+        return L.join('\r\n');
+    };
+    var utf16 = function (s) {   // BOM 없는 UTF-16LE — 장비 파일 모양 그대로
+        var b = new Uint8Array(s.length * 2);
+        for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); b[2 * i] = c & 255; b[2 * i + 1] = c >> 8; }
+        return b;
+    };
+
+    window.__opticalTest = async function (opt) {
+        opt = opt || {};
+        OK = 0; FAIL = 0; LOG = ['🔬 광학 측정 이력 리뉴얼 검증'];
+        var live = String((window.projectMeta || {}).프로젝트명 || '').trim();
+        if (live && !opt.force) { console.log('⛔ 실제 프로젝트가 열려 있습니다: ' + live + ' — 새로고침 뒤 돌리세요.'); return { refused: true }; }
+
+        var keep = { save: window.saveToGoogleDrive, auto: window.autoSaveCurrentSnapshot, collect: window.collectTabData,
+            meta: window.projectMeta, tab: window.tabData, st: window._docState, up: window._dgUploadBlob, conf: window.confirm, unit: window.mcActiveUnit };
+        var uploads = [];
+        window.saveToGoogleDrive = function () { return Promise.resolve(); };
+        window.autoSaveCurrentSnapshot = function () {};
+        window.collectTabData = function () {};
+        window._dgUploadBlob = async function (folder, name) { uploads.push(folder + '/' + name); return { ok: true, name: name }; };
+        window.confirm = function () { return true; };
+        window.mcActiveUnit = '';
+        try {
+            window.projectMeta = { 프로젝트명: 'TEST>OPT', 고객사: 'TEST', 모델명: 'OPT' };
+            window.tabData = { briefSpec: [
+                { type: 'Color coordinate(x/y)', sub: '', modelA: '0.305±0.015 / 0.335±0.015', note: '' },
+                { type: 'Brightness(Centre. Min)', sub: '', modelA: '300-350', note: '' }
+            ] };
+            window._docState = { formId: 'sample-report', round: 'PROTO A', stage: 'Proto DR' };
+            window._docRender(); await sleep(50);
+            var body = document.getElementById('doc-page-body');
+            var tbl = function () { return body.querySelector('table.doc-opt'); };
+
+            LOG.push('── A. 빈 표 + SPEC 줄 ──');
+            ok('엑셀 모양 표(doc-opt)가 그려진다', !!tbl());
+            var hd = tbl() ? tbl().querySelector('thead').textContent : '';
+            ['Dimming', '등급', '비고', 'aging', '라벨', 'Uniformity', 'Color Gamut', 'PQ'].forEach(function (w) { ok('머리글에 ' + w, hd.indexOf(w) >= 0, hd); });
+            ok('9포인트는 기본 접힘(1~9 머리글 없음)', !tbl().querySelector('th.opt-pt-h'));
+            var spx = body.querySelector('[data-doc-optspec="x"]');
+            eq('SPEC X 자동값(×1000) = Customer SPEC', spx && spx.placeholder, '305');
+            eq('SPEC X 허용오차 = Customer SPEC ±', (body.querySelector('[data-doc-optspec="xTol"]') || {}).placeholder, '0.015');
+            eq('SPEC Lv = Customer SPEC', (body.querySelector('[data-doc-optspec="lv"]') || {}).placeholder, '300-350');
+
+            LOG.push('── B. TXT 하나씩 + 짝(Log) 불러오기 ──');
+            var files = [
+                new File([utf16(report('T001', ['231.50', '247.50', '255.00'], 169, ['0.3055', '0.3350', '337.4745'], ['0.6794', '0.2605', '0.1428', '0.3156', '0.6783', '0.0618'], '95.1069', false))], 'T001_Final_Report.txt'),
+                new File([utf16('raw log')], 'T001_Log_File.txt'),
+                new File([utf16(report('T002', ['220.00', '240.00', '255.00'], 181, ['0.3300', '0.3350', '360.0'], ['0.6790', '0.2610', '0.1428', '0.3160', '0.6790', '0.0620'], '95.2', true))], 'T002_Final_Report.txt'),
+                new File(['x'], 'memo.pdf')
+            ];
+            await window._docOpticalImportFiles('sample-report', files);
+            var pend = window._docOpticalPending;
+            eq('미리보기 2건(Log 는 짝으로 붙고 pdf 는 건너뜀)', pend && pend.items.length, 2);
+            ok('미리보기 창이 열린다', document.getElementById('docopt-overlay').style.display === 'flex');
+            ok('미리보기에 X/Y/Lv 가 보인다', /0\.3055 \/ 0\.3350 \/ 337\.4745/.test(document.getElementById('docopt-body').textContent));
+            await window._docOpticalApply(); await sleep(30);
+            var rows = (window.tabData.documents['sample-report@PROTO A'] || {}).opticalLogs || [];
+            eq('2건 저장', rows.length, 2);
+            var r0 = rows[0] || {};
+            eq('자동 작성 표시', r0.src, 'auto');
+            eq('R LUT(Index 255)', r0.lutR, '231.50'); eq('B LUT', r0.lutB, '255.00');
+            eq('Dimming = PWM', r0.dimming, '169');
+            eq('X', r0.x, '0.3055'); eq('Lv', r0.lv, '337.4745');
+            eq('삼원색 Rx', (r0.primaries || {}).Rx, '0.6794'); eq('삼원색 By', (r0.primaries || {}).By, '0.0618');
+            eq('PQ 3/3', r0.pqPass + '/' + r0.pqTotal, '3/3');
+            eq('리포트+로그 2개 올림(1번)', (r0.files || []).length, 2);
+            eq('NAS 올리기 3번(파일 3개)', uploads.length, 3);
+
+            LOG.push('── C. 표 모양 ──');
+            var t = tbl();
+            ok('SPL.1·SPL.2 누적 번호', /SPL\.1/.test(t.textContent) && /SPL\.2/.test(t.textContent));
+            eq('자동 작성 배지 2개', t.querySelectorAll('.opt-src.auto').length, 2);
+            eq('접힘 = 샘플당 2줄 + SPEC 1줄', t.querySelectorAll('tbody tr').length, 5);
+            eq('X 는 ×1000(305.5)', (document.getElementById('opt-x-0') || {}).textContent, '305.5');
+            eq('Lv 소수 1자리', (document.getElementById('opt-lv-0') || {}).textContent, '337.5');
+            ok('자동 행 측정값은 입력칸이 아니다', !t.querySelector('[data-doc-opt="0|x"]'));
+            ok('SPEC 밖 X(0.330)는 빨강', document.getElementById('opt-x-1').classList.contains('opt-out'));
+            ok('SPEC 밖 Lv(360)는 빨강', document.getElementById('opt-lv-1').classList.contains('opt-out'));
+            ok('SPEC 안 X 는 빨강 아님', !document.getElementById('opt-x-0').classList.contains('opt-out'));
+            ok('PQ FAIL 표시(3줄 중 1줄 FAIL)', /1\/3 FAIL/.test(t.textContent), t.textContent.slice(0, 400));
+            ok('Gamut 은 누를 수 있다', document.getElementById('opt-gamut-0').classList.contains('opt-gamut-link'));
+
+            LOG.push('── D. 9포인트 펼침·균일도(수동) ──');
+            window._docOpticalTogglePts(); await sleep(30);
+            t = tbl();
+            eq('펼침 = 샘플당 3줄', t.querySelectorAll('tbody tr').length, 7);
+            eq('9포인트 입력칸 2×27', t.querySelectorAll('input[data-doc-opt*="|points"]').length, 54);
+            [255, 282, 282, 255, 322, 275, 258, 298, 271].forEach(function (v, i) {
+                var el = t.querySelector('input[data-doc-opt="0|points|' + i + '"]');
+                el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            eq('균일도 = min/max = 79%', document.getElementById('opt-uni-0').textContent.replace(/[^\d%]/g, ''), '79%');
+            eq('9포인트 Lv 저장', rows[0].points.join(','), '255,282,282,255,322,275,258,298,271');
+
+            LOG.push('── E. 수동 작성 ──');
+            window._docOpticalAddManual('sample-report'); await sleep(30);
+            t = tbl();
+            eq('수동 작성 배지 1개', t.querySelectorAll('.opt-src.manual').length, 1);
+            var setv = function (k, v) { var el = t.querySelector('[data-doc-opt="2|' + k + '"]'); if (!el) return false; el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); return true; };
+            ok('수동 행은 X 를 적을 수 있다', setv('x', '305'));
+            setv('lv', '322');
+            [['Rx', '0.6787'], ['Ry', '0.317'], ['Gx', '0.2599'], ['Gy', '0.6853'], ['Bx', '0.1423'], ['By', '0.0661']].forEach(function (p) { setv('primaries|' + p[0], p[1]); });
+            var g2 = document.getElementById('opt-gamut-2');
+            ok('삼원색을 다 적으면 Gamut 계산(엑셀 95.6%)', /95\.6/.test(g2.textContent), g2.textContent);
+            ok('그러면 누를 수 있게 된다', g2.classList.contains('opt-gamut-link'));
+            g2.click(); await sleep(30);
+            var ov = document.getElementById('doccie-overlay');
+            ok('CIE 창이 열린다', ov && ov.style.display === 'flex');
+            ok('NTSC 대비 표가 있다', /NTSC\(1953\)/.test(document.getElementById('doccie-note').textContent));
+            if (ov) ov.style.display = 'none';
+            var lvSpec = body.querySelector('[data-doc-optspec="lv"]');
+            lvSpec.value = '330-340'; lvSpec.dispatchEvent(new Event('input', { bubbles: true }));
+            ok('SPEC 을 바꾸면 수동 Lv(322) 가 빨강', t.querySelector('[data-doc-opt="2|lv"]').classList.contains('opt-out'));
+            eq('SPEC 은 문서에 저장', ((window.tabData.documents['sample-report@PROTO A'] || {}).opticalSpec || {}).lv, '330-340');
+
+            LOG.push('── F. DATA 출력 · 전체 회차 · 삭제 ──');
+            var aoa = window._docToAoa('sample-report');
+            var flat = aoa.map(function (r) { return r.join('|'); }).join('\n');
+            ok('DATA 에 SPEC 줄', /SPEC\|[^\n]*305 ±0\.015/.test(flat), flat.slice(0, 300));
+            ok('DATA 에 SPL.1 자동 작성', /SPL\.1\|자동 작성\|231\.50/.test(flat));
+            ok('DATA 에 SPL.3 수동 작성', /SPL\.3\|수동 작성/.test(flat));
+            window._docOpticalToggleAll(); await sleep(30);
+            t = tbl();
+            ok('전체 회차 보기 — 입력칸 없음(읽기 전용)', t && !t.querySelector('input[data-doc-opt]'));
+            ok('전체 회차 보기 — 회차 열', /PROTO A/.test(t.textContent));
+            window._docOpticalToggleAll(); await sleep(30);
+            window._docOpticalRemove('sample-report', 1); await sleep(30);
+            eq('삭제 뒤 2건', ((window.tabData.documents['sample-report@PROTO A'] || {}).opticalLogs || []).length, 2);
+            ok('번호가 다시 매겨진다(SPL.3 없음)', !/SPL\.3/.test(tbl().textContent));
+        } catch (e) {
+            ok('예외 없이 끝까지', false, e && e.stack);
+        } finally {
+            if (opt.keep) {   // 화면 캡처용 — 합성 데이터를 그대로 두고 9포인트를 접어 표를 보여 준다
+                window._docState.opticalPtsOpen = !!opt.pts; window._docRender();
+                var sec = document.querySelector('#doc-page-body table.doc-opt'); if (sec) sec.scrollIntoView();
+                LOG.push('결과: ' + OK + ' 통과 / ' + FAIL + ' 실패 (keep)'); console.log(LOG.join('\n'));
+                return { ok: OK, fail: FAIL, log: LOG };
+            }
+            window.saveToGoogleDrive = keep.save; window.autoSaveCurrentSnapshot = keep.auto; window.collectTabData = keep.collect;
+            window.projectMeta = keep.meta; window.tabData = keep.tab; window._docState = keep.st;
+            window._dgUploadBlob = keep.up; window.confirm = keep.conf; window.mcActiveUnit = keep.unit;
+            window._docOpticalPending = null;
+            var o1 = document.getElementById('docopt-overlay'); if (o1) o1.style.display = 'none';
+            try { window._docState.opticalPtsOpen = false; } catch (e) { /* 무시 */ }
+        }
+        LOG.push('결과: ' + OK + ' 통과 / ' + FAIL + ' 실패');
+        console.log(LOG.join('\n'));
+        return { ok: OK, fail: FAIL, log: LOG };
+    };
+})();

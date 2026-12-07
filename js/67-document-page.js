@@ -6615,31 +6615,126 @@
     //  않고 증적으로만 같이 보관한다. ⚠️ 미리보기 승인 전엔 저장하지 않는다(이 앱의 모든
     //  가져오기와 같은 규칙) · ⚠️ NAS 업로드는 **기존 `_dgUploadBlob`(/doc/put) 재사용** —
     //  쓰기 경로를 두 벌로 만들지 않는다.
+    // 🔁 [2026-12-07 사용자 요청 "광측정 결과 리뉴얼"] TXT 를 **하나씩 또는 여러 개** 골라도, zip 으로 골라도 같은 길.
+    //    · TXT 는 브라우저에서 바로 읽는다(Gamma 장비 파일은 UTF-16 — BOM 이 없을 때도 있어 NUL 바이트로 본다).
+    //    · zip 은 백엔드(`/doc/parse-optical-zip`)가 풀어 원문(reportText)을 돌려주고, **해석은 아래 한 함수**
+    //      (`_gammaParseReport`)가 한다 — TXT·zip 이 같은 해석을 거쳐야 같은 파일이 다른 값이 되지 않는다.
+    //    · 리포트에서 읽는 것: 보정 결과 표의 **맨 끝 줄(Index 255)** R/G/B LUT·X/Y/Lv, PWM(=Dimming),
+    //      ColorGamut 의 R/G/B 삼원색 좌표·%NTSC, PQ 판정. 9포인트 균일도는 리포트에 **없다**(사람이 적는다).
+    var OPT_FILE_RE = /^(.*?)_(Final_Report|Log_File)\.txt$/i;
+    var _optDecode = function (buf) {
+        var u8 = new Uint8Array(buf), enc = 'utf-8';
+        if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) enc = 'utf-16le';
+        else if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) enc = 'utf-16be';
+        else {
+            var nul = 0, n = Math.min(u8.length, 400);
+            for (var i = 1; i < n; i += 2) if (u8[i] === 0) nul++;
+            if (n && nul > n / 4) enc = 'utf-16le';
+        }
+        try { return new TextDecoder(enc).decode(u8); } catch (e) { return new TextDecoder('utf-8').decode(u8); }
+    };
+    /** Final_Report.txt 글 → 구조화(AI 없음). 모르는 모양이면 null — 빈 값을 섞어 조용한 오답을 만들지 않는다. */
+    window._gammaParseReport = function (text, fallbackBarcode) {
+        text = String(text || '');
+        var g = function (re) { return re.exec(text); };
+        var model = g(/MODEL NAME\s*::\s*(.+)/), bc = g(/BARCODE NUM\s*::\s*(\S+)/);
+        if (!model && !bc) return null;
+        var st = g(/Start Time\s*::\s*([0-9.]+\s+[0-9:]+)/), en = g(/End Time\s*::\s*([0-9.]+\s+[0-9:]+)/);
+        var tg = g(/Target Color Coordinates[\s\S]*?X\s*:\s*([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)[\s\S]*?Y\s*:\s*([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/);
+        var nat = g(/Measured Panel Native Color Coordinates[\s\S]*?X\s*:\s*([0-9.]+)\s*\n[\s\S]*?Y\s*:\s*([0-9.]+)/);
+        var lum = g(/Max PWM LV\s*:\s*([0-9.]+)[\s\S]*?Default PWM LV\s*:\s*([0-9.]+)/);
+        var pwm = g(/(?:^|\n)\s*PWM\s*=\s*([0-9.]+)/);
+        // 보정 결과 표 — 'Calibratoin  Result'(장비 오타 그대로) 아래, ColorGamut 위. 가장 큰 Index 줄 하나.
+        var calib = (text.split(/Calibra\w*\s+Result/i)[1] || '').split(/ColorGamut/i)[0];
+        var lut = null;
+        (calib.match(/^\s*\|\s*\d+\s*\|.*$/gm) || []).forEach(function (line) {
+            var c = line.split('|').map(function (s) { return s.trim(); }).filter(Boolean);
+            if (c.length < 7) return;
+            var idx = parseInt(c[0], 10);
+            if (!lut || idx >= lut.idx) lut = { idx: idx, r: c[1], g: c[2], b: c[3], x: c[4], y: c[5], lv: c[6] };
+        });
+        var gm = g(/ColorGamut[\s\S]*?X\s*:\s*([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)[\s\S]*?Y\s*:\s*([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)/);
+        var gp = g(/Color Gamut\s*\(%NTSC\)\s*::\s*([0-9.]+)\s*%/);
+        var pqT = 0, pqP = 0;
+        if (text.indexOf('LNW PQ Check') >= 0) {
+            var res = text.split('LNW PQ Check')[1].match(/\|\s*(PASS|FAIL)\s*$/gm) || [];
+            pqT = res.length; pqP = res.filter(function (r) { return /PASS/.test(r); }).length;
+        }
+        var trim = function (m, i) { return m ? String(m[i]).replace(/\s+/g, ' ').trim() : ''; };
+        return {
+            barcode: bc ? bc[1] : (fallbackBarcode || ''), model: trim(model, 1),
+            startTime: trim(st, 1), endTime: trim(en, 1),
+            targetX: tg ? { min: tg[1], typ: tg[2], max: tg[3] } : null,
+            targetY: tg ? { min: tg[4], typ: tg[5], max: tg[6] } : null,
+            nativeX: nat ? nat[1] : '', nativeY: nat ? nat[2] : '',
+            maxPwmLv: lum ? lum[1] : '', defaultPwmLv: lum ? lum[2] : '',
+            dimming: pwm ? pwm[1] : '',
+            lutR: lut ? lut.r : '', lutG: lut ? lut.g : '', lutB: lut ? lut.b : '',
+            x: lut ? lut.x : '', y: lut ? lut.y : '', lv: lut ? lut.lv : '',
+            primaries: gm ? { Rx: gm[1], Gx: gm[2], Bx: gm[3], Ry: gm[4], Gy: gm[5], By: gm[6] } : null,
+            gamutPct: gp ? gp[1] : '',
+            pqTotal: pqT, pqPass: pqP, pqFail: pqT - pqP
+        };
+    };
     window._docOpticalPick = function (formId) {
         var inp = document.createElement('input');
-        inp.type = 'file'; inp.accept = '.zip';
-        inp.onchange = function () { if (inp.files && inp.files[0]) window._docOpticalImport(formId, inp.files[0]); };
+        inp.type = 'file'; inp.multiple = true; inp.accept = '.txt,.zip';
+        inp.onchange = function () { if (inp.files && inp.files.length) window._docOpticalImportFiles(formId, Array.prototype.slice.call(inp.files)); };
         inp.click();
     };
-    window._docOpticalImport = async function (formId, file) {
-        _toast('⏳ ' + _esc(file.name) + ' ' + _t('zip 을 열어 읽는 중…', 'reading zip…'), 'info');
-        var fd = new FormData();
-        fd.append('file', file, file.name);
-        var body = null;
-        try {
-            var res = await fetch(BACKEND + '/doc/parse-optical-zip', { method: 'POST', body: fd, signal: AbortSignal.timeout(60000) });
-            body = await res.json();
-        } catch (e) {
-            _toast('⚠️ ' + _t('zip 을 읽지 못했습니다: ', 'failed to read zip: ') + (e.message || e), 'error'); return;
+    // 옛 입구(zip 하나) — 이름 그대로 둔다
+    window._docOpticalImport = function (formId, file) { return window._docOpticalImportFiles(formId, [file]); };
+    window._docOpticalImportFiles = async function (formId, files) {
+        var zips = files.filter(function (f) { return /\.zip$/i.test(f.name); });
+        var txts = files.filter(function (f) { return /\.txt$/i.test(f.name); });
+        var skipped = files.length - zips.length - txts.length;
+        var items = [], warnings = [];
+        // ① TXT — 바코드 접두어로 Final_Report·Log_File 짝을 맞춘다
+        var groups = {};
+        for (var i = 0; i < txts.length; i++) {
+            var f = txts[i], m = OPT_FILE_RE.exec(f.name), text = _optDecode(await f.arrayBuffer());
+            var prefix = m ? m[1] : f.name.replace(/\.txt$/i, '');
+            var kind = m ? (/final/i.test(m[2]) ? 'report' : 'log') : (/MODEL NAME\s*::/.test(text) ? 'report' : 'log');
+            var gq = groups[prefix] = groups[prefix] || {};
+            gq[kind] = { name: f.name, text: text };
         }
-        if (!body || !body.ok) { _toast('⚠️ ' + ((body && body.error) || _t('알 수 없는 오류', 'unknown error')), 'error'); return; }
-        if (!body.items || !body.items.length) {
-            _toast('⚠️ ' + _t('이 zip 에서 읽을 수 있는 리포트가 없습니다.', 'No readable reports in this zip.'), 'error'); return;
+        Object.keys(groups).sort().forEach(function (pf) {
+            var gq = groups[pf];
+            if (!gq.report) { warnings.push(pf + ': ' + _t('Final_Report.txt 가 없습니다', 'no Final_Report.txt')); return; }
+            var p = window._gammaParseReport(gq.report.text, pf);
+            if (!p) { warnings.push(gq.report.name + ': ' + _t('알려진 리포트 모양이 아닙니다', 'unknown format')); return; }
+            p.reportFileName = gq.report.name; p.reportText = gq.report.text;
+            p.logFileName = gq.log ? gq.log.name : ''; p.logText = gq.log ? gq.log.text : '';
+            items.push(p);
+        });
+        // ② zip — 백엔드가 풀고, 해석은 같은 함수로
+        for (var z = 0; z < zips.length; z++) {
+            _toast('⏳ ' + _esc(zips[z].name) + ' ' + _t('zip 을 열어 읽는 중…', 'reading zip…'), 'info');
+            var fd = new FormData(); fd.append('file', zips[z], zips[z].name);
+            var body = null;
+            try {
+                var res = await fetch(BACKEND + '/doc/parse-optical-zip', { method: 'POST', body: fd, signal: AbortSignal.timeout(60000) });
+                body = await res.json();
+            } catch (e) { warnings.push(zips[z].name + ': ' + (e.message || e)); continue; }
+            if (!body || !body.ok) { warnings.push(zips[z].name + ': ' + ((body && body.error) || '?')); continue; }
+            (body.items || []).forEach(function (it) {
+                var p = window._gammaParseReport(it.reportText, it.barcode) || it;
+                p.reportFileName = it.reportFileName; p.reportText = it.reportText;
+                p.logFileName = it.logFileName; p.logText = it.logText;
+                items.push(p);
+            });
+            (body.warnings || []).forEach(function (w) { warnings.push(w); });
         }
-        window._docOpticalPending = { formId: formId, items: body.items, picked: body.items.map(function () { return true; }) };
-        if (body.warnings && body.warnings.length) {
-            _toast('ℹ️ ' + body.warnings.length + _t('건은 건너뛰었습니다(형식이 다름).', ' item(s) skipped (unrecognized format).'), 'info');
+        if (skipped) warnings.push(skipped + _t('개 파일은 TXT·zip 이 아니라 건너뜀', ' non-TXT/zip file(s) skipped'));
+        if (!items.length) {
+            _toast('⚠️ ' + _t('읽을 수 있는 Final_Report 가 없습니다. ', 'No readable Final_Report. ') + warnings.slice(0, 3).join(' · '), 'error');
+            return;
         }
+        // 같은 바코드가 TXT·zip 양쪽에 있으면 한 번만
+        var seen = {};
+        items = items.filter(function (it) { if (seen[it.barcode]) return false; seen[it.barcode] = 1; return true; });
+        window._docOpticalPending = { formId: formId, items: items, picked: items.map(function () { return true; }) };
+        if (warnings.length) _toast('ℹ️ ' + warnings.length + _t('건은 건너뛰었습니다: ', ' skipped: ') + warnings.slice(0, 2).join(' · '), 'info');
         _docOpticalPreview();
     };
     var _docOpticalPreview = function () {
@@ -6685,17 +6780,19 @@
                 + '<td>' + _esc(it.barcode) + (dup ? ' <span style="font-size:10px; color:#b1432f;">('
                   + _esc(_t('이미 있음', 'already have')) + ')</span>' : '') + '</td>'
                 + '<td style="font-size:11px;">' + _esc(it.startTime) + '</td>'
-                + '<td>' + _esc(it.nativeX) + ' / ' + _esc(it.nativeY) + '</td>'
+                + '<td>' + _esc([it.lutR, it.lutG, it.lutB].join(' / ')) + '</td>'
+                + '<td>' + _esc(it.dimming) + '</td>'
+                + '<td>' + _esc(it.x) + ' / ' + _esc(it.y) + ' / ' + _esc(it.lv) + '</td>'
                 + '<td>' + _esc(it.gamutPct) + '%</td>'
                 + '<td style="color:' + (pqOk ? '#1f7a3d' : '#b1432f') + '; font-weight:bold;">'
                 + (pqOk ? 'PASS' : it.pqFail + '/' + it.pqTotal + ' FAIL') + '</td></tr>';
         }).join('');
         document.getElementById('docopt-body').innerHTML =
             '<div style="font-size:11.5px; color:#868e96; margin-bottom:8px;">'
-            + _esc(_t('이미 있는 바코드는 다시 가져오지 않습니다(회색, 선택 불가). Log_File.txt 는 원본 증적으로 같이 보관됩니다(파싱하지 않음).',
+            + _esc(_t('이미 있는 바코드는 다시 가져오지 않습니다(회색, 선택 불가). 값은 보정 결과 표의 Index 255 줄·PWM·ColorGamut 에서 읽습니다. Log_File.txt 는 원본 증적으로 같이 보관됩니다.',
                       'Already-imported barcodes are skipped.')) + '</div>'
             + '<table class="doc-t"><tr><th style="width:30px;"></th><th>' + _esc(_t('바코드', 'Barcode')) + '</th>'
-            + '<th>' + _esc(_t('측정일시', 'Measured')) + '</th><th>Native X/Y</th><th>Gamut</th><th>PQ</th></tr>'
+            + '<th>' + _esc(_t('측정일시', 'Measured')) + '</th><th>R / G / B</th><th>Dimming</th><th>X / Y / Lv</th><th>Gamut</th><th>PQ</th></tr>'
             + rows + '</table>';
     };
     window._docOpticalTogglePick = function (i, v) {
@@ -6761,14 +6858,17 @@
             var rl = up1[i + '|log'];
             if (rl && rl.ok) files.push({ name: rl.name, folder: folder, kind: 'log' });
             d.opticalLogs.push({
+                src: 'auto',
                 barcode: it.barcode, model: it.model, startTime: it.startTime, endTime: it.endTime,
                 targetX: it.targetX, targetY: it.targetY, nativeX: it.nativeX, nativeY: it.nativeY,
                 maxPwmLv: it.maxPwmLv, defaultPwmLv: it.defaultPwmLv, gamutPct: it.gamutPct,
                 pqTotal: it.pqTotal, pqPass: it.pqPass, pqFail: it.pqFail, pqManual: '',
-                // 🔬 균일도·색재현율은 zip 에 없다 — 빈 채로 두고 "🔽 상세" 를 펼쳐 손으로 보탤 수 있다.
-                dimming: '', grade: '', remark: '', category: '', aging: '', label: '',
-                points: ['', '', '', '', '', '', '', '', ''],
-                primaries: { Rx: '', Ry: '', Gx: '', Gy: '', Bx: '', By: '' },
+                // 🔬 리포트의 Index 255 줄·PWM·삼원색 — 9포인트 균일도는 리포트에 없다(사람이 적는다).
+                lutR: it.lutR || '', lutG: it.lutG || '', lutB: it.lutB || '', dimming: it.dimming || '',
+                x: it.x || '', y: it.y || '', lv: it.lv || '',
+                grade: '', remark: '', category: '', aging: '', label: '',
+                points: ['', '', '', '', '', '', '', '', ''], pointsX: [], pointsY: [],
+                primaries: it.primaries || { Rx: '', Ry: '', Gx: '', Gy: '', Bx: '', By: '' },
                 files: files, importedAt: new Date().toISOString()
             });
             okCount++;
@@ -6868,17 +6968,7 @@
     window._docOpticalAddManual = function (formId) {
         var d = _docData(formId);
         d.opticalLogs = d.opticalLogs || [];
-        d.opticalLogs.push({
-            barcode: '', model: '', startTime: '', endTime: '',
-            nativeX: '', nativeY: '', maxPwmLv: '', defaultPwmLv: '',
-            pqTotal: 0, pqPass: 0, pqFail: 0, pqManual: '',
-            dimming: '', grade: '', remark: '', category: '', aging: '', label: '',
-            points: ['', '', '', '', '', '', '', '', ''],
-            primaries: { Rx: '', Ry: '', Gx: '', Gy: '', Bx: '', By: '' },
-            files: [], manual: true, importedAt: new Date().toISOString()
-        });
-        window._docState.opticalExpand = window._docState.opticalExpand || {};
-        window._docState.opticalExpand[d.opticalLogs.length - 1] = true;   // 방금 추가한 행은 펼쳐서 바로 입력
+        d.opticalLogs.push(_optBlankRow());
         _markDirty(); window._docRender();
     };
     window._docOpticalClearAll = function (formId) {
@@ -6890,33 +6980,155 @@
         d.opticalLogs = [];
         _markDirty(); window._docRender();
     };
-    window._docOpticalToggleDetail = function (idx) {
-        window._docState.opticalExpand = window._docState.opticalExpand || {};
-        window._docState.opticalExpand[idx] = !window._docState.opticalExpand[idx];
+    // ── 🔁 [2026-12-07 리뉴얼] 엑셀(광측정결과 시트) 모양 표 — 도우미 ─────────────────────
+    //  · 한 샘플 = SPL.n 한 묶음. 왼쪽(R G B · Dimming · X Y Lv · 등급 · 비고 · 구분 · aging · 라벨)은 묶음 높이로 합친 칸,
+    //    오른쪽(9포인트 X/Y/Lv · R G B 삼원색 x/y)은 줄마다 — 엑셀과 같은 배치.
+    //  · 9포인트는 기본 **접힘**(리포트에 없고 사람이 재는 값) — 펼치면 X/Y/Lv 세 줄, 접으면 x/y 두 줄.
+    //  · 작성 표시: `src:'auto'`(TXT/zip 에서 읽음 — 측정값 칸은 읽기 전용) / `'manual'`(손으로 적음 — 모든 칸 입력).
+    //    옛 행은 `manual:true` 면 수동, 아니면 자동으로 본다.
+    var _optBlankRow = function () {
+        return {
+            src: 'manual', barcode: '', model: '', startTime: '', endTime: '',
+            nativeX: '', nativeY: '', maxPwmLv: '', defaultPwmLv: '', gamutPct: '',
+            pqTotal: 0, pqPass: 0, pqFail: 0, pqManual: '',
+            lutR: '', lutG: '', lutB: '', dimming: '', x: '', y: '', lv: '',
+            grade: '', remark: '', category: '', aging: '', label: '',
+            points: ['', '', '', '', '', '', '', '', ''], pointsX: [], pointsY: [],
+            primaries: { Rx: '', Ry: '', Gx: '', Gy: '', Bx: '', By: '' },
+            files: [], manual: true, importedAt: new Date().toISOString()
+        };
+    };
+    window._optBlankRow = _optBlankRow;
+    var _optIsAuto = function (it) { return it && (it.src ? it.src === 'auto' : !it.manual); };
+    window._optIsAuto = _optIsAuto;
+    var _optNum = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^\d.\-]/g, '')); return isNaN(n) ? null : n; };
+    // 색좌표는 0.3055 로도 305.5 로도 적는다(엑셀은 ×1000 으로 보인다) — 계산은 늘 0.xxxx 로.
+    var _optXY = function (v) { var n = _optNum(v); return n == null ? null : (n > 1 ? n / 1000 : n); };
+    var _optFmt1000 = function (v) {
+        var n = _optXY(v); if (n == null) return '';
+        return String(Math.round(n * 10000) / 10);
+    };
+    // 측정값 칸(자동 행은 읽기 전용)
+    var OPT_MEAS = ['lutR', 'lutG', 'lutB', 'dimming', 'x', 'y', 'lv'];
+    // 회차별 목록 — 모델(제품구분자) 꼬리까지 붙여 _dataKey 와 같은 열쇠로 찾는다
+    var _optRoundList = function (rd) {
+        var u = window.mcActiveUnit || '';
+        var k = 'sample-report@' + rd + (u ? '#' + u : '');
+        var d = (window.tabData && window.tabData.documents && window.tabData.documents[k]) || {};
+        return d.opticalLogs || [];
+    };
+    window._optRoundList = _optRoundList;
+    var _optRowOf = function (formId, idx, round) {
+        var list = (round && round !== window._docState.round) ? _optRoundList(round) : (_docData(formId).opticalLogs || []);
+        return list[idx] || null;
+    };
+
+    // ── SPEC 줄 — 사람이 적은 값(`opticalSpec`)이 먼저, 비면 Customer SPEC → 리포트 타겟 ──
+    //    엑셀: X 305 ±0.015 · Y 335 ±0.015 · Lv 300-350(Min-max).
+    var _optSpecAuto = function (formId) {
+        var out = { x: '', y: '', xTol: '', yTol: '', lv: '', src: {} };
+        var cxy = _specVal('specXY');
+        var raw = String((cxy && cxy.v) || '');
+        if (raw) {
+            var parts = raw.split(/\/|,/).map(function (s) { return s.trim(); });
+            var numIn = function (s) { var m = /([0-9]*\.?[0-9]+)/.exec(s || ''); return m ? m[1] : ''; };
+            var tolIn = function (s) { var m = /±\s*([0-9]*\.?[0-9]+)/.exec(s || ''); return m ? m[1] : ''; };
+            out.x = numIn(parts[0]); out.y = numIn(parts[1]);
+            out.xTol = tolIn(parts[0]) || tolIn(raw); out.yTol = tolIn(parts[1]) || tolIn(raw);
+            if (out.x) out.src.x = out.src.y = 'Customer SPEC ▸ ' + ((cxy && cxy.src) || '').replace(/^Customer SPEC ▸ /, '');
+        }
+        var lv = _specVal('specLv');
+        if (lv && lv.v) { out.lv = String(lv.v).trim(); out.src.lv = lv.src; }
+        // 리포트 타겟(MIN/TYP/MAX) — Customer SPEC 에 없을 때만
+        var first = (_docData(formId).opticalLogs || []).filter(function (it) { return it.targetX && it.targetY; })[0];
+        if (first) {
+            var half = function (t) { var a = _optNum(t.min), b = _optNum(t.max); return (a != null && b != null) ? String(Math.round((b - a) / 2 * 10000) / 10000) : ''; };
+            if (!out.x) { out.x = first.targetX.typ; out.src.x = _t('Gamma 리포트 타겟', 'Gamma report target'); }
+            if (!out.y) { out.y = first.targetY.typ; out.src.y = _t('Gamma 리포트 타겟', 'Gamma report target'); }
+            if (!out.xTol) out.xTol = half(first.targetX);
+            if (!out.yTol) out.yTol = half(first.targetY);
+        }
+        return out;
+    };
+    var _specVal = function (alias) {
+        try { return _autoOf(_ctx(), alias); } catch (e) { return null; }
+    };
+    var _optSpec = function (formId) {
+        var a = _optSpecAuto(formId), s = _docData(formId).opticalSpec || {};
+        var r = {};
+        ['x', 'y', 'xTol', 'yTol', 'lv'].forEach(function (k) { r[k] = String(s[k] || '').trim() || String(a[k] || ''); r[k + 'Own'] = !!String(s[k] || '').trim(); });
+        r.auto = a;
+        return r;
+    };
+    window._optSpec = _optSpec;
+    // 측정값이 SPEC 밖이면 true(빨강), 판정 못 하면 null
+    var _optOutOfSpec = function (spec, k, v) {
+        if (k === 'x' || k === 'y') {
+            var c = _optXY(spec[k]), tol = _optNum(spec[k + 'Tol']), m = _optXY(v);
+            if (c == null || tol == null || m == null) return null;
+            return Math.abs(m - c) > tol + 1e-9;
+        }
+        if (k === 'lv') {
+            var nums = (String(spec.lv || '').match(/[0-9]*\.?[0-9]+/g) || []).map(parseFloat);
+            var lv = _optNum(v);
+            if (!nums.length || lv == null) return null;
+            if (nums.length >= 2 && /[-~]/.test(spec.lv)) return lv < Math.min(nums[0], nums[1]) || lv > Math.max(nums[0], nums[1]);
+            return /max/i.test(spec.lv) ? lv > nums[0] : lv < nums[0];
+        }
+        return null;
+    };
+    window._optOutOfSpec = _optOutOfSpec;
+    var _optGamutOf = function (it) {
+        var g = _opticalGamut(it.primaries);
+        if (g) return { pct: g.pct, calc: true };
+        var p = _optNum(it.gamutPct);
+        return p == null ? null : { pct: p, calc: false };
+    };
+    window._optGamutOf = _optGamutOf;
+    var _optPq = function (it) {
+        if (it.pqTotal > 0) return { txt: it.pqFail === 0 ? 'PASS' : it.pqFail + '/' + it.pqTotal + ' FAIL', ok: it.pqFail === 0, auto: true };
+        return { txt: it.pqManual || '', ok: it.pqManual === 'PASS' ? true : it.pqManual === 'FAIL' ? false : null, auto: false };
+    };
+    window._optPq = _optPq;
+
+    window._docOpticalTogglePts = function () {
+        window._docState.opticalPtsOpen = !window._docState.opticalPtsOpen;
         window._docRender();
     };
-    // ⚡ 9포인트·R/G/B 칸은 **전체 다시 그리지 않는다** — 타이핑 중 포커스가 날아간다(다른 수동
-    //    입력칸들과 같은 원칙). 값만 저장하고 Uniformity/Gamut 표시만 직접 고쳐 칠한다.
+    // 🧩 NO 칸 ↑↓＋− 팝업(앱 공용) — 줄 추가는 손으로 적는 빈 줄
+    var _optRowOps = function (formId, i) {
+        return function () {
+            var list = _docData(formId).opticalLogs || [];
+            if (!list[i]) return {};
+            var key = function (j) { return 'o:' + formId + ':' + j; };
+            var swap = function (j) { var t = list[i]; list[i] = list[j]; list[j] = t; _markDirty(); window._docRender(); return key(j); };
+            return {
+                up: i > 0 ? function () { return swap(i - 1); } : null,
+                down: i < list.length - 1 ? function () { return swap(i + 1); } : null,
+                add: function () { list.splice(i + 1, 0, _optBlankRow()); _markDirty(); window._docRender(); return key(i + 1); },
+                del: function () { window._docOpticalRemove(formId, i); return null; }
+            };
+        };
+    };
+    // ⚡ 칸을 고칠 때 **전체 다시 그리지 않는다**(타이핑 중 포커스가 날아간다) — 계산 칸만 고쳐 칠한다.
     window._docOpticalRepaint = function (idx) {
-        var d = _docData(window._docState.formId);
-        var row = (d.opticalLogs || [])[idx]; if (!row) return;
+        var fid = window._docState.formId;
+        var row = (_docData(fid).opticalLogs || [])[idx]; if (!row) return;
         var uni = _opticalUniformity(row.points);
-        var gam = _opticalGamut(row.primaries);
+        var gam = _optGamutOf(row);
         var uEl = document.getElementById('opt-uni-' + idx);
-        if (uEl) uEl.innerHTML = (uni ? uni.pct + '%' : '-') + _opticalBadgeHtml(_opticalSpecCheck('Uniformity(%)', uni ? uni.pct : null));
+        if (uEl) uEl.innerHTML = (uni ? uni.pct + '%' : '') + _opticalBadgeHtml(_opticalSpecCheck('Uniformity(%)', uni ? uni.pct : null));
         var gEl = document.getElementById('opt-gamut-' + idx);
         if (gEl) {
-            gEl.innerHTML = (gam ? gam.pct + '%' : '-') + _opticalBadgeHtml(_opticalSpecCheck('Color Gamut', gam ? gam.pct : null));
-            // ⚠️ 텍스트만 고치면 안 된다 — 처음 렌더 때 gam 이 null 이었으면 onclick 자체가 안 달려
-            //    있어서, 타이핑으로 방금 완성됐는데도 클릭이 안 먹는 채로 남는다.
-            if (gam) {
-                gEl.style.cursor = 'pointer'; gEl.style.color = '#1971c2'; gEl.style.textDecoration = 'underline';
-                gEl.title = _t('클릭하면 CIE1931 그래프', 'Click for CIE1931 chart');
-                gEl.onclick = function () { window._docOpticalShowCIE(window._docState.formId, idx); };
-            } else {
-                gEl.style.cursor = ''; gEl.style.color = ''; gEl.style.textDecoration = ''; gEl.title = ''; gEl.onclick = null;
-            }
+            gEl.innerHTML = (gam ? gam.pct + '%' : '') + _opticalBadgeHtml(_opticalSpecCheck('Color Gamut', gam ? gam.pct : null));
+            gEl.classList.toggle('opt-gamut-link', !!(gam && gam.calc));
         }
+        var spec = _optSpec(fid);
+        ['x', 'y', 'lv'].forEach(function (k) {
+            var el = document.querySelector('#doc-page-body [data-doc-opt="' + idx + '|' + k + '"]')
+                  || document.getElementById('opt-' + k + '-' + idx);
+            if (el) el.classList.toggle('opt-out', _optOutOfSpec(spec, k, row[k]) === true);
+        });
     };
 
     // ── 🎨 CIE1931 크로마시티 팝업 — Color Gamut 값을 누르면 측정 삼각형 vs NTSC(1953) 를 그린다 ──
@@ -6930,9 +7142,8 @@
         { x: 0.6915, y: 0.3083 }, { x: 0.7079, y: 0.2920 }, { x: 0.7230, y: 0.2770 }, { x: 0.7300, y: 0.2700 },
         { x: 0.7347, y: 0.2653 }, { x: 0.1741, y: 0.0050 }
     ];
-    window._docOpticalShowCIE = function (formId, idx) {
-        var d = _docData(formId);
-        var row = (d.opticalLogs || [])[idx]; if (!row) return;
+    window._docOpticalShowCIE = function (formId, idx, round) {
+        var row = _optRowOf(formId, idx, round); if (!row) return;
         var gam = _opticalGamut(row.primaries);
         var ov = document.getElementById('doccie-overlay');
         if (!ov) {
@@ -6959,11 +7170,21 @@
         ov.style.display = 'flex';
         if (window.bringModalToFront) { try { window.bringModalToFront('doccie-overlay'); } catch (e) { /* 〃 */ } }
         document.getElementById('doccie-title').textContent =
-            '🎨 CIE 1931 — ' + _t('색재현율', 'Color Gamut') + (row.barcode ? ' (' + row.barcode + ')' : '');
+            '🎨 CIE 1931 — ' + _t('색재현율 vs NTSC', 'Color Gamut vs NTSC') + ' · SPL.' + (idx + 1) + (round ? ' · ' + round : '')
+            + (row.barcode ? ' (' + row.barcode + ')' : '');
+        var P = row.primaries || {}, N = window.DOC_NTSC1953;
+        var cmp = gam ? '<table style="border-collapse:collapse; margin-top:6px; font-size:11.5px;">'
+            + '<tr><th style="padding:2px 8px; text-align:left;"></th><th style="padding:2px 8px;">R x / y</th><th style="padding:2px 8px;">G x / y</th><th style="padding:2px 8px;">B x / y</th></tr>'
+            + '<tr><td style="padding:2px 8px; color:#1971c2; font-weight:bold;">' + _esc(_t('측정', 'Measured')) + '</td>'
+            + ['R', 'G', 'B'].map(function (c) { return '<td style="padding:2px 8px; text-align:center;">' + _esc(P[c + 'x']) + ' / ' + _esc(P[c + 'y']) + '</td>'; }).join('') + '</tr>'
+            + '<tr><td style="padding:2px 8px; color:#dc2626; font-weight:bold;">NTSC(1953)</td>'
+            + ['R', 'G', 'B'].map(function (c) { return '<td style="padding:2px 8px; text-align:center;">' + N[c + 'x'] + ' / ' + N[c + 'y'] + '</td>'; }).join('') + '</tr></table>' : '';
         document.getElementById('doccie-note').innerHTML = gam
             ? _esc(_t('측정 삼각형 넓이 ' + gam.area.toFixed(4) + ' ÷ NTSC(1953) 표준 ' + _NTSC53_AREA.toFixed(4)
                       + ' × 100 = ', 'Measured area ' + gam.area.toFixed(4) + ' ÷ NTSC(1953) standard ' + _NTSC53_AREA.toFixed(4) + ' × 100 = '))
               + '<b>' + gam.pct + '% NTSC</b>'
+              + (_optNum(row.gamutPct) != null ? ' <span style="color:#868e96;">(' + _esc(_t('리포트 값', 'report')) + ' ' + _esc(row.gamutPct) + '%)</span>' : '')
+              + cmp
             : _esc(_t('R/G/B 삼원색 좌표를 전부 입력해야 그려집니다.', 'Enter all R/G/B primary coordinates to draw.'));
         _docCieDraw(row.primaries, gam);
     };
@@ -9053,167 +9274,163 @@
                 // 📐 열 폭은 데이터(`colWidths`) · 🧩 첫 열 NO + 줄 ↑↓＋− 팝업 — `_tblHtml` 한 곳
                 h += _tblHtml(form, s, ctx);
             } else if (s.kind === 'optical') {
-                // 🔬 바코드별 Gamma 측정 이력 — 기본은 이 회차만, 토글로 전체 회차를 모아 본다
-                //   (출고 이력과 같은 집계 방식: 저장은 회차별 그대로, 읽을 때만 _docRounds() 를 돈다).
+                // 🔬 [2026-12-07 리뉴얼] 엑셀 '광측정결과' 시트 모양 — SPL.1, SPL.2 … 누적, 왼쪽 묶음 칸 + 오른쪽 9포인트·삼원색 줄.
+                //   기본은 이 회차만(편집), 토글로 전체 회차를 모아 본다(읽기 전용 — 저장은 회차별 그대로).
+                h = h.replace(/<table class="doc-t">$/, '');
                 var showAll = !!window._docState.opticalAllRounds;
-                var optExpand = window._docState.opticalExpand || {};
+                var ptsOpen = !!window._docState.opticalPtsOpen;
+                var span = ptsOpen ? 3 : 2;
+                var spec = _optSpec(form.id);
                 var rowsToShow = [];
                 if (showAll) {
                     _docRounds().forEach(function (rd) {
-                        var rdList = (window.tabData.documents['sample-report@' + rd] || {}).opticalLogs || [];
-                        rdList.forEach(function (it) {
-                            var cp = {}; for (var k2 in it) cp[k2] = it[k2];
-                            cp.round = rd; rowsToShow.push(cp);
-                        });
+                        _optRoundList(rd).forEach(function (it, ri) { rowsToShow.push({ it: it, round: rd, no: ri + 1, idx: ri }); });
                     });
                 } else {
-                    (_docData(form.id).opticalLogs || []).forEach(function (it) {
-                        var cp = {}; for (var k3 in it) cp[k3] = it[k3];
-                        cp.round = st.round; rowsToShow.push(cp);
-                    });
+                    (_docData(form.id).opticalLogs || []).forEach(function (it, ri) { rowsToShow.push({ it: it, round: st.round, no: ri + 1, idx: ri }); });
                 }
-                var baseCols = showAll ? 9 : 10;
-                h += '<tr>' + (showAll ? '<th style="width:85px;">' + _esc(_t('회차', 'Round')) + '</th>' : '')
-                   + '<th style="width:110px;">' + _esc(_t('바코드/라벨', 'Barcode/Label')) + '</th>'
-                   + '<th style="width:110px;">' + _esc(_t('측정일시', 'Measured')) + '</th>'
-                   + '<th>Native X / Y</th><th>Lv</th>'
-                   + '<th style="width:60px;">' + _esc(_t('균일도', 'Uniform.')) + '</th>'
-                   + '<th style="width:60px;">Gamut</th><th style="width:70px;">PQ</th>'
-                   + '<th class="doc-noprint" style="width:50px;">📎</th>'
-                   + (showAll ? '' : '<th class="doc-noprint" style="width:40px;"></th>'
-                                   + '<th class="doc-noprint" style="width:36px;"></th>')
-                   + '</tr>';
+                var IN = function (key, val, cls, ph) {
+                    return '<input type="text" class="opt-in' + (cls ? ' ' + cls : '') + '" data-doc-opt="' + key + '" value="' + _esc(val == null ? '' : val) + '"'
+                        + (ph ? ' placeholder="' + _esc(ph) + '"' : '') + '>';
+                };
+                var nLeft = 13 + (showAll ? 1 : 0);
+                var nCols = nLeft + 1 + (ptsOpen ? 9 : 0) + 3 + 3;
+                h += '<div class="opt-wrap"><table class="doc-t doc-opt"><thead><tr>'
+                   + (showAll ? '<th>' + _esc(_t('회차', 'Round')) + '</th>' : '')
+                   + '<th style="min-width:50px;">NO</th><th>R</th><th>G</th><th>B</th><th>Dimming</th>'
+                   + '<th>X</th><th>Y</th><th>Lv</th>'
+                   + '<th>' + _esc(_t('등급', 'Grade')) + '</th><th style="min-width:48px;">' + _esc(_t('비고', 'Remark')) + '</th>'
+                   + '<th>' + _esc(_t('구분', 'Type')) + '</th><th>aging</th><th>' + _esc(_t('라벨', 'Label')) + '</th>'
+                   + '<th class="opt-axis-h"><a href="#" class="doc-noprint" onclick="window._docOpticalTogglePts();return false;"'
+                   + ' title="' + _esc(ptsOpen ? _t('9포인트 접기', 'Fold 9 points') : _t('9포인트(균일도) 펼치기 — 손으로 적는 값', 'Unfold 9 points (manual, for uniformity)')) + '">'
+                   + (ptsOpen ? '◀ 9P' : '▶ 9P') + '</a></th>';
+                if (ptsOpen) for (var hp = 1; hp <= 9; hp++) h += '<th class="opt-pt-h">' + hp + '</th>';
+                h += '<th>R</th><th>G</th><th>B</th><th>Uniformity</th><th>Color Gamut<br>(%NTSC)</th><th>PQ</th>'
+                   + '</tr></thead><tbody>';
+                // ── SPEC 줄(엑셀 F6~H8) — 사람이 적으면 그 값, 비우면 Customer SPEC → 리포트 타겟 ──
+                var SP = function (k, w, ph) {
+                    return '<input type="text" class="opt-in" style="width:' + w + 'px;" data-doc-optspec="' + k + '"'
+                        + ' value="' + _esc(spec[k + 'Own'] ? spec[k] : '') + '" placeholder="' + _esc(ph || '') + '"'
+                        + (showAll ? ' disabled' : '') + ' title="' + _esc(spec.auto.src[k] || _t('비우면 Customer SPEC · 리포트 타겟', 'blank = Customer SPEC / report target')) + '">';
+                };
+                var spX = spec.auto.x ? _optFmt1000(spec.auto.x) : '', spY = spec.auto.y ? _optFmt1000(spec.auto.y) : '';
+                h += '<tr class="opt-spec"><td colspan="' + (5 + (showAll ? 1 : 0)) + '" class="doc-lab" style="text-align:center;">SPEC'
+                   + '<div style="font-size:9.5px; font-weight:normal; color:#868e96;">' + _esc(_t('Auto calibration 후 값', 'after auto calibration')) + '</div></td>'
+                   + '<td>' + SP('x', 36, spX) + '<div>±' + SP('xTol', 34, spec.auto.xTol) + '</div></td>'
+                   + '<td>' + SP('y', 36, spY) + '<div>±' + SP('yTol', 34, spec.auto.yTol) + '</div></td>'
+                   + '<td>' + SP('lv', 46, spec.auto.lv || 'Min-max') + '<div style="font-size:9.5px; color:#868e96;">Min-max</div></td>'
+                   + '<td colspan="' + (nCols - 8 - (showAll ? 1 : 0)) + '"></td></tr>';
                 if (!rowsToShow.length) {
-                    h += '<tr><td colspan="' + baseCols + '" style="color:#868e96;">'
-                       + _esc(_t('아직 측정 이력이 없습니다 — 아래 [📥 zip 가져오기] 또는 [➕ 직접 추가]를 눌러 주세요.',
-                                 'No optical history yet — use [Import zip] or [Add manually] below.'))
-                       + '</td></tr>';
+                    h += '<tr><td colspan="' + nCols + '" style="color:#868e96; text-align:left;">'
+                       + _esc(_t('아직 측정 이력이 없습니다 — 아래 [📂 리포트 불러오기](Final_Report TXT 하나씩·여러 개·zip) 또는 [✍️ 수동 작성]을 눌러 주세요.',
+                                 'No records yet — use [Load reports] (TXT or zip) or [Write manually] below.')) + '</td></tr>';
                 }
-                rowsToShow.forEach(function (it, idx) {
+                rowsToShow.forEach(function (r, gi) {
+                    var it = r.it, idx = r.idx, auto = _optIsAuto(it), ro = showAll;
+                    var key = function (f) { return idx + '|' + f; };
                     var uni = _opticalUniformity(it.points);
-                    var gam = (it.primaries) ? _opticalGamut(it.primaries) : null;
-                    var gamPct = gam ? gam.pct : (it.gamutPct || '');
-                    // 🔬 Customer SPEC 최소 기준과 대조 — 기준이 없거나 측정값이 없으면 배지를 안 띄운다.
-                    var uniChk = _opticalSpecCheck('Uniformity(%)', uni ? uni.pct : null);
-                    var gamChk = _opticalSpecCheck('Color Gamut', gamPct !== '' ? parseFloat(gamPct) : null);
-                    var hasPQ26 = it.pqTotal > 0;
-                    var pqOk = hasPQ26 ? it.pqFail === 0 : (it.pqManual === 'PASS');
-                    var pqLabel = hasPQ26 ? (pqOk ? '✅ PASS' : '⚠️ ' + it.pqFail + '/' + it.pqTotal + ' FAIL')
-                                : (it.pqManual || '-');
-                    var pqColor = hasPQ26 ? (pqOk ? '#1f7a3d' : '#b1432f')
-                                : (it.pqManual === 'PASS' ? '#1f7a3d' : it.pqManual === 'FAIL' ? '#b1432f' : '#868e96');
-                    var tgt = (it.targetX && it.targetY)
-                        ? _t('타겟', 'target') + ' X ' + it.targetX.min + '~' + it.targetX.max
-                          + ' / Y ' + it.targetY.min + '~' + it.targetY.max
-                        : '';
-                    var expanded = !showAll && !!optExpand[idx];
-                    h += '<tr>' + (showAll ? '<td>' + _esc(it.round) + '</td>' : '')
-                       + '<td>' + _esc(it.barcode || it.label || '-') + (it.manual ? ' <span style="font-size:9px; color:#868e96;">('
-                         + _esc(_t('수동', 'manual')) + ')</span>' : '') + '</td>'
-                       + '<td style="font-size:11px;">' + _esc(it.startTime) + '</td>'
-                       + '<td title="' + _esc(tgt) + '">' + _esc(it.nativeX) + ' / ' + _esc(it.nativeY) + '</td>'
-                       + '<td>' + _esc(it.maxPwmLv) + (it.defaultPwmLv ? ' / ' + _esc(it.defaultPwmLv) : '') + '</td>'
-                       + '<td id="opt-uni-' + idx + '">' + (uni ? uni.pct + '%' : '-') + _opticalBadgeHtml(uniChk) + '</td>'
-                       + '<td id="opt-gamut-' + idx + '"' + (gam ? ' style="cursor:pointer; color:#1971c2; text-decoration:underline;"'
-                         + ' title="' + _esc(_t('클릭하면 CIE1931 그래프', 'Click for CIE1931 chart')) + '"'
-                         + ' onclick="window._docOpticalShowCIE(\'' + _esc(form.id) + '\',' + idx + ')"' : '') + '>'
-                       + (gamPct !== '' && gamPct != null ? gamPct + '%' : '-') + _opticalBadgeHtml(gamChk) + '</td>'
-                       + '<td style="color:' + pqColor + '; font-weight:bold; font-size:11px;">' + _esc(pqLabel) + '</td>'
-                       + '<td class="doc-noprint" style="text-align:center;">'
-                       + (it.files || []).map(function (fl) {
-                           return '<a href="' + _esc(_attUrl(fl)) + '" target="_blank" title="' + _esc(fl.name) + '">'
-                               + (fl.kind === 'log' ? '🧾' : '📄') + '</a>';
-                       }).join(' ')
-                       + '</td>';
-                    if (!showAll) {
-                        h += '<td class="doc-noprint" style="text-align:center;">'
-                           + '<a href="#" onclick="window._docOpticalToggleDetail(' + idx + ');return false;" style="color:#555; font-size:11px;">'
-                           + (expanded ? '🔼' : '🔽') + '</a></td>'
-                           + '<td class="doc-noprint" style="text-align:center;">'
-                           + '<a href="#" onclick="window._docOpticalRemove(\'' + _esc(form.id) + '\',' + idx + ');return false;"'
-                           + ' style="color:#b1432f; font-size:11px;">' + _esc(_t('삭제', 'del')) + '</a></td>';
-                    }
-                    h += '</tr>';
-                    if (expanded) {
-                        var pts = it.points || [];
-                        var prim = it.primaries || {};
-                        var qc = [
-                            ['barcode', _t('바코드/라벨', 'Barcode'), it.barcode], ['label', _t('라벨', 'Label'), it.label],
-                            ['dimming', 'Dimming', it.dimming], ['grade', _t('등급', 'Grade'), it.grade],
-                            ['category', _t('구분', 'Category'), it.category], ['aging', 'Aging', it.aging]
-                        ].map(function (f) {
-                            return '<label style="display:flex; flex-direction:column; gap:2px; font-size:10.5px; color:#555;">' + _esc(f[1])
-                                 + '<input type="text" value="' + _esc(f[2] || '') + '" data-doc-opt="' + idx + '|' + f[0] + '"'
-                                 + ' style="padding:3px 5px; border:1px solid #ddd; border-radius:4px; font-size:11.5px; width:90px;"></label>';
-                        }).join('');
-                        var ptInputs = '';
-                        for (var pI = 0; pI < 9; pI++) {
-                            ptInputs += '<input type="text" value="' + _esc(pts[pI] || '') + '" placeholder="' + (pI + 1) + '"'
-                                + ' data-doc-opt="' + idx + '|points|' + pI + '"'
-                                + ' style="width:48px; padding:3px 4px; border:1px solid #ddd; border-radius:4px; font-size:11px; text-align:center;">';
+                    var gam = _optGamutOf(it);
+                    var pq = _optPq(it);
+                    var rs = ' rowspan="' + span + '"';
+                    var meas = function (k) {
+                        var v = it[k];
+                        if (k === 'x' || k === 'y') {
+                            var out = _optOutOfSpec(spec, k, v) === true ? ' opt-out' : '';
+                            if (auto || ro) return '<td' + rs + ' id="opt-' + k + '-' + idx + '" class="opt-rs' + out + '" title="' + _esc(v) + '">' + _esc(_optFmt1000(v)) + '</td>';
+                            return '<td' + rs + ' class="opt-rs">' + IN(key(k), v, out.trim(), k === 'x' ? '305' : '335') + '</td>';
                         }
-                        var rgbInputs = ['R', 'G', 'B'].map(function (ch) {
-                            return '<span style="font-size:10.5px; color:#555; margin-right:4px;">' + ch + '</span>'
-                                 + '<input type="text" value="' + _esc(prim[ch + 'x'] || '') + '" placeholder="x"'
-                                 + ' data-doc-opt="' + idx + '|primaries|' + ch + 'x"'
-                                 + ' style="width:56px; padding:3px 4px; border:1px solid #ddd; border-radius:4px; font-size:11px; margin-right:3px;">'
-                                 + '<input type="text" value="' + _esc(prim[ch + 'y'] || '') + '" placeholder="y"'
-                                 + ' data-doc-opt="' + idx + '|primaries|' + ch + 'y"'
-                                 + ' style="width:56px; padding:3px 4px; border:1px solid #ddd; border-radius:4px; font-size:11px; margin-right:10px;">';
-                        }).join('');
-                        var pqSelect = hasPQ26 ? '' :
-                            '<label style="display:flex; flex-direction:column; gap:2px; font-size:10.5px; color:#555;">PQ ('
-                            + _esc(_t('26포인트 원본 없음 — 직접 입력', 'no 26-pt data — enter manually')) + ')'
-                            + '<select data-doc-opt="' + idx + '|pqManual" style="padding:3px 5px; border:1px solid #ddd; border-radius:4px; font-size:11.5px; width:90px;">'
-                            + ['', 'PASS', 'FAIL'].map(function (v) {
-                                return '<option value="' + v + '"' + (it.pqManual === v ? ' selected' : '') + '>' + (v || '-') + '</option>';
-                            }).join('') + '</select></label>';
-                        h += '<tr><td colspan="' + baseCols + '" style="background:#fafbfc; padding:10px 14px;">'
-                           + '<div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:8px;">' + qc + pqSelect + '</div>'
-                           + '<div style="font-size:10.5px; color:#555; margin-bottom:4px;">' + _esc(_t('균일도용 9포인트 Lv(3×3, 5번=중앙)', '9-point Lv for uniformity (5=center)')) + '</div>'
-                           + '<div style="display:grid; grid-template-columns:repeat(3,52px); gap:3px; margin-bottom:10px;">' + ptInputs + '</div>'
-                           + '<div style="font-size:10.5px; color:#555; margin-bottom:4px;">' + _esc(_t('색재현율용 R/G/B 삼원색 좌표(x,y)', 'R/G/B primary coordinates (x,y) for gamut')) + '</div>'
-                           + '<div>' + rgbInputs + '</div>'
-                           + '</td></tr>';
+                        if (k === 'lv') {
+                            var outL = _optOutOfSpec(spec, 'lv', v) === true ? ' opt-out' : '';
+                            var nL = _optNum(v);
+                            if (auto || ro) return '<td' + rs + ' id="opt-lv-' + idx + '" class="opt-rs' + outL + '" title="' + _esc(v) + '">' + (nL == null ? '' : Math.round(nL * 10) / 10) + '</td>';
+                            return '<td' + rs + ' class="opt-rs">' + IN(key('lv'), v, outL.trim()) + '</td>';
+                        }
+                        if (auto || ro) return '<td' + rs + ' class="opt-rs">' + _esc(v) + '</td>';
+                        return '<td' + rs + ' class="opt-rs">' + IN(key(k), v) + '</td>';
+                    };
+                    var free = function (k, cls) {
+                        if (ro) return '<td' + rs + ' class="opt-rs' + (k === 'remark' ? ' opt-remark' : '') + '">' + _esc(it[k]) + '</td>';
+                        return '<td' + rs + ' class="opt-rs">' + IN(key(k), it[k], cls) + '</td>';
+                    };
+                    var rk = 'o:' + form.id + ':' + idx;
+                    if (!ro) _rowOpsReg[rk] = _optRowOps(form.id, idx);
+                    var noCell = '<td' + rs + (ro ? '' : ' data-rowops="' + _esc(rk) + '" onclick="if(!/^(INPUT|A)$/.test(event.target.tagName))window._docRowOpsClick(this)"'
+                          + ' title="' + _esc(_t('눌러서 행 이동·추가·삭제', 'Click to move / add / delete row')) + '" style="cursor:pointer;"')
+                        + ' class="doc-lab opt-rs opt-no">SPL.' + r.no
+                        + '<div><span class="opt-src ' + (auto ? 'auto' : 'manual') + '">' + _esc(auto ? _t('자동 작성', 'auto') : _t('수동 작성', 'manual')) + '</span></div>'
+                        + (it.barcode ? '<div class="opt-bc" title="' + _esc((it.model || '') + (it.startTime ? ' · ' + it.startTime : '')) + '">' + _esc(it.barcode) + '</div>' : '')
+                        + ((it.files || []).length ? '<div class="opt-files doc-noprint">' + it.files.map(function (fl) {
+                            return '<a href="' + _esc(_attUrl(fl)) + '" target="_blank" onclick="event.stopPropagation()" title="' + _esc(fl.name) + '">' + (fl.kind === 'log' ? '🧾' : '📄') + '</a>';
+                        }).join(' ') + '</div>' : '')
+                        + '</td>';
+                    var tr1 = '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + (showAll ? '<td' + rs + ' class="opt-rs">' + _esc(r.round) + '</td>' : '') + noCell
+                        + meas('lutR') + meas('lutG') + meas('lutB') + meas('dimming') + meas('x') + meas('y') + meas('lv')
+                        + free('grade', 'sm') + free('remark', 'wide') + free('category', 'sm') + free('aging', 'sm') + free('label', 'sm');
+                    var axisRow = function (axis, ptsArrKey, primAxis) {
+                        var c = '<td class="opt-axis">' + axis + '</td>';
+                        if (ptsOpen) {
+                            var arr = it[ptsArrKey] || [];
+                            for (var p = 0; p < 9; p++) c += '<td class="opt-pt">' + (ro ? _esc(arr[p] || '') : IN(key(ptsArrKey + '|' + p), arr[p] || '', 'pt')) + '</td>';
+                        }
+                        ['R', 'G', 'B'].forEach(function (ch) {
+                            if (!primAxis) { c += '<td></td>'; return; }
+                            var pk = ch + primAxis, pv = (it.primaries || {})[pk] || '';
+                            c += '<td>' + ((auto || ro) ? _esc(pv) : IN(key('primaries|' + pk), pv, 'xy', '0.' + (primAxis === 'x' ? 'xx' : 'yy'))) + '</td>';
+                        });
+                        return c;
+                    };
+                    tr1 += axisRow('X', 'pointsX', 'x');
+                    var gamLink = gam && gam.calc;
+                    tr1 += '<td' + rs + ' class="opt-rs" id="opt-uni-' + idx + '">' + (uni ? uni.pct + '%' : '') + _opticalBadgeHtml(_opticalSpecCheck('Uniformity(%)', uni ? uni.pct : null)) + '</td>'
+                        + '<td' + rs + ' id="opt-gamut-' + idx + '" class="opt-rs' + (gamLink ? ' opt-gamut-link' : '') + '"'
+                        + ' title="' + _esc(gamLink ? _t('누르면 NTSC 대비 CIE1931 그래프', 'Click for CIE1931 vs NTSC') : _t('R/G/B 좌표를 다 적으면 그래프를 볼 수 있습니다', 'Enter R/G/B coordinates to see the chart')) + '"'
+                        + ' onclick="if(this.classList.contains(\'opt-gamut-link\'))window._docOpticalShowCIE(\'' + _esc(form.id) + '\',' + idx + (ro ? ',\'' + _esc(r.round) + '\'' : '') + ')">'
+                        + (gam ? gam.pct + '%' : '') + _opticalBadgeHtml(_opticalSpecCheck('Color Gamut', gam ? gam.pct : null)) + '</td>';
+                    if (pq.auto || ro) {
+                        tr1 += '<td' + rs + ' class="opt-rs" style="font-weight:bold; color:' + (pq.ok === true ? '#1f7a3d' : pq.ok === false ? '#c92a2a' : '#868e96') + ';"'
+                            + (pq.auto ? ' title="' + _esc(_t('Gamma 리포트 PQ Check ', 'report PQ check ') + it.pqPass + '/' + it.pqTotal) + '"' : '') + '>' + _esc(pq.txt) + '</td>';
+                    } else {
+                        tr1 += '<td' + rs + ' class="opt-rs"><select class="opt-in" data-doc-opt="' + key('pqManual') + '">'
+                            + ['', 'PASS', 'FAIL'].map(function (v) { return '<option value="' + v + '"' + (it.pqManual === v ? ' selected' : '') + '>' + (v || '-') + '</option>'; }).join('')
+                            + '</select></td>';
                     }
+                    tr1 += '</tr>';
+                    h += tr1 + '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + axisRow('Y', 'pointsY', 'y') + '</tr>';
+                    if (ptsOpen) h += '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + axisRow('Lv', 'points', '') + '</tr>';
                 });
-                h += '</table>';
+                h += '</tbody></table></div>';
                 if (showAll) {
                     var byRound = {};
-                    rowsToShow.forEach(function (it) { (byRound[it.round] = byRound[it.round] || []).push(it); });
+                    rowsToShow.forEach(function (r) { (byRound[r.round] = byRound[r.round] || []).push(r.it); });
                     h += '<div class="doc-noprint" style="display:flex; flex-wrap:wrap; gap:8px; margin:6px 0;">';
                     _docRounds().forEach(function (rd) {
                         var arr = byRound[rd]; if (!arr || !arr.length) return;
-                        var passN = arr.filter(function (it) { return it.pqTotal > 0 ? it.pqFail === 0 : it.pqManual === 'PASS'; }).length;
-                        var avgLv = (arr.reduce(function (s2, it) { return s2 + (parseFloat(it.maxPwmLv) || 0); }, 0) / arr.length).toFixed(2);
-                        var gamVals = arr.map(function (it) { var g = it.primaries ? _opticalGamut(it.primaries) : null; return g ? g.pct : parseFloat(it.gamutPct); })
-                            .filter(function (v) { return !isNaN(v); });
-                        var avgGamut = gamVals.length ? (gamVals.reduce(function (a, b) { return a + b; }, 0) / gamVals.length).toFixed(2) : '-';
-                        h += '<span style="font-size:11px; color:#555; padding:4px 8px; background:#f8f9fa;'
-                           + ' border:1px solid #e9ecef; border-radius:5px;"><b>' + _esc(rd) + '</b> '
-                           + arr.length + _esc(_t('개', ' ea')) + ' · PASS ' + passN + '/' + arr.length
-                           + ' · ' + _esc(_t('평균', 'avg')) + ' Lv ' + avgLv + ' · Gamut ' + avgGamut + '%</span>';
+                        var passN = arr.filter(function (it) { return _optPq(it).ok === true; }).length;
+                        var lvs = arr.map(function (it) { return _optNum(it.lv); }).filter(function (v) { return v != null; });
+                        var gams = arr.map(function (it) { var g = _optGamutOf(it); return g ? g.pct : null; }).filter(function (v) { return v != null; });
+                        var avg = function (a, d) { return a.length ? (a.reduce(function (x, y) { return x + y; }, 0) / a.length).toFixed(d) : '-'; };
+                        h += '<span style="font-size:11px; color:#555; padding:4px 8px; background:#f8f9fa; border:1px solid #e9ecef; border-radius:5px;"><b>'
+                           + _esc(rd) + '</b> ' + arr.length + _esc(_t('개', ' ea')) + ' · PQ PASS ' + passN + '/' + arr.length
+                           + ' · ' + _esc(_t('평균', 'avg')) + ' Lv ' + avg(lvs, 1) + ' · Gamut ' + avg(gams, 2) + '%</span>';
                     });
                     h += '</div>';
                 }
-                h += '<div class="doc-noprint" style="margin-top:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">'
-                   + '<button onclick="window._docOpticalPick(\'' + _esc(form.id) + '\')" style="padding:4px 10px; font-size:11.5px;'
-                   + ' cursor:pointer; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📥 '
-                   + _esc(_t('Gamma 리포트 zip 가져오기', 'Import Gamma report zip')) + '</button>';
+                var BTN = 'padding:4px 10px; font-size:11.5px; cursor:pointer; border-radius:5px; font-weight:bold;';
+                h += '<div class="doc-noprint" style="margin-top:6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">';
                 if (!showAll) {
-                    h += '<button onclick="window._docOpticalAddManual(\'' + _esc(form.id) + '\')" style="padding:4px 10px; font-size:11.5px;'
-                       + ' cursor:pointer; border:1px solid #a8dab8; background:#e6f6ea; color:#1f7a3d; border-radius:5px; font-weight:bold;">➕ '
-                       + _esc(_t('직접 추가', 'Add manually')) + '</button>'
-                       + '<button onclick="window._docOpticalClearAll(\'' + _esc(form.id) + '\')" style="padding:4px 10px; font-size:11.5px;'
-                       + ' cursor:pointer; border:1px solid #f0b4ad; background:#fdecea; color:#a3281c; border-radius:5px; font-weight:bold;">🗑️ '
+                    h += '<button onclick="window._docOpticalPick(\'' + _esc(form.id) + '\')" style="' + BTN + ' border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d;"'
+                       + ' title="' + _esc(_t('Gamma 장비의 *_Final_Report.txt(+ *_Log_File.txt)를 하나씩·여러 개, 또는 zip 으로', 'Final_Report TXT files or a zip')) + '">📂 '
+                       + _esc(_t('리포트 불러오기 (TXT·zip)', 'Load reports (TXT/zip)')) + '</button>'
+                       + '<button onclick="window._docOpticalAddManual(\'' + _esc(form.id) + '\')" style="' + BTN + ' border:1px solid #ffd8a8; background:#fff4e6; color:#d9480f;">✍️ '
+                       + _esc(_t('수동 작성', 'Write manually')) + '</button>'
+                       + '<button onclick="window._docOpticalClearAll(\'' + _esc(form.id) + '\')" style="' + BTN + ' border:1px solid #f0b4ad; background:#fdecea; color:#a3281c;">🗑️ '
                        + _esc(_t('전체 삭제', 'Delete all')) + '</button>';
                 }
-                h += '<button onclick="window._docOpticalToggleAll()" style="padding:4px 10px; font-size:11.5px;'
-                   + ' cursor:pointer; border:1px solid #cfe3e5; background:#fff; color:#555; border-radius:5px; font-weight:bold;">'
+                h += '<button onclick="window._docOpticalToggleAll()" style="' + BTN + ' border:1px solid #cfe3e5; background:#fff; color:#555;">'
                    + (showAll ? '📦 ' + _esc(_t('이 회차만', 'This round only')) : '📈 ' + _esc(_t('전체 회차 보기', 'All rounds'))) + '</button>'
                    + '<span style="font-size:11px; color:#868e96;">'
-                   + _esc(_t('zip = Final_Report.txt 26포인트 PQ 자동, 직접 추가 = 균일도·색재현율만(PQ는 직접 입력).',
-                             'zip = 26-pt PQ auto; manual = uniformity/gamut only (PQ entered by hand).')) + '</span></div>'
+                   + _esc(_t('자동 작성 = 리포트의 Index 255 줄·PWM·삼원색·PQ · 9포인트(균일도)는 ▶ 9P 를 펼쳐 손으로 · Color Gamut 을 누르면 NTSC 대비 그래프 · X/Y 는 ×1000(0.305 = 305), SPEC 밖은 빨간 글씨 · 비운 SPEC 칸은 Customer SPEC → 리포트 타겟',
+                             'Auto = report Index 255 row, PWM, primaries, PQ · 9 points by hand (▶ 9P) · click Color Gamut for NTSC chart · X/Y ×1000, out-of-spec red')) + '</span></div>'
                    + '<table style="display:none;">';
             } else if (s.kind === 'milestones') {
                 h += '<tr><th>' + _esc(_t('구분', 'Stage')) + '</th>'
@@ -9378,12 +9595,21 @@
                 var op = ok.split('|');
                 var od = _docData(form.id), olist = od.opticalLogs || [], orow = olist[Number(op[0])];
                 if (orow) {
-                    if (op[1] === 'points') { orow.points = orow.points || []; orow.points[Number(op[2])] = el.value; }
+                    if (op[1] === 'points' || op[1] === 'pointsX' || op[1] === 'pointsY') { orow[op[1]] = orow[op[1]] || []; orow[op[1]][Number(op[2])] = el.value; }
                     else if (op[1] === 'primaries') { orow.primaries = orow.primaries || {}; orow.primaries[op[2]] = el.value; }
                     else orow[op[1]] = el.value;
                     _markDirty();
-                    if (op[1] === 'points' || op[1] === 'primaries') window._docOpticalRepaint(Number(op[0]));
+                    window._docOpticalRepaint(Number(op[0]));
                 }
+            }
+            // 🔬 광학 SPEC 줄(x·xTol·y·yTol·lv) — 비우면 자동값(Customer SPEC → 리포트 타겟). SPEC 이 바뀌면 빨간 표시가 달라지니 다시 그린다(칸을 떠날 때).
+            var osk = el.getAttribute('data-doc-optspec');
+            if (osk) {
+                var osd = _docData(form.id);
+                osd.opticalSpec = osd.opticalSpec || {};
+                osd.opticalSpec[osk] = el.value;
+                _markDirty();
+                (_docData(form.id).opticalLogs || []).forEach(function (o, oi) { window._docOpticalRepaint(oi); });
             }
             // 🏷 라벨 목록 칸 — `<행번호>|<size|code|position|note>`
             var lk = el.getAttribute('data-doc-litem');
@@ -10493,22 +10719,31 @@
                     return val(c.key, c.from);
                 }).forEach(function (row, ri) { push(row, ri ? 'tdata' : 'thead'); });
             } else if (s.kind === 'optical') {
-                // 🔬 이 문서(=이 회차)의 측정 이력만 — 전체 회차 집계는 화면 전용(인쇄물은 한 회차 보고서다)
-                push([_t('바코드/라벨', 'Barcode/Label'), _t('측정일시', 'Measured'), 'Native X', 'Native Y',
-                      'Max PWM Lv', _t('균일도(%)', 'Uniformity(%)'), 'Gamut(%NTSC)', 'PQ',
-                      'Dimming', _t('등급', 'Grade'), _t('구분', 'Category'), 'Aging', _t('비고', 'Remark')], 'thead');
-                (d.opticalLogs || []).forEach(function (it) {
+                // 🔬 이 문서(=이 회차)의 측정 이력만 — 엑셀 '광측정결과' 시트와 같은 배치(샘플 하나 = X/Y/Lv 세 줄, 왼쪽 값은 첫 줄에)
+                var oSpec = window._optSpec ? window._optSpec(form.id) : {};
+                var f1000 = function (v) { var n = parseFloat(v); if (isNaN(n)) return ''; return n > 1 ? n : Math.round(n * 10000) / 10; };
+                push(['NO', _t('작성', 'Source'), 'R', 'G', 'B', 'Dimming', 'X', 'Y', 'Lv', _t('등급', 'Grade'), _t('비고', 'Remark'),
+                      _t('구분', 'Type'), 'aging', _t('라벨', 'Label'), '', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+                      'R', 'G', 'B', 'Uniformity', 'Color Gamut (%NTSC)', 'PQ', _t('바코드', 'Barcode')], 'thead');
+                push(['SPEC', '', '', '', '', '', (oSpec.x ? f1000(oSpec.x) : '') + (oSpec.xTol ? ' ±' + oSpec.xTol : ''),
+                      (oSpec.y ? f1000(oSpec.y) : '') + (oSpec.yTol ? ' ±' + oSpec.yTol : ''), oSpec.lv || ''], 'tdata');
+                (d.opticalLogs || []).forEach(function (it, oi) {
                     var uni = window._opticalUniformity ? window._opticalUniformity(it.points) : null;
-                    var gam = (it.primaries && window._opticalGamut) ? window._opticalGamut(it.primaries) : null;
-                    var gamPctX = gam ? gam.pct : it.gamutPct;
+                    var gam = window._optGamutOf ? window._optGamutOf(it) : null;
                     // 🔬 Customer SPEC 최소 기준과 대조해 PASS/FAIL 을 값 뒤에 붙인다(화면 배지와 같은 판정 — _opticalSpecCheck 한 곳).
                     var uChk = window._opticalSpecCheck ? window._opticalSpecCheck('Uniformity(%)', uni ? uni.pct : null) : null;
-                    var gChk = window._opticalSpecCheck ? window._opticalSpecCheck('Color Gamut', gamPctX !== '' && gamPctX != null ? parseFloat(gamPctX) : null) : null;
-                    var pqTxt = it.pqTotal > 0 ? (it.pqFail === 0 ? 'PASS' : it.pqFail + '/' + it.pqTotal + ' FAIL') : (it.pqManual || '');
-                    push([it.barcode || it.label || '', it.startTime, it.nativeX, it.nativeY, it.maxPwmLv,
-                          (uni ? uni.pct : '') + (uChk ? (uChk.pass ? ' (PASS)' : ' (FAIL)') : ''),
-                          (gamPctX != null ? gamPctX : '') + (gChk ? (gChk.pass ? ' (PASS)' : ' (FAIL)') : ''), pqTxt,
-                          it.dimming || '', it.grade || '', it.category || '', it.aging || '', it.remark || ''], 'tdata');
+                    var gChk = window._opticalSpecCheck ? window._opticalSpecCheck('Color Gamut', gam ? gam.pct : null) : null;
+                    var pq = window._optPq ? window._optPq(it) : { txt: '' };
+                    var auto = window._optIsAuto ? window._optIsAuto(it) : !it.manual;
+                    var P = it.primaries || {};
+                    var pts = function (k) { var a = it[k] || []; var o = []; for (var q = 0; q < 9; q++) o.push(a[q] || ''); return o; };
+                    push(['SPL.' + (oi + 1), auto ? _t('자동 작성', 'auto') : _t('수동 작성', 'manual'), it.lutR || '', it.lutG || '', it.lutB || '', it.dimming || '',
+                          f1000(it.x), f1000(it.y), it.lv || '', it.grade || '', it.remark || '', it.category || '', it.aging || '', it.label || '', 'X']
+                        .concat(pts('pointsX'), [P.Rx || '', P.Gx || '', P.Bx || '',
+                          (uni ? uni.pct + '%' : '') + (uChk ? (uChk.pass ? ' (PASS)' : ' (FAIL)') : ''),
+                          (gam ? gam.pct + '%' : '') + (gChk ? (gChk.pass ? ' (PASS)' : ' (FAIL)') : ''), pq.txt, it.barcode || '']), 'tdata');
+                    push(['', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Y'].concat(pts('pointsY'), [P.Ry || '', P.Gy || '', P.By || '']), 'tdata');
+                    push(['', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Lv'].concat(pts('points')), 'tdata');
                 });
             } else if (s.kind === 'milestones') {
                 push([_t('구분', 'Stage')].concat((window.DOC_MILESTONES || []).map(function (m) { return m.label; })), 'thead');
