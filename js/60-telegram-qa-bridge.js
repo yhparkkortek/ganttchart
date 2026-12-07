@@ -142,6 +142,19 @@
     // ── 🎛 앱 동작(action) — 폰 버튼이 고른 것을 **기존 함수**로 실행한다 ─────────
     window.TG_QA_ACTIONS = window.TG_QA_ACTIONS || {};
     /** 보관함 대기 항목을 고른 후보 프로젝트로 — PC 보관함 [📤 AI 후보로 전송] 과 같은 길. */
+    /** 🔄 [2026-12-07 사용자 위임 "새로고침도 직접해"] 밖(tools/ask-app-ai.py --reload)에서 이 앱을 새로고침한다.
+     *  배포한 새 코드로 앱 AI 를 다시 확인할 때 쓴다. ⚠️ 저장 안 한 변경이 있으면 **새로고침하지 않고** 그렇다고 답한다
+     *  (`_hasUnsavedChangesNow`, js/04c — 시트 닫기·프로젝트 바꾸기와 같은 기준). 텔레그램이 아니라 PC 의 명령줄(via:'cli')에서만 받는다.
+     *  답을 먼저 써야 하므로 실제 새로고침은 몇 초 뒤에. */
+    window.TG_QA_ACTIONS.reload = async function (req) {
+        if (req.via !== 'cli') return '⚠️ ' + T('새로고침은 PC 명령줄에서만 받습니다.', 'Reload is accepted only from the PC command line.');
+        if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) {
+            return '⚠️ ' + T('저장 안 한 변경이 있어 새로고침하지 않았습니다 — 저장한 뒤 다시 요청해 주세요.', 'Unsaved changes — not reloaded.');
+        }
+        setTimeout(function () { (window._appUserReload || function () { location.reload(); })(); }, 4000);
+        note('🔄 ' + T('명령줄 요청으로 4초 뒤 새로고침합니다.', 'Reloading in 4s (command-line request).'));
+        return '🔄 ' + T('4초 뒤 새로고침합니다.', 'Reloading in 4s.');
+    };
     window.TG_QA_ACTIONS.place = async function (req) {
         var TI = window.TaskInbox;
         if (!TI || typeof TI.load !== 'function') return '⚠️ ' + T('업무 보관함이 없습니다', 'Task Inbox is not loaded');

@@ -3,6 +3,7 @@
 
     py -3 tools/ask-app-ai.py "999001 재고 확인해줘"
     py -3 tools/ask-app-ai.py --timeout 120 "이번 주 마감 업무"
+    py -3 tools/ask-app-ai.py --reload          # 열린 앱 새로고침(새 코드 배포 뒤, 저장 안 한 변경이 있으면 거절)
 
 어떻게: NAS `App_Config/TelegramAI/<내key>__cli<ts>.json` 에 요청(reply:'file')을 떨어뜨리고,
 `answers/cli<ts>.json` 이 생길 때까지 기다려 출력한다. 답하는 건 **그 PC 에 열린 앱**(js/60)이다 —
@@ -26,7 +27,9 @@ Q_DIR = 'App_Config/TelegramAI'          # kortek_backend.TG_AI_QUEUE_DIR / js/6
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('question')
+    ap.add_argument('question', nargs='?', default='')
+    ap.add_argument('--reload', action='store_true',
+                    help='열린 앱을 새로고침(저장 안 한 변경이 있으면 앱이 거절). 배포한 새 코드로 다시 확인할 때')
     ap.add_argument('--timeout', type=int, default=180)
     ap.add_argument('--key', default='', help='내 계정 key(비우면 nas_login_config 의 user)')
     a = ap.parse_args()
@@ -43,6 +46,11 @@ def main():
     rel = '%s/%s__%s.json' % (Q_DIR, key, rid)
     doc = {'id': rid, 'key': key, 'name': 'CLI', 'chatId': '', 'text': a.question,
            'via': 'cli', 'reply': 'file', 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
+    if a.reload:
+        doc['action'] = 'reload'          # js/60 TG_QA_ACTIONS.reload
+    elif not a.question:
+        print('질문을 적거나 --reload 를 주세요')
+        return 2
     nas_dsm.put(nas_dsm.abs_path(rel), json.dumps(doc, ensure_ascii=False).encode('utf-8'))
     ans_rel = '%s/answers/%s.json' % (Q_DIR, rid)
     print('접수: %s  (앱이 켜져 있어야 답합니다)' % rel)
