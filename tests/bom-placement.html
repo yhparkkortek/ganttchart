@@ -444,6 +444,21 @@ function clickAt(W, el, fx, fy) {
     D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await sleep(60);
     ok(!I.state.meas.on && !D.getElementById('bp-canvas').classList.contains('measuring') && D.querySelectorAll('#bp-meas .bm-lbl').length === 2, 'Esc = 도구 끄기(잰 치수는 남음)');
+    // ∠ 각도 재기 — 꼭짓점 (0,0) · 팔 (400,0) · (400,300) → atan(300/400) = 36.87°
+    D.querySelector('#bp-right [data-bp-act="angle"]').click(); await sleep(60);
+    ok(I.state.meas.on && I.state.meas.mode === 'ang', '∠ 각도 버튼 → 각도 재기');
+    mAt(1, 1); await sleep(30); mAt(399, 1); await sleep(30); mAt(399, 299); await sleep(80);
+    var la = D.querySelector('#bp-meas [data-bm-ang]');
+    ok(!!la && Math.abs(+la.getAttribute('data-bm-ang') - Math.atan2(300, 400) * 180 / Math.PI) < 1e-6, '세 점 → 각도 36.87° (' + (la && la.textContent) + ')');
+    var smA = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0].meas;
+    ok(smA.length === 3 && smA[2].t === 'ang' && smA[2].o.x === 0, '각도도 자료에 저장');
+    mAt(200, 150); await sleep(30); mAt(260, 150); await sleep(30);
+    D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(40);
+    ok(I.state.meas.a && !I.state.meas.b && I.state.meas.on, 'Esc = 한 점씩 취소(팔 → 꼭짓점 남음)');
+    D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(40);
+    D.querySelectorAll('#bp-meas [data-bm-del]')[2].dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true })); await sleep(60);
+    ok(I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0].meas.length === 2, '각도도 ✕ 로 지움');
+    D.querySelector('#bp-right [data-bp-act="angle"]').click(); await sleep(40);
     var smz = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
     ok(smz.meas && smz.meas.length === 2 && smz.meas[0].a.x === 0 && smz.meas[0].b.x === 400, '잰 치수가 자료에 저장됨(도면 좌표)');
     W.bomPlacementClose && W.bomPlacementClose(); W.bomPlacementOpen(); I.dataW().active = sDxf.id; W.bomPlacementRender(); await sleep(300);
