@@ -1636,3 +1636,9 @@ DELETE /api/calendar/{calendarId}/event/{eventId}   (본문 없음)
   KGP-4 오배치 8건 + 55C 소실로 사본 없이 사라진 결재 2건(`fromIds: []` = 어디서도 안 뺌).
 - 결재엔 `customer_inch`(고객사 + 그 고객사 유일 인치) 근거로 자동 배치하지 않는다(`waitBases`, 대기) — LNW Slim Slot BTN 15.6" 이 COSMIC UPRIGHT BTN 15.6" 로 가던 것. 메일은 그대로.
 - 실데이터 다시 판정(쓰기 없이): 55C 결재 2건 → 55C · Amusnet 55J 3건 → 55J · KONAMI 75" → 대기. 하네스 approval-intake 53/53, mail-routing 126/126.
+
+## ⏳ 결재 대기함 (2026-12-07)
+
+- `box=todo`(결재 대기) · `todoreception`(수신 대기) · `todoviewer`(참조/열람 대기) · `upcoming`(결재 예정) — doclist 가 아니라 `/api/approval/<box>/all`(예정함만 `/api/approval/upcoming`). 그룹웨어 `routes.json` 의 renderByTodo 등으로 확인.
+- ⚠️ `property` 를 주면 500 — 서버 기본 정렬(긴급 먼저). 행에 `myTurn`(대기함 true, 예정함 false).
+- 결재함(`approve`)엔 결재한 것·할 것이 섞여 AI 가 "내 차례" 를 오답했다 — 결재 대기는 `todo` 로 볼 것. 검증 `tests/test_approval_wait_boxes.py` (`--live` 는 조회만).
