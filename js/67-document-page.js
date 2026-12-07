@@ -7201,9 +7201,9 @@
         var P = row.primaries || {}, N = window.DOC_NTSC1953;
         var cmp = gam ? '<table style="border-collapse:collapse; margin-top:6px; font-size:11.5px;">'
             + '<tr><th style="padding:2px 8px; text-align:left;"></th><th style="padding:2px 8px;">R x / y</th><th style="padding:2px 8px;">G x / y</th><th style="padding:2px 8px;">B x / y</th></tr>'
-            + '<tr><td style="padding:2px 8px; color:#1971c2; font-weight:bold;">' + _esc(_t('측정', 'Measured')) + '</td>'
+            + '<tr><td style="padding:2px 8px; color:#0b3d91; font-weight:bold;">' + _esc(_t('측정', 'Measured')) + '</td>'
             + ['R', 'G', 'B'].map(function (c) { return '<td style="padding:2px 8px; text-align:center;">' + _esc(P[c + 'x']) + ' / ' + _esc(P[c + 'y']) + '</td>'; }).join('') + '</tr>'
-            + '<tr><td style="padding:2px 8px; color:#dc2626; font-weight:bold;">NTSC(1953)</td>'
+            + '<tr><td style="padding:2px 8px; color:#b00020; font-weight:bold;">NTSC(1953)</td>'
             + ['R', 'G', 'B'].map(function (c) { return '<td style="padding:2px 8px; text-align:center;">' + N[c + 'x'] + ' / ' + N[c + 'y'] + '</td>'; }).join('') + '</tr></table>' : '';
         document.getElementById('doccie-note').innerHTML = gam
             ? _esc(_t('측정 삼각형 넓이 ' + gam.area.toFixed(4) + ' ÷ NTSC(1953) 표준 ' + _NTSC53_AREA.toFixed(4)
@@ -7230,23 +7230,65 @@
             ctx.beginPath(); ctx.moveTo(toX(0), toY(gy)); ctx.lineTo(toX(0.8), toY(gy)); ctx.stroke();
             ctx.fillText(gy.toFixed(1), margin - 26, toY(gy) + 3);
         }
-        // CIE1931 스펙트럼 궤적(배경 윤곽선)
-        ctx.strokeStyle = '#adb5bd'; ctx.lineWidth = 1.2; ctx.beginPath();
+        // 🌈 [2026-12-07 사용자 요청 "색도도를 배경으로"] 궤적 안을 그 좌표의 색으로 칠한다 — 그림 파일 대신
+        //    좌표에서 계산(x,y → XYZ(Y=1) → sRGB, 범위 밖은 흰색을 섞고 가장 큰 값으로 맞춤)이라 눈금과 정확히 맞는다.
+        ctx.save();
+        ctx.beginPath();
         DOC_SPECTRUM_LOCUS.forEach(function (p, i) { var fn = i === 0 ? 'moveTo' : 'lineTo'; ctx[fn](toX(p.x), toY(p.y)); });
-        ctx.stroke();
+        ctx.closePath(); ctx.clip();
+        ctx.drawImage(_docCieFill(w, h, margin), 0, 0);
+        ctx.restore();
+        // CIE1931 스펙트럼 궤적(윤곽선)
+        ctx.strokeStyle = '#222'; ctx.lineWidth = 1.4; ctx.beginPath();
+        DOC_SPECTRUM_LOCUS.forEach(function (p, i) { var fn = i === 0 ? 'moveTo' : 'lineTo'; ctx[fn](toX(p.x), toY(p.y)); });
+        ctx.closePath(); ctx.stroke();
+        // 색 바탕 위에서도 보이게 — 선·점·글자 밑에 흰 테두리(halo)를 먼저 깐다
         var drawTri = function (p, color, label, dashed) {
-            ctx.beginPath(); ctx.moveTo(toX(p.Rx), toY(p.Ry)); ctx.lineTo(toX(p.Gx), toY(p.Gy));
-            ctx.lineTo(toX(p.Bx), toY(p.By)); ctx.closePath();
-            ctx.strokeStyle = color; ctx.lineWidth = dashed ? 2 : 1.8;
-            if (dashed) ctx.setLineDash([5, 4]); else ctx.setLineDash([]);
+            var path = function () {
+                ctx.beginPath(); ctx.moveTo(toX(p.Rx), toY(p.Ry)); ctx.lineTo(toX(p.Gx), toY(p.Gy));
+                ctx.lineTo(toX(p.Bx), toY(p.By)); ctx.closePath();
+            };
+            path(); ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 4.5; ctx.stroke();
+            path(); ctx.strokeStyle = color; ctx.lineWidth = 2;
+            if (dashed) ctx.setLineDash([6, 4]); else ctx.setLineDash([]);
             ctx.stroke(); ctx.setLineDash([]);
             [['R', p.Rx, p.Ry], ['G', p.Gx, p.Gy], ['B', p.Bx, p.By]].forEach(function (v) {
+                ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(toX(v[1]), toY(v[2]), 4.5, 0, 2 * Math.PI); ctx.fill();
                 ctx.fillStyle = color; ctx.beginPath(); ctx.arc(toX(v[1]), toY(v[2]), 3, 0, 2 * Math.PI); ctx.fill();
             });
-            ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = color; ctx.fillText(label, toX(p.Rx) + 5, toY(p.Ry) - 5);
+            ctx.font = 'bold 11px sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = '#fff';
+            ctx.strokeText(label, toX(p.Rx) + 5, toY(p.Ry) - 5);
+            ctx.fillStyle = color; ctx.fillText(label, toX(p.Rx) + 5, toY(p.Ry) - 5);
         };
-        drawTri(window.DOC_NTSC1953, '#dc2626', 'NTSC(1953)', true);
-        if (gam) drawTri(prim, '#1971c2', _t('측정', 'Measured'), false);
+        drawTri(window.DOC_NTSC1953, '#b00020', 'NTSC(1953)', true);
+        if (gam) drawTri(prim, '#0b3d91', _t('측정', 'Measured'), false);
+    };
+    // 색도도 색칠 한 장 — 크기별로 한 번만 계산해 둔다(48만 칸 계산을 창을 열 때마다 하지 않게)
+    var _docCieFillCache = {};
+    var _docCieFill = function (w, h, margin) {
+        var ck = w + 'x' + h + 'x' + margin;
+        if (_docCieFillCache[ck]) return _docCieFillCache[ck];
+        var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        var c2 = cv.getContext('2d'), img = c2.createImageData(w, h), px = img.data;
+        var gam = function (v) { return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
+        for (var j = 0; j < h; j++) {
+            var y = (h - margin - j) / (h - 2 * margin) * 0.9;
+            for (var i = 0; i < w; i++) {
+                var x = (i - margin) / (w - 2 * margin) * 0.8;
+                if (y <= 0.001 || x < 0) continue;
+                var X = x / y, Y = 1, Z = (1 - x - y) / y;
+                var r = 3.2406 * X - 1.5372 * Y - 0.4986 * Z;
+                var g = -0.9689 * X + 1.8758 * Y + 0.0415 * Z;
+                var b = 0.0557 * X - 0.2040 * Y + 1.0570 * Z;
+                var mn = Math.min(r, g, b); if (mn < 0) { r -= mn; g -= mn; b -= mn; }
+                var mx = Math.max(r, g, b); if (mx <= 0) continue;
+                var o = (j * w + i) * 4;
+                px[o] = Math.round(255 * gam(r / mx)); px[o + 1] = Math.round(255 * gam(g / mx)); px[o + 2] = Math.round(255 * gam(b / mx)); px[o + 3] = 255;
+            }
+        }
+        c2.putImageData(img, 0, 0);
+        _docCieFillCache[ck] = cv;
+        return cv;
     };
 
     // 🎨 문서 모양 서식은 **styles.css** 에 있다(`#doc-page-body .doc-*`).
