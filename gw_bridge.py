@@ -2544,6 +2544,16 @@ _APPR_BOXES = {
     #    부서 'approval/deptfolder/receive/<deptId>' + '/all|waiting'. 정렬 열은 receivedAt(document.* 는 500).
     'reception': ('수신 문서함', 'receivedAt'),
 }
+# ⏳ [2026-12-07] **대기** 문서함 — "지금 내가 처리할 차례"인 문서. doclist 가 아니라 별도 경로다
+#    (그룹웨어 routes.json 실측: approval/todo=renderByTodo, todoreception, todoviewer, upcoming).
+#    ⚠️ property 를 주면 500(receivedAt 등) — 서버 기본 정렬(긴급 먼저)을 그대로 쓴다.
+#    결재함(approve)엔 결재한 것·할 것이 섞여 와 AI 가 '진행중' 을 "내 차례" 로 오답했다(2026-12-07).
+_APPR_WAIT_BOXES = {
+    'todo': ('결재 대기함', '/api/approval/todo/all'),
+    'todoreception': ('수신 대기함', '/api/approval/todoreception/all'),
+    'todoviewer': ('참조/열람 대기함', '/api/approval/todoviewer/all'),
+    'upcoming': ('결재 예정함', '/api/approval/upcoming'),     # 아직 내 차례 전(앞 결재자 진행 중)
+}
 # 부서 수신함 — 경로가 doclist 가 아니라 deptfolder 이고 부서 id 가 필요하다(사이드 메뉴 deptFolders 의 useReception).
 #  ⚠️ 부서 수신함엔 **나에게 열람 권한이 없는 문서**가 섞여 온다 — 제목이 '열람권한이 없는 결재문서입니다.' 이고
 #     기안자가 '-' (실측 69건 중 2건만 보임). `readable` 로 표시해 넘기고, 걸러 쓰는 건 부르는 쪽 몫.
@@ -2596,6 +2606,20 @@ def approval_doclist(box='draft', limit=20, searchtype=None, keyword=None, durat
     영원히 0건이다(2026-10-21 제보: RD3-2610-050 을 draft 에서만 찾아 "없음"으로 답했다).
     그래서 box='all' 을 둔다 — 네 문서함을 모두 돌아 합친다. 문서번호 조회는 이걸 쓸 것."""
     b = str(box or 'draft').strip()
+    if b in _APPR_WAIT_BOXES:
+        from urllib.parse import quote
+        name, path = _APPR_WAIT_BOXES[b]
+        qs = ('%s?page=0&offset=%d&searchtype=%s&keyword=%s&fromDate=&toDate=&duration=%s'
+              % (path, int(limit), quote(str(searchtype or ''), safe=''),
+                 quote(str(keyword or ''), safe=''), quote(str(duration or 'all'), safe='')))
+        j = gw_get(qs, timeout=60)
+        out = []
+        for d in (j or {}).get('data') or []:
+            x = _appr_shape(d)
+            x['myTurn'] = (b != 'upcoming')     # 대기함에 있다 = 내 차례(예정함은 아직 아님)
+            out.append(x)
+        page = (j or {}).get('page') or {}
+        return {'box': b, 'boxName': name, 'total': page.get('total'), 'count': len(out), 'docs': out}
     if b == 'deptreceive':
         # 내 부서(들)의 수신함 — 부서마다 따로 부르고 합친다. 한 부서가 막혀도 나머지는 살린다.
         from urllib.parse import quote
@@ -2638,7 +2662,8 @@ def approval_doclist(box='draft', limit=20, searchtype=None, keyword=None, durat
                 'count': len(merged), 'docs': merged,
                 'boxErrors': errs or None}
     if b not in _APPR_BOXES:
-        raise ValueError("box는 %s / deptreceive / all 중 하나입니다." % ' / '.join(_APPR_BOXES))
+        raise ValueError("box는 %s / %s / deptreceive / all 중 하나입니다."
+                         % (' / '.join(_APPR_BOXES), ' / '.join(_APPR_WAIT_BOXES)))
     name, prop = _APPR_BOXES[b]
     from urllib.parse import quote
     qs = ('/api/approval/doclist/%s/all?page=0&offset=%d&property=%s&direction=desc'

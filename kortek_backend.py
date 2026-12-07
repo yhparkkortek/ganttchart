@@ -7691,7 +7691,7 @@ def gw_webfolder():
 def gw_approval_doclist():
     """전자결재 문서함 목록.
 
-    `box`=draft|tempsave|approve|viewer|all, `searchtype`/`keyword`/`duration`/`limit`.
+    `box`=draft|tempsave|approve|viewer|todo|todoreception|todoviewer|upcoming|deptreceive|all, `searchtype`/`keyword`/`duration`/`limit`.
     ⚠️ searchtype을 엉뚱하게 주면 **조용히 0건**이 온다(제목에 없는 말을 title로 찾는 등).
     ⚠️ draft 는 **내가 기안한 것만** 본다 — 남의 문서를 문서번호로 찾을 땐 box=all.
     """

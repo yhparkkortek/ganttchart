@@ -376,11 +376,13 @@
         {
             id: 'gw_approval_box', mode: 'read', requires: 'gw',
             title: '전자결재 문서함',
-            desc: '내 전자결재 문서함을 본다. 기안함/임시저장함/결재함(내가 결재할 차례)/참조열람함.',
+            desc: '내 전자결재 문서함을 본다. 기안함/임시저장함/결재함/참조열람함과 **대기함**(지금 내가 처리할 차례). '
+                + '"결재 대기·결재할 것·내 차례" 는 box=todo 로 본다(결재함 approve 는 이미 결재한 것이 섞여 있다).',
             path: '/gw/approval/doclist', pick: 'docs',
             params: [
-                { name: 'box', type: 'enum', enum: ['draft', 'tempsave', 'approve', 'viewer', 'all'], def: 'draft',
-                  desc: 'draft=내가 기안한 것 / tempsave=임시저장 / approve=내가 결재한·할 것 / viewer=참조·열람 / all=문서함 전부. '
+                { name: 'box', type: 'enum', enum: ['draft', 'tempsave', 'approve', 'viewer', 'todo', 'todoreception', 'todoviewer', 'upcoming', 'all'], def: 'draft',
+                  desc: 'draft=내가 기안한 것 / tempsave=임시저장 / approve=내가 결재한·할 것 / viewer=참조·열람 / '
+                      + 'todo=결재 대기(내 차례) / todoreception=수신 대기 / todoviewer=참조·열람 대기 / upcoming=결재 예정(앞 결재자 진행 중) / all=문서함 전부. '
                       + '⚠️ draft 는 **내가 올린 문서만** 보인다 — 문서번호(RD3-2610-050 같은)로 찾을 때는 남이 올린 문서일 수 있으니 반드시 all 을 써라.' },
                 { name: 'searchtype', type: 'enum',
                   enum: ['title', 'drafterName', 'drafterDeptName', 'formName', 'docNum', 'activityUserName'],
@@ -1175,8 +1177,13 @@
             });
             // ✍️ [2026-12-07 실측] 결재함의 '진행중' 문서를 AI 가 "내가 결재할 차례" 로 답했다(실제 현재
             //    결재자는 다른 사람). 차례 판정은 코드가 — 현재 결재자에 내 이름이 있을 때만 [내 차례].
-            if (x.currentUsers) {
-                var me = (window.getActiveUserName && window.getActiveUserName()) || '';
+            if (x.myTurn === true || x.myTurn === false) {
+                // ⏳ 대기함에서 온 행 — 그룹웨어가 이미 판정했다(백엔드 box=todo/todoreception/todoviewer/upcoming)
+                parts.push(x.myTurn ? '[내 차례]' : '[결재 예정 — 앞 결재자 진행 중, 아직 내 차례 아님]');
+                if (x.currentUsers) parts.push('현재결재자:' + x.currentUsers);
+                shownDetail.currentUsers = 1; shownDetail.myTurn = 1;
+            } else if (x.currentUsers) {
+                var me =(window.getActiveUserName && window.getActiveUserName()) || '';
                 var mine = me && String(x.currentUsers).split(/[,\s·]+/).indexOf(me) >= 0;
                 parts.push(mine ? '[내 차례]' : '현재결재자:' + x.currentUsers + '(내 차례 아님)');
                 shownDetail.currentUsers = 1;
@@ -1268,7 +1275,8 @@
             + '- 조회가 0건이면 "없다"는 뜻이다. 다만 검색 조건이 틀렸을 수 있으면 한 번만 바꿔 재시도하라.\n'
             + '- 필요한 정보가 사용자 요청에 없으면(예: 참석자) 지어내지 말고 **되물어라**(3번 형식).\n'
             + '- 조회만 하는 질문에 결과가 몇 건(5건 이하)이면 되묻지 말고 **모두** 보여라(동명이인이면 부서와 함께 각각).\n'
-            + '- 결재 "대기·내 차례" 는 결과의 [내 차례] 표시로만 판단하라. 표시가 없으면 내 차례가 아니다.\n'
+            + '- 결재 "대기·내 차례" 는 gw_approval_box box=todo 로 조회하고(0건이면 대기 없음), 결과의 [내 차례] 표시로만 판단하라. 표시가 없으면 내 차례가 아니다.\n'
+            + '  box=todo 가 "box는 … 중 하나" 오류면 구버전 백엔드다 — box=approve 로 한 번 더 보고 그 사실을 밝혀라.\n'
             + '- 설명·사과를 붙이지 마라.';
     };
 
