@@ -500,26 +500,59 @@
         var o = [0, 1, 2].filter(function (i) { return i !== ax; }), face = Math.max(1e-9, arr[o[0]] * arr[o[1]]);
         var gids = Object.keys(v.groups), cOf = function (g) { return v.grpDir[g].getComponent(ax); };
         var big = gids.filter(function (g) { var s = v.grpSize[g]; return s && s.getComponent(o[0]) * s.getComponent(o[1]) >= face * C.axialLayerArea; });
-        var tol = arr[ax] * C.axialLayerTol, layersOf = function (list) {
-            var cs = list.map(cOf).sort(function (a, b) { return a - b; }), out = [];
-            cs.forEach(function (c) { var last = out[out.length - 1]; if (last && c - last.min <= tol) { last.sum += c; last.n++; } else out.push({ min: c, sum: c, n: 1 }); });
+        var tol = arr[ax] * C.axialLayerTol, thk = function (g) { return v.grpSize[g].getComponent(ax); };
+        var lo = function (g) { return cOf(g) - thk(g) / 2; }, hi = function (g) { return cOf(g) + thk(g) / 2; };
+        // 층 = 중심이 가깝고(tol) 두께도 비슷한 판 묶음. 🐞 [2026-12-07 실측 S32 MVD] 쉴드 커버(두께 36)와 그 안의 ADB 보드(15)가
+        //   중심 0.4mm 차이로 한 층이 돼 같이 움직였다 → 두께가 다르면 다른 층, 중심이 같은 묶음 안에선 두꺼운(감싸는) 쪽을 바깥으로.
+        var layersOf = function (list) {
+            var gs = list.slice().sort(function (a, b) { return cOf(a) - cOf(b); }), clusters = [], out = [];
+            gs.forEach(function (g) { var last = clusters[clusters.length - 1]; if (last && cOf(g) - cOf(last[0]) <= tol) last.push(g); else clusters.push([g]); });
+            clusters.forEach(function (cl) {
+                var subs = [];
+                cl.slice().sort(function (a, b) { return thk(a) - thk(b); }).forEach(function (g) {
+                    var s2 = subs[subs.length - 1];
+                    if (s2 && thk(g) - thk(s2[0]) <= Math.max(tol, thk(s2[0]) * 0.25)) s2.push(g); else subs.push([g]);
+                });
+                var cc = cl.reduce(function (a, g) { return a + cOf(g); }, 0) / cl.length;
+                if (cc < 0) subs.reverse();   // 모델 중심보다 뒤쪽이면 두꺼운 것이 더 뒤(바깥)
+                subs.forEach(function (m) { out.push(m); });
+            });
             return out;
         };
         var layers = layersOf(big), byBig = true;
         if (layers.length < 2) { layers = layersOf(gids); byBig = false; }   // 큰 판이 한 층뿐이면(패널 모듈 등) 모든 부품으로
-        var lc = layers.map(function (l) { return l.sum / l.n; }), Mx = Math.max.apply(null, arr), gap = Math.min(Mx * C.axialGap, lc.length > 1 ? Mx * C.axialMaxTotal / (lc.length - 1) : Infinity), mid = (lc.length - 1) / 2, off = {};
-        // 층마다 큰 판이 차지하는 두께 범위 — 작은 부품이 그 범위 밖(판 위에 얹힘)이면 층 사이로 띄운다
-        var span = lc.map(function () { return { lo: Infinity, hi: -Infinity }; }), near = function (c) { var bi = 0; lc.forEach(function (x, i) { if (Math.abs(x - c) < Math.abs(lc[bi] - c)) bi = i; }); return bi; };
+        var layerOf = {}, span = layers.map(function (m, li) {
+            var sp = { lo: Infinity, hi: -Infinity, c: 0 };
+            m.forEach(function (g) { layerOf[g] = li; sp.lo = Math.min(sp.lo, lo(g)); sp.hi = Math.max(sp.hi, hi(g)); sp.c += cOf(g) / m.length; });
+            return sp;
+        });
+        var lc = span.map(function (sp) { return sp.c; }), Mx = Math.max.apply(null, arr), gap = Math.min(Mx * C.axialGap, lc.length > 1 ? Mx * C.axialMaxTotal / (lc.length - 1) : Infinity), mid = (lc.length - 1) / 2, off = {};
+        // 작은 부품이 따라갈 층: 면이 맞닿은(같은 면·얹힌 면) 큰 판 중 가장 얇은 것 → 없으면 중심이 가장 가까운 층.
+        //   (보드들이 ADB 와 같은 면(-2.0)에 붙어 있었는데 중심만 보면 쉴드 커버를 따라갔다)
         var bigSet = {};
-        if (byBig) big.forEach(function (g) { bigSet[g] = 1; var c = cOf(g), h = v.grpSize[g].getComponent(ax) / 2, sp = span[near(c)]; sp.lo = Math.min(sp.lo, c - h); sp.hi = Math.max(sp.hi, c + h); });
+        if (byBig) big.forEach(function (g) { bigSet[g] = 1; });
+        var near = function (g) {
+            if (layerOf[g] != null) return layerOf[g];
+            var c = cOf(g), bi = 0; lc.forEach(function (x, i) { if (Math.abs(x - c) < Math.abs(lc[bi] - c)) bi = i; });
+            // 가장 가까운 층이 이 부품을 통째로 감싸는 두꺼운 상자(쉴드 커버 등)일 때만 — 그 안에서 면이 맞닿은 더 얇은 판을 따라간다
+            var sp = span[bi];
+            if (!byBig || !(sp.hi - sp.lo > 2 * thk(g) && lo(g) >= sp.lo - tol && hi(g) <= sp.hi + tol)) return bi;
+            var best = null;
+            big.forEach(function (b) {
+                if (thk(b) >= sp.hi - sp.lo) return;
+                var touch = [lo(g) - lo(b), hi(g) - hi(b), lo(g) - hi(b), hi(g) - lo(b)].some(function (x) { return Math.abs(x) <= tol; });
+                if (touch && (best === null || thk(b) < thk(best))) best = b;
+            });
+            return best !== null ? layerOf[best] : bi;
+        };
         // 판 바깥 작은 부품: 층·쪽마다 "판에서 먼 면까지 거리"로 줄을 나눈다 — 쉴드가 보드를 감싸 중심이 같아도
         //   쉴드의 먼 면이 더 멀어서 보드 다음 줄로 간다
         var lifted = {};   // '층|쪽' → [{g, d}]
         gids.forEach(function (g) {
-            var c = cOf(g), bi = near(c), sp = span[bi];
+            var c = cOf(g), bi = near(g), sp = span[bi];
             off[g] = (bi - mid) * gap;
             if (!byBig || bigSet[g] || !isFinite(sp.lo)) return;
-            var h = v.grpSize[g].getComponent(ax) / 2, sd = c > sp.hi ? 1 : (c < sp.lo ? -1 : 0);
+            var h = thk(g) / 2, sd = c > sp.hi ? 1 : (c < sp.lo ? -1 : 0);
             if (!sd) return;
             (lifted[bi + '|' + sd] = lifted[bi + '|' + sd] || []).push({ g: g, d: sd > 0 ? c + h - sp.hi : sp.lo - (c - h) });
         });
