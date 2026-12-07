@@ -351,7 +351,7 @@
             }
             var res = window._dxfToSvg(text);
             _pages[k] = 1;
-            _geo[k] = { g: res.geo || null, snap: res.snap || new Float64Array(0), snapL: res.snapL || null, circles: res.circles || [], closed: res.closed || [], layers: res.layers || [], svg: res.svg, hid: {}, grid: null };
+            _geo[k] = { g: res.geo || null, snap: res.snap || new Float64Array(0), snapL: res.snapL || null, circles: res.circles || [], closed: res.closed || [], layers: res.layers || [], texts: res.texts || [], svg: res.svg, hid: {}, grid: null };
             cadBlobApply(sh);   // 🗂 꺼 둔 레이어를 숨긴 그림으로   // 📏 치수 재기용
             var sk = Object.keys(res.skipped || {});
             if (sk.length) _cadNote[k] = _t('못 그린 요소: ', 'Not drawn: ') + sk.map(function (t) { return t + ' ' + res.skipped[t]; }).join(', ');
@@ -373,11 +373,15 @@
         if (!G || !G.svg) return;
         var off = layersOffOf(sh, G), hid = {}, css = [];
         G.layers.forEach(function (L, i) { if (off[L.name]) { hid[i] = 1; css.push('g[data-l="' + i + '"]'); } });
-        G.hid = hid; G.sig = sh.id + '|' + Object.keys(off).sort().join('|');
+        G.hid = hid; G.sig = cadSig(sh, G);
         var old = _prev[k + '#1'];
-        _prev[k + '#1'] = URL.createObjectURL(new Blob([G.svg.replace('/*LAYER-OFF*/', css.length ? css.join(',') + '{display:none}' : '')], { type: 'image/svg+xml' }));
+        var hideCss = css.length ? css.join(',') + '{display:none}' : '';
+        var darkCss = cadDark() ? 'rect{fill:#1e1e1e}path[stroke="#222"]{stroke:#e9ecef}text[fill="#222"]{fill:#e9ecef}path[stroke="#1c56c9"]{stroke:#74a7ff}' : '';
+        _prev[k + '#1'] = URL.createObjectURL(new Blob([G.svg.replace('/*LAYER-OFF*/', hideCss + darkCss)], { type: 'image/svg+xml' }));
         if (old && /^blob:/.test(old)) setTimeout(function () { try { URL.revokeObjectURL(old); } catch (e) { /* 무시 */ } }, 2000);
     };
+    var cadDark = function () { try { return localStorage.getItem('gantt_bomplace_cad_dark') === '1'; } catch (e) { return false; } };
+    var cadSig = function (sh, G) { return sh.id + '|' + Object.keys(layersOffOf(sh, G)).sort().join('|') + '|' + (cadDark() ? 'd' : 'l'); };
     var layerToggle = function (name, on) {   // on: true 켜기 / false 끄기 / undefined 뒤집기 · name '*' = 전부
         var shw = activeSheet(dataW()); if (!shw || !shw.file) return;
         var G = _geo[fkey(shw.file)]; if (!G) return;
@@ -388,6 +392,78 @@
         });
         shw.layersOff = off; _dirty();
         cadBlobApply(shw); renderRight();
+    };
+    // ── 🔍 문자 찾기 · ⌖ 커서 좌표 · ◐ 검은 배경 · 🖼 그림 저장 (2026-12-07 사용자 요청 "DWG 문자 검색 — 한번에 모두") ──
+    var cadExtraHtml = function (sh, k) {
+        var F = ST.find || {};
+        return '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>'
+            + '<input id="bp-find-in" type="text" value="' + _esc(F.sid === sh.id ? F.q || '' : '') + '" placeholder="' + _esc(_t('문자 찾기', 'Find text')) + '" title="' + _esc(_t('도면 글자 찾기 — Enter = 다음 · Shift+Enter = 앞 · Esc = 지우기 (꺼진 레이어 글자는 안 찾음)', 'Find text in the drawing — Enter next · Shift+Enter previous · Esc clear')) + '" style="' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' width:130px;">'
+            + '<span id="bp-find-cnt" style="color:#888; min-width:34px; font-size:11.5px;"></span>'
+            + '<button data-bp-act="find-prev" title="' + _esc(_t('앞', 'Previous')) + '" style="' + BTN() + '">▲</button>'
+            + '<button data-bp-act="find-next" title="' + _esc(_t('다음', 'Next')) + '" style="' + BTN() + '">▼</button>'
+            + '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>'
+            + '<button data-bp-act="cad-dark" title="' + _esc(_t('검은 배경(CAD 화면처럼) ↔ 흰 배경 — 이 PC 에 기억', 'Dark background ↔ white')) + '" style="' + PILL(cadDark()) + '">◐ ' + _esc(_t('검은 배경', 'Dark')) + '</button>'
+            + '<button data-bp-act="cad-png" title="' + _esc(_t('지금 보이는 레이어·배경 그대로 도면 전체를 PNG 그림으로 저장', 'Save the whole drawing as PNG (current layers/background)')) + '" style="' + BTN() + '">🖼 ' + _esc(_t('그림 저장', 'Save PNG')) + '</button>'
+            + '<span id="bp-xy" title="' + _esc(_t('커서 자리 도면 좌표 (Shift+끌기 = 그 영역 확대)', 'Cursor coordinates (Shift+drag = zoom to area)')) + '" style="margin-left:auto; color:#888; font:11px/1 monospace; white-space:nowrap;"></span>';
+    };
+    var textWidth = function (t, h) { var n = 0; for (var i = 0; i < t.length; i++) n += t.charCodeAt(i) > 0x2e80 ? 1 : 0.62; return n * h; };
+    var findHits = function (sh, G) {
+        var F = ST.find || (ST.find = {});
+        var q = String(F.q || '').toLowerCase().replace(/\s+/g, '');
+        if (!q || !G || !G.texts) return [];
+        return G.texts.filter(function (t) { return !(G.hid && G.hid[t.l]) && String(t.t).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0; });
+    };
+    var drawFind = function () {
+        var cv = document.getElementById('bp-canvas'), old = document.getElementById('bp-findov');
+        if (old) old.remove();
+        var cnt = document.getElementById('bp-find-cnt');
+        var sh = activeSheet(), G = measGeo(sh), F = ST.find || {};
+        if (!sh || !G || !G.g || F.sid !== sh.id) { if (cnt) cnt.textContent = ''; return; }
+        var hits = F.hits || [];
+        if (cnt) cnt.textContent = F.q ? (hits.length ? (F.idx + 1) + ' / ' + hits.length : _t('없음', 'none')) : '';
+        if (!cv || !hits.length) return;
+        var g = G.g, h = '';
+        hits.forEach(function (t, i) {
+            var tw = textWidth(t.t, t.h), pad = t.h * 0.25;
+            h += '<div class="bp-fhit' + (i === F.idx ? ' cur' : '') + '" style="left:' + ((t.x - pad - g.minX) / g.w * 100) + '%;top:' + ((g.minY + g.h - t.y - t.h - pad) / g.h * 100) + '%;width:' + ((tw + pad * 2) / g.w * 100) + '%;height:' + ((t.h + pad * 2) / g.h * 100) + '%;"></div>';
+        });
+        var ov = document.createElement('div'); ov.id = 'bp-findov'; ov.innerHTML = h; cv.appendChild(ov);
+    };
+    var findRun = function (q) {
+        var sh = activeSheet(), G = measGeo(sh), F = ST.find || (ST.find = {});
+        F.q = q; F.sid = sh && sh.id; F.hits = findHits(sh, G); F.idx = F.hits.length ? 0 : -1;
+        drawFind();
+    };
+    var findGo = function (dir) {
+        var F = ST.find || {}, hits = F.hits || [];
+        if (!hits.length) return;
+        F.idx = ((F.idx + dir) % hits.length + hits.length) % hits.length;
+        var t = hits[F.idx], sh = activeSheet(), G = measGeo(sh), g = G.g;
+        var img = document.querySelector('#bp-canvas img.bp-img'), st = document.getElementById('bp-stage');
+        if (!img || !st) { drawFind(); return; }
+        var r = img.getBoundingClientRect(), pxH = t.h / g.h * r.height;
+        if (pxH < 14) { var sr = st.getBoundingClientRect(); zoomAt(Math.min(30, 18 / Math.max(pxH, 0.05)), sr.left + st.clientWidth / 2, sr.top + st.clientHeight / 2); r = img.getBoundingClientRect(); }
+        var cx = r.left + (t.x + textWidth(t.t, t.h) / 2 - g.minX) / g.w * r.width, cy = r.top + (g.minY + g.h - t.y - t.h / 2) / g.h * r.height;
+        var sr2 = st.getBoundingClientRect();
+        st.scrollLeft += cx - (sr2.left + st.clientWidth / 2); st.scrollTop += cy - (sr2.top + st.clientHeight / 2);
+        drawFind();
+    };
+    var cadPng = function () {
+        var sh = activeSheet(); if (!sh || !sh.file) return;
+        var src = _prev[fkey(sh.file) + '#1']; if (!src) return;
+        var im = new Image();
+        im.onload = function () {
+            var sc = Math.min(2, 8000 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+            c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
+            var x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
+            c.toBlob(function (b) {
+                if (!b) return;
+                var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = String(sh.title || 'drawing').replace(/[\\/:*?"<>|]/g, '_') + '.png';
+                document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+                window._bpLastPng = b;   // 하네스가 본다
+            }, 'image/png');
+        };
+        im.src = src;
     };
     var layerPanelHtml = function (sh, k) {
         var G = _geo[k];
@@ -731,6 +807,10 @@
             '#bomplace-box .bp-skip:hover{color:#c92a2a;}',
             '#bp-canvas{position:relative;margin:0 auto;}',
             '#bp-canvas.measuring img.bp-img{cursor:crosshair;}', '#bp-canvas.measuring .bp-pin,#bp-canvas.measuring .bp-pt{pointer-events:none;opacity:.3;}',
+            '#bp-findov{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:4;}',
+            '#bp-findov .bp-fhit{position:absolute;background:rgba(255,212,59,.35);outline:1.5px solid #f59f00;border-radius:2px;}',
+            '#bp-findov .bp-fhit.cur{background:rgba(253,126,20,.45);outline:2.5px solid #e8590c;}',
+            '.bp-zoombox{position:fixed;border:1.5px dashed #1c7ed6;background:rgba(28,126,214,.08);pointer-events:none;z-index:100000;}',
             '#bp-meas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5;}',
             '#bp-meas .bm-pt{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;background:#fff;border:1.5px solid #1c7ed6;}',
             '#bp-meas .bm-pt.snap{border-color:#2b8a3e;background:#d3f9d8;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;}',
@@ -956,8 +1036,17 @@
                       + '<button data-bp-act="zoom+" title="' + _esc(_t('확대', 'Zoom in')) + '" style="' + BTN() + '">＋</button>'
                       + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠(DWG·DXF) 또는 Ctrl+휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
+                + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
+                + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
+                + (_cadNote[k] ? '<span style="color:#888; font-size:11px;" title="' + _esc(_cadNote[k]) + '">ⓘ ' + _esc(_t('일부 요소 생략', 'Some entities skipped')) + '</span>' : '')
+                + (sh.from ? '<span style="color:#888;" title="' + _esc(_t('3D/CAD 파일 화면을 캡처한 도면', 'Capture of a 3D/CAD file')) + '">🧊 ' + _esc(sh.from) + '</span>' : '')
+                + '<span style="flex:1;"></span>'
+                + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 목록에서 삭제 (NAS 파일은 남깁니다)', 'Remove this sheet and its marks (NAS file is kept)')) + '" style="' + BTN('danger') + '">🗑️</button>'
+                + '</div>'
                 + ((sh.kind === 'dxf' || sh.kind === 'dwg') && _geo[k]
-                    ? '<button data-bp-act="measure" title="' + _esc(_t('치수 재기 — 두 점을 누르면 거리(선 꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 취소 · 끌기 = 이동)', 'Measure — click two points (snaps to vertices · Shift = horizontal/vertical · Esc = cancel)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode !== 'ang') + '">📏 ' + _esc(_t('치수', 'Measure')) + '</button>'
+                    ? '<div id="bp-cadbar" style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:5px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">' + ''
+                + ((sh.kind === 'dxf' || sh.kind === 'dwg') && _geo[k]
+                    ? '<button data-bp-act="measure" title="' + _esc(_t('치수 재기 — 두 점을 누르면 거리(선 꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 취소 · 끌기 = 이동)', 'Measure — click two points (snaps to vertices · Shift = horizontal/vertical · Esc = cancel)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'dist') + '">📏 ' + _esc(_t('치수', 'Measure')) + '</button>'
                       + (_geo[k].layers && _geo[k].layers.length ? (function () {
                           var off0 = layersOffOf(sh, _geo[k]), nOff = _geo[k].layers.filter(function (L) { return off0[L.name]; }).length;
                           return '<button data-bp-act="layers" title="' + _esc(_t('레이어 켜고 끄기', 'Layers on/off')) + '" style="' + PILL(!!ST.layerOpen) + '">🗂 ' + _esc(_t('레이어', 'Layers')) + ' ' + (_geo[k].layers.length - nOff) + '/' + _geo[k].layers.length + '</button>';
@@ -972,13 +1061,9 @@
                           : '')
                       + ((sh.meas || []).length ? '<button data-bp-act="meas-clear" title="' + _esc(_t('잰 치수 모두 지우기', 'Clear measurements')) + '" style="' + BTN() + '">✕ ' + _esc(_t('치수 ' + sh.meas.length + ' 지우기', 'Clear ' + sh.meas.length)) + '</button>' : '')
                     : '')
-                + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
-                + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
-                + (_cadNote[k] ? '<span style="color:#888; font-size:11px;" title="' + _esc(_cadNote[k]) + '">ⓘ ' + _esc(_t('일부 요소 생략', 'Some entities skipped')) + '</span>' : '')
-                + (sh.from ? '<span style="color:#888;" title="' + _esc(_t('3D/CAD 파일 화면을 캡처한 도면', 'Capture of a 3D/CAD file')) + '">🧊 ' + _esc(sh.from) + '</span>' : '')
-                + '<span style="flex:1;"></span>'
-                + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 목록에서 삭제 (NAS 파일은 남깁니다)', 'Remove this sheet and its marks (NAS file is kept)')) + '" style="' + BTN('danger') + '">🗑️</button>'
-                + '</div>' + layerPanelHtml(sh, k);
+                      + cadExtraHtml(sh, k) + '</div>'
+                    : '')
+                + layerPanelHtml(sh, k);
         }
         var banner = '', qtyCtl = '';
         if (ST.armPt) banner = '🎯 ' + _t('지시선 끝(정확한 위치)을 도면에서 누르세요 · Esc 취소', 'Click the exact point on the drawing · Esc to cancel');
@@ -1116,7 +1201,7 @@
         var d = data(), sh = activeSheet(d);
         if (sh && sh.file && (sh.kind === 'dxf' || sh.kind === 'dwg')) {   // 🗂 자료를 바꿨거나 되돌리기로 꺼 둔 레이어가 달라졌으면 그림을 맞춘다
             var Gr = _geo[fkey(sh.file)];
-            if (Gr && Gr.svg && Gr.sig !== sh.id + '|' + Object.keys(layersOffOf(sh, Gr)).sort().join('|')) cadBlobApply(sh);
+            if (Gr && Gr.svg && Gr.sig !== cadSig(sh, Gr)) cadBlobApply(sh);
         }
         var stg = document.getElementById('bp-stage');
         var keep = stg ? [stg.scrollLeft, stg.scrollTop] : null;
@@ -1130,6 +1215,8 @@
         if (ns && keep) { ns.scrollLeft = keep[0]; ns.scrollTop = keep[1]; }
         applyFit();
         drawMeasure();
+        if (ST.find && ST.find.q && sh && ST.find.sid === sh.id) { var Gf = measGeo(sh); ST.find.hits = findHits(sh, Gf); if (ST.find.idx >= ST.find.hits.length) ST.find.idx = ST.find.hits.length - 1; }
+        drawFind();
     };
     // 📐 [2026-12-04 사용자 요청 "맞춤은 가로·세로 다 보고"] 그림 비율로 창 안에 통째로 들어가는 폭을 계산한다
     //    (전엔 폭 100% 만이라 세로로 긴 도면·넓은 창에선 아래가 잘렸다). 그림이 아직 안 왔으면 오면 다시.
@@ -1558,8 +1645,50 @@
         });
     };
     var _panSwallow = false, _midLast = 0;
+    var zoomBox = function (ev, st) {
+        var sx = ev.clientX, sy = ev.clientY, moved = false, bx = null;
+        var onMove = function (e) {
+            if (!moved && Math.abs(e.clientX - sx) < 5 && Math.abs(e.clientY - sy) < 5) return;
+            if (!moved) { moved = true; bx = document.createElement('div'); bx.className = 'bp-zoombox'; document.body.appendChild(bx); }
+            bx.style.left = Math.min(sx, e.clientX) + 'px'; bx.style.top = Math.min(sy, e.clientY) + 'px';
+            bx.style.width = Math.abs(e.clientX - sx) + 'px'; bx.style.height = Math.abs(e.clientY - sy) + 'px';
+        };
+        var onUp = function (e) {
+            document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp);
+            if (bx) bx.remove();
+            if (!moved) return;
+            _panSwallow = true; setTimeout(function () { _panSwallow = false; }, 0);
+            var cv = document.getElementById('bp-canvas'); if (!cv) return;
+            var r0 = cv.getBoundingClientRect(), x0 = Math.min(sx, e.clientX), x1 = Math.max(sx, e.clientX), y0 = Math.min(sy, e.clientY), y1 = Math.max(sy, e.clientY);
+            var fx0 = (x0 - r0.left) / r0.width, fx1 = (x1 - r0.left) / r0.width, fy0 = (y0 - r0.top) / r0.height, fy1 = (y1 - r0.top) / r0.height;
+            var z0 = ST.fit ? ST.fitZoom : ST.zoom, f = Math.min((st.clientWidth - 20) / (x1 - x0), (st.clientHeight - 20) / (y1 - y0));
+            var z1 = Math.max(0.05, Math.min(zoomMax(activeSheet()), z0 * f));
+            ST.fit = false; ST.zoom = z1; cv.style.width = (z1 * 100) + '%';
+            var r1 = cv.getBoundingClientRect(), sr = st.getBoundingClientRect();
+            st.scrollLeft += (r1.left + (fx0 + fx1) / 2 * r1.width) - (sr.left + st.clientWidth / 2);
+            st.scrollTop += (r1.top + (fy0 + fy1) / 2 * r1.height) - (sr.top + st.clientHeight / 2);
+            var lb = document.getElementById('bp-zoom-lbl'); if (lb) lb.textContent = Math.round(z1 * 100) + '%';
+        };
+        ev.preventDefault();
+        document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', onUp);
+    };
     var wireView = function (box) {
         box.addEventListener('mousemove', measMove);
+        box.addEventListener('input', function (ev) { if (ev.target.id === 'bp-find-in') findRun(ev.target.value); });
+        box.addEventListener('keydown', function (ev) {
+            if (ev.target.id !== 'bp-find-in') return;
+            if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); if (!(ST.find && ST.find.hits && ST.find.hits.length)) findRun(ev.target.value); findGo(ev.shiftKey ? -1 : (ST.find._went ? 1 : 0)); ST.find._went = true; }
+            else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); ev.target.value = ''; findRun(''); }
+            else ST.find && (ST.find._went = false);
+        });
+        box.addEventListener('mousemove', function (ev) {   // ⌖ 커서 좌표(표시 단위로)
+            var xy = document.getElementById('bp-xy'); if (!xy) return;
+            var G = measGeo(activeSheet()), img = ev.target.closest && ev.target.closest('#bp-canvas') && document.querySelector('#bp-canvas img.bp-img');
+            if (!G || !G.g || !img) { xy.textContent = ''; return; }
+            var r = img.getBoundingClientRect(), g = G.g, cvt = measConv(g);
+            var X = (g.minX + (ev.clientX - r.left) / r.width * g.w) * cvt.f, Y = (g.minY + g.h - (ev.clientY - r.top) / r.height * g.h) * cvt.f;
+            xy.textContent = 'X ' + X.toFixed(2) + '  Y ' + Y.toFixed(2) + (cvt.u ? ' ' + cvt.u : '');
+        });
         box.addEventListener('wheel', function (ev) {
             var st = ev.target.closest && ev.target.closest('#bp-stage');
             if (!st || !document.getElementById('bp-canvas')) return;
@@ -1572,6 +1701,7 @@
             if (!st || !document.getElementById('bp-canvas')) return;
             if (ev.target.closest('[data-bp-pin], [data-bp-pt], [data-bp-pinact], button, a, input, select')) return;
             var mid = ev.button === 1;
+            if (ev.button === 0 && ev.shiftKey) { zoomBox(ev, st); return; }   // Shift+끌기 = 그 영역 확대
             if (!mid && (ev.button !== 0 || ST.armed || ST.armPt)) return;   // 찍는 중엔 왼쪽 누르기 = 핀 찍기 그대로
             if (mid) {
                 ev.preventDefault();   // 가운데 버튼 자동 스크롤 막기
@@ -1825,6 +1955,9 @@
             renderRight(); return;
         }
         if (a === 'zoom0') { ST.fit = true; renderRight(); return; }
+        if (a === 'find-next' || a === 'find-prev') { findGo(a === 'find-next' ? 1 : -1); return; }
+        if (a === 'cad-dark') { try { if (cadDark()) localStorage.removeItem('gantt_bomplace_cad_dark'); else localStorage.setItem('gantt_bomplace_cad_dark', '1'); } catch (e) { /* 무시 */ } var shd2 = activeSheet(); if (shd2) cadBlobApply(shd2); renderRight(); return; }
+        if (a === 'cad-png') { cadPng(); return; }
         if (a === 'layers') { ST.layerOpen = !ST.layerOpen; renderRight(); return; }
         if (a === 'layer-all-on' || a === 'layer-all-off') { layerToggle('*', a === 'layer-all-on'); return; }
         if (a === 'measure' || a === 'angle' || a === 'radius' || a === 'area') {

@@ -219,6 +219,7 @@
             for (var qi = 0; qi < pp.length && si < snap.length; qi++) { snapL[si / 2] = polys[pi].l; snap[si++] = pp[qi][0]; snap[si++] = pp[qi][1]; }
         }
         return { svg: svg, n: polys.length + texts.length, skipped: skipped, w: W, h: H,
-            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, snapL: snapL, circles: circles, closed: closedOf(), layers: layers };
+            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, snapL: snapL, circles: circles, closed: closedOf(), layers: layers,
+            texts: texts.map(function (t) { return { t: t.t, x: t.x, y: t.y, h: t.h, l: t.l }; }) };   // 🔍 문자 찾기용(도면 좌표, 글자 아래 왼쪽 기준)
     };
 })();

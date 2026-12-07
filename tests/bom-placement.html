@@ -428,6 +428,53 @@ function clickAt(W, el, fx, fy) {
     ok(shL.layersOff && !Object.keys(shL.layersOff).length && /3\/3/.test(D.querySelector('#bp-right [data-bp-act="layers"]').textContent), '전체 켜기');
     D.querySelector('#bp-right [data-bp-act="layers"]').click(); await sleep(60);
     ok(!D.getElementById('bp-layers'), '레이어 목록 닫기');
+    // 🔍 문자 찾기 · ⌖ 좌표 · ◐ 검은 배경 · 🖼 그림 저장 · Shift+끌기 영역 확대
+    ok(!!D.getElementById('bp-cadbar') && !!D.querySelector('#bp-cadbar [data-bp-act="measure"]'), 'DWG 도구 줄(치수·각도·…·찾기)이 따로 한 줄');
+    var fin = D.getElementById('bp-find-in');
+    fin.value = 'ron'; fin.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(40);
+    ok(D.getElementById('bp-find-cnt').textContent === '1 / 1' && D.querySelectorAll('#bp-findov .bp-fhit').length === 1, '문자 찾기 — FRONT 1건 강조 (' + D.getElementById('bp-find-cnt').textContent + ')');
+    fin.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(60);
+    var fh = D.querySelector('#bp-findov .bp-fhit.cur'), fr = fh && fh.getBoundingClientRect(), stR = D.getElementById('bp-stage').getBoundingClientRect();
+    ok(fr && fr.height >= 14 && fr.left >= stR.left && fr.right <= stR.right && fr.top >= stR.top && fr.bottom <= stR.bottom, 'Enter → 그 글자로 이동·확대해 화면 안에 보임 (높이 ' + (fr && Math.round(fr.height)) + 'px)');
+    fin = D.getElementById('bp-find-in'); fin.value = 'zzz'; fin.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(40);
+    ok(/없음/.test(D.getElementById('bp-find-cnt').textContent) && !D.querySelector('#bp-findov .bp-fhit'), '없는 글자 → 없음');
+    fin.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await sleep(30);
+    ok(D.getElementById('bp-find-in').value === '' && D.getElementById('bp-find-cnt').textContent === '', 'Esc = 찾기 지우기');
+    D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(80);
+    var imx = D.querySelector('#bp-canvas img.bp-img'), rx = imx.getBoundingClientRect();
+    imx.dispatchEvent(new W.MouseEvent('mousemove', { clientX: rx.left + 8 / 416 * rx.width, clientY: rx.top + 308 / 316 * rx.height, bubbles: true }));
+    var xym = /^X (-?[\d.]+)  Y (-?[\d.]+)/.exec(D.getElementById('bp-xy').textContent);
+    ok(xym && Math.abs(+xym[1]) < 2 && Math.abs(+xym[2]) < 2, '커서 좌표 표시 — 도면 원점 근처 (' + D.getElementById('bp-xy').textContent + ')');
+    var zq = I.state.fit ? I.state.fitZoom : I.state.zoom, nMk4 = (sDxf.marks || []).length;
+    var zb = { clientX: rx.left + rx.width * 0.4, clientY: rx.top + rx.height * 0.4, button: 0, shiftKey: true, bubbles: true, cancelable: true };
+    imx.dispatchEvent(new W.MouseEvent('mousedown', zb));
+    D.dispatchEvent(new W.MouseEvent('mousemove', { clientX: rx.left + rx.width * 0.6, clientY: rx.top + rx.height * 0.55, shiftKey: true, bubbles: true }));
+    D.dispatchEvent(new W.MouseEvent('mouseup', { clientX: rx.left + rx.width * 0.6, clientY: rx.top + rx.height * 0.55, bubbles: true }));
+    imx.dispatchEvent(new W.MouseEvent('click', zb)); await sleep(60);
+    ok(!I.state.fit && I.state.zoom > zq * 3 && (sDxf.marks || []).length === nMk4 && !D.querySelector('.bp-zoombox'), 'Shift+끌기 = 그 영역 확대 (' + Math.round(zq * 100) + '% → ' + Math.round(I.state.zoom * 100) + '%)');
+    D.querySelector('#bp-right [data-bp-act="cad-dark"]').click(); await sleep(120);
+    var svgD = await (await W.fetch(D.querySelector('#bp-canvas img.bp-img').src)).text();
+    ok(/rect\{fill:#1e1e1e\}/.test(svgD) && W.localStorage.getItem('gantt_bomplace_cad_dark') === '1', '◐ 검은 배경 (이 PC 에 기억)');
+    D.querySelector('#bp-right [data-bp-act="cad-dark"]').click(); await sleep(120);
+    ok(!W.localStorage.getItem('gantt_bomplace_cad_dark') && !/1e1e1e/.test(await (await W.fetch(D.querySelector('#bp-canvas img.bp-img').src)).text()), '흰 배경으로 되돌림');
+    var aClick0 = W.HTMLAnchorElement.prototype.click, dlName = '';
+    W.HTMLAnchorElement.prototype.click = function () { dlName = this.download; };
+    W._bpLastPng = null; D.querySelector('#bp-right [data-bp-act="cad-png"]').click();
+    for (var pw = 0; pw < 30 && !W._bpLastPng; pw++) await sleep(100);
+    W.HTMLAnchorElement.prototype.click = aClick0;
+    ok(W._bpLastPng && W._bpLastPng.type === 'image/png' && W._bpLastPng.size > 1000 && /\.png$/.test(dlName), '🖼 그림 저장 — PNG (' + (W._bpLastPng && W._bpLastPng.size) + ' bytes, ' + dlName + ')');
+    D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(80);
+    if (/[?&]shot=cad/.test(location.search)) {   // 👀 눈으로 보기용 — 도구 줄·레이어·찾기·치수를 켠 채 멈춘다(헤드리스 --screenshot)
+      D.querySelector('#bp-right [data-bp-act="layers"]').click(); await sleep(60);
+      fin = D.getElementById('bp-find-in'); fin.value = 'ron'; fin.dispatchEvent(new W.Event('input', { bubbles: true }));
+      D.querySelector('#bp-right [data-bp-act="measure"]').click(); await sleep(60);
+      var rr = D.querySelector('#bp-canvas img.bp-img').getBoundingClientRect();
+      [[0, 0], [400, 0]].forEach(function (q) { var o = { clientX: rr.left + (q[0] + 8) / 416 * rr.width, clientY: rr.top + (308 - q[1]) / 316 * rr.height, button: 0, bubbles: true, cancelable: true }; var im = D.querySelector('#bp-canvas img.bp-img'); im.dispatchEvent(new W.MouseEvent('mousedown', o)); D.dispatchEvent(new W.MouseEvent('mouseup', o)); im.dispatchEvent(new W.MouseEvent('click', o)); });
+      D.querySelector('#bp-right [data-bp-act="area"]').click(); await sleep(60);
+      var o2 = { clientX: rr.left + 108 / 416 * rr.width, clientY: rr.top + 208 / 316 * rr.height, button: 0, bubbles: true, cancelable: true }, im2 = D.querySelector('#bp-canvas img.bp-img');
+      im2.dispatchEvent(new W.MouseEvent('mousedown', o2)); D.dispatchEvent(new W.MouseEvent('mouseup', o2)); im2.dispatchEvent(new W.MouseEvent('click', o2));
+      await new Promise(function () {});
+    }
     // 📏 치수 재기 — 도면 좌표(사각형 0~400 × 0~300, 여백 2% = 8)
     await sleep(100);
     var mb = D.querySelector('#bp-right [data-bp-act="measure"]');
