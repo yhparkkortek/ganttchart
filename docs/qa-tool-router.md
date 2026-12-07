@@ -226,3 +226,9 @@ python gw_capture_write.py write_capture.json 90
 "내일 회의실 예약해줘"는 거부로 끝내지 않는다 — `gw_asset_reservations`(읽기)로
 **그날 실제 예약 현황을 조회해** 빈 시간을 보여주고, 무엇이 있으면 자동화되는지 밝힌다.
 어휘 분리 확인: "회의실 예약해줘"=쓰기 / "예약 현황 보여줘"=읽기(도구 루프로).
+
+## 2026-12-07 — 앱 AI 에 직접 물어 고친 셋
+
+- **결재 "내 차례" 는 코드가 판정** — 결재함(`approve`)엔 내가 결재한 것과 할 것이 섞여 오고, AI 가 '진행중' 만 보고 "내 차례" 라고 답했다(실제 현재 결재자는 다른 사람). `rowsToText` 가 `currentUsers` 에 내 이름(`getActiveUserName`)이 있을 때만 `[내 차례]`, 아니면 `현재결재자:X(내 차례 아님)`. 그룹웨어의 진짜 결재 대기함은 `/api/approval/todo/all`(property 없이 — 넣으면 500)·`/api/approval/todo/count` 로 실측 확인(백엔드엔 아직 안 붙임 — 재시작 필요해서).
+- **예약 현황은 기간을 한 번에**(`gw_asset_reservations` → `local:'_qaAssetReservationsRange'`, from/to 최대 14일) — 날짜를 AI 가 하나씩 지어 부르다 월을 틀렸다(2월 조회).
+- **늘 싣는 칸 `QA_ROW_DETAIL_KEYS`**(데이터) — 행에 이름·제목이 걸리면 나머지 칸이 통째로 빠져 주소록 전화·메일이 AI 에 안 갔다.

@@ -7423,6 +7423,27 @@ ${docsJson}`;
                             return `📦 ${code}\t${combinedDesc}\n` + window._t('품목: ', 'Item: ') + desc + '\n' + window._t('품목2: ', 'Item2: ') + sub;
                         });
                         materialInfoReply = lines.join('\n\n');
+                        // 🧾 [2026-12-07 실측] "502382 자재 정보 알려줘" 가 내역 한 줄만 답했다 — 같은 ZMM009 행에
+                        //    자재그룹·상태·표준가·담당 등이 이미 있다(추가 조회 0). '정보' 라고 물었고 내역만 묻는 말이
+                        //    아니면 주요 칸을 덧붙인다. 칸 목록은 데이터(SAP_MATINFO_KEYS, js/32).
+                        if (/정보/.test(question) && !/(내역|설명|품목\s*2)/.test(question) && _matInfoMaterials.length <= 5) {
+                            const _mi = window._ganttQaZmm009Rows ? window._ganttQaZmm009Rows(zData.text) : {};
+                            const _keys = window.SAP_MATINFO_KEYS || [];
+                            materialInfoReply = _matInfoMaterials.map(function (code, i) {
+                                const r = _mi[code];
+                                if (!r) return lines[i];
+                                const extra = _keys.map(function (kv) {
+                                    const k = kv[0];
+                                    if (k === 'STPRS1') {
+                                        if (!r.STPRS1) return '';
+                                        const pe = parseFloat(String(r.PEINH1 || '1').replace(/,/g, '')) || 1;
+                                        return window._t('표준가: ', 'Standard price: ') + r.STPRS1 + ' KRW / ' + pe + ' ' + (r.MEINS || '');
+                                    }
+                                    return r[k] ? kv[1] + ': ' + r[k] : '';
+                                }).filter(Boolean);
+                                return lines[i] + (extra.length ? '\n' + extra.join('\n') : '');
+                            }).join('\n\n');
+                        }
                     } else {
                         // 품목2를 물어봤는데 이 계정 ZMM009 레이아웃엔 "자재내역2(KO)" 컬럼이 없음 — 느린 MM03 경로로 폴백.
                         _matInfoPendingMsg.text = '⏳ ' + window._t(
@@ -8255,6 +8276,7 @@ ${docsJson}`;
                 //    블록 **밖**에서 읽어 ReferenceError가 났다 — SAP 조회는 성공하는데 결과가 채팅에 안 뜨고
                 //    pending 메시지만 사라지던 증상("조회만 하고 도표를 못 가져옴")의 원인.
                 let _pcRawHtml = false;
+                let _pcTg = '';     // 📱 [2026-12-07] 표(rawHtml)만 두면 텔레그램·CLI 회신이 빈 채 '확인 필요'만 갔다 — 글 사본
                 try {
                     const res = await window._withTimeout(
                         fetch('http://127.0.0.1:5000/sap-project-codes?by=' + _pcBy + '&pattern=' + encodeURIComponent(_pcPattern)), 120000,
@@ -8274,6 +8296,9 @@ ${docsJson}`;
                                 + items.map(function(it) { return it.code + (it.desc ? '\t' + it.desc : ''); }).join('\n');
                             const _pcTblHtml = window._renderSapGridAsTable(_pcTabText, { hint: false });
                             if (_pcTblHtml) {
+                                _pcTg = '🗂 ' + _usedKo + ' "' + data.pattern + '" — ' + items.length + window._t('건', ' results') + '\n'
+                                    + items.slice(0, 40).map(function(it) { return '- ' + it.code + (it.desc ? ' — ' + it.desc : ''); }).join('\n')
+                                    + (items.length > 40 ? '\n…' : '');
                                 _pcReply = _pcTblHtml + '<div style="font-size:10.5px;color:#777;margin-top:5px;">💡 ' + _pcHint + '</div>';
                                 _pcRawHtml = true;
                             }
@@ -8289,7 +8314,7 @@ ${docsJson}`;
                     _pcReply = '⚠️ ' + window._t('프로젝트 코드 조회 실패: ', 'Project code lookup failed: ') + (e && e.message ? e.message : e);
                 }
                 window._ganttQaHistory.pop();
-                window._ganttQaHistory.push((_pcRawHtml || false) ? { role: 'ai', text: _pcReply, rawHtml: true } : { role: 'ai', text: _pcReply });
+                window._ganttQaHistory.push((_pcRawHtml || false) ? { role: 'ai', text: _pcReply, rawHtml: true, tgText: _pcTg } : { role: 'ai', text: _pcReply });
                 window._renderGanttQaMessages();
                 input.focus();
                 return;
@@ -10806,6 +10831,23 @@ ${docsJson}`;
     // ztext는 그 SAP 계정의 ZMM009 레이아웃에 "자재내역2(KO)" 컬럼이 추가돼 있을 때만 존재
     // (없으면 헤더에 ZTEXT 자체가 없음 — 위 함수 선언부 주석 참고). `hasZtext`도 같이 반환해
     // 호출부가 "이번엔 품목2까지 빠른 길로 됐는지" 바로 판단할 수 있게 한다.
+    // 🧾 [2026-12-07] ZMM009 원본 텍스트 → {자재번호: {열코드: 값}} (자재 정보 요약용, 위 사전과 같은 모양을 읽는다)
+    window._ganttQaZmm009Rows = function (sapText) {
+        var out = {};
+        if (!sapText) return out;
+        var sp = sapText.indexOf('\n\n');
+        var lines = (sp !== -1 ? sapText.slice(sp + 2) : sapText).split('\n').filter(function (l) { return l.length > 0; });
+        if (!lines.length || lines[0].indexOf('\t') === -1) return out;
+        var h = lines[0].split('\t').map(function (c) { return c.trim(); }), mi = h.indexOf('MATNR');
+        if (mi === -1) return out;
+        for (var i = 1; i < lines.length; i++) {
+            var c = lines[i].split('\t'), o = {};
+            h.forEach(function (k, j) { var v = (c[j] || '').trim(); if (v) o[k] = v; });
+            if (o.MATNR && !out[o.MATNR]) out[o.MATNR] = o;
+        }
+        return out;
+    };
+
     function _ganttQaParseZmm009DescriptionMap(sapText) {
         var result = { map: {}, hasZtext: false };
         if (!sapText) return result;

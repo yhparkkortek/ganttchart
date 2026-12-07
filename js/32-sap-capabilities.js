@@ -436,6 +436,12 @@
     //    규칙(_ganttQaFormatSapRecord): 행 1건 && 컬럼 CARD_MIN_COLS 초과 → 세로 카드, 그 외 → 가로 표.
     //    primary = 카드/표에서 먼저 보여줄 컬럼 순서. 나머지는 "전체 보기"로 접힌다.
     //    새 SAP 조회가 생기면 코드가 아니라 여기에 한 줄만 추가할 것.
+    // 🧾 [2026-12-07] "자재 정보" 에 덧붙이는 ZMM009 칸(열코드, 라벨) — 같은 조회 결과에서 읽는다(추가 SAP 호출 0)
+    window.SAP_MATINFO_KEYS = window.SAP_MATINFO_KEYS || [
+        ['MTART', '자재유형'], ['WGBEZ60', '자재그룹'], ['MEINS', '기본단위'], ['MMSTA', '자재상태'],
+        ['STPRS1', '표준가'], ['BESKZ', '조달 유형'], ['NAME1', '업체'], ['FERTH', '생산/검사 메모'],
+        ['ZPROJ', '프로젝트 코드'], ['WERKS', '플랜트']
+    ];
     window.SAP_RESULT_LAYOUT = window.SAP_RESULT_LAYOUT || {
         CARD_MIN_COLS: 8,
         // ⚠️ [2026-10-02 실데이터 확인] ZMM006 출력에서 실제 단가가 들어오는 칸은 NETPR_G이고
