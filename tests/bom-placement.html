@@ -433,8 +433,12 @@ function clickAt(W, el, fx, fy) {
     D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await sleep(60);
     ok(!I.state.meas.on && !D.getElementById('bp-canvas').classList.contains('measuring') && D.querySelectorAll('#bp-meas .bm-lbl').length === 2, 'Esc = 도구 끄기(잰 치수는 남음)');
+    var smz = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
+    ok(smz.meas && smz.meas.length === 2 && smz.meas[0].a.x === 0 && smz.meas[0].b.x === 400, '잰 치수가 자료에 저장됨(도면 좌표)');
+    W.bomPlacementClose && W.bomPlacementClose(); W.bomPlacementOpen(); I.dataW().active = sDxf.id; W.bomPlacementRender(); await sleep(300);
+    ok(D.querySelectorAll('#bp-meas .bm-lbl').length === 2, '창을 다시 열어도 잰 치수가 보임');
     D.querySelector('#bp-right [data-bp-act="meas-clear"]').click(); await sleep(60);
-    ok(!D.getElementById('bp-meas'), '치수 지우기');
+    ok(!D.getElementById('bp-meas') && !I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0].meas, '치수 지우기(저장에서도)');
     ok(/부품배치\(도면뷰어\)/.test((D.getElementById('bom-place-btn') || {}).textContent || ''), 'BOM 헤더 버튼 이름 = 부품배치(도면뷰어)');
     var dwgMode = 'none', fetch0 = W.fetch, viewStore = {}, up0 = W._dgUploadBlob, convCalls = 0;
     W._dgUploadBlob = async function (folder, name, blob, opts) {

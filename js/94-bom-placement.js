@@ -127,7 +127,7 @@
         page: {},           // sid → 보고 있는 쪽
         // 🏷 [2026-12-07 사용자 요청 "6자리 코드 칩을 골라서 보기"] null = 칩 전부 보임, {code:1} = 고른 코드 칩만(전체 해제 상태에서 품목을 눌러 켜고 끔)
         chipPick: null,
-        meas: { on: false, sid: '', list: [], a: null, hover: null },   // 📏 DWG·DXF 치수 재기(이 탭 메모리 — 저장 안 함)
+        meas: { on: false, sid: '', a: null, hover: null },   // 📏 DWG·DXF 치수 재기 — 잰 치수는 자료에 저장(sheet.meas, 도면 좌표)
         leftFold: (function () { try { return localStorage.getItem('gantt_bomplace_leftfold') === '1'; } catch (e) { return false; } })()   // ◀ 왼쪽 목록 접기(이 PC)
     };
     // 이 코드 칩을 그릴까 — 칩 고르기(ST.chipPick) + 이 자료에서 숨긴 칩(sheet.hideCodes, 저장). 2D 핀·3D 칩이 같이 쓴다(js/95)
@@ -915,7 +915,7 @@
                     : '')
                 + ((sh.kind === 'dxf' || sh.kind === 'dwg') && _geo[k]
                     ? '<button data-bp-act="measure" title="' + _esc(_t('치수 재기 — 두 점을 누르면 거리(선 꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 취소 · 끌기 = 이동)', 'Measure — click two points (snaps to vertices · Shift = horizontal/vertical · Esc = cancel)')) + '" style="' + PILL(ST.meas.on) + '">📏 ' + _esc(_t('치수', 'Measure')) + '</button>'
-                      + (ST.meas.list.length && ST.meas.sid === sh.id ? '<button data-bp-act="meas-clear" title="' + _esc(_t('잰 치수 모두 지우기', 'Clear measurements')) + '" style="' + BTN() + '">✕ ' + _esc(_t('치수 ' + ST.meas.list.length + ' 지우기', 'Clear ' + ST.meas.list.length)) + '</button>' : '')
+                      + ((sh.meas || []).length ? '<button data-bp-act="meas-clear" title="' + _esc(_t('잰 치수 모두 지우기', 'Clear measurements')) + '" style="' + BTN() + '">✕ ' + _esc(_t('치수 ' + sh.meas.length + ' 지우기', 'Clear ' + sh.meas.length)) + '</button>' : '')
                     : '')
                 + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
                 + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
@@ -1275,11 +1275,12 @@
         if (old) old.remove();
         var sh = activeSheet(), G = measGeo(sh), M = ST.meas;
         if (!cv || !G || !sh) return;
-        if (M.sid !== sh.id) { M.sid = sh.id; M.list = []; M.a = null; M.hover = null; }
-        if (!M.on && !M.list.length) return;
+        if (M.sid !== sh.id) { M.sid = sh.id; M.a = null; M.hover = null; }
+        var list = sh.meas || [];
+        if (!M.on && !list.length) return;
         var g = G.g, u = g.units;
         var fx = function (p) { return (p.x - g.minX) / g.w * 100; }, fy = function (p) { return (g.minY + g.h - p.y) / g.h * 100; };
-        var segs = M.list.map(function (m) { return { a: m.a, b: m.b, live: false }; });
+        var segs = list.map(function (m) { return { a: m.a, b: m.b, live: false }; });
         if (M.on && M.a && M.hover) segs.push({ a: M.a, b: M.hover, live: true });
         var svg = '', h = '';
         segs.forEach(function (s0) {
@@ -1300,7 +1301,13 @@
         var p = measPoint(ev); if (!p) return;
         var M = ST.meas;
         if (!M.a) { M.a = p; M.hover = p; }
-        else { if (p.x !== M.a.x || p.y !== M.a.y) M.list.push({ a: M.a, b: p }); M.a = null; M.hover = p; renderRight(); return; }
+        else {
+            if (p.x !== M.a.x || p.y !== M.a.y) {   // 💾 [2026-12-07 사용자 요청 "잰 치수 저장되게"] 자료에 저장 — 도면 좌표라 확대·창 크기와 무관, Ctrl+Z 로 되돌림
+                var shw = activeSheet(dataW()), rd = function (q) { return { x: Math.round(q.x * 1e6) / 1e6, y: Math.round(q.y * 1e6) / 1e6 }; };
+                if (shw) { (shw.meas || (shw.meas = [])).push({ a: rd(M.a), b: rd(p) }); _dirty(); }
+            }
+            M.a = null; M.hover = p; renderRight(); return;
+        }
         drawMeasure();
     };
     var _measRaf = 0;
@@ -1567,7 +1574,7 @@
         }
         if (a === 'zoom0') { ST.fit = true; renderRight(); return; }
         if (a === 'measure') { ST.meas.on = !ST.meas.on; ST.meas.a = null; ST.meas.hover = null; if (ST.meas.on) { ST.armed = ''; ST.armPt = null; } renderAll(); return; }
-        if (a === 'meas-clear') { ST.meas.list = []; ST.meas.a = null; renderRight(); return; }
+        if (a === 'meas-clear') { var shm = activeSheet(dataW()); if (shm && shm.meas) { delete shm.meas; _dirty(); } ST.meas.a = null; renderRight(); return; }
         if (a === 'cad-retry') { var kr = fkey(sh.file); delete _fail[kr]; delete _noConv[kr]; renderRight(); return; }
         if (a === 'unhide') { var swu = activeSheet(dataW()); if (swu) { delete swu.hideCodes; _dirty(); renderAll(); paintHl(); } return; }
         if (a === 'open') {
