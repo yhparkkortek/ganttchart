@@ -125,14 +125,14 @@ var STEP = new URLSearchParams(location.search).get('step');
     v = W._bp3dInternals.views[sh.id];
     var cv = v.renderer.domElement, r = cv.getBoundingClientRect();
     // 표면 위 점(첫 삼각형들의 중심)을 화면 좌표로 — 상자 중심은 속이 빈 부품이면 허공이다
-    var target = null;
+    var target = null, targetW = null;
     for (var k = 0; k < v.parts.length && !target; k++) {
       var g = v.parts[k].geometry, pos = g.getAttribute('position'), ix = g.getIndex();
       for (var tri = 0, step = Math.max(1, Math.floor(ix.count / 3 / 300)); tri < ix.count / 3 && !target; tri += step) {
         var cc = new v.THREE.Vector3();
         for (var q = 0; q < 3; q++) cc.add(new v.THREE.Vector3().fromBufferAttribute(pos, ix.getX(tri * 3 + q)));
-        var c = cc.multiplyScalar(1 / 3).project(v.camera);
-        if (Math.abs(c.x) < 0.6 && Math.abs(c.y) < 0.6 && c.z > -1 && c.z < 1) target = c;
+        var wp0 = cc.multiplyScalar(1 / 3).clone(), c = cc.project(v.camera);
+        if (Math.abs(c.x) < 0.6 && Math.abs(c.y) < 0.6 && c.z > -1 && c.z < 1) { target = c; targetW = wp0; }
       }
     }
     ok(!!target, '누를 표면 점을 찾음');
@@ -153,6 +153,11 @@ var STEP = new URLSearchParams(location.search).get('step');
     if (!lbl) { var vv = W._bp3dInternals.views[sh.id]; out.push('진단: parts=' + JSON.stringify(Object.keys((vv.sheet && vv.sheet.parts) || {})) + ' byKey=' + Object.keys(vv.byKey || {}).slice(0, 3) + ' sheetSame=' + (vv.sheet === I.data().sheets[0]) + ' dataParts=' + JSON.stringify(Object.keys(I.data().sheets[0].parts || {})) + ' lbls=' + vv.host.querySelector('.b3-labels').innerHTML.length + ' pending=' + vv.pending); }
     // 같은 부품 다시 누르기(준비 상태에서) = 해제
     D.querySelector('#bp-list [data-bp-item="111111"]').click(); await sleep(200);
+    // 목록을 누르면 위에 '찍는 중' 줄이 생겨 캔버스가 밀린다 — 누르기 직전 같은 표면 점의 화면 좌표를 다시 잡는다
+    //   (캔버스 크기가 바뀌면 카메라 비율도 바뀌므로 같은 표면 점을 지금 카메라로 다시 투영)
+    await sleep(200); var t2 = targetW.clone().project(v.camera);
+    r = cv.getBoundingClientRect(); px = r.left + (t2.x + 1) / 2 * r.width; py = r.top + (1 - t2.y) / 2 * r.height;
+    o = { bubbles: true, cancelable: true, clientX: px, clientY: py, button: 0, pointerId: 1 };
     cv.dispatchEvent(new W.PointerEvent('pointerdown', o)); cv.dispatchEvent(new W.PointerEvent('pointerup', o));
     await sleep(300);
     ok(Object.keys(I.data().sheets[0].parts).length === 0, '준비 상태에서 다시 누르면 해제');
@@ -286,12 +291,16 @@ var STEP = new URLSearchParams(location.search).get('step');
     var mHide = D.querySelector('.bp-ctx [data-bp-ctx="hide"]');
     ok(!!mHide, '칩 오른쪽 클릭 → 메뉴');
     mHide.click(); await sleep(120);
+    W._bp3dInternals.labelsNow(sh.id);   // 이름표는 다음 그리기(rAF) 때 — 헤드리스는 늦게 돈다
     ok(!vh.host.querySelector('[data-b3code="111111"]') && I.data().sheets[0].hideCodes['111111'] && (I.placedMap()['111111'] || 0) > 0, '숨기기 → 칩만 안 보이고 수량은 그대로');
     D.querySelector('#bp-right [data-bp-act="unhide"]').click(); await sleep(120);
-    ok(!!vh.host.querySelector('[data-b3code="111111"]') && !I.data().sheets[0].hideCodes, '🙈 숨긴 칩 · 보이기 → 다시 보임');
+    W._bp3dInternals.labelsNow(sh.id);
+    var uhPost = !!vh.host.querySelector('[data-b3code="111111"]'), uhData = !I.data().sheets[0].hideCodes;
+    ok(uhPost && uhData, '🙈 숨긴 칩 · 보이기 → 다시 보임');
     var autoK = Object.keys(I.data().sheets[0].parts || {}).filter(function (k) { return I.data().sheets[0].parts[k].code === '111111'; });
     W._bpChipMenu({ clientX: 300, clientY: 300 }, '111111'); await sleep(30);
     D.querySelector('.bp-ctx [data-bp-ctx="del"]').click(); await sleep(120);
+    W._bp3dInternals.labelsNow(sh.id);
     ok(autoK.length && !Object.keys(I.data().sheets[0].parts || {}).some(function (k) { return I.data().sheets[0].parts[k].code === '111111'; }) && !vh.host.querySelector('[data-b3code="111111"]'), '지정 지우기 → 3D 지정 없어짐');
     if (D.activeElement && D.activeElement.blur) D.activeElement.blur();
     W.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); await sleep(200);
