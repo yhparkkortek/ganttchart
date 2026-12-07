@@ -1816,6 +1816,14 @@ DAILY_BRIEF = {
     'maxTextChars': 70,             # 한 줄 뒤에 붙는 할 일·막힌 일·To do 글 길이
     'maxNewMail': 10,               # 새 메일 업무 칸 상한
     'maxTeamBlockers': 12,          # 팀 막힌 일 칸 상한
+    # 🧱 [2026-12-07 사용자 요청 "어제·오늘·지난주·이번 주 브리핑"] 간트 상태가 막힌 일(지연·옛 보류)·결정·요청(대기)인 내 업무 —
+    #    사람이 직접 고른 상태라 메일 행도 포함한다. 저장값 → 종류는 js/04j GANTT_STATUS_KIND 의 사본.
+    'showBlockedAndDecision': True,
+    'blockedStatuses': ['지연', '보류'],
+    'decisionStatuses': ['대기'],
+    # 🗓 월요일(또는 어제가 지난주인 날) 아침엔 지난주 돌아보기 — 지난주 메일 문제점·완료로 닫은 업무 수
+    'showLastWeekOnMonday': True,
+    'maxLastWeekIssues': 6,
 }
 # js/15b `_MS_CATEGORY_FIELD_MAP` 과 같은 표 — 역할 → projectMeta 칸 이름
 BRIEF_ROLE_FIELD = {
@@ -2051,7 +2059,8 @@ def _brief_scan_project(doc, project):
                       'start': s, 'end': e, 'status': status.strip(), 'who': who,
                       'mail': is_mail, 'mailDate': mail_date,
                       'todo': _brief_tag(_ctext, 'To do') if is_mail else '',
-                      'core': _brief_tag(_ctext, '핵심내용') if is_mail else ''})
+                      'core': _brief_tag(_ctext, '핵심내용') if is_mail else '',
+                      'issue': _brief_tag(_ctext, '문제점') if is_mail else ''})
     return items
 
 
@@ -2221,14 +2230,34 @@ def _brief_text_for(member, items, today, errors, yesterday_written,
         if len(new_mail) > mcap:
             lines.append('  … 외 %d건' % (len(new_mail) - mcap))
 
+    # 🧱 간트 상태로 막힌 일·결정 대기 — 사람이 고른 상태
+    blocked, decision = [], []
+    if DAILY_BRIEF.get('showBlockedAndDecision', True):
+        blocked = [it for it in mine if it['status'] in DAILY_BRIEF.get('blockedStatuses', [])]
+        decision = [it for it in mine if it['status'] in DAILY_BRIEF.get('decisionStatuses', [])]
+    # 🗓 지난주 돌아보기 — 월요일(어제가 지난주) 아침만
+    lw_issue, lw_done = [], []
+    if DAILY_BRIEF.get('showLastWeekOnMonday', True) and today.weekday() == 0:
+        lw_lo = today - timedelta(days=7)
+        lw_hi = today - timedelta(days=1)
+        lw_issue = [it for it in mine if it.get('mail') and it.get('issue') and it.get('mailDate') and lw_lo <= it['mailDate'] <= lw_hi]
+        lw_done = [it for it in mine if not it.get('mail') and it['status'] == '완료' and it['end'] and lw_lo <= it['end'] <= lw_hi]
+    if lw_issue or lw_done:
+        lines.append('\n<b>\U0001F5D3 지난주(%s~%s) 돌아보기</b> — 완료로 닫은 업무 %d건 · 메일로 온 문제점 %d건'
+                     % ((today - timedelta(days=7)).strftime('%m/%d'), (today - timedelta(days=1)).strftime('%m/%d'), len(lw_done), len(lw_issue)))
+        for it in sorted(lw_issue, key=lambda x: x['mailDate'])[:DAILY_BRIEF.get('maxLastWeekIssues', 6)]:
+            lines.append('• %s <i>[%s]</i> — %s' % (esc(it['name']), esc(it['project']), esc(_brief_cut(it['issue']))))
+
     # ④ 진짜 마감
+    lines += sec('⛔ 막힌 일(간트 상태)', blocked, True)
+    lines += sec('\U0001F536 결정·요청 대기', decision, True)
     lines += sec('\U0001F534 지연(미완료)', late, True)
     lines += sec('\U0001F4C5 오늘 마감', due_today, False)
     lines += sec('▶️ 오늘 시작', start_today, False)
     lines += sec('\U0001F527 진행 중', in_progress, True)
     lines += sec('\U0001F4C6 이번 주 마감', week, True)
     has_tasks = bool(late or due_today or start_today or in_progress or week or new_mail
-                     or todo_rows or block_rows or tb)
+                     or todo_rows or block_rows or tb or blocked or decision or lw_issue or lw_done)
     if yesterday_written is False:
         lines.append('\n\U0001F4D4 어제 일일보고가 <b>없습니다</b> — 이 대화에 적어 보내면 저장됩니다.')
     if not has_tasks and yesterday_written is not False and not DAILY_BRIEF['sendIfEmpty']:
