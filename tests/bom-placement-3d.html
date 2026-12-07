@@ -326,11 +326,13 @@ var STEP = new URLSearchParams(location.search).get('step');
     var Mx = Math.max.apply(null, arr), gapW = (vh.axLayers ? vh.axLayers.gap : Mx * W.BOMPLACE_3D.axialGap) * vh.explode;
     var lv = []; vh.parts.forEach(function (p) { var c = Math.round(p.position.getComponent(thin) / gapW * 1000) / 1000; if (lv.indexOf(c) < 0) lv.push(c); });
     lv.sort(function (x, y) { return x - y; });
-    // 층 판 = 정수 자리(같은 간격), 판 위에 얹힌 작은 부품 = 층 사이(±axialSmallLift) — 보드·쉴드가 판에서 떨어진다
-    var lift = W.BOMPLACE_3D.axialSmallLift || 0, frac = function (c) { return c - Math.round(c); };
-    var ints = lv.filter(function (c) { return Math.abs(frac(c)) < 0.002; });
-    var evenAx = ints.length >= 2 && ints.every(function (c, i) { return !i || Math.abs(c - ints[i - 1] - 1) < 0.002; })
-        && lv.every(function (c) { var f = c - Math.floor(c); return f < 0.002 || f > 0.998 || (f <= lift + 0.002) || (1 - f <= lift + 0.002); });
+    // 층 판 = axLayers.pos 자리(보통 1칸, 상자 안에 든 층 옆은 axialInnerStep 칸), 판 위에 얹힌 작은 부품 = 층 사이(axialSmallLift 안)
+    var lift = W.BOMPLACE_3D.axialSmallLift || 0, P3 = (vh.axLayers && vh.axLayers.pos) || [], midP = P3.length ? P3[P3.length - 1] / 2 : 0;
+    var slots = P3.map(function (x) { return x - midP; });
+    var stepOk = P3.every(function (x, i) { var d = i ? x - P3[i - 1] : 1; return Math.abs(d - 1) < 1e-6 || Math.abs(d - (W.BOMPLACE_3D.axialInnerStep || 1)) < 1e-6; });
+    var evenAx = slots.length >= 2 && stepOk && lv.every(function (c) {
+        return slots.some(function (x) { return Math.abs(c - x) < 0.002 || (Math.abs(c - x) <= lift + 0.002); });
+    });
     ok(evenAx, '↕ 층마다 같은 간격 ' + Math.round(gapW) + ' (층 ' + lv.length + ' · 계산 ' + JSON.stringify(vh.axLayers && { n: vh.axLayers.n, big: vh.axLayers.big, parts: vh.parts.length }) + '개, 전체 ' + Math.round((lv[lv.length - 1] - lv[0]) * gapW) + ' / 모델 큰 변 ' + Math.round(Mx) + ')');
     bAx.click(); await sleep(80);
     ok(!/^✓/.test(bAx.textContent), '다시 누르면 사방 분해로');

@@ -38,6 +38,7 @@
         axialLayerTol: 0.02,
         axialSmallLift: 0.9,         //   층 판 바깥에 얹힌 작은 부품(보드·쉴드·나사)은 층 사이(이 비율 안)에 줄 세운다 — 판에서 먼 면이 가까운 것부터
                                      //   차례로(보드 → 그걸 덮는 쉴드), 한 줄이면 0.45(2026-12-07 "BD 류는 분해되지 않았음" → 2차 "BD 분리 안되는데")         //   중심이 그 층 첫 부품에서 모델 두께의 이 비율 안이면 같은 층(줄줄이 이어 묶지 않는다)
+        axialInnerStep: 0.5,         //   ↕ 다른 상자(쉴드 커버) 안에 든 층 ↔ 그 상자가 아닌 이웃 층 사이 간격 비율(2026-12-07 "BD 와 베이스 사이 간격도 줄여줘")
         axialMaxTotal: 2.0,          //   층이 많으면 처음~끝 전체 폭을 모델 큰 변 × 이 값 안으로(간격을 줄인다)
         chipGap: 26,                 // 칩을 모델 바깥 테두리에서 띄우는 거리(px)
         maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
@@ -535,7 +536,18 @@
             m.forEach(function (g) { layerOf[g] = li; sp.lo = Math.min(sp.lo, lo(g)); sp.hi = Math.max(sp.hi, hi(g)); sp.c += cOf(g) / m.length; });
             return sp;
         });
-        var lc = span.map(function (sp) { return sp.c; }), Mx = Math.max.apply(null, arr), gap = Math.min(Mx * C.axialGap, lc.length > 1 ? Mx * C.axialMaxTotal / (lc.length - 1) : Infinity), mid = (lc.length - 1) / 2, off = {};
+        var lc = span.map(function (sp) { return sp.c; }), Mx = Math.max.apply(null, arr);
+        // 층 사이 간격(층 간격 단위) — 다른 층 상자 안에 통째로 든 층(커버 안 BD)은 그 상자가 아닌 쪽 이웃과 axialInnerStep 만큼만
+        var encl = span.map(function (sp, i) {
+            for (var j = 0; j < span.length; j++) if (j !== i && span[j].hi - span[j].lo > sp.hi - sp.lo && sp.lo >= span[j].lo - tol && sp.hi <= span[j].hi + tol) return j;
+            return -1;
+        });
+        var pos = [0];
+        for (var li = 1; li < lc.length; li++) {
+            var a0 = li - 1, a1 = li, inner = (encl[a0] >= 0 && encl[a0] !== a1) || (encl[a1] >= 0 && encl[a1] !== a0);
+            pos.push(pos[li - 1] + (byBig && inner ? C.axialInnerStep : 1));
+        }
+        var tot = pos[pos.length - 1], gap = Math.min(Mx * C.axialGap, tot > 0 ? Mx * C.axialMaxTotal / tot : Infinity), mid = tot / 2, off = {};
         // 작은 부품이 따라갈 층: 면이 맞닿은(같은 면·얹힌 면) 큰 판 중 가장 얇은 것 → 없으면 중심이 가장 가까운 층.
         //   (보드들이 ADB 와 같은 면(-2.0)에 붙어 있었는데 중심만 보면 쉴드 커버를 따라갔다)
         var bigSet = {};
@@ -560,7 +572,7 @@
         var lifted = {};   // '층|쪽' → [{g, d}]
         gids.forEach(function (g) {
             var c = cOf(g), bi = near(g), sp = span[bi];
-            off[g] = (bi - mid) * gap;
+            off[g] = (pos[bi] - mid) * gap;
             if (!byBig || bigSet[g] || !isFinite(sp.lo)) return;
             // 판 두께 밖에 통째로 있을 때만 띄운다 — 판을 뚫고 걸친 것(판에 박힌 너트 묶음)은 판과 같이
             var h = thk(g) / 2, sd = (c > sp.hi && lo(g) >= sp.hi - tol) ? 1 : ((c < sp.lo && hi(g) <= sp.lo + tol) ? -1 : 0);
@@ -572,7 +584,7 @@
             L.forEach(function (q) { var last = rows[rows.length - 1]; if (last && q.d - last.d0 <= tol) last.gs.push(q.g); else rows.push({ d0: q.d, gs: [q.g] }); });
             rows.forEach(function (r, i) { var f = (i + 1) / (rows.length + 1) * C.axialSmallLift; r.gs.forEach(function (g) { off[g] += sd * gap * f; }); });
         });
-        v.axLayers = { ax: ax, off: off, n: lc.length, gap: gap, big: big.length };
+        v.axLayers = { ax: ax, off: off, n: lc.length, gap: gap, big: big.length, pos: pos };
         return v.axLayers;
     };
     // ── 🔌 하네스 (2026-12-04 사용자 요청 "커넥터를 클릭해서 HARNESS 연결을 만들고 코드를 배치") ──
