@@ -540,6 +540,7 @@
             var best = null;
             big.forEach(function (b) {
                 if (thk(b) >= sp.hi - sp.lo) return;
+                if (lo(b) < sp.lo - tol || hi(b) > sp.hi + tol) return;   // 그 상자 안에 든 판만 — 상자 밖 판(ADB)을 나사가 따라가 층 사이에 떠 있었다(실측 104438)
                 var touch = [lo(g) - lo(b), hi(g) - hi(b), lo(g) - hi(b), hi(g) - lo(b)].some(function (x) { return Math.abs(x) <= tol; });
                 if (touch && (best === null || thk(b) < thk(best))) best = b;
             });
