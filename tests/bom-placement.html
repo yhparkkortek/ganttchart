@@ -459,6 +459,19 @@ function clickAt(W, el, fx, fy) {
     D.querySelectorAll('#bp-meas [data-bm-del]')[2].dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true })); await sleep(60);
     ok(I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0].meas.length === 2, '각도도 ✕ 로 지움');
     D.querySelector('#bp-right [data-bp-act="angle"]').click(); await sleep(40);
+    // ⌀ 반지름·지름 — 원(중심 200,150 · R 60) 선을 누르면 바로, 아니면 세 점
+    D.querySelector('#bp-right [data-bp-act="radius"]').click(); await sleep(60);
+    ok(I.state.meas.on && I.state.meas.mode === 'rad', '⌀ 지름 버튼 → 반지름 재기');
+    mAt(261, 151); await sleep(80);
+    var lr = D.querySelector('#bp-meas .bm-lbl:not(.live)[data-bm-rad]');
+    ok(!!lr && Math.abs(+lr.getAttribute('data-bm-rad') - 60) < 1e-6 && /Ø 120\.00/.test(lr.textContent), '원 선 누르기 → R 60 · Ø 120 (' + (lr && lr.textContent) + ')');
+    mAt(1, 1); await sleep(30); mAt(399, 1); await sleep(30); mAt(399, 299); await sleep(80);
+    var lr2 = D.querySelectorAll('#bp-meas .bm-lbl:not(.live)[data-bm-rad]');
+    ok(lr2.length === 2 && Math.abs(+lr2[1].getAttribute('data-bm-rad') - 250) < 1e-6, '원 없는 자리 세 점 → 그 원 R 250 (' + (lr2[1] && lr2[1].textContent) + ')');
+    var smR = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0].meas;
+    ok(smR.length === 4 && smR[2].t === 'rad' && smR[2].by === 'pick' && smR[3].by === '3pt', '반지름도 자료에 저장(원 누르기·세 점 구분)');
+    for (var dr = 0; dr < 2; dr++) { var dls = D.querySelectorAll('#bp-meas [data-bm-del]'); dls[dls.length - 1].dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true })); await sleep(50); }
+    D.querySelector('#bp-right [data-bp-act="radius"]').click(); await sleep(40);
     var smz = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
     ok(smz.meas && smz.meas.length === 2 && smz.meas[0].a.x === 0 && smz.meas[0].b.x === 400, '잰 치수가 자료에 저장됨(도면 좌표)');
     W.bomPlacementClose && W.bomPlacementClose(); W.bomPlacementOpen(); I.dataW().active = sDxf.id; W.bomPlacementRender(); await sleep(300);

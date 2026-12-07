@@ -14,7 +14,8 @@
         stroke: 1.2,          // 선 굵기(px, 확대해도 같은 굵기)
         maxDepth: 6,          // 블록 안 블록 최대 깊이
         arcSeg: 48,           // 원호 한 바퀴를 몇 조각으로(타원·회전 블록용)
-        snapMax: 400000       // 📏 치수 재기 스냅 점(선 꼭짓점) 최대 개수 — 넘으면 앞에서부터만
+        snapMax: 400000,      // 📏 치수 재기 스냅 점(선 꼭짓점) 최대 개수 — 넘으면 앞에서부터만
+        circleMax: 50000      // 📏 반지름 재기용 원·호 최대 개수
     };
     // $INSUNITS → 단위 이름(모르면 '' — 숫자만 보여 준다)
     var UNITS = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm', 8: 'µin', 9: 'mil', 10: 'yd', 13: 'µm', 14: 'dm'
@@ -65,7 +66,7 @@
             });
         }
         // 선 모으기 — 모든 좌표는 변환을 거친 뒤 도면 좌표로 모은다
-        var polys = [], texts = [], skipped = {}, minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
+        var polys = [], texts = [], circles = [], skipped = {}, minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
         var ext = function (x, y) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; };
         var colorOf = function (r, inh) { var c = parseInt(get(r, 62, ''), 10); if (!c || c === 256 || c === 0) return inh || '#222'; return ACI[Math.abs(c)] || '#222'; };
         var walk = function (list, T, depth, inh) {
@@ -89,8 +90,15 @@
                         pts = xs.map(function (x, j) { return [num(x), num(ys[j])]; });
                         push(pts, (parseInt(get(r, 70, '0'), 10) & 1) === 1); break;
                     }
-                    case 'CIRCLE': push(arc(num(get(r, 10)), num(get(r, 20)), num(get(r, 40)), 0, 360), true); break;
-                    case 'ARC': push(arc(num(get(r, 10)), num(get(r, 20)), num(get(r, 40)), num(get(r, 50)), num(get(r, 51)))); break;
+                    case 'CIRCLE': case 'ARC': {
+                        var ccx = num(get(r, 10)), ccy = num(get(r, 20)), cr = num(get(r, 40));
+                        if (r.type === 'CIRCLE') push(arc(ccx, ccy, cr, 0, 360), true); else push(arc(ccx, ccy, cr, num(get(r, 50)), num(get(r, 51))));
+                        // 📏 반지름·지름 재기용 — 블록 배율이 가로·세로 같을 때만(다르면 타원이라 반지름이 하나가 아니다)
+                        var c0 = T(ccx, ccy), c1 = T(ccx + cr, ccy), c2 = T(ccx, ccy + cr);
+                        var r1 = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]), r2 = Math.hypot(c2[0] - c0[0], c2[1] - c0[1]);
+                        if (cr > 0 && Math.abs(r1 - r2) <= 1e-9 * Math.max(1, r1) && circles.length < P.circleMax) circles.push({ x: c0[0], y: c0[1], r: r1, arc: r.type === 'ARC' });
+                        break;
+                    }
                     case 'ELLIPSE': {
                         var mx = num(get(r, 11)), my = num(get(r, 21)), ra = Math.sqrt(mx * mx + my * my);
                         var t0 = num(get(r, 41, 0)) * 180 / Math.PI, t1 = num(get(r, 42, 2 * Math.PI)) * 180 / Math.PI;
@@ -171,6 +179,6 @@
             for (var qi = 0; qi < pp.length && si < snap.length; qi++) { snap[si++] = pp[qi][0]; snap[si++] = pp[qi][1]; }
         }
         return { svg: svg, n: polys.length + texts.length, skipped: skipped, w: W, h: H,
-            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap };
+            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, circles: circles };
     };
 })();

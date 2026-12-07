@@ -127,7 +127,7 @@
         page: {},           // sid → 보고 있는 쪽
         // 🏷 [2026-12-07 사용자 요청 "6자리 코드 칩을 골라서 보기"] null = 칩 전부 보임, {code:1} = 고른 코드 칩만(전체 해제 상태에서 품목을 눌러 켜고 끔)
         chipPick: null,
-        meas: { on: false, mode: 'dist', sid: '', a: null, b: null, hover: null },   // mode: dist(거리) | ang(각도 — 꼭짓점·팔 둘)   // 📏 DWG·DXF 치수 재기 — 잰 치수는 자료에 저장(sheet.meas, 도면 좌표)
+        meas: { on: false, mode: 'dist', sid: '', a: null, b: null, hover: null },   // mode: dist(거리) | ang(각도 — 꼭짓점·팔 둘) | rad(반지름·지름 — 원·호 누르기, 없으면 세 점)   // 📏 DWG·DXF 치수 재기 — 잰 치수는 자료에 저장(sheet.meas, 도면 좌표)
         leftFold: (function () { try { return localStorage.getItem('gantt_bomplace_leftfold') === '1'; } catch (e) { return false; } })()   // ◀ 왼쪽 목록 접기(이 PC)
     };
     // 이 코드 칩을 그릴까 — 칩 고르기(ST.chipPick) + 이 자료에서 숨긴 칩(sheet.hideCodes, 저장). 2D 핀·3D 칩이 같이 쓴다(js/95)
@@ -352,7 +352,7 @@
             var res = window._dxfToSvg(text);
             _prev[pk] = URL.createObjectURL(new Blob([res.svg], { type: 'image/svg+xml' }));
             _pages[k] = 1;
-            if (res.geo) _geo[k] = { g: res.geo, snap: res.snap || new Float64Array(0), grid: null };   // 📏 치수 재기용
+            if (res.geo) _geo[k] = { g: res.geo, snap: res.snap || new Float64Array(0), circles: res.circles || [], grid: null };   // 📏 치수 재기용
             var sk = Object.keys(res.skipped || {});
             if (sk.length) _cadNote[k] = _t('못 그린 요소: ', 'Not drawn: ') + sk.map(function (t) { return t + ' ' + res.skipped[t]; }).join(', ');
         } catch (e) {
@@ -918,6 +918,7 @@
                 + ((sh.kind === 'dxf' || sh.kind === 'dwg') && _geo[k]
                     ? '<button data-bp-act="measure" title="' + _esc(_t('치수 재기 — 두 점을 누르면 거리(선 꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 취소 · 끌기 = 이동)', 'Measure — click two points (snaps to vertices · Shift = horizontal/vertical · Esc = cancel)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode !== 'ang') + '">📏 ' + _esc(_t('치수', 'Measure')) + '</button>'
                       + '<button data-bp-act="angle" title="' + _esc(_t('각도 재기 — ① 꼭짓점 ② 한쪽 팔 ③ 다른 쪽 팔을 누르면 사이 각도(꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 한 점씩 취소)', 'Angle — click vertex, then a point on each arm (Shift = horizontal/vertical · Esc = undo point)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'ang') + '">∠ ' + _esc(_t('각도', 'Angle')) + '</button>'
+                      + '<button data-bp-act="radius" title="' + _esc(_t('반지름·지름 재기 — 원이나 호의 선을 누르면 바로(가까운 원이 초록 점선으로 보임) · 원 선이 없으면 둘레 위 세 점을 누르면 그 원 · Esc = 한 점씩 취소', 'Radius/diameter — click a circle or arc (highlighted), or three points on the rim · Esc = undo point')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'rad') + '">⌀ ' + _esc(_t('지름', 'Radius')) + '</button>'
  + (ST.meas.on || (sh.meas || []).length
                           ? '<select data-bp-measunit title="' + _esc(_t('치수 표시 단위', 'Measurement unit') + (_geo[k].g.units ? ' — ' + _t('도면 단위: ', 'drawing unit: ') + _geo[k].g.units : ' — ' + _t('도면에 단위가 없어 mm 로 봅니다', 'no unit in drawing — treated as mm'))) + '" style="' + (window._uiSelectStyle ? window._uiSelectStyle(!!measUnitPick()) : '') + '">'
                             + '<option value="">' + _esc(_t('도면 단위', 'Drawing unit') + (_geo[k].g.units ? ' (' + _geo[k].g.units + ')' : '')) + '</option>'
@@ -1288,19 +1289,42 @@
         if (!want || !UNIT_MM[want] || !UNIT_MM[from]) return { f: 1, u: g.units || '' };
         return { f: UNIT_MM[from] / UNIT_MM[want], u: want };
     };
+    // ⌀ 누른 자리 가까이(tol, 도면 단위) 지나는 원·호 — 호는 그 각도 범위 밖이어도 받는다(같은 원)
+    var measCircleAt = function (G, X, Y, tol) {
+        var cs = G.circles || [], best = null, bd = tol;
+        for (var i = 0; i < cs.length; i++) { var c = cs[i], d = Math.abs(Math.hypot(X - c.x, Y - c.y) - c.r); if (d < bd) { bd = d; best = c; } }
+        return best;
+    };
+    var measCircum = function (p1, p2, p3) {   // 세 점을 지나는 원(한 줄이면 null)
+        var ax = p1.x, ay = p1.y, bx = p2.x, by = p2.y, cx = p3.x, cy = p3.y;
+        var d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+        if (Math.abs(d) < 1e-12 * Math.max(1, Math.abs(ax) + Math.abs(bx) + Math.abs(cx))) return null;
+        var a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+        var ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d, uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+        return { x: ux, y: uy, r: Math.hypot(ax - ux, ay - uy) };
+    };
+    var measPxTol = function (G) { var img = document.querySelector('#bp-canvas img.bp-img'); var r = img && img.getBoundingClientRect(); return r && r.width ? 12 * G.g.w / r.width : 0; };
     var measFmt = function (v, u) { var a = Math.abs(v); return (a >= 1000 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : v.toFixed(3)) + (u ? ' ' + u : ''); };
     var drawMeasure = function () {
         var cv = document.getElementById('bp-canvas'), old = document.getElementById('bp-meas');
         if (old) old.remove();
         var sh = activeSheet(), G = measGeo(sh), M = ST.meas;
         if (!cv || !G || !sh) return;
-        if (M.sid !== sh.id) { M.sid = sh.id; M.a = null; M.b = null; M.hover = null; }
+        if (M.sid !== sh.id) { M.sid = sh.id; M.a = null; M.b = null; M.hover = null; M.hoverCirc = null; }
         var list = sh.meas || [];
         if (!M.on && !list.length) return;
         var g = G.g, cvt = measConv(g), u = cvt.u, kf = cvt.f;
         var fx = function (p) { return (p.x - g.minX) / g.w * 100; }, fy = function (p) { return (g.minY + g.h - p.y) / g.h * 100; };
-        var segs = list.map(function (m) { return { t: m.t, o: m.o, a: m.a, b: m.b, live: false }; });
-        if (M.on && M.mode === 'ang') {
+        var segs = list.map(function (m) { return { t: m.t, o: m.o, a: m.a, b: m.b, c: m.c, r: m.r, p: m.p, live: false }; });
+        if (M.on && M.mode === 'rad') {
+            if (M.a && M.hover) {   // 세 점 원 — 찍은 점 + 지금 자리
+                if (M.b) { var cc3 = measCircum(M.a, M.b, M.hover); if (cc3) segs.push({ t: 'rad', c: cc3, r: cc3.r, p: M.hover, live: true }); }
+                segs.push({ t: 'pts', pts: [M.a].concat(M.b ? [M.b] : []), live: true });
+            } else if (M.hoverCirc && M.hover) {
+                var hc = M.hoverCirc, an = Math.atan2(M.hover.y - hc.y, M.hover.x - hc.x);
+                segs.push({ t: 'rad', c: hc, r: hc.r, p: { x: hc.x + hc.r * Math.cos(an), y: hc.y + hc.r * Math.sin(an) }, live: true });
+            }
+        } else if (M.on && M.mode === 'ang') {
             if (M.a && M.b && M.hover) segs.push({ t: 'ang', o: M.a, a: M.b, b: M.hover, live: true });
             else if (M.a && M.hover) segs.push({ t: 'arm', a: M.a, b: M.hover, live: true });
         } else if (M.on && M.a && M.hover) segs.push({ a: M.a, b: M.hover, live: true });
@@ -1309,6 +1333,17 @@
         var lineHtml = function (q1, q2, live) { return '<line x1="' + fx(q1) + '" y1="' + fy(q1) + '" x2="' + fx(q2) + '" y2="' + fy(q2) + '" stroke="' + (live ? '#495057' : '#1c7ed6') + '" stroke-width="1.6"' + (live ? ' stroke-dasharray="5 4"' : '') + ' vector-effect="non-scaling-stroke"/>'; };
         var delHtml = function (s0, si) { return s0.live ? '' : '<a data-bm-del="' + si + '" title="' + _esc(_t('이 치수 지우기', 'Delete this measurement')) + '">✕</a>'; };
         segs.forEach(function (s0, si) {
+            if (s0.t === 'pts') { s0.pts.forEach(function (q) { h += ptHtml(q); }); return; }
+            if (s0.t === 'rad') {   // ⌀ 원 테두리 + 중심→누른 자리 반지름 선 + R·Ø
+                var ring = '';
+                for (var k3 = 0; k3 <= 64; k3++) { var t3 = k3 / 64 * 2 * Math.PI, q3 = { x: s0.c.x + s0.r * Math.cos(t3), y: s0.c.y + s0.r * Math.sin(t3) }; ring += (k3 ? ' ' : '') + fx(q3) + ',' + fy(q3); }
+                svg += '<polyline points="' + ring + '" fill="none" stroke="' + (s0.live ? '#2b8a3e' : '#1c7ed6') + '" stroke-width="' + (s0.live ? 2 : 1.6) + '"' + (s0.live ? ' stroke-dasharray="5 4"' : '') + ' vector-effect="non-scaling-stroke"/>'
+                    + lineHtml(s0.c, s0.p, s0.live);
+                var R = s0.r * kf;
+                h += ptHtml(s0.c) + '<div class="bm-lbl' + (s0.live ? ' live' : '') + '" data-bm-rad="' + R + '" style="left:' + fx(s0.p) + '%;top:' + fy(s0.p) + '%;">R ' + _esc(measFmt(R, u))
+                    + '<small>Ø ' + _esc(measFmt(R * 2, u)) + '</small>' + delHtml(s0, si) + '</div>';
+                return;
+            }
             if (s0.t === 'arm') { svg += lineHtml(s0.a, s0.b, true); h += ptHtml(s0.a); return; }
             if (s0.t === 'ang') {   // ∠ 꼭짓점 o, 팔 a·b — 사이 각도(0~180°) + 호
                 var o = s0.o, ax = s0.a.x - o.x, ay = s0.a.y - o.y, bx = s0.b.x - o.x, by = s0.b.y - o.y;
@@ -1343,6 +1378,22 @@
         var p = measPoint(ev); if (!p) return;
         var M = ST.meas;
         var rd = function (q) { return { x: Math.round(q.x * 1e6) / 1e6, y: Math.round(q.y * 1e6) / 1e6 }; };
+        if (M.mode === 'rad') {   // ⌀ 원·호를 누르면 바로, 아니면 둘레 위 세 점
+            var G2 = measGeo(activeSheet()), hit = !M.a && G2 ? measCircleAt(G2, p.x, p.y, measPxTol(G2)) : null, circ = null;
+            if (hit) circ = hit;
+            else if (!M.a) { M.a = p; M.hover = p; drawMeasure(); return; }
+            else if (!M.b) { if (p.x !== M.a.x || p.y !== M.a.y) M.b = p; M.hover = p; drawMeasure(); return; }
+            else {
+                circ = measCircum(M.a, M.b, p);
+                if (!circ) { if (window.showToast) window.showToast(_t('세 점이 한 줄 위에 있어 원을 만들 수 없습니다', 'The three points are on one line'), 'warning'); return; }
+            }
+            var an2 = Math.atan2(p.y - circ.y, p.x - circ.x), shR = activeSheet(dataW());
+            if (shR) {
+                (shR.meas || (shR.meas = [])).push({ t: 'rad', c: rd(circ), r: Math.round(circ.r * 1e6) / 1e6, p: rd({ x: circ.x + circ.r * Math.cos(an2), y: circ.y + circ.r * Math.sin(an2) }), by: hit ? 'pick' : '3pt' });
+                _dirty();
+            }
+            M.a = null; M.b = null; M.hover = p; M.hoverCirc = null; renderRight(); return;
+        }
         if (M.mode === 'ang') {   // ∠ ① 꼭짓점 ② 한쪽 팔 ③ 다른 쪽 팔 → 저장
             if (!M.a) M.a = p;
             else if (!M.b) { if (p.x !== M.a.x || p.y !== M.a.y) M.b = p; }
@@ -1370,7 +1421,12 @@
         if (!ST.meas.on || !ev.target.closest || !ev.target.closest('#bp-canvas')) return;
         if (_measRaf) return;
         var e2 = { clientX: ev.clientX, clientY: ev.clientY, shiftKey: ev.shiftKey };
-        _measRaf = requestAnimationFrame(function () { _measRaf = 0; var p = measPoint(e2); if (p) { ST.meas.hover = p; drawMeasure(); } });
+        _measRaf = requestAnimationFrame(function () {
+            _measRaf = 0; var p = measPoint(e2); if (!p) return;
+            ST.meas.hover = p;
+            if (ST.meas.mode === 'rad' && !ST.meas.a) { var G3 = measGeo(activeSheet()); ST.meas.hoverCirc = G3 ? measCircleAt(G3, p.x, p.y, measPxTol(G3)) : null; }
+            drawMeasure();
+        });
     };
     var _panSwallow = false, _midLast = 0;
     var wireView = function (box) {
@@ -1638,8 +1694,8 @@
             renderRight(); return;
         }
         if (a === 'zoom0') { ST.fit = true; renderRight(); return; }
-        if (a === 'measure' || a === 'angle') {
-            var md = a === 'angle' ? 'ang' : 'dist';
+        if (a === 'measure' || a === 'angle' || a === 'radius') {
+            var md = a === 'angle' ? 'ang' : a === 'radius' ? 'rad' : 'dist';
             ST.meas.on = !(ST.meas.on && ST.meas.mode === md); ST.meas.mode = md;
             ST.meas.a = null; ST.meas.b = null; ST.meas.hover = null;
             if (ST.meas.on) { ST.armed = ''; ST.armPt = null; }
