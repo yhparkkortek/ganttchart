@@ -516,8 +516,11 @@
         var units = Object.keys(byU).filter(function (u) { return byU[u] && Array.isArray(byU[u].rows) && byU[u].rows.length; });
         if (!units.length) return { summary: '프로젝트 ' + src.label + ' 에 저장된 BOM 이 없다 — BOM 탭에서 SAP 조회를 한 번 해야 저장된다.' };
         var wantU = units.filter(function (u) { return new RegExp('(^|[^A-Za-z])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)', 'i').test(q); });
+        var missU = ((q.match(/\b[A-Z]{2,4}(?=\s*(BOM|bom|모델))/g) || []).filter(function (w) { return !/^(BOM|MC|PM|SAP|ES|PP|MP|DR|DVR|PRA|PN|KTK)$/.test(w); })
+            .filter(function (w) { return units.every(function (u) { return u.toUpperCase() !== w; }); }));
         if (wantU.length) units = wantU;
-        var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세)$/i;
+        else if (missU.length) return { summary: '프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : '') + ' 의 저장된 BOM 에 ' + missU.join(', ') + ' 모델이 없다 — 이 프로젝트 BOM 모델: ' + Object.keys(byU).join(', ') + '. 다른 프로젝트라면 프로젝트 이름을 같이 말해 달라고 하라.' };
+        var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세|자재그룹별|자재그룹|그룹별|그룹|개수|몇개|종류|수량|별|들어가|쓰여|쓰인|무슨)$/i;
         var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/(은|는|이|가|을|를|에|의|도)$/, ''); })
             .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
         var AL = window.QA_BOM_WORD_ALIASES || {};
@@ -540,6 +543,7 @@
                 return;
             }
             L.push(head + ' · 찾은 것 ' + hit.length + '줄');
+            if (!hit.length) L.push('   (없음 — 이 모델 BOM 의 자재그룹: ' + Object.keys(rows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 20).join(', ') + ')');
             total += hit.length;
             hit.slice(0, 40).forEach(function (r) {
                 var price = num(r.STPRS1) && num(r.PEINH1) ? ' · 단가 ' + (Math.round(num(r.STPRS1) / num(r.PEINH1) * 100) / 100) + '원' : '';
