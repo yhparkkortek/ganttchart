@@ -9980,7 +9980,7 @@ def doc_dwg_dxf():
     if not dxf:
         if why == 'no_converter':
             return jsonify({'ok': False, 'noConverter': True,
-                            'error': '이 PC 에 DWG 변환기가 없습니다 — ODA File Converter(무료)를 설치하면 창 안에서 보입니다.'}), 501
+                            'error': '이 PC 에 DWG 변환기가 없습니다 — LibreDWG(저장소 tools/libredwg/) 또는 ODA File Converter 를 두면 창 안에서 보입니다.'}), 501
         return jsonify({'ok': False, 'error': why}), 500
     return send_file(dxf, mimetype='text/plain', as_attachment=False,
                      download_name=os.path.splitext(name)[0] + '.dxf')

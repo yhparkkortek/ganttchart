@@ -993,7 +993,7 @@
             return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop" style="text-align:left;">'
                 + '<div style="font-size:14px; color:#333; margin-bottom:6px;">📐 <b>' + _esc((sh.file && sh.file.orig) || sh.title) + '</b></div>'
                 + _esc(_t('DWG 는 닫힌 형식이라 변환기가 있는 PC 에서 한 번 열어야 합니다 — 그러면 변환 결과가 NAS 에 저장돼 다른 PC(이 PC 포함)는 변환기 없이 봅니다.', 'Open it once on a PC with a converter — the result is saved on the NAS and every other PC can view it.')) + '<br>'
-                + '① ' + _esc(_t('ODA File Converter(무료, Open Design Alliance 사이트)를 설치하면 — 다시 열 때 자동으로 보입니다(백엔드가 찾아 씁니다).', 'Install ODA File Converter (free) and reopen.')) + '<br>'
+                + '① ' + _esc(_t('LibreDWG(무료, GitHub LibreDWG/libredwg 릴리스의 win64 zip 을 앱 폴더 tools/libredwg 에 풀기) 또는 ODA File Converter 를 두면 — 백엔드 재시작 뒤 자동으로 보입니다.', 'Put LibreDWG in tools/libredwg (or install ODA File Converter) and restart the backend.')) + '<br>'
                 + '② ' + _esc(_t('또는 CAD 에서 DXF·PDF 로 저장해 올리면 바로 보입니다.', 'Or save as DXF/PDF from CAD and upload.')) + '<br>'
                 + '③ <button data-bp-act="open" style="' + BTN('accent') + '">🖥 ' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '</button> '
                 + _esc(_t('(DWG TrueView 등) — 화면을 Win+Shift+S 로 캡처해 Ctrl+V 하면 그 위에 찍을 수 있습니다.', '— capture with Win+Shift+S and Ctrl+V.'))
