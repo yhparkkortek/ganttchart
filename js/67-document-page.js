@@ -7106,6 +7106,7 @@
     // 📐 9포인트는 **표 폭을 안 바꾼다**(2026-12-07 사용자 요청 "접고 펼치면 도표가 깨진다 — 문서 너비는 그대로")
     //    — 열을 늘리지 않고 그 샘플 바로 아래 한 줄(전체 폭)에 X/Y/Lv × 1~9 작은 표를 펼친다.
     //    머리글 ▸ = 전부, 샘플마다 Uniformity 칸의 ▸ 9P = 그 샘플만.
+    var CHK_PROTO_PRE = '시제품:';   // 점검표 시제품담당자 열쇠 접두어(보증은 옛 열쇠 그대로)
     window._docOpticalTogglePts = function () {
         window._docState.opticalPtsOpen = !window._docState.opticalPtsOpen;
         window._docState.opticalPtsRows = {};
@@ -8669,6 +8670,18 @@
                        + '<th>' + _esc(_t('개발담당자', 'Dev')) + '</th>'
                        + '<th>' + _esc(_t('시제품담당자', 'Proto')) + '</th>'
                        + '<th>' + _esc(_t('제품보증담당자', 'QA')) + '</th></tr>';
+                    // ☑ [2026-12-07 사용자 요청 "전체 선택 해제"] 열마다 전체 켜기/끄기 — 지금 보이는 줄에만
+                    if (items.length) {
+                        var allChip = function (pre, c) {
+                            return '<span class="doc-chk doc-chkall" data-doc-chkall="' + _esc(sh.key + '\u0001' + (pre || '') + c) + '"'
+                                 + ' title="' + _esc(_t('‘' + c + '’ 열 전체 선택 / 다시 누르면 전체 해제', 'Select / clear the whole column')) + '">'
+                                 + _esc(_t('전체', 'All')) + '</span>';
+                        };
+                        var allCell = function (cols, pre) { return '<th style="white-space:nowrap; font-weight:normal;">' + cols.map(function (c) { return allChip(pre, c); }).join('') + '</th>'; };
+                        h += '<tr class="doc-noprint doc-chkall-row"><th></th><th style="font-weight:normal; font-size:10.5px; color:#868e96; text-align:right;">'
+                           + _esc(_t('열 전체 선택 · 해제 →', 'Select / clear column →')) + '</th>'
+                           + allCell(['점검요청', '해당없음']) + allCell(['합격', '불합격', 'N/A'], CHK_PROTO_PRE) + allCell(['합격', '불합격', 'N/A']) + '</tr>';
+                    }
                     // 🧩 [2026-11-09 요청] 항목(묶음)은 **한 칸으로 묶는다**(rowspan).
                     //    ⚠️ 항목마다 줄이 **둘**(점검 줄 + Note 줄)이라 묶는 높이는 개수 × 2 다.
                     var span = {};
@@ -8687,9 +8700,11 @@
                     }
                     items.forEach(function (it, n) {
                         var base = 'chk|' + sh.key + '|' + it.id + '|';
-                        var cell = function (cols) {
+                        // ⚠️ [2026-12-07] 시제품·보증 두 묶음이 같은 열쇠(`…|합격`)를 써서 한쪽을 누르면 다른 쪽도 켜졌다.
+                        //    보증은 옛 열쇠 그대로(원본저장 Word 의 qa 칸이 그걸 읽는다), 시제품만 `시제품:` 을 붙인다.
+                        var cell = function (cols, pre) {
                             return '<td style="text-align:center; white-space:nowrap;">' + cols.map(function (c) {
-                                var k = base + c, on = _docData(form.id).fields[k] === 'O';
+                                var k = base + (pre || '') + c, on = _docData(form.id).fields[k] === 'O';
                                 // ⚠️ 색은 인라인이 아니라 **클래스**(`.doc-chk` / `.on`)로 — 팔레트가 먹어야 한다
                                 return '<span class="doc-chk' + (on ? ' on' : '') + '" data-doc-chk="' + _esc(k) + '"'
                                      + ' title="' + _esc(c) + '">' + _esc(c) + (on ? ' O' : '') + '</span>';
@@ -8728,7 +8743,7 @@
                                          + ' class="doc-noprint" title="' + _esc(_t('이 줄 빼기', 'remove'))
                                          + '" style="color:#b1432f; margin-left:4px;">✕</a>' : '')
                            + '</td>'
-                           + cell(['점검요청', '해당없음']) + cell(['합격', '불합격', 'N/A']) + cell(['합격', '불합격', 'N/A'])
+                           + cell(['점검요청', '해당없음']) + cell(['합격', '불합격', 'N/A'], CHK_PROTO_PRE) + cell(['합격', '불합격', 'N/A'])
                            + '</tr>'
                            // 📝 확인자 의견 줄 — 원본이 항목마다 하나씩 들고 있다.
                            //   ⚠️ [2026-11-09 요청] 굵은 `Note` 글자는 **지웠다**(항목 칸은 위에서 묶인다)
@@ -9425,7 +9440,8 @@
                         var pt = '<table class="opt-pts"><tr><th>9P</th>';
                         for (var hp = 1; hp <= 9; hp++) pt += '<th>' + hp + '</th>';
                         pt += '</tr>';
-                        [['X', 'pointsX', '305'], ['Y', 'pointsY', '335'], ['Lv', 'points', '']].forEach(function (a) {
+                        // 2026-12-07 사용자 요청 "X/Y는 비우고 Lv만 입력" — 9포인트는 Lv 한 줄만(예전 X/Y 값은 저장에 남아 있고 엑셀 자리는 비워 둔다)
+                        [['Lv', 'points', '']].forEach(function (a) {
                             var arr = it[a[1]] || [];
                             pt += '<tr><th>' + a[0] + '</th>';
                             for (var p = 0; p < 9; p++) pt += '<td>' + (ro ? _esc(arr[p] || '') : IN(key(a[1] + '|' + p), arr[p] || '', 'pt', a[2])) + '</td>';
@@ -9667,6 +9683,28 @@
         };
         // ✅ 점검표 칸 켜고 끄기 — 위임으로 받는다(167항목 × 8칸에 핸들러를 달지 않는다)
         body.onclick = function (e) {
+            // ☑ 열 전체 선택/해제 — 그 표에 지금 보이는 같은 열 칸만. 다 켜져 있으면 전부 끄고, 아니면 전부 켠다.
+            var ca = e.target && e.target.closest ? e.target.closest('[data-doc-chkall]') : null;
+            if (ca) {
+                var cp = ca.getAttribute('data-doc-chkall').split('\u0001');
+                var tail = '|' + cp[1], head = 'chk|' + cp[0] + '|';
+                var tbl = ca.closest('table');
+                var cells = [].slice.call(tbl ? tbl.querySelectorAll('[data-doc-chk]') : []).filter(function (x) {
+                    var kk = x.getAttribute('data-doc-chk');
+                    return kk.indexOf(head) === 0 && kk.slice(-tail.length) === tail && kk.slice(head.length).split('|').length === 2;
+                });
+                if (!cells.length) return;
+                var dd = _docData(form.id);
+                var allOn = cells.every(function (x) { return dd.fields[x.getAttribute('data-doc-chk')] === 'O'; });
+                cells.forEach(function (x) {
+                    var kk = x.getAttribute('data-doc-chk');
+                    if (allOn) delete dd.fields[kk]; else dd.fields[kk] = 'O';
+                    x.classList.toggle('on', !allOn);
+                    x.textContent = x.getAttribute('title') + (!allOn ? ' O' : '');
+                });
+                _markDirty();
+                return;
+            }
             var el = e.target && e.target.closest ? e.target.closest('[data-doc-chk]') : null;
             if (el) {
                 var k = el.getAttribute('data-doc-chk');
@@ -10686,7 +10724,8 @@
                         var tkey = base + 'text';
                         push([it.g, _hasOwn(formId, tkey) ? d.fields[tkey] : it.q,
                               on(['점검요청', '해당없음']),
-                              on(['합격', '불합격', 'N/A']), on(['합격', '불합격', 'N/A']),
+                              on(['합격', '불합격', 'N/A'].map(function (c) { return CHK_PROTO_PRE + c; })).replace(new RegExp(CHK_PROTO_PRE, 'g'), ''),
+                              on(['합격', '불합격', 'N/A']),
                               d.fields[base + 'note'] || ''], 'tdata');
                     });
                     push([], 'gap');

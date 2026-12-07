@@ -3108,6 +3108,8 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body .doc-chk { display:inline-block; min-width:30px; margin:0 1px; padding:1px 3px; cursor:pointer;
     border:1px solid #cfe3e5; border-radius:4px; font-size:10px; line-height:14px; background:#fff; color:#adb5bd; }
 #doc-page-body .doc-chk.on { background:#00707d; color:#fff; border-color:#00707d; }
+#doc-page-body .doc-chk.doc-chkall { border-style:dashed; font-size:10px; color:#868e96; background:transparent; }
+#doc-page-body tr.doc-chkall-row > th { background:#f8fbfb; padding:2px 4px; }
 
 /* 📦 지금 보고 있는 회차 줄 — 색은 테마색이 **아니라 보색**이다(사용자 지시 2026-11-09).
    ⚠️⚠️ 여기는 **팔레트를 안 쓸 때의 기본값**이고, 라이브는 js/21 `_cpApplyLive` 가 덮는다.

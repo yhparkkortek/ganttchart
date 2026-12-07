@@ -142,7 +142,8 @@
             eq('펼쳐도 열 수 그대로(머리글)', t.querySelectorAll('thead th').length, cols0);
             ok('펼쳐도 표 폭 그대로', Math.abs(t.getBoundingClientRect().width - w0) < 1, w0 + ' → ' + t.getBoundingClientRect().width);
             ok('표가 바깥 상자보다 넓지 않다', t.scrollWidth <= t.parentNode.clientWidth + 1, t.scrollWidth + ' / ' + t.parentNode.clientWidth);
-            eq('9포인트 입력칸 2×27', t.querySelectorAll('input[data-doc-opt*="|points"]').length, 54);
+            eq('9포인트 입력칸 = Lv 만 2×9', t.querySelectorAll('input[data-doc-opt*="|points"]').length, 18);
+            eq('X/Y 9포인트 입력칸 없음', t.querySelectorAll('input[data-doc-opt*="|pointsX"],input[data-doc-opt*="|pointsY"]').length, 0);
             [255, 282, 282, 255, 322, 275, 258, 298, 271].forEach(function (v, i) {
                 var el = t.querySelector('input[data-doc-opt="0|points|' + i + '"]');
                 el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -226,6 +227,33 @@
             var rowsG = (window.tabData.documents['sample-report@PROTO A'] || {}).opticalLogs || [];
             eq('2건 더 들어와 4건', rowsG.length, 4);
             eq('T003 은 NAS 에 있던 파일에 연결', ((rowsG[2] || {}).files || [])[0] && rowsG[2].files[0].name, 'PROTO A_T003_Final_Report.txt');
+
+            // ☑ 2026-12-07 사용자 요청 — 점검표 열 전체 선택/해제 + 시제품·보증 열쇠 분리
+            LOG.push('── H. 점검표 열 전체 선택 · 해제 ──');
+            var dF = (window.tabData.documents['sample-report@PROTO A'] || {}).fields || {};
+            var chip = body.querySelector('[data-doc-chkall$="\u0001점검요청"]');
+            ok('열 전체 칩이 있다', !!chip);
+            var tblC = chip && chip.closest('table');
+            var colCells = function (tail) { return [].slice.call(tblC.querySelectorAll('[data-doc-chk]')).filter(function (x) { return x.getAttribute('data-doc-chk').slice(-tail.length) === tail; }); };
+            var reqN = colCells('|점검요청').length;
+            ok('점검요청 칸이 여러 개', reqN > 1, reqN);
+            chip.click(); await sleep(20);
+            eq('한 번 누르면 그 열 전부 켜짐', colCells('|점검요청').filter(function (x) { return x.classList.contains('on'); }).length, reqN);
+            eq('다른 열(해당없음)은 그대로', colCells('|해당없음').filter(function (x) { return x.classList.contains('on'); }).length, 0);
+            chip.click(); await sleep(20);
+            eq('다시 누르면 전부 해제', colCells('|점검요청').filter(function (x) { return x.classList.contains('on'); }).length, 0);
+            dF = (window.tabData.documents['sample-report@PROTO A'] || {}).fields || {};
+            eq('해제 뒤 저장 값도 없음', Object.keys(dF).filter(function (k) { return /\|점검요청$/.test(k); }).length, 0);
+            var protoChip = body.querySelector('[data-doc-chkall$="\u0001시제품:합격"]');
+            protoChip.click(); await sleep(20);
+            var pN = colCells('|시제품:합격').length;
+            ok('시제품 합격 전체 켜짐', pN > 0 && colCells('|시제품:합격').every(function (x) { return x.classList.contains('on'); }), pN);
+            eq('보증 합격 열은 같이 안 켜진다(열쇠 분리)', colCells('|합격').filter(function (x) { return x.classList.contains('on'); }).length, 0);
+            window._docRender(); await sleep(30);
+            body = document.getElementById('doc-page-body');
+            tblC = body.querySelector('[data-doc-chkall$="\u0001점검요청"]').closest('table');
+            eq('다시 그려도 보증 합격은 꺼진 채', colCells('|합격').filter(function (x) { return x.classList.contains('on'); }).length, 0);
+            ok('엑셀 DATA 의 시제품 열에 합격', /\|합격\|\|/.test(window._docToAoa('sample-report').map(function (r) { return r.join('|'); }).join('\n')));
         } catch (e) {
             ok('예외 없이 끝까지', false, e && e.stack);
         } finally {
