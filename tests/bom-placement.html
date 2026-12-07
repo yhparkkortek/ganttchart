@@ -498,6 +498,26 @@ function clickAt(W, el, fx, fy) {
       await sleep(150); W._bpPrintHook = null;
     };
     var setPr = async function (key, v) { var el = D.querySelector('#bp-printbar [data-bp-pr="' + key + '"]'); if (!el) return false; el.value = v; el.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(120); return true; };
+    // ⊢ 축척 막대 — 화면: 막대 길이 = 그 값 × (화면 px / 도면 단위), 확대해도 맞음
+    var sbCheck = function () {
+      var el = D.getElementById('bp-sbar'), bb = el && el.querySelector('b'), G = I.measGeo(), im = D.querySelector('#bp-canvas img.bp-img');
+      if (!el || el.style.display === 'none' || !bb || !G) return null;
+      var r = im.getBoundingClientRect(), wpx = (I.state && false) || (D.getElementById('bp-canvas').getAttribute('data-rot') % 180 ? r.height : r.width);
+      var want = +el.getAttribute('data-len') * wpx / G.g.w;
+      return { got: bb.getBoundingClientRect().width, want: want, el: el };
+    };
+    var sb1 = sbCheck();
+    ok(sb1 && Math.abs(sb1.got - sb1.want) < 1.5 && sb1.got >= 50 && sb1.got <= 140, '⊢ 축척 막대 — 길이가 도면 단위와 맞음 (' + (sb1 && Math.round(sb1.got) + 'px/' + Math.round(sb1.want) + 'px, style ' + sb1.el.querySelector('b').style.width + ' = ' + sb1.el.textContent) + ')');
+    var stR = D.getElementById('bp-stage').getBoundingClientRect(), sbR = sb1 && sb1.el.getBoundingClientRect();
+    ok(sbR && sbR.left >= stR.left && sbR.bottom <= stR.bottom + 1 && sbR.bottom > stR.bottom - 40 && sbR.left < stR.left + 40, '막대는 화면 왼쪽 아래');
+    D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); await sleep(60); D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); await sleep(60); D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); await sleep(200);
+    var sb2 = sbCheck();
+    ok(sb2 && Math.abs(sb2.got - sb2.want) < 1.5 && sb2.el.getAttribute('data-len') !== sb1.el.getAttribute('data-len') || (sb2 && Math.abs(sb2.got - sb2.want) < 1.5 && Math.abs(sb2.got - sb1.got) > 5), '확대하면 막대도 따라 바뀜 (' + (sb2 && sb2.el.textContent + ' ' + Math.round(sb2.got) + 'px') + ')');
+    D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(150);
+    D.querySelector('#bp-right [data-bp-act="cad-sbar"]').click(); await sleep(150);
+    ok(!sbCheck() && W.localStorage.getItem('gantt_bomplace_sbar_off') === '1', '⊢ 끄면 숨김 (이 PC 에 기억)');
+    D.querySelector('#bp-right [data-bp-act="cad-sbar"]').click(); await sleep(150);
+    ok(!!sbCheck(), '다시 켜면 보임');
     D.querySelector('#bp-right [data-bp-act="cad-print"]').click(); await sleep(150);
     ok(!!D.getElementById('bp-printbar') && /맞춤/.test(D.getElementById('bp-print-info').textContent), '🖨 → 용지·방향·축척 줄이 열림 (' + (D.getElementById('bp-print-info') || {}).textContent + ')');
     await doPrint();
@@ -523,6 +543,8 @@ function clickAt(W, el, fx, fy) {
       var c1 = pDoc.querySelector('.bpp-cv').getBoundingClientRect();
       ok(Math.abs(pPlan.k - 1) < 1e-9 && Math.abs(c1.width - pPlan.W0 * pxPerMm) < 2 && Math.abs(c1.height - pPlan.H0 * pxPerMm) < 2, '1:1 → 종이 위 크기 = 도면 크기 (' + Math.round(pPlan.W0) + '×' + Math.round(pPlan.H0) + 'mm, 화면 ' + Math.round(c1.width) + '×' + Math.round(c1.height) + 'px)');
       ok(pPlan.over ? pDoc.querySelectorAll('.bpp-sheet').length === 1 : true, '넘쳐도 기본은 한 장(지금 화면 가운데)');
+      var psb = pDoc.querySelector('.bpp-sbar'), psv = psb && parseFloat(psb.querySelectorAll('span')[1].textContent), pbw = psb && psb.querySelector('b').getBoundingClientRect().width;
+      ok(psb && /mm/.test(psb.textContent) && /1:1/.test(psb.textContent) && Math.abs(pbw - psv * pxPerMm) < 1.5, '🖨 인쇄 축척 막대 = 종이 위 진짜 길이 (' + (psb && psb.textContent + ' → ' + Math.round(pbw) + 'px') + ')');
     } else ok(false, '1:1 인쇄 문서');
     // 여러 장: 도면이 A4 의 몇 배가 되도록 축척을 고른다
     var Wd = pPlan ? Math.max(pPlan.W0, pPlan.H0) : 300, big = Math.max(2, Math.ceil(600 / Wd));

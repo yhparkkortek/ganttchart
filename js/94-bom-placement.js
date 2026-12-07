@@ -406,6 +406,7 @@
             + '<span style="color:#555; min-width:26px; text-align:center; font-size:11.5px;" title="' + _esc(_t('보기 회전 각도', 'View rotation')) + '">' + rotOf(sh) + '°</span>'
             + '<button data-bp-act="rot-r" title="' + _esc(_t('오른쪽으로 90° 돌려 보기', 'Rotate view 90° right')) + '" style="' + BTN() + '">⟳</button>'
             + '<button data-bp-act="cad-dark" title="' + _esc(_t('검은 배경(CAD 화면처럼) ↔ 흰 배경 — 이 PC 에 기억', 'Dark background ↔ white')) + '" style="' + PILL(cadDark()) + '">◐ ' + _esc(_t('검은 배경', 'Dark')) + '</button>'
+            + '<button data-bp-act="cad-sbar" title="' + _esc(_t('축척 막대 보이기/숨기기 — 화면 왼쪽 아래(확대를 따라감)와 인쇄 종이에 · 이 PC 에 기억', 'Show/hide scale bar (screen and print)')) + '" style="' + PILL(sbarOn()) + '">⊢ ' + _esc(_t('축척 막대', 'Scale bar')) + '</button>'
             + '<button data-bp-act="cad-png" title="' + _esc(_t('지금 보이는 레이어·배경 그대로 도면 전체를 PNG 그림으로 저장', 'Save the whole drawing as PNG (current layers/background)')) + '" style="' + BTN() + '">🖼 ' + _esc(_t('그림 저장', 'Save PNG')) + '</button>'
             + '<button data-bp-act="cad-print" title="' + _esc(_t('인쇄 — 용지·방향·축척(1:N)을 고르고 인쇄. 보이는 그대로(레이어·회전·핀·치수) 흰 바탕, PDF 로 저장도 인쇄 창에서', 'Print — choose paper/orientation/scale (1:N)')) + '" style="' + PILL(!!ST.printOpen) + '">🖨 ' + _esc(_t('인쇄', 'Print')) + '</button>'
             + '<span id="bp-xy" title="' + _esc(_t('커서 자리 도면 좌표 (Shift+끌기 = 그 영역 확대)', 'Cursor coordinates (Shift+drag = zoom to area)')) + '" style="margin-left:auto; color:#888; font:11px/1 monospace; white-space:nowrap;"></span>';
@@ -469,6 +470,37 @@
             }, 'image/png');
         };
         im.src = src;
+    };
+    // ⊢ 축척 막대 (2026-12-07 사용자 요청 "DWG 축척 막대 표시") — 화면은 왼쪽 아래에 붙어 확대·축소를 따라가고,
+    //    인쇄엔 종이 위 진짜 길이로 찍힌다. 단위는 치수와 같은 표시 단위(measConv). 끄기는 이 PC 기억 gantt_bomplace_sbar_off.
+    var sbarOn = function () { try { return localStorage.getItem('gantt_bomplace_sbar_off') !== '1'; } catch (e) { return true; } };
+    var sbarNice = function (raw) {   // raw 이하에서 가장 큰 1·2·5×10ⁿ
+        if (!(raw > 0)) return 0;
+        var p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+        return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p;
+    };
+    var sbarFmt = function (v) { return String(+v.toPrecision(6)); };
+    var sbarHtml = function (len, label, extra) {
+        return '<span>0</span><b style="width:' + len + ';"></b><span>' + _esc(label) + '</span>' + (extra ? '<small>' + _esc(extra) + '</small>' : '');
+    };
+    // 화면 막대 — 그림 크기가 바뀔 때마다(ResizeObserver) 다시 잰다
+    var drawScaleBar = function () {
+        var el = document.getElementById('bp-sbar'); if (!el) return;
+        var sh = activeSheet(), G = measGeo(sh), img = document.querySelector('#bp-canvas img.bp-img');
+        if (!G || !img || !sbarOn()) { el.style.display = 'none'; return; }
+        var px = imgPx(img).w / G.g.w;   // 화면 px / 도면 단위
+        if (!(px > 0)) { el.style.display = 'none'; return; }
+        var cv = measConv(G.g), pxD = px / cv.f, v = sbarNice(130 / pxD);
+        el.innerHTML = sbarHtml(Math.round(v * pxD) + 'px', sbarFmt(v) + (cv.u ? ' ' + cv.u : ''));
+        el.setAttribute('data-len', String(v)); el.style.display = '';
+    };
+    var _sbarRO = null;
+    var sbarWatch = function () {
+        if (_sbarRO) { _sbarRO.disconnect(); _sbarRO = null; }
+        var img = document.querySelector('#bp-canvas img.bp-img');
+        if (!img || !document.getElementById('bp-sbar') || typeof ResizeObserver === 'undefined') return;
+        _sbarRO = new ResizeObserver(function () { drawScaleBar(); }); _sbarRO.observe(img);
+        drawScaleBar();
     };
     // 🖨 인쇄 (2026-12-07 사용자 요청 "DWG 인쇄 기능" → 같은 날 "축척 맞춰 인쇄") — 지금 보이는 그대로(레이어·회전·핀·치수) 흰 바탕.
     //    그림은 SVG 그대로라 종이에서도 선이 깨지지 않는다. 핀·치수는 화면 DOM 을 복제하고 화면 CSS(#bp-style)를 그대로 쓴다
@@ -558,6 +590,11 @@
         var title = String(sh.title || (sh.file && sh.file.name) || 'drawing');
         var d0 = new Date(), ds = d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2);
         var mm = function (v) { return (+v.toFixed(3)) + 'mm'; };
+        var sbarP = '';
+        if (sbarOn()) {   // ⊢ 종이 위 진짜 길이 — 1 표시 단위 = 종이 k·fmm/f mm
+            var cvP = measConv(G.g), fmmP = UNIT_MM[G.g.units || 'mm'] || 1, mmPer = pl.k * fmmP / cvP.f, vP = sbarNice(40 / mmPer);
+            if (vP > 0) sbarP = '<div class="bp-sbar bpp-sbar">' + sbarHtml(mm(vP * mmPer), sbarFmt(vP) + ' ' + (cvP.u || 'mm'), prFmtRatio(pl.k)) + '</div>';
+        }
         var pages = [];
         for (var j = 0; j < pl.rows; j++) for (var i = 0; i < pl.cols; i++) {
             var L, T;
@@ -567,7 +604,7 @@
                 T = pl.H <= pl.ah ? (pl.ah - pl.H) / 2 : Math.min(0, Math.max(pl.ah - pl.H, pl.ah / 2 - cy * pl.H));
             }
             var cap = title + ' · ' + ds + ' · ' + (pl.fit ? _t('맞춤', 'fit') + ' ' : '') + prFmtRatio(pl.k) + ' · ' + pl.paper + (a ? ' · ' + a + '°' : '') + (pl.n > 1 ? ' · ' + (j * pl.cols + i + 1) + '/' + pl.n + ' (' + (j + 1) + _t('행 ', 'r ') + (i + 1) + _t('열', 'c') + ')' : '');
-            pages.push('<div class="bpp-sheet"><div class="bpp-cap">' + _esc(cap) + '</div><div class="bpp-win"><div id="bp-canvas" class="bpp-cv" data-rot="' + a + '" style="left:' + mm(L) + ';top:' + mm(T) + ';"></div></div></div>');
+            pages.push('<div class="bpp-sheet"><div class="bpp-cap">' + _esc(cap) + '</div><div class="bpp-win"><div id="bp-canvas" class="bpp-cv" data-rot="' + a + '" style="left:' + mm(L) + ';top:' + mm(T) + ';"></div>' + sbarP + '</div></div>');
         }
         var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + _esc(title) + '</title><style>'
             + (st ? st.textContent : '')
@@ -579,6 +616,7 @@
             + '.bpp-win{position:relative;width:' + mm(pl.aw) + ';height:' + mm(pl.ah) + ';overflow:hidden;}'
             + '#bp-canvas.bpp-cv{position:absolute;margin:0;width:' + mm(pl.W) + ';height:' + mm(pl.H) + ';overflow:hidden;}'
             + '#bp-canvas .bp-pin{cursor:default;}'
+            + '.bpp-sbar{position:absolute;left:2mm;bottom:2mm;z-index:9;}'
             + '</style></head><body>' + pages.join('') + '</body></html>';
         var old = document.getElementById('bp-print-frame'); if (old) old.remove();
         var fr = document.createElement('iframe'); fr.id = 'bp-print-frame';
@@ -948,6 +986,10 @@
             '#bp-canvas[data-rot="90"] .bp-pin{transform:translate(-50%,-50%) rotate(-90deg);}', '#bp-canvas[data-rot="180"] .bp-pin{transform:translate(-50%,-50%) rotate(-180deg);}', '#bp-canvas[data-rot="270"] .bp-pin{transform:translate(-50%,-50%) rotate(-270deg);}',
             '#bp-canvas[data-rot="90"] #bp-meas .bm-lbl{transform:translate(-50%,-50%) rotate(-90deg) !important;}', '#bp-canvas[data-rot="180"] #bp-meas .bm-lbl{transform:translate(-50%,-50%) rotate(-180deg) !important;}', '#bp-canvas[data-rot="270"] #bp-meas .bm-lbl{transform:translate(-50%,-50%) rotate(-270deg) !important;}',
             '#bp-findov{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:4;}',
+            '.bp-sbar{display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,.9);border:1px solid #ced4da;border-radius:4px;padding:2px 7px;font:600 11px/14px Arial,sans-serif;color:#222;white-space:nowrap;}',
+            '.bp-sbar b{display:block;flex:none;height:7px;border:1.5px solid #222;box-sizing:border-box;background:linear-gradient(90deg,#222 50%,#fff 50%);}',
+            '.bp-sbar small{font-weight:400;color:#555;margin-left:3px;}',
+            '#bp-sbar{display:flex;width:max-content;position:sticky;left:4px;bottom:4px;margin-top:-26px;z-index:6;pointer-events:none;}',
             '#bp-findov .bp-fhit{position:absolute;background:rgba(255,212,59,.35);outline:1.5px solid #f59f00;border-radius:2px;}',
             '#bp-findov .bp-fhit.cur{background:rgba(253,126,20,.45);outline:2.5px solid #e8590c;}',
             '.bp-zoombox{position:fixed;border:1.5px dashed #1c7ed6;background:rgba(28,126,214,.08);pointer-events:none;z-index:100000;}',
@@ -1333,7 +1375,9 @@
                 + '<a data-bp-pinact="del" data-mi="' + o.i + '" title="' + _esc(_t('삭제', 'Delete')) + '">✕</a></span></div>';
             if (m.pt && (chipShown(m.code, sh) || ST.armed === m.code)) hh2 += '<div class="bp-pt" data-bp-pt="' + o.i + '" style="left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%;" title="' + _esc(m.code + ' — ' + _t('끌어서 지점 이동', 'drag to move')) + '"></div>';
         });
-        return hh2 + '</div></div></div>';
+        hh2 += '</div></div>';
+        if (sh.kind === 'dxf' || sh.kind === 'dwg') hh2 += '<div id="bp-sbar" class="bp-sbar" style="display:none;"></div>';
+        return hh2 + '</div>';
     };
 
     var renderRight = function () {
@@ -1358,6 +1402,7 @@
         drawMeasure();
         if (ST.find && ST.find.q && sh && ST.find.sid === sh.id) { var Gf = measGeo(sh); ST.find.hits = findHits(sh, Gf); if (ST.find.idx >= ST.find.hits.length) ST.find.idx = ST.find.hits.length - 1; }
         drawFind();
+        sbarWatch();
     };
     // 📐 [2026-12-04 사용자 요청 "맞춤은 가로·세로 다 보고"] 그림 비율로 창 안에 통째로 들어가는 폭을 계산한다
     //    (전엔 폭 100% 만이라 세로로 긴 도면·넓은 창에선 아래가 잘렸다). 그림이 아직 안 왔으면 오면 다시.
@@ -2128,6 +2173,7 @@
         }
         if (a === 'zoom0') { ST.fit = true; renderRight(); return; }
         if (a === 'find-next' || a === 'find-prev') { findGo(a === 'find-next' ? 1 : -1); return; }
+        if (a === 'cad-sbar') { try { if (sbarOn()) localStorage.setItem('gantt_bomplace_sbar_off', '1'); else localStorage.removeItem('gantt_bomplace_sbar_off'); } catch (e) { /* 무시 */ } renderRight(); return; }
         if (a === 'cad-dark') { try { if (cadDark()) localStorage.removeItem('gantt_bomplace_cad_dark'); else localStorage.setItem('gantt_bomplace_cad_dark', '1'); } catch (e) { /* 무시 */ } var shd2 = activeSheet(); if (shd2) cadBlobApply(shd2); renderRight(); return; }
         if (a === 'cad-png') { cadPng(); return; }
         if (a === 'cad-print') { ST.printOpen = !ST.printOpen; renderRight(); return; }
