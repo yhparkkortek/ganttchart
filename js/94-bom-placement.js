@@ -917,6 +917,11 @@
                     : '')
                 + ((sh.kind === 'dxf' || sh.kind === 'dwg') && _geo[k]
                     ? '<button data-bp-act="measure" title="' + _esc(_t('치수 재기 — 두 점을 누르면 거리(선 꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 취소 · 끌기 = 이동)', 'Measure — click two points (snaps to vertices · Shift = horizontal/vertical · Esc = cancel)')) + '" style="' + PILL(ST.meas.on) + '">📏 ' + _esc(_t('치수', 'Measure')) + '</button>'
+ + (ST.meas.on || (sh.meas || []).length
+                          ? '<select data-bp-measunit title="' + _esc(_t('치수 표시 단위', 'Measurement unit') + (_geo[k].g.units ? ' — ' + _t('도면 단위: ', 'drawing unit: ') + _geo[k].g.units : ' — ' + _t('도면에 단위가 없어 mm 로 봅니다', 'no unit in drawing — treated as mm'))) + '" style="' + (window._uiSelectStyle ? window._uiSelectStyle(!!measUnitPick()) : '') + '">'
+                            + '<option value="">' + _esc(_t('도면 단위', 'Drawing unit') + (_geo[k].g.units ? ' (' + _geo[k].g.units + ')' : '')) + '</option>'
+                            + MEAS_UNITS.map(function (x) { return '<option value="' + x.k + '"' + (measUnitPick() === x.k ? ' selected' : '') + '>' + x.k + '</option>'; }).join('') + '</select>'
+                          : '')
                       + ((sh.meas || []).length ? '<button data-bp-act="meas-clear" title="' + _esc(_t('잰 치수 모두 지우기', 'Clear measurements')) + '" style="' + BTN() + '">✕ ' + _esc(_t('치수 ' + sh.meas.length + ' 지우기', 'Clear ' + sh.meas.length)) + '</button>' : '')
                     : '')
                 + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
@@ -1271,6 +1276,17 @@
         else { var s0 = measSnap(G, X, Y, 12 * g.w / r.width); if (s0) { X = s0[0]; Y = s0[1]; snapped = true; } }
         return { x: X, y: Y, snap: snapped };
     };
+    // 📐 [2026-12-07 사용자 요청 "치수 단위 바꾸는 기능"] 표시 단위 — '' = 도면 단위 그대로. 이 PC 에 기억(gantt_bomplace_measunit).
+    //    도면에 단위($INSUNITS)가 없으면 mm 로 본다(사내 도면 기본) — 고르는 칸 말풍선에 그렇다고 적는다.
+    var MEAS_UNITS = window.BOMPLACE_MEAS_UNITS = window.BOMPLACE_MEAS_UNITS || [
+        { k: 'mm', mm: 1 }, { k: 'cm', mm: 10 }, { k: 'm', mm: 1000 }, { k: 'in', mm: 25.4 }, { k: 'ft', mm: 304.8 }];
+    var UNIT_MM = { mm: 1, cm: 10, dm: 100, m: 1000, 'in': 25.4, ft: 304.8, yd: 914.4, mil: 0.0254, 'µin': 0.0000254, 'µm': 0.001 };
+    var measUnitPick = function () { try { return localStorage.getItem('gantt_bomplace_measunit') || ''; } catch (e) { return ''; } };
+    var measConv = function (g) {   // → { f: 도면 값에 곱할 수, u: 보여 줄 단위 }
+        var want = measUnitPick(), from = g.units || 'mm';
+        if (!want || !UNIT_MM[want] || !UNIT_MM[from]) return { f: 1, u: g.units || '' };
+        return { f: UNIT_MM[from] / UNIT_MM[want], u: want };
+    };
     var measFmt = function (v, u) { var a = Math.abs(v); return (a >= 1000 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : v.toFixed(3)) + (u ? ' ' + u : ''); };
     var drawMeasure = function () {
         var cv = document.getElementById('bp-canvas'), old = document.getElementById('bp-meas');
@@ -1280,14 +1296,14 @@
         if (M.sid !== sh.id) { M.sid = sh.id; M.a = null; M.hover = null; }
         var list = sh.meas || [];
         if (!M.on && !list.length) return;
-        var g = G.g, u = g.units;
+        var g = G.g, cvt = measConv(g), u = cvt.u, kf = cvt.f;
         var fx = function (p) { return (p.x - g.minX) / g.w * 100; }, fy = function (p) { return (g.minY + g.h - p.y) / g.h * 100; };
         var segs = list.map(function (m) { return { a: m.a, b: m.b, live: false }; });
         if (M.on && M.a && M.hover) segs.push({ a: M.a, b: M.hover, live: true });
         var svg = '', h = '';
         segs.forEach(function (s0, si) {
             svg += '<line x1="' + fx(s0.a) + '" y1="' + fy(s0.a) + '" x2="' + fx(s0.b) + '" y2="' + fy(s0.b) + '" stroke="' + (s0.live ? '#495057' : '#1c7ed6') + '" stroke-width="1.6"' + (s0.live ? ' stroke-dasharray="5 4"' : '') + ' vector-effect="non-scaling-stroke"/>';
-            var dx = s0.b.x - s0.a.x, dy = s0.b.y - s0.a.y, L = Math.sqrt(dx * dx + dy * dy);
+            var dx = (s0.b.x - s0.a.x) * kf, dy = (s0.b.y - s0.a.y) * kf, L = Math.sqrt(dx * dx + dy * dy);
             h += '<div class="bm-pt" style="left:' + fx(s0.a) + '%;top:' + fy(s0.a) + '%;"></div><div class="bm-pt" style="left:' + fx(s0.b) + '%;top:' + fy(s0.b) + '%;"></div>'
                 + '<div class="bm-lbl' + (s0.live ? ' live' : '') + '" data-bm-len="' + L + '" style="left:' + (fx(s0.a) + fx(s0.b)) / 2 + '%;top:' + (fy(s0.a) + fy(s0.b)) / 2 + '%;">' + _esc(measFmt(L, u))
                 + '<small>ΔX ' + _esc(measFmt(Math.abs(dx), '')) + ' · ΔY ' + _esc(measFmt(Math.abs(dy), '')) + '</small>'
@@ -1433,6 +1449,10 @@
             if (pin) { clearTimeout(_pinClickTimer); pinAct('qty', +pin.getAttribute('data-bp-pin')); }
         });
         box.addEventListener('change', function (ev) {
+            if (ev.target.matches('[data-bp-measunit]')) {
+                try { if (ev.target.value) localStorage.setItem('gantt_bomplace_measunit', ev.target.value); else localStorage.removeItem('gantt_bomplace_measunit'); } catch (e) { /* 무시 */ }
+                renderRight(); return;
+            }
             if (ev.target.matches('[data-bp-cat]')) {
                 var sh = activeSheet(dataW());
                 if (sh) { sh.cat = ev.target.value; _dirty(); if (ST.cat !== 'all') ST.cat = sh.cat; renderRight(); }
