@@ -532,6 +532,10 @@
     window._qaAfterSend = function (rawQuestion, histLenBefore) {
         var pf = window._qaParsePrefix(rawQuestion), q = pf ? pf.question : String(rawQuestion || '');
         var chain = window._qaDetectChain ? window._qaDetectChain(q) : [];
+        // 💬 [2026-12-07] "텔레그램으로 보내줘" 는 그 자체가 텔레그램 보내기 명령(04h, QA_TELEGRAM_SEND)이라
+        //    이미 처리됐다 — 그런데 여기서 '텔레그램 … 보내' 를 '알람/공지 연결' 로 다시 읽어 성공한 답 끝에
+        //    "아직 지원하지 않아 앞부분만 처리" 를 붙이고 미지원으로 적립했다(자동 신호 7건, 2026-11-17).
+        if (window._qaTelegramCmdHit && window._qaTelegramCmdHit(q)) chain = chain.filter(function (c) { return c.id !== 'notify'; });
         if (!chain.length) return false;
         var h = window._ganttQaHistory || [], m = null;
         for (var i = h.length - 1; i >= histLenBefore; i--) { if (h[i].role === 'ai' && !h[i].pending && !h[i].error) { m = h[i]; break; } }

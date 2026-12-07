@@ -320,10 +320,12 @@
         {
             id: 'gw_todo_items', mode: 'read', requires: 'gw',
             title: 'ToDO+ 카드 목록',
-            desc: 'ToDO+ 보드 1개의 카드(할일) 목록, 최신 수정순. boardId를 모르면 gw_todo_boards로 먼저 찾는다.',
+            // ⚠️ [2026-12-07] "이번 주 업무 정리해줘"에 AI 가 이 도구를 집고 boardId 를 **지어내** 404 로 끝났다(7075·1, 실측 2건).
+            //    '업무'는 대개 이 앱의 간트 업무다 — desc 에 선을 긋고, boardId 는 `from` 으로 묶어 조회 결과에 있던 값만 받는다.
+            desc: '그룹웨어 ToDO+(칸반) 보드 1개의 카드 목록, 최신 수정순. 사용자가 ToDO+·칸반·할일 보드를 말할 때만 쓴다 — "업무 정리/요약"처럼 그냥 "업무"라고 하면 이 앱의 간트 업무이니 이 도구가 아니다. boardId 는 반드시 gw_todo_boards 결과에 있던 값(지어내면 실행 안 됨).',
             path: '/gw/todo/items', pick: 'items',
             params: [
-                { name: 'boardId', type: 'int', min: 1, max: 99999, req: true, desc: '보드 id (gw_todo_boards로 확인)' },
+                { name: 'boardId', type: 'int', min: 1, max: 99999, req: true, from: 'gw_todo_boards', desc: '보드 id (gw_todo_boards로 확인)' },
                 { name: 'limit', type: 'int', min: 1, max: 80, def: 30, desc: '최대 건수' },
                 { name: 'keyword', type: 'text', max: 100, desc: '검색어(카드 제목·칸 이름)' }
             ]
@@ -948,6 +950,29 @@
         return (window.QA_TOOLS || []).find(function (t) { return t.id === String(id || '').trim(); }) || null;
     };
 
+    /** 인자 `from` 검사 — 걸리면 실패 결과(AI 에게 되먹일 사유), 통과면 null. 값은 그 조회 도구 결과 JSON 에 숫자/글자 그대로 있어야 한다. */
+    window._qaFromArgCheck = function (tool, args, steps) {
+        if (!tool || !args) return null;
+        var ps = (tool.params || []).filter(function (p) { return p.from && args[p.name] !== undefined && args[p.name] !== ''; });
+        for (var i = 0; i < ps.length; i++) {
+            var p = ps[i], val = String(args[p.name]).trim();
+            var src = (steps || []).filter(function (s) { return s && s.ok && s.id === p.from; });
+            var seen = src.some(function (s) {
+                var found = false;
+                (function walk(x, d) {
+                    if (found || d > 6 || x == null) return;
+                    if (typeof x === 'object') { Object.keys(x).forEach(function (k) { walk(x[k], d + 1); }); return; }
+                    if (String(x).trim() === val) found = true;
+                })(s.rows, 0);
+                return found;
+            });
+            if (!seen) return { ok: false, id: tool.id,
+                message: p.name + '=' + val + ' 은(는) 이번에 ' + p.from + ' 로 확인한 값이 아니다 — 지어내지 말고 먼저 '
+                       + p.from + ' 를 불러 실제 값을 고르라. 사용자가 그 기능을 말한 게 아니면 이 도구를 쓰지 말라.' };
+        }
+        return null;
+    };
+
     window._qaRunTool = async function (id, rawArgs) {
         var tool = window._qaToolById(id);
         if (!tool) {
@@ -1244,6 +1269,21 @@
                 }
                 break;
             }
+            // ✍️ [2026-12-07] AI 가 **쓰기 도구를 조회 태그로** 부르면(실측 8건 — gw_approval_copy·gw_mail_send·
+            //    gw_calendar_add) 예전엔 "조회 태그로는 못 부른다"를 되먹여 한 턴(=AI 호출 1회)을 버리고,
+            //    턴이 모자라면 그대로 실패로 끝났다. 뜻은 분명하므로 그 자리에서 **쓰기 초안**으로 바꾼다 —
+            //    초안은 실행하지 않고 사람 확인을 받으므로(js/41) 태그 모양만 바꾸는 것이다.
+            //    같은 이름의 조회 도구가 있으면 조회로 둔다. 인자 JSON 이 깨졌으면 예전처럼 되먹인다.
+            var _wAsRead = wanted.find(function (w) {
+                return !window._qaToolById(w.id) && window._qaWriteToolById && window._qaWriteToolById(w.id)
+                    && w.args && !w.args.__parseError;
+            });
+            if (_wAsRead && window._qaMakeWriteDraft) {
+                var draft2 = window._qaMakeWriteDraft(_wAsRead.id, _wAsRead.args, { steps: steps, question: question });
+                var pre2 = String(text).replace(/\[\[\s*(TOOL|WRITE)[\s\S]*?\]\]/g, '').trim();
+                return { draft: draft2, calls: calls,
+                         reply: (pre2 ? pre2 + '\n\n' : '') + window._qaWriteDraftText(draft2) };
+            }
             if (!gwChecked && wanted.some(function (w) {
                     var t = window._qaToolById(w.id); return t && t.requires === 'gw'; })) {
                 gwChecked = true;
@@ -1281,7 +1321,10 @@
                 var tl = window._qaToolById(wanted[i].id);
                 onStep('🔍 ' + window._t((tl ? tl.title : wanted[i].id) + ' 조회 중...',
                                          'Running ' + wanted[i].id + '...'));
-                var r = await window._qaRunTool(wanted[i].id, wanted[i].args);
+                // 🔗 [2026-12-07] 인자에 `from`(그 값을 알려 주는 조회 도구)이 적힌 칸은 이번 턴에 그 도구 결과에 나온 값만 받는다 —
+                //    AI 가 id 를 지어내 404 로 끝나던 자리(gw_todo_items boardId). 레지스트리 데이터라 다른 도구도 한 칸이면 된다.
+                var r = window._qaFromArgCheck ? window._qaFromArgCheck(tl, wanted[i].args, steps) : null;
+                if (!r) r = await window._qaRunTool(wanted[i].id, wanted[i].args);
                 steps.push(r);
                 // 🔗 [2026-10-29 실사용 제보] 행 클릭 칩 표(js/04h)는 **원본 행**이 있어야
                 //    그린다. 그런데 `calls`는 푸터용 요약(id/인자/건수)만 담고 있어서,
