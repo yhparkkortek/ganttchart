@@ -10538,7 +10538,10 @@
                 };
                 return {
                     res: !!it.res, text: it.q,
-                    marks: { dev: markCols(['점검요청', '해당없음']), qa: markCols(['합격', '불합격', 'N/A']) },
+                    // 시제품은 2026-12-07 부터 `시제품:` 열쇠 — 백엔드는 proto 가 있으면 시제품 칸을 그것으로 채운다
+                    marks: { dev: markCols(['점검요청', '해당없음']), qa: markCols(['합격', '불합격', 'N/A']),
+                             proto: markCols(['합격', '불합격', 'N/A'].map(function (c) { return CHK_PROTO_PRE + c; }))
+                                 .map(function (c) { return c.slice(CHK_PROTO_PRE.length); }) },
                     note: d.fields[base + 'note'] || ''
                 };
             });
@@ -10552,7 +10555,15 @@
         var labels = (lsR.items || []).map(function (it) {
             return { size: it.size || '', code: String(it.code || '').trim(), position: it.position || '', note: it.note || '' };
         });
-        return { fields: fields, checksheets: checksheets, attachments: attachments,
+        // 🔬 [2026-12-07] 광학 측정 이력 — 엑셀 「광측정결과」 시트와 같은 내용(_docOpticalAoa)을 그대로 보낸다(0번 줄 제목은 뗀다)
+        var optical = null, oa = window._docOpticalAoa ? window._docOpticalAoa(formId) : null;
+        if (oa && (d.opticalLogs || []).length) {
+            var sh1 = function (x) { return { r: x.r - 1, c: x.c }; };
+            optical = { title: String(oa[0][0] || ''), rows: oa.slice(1),
+                        merges: (oa.__merges || []).map(function (m) { return { s: sh1(m.s), e: sh1(m.e) }; }),
+                        hdrCells: (oa.__hdrCells || []).map(sh1) };
+        }
+        return { fields: fields, checksheets: checksheets, attachments: attachments, optical: optical,
                  labels: labels, labelsRef: lsR.items && lsR.items.length ? (lsR.round + ' · ' + lsR.rev) : '' };
     };
 
@@ -10868,7 +10879,7 @@
         var form = _formById(formId); if (!form) return null;
         var d = _docData(formId);
         if (!(form.sections || []).some(function (x) { return x.kind === 'optical'; })) return null;
-        var rows = [], kinds = [], xMerges = [], xHdrCells = [];
+        var rows = [], kinds = [], xMerges = [], xHdrCells = [], xNotes = {};
         var push = function (row, kind) { rows.push(row); kinds.push(kind || 'kv'); };
         var mergeAt = function (r0, c0, r1, c1) { if (r1 > r0 || c1 > c0) xMerges.push({ s: { r: r0, c: c0 }, e: { r: r1, c: c1 } }); };
         var form_id = formId;
@@ -10880,8 +10891,18 @@
                 //    NO · R G B · Dim · X Y Lv · 등급 · 구분 · Aging(min) · 라벨 · (X/Y·9P) · R G B(원색) · Unif. · Gamut · PQ
                 //    샘플 하나 = 4줄: X줄 · Y줄(왼쪽 값은 두 줄 병합) · 비고(R~등급, 두 줄 병합) + 9P 번호 · Lv 9칸.
                 //    화면은 9P 를 접어 둘 수 있지만 엑셀은 늘 다 싣는다(값이 빠지면 안 된다).
-                push(['NO', 'R', 'G', 'B', 'Dim', 'X', 'Y', 'Lv', _t('등급', 'Grade'), _t('구분', 'Type'), 'Aging (min)', _t('라벨', 'Label'), '',
-                      'R', 'G', 'B', 'Unif.', 'Gamut (%NTSC)', 'PQ'], 'thead');
+                // 머리글은 화면처럼 짧게 — 풀이는 엑셀 메모(말풍선, __notes). 워드는 메모가 없어 짧은 이름만.
+                push(['NO', 'R', 'G', 'B', 'Dim', 'X', 'Y', 'Lv', _t('등급', 'Grade'), _t('구분', 'Type'), 'Aging\n(min)', _t('라벨', 'Label'), '',
+                      'R', 'G', 'B', 'Unif.', 'Gamut', 'PQ'], 'thead');
+                xNotes[(rows.length - 1) + ',0'] = _t('샘플 번호 · 자동/수동 작성 · 바코드', 'Sample no. / source / barcode');
+                [[1, _t('R LUT — 보정 결과 표 Index 255 줄', 'R LUT (Index 255)')], [2, _t('G LUT — Index 255 줄', 'G LUT (Index 255)')],
+                 [3, _t('B LUT — Index 255 줄', 'B LUT (Index 255)')], [4, _t('Dimming — 리포트의 PWM 값', 'Dimming (report PWM)')],
+                 [5, _t('색좌표 x ×1000 (0.305 = 305)', 'x ×1000')], [6, _t('색좌표 y ×1000', 'y ×1000')], [7, _t('휘도 cd/m² — Index 255 줄', 'Luminance cd/m²')],
+                 [10, _t('Aging 시간(분)', 'Aging time (min)')], [12, _t('X/Y = 원색 좌표 줄 · 9P = 9포인트 휘도 줄', 'X/Y primaries rows · 9P luminance rows')],
+                 [13, _t('R 원색 좌표 (위 x · 아래 y)', 'Red primary x / y')], [14, _t('G 원색 좌표 (위 x · 아래 y)', 'Green primary x / y')],
+                 [15, _t('B 원색 좌표 (위 x · 아래 y)', 'Blue primary x / y')], [16, _t('Uniformity(균일도) = 9포인트 Lv 최소/최대', 'Uniformity = 9-point Lv min/max')],
+                 [17, _t('Color Gamut (%NTSC)', 'Color Gamut (%NTSC)')], [18, _t('LNW PQ Check — 리포트 판정', 'LNW PQ check')]]
+                    .forEach(function (n) { xNotes[(rows.length - 1) + ',' + n[0]] = n[1]; });
                 var rSpec = rows.length;
                 push(['SPEC\n' + _t('Auto calibration 후 값', 'after auto calibration'), '', '', '', '',
                       (oSpec.x ? f1000(oSpec.x) : '') + (oSpec.xTol ? '\n±' + oSpec.xTol : ''),
@@ -10917,6 +10938,9 @@
                     xHdrCells.push({ r: r0 + 3, c: 9 });
                 });
         rows.__kinds = kinds; rows.__merges = xMerges; rows.__hdrCells = xHdrCells; rows.__center = true;
+        rows.__notes = xNotes;
+        // 9포인트가 얹히는 오른쪽 10열(구분~PQ)은 같은 폭 — 화면과 같은 등간격
+        rows.__colW = {}; for (var eqc = 9; eqc <= 18; eqc++) rows.__colW[eqc] = 8;
         return rows;
     };
     window._docBuildStyledSheet = function (formId, rowsIn) {
@@ -10994,7 +11018,14 @@
         ws['!merges'] = merges;
         ws['!rows'] = rowsMeta;
         ws['!cols'] = [];
-        for (var c2 = 0; c2 < width; c2++) ws['!cols'].push({ wch: colW[c2] || 14 });
+        for (var c2 = 0; c2 < width; c2++) ws['!cols'].push({ wch: (rows.__colW && rows.__colW[c2]) || colW[c2] || 14 });
+        // 머리글 메모(말풍선) — 마우스를 올리면 풀이가 뜬다
+        Object.keys(rows.__notes || {}).forEach(function (k) {
+            var rc = k.split(','), na = window.XLSX.utils.encode_cell({ r: +rc[0], c: +rc[1] });
+            if (!ws[na]) return;
+            ws[na].c = [{ a: 'KORTEK PM', t: rows.__notes[k] }];
+            ws[na].c.hidden = true;
+        });
         return ws;
     };
 

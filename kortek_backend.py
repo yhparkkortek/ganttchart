@@ -10845,6 +10845,106 @@ def _sr_label_table(cell, labels, ref=''):
     return n
 
 
+def _sr_optical_table(doc, anchor_tbl, opt):
+    """🔬 [2026-12-07 사용자 요청 "원본저장 워드에도 같은 모양"] 광학 측정 이력을 화면·엑셀과 같은 표로
+    `anchor_tbl` 바로 뒤에 넣는다. 내용은 프런트 `_docOpticalAoa` 그대로(rows·merges·hdrCells, 0번 줄 = 머리글).
+    오른쪽 10열(구분~PQ, 9P 번호·Lv 가 얹히는 자리)은 같은 폭 — 9포인트 등간격. 넣은 줄 수를 돌려준다."""
+    from docx.shared import Pt, Inches
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    rows = [list(r or []) for r in (opt.get('rows') or []) if isinstance(r, (list, tuple))]
+    if len(rows) < 2:
+        return 0
+    ncol = max(len(r) for r in rows)
+    rows = [r + [''] * (ncol - len(r)) for r in rows]
+    merges = [m for m in (opt.get('merges') or []) if isinstance(m, dict)]
+    hdr = set((int(h.get('r', -1)), int(h.get('c', -1))) for h in (opt.get('hdrCells') or []) if isinstance(h, dict))
+    tb = doc.add_table(rows=len(rows), cols=ncol)
+    try:
+        tb.style = 'Table Grid'
+    except Exception:
+        pass
+    tb.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tb.autofit = False
+    # 칸 안쪽 여백을 줄인다 — 기본 0.08in 이면 0.37in 칸에서 '0.6794' 가 두 줄로 쪼개진다
+    tblPr = tb._tbl.tblPr
+    mar = OxmlElement('w:tblCellMar')
+    for side in ('left', 'right'):
+        el = OxmlElement('w:' + side)
+        el.set(qn('w:w'), '20')
+        el.set(qn('w:type'), 'dxa')
+        mar.append(el)
+    tblPr.append(mar)
+    # 폭 — 본문 폭 안에서 NO 만 넓게, 나머지는 같은 폭(오른쪽 10열 = 9포인트 등간격)
+    try:
+        sec = doc.sections[0]
+        avail = (sec.page_width - sec.left_margin - sec.right_margin) / 914400.0
+    except Exception:
+        avail = 6.7
+    no_w = 0.62
+    each = max(0.28, (avail - no_w) / float(ncol - 1))
+    widths = [no_w] + [each] * (ncol - 1)
+    # 병합 — 먼저 합치고, 글은 왼쪽 위 칸에만
+    covered = {}
+    for m in merges:
+        try:
+            r0, c0, r1, c1 = int(m['s']['r']), int(m['s']['c']), int(m['e']['r']), int(m['e']['c'])
+        except Exception:
+            continue
+        if not (0 <= r0 <= r1 < len(rows) and 0 <= c0 <= c1 < ncol):
+            continue
+        tb.cell(r0, c0).merge(tb.cell(r1, c1))
+        for rr in range(r0, r1 + 1):
+            for cc in range(c0, c1 + 1):
+                if (rr, cc) != (r0, c0):
+                    covered[(rr, cc)] = 1
+        covered[('wide', r0, c0)] = (c1 > c0 and r1 > r0)
+
+    def shade(cell, hexcolor):
+        tcPr = cell._tc.get_or_add_tcPr()
+        shd = OxmlElement('w:shd')
+        shd.set(qn('w:val'), 'clear')
+        shd.set(qn('w:color'), 'auto')
+        shd.set(qn('w:fill'), hexcolor)
+        tcPr.append(shd)
+
+    for r, row in enumerate(rows):
+        for c in range(ncol):
+            if (r, c) in covered:
+                continue
+            cell = tb.cell(r, c)
+            cell.text = ''
+            para = cell.paragraphs[0]
+            wide = covered.get(('wide', r, c))
+            para.alignment = WD_ALIGN_PARAGRAPH.LEFT if wide else WD_ALIGN_PARAGRAPH.CENTER
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.TOP if wide else WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            txt = str(row[c] if row[c] is not None else '')
+            if r == 0:
+                txt = txt.replace(' (', '\n(')   # 'Aging (min)' → 두 줄(좁은 칸에서 글자째 쪼개지지 않게)
+            run = para.add_run(txt)
+            run.font.size = Pt(7)
+            if r == 0:
+                run.bold = True
+                shade(cell, 'D9EEF1')
+            elif (r, c) in hdr:
+                run.bold = True
+                shade(cell, 'EEF6F7')
+    for r in tb.rows:
+        for i, w in enumerate(widths):
+            try:
+                r.cells[i].width = Inches(w)
+            except Exception:
+                pass
+    title = doc.add_paragraph()
+    tr = title.add_run(str(opt.get('title') or '광학 측정 이력'))
+    tr.bold = True
+    tr.font.size = Pt(10)
+    anchor_tbl._tbl.addnext(title._p)
+    title._p.addnext(tb._tbl)
+    return len(rows) - 1
+
 def _sr_relabel(tbl, addr, text):
     """라벨 칸 글자만 바꾼다 — `cell.text =` 는 글자 조각(run)을 새로 만들어 굵기·크기를 잃는다."""
     r, c = addr
@@ -10893,8 +10993,10 @@ def _sr_fill_check_table(tbl, items, dev_cols=None, qa_cols=None):
             row_idx = 3 + pos
             pos += 1
         marks = it.get('marks') or {}
+        # 시제품 칸(합격·불합격·N/A)은 marks.proto — 옛 앱(키 없음)은 예전처럼 보증 값을 같이 쓴다
+        proto = marks.get('proto') if 'proto' in marks else (marks.get('qa') or [])
         for name, col in dev_cols.items():
-            if name in (marks.get('dev') or []) or name in (marks.get('qa') or []):
+            if name in (marks.get('dev') or []) or name in (proto or []):
                 tbl.cell(row_idx, col).text = 'O'
         for name, col in qa_cols.items():
             if name in (marks.get('qa') or []):
@@ -10968,6 +11070,10 @@ def doc_sample_report_docx():
                 t[6].cell(r, c).text = str(v)
         for k, addr in _SR_T18_CELLS.items():
             _sr_set(t[18], addr, fields.get(k))
+        # 🔬 광학 측정 이력 — 화면·엑셀과 같은 모양의 표를 검토 내역서(표6) 바로 뒤에
+        optical = req.get('optical')
+        if isinstance(optical, dict) and optical.get('rows'):
+            _sr_optical_table(doc, t[6], optical)
 
         for sheet_key, ti in zip(_SR_CHECK_TABLES, range(12, 18)):
             items = checksheets.get(sheet_key)

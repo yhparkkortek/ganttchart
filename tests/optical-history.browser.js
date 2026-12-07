@@ -202,7 +202,7 @@
             ok('DATA 시트엔 광학 표가 없다(열 폭이 섞이지 않게)', !aoa.some(function (r) { return r[0] === 'NO' && r[4] === 'Dim'; }));
             aoa = window._docOpticalAoa('sample-report');
             var hi = aoa.findIndex(function (r) { return r[0] === 'NO' && r[4] === 'Dim'; });
-            ok('DATA 머리글 = 화면과 같은 19열', hi >= 0 && aoa[hi].length === 19 && aoa[hi][10] === 'Aging (min)' && aoa[hi][17] === 'Gamut (%NTSC)', JSON.stringify(aoa[hi]));
+            ok('DATA 머리글 = 화면과 같은 19열', hi >= 0 && aoa[hi].length === 19 && aoa[hi][10] === 'Aging\n(min)' && aoa[hi][17] === 'Gamut', JSON.stringify(aoa[hi]));
             ok('DATA 에 비고 열 없음', hi >= 0 && aoa[hi].indexOf('비고') < 0);
             var sp = aoa[hi + 1] || [];
             ok('DATA SPEC 줄(X 305 ±0.015)', /^SPEC/.test(sp[0]) && /305\n±0\.015/.test(String(sp[5])), JSON.stringify(sp));
@@ -219,6 +219,14 @@
                && mg.some(function (m) { return m.s.r === hi + 4 && m.s.c === 1 && m.e.r === hi + 5 && m.e.c === 8; }));
             var wsO = window._docBuildStyledSheet('sample-report', aoa);
             ok('시트에 병합이 실린다', (wsO['!merges'] || []).length >= mg.length);
+            var cw = (wsO['!cols'] || []).slice(9, 19).map(function (c) { return c.wch; });
+            ok('엑셀 오른쪽 10열(9P 자리) 같은 폭', cw.length === 10 && cw.every(function (w) { return w === cw[0]; }), cw.join(','));
+            var gNote = (wsO[XLSX.utils.encode_cell({ r: hi, c: 17 })] || {}).c;
+            ok('엑셀 Gamut 머리글에 메모(말풍선)', !!(gNote && gNote[0] && /Color Gamut \(%NTSC\)/.test(gNote[0].t)), JSON.stringify(gNote));
+            var srp = window._docSampleReportFields('sample-report');
+            ok('원본저장(워드) 페이로드에 광학 표', !!(srp.optical && srp.optical.rows.length === aoa.length - 1 && srp.optical.rows[0][4] === 'Dim'),
+               srp.optical && srp.optical.rows.length);
+            ok('워드 페이로드 병합은 제목 줄을 뺀 위치', !!(srp.optical && srp.optical.merges.some(function (m) { return m.s.r === hi + 1 && m.s.c === 0 && m.e.r === hi + 4; })));
             ok('9P 번호 칸은 머리글 색', !!(wsO[XLSX.utils.encode_cell({ r: hi + 4, c: 9 })] || {}).s && !!wsO[XLSX.utils.encode_cell({ r: hi + 4, c: 9 })].s.fill);
             window._docOpticalToggleAll(); await sleep(30);
             t = tbl();
