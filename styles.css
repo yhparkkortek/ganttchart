@@ -3076,6 +3076,8 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body table.doc-opt th.opt-pts-h { background:#f4fafb; font-size:10px; padding:1px 2px; }
 #doc-page-body table.doc-opt tr.opt-pts-row > *, #doc-page-body table.doc-opt tr.opt-pts-row2 > * { padding:1px 2px !important; height:18px !important; line-height:1.2 !important; }
 #doc-page-body table.doc-opt td.opt-pt { padding:1px 1px !important; }
+#doc-page-body table.doc-opt td.opt-rmk { text-align:left; padding:1px 3px !important; vertical-align:top; white-space:normal; }
+#doc-page-body .opt-in.opt-rmk-in { display:block; width:100%; min-height:20px; height:100%; resize:vertical; text-align:left; line-height:1.3; }
 #doc-page-body table.doc-opt td.opt-pt .opt-in.pt { width:100%; min-width:24px; }
 #doc-page-body a.opt-pts-btn { font-size:9.5px; text-decoration:none; color:var(--ui-accent, #00707d); }
 #doc-page-body .opt-files a { text-decoration:none; font-size:10px; }

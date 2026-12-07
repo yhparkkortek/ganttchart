@@ -9333,7 +9333,7 @@
                     return '<input type="text" class="opt-in' + (cls ? ' ' + cls : '') + '" data-doc-opt="' + key + '" value="' + _esc(val == null ? '' : val) + '"'
                         + (ph ? ' placeholder="' + _esc(ph) + '"' : '') + '>';
                 };
-                var nLeft = 13 + (showAll ? 1 : 0);
+                var nLeft = 12 + (showAll ? 1 : 0);   // 비고는 열이 아니라 샘플 아래 넓은 칸(2026-12-07 사용자 요청)
                 var nCols = nLeft + 1 + 3 + 3;
                 // 📏 오른쪽 10열(구분~PQ)은 같은 폭 — 그 아래 9P Lv 10칸과 등간격으로 맞는다(2026-12-07 사용자 요청)
                 var EQ = 'width:42px; min-width:42px;';
@@ -9348,7 +9348,7 @@
                    + TH('B', _t('B LUT — Index 255 줄', 'B LUT (Index 255)')) + TH('Dim', _t('Dimming — 리포트의 PWM 값', 'Dimming (report PWM)'))
                    + TH('X', _t('색좌표 x ×1000 (0.305 = 305)', 'x ×1000')) + TH('Y', _t('색좌표 y ×1000', 'y ×1000'))
                    + TH('Lv', _t('휘도 cd/m² — Index 255 줄', 'Luminance cd/m²'))
-                   + TH(_t('등급', 'Grade'), _t('등급', 'Grade')) + TH(_t('비고', 'Remark'), _t('비고', 'Remark'), 'min-width:48px;')
+                   + TH(_t('등급', 'Grade'), _t('등급', 'Grade'))
                    + TH(_t('구분', 'Type'), _t('구분', 'Type'), EQ) + TH('Aging<br>(min)', _t('Aging 시간(분)', 'Aging time (min)'), EQ + ' white-space:nowrap; word-break:normal;', true)
                    + TH(_t('라벨', 'Label'), _t('라벨', 'Label'), EQ)
                    + '<th class="opt-axis-h" style="' + EQ + '"><a href="#" class="doc-noprint" onclick="window._docOpticalTogglePts();return false;"'
@@ -9385,6 +9385,9 @@
                     var gam = _optGamutOf(it);
                     var pq = _optPq(it);
                     var rs = ' rowspan="' + span + '"';
+                    // 9P 를 펼치면 왼쪽 묶음(NO~비고)은 9P 두 줄까지 내려 세로줄이 끊기지 않게(2026-12-07 사용자 요청)
+                    var ptsOpen = ptsAll || !!ptsRows[idx];
+                    var rsL = ' rowspan="' + (span + (ptsOpen ? 2 : 1)) + '"';   // NO 칸은 아래 비고·9P 줄까지
                     var meas = function (k) {
                         var v = it[k];
                         if (k === 'x' || k === 'y') {
@@ -9402,12 +9405,13 @@
                         return '<td' + rs + ' class="opt-rs">' + IN(key(k), v) + '</td>';
                     };
                     var free = function (k, cls) {
-                        if (ro) return '<td' + rs + ' class="opt-rs' + (k === 'remark' ? ' opt-remark' : '') + '">' + _esc(it[k]) + '</td>';
-                        return '<td' + rs + ' class="opt-rs">' + IN(key(k), it[k], cls) + '</td>';
+                        var rsF = rs;
+                        if (ro) return '<td' + rsF + ' class="opt-rs' + (k === 'remark' ? ' opt-remark' : '') + '">' + _esc(it[k]) + '</td>';
+                        return '<td' + rsF + ' class="opt-rs">' + IN(key(k), it[k], cls) + '</td>';
                     };
                     var rk = 'o:' + form.id + ':' + idx;
                     if (!ro) _rowOpsReg[rk] = _optRowOps(form.id, idx);
-                    var noCell = '<td' + rs + (ro ? '' : ' data-rowops="' + _esc(rk) + '" onclick="if(!/^(INPUT|A)$/.test(event.target.tagName))window._docRowOpsClick(this)"'
+                    var noCell = '<td' + rsL + (ro ? '' : ' data-rowops="' + _esc(rk) + '" onclick="if(!/^(INPUT|A)$/.test(event.target.tagName))window._docRowOpsClick(this)"'
                           + ' title="' + _esc(_t('눌러서 행 이동·추가·삭제', 'Click to move / add / delete row')) + '" style="cursor:pointer;"')
                         + ' class="doc-lab opt-rs opt-no">SPL.' + r.no
                         + '<div><span class="opt-src ' + (auto ? 'auto' : 'manual') + '">' + _esc(auto ? _t('자동 작성', 'auto') : _t('수동 작성', 'manual')) + '</span></div>'
@@ -9416,10 +9420,9 @@
                             return '<a href="' + _esc(_attUrl(fl)) + '" target="_blank" onclick="event.stopPropagation()" title="' + _esc(fl.name) + '">' + (fl.kind === 'log' ? '🧾' : '📄') + '</a>';
                         }).join(' ') + '</div>' : '')
                         + '</td>';
-                    var tr1 = '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + (showAll ? '<td' + rs + ' class="opt-rs">' + _esc(r.round) + '</td>' : '') + noCell
+                    var tr1 = '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + (showAll ? '<td' + rsL + ' class="opt-rs">' + _esc(r.round) + '</td>' : '') + noCell
                         + meas('lutR') + meas('lutG') + meas('lutB') + meas('dimming') + meas('x') + meas('y') + meas('lv')
-                        + free('grade', 'sm') + free('remark', 'wide') + free('category', 'sm') + free('aging', 'sm') + free('label', 'sm');
-                    var ptsOpen = ptsAll || !!ptsRows[idx];
+                        + free('grade', 'sm') + free('category', 'sm') + free('aging', 'sm') + free('label', 'sm');
                     var axisRow = function (axis, ptsArrKey, primAxis) {
                         var c = '<td class="opt-axis">' + axis + '</td>';
                         ['R', 'G', 'B'].forEach(function (ch) {
@@ -9449,15 +9452,22 @@
                     }
                     tr1 += '</tr>';
                     h += tr1 + '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + axisRow('Y', 'pointsY', 'y') + '</tr>';
+                    // 📝 [2026-12-07 사용자 요청] 비고 = 샘플 아래 넓은 칸(R~등급 폭). 9P 를 접으면 그 줄 전체 폭.
+                    var rmkSpan = nLeft - 4 - (showAll ? 1 : 0);   // R~등급(NO·구분·Aging·라벨 제외)
+                    var rmkCell = function (cs, rsp) {
+                        return '<td class="opt-rmk" colspan="' + cs + '"' + (rsp ? ' rowspan="' + rsp + '"' : '') + '>'
+                            + (ro ? _esc(it.remark || '') : '<textarea class="opt-in opt-rmk-in" rows="1" data-doc-opt="' + key('remark') + '" placeholder="'
+                                + _esc(_t('비고', 'Remark')) + '">' + _esc(it.remark || '') + '</textarea>') + '</td>';
+                    };
+                    if (!ptsOpen) h += '<tr class="opt-rmk-row' + (gi % 2 ? ' opt-alt' : '') + '">' + rmkCell(rmkSpan + 10) + '</tr>';
                     if (ptsOpen) {
                         // 📐 [2026-12-07 사용자 요청 "10칸 등간격"] 9P 표를 따로 그리지 않고 바깥 표의 마지막 10열
                         //    (구분·Aging·라벨·9P·R·G·B·Unif.·Gamut·PQ)에 그대로 얹는다 → 위 칸과 열이 맞는다, 표 폭은 그대로.
                         //    2026-12-07 "X/Y는 비우고 Lv만 입력" — Lv 한 줄만(예전 X/Y 값은 저장에 남고 엑셀 자리는 비워 둔다)
                         var leftSpan = nCols - 10, alt = gi % 2 ? ' opt-alt' : '';
                         var arrP = it.points || [];
-                        var hr = '<tr class="opt-pts-row' + alt + '"><td class="opt-pts-cap" rowspan="2" colspan="' + leftSpan + '"'
-                            + ' title="' + _esc(_t('9포인트 휘도 — Uniformity = Lv 최소/최대', '9-point luminance — uniformity = Lv min/max')) + '">SPL.' + r.no + ' 9P Lv</td>'
-                            + '<th class="opt-pts-h">9P</th>';
+                        var hr = '<tr class="opt-pts-row' + alt + '">' + rmkCell(rmkSpan, 2)   // NO 칸은 rowspan 으로 내려와 있다
+                            + '<th class="opt-pts-h" title="' + _esc(_t('9포인트 휘도 — Uniformity = Lv 최소/최대', '9-point luminance — uniformity = Lv min/max')) + '">9P</th>';
                         for (var hp = 1; hp <= 9; hp++) hr += '<th class="opt-pts-h">' + hp + '</th>';
                         hr += '</tr><tr class="opt-pts-row2' + alt + '"><th class="opt-pts-h">Lv</th>';
                         for (var p = 0; p < 9; p++) hr += '<td class="opt-pt">' + (ro ? _esc(arrP[p] || '') : IN(key('points|' + p), arrP[p] || '', 'pt')) + '</td>';

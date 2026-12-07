@@ -88,7 +88,7 @@
             LOG.push('── A. 빈 표 + SPEC 줄 ──');
             ok('엑셀 모양 표(doc-opt)가 그려진다', !!tbl());
             var hd = tbl() ? tbl().querySelector('thead').textContent : '';
-            ['Dim', '등급', '비고', 'Aging(min)', '라벨', 'Unif.', 'Gamut', 'PQ'].forEach(function (w) { ok('머리글에 ' + w, hd.indexOf(w) >= 0, hd); });
+            ['Dim', '등급', 'Aging(min)', '라벨', 'Unif.', 'Gamut', 'PQ'].forEach(function (w) { ok('머리글에 ' + w, hd.indexOf(w) >= 0, hd); });
             var ths = tbl() ? [].slice.call(tbl().querySelectorAll('thead th')) : [];
             ok('머리글마다 말풍선(title)', ths.length > 10 && ths.filter(function (t) { return !t.title && !t.querySelector('[title]'); }).length === 0,
                ths.filter(function (t) { return !t.title; }).map(function (t) { return t.textContent; }).join(','));
@@ -128,7 +128,12 @@
             var t = tbl();
             ok('SPL.1·SPL.2 누적 번호', /SPL\.1/.test(t.textContent) && /SPL\.2/.test(t.textContent));
             eq('자동 작성 배지 2개', t.querySelectorAll('.opt-src.auto').length, 2);
-            eq('접힘 = 샘플당 2줄 + SPEC 1줄', t.querySelectorAll('tbody tr').length, 5);
+            eq('접힘 = 샘플당 2줄 + 비고 1줄 + SPEC 1줄', t.querySelectorAll(':scope > tbody > tr').length, 7);
+            ok('비고는 머리글 열이 아니다', !/비고/.test(t.querySelector('thead').textContent));
+            var rmk0 = t.querySelector('textarea[data-doc-opt="0|remark"]');
+            ok('비고 = 샘플 아래 넓은 칸(접힘이면 R~PQ 전체 폭)', rmk0 && rmk0.closest('td').colSpan === 18, rmk0 && rmk0.closest('td').colSpan);
+            rmk0.value = '휘도 낮음 재측정'; rmk0.dispatchEvent(new Event('input', { bubbles: true }));
+            eq('비고 저장', ((window.tabData.documents['sample-report@PROTO A'] || {}).opticalLogs || [])[0].remark, '휘도 낮음 재측정');
             eq('X 는 ×1000(305.5)', (document.getElementById('opt-x-0') || {}).textContent, '305.5');
             eq('Lv 소수 1자리', (document.getElementById('opt-lv-0') || {}).textContent, '337.5');
             ok('자동 행 측정값은 입력칸이 아니다', !t.querySelector('[data-doc-opt="0|x"]'));
@@ -165,7 +170,7 @@
             eq('모두 접기', tbl().querySelectorAll('tr.opt-pts-row').length, 0);
             window._docOpticalTogglePtsRow(1); await sleep(30);
             eq('샘플 하나만 펼치기(SPL.2)', tbl().querySelectorAll('tr.opt-pts-row').length, 1);
-            ok('펼친 줄은 SPL.2', /SPL\.2/.test((tbl().querySelector('tr.opt-pts-row') || {}).textContent || ''));
+            ok('펼친 줄은 SPL.2', !!tbl().querySelector('tr.opt-pts-row textarea[data-doc-opt="1|remark"]'));
             window._docOpticalTogglePtsRow(1); await sleep(30);
             eq('다시 누르면 접힘', tbl().querySelectorAll('tr.opt-pts-row').length, 0);
 
