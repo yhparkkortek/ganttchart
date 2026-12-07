@@ -75,8 +75,82 @@
     };
 
     /** 열린 간트에서 고른다 — { rows:[{g,name,who,start,end,status,late}], mailSkipped, total } */
-    window._qaGanttDatesPick = function (parsed, now) {
-        var gd = window.globalData || [], ci = window.colIdx || {};
+    // ── 어느 프로젝트를 보나 — 질문에 프로젝트 이름(OBSIDIAN·SHUFFLER…)이 있으면 그 프로젝트 파일을 **읽기만** 한다 ──
+    //    ⚠️ [2026-12-07 실측] "OBSIDIAN 이번 주 마감 업무" 에 열린 STELLAR32 의 업무를 답했다(조용한 오답).
+    //    색인(`_msLoadProjectIndex`)의 파일 이름·모델·고객사에 질문의 영문 낱말(4자 이상)이 들어 있는 프로젝트만 고른다.
+    //    절반 넘는 프로젝트에 걸리는 낱말(고객사 공통어)은 버린다. 읽기는 js/59 와 같은 길(nasAppFile + 역직렬화) — 쓰지 않는다.
+    var QA_PROJ_STOP = /^(TODO|JIRA|TASK|TASKS|WEEK|TODAY|NEXT|LAST|THIS|MONTH|MILESTONE|MILESTONES|OVERDUE|DELAYED|START|DEADLINE|GANTT|DATE|PLAN)$/;
+    function openSrc() {
+        var pm = window.projectMeta || {};
+        return { open: true, label: pm.프로젝트명 || pm.모델명 || T('열린 프로젝트', 'the open project'),
+                 gd: window.globalData || [], ci: window.colIdx || {}, ms: null };
+    }
+    function msFromTabData(td) {
+        var saved = ((td || {}).summary || {}).milestones || {}, ms = { plan: {}, actual: {}, missing: [] };
+        (window.DOC_MILESTONES || []).forEach(function (m) {
+            var one = saved[m.stage] || {};
+            ms.plan[m.stage] = String(one.date || '').trim();
+            ms.actual[m.stage] = String(one.actualDate || '').trim();
+            if (!ms.plan[m.stage]) ms.missing.push(m.label);
+        });
+        return ms;
+    }
+    async function fileSrc(entry) {
+        var rel = (entry.team ? entry.team + '/' : '') + entry.file_name;
+        var d = window.nasAppFile ? await window.nasAppFile.get(rel, { json: true }) : null;
+        if (!d && window._storageRelOfId && entry.drive_file_id) {
+            var live = window._storageRelOfId(entry.drive_file_id);
+            if (live && live !== rel) d = await window.nasAppFile.get(live, { json: true });
+        }
+        if (!d || !Array.isArray(d.globalData) || !window._deserializeGlobalDataForMerge) return null;
+        var pm = d.projectMeta || {};
+        return { open: false, label: pm.프로젝트명 || pm.모델명 || String(entry.file_name).replace(/\.json$/i, ''),
+                 gd: window._deserializeGlobalDataForMerge(d.globalData) || [], ci: d.colIdx || {}, ms: msFromTabData(d.tabData) };
+    }
+    /** 질문에 든 프로젝트 — 없으면 null(열린 프로젝트를 본다). { entries, words } */
+    window._qaProjMentioned = async function (q) {
+        var words = (String(q || '').toUpperCase().match(/[A-Z][A-Z0-9.]{3,}/g) || []).filter(function (w) { return !QA_PROJ_STOP.test(w); });
+        if (!words.length || !window._msLoadProjectIndex) return null;
+        var idx = await window._msLoadProjectIndex();
+        if (!idx || !idx.length) return null;
+        var hay = function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toUpperCase(); };
+        var hit = {};
+        words.forEach(function (w) {
+            var m = idx.filter(function (e) { return hay(e).indexOf(w) >= 0; });
+            if (!m.length || m.length > Math.max(2, idx.length / 2)) return;
+            m.forEach(function (e) { hit[e.drive_file_id || e.file_name] = e; });
+        });
+        var entries = Object.keys(hit).map(function (k) { return hit[k]; });
+        return entries.length ? { entries: entries.slice(0, 6), more: Math.max(0, entries.length - 6), words: words } : null;
+    };
+    async function sourcesFor(q) {
+        var men = await window._qaProjMentioned(q);
+        if (!men) return { srcs: [openSrc()], note: '' };
+        var out = [], fail = [];
+        for (var i = 0; i < men.entries.length; i++) {
+            var e = men.entries[i];
+            if (window.currentDriveFileId && e.drive_file_id === window.currentDriveFileId) { out.push(openSrc()); continue; }
+            try { var s = await fileSrc(e); if (s) out.push(s); else fail.push(e.file_name); }
+            catch (err) { fail.push(e.file_name); }
+        }
+        var note = (fail.length ? T('⚠️ 읽지 못한 프로젝트: ', '⚠️ Could not read: ') + fail.join(', ') : '')
+                 + (men.more ? (fail.length ? '\n' : '') + T('ℹ️ 이름이 걸린 프로젝트가 ' + men.more + '개 더 있습니다 — 더 구체적으로 물어 주세요.', 'ℹ️ ' + men.more + ' more projects matched.') : '');
+        return { srcs: out, note: note };
+    }
+    window._qaGanttSourcesFor = sourcesFor;
+
+    function rowName(row, ci) {
+        var n = '';
+        if (row._level === 0) n = row._origDev; else if (row._level === 1) n = row._origT1; else if (row._level === 2) n = row._origT2;
+        else if (row._level === 3) n = row._origT3; else if (row._level === 4) n = row._origT4;
+        if (!n && ci.wbs >= 0) n = row[ci.wbs];
+        return String(n || '').replace(/\s*＊AI📧?\s*$/, '').trim();
+    }
+
+    /** 한 프로젝트 간트에서 고른다 — { rows:[{g,name,who,start,end,status,done}], mailSkipped, range } */
+    window._qaGanttDatesPick = function (parsed, now, src) {
+        src = src || openSrc();
+        var gd = src.gd || [], ci = src.ci || {};
         var P = window.GANTT_OVERDUE_POLICY || {};
         var r = parsed.range || (parsed.period ? rangeOf(parsed.period.id, now) : null);
         var lo = r ? r[0].getTime() : 0, hi = r ? r[1].getTime() : 0;
@@ -105,8 +179,7 @@
                 if (hit && isMail && P.skipMailRows) { hit = false; mailSkipped++; }
             }
             if (!hit) continue;
-            var name = (window.wrTaskName && window.wrTaskName(row)) || (ci.wbs >= 0 ? row[ci.wbs] : '');
-            name = String(name || '').replace(/\s*＊AI📧?\s*$/, '').trim();
+            var name = rowName(row, ci);
             if (!name) continue;
             var who = (ci.assignee >= 0 && row[ci.assignee]) ? row[ci.assignee] : (row._담당구분 || '');
             out.push({ g: i, name: name, who: who, start: s, end: e, status: st, done: done });
@@ -115,31 +188,44 @@
         return { rows: out, mailSkipped: mailSkipped, range: r };
     };
 
-    window._qaGanttDatesAnswer = function (parsed, now) {
-        var P = window.QA_GANTT_DATES, res = window._qaGanttDatesPick(parsed, now);
-        var proj = (window.projectMeta && (window.projectMeta.프로젝트명 || window.projectMeta.모델명)) || T('열린 프로젝트', 'the open project');
-        var title = (parsed.period ? parsed.period.ko + ' ' : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
-        var rng = res.range ? ' (' + ymd(res.range[0].getTime()) + (res.range[0].getTime() !== res.range[1].getTime() ? '~' + ymd(res.range[1].getTime()) : '') + ')' : '';
-        var L = ['📅 **' + cell(proj) + '** ' + title + rng + ' — ' + res.rows.length + T('건', '')];
-        if (!res.rows.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.'));
+    window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
+        var P = window.QA_GANTT_DATES;
+        srcs = srcs && srcs.length ? srcs : [openSrc()];
+        var multi = srcs.length > 1, title = (parsed.period ? parsed.period.ko + ' ' : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
+        var all = [], mailSkipped = 0, range = null;
+        srcs.forEach(function (src) {
+            var res = window._qaGanttDatesPick(parsed, now, src);
+            range = res.range; mailSkipped += res.mailSkipped;
+            res.rows.forEach(function (x) { x.src = src; all.push(x); });
+        });
+        all.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
+        var rng = range ? ' (' + ymd(range[0].getTime()) + (range[0].getTime() !== range[1].getTime() ? '~' + ymd(range[1].getTime()) : '') + ')' : '';
+        var head = multi ? srcs.map(function (s) { return cell(s.label); }).join(' · ') : cell(srcs[0].label);
+        var L = ['📅 **' + head + '** ' + title + rng + ' — ' + all.length + T('건', '')];
+        if (!srcs[0].open && !multi) L.push(T('(지금 열린 프로젝트가 아니라 그 프로젝트 파일을 읽었습니다)', '(read from that project\'s file, not the open one)'));
+        if (!all.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.'));
         else {
-            L.push('', '| #G | ' + T('업무', 'Task') + ' | ' + T('담당', 'Owner') + ' | ' + T('시작', 'Start') + ' | ' + T('마감', 'Due') + ' | ' + T('상태', 'Status') + ' |',
-                   '|---|---|---|---|---|---|');
-            res.rows.slice(0, P.maxRows).forEach(function (x) {
+            var cols = (multi ? T('프로젝트', 'Project') + ' | ' : '') + (srcs.some(function (s) { return s.open; }) ? '#G | ' : '');
+            var hasG = srcs.some(function (s) { return s.open; });
+            L.push('', '| ' + cols + T('업무', 'Task') + ' | ' + T('담당', 'Owner') + ' | ' + T('시작', 'Start') + ' | ' + T('마감', 'Due') + ' | ' + T('상태', 'Status') + ' |',
+                   '|' + '---|'.repeat(4 + (multi ? 1 : 0) + (hasG ? 1 : 0) + 1));
+            all.slice(0, P.maxRows).forEach(function (x) {
                 var stLabel = window._ganttStatusLabel ? window._ganttStatusLabel(x.status) : x.status;
-                L.push('| #G' + x.g + ' | ' + cell(x.name).slice(0, 70) + ' | ' + cell(x.who) + ' | ' + ymd(x.start) + ' | ' + ymd(x.end) + ' | ' + cell(stLabel || '-') + ' |');
+                L.push('| ' + (multi ? cell(x.src.label).slice(0, 24) + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '')
+                       + cell(x.name).slice(0, 70) + ' | ' + cell(x.who) + ' | ' + ymd(x.start) + ' | ' + ymd(x.end) + ' | ' + cell(stLabel || '-') + ' |');
             });
-            if (res.rows.length > P.maxRows) L.push('', T('… 외 ' + (res.rows.length - P.maxRows) + '건 (간트 검색에서 날짜로 거르면 전부 볼 수 있습니다)', '… and ' + (res.rows.length - P.maxRows) + ' more'));
+            if (all.length > P.maxRows) L.push('', T('… 외 ' + (all.length - P.maxRows) + '건 (간트 검색에서 날짜로 거르면 전부 볼 수 있습니다)', '… and ' + (all.length - P.maxRows) + ' more'));
         }
-        if (res.mailSkipped) L.push('', T('ℹ️ 메일에서 들어온 행 ' + res.mailSkipped + '건은 업무가 아니라 사건이라 뺐습니다(지연 판정과 같은 규칙).',
-                                          'ℹ️ ' + res.mailSkipped + ' mail-derived rows were left out (they are events, not tasks).'));
+        if (mailSkipped) L.push('', T('ℹ️ 메일에서 들어온 행 ' + mailSkipped + '건은 업무가 아니라 사건이라 뺐습니다(지연 판정과 같은 규칙).',
+                                      'ℹ️ ' + mailSkipped + ' mail-derived rows were left out (they are events, not tasks).'));
+        if (note) L.push('', note);
         L.push('', T('_(간트 칸에서 바로 읽었습니다 — AI 호출 0회. 그룹웨어 ToDO+ 를 보려면 "그룹웨어 ToDO 보드" 라고 물어 주세요.)_',
                      '_(Read straight from the Gantt — no AI call.)_'));
         return L.join('\n');
     };
 
     // ── 🏁 마일스톤 — "다음 마일스톤 언제야" (2026-12-07 실측: JIRA 로 가서 issuetype=Milestone 400 으로 실패) ──
-    //    마일스톤은 Summary ▸ 마일스톤 칸에 있다(문서 엔진 `_dgCollect` 가 저장값 먼저·화면 폴백으로 읽는 그 값).
+    //    열린 프로젝트는 문서 엔진 `_dgCollect`(저장값 먼저·화면 폴백), 다른 프로젝트는 그 파일의 tabData.summary.milestones.
     var MS_RE = /마일\s*스톤|milestone/i;
     window._qaMilestoneParse = function (q) {
         var s = String(q || '');
@@ -147,12 +233,12 @@
         if (/jira|지라|그룹웨어|메일|수정|변경|바꿔|입력|등록|삭제/i.test(s)) return null;
         return { remain: /남은|할\s*일|업무|뭐\s*해야|준비/.test(s) };
     };
-    window._qaMilestoneAnswer = function (parsed, now) {
-        var ctx = window._dgCollect ? window._dgCollect() : null;
-        var ms = ctx && ctx.milestones;
-        if (!ms) return '⚠️ ' + T('마일스톤을 읽지 못했습니다.', 'Could not read milestones.');
+    function msOne(src, parsed, now) {
+        var ms = src.ms;
+        if (!ms && src.open) { var ctx = window._dgCollect ? window._dgCollect() : null; ms = ctx && ctx.milestones; }
+        if (!ms) return ['⚠️ ' + cell(src.label) + ' — ' + T('마일스톤을 읽지 못했습니다.', 'could not read milestones.')];
         var today = day0(now || new Date()).getTime(), next = null;
-        var L = ['🏁 **' + cell((ctx.meta && (ctx.meta.프로젝트명 || ctx.meta.모델명)) || T('열린 프로젝트', 'open project')) + '** ' + T('마일스톤', 'milestones'), '',
+        var L = ['🏁 **' + cell(src.label) + '** ' + T('마일스톤', 'milestones') + (src.open ? '' : T(' (그 프로젝트 파일에서)', ' (from its file)')), '',
                  '| ' + T('단계', 'Stage') + ' | ' + T('계획', 'Plan') + ' | ' + T('실적', 'Actual') + ' |', '|---|---|---|'];
         (window.DOC_MILESTONES || []).forEach(function (m) {
             var p = ms.plan[m.stage] || '', a = ms.actual[m.stage] || '', pt = tsOf(p), at = tsOf(a);
@@ -168,15 +254,22 @@
             var dd = Math.round((next.ts - today) / 86400000);
             L.push(T('다음 마일스톤: **' + next.label + '** — 계획 ' + next.date + ' (D-' + dd + ')', 'Next: **' + next.label + '** — plan ' + next.date + ' (D-' + dd + ')')
                    + (next.fc && next.fc !== next.date ? T(' · 실적 칸 예정일 ' + next.fc, ' · actual cell says ' + next.fc) : ''));
-            if (parsed.remain && (window.globalData || []).length > 1) {
-                var res = window._qaGanttDatesPick({ kind: { id: 'due' }, period: null, range: [new Date(today), new Date(next.ts)] }, now);
+            if (parsed.remain && (src.gd || []).length > 1) {
+                var res = window._qaGanttDatesPick({ kind: { id: 'due' }, period: null, range: [new Date(today), new Date(next.ts)] }, now, src);
                 var open = res.rows.filter(function (x) { return !x.done; });
                 L.push('', T('그날까지 마감인 미완료 업무 ' + open.length + '건', open.length + ' open tasks due by then') + (open.length ? ':' : '.'));
-                open.slice(0, 15).forEach(function (x) { L.push('- #G' + x.g + ' ' + cell(x.name).slice(0, 70) + ' (' + ymd(x.end) + (x.who ? ' · ' + cell(x.who) : '') + ')'); });
+                open.slice(0, 15).forEach(function (x) { L.push('- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (' + ymd(x.end) + (x.who ? ' · ' + cell(x.who) : '') + ')'); });
                 if (open.length > 15) L.push(T('- … 외 ' + (open.length - 15) + '건', '- … ' + (open.length - 15) + ' more'));
             }
         } else L.push(T('앞으로 남은 계획 마일스톤이 없습니다(계획 날짜가 비었거나 모두 지났습니다).', 'No upcoming planned milestone.'));
         if (ms.missing.length) L.push('', T('ℹ️ 계획 날짜가 빈 단계: ', 'ℹ️ Empty plan: ') + ms.missing.join(', ') + T(' — 프로젝트 개요 ▸ 마일스톤에서 채울 수 있습니다.', ''));
+        return L;
+    }
+    window._qaMilestoneAnswer = function (parsed, now, srcs, note) {
+        srcs = srcs && srcs.length ? srcs : [openSrc()];
+        var L = [];
+        srcs.forEach(function (s, i) { if (i) L.push('', '---', ''); L = L.concat(msOne(s, parsed, now)); });
+        if (note) L.push('', note);
         L.push('', T('_(프로젝트 개요 ▸ 마일스톤에서 바로 읽었습니다 — AI 호출 0회)_', '_(Read from Summary ▸ Milestones — no AI call.)_'));
         return L.join('\n');
     };
@@ -189,15 +282,20 @@
             var input = document.getElementById('gantt-qa-input');
             var q = input ? input.value.trim() : '';
             var parsed = window._qaGanttDatesParse(q), msParsed = parsed ? null : window._qaMilestoneParse(q);
-            var gd = window.globalData || [];
-            if (msParsed && !window.currentDriveFileId && gd.length < 2) msParsed = null;     // 열린 프로젝트가 없다
-            if ((!parsed || gd.length < 2) && !msParsed) return orig.apply(this, arguments);
+            if (!parsed && !msParsed) return orig.apply(this, arguments);
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
+            var self = this, args = arguments;
+            var src;
+            try { src = await sourcesFor(q); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
+            // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
+            if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
+                return orig.apply(self, args);
+            }
             if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
             input.value = '';
             H.push({ role: 'user', text: q });
             var text;
-            try { text = msParsed ? window._qaMilestoneAnswer(msParsed) : window._qaGanttDatesAnswer(parsed); }
+            try { text = msParsed ? window._qaMilestoneAnswer(msParsed, null, src.srcs, src.note) : window._qaGanttDatesAnswer(parsed, null, src.srcs, src.note); }
             catch (e) { text = '⚠️ ' + T('간트에서 읽지 못했습니다: ', 'Could not read the Gantt: ') + e.message; }
             H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
             render();
