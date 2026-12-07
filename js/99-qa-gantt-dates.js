@@ -289,6 +289,13 @@
         return L.join('\n');
     };
 
+    // 🧭 [2026-12-07 실측] "다음 마일스톤까지 남은 일 중 우선순위 높은 거 3개 골라줘" — 고르는 질문이라 AI 로 넘겼더니 JIRA 만 봤다.
+    //    AI 도구 루프가 읽을 수 있게 같은 마일스톤·남은 업무 표를 도구로 연다(js/40 qa_next_milestone, 읽기만).
+    window._qaNextMilestoneTool = async function (args) {
+        var got = await sourcesFor(String((args && args.q) || ''));
+        return { summary: window._qaMilestoneAnswer({ remain: true }, new Date(), got.srcs, got.note) };
+    };
+
     function render() { if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } }
     function wrapQa() {
         var orig = window.sendGanttQaMessage;

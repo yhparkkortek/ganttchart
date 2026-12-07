@@ -43,6 +43,7 @@
         { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine', args: {} },
         { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } },
         { re: /M\.C|\bMC\b|원가|재료비/i, not: /\d{6}/, id: 'qa_project_mc', args: {} },     // 자재번호가 있으면 SAP 단가 질문
+        { re: /마일\s*스톤|milestone/i, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "개발3팀 사람 몇 명" — AI 가 그룹웨어 주소록(이름만 찾음)을 세 번 고르고 0명이라 했다
         { re: /([가-힣A-Za-z0-9]+(?:팀|실|부|센터))\s*(?:사람|인원|직원|명단|구성원|몇\s*명|누구|멤버)/,
           id: 'qa_address_book', argsFrom: function (q) { var m = /([가-힣A-Za-z0-9]+(?:팀|실|부|센터))\s*(?:사람|인원|직원|명단|구성원|몇\s*명|누구|멤버)/.exec(q); return { dept: m ? m[1] : '' }; } }
@@ -749,6 +750,14 @@
                 { name: 'end', type: 'time', req: true, desc: '끝 HH:MM' },
                 { name: 'assetId', type: 'int', min: 1, max: 99999, desc: '특정 자원만(차량 등)' }
             ]
+        },
+        {
+            id: 'qa_next_milestone', mode: 'read',
+            title: '다음 마일스톤과 그때까지 남은 간트 업무',
+            desc: '열린(또는 q 에 이름이 든) 프로젝트의 마일스톤 계획·실적, 다음 마일스톤, 그날까지 마감인 미완료 간트 업무(#G 번호). '
+                + '"마일스톤까지 남은 일 중 중요한 것·우선순위" 같은 판단 질문은 이걸 읽고 골라라(JIRA 이슈와 다르다).',
+            local: '_qaNextMilestoneTool', pick: null,
+            params: [ { name: 'q', type: 'text', max: 60, desc: '프로젝트 이름(비우면 열린 프로젝트)' } ]
         },
         {
             id: 'qa_address_book', mode: 'read',
