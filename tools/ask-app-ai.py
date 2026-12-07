@@ -28,6 +28,7 @@ Q_DIR = 'App_Config/TelegramAI'          # kortek_backend.TG_AI_QUEUE_DIR / js/6
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('question', nargs='?', default='')
+    ap.add_argument('--open', default='', help='열린 앱에서 이 이름의 프로젝트를 연다(색인에서 하나만 맞을 때)')
     ap.add_argument('--reload', action='store_true',
                     help='열린 앱을 새로고침(저장 안 한 변경이 있으면 앱이 거절). 배포한 새 코드로 다시 확인할 때')
     ap.add_argument('--timeout', type=int, default=180)
@@ -46,7 +47,9 @@ def main():
     rel = '%s/%s__%s.json' % (Q_DIR, key, rid)
     doc = {'id': rid, 'key': key, 'name': 'CLI', 'chatId': '', 'text': a.question,
            'via': 'cli', 'reply': 'file', 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
-    if a.reload:
+    if a.open:
+        doc['action'] = 'open'; doc['file'] = a.open      # js/60 TG_QA_ACTIONS.open
+    elif a.reload:
         doc['action'] = 'reload'          # js/60 TG_QA_ACTIONS.reload
     elif not a.question:
         print('질문을 적거나 --reload 를 주세요')

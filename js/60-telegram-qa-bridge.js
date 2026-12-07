@@ -197,6 +197,21 @@
         })();
     })();
 
+    /** 📂 명령줄에서 프로젝트 열기(tools/ask-app-ai.py --open "STELLAR32") — 색인에서 이름이 **하나만** 맞을 때만 연다.
+     *  지금 프로젝트에 저장 안 한 변경이 있으면 열지 않는다(열기가 시트를 바꾼다). via:'cli' 만. */
+    window.TG_QA_ACTIONS.open = async function (req) {
+        if (req.via !== 'cli') return '⚠️ ' + T('프로젝트 열기는 PC 명령줄에서만 받습니다.', 'Open is accepted only from the PC command line.');
+        if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) return '⚠️ ' + T('저장 안 한 변경이 있어 열지 않았습니다.', 'Unsaved changes — not opened.');
+        var q = String(req.file || '').trim().toUpperCase();
+        if (!q || !window._msLoadProjectIndex || typeof window.executeLoadFile !== 'function') return '⚠️ ' + T('열 프로젝트 이름이 없습니다.', 'No project name.');
+        var idx = await window._msLoadProjectIndex();
+        var m = (idx || []).filter(function (e) { return String((e.file_name || '') + ' ' + (e.model || '')).toUpperCase().indexOf(q) >= 0; });
+        if (m.length !== 1) return '⚠️ ' + T('"' + req.file + '" 에 맞는 프로젝트가 ' + m.length + '개입니다 — ', '"' + req.file + '" matched ' + m.length + ' projects — ')
+            + m.slice(0, 8).map(function (e) { return e.file_name; }).join(', ');
+        await window.executeLoadFile(m[0].drive_file_id, m[0].file_name, true);
+        return '📂 ' + T('열었습니다: ', 'Opened: ') + m[0].file_name;
+    };
+
     window.TG_QA_ACTIONS.place = async function (req) {
         var TI = window.TaskInbox;
         if (!TI || typeof TI.load !== 'function') return '⚠️ ' + T('업무 보관함이 없습니다', 'Task Inbox is not loaded');
