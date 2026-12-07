@@ -108,6 +108,8 @@
         { re: /(proto|프로토)\s*-?\s*[a-e]\b.{0,20}(이력|출고|나갔|몇\s*set|몇\s*세트|몇\s*대|제작|정리|언제)|\b(es|pp|mp)\b.{0,6}(단계\s*)?이력/i, id: 'qa_stage_history', argsFrom: function (q) { return { q: q }; } },
         { re: /샘플.{0,8}(출고|이력|몇\s*번|나갔)|출고\s*이력/i, not: /(proto|프로토)\s*-?\s*[a-e]\b/i, id: 'qa_sample_history', argsFrom: function (q) { return { q: q }; } },
         { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-07 실측] "BOM 에 커넥터 뭐 써" 를 M.C 표에서 찾고 0줄 — 저장된 BOM 을 본다
+        { re: /\bbom\b|비오엠|자재\s*명세/i, not: /sap.{0,6}(조회|전개|다시)|새로\s*(받|조회)/i, id: 'qa_project_bom', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자" → JIRA, "이 제품에 쓰인 패널" → Project list 전체
         { re: /(프로젝트|제품|모델).{0,12}(담당자|담당|멤버|PM|피엠|누가\s*맡)|(이|우리)\s*(제품|프로젝트|모델).{0,12}(패널|터치|TSP|AD\s*BD|보드|컨버터|주요\s*자재|KTK\s*PN|고객\s*모델)|[A-Za-z]{2,5}\s*모델.{0,12}(패널|터치|TSP|AD\s*BD|보드|컨버터|주요\s*자재|KTK\s*PN)|(패널|터치|TSP|AD\s*BD|컨버터|주요\s*자재).{0,12}(뭐|무엇|뭘|어떤|어느\s*거|알려)/i,
           not: /jira|지라|\d{6}/i, id: 'qa_project_info', argsFrom: function (q) { return { q: q }; } },
@@ -499,6 +501,57 @@
         var pm = window.projectMeta || {};
         return { td: window.tabData || {}, label: pm.프로젝트명 || pm.모델명 || '', open: true, note: '' };
     }
+
+    // 🧩 [2026-12-07 실측] 저장된 BOM(tabData.bomByUnit[모델].rows — SAP 에서 받아 둔 다단계 전개)에서 부품 찾기. SAP 은 안 부른다.
+    window.QA_BOM_WORD_ALIASES = window.QA_BOM_WORD_ALIASES || {
+        '커넥터': ['connector', 'con>', 'wafer', 'header'], '하네스': ['harness', 'hn>', 'hn '], '케이블': ['cable', 'ffc', 'fpc'],
+        '나사': ['screw', 'scr>'], '스크류': ['screw'], '패널': ['panel', 'lcm', 'fog'], '터치': ['tsp', 'touch'],
+        '컨버터': ['conv'], '보드': ['pba', 'pcb'], '포장': ['포장', 'pack', 'box'], '라벨': ['label'], '테이프': ['tape'],
+        '저항': ['res>', 'resistor'], '콘덴서': ['cap>', 'capacitor'], '캐패시터': ['cap>'], '스피커': ['speaker'], '팬': ['fan']
+    };
+    window._qaProjectBom = async function (args) {
+        var q = String((args && args.q) || '');
+        var src = await qaTdFor(q);
+        var byU = (src.td || {}).bomByUnit || {};
+        var units = Object.keys(byU).filter(function (u) { return byU[u] && Array.isArray(byU[u].rows) && byU[u].rows.length; });
+        if (!units.length) return { summary: '프로젝트 ' + src.label + ' 에 저장된 BOM 이 없다 — BOM 탭에서 SAP 조회를 한 번 해야 저장된다.' };
+        var wantU = units.filter(function (u) { return new RegExp('(^|[^A-Za-z])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)', 'i').test(q); });
+        if (wantU.length) units = wantU;
+        var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세)$/i;
+        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/(은|는|이|가|을|를|에|의|도)$/, ''); })
+            .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
+        var AL = window.QA_BOM_WORD_ALIASES || {};
+        var groups = words.map(function (w) { var k = Object.keys(AL).filter(function (a) { return w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; });
+        var num = function (v) { var n = parseFloat(String(v || '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
+        var L = ['프로젝트 ' + src.label + (src.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서 읽음)') + ' — 저장된 BOM' + (words.length ? ', "' + words.join(' ') + '" 든 부품' : '')];
+        var total = 0;
+        units.forEach(function (u) {
+            var st = byU[u], rows = st.rows;
+            var hit = rows.filter(function (r) {
+                if (!groups.length) return false;
+                var h = [r.IDNRK, r.OJTXP, r.WGBEZ60, r.MFRPN, r.ZTEXT].join(' ').toLowerCase();
+                return groups.every(function (g) { return g.some(function (w) { return h.indexOf(w) >= 0; }); });
+            });
+            var head = '■ 모델 ' + u + ' — 자재 ' + (st.material || '') + (st.fetchedAt ? ' · 받은 날 ' + String(st.fetchedAt).slice(0, 10) : '') + ' · 전체 ' + rows.length + '줄';
+            if (!groups.length) {
+                var cnt = {};
+                rows.forEach(function (r) { var g = String(r.WGBEZ60 || '(그룹 없음)'); cnt[g] = (cnt[g] || 0) + 1; });
+                L.push(head + ' · 자재그룹별: ' + Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).slice(0, 15).map(function (g) { return g + ' ' + cnt[g]; }).join(', '));
+                return;
+            }
+            L.push(head + ' · 찾은 것 ' + hit.length + '줄');
+            total += hit.length;
+            hit.slice(0, 40).forEach(function (r) {
+                var price = num(r.STPRS1) && num(r.PEINH1) ? ' · 단가 ' + (Math.round(num(r.STPRS1) / num(r.PEINH1) * 100) / 100) + '원' : '';
+                L.push('   - ' + (r.IDNRK || '') + ' ' + (r.OJTXP || '') + ' ×' + (r.MENGE || '?') + (r.MMEIN || '') + (r.EBORT ? ' · 위치 ' + r.EBORT : '')
+                       + (r.WGBEZ60 ? ' · ' + r.WGBEZ60 : '') + (r.MFRPN ? ' · 제조사 ' + r.MFRPN : '') + price + ' · 레벨 ' + (r._level != null ? r._level : String(r.STUFE || '').replace(/\D/g, '')));
+            });
+            if (hit.length > 40) L.push('   … 외 ' + (hit.length - 40) + '줄');
+        });
+        if (src.note) L.push(src.note);
+        L.push('(SAP 에서 받아 저장해 둔 BOM 이다 — 최신이 아닐 수 있다. 단가는 표준가(KRW). 새로 받으려면 BOM 탭에서 조회.)');
+        return { count: total, summary: L.join('\n') };
+    };
 
     window._qaProjectMc = async function (mcArgs) {
         var mcSrc = await qaTdFor(String((mcArgs && mcArgs.q) || ''));
@@ -1230,6 +1283,14 @@
             desc: '열린 프로젝트의 고객 사양 표에서 모델마다 **값이 비었거나 "-" 인 줄**. "고객 사양 빠진 것·안 채운 항목" 은 이걸 쓴다.',
             local: '_qaSpecGaps', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(다른 프로젝트 이름이 있으면 그 프로젝트 파일을 읽는다)' } ]
+        },
+        {
+            id: 'qa_project_bom', mode: 'read',
+            title: '저장된 BOM 에서 부품 찾기',
+            desc: '프로젝트에 저장해 둔 BOM(모델별, SAP 에서 받은 것)에서 부품을 찾는다 — 코드·내역·자재그룹·수량·설치지점·제조사·단가. '
+                + '"BOM 에 커넥터 뭐 써", "이 제품 하네스 몇 개", "BOM 자재그룹별 개수" 는 이걸 쓴다(M.C 표가 아니다). SAP 을 새로 조회하지 않는다.',
+            local: '_qaProjectBom', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(찾을 부품 말·모델 이름·다른 프로젝트 이름)' } ]
         },
         {
             id: 'qa_project_info', mode: 'read',
