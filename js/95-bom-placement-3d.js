@@ -35,7 +35,8 @@
         explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
         axialGap: 0.6,               // ↕ 축 방향 분해 — 층 사이 간격(슬라이더 끝 = 모델 큰 변 × 이 값, 2026-12-07 "첨부만큼 더 넓게")
         axialLayerArea: 0.04,        //   층을 정하는 큰 부품 = 쌓인 면 넓이가 모델 면의 이 비율 이상(나사·보드는 가까운 층을 따라감)
-        axialLayerTol: 0.02,         //   중심이 그 층 첫 부품에서 모델 두께의 이 비율 안이면 같은 층(줄줄이 이어 묶지 않는다)
+        axialLayerTol: 0.02,
+        axialSmallLift: 0.45,        //   층 판 바깥에 붙은 작은 부품(보드·쉴드·나사)은 층 사이로 이만큼(층 간격 비율) 더 띄운다(2026-12-07 "BD 류는 분해되지 않았음")         //   중심이 그 층 첫 부품에서 모델 두께의 이 비율 안이면 같은 층(줄줄이 이어 묶지 않는다)
         axialMaxTotal: 2.0,          //   층이 많으면 처음~끝 전체 폭을 모델 큰 변 × 이 값 안으로(간격을 줄인다)
         chipGap: 26,                 // 칩을 모델 바깥 테두리에서 띄우는 거리(px)
         maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
@@ -503,13 +504,19 @@
             cs.forEach(function (c) { var last = out[out.length - 1]; if (last && c - last.min <= tol) { last.sum += c; last.n++; } else out.push({ min: c, sum: c, n: 1 }); });
             return out;
         };
-        var layers = layersOf(big);
-        if (layers.length < 2) layers = layersOf(gids);   // 큰 판이 한 층뿐이면(패널 모듈 등) 모든 부품으로
+        var layers = layersOf(big), byBig = true;
+        if (layers.length < 2) { layers = layersOf(gids); byBig = false; }   // 큰 판이 한 층뿐이면(패널 모듈 등) 모든 부품으로
         var lc = layers.map(function (l) { return l.sum / l.n; }), Mx = Math.max.apply(null, arr), gap = Math.min(Mx * C.axialGap, lc.length > 1 ? Mx * C.axialMaxTotal / (lc.length - 1) : Infinity), mid = (lc.length - 1) / 2, off = {};
+        // 층마다 큰 판이 차지하는 두께 범위 — 작은 부품이 그 범위 밖(판 위에 얹힘)이면 층 사이로 띄운다
+        var span = lc.map(function () { return { lo: Infinity, hi: -Infinity }; }), near = function (c) { var bi = 0; lc.forEach(function (x, i) { if (Math.abs(x - c) < Math.abs(lc[bi] - c)) bi = i; }); return bi; };
+        var bigSet = {};
+        if (byBig) big.forEach(function (g) { bigSet[g] = 1; var c = cOf(g), h = v.grpSize[g].getComponent(ax) / 2, sp = span[near(c)]; sp.lo = Math.min(sp.lo, c - h); sp.hi = Math.max(sp.hi, c + h); });
         gids.forEach(function (g) {
-            var c = cOf(g), bi = 0;
-            lc.forEach(function (x, i) { if (Math.abs(x - c) < Math.abs(lc[bi] - c)) bi = i; });
-            off[g] = (bi - mid) * gap;
+            var c = cOf(g), bi = near(c), o2 = (bi - mid) * gap, sp = span[bi];
+            if (byBig && !bigSet[g] && isFinite(sp.lo)) {
+                if (c > sp.hi) o2 += gap * C.axialSmallLift; else if (c < sp.lo) o2 -= gap * C.axialSmallLift;
+            }
+            off[g] = o2;
         });
         v.axLayers = { ax: ax, off: off, n: lc.length, gap: gap, big: big.length };
         return v.axLayers;
