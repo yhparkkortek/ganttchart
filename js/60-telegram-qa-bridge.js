@@ -170,7 +170,13 @@
                 if (!files.length && window.currentDriveFileId) files = [{ id: window.currentDriveFileId, name: window.currentDriveFileName }];
                 if (files.length) sessionStorage.setItem('gantt_reload_reopen', JSON.stringify({ at: Date.now(), files: files }));
             } catch (e) { /* 다시 열기 실패는 사람이 목록에서 연다 */ }
-            (window._appUserReload || function () { location.reload(); })();
+            // ⚠️ [2026-12-07 실측] GitHub Pages 가 html 을 max-age=600 으로 준다 — 그냥 reload() 는 10분 안엔 **캐시된 옛 html**
+            //    (옛 ?v=)을 다시 써서 배포한 새 JS 가 안 들어왔다(새로고침 뒤 고친 답 4개가 그대로 틀림). 주소에 새 값을 붙여 html 부터 새로 받는다.
+            try {
+                var u = new URL(location.href);
+                u.searchParams.set('r', String(Date.now()));
+                location.replace(u.toString());
+            } catch (e) { (window._appUserReload || function () { location.reload(); })(); }
         }, 4000);
         note('🔄 ' + T('명령줄 요청으로 4초 뒤 새로고침합니다.', 'Reloading in 4s (command-line request).'));
         return '🔄 ' + T('4초 뒤 새로고침합니다.', 'Reloading in 4s.');

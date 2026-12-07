@@ -74,6 +74,42 @@
                  truncated: (b - a) / 86400000 + 1 > ASSET_RANGE_MAX_DAYS || undefined, errors: errs.length ? errs : undefined };
     };
 
+    // 🚪 [2026-12-07 실측] "내일 오후 3시에 1시간 회의실 예약해줘" 에 AI 가 **이미 예약된** 방 넷을 "예약 가능" 으로 나열했다 —
+    //    예약 목록에서 빈 방을 거꾸로 셈하는 일을 AI 에 맡긴 탓. 빈 방 계산은 코드가 한다(방 목록 − 그 시간과 겹치는 예약).
+    window._qaAssetFree = async function (args) {
+        args = args || {};
+        var date = args.date, st = String(args.start || ''), en = String(args.end || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new Error('date(YYYY-MM-DD)가 필요합니다');
+        if (!/^\d{1,2}:\d{2}$/.test(st) || !/^\d{1,2}:\d{2}$/.test(en)) throw new Error('start·end(HH:MM)가 필요합니다');
+        var mins = function (hm) { var p = String(hm).split(':'); return (+p[0]) * 60 + (+p[1]); };
+        var a = mins(st), b = mins(en);
+        if (b <= a) throw new Error('끝 시간이 시작보다 빠릅니다');
+        var get = async function (path) { var r = await fetch(BACKEND + path); var j = await r.json(); if (!j || j.ok === false) throw new Error((j && j.message) || ('HTTP ' + r.status)); return j; };
+        var assets = (await get('/gw/assets')).assets || [];
+        var CAR = /차량|car/i;
+        assets = assets.filter(function (x) { return args.assetId ? x.id === +args.assetId : !CAR.test(x.name); });
+        var free = [], busy = [];
+        for (var i = 0; i < assets.length; i++) {
+            var as = assets[i];
+            var items = (await get('/gw/asset/items?assetId=' + as.id)).items || [];
+            var res = (await get('/gw/asset/reservations?date=' + date + '&assetId=' + as.id)).reservations || [];
+            items.forEach(function (it) {
+                var hit = res.filter(function (r) {
+                    if (r.error || r.item !== it.name) return false;
+                    if (r.allday) return true;
+                    var rs = mins(String(r.start || '').slice(11, 16)), re = mins(String(r.end || '').slice(11, 16));
+                    if (String(r.end || '').slice(0, 10) > date) re = 24 * 60;
+                    return rs < b && re > a;
+                });
+                var row = { asset: as.name, assetId: as.id, item: it.name, itemId: it.itemId };
+                if (hit.length) { row.bookedBy = hit.map(function (r) { return String(r.start).slice(11, 16) + '~' + String(r.end).slice(11, 16) + ' ' + (r.user || ''); }).join(', '); busy.push(row); }
+                else free.push(row);
+            });
+        }
+        return { date: date, start: st, end: en, count: free.length, free: free, busyCount: busy.length, busy: busy,
+                 note: 'free 는 그 시간에 겹치는 예약이 없는 방(코드가 계산). 예약 초안엔 free 의 assetId·itemId 를 그대로 쓴다.' };
+    };
+
     // 📥 [2026-12-07 실측] "업무 보관함에 대기 중인 메일 몇 개야" 가 메일 서버 탭의 **미분류 큐**(0건)로 답했다 —
     //    보관함 카드(js/14c TaskInbox, 상태 대기·배치됨…)는 다른 데이터다. 앱이 들고 있는 그대로 읽는다(AI·네트워크 0).
     window._qaTaskInboxStatus = function (args) {
@@ -697,6 +733,19 @@
                 + '메일 도구로 답하지 말 것. 메일 서버 탭을 연 적이 없으면 0건으로 나올 수 있다.',
             local: '_qaUnclassifiedMailStatus', pick: 'mails',
             params: []
+        },
+        {
+            id: 'gw_asset_free', mode: 'read', requires: 'gw',
+            title: '빈 회의실 찾기',
+            desc: '그 날짜·시간에 **비어 있는** 회의실(방 목록에서 겹치는 예약을 뺀 것, 코드가 계산)과 그 assetId·itemId. '
+                + '회의실을 예약하거나 "몇 시에 빈 방" 을 물으면 **예약 현황 대신 이걸** 써라(예약 목록은 이미 찬 방이다). 차량은 assetId 를 줄 때만.',
+            local: '_qaAssetFree', pick: 'free',
+            params: [
+                { name: 'date', type: 'date', req: true, desc: '날짜 YYYY-MM-DD' },
+                { name: 'start', type: 'time', req: true, desc: '시작 HH:MM' },
+                { name: 'end', type: 'time', req: true, desc: '끝 HH:MM' },
+                { name: 'assetId', type: 'int', min: 1, max: 99999, desc: '특정 자원만(차량 등)' }
+            ]
         },
         {
             id: 'qa_address_book', mode: 'read',

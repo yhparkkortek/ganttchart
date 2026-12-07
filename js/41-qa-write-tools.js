@@ -76,8 +76,8 @@
         {
             id: 'gw_asset_reserve', mode: 'write', verified: 'live', danger: 'medium',
             title: '회의실·차량 예약',
-            desc: '자원을 지정 시간에 예약한다. **반드시 먼저 `gw_asset_reservations`로 그날 현황을 조회해 '
-                + '비어 있는 시간을 확인한 뒤** 초안을 내라. itemId를 모르면 `gw_asset_items`로 찾는다.',
+            desc: '자원을 지정 시간에 예약한다. **반드시 먼저 `gw_asset_free`(그 시간에 빈 방, 코드가 계산)로 확인한 뒤** '
+                + '거기 나온 assetId·itemId 로 초안을 내라(예약 현황 목록은 이미 찬 방이라 빈 방으로 읽지 말 것). 참석자를 모르면 되물어라.',
             method: 'POST', path: '/gw/asset/reserve',
             params: [
                 { name: 'assetId', type: 'int', min: 1, max: 99999, req: true, desc: '자원 id (gw_asset_list로 확인)' },

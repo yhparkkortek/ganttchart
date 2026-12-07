@@ -19,6 +19,8 @@
 
     window.QA_GANTT_DATES = window.QA_GANTT_DATES || {
         maxRows: 40,
+        // [2026-12-07 실측] "다음 마일스톤까지 남은 일 중 우선순위 높은 거 3개 골라줘" 를 표만 주고 끝냈다 — 고르는·판단하는 질문은 AI 로 보낸다
+        judge: /우선순위|골라|추려|중요한|급한|위험|추천|판단|분석|어떻게\s*해|왜/,
         mine: /내가\s*맡은|내\s*담당|내\s*업무|내\s*일|나한테|나에게|my\s+task/i,
         task: /업무|할\s*일|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
@@ -68,7 +70,7 @@
     /** 질문을 읽는다 — 해당 없으면 null. { kind, period(없으면 지연만 허용) } */
     window._qaGanttDatesParse = function (q) {
         var P = window.QA_GANTT_DATES, s = String(q || '').replace(/^#\S+\s+/, '');
-        if (!s || s.length > 60 || P.other.test(s) || !P.task.test(s)) return null;
+        if (!s || s.length > 60 || P.other.test(s) || !P.task.test(s) || P.judge.test(s)) return null;
         var kind = P.kinds.find(function (k) { return k.re.test(s); });
         if (!kind) return null;
         var per = P.periods.find(function (p) { return p.re.test(s); });
@@ -239,7 +241,7 @@
     var MS_RE = /마일\s*스톤|milestone/i;
     window._qaMilestoneParse = function (q) {
         var s = String(q || '');
-        if (!MS_RE.test(s) || s.length > 60) return null;
+        if (!MS_RE.test(s) || s.length > 60 || window.QA_GANTT_DATES.judge.test(s)) return null;
         if (/jira|지라|그룹웨어|메일|수정|변경|바꿔|입력|등록|삭제/i.test(s)) return null;
         return { remain: /남은|할\s*일|업무|뭐\s*해야|준비/.test(s) };
     };
