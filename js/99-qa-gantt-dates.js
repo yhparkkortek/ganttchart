@@ -246,13 +246,16 @@
             //    실적이 적혀 있다고 끝난 게 아니다 — 그 날이 지났을 때만 끝난 단계로 본다.
             var done = !!at && at <= today;
             var isNext = !next && !done && ((pt && pt >= today) || (at && at > today));
-            if (isNext) next = { label: m.label, ts: pt || at, date: p || a, fc: (at && at > today) ? a : '' };
+            if (isNext) next = { label: m.label, ts: pt || at, date: p || a, fc: (at && at > today) ? a : '', noPlan: !p };
             L.push('| ' + (isNext ? '**▶ ' + m.label + '**' : m.label) + ' | ' + (p || '-') + ' | ' + (a ? a + (at > today ? T(' (예정)', ' (planned)') : '') : '-') + ' |');
         });
         L.push('');
         if (next) {
             var dd = Math.round((next.ts - today) / 86400000);
-            L.push(T('다음 마일스톤: **' + next.label + '** — 계획 ' + next.date + ' (D-' + dd + ')', 'Next: **' + next.label + '** — plan ' + next.date + ' (D-' + dd + ')')
+            // 계획이 비고 실적 칸에만 앞날이 적혀 있으면 그 날짜를 '계획'이라 부르지 않는다(Obsidian55 실측)
+            var dl = next.noPlan ? T('실적 칸 예정일 ', 'actual-cell date ') : T('계획 ', 'plan ');
+            if (next.noPlan) next.fc = '';
+            L.push(T('다음 마일스톤: **' + next.label + '** — ' + dl + next.date + ' (D-' + dd + ')', 'Next: **' + next.label + '** — ' + dl + next.date + ' (D-' + dd + ')')
                    + (next.fc && next.fc !== next.date ? T(' · 실적 칸 예정일 ' + next.fc, ' · actual cell says ' + next.fc) : ''));
             if (parsed.remain && (src.gd || []).length > 1) {
                 var res = window._qaGanttDatesPick({ kind: { id: 'due' }, period: null, range: [new Date(today), new Date(next.ts)] }, now, src);

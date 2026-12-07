@@ -161,11 +161,42 @@
             // 그 사이 고친 게 있으면 그만둔다
             if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) { note('⚠️ ' + T('새로고침 직전에 변경이 생겨 그만뒀습니다.', 'Change appeared — reload cancelled.')); return; }
             window._reloadVerifiedClean = true;      // js/07 의 '나가시겠습니까' 확인창을 건너뛴다(뜨면 페이지가 멈춘다)
+            // 📂 열려 있던 프로젝트(시트들)를 새로고침 뒤 다시 연다 — 안 하면 '프로젝트 불러오기' 창만 뜬 빈 앱이 된다(실측).
+            //    지금 보던 것을 맨 뒤에 둬서 마지막에 열린(=앞에 보이는) 시트가 되게 한다.
+            try {
+                var act = window._activeSheetKey, list = (window._sheets || []).filter(function (sh) { return sh && sh.fileId; });
+                list.sort(function (a, b) { return (a.key === act) - (b.key === act); });
+                var files = list.map(function (sh) { return { id: sh.fileId, name: sh.fileName }; });
+                if (!files.length && window.currentDriveFileId) files = [{ id: window.currentDriveFileId, name: window.currentDriveFileName }];
+                if (files.length) sessionStorage.setItem('gantt_reload_reopen', JSON.stringify({ at: Date.now(), files: files }));
+            } catch (e) { /* 다시 열기 실패는 사람이 목록에서 연다 */ }
             (window._appUserReload || function () { location.reload(); })();
         }, 4000);
         note('🔄 ' + T('명령줄 요청으로 4초 뒤 새로고침합니다.', 'Reloading in 4s (command-line request).'));
         return '🔄 ' + T('4초 뒤 새로고침합니다.', 'Reloading in 4s.');
     };
+    // 📂 명령줄 새로고침 뒤 — 적어 둔 프로젝트를 다시 연다(같은 탭 sessionStorage, 2분 안의 것만, 한 번만).
+    (function reopenAfterReload() {
+        var raw = null;
+        try { raw = JSON.parse(sessionStorage.getItem('gantt_reload_reopen') || 'null'); sessionStorage.removeItem('gantt_reload_reopen'); } catch (e) { raw = null; }
+        if (!raw || !raw.files || !raw.files.length || Date.now() - (raw.at || 0) > 120000) return;
+        window._projectListAutoOpened = true;     // js/57 의 '프로젝트 불러오기' 자동 창을 띄우지 않는다
+        var tries = 0;
+        (function wait() {
+            if (window.isDriveConnected && typeof window.executeLoadFile === 'function') {
+                (async function () {
+                    for (var i = 0; i < raw.files.length; i++) {
+                        try { await window.executeLoadFile(raw.files[i].id, raw.files[i].name, true); }
+                        catch (e) { console.warn('[tgqa] 새로고침 뒤 다시 열기 실패', raw.files[i].name, e && e.message); }
+                    }
+                    note('📂 ' + T('새로고침 전에 열려 있던 프로젝트를 다시 열었습니다: ', 'Reopened projects after reload: ') + raw.files.map(function (f) { return String(f.name || '').replace(/\.json$/i, ''); }).join(', '));
+                })();
+                return;
+            }
+            if (++tries < 120) setTimeout(wait, 500);
+        })();
+    })();
+
     window.TG_QA_ACTIONS.place = async function (req) {
         var TI = window.TaskInbox;
         if (!TI || typeof TI.load !== 'function') return '⚠️ ' + T('업무 보관함이 없습니다', 'Task Inbox is not loaded');
