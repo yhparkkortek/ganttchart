@@ -22,7 +22,8 @@
         // [2026-12-07 실측] "다음 마일스톤까지 남은 일 중 우선순위 높은 거 3개 골라줘" 를 표만 주고 끝냈다 — 고르는·판단하는 질문은 AI 로 보낸다
         judge: /우선순위|골라|추려|중요한|급한|위험|추천|판단|분석|어떻게\s*해|왜/,
         // ⚠️ '내일'(tomorrow)과 '내 일' 을 가른다 — 띄어 쓴 '내 일' 만 내 업무다
-        mine: /내가\s*맡은|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task/i,
+        //    [실측] "내 지연 업무" · "다음 달 내 시작 업무" 를 못 읽었다 — 띄어 쓴 '내' 도 받되, '이번 주 내·달 내·기간 내'(…안에)는 뺀다
+        mine: /내가\s*맡은|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
         task: /업무|할\s*일|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
         kinds: [
@@ -67,6 +68,12 @@
     }
     function ymd(ts) { if (!ts) return '-'; var d = new Date(ts); return (d.getMonth() + 1) + '/' + d.getDate(); }
     function cell(s) { return String(s == null ? '' : s).replace(/\|/g, '／').replace(/\s+/g, ' ').trim(); }
+
+    // 👥 '내 업무' 판정 전에 명단을 들인다 — 없으면 myNames() 에 계정id 하나뿐이라 실명 담당자와 안 맞아 **조용히 0건**(js/62 와 같은 함정)
+    async function ensureMine() {
+        try { if (window.dailyEnsureIdentity) await window.dailyEnsureIdentity(); } catch (e) { /* 계정 모름 */ }
+        try { if (window.dailyLoadRoster) await window.dailyLoadRoster(); } catch (e) { /* 명단 못 읽음 */ }
+    }
 
     /** 질문을 읽는다 — 해당 없으면 null. { kind, period(없으면 지연만 허용) } */
     window._qaGanttDatesParse = function (q) {
@@ -294,6 +301,7 @@
     //    AI 도구 루프가 읽을 수 있게 같은 마일스톤·남은 업무 표를 도구로 연다(js/40 qa_next_milestone, 읽기만).
     window._qaNextMilestoneTool = async function (args) {
         var q = String((args && args.q) || '');
+        if (window.QA_GANTT_DATES.mine.test(q)) await ensureMine();
         var got = await sourcesFor(q);
         return { summary: window._qaMilestoneAnswer({ remain: true, mine: window.QA_GANTT_DATES.mine.test(q) }, new Date(), got.srcs, got.note) };
     };
@@ -307,6 +315,7 @@
         var hits = P.periods.filter(function (p) { return p.re.test(q); });
         var per = hits.find(function (p) { return !/^(today|tomorrow|yesterday)$/.test(p.id); }) || hits[0]
                || P.periods.find(function (p) { return p.id === 'thisweek'; });
+        await ensureMine();
         var got = await sourcesFor(q), now = new Date();
         var groups = [
             { id: 'late', ko: '지연(마감 지남)', parsed: { kind: { id: 'late' }, period: null, mine: true } },
@@ -353,6 +362,7 @@
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
             var self = this, args = arguments;
             var src;
+            if (parsed && parsed.mine) await ensureMine();
             try { src = await sourcesFor(q); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
