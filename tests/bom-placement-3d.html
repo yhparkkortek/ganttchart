@@ -297,6 +297,15 @@ var STEP = new URLSearchParams(location.search).get('step');
     W.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); await sleep(200);
     ok(Object.keys(I.data().sheets[0].parts || {}).some(function (k) { return I.data().sheets[0].parts[k].code === '111111'; }), 'Ctrl+Z → 지정 되살아남');
     vh = W._bp3dInternals.views[sh.id];
+    // 🏷 칩 전체 해제 — 3D 도구 줄에서도
+    var c3 = vh.host.querySelector('[data-bp-chipbtn]');
+    ok(!!c3 && c3.getAttribute('data-bp-act') === 'chip-none', '🏷 3D 도구 줄에 "칩 전체 해제"');
+    c3.click(); await sleep(200);
+    var c3b = W._bp3dInternals.views[sh.id].host.querySelector('[data-bp-chipbtn]');
+    ok(I.state.chipPick && c3b && c3b.getAttribute('data-bp-act') === 'chip-all' && D.querySelector('#bp-left [data-bp-chipbtn]').getAttribute('data-bp-act') === 'chip-all', '3D 에서 누르면 칩 꺼짐 · 단추는 "전체 보기"로(왼쪽도)');
+    c3b.click(); await sleep(200);
+    ok(!I.state.chipPick, '"전체 보기"로 되돌림');
+    vh = W._bp3dInternals.views[sh.id];
     // ↕ 축 방향 분해 — 가장 얇은 축으로만
     var bAx = vh.host.querySelector('[data-b3="axial"]');
     ok(!!bAx && !/^✓/.test(bAx.textContent), '축 방향 분해 단추 — 기본 꺼짐');
@@ -304,6 +313,12 @@ var STEP = new URLSearchParams(location.search).get('step');
     bAx.click(); await sleep(80);
     var offAx = vh.parts.every(function (p) { return [0, 1, 2].every(function (k) { return k === thin || Math.abs(p.position.getComponent(k)) < 1e-6; }); });
     ok(/^✓/.test(bAx.textContent) && vh.explode > 0 && offAx, '켜면 ✓ · 쌓인 축(' + 'xyz'[thin] + ')으로만 벌어짐');
+    // 층마다 같은 간격(모델 큰 변 × axialGap × 슬라이더) — 얇게 겹친 판도 충분히 벌어진다
+    var Mx = Math.max.apply(null, arr), gapW = (vh.axLayers ? vh.axLayers.gap : Mx * W.BOMPLACE_3D.axialGap) * vh.explode;
+    var lv = []; vh.parts.forEach(function (p) { var c = Math.round(p.position.getComponent(thin) / gapW * 1000) / 1000; if (lv.indexOf(c) < 0) lv.push(c); });
+    lv.sort(function (x, y) { return x - y; });
+    var evenAx = lv.length >= 2 && lv.every(function (c, i) { return !i || Math.abs(c - lv[i - 1] - 1) < 0.002; });
+    ok(evenAx, '↕ 층마다 같은 간격 ' + Math.round(gapW) + ' (층 ' + lv.length + ' · 계산 ' + JSON.stringify(vh.axLayers && { n: vh.axLayers.n, big: vh.axLayers.big, parts: vh.parts.length }) + '개, 전체 ' + Math.round((lv[lv.length - 1] - lv[0]) * gapW) + ' / 모델 큰 변 ' + Math.round(Mx) + ')');
     bAx.click(); await sleep(80);
     ok(!/^✓/.test(bAx.textContent), '다시 누르면 사방 분해로');
     D.querySelector('#bp-3d-slot [data-b3="reset"]').click(); await sleep(80);

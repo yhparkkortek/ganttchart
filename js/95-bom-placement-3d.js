@@ -33,7 +33,10 @@
         edgeColor: 0x3d4247,         // 외곽선
         edgeAngle: 25,               // 이 각도보다 꺾인 모서리만 선으로
         explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
-        axialSpread: 0.5,            // ↕ 축 방향 분해 — 가장 얇은 축(쌓인 방향)으로만, 두께 대비 큰 변 비율만큼 키워 벌린다
+        axialGap: 0.6,               // ↕ 축 방향 분해 — 층 사이 간격(슬라이더 끝 = 모델 큰 변 × 이 값, 2026-12-07 "첨부만큼 더 넓게")
+        axialLayerArea: 0.04,        //   층을 정하는 큰 부품 = 쌓인 면 넓이가 모델 면의 이 비율 이상(나사·보드는 가까운 층을 따라감)
+        axialLayerTol: 0.02,         //   중심이 그 층 첫 부품에서 모델 두께의 이 비율 안이면 같은 층(줄줄이 이어 묶지 않는다)
+        axialMaxTotal: 2.0,          //   층이 많으면 처음~끝 전체 폭을 모델 큰 변 × 이 값 안으로(간격을 줄인다)
         chipGap: 26,                 // 칩을 모델 바깥 테두리에서 띄우는 거리(px)
         maxLeaders: 40,              // 칩 하나에서 그을 지시선 상한
         harnessColor: 0x8d959e,      // 🔌 하네스(케이블) 색 — 부품보다 조금 진한 회색(사용자 요청), 고르면 초록
@@ -238,7 +241,8 @@
             + B('hshow', _t('하네스 보기', 'Show harness'), _t('그린 하네스를 보이기/감추기 — 감추면 하네스 코드 칩도 같이 숨는다', 'Show/hide harnesses'))
             + B('hroute', '⌐ ' + _t('꺾은선', 'Elbow'), _t('고른 하네스를 꺾은선 ↔ 곡선으로 — 꺾은선은 노란 점을 끌어 꺾이는 자리를 옮긴다(부품을 돌아가게)', 'Toggle selected harness elbow/curve'))
             + B('tree', '🔍 ' + _t('부품 목록', 'Parts'), _t('부품 이름으로 찾아 고르기 — 안쪽에 가려 누를 수 없는 부품(보드 등)도', 'Find parts by name — even hidden inside'))
-            + B('shot', '📸 ' + _t('도면으로', 'To drawing'), _t('지금 화면을 2D 도면으로 등록(그 위에 지시선 핀)', 'Save this view as a 2D drawing')) + '</span></div>'
+            + B('shot', '📸 ' + _t('도면으로', 'To drawing'), _t('지금 화면을 2D 도면으로 등록(그 위에 지시선 핀)', 'Save this view as a 2D drawing'))
+            + (window._bpChipBtnHtml ? window._bpChipBtnHtml() : '') + '</span></div>'
             + '<div class="b3-tree" style="display:none; position:absolute; left:8px; top:40px; bottom:30px; width:300px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden;">'
             + '<div style="display:flex; gap:4px; padding:6px; border-bottom:1px solid #e3e8ee;"><input data-b3tq placeholder="' + _esc(_t('부품 이름·코드 찾기 (예: ADB)', 'Find part (e.g. ADB)')) + '" style="flex:1; min-width:0; height:24px; border:1px solid #cfd8e3; border-radius:6px; padding:0 8px; font-size:12px;">'
             + '<button data-b3="tree" title="' + _esc(_t('닫기', 'Close')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + '">✕</button></div>'
@@ -420,12 +424,14 @@
         v.box = box;
         // 분해 방향 — 부품(그룹)마다 중심이 모델 중심에서 떨어진 쪽으로
         var mc0 = box.getCenter(new THREE.Vector3());
-        v.grpDir = {};
+        v.grpDir = {}; v.grpSize = {};
         Object.keys(v.groups).forEach(function (gid) {
             var gb = new THREE.Box3();
             v.groups[gid].forEach(function (p) { gb.union(p.geometry.boundingBox); });
             v.grpDir[gid] = gb.getCenter(new THREE.Vector3()).sub(mc0);
+            v.grpSize[gid] = gb.getSize(new THREE.Vector3());
         });
+        v.axLayers = null;
         v.explode = 0;
         migrateAuto(sh, v);
         autoAssign(sh, v);
@@ -473,19 +479,40 @@
     var applyPos = function (sh, v) {
         var mv = (sh && sh.moves) || {}, f = v.explode * C.explodeMax;
         // ↕ [2026-12-07 사용자 요청 "사방이 아니라 수직 방향으로 분해"] 축 방향 분해 — 쌓인 방향(가장 얇은 축) 성분만, 순서는 그대로 두고 키운다
-        var ax = -1, amp = 1;
-        if (v.axial && v.box) {
-            var bs = v.box.getSize(new v.THREE.Vector3()), arr = [bs.x, bs.y, bs.z];
-            ax = arr.indexOf(Math.min.apply(null, arr));
-            amp = Math.max.apply(null, arr) / Math.max(1e-9, arr[ax]) * C.axialSpread;
-        }
+        //    [같은 날 2차 "첨부 정도는 벌어져야"] 원래 자리 차이에 비례하면 얇게 겹친 판들이 거의 안 벌어진다 →
+        //    큰 판을 층으로 묶어 층마다 같은 간격으로(axialLayout), 작은 부품은 가장 가까운 층을 따라간다.
+        var L = v.axial && v.box ? axialLayout(v) : null;
         Object.keys(v.groups).forEach(function (gid) {
             var d = v.grpDir[gid], m = mv[gid] || [0, 0, 0];
-            if (ax >= 0) { var dd = [0, 0, 0]; dd[ax] = d.getComponent(ax) * amp; d = { x: dd[0], y: dd[1], z: dd[2] }; }
-            v.groups[gid].forEach(function (p) { p.position.set(d.x * f + m[0], d.y * f + m[1], d.z * f + m[2]); });
+            if (L) { var dd = [0, 0, 0]; dd[L.ax] = L.off[gid] * v.explode; d = { x: dd[0], y: dd[1], z: dd[2] }; }
+            else d = { x: d.x * f, y: d.y * f, z: d.z * f };
+            v.groups[gid].forEach(function (p) { p.position.set(d.x + m[0], d.y + m[1], d.z + m[2]); });
         });
         buildHarness(v);
         render(v);
+    };
+    // ↕ 층 나누기 — 한 번 계산해 둔다(v.axLayers). off[gid] = 슬라이더 끝(1)에서 그 부품이 쌓인 축으로 움직일 거리
+    var axialLayout = function (v) {
+        if (v.axLayers) return v.axLayers;
+        var bs = v.box.getSize(new v.THREE.Vector3()), arr = [bs.x, bs.y, bs.z], ax = arr.indexOf(Math.min.apply(null, arr));
+        var o = [0, 1, 2].filter(function (i) { return i !== ax; }), face = Math.max(1e-9, arr[o[0]] * arr[o[1]]);
+        var gids = Object.keys(v.groups), cOf = function (g) { return v.grpDir[g].getComponent(ax); };
+        var big = gids.filter(function (g) { var s = v.grpSize[g]; return s && s.getComponent(o[0]) * s.getComponent(o[1]) >= face * C.axialLayerArea; });
+        var tol = arr[ax] * C.axialLayerTol, layersOf = function (list) {
+            var cs = list.map(cOf).sort(function (a, b) { return a - b; }), out = [];
+            cs.forEach(function (c) { var last = out[out.length - 1]; if (last && c - last.min <= tol) { last.sum += c; last.n++; } else out.push({ min: c, sum: c, n: 1 }); });
+            return out;
+        };
+        var layers = layersOf(big);
+        if (layers.length < 2) layers = layersOf(gids);   // 큰 판이 한 층뿐이면(패널 모듈 등) 모든 부품으로
+        var lc = layers.map(function (l) { return l.sum / l.n; }), Mx = Math.max.apply(null, arr), gap = Math.min(Mx * C.axialGap, lc.length > 1 ? Mx * C.axialMaxTotal / (lc.length - 1) : Infinity), mid = (lc.length - 1) / 2, off = {};
+        gids.forEach(function (g) {
+            var c = cOf(g), bi = 0;
+            lc.forEach(function (x, i) { if (Math.abs(x - c) < Math.abs(lc[bi] - c)) bi = i; });
+            off[g] = (bi - mid) * gap;
+        });
+        v.axLayers = { ax: ax, off: off, n: lc.length, gap: gap, big: big.length };
+        return v.axLayers;
     };
     // ── 🔌 하네스 (2026-12-04 사용자 요청 "커넥터를 클릭해서 HARNESS 연결을 만들고 코드를 배치") ──
     //   sheet.harness = [{ id, code, pts:[{ g:부품그룹, p:[x,y,z] (그 부품 기준 자리) }] }] — 점은 누른 부품에 붙어

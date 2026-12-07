@@ -1028,6 +1028,17 @@
     };
     var BTN = function (kind) { return window._uiBtnStyle ? window._uiBtnStyle(kind) : 'padding:0 9px; height:22px; border:1px solid #cfd8e3; border-radius:6px; background:#fff; cursor:pointer;'; };
     var PILL = function (on) { return window._uiPillStyle ? window._uiPillStyle(on) : ''; };
+    // 🏷 칩 전체 해제 ↔ 전체 보기 — 왼쪽 목록과 도면(2D·그림 도구 줄, 3D 도구 줄) 어디서나 같은 단추
+    //    (2026-12-07 사용자 요청 "칩 전체 해제·선택 버튼도 도면에서"). 상태가 바뀌면 chipBtnSync 가 모든 자리를 맞춘다.
+    var chipBtnHtml = function () {
+        return ST.chipPick
+            ? '<button data-bp-act="chip-all" data-bp-chipbtn title="' + _esc(_t('코드 칩 전부 다시 보이기', 'Show every code chip')) + '" style="' + PILL(true) + '">🏷 ' + _esc(_t('칩 고르는 중 ' + Object.keys(ST.chipPick).length + ' · 전체 보기', 'Picking ' + Object.keys(ST.chipPick).length + ' · show all')) + '</button>'
+            : '<button data-bp-act="chip-none" data-bp-chipbtn title="' + _esc(_t('도면 위 코드 칩을 전부 끄고, 품목을 눌러 보고 싶은 것만 켭니다', 'Hide every code chip, then click items to show just those')) + '" style="' + PILL(false) + '">🏷 ' + _esc(_t('칩 전체 해제', 'Hide all chips')) + '</button>';
+    };
+    window._bpChipBtnHtml = function () { return chipBtnHtml(); };
+    var chipBtnSync = function () {
+        document.querySelectorAll('#' + OV + ' [data-bp-chipbtn]').forEach(function (el) { var w = document.createElement('span'); w.innerHTML = chipBtnHtml(); el.replaceWith(w.firstChild); });
+    };
 
     var ensureModal = function () {
         var ov = document.getElementById(OV);
@@ -1143,9 +1154,7 @@
             + '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">'
             + fl('all', _t('전체', 'All'), items.length) + fl('miss', _t('누락', 'Missing'), cnt.miss) + fl('part', _t('일부', 'Partial'), cnt.part) + fl('done', _t('완료', 'Done'), cnt.done)
             + (packN ? fl('pack', '📦 ' + _t('포장자재', 'Packing'), packN) : '')
-            + (ST.chipPick
-                ? '<button data-bp-act="chip-all" title="' + _esc(_t('코드 칩 전부 다시 보이기', 'Show every code chip')) + '" style="' + PILL(true) + '">🏷 ' + _esc(_t('칩 고르는 중 ' + Object.keys(ST.chipPick).length + ' · 전체 보기', 'Picking ' + Object.keys(ST.chipPick).length + ' · show all')) + '</button>'
-                : '<button data-bp-act="chip-none" title="' + _esc(_t('도면 위 코드 칩을 전부 끄고, 품목을 눌러 보고 싶은 것만 켭니다', 'Hide every code chip, then click items to show just those')) + '" style="' + PILL(false) + '">🏷 ' + _esc(_t('칩 전체 해제', 'Hide all chips')) + '</button>')
+            + chipBtnHtml()
             + ((cnt.miss + cnt.part) ? '<button data-bp-act="next" title="' + _esc(_t('다음 누락 부품을 찍을 준비', 'Arm the next missing item')) + '" style="' + BTN('danger') + '">▶ ' + _esc(_t('다음 누락', 'Next missing')) + '</button>' : '')
             + '</div>'
             + (packMiss ? '<div style="margin-top:4px; color:#8a6d3b; font-size:11px;">' + _esc(_t('📦 누락 ' + cnt.miss + '개 중 포장자재 ' + packMiss + '개', packMiss + ' of ' + cnt.miss + ' missing are packing')) + '</div>' : '')
@@ -1219,6 +1228,7 @@
                       + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠(DWG·DXF) 또는 Ctrl+휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
                 + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
+                + (sh.kind !== 'step' && sh.kind !== 'cad' ? chipBtnHtml() : '')
                 + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
                 + (_cadNote[k] ? '<span style="color:#888; font-size:11px;" title="' + _esc(_cadNote[k]) + '">ⓘ ' + _esc(_t('일부 요소 생략', 'Some entities skipped')) + '</span>' : '')
                 + (sh.from ? '<span style="color:#888;" title="' + _esc(_t('3D/CAD 파일 화면을 캡처한 도면', 'Capture of a 3D/CAD file')) + '">🧊 ' + _esc(sh.from) + '</span>' : '')
@@ -1403,6 +1413,7 @@
         if (ST.find && ST.find.q && sh && ST.find.sid === sh.id) { var Gf = measGeo(sh); ST.find.hits = findHits(sh, Gf); if (ST.find.idx >= ST.find.hits.length) ST.find.idx = ST.find.hits.length - 1; }
         drawFind();
         sbarWatch();
+        chipBtnSync();
     };
     // 📐 [2026-12-04 사용자 요청 "맞춤은 가로·세로 다 보고"] 그림 비율로 창 안에 통째로 들어가는 폭을 계산한다
     //    (전엔 폭 100% 만이라 세로로 긴 도면·넓은 창에선 아래가 잘렸다). 그림이 아직 안 왔으면 오면 다시.
