@@ -9,7 +9,7 @@
 //     저장은 sheet.parts[노드열쇠] = { code, name } — 열쇠는 조립 트리 자리 + 메시 번호(같은 파일이면 늘 같다).
 //     지정한 부품마다 수량 1로 센다(js/94 placedMap). 이름에 BOM 1레벨 6자리 코드가 있으면 열 때 자동 지정(auto).
 //   · 지정한 부품 위엔 코드 이름표(누르면 BOM 행 깜박임·다시 누르면 원래 자리, 말풍선 = 구성부품 내역).
-//   · Alt+클릭/오른쪽 클릭 = 그 부품 잠깐 숨기기(안쪽 부품을 누르려고), 👻 = 지정 안 된 부품 반투명.
+//   · Alt+클릭/오른쪽 클릭 = 그 부품 잠깐 숨기기(안쪽 부품을 누르려고), 🎨 미지정 = 코드 안 붙은 부품 주황 · ⊘ 배치 안 함(sheet.ignore).
 //   · 📸 = 지금 3D 화면을 2D 도면으로 등록(그 위에 지시선 핀) — js/94 addFiles 재사용.
 //   · AI 0회. 주소·수치는 `BOMPLACE_3D`(데이터). 백엔드 변경 없음(파일은 /doc/get 으로 받는다).
 // ════════════════════════════════════════════════════════════════════════════
@@ -30,6 +30,8 @@
         assignedColor: 0xc5d0dc,     // 코드가 지정된 부품(살짝 푸른 회색 — 칩으로 구분하므로 튀지 않게)
         armedColor: 0x4cd137,        // 고른·찾는 부품(초록 — eDrawings 선택색)
         hoverColor: 0x9be89b,
+        unassignedColor: 0xff922b,   // 🎨 [2026-12-07 사용자 요청 "반투명 말고 색으로"] 아직 코드 안 붙은 부품(주황)
+        ignoreColor: 0xf1f3f5,       // ⊘ 배치 안 함으로 뺀 부품(아주 옅은 회색, 반투명)
         edgeColor: 0x3d4247,         // 외곽선
         edgeAngle: 25,               // 이 각도보다 꺾인 모서리만 선으로
         explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
@@ -233,7 +235,7 @@
         return '<div class="b3-bar" style="position:absolute; left:8px; top:8px; right:8px; z-index:3; display:flex; flex-wrap:wrap; gap:4px; align-items:center; pointer-events:none;">'
             + '<span style="display:flex; flex-wrap:wrap; gap:4px; pointer-events:auto;">'
             + B('fit', _t('맞춤', 'Fit')) + B('front', _t('정면', 'Front')) + B('top', _t('위', 'Top')) + B('right', _t('옆', 'Side')) + B('iso', _t('등각', 'Iso'))
-            + B('ghost', '👻', _t('지정 안 된 부품 반투명', 'Ghost unassigned parts')) + B('showall', '👁', _t('숨긴 부품 모두 보이기', 'Show hidden parts'))
+            + B('ghost', '🎨 ' + _t('미지정', 'Unassigned'), _t('코드가 아직 안 붙은 부품을 주황으로 — ⊘ 배치 안 함으로 뺀 부품은 옅게', 'Color unassigned parts orange; excluded parts faded')) + B('showall', '👁', _t('숨긴 부품 모두 보이기', 'Show hidden parts'))
             + B('edges', _t('외곽선', 'Edges'), _t('외곽선 보이기/숨기기', 'Toggle edges'))
             + '<span title="' + _esc(_t('분해 — 부품을 중심에서 바깥으로 벌린다', 'Explode')) + '" style="display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid #cfd8e3; border-radius:6px; padding:0 6px; height:22px; font-size:11.5px; color:#555;">'
             + _esc(_t('분해', 'Explode')) + ' <input data-b3ex type="range" min="0" max="100" value="0" style="width:90px; height:14px; margin:0;"></span>'
@@ -932,9 +934,10 @@
         v.parts.forEach(function (p) {
             var a = parts[p.userData.key], mat = p.material, g = p.userData.grp;
             var sel = (v.sel && v.sel === g) || (a && ((armed && a.code === armed) || (hlc && a.code === hlc)));
-            var col = sel ? C.armedColor : (g === hovG ? C.hoverColor : (a ? C.assignedColor : C.baseColor));
+            var ign = !a && ((sh.ignore || {})[g] || (sh.ignore || {})[p.userData.key]);
+            var col = sel ? C.armedColor : (g === hovG ? C.hoverColor : (a ? C.assignedColor : (v.ghost ? (ign ? C.ignoreColor : C.unassignedColor) : C.baseColor)));
             mat.color.setHex(col);
-            mat.opacity = sel ? 1 : (v.xray && v.sel ? 0.12 : ((!a && v.ghost) ? 0.18 : 1));
+            mat.opacity = sel ? 1 : (v.xray && v.sel ? 0.12 : ((ign && v.ghost) ? 0.3 : 1));
             mat.depthWrite = mat.opacity === 1;
         });
         v.sheet = sh;
@@ -1212,12 +1215,13 @@
             var gm = v.groups[g] || [p], sp0 = (v.sheet && v.sheet.split) || {};
             rows.push({ g: g, nm: nm, ren: nm !== org, org: org, code: a ? a.code : '', n: gm.length, hidden: !gm.some(function (x) { return x.visible; }),
                 canSplit: gm.length > 1 && gm.some(function (x) { return x.userData.chain; }) && gm.some(function (x) { return x.userData.key !== g; }),
-                wasSplit: (p.userData.chain || []).some(function (c) { return sp0[c.p]; }) });
+                wasSplit: (p.userData.chain || []).some(function (c) { return sp0[c.p]; }), ign: !!((v.sheet && v.sheet.ignore) || {})[g] });
         });
         box.innerHTML = rows.slice(0, 400).map(function (r) {
             return '<div data-b3g="' + _esc(r.g) + '" style="display:flex; gap:6px; align-items:center; padding:4px 8px; border-bottom:1px solid #f1f3f5; cursor:pointer;' + (v.sel === r.g ? ' background:#ebfbee;' : '') + (r.hidden ? ' opacity:.5;' : '') + '">'
                 + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' + (r.ren ? ' color:#1971c2;' : '') + '" title="' + _esc(r.nm + (r.ren ? _t('\n(원래 이름: ', '\n(original: ') + r.org + ')' : '')) + '">' + (r.ren ? '✏️ ' : '') + _esc(r.nm || '-') + '</span>'
                 + (r.code ? '<span style="font:600 11px monospace; color:#c92a2a;">' + _esc(r.code) + '</span>' : '')
+                + (!r.code ? '<a data-b3ig="' + _esc(r.g) + '" title="' + _esc(r.ign ? _t('배치 안 함 — 누르면 다시 배치 대상', 'Excluded — click to include') : _t('배치 안 함(도면에 그리지 않을 부품)', 'Exclude from placement')) + '" style="cursor:pointer; padding:0 3px; text-decoration:none;' + (r.ign ? ' color:#fff; background:#868e96; border-radius:6px;' : ' color:#adb5bd;') + '">⊘</a>' : '')
                 + '<a data-b3ren="' + _esc(r.g) + '" title="' + _esc(_t('이름 바꾸기 (3D 파일은 그대로)', 'Rename (app only)')) + '" style="cursor:pointer; padding:0 3px; text-decoration:none;">✏️</a>'
                 + (r.canSplit ? '<a data-b3split="' + _esc(r.g) + '" title="' + _esc(_t('묶음 풀기 — 이 하위 조립품을 부품마다 따로(' + r.n + '개 메시)', 'Split this sub-assembly')) + '" style="cursor:pointer; padding:0 3px; text-decoration:none;">✂</a>' : '')
                 + (r.wasSplit ? '<a data-b3join="' + _esc(r.g) + '" title="' + _esc(_t('다시 묶기 — 풀어 둔 하위 조립품을 한 부품으로', 'Group again')) + '" style="cursor:pointer; padding:0 3px; text-decoration:none;">⛓</a>' : '')
@@ -1290,6 +1294,29 @@
     };
     // 🏷 [2026-12-07 사용자 요청 "부품 클릭해서 코드와 매칭 — 쉽게 되는 방법으로"] 3D 에서 부품을 누르면 그 자리에 BOM 코드 고르기 창.
     //    찾기 칸(코드·내역) + 누락·일부 먼저, 고르면 바로 지정. 왼쪽 목록을 눌러 지정하는 길도 그대로 있다.
+    // ⊘ [2026-12-07 사용자 요청 "도면에 그리지 말아야 할 부품은 제외"] 3D 부품을 '배치 안 함'으로 — sheet.ignore[묶음 id].
+    //    코드는 안 붙고, 🎨 미지정 색에서 빠지며(옅게), 남은 미지정 개수에도 안 센다. BOM 쪽 제외는 왼쪽 목록 ⊘ (따로).
+    var ignoreToggle = function (v, gid) {
+        var ii = I(), d = ii.dataW ? ii.dataW() : null, cur = d ? d.sheets.filter(function (s2) { return s2.id === v.sheet.id; })[0] : v.sheet;
+        if (!cur) return;
+        cur.ignore = cur.ignore || {};
+        if (cur.ignore[gid]) delete cur.ignore[gid]; else cur.ignore[gid] = true;
+        if (ii.dirty) ii.dirty();
+        v.sheet = cur;
+        _toast(cur.ignore[gid] ? _t('배치 안 함으로 뺐습니다: ', 'Excluded: ') + gName(v, gid) : _t('다시 배치 대상으로: ', 'Included again: ') + gName(v, gid), 'info', 2000);
+        refresh(cur, v); treeRender(v);
+        if (v.ghost) status(v, unassignedMsg(v));
+    };
+    var unassignedMsg = function (v) {
+        var sh = v.sheet || {}, parts = sh.parts || {}, ig = sh.ignore || {}, n = 0, m = 0;
+        Object.keys(v.groups).forEach(function (g) {
+            var ms = v.groups[g] || [];
+            if (ms.some(function (p) { return parts[p.userData.key]; })) return;
+            if (ig[g]) m++; else n++;
+        });
+        return _t('🎨 코드 안 붙은 부품 ' + n + '개(주황)' + (m ? ' · 배치 안 함 ' + m + '개(옅게)' : '') + ' — 누르면 코드 고르기 · 고르기 창의 ⊘ 로 배치 안 함',
+            n + ' unassigned (orange)' + (m ? ', ' + m + ' excluded' : ''));
+    };
     var pickerClose = function (v) { var el = v.host && v.host.querySelector('.b3-pick'); if (el) el.remove(); };
     var pickerOpen = function (sh, v, gid) {
         pickerClose(v);
@@ -1305,6 +1332,7 @@
         el.style.cssText = 'position:absolute; left:' + x + 'px; top:' + y + 'px; width:' + W + 'px; max-height:' + H + 'px; z-index:6; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.18); display:flex; flex-direction:column; overflow:hidden; font-size:12px;';
         el.innerHTML = '<div style="display:flex; gap:4px; align-items:center; padding:6px; border-bottom:1px solid #e3e8ee;">'
             + '<b style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ui-accent,#00707d);" title="' + _esc(gName(v, gid)) + '">' + _esc(gName(v, gid) || '-') + '</b>'
+            + (!cur ? '<a data-b3pk-ig="1" title="' + _esc(_t('도면에 그리지 않을 부품 — 코드 안 붙이고 미지정에서 뺌(다시 누르면 되돌림)', 'Exclude from placement')) + '" style="cursor:pointer; font-size:11px; white-space:nowrap; padding:1px 6px; border-radius:8px; border:1px solid ' + (((sh.ignore || {})[gid]) ? '#868e96; background:#868e96; color:#fff;' : '#ced4da; color:#666;') + '">⊘ ' + _esc(((sh.ignore || {})[gid]) ? _t('배치 안 함 ✓', 'Excluded') : _t('배치 안 함', 'Exclude')) + '</a>' : '')
             + (cur ? '<a data-b3pk-un="1" title="' + _esc(_t('이 부품의 코드 지정 해제', 'Unassign')) + '" style="cursor:pointer; color:#c92a2a; font:600 11px monospace;">' + _esc(cur.code) + ' ✕</a>' : '')
             + '<a data-b3pk-x="1" style="cursor:pointer; padding:0 4px; text-decoration:none; color:#888;">✕</a></div>'
             + '<div style="padding:6px; border-bottom:1px solid #f1f3f5;"><input data-b3pk-q placeholder="' + _esc(_t('코드·내역 찾기 — 고르면 이 부품에 지정', 'Find code — pick to assign')) + '" style="width:100%; box-sizing:border-box; height:24px; border:1px solid #cfd8e3; border-radius:6px; padding:0 8px; font-size:12px;"></div>'
@@ -1335,6 +1363,7 @@
         el.addEventListener('click', function (ev) {
             ev.stopPropagation();
             if (ev.target.closest('[data-b3pk-x]')) { pickerClose(v); return; }
+            if (ev.target.closest('[data-b3pk-ig]')) { pickerClose(v); v.sel = ''; ignoreToggle(v, gid); return; }
             var un = ev.target.closest('[data-b3pk-un]');
             if (un && cur) { assignGroup(sh, v, gid, cur.code); pickerClose(v); v.sel = ''; if (ii.renderAll) ii.renderAll(); refresh(sh, v); return; }
             var r = ev.target.closest('[data-b3pk]');
@@ -1382,7 +1411,11 @@
         if (a === 'retry') { if (v.sheet) load(v.sheet, v); return; }
         if (a === 'install') { backendInstall(v); return; }
         if (!v.ready) return;
-        if (a === 'ghost') { v.ghost = !v.ghost; paintToggles(v); refresh(v.sheet, v); return; }
+        if (a === 'ghost') {
+            v.ghost = !v.ghost; paintToggles(v); refresh(v.sheet, v);
+            if (v.ghost) status(v, unassignedMsg(v));
+            return;
+        }
         if (a === 'axial') {   // ↕ 축 방향 분해 — 분해가 0 이면 보이게 조금 벌려 둔다
             v.axial = !v.axial;
             if (v.axial && !(v.explode > 0)) { v.explode = 0.5; var ex = v.host.querySelector('[data-b3ex]'); if (ex) ex.value = 50; }
@@ -1470,6 +1503,8 @@
                     if (b) { ev.stopPropagation(); btn(vv, b.getAttribute('data-b3')); return; }
                     var rn = ev.target.closest('[data-b3ren]');
                     if (rn) { ev.stopPropagation(); if (vv.ready) renameGroup(vv, rn.getAttribute('data-b3ren')); return; }
+                    var igb = ev.target.closest('[data-b3ig]');
+                    if (igb) { ev.stopPropagation(); if (vv.ready) ignoreToggle(vv, igb.getAttribute('data-b3ig')); return; }
                     var spl = ev.target.closest('[data-b3split]');
                     if (spl) { ev.stopPropagation(); if (vv.ready) splitGroup(vv, spl.getAttribute('data-b3split'), true); return; }
                     var jn = ev.target.closest('[data-b3join]');

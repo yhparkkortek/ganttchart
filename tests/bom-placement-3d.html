@@ -172,8 +172,8 @@ var STEP = new URLSearchParams(location.search).get('step');
     I.state.armed = ''; I.state.hlCode = ''; vg.sel = ''; vg.hover = null; W._bp3dRepaint(I.data().sheets[0]);
     ok(colOf() !== C3.armedColor, '고른 것 없으면 초록 아님');
     var bEd = vg.host.querySelector('[data-b3="edges"]'), bGh = vg.host.querySelector('[data-b3="ghost"]');
-    ok(/^✓/.test(bEd.textContent) && !/^✓/.test(bGh.textContent), '켜진 단추(외곽선)는 ✓, 꺼진 단추(반투명)는 없음');
-    bGh.click(); await sleep(50); ok(/^✓/.test(bGh.textContent), '반투명 켜면 ✓'); bGh.click(); await sleep(50);
+    ok(/^✓/.test(bEd.textContent) && !/^✓/.test(bGh.textContent), '켜진 단추(외곽선)는 ✓, 꺼진 단추(🎨 미지정)는 없음');
+    bGh.click(); await sleep(50); ok(/^✓/.test(bGh.textContent), '🎨 미지정 켜면 ✓'); bGh.click(); await sleep(50);
     bEd.click(); await sleep(50); ok(!/^✓/.test(bEd.textContent), '외곽선 끄면 ✓ 사라짐'); bEd.click(); await sleep(50);
     W._bp3dInternals.labelsNow(sh.id); lbl = D.querySelector('#bp-3d-slot [data-b3code="111111"]');   // 단추를 눌러 이름표가 다시 그려졌다
     if (lbl) { lbl.click(); await sleep(200); }
