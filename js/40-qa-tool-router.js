@@ -1111,7 +1111,11 @@
             //    AI가 또 1을 지어내 예약 API가 500을 돌려줬다. 특정 키 이름을 계속 추가하는
             //    대신, **"...Id"로 끝나는 키는 전부** 자동으로 보여준다(id류는 계속 늘어난다
             //    — calendarId/boardId/itemId/assetId/eventId/postId/reservationId...).
+            // 🪐 [2026-12-07 실측] JIRA 행은 사람이 쓰는 번호가 `key`(GABJO-7)인데 여기엔 숫자 `id` 만 실려
+            //    AI 가 "[26747] …" 처럼 아무도 못 찾는 번호로 답했다 → key·상태도 싣는다(앞에 둔다).
+            if (x.key) parts.push('key:' + x.key);
             if (x.id !== undefined && x.id !== null && x.id !== '') parts.push('id:' + x.id);
+            if (x.status && typeof x.status !== 'object') parts.push('[' + x.status + ']');
             Object.keys(x).sort().forEach(function (k) {
                 if (k === 'id' || !/Id$/.test(k)) return;
                 if (x[k] === undefined || x[k] === null || x[k] === '') return;
