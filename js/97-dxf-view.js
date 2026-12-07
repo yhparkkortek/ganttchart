@@ -122,7 +122,12 @@
                         walk(b.ents, T2, depth + 1, col === '#222' ? inh : col);
                         break;
                     }
-                    case 'ATTDEF': case 'VIEWPORT': case 'HATCH': case 'DIMENSION': case 'LEADER': case 'MLEADER': case 'IMAGE': case 'WIPEOUT': case 'OLE2FRAME':
+                    case 'LEADER': {   // 지시선 — 꼭짓점(10/20)을 잇는다(화살촉은 생략)
+                        var lx2 = all(r, 10), ly2 = all(r, 20);
+                        push(lx2.map(function (x, j) { return [num(x), num(ly2[j])]; })); break;
+                    }
+                    case 'ATTDEF': case 'VIEWPORT': break;   // 블록 속성 정의·배치 뷰포트 틀 — 원래 화면에 안 그리는 것(생략으로 세지 않음)
+                    case 'HATCH': case 'DIMENSION': case 'MLEADER': case 'IMAGE': case 'WIPEOUT': case 'OLE2FRAME':
                     default:
                         skipped[r.type] = (skipped[r.type] || 0) + 1;
                 }

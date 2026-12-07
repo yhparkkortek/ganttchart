@@ -69,6 +69,7 @@
 
     var P = window.BOMPLACE_POLICY = window.BOMPLACE_POLICY || {
         folder: 'BOM 부품배치',                       // DOCUMENT/<프로젝트>/ 아래 폴더 이름
+        cadZoomMax: 16,                               // DWG·DXF 확대 상한(벡터라 크게 키워도 선이 안 깨진다) — 다른 자료는 4배
         countUnits: ['EA', 'PC', 'PCS', 'SET', 'ST', 'EA.', '개'],   // 이 단위면 수량 = 표시해야 할 핀 개수의 합
         staleDays: 30,                               // BOM 조회가 이보다 오래되면 점검에 알림
         tipChildren: 8,                              // 말풍선에 보일 하위 구성품 수
@@ -81,6 +82,7 @@
             { k: 'drawing', ko: '도면',   en: 'Drawing',  ic: '📐' },
             { k: 'explode', ko: '분해도', en: 'Exploded', ic: '🧩' },
             { k: 'model3d', ko: '3D',     en: '3D',       ic: '🧊' },
+            { k: 'cad2d',   ko: '2D',     en: '2D',       ic: '📏' },   // 📏 [2026-12-07 사용자 요청 "2D 칩버튼 추가"] DWG·DXF 도면(창 안 보기)
             { k: 'etc',     ko: '기타',   en: 'Other',    ic: '📄' }
         ],
         // 확장자 → 종류. image 는 그대로, pdf·office 는 pdf.js 로 쪽을 그림으로, cad 는 연결 프로그램으로만.
@@ -260,7 +262,7 @@
     var catGuess = function (name, kind, hint) {
         var i;
         if (kind === 'step' || kind === 'cad') return 'model3d';
-        if (kind === 'dxf' || kind === 'dwg') return /분해|explod/i.test(name || '') ? 'explode' : 'drawing';
+        if (kind === 'dxf' || kind === 'dwg') return /분해|explod/i.test(name || '') ? 'explode' : 'cad2d';
         for (i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '') && P.catGuess[i].k !== 'photo') return P.catGuess[i].k;
         if (hint) for (i = 0; i < P.catHint.length; i++) if (P.catHint[i].re.test(hint)) return P.catHint[i].k;
         for (i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '')) return P.catGuess[i].k;
@@ -685,6 +687,7 @@
             '#bomplace-box .bp-skip{font-size:11px;color:#aaa;text-decoration:none;padding:0 2px;}',
             '#bomplace-box .bp-skip:hover{color:#c92a2a;}',
             '#bp-canvas{position:relative;margin:0 auto;}',
+            '#bp-stage{cursor:grab;display:flex;flex-direction:column;}', '#bp-stage>#bp-canvas{margin:auto;flex:none;}',   // 작으면 가운데(확대해도 커서 자리 고정), 크면 스크롤 '#bp-stage.bp-panning,#bp-stage.bp-panning *{cursor:grabbing !important;}',
             '#bp-canvas img.bp-img{display:block;width:100%;user-select:none;-webkit-user-drag:none;}',
             '#bp-canvas.armed img.bp-img{cursor:crosshair;}',
             '#bp-canvas .bp-pin{position:absolute;transform:translate(-50%,-50%);z-index:2;cursor:grab;white-space:nowrap;}',
@@ -864,7 +867,13 @@
     var toolbarHtml = function (d, sh) {
         // 🗂 분류 칩 — 누르면 그 분류 자료만 보이고, ＋ 자료·Ctrl+V·끌어놓기가 그 분류로 등록된다
         var cc = { all: d.sheets.length };
-        d.sheets.forEach(function (s) { var c = s.cat || 'etc'; cc[c] = (cc[c] || 0) + 1; });
+        d.sheets.forEach(function (s) {
+            // 📏 2D 분류가 생기기 전에 '도면'·'3D' 로 올린 DWG·DXF 는 한 번만 2D 로 옮긴다(_c2d — 그 뒤 사람이 바꾼 분류는 그대로)
+            if (!s._c2d && (s.kind === 'dwg' || s.kind === 'dxf' || (s.file && /\.(dwg|dxf)$/i.test(s.file.name || '')))) {
+                s._c2d = 1; if (s.cat === 'drawing' || s.cat === 'model3d' || !s.cat) s.cat = 'cad2d';
+            }
+            var c = s.cat || 'etc'; cc[c] = (cc[c] || 0) + 1;
+        });
         var h = '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 10px 4px;">'
             + '<button data-bp-cat-f="all" style="' + PILL(ST.cat === 'all') + '">' + _esc(_t('전체', 'All')) + ' ' + cc.all + '</button>'
             + P.cats.map(function (c) {
@@ -893,7 +902,7 @@
                       + '<button data-bp-act="zoom-" title="' + _esc(_t('축소', 'Zoom out')) + '" style="' + BTN() + '">－</button>'
                       + '<span id="bp-zoom-lbl" style="color:#555; min-width:38px; text-align:center;">' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 100) + '%</span>'
                       + '<button data-bp-act="zoom+" title="' + _esc(_t('확대', 'Zoom in')) + '" style="' + BTN() + '">＋</button>'
-                      + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤', 'Fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
+                      + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠(DWG·DXF) 또는 Ctrl+휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
                 + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
                 + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
@@ -1189,8 +1198,69 @@
         document.addEventListener('mouseup', onUp);
     };
 
+    // 🔍 [2026-12-07 사용자 요청 "DWG 뷰어 기본 기능이 동작되도록"] 도면 보기 기본 조작 — 휠 확대(커서 자리 고정)·끌어서 이동·
+    //    가운데 버튼 두 번 = 맞춤. DWG·DXF 는 CAD 처럼 휠만으로 확대, 다른 자료는 Ctrl+휠(그냥 휠은 스크롤 그대로).
+    //    벡터 도면은 크게 키워도 선이 깨지지 않아 상한을 크게(P.cadZoomMax).
+    var isCad2d = function (sh) { return !!sh && (sh.kind === 'dwg' || sh.kind === 'dxf'); };
+    var zoomMax = function (sh) { return isCad2d(sh) ? (P.cadZoomMax || 16) : 4; };
+    var zoomAt = function (factor, cx, cy) {
+        var st = document.getElementById('bp-stage'), cv = document.getElementById('bp-canvas');
+        if (!st || !cv) return;
+        var sh = activeSheet();
+        var z0 = ST.fit ? ST.fitZoom : ST.zoom;
+        var z1 = Math.max(0.05, Math.min(zoomMax(sh), z0 * factor));
+        if (Math.abs(z1 - z0) < 1e-4) return;
+        var r0 = cv.getBoundingClientRect();
+        var fx = r0.width ? (cx - r0.left) / r0.width : 0.5, fy = r0.height ? (cy - r0.top) / r0.height : 0.5;
+        ST.fit = false; ST.zoom = z1;
+        cv.style.width = (z1 * 100) + '%';
+        var r1 = cv.getBoundingClientRect();
+        st.scrollLeft += (r1.left + fx * r1.width) - cx;
+        st.scrollTop += (r1.top + fy * r1.height) - cy;
+        var lb = document.getElementById('bp-zoom-lbl');
+        if (lb) lb.textContent = Math.round(z1 * 100) + '%';
+    };
+    var _panSwallow = false, _midLast = 0;
+    var wireView = function (box) {
+        box.addEventListener('wheel', function (ev) {
+            var st = ev.target.closest && ev.target.closest('#bp-stage');
+            if (!st || !document.getElementById('bp-canvas')) return;
+            if (!isCad2d(activeSheet()) && !ev.ctrlKey) return;
+            ev.preventDefault();
+            zoomAt(ev.deltaY < 0 ? 1.2 : 1 / 1.2, ev.clientX, ev.clientY);
+        }, { passive: false });
+        box.addEventListener('mousedown', function (ev) {
+            var st = ev.target.closest && ev.target.closest('#bp-stage');
+            if (!st || !document.getElementById('bp-canvas')) return;
+            if (ev.target.closest('[data-bp-pin], [data-bp-pt], [data-bp-pinact], button, a, input, select')) return;
+            var mid = ev.button === 1;
+            if (!mid && (ev.button !== 0 || ST.armed || ST.armPt)) return;   // 찍는 중엔 왼쪽 누르기 = 핀 찍기 그대로
+            if (mid) {
+                ev.preventDefault();   // 가운데 버튼 자동 스크롤 막기
+                var now = Date.now();
+                if (now - _midLast < 350) { _midLast = 0; ST.fit = true; applyFit(); return; }
+                _midLast = now;
+            }
+            var sx = ev.clientX, sy = ev.clientY, sl = st.scrollLeft, stp = st.scrollTop, moved = false;
+            var onMove = function (e) {
+                if (!moved && Math.abs(e.clientX - sx) < 4 && Math.abs(e.clientY - sy) < 4) return;
+                if (!moved) { moved = true; st.classList.add('bp-panning'); }
+                st.scrollLeft = sl - (e.clientX - sx); st.scrollTop = stp - (e.clientY - sy);
+            };
+            var onUp = function () {
+                document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp);
+                st.classList.remove('bp-panning');
+                if (moved) { _panSwallow = true; setTimeout(function () { _panSwallow = false; }, 0); }   // 끈 뒤 클릭(핀 찍기) 삼키기
+            };
+            document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', onUp);
+        });
+        box.addEventListener('click', function (ev) { if (_panSwallow) { _panSwallow = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+        box.addEventListener('auxclick', function (ev) { if (ev.button === 1 && ev.target.closest && ev.target.closest('#bp-stage')) ev.preventDefault(); });
+    };
+
     var wire = function (ov) {
         var box = ov.querySelector('#bomplace-box');
+        wireView(box);
         box.addEventListener('mousedown', function (ev) {
             var t = ev.target;
             if (t.closest('[data-bp-pinact]')) return;
@@ -1400,7 +1470,7 @@
         if (a === 'zoom+' || a === 'zoom-') {
             var z0 = ST.fit ? ST.fitZoom : ST.zoom;
             ST.fit = false;
-            ST.zoom = a === 'zoom+' ? Math.min(4, Math.round(z0 * 1.25 * 100) / 100) : Math.max(0.1, Math.round(z0 / 1.25 * 100) / 100);
+            ST.zoom = a === 'zoom+' ? Math.min(zoomMax(sh), Math.round(z0 * 1.25 * 100) / 100) : Math.max(0.1, Math.round(z0 / 1.25 * 100) / 100);
             renderRight(); return;
         }
         if (a === 'zoom0') { ST.fit = true; renderRight(); return; }

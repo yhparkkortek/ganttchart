@@ -364,7 +364,7 @@ function clickAt(W, el, fx, fy) {
     fi.files = dt2.files; fi.dispatchEvent(new W.Event('change', { bubbles: true }));
     await sleep(900);
     var sDxf = I.data().sheets.filter(function (s0) { return s0.kind === 'dxf'; })[0];
-    ok(!!sDxf && sDxf.cat === 'drawing', 'DXF 올리기 → 종류 dxf · 분류 도면');
+    ok(!!sDxf && sDxf.cat === 'cad2d', 'DXF 올리기 → 종류 dxf · 분류 2D');
     var imD = D.querySelector('#bp-canvas img.bp-img');
     for (var wd = 0; wd < 20 && !(imD && imD.naturalWidth); wd++) { await sleep(150); imD = D.querySelector('#bp-canvas img.bp-img'); }
     ok(imD && /^blob:/.test(imD.src) && imD.naturalWidth > 0 && Math.abs(imD.naturalWidth / imD.naturalHeight - 400 / 300) < 0.1, 'DXF 가 창 안에 그림으로 그려짐 (' + (imD && imD.naturalWidth) + '×' + (imD && imD.naturalHeight) + ')');
@@ -372,6 +372,44 @@ function clickAt(W, el, fx, fy) {
     clickAt(W, D.querySelector('#bp-canvas img.bp-img'), 0.5, 0.5); await sleep(120);
     ok((sDxf.marks || []).some(function (m) { return m.code === '555555'; }), 'DXF 도면 위에도 핀을 찍는다');
     I.state.armed = '';
+    // 📏 2D 분류 칩 · 🔍 DWG 보기 기본 조작(휠 확대·끌어 이동·가운데 두 번 맞춤)
+    var c2 = D.querySelector('#bp-right [data-bp-cat-f="cad2d"]');
+    ok(!!c2 && /2D\s*1/.test(c2.textContent), '2D 분류 칩이 있고 DXF 가 거기 셈 (' + (c2 && c2.textContent.trim()) + ')');
+    if (!W.bomPlacementIsOpen()) W.bomPlacementOpen();
+    I.dataW().active = sDxf.id; W.bomPlacementRender(); await sleep(500);
+    var stg = D.getElementById('bp-stage'), cvz = D.getElementById('bp-canvas'), imz = D.querySelector('#bp-canvas img.bp-img');
+    var rz = imz.getBoundingClientRect(), zx = rz.left + rz.width * 0.3, zy = rz.top + rz.height * 0.4;
+    var z0 = I.state.fit ? I.state.fitZoom : I.state.zoom;
+    for (var wi = 0; wi < 5; wi++) imz.dispatchEvent(new W.WheelEvent('wheel', { deltaY: -100, clientX: zx, clientY: zy, bubbles: true, cancelable: true }));
+    // 그림이 창보다 커진 뒤엔 확대해도 커서 아래 지점이 그대로(작을 땐 가운데 정렬이라 가운데 기준)
+    var rz1 = imz.getBoundingClientRect(), fx1 = (zx - rz1.left) / rz1.width, fy1 = (zy - rz1.top) / rz1.height;
+    imz.dispatchEvent(new W.WheelEvent('wheel', { deltaY: -100, clientX: zx, clientY: zy, bubbles: true, cancelable: true }));
+    var rz2 = imz.getBoundingClientRect();
+    var fx2 = (zx - rz2.left) / rz2.width - fx1 + 0.3, fy2 = (zy - rz2.top) / rz2.height - fy1 + 0.4;
+    ok(!I.state.fit && I.state.zoom > z0 * 1.9, 'DWG·DXF 는 휠만으로 확대 (' + Math.round(z0 * 100) + '% → ' + Math.round(I.state.zoom * 100) + '%)');
+    ok(Math.abs(fx2 - 0.3) < 0.02 && Math.abs(fy2 - 0.4) < 0.02, '확대해도 커서 아래 지점이 그대로 (' + fx2.toFixed(3) + ', ' + fy2.toFixed(3) + ')');
+    ok(D.getElementById('bp-zoom-lbl').textContent === Math.round(I.state.zoom * 100) + '%', '배율 표시도 따라감');
+    var nMk = (sDxf.marks || []).length, sl0 = stg.scrollLeft, st0 = stg.scrollTop;
+    var md = { clientX: zx, clientY: zy, button: 0, bubbles: true, cancelable: true };
+    imz.dispatchEvent(new W.MouseEvent('mousedown', md));
+    D.dispatchEvent(new W.MouseEvent('mousemove', { clientX: zx - 120, clientY: zy - 90, bubbles: true }));
+    D.dispatchEvent(new W.MouseEvent('mouseup', { clientX: zx - 120, clientY: zy - 90, bubbles: true }));
+    imz.dispatchEvent(new W.MouseEvent('click', { clientX: zx - 120, clientY: zy - 90, button: 0, bubbles: true, cancelable: true }));
+    await sleep(60);
+    ok(Math.abs((stg.scrollLeft - sl0) - 120) < 3 && Math.abs((stg.scrollTop - st0) - 90) < 3, '끌어서 이동 (' + (stg.scrollLeft - sl0) + ', ' + (stg.scrollTop - st0) + ')');
+    ok((sDxf.marks || []).length === nMk, '끌기 뒤 클릭이 핀을 찍지 않음');
+    I.state.armed = '555555';
+    var nMk2 = (sDxf.marks || []).length;
+    imz.dispatchEvent(new W.MouseEvent('mousedown', md));
+    D.dispatchEvent(new W.MouseEvent('mousemove', { clientX: zx - 50, clientY: zy, bubbles: true }));
+    D.dispatchEvent(new W.MouseEvent('mouseup', { bubbles: true }));
+    ok(stg.scrollLeft === sl0 + 120 || Math.abs(stg.scrollLeft - (sl0 + 120)) < 3, '찍는 중엔 왼쪽 끌기가 이동하지 않음');
+    I.state.armed = '';
+    var mm = { clientX: zx, clientY: zy, button: 1, bubbles: true, cancelable: true };
+    imz.dispatchEvent(new W.MouseEvent('mousedown', mm)); D.dispatchEvent(new W.MouseEvent('mouseup', { button: 1, bubbles: true }));
+    imz.dispatchEvent(new W.MouseEvent('mousedown', mm)); D.dispatchEvent(new W.MouseEvent('mouseup', { button: 1, bubbles: true }));
+    ok(I.state.fit === true, '가운데 버튼 두 번 = 맞춤');
+    ok(/부품배치\(도면뷰어\)/.test((D.getElementById('bom-place-btn') || {}).textContent || ''), 'BOM 헤더 버튼 이름 = 부품배치(도면뷰어)');
     var dwgMode = 'none', fetch0 = W.fetch, viewStore = {}, up0 = W._dgUploadBlob, convCalls = 0;
     W._dgUploadBlob = async function (folder, name, blob, opts) {
       if (/\.dwgview\.txt$/.test(name)) { viewStore[folder + '|' + name] = await blob.text(); return { ok: true, name: name }; }
@@ -394,6 +432,7 @@ function clickAt(W, el, fx, fy) {
     dw2.sheets.push({ id: 'dw1', title: 'rear', cat: 'drawing', kind: 'dwg', file: { folder: 'DOCUMENT/ETC/BOM 부품배치', name: 'rear.dwg', size: 1234 }, marks: [] });
     dw2.active = 'dw1'; if (!W.bomPlacementIsOpen()) W.bomPlacementOpen(); W.bomPlacementRender(); await sleep(400);
     ok(/ODA File Converter/.test(D.getElementById('bp-right').textContent) && !!D.querySelector('#bp-right [data-bp-act="cad-retry"]'), 'DWG · 변환기 없음 → 설치 안내 + 다시 시도');
+    ok(I.data().sheets.filter(function (s0) { return s0.id === 'dw1'; })[0].cat === 'cad2d', "예전에 '도면' 으로 올린 DWG 는 2D 분류로 옮겨짐");
     dwgMode = 'ok'; D.querySelector('#bp-right [data-bp-act="cad-retry"]').click(); await sleep(500);
     var imW = D.querySelector('#bp-canvas img.bp-img');
     for (var ww = 0; ww < 20 && !(imW && imW.naturalWidth); ww++) { await sleep(150); imW = D.querySelector('#bp-canvas img.bp-img'); }
