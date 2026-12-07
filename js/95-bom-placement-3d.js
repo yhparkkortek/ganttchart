@@ -426,12 +426,14 @@
         v.box = box;
         // 분해 방향 — 부품(그룹)마다 중심이 모델 중심에서 떨어진 쪽으로
         var mc0 = box.getCenter(new THREE.Vector3());
-        v.grpDir = {}; v.grpSize = {};
+        v.grpDir = {}; v.grpSize = {}; v.grpFoot = {};
         Object.keys(v.groups).forEach(function (gid) {
             var gb = new THREE.Box3();
             v.groups[gid].forEach(function (p) { gb.union(p.geometry.boundingBox); });
             v.grpDir[gid] = gb.getCenter(new THREE.Vector3()).sub(mc0);
             v.grpSize[gid] = gb.getSize(new THREE.Vector3());
+            // 가장 큰 단일 부품의 크기(세 축) — 흩어진 너트 묶음은 테두리만 넓고 실제 판이 아니다(축 방향 분해의 "큰 판" 판정용)
+            v.grpFoot[gid] = v.groups[gid].map(function (p) { return p.geometry.boundingBox.getSize(new THREE.Vector3()); });
         });
         v.axLayers = null;
         v.explode = 0;
@@ -499,7 +501,14 @@
         var bs = v.box.getSize(new v.THREE.Vector3()), arr = [bs.x, bs.y, bs.z], ax = arr.indexOf(Math.min.apply(null, arr));
         var o = [0, 1, 2].filter(function (i) { return i !== ax; }), face = Math.max(1e-9, arr[o[0]] * arr[o[1]]);
         var gids = Object.keys(v.groups), cOf = function (g) { return v.grpDir[g].getComponent(ax); };
-        var big = gids.filter(function (g) { var s = v.grpSize[g]; return s && s.getComponent(o[0]) * s.getComponent(o[1]) >= face * C.axialLayerArea; });
+        // 큰 판 = 그 묶음 안 가장 큰 단일 부품의 넓이로 판정. 🐞 [2026-12-07 실측 S32] "132464 BASE" 아래 흩어진 작은 너트 묶음이
+        //   테두리만 판만큼 넓어 큰 판으로 잡혀 가짜 층(너트 줄)이 생겼다
+        var footOf = function (g) {
+            var fs = v.grpFoot && v.grpFoot[g], s = v.grpSize[g];
+            if (!fs || !fs.length) return s ? s.getComponent(o[0]) * s.getComponent(o[1]) : 0;
+            return Math.max.apply(null, fs.map(function (q) { return q.getComponent(o[0]) * q.getComponent(o[1]); }));
+        };
+        var big = gids.filter(function (g) { return v.grpSize[g] && footOf(g) >= face * C.axialLayerArea; });
         var tol = arr[ax] * C.axialLayerTol, thk = function (g) { return v.grpSize[g].getComponent(ax); };
         var lo = function (g) { return cOf(g) - thk(g) / 2; }, hi = function (g) { return cOf(g) + thk(g) / 2; };
         // 층 = 중심이 가깝고(tol) 두께도 비슷한 판 묶음. 🐞 [2026-12-07 실측 S32 MVD] 쉴드 커버(두께 36)와 그 안의 ADB 보드(15)가
@@ -553,7 +562,8 @@
             var c = cOf(g), bi = near(g), sp = span[bi];
             off[g] = (bi - mid) * gap;
             if (!byBig || bigSet[g] || !isFinite(sp.lo)) return;
-            var h = thk(g) / 2, sd = c > sp.hi ? 1 : (c < sp.lo ? -1 : 0);
+            // 판 두께 밖에 통째로 있을 때만 띄운다 — 판을 뚫고 걸친 것(판에 박힌 너트 묶음)은 판과 같이
+            var h = thk(g) / 2, sd = (c > sp.hi && lo(g) >= sp.hi - tol) ? 1 : ((c < sp.lo && hi(g) <= sp.lo + tol) ? -1 : 0);
             if (!sd) return;
             (lifted[bi + '|' + sd] = lifted[bi + '|' + sd] || []).push({ g: g, d: sd > 0 ? c + h - sp.hi : sp.lo - (c - h) });
         });
