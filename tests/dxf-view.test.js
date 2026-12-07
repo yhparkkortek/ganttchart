@@ -30,6 +30,12 @@ t('extent from insert', r.w > r.h * 2.5);
 t('geo', r.geo && r.geo.w > 0 && r.geo.units === '' && r.snap.length > 10 && r.snap.length % 2 === 0);
 const ru = f(D(sec('HEADER', D('9', '$INSUNITS', '70', '4')), sec('ENTITIES', D('0', 'LINE', '10', '0', '20', '0', '11', '10', '21', '0', '0', 'LEADER', '10', '0', '20', '5', '10', '3', '20', '8')), '0', 'EOF'));
 t('units mm', ru.geo.units === 'mm');
+const rl = f(D(sec('TABLES', D('0', 'TABLE', '2', 'LAYER', '0', 'LAYER', '2', 'A', '62', '1', '0', 'LAYER', '2', 'B', '62', '-5', '0', 'ENDTAB')),
+  sec('BLOCKS', D('0', 'BLOCK', '2', 'BK', '10', '0', '20', '0', '0', 'LINE', '8', '0', '10', '0', '20', '0', '11', '1', '21', '0', '0', 'ENDBLK')),
+  sec('ENTITIES', D('0', 'LINE', '8', 'A', '10', '0', '20', '0', '11', '10', '21', '0', '0', 'LINE', '8', 'B', '10', '0', '20', '5', '11', '10', '21', '5', '0', 'INSERT', '8', 'B', '2', 'BK', '10', '3', '20', '3')), '0', 'EOF'));
+t('layers parsed', rl.layers.length === 2 && rl.layers[0].name === 'A' && rl.layers[0].color === '#e03131' && rl.layers[1].off === true && rl.layers[1].n === 2);
+t('bylayer color + groups', rl.svg.includes('<g data-l="0"><path d="') && rl.svg.includes('stroke="#e03131"') && rl.svg.includes('/*LAYER-OFF*/'));
+t('snap layers', rl.snapL.length === rl.snap.length / 2 && rl.snapL[0] === 0 && rl.snapL[2] === 1);
 t('circles for radius', r.circles.length === 2 && r.circles.some(c => c.x === 80 && c.y === 30 && c.r === 5) && r.circles.some(c => c.arc));
 t('leader drawn', ru.n === 2 && !ru.skipped.LEADER);
 t('snap has line ends', Array.from(ru.snap).join(',').indexOf('0,0,10,0') === 0);

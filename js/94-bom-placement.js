@@ -350,9 +350,9 @@
                 if (sh.kind === 'dwg') dwgViewPut(sh.file, text);   // 기다리지 않는다 — 저장이 실패해도 보기는 된다
             }
             var res = window._dxfToSvg(text);
-            _prev[pk] = URL.createObjectURL(new Blob([res.svg], { type: 'image/svg+xml' }));
             _pages[k] = 1;
-            if (res.geo) _geo[k] = { g: res.geo, snap: res.snap || new Float64Array(0), circles: res.circles || [], closed: res.closed || [], grid: null };   // 📏 치수 재기용
+            _geo[k] = { g: res.geo || null, snap: res.snap || new Float64Array(0), snapL: res.snapL || null, circles: res.circles || [], closed: res.closed || [], layers: res.layers || [], svg: res.svg, hid: {}, grid: null };
+            cadBlobApply(sh);   // 🗂 꺼 둔 레이어를 숨긴 그림으로   // 📏 치수 재기용
             var sk = Object.keys(res.skipped || {});
             if (sk.length) _cadNote[k] = _t('못 그린 요소: ', 'Not drawn: ') + sk.map(function (t) { return t + ' ' + res.skipped[t]; }).join(', ');
         } catch (e) {
@@ -361,6 +361,47 @@
         renderRight();
     };
     var _noConv = {}, _cadNote = {}, _geo = {};
+    // 🗂 [2026-12-07 사용자 요청 "DWG 에서 레이어 켜고 끄는 기능"] 꺼 둔 레이어 = sheet.layersOff({이름:1}, 저장 — 팀이 같이 본다).
+    //    한 번도 안 고른 자료는 도면 파일에서 꺼짐·얼림인 레이어가 꺼진 채로. 그림은 다시 그리지 않고 SVG 의 <style> 한 줄만 바꾼다.
+    var layersOffOf = function (sh, G) {
+        if (sh && sh.layersOff) return sh.layersOff;
+        var o = {}; (G && G.layers || []).forEach(function (L) { if (L.off) o[L.name] = 1; }); return o;
+    };
+    var cadBlobApply = function (sh) {
+        if (!sh || !sh.file) return;
+        var k = fkey(sh.file), G = _geo[k];
+        if (!G || !G.svg) return;
+        var off = layersOffOf(sh, G), hid = {}, css = [];
+        G.layers.forEach(function (L, i) { if (off[L.name]) { hid[i] = 1; css.push('g[data-l="' + i + '"]'); } });
+        G.hid = hid; G.sig = sh.id + '|' + Object.keys(off).sort().join('|');
+        var old = _prev[k + '#1'];
+        _prev[k + '#1'] = URL.createObjectURL(new Blob([G.svg.replace('/*LAYER-OFF*/', css.length ? css.join(',') + '{display:none}' : '')], { type: 'image/svg+xml' }));
+        if (old && /^blob:/.test(old)) setTimeout(function () { try { URL.revokeObjectURL(old); } catch (e) { /* 무시 */ } }, 2000);
+    };
+    var layerToggle = function (name, on) {   // on: true 켜기 / false 끄기 / undefined 뒤집기 · name '*' = 전부
+        var shw = activeSheet(dataW()); if (!shw || !shw.file) return;
+        var G = _geo[fkey(shw.file)]; if (!G) return;
+        var off = Object.assign({}, layersOffOf(shw, G));
+        (name === '*' ? G.layers.map(function (L) { return L.name; }) : [name]).forEach(function (nm) {
+            var turnOn = on === undefined ? !!off[nm] : on;
+            if (turnOn) delete off[nm]; else off[nm] = 1;
+        });
+        shw.layersOff = off; _dirty();
+        cadBlobApply(shw); renderRight();
+    };
+    var layerPanelHtml = function (sh, k) {
+        var G = _geo[k];
+        if (!ST.layerOpen || !G || !G.layers.length) return '';
+        var off = layersOffOf(sh, G);
+        return '<div id="bp-layers" style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); max-height:120px; overflow:auto; font-size:11.5px;">'
+            + '<button data-bp-act="layer-all-on" style="' + BTN() + '">' + _esc(_t('전체 켜기', 'All on')) + '</button>'
+            + '<button data-bp-act="layer-all-off" style="' + BTN() + '">' + _esc(_t('전체 끄기', 'All off')) + '</button>'
+            + G.layers.map(function (L) {
+                var on = !off[L.name];
+                return '<button data-bp-layer="' + _esc(L.name) + '" title="' + _esc(L.name + ' — ' + L.n + _t('개 요소 · 누르면 ', ' entities · click to ') + (on ? _t('끄기', 'hide') : _t('켜기', 'show'))) + '" style="' + PILL(on) + (on ? '' : ' opacity:.55; text-decoration:line-through;') + '">'
+                    + '<span style="display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; background:' + L.color + ';"></span>' + _esc(L.name) + ' <span style="opacity:.6;">' + L.n + '</span></button>';
+            }).join('') + '</div>';
+    };
     // 💾 [2026-12-07 사용자 요청 "다른 사용자는?"] DWG 변환기는 PC 마다 깔아야 한다 — 한 PC 가 변환한 결과를 원본 옆 NAS
     //    `<원본>.dwgview.txt`(DXF 글자 + 맨 앞 999 주석 줄에 원본 크기)로 올려 두고, 다른 PC 는 그걸 읽어 변환기 없이 본다(3D 의 .mesh.gz 와 같은 생각).
     //    ⚠️ 원본 크기가 다르면(DWG 를 고쳐 다시 올림) 저장본을 안 쓴다. 확장자 .txt 라 자동 가져오기 후보에 안 섞인다.
@@ -917,6 +958,10 @@
                     : '')
                 + ((sh.kind === 'dxf' || sh.kind === 'dwg') && _geo[k]
                     ? '<button data-bp-act="measure" title="' + _esc(_t('치수 재기 — 두 점을 누르면 거리(선 꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 취소 · 끌기 = 이동)', 'Measure — click two points (snaps to vertices · Shift = horizontal/vertical · Esc = cancel)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode !== 'ang') + '">📏 ' + _esc(_t('치수', 'Measure')) + '</button>'
+                      + (_geo[k].layers && _geo[k].layers.length ? (function () {
+                          var off0 = layersOffOf(sh, _geo[k]), nOff = _geo[k].layers.filter(function (L) { return off0[L.name]; }).length;
+                          return '<button data-bp-act="layers" title="' + _esc(_t('레이어 켜고 끄기', 'Layers on/off')) + '" style="' + PILL(!!ST.layerOpen) + '">🗂 ' + _esc(_t('레이어', 'Layers')) + ' ' + (_geo[k].layers.length - nOff) + '/' + _geo[k].layers.length + '</button>';
+                      })() : '')
                       + '<button data-bp-act="angle" title="' + _esc(_t('각도 재기 — ① 꼭짓점 ② 한쪽 팔 ③ 다른 쪽 팔을 누르면 사이 각도(꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 한 점씩 취소)', 'Angle — click vertex, then a point on each arm (Shift = horizontal/vertical · Esc = undo point)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'ang') + '">∠ ' + _esc(_t('각도', 'Angle')) + '</button>'
                       + '<button data-bp-act="radius" title="' + _esc(_t('반지름·지름 재기 — 원이나 호의 선을 누르면 바로(가까운 원이 초록 점선으로 보임) · 원 선이 없으면 둘레 위 세 점을 누르면 그 원 · Esc = 한 점씩 취소', 'Radius/diameter — click a circle or arc (highlighted), or three points on the rim · Esc = undo point')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'rad') + '">⌀ ' + _esc(_t('지름', 'Radius')) + '</button>'
                       + '<button data-bp-act="area" title="' + _esc(_t('면적 재기 — 닫힌 도형(사각형·원 등) 안쪽을 누르면 그 도형(초록 점선으로 미리 보임) · 꼭짓점을 차례로 찍으면 그 다각형 — 첫 점을 다시 누르거나 두 번 누르기·Enter 로 끝 · Esc = 한 점씩 취소', 'Area — click inside a closed shape, or click vertices (finish: first point again, double-click or Enter · Esc = undo point)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'area') + '">▱ ' + _esc(_t('면적', 'Area')) + '</button>'
@@ -933,7 +978,7 @@
                 + (sh.from ? '<span style="color:#888;" title="' + _esc(_t('3D/CAD 파일 화면을 캡처한 도면', 'Capture of a 3D/CAD file')) + '">🧊 ' + _esc(sh.from) + '</span>' : '')
                 + '<span style="flex:1;"></span>'
                 + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 목록에서 삭제 (NAS 파일은 남깁니다)', 'Remove this sheet and its marks (NAS file is kept)')) + '" style="' + BTN('danger') + '">🗑️</button>'
-                + '</div>';
+                + '</div>' + layerPanelHtml(sh, k);
         }
         var banner = '', qtyCtl = '';
         if (ST.armPt) banner = '🎯 ' + _t('지시선 끝(정확한 위치)을 도면에서 누르세요 · Esc 취소', 'Click the exact point on the drawing · Esc to cancel');
@@ -1069,6 +1114,10 @@
         var el = document.getElementById('bp-right');
         if (!el) return;
         var d = data(), sh = activeSheet(d);
+        if (sh && sh.file && (sh.kind === 'dxf' || sh.kind === 'dwg')) {   // 🗂 자료를 바꿨거나 되돌리기로 꺼 둔 레이어가 달라졌으면 그림을 맞춘다
+            var Gr = _geo[fkey(sh.file)];
+            if (Gr && Gr.svg && Gr.sig !== sh.id + '|' + Object.keys(layersOffOf(sh, Gr)).sort().join('|')) cadBlobApply(sh);
+        }
         var stg = document.getElementById('bp-stage');
         var keep = stg ? [stg.scrollLeft, stg.scrollTop] : null;
         el.innerHTML = toolbarHtml(d, sh) + stageHtml(d, sh);
@@ -1263,7 +1312,7 @@
         if (r > 40) return null;   // 아주 작게 축소해 반경이 넓으면 붙이지 않는다(칸을 너무 많이 뒤지지 않게)
         for (var ix = cx - r; ix <= cx + r; ix++) for (var iy = cy - r; iy <= cy + r; iy++) {
             var c = gr.cells[ix * 100003 + iy]; if (!c) continue;
-            for (var j = 0; j < c.length; j++) { var dx = sn[c[j]] - X, dy = sn[c[j] + 1] - Y, dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = [sn[c[j]], sn[c[j] + 1]]; } }
+            for (var j = 0; j < c.length; j++) { if (G.snapL && G.hid[G.snapL[c[j] / 2]]) continue; var dx = sn[c[j]] - X, dy = sn[c[j] + 1] - Y, dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = [sn[c[j]], sn[c[j] + 1]]; } }
         }
         return best;
     };
@@ -1293,7 +1342,7 @@
     // ⌀ 누른 자리 가까이(tol, 도면 단위) 지나는 원·호 — 호는 그 각도 범위 밖이어도 받는다(같은 원)
     var measCircleAt = function (G, X, Y, tol) {
         var cs = G.circles || [], best = null, bd = tol;
-        for (var i = 0; i < cs.length; i++) { var c = cs[i], d = Math.abs(Math.hypot(X - c.x, Y - c.y) - c.r); if (d < bd) { bd = d; best = c; } }
+        for (var i = 0; i < cs.length; i++) { var c = cs[i]; if (G.hid && G.hid[c.l]) continue; var d = Math.abs(Math.hypot(X - c.x, Y - c.y) - c.r); if (d < bd) { bd = d; best = c; } }
         return best;
     };
     var measCircum = function (p1, p2, p3) {   // 세 점을 지나는 원(한 줄이면 null)
@@ -1320,13 +1369,13 @@
         var best = null, ba = Infinity, cl = G.closed || [], i;
         for (i = 0; i < cl.length; i++) {
             var fa = cl[i];
-            if (!inPoly(fa, X, Y)) continue;
+            if ((G.hid && G.hid[fa.l]) || !inPoly(fa, X, Y)) continue;
             var ar = polyArea(faPts(fa));
             if (ar > 0 && ar < ba) { ba = ar; best = { fa: fa }; }
         }
         var cs = G.circles || [];
         for (i = 0; i < cs.length; i++) {
-            var c = cs[i]; if (c.arc || Math.hypot(X - c.x, Y - c.y) > c.r) continue;
+            var c = cs[i]; if (c.arc || (G.hid && G.hid[c.l]) || Math.hypot(X - c.x, Y - c.y) > c.r) continue;
             var ca = Math.PI * c.r * c.r;
             if (ca < ba * 1.02) { ba = Math.min(ba, ca); best = { c: c }; }
         }
@@ -1588,6 +1637,7 @@
                 var d1 = dataW(); d1.active = a.getAttribute('data-bp-sheet'); ST.panel = ''; ST.armPt = null;
                 renderRight(); return;
             }
+            if ((a = t.closest('[data-bp-layer]'))) { ev.stopPropagation(); layerToggle(a.getAttribute('data-bp-layer')); return; }
             if ((a = t.closest('[data-bm-del]'))) {   // 📏 치수 하나 지우기(Ctrl+Z 로 되살림)
                 ev.stopPropagation();
                 var shd = activeSheet(dataW()), di = +a.getAttribute('data-bm-del');
@@ -1775,6 +1825,8 @@
             renderRight(); return;
         }
         if (a === 'zoom0') { ST.fit = true; renderRight(); return; }
+        if (a === 'layers') { ST.layerOpen = !ST.layerOpen; renderRight(); return; }
+        if (a === 'layer-all-on' || a === 'layer-all-off') { layerToggle('*', a === 'layer-all-on'); return; }
         if (a === 'measure' || a === 'angle' || a === 'radius' || a === 'area') {
             var md = a === 'angle' ? 'ang' : a === 'radius' ? 'rad' : a === 'area' ? 'area' : 'dist';
             ST.meas.pts = []; ST.meas.hoverRegion = null;

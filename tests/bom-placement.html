@@ -358,8 +358,9 @@ function clickAt(W, el, fx, fy) {
     dels = []; await delSheet(I.data().sheets.filter(function (s) { return s.id === 'st1'; })[0]);
     ok(dels.length === 2 && /x_frame\.stp\.mesh\.gz$/.test(dels[1]), 'STEP 자료 삭제 → 원본과 3D 저장본(.mesh.gz) 둘 다 (' + dels.length + ')');
     // 📐 DXF·DWG 2D 도면 — js/97 이 그림으로, DWG 는 백엔드 변환(경계 가짜)
-    var DXF = ['0','SECTION','2','ENTITIES','0','LWPOLYLINE','90','4','70','1','10','0','20','0','10','400','20','0','10','400','20','300','10','0','20','300',
-      '0','CIRCLE','10','200','20','150','40','60','0','TEXT','10','20','20','20','40','12','1','FRONT','0','ENDSEC','0','EOF'].join('\n');
+    var DXF = ['0','SECTION','2','TABLES','0','TABLE','2','LAYER','0','LAYER','2','DIM','70','0','62','1','0','LAYER','2','HID','70','0','62','-3','0','ENDTAB','0','ENDSEC',
+      '0','SECTION','2','ENTITIES','0','LINE','8','HID','10','100','20','250','11','300','21','250','0','LWPOLYLINE','90','4','70','1','10','0','20','0','10','400','20','0','10','400','20','300','10','0','20','300',
+      '0','CIRCLE','8','DIM','10','200','20','150','40','60','0','TEXT','10','20','20','20','40','12','1','FRONT','0','ENDSEC','0','EOF'].join('\n');
     var dt2 = new W.DataTransfer(); dt2.items.add(new W.File([DXF], 'front view.dxf', { type: '' }));
     fi.files = dt2.files; fi.dispatchEvent(new W.Event('change', { bubbles: true }));
     await sleep(900);
@@ -409,6 +410,24 @@ function clickAt(W, el, fx, fy) {
     imz.dispatchEvent(new W.MouseEvent('mousedown', mm)); D.dispatchEvent(new W.MouseEvent('mouseup', { button: 1, bubbles: true }));
     imz.dispatchEvent(new W.MouseEvent('mousedown', mm)); D.dispatchEvent(new W.MouseEvent('mouseup', { button: 1, bubbles: true }));
     ok(I.state.fit === true, '가운데 버튼 두 번 = 맞춤');
+    // 🗂 레이어 켜고 끄기 — 0 · HID(파일에서 꺼짐) · DIM(빨강)
+    var lb0 = D.querySelector('#bp-right [data-bp-act="layers"]');
+    ok(!!lb0 && /2\/3/.test(lb0.textContent), '레이어 버튼 — 파일에서 꺼진 레이어는 꺼진 채 (' + (lb0 && lb0.textContent.trim()) + ')');
+    lb0.click(); await sleep(60);
+    var chips = D.querySelectorAll('#bp-layers [data-bp-layer]');
+    ok(chips.length === 3, '레이어 목록 3개');
+    var src0 = D.querySelector('#bp-canvas img.bp-img').src;
+    D.querySelector('#bp-layers [data-bp-layer="DIM"]').click(); await sleep(120);
+    var shL = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
+    ok(shL.layersOff && shL.layersOff.DIM && shL.layersOff.HID, 'DIM 끄기 → 자료에 저장(HID 도 꺼진 채)');
+    var src1 = D.querySelector('#bp-canvas img.bp-img').src, svgT = await (await W.fetch(src1)).text();
+    ok(src1 !== src0 && /g\[data-l="\d"\],g\[data-l="\d"\]\{display:none\}/.test(svgT), '그림이 꺼진 레이어를 숨긴 것으로 바뀜');
+    var Gl = I.measGeo(); ok(Gl && Object.keys(Gl.hid).length === 2 && !I.measSnap(Gl, 100, 250, 3), '꺼진 레이어 점엔 치수가 붙지 않음');
+    D.querySelector('#bp-layers [data-bp-act="layer-all-on"]').click(); await sleep(120);
+    shL = I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0];
+    ok(shL.layersOff && !Object.keys(shL.layersOff).length && /3\/3/.test(D.querySelector('#bp-right [data-bp-act="layers"]').textContent), '전체 켜기');
+    D.querySelector('#bp-right [data-bp-act="layers"]').click(); await sleep(60);
+    ok(!D.getElementById('bp-layers'), '레이어 목록 닫기');
     // 📏 치수 재기 — 도면 좌표(사각형 0~400 × 0~300, 여백 2% = 8)
     await sleep(100);
     var mb = D.querySelector('#bp-right [data-bp-act="measure"]');

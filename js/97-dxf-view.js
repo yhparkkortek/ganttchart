@@ -70,11 +70,31 @@
         // 선 모으기 — 모든 좌표는 변환을 거친 뒤 도면 좌표로 모은다
         var polys = [], texts = [], circles = [], skipped = {}, minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
         var ext = function (x, y) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; };
-        var colorOf = function (r, inh) { var c = parseInt(get(r, 62, ''), 10); if (!c || c === 256 || c === 0) return inh || '#222'; return ACI[Math.abs(c)] || '#222'; };
-        var walk = function (list, T, depth, inh) {
+        // 🗂 레이어 표(TABLES ▸ LAYER) — 색(62, 음수 = 꺼짐)·얼림(70 &1). 엔티티 색이 BYLAYER(256·없음)면 레이어 색
+        var LT = {};
+        if (secs.TABLES) records(pairs, secs.TABLES.from, secs.TABLES.to || pairs.length).forEach(function (r) {
+            if (r.type !== 'LAYER') return;
+            var nm = String(get(r, 2, '')).trim(); if (!nm) return;
+            var c62 = parseInt(get(r, 62, '7'), 10) || 7;
+            LT[nm] = { c: Math.abs(c62), off: c62 < 0 || (parseInt(get(r, 70, '0'), 10) & 1) === 1 };
+        });
+        var LI = {}, layers = [];   // 이름 → 번호(그린 순서), [{ name, n, color, off }]
+        var layerIdx = function (nm) {
+            if (LI[nm] == null) { LI[nm] = layers.length; layers.push({ name: nm, n: 0, color: LT[nm] ? (ACI[LT[nm].c] || '#222') : '#222', off: !!(LT[nm] && LT[nm].off) }); }
+            return LI[nm];
+        };
+        var colorOf = function (r, inh, ln) {
+            var c = parseInt(get(r, 62, ''), 10);
+            if (c === 0) return inh || '#222';                                    // BYBLOCK
+            if (!c || c === 256) return (LT[ln] ? ACI[LT[ln].c] : '') || inh || '#222';   // BYLAYER
+            return ACI[Math.abs(c)] || '#222';
+        };
+        var walk = function (list, T, depth, inh, inhL) {
             list.forEach(function (r) {
-                var col = colorOf(r, inh), pts, k;
-                var push = function (arr, closed) { if (arr.length < 2) return; var o = arr.map(function (q) { return T(q[0], q[1]); }); o.forEach(function (q) { ext(q[0], q[1]); }); polys.push({ p: o, c: closed, col: col }); };
+                var ln = String(get(r, 8, '0')).trim() || '0';
+                if (ln === '0' && inhL) ln = inhL;   // 블록 안 0 레이어 = 넣은(INSERT) 레이어를 따른다
+                var col = colorOf(r, inh, ln), li = layerIdx(ln), pts, k;
+                var push = function (arr, closed) { if (arr.length < 2) return; var o = arr.map(function (q) { return T(q[0], q[1]); }); o.forEach(function (q) { ext(q[0], q[1]); }); polys.push({ p: o, c: closed, col: col, l: li }); layers[li].n++; };
                 var arc = function (cx, cy, rr, a0, a1, rx2, rot) {   // a0~a1 도(반시계), rx2 = 단축 비율(타원), rot = 장축 각도(라디안)
                     if (a1 < a0) a1 += 360;
                     var n = Math.max(6, Math.ceil(P.arcSeg * (a1 - a0) / 360)), o = [];
@@ -98,7 +118,7 @@
                         // 📏 반지름·지름 재기용 — 블록 배율이 가로·세로 같을 때만(다르면 타원이라 반지름이 하나가 아니다)
                         var c0 = T(ccx, ccy), c1 = T(ccx + cr, ccy), c2 = T(ccx, ccy + cr);
                         var r1 = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]), r2 = Math.hypot(c2[0] - c0[0], c2[1] - c0[1]);
-                        if (cr > 0 && Math.abs(r1 - r2) <= 1e-9 * Math.max(1, r1) && circles.length < P.circleMax) circles.push({ x: c0[0], y: c0[1], r: r1, arc: r.type === 'ARC' });
+                        if (cr > 0 && Math.abs(r1 - r2) <= 1e-9 * Math.max(1, r1) && circles.length < P.circleMax) circles.push({ x: c0[0], y: c0[1], r: r1, arc: r.type === 'ARC', l: li });
                         break;
                     }
                     case 'ELLIPSE': {
@@ -124,7 +144,7 @@
                         if (!tx) break;
                         var tp = T(num(get(r, 10)), num(get(r, 20))), tq = T(num(get(r, 10)) + num(get(r, 40, 1)), num(get(r, 20)));
                         ext(tp[0], tp[1]);
-                        texts.push({ x: tp[0], y: tp[1], h: Math.max(1e-9, Math.hypot(tq[0] - tp[0], tq[1] - tp[1])), t: tx, col: col });
+                        texts.push({ x: tp[0], y: tp[1], h: Math.max(1e-9, Math.hypot(tq[0] - tp[0], tq[1] - tp[1])), t: tx, col: col, l: li }); layers[li].n++;
                         break;
                     }
                     case 'INSERT': {
@@ -133,7 +153,7 @@
                         var ix = num(get(r, 10)), iy = num(get(r, 20)), sx = num(get(r, 41, 1)) || 1, sy = num(get(r, 42, 1)) || 1, ang = num(get(r, 50, 0)) * Math.PI / 180;
                         var ca = Math.cos(ang), sa = Math.sin(ang);
                         var T2 = function (x, y) { var lx = (x - b.bx) * sx, ly = (y - b.by) * sy; return T(ix + lx * ca - ly * sa, iy + lx * sa + ly * ca); };
-                        walk(b.ents, T2, depth + 1, col === '#222' ? inh : col);
+                        walk(b.ents, T2, depth + 1, col === '#222' ? inh : col, ln);
                         break;
                     }
                     case 'LEADER': {   // 지시선 — 꼭짓점(10/20)을 잇는다(화살촉은 생략)
@@ -147,12 +167,12 @@
                 }
             });
         };
-        walk(ent, function (x, y) { return [x, y]; }, 0, '');
+        walk(ent, function (x, y) { return [x, y]; }, 0, '', '');
         // DIMENSION 은 보통 익명 블록(*D…)으로 그려져 있다 — 블록을 그려 준다
         ent.forEach(function (r) {
             if (r.type !== 'DIMENSION') return;
             var b = blocks[String(get(r, 2, '')).trim()];
-            if (b) { walk(b.ents, function (x, y) { return [x, y]; }, 1, ''); skipped.DIMENSION--; if (!skipped.DIMENSION) delete skipped.DIMENSION; }
+            if (b) { walk(b.ents, function (x, y) { return [x, y]; }, 1, '', String(get(r, 8, '0')).trim()); skipped.DIMENSION--; if (!skipped.DIMENSION) delete skipped.DIMENSION; }
         });
         if (!polys.length && !texts.length) throw new Error('그릴 선이 없습니다(모르는 엔티티: ' + Object.keys(skipped).join(', ') + ')');
         var w = maxX - minX, h = maxY - minY, sz = Math.max(w, h) || 1, mg = sz * P.margin;
@@ -160,13 +180,17 @@
         var sc = P.maxPx / Math.max(w, h), W = Math.max(1, Math.round(w * sc)), H = Math.max(1, Math.round(h * sc));
         var X = function (x) { return ((x - minX) * sc).toFixed(1); }, Y = function (y) { return ((minY + h - y) * sc).toFixed(1); };
         var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
-        var body = polys.map(function (o) {
+        // 레이어마다 묶음(<g data-l="번호">) — js/94 가 <style> 한 줄로 켜고 끈다(다시 그리지 않음)
+        var byL = layers.map(function () { return ''; }), tbL = layers.map(function () { return ''; });
+        polys.forEach(function (o) {
             var d = o.p.map(function (q, j) { return (j ? 'L' : 'M') + X(q[0]) + ' ' + Y(q[1]); }).join('') + (o.c ? 'Z' : '');
-            return '<path d="' + d + '" stroke="' + o.col + '"/>';
-        }).join('');
-        var tb = texts.map(function (t) { return '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + (t.h * sc).toFixed(1) + '" fill="' + t.col + '">' + esc(t.t) + '</text>'; }).join('');
+            byL[o.l] += '<path d="' + d + '" stroke="' + o.col + '"/>';
+        });
+        texts.forEach(function (t) { tbL[t.l] += '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + (t.h * sc).toFixed(1) + '" fill="' + t.col + '">' + esc(t.t) + '</text>'; });
+        var body = byL.map(function (b0, li) { return b0 ? '<g data-l="' + li + '">' + b0 + '</g>' : ''; }).join('');
+        var tb = tbL.map(function (b0, li) { return b0 ? '<g data-l="' + li + '">' + b0 + '</g>' : ''; }).join('');
         var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'
-            + '<rect width="100%" height="100%" fill="#fff"/>'
+            + '<style>/*LAYER-OFF*/</style><rect width="100%" height="100%" fill="#fff"/>'
             + '<g fill="none" stroke-width="' + P.stroke + '" stroke-linecap="round" stroke-linejoin="round">' + body + '</g>'
             + '<g font-family="Arial, sans-serif">' + tb + '</g></svg>';
         // 📏 치수 재기용 — 그림 비율(0~1) ↔ 도면 좌표 변환값 + 스냅할 꼭짓점(도면 좌표, [x0,y0,x1,y1,…])
@@ -184,17 +208,17 @@
                 if (!shut) continue;
                 var fa = new Float64Array(n * 2);
                 for (var cj = 0; cj < n; cj++) { fa[cj * 2] = q[cj][0]; fa[cj * 2 + 1] = q[cj][1]; }
-                out.push(fa);
+                fa.l = o.l; out.push(fa);
             }
             return out;
         };
         var cnt = 0; polys.forEach(function (o) { cnt += o.p.length; });
-        var snap = new Float64Array(Math.min(cnt, P.snapMax) * 2), si = 0;
+        var snap = new Float64Array(Math.min(cnt, P.snapMax) * 2), snapL = new Uint16Array(snap.length / 2), si = 0;
         for (var pi = 0; pi < polys.length && si < snap.length; pi++) {
             var pp = polys[pi].p;
-            for (var qi = 0; qi < pp.length && si < snap.length; qi++) { snap[si++] = pp[qi][0]; snap[si++] = pp[qi][1]; }
+            for (var qi = 0; qi < pp.length && si < snap.length; qi++) { snapL[si / 2] = polys[pi].l; snap[si++] = pp[qi][0]; snap[si++] = pp[qi][1]; }
         }
         return { svg: svg, n: polys.length + texts.length, skipped: skipped, w: W, h: H,
-            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, circles: circles, closed: closedOf() };
+            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, snapL: snapL, circles: circles, closed: closedOf(), layers: layers };
     };
 })();
