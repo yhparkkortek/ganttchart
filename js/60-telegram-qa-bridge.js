@@ -53,6 +53,33 @@
         offKey: 'gantt_tgqa_off'
     };
     var C = window.TG_QA_BRIDGE;
+    var TAB_ID = Math.random().toString(36).slice(2, 8), LOADED_AT = new Date().toISOString();
+
+    // 📂 새로고침 뒤 다시 열 시트(지금 보던 것을 맨 뒤 — 마지막에 열린 것이 앞에 보인다)
+    function rememberOpenSheets() {
+        try {
+            var act = window._activeSheetKey, list = (window._sheets || []).filter(function (sh) { return sh && sh.fileId; });
+            list.sort(function (a, b) { return (a.key === act) - (b.key === act); });
+            var files = list.map(function (sh) { return { id: sh.fileId, name: sh.fileName }; });
+            if (!files.length && window.currentDriveFileId) files = [{ id: window.currentDriveFileId, name: window.currentDriveFileName }];
+            if (files.length) sessionStorage.setItem('gantt_reload_reopen', JSON.stringify({ at: Date.now(), files: files }));
+        } catch (e) { /* 다시 열기 실패는 사람이 목록에서 연다 */ }
+    }
+
+    // 🗂 다른 탭이 원격 새로고침을 받으면 이 탭도 따라 새로고침한다(저장 안 한 변경이 없을 때만 — 있으면 남긴다)
+    try {
+        new BroadcastChannel('gantt_tgqa_reload').onmessage = function (ev) {
+            if (!ev || !ev.data || ev.data.from === TAB_ID) return;
+            if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) return;
+            window._reloadVerifiedClean = true;
+            setTimeout(function () {
+                if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) { window._reloadVerifiedClean = false; return; }
+                rememberOpenSheets();
+                try { var u = new URL(location.href); u.searchParams.set('r', String(Date.now())); location.replace(u.toString()); }
+                catch (e) { location.reload(); }
+            }, 1500 + Math.floor(Math.random() * 2000));
+        };
+    } catch (e) { /* BroadcastChannel 없는 브라우저 — 이 탭만 */ }
 
     function T(ko, en) { return window._t ? window._t(ko, en) : ko; }
     function ready() { return !!window.nasAppFile; }
@@ -161,15 +188,12 @@
             // 그 사이 고친 게 있으면 그만둔다
             if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) { note('⚠️ ' + T('새로고침 직전에 변경이 생겨 그만뒀습니다.', 'Change appeared — reload cancelled.')); return; }
             window._reloadVerifiedClean = true;      // js/07 의 '나가시겠습니까' 확인창을 건너뛴다(뜨면 페이지가 멈춘다)
+            // 🗂 [2026-12-07 실측] 앱 탭이 둘이면 이 요청은 한 탭만 받고, 남은 옛 탭이 그 뒤 질문을 계속 옛 코드로 답했다 —
+            //    같은 브라우저의 다른 앱 탭에도 알린다(그 탭도 저장 안 한 변경이 없을 때만 따른다).
+            try { new BroadcastChannel('gantt_tgqa_reload').postMessage({ from: TAB_ID, at: Date.now() }); } catch (e) {}
             // 📂 열려 있던 프로젝트(시트들)를 새로고침 뒤 다시 연다 — 안 하면 '프로젝트 불러오기' 창만 뜬 빈 앱이 된다(실측).
             //    지금 보던 것을 맨 뒤에 둬서 마지막에 열린(=앞에 보이는) 시트가 되게 한다.
-            try {
-                var act = window._activeSheetKey, list = (window._sheets || []).filter(function (sh) { return sh && sh.fileId; });
-                list.sort(function (a, b) { return (a.key === act) - (b.key === act); });
-                var files = list.map(function (sh) { return { id: sh.fileId, name: sh.fileName }; });
-                if (!files.length && window.currentDriveFileId) files = [{ id: window.currentDriveFileId, name: window.currentDriveFileName }];
-                if (files.length) sessionStorage.setItem('gantt_reload_reopen', JSON.stringify({ at: Date.now(), files: files }));
-            } catch (e) { /* 다시 열기 실패는 사람이 목록에서 연다 */ }
+            rememberOpenSheets();
             // ⚠️ [2026-12-07 실측] GitHub Pages 가 html 을 max-age=600 으로 준다 — 그냥 reload() 는 10분 안엔 **캐시된 옛 html**
             //    (옛 ?v=)을 다시 써서 배포한 새 JS 가 안 들어왔다(새로고침 뒤 고친 답 4개가 그대로 틀림). 주소에 새 값을 붙여 html 부터 새로 받는다.
             try {
@@ -367,7 +391,10 @@
         var text = ans.text, messages = (ans.messages && ans.messages.length) ? ans.messages : [text];
         if (req.reply === 'file') {
             var rel = C.answersDir + '/' + String(req.id) + '.json';
-            await window.nasAppFile.put(rel, { id: req.id, key: req.key, question: req.text, text: text, messages: messages, at: new Date().toISOString() });
+            // 🔎 [2026-12-07] 어느 탭·어느 판 코드가 답했는지 — 새로고침 뒤에도 옛 코드 답이 섞여 나와 원인을 못 가렸다
+            var _sv = (document.querySelector('script[src*="40-qa-tool-router.js"]') || {}).src || '';
+            await window.nasAppFile.put(rel, { id: req.id, key: req.key, question: req.text, text: text, messages: messages, at: new Date().toISOString(),
+                                               by: { tab: TAB_ID, page: location.origin + location.pathname + location.search, loadedAt: LOADED_AT, qaJs: (_sv.split('?v=')[1] || '') } });
             note('📄 ' + T('답을 파일로 남겼습니다', 'Answer written to file') + ' (' + rel + ')');
             return { ok: true, file: rel };
         }
