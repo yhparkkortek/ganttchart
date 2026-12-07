@@ -170,7 +170,8 @@
             if (parsed.kind.id === 'late') {
                 hit = window._ganttIsOverdue ? window._ganttIsOverdue(row, ci, today) : (e && e < today && !done);
                 if (hit && r) hit = e >= lo && e <= hi;                       // "지난주 지연" — 마감이 그 기간에 있던 것
-                if (!hit && isMail && e && e < today && !done) mailSkipped++;
+                // 뺀 메일 행도 **그 기간 것만** 센다(안 그러면 "지난주"에 전체 796건이라고 말했다 — 실측)
+                if (!hit && isMail && e && e < today && !done && (!r || (e >= lo && e <= hi))) mailSkipped++;
             } else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {
