@@ -92,13 +92,13 @@ function clickAt(W, el, fx, fy) {
     var pins = D.querySelectorAll('#bp-canvas [data-bp-pin]');
     ok(pins.length === 2 && /333333/.test(pins[0].textContent), '도면 위 핀에 6자리 코드 표시');
     // 🏷 칩 고르기(2D 핀) — 전체 해제 → 품목 누르면 그 칩만
-    D.querySelector('#bp-left [data-bp-act="chip-none"]').click(); await sleep(100);
+    D.querySelector('#bp-right [data-bp-act="chip-none"]').click(); await sleep(100);
     ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 0, '칩 전체 해제 → 도면 핀 0개');
     D.querySelector('#bp-list [data-bp-item="333333"]').click(); await sleep(100);
     ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 2 && I.state.armed === '' && !!D.querySelector('#bp-list [data-bp-item="333333"] .bp-eye.on'), '품목 누르면 그 코드 핀만 켜짐(찍기 준비는 아님)');
     D.querySelector('#bp-list [data-bp-item="333333"]').click(); await sleep(100);
     ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 0, '다시 누르면 꺼짐');
-    D.querySelector('#bp-left [data-bp-act="chip-all"]').click(); await sleep(100);
+    D.querySelector('#bp-right [data-bp-act="chip-all"]').click(); await sleep(100);
     ok(D.querySelectorAll('#bp-canvas [data-bp-pin]').length === 2, '전체 보기 → 핀 다시 2개');
     // 🙈 핀 오른쪽 클릭 → 숨기기
     var pn = D.querySelector('#bp-canvas [data-bp-pin] .bp-pin-lbl'), pr = pn.getBoundingClientRect();
@@ -556,9 +556,9 @@ function clickAt(W, el, fx, fy) {
     var pinsBefore = D.querySelectorAll('#bp-canvas [data-bp-pin]').length;
     rChip.click(); await sleep(150);
     var lChip = D.querySelector('#bp-left [data-bp-chipbtn]'), rChip2 = D.querySelector('#bp-right [data-bp-chipbtn]');
-    ok(I.state.chipPick && lChip && rChip2 && lChip.getAttribute('data-bp-act') === 'chip-all' && rChip2.getAttribute('data-bp-act') === 'chip-all' && D.querySelectorAll('#bp-canvas [data-bp-pin]').length < Math.max(1, pinsBefore), '도면 쪽에서 눌러도 칩이 꺼지고 왼쪽 단추도 "전체 보기"로 (' + pinsBefore + ' → ' + D.querySelectorAll('#bp-canvas [data-bp-pin]').length + ')');
+    ok(I.state.chipPick && !lChip && rChip2 && rChip2.getAttribute('data-bp-act') === 'chip-all' && D.querySelectorAll('#bp-canvas [data-bp-pin]').length < Math.max(1, pinsBefore), '도면 쪽에서 누르면 칩이 꺼지고 단추가 "전체 보기"로 · 왼쪽 목록엔 단추 없음 (' + pinsBefore + ' → ' + D.querySelectorAll('#bp-canvas [data-bp-pin]').length + ')');
     rChip2.click(); await sleep(150);
-    ok(!I.state.chipPick && D.querySelector('#bp-left [data-bp-chipbtn]').getAttribute('data-bp-act') === 'chip-none' && D.querySelectorAll('#bp-canvas [data-bp-pin]').length === pinsBefore, '"전체 보기"로 다시 다 보임');
+    ok(!I.state.chipPick && D.querySelector('#bp-right [data-bp-chipbtn]').getAttribute('data-bp-act') === 'chip-none' && D.querySelectorAll('#bp-canvas [data-bp-pin]').length === pinsBefore, '"전체 보기"로 다시 다 보임');
     // ⊢ 축척 막대 — 화면: 막대 길이 = 그 값 × (화면 px / 도면 단위), 확대해도 맞음
     var sbCheck = function () {
       var el = D.getElementById('bp-sbar'), bb = el && el.querySelector('b'), G = I.measGeo(), im = D.querySelector('#bp-canvas img.bp-img');

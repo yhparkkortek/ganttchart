@@ -1215,7 +1215,7 @@
             + (cnt.skip ? fl('skip', '⊘', _t('제외', 'Excluded'), cnt.skip, _t('배치 불필요로 뺀 부품', 'Excluded')) : '')
             + (multiN ? fl('multi', '🔢', _t('수량 2개↑', 'Qty 2+'), multiN, _t('BOM 수량이 2개 이상인 부품', 'BOM qty 2 or more')) : '')
             + grpList.map(function (g) { return fl(g.key, g.ic, _t(g.ko, g.en), grpN[g.key], _t('BOM 자재그룹 ', 'BOM group ') + g.ko + _t(' 부품', ' items'), g.c); }).join('')
-            + chipBtnHtml()
+            // 🏷 칩 전체 해제/전체 보기는 도면·3D 도구 줄에만(2026-12-07 사용자 결정 "도면 쪽에 있으니 이쪽은 삭제")
             + ((cnt.miss + cnt.part) ? '<button data-bp-act="next" title="' + _esc(_t('다음 누락 부품을 찍을 준비', 'Arm the next missing item')) + '" style="' + BTN('danger') + '">▶ ' + _esc(_t('다음 누락', 'Next missing')) + '</button>' : '')
             + '</div>'
             + (packMiss ? '<div style="margin-top:4px; color:#8a6d3b; font-size:11px;">' + _esc(_t('📦 누락 ' + cnt.miss + '개 중 포장자재 ' + packMiss + '개', packMiss + ' of ' + cnt.miss + ' missing are packing')) + '</div>' : '')

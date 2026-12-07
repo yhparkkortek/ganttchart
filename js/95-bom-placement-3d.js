@@ -238,7 +238,7 @@
             + '<span title="' + _esc(_t('분해 — 부품을 중심에서 바깥으로 벌린다', 'Explode')) + '" style="display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid #cfd8e3; border-radius:6px; padding:0 6px; height:22px; font-size:11.5px; color:#555;">'
             + _esc(_t('분해', 'Explode')) + ' <input data-b3ex type="range" min="0" max="100" value="0" style="width:90px; height:14px; margin:0;"></span>'
             + B('axial', '↕ ' + _t('축 방향', 'Axial'), _t('축 방향 분해 — 사방으로 흩지 않고 부품이 쌓인 방향(모델의 가장 얇은 축)으로만 층층이 벌린다', 'Axial explode — separate parts only along the stacking (thinnest) axis'))
-            + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다(빈 곳을 끌면 돌리기) — 옮긴 자리는 저장', 'Drag parts to move them (saved); drag empty space to rotate'))
+            + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다 — 부품을 한 번 눌러 고른(초록) 뒤 끌기, 그 밖을 끌면 돌리기 · 옮긴 자리는 저장', 'Click a part to select, then drag it (saved); drag elsewhere to rotate'))
             + B('reset', '↺ ' + _t('조립', 'Assemble'), _t('분해·옮긴 자리를 모두 원래대로', 'Reset explode and moves'))
             + B('harness', '🔌 ' + _t('하네스', 'Harness'), _t('커넥터를 차례로 눌러 하네스(케이블)를 그린다 — 중간 경유점도 누르기 · 더블클릭/Enter/다시 누르기 = 완료 · Backspace 한 점 취소 · Esc 취소', 'Click connectors to draw a harness'))
             + B('hshow', _t('하네스 보기', 'Show harness'), _t('그린 하네스를 보이기/감추기 — 감추면 하네스 코드 칩도 같이 숨는다', 'Show/hide harnesses'))
@@ -356,6 +356,71 @@
         } finally { v.loading = false; }
     };
 
+    // ✂ [2026-12-07 사용자 요청 "묶여있는 아이템을 분리 못해?"] 부품 묶음 = 이름에 BOM 코드가 든 가장 가까운 노드(하위 조립품 통째).
+    //    sheet.split[묶음 id] 이면 그 묶음을 풀어 한 단계 아래 노드(자식 조립품·부품)마다 따로 — 3D 를 다시 읽지 않고 묶음만 다시 계산.
+    var groupIdOf = function (sh, p) {
+        var u = p.userData, ch = u.chain || [], sp = (sh && sh.split) || {};
+        if (u.mcode) return { id: u.key, code: u.mcode };
+        if (!ch.length) return { id: u.key, code: '' };
+        var cur = ch.length - 1;   // 코드 노드가 없으면 그 메시의 노드(실측: 패널 모듈 노드 하나에 메시 68개가 바로 들어 있다)
+        for (var i = ch.length - 1; i >= 0; i--) if (ch[i].c) { cur = i; break; }
+        while (sp[ch[cur].p]) {   // 풀린 묶음 — 한 단계 아래 노드로, 그 노드 자체를 풀었으면 메시마다
+            if (cur === ch.length - 1) return { id: u.key, code: '' };
+            cur++;
+        }
+        return { id: ch[cur].p, code: ch[cur].c || '' };
+    };
+    var regroupCalc = function (sh, v) {
+        v.groups = {};
+        v.parts.forEach(function (p) {
+            if (p.userData.chain) { var g = groupIdOf(sh, p); p.userData.grp = g.id; p.userData.grpCode = g.code; }
+            (v.groups[p.userData.grp] = v.groups[p.userData.grp] || []).push(p);
+        });
+    };
+    var groupGeom = function (v) {
+        var THREE = v.THREE, mc0 = v.box.getCenter(new THREE.Vector3());
+        v.grpDir = {}; v.grpSize = {}; v.grpFoot = {};
+        Object.keys(v.groups).forEach(function (gid) {
+            var gb = new THREE.Box3();
+            v.groups[gid].forEach(function (p) { gb.union(p.geometry.boundingBox); });
+            v.grpDir[gid] = gb.getCenter(new THREE.Vector3()).sub(mc0);
+            v.grpSize[gid] = gb.getSize(new THREE.Vector3());
+            // 가장 큰 단일 부품의 크기(세 축) — 흩어진 너트 묶음은 테두리만 넓고 실제 판이 아니다(축 방향 분해의 "큰 판" 판정용)
+            v.grpFoot[gid] = v.groups[gid].map(function (p) { return p.geometry.boundingBox.getSize(new THREE.Vector3()); });
+        });
+        v.axLayers = null;
+    };
+    // 묶음 풀기(on) / 다시 묶기 — 풀린 묶음에 붙어 있던 코드 지정은 지운다(하위 부품에 새로 붙여야 하므로)
+    var splitGroup = function (v, g, on) {
+        var ii = I(), d = ii.dataW ? ii.dataW() : null, cur = d ? d.sheets.filter(function (s2) { return s2.id === v.sheet.id; })[0] : v.sheet;
+        if (!cur) return;
+        cur.split = cur.split || {};
+        var target = g;
+        if (!on) {   // 다시 묶기 — 이 부품이 들어 있던 가장 가까운 풀린 묶음
+            var p0 = (v.groups[g] || [])[0], ch = (p0 && p0.userData.chain) || [];
+            target = '';
+            for (var i = ch.length - 1; i >= 0; i--) if (cur.split[ch[i].p]) { target = ch[i].p; break; }
+            if (!target) { _toast(_t('풀어 둔 묶음이 아닙니다.', 'Not a split group.'), 'info', 2000); return; }
+            delete cur.split[target];
+        } else cur.split[target] = true;
+        cur.parts = cur.parts || {};
+        var nDel = 0, gone = {};
+        Object.keys(cur.parts).forEach(function (k) {
+            var a = cur.parts[k];
+            if (a && (a.inst === target || (!on && v.byKey[k] && (v.byKey[k].userData.chain || []).some(function (c) { return c.p === target; })))) { gone[a.inst] = 1; delete cur.parts[k]; }
+        });
+        nDel = Object.keys(gone).length;
+        v.sheet = cur; v.sel = '';
+        regroupCalc(cur, v); groupGeom(v);
+        if (on) autoAssign(cur, v);
+        applyPos(cur, v);
+        if (ii.dirty) ii.dirty();
+        var n = on ? Object.keys(v.groups).filter(function (x) { return (v.groups[x] || []).some(function (p) { return (p.userData.chain || []).some(function (c) { return c.p === target; }); }); }).length : 1;
+        _toast(on ? _t('묶음을 ' + n + '개 부품으로 풀었습니다', 'Split into ' + n + ' parts') + (nDel ? _t(' — 묶음에 붙어 있던 코드 지정은 지웠습니다(하위 부품에 다시 붙이세요)', ' — group assignment cleared') : '')
+            : _t('다시 한 부품으로 묶었습니다', 'Grouped again') + (nDel ? _t(' — 하위 부품 코드 지정은 지웠습니다', '') : ''), 'success', 4000);
+        if (ii.renderAll) ii.renderAll();
+        treeRender(v); refresh(cur, v);
+    };
     var build = function (sh, v, lib, model) {
         var THREE = lib.THREE;
         v.THREE = THREE;
@@ -387,11 +452,12 @@
             return '';
         };
         v.codeIn = codeIn;
-        var walk = function (node, path, names, grp) {
+        var walk = function (node, path, names, grp, chain) {
             var nm = node.name || '';
             var trail = nm ? names.concat(nm) : names;
             var nc = codeIn(nm);
             if (nc) grp = { id: path, code: nc };
+            chain = (chain || []).concat([{ p: path, c: nc }]);   // ✂ 묶음 풀기용 — 뿌리에서 이 노드까지
             (node.meshes || []).forEach(function (mi) {
                 var m = model.meshes[mi];
                 if (!m) return;
@@ -407,35 +473,24 @@
                 var key = path + ':' + mi;
                 var mc = codeIn(m.name);
                 var g0 = mc ? { id: key, code: mc } : (grp || { id: path, code: '' });   // 코드가 없으면 그 부품 자기 노드 하나
-                obj.userData = { key: key, name: m.name || nm || ('#' + mi), trail: trail.join(' ▸ '), base: new THREE.Color(C.baseColor), grp: g0.id, grpCode: g0.code };
+                obj.userData = { key: key, name: m.name || nm || ('#' + mi), trail: trail.join(' ▸ '), base: new THREE.Color(C.baseColor), grp: g0.id, grpCode: g0.code, chain: chain, mcode: mc };
                 group.add(obj);
                 parts.push(obj);
             });
-            (node.children || []).forEach(function (c, i) { walk(c, path + '.' + i, trail, grp); });
+            (node.children || []).forEach(function (c, i) { walk(c, path + '.' + i, trail, grp, chain); });
         };
-        walk(model.root || { meshes: [], children: [] }, '0', [], null);
+        walk(model.root || { meshes: [], children: [] }, '0', [], null, []);
         v.renderer = renderer; v.scene = scene; v.camera = camera; v.group = group; v.parts = parts; v.byKey = {};
         v.hGroup = new THREE.Group(); scene.add(v.hGroup);
         parts.forEach(function (p) { v.byKey[p.userData.key] = p; });
-        v.groups = {};
-        parts.forEach(function (p) { (v.groups[p.userData.grp] = v.groups[p.userData.grp] || []).push(p); });
+        regroupCalc(sh, v);
         var controls = new lib.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = false;
         controls.addEventListener('change', function () { render(v); });
         v.controls = controls;
         var box = new THREE.Box3().setFromObject(group);
         v.box = box;
-        // 분해 방향 — 부품(그룹)마다 중심이 모델 중심에서 떨어진 쪽으로
-        var mc0 = box.getCenter(new THREE.Vector3());
-        v.grpDir = {}; v.grpSize = {}; v.grpFoot = {};
-        Object.keys(v.groups).forEach(function (gid) {
-            var gb = new THREE.Box3();
-            v.groups[gid].forEach(function (p) { gb.union(p.geometry.boundingBox); });
-            v.grpDir[gid] = gb.getCenter(new THREE.Vector3()).sub(mc0);
-            v.grpSize[gid] = gb.getSize(new THREE.Vector3());
-            // 가장 큰 단일 부품의 크기(세 축) — 흩어진 너트 묶음은 테두리만 넓고 실제 판이 아니다(축 방향 분해의 "큰 판" 판정용)
-            v.grpFoot[gid] = v.groups[gid].map(function (p) { return p.geometry.boundingBox.getSize(new THREE.Vector3()); });
-        });
+        groupGeom(v);
         v.axLayers = null;
         v.explode = 0;
         migrateAuto(sh, v);
@@ -1001,9 +1056,12 @@
                     }
                 }
             }
+            if (ev.button === 0) pickerClose(v);
             if (v.dragMode && ev.button === 0 && !v.hDraw) {   // ✋ 끌어서 분해 — 누른 부품(그룹)을 화면과 평행한 면에서 옮긴다
                 var p = pick(v, ev);
-                if (!p) return;
+                // 🔄 [2026-12-07 사용자 신고 "끌어서 분해를 클릭하면 뷰어 회전이 안된다"] 모델이 화면을 거의 다 덮어 어디를 눌러도
+                //    부품 끌기가 됐다 → 고른(초록) 부품만 끌고, 그 밖은 회전. 부품을 한 번 누르면 고르기.
+                if (!p || p.userData.grp !== v.sel) return;
                 var THREE = v.THREE, n = new THREE.Vector3();
                 v.camera.getWorldDirection(n);
                 var hit = rayAt(v, ev), plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, hit || new THREE.Vector3());
@@ -1071,6 +1129,7 @@
             var p = pick(v, ev);
             if (!p) return;
             if (ev.altKey) { p.visible = false; v.hidden = (v.hidden || 0) + 1; render(v); return; }
+            v.lastClick = { x: ev.clientX, y: ev.clientY };
             clickPart(v.sheet || sh, v, p);
         });
         cv.addEventListener('pointermove', function (ev) {
@@ -1150,13 +1209,18 @@
             seen[g] = 1;
             var a = parts[p.userData.key], nm = gName(v, g) || '', org = gOrig(v, g), hay = (nm + ' ' + org + ' ' + p.userData.trail + ' ' + (a ? a.code : '')).toLowerCase();
             if (q && hay.indexOf(q) < 0) return;
-            rows.push({ g: g, nm: nm, ren: nm !== org, org: org, code: a ? a.code : '', n: (v.groups[g] || []).length, hidden: !(v.groups[g] || [p]).some(function (x) { return x.visible; }) });
+            var gm = v.groups[g] || [p], sp0 = (v.sheet && v.sheet.split) || {};
+            rows.push({ g: g, nm: nm, ren: nm !== org, org: org, code: a ? a.code : '', n: gm.length, hidden: !gm.some(function (x) { return x.visible; }),
+                canSplit: gm.length > 1 && gm.some(function (x) { return x.userData.chain; }) && gm.some(function (x) { return x.userData.key !== g; }),
+                wasSplit: (p.userData.chain || []).some(function (c) { return sp0[c.p]; }) });
         });
         box.innerHTML = rows.slice(0, 400).map(function (r) {
             return '<div data-b3g="' + _esc(r.g) + '" style="display:flex; gap:6px; align-items:center; padding:4px 8px; border-bottom:1px solid #f1f3f5; cursor:pointer;' + (v.sel === r.g ? ' background:#ebfbee;' : '') + (r.hidden ? ' opacity:.5;' : '') + '">'
                 + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' + (r.ren ? ' color:#1971c2;' : '') + '" title="' + _esc(r.nm + (r.ren ? _t('\n(원래 이름: ', '\n(original: ') + r.org + ')' : '')) + '">' + (r.ren ? '✏️ ' : '') + _esc(r.nm || '-') + '</span>'
                 + (r.code ? '<span style="font:600 11px monospace; color:#c92a2a;">' + _esc(r.code) + '</span>' : '')
                 + '<a data-b3ren="' + _esc(r.g) + '" title="' + _esc(_t('이름 바꾸기 (3D 파일은 그대로)', 'Rename (app only)')) + '" style="cursor:pointer; padding:0 3px; text-decoration:none;">✏️</a>'
+                + (r.canSplit ? '<a data-b3split="' + _esc(r.g) + '" title="' + _esc(_t('묶음 풀기 — 이 하위 조립품을 부품마다 따로(' + r.n + '개 메시)', 'Split this sub-assembly')) + '" style="cursor:pointer; padding:0 3px; text-decoration:none;">✂</a>' : '')
+                + (r.wasSplit ? '<a data-b3join="' + _esc(r.g) + '" title="' + _esc(_t('다시 묶기 — 풀어 둔 하위 조립품을 한 부품으로', 'Group again')) + '" style="cursor:pointer; padding:0 3px; text-decoration:none;">⛓</a>' : '')
                 + '</div>';
         }).join('') + (rows.length > 400 ? '<div style="padding:6px 8px; color:#888;">… +' + (rows.length - 400) + _t(' — 찾는 말을 더 적어 주세요', ' more') + '</div>' : '')
             + (!rows.length ? '<div style="padding:16px 8px; color:#999; text-align:center;">' + _esc(_t('해당하는 부품이 없습니다', 'No match')) + '</div>' : '');
@@ -1224,6 +1288,63 @@
         if (ok) { v.sel = ''; v.xray = false; treeRender(v); if (I().renderAll) I().renderAll(); }
         return true;
     };
+    // 🏷 [2026-12-07 사용자 요청 "부품 클릭해서 코드와 매칭 — 쉽게 되는 방법으로"] 3D 에서 부품을 누르면 그 자리에 BOM 코드 고르기 창.
+    //    찾기 칸(코드·내역) + 누락·일부 먼저, 고르면 바로 지정. 왼쪽 목록을 눌러 지정하는 길도 그대로 있다.
+    var pickerClose = function (v) { var el = v.host && v.host.querySelector('.b3-pick'); if (el) el.remove(); };
+    var pickerOpen = function (sh, v, gid) {
+        pickerClose(v);
+        var ii = I(), items = ii.level1 ? ii.level1() : [], pm = ii.placedMap ? ii.placedMap() : {};
+        if (!items.length) return;
+        var ms = v.groups[gid] || [], cur = ms.length && (sh.parts || {})[ms[0].userData.key];
+        var rank = { miss: 0, part: 1, done: 2, skip: 3 };
+        var st = function (it) { return ii.statusOf ? ii.statusOf(it, pm) : 'miss'; };
+        var el = document.createElement('div');
+        el.className = 'b3-pick';
+        var hr = v.host.getBoundingClientRect(), lc = v.lastClick || { x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 };
+        var W = 300, H = 320, x = Math.min(Math.max(4, lc.x - hr.left + 12), hr.width - W - 4), y = Math.min(Math.max(40, lc.y - hr.top + 12), hr.height - H - 4);
+        el.style.cssText = 'position:absolute; left:' + x + 'px; top:' + y + 'px; width:' + W + 'px; max-height:' + H + 'px; z-index:6; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.18); display:flex; flex-direction:column; overflow:hidden; font-size:12px;';
+        el.innerHTML = '<div style="display:flex; gap:4px; align-items:center; padding:6px; border-bottom:1px solid #e3e8ee;">'
+            + '<b style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ui-accent,#00707d);" title="' + _esc(gName(v, gid)) + '">' + _esc(gName(v, gid) || '-') + '</b>'
+            + (cur ? '<a data-b3pk-un="1" title="' + _esc(_t('이 부품의 코드 지정 해제', 'Unassign')) + '" style="cursor:pointer; color:#c92a2a; font:600 11px monospace;">' + _esc(cur.code) + ' ✕</a>' : '')
+            + '<a data-b3pk-x="1" style="cursor:pointer; padding:0 4px; text-decoration:none; color:#888;">✕</a></div>'
+            + '<div style="padding:6px; border-bottom:1px solid #f1f3f5;"><input data-b3pk-q placeholder="' + _esc(_t('코드·내역 찾기 — 고르면 이 부품에 지정', 'Find code — pick to assign')) + '" style="width:100%; box-sizing:border-box; height:24px; border:1px solid #cfd8e3; border-radius:6px; padding:0 8px; font-size:12px;"></div>'
+            + '<div data-b3pk-list style="flex:1; min-height:0; overflow-y:auto;"></div>';
+        v.host.appendChild(el);
+        var draw = function () {
+            var q = String(el.querySelector('[data-b3pk-q]').value || '').trim().toLowerCase();
+            var rows = items.filter(function (it) { return !q || (it.code + ' ' + (it.desc || '') + ' ' + (it.desc2 || '')).toLowerCase().indexOf(q) >= 0; })
+                .map(function (it) { return { it: it, s: st(it) }; })
+                .sort(function (a, b) { return (rank[a.s] - rank[b.s]) || (a.it.code < b.it.code ? -1 : 1); });
+            el.querySelector('[data-b3pk-list]').innerHTML = rows.slice(0, 200).map(function (r) {
+                var it = r.it, c = it.grp && it.grp.c, ic = { miss: '○', part: '◐', done: '✓', skip: '⊘' }[r.s];
+                return '<div data-b3pk="' + _esc(it.code) + '" style="display:flex; gap:6px; align-items:center; padding:4px 8px; border-bottom:1px solid #f6f7f9; cursor:pointer;' + (r.s === 'done' || r.s === 'skip' ? ' opacity:.55;' : '') + (cur && cur.code === it.code ? ' background:#ebfbee;' : '') + '">'
+                    + '<span style="width:12px; color:#888;">' + ic + '</span>'
+                    + '<span style="font:600 11.5px monospace;' + (c ? ' color:' + c + ';' : '') + '">' + _esc(it.code) + '</span>'
+                    + '<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#555;" title="' + _esc(it.desc || '') + '">' + _esc(it.desc || '') + '</span>'
+                    + '<span style="color:#888; font-size:11px;">' + (pm[it.code] || 0) + '/' + (ii.needOf ? ii.needOf(it) : 1) + '</span></div>';
+            }).join('') || '<div style="padding:14px 8px; color:#999; text-align:center;">' + _esc(_t('해당하는 BOM 부품이 없습니다', 'No match')) + '</div>';
+        };
+        draw();
+        var q0 = el.querySelector('[data-b3pk-q]');
+        q0.addEventListener('input', draw);
+        q0.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape') { ev.stopPropagation(); pickerClose(v); }
+            if (ev.key === 'Enter') { var f0 = el.querySelector('[data-b3pk]'); if (f0) f0.click(); }
+        });
+        el.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+        el.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            if (ev.target.closest('[data-b3pk-x]')) { pickerClose(v); return; }
+            var un = ev.target.closest('[data-b3pk-un]');
+            if (un && cur) { assignGroup(sh, v, gid, cur.code); pickerClose(v); v.sel = ''; if (ii.renderAll) ii.renderAll(); refresh(sh, v); return; }
+            var r = ev.target.closest('[data-b3pk]');
+            if (!r) return;
+            var code = r.getAttribute('data-b3pk');
+            if (cur && cur.code === code) { pickerClose(v); return; }
+            if (assignGroup(sh, v, gid, code)) { pickerClose(v); v.sel = ''; if (ii.renderAll) ii.renderAll(); refresh(sh, v); }
+        });
+        setTimeout(function () { try { q0.focus(); } catch (e) {} }, 0);
+    };
     var clickPart = function (sh, v, p) {
         var ii = I(), st = ii.state || {}, armed = st.armed || '';
         var a = (sh.parts || {})[p.userData.key], gid = p.userData.grp;
@@ -1231,8 +1352,8 @@
             v.sel = v.sel === gid ? '' : gid;
             v.xray = false; treeRender(v);
             if (a && v.sel && window.bomPlacementJump) window.bomPlacementJump(a.code);
-            else if (!a && v.sel) _toast(gName(v, gid) + _t(' — 왼쪽 목록에서 BOM 부품을 누르면 이 부품에 그 코드가 붙습니다.', ' — click a BOM item on the left to assign it.'), 'info', 3500);
             refresh(sh, v);
+            if (v.sel && !v.dragMode) pickerOpen(sh, v, gid);   // 🏷 누른 자리에 코드 고르기 창
             return;
         }
         if (!assignGroup(sh, v, gid, armed)) { st.armed = ''; if (ii.renderAll) ii.renderAll(); return; }
@@ -1304,7 +1425,7 @@
             // 🔄 [2026-12-07 사용자 신고 "끌어서 분해를 클릭하면 뷰어 회전이 안되네"] 돌리기는 끄지 않는다 —
             //    부품 위에서 누르면 그 부품을 옮기고(pointerdown 이 controls 를 잠시 끈다), 빈 곳을 끌면 돌린다
             v.controls.enableRotate = true;
-            status(v, v.dragMode ? _t('✋ 부품을 끌어 옮기세요 — 빈 곳을 끌면 돌리기 · 다시 누르면 끔', '✋ Drag parts — drag empty space to rotate') : '');
+            status(v, v.dragMode ? _t('✋ 부품을 한 번 눌러 고른(초록) 뒤 그 부품을 끌어 옮기세요 — 그 밖을 끌면 돌리기 · 다시 누르면 끔', '✋ Click a part to select it, then drag it — drag elsewhere to rotate') : '');
             return;
         }
         if (a === 'reset') {
@@ -1349,6 +1470,10 @@
                     if (b) { ev.stopPropagation(); btn(vv, b.getAttribute('data-b3')); return; }
                     var rn = ev.target.closest('[data-b3ren]');
                     if (rn) { ev.stopPropagation(); if (vv.ready) renameGroup(vv, rn.getAttribute('data-b3ren')); return; }
+                    var spl = ev.target.closest('[data-b3split]');
+                    if (spl) { ev.stopPropagation(); if (vv.ready) splitGroup(vv, spl.getAttribute('data-b3split'), true); return; }
+                    var jn = ev.target.closest('[data-b3join]');
+                    if (jn) { ev.stopPropagation(); if (vv.ready) splitGroup(vv, jn.getAttribute('data-b3join'), false); return; }
                     var tg = ev.target.closest('[data-b3g]');
                     if (tg) { ev.stopPropagation(); if (vv.ready) treePick(vv, tg.getAttribute('data-b3g')); return; }
                     var l = ev.target.closest('[data-b3code]');
