@@ -42,7 +42,8 @@
         // 이 앱 자체 데이터 — 그룹웨어 '보고'·메일 서버 미분류 큐로 새던 질문(2026-12-07 실측)
         { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine', args: {} },
         { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } },
-        { re: /M\.C|\bMC\b|원가|재료비/i, not: /\d{6}/, id: 'qa_project_mc', args: {} },     // 자재번호가 있으면 SAP 단가 질문
+        { re: /M\.C|\bMC\b|원가|재료비|판가|판매\s*가|(패널|터치|tsp|ad\s*bd|보드|컨버터|부품|하네스|유리|glass).{0,8}(가격|단가|얼마)/i, not: /\d{6}/,
+          id: 'qa_project_mc', argsFrom: function (q) { return { q: q }; } },     // 자재번호가 있으면 SAP 단가 질문
         { re: /마일\s*스톤|milestone/i, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 사용자 요청] PM 점검·주간 돌아보기 — 현황/문제점/막힌 일/요청/놓친 업무/오염/배열, 이번 주 이슈·다음 주 준비
         { re: /(프로젝트|간트|업무).{0,10}(점검|진단|건강|상태\s*어때|문제\s*(있|점)|현황)|놓친|놓치는|빠뜨린|관련\s*없는\s*업무|다른\s*프로젝트\s*(업무|메일)|오염|배열|순서가?\s*(잘못|이상|엉)|중복\s*업무/,
@@ -55,7 +56,8 @@
               var p = function (n) { return (n < 10 ? '0' : '') + n; }, d = new Date();
               if (/어제/.test(q)) d.setDate(d.getDate() - 1); else if (/그제|그저께/.test(q)) d.setDate(d.getDate() - 2);
               return { date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) }; } },
-        { re: /샘플.{0,8}(출고|이력|몇\s*번|나갔)|출고\s*이력|(proto|프로토)\s*[a-e]?.{0,8}(출고|나갔)/i, id: 'qa_sample_history', args: {} },
+        { re: /(proto|프로토)\s*-?\s*[a-e]\b.{0,20}(이력|출고|나갔|몇\s*set|몇\s*세트|몇\s*대|제작|정리|언제)|\b(es|pp|mp)\b.{0,6}(단계\s*)?이력/i, id: 'qa_stage_history', argsFrom: function (q) { return { q: q }; } },
+        { re: /샘플.{0,8}(출고|이력|몇\s*번|나갔)|출고\s*이력/i, not: /(proto|프로토)\s*-?\s*[a-e]\b/i, id: 'qa_sample_history', args: {} },
         { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', args: {} },
         // [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자" → JIRA, "이 제품에 쓰인 패널" → Project list 전체
         { re: /(프로젝트|제품|모델).{0,12}(담당자|담당|멤버|PM|피엠|누가\s*맡)|(이|우리)\s*(제품|프로젝트|모델).{0,12}(패널|터치|TSP|AD\s*BD|보드|컨버터|주요\s*자재|KTK\s*PN|고객\s*모델)/i,
@@ -294,10 +296,37 @@
             var sp = sales[rev] || {};
             var o = { model: u || '(기본)', revision: rev, revisions: window._mcRevList ? window._mcRevList(revs, { onlyWithMoney: true }).join(',') : rev, rows: rows.length, currency: 'USD' };
             F.forEach(function (f) { if (tot[f]) o[f] = Math.round(tot[f] * 100) / 100; if (num(sp[f])) o['sales_' + f] = num(sp[f]); });
+            // 📈 [2026-12-07 사용자 요청 "판가 확인·mc 비율"] 재료비율 = M.C ÷ 영업판가 ×100 — M.C 엑셀 출력(js/04k)의 '재료비율' 줄과 같은 식
+            F.forEach(function (f) { var s = num(sp[f]); if (s > 0 && tot[f]) o['ratio_' + f] = (tot[f] / s * 100).toFixed(1) + '%'; });
+            // 🔩 [2026-12-07 사용자 요청 "특정 부품의 가격"] 줄마다(TYPE ▸ ITEM) — q 가 있으면 그 말이 든 줄만
+            var lastT = '';
+            o.items = rows.map(function (r) {
+                var t = String(r.type || '').trim(); if (t) lastT = t;
+                return { type: lastT, item: String(r.item || '').trim(), group: String(r.group || '').trim(), mpCost: num(r.mpCost), protoCost: num(r.protoCost), protoBCost: num(r.protoBCost), note: String(r.note || '').trim() };
+            }).filter(function (x) { return x.item || x.mpCost || x.protoCost; });
             out.push(o);
         });
-        return { count: out.length, models: out,
-                 note: '필드: protoB/protoA/mp × Cost(재료비)·Nre(개발비), sales_* = 영업판가. 금액 리비전이 없는 모델은 뺐다.' };
+        // 글로 — 행 표로 넘기면 배열(items)·sales_* 칸이 빠진다(rowsToText 는 평평한 몇 칸만 싣는다)
+        var q = String((arguments[0] && arguments[0].q) || '').trim().toLowerCase();
+        var qWords = q ? q.split(/[\s,]+/).filter(function (w) { return w.length >= 2 && !/^(가격|단가|얼마|원가|재료비|판가|비율|m\.?c|mc|확인|알려|줘|해줘|이|프로젝트|모델|부품)$/i.test(w); }) : [];
+        var money = function (v) { return v ? '$' + (Math.round(v * 100) / 100).toLocaleString('en-US') : '-'; };
+        var L = [];
+        out.forEach(function (o) {
+            L.push('■ 모델 ' + o.model + ' — ' + o.revision + '(금액 있는 리비전 ' + o.revisions + ', USD)');
+            L.push('  M.C 합계: Proto B ' + money(o.protoBCost) + ' · Proto A ' + money(o.protoCost) + ' · MP ' + money(o.mpCost) + ' / 개발비(NRE) MP ' + money(o.mpNre));
+            L.push('  영업판가: Proto B ' + money(o.sales_protoBCost) + ' · Proto A ' + money(o.sales_protoCost) + ' · MP ' + money(o.sales_mpCost)
+                   + ((o.sales_protoBCost || o.sales_protoCost || o.sales_mpCost) ? '' : ' (M.C Table 의 영업판가 줄이 비어 있다)'));
+            L.push('  재료비율(M.C÷판가): Proto B ' + (o.ratio_protoBCost || '-') + ' · Proto A ' + (o.ratio_protoCost || '-') + ' · MP ' + (o.ratio_mpCost || '-'));
+            var its = o.items;
+            if (qWords.length) its = its.filter(function (x) { var h = (x.type + ' ' + x.item + ' ' + x.group + ' ' + x.note).toLowerCase(); return qWords.some(function (w) { return h.indexOf(w) >= 0; }); });
+            if (qWords.length || its.length <= 40) {
+                L.push('  품목' + (qWords.length ? '("' + qWords.join(', ') + '" 든 줄)' : '') + ' ' + its.length + '줄:');
+                its.slice(0, 40).forEach(function (x) { L.push('   - ' + x.type + ' ▸ ' + (x.item || '-') + (x.group ? ' (' + x.group + ')' : '') + ' : MP ' + money(x.mpCost) + ' · Proto A ' + money(x.protoCost) + ' · Proto B ' + money(x.protoBCost)); });
+            } else L.push('  품목 ' + its.length + '줄(부품 이름을 말하면 그 줄만 보여 준다)');
+        });
+        if (!out.length) L.push('M.C Table 에 금액이 적힌 리비전이 없다.');
+        L.push('(M.C Table 화면과 같은 규칙: 모델마다 가장 최근 금액 리비전. 재료비율은 M.C 엑셀 출력의 "재료비율 (M.C ÷ 영업판가)" 와 같은 식. 자재코드(6자리)의 SAP 단가는 그 번호로 따로 물어라.)');
+        return { count: out.length, summary: L.join('\n') };
     };
 
     // 📒 [2026-12-07 실측] "주소록에서 개발3팀 사람 몇 명" 에 그룹웨어 주소록 검색(이름만 찾는다)으로 0명이라 답했다 —
@@ -896,6 +925,14 @@
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(지난주/이번 주·프로젝트 이름·"내" 를 읽는다)' } ]
         },
         {
+            id: 'qa_stage_history', mode: 'read',
+            title: '개발 단계 이력(Proto A/B/C·ES·PP·MP)',
+            desc: '한 단계의 기록을 모은다 — 샘플 출고 이력(모델별 출고일·수량·의뢰서), 그 단계 간트 업무(날짜·상태), 그 단계 관련 메일 기록(핵심내용). '
+                + '"Proto B 샘플 언제 몇 set 나갔어", "Proto B 이력 정리" 는 이걸 써라. q 에 단계 이름을 넣는다.',
+            local: '_qaStageHistoryTool', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(단계·프로젝트 이름을 읽는다)' } ]
+        },
+        {
             id: 'qa_daily_team', mode: 'read',
             title: '팀 일일보고 작성 현황(그 날)',
             desc: '이 앱 일일 업무보고에서 그 날 **팀원 누가 썼고 누가 안 썼는지**(팀 명단 기준, 쉬는 날 표시). '
@@ -946,10 +983,12 @@
         },
         {
             id: 'qa_project_mc', mode: 'read',
-            title: '지금 프로젝트 M.C(재료비·원가) 합계',
+            title: '지금 프로젝트 M.C(재료비·원가)·영업판가·재료비율·품목 가격',
             desc: '열린 프로젝트의 M.C Table 에서 모델(제품구분자)마다 가장 최근 금액 리비전의 TOTAL(M.C)(PROTO B·PROTO A·MP 의 Cost/NRE, USD)과 영업판가. '
-                + '"원가·재료비·M.C 얼마" 는 이걸 쓴다(Project list·Summary 엔 M.C 가 없다).',
-            local: '_qaProjectMc', pick: 'models', params: []
+                + '재료비율(M.C÷영업판가 %)과 품목 줄(TYPE ▸ ITEM 단가)도. "원가·재료비·M.C 얼마·판가·M.C 비율·패널 가격(이 프로젝트 M.C 의 그 줄)" 은 이걸 쓴다 '
+                + '(Project list·Summary 엔 M.C 가 없다). q 에 부품 이름(패널·TOUCH·AD BD…)을 넣으면 그 줄만.',
+            local: '_qaProjectMc', pick: null,
+            params: [ { name: 'q', type: 'text', max: 60, desc: '부품 이름(예: 패널, TSP, AD BD) — 비우면 합계·판가·비율과 전체 품목' } ]
         },
         {
             id: 'qa_task_inbox', mode: 'read',

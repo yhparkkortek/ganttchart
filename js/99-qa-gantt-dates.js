@@ -313,6 +313,69 @@
         return { summary: L.join('\n') };
     };
 
+    // 📦 [2026-12-07 사용자 요청] "proto b 샘플이 언제 몇 set 출고됐는지, 제작했는지 — proto b 이력 정리해줘"
+    //    단계(PROTO A/B/C·ES·PP·MP …) 하나의 기록을 모은다: ① 샘플 출고 이력(문서 페이지, 모델별 출고일·수량·의뢰서)
+    //    ② 간트 업무 중 그 단계 그룹 아래이거나 이름·내용에 그 단계가 적힌 것(날짜순, 상태) ③ 그중 메일 행의 핵심내용. 읽기만, AI 0회.
+    window._qaStageHistoryTool = async function (args) {
+        var q = String((args && args.q) || '');
+        var m = /(proto|프로토)\s*-?\s*([a-e])\b|(?:^|[^a-z])(es|pp|mp|ev|dv|pv)(?:[^a-z]|$)/i.exec(q);
+        if (!m) return { summary: '어느 단계인지 못 읽었다 — 예: "Proto B 이력", "ES 이력".' };
+        var stage = m[2] ? 'PROTO ' + m[2].toUpperCase() : m[3].toUpperCase();
+        var stRe = m[2] ? new RegExp('(proto|프로토)\\s*-?\\s*' + m[2] + '(?![a-z])', 'i') : new RegExp('(^|[^a-z])' + m[3] + '([^a-z]|$)', 'i');
+        var got = await sourcesFor(q);
+        var src = got.srcs[0] || openSrc();
+        var L = ['📦 **' + cell(src.label) + '** ' + stage + ' 이력 (문서 ▸ 샘플 출고 이력 + 간트 — 코드가 모음, AI 0회)', ''];
+        // ① 샘플 출고 이력 — 열린 프로젝트만(다른 프로젝트 파일은 tabData 를 들고 있다)
+        var td = src.open ? (window.tabData || {}) : (src.td || {});
+        var docs = td.documents || {}, hist = [];
+        Object.keys(docs).forEach(function (k) {
+            var mm = /^proto-req(?:@[^#]*)?(?:#(.*))?$/.exec(k);
+            if (!mm || !Array.isArray(docs[k] && docs[k].history)) return;
+            docs[k].history.forEach(function (r) {
+                if (!r || !stRe.test(String(r.stage || ''))) return;
+                hist.push({ model: mm[1] || '', label: window._docRoundLabel ? window._docRoundLabel(r) : r.stage, date: r.date || '', qty: r.qty || '', doc: [r.doc, r.docTitle].filter(Boolean).join(' ') });
+            });
+        });
+        hist.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+        L.push('■ 샘플 출고 이력' + (hist.length ? ' ' + hist.length + '건:' : ': 문서 ▸ Sample Report 의 "샘플 출고 이력" 표에 ' + stage + ' 줄이 없다'));
+        var totalQty = 0;
+        hist.forEach(function (h) {
+            var n = parseFloat(String(h.qty).replace(/[^0-9.]/g, '')); if (!isNaN(n)) totalQty += n;
+            L.push('- ' + (h.model ? '[' + h.model + '] ' : '') + h.label + ' · 출고일 ' + (h.date || '-') + ' · 수량 ' + (h.qty || '-') + (h.doc ? ' · 의뢰서 ' + cell(h.doc).slice(0, 60) : ''));
+        });
+        if (hist.length > 1 && totalQty) L.push('  (수량 합계 ' + totalQty + ')');
+        // ② 간트 — 그 단계 그룹 아래 리프 + 이름·내용에 단계가 적힌 리프
+        var gd = src.gd || [], ci = src.ci || {}, path = [], rows = [];
+        for (var i = 1; i < gd.length; i++) {
+            var row = gd[i];
+            if (!row || typeof row._level !== 'number') continue;
+            var nm = rowName(row, ci);
+            path[row._level] = nm; path.length = row._level + 1;
+            var nx = gd[i + 1];
+            if (nx && typeof nx._level === 'number' && nx._level > row._level) continue;
+            var underStage = path.slice(0, -1).some(function (p) { return stRe.test(p || ''); });
+            var content = ci.content >= 0 ? String(row[ci.content] || '') : '';
+            if (!underStage && !stRe.test(nm) && !stRe.test(content)) continue;
+            var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
+            var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
+            var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
+            var mail = window._ganttRowIsMail ? window._ganttRowIsMail(row, ci) : false;
+            var mc = mail && window._mailContentParse ? window._mailContentParse(content) : null;
+            rows.push({ g: i, name: nm, s: s, e: e, st: window._ganttStatusLabel ? window._ganttStatusLabel(st) : st, mail: mail, core: mc ? (mc.issue || mc.core || mc.todo || '') : '', under: underStage });
+        }
+        rows.sort(function (a, b) { return (a.s || a.e) - (b.s || b.e); });
+        var plan = rows.filter(function (r) { return !r.mail; }), mails = rows.filter(function (r) { return r.mail; });
+        L.push('', '■ 간트 업무(' + stage + ' 그룹 아래·이름에 ' + stage + ') ' + plan.length + '건:');
+        plan.slice(0, 25).forEach(function (r) { L.push('- ' + (src.open ? '#G' + r.g + ' ' : '') + cell(r.name).slice(0, 60) + ' (' + ymd(r.s) + '~' + ymd(r.e) + ' · ' + (r.st || '-') + ')'); });
+        if (plan.length > 25) L.push('  … 외 ' + (plan.length - 25) + '건');
+        L.push('', '■ 메일로 들어온 ' + stage + ' 관련 기록 ' + mails.length + '건(날짜순):');
+        mails.slice(-25).forEach(function (r) { L.push('- ' + ymd(r.s) + ' ' + (src.open ? '#G' + r.g + ' ' : '') + cell(r.name).slice(0, 50) + (r.core ? ' — ' + cell(r.core).slice(0, 90) : '')); });
+        if (mails.length > 25) L.push('  (앞의 ' + (mails.length - 25) + '건 생략 — 최근 25건)');
+        if (got.note) L.push('', got.note);
+        L.push('', '(출고 수량·날짜는 샘플 출고 이력 표에 사람이 적은 값이다. 비어 있으면 메일 기록에서 확인해 그 표에 적어 두면 다음부터 바로 나온다.)');
+        return { summary: L.join('\n'), shipped: hist.length };
+    };
+
     // 🗂 [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자 누구야" 가 JIRA 프로젝트 목록으로 답했고, "이 제품에 쓰인 패널 뭐야" 는
     //    Project list 25개 제품을 늘어놓았다. 열린 프로젝트(또는 이름이 걸린 프로젝트 파일)의 담당자·모델·주요자재를 읽어 준다(읽기만).
     window._qaProjectInfoTool = async function (args) {
