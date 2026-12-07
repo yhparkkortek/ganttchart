@@ -801,10 +801,12 @@
                 + '⚠️ project 조건은 **이름이 아니라 코드(key)만** 써라 — 프로젝트 이름엔 특수문자·따옴표가 '
                 + '섞여 있어(예: \'LNW>SHUFFLER 3.0"\') `project = "그 이름"`이 거의 항상 400으로 실패한다 '
                 + '(실측). 이름만 안다면 먼저 jira_projects 로 코드를 찾아라. '
+                + '⚠️ 이 JIRA(5.2)에는 **Done 상태가 없다** — 미완료는 `resolution is EMPTY`, 완료는 `resolution is not EMPTY` 로 써라. '
+                + 'Milestone 은 이슈 유형(issuetype)이 아니라 사용자 정의 필드다. '
                 + '⚠️ 조회만 한다 — 결과를 바꾸려면 사람이 JIRA 탭에서 직접 한다.',
             path: '/jira/search', pick: 'issues',
             params: [
-                { name: 'jql', type: 'text', max: 200, desc: 'JQL 질의문' },
+                { name: 'jql', type: 'text', max: 200, desc: 'JQL 질의문', rewrite: 'QA_JQL_REWRITES' },
                 { name: 'maxResults', type: 'int', min: 1, max: 50, def: 20 }
             ]
         },
@@ -1771,6 +1773,25 @@
         return null;
     };
 
+    // ✏️ [2026-12-08 이슈 장부] AI 가 이 서버에 없는 JQL 값을 지어내 400 으로 끝나던 것("status != Done" — 이 JIRA 엔 Done 상태가 없다).
+    //    뜻이 같은 표준 JQL 로 **결정론** 치환한다. 규칙은 데이터(인자 `rewrite` 가 이 목록 이름을 가리킨다), 바꾼 사실은 notes 로 AI 에게 알린다.
+    window.QA_JQL_REWRITES = window.QA_JQL_REWRITES || [
+        { re: /\bstatus\s*(?:!=\s*["']?(?:Done|완료)["']?|not\s+in\s*\(\s*["']?(?:Done|완료)["']?\s*\))/gi, to: 'resolution is EMPTY', note: 'status != Done → resolution is EMPTY(이 JIRA 엔 Done 상태가 없다)' },
+        { re: /\bstatus\s*(?:=\s*["']?(?:Done|완료)["']?|in\s*\(\s*["']?(?:Done|완료)["']?\s*\))/gi, to: 'resolution is not EMPTY', note: 'status = Done → resolution is not EMPTY(이 JIRA 엔 Done 상태가 없다)' }
+    ];
+    window._qaApplyArgRewrites = function (tool, v) {
+        (tool && tool.params || []).forEach(function (p) {
+            var list = p.rewrite && window[p.rewrite], val = v && v.args && v.args[p.name];
+            if (!Array.isArray(list) || typeof val !== 'string') return;
+            list.forEach(function (r) {
+                var nv = val.replace(r.re, r.to);
+                if (nv !== val) { val = nv; (v.notes = v.notes || []).push(p.name + ': ' + r.note); }
+            });
+            v.args[p.name] = val;
+        });
+        return v;
+    };
+
     window._qaRunTool = async function (id, rawArgs) {
         var tool = window._qaToolById(id);
         if (!tool) {
@@ -1790,6 +1811,7 @@
 
         var v = window._qaValidateToolArgs(tool, rawArgs);
         if (v.error) return { ok: false, id: id, message: v.error };
+        window._qaApplyArgRewrites(tool, v);
 
         // 🗂 로컬 카탈로그 도구 — 앱이 이미 들고 있는 데이터라 네트워크를 안 탄다.
         //    함수 이름은 **레지스트리(데이터)에만** 있다. AI가 임의 전역 함수를 부를 수는 없다.
