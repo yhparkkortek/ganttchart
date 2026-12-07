@@ -752,7 +752,37 @@ var _TI_STATUS_LABEL_EN = { '대기': 'Pending', '배치됨': 'Placed', '전송�
  *    지금 메모리에 캐시된 project_index(5분 TTL, js/26 등이 이미 불러다 둠)에서 같은
  *    drive_file_id의 최신 model을 먼저 찾고, 캐시에 없으면(아직 안 불러왔거나 삭제된 프로젝트)
  *    예전처럼 스냅샷 값으로 폴백한다 — 데이터 자체는 안 건드리고 "보여주는 라벨"만 최신화. */
+// ❓ [2026-12-07 사용자 지적 "왜 모르는 프로젝트는 STELLAR 로 엮이는거야"] 판정기(js/74)가 "고객은 알지만 제품 단서가 없다"
+//    (customer_only)·"두 프로젝트 식별자가 같이 있다"(conflict)·"가족 안에서 못 고름"·"크기가 안 맞음" 으로 대기시킨 카드의
+//    후보 목록은 **답이 아니라 고를 거리**다(순서 = 프로젝트 목록 순서라 늘 STELLAR32 가 맨 앞이었다). 그런데 요약 칩과
+//    [➡️ 분석 Proj 전송] 이 candidates[0] 을 "이 카드의 프로젝트" 로 써서, 단서 없는 LNW 메일 22장이 STELLAR32 묶음에 섞여
+//    보이고 버튼 한 번이면 근거 없이 STELLAR32 로 들어갔다. 사유 목록은 데이터(TI_UNSURE_BASES).
+window.TI_UNSURE_BASES = window.TI_UNSURE_BASES || ['customer_only', 'conflict', 'family_unresolved', 'size_mismatch', 'customer_mismatch'];
+function _tiUnsure(it) {
+    if (!it || it.status !== '대기') return null;
+    const mp = it.matchedProject;
+    const rb = mp && mp.routing && mp.routing.basis;
+    if (!rb || mp.status === 'matched' || window.TI_UNSURE_BASES.indexOf(rb) === -1) return null;
+    const roots = {};
+    (mp.candidates || []).forEach(function(c) { const r = String((c && c.customer) || '').split('>')[0].trim(); if (r) roots[r.toUpperCase()] = r; });
+    const keys = Object.keys(roots);
+    const en = window._currentLang === 'en';
+    return { basis: rb, customer: keys.length === 1 ? roots[keys[0]] : '',
+             label: keys.length === 1 ? ('❓ ' + roots[keys[0]] + (en ? ' · product unknown' : ' · 제품 미상'))
+                                      : (en ? '❓ Not enough info' : '❓ 정보 부족') };
+}
+window._tiUnsure = _tiUnsure;
+// [❓ 후보에서 고르기] — 카드 안 후보 상자로 데려가 잠깐 테두리로 알린다
+window._tiFocusMulti = function(uid) {
+    const b = document.getElementById('inbox-multi-' + uid);
+    if (!b) return;
+    b.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    b.style.outline = '2px solid #f59f00';
+    setTimeout(function() { b.style.outline = ''; }, 1200);
+};
 function _tiProjectOf(it, noMatchLabel) {
+    const _u = _tiUnsure(it);
+    if (_u) return _u.label;
     const c = it.matchedProject && it.matchedProject.candidates && it.matchedProject.candidates[0];
     if (!c) return noMatchLabel;
     const liveIdx = (window._projectIndexCache && window._projectIndexCache.data) || null;
@@ -1388,6 +1418,7 @@ window.renderTaskInbox = function(opts) {
         const _hasCand = !!(it.matchedProject && it.matchedProject.candidates && it.matchedProject.candidates[0]
             && it.matchedProject.candidates[0].drive_file_id);
         const _cand0 = _hasCand ? it.matchedProject.candidates[0] : null;
+        const _unsure = _tiUnsure(it);   // ❓ 후보가 답이 아니라 고를 거리인 카드 — 첫 후보로 바로 보내지 않는다
         const dateStr = (t['시작일'] || '?') + ' ~ ' + (t['완료일'] || '?');
         const when = it.addedAt ? new Date(it.addedAt).toLocaleString() : '';
         // 💡 [담당구분] 매칭된 프로젝트가 지금 열려있는 시트와 같을 때만 실제 담당자명까지 붙임
@@ -1460,19 +1491,19 @@ window.renderTaskInbox = function(opts) {
                 ${it.mailRaw ? `<div style="margin-top:6px;"><button onclick="window.showInboxMailRaw('${it.uid}')" style="font-size:11px; padding:3px 10px; background:#e7f3ff; color:#1971c2; border:1px solid #a5c8f0; border-radius:6px; cursor:pointer;">📧 ${_ibEn ? 'View Mail Source' : '원문 보기'}</button></div>` : ''}
             </div>
             ${(it.history && it.history.length) ? `<div style="font-size:10px; color:#1971c2; margin-top:2px;">↳ ${it.history.map(function(h){ return escapeHtml((h.type || '') + ': ' + (h.target || '')); }).join(' / ')}</div>` : ''}
-            ${(it.matchedProject && it.matchedProject.status === 'ambiguous' && it.matchedProject.candidates && it.matchedProject.candidates.length > 1) ? `
+            ${(it.matchedProject && it.matchedProject.candidates && ((it.matchedProject.status === 'ambiguous' && it.matchedProject.candidates.length > 1) || (_unsure && it.matchedProject.candidates.length))) ? `
             <div id="inbox-multi-${it.uid}" style="margin-top:8px; padding:8px 10px; background:#eef6ff; border:1px solid #a5c8f0; border-radius:6px;">
                 <div style="display:flex; align-items:center; gap:6px; font-size:11px; font-weight:bold; color:#1a4f7a; margin-bottom:5px;">
-                    <span style="flex:1;">🔀 ${_ibEn ? 'May belong to several projects at once (check all that apply, then distribute)' : '여러 프로젝트에 공통으로 해당될 수 있는 후보 — 체크한 곳에 모두 배분'}</span>
+                    <span style="flex:1;">${_unsure ? ('❓ ' + (_ibEn ? 'Not enough info to pick a project — check the right one(s), then distribute' : '어느 프로젝트인지 단서가 부족합니다 — 맞는 곳을 체크해 배분')) : ('🔀 ' + (_ibEn ? 'May belong to several projects at once (check all that apply, then distribute)' : '여러 프로젝트에 공통으로 해당될 수 있는 후보 — 체크한 곳에 모두 배분'))}</span>
                     <!-- ☑ [2026-11-23 사용자 요청] 후보가 많을 때 하나씩 끄기 번거롭다 — 전체 선택/해제 한 번에 -->
-                    <span onclick="window.inboxMultiToggleAll('${it.uid}', this)" title="${_ibEn ? 'Check / uncheck all' : '전체 선택 / 전체 해제'}" style="flex-shrink:0; font-weight:normal; font-size:10.5px; padding:1px 7px; border:1px solid #a5c8f0; border-radius:10px; background:#fff; color:#1a4f7a; cursor:pointer; white-space:nowrap;">${_ibEn ? 'Uncheck all' : '전체 해제'}</span>
+                    <span onclick="window.inboxMultiToggleAll('${it.uid}', this)" title="${_ibEn ? 'Check / uncheck all' : '전체 선택 / 전체 해제'}" style="flex-shrink:0; font-weight:normal; font-size:10.5px; padding:1px 7px; border:1px solid #a5c8f0; border-radius:10px; background:#fff; color:#1a4f7a; cursor:pointer; white-space:nowrap;">${_unsure ? (_ibEn ? 'Check all' : '전체 선택') : (_ibEn ? 'Uncheck all' : '전체 해제')}</span>
                 </div>
                 <div style="display:flex; flex-direction:column; gap:3px; max-height:120px; overflow-y:auto;">
                     ${it.matchedProject.candidates.map(function(c, ci) {
                         const label = [c.model, c.inch ? c.inch + '"' : ''].filter(Boolean).join(' ') || c.file_name || (_ibEn ? '(no name)' : '(이름없음)');
                         const sub = [c.customer, c.assignee ? (_ibEn ? 'Owner:' : '담당:') + c.assignee : ''].filter(Boolean).join(' · ');
                         return `<label style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:#333; cursor:pointer;">
-                            <input type="checkbox" data-idx="${ci}" checked style="cursor:pointer; flex-shrink:0;">
+                            <input type="checkbox" data-idx="${ci}" ${_unsure ? '' : 'checked'} style="cursor:pointer; flex-shrink:0;">
                             <span style="font-weight:bold;">${escapeHtml(label)}</span>${sub ? `<span style="color:#888;">${escapeHtml(sub)}</span>` : ''}
                         </label>`;
                     }).join('')}
@@ -1488,7 +1519,9 @@ window.renderTaskInbox = function(opts) {
                      다른 프로젝트(AI 판단 후보)로 가는 카드(_hasCand)라면 그 프로젝트와 무관해
                      보여주면 안 된다(아래 분기에서 숨김). "현재 Proj 전송" 카드에서만 의미가 있음. -->
                 ${!_hasCand ? `<select id="inbox-l0-${it.uid}" onchange="window.inboxRecomputePreview('${it.uid}')" style="flex:0 1 200px; min-width:60px; max-width:220px; padding:0 3px; height:31px; box-sizing:border-box; border:1px solid #ced4da; border-radius:6px; font-size:11px; background:#fff;">${l0Options}</select>` : ''}
-                ${_hasCand
+                ${_unsure
+                    ? '<button onclick="window._tiFocusMulti(\'' + it.uid + '\')" title="' + escapeHtml(_ibEn ? 'Not enough info to pick one project — choose from the candidates above' : '어느 프로젝트인지 단서가 부족합니다 — 위 후보 목록에서 골라 배분하세요') + '" style="flex:1.3 1 0; min-width:0; font-size:11.5px; white-space:nowrap; padding:0 4px; height:31px; box-sizing:border-box; border:1px solid #f0c36d; border-radius:6px; background:#fff8e6; color:#7a5210; font-weight:bold; cursor:pointer;">❓ ' + (_ibEn ? 'Pick a candidate' : '후보에서 고르기') + '</button>'
+                    : _hasCand
                     ? '<button onclick="window.inboxPlaceToCandidate(\'' + it.uid + '\')" title="' + escapeHtml((_ibEn ? 'Send to AI-analyzed project: ' : 'AI 분석 프로젝트로 전송: ') + (_cand0 ? (_cand0.model || _cand0.customer || _cand0.file_name || '') : '')) + '" onmouseover="this.style.background=\'#c9ecd3\'; this.style.borderColor=\'#7cc494\';" onmouseout="this.style.background=\'#e6f6ea\'; this.style.borderColor=\'#a8dab8\';" style="flex:1.3 1 0; min-width:0; font-size:11.5px; white-space:nowrap; padding:0 4px; height:31px; box-sizing:border-box; border:1px solid #a8dab8; border-radius:6px; background:#e6f6ea; color:#1f7a3d; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;">➡️ ' + (_ibEn ? 'AI Proj' : '분석 Proj 전송') + '</button>'
                     : '<button onclick="window.inboxPlaceToCurrent(\'' + it.uid + '\')" onmouseover="this.style.background=\'#cfe6fa\'; this.style.borderColor=\'#7fb0dd\';" onmouseout="this.style.background=\'#e8f4fd\'; this.style.borderColor=\'#a5c8f0\';" style="flex:1.3 1 0; min-width:0; font-size:11.5px; white-space:nowrap; padding:0 4px; height:31px; box-sizing:border-box; border:1px solid #a5c8f0; border-radius:6px; background:#e8f4fd; color:#1a4f7a; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;">➡️ ' + (_ibEn ? 'Current Proj' : '현재 Proj 전송') + '</button>'}
                 <button onclick="window.inboxOpenDistribute('${it.uid}')" onmouseover="this.style.background='#f4d9b3'; this.style.borderColor='#dba354';" onmouseout="this.style.background='#fbead9'; this.style.borderColor='#edbf85';" style="flex:1.3 1 0; min-width:0; font-size:11.5px; white-space:nowrap; padding:0 4px; height:31px; box-sizing:border-box; border:1px solid #edbf85; border-radius:6px; background:#fbead9; color:#a85d0a; font-weight:bold; cursor:pointer; transition:background .15s, border-color .15s;">📤 ${_ibEn ? 'Other Proj' : '다른 Proj 선택'}</button>
