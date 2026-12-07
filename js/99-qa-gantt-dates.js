@@ -19,9 +19,12 @@
 
     window.QA_GANTT_DATES = window.QA_GANTT_DATES || {
         maxRows: 40,
+        mine: /내가\s*맡은|내\s*담당|내\s*업무|내\s*일|나한테|나에게|my\s+task/i,
         task: /업무|할\s*일|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
         kinds: [
+            // [2026-12-07 실측] "이번 주 내가 맡은 업무 중 막힌 일" 이 보관함 메일 목록으로 답했다 — 간트 상태 '막힌 일'(저장값 지연·옛 보류)
+            { id: 'blocked', re: /막힌|막혔|막혀|블록|blocked|stuck/i,                  ko: '막힌 일', en: 'Blocked' },
             { id: 'late',  re: /지연|밀린|늦은|늦어진|overdue|delayed/i,              ko: '지연',  en: 'Overdue' },
             { id: 'start', re: /시작|착수|start/i,                                   ko: '시작',  en: 'Starting' },
             { id: 'due',   re: /마감|종료|끝나|끝내|완료\s*예정|완료\s*해야|due|deadline/i, ko: '마감', en: 'Due' }
@@ -69,9 +72,9 @@
         var kind = P.kinds.find(function (k) { return k.re.test(s); });
         if (!kind) return null;
         var per = P.periods.find(function (p) { return p.re.test(s); });
-        if (!per && kind.id !== 'late') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
+        if (!per && kind.id !== 'late' && kind.id !== 'blocked') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
         if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로|알람|핀셋/.test(s)) return null;   // 조회가 아니라 쓰기 명령
-        return { kind: kind, period: per || null };
+        return { kind: kind, period: per || null, mine: P.mine.test(s) };
     };
 
     /** 열린 간트에서 고른다 — { rows:[{g,name,who,start,end,status,late}], mailSkipped, total } */
@@ -83,7 +86,8 @@
     function openSrc() {
         var pm = window.projectMeta || {};
         return { open: true, label: pm.프로젝트명 || pm.모델명 || T('열린 프로젝트', 'the open project'),
-                 gd: window.globalData || [], ci: window.colIdx || {}, ms: null };
+                 gd: window.globalData || [], ci: window.colIdx || {}, ms: null,
+                 meta: pm, members3: (window.tabData && window.tabData.projectMembers3) || [] };
     }
     function msFromTabData(td) {
         var saved = ((td || {}).summary || {}).milestones || {}, ms = { plan: {}, actual: {}, missing: [] };
@@ -105,7 +109,8 @@
         if (!d || !Array.isArray(d.globalData) || !window._deserializeGlobalDataForMerge) return null;
         var pm = d.projectMeta || {};
         return { open: false, label: pm.프로젝트명 || pm.모델명 || String(entry.file_name).replace(/\.json$/i, ''),
-                 gd: window._deserializeGlobalDataForMerge(d.globalData) || [], ci: d.colIdx || {}, ms: msFromTabData(d.tabData) };
+                 gd: window._deserializeGlobalDataForMerge(d.globalData) || [], ci: d.colIdx || {}, ms: msFromTabData(d.tabData),
+                 meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [] };
     }
     /** 질문에 든 프로젝트 — 없으면 null(열린 프로젝트를 본다). { entries, words } */
     window._qaProjMentioned = async function (q) {
@@ -167,7 +172,11 @@
             var done = (P.doneWords || ['완료']).indexOf(st) >= 0;
             var isMail = window._ganttRowIsMail ? window._ganttRowIsMail(row, ci) : false;
             var hit = false;
-            if (parsed.kind.id === 'late') {
+            if (parsed.mine && !(window._dailyIsMine && window._dailyIsMine(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [] }))) continue;
+            if (parsed.kind.id === 'blocked') {
+                hit = (window.GANTT_STATUS_KIND || {})[window._ganttStatusKo ? window._ganttStatusKo(st) : st] === 'blocked';
+                if (hit && r) hit = (s || e) <= hi && (e || s) >= lo;          // 기간이 있으면 그 기간에 걸친 것
+            } else if (parsed.kind.id === 'late') {
                 hit = window._ganttIsOverdue ? window._ganttIsOverdue(row, ci, today) : (e && e < today && !done);
                 if (hit && r) hit = e >= lo && e <= hi;                       // "지난주 지연" — 마감이 그 기간에 있던 것
                 // 뺀 메일 행도 **그 기간 것만** 센다(안 그러면 "지난주"에 전체 796건이라고 말했다 — 실측)
@@ -192,7 +201,7 @@
     window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
         var P = window.QA_GANTT_DATES;
         srcs = srcs && srcs.length ? srcs : [openSrc()];
-        var multi = srcs.length > 1, title = (parsed.period ? parsed.period.ko + ' ' : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
+        var multi = srcs.length > 1, title = (parsed.period ? parsed.period.ko + ' ' : '') + (parsed.mine ? T('내 ', 'my ') : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
         var all = [], mailSkipped = 0, range = null;
         srcs.forEach(function (src) {
             var res = window._qaGanttDatesPick(parsed, now, src);

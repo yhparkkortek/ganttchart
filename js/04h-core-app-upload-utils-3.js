@@ -6461,8 +6461,18 @@ ${docsJson}`;
                     120000, window._t('메일 조회 시간 초과', 'Mail lookup timed out'));
                 const d = await res.json();
                 if (!d.ok) throw new Error(d.message || window._t('메일 조회 실패', 'Mail lookup failed'));
-                const mails = d.mails || [];
-                const _scopeTxt = (_scopeLabel ? _scopeLabel + ' ' : '');
+                let mails = d.mails || [];
+                // 🔎 [2026-12-07 실측] "오늘 받은 메일 중 STELLAR 관련 메일만" 에 표는 36건 전부를 그렸다(요약만 걸렀다).
+                //    "X 관련 / X 메일만 / X 에 대한" 의 X 로 제목·보낸이·발췌를 거른다. 일반어는 거르는 말로 안 본다(데이터).
+                const _mStop = window.GW_MAIL_FILTER_STOP || ['오늘', '어제', '받은', '보낸', '메일', '안읽은', '읽지', '최근', '이번', '지난', '중', '것', '내', '나'];
+                const _mKw = (Array.from(question.matchAll(/([A-Za-z0-9가-힣._\-]{2,})\s*(?:관련|에\s*대한|건만|메일만|들어간|포함)/g))
+                    .map(function (m) { return m[1]; }).filter(function (w) { return _mStop.indexOf(w) < 0; })[0]) || '';
+                let _mAll = mails.length;
+                if (_mKw) {
+                    const _kl = _mKw.toLowerCase();
+                    mails = mails.filter(function (m) { return [m.subject, m.from, m.preview].join(' ').toLowerCase().indexOf(_kl) >= 0; });
+                }
+                const _scopeTxt = (_scopeLabel ? _scopeLabel + ' ' : '') + (_mKw ? '"' + _mKw + '" ' + window._t('포함 ', 'matching ') : '');
                 if (!mails.length) {
                     _mReply = 'ℹ️ ' + _mPer.label + ' ' + _scopeTxt
                             + window._t('메일이 없습니다.', 'no mail.')
@@ -6475,6 +6485,7 @@ ${docsJson}`;
                     _mTableRows = mails;
                     _mHeader = '📧 **' + _mPer.label + ' ' + _scopeTxt + window._t('메일', 'mail') + ' '
                             + mails.length + window._t('건**', '')
+                            + (_mKw ? window._t(' / 전체 ', ' of ') + _mAll + window._t('건 중', '') : '')
                             + ' (' + d.from + (d.to ? ' ~ ' + d.to : '') + ')'
                             + (d.unreadTotal ? '  ·  ' + window._t('메일함 안읽음 총 ', 'unread in folder: ') + d.unreadTotal + window._t('건', '') : '');
 

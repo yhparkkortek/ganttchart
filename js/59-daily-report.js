@@ -555,6 +555,8 @@
     // 🔗 다른 모듈(js/62 기간 요약)도 같은 규칙으로 담당자를 풀어야 한다 — 두 벌로 두면
     //    화면마다 다른 사람이 나온다.
     window._dailyCatAssignee = catAssignee;
+    // 👤 [2026-12-07] AI 문답 "내가 맡은 막힌 일"(js/99)이 같은 판정을 쓰게 연다 — 두 벌이면 갈라진다.
+    window._dailyIsMine = function (row, ctx) { return isMine(row, ctx); };
 
     /**
      * 상세내용에서 업무 담당자 — `[요청][보낸이 → 받는이]` 의 **받는이 중 사내 사람**.

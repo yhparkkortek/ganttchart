@@ -41,7 +41,8 @@
         { re: /(참조|열람).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todoviewer' } },
         // 이 앱 자체 데이터 — 그룹웨어 '보고'·메일 서버 미분류 큐로 새던 질문(2026-12-07 실측)
         { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine', args: {} },
-        { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } }
+        { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } },
+        { re: /M\.C|\bMC\b|원가|재료비/i, not: /\d{6}/, id: 'qa_project_mc', args: {} }      // 자재번호가 있으면 SAP 단가 질문
     ];
 
     // 📅 [2026-12-07 실측] "이번 주 회의실 예약 현황" — 예약 조회가 날짜 하나씩이라 AI 가 날짜를 직접 골라
@@ -111,6 +112,53 @@
         });
         return { date: date, account: key, written: !!(d && (items.length || (d.files || []).length)),
                  dayType: (d && d.dayType) || '', files: d ? (d.files || []).length : 0, count: items.length, items: items };
+    };
+
+    // 💲 [2026-12-07 실측] "이 프로젝트 M.C 원가 얼마야" 에 "M.C 항목이 없다" 고 답했다 — 프로젝트 스캔에 M.C 가 안 실렸다.
+    //    M.C Table 화면(js/22g)과 같은 규칙으로 모델(제품구분자)마다 가장 최근 금액 리비전의 TOTAL(M.C)·영업판가를 낸다.
+    window._qaProjectMc = function () {
+        var td = window.tabData || {};
+        var num = function (v) { if (v === undefined || v === null) return 0; var n = parseFloat(String(v).replace(/[^0-9.-]+/g, '')); return isNaN(n) ? 0 : n; };
+        var F = ['protoBCost', 'protoBNre', 'protoCost', 'protoNre', 'mpCost', 'mpNre'];
+        var units = ((window.getMcUnits && window.getMcUnits()) || []).slice();
+        if (!units.length) units = [''];
+        var active = window.mcActiveUnit || '';
+        var out = [];
+        units.forEach(function (u) {
+            var revs = (u === active) ? (td.mcRevisions || {}) : ((td.mcRevisionsByUnit || {})[u] || {});
+            var rev = window._mcLatestRevWithData ? window._mcLatestRevWithData(revs) : 'R1';
+            var rows = (revs[rev] || []).filter(function (r) { var t = String(r.type || '').toUpperCase().replace(/\s/g, ''); return t !== 'SUBTOTAL' && t !== 'TOTAL'; });
+            if (!window._mcHasRealMoney || !window._mcHasRealMoney(rows)) return;
+            var tot = {}; F.forEach(function (f) { tot[f] = 0; });
+            rows.forEach(function (r) { F.forEach(function (f) { tot[f] += num(r[f]); }); });
+            var sales = (u === active ? td.mcSalesPriceDetail : ((td.mcSalesPriceDetailByUnit || {})[u])) || {};
+            var sp = sales[rev] || {};
+            var o = { model: u || '(기본)', revision: rev, revisions: window._mcRevList ? window._mcRevList(revs, { onlyWithMoney: true }).join(',') : rev, rows: rows.length, currency: 'USD' };
+            F.forEach(function (f) { if (tot[f]) o[f] = Math.round(tot[f] * 100) / 100; if (num(sp[f])) o['sales_' + f] = num(sp[f]); });
+            out.push(o);
+        });
+        return { count: out.length, models: out,
+                 note: '필드: protoB/protoA/mp × Cost(재료비)·Nre(개발비), sales_* = 영업판가. 금액 리비전이 없는 모델은 뺐다.' };
+    };
+
+    // 📒 [2026-12-07 실측] "주소록에서 개발3팀 사람 몇 명" 에 그룹웨어 주소록 검색(이름만 찾는다)으로 0명이라 답했다 —
+    //    이 앱 주소록(tabData.addressBook)엔 부서 칸이 있다. 부서·이름·직함 일부로 거른다(그룹 메일 행 = 이름이 부서와 같은 줄은 뺀다).
+    window._qaAddressBook = function (args) {
+        var q = String((args && args.q) || '').replace(/\s+/g, '').toLowerCase();
+        var dept = String((args && args.dept) || '').replace(/\s+/g, '').toLowerCase();
+        var ab = ((window.tabData || {}).addressBook || []).filter(function (r) {
+            return r && r.name && String(r.name).trim() !== String(r.dept || '').trim();
+        });
+        var nz = function (s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); };
+        var rows = ab.filter(function (r) {
+            if (dept && nz(r.dept).indexOf(dept) < 0) return false;
+            if (q && [r.name, r.nameEn, r.dept, r.title, r.email].map(nz).join('|').indexOf(q) < 0) return false;
+            return true;
+        });
+        return { total: ab.length, count: rows.length,
+                 people: rows.slice(0, 60).map(function (r) {
+                     return { name: r.name, dept: r.dept || '', position: r.title || r.position || '', email: r.email || '', mobile: r.mobile || '', tel: r.phone || '' };
+                 }) };
     };
 
     // ── 도구 레지스트리 (데이터) ─────────────────────────────────────
@@ -649,6 +697,24 @@
                 + '메일 도구로 답하지 말 것. 메일 서버 탭을 연 적이 없으면 0건으로 나올 수 있다.',
             local: '_qaUnclassifiedMailStatus', pick: 'mails',
             params: []
+        },
+        {
+            id: 'qa_address_book', mode: 'read',
+            title: '앱 주소록(부서·이름 검색)',
+            desc: '이 앱의 주소록(Address Book 탭) — **부서(dept)** 로 거르거나 이름·영문명·직함·메일 일부(q)로 찾는다. '
+                + '"개발3팀 사람 몇 명", "구매팀 누구 있어" 처럼 **부서로 묻는 질문은 이걸** 쓴다(그룹웨어 주소록 검색은 이름만 찾는다). count 가 인원 수.',
+            local: '_qaAddressBook', pick: 'people',
+            params: [
+                { name: 'dept', type: 'text', max: 30, desc: '부서 이름 일부 (예: 개발3팀)' },
+                { name: 'q', type: 'text', max: 40, desc: '이름·영문명·직함·메일 일부' }
+            ]
+        },
+        {
+            id: 'qa_project_mc', mode: 'read',
+            title: '지금 프로젝트 M.C(재료비·원가) 합계',
+            desc: '열린 프로젝트의 M.C Table 에서 모델(제품구분자)마다 가장 최근 금액 리비전의 TOTAL(M.C)(PROTO B·PROTO A·MP 의 Cost/NRE, USD)과 영업판가. '
+                + '"원가·재료비·M.C 얼마" 는 이걸 쓴다(Project list·Summary 엔 M.C 가 없다).',
+            local: '_qaProjectMc', pick: 'models', params: []
         },
         {
             id: 'qa_task_inbox', mode: 'read',
