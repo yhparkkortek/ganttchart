@@ -88,7 +88,11 @@
             LOG.push('── A. 빈 표 + SPEC 줄 ──');
             ok('엑셀 모양 표(doc-opt)가 그려진다', !!tbl());
             var hd = tbl() ? tbl().querySelector('thead').textContent : '';
-            ['Dimming', '등급', '비고', 'aging', '라벨', 'Uniformity', 'Color Gamut', 'PQ'].forEach(function (w) { ok('머리글에 ' + w, hd.indexOf(w) >= 0, hd); });
+            ['Dim', '등급', '비고', 'Aging(min)', '라벨', 'Unif.', 'Gamut', 'PQ'].forEach(function (w) { ok('머리글에 ' + w, hd.indexOf(w) >= 0, hd); });
+            var ths = tbl() ? [].slice.call(tbl().querySelectorAll('thead th')) : [];
+            ok('머리글마다 말풍선(title)', ths.length > 10 && ths.filter(function (t) { return !t.title && !t.querySelector('[title]'); }).length === 0,
+               ths.filter(function (t) { return !t.title; }).map(function (t) { return t.textContent; }).join(','));
+            ok('Gamut 말풍선에 Color Gamut (%NTSC)', ths.some(function (t) { return /Color Gamut \(%NTSC\)/.test(t.title); }));
             ok('9포인트는 기본 접힘(1~9 머리글 없음)', !tbl().querySelector('th.opt-pt-h'));
             var spx = body.querySelector('[data-doc-optspec="x"]');
             eq('SPEC X 자동값(×1000) = Customer SPEC', spx && spx.placeholder, '305');

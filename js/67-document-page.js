@@ -9335,16 +9335,28 @@
                 };
                 var nLeft = 13 + (showAll ? 1 : 0);
                 var nCols = nLeft + 1 + 3 + 3;
+                var TH = function (label, tip, style, rawLabel) {
+                    return '<th' + (style ? ' style="' + style + '"' : '') + ' title="' + _esc(tip) + '">' + (rawLabel ? label : _esc(label)) + '</th>';
+                };
                 h += '<div class="opt-wrap"><table class="doc-t doc-opt"><thead><tr>'
                    + (showAll ? '<th>' + _esc(_t('회차', 'Round')) + '</th>' : '')
-                   + '<th style="min-width:50px;">NO</th><th>R</th><th>G</th><th>B</th><th>Dimming</th>'
-                   + '<th>X</th><th>Y</th><th>Lv</th>'
-                   + '<th>' + _esc(_t('등급', 'Grade')) + '</th><th style="min-width:48px;">' + _esc(_t('비고', 'Remark')) + '</th>'
-                   + '<th>' + _esc(_t('구분', 'Type')) + '</th><th>aging</th><th>' + _esc(_t('라벨', 'Label')) + '</th>'
+                   // 🏷 [2026-12-07 사용자 요청] 머리글은 짧게, 풀이는 말풍선(title)
+                   + TH('NO', _t('샘플 번호 — 눌러서 행 이동·추가·삭제', 'Sample no.'), 'min-width:50px;')
+                   + TH('R', _t('R LUT — 보정 결과 표 Index 255 줄', 'R LUT (Index 255)')) + TH('G', _t('G LUT — Index 255 줄', 'G LUT (Index 255)'))
+                   + TH('B', _t('B LUT — Index 255 줄', 'B LUT (Index 255)')) + TH('Dim', _t('Dimming — 리포트의 PWM 값', 'Dimming (report PWM)'))
+                   + TH('X', _t('색좌표 x ×1000 (0.305 = 305)', 'x ×1000')) + TH('Y', _t('색좌표 y ×1000', 'y ×1000'))
+                   + TH('Lv', _t('휘도 cd/m² — Index 255 줄', 'Luminance cd/m²'))
+                   + TH(_t('등급', 'Grade'), _t('등급', 'Grade')) + TH(_t('비고', 'Remark'), _t('비고', 'Remark'), 'min-width:48px;')
+                   + TH(_t('구분', 'Type'), _t('구분', 'Type')) + TH('Aging<br>(min)', _t('Aging 시간(분)', 'Aging time (min)'), 'white-space:nowrap; word-break:normal;', true)
+                   + TH(_t('라벨', 'Label'), _t('라벨', 'Label'))
                    + '<th class="opt-axis-h"><a href="#" class="doc-noprint" onclick="window._docOpticalTogglePts();return false;"'
                    + ' title="' + _esc(ptsAll ? _t('9포인트 모두 접기', 'Fold all 9 points') : _t('9포인트(균일도) 모두 펼치기 — 손으로 적는 값, 샘플 아래 줄에 펼쳐져 표 폭은 그대로', 'Unfold all 9 points (manual) — opens below each sample')) + '">'
                    + (ptsAll ? '▾ 9P' : '▸ 9P') + '</a></th>';
-                h += '<th>R</th><th>G</th><th>B</th><th>Uniformity</th><th>Color Gamut<br>(%NTSC)</th><th>PQ</th>'
+                h += TH('R', _t('R 원색 좌표 (위 x · 아래 y)', 'Red primary x / y')) + TH('G', _t('G 원색 좌표 (위 x · 아래 y)', 'Green primary x / y'))
+                   + TH('B', _t('B 원색 좌표 (위 x · 아래 y)', 'Blue primary x / y'))
+                   + TH('Unif.', _t('Uniformity(균일도) = 9포인트 Lv 최소/최대', 'Uniformity = 9-point Lv min/max'))
+                   + TH('Gamut', _t('Color Gamut (%NTSC) — 누르면 NTSC 대비 CIE 그래프', 'Color Gamut (%NTSC)'))
+                   + TH('PQ', _t('LNW PQ Check — 리포트 판정', 'LNW PQ check'))
                    + '</tr></thead><tbody>';
                 // ── SPEC 줄(엑셀 F6~H8) — 사람이 적으면 그 값, 비우면 Customer SPEC → 리포트 타겟 ──
                 var SP = function (k, w, ph) {
@@ -9449,7 +9461,7 @@
                         });
                         pt += '</table>';
                         h += '<tr class="opt-pts-row' + (gi % 2 ? ' opt-alt' : '') + '"><td colspan="' + nCols + '">'
-                           + '<div class="opt-pts-box"><span class="opt-pts-cap">SPL.' + r.no + ' ' + _esc(_t('9포인트 (균일도 = Lv 최소/최대)', '9 points (uniformity = Lv min/max)')) + '</span>' + pt + '</div></td></tr>';
+                           + '<div class="opt-pts-box"><span class="opt-pts-cap" title="' + _esc(_t('9포인트 휘도 — Uniformity = Lv 최소/최대', '9-point luminance — uniformity = Lv min/max')) + '">SPL.' + r.no + ' 9P Lv</span>' + pt + '</div></td></tr>';
                     }
                 });
                 h += '</tbody></table></div>';
