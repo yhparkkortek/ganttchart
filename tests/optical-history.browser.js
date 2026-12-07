@@ -135,9 +135,13 @@
             ok('Gamut 은 누를 수 있다', document.getElementById('opt-gamut-0').classList.contains('opt-gamut-link'));
 
             LOG.push('── D. 9포인트 펼침·균일도(수동) ──');
+            var w0 = tbl().getBoundingClientRect().width, cols0 = tbl().querySelectorAll('thead th').length;
             window._docOpticalTogglePts(); await sleep(30);
             t = tbl();
-            eq('펼침 = 샘플당 3줄', t.querySelectorAll('tbody tr').length, 7);
+            eq('펼침 = 샘플당 2줄 + 9포인트 줄', t.querySelectorAll(':scope > tbody > tr').length, 7);
+            eq('펼쳐도 열 수 그대로(머리글)', t.querySelectorAll('thead th').length, cols0);
+            ok('펼쳐도 표 폭 그대로', Math.abs(t.getBoundingClientRect().width - w0) < 1, w0 + ' → ' + t.getBoundingClientRect().width);
+            ok('표가 바깥 상자보다 넓지 않다', t.scrollWidth <= t.parentNode.clientWidth + 1, t.scrollWidth + ' / ' + t.parentNode.clientWidth);
             eq('9포인트 입력칸 2×27', t.querySelectorAll('input[data-doc-opt*="|points"]').length, 54);
             [255, 282, 282, 255, 322, 275, 258, 298, 271].forEach(function (v, i) {
                 var el = t.querySelector('input[data-doc-opt="0|points|' + i + '"]');
@@ -145,6 +149,13 @@
             });
             eq('균일도 = min/max = 79%', document.getElementById('opt-uni-0').textContent.replace(/[^\d%]/g, ''), '79%');
             eq('9포인트 Lv 저장', rows[0].points.join(','), '255,282,282,255,322,275,258,298,271');
+            window._docOpticalTogglePts(); await sleep(30);
+            eq('모두 접기', tbl().querySelectorAll('tr.opt-pts-row').length, 0);
+            window._docOpticalTogglePtsRow(1); await sleep(30);
+            eq('샘플 하나만 펼치기(SPL.2)', tbl().querySelectorAll('tr.opt-pts-row').length, 1);
+            ok('펼친 줄은 SPL.2', /SPL\.2/.test((tbl().querySelector('tr.opt-pts-row') || {}).textContent || ''));
+            window._docOpticalTogglePtsRow(1); await sleep(30);
+            eq('다시 누르면 접힘', tbl().querySelectorAll('tr.opt-pts-row').length, 0);
 
             LOG.push('── E. 수동 작성 ──');
             window._docOpticalAddManual('sample-report'); await sleep(30);

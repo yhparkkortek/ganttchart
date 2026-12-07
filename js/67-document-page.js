@@ -7103,8 +7103,21 @@
     };
     window._optPq = _optPq;
 
+    // 📐 9포인트는 **표 폭을 안 바꾼다**(2026-12-07 사용자 요청 "접고 펼치면 도표가 깨진다 — 문서 너비는 그대로")
+    //    — 열을 늘리지 않고 그 샘플 바로 아래 한 줄(전체 폭)에 X/Y/Lv × 1~9 작은 표를 펼친다.
+    //    머리글 ▸ = 전부, 샘플마다 Uniformity 칸의 ▸ 9P = 그 샘플만.
     window._docOpticalTogglePts = function () {
         window._docState.opticalPtsOpen = !window._docState.opticalPtsOpen;
+        window._docState.opticalPtsRows = {};
+        window._docRender();
+    };
+    window._docOpticalTogglePtsRow = function (idx) {
+        var m = window._docState.opticalPtsRows = window._docState.opticalPtsRows || {};
+        var open = !!window._docState.opticalPtsOpen || !!m[idx];
+        if (window._docState.opticalPtsOpen && open) {   // 전부 펼침에서 하나만 접으면 → 나머지는 펼친 채로
+            window._docState.opticalPtsOpen = false;
+            (_docData(window._docState.formId).opticalLogs || []).forEach(function (x, j) { m[j] = j !== idx; });
+        } else m[idx] = !open;
         window._docRender();
     };
     // 🧩 NO 칸 ↑↓＋− 팝업(앱 공용) — 줄 추가는 손으로 적는 빈 줄
@@ -9290,8 +9303,8 @@
                 //   기본은 이 회차만(편집), 토글로 전체 회차를 모아 본다(읽기 전용 — 저장은 회차별 그대로).
                 h = h.replace(/<table class="doc-t">$/, '');
                 var showAll = !!window._docState.opticalAllRounds;
-                var ptsOpen = !!window._docState.opticalPtsOpen;
-                var span = ptsOpen ? 3 : 2;
+                var ptsAll = !!window._docState.opticalPtsOpen, ptsRows = window._docState.opticalPtsRows || {};
+                var span = 2;
                 var spec = _optSpec(form.id);
                 var rowsToShow = [];
                 if (showAll) {
@@ -9306,7 +9319,7 @@
                         + (ph ? ' placeholder="' + _esc(ph) + '"' : '') + '>';
                 };
                 var nLeft = 13 + (showAll ? 1 : 0);
-                var nCols = nLeft + 1 + (ptsOpen ? 9 : 0) + 3 + 3;
+                var nCols = nLeft + 1 + 3 + 3;
                 h += '<div class="opt-wrap"><table class="doc-t doc-opt"><thead><tr>'
                    + (showAll ? '<th>' + _esc(_t('회차', 'Round')) + '</th>' : '')
                    + '<th style="min-width:50px;">NO</th><th>R</th><th>G</th><th>B</th><th>Dimming</th>'
@@ -9314,9 +9327,8 @@
                    + '<th>' + _esc(_t('등급', 'Grade')) + '</th><th style="min-width:48px;">' + _esc(_t('비고', 'Remark')) + '</th>'
                    + '<th>' + _esc(_t('구분', 'Type')) + '</th><th>aging</th><th>' + _esc(_t('라벨', 'Label')) + '</th>'
                    + '<th class="opt-axis-h"><a href="#" class="doc-noprint" onclick="window._docOpticalTogglePts();return false;"'
-                   + ' title="' + _esc(ptsOpen ? _t('9포인트 접기', 'Fold 9 points') : _t('9포인트(균일도) 펼치기 — 손으로 적는 값', 'Unfold 9 points (manual, for uniformity)')) + '">'
-                   + (ptsOpen ? '◀ 9P' : '▶ 9P') + '</a></th>';
-                if (ptsOpen) for (var hp = 1; hp <= 9; hp++) h += '<th class="opt-pt-h">' + hp + '</th>';
+                   + ' title="' + _esc(ptsAll ? _t('9포인트 모두 접기', 'Fold all 9 points') : _t('9포인트(균일도) 모두 펼치기 — 손으로 적는 값, 샘플 아래 줄에 펼쳐져 표 폭은 그대로', 'Unfold all 9 points (manual) — opens below each sample')) + '">'
+                   + (ptsAll ? '▾ 9P' : '▸ 9P') + '</a></th>';
                 h += '<th>R</th><th>G</th><th>B</th><th>Uniformity</th><th>Color Gamut<br>(%NTSC)</th><th>PQ</th>'
                    + '</tr></thead><tbody>';
                 // ── SPEC 줄(엑셀 F6~H8) — 사람이 적으면 그 값, 비우면 Customer SPEC → 리포트 타겟 ──
@@ -9378,12 +9390,9 @@
                     var tr1 = '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + (showAll ? '<td' + rs + ' class="opt-rs">' + _esc(r.round) + '</td>' : '') + noCell
                         + meas('lutR') + meas('lutG') + meas('lutB') + meas('dimming') + meas('x') + meas('y') + meas('lv')
                         + free('grade', 'sm') + free('remark', 'wide') + free('category', 'sm') + free('aging', 'sm') + free('label', 'sm');
+                    var ptsOpen = ptsAll || !!ptsRows[idx];
                     var axisRow = function (axis, ptsArrKey, primAxis) {
                         var c = '<td class="opt-axis">' + axis + '</td>';
-                        if (ptsOpen) {
-                            var arr = it[ptsArrKey] || [];
-                            for (var p = 0; p < 9; p++) c += '<td class="opt-pt">' + (ro ? _esc(arr[p] || '') : IN(key(ptsArrKey + '|' + p), arr[p] || '', 'pt')) + '</td>';
-                        }
                         ['R', 'G', 'B'].forEach(function (ch) {
                             if (!primAxis) { c += '<td></td>'; return; }
                             var pk = ch + primAxis, pv = (it.primaries || {})[pk] || '';
@@ -9393,7 +9402,10 @@
                     };
                     tr1 += axisRow('X', 'pointsX', 'x');
                     var gamLink = gam && gam.calc;
-                    tr1 += '<td' + rs + ' class="opt-rs" id="opt-uni-' + idx + '">' + (uni ? uni.pct + '%' : '') + _opticalBadgeHtml(_opticalSpecCheck('Uniformity(%)', uni ? uni.pct : null)) + '</td>'
+                    tr1 += '<td' + rs + ' class="opt-rs"><span id="opt-uni-' + idx + '">' + (uni ? uni.pct + '%' : '') + _opticalBadgeHtml(_opticalSpecCheck('Uniformity(%)', uni ? uni.pct : null)) + '</span>'
+                        + '<div class="doc-noprint"><a href="#" class="opt-pts-btn" onclick="window._docOpticalTogglePtsRow(' + idx + ');return false;"'
+                        + ' title="' + _esc(ptsOpen ? _t('9포인트 접기', 'Fold 9 points') : _t('9포인트(균일도) 펼치기 — 이 샘플 아래 줄에', 'Unfold 9 points below this sample')) + '">'
+                        + (ptsOpen ? '▾ 9P' : '▸ 9P') + '</a></div></td>'
                         + '<td' + rs + ' id="opt-gamut-' + idx + '" class="opt-rs' + (gamLink ? ' opt-gamut-link' : '') + '"'
                         + ' title="' + _esc(gamLink ? _t('누르면 NTSC 대비 CIE1931 그래프', 'Click for CIE1931 vs NTSC') : _t('R/G/B 좌표를 다 적으면 그래프를 볼 수 있습니다', 'Enter R/G/B coordinates to see the chart')) + '"'
                         + ' onclick="if(this.classList.contains(\'opt-gamut-link\'))window._docOpticalShowCIE(\'' + _esc(form.id) + '\',' + idx + (ro ? ',\'' + _esc(r.round) + '\'' : '') + ')">'
@@ -9408,7 +9420,21 @@
                     }
                     tr1 += '</tr>';
                     h += tr1 + '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + axisRow('Y', 'pointsY', 'y') + '</tr>';
-                    if (ptsOpen) h += '<tr class="' + (gi % 2 ? 'opt-alt' : '') + '">' + axisRow('Lv', 'points', '') + '</tr>';
+                    if (ptsOpen) {
+                        // 샘플 아래 전체 폭 한 줄 — 안쪽 작은 표(1~9 × X/Y/Lv)라 바깥 표 폭은 안 바뀐다
+                        var pt = '<table class="opt-pts"><tr><th>9P</th>';
+                        for (var hp = 1; hp <= 9; hp++) pt += '<th>' + hp + '</th>';
+                        pt += '</tr>';
+                        [['X', 'pointsX', '305'], ['Y', 'pointsY', '335'], ['Lv', 'points', '']].forEach(function (a) {
+                            var arr = it[a[1]] || [];
+                            pt += '<tr><th>' + a[0] + '</th>';
+                            for (var p = 0; p < 9; p++) pt += '<td>' + (ro ? _esc(arr[p] || '') : IN(key(a[1] + '|' + p), arr[p] || '', 'pt', a[2])) + '</td>';
+                            pt += '</tr>';
+                        });
+                        pt += '</table>';
+                        h += '<tr class="opt-pts-row' + (gi % 2 ? ' opt-alt' : '') + '"><td colspan="' + nCols + '">'
+                           + '<div class="opt-pts-box"><span class="opt-pts-cap">SPL.' + r.no + ' ' + _esc(_t('9포인트 (균일도 = Lv 최소/최대)', '9 points (uniformity = Lv min/max)')) + '</span>' + pt + '</div></td></tr>';
+                    }
                 });
                 h += '</tbody></table></div>';
                 if (showAll) {

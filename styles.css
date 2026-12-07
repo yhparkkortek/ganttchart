@@ -3072,6 +3072,14 @@ tr.jira-zebra-b { background: #e8f2f3; }
 #doc-page-body .opt-in.sm { width:28px; }
 #doc-page-body .opt-in.xy { width:42px; }
 #doc-page-body .opt-in.pt { width:34px; }
+#doc-page-body table.doc-opt tr.opt-pts-row > td { text-align:left; padding:3px 6px 5px; }
+#doc-page-body .opt-pts-box { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+#doc-page-body .opt-pts-cap { font-size:10px; color:#868e96; }
+#doc-page-body table.opt-pts { border-collapse:collapse; width:auto !important; min-width:0 !important; table-layout:auto !important; font-size:10.5px; margin:0; }
+#doc-page-body table.opt-pts th, #doc-page-body table.opt-pts td { border:1px solid #e3eef0; padding:1px 2px !important; height:auto !important; line-height:1.3; text-align:center; }
+#doc-page-body table.opt-pts th { background:#f4fafb; color:#00707d; font-weight:bold; min-width:22px; }
+#doc-page-body table.opt-pts .opt-in.pt { width:40px; }
+#doc-page-body a.opt-pts-btn { font-size:9.5px; text-decoration:none; color:var(--ui-accent, #00707d); }
 #doc-page-body .opt-files a { text-decoration:none; font-size:10px; }
 #doc-page-body .opt-in::placeholder { color:#c4c9cf; }
 #doc-page-body .opt-out, #doc-page-body .opt-in.opt-out { color:#c92a2a; font-weight:bold; }
