@@ -38,7 +38,10 @@
         { re: /결재.{0,12}(예정|곧\s*내\s*차례)|(예정|곧\s*내\s*차례).{0,12}결재/, id: 'gw_approval_box', args: { box: 'upcoming' } },
         { re: /결재.{0,12}(대기|내\s*차례)|(대기|내\s*차례).{0,12}결재|결재할|처리할\s*결재/, not: /(참조|열람|수신).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todo' } },
         { re: /수신.{0,6}대기/, id: 'gw_approval_box', args: { box: 'todoreception' } },
-        { re: /(참조|열람).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todoviewer' } }
+        { re: /(참조|열람).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todoviewer' } },
+        // 이 앱 자체 데이터 — 그룹웨어 '보고'·메일 서버 미분류 큐로 새던 질문(2026-12-07 실측)
+        { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine', args: {} },
+        { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } }
     ];
 
     // 📅 [2026-12-07 실측] "이번 주 회의실 예약 현황" — 예약 조회가 날짜 하나씩이라 AI 가 날짜를 직접 골라
@@ -68,6 +71,46 @@
         if (errs.length && !out.length) throw new Error('예약 조회 실패 — ' + errs.join(' / '));
         return { date: days.length === 1 ? days[0] : undefined, from: days[0], to: days[days.length - 1], count: out.length, reservations: out,
                  truncated: (b - a) / 86400000 + 1 > ASSET_RANGE_MAX_DAYS || undefined, errors: errs.length ? errs : undefined };
+    };
+
+    // 📥 [2026-12-07 실측] "업무 보관함에 대기 중인 메일 몇 개야" 가 메일 서버 탭의 **미분류 큐**(0건)로 답했다 —
+    //    보관함 카드(js/14c TaskInbox, 상태 대기·배치됨…)는 다른 데이터다. 앱이 들고 있는 그대로 읽는다(AI·네트워크 0).
+    window._qaTaskInboxStatus = function (args) {
+        if (!window.TaskInbox || typeof window.TaskInbox.load !== 'function') throw new Error('업무 보관함이 로드되지 않았습니다');
+        if (window.TaskInbox.isReady && !window.TaskInbox.isReady()) throw new Error('업무 보관함을 아직 NAS 에서 읽는 중입니다 — 잠시 뒤 다시 물어 주세요');
+        var list = window.TaskInbox.load() || [];
+        var byStatus = {};
+        list.forEach(function (it) { var s = (it && it.status) || '?'; byStatus[s] = (byStatus[s] || 0) + 1; });
+        var want = String((args && args.status) || '대기');
+        var rows = list.filter(function (it) { return it && (want === '전체' || it.status === want); }).slice(0, 30).map(function (it) {
+            var mp = it.matchedProject || {}, c = (mp.candidates || [])[0];
+            return {
+                title: (it.task && it.task['업무명']) || '(제목 없음)',
+                status: it.status,
+                project: (typeof _tiProjectOf === 'function') ? _tiProjectOf(it, '(후보 없음)') : ((c && c.model) || '(후보 없음)'),
+                candidates: (mp.candidates || []).length,
+                confidence: mp.confidence || '',
+                from: (it.mailRaw && (it.mailRaw.from || it.mailRaw.sender)) || '',
+                date: String(it.addedAt || '').slice(0, 10)
+            };
+        });
+        return { total: list.length, byStatus: byStatus, status: want, count: rows.length, items: rows };
+    };
+
+    // 📔 [2026-12-07 실측] "내 오늘 일일보고 작성했어?" 가 그룹웨어 '보고' 를 뒤졌다 — 이 앱의 일일보고(js/59, NAS)를 읽는다.
+    window._qaDailyMine = async function (args) {
+        if (typeof window.dailyLoad !== 'function') throw new Error('일일보고 기능이 로드되지 않았습니다');
+        var key = window.dailyEnsureIdentity ? await window.dailyEnsureIdentity() : '';
+        if (!key) throw new Error('내 계정을 몰라 일일보고를 찾을 수 없습니다 — 로그인을 확인해 주세요');
+        var p = function (n) { return (n < 10 ? '0' : '') + n; }, t = new Date();
+        var date = (args && args.date) || (t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()));
+        var d = await window.dailyLoad(date, key);
+        var items = ((d && d.items) || []).map(function (x) {
+            return { name: x.name || '', project: x.project || '', cat: x.cat || '',
+                     note: x.note || '', next: x.next || '', issue: x.issue || '' };
+        });
+        return { date: date, account: key, written: !!(d && (items.length || (d.files || []).length)),
+                 dayType: (d && d.dayType) || '', files: d ? (d.files || []).length : 0, count: items.length, items: items };
     };
 
     // ── 도구 레지스트리 (데이터) ─────────────────────────────────────
@@ -337,7 +380,8 @@
             id: 'gw_report_list', mode: 'read', requires: 'gw',
             title: '그룹웨어 보고 목록',
             desc: '최근 제출된 보고(주간업무보고 등) 목록. folderId를 주면 그 시리즈만. '
-                + 'folderId를 모르면 gw_report_folders로 먼저 찾는다.',
+                + 'folderId를 모르면 gw_report_folders로 먼저 찾는다. '
+                + '⚠️ "일일보고·일일 업무보고" 는 그룹웨어가 아니라 이 앱 기능이다 — qa_daily_mine 을 써라.',
             path: '/gw/report/list', pick: 'reports',
             params: [
                 { name: 'folderId', type: 'int', min: 1, max: 99999, desc: '보고 시리즈 id (gw_report_folders로 확인)' },
@@ -605,6 +649,27 @@
                 + '메일 도구로 답하지 말 것. 메일 서버 탭을 연 적이 없으면 0건으로 나올 수 있다.',
             local: '_qaUnclassifiedMailStatus', pick: 'mails',
             params: []
+        },
+        {
+            id: 'qa_task_inbox', mode: 'read',
+            title: '업무 보관함 카드(대기·배치됨)',
+            desc: '이 앱의 **업무 보관함 카드** — 메일 분석으로 만들어져 프로젝트 배치를 기다리는(대기) 것과 배치된 것. '
+                + '"보관함에 대기 몇 개", "배치 안 된 메일 업무" 는 이걸 쓴다(위 미분류 메일 건수와 다른 값 — 그건 메일 서버 큐). '
+                + '상태별 건수(byStatus)와 고른 상태의 카드 목록(최대 30)을 준다.',
+            local: '_qaTaskInboxStatus', pick: 'items',
+            params: [
+                { name: 'status', type: 'enum', enum: ['대기', '배치됨', '자동배치됨', '전송됨', '전체'], def: '대기', desc: '볼 상태' }
+            ]
+        },
+        {
+            id: 'qa_daily_mine', mode: 'read',
+            title: '내 일일 업무보고(이 앱)',
+            desc: '이 앱의 **일일 업무보고**(Daily Report)에서 내 그날 보고를 읽는다 — 썼는지(written)·업무 항목(한 일 note / 할 일 next / 막힌 일 issue). '
+                + '"오늘 일일보고 썼어?", "어제 내 보고 내용" 은 이걸 쓴다. 그룹웨어 보고(주간업무보고)와 다르다.',
+            local: '_qaDailyMine', pick: 'items',
+            params: [
+                { name: 'date', type: 'date', desc: '날짜 YYYY-MM-DD (기본: 오늘)' }
+            ]
         }
     ];
 
@@ -1106,12 +1171,28 @@
 
     var DOW = ['일', '월', '화', '수', '목', '금', '토'];
 
+    // 📅 [2026-12-07 실측] "JIRA 이번 주 새 이슈" 에 AI 가 이번 주 시작을 12-01(지난주 화)로 잡았다 — 오늘만 주고
+    //    주·달 경계는 AI 가 셈하게 둔 탓. 코드가 계산해 같이 준다(주는 월~일, js/99·js/62 와 같다).
+    function periodLine() {
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        var f = function (d) { return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+        var t = new Date(); t.setHours(0, 0, 0, 0);
+        var mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+        var add = function (d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; };
+        var m1 = new Date(t.getFullYear(), t.getMonth(), 1), m2 = new Date(t.getFullYear(), t.getMonth() + 1, 0);
+        var pm1 = new Date(t.getFullYear(), t.getMonth() - 1, 1), pm2 = new Date(t.getFullYear(), t.getMonth(), 0);
+        return '[기간] 어제 ' + f(add(t, -1)) + ' · 이번 주 ' + f(mon) + '~' + f(add(mon, 6))
+            + ' · 지난주 ' + f(add(mon, -7)) + '~' + f(add(mon, -1)) + ' · 다음 주 ' + f(add(mon, 7)) + '~' + f(add(mon, 13))
+            + ' · 이번 달 ' + f(m1) + '~' + f(m2) + ' · 지난달 ' + f(pm1) + '~' + f(pm2)
+            + ' (주는 월~일. 기간 말은 이 날짜를 그대로 써라)';
+    }
+
     window._qaToolPlanPrompt = function (question, priorHistory) {
         var hist = (priorHistory || []).slice(-4).map(function (m) {
             return (m.role === 'user' ? '사용자: ' : 'AI: ') + String(m.text || '').slice(0, 300);
         }).join('\n');
         return '너는 사내 업무 앱의 질문 라우터다. 아래 **조회 도구**로 사내 시스템에서 실제 데이터를 가져올 수 있다.\n\n'
-            + '[오늘] ' + todayStr() + '(' + DOW[new Date().getDay()] + ')\n\n'
+            + '[오늘] ' + todayStr() + '(' + DOW[new Date().getDay()] + ')\n' + periodLine() + '\n\n'
             + '[쓸 수 있는 도구]\n' + window._qaToolsSpec() + '\n\n'
             + (hist ? '[최근 대화]\n' + hist + '\n\n' : '')
             + '[사용자 질문]\n' + question + '\n\n'
@@ -1231,6 +1312,8 @@
             if (r.data && r.data.from) meta.push(r.data.from + (r.data.to ? ' ~ ' + r.data.to : ''));
             if (r.data && r.data.unreadTotal) meta.push('메일함 안읽음 총 ' + r.data.unreadTotal + '건');
             if (r.data && r.data.unclassifiedCount !== undefined) meta.push('미분류 총 ' + r.data.unclassifiedCount + '건');
+            if (r.data && r.data.byStatus) meta.push('보관함 상태별 ' + Object.keys(r.data.byStatus).map(function (k) { return k + ' ' + r.data.byStatus[k]; }).join(', ') + ' (전체 ' + r.data.total + ')');
+            if (r.data && r.data.written !== undefined) meta.push(r.data.date + ' 일일보고 ' + (r.data.written ? '작성함' : '안 씀') + (r.data.dayType ? '(' + r.data.dayType + ')' : ''));
             if (r.notes && r.notes.length) meta.push(r.notes.join('; '));
             if (r.count === 0) return head + ' ' + meta.join(' · ') + '\n결과 0건 — 그 기간/조건에 자료가 없다.';
             return head + ' ' + meta.join(' · ') + '\n' + rowsToText(r, 60);
@@ -1265,7 +1348,7 @@
             : '';
         var writeSpec = window._qaWriteToolsSpec ? window._qaWriteToolsSpec() : '';
         return '너는 사내 업무 앱의 에이전트다. 아래 도구로 사내 시스템을 **직접 조회**할 수 있다.\n\n'
-            + '[오늘] ' + todayStr() + '(' + DOW[new Date().getDay()] + ')\n\n'
+            + '[오늘] ' + todayStr() + '(' + DOW[new Date().getDay()] + ')\n' + periodLine() + '\n\n'
             + '[조회 도구]\n' + window._qaToolsSpec() + '\n'
             + (writeSpec ? '\n[실행 도구 — 초안만 만든다. 사람이 확인해야 실행된다]\n' + writeSpec + '\n' : '')
             + (hist ? '\n[최근 대화]\n' + hist + '\n' : '')

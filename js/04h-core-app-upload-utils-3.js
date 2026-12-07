@@ -123,10 +123,17 @@
     //    버그가 있었다(위 "💬 AI 문답" 절의 "당연히 될 줄 알았는데 안 된다" 패턴과 동일 — 사용자는
     //    "SAP"를 붙일 필요가 있는 줄 몰랐음). 이 함수 내부(바로 아래)의 사용처/BOM 감지 조건과
     //    동일한 조건을 게이트에도 적용해, "SAP"를 굳이 말하지 않아도 인식되게 한다.
+    // 🔁 [2026-12-07 실측] "502382 어디에 쓰이는지 알려줘" — 카탈로그(js/32 whereused.kw)엔 '어디에 쓰' 가 있는데
+    //    이 파일 네 곳이 /(역전개|사용처)/ 를 박아 두어 사용처 조회가 안 돌고 자재 정보로 답했다. 판정은 여기 한 곳.
+    window._qaIsWhereUsed = function(q) {
+        if (!q) return false;
+        if (/(역전개|사용처)/.test(q)) return true;
+        return !!(window._sapCapKwHit && window._sapCapKwHit(q, 'whereused'));
+    };
     window._questionMentionsSapIntent = function(question) {
         if (!question) return false;
         if (/sap/i.test(question)) return true;
-        if (/(역전개|사용처)/.test(question) && /\b\d{5,8}\b/.test(question)) return true;
+        if (window._qaIsWhereUsed(question) && /\b\d{5,8}\b/.test(question)) return true;
         if (/bom/i.test(question) && /\b\d{5,8}\b/.test(question)) return true;
         return false;
     };
@@ -146,7 +153,7 @@
 
     window._ganttQaExtractBomTrigger = function(question) {
         if (!question) return null;
-        if (/(역전개|사용처)/.test(question)) return null; // 사용처 조회가 더 구체적인 요청이면 그쪽에 양보(기존 bomMatch와 동일 우선순위)
+        if (window._qaIsWhereUsed(question)) return null; // 사용처 조회가 더 구체적인 요청이면 그쪽에 양보(기존 bomMatch와 동일 우선순위)
         if (!/bom/i.test(question)) return null;
         const nums = question.match(/\b\d{5,8}\b/g) || [];
         if (!nums.length) return null;
@@ -3155,7 +3162,7 @@ ${docsJson}`;
             //    ZPP046 배치 경로(`/sap-where-used-batch`)로 라우팅한다. 단수 표현("104446
             //    사용처 조회해줘")은 자재가 몇 개든 그대로 기본(CS15 순차) 경로를 탄다 —
             //    말씀하신 대로 "단수/다중 워딩"이 기준이지 자재 개수가 기준이 아니다.
-            const whereUsedNums = (question && /(역전개|사용처)/.test(question)) ? (question.match(/\b\d{5,8}\b/g) || []) : [];
+            const whereUsedNums = (question && window._qaIsWhereUsed(question)) ? (question.match(/\b\d{5,8}\b/g) || []) : [];
             const whereUsedMatch = whereUsedNums.length > 0;
             const wantsBatchWhereUsed = whereUsedMatch && /(다중|일괄|복수)/.test(question);
             const bomNums = (!whereUsedMatch && question && /bom/i.test(question)) ? (question.match(/\b\d{5,8}\b/g) || []) : [];
@@ -3474,7 +3481,9 @@ ${docsJson}`;
         s = s.replace(/\b\d{5,8}\b/g, ' ');
         const stripWords = ['sap', '에서', '역전개', '사용처', '다중', '일괄', '복수', 'bom', 'zmm009',
             '조회', '확인', '보여줘', '보여주세요', '알려줘', '알려주세요', '해줘', '해주세요', '좀', '줘',
-            '품번', '품목', '자재', '코드', '해서'];
+            '품번', '품목', '자재', '코드', '해서',
+            // [2026-12-07] "어디에 쓰이는지" 류 사용처 말투(js/32 whereused.kw 와 짝)
+            '어디에', '어디', '쓰이는지', '쓰이는', '쓰였는지', '쓰여', '사용되는지', '사용되는', '사용됐는지', '쓰이나', '쓰이니'];
         stripWords.forEach(function(w) { s = s.replace(new RegExp(w, 'gi'), ' '); });
         s = s.replace(/[\s,，.!?~]+/g, '');
         return s.length === 0;
@@ -8176,7 +8185,7 @@ ${docsJson}`;
         //    ZMM009는 그 안에서 "sap는 있는데 bom/사용처/역전개는 없고 숫자만 있는" 경우의
         //    catch-all이므로, 여기서도 반드시 "sap" 언급을 그대로 요구해야 원래 트리거 조건과 같다.
         const _sapLookupNums = question.match(/\b\d{5,8}\b/g) || [];
-        const _wuMatch = _sapLookupNums.length > 0 && /(역전개|사용처)/.test(question);
+        const _wuMatch = _sapLookupNums.length > 0 && window._qaIsWhereUsed(question);
         const _bomMatch2 = !_wuMatch && _sapLookupNums.length > 0 && /bom/i.test(question);
         const _zmmMatch = !_wuMatch && !_bomMatch2 && _sapLookupNums.length > 0 && /sap/i.test(question);
         if ((_wuMatch || _zmmMatch) && window._ganttQaIsPureSapLookupQuestion(question)) {
