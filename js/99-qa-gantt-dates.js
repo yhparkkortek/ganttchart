@@ -90,6 +90,7 @@
         var per = P.periods.find(function (p) { return p.re.test(s); });
         if (!per && kind.id !== 'late' && kind.id !== 'blocked') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
         if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로|알람|핀셋/.test(s)) return null;   // 조회가 아니라 쓰기 명령
+        if (/가장|제일|순위|랭킹|비교|많은\s*(사람|프로젝트|담당)|적은\s*(사람|프로젝트)/.test(s)) return null;   // 줄 세우기·견주기는 도구(담당자별·프로젝트 견주기)로
         var person = personOf(s);
         s = window._qaKoAlias ? window._qaKoAlias(s) : s;
         // 🔤 [2026-12-08 실측] "AD BD 관련 지연 업무" — 'AD BD' 를 무시하고 지연 58건을 다 냈다. 기간·종류·흔한 말을 빼고 남은 말이 있으면 업무 이름·내용으로 거른다
@@ -703,7 +704,8 @@
                 o[kind] = (o[kind] || 0) + 1; o.n++; total++;
                 if (window._ganttIsOverdue && window._ganttIsOverdue(row, ci, today)) o.late++;
             }
-            var ws = Object.keys(by).sort(function (a, b) { return (by[b].n - by[b].done) - (by[a].n - by[a].done) || by[b].n - by[a].n; });
+            var lateQ = /지연|늦|밀린|overdue|late/i.test(q);
+            var ws = Object.keys(by).sort(function (a, b) { return lateQ ? (by[b].late - by[a].late) || (by[b].n - by[a].n) : (by[b].n - by[b].done) - (by[a].n - by[a].done) || by[b].n - by[a].n; });
             ws.forEach(function (w) { var o = by[w]; whoNames(w).forEach(function (nm) { var t = pTot[nm] = pTot[nm] || { n: 0, late: 0, blocked: 0, projects: {} }; t.n += o.n - o.done; t.late += o.late; t.blocked += o.blocked; t.projects[src.label] = 1; }); });
             if (compact) {   // 🌐 프로젝트가 많으면 한 프로젝트 한 줄
                 L.push('- ' + cell(src.label) + ': ' + ws.slice(0, 6).map(function (w) { var o = by[w]; return cell(w) + ' ' + (o.n - o.done) + (o.late ? T('(지연 ', '(late ') + o.late + ')' : ''); }).join(' · ') + (ws.length > 6 ? T(' 외 ' + (ws.length - 6), ' +' + (ws.length - 6)) : ''));
@@ -721,12 +723,16 @@
             }
         });
         if (compact) {
-            var pk = Object.keys(pTot).sort(function (a, b) { return pTot[b].n - pTot[a].n; });
+            var byLate = /지연|늦|밀린|overdue|late/i.test(q);   // "지연 가장 많은 사람" — 지연 순
+            var pk = Object.keys(pTot).sort(function (a, b) { return byLate ? (pTot[b].late - pTot[a].late) || (pTot[b].n - pTot[a].n) : pTot[b].n - pTot[a].n; });
             L.unshift('👥 **' + T('전체 프로젝트 — 사람별 끝나지 않은 업무(리프, 메일 행 제외, 한 일 빼고)', 'All projects — open tasks by person') + '**',
                       pk.slice(0, 30).map(function (k) { var o = pTot[k]; return '- ' + k + ': ' + o.n + T('건', '') + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + (o.blocked ? T(' · 막힘 ', ' · blocked ') + o.blocked : '') + T(' · 프로젝트 ', ' · projects ') + Object.keys(o.projects).length; }).join('\n'),
                       '', T('프로젝트별(담당 끝나지 않은 업무):', 'By project:'));
             L.push(T('ℹ️ 담당 구분이 빈 업무는 그 프로젝트 PM 으로 셌습니다 — PM 숫자가 크게 나오는 이유입니다.', 'ℹ️ Tasks without an owner role count as the PM.'));
-            viz = [personBars(T('전체 프로젝트 — 사람별 끝나지 않은 업무', 'All projects — open tasks by person'), pTot)];
+            if (byLate) {
+                var pl = {}; Object.keys(pTot).forEach(function (k) { if (pTot[k].late) pl[k] = { n: pTot[k].late, late: 0, projects: pTot[k].projects }; });
+                viz = [personBars(T('전체 프로젝트 — 사람별 지연 업무', 'All projects — overdue by person'), pl)];
+            } else viz = [personBars(T('전체 프로젝트 — 사람별 끝나지 않은 업무', 'All projects — open tasks by person'), pTot)];
         }
         if (got.note) L.push(got.note);
         L.push(T('(간트에서 바로 셌다 — 담당 = 담당 칸 → 구분의 프로젝트 멤버 → 빈 구분은 PM)', '(counted from the Gantt)'));
