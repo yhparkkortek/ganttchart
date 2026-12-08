@@ -12159,11 +12159,13 @@
             + '#ledbar-tbl td.ledbar-txt input { text-align:left; }'
             + '#ledbar-tbl tfoot td { background:var(--ui-zebra, #f3f6f8); font-weight:600; padding:6px; }'
             + '#ledbar-draw .bs-cd-tbl { width:100%; border-collapse:collapse; }'
-            + '.bs-ledbar-btn { position:absolute; right:4px; top:50%; margin-top:-10px; height:20px; padding:0 7px; border-radius:10px;'
-            + ' border:1px solid #cfd8e3; background:#fff; color:var(--ui-accent, #00707d); font-size:11px; line-height:18px; cursor:pointer; z-index:2; }'
-            + '.bs-ledbar-btn:hover { background:var(--ui-head-tint, #e0f5f7); }'
-            + '.bs-ledbar-btn.bs-ledbar-has { background:var(--ui-accent, #00707d); border-color:var(--ui-accent, #00707d); color:#fff; }'
-            + 'td.bs-ledbar-td { position:relative; }';
+            // 값 칸 오른쪽 끝, 튀지 않는 글자 버튼(2026-12-08 사용자 요청 — 칩 말고 TXT, TYPE 칸 글자를 가리지 않게)
+            + '.bs-ledbar-btn { position:absolute; right:6px; top:0; bottom:0; margin:auto 0; height:18px; padding:0 2px; border:0; background:none;'
+            + ' color:#888; font-size:11px; line-height:18px; cursor:pointer; z-index:2; white-space:nowrap; }'
+            + '.bs-ledbar-btn:hover { color:var(--ui-accent, #00707d); text-decoration:underline; }'
+            + '.bs-ledbar-btn.bs-ledbar-has { color:var(--ui-accent, #00707d); }'
+            + 'td.bs-ledbar-td { position:relative; }'
+            + 'td.bs-ledbar-td input[data-field="modelA"] { padding-right:64px !important; padding-left:64px !important; box-sizing:border-box; }';
         document.head.appendChild(st);
     };
 
@@ -12331,7 +12333,12 @@
                 if (!ti) return;
                 var si = tr.querySelector('input[data-field="sub"]');
                 var lab = normL((si && String(si.value || '').trim()) || ti.value);
-                var td = (si || ti).closest('td');
+                // 버튼 자리 = 값 칸(옛 자리 TYPE 칸에 남은 버튼은 치운다)
+                var oldTd = (si || ti).closest('td'), oldBtn = oldTd && oldTd.querySelector('.bs-ledbar-btn');
+                if (oldBtn) { oldBtn.remove(); oldTd.classList.remove('bs-ledbar-td'); }
+                var vi = tr.querySelector('input[data-field="modelA"]');
+                if (!vi) return;
+                var td = vi.closest('td');
                 var btn = td.querySelector('.bs-ledbar-btn');
                 if (want.indexOf(lab) < 0) { if (btn) { btn.remove(); td.classList.remove('bs-ledbar-td'); } return; }
                 td.classList.add('bs-ledbar-td');
