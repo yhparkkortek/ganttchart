@@ -627,12 +627,26 @@
         return String(who || '');
     }
     window._qaWhoOf = whoOf;
+    /** "PM(임희철)"·"HW(조익현,이기준)"·"박용훈" → 사람 이름들(여러 프로젝트를 사람 단위로 합칠 때) */
+    function whoNames(w) {
+        w = String(w || '').trim(); if (!w) return [];
+        var m = w.match(/\(([^)]*)\)\s*$/), body = m ? m[1] : w;
+        return body.split(/[,，/·]/).map(function (x) { return x.replace(/\s+/g, '').replace(/(책임|선임|매니저|팀장|파트장|수석|연구원|님)$/g, ''); }).filter(Boolean);
+    }
+    /** 여러 프로젝트를 사람 단위로 합친 막대(전체 프로젝트 모드) — counts: {사람: {n, late, blocked, projects:{}}} */
+    function personBars(title, counts) {
+        var ks = Object.keys(counts).sort(function (a, b) { return counts[b].n - counts[a].n; });
+        if (!ks.length || !window._qaViz) return '';
+        return window._qaViz.bars({ title: title, oneColor: true, unit: T('건', ''),
+            items: ks.map(function (k) { var o = counts[k]; return { label: k, value: o.n, text: o.n + T('건', '') + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + T(' · 프로젝트 ', ' · projects ') + Object.keys(o.projects).length }; }) });
+    }
 
     // 👥 [2026-12-08 실측] "이 프로젝트 담당자별 업무 수 차트로" — 도구가 없다고 답했다. 리프 업무를 담당별 × 상태별로 센다(메일 행은 사건이라 따로 셈, AI 0회)
     window._qaTasksByOwnerTool = async function (args) {
         var q = String((args && args.q) || '');
         var got = await sourcesFor(q), L = [], viz = [];
         var KIND_KO = { todo: '할 일', blocked: '막힌 일', decision: '결정·요청', done: '한 일' };
+        var pTot = {}, compact = got.all && got.srcs.length > 4;
         got.srcs.slice(0, got.all ? 40 : 3).forEach(function (src, si) {
             var gd = src.gd || [], ci = src.ci || {}, by = {}, mails = 0, total = 0;
             var today = day0(new Date()).getTime();
@@ -651,6 +665,11 @@
                 if (window._ganttIsOverdue && window._ganttIsOverdue(row, ci, today)) o.late++;
             }
             var ws = Object.keys(by).sort(function (a, b) { return (by[b].n - by[b].done) - (by[a].n - by[a].done) || by[b].n - by[a].n; });
+            ws.forEach(function (w) { var o = by[w]; whoNames(w).forEach(function (nm) { var t = pTot[nm] = pTot[nm] || { n: 0, late: 0, blocked: 0, projects: {} }; t.n += o.n - o.done; t.late += o.late; t.blocked += o.blocked; t.projects[src.label] = 1; }); });
+            if (compact) {   // 🌐 프로젝트가 많으면 한 프로젝트 한 줄
+                L.push('- ' + cell(src.label) + ': ' + ws.slice(0, 6).map(function (w) { var o = by[w]; return cell(w) + ' ' + (o.n - o.done) + (o.late ? T('(지연 ', '(late ') + o.late + ')' : ''); }).join(' · ') + (ws.length > 6 ? T(' 외 ' + (ws.length - 6), ' +' + (ws.length - 6)) : ''));
+                return;
+            }
             L.push('👥 **' + cell(src.label) + '** ' + T('담당자별 업무(리프, 메일 행 제외) ', 'tasks by owner ') + total + T('건', '') + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')));
             ws.slice(0, 25).forEach(function (w) { var o = by[w]; L.push('- ' + cell(w) + ': ' + o.n + T('건 (할 일 ', ' (todo ') + o.todo + T(' · 막힌 일 ', ' · blocked ') + o.blocked + T(' · 결정·요청 ', ' · decision ') + o.decision + T(' · 한 일 ', ' · done ') + o.done + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + ')'); });
             if (ws.length > 25) L.push(T('- … 외 ' + (ws.length - 25) + '명', '- … more'));
@@ -662,6 +681,14 @@
                     items: ws.map(function (w) { var o = by[w]; return { label: w, value: o.n - o.done, text: (o.n - o.done) + T('건', '') + (o.blocked ? T(' · 막힘 ', ' · blocked ') + o.blocked : '') + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') }; }).filter(function (x) { return x.value > 0; }) }));
             }
         });
+        if (compact) {
+            var pk = Object.keys(pTot).sort(function (a, b) { return pTot[b].n - pTot[a].n; });
+            L.unshift('👥 **' + T('전체 프로젝트 — 사람별 끝나지 않은 업무(리프, 메일 행 제외, 한 일 빼고)', 'All projects — open tasks by person') + '**',
+                      pk.slice(0, 30).map(function (k) { var o = pTot[k]; return '- ' + k + ': ' + o.n + T('건', '') + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + (o.blocked ? T(' · 막힘 ', ' · blocked ') + o.blocked : '') + T(' · 프로젝트 ', ' · projects ') + Object.keys(o.projects).length; }).join('\n'),
+                      '', T('프로젝트별(담당 끝나지 않은 업무):', 'By project:'));
+            L.push(T('ℹ️ 담당 구분이 빈 업무는 그 프로젝트 PM 으로 셌습니다 — PM 숫자가 크게 나오는 이유입니다.', 'ℹ️ Tasks without an owner role count as the PM.'));
+            viz = [personBars(T('전체 프로젝트 — 사람별 끝나지 않은 업무', 'All projects — open tasks by person'), pTot)];
+        }
         if (got.note) L.push(got.note);
         L.push(T('(간트에서 바로 셌다 — 담당 = 담당 칸 → 구분의 프로젝트 멤버 → 빈 구분은 PM)', '(counted from the Gantt)'));
         return { count: got.srcs.length, summary: L.join('\n'), visual: viz.filter(Boolean).map(function (h) { return { html: h }; }) };
@@ -988,6 +1015,19 @@
             H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
             // 📊 [2026-12-08 실측] "지연 업무 담당자별로 그래프로 보여줘" — 표만 나왔다 → 담당별 막대(같은 고르기 결과로)
             if (parsed && window._qaViz && window._qaPushVisual && /그래프|차트|도표|그림|시각화|담당자?\s*별|사람\s*별/.test(q)) {
+                if ((src.srcs || []).length > 4) {   // 🌐 전체 프로젝트 — 사람 단위로 한 그림
+                    var pt = {};
+                    src.srcs.forEach(function (s1) {
+                        try {
+                            (window._qaGanttDatesPick(parsed, new Date(), s1).rows || []).forEach(function (x) {
+                                var nms = whoNames(x.who); if (!nms.length) nms = [T('(담당 없음)', '(none)')];
+                                nms.forEach(function (nm) { var t = pt[nm] = pt[nm] || { n: 0, late: 0, projects: {} }; t.n++; t.projects[s1.label] = 1; });
+                            });
+                        } catch (e) { /* 그 프로젝트는 건너뜀 */ }
+                    });
+                    var pv = personBars(T('전체 프로젝트 — ', 'All projects — ') + (parsed.kind && parsed.kind.ko ? parsed.kind.ko : T('업무', 'tasks')) + T(' 사람별', ' by person'), pt);
+                    if (pv) window._qaPushVisual(pv);
+                } else
                 (src.srcs || []).slice(0, 4).forEach(function (s1) {
                     try {
                         var pk = window._qaGanttDatesPick(parsed, new Date(), s1), by = {};
