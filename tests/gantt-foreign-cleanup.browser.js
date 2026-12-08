@@ -1,0 +1,103 @@
+/* ============================================================================
+   tests/gantt-foreign-cleanup.browser.js — 🧹 다른 프로젝트 업무 자동 정리(js/100) 하네스 (2026-12-08)
+   ----------------------------------------------------------------------------
+   **빈 앱**(프로젝트 안 연 상태) 콘솔에 붙여넣고 `await __foreignCleanupTest()`.
+   진짜로 도는 것: js/74 판정기(mailRouteJudge) · js/100 ganttForeignCleanup(후보 고르기·옮긴 뒤 빼기·기록).
+   가짜는 경계만: 프로젝트 색인(_msLoadProjectIndex) · 다른 프로젝트 쓰기(_msAutoRegisterToProject — 호출만 셈) ·
+     저장(saveToGoogleDrive) · 재계산/렌더 · 팀 배치 기록(_mailRoutes). 실제 프로젝트가 열려 있으면 거부한다.
+   ⚠️ 스텁은 호출 **순서**가 아니라 **내용**(대상 fid·제목)으로 답한다.
+   ============================================================================ */
+window.__foreignCleanupTest = async function (opts) {
+    opts = opts || {};
+    if (window.currentDriveFileId && !opts.force) { console.error('실제 프로젝트가 열려 있습니다 — 빈 앱에서 돌리세요'); return { pass: 0, fail: 1 }; }
+    const out = []; let pass = 0, fail = 0;
+    const ok = (c, msg, extra) => { if (c) { pass++; out.push('✅ ' + msg); } else { fail++; out.push('❌ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 260) : '')); } };
+    const C = (id, model, customer, inch, kws) => ({ drive_file_id: id, file_name: id + '.json', model, customer, inch, keywords: kws, excludeKeywords: [], assignee: 'x', team: '개발3팀' });
+    const cands = [
+        C('T1', '1641445-ALT1', 'LNW>STELLAR32', '32', ['STELLAR32', 'S32', 'MV315QHB-N41-A000']),
+        C('S4', 'SHUFFLER', 'LNW>SHUFFLER', '4.3', ['SHUFFLER 4.3', '4.3" Shuffler', '1640994-ALT1']),
+        C('K1', 'KGP-4', 'KONAMI>KGP-4', '55', ['KGP-4', 'C Curved'])
+    ];
+    const saved = { gd: window.globalData, ci: Object.assign({}, colIdx), fid: window.currentDriveFileId, pm: window.projectMeta,
+        idx: window._msLoadProjectIndex, filt: window._msFilterCandidateProjects, reg: window._msAutoRegisterToProject, save: window.saveToGoogleDrive,
+        recalc: window.recalculateSchedules, render: window.renderGantt, routes: window._mailRoutes, logc: window.logChange,
+        logRaw: localStorage.getItem(window.GANTT_FOREIGN_CLEANUP.logKey) };
+    const calls = []; let failFid = null, saves = 0, routes = [];
+    window._msLoadProjectIndex = async () => cands;
+    window._msFilterCandidateProjects = (x) => x;
+    window._msAutoRegisterToProject = async (uid, task, fid, fname, mr) => { calls.push({ fid, subject: mr && mr.subject, name: task['업무명'] }); return fid === failFid ? { ok: false, reason: 'upload_failed' } : { ok: true }; };
+    window.saveToGoogleDrive = async () => { saves++; return true; };
+    window.recalculateSchedules = () => {}; window.renderGantt = () => {}; window.logChange = () => {};
+    window._mailRoutes = () => routes;
+    try {
+        colIdx.content = 5; colIdx.status = 6; colIdx.start = 2; colIdx.plan = 3;
+        const mk = (subject, extra) => { const r = ['', '', '2026-12-01', '2026-12-05', '', '[출처] ' + subject, '진행']; r._level = 4; r._origT4 = subject + ' ＊AI📧'; r._mailRaw = { subject, sender: 'a@customer.com', body2000: '', key: 'k_' + subject }; return Object.assign(r, extra || {}); };
+        const head = ['h']; const l0 = ['PROTO']; l0._level = 0;
+        const build = () => {
+            const rows = {
+                mine: mk('STELLAR32 Proto B DFM 회신'),
+                other: mk('SHUFFLER 4.3 ESD 일정 공유'),
+                konami: mk('KGP-4 C Curved 샘플 일정'),
+                both: mk('STELLAR32 / SHUFFLER 4.3 공용 케이블'),
+                vague: mk('샘플 일정 확인 부탁드립니다'),
+                done: mk('SHUFFLER 4.3 완료 건'),
+                pin: mk('SHUFFLER 4.3 핀셋 건', { _알림: true }),
+                human: mk('SHUFFLER 4.3 사람이 놓은 건'),
+                manual: (() => { const r = ['', '', '2026-12-01', '', '', 'SHUFFLER 4.3 손으로 적은 업무', '진행']; r._level = 4; return r; })()
+            };
+            rows.done[6] = '완료';
+            window.globalData = [head, l0].concat(Object.values(rows));
+            return rows;
+        };
+        window.currentDriveFileId = 'T1'; window.projectMeta = { 프로젝트명: 'STELLAR32' };
+        routes = [{ type: 'placed', how: 'human', fid: 'T1', key: 'k_SHUFFLER 4.3 사람이 놓은 건', s: 'SHUFFLER 4.3 사람이 놓은 건' }];
+
+        // 1. 미리보기 — 쓰기 없이 후보만
+        let R = build();
+        let res = await window.ganttForeignCleanup({ dryRun: true, force: true });
+        const subs = res.list.map(x => x.subject).sort();
+        ok(res.found === 2 && subs.join('|') === ['KGP-4 C Curved 샘플 일정', 'SHUFFLER 4.3 ESD 일정 공유'].sort().join('|'), '1-1 확실히 다른 프로젝트 2건만 후보(내 것·양쪽·애매·완료·핀셋·사람배치·손행 제외)', res.list);
+        ok(calls.length === 0 && window.globalData.length === 11, '1-2 미리보기는 옮기지도 빼지도 않는다', { calls: calls.length, n: window.globalData.length });
+        ok(res.skipped.status_changed === 1 && res.skipped.pinned === 1 && res.skipped.human_placed === 1, '1-3 완료·핀셋·사람 배치는 이유와 함께 건너뜀', res.skipped);
+        ok((res.skipped.also_here || 0) + (res.skipped.not_sure || 0) + (res.skipped.belongs_here || 0) >= 3, '1-4 내 것·양쪽 언급·애매한 건은 손대지 않음', res.skipped);
+
+        // 2. 실제 — 옮긴 뒤 빼기
+        R = build(); calls.length = 0; saves = 0;
+        res = await window.ganttForeignCleanup({ force: true, silent: true });
+        ok(res.moved === 2 && res.removed === 2, '2-1 두 건을 옮기고 뺐다', res);
+        ok(calls.some(c => c.fid === 'S4' && /ESD/.test(c.subject)) && calls.some(c => c.fid === 'K1'), '2-2 맞는 프로젝트(S4·K1)로 보냈다', calls);
+        ok(calls.every(c => !/＊AI📧/.test(c.name)), '2-3 옮길 업무 이름에 ＊AI📧 꼬리를 두 번 붙이지 않는다', calls.map(c => c.name));
+        ok(window.globalData.indexOf(R.other) === -1 && window.globalData.indexOf(R.konami) === -1, '2-4 그 두 행은 이 프로젝트에서 빠졌다');
+        ok(['mine', 'both', 'vague', 'done', 'pin', 'human', 'manual'].every(k => window.globalData.indexOf(R[k]) !== -1), '2-5 나머지 행은 그대로');
+        ok(saves === 1, '2-6 저장 한 번', saves);
+        const log = window.ganttForeignCleanupLog().slice(-2);
+        ok(log.length === 2 && log.every(l => l.fromFid === 'T1' && l.toFid && l.subject), '2-7 기록에 어디서→어디로·제목', log);
+
+        // 3. 옮기기 실패면 빼지 않는다
+        R = build(); calls.length = 0; failFid = 'S4';
+        res = await window.ganttForeignCleanup({ force: true, silent: true });
+        ok(res.failed === 1 && res.removed === 1 && window.globalData.indexOf(R.other) !== -1 && window.globalData.indexOf(R.konami) === -1, '3-1 S4 쓰기가 실패하면 그 행은 남고 K1 것만 빠진다', res);
+        failFid = null;
+
+        // 4. 끄기
+        R = build(); calls.length = 0;
+        localStorage.setItem(window.GANTT_FOREIGN_CLEANUP.offKey, '1');
+        res = await window.ganttForeignCleanup({});
+        localStorage.removeItem(window.GANTT_FOREIGN_CLEANUP.offKey);
+        ok(res.skipped.off === 1 && calls.length === 0 && window.globalData.length === 11, '4-1 끄기 열쇠가 있으면 아무것도 안 한다', res.skipped);
+
+        // 5. 이 프로젝트가 색인에 없으면 판단하지 않는다
+        R = build(); window.currentDriveFileId = 'ZZ';
+        res = await window.ganttForeignCleanup({ force: true, silent: true });
+        ok(res.skipped.self_not_in_index === 1 && res.removed === 0, '5-1 이 프로젝트가 후보에 없으면 손대지 않음', res.skipped);
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    finally {
+        window.globalData = saved.gd; Object.assign(colIdx, saved.ci); window.currentDriveFileId = saved.fid; window.projectMeta = saved.pm;
+        window._msLoadProjectIndex = saved.idx; window._msFilterCandidateProjects = saved.filt; window._msAutoRegisterToProject = saved.reg;
+        window.saveToGoogleDrive = saved.save; window.recalculateSchedules = saved.recalc; window.renderGantt = saved.render;
+        window._mailRoutes = saved.routes; window.logChange = saved.logc;
+        if (saved.logRaw === null) localStorage.removeItem(window.GANTT_FOREIGN_CLEANUP.logKey); else localStorage.setItem(window.GANTT_FOREIGN_CLEANUP.logKey, saved.logRaw);
+    }
+    console.log(out.join('\n') + '\n' + pass + '/' + (pass + fail));
+    return { pass, fail, out };
+};
