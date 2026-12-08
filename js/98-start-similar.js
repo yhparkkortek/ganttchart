@@ -178,7 +178,7 @@
     // ── 고르기 창 ───────────────────────────────────────────────────────
     window._ssOpen = function (id) {
         var a = A(id); if (!a) return;
-        if (S.id !== id) { S.src = 'here'; S.projId = ''; S.file = null; }
+        if (S.id !== id) { S.src = 'here'; S.projId = ''; S.file = null; S.f = { q: '', sim: false }; }
         S.id = id; S.err = '';
         if (!a.other) S.src = 'here';
         var ov = document.getElementById('doccopy-overlay');
@@ -240,6 +240,90 @@
         } catch (e) { S.err = _t('그 프로젝트 파일을 읽지 못했습니다: ', 'Could not read that project: ') + (e && (e.message || (e.result && e.result.error && e.result.error.message)) || e); }
         S.loading = false; _render();
     };
+
+    // ── 다른 프로젝트 고르기 — 찾기·필터 ─────────────────────────────────────
+    //    거를 칸은 데이터(색인 항목에서 값 꺼내기). 선택지는 **거르기 전** 전체 목록으로 만든다.
+    window.START_SIMILAR_FILTERS = window.START_SIMILAR_FILTERS || [
+        { key: 'cust', ko: '고객사', en: 'Customer', get: function (p) { return [String(p.customer || '').split('>')[0].trim()]; } },
+        { key: 'inch', ko: '인치',   en: 'Inch',     get: function (p) { var v = _simInch(p.inch); return [v ? v + '"' : '']; } },
+        { key: 'team', ko: '팀',     en: 'Team',     get: function (p) { return [String(p.team || '').trim()]; } },
+        { key: 'unit', ko: '제품군', en: 'Family',   get: function (p) { return Array.isArray(p.units) ? p.units.map(function (u) { return String(u || '').trim(); }) : []; } }
+    ];
+    S.f = { q: '', sim: false };
+    var _pText = function (p) {
+        return [p.customer, p.model, p.file_name, p.inch, p.team, p.assignee].concat(Array.isArray(p.units) ? p.units : [], Array.isArray(p.members) ? p.members : [],
+            Array.isArray(p.keywords) ? p.keywords : []).filter(Boolean).join(' \u0001 ');
+    };
+    var _pPass = function (p, skip) {
+        var F = window.START_SIMILAR_FILTERS;
+        for (var k = 0; k < F.length; k++) {
+            var f = F[k]; if (f.key === skip) continue;
+            var want = S.f[f.key]; if (!want) continue;
+            if (f.get(p).indexOf(want) < 0) return false;
+        }
+        if (S.f.sim && !(p._sim >= window.DOC_SIMILAR_SCORE.min)) return false;
+        if (S.f.q && window._searchTokens && window._searchMatchAll) {
+            if (!window._searchMatchAll(_pText(p), window._searchTokens(S.f.q))) return false;
+        } else if (S.f.q && _pText(p).toLowerCase().indexOf(S.f.q.toLowerCase()) < 0) return false;
+        return true;
+    };
+    var _filterBarHtml = function () {
+        var all = S.projects || [];
+        var selSt = window._uiSelectStyle ? function (on) { return window._uiSelectStyle(on); } : function () { return 'height:22px; font-size:11px;'; };
+        var inSt = window._uiInputStyle ? window._uiInputStyle() : 'height:22px; font-size:11px;';
+        var h = '<div class="ss-filter-bar" style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin-bottom:6px;">'
+              + '<input id="ss-f-q" type="search" placeholder="' + _esc(_t('🔍 모델·멤버·키워드…', '🔍 Search')) + '" value="' + _esc(S.f.q) + '"'
+              + ' oninput="window._ssFilter(\'q\', this.value)" style="' + inSt + ' width:220px;">';
+        window.START_SIMILAR_FILTERS.forEach(function (f) {
+            var cnt = {};
+            all.forEach(function (p) { f.get(p).forEach(function (v) { if (v) cnt[v] = (cnt[v] || 0) + 1; }); });
+            var keys = Object.keys(cnt).sort(function (a, b) {
+                var na = parseFloat(a), nb = parseFloat(b);
+                if (!isNaN(na) && !isNaN(nb)) return na - nb;
+                return a.localeCompare(b);
+            });
+            if (!keys.length) return;
+            var cur = S.f[f.key] || '';
+            h += '<select data-ss-f="' + f.key + '" onchange="window._ssFilter(\'' + f.key + '\', this.value)" style="' + selSt(!!cur) + ' max-width:150px;">'
+               + '<option value="">' + _esc(_t(f.ko + ' 전체', 'All ' + f.en)) + '</option>';
+            keys.forEach(function (v) { h += '<option value="' + _esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + _esc(v + ' (' + cnt[v] + ')') + '</option>'; });
+            h += '</select>';
+        });
+        var pill = window._uiPillStyle ? window._uiPillStyle(S.f.sim) : '';
+        h += '<button type="button" onclick="window._ssFilter(\'sim\', ' + (!S.f.sim) + ')" title="' + _esc(_t('고객사·프로젝트·인치·팀이 비슷한 프로젝트만', 'Similar projects only')) + '" style="' + pill + '">★ ' + _esc(_t('유사만', 'Similar')) + '</button>';
+        var any = S.f.q || S.f.sim || window.START_SIMILAR_FILTERS.some(function (f) { return S.f[f.key]; });
+        if (any) h += '<button type="button" onclick="window._ssFilterReset()" title="' + _esc(_t('필터 해제', 'Clear filters')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger', true) : '') + '">↺</button>';
+        h += '<span id="ss-f-count" style="font-size:11px; color:#888; margin-left:4px;"></span></div>';
+        return h;
+    };
+    var _renderPlist = function () {
+        var box = document.getElementById('ss-plist'); if (!box) return;
+        var all = S.projects || [];
+        if (!S.projects) { box.innerHTML = '<div style="padding:16px 10px; text-align:center; color:#999; font-size:12.5px;">⏳ ' + _esc(_t('목록 읽는 중…', 'Loading…')) + '</div>'; return; }
+        var list = all.filter(function (p) { return _pPass(p); });
+        var cnt = document.getElementById('ss-f-count'); if (cnt) cnt.textContent = list.length + ' / ' + all.length;
+        if (!list.length) { box.innerHTML = '<div style="padding:16px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('조건에 맞는 프로젝트가 없습니다.', 'No matching project.')) + '</div>'; return; }
+        var td = 'padding:4px 8px; border-bottom:1px solid var(--ui-cell-line, #dee2e6);';
+        var h = '<table class="ss-plist-tbl ui-hover-rows" style="border-collapse:collapse; width:100%; font-size:12px;"><tbody>';
+        list.forEach(function (p) {
+            var on = p.drive_file_id === S.projId;
+            var nm = [p.customer, p.model].filter(Boolean).join(' · ') || p.file_name;
+            var inch = _simInch(p.inch);
+            h += '<tr data-ss-pid="' + _esc(p.drive_file_id) + '" onclick="window._ssPickProject(this.getAttribute(\'data-ss-pid\'))" style="cursor:pointer;' + (on ? ' background:#fff3cd;' : '') + '">'
+               + '<td style="' + td + ' width:16px; color:#e8a400;">' + (p._sim >= window.DOC_SIMILAR_SCORE.min ? '★' : '') + '</td>'
+               + '<td style="' + td + '">' + _esc(nm) + '</td>'
+               + '<td style="' + td + ' width:48px; text-align:center; color:#555;">' + _esc(inch ? inch + '"' : '') + '</td>'
+               + '<td style="' + td + ' width:80px; text-align:center; color:#555;">' + _esc(p.team || '') + '</td>'
+               + '<td style="' + td + ' width:70px; text-align:center; color:#888;">' + _esc(p.assignee || '') + '</td></tr>';
+        });
+        box.innerHTML = h + '</tbody></table>';
+    };
+    window._ssFilter = function (k, v) {
+        S.f[k] = (k === 'sim') ? !!v : String(v || '');
+        if (k === 'q') { _renderPlist(); return; }
+        _render();
+    };
+    window._ssFilterReset = function () { S.f = { q: '', sim: false }; _render(); };
     var _render = function () {
         var body = document.getElementById('doccopy-body'); if (!body) return;
         var a = A(S.id); if (!a) return;
@@ -260,14 +344,9 @@
         if (S.src === 'here') {
             list = window._ssHereCandidates(S.id);
         } else {
-            h += '<div style="margin-bottom:8px;"><select onchange="window._ssPickProject(this.value)" style="height:28px; max-width:100%; font-size:12px; border:1px solid var(--ui-cell-line, #dee2e6); border-radius:6px; font-family:inherit;">'
-               + '<option value="">' + _esc(S.projects ? _t('— 프로젝트 고르기 (' + S.projects.length + ') —', '— pick a project —') : _t('목록 읽는 중…', 'Loading…')) + '</option>';
-            (S.projects || []).forEach(function (p) {
-                var nm = (p._sim >= window.DOC_SIMILAR_SCORE.min ? '★ ' : '') + ([p.customer, p.model].filter(Boolean).join(' · ') || p.file_name);
-                h += '<option value="' + _esc(p.drive_file_id) + '"' + (p.drive_file_id === S.projId ? ' selected' : '') + '>'
-                   + _esc(nm + (p.team ? '  [' + p.team + ']' : '') + (p.assignee ? '  👤' + p.assignee : '')) + '</option>';
-            });
-            h += '</select></div>';
+            // 🔎 [2026-12-08 사용자 요청 "유사 문서를 찾으려면 인치·고객 등 필터 검색"] 드롭다운 하나 → 찾기칸 + 고객사·인치·팀·제품군 + ★ 유사만
+            //    목록은 _ssRenderPlist 가 따로 그린다(찾기칸에 치는 동안 포커스가 안 날아가게)
+            h += _filterBarHtml() + '<div id="ss-plist" style="max-height:230px; overflow-y:auto; margin-bottom:10px; border:1px solid var(--ui-cell-line, #dee2e6); border-radius:6px;"></div>';
             if (S.file) list = (a.candidates(S.file, true) || []).filter(function (x) { return x && x.n > 0; });
         }
         S.list = list;
@@ -290,6 +369,7 @@
             h += '</tbody></table>';
         }
         body.innerHTML = h;
+        if (S.src === 'other') _renderPlist();
     };
     window._ssRenderPicker = _render;
     window._ssDo = function (i, mode) {

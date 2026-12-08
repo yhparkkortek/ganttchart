@@ -25,7 +25,7 @@ f.onload = async function () {
 
     // ── 경계 가짜: 다른 프로젝트 ──
     var reads = [];
-    W._loadProjectIndexForModal = async function () { return [{ drive_file_id: 'p2', customer: 'LNW>S32', model: 'OTHER', inch: '32', team: '' }, { drive_file_id: 'p3', customer: 'ZZZ', model: 'FAR', inch: '55' }]; };
+    W._loadProjectIndexForModal = async function () { return [{ drive_file_id: 'p2', customer: 'LNW>S32', model: 'OTHER', inch: '32', team: '' }, { drive_file_id: 'p3', customer: 'ZZZ', model: 'FAR', inch: '55', team: '개발1팀', units: ['MVD'] }, { drive_file_id: 'p4', customer: 'LNW>K27', model: 'K27', inch: '27"', team: '개발3팀', assignee: '홍길동' }]; };
     var OTHER = { tabData: {
       briefSpecByUnit: { A1: [{ type: 'Panel', sub: '', modelA: 'OTHER PANEL', note: '' }, { type: 'Brightness', sub: '', modelA: '400nit', note: 'typ' }] },
       resolutionSpecByUnit: { A1: {} } } };
@@ -160,6 +160,31 @@ f.onload = async function () {
     chk(!D.getElementById('ss-banner-doc'), 'Document 띠 사라짐');
     W._docCopyOpen(); await sleep(150);
     chk(/DR \/ DVR/.test(D.getElementById('doccopy-title').textContent) && /파일에서/.test(D.getElementById('doccopy-body').textContent), '📂 불러오기 창(옛 입구) — 파일에서 단추');
+
+    // ── ⑦ 다른 프로젝트 찾기·필터(2026-12-08) ──
+    W._ssSource('other'); await sleep(250);
+    var bar = D.querySelector('#doccopy-body .ss-filter-bar');
+    chk(!!bar && D.getElementById('ss-f-q') && bar.querySelector('select[data-ss-f="cust"]') && bar.querySelector('select[data-ss-f="inch"]'), '필터 줄 — 찾기칸·고객사·인치');
+    var prow = function () { return [].slice.call(D.querySelectorAll('#ss-plist tr[data-ss-pid]')).map(function (r) { return r.getAttribute('data-ss-pid'); }); };
+    chk(prow().length === 3, '처음엔 전부 3건 (' + prow().join(',') + ')');
+    var isel = bar.querySelector('select[data-ss-f="inch"]');
+    chk([].slice.call(isel.options).map(function (o) { return o.value; }).join('|') === '|27"|32"|55"', '인치 선택지는 숫자 순 (' + [].slice.call(isel.options).map(function (o) { return o.value; }).join('|') + ')');
+    isel.value = '55"'; isel.dispatchEvent(new Event('change')); await sleep(80);
+    chk(prow().join(',') === 'p3', '인치 55" → p3 만');
+    W._ssFilterReset(); await sleep(50);
+    var cs = D.querySelector('#doccopy-body select[data-ss-f="cust"]'); cs.value = 'LNW'; cs.dispatchEvent(new Event('change')); await sleep(80);
+    chk(prow().sort().join(',') === 'p2,p4', '고객사 LNW → p2,p4 (' + prow().join(',') + ')');
+    var q = D.getElementById('ss-f-q'); q.focus(); q.value = '홍길동'; q.dispatchEvent(new Event('input')); await sleep(80);
+    chk(prow().join(',') === 'p4' && D.activeElement === D.getElementById('ss-f-q'), '찾기 "홍길동"(담당자) → p4, 치는 동안 포커스 유지');
+    chk(/1 \/ 3/.test(D.getElementById('ss-f-count').textContent), '개수 1 / 3');
+    W._ssFilterReset(); await sleep(50);
+    var simB = [].slice.call(D.querySelectorAll('#doccopy-body .ss-filter-bar button')).filter(function (b) { return /유사만/.test(b.textContent); })[0];
+    simB.click(); await sleep(80);
+    chk(prow().join(',') === 'p2,p4', '★ 유사만 → 같은 고객사 p2,p4 · 먼 p3 빠짐 (' + prow().join(',') + ')');
+    W._ssFilterReset(); await sleep(50);
+    var r3 = D.querySelector('#ss-plist tr[data-ss-pid="p3"]'); reads.length = 0; r3.click(); await sleep(250);
+    chk(reads[0] === 'p3' && D.querySelector('#ss-plist tr[data-ss-pid="p3"]').style.background, '행을 누르면 그 프로젝트를 읽고 표시');
+    if (/[?&]shot/.test(location.search)) { await sleep(100); document.getElementById('out').textContent = 'SHOT'; return; }
     W._docCopyClose();
     W.gapi.client.drive.files.get = realGet;
   } catch (e) { if (e.message !== 'skip') out.push('ERR ' + (e && e.stack || e)); }
