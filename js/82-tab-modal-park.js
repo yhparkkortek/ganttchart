@@ -40,6 +40,8 @@
         'doccie-overlay', 'docgw-overlay', 'docimp-overlay', 'doccopy-overlay',
         // 🖥 지원 해상도(Customer SPEC·Document)
         'respick-overlay', 'resedid-overlay',
+        // 💡 LED BAR 상세 SPEC(Customer SPEC)
+        'ledbar-overlay',
         // 🗂 PARTS
         'pc-add-modal', 'pc-spec-modal', 'ep-lightbox-modal', 'ep-add-modal', 'ep-pinmap-modal',
         'ep-spec-modal', 'pp-pick-modal', 'elec-bom-overlay',

@@ -5650,7 +5650,7 @@
     // ⚠️ [2026-12-03 사용자 신고 "'~하는 중' 으로 오래 있고 다른 페이지 갔다 와야 도면이 보인다"] 기다림 표시를
     //    Document 본문에서만 찾아, 고객 사양 하단 상자(#bs-cust-drawing)는 미리보기가 다 돼도 다시 안 그려졌다.
     var _pmRepaint = function () {
-        if (document.querySelector('#doc-page-body [data-doc-pm-wait], #bs-cust-drawing [data-doc-pm-wait]')) window._docRender();
+        if (document.querySelector('#doc-page-body [data-doc-pm-wait], #bs-cust-drawing [data-doc-pm-wait], #ledbar-box [data-doc-pm-wait]')) window._docRender();
     };
     var _pmRenderPage = async function (k, p) {
         var pk = k + '#' + p;
@@ -11840,6 +11840,295 @@
             ev.preventDefault(); ev.stopPropagation();
             window._docAttachAdd(CUST_DRAWING_FORM, zone.getAttribute('data-doc-att'), files);
         });
+    })();
+    // ── 💡 [2026-12-08 사용자 요청] LED BAR 상세 SPEC 창 ─────────────────────────────────────────────
+    //  "LED BAR 상세 SPEC 을 적을 수 있는 모달 + LED 도면 저장 + LED String 전압·전류 행에 여는 버튼".
+    //  · 표는 사람이 적는 칸(노랑 — LED 수량·String 수·PKG 전류·전압)과 계산 칸(Bar 당/String 내 PKG 수량·Total 전류·
+    //    Total 전압·소비전력)으로 나뉜다. 계산: String 내 PKG = LED ÷ String · Total 전류 = String × PKG 전류 ·
+    //    Total 전압 = String 내 PKG × PKG 전압 · 소비전력 = Total 전류 × Total 전압(AI 0회).
+    //  · 저장은 모델(제품구분자)마다 `tabData.ledBarSpecByUnit[모델].rows` · 도면은 고객 도면과 같은 사진 칸(photomark)을
+    //    숨은 서식 `led-bar` 로 — 바이트는 NAS `DOCUMENT/<프로젝트>/LED BAR/attach`, 📍 표시·PDF 미리보기 그대로.
+    //  · 여는 버튼은 고객 사양 표에서 줄 이름이 `LED_BAR_SPEC_ROWS`(데이터)인 줄에 단다.
+    var LED_BAR_FORM = 'led-bar';
+    window.LED_BAR_SPEC_ROWS = window.LED_BAR_SPEC_ROWS || ['LED String Current', 'LED String Voltage'];
+    if (!window.DOC_FORMS.some(function (f) { return f.id === LED_BAR_FORM; })) {
+        window.DOC_FORMS.push({
+            id: LED_BAR_FORM, icon: '💡', label: 'LED BAR 도면', folder: 'LED BAR', hidden: true, ownFolder: true,
+            sections: [{ title: 'LED 도면', kind: 'photomark', key: 'att_led_bar',
+                         hint: _t('LED BAR 도면(그림·PDF·오피스)을 끌어다 놓거나 Ctrl+V 로 붙여 주세요. 그림을 누르면 번호 표시(📍)를 추가할 수 있습니다.',
+                                  'Drop or paste LED bar drawings. Click an image to add a numbered mark.') }]
+        });
+    }
+    // 열 — in: 사람이 적는 칸(key 면 노랑), calc: 계산 칸
+    window.LED_BAR_COLS = window.LED_BAR_COLS || [
+        { k: 'name', ko: '구분', en: 'LED', inp: 'text', w: 74 },
+        { k: 'led', ko: 'LED\n수량', en: 'LED\nqty', inp: 'num', key: true },
+        { k: 'bar', ko: 'Bar\n수량', en: 'Bar\nqty', inp: 'num' },
+        { k: 'perBar', ko: 'Bar 당\nPKG 수량', en: 'PKG\nper bar', calc: true },
+        { k: 'str', ko: 'String\n수', en: 'String\nqty', inp: 'num', key: true },
+        { k: 'perStr', ko: 'String 내\nPKG 수량', en: 'PKG\nper string', calc: true },
+        { k: 'i', ko: 'PKG\n전류(A)', en: 'PKG\ncurrent(A)', inp: 'num', key: true },
+        { k: 'v', ko: 'PKG\n전압(V)', en: 'PKG\nvoltage(V)', inp: 'num', key: true },
+        { k: 'ti', ko: 'Total\n전류(A)', en: 'Total\ncurrent(A)', calc: true },
+        { k: 'tv', ko: 'Total\n전압(V)', en: 'Total\nvoltage(V)', calc: true },
+        { k: 'w', ko: '소비전력\n(W)', en: 'Power\n(W)', calc: true },
+        { k: 'note', ko: '비고', en: 'Note', inp: 'text', w: 120 }
+    ];
+    var _ledNum = function (v) {
+        var m = String(v == null ? '' : v).replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+        return m ? parseFloat(m[0]) : NaN;
+    };
+    var _ledFmt = function (x) {
+        if (!isFinite(x)) return '';
+        return String(Math.round(x * 10000) / 10000);
+    };
+    /** 한 줄 계산 — { perBar, perStr, ti, tv, w, uneven:{perBar,perStr} } (못 셈 = NaN) */
+    window._ledBarCalc = function (r) {
+        var led = _ledNum(r.led), bar = _ledNum(r.bar), str = _ledNum(r.str), i = _ledNum(r.i), v = _ledNum(r.v);
+        var o = { uneven: {} };
+        o.perBar = bar > 0 ? led / bar : NaN;
+        o.perStr = str > 0 ? led / str : NaN;
+        o.ti = str * i;
+        o.tv = o.perStr * v;
+        o.w = o.ti * o.tv;
+        o.uneven.perBar = isFinite(o.perBar) && Math.abs(o.perBar - Math.round(o.perBar)) > 1e-9;
+        o.uneven.perStr = isFinite(o.perStr) && Math.abs(o.perStr - Math.round(o.perStr)) > 1e-9;
+        return o;
+    };
+    var _ledUnit = function () { return window.mcActiveUnit || '_'; };
+    var _ledStore = function () {
+        window.tabData = window.tabData || {};
+        var td = window.tabData;
+        td.ledBarSpecByUnit = td.ledBarSpecByUnit || {};
+        var u = _ledUnit();
+        td.ledBarSpecByUnit[u] = td.ledBarSpecByUnit[u] || { rows: [] };
+        if (!Array.isArray(td.ledBarSpecByUnit[u].rows)) td.ledBarSpecByUnit[u].rows = [];
+        return td.ledBarSpecByUnit[u];
+    };
+    /** 읽기만(없으면 만들지 않는다 — 그리기만 해도 저장이 커지지 않게) */
+    window._ledBarRows = function (unit) {
+        var td = window.tabData || {}, by = td.ledBarSpecByUnit || {};
+        var st = by[unit || _ledUnit()];
+        return (st && Array.isArray(st.rows)) ? st.rows : [];
+    };
+    var _ledDirty = function () { if (typeof window._markNonGanttDirty === 'function') window._markNonGanttDirty(); };
+    var _ledOpen = function () { var ov = document.getElementById('ledbar-overlay'); return !!(ov && ov.style.display !== 'none'); };
+
+    var _ledEnsureCss = function () {
+        if (document.getElementById('ledbar-css')) return;
+        var st = document.createElement('style');
+        st.id = 'ledbar-css';
+        st.textContent = '#ledbar-tbl { border-collapse:collapse; width:100%; font-size:12.5px; }'
+            + '#ledbar-tbl th { background:var(--ui-head-tint, #e0f5f7); color:var(--ui-accent, #00707d); font-weight:600; padding:6px 4px;'
+            + ' border:1px solid var(--ui-cell-line, #cfd8e3); text-align:center; white-space:pre-line; line-height:1.25; }'
+            + '#ledbar-tbl td { border:1px solid var(--ui-cell-line, #cfd8e3); padding:0; text-align:center; height:30px; }'
+            + '#ledbar-tbl td.ledbar-no { width:34px; color:#888; font-size:11.5px; cursor:pointer; }'
+            + '#ledbar-tbl td.ledbar-no:hover { background:var(--ui-zebra, #f3f6f8); }'
+            + '#ledbar-tbl td input { width:100%; box-sizing:border-box; border:0; background:transparent; text-align:center;'
+            + ' font:inherit; color:#333; padding:6px 4px; outline-offset:-2px; }'
+            + '#ledbar-tbl td.ledbar-key { background:#fff3bf; }'
+            + '#ledbar-tbl td.ledbar-calc { background:#f8f9fa; color:#333; padding:6px 6px; text-align:right; }'
+            + '#ledbar-tbl td.ledbar-calc.ledbar-warn { color:#d9480f; font-weight:600; }'
+            + '#ledbar-tbl td.ledbar-txt input { text-align:left; }'
+            + '#ledbar-tbl tfoot td { background:var(--ui-zebra, #f3f6f8); font-weight:600; padding:6px; }'
+            + '#ledbar-draw .bs-cd-tbl { width:100%; border-collapse:collapse; }'
+            + '.bs-ledbar-btn { position:absolute; right:4px; top:50%; margin-top:-10px; height:20px; padding:0 7px; border-radius:10px;'
+            + ' border:1px solid #cfd8e3; background:#fff; color:var(--ui-accent, #00707d); font-size:11px; line-height:18px; cursor:pointer; z-index:2; }'
+            + '.bs-ledbar-btn:hover { background:var(--ui-head-tint, #e0f5f7); }'
+            + '.bs-ledbar-btn.bs-ledbar-has { background:var(--ui-accent, #00707d); border-color:var(--ui-accent, #00707d); color:#fff; }'
+            + 'td.bs-ledbar-td { position:relative; }';
+        document.head.appendChild(st);
+    };
+
+    var _ledRowHtml = function (r, i) {
+        var c = window._ledBarCalc(r);
+        var h = '<tr data-led-i="' + i + '"><td class="ledbar-no" data-led-no="' + i + '" title="' + _esc(_t('눌러서 행 이동·추가·삭제', 'Click to move / add / delete row')) + '">' + (i + 1) + '</td>';
+        window.LED_BAR_COLS.forEach(function (col) {
+            if (col.calc) {
+                h += '<td class="ledbar-calc' + (c.uneven[col.k] ? ' ledbar-warn' : '') + '" data-led-calc="' + col.k + '"'
+                    + (c.uneven[col.k] ? ' title="' + _esc(_t('나누어떨어지지 않습니다 — 수량을 확인해 주세요', 'Not evenly divisible — check the quantities')) + '"' : '')
+                    + '>' + _esc(_ledFmt(c[col.k])) + '</td>';
+            } else {
+                h += '<td class="' + (col.key ? 'ledbar-key' : '') + (col.inp === 'text' ? ' ledbar-txt' : '') + '"'
+                    + (col.w ? ' style="width:' + col.w + 'px;"' : '') + '><input data-led-k="' + col.k + '" value="' + _esc(r[col.k] == null ? '' : r[col.k]) + '"'
+                    + (col.inp === 'num' ? ' inputmode="decimal"' : '') + '></td>';
+            }
+        });
+        return h + '</tr>';
+    };
+    var _ledFootHtml = function (rows) {
+        if (rows.length < 2) return '';
+        var sumW = 0, sumI = 0, any = false;
+        rows.forEach(function (r) { var c = window._ledBarCalc(r); if (isFinite(c.w)) { sumW += c.w; any = true; } if (isFinite(c.ti)) sumI += c.ti; });
+        if (!any) return '';
+        var span = window.LED_BAR_COLS.length + 1;
+        return '<tfoot><tr><td colspan="' + span + '" style="text-align:right;">'
+            + _esc(_t('합계 — Total 전류 ', 'Total — current ')) + _esc(_ledFmt(sumI)) + ' A · '
+            + _esc(_t('소비전력 ', 'power ')) + _esc(_ledFmt(sumW)) + ' W</td></tr></tfoot>';
+    };
+    var _ledTableRender = function () {
+        var wrap = document.getElementById('ledbar-tblwrap');
+        if (!wrap) return;
+        var rows = window._ledBarRows();
+        var view = rows.length ? rows : [{}];   // 빈 줄 하나는 보여만 준다(적으면 그때 저장)
+        var h = '<table id="ledbar-tbl"><thead><tr><th>No.</th>';
+        window.LED_BAR_COLS.forEach(function (col) { h += '<th>' + _esc(_t(col.ko, col.en || col.ko)) + '</th>'; });
+        h += '</tr></thead><tbody>' + view.map(_ledRowHtml).join('') + '</tbody>' + _ledFootHtml(rows) + '</table>'
+            + '<div style="font-size:11px; color:#888; margin-top:6px;">'
+            + _esc(_t('노란 칸을 적으면 나머지는 계산됩니다 — String 내 PKG = LED ÷ String · Total 전류 = String × PKG 전류 · Total 전압 = String 내 PKG × PKG 전압 · 소비전력 = Total 전류 × Total 전압',
+                      'Fill the yellow cells; the rest is calculated.')) + '</div>';
+        wrap.innerHTML = h;
+    };
+    var _ledDrawRender = function () {
+        var box = document.getElementById('ledbar-draw');
+        if (!box) return;
+        var fm = _formById(LED_BAR_FORM), sec = fm.sections[0];
+        var n = ((_docData(LED_BAR_FORM).att || {})[sec.key] || []).length;
+        box.innerHTML = '<div style="font-weight:600; color:var(--ui-accent, #00707d); margin:14px 0 6px;">📐 '
+            + _esc(_t('LED 도면', 'LED drawings')) + (n ? ' <span style="color:#888; font-weight:normal;">(' + n + ')</span>' : '') + '</div>'
+            + '<table class="bs-cd-tbl"><tbody>' + _pmSectionHtml(LED_BAR_FORM, sec) + '</tbody></table>';
+        [].slice.call(box.querySelectorAll('[data-doc-att]')).forEach(function (zone) {
+            zone.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.stopPropagation(); zone.style.background = '#eef7ff'; });
+            zone.addEventListener('dragleave', function () { zone.style.background = ''; });
+            zone.addEventListener('drop', function (ev) {
+                ev.preventDefault(); ev.stopPropagation(); zone.style.background = '';
+                window._docAttachAdd(LED_BAR_FORM, zone.getAttribute('data-doc-att'), ev.dataTransfer.files);
+            });
+        });
+    };
+    var _ledTitle = function () {
+        var el = document.getElementById('ledbar-title');
+        var u = window.mcActiveUnit || '';
+        if (el) el.textContent = '💡 ' + _t('LED BAR 상세 SPEC', 'LED BAR detail spec') + (u ? ' — ' + u : '');
+    };
+    window.ledBarSpecOpen = function () {
+        _ledEnsureCss();
+        var ov = document.getElementById('ledbar-overlay');
+        if (!ov) {
+            ov = document.createElement('div');
+            ov.id = 'ledbar-overlay';
+            ov.style.cssText = 'display:flex; position:fixed; inset:0; z-index:9600; pointer-events:none; background:none;';
+            ov.innerHTML = '<div id="ledbar-box" style="pointer-events:all; position:fixed; left:50%; top:6%;'
+                + ' transform:translateX(-50%); width:min(1100px,95vw); max-height:88vh; display:flex; flex-direction:column;'
+                + ' background:#fff; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); overflow:hidden;">'
+                + '<div id="ledbar-head" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between;'
+                + ' padding:13px 18px; font-weight:bold; font-size:13px; cursor:grab;"><span id="ledbar-title"></span>'
+                + '<button onclick="window.ledBarSpecClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+                + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></div>'
+                + '<div id="ledbar-body" style="flex:1; min-height:0; overflow:auto; padding:14px 18px;">'
+                + '<div id="ledbar-tblwrap"></div><div id="ledbar-draw"></div></div></div>';
+            document.body.appendChild(ov);
+            if (window._makeDraggable) { try { window._makeDraggable('ledbar-box', 'ledbar-head'); } catch (e) { /* 〃 */ } }
+            if (window._bindClickToFront) { try { window._bindClickToFront('ledbar-overlay'); } catch (e) { /* 〃 */ } }
+            var tw = ov.querySelector('#ledbar-tblwrap');
+            tw.addEventListener('input', function (e) {
+                var inp = e.target.closest && e.target.closest('input[data-led-k]');
+                if (!inp) return;
+                var tr = inp.closest('tr[data-led-i]');
+                var i = +tr.getAttribute('data-led-i');
+                var st = _ledStore();
+                while (st.rows.length <= i) st.rows.push({});
+                st.rows[i][inp.getAttribute('data-led-k')] = inp.value;
+                _ledDirty();
+                var c = window._ledBarCalc(st.rows[i]);
+                [].slice.call(tr.querySelectorAll('[data-led-calc]')).forEach(function (td) {
+                    var k = td.getAttribute('data-led-calc');
+                    td.textContent = _ledFmt(c[k]);
+                    td.classList.toggle('ledbar-warn', !!c.uneven[k]);
+                });
+                var tbl = document.getElementById('ledbar-tbl'), ft = tbl && tbl.querySelector('tfoot');
+                var nh = _ledFootHtml(st.rows);
+                if (ft) ft.outerHTML = nh || ''; else if (nh && tbl) tbl.insertAdjacentHTML('beforeend', nh);
+                if (window._bsPaintStdDots) window._bsPaintStdDots();
+            });
+            tw.addEventListener('click', function (e) {
+                var no = e.target.closest && e.target.closest('td[data-led-no]');
+                if (!no || !window._rowOpsOpen) return;
+                var cellAt = function (i) { return document.querySelector('#ledbar-tbl td[data-led-no="' + i + '"]'); };
+                var opsFor = function (i0) {
+                    var cur = i0;
+                    var run = function (fn) { var st = _ledStore(); if (!st.rows.length) st.rows.push({}); var n = fn(st.rows); _ledDirty(); _ledTableRender(); return n == null ? null : cellAt(n); };
+                    return {
+                        up: function () { return run(function (r) { if (cur <= 0) return cur; var t = r[cur]; r[cur] = r[cur - 1]; r[cur - 1] = t; cur--; return cur; }); },
+                        down: function () { return run(function (r) { if (cur >= r.length - 1) return cur; var t = r[cur]; r[cur] = r[cur + 1]; r[cur + 1] = t; cur++; return cur; }); },
+                        add: function () { return run(function (r) { r.splice(cur + 1, 0, {}); cur++; return cur; }); },
+                        del: function () { return run(function (r) { r.splice(cur, 1); return null; }); }
+                    };
+                };
+                window._rowOpsOpen(no, opsFor(+no.getAttribute('data-led-no')));
+            });
+        }
+        ov.style.display = 'flex';
+        if (window.bringModalToFront) { try { window.bringModalToFront('ledbar-overlay'); } catch (e) { /* 〃 */ } }
+        _ledTitle(); _ledTableRender(); _ledDrawRender();
+    };
+    window.ledBarSpecClose = function () {
+        var ov = document.getElementById('ledbar-overlay');
+        if (ov) ov.style.display = 'none';
+        if (window._rowOpsClose) { try { window._rowOpsClose(); } catch (e) { /* 〃 */ } }
+    };
+    if (window.PAGE_PARK_MODALS && window.PAGE_PARK_MODALS.indexOf('ledbar-overlay') < 0) window.PAGE_PARK_MODALS.push('ledbar-overlay');
+    (function () {
+        var orig = window._docRender;
+        window._docRender = function () {
+            if (_ledOpen()) { try { _ledDrawRender(); } catch (e) { console.warn('[led-bar] 도면 그리기 실패', e); } }
+            return orig.apply(this, arguments);
+        };
+        var later = function () { if (_ledOpen()) { try { _ledTitle(); _ledTableRender(); _ledDrawRender(); } catch (e) { /* 창만 */ } } };
+        ['mcSwitchUnit', 'populateTabData'].forEach(function (nm) {
+            var o = window[nm];
+            if (typeof o !== 'function') return;
+            window[nm] = function () { var r = o.apply(this, arguments); later(); return r; };
+        });
+        // 📋 Ctrl+V — 창이 열려 있으면 그림은 LED 도면으로(고객 도면 상자보다 먼저 받는다, 글자 붙여넣기는 그대로)
+        document.addEventListener('paste', function (ev) {
+            if (!_ledOpen()) return;
+            var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(ev, 'led') : [];
+            if (!files.length) return;
+            var zone = document.querySelector('#ledbar-draw [data-doc-att]');
+            if (!zone) return;
+            ev.preventDefault(); ev.stopPropagation();
+            window._docAttachAdd(LED_BAR_FORM, zone.getAttribute('data-doc-att'), files);
+        }, true);
+        // 🔘 고객 사양 표 — LED String 전류·전압 줄에 '상세 SPEC' 버튼(점 칠하기 뒤에 같이 단다)
+        var normL = function (x) { return String(x || '').replace(/\s+/g, '').toUpperCase(); };
+        var paint = function () {
+            var tb = document.getElementById('briefspec-body');
+            if (!tb) return;
+            _ledEnsureCss();
+            var want = (window.LED_BAR_SPEC_ROWS || []).map(normL);
+            var rows = window._ledBarRows(), sumW = 0, any = false;
+            rows.forEach(function (r) { var c = window._ledBarCalc(r); if (isFinite(c.w)) { sumW += c.w; any = true; } });
+            Array.prototype.forEach.call(tb.rows, function (tr) {
+                var ti = tr.querySelector('input[data-field="type"]');
+                if (!ti) return;
+                var si = tr.querySelector('input[data-field="sub"]');
+                var lab = normL((si && String(si.value || '').trim()) || ti.value);
+                var td = (si || ti).closest('td');
+                var btn = td.querySelector('.bs-ledbar-btn');
+                if (want.indexOf(lab) < 0) { if (btn) { btn.remove(); td.classList.remove('bs-ledbar-td'); } return; }
+                td.classList.add('bs-ledbar-td');
+                if (!btn) {
+                    btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'bs-ledbar-btn';
+                    btn.textContent = _t('상세 SPEC', 'Detail');
+                    td.appendChild(btn);
+                }
+                btn.classList.toggle('bs-ledbar-has', rows.length > 0);
+                btn.title = _t('LED BAR 상세 SPEC · 도면 열기', 'Open LED BAR detail spec · drawings')
+                    + (any ? _t(' — 소비전력 ', ' — power ') + _ledFmt(sumW) + ' W' : '');
+            });
+        };
+        var o = window._bsPaintStdDots;
+        if (typeof o === 'function') window._bsPaintStdDots = function () { var r = o.apply(this, arguments); try { paint(); } catch (e) { /* 버튼만 */ } return r; };
+        document.addEventListener('click', function (e) {
+            var b = e.target && e.target.closest && e.target.closest('#briefspec-body .bs-ledbar-btn');
+            if (!b) return;
+            e.preventDefault(); e.stopPropagation();
+            window.ledBarSpecOpen();
+        }, true);
+        setTimeout(paint, 0);
     })();
     var boot = function () {
         if (!document.getElementById('doc-page-body')) return;
