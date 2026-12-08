@@ -158,8 +158,8 @@
         try {
             var an = analyze(), inboxKb = kb(sizeOf('gantt_task_inbox'));
             logReport('storage_full', an);
-            return T('⚠️ 브라우저 저장 공간이 가득 찼습니다 (업무 보관함 ' + inboxKb + 'KB · 전체 약 ' + (an.total / 1048576).toFixed(1) + 'MB). 큰 항목: ' + topList(an, 3).join(', ') + '. [업무 보관함] 헤더의 🧹 저장공간 정리 버튼으로 정리해주세요.',
-                '⚠️ Browser storage is full (inbox ' + inboxKb + 'KB · total ~' + (an.total / 1048576).toFixed(1) + 'MB). Largest: ' + topList(an, 3).join(', ') + '. Use the 🧹 storage cleanup button in the Task Inbox header.');
+            return T('⚠️ 브라우저 저장 공간이 가득 찼습니다 (업무 보관함 ' + inboxKb + 'KB · 전체 약 ' + (an.total / 1048576).toFixed(1) + 'MB). 큰 항목: ' + topList(an, 3).join(', ') + '. ⚙️ 설정 ▸ 📬 메일 자동배치 설정 ▸ ⏱️ 수집설정에서 ‘처리된 업무 카드 보관 기간(일)’을 줄이면 공간이 생깁니다.',
+                '⚠️ Browser storage is full (inbox ' + inboxKb + 'KB · total ~' + (an.total / 1048576).toFixed(1) + 'MB). Largest: ' + topList(an, 3).join(', ') + '. Shorten ‘days to keep processed cards’ in ⚙️ Settings ▸ 📬 Mail auto-placement settings ▸ ⏱️ Collection Settings.');
         } catch (e) { return null; }
     };
     var _lastLogAt = 0;

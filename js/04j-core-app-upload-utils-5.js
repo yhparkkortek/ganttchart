@@ -1841,15 +1841,6 @@
         }
         const _ibxCloseBtn = document.getElementById('inbox-close-btn');
         if (_ibxCloseBtn) _ibxCloseBtn.title = _en ? 'Close' : '닫기';
-        // 💡 [2026-09-07 신규 버튼] "🧹 저장공간 정리" — 09-07에 새로 추가됐는데 이 정적 버튼 라벨 자체는
-        //    toggleLang() 등록이 빠져있었음(클릭 시 뜨는 확인창/토스트는 처음부터 이미 이중언어였음).
-        const _ibxCleanupBtn = document.getElementById('inbox-cleanup-storage-btn');
-        if (_ibxCleanupBtn) {
-            _ibxCleanupBtn.textContent = _en ? '🧹 Clean Up Storage' : '🧹 저장공간 정리';
-            _ibxCleanupBtn.title = _en
-                ? 'Clears the stored mail source from completed (placed/sent) items, and trims old items if too many have piled up, to free storage space.'
-                : '완료(배치됨/전송됨) 항목의 저장된 메일 원문을 지우고, 너무 많이 쌓였으면 오래된 항목을 정리해 저장 공간을 확보합니다.';
-        }
 
         const _ibxSubTexts = {
             'inbox-subqueue-header':     { ko:'📬 미분류 / 신규발신자', en:'📬 Unclassified / New Senders' },

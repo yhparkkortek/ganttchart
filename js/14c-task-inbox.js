@@ -147,7 +147,7 @@ window.TaskInbox = {
                 } catch (e3) { /* 그래도 부족 */ }
                 if (!recovered) {
                     const _why = window._storageDoctorWarnText && window._storageDoctorWarnText();
-                    if (window.showToast) window.showToast(_why || window._t('⚠️ 업무 보관함 저장 공간이 가득 찼습니다. [업무 보관함] 헤더의 🧹 저장공간 정리 버튼을 눌러주세요.', '⚠️ Task Inbox storage is full. Please click the 🧹 Clean up storage button in the [Task Inbox] header.'), 'error');
+                    if (window.showToast) window.showToast(_why || window._t('⚠️ 업무 보관함 저장 공간이 가득 찼습니다. 처리 끝난 카드가 쌓였다면 ⚙️ 설정 ▸ 📬 메일 자동배치 설정 ▸ ⏱️ 수집설정에서 ‘처리된 업무 카드 보관 기간(일)’을 줄여 주세요.', '⚠️ Task Inbox storage is full. Shorten ‘days to keep processed cards’ in ⚙️ Settings ▸ 📬 Mail auto-placement settings ▸ ⏱️ Collection Settings.'), 'error');
                     throw e2; // 자동 정리로도 부족하면 호출자에게 계속 알림 (기존 동작 유지)
                 }
             }
@@ -926,11 +926,11 @@ window._tiSearchPlaceTargets = function(it) {
     return { main: cands[0], extra: extra };
 };
 // 🔍 [2026-12-03 사용자 요청 "첨부와 같은 스타일로 검색 기능 통일화"] 다른 페이지와 같은 헤더 🔍 검색 버튼(js/22b `_hdrFindWidget`) —
-//    모달 헤더의 [🧹 저장공간 정리] 왼쪽. 누르면 뜨는 작은 상자에 입력칸·AND/OR·📅·개수·[📤 배치]·[🗑️ 삭제].
+//    모달 헤더의 [✕ 닫기] 왼쪽(2026-12-08 저장공간 정리 버튼 삭제). 누르면 뜨는 작은 상자에 입력칸·AND/OR·📅·개수·[📤 배치]·[🗑️ 삭제].
 //    ⚠️ 상자는 body 로 옮겨 붙인다 — 모달에 transform 이 걸려 있어 그 안의 position:fixed 는 엉뚱한 곳에 뜬다. 모달보다 위에(z-index).
 window._tiEnsureSearchBar = function() {
     if (window._tiFindW) return window._tiFindW;
-    const anchor = document.getElementById('inbox-cleanup-storage-btn');
+    const anchor = document.getElementById('inbox-close-btn');
     if (!anchor || !window._hdrFindWidget) return null;
     const w = window._hdrFindWidget({ id: 'inbox-search-bar', inputId: 'inbox-search-input', countId: 'inbox-search-count', dates: true,
         ko: '🔍 보관함 검색 — 업무명·메일 제목·보낸 사람·프로젝트… (쉼표로 여러 말)', en: '🔍 Search inbox — task, subject, sender, project… (commas: several words)',
@@ -1158,6 +1158,13 @@ window._tiBuildSummaryHtml = function(items) {
             const label = _en ? (_TI_STATUS_LABEL_EN[e[0]] || e[0]) : e[0];
             return chip(label, e[1], sc.bg, sc.fg, e[0], null);
         }).join('') +
+        // ℹ️ [2026-12-08 사용자 요청 "어디서 설정 값을 바꾸는지 말풍선으로"] 처리 끝난 카드 보관 기간과 바꾸는 곳.
+        //    누르면 그 설정 창(📬 메일 자동배치 설정)을 연다.
+        (function () { const _d = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : 1;
+            const _tip = _en
+                ? `🗓 Processed cards (auto-placed · placed · sent) leave the inbox after <b>${_d} day(s)</b>. Pending cards stay.<br>Only the mail key is kept, so the same mail is not added again.<br><br>⚙️ Change it: ⚙️ Settings ▸ 📬 Mail auto-placement settings ▸ ⏱️ Collection Settings ▸ <b>Days to keep processed cards</b><br>(click this icon to open the settings)`
+                : `🗓 처리 끝난 카드(자동배치·배치·전송)는 <b>${_d}일</b> 뒤 보관함에서 빠집니다. 대기 카드는 그대로입니다.<br>메일 열쇠는 남겨 두어 같은 메일이 다시 들어오지 않습니다.<br><br>⚙️ 바꾸는 곳: ⚙️ 설정 ▸ 📬 메일 자동배치 설정 ▸ ⏱️ 수집설정 ▸ <b>처리된 업무 카드 보관 기간(일)</b><br>(이 아이콘을 누르면 그 설정 창이 열립니다)`;
+            return `<span class="inbox-help-ico ti-keep-help" style="margin:0 6px 0 2px;cursor:pointer;">ℹ️<span class="inbox-help-tip">${_tip}</span></span>`; })() +
         // 🧭 [2026-11-23] 재판정 — 상태 칩과 같은 모양으로 그 줄 끝에 둔다(설정 모달까지 안 가도 되게).
         //    대기 카드 + 📭 미분류를 AI 없이 지금 규칙으로 다시 본다(js/74). 칩 클래스(ti-chip)를 안 쓰는 건 필터 클릭과 갈리게.
         (window.mailRouteRejudgePending
@@ -1366,6 +1373,7 @@ window.renderTaskInbox = function(opts) {
                 }
                 if (e.target.closest('.ti-undo-del')) { window._tiUndoBulkDelete(); return; }
                 if (e.target.closest('.ti-rejudge')) { window._tiRejudgeNow(); return; }
+                if (e.target.closest('.ti-keep-help')) { if (window.openMailAutoConfigModal) window.openMailAutoConfigModal(); return; }
                 if (e.target.closest('.ti-apvscan')) { if (window.approvalIntakeRun && !(window._approvalIntakeBusy && window._approvalIntakeBusy())) window.approvalIntakeRun({ manual: true }); return; }
                 const npEl = e.target.closest('.ti-newproj');
                 if (npEl) { window._tiNewProjectOpen(npEl.dataset.key); return; }

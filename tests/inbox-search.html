@@ -5,7 +5,7 @@
      실제로 그려진 버튼을 누른다. 가짜는 경계뿐: 프로젝트에 쓰는 함수 둘(_msAutoRegisterToProject·_msRegisterToProjectTargets)·바깥 요청(fetch).
      이 페이지(file://)의 localStorage 를 쓰고 끝나면 되돌린다 — 앱의 보관함은 건드리지 않는다.
      실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom file:///.../tests/inbox-search.html -->
-<div id="inbox-drag-handle" style="display:flex; justify-content:space-between; align-items:center; padding:8px;"><span>📦 AI 업무 보관함</span><div style="display:flex; gap:6px; align-items:center;"><button id="inbox-cleanup-storage-btn">🧹 저장공간 정리</button><button>✕</button></div></div>
+<div id="inbox-drag-handle" style="display:flex; justify-content:space-between; align-items:center; padding:8px;"><span>📦 AI 업무 보관함</span><div style="display:flex; gap:6px; align-items:center;"><button id="inbox-close-btn">🧹 저장공간 정리</button><button>✕</button></div></div>
 <div style="display:flex; flex-direction:column;">
   <div id="inbox-summary"></div>
   <div style="flex:1; overflow-y:auto;"><div id="inbox-list"></div></div>
@@ -53,7 +53,7 @@ window.fetch = async function (u) { if (/^https?:/.test(String(u))) return new R
         var inp = document.getElementById('inbox-search-input');
         var bar = document.getElementById('inbox-search-bar');
         ok(!!inp && !!bar, '헤더 🔍 검색이 생겼다(다른 페이지와 같은 위젯)');
-        ok(bar.nextElementSibling === document.getElementById('inbox-cleanup-storage-btn'), '자리 = 헤더의 [🧹 저장공간 정리] 왼쪽');
+        ok(bar.nextElementSibling === document.getElementById('inbox-close-btn'), '자리 = 헤더의 [✕ 닫기] 왼쪽');
         ok(inp.closest('.hdr-find-pop').parentElement === document.body, '검색 상자는 body 에(모달 transform 영향 없음)');
         bar.querySelector('.hdr-find-btn').click();
         ok(inp.closest('.hdr-find-pop').style.display === 'flex', '🔍 를 누르면 상자가 열린다');

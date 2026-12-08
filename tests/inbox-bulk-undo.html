@@ -6,7 +6,7 @@
      이 페이지(file://)의 localStorage 를 쓰고 끝나면 되돌린다.
      실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=20000 --dump-dom file:///.../tests/inbox-bulk-undo.html -->
 <div id="task-inbox-overlay" style="display:flex;">
-<div id="inbox-drag-handle"><span>📦 AI 업무 보관함</span><button id="inbox-cleanup-storage-btn">🧹</button></div>
+<div id="inbox-drag-handle"><span>📦 AI 업무 보관함</span><button id="inbox-close-btn">🧹</button></div>
 <div id="inbox-summary"></div><div id="inbox-list"></div>
 </div>
 <div id="dist-step2"></div>
@@ -38,6 +38,12 @@ window.showToast = function () {};
         var uids = function () { return window.TaskInbox.load().map(function (x) { return x.uid; }).sort().join(','); };
         var ctrlZ = function () { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); };
 
+        // ⓪ 보관 기간 말풍선 — 지금 값·바꾸는 곳을 알려 주고, 누르면 그 설정 창
+        var kh = sum().querySelector('.ti-keep-help');
+        ok(!!kh && /1일/.test(kh.textContent) && /메일 자동배치 설정/.test(kh.textContent) && /수집설정/.test(kh.textContent) && /보관 기간/.test(kh.textContent), 'ℹ️ 말풍선: 1일 · 바꾸는 곳 안내');
+        var opened = 0; window.openMailAutoConfigModal = function () { opened++; };
+        kh.click(); await sleep(30);
+        ok(opened === 1, 'ℹ️ 누르면 메일 자동배치 설정 창');
         // ① 자동배치됨 칩 → 휴지통
         chipOf('자동배치됨').click();
         sum().querySelector('.ti-bulk-del').click(); await sleep(50);
