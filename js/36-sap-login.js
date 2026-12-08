@@ -8,6 +8,9 @@
     'use strict';
     const BASE = 'http://127.0.0.1:5000';
     const T = function (ko, en) { return window._t ? window._t(ko, en) : ko; };
+    // 🏭 [2026-12-08 사용자 요청] 팀 공통 접속값 — 사람마다 다른 건 ID·비밀번호뿐이라 나머지는 미리 채운다(데이터).
+    window.SAP_LOGIN_DEFAULTS = window.SAP_LOGIN_DEFAULTS || { sysname: 'KOP', client: '110', language: 'KO' };
+    const DEF = function (k) { return (window.SAP_LOGIN_DEFAULTS || {})[k] || ''; };
     const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); };
 
     // 🪗 [2026-11-12] 항목(SAP/그룹웨어/인사관리/JIRA/NAS)마다 접고 펴기 — ⚙️ AI 분석 설정
@@ -94,11 +97,11 @@
                 + T('SAP 이 꺼져 있을 때 이 계정으로 자동 로그인합니다. 비밀번호는 이 PC 에만 암호화 저장됩니다.',
                     'Auto-logs in to SAP with this account when it is closed. Password is stored encrypted on this PC only.')
                 + '</div>'
-                + fieldRow(T('접속 항목', 'Connection'), '<input id="saplogin-sysname" list="saplogin-entries" style="' + inputSt + '" placeholder="SAP Logon 목록의 이름" data-en-ph="Name in the SAP Logon list"><datalist id="saplogin-entries"></datalist>')
-                + fieldRow(T('클라이언트', 'Client'), '<input id="saplogin-client" maxlength="3" style="' + inputSt + '" placeholder="예: 100 (비워도 됨)" data-en-ph="e.g. 100 (optional)">')
+                + fieldRow(T('접속 항목', 'Connection'), '<input id="saplogin-sysname" list="saplogin-entries" style="' + inputSt + '" placeholder="SAP Logon 목록의 이름" data-en-ph="Name in the SAP Logon list" value="' + esc(DEF('sysname')) + '"><datalist id="saplogin-entries"></datalist>')
+                + fieldRow(T('클라이언트', 'Client'), '<input id="saplogin-client" maxlength="3" style="' + inputSt + '" placeholder="예: 100 (비워도 됨)" data-en-ph="e.g. 100 (optional)" value="' + esc(DEF('client')) + '">')
                 + fieldRow(T('사용자 ID', 'User ID'), '<input id="saplogin-user" autocomplete="off" style="' + inputSt + '">')
                 + fieldRow(T('비밀번호', 'Password'), '<input id="saplogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + fieldRow(T('언어', 'Language'), '<input id="saplogin-lang" maxlength="2" style="' + inputSt + '" value="KO">')
+                + fieldRow(T('언어', 'Language'), '<input id="saplogin-lang" maxlength="2" style="' + inputSt + '" value="' + esc(DEF('language') || 'KO') + '">')
                 + '<div id="saplogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
                 + '<div style="display:flex; gap:8px;">'
                 + '<button onclick="window._sapLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
@@ -279,14 +282,21 @@
             ]);
             document.getElementById('saplogin-entries').innerHTML = (ent.entries || []).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
             if (cfg.configured) {
-                document.getElementById('saplogin-sysname').value = cfg.sysname || '';
-                document.getElementById('saplogin-client').value = cfg.client || '';
+                document.getElementById('saplogin-sysname').value = cfg.sysname || DEF('sysname');
+                document.getElementById('saplogin-client').value = cfg.client || DEF('client');
                 document.getElementById('saplogin-user').value = cfg.user || '';
-                document.getElementById('saplogin-lang').value = cfg.language || 'KO';
+                document.getElementById('saplogin-lang').value = cfg.language || DEF('language') || 'KO';
                 document.getElementById('saplogin-pw').placeholder = T('(저장됨 — 바꿀 때만 입력)', '(saved — type only to change)');
                 setStatus('✅ ' + T('자동 로그인이 설정돼 있습니다.', 'Auto-login is configured.'), 'ok');
-            } else if ((ent.entries || []).length === 1 && !document.getElementById('saplogin-sysname').value) {
-                document.getElementById('saplogin-sysname').value = ent.entries[0]; // 항목이 하나뿐이면 미리 채움
+            } else {
+                // 저장된 설정이 없으면 팀 공통값으로(이미 적힌 값은 그대로)
+                ['sysname', 'client', 'lang'].forEach(function (k) {
+                    const el = document.getElementById('saplogin-' + k);
+                    if (el && !el.value) el.value = DEF(k === 'lang' ? 'language' : k) || (k === 'lang' ? 'KO' : '');
+                });
+                if ((ent.entries || []).length === 1 && !document.getElementById('saplogin-sysname').value) {
+                    document.getElementById('saplogin-sysname').value = ent.entries[0]; // 항목이 하나뿐이면 미리 채움
+                }
             }
             window._sapAutoLoginOn = !!cfg.configured;
         } catch (e) {
@@ -632,7 +642,7 @@
 
     window._sapLoginSave = async function () {
         const g = function (id) { return (document.getElementById(id).value || '').trim(); };
-        const body = { sysname: g('saplogin-sysname'), client: g('saplogin-client'), user: g('saplogin-user'),
+        const body = { sysname: g('saplogin-sysname') || DEF('sysname'), client: g('saplogin-client') || DEF('client'), user: g('saplogin-user'),
                        language: g('saplogin-lang') || 'KO', password: document.getElementById('saplogin-pw').value };
         if (!body.sysname || !body.user) { setStatus('⚠️ ' + T('접속 항목과 사용자 ID는 필수입니다.', 'Connection and User ID are required.'), 'err'); return false; }
         try {
@@ -675,7 +685,11 @@
         try {
             await fetch(BASE + '/sap-login-config/delete', { method: 'POST' });
             window._sapAutoLoginOn = false;
-            ['saplogin-sysname', 'saplogin-client', 'saplogin-user', 'saplogin-pw'].forEach(function (id) { document.getElementById(id).value = ''; });
+            ['saplogin-user', 'saplogin-pw'].forEach(function (id) { document.getElementById(id).value = ''; });
+            // 공통 접속값은 지우지 않고 기본값으로 되돌린다(다시 적을 일이 없게)
+            document.getElementById('saplogin-sysname').value = DEF('sysname');
+            document.getElementById('saplogin-client').value = DEF('client');
+            document.getElementById('saplogin-lang').value = DEF('language') || 'KO';
             document.getElementById('saplogin-pw').placeholder = '';
             setStatus('🗑️ ' + T('삭제했습니다.', 'Deleted.'), 'ok');
         } catch (e) {
