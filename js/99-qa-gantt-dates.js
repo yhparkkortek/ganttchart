@@ -594,6 +594,7 @@
             L.push('👥 **' + cell(src.label) + '** ' + T('담당자별 업무(리프, 메일 행 제외) ', 'tasks by owner ') + total + T('건', '') + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')));
             ws.slice(0, 25).forEach(function (w) { var o = by[w]; L.push('- ' + cell(w) + ': ' + o.n + T('건 (할 일 ', ' (todo ') + o.todo + T(' · 막힌 일 ', ' · blocked ') + o.blocked + T(' · 결정·요청 ', ' · decision ') + o.decision + T(' · 한 일 ', ' · done ') + o.done + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + ')'); });
             if (ws.length > 25) L.push(T('- … 외 ' + (ws.length - 25) + '명', '- … more'));
+            if (ws.length === 1 && /^PM\(/.test(ws[0])) L.push(T('ℹ️ 담당 구분이 적힌 업무가 없어 전부 PM 으로 셌습니다 — 업무별 담당을 보려면 간트의 구분(HW·SW·기구…)을 채워 주세요.', 'ℹ️ No owner roles set — all counted as PM.'));
             if (mails) L.push(T('ℹ️ 메일에서 들어온 행 ' + mails + '건은 사건이라 세지 않았습니다.', 'ℹ️ ' + mails + ' mail rows not counted.'));
             L.push('');
             if (window._qaViz && ws.length) {

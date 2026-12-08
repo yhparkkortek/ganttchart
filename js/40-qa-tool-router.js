@@ -288,13 +288,22 @@
                 if (!mr) return;
                 var _d = _md(mr);
                 if (pFrom && !(_d && _d >= pFrom && _d <= pTo)) return;
-                // 고객사별 메일 수 — 보낸 사람 도메인 기준, 같은 메일(열쇠)은 한 번만
-                var _sm = String(mr.sender || '').match(/@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})/);
-                if (_sm) {
-                    var _sd = _sm[1].toLowerCase();
-                    var _so = own.some(function (d) { return _sd === d || _sd.slice(-d.length - 1) === '.' + d; });
-                    var _mk = (window.mailKeyOf ? window.mailKeyOf(mr) : '') || (String(mr.subject || '') + '|' + _d + '|' + String(mr.sender || ''));
-                    if (!_so && !mailSeen[_mk]) { mailSeen[_mk] = 1; mailsByDom[_sd] = (mailsByDom[_sd] || 0) + 1; }
+                // 고객사별 메일 수 — 그 메일의 보낸·받는·참조 어디든 그 회사 주소가 있으면 1건(같은 메일은 한 번), 그 회사가 보낸 것은 따로 센다
+                var _mk = (window.mailKeyOf ? window.mailKeyOf(mr) : '') || (String(mr.subject || '') + '|' + _d + '|' + String(mr.sender || ''));
+                if (!mailSeen[_mk]) {
+                    mailSeen[_mk] = 1;
+                    var _doms = {}, _sdom = '';
+                    ['sender', 'to', 'cc'].forEach(function (f) {
+                        String(mr[f] || '').replace(/@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})/g, function (_x, dd) {
+                            dd = dd.toLowerCase();
+                            if (own.some(function (d) { return dd === d || dd.slice(-d.length - 1) === '.' + d; })) return _x;
+                            _doms[dd] = 1; if (f === 'sender') _sdom = dd; return _x;
+                        });
+                    });
+                    Object.keys(_doms).forEach(function (dd) {
+                        var o = mailsByDom[dd] || (mailsByDom[dd] = { n: 0, from: 0 });
+                        o.n++; if (dd === _sdom) o.from++;
+                    });
                 }
                 ['sender', 'to', 'cc'].forEach(function (f) {
                     var txt = String(mr[f] || ''), m;
@@ -335,17 +344,17 @@
         });
         if (filtered.length > shown) L.push('  … 외 ' + (filtered.length - shown) + '명');
         if (!filtered.length) L.push('(메일 머리에서 찾은 주소가 없다 — 메일이 들어오지 않은 프로젝트이거나 원문 머리가 없다)');
-        var domRank = Object.keys(mailsByDom).sort(function (a, b) { return mailsByDom[b] - mailsByDom[a]; });
+        var domRank = Object.keys(mailsByDom).sort(function (a, b) { return mailsByDom[b].n - mailsByDom[a].n || mailsByDom[b].from - mailsByDom[a].from; });
         var vizOut = null;
         if (wantRank || pLabel) {
-            var RL = ['고객사(보낸 사람 도메인)별 메일 수' + (pLabel ? ' — ' + pLabel + ' (' + pFrom + ' ~ ' + pTo.replace(/-31$/, '-말') + ')' : '') + ' · 같은 메일은 한 번 · 사내 도메인 제외'];
+            var RL = ['고객사(메일 주소 도메인)별 메일 수' + (pLabel ? ' — ' + pLabel + ' (' + pFrom + ' ~ ' + pTo.replace(/-31$/, '-말') + ')' : '') + ' · 그 회사 주소가 보낸·받는·참조에 있으면 1건, 같은 메일은 한 번, 사내 도메인 제외 — 이 숫자로 순위를 답하라'];
             if (!domRank.length) RL.push('  (그 기간에 들어온 고객 메일이 없다)');
-            domRank.slice(0, 15).forEach(function (dm, i) { RL.push('  ' + (i + 1) + '. @' + dm + ' — ' + mailsByDom[dm] + '건'); });
+            domRank.slice(0, 15).forEach(function (dm, i) { RL.push('  ' + (i + 1) + '. @' + dm + ' — ' + mailsByDom[dm].n + '건(그 회사가 보낸 것 ' + mailsByDom[dm].from + ')'); });
             L.unshift(RL.join('\n'));
             if (domRank.length && window._qaViz && window._qaViz.bars) {
                 try {
                     vizOut = window._qaViz.bars({ title: '고객사별 메일 수' + (pLabel ? ' · ' + pLabel : ''), unit: '건', oneColor: true,
-                        items: domRank.slice(0, 12).map(function (dm) { return { label: '@' + dm, value: mailsByDom[dm] }; }) });
+                        items: domRank.slice(0, 12).map(function (dm) { return { label: '@' + dm, value: mailsByDom[dm].n, text: mailsByDom[dm].n + '건 (보냄 ' + mailsByDom[dm].from + ')' }; }) });
                 } catch (e) {}
             }
         }
