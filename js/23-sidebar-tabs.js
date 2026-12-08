@@ -139,6 +139,7 @@
         summary:     { icon: '📝', ti: 'file-description', ko: '프로젝트 개요', en: 'Summary' },
         briefspec:   { icon: '📐', ti: 'ruler-2', ko: '고객 사양',     en: 'Customer SPEC' },
         bom:         { icon: '🧱', ti: 'stack-2', ko: 'BOM',           en: 'BOM' },
+        bomplace:    { icon: '🧩', ti: 'puzzle', ko: '부품배치(도면뷰어)', en: 'Part placement' },   // 페이지가 아니라 BOM 위 창 — 사이드바 항목(js/94 가 열고 닫음)·이름 번역용으로만
         elecparts:   { icon: '⚡', ti: 'cpu', ko: '주요부품',      en: 'PARTS' },
         mctable:     { icon: '💰', ti: 'coin', ko: '재료비(M.C)',   en: 'M.C Table' },
         document:    { icon: '📄', ti: 'file-text', ko: '문서',          en: 'Document' },
@@ -524,12 +525,17 @@
         var saved;
         try { saved = JSON.parse(localStorage.getItem(SB_ORDER_KEY) || 'null'); } catch (e) { saved = null; }
         if (!saved || !saved.length) return;
-        var items = {};
-        nav.querySelectorAll('.sb-item[data-tab]').forEach(function (el) { items[el.dataset.tab] = el; });
+        var items = {}, orig = [];
+        nav.querySelectorAll('.sb-item[data-tab]').forEach(function (el) { items[el.dataset.tab] = el; orig.push(el); });
         saved.forEach(function (tab) {
             if (items[tab]) { nav.appendChild(items[tab]); delete items[tab]; }
         });
-        Object.keys(items).forEach(function (tab) { nav.appendChild(items[tab]); });
+        // 저장 뒤 새로 생긴 항목은 원래(HTML) 바로 앞 항목 뒤에 — 맨 끝으로 밀리면 사람이 못 찾는다(2026-12-08 부품배치 항목 추가 때)
+        orig.forEach(function (el, i) {
+            if (!items[el.dataset.tab]) return;
+            var prev = i > 0 ? orig[i - 1] : null;
+            if (prev && prev.parentNode === nav) nav.insertBefore(el, prev.nextSibling); else nav.appendChild(el);
+        });
     }
 
     // 끌기 자체 — js/19b 공용 헬퍼(`_ddReorder`)가 한다. 드롭다운 네 곳과 **같은 코드**다 — 놓는 순간(drop)에도 자리를 반영하므로

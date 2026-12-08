@@ -2378,14 +2378,34 @@
         if (window.switchTab && !(tb && tb.classList.contains('active'))) window.switchTab('bom');
         setTimeout(function () { if (!isOpen()) window.bomPlacementOpen(); var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); }, 60);
     };
+    // 🧩 [2026-12-08 사용자 요청 "사이드바 메뉴에 부품배치(도면뷰어) 별도로 열 수 있도록"] 사이드바 항목(kortek_pm.html `data-tab="bomplace"`).
+    //    페이지가 아니라 BOM 위 창이라 switchTab 을 안 부르고 bomPlacementToggle 로 연다 — 강조(active)는 창이 열려 있는 동안만.
+    //    data-tab 을 단 까닭은 사이드바 끌기 순서(js/23 `gantt_sidebar_order_v1`)·이름 번역(PAGE_TITLES)에 그대로 들어가게.
+    var _sbItemSync = function () {
+        var it = document.querySelector('#app-sidebar .sb-item[data-tab="bomplace"]');
+        if (!it) return;
+        var off = (function () { try { return localStorage.getItem('gantt_bomplace_off') === '1'; } catch (e) { return false; } })();
+        it.style.display = off ? 'none' : '';
+        it.classList.toggle('active', !off && isOpen());
+    };
+    window._bomPlacementSbSync = _sbItemSync;
+    (function () {
+        var orig = window.switchTab;
+        if (typeof orig !== 'function' || orig._bpSbWrapped) return;
+        var w = function () { var r = orig.apply(this, arguments); setTimeout(_sbItemSync, 0); return r; };   // switchTab 이 모든 항목의 active 를 지운다 — 창이 BOM 에서 다시 뜨면 되살린다
+        w._bpSbWrapped = true;
+        Object.keys(orig).forEach(function (k) { w[k] = orig[k]; });
+        window.switchTab = w;
+    })();
     var _launch = function () {
+        _sbItemSync();
         if (!window._taskbarLauncher) return;
         if ((function () { try { return localStorage.getItem('gantt_bomplace_off') === '1'; } catch (e) { return false; } })()) return;
         window._taskbarLauncher({ id: 'bomplace', label: _t('부품배치(도면뷰어)', 'Part placement'), ti: 'puzzle', afterHandle: 'gantt-qa-drag',
             isOpen: isOpen, toggle: function () { window.bomPlacementToggle(); } });
         var ov = ensureModal();
         if (!ov._mtlObs) {
-            ov._mtlObs = new MutationObserver(function () { var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); if (window._sbSubRefresh) try { window._sbSubRefresh(); } catch (e) { /* 강조만 */ } });   // 사이드 하위 메뉴(BOM 표/부품배치) 강조도 같이
+            ov._mtlObs = new MutationObserver(function () { var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); if (window._sbSubRefresh) try { window._sbSubRefresh(); } catch (e) { /* 강조만 */ } _sbItemSync(); });   // 사이드 하위 메뉴(BOM 표/부품배치) 강조도 같이
             ov._mtlObs.observe(ov, { attributes: true, attributeFilter: ['style', 'class'] });
         }
     };
