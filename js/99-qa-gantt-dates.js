@@ -23,6 +23,8 @@
         judge: /우선순위|골라|추려|중요한|급한|위험|추천|판단|분석|어떻게\s*해|왜/,
         // ⚠️ '내일'(tomorrow)과 '내 일' 을 가른다 — 띄어 쓴 '내 일' 만 내 업무다
         //    [실측] "내 지연 업무" · "다음 달 내 시작 업무" 를 못 읽었다 — 띄어 쓴 '내' 도 받되, '이번 주 내·달 내·기간 내'(…안에)는 뺀다
+        // 날짜 질문에서 '찾을 말' 로 보지 않을 흔한 말(그 밖에 남는 말은 업무 이름·내용으로 거른다)
+        kwStop: /^(관련|관련된|업무|업무들|일|일들|할|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|진행|진행중|중인)$/,
         mine: /내가\s*(맡은|챙겨|해야|할\s|처리)|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
         task: /업무|할\s*일|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
@@ -87,7 +89,13 @@
         if (!per && kind.id !== 'late' && kind.id !== 'blocked') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
         if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로|알람|핀셋/.test(s)) return null;   // 조회가 아니라 쓰기 명령
         var person = personOf(s);
-        return { kind: kind, period: per || null, mine: !person && P.mine.test(s), person: person };
+        // 🔤 [2026-12-08 실측] "AD BD 관련 지연 업무" — 'AD BD' 를 무시하고 지연 58건을 다 냈다. 기간·종류·흔한 말을 빼고 남은 말이 있으면 업무 이름·내용으로 거른다
+        var rest = s;
+        [P.periods.map(function (x) { return x.re; }), P.kinds.map(function (x) { return x.re; })].forEach(function (list) { list.forEach(function (re) { rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }); });
+        if (person) rest = rest.split(person).join(' ');
+        var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); })
+            .filter(function (w) { return w && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w); });
+        return { kind: kind, period: per || null, mine: !person && P.mine.test(s), person: person, kw: kwToks };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -819,6 +827,11 @@
             var isMail = window._ganttRowIsMail ? window._ganttRowIsMail(row, ci) : false;
             var hit = false;
             if (parsed.mine && !(window._dailyIsMine && window._dailyIsMine(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }))) continue;
+            if (parsed.kw && parsed.kw.length) {
+                var hayK = (rowName(row, ci) + ' ' + (ci.content >= 0 ? String(row[ci.content] || '') : '')).toLowerCase(), hayK2 = hayK.replace(/\s+/g, '');
+                var phrase = parsed.kw.join(' ').toLowerCase();
+                if (hayK.indexOf(phrase) < 0 && hayK2.indexOf(phrase.replace(/\s+/g, '')) < 0) continue;
+            }
             if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }, parsed.person))) continue;
             if (parsed.kind.id === 'blocked') {
                 hit = (window.GANTT_STATUS_KIND || {})[window._ganttStatusKo ? window._ganttStatusKo(st) : st] === 'blocked';
@@ -852,7 +865,7 @@
     window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
         var P = window.QA_GANTT_DATES;
         srcs = srcs && srcs.length ? srcs : [openSrc()];
-        var multi = srcs.length > 1, title = (parsed.period ? parsed.period.ko + ' ' : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
+        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + ' ' : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
         var all = [], mailSkipped = 0, range = null;
         srcs.forEach(function (src) {
             var res = window._qaGanttDatesPick(parsed, now, src);
@@ -1157,6 +1170,12 @@
             var src;
             if (parsed && (parsed.mine || parsed.person)) await ensureMine();
             try { src = await ((parsed && parsed.mine) ? mineSourcesFor(q) : (parsed && parsed.person) ? mineSourcesFor(q, parsed.person) : sourcesFor(q)); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
+            // 찾을 말에서 프로젝트 이름(OBSIDIAN)·인치 숫자는 뺀다 — 그건 어느 프로젝트를 볼지에 이미 썼다
+            if (parsed && parsed.kw && parsed.kw.length) {
+                var menK = null; try { menK = await window._qaProjMentioned(q); } catch (e) { menK = null; }
+                var pw = (menK && menK.words) || [];
+                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
+            }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
                 return orig.apply(self, args);
