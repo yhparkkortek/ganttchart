@@ -2511,6 +2511,11 @@
             if (r.data && r.data.byStatus) meta.push('보관함 상태별 ' + Object.keys(r.data.byStatus).map(function (k) { return k + ' ' + r.data.byStatus[k]; }).join(', ') + ' (전체 ' + r.data.total + ')');
             if (r.data && r.data.written !== undefined) meta.push(r.data.date + ' 일일보고 ' + (r.data.written ? '작성함' : '안 씀') + (r.data.dayType ? '(' + r.data.dayType + ')' : ''));
             // 📅 그 날 보고가 없어 앞 작성일을 실었으면 그 사실을 맨 앞에(아래 줄들이 그 날 것) — 안 적으면 AI 가 "없다" 로만 답했다(실측)
+            // 🪐 [2026-12-08 실측] JIRA 목록의 열림·닫힘 개수를 AI 가 직접 세다 틀렸다(11/8 을 10/9 로) — 코드가 센 값을 싣는다
+            if (r.data && Array.isArray(r.data.issues) && r.data.issues.length) {
+                var stc = {}; r.data.issues.forEach(function (x) { var k = String(x.status || '?'); stc[k] = (stc[k] || 0) + 1; });
+                meta.push('상태별(코드가 셈, 이 숫자를 그대로 써라): ' + Object.keys(stc).map(function (k) { return k + ' ' + stc[k]; }).join(' · ') + (r.data.project ? ' · 프로젝트 ' + r.data.project : ''));
+            }
             if (r.data && r.data.latestWritten) meta.push('★ 대신 가장 가까운 앞 작성일 ' + r.data.latestWritten.date + '(' + r.data.latestWritten.dow + ') 보고 ' + r.data.latestWritten.count + '건을 아래에 실었다 — "그 날은 없고 ' + r.data.latestWritten.date + ' 보고는 이렇다" 고 그 내용을 보여 줘라');
             if (r.notes && r.notes.length) meta.push(r.notes.join('; '));
             if (r.count === 0) return head + ' ' + meta.join(' · ') + '\n결과 0건 — 그 기간/조건에 자료가 없다.';
