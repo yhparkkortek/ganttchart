@@ -186,6 +186,76 @@
         return out;
     };
     var _ymdOf = function (v) { var m = _str(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[0] : ''; };
+    // 🖐️ [2026-12-08 사용자 요청 "고객 사양에 없으면 주요부품에서도 찾아봐줘"] 2.4.1 Touch (Glass) Spec 의 빈 칸은
+    //    주요자재 TSP/GLASS 부품의 PARTS 라이브러리(tspglass) 기록에서 — 공급사 = Brand, 강화 = Structure 의 COVER GLASS
+    //    토막(예 'COVER GLASS T=3.0 mm Sodalime' → Sodalime), 두께 = Thickness (Tolerance) → 없으면 그 토막의 T=.
+    //    훅은 동기라 라이브러리는 세션 캐시(`_epLibCache.tspglass`)만 본다 — 없으면 한 번 받아 두고 다 받으면 다시 그린다.
+    var _tgLoading = false;
+    var _tgRec = function (ctx) {
+        var mat = (ctx.materials || []).filter(function (m) { return /^TSP\s*\/?\s*GLASS/i.test(m.cat || ''); })[0] || null;
+        if (!mat) return { mat: null, rec: null };
+        var lib = window._epLibCache && window._epLibCache.tspglass;
+        if (!lib) {
+            if (!_tgLoading && window.loadElecPartLibrary) {
+                _tgLoading = true;
+                window.loadElecPartLibrary('tspglass').then(function (l) {
+                    var tab = document.getElementById('tab-document');
+                    if (l && l.items && l.items.length && tab && tab.classList.contains('active') && window._docRender) window._docRender();
+                }, function () { /* 못 받으면 주요자재 이름만 */ });
+            }
+            return { mat: mat, rec: null };
+        }
+        var names = [];
+        if (mat.pn && mat.desc && mat.desc.indexOf(mat.pn) !== 0) names.push(mat.pn + '_' + mat.desc);
+        if (mat.desc) names.push(mat.desc);
+        if (mat.pn) names.push(mat.pn);
+        for (var i = 0; i < names.length; i++) {
+            var r = window.findElecPartInLibrary ? window.findElecPartInLibrary(lib, names[i]) : null;
+            if (r && r.specs) return { mat: mat, rec: r };
+        }
+        return { mat: mat, rec: null };
+    };
+    var _tgNone = function (v) { v = _str(v); return !v || /^[-–—]$|^n\/?a$|^tbd$/i.test(v) ? '' : v; };
+    // Structure 에서 커버유리 토막 — '/' 로 나눈 층 중 'COVER GLASS' 또는 'GLASS' 로 시작하는 첫 층
+    var _tgCoverLayer = function (rec) {
+        var st = _tgNone(rec && rec.specs && rec.specs['Structure']);
+        var layers = st.split(/\s*\/\s*/);
+        for (var i = 0; i < layers.length; i++) if (/^(COVER\s+)?GLASS\b/i.test(layers[i])) return layers[i];
+        return '';
+    };
+    var TG_GET = {
+        // 'Brand / 부품 이름' — 이름은 Customer SPEC 'Touch Sensor' → 라이브러리 Part Name → 주요자재 Description
+        supplier: function (ctx, rec, mat) {
+            var b = _tgNone(rec && rec.specs && rec.specs['Brand']);
+            var ts = _specRow(ctx, ['Touch Sensor', 'TSP/Glass']);
+            var n = (ts && ts.v) || _tgNone(rec && window._epPartNameOf ? window._epPartNameOf(rec.specs) : '')
+                    || _str(mat && mat.desc).replace(/^\d{6}_/, '');
+            return [b, n].filter(Boolean).join(' / ');
+        },
+        method: function (ctx, rec) { return _tgNone(rec && rec.specs && rec.specs['Touch Type']); },
+        transmittance: function (ctx, rec) { return _tgNone(rec && rec.specs && rec.specs['Transmittance']); },
+        tempered: function (ctx, rec, mat) {
+            var cg = _tgCoverLayer(rec).replace(/^(COVER\s+)?GLASS\b/i, '').replace(/\bT\s*=\s*[\d.]+\s*mm\b/i, '').trim();
+            if (cg) return cg;
+            var m = _str((rec && rec.specs && rec.specs['Item Description']) || (mat && mat.desc)).match(/^\s*GLASS\s+([A-Z]+)/i);
+            return m ? ((window.GLASS_TYPE_WORDS || {})[m[1].toUpperCase()] || '') : '';
+        },
+        thickness: function (ctx, rec) {
+            var t = _tgNone(rec && rec.specs && rec.specs['Thickness (Tolerance)']);
+            if (t) return t;
+            var m = _tgCoverLayer(rec).match(/\bT\s*=\s*([\d.]+)\s*mm\b/i);
+            return m ? m[1] + 'mm' : '';
+        }
+    };
+    var TG_SRC = { supplier: 'Brand', method: 'Touch Type', transmittance: 'Transmittance', tempered: 'Structure (COVER GLASS)', thickness: 'Thickness (Tolerance) · Structure' };
+    var _tgValue = function (ctx, what) {
+        var t = _tgRec(ctx), fn = TG_GET[what];
+        if (!fn || !t.mat) return null;
+        var v = fn(ctx, t.rec, t.mat);
+        if (!v) return null;
+        return { v: v, src: _t('주요부품 ▸ TSP/GLASS ', 'PARTS ▸ TSP/GLASS ') + (t.rec ? '▸ ' + TG_SRC[what] : _t('(주요자재 이름)', '(material name)')) };
+    };
+    window._diTouchFromParts = _tgValue;   // 하네스용
     window.DOC_AUTO_HOOKS = window.DOC_AUTO_HOOKS || {};
     window.DOC_AUTO_HOOKS.dp = function (ctx, what) {
         var meta = ctx.meta || {}, ov = ctx.overview || {};
@@ -195,12 +265,17 @@
         if (kind === 'spec') {
             // 'dp:spec:<SPEC 줄>|<SPEC 줄>|req=<의뢰서 칸>' — Customer SPEC 먼저, 없으면 개발의뢰서
             var all = parts.slice(1).join(':').split('|');
-            var specN = all.filter(function (x) { return x.indexOf('req=') !== 0; });
+            //   '|tg=<무엇>' — 둘 다 없으면 주요부품 TSP/GLASS 라이브러리(`TG_GET`)
+            var specN = all.filter(function (x) { return x.indexOf('req=') !== 0 && x.indexOf('tg=') !== 0; });
             var reqN = all.filter(function (x) { return x.indexOf('req=') === 0; }).map(function (x) { return x.slice(4); });
-            var r = _specRow(ctx, specN);
+            var tgN = all.filter(function (x) { return x.indexOf('tg=') === 0; }).map(function (x) { return x.slice(3); })[0];
+            var r = specN.length ? _specRow(ctx, specN) : null;
             if (r) return { v: r.v, src: 'Customer SPEC ▸ ' + r.label };
             var rv = reqN.length ? _reqGet(reqN) : '';
             if (rv) return { v: rv, src: _reqSrc(reqN[0]) };
+            var tgv = tgN ? _tgValue(ctx, tgN) : null;
+            if (tgv) return tgv;
+            if (!specN.length) return { v: '', src: _t('주요부품 TSP/GLASS 에 없음', 'not in PARTS TSP/GLASS') };
             return { v: '', src: _t('Customer SPEC 에 없음 (', 'not in Customer SPEC (') + specN[0] + ')' };
         }
         if (kind === 'req') {
@@ -605,6 +680,7 @@
         }
     });
 
+    var DI_CH1 = '1. 설계 요구 사항 (Design Requirements)', DI_CH2 = '2. 설계 입력 사항 (Design Input Lists)';
     var DI_FORM = {
         id: 'design-input', icon: '📐', label: '설계입력기준서', folder: '설계입력기준서', original: 'docx',
         note: '개발의뢰서가 접수되면 모델마다 씁니다. 요구 사항·회로 사양은 Customer SPEC 에서, 표지는 Summary 에서 자동으로 들어옵니다.'
@@ -623,6 +699,9 @@
             },
             REV_TABLE('di_rev', 'Initial Data'),
             {
+                // 🗂 [2026-12-08 사용자 신고 "각 항목의 타이틀 제목이 정확하게 반영 되지 않았음"] 제목·장 줄은 실제 문서 그대로
+                //    (설계입력기준서 원본의 두 줄 머리 — 'N. 장' / 'N.N 절' — 은 장 제목 줄 `chapter` 로, 그 아래 항목은 구역 제목).
+                chapter: DI_CH1,
                 title: '1.1 제품 요구 사항 (Monitor Requirements)', kind: 'table', rowsId: 'di_req',
                 columns: ['Item', 'Requirement Spec', 'Remark'], colWidths: ['190px', '', '160px'],
                 rows: [
@@ -636,39 +715,52 @@
                 })
             },
             {
-                title: '1.2 규격 인증 및 환경 (Compliance)', kind: 'table', rowsId: 'di_cmp',
+                chapter: DI_CH1,
+                title: '1.2 규격 인증 및 환경 (Compliance Regulation & Environmental Requirements)', kind: 'table', rowsId: 'di_cmp',
                 columns: ['Item', 'Requirement Spec', 'Remark'], colWidths: ['190px', '', '160px'],
                 rows: window.DI_COMPLIANCE_DEFAULTS.map(function (r, i) {
                     return { cells: [{ key: 'cmp|r' + (i + 1) + '|c1', from: 'dp:const:' + r[0] }, { key: 'cmp|r' + (i + 1) + '|c2', from: 'dp:const:' + r[1] },
                                      { key: 'cmp|r' + (i + 1) + '|c3' }] };
                 })
             },
-            { title: '# 2.1.1 Monitor Block Diagram', kind: 'photomark', key: 'att_di_block', hint: '블록 다이어그램 그림을 올려 주세요.' },
+            { chapter: DI_CH2 + '\n2.1 회로 설계 사양 (Electrical Design Specification)',
+              title: '2.1.1 Monitor Block Diagram', kind: 'photomark', key: 'att_di_block', hint: '블록 다이어그램 그림을 올려 주세요.' },
             {
+                chapter: DI_CH2 + '\n2.1 회로 설계 사양 (Electrical Design Specification)',
                 title: '2.1.2 Electrical Spec', cols: 1,
                 fields: [{ key: 'Electrical Spec', from: 'dp:elec', wide: true, area: true, rows: 10,
                            hint: '한 줄에 하나씩 — 원본저장 워드의 글머리 한 줄씩이 됩니다' }]
             },
-            { title: '# 2.2.1 기구 Concept', kind: 'photomark', key: 'att_di_mech', hint: '기구 컨셉 그림을 올려 주세요.' },
-            { title: '# 2.3.1 BM Concept', kind: 'photomark', key: 'att_di_bm', hint: 'BM 컨셉 그림을 올려 주세요.' },
+            { chapter: DI_CH2 + '\n2.2 기구 설계 사양 (Mechanical Design Specification)',
+              title: '2.2.1 Concept', kind: 'photomark', key: 'att_di_mech', hint: '기구 컨셉 그림을 올려 주세요.' },
+            { chapter: DI_CH2 + '\n2.3 BM 설계 사양 (BM Design Specification)',
+              title: '2.3.1 Concept', kind: 'photomark', key: 'att_di_bm', hint: 'BM 컨셉 그림을 올려 주세요.' },
             {
-                title: '2.3.2 BM 설계 요구사항', kind: 'table', rowsId: 'di_bm',
-                columns: ['Item', 'Description'], colWidths: ['190px', ''],
+                // 📐 [2026-12-08 사용자 신고 "BM 설계 요구사항 / NOTE 열이 페이지와 분리되어 있음"] Note 는 표의 넷째 열(원본과 같이).
+                //    원본 양식은 Note 칸이 네 줄 한 칸(세로 병합)이라 원본저장엔 적힌 값들을 한 칸에 모은다(`_bmNote`).
+                //    첫 줄 Note 의 저장 열쇠는 옛 그대로 'bm|note'(이미 적어 둔 값 유지).
+                chapter: DI_CH2 + '\n2.3 BM 설계 사양 (BM Design Specification)',
+                title: '2.3.2 설계 요구사항', kind: 'table', rowsId: 'di_bm',
+                columns: ['Item', 'Description', 'Note'], colWidths: ['190px', '', '160px'],
                 rows: [['Luminance', 'dp:spec:Brightness(Centre. Min)|Brightness|req=밝기기타사양'], ['Color Gamut', 'dp:spec:Color Gamut|req=색좌표기타사양'],
                        ['Uniformity (5P)', 'dp:spec:Uniformity(%)|Uniformity'], ['White color balance', 'dp:spec:Color coordinate(x/y)']]
-                    .map(function (r, i) { return { cells: [{ fixed: r[0] }, { key: 'bm|r' + (i + 1) + '|c2', from: r[1] }] }; })
+                    .map(function (r, i) { return { cells: [{ fixed: r[0] }, { key: 'bm|r' + (i + 1) + '|c2', from: r[1] },
+                                                            { key: i ? 'bm|r' + (i + 1) + '|c3' : 'bm|note' }] }; })
             },
-            { title: 'BM Note', cols: 1, fields: [{ key: 'bm|note', label: 'Note', hint: '예: LCM Spec — 표 오른쪽 칸(네 줄 공통)' }] },
             {
+                // 🖐️ 빈 칸은 Customer SPEC → 개발의뢰서 → 주요부품 TSP/GLASS 라이브러리(`tg=`, 2026-12-08)
+                chapter: DI_CH2 + '\n2.4 Option 설계 사양 (Option Design Specification)',
                 title: '2.4.1 Touch (Glass) Spec', kind: 'table', rowsId: 'di_touch',
                 columns: ['Item', 'Specification', 'Note'], colWidths: ['190px', '', '160px'],
-                rows: [['Supplier / Model', 'dp:mat:TOUCH /:desc'], ['Method', 'dp:spec:Touch Technology|Touch or Glass|req=터치방식'],
-                       ['Touch Point', 'dp:spec:Multi touch|Touch Point|req=터치기능'], ['Transmittance', 'dp:spec:Transmittance'],
-                       ['Tempered', 'dp:spec:Cover Glass Type|Tempered'], ['Thickness', 'dp:spec:Thickness of Glass']]
+                rows: [['Supplier / Model', 'dp:spec:tg=supplier'], ['Method', 'dp:spec:Touch Technology|Touch or Glass|req=터치방식|tg=method'],
+                       ['Touch Point', 'dp:spec:Multi touch|Touch Point|req=터치기능'], ['Transmittance', 'dp:spec:Transmittance|tg=transmittance'],
+                       ['Tempered', 'dp:spec:Cover Glass Type|Tempered|tg=tempered'], ['Thickness', 'dp:spec:Thickness of Glass|tg=thickness']]
                     .map(function (r, i) { return { cells: [{ fixed: r[0] }, { key: 'tch|r' + (i + 1) + '|c2', from: r[1] }, { key: 'tch|r' + (i + 1) + '|c3' }] }; })
             },
-            { title: '# 2.4.1 Touch 그림', kind: 'photomark', key: 'att_di_touch', hint: '터치(유리) 그림을 올려 주세요.' },
+            { chapter: DI_CH2 + '\n2.4 Option 설계 사양 (Option Design Specification)',
+              title: '2.4.1 Touch (Glass) 그림', kind: 'photomark', key: 'att_di_touch', hint: '터치(유리) 그림을 올려 주세요.' },
             {
+                chapter: DI_CH2 + '\n2.4 Option 설계 사양 (Option Design Specification)',
                 title: '2.4.2 Video Timing Chart (Customer Special Timing)', kind: 'table', rowsId: 'di_tim',
                 addRows: { id: 'di_tim', label: '타이밍 줄 추가' },
                 columns: ['Native Resolution', 'Dot Clock (MHz)', 'X', 'Hsync Start', 'Hsync End', 'H Total', 'Y', 'Vsync Start', 'Vsync End', 'V Total', 'Refresh (Hz)'],
@@ -774,7 +866,11 @@
         (V.t.di_req || []).slice(0, 10).forEach(function (row, i) { vals['req.r' + (i + 1) + '.c2'] = row.cells[1]; vals['req.r' + (i + 1) + '.c3'] = row.cells[2]; });
         (V.t.di_cmp || []).slice(0, 4).forEach(function (row, i) { [1, 2, 3].forEach(function (c) { vals['cmp.r' + (i + 1) + '.c' + c] = row.cells[c - 1]; }); });
         (V.t.di_bm || []).slice(0, 4).forEach(function (row, i) { vals['bm.r' + (i + 1) + '.c2'] = row.cells[1]; });
-        vals['bm.r1.c3'] = f['bm|note'];
+        // 원본 양식 Note 는 네 줄 한 칸(세로 병합) — 적힌 값을 겹치지 않게 모아 한 칸에
+        var _bmNote = [];
+        (V.t.di_bm || []).slice(0, 4).forEach(function (row) { var v = _str(row.cells[2]); if (v && _bmNote.indexOf(v) < 0) _bmNote.push(v); });
+        if (!_bmNote.length && _str(f['bm|note'])) _bmNote.push(_str(f['bm|note']));   // 옛 값(표 밖 칸이던 때)
+        vals['bm.r1.c3'] = _bmNote.join(' / ');
         (V.t.di_touch || []).slice(0, 6).forEach(function (row, i) { vals['tch.r' + (i + 1) + '.c2'] = row.cells[1]; vals['tch.r' + (i + 1) + '.c3'] = row.cells[2]; });
         var timAll = (V.t.di_tim || []).filter(function (row) { return row.cells.some(function (c) { return _str(c); }); });
         var tim = timAll.slice(0, TIM_MAX);
@@ -799,6 +895,10 @@
     };
     DI_FORM.originalSave = async function (ctx, name) {
         _toast('⏳ ' + _t('원본 양식을 채우는 중…', 'Filling the template…'), 'info');
+        // 🖐️ 터치 빈 칸이 주요부품 라이브러리에서 오려면 그 라이브러리가 받아져 있어야 한다(훅은 캐시만 본다)
+        if (_tgRec(ctx || window._dgCollect()).mat && !(window._epLibCache && window._epLibCache.tspglass) && window.loadElecPartLibrary) {
+            try { await window.loadElecPartLibrary('tspglass'); } catch (e) { /* 못 받으면 주요자재 이름만 */ }
+        }
         var p = window._designInputPayload(), dropped = p.timDropped || 0;
         delete p.timDropped;
         p.name = name;

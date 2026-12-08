@@ -8833,7 +8833,8 @@
         var _lastChap = null;
         form.sections.forEach(function (s) {
             if (s.chapter && s.chapter !== _lastChap) {
-                h += '<div class="doc-sec doc-chapter">' + _esc(s.chapter) + '</div>';
+                // 두 줄 장 머리(설계입력기준서 '2. 설계 입력 사항' / '2.1 회로 설계 사양')는 줄바꿈 그대로
+                h += '<div class="doc-sec doc-chapter">' + _esc(s.chapter).split('\n').join('<br>') + '</div>';
             }
             _lastChap = s.chapter || null;
             // 📂 [2026-11-12 4차 요청] 섹션 제목(.doc-sec) 전부에 접기/펴기 버튼을 오른쪽 정렬로

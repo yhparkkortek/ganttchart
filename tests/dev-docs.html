@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>개발발의서·설계입력기준서 하네스 러너</title></head><body style="margin:0">
+<!-- 📝 tests/dev-docs.browser.js 를 진짜 앱(iframe)에서 돌리고, 2026-12-08 사용자 신고 셋을 더 본다:
+     ① 설계입력기준서 제목·장 줄이 실제 문서와 같은가 ② BM 설계 요구사항 Note 가 표의 열인가(원본저장엔 한 칸으로 모임)
+     ③ Touch (Glass) Spec 빈 칸이 Customer SPEC 다음 주요부품 TSP/GLASS 라이브러리에서 채워지는가.
+     ⚠️ 저장소를 'drive'(로그인 없음)로 돌려 두어 앱이 NAS 에 붙지 않게 한다. 가짜는 dev-docs.browser.js 의 경계 +
+     라이브러리 세션 캐시(_epLibCache.tspglass, 합성 기록). 결과는 <pre id="out"> 와 window.__devDocsResult. -->
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var prevMode = localStorage.getItem('gantt_storage_backend');
+localStorage.setItem('gantt_storage_backend', 'drive');
+var f = document.createElement('iframe');
+f.style.cssText = 'border:0;width:1400px;height:900px;';
+f.src = '../kortek_pm.html?devdocs=1';
+document.body.insertBefore(f, document.body.firstChild);
+f.onload = async function () {
+  await sleep(3000);
+  var W = f.contentWindow;
+  try {
+    // ── 기존 하네스 ──
+    var src = await (await fetch('dev-docs.browser.js?cb=' + Date.now())).text();
+    var logs = [], cl = W.console.log;
+    W.console.log = function () { logs.push([].slice.call(arguments).join(' ')); return cl.apply(this, arguments); };
+    W.eval(src);
+    var base = await W.__devDocsTest();
+    W.console.log = cl;
+    out.push('── dev-docs.browser.js: ' + (base ? base.ok + '/' + (base.ok + base.fail) : '?'));
+    chk(base && base.fail === 0, 'dev-docs.browser.js 전부 통과 (실패 ' + (base && base.fail) + ')');
+    logs.join('\n').split('\n').filter(function (x) { return /❌/.test(x); }).forEach(function (x) { out.push('     ' + x); });
+
+    // ── ① 제목·장 줄 ──
+    var form = (W.DOC_FORMS || []).filter(function (x) { return x.id === 'design-input'; })[0];
+    chk(!!form, '설계입력기준서 서식 있음');
+    var T = function (t) { return form.sections.filter(function (s) { return s.title === t; })[0]; };
+    [['1.1 제품 요구 사항 (Monitor Requirements)', '1. 설계 요구 사항 (Design Requirements)'],
+     ['1.2 규격 인증 및 환경 (Compliance Regulation & Environmental Requirements)', '1. 설계 요구 사항 (Design Requirements)'],
+     ['2.1.1 Monitor Block Diagram', '2.1 회로 설계 사양 (Electrical Design Specification)'],
+     ['2.1.2 Electrical Spec', '2.1 회로 설계 사양 (Electrical Design Specification)'],
+     ['2.2.1 Concept', '2.2 기구 설계 사양 (Mechanical Design Specification)'],
+     ['2.3.1 Concept', '2.3 BM 설계 사양 (BM Design Specification)'],
+     ['2.3.2 설계 요구사항', '2.3 BM 설계 사양 (BM Design Specification)'],
+     ['2.4.1 Touch (Glass) Spec', '2.4 Option 설계 사양 (Option Design Specification)'],
+     ['2.4.2 Video Timing Chart (Customer Special Timing)', '2.4 Option 설계 사양 (Option Design Specification)']
+    ].forEach(function (p) { var s = T(p[0]); chk(!!s && String(s.chapter || '').indexOf(p[1]) >= 0, '제목 "' + p[0] + '" · 장 "' + p[1] + '"'); });
+    chk(!form.sections.some(function (s) { return s.title === 'BM Note'; }), 'BM Note 따로 구역 없음');
+    var bm = T('2.3.2 설계 요구사항');
+    chk(bm && bm.columns.join('|') === 'Item|Description|Note', 'BM 표 열 = Item|Description|Note');
+
+    // ② 화면 — 장 줄이 두 줄로, BM 표 안에 Note 머리글
+    var D = f.contentDocument;
+    if (W.switchTab) W.switchTab('document');
+    W._docState.formId = 'design-input';
+    W._docRender();
+    await sleep(300);
+    var chaps = [].slice.call(D.querySelectorAll('#doc-page-body .doc-chapter')).map(function (e) { return e.innerText; });
+    chk(chaps.some(function (t) { return /2\. 설계 입력 사항[\s\S]*\n\s*2\.1 회로 설계 사양/.test(t); }), '장 줄 두 줄로 그려짐 (' + chaps.length + '개)');
+    var bmTh = [].slice.call(D.querySelectorAll('#doc-page-body th')).filter(function (th) { return th.textContent === 'Description'; })[0];
+    var bmRow = bmTh && [].slice.call(bmTh.parentElement.children).map(function (e) { return e.textContent; });
+    chk(bmRow && bmRow.indexOf('Note') > bmRow.indexOf('Description'), 'BM 표 머리글 줄에 Note (' + (bmRow || []).join('|') + ')');
+
+    // ③ 원본저장 Note 모으기 — 네 줄에 같은 값이면 한 번, 다른 값은 ' / '
+    W._docSetField('design-input', 'bm|note', 'LCM Spec');
+    W._docSetField('design-input', 'bm|r2|c3', 'LCM Spec');
+    W._docSetField('design-input', 'bm|r3|c3', 'Min');
+    var pl = W._designInputPayload();
+    chk(pl.values['bm.r1.c3'] === 'LCM Spec / Min', '원본저장 Note = "LCM Spec / Min" (' + pl.values['bm.r1.c3'] + ')');
+
+    // ④ Touch — Customer SPEC 먼저, 없으면 주요부품 TSP/GLASS 라이브러리
+    W._epLibCache = W._epLibCache || {};
+    W._epLibCache.tspglass = { items: [{ model: '123456_TSP PCT>32 SR', specs: {
+        'Item Code': '123456', 'Part Name': 'SR-TSP32', 'Brand': 'Si Chuan Shirun Technology Co.,Ltd', 'Touch Type': 'PCT',
+        'Structure': 'COVER GLASS T=3.0 mm Sodalime / OCA T=0.125 mm FUYIN / TOP ITO 0.125 mm( 80 Ω ± 20 ) XINFEI',
+        'Transmittance': '≥85%', 'Thickness (Tolerance)': '-' } }] };
+    var ctx = { meta: {}, spec: [], materials: [{ cat: 'TSP/GLASS', pn: '123456', desc: 'TSP PCT>32 SR' }] };
+    var H = function (w, c) { return W.DOC_AUTO_HOOKS.dp(c || ctx, w); };
+    var sup = H('spec:tg=supplier');
+    chk(sup.v === 'Si Chuan Shirun Technology Co.,Ltd / SR-TSP32', 'Supplier / Model = Brand / 이름 (' + sup.v + ' · ' + sup.src + ')');
+    chk(H('spec:Cover Glass Type|Tempered|tg=tempered').v === 'Sodalime', 'Tempered = Structure 의 COVER GLASS → Sodalime (' + H('spec:Cover Glass Type|Tempered|tg=tempered').v + ')');
+    chk(H('spec:Thickness of Glass|tg=thickness').v === '3.0mm', 'Thickness = Structure T=3.0 mm → 3.0mm (' + H('spec:Thickness of Glass|tg=thickness').v + ')');
+    chk(H('spec:Transmittance|tg=transmittance').v === '≥85%', 'Transmittance = 라이브러리');
+    chk(H('spec:Touch Technology|Touch or Glass|tg=method').v === 'PCT', 'Method = Touch Type');
+    var ctx2 = { meta: {}, spec: [{ label: 'Transmittance', value: '≥ 85 %' }, { label: 'Thickness of Glass', value: '3mm CSG' }], materials: ctx.materials };
+    chk(H('spec:Transmittance|tg=transmittance', ctx2).v === '≥ 85 %', 'Customer SPEC 에 있으면 그 값 먼저');
+    chk(H('spec:Thickness of Glass|tg=thickness', ctx2).v === '3mm CSG', 'Thickness 도 Customer SPEC 먼저');
+    chk(H('spec:tg=supplier', { meta: {}, spec: [], materials: [] }).v === '', '주요자재에 TSP/GLASS 가 없으면 빈 칸');
+  } catch (e) { chk(false, '예외: ' + (e && e.stack || e)); }
+  if (prevMode == null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', prevMode);
+  out.push('\n' + pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+  window.__devDocsResult = { pass: pass, fail: fail, lines: out };
+};
+</script>
+</body></html>
