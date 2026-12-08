@@ -520,7 +520,9 @@
             .filter(function (w) { return units.every(function (u) { return u.toUpperCase() !== w; }); }));
         if (wantU.length) units = wantU;
         else if (missU.length) return { summary: '프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : '') + ' 의 저장된 BOM 에 ' + missU.join(', ') + ' 모델이 없다 — 이 프로젝트 BOM 모델: ' + Object.keys(byU).join(', ') + '. 다른 프로젝트라면 프로젝트 이름을 같이 말해 달라고 하라.' };
-        var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세|자재그룹별|자재그룹|그룹별|그룹|개수|몇개|종류|수량|별|들어가|쓰여|쓰인|무슨)$/i;
+        var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세|자재그룹별|자재그룹|그룹별|그룹|개수|몇개|종류|수량|별|들어가|쓰여|쓰인|무슨|총|전체|재료비|원가|총액|합계|금액|얼마|얼마야|가격|비용|총합)$/i;
+        // 💰 [2026-12-08 실측] "TVD BOM 총 재료비 얼마야" 가 M.C 표로만 답했다 — BOM 으로도 더한다(리프 부품 × 위 조립품 수량 곱 × 표준단가)
+        var wantCost = /재료비|원가|총액|합계|금액|얼마|가격|비용/.test(q);
         var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/[?!.,~'"“”()\[\]]+/g, '').replace(/(은|는|이|가|을|를|에|의|도|야|요|냐|니)$/, ''); })
             .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
         var AL = window.QA_BOM_WORD_ALIASES || {};
@@ -543,6 +545,27 @@
                 return groups.every(function (g) { return g.some(function (w) { return h.indexOf(w) >= 0; }); });
             });
             var head = '■ 모델 ' + u + ' — 자재 ' + (st.material || '') + (st.fetchedAt ? ' · 받은 날 ' + String(st.fetchedAt).slice(0, 10) : '') + ' · 전체 ' + rows.length + '줄';
+            if (wantCost) {
+                var lvOf = function (r) { var v = r._level != null ? Number(r._level) : parseInt(String(r.STUFE || '').replace(/\D/g, ''), 10); return isNaN(v) ? 1 : v; };
+                var stack = [], sum = 0, leaves = 0, noPrice = 0, inScope = 0, sumHit = 0;
+                rows.forEach(function (r, ri) {
+                    var lv = lvOf(r);
+                    while (stack.length && stack[stack.length - 1].lv >= lv) stack.pop();
+                    var mult = (stack.length ? stack[stack.length - 1].qty : 1) * (num(r.MENGE) || 1);
+                    stack.push({ lv: lv, qty: mult });
+                    var nx = rows[ri + 1];
+                    if (nx && lvOf(nx) > lv) return;          // 하위가 있는 조립품은 하위에서 센다(두 번 세지 않게)
+                    leaves++;
+                    var up = num(r.STPRS1) && num(r.PEINH1) ? num(r.STPRS1) / num(r.PEINH1) : 0;
+                    if (!up) { noPrice++; return; }
+                    sum += up * mult;
+                    if (groups.length) { var h0 = [r.IDNRK, r.OJTXP, r.WGBEZ60, r.MFRPN, r.ZTEXT].join(' ').toLowerCase(); if (groups.every(function (g) { return g.some(function (w) { return h0.indexOf(w) >= 0; }); })) { sumHit += up * mult; inScope++; } }
+                });
+                L.push(head + ' · 💰 BOM 재료비(최하위 부품 ' + leaves + '개 × 위 조립품 수량 × 표준단가) 합 ' + Math.round(sum).toLocaleString() + '원'
+                       + (noPrice ? ' · 단가 없는 부품 ' + noPrice + '개는 빠짐' : '')
+                       + (groups.length ? ' · 그중 찾는 말 든 부품 ' + inScope + '개 ' + Math.round(sumHit).toLocaleString() + '원' : ''));
+                if (!groups.length) return;
+            }
             if (!groups.length) {
                 var cnt = {};
                 rows.forEach(function (r) { var g = String(r.WGBEZ60 || '(그룹 없음)'); cnt[g] = (cnt[g] || 0) + 1; });
@@ -562,6 +585,7 @@
         });
         if (dropped.length) L.push('(BOM 에 없는 말이라 찾기에서 뺀 말: ' + dropped.join(', ') + ')');
         if (src.note) L.push(src.note);
+        if (wantCost) L.push('(BOM 재료비는 SAP 표준가(KRW) 합이다 — M.C Table(USD, 협력사 견적)과 다를 수 있다. 질문이 BOM 기준이면 이 값을 먼저 말하고 M.C 는 참고로.)');
         L.push('(SAP 에서 받아 저장해 둔 BOM 이다 — 최신이 아닐 수 있다. 단가는 표준가(KRW). 새로 받으려면 BOM 탭에서 조회.)');
         return { count: total, summary: L.join('\n') };
     };

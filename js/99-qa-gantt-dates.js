@@ -560,6 +560,11 @@
             var name = rowName(row, ci);
             if (!name) continue;
             var who = (ci.assignee >= 0 && row[ci.assignee]) ? row[ci.assignee] : (row._담당구분 || '');
+            // 👤 [2026-12-08 실측] 역할(구분)만 있던 칸 → 그 프로젝트 멤버 이름으로("HW(박용훈)") — "담당자별로" 질문이 이름을 봐야 한다
+            if (!(ci.assignee >= 0 && row[ci.assignee]) && row._담당구분 && window._dailyCatAssignee) {
+                var nmW = window._dailyCatAssignee(row._담당구분, src.meta || {}, src.members3 || []);
+                if (nmW) who = row._담당구분 + '(' + nmW + ')';
+            }
             out.push({ g: i, name: name, who: who, start: s, end: e, status: st, done: done });
         }
         out.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
@@ -611,7 +616,7 @@
         var s = String(q || '');
         if (!MS_RE.test(s) || s.length > 60 || window.QA_GANTT_DATES.judge.test(s)) return null;
         if (/jira|지라|그룹웨어|메일|수정|변경|바꿔|입력|등록|삭제/i.test(s)) return null;
-        return { remain: /남은|할\s*일|업무|뭐\s*해야|준비/.test(s) };
+        return { remain: /남은|할\s*일|업무|뭐\s*해야|준비/.test(s), byWho: /담당자?\s*별|사람\s*별|누가|담당자\s*(로|기준)/.test(s) };
     };
     function msOne(src, parsed, now) {
         var ms = src.ms;
@@ -641,8 +646,22 @@
                 var res = window._qaGanttDatesPick({ kind: { id: 'due' }, period: null, mine: !!parsed.mine, range: [new Date(today), new Date(next.ts)] }, now, src);
                 var open = res.rows.filter(function (x) { return !x.done; });
                 L.push('', T('그날까지 마감인 ' + (parsed.mine ? '내 ' : '') + '미완료 업무 ' + open.length + '건', open.length + ' open tasks due by then') + (open.length ? ':' : '.'));
-                open.slice(0, 15).forEach(function (x) { L.push('- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (' + ymd(x.end) + (x.who ? ' · ' + cell(x.who) : '') + ')'); });
-                if (open.length > 15) L.push(T('- … 외 ' + (open.length - 15) + '건', '- … ' + (open.length - 15) + ' more'));
+                var lineOf = function (x, withWho) { return '- ' + (src.open ? '#G' + x.g + ' ' : '') + cell(x.name).slice(0, 70) + ' (' + ymd(x.end) + (withWho && x.who ? ' · ' + cell(x.who) : '') + ')'; };
+                if (parsed.byWho) {
+                    // 👥 [2026-12-08 실측] "담당자별로 정리해줘" 를 무시하고 앞 15건만 나열했다 → 담당자로 묶고, 묶음마다 다 보인다(최대 60건)
+                    var grp = {}, order = [];
+                    open.forEach(function (x) { var k = String(x.who || '').trim() || T('(담당 구분 없음)', '(no owner)'); if (!grp[k]) { grp[k] = []; order.push(k); } grp[k].push(x); });
+                    order.sort(function (a, b) { return grp[b].length - grp[a].length; });
+                    var shown = 0;
+                    order.forEach(function (k) {
+                        L.push('', '**' + cell(k) + '** — ' + grp[k].length + T('건', ''));
+                        grp[k].forEach(function (x) { if (shown < 60) { L.push(lineOf(x, false)); shown++; } });
+                    });
+                    if (open.length > shown) L.push(T('- … 외 ' + (open.length - shown) + '건', '- … ' + (open.length - shown) + ' more'));
+                } else {
+                    open.slice(0, 15).forEach(function (x) { L.push(lineOf(x, true)); });
+                    if (open.length > 15) L.push(T('- … 외 ' + (open.length - 15) + '건', '- … ' + (open.length - 15) + ' more'));
+                }
             }
         } else L.push(T('앞으로 남은 계획 마일스톤이 없습니다(계획 날짜가 비었거나 모두 지났습니다).', 'No upcoming planned milestone.'));
         if (ms.missing.length) L.push('', T('ℹ️ 계획 날짜가 빈 단계: ', 'ℹ️ Empty plan: ') + ms.missing.join(', ') + T(' — 프로젝트 개요 ▸ 마일스톤에서 채울 수 있습니다.', ''));
