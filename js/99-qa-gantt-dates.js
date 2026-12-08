@@ -841,7 +841,7 @@
         if (!idx.length) return { count: 0, summary: T('프로젝트 목록(색인)을 읽지 못했습니다.', 'Could not read the project index.') };
         var seen = {};
         idx = idx.filter(function (e) { var k = (window._storageRelOfId && e.drive_file_id && window._storageRelOfId(e.drive_file_id)) || ((e.team || '') + '/' + e.file_name); if (seen[k]) return false; seen[k] = 1; return true; });
-        var stop = /^(프로젝트|플젝|몇|개|몇개|개수|목록|리스트|뭐|뭐뭐|있어|있나|알려줘|알려|보여줘|보여|전체|모든|우리|팀|진행|진행중|중인|중|완료|완료된|끝난|은|는|이|가|의|총|수|좀|줘|해줘|현재|지금|담당|담당하는|맡은|별|별로)$/;
+        var stop = /^(프로젝트|플젝|몇|개|몇개|개야|개지|개냐|개나|개있어|개인지|있지|있니|있냐|야|개수|목록|리스트|뭐|뭐뭐|있어|있나|알려줘|알려|보여줘|보여|전체|모든|우리|팀|진행|진행중|중인|중|완료|완료된|끝난|은|는|이|가|의|총|수|좀|줘|해줘|현재|지금|담당|담당하는|맡은|별|별로)$/;
         var words = q.replace(/[?？!.,~]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(은|는|이|가|의|을|를|에서|으로|로|과|와|프로젝트|플젝)$/, ''); })
             .filter(function (w) { return w && w.length >= 2 && !stop.test(w); });
         var doneOnly = /완료된|끝난|종료된|닫힌/.test(q), withDone = doneOnly || /완료\s*(포함|까지)|전부\s*다/.test(q);
