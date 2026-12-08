@@ -9917,12 +9917,57 @@
     // 📋 Ctrl+V — Document 탭이 보일 때만, 첫 첨부 구역으로 받는다
     // 🔧 [2026-11-17] 클립보드에서 파일을 뽑는 부분을 공용 헬퍼(js/73)로 바꿨다 — 스크린샷에
     //    이름이 없을 때(`image.png`/`blob`) 날짜로 지어 주는 로직까지 같이 딸려 온다.
+    // 🎯 [2026-12-08 사용자 신고 "Ctrl+V 하면 2.1.1 Monitor Block Diagram 으로만 붙여짐"] 예전엔
+    //    문서의 **첫** 첨부 칸으로만 받았다(설계입력기준서는 첫 칸이 블록 다이어그램). 이제
+    //    ① 마우스를 올려 둔 칸 → ② 마지막으로 누른 칸 → ③ 화면 가운데에 가장 가까운 보이는 칸.
+    //    칸은 다시 그려지면 요소가 바뀌므로 요소가 아니라 칸 열쇠(data-doc-att)를 기억한다.
+    var _docPasteHoverKey = null, _docPasteClickKey = null;
+    var _docPasteKeyOf = function (t) {
+        var root = document.getElementById('doc-page-body');
+        for (var el = t; el && el !== root && el !== document.body; el = el.parentElement) {
+            if (!el.querySelectorAll) continue;
+            if (el.matches && el.matches('[data-doc-att]')) return el.getAttribute('data-doc-att');
+            var zs = el.querySelectorAll('[data-doc-att]');
+            if (zs.length === 1) return zs[0].getAttribute('data-doc-att');
+            if (zs.length > 1) return null;   // 칸 여러 개를 품은 큰 덩어리 — 어느 칸인지 모른다
+        }
+        return null;
+    };
+    var _docPasteInBody = function (t) { var b = document.getElementById('doc-page-body'); return !!(b && t && b.contains(t)); };
+    document.addEventListener('mouseover', function (ev) {
+        _docPasteHoverKey = _docPasteInBody(ev.target) ? _docPasteKeyOf(ev.target) : null;
+    }, true);
+    document.addEventListener('pointerdown', function (ev) {
+        if (_docPasteInBody(ev.target)) _docPasteClickKey = _docPasteKeyOf(ev.target) || _docPasteClickKey;
+    }, true);
+    var _docPasteZone = function () {
+        var body = document.getElementById('doc-page-body');
+        if (!body) return null;
+        var zones = [].slice.call(body.querySelectorAll('[data-doc-att]'));
+        if (!zones.length) return null;
+        var byKey = function (k) {
+            if (!k) return null;
+            for (var i = 0; i < zones.length; i++) if (zones[i].getAttribute('data-doc-att') === k) return zones[i];
+            return null;
+        };
+        var z = byKey(_docPasteHoverKey) || byKey(_docPasteClickKey);
+        if (z) return z;
+        var mid = window.innerHeight / 2, best = null, bestD = Infinity;
+        zones.forEach(function (el) {
+            var r = el.getBoundingClientRect();
+            if (!r.width || !r.height || r.bottom < 0 || r.top > window.innerHeight) return;
+            var d = Math.abs((r.top + r.bottom) / 2 - mid);
+            if (d < bestD) { bestD = d; best = el; }
+        });
+        return best || zones[0];
+    };
     document.addEventListener('paste', function (ev) {
+        if (ev.defaultPrevented) return;   // 라벨 부착 위치 도면 등 다른 칸이 이미 받았다
         var tab = document.getElementById('tab-document');
         if (!tab || !tab.classList.contains('active')) return;
         var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(ev, 'doc') : [];
         if (!files.length) return;
-        var zone = document.querySelector('#doc-page-body [data-doc-att]');
+        var zone = _docPasteZone();
         if (!zone) return;
         ev.preventDefault();
         ev.stopPropagation();

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Document Ctrl+V 대상 칸</title></head>
+<body>
+<!-- 📋 Document 페이지 Ctrl+V 가 어느 첨부 칸으로 가는지 (2026-12-08 사용자 신고:
+     "설계입력기준서 그림을 Ctrl+V 하면 2.1.1 Monitor Block Diagram 으로만 붙여짐").
+     진짜 js/67 의 paste 리스너를 지나고, 가짜는 _docAttachAdd(올리기 경계) 하나.
+     열면 결과가 화면과 window.__docPasteResult 에. -->
+<div id="tab-document" class="active">
+  <div id="doc-page-body">
+    <table id="sec1"><tr><td>2.1.1 Monitor Block Diagram</td></tr>
+      <tr><td><div class="doc-att" data-doc-att="att_di_block" style="height:200px;background:#eee">칸1</div></td></tr></table>
+    <table id="sec2"><tr><td id="title2">2.1.2 Mechanical Drawing</td></tr>
+      <tr><td><div class="doc-att" data-doc-att="att_di_mech" style="height:200px;background:#ddd"><span id="inner2">칸2</span></div></td></tr></table>
+    <div style="height:1500px"></div>
+    <table id="sec3"><tr><td>2.3 Touch</td></tr>
+      <tr><td><div class="doc-att" data-doc-att="att_di_touch" style="height:200px;background:#ccc">칸3</div></td></tr></table>
+  </div>
+</div>
+<pre id="out"></pre>
+<script src="../js/04a-core-app-globals.js"></script>
+<script src="../js/73-clipboard-paste.js"></script>
+<script src="../js/67-document-page.js"></script>
+<script>
+(async function () {
+  var got = [], res = [], pass = 0, fail = 0;
+  window._docState = window._docState || {}; window._docState.formId = 'design-input';
+  window._docAttachAdd = function (f, key) { got.push(key); };
+  var ok = function (c, m) { (c ? pass++ : fail++); res.push((c ? '✅ ' : '❌ ') + m); };
+  var paste = function () {
+    var dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' }));
+    var ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(ev);
+    return got[got.length - 1];
+  };
+  var over = function (el) { el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); };
+  var down = function (el) { el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); };
+  var $ = function (s) { return document.querySelector(s); };
+  await new Promise(function (r) { setTimeout(r, 300); });
+  // 1) 마우스를 둘째 칸 안 글자 위에 → 둘째 칸
+  over($('#inner2')); ok(paste() === 'att_di_mech', '둘째 칸 위에서 붙이면 둘째 칸 (' + got[got.length - 1] + ')');
+  // 2) 둘째 칸 제목 줄 위 → 둘째 칸
+  over($('#title2')); ok(paste() === 'att_di_mech', '둘째 칸 제목 위 → 둘째 칸');
+  // 3) 셋째 칸을 누르고 마우스를 문서 밖으로 → 누른 칸
+  down($('[data-doc-att="att_di_touch"]')); over($('#out'));
+  ok(paste() === 'att_di_touch', '누른 칸(셋째)으로 — 마우스는 밖 (' + got[got.length - 1] + ')');
+  // 4) 첫 칸 위 → 첫 칸
+  over($('[data-doc-att="att_di_block"]')); ok(paste() === 'att_di_block', '첫 칸 위 → 첫 칸');
+  // 5) 문서 탭이 아니면 안 받는다
+  $('#tab-document').classList.remove('active'); var n = got.length; paste();
+  ok(got.length === n, '문서 탭이 아니면 받지 않음');
+  var out = res.join('\n') + '\n\n' + pass + '/' + (pass + fail);
+  $('#out').textContent = out; window.__docPasteResult = { pass: pass, fail: fail, lines: res };
+})();
+</script>
+</body></html>
