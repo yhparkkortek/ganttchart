@@ -166,7 +166,6 @@
     };
     var saveCache = async function (sh, model, srcSize) {
         if (!window.CompressionStream || !window._dgUploadBlob) return;
-        try { if (I().readOnly && I().readOnly()) return; } catch (e) { /* 무시 */ }   // 👁 보기 전용(다른 프로젝트) — 그 폴더에 저장본도 안 올린다
         try {
             var blob = await encodeModel(model, srcSize);
             var cf = cacheFile(sh.file);

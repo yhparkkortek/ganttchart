@@ -734,7 +734,7 @@
         } catch (e) { return null; }
     };
     var dwgViewPut = function (f, text) {
-        if (EXT || !window._dgUploadBlob || !text) return;   // 보기 전용이면 남의 폴더에 변환본도 안 올린다
+        if (!window._dgUploadBlob || !text) return;   // 보기 전용(다른 프로젝트)에서도 올린다 — 원본 옆 보기용 캐시라 프로젝트 데이터는 안 바뀐다(2026-12-08 사용자 결정)
         var head = '999\nKORTEK_DWGVIEW size=' + (f.size || 0) + '\n';
         window._dgUploadBlob(f.folder, f.name + DWG_VIEW_SUFFIX, new Blob([head + text], { type: 'text/plain' }), { forceOverwrite: true })
             .catch(function () { /* 다음에 다시 변환해 올린다 */ });
