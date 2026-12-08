@@ -111,9 +111,11 @@
         { re: /(proto|프로토)\s*-?\s*[a-e]\b.{0,20}(이력|출고|나갔|몇\s*set|몇\s*세트|몇\s*대|제작|정리|언제)|\b(es|pp|mp)\b.{0,6}(단계\s*)?(이력|일정|언제)/i, id: 'qa_stage_history', argsFrom: function (q) { return { q: q }; } },
         { re: /샘플.{0,8}(출고|이력|몇\s*번|나갔)|출고\s*이력/i, not: /(proto|프로토)\s*-?\s*[a-e]\b/i, id: 'qa_sample_history', argsFrom: function (q) { return { q: q }; } },
         { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-08 실측] 고객 사양 값 — "소비전력 얼마야" 가 빈 칸 도구로 갔다
+        { re: /(고객\s*사양|customer\s*spec|스펙).{0,20}(얼마|뭐|알려|값|어떻게|몇)|(패널|터치|보드|백라이트|광학|전원).{0,4}(사양|스펙)/i, not: /(빈|비어|빠진|안\s*채운|누락|미입력)/, id: 'qa_spec_values', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 지원 해상도·EDID · 문서 작성 현황
         { re: /지원\s*해상도|해상도\s*(목록|몇|스펙|spec)|resolution\s*spec|edid/i, id: 'qa_project_resolution', argsFrom: function (q) { return { q: q }; } },
-        { re: /문서.{0,10}(안\s*쓴|안\s*채운|작성\s*(현황|안|상태)|비어|빈|남은|뭐\s*남)|(안\s*쓴|미작성).{0,6}문서/, not: /결재|기안|그룹웨어/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
+        { re: /문서.{0,10}(안\s*쓴|안\s*채운|작성\s*(현황|안|상태)|비어|빈|남은|뭐\s*남)|(안\s*쓴|미작성).{0,6}문서|라벨\s*사양.{0,12}(몇|목록|개수|뭐)/, not: /결재|기안|그룹웨어/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "BOM 에 커넥터 뭐 써" 를 M.C 표에서 찾고 0줄 — 저장된 BOM 을 본다
         { re: /\bbom\b|비오엠|자재\s*명세/i, not: /sap.{0,6}(조회|전개|다시)|새로\s*(받|조회)/i, id: 'qa_project_bom', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자" → JIRA, "이 제품에 쓰인 패널" → Project list 전체
@@ -575,6 +577,57 @@
         '컨버터': ['conv'], '보드': ['pba', 'pcb'], '포장': ['포장', 'pack', 'box'], '라벨': ['label'], '테이프': ['tape'],
         '저항': ['res>', 'resistor'], '콘덴서': ['cap>', 'capacitor'], '캐패시터': ['cap>'], '스피커': ['speaker'], '팬': ['fan']
     };
+    // 📋 [2026-12-08 실측] "고객 사양에서 소비전력 얼마야" 가 빈 칸 도구로 가서 "비어 있다" 고 답했다(Power rating(Max) 줄에 값이 있다).
+    //    "패널 사양 알려줘" 도 PN·이름만. → 고객 사양 표의 **값**을 줄 이름·구역([Panel]·[Power]…)으로 찾는다. 사람 말 → 표 이름은 데이터.
+    window.QA_SPEC_WORD_ALIASES = window.QA_SPEC_WORD_ALIASES || {
+        '소비전력': ['power', 'consumption', 'watt'], '전력': ['power'], '전원': ['power', 'input voltage'], '전압': ['voltage'], '전류': ['current'],
+        '밝기': ['brightness', 'luminance'], '휘도': ['brightness', 'luminance'], '해상도': ['pixel', 'resolution'], '패널': ['panel'],
+        '터치': ['touch'], '명암': ['contrast'], '시야각': ['viewing'], '온도': ['temperature'], '습도': ['humidity'], '무게': ['weight'],
+        '크기': ['size', 'dimension', 'outline'], '사이즈': ['size', 'dimension', 'outline'], '두께': ['thickness'], '색좌표': ['color coordinate'],
+        '색온도': ['color temp'], '색재현': ['gamut'], '균일도': ['uniformity'], '응답': ['response'], '인증': ['certification'], '펌웨어': ['f/w', 'firmware'],
+        '보드': ['board'], '백라이트': ['back light', 'led'], '유리': ['glass'], '커넥터': ['connector'], '감마': ['gamma'], '수명': ['life']
+    };
+    window._qaSpecValues = async function (args) {
+        var q = String((args && args.q) || '');
+        var src = await qaTdFor(q);
+        var td = src.td || {};
+        if (src.open && window.collectTabData) { try { window.collectTabData(); } catch (e) { /* 화면 없음 */ } }
+        var by = td.briefSpecByUnit || {}, units = Object.keys(by);
+        if (!units.length && Array.isArray(td.briefSpec)) { by = { '': td.briefSpec }; units = ['']; }
+        if (!units.length) return { count: 0, summary: '프로젝트 ' + src.label + ' 에 고객 사양 표가 없다.' };
+        var wantU = units.filter(function (u) { return u && new RegExp('(^|[^A-Za-z])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)', 'i').test(q); });
+        if (wantU.length) units = wantU;
+        var AL = window.QA_SPEC_WORD_ALIASES || {};
+        var stop = /^(고객|사양|스펙|spec|customer|이|그|프로젝트|제품|모델|에서|의|값|얼마|얼마야|뭐|무엇|알려|알려줘|줘|보여|보여줘|확인|항목|어떻게|돼|되어|있어|몇)$/i;
+        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/[?!.,~'"()\[\]]+/g, '').replace(/(은|는|이|가|을|를|에|의|도|야|요|랑|과|와|에서)$/, ''); })
+            .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
+        var groups = words.map(function (w) { var k = Object.keys(AL).filter(function (a) { return w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; });
+        var norm = function (x) { return String(x || '').replace(/\s+/g, '').toUpperCase(); };
+        var starts = {}; (window.BS_SECTIONS || []).forEach(function (x) { starts[norm(x.start)] = x.title; });
+        var L = ['■ 프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' — 고객 사양(Customer SPEC) 값' + (words.length ? ' ("' + words.join(', ') + '")' : '')], hits = 0;
+        units.forEach(function (u) {
+            var lastType = '', sec = '', got = [];
+            (by[u] || []).forEach(function (r) {
+                if (!r) return;
+                var type = String(r.type || '').trim(), sub = String(r.sub || '').trim();
+                if (type) lastType = type;
+                var st = starts[norm(sub || type)]; if (st) sec = st;
+                var label = sub ? (lastType && lastType !== sub ? lastType + ' ▸ ' + sub : sub) : type;
+                if (!label) return;
+                var v = String(r.modelA || r.modelB || r.modelC || '').trim(), note = String(r.note || '').trim();
+                var hay = (sec + ' ' + label + ' ' + note).toLowerCase();
+                if (groups.length && !groups.some(function (g) { return g.some(function (w) { return hay.indexOf(w) >= 0; }); })) return;
+                got.push('  - [' + (sec || '-') + '] ' + label + ': ' + (v && v !== '-' ? v : '(비어 있음)') + (note ? ' · NOTE ' + note.slice(0, 80) : ''));
+            });
+            hits += got.length;
+            L.push('', '▶ 모델 ' + (u || '(기본)') + ' — ' + got.length + '줄');
+            got.slice(0, 60).forEach(function (x) { L.push(x); });
+            if (got.length > 60) L.push('  …외 ' + (got.length - 60) + '줄');
+        });
+        if (!hits) L.push('', '그 말이 든 줄이 없다 — 구역: ' + (window.BS_SECTIONS || []).map(function (x) { return x.title; }).join(', '));
+        return { count: hits, summary: L.join('\n') };
+    };
+
     // 🖥 [2026-12-08 실측] "이 프로젝트 지원 해상도 몇 개야" 가 Project list 의 패널 해상도로, "EDID 체크섬" 이 고객 사양 빈 칸으로만 답했다
     //    → 지원 해상도 팝업(js/69)이 저장한 tabData.resolutionSpecByUnit[모델] + 불러 둔 EDID(resolutionEdidByUnit[모델][포트])를 읽는다.
     window._qaProjectResolution = async function (args) {
@@ -619,19 +672,22 @@
         var cnt = function (o) { return o && typeof o === 'object' ? Object.keys(o).filter(function (k) { var v = o[k]; return v != null && String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/[\s"{}\[\]]/g, '') !== ''; }).length : 0; };
         var rows = forms.map(function (f) {
             var keys = Object.keys(docs).filter(function (k) { return k === f.id || k.indexOf(f.id + '@') === 0 || k.indexOf(f.id + '#') === 0; });
-            var fields = 0, att = 0, variants = [];
+            var fields = 0, att = 0, variants = [], labels = [];
             keys.forEach(function (k) {
                 var d = docs[k] || {}, n = cnt(d.fields), a = cnt(d.att);
                 Object.keys(d.revisions || {}).forEach(function (r) { n += cnt((d.revisions[r] || {}).fields); a += cnt((d.revisions[r] || {}).att); });
                 fields += n; att += a;
                 if (n || a) variants.push(k.replace(f.id, '').replace(/^[@#]/, '') || '기본');
+                // [2026-12-08 실측] "라벨 사양서에 라벨 몇 개" 에 칸 수로 답했다 — 라벨사양서는 리비전마다 라벨 줄 수를 센다
+                if (f.id === 'label-spec') Object.keys(d.revisions || {}).forEach(function (r) { var li = ((d.revisions[r] || {}).labelItems || []).filter(function (it) { return it && (it.code || it.size || it.position); }); if (li.length) labels.push((k.replace(f.id, '').replace(/^[@#]/, '') || '기본') + ' ' + r + ': 라벨 ' + li.length + '개(' + li.slice(0, 12).map(function (it) { return [it.position, it.size, it.code].filter(Boolean).join(' ').slice(0, 40); }).join(' / ') + ')'); });
             });
-            return { label: f.label || f.id, fields: fields, att: att, variants: variants };
+            return { label: f.label || f.id, fields: fields, att: att, variants: variants, labels: labels };
         });
         var none = rows.filter(function (r) { return !r.fields && !r.att; }), some = rows.filter(function (r) { return r.fields || r.att; });
         var L = ['■ 프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' — Document 서식 ' + rows.length + '개'];
         L.push('', '아직 사람이 한 칸도 안 쓴 문서 ' + none.length + '개: ' + (none.map(function (r) { return r.label; }).join(', ') || '없음'));
         if (some.length) L.push('', '쓴 문서: ' + some.map(function (r) { return r.label + '(칸 ' + r.fields + (r.att ? '·첨부 ' + r.att : '') + (r.variants.length ? ' · ' + r.variants.slice(0, 6).join(', ') : '') + ')'; }).join('; '));
+        rows.forEach(function (r) { if (r.labels.length) L.push('', '🏷 ' + r.label + ' 라벨 줄(회차·모델·리비전마다):', '  ' + r.labels.join('\n  ')); });
         L.push('', '(앱 값(Summary·고객 사양 등)에서 저절로 채워지는 칸은 세지 않았다 — 안 쓴 문서도 열면 자동값은 들어 있다.)');
         return { count: none.length, summary: L.join('\n') };
     };
@@ -732,6 +788,7 @@
         var active = mcSrc.open ? (window.mcActiveUnit || '') : '\u0000';   // 다른 파일은 모델마다 mcRevisionsByUnit
 
         var out = [], salesOnly = [];
+        var wantRev = /리비전|revision|\br\d\b.{0,8}(vs|비교|차이|대비)|(비교|차이|변경|바뀐|달라)/i.test(qMc);
         units.forEach(function (u) {
             var revs = (u === active) ? (td.mcRevisions || {}) : ((td.mcRevisionsByUnit || {})[u] || (u === '' ? td.mcRevisions : null) || {});
             var rev = window._mcLatestRevWithData ? window._mcLatestRevWithData(revs) : 'R1';
@@ -761,11 +818,29 @@
                 var t = String(r.type || '').trim(); if (t) lastT = t;
                 return { type: lastT, item: String(r.item || '').trim(), group: String(r.group || '').trim(), mpCost: num(r.mpCost), protoCost: num(r.protoCost), protoBCost: num(r.protoBCost), note: String(r.note || '').trim() };
             }).filter(function (x) { return x.item || x.mpCost || x.protoCost; });
+            // 🔁 [2026-12-08 실측] "M.C 리비전별 차이 알려줘" 에 최신 리비전만 답했다 — 리비전마다 합계·판가 + 바로 앞 리비전과 달라진 품목
+            if (wantRev && window._mcRevList) {
+                var rl = window._mcRevList(revs, { onlyWithMoney: true });
+                var keyOf = function (r, lt) { return (lt + ' ▸ ' + String(r.item || '').trim() + ' ' + String(r.group || '').trim()).trim(); };
+                var mapOf = function (rv) { var m = {}, lt = ''; (revs[rv] || []).forEach(function (r) { var t = String(r.type || '').trim(); if (t) lt = t; var tu = t.toUpperCase().replace(/\s/g, ''); if (tu === 'SUBTOTAL' || tu === 'TOTAL') return; var k = keyOf(r, lt); if (!String(r.item || '').trim() && !num(r.mpCost)) return; m[k] = num(r.mpCost) || num(r.protoCost); }); return m; };
+                o.revLines = rl.map(function (rv, i) {
+                    var t2 = 0; (revs[rv] || []).forEach(function (r) { var tu = String(r.type || '').toUpperCase().replace(/\s/g, ''); if (tu !== 'SUBTOTAL' && tu !== 'TOTAL') t2 += num(r.mpCost); });
+                    var sp2 = num((sales[rv] || {}).mpCost);
+                    var line = rv + ': MP M.C $' + (Math.round(t2 * 100) / 100) + (sp2 ? ' · 판가 $' + sp2 + ' · 재료비율 ' + (t2 / sp2 * 100).toFixed(1) + '%' : '');
+                    if (i > 0) {
+                        var a = mapOf(rl[i - 1]), b = mapOf(rv), ch = [];
+                        Object.keys(b).forEach(function (k) { if (!(k in a)) ch.push('+ ' + k + ' $' + b[k]); else if (Math.abs(a[k] - b[k]) > 0.004) ch.push('~ ' + k + ' $' + a[k] + '→$' + b[k]); });
+                        Object.keys(a).forEach(function (k) { if (!(k in b)) ch.push('- ' + k + ' $' + a[k]); });
+                        line += '\n      ' + rl[i - 1] + '→' + rv + ' 달라진 품목 ' + ch.length + '줄' + (ch.length ? ': ' + ch.slice(0, 15).join(' | ') + (ch.length > 15 ? ' …외 ' + (ch.length - 15) : '') : '');
+                    }
+                    return line;
+                });
+            }
             out.push(o);
         });
         // 글로 — 행 표로 넘기면 배열(items)·sales_* 칸이 빠진다(rowsToText 는 평평한 몇 칸만 싣는다)
         var q = String((mcArgs && mcArgs.q) || '').trim().toLowerCase();
-        var qWords = q ? q.split(/[\s,]+/).map(function (w) { return w.replace(/(가격|단가|은|는|이|가|의)$/, ''); }).filter(function (w) { return w.length >= 2 && !/^(가격|단가|얼마|얼마야|원가|재료비|판가|비율|m\.?c|mc|확인|알려|알려줘|줘|해줘|이|프로젝트|모델|부품)$/i.test(w); }) : [];
+        var qWords = q ? q.split(/[\s,]+/).map(function (w) { return w.replace(/(가격|단가|은|는|이|가|의)$/, ''); }).filter(function (w) { return w.length >= 2 && !/^(가격|단가|얼마|얼마야|원가|재료비|판가|비율|m\.?c|mc|확인|알려|알려줘|줘|해줘|이|프로젝트|모델|부품|리비전|리비전별|revision|차이|비교|변경|바뀐|달라진|대비|vs|별)$/i.test(w); }) : [];
         // [2026-12-07 실측] "패널 가격" 이 0건 — M.C 표에선 패널이 'LCM'(TYPE)·'LCM IPS'(GROUP) 로 적혀 있었다. 사람 말 → M.C 이름(데이터)
         var AL = window.QA_MC_ITEM_ALIASES || {};
         qWords = [].concat.apply([], qWords.map(function (w) { var k = Object.keys(AL).filter(function (a) { return a === w || w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; }));
@@ -777,6 +852,7 @@
             L.push('  M.C 합계: Proto B ' + money(o.protoBCost) + ' · Proto A ' + money(o.protoCost) + ' · MP ' + money(o.mpCost) + ' / 개발비(NRE) MP ' + money(o.mpNre));
             L.push('  영업판가: Proto B ' + money(o.sales_protoBCost) + ' · Proto A ' + money(o.sales_protoCost) + ' · MP ' + money(o.sales_mpCost)
                    + ((o.sales_protoBCost || o.sales_protoCost || o.sales_mpCost) ? '' : ' (M.C Table 의 영업판가 줄이 비어 있다)'));
+            if (o.revLines && o.revLines.length) { L.push('  리비전별(MP 기준, 오래된 것부터):'); o.revLines.forEach(function (x) { L.push('    - ' + x); }); }
             L.push('  재료비율(M.C÷판가): Proto B ' + (o.ratio_protoBCost || '-') + ' · Proto A ' + (o.ratio_protoCost || '-') + ' · MP ' + (o.ratio_mpCost || '-'));
             var its = o.items;
             if (qWords.length) its = its.filter(function (x) { var h = (x.type + ' ' + x.item + ' ' + x.group + ' ' + x.note).toLowerCase(); return qWords.some(function (w) { return h.indexOf(w) >= 0; }); });
@@ -1470,6 +1546,13 @@
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(고객사·프로젝트 이름)' } ]
         },
         {
+            id: 'qa_spec_values', mode: 'read',
+            title: '고객 사양(Customer SPEC) 값 찾기',
+            desc: '고객 사양 표에서 줄 이름·구역([Panel]·[Optical]·[Power]…)으로 **값**을 찾는다(모델마다). "고객 사양에서 소비전력 얼마", "패널 사양 알려줘", "밝기·해상도 값" 은 이걸 써라(빈 칸만 보는 qa_spec_gaps 가 아니다).',
+            local: '_qaSpecValues', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(찾을 항목·모델·프로젝트 이름)' } ]
+        },
+        {
             id: 'qa_project_resolution', mode: 'read',
             title: '지원 해상도·EDID 체크섬',
             desc: '프로젝트(q 에 이름이 있으면 그 파일, 없으면 열린 프로젝트) 모델마다 **고른 지원 해상도 목록·개수·포트**와 **EDID 체크섬**(불러 둔 EDID 파일 → 없으면 고객 사양 EDID Check Sum 칸). '
@@ -1480,7 +1563,7 @@
         {
             id: 'qa_doc_status', mode: 'read',
             title: 'Document 문서 작성 현황',
-            desc: 'Document 페이지 서식(모델명세서·라벨사양서·Sample Report·PRODUCT SPEC·개발발의서…)마다 사람이 적은 칸·첨부 수 — "문서 중 안 쓴 거", "문서 작성 현황" 은 이걸 써라(고객 사양 빈 칸이 아니다).',
+            desc: 'Document 페이지 서식(모델명세서·라벨사양서·Sample Report·PRODUCT SPEC·개발발의서…)마다 사람이 적은 칸·첨부 수 + 라벨사양서의 라벨 줄 수·목록 — "문서 중 안 쓴 거", "문서 작성 현황", "라벨 사양서에 라벨 몇 개" 는 이걸 써라(고객 사양 빈 칸이 아니다).',
             local: '_qaDocStatus', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(다른 프로젝트 이름이 있으면 그 파일)' } ]
         },
