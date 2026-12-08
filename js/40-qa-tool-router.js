@@ -658,6 +658,8 @@
             L.push('■ 모델 ' + o.model + ' — 영업판가만 있음: ' + o.revision + '(판가 적힌 리비전 ' + o.revisions + ', USD) Proto B ' + money(o.protoBCost) + ' · Proto A ' + money(o.protoCost) + ' · MP ' + money(o.mpCost));
         });
         L.push('(M.C Table 화면과 같은 규칙: 모델마다 가장 최근 금액 리비전. 재료비율은 M.C 엑셀 출력의 "재료비율 (M.C ÷ 영업판가)" 와 같은 식. 자재코드(6자리)의 SAP 단가는 그 번호로 따로 물어라.)');
+        // [2026-12-08 실측] "BOM 총 재료비" 에 AI 가 이 도구를 스스로 불러 M.C 로 답했다 — BOM 질문이면 그 값을 먼저 쓰라고 적는다
+        if (/bom|비오엠/i.test(String((mcArgs && mcArgs.q) || ''))) L.unshift('⚠️ 질문이 BOM 기준이다 — "저장된 BOM 에서 부품 찾기" 결과의 💰 BOM 재료비(원)를 먼저 답하고, 아래 M.C(USD)는 참고로만 덧붙여라.');
         return { count: out.length + salesOnly.length, summary: L.join('\n') };
     };
 
