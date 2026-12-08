@@ -61,6 +61,7 @@
         animStepSec: 0.9,            //   한 단계 움직이는 시간(1× 기준)
         animPauseSec: 0.35,          //   연속 재생 때 단계 사이 쉼
         animHlColor: 0x1d5c24,       //   지금 단계 부품 강조(발광색)
+        animStepSpeeds: [0.25, 0.5, 1, 2, 4],   //   단계별 속도 단추가 도는 값(누를 때마다 다음)
         animSeqSec: 0.45,            //   ⋯ 차례로 단계 — 부품 하나당 시간(1× 기준)
         animSeqOverlap: 0.6,         //   차례로 들어올 때 앞 부품과 겹치는 정도(0 = 하나가 앉은 뒤 다음)
         recFps: 30,                  // ⏺ 영상 저장 — 초당 장면 수
@@ -1596,10 +1597,16 @@
     };
     // 하나씩 차례로 들어오는 단계인가(anim.seq[단계]) — 그런 단계는 부품 수만큼 길게(animSeqSec)
     var animSeqOf = function (v, s) { return !!((((v.sheet && v.sheet.anim) || {}).seq || {})[s.key]); };
+    // 단계마다 속도(anim.spd[단계] — 0.5× 천천히 … 2× 빠르게) [2026-12-08 사용자 요청] — 중요한 단계는 천천히, 뻔한 단계는 빨리
+    var animSpd = function (v, s) { var x = s && (((v.sheet && v.sheet.anim) || {}).spd || {})[s.key]; return x > 0 ? x : 1; };
     var animDur = function (v, s) {
-        if (!s || !animSeqOf(v, s)) return 1;
-        var offG = ((v.sheet && v.sheet.anim) || {}).offG || {}, m = s.gids.filter(function (g) { return !offG[g]; }).length;
-        return Math.max(1, m * C.animSeqSec / C.animStepSec);
+        if (!s) return 1;
+        var base = 1;
+        if (animSeqOf(v, s)) {
+            var offG = ((v.sheet && v.sheet.anim) || {}).offG || {}, m = s.gids.filter(function (g) { return !offG[g]; }).length;
+            base = Math.max(1, m * C.animSeqSec / C.animStepSec);
+        }
+        return base / animSpd(v, s);
     };
     var animEase = function (k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; };
     var animPose = function (v) {
@@ -1664,6 +1671,7 @@
                 + '<span data-b3a="go:' + _esc(s.key) + '" title="' + _esc(_t('이 단계까지 조립해 보기', 'Go to this step')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;' + (s.on ? '' : ' color:#aaa; text-decoration:line-through;') + '">'
                 + (no ? '<b style="display:inline-block; min-width:18px; color:var(--ui-accent,#00707d);">' + no + '</b>' : '') + (s.kind === 'S' ? '🔩 ' : '') + _esc(s.name)
                 + ' <span style="color:#888;">(' + (s.gids.length - nOff) + (nOff ? '/' + s.gids.length : '') + ')</span></span>'
+                + (function () { var sp = animSpd(v, s); return '<button data-b3a="spd:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 속도 — 누를 때마다 ' + C.animStepSpeeds.join('× → ') + '× (중요한 단계는 천천히, 뻔한 단계는 빠르게)', 'Speed of this step')) + '" style="' + ib + ' width:auto; padding:0 4px; font-size:10.5px;' + (sp !== 1 ? ' background:#fff3cd; box-shadow:inset 0 0 0 1px #f59f00;' : '') + '">' + sp + '×</button>'; })()
                 + (s.gids.length > 1 ? '<button data-b3a="seq:' + _esc(s.key) + '" title="' + _esc(animSeqOf(v, s) ? _t('지금: 하나씩 차례로 — 누르면 한꺼번에', 'Now: one by one — click for together') : _t('지금: 한꺼번에 — 누르면 부품이 정한 순서대로 하나씩', 'Now: together — click for one by one')) + '" style="' + ib + (animSeqOf(v, s) ? ' background:#e6f7e9; box-shadow:inset 0 0 0 2px #4cd137;' : '') + '">⋯</button>' : '')
                 + (s.gids.length > 1 ? '<button data-b3a="splitall:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 부품을 하나씩 단계로 풀기', 'One step per part')) + '" style="' + ib + '">✂</button>' : '')
                 + '<button data-b3a="up:' + _esc(s.key) + '" title="' + _esc(_t('앞으로', 'Earlier')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i ? '' : ' disabled') + '>▲</button>'
@@ -1742,6 +1750,11 @@
             if (i2 < 0 || j < 0 || j >= keys.length) return;
             keys[i2] = keys[j]; keys[j] = key;
             animWrite(v, function (A) { A.order = keys; }); return;
+        }
+        else if (c === 'spd') {
+            var stq = a.S.all.filter(function (q) { return q.key === key; })[0]; if (!stq) return;
+            var L2 = C.animStepSpeeds, cur2 = animSpd(v, stq), ni = (L2.indexOf(cur2) + 1) % L2.length;
+            animWrite(v, function (A) { A.spd = A.spd || {}; if (L2[ni] === 1) delete A.spd[key]; else A.spd[key] = L2[ni]; }); return;
         }
         else if (c === 'seq') { animWrite(v, function (A) { A.seq = A.seq || {}; if (A.seq[key]) delete A.seq[key]; else A.seq[key] = true; }); return; }
         else if (c === 'pu' || c === 'pd') {   // 단계 안 부품 순서 — 바꾸면 그 단계는 하나씩 차례로
