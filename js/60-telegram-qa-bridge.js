@@ -421,6 +421,14 @@
         try { req = await window.nasAppFile.get(rel, { json: true }); }
         catch (e) { console.warn('[텔레그램AI] 요청 읽기 실패:', e.message); return { skipped: 'read' }; }
         if (!req || (!req.text && !req.action)) return { skipped: 'empty' };
+        // 🔑 [2026-12-08 실측] 같은 계정의 다른 탭(AI 키가 없는 시험 탭)이 질문을 먼저 집어 "AI 키를 넣어 주세요" 로 끝냈다.
+        //    AI 키가 없는 탭은 질문을 바로 집지 않고 keylessWaitSec 동안 키 있는 탭에 양보한다(그 뒤에도 남아 있으면 집는다 — 탭이 하나뿐일 때).
+        if (req.text && !req.action && typeof window.getActiveAiKey === 'function') {
+            var hasKey = false; try { hasKey = !!window.getActiveAiKey(); } catch (e) { hasKey = false; }
+            var waitSec = C.keylessWaitSec == null ? 45 : C.keylessWaitSec;
+            var ageSec = (Date.now() - Date.parse(req.at || '')) / 1000;
+            if (!hasKey && isFinite(ageSec) && ageSec < waitSec) return { skipped: 'keyless-yield' };
+        }
         try { await window.nasAppFile.del(rel); }
         catch (e) { console.warn('[텔레그램AI] 선점(삭제) 실패 — 답하지 않습니다:', e.message); return { skipped: 'claim' }; }
         var ageMin = (Date.now() - Date.parse(req.at || '')) / 60000;

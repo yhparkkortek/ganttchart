@@ -723,15 +723,14 @@
         var today = day0(new Date()).getTime(), rows = [];
         (got.srcs || []).forEach(function (src) {
             var h = healthLeaves(src), late = 0, open = 0, tasks = 0, mails = 0;
+            // 상태(할 일·막힌 일·결정·요청·한 일)는 '프로젝트 점검' 과 같게 리프 전부로, 지연만 메일 행을 뺀다(같은 지연 규칙)
+            var done = 0, bl = 0, de = 0;
             h.leaves.forEach(function (x) {
-                if (x.mail) { mails++; return; }
-                tasks++;
-                if (x.kind !== 'done') open++;
-                if (window._ganttIsOverdue && window._ganttIsOverdue(x.row, src.ci || {}, today)) late++;
+                tasks++; if (x.mail) mails++;
+                if (x.kind === 'done') done++; else open++;
+                if (x.kind === 'blocked') bl++; if (x.kind === 'decision') de++;
+                if (!x.mail && window._ganttIsOverdue && window._ganttIsOverdue(x.row, src.ci || {}, today)) late++;
             });
-            var c = h.cnt, done = 0;
-            h.leaves.forEach(function (x) { if (!x.mail && x.kind === 'done') done++; });
-            var bl = 0, de = 0; h.leaves.forEach(function (x) { if (x.mail) return; if (x.kind === 'blocked') bl++; if (x.kind === 'decision') de++; });
             rows.push({ src: src, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
         });
         var asc = /낮은|적은|덜\s|최저|꼴찌|안\s*된/.test(q);   // "완료율이 가장 낮은" — 오름차순
@@ -743,7 +742,7 @@
                  '|---|---|---|---|---|---|---|'];
         rows.slice(0, 40).forEach(function (r) { L.push('| ' + nm(r) + ' | ' + r.total + ' | ' + r.todo + ' | ' + r.blocked + ' | ' + r.decision + ' | ' + r.late + ' | ' + r.rate + '% |'); });
         if (rows.length) { var top = rows[0]; L.push('', T('➡️ ' + met.ko + (asc ? ' 가 가장 낮은' : ' 가 가장 많은') + ' 프로젝트: **' + nm(top) + '** (' + top[met.id] + (met.id === 'rate' ? '%' : '건') + ')', '➡️ Top: ' + nm(top))); }
-        L.push('', T('ℹ️ 간트 리프 업무만 셌고 메일에서 들어온 행(사건)은 뺐습니다. 지연 = 마감이 지난 미완료(같은 규칙).', 'ℹ️ Leaf tasks only, mail rows excluded.'));
+        L.push('', T('ℹ️ 간트 리프 업무 기준(프로젝트 점검과 같은 셈). 지연 = 마감이 지난 미완료, 메일에서 들어온 행(사건)은 지연에서 뺍니다.', 'ℹ️ Leaf tasks; mail rows excluded from late.'));
         if (got.note) L.push(got.note);
         var vz = [];
         if (window._qaViz && rows.length > 1) {
