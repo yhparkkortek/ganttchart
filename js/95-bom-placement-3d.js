@@ -1016,9 +1016,13 @@
             var it = items[c.code], on = c.code === armed || c.code === hlc;
             var stroke = !it ? '#999' : (on ? '#2f9e44' : ((it.grp && it.grp.c) || '#e03131'));   // 🏷 BOM 자재그룹 색(js/94 groups)
             var ax = c.x - c.side * 4;   // 칩 안쪽 가장자리에서 선 시작
+            // 선이 부품과 같은 색(고른 부품 = 초록)이면 묻힌다 → 흰 테두리(halo) 위에 진한 선, 끝점은 흰 바탕 동그라미
+            var line = on ? '#0b3d17' : stroke;
             c.pts.slice(0, C.maxLeaders).forEach(function (q) {
-                svg += '<line x1="' + ax.toFixed(1) + '" y1="' + c.y.toFixed(1) + '" x2="' + q.x.toFixed(1) + '" y2="' + q.y.toFixed(1) + '" stroke="' + stroke + '" stroke-width="1" opacity="' + (on ? 0.95 : 0.55) + '"/>'
-                    + '<circle cx="' + q.x.toFixed(1) + '" cy="' + q.y.toFixed(1) + '" r="2.4" fill="' + stroke + '"/>';
+                var xy = ' x1="' + ax.toFixed(1) + '" y1="' + c.y.toFixed(1) + '" x2="' + q.x.toFixed(1) + '" y2="' + q.y.toFixed(1) + '"';
+                svg += '<line' + xy + ' stroke="#fff" stroke-width="' + (on ? 4 : 3) + '" stroke-linecap="round" opacity="' + (on ? 0.9 : 0.6) + '"/>'
+                    + '<line' + xy + ' stroke="' + line + '" stroke-width="' + (on ? 1.6 : 1.1) + '" opacity="' + (on ? 1 : 0.75) + '"/>'
+                    + '<circle cx="' + q.x.toFixed(1) + '" cy="' + q.y.toFixed(1) + '" r="' + (on ? 3.6 : 2.8) + '" fill="#fff" stroke="' + line + '" stroke-width="' + (on ? 1.8 : 1.4) + '"/>';
             });
             var n = c.pts.length;
             var tip = (it && I().tipOf ? I().tipOf(it, pm[c.code] || 0) : c.code + _t('\n⚠️ 지금 BOM 1레벨에 없는 코드', '\n⚠️ not in BOM level 1'))
