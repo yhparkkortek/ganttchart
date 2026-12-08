@@ -226,8 +226,19 @@
                 openTip: T('누르면 이슈 상세 창', 'Open issue details') });
         });
         var colList = order.map(function (k) { return cols[k]; }).sort(function (a, b) { return a.rank - b.rank; });
+        // [2026-12-08 실측] 8건이 전부 '열림' 이면 칸 하나로 길게만 나왔다 → 상태가 하나뿐이면 우선순위로 칸을 나눈다
+        var groupBy = T(' 상태별', ' by status');
+        if (colList.length === 1 && rows.length > 2) {
+            var pcols = {}, porder = [];
+            colList[0].cards.forEach(function (k, i) {
+                var pr = String(rows[i].priority || T('(우선순위 없음)', '(none)'));
+                if (!pcols[pr]) { var pc2 = J.priorityColor.filter(function (x) { return x.re.test(pr); })[0]; pcols[pr] = { name: pr, color: pc2 ? pc2.color : '#888', rank: pc2 ? J.priorityColor.indexOf(pc2) : 9, cards: [] }; porder.push(pr); }
+                pcols[pr].cards.push(k);
+            });
+            if (porder.length > 1) { colList = porder.map(function (k) { return pcols[k]; }).sort(function (a, b) { return a.rank - b.rank; }); groupBy = T(' — 모두 ' + order[0] + ', 우선순위별', ' — all ' + order[0] + ', by priority'); }
+        }
         var out = [];
-        var bd = board({ title: (title || 'JIRA') + ' — ' + rows.length + T('건 상태별', ' by status'), cols: colList, perCol: J.perCol, unitWord: '건',
+        var bd = board({ title: (title || 'JIRA') + ' — ' + rows.length + T('건', '') + groupBy, cols: colList, perCol: J.perCol, unitWord: '건',
                          foot: T('카드를 누르면 이슈 상세 창이 열립니다 · 왼쪽 띠 = 우선순위(빨강 크리티컬·주황 주요)', 'Click to open the issue · left stripe = priority') });
         if (bd) out.push(bd);
         var by = {}; rows.forEach(function (r) { var a = r.assignee || T('(담당 없음)', '(none)'); by[a] = (by[a] || 0) + 1; });

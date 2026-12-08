@@ -26,6 +26,9 @@
         { key: 'GABJQ-5', summary: '휘도 저하', status: 'Resolved', priority: 'Minor', assignee: '', updated: '2026-11-20' }], 'JIRA 합성').forEach(put);
     var jc = [...out.querySelectorAll('[onclick*=_jiraOpenIssueModal]')]; if (jc[0]) jc[0].click();
     res.push((jc.length === 3 && window.__jiraOpened === 'GABJO-13' ? 'PASS' : 'FAIL') + ' JIRA 보드 3건·누르면 상세(' + window.__jiraOpened + ')');
+    var one = window._qaJiraVisual([{ key: 'A-1', status: 'Open', priority: '크리티컬', summary: 'x' }, { key: 'A-2', status: 'Open', priority: '주요', summary: 'y' }, { key: 'A-3', status: 'Open', priority: '주요', summary: 'z' }], 'JIRA 한 상태');
+    var dv = document.createElement('div'); dv.innerHTML = one[0] || '';
+    res.push((/우선순위별/.test(dv.textContent) && dv.querySelectorAll('[onclick*=_jiraOpenIssueModal]').length === 3 ? 'PASS' : 'FAIL') + ' 상태가 하나면 우선순위별 칸');
     var svgs = out.querySelectorAll('svg');
     res.push((svgs.length === 4 ? 'PASS' : 'FAIL') + ' 차트 4개(JIRA 담당자 막대 포함)');
     // 글자 크기 — 말풍선 폭에서 실제 그려진 글자 높이가 9px 이상이어야 읽힌다
