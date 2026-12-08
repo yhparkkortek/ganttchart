@@ -37,7 +37,7 @@
             { id: 'start', re: /시작|착수|start/i,                                   ko: '시작',  en: 'Starting' },
             { id: 'due',   re: /마감|종료|끝나|끝내|완료\s*예정|완료\s*해야|due|deadline/i, ko: '마감', en: 'Due' },
             // [2026-12-08 실측] "OBSIDIAN 27 이번 주 일정" — 그룹웨어 일정으로 갔다. 프로젝트 이름이 있을 때만 이 종류로 본다(없으면 그룹웨어 일정)
-            { id: 'span',  re: /일정|스케줄|schedule/i, ko: '일정(기간에 걸친 업무)', en: 'Scheduled', needProject: true }
+            { id: 'span',  re: /일정|스케줄|schedule/i, ko: '진행', en: 'Scheduled', needProject: true }
         ],
         periods: [
             { id: 'today',     re: /오늘|금일|today/i,            ko: '오늘' },
