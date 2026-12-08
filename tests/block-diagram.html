@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>블록 다이어그램 그리기 — js/102</title></head><body style="margin:0">
+<!-- 🧩 [2026-12-08] 진짜 kortek_pm.html 을 iframe 으로 띄우고 tests/block-diagram.browser.js 를 그 안에서 돌린다.
+     저장소는 잠깐 'drive'(로그인 없음)로 — 앱이 NAS 에 붙지 않게. ?shot = 끝난 뒤 편집기를 열어 둔다(화면 캡처용).
+     실행: python -m http.server 8934 → http://localhost:8934/tests/block-diagram.html → <pre id="out"> -->
+<pre id="out">running…</pre>
+<script>
+var prevMode = localStorage.getItem('gantt_storage_backend');
+localStorage.setItem('gantt_storage_backend', 'drive');
+var f = document.createElement('iframe');
+f.style.cssText = 'border:0;width:1500px;height:900px;';
+f.src = '../kortek_pm.html?bd=1';
+document.body.insertBefore(f, document.body.firstChild);
+f.onload = function () {
+  setTimeout(async function () {
+    var W = f.contentWindow, out = document.getElementById('out');
+    try {
+      var css = W.document.createElement('style');
+      css.textContent = '#app-user-gate,#storage-cutover-banner,#storage-nas-offline-banner{display:none!important}';
+      W.document.head.appendChild(css);
+      var s = W.document.createElement('script');
+      s.src = 'tests/block-diagram.browser.js?v=' + Date.now();
+      await new Promise(function (r, j) { s.onload = r; s.onerror = j; W.document.body.appendChild(s); });
+      var res = await W.__bdTest({ force: true, keep: /shot/.test(location.search) });
+      out.textContent = (res.log || []).join('\n');
+      if (/png/.test(location.search)) {   // ?shot=1&png=1 → 문서에 들어갈 PNG 를 그대로 보여 준다
+        var bl = await W._bdToPngBlob(W._bdState());
+        var im = document.createElement('img'); im.src = URL.createObjectURL(bl); im.style.cssText = 'border:1px solid #ccc; max-width:1400px;';
+        f.style.display = 'none'; document.body.insertBefore(im, document.body.firstChild);
+      }
+    } catch (e) { out.textContent = 'ERROR ' + (e && e.stack || e); }
+    if (prevMode === null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', prevMode);
+  }, 3000);
+};
+</script></body></html>

@@ -5481,9 +5481,13 @@
         inp.onchange = function () { window._docAttachAdd(id, key, inp.files); };
         inp.click();
     };
-    window._docAttachAdd = async function (id, key, files) {
+    // opts(선택, 2026-12-08 블록 다이어그램 js/102): { extra: 기록에 더할 칸(예 diagram), replace: 바꿀 첨부 번호(-1 = 새로) }
+    //   replace 면 새 파일을 그 자리에 넣고 옛 기록을 빼며, 다른 문서가 안 쓰는 옛 NAS 파일은 지운다. 돌려주는 값 = 성공 여부.
+    window._docAttachAdd = async function (id, key, files, opts) {
         files = [].slice.call(files || []);
-        if (!files.length) return;
+        if (!files.length) return false;
+        opts = opts || {};
+        var anyOk = false;
         if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return; }
         var d = _docData(id);
         d.att[key] = d.att[key] || [];
@@ -5506,7 +5510,21 @@
                 d.att[key].push({ name: r.name || nm, orig: f.name || '', size: r.size || f.size || 0,
                                   type: f.type || '', at: new Date().toISOString(),
                                   folder: upFolder });
-                _pmPrevSeed(d.att[key][d.att[key].length - 1], f);
+                var rec = d.att[key][d.att[key].length - 1];
+                if (opts.extra) for (var xk in opts.extra) if (Object.prototype.hasOwnProperty.call(opts.extra, xk)) rec[xk] = opts.extra[xk];
+                var ri = (opts.replace != null && opts.replace >= 0 && opts.replace < d.att[key].length - 1) ? opts.replace : -1;
+                if (ri >= 0 && i === 0) {
+                    // 🔁 그 자리에 바꿔 넣는다(PRODUCT SPEC 은 첫 장이 문서에 들어가므로 순서를 지킨다)
+                    d.att[key].pop();
+                    var old = d.att[key].splice(ri, 1, rec)[0];
+                    var oldFolder = (old && old.folder) || (_projFolder(_ctx()) + '/attach');
+                    if (old && old.name && old.name !== rec.name && _attRefCount(oldFolder, old.name) === 0) {
+                        fetch(BACKEND + '/doc/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ folder: oldFolder, name: old.name }) }).catch(function () { /* 고아 파일만 남는다 */ });
+                    }
+                }
+                _pmPrevSeed(rec, f);
+                anyOk = true;
                 _markDirty();
             } else if (!r.skipped) {
                 // 조용히 넘기지 않는다 — 첨부가 "들어간 줄 알았는데 없는" 게 제일 나쁘다.
@@ -5514,6 +5532,7 @@
             }
         }
         window._docRender();
+        return anyOk;
     };
     // 🔗 이 프로젝트 문서 전체에서 같은 NAS 파일(폴더+이름)을 가리키는 첨부가 몇 개인가.
     //    ⚠️ 첨부 참조는 **복사된다** — 리비전 추가(이전 리비전 복사)·모델 분리 이관이 `att` 를 통째로 베껴서
@@ -8369,6 +8388,7 @@
                 }).join('') + '</div>';
             }
             h += '<div class="doc-noprint" style="margin-top:4px;">'
+               + (window._bdEditLinkHtml ? window._bdEditLinkHtml(form.id, s.key, i, a) : '')
                + (pmCanMark ? ('<a href="#" onclick="window._docPhotoMarkArm(' + pmArgs + ');return false;"'
                     + ' style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">📍 '
                     + _esc(_t('표시 추가', 'Add mark')) + '</a>') : '')
@@ -8383,6 +8403,7 @@
            + ' style="padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
            + ' background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📎 '
            + _esc(_t('사진 올리기', 'Upload photo')) + '</button>'
+           + (window._bdSlotBtnHtml ? window._bdSlotBtnHtml(form.id, s.key) : '')
            + (true
                ? '<button onclick="window._docPhotoLinkToggle(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
                  + ' title="' + _esc(_t('다른 칸에 이미 올린 파일(예: 8~11 이 한 PDF 인 문서)을 다시 올리지 않고 함께 씁니다 — 이 칸에서 보일 쪽은 따로 고릅니다.',
@@ -8631,6 +8652,7 @@
                                 : '<div style="height:76px; display:flex; align-items:center; justify-content:center; font-size:26px;">📄</div>')
                        + '<div style="font-size:10px; word-break:break-all; margin-top:3px;">' + _esc(a.orig || a.name) + '</div>'
                        + '<div class="doc-noprint" style="text-align:right;">'
+                       + (window._bdEditLinkHtml ? window._bdEditLinkHtml(form.id, s.key, i, a) : '')
                        + '<a href="' + _esc(_attUrl(a)) + '" target="_blank" style="font-size:10px; color:var(--ui-accent, #00707d);">열기</a> '
                        + '<a href="#" onclick="window._docAttachRemove(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i + ');return false;"'
                        + ' style="font-size:10px; color:#b1432f;">🗑️ ' + _esc(_t('삭제', 'Delete')) + '</a></div></div>';
@@ -8640,6 +8662,7 @@
                    + ' style="padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
                    + ' background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📎 '
                    + _esc(_t('첨부 올리기', 'Attach')) + '</button>'
+                   + (window._bdSlotBtnHtml ? window._bdSlotBtnHtml(form.id, s.key) : '')
                    + '<span style="margin-left:8px; font-size:11px; color:#868e96;">'
                    + _esc(_t('끌어다 놓기 · Ctrl+V 붙여넣기도 됩니다. 파일은 NAS 에 올라가고 문서엔 참조만 남습니다.',
                              'Drag & drop or paste.')) + '</span></div></td></tr>';
