@@ -860,12 +860,19 @@
         list.forEach(function (e) { (byTeam[e.team || T('(팀 없음)', '(no team)')] = byTeam[e.team || T('(팀 없음)', '(no team)')] || []).push(e); });
         var L = ['📁 **' + T('이 앱의 프로젝트', 'App projects') + (words.length ? ' "' + words.join(' ') + '"' : '') + (myTeam ? ' · ' + myTeam : '') + '** — ' + (doneOnly ? T('완료 ', 'done ') : withDone ? T('완료 포함 ', 'incl. done ') : T('진행 중 ', 'active ')) + list.length + T('개', '')
                  + (!withDone && doneCnt ? T(' (완료된 것 ' + doneCnt + '개는 뺌)', ' (' + doneCnt + ' done excluded)') : '')];
+        // 팀 → PM 으로 묶고 개수를 코드가 센다(AI 가 다시 묶으면 개수를 틀렸다 — 실측 '6개' 라 하고 7개를 적음)
         Object.keys(byTeam).sort().forEach(function (tm) {
             L.push('', '■ ' + tm + ' — ' + byTeam[tm].length + T('개', ''));
-            byTeam[tm].sort(function (a, b) { return String(a.file_name).localeCompare(String(b.file_name)); }).slice(0, 60).forEach(function (e) {
-                L.push('- ' + String(e.file_name || '').replace(/\.json$/i, '') + (e.customer ? ' · ' + e.customer : '') + (e.assignee ? ' · PM ' + e.assignee : '') + (isDone(e) ? T(' · 완료', ' · done') : ''));
+            var byPm = {};
+            byTeam[tm].forEach(function (e) { var k = String(e.assignee || '').trim() || T('(PM 없음)', '(no PM)'); (byPm[k] = byPm[k] || []).push(e); });
+            Object.keys(byPm).sort(function (a, b) { return byPm[b].length - byPm[a].length; }).forEach(function (pmN) {
+                L.push('  ▸ PM ' + pmN + ' — ' + byPm[pmN].length + T('개', ''));
+                byPm[pmN].sort(function (a, b) { return String(a.file_name).localeCompare(String(b.file_name)); }).slice(0, 40).forEach(function (e) {
+                    L.push('    - ' + String(e.file_name || '').replace(/\.json$/i, '') + (e.customer ? ' · ' + e.customer : '') + (isDone(e) ? T(' · 완료', ' · done') : ''));
+                });
             });
         });
+        L.unshift(T('[답할 때] 질문의 "프로젝트" 는 이 앱의 프로젝트다 — 개수는 아래 숫자를 그대로 쓰고, 제품 목록(Project list) 숫자로 바꾸지 마라. 목록은 아래 묶음(팀 ▸ PM)과 개수를 그대로 옮겨라.', '[Answer with these counts.]'));
         L.push('', T('(프로젝트 색인 = 이 앱에서 여는 프로젝트 파일 목록. 제품 전수 목록(Project list)과는 다르다 — 제품 수는 "Project list 에서 LNW 몇 개" 로 물어 주세요.)', '(Project index — not the product list.)'));
         return { count: list.length, summary: L.join('\n') };
     };
