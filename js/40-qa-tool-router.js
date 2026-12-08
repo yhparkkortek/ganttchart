@@ -97,7 +97,7 @@
         { re: /(팀원|팀|우리\s*팀|구성원).{0,8}(주간|이번\s*주|지난\s*주|한\s*주).{0,8}(보고|업무|정리|요약|뭐\s*했)|주간\s*보고.{0,6}(팀원|팀)|(지난|이번)\s*주.{0,6}(팀원|우리\s*팀|팀\s*전체).{0,8}(업무|보고|정리|뭐)/,
           not: /jira|지라|결재|그룹웨어/i, id: 'qa_team_week', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 고객 연락처 — 사내 주소록이 아니라 그 프로젝트 메일 머리에서
-        { re: /(고객|외부|거래처|바이어|buyer|customer).{0,15}(연락처|이메일|메일\s*주소|담당자|컨택|contact)|(연락처|이메일\s*주소).{0,10}(고객|외부)/i,
+        { re: /(고객|외부|거래처|바이어|buyer|customer).{0,15}(연락처|이메일|메일\s*주소|담당자|컨택|contact)|(연락처|이메일\s*주소).{0,10}(고객|외부)|메일.{0,12}(가장\s*많이|많이\s*온|많이\s*보낸).{0,10}(고객|회사|업체|거래처|도메인)|(고객사|회사|업체|거래처|도메인)\s*별.{0,8}메일/i,
           id: 'qa_customer_contacts', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 사용자 요청] 메일 답장·담당자 전달 — 메일 전문과 업무 담당자를 먼저 읽힌다
         { re: /메일.{0,20}(답장|답변|회신|전달|포워드|forward|reply)|(답장|답변|회신).{0,10}(써|작성|초안)|담당자(에게|한테)\s*.{0,10}(전달|보내|포워드)/i,
@@ -113,6 +113,8 @@
         { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 고객 사양 값 — "소비전력 얼마야" 가 빈 칸 도구로 갔다
         { re: /(고객\s*사양|customer\s*spec|스펙).{0,20}(얼마|뭐|알려|값|어떻게|몇)|(패널|터치|보드|백라이트|광학|전원).{0,4}(사양|스펙)/i, not: /(빈|비어|빠진|안\s*채운|누락|미입력)/, id: 'qa_spec_values', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-08 실측] 담당자별 업무 수
+        { re: /(담당자?|사람|멤버|인원)\s*별.{0,12}(업무|작업|일|건수|개수|수)|(업무|작업).{0,8}(담당자?|사람)\s*별|누가\s*(제일|가장)?\s*(많이|많은)\s*(업무|일)/, not: /jira|지라|bom|비오엠|지연|마감|시작|이번\s*주|다음\s*주|오늘|내일|이번\s*달/i, id: 'qa_tasks_by_owner', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 사용자 요청] 앱에 저장된 그림(제품 사진·라벨 도안·부품배치·문서 첨부)
         { re: /(사진|이미지|그림|도안|도면|분해도).{0,12}(보여|보이|띄워|볼\s*수|있어|뭐|목록)|(보여|띄워).{0,6}(사진|이미지|그림|도안|도면)/, not: /그룹웨어|메일|jira|지라/i, id: 'qa_images', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 지원 해상도·EDID · 문서 작성 현황
@@ -268,11 +270,32 @@
         var own = window.QA_OWN_MAIL_DOMAINS || [];
         var wantOwn = /사내|우리\s*(팀|회사)|내부/.test(q);
         var people = {}, projSeen = {};
+        // 기간(이번 달·지난 달·이번 주·올해) — 메일 날짜로 거른다
+        var _now = new Date(), _pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        var _ym = function (d) { return d.getFullYear() + '-' + _pad(d.getMonth() + 1); };
+        var pFrom = '', pTo = '', pLabel = '';
+        if (/이번\s*달|이달|금월/.test(q)) { pFrom = _ym(_now) + '-01'; pTo = _ym(_now) + '-31'; pLabel = '이번 달'; }
+        else if (/지난\s*달|전월|저번\s*달/.test(q)) { var _pm = new Date(_now.getFullYear(), _now.getMonth() - 1, 1); pFrom = _ym(_pm) + '-01'; pTo = _ym(_pm) + '-31'; pLabel = '지난 달'; }
+        else if (/이번\s*주|금주/.test(q)) { var _w = new Date(_now); _w.setDate(_now.getDate() - ((_now.getDay() + 6) % 7)); var _we = new Date(_w); _we.setDate(_w.getDate() + 6); pFrom = _ym(_w) + '-' + _pad(_w.getDate()); pTo = _ym(_we) + '-' + _pad(_we.getDate()); pLabel = '이번 주'; }
+        else if (/올해|금년/.test(q)) { pFrom = _now.getFullYear() + '-01-01'; pTo = _now.getFullYear() + '-12-31'; pLabel = '올해'; }
+        var _md = function (mr) { var v = String(mr.date || ''); var m1 = v.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/); if (m1) return m1[1] + '-' + _pad(+m1[2]) + '-' + _pad(+m1[3]); var t = Date.parse(v); if (!isNaN(t)) { var d = new Date(t); return _ym(d) + '-' + _pad(d.getDate()); } return ''; };
+        var wantRank = /가장\s*많|많이\s*(온|보낸|받은)|고객사\s*별|회사\s*별|도메인\s*별|순위|랭킹|top/i.test(q);
+        var mailsByDom = {}, mailSeen = {};
         var addrRe = /(?:"?([^"<>,;]{1,60}?)"?\s*)?<?([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})>?/g;
         srcs.forEach(function (src) {
             (src.gd || []).forEach(function (row) {
                 var mr = row && row._mailRaw;
                 if (!mr) return;
+                var _d = _md(mr);
+                if (pFrom && !(_d && _d >= pFrom && _d <= pTo)) return;
+                // 고객사별 메일 수 — 보낸 사람 도메인 기준, 같은 메일(열쇠)은 한 번만
+                var _sm = String(mr.sender || '').match(/@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})/);
+                if (_sm) {
+                    var _sd = _sm[1].toLowerCase();
+                    var _so = own.some(function (d) { return _sd === d || _sd.slice(-d.length - 1) === '.' + d; });
+                    var _mk = (window.mailKeyOf ? window.mailKeyOf(mr) : '') || (String(mr.subject || '') + '|' + _d + '|' + String(mr.sender || ''));
+                    if (!_so && !mailSeen[_mk]) { mailSeen[_mk] = 1; mailsByDom[_sd] = (mailsByDom[_sd] || 0) + 1; }
+                }
                 ['sender', 'to', 'cc'].forEach(function (f) {
                     var txt = String(mr[f] || ''), m;
                     addrRe.lastIndex = 0;
@@ -312,9 +335,25 @@
         });
         if (filtered.length > shown) L.push('  … 외 ' + (filtered.length - shown) + '명');
         if (!filtered.length) L.push('(메일 머리에서 찾은 주소가 없다 — 메일이 들어오지 않은 프로젝트이거나 원문 머리가 없다)');
+        var domRank = Object.keys(mailsByDom).sort(function (a, b) { return mailsByDom[b] - mailsByDom[a]; });
+        var vizOut = null;
+        if (wantRank || pLabel) {
+            var RL = ['고객사(보낸 사람 도메인)별 메일 수' + (pLabel ? ' — ' + pLabel + ' (' + pFrom + ' ~ ' + pTo.replace(/-31$/, '-말') + ')' : '') + ' · 같은 메일은 한 번 · 사내 도메인 제외'];
+            if (!domRank.length) RL.push('  (그 기간에 들어온 고객 메일이 없다)');
+            domRank.slice(0, 15).forEach(function (dm, i) { RL.push('  ' + (i + 1) + '. @' + dm + ' — ' + mailsByDom[dm] + '건'); });
+            L.unshift(RL.join('\n'));
+            if (domRank.length && window._qaViz && window._qaViz.bars) {
+                try {
+                    vizOut = window._qaViz.bars({ title: '고객사별 메일 수' + (pLabel ? ' · ' + pLabel : ''), unit: '건', oneColor: true,
+                        items: domRank.slice(0, 12).map(function (dm) { return { label: '@' + dm, value: mailsByDom[dm] }; }) });
+                } catch (e) {}
+            }
+        }
         if (got.note) L.push(got.note);
         L.push('(전화번호는 메일 머리에 없다 — 필요하면 메일 서명을 보라고 하라. 주소록에 없는 사람일 수 있다.)');
-        return { count: filtered.length, summary: L.join('\n') };
+        var _ret = { count: filtered.length, summary: L.join('\n') };
+        if (vizOut) _ret.visual = vizOut;
+        return _ret;
     };
 
     window._qaMailContext = async function (args) {
@@ -705,9 +744,12 @@
             .filter(function (w) { return units.every(function (u) { return u.toUpperCase() !== w; }); }));
         if (wantU.length) units = wantU;
         else if (missU.length) return { summary: '프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : '') + ' 의 저장된 BOM 에 ' + missU.join(', ') + ' 모델이 없다 — 이 프로젝트 BOM 모델: ' + Object.keys(byU).join(', ') + '. 다른 프로젝트라면 프로젝트 이름을 같이 말해 달라고 하라.' };
-        var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세|자재그룹별|자재그룹|그룹별|그룹|개수|몇개|종류|수량|별|들어가|쓰여|쓰인|무슨|총|전체|재료비|원가|총액|합계|금액|얼마|얼마야|가격|비용|총합)$/i;
+        var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세|자재그룹별|자재그룹|그룹별|그룹|개수|몇개|종류|수량|별|들어가|쓰여|쓰인|무슨|총|전체|재료비|원가|총액|합계|금액|얼마|얼마야|가격|비용|총합|가장|제일|비싼|고가|단가|높은|큰|순|순서|top|부품|개|5개|10개)$/i;
         // 💰 [2026-12-08 실측] "TVD BOM 총 재료비 얼마야" 가 M.C 표로만 답했다 — BOM 으로도 더한다(리프 부품 × 위 조립품 수량 곱 × 표준단가)
-        var wantCost = /재료비|원가|총액|합계|금액|얼마|가격|비용/.test(q);
+        var wantCost = /재료비|원가|총액|합계|금액|얼마|가격|비용/.test(q) && !/비싼|고가|단가\s*(가\s*)?(높|큰)|가격\s*(이\s*)?(높|큰)|가격\s*순|단가\s*순/.test(q);
+        // 💸 [2026-12-08 실측] "BOM 에서 가장 비싼 부품 5개" 가 M.C 로 가서 '단가 없음' — 저장된 BOM 의 표준가로 줄 세운다
+        var wantTop = /비싼|고가|단가\s*(가\s*)?(높|큰)|가격\s*(이\s*)?(높|큰)|가격\s*순|단가\s*순/.test(q);
+        var topN = Math.min(30, +((q.match(/(\d{1,2})\s*(개|가지|위|건)/) || [])[1] || 10));
         var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/[?!.,~'"“”()\[\]]+/g, '').replace(/(은|는|이|가|을|를|에|의|도|야|요|냐|니)$/, ''); })
             .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
         var AL = window.QA_BOM_WORD_ALIASES || {};
@@ -718,6 +760,25 @@
         var allRows = []; units.forEach(function (u) { allRows = allRows.concat(byU[u].rows); });
         var dropped = [], bomViz = [], costViz = [];
         groups = groups.filter(function (g, gi) { var ok = allRows.some(function (r) { var h = hayOf(r); return g.some(function (w) { return h.indexOf(w) >= 0; }); }); if (!ok) dropped.push(words[gi]); return ok; });
+        if (wantTop) {
+            var numT = function (v) { var n = parseFloat(String(v || '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
+            var priced = [];
+            units.forEach(function (u) {
+                (byU[u].rows || []).forEach(function (r) {
+                    var up = numT(r.STPRS1) && numT(r.PEINH1) ? numT(r.STPRS1) / numT(r.PEINH1) : 0;
+                    if (!up) return;
+                    if (groups.length) { var h = hayOf(r); if (!groups.some(function (g) { return g.some(function (w) { return h.indexOf(w) >= 0; }); })) return; }
+                    priced.push({ u: u, r: r, up: up, ext: up * (numT(r.MENGE) || 1) });
+                });
+            });
+            var seenC = {}, top = priced.sort(function (a, b) { return b.up - a.up; }).filter(function (x) { var k = x.u + '|' + x.r.IDNRK; if (seenC[k]) return false; seenC[k] = 1; return true; }).slice(0, topN);
+            var LT = ['프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' — 저장된 BOM 에서 단가(표준가 STPRS1÷PEINH1, KRW) 높은 순 ' + top.length + '개' + (groups.length ? ' ("' + words.join(', ') + '" 든 부품만)' : '')];
+            top.forEach(function (x, i) { var r = x.r; LT.push((i + 1) + '. [' + x.u + '] ' + (r.IDNRK || '') + ' ' + (r.OJTXP || '') + ' — 단가 ' + Math.round(x.up).toLocaleString() + '원 ×' + (r.MENGE || 1) + ' = ' + Math.round(x.ext).toLocaleString() + '원' + (r.WGBEZ60 ? ' · ' + r.WGBEZ60 : '') + (r.MFRPN ? ' · ' + r.MFRPN : '')); });
+            if (!top.length) LT.push('단가가 적힌 부품이 없다(BOM 을 ZMM009 보강까지 받아야 단가가 들어온다).');
+            LT.push('(조립품(반제품) 줄도 자기 표준가가 있으면 같이 섞인다 — 부품만 보려면 자재그룹을 같이 말하라. M.C Table(USD)과 다를 수 있다.)');
+            var tv = window._qaViz && top.length ? window._qaViz.bars({ title: src.label + ' BOM 단가 높은 부품', oneColor: true, items: top.map(function (x) { return { label: (x.r.IDNRK || '') + ' ' + String(x.r.OJTXP || '').slice(0, 14), value: x.up, text: Math.round(x.up).toLocaleString() + '원' }; }) }) : null;
+            return { count: top.length, summary: LT.join('\n'), visual: tv ? { html: tv } : null };
+        }
         if (words.length && !groups.length && !wantCost) return { count: 0, summary: '프로젝트 ' + src.label + ' 의 저장된 BOM 에 "' + words.join(' ') + '" 이 든 부품이 없다. 자재그룹: ' + Object.keys(allRows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 25).join(', ') };
         var num = function (v) { var n = parseFloat(String(v || '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
         var L = ['프로젝트 ' + src.label + (src.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서 읽음)') + ' — 저장된 BOM' + (groups.length ? ', "' + words.filter(function (w) { return dropped.indexOf(w) < 0; }).join(' ') + '" 든 부품' : '')];
@@ -1560,6 +1621,13 @@
                 + '(사내 주소록 gw_contacts 는 사내 사람만 있다).',
             local: '_qaCustomerContacts', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(고객사·프로젝트 이름)' } ]
+        },
+        {
+            id: 'qa_tasks_by_owner', mode: 'read',
+            title: '담당자별 업무 수',
+            desc: '프로젝트(q 에 이름이 있으면 그 파일, 없으면 열린 프로젝트) 간트 리프 업무를 담당자별 × 상태별(할 일·막힌 일·결정·요청·한 일·지연)로 센다 + 막대 그림. "담당자별 업무 수", "누가 제일 일이 많아" 는 이걸 써라.',
+            local: '_qaTasksByOwnerTool', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(프로젝트 이름)' } ]
         },
         {
             id: 'qa_images', mode: 'read',

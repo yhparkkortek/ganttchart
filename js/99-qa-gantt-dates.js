@@ -553,6 +553,59 @@
     }
 
     /** 한 프로젝트 간트에서 고른다 — { rows:[{g,name,who,start,end,status,done}], mailSkipped, range } */
+    /** 업무 한 줄의 담당 이름 — 담당 열 → 구분(→ 그 프로젝트 멤버 이름 "HW(박용훈)") → 직접 지정 → 빈 구분은 PM */
+    function whoOf(row, ci, src) {
+        var who = (ci.assignee >= 0 && row[ci.assignee]) ? row[ci.assignee] : (row._담당구분 || '');
+        // 👤 [2026-12-08 실측] 역할(구분)만 있던 칸 → 그 프로젝트 멤버 이름으로("HW(박용훈)") — "담당자별로" 질문이 이름을 봐야 한다
+        if (!(ci.assignee >= 0 && row[ci.assignee]) && row._담당구분 && window._dailyCatAssignee) {
+            var nmW = window._dailyCatAssignee(row._담당구분, src.meta || {}, src.members3 || []);
+            if (nmW) who = row._담당구분 + '(' + nmW + ')';
+        }
+        // 👔 [2026-12-08 사용자 결정] 담당 구분이 빈 업무는 PM 의 것
+        if (row._담당자) who = String(row._담당자);     // 직접 지정한 담당자가 이긴다(js/59 isMine 과 같은 순서)
+        if (!who && (src.meta || {}).프로젝트담당자) who = 'PM(' + String(src.meta.프로젝트담당자).trim() + ')';
+        return String(who || '');
+    }
+    window._qaWhoOf = whoOf;
+
+    // 👥 [2026-12-08 실측] "이 프로젝트 담당자별 업무 수 차트로" — 도구가 없다고 답했다. 리프 업무를 담당별 × 상태별로 센다(메일 행은 사건이라 따로 셈, AI 0회)
+    window._qaTasksByOwnerTool = async function (args) {
+        var q = String((args && args.q) || '');
+        var got = await sourcesFor(q), L = [], viz = [];
+        var KIND_KO = { todo: '할 일', blocked: '막힌 일', decision: '결정·요청', done: '한 일' };
+        got.srcs.slice(0, 3).forEach(function (src) {
+            var gd = src.gd || [], ci = src.ci || {}, by = {}, mails = 0, total = 0;
+            var today = day0(new Date()).getTime();
+            var K = window.GANTT_STATUS_KIND || {};
+            for (var i = 1; i < gd.length; i++) {
+                var row = gd[i];
+                if (!row || row._level === undefined) continue;
+                var nx = gd[i + 1];
+                if (nx && typeof nx._level === 'number' && typeof row._level === 'number' && nx._level > row._level) continue;
+                if (window._ganttRowIsMail && window._ganttRowIsMail(row, ci)) { mails++; continue; }
+                var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
+                var kind = K[window._ganttStatusKo ? window._ganttStatusKo(st) : st] || 'todo';
+                var w = whoOf(row, ci, src) || T('(담당 없음)', '(none)');
+                var o = by[w] = by[w] || { todo: 0, blocked: 0, decision: 0, done: 0, late: 0, n: 0 };
+                o[kind] = (o[kind] || 0) + 1; o.n++; total++;
+                if (window._ganttIsOverdue && window._ganttIsOverdue(row, ci, today)) o.late++;
+            }
+            var ws = Object.keys(by).sort(function (a, b) { return (by[b].n - by[b].done) - (by[a].n - by[a].done) || by[b].n - by[a].n; });
+            L.push('👥 **' + cell(src.label) + '** ' + T('담당자별 업무(리프, 메일 행 제외) ', 'tasks by owner ') + total + T('건', '') + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')));
+            ws.slice(0, 25).forEach(function (w) { var o = by[w]; L.push('- ' + cell(w) + ': ' + o.n + T('건 (할 일 ', ' (todo ') + o.todo + T(' · 막힌 일 ', ' · blocked ') + o.blocked + T(' · 결정·요청 ', ' · decision ') + o.decision + T(' · 한 일 ', ' · done ') + o.done + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + ')'); });
+            if (ws.length > 25) L.push(T('- … 외 ' + (ws.length - 25) + '명', '- … more'));
+            if (mails) L.push(T('ℹ️ 메일에서 들어온 행 ' + mails + '건은 사건이라 세지 않았습니다.', 'ℹ️ ' + mails + ' mail rows not counted.'));
+            L.push('');
+            if (window._qaViz && ws.length) {
+                viz.push(window._qaViz.bars({ title: src.label + T(' — 담당자별 끝나지 않은 업무', ' — open tasks by owner'), oneColor: true, unit: T('건', ''),
+                    items: ws.map(function (w) { var o = by[w]; return { label: w, value: o.n - o.done, text: (o.n - o.done) + T('건', '') + (o.blocked ? T(' · 막힘 ', ' · blocked ') + o.blocked : '') + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') }; }).filter(function (x) { return x.value > 0; }) }));
+            }
+        });
+        if (got.note) L.push(got.note);
+        L.push(T('(간트에서 바로 셌다 — 담당 = 담당 칸 → 구분의 프로젝트 멤버 → 빈 구분은 PM)', '(counted from the Gantt)'));
+        return { count: got.srcs.length, summary: L.join('\n'), visual: viz.filter(Boolean).map(function (h) { return { html: h }; }) };
+    };
+
     window._qaGanttDatesPick = function (parsed, now, src) {
         src = src || openSrc();
         var gd = src.gd || [], ci = src.ci || {};
@@ -596,15 +649,7 @@
             if (!hit) continue;
             var name = rowName(row, ci);
             if (!name) continue;
-            var who = (ci.assignee >= 0 && row[ci.assignee]) ? row[ci.assignee] : (row._담당구분 || '');
-            // 👤 [2026-12-08 실측] 역할(구분)만 있던 칸 → 그 프로젝트 멤버 이름으로("HW(박용훈)") — "담당자별로" 질문이 이름을 봐야 한다
-            if (!(ci.assignee >= 0 && row[ci.assignee]) && row._담당구분 && window._dailyCatAssignee) {
-                var nmW = window._dailyCatAssignee(row._담당구분, src.meta || {}, src.members3 || []);
-                if (nmW) who = row._담당구분 + '(' + nmW + ')';
-            }
-            // 👔 [2026-12-08 사용자 결정] 담당 구분이 빈 업무는 PM 의 것
-            if (row._담당자) who = String(row._담당자);     // 직접 지정한 담당자가 이긴다(js/59 isMine 과 같은 순서)
-            if (!who && (src.meta || {}).프로젝트담당자) who = 'PM(' + String(src.meta.프로젝트담당자).trim() + ')';
+            var who = whoOf(row, ci, src);
             out.push({ g: i, name: name, who: who, start: s, end: e, status: st, done: done });
         }
         out.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
