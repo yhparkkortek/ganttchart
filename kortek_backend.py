@@ -7513,15 +7513,19 @@ def gw_calendar_event_create():
         if not title or not date:
             return jsonify({'ok': False, 'message': '제목과 날짜는 필수입니다.'}), 400
         all_day = not start
+        end_date = (b.get('endDate') or '').strip()   # 여러 날 종일(출장·휴가) — 2026-12-08
+        if end_date and (not all_day or end_date < date):
+            return jsonify({'ok': False, 'message': '여러 날 일정은 종일로만, 마지막 날은 첫날 이후여야 합니다.'}), 400
         if all_day:
-            start_v, end_v = date, date
+            start_v, end_v = date, (end_date or date)
         else:
             if not end:
                 return jsonify({'ok': False, 'message': '시작 시간을 주면 종료 시간도 필요합니다.'}), 400
             start_v, end_v = f'{date} {start}', f'{date} {end}'
         r = gw_bridge.calendar_create_event(
             title, start_v, end_v, calendar_id=b.get('calendarId'),
-            location=(b.get('location') or '').strip(), all_day=all_day)
+            location=(b.get('location') or '').strip(), description=(b.get('description') or '').strip(),
+            all_day=all_day)
         return jsonify(r)
     except Exception as e:
         return jsonify({'ok': False, 'message': str(e)})

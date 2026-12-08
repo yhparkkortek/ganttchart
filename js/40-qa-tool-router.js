@@ -521,10 +521,17 @@
         if (wantU.length) units = wantU;
         else if (missU.length) return { summary: '프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : '') + ' 의 저장된 BOM 에 ' + missU.join(', ') + ' 모델이 없다 — 이 프로젝트 BOM 모델: ' + Object.keys(byU).join(', ') + '. 다른 프로젝트라면 프로젝트 이름을 같이 말해 달라고 하라.' };
         var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세|자재그룹별|자재그룹|그룹별|그룹|개수|몇개|종류|수량|별|들어가|쓰여|쓰인|무슨)$/i;
-        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/(은|는|이|가|을|를|에|의|도)$/, ''); })
+        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/[?!.,~'"“”()\[\]]+/g, '').replace(/(은|는|이|가|을|를|에|의|도|야|요|냐|니)$/, ''); })
             .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
         var AL = window.QA_BOM_WORD_ALIASES || {};
         var groups = words.map(function (w) { var k = Object.keys(AL).filter(function (a) { return w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; });
+        // [2026-12-08 실측] "커넥터 뭐 써?"·"하네스 몇 개야" 의 남은 말('써?'·'개야')까지 전부 맞아야 해서 늘 0건이었다
+        //  → BOM 어느 줄에도 안 걸리는 말은 빼고(빠진 말은 알린다), 걸리는 말끼리만 AND
+        var hayOf = function (r) { return [r.IDNRK, r.OJTXP, r.WGBEZ60, r.MFRPN, r.ZTEXT].join(' ').toLowerCase(); };
+        var allRows = []; units.forEach(function (u) { allRows = allRows.concat(byU[u].rows); });
+        var dropped = [];
+        groups = groups.filter(function (g, gi) { var ok = allRows.some(function (r) { var h = hayOf(r); return g.some(function (w) { return h.indexOf(w) >= 0; }); }); if (!ok) dropped.push(words[gi]); return ok; });
+        if (words.length && !groups.length) return { count: 0, summary: '프로젝트 ' + src.label + ' 의 저장된 BOM 에 "' + words.join(' ') + '" 이 든 부품이 없다. 자재그룹: ' + Object.keys(allRows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 25).join(', ') };
         var num = function (v) { var n = parseFloat(String(v || '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
         var L = ['프로젝트 ' + src.label + (src.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서 읽음)') + ' — 저장된 BOM' + (words.length ? ', "' + words.join(' ') + '" 든 부품' : '')];
         var total = 0;
@@ -542,7 +549,8 @@
                 L.push(head + ' · 자재그룹별: ' + Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).slice(0, 15).map(function (g) { return g + ' ' + cnt[g]; }).join(', '));
                 return;
             }
-            L.push(head + ' · 찾은 것 ' + hit.length + '줄');
+            var qty = hit.reduce(function (a, r) { return a + num(r.MENGE); }, 0);
+            L.push(head + ' · 찾은 것 ' + hit.length + '줄' + (hit.length ? ' (수량 합 ' + (Math.round(qty * 1000) / 1000) + ')' : ''));
             if (!hit.length) L.push('   (없음 — 이 모델 BOM 의 자재그룹: ' + Object.keys(rows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 20).join(', ') + ')');
             total += hit.length;
             hit.slice(0, 40).forEach(function (r) {
@@ -552,6 +560,7 @@
             });
             if (hit.length > 40) L.push('   … 외 ' + (hit.length - 40) + '줄');
         });
+        if (dropped.length) L.push('(BOM 에 없는 말이라 찾기에서 뺀 말: ' + dropped.join(', ') + ')');
         if (src.note) L.push(src.note);
         L.push('(SAP 에서 받아 저장해 둔 BOM 이다 — 최신이 아닐 수 있다. 단가는 표준가(KRW). 새로 받으려면 BOM 탭에서 조회.)');
         return { count: total, summary: L.join('\n') };

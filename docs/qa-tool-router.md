@@ -250,9 +250,13 @@ python gw_capture_write.py write_capture.json 90
 | `qa_daily_team` · `qa_team_week` | js/40 | 그 날 팀 작성/미작성 · 팀원마다 한 주 일일보고 모음 |
 | `qa_person_projects` | js/40 | 사람 → PM·멤버인 프로젝트(색인) |
 | `qa_issue_cards` | `wbCardsBrief`(js/88) | 이슈 카드 보드와 같은 계산 |
+| `qa_project_bom` | `_qaProjectBom`(js/40) | 저장된 BOM(`tabData.bomByUnit`)에서 부품 찾기 — 말 없으면 자재그룹별 개수, 말이 있으면 줄(최대 40, 단가=STPRS1÷PEINH1), 별칭 `QA_BOM_WORD_ALIASES`(커넥터→connector·con>·wafer…), 없는 모델이면 그렇다고 + 있는 모델 목록, 0건이면 그 모델 자재그룹 목록. SAP 은 안 부른다 |
 | `qa_mail_context` | js/40 | 간트에 들어온 메일 전문·업무·담당자·내용에 나온 사람(주소록 메일) — 답장/전달 초안 재료, 발송은 사람 확인 |
 
 - **다른 프로젝트**: 질문에 프로젝트 이름이 있으면 js/99 `sourcesFor`(= `window._qaSourcesFor`)가 그 파일을 **읽기만** 한다(숫자 27·55 로 한 번 더 좁힘). 점검의 배열 진단은 열린 프로젝트만.
 - **미리 조회** `QA_TOOL_PREFETCH`(데이터): 말만으로 분명한 질문은 AI 가 고르기 전에 코드가 부른다(같은 도구 한 번·최대 4개). 라우터(js/33)도 이 목록에 걸리면 '일반 추론' 으로 안 보낸다.
 - **모호한 실행 요청** `QA_VAGUE_GUIDE`(데이터): "메일 써줘"·"알람 걸어줘"·시간 없는 연장근무 등은 초안 전에 빠진 것을 예시와 함께 묻는다(AI 0회).
 - 단계 지침: 모호하면 앱 값으로 선택지 2~4개 · 답 끝 "💡 같이 보면 좋은 것" 1~3줄(바로 답할 수 있는 것만).
+- **내 업무**: 프로젝트 이름 없는 내 업무 질문은 js/99 `mineSourcesFor`(= `window._qaMineSourcesFor`)가 내가 PM·멤버인 진행 중 프로젝트를 최대 10개 읽는다(이름은 js/59 `window._dailyMyNames`).
+- **쓰기 도구 `gantt_pin_alarm`**(js/41, `exec:'pinAlarm'`): #G 업무 핀셋 알람 켜기/끄기 — 열린 프로젝트의 번호만(없는 번호는 거절, 50개 상한), 초안에 업무 이름, 사람이 확인한 뒤에만, Ctrl+Z 로 되돌림.
+- **메일 초안**: 쓰는 사람(나)을 메일 재료에 적고, `gw_mail_send` 의 cc 에서 내 주소는 코드가 뺀다(AI 가 지시를 어겼다).

@@ -110,10 +110,12 @@
             method: 'POST', path: '/gw/calendar/event',
             params: [
                 { name: 'title', type: 'text', max: 80, req: true, desc: '일정 제목' },
-                { name: 'date', type: 'date', req: true, desc: '날짜 YYYY-MM-DD' },
+                { name: 'date', type: 'date', req: true, desc: '날짜(여러 날이면 첫날) YYYY-MM-DD' },
+                { name: 'endDate', type: 'date', desc: '여러 날 종일 일정(출장·휴가)의 마지막 날 YYYY-MM-DD — end(시간)에 날짜를 넣지 말 것' },
                 { name: 'start', type: 'time', desc: '시작 HH:MM (생략하면 종일)' },
                 { name: 'end', type: 'time', desc: '종료 HH:MM (start 있으면 필수)' },
                 { name: 'location', type: 'text', max: 80, desc: '장소' },
+                { name: 'description', type: 'text', max: 500, desc: '상세내용' },
                 { name: 'calendarId', type: 'int', min: 1, max: 99999, desc: '캘린더 id (생략하면 내 기본 캘린더)' }
             ],
             undoNote: '캘린더에서 삭제할 수 있다(gw_calendar_delete, eventId는 응답에 들어있다).'
@@ -305,6 +307,16 @@
 
     function validateWriteArgs(tool, raw) {
         var given = (raw && typeof raw === 'object') ? raw : {};
+        // 📅 [2026-12-08 실측] "12월 20~25일 출장" 을 AI 가 end(시간)=2026-12-25 로 줘서 '시간 형식 아님' 으로 날짜가 빠졌다
+        //    → 시간 칸에 날짜가 오면 endDate(여러 날 종일)로 옮긴다
+        if (tool && tool.id === 'gw_calendar_add') {
+            given = Object.assign({}, given);
+            ['end', 'start'].forEach(function (k) {
+                var v = String(given[k] == null ? '' : given[k]).trim();
+                if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { if (k === 'end' && !given.endDate) given.endDate = v; delete given[k]; }
+            });
+            if (!given.start) delete given.end;
+        }
         // 시간 인자는 먼저 걸러 두고, 나머지는 읽기와 **같은 검증기**를 쓴다(중복 구현 방지)
         var times = {}, notes = [];
         (tool.params || []).forEach(function (p) {
@@ -365,6 +377,8 @@
             return { error: '시간 형식(HH:MM)이 아닙니다: ' + badTime.join(', ')
                             + ' — 예: 14:00' };
         }
+        if (args.endDate && args.date && String(args.endDate) < String(args.date)) return { error: '마지막 날이 첫날보다 빠릅니다: ' + args.date + ' → ' + args.endDate };
+        if (args.endDate && args.start) return { error: '여러 날 일정은 종일로만 등록합니다 — 시간(start/end)을 빼 주세요.' };
         // 시작 < 종료
         if (args.start && args.end && args.start >= args.end) {
             return { error: '종료 시간이 시작 시간보다 빠르거나 같습니다: ' + args.start + ' → ' + args.end };
