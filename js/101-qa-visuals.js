@@ -24,9 +24,10 @@
     var P = window.QA_VISUAL;
     var fmt = function (v) { var n = Math.round(v * 100) / 100; return n.toLocaleString('en-US'); };
 
-    function box(title, inner, foot) {
-        return '<div class="qa-viz" style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; max-width:560px;">'
-            + (title ? '<div style="font-weight:600; color:var(--ui-accent, #00707d); margin-bottom:6px; font-size:12.5px;">📊 ' + esc(title) + '</div>' : '')
+    function box(title, inner, foot, zoom) {
+        return '<div class="qa-viz"' + (zoom ? ' onclick="window._qaVizZoom && window._qaVizZoom(this)" title="' + esc(T('누르면 크게 봅니다', 'Click to enlarge')) + '"' : '')
+            + ' style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; width:100%; max-width:680px; box-sizing:border-box;' + (zoom ? ' cursor:zoom-in;' : '') + '">'
+            + (title ? '<div style="font-weight:600; color:var(--ui-accent, #00707d); margin-bottom:6px; font-size:13.5px;">📊 ' + esc(title) + (zoom ? ' <span style="font-weight:400; color:#999; font-size:11px;">🔍 ' + esc(T('누르면 크게', 'click to enlarge')) + '</span>' : '') + '</div>' : '')
             + inner
             + (foot ? '<div style="color:#888; font-size:11px; margin-top:6px;">' + esc(foot) + '</div>' : '')
             + '</div>';
@@ -41,16 +42,16 @@
             items = items.slice(0, P.barMax - 1).concat([{ label: T('기타', 'Other') + ' ' + (o.items.length - P.barMax + 1), value: rest, color: '#bbb' }]);
         }
         var max = Math.max.apply(null, items.map(function (x) { return Math.abs(x.value); })) || 1;
-        var W = 420, LW = 140, VW = 70, BW = W - LW - VW, RH = 24, H = items.length * RH + 4;
-        var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px; display:block; font-family:inherit;" role="img">';
+        var W = 460, LW = 160, VW = 80, BW = W - LW - VW, RH = 28, H = items.length * RH + 4;
+        var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block; font-family:inherit;" role="img">';
         items.forEach(function (x, i) {
             var y = i * RH + 2, w = Math.max(1, Math.round(Math.abs(x.value) / max * BW));
             var c = x.color || P.palette[o.oneColor ? 0 : i % P.palette.length];
-            s += '<text x="' + (LW - 6) + '" y="' + (y + 15) + '" text-anchor="end" font-size="11.5" fill="#333">' + esc(String(x.label).length > 22 ? String(x.label).slice(0, 21) + '…' : String(x.label)) + '</text>'
-               + '<rect x="' + LW + '" y="' + (y + 3) + '" width="' + w + '" height="' + (RH - 7) + '" rx="3" fill="' + c + '"><title>' + esc(x.label + ': ' + (x.text || fmt(x.value))) + '</title></rect>'
-               + '<text x="' + (LW + w + 5) + '" y="' + (y + 15) + '" font-size="11" fill="#555">' + esc(x.text || (fmt(x.value) + (o.unit || ''))) + '</text>';
+            s += '<text x="' + (LW - 6) + '" y="' + (y + 18) + '" text-anchor="end" font-size="13" fill="#333">' + esc(String(x.label).length > 22 ? String(x.label).slice(0, 21) + '…' : String(x.label)) + '</text>'
+               + '<rect x="' + LW + '" y="' + (y + 4) + '" width="' + w + '" height="' + (RH - 9) + '" rx="3" fill="' + c + '"><title>' + esc(x.label + ': ' + (x.text || fmt(x.value))) + '</title></rect>'
+               + '<text x="' + (LW + w + 5) + '" y="' + (y + 18) + '" font-size="12.5" fill="#555">' + esc(x.text || (fmt(x.value) + (o.unit || ''))) + '</text>';
         });
-        return box(o.title, s + '</svg>', o.foot);
+        return box(o.title, s + '</svg>', o.foot, true);
     }
 
     /** 묶은 막대 — groups [{label, values:[{name, value}]}] (예: 모델 × 리비전) */
@@ -60,16 +61,16 @@
         var names = []; gs.forEach(function (g) { g.values.forEach(function (v) { if (names.indexOf(v.name) < 0) names.push(v.name); }); });
         var max = 0; gs.forEach(function (g) { g.values.forEach(function (v) { if (v.value > max) max = v.value; }); });
         max = max || 1;
-        var W = 420, LW = 50, BW = W - LW - 130, BH = 16, GAP = 10;
-        var H = gs.reduce(function (a, g) { return a + g.values.length * (BH + 3) + GAP; }, 0) + 22;
-        var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px; display:block; font-family:inherit;" role="img">', y = 2;
+        var W = 460, LW = 56, BW = W - LW - 160, BH = 19, GAP = 12;
+        var H = gs.reduce(function (a, g) { return a + g.values.length * (BH + 3) + GAP; }, 0) + 24;
+        var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block; font-family:inherit;" role="img">', y = 2;
         gs.forEach(function (g) {
             var gh = g.values.length * (BH + 3);
-            s += '<text x="' + (LW - 8) + '" y="' + (y + gh / 2 + 4) + '" text-anchor="end" font-size="12" font-weight="600" fill="#333">' + esc(String(g.label).slice(0, 12)) + '</text>';
+            s += '<text x="' + (LW - 8) + '" y="' + (y + gh / 2 + 4) + '" text-anchor="end" font-size="13.5" font-weight="600" fill="#333">' + esc(String(g.label).slice(0, 12)) + '</text>';
             g.values.forEach(function (v) {
                 var w = Math.max(1, Math.round(v.value / max * BW)), c = P.palette[names.indexOf(v.name) % P.palette.length];
                 s += '<rect x="' + LW + '" y="' + y + '" width="' + w + '" height="' + BH + '" rx="3" fill="' + c + '"><title>' + esc(g.label + ' ' + v.name + ': ' + (o.prefix || '') + fmt(v.value)) + '</title></rect>'
-                   + '<text x="' + (LW + w + 5) + '" y="' + (y + 11) + '" font-size="10.5" fill="#555">' + esc(v.name + ' ' + (o.prefix || '') + fmt(v.value) + (v.note ? ' · ' + v.note : '')) + '</text>';
+                   + '<text x="' + (LW + w + 5) + '" y="' + (y + 14) + '" font-size="12" fill="#555">' + esc(v.name + ' ' + (o.prefix || '') + fmt(v.value) + (v.note ? ' · ' + v.note : '')) + '</text>';
                 y += BH + 3;
             });
             y += GAP;
@@ -77,10 +78,10 @@
         // 범례
         var lx = LW;
         names.forEach(function (n, i) {
-            s += '<rect x="' + lx + '" y="' + (y + 2) + '" width="10" height="10" rx="2" fill="' + P.palette[i % P.palette.length] + '"/><text x="' + (lx + 14) + '" y="' + (y + 11) + '" font-size="10.5" fill="#555">' + esc(n) + '</text>';
-            lx += 20 + String(n).length * 7;
+            s += '<rect x="' + lx + '" y="' + (y + 2) + '" width="12" height="12" rx="2" fill="' + P.palette[i % P.palette.length] + '"/><text x="' + (lx + 16) + '" y="' + (y + 12) + '" font-size="12" fill="#555">' + esc(n) + '</text>';
+            lx += 24 + String(n).length * 8;
         });
-        return box(o.title, s + '</svg>', o.foot);
+        return box(o.title, s + '</svg>', o.foot, true);
     }
 
     /** 마일스톤 타임라인 — stages [{label, plan:'YYYY-MM-DD', actual}] , 오늘 표시 */
@@ -91,30 +92,30 @@
         var today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
         var ts = []; st.forEach(function (x) { if (x.p) ts.push(x.p); if (x.a) ts.push(x.a); }); ts.push(today);
         var lo = Math.min.apply(null, ts), hi = Math.max.apply(null, ts); if (hi === lo) hi = lo + 86400000;
-        var W = 420, LW = 112, PW = W - LW - 16, RH = 24, H = st.length * RH + 34;
+        var W = 460, LW = 126, PW = W - LW - 16, RH = 27, H = st.length * RH + 38;
         var X = function (t) { return LW + 12 + Math.round((t - lo) / (hi - lo) * (PW - 12)); };
-        var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px; display:block; font-family:inherit;" role="img">';
+        var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block; font-family:inherit;" role="img">';
         // 달 눈금
         var d0 = new Date(lo); d0 = new Date(d0.getFullYear(), d0.getMonth(), 1);
         var months = 0, step = Math.max(1, Math.ceil(((hi - lo) / 86400000 / 30) / 8));
         for (var d = d0; d.getTime() <= hi && months < 60; d = new Date(d.getFullYear(), d.getMonth() + step, 1), months++) {
             if (d.getTime() < lo) continue;
             var x = X(d.getTime());
-            s += '<line x1="' + x + '" y1="0" x2="' + x + '" y2="' + (H - 18) + '" stroke="#eef1f4"/>'
-               + '<text x="' + x + '" y="' + (H - 5) + '" font-size="10" fill="#999" text-anchor="middle">' + (d.getFullYear() % 100) + '/' + (d.getMonth() + 1) + '</text>';
+            s += '<line x1="' + x + '" y1="0" x2="' + x + '" y2="' + (H - 20) + '" stroke="#eef1f4"/>'
+               + '<text x="' + x + '" y="' + (H - 5) + '" font-size="11.5" fill="#888" text-anchor="middle">' + (d.getFullYear() % 100) + '/' + (d.getMonth() + 1) + '</text>';
         }
         var tx = X(today);
         s += '<line x1="' + tx + '" y1="0" x2="' + tx + '" y2="' + (H - 18) + '" stroke="var(--doc-label-mark, #e03131)" stroke-dasharray="3 3"/>'
-           + '<text x="' + tx + '" y="' + (H - 18) + '" font-size="10" fill="var(--doc-label-mark, #e03131)" text-anchor="middle">' + T('오늘', 'Today') + '</text>';
+           + '<text x="' + tx + '" y="' + (H - 20) + '" font-size="11.5" fill="var(--doc-label-mark, #e03131)" text-anchor="middle">' + T('오늘', 'Today') + '</text>';
         st.forEach(function (x, i) {
             var y = i * RH + 4;
-            s += '<text x="' + (LW - 8) + '" y="' + (y + 13) + '" text-anchor="end" font-size="11.5" fill="#333">' + esc(x.label) + '</text>'
+            s += '<text x="' + (LW - 8) + '" y="' + (y + 14) + '" text-anchor="end" font-size="13" fill="#333">' + esc(x.label) + '</text>'
                + '<line x1="' + LW + '" y1="' + (y + 9) + '" x2="' + (LW + PW) + '" y2="' + (y + 9) + '" stroke="#f1f3f5"/>';
             if (x.p) s += '<circle cx="' + X(x.p) + '" cy="' + (y + 9) + '" r="5" fill="#fff" stroke="var(--ui-accent, #00707d)" stroke-width="2"><title>' + esc(x.label + ' ' + T('계획 ', 'plan ') + x.plan) + '</title></circle>';
             if (x.a) s += '<circle cx="' + X(x.a) + '" cy="' + (y + 9) + '" r="4.5" fill="var(--ui-accent, #00707d)"><title>' + esc(x.label + ' ' + T('실적 ', 'actual ') + x.actual) + '</title></circle>';
             if (x.p && x.a && x.p !== x.a) s += '<line x1="' + X(x.p) + '" y1="' + (y + 9) + '" x2="' + X(x.a) + '" y2="' + (y + 9) + '" stroke="var(--ui-accent, #00707d)" stroke-width="1.5" stroke-dasharray="2 2"/>';
         });
-        return box(o.title, s + '</svg>', o.foot || T('○ 계획 · ● 실적 · 빨간 점선 오늘', '○ plan · ● actual · red dashed today'));
+        return box(o.title, s + '</svg>', (o.foot || T('○ 계획 · ● 실적 · 빨간 점선 오늘', '○ plan · ● actual · red dashed today')), true);
     }
 
     /** 그림 격자 — list [{url, title, sub, href?}] */
@@ -123,11 +124,11 @@
         if (!list.length) return '';
         var h = '<div style="display:flex; flex-wrap:wrap; gap:8px;">';
         list.forEach(function (x) {
-            h += '<a href="' + esc(x.href || x.url) + '" target="_blank" rel="noopener" title="' + esc((x.title || '') + (x.sub ? ' · ' + x.sub : '')) + '" style="display:block; width:140px; text-decoration:none; color:#333;">'
-               + '<div style="width:140px; height:105px; border:1px solid var(--ui-cell-line, #dde3ea); border-radius:6px; background:#f8f9fa; display:flex; align-items:center; justify-content:center; overflow:hidden;">'
+            h += '<a href="' + esc(x.href || x.url) + '" target="_blank" rel="noopener" title="' + esc((x.title || '') + (x.sub ? ' · ' + x.sub : '')) + '" style="display:block; width:180px; text-decoration:none; color:#333;">'
+               + '<div style="width:180px; height:135px; border:1px solid var(--ui-cell-line, #dde3ea); border-radius:6px; background:#f8f9fa; display:flex; align-items:center; justify-content:center; overflow:hidden;">'
                + (x.isImg === false ? '<span style="font-size:28px;">📄</span>'
                   : '<img src="' + esc(x.url) + '" loading="lazy" alt="" style="max-width:100%; max-height:100%; object-fit:contain;" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{textContent:\'⚠️\',title:\'그림을 못 불러왔습니다(백엔드·NAS)\'}))">')
-               + '</div><div style="font-size:11px; margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(x.title || '') + '</div>'
+               + '</div><div style="font-size:12px; margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(x.title || '') + '</div>'
                + (x.sub ? '<div style="font-size:10.5px; color:#888; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(x.sub) + '</div>' : '')
                + '</a>';
         });
@@ -135,6 +136,29 @@
         var more = (o.list || []).length - list.length;
         return box(o.title, h, (more > 0 ? T('외 ' + more + '개 · ', more + ' more · ') : '') + T('누르면 원본이 새 탭에서 열립니다', 'Click to open the original'));
     }
+    /** 🔍 누르면 크게 — 같은 그림을 화면 가운데 큰 창으로(바깥·✕·Esc 로 닫기) */
+    window._qaVizZoom = function (el) {
+        if (!el) return;
+        var old = document.getElementById('qa-viz-zoom'); if (old) old.remove();
+        var ov = document.createElement('div');
+        ov.id = 'qa-viz-zoom';
+        ov.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:100000; display:flex; align-items:center; justify-content:center;';
+        var bx = document.createElement('div');
+        bx.style.cssText = 'background:#fff; border-radius:10px; padding:14px 16px 10px; width:min(1100px, 92vw); max-height:90vh; overflow:auto; position:relative; box-shadow:0 8px 30px rgba(0,0,0,.3);';
+        var cp = el.cloneNode(true);
+        cp.removeAttribute('onclick'); cp.removeAttribute('title');
+        cp.style.maxWidth = 'none'; cp.style.cursor = 'default'; cp.style.border = 'none';
+        Array.prototype.forEach.call(cp.querySelectorAll('span'), function (sp) { if (/🔍/.test(sp.textContent)) sp.remove(); });
+        var x = document.createElement('button');
+        x.textContent = '✕'; x.title = T('닫기 (Esc)', 'Close (Esc)');
+        x.style.cssText = 'position:absolute; top:8px; right:10px; width:28px; height:28px; border:none; background:none; font-size:16px; cursor:pointer;';
+        bx.appendChild(x); bx.appendChild(cp); ov.appendChild(bx);
+        var close = function () { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+        var onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+        x.onclick = close; ov.onclick = function (e) { if (e.target === ov) close(); };
+        document.addEventListener('keydown', onKey, true);
+        document.body.appendChild(ov);
+    };
     window._qaViz = { bars: bars, grouped: grouped, timeline: timeline, images: images, box: box };
 
     // ── 답 말풍선 뒤에 붙이기 — 행 칩 표와 같은 자리(js/04h `_qaAttachRowChips` 를 감싼다) ──

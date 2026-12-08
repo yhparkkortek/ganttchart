@@ -18,10 +18,13 @@
     var svgs = out.querySelectorAll('svg');
     res.push((svgs.length === 3 ? 'PASS' : 'FAIL') + ' 차트 3개');
     // 글자 크기 — 말풍선 폭에서 실제 그려진 글자 높이가 9px 이상이어야 읽힌다
-    var small = 0; out.querySelectorAll('svg text').forEach(function (t) { var h = t.getBoundingClientRect().height; if (h && h < 9) small++; });
-    res.push((small === 0 ? 'PASS' : 'FAIL') + ' 작은 글자 ' + small + '개(9px 미만)');
+    var small = 0; out.querySelectorAll('svg text').forEach(function (t) { var h = t.getBoundingClientRect().height; if (h && h < 10.5) small++; });
+    res.push((small === 0 ? 'PASS' : 'FAIL') + ' 작은 글자 ' + small + '개(10.5px 미만)');
     var over = 0; out.querySelectorAll('.bubble').forEach(function (b) { if (b.scrollWidth > b.clientWidth + 1) over++; });
     res.push((over === 0 ? 'PASS' : 'FAIL') + ' 말풍선 넘침 ' + over);
+    var z = out.querySelector('.qa-viz[onclick]'); if (z) z.click(); var zo = document.getElementById('qa-viz-zoom');
+    res.push((zo && zo.querySelector('svg') ? 'PASS' : 'FAIL') + ' 누르면 크게');
+    if (zo) zo.remove();
     document.getElementById('res').textContent = res.join('\n');
     window.__qaVizResult = res;
 })();
