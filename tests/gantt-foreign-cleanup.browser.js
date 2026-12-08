@@ -160,9 +160,18 @@ window.__foreignCleanupTest = async function (opts) {
             ok(cp.ok && !cp.removed && cp.entries === 0, '8-3 한 번 하면 다시 안 잡힌다', cp);
             window.globalData = [['h'], l0, old, keep, neu];
             const L1 = window.ganttForeignCleanupLog(); L1.forEach(l => delete l.copyRemovedAt); localStorage.setItem(window.GANTT_FOREIGN_CLEANUP.logKey, JSON.stringify(L1));
-            window.nasAppFile = { list: async () => [], get: async () => null };
+            window.nasAppFile = { list: async () => [], get: async () => null }; routes = [];
             cp = await window.ganttForeignCleanupCopies({ silent: true });
-            ok(!cp.ok && window.globalData.length === 5, '8-4 정리 전 백업이 없으면 아무것도 안 뺀다', cp);
+            ok(!cp.ok && window.globalData.length === 5, '8-4 정리 전 백업도 배치 기록도 없으면 아무것도 안 뺀다', cp);
+            // 8-5 백업이 없으면 팀 배치 기록(정리 시각에 이 파일로 '새로 넣음')으로 — 기록 건수만큼만
+            routes = [{ type: 'placed', how: 'auto', fid: 'K1', key: kg.key, at: kg.at, s: kg.subject }];
+            cp = await window.ganttForeignCleanupCopies({ silent: true });
+            ok(cp.ok && cp.mode === 'routes' && cp.removed === 1 && window.globalData.indexOf(neu) === -1 && window.globalData.indexOf(old) !== -1, '8-5 배치 기록 1건 → 같은 메일 행 중 뒤쪽 1건만 뺀다', cp);
+            window.globalData = [['h'], l0, old, keep];
+            const L2 = window.ganttForeignCleanupLog(); L2.forEach(l => delete l.copyRemovedAt); localStorage.setItem(window.GANTT_FOREIGN_CLEANUP.logKey, JSON.stringify(L2));
+            routes = [{ type: 'placed', how: 'auto', fid: 'K1', key: kg.key, at: '2020-01-01T00:00:00Z', s: kg.subject }];
+            cp = await window.ganttForeignCleanupCopies({ silent: true });
+            ok(cp.removed === 0 && window.globalData.indexOf(old) !== -1, '8-6 정리 시각이 아닌 배치 기록은 증거가 아니다(원래 있던 행 남김)', cp);
         } finally { window.nasAppFile = savedNas; window._storageRelOfId = savedRel; }
     } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
     finally {

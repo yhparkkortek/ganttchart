@@ -82,6 +82,12 @@
         var key = window.mailKeyOf ? window.mailKeyOf(mr) : '';
         return window.ganttForeignCleanupLog().some(function (l) { return l.restoredAt && l.fromFid === fid && ((key && l.key === key) || (!key && l.subject === String(mr.subject || '').slice(0, 200))); });
     }
+    function sameFile(a, b) {
+        if (!a || !b) return false;
+        if (a === b) return true;
+        var ra = window._storageRelOfId ? window._storageRelOfId(a) : '', rb = window._storageRelOfId ? window._storageRelOfId(b) : '';
+        return !!(ra && ra === rb);
+    }
     function logKeyOf(mr) { var k = window.mailKeyOf ? window.mailKeyOf(mr || {}) : ''; return k || ('s:' + String((mr && mr.subject) || '').slice(0, 200)); }
     function isLeaf(gd, i) { var n = gd[i + 1]; return !(n && typeof n._level === 'number' && typeof gd[i]._level === 'number' && n._level > gd[i]._level); }
 
@@ -284,28 +290,51 @@
         var fid = String(window.currentDriveFileId || '');
         if (!fid || typeof globalData === 'undefined' || !globalData || globalData.length < 2) { out.reason = T('열린 프로젝트가 없습니다', 'no open project'); return out; }
         var all = window.ganttForeignCleanupLog();
-        var mine = all.filter(function (l) { return l.toFid === fid && l.restoredAt && !/^subject_/.test(String(l.basis || '')) && !l.copyRemovedAt; });
+        var mine = all.filter(function (l) { return sameFile(l.toFid, fid) && l.restoredAt && !/^subject_/.test(String(l.basis || '')) && !l.copyRemovedAt; });
         out.entries = mine.length;
         if (!mine.length) { out.ok = true; out.reason = T('이 프로젝트에 지울 사본 기록이 없습니다', 'no copies recorded for this project'); return out; }
         if (!window.nasAppFile) { out.reason = T('NAS 저장소가 아닙니다', 'not NAS storage'); return out; }
-        var first = Math.min.apply(null, mine.map(function (l) { return Date.parse(l.at) || Infinity; }));
-        var bk = opts.backupRel ? { rel: opts.backupRel } : await backupBefore(fid, first);
-        if (!bk.rel) { out.reason = bk.reason; return out; }
-        out.backup = bk.rel;
-        var doc = await window.nasAppFile.get(bk.rel, { json: true });
-        var bRows = doc && window._deserializeGlobalDataForMerge ? window._deserializeGlobalDataForMerge(doc.globalData) : null;
-        if (!bRows || bRows.length < 2) { out.reason = T('백업을 읽지 못했습니다: ', 'cannot read backup: ') + bk.rel; return out; }
-        var had = {}; bRows.forEach(function (r) { if (r && r._rowUid) had[r._rowUid] = 1; });
-        var need = {}; mine.forEach(function (l) { var k = l.key || ('s:' + l.subject); need[k] = (need[k] || 0) + 1; });
+        var times = mine.map(function (l) { return Date.parse(l.at) || 0; }).filter(Boolean);
+        var first = Math.min.apply(null, times), last = Math.max.apply(null, times);
         var gd = globalData, drop = [];
-        for (var i = 1; i < gd.length; i++) {
-            var r = gd[i]; if (!r || !r._mailRaw) continue;
-            var k = logKeyOf(r._mailRaw);
-            if (!need[k]) continue;
-            if (!r._rowUid) { out.noUid++; continue; }                 // 언제 생긴 행인지 모르면 안 뺀다
-            if (had[r._rowUid]) { out.kept++; continue; }               // 정리 전에도 있던 행 — 원래 이 프로젝트 것
-            need[k]--; drop.push(r);
-            out.list.push(String(r._mailRaw.subject || '').slice(0, 80));
+        var need = {}; mine.forEach(function (l) { var k = l.key || ('s:' + l.subject); need[k] = (need[k] || 0) + 1; });
+        var bk = opts.backupRel ? { rel: opts.backupRel } : await backupBefore(fid, first);
+        if (bk.rel && !opts.useRoutes) {
+            out.backup = bk.rel; out.mode = 'backup';
+            var doc = await window.nasAppFile.get(bk.rel, { json: true });
+            var bRows = doc && window._deserializeGlobalDataForMerge ? window._deserializeGlobalDataForMerge(doc.globalData) : null;
+            if (!bRows || bRows.length < 2) { out.reason = T('백업을 읽지 못했습니다: ', 'cannot read backup: ') + bk.rel; return out; }
+            var had = {}; bRows.forEach(function (r) { if (r && r._rowUid) had[r._rowUid] = 1; });
+            for (var i = 1; i < gd.length; i++) {
+                var r = gd[i]; if (!r || !r._mailRaw) continue;
+                var k = logKeyOf(r._mailRaw);
+                if (!need[k]) continue;
+                if (!r._rowUid) { out.noUid++; continue; }                 // 언제 생긴 행인지 모르면 안 뺀다
+                if (had[r._rowUid]) { out.kept++; continue; }               // 정리 전에도 있던 행 — 원래 이 프로젝트 것
+                need[k]--; drop.push(r);
+                out.list.push(String(r._mailRaw.subject || '').slice(0, 80));
+            }
+        } else {
+            // 📒 [2026-12-08 실측 — 옮겨 간 15곳 중 13곳에 정리 전 백업이 없었다] 팀 배치 기록(js/74 MailRoutes)이 증거다:
+            //  정리가 옮길 때 그 프로젝트에 같은 메일이 **없어서 새로 넣었을 때만** 'placed'(auto)가 적힌다(이미 있으면 '이미 배치됨' — 기록 없음).
+            //  그래서 정리 시각(첫 기록 2분 전 ~ 마지막 기록 5분 뒤)에 이 파일·이 메일 열쇠로 적힌 placed 건수만큼만 뺀다(같은 열쇠 행 중 뒤쪽부터).
+            var routes = window._mailRoutes ? window._mailRoutes() : [];
+            if (!routes.length) { out.reason = (bk.reason || '') + T(' · 팀 배치 기록도 아직 못 읽었습니다(잠시 뒤 다시)', ' · team placement records not loaded yet'); return out; }
+            out.mode = 'routes';
+            var placed = {};
+            routes.forEach(function (e) {
+                if (!e || e.type !== 'placed' || e.how === 'human' || !sameFile(e.fid, fid)) return;
+                var t = Date.parse(e.at || 0); if (!(t >= first - 120000 && t <= last + 300000)) return;
+                var k2 = e.key || ('s:' + String(e.s || '').slice(0, 200)); placed[k2] = (placed[k2] || 0) + 1;
+            });
+            var byKey = {};
+            for (var i2 = 1; i2 < gd.length; i2++) { var r2 = gd[i2]; if (!r2 || !r2._mailRaw) continue; var k3 = logKeyOf(r2._mailRaw); if (need[k3]) (byKey[k3] = byKey[k3] || []).push(r2); }
+            Object.keys(need).forEach(function (k4) {
+                var rowsK = byKey[k4] || [], n = Math.min(need[k4], placed[k4] || 0, rowsK.length);
+                out.kept += rowsK.length - n;
+                rowsK.slice(rowsK.length - n).forEach(function (r4) { drop.push(r4); out.list.push(String(r4._mailRaw.subject || '').slice(0, 80)); });
+            });
+            out.backup = T('(정리 전 백업 없음 — 팀 배치 기록으로 판단)', '(no backup — judged by team placement records)');
         }
         out.ok = true;
         if (opts.dryRun || !drop.length) { out.removed = drop.length; return out; }
@@ -313,7 +342,7 @@
         var stamp = new Date().toISOString();
         all.forEach(function (l) { if (mine.indexOf(l) !== -1) l.copyRemovedAt = stamp; });
         saveLog(all);
-        out.saved = await finish('잘못 옮겨 온 다른 프로젝트 업무 ' + out.removed + '건을 뺐습니다(정리 전 백업 ' + bk.rel.split('/').pop() + ' 에 없던 행만)', opts);
+        out.saved = await finish('잘못 옮겨 온 다른 프로젝트 업무 ' + out.removed + '건을 뺐습니다(' + (out.mode === 'backup' ? '정리 전 백업 ' + bk.rel.split('/').pop() + ' 에 없던 행만' : '정리가 새로 넣었다고 팀 배치 기록에 남은 행만') + ')', opts);
         return out;
     };
 
