@@ -1184,8 +1184,63 @@
         return _applyDevRequest(j.html, _t('그룹웨어 ', 'groupware ') + (j.docNum || d.docNum || ''),
                                 _t('그룹웨어 문서가 개발 의뢰서인지 확인해 주세요.', 'Check the document.'), { docId: d.id });
     };
+    // 🏢 [2026-12-08 사용자 신고 "그룹웨어 검색해서 채워주는 기능이 아무것도 안 됐다"]
+    //   예전 찾기는 프로젝트 키워드 **하나**로 제목 검색 → 그중 의뢰서만 걸렀다. 첫 키워드(메일키워드 'STELLAR')가
+    //   다른 문서(E.C.O 등)에 걸리면 거기서 멈추고, 의뢰서 제목은 'LNW S32 UPR/LWR/TPR 개발 의뢰서' 라 0건이 됐다.
+    //   → 개발 의뢰서를 **양식 이름으로 전부**(실측 32건, 한 번 조회) 받아 이 프로젝트 말이 제목에 든 것을 위로 올린다(⭐).
+    //   점수 어휘: 모델·키워드·프로젝트명 = 3, 제품구분자(UPR·TPR…)·인치 = 2, 고객사 = 1 (데이터 DEV_REQ_RANK).
+    window.DEV_REQ_RANK = window.DEV_REQ_RANK || { strong: 3, unit: 2, customer: 1, minLen: 3, listLimit: 80 };
+    var _rankWords = function () {
+        var R = window.DEV_REQ_RANK, pm = window.projectMeta || {}, out = [];
+        var cust = String(pm.고객사 || '').split(/[>\/,]/).map(_norm).filter(Boolean);
+        var add = function (s, w) {
+            s = _str(s); if (!s) return;
+            var n = _norm(s); if (!n) return;
+            if (w === R.strong && cust.indexOf(n) >= 0) w = R.customer;   // 'LNW>STELLAR32' 의 'LNW' 는 고객사 — 강한 말이 아니다
+            if (n.length < R.minLen && w !== R.unit) return;   // 짧은 말은 남의 프로젝트를 통째로 건다 — 제품구분자만 예외
+            if (out.some(function (x) { return x.n === n; })) return;
+            out.push({ s: s, n: n, w: w });
+        };
+        var kws = window._apvProjectKeywords ? window._apvProjectKeywords() : [];
+        kws.forEach(function (k) {
+            add(k, R.strong);
+            // 'LNW>STELLAR32' · 'STELLAR32 32"' 같은 말은 조각으로도 본다
+            String(k).split(/[>\/,\s"“”()]+/).forEach(function (t) { if (_norm(t).length >= R.minLen && !/^\d+$/.test(t)) add(t, R.strong); });
+        });
+        var units = [];
+        try { units = (window.getMcUnits ? window.getMcUnits() : (window.tabData && window.tabData.mcUnits)) || []; } catch (e) { units = []; }
+        units.forEach(function (u) { if (_norm(u).length >= 2) add(u, R.unit); });
+        var inch = String(pm.인치 || pm.사이즈 || '').match(/\d+(\.\d+)?/);
+        if (inch) add(inch[0] + '"', R.unit);
+        String(pm.고객사 || '').split(/[>\/,]/).forEach(function (c) { add(c, R.customer); });
+        return out;
+    };
+    window.devRequestRank = function (docs, words) {
+        words = words || _rankWords();
+        var used = [];
+        (docs || []).forEach(function (d) {
+            var t = _norm(d.title), raw = String(d.title || '').toLowerCase(), sc = 0, strong = false;
+            words.forEach(function (w) {
+                // 영숫자로만 된 말은 **낱말 경계**로 — 'UPR' 이 'Upright' 안에서 걸리지 않게
+                var hit = /^[a-z0-9."]+$/.test(w.n)
+                    ? new RegExp('(^|[^a-z0-9])' + w.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(raw.replace(/\s+/g, ' '))
+                    : t.indexOf(w.n) >= 0;
+                if (!hit) return;
+                sc += w.w;
+                if (w.w >= window.DEV_REQ_RANK.strong) strong = true;
+                if (w.w > window.DEV_REQ_RANK.customer && used.indexOf(w.s) === -1) used.push(w.s);
+            });
+            // ⭐ 는 모델·키워드(강한 말)가 맞았을 때만 — 고객사·제품구분자·인치만 맞은 것은 순서에만 쓴다(같은 고객 의뢰서가 수십 건이다)
+            d._score = sc;
+            d._hit = strong ? sc : 0;
+        });
+        docs.sort(function (a, b) {
+            return (b._score - a._score) || String(b.draftedAt || '').localeCompare(String(a.draftedAt || ''));
+        });
+        return { docs: docs, hitWords: used };
+    };
     var _importPick = async function () {
-        if (!window._docGwOpen || !window._apvFindProjectDocs) { window._docImportFilePick(); return; }
+        if (!window._docGwOpen) { window._docImportFilePick(); return; }
         if (window._gwEnsureLogin) {
             var g = await window._gwEnsureLogin();
             if (!g || !g.ok) {
@@ -1196,19 +1251,66 @@
             }
         }
         _toast('🔍 ' + _t('그룹웨어에서 개발 의뢰서를 찾는 중…', 'Searching…'), 'info');
-        var r;
-        try { r = await window._apvFindProjectDocs(window.DEV_REQ_GW_FORMS); }
-        catch (e) { _toast('⚠️ ' + ((e && e.message) || e), 'error'); return; }
+        var forms = window.DEV_REQ_GW_FORMS, all = [], errs = [];
+        for (var i = 0; i < forms.length; i++) {
+            try {
+                var res = await fetch(BACKEND + '/gw/approval/doclist?box=all&duration=all&searchtype=formName'
+                    + '&limit=' + encodeURIComponent(window.DEV_REQ_RANK.listLimit) + '&keyword=' + encodeURIComponent(forms[i]));
+                var j = await res.json();
+                if (j && j.ok === false) { errs.push(j.message || ('HTTP ' + res.status)); continue; }
+                ((j && j.docs) || []).forEach(function (d) {
+                    if (_norm(d.formName) !== _norm(forms[i])) return;          // 양식 이름이 정확히 같은 것만
+                    if (d.readable === false) return;                           // 열람 권한 없는 문서는 못 읽는다
+                    if (!all.some(function (x) { return String(x.id) === String(d.id); })) all.push(d);
+                });
+            } catch (e) { errs.push((e && e.message) || String(e)); }
+        }
+        if (!all.length && errs.length) {
+            _toast('⚠️ ' + _t('그룹웨어 조회 실패: ', 'Groupware lookup failed: ') + errs[0] + _t(' — 저장한 파일로 불러오세요.', ''), 'error');
+            window._docImportFilePick();
+            return;
+        }
+        var rk = window.devRequestRank(all);
+        var cur = _req();
         window._docGwOpen({
-            docs: r.docs, keyword: r.keyword, total: r.total, scope: 'project',
-            forms: window.DEV_REQ_GW_FORMS, title: _t('개발 의뢰서', 'Dev request'), footHtml: _fileLink(),
+            docs: rk.docs, keyword: '', total: all.length, scope: 'ranked', hitWords: rk.hitWords,
+            forms: forms, title: _t('개발 의뢰서', 'Dev request') + (cur && cur.docNo ? ' (' + _t('지금: ', 'now: ') + cur.docNo + ')' : ''),
+            footHtml: _fileLink(),
             onChoose: function (d) { window.devRequestGwChoose(d); }
         });
-        if (!r.docs.length) {
-            _toast('ℹ️ ' + _t('이 프로젝트의 개발 의뢰서를 못 찾았습니다' + (r.keyword ? ' (검색어 "' + r.keyword + '")' : '')
-                   + ' — 창에서 비우고 [찾기] 를 누르면 개발 의뢰서 전체가 나옵니다.', 'Not found — search in the dialog.'), 'info');
-        }
     };
+    window.devRequestGwPick = _importPick;
+    // 이미 가져온 의뢰서를 그룹웨어에서 다시 읽는다(의뢰서가 고쳐졌을 때) — 고르기 없이 그 문서 id 로
+    window.devRequestGwReload = function () {
+        var r = _req();
+        if (!r || !r.gwDocId) { _importPick(); return; }
+        window.devRequestGwChoose({ id: r.gwDocId, docNum: r.docNo || '' });
+    };
+    // 🏢 문서 위 한 줄(화면 전용) — 의뢰서를 가져왔는지·무엇인지 보이고, 바로 찾기·다시 가져오기
+    var _topHtml = function () {
+        var r = _req();
+        var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+        var btn = 'padding:3px 10px; font-size:11.5px; cursor:pointer; border:1px solid var(--ui-accent, #00707d); border-radius:6px;'
+                + ' background:#fff; color:var(--ui-accent, #00707d); font-weight:600; white-space:nowrap;';
+        var h = '<div class="doc-noprint dev-req-bar" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 10px;'
+              + ' padding:7px 10px; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px; background:var(--ui-zebra, #f7fbfb); font-size:12px;">'
+              + '<b style="color:var(--ui-accent, #00707d); white-space:nowrap;">🏢 ' + esc(_t('개발 의뢰서', 'Dev request')) + '</b>';
+        if (r && (r.pairs || []).length) {
+            h += '<span style="flex:1; min-width:200px; color:#333;">' + esc(r.docNo || '') + ' · ' + esc(r.title || r.file || '')
+               + ' <span style="color:#888;">(' + (r.pairs || []).length + _t('칸', ' fields')
+               + (r.importedAt ? ' · ' + esc(String(r.importedAt).slice(0, 10)) + _t(' 가져옴', '') : '') + ')</span></span>';
+            if (r.gwDocId) h += '<button style="' + btn + '" onclick="window.devRequestGwReload()" title="' + esc(_t('같은 의뢰서를 그룹웨어에서 다시 읽습니다(의뢰서가 고쳐졌을 때)', 'Re-read the same request')) + '">🔄 ' + esc(_t('다시 가져오기', 'Reload')) + '</button>';
+            h += '<button style="' + btn + '" onclick="window.devRequestGwPick()">🔍 ' + esc(_t('다른 의뢰서 고르기', 'Pick another')) + '</button>';
+        } else {
+            h += '<span style="flex:1; min-width:200px; color:#555;">' + esc(_t('아직 안 가져왔습니다 — 그룹웨어에서 이 프로젝트의 개발 의뢰서를 찾아 고르면 배경·목표·사양·판매가 칸이 채워집니다(세 모델·두 문서 공용).',
+                                                                              'Not imported yet — pick the request from groupware to fill the fields.')) + '</span>'
+               + '<button style="' + btn + ' background:var(--ui-accent, #00707d); color:#fff;" onclick="window.devRequestGwPick()">🏢 ' + esc(_t('그룹웨어에서 찾기', 'Find in groupware')) + '</button>'
+               + '<button style="' + btn + '" onclick="window._docImportFilePick()">📄 ' + esc(_t('파일로', 'From file')) + '</button>';
+        }
+        return h + '</div>';
+    };
+    DP_FORM.topHtml = _topHtml;
+    DI_FORM.topHtml = _topHtml;
     DP_FORM.importPick = _importPick;
     DI_FORM.importPick = _importPick;
 

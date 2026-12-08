@@ -8809,6 +8809,8 @@
         h += '<div class="doc-title">' + _esc(form.label) + '</div>';
         // 🧭 [2026-12-04] 처음 쓰는 문서(사람이 적은 값이 하나도 없음)면 — 이전 리비전·다른 모델·유사 프로젝트 문서에서 시작하라는 띠
         if (window._docStartBannerHtml) h += window._docStartBannerHtml(form);
+        // 🏢 [2026-12-08] 서식이 제 줄을 문서 위에 둘 수 있다(js/91 개발발의서·기준서 — '개발 의뢰서' 가져오기 줄, 화면 전용)
+        if (typeof form.topHtml === 'function') { try { h += form.topHtml(ctx) || ''; } catch (e) { /* 줄 하나 실패로 문서를 막지 않는다 */ } }
         if (form.stages) {
             h += '<div class="doc-noprint" style="margin-bottom:10px; font-size:12px;">' + _esc(_t('단계', 'Stage')) + ': ';
             form.stages.forEach(function (sv) {
@@ -10421,6 +10423,17 @@
               + ' border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">🔍 '
               + _esc(_t('찾기', 'Search')) + '</button></div>';
         if (p.footHtml) h += '<div style="margin-bottom:8px; font-size:11.5px; color:#555;">' + p.footHtml + '</div>';   // 빌려 쓰는 쪽이 주는 한 줄(js/91 '저장한 파일로')
+        if (p.scope === 'ranked') {
+            // ⭐ 이 프로젝트 이름(모델·키워드·고객사)이 제목에 든 것을 위로 올렸다 — 나머지는 다른 프로젝트일 수 있다(js/91)
+            var nHit = p.docs.filter(function (d) { return d._hit > 0; }).length;
+            h += '<div style="margin-bottom:8px; font-size:11.5px; color:' + (nHit ? '#555' : '#b1432f') + ';">'
+               + (nHit ? '⭐ ' + _esc(_t('= 이 프로젝트 이름이 제목에 든 것(' + nHit + '건, 위로 올림) — 나머지는 다른 프로젝트일 수 있으니 제목을 보고 고르세요.',
+                                         '= title matches this project'))
+                       : '⚠️ ' + _esc(_t('제목에 이 프로젝트 이름이 든 것이 없습니다 — 최근 순 전체입니다. 제목을 보고 고르세요.',
+                                         'No title matches this project — check the title.')))
+               + (p.hitWords && p.hitWords.length ? ' <span style="color:#888;">(' + _esc(_t('찾은 말: ', 'words: ') + p.hitWords.join(', ')) + ')</span>' : '')
+               + '</div>';
+        }
         if (p.scope === 'manual') {
             // ⚠️ 이건 **이 프로젝트 것만이 아니다** — 숨기면 남의 프로젝트 번호가 조용히 적힌다.
             h += '<div style="margin-bottom:8px; font-size:11.5px; color:#b1432f;">⚠️ '
@@ -10441,7 +10454,7 @@
             h += '<tr onclick="window._docGwChoose(' + i + ')" style="cursor:pointer;"'
                + ' onmouseover="this.style.background=\'#eef6f7\';" onmouseout="this.style.background=\'\';">'
                + '<td style="border:1px solid #cfe3e5; padding:3px 6px; white-space:nowrap; font-weight:bold;">'
-               + _esc(d.docNum || ('id:' + d.id)) + '</td>'
+               + (d._hit > 0 ? '⭐ ' : '') + _esc(d.docNum || ('id:' + d.id)) + '</td>'
                + '<td style="border:1px solid #cfe3e5; padding:3px 6px; white-space:nowrap;">' + _esc(String(d.draftedAt || '').slice(0, 10)) + '</td>'
                + '<td style="border:1px solid #cfe3e5; padding:3px 6px; white-space:nowrap;">' + _esc(d.drafterName || '') + '</td>'
                + '<td style="border:1px solid #cfe3e5; padding:3px 6px;">' + _esc(d.title || '') + '</td></tr>';

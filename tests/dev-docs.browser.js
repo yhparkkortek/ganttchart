@@ -125,7 +125,10 @@
                 var js = function (o, st) { return { ok: (st || 200) === 200, status: st || 200, json: async function () { return o; } }; };
                 if (/\/gw\/approval\/doclist/.test(u)) return js({ ok: true, docs: [
                     { id: 777, docNum: 'T3T-0000-001', formName: '개발 의뢰서', title: 'TP32 UPR 개발 의뢰서', drafterName: '영업자', draftedAt: '2026-03-09T10:00:00' },
-                    { id: 778, docNum: 'T3T-0000-002', formName: '기안서', title: 'TP32 기타 기안', drafterName: '영업자', draftedAt: '2026-03-10T10:00:00' }] });
+                    { id: 778, docNum: 'T3T-0000-002', formName: '기안서', title: 'TP32 기타 기안', drafterName: '영업자', draftedAt: '2026-03-10T10:00:00' },
+                    // 다른 프로젝트 의뢰서 — 더 최근이라 날짜순이면 맨 위로 온다(순위가 이 프로젝트 것을 위로 올리는지 본다)
+                    { id: 779, docNum: 'T3T-0000-003', formName: '개발 의뢰서', title: 'OTHERBUYER Z55 개발 의뢰서', drafterName: '영업자', draftedAt: '2026-09-01T10:00:00' },
+                    { id: 780, docNum: 'T3T-0000-004', formName: '개발 의뢰서', title: '열람권한이 없는 결재문서입니다.', readable: false, drafterName: '-', draftedAt: '2026-10-01T10:00:00' }] });
                 if (/\/gw\/approval\/body-html/.test(u)) {
                     if (gwMode === '404') return { ok: false, status: 404, json: async function () { throw new SyntaxError('Unexpected token <'); } };
                     return js({ ok: true, docId: '777', docNum: 'T3T-0000-001', formName: '개발 의뢰서', html: FAKE_REQ });
@@ -337,30 +340,43 @@
             gwMode = 'ok'; gwCalls.length = 0;
             window._gwEnsureLogin = async function () { return gwLogin; };
             window.tabData.devRequest = null;
-            // 🗂 [2026-12-03 앱 변경] 📂 불러오기는 먼저 '다른 리비전·모델·프로젝트 문서 고르기' 창(js/98)을 열고,
-            //    그 창의 [📄 파일에서] 가 서식의 고르기(그룹웨어 의뢰서 창)로 간다 — 사람이 누르는 차례 그대로 따라간다.
-            var openGwPicker = async function () {
-                await window._docImportPick(); await sleep(80);
-                var fileBtn = [].slice.call(document.querySelectorAll('button')).filter(function (b) {
-                    return /window\._ssFile\(\)/.test(b.getAttribute('onclick') || '') && b.offsetParent !== null;
-                })[0];
-                if (fileBtn) fileBtn.click(); else if (window._ssFile) window._ssFile();
-                await sleep(200);
-                return !!fileBtn;
+            // 🏢 [2026-12-08 사용자 신고 "그룹웨어 검색해서 채워주는 기능이 안 보인다"] 문서 위 '🏢 개발 의뢰서' 줄의 버튼이 입구다.
+            //    사람이 누르는 그대로 — 그려진 문서에서 버튼을 찾아 누른다.
+            window._docRender(); await sleep(80);
+            var barBtn = function (re) {
+                return [].slice.call(document.querySelectorAll('.dev-req-bar button')).filter(function (x) {
+                    return re.test(x.textContent) && x.offsetParent !== null; })[0];
             };
-            ok('📂 불러오기 창에 [📄 파일에서] 단추', await openGwPicker());
+            var openGwPicker = async function () {
+                var b0 = barBtn(/그룹웨어에서 찾기|다른 의뢰서 고르기/);
+                if (b0) b0.click();
+                await sleep(200);
+                return !!b0;
+            };
+            ok('문서 위에 의뢰서 줄이 보인다', !!document.querySelector('.dev-req-bar'));
+            ok('의뢰서 없을 때 [🏢 그룹웨어에서 찾기] 버튼', await openGwPicker());
             var gov = document.getElementById('docgw-overlay');
             ok('고르기 창이 열린다', !!gov && gov.style.display !== 'none');
             var gp = window._docGwPending || {};
-            eq('개발 의뢰서 양식만 남긴다(다른 양식 1건은 빠짐)', (gp.docs || []).length, 1);
+            ok('양식 이름으로 전부 찾는다(searchtype=formName)', gwCalls.some(function (u) { return /doclist\?.*searchtype=formName/.test(u); }), gwCalls.join(' | '));
+            eq('개발 의뢰서 양식만·열람 가능한 것만 남긴다(기안서·권한 없음 빠짐)', (gp.docs || []).length, 2);
+            eq('이 프로젝트(TP32) 의뢰서가 더 오래됐어도 맨 위', ((gp.docs || [])[0] || {}).docNum, 'T3T-0000-001');
+            ok('맨 위에 ⭐ 표시', /⭐ T3T-0000-001/.test((document.getElementById('docgw-body') || {}).textContent || ''));
+            ok('다른 프로젝트 의뢰서엔 ⭐ 없음', !/⭐ T3T-0000-003/.test((document.getElementById('docgw-body') || {}).textContent || ''));
             ok('창에 파일로 불러오는 길', /파일로 불러오기/.test((document.getElementById('docgw-body') || {}).innerHTML || ''));
-            window._docGwChoose(0); await sleep(120);
+            window._docGwChoose(0); await sleep(150);
             var RR = window.tabData.devRequest || {};
             eq('그룹웨어 문서를 같은 파서로 — 문서번호', RR.docNo, 'T3T-0000-001');
             eq('고른 문서 id 를 남긴다', RR.gwDocId, '777');
             eq('칸도 읽힌다(발주형식)', (RR.map || {})['발주형식'], 'OEM');
             ok('body-html 을 고른 문서 id 로 부른다', gwCalls.some(function (u) { return /body-html\?docId=777$/.test(u); }), gwCalls.join(' | '));
             ok('그룹웨어 탭을 옮기는 /gw/approval/read 는 안 부른다', !gwCalls.some(function (u) { return /\/gw\/approval\/read/.test(u); }));
+            ok('가져온 뒤 줄에 문서번호가 보인다', /T3T-0000-001/.test((document.querySelector('.dev-req-bar') || {}).textContent || ''));
+            var rl = barBtn(/다시 가져오기/);
+            ok('가져온 뒤 [🔄 다시 가져오기] 버튼', !!rl);
+            gwCalls.length = 0;
+            if (rl) { rl.click(); await sleep(150); }
+            ok('다시 가져오기는 고르기 없이 같은 문서 id 로', gwCalls.length === 1 && /body-html\?docId=777$/.test(gwCalls[0] || ''), gwCalls.join(' | '));
             // 백엔드 재시작 전(404) — 정직하게 말하고 의뢰서는 그대로
             gwMode = '404'; var t404 = toasts.length;
             var got404 = await window.devRequestGwChoose({ id: 777, docNum: 'T3T-0000-001' });
