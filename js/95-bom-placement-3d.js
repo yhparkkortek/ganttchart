@@ -34,7 +34,8 @@
         ignoreColor: 0xf1f3f5,       // ⊘ 배치 안 함으로 뺀 부품(아주 옅은 회색, 반투명)
         edgeColor: 0x3d4247,         // 외곽선
         edgeAngle: 25,               // 이 각도보다 꺾인 모서리만 선으로
-        mixRadial: 0.8,              // ✣ 혼합 분해 — 판과 나란한 방향으로 퍼지는 정도(사방 분해 대비 비율)
+        mixRadial: 0.8,
+        animMixScale: 1.0,           //   🎬 혼합이 켜진 애니메이션 — 옆으로 날아오는 거리 = 혼합 분해 끝(막대 100%) × 이 값              // ✣ 혼합 분해 — 판과 나란한 방향으로 퍼지는 정도(사방 분해 대비 비율)
         explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
         axialGap: 0.6,               // ↕ 축 방향 분해 — 층 사이 간격(슬라이더 끝 = 모델 큰 변 × 이 값, 2026-12-07 "첨부만큼 더 넓게")
         axialLayerArea: 0.04,        //   층을 정하는 큰 부품 = 쌓인 면 넓이가 모델 면의 이 비율 이상(나사·보드는 가까운 층을 따라감)
@@ -1434,6 +1435,8 @@
             b.style.boxShadow = t[1] ? 'inset 0 0 0 2px #4cd137' : '';
             b.style.color = t[1] ? '#2b8a3e' : '';
         });
+        var am = v.host.querySelector('[data-b3a="mix"]');   // 🎬 재생 줄의 ✣ 도 같은 스위치
+        if (am) { am.style.background = v.mix ? '#e6f7e9' : ''; am.style.boxShadow = v.mix ? 'inset 0 0 0 2px #4cd137' : ''; }
     };
     var btn = function (v, a) {
         live(v);
@@ -1612,7 +1615,9 @@
             gs.forEach(function (g, m) {
                 var k2 = seq ? Math.min(1, Math.max(0, (k - m * (1 - w) / (M - 1)) / w)) : k;
                 if (k2 <= 0) return;
-                var dd = [0, 0, 0]; dd[S.ax] = s.dir * S.dist * (1 - animEase(k2));
+                var dd = [0, 0, 0], e2 = 1 - animEase(k2); dd[S.ax] = s.dir * S.dist * e2;
+                // ✣ 혼합이 켜져 있으면 판과 나란한 방향으로도 바깥에서 날아온다(혼합 분해 모양 그대로) — 2026-12-08 사용자 요청
+                if (v.mix && v.grpDir[g]) { var gv = v.grpDir[g].toArray(); [0, 1, 2].forEach(function (q) { if (q !== S.ax) dd[q] = gv[q] * C.explodeMax * C.mixRadial * C.animMixScale * e2; }); }
                 var hl2 = hl && (!seq || k2 < 1 || m === M - 1 || k >= 1);
                 (v.groups[g] || []).forEach(function (p) { p.visible = true; p.position.set(dd[0], dd[1], dd[2]); if (hl2 && p.material.emissive) p.material.emissive.setHex(C.animHlColor); });
             });
@@ -1726,6 +1731,7 @@
         else if (c === 'last') { a.playing = false; a.hold = 0; a.t = a.target = n; }
         else if (c === 'go') { var i = a.S.on.findIndex(function (s) { return s.key === key; }); if (i >= 0) { a.playing = false; a.hold = 0; a.target = i + 1; if (a.t > i + 1) a.t = i; } }
         else if (c === 'dir') { a.dirn = -a.dirn; if (a.playing) a.target = a.dirn > 0 ? n : 0; animDirSync(v); }
+        else if (c === 'mix') { v.mix = !v.mix; if (v.mix) v.axial = true; paintToggles(v); }
         else if (c === 'loop') { a.loop = !a.loop; var lb = v.host.querySelector('[data-b3a="loop"]'); if (lb) { lb.style.background = a.loop ? '#e6f7e9' : ''; lb.style.boxShadow = a.loop ? 'inset 0 0 0 2px #4cd137' : ''; } }
         else if (c === 'hl') { a.hl = !a.hl; var hb = v.host.querySelector('[data-b3a="hl"]'); if (hb) { hb.style.background = a.hl ? '#e6f7e9' : ''; hb.style.boxShadow = a.hl ? 'inset 0 0 0 2px #4cd137' : ''; } }
         else if (c === 'list') { var L0 = v.host.querySelector('.b3-anim-list'); if (L0) { L0.style.display = L0.style.display === 'none' ? 'flex' : 'none'; if (L0.style.display !== 'none') animListRender(v); } }
@@ -1849,6 +1855,7 @@
             + B('play', '▶', _t('재생 (Space)', 'Play (Space)'), 1) + B('next', '▶|', _t('한 단계 앞으로 (→)', 'Step forward (→)'), 1) + B('last', '⏭', _t('끝 (End)', 'Last (End)'), 1)
             + B('dir', _t('정방향 · 조립', 'Forward · assemble'), _t('재생 방향 — 정방향 = 조립(하나씩 들어와 앉는다) / 역방향 = 분해(거꾸로 빠져나간다)', 'Direction'))
             + '<select data-b3asp title="' + _esc(_t('속도', 'Speed')) + '" style="' + sel + '"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>'
+            + B('mix', '✣', _t('혼합 분해 모양으로 날아오기 — 쌓인 방향 + 옆으로(도구 줄 ✣ 혼합과 같은 스위치)', 'Fly in along mixed explode'), 1)
             + B('loop', '🔁', _t('반복 재생', 'Loop'), 1) + B('hl', '✨', _t('지금 단계 부품 강조', 'Highlight current step'), 1)
             + '<input data-b3at type="range" min="0" max="100" value="0" title="' + _esc(_t('끌어서 원하는 단계로', 'Scrub')) + '" style="flex:1; min-width:90px; height:14px; margin:0 4px;">'
             + '<span class="b3-anim-lab" style="min-width:120px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>'
