@@ -86,6 +86,13 @@ window.__foreignCleanupTest = async function (opts) {
         localStorage.removeItem(window.GANTT_FOREIGN_CLEANUP.offKey);
         ok(res.skipped.off === 1 && calls.length === 0 && window.globalData.length === 11, '4-1 끄기 열쇠가 있으면 아무것도 안 한다', res.skipped);
 
+        // 4-2. 제목만 본다 — 본문에만 다른 프로젝트 단서가 있으면 손대지 않는다(첫 실행 실측 사고)
+        R = build(); calls.length = 0;
+        const bodyOnly = mk('Weekly call minutes 회신'); bodyOnly._mailRaw.body2000 = '> quoted: SHUFFLER 4.3 ESD 일정 공유';
+        window.globalData.push(bodyOnly);
+        res = await window.ganttForeignCleanup({ dryRun: true, force: true });
+        ok(!res.list.some(x => /Weekly/.test(x.subject)), '4-2 본문(인용)에만 다른 프로젝트 단서가 있는 메일은 후보가 아니다', res.list);
+
         // 5. 이 프로젝트가 색인에 없으면 판단하지 않는다
         R = build(); window.currentDriveFileId = 'ZZ';
         res = await window.ganttForeignCleanup({ force: true, silent: true });

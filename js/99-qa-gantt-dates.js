@@ -280,7 +280,14 @@
         if (!src.open) L.push('  (중복·레벨·순서 진단은 그 프로젝트를 열어야 볼 수 있다 — 지금은 그 파일을 읽기만 했다)');
         L.push('  → 고치기: 간트 ▸ 일정 도구 ▸ 🧹 중복·순서·레벨 정리(확인한 것만 적용, Ctrl+Z 로 되돌림). 오염 의심 행은 확인 후 사람이 지우거나 옮긴다.');
         if (got.note) L.push('', got.note);
-        return { summary: L.join('\n'), foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length };
+        // 📊 [2026-12-08] 상태별 업무 수 막대(js/101)
+        var hv = null;
+        if (window._qaViz) {
+            var hItems = Object.keys(cnt).map(function (k) { return { label: (window._ganttStatusLabel ? window._ganttStatusLabel(k === 'done' ? '완료' : k === 'blocked' ? '지연' : k === 'decision' ? '대기' : k === 'todo' ? '진행' : k) : k) || k, value: cnt[k] }; }).filter(function (x) { return x.value; });
+            if (late.length) hItems.push({ label: T('지연(메일 행 제외)', 'Late'), value: late.length, color: 'var(--doc-label-mark, #e03131)' });
+            hv = window._qaViz.bars({ title: src.label + ' — 업무 현황(리프)', items: hItems, unit: T('건', '') });
+        }
+        return { summary: L.join('\n'), foreign: foreign ? foreign.length : null, blocked: blocked.length, late: late.length, visual: hv ? { html: hv } : null };
     };
 
     // 🗓 [2026-12-07 사용자 요청] "이번 주 주요 이슈는 무엇이었는지, 다음 주를 위해 챙겨야 할 업무는 무엇인지" —
@@ -817,6 +824,14 @@
         return L.join('\n');
     };
 
+    function msStagesOf(src) {
+        var ms = src.ms || null;
+        if (!ms && src.open) { var ctx = window._dgCollect ? window._dgCollect() : null; ms = ctx && ctx.milestones; }
+        if (!ms && src.td) ms = msFromTabData(src.td);
+        if (!ms) return [];
+        return (window.DOC_MILESTONES || []).map(function (m) { return { label: m.label, plan: (ms.plan || {})[m.stage] || '', actual: (ms.actual || {})[m.stage] || '' }; });
+    }
+    window._qaMsStagesOf = msStagesOf;
     function render() { if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } }
     function wrapQa() {
         var orig = window.sendGanttQaMessage;
@@ -860,6 +875,11 @@
             try { text = msParsed ? window._qaMilestoneAnswer(msParsed, null, src.srcs, src.note) : window._qaGanttDatesAnswer(parsed, null, src.srcs, src.note); }
             catch (e) { text = '⚠️ ' + T('간트에서 읽지 못했습니다: ', 'Could not read the Gantt: ') + e.message; }
             H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
+            if (msParsed && window._qaViz && window._qaPushVisual) {
+                (src.srcs || []).slice(0, 4).forEach(function (s1) {
+                    try { var tv = window._qaViz.timeline({ title: s1.label + ' — ' + T('마일스톤', 'milestones'), stages: msStagesOf(s1) }); if (tv) window._qaPushVisual(tv); } catch (e) { /* 그림 없이 */ }
+                });
+            }
             render();
             if (input) input.focus();
         };

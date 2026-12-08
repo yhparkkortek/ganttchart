@@ -26,6 +26,9 @@
         //  identifier = 다른 프로젝트 하나만의 고유 단서(모델·코드·고객모델명) · common_identifier = 공통 건이지만 관리번호가 한 프로젝트를 가리킴
         //  family_* · thread · customer_* · AI 근거는 넣지 않는다(형제·추정은 사람이 본다).
         bases: ['identifier', 'common_identifier'],
+        // [2026-12-08 실측 — 첫 실행 76건 중 본문 근거 44건이 틀렸다] 본문엔 인용된 옛 메일·서명·참조 목록이 섞여
+        //  'content'·'obsidiandigitalwheel' 같은 낱말로 STELLAR32 메일이 남의 프로젝트로 갔다. 그래서 **제목만** 보고 판정한다.
+        subjectOnly: true,
         delayMs: 10000,       // 프로젝트를 열고 이만큼 뒤 — 자리 바로잡기(js/75, 4초)와 저장이 겹치지 않게
         maxPerRun: 30,        // 한 번에 옮기는 상한(그 이상은 다음에 열 때)
         logKey: 'gantt_foreign_cleanup_log_v1',
@@ -41,6 +44,7 @@
     function baseOf(b) { return String(b || '').replace(/^subject_/, ''); }
     function mailOf(row, ci) {
         var mr = row._mailRaw || {};
+        if (C.subjectOnly !== false) return { subject: String(mr.subject || ''), sender: String(mr.sender || ''), body: '', refs: [] };
         var body = String(mr.body2000 || (ci.content !== -1 ? row[ci.content] : '') || '');
         if (window.APPROVAL_BODY_MARK && body.indexOf(window.APPROVAL_BODY_MARK) !== -1) body = body.slice(0, body.indexOf(window.APPROVAL_BODY_MARK));
         return { subject: String(mr.subject || ''), sender: String(mr.sender || ''), body: body, refs: mr.refs || [] };

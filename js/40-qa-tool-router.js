@@ -113,6 +113,8 @@
         { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 고객 사양 값 — "소비전력 얼마야" 가 빈 칸 도구로 갔다
         { re: /(고객\s*사양|customer\s*spec|스펙).{0,20}(얼마|뭐|알려|값|어떻게|몇)|(패널|터치|보드|백라이트|광학|전원).{0,4}(사양|스펙)/i, not: /(빈|비어|빠진|안\s*채운|누락|미입력)/, id: 'qa_spec_values', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-08 사용자 요청] 앱에 저장된 그림(제품 사진·라벨 도안·부품배치·문서 첨부)
+        { re: /(사진|이미지|그림|도안|도면|분해도).{0,12}(보여|보이|띄워|볼\s*수|있어|뭐|목록)|(보여|띄워).{0,6}(사진|이미지|그림|도안|도면)/, not: /그룹웨어|메일|jira|지라/i, id: 'qa_images', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 지원 해상도·EDID · 문서 작성 현황
         { re: /지원\s*해상도|해상도\s*(목록|몇|스펙|spec)|resolution\s*spec|edid/i, id: 'qa_project_resolution', argsFrom: function (q) { return { q: q }; } },
         { re: /문서.{0,10}(안\s*쓴|안\s*채운|작성\s*(현황|안|상태)|비어|빈|남은|뭐\s*남)|(안\s*쓴|미작성).{0,6}문서|라벨\s*사양.{0,12}(몇|목록|개수|뭐)/, not: /결재|기안|그룹웨어/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
@@ -714,7 +716,7 @@
         //  → BOM 어느 줄에도 안 걸리는 말은 빼고(빠진 말은 알린다), 걸리는 말끼리만 AND
         var hayOf = function (r) { return [r.IDNRK, r.OJTXP, r.WGBEZ60, r.MFRPN, r.ZTEXT].join(' ').toLowerCase(); };
         var allRows = []; units.forEach(function (u) { allRows = allRows.concat(byU[u].rows); });
-        var dropped = [];
+        var dropped = [], bomViz = [], costViz = [];
         groups = groups.filter(function (g, gi) { var ok = allRows.some(function (r) { var h = hayOf(r); return g.some(function (w) { return h.indexOf(w) >= 0; }); }); if (!ok) dropped.push(words[gi]); return ok; });
         if (words.length && !groups.length && !wantCost) return { count: 0, summary: '프로젝트 ' + src.label + ' 의 저장된 BOM 에 "' + words.join(' ') + '" 이 든 부품이 없다. 자재그룹: ' + Object.keys(allRows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 25).join(', ') };
         var num = function (v) { var n = parseFloat(String(v || '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
@@ -744,6 +746,7 @@
                     sum += up * mult;
                     if (groups.length) { var h0 = [r.IDNRK, r.OJTXP, r.WGBEZ60, r.MFRPN, r.ZTEXT].join(' ').toLowerCase(); if (groups.every(function (g) { return g.some(function (w) { return h0.indexOf(w) >= 0; }); })) { sumHit += up * mult; inScope++; } }
                 });
+                costViz.push({ label: u, value: Math.round(sum), text: Math.round(sum).toLocaleString() + '원' });
                 L.push(head + ' · 💰 BOM 재료비(최하위 부품 ' + leaves + '개 × 위 조립품 수량 × 표준단가) 합 ' + Math.round(sum).toLocaleString() + '원'
                        + (noPrice ? ' · 단가 없는 부품 ' + noPrice + '개는 빠짐' : '')
                        + (groups.length ? ' · 그중 찾는 말 든 부품 ' + inScope + '개 ' + Math.round(sumHit).toLocaleString() + '원' : ''));
@@ -753,6 +756,8 @@
                 var cnt = {};
                 rows.forEach(function (r) { var g = String(r.WGBEZ60 || '(그룹 없음)'); cnt[g] = (cnt[g] || 0) + 1; });
                 L.push(head + ' · 자재그룹별: ' + Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).slice(0, 15).map(function (g) { return g + ' ' + cnt[g]; }).join(', '));
+                if (window._qaViz) bomViz.push(window._qaViz.bars({ title: src.label + ' ' + u + ' BOM 자재그룹별 줄 수', oneColor: true, unit: '줄',
+                    items: Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).map(function (g) { return { label: g, value: cnt[g] }; }) }));
                 return;
             }
             var qty = hit.reduce(function (a, r) { return a + num(r.MENGE); }, 0);
@@ -767,10 +772,11 @@
             if (hit.length > 40) L.push('   … 외 ' + (hit.length - 40) + '줄');
         });
         if (dropped.length) L.push('(BOM 에 없는 말이라 찾기에서 뺀 말: ' + dropped.join(', ') + ')');
+        if (wantCost && window._qaViz && costViz.length > 1) bomViz.push(window._qaViz.bars({ title: src.label + ' BOM 재료비(모델별, 원)', items: costViz, unit: '원', oneColor: true }));
         if (src.note) L.push(src.note);
         if (wantCost) L.push('(BOM 재료비는 SAP 표준가(KRW) 합이다 — M.C Table(USD, 협력사 견적)과 다를 수 있다. 질문이 BOM 기준이면 이 값을 먼저 말하고 M.C 는 참고로.)');
         L.push('(SAP 에서 받아 저장해 둔 BOM 이다 — 최신이 아닐 수 있다. 단가는 표준가(KRW). 새로 받으려면 BOM 탭에서 조회.)');
-        return { count: total, summary: L.join('\n') };
+        return { count: total, summary: L.join('\n'), visual: bomViz.length ? bomViz.filter(Boolean).map(function (h) { return { html: h }; }) : null };
     };
 
     window._qaProjectMc = async function (mcArgs) {
@@ -818,6 +824,11 @@
                 var t = String(r.type || '').trim(); if (t) lastT = t;
                 return { type: lastT, item: String(r.item || '').trim(), group: String(r.group || '').trim(), mpCost: num(r.mpCost), protoCost: num(r.protoCost), protoBCost: num(r.protoBCost), note: String(r.note || '').trim() };
             }).filter(function (x) { return x.item || x.mpCost || x.protoCost; });
+            if (window._mcRevList) o.revTotals = window._mcRevList(revs, { onlyWithMoney: true }).map(function (rv) {
+                var tt = 0; (revs[rv] || []).forEach(function (r) { var tu = String(r.type || '').toUpperCase().replace(/\s/g, ''); if (tu !== 'SUBTOTAL' && tu !== 'TOTAL') tt += num(r.mpCost); });
+                var spv = num((sales[rv] || {}).mpCost);
+                return { rev: rv, mp: Math.round(tt * 100) / 100, ratio: spv && tt ? (tt / spv * 100).toFixed(1) + '%' : '' };
+            });
             // 🔁 [2026-12-08 실측] "M.C 리비전별 차이 알려줘" 에 최신 리비전만 답했다 — 리비전마다 합계·판가 + 바로 앞 리비전과 달라진 품목
             if (wantRev && window._mcRevList) {
                 var rl = window._mcRevList(revs, { onlyWithMoney: true });
@@ -861,6 +872,11 @@
                 its.slice(0, 40).forEach(function (x) { L.push('   - ' + x.type + ' ▸ ' + (x.item || '-') + (x.group ? ' (' + x.group + ')' : '') + ' : MP ' + money(x.mpCost) + ' · Proto A ' + money(x.protoCost) + ' · Proto B ' + money(x.protoBCost)); });
             } else L.push('  품목 ' + its.length + '줄(부품 이름을 말하면 그 줄만 보여 준다)');
         });
+        var mcViz = null;
+        if (window._qaViz && out.length) {
+            var gsv = out.map(function (o) { return { label: o.model, values: (o.revTotals || []).map(function (t) { return { name: t.rev, value: t.mp, note: t.ratio ? '재료비율 ' + t.ratio : '' }; }) }; }).filter(function (g) { return g.values.length; });
+            mcViz = gsv.length ? window._qaViz.grouped({ title: mcSrc.label + ' M.C 합계(MP, USD) — 모델 × 리비전', groups: gsv, prefix: '$', foot: '막대 = 리비전마다 MP M.C 합계 · 판가가 있는 리비전은 재료비율' }) : null;
+        }
         if (!out.length) L.push('M.C Table 에 금액이 적힌 리비전이 없다(품목 원가가 비어 있어 재료비율은 계산할 수 없다).');
         salesOnly.forEach(function (o) {
             L.push('■ 모델 ' + o.model + ' — 영업판가만 있음: ' + o.revision + '(판가 적힌 리비전 ' + o.revisions + ', USD) Proto B ' + money(o.protoBCost) + ' · Proto A ' + money(o.protoCost) + ' · MP ' + money(o.mpCost));
@@ -868,7 +884,7 @@
         L.push('(M.C Table 화면과 같은 규칙: 모델마다 가장 최근 금액 리비전. 재료비율은 M.C 엑셀 출력의 "재료비율 (M.C ÷ 영업판가)" 와 같은 식. 자재코드(6자리)의 SAP 단가는 그 번호로 따로 물어라.)');
         // [2026-12-08 실측] "BOM 총 재료비" 에 AI 가 이 도구를 스스로 불러 M.C 로 답했다 — BOM 질문이면 그 값을 먼저 쓰라고 적는다
         if (/bom|비오엠/i.test(String((mcArgs && mcArgs.q) || ''))) L.unshift('⚠️ 질문이 BOM 기준이다 — "저장된 BOM 에서 부품 찾기" 결과의 💰 BOM 재료비(원)를 먼저 답하고, 아래 M.C(USD)는 참고로만 덧붙여라.');
-        return { count: out.length + salesOnly.length, summary: L.join('\n') };
+        return { count: out.length + salesOnly.length, summary: L.join('\n'), visual: mcViz ? { html: mcViz } : null };
     };
 
     // 📒 [2026-12-07 실측] "주소록에서 개발3팀 사람 몇 명" 에 그룹웨어 주소록 검색(이름만 찾는다)으로 0명이라 답했다 —
@@ -1544,6 +1560,14 @@
                 + '(사내 주소록 gw_contacts 는 사내 사람만 있다).',
             local: '_qaCustomerContacts', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(고객사·프로젝트 이름)' } ]
+        },
+        {
+            id: 'qa_images', mode: 'read',
+            title: '앱에 저장된 그림 보기',
+            desc: '프로젝트(q 에 이름이 있으면 그 파일)에 저장된 그림 — 제품 사진(Summary)·라벨 도안(라벨사양서 코드)·부품배치 자료(BOM ▸ 부품배치)·Document 첨부 그림을 모아 **그림 말풍선으로 보여 준다**. '
+                + '"제품 사진 보여줘", "라벨 도안 보여줘", "부품배치 도면 있어?" 는 이걸 써라. 답에는 개수·무엇인지만 짧게(그림은 따로 붙는다).',
+            local: '_qaImages', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(종류·모델·프로젝트 이름)' } ]
         },
         {
             id: 'qa_spec_values', mode: 'read',
@@ -2401,6 +2425,7 @@
             steps.push(_pr);
             var _pc = { id: _pr.id, args: _pr.args || {}, ok: _pr.ok, count: _pr.count, message: _pr.message || '' };
             if (_pr.ok && (window.QA_ROW_CHIPS || {})[_pr.id] && Array.isArray(_pr.rows) && _pr.rows.length) _pc.rows = _pr.rows;
+            if (_pr.ok && _pr.data && _pr.data.visual) _pc.visual = _pr.data.visual;   // 📊 그림 말풍선(js/101)
             calls.push(_pc);
             if (window._qaLogToolCall) window._qaLogToolCall(question, _pr);
         }
@@ -2520,6 +2545,7 @@
                         && Array.isArray(r.rows) && r.rows.length) {
                     _call.rows = r.rows;
                 }
+                if (r.ok && r.data && r.data.visual) _call.visual = r.data.visual;   // 📊 그림 말풍선(js/101)
                 calls.push(_call);
                 if (window._qaLogToolCall) window._qaLogToolCall(question, r);
             }
