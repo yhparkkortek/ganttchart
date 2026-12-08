@@ -34,6 +34,7 @@
         ignoreColor: 0xf1f3f5,       // ⊘ 배치 안 함으로 뺀 부품(아주 옅은 회색, 반투명)
         edgeColor: 0x3d4247,         // 외곽선
         edgeAngle: 25,               // 이 각도보다 꺾인 모서리만 선으로
+        mixRadial: 0.8,              // ✣ 혼합 분해 — 판과 나란한 방향으로 퍼지는 정도(사방 분해 대비 비율)
         explodeMax: 1.2,             // 분해 슬라이더 끝 = 중심에서 떨어진 거리의 1.2배 더
         axialGap: 0.6,               // ↕ 축 방향 분해 — 층 사이 간격(슬라이더 끝 = 모델 큰 변 × 이 값, 2026-12-07 "첨부만큼 더 넓게")
         axialLayerArea: 0.04,        //   층을 정하는 큰 부품 = 쌓인 면 넓이가 모델 면의 이 비율 이상(나사·보드는 가까운 층을 따라감)
@@ -251,6 +252,7 @@
             + '<span title="' + _esc(_t('분해 — 부품을 중심에서 바깥으로 벌린다', 'Explode')) + '" style="display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid #cfd8e3; border-radius:6px; padding:0 6px; height:22px; font-size:11.5px; color:#555;">'
             + _esc(_t('분해', 'Explode')) + ' <input data-b3ex type="range" min="0" max="100" value="0" style="width:90px; height:14px; margin:0;"></span>'
             + B('axial', '↕ ' + _t('축 방향', 'Axial'), _t('축 방향 분해 — 사방으로 흩지 않고 부품이 쌓인 방향(모델의 가장 얇은 축)으로만 층층이 벌린다', 'Axial explode — separate parts only along the stacking (thinnest) axis'))
+            + B('mix', '✣ ' + _t('혼합', 'Mix'), _t('축 방향 + 사방 — 층은 쌓인 축으로 벌리고, 판과 나란한 방향으로도 바깥으로 퍼뜨린다(분해 막대로 크기)', 'Axial + radial explode'))
             + B('drag', '✋ ' + _t('끌어서 분해', 'Drag apart'), _t('켜면 부품을 끌어 옮길 수 있습니다 — 부품을 한 번 눌러 고른(초록) 뒤 끌기, 그 밖을 끌면 돌리기 · 옮긴 자리는 저장', 'Click a part to select, then drag it (saved); drag elsewhere to rotate'))
             + B('reset', '↺ ' + _t('조립', 'Assemble'), _t('분해·옮긴 자리를 모두 원래대로', 'Reset explode and moves'))
             + B('harness', '🔌 ' + _t('하네스', 'Harness'), _t('커넥터를 차례로 눌러 하네스(케이블)를 그린다 — 중간 경유점도 누르기 · 더블클릭/Enter/다시 누르기 = 완료 · Backspace 한 점 취소 · Esc 취소', 'Click connectors to draw a harness'))
@@ -562,7 +564,12 @@
         var L = v.axial && v.box ? axialLayout(v) : null;
         Object.keys(v.groups).forEach(function (gid) {
             var d = v.grpDir[gid], m = mv[gid] || [0, 0, 0];
-            if (L) { var dd = [0, 0, 0]; dd[L.ax] = L.off[gid] * v.explode; d = { x: dd[0], y: dd[1], z: dd[2] }; }
+            if (L) {
+                var dd = [0, 0, 0]; dd[L.ax] = L.off[gid] * v.explode;
+                // ✣ 혼합 [2026-12-08 사용자 요청 "축 방향 혼합(사방) 분해"] — 층은 쌓인 축으로 벌리고, 판과 나란한 두 방향으로도 중심에서 바깥으로 퍼뜨린다
+                if (v.mix) { var dv = [d.x, d.y, d.z]; [0, 1, 2].forEach(function (k) { if (k !== L.ax) dd[k] = dv[k] * f * C.mixRadial; }); }
+                d = { x: dd[0], y: dd[1], z: dd[2] };
+            }
             else d = { x: d.x * f, y: d.y * f, z: d.z * f };
             v.groups[gid].forEach(function (p) { p.position.set(d.x + m[0], d.y + m[1], d.z + m[2]); });
         });
@@ -1416,7 +1423,7 @@
     };
     // ✓ [사용자 "외곽선 V 표시가 없다 — 켜졌는지 모르겠다"] 켜고 끄는 단추는 켜졌으면 ✓ + 연한 초록
     var paintToggles = function (v) {
-        [['anim', !!v.anim], ['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['axial', !!v.axial], ['drag', !!v.dragMode], ['hshow', v.hShow !== false], ['harness', !!v.hDraw]].forEach(function (t) {
+        [['anim', !!v.anim], ['mix', !!v.mix], ['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['axial', !!v.axial], ['drag', !!v.dragMode], ['hshow', v.hShow !== false], ['harness', !!v.hDraw]].forEach(function (t) {
             var b = v.host.querySelector('[data-b3="' + t[0] + '"]');
             if (!b) return;
             // ✓ 는 따로 붙인 표시만 바꾼다 — 단추 글자를 통째로 쓰면 앱이 이모지 대신 넣은 아이콘(js/19)이 지워진다
@@ -1442,6 +1449,12 @@
         if (a === 'axial') {   // ↕ 축 방향 분해 — 분해가 0 이면 보이게 조금 벌려 둔다
             v.axial = !v.axial;
             if (v.axial && !(v.explode > 0)) { v.explode = 0.5; var ex = v.host.querySelector('[data-b3ex]'); if (ex) ex.value = 50; }
+            if (!v.axial) v.mix = false;
+            paintToggles(v); applyPos(v.sheet, v); refresh(v.sheet, v); return;
+        }
+        if (a === 'mix') {   // ✣ 축 방향 + 사방 — 켜면 축 방향도 같이 켠다
+            v.mix = !v.mix;
+            if (v.mix) { v.axial = true; if (!(v.explode > 0)) { v.explode = 0.5; var ex2 = v.host.querySelector('[data-b3ex]'); if (ex2) ex2.value = 50; } }
             paintToggles(v); applyPos(v.sheet, v); refresh(v.sheet, v); return;
         }
         if (a === 'showall') { v.parts.forEach(function (p) { p.visible = true; }); v.hidden = 0; render(v); return; }
@@ -1628,7 +1641,7 @@
             var og = animOrderG(v, s), seq = animSeqOf(v, s);
             return og.map(function (g, m) {
                 var own = !!(A.own || {})[g], sm = animSmallOf(v, g), pk = _esc(s.key + '|' + g);
-                return '<div data-b3akid="' + _esc(g) + '" style="display:flex; align-items:center; gap:4px; padding:2px 6px 2px 30px; border-bottom:1px solid #f8f9fa; background:#fafbfc; font-size:11.5px;">'
+                return '<div data-b3akid="' + _esc(g) + '" data-b3astep="' + _esc(s.key) + '" draggable="true" title="' + _esc(_t('끌어서 이 단계 안 순서 바꾸기', 'Drag to reorder')) + '" style="cursor:grab; display:flex; align-items:center; gap:4px; padding:2px 6px 2px 30px; border-bottom:1px solid #f8f9fa; background:#fafbfc; font-size:11.5px;">'
                     + (seq ? '<b style="min-width:16px; color:#888; font-weight:600;">' + (m + 1) + '</b>' : '')
                     + '<input type="checkbox" data-b3aig="' + _esc(g) + '"' + (offG[g] ? '' : ' checked') + ' title="' + _esc(_t('이 부품을 애니메이션에 넣기', 'Include this part')) + '" style="margin:0;">'
                     + '<span title="' + _esc(gName(v, g)) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' + (offG[g] ? ' color:#aaa; text-decoration:line-through;' : '') + '">' + (sm ? '🔩 ' : '') + _esc(gName(v, g)) + '</span>'
@@ -1640,7 +1653,7 @@
         };
         box.innerHTML = all.map(function (s, i) {
             var no = s.on ? ++onIx : '', nOff = s.gids.filter(function (g) { return offG[g]; }).length;
-            return '<div data-b3arow="' + _esc(s.key) + '" style="display:flex; align-items:center; gap:4px; padding:3px 6px; border-bottom:1px solid #f1f3f5;">'
+            return '<div data-b3arow="' + _esc(s.key) + '" draggable="true" style="cursor:grab; display:flex; align-items:center; gap:4px; padding:3px 6px; border-bottom:1px solid #f1f3f5;">'
                 + '<button data-b3a="exp:' + _esc(s.key) + '" title="' + _esc(_t('부품 보기 — 부품마다 빼기·따로 단계', 'Show parts')) + '" style="' + ib + ' width:20px;">' + (exp[s.key] ? '▾' : '▸') + '</button>'
                 + '<input type="checkbox" data-b3ai="' + _esc(s.key) + '"' + (s.on ? ' checked' : '') + ' title="' + _esc(_t('애니메이션에 넣기', 'Include in animation')) + '" style="margin:0;">'
                 + '<span data-b3a="go:' + _esc(s.key) + '" title="' + _esc(_t('이 단계까지 조립해 보기', 'Go to this step')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;' + (s.on ? '' : ' color:#aaa; text-decoration:line-through;') + '">'
@@ -1904,6 +1917,50 @@
                     if (ev.target.matches && ev.target.matches('[data-b3tq]')) treeRender(vv);
                     if (ev.target.matches && ev.target.matches('[data-b3at]') && vv.anim) { vv.anim.playing = false; vv.anim.hold = 0; vv.anim.t = vv.anim.target = +ev.target.value / 100; animPose(vv); }
                 });
+                // ↕ 순서 목록 끌어서 옮기기 [2026-12-08 사용자 요청] — 단계 줄은 단계끼리, 부품 줄은 같은 단계 안에서만
+                var dragRow = function (el) { return el && el.closest && el.closest('.b3-anim-list [data-b3arow], .b3-anim-list [data-b3akid]'); };
+                var dragMark = function (row, below) { host.querySelectorAll('.b3-anim-list [data-b3dropmark]').forEach(function (r) { r.style.boxShadow = ''; r.removeAttribute('data-b3dropmark'); }); if (row) { row.setAttribute('data-b3dropmark', '1'); row.style.boxShadow = below ? 'inset 0 -3px 0 var(--ui-accent,#00707d)' : 'inset 0 3px 0 var(--ui-accent,#00707d)'; } };
+                var dragOk = function (src, row) {
+                    if (!src || !row || row === src.el) return false;
+                    if (src.kid) return row.getAttribute('data-b3akid') != null && row.getAttribute('data-b3astep') === src.step;
+                    return row.getAttribute('data-b3arow') != null;
+                };
+                host.addEventListener('dragstart', function (ev) {
+                    var row = dragRow(ev.target); if (!row || !vv.anim) return;
+                    var kid = row.getAttribute('data-b3akid');
+                    vv._adrag = { el: row, kid: kid, key: kid != null ? kid : row.getAttribute('data-b3arow'), step: row.getAttribute('data-b3astep') };
+                    try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', vv._adrag.key); } catch (e) { /* 무시 */ }
+                    row.style.opacity = '0.45';
+                });
+                host.addEventListener('dragover', function (ev) {
+                    var src = vv._adrag, row = dragRow(ev.target); if (!src) return;
+                    if (!dragOk(src, row)) { dragMark(null); return; }
+                    ev.preventDefault(); try { ev.dataTransfer.dropEffect = 'move'; } catch (e) { /* 무시 */ }
+                    var r = row.getBoundingClientRect(); dragMark(row, ev.clientY > r.top + r.height / 2);
+                });
+                host.addEventListener('drop', function (ev) {
+                    var src = vv._adrag, row = dragRow(ev.target); if (!src) return;
+                    ev.preventDefault(); ev.stopPropagation();
+                    var ok2 = dragOk(src, row), r = row && row.getBoundingClientRect(), below = r && ev.clientY > r.top + r.height / 2;
+                    dragMark(null); vv._adrag = null;
+                    if (!ok2 || !vv.anim) return;
+                    var a = vv.anim, move = function (list, item, tgt) {
+                        var from = list.indexOf(item); if (from < 0) return null;
+                        list.splice(from, 1);
+                        var to = list.indexOf(tgt); if (to < 0) return null;
+                        list.splice(below ? to + 1 : to, 0, item); return list;
+                    };
+                    if (src.kid != null) {
+                        var stp = a.S.all.filter(function (q) { return q.key === src.step; })[0]; if (!stp) return;
+                        var og = move(animOrderG(vv, stp), src.kid, row.getAttribute('data-b3akid')); if (!og) return;
+                        a.exp = a.exp || {}; a.exp[src.step] = true;
+                        animWrite(vv, function (A) { A.porder = A.porder || {}; A.porder[src.step] = og; A.seq = A.seq || {}; A.seq[src.step] = true; });
+                    } else {
+                        var keys = move(a.S.all.map(function (q) { return q.key; }), src.key, row.getAttribute('data-b3arow')); if (!keys) return;
+                        animWrite(vv, function (A) { A.order = keys; });
+                    }
+                });
+                host.addEventListener('dragend', function () { if (vv._adrag && vv._adrag.el) vv._adrag.el.style.opacity = ''; vv._adrag = null; dragMark(null); });
                 host.addEventListener('change', function (ev) {
                     var tg = ev.target; if (!vv.anim || !tg.matches) return;
                     if (tg.matches('[data-b3asp]')) vv.anim.speed = +tg.value || 1;
