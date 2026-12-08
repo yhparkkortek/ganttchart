@@ -135,7 +135,7 @@
         var pm = d.projectMeta || {};
         return { open: false, label: pm.프로젝트명 || pm.모델명 || String(entry.file_name).replace(/\.json$/i, ''),
                  gd: window._deserializeGlobalDataForMerge(d.globalData) || [], ci: d.colIdx || {}, ms: msFromTabData(d.tabData),
-                 meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [], td: d.tabData || {}, fid: entry.drive_file_id || '' };
+                 meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [], td: d.tabData || {}, fid: entry.drive_file_id || '', file: String(entry.file_name || '').replace(/\.json$/i, '') };
     }
 
     // 🩺 [2026-12-07 사용자 요청] "PM 이 쓰는 프로젝트 관리 앱 — 현황·문제점·막힌 일·요청사항·놓치는 업무, 관련 없는 업무(오염),
@@ -881,6 +881,7 @@
             if (!any) noMs.push(src.label);
         });
         rows.sort(function (a, b) { return a.ts - b.ts; });
+        var dupL = {}; srcs.forEach(function (x) { dupL[x.label] = (dupL[x.label] || 0) + 1; });   // 이름이 같은 프로젝트가 둘이면 파일 이름을 붙인다
         var rng = r ? ' (' + ymd(lo) + (lo !== hi ? '~' + ymd(hi) : '') + ')' : '';
         var L = ['🏁 **' + (srcs.length > 1 ? T('프로젝트 ' + srcs.length + '개', srcs.length + ' projects') : cell(srcs[0].label)) + '** '
                  + (r ? parsed.period.ko + T(' 마일스톤', ' milestones') + rng : T('다음 마일스톤', 'next milestones')) + ' — ' + rows.length + T('건', '')];
@@ -889,7 +890,7 @@
             L.push('', '| ' + T('프로젝트', 'Project') + ' | ' + T('단계', 'Stage') + ' | ' + T('날짜', 'Date') + ' | D-day | ' + T('계획 / 실적', 'Plan / Actual') + ' |', '|---|---|---|---|---|');
             rows.slice(0, 60).forEach(function (x) {
                 var dd = Math.round((x.ts - today) / DAY);
-                L.push('| ' + cell(x.src.label).slice(0, 34) + ' | ' + cell(x.label) + ' | ' + new Date(x.ts).toISOString().slice(0, 10) + (x.fc ? T(' (실적 칸 예정일)', ' (forecast)') : '')
+                L.push('| ' + (cell(x.src.label).slice(0, 34) + (dupL[x.src.label] > 1 && x.src.file ? ' (' + cell(x.src.file).slice(0, 30) + ')' : '')) + ' | ' + cell(x.label) + ' | ' + (function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(new Date(x.ts)) + (x.fc ? T(' (실적 칸 예정일)', ' (forecast)') : '')
                        + ' | ' + (dd >= 0 ? 'D-' + dd : 'D+' + (-dd)) + ' | ' + (x.p || '-') + ' / ' + (x.a || '-') + ' |');
             });
             if (rows.length > 60) L.push('', T('… 외 ' + (rows.length - 60) + '건', '… ' + (rows.length - 60) + ' more'));
@@ -1093,7 +1094,7 @@
                     } catch (e) { /* 그림 없이 */ }
                 });
             }
-            if (msParsed && window._qaViz && window._qaPushVisual) {
+            if (msParsed && window._qaViz && window._qaPushVisual && (src.srcs || []).length <= 4) {
                 (src.srcs || []).slice(0, 4).forEach(function (s1) {
                     try { var tv = window._qaViz.timeline({ title: s1.label + ' — ' + T('마일스톤', 'milestones'), stages: msStagesOf(s1) }); if (tv) window._qaPushVisual(tv); } catch (e) { /* 그림 없이 */ }
                 });

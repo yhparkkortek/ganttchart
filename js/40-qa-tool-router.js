@@ -2417,6 +2417,8 @@
             if (r.data && r.data.unclassifiedCount !== undefined) meta.push('미분류 총 ' + r.data.unclassifiedCount + '건');
             if (r.data && r.data.byStatus) meta.push('보관함 상태별 ' + Object.keys(r.data.byStatus).map(function (k) { return k + ' ' + r.data.byStatus[k]; }).join(', ') + ' (전체 ' + r.data.total + ')');
             if (r.data && r.data.written !== undefined) meta.push(r.data.date + ' 일일보고 ' + (r.data.written ? '작성함' : '안 씀') + (r.data.dayType ? '(' + r.data.dayType + ')' : ''));
+            // 📅 그 날 보고가 없어 앞 작성일을 실었으면 그 사실을 맨 앞에(아래 줄들이 그 날 것) — 안 적으면 AI 가 "없다" 로만 답했다(실측)
+            if (r.data && r.data.latestWritten) meta.push('★ 대신 가장 가까운 앞 작성일 ' + r.data.latestWritten.date + '(' + r.data.latestWritten.dow + ') 보고 ' + r.data.latestWritten.count + '건을 아래에 실었다 — "그 날은 없고 ' + r.data.latestWritten.date + ' 보고는 이렇다" 고 그 내용을 보여 줘라');
             if (r.notes && r.notes.length) meta.push(r.notes.join('; '));
             if (r.count === 0) return head + ' ' + meta.join(' · ') + '\n결과 0건 — 그 기간/조건에 자료가 없다.';
             return head + ' ' + meta.join(' · ') + '\n' + rowsToText(r, 60);
