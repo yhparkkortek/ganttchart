@@ -303,7 +303,7 @@
         if (early) lo -= 7 * DAY;
         var hl = healthLeaves(src), leaves = hl.leaves;
         var mine = window.QA_GANTT_DATES.mine.test(q);
-        if (mine && window._dailyIsMine) leaves = leaves.filter(function (x) { return window._dailyIsMine(x.row, { ci: src.ci || {}, meta: src.meta || {}, members3: src.members3 || [] }); });
+        if (mine && window._dailyIsMine) leaves = leaves.filter(function (x) { return window._dailyIsMine(x.row, { ci: src.ci || {}, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }); });
         var inWk = function (t) { return t && t >= lo && t <= hi; };
         var inNext = function (t) { return t && t >= nlo && t <= nhi; };
         var issues = [], facts = [], todos = [];
@@ -554,8 +554,8 @@
             var done = (P.doneWords || ['완료']).indexOf(st) >= 0;
             var isMail = window._ganttRowIsMail ? window._ganttRowIsMail(row, ci) : false;
             var hit = false;
-            if (parsed.mine && !(window._dailyIsMine && window._dailyIsMine(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [] }))) continue;
-            if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [] }, parsed.person))) continue;
+            if (parsed.mine && !(window._dailyIsMine && window._dailyIsMine(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }))) continue;
+            if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }, parsed.person))) continue;
             if (parsed.kind.id === 'blocked') {
                 hit = (window.GANTT_STATUS_KIND || {})[window._ganttStatusKo ? window._ganttStatusKo(st) : st] === 'blocked';
                 if (hit && r) hit = (s || e) <= hi && (e || s) >= lo;          // 기간이 있으면 그 기간에 걸친 것
@@ -584,6 +584,9 @@
                 var nmW = window._dailyCatAssignee(row._담당구분, src.meta || {}, src.members3 || []);
                 if (nmW) who = row._담당구분 + '(' + nmW + ')';
             }
+            // 👔 [2026-12-08 사용자 결정] 담당 구분이 빈 업무는 PM 의 것
+            if (row._담당자) who = String(row._담당자);     // 직접 지정한 담당자가 이긴다(js/59 isMine 과 같은 순서)
+            if (!who && (src.meta || {}).프로젝트담당자) who = 'PM(' + String(src.meta.프로젝트담당자).trim() + ')';
             out.push({ g: i, name: name, who: who, start: s, end: e, status: st, done: done });
         }
         out.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });

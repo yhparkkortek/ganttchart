@@ -652,7 +652,16 @@
             return false;
         }
         var disc = row && row._담당구분;
-        if (!disc) return false;
+        if (!disc) {
+            // 👔 [2026-12-08 사용자 결정 "PM 업무로 세줘"] 담당 구분이 빈 업무는 그 프로젝트 PM 의 것 —
+            //    AI 문답(js/99)만 켠다(ctx.pmFallback). 일일보고 초안·아침 브리핑은 그대로(켜면 PM 에게 구분 없는 업무가 다 몰린다)
+            if (ctx && ctx.pmFallback) {
+                var pmName = String(((ctx.meta || {}).프로젝트담당자) || '').trim();
+                var pl = pmName ? ((typeof window._addrSplitNames === 'function') ? window._addrSplitNames(pmName) : pmName.split(',')) : [];
+                for (var pi = 0; pi < pl.length; pi++) if (names[String(pl[pi] || '').trim().toLowerCase()]) return true;
+            }
+            return false;
+        }
         // ⚠️ `SAL` 과 `영업` 이 같이 있다(실측 362/26) — 정규화 전 비교는 조용히 빗나간다.
         var norm = (typeof window._normalizeWbsDiscipline === 'function')
             ? window._normalizeWbsDiscipline(disc) : disc;
