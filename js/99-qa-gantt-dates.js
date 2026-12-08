@@ -129,7 +129,7 @@
     var QA_PROJ_STOP = /^(TODO|JIRA|TASK|TASKS|WEEK|TODAY|NEXT|LAST|THIS|MONTH|MILESTONE|MILESTONES|OVERDUE|DELAYED|START|DEADLINE|GANTT|DATE|PLAN)$/;
     function openSrc() {
         var pm = window.projectMeta || {};
-        return { open: true, label: pm.프로젝트명 || pm.모델명 || T('열린 프로젝트', 'the open project'),
+        return { open: true, label: pm.프로젝트명 || pm.모델명 || T('열린 프로젝트', 'the open project'), file: String(window.currentDriveFileName || '').replace(/\.json$/i, ''),
                  gd: window.globalData || [], ci: window.colIdx || {}, ms: null,
                  meta: pm, members3: (window.tabData && window.tabData.projectMembers3) || [] };
     }
@@ -729,6 +729,7 @@
                       pk.slice(0, 30).map(function (k) { var o = pTot[k]; return '- ' + k + ': ' + o.n + T('건', '') + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + (o.blocked ? T(' · 막힘 ', ' · blocked ') + o.blocked : '') + T(' · 프로젝트 ', ' · projects ') + Object.keys(o.projects).length; }).join('\n'),
                       '', T('프로젝트별(담당 끝나지 않은 업무):', 'By project:'));
             L.push(T('ℹ️ 담당 구분이 빈 업무는 그 프로젝트 PM 으로 셌습니다 — PM 숫자가 크게 나오는 이유입니다.', 'ℹ️ Tasks without an owner role count as the PM.'));
+            if (pk.length) L.splice(2, 0, T('➡️ ' + (byLate ? '지연' : '끝나지 않은 업무') + '이 가장 많은 사람: **' + pk[0] + '** (' + (byLate ? pTot[pk[0]].late : pTot[pk[0]].n) + '건) — 위 순서가 곧 순위다', '➡️ Top: ' + pk[0]));
             if (byLate) {
                 var pl = {}; Object.keys(pTot).forEach(function (k) { if (pTot[k].late) pl[k] = { n: pTot[k].late, late: 0, projects: pTot[k].projects }; });
                 viz = [personBars(T('전체 프로젝트 — 사람별 지연 업무', 'All projects — overdue by person'), pl)];
@@ -775,7 +776,13 @@
         var asc = /낮은|적은|덜\s|최저|꼴찌|안\s*된/.test(q);   // "완료율이 가장 낮은" — 오름차순
         rows.sort(function (a, b) { return (asc ? ((a.total ? 0 : 1) - (b.total ? 0 : 1)) || (a[met.id] - b[met.id]) : b[met.id] - a[met.id]) || (b.late - a.late); });
         var dupL = {}; rows.forEach(function (r) { dupL[r.src.label] = (dupL[r.src.label] || 0) + 1; });
-        var nm = function (r) { return cell(r.src.label).slice(0, 34) + (dupL[r.src.label] > 1 && r.src.file ? ' (' + cell(r.src.file).slice(0, 26) + ')' : ''); };
+        // 이름이 같거나, 화면 이름(LNW>S32>LOWER)에 파일 이름의 낱말(STELLAR32)이 없으면 파일 이름을 같이 — 질문한 이름으로 찾을 수 있게
+        var nm = function (r) {
+            var lab = cell(r.src.label), f = String(r.src.file || '');
+            var fw = (f.toUpperCase().match(/[A-Z][A-Z0-9]{3,}/g) || []).filter(function (w) { return !/^(LNW|MVD|TVD|TPR|BTN)$/.test(w); });
+            var miss = fw.length && !fw.some(function (w) { return lab.toUpperCase().indexOf(w) >= 0; });
+            return lab.slice(0, 34) + ((dupL[r.src.label] > 1 || miss) && f ? ' (' + cell(f).slice(0, 26) + ')' : '');
+        };
         var L = ['📊 **' + T('프로젝트 ' + rows.length + '개 비교', rows.length + ' projects') + '** — ' + T('정렬: ', 'sorted by ') + met.ko + (asc ? T(' 낮은 순', ' asc') : T(' 높은(많은) 순', ' desc')),
                  '', '| ' + T('프로젝트', 'Project') + ' | ' + T('업무', 'Tasks') + ' | ' + T('할 일', 'Todo') + ' | ' + T('막힌 일', 'Blocked') + ' | ' + T('결정·요청', 'Decision') + ' | ' + T('지연', 'Late') + ' | ' + T('완료율', 'Done %') + ' |',
                  '|---|---|---|---|---|---|---|'];
