@@ -906,7 +906,7 @@
                 + '(실측). 이름만 안다면 먼저 jira_projects 로 코드를 찾아라. '
                 + '⚠️ 이 JIRA(5.2)에는 **Done 상태가 없다** — 미완료는 `resolution is EMPTY`, 완료는 `resolution is not EMPTY` 로 써라. '
                 + '🚧 [2026-12-08 실측] "막힌 거" 를 물으면 열린 이슈 전부를 나열하지 마라 — 이 JIRA 엔 Blocked 상태가 없다. '
-                + '`priority in (Blocker, Critical)` 로 거르고(필요하면 상태가 보류·대기인 것도), 결과 앞에 "막힘 = 우선순위 Blocker·Critical 기준" 이라고 기준을 말하라. '
+                + '`priority in (1, 2)` 로 거르고(이 JIRA 는 우선순위 이름이 아니라 **번호**다 — 1=Blocker·2=Critical, 이름으로 쓰면 400), 결과 앞에 "막힘 = 우선순위 1·2(Blocker·Critical) 기준" 이라고 기준을 말하라. '
                 + '0건이면 "막힌 이슈 없음" 과 열린 이슈 수만. '
                 + 'Milestone 은 이슈 유형(issuetype)이 아니라 사용자 정의 필드다. '
                 + '⚠️ 조회만 한다 — 결과를 바꾸려면 사람이 JIRA 탭에서 직접 한다.',
