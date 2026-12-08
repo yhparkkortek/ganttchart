@@ -59,6 +59,10 @@
         animStepSec: 0.9,            //   한 단계 움직이는 시간(1× 기준)
         animPauseSec: 0.35,          //   연속 재생 때 단계 사이 쉼
         animHlColor: 0x1d5c24,       //   지금 단계 부품 강조(발광색)
+        recFps: 30,                  // ⏺ 영상 저장 — 초당 장면 수
+        recBps: 8000000,             //   화질(비트/초)
+        recHeadSec: 0.6,             //   시작 전·끝난 뒤 멈춰 있는 시간
+        recTypes: ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'],   // 되는 것 중 첫째(크롬 신판은 mp4)
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
         cacheSuffix: '.mesh.gz',     // 원본 옆에 '<원본이름>.mesh.gz'
         backend: 'http://127.0.0.1:5000',
@@ -1393,6 +1397,7 @@
     var clickPart = function (sh, v, p) {
         var ii = I(), st = ii.state || {}, armed = st.armed || '';
         var a = (sh.parts || {})[p.userData.key], gid = p.userData.grp;
+        if (v.anim) { animFind(v, gid); return; }   // 🎬 애니메이션 중 = 순서 목록에서 이 부품 찾기
         if (!armed) {   // 고르기(초록) — 다시 누르면 해제. 지정된 부품이면 BOM 행으로도.
             v.sel = v.sel === gid ? '' : gid;
             v.xray = false; treeRender(v);
@@ -1520,6 +1525,7 @@
         Object.keys(v.groups).forEach(function (g) {
             if (ig[g]) { hidden.push(g); return; }
             var li = L.layer ? L.layer[g] : 0, off = L.off[g] || 0, base = L.base ? L.base[li] : off;
+            if ((A.own || {})[g]) { put('G:' + g, g, 'G', li); return; }   // ⤴ 사람이 따로 단계로 뺀 부품(작은 부품도)
             if (animSmallOf(v, g)) { smalls.push(g); return; }
             if (Math.abs(off - base) <= gap * 0.02) put('L' + li, g, 'L', li);
             else put('M' + li + '|' + Math.round((off - base) / gap * 50), g, 'M', li);
@@ -1567,8 +1573,8 @@
         S.on.forEach(function (s, i) {
             var k = Math.min(1, Math.max(0, t - i)); if (k <= 0) return;
             var d = [0, 0, 0]; d[S.ax] = s.dir * S.dist * (1 - animEase(k));
-            var hl = i === cur && a.hl;
-            s.gids.forEach(function (g) { (v.groups[g] || []).forEach(function (p) { p.visible = true; p.position.set(d[0], d[1], d[2]); if (hl && p.material.emissive) p.material.emissive.setHex(C.animHlColor); }); });
+            var hl = i === cur && a.hl, offG = ((v.sheet && v.sheet.anim) || {}).offG || {};
+            s.gids.forEach(function (g) { if (offG[g]) return; (v.groups[g] || []).forEach(function (p) { p.visible = true; p.position.set(d[0], d[1], d[2]); if (hl && p.material.emissive) p.material.emissive.setHex(C.animHlColor); }); });
         });
         if (v.hGroup) v.hGroup.visible = false;
         animBarSync(v);
@@ -1586,15 +1592,31 @@
     };
     var animListRender = function (v) {
         var box = v.host.querySelector('.b3-anim-list-rows'); if (!box || !v.anim) return;
-        var all = v.anim.S.all, onIx = 0;
+        var all = v.anim.S.all, onIx = 0, A = (v.sheet && v.sheet.anim) || {}, offG = A.offG || {}, exp = v.anim.exp = v.anim.exp || {};
+        var ib = window._uiBtnStyle ? window._uiBtnStyle('', true) : '';
+        // 부품 줄(펼쳤을 때) — 체크 = 이 부품을 애니메이션에 넣기 · ⤴ 따로 단계로 / ⤵ 원래 단계로
+        var kids = function (s) {
+            if (!exp[s.key]) return '';
+            return s.gids.slice().sort(function (a, b) { var x = v.grpSize[a], y = v.grpSize[b]; return (y ? y.x * y.y * y.z : 0) - (x ? x.x * x.y * x.z : 0); }).map(function (g) {
+                var own = !!(A.own || {})[g], sm = animSmallOf(v, g);
+                return '<div data-b3akid="' + _esc(g) + '" style="display:flex; align-items:center; gap:4px; padding:2px 6px 2px 30px; border-bottom:1px solid #f8f9fa; background:#fafbfc; font-size:11.5px;">'
+                    + '<input type="checkbox" data-b3aig="' + _esc(g) + '"' + (offG[g] ? '' : ' checked') + ' title="' + _esc(_t('이 부품을 애니메이션에 넣기', 'Include this part')) + '" style="margin:0;">'
+                    + '<span title="' + _esc(gName(v, g)) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' + (offG[g] ? ' color:#aaa; text-decoration:line-through;' : '') + '">' + (sm ? '🔩 ' : '') + _esc(gName(v, g)) + '</span>'
+                    + (s.gids.length > 1 || own ? '<button data-b3a="own:' + _esc(g) + '" title="' + _esc(own ? _t('원래 단계로 합치기', 'Merge back') : _t('이 부품만 따로 한 단계로', 'Own step')) + '" style="' + ib + '">' + (own ? '⤵' : '⤴') + '</button>' : '')
+                    + '</div>';
+            }).join('');
+        };
         box.innerHTML = all.map(function (s, i) {
-            var no = s.on ? ++onIx : '';
+            var no = s.on ? ++onIx : '', nOff = s.gids.filter(function (g) { return offG[g]; }).length;
             return '<div data-b3arow="' + _esc(s.key) + '" style="display:flex; align-items:center; gap:4px; padding:3px 6px; border-bottom:1px solid #f1f3f5;">'
+                + '<button data-b3a="exp:' + _esc(s.key) + '" title="' + _esc(_t('부품 보기 — 부품마다 빼기·따로 단계', 'Show parts')) + '" style="' + ib + ' width:20px;">' + (exp[s.key] ? '▾' : '▸') + '</button>'
                 + '<input type="checkbox" data-b3ai="' + _esc(s.key) + '"' + (s.on ? ' checked' : '') + ' title="' + _esc(_t('애니메이션에 넣기', 'Include in animation')) + '" style="margin:0;">'
                 + '<span data-b3a="go:' + _esc(s.key) + '" title="' + _esc(_t('이 단계까지 조립해 보기', 'Go to this step')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;' + (s.on ? '' : ' color:#aaa; text-decoration:line-through;') + '">'
-                + (no ? '<b style="display:inline-block; min-width:18px; color:var(--ui-accent,#00707d);">' + no + '</b>' : '') + (s.kind === 'S' ? '🔩 ' : '') + _esc(s.name) + '</span>'
+                + (no ? '<b style="display:inline-block; min-width:18px; color:var(--ui-accent,#00707d);">' + no + '</b>' : '') + (s.kind === 'S' ? '🔩 ' : '') + _esc(s.name)
+                + ' <span style="color:#888;">(' + (s.gids.length - nOff) + (nOff ? '/' + s.gids.length : '') + ')</span></span>'
+                + (s.gids.length > 1 ? '<button data-b3a="splitall:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 부품을 하나씩 단계로 풀기', 'One step per part')) + '" style="' + ib + '">✂</button>' : '')
                 + '<button data-b3a="up:' + _esc(s.key) + '" title="' + _esc(_t('앞으로', 'Earlier')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i ? '' : ' disabled') + '>▲</button>'
-                + '<button data-b3a="dn:' + _esc(s.key) + '" title="' + _esc(_t('뒤로', 'Later')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i < all.length - 1 ? '' : ' disabled') + '>▼</button></div>';
+                + '<button data-b3a="dn:' + _esc(s.key) + '" title="' + _esc(_t('뒤로', 'Later')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i < all.length - 1 ? '' : ' disabled') + '>▼</button></div>' + kids(s);
         }).join('') || '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('단계가 없습니다', 'No steps')) + '</div>';
         animBarSync(v);
     };
@@ -1633,9 +1655,13 @@
             } else if (a.playing) {
                 if (a.loop) { a.hold = 0.8; a.t = a.dirn > 0 ? 0 : n; }
                 else a.playing = false;
+            } else if (a.rec) {   // ⏺ 끝난 뒤 잠깐 멈춘 화면까지 찍고 끝
+                a.rec.tail -= dt;
+                if (a.rec.tail <= 0) { animPose(v); recFrame(v); recFinish(v); return; }
             }
             animPose(v);
-            if (a.playing || Math.abs(a.target - a.t) > 1e-6 || a.hold > 0) a.raf = requestAnimationFrame(step);
+            if (a.rec) recFrame(v);
+            if (a.playing || Math.abs(a.target - a.t) > 1e-6 || a.hold > 0 || a.rec) a.raf = requestAnimationFrame(step);
         };
         a.raf = requestAnimationFrame(step);
     };
@@ -1664,8 +1690,94 @@
             keys[i2] = keys[j]; keys[j] = key;
             animWrite(v, function (A) { A.order = keys; }); return;
         }
+        else if (c === 'exp') { a.exp = a.exp || {}; a.exp[key] = !a.exp[key]; animListRender(v); return; }
+        else if (c === 'own') { a.exp = a.exp || {}; a.exp['G:' + key] = true; animWrite(v, function (A) { A.own = A.own || {}; if (A.own[key]) delete A.own[key]; else A.own[key] = true; }); return; }
+        else if (c === 'splitall') {
+            var st = a.S.all.filter(function (q) { return q.key === key; })[0]; if (!st) return;
+            var gs = st.gids.slice().sort(function (x, y) { var p1 = v.grpSize[x], p2 = v.grpSize[y]; return (p2 ? p2.x * p2.y * p2.z : 0) - (p1 ? p1.x * p1.y * p1.z : 0); }).slice(1);   // 가장 큰 것은 원래 단계에 남김
+            animWrite(v, function (A) { A.own = A.own || {}; gs.forEach(function (g) { A.own[g] = true; }); });
+            _toast(_t('부품 ' + gs.length + '개를 따로 단계로 풀었습니다 — ⤵ 로 다시 합치기', 'Split into steps'), 'info', 2000); return;
+        }
+        else if (c === 'rec') { if (a.rec) recFinish(v); else recStart(v); return; }
         else if (c === 'close') { animStop(v); return; }
         animTick(v); animPose(v);
+    };
+    // ── ⏺ 영상 저장 [2026-12-08 사용자 요청 "애니메이션 영상으로 저장"] — 3D 화면 + 단계 자막을 2D 캔버스에 옮겨 그리며 MediaRecorder 로.
+    //    처음부터 끝까지(지금 방향으로) 한 번 재생하고 파일로 내려받는다. 다시 누르면 거기까지 저장. ⚠️ 창이 가려지면(다른 탭) 그동안 멈춘다.
+    var recFrame = function (v) {
+        var r = v.anim && v.anim.rec; if (!r) return;
+        var src = v.renderer.domElement;
+        v.renderer.render(v.scene, v.camera);   // 같은 순간에 옮겨야 WebGL 버퍼가 비어 있지 않다
+        var c = r.ctx, W = r.cv.width, H = r.cv.height;
+        c.fillStyle = '#eef1f4'; c.fillRect(0, 0, W, H);
+        c.drawImage(src, 0, 0, W, H);
+        var lab = (v.host.querySelector('.b3-anim-lab') || {}).textContent || '';
+        if (lab) {
+            var fs = Math.max(14, Math.round(H / 32));
+            c.font = '600 ' + fs + 'px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+            var tw = Math.min(W - 2 * fs, c.measureText(lab).width), pad = Math.round(fs * 0.6);
+            c.fillStyle = 'rgba(255,255,255,.88)'; c.fillRect(fs, H - fs * 2.6, tw + pad * 2, fs * 1.7);
+            c.fillStyle = '#212529'; c.fillText(lab, fs + pad, H - fs * 1.35, W - 2 * fs - pad * 2);
+        }
+        r.frames++;
+    };
+    var recSync = function (v) {
+        var b = v.host.querySelector('[data-b3a="rec"]'); if (!b) return;
+        var on = !!(v.anim && v.anim.rec);
+        b.textContent = on ? '⏹ ' + _t('녹화 끝', 'Stop') : '⏺ ' + _t('영상 저장', 'Save video');
+        b.style.color = on ? '#c92a2a' : ''; b.style.borderColor = on ? '#c92a2a' : '';
+    };
+    var recStart = function (v) {
+        var a = v.anim;
+        if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { _toast(_t('이 브라우저는 화면 녹화를 지원하지 않습니다(크롬·엣지 최신판 필요)', 'Recording not supported'), 'error', 3000); return; }
+        var type = C.recTypes.filter(function (t) { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } })[0];
+        if (!type) { _toast(_t('저장할 수 있는 영상 형식이 없습니다', 'No video format available'), 'error', 3000); return; }
+        var src = v.renderer.domElement, cv = document.createElement('canvas');
+        cv.width = src.width - (src.width % 2); cv.height = src.height - (src.height % 2);   // H.264 는 짝수 크기
+        var stream = cv.captureStream(C.recFps), mr, chunks = [];
+        try { mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: C.recBps }); }
+        catch (e) { _toast(_t('녹화를 시작하지 못했습니다: ', 'Could not start recording: ') + (e && e.message || e), 'error', 3000); return; }
+        mr.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        mr.onerror = function (e) { if (window._issueLog) try { window._issueLog({ kind: 'bomplace3d-rec', result: { ok: false, errorRaw: String(e && e.error || e) } }); } catch (x) { /* 무시 */ } };
+        var n = a.S.on.length;
+        a.rec = { cv: cv, ctx: cv.getContext('2d'), mr: mr, chunks: chunks, type: type, tail: C.recHeadSec, frames: 0, t0: Date.now() };
+        a.loop = false; a.playing = true; a.t = a.target = a.dirn > 0 ? 0 : n; a.hold = C.recHeadSec;
+        recFrame(v);
+        mr.start(500);
+        recSync(v);
+        status(v, _t('⏺ 녹화 중 — 끝까지 재생되면 저장합니다 · ⏹ 를 누르면 거기까지 저장 · 이 창을 가리지 마세요', 'Recording…'));
+        if (a.raf) { cancelAnimationFrame(a.raf); a.raf = 0; }
+        animTick(v);
+    };
+    var recFinish = function (v) {
+        var a = v.anim, r = a && a.rec; if (!r) return;
+        a.rec = null; a.playing = false; a.target = a.t; a.hold = 0; recSync(v);   // 거기서 멈춤(목표를 안 지우면 끝까지 계속 갔다)
+        var done = false, finish = function () {
+            if (done) return; done = true;
+            var blob = new Blob(r.chunks, { type: r.type.split(';')[0] });
+            if (!blob.size) { _toast(_t('녹화된 내용이 없습니다', 'Nothing recorded'), 'error', 3000); status(v, _t('녹화된 내용이 없습니다 — ⏺ 로 다시 녹화하세요(창을 가리지 말 것)', 'Nothing recorded')); return; }
+            var ext = /mp4/.test(r.type) ? 'mp4' : 'webm', base = String(((v.sheet || {}).file || {}).name || (v.sheet || {}).name || '3D').replace(/\.[^.]+$/, '').replace(/^\d{8}_\d{6}_\d+_/, '');   // NAS 에 올릴 때 붙은 날짜·번호 앞머리는 뗀다
+            var d = new Date(), pad = function (x) { return (x < 10 ? '0' : '') + x; };
+            var nm = (_t('조립순서_', 'Assembly_') + base + '_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.' + ext).replace(/[\\/:*?"<>|]/g, '-');
+            var url = URL.createObjectURL(blob), el = document.createElement('a');
+            el.href = url; el.download = nm; document.body.appendChild(el); el.click(); el.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+            v.lastRec = { name: nm, size: blob.size, type: blob.type, frames: r.frames };
+            status(v, _t('💾 영상 저장: ', '💾 Saved: ') + nm + ' (' + (blob.size / 1048576).toFixed(1) + 'MB · ' + Math.round((Date.now() - r.t0) / 1000) + _t('초', 's') + ')');
+            _toast(_t('영상을 저장했습니다: ', 'Video saved: ') + nm, 'success', 2500);
+        };
+        // 녹화기가 이미 스스로 멈춰 있으면(오류·스트림 끊김) stop 이 신호를 다시 주지 않는다 — 그때까지 모인 것으로 바로 저장
+        if (r.mr.state === 'inactive') { setTimeout(finish, 0); return; }
+        r.mr.onstop = finish;
+        try { r.mr.stop(); } catch (e) { setTimeout(finish, 0); }
+    };
+    var animFind = function (v, gid) {
+        var a = v.anim, st = a.S.all.filter(function (q) { return q.gids.indexOf(gid) >= 0; })[0]; if (!st) return;
+        var L0 = v.host.querySelector('.b3-anim-list'); if (L0) L0.style.display = 'flex';
+        a.exp = a.exp || {}; a.exp[st.key] = true; animListRender(v);
+        var row = v.host.querySelector('.b3-anim-list [data-b3akid="' + (window.CSS && CSS.escape ? CSS.escape(gid) : gid) + '"]');
+        if (row) { row.scrollIntoView({ block: 'nearest' }); row.style.background = '#fff3cd'; setTimeout(function () { row.style.background = '#fafbfc'; }, 1500); }
+        status(v, _t('이 부품: ', 'Part: ') + gName(v, gid) + ' — ' + _t('단계 ', 'step ') + (a.S.on.indexOf(st) + 1 || '-') + ' · ' + _t('체크로 빼기 · ⤴ 따로 단계', 'uncheck to exclude · ⤴ own step'));
     };
     var animDirSync = function (v) {
         var b = v.host.querySelector('[data-b3a="dir"]'); if (!b || !v.anim) return;
@@ -1687,6 +1799,7 @@
             + '<option value="with">' + _esc(_t('작은 부품: 붙은 부품과 함께', 'Small: with parent')) + '</option>'
             + '<option value="own">' + _esc(_t('작은 부품: 따로 단계', 'Small: own steps')) + '</option>'
             + '<option value="hide">' + _esc(_t('작은 부품: 빼기(숨김)', 'Small: hide')) + '</option></select></label>'
+            + B('rec', '⏺ ' + _t('영상 저장', 'Save video'), _t('처음부터 끝까지(지금 방향으로) 한 번 재생하며 녹화해 영상 파일(mp4, 안 되면 webm)로 저장 — 단계 이름 자막 포함 · 다시 누르면 거기까지 저장', 'Record the animation to a video file'))
             + B('list', '☰ ' + _t('순서', 'Order'), _t('단계 목록 — 체크로 빼기·▲▼ 순서 바꾸기·누르면 그 단계로', 'Step list'))
             + B('close', '✕', _t('애니메이션 끝내기', 'Close animation'), 1)
             + '</div>'
@@ -1713,6 +1826,7 @@
     };
     var animStop = function (v) {
         var a = v.anim; if (!a) return;
+        if (a.rec) recFinish(v);   // 녹화 중에 닫으면 거기까지 저장
         if (a.raf) cancelAnimationFrame(a.raf);
         v.parts.forEach(function (p, i) { p.visible = a.vis[i] !== false; if (p.material.emissive) p.material.emissive.setHex(0); });
         if (v.hGroup) v.hGroup.visible = a.hShow;
@@ -1750,6 +1864,7 @@
                     var tg = ev.target; if (!vv.anim || !tg.matches) return;
                     if (tg.matches('[data-b3asp]')) vv.anim.speed = +tg.value || 1;
                     else if (tg.matches('[data-b3am]')) animWrite(vv, function (A) { A.small = tg.value; });
+                    else if (tg.matches('[data-b3aig]')) { var g2 = tg.getAttribute('data-b3aig'), on2 = tg.checked; animWrite(vv, function (A) { A.offG = A.offG || {}; if (on2) delete A.offG[g2]; else A.offG[g2] = true; }); }
                     else if (tg.matches('[data-b3ai]')) { var k = tg.getAttribute('data-b3ai'), on = tg.checked; animWrite(vv, function (A) { A.off = A.off || {}; if (on) delete A.off[k]; else A.off[k] = true; }); }
                 });
                 host.addEventListener('click', function (ev) {
