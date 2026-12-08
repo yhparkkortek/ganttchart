@@ -507,7 +507,12 @@
             if (e.completed === true || String(e.completed) === 'true') return false;
             return has(e.assignee) || (e.members || []).some(has);
         });
-        if (!mine.length) return sourcesFor(q);
+        if (!mine.length) {
+            var fb = await sourcesFor(q);
+            // [2026-12-08 실측] "전찬호 담당 이번 주 마감" — 색인에 그 사람 프로젝트가 없어 열린 프로젝트만 봤는데 말이 없었다
+            if (person) fb.note = (fb.note ? fb.note + '\n' : '') + T('ℹ️ ' + person + ' 님이 PM·멤버로 적힌 진행 중 프로젝트를 색인에서 찾지 못해 지금 열린 프로젝트만 봤습니다 — 다른 프로젝트라면 이름을 같이 말해 주세요.', 'ℹ️ No active project lists ' + person + ' — searched the open project only.');
+            return fb;
+        }
         var out = [], fail = [];
         for (var i = 0; i < mine.length && out.length < MINE_SRC_MAX; i++) {
             var e = mine[i];
