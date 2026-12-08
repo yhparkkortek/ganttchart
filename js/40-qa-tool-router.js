@@ -97,7 +97,7 @@
         { re: /(팀원|팀|우리\s*팀|구성원).{0,8}(주간|이번\s*주|지난\s*주|한\s*주).{0,8}(보고|업무|정리|요약|뭐\s*했)|주간\s*보고.{0,6}(팀원|팀)|(지난|이번)\s*주.{0,6}(팀원|우리\s*팀|팀\s*전체).{0,8}(업무|보고|정리|뭐)/,
           not: /jira|지라|결재|그룹웨어/i, id: 'qa_team_week', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 고객 연락처 — 사내 주소록이 아니라 그 프로젝트 메일 머리에서
-        { re: /(고객|외부|거래처|바이어|buyer|customer).{0,15}(연락처|이메일|메일\s*주소|담당자|컨택|contact)|(연락처|이메일\s*주소).{0,10}(고객|외부)|메일.{0,12}(가장\s*많이|많이\s*온|많이\s*보낸).{0,10}(고객|회사|업체|거래처|도메인)|(고객사|회사|업체|거래처|도메인)\s*별.{0,8}메일/i,
+        { re: /(고객|외부|거래처|바이어|buyer|customer).{0,15}(연락처|이메일|메일\s*주소|담당자|컨택|contact)|(연락처|이메일\s*주소).{0,10}(고객|외부)|메일.{0,12}(가장\s*많이|많이\s*온|많이\s*보낸).{0,10}(고객|회사|업체|거래처|도메인)|(고객사|회사|업체|거래처|도메인)\s*별.{0,8}메일|메일.{0,12}(많이|가장|제일).{0,8}(보낸|온|주고받은|보내는)\s*(사람|담당자|순위|사람\s*순위)/i,
           id: 'qa_customer_contacts', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 사용자 요청] 메일 답장·담당자 전달 — 메일 전문과 업무 담당자를 먼저 읽힌다
         { re: /메일.{0,20}(답장|답변|회신|전달|포워드|forward|reply)|(답장|답변|회신).{0,10}(써|작성|초안)|담당자(에게|한테)\s*.{0,10}(전달|보내|포워드)/i,
@@ -299,6 +299,14 @@
         else if (/지난\s*달|전월|저번\s*달/.test(q)) { var _pm = new Date(_now.getFullYear(), _now.getMonth() - 1, 1); pFrom = _ym(_pm) + '-01'; pTo = _ym(_pm) + '-31'; pLabel = '지난 달'; }
         else if (/이번\s*주|금주/.test(q)) { var _w = new Date(_now); _w.setDate(_now.getDate() - ((_now.getDay() + 6) % 7)); var _we = new Date(_w); _we.setDate(_w.getDate() + 6); pFrom = _ym(_w) + '-' + _pad(_w.getDate()); pTo = _ym(_we) + '-' + _pad(_we.getDate()); pLabel = '이번 주'; }
         else if (/올해|금년/.test(q)) { pFrom = _now.getFullYear() + '-01-01'; pTo = _now.getFullYear() + '-12-31'; pLabel = '올해'; }
+        else { var _rm = /최근\s*(한|1|일|두|2|세|3)?\s*(달|개월|주일?|주)|지난\s*(\d+)\s*일|최근\s*(\d+)\s*일/.exec(q);
+            if (_rm) {   // [2026-12-08 실측] "지난 한 달 동안" — 기간 말이 없어 전체를 셌다
+                var _n = { '한': 1, '1': 1, '일': 1, '두': 2, '2': 2, '세': 3, '3': 3 }[_rm[1] || '한'] || 1, _days;
+                if (_rm[3] || _rm[4]) _days = +(_rm[3] || _rm[4]); else _days = /주/.test(_rm[2]) ? 7 * _n : 30 * _n;
+                var _f = new Date(_now); _f.setDate(_now.getDate() - _days + 1);
+                pFrom = _ym(_f) + '-' + _pad(_f.getDate()); pTo = _ym(_now) + '-' + _pad(_now.getDate()); pLabel = '최근 ' + _days + '일';
+            } }
+        if (!pLabel && /지난\s*한\s*달|한\s*달\s*(간|동안)/.test(q)) { var _f2 = new Date(_now); _f2.setDate(_now.getDate() - 29); pFrom = _ym(_f2) + '-' + _pad(_f2.getDate()); pTo = _ym(_now) + '-' + _pad(_now.getDate()); pLabel = '최근 30일'; }
         var _md = function (mr) { var v = String(mr.date || ''); var m1 = v.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/); if (m1) return m1[1] + '-' + _pad(+m1[2]) + '-' + _pad(+m1[3]); var t = Date.parse(v); if (!isNaN(t)) { var d = new Date(t); return _ym(d) + '-' + _pad(d.getDate()); } return ''; };
         var wantRank = /가장\s*많|많이\s*(온|보낸|받은)|고객사\s*별|회사\s*별|도메인\s*별|순위|랭킹|top/i.test(q);
         var mailsByDom = {}, mailSeen = {};
@@ -350,11 +358,18 @@
         var list = Object.keys(people).map(function (k) { return people[k]; });
         var byWord = list.filter(function (x) { return words.some(function (w) { return x.dom.indexOf(w) >= 0 || x.name.toLowerCase().indexOf(w) >= 0; }); });
         var filtered = byWord.length ? byWord : list;
-        filtered.sort(function (a, b) { return b.n - a.n; });
-        var L = [(wantOwn ? '사내' : '고객·외부') + ' 연락처 — 프로젝트 ' + Object.keys(projSeen).length + '개(' + Object.keys(projSeen).slice(0, 6).join(', ') + ')의 메일 보낸 사람·받는 사람·참조에서 모음'
+        // [2026-12-08 실측] "메일 많이 보낸 사람 순위" — 주고받은 수로 줄 세웠다. '보낸·발신' 이면 보낸 수로
+        var bySent = /보낸|발신|보내는/.test(q);
+        filtered.sort(function (a, b) { return bySent ? (b.asSender - a.asSender) || (b.n - a.n) : b.n - a.n; });
+        if (bySent) filtered = filtered.filter(function (x) { return x.asSender > 0; });
+        var L = [(pLabel ? '[' + pLabel + ' ' + pFrom + ' ~ ' + pTo.replace(/-31$/, '-말') + ' 메일만] ' : '') + (bySent ? '[보낸 메일 수 순] ' : '') + (wantOwn ? '사내' : '고객·외부') + ' 연락처 — 프로젝트 ' + Object.keys(projSeen).length + '개(' + Object.keys(projSeen).slice(0, 6).join(', ') + ')의 메일 보낸 사람·받는 사람·참조에서 모음'
                  + (byWord.length ? ' · "' + words.join(' ') + '" 로 거름' : '')];
         var byDom = {}; filtered.forEach(function (x) { (byDom[x.dom] = byDom[x.dom] || []).push(x); });
         var shown = 0;
+        if (bySent) {   // 순위는 회사로 묶지 않고 한 줄로
+            filtered.slice(0, 30).forEach(function (x, i) { shown++; L.push('  ' + (i + 1) + '. ' + (x.name || '(이름 없음)') + ' <' + x.email + '> · 보낸 메일 ' + x.asSender + '건(주고받은 것 ' + x.n + ')' + (x.last ? ' · 마지막 ' + x.last : '')); });
+            byDom = {};
+        }
         Object.keys(byDom).sort(function (a, b) { return byDom[b].length - byDom[a].length; }).forEach(function (dm) {
             if (shown >= 40) return;
             L.push('■ @' + dm + ' — ' + byDom[dm].length + '명');
@@ -942,11 +957,14 @@
         });
         // 글로 — 행 표로 넘기면 배열(items)·sales_* 칸이 빠진다(rowsToText 는 평평한 몇 칸만 싣는다)
         var q = String((mcArgs && mcArgs.q) || '').trim().toLowerCase();
-        var qWords = q ? q.split(/[\s,]+/).map(function (w) { return w.replace(/(가격|단가|은|는|이|가|의)$/, ''); }).filter(function (w) { return w.length >= 2 && !/^(가격|단가|얼마|얼마야|원가|재료비|판가|비율|m\.?c|mc|확인|알려|알려줘|줘|해줘|이|프로젝트|모델|부품|리비전|리비전별|revision|차이|비교|변경|바뀐|달라진|대비|vs|별)$/i.test(w); }) : [];
+        var qWords = q ? q.split(/[\s,]+/).map(function (w) { return w.replace(/(가격|단가|은|는|이|가|의)$/, ''); }).filter(function (w) { return w.length >= 2 && !/^(가격|단가|얼마|얼마야|원가|재료비|판가|비율|m\.?c|mc|확인|알려|알려줘|줘|해줘|이|프로젝트|모델|부품|리비전|리비전별|revision|차이|비교|변경|바뀐|달라진|대비|vs|별|비싼|가장|제일|항목|품목|큰|높은|상위|순|순위|top|\d+개|중|재료비|원가|들어가는|드는|많이)$/i.test(w); }) : [];
         // [2026-12-07 실측] "패널 가격" 이 0건 — M.C 표에선 패널이 'LCM'(TYPE)·'LCM IPS'(GROUP) 로 적혀 있었다. 사람 말 → M.C 이름(데이터)
         var AL = window.QA_MC_ITEM_ALIASES || {};
         qWords = [].concat.apply([], qWords.map(function (w) { var k = Object.keys(AL).filter(function (a) { return a === w || w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; }));
         var money = function (v) { return v ? '$' + (Math.round(v * 100) / 100).toLocaleString('en-US') : '-'; };
+        // 💸 [2026-12-08 실측] "M.C 재료비 중 가장 비싼 항목" — '비싼·항목' 을 찾을 말로 써 0줄이 됐다. 비싼 순 N개로 답한다(모델마다)
+        var wantTop = /비싼|고가|가장\s*(큰|높은|많이)|제일\s*(큰|높은|비싼)|단가\s*높|많이\s*(드는|들어가는)|상위|top\s*\d*/i.test(q);
+        var topN = (function () { var m = /(\d{1,2})\s*개/.exec(q); return m ? Math.min(30, Math.max(1, +m[1])) : 5; })();
         var L = ['프로젝트 ' + mcSrc.label + (mcSrc.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서 읽음)')];
         if (mcSrc.note) L.push(mcSrc.note);
         out.forEach(function (o) {
@@ -957,6 +975,13 @@
             if (o.revLines && o.revLines.length) { L.push('  리비전별(MP 기준, 오래된 것부터):'); o.revLines.forEach(function (x) { L.push('    - ' + x); }); }
             L.push('  재료비율(M.C÷판가): Proto B ' + (o.ratio_protoBCost || '-') + ' · Proto A ' + (o.ratio_protoCost || '-') + ' · MP ' + (o.ratio_mpCost || '-'));
             var its = o.items;
+            if (wantTop) {
+                var tops = its.filter(function (x) { return x.mpCost || x.protoCost; }).sort(function (a, b) { return (b.mpCost || b.protoCost) - (a.mpCost || a.protoCost); }).slice(0, topN);
+                L.push('  💸 비싼 품목 ' + tops.length + '개(MP 원가 순, 없으면 Proto A):');
+                tops.forEach(function (x, i) { L.push('   ' + (i + 1) + '. ' + x.type + ' ▸ ' + (x.item || '-') + (x.group ? ' (' + x.group + ')' : '') + ' : MP ' + money(x.mpCost) + ' · Proto A ' + money(x.protoCost) + (o.mpCost && x.mpCost ? ' · 합계의 ' + (x.mpCost / o.mpCost * 100).toFixed(1) + '%' : '')); });
+                o._tops = tops;
+                return;
+            }
             if (qWords.length) its = its.filter(function (x) { var h = (x.type + ' ' + x.item + ' ' + x.group + ' ' + x.note).toLowerCase(); return qWords.some(function (w) { return h.indexOf(w) >= 0; }); });
             if (qWords.length || its.length <= 40) {
                 L.push('  품목' + (qWords.length ? '("' + qWords.join(', ') + '" 든 줄)' : '') + ' ' + its.length + '줄:');
@@ -964,6 +989,11 @@
             } else L.push('  품목 ' + its.length + '줄(부품 이름을 말하면 그 줄만 보여 준다)');
         });
         var mcViz = null;
+        if (wantTop && window._qaViz && out.length && out[0]._tops && out[0]._tops.length) {
+            var o0 = out.filter(function (o) { return o.model === (window.mcActiveUnit || o.model); })[0] || out[0];
+            mcViz = window._qaViz.bars({ title: mcSrc.label + ' ' + o0.model + ' M.C 비싼 품목(MP, USD)', oneColor: true,
+                items: o0._tops.map(function (x) { return { label: (x.type + ' ' + (x.item || '')).trim().slice(0, 22), value: x.mpCost || x.protoCost, text: money(x.mpCost || x.protoCost) }; }) });
+        } else
         if (window._qaViz && out.length) {
             var gsv = out.map(function (o) { return { label: o.model, values: (o.revTotals || []).map(function (t) { return { name: t.rev, value: t.mp, note: t.ratio ? '재료비율 ' + t.ratio : '' }; }) }; }).filter(function (g) { return g.values.length; });
             mcViz = gsv.length ? window._qaViz.grouped({ title: mcSrc.label + ' M.C 합계(MP, USD) — 모델 × 리비전', groups: gsv, prefix: '$', foot: '막대 = 리비전마다 MP M.C 합계 · 판가가 있는 리비전은 재료비율' }) : null;
@@ -2374,6 +2404,9 @@
             var gotPerson = ['from', 'sender', 'writer', 'drafterName', 'creator', 'reporter'].some(function (k) { if (x[k]) { parts.push(String(x[k])); return true; } return false; });
             var gotCtx = ['boardName', 'folder', 'formName', 'calendar', 'category', 'dept'].some(function (k) { if (x[k]) { parts.push('(' + x[k] + ')'); return true; } return false; });
             var gotTitle = ['subject', 'title', 'name'].some(function (k) { if (x[k]) { parts.push(String(x[k])); return true; } return false; });
+            // 🪐 [2026-12-08 실측] "JIRA 이슈 중 담당자 없는 거" — 행 글에 보고자만 실려 AI 가 보고자를 담당자로 답했다 → 담당을 따로 싣는다(비면 '없음')
+            if (x.key && Object.prototype.hasOwnProperty.call(x, 'assignee')) parts.push('담당:' + (x.assignee ? String(x.assignee) : '(없음)'));
+            if (x.key && x.reporter) parts.push('보고자:' + String(x.reporter));
             if (x.members) parts.push('👤' + x.members);
             if (x.seen === false) parts.push('[안읽음]');
             // 📇 [2026-12-07 실측] 위 그룹에 이름이 걸리면 나머지 칸이 통째로 빠졌다 — 주소록 행은

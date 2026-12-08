@@ -71,7 +71,7 @@ def main():
         print('\n' + str(j.get('text') or ''))
         by = j.get('by') or {}
         if by:      # 어느 탭·어느 판 코드가 답했나(탭이 둘이면 옛 코드가 답할 수 있다)
-            print('\n[답한 탭 %s · 문답 코드 v=%s · 열린 시각 %s]' % (by.get('tab', '?'), by.get('qaJs', '?'), by.get('loadedAt', '?')))
+            print('\n[답한 탭 %s · 문답 코드 v=%s · 열린 시각 %s · %s]' % (by.get('tab', '?'), by.get('qaJs', '?'), by.get('loadedAt', '?'), by.get('page', '?')))
         try:
             nas_dsm.remove(nas_dsm.abs_path(ans_rel), verify=False)
         except Exception:

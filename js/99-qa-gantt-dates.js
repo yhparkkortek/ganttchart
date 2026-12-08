@@ -470,23 +470,18 @@
         var idx = await window._msLoadProjectIndex();
         if (!idx || !idx.length) return null;
         var hay = function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toUpperCase(); };
+        var nums = String(q || '').match(/(^|[^0-9.])(\d{2}(?:\.\d)?)(?![0-9])/g) || [];
+        nums = nums.map(function (n) { return n.replace(/^[^0-9]/, ''); });
+        // 숫자 좁히기는 **낱말마다** — 'OBSIDIAN 27 이랑 STELLAR' 에서 27 로 전체를 좁혀 STELLAR 가 빠졌다(2026-12-08 실측)
+        var numOk = function (e) { var h = hay(e) + ' ' + String(e.inch || ''); return nums.some(function (n) { return new RegExp('(^|[^0-9.])' + n.replace('.', '\\.') + '(?![0-9])').test(h); }); };
         var hit = {};
         words.forEach(function (w) {
             var m = idx.filter(function (e) { return hay(e).indexOf(w) >= 0; });
             if (!m.length || m.length > Math.max(2, idx.length / 2)) return;
+            if (m.length > 1 && nums.length) { var mn = m.filter(numOk); if (mn.length) m = mn; }
             m.forEach(function (e) { hit[e.drive_file_id || e.file_name] = e; });
         });
         var entries = Object.keys(hit).map(function (k) { return hit[k]; });
-        // [2026-12-07 실측] "OBSIDIAN 27 다음 마일스톤" — 27 을 안 봐서 OBSIDIAN 4개를 다 읽었다. 질문의 숫자(인치·버전)로 한 번 더 좁힌다(남는 게 있을 때만)
-        var nums = String(q || '').match(/(^|[^0-9.])(\d{2}(?:\.\d)?)(?![0-9])/g) || [];
-        nums = nums.map(function (n) { return n.replace(/^[^0-9]/, ''); });
-        if (entries.length > 1 && nums.length) {
-            var narrow = entries.filter(function (e) {
-                var h = hay(e) + ' ' + String(e.inch || '');
-                return nums.some(function (n) { return new RegExp('(^|[^0-9.])' + n.replace('.', '\\.') + '(?![0-9])').test(h); });
-            });
-            if (narrow.length) entries = narrow;
-        }
         return entries.length ? { entries: entries.slice(0, 6), more: Math.max(0, entries.length - 6), words: words } : null;
     };
     // 🌐 [2026-12-08 사용자 요청] "전체 프로젝트에서 찾아줘" — 기본은 열린 프로젝트·이름이 걸린 프로젝트·내 프로젝트뿐이었다.
