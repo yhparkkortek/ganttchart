@@ -90,6 +90,36 @@ window.__foreignCleanupTest = async function (opts) {
         R = build(); window.currentDriveFileId = 'ZZ';
         res = await window.ganttForeignCleanup({ force: true, silent: true });
         ok(res.skipped.self_not_in_index === 1 && res.removed === 0, '5-1 이 프로젝트가 후보에 없으면 손대지 않음', res.skipped);
+        // 6. 되돌리기 — 정리 전 백업에서 빠진 행만 원래 자리에
+        localStorage.removeItem(window.GANTT_FOREIGN_CLEANUP.logKey);
+        window.currentDriveFileId = 'T1'; failFid = null;
+        R = build();
+        let uid = 0; window.globalData.forEach(r => { r._rowUid = 'u' + (uid++); });
+        const before = window.globalData.slice();
+        const ser = before.map(r => { const o = { data: Array.from(r) }; for (const k in r) if (k.charAt(0) === '_') o[k] = r[k]; return o; });
+        const bakName = '백업_T1_20200101_0000.json';
+        const savedNas = window.nasAppFile, savedRel = window._storageRelOfId;
+        window._storageRelOfId = (id) => id === 'T1' ? '개발3팀/T1.json' : '';
+        window.nasAppFile = { list: async (rel) => rel === 'Backups/개발3팀' ? [{ name: bakName }, { name: '백업_T1_29991231_2359.json' }] : [],
+                              get: async (rel) => rel === 'Backups/개발3팀/' + bakName ? { globalData: ser } : null };
+        try {
+            res = await window.ganttForeignCleanup({ force: true, silent: true });
+            ok(res.removed === 2, '6-1 정리로 2건 빠짐(준비)', res.removed);
+            const afterClean = window.globalData.slice();
+            let rr = await window.ganttForeignCleanupRestore({ dryRun: true, silent: true });
+            ok(rr.ok && rr.restored === 2 && window.globalData.length === afterClean.length, '6-2 미리보기는 넣지 않고 2건이라고만', rr);
+            ok(rr.backup === 'Backups/개발3팀/' + bakName, '6-3 정리 전 백업을 고른다(정리 뒤 시각 백업은 안 고름)', rr.backup);
+            saves = 0;
+            rr = await window.ganttForeignCleanupRestore({ silent: true });
+            const uids = window.globalData.map(r => r._rowUid).join(',');
+            ok(rr.restored === 2 && uids === before.map(r => r._rowUid).join(','), '6-4 두 행이 원래 자리로 돌아왔다(순서까지 같다)', uids);
+            ok(window.globalData.indexOf(R.other) === -1 && window.globalData.some(r => r._rowUid === R.other._rowUid), '6-5 되살린 행은 백업의 행(새 객체)이다');
+            ok(saves === 1 && rr.moved && Object.keys(rr.moved).length === 2, '6-6 저장 한 번 + 옮겨 간 곳 알려 줌', { saves, moved: rr.moved });
+            rr = await window.ganttForeignCleanupRestore({ silent: true });
+            ok(!rr.restored && window.globalData.length === before.length, '6-7 두 번 눌러도 더 넣지 않는다', rr);
+            res = await window.ganttForeignCleanup({ dryRun: true, force: true });
+            ok(res.found === 0 && res.skipped.restored === 2, '6-8 되살린 메일은 다시 정리 후보가 아니다', res.skipped);
+        } finally { window.nasAppFile = savedNas; window._storageRelOfId = savedRel; }
     } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
     finally {
         window.globalData = saved.gd; Object.assign(colIdx, saved.ci); window.currentDriveFileId = saved.fid; window.projectMeta = saved.pm;
