@@ -108,9 +108,12 @@
               var p = function (n) { return (n < 10 ? '0' : '') + n; }, d = new Date();
               if (/어제/.test(q)) d.setDate(d.getDate() - 1); else if (/그제|그저께/.test(q)) d.setDate(d.getDate() - 2);
               return { date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) }; } },
-        { re: /(proto|프로토)\s*-?\s*[a-e]\b.{0,20}(이력|출고|나갔|몇\s*set|몇\s*세트|몇\s*대|제작|정리|언제)|\b(es|pp|mp)\b.{0,6}(단계\s*)?이력/i, id: 'qa_stage_history', argsFrom: function (q) { return { q: q }; } },
+        { re: /(proto|프로토)\s*-?\s*[a-e]\b.{0,20}(이력|출고|나갔|몇\s*set|몇\s*세트|몇\s*대|제작|정리|언제)|\b(es|pp|mp)\b.{0,6}(단계\s*)?(이력|일정|언제)/i, id: 'qa_stage_history', argsFrom: function (q) { return { q: q }; } },
         { re: /샘플.{0,8}(출고|이력|몇\s*번|나갔)|출고\s*이력/i, not: /(proto|프로토)\s*-?\s*[a-e]\b/i, id: 'qa_sample_history', argsFrom: function (q) { return { q: q }; } },
         { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-08 실측] 지원 해상도·EDID · 문서 작성 현황
+        { re: /지원\s*해상도|해상도\s*(목록|몇|스펙|spec)|resolution\s*spec|edid/i, id: 'qa_project_resolution', argsFrom: function (q) { return { q: q }; } },
+        { re: /문서.{0,10}(안\s*쓴|안\s*채운|작성\s*(현황|안|상태)|비어|빈|남은|뭐\s*남)|(안\s*쓴|미작성).{0,6}문서/, not: /결재|기안|그룹웨어/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "BOM 에 커넥터 뭐 써" 를 M.C 표에서 찾고 0줄 — 저장된 BOM 을 본다
         { re: /\bbom\b|비오엠|자재\s*명세/i, not: /sap.{0,6}(조회|전개|다시)|새로\s*(받|조회)/i, id: 'qa_project_bom', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자" → JIRA, "이 제품에 쓰인 패널" → Project list 전체
@@ -572,6 +575,67 @@
         '컨버터': ['conv'], '보드': ['pba', 'pcb'], '포장': ['포장', 'pack', 'box'], '라벨': ['label'], '테이프': ['tape'],
         '저항': ['res>', 'resistor'], '콘덴서': ['cap>', 'capacitor'], '캐패시터': ['cap>'], '스피커': ['speaker'], '팬': ['fan']
     };
+    // 🖥 [2026-12-08 실측] "이 프로젝트 지원 해상도 몇 개야" 가 Project list 의 패널 해상도로, "EDID 체크섬" 이 고객 사양 빈 칸으로만 답했다
+    //    → 지원 해상도 팝업(js/69)이 저장한 tabData.resolutionSpecByUnit[모델] + 불러 둔 EDID(resolutionEdidByUnit[모델][포트])를 읽는다.
+    window._qaProjectResolution = async function (args) {
+        var q = String((args && args.q) || '');
+        var src = await qaTdFor(q);
+        var td = src.td || {};
+        if (src.open && window.collectTabData) { try { window.collectTabData(); } catch (e) { /* 화면 없음 */ } }
+        var spec = td.resolutionSpecByUnit || {}, edid = td.resolutionEdidByUnit || {}, bs = td.briefSpecByUnit || {};
+        var units = Object.keys(spec).concat(Object.keys(edid)).concat(Object.keys(bs)).filter(function (u, i, a) { return a.indexOf(u) === i; });
+        var wantU = units.filter(function (u) { return u && new RegExp('(^|[^A-Za-z])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)', 'i').test(q); });
+        if (wantU.length) units = wantU;
+        var sumOf = function (hex) { try { var r = window.EDID ? window.EDID.parse(hex) : null; return (r && r.ok) ? r.checksums.map(function (c) { return c.value; }).join('/') : ''; } catch (e) { return ''; } };
+        var specSum = function (u) {
+            var row = (bs[u] || []).filter(function (r) { return r && /edid\s*check\s*sum/i.test(String(r.sub || '') + ' ' + String(r.type || '')); })[0];
+            return row ? String(row.modelA || '').trim() : '';
+        };
+        var L = ['■ 프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)')], total = 0;
+        units.forEach(function (u) {
+            var sel = spec[u] || {}, keys = Object.keys(sel);
+            var ports = {};
+            keys.forEach(function (k) { Object.keys((sel[k] || {}).ports || {}).forEach(function (pt) { ports[pt] = (ports[pt] || 0) + 1; }); });
+            var e = edid[u] || {}, eParts = Object.keys(e).map(function (pt) { var v = e[pt] && e[pt].hex ? sumOf(e[pt].hex) : ''; return v ? pt + ' ' + v : ''; }).filter(Boolean);
+            var ss = specSum(u);
+            if (!keys.length && !eParts.length && !ss) return;
+            total += keys.length;
+            L.push('', '▶ 모델 ' + (u || '(기본)') + ' — 고른 지원 해상도 ' + keys.length + '개' + (Object.keys(ports).length ? ' (포트별: ' + Object.keys(ports).map(function (pt) { return pt + ' ' + ports[pt]; }).join(', ') + ')' : ''));
+            if (keys.length) L.push('  ' + keys.slice(0, 60).map(function (k) { var r = sel[k] || {}; return (r.label || k) + '[' + Object.keys(r.ports || {}).join('/') + ']'; }).join(', ') + (keys.length > 60 ? ' …외 ' + (keys.length - 60) : ''));
+            L.push('  EDID 체크섬: ' + (eParts.length ? eParts.join(' · ') + ' (불러 둔 EDID 파일에서)' : (ss ? ss + ' (고객 사양 EDID Check Sum 칸)' : '없음 — EDID 를 불러오지 않았고 고객 사양 칸도 비었다')));
+        });
+        if (L.length === 1) return { count: 0, summary: L[0] + ' — 지원 해상도를 아직 고르지 않았고 EDID 도 없다(고객 사양 ▸ 🖥 지원 해상도 / 🧬 EDID 불러오기).' };
+        L.push('', '(지원 해상도 팝업에서 고른 것 = 문서(모델명세서 RESOLUTION SPEC)에 나가는 목록. 패널 해상도와 다르다.)');
+        return { count: total, summary: L.join('\n') };
+    };
+
+    // 📄 [2026-12-08 실측] "이 프로젝트 문서 중 아직 안 쓴 거 뭐야" 가 고객 사양 빈 칸으로 답했다 → Document 페이지 서식(DOC_FORMS)마다 사람이 적은 칸 수
+    window._qaDocStatus = async function (args) {
+        var q = String((args && args.q) || '');
+        var src = await qaTdFor(q);
+        var docs = (src.td || {}).documents || {};
+        var forms = (window.DOC_FORMS || []).filter(function (f) { return f && !f.hidden; });
+        if (!forms.length) return { summary: 'Document 서식 목록을 읽지 못했다.' };
+        var cnt = function (o) { return o && typeof o === 'object' ? Object.keys(o).filter(function (k) { var v = o[k]; return v != null && String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/[\s"{}\[\]]/g, '') !== ''; }).length : 0; };
+        var rows = forms.map(function (f) {
+            var keys = Object.keys(docs).filter(function (k) { return k === f.id || k.indexOf(f.id + '@') === 0 || k.indexOf(f.id + '#') === 0; });
+            var fields = 0, att = 0, variants = [];
+            keys.forEach(function (k) {
+                var d = docs[k] || {}, n = cnt(d.fields), a = cnt(d.att);
+                Object.keys(d.revisions || {}).forEach(function (r) { n += cnt((d.revisions[r] || {}).fields); a += cnt((d.revisions[r] || {}).att); });
+                fields += n; att += a;
+                if (n || a) variants.push(k.replace(f.id, '').replace(/^[@#]/, '') || '기본');
+            });
+            return { label: f.label || f.id, fields: fields, att: att, variants: variants };
+        });
+        var none = rows.filter(function (r) { return !r.fields && !r.att; }), some = rows.filter(function (r) { return r.fields || r.att; });
+        var L = ['■ 프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' — Document 서식 ' + rows.length + '개'];
+        L.push('', '아직 사람이 한 칸도 안 쓴 문서 ' + none.length + '개: ' + (none.map(function (r) { return r.label; }).join(', ') || '없음'));
+        if (some.length) L.push('', '쓴 문서: ' + some.map(function (r) { return r.label + '(칸 ' + r.fields + (r.att ? '·첨부 ' + r.att : '') + (r.variants.length ? ' · ' + r.variants.slice(0, 6).join(', ') : '') + ')'; }).join('; '));
+        L.push('', '(앱 값(Summary·고객 사양 등)에서 저절로 채워지는 칸은 세지 않았다 — 안 쓴 문서도 열면 자동값은 들어 있다.)');
+        return { count: none.length, summary: L.join('\n') };
+    };
+
     window._qaProjectBom = async function (args) {
         var q = String((args && args.q) || '');
         var src = await qaTdFor(q);
@@ -1406,6 +1470,21 @@
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(고객사·프로젝트 이름)' } ]
         },
         {
+            id: 'qa_project_resolution', mode: 'read',
+            title: '지원 해상도·EDID 체크섬',
+            desc: '프로젝트(q 에 이름이 있으면 그 파일, 없으면 열린 프로젝트) 모델마다 **고른 지원 해상도 목록·개수·포트**와 **EDID 체크섬**(불러 둔 EDID 파일 → 없으면 고객 사양 EDID Check Sum 칸). '
+                + '"지원 해상도 몇 개", "EDID 체크섬" 은 이걸 써라(Project list 의 패널 해상도가 아니다).',
+            local: '_qaProjectResolution', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(모델·프로젝트 이름)' } ]
+        },
+        {
+            id: 'qa_doc_status', mode: 'read',
+            title: 'Document 문서 작성 현황',
+            desc: 'Document 페이지 서식(모델명세서·라벨사양서·Sample Report·PRODUCT SPEC·개발발의서…)마다 사람이 적은 칸·첨부 수 — "문서 중 안 쓴 거", "문서 작성 현황" 은 이걸 써라(고객 사양 빈 칸이 아니다).',
+            local: '_qaDocStatus', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(다른 프로젝트 이름이 있으면 그 파일)' } ]
+        },
+        {
             id: 'qa_project_bom', mode: 'read',
             title: '저장된 BOM 에서 부품 찾기',
             desc: '프로젝트에 저장해 둔 BOM(모델별, SAP 에서 받은 것)에서 부품을 찾는다 — 코드·내역·자재그룹·수량·설치지점·제조사·단가. '
@@ -2188,6 +2267,8 @@
             + '  비어 있는 시간을 확인한 뒤에 실행 초안을 낸다. 확인 없이 시간을 지어내지 마라.\n'
             + '- id가 필요한데 모르면 목록 도구로 먼저 찾아라(예: 자원 목록 → 항목 목록).\n'
             + '- 조회가 0건이면 "없다"는 뜻이다. 다만 검색 조건이 틀렸을 수 있으면 한 번만 바꿔 재시도하라.\n'
+            // [2026-12-08 실측] 앞 질문이 OBSIDIAN 이었더니 "이 프로젝트 지원 해상도" 를 OBSIDIAN 으로 답했다(열린 건 STELLAR)
+            + '- "이 프로젝트·이 제품·우리 프로젝트" 는 **늘 지금 열린 프로젝트(' + String(((window.projectMeta || {}).프로젝트명) || (window.projectMeta || {}).모델명 || '열린 프로젝트').replace(/[\r\n]+/g, ' ') + ')** 다 — 최근 대화에서 다른 프로젝트를 말했어도 그쪽이 아니다. 도구 인자 q 에 앞 대화의 프로젝트 이름을 넣지 말고 사용자 요청 그대로 넣어라.\n'
             + '- 필요한 정보가 사용자 요청에 없으면(예: 참석자) 지어내지 말고 **되물어라**(3번 형식).\n'
             + '- 조회만 하는 질문에 결과가 몇 건(5건 이하)이면 되묻지 말고 **모두** 보여라(동명이인이면 부서와 함께 각각).\n'
             // 🧭 [2026-12-07 사용자 요청 "정확한 문의를 하지 않았다면 세심한 질문으로 가이드 잡아줘"]

@@ -261,3 +261,7 @@ python gw_capture_write.py write_capture.json 90
 - **내 업무**: 프로젝트 이름 없는 내 업무 질문은 js/99 `mineSourcesFor`(= `window._qaMineSourcesFor`)가 내가 PM·멤버인 진행 중 프로젝트를 최대 10개 읽는다(이름은 js/59 `window._dailyMyNames`).
 - **쓰기 도구 `gantt_pin_alarm`**(js/41, `exec:'pinAlarm'`): #G 업무 핀셋 알람 켜기/끄기 — 열린 프로젝트의 번호만(없는 번호는 거절, 50개 상한), 초안에 업무 이름, 사람이 확인한 뒤에만, Ctrl+Z 로 되돌림.
 - **메일 초안**: 쓰는 사람(나)을 메일 재료에 적고, `gw_mail_send` 의 cc 에서 내 주소는 코드가 뺀다(AI 가 지시를 어겼다).
+- **JIRA "막힌 이슈"**: 이 JIRA(5.2) 우선순위 이름은 한글이라(`크리티컬`·`주요`) `priority in (Blocker, Critical)` 는 400 — `jira_search` desc 가 **id** `priority in (1, 2)` 를 쓰게 하고, 기준을 답에 적게 한다(2026-12-08).
+- **사람 업무 질문**(2026-12-08): "임희철 담당 지연 업무" 처럼 사람 이름 + 담당/맡은/업무면 js/99 `window._qaPersonOf`(주소록 `_addrFindByName` 으로 확인)가 그 사람을 잡고, `mineSourcesFor(q, person)` 가 그 사람이 PM·멤버인 프로젝트를 읽고, 거르기는 js/59 `window._dailyIsPerson`. 그 사람 프로젝트가 없으면 열린 프로젝트만 봤다고 적는다.
+- **담당 구분이 빈 업무 = PM 업무**(2026-12-08 사용자 결정, **AI 문답만**): `_dailyIsMine`/`_dailyIsPerson` 에 `pmFallback:true` 를 줄 때만 `projectMeta.프로젝트담당자` 와 비교 — 일일보고 초안·아침 브리핑은 그대로. 담당 칸은 `PM(이름)`, `row._담당자` 가 있으면 그 사람.
+- **`gw_calendar_add`**: 여러 날 종일은 `endDate`(시작 칸에 날짜를 넣으면 코드가 옮긴다), 상세내용 `description` — 백엔드 재시작 뒤.

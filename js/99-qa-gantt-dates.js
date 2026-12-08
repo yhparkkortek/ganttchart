@@ -354,6 +354,17 @@
         var L = ['📦 **' + cell(src.label) + '** ' + stage + ' 이력 (문서 ▸ 샘플 출고 이력 + 간트 — 코드가 모음, AI 0회)', ''];
         // ① 샘플 출고 이력 — 열린 프로젝트만(다른 프로젝트 파일은 tabData 를 들고 있다)
         var td = src.open ? (window.tabData || {}) : (src.td || {});
+        // ⓪ [2026-12-08 실측] "이 프로젝트 PP 단계 일정 언제야" — Summary 마일스톤(PP Start/End 계획·실적)을 안 보고 메일만 뒤졌다
+        try {
+            if (src.open && window.collectTabData) { try { window.collectTabData(); } catch (e) { /* 화면 없음 */ } }
+            var msx = msFromTabData(td), key0 = stage.replace(/\s+/g, '').toLowerCase().replace(/^proto[a-e]$/, 'proto');
+            var msHit = (window.DOC_MILESTONES || []).filter(function (x) { return x.stage.toLowerCase().indexOf(key0) === 0; });
+            if (msHit.length) {
+                L.push('■ 마일스톤(Summary ▸ 마일스톤):');
+                msHit.forEach(function (x) { L.push('- ' + x.label + ' — 계획 ' + (msx.plan[x.stage] || '미입력') + ' · 실적 ' + (msx.actual[x.stage] || '-')); });
+                L.push('');
+            }
+        } catch (e) { /* 마일스톤 없이 계속 */ }
         var docs = td.documents || {}, hist = [];
         Object.keys(docs).forEach(function (k) {
             var mm = /^proto-req(?:@[^#]*)?(?:#(.*))?$/.exec(k);
@@ -752,6 +763,53 @@
         return { summary: L.join('\n'), count: total };
     };
 
+    // 📧 [2026-12-08 실측] "SHUFFLER 4.3 프로젝트 최근 메일 3개 요약해줘" 가 그룹웨어 메일함 하루치 27건을 통째로 요약했다(그 프로젝트 메일은 1건만 섞임).
+    //    프로젝트 이름이 걸린 메일 요약·목록 질문은 그 프로젝트 간트에 들어온 메일 업무에서 답한다(AI 0회, 읽기만). 메일함 말이 있으면 옛 경로.
+    window.QA_PROJECT_MAIL = window.QA_PROJECT_MAIL || {
+        re: /(최근|요즘|최신|마지막|지난|이번\s*주|이번\s*달).{0,12}메일|메일.{0,12}(요약|정리|보여|목록|몇\s*개|\d+\s*(개|건|통))/,
+        not: /그룹웨어|메일함|받은\s*편지|안\s*읽|읽지\s*않|오늘\s*받은|어제\s*받은|보낸\s*메일|답장|회신|전달|초안|써\s*줘|작성|발송|보내/,
+        defN: 5, maxN: 20
+    };
+    window._qaProjectMailParse = function (q) {
+        var P = window.QA_PROJECT_MAIL;
+        if (!P.re.test(q) || P.not.test(q)) return null;
+        var m = q.match(/(\d{1,2})\s*(개|건|통)/);
+        return { n: Math.min(P.maxN, m ? +m[1] : P.defN) };
+    };
+    window._qaProjectMailAnswer = function (pp, srcs, note) {
+        var L = [];
+        (srcs || []).forEach(function (src) {
+            var gd = src.gd || [], ci = src.ci || {}, by = {};
+            for (var i = 0; i < gd.length; i++) {
+                var row = gd[i];
+                if (!row || !Array.isArray(row)) continue;
+                var content = ci.content >= 0 ? row[ci.content] : '';
+                var mc = window._mailContentParse ? window._mailContentParse(content) : null;
+                if (!mc || !mc.isMail) continue;
+                var mr = row._mailRaw || {};
+                var key = (window.mailKeyOf && mr && (mr.key || mr.subject)) ? window.mailKeyOf(mr) : (mc.source || String(content).split('\n')[0]);
+                var d = window._psFactDate ? window._psFactDate(row, content, ci) : null;
+                var g = by[key] = by[key] || { d: d, subj: mr.subject || mc.source.replace(/_[^_]*_?$/, '') || mc.core.slice(0, 60), from: mc.from || mr.sender || '', to: mc.to || '', core: mc.core, todo: mc.todo, issue: mc.issue, tasks: [] };
+                if (d && (!g.d || d > g.d)) g.d = d;
+                g.tasks.push((src.open ? '#G' + i + ' ' : '') + rowName(row, ci));
+            }
+            var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0); });
+            L.push('📧 **' + cell(src.label) + '** ' + T('최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (간트에 들어온 메일 ' + arr.length + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
+            if (!arr.length) L.push(T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
+            arr.slice(0, pp.n).forEach(function (g, j) {
+                L.push((j + 1) + '. **' + cell(g.subj).slice(0, 90) + '** (' + (g.d ? ymd(g.d.getTime()) : T('날짜 없음', 'no date')) + (g.from ? ' · ' + cell(g.from) + (g.to ? '→' + cell(g.to) : '') : '') + ')');
+                if (g.core) L.push('   - ' + T('핵심: ', 'Key: ') + cell(g.core).replace(/\n+/g, ' ').slice(0, 220));
+                if (g.issue) L.push('   - ' + T('문제점: ', 'Issue: ') + cell(g.issue).replace(/\n+/g, ' ').slice(0, 160));
+                if (g.todo) L.push('   - ' + T('할 일: ', 'To do: ') + cell(g.todo).replace(/\n+/g, ' ').slice(0, 160));
+                L.push('   - ' + T('업무: ', 'Tasks: ') + g.tasks.slice(0, 4).map(function (t) { return cell(t).slice(0, 50); }).join(', ') + (g.tasks.length > 4 ? ' …+' + (g.tasks.length - 4) : ''));
+            });
+            L.push('');
+        });
+        if (note) L.push(note);
+        L.push(T('※ 메일 분석이 간트에 넣은 내용입니다(그룹웨어 메일함 전체는 "그룹웨어 최근 메일" 로 물어 주세요).', '※ From mail analysis in the Gantt.'));
+        return L.join('\n');
+    };
+
     function render() { if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } }
     function wrapQa() {
         var orig = window.sendGanttQaMessage;
@@ -759,6 +817,24 @@
         window.sendGanttQaMessage = async function () {
             var input = document.getElementById('gantt-qa-input');
             var q = input ? input.value.trim() : '';
+            var pmParsed = window._qaProjectMailParse(q);
+            if (pmParsed) {
+                var men0 = null;
+                try { men0 = await window._qaProjMentioned(q); } catch (e) { men0 = null; }
+                if (men0) {
+                    var src0; try { src0 = await sourcesFor(q); } catch (e) { src0 = null; }
+                    if (src0 && src0.srcs.length) {
+                        var H0 = window._ganttQaHistory = window._ganttQaHistory || [];
+                        if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+                        input.value = '';
+                        H0.push({ role: 'user', text: q });
+                        var t0; try { t0 = window._qaProjectMailAnswer(pmParsed, src0.srcs, src0.note); } catch (e) { t0 = '⚠️ ' + e.message; }
+                        H0.push({ role: 'ai', text: t0, route: { cls: 'project', local: true } });
+                        render(); if (input) input.focus();
+                        return;
+                    }
+                }
+            }
             var parsed = window._qaGanttDatesParse(q), msParsed = parsed ? null : window._qaMilestoneParse(q);
             if (!parsed && !msParsed) return orig.apply(this, arguments);
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
