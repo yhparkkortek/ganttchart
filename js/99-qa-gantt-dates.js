@@ -700,6 +700,110 @@
         return { count: got.srcs.length, summary: L.join('\n'), visual: viz.filter(Boolean).map(function (h) { return { html: h }; }) };
     };
 
+    // 📊 [2026-12-08 실측] "내 프로젝트 중 막힌 일이 가장 많은 프로젝트는?" — 열린 프로젝트 하나만 보고 답했다.
+    //    여러 프로젝트를 한 표로 견준다(내 프로젝트 · 전체 · 이름 걸린 것). 숫자는 코드가 센다(AI 0회, 읽기만).
+    window.QA_PROJECT_COMPARE = window.QA_PROJECT_COMPARE || {
+        metrics: [
+            { id: 'blocked',  re: /막힌|막혀|블록|blocked/i,                 ko: '막힌 일' },
+            { id: 'decision', re: /결정|요청|대기/,                           ko: '결정·요청' },
+            { id: 'late',     re: /지연|늦|밀린|overdue/i,                    ko: '지연' },
+            { id: 'rate',     re: /완료율|진척|진행률|진도|많이\s*끝/,         ko: '완료율(%)' },
+            { id: 'todo',     re: /할\s*일|남은|미완료|열린/,                  ko: '남은 할 일' },
+            { id: 'total',    re: /업무\s*(가\s*)?(많|수)|규모|가장\s*큰/,     ko: '업무 수' }
+        ],
+        defMetric: 'late'
+    };
+    window._qaProjectsCompareTool = async function (args) {
+        var q = String((args && args.q) || ''), C = window.QA_PROJECT_COMPARE;
+        var mine = /내\s*(가\s*)?(프로젝트|플젝|담당)|내가\s*맡은|나의\s*프로젝트/.test(q);
+        var got;
+        if (mine && !window._qaIsAllProjects(q)) { await ensureMine(); got = await mineSourcesFor(q); }
+        else got = window._qaIsAllProjects(q) || !(await window._qaProjMentioned(q)) ? await allSourcesFor(q) : await sourcesFor(q);
+        var met = C.metrics.find(function (m) { return m.re.test(q); }) || C.metrics.find(function (m) { return m.id === C.defMetric; });
+        var today = day0(new Date()).getTime(), rows = [];
+        (got.srcs || []).forEach(function (src) {
+            var h = healthLeaves(src), late = 0, open = 0, tasks = 0, mails = 0;
+            h.leaves.forEach(function (x) {
+                if (x.mail) { mails++; return; }
+                tasks++;
+                if (x.kind !== 'done') open++;
+                if (window._ganttIsOverdue && window._ganttIsOverdue(x.row, src.ci || {}, today)) late++;
+            });
+            var c = h.cnt, done = 0;
+            h.leaves.forEach(function (x) { if (!x.mail && x.kind === 'done') done++; });
+            var bl = 0, de = 0; h.leaves.forEach(function (x) { if (x.mail) return; if (x.kind === 'blocked') bl++; if (x.kind === 'decision') de++; });
+            rows.push({ src: src, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
+        });
+        rows.sort(function (a, b) { return (b[met.id] - a[met.id]) || (b.late - a.late); });
+        var dupL = {}; rows.forEach(function (r) { dupL[r.src.label] = (dupL[r.src.label] || 0) + 1; });
+        var nm = function (r) { return cell(r.src.label).slice(0, 34) + (dupL[r.src.label] > 1 && r.src.file ? ' (' + cell(r.src.file).slice(0, 26) + ')' : ''); };
+        var L = ['📊 **' + T('프로젝트 ' + rows.length + '개 비교', rows.length + ' projects') + '** — ' + T('정렬: ', 'sorted by ') + met.ko + T(' 많은 순', ' desc'),
+                 '', '| ' + T('프로젝트', 'Project') + ' | ' + T('업무', 'Tasks') + ' | ' + T('할 일', 'Todo') + ' | ' + T('막힌 일', 'Blocked') + ' | ' + T('결정·요청', 'Decision') + ' | ' + T('지연', 'Late') + ' | ' + T('완료율', 'Done %') + ' |',
+                 '|---|---|---|---|---|---|---|'];
+        rows.slice(0, 40).forEach(function (r) { L.push('| ' + nm(r) + ' | ' + r.total + ' | ' + r.todo + ' | ' + r.blocked + ' | ' + r.decision + ' | ' + r.late + ' | ' + r.rate + '% |'); });
+        if (rows.length) { var top = rows[0]; L.push('', T('➡️ ' + met.ko + ' 가 가장 많은 프로젝트: **' + nm(top) + '** (' + top[met.id] + (met.id === 'rate' ? '%' : '건') + ')', '➡️ Top: ' + nm(top))); }
+        L.push('', T('ℹ️ 간트 리프 업무만 셌고 메일에서 들어온 행(사건)은 뺐습니다. 지연 = 마감이 지난 미완료(같은 규칙).', 'ℹ️ Leaf tasks only, mail rows excluded.'));
+        if (got.note) L.push(got.note);
+        var vz = [];
+        if (window._qaViz && rows.length > 1) {
+            var it = rows.filter(function (r) { return r[met.id] > 0; }).slice(0, 15).map(function (r) { return { label: nm(r), value: r[met.id] }; });
+            if (it.length) vz.push({ html: window._qaViz.bars({ title: T('프로젝트별 ', 'By project — ') + met.ko, oneColor: true, unit: met.id === 'rate' ? '%' : T('건', ''), items: it }) });
+        }
+        return { count: rows.length, summary: L.join('\n'), visual: vz };
+    };
+
+    // 🔎 [2026-12-08 실측] "전체 프로젝트에서 VINA 관련 업무 찾아줘" — JIRA 를 검색했다(간트 업무는 안 봄).
+    //    간트 업무 이름·상세내용에서 낱말을 찾는다(열린·이름 걸린·내·전체 프로젝트 — sourcesFor 규칙 그대로, AI 0회).
+    window.QA_TASK_SEARCH = window.QA_TASK_SEARCH || {
+        stop: /^(전체|모든|모두|프로젝트|플젝|전부|에서|관련|관련된|업무|일|작업|찾아줘|찾아|검색|검색해줘|보여줘|알려줘|있는|들어간|포함|포함된|내용|간트|이|그|중|중에|것|거|목록|리스트|줘|좀|해줘|우리|팀|진행|중인|완료|포함해서|내|나의)$/,
+        maxRows: 40
+    };
+    window._qaTaskSearchTool = async function (args) {
+        var q = String((args && args.q) || ''), P = window.QA_TASK_SEARCH;
+        var words = String((args && args.keyword) || '').trim()
+            ? String(args.keyword).split(/[,\s]+/)
+            : q.replace(/["'“”‘’]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(에서|으로|로|과|와|이랑|랑|의|을|를|이|가|은|는|관련|관련된)$/, ''); });
+        words = words.filter(function (w) { return w && w.length >= 2 && !P.stop.test(w); });
+        if (!words.length) return { count: 0, summary: T('찾을 낱말이 없습니다 — "VINA 관련 업무" 처럼 낱말을 넣어 물어 주세요.', 'No keyword.') };
+        var mine = /내\s*(가\s*)?(프로젝트|담당)|내가\s*맡은/.test(q);
+        var got = mine && !window._qaIsAllProjects(q) ? (await ensureMine(), await mineSourcesFor(q)) : await sourcesFor(q);
+        var lw = words.map(function (w) { return w.toLowerCase(); }), hits = [], per = {};
+        (got.srcs || []).forEach(function (src) {
+            var gd = src.gd || [], ci = src.ci || {};
+            for (var i = 1; i < gd.length; i++) {
+                var row = gd[i]; if (!row || row._level === undefined) continue;
+                var name = rowName(row, ci), body = ci.content >= 0 ? String(row[ci.content] || '') : '';
+                var hay = (name + ' ' + body).toLowerCase();
+                if (!lw.every(function (w) { return hay.indexOf(w) >= 0; })) continue;
+                var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
+                var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
+                var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
+                var snip = '';
+                if (body) { var k = body.toLowerCase().indexOf(lw[0]); snip = body.slice(Math.max(0, k - 30), k + 70).replace(/\s+/g, ' '); }
+                hits.push({ src: src, g: i, name: name, st: st, s: s, e: e, who: whoOf(row, ci, src), snip: snip, mail: window._ganttRowIsMail ? window._ganttRowIsMail(row, ci) : false });
+                per[src.label] = (per[src.label] || 0) + 1;
+            }
+        });
+        hits.sort(function (a, b) { return (b.s || b.e) - (a.s || a.e); });
+        var multi = (got.srcs || []).length > 1;
+        var L = ['🔎 **"' + words.join(' ') + '"** ' + T('간트 업무 검색', 'Gantt task search') + ' — ' + hits.length + T('건', '') + (multi ? T(' (프로젝트 ' + got.srcs.length + '개에서)', ' (' + got.srcs.length + ' projects)') : ' · ' + cell((got.srcs[0] || {}).label))];
+        if (multi && hits.length) L.push(T('프로젝트별: ', 'By project: ') + Object.keys(per).sort(function (a, b) { return per[b] - per[a]; }).map(function (k) { return cell(k).slice(0, 28) + ' ' + per[k]; }).join(' · '));
+        if (!hits.length) L.push('', T('간트 업무 이름·상세내용에 그 낱말이 없습니다. JIRA 는 "JIRA 에서 ... 찾아줘", 메일은 "그룹웨어 메일 ..." 로 물어 주세요.', 'No match in Gantt tasks.'));
+        else {
+            var hasG = got.srcs.some(function (s) { return s.open; });
+            L.push('', '| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + (hasG ? '#G | ' : '') + T('업무', 'Task') + ' | ' + T('담당', 'Owner') + ' | ' + T('날짜', 'Date') + ' | ' + T('상태', 'Status') + ' | ' + T('내용 발췌', 'Excerpt') + ' |',
+                   '|' + '---|'.repeat(5 + (multi ? 1 : 0) + (hasG ? 1 : 0)));
+            hits.slice(0, P.maxRows).forEach(function (x) {
+                var lab = window._ganttStatusLabel ? window._ganttStatusLabel(x.st) : x.st;
+                L.push('| ' + (multi ? cell(x.src.label).slice(0, 24) + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '') + (x.mail ? '📧 ' : '') + cell(x.name).slice(0, 60) + ' | ' + cell(x.who) + ' | '
+                       + ymd(x.s) + (x.e && x.e !== x.s ? '~' + ymd(x.e) : '') + ' | ' + cell(lab || '-') + ' | ' + cell(x.snip).slice(0, 90) + ' |');
+            });
+            if (hits.length > P.maxRows) L.push('', T('… 외 ' + (hits.length - P.maxRows) + '건 (최근 날짜 순으로 ' + P.maxRows + '건만)', '… ' + (hits.length - P.maxRows) + ' more'));
+        }
+        if (got.note) L.push('', got.note);
+        return { count: hits.length, summary: L.join('\n') };
+    };
+
     window._qaGanttDatesPick = function (parsed, now, src) {
         src = src || openSrc();
         var gd = src.gd || [], ci = src.ci || {};
