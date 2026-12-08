@@ -815,7 +815,15 @@ window._tiClearFilter = function() {
 //    ⚠️ 지우는 건 "보관함 기록"일 뿐 — 이미 간트차트에 배치된 업무 자체는 그대로 남는다.
 // 💡 확인창(confirm)은 쓰지 않는다(보관함 수동 작업 공통 규칙) — 대신 지운 묶음을 메모리에 들고
 //    있다가 요약에 [↩ 삭제 취소] 칩을 띄워 되돌릴 수 있게 한다(실수 복구 경로를 먼저 만들어 둠).
-window._tiUndoBuffer = window._tiUndoBuffer || null; // { items:[...], label:'', at:ms }
+window._tiUndoBuffer = window._tiUndoBuffer || null; // { items:[...], label:'', at:ms } — 가장 최근 묶음(_tiUndoStack 맨 위)
+// ↩ [2026-12-08 사용자 신고 "자동배치·대기 칩 휴지통을 누르면 버튼이 모두 없어지고 Ctrl+Z 도 안 된다"]
+//    한 묶음만 기억해서, 자동배치됨을 지운 뒤 대기를 지우면 앞 묶음은 되돌릴 길이 없었다 → 쌓아 두고 하나씩 되돌린다.
+window._tiUndoStack = window._tiUndoStack || [];
+window._tiUndoPush = function(buf) {
+    window._tiUndoStack.push(buf);
+    if (window._tiUndoStack.length > 20) window._tiUndoStack.shift();
+    window._tiUndoBuffer = buf;
+};
 
 /** ↩ 삭제 취소 칩에 붙일 "(프로젝트 · 상태)" 문구 — 저장값은 한글 고정이므로 표시할 때만 영문으로 바꿼다 */
 function _tiUndoLabel(ub, en) {
@@ -836,9 +844,13 @@ window._tiBulkDeleteFiltered = async function(status, project) {
     const doomed = all.filter(hit);
     if (!doomed.length) return;
     // 💡 [i18n] 라벨을 미리 문자열로 굳혀놓으면 언어를 바꿔도 상태명이 한글로 남는다 — 값만 보관하고 표시는 렌더링 시점에
-    window._tiUndoBuffer = { items: doomed, status: status || '', project: project || '', at: Date.now() };
+    window._tiUndoPush({ items: doomed, status: status || '', project: project || '', at: Date.now() });
     window.TaskInbox.markDeleted(doomed.map(function(it) { return it.uid; })); // ⭐ [2026-09-23] 삭제 묘비 — 다른 기기에서도 지워진다
-    window.TaskInbox.save(all.filter(function(it) { return !hit(it); }));
+    const _left = all.filter(function(it) { return !hit(it); });
+    window.TaskInbox.save(_left);
+    // 지운 묶음에 걸려 있던 칩 거르기는 풀어 준다 — 남겨 두면 빈 목록 + 사라진 칩 필터로 갇힌다
+    const _f = window._tiFilter;
+    if (_f && !_left.some(function(it) { return (!_f.status || it.status === _f.status) && (!_f.project || _tiProjectOf(it, noMatchLabel) === _f.project); })) window._tiFilter = null;
     window.renderTaskInbox();
     // ⭐ [2026-09-23] 3초 디바운스를 기다리지 않고 즉시 드라이브까지 반영한다 —
     //    업로드 전에 창을 닫거나 실패하면, 다음 loadFromDrive(uid 기준 병합)에서 지운 항목이 되살아난다.
@@ -874,7 +886,10 @@ window._tiUndoBulkDelete = async function() {
     const restored = buf.items.filter(function(it) { return !seen[it.uid]; });
     window.TaskInbox.unmarkDeleted(buf.items.map(function(it) { return it.uid; })); // ⭐ 묘비를 지워야 다시 살아난다
     window.TaskInbox.save(restored.concat(cur));
-    window._tiUndoBuffer = null;
+    const _st = window._tiUndoStack || [];
+    const _i = _st.lastIndexOf(buf);
+    if (_i >= 0) _st.splice(_i, 1);
+    window._tiUndoBuffer = _st.length ? _st[_st.length - 1] : null;
     window.renderTaskInbox();
     const _sync = await window.TaskInbox.syncNow(); // ⭐ 복구도 드라이브에 바로 반영
     if (window.showToast) {
@@ -970,7 +985,7 @@ window._tiSearchDeleteAll = async function() {
     const all = window.TaskInbox.load();
     const doomed = all.filter(function(it) { return uids[it.uid]; });
     if (!doomed.length) return;
-    window._tiUndoBuffer = { items: doomed, status: '', project: '🔍 ' + String(window._tiSearchQ || '').trim(), at: Date.now() };
+    window._tiUndoPush({ items: doomed, status: '', project: '🔍 ' + String(window._tiSearchQ || '').trim(), at: Date.now() });
     window.TaskInbox.markDeleted(doomed.map(function(it) { return it.uid; }));
     window.TaskInbox.save(all.filter(function(it) { return !uids[it.uid]; }));
     window.renderTaskInbox();
@@ -1101,7 +1116,8 @@ window._tiKwAdd = function(uid, inp) {
 };
 
 window._tiBuildSummaryHtml = function(items) {
-    if (!items || !items.length) return '';
+    // ↩ [2026-12-08] 비었다고 요약을 통째로 안 그리면 [↩ 삭제 취소]·[📋 결재 가져오기] 까지 같이 사라진다
+    if (!items) return '';
     const _en = window._currentLang === 'en';
     const noMatchLabel = _en ? '(no match)' : '(매칭없음)';
     function topCount(arr, keyFn, limit) {
@@ -1242,7 +1258,9 @@ window._tiBuildSummaryHtml = function(items) {
             `title="${_en ? 'Restore the records just deleted' : '방금 지운 기록을 되돌립니다'}" ` +
             `style="display:inline-block;background:#fff3e0;color:#a85d0a;border:1px solid #ffca75;border-radius:10px;` +
             `padding:2px 8px;font-size:11px;cursor:pointer;">↩ ${_en ? 'Undo delete' : '삭제 취소'} ` +
-            `<b>${ub.items.length}</b>${_en ? '' : '건'}${_tiUndoLabel(ub, _en)}</span></div>`;
+            `<b>${ub.items.length}</b>${_en ? '' : '건'}${_tiUndoLabel(ub, _en)}` +
+            ((window._tiUndoStack || []).length > 1 ? ` <span style="color:#b98a4b;">${_en ? '· ' + (window._tiUndoStack.length - 1) + ' more batch(es)' : '· 앞 묶음 ' + (window._tiUndoStack.length - 1) + '개 더'}</span>` : '') +
+            ` <span style="color:#b98a4b;">(Ctrl+Z)</span></span></div>`;
     }
     html += `</div>`;
     return html;
@@ -3371,3 +3389,20 @@ window.inboxQuickClassify = function(uid, reason) {
     });
 };
 
+
+
+// ↩ [2026-12-08 사용자 신고] 보관함에서 묶음을 지운 뒤 Ctrl+Z 가 안 먹었다(간트·칸 되돌리기만 있었다).
+//    보관함 창이 보이고, 글을 치는 칸이 아니고, 되돌릴 묶음이 있을 때만 가로챈다(capture — 간트 되돌리기보다 먼저).
+window.addEventListener('keydown', function(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+    if (String(e.key || '').toLowerCase() !== 'z') return;
+    const st = window._tiUndoStack || [];
+    if (!st.length || !window._tiUndoBuffer) return;
+    const ov = document.getElementById('task-inbox-overlay');
+    if (!ov || !window._tiOverlayShown || !window._tiOverlayShown(ov)) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    window._tiUndoBulkDelete();
+}, true);
