@@ -61,7 +61,12 @@
         animStepSec: 0.9,            //   한 단계 움직이는 시간(1× 기준)
         animPauseSec: 0.35,          //   연속 재생 때 단계 사이 쉼
         animHlColor: 0x1d5c24,       //   지금 단계 부품 강조(발광색)
-        animStepSpeeds: [0.25, 0.5, 1, 2, 4],   //   단계별 속도 단추가 도는 값(누를 때마다 다음)
+        animStepSpeeds: [0.25, 0.5, 1, 2, 4],
+        // 💬 자막 글자 크기·위치 고르기(모든 단계 자막에 같이) — 화면 px / 영상 배율(영상 높이 ÷ 24 기준)
+        capSizes: [{ k: 's', ko: '작게', en: 'Small', px: 12, f: 0.75 }, { k: 'm', ko: '보통', en: 'Medium', px: 15, f: 1 }, { k: 'l', ko: '크게', en: 'Large', px: 20, f: 1.35 }, { k: 'xl', ko: '아주 크게', en: 'Extra large', px: 26, f: 1.8 }],
+        capColors: { bg: '#212529', fg: '#ffffff' },   // 💬 자막 기본 배경색·글자색
+        capAlphas: [{ k: 0, ko: '배경 없음', en: 'No box' }, { k: 0.5, ko: '배경 연하게', en: 'Light box' }, { k: 0.8, ko: '배경 보통', en: 'Box' }, { k: 1, ko: '배경 꽉', en: 'Solid box' }],
+        capPositions: [{ k: 'top', ko: '위', en: 'Top' }, { k: 'middle', ko: '가운데', en: 'Middle' }, { k: 'bottom', ko: '아래', en: 'Bottom' }],   //   단계별 속도 단추가 도는 값(누를 때마다 다음)
         animSeqSec: 0.45,            //   ⋯ 차례로 단계 — 부품 하나당 시간(1× 기준)
         animSeqOverlap: 0.6,         //   차례로 들어올 때 앞 부품과 겹치는 정도(0 = 하나가 앉은 뒤 다음)
         recFps: 30,                  // ⏺ 영상 저장 — 초당 장면 수
@@ -1664,7 +1669,7 @@
         if (lab) lab.textContent = _t('단계 ', 'Step ') + (t <= 1e-6 ? 0 : Math.min(n, Math.ceil(t - 1e-6))) + ' / ' + n + (s && t > 1e-6 ? ' · ' + s.name : '');
         // 💬 단계 자막 — 지금 단계에 적어 둔 설명을 화면 위 가운데에(영상에도 같은 글)
         var capEl = v.host.querySelector('.b3-anim-cap'), capTx = s && t > 1e-6 ? animCapOf(v, s) : '';
-        if (capEl) { if (capEl.textContent !== capTx) capEl.textContent = capTx; capEl.style.display = capTx ? 'block' : 'none'; }
+        if (capEl) { if (capEl.textContent !== capTx) capEl.textContent = capTx; capEl.style.display = capTx ? 'block' : 'none'; if (capTx) animCapPaint(v, capEl); }
         var r = bar.querySelector('[data-b3at]'); if (r && document.activeElement !== r) { r.max = String(n * 100); r.value = String(Math.round(t * 100)); }
         var pb = bar.querySelector('[data-b3a="play"]'); if (pb) { var on = !!a.playing; if (pb.dataset.on !== String(on)) { pb.dataset.on = String(on); pb.textContent = on ? '⏸' : '▶'; pb.title = on ? _t('멈춤 (Space)', 'Pause (Space)') : _t('재생 (Space)', 'Play (Space)'); } }
         var lst = v.host.querySelector('.b3-anim-list');
@@ -1726,6 +1731,7 @@
         if (n0 && v.anim.t >= n0 - 1e-6) v.anim.t = v.anim.S.on.length;   // 끝에 있었으면 끝 그대로
         v.anim.t = Math.min(v.anim.t, v.anim.S.on.length); v.anim.target = Math.min(v.anim.target, v.anim.S.on.length);
         var sm = v.host.querySelector('[data-b3am]'); if (sm) sm.value = (v.sheet.anim && v.sheet.anim.small) || 'with';
+        animCapSelSync(v);
         animListRender(v); animPose(v);
     };
     var animTick = function (v) {
@@ -1837,17 +1843,22 @@
         c.drawImage(src, 0, 0, W, H);
         var capEl2 = v.host.querySelector('.b3-anim-cap'), cap = capEl2 && capEl2.style.display !== 'none' ? capEl2.textContent : '';
         if (cap) {   // 💬 단계 자막 — 위 가운데, 폭에 맞춰 줄바꿈
-            var fsC = Math.max(16, Math.round(H / 24)), maxW = W * 0.78, lines = [];
+            var cst = animCapStyle(v), fsC = Math.max(12, Math.round(H / 24 * cst.size.f)), maxW = W * 0.78, lines = [];
             c.font = '700 ' + fsC + 'px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
             cap.split('\n').forEach(function (para) {
                 var line = '';
                 Array.from(para).forEach(function (ch) { if (c.measureText(line + ch).width > maxW && line) { lines.push(line); line = ch; } else line += ch; });
                 lines.push(line);
             });
-            var lh = Math.round(fsC * 1.4), bw = Math.min(maxW, Math.max.apply(null, lines.map(function (l) { return c.measureText(l).width; }))) + fsC * 1.4, bh = lh * lines.length + fsC * 0.8, bx = (W - bw) / 2, by = Math.round(H * 0.05);
-            c.fillStyle = 'rgba(33,37,41,.8)'; c.fillRect(bx, by, bw, bh);
-            c.fillStyle = '#fff'; c.textAlign = 'center';
-            lines.forEach(function (l, i) { c.fillText(l, W / 2, by + fsC * 0.4 + lh * i + fsC); });
+            var lh = Math.round(fsC * 1.4), bw = Math.min(maxW, Math.max.apply(null, lines.map(function (l) { return c.measureText(l).width; }))) + fsC * 1.4, bh = lh * lines.length + fsC * 0.8, bx = (W - bw) / 2, by = cst.pos === 'top' ? Math.round(H * 0.05) : (cst.pos === 'middle' ? Math.round((H - bh) / 2) : Math.round(H - bh - Math.max(14, H / 32) * 3.4));   // 아래 = 단계 이름 자막 위
+            if (cst.alpha > 0) { c.fillStyle = capRgba(cst.bg, cst.alpha); c.fillRect(bx, by, bw, bh); }
+            c.textAlign = 'center';
+            var lumV = (function (h) { var n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; })(cst.fg);
+            lines.forEach(function (l, i) {
+                var yy = by + fsC * 0.4 + lh * i + fsC;
+                if (cst.alpha < 0.5) { c.lineWidth = Math.max(2, fsC / 8); c.strokeStyle = lumV > 0.5 ? '#000' : '#fff'; c.lineJoin = 'round'; c.strokeText(l, W / 2, yy); }
+                c.fillStyle = cst.fg; c.fillText(l, W / 2, yy);
+            });
             c.textAlign = 'left';
         }
         var lab = (v.host.querySelector('.b3-anim-lab') || {}).textContent || '';
@@ -1922,7 +1933,36 @@
         var b = v.host.querySelector('[data-b3a="camf"]'); if (!b || !v.anim) return;
         var on = !v.anim.camOff; b.style.background = on ? '#e6f7e9' : ''; b.style.boxShadow = on ? 'inset 0 0 0 2px #4cd137' : '';
     };
+    var animCapStyle = function (v) {
+        var A = (v.sheet && v.sheet.anim) || {}, cs = A.capStyle || {};
+        var sz = C.capSizes.filter(function (q) { return q.k === cs.size; })[0] || C.capSizes[1];
+        var ps = C.capPositions.filter(function (q) { return q.k === cs.pos; })[0] || C.capPositions[0];
+        var hex = function (x, d) { return /^#[0-9a-f]{6}$/i.test(x || '') ? x : d; };
+        var al = typeof cs.alpha === 'number' ? cs.alpha : 0.8;
+        return { size: sz, pos: ps.k, bg: hex(cs.bg, C.capColors.bg), fg: hex(cs.fg, C.capColors.fg), alpha: al };
+    };
+    var capRgba = function (hx, al) { var n = parseInt(hx.slice(1), 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + al + ')'; };
+    var animCapPaint = function (v, el) {
+        var st = animCapStyle(v);
+        el.style.fontSize = st.size.px + 'px';
+        el.style.color = st.fg;
+        el.style.background = capRgba(st.bg, st.alpha);
+        el.style.boxShadow = st.alpha > 0 ? '0 2px 10px rgba(0,0,0,.2)' : 'none';
+        // 배경 없음이면 글자 테두리로 읽히게(밝은 글자엔 어두운 테두리, 어두운 글자엔 밝은 테두리)
+        var lum = (function (h) { var n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; })(st.fg);
+        el.style.textShadow = st.alpha < 0.5 ? (lum > 0.5 ? '0 0 3px #000, 0 0 2px #000' : '0 0 3px #fff, 0 0 2px #fff') : 'none';
+        el.style.top = st.pos === 'top' ? '44px' : (st.pos === 'middle' ? '50%' : 'auto');
+        var bar = v.host.querySelector('.b3-anim');   // 아래 = 재생 줄 위 — 좁은 창에선 재생 줄이 여러 줄로 접혀 높아진다(실측)
+        el.style.bottom = st.pos === 'bottom' ? ((bar && bar.offsetHeight ? bar.offsetHeight + 26 : 50) + 10) + 'px' : 'auto';
+        el.style.transform = st.pos === 'middle' ? 'translate(-50%,-50%)' : 'translateX(-50%)';
+    };
     var animCapOf = function (v, s) { return String(((((v.sheet && v.sheet.anim) || {}).cap || {})[s.key]) || ''); };
+    var animCapSelSync = function (v) {
+        var st = animCapStyle(v), a1 = v.host.querySelector('[data-b3acs]'), a2 = v.host.querySelector('[data-b3acp]');
+        if (a1) a1.value = st.size.k; if (a2) a2.value = st.pos;
+        var a3 = v.host.querySelector('[data-b3acb]'), a4 = v.host.querySelector('[data-b3acf]'), a5 = v.host.querySelector('[data-b3aca]');
+        if (a3) a3.value = st.bg; if (a4) a4.value = st.fg; if (a5) a5.value = String(st.alpha);
+    };
     var animDirSync = function (v) {
         var b = v.host.querySelector('[data-b3a="dir"]'); if (!b || !v.anim) return;
         b.textContent = v.anim.dirn > 0 ? _t('정방향 · 조립', 'Forward · assemble') : _t('역방향 · 분해', 'Reverse · disassemble');
@@ -1952,6 +1992,13 @@
  + '<div class="b3-anim-cap" style="display:none; position:absolute; left:50%; top:44px; transform:translateX(-50%); z-index:4; max-width:70%; padding:8px 16px; border-radius:8px; background:rgba(33,37,41,.78); color:#fff; font-size:15px; font-weight:600; line-height:1.45; text-align:center; white-space:pre-wrap; pointer-events:none; box-shadow:0 2px 10px rgba(0,0,0,.2);"></div>'
             + '<div class="b3-anim-list" style="display:none; position:absolute; right:8px; top:40px; bottom:70px; width:290px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden; font-size:12px;">'
             + '<div style="display:flex; gap:4px; align-items:center; padding:6px; border-bottom:1px solid #e3e8ee;"><b style="flex:1; color:var(--ui-accent,#00707d);">' + _esc(_t('조립 단계', 'Steps')) + '</b>'
+            + '</div><div style="display:flex; gap:4px; align-items:center; padding:4px 6px; border-bottom:1px solid #e3e8ee; font-size:11.5px; color:#555;">💬 ' + _esc(_t('자막', 'Caption'))
+            + '<select data-b3acs title="' + _esc(_t('자막 글자 크기(모든 단계)', 'Caption size')) + '" style="height:22px; border:1px solid #cfd8e3; border-radius:6px; font-size:11.5px; padding:0 4px; background:#fff;">' + C.capSizes.map(function (q) { return '<option value="' + q.k + '"' + (q.k === 'm' ? ' selected' : '') + '>' + _esc(_t(q.ko, q.en)) + '</option>'; }).join('') + '</select>'
+            + '<select data-b3acp title="' + _esc(_t('자막 위치(모든 단계)', 'Caption position')) + '" style="height:22px; border:1px solid #cfd8e3; border-radius:6px; font-size:11.5px; padding:0 4px; background:#fff;">' + C.capPositions.map(function (q) { return '<option value="' + q.k + '">' + _esc(_t(q.ko, q.en)) + '</option>'; }).join('') + '</select>'
+            + '<input type="color" data-b3acb title="' + _esc(_t('자막 배경색', 'Caption background')) + '" value="' + C.capColors.bg + '" style="width:26px; height:22px; padding:0 1px; border:1px solid #cfd8e3; border-radius:6px; background:#fff; cursor:pointer;">'
+            + '<input type="color" data-b3acf title="' + _esc(_t('자막 글자색', 'Caption text color')) + '" value="' + C.capColors.fg + '" style="width:26px; height:22px; padding:0 1px; border:1px solid #cfd8e3; border-radius:6px; background:#fff; cursor:pointer;">'
+            + '<select data-b3aca title="' + _esc(_t('자막 배경 진하기', 'Caption box opacity')) + '" style="height:22px; border:1px solid #cfd8e3; border-radius:6px; font-size:11.5px; padding:0 4px; background:#fff;">' + C.capAlphas.map(function (q) { return '<option value="' + q.k + '"' + (q.k === 0.8 ? ' selected' : '') + '>' + _esc(_t(q.ko, q.en)) + '</option>'; }).join('') + '</select>'
+            + '<span style="flex:1;"></span>'
             + B('flip', '⇅ ' + _t('뒤집기', 'Reverse'), _t('순서를 거꾸로 — 반대쪽 판부터 조립', 'Reverse order'))
             + B('auto', '↺', _t('자동 순서(쌓인 순서)로 되돌리기', 'Automatic order'), 1)
             + B('list', '✕', _t('닫기', 'Close'), 1) + '</div>'
@@ -1967,7 +2014,7 @@
         var bar = v.host.querySelector('.b3-anim'); if (bar) bar.style.display = 'flex';
         var sm = v.host.querySelector('[data-b3am]'); if (sm) sm.value = (v.sheet.anim && v.sheet.anim.small) || 'with';
         var hb = v.host.querySelector('[data-b3a="hl"]'); if (hb) { hb.style.background = '#e6f7e9'; hb.style.boxShadow = 'inset 0 0 0 2px #4cd137'; }
-        animDirSync(v); animCamSync(v); paintToggles(v);
+        animDirSync(v); animCamSync(v); animCapSelSync(v); paintToggles(v);
         status(v, _t('🎬 조립 순서 — ▶ 재생 · ◀ ▶| 한 단계씩 · 정방향/역방향 · Space/←/→/Home/End', '🎬 Assembly — play, step, reverse'));
         animPose(v);
     };
@@ -2054,6 +2101,11 @@
                 host.addEventListener('change', function (ev) {
                     var tg = ev.target; if (!vv.anim || !tg.matches) return;
                     if (tg.matches('[data-b3asp]')) vv.anim.speed = +tg.value || 1;
+                    else if (tg.matches('[data-b3acb]') || tg.matches('[data-b3acf]') || tg.matches('[data-b3aca]')) {
+                        var fld = tg.matches('[data-b3acb]') ? 'bg' : (tg.matches('[data-b3acf]') ? 'fg' : 'alpha'), val2 = fld === 'alpha' ? +tg.value : tg.value;
+                        animWrite(vv, function (A) { A.capStyle = A.capStyle || {}; A.capStyle[fld] = val2; });
+                    }
+                    else if (tg.matches('[data-b3acs]') || tg.matches('[data-b3acp]')) { var isS = tg.matches('[data-b3acs]'), val = tg.value; animWrite(vv, function (A) { A.capStyle = A.capStyle || {}; A.capStyle[isS ? 'size' : 'pos'] = val; }); }
                     else if (tg.matches('[data-b3am]')) animWrite(vv, function (A) { A.small = tg.value; });
                     else if (tg.matches('[data-b3aig]')) { var g2 = tg.getAttribute('data-b3aig'), on2 = tg.checked; animWrite(vv, function (A) { A.offG = A.offG || {}; if (on2) delete A.offG[g2]; else A.offG[g2] = true; }); }
                     else if (tg.matches('[data-b3ai]')) { var k = tg.getAttribute('data-b3ai'), on = tg.checked; animWrite(vv, function (A) { A.off = A.off || {}; if (on) delete A.off[k]; else A.off[k] = true; }); }
