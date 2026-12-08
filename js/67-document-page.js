@@ -8075,8 +8075,8 @@
                 up: i > 0 ? function () { return swap(i - 1); } : null,
                 down: i < vis.length - 1 ? function () { return swap(i + 1); } : null,
                 add: function () {
-                    var nr = 'r' + Date.now().toString(36);
-                    _xrowsList(formId, sid, true).push(nr);
+                    var xl = _xrowsList(formId, sid, true), nr = _xrowNewId(xl);
+                    xl.push(nr);
                     _tblDupRow(formId, s, sid, id, nr);
                     R.all.splice(R.all.indexOf(id) + 1, 0, nr); save(); return key(nr);
                 },
@@ -8212,9 +8212,16 @@
             + '<span id="doc-sign-status" style="font-size:11px; color:#888;">' + _signStatusHtml() + '</span></td></tr>';
         return h;
     };
+    // 🔢 [2026-12-08] 새 줄 번호 — 시각만 쓰면 **같은 밀리초에 두 줄**을 넣을 때(기존 문서 불러오기) 번호가 같아져
+    //    둘째가 첫째 줄을 덮어썼다(dev-docs 하네스 '파일에만 있는 두 사람' → 1줄). 목록에 없는 번호가 나올 때까지 꼬리를 붙인다.
+    var _xrowNewId = function (list) {
+        var base = 'r' + Date.now().toString(36), id = base, n = 0;
+        while ((list || []).indexOf(id) >= 0) id = base + (++n).toString(36);
+        return id;
+    };
     window._docXrowAdd = function (formId, xid) {
         var list = _xrowsList(formId, xid, true);
-        list.push('r' + Date.now().toString(36));
+        list.push(_xrowNewId(list));
         _markDirty(); window._docRender();
     };
     window._docXrowDel = function (formId, xid, rid) {

@@ -361,8 +361,13 @@
             ok('양식 이름으로 전부 찾는다(searchtype=formName)', gwCalls.some(function (u) { return /doclist\?.*searchtype=formName/.test(u); }), gwCalls.join(' | '));
             eq('개발 의뢰서 양식만·열람 가능한 것만 남긴다(기안서·권한 없음 빠짐)', (gp.docs || []).length, 2);
             eq('이 프로젝트(TP32) 의뢰서가 더 오래됐어도 맨 위', ((gp.docs || [])[0] || {}).docNum, 'T3T-0000-001');
-            ok('맨 위에 ⭐ 표시', /⭐ T3T-0000-001/.test((document.getElementById('docgw-body') || {}).textContent || ''));
-            ok('다른 프로젝트 의뢰서엔 ⭐ 없음', !/⭐ T3T-0000-003/.test((document.getElementById('docgw-body') || {}).textContent || ''));
+            // ⭐ 는 앱이 화면 이모지를 선 아이콘(js/19 `_icoPaintAll`, <i class="ti ti-star">)으로 바꾸는 시점에 따라 글자이거나 아이콘이다 — 둘 다 받는다
+            var starOf = function (docNum) {
+                var td = [].slice.call(document.querySelectorAll('#docgw-body td')).filter(function (x) { return x.textContent.indexOf(docNum) >= 0; })[0];
+                return !!td && (/⭐/.test(td.textContent) || !!td.querySelector('.ti-star'));
+            };
+            ok('맨 위에 ⭐ 표시', starOf('T3T-0000-001'));
+            ok('다른 프로젝트 의뢰서엔 ⭐ 없음', !starOf('T3T-0000-003'));
             ok('창에 파일로 불러오는 길', /파일로 불러오기/.test((document.getElementById('docgw-body') || {}).innerHTML || ''));
             window._docGwChoose(0); await sleep(150);
             var RR = window.tabData.devRequest || {};
