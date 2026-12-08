@@ -64,7 +64,8 @@
         animStepSpeeds: [0.25, 0.5, 1, 2, 4],
         // 💬 자막 글자 크기·위치 고르기(모든 단계 자막에 같이) — 화면 px / 영상 배율(영상 높이 ÷ 24 기준)
         capSizes: [{ k: 's', ko: '작게', en: 'Small', px: 12, f: 0.75 }, { k: 'm', ko: '보통', en: 'Medium', px: 15, f: 1 }, { k: 'l', ko: '크게', en: 'Large', px: 20, f: 1.35 }, { k: 'xl', ko: '아주 크게', en: 'Extra large', px: 26, f: 1.8 }],
-        capColors: { bg: '#212529', fg: '#ffffff' },   // 💬 자막 기본 배경색·글자색
+        capColors: { bg: '#212529', fg: '#ffffff' },
+        capFadeSec: 0.3,             // 💬 자막이 서서히 나타나고 사라지는 시간(초) — 0 이면 바로 바뀜   // 💬 자막 기본 배경색·글자색
         capAlphas: [{ k: 0, ko: '배경 없음', en: 'No box' }, { k: 0.5, ko: '배경 연하게', en: 'Light box' }, { k: 0.8, ko: '배경 보통', en: 'Box' }, { k: 1, ko: '배경 꽉', en: 'Solid box' }],
         capPositions: [{ k: 'top', ko: '위', en: 'Top' }, { k: 'middle', ko: '가운데', en: 'Middle' }, { k: 'bottom', ko: '아래', en: 'Bottom' }],   //   단계별 속도 단추가 도는 값(누를 때마다 다음)
         animSeqSec: 0.45,            //   ⋯ 차례로 단계 — 부품 하나당 시간(1× 기준)
@@ -1668,8 +1669,9 @@
         var lab = bar.querySelector('.b3-anim-lab');
         if (lab) lab.textContent = _t('단계 ', 'Step ') + (t <= 1e-6 ? 0 : Math.min(n, Math.ceil(t - 1e-6))) + ' / ' + n + (s && t > 1e-6 ? ' · ' + s.name : '');
         // 💬 단계 자막 — 지금 단계에 적어 둔 설명을 화면 위 가운데에(영상에도 같은 글)
-        var capEl = v.host.querySelector('.b3-anim-cap'), capTx = s && t > 1e-6 ? animCapOf(v, s) : '';
-        if (capEl) { if (capEl.textContent !== capTx) capEl.textContent = capTx; capEl.style.display = capTx ? 'block' : 'none'; if (capTx) animCapPaint(v, capEl); }
+        var capTx = s && t > 1e-6 ? animCapOf(v, s) : '';
+        if (a.capEdit != null && s && s.key === a.capEdit) capTx = a.capDraft != null ? a.capDraft : capTx;   // 쓰는 중 = 미리보기
+        capSet(v, capTx, a.capEdit != null);
         var r = bar.querySelector('[data-b3at]'); if (r && document.activeElement !== r) { r.max = String(n * 100); r.value = String(Math.round(t * 100)); }
         var pb = bar.querySelector('[data-b3a="play"]'); if (pb) { var on = !!a.playing; if (pb.dataset.on !== String(on)) { pb.dataset.on = String(on); pb.textContent = on ? '⏸' : '▶'; pb.title = on ? _t('멈춤 (Space)', 'Pause (Space)') : _t('재생 (Space)', 'Play (Space)'); } }
         var lst = v.host.querySelector('.b3-anim-list');
@@ -1695,6 +1697,17 @@
                     + '</div>';
             }).join('');
         };
+        // 💬 자막 입력칸 — Enter = 줄바꿈 · Ctrl+Enter = 저장 · Esc = 취소 · 쓰는 대로 화면 자막이 바뀐다
+        var capEditor = function (s) {
+            if (v.anim.capEdit !== s.key) return '';
+            return '<div style="padding:4px 6px 6px 30px; background:#fffbe6; border-bottom:1px solid #f1f3f5;">'
+                + '<textarea data-b3acap rows="3" placeholder="' + _esc(_t('예: 보드를 베이스에 올리고 나사 4개 체결', 'e.g. Place the board and fasten 4 screws')) + '" style="width:100%; box-sizing:border-box; resize:vertical; min-height:52px; border:1px solid #cfd8e3; border-radius:6px; padding:4px 6px; font-size:12px; line-height:1.4; font-family:inherit;">' + _esc(v.anim.capDraft || '') + '</textarea>'
+                + '<div style="display:flex; gap:4px; align-items:center; margin-top:4px; font-size:11px; color:#888;">'
+                + '<span style="flex:1;">' + _esc(_t('Enter 줄바꿈 · Ctrl+Enter 저장 · Esc 취소', 'Enter newline · Ctrl+Enter save · Esc cancel')) + '</span>'
+                + '<button data-b3a="capdel:' + _esc(s.key) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger') : '') + '">' + _esc(_t('지우기', 'Delete')) + '</button>'
+                + '<button data-b3a="capno:' + _esc(s.key) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + '">' + _esc(_t('취소', 'Cancel')) + '</button>'
+                + '<button data-b3a="capok:' + _esc(s.key) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('accent') : '') + '">' + _esc(_t('저장', 'Save')) + '</button></div></div>';
+        };
         box.innerHTML = all.map(function (s, i) {
             var no = s.on ? ++onIx : '', nOff = s.gids.filter(function (g) { return offG[g]; }).length;
             return '<div data-b3arow="' + _esc(s.key) + '" draggable="true" style="cursor:grab; display:flex; align-items:center; gap:4px; padding:3px 6px; border-bottom:1px solid #f1f3f5;">'
@@ -1712,7 +1725,7 @@
                 + (s.gids.length > 1 ? '<button data-b3a="seq:' + _esc(s.key) + '" title="' + _esc(animSeqOf(v, s) ? _t('지금: 하나씩 차례로 — 누르면 한꺼번에', 'Now: one by one — click for together') : _t('지금: 한꺼번에 — 누르면 부품이 정한 순서대로 하나씩', 'Now: together — click for one by one')) + '" style="' + ib + (animSeqOf(v, s) ? ' background:#e6f7e9; box-shadow:inset 0 0 0 2px #4cd137;' : '') + '">⋯</button>' : '')
                 + (s.gids.length > 1 ? '<button data-b3a="splitall:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 부품을 하나씩 단계로 풀기', 'One step per part')) + '" style="' + ib + '">✂</button>' : '')
                 + '<button data-b3a="up:' + _esc(s.key) + '" title="' + _esc(_t('앞으로', 'Earlier')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i ? '' : ' disabled') + '>▲</button>'
-                + '<button data-b3a="dn:' + _esc(s.key) + '" title="' + _esc(_t('뒤로', 'Later')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i < all.length - 1 ? '' : ' disabled') + '>▼</button></div>' + kids(s);
+                + '<button data-b3a="dn:' + _esc(s.key) + '" title="' + _esc(_t('뒤로', 'Later')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i < all.length - 1 ? '' : ' disabled') + '>▼</button></div>' + capEditor(s) + kids(s);
         }).join('') || '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('단계가 없습니다', 'No steps')) + '</div>';
         animBarSync(v);
     };
@@ -1789,14 +1802,19 @@
             keys[i2] = keys[j]; keys[j] = key;
             animWrite(v, function (A) { A.order = keys; }); return;
         }
-        else if (c === 'cap') {
+        else if (c === 'cap') {   // 💬 목록 안에 입력칸을 연다(다시 누르면 닫기) — 그 단계로 가서 쓰는 대로 화면에 미리보기
+            if (a.capEdit === key) { capClose(v, true); return; }
+            if (a.capEdit != null) capClose(v, true);
             var stc = a.S.all.filter(function (q) { return q.key === key; })[0]; if (!stc) return;
-            var old = animCapOf(v, stc), nv = prompt(_t('이 단계 설명 자막 — 재생·영상 화면 위에 보입니다. 줄을 바꾸려면 \\n 을 적으세요. 비우면 지웁니다.\n단계: ', 'Caption for this step (\\n = new line, empty = remove).\nStep: ') + stc.name, old.replace(/\n/g, '\\n'));
-            if (nv == null) return;
-            nv = String(nv).replace(/\\n/g, '\n').trim();
-            if (nv === old) return;
-            animWrite(v, function (A) { A.cap = A.cap || {}; if (nv) A.cap[key] = nv; else delete A.cap[key]; }); return;
+            a.capEdit = key; a.capDraft = animCapOf(v, stc);
+            var oi = a.S.on.indexOf(stc); if (oi >= 0) { a.playing = false; a.hold = 0; a.t = a.target = oi + 1; }
+            animListRender(v); animPose(v);
+            var ta = v.host.querySelector('[data-b3acap]'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+            return;
         }
+        else if (c === 'capok') { capClose(v, true); return; }
+        else if (c === 'capno') { capClose(v, false); return; }
+        else if (c === 'capdel') { a.capDraft = ''; capClose(v, true); return; }
         else if (c === 'cam') {
             var cp = v.camera.position.toArray(), ct = v.controls.target.toArray(), r3 = function (x) { return x.map(function (q) { return Math.round(q * 100) / 100; }); };
             a.camT = a.t;   // 방금 저장한 시점에서 바로 튀지 않게
@@ -1841,8 +1859,9 @@
         var c = r.ctx, W = r.cv.width, H = r.cv.height;
         c.fillStyle = '#eef1f4'; c.fillRect(0, 0, W, H);
         c.drawImage(src, 0, 0, W, H);
-        var capEl2 = v.host.querySelector('.b3-anim-cap'), cap = capEl2 && capEl2.style.display !== 'none' ? capEl2.textContent : '';
-        if (cap) {   // 💬 단계 자막 — 위 가운데, 폭에 맞춰 줄바꿈
+        var cap = (v.anim && v.anim.capCur) || '', capA = v.anim && v.anim.capAlpha != null ? v.anim.capAlpha : 1;
+        if (cap && capA > 0) {
+            c.globalAlpha = capA;   // 서서히 나타나고 사라지기 — 화면과 같은 값   // 💬 단계 자막 — 위 가운데, 폭에 맞춰 줄바꿈
             var cst = animCapStyle(v), fsC = Math.max(12, Math.round(H / 24 * cst.size.f)), maxW = W * 0.78, lines = [];
             c.font = '700 ' + fsC + 'px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
             cap.split('\n').forEach(function (para) {
@@ -1859,7 +1878,7 @@
                 if (cst.alpha < 0.5) { c.lineWidth = Math.max(2, fsC / 8); c.strokeStyle = lumV > 0.5 ? '#000' : '#fff'; c.lineJoin = 'round'; c.strokeText(l, W / 2, yy); }
                 c.fillStyle = cst.fg; c.fillText(l, W / 2, yy);
             });
-            c.textAlign = 'left';
+            c.textAlign = 'left'; c.globalAlpha = 1;
         }
         var lab = (v.host.querySelector('.b3-anim-lab') || {}).textContent || '';
         if (lab) {
@@ -1933,6 +1952,15 @@
         var b = v.host.querySelector('[data-b3a="camf"]'); if (!b || !v.anim) return;
         var on = !v.anim.camOff; b.style.background = on ? '#e6f7e9' : ''; b.style.boxShadow = on ? 'inset 0 0 0 2px #4cd137' : '';
     };
+    // 입력칸 닫기 — save 면 바뀐 글만 저장(한 번 = Ctrl+Z 한 번), 아니면 버림
+    var capClose = function (v, save) {
+        var a = v.anim; if (!a || a.capEdit == null) return;
+        var key = a.capEdit, st = a.S.all.filter(function (q) { return q.key === key; })[0];
+        var nv = String(a.capDraft == null ? '' : a.capDraft).replace(/\s+$/, '').replace(/^\s+/, ''), old = st ? animCapOf(v, st) : '';
+        a.capEdit = null; a.capDraft = null;
+        if (save && nv !== old) { animWrite(v, function (A) { A.cap = A.cap || {}; if (nv) A.cap[key] = nv; else delete A.cap[key]; }); return; }
+        animListRender(v); animPose(v);
+    };
     var animCapStyle = function (v) {
         var A = (v.sheet && v.sheet.anim) || {}, cs = A.capStyle || {};
         var sz = C.capSizes.filter(function (q) { return q.k === cs.size; })[0] || C.capSizes[1];
@@ -1955,6 +1983,36 @@
         var bar = v.host.querySelector('.b3-anim');   // 아래 = 재생 줄 위 — 좁은 창에선 재생 줄이 여러 줄로 접혀 높아진다(실측)
         el.style.bottom = st.pos === 'bottom' ? ((bar && bar.offsetHeight ? bar.offsetHeight + 26 : 50) + 10) + 'px' : 'auto';
         el.style.transform = st.pos === 'middle' ? 'translate(-50%,-50%)' : 'translateX(-50%)';
+    };
+    // 💬 자막 바꾸기 — 바로 바꾸지 않고 서서히(흐리게 → 글 바꿈 → 진하게). 영상도 같은 값(a.capCur·a.capAlpha)을 그린다.
+    var capApply = function (v) {
+        var a = v.anim, el = v.host.querySelector('.b3-anim-cap'); if (!a || !el) return;
+        if (el.textContent !== (a.capCur || '')) el.textContent = a.capCur || '';
+        el.style.display = a.capCur ? 'block' : 'none';
+        el.style.opacity = String(a.capAlpha == null ? 1 : a.capAlpha);
+        if (a.capCur) animCapPaint(v, el);
+    };
+    var capSet = function (v, txt, instant) {
+        var a = v.anim; if (!a) return;
+        a.capTarget = txt || '';
+        if (instant || !(C.capFadeSec > 0)) { a.capCur = a.capTarget; a.capAlpha = 1; capApply(v); return; }
+        if (a.capCur === a.capTarget && (a.capAlpha >= 1 || !a.capCur)) { capApply(v); return; }
+        // 돌고 있는 흐림 고리가 있으면 맡긴다 — 단 250ms 넘게 소식이 없으면(예약이 사라짐, 실측 헤드리스) 다시 건다
+        if (a.capRaf && performance.now() - (a.capTick || 0) < 250) return;
+        if (a.capRaf) { cancelAnimationFrame(a.capRaf); a.capRaf = 0; }
+        var last = performance.now(); a.capTick = last;
+        var step = function (now) {
+            a.capRaf = 0; a.capTick = performance.now();
+            if (!v.anim || !v.host.isConnected) return;
+            var d = Math.min(0.1, (now - last) / 1000) / C.capFadeSec; last = now;
+            if (a.capCur !== a.capTarget) {
+                if (!a.capCur) { a.capCur = a.capTarget; a.capAlpha = 0; }
+                else { a.capAlpha = (a.capAlpha == null ? 1 : a.capAlpha) - d; if (a.capAlpha <= 0) { a.capAlpha = 0; a.capCur = a.capTarget; } }
+            } else if (a.capCur && a.capAlpha < 1) a.capAlpha = Math.min(1, a.capAlpha + d);
+            capApply(v);
+            if (a.capCur !== a.capTarget || (a.capCur && a.capAlpha < 1)) a.capRaf = requestAnimationFrame(step);
+        };
+        a.capRaf = requestAnimationFrame(step);
     };
     var animCapOf = function (v, s) { return String(((((v.sheet && v.sheet.anim) || {}).cap || {})[s.key]) || ''); };
     var animCapSelSync = function (v) {
@@ -2021,6 +2079,8 @@
     var animStop = function (v) {
         var a = v.anim; if (!a) return;
         if (a.rec) recFinish(v);   // 녹화 중에 닫으면 거기까지 저장
+        if (a.capEdit != null) capClose(v, true);
+        if (a.capRaf) cancelAnimationFrame(a.capRaf);
         if (a.raf) cancelAnimationFrame(a.raf);
         v.parts.forEach(function (p, i) { p.visible = a.vis[i] !== false; if (p.material.emissive) p.material.emissive.setHex(0); });
         if (v.hGroup) v.hGroup.visible = a.hShow;
@@ -2052,6 +2112,7 @@
                 host.addEventListener('input', function (ev) {
                     if (ev.target.matches && ev.target.matches('[data-b3ex]') && vv.ready) { vv.explode = +ev.target.value / 100; applyPos(vv.sheet, vv); }
                     if (ev.target.matches && ev.target.matches('[data-b3tq]')) treeRender(vv);
+                    if (ev.target.matches && ev.target.matches('[data-b3acap]') && vv.anim) { vv.anim.capDraft = ev.target.value; animBarSync(vv); }
                     if (ev.target.matches && ev.target.matches('[data-b3at]') && vv.anim) { vv.anim.playing = false; vv.anim.hold = 0; vv.anim.t = vv.anim.target = +ev.target.value / 100; animPose(vv); }
                 });
                 // ↕ 순서 목록 끌어서 옮기기 [2026-12-08 사용자 요청] — 단계 줄은 단계끼리, 부품 줄은 같은 단계 안에서만
@@ -2062,6 +2123,12 @@
                     if (src.kid) return row.getAttribute('data-b3akid') != null && row.getAttribute('data-b3astep') === src.step;
                     return row.getAttribute('data-b3arow') != null;
                 };
+                host.addEventListener('keydown', function (ev) {
+                    if (!ev.target.matches || !ev.target.matches('[data-b3acap]') || !vv.anim) return;
+                    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); capClose(vv, false); }
+                    else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); ev.stopPropagation(); vv.anim.capDraft = ev.target.value; capClose(vv, true); }
+                    else ev.stopPropagation();   // Space·←→ 가 재생 단축키로 새지 않게
+                });
                 host.addEventListener('dragstart', function (ev) {
                     var row = dragRow(ev.target); if (!row || !vv.anim) return;
                     var kid = row.getAttribute('data-b3akid');
