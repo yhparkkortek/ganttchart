@@ -75,6 +75,23 @@
             current: function () { return window._alarmView; },
             pick: function (id) { if (window._switchAlarmView) window._switchAlarmView(id); }
         },
+        // 🧩 BOM — BOM 표 / 부품배치(도면뷰어) [2026-12-08 사용자 결정 "사이드 메뉴는 BOM 하위 메뉴로"]
+        //    부품배치는 페이지가 아니라 BOM 페이지 위 창(js/94)이라 메뉴 하나 = 페이지 하나 규칙을 깨지 않게 하위 항목으로만.
+        //    순서는 고정(둘뿐) — orderKey 없음.
+        bom: {
+            items: function () {
+                return [
+                    { id: 'table', labelHtml: '📋 ' + esc(_t('BOM 표', 'BOM table')) },
+                    { id: 'place', labelHtml: '🧩 ' + esc(_t('부품배치(도면뷰어)', 'Part placement')) }
+                ];
+            },
+            current: function () { return window.bomPlacementIsOpen && window.bomPlacementIsOpen() ? 'place' : 'table'; },
+            pick: function (id) {
+                var open = window.bomPlacementIsOpen && window.bomPlacementIsOpen();
+                if (id === 'place' && !open && window.bomPlacementOpen) window.bomPlacementOpen();
+                if (id === 'table' && open && window.bomPlacementClose) window.bomPlacementClose();
+            }
+        },
         // 보고/리뷰 — 사이드바 항목은 data-tab="weekly" 하나(js/78 이 리뷰 항목을 숨긴다)
         weekly: {
             orderKey: 'gantt_rptview_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
@@ -140,7 +157,7 @@
         box.innerHTML = items.length ? items.map(function (o) {
             var on = o.id === cur;
             return '<div class="sb-sub-item' + (on ? ' active' : '') + '" data-sub-id="' + esc(o.id) + '" title="' + esc(String(o.labelHtml).replace(/<[^>]*>/g, '').trim()) + '">'
-                 + '<span class="sb-sub-grip" title="' + esc(_t('끌어서 순서 바꾸기', 'drag to reorder')) + '">⠿</span>'
+                 + (def.orderKey ? '<span class="sb-sub-grip" title="' + esc(_t('끌어서 순서 바꾸기', 'drag to reorder')) + '">⠿</span>' : '')   // 순서를 저장하지 않는 메뉴(BOM)엔 끌기 표시 없음
                  + '<span class="sb-sub-label">' + o.labelHtml + '</span></div>';
         }).join('') : '<div class="sb-sub-empty">' + esc(_t('항목 없음', 'No items')) + '</div>';
         // 🖱️ 끌어서 순서 바꾸기 — 드롭다운과 같은 헬퍼·같은 저장 키(js/19b). 다시 그릴 때마다 다시 건다(innerHTML 로 항목이 새로 생긴다).

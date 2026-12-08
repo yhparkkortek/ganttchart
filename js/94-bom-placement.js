@@ -2385,7 +2385,7 @@
             isOpen: isOpen, toggle: function () { window.bomPlacementToggle(); } });
         var ov = ensureModal();
         if (!ov._mtlObs) {
-            ov._mtlObs = new MutationObserver(function () { var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); });
+            ov._mtlObs = new MutationObserver(function () { var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); if (window._sbSubRefresh) try { window._sbSubRefresh(); } catch (e) { /* 강조만 */ } });   // 사이드 하위 메뉴(BOM 표/부품배치) 강조도 같이
             ov._mtlObs.observe(ov, { attributes: true, attributeFilter: ['style', 'class'] });
         }
     };
