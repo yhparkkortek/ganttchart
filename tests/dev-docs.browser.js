@@ -337,7 +337,18 @@
             gwMode = 'ok'; gwCalls.length = 0;
             window._gwEnsureLogin = async function () { return gwLogin; };
             window.tabData.devRequest = null;
-            await window._docImportPick(); await sleep(80);
+            // 🗂 [2026-12-03 앱 변경] 📂 불러오기는 먼저 '다른 리비전·모델·프로젝트 문서 고르기' 창(js/98)을 열고,
+            //    그 창의 [📄 파일에서] 가 서식의 고르기(그룹웨어 의뢰서 창)로 간다 — 사람이 누르는 차례 그대로 따라간다.
+            var openGwPicker = async function () {
+                await window._docImportPick(); await sleep(80);
+                var fileBtn = [].slice.call(document.querySelectorAll('button')).filter(function (b) {
+                    return /window\._ssFile\(\)/.test(b.getAttribute('onclick') || '') && b.offsetParent !== null;
+                })[0];
+                if (fileBtn) fileBtn.click(); else if (window._ssFile) window._ssFile();
+                await sleep(200);
+                return !!fileBtn;
+            };
+            ok('📂 불러오기 창에 [📄 파일에서] 단추', await openGwPicker());
             var gov = document.getElementById('docgw-overlay');
             ok('고르기 창이 열린다', !!gov && gov.style.display !== 'none');
             var gp = window._docGwPending || {};
@@ -360,7 +371,7 @@
             gwMode = 'ok'; gwLogin = { ok: false, message: '로그인 실패' };
             var filePicked = 0, keepFp = window._docImportFilePick;
             window._docImportFilePick = function () { filePicked++; };
-            try { await window._docImportPick(); } finally { window._docImportFilePick = keepFp; }
+            try { await openGwPicker(); } finally { window._docImportFilePick = keepFp; }
             eq('로그인 실패면 파일 고르기로 넘어간다', filePicked, 1);
             if (window._docGwClose) window._docGwClose();
 
