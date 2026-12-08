@@ -25,7 +25,7 @@
     var fmt = function (v) { var n = Math.round(v * 100) / 100; return n.toLocaleString('en-US'); };
 
     function box(title, inner, foot) {
-        return '<div class="qa-viz" style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; max-width:640px;">'
+        return '<div class="qa-viz" style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; max-width:560px;">'
             + (title ? '<div style="font-weight:600; color:var(--ui-accent, #00707d); margin-bottom:6px; font-size:12.5px;">📊 ' + esc(title) + '</div>' : '')
             + inner
             + (foot ? '<div style="color:#888; font-size:11px; margin-top:6px;">' + esc(foot) + '</div>' : '')
@@ -41,12 +41,12 @@
             items = items.slice(0, P.barMax - 1).concat([{ label: T('기타', 'Other') + ' ' + (o.items.length - P.barMax + 1), value: rest, color: '#bbb' }]);
         }
         var max = Math.max.apply(null, items.map(function (x) { return Math.abs(x.value); })) || 1;
-        var W = 600, LW = 170, VW = 90, BW = W - LW - VW, RH = 22, H = items.length * RH + 4;
+        var W = 420, LW = 140, VW = 70, BW = W - LW - VW, RH = 24, H = items.length * RH + 4;
         var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px; display:block; font-family:inherit;" role="img">';
         items.forEach(function (x, i) {
             var y = i * RH + 2, w = Math.max(1, Math.round(Math.abs(x.value) / max * BW));
             var c = x.color || P.palette[o.oneColor ? 0 : i % P.palette.length];
-            s += '<text x="' + (LW - 6) + '" y="' + (y + 15) + '" text-anchor="end" font-size="11.5" fill="#333">' + esc(String(x.label).slice(0, 26)) + '</text>'
+            s += '<text x="' + (LW - 6) + '" y="' + (y + 15) + '" text-anchor="end" font-size="11.5" fill="#333">' + esc(String(x.label).length > 22 ? String(x.label).slice(0, 21) + '…' : String(x.label)) + '</text>'
                + '<rect x="' + LW + '" y="' + (y + 3) + '" width="' + w + '" height="' + (RH - 7) + '" rx="3" fill="' + c + '"><title>' + esc(x.label + ': ' + (x.text || fmt(x.value))) + '</title></rect>'
                + '<text x="' + (LW + w + 5) + '" y="' + (y + 15) + '" font-size="11" fill="#555">' + esc(x.text || (fmt(x.value) + (o.unit || ''))) + '</text>';
         });
@@ -60,7 +60,7 @@
         var names = []; gs.forEach(function (g) { g.values.forEach(function (v) { if (names.indexOf(v.name) < 0) names.push(v.name); }); });
         var max = 0; gs.forEach(function (g) { g.values.forEach(function (v) { if (v.value > max) max = v.value; }); });
         max = max || 1;
-        var W = 600, LW = 90, BW = W - LW - 90, BH = 14, GAP = 10;
+        var W = 420, LW = 50, BW = W - LW - 130, BH = 16, GAP = 10;
         var H = gs.reduce(function (a, g) { return a + g.values.length * (BH + 3) + GAP; }, 0) + 22;
         var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px; display:block; font-family:inherit;" role="img">', y = 2;
         gs.forEach(function (g) {
@@ -91,8 +91,8 @@
         var today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
         var ts = []; st.forEach(function (x) { if (x.p) ts.push(x.p); if (x.a) ts.push(x.a); }); ts.push(today);
         var lo = Math.min.apply(null, ts), hi = Math.max.apply(null, ts); if (hi === lo) hi = lo + 86400000;
-        var W = 600, LW = 120, PW = W - LW - 20, RH = 22, H = st.length * RH + 34;
-        var X = function (t) { return LW + Math.round((t - lo) / (hi - lo) * PW); };
+        var W = 420, LW = 112, PW = W - LW - 16, RH = 24, H = st.length * RH + 34;
+        var X = function (t) { return LW + 12 + Math.round((t - lo) / (hi - lo) * (PW - 12)); };
         var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px; display:block; font-family:inherit;" role="img">';
         // 달 눈금
         var d0 = new Date(lo); d0 = new Date(d0.getFullYear(), d0.getMonth(), 1);
