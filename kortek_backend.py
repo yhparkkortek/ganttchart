@@ -12495,6 +12495,13 @@ def _ps_fill_images(doc, images):
             elif cx > 0 and cy > 0 and pw and ph:
                 scale = min(cx / float(pw), cy / float(ph))
                 ncx, ncy = int(pw * scale), int(ph * scale)
+            # 📐 [2026-12-08] 사진 칸 크기 손잡이(js/67 `wpct`) — 프런트가 `scale`(0.1~1)을 실으면 맞춘 크기에 곱한다
+            try:
+                sc = float((used or {}).get('scale') or 1)
+            except Exception:
+                sc = 1.0
+            if ncx and ncy and 0.05 <= sc < 1:
+                ncx, ncy = int(ncx * sc), int(ncy * sc)
             if ncx and ncy:
                 ext.set('cx', str(ncx))
                 ext.set('cy', str(ncy))

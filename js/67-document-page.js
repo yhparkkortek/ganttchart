@@ -5923,6 +5923,7 @@
     window._docPhotoMarkPlacing = window._docPhotoMarkPlacing || null;   // {id, key, idx} | null
     window._docPhotoMarkArm = function (id, key, idx) {
         window._docPhotoMarkPlacing = { id: id, key: key, idx: idx };
+        window._docPhotoCropState = null;   // 자르기와 표시 찍기는 동시에 하지 않는다
         window._docRender();
     };
     window._docPhotoMarkDisarm = function () {
@@ -5964,6 +5965,194 @@
                 + ' font-size:11px; box-shadow:0 0 0 2px #fff; z-index:1;" title="' + _esc(m.text) + '">'
                 + (mi + 1) + '</span>';
         }).join('');
+    };
+
+    // ── 📐✂️ [2026-12-08 사용자 요청 "크기 조절 및 여백 삭제 기본 기능"] 사진 칸(📍 photomark —
+    //    설계입력기준서·PRODUCT SPEC·모델명세서 사진·고객 도면) 그림마다:
+    //    ① 크기 — 오른쪽 아래 손잡이를 끌면 칸 폭의 % (`a.wpct`, 10~100, 없으면 100). 원본저장(.docx)에도
+    //       `scale` 로 실려 양식 그림 상자에 맞춘 크기에 곱해진다(백엔드 `_ps_fill_images`).
+    //    ② ✂️ 여백 자르기 — 바깥의 흰(또는 투명) 여백을 한 번에 깎는다.
+    //    ③ ✂️ 직접 자르기 — 끌어서 고른 영역만 남긴다(라벨 부착 위치 도면 `_docLabelAttachCrop*` 와 같은 식).
+    //    자른 결과는 **새 PNG 파일**로 올려 그 첨부만 바꾼다 — 같은 파일을 다른 칸·리비전이 같이 쓸 수 있어
+    //    덮어쓰지 않는다(옛 파일은 아무도 안 쓰면 지운다). PDF·오피스는 **보이는 그 쪽 한 장**이 PNG 가 된다.
+    //    📍 표시는 잘린 범위 안의 것만 새 비율로 옮기고 나머지(다른 쪽 포함)는 지운다.
+    var PM_SIZE_MIN = 10;   // % — 이보다 작으면 칸에서 안 보인다
+    window._docPhotoCropState = window._docPhotoCropState || null;   // {id,key,idx,pg,sel} | null
+    var _pmAttOf = function (id, key, idx) { return ((_docData(id).att || {})[key] || [])[idx] || null; };
+    window._docPhotoSizeStart = function (ev, id, key, idx) {
+        ev.preventDefault(); ev.stopPropagation();
+        var a = _pmAttOf(id, key, idx);
+        var wrap = ev.target.closest('[data-pm-size]');
+        var cell = wrap && wrap.parentElement;
+        if (!a || !wrap || !cell) return;
+        var tag = wrap.getAttribute('data-pm-size');
+        var cellW = cell.getBoundingClientRect().width || 1;
+        var startX = ev.clientX, startW = wrap.getBoundingClientRect().width, moved = false, pct = a.wpct || 100;
+        var onMove = function (e) {
+            moved = true;
+            pct = Math.round(Math.min(100, Math.max(PM_SIZE_MIN, (startW + (e.clientX - startX)) / cellW * 100)));
+            [].slice.call(document.querySelectorAll('[data-pm-size="' + tag + '"]')).forEach(function (w) { w.style.width = pct + '%'; });
+            var lb = document.querySelector('[data-pm-size-lbl="' + tag + '"]');
+            if (lb) lb.textContent = pct + '%';
+        };
+        var onUp = function () {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            if (!moved) return;
+            if (pct >= 100) delete a.wpct; else a.wpct = pct;
+            _markDirty(); window._docRender();
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    };
+    window._docPhotoSizeReset = function (id, key, idx) {
+        var a = _pmAttOf(id, key, idx);
+        if (!a || !a.wpct) return;
+        delete a.wpct;
+        _markDirty(); window._docRender();
+    };
+    window._docPhotoCropArm = function (id, key, idx, pg) {
+        window._docPhotoMarkPlacing = null;
+        window._docPhotoCropState = { id: id, key: key, idx: idx, pg: pg || 1, sel: null };
+        window._docRender();
+    };
+    window._docPhotoCropCancel = function () { window._docPhotoCropState = null; window._docRender(); };
+    // 자르는 중인 그림 위에서 끌기 — 다 끌면 다시 그려 [적용] 을 보인다(끄는 동안엔 안 그린다)
+    window._docPhotoCropDown = function (ev, id, key, idx, pg) {
+        var st = window._docPhotoCropState;
+        if (!st || st.id !== id || st.key !== key || st.idx !== idx || st.pg !== pg) return;
+        ev.preventDefault(); ev.stopPropagation();
+        var img = ev.target, wrap = img.parentElement, box = null;
+        var toFrac = function (e) {
+            var r = img.getBoundingClientRect();
+            return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+        };
+        var start = toFrac(ev);
+        var onMove = function (e) {
+            var p = toFrac(e);
+            var x0 = Math.min(start.x, p.x), x1 = Math.max(start.x, p.x), y0 = Math.min(start.y, p.y), y1 = Math.max(start.y, p.y);
+            if (!box) {
+                box = document.createElement('div');
+                box.className = 'doc-noprint';
+                box.style.cssText = 'position:absolute; border:2px dashed #1971c2; background:rgba(25,113,194,.15); pointer-events:none; z-index:3;';
+                wrap.appendChild(box);
+            }
+            box.style.left = (x0 * 100) + '%'; box.style.top = (y0 * 100) + '%';
+            box.style.width = ((x1 - x0) * 100) + '%'; box.style.height = ((y1 - y0) * 100) + '%';
+            st.sel = { x0: x0, y0: y0, x1: x1, y1: y1 };
+        };
+        var onUp = function () {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            if (box) window._docRender();
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    };
+    // 그 첨부의 그 쪽을 그림으로 — 그림 파일은 방금 올린 로컬 사본(있으면)·없으면 NAS, PDF·오피스는 그려 둔 쪽
+    var _pmLoadImg = async function (a, pg) {
+        var k = _pmPrevKey(a), isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || '');
+        var url = _pmPrev[k + '#' + (pg || 1)] || (isImg ? _attUrl(a) + '&_cb=' + Date.now() : '');
+        if (!url) return null;
+        var img = new Image();
+        img.crossOrigin = 'anonymous';   // ⚠️ src 보다 먼저 — 안 주면 canvas.toBlob 이 SecurityError(앱·백엔드 포트가 다르다)
+        var ok = await new Promise(function (res) { img.onload = function () { res(true); }; img.onerror = function () { res(false); }; img.src = url; });
+        return ok && img.naturalWidth ? img : null;
+    };
+    // 🔍 바깥 여백 찾기 — 흰색에 가까운(세 채널 모두 기준 이상) 또는 거의 투명한 화소만 여백으로 본다.
+    var PM_TRIM = { white: 245, alpha: 16, padPx: 4 };   // 데이터 — 회색 바탕 스캔이면 white 를 낮춘다
+    var _pmTrimBox = function (img) {
+        var w = img.naturalWidth, h = img.naturalHeight;
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        var g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        var px = g.getImageData(0, 0, w, h).data;
+        var ink = function (i) { return px[i + 3] >= PM_TRIM.alpha && (px[i] < PM_TRIM.white || px[i + 1] < PM_TRIM.white || px[i + 2] < PM_TRIM.white); };
+        var x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (var y = 0; y < h; y++) {
+            for (var x = 0; x < w; x++) {
+                if (ink((y * w + x) * 4)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+            }
+        }
+        if (x1 < 0) return null;   // 전부 여백 — 빈 그림
+        var p = PM_TRIM.padPx;
+        x0 = Math.max(0, x0 - p); y0 = Math.max(0, y0 - p); x1 = Math.min(w - 1, x1 + p); y1 = Math.min(h - 1, y1 + p);
+        return { x0: x0 / w, y0: y0 / h, x1: (x1 + 1) / w, y1: (y1 + 1) / h };
+    };
+    window._docPhotoTrimBox = _pmTrimBox;   // 하네스용
+    var _pmCropTo = async function (id, key, idx, pg, sel, img) {
+        var a = _pmAttOf(id, key, idx);
+        if (!a) return false;
+        var sx = Math.round(sel.x0 * img.naturalWidth), sy = Math.round(sel.y0 * img.naturalHeight);
+        var sw = Math.max(1, Math.round((sel.x1 - sel.x0) * img.naturalWidth)), sh = Math.max(1, Math.round((sel.y1 - sel.y0) * img.naturalHeight));
+        var cv = document.createElement('canvas'); cv.width = sw; cv.height = sh;
+        cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        var blob = await new Promise(function (res) { cv.toBlob(res, 'image/png'); });
+        if (!blob) { _toast('⚠️ ' + _t('자르기에 실패했습니다.', 'Crop failed.'), 'error'); return false; }
+        if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return false; }
+        var base = String(a.name || 'photo').replace(/\.[a-z0-9]+$/i, '').replace(/_crop\d*$/, '');
+        var nm = (base + '_crop' + Date.now().toString(36) + '.png').replace(/[\\/:*?"<>|]/g, '-');
+        var oldFolder = a.folder || (_projFolder(_ctx()) + '/attach'), oldName = a.name;
+        _toast('⏳ ' + _t('잘라서 올리는 중…', 'Cropping…'), 'info');
+        var r = await window._dgUploadBlob(oldFolder, nm, blob);
+        if (!r.ok) { _toast('⚠️ ' + _t('저장하지 못했습니다: ', 'Could not save: ') + (r.error || ''), 'error'); return false; }
+        a = _pmAttOf(id, key, idx) || a;   // 올리는 동안 다시 그려졌어도 같은 기록
+        a.name = r.name || nm; a.folder = oldFolder; a.type = 'image/png'; a.size = blob.size;
+        a.at = new Date().toISOString();
+        delete a.pages; delete a.cx; delete a.cy;   // 비율이 바뀌었다 — 불러온 원본 크기는 더 안 맞는다
+        var kept = [], dropped = 0;
+        (a.marks || []).forEach(function (m) {
+            if ((m.p || 1) === (pg || 1) && m.x >= sel.x0 && m.x <= sel.x1 && m.y >= sel.y0 && m.y <= sel.y1) {
+                kept.push({ x: (m.x - sel.x0) / (sel.x1 - sel.x0), y: (m.y - sel.y0) / (sel.y1 - sel.y0), text: m.text });
+            } else dropped++;
+        });
+        if (a.marks) a.marks = kept;
+        _pmPrevSeed(a, blob);
+        if (oldName && oldName !== a.name && _attRefCount(oldFolder, oldName) === 0) {
+            fetch(BACKEND + '/doc/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ folder: oldFolder, name: oldName }) }).catch(function () { /* 고아 파일만 남는다 */ });
+        }
+        _markDirty();
+        _toast('✅ ' + _t('잘라서 저장했습니다' + (dropped ? ' (표시 ' + dropped + '개는 범위 밖이라 지웠습니다)' : '.'), 'Cropped and saved.'), 'success');
+        return true;
+    };
+    window._docPhotoTrim = async function (id, key, idx, pg) {
+        try {
+            var a = _pmAttOf(id, key, idx);
+            if (!a) return false;
+            var img = await _pmLoadImg(a, pg);
+            if (!img) { _toast('⚠️ ' + _t('그림을 불러오지 못했습니다 — 미리보기가 다 그려진 뒤 다시 해 주세요.', 'Could not load the image.'), 'error'); return false; }
+            var b = _pmTrimBox(img);
+            if (!b) { _toast('⚠️ ' + _t('그림 전체가 여백입니다.', 'The image is blank.'), 'error'); return false; }
+            if (b.x0 <= 0.002 && b.y0 <= 0.002 && b.x1 >= 0.998 && b.y1 >= 0.998) {
+                _toast('ℹ️ ' + _t('깎을 여백이 없습니다.', 'No margin to trim.'), 'info'); return false;
+            }
+            var ok = await _pmCropTo(id, key, idx, pg, b, img);
+            window._docRender();
+            return ok;
+        } catch (e) {
+            _toast('⚠️ ' + _t('여백 자르기 중 오류: ', 'Trim failed: ') + (e && e.message || e), 'error');
+            return false;
+        }
+    };
+    window._docPhotoCropApply = async function () {
+        var st = window._docPhotoCropState;
+        if (!st || !st.sel) return false;
+        var sel = st.sel;
+        if ((sel.x1 - sel.x0) < 0.02 || (sel.y1 - sel.y0) < 0.02) {
+            _toast('⚠️ ' + _t('선택한 영역이 너무 작습니다 — 다시 끌어 주세요.', 'Selection too small.'), 'error'); return false;
+        }
+        try {
+            var a = _pmAttOf(st.id, st.key, st.idx);
+            var img = a && await _pmLoadImg(a, st.pg);
+            if (!img) { _toast('⚠️ ' + _t('그림을 불러오지 못했습니다.', 'Could not load the image.'), 'error'); return false; }
+            var ok = await _pmCropTo(st.id, st.key, st.idx, st.pg, sel, img);
+            if (ok) window._docPhotoCropState = null;
+            window._docRender();
+            return ok;
+        } catch (e) {
+            _toast('⚠️ ' + _t('자르기 중 오류: ', 'Crop failed: ') + (e && e.message || e), 'error');
+            return false;
+        }
     };
 
     // ── 🗺️📦 [2026-11-13, 사용자 요청] 부착 위치 — 도면(제품 또는 포장 박스) 위에 위 라벨
@@ -8316,12 +8505,26 @@
             var armedPM = !!(window._docPhotoMarkPlacing && window._docPhotoMarkPlacing.id === form.id
                 && window._docPhotoMarkPlacing.key === s.key && window._docPhotoMarkPlacing.idx === i);
             var pmArgs = '\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\',' + i;
+            var pmTag = _esc(form.id + '|' + s.key + '|' + i);
+            var pmCrop = window._docPhotoCropState;
+            var pmCropHere = !!(pmCrop && pmCrop.id === form.id && pmCrop.key === s.key && pmCrop.idx === i);
+            var pmShownPgs = [];   // 이 첨부에서 지금 그림으로 보이는 쪽(자르기는 한 쪽만 보일 때 그 쪽)
             var pmImg = function (src, pg) {
-                return '<div style="position:relative; width:100%;">'
-                     + '<img src="' + _esc(src) + '" draggable="false" style="width:100%; height:auto; display:block; border:1px solid #dee2e6;'
-                     + ' border-radius:3px;' + (armedPM ? ' cursor:crosshair;' : ' cursor:default;') + '"'
+                pmShownPgs.push(pg);
+                var cropPg = pmCropHere && pmCrop.pg === pg;
+                var sel = cropPg && pmCrop.sel;
+                return '<div data-pm-size="' + pmTag + '" style="position:relative; width:' + (a.wpct || 100) + '%;">'
+                     + '<img src="' + _esc(src) + '" draggable="false" style="width:100%; height:auto; display:block; border:1px solid ' + (cropPg ? '#1971c2' : '#dee2e6') + ';'
+                     + ' border-radius:3px;' + (armedPM || cropPg ? ' cursor:crosshair;' : ' cursor:default;') + '"'
+                     + (cropPg ? ' onmousedown="window._docPhotoCropDown(event,' + pmArgs + ',' + pg + ')"' : '')
                      + ' onclick="window._docPhotoMarkImgClick(event,' + pmArgs + ',' + pg + ')">'
                      + _docPhotoMarkMarkersHtml(a.marks, pg)
+                     + (sel ? '<div class="doc-noprint" style="position:absolute; left:' + (sel.x0 * 100) + '%; top:' + (sel.y0 * 100) + '%; width:' + ((sel.x1 - sel.x0) * 100)
+                            + '%; height:' + ((sel.y1 - sel.y0) * 100) + '%; border:2px dashed #1971c2; background:rgba(25,113,194,.15); pointer-events:none; z-index:3;"></div>' : '')
+                     + (cropPg ? '' : '<span class="doc-noprint" data-pm-size-handle onmousedown="window._docPhotoSizeStart(event,' + pmArgs + ')"'
+                            + ' title="' + _esc(_t('끌어서 크기 조절', 'Drag to resize')) + '"'
+                            + ' style="position:absolute; right:-6px; bottom:-6px; width:14px; height:14px; background:#fff; border:2px solid var(--ui-accent, #00707d);'
+                            + ' border-radius:3px; cursor:nwse-resize; z-index:2;"></span>')
                      + '</div>';
             };
             var pmBox = function (msg, wait, hgt) {
@@ -8387,7 +8590,26 @@
                          + '<a href="#" class="doc-noprint" onclick="window._docPhotoMarkNoteDel(' + pmArgs + ',' + mi + ');return false;" style="color:#b1432f;">✕</a></div>';
                 }).join('') + '</div>';
             }
+            // ✂️ 자르기는 그림 한 장이 보일 때만(여러 쪽이면 어느 쪽인지 애매하다 — 쪽을 하나로 고르면 된다)
+            var pmCanCrop = pmShownPgs.length === 1;
+            var pmLk = 'font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;';
+            if (pmCropHere) {
+                h += '<div class="doc-noprint" style="margin-top:4px; font-size:11px; color:#1971c2;">✂️ '
+                   + _esc(_t('남길 영역을 그림 위에서 끌어 고르세요', 'Drag over the image to choose the area to keep')) + ' · '
+                   + (pmCrop.sel ? '<a href="#" onclick="window._docPhotoCropApply();return false;" style="color:#1971c2; font-weight:bold;">✂️ ' + _esc(_t('적용', 'Apply')) + '</a> · ' : '')
+                   + '<a href="#" onclick="window._docPhotoCropCancel();return false;" style="color:#868e96;">' + _esc(_t('취소', 'Cancel')) + '</a></div>';
+            }
             h += '<div class="doc-noprint" style="margin-top:4px;">'
+               + (pmShownPgs.length ? '<span data-pm-size-lbl="' + pmTag + '" style="font-size:10px; color:#888; margin-right:4px;"'
+                    + ' title="' + _esc(_t('칸 폭 대비 크기 — 그림 오른쪽 아래 손잡이를 끌어 바꿉니다. 원본저장에도 이 비율로 들어갑니다.', 'Size vs. cell width — drag the handle at the bottom-right.')) + '">'
+                    + (a.wpct || 100) + '%</span>'
+                    + (a.wpct ? '<a href="#" onclick="window._docPhotoSizeReset(' + pmArgs + ');return false;" style="' + pmLk + '">↺ ' + _esc(_t('원래 크기', 'Reset size')) + '</a>' : '') : '')
+               + (pmCanCrop && !pmCropHere
+                    ? '<a href="#" onclick="window._docPhotoTrim(' + pmArgs + ',' + pmShownPgs[0] + ');return false;" style="' + pmLk + '"'
+                        + ' title="' + _esc(_t('바깥의 흰 여백을 한 번에 깎습니다 (새 그림으로 저장)', 'Trim white margins (saved as a new image)')) + '">✂️ ' + _esc(_t('여백 자르기', 'Trim margins')) + '</a>'
+                      + '<a href="#" onclick="window._docPhotoCropArm(' + pmArgs + ',' + pmShownPgs[0] + ');return false;" style="' + pmLk + '"'
+                        + ' title="' + _esc(_t('끌어서 고른 영역만 남깁니다', 'Keep only the dragged area')) + '">✂️ ' + _esc(_t('직접 자르기', 'Crop')) + '</a>'
+                    : '')
                + (window._bdEditLinkHtml ? window._bdEditLinkHtml(form.id, s.key, i, a) : '')
                + (pmCanMark ? ('<a href="#" onclick="window._docPhotoMarkArm(' + pmArgs + ');return false;"'
                     + ' style="font-size:10px; color:var(--ui-accent, #00707d); margin-right:8px;">📍 '

@@ -1590,6 +1590,7 @@
                 var o = { folder: a.folder, name: a.name };
                 // ov = 원본 그림 위에 덧그림(빨간 점선 상자 등)이 몇 개 있었나 — 원본저장이 양식의 상자를 남길지 정한다
                 ['cx', 'cy', 'ph', 'pv', 'ov'].forEach(function (x) { if (typeof a[x] === 'number') o[x] = a[x]; });
+                if (a.wpct > 0 && a.wpct < 100) o.scale = a.wpct / 100;   // 📐 사진 칸 크기 손잡이(js/67)
                 return o;
             });
         });

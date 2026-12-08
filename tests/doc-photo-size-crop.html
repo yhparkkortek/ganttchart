@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Document 사진 칸 크기·여백 자르기</title></head>
+<body>
+<!-- 📐✂️ 2026-12-08 사용자 요청 "크기 조절 및 여백 삭제 기본 기능".
+     진짜 js/67 의 사진 칸 그리기(_docPhotomarkHtml)·_docAttachAdd·크기 손잡이·여백 자르기·직접 자르기를 지난다.
+     가짜는 올리기 경계 _dgUploadBlob 하나(받은 PNG 를 기억해 크기를 잰다)와 /doc/delete fetch.
+     결과는 화면과 window.__photoSizeCropResult. -->
+<div id="tab-document" class="active"><div id="doc-page-body"></div></div>
+<div id="host" style="width:600px"></div>
+<pre id="out"></pre>
+<script src="../js/04a-core-app-globals.js"></script>
+<script src="../js/73-clipboard-paste.js"></script>
+<script src="../js/67-document-page.js"></script>
+<script>
+(async function () {
+  var res = [], pass = 0, fail = 0, ups = [], dels = [];
+  var ok = function (c, m) { (c ? pass++ : fail++); res.push((c ? '✅ ' : '❌ ') + m); };
+  var FORM = 'design-input', KEY = 'att_di_block';
+  window.tabData = window.tabData || {}; window.tabData.documents = {};
+  window._dgUploadBlob = async function (folder, name, blob) { ups.push({ folder: folder, name: name, blob: blob }); return { ok: true, name: name, size: blob.size }; };
+  var rf = window.fetch;
+  window.fetch = function (u, o) { if (String(u).indexOf('/doc/delete') >= 0) { dels.push(JSON.parse(o.body).name); return Promise.resolve(new Response('{}')); } return rf.apply(this, arguments); };
+  var draw = function () {
+    document.getElementById('host').innerHTML = '<table style="width:100%"><tbody>' + window._docPhotomarkHtml(FORM, { key: KEY }) + '</tbody></table>';
+  };
+  var _origRender = window._docRender;
+  window._docRender = function () { try { _origRender(); } catch (e) {} draw(); };
+  var dims = async function (blob) { var b = await createImageBitmap(blob); return { w: b.width, h: b.height }; };
+  var att = function () { return window.tabData.documents && (function () {
+      var d = window.tabData.documents; for (var k in d) if (d[k].att && d[k].att[KEY]) return d[k].att[KEY][0]; return null; })(); };
+  // 400×300 흰 바탕, (100,50)~(300,250) 검은 상자 = 200×200
+  var cv = document.createElement('canvas'); cv.width = 400; cv.height = 300;
+  var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 300); g.fillStyle = '#000'; g.fillRect(100, 50, 200, 200);
+  var blob = await new Promise(function (r) { cv.toBlob(r, 'image/png'); });
+  await window._docAttachAdd(FORM, KEY, [new File([blob], 'block.png', { type: 'image/png' })]);
+  draw();
+  var a = att();
+  ok(!!a && /block\.png$/.test(a.name), '첨부 하나 들어감 (' + (a && a.name) + ')');
+  await new Promise(function (r) { setTimeout(r, 200); });
+  var handle = document.querySelector('[data-pm-size-handle]');
+  ok(!!handle, '크기 손잡이가 보인다');
+  ok(/여백 자르기/.test(document.getElementById('host').textContent), '✂️ 여백 자르기 링크가 보인다');
+  // ① 크기 — 손잡이를 왼쪽으로 300px 끌기 (칸 600px → 약 50%)
+  var r0 = handle.getBoundingClientRect();
+  handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: r0.left, clientY: r0.top }));
+  document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r0.left - 300, clientY: r0.top }));
+  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  a = att();
+  ok(a.wpct >= 48 && a.wpct <= 52, '끌면 크기 % 가 저장된다 (' + a.wpct + '%)');
+  var wrap = document.querySelector('[data-pm-size]');
+  ok(wrap && wrap.style.width === a.wpct + '%', '다시 그려도 그 폭 (' + (wrap && wrap.style.width) + ')');
+  window._docPhotoSizeReset(FORM, KEY, 0);
+  ok(!att().wpct, '↺ 원래 크기 → 100%');
+  // ② 여백 자르기 — 200×200 + 여백 4px 씩 = 208×208
+  var oldName = att().name;
+  var t = await window._docPhotoTrim(FORM, KEY, 0, 1);
+  ok(t === true, '여백 자르기 성공');
+  var up = ups[ups.length - 1], d1 = up && await dims(up.blob);
+  ok(d1 && d1.w === 208 && d1.h === 208, '잘린 그림 크기 208×208 (' + (d1 && d1.w + '×' + d1.h) + ')');
+  ok(att().name !== oldName && /_crop/.test(att().name), '새 파일로 바뀜 (' + att().name + ')');
+  ok(dels.indexOf(oldName) >= 0, '아무도 안 쓰는 옛 파일은 지움');
+  var t2 = await window._docPhotoTrim(FORM, KEY, 0, 1);
+  ok(t2 === false, '이미 깎은 그림은 "깎을 여백이 없습니다"');
+  // ③ 직접 자르기 — 왼쪽 위 반만 남기기
+  window._docPhotoCropArm(FORM, KEY, 0, 1);
+  await new Promise(function (r) { setTimeout(r, 150); });
+  var img = document.querySelector('[data-pm-size] img');
+  var ir = img.getBoundingClientRect();
+  img.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: ir.left + 1, clientY: ir.top + 1 }));
+  document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: ir.left + ir.width / 2, clientY: ir.top + ir.height / 2 }));
+  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  ok(/적용/.test(document.getElementById('host').textContent), '끌고 나면 ✂️ 적용 링크');
+  ok(!document.querySelector('[data-pm-size-handle]'), '자르는 중엔 크기 손잡이 숨김');
+  var c = await window._docPhotoCropApply();
+  var d2 = await dims(ups[ups.length - 1].blob);
+  ok(c === true && Math.abs(d2.w - 104) <= 3 && Math.abs(d2.h - 104) <= 3, '직접 자르기 → 약 104×104 (' + d2.w + '×' + d2.h + ')');
+  ok(!window._docPhotoCropState, '자르기 상태 끝');
+  var out = res.join('\n') + '\n\n' + pass + '/' + (pass + fail);
+  document.getElementById('out').textContent = out; window.__photoSizeCropResult = { pass: pass, fail: fail, lines: res };
+})().catch(function (e) { document.getElementById('out').textContent = 'ERR ' + e.stack; window.__photoSizeCropResult = { err: String(e.stack) }; });
+</script>
+</body></html>

@@ -783,7 +783,11 @@
             .forEach(function (ln, i) { vals['elec.l' + (i + 1)] = ln; });
         [['img_block', 'att_di_block'], ['img_mech', 'att_di_mech'], ['img_bm', 'att_di_bm'], ['img_touch', 'att_di_touch']].forEach(function (p) {
             var a = (V.att[p[1]] || []).filter(function (x) { return x && x.folder && x.name && /\.(png|jpe?g|gif|bmp)$/i.test(x.name); });
-            if (a.length) images[p[0]] = a.map(function (x) { return { folder: x.folder, name: x.name }; });
+            if (a.length) images[p[0]] = a.map(function (x) {
+                var o = { folder: x.folder, name: x.name };
+                if (x.wpct > 0 && x.wpct < 100) o.scale = x.wpct / 100;   // 📐 사진 칸 크기 손잡이(js/67) — 양식 그림 상자에 맞춘 크기에 곱한다
+                return o;
+            });
         });
         return { template: 'design-input', values: vals, images: images, trim: { tim: tim.length }, timDropped: timAll.length - tim.length };
     };
