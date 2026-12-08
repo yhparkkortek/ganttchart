@@ -528,6 +528,12 @@
         });
         // 최근에 고친 프로젝트부터(상한에 걸려도 살아 있는 것이 먼저)
         list.sort(function (a, b) { return String(b.updated_at || '').localeCompare(String(a.updated_at || '')); });
+        // 같은 파일을 가리키는 색인 항목이 둘이면 한 번만(실측: MediaTek Scaler 가 두 번 나왔다)
+        var seenRel = {};
+        list = list.filter(function (e) {
+            var rel = (window._storageRelOfId && e.drive_file_id && window._storageRelOfId(e.drive_file_id)) || ((e.team ? e.team + '/' : '') + e.file_name);
+            if (seenRel[rel]) return false; seenRel[rel] = 1; return true;
+        });
         var take = list.slice(0, P.max || 40), out = new Array(take.length), fail = [];
         var next = 0;
         async function worker() {
@@ -794,7 +800,8 @@
         var s = String(q || '');
         if (!MS_RE.test(s) || s.length > 60 || window.QA_GANTT_DATES.judge.test(s)) return null;
         if (/jira|지라|그룹웨어|메일|수정|변경|바꿔|입력|등록|삭제/i.test(s)) return null;
-        return { remain: /남은|할\s*일|업무|뭐\s*해야|준비/.test(s), byWho: /담당자?\s*별|사람\s*별|누가|담당자\s*(로|기준)/.test(s) };
+        var per = (window.QA_GANTT_DATES.periods || []).find(function (p) { return p.re.test(s); }) || null;
+        return { remain: /남은|할\s*일|업무|뭐\s*해야|준비/.test(s), byWho: /담당자?\s*별|사람\s*별|누가|담당자\s*(로|기준)/.test(s), period: per };
     };
     function msOne(src, parsed, now) {
         var ms = src.ms;
@@ -846,8 +853,56 @@
         if (ms.missing.length) L.push('', T('ℹ️ 계획 날짜가 빈 단계: ', 'ℹ️ Empty plan: ') + ms.missing.join(', ') + T(' — 프로젝트 개요 ▸ 마일스톤에서 채울 수 있습니다.', ''));
         return L;
     }
+    /** 🌐 [2026-12-08 실측] "전체 프로젝트 중 다음 주에 마일스톤 있는 프로젝트" — 프로젝트 40개 마일스톤 표를 통째로 냈다.
+     *  여러 프로젝트이거나 기간이 있으면 **한 표**: 그 기간에 계획(또는 실적 칸 예정일)이 든 단계만, 기간이 없으면 프로젝트마다 다음 단계 하나. */
+    function msCompact(parsed, now, srcs, note) {
+        var today = day0(now || new Date()).getTime(), DAY = 86400000;
+        var r = parsed.period ? rangeOf(parsed.period.id, now) : null;
+        var lo = r ? r[0].getTime() : 0, hi = r ? r[1].getTime() : 0, rows = [], noMs = [], odd = [];
+        srcs.forEach(function (src) {
+            var ms = src.ms;
+            if (!ms && src.open) { var ctx = window._dgCollect ? window._dgCollect() : null; ms = ctx && ctx.milestones; }
+            if (!ms) { noMs.push(src.label); return; }
+            var any = false, nextOne = null;
+            (window.DOC_MILESTONES || []).forEach(function (m) {
+                var p = ms.plan[m.stage] || '', a = ms.actual[m.stage] || '', pt = tsOf(p), at = tsOf(a);
+                if (pt) any = true;
+                // 10년 넘게 남은 날짜는 자리 채움 값으로 보고 따로 알린다(KORTEK_개발업무 2050-11-18 실측)
+                if (pt && pt - today > 3650 * DAY) { if (odd.indexOf(src.label) < 0) odd.push(src.label); return; }
+                var done = !!at && at <= today;
+                if (r) {
+                    var hitP = pt && pt >= lo && pt <= hi, hitA = at && at > today && at >= lo && at <= hi;
+                    if (hitP || hitA) rows.push({ src: src, label: m.label, p: p, a: a, ts: hitP ? pt : at, fc: !hitP && hitA });
+                } else if (!nextOne && !done && ((pt && pt >= today) || (at && at > today))) {
+                    nextOne = { src: src, label: m.label, p: p, a: a, ts: pt && pt >= today ? pt : at, fc: !(pt && pt >= today) };
+                }
+            });
+            if (nextOne) rows.push(nextOne);
+            if (!any) noMs.push(src.label);
+        });
+        rows.sort(function (a, b) { return a.ts - b.ts; });
+        var rng = r ? ' (' + ymd(lo) + (lo !== hi ? '~' + ymd(hi) : '') + ')' : '';
+        var L = ['🏁 **' + (srcs.length > 1 ? T('프로젝트 ' + srcs.length + '개', srcs.length + ' projects') : cell(srcs[0].label)) + '** '
+                 + (r ? parsed.period.ko + T(' 마일스톤', ' milestones') + rng : T('다음 마일스톤', 'next milestones')) + ' — ' + rows.length + T('건', '')];
+        if (!rows.length) L.push('', r ? T('그 기간에 계획된 마일스톤이 없습니다.', 'No milestones in that period.') : T('앞으로 남은 계획 마일스톤이 없습니다.', 'No upcoming milestones.'));
+        else {
+            L.push('', '| ' + T('프로젝트', 'Project') + ' | ' + T('단계', 'Stage') + ' | ' + T('날짜', 'Date') + ' | D-day | ' + T('계획 / 실적', 'Plan / Actual') + ' |', '|---|---|---|---|---|');
+            rows.slice(0, 60).forEach(function (x) {
+                var dd = Math.round((x.ts - today) / DAY);
+                L.push('| ' + cell(x.src.label).slice(0, 34) + ' | ' + cell(x.label) + ' | ' + new Date(x.ts).toISOString().slice(0, 10) + (x.fc ? T(' (실적 칸 예정일)', ' (forecast)') : '')
+                       + ' | ' + (dd >= 0 ? 'D-' + dd : 'D+' + (-dd)) + ' | ' + (x.p || '-') + ' / ' + (x.a || '-') + ' |');
+            });
+            if (rows.length > 60) L.push('', T('… 외 ' + (rows.length - 60) + '건', '… ' + (rows.length - 60) + ' more'));
+        }
+        if (noMs.length) L.push('', T('ℹ️ 마일스톤 계획이 비어 있는 프로젝트 ' + noMs.length + '개: ', 'ℹ️ No plan: ') + noMs.slice(0, 12).map(cell).join(', ') + (noMs.length > 12 ? T(' 외 ' + (noMs.length - 12), ' +' + (noMs.length - 12)) : ''));
+        if (odd.length) L.push('', T('⚠️ 10년 넘게 남은 계획 날짜(자리 채움 값으로 보임)가 있어 뺐습니다: ', '⚠️ Skipped far-future placeholder dates: ') + odd.map(cell).join(', '));
+        if (note) L.push('', note);
+        L.push('', T('_(프로젝트 개요 ▸ 마일스톤에서 바로 읽었습니다 — AI 호출 0회)_', '_(Read from Summary ▸ Milestones — no AI call.)_'));
+        return L.join('\n');
+    }
     window._qaMilestoneAnswer = function (parsed, now, srcs, note) {
         srcs = srcs && srcs.length ? srcs : [openSrc()];
+        if ((srcs.length > 4 || (parsed && parsed.period)) && !(parsed && parsed.remain)) return msCompact(parsed || {}, now, srcs, note);
         var L = [];
         srcs.forEach(function (s, i) { if (i) L.push('', '---', ''); L = L.concat(msOne(s, parsed, now)); });
         if (note) L.push('', note);

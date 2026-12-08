@@ -251,8 +251,25 @@
             return { name: x.name || '', project: x.project || '', cat: x.cat || '',
                      note: x.note || '', next: x.next || '', issue: x.issue || '' };
         });
-        return { date: date, account: key, written: !!(d && (items.length || (d.files || []).length)),
+        var res = { date: date, account: key, written: !!(d && (items.length || (d.files || []).length)),
                  dayType: (d && d.dayType) || '', files: d ? (d.files || []).length : 0, count: items.length, items: items };
+        // 📅 [2026-12-08 실측] "어제 내가 쓴 일일보고" — 어제가 일요일이라 "없음" 으로 끝났다. 그 날 보고가 없으면
+        //    그 앞 14일 안에서 가장 가까운 작성일을 같이 준다(사람은 '지난 근무일' 을 뜻한 경우가 많다). 단일 날짜 조회에만.
+        if (!res.written && !(args && args.noBack)) {
+            var DOWK2 = ['일', '월', '화', '수', '목', '금', '토'], base = pd(date) || t;
+            for (var k = 1; k <= 14; k++) {
+                var c2 = new Date(base); c2.setDate(c2.getDate() - k);
+                var r2 = await window._qaDailyMine({ date: f(c2), noBack: true });
+                if (r2.written) {
+                    res.latestWritten = { date: r2.date, dow: DOWK2[c2.getDay()], count: r2.count, items: r2.items };
+                    // 결과 줄(items)로도 싣는다 — 도구 결과는 items 를 표로 넘기므로 안 실으면 AI 가 못 본다(날짜 칸으로 구분)
+                    res.items = r2.items.map(function (it) { return Object.assign({ date: r2.date + '(' + DOWK2[c2.getDay()] + ') — 가장 가까운 앞 작성일' }, it); });
+                    res.note = date + '(' + DOWK2[base.getDay()] + ') 에는 보고가 없다 — 가장 가까운 앞 작성일 ' + r2.date + '(' + DOWK2[c2.getDay()] + ') 의 내용을 latestWritten 에 실었다. 그 날을 보여 주며 그렇다고 말하라.';
+                    break;
+                }
+            }
+        }
+        return res;
     };
 
     // ✉️ [2026-12-07 사용자 요청] "수신된 메일을 읽고 앱 정보를 참조해 답변 메일도 써 주는 / 상황 파악해서 업무 담당자에게 메일을 전달해 주는"
