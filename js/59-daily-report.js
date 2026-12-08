@@ -557,7 +557,12 @@
     window._dailyCatAssignee = catAssignee;
     // 👤 [2026-12-07] AI 문답 "내가 맡은 막힌 일"(js/99)이 같은 판정을 쓰게 연다 — 두 벌이면 갈라진다.
     window._dailyIsMine = function (row, ctx) { return isMine(row, ctx); };
-    window._dailyMyNames = function () { return myNames(); };   // js/99 '내 업무' 를 내 프로젝트 전부에서 찾을 때(색인의 담당자와 대조)
+    window._dailyMyNames = function () { return myNames(); };
+    window._dailyIsPerson = function (row, ctx, name) {
+        var n = String(name || '').trim().toLowerCase(); if (!n) return false;
+        var o = {}; for (var k in (ctx || {})) o[k] = ctx[k]; o.names = {}; o.names[n] = 1;
+        return isMine(row, o);
+    };   // js/99 '내 업무' 를 내 프로젝트 전부에서 찾을 때(색인의 담당자와 대조)
 
     /**
      * 상세내용에서 업무 담당자 — `[요청][보낸이 → 받는이]` 의 **받는이 중 사내 사람**.
@@ -629,7 +634,7 @@
 
     /** `_담당구분` 으로 "이게 내 일인가"를 본다. 못 가리면 **제외하지 않고** false 만 돌려준다. */
     function isMine(row, ctx) {
-        var names = myNames();
+        var names = (ctx && ctx.names) || myNames();   // [2026-12-08] AI 문답 "임희철 담당 업무" — 다른 사람 이름으로도 같은 판정
         if (!Object.keys(names).length) return false;
         // 👤 [2026-11-23] 담당자 직접 지정(`row._담당자`, js/04k setRowAssignee)이 있으면 그 이름이 **이긴다**(역할은 안 본다).
         var ov = row && row._담당자 ? String(row._담당자).trim() : '';

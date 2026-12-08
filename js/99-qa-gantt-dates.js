@@ -86,8 +86,21 @@
         var per = P.periods.find(function (p) { return p.re.test(s); });
         if (!per && kind.id !== 'late' && kind.id !== 'blocked') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
         if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로|알람|핀셋/.test(s)) return null;   // 조회가 아니라 쓰기 명령
-        return { kind: kind, period: per || null, mine: P.mine.test(s) };
+        var person = personOf(s);
+        return { kind: kind, period: per || null, mine: !person && P.mine.test(s), person: person };
     };
+    // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
+    //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
+    function personOf(s) {
+        var re = /([가-힣]{2,4})\s*(?:책임|선임|매니저|팀장|파트장|수석|연구원|님|씨)?\s*(?:이|가|의)?\s*(?:담당|맡은|맡고|업무|할\s*일)/g, m;
+        while ((m = re.exec(s))) {
+            var nm = m[1];
+            if (/^(내가|우리|이번|다음|지난|프로젝트|오늘|내일)$/.test(nm)) continue;
+            if (window._addrFindByName && window._addrFindByName(nm)) return nm;
+        }
+        return '';
+    }
+    window._qaPersonOf = personOf;
 
     /** 열린 간트에서 고른다 — { rows:[{g,name,who,start,end,status,late}], mailSkipped, total } */
     // ── 어느 프로젝트를 보나 — 질문에 프로젝트 이름(OBSIDIAN·SHUFFLER…)이 있으면 그 프로젝트 파일을 **읽기만** 한다 ──
@@ -477,10 +490,10 @@
     // 🙋 [2026-12-07 실측] "다음 주 내가 챙겨야 할 마감 업무" — 그때 열린 프로젝트(남이 연 Obsidian)만 봤다. 사람은 여러 프로젝트를 맡는다.
     //    프로젝트 이름이 없는 '내 업무' 질문은 색인에서 내가 PM·멤버인 진행 중 프로젝트를 모두 읽는다(읽기만, 열린 것은 그대로)
     var MINE_SRC_MAX = 10;
-    async function mineSourcesFor(q) {
+    async function mineSourcesFor(q, person) {
         var men = await window._qaProjMentioned(q);
         if (men) return sourcesFor(q);
-        var names = window._dailyMyNames ? window._dailyMyNames() : {};
+        var names = person ? (function () { var o = {}; o[String(person).toLowerCase()] = 1; return o; })() : (window._dailyMyNames ? window._dailyMyNames() : {});
         if (!Object.keys(names).length) return sourcesFor(q);
         var idx = [];
         try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
@@ -501,7 +514,7 @@
             if (window.currentDriveFileId && e.drive_file_id === window.currentDriveFileId) { out.push(openSrc()); continue; }
             try { var s2 = await fileSrc(e); if (s2) out.push(s2); else fail.push(e.file_name); } catch (err) { fail.push(e.file_name); }
         }
-        var note = T('ℹ️ 내가 PM·멤버인 진행 중 프로젝트 ' + mine.length + '개에서 찾았습니다', 'ℹ️ Searched my ' + mine.length + ' active projects')
+        var note = T('ℹ️ ' + (person ? person + ' 님이' : '내가') + ' PM·멤버인 진행 중 프로젝트 ' + mine.length + '개에서 찾았습니다', 'ℹ️ Searched ' + mine.length + ' active projects')
                  + (mine.length > MINE_SRC_MAX ? T(' (앞 ' + MINE_SRC_MAX + '개만)', ' (first ' + MINE_SRC_MAX + ')') : '')
                  + (fail.length ? T(' · 읽지 못함: ', ' · could not read: ') + fail.join(', ') : '');
         return { srcs: out.length ? out : [openSrc()], note: note };
@@ -537,6 +550,7 @@
             var isMail = window._ganttRowIsMail ? window._ganttRowIsMail(row, ci) : false;
             var hit = false;
             if (parsed.mine && !(window._dailyIsMine && window._dailyIsMine(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [] }))) continue;
+            if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [] }, parsed.person))) continue;
             if (parsed.kind.id === 'blocked') {
                 hit = (window.GANTT_STATUS_KIND || {})[window._ganttStatusKo ? window._ganttStatusKo(st) : st] === 'blocked';
                 if (hit && r) hit = (s || e) <= hi && (e || s) >= lo;          // 기간이 있으면 그 기간에 걸친 것
@@ -574,7 +588,7 @@
     window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
         var P = window.QA_GANTT_DATES;
         srcs = srcs && srcs.length ? srcs : [openSrc()];
-        var multi = srcs.length > 1, title = (parsed.period ? parsed.period.ko + ' ' : '') + (parsed.mine ? T('내 ', 'my ') : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
+        var multi = srcs.length > 1, title = (parsed.period ? parsed.period.ko + ' ' : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
         var all = [], mailSkipped = 0, range = null;
         srcs.forEach(function (src) {
             var res = window._qaGanttDatesPick(parsed, now, src);
@@ -742,8 +756,8 @@
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
             var self = this, args = arguments;
             var src;
-            if (parsed && parsed.mine) await ensureMine();
-            try { src = await ((parsed && parsed.mine) ? mineSourcesFor(q) : sourcesFor(q)); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
+            if (parsed && (parsed.mine || parsed.person)) await ensureMine();
+            try { src = await ((parsed && parsed.mine) ? mineSourcesFor(q) : (parsed && parsed.person) ? mineSourcesFor(q, parsed.person) : sourcesFor(q)); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
                 return orig.apply(self, args);
