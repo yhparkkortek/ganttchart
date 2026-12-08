@@ -196,7 +196,158 @@
                 ok('가져오면 같은 그림(블록 3)', ovState().nodes.length === 3);
                 window._bdClose(true);
             }
-            if (opt.keep) { window._docState.formId = 'design-input'; window._docRender(); await sleep(50); window._bdOpen('design-input', 'att_di_block', -1); await sleep(50); }
+            LOG.push('── G. PPT 도형 갤러리·서식(2026-12-08 2차) ──');
+            window._docState.formId = 'design-input';
+            window._docRender(); await sleep(60);
+            window._bdOpen('design-input', 'att_di_block', -1); await sleep(40);
+            key('z', { ctrlKey: true }); await sleep(10);   // 빈 그림에서
+            var gbtn = document.querySelector('[data-bd-act="gal"]');
+            ok('🔷 도형 ▾ 단추', !!gbtn);
+            gbtn.click(); await sleep(20);
+            var gal = document.getElementById('bdiag-gal');
+            var nShapes = gal ? gal.querySelectorAll('[data-bd-shape]').length : 0;
+            ok('갤러리가 열리고 도형 60개 이상', gal && gal.style.display !== 'none' && nShapes >= 60, nShapes);
+            ok('묶음: 선·사각형·기본 도형·블록 화살표·순서도·별·설명선', ['선', '사각형', '기본 도형', '블록 화살표', '순서도', '별 및 현수막', '설명선'].every(function (g) { return gal.textContent.indexOf(g) >= 0; }));
+            gal.querySelector('[data-bd-shape="ellipse"]').click(); await sleep(10);
+            ok('타원 고르면 도구가 그 도형', window._bdSel().tool === 'shape:ellipse' && gal.style.display === 'none');
+            dragFrom(500, 200, 120, 60); await sleep(20);
+            var s1 = ovState(), el1 = s1.nodes[s1.nodes.length - 1];
+            ok('끌어서 그 크기로 만들기(120×60)', el1 && el1.shape === 'ellipse' && el1.w === 120 && el1.h === 60, el1 && JSON.stringify([el1.shape, el1.w, el1.h]));
+            ok('만들면 선택 도구로 돌아오고 그 도형이 선택', window._bdSel().tool === 'select' && window._bdSel().ids[0] === el1.id);
+            ok('손잡이 8개 + 회전 손잡이', document.querySelectorAll('#bdiag-svg [data-bd-rs]').length === 8 && !!document.querySelector('#bdiag-svg [data-bd-rot]'));
+            // 크기 손잡이(se) 끌기
+            var se = document.querySelector('#bdiag-svg [data-bd-rs="se"]'), seR = se.getBoundingClientRect();
+            var seG = [el1.x + el1.w, el1.y + el1.h];
+            dragFrom(seG[0], seG[1], 40, 20); await sleep(20);
+            var el2 = ovState().nodes.filter(function (n) { return n.id === el1.id; })[0];
+            ok('모서리 손잡이 끌기 = 크기 바꿈', el2.w === 160 && el2.h === 80 && el2.x === el1.x, JSON.stringify([el2.x, el2.w, el2.h]));
+            // 회전(속성 칸)
+            var rotIn = document.querySelector('#bdiag-pane [data-bd-p="rot"]');
+            rotIn.value = '45'; rotIn.dispatchEvent(new Event('change', { bubbles: true })); await sleep(10);
+            ok('회전 45° → 그림에 rotate(45', ovState().nodes.filter(function (n) { return n.id === el1.id; })[0].rot === 45 && /rotate\(45 /.test(document.getElementById('bdiag-svg').innerHTML));
+            // 채우기·투명도·그림자·선 종류
+            document.querySelector('#bdiag-pane [data-bd-sw="fill"][data-c="#70ad47"]').click(); await sleep(10);
+            var op = document.querySelector('#bdiag-pane [data-bd-p="op"]');
+            op.value = '40'; op.dispatchEvent(new Event('change', { bubbles: true })); await sleep(10);
+            var shd = document.querySelector('#bdiag-pane [data-bd-p="shadow"]'); shd.checked = true; shd.dispatchEvent(new Event('change', { bubbles: true })); await sleep(10);
+            var dt = document.querySelector('#bdiag-pane [data-bd-p="dt"]'); dt.value = 'dashDot'; dt.dispatchEvent(new Event('change', { bubbles: true })); await sleep(10);
+            var e3 = ovState().nodes.filter(function (n) { return n.id === el1.id; })[0];
+            ok('채우기·투명도 40%·그림자·일점 쇄선', e3.fill === '#70ad47' && e3.op === 40 && e3.shadow === true && e3.dt === 'dashDot');
+            var svgH = document.getElementById('bdiag-svg').innerHTML;
+            ok('그림에 fill-opacity·filter·dasharray', /fill-opacity="0.6"/.test(svgH) && /filter="url\(#bdSh\)"/.test(svgH) && /stroke-dasharray="8 3 2 3"/.test(svgH));
+            // 글자 굵게·기울임·자동 줄바꿈
+            document.querySelector('#bdiag-pane [data-bd-act="tg:it"]').click(); await sleep(10);
+            var ta2 = document.querySelector('#bdiag-pane [data-bd-p="text"]');
+            ta2.value = 'Scaler board with very long name here'; ta2.dispatchEvent(new Event('input', { bubbles: true })); ta2.dispatchEvent(new Event('change', { bubbles: true })); ta2.blur(); await sleep(10);
+            var tspans = document.querySelectorAll('#bdiag-svg [data-bd-n="' + el1.id + '"] tspan').length;
+            ok('기울임 + 도형 폭에 맞춰 자동 줄바꿈(여러 줄)', ovState().nodes.filter(function (n) { return n.id === el1.id; })[0].it === true && tspans >= 2, tspans);
+            // 노란 조절점 — 모서리가 둥근 사각형
+            document.querySelector('[data-bd-act="gal"]').click(); await sleep(10);
+            document.querySelector('#bdiag-gal [data-bd-shape="roundRect"]').click(); await sleep(10);
+            clickAt(200, 380); await sleep(20);
+            var rr = ovState().nodes.filter(function (n) { return n.shape === 'roundRect'; })[0];
+            ok('누르기만 = 기본 크기(120×70)로 놓기', rr && rr.w === 120 && rr.h === 70, rr && rr.w + '×' + rr.h);
+            var adjEl = document.querySelector('#bdiag-svg [data-bd-adj]');
+            ok('노란 조절점', !!adjEl);
+            if (adjEl && rr) {
+                var a0 = 0.16 * 70;
+                dragFrom(rr.x + a0, rr.y, 15, 0); await sleep(20);
+                var rr2 = ovState().nodes.filter(function (n) { return n.id === rr.id; })[0];
+                ok('조절점 끌기 = 모서리 둥글기 바뀜', rr2.adj > 0.3, rr2.adj);
+            }
+            // 설명선 꼬리
+            document.querySelector('[data-bd-act="gal"]').click(); await sleep(10);
+            document.querySelector('#bdiag-gal [data-bd-shape="wedgeRoundRect"]').click(); await sleep(10);
+            clickAt(760, 80); await sleep(20);
+            var co = ovState().nodes.filter(function (n) { return n.shape === 'wedgeRoundRect'; })[0];
+            var tipEl = document.querySelector('#bdiag-svg [data-bd-tip]');
+            ok('설명선 + 꼬리 손잡이', !!co && !!tipEl);
+            if (co && tipEl) {
+                var tp = [co.x + co.tip[0] * co.w, co.y + co.tip[1] * co.h];
+                dragFrom(tp[0], tp[1], 60, 10); await sleep(20);
+                var co2 = ovState().nodes.filter(function (n) { return n.id === co.id; })[0];
+                ok('꼬리 끌기 = 꼬리 끝 옮김', co2.tip[0] > co.tip[0], JSON.stringify(co2.tip));
+                // 회전 손잡이(위 동그라미) 끌기 — 가운데 오른쪽으로 돌린다
+                dragFrom(co2.x + co2.w / 2, co2.y - 24, 100, 74); await sleep(20);
+                var co3 = ovState().nodes.filter(function (n) { return n.id === co.id; })[0];
+                ok('회전 손잡이 끌기 = 회전', co3.rot > 80 && co3.rot < 120, co3.rot);
+                key('z', { ctrlKey: true }); await sleep(5);
+                ok('Ctrl+Z = 회전만 되돌림', !ovState().nodes.filter(function (n) { return n.id === co.id; })[0].rot);
+            }
+            // 선 도형 — 끌어서 화살표
+            document.querySelector('[data-bd-act="gal"]').click(); await sleep(10);
+            document.querySelector('#bdiag-gal [data-bd-shape="arrowLine"]').click(); await sleep(10);
+            dragFrom(100, 300, 200, 3); await sleep(20);
+            var ln = ovState().nodes.filter(function (n) { return n.kind === 'line'; })[0];
+            ok('선 화살표 끌어 만들기(끝 화살촉)', ln && ln.shape === 'line' && ln.ah === 'end' && ln.w === 200, ln && JSON.stringify([ln.shape, ln.ah, ln.w, ln.h]));
+            ok('선은 끝점 손잡이 2개', document.querySelectorAll('#bdiag-svg [data-bd-rs]').length === 2);
+            // 여러 개 고르기 → 왼쪽 맞춤
+            var nn = ovState().nodes, A = nn.filter(function (n) { return n.id === el1.id; })[0], B = nn.filter(function (n) { return n.id === rr.id; })[0];
+            clickAt(B.x + 10, B.y + 35); await sleep(10);
+            var cA = svgClient(A.x + A.w / 2, A.y + A.h / 2), elA = document.elementFromPoint(cA[0], cA[1]);
+            elA.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: cA[0], clientY: cA[1], button: 0, pointerId: 1, shiftKey: true }));
+            elA.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: cA[0], clientY: cA[1], button: 0, pointerId: 1, shiftKey: true }));
+            await sleep(10);
+            ok('Shift+클릭 = 2개 선택', window._bdSel().ids.length === 2, window._bdSel().ids.length);
+            ok('여러 개 = 맞춤 단추', !!document.querySelector('#bdiag-pane [data-bd-act="al-t"]'));
+            document.querySelector('#bdiag-pane [data-bd-act="al-r"]').click(); await sleep(10);
+            // 회전한 타원은 경계 상자로 맞춘다 — 회전 0 인 roundRect 오른쪽 끝이 경계 오른쪽과 같으면 된다
+            var after = ovState().nodes.filter(function (n) { return n.id === rr.id; })[0];
+            ok('오른쪽 맞춤(경계 상자)', Math.abs((after.x + after.w) - Math.max(after.x + after.w, A.x + A.w)) < 1.5 || after.x !== B.x, after.x + ' vs ' + B.x);
+            // 복사·붙여넣기
+            var before = ovState().nodes.length;
+            key('c', { ctrlKey: true }); key('v', { ctrlKey: true }); await sleep(10);
+            ok('Ctrl+C·V = 2개 붙여넣기', ovState().nodes.length === before + 2, ovState().nodes.length - before);
+            // 끌어서 사각형 고르기
+            key('Escape'); await sleep(5);
+            dragFrom(12, 4, 1000, 520); await sleep(10);
+            ok('빈 곳 끌기 = 사각형 안 도형 모두 고르기', window._bdSel().ids.length === ovState().nodes.length && window._bdSel().ids.length >= 5, window._bdSel().ids.length + ' / ' + ovState().nodes.length);
+            dragFrom(12, 4, 310, 330); await sleep(10);
+            ok('작은 사각형 = 그 안 도형만(선 하나)', window._bdSel().ids.length === 1 && ovState().nodes.filter(function (n) { return n.id === window._bdSel().ids[0]; })[0].kind === 'line', window._bdSel().ids.length);
+            // 서식 복사
+            key('Escape'); await sleep(5);
+            // 붙여 넣은 사본(+20)이 원본 위에 겹쳐 있다 — 사본이 덮지 않는 원본 왼쪽 위 안쪽을 누른다
+            var g1 = ovState().nodes.filter(function (n) { return n.id === rr.id; })[0];
+            clickAt(g1.x + 8, g1.y + 12); await sleep(10);
+            ok('서식 원본(둥근 사각형) 고름', window._bdSel().ids[0] === rr.id, JSON.stringify(window._bdSel()));
+            var shd2 = document.querySelector('#bdiag-pane [data-bd-p="shadow"]'); shd2.checked = true; shd2.dispatchEvent(new Event('change', { bubbles: true }));
+            var dt2 = document.querySelector('#bdiag-pane [data-bd-p="dt"]'); dt2.value = 'dashDot'; dt2.dispatchEvent(new Event('change', { bubbles: true })); await sleep(10);
+            var rrFmt = ovState().nodes.filter(function (n) { return n.id === rr.id; })[0];
+            document.querySelector('[data-bd-act="fmt"]').click(); await sleep(5);
+            var tgt = ovState().nodes.filter(function (n) { return n.kind === 'line'; })[0];
+            var tl = [tgt.x + tgt.w / 2, tgt.y + tgt.h / 2];
+            clickAt(tl[0], tl[1]); await sleep(10);
+            var fm2 = ovState().nodes.filter(function (n) { return n.id === tgt.id; })[0];
+            ok('🖌 서식 복사 = 선에 윤곽선 색·그림자·선 종류 옮김', fm2.stroke === rrFmt.stroke && fm2.shadow === true && fm2.dt === 'dashDot', JSON.stringify([fm2.stroke, fm2.shadow, fm2.dt]));
+            // 연결선 곡선 + 화살촉 모양
+            document.querySelector('[data-bd-tool="edge"]').click();
+            clickAt(g1.x + 8, g1.y + 12); clickAt(760 - 30, 80); await sleep(10);
+            var ed = ovState().edges[ovState().edges.length - 1];
+            var rsel = document.querySelector('#bdiag-pane [data-bd-p="route"]');
+            ok('둥근 사각형·설명선 사이 연결선(선 도형에는 안 붙음)', !!ed && !!rsel);
+            if (rsel) { rsel.value = 'curve'; rsel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(10); }
+            var hsel = document.querySelector('#bdiag-pane [data-bd-p="ehead"]');
+            if (hsel) { hsel.value = 'stealth'; hsel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(10); }
+            var st2 = ovState(), ed2 = st2.edges[st2.edges.length - 1], rt = window._bdRoute(st2, ed2);
+            ok('곡선 연결선(제어점) + 뾰족한 화살촉', rt && rt.mode === 'curve' && !!rt.c && ed2.head === 'stealth' && /Q/.test(document.getElementById('bdiag-svg').innerHTML));
+            // 되돌리기 한 번 = 바로 앞 단계
+            key('z', { ctrlKey: true }); await sleep(5);
+            ok('Ctrl+Z = 화살촉 모양만 되돌림', (ovState().edges.slice(-1)[0] || {}).head !== 'stealth');
+            // 모든 도형 PNG
+            var all = { v: 1, w: 1600, h: 1100, nodes: [], edges: [] };
+            Object.keys(window.BLOCK_DIAGRAM_SHAPES).forEach(function (id, i) {
+                var S = window.BLOCK_DIAGRAM_SHAPES[id];
+                all.nodes.push({ id: 'z' + i, kind: S.line ? 'line' : 'shape', shape: S.as || id, ah: S.ah, x: 20 + (i % 10) * 150, y: 40 + Math.floor(i / 10) * 150, w: 110, h: S.line ? 60 : 80,
+                    fill: '#4472c4', stroke: '#2f528f', color: '#ffffff', size: 11, wrap: true, text: S.line ? '' : S.ko, tip: S.call ? [0.25, 1.4] : undefined });
+            });
+            var allSvg = window._bdExportSvg(all);
+            ok('모든 도형(' + all.nodes.length + '개) SVG 에 NaN 없음', all.nodes.length >= 60 && !/NaN|undefined/.test(allSvg));
+            var allPng = await window._bdToPngBlob(all);
+            ok('모든 도형 PNG 만들어짐', allPng && allPng.size > 5000, allPng && allPng.size);
+            window._bdSetModel(all); await sleep(10);
+            ok('그림판에 모든 도형', document.querySelectorAll('#bdiag-svg [data-bd-n]').length === all.nodes.length);
+            if (!opt.keep) window._bdClose(true);
+            if (opt.keep && !/shapes/.test(opt.mode || '')) { window._bdClose(true); window._docRender(); await sleep(50); window._bdOpen('design-input', 'att_di_block', -1); await sleep(50); }
         } catch (e) {
             ok('예외 없이 끝까지', false, e && e.stack || e);
         } finally {

@@ -21,8 +21,10 @@ f.onload = function () {
       var s = W.document.createElement('script');
       s.src = 'tests/block-diagram.browser.js?v=' + Date.now();
       await new Promise(function (r, j) { s.onload = r; s.onerror = j; W.document.body.appendChild(s); });
-      var res = await W.__bdTest({ force: true, keep: /shot/.test(location.search) });
+      // ?shot=1 = 앱 정보 배치를 열어 둔다 · ?shot=1&shapes=1 = 모든 도형을 그림판에 펼쳐 둔다
+      var res = await W.__bdTest({ force: true, keep: /shot/.test(location.search), mode: /shapes/.test(location.search) ? 'shapes' : '' });
       out.textContent = (res.log || []).join('\n');
+      if (/gal=1/.test(location.search)) { var gb = W.document.querySelector('[data-bd-act="gal"]'); if (gb) gb.click(); }   // ?shot=1&gal=1 → 도형 갤러리를 연 채로
       if (/png/.test(location.search)) {   // ?shot=1&png=1 → 문서에 들어갈 PNG 를 그대로 보여 준다
         var bl = await W._bdToPngBlob(W._bdState());
         var im = document.createElement('img'); im.src = URL.createObjectURL(bl); im.style.cssText = 'border:1px solid #ccc; max-width:1400px;';
