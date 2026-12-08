@@ -20,8 +20,14 @@
         { name: '결정·요청', color: '#e8a33d', cards: [{ title: 'Diffuser 재질 변경', line: '2일째', meter: { blocked: 0, total: 5 } }] },
         { name: '진행 중', color: 'var(--ui-accent)', cards: [{ title: 'UL 인증', line: '10일째', meter: { blocked: 0, total: 9 } }] }] }));
     res.push((out.querySelectorAll('.qa-viz [onclick*=wbOpenBundle]').length === 2 ? 'PASS' : 'FAIL') + ' 보드 카드 누르면 열기 2장');
+    window._jiraOpenIssueModal = function (k) { window.__jiraOpened = k; };
+    window._qaJiraVisual([{ key: 'GABJO-13', summary: '비포장 진동 후 중앙부 탄화현상', status: 'Open', priority: '크리티컬', assignee: '박지웅', updated: '2026-12-08' },
+        { key: 'GABJO-8', summary: '신뢰성 시험', status: 'In Progress', priority: '주요', assignee: '박용훈', updated: '2026-12-01' },
+        { key: 'GABJQ-5', summary: '휘도 저하', status: 'Resolved', priority: 'Minor', assignee: '', updated: '2026-11-20' }], 'JIRA 합성').forEach(put);
+    var jc = [...out.querySelectorAll('[onclick*=_jiraOpenIssueModal]')]; if (jc[0]) jc[0].click();
+    res.push((jc.length === 3 && window.__jiraOpened === 'GABJO-13' ? 'PASS' : 'FAIL') + ' JIRA 보드 3건·누르면 상세(' + window.__jiraOpened + ')');
     var svgs = out.querySelectorAll('svg');
-    res.push((svgs.length === 3 ? 'PASS' : 'FAIL') + ' 차트 3개');
+    res.push((svgs.length === 4 ? 'PASS' : 'FAIL') + ' 차트 4개(JIRA 담당자 막대 포함)');
     // 글자 크기 — 말풍선 폭에서 실제 그려진 글자 높이가 9px 이상이어야 읽힌다
     var small = 0; out.querySelectorAll('svg text').forEach(function (t) { var h = t.getBoundingClientRect().height; if (h && h < 10.5) small++; });
     res.push((small === 0 ? 'PASS' : 'FAIL') + ' 작은 글자 ' + small + '개(10.5px 미만)');

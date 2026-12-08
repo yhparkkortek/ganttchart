@@ -167,10 +167,11 @@
         cols.forEach(function (c) {
             h += '<div style="flex:1 1 0; min-width:0; background:#f8f9fa; border-radius:8px; padding:6px;">'
                + '<div style="font-weight:600; font-size:13px; color:' + c.color + '; border-bottom:2px solid ' + c.color + '; padding:2px 2px 4px; margin-bottom:6px;">' + esc(c.name) + ' <span style="color:#888; font-weight:400;">' + c.cards.length + '</span></div>';
-            c.cards.slice(0, 8).forEach(function (k) {
+            c.cards.slice(0, o.perCol || 8).forEach(function (k) {
                 var pct = k.meter && k.meter.total ? Math.round(k.meter.blocked / k.meter.total * 100) : 0;
-                h += '<div' + (k.id ? ' onclick="event.stopPropagation(); window.wbOpenBundle && window.wbOpenBundle(\'' + esc(String(k.id).replace(/'/g, '')) + '\')" title="' + esc(T('누르면 이 카드를 엽니다', 'Open this card')) + '"' : '')
-                   + ' style="background:#fff; border:1px solid var(--ui-cell-line, #dde3ea); border-left:3px solid ' + c.color + '; border-radius:6px; padding:6px 8px; margin-bottom:6px;' + (k.id ? ' cursor:pointer;' : '') + '">'
+                var oc = k.open ? k.open : (k.id ? 'window.wbOpenBundle && window.wbOpenBundle(\'' + esc(String(k.id).replace(/'/g, '')) + '\')' : '');
+                h += '<div' + (oc ? ' onclick="event.stopPropagation(); ' + oc + '" title="' + esc(k.openTip || T('누르면 이 카드를 엽니다', 'Open this card')) + '"' : '')
+                   + ' style="background:#fff; border:1px solid var(--ui-cell-line, #dde3ea); border-left:3px solid ' + (k.color || c.color) + '; border-radius:6px; padding:6px 8px; margin-bottom:6px;' + (oc ? ' cursor:pointer;' : '') + '">'
                    + '<div style="font-size:12.5px; font-weight:600; color:#333; line-height:1.35; overflow-wrap:anywhere;">' + esc(k.title) + '</div>'
                    + (k.line ? '<div style="font-size:11.5px; color:#666; margin-top:3px; line-height:1.35; overflow-wrap:anywhere;">' + esc(k.line) + '</div>' : '')
                    + (k.warn ? '<div style="font-size:11.5px; color:var(--doc-label-mark, #e03131); margin-top:2px;">' + esc(k.warn) + '</div>' : '')
@@ -178,7 +179,7 @@
                         + '<div style="font-size:10.5px; color:#888; margin-top:1px;">' + esc(T('업무 ', 'tasks ') + k.meter.total + (k.meter.blocked ? T(' · 막힌 ', ' · blocked ') + k.meter.blocked : '')) + '</div>' : '')
                    + '</div>';
             });
-            if (c.cards.length > 8) h += '<div style="font-size:11px; color:#888;">' + esc(T('외 ' + (c.cards.length - 8) + '장', (c.cards.length - 8) + ' more')) + '</div>';
+            var pc = o.perCol || 8; if (c.cards.length > pc) h += '<div style="font-size:11px; color:#888;">' + esc(T('외 ' + (c.cards.length - pc) + (o.unitWord || '장'), (c.cards.length - pc) + ' more')) + '</div>';
             h += '</div>';
         });
         h += '</div>';
@@ -192,6 +193,50 @@
         (window._ganttQaHistory = window._ganttQaHistory || []).push({ role: 'ai', rawHtml: true, text: html, viz: true });
         return true;
     };
+    // 🪐 [2026-12-08 사용자 요청 "JIRA 관련 질의응답도"] JIRA 목록 답 → 상태별 보드(우선순위 색, 누르면 이슈 상세) + 담당자별 막대
+    window.QA_JIRA_VIZ = window.QA_JIRA_VIZ || {
+        tools: ['jira_search', 'jira_project_issues'], minRows: 2, perCol: 6,
+        // 상태 → 칸 순서·색(모르는 상태는 뒤로, 회색). 이 JIRA(5.2) 상태 이름은 영어·한글이 섞인다
+        statusOrder: [
+            { re: /open|열림|오픈|reopen|다시/i, color: '#e03131', ko: '열림' },
+            { re: /progress|진행/i, color: '#e8a33d', ko: '진행 중' },
+            { re: /resolv|해결/i, color: '#5b8def', ko: '해결됨' },
+            { re: /close|닫힘|완료|종료|done/i, color: '#5a9e4b', ko: '닫힘' }
+        ],
+        priorityColor: [ { re: /blocker|크리티컬|critical|1/i, color: '#e03131' }, { re: /major|주요/i, color: '#e8a33d' } ]
+    };
+    window._qaJiraVisual = function (rows, title) {
+        var J = window.QA_JIRA_VIZ;
+        rows = (rows || []).filter(function (r) { return r && r.key; });
+        if (rows.length < J.minRows) return [];
+        var cols = {}, order = [];
+        rows.forEach(function (r) {
+            var st = String(r.status || '(상태 없음)');
+            if (!cols[st]) {
+                var hit = J.statusOrder.filter(function (x) { return x.re.test(st); })[0];
+                cols[st] = { name: st, color: hit ? hit.color : '#888', rank: hit ? J.statusOrder.indexOf(hit) : 99, cards: [] };
+                order.push(st);
+            }
+            var pc = J.priorityColor.filter(function (x) { return x.re.test(String(r.priority || '')); })[0];
+            var upd = String(r.updated || '').slice(0, 10);
+            cols[st].cards.push({ title: r.key + ' ' + String(r.summary || '').slice(0, 60),
+                line: [r.priority, r.assignee ? '👤 ' + r.assignee : T('담당 없음', 'unassigned'), upd ? T('변경 ', 'upd ') + upd.slice(5) : ''].filter(Boolean).join(' · '),
+                color: pc ? pc.color : null,
+                open: 'window._jiraOpenIssueModal && window._jiraOpenIssueModal(\'' + esc(String(r.key).replace(/[^A-Za-z0-9_-]/g, '')) + '\')',
+                openTip: T('누르면 이슈 상세 창', 'Open issue details') });
+        });
+        var colList = order.map(function (k) { return cols[k]; }).sort(function (a, b) { return a.rank - b.rank; });
+        var out = [];
+        var bd = board({ title: (title || 'JIRA') + ' — ' + rows.length + T('건 상태별', ' by status'), cols: colList, perCol: J.perCol, unitWord: '건',
+                         foot: T('카드를 누르면 이슈 상세 창이 열립니다 · 왼쪽 띠 = 우선순위(빨강 크리티컬·주황 주요)', 'Click to open the issue · left stripe = priority') });
+        if (bd) out.push(bd);
+        var by = {}; rows.forEach(function (r) { var a = r.assignee || T('(담당 없음)', '(none)'); by[a] = (by[a] || 0) + 1; });
+        var ks = Object.keys(by);
+        if (ks.length >= 2) out.push(bars({ title: (title || 'JIRA') + T(' — 담당자별', ' — by assignee'), oneColor: true, unit: T('건', ''),
+            items: ks.sort(function (a, b) { return by[b] - by[a]; }).map(function (a) { return { label: a, value: by[a] }; }) }));
+        return out;
+    };
+
     (function wrap(tries) {
         var orig = window._qaAttachRowChips;
         if (typeof orig !== 'function') { if (tries > 0) setTimeout(function () { wrap(tries - 1); }, 500); return; }
@@ -199,6 +244,9 @@
         window._qaAttachRowChips = function (calls) {
             var n = orig.apply(this, arguments) || 0, seen = {};
             (calls || []).forEach(function (c) {
+                if (c && c.ok && !c.visual && (window.QA_JIRA_VIZ.tools || []).indexOf(c.id) >= 0 && Array.isArray(c.rows)) {
+                    try { var jv = window._qaJiraVisual(c.rows, 'JIRA' + (c.args && c.args.jql ? '' : '')); if (jv.length) c.visual = jv; } catch (e) { /* 그림 없이 */ }
+                }
                 if (!c || !c.ok || !c.visual) return;
                 (Array.isArray(c.visual) ? c.visual : [c.visual]).forEach(function (v) {
                     var h = typeof v === 'string' ? v : (v && v.html);
