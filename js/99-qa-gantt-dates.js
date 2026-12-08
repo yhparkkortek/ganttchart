@@ -734,20 +734,21 @@
             var bl = 0, de = 0; h.leaves.forEach(function (x) { if (x.mail) return; if (x.kind === 'blocked') bl++; if (x.kind === 'decision') de++; });
             rows.push({ src: src, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
         });
-        rows.sort(function (a, b) { return (b[met.id] - a[met.id]) || (b.late - a.late); });
+        var asc = /낮은|적은|덜\s|최저|꼴찌|안\s*된/.test(q);   // "완료율이 가장 낮은" — 오름차순
+        rows.sort(function (a, b) { return (asc ? ((a.total ? 0 : 1) - (b.total ? 0 : 1)) || (a[met.id] - b[met.id]) : b[met.id] - a[met.id]) || (b.late - a.late); });
         var dupL = {}; rows.forEach(function (r) { dupL[r.src.label] = (dupL[r.src.label] || 0) + 1; });
         var nm = function (r) { return cell(r.src.label).slice(0, 34) + (dupL[r.src.label] > 1 && r.src.file ? ' (' + cell(r.src.file).slice(0, 26) + ')' : ''); };
-        var L = ['📊 **' + T('프로젝트 ' + rows.length + '개 비교', rows.length + ' projects') + '** — ' + T('정렬: ', 'sorted by ') + met.ko + T(' 많은 순', ' desc'),
+        var L = ['📊 **' + T('프로젝트 ' + rows.length + '개 비교', rows.length + ' projects') + '** — ' + T('정렬: ', 'sorted by ') + met.ko + (asc ? T(' 낮은 순', ' asc') : T(' 높은(많은) 순', ' desc')),
                  '', '| ' + T('프로젝트', 'Project') + ' | ' + T('업무', 'Tasks') + ' | ' + T('할 일', 'Todo') + ' | ' + T('막힌 일', 'Blocked') + ' | ' + T('결정·요청', 'Decision') + ' | ' + T('지연', 'Late') + ' | ' + T('완료율', 'Done %') + ' |',
                  '|---|---|---|---|---|---|---|'];
         rows.slice(0, 40).forEach(function (r) { L.push('| ' + nm(r) + ' | ' + r.total + ' | ' + r.todo + ' | ' + r.blocked + ' | ' + r.decision + ' | ' + r.late + ' | ' + r.rate + '% |'); });
-        if (rows.length) { var top = rows[0]; L.push('', T('➡️ ' + met.ko + ' 가 가장 많은 프로젝트: **' + nm(top) + '** (' + top[met.id] + (met.id === 'rate' ? '%' : '건') + ')', '➡️ Top: ' + nm(top))); }
+        if (rows.length) { var top = rows[0]; L.push('', T('➡️ ' + met.ko + (asc ? ' 가 가장 낮은' : ' 가 가장 많은') + ' 프로젝트: **' + nm(top) + '** (' + top[met.id] + (met.id === 'rate' ? '%' : '건') + ')', '➡️ Top: ' + nm(top))); }
         L.push('', T('ℹ️ 간트 리프 업무만 셌고 메일에서 들어온 행(사건)은 뺐습니다. 지연 = 마감이 지난 미완료(같은 규칙).', 'ℹ️ Leaf tasks only, mail rows excluded.'));
         if (got.note) L.push(got.note);
         var vz = [];
         if (window._qaViz && rows.length > 1) {
-            var it = rows.filter(function (r) { return r[met.id] > 0; }).slice(0, 15).map(function (r) { return { label: nm(r), value: r[met.id] }; });
-            if (it.length) vz.push({ html: window._qaViz.bars({ title: T('프로젝트별 ', 'By project — ') + met.ko, oneColor: true, unit: met.id === 'rate' ? '%' : T('건', ''), items: it }) });
+            var it = rows.filter(function (r) { return asc ? r.total > 0 : r[met.id] > 0; }).slice(0, 15).map(function (r) { return { label: nm(r), value: r[met.id] }; });
+            if (it.length) vz.push({ html: window._qaViz.bars({ title: T('프로젝트별 ', 'By project — ') + met.ko + (asc ? T(' (낮은 순)', ' (lowest)') : ''), oneColor: true, unit: met.id === 'rate' ? '%' : T('건', ''), items: it }) });
         }
         return { count: rows.length, summary: L.join('\n'), visual: vz };
     };
