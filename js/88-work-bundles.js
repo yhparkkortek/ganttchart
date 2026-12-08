@@ -1915,8 +1915,23 @@
             if (s.lastTodo) L.push('  최근 할 일: ' + String(s.lastTodo).slice(0, 140));
             if (b.story && b.story.text) L.push('  AI 요약: ' + String(b.story.text).slice(0, 200));
         });
-        L.push('', '(이슈 카드 보드와 같은 계산. 막힘·결정·요청이 먼저, 그 상태로 오래된 순.)');
-        return { count: rows.length, summary: L.join('\n') };
+        L.push('', '(이슈 카드 보드와 같은 계산. 막힘·결정·요청이 먼저, 그 상태로 오래된 순. 보드 그림은 답 아래 따로 붙는다.)');
+        // 🎯 [2026-12-08 사용자 요청 "이슈카드도 그림 도표 형태로"] 보드 그림(js/101) — 같은 rows 로, 상태별 칸
+        var viz = null;
+        if (window._qaViz && window._qaViz.board) {
+            var COL = { '막힘': '#e03131', '대기': '#e8a33d', '진행': 'var(--ui-accent, #00707d)', '완료': '#5a9e4b' };
+            viz = window._qaViz.board({ title: '내 이슈 카드 ' + rows.length + '장 — 상태별',
+                cols: ['막힘', '대기', '진행', '완료'].map(function (st) {
+                    return { name: (ST_NAME[st] || [st])[0], color: COL[st], cards: rows.filter(function (s) { return s.status === st; }).map(function (s) {
+                        var b = s.b;
+                        return { id: b.id, title: b.title || '(제목 없음)',
+                                 line: [s.statusDays != null ? s.statusDays + '일째' : '', s.staleDays != null ? '마지막 움직임 ' + s.staleDays + '일 전' : '', (b.jira || []).length ? 'JIRA ' + b.jira.slice(0, 2).join(',') : ''].filter(Boolean).join(' · '),
+                                 warn: b.due ? (s.overdue ? '기한 지남 ' + b.due : (s.dLeft != null && s.dLeft <= 7 ? '기한 D-' + s.dLeft : '')) : '',
+                                 meter: { blocked: s.blocked || 0, total: s.mem.length } };
+                    }) };
+                }) });
+        }
+        return { count: rows.length, summary: L.join('\n'), visual: viz ? { html: viz } : null };
     };
 
     // 🎯 보드 — 상태별 칸(볼 상태는 위에서 고른다), 내 카드 또는 팀 전체. (마일스톤별 보기는 2026-12-03 삭제)

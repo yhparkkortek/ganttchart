@@ -584,7 +584,7 @@
     window.QA_SPEC_WORD_ALIASES = window.QA_SPEC_WORD_ALIASES || {
         '소비전력': ['power', 'consumption', 'watt'], '전력': ['power'], '전원': ['power', 'input voltage'], '전압': ['voltage'], '전류': ['current'],
         '밝기': ['brightness', 'luminance'], '휘도': ['brightness', 'luminance'], '해상도': ['pixel', 'resolution'], '패널': ['panel'],
-        '터치': ['touch'], '명암': ['contrast'], '시야각': ['viewing'], '온도': ['temperature'], '습도': ['humidity'], '무게': ['weight'],
+        '터치': ['touch'], '명암': ['contrast'], '시야각': ['viewing'], '온도': ['temperature', 'environment', 'operating', 'storage'], '습도': ['humidity'], '무게': ['weight'],
         '크기': ['size', 'dimension', 'outline'], '사이즈': ['size', 'dimension', 'outline'], '두께': ['thickness'], '색좌표': ['color coordinate'],
         '색온도': ['color temp'], '색재현': ['gamut'], '균일도': ['uniformity'], '응답': ['response'], '인증': ['certification'], '펌웨어': ['f/w', 'firmware'],
         '보드': ['board'], '백라이트': ['back light', 'led'], '유리': ['glass'], '커넥터': ['connector'], '감마': ['gamma'], '수명': ['life']

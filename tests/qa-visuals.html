@@ -15,6 +15,11 @@
     var px = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#cde"/><text x="10" y="35">IMG</text></svg>');
     // 그림 격자는 data: 를 거르므로 상대 주소(없는 파일)로 — 깨짐 표시(⚠️)까지 본다
     put(V.images({ title: '그림', list: [{ url: 'nope-a.png', title: '제품 사진 1', sub: 'a.jpg' }, { url: 'nope-b.png', title: '라벨 124291', sub: '제품' }, { url: 'x.dwg', isImg: false, title: '분해도', sub: 'MVD' }] }));
+    put(V.board({ title: '내 이슈 카드 4장 — 상태별', cols: [
+        { name: '막힘', color: '#e03131', cards: [{ id: 'b1', title: 'GABJO-13 비포장 진동 후 중앙부 탄화현상', line: '4일째 · 마지막 움직임 7일 전 · JIRA GABJO-13', meter: { blocked: 3, total: 14 } }, { id: 'b2', title: '신뢰성', line: '4일째', warn: '기한 D-3', meter: { blocked: 8, total: 27 } }] },
+        { name: '결정·요청', color: '#e8a33d', cards: [{ title: 'Diffuser 재질 변경', line: '2일째', meter: { blocked: 0, total: 5 } }] },
+        { name: '진행 중', color: 'var(--ui-accent)', cards: [{ title: 'UL 인증', line: '10일째', meter: { blocked: 0, total: 9 } }] }] }));
+    res.push((out.querySelectorAll('.qa-viz [onclick*=wbOpenBundle]').length === 2 ? 'PASS' : 'FAIL') + ' 보드 카드 누르면 열기 2장');
     var svgs = out.querySelectorAll('svg');
     res.push((svgs.length === 3 ? 'PASS' : 'FAIL') + ' 차트 3개');
     // 글자 크기 — 말풍선 폭에서 실제 그려진 글자 높이가 9px 이상이어야 읽힌다

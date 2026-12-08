@@ -875,6 +875,18 @@
             try { text = msParsed ? window._qaMilestoneAnswer(msParsed, null, src.srcs, src.note) : window._qaGanttDatesAnswer(parsed, null, src.srcs, src.note); }
             catch (e) { text = '⚠️ ' + T('간트에서 읽지 못했습니다: ', 'Could not read the Gantt: ') + e.message; }
             H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
+            // 📊 [2026-12-08 실측] "지연 업무 담당자별로 그래프로 보여줘" — 표만 나왔다 → 담당별 막대(같은 고르기 결과로)
+            if (parsed && window._qaViz && window._qaPushVisual && /그래프|차트|도표|그림|시각화|담당자?\s*별|사람\s*별/.test(q)) {
+                (src.srcs || []).slice(0, 4).forEach(function (s1) {
+                    try {
+                        var pk = window._qaGanttDatesPick(parsed, new Date(), s1), by = {};
+                        (pk.rows || []).forEach(function (x) { var w = String(x.who || '').trim() || T('(담당 없음)', '(none)'); by[w] = (by[w] || 0) + 1; });
+                        var items = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).map(function (w) { return { label: w, value: by[w] }; });
+                        var bv = items.length ? window._qaViz.bars({ title: s1.label + ' — ' + (parsed.kind && parsed.kind.ko ? parsed.kind.ko : T('업무', 'tasks')) + T(' 담당별', ' by owner'), items: items, unit: T('건', ''), oneColor: true }) : '';
+                        if (bv) window._qaPushVisual(bv);
+                    } catch (e) { /* 그림 없이 */ }
+                });
+            }
             if (msParsed && window._qaViz && window._qaPushVisual) {
                 (src.srcs || []).slice(0, 4).forEach(function (s1) {
                     try { var tv = window._qaViz.timeline({ title: s1.label + ' — ' + T('마일스톤', 'milestones'), stages: msStagesOf(s1) }); if (tv) window._qaPushVisual(tv); } catch (e) { /* 그림 없이 */ }

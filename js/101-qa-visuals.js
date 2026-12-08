@@ -159,7 +159,32 @@
         document.addEventListener('keydown', onKey, true);
         document.body.appendChild(ov);
     };
-    window._qaViz = { bars: bars, grouped: grouped, timeline: timeline, images: images, box: box };
+    /** 🎯 이슈 카드 보드 — cols [{name, color, cards:[{title, line, meter:{blocked,total}, id, warn}]}] (상태별 칸, 카드 누르면 그 카드 열기) */
+    function board(o) {
+        var cols = (o.cols || []).filter(function (c) { return c && (c.cards || []).length; });
+        if (!cols.length) return '';
+        var h = '<div style="display:flex; gap:8px; align-items:flex-start; overflow-x:auto;">';
+        cols.forEach(function (c) {
+            h += '<div style="flex:1 1 0; min-width:130px; background:#f8f9fa; border-radius:8px; padding:6px;">'
+               + '<div style="font-weight:600; font-size:13px; color:' + c.color + '; border-bottom:2px solid ' + c.color + '; padding:2px 2px 4px; margin-bottom:6px;">' + esc(c.name) + ' <span style="color:#888; font-weight:400;">' + c.cards.length + '</span></div>';
+            c.cards.slice(0, 8).forEach(function (k) {
+                var pct = k.meter && k.meter.total ? Math.round(k.meter.blocked / k.meter.total * 100) : 0;
+                h += '<div' + (k.id ? ' onclick="event.stopPropagation(); window.wbOpenBundle && window.wbOpenBundle(\'' + esc(String(k.id).replace(/'/g, '')) + '\')" title="' + esc(T('누르면 이 카드를 엽니다', 'Open this card')) + '"' : '')
+                   + ' style="background:#fff; border:1px solid var(--ui-cell-line, #dde3ea); border-left:3px solid ' + c.color + '; border-radius:6px; padding:6px 8px; margin-bottom:6px;' + (k.id ? ' cursor:pointer;' : '') + '">'
+                   + '<div style="font-size:12.5px; font-weight:600; color:#333; line-height:1.35;">' + esc(k.title) + '</div>'
+                   + (k.line ? '<div style="font-size:11.5px; color:#666; margin-top:3px; line-height:1.35;">' + esc(k.line) + '</div>' : '')
+                   + (k.warn ? '<div style="font-size:11.5px; color:var(--doc-label-mark, #e03131); margin-top:2px;">' + esc(k.warn) + '</div>' : '')
+                   + (k.meter && k.meter.total ? '<div style="margin-top:5px; height:6px; background:#eef1f4; border-radius:3px; overflow:hidden;" title="' + esc(T('막힌 업무 ', 'blocked ') + k.meter.blocked + ' / ' + k.meter.total) + '"><div style="height:100%; width:' + Math.max(pct, k.meter.blocked ? 4 : 0) + '%; background:#e03131;"></div></div>'
+                        + '<div style="font-size:10.5px; color:#888; margin-top:1px;">' + esc(T('업무 ', 'tasks ') + k.meter.total + (k.meter.blocked ? T(' · 막힌 ', ' · blocked ') + k.meter.blocked : '')) + '</div>' : '')
+                   + '</div>';
+            });
+            if (c.cards.length > 8) h += '<div style="font-size:11px; color:#888;">' + esc(T('외 ' + (c.cards.length - 8) + '장', (c.cards.length - 8) + ' more')) + '</div>';
+            h += '</div>';
+        });
+        h += '</div>';
+        return box(o.title, h, o.foot || T('카드를 누르면 이슈 카드 창에서 열립니다 · 빨간 막대 = 막힌 업무 비율', 'Click a card to open it · red bar = blocked share'), true);
+    }
+    window._qaViz = { board: board, bars: bars, grouped: grouped, timeline: timeline, images: images, box: box };
 
     // ── 답 말풍선 뒤에 붙이기 — 행 칩 표와 같은 자리(js/04h `_qaAttachRowChips` 를 감싼다) ──
     window._qaPushVisual = function (html) {
