@@ -658,6 +658,7 @@
                         grp[k].forEach(function (x) { if (shown < 60) { L.push(lineOf(x, false)); shown++; } });
                     });
                     if (open.length > shown) L.push(T('- … 외 ' + (open.length - shown) + '건', '- … ' + (open.length - shown) + ' more'));
+                    if (order.length === 1 && !open[0].who) L.push('', T('ℹ️ 이 업무들은 간트에 담당 구분(HW·SW·기구…)이 비어 있어 사람별로 나눌 수 없습니다 — 간트 업무명 칸에서 구분을 정하면 프로젝트 멤버 이름으로 묶입니다.', 'ℹ️ These tasks have no owner category in the Gantt chart.'));
                 } else {
                     open.slice(0, 15).forEach(function (x) { L.push(lineOf(x, true)); });
                     if (open.length > 15) L.push(T('- … 외 ' + (open.length - 15) + '건', '- … ' + (open.length - 15) + ' more'));

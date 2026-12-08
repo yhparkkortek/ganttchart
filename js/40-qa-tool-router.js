@@ -76,7 +76,7 @@
         // 이 앱 자체 데이터 — 그룹웨어 '보고'·메일 서버 미분류 큐로 새던 질문(2026-12-07 실측)
         { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine', args: {} },
         { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } },
-        { re: /M\.C|\bMC\b|원가|재료비|판가|판매\s*가|(패널|터치|tsp|ad\s*bd|보드|컨버터|부품|하네스|유리|glass).{0,8}(가격|단가|얼마)/i, not: /\d{6}/,
+        { re: /M\.C|\bMC\b|원가|재료비|판가|판매\s*가|(패널|터치|tsp|ad\s*bd|보드|컨버터|부품|하네스|유리|glass).{0,8}(가격|단가|얼마)/i, not: /\d{6}|bom|비오엠/i,     // [2026-12-08] "BOM 총 재료비" 는 BOM 도구만(M.C 가 같이 오면 AI 가 M.C 로 답했다)
           id: 'qa_project_mc', argsFrom: function (q) { return { q: q }; } },     // 자재번호가 있으면 SAP 단가 질문
         { re: /마일\s*스톤|milestone/i, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 사용자 요청] PM 점검·주간 돌아보기 — 현황/문제점/막힌 일/요청/놓친 업무/오염/배열, 이번 주 이슈·다음 주 준비
