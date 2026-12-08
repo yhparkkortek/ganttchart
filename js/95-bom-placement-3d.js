@@ -54,6 +54,11 @@
         handleArrow: 1.9,            // 조절점 양쪽 화살(끌 수 있는 방향) 길이 = 공 반지름 × 이 값
         harnessClear: 0.03,          // 커넥터에서 바깥(부품 면에서 수직)으로 띄우는 기본 거리 = 모델 크기 × 이 비율
         maxLabels: 400,
+        animSmall: 0.05,             // 🎬 조립 애니메이션 — 가장 큰 조각이 모델 큰 변 × 이 값보다 작으면 "작은 부품"(나사·너트, 빼기/함께/따로 선택)
+        animDist: 0.35,              //   부품이 날아오는 거리 = 모델 큰 변 × 이 값(쌓인 축으로)
+        animStepSec: 0.9,            //   한 단계 움직이는 시간(1× 기준)
+        animPauseSec: 0.35,          //   연속 재생 때 단계 사이 쉼
+        animHlColor: 0x1d5c24,       //   지금 단계 부품 강조(발광색)
         cacheVer: 1,                 // 저장본 형식 — 읽는 방식이 바뀌면 올린다(옛 저장본은 무시하고 다시 읽는다)
         cacheSuffix: '.mesh.gz',     // 원본 옆에 '<원본이름>.mesh.gz'
         backend: 'http://127.0.0.1:5000',
@@ -246,6 +251,7 @@
             + B('hshow', _t('하네스 보기', 'Show harness'), _t('그린 하네스를 보이기/감추기 — 감추면 하네스 코드 칩도 같이 숨는다', 'Show/hide harnesses'))
             + B('hroute', '⌐ ' + _t('꺾은선', 'Elbow'), _t('고른 하네스를 꺾은선 ↔ 곡선으로 — 꺾은선은 노란 점을 끌어 꺾이는 자리를 옮긴다(부품을 돌아가게)', 'Toggle selected harness elbow/curve'))
             + B('tree', '🔍 ' + _t('부품 목록', 'Parts'), _t('부품 이름으로 찾아 고르기 — 안쪽에 가려 누를 수 없는 부품(보드 등)도', 'Find parts by name — even hidden inside'))
+            + B('anim', '🎬 ' + _t('조립 순서', 'Assembly'), _t('조립 순서 애니메이션 — 축 방향 층 순서로 하나씩 들어와 앉는다 · 정방향/역방향 · 한 단계씩 · 연속 · 작은 부품 빼기', 'Assembly sequence animation'))
             + B('shot', '📸 ' + _t('도면으로', 'To drawing'), _t('지금 화면을 2D 도면으로 등록(그 위에 지시선 핀)', 'Save this view as a 2D drawing'))
             + (window._bpChipBtnHtml ? window._bpChipBtnHtml() : '') + '</span></div>'
             + '<div class="b3-tree" style="display:none; position:absolute; left:8px; top:40px; bottom:30px; width:300px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden;">'
@@ -253,6 +259,7 @@
             + '<button data-b3="tree" title="' + _esc(_t('닫기', 'Close')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + '">✕</button></div>'
             + '<div class="b3-tree-list" style="flex:1; min-height:0; overflow-y:auto; font-size:12px;"></div>'
             + '<div style="padding:5px 8px; border-top:1px solid #e3e8ee; font-size:11px; color:#888;">' + _esc(_t('누르면 고르기(초록·나머지 반투명) → 왼쪽 BOM 목록을 누르면 그 코드가 붙습니다', 'Click to select, then click a BOM item on the left')) + '</div></div>'
+ + animBarHtml()
             + '<div class="b3-labels" style="position:absolute; inset:0; z-index:2; pointer-events:none; overflow:hidden;"></div>'
             + '<div class="b3-status" style="position:absolute; left:8px; bottom:8px; right:8px; z-index:3; font-size:11.5px; color:#555; pointer-events:none; text-shadow:0 0 3px #fff;"></div>'
             + '<div class="b3-wait" style="position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; background:#f4f6f8; color:#666; font-size:12.5px; text-align:center; padding:20px;"></div>';
@@ -416,6 +423,7 @@
         v.sheet = cur; v.sel = '';
         regroupCalc(cur, v); groupGeom(v);
         if (on) autoAssign(cur, v);
+        if (v.anim) animRebuild(v);
         applyPos(cur, v);
         if (ii.dirty) ii.dirty();
         var n = on ? Object.keys(v.groups).filter(function (x) { return (v.groups[x] || []).some(function (p) { return (p.userData.chain || []).some(function (c) { return c.p === target; }); }); }).length : 1;
@@ -540,6 +548,7 @@
     };
     // 분해·끌어 옮긴 자리 반영 — 자리 = 분해(방향 × 비율) + 사람이 옮긴 만큼(sheet.moves, 저장)
     var applyPos = function (sh, v) {
+        if (v.anim) { animPose(v); return; }   // 🎬 조립 애니메이션 중엔 애니메이션이 자리를 정한다
         var mv = (sh && sh.moves) || {}, f = v.explode * C.explodeMax;
         // ↕ [2026-12-07 사용자 요청 "사방이 아니라 수직 방향으로 분해"] 축 방향 분해 — 쌓인 방향(가장 얇은 축) 성분만, 순서는 그대로 두고 키운다
         //    [같은 날 2차 "첨부 정도는 벌어져야"] 원래 자리 차이에 비례하면 얇게 겹친 판들이 거의 안 벌어진다 →
@@ -627,10 +636,10 @@
         };
         // 판 바깥 작은 부품: 층·쪽마다 "판에서 먼 면까지 거리"로 줄을 나눈다 — 쉴드가 보드를 감싸 중심이 같아도
         //   쉴드의 먼 면이 더 멀어서 보드 다음 줄로 간다
-        var lifted = {};   // '층|쪽' → [{g, d}]
+        var lifted = {}, lay = {}, base = {};   // '층|쪽' → [{g, d}] · 부품 → 층 · 층 → 기본 거리(🎬 조립 단계용)
         gids.forEach(function (g) {
             var c = cOf(g), bi = near(g), sp = span[bi];
-            off[g] = (pos[bi] - mid) * gap;
+            off[g] = (pos[bi] - mid) * gap; lay[g] = bi; base[bi] = off[g];
             if (!byBig || bigSet[g] || !isFinite(sp.lo)) return;
             // 판 두께 밖에 통째로 있을 때만 띄운다 — 판을 뚫고 걸친 것(판에 박힌 너트 묶음)은 판과 같이
             var h = thk(g) / 2, sd = (c > sp.hi && lo(g) >= sp.hi - tol) ? 1 : ((c < sp.lo && hi(g) <= sp.lo + tol) ? -1 : 0);
@@ -642,7 +651,7 @@
             L.forEach(function (q) { var last = rows[rows.length - 1]; if (last && q.d - last.d0 <= tol) last.gs.push(q.g); else rows.push({ d0: q.d, gs: [q.g] }); });
             rows.forEach(function (r, i) { var f = (i + 1) / (rows.length + 1) * C.axialSmallLift; r.gs.forEach(function (g) { off[g] += sd * gap * f; }); });
         });
-        v.axLayers = { ax: ax, off: off, n: lc.length, gap: gap, big: big.length, pos: pos };
+        v.axLayers = { ax: ax, off: off, n: lc.length, gap: gap, big: big.length, pos: pos, layer: lay, base: base };
         return v.axLayers;
     };
     // ── 🔌 하네스 (2026-12-04 사용자 요청 "커넥터를 클릭해서 HARNESS 연결을 만들고 코드를 배치") ──
@@ -950,6 +959,7 @@
     var labels = function (v) {
         var el = v.host.querySelector('.b3-labels');
         if (!el) return;
+        if (v.anim) { el.innerHTML = ''; return; }   // 🎬 애니메이션 중엔 코드 칩을 숨긴다
         var sh = v.sheet, parts = (sh && sh.parts) || {};
         var THREE = v.THREE, w = v.host.clientWidth, h = v.host.clientHeight;
         var items = {}, list = I().level1 ? I().level1() : [];
@@ -1310,6 +1320,7 @@
         v.sheet = cur;
         _toast(cur.ignore[gid] ? _t('배치 안 함으로 뺐습니다: ', 'Excluded: ') + gName(v, gid) : _t('다시 배치 대상으로: ', 'Included again: ') + gName(v, gid), 'info', 2000);
         refresh(cur, v); treeRender(v);
+        if (v.anim) animRebuild(v);
         if (v.ghost) status(v, unassignedMsg(v));
     };
     var unassignedMsg = function (v) {
@@ -1398,7 +1409,7 @@
     };
     // ✓ [사용자 "외곽선 V 표시가 없다 — 켜졌는지 모르겠다"] 켜고 끄는 단추는 켜졌으면 ✓ + 연한 초록
     var paintToggles = function (v) {
-        [['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['axial', !!v.axial], ['drag', !!v.dragMode], ['hshow', v.hShow !== false], ['harness', !!v.hDraw]].forEach(function (t) {
+        [['anim', !!v.anim], ['ghost', !!v.ghost], ['edges', v.edgesOn !== false], ['axial', !!v.axial], ['drag', !!v.dragMode], ['hshow', v.hShow !== false], ['harness', !!v.hDraw]].forEach(function (t) {
             var b = v.host.querySelector('[data-b3="' + t[0] + '"]');
             if (!b) return;
             // ✓ 는 따로 붙인 표시만 바꾼다 — 단추 글자를 통째로 쓰면 앱이 이모지 대신 넣은 아이콘(js/19)이 지워진다
@@ -1449,6 +1460,7 @@
             paintToggles(v);
             hStatus(v); return;
         }
+        if (a === 'anim') { if (v.anim) animStop(v); else animStart(v); return; }
         if (a === 'tree') {
             var tb = v.host.querySelector('.b3-tree'), open = tb.style.display === 'none';
             tb.style.display = open ? 'flex' : 'none';
@@ -1488,6 +1500,236 @@
     };
 
     // ── js/94 이 부르는 입구 ─────────────────────────────────────────
+    // ── 🎬 조립 순서 애니메이션 [2026-12-08 사용자 요청 "조립 순서 애니메이션 · 스크류처럼 작은 건 빼거나 표현 선택 · 정방향/역방향 · 한 칸씩 · 연속"]
+    //    단계 = ↕ 축 방향 분해의 층(axialLayout)에서 만든다 — 큰 판 층 하나 = 한 단계, 층 판 밖에 얹힌 보드·쉴드 줄은 따로 단계.
+    //    작은 부품(가장 큰 단일 조각이 모델 큰 변 × animSmall 보다 작음 — 나사·너트)은 sheet.anim.small 로:
+    //    'with' 붙은 부품과 함께(기본) · 'own' 따로 단계 · 'hide' 애니메이션에서 숨김. 단계마다 체크로 빼기·▲▼ 순서는 sheet.anim 에 저장.
+    //    시간 t(0~단계 수): 단계 i 는 t 가 i→i+1 로 갈 때 쌓인 축으로 날아와 제자리에 앉는다. 정방향 = 조립(t↑), 역방향 = 분해(t↓).
+    var animSmallOf = function (v, g) {
+        var M = Math.max.apply(null, v.box.getSize(new v.THREE.Vector3()).toArray());
+        var fs = (v.grpFoot && v.grpFoot[g]) || [], mx = 0;
+        fs.forEach(function (q) { mx = Math.max(mx, q.x, q.y, q.z); });
+        if (!fs.length && v.grpSize[g]) { var s = v.grpSize[g]; mx = Math.max(s.x, s.y, s.z); }
+        return mx < M * C.animSmall;
+    };
+    var animSteps = function (sh, v) {
+        var L = axialLayout(v), A = sh.anim || {}, mode = A.small || 'with', ig = sh.ignore || {}, gap = L.gap || 1;
+        var M = Math.max.apply(null, v.box.getSize(new v.THREE.Vector3()).toArray());
+        var bk = {}, hidden = [], smalls = [];
+        var put = function (key, g, kind, layer) { var b = bk[key] = bk[key] || { key: key, gids: [], kind: kind, layer: layer, off: 0 }; b.gids.push(g); };
+        Object.keys(v.groups).forEach(function (g) {
+            if (ig[g]) { hidden.push(g); return; }
+            var li = L.layer ? L.layer[g] : 0, off = L.off[g] || 0, base = L.base ? L.base[li] : off;
+            if (animSmallOf(v, g)) { smalls.push(g); return; }
+            if (Math.abs(off - base) <= gap * 0.02) put('L' + li, g, 'L', li);
+            else put('M' + li + '|' + Math.round((off - base) / gap * 50), g, 'M', li);
+        });
+        Object.keys(bk).forEach(function (k) { var b = bk[k]; b.off = b.gids.reduce(function (a, g) { return a + (L.off[g] || 0); }, 0) / b.gids.length; });
+        smalls.forEach(function (g) {
+            var li = L.layer ? L.layer[g] : 0, off = L.off[g] || 0;
+            if (mode === 'hide') { hidden.push(g); return; }
+            if (mode === 'own') { put('S' + li + '|' + Math.round(off / gap * 50), g, 'S', li); bk['S' + li + '|' + Math.round(off / gap * 50)].off = off; return; }
+            // 함께 — 같은 층에서 높이가 가장 가까운 단계(없으면 전체에서)
+            var best = null, bd = Infinity;
+            Object.keys(bk).forEach(function (k) { var b = bk[k]; if (b.kind === 'S') return; var d = Math.abs(b.off - off) + (b.layer === li ? 0 : M); if (d < bd) { bd = d; best = b; } });
+            if (best) best.gids.push(g); else put('S' + li, g, 'S', li);
+        });
+        var steps = Object.keys(bk).map(function (k) { return bk[k]; });
+        var big = function (b) { return b.gids.reduce(function (a, g) { var s = v.grpSize[g]; return a + (s ? s.x * s.y * s.z : 0); }, 0); };
+        steps.sort(function (a, b) { return (a.off - b.off) || (big(b) - big(a)); });
+        // 기본 시작 쪽 = 가장 큰 한 장(패널·유리)이 있는 끝 — 모니터는 패널 → 프레임 → 베이스 → 보드 → 커버 순으로 쌓는다(실측 S32)
+        var foot = function (b) { return b ? Math.max.apply(null, [0].concat(b.gids.map(function (g) { return Math.max.apply(null, [0].concat(((v.grpFoot && v.grpFoot[g]) || []).map(function (q) { var a3 = [q.x, q.y, q.z].sort(function (x, y) { return y - x; }); return a3[0] * a3[1]; }))); }))) : 0; };
+        if (steps.length > 1 && foot(steps[steps.length - 1]) > foot(steps[0])) steps.reverse();
+        if (A.order && A.order.length) {   // 사람이 정한 순서 — 모르는(새) 단계는 기본 순서 자리 그대로 끝에
+            var ix = {}; A.order.forEach(function (k, i) { ix[k] = i; });
+            steps = steps.filter(function (s) { return ix[s.key] != null; }).sort(function (a, b) { return ix[a.key] - ix[b.key]; })
+                .concat(steps.filter(function (s) { return ix[s.key] == null; }));
+        }
+        steps.forEach(function (s) {
+            var lead = s.gids.slice().sort(function (a, b) { var x = v.grpSize[a], y = v.grpSize[b]; return (y ? y.x * y.y * y.z : 0) - (x ? x.x * x.y * x.z : 0); })[0];
+            s.name = gName(v, lead) + (s.gids.length > 1 ? _t(' 외 ', ' +') + (s.gids.length - 1) : '');
+            s.on = !(A.off && A.off[s.key]);
+        });
+        // 날아오는 쪽 — 이미 앉은 부품들의 반대편(쌓인 축)
+        var on = steps.filter(function (s) { return s.on; }), acc = null, prevSign = 1;
+        on.forEach(function (s, i) {
+            var sg = acc == null ? 0 : Math.sign(s.off - acc);
+            if (!sg) sg = i === 0 ? -(on[1] ? (Math.sign(on[1].off - s.off) || 1) : 1) : prevSign;
+            s.dir = sg; prevSign = sg;
+            acc = acc == null ? s.off : (acc * i + s.off) / (i + 1);
+        });
+        return { all: steps, on: on, hidden: hidden, ax: L.ax, dist: M * C.animDist };
+    };
+    var animEase = function (k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; };
+    var animPose = function (v) {
+        var a = v.anim, S = a.S, t = a.t, cur = Math.max(0, Math.ceil(t - 1e-6) - 1);
+        v.parts.forEach(function (p) { p.visible = false; p.position.set(0, 0, 0); if (p.material.emissive) p.material.emissive.setHex(0); });
+        S.on.forEach(function (s, i) {
+            var k = Math.min(1, Math.max(0, t - i)); if (k <= 0) return;
+            var d = [0, 0, 0]; d[S.ax] = s.dir * S.dist * (1 - animEase(k));
+            var hl = i === cur && a.hl;
+            s.gids.forEach(function (g) { (v.groups[g] || []).forEach(function (p) { p.visible = true; p.position.set(d[0], d[1], d[2]); if (hl && p.material.emissive) p.material.emissive.setHex(C.animHlColor); }); });
+        });
+        if (v.hGroup) v.hGroup.visible = false;
+        animBarSync(v);
+        render(v);
+    };
+    var animBarSync = function (v) {
+        var a = v.anim, bar = v.host.querySelector('.b3-anim'); if (!bar || !a) return;
+        var n = a.S.on.length, t = a.t, cur = Math.max(0, Math.ceil(t - 1e-6) - 1), s = a.S.on[cur];
+        var lab = bar.querySelector('.b3-anim-lab');
+        if (lab) lab.textContent = _t('단계 ', 'Step ') + (t <= 1e-6 ? 0 : Math.min(n, Math.ceil(t - 1e-6))) + ' / ' + n + (s && t > 1e-6 ? ' · ' + s.name : '');
+        var r = bar.querySelector('[data-b3at]'); if (r && document.activeElement !== r) { r.max = String(n * 100); r.value = String(Math.round(t * 100)); }
+        var pb = bar.querySelector('[data-b3a="play"]'); if (pb) { var on = !!a.playing; if (pb.dataset.on !== String(on)) { pb.dataset.on = String(on); pb.textContent = on ? '⏸' : '▶'; pb.title = on ? _t('멈춤 (Space)', 'Pause (Space)') : _t('재생 (Space)', 'Play (Space)'); } }
+        var lst = v.host.querySelector('.b3-anim-list');
+        if (lst) lst.querySelectorAll('[data-b3arow]').forEach(function (row) { var k = row.getAttribute('data-b3arow'), i = a.S.on.findIndex(function (q) { return q.key === k; }); row.style.background = i === cur && t > 1e-6 ? '#e6f7e9' : ''; row.style.opacity = i >= 0 && i < t - 1e-6 ? 1 : 0.6; });
+    };
+    var animListRender = function (v) {
+        var box = v.host.querySelector('.b3-anim-list-rows'); if (!box || !v.anim) return;
+        var all = v.anim.S.all, onIx = 0;
+        box.innerHTML = all.map(function (s, i) {
+            var no = s.on ? ++onIx : '';
+            return '<div data-b3arow="' + _esc(s.key) + '" style="display:flex; align-items:center; gap:4px; padding:3px 6px; border-bottom:1px solid #f1f3f5;">'
+                + '<input type="checkbox" data-b3ai="' + _esc(s.key) + '"' + (s.on ? ' checked' : '') + ' title="' + _esc(_t('애니메이션에 넣기', 'Include in animation')) + '" style="margin:0;">'
+                + '<span data-b3a="go:' + _esc(s.key) + '" title="' + _esc(_t('이 단계까지 조립해 보기', 'Go to this step')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;' + (s.on ? '' : ' color:#aaa; text-decoration:line-through;') + '">'
+                + (no ? '<b style="display:inline-block; min-width:18px; color:var(--ui-accent,#00707d);">' + no + '</b>' : '') + (s.kind === 'S' ? '🔩 ' : '') + _esc(s.name) + '</span>'
+                + '<button data-b3a="up:' + _esc(s.key) + '" title="' + _esc(_t('앞으로', 'Earlier')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i ? '' : ' disabled') + '>▲</button>'
+                + '<button data-b3a="dn:' + _esc(s.key) + '" title="' + _esc(_t('뒤로', 'Later')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i < all.length - 1 ? '' : ' disabled') + '>▼</button></div>';
+        }).join('') || '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('단계가 없습니다', 'No steps')) + '</div>';
+        animBarSync(v);
+    };
+    // sheet.anim 고치기 — 되돌리기(Ctrl+Z)를 타도록 지금 데이터 객체에 쓰고 dirty
+    var animWrite = function (v, fn) {
+        var ii = I(), d = ii.dataW ? ii.dataW() : null, cur = d ? d.sheets.filter(function (s2) { return s2.id === v.sheet.id; })[0] : v.sheet;
+        if (!cur) return;
+        cur.anim = cur.anim || {}; fn(cur.anim); v.sheet = cur;
+        if (ii.dirty) ii.dirty();
+        animRebuild(v);
+    };
+    var animRebuild = function (v) {
+        if (!v.anim) return;
+        var n0 = v.anim.S ? v.anim.S.on.length : 0;
+        v.anim.S = animSteps(v.sheet, v);
+        if (n0 && v.anim.t >= n0 - 1e-6) v.anim.t = v.anim.S.on.length;   // 끝에 있었으면 끝 그대로
+        v.anim.t = Math.min(v.anim.t, v.anim.S.on.length); v.anim.target = Math.min(v.anim.target, v.anim.S.on.length);
+        var sm = v.host.querySelector('[data-b3am]'); if (sm) sm.value = (v.sheet.anim && v.sheet.anim.small) || 'with';
+        animListRender(v); animPose(v);
+    };
+    var animTick = function (v) {
+        var a = v.anim;
+        if (!a || a.raf) return;
+        var last = performance.now();
+        var step = function (now) {
+            a.raf = 0;
+            if (!v.anim || !v.host.isConnected) { if (v.anim) v.anim.playing = false; return; }
+            var dt = Math.min(0.1, (now - last) / 1000); last = now;
+            var sp = dt * a.speed / C.animStepSec, n = a.S.on.length;
+            if (a.playing) a.target = a.dirn > 0 ? n : 0;
+            if (a.hold > 0) { a.hold -= dt; }
+            else if (Math.abs(a.target - a.t) > 1e-6) {
+                a.t += Math.sign(a.target - a.t) * Math.min(sp, Math.abs(a.target - a.t));
+                if (a.playing && Math.abs(a.t - Math.round(a.t)) < 1e-6 && a.t > 0 && a.t < n) a.hold = C.animPauseSec / a.speed;   // 단계 사이 잠깐 쉼
+                if (a.playing && !a.loop && Math.abs(a.target - a.t) <= 1e-6) a.playing = false;   // 끝에 닿은 그 프레임에 멈춤(한 프레임 늦으면 ◀ 가 계속 뒤로 갔다)
+            } else if (a.playing) {
+                if (a.loop) { a.hold = 0.8; a.t = a.dirn > 0 ? 0 : n; }
+                else a.playing = false;
+            }
+            animPose(v);
+            if (a.playing || Math.abs(a.target - a.t) > 1e-6 || a.hold > 0) a.raf = requestAnimationFrame(step);
+        };
+        a.raf = requestAnimationFrame(step);
+    };
+    var animCmd = function (v, cmd) {
+        var a = v.anim; if (!a) return;
+        var n = a.S.on.length, c = cmd.split(':')[0], key = cmd.slice(c.length + 1);
+        if (c === 'play') {
+            if (a.playing) { a.playing = false; a.target = a.dirn > 0 ? Math.ceil(a.t - 1e-6) : Math.floor(a.t + 1e-6); }   // 멈춤 — 하던 단계는 마저
+            else { if (a.dirn > 0 && a.t >= n - 1e-6) a.t = 0; if (a.dirn < 0 && a.t <= 1e-6) a.t = n; a.playing = true; a.hold = 0; }
+        }
+        // 한 칸 — 재생 중이었으면 지금 자리에서, 멈춰서 한 칸 가는 중이면 가던 자리 다음 칸(연타 = 여러 칸)
+        else if (c === 'next') { var b0 = a.playing ? a.t : Math.max(a.t, a.target); a.playing = false; a.hold = 0; a.target = Math.min(n, Math.floor(b0 + 1e-6) + 1); }
+        else if (c === 'prev') { var b1 = a.playing ? a.t : Math.min(a.t, a.target); a.playing = false; a.hold = 0; a.target = Math.max(0, Math.ceil(b1 - 1e-6) - 1); }
+        else if (c === 'first') { a.playing = false; a.hold = 0; a.t = a.target = 0; }
+        else if (c === 'last') { a.playing = false; a.hold = 0; a.t = a.target = n; }
+        else if (c === 'go') { var i = a.S.on.findIndex(function (s) { return s.key === key; }); if (i >= 0) { a.playing = false; a.hold = 0; a.target = i + 1; if (a.t > i + 1) a.t = i; } }
+        else if (c === 'dir') { a.dirn = -a.dirn; if (a.playing) a.target = a.dirn > 0 ? n : 0; animDirSync(v); }
+        else if (c === 'loop') { a.loop = !a.loop; var lb = v.host.querySelector('[data-b3a="loop"]'); if (lb) { lb.style.background = a.loop ? '#e6f7e9' : ''; lb.style.boxShadow = a.loop ? 'inset 0 0 0 2px #4cd137' : ''; } }
+        else if (c === 'hl') { a.hl = !a.hl; var hb = v.host.querySelector('[data-b3a="hl"]'); if (hb) { hb.style.background = a.hl ? '#e6f7e9' : ''; hb.style.boxShadow = a.hl ? 'inset 0 0 0 2px #4cd137' : ''; } }
+        else if (c === 'list') { var L0 = v.host.querySelector('.b3-anim-list'); if (L0) { L0.style.display = L0.style.display === 'none' ? 'flex' : 'none'; if (L0.style.display !== 'none') animListRender(v); } }
+        else if (c === 'flip') { animWrite(v, function (A) { A.order = a.S.all.map(function (s) { return s.key; }).reverse(); }); return; }
+        else if (c === 'auto') { animWrite(v, function (A) { delete A.order; }); _toast(_t('순서를 자동(쌓인 순서)으로 되돌렸습니다', 'Order reset to automatic'), 'info', 1500); return; }
+        else if (c === 'up' || c === 'dn') {
+            var keys = a.S.all.map(function (s) { return s.key; }), i2 = keys.indexOf(key), j = c === 'up' ? i2 - 1 : i2 + 1;
+            if (i2 < 0 || j < 0 || j >= keys.length) return;
+            keys[i2] = keys[j]; keys[j] = key;
+            animWrite(v, function (A) { A.order = keys; }); return;
+        }
+        else if (c === 'close') { animStop(v); return; }
+        animTick(v); animPose(v);
+    };
+    var animDirSync = function (v) {
+        var b = v.host.querySelector('[data-b3a="dir"]'); if (!b || !v.anim) return;
+        b.textContent = v.anim.dirn > 0 ? _t('정방향 · 조립', 'Forward · assemble') : _t('역방향 · 분해', 'Reverse · disassemble');
+    };
+    var animBarHtml = function () {
+        var B = function (a, label, tip, ic) { return '<button data-b3a="' + a + '" title="' + _esc(tip) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', !!ic) : '') + '">' + label + '</button>'; };
+        var sel = 'height:22px; border:1px solid #cfd8e3; border-radius:6px; font-size:11.5px; padding:0 4px; background:#fff;';
+        return '<div class="b3-anim" style="display:none; position:absolute; left:8px; right:8px; bottom:26px; z-index:4; align-items:center; flex-wrap:wrap; gap:4px; background:rgba(255,255,255,.95); border:1px solid #cfd8e3; border-radius:8px; padding:5px 8px; box-shadow:0 2px 10px rgba(0,0,0,.12); font-size:11.5px; color:#555;">'
+            + '<b style="color:var(--ui-accent,#00707d);">🎬 ' + _esc(_t('조립 순서', 'Assembly')) + '</b>'
+            + B('first', '⏮', _t('처음 (Home)', 'First (Home)'), 1) + B('prev', '◀', _t('한 단계 뒤로 (←)', 'Step back (←)'), 1)
+            + B('play', '▶', _t('재생 (Space)', 'Play (Space)'), 1) + B('next', '▶|', _t('한 단계 앞으로 (→)', 'Step forward (→)'), 1) + B('last', '⏭', _t('끝 (End)', 'Last (End)'), 1)
+            + B('dir', _t('정방향 · 조립', 'Forward · assemble'), _t('재생 방향 — 정방향 = 조립(하나씩 들어와 앉는다) / 역방향 = 분해(거꾸로 빠져나간다)', 'Direction'))
+            + '<select data-b3asp title="' + _esc(_t('속도', 'Speed')) + '" style="' + sel + '"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>'
+            + B('loop', '🔁', _t('반복 재생', 'Loop'), 1) + B('hl', '✨', _t('지금 단계 부품 강조', 'Highlight current step'), 1)
+            + '<input data-b3at type="range" min="0" max="100" value="0" title="' + _esc(_t('끌어서 원하는 단계로', 'Scrub')) + '" style="flex:1; min-width:90px; height:14px; margin:0 4px;">'
+            + '<span class="b3-anim-lab" style="min-width:120px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>'
+            + '<label title="' + _esc(_t('나사·너트처럼 작은 부품을 애니메이션에서 어떻게 할지', 'Small parts (screws, nuts)')) + '" style="display:inline-flex; align-items:center; gap:3px;">🔩 <select data-b3am style="' + sel + '">'
+            + '<option value="with">' + _esc(_t('작은 부품: 붙은 부품과 함께', 'Small: with parent')) + '</option>'
+            + '<option value="own">' + _esc(_t('작은 부품: 따로 단계', 'Small: own steps')) + '</option>'
+            + '<option value="hide">' + _esc(_t('작은 부품: 빼기(숨김)', 'Small: hide')) + '</option></select></label>'
+            + B('list', '☰ ' + _t('순서', 'Order'), _t('단계 목록 — 체크로 빼기·▲▼ 순서 바꾸기·누르면 그 단계로', 'Step list'))
+            + B('close', '✕', _t('애니메이션 끝내기', 'Close animation'), 1)
+            + '</div>'
+            + '<div class="b3-anim-list" style="display:none; position:absolute; right:8px; top:40px; bottom:70px; width:290px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden; font-size:12px;">'
+            + '<div style="display:flex; gap:4px; align-items:center; padding:6px; border-bottom:1px solid #e3e8ee;"><b style="flex:1; color:var(--ui-accent,#00707d);">' + _esc(_t('조립 단계', 'Steps')) + '</b>'
+            + B('flip', '⇅ ' + _t('뒤집기', 'Reverse'), _t('순서를 거꾸로 — 반대쪽 판부터 조립', 'Reverse order'))
+            + B('auto', '↺', _t('자동 순서(쌓인 순서)로 되돌리기', 'Automatic order'), 1)
+            + B('list', '✕', _t('닫기', 'Close'), 1) + '</div>'
+            + '<div class="b3-anim-list-rows" style="flex:1; min-height:0; overflow-y:auto;"></div>'
+            + '<div style="padding:5px 8px; border-top:1px solid #e3e8ee; font-size:11px; color:#888;">' + _esc(_t('단계 = 축 방향 분해의 층 · 🔩 = 작은 부품 단계 · ⊘ 배치 안 함 부품은 안 나옵니다', 'Steps follow the axial layers; excluded parts are hidden')) + '</div></div>';
+    };
+    var animStart = function (v) {
+        if (v.anim) return;
+        pickerClose(v);
+        v.anim = { t: 0, target: 0, dirn: 1, speed: 1, loop: false, hl: true, playing: false, hold: 0, raf: 0,
+            vis: v.parts.map(function (p) { return p.visible; }), hShow: v.hGroup ? v.hGroup.visible : true };
+        v.anim.S = animSteps(v.sheet, v);
+        var bar = v.host.querySelector('.b3-anim'); if (bar) bar.style.display = 'flex';
+        var sm = v.host.querySelector('[data-b3am]'); if (sm) sm.value = (v.sheet.anim && v.sheet.anim.small) || 'with';
+        var hb = v.host.querySelector('[data-b3a="hl"]'); if (hb) { hb.style.background = '#e6f7e9'; hb.style.boxShadow = 'inset 0 0 0 2px #4cd137'; }
+        animDirSync(v); paintToggles(v);
+        status(v, _t('🎬 조립 순서 — ▶ 재생 · ◀ ▶| 한 단계씩 · 정방향/역방향 · Space/←/→/Home/End', '🎬 Assembly — play, step, reverse'));
+        animPose(v);
+    };
+    var animStop = function (v) {
+        var a = v.anim; if (!a) return;
+        if (a.raf) cancelAnimationFrame(a.raf);
+        v.parts.forEach(function (p, i) { p.visible = a.vis[i] !== false; if (p.material.emissive) p.material.emissive.setHex(0); });
+        if (v.hGroup) v.hGroup.visible = a.hShow;
+        v.anim = null;
+        ['.b3-anim', '.b3-anim-list'].forEach(function (s) { var e = v.host.querySelector(s); if (e) e.style.display = 'none'; });
+        paintToggles(v); status(v, '');
+        applyPos(v.sheet, v);
+    };
+    document.addEventListener('keydown', function (ev) {
+        var v = null; Object.keys(_views).forEach(function (k) { if (_views[k].anim && _views[k].host.isConnected) v = _views[k]; });
+        if (!v || /INPUT|TEXTAREA|SELECT/.test((ev.target && ev.target.tagName) || '') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        var m = { ' ': 'play', ArrowRight: 'next', ArrowLeft: 'prev', Home: 'first', End: 'last' }[ev.key];
+        if (ev.key === 'Escape') m = 'close';
+        if (!m) return;
+        ev.preventDefault(); ev.stopPropagation();
+        animCmd(v, m);
+    }, true);
     window._bp3dAttach = function (slot, sh) {
         var v = _views[sh.id];
         if (!v) {
@@ -1502,10 +1744,19 @@
                 host.addEventListener('input', function (ev) {
                     if (ev.target.matches && ev.target.matches('[data-b3ex]') && vv.ready) { vv.explode = +ev.target.value / 100; applyPos(vv.sheet, vv); }
                     if (ev.target.matches && ev.target.matches('[data-b3tq]')) treeRender(vv);
+                    if (ev.target.matches && ev.target.matches('[data-b3at]') && vv.anim) { vv.anim.playing = false; vv.anim.hold = 0; vv.anim.t = vv.anim.target = +ev.target.value / 100; animPose(vv); }
+                });
+                host.addEventListener('change', function (ev) {
+                    var tg = ev.target; if (!vv.anim || !tg.matches) return;
+                    if (tg.matches('[data-b3asp]')) vv.anim.speed = +tg.value || 1;
+                    else if (tg.matches('[data-b3am]')) animWrite(vv, function (A) { A.small = tg.value; });
+                    else if (tg.matches('[data-b3ai]')) { var k = tg.getAttribute('data-b3ai'), on = tg.checked; animWrite(vv, function (A) { A.off = A.off || {}; if (on) delete A.off[k]; else A.off[k] = true; }); }
                 });
                 host.addEventListener('click', function (ev) {
                     var b = ev.target.closest('[data-b3]');
                     if (b) { ev.stopPropagation(); btn(vv, b.getAttribute('data-b3')); return; }
+                    var ab = ev.target.closest('[data-b3a]');
+                    if (ab) { ev.stopPropagation(); if (vv.ready) { live(vv); animCmd(vv, ab.getAttribute('data-b3a')); } return; }
                     var rn = ev.target.closest('[data-b3ren]');
                     if (rn) { ev.stopPropagation(); if (vv.ready) renameGroup(vv, rn.getAttribute('data-b3ren')); return; }
                     var igb = ev.target.closest('[data-b3ig]');
@@ -1527,6 +1778,7 @@
         else if (v.ready) {
             // ↶↷ 되돌리기·다시로 묶음 풀기(split)가 바뀌었으면 부품 묶음을 다시 계산 — 안 하면 데이터와 3D 화면이 어긋난다
             if (v.splitSig !== JSON.stringify(Object.keys(sh.split || {}).sort())) { v.sel = ''; regroupCalc(sh, v); groupGeom(v); treeRender(v); }
+            if (v.anim) animRebuild(v);   // 되돌리기 등으로 데이터가 바뀌면 단계도 다시
             resize(v); applyPos(sh, v); refresh(sh, v);
         }
     };
@@ -1552,5 +1804,6 @@
     };
     window._bp3dInternals = { views: _views, models: _models, loadThree: loadThree, config: C,
         hElbow: function (sid, h) { var v = _views[sid]; return v ? hElbow(v, h) : null; }, hAxisAt: function (sid, ev, o, a) { return hAxisAt(_views[sid], ev, o, a); },
+        anim: function (sid) { var v = _views[sid]; return v && v.anim; }, animCmd: function (sid, c) { var v = _views[sid]; if (v) { if (c === 'start') animStart(v); else animCmd(v, c); } },
         labelsNow: function (sid) { var v = _views[sid]; if (v && v.ready) labels(v); } };   // 하네스용 — 헤드리스는 rAF 가 늦게 돈다
 })();
