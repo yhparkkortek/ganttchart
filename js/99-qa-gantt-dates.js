@@ -776,9 +776,13 @@
         var m = q.match(/(\d{1,2})\s*(개|건|통)/);
         return { n: Math.min(P.maxN, m ? +m[1] : P.defN) };
     };
-    window._qaProjectMailAnswer = function (pp, srcs, note) {
-        var L = [];
+    window._qaProjectMailAnswer = function (pp, srcs, note, q) {
+        var L = [], skipped = [];
+        // [2026-12-08 실측] "SHUFFLER 4.3" 이 여러 제품을 담은 'GAME 시제품_26년' 파일 둘에 걸려 남의 메일(CoC·PE)이 섞였다
+        //   → 프로젝트 이름에 없는 질문 낱말(SHUFFLER)은 메일 제목·내용에 있어야 그 메일로 친다
+        var qWords = (String(q || '').match(/[A-Za-z][A-Za-z0-9]{3,}/g) || []).map(function (w) { return w.toLowerCase(); }).filter(function (w) { return !QA_PROJ_STOP.test(w.toUpperCase()); });
         (srcs || []).forEach(function (src) {
+            var need = qWords.filter(function (w) { return String(src.label || '').toLowerCase().indexOf(w) < 0 && String((src.meta || {}).고객사 || '').toLowerCase().indexOf(w) < 0; });
             var gd = src.gd || [], ci = src.ci || {}, by = {};
             for (var i = 0; i < gd.length; i++) {
                 var row = gd[i];
@@ -787,6 +791,7 @@
                 var mc = window._mailContentParse ? window._mailContentParse(content) : null;
                 if (!mc || !mc.isMail) continue;
                 var mr = row._mailRaw || {};
+                if (need.length) { var hay = (String(content) + ' ' + (mr.subject || '')).toLowerCase(); if (!need.every(function (w) { return hay.indexOf(w) >= 0; })) continue; }
                 var key = (window.mailKeyOf && mr && (mr.key || mr.subject)) ? window.mailKeyOf(mr) : (mc.source || String(content).split('\n')[0]);
                 var d = window._psFactDate ? window._psFactDate(row, content, ci) : null;
                 var g = by[key] = by[key] || { d: d, subj: mr.subject || mc.source.replace(/_[^_]*_?$/, '') || mc.core.slice(0, 60), from: mc.from || mr.sender || '', to: mc.to || '', core: mc.core, todo: mc.todo, issue: mc.issue, tasks: [] };
@@ -794,6 +799,7 @@
                 g.tasks.push((src.open ? '#G' + i + ' ' : '') + rowName(row, ci));
             }
             var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0); });
+            if (need.length && !arr.length) { skipped.push(src.label); return; }
             L.push('📧 **' + cell(src.label) + '** ' + T('최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (간트에 들어온 메일 ' + arr.length + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
             if (!arr.length) L.push(T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
             arr.slice(0, pp.n).forEach(function (g, j) {
@@ -805,6 +811,7 @@
             });
             L.push('');
         });
+        if (skipped.length) L.push(T('ℹ️ 이름이 걸렸지만 그 말이 든 메일이 없는 프로젝트: ', 'ℹ️ Matched but no mail mentions it: ') + skipped.join(', '));
         if (note) L.push(note);
         L.push(T('※ 메일 분석이 간트에 넣은 내용입니다(그룹웨어 메일함 전체는 "그룹웨어 최근 메일" 로 물어 주세요).', '※ From mail analysis in the Gantt.'));
         return L.join('\n');
@@ -828,7 +835,7 @@
                         if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
                         input.value = '';
                         H0.push({ role: 'user', text: q });
-                        var t0; try { t0 = window._qaProjectMailAnswer(pmParsed, src0.srcs, src0.note); } catch (e) { t0 = '⚠️ ' + e.message; }
+                        var t0; try { t0 = window._qaProjectMailAnswer(pmParsed, src0.srcs, src0.note, q); } catch (e) { t0 = '⚠️ ' + e.message; }
                         H0.push({ role: 'ai', text: t0, route: { cls: 'project', local: true } });
                         render(); if (input) input.focus();
                         return;
