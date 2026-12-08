@@ -596,9 +596,9 @@
         var allRows = []; units.forEach(function (u) { allRows = allRows.concat(byU[u].rows); });
         var dropped = [];
         groups = groups.filter(function (g, gi) { var ok = allRows.some(function (r) { var h = hayOf(r); return g.some(function (w) { return h.indexOf(w) >= 0; }); }); if (!ok) dropped.push(words[gi]); return ok; });
-        if (words.length && !groups.length) return { count: 0, summary: '프로젝트 ' + src.label + ' 의 저장된 BOM 에 "' + words.join(' ') + '" 이 든 부품이 없다. 자재그룹: ' + Object.keys(allRows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 25).join(', ') };
+        if (words.length && !groups.length && !wantCost) return { count: 0, summary: '프로젝트 ' + src.label + ' 의 저장된 BOM 에 "' + words.join(' ') + '" 이 든 부품이 없다. 자재그룹: ' + Object.keys(allRows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 25).join(', ') };
         var num = function (v) { var n = parseFloat(String(v || '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
-        var L = ['프로젝트 ' + src.label + (src.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서 읽음)') + ' — 저장된 BOM' + (words.length ? ', "' + words.join(' ') + '" 든 부품' : '')];
+        var L = ['프로젝트 ' + src.label + (src.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서 읽음)') + ' — 저장된 BOM' + (groups.length ? ', "' + words.filter(function (w) { return dropped.indexOf(w) < 0; }).join(' ') + '" 든 부품' : '')];
         var total = 0;
         units.forEach(function (u) {
             var st = byU[u], rows = st.rows;
