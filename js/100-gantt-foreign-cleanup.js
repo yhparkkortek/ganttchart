@@ -82,6 +82,7 @@
         var key = window.mailKeyOf ? window.mailKeyOf(mr) : '';
         return window.ganttForeignCleanupLog().some(function (l) { return l.restoredAt && l.fromFid === fid && ((key && l.key === key) || (!key && l.subject === String(mr.subject || '').slice(0, 200))); });
     }
+    function logKeyOf(mr) { var k = window.mailKeyOf ? window.mailKeyOf(mr || {}) : ''; return k || ('s:' + String((mr && mr.subject) || '').slice(0, 200)); }
     function isLeaf(gd, i) { var n = gd[i + 1]; return !(n && typeof n._level === 'number' && typeof gd[i]._level === 'number' && n._level > gd[i]._level); }
 
     /** 판정만 — 지울 후보 목록. 쓰기는 안 한다. */
@@ -109,7 +110,8 @@
             if (row._알림) { skip('pinned'); continue; }
             if (ci.status !== -1 && row[ci.status] && String(row[ci.status]) !== fallback) { skip('status_changed'); continue; }
             if (humanPlacedHere(row._mailRaw, fid, routes)) { skip('human_placed'); continue; }
-            if (restoredHere(row._mailRaw, fid)) { skip('restored'); continue; }
+            if (opts.onlyKeys) { if (!opts.onlyKeys[logKeyOf(row._mailRaw)]) { skip('not_selected'); continue; } }
+            else if (restoredHere(row._mailRaw, fid)) { skip('restored'); continue; }
             var mail = mailOf(row, ci), j;
             try { j = window.mailRouteJudge(mail, cands, null); } catch (e) { skip('judge_error'); continue; }
             if (!j || j.decision !== 'auto' || !j.target) { skip('not_sure'); continue; }
@@ -251,6 +253,89 @@
     //    지금 표에 같은 _rowUid 가 있으면 안 넣는다(멱등) · 자리는 백업에서 바로 앞이던 행 다음(없으면 그 앞, 끝까지 없으면 맨 끝)
     //  · 다른 프로젝트로 옮겨진 사본은 여기서 못 지운다(그 프로젝트를 열어야 한다) — 결과에 옮긴 곳별 건수를 돌려준다.
     function stampOf(name) { var m = /_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})\.json$/i.exec(name || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; }
+    /** 이 파일의 정리 전 백업 경로 — `Backups/<폴더>/백업_<이름>_YYYYMMDD_HHMM.json` 중 beforeTs 1분 전보다 이른 가장 늦은 것 */
+    async function backupBefore(fid, beforeTs) {
+        var fileRel = window._storageRelOfId ? window._storageRelOfId(fid) : '';
+        if (!fileRel) return { reason: T('이 프로젝트 파일 경로를 모릅니다', 'unknown file path') };
+        var parts = fileRel.split('/'), base = parts.pop().replace(/\.json$/i, ''), dir = 'Backups/' + parts.join('/');
+        var items = await window.nasAppFile.list(dir);
+        var pick = (items || []).map(function (it) { return String((it && (it.name || it.path)) || '').split('/').pop(); })
+            .filter(function (n) { return n.indexOf('백업_' + base + '_') === 0 && stampOf(n) && stampOf(n) < beforeTs - 60000; })
+            .sort(function (a, b) { return stampOf(b) - stampOf(a); })[0];
+        return pick ? { rel: dir + '/' + pick } : { reason: T('정리 전 백업을 찾지 못했습니다(' + dir + ')', 'no backup before cleanup') };
+    }
+    function saveLog(all) { try { localStorage.setItem(C.logKey, JSON.stringify(all)); } catch (e) { /* 꽉 참 */ } }
+    async function finish(msgKo, opts) {
+        try { if (typeof logChange === 'function') logChange(1, -1, '없음', msgKo); } catch (e) { /* 무시 */ }
+        try { if (window.recalculateSchedules) window.recalculateSchedules(); } catch (e) { console.warn('[다른 프로젝트 업무 정리] 재계산 실패', e); }
+        try { if (window.renderGantt) window.renderGantt(); } catch (e) { /* 다음 렌더 */ }
+        var okSave = true;
+        if (!opts.noSave && window.saveToGoogleDrive) okSave = await window.saveToGoogleDrive({ suppressAlert: true });
+        if (window.showToast && !opts.silent) window.showToast(okSave ? '🧹 ' + msgKo : T('⚠️ 화면에선 고쳤지만 저장되지 않았습니다 — 막힌 이유를 고친 뒤 저장하세요', '⚠️ Changed on screen but NOT saved'), okSave ? 'success' : 'error', 9000);
+        return !!okSave;
+    }
+
+    /** 🧽 [2026-12-08 사용자 결정 "두 가지 다"] ① 옮겨 간 프로젝트에 남은 **틀린 사본** 지우기 — 지금 열린 프로젝트가 옮긴 곳(toFid)이고,
+     *  되돌린(restoredAt) 정리 중 **본문 근거**(basis 가 subject_ 아닌 것 — 판정이 틀렸던 쪽)만. 같은 메일 열쇠의 행 가운데
+     *  **정리 전 백업에 없던 행**(_rowUid)만 뺀다 — 그 프로젝트에 원래 있던 같은 메일 행은 안 건드린다. 백업이 없으면 아무것도 안 뺀다. */
+    window.ganttForeignCleanupCopies = async function (opts) {
+        opts = opts || {};
+        var out = { ok: false, removed: 0, kept: 0, noUid: 0, entries: 0, backup: '', dryRun: !!opts.dryRun, list: [] };
+        var fid = String(window.currentDriveFileId || '');
+        if (!fid || typeof globalData === 'undefined' || !globalData || globalData.length < 2) { out.reason = T('열린 프로젝트가 없습니다', 'no open project'); return out; }
+        var all = window.ganttForeignCleanupLog();
+        var mine = all.filter(function (l) { return l.toFid === fid && l.restoredAt && !/^subject_/.test(String(l.basis || '')) && !l.copyRemovedAt; });
+        out.entries = mine.length;
+        if (!mine.length) { out.ok = true; out.reason = T('이 프로젝트에 지울 사본 기록이 없습니다', 'no copies recorded for this project'); return out; }
+        if (!window.nasAppFile) { out.reason = T('NAS 저장소가 아닙니다', 'not NAS storage'); return out; }
+        var first = Math.min.apply(null, mine.map(function (l) { return Date.parse(l.at) || Infinity; }));
+        var bk = opts.backupRel ? { rel: opts.backupRel } : await backupBefore(fid, first);
+        if (!bk.rel) { out.reason = bk.reason; return out; }
+        out.backup = bk.rel;
+        var doc = await window.nasAppFile.get(bk.rel, { json: true });
+        var bRows = doc && window._deserializeGlobalDataForMerge ? window._deserializeGlobalDataForMerge(doc.globalData) : null;
+        if (!bRows || bRows.length < 2) { out.reason = T('백업을 읽지 못했습니다: ', 'cannot read backup: ') + bk.rel; return out; }
+        var had = {}; bRows.forEach(function (r) { if (r && r._rowUid) had[r._rowUid] = 1; });
+        var need = {}; mine.forEach(function (l) { var k = l.key || ('s:' + l.subject); need[k] = (need[k] || 0) + 1; });
+        var gd = globalData, drop = [];
+        for (var i = 1; i < gd.length; i++) {
+            var r = gd[i]; if (!r || !r._mailRaw) continue;
+            var k = logKeyOf(r._mailRaw);
+            if (!need[k]) continue;
+            if (!r._rowUid) { out.noUid++; continue; }                 // 언제 생긴 행인지 모르면 안 뺀다
+            if (had[r._rowUid]) { out.kept++; continue; }               // 정리 전에도 있던 행 — 원래 이 프로젝트 것
+            need[k]--; drop.push(r);
+            out.list.push(String(r._mailRaw.subject || '').slice(0, 80));
+        }
+        out.ok = true;
+        if (opts.dryRun || !drop.length) { out.removed = drop.length; return out; }
+        drop.forEach(function (r) { var at = gd.indexOf(r); if (at > 0) { gd.splice(at, 1); out.removed++; } });
+        var stamp = new Date().toISOString();
+        all.forEach(function (l) { if (mine.indexOf(l) !== -1) l.copyRemovedAt = stamp; });
+        saveLog(all);
+        out.saved = await finish('잘못 옮겨 온 다른 프로젝트 업무 ' + out.removed + '건을 뺐습니다(정리 전 백업 ' + bk.rel.split('/').pop() + ' 에 없던 행만)', opts);
+        return out;
+    };
+
+    /** ② 제목 근거로 맞게 옮겼던 것(basis subject_*)을 되돌리기로 다시 넣었으니, 원래 프로젝트에서 **다시 뺀다**.
+     *  같은 판정 경로(ganttForeignCleanup)를 그 메일들로만 좁혀 돈다 — 사람 배치·상태 변경·핀셋 등 안전장치는 그대로. 옮긴 곳엔 이미 있다(이미 배치됨). */
+    window.ganttForeignCleanupRedo = async function (opts) {
+        opts = opts || {};
+        var fid = String(window.currentDriveFileId || '');
+        var all = window.ganttForeignCleanupLog();
+        var mine = all.filter(function (l) { return l.fromFid === fid && l.restoredAt && /^subject_/.test(String(l.basis || '')) && !l.recleanedAt; });
+        if (!mine.length) return { found: 0, removed: 0, list: [], skipped: {}, reason: T('다시 정리할 제목 근거 기록이 없습니다', 'nothing to redo'), dryRun: !!opts.dryRun };
+        var keys = {}; mine.forEach(function (l) { keys[l.key || ('s:' + l.subject)] = 1; });
+        var res = await window.ganttForeignCleanup({ force: true, dryRun: !!opts.dryRun, silent: !!opts.silent, noSave: !!opts.noSave, onlyKeys: keys });
+        if (!opts.dryRun && res.removed) {
+            var stamp = new Date().toISOString(), fresh = window.ganttForeignCleanupLog();
+            fresh.forEach(function (l) { if (l.fromFid === fid && l.restoredAt && /^subject_/.test(String(l.basis || '')) && !l.recleanedAt && keys[l.key || ('s:' + l.subject)]) l.recleanedAt = stamp; });
+            saveLog(fresh);
+        }
+        res.entries = mine.length;
+        return res;
+    };
+
     window.ganttForeignCleanupRestore = async function (opts) {
         opts = opts || {};
         var out = { ok: false, restored: 0, already: 0, missing: 0, backup: '', moved: {} };
@@ -324,6 +409,29 @@
         if (window.showToast && !opts.silent) window.showToast(okSave ? '↩ ' + msgKo : T('⚠️ 화면에선 되돌렸지만 저장되지 않았습니다 — 막힌 이유를 고친 뒤 저장하세요', '⚠️ Restored on screen but NOT saved'), okSave ? 'success' : 'error', 9000);
         return out;
     };
+    function copiesText(r) {
+        var pn = (window.projectMeta && (window.projectMeta['프로젝트명'] || window.projectMeta['모델명'])) || '';
+        if (!r.ok) return '⚠️ ' + T('사본을 지우지 못했습니다: ', 'Could not remove copies: ') + (r.reason || '') + ' — ' + pn;
+        var L = ['🧽 **' + T('잘못 옮겨 온 사본 지우기', 'Remove wrongly moved copies') + '**' + (r.dryRun ? T(' (미리보기)', ' (preview)') : '') + ' — ' + pn];
+        if (r.reason) L.push(r.reason);
+        if (r.backup) L.push(T('비교한 백업: ', 'Backup: ') + r.backup);
+        L.push(T('기록 ', 'Records ') + r.entries + T('건 · ', ' · ') + (r.dryRun ? T('뺄 행 ', 'to remove ') : T('뺀 행 ', 'removed ')) + r.removed + T('건 · 원래 있던 행(안 뺌) ', ' · already there before (kept) ') + r.kept + T('건', '') + (r.noUid ? T(' · 생긴 때를 몰라 안 뺌 ', ' · unknown age (kept) ') + r.noUid : ''));
+        if (r.saved === false) L.push(T('⚠️ 저장되지 않았습니다', '⚠️ Not saved'));
+        (r.list || []).slice(0, 30).forEach(function (s, i) { L.push((i + 1) + '. ' + s); });
+        return L.join('\n');
+    }
+    function redoText(r) {
+        var L = ['🧹 **' + T('제목 근거 업무 다시 정리', 'Redo subject-based cleanup') + '**' + (r.dryRun ? T(' (미리보기 — 빼지 않았습니다)', ' (preview)') : '')];
+        if (r.reason) L.push(r.reason);
+        L.push(T('기록 ', 'Records ') + (r.entries || 0) + T('건 · 후보 ', ' · candidates ') + (r.found || 0) + T('건', '') + (r.dryRun ? '' : T(' · 옮김 확인 ', ' · moved ') + (r.moved || 0) + T(' · 뺌 ', ' · removed ') + (r.removed || 0) + (r.failed ? T(' · 실패(남김) ', ' · failed (kept) ') + r.failed : '')));
+        if ((r.list || []).length) {
+            L.push('', '| # | ' + T('메일 제목', 'Subject') + ' | ' + T('옮길 곳', 'To') + ' | ' + T('근거', 'Reason') + ' |', '|---|---|---|---|');
+            r.list.forEach(function (x, i) { var c = function (s) { return String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' '); }; L.push('| ' + (i + 1) + ' | ' + c(x.subject).slice(0, 80) + ' | ' + c(x.to) + ' | ' + c(x.reason).slice(0, 80) + ' |'); });
+        }
+        var sk = Object.keys(r.skipped || {}).filter(function (k) { return k !== 'not_selected'; }).map(function (k) { return k + ' ' + r.skipped[k]; });
+        if (sk.length) L.push('', T('손대지 않은 것: ', 'Left alone: ') + sk.join(' · '));
+        return L.join('\n');
+    }
     function restoreText(r) {
         if (!r.ok) return '⚠️ ' + T('되돌리지 못했습니다: ', 'Could not restore: ') + (r.reason || '');
         var L = ['↩ **' + T('다른 프로젝트 업무 정리 되돌리기', 'Undo other-project cleanup') + '**' + (r.dryRun ? T(' (미리보기)', ' (preview)') : '')];
@@ -335,6 +443,8 @@
         if (r.reason) L.push(r.reason);
         return L.join('\n');
     }
+    C.qaCopies = C.qaCopies || /(잘못\s*옮긴|옮겨\s*간|잘못\s*들어온)\s*(업무\s*)?사본/;
+    C.qaRedo = C.qaRedo || /(다른\s*프로젝트\s*업무|오배치)\s*(정리\s*)?다시\s*정리/;
     C.qaRestore = C.qaRestore || /(다른\s*프로젝트\s*(업무|행)|오배치)\s*(정리\s*)?(되돌|복구|복원|원래대로)/;
     (function wrapQa(tries) {
         var orig = window.sendGanttQaMessage;
@@ -342,14 +452,18 @@
         window.sendGanttQaMessage = async function () {
             var input = document.getElementById('gantt-qa-input');
             var q = input ? input.value.trim() : '';
-            var isRestore = q && C.qaRestore.test(q);
-            if (!q || (!isRestore && !C.qaPreview.test(q))) return orig.apply(this, arguments);
+            var isCopies = q && C.qaCopies.test(q), isRedo = !isCopies && q && C.qaRedo.test(q);
+            var isRestore = !isCopies && !isRedo && q && C.qaRestore.test(q);
+            if (!q || (!isCopies && !isRedo && !isRestore && !C.qaPreview.test(q))) return orig.apply(this, arguments);
+            var dry = /미리\s*보기|확인만/.test(q);
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
             if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
             input.value = '';
             H.push({ role: 'user', text: q });
             var text;
-            try { text = isRestore ? restoreText(await window.ganttForeignCleanupRestore({ dryRun: /미리\s*보기|확인만/.test(q), silent: true })) : previewText(await window.ganttForeignCleanup({ dryRun: true, force: true })); }
+            try { text = isCopies ? copiesText(await window.ganttForeignCleanupCopies({ dryRun: dry, silent: true }))
+                       : isRedo ? redoText(await window.ganttForeignCleanupRedo({ dryRun: dry, silent: true }))
+                       : isRestore ? restoreText(await window.ganttForeignCleanupRestore({ dryRun: /미리\s*보기|확인만/.test(q), silent: true })) : previewText(await window.ganttForeignCleanup({ dryRun: true, force: true })); }
             catch (e) { text = '⚠️ ' + T('미리보기 실패: ', 'Preview failed: ') + (e && e.message); }
             H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
             if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }

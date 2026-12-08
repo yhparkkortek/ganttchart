@@ -32,7 +32,7 @@ window.__foreignCleanupTest = async function (opts) {
     try {
         colIdx.content = 5; colIdx.status = 6; colIdx.start = 2; colIdx.plan = 3;
         const mk = (subject, extra) => { const r = ['', '', '2026-12-01', '2026-12-05', '', '[출처] ' + subject, '진행']; r._level = 4; r._origT4 = subject + ' ＊AI📧'; r._mailRaw = { subject, sender: 'a@customer.com', body2000: '', key: 'k_' + subject }; return Object.assign(r, extra || {}); };
-        const head = ['h']; const l0 = ['PROTO']; l0._level = 0;
+        const head = ['h']; var l0 = ['PROTO']; l0._level = 0;
         const build = () => {
             const rows = {
                 mine: mk('STELLAR32 Proto B DFM 회신'),
@@ -126,6 +126,43 @@ window.__foreignCleanupTest = async function (opts) {
             ok(!rr.restored && window.globalData.length === before.length, '6-7 두 번 눌러도 더 넣지 않는다', rr);
             res = await window.ganttForeignCleanup({ dryRun: true, force: true });
             ok(res.found === 0 && res.skipped.restored === 2, '6-8 되살린 메일은 다시 정리 후보가 아니다', res.skipped);
+            // 7. 다시 정리(제목 근거) — 되돌린 것 중 제목 근거만 다시 뺀다
+            const L0 = window.ganttForeignCleanupLog();
+            L0.forEach(l => { if (/ESD/.test(l.subject)) l.basis = 'subject_identifier'; else l.basis = 'identifier'; });
+            localStorage.setItem(window.GANTT_FOREIGN_CLEANUP.logKey, JSON.stringify(L0));
+            calls.length = 0;
+            let rd = await window.ganttForeignCleanupRedo({ dryRun: true, silent: true });
+            ok(rd.found === 1 && /ESD/.test(rd.list[0].subject) && calls.length === 0, '7-1 다시 정리 미리보기 — 제목 근거 1건만(본문 근거 KGP 는 아님)', rd.list);
+            rd = await window.ganttForeignCleanupRedo({ silent: true });
+            const RO = window.globalData.find(r => r._mailRaw && /ESD/.test(r._mailRaw.subject));
+            ok(rd.removed === 1 && !RO && window.globalData.some(r => r._mailRaw && /KGP/.test(r._mailRaw.subject)), '7-2 다시 정리 — ESD 만 빠지고 KGP 는 남는다', rd);
+            rd = await window.ganttForeignCleanupRedo({ dryRun: true, silent: true });
+            ok(!rd.found, '7-3 한 번 하면 다시 안 잡힌다', rd);
+
+            // 8. 사본 지우기 — 옮겨 간 프로젝트(K1)에서, 정리 전 백업에 없던 행만
+            window.currentDriveFileId = 'K1';
+            window._storageRelOfId = (id) => id === 'K1' ? '개발3팀/K1.json' : '';
+            const kg = window.ganttForeignCleanupLog().filter(l => /KGP/.test(l.subject))[0];
+            const old = mk('KGP-4 C Curved 샘플 일정'); old._rowUid = 'k_old';            // 원래부터 K1 에 있던 같은 메일 행
+            const neu = mk('KGP-4 C Curved 샘플 일정'); neu._rowUid = 'k_new';            // 정리가 옮겨 넣은 사본
+            const keep = mk('KGP-4 다른 메일'); keep._rowUid = 'k_keep';
+            const kBak = [['h'], l0, old, keep].map(r => { const o = { data: Array.from(r) }; for (const k in r) if (k.charAt(0) === '_') o[k] = r[k]; return o; });
+            window.globalData = [['h'], l0, old, keep, neu];
+            window.nasAppFile = { list: async (rel) => rel === 'Backups/개발3팀' ? [{ name: '백업_K1_20200101_0000.json' }] : [],
+                                  get: async (rel) => /백업_K1_20200101_0000/.test(rel) ? { globalData: kBak } : null };
+            ok(kg && kg.toFid === 'K1', '8-0 준비 — KGP 기록이 K1 로 옮겼다고 적혀 있다', kg);
+            let cp = await window.ganttForeignCleanupCopies({ dryRun: true, silent: true });
+            ok(cp.ok && cp.removed === 1 && cp.kept === 1 && window.globalData.length === 5, '8-1 미리보기 — 새로 들어온 1건만, 원래 있던 행은 남김', cp);
+            saves = 0;
+            cp = await window.ganttForeignCleanupCopies({ silent: true });
+            ok(cp.removed === 1 && window.globalData.indexOf(neu) === -1 && window.globalData.indexOf(old) !== -1 && window.globalData.indexOf(keep) !== -1 && saves === 1, '8-2 사본만 빠지고 저장 한 번', cp);
+            cp = await window.ganttForeignCleanupCopies({ dryRun: true, silent: true });
+            ok(cp.ok && !cp.removed && cp.entries === 0, '8-3 한 번 하면 다시 안 잡힌다', cp);
+            window.globalData = [['h'], l0, old, keep, neu];
+            const L1 = window.ganttForeignCleanupLog(); L1.forEach(l => delete l.copyRemovedAt); localStorage.setItem(window.GANTT_FOREIGN_CLEANUP.logKey, JSON.stringify(L1));
+            window.nasAppFile = { list: async () => [], get: async () => null };
+            cp = await window.ganttForeignCleanupCopies({ silent: true });
+            ok(!cp.ok && window.globalData.length === 5, '8-4 정리 전 백업이 없으면 아무것도 안 뺀다', cp);
         } finally { window.nasAppFile = savedNas; window._storageRelOfId = savedRel; }
     } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
     finally {
