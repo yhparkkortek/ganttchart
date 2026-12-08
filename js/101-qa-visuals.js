@@ -26,8 +26,8 @@
 
     function box(title, inner, foot, zoom, tg) {
         return '<div class="qa-viz"' + (zoom ? ' onclick="window._qaVizZoom && window._qaVizZoom(this)" title="' + esc(T('누르면 크게 봅니다', 'Click to enlarge')) + '"' : '')
-            + ' style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; width:620px; max-width:100%; box-sizing:border-box;' + (zoom ? ' cursor:zoom-in;' : '') + '">'
-            + (title ? '<div style="font-weight:600; color:var(--ui-accent, #00707d); margin-bottom:6px; font-size:13.5px;">📊 ' + esc(title) + (zoom ? ' <span style="font-weight:400; color:#999; font-size:11px;">🔍 ' + esc(T('누르면 크게', 'click to enlarge')) + '</span>' : '') + '</div>' : '')
+            + ' style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; width:440px; max-width:100%; box-sizing:border-box;' + (zoom ? ' cursor:zoom-in;' : '') + '">'
+            + (title ? '<div style="display:flex; align-items:flex-start; gap:8px; margin-bottom:6px;"><span style="flex:1; min-width:0; font-weight:600; color:var(--ui-accent, #00707d); font-size:13px;">📊 ' + esc(title) + '</span>' + (zoom ? '<span class="qa-viz-zoom-btn" style="flex:none; white-space:nowrap; font-size:11.5px; font-weight:600; color:#fff; background:var(--ui-accent, #00707d); border-radius:10px; padding:2px 9px;">🔍 ' + esc(T('크게 보기', 'Enlarge')) + '</span>' : '') + '</div>' : '')
             + inner
             + (foot ? '<div style="color:#888; font-size:11px; margin-top:6px;">' + esc(foot) + '</div>' : '')
             + '</div>' + (tg ? '<!--qa-tg:' + encodeURIComponent('📊 ' + (title || '') + '\n' + tg) + '-->' : '');
@@ -147,8 +147,8 @@
         bx.style.cssText = 'background:#fff; border-radius:10px; padding:14px 16px 10px; width:min(1100px, 92vw); max-height:90vh; overflow:auto; position:relative; box-shadow:0 8px 30px rgba(0,0,0,.3);';
         var cp = el.cloneNode(true);
         cp.removeAttribute('onclick'); cp.removeAttribute('title');
-        cp.style.maxWidth = 'none'; cp.style.cursor = 'default'; cp.style.border = 'none';
-        Array.prototype.forEach.call(cp.querySelectorAll('span'), function (sp) { if (/🔍/.test(sp.textContent)) sp.remove(); });
+        cp.style.maxWidth = 'none'; cp.style.width = '100%'; cp.style.cursor = 'default'; cp.style.border = 'none'; cp.style.fontSize = '15px';
+        Array.prototype.forEach.call(cp.querySelectorAll('.qa-viz-zoom-btn'), function (sp) { sp.remove(); });
         var x = document.createElement('button');
         x.textContent = '✕'; x.title = T('닫기 (Esc)', 'Close (Esc)');
         x.style.cssText = 'position:absolute; top:8px; right:10px; width:28px; height:28px; border:none; background:none; font-size:16px; cursor:pointer;';
