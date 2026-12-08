@@ -139,7 +139,6 @@
         summary:     { icon: '📝', ti: 'file-description', ko: '프로젝트 개요', en: 'Summary' },
         briefspec:   { icon: '📐', ti: 'ruler-2', ko: '고객 사양',     en: 'Customer SPEC' },
         bom:         { icon: '🧱', ti: 'stack-2', ko: 'BOM',           en: 'BOM' },
-        bomplace:    { icon: '🧩', ti: 'puzzle', ko: '부품배치(도면뷰어)', en: 'Part placement' },   // 페이지가 아니라 BOM 위 창 — 사이드바 항목(js/94 가 열고 닫음)·이름 번역용으로만
         elecparts:   { icon: '⚡', ti: 'cpu', ko: '주요부품',      en: 'PARTS' },
         mctable:     { icon: '💰', ti: 'coin', ko: '재료비(M.C)',   en: 'M.C Table' },
         document:    { icon: '📄', ti: 'file-text', ko: '문서',          en: 'Document' },
