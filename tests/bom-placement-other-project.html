@@ -1,0 +1,66 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0">
+<!-- 👁 부품배치(도면뷰어) 다른 프로젝트 보기 전용(js/94) — headless 크롬: --dump-dom …/tests/bom-placement-other-project.html (21건, 가짜는 프로젝트 목록·파일 읽기·NAS 올리기·저장 표시 경계, 데이터는 합성). ?shot = 보기 전용 화면 그대로 멈춤 -->
+<iframe id="f" style="border:0; width:1366px; height:800px;"></iframe><pre id="out">running…</pre>
+<script>
+var out=[],pass=0,fail=0,f=document.getElementById('f');
+function ok(c,m){if(c)pass++;else fail++;out.push((c?'PASS ':'FAIL ')+m);}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+(async function(){try{
+  f.src='../kortek_pm.html'; await new Promise(function(r){f.onload=r;}); await sleep(4000);
+  var W=f.contentWindow,D=f.contentDocument,I=W._bomPlacementInternals;
+  var dirty=0, up=0; W._markNonGanttDirty=function(){dirty++;}; W._dgUploadBlob=async function(){up++;return {ok:true,name:'x'};};
+  W.tabData=W.tabData||{};
+  W.tabData.bomByUnit={'':{material:'999001',explosion:'multi',hierarchyOk:true,notes:{},locations:{},_collapsed:{},rows:[{_level:1,IDNRK:'111111',OJTXP:'MINE',MENGE:'1',MMEIN:'EA'}]}};
+  W.tabData.bomPlacementByUnit={'':{sheets:[{id:'own1',title:'내 사진',cat:'photo',kind:'image',file:{folder:'DOCUMENT/MINE/BOM 부품배치',name:'a.png'},page:1,marks:[]}],active:'own1',skip:{}}};
+  var mineBefore=JSON.stringify(W.tabData.bomPlacementByUnit);
+  var other={tabData:{mcUnits:['TVD','MVD'],
+    bomByUnit:{MVD:{material:'888001',explosion:'multi',hierarchyOk:true,notes:{},locations:{},_collapsed:{},rows:[{_level:1,IDNRK:'222222',OJTXP:'OTHER-M',MENGE:'2',MMEIN:'EA'}]},
+               TVD:{material:'888002',explosion:'multi',hierarchyOk:true,notes:{},locations:{},_collapsed:{},rows:[{_level:1,IDNRK:'333333',OJTXP:'OTHER-T',MENGE:'1',MMEIN:'EA'}]}},
+    bomPlacementByUnit:{MVD:{sheets:[{id:'o1',title:'남 도면 M',cat:'photo',kind:'image',file:{folder:'DOCUMENT/OTHER/BOM 부품배치',name:'m.png'},page:1,marks:[{code:'222222',x:.5,y:.5}]}],active:'o1',skip:{}},
+                        TVD:{sheets:[{id:'o2',title:'남 도면 T',cat:'photo',kind:'image',file:{folder:'DOCUMENT/OTHER/BOM 부품배치',name:'t.png'},page:1,marks:[]}],active:'o2',skip:{}},
+                        XX:{sheets:[],active:'',skip:{}}}}};
+  var otherBefore=JSON.stringify(other);
+  W._loadProjectIndexForModal=async function(){return [{drive_file_id:'cur',file_name:'MINE.json'},{drive_file_id:'oth',file_name:'LNW_OTHER_27.json',customer:'LNW',model:'K27',assignee:'홍길동'}];};
+  W.currentDriveFileId='cur';
+  var reads=[]; W.gapi=W.gapi||{}; W.gapi.client=W.gapi.client||{}; W.gapi.client.drive=W.gapi.client.drive||{};
+  W.gapi.client.drive.files={get:async function(o){reads.push(o.fileId); return {result:JSON.parse(otherBefore)};}};
+  W.switchTab('bom'); W.bomPlacementOpen(); await sleep(300);
+  var eb=D.getElementById('bomplace-ext'); ok(!!eb,'머리 줄 📂 다른 프로젝트 버튼');
+  eb.click(); await sleep(300);
+  var pop=D.getElementById('bp-ext-pop'); ok(!!pop,'고르기 창');
+  var rows=pop.querySelectorAll('[data-bp-ext-i]'); ok(rows.length===1,'열린 프로젝트는 목록에서 뺌');
+  var q=pop.querySelector('[data-bp-ext-q]'); q.value='없는말'; q.dispatchEvent(new W.Event('input')); ok(pop.querySelectorAll('[data-bp-ext-i]').length===0,'찾기로 거름');
+  q.value='LNW'; q.dispatchEvent(new W.Event('input'));
+  pop.querySelector('[data-bp-ext-i]').click(); await sleep(400);
+  ok(reads[0]==='oth','그 프로젝트 파일을 읽음');
+  ok(I.readOnly(),'보기 전용 상태');
+  ok(/LNW_OTHER_27/.test(D.getElementById('bomplace-title').textContent),'제목에 프로젝트 이름');
+  var bar=D.getElementById('bp-ro-bar'); ok(bar.style.display==='flex' && /보기 전용/.test(bar.textContent),'보기 전용 띠');
+  var sel=bar.querySelector('[data-bp-extunit]'); ok(sel && sel.options.length===2 && sel.value==='TVD','모델 고르기(자료 있는 모델만, 그 프로젝트 순서)');
+  ok(/OTHER-T/.test(D.getElementById('bp-left').textContent),'왼쪽 목록 = 그 프로젝트 BOM');
+  ok(I.activeSheet().title==='남 도면 T','자료 = 그 프로젝트 것');
+  sel.value='MVD'; sel.dispatchEvent(new W.Event('change',{bubbles:true})); await sleep(200);
+  ok(/OTHER-M/.test(D.getElementById('bp-left').textContent) && I.activeSheet().title==='남 도면 M','모델 바꾸기');
+  if(location.search.indexOf('shot')>=0){document.getElementById('out').style.display='none';f.style.position='fixed';f.style.inset='0';return;}
+  // 쓰기 막기
+  var d0=dirty;
+  var it=D.querySelector('[data-bp-item="222222"]'); if(it) it.click(); await sleep(100);
+  ok(!I.state.armed,'핀 찍기 막힘');
+  var ub=D.querySelector('[data-bp-act="upload"]'); if(ub) ub.click(); await sleep(100);
+  var fi=D.getElementById('bp-file'),dt=new W.DataTransfer(); dt.items.add(new W.File(['x'],'z.png',{type:'image/png'})); fi.files=dt.files; fi.dispatchEvent(new W.Event('change',{bubbles:true})); await sleep(200);
+  ok(up===0,'올리기 막힘');
+  var dw=I.dataW(); dw.sheets[0].rot=90; I.dirty();
+  ok(dirty===d0,'저장 표시 안 함');
+  ok(JSON.stringify(other)===otherBefore && reads.length===1,'읽은 원본 그대로');
+  ok(JSON.stringify(W.tabData.bomPlacementByUnit)===mineBefore,'내 프로젝트 데이터 그대로');
+  var sd=D.querySelector('[data-bp-act="sheet-del"]'); if(sd) sd.click(); await sleep(100);
+  ok(I.data().sheets.length===1,'자료 삭제 막힘');
+  // 돌아가기
+  bar.querySelector('[data-bp-act="ext-back"]').click(); await sleep(200);
+  ok(!I.readOnly() && I.activeSheet().title==='내 사진' && bar.style.display==='none','← 내 프로젝트로');
+  eb.click(); await sleep(300); D.querySelector('#bp-ext-pop [data-bp-ext-i]').click(); await sleep(400);
+  W.bomPlacementClose(); await sleep(100); W.bomPlacementOpen(); await sleep(200);
+  ok(!I.readOnly() && I.activeSheet().title==='내 사진','닫았다 열면 내 프로젝트');
+  ok(JSON.stringify(W.tabData.bomPlacementByUnit)===mineBefore && up===0,'끝까지 내 데이터·NAS 무변경');
+}catch(e){fail++;out.push('ERROR '+e.stack);}finally{document.getElementById('out').textContent='RESULT '+pass+'/'+(pass+fail)+'\n'+out.join('\n');}})();
+</script></body></html>

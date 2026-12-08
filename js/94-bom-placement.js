@@ -25,9 +25,14 @@
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     };
     var _toast = function (m, k, ms) { if (window.showToast) window.showToast(m, k || 'info', ms); };
-    var _dirty = function () { if (window._markNonGanttDirty) window._markNonGanttDirty(); try { uhRecord(); } catch (e) { /* 되돌리기 기록 실패가 저장을 막지 않게 */ } };
+    var _dirty = function () { if (EXT) return; if (window._markNonGanttDirty) window._markNonGanttDirty(); try { uhRecord(); } catch (e) { /* 되돌리기 기록 실패가 저장을 막지 않게 */ } };
     // ↶↷ [2026-12-04 사용자 요청 "Ctrl+Z,Y"] — 이 창의 모든 변경은 _dirty 를 지나므로 거기서 '바뀐 뒤 모습'을 쌓는다
     //   (간트 되돌리기 js/04e 와 같은 방식: 맨 위를 버리고 그 아래로). 모델(제품구분자)마다 따로, 창을 열 때 새로 시작.
+    // 👁 [2026-12-08 사용자 요청 "지금 뷰어에서 다른 프로젝트 문서를 여는 기능 — 저장 변경은 못하게"] 보기 전용 원천.
+    //    EXT 가 있으면 data/dataW/unitOf/bomStore 가 **다른 프로젝트 파일에서 읽은 사본**을 본다. 고쳐도 그 사본(scratch)만 바뀌고
+    //    _dirty 는 아무것도 안 한다(저장 표시·되돌리기 기록 없음) — 다른 프로젝트 파일은 한 번도 쓰지 않는다.
+    //    NAS 에 닿는 동작(올리기·자동 가져오기·자료 삭제)과 핀 찍기는 막는다. 화면을 다시 열거나 프로젝트가 바뀌면 끝난다.
+    var EXT = null;   // { fileId, name, unit, units:[], td, scratch:{} }
     var UH = { u: null, stack: [], idx: -1, max: 60 };
     var uhSnap = function () { var all = (window.tabData && window.tabData.bomPlacementByUnit) || {}; return JSON.stringify(all[unitOf()] || EMPTY()); };
     var uhReset = function () { UH.u = unitOf(); UH.stack = [uhSnap()]; UH.idx = 0; };
@@ -53,6 +58,7 @@
         UH.stack = out; UH.idx = idx;
     };
     var uhGo = function (dir) {
+        if (EXT) { _toast('👁 ' + _t('보기 전용 — 되돌릴 것이 없습니다.', 'View only — nothing to undo.'), 'info', 1500); return; }
         if (UH.u !== unitOf()) uhReset();
         var to = UH.idx + dir;
         if (to < 0 || to >= UH.stack.length) { _toast(dir < 0 ? _t('더 되돌릴 것이 없습니다.', 'Nothing to undo.') : _t('다시 할 것이 없습니다.', 'Nothing to redo.'), 'info', 1500); return; }
@@ -165,15 +171,26 @@
     var _pdf = {}, _pages = {}, _prev = {}, _busy = {}, _fail = {};
 
     // ── 데이터 ───────────────────────────────────────────────────────
-    var unitOf = function () { return window._bomActiveUnit ? window._bomActiveUnit() : ''; };
+    var unitOf = function () { if (EXT) return EXT.unit; return window._bomActiveUnit ? window._bomActiveUnit() : ''; };
     var EMPTY = function () { return { sheets: [], active: '', skip: {} }; };
+    var extData = function () {
+        var k = EXT.unit;
+        if (!EXT.scratch[k]) {
+            var src = ((EXT.td.bomPlacementByUnit || {})[k]) || EMPTY();
+            EXT.scratch[k] = JSON.parse(JSON.stringify(src));   // 사본 — 원본(읽은 파일)과 열린 프로젝트 어느 쪽도 안 건드린다
+        }
+        var d = EXT.scratch[k]; d.sheets = d.sheets || []; d.skip = d.skip || {};
+        return d;
+    };
     var data = function () {      // 읽기 — 없으면 저장 안 된 빈 것
+        if (EXT) return extData();
         var all = (window.tabData && window.tabData.bomPlacementByUnit) || {};
         var d = all[unitOf()] || EMPTY();
         d.sheets = d.sheets || []; d.skip = d.skip || {};
         return d;
     };
     var dataW = function () {     // 쓰기 — 없으면 만들어 붙인다
+        if (EXT) return extData();   // 보기 전용 — 사본에만(저장 안 됨)
         var td = window.tabData = window.tabData || {};
         td.bomPlacementByUnit = td.bomPlacementByUnit || {};
         var u = unitOf();
@@ -192,7 +209,7 @@
     };
 
     var num = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
-    var bomStore = function () { return window._bomStore ? window._bomStore() : null; };
+    var bomStore = function () { if (EXT) return ((EXT.td.bomByUnit || {})[EXT.unit]) || null; return window._bomStore ? window._bomStore() : null; };
 
     var isPack = function (r) {
         var g = String(r.WGBEZ60 || '').toUpperCase();
@@ -717,7 +734,7 @@
         } catch (e) { return null; }
     };
     var dwgViewPut = function (f, text) {
-        if (!window._dgUploadBlob || !text) return;
+        if (EXT || !window._dgUploadBlob || !text) return;   // 보기 전용이면 남의 폴더에 변환본도 안 올린다
         var head = '999\nKORTEK_DWGVIEW size=' + (f.size || 0) + '\n';
         window._dgUploadBlob(f.folder, f.name + DWG_VIEW_SUFFIX, new Blob([head + text], { type: 'text/plain' }), { forceOverwrite: true })
             .catch(function () { /* 다음에 다시 변환해 올린다 */ });
@@ -746,6 +763,7 @@
         opts = opts || {};
         files = Array.prototype.slice.call(files || []);
         if (!files.length) return;
+        if (EXT) { roBlock(); return; }
         if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return; }
         var folder = folderRel(), added = 0, u = unitOf();
         for (var i = 0; i < files.length; i++) {
@@ -909,6 +927,7 @@
     window.bomPlacementJump = function (code) {
         code = String(code || '').trim();
         if (!code) return;
+        if (EXT) { flashListItem(code); return; }   // 보기 전용 — 열린 프로젝트의 BOM 표는 다른 프로젝트라 건드리지 않는다(목록만 깜박)
         var tab = document.getElementById('tab-bom');
         if (tab && !tab.classList.contains('active') && window.switchTab) window.switchTab('bom');
         var sc = document.getElementById('bom-table-scroll');
@@ -1101,10 +1120,13 @@
             + ' padding:13px 18px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold; font-size:15px; cursor:grab;">'
             + '<span id="bomplace-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>'
             + '<span style="display:flex; gap:6px; flex-shrink:0;">'
+            + '<button data-bp-act="ext-pick" id="bomplace-ext" title="' + _esc(_t('다른 프로젝트의 부품배치 자료 보기(보기 전용 — 저장 안 됨)', 'View another project (view only — nothing is saved)')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+            + ' color:var(--modal-icon-text); border-radius:6px; font-size:12.5px; cursor:pointer; height:28px; padding:0 10px; white-space:nowrap; font-weight:600;">📂 ' + _esc(_t('다른 프로젝트', 'Other project')) + '</button>'
             + '<button id="bomplace-max" onclick="window.bomPlacementMax()" title="' + _esc(_t('창 전체 크기 ↔ 원래 크기 (머리 줄 두 번 누르기도 됩니다)', 'Full size ↔ normal size (or double-click the header)')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
             + ' color:var(--modal-icon-text); border-radius:6px; font-size:15px; cursor:pointer; width:28px; height:28px;">⛶</button>'
             + '<button onclick="window.bomPlacementClose()" title="' + _esc(_t('닫기', 'Close')) + '" style="flex-shrink:0; background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
             + ' color:var(--modal-icon-text); border-radius:6px; font-size:16px; cursor:pointer; width:28px; height:28px;">✕</button></span></div>'
+            + '<div id="bp-ro-bar" style="display:none; flex-shrink:0; align-items:center; gap:8px; padding:6px 14px; background:#fff3cd; color:#333; border-bottom:1px solid #f0d98a; font-size:12.5px; white-space:nowrap; min-width:0;"></div>'
             + '<div id="bomplace-body" style="flex:1; min-height:0; display:flex;">'
             + '<div id="bp-left" style="width:clamp(200px, 34%, 300px); flex-shrink:0; display:flex; flex-direction:column; border-right:1px solid var(--ui-cell-line,#e3e8ee); min-height:0;"></div>'
             + '<div id="bp-right" style="flex:1; min-width:0; display:flex; flex-direction:column; min-height:0;"></div>'
@@ -1158,14 +1180,102 @@
         var ov = document.getElementById(OV);
         if (ov) ov.style.display = 'none';
         ST.armed = ''; ST.armPt = null;
+        if (EXT) { EXT = null; ST.cat = 'all'; }   // 다시 열면 늘 내 프로젝트
     };
+
+    // ── 👁 다른 프로젝트 보기(보기 전용) ─────────────────────────────
+    var roBlock = function () { _toast('👁 ' + _t('보기 전용입니다 — 다른 프로젝트 자료는 바꾸거나 올릴 수 없습니다. [← 내 프로젝트로]를 누르세요.', 'View only — cannot change another project. Press [← My project].'), 'warning', 3500); };
+    var extBar = function () {
+        var bar = document.getElementById('bp-ro-bar');
+        if (!bar) return;
+        if (!EXT) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+        bar.style.display = 'flex';
+        var units = EXT.units.length > 1 ? '<select data-bp-extunit style="' + (window._uiSelectStyle ? window._uiSelectStyle(true) : '') + '">' + EXT.units.map(function (x) {
+            var n = (((EXT.td.bomPlacementByUnit || {})[x] || {}).sheets || []).length;
+            return '<option value="' + _esc(x) + '"' + (x === EXT.unit ? ' selected' : '') + '>' + _esc(x || _t('(모델 없음)', '(no model)')) + ' · ' + n + _t('개', '') + '</option>';
+        }).join('') + '</select>' : '';
+        bar.innerHTML = '<b style="flex-shrink:0;">👁 ' + _esc(_t('보기 전용', 'View only')) + '</b>' + units
+            + (EXT.units.length > 1 ? '' : (EXT.unit ? '<span style="flex-shrink:0;">' + _esc(EXT.unit) + '</span>' : ''))
+            + '<span title="' + _esc(_t('다른 프로젝트 자료는 읽기만 합니다 — 여기서 바꾼 것은 저장되지 않고, 올리기·삭제·핀 찍기는 막혀 있습니다.', 'Read only — nothing here is saved; upload, delete and pin placing are blocked.')) + '" style="color:#7a5d00; overflow:hidden; text-overflow:ellipsis; min-width:0;">' + _esc(_t('바꿔도 저장되지 않습니다', 'Changes are not saved')) + '</span>'
+            + '<button data-bp-act="ext-back" style="margin-left:auto; flex-shrink:0; ' + BTN() + '">← ' + _esc(_t('내 프로젝트로', 'My project')) + '</button>';
+    };
+    var extReset = function () { ST.armed = ''; ST.armPt = null; ST.hlCode = ''; ST.jump = null; ST.chipPick = null; ST.cat = 'all'; ST.panel = ''; ST.meas.on = false; ST.meas.a = null; ST.meas.b = null; };
+    var extEnd = function () { EXT = null; extReset(); extPickClose(); uhReset(); renderAll(); };
+    var extSetUnit = function (u) { if (!EXT) return; EXT.unit = u; extReset(); renderAll(); };
+    var extPickClose = function () { var p = document.getElementById('bp-ext-pop'); if (p) p.remove(); };
+    var extOpen = async function (p) {
+        extPickClose();
+        _toast(_t('불러오는 중… ', 'Loading… ') + (p.file_name || ''), 'info', 2000);
+        var td;
+        try {
+            var res = await gapi.client.drive.files.get({ fileId: p.drive_file_id, alt: 'media', supportsAllDrives: true });
+            var dd = res && (res.result || (typeof res.body === 'string' ? JSON.parse(res.body) : null));
+            td = (dd && dd.tabData) || null;
+        } catch (e) { td = null; _toast('⚠️ ' + _t('그 프로젝트 파일을 읽지 못했습니다: ', 'Could not read that project: ') + (e && (e.message || (e.result && e.result.error && e.result.error.message)) || e), 'error', 6000); return; }
+        if (!td) { _toast('⚠️ ' + _t('그 프로젝트 파일이 비어 있습니다.', 'That project file is empty.'), 'error'); return; }
+        var bp = td.bomPlacementByUnit || {};
+        var units = Object.keys(bp).filter(function (k) { return (bp[k].sheets || []).length; });
+        if (!units.length) { _toast('👁 ' + _t('그 프로젝트에는 부품배치 자료가 없습니다.', 'No placement material in that project.'), 'warning', 3500); return; }
+        // 모델 순서는 그 프로젝트의 모델 목록(mcUnits) 순서대로
+        var order = (td.mcUnits || []).slice();
+        units.sort(function (a, b) { var ia = order.indexOf(a), ib = order.indexOf(b); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib); });
+        var name = String(p.file_name || '').replace(/\.json$/i, '') || _t('다른 프로젝트', 'Other project');
+        EXT = { fileId: p.drive_file_id, name: name, unit: units[0], units: units, td: td, scratch: {} };
+        extReset();
+        renderAll();
+        _toast('👁 ' + name + ' — ' + _t('보기 전용으로 열었습니다.', 'opened view-only.'), 'success', 2500);
+    };
+    var extPick = async function () {
+        extPickClose();
+        var btn = document.getElementById('bomplace-ext');
+        var list = window._loadProjectIndexForModal ? await window._loadProjectIndexForModal() : [];
+        var cur = window.currentDriveFileId || '';
+        list = (list || []).filter(function (p) { return p && p.drive_file_id && p.drive_file_id !== cur && (!EXT || p.drive_file_id !== EXT.fileId); });
+        var pop = document.createElement('div');
+        pop.id = 'bp-ext-pop'; pop.className = 'row-action-popup';
+        var r = btn ? btn.getBoundingClientRect() : { left: 200, bottom: 80, right: 500 };
+        pop.style.cssText = 'display:block; position:fixed; z-index:99999; top:' + (r.bottom + 4) + 'px; left:' + Math.max(8, r.right - 380) + 'px; width:380px; max-height:60vh; overflow:auto;';
+        var row = function (p, i) {
+            var sub = [p.customer, p.model, p.assignee].filter(Boolean).join(' · ');
+            return '<div data-bp-ext-i="' + i + '" style="padding:7px 10px; cursor:pointer; border-radius:4px; font-size:12.5px;" onmouseover="this.style.background=\'#f1f3f5\'" onmouseout="this.style.background=\'transparent\'">'
+                + '<div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + _esc(String(p.file_name || '').replace(/\.json$/i, '')) + '</div>'
+                + (sub ? '<div style="color:#888; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + _esc(sub) + '</div>' : '') + '</div>';
+        };
+        var draw = function (q) {
+            var box = pop.querySelector('[data-bp-ext-list]');
+            var shown = list.map(function (p, i) { return { p: p, i: i }; }).filter(function (o) {
+                if (!q) return true;
+                var hay = [o.p.file_name, o.p.customer, o.p.model, o.p.assignee, o.p.team].join(' ');
+                return (window._searchMatchAll && window._searchTokens) ? window._searchMatchAll(hay, window._searchTokens(q)) : hay.toLowerCase().indexOf(q.toLowerCase()) >= 0;
+            });
+            box.innerHTML = shown.length ? shown.map(function (o) { return row(o.p, o.i); }).join('') : '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('일치하는 프로젝트 없음', 'No matching project')) + '</div>';
+        };
+        pop.innerHTML = '<div style="padding:4px 4px 6px; font-size:12px; color:#555;">👁 ' + _esc(_t('보기 전용으로 열 프로젝트 — 저장·변경은 안 됩니다', 'Open a project view-only — nothing is saved')) + '</div>'
+            + '<input data-bp-ext-q placeholder="' + _esc(_t('프로젝트·고객·모델·담당자', 'project, customer, model, owner')) + '" style="width:100%; box-sizing:border-box; margin-bottom:4px; ' + (window._uiInputStyle ? window._uiInputStyle() : 'padding:4px 8px;') + '">'
+            + '<div data-bp-ext-list></div>';
+        document.body.appendChild(pop);
+        draw('');
+        var q = pop.querySelector('[data-bp-ext-q]');
+        q.addEventListener('input', function () { draw(q.value.trim()); });
+        setTimeout(function () { try { q.focus(); } catch (e) { /* 무시 */ } }, 0);
+        pop.addEventListener('click', function (ev) {
+            var it = ev.target.closest('[data-bp-ext-i]');
+            if (it) extOpen(list[+it.getAttribute('data-bp-ext-i')]);
+        });
+        if (!list.length) _toast(_t('볼 수 있는 다른 프로젝트가 없습니다.', 'No other projects.'), 'info');
+    };
+    document.addEventListener('mousedown', function (e) {
+        var p = document.getElementById('bp-ext-pop');
+        if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('[data-bp-act="ext-pick"]'))) p.remove();
+    }, true);
 
     // ── 그리기 ───────────────────────────────────────────────────────
     var renderAll = function () {
         if (!document.getElementById(OV)) return;
         var st = bomStore(), u = unitOf();
         var tEl = document.getElementById('bomplace-title');
-        if (tEl) tEl.textContent = '🧩 ' + _t('부품배치(도면뷰어)', 'Part placement (viewer)') + (u ? ' — ' + u : '') + (st && st.material ? ' · ' + st.material : '');
+        if (tEl) tEl.textContent = '🧩 ' + _t('부품배치(도면뷰어)', 'Part placement (viewer)') + (EXT ? ' — 👁 ' + EXT.name : '') + (u ? ' — ' + u : '') + (st && st.material ? ' · ' + st.material : '');
+        extBar();
         renderLeft(); renderRight();
     };
 
@@ -1503,6 +1613,7 @@
 
     // ── 동작 ─────────────────────────────────────────────────────────
     var arm = function (code) {
+        if (EXT) { if (!locatePin(code)) _toast('👁 ' + _t('보기 전용 — 이 부품은 표시된 곳이 없습니다.', 'View only — this part has no marks.'), 'info', 1800); return; }
         if (ST.armed === code) { ST.armed = ''; renderAll(); return; }
         ST.hlCode = ''; ST.meas.on = false; ST.meas.a = null; ST.meas.b = null;   // 부품을 고르면 치수 재기는 끈다(누르기가 핀 찍기로)
         var sh = activeSheet();
@@ -2088,6 +2199,7 @@
             if (pin) { clearTimeout(_pinClickTimer); pinAct('qty', +pin.getAttribute('data-bp-pin')); }
         });
         box.addEventListener('change', function (ev) {
+            if (ev.target.matches('[data-bp-extunit]')) { extSetUnit(ev.target.value); return; }
             if (ev.target.matches('[data-bp-pr]')) {   // 🖨 인쇄 설정 — 이 PC 에 기억
                 var ps = prSet(); ps[ev.target.getAttribute('data-bp-pr')] = ev.target.value; prSave(ps); renderRight(); return;
             }
@@ -2178,6 +2290,9 @@
     document.addEventListener('mousedown', function (e) { if (!e.target.closest || !e.target.closest('.bp-ctx')) ctxClose(); }, true);
 
     var act = async function (a) {
+        if (a === 'ext-pick') { extPick(); return; }
+        if (a === 'ext-back') { extEnd(); return; }
+        if (EXT && /^(upload|auto|auto-add|auto-all|sheet-del)$/.test(a)) { roBlock(); return; }
         var d = data(), sh = activeSheet(d);
         if (a === 'upload') { var fi = document.getElementById('bp-file'); if (fi) fi.click(); return; }
         if (a === 'left-fold') {
@@ -2397,5 +2512,5 @@
         data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
         // js/95(3D) 가 쓰는 입구
         renderAll: function () { renderAll(); }, undo: function () { uhGo(-1); }, redo: function () { uhGo(1); }, undoState: function () { return { idx: UH.idx, n: UH.stack.length }; }, renderLeft: function () { renderLeft(); }, dirty: _dirty, addFiles: addFiles,
-        fkey: fkey, fileUrl: fileUrl, activeSheet: activeSheet, chipShown: chipShown, codeDelInSheet: codeDelInSheet, chipMenu: chipMenu };
+        fkey: fkey, fileUrl: fileUrl, activeSheet: activeSheet, readOnly: function () { return !!EXT; }, extOpen: function (p) { return extOpen(p); }, extEnd: function () { extEnd(); }, chipShown: chipShown, codeDelInSheet: codeDelInSheet, chipMenu: chipMenu };
 })();
