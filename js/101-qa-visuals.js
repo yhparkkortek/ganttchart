@@ -24,13 +24,13 @@
     var P = window.QA_VISUAL;
     var fmt = function (v) { var n = Math.round(v * 100) / 100; return n.toLocaleString('en-US'); };
 
-    function box(title, inner, foot, zoom) {
+    function box(title, inner, foot, zoom, tg) {
         return '<div class="qa-viz"' + (zoom ? ' onclick="window._qaVizZoom && window._qaVizZoom(this)" title="' + esc(T('누르면 크게 봅니다', 'Click to enlarge')) + '"' : '')
             + ' style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; width:620px; max-width:100%; box-sizing:border-box;' + (zoom ? ' cursor:zoom-in;' : '') + '">'
             + (title ? '<div style="font-weight:600; color:var(--ui-accent, #00707d); margin-bottom:6px; font-size:13.5px;">📊 ' + esc(title) + (zoom ? ' <span style="font-weight:400; color:#999; font-size:11px;">🔍 ' + esc(T('누르면 크게', 'click to enlarge')) + '</span>' : '') + '</div>' : '')
             + inner
             + (foot ? '<div style="color:#888; font-size:11px; margin-top:6px;">' + esc(foot) + '</div>' : '')
-            + '</div>';
+            + '</div>' + (tg ? '<!--qa-tg:' + encodeURIComponent('📊 ' + (title || '') + '\n' + tg) + '-->' : '');
     }
 
     /** 가로 막대 — items [{label, value, color?, text?}] */
@@ -51,7 +51,7 @@
                + '<rect x="' + LW + '" y="' + (y + 4) + '" width="' + w + '" height="' + (RH - 9) + '" rx="3" fill="' + c + '"><title>' + esc(x.label + ': ' + (x.text || fmt(x.value))) + '</title></rect>'
                + '<text x="' + (LW + w + 5) + '" y="' + (y + 18) + '" font-size="12.5" fill="#555">' + esc(x.text || (fmt(x.value) + (o.unit || ''))) + '</text>';
         });
-        return box(o.title, s + '</svg>', o.foot, true);
+        return box(o.title, s + '</svg>', o.foot, true, items.slice(0, 12).map(function (x) { return '· ' + x.label + ' ' + (x.text || (fmt(x.value) + (o.unit || ''))); }).join('\n'));
     }
 
     /** 묶은 막대 — groups [{label, values:[{name, value}]}] (예: 모델 × 리비전) */
@@ -81,7 +81,7 @@
             s += '<rect x="' + lx + '" y="' + (y + 2) + '" width="12" height="12" rx="2" fill="' + P.palette[i % P.palette.length] + '"/><text x="' + (lx + 16) + '" y="' + (y + 12) + '" font-size="12" fill="#555">' + esc(n) + '</text>';
             lx += 24 + String(n).length * 8;
         });
-        return box(o.title, s + '</svg>', o.foot, true);
+        return box(o.title, s + '</svg>', o.foot, true, gs.map(function (g) { return '· ' + g.label + ': ' + g.values.map(function (v) { return v.name + ' ' + (o.prefix || '') + fmt(v.value); }).join(', '); }).join('\n'));
     }
 
     /** 마일스톤 타임라인 — stages [{label, plan:'YYYY-MM-DD', actual}] , 오늘 표시 */
@@ -115,7 +115,7 @@
             if (x.a) s += '<circle cx="' + X(x.a) + '" cy="' + (y + 9) + '" r="4.5" fill="var(--ui-accent, #00707d)"><title>' + esc(x.label + ' ' + T('실적 ', 'actual ') + x.actual) + '</title></circle>';
             if (x.p && x.a && x.p !== x.a) s += '<line x1="' + X(x.p) + '" y1="' + (y + 9) + '" x2="' + X(x.a) + '" y2="' + (y + 9) + '" stroke="var(--ui-accent, #00707d)" stroke-width="1.5" stroke-dasharray="2 2"/>';
         });
-        return box(o.title, s + '</svg>', (o.foot || T('○ 계획 · ● 실적 · 빨간 점선 오늘', '○ plan · ● actual · red dashed today')), true);
+        return box(o.title, s + '</svg>', (o.foot || T('○ 계획 · ● 실적 · 빨간 점선 오늘', '○ plan · ● actual · red dashed today')), true, st.map(function (x) { return '· ' + x.label + ' ' + T('계획 ', 'plan ') + (x.plan || '-') + (x.actual ? T(' · 실적 ', ' · actual ') + x.actual : ''); }).join('\n'));
     }
 
     /** 그림 격자 — list [{url, title, sub, href?}] */
@@ -134,7 +134,7 @@
         });
         h += '</div>';
         var more = (o.list || []).length - list.length;
-        return box(o.title, h, (more > 0 ? T('외 ' + more + '개 · ', more + ' more · ') : '') + T('누르면 원본이 새 탭에서 열립니다', 'Click to open the original'));
+        return box(o.title, h, (more > 0 ? T('외 ' + more + '개 · ', more + ' more · ') : '') + T('누르면 원본이 새 탭에서 열립니다', 'Click to open the original'), false, T('그림 ', 'images ') + (o.list || []).length + T('개: ', ': ') + list.slice(0, 8).map(function (x) { return x.title; }).join(', '));
     }
     /** 🔍 누르면 크게 — 같은 그림을 화면 가운데 큰 창으로(바깥·✕·Esc 로 닫기) */
     window._qaVizZoom = function (el) {
@@ -183,14 +183,16 @@
             h += '</div>';
         });
         h += '</div>';
-        return box(o.title, h, o.foot || T('카드를 누르면 이슈 카드 창에서 열립니다 · 빨간 막대 = 막힌 업무 비율', 'Click a card to open it · red bar = blocked share'), true);
+        return box(o.title, h, o.foot || T('카드를 누르면 이슈 카드 창에서 열립니다 · 빨간 막대 = 막힌 업무 비율', 'Click a card to open it · red bar = blocked share'), true, cols.map(function (c) { return '· ' + c.name + ' ' + c.cards.length + ': ' + c.cards.slice(0, 5).map(function (k) { return String(k.title).slice(0, 40); }).join(' / '); }).join('\n'));
     }
     window._qaViz = { board: board, bars: bars, grouped: grouped, timeline: timeline, images: images, box: box };
 
     // ── 답 말풍선 뒤에 붙이기 — 행 칩 표와 같은 자리(js/04h `_qaAttachRowChips` 를 감싼다) ──
     window._qaPushVisual = function (html) {
         if (!html || off()) return false;
-        (window._ganttQaHistory = window._ganttQaHistory || []).push({ role: 'ai', rawHtml: true, text: html, viz: true });
+        var m = /<!--qa-tg:([^>]*?)-->/.exec(html), tg = '';
+        if (m) { try { tg = decodeURIComponent(m[1]) + '\n' + T('(그림은 PC 앱 AI 문답창에서 볼 수 있습니다)', '(see the picture in the PC app)'); } catch (e) { tg = ''; } }
+        (window._ganttQaHistory = window._ganttQaHistory || []).push({ role: 'ai', rawHtml: true, text: html, viz: true, tgText: tg });
         return true;
     };
     // 🪐 [2026-12-08 사용자 요청 "JIRA 관련 질의응답도"] JIRA 목록 답 → 상태별 보드(우선순위 색, 누르면 이슈 상세) + 담당자별 막대
