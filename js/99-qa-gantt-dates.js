@@ -782,7 +782,7 @@
         //   → 프로젝트 이름에 없는 질문 낱말(SHUFFLER)은 메일 제목·내용에 있어야 그 메일로 친다
         var qWords = (String(q || '').match(/[A-Za-z][A-Za-z0-9]{3,}/g) || []).map(function (w) { return w.toLowerCase(); }).filter(function (w) { return !QA_PROJ_STOP.test(w.toUpperCase()); });
         (srcs || []).forEach(function (src) {
-            var need = qWords.filter(function (w) { return String(src.label || '').toLowerCase().indexOf(w) < 0 && String((src.meta || {}).고객사 || '').toLowerCase().indexOf(w) < 0; });
+            var need = qWords.filter(function (w) { return String(src.label || '').toLowerCase().indexOf(w) < 0; });
             var gd = src.gd || [], ci = src.ci || {}, by = {};
             for (var i = 0; i < gd.length; i++) {
                 var row = gd[i];
