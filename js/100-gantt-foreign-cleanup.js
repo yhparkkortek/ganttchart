@@ -226,7 +226,12 @@
         var sk = Object.keys(res.skipped || {}).map(function (k) { return (SK[k] || k) + ' ' + res.skipped[k]; });
         if (sk.length) L.push('', T('손대지 않은 것: ', 'Left alone: ') + sk.join(' · '));
         var log = window.ganttForeignCleanupLog().filter(function (l) { return l.fromFid === String(window.currentDriveFileId || ''); });
-        if (log.length) L.push('', T('ℹ️ 이 프로젝트에서 이미 정리한 기록 ', 'ℹ️ Already cleaned here: ') + log.length + T('건(최근: ', ' (latest: ') + log.slice(-3).map(function (l) { return String(l.subject).slice(0, 40) + ' → ' + l.to; }).join(', ') + ')');
+        if (log.length) {
+            // 이미 옮기고 뺀 것 — 전부 보여 준다(되돌릴지 사람이 정하게). 시각·제목·옮긴 곳·근거
+            L.push('', T('ℹ️ 이 프로젝트에서 이미 정리한 기록 ', 'ℹ️ Already cleaned here: ') + log.length + T('건', ''), '', '| # | ' + T('시각', 'At') + ' | ' + T('메일 제목', 'Subject') + ' | ' + T('옮긴 곳', 'Moved to') + ' | ' + T('근거', 'Reason') + ' |', '|---|---|---|---|---|');
+            var c2 = function (s) { return String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' '); };
+            log.forEach(function (l, i) { L.push('| ' + (i + 1) + ' | ' + String(l.at || '').slice(5, 16).replace('T', ' ') + ' | ' + c2(l.subject).slice(0, 70) + ' | ' + c2(l.to) + ' | ' + c2(l.reason).slice(0, 70) + ' |'); });
+        }
         L.push('', C.autoRun ? T('자동 정리: 켜짐(프로젝트를 열 때)', 'Auto cleanup: ON') : T('자동 정리: 꺼짐 — 목록이 맞으면 켜 달라고 말씀해 주세요', 'Auto cleanup: OFF'));
         return L.join('\n');
     }
