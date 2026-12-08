@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>캘린더 일정 추가 하네스</title></head>
+<body>
+<!-- 실제 앱 대신 이 창이 쓰는 코드만 띄운다(같은 계정 앱을 하나 더 열면 문답 큐를 가로채고 자동저장이 돈다).
+     진짜: js/19 모달 틀 · js/39c 전체. 가짜: 백엔드 fetch · 로그인 게이트 · window.open · <a>.click (경계만). -->
+<div id="tab-calendar"><button id="gw-cal-toggle-btn">🏢 그룹웨어 일정</button></div>
+<div id="cal-day-popup-overlay" style="display:none"><div id="cal-day-popup-body"></div></div>
+<pre id="out"></pre>
+<script>
+window._currentLang = 'ko';
+window.calShowDayPopup = function (dk, idx) { document.getElementById('cal-day-popup-body').innerHTML = '<div>업무 목록 ' + dk + '</div>'; document.getElementById('cal-day-popup-overlay').style.display = 'flex'; };
+window._gwState = { mode: 'gw', events: [] };
+window._gwLoadEvents = function () { window._loaded = (window._loaded || 0) + 1; };
+window._gwEnsureLogin = async function () { return { ok: true }; };
+window.showToast = function (m, k) { window._toast = [m, k]; };
+</script>
+<script src="../js/19-shared-modal-drag.js"></script>
+<script src="../js/39c-calendar-add-event.js"></script>
+<script>
+(async function () {
+  var R = [], ok = function (c, m) { R.push((c ? 'PASS ' : 'FAIL ') + m); };
+  var sent = [], opened = [], dl = [];
+  var realFetch = window.fetch;
+  window.fetch = async function (u, o) {
+    if (String(u).indexOf('/gw/calendar/event') >= 0) { var b = JSON.parse(o.body); sent.push(b); return new Response(JSON.stringify({ ok: true, eventId: 77, end: (b.endDate || b.date) + 'T23:59:59+09:00' })); }
+    return realFetch.apply(this, arguments);
+  };
+  window.open = function (u) { opened.push(u); return {}; };
+  var origClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { if (this.download) { dl.push(this.download); return; } return origClick.call(this); };
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var $ = function (id) { return document.getElementById(id); };
+  localStorage.removeItem('gantt_cal_add_targets_v1');
+  if (document.readyState === 'loading') await new Promise(function (r) { document.addEventListener('DOMContentLoaded', r); });
+  await wait(20);
+
+  ok(!!$('cal-add-btn'), '헤더 버튼이 그룹웨어 버튼 앞에 붙는다');
+  ok($('cal-add-btn') && $('cal-add-btn').nextElementSibling === $('gw-cal-toggle-btn'), '자리 = 그룹웨어 버튼 바로 앞');
+  // 날짜 팝업 → 이 날 일정 추가
+  window.calShowDayPopup('2026-12-20');
+  var addInDay = document.querySelector('[data-caladd] button');
+  ok(!!addInDay, '날짜 팝업에 "이 날 일정 추가"');
+  addInDay.click();
+  await wait(50);
+  ok($('cal-add-modal').style.display === 'block', '창이 열린다');
+  ok($('caladd-date').value === '2026-12-20' && $('caladd-end').value === '2026-12-20', '그 날짜로 채워짐');
+  ok($('caladd-t-gw').checked && !$('caladd-t-outlook').checked, '기본 대상 = 그룹웨어만');
+
+  // 빈 제목 → 막음
+  await window.calAddEventSubmit();
+  ok(/제목/.test($('caladd-status').textContent) && !sent.length, '제목 없으면 안 보냄');
+
+  // 여러 날 종일 출장 → 세 곳
+  $('caladd-title').value = '출장'; $('caladd-end').value = '2026-12-25'; $('caladd-desc').value = 'LNW 미국, 고객 미팅';
+  $('caladd-t-outlook').checked = true; $('caladd-t-google').checked = true;
+  await window.calAddEventSubmit();
+  ok(sent.length === 1 && sent[0].date === '2026-12-20' && sent[0].endDate === '2026-12-25' && !sent[0].start, '그룹웨어: 12-20~25 종일, endDate 실림');
+  ok(sent[0] && sent[0].description === 'LNW 미국, 고객 미팅', '그룹웨어: 상세내용 실림');
+  ok(dl.length === 1 && /\.ics$/.test(dl[0]), 'Outlook: .ics 파일');
+  var ics = window._calAddIcs(window._calAddCollect().ev);
+  ok(/DTSTART;VALUE=DATE:20261220/.test(ics) && /DTEND;VALUE=DATE:20261226/.test(ics), 'ICS: 끝 날 다음 날까지(종일 규칙)');
+  ok(/DESCRIPTION:LNW 미국\\, 고객 미팅/.test(ics), 'ICS: 쉼표 이스케이프');
+  ok(opened.length === 1 && /dates=20261220\/20261226/.test(opened[0]) && /text=%EC%B6%9C%EC%9E%A5/.test(opened[0]), 'Google: 미리 채운 주소');
+  ok(window._loaded === 1, '그룹웨어 겹쳐보기 다시 읽음');
+  ok(/그룹웨어 등록됨/.test($('caladd-status').textContent) && !/첫날만/.test($('caladd-status').textContent), '결과 안내');
+  ok(JSON.parse(localStorage.getItem('gantt_cal_add_targets_v1')).google === true, '고른 대상 기억');
+
+  // 시간 일정 + 여러 날 → 막음
+  window.calAddEventOpen('2026-12-21');
+  await wait(30);
+  $('caladd-title').value = '회의'; $('caladd-allday').checked = false; window.calAddToggleAllDay();
+  $('caladd-end').value = '2026-12-22';
+  var n0 = sent.length;
+  await window.calAddEventSubmit();
+  ok(sent.length === n0 && /종일/.test($('caladd-status').textContent), '여러 날 + 시간 → 막음');
+  $('caladd-end').value = '2026-12-21'; $('caladd-start').value = '14:00'; $('caladd-endtime').value = '15:30';
+  $('caladd-t-outlook').checked = false; $('caladd-t-google').checked = false;
+  await window.calAddEventSubmit();
+  var last = sent[sent.length - 1];
+  ok(last.start === '14:00' && last.end === '15:30' && !last.endDate, '시간 일정: start/end, endDate 없음');
+
+  // 옛 백엔드(endDate 무시) → 첫날만 경고
+  window.fetch = async function (u, o) { var b = JSON.parse(o.body); return new Response(JSON.stringify({ ok: true, end: b.date + 'T23:59:59+09:00' })); };
+  window.calAddEventOpen('2026-12-20'); await wait(30);
+  $('caladd-title').value = '출장'; $('caladd-end').value = '2026-12-25';
+  await window.calAddEventSubmit();
+  ok(/첫날만/.test($('caladd-status').textContent), '옛 백엔드면 "첫날만 등록됨" 경고');
+
+  var pass = R.filter(function (x) { return x.indexOf('PASS') === 0; }).length;
+  document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n');
+  window.__result = { pass: pass, total: R.length, lines: R };
+})();
+</script>
+</body></html>

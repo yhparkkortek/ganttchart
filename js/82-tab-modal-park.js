@@ -28,7 +28,7 @@
         // 📔 일일 업무 보고
         'daily-modal', 'daily-roster-modal', 'daily-view-modal', 'daily-notify-modal', 'daily-xlsx-modal',
         // 📅 캘린더
-        'cal-day-popup-overlay', 'cal-sync-help-overlay',
+        'cal-day-popup-overlay', 'cal-sync-help-overlay', 'cal-add-modal',
         // 🔔 알람/공지
         'alarm-modal', 'alarm-schedule-modal', 'notice-modal',
         // 📋 주간 보고 · 프로젝트 리뷰
