@@ -1662,6 +1662,9 @@
         var n = a.S.on.length, t = a.t, cur = Math.max(0, Math.ceil(t - 1e-6) - 1), s = a.S.on[cur];
         var lab = bar.querySelector('.b3-anim-lab');
         if (lab) lab.textContent = _t('단계 ', 'Step ') + (t <= 1e-6 ? 0 : Math.min(n, Math.ceil(t - 1e-6))) + ' / ' + n + (s && t > 1e-6 ? ' · ' + s.name : '');
+        // 💬 단계 자막 — 지금 단계에 적어 둔 설명을 화면 위 가운데에(영상에도 같은 글)
+        var capEl = v.host.querySelector('.b3-anim-cap'), capTx = s && t > 1e-6 ? animCapOf(v, s) : '';
+        if (capEl) { if (capEl.textContent !== capTx) capEl.textContent = capTx; capEl.style.display = capTx ? 'block' : 'none'; }
         var r = bar.querySelector('[data-b3at]'); if (r && document.activeElement !== r) { r.max = String(n * 100); r.value = String(Math.round(t * 100)); }
         var pb = bar.querySelector('[data-b3a="play"]'); if (pb) { var on = !!a.playing; if (pb.dataset.on !== String(on)) { pb.dataset.on = String(on); pb.textContent = on ? '⏸' : '▶'; pb.title = on ? _t('멈춤 (Space)', 'Pause (Space)') : _t('재생 (Space)', 'Play (Space)'); } }
         var lst = v.host.querySelector('.b3-anim-list');
@@ -1695,6 +1698,8 @@
                 + '<span data-b3a="go:' + _esc(s.key) + '" title="' + _esc(_t('이 단계까지 조립해 보기', 'Go to this step')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;' + (s.on ? '' : ' color:#aaa; text-decoration:line-through;') + '">'
                 + (no ? '<b style="display:inline-block; min-width:18px; color:var(--ui-accent,#00707d);">' + no + '</b>' : '') + (s.kind === 'S' ? '🔩 ' : '') + _esc(s.name)
                 + ' <span style="color:#888;">(' + (s.gids.length - nOff) + (nOff ? '/' + s.gids.length : '') + ')</span></span>'
+                + (function () { var tx = animCapOf(v, s);
+                    return '<button data-b3a="cap:' + _esc(s.key) + '" title="' + _esc(tx ? _t('자막: ', 'Caption: ') + tx + _t('\n— 누르면 고치기(비우면 지움)', '\n— click to edit') : _t('이 단계 설명 자막 넣기 — 재생·영상에서 화면 위에 보인다', 'Add a caption for this step')) + '" style="' + ib + (tx ? ' background:#fff3bf; box-shadow:inset 0 0 0 1px #f59f00;' : ' opacity:.55;') + '">💬</button>'; })()
                 + (function () { var cs = !!((A.cam || {})[s.key]);
                     return '<button data-b3a="cam:' + _esc(s.key) + '" title="' + _esc(cs ? _t('저장된 시점 있음 — 누르면 지금 화면 시점으로 바꿔 저장', 'Camera saved — click to overwrite with current view') : _t('지금 화면 시점을 이 단계 시점으로 저장 — 재생하면 이 단계에서 이 시점으로 옮겨 간다', 'Save current view for this step')) + '" style="' + ib + (cs ? ' background:#e7f1ff; box-shadow:inset 0 0 0 1px #4dabf7;' : ' opacity:.55;') + '">📷</button>'
                         + (cs ? '<button data-b3a="camx:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 시점 지우기', 'Clear camera')) + '" style="' + ib + ' width:16px; color:#c92a2a;">×</button>' : ''); })()
@@ -1778,6 +1783,14 @@
             keys[i2] = keys[j]; keys[j] = key;
             animWrite(v, function (A) { A.order = keys; }); return;
         }
+        else if (c === 'cap') {
+            var stc = a.S.all.filter(function (q) { return q.key === key; })[0]; if (!stc) return;
+            var old = animCapOf(v, stc), nv = prompt(_t('이 단계 설명 자막 — 재생·영상 화면 위에 보입니다. 줄을 바꾸려면 \\n 을 적으세요. 비우면 지웁니다.\n단계: ', 'Caption for this step (\\n = new line, empty = remove).\nStep: ') + stc.name, old.replace(/\n/g, '\\n'));
+            if (nv == null) return;
+            nv = String(nv).replace(/\\n/g, '\n').trim();
+            if (nv === old) return;
+            animWrite(v, function (A) { A.cap = A.cap || {}; if (nv) A.cap[key] = nv; else delete A.cap[key]; }); return;
+        }
         else if (c === 'cam') {
             var cp = v.camera.position.toArray(), ct = v.controls.target.toArray(), r3 = function (x) { return x.map(function (q) { return Math.round(q * 100) / 100; }); };
             a.camT = a.t;   // 방금 저장한 시점에서 바로 튀지 않게
@@ -1822,6 +1835,21 @@
         var c = r.ctx, W = r.cv.width, H = r.cv.height;
         c.fillStyle = '#eef1f4'; c.fillRect(0, 0, W, H);
         c.drawImage(src, 0, 0, W, H);
+        var capEl2 = v.host.querySelector('.b3-anim-cap'), cap = capEl2 && capEl2.style.display !== 'none' ? capEl2.textContent : '';
+        if (cap) {   // 💬 단계 자막 — 위 가운데, 폭에 맞춰 줄바꿈
+            var fsC = Math.max(16, Math.round(H / 24)), maxW = W * 0.78, lines = [];
+            c.font = '700 ' + fsC + 'px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
+            cap.split('\n').forEach(function (para) {
+                var line = '';
+                Array.from(para).forEach(function (ch) { if (c.measureText(line + ch).width > maxW && line) { lines.push(line); line = ch; } else line += ch; });
+                lines.push(line);
+            });
+            var lh = Math.round(fsC * 1.4), bw = Math.min(maxW, Math.max.apply(null, lines.map(function (l) { return c.measureText(l).width; }))) + fsC * 1.4, bh = lh * lines.length + fsC * 0.8, bx = (W - bw) / 2, by = Math.round(H * 0.05);
+            c.fillStyle = 'rgba(33,37,41,.8)'; c.fillRect(bx, by, bw, bh);
+            c.fillStyle = '#fff'; c.textAlign = 'center';
+            lines.forEach(function (l, i) { c.fillText(l, W / 2, by + fsC * 0.4 + lh * i + fsC); });
+            c.textAlign = 'left';
+        }
         var lab = (v.host.querySelector('.b3-anim-lab') || {}).textContent || '';
         if (lab) {
             var fs = Math.max(14, Math.round(H / 32));
@@ -1894,6 +1922,7 @@
         var b = v.host.querySelector('[data-b3a="camf"]'); if (!b || !v.anim) return;
         var on = !v.anim.camOff; b.style.background = on ? '#e6f7e9' : ''; b.style.boxShadow = on ? 'inset 0 0 0 2px #4cd137' : '';
     };
+    var animCapOf = function (v, s) { return String(((((v.sheet && v.sheet.anim) || {}).cap || {})[s.key]) || ''); };
     var animDirSync = function (v) {
         var b = v.host.querySelector('[data-b3a="dir"]'); if (!b || !v.anim) return;
         b.textContent = v.anim.dirn > 0 ? _t('정방향 · 조립', 'Forward · assemble') : _t('역방향 · 분해', 'Reverse · disassemble');
@@ -1920,6 +1949,7 @@
             + B('list', '☰ ' + _t('순서', 'Order'), _t('단계 목록 — 체크로 빼기·▲▼ 순서 바꾸기·누르면 그 단계로', 'Step list'))
             + B('close', '✕', _t('애니메이션 끝내기', 'Close animation'), 1)
             + '</div>'
+ + '<div class="b3-anim-cap" style="display:none; position:absolute; left:50%; top:44px; transform:translateX(-50%); z-index:4; max-width:70%; padding:8px 16px; border-radius:8px; background:rgba(33,37,41,.78); color:#fff; font-size:15px; font-weight:600; line-height:1.45; text-align:center; white-space:pre-wrap; pointer-events:none; box-shadow:0 2px 10px rgba(0,0,0,.2);"></div>'
             + '<div class="b3-anim-list" style="display:none; position:absolute; right:8px; top:40px; bottom:70px; width:290px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden; font-size:12px;">'
             + '<div style="display:flex; gap:4px; align-items:center; padding:6px; border-bottom:1px solid #e3e8ee;"><b style="flex:1; color:var(--ui-accent,#00707d);">' + _esc(_t('조립 단계', 'Steps')) + '</b>'
             + B('flip', '⇅ ' + _t('뒤집기', 'Reverse'), _t('순서를 거꾸로 — 반대쪽 판부터 조립', 'Reverse order'))
@@ -1948,7 +1978,7 @@
         v.parts.forEach(function (p, i) { p.visible = a.vis[i] !== false; if (p.material.emissive) p.material.emissive.setHex(0); });
         if (v.hGroup) v.hGroup.visible = a.hShow;
         v.anim = null;
-        ['.b3-anim', '.b3-anim-list'].forEach(function (s) { var e = v.host.querySelector(s); if (e) e.style.display = 'none'; });
+        ['.b3-anim', '.b3-anim-list', '.b3-anim-cap'].forEach(function (s) { var e = v.host.querySelector(s); if (e) e.style.display = 'none'; });
         paintToggles(v); status(v, '');
         applyPos(v.sheet, v);
     };
