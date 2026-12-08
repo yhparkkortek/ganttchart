@@ -250,7 +250,8 @@ python gw_capture_write.py write_capture.json 90
 | `qa_daily_team` · `qa_team_week` | js/40 | 그 날 팀 작성/미작성 · 팀원마다 한 주 일일보고 모음 |
 | `qa_person_projects` | js/40 | 사람 → PM·멤버인 프로젝트(색인) |
 | `qa_issue_cards` | `wbCardsBrief`(js/88) | 이슈 카드 보드와 같은 계산 |
-| `qa_project_bom` | `_qaProjectBom`(js/40) | 저장된 BOM(`tabData.bomByUnit`)에서 부품 찾기 — 말 없으면 자재그룹별 개수, 말이 있으면 줄(최대 40, 단가=STPRS1÷PEINH1), 별칭 `QA_BOM_WORD_ALIASES`(커넥터→connector·con>·wafer…), 없는 모델이면 그렇다고 + 있는 모델 목록, 0건이면 그 모델 자재그룹 목록. SAP 은 안 부른다 |
+| `qa_customer_contacts` | `_qaCustomerContacts`(js/40) | 고객·외부 연락처 — 그 프로젝트(이름·고객사가 걸리면 그 프로젝트들) 메일의 보낸 사람·받는 사람·참조에서 사내(`QA_OWN_MAIL_DOMAINS`)가 아닌 주소를 회사별로(이름·건수·마지막 날짜), 질문 말로 도메인을 거름 |
+| `qa_project_bom` | `_qaProjectBom`(js/40) | 저장된 BOM(`tabData.bomByUnit`)에서 부품 찾기 — 말 없으면 자재그룹별 개수, 말이 있으면 줄(최대 40, 단가=STPRS1÷PEINH1), 별칭 `QA_BOM_WORD_ALIASES`(커넥터→connector·con>·wafer…), 없는 모델이면 그렇다고 + 있는 모델 목록, 0건이면 그 모델 자재그룹 목록 · 재료비·원가·얼마 말이 있으면 💰 BOM 재료비(최하위 부품 × 위 조립품 수량 곱 × 표준가, KRW) — BOM 질문엔 M.C 도구가 숫자를 안 준다(AI 가 늘 M.C 로 답했다). SAP 은 안 부른다 |
 | `qa_mail_context` | js/40 | 간트에 들어온 메일 전문·업무·담당자·내용에 나온 사람(주소록 메일) — 답장/전달 초안 재료, 발송은 사람 확인 |
 
 - **다른 프로젝트**: 질문에 프로젝트 이름이 있으면 js/99 `sourcesFor`(= `window._qaSourcesFor`)가 그 파일을 **읽기만** 한다(숫자 27·55 로 한 번 더 좁힘). 점검의 배열 진단은 열린 프로젝트만.

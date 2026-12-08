@@ -96,6 +96,9 @@
         // [2026-12-07 사용자 요청] "팀원 주간 보고 부탁해"
         { re: /(팀원|팀|우리\s*팀|구성원).{0,8}(주간|이번\s*주|지난\s*주|한\s*주).{0,8}(보고|업무|정리|요약|뭐\s*했)|주간\s*보고.{0,6}(팀원|팀)|(지난|이번)\s*주.{0,6}(팀원|우리\s*팀|팀\s*전체).{0,8}(업무|보고|정리|뭐)/,
           not: /jira|지라|결재|그룹웨어/i, id: 'qa_team_week', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-08 실측] 고객 연락처 — 사내 주소록이 아니라 그 프로젝트 메일 머리에서
+        { re: /(고객|외부|거래처|바이어|buyer|customer).{0,15}(연락처|이메일|메일\s*주소|담당자|컨택|contact)|(연락처|이메일\s*주소).{0,10}(고객|외부)/i,
+          id: 'qa_customer_contacts', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 사용자 요청] 메일 답장·담당자 전달 — 메일 전문과 업무 담당자를 먼저 읽힌다
         { re: /메일.{0,20}(답장|답변|회신|전달|포워드|forward|reply)|(답장|답변|회신).{0,10}(써|작성|초안)|담당자(에게|한테)\s*.{0,10}(전달|보내|포워드)/i,
           id: 'qa_mail_context', argsFrom: function (q) { return { q: q }; } },
@@ -247,6 +250,66 @@
     //    메일 목록(gw_mail)엔 발췌뿐이다. 메일 분석으로 간트에 들어온 메일은 **전문**(NAS .eml → Drive → 앞 2,000자)과
     //    그 업무(#G·상태·요약)·담당 역할·담당자 메일 주소(주소록)까지 이어져 있다 — 그걸 한 번에 꺼내 준다(읽기만).
     //    답장·전달은 이 결과를 보고 AI 가 gw_mail_send **초안**을 만들고, 사람이 '발송' 을 입력해야 나간다(js/41).
+    // 📇 [2026-12-08 실측] "LNW 고객 담당자 연락처 알려줘" — 사내 주소록(0건)만 뒤지다 도구 호출 글자를 답으로 냈다.
+    //    고객 연락처는 그 프로젝트에 들어온 메일의 보낸 사람·받는 사람·참조에 있다(AI 0회, 읽기만).
+    window.QA_OWN_MAIL_DOMAINS = window.QA_OWN_MAIL_DOMAINS || ['kortek.co.kr', 'kortek.com'];
+    window._qaCustomerContacts = async function (args) {
+        var q = String((args && args.q) || '');
+        var got = window._qaSourcesFor ? await window._qaSourcesFor(q) : { srcs: [], note: '' };
+        var srcs = (got && got.srcs) || [];
+        if (!srcs.length) return { count: 0, summary: '읽을 프로젝트가 없다(프로젝트를 열거나 이름을 말해 달라).' };
+        var own = window.QA_OWN_MAIL_DOMAINS || [];
+        var wantOwn = /사내|우리\s*(팀|회사)|내부/.test(q);
+        var people = {}, projSeen = {};
+        var addrRe = /(?:"?([^"<>,;]{1,60}?)"?\s*)?<?([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})>?/g;
+        srcs.forEach(function (src) {
+            (src.gd || []).forEach(function (row) {
+                var mr = row && row._mailRaw;
+                if (!mr) return;
+                ['sender', 'to', 'cc'].forEach(function (f) {
+                    var txt = String(mr[f] || ''), m;
+                    addrRe.lastIndex = 0;
+                    while ((m = addrRe.exec(txt))) {
+                        var em = m[2].toLowerCase(), dom = em.split('@')[1];
+                        var isOwn = own.some(function (d) { return dom === d || dom.slice(-d.length - 1) === '.' + d; });
+                        if (isOwn !== wantOwn) continue;
+                        var nm = String(m[1] || '').replace(/^[\s,;'"]+|[\s,;'"]+$/g, '');
+                        if (/@/.test(nm)) nm = '';
+                        var p0 = people[em] || (people[em] = { email: em, dom: dom, name: '', n: 0, last: '', asSender: 0, projects: {} });
+                        if (nm && (!p0.name || nm.length > p0.name.length)) p0.name = nm;
+                        p0.n++; if (f === 'sender') p0.asSender++;
+                        var d = String(mr.date || '').slice(0, 10);
+                        if (d > p0.last) p0.last = d;
+                        p0.projects[src.label || ''] = 1; projSeen[src.label || ''] = 1;
+                    }
+                });
+            });
+        });
+        // 질문에 든 말(LNW·ZITRO·회사 도메인 조각)로 거른다 — 맞는 게 없으면 거르지 않는다
+        var words = q.toLowerCase().split(/[^a-z0-9가-힣.]+/).filter(function (w) { return w.length >= 2 && !/^(고객|담당자?|연락처|이메일|메일|주소|알려줘|알려|줘|뭐야|누구|사람|전화|번호|프로젝트|the)$/.test(w); });
+        var list = Object.keys(people).map(function (k) { return people[k]; });
+        var byWord = list.filter(function (x) { return words.some(function (w) { return x.dom.indexOf(w) >= 0 || x.name.toLowerCase().indexOf(w) >= 0; }); });
+        var filtered = byWord.length ? byWord : list;
+        filtered.sort(function (a, b) { return b.n - a.n; });
+        var L = [(wantOwn ? '사내' : '고객·외부') + ' 연락처 — 프로젝트 ' + Object.keys(projSeen).length + '개(' + Object.keys(projSeen).slice(0, 6).join(', ') + ')의 메일 보낸 사람·받는 사람·참조에서 모음'
+                 + (byWord.length ? ' · "' + words.join(' ') + '" 로 거름' : '')];
+        var byDom = {}; filtered.forEach(function (x) { (byDom[x.dom] = byDom[x.dom] || []).push(x); });
+        var shown = 0;
+        Object.keys(byDom).sort(function (a, b) { return byDom[b].length - byDom[a].length; }).forEach(function (dm) {
+            if (shown >= 40) return;
+            L.push('■ @' + dm + ' — ' + byDom[dm].length + '명');
+            byDom[dm].forEach(function (x) {
+                if (shown >= 40) return; shown++;
+                L.push('  - ' + (x.name || '(이름 없음)') + ' <' + x.email + '> · 메일 ' + x.n + '건(보낸 것 ' + x.asSender + ')' + (x.last ? ' · 마지막 ' + x.last : ''));
+            });
+        });
+        if (filtered.length > shown) L.push('  … 외 ' + (filtered.length - shown) + '명');
+        if (!filtered.length) L.push('(메일 머리에서 찾은 주소가 없다 — 메일이 들어오지 않은 프로젝트이거나 원문 머리가 없다)');
+        if (got.note) L.push(got.note);
+        L.push('(전화번호는 메일 머리에 없다 — 필요하면 메일 서명을 보라고 하라. 주소록에 없는 사람일 수 있다.)');
+        return { count: filtered.length, summary: L.join('\n') };
+    };
+
     window._qaMailContext = async function (args) {
         var q = String((args && args.q) || '').trim();
         var stop = /^(메일|답장|답변|회신|전달|포워드|써줘|써|줘|해줘|보내|보내줘|작성|초안|담당자|담당|에게|한테|내용|읽고|읽어|확인|관련|그|이|저|건|어제|오늘|받은|온|수신|수신된|메일에|메일을|답장을|답장해줘)$/;
@@ -591,6 +654,11 @@
     };
 
     window._qaProjectMc = async function (mcArgs) {
+        // [2026-12-08 실측] "BOM 총 재료비" 에 AI 가 두 도구를 다 부르고 늘 M.C(USD)로 답했다(경고 문구도 무시) —
+        //  BOM 질문(그리고 M.C 라는 말이 없으면)엔 M.C 숫자를 아예 안 준다
+        var qMc = String((mcArgs && mcArgs.q) || '');
+        if (/bom|비오엠/i.test(qMc) && !/m\.?c\b|엠씨|판가|재료비율/i.test(qMc))
+            return { count: 0, summary: '질문이 BOM 기준이다 — M.C Table 값은 쓰지 말고 "저장된 BOM 에서 부품 찾기"(qa_project_bom) 결과의 💰 BOM 재료비(원, SAP 표준가)로 답하라. M.C 가 궁금하면 "M.C 알려줘" 로 따로 물으라고 덧붙여도 된다.' };
         var mcSrc = await qaTdFor(String((mcArgs && mcArgs.q) || ''));
         var td = mcSrc.td;
         var num = function (v) { if (v === undefined || v === null) return 0; var n = parseFloat(String(v).replace(/[^0-9.-]+/g, '')); return isNaN(n) ? 0 : n; };
@@ -1324,6 +1392,15 @@
             desc: '열린 프로젝트의 고객 사양 표에서 모델마다 **값이 비었거나 "-" 인 줄**. "고객 사양 빠진 것·안 채운 항목" 은 이걸 쓴다.',
             local: '_qaSpecGaps', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(다른 프로젝트 이름이 있으면 그 프로젝트 파일을 읽는다)' } ]
+        },
+        {
+            id: 'qa_customer_contacts', mode: 'read',
+            title: '고객·외부 연락처(프로젝트 메일 머리에서)',
+            desc: '프로젝트(q 에 이름·고객사가 있으면 그 프로젝트들, 없으면 열린 프로젝트)에 들어온 메일의 보낸 사람·받는 사람·참조에서 '
+                + '사내가 아닌 주소를 모아 회사(도메인)별로 — 이름·이메일·메일 건수·마지막 날짜. "LNW 고객 담당자 연락처", "ZITRO 쪽 메일 주소" 는 이걸 써라'
+                + '(사내 주소록 gw_contacts 는 사내 사람만 있다).',
+            local: '_qaCustomerContacts', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(고객사·프로젝트 이름)' } ]
         },
         {
             id: 'qa_project_bom', mode: 'read',
