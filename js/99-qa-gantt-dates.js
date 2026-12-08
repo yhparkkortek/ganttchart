@@ -98,6 +98,13 @@
         if (person) rest = rest.split(person).join(' ');
         var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); })
             .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w); });
+        // 👤 [2026-12-08 실측] "임희철 이번 주 마감 업무" — '담당' 같은 말이 없어 사람으로 못 알아보고 찾을 말로 썼다(0건). 남은 말이 주소록 이름이면 그 사람
+        if (!person && window._addrFindByName) {
+            for (var pi = 0; pi < kwToks.length; pi++) {
+                var nm0 = String(kwToks[pi]).replace(/(님|씨|책임|선임|매니저|팀장|파트장|수석)$/, '');
+                if (/^[가-힣]{2,4}$/.test(nm0) && window._addrFindByName(nm0)) { person = nm0; kwToks.splice(pi, 1); break; }
+            }
+        }
         return { kind: kind, period: per || null, mine: !person && P.mine.test(s), person: person, kw: kwToks };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.

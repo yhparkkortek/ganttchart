@@ -113,6 +113,8 @@
         { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 고객 사양 값 — "소비전력 얼마야" 가 빈 칸 도구로 갔다
         { re: /(고객\s*사양|customer\s*spec|스펙).{0,20}(얼마|뭐|알려|값|어떻게|몇)|(패널|터치|보드|백라이트|광학|전원).{0,4}(사양|스펙)/i, not: /(빈|비어|빠진|안\s*채운|누락|미입력)/, id: 'qa_spec_values', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-08 실측] "SHUFFLER 프로젝트 JIRA 이슈 몇 개" — 열린 프로젝트 JIRA 를 답했다. 질문 그대로 넘겨 그 프로젝트의 JIRA 를 보게
+        { re: /(jira|지라).{0,12}(이슈|몇|뭐|목록|현황)|(이슈).{0,6}(jira|지라)/i, not: /검색|찾아|jql|전체\s*jira|모든\s*jira|담당\s*이슈|내\s*이슈/i, id: 'jira_project_issues', argsFrom: function (q) { return { q: q, maxResults: 50 }; } },
         // [2026-12-08 실측] 이 앱의 프로젝트 목록·개수 — "LNW 프로젝트 몇 개야" 가 제품 목록(Project list)을 셌다
         { re: /(프로젝트|플젝).{0,6}(몇\s*개|개수|몇개|목록|리스트|뭐\s*뭐|뭐\s*있|전부\s*알려|다\s*알려)|(몇\s*개|개수).{0,4}(프로젝트|플젝)/, not: /project\s*list|프로젝트\s*리스트에서|제품|jira|지라|bom|마일스톤|지연|막힌|업무|메일/i, id: 'qa_project_index', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 프로젝트끼리 견주기 — "내 프로젝트 중 막힌 일이 가장 많은 프로젝트"
@@ -1256,7 +1258,8 @@
                 + '사실대로 답하라(지어내지 마라).',
             local: '_jiraLocalProjectIssues', pick: 'issues',
             params: [
-                { name: 'maxResults', type: 'number', required: false, min: 1, max: 50, def: 30 }
+                { name: 'maxResults', type: 'number', required: false, min: 1, max: 50, def: 30 },
+                { name: 'q', type: 'text', required: false, max: 80, desc: '질문 그대로 — 다른 프로젝트 이름(SHUFFLER·OBSIDIAN…)이 있으면 그 프로젝트의 JIRA 를 본다' }
             ]
         },
         {

@@ -2549,7 +2549,29 @@
     //    QA_TOOLS의 `local` 계약대로 **항상 객체를 반환**하고(실패해도 throw 하지 않는다 —
     //    "연결 안 됨"은 오류가 아니라 사실이다), 네트워크 실패만 throw 해 도구 루프가 그대로 드러낸다.
     window._jiraLocalProjectIssues = async function (args) {
-        var keys = window._jiraProjectKeysOf((window.tabData || {}).jiraLinksByUnit);
+        // 🗂 [2026-12-08 실측] "SHUFFLER 프로젝트 JIRA 이슈 몇 개" — 열린 STELLAR 의 JIRA 를 답했다.
+        //    질문(q)에 다른 프로젝트 이름이 있으면 그 프로젝트 파일의 JIRA 코드로 본다(읽기만, js/99 sourcesFor 규칙)
+        var links = (window.tabData || {}).jiraLinksByUnit, label = '';
+        var q = String((args && args.q) || '');
+        if (q && window._qaProjMentioned && window._qaSourcesFor) {
+            try {
+                var men = await window._qaProjMentioned(q);
+                if (men) {
+                    var got = await window._qaSourcesFor(q), keysAll = [], labels = [];
+                    (got.srcs || []).forEach(function (src) {
+                        var lk = src.open ? (window.tabData || {}).jiraLinksByUnit : (src.td || {}).jiraLinksByUnit;
+                        window._jiraProjectKeysOf(lk).forEach(function (k) { if (keysAll.indexOf(k) < 0) keysAll.push(k); });
+                        labels.push(src.label);
+                    });
+                    if (!keysAll.length) return { ok: true, issues: [], projectKeys: [], project: labels.join(', '),
+                        message: T('그 프로젝트(' + labels.join(', ') + ')는 JIRA 에 연결돼 있지 않습니다.', 'That project has no linked JIRA project.') };
+                    var r0 = await window._jiraFetchIssuesByKeys(keysAll, { maxResults: (args && args.maxResults) || 30 });
+                    if (!r0.ok) throw new Error(r0.error || T('JIRA 조회 실패', 'JIRA lookup failed'));
+                    return { ok: true, issues: r0.issues, projectKeys: keysAll, project: labels.join(', ') };
+                }
+            } catch (e) { if (/JIRA/.test(String(e && e.message))) throw e; }
+        }
+        var keys = window._jiraProjectKeysOf(links);
         if (!keys.length) {
             return { ok: true, issues: [], projectKeys: [],
                      message: T('이 프로젝트는 JIRA에 연결돼 있지 않습니다(JIRA 탭에서 프로젝트 코드를 등록하세요).',
@@ -2558,7 +2580,7 @@
         var max = (args && args.maxResults) || 30;
         var r = await window._jiraFetchIssuesByKeys(keys, { maxResults: max });
         if (!r.ok) throw new Error(r.error || T('JIRA 조회 실패', 'JIRA lookup failed'));
-        return { ok: true, issues: r.issues, projectKeys: keys };
+        return { ok: true, issues: r.issues, projectKeys: keys, project: (window.projectMeta || {}).프로젝트명 || '' };
     };
 
     // 🅿️ [2026-11-26] 다른 페이지로 가면 JIRA 모달을 숨기고 돌아오면 다시 띄우는 일은 공용 js/82-tab-modal-park.js 가 한다
