@@ -832,6 +832,44 @@
         return { count: hits.length, summary: L.join('\n') };
     };
 
+    // 📁 [2026-12-08 실측] "LNW 프로젝트 몇 개야" — 제품 목록(Project list)을 세서 25·60 을 섞어 답했다.
+    //    이 앱의 프로젝트(간트 파일)는 프로젝트 색인에 있다 — 파일을 안 열고 색인만 본다(빠름, AI 0회).
+    window._qaProjectIndexList = async function (args) {
+        var q = window._qaKoAlias ? window._qaKoAlias(String((args && args.q) || '')) : String((args && args.q) || '');
+        var idx = [];
+        try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
+        if (!idx.length) return { count: 0, summary: T('프로젝트 목록(색인)을 읽지 못했습니다.', 'Could not read the project index.') };
+        var seen = {};
+        idx = idx.filter(function (e) { var k = (window._storageRelOfId && e.drive_file_id && window._storageRelOfId(e.drive_file_id)) || ((e.team || '') + '/' + e.file_name); if (seen[k]) return false; seen[k] = 1; return true; });
+        var stop = /^(프로젝트|플젝|몇|개|몇개|개수|목록|리스트|뭐|뭐뭐|있어|있나|알려줘|알려|보여줘|보여|전체|모든|우리|팀|진행|진행중|중인|중|완료|완료된|끝난|은|는|이|가|의|총|수|좀|줘|해줘|현재|지금|담당|담당하는|맡은|별|별로)$/;
+        var words = q.replace(/[?？!.,~]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(은|는|이|가|의|을|를|에서|으로|로|과|와|프로젝트|플젝)$/, ''); })
+            .filter(function (w) { return w && w.length >= 2 && !stop.test(w); });
+        var doneOnly = /완료된|끝난|종료된|닫힌/.test(q), withDone = doneOnly || /완료\s*(포함|까지)|전부\s*다/.test(q);
+        var myTeam = '';
+        if (/(우리|내)\s*팀/.test(q)) { var pm0 = window.projectMeta || {}; myTeam = String(pm0.팀 || pm0.개발팀 || '').trim(); }
+        var hayOf = function (e) { return [e.file_name, e.model, e.customer, e.team, e.assignee].concat(e.members || []).join(' ').toLowerCase(); };
+        var isDone = function (e) { return e.completed === true || String(e.completed) === 'true'; };
+        var list = idx.filter(function (e) {
+            if (doneOnly ? !isDone(e) : (!withDone && isDone(e))) return false;
+            if (myTeam && String(e.team || '') !== myTeam) return false;
+            var h = hayOf(e);
+            return words.every(function (w) { return h.indexOf(w.toLowerCase()) >= 0 || (/^\d{2}(\.\d)?$/.test(w) && String(e.inch || '').indexOf(w) === 0); });
+        });
+        var doneCnt = idx.filter(function (e) { return isDone(e) && words.every(function (w) { return hayOf(e).indexOf(w.toLowerCase()) >= 0; }); }).length;
+        var byTeam = {};
+        list.forEach(function (e) { (byTeam[e.team || T('(팀 없음)', '(no team)')] = byTeam[e.team || T('(팀 없음)', '(no team)')] || []).push(e); });
+        var L = ['📁 **' + T('이 앱의 프로젝트', 'App projects') + (words.length ? ' "' + words.join(' ') + '"' : '') + (myTeam ? ' · ' + myTeam : '') + '** — ' + (doneOnly ? T('완료 ', 'done ') : withDone ? T('완료 포함 ', 'incl. done ') : T('진행 중 ', 'active ')) + list.length + T('개', '')
+                 + (!withDone && doneCnt ? T(' (완료된 것 ' + doneCnt + '개는 뺌)', ' (' + doneCnt + ' done excluded)') : '')];
+        Object.keys(byTeam).sort().forEach(function (tm) {
+            L.push('', '■ ' + tm + ' — ' + byTeam[tm].length + T('개', ''));
+            byTeam[tm].sort(function (a, b) { return String(a.file_name).localeCompare(String(b.file_name)); }).slice(0, 60).forEach(function (e) {
+                L.push('- ' + String(e.file_name || '').replace(/\.json$/i, '') + (e.customer ? ' · ' + e.customer : '') + (e.assignee ? ' · PM ' + e.assignee : '') + (isDone(e) ? T(' · 완료', ' · done') : ''));
+            });
+        });
+        L.push('', T('(프로젝트 색인 = 이 앱에서 여는 프로젝트 파일 목록. 제품 전수 목록(Project list)과는 다르다 — 제품 수는 "Project list 에서 LNW 몇 개" 로 물어 주세요.)', '(Project index — not the product list.)'));
+        return { count: list.length, summary: L.join('\n') };
+    };
+
     window._qaGanttDatesPick = function (parsed, now, src) {
         src = src || openSrc();
         var gd = src.gd || [], ci = src.ci || {};

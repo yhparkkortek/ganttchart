@@ -113,6 +113,8 @@
         { re: /(고객\s*사양|customer\s*spec|스펙|사양).{0,12}(빈|비어|빠진|안\s*채운|누락|미입력)/i, id: 'qa_spec_gaps', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 고객 사양 값 — "소비전력 얼마야" 가 빈 칸 도구로 갔다
         { re: /(고객\s*사양|customer\s*spec|스펙).{0,20}(얼마|뭐|알려|값|어떻게|몇)|(패널|터치|보드|백라이트|광학|전원).{0,4}(사양|스펙)/i, not: /(빈|비어|빠진|안\s*채운|누락|미입력)/, id: 'qa_spec_values', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-08 실측] 이 앱의 프로젝트 목록·개수 — "LNW 프로젝트 몇 개야" 가 제품 목록(Project list)을 셌다
+        { re: /(프로젝트|플젝).{0,6}(몇\s*개|개수|몇개|목록|리스트|뭐\s*뭐|뭐\s*있|전부\s*알려|다\s*알려)|(몇\s*개|개수).{0,4}(프로젝트|플젝)/, not: /project\s*list|프로젝트\s*리스트에서|제품|jira|지라|bom|마일스톤|지연|막힌|업무|메일/i, id: 'qa_project_index', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 프로젝트끼리 견주기 — "내 프로젝트 중 막힌 일이 가장 많은 프로젝트"
         { re: /(프로젝트|플젝).{0,8}(중|별|끼리|마다).{0,20}(가장|제일|많은|적은|순위|비교|높은|낮은)|(가장|제일).{0,15}(많은|높은|낮은|적은)\s*(프로젝트|플젝)|프로젝트\s*별\s*(현황|비교|막힌|지연|완료율|진척)/, not: /jira|지라|bom|비오엠|메일|m\.?c|재료비|원가/i, id: 'qa_projects_compare', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 간트 업무 낱말 검색 — "전체 프로젝트에서 VINA 관련 업무 찾아줘" 가 JIRA 로 갔다
@@ -508,11 +510,38 @@
         var missing = rows.filter(function (r) { return !r.written; }).map(function (r) { return r.name; });
         var wrote = rows.filter(function (r) { return r.written; }).map(function (r) { return r.name + (r.dayType ? '(' + r.dayType + ')' : '') + ' 업무 ' + r.count; });
         var dw = DOWK[new Date(date + 'T00:00:00').getDay()];
+        // 📄 [2026-12-08 실측] "어제 팀원들 일일보고 요약해줘" — 몇 명이 썼는지만 줘서 요약할 거리가 없었다. 쓴 사람마다 업무 줄을 싣는다
+        var detail = [];
+        var one = function (v, n) { return String(v || '').replace(/\s+/g, ' ').slice(0, n); };
+        docs.forEach(function (d) {
+            var its = (d.items || []).slice(0, 6).map(function (it) {
+                var bits = [it.name || '(제목 없음)'];
+                if (it.project) bits.push('[' + it.project + ']');
+                if (it.note) bits.push('한 일: ' + one(it.note, 90));
+                if (it.next) bits.push('할 일: ' + one(it.next, 70));
+                if (it.issue) bits.push('막힌 일: ' + one(it.issue, 70));
+                return '   - ' + bits.join(' · ');
+            });
+            if (its.length) detail.push(' ▸ ' + (d.name || d.key) + ((d.items || []).length > 6 ? ' (업무 ' + d.items.length + '개 중 6개)' : '') + '\n' + its.join('\n'));
+        });
+        // 🗓 쉬는 날에 아무도 안 썼으면 바로 앞 근무일 보고를 같이(사람은 '지난 근무일' 을 뜻한 경우가 많다)
+        var prevNote = '';
+        if (!docs.length && off && !(args && args.noBack)) {
+            for (var kb = 1; kb <= 7; kb++) {
+                var cb = new Date(date + 'T00:00:00'); cb.setDate(cb.getDate() - kb);
+                var ds = cb.getFullYear() + '-' + p(cb.getMonth() + 1) + '-' + p(cb.getDate());
+                if (window._dailyOffDay && window._dailyOffDay(ds)) continue;
+                var r2 = await window._qaDailyTeam({ date: ds, noBack: true });
+                prevNote = '\n\n★ ' + date + '(' + dw + ') 은 쉬는 날이라 아무도 안 썼다 — 바로 앞 근무일 ' + r2.date + ' 보고를 아래에 싣는다(그 날 것으로 답하라):\n' + r2.summary;
+                break;
+            }
+        }
         return { date: date + '(' + dw + ')', offDay: off, rosterCount: people.length, missingCount: missing.length,
                  summary: date + '(' + dw + ')' + (off ? ' — 쉬는 날(주말·휴일)이라 미작성으로 보지 않는 날이다' : '')
                         + (people.length ? '' : ' — 팀 명단이 비어 있어 쓴 사람만 안다(미작성은 판정 못 함)')
                         + '\n작성 ' + wrote.length + '명: ' + (wrote.join(', ') || '없음')
-                        + (people.length ? '\n미작성 ' + missing.length + '명: ' + (missing.join(', ') || '없음') : '') };
+                        + (people.length ? '\n미작성 ' + missing.length + '명: ' + (missing.join(', ') || '없음') : '')
+                        + (detail.length ? '\n\n쓴 내용:\n' + detail.join('\n') : '') + prevNote };
     };
 
     // 🙋 [2026-12-07 사용자 질문 "정민희가 담당하는 프로젝트는 뭐야?"] 사람 이름 → 그 사람이 PM(프로젝트 담당자)이거나
@@ -1691,6 +1720,13 @@
             desc: '프로젝트(q 에 이름이 있으면 그 파일, 없으면 열린 프로젝트) 간트 리프 업무를 담당자별 × 상태별(할 일·막힌 일·결정·요청·한 일·지연)로 센다 + 막대 그림. "담당자별 업무 수", "누가 제일 일이 많아" 는 이걸 써라.',
             local: '_qaTasksByOwnerTool', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(프로젝트 이름)' } ]
+        },
+        {
+            id: 'qa_project_index', mode: 'read',
+            title: '이 앱의 프로젝트 목록·개수',
+            desc: '이 앱에서 여는 프로젝트(간트 파일) 목록을 프로젝트 색인에서 센다 — 고객사·이름·팀·PM·멤버 낱말로 거르고 팀별로 나열(진행 중 기본, "완료 포함"/"완료된"). "LNW 프로젝트 몇 개", "우리 팀 프로젝트 목록" 은 이걸 써라. 제품 전수 목록(Project list)과 다르다.',
+            local: '_qaProjectIndexList', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로' } ]
         },
         {
             id: 'qa_projects_compare', mode: 'read',
