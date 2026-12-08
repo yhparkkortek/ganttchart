@@ -519,7 +519,7 @@ window._macRefreshLang = function() {
                                            en:'By default (unchecked), projects marked "EOL" in the Summary tab are excluded from new mail auto-matching (prevents tasks being mistakenly added to already-finished projects). When checked, EOL projects stay included. MP(EC) projects are always included regardless of this setting.' },
         'mac-cleanup-auto-label':       { ko:'처리된 업무는 보관함에서 자동삭제',        en:'Auto-delete processed tasks from the inbox' },
         'mac-done-keep-label':          { ko:'처리된 업무 카드 보관 기간(일)',            en:'Keep processed task cards for (days)' },
-        'mac-done-keep-desc':           { ko:'처리(배치·전송)가 끝난 카드는 메일 본문을 비워 가볍게 두고, 이 기간이 지나면 보관함에서 뺍니다(같은 메일이 다시 들어오지 않게 메일 열쇠만 남김). 대기 카드는 건드리지 않습니다. 기본 14일.', en:'Processed (placed/sent) cards keep no mail body and are removed after this many days (only the mail key is kept so the same mail is not added again). Pending cards are untouched. Default 14.' },
+        'mac-done-keep-desc':           { ko:'처리(배치·전송)가 끝난 카드는 메일 본문을 비워 가볍게 두고, 이 기간이 지나면 보관함에서 뺍니다(같은 메일이 다시 들어오지 않게 메일 열쇠만 남김). 대기 카드는 건드리지 않습니다. 기본 1일.', en:'Processed (placed/sent) cards keep no mail body and are removed after this many days (only the mail key is kept so the same mail is not added again). Pending cards are untouched. Default 1.' },
         'mac-cleanup-auto-desc':        { ko:'기본값(체크 해제)은 AI 업무 보관함의 처리된(배치됨/전송됨 등) 항목을 목록에 남겨두고 각 행의 🗑️로 직접 지웁니다. 체크하면 처리되는 즉시 목록에서 자동으로 사라집니다.',
                                            en:'By default (unchecked), processed items (placed/sent, etc.) in the AI Task Inbox stay in the list until deleted with each row\'s 🗑️. When checked, they disappear from the list automatically as soon as they\'re processed.' },
         'mac-topic-auto-disable-label': { ko:'🧠 토픽 프로파일 자동 생성 끄기',           en:'🧠 Turn off automatic topic profile generation' },
@@ -615,7 +615,7 @@ window.openMailAutoConfigModal = async function(opts) {
                             <span id="mac-done-keep-label" style="flex:1;">처리된 업무 카드 보관 기간(일)</span>
                             <input id="mac-done-keep-days" type="number" min="1" max="365" step="1" style="width:64px; height:24px; box-sizing:border-box; font-size:12px; padding:0 6px; border:1px solid #ccc; border-radius:4px;">
                         </label>
-                        <div id="mac-done-keep-desc" style="font-size:10.5px; color:#999; margin-top:4px; padding-left:0;">처리(배치·전송)가 끝난 카드는 메일 본문을 비워 가볍게 두고, 이 기간이 지나면 보관함에서 뺍니다(같은 메일이 다시 들어오지 않게 메일 열쇠만 남김). 대기 카드는 건드리지 않습니다. 기본 14일.</div>
+                        <div id="mac-done-keep-desc" style="font-size:10.5px; color:#999; margin-top:4px; padding-left:0;">처리(배치·전송)가 끝난 카드는 메일 본문을 비워 가볍게 두고, 이 기간이 지나면 보관함에서 뺍니다(같은 메일이 다시 들어오지 않게 메일 열쇠만 남김). 대기 카드는 건드리지 않습니다. 기본 1일.</div>
                         <!-- 💡 [무료 API 절약] 토픽 프로파일 자동 생성 완전 비활성화 옵션 -->
                         <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer; margin-top:10px;">
                             <input id="mac-topic-auto-disable" type="checkbox" style="width:15px; height:15px; cursor:pointer;">
@@ -753,7 +753,7 @@ window.openMailAutoConfigModal = async function(opts) {
     document.getElementById('mac-interval').value = window.getMailAutoInterval ? window.getMailAutoInterval() : 30;
     document.getElementById('mac-collect-completed').checked = window.getMailAutoCollectCompleted ? window.getMailAutoCollectCompleted() : false;
     document.getElementById('mac-cleanup-auto').checked = (window.getInboxCleanupMode ? window.getInboxCleanupMode() : 'keep') === 'auto';
-    { const kd = document.getElementById('mac-done-keep-days'); if (kd) kd.value = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : 14; }
+    { const kd = document.getElementById('mac-done-keep-days'); if (kd) kd.value = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : 1; }
     document.getElementById('mac-topic-auto-disable').checked = window.getTopicProfileAutoDisabled ? window.getTopicProfileAutoDisabled() : false;
     document.getElementById('mac-external').value   = cfg.externalCustomerScore;
     document.getElementById('mac-tome').value       = cfg.toMeScore;
@@ -971,7 +971,7 @@ window._macSave = async function() {
     if (doneKeepEl) {
         const n = parseInt(doneKeepEl.value, 10);
         if (n >= 1 && n <= 365) localStorage.setItem('inbox_done_keep_days', String(n));
-        else localStorage.removeItem('inbox_done_keep_days');   // 비우거나 범위 밖이면 기본값(14일)
+        else localStorage.removeItem('inbox_done_keep_days');   // 비우거나 범위 밖이면 기본값(1일)
         if (window.TaskInbox) { try { window.TaskInbox.save(window.TaskInbox.load()); } catch (e) { /* 다음 저장 때 */ } }
     }
 

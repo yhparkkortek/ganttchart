@@ -47,7 +47,8 @@ ok('열쇠·제목·파일이름은 남는다(원문 보기·중복 막기)', d1
 ok('후보는 앞 3개·핵심 칸만(오매칭 신고에 쓰는 drive_file_id 유지)', d1.matchedProject.candidates.length === 3 && d1.matchedProject.candidates[0].drive_file_id === 'd1' && !d1.matchedProject.candidates[0].keywords);
 ok('업무·이력은 그대로', d1.task.업무명 === 'd1' && d1.history.length === 1);
 
-console.log('\n[2] 기간(기본 14일)이 지난 처리 끝난 카드는 빠지고 열쇠만 남는다');
+console.log('\n[2] 기간(14일로 둔 경우)이 지난 처리 끝난 카드는 빠지고 열쇠만 남는다');
+store['inbox_done_keep_days'] = '14';
 TI.save([card('p2', '대기', 30), card('old', '자동배치됨', 20, 'K-OLD'), card('new', '자동배치됨', 5, 'K-NEW')]);
 L = TI.load();
 ok('20일 지난 카드는 빠졌다', !L.some((x) => x.uid === 'old'));
@@ -71,7 +72,7 @@ TI.save([card('d4', '자동배치됨', 4, 'K-4'), card('d2b', '자동배치됨',
 L = TI.load();
 ok('3일로 줄이면 4일 지난 카드는 빠진다', !L.some((x) => x.uid === 'd4') && L.some((x) => x.uid === 'd2b'));
 store['inbox_done_keep_days'] = 'abc';
-ok('잘못된 값이면 기본 14일', ctx.getInboxDoneKeepDays() === 14);
+ok('잘못된 값이면 기본 1일', ctx.getInboxDoneKeepDays() === 1);
 delete store['inbox_done_keep_days'];
 
 console.log('\n[6] 끄면 예전처럼');
