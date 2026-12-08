@@ -24,7 +24,7 @@
         // ⚠️ '내일'(tomorrow)과 '내 일' 을 가른다 — 띄어 쓴 '내 일' 만 내 업무다
         //    [실측] "내 지연 업무" · "다음 달 내 시작 업무" 를 못 읽었다 — 띄어 쓴 '내' 도 받되, '이번 주 내·달 내·기간 내'(…안에)는 뺀다
         // 날짜 질문에서 '찾을 말' 로 보지 않을 흔한 말(그 밖에 남는 말은 업무 이름·내용으로 거른다)
-        kwStop: /^(관련|관련된|업무|업무들|일|일들|할|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|진행|진행중|중인)$/,
+        kwStop: /^(관련|관련된|업무|업무들|일|일들|할|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|진행|진행중|중인|what|which|show|me|my|the|a|an|of|for|in|on|are|is|be|task|tasks|item|items|due|this|next|last|week|month|today|tomorrow|by|owner|owners|person|list|please|all|overdue|late|delayed|done|completed|starting|start|deadline|any|there|have|do|i|to)$/i,
         mine: /내가\s*(맡은|챙겨|해야|할\s|처리)|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
         task: /업무|할\s*일|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
@@ -89,6 +89,7 @@
         if (!per && kind.id !== 'late' && kind.id !== 'blocked') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
         if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로|알람|핀셋/.test(s)) return null;   // 조회가 아니라 쓰기 명령
         var person = personOf(s);
+        s = window._qaKoAlias ? window._qaKoAlias(s) : s;
         // 🔤 [2026-12-08 실측] "AD BD 관련 지연 업무" — 'AD BD' 를 무시하고 지연 58건을 다 냈다. 기간·종류·흔한 말을 빼고 남은 말이 있으면 업무 이름·내용으로 거른다
         var rest = s;
         [P.periods.map(function (x) { return x.re; }), P.kinds.map(function (x) { return x.re; })].forEach(function (list) { list.forEach(function (re) { rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }); });
@@ -472,7 +473,19 @@
         return { count: out.length, summary: L.join('\n') };
     };
     /** 질문에 든 프로젝트 — 없으면 null(열린 프로젝트를 본다). { entries, words } */
+    // 🇰🇷 [2026-12-08 실측] "스텔라 지연업무 몇개" — 한글로 부른 프로젝트 이름을 못 알아봤다(영문 낱말만 봄). 사람 말 → 영문 이름(데이터)
+    window.QA_PROJ_KO_ALIAS = window.QA_PROJ_KO_ALIAS || {
+        '스텔라': 'STELLAR', '옵시디언': 'OBSIDIAN', '오브시디언': 'OBSIDIAN', '셔플러': 'SHUFFLER', '카스카다': 'KASCADA', '코스믹': 'COSMIC',
+        '판타지': 'FANTASY', '랜드마크': 'LANDMARK', '호라이즌': 'HORIZON', '아뮤즈넷': 'AMUSNET', '지트로': 'ZITRO', '코나미': 'KONAMI',
+        '인트라롯': 'INTRALOT', '아이코닉': 'ICONIC', '일루전': 'ILLUSION', '미디어텍': 'MEDIATEK', '게임스테이션': 'GAMESTATION', '아마틱': 'AMATIC'
+    };
+    window._qaKoAlias = function (q) {
+        var s0 = String(q || ''), A = window.QA_PROJ_KO_ALIAS || {};
+        Object.keys(A).forEach(function (k) { if (s0.indexOf(k) >= 0) s0 = s0.split(k).join(' ' + A[k] + ' '); });
+        return s0;
+    };
     window._qaProjMentioned = async function (q) {
+        q = window._qaKoAlias(q);
         var words = (String(q || '').toUpperCase().match(/[A-Z][A-Z0-9.]{3,}/g) || []).filter(function (w) { return !QA_PROJ_STOP.test(w); });
         if (!words.length || !window._msLoadProjectIndex) return null;
         var idx = await window._msLoadProjectIndex();
@@ -1201,7 +1214,7 @@
             catch (e) { text = '⚠️ ' + T('간트에서 읽지 못했습니다: ', 'Could not read the Gantt: ') + e.message; }
             H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
             // 📊 [2026-12-08 실측] "지연 업무 담당자별로 그래프로 보여줘" — 표만 나왔다 → 담당별 막대(같은 고르기 결과로)
-            if (parsed && window._qaViz && window._qaPushVisual && /그래프|차트|도표|그림|시각화|담당자?\s*별|사람\s*별/.test(q)) {
+            if (parsed && window._qaViz && window._qaPushVisual && /그래프|차트|도표|그림|시각화|담당자?\s*별|사람\s*별|by\s+(owner|person|assignee)|chart|graph/i.test(q)) {
                 if ((src.srcs || []).length > 4) {   // 🌐 전체 프로젝트 — 사람 단위로 한 그림
                     var pt = {};
                     src.srcs.forEach(function (s1) {

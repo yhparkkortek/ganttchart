@@ -671,7 +671,7 @@
         '터치': ['touch'], '명암': ['contrast'], '시야각': ['viewing'], '온도': ['temperature', 'environment', 'operating', 'storage'], '습도': ['humidity'], '무게': ['weight'],
         '크기': ['size', 'dimension', 'outline'], '사이즈': ['size', 'dimension', 'outline'], '두께': ['thickness'], '색좌표': ['color coordinate'],
         '색온도': ['color temp'], '색재현': ['gamut'], '균일도': ['uniformity'], '응답': ['response'], '인증': ['certification'], '펌웨어': ['f/w', 'firmware'],
-        '보드': ['board'], '백라이트': ['back light', 'led'], '유리': ['glass'], '커넥터': ['connector'], '감마': ['gamma'], '수명': ['life']
+        '보드': ['board'], '백라이트': ['back light', 'led'], '유리': ['glass'], '커넥터': ['connector'], '감마': ['gamma'], '수명': ['life'], '니트': ['brightness', 'luminance'], 'nit': ['brightness', 'luminance']
     };
     window._qaSpecValues = async function (args) {
         var q = String((args && args.q) || '');
@@ -688,6 +688,9 @@
         var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/[?!.,~'"()\[\]]+/g, '').replace(/(은|는|이|가|을|를|에|의|도|야|요|랑|과|와|에서)$/, ''); })
             .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
         var groups = words.map(function (w) { var k = Object.keys(AL).filter(function (a) { return w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; });
+        // [2026-12-08 실측] "패널 휘도 스펙 몇 니트" — '패널' 구역 줄이 60줄을 채워 휘도 줄이 안 보였다. 구체적인 말이 있으면 구역 이름 말(패널·보드·터치)은 뺀다
+        var GEN = /^(패널|panel|보드|board|터치|touch|백라이트|광학|optical|전원|power)$/i;
+        if (groups.length > 1 && groups.some(function (g) { return !GEN.test(g[0]); })) groups = groups.filter(function (g) { return !GEN.test(g[0]); });
         var norm = function (x) { return String(x || '').replace(/\s+/g, '').toUpperCase(); };
         var starts = {}; (window.BS_SECTIONS || []).forEach(function (x) { starts[norm(x.start)] = x.title; });
         var L = ['■ 프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' — 고객 사양(Customer SPEC) 값' + (words.length ? ' ("' + words.join(', ') + '")' : '')], hits = 0;
@@ -2714,9 +2717,12 @@
             }
         } catch (e) { /* 아래 폴백 */ }
         if (!reply) {
-            reply = '⚠️ ' + window._t('AI 요약은 실패했습니다 — 조회한 원자료를 그대로 보여드립니다.',
-                                       'AI summary failed — raw results below.')
-                  + '\n\n```\n' + window._qaToolResultsText(steps).slice(0, 4000) + '\n```';
+            // 🧾 [2026-12-08 실측] 로컬 도구는 사람이 읽을 글(summary)을 이미 만들어 준다 — JSON 덩어리 대신 그 글을 그대로 보여 준다
+            var sums = (steps || []).filter(function (st) { return st && st.ok && st.data && typeof st.data.summary === 'string' && st.data.summary.trim(); })
+                .map(function (st) { return st.data.summary.trim(); });
+            reply = '⚠️ ' + window._t('AI 요약은 실패했습니다 — 조회한 원자료를 그대로 보여드립니다.', 'AI summary failed — raw results below.')
+                  + (sums.length ? '\n\n' + sums.join('\n\n---\n\n').slice(0, 6000)
+                                 : '\n\n```\n' + window._qaToolResultsText(steps).slice(0, 4000) + '\n```');
         }
         // 📖 [2026-11-18] 턴을 다 써서 강제로 요약한 답변도 같은 그라운딩을 거친다 —
         //    실측으로 이 경로에서도 이메일을 지어내는 것을 확인했다.
