@@ -1608,6 +1608,29 @@
         }
         return base / animSpd(v, s);
     };
+    // 🎥 단계별 카메라 시점 [2026-12-08 사용자 요청] — anim.cam[단계] = {p:[카메라], t:[바라보는 곳]}.
+    //    시점을 저장한 단계가 끝날 때(t = 그 단계+1) 그 시점에 닿는다 — 그 단계가 움직이는 동안만 앞 시점에서 옮겨 가고, 사이 단계는 그대로.
+    //    첫 시점 앞의 단계는 첫 시점 그대로. 재생 중이 아니어도 시간(t)이 바뀔 때만 맞춘다 — 멈춘 동안은 사람이 돌려 볼 수 있다.
+    var animCamAt = function (v, t) {
+        var A = (v.sheet && v.sheet.anim) || {}, cams = A.cam || {}, ks = [];
+        v.anim.S.on.forEach(function (s, i) { if (cams[s.key]) ks.push({ i: i, c: cams[s.key] }); });
+        if (!ks.length) return null;
+        if (t <= ks[0].i) return ks[0].c;
+        for (var j = ks.length - 1; j >= 0; j--) {
+            var k = ks[j];
+            if (t >= k.i + 1) return k.c;
+            if (t > k.i) { var prev = j ? ks[j - 1].c : k.c, e = animEase(t - k.i), mix = function (x, y) { return x.map(function (q, n) { return q + (y[n] - q) * e; }); }; return { p: mix(prev.p, k.c.p), t: mix(prev.t, k.c.t) }; }
+        }
+        return ks[0].c;
+    };
+    var animCamApply = function (v, force) {
+        var a = v.anim; if (!a || a.camOff) return;
+        if (!force && a.camT === a.t) return;
+        a.camT = a.t;
+        var c = animCamAt(v, a.t); if (!c) return;
+        v.camera.position.fromArray(c.p); v.controls.target.fromArray(c.t);
+        v.camera.lookAt(v.controls.target); v.controls.update();
+    };
     var animEase = function (k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; };
     var animPose = function (v) {
         var a = v.anim, S = a.S, t = a.t, cur = Math.max(0, Math.ceil(t - 1e-6) - 1);
@@ -1630,6 +1653,7 @@
             });
         });
         if (v.hGroup) v.hGroup.visible = false;
+        animCamApply(v);
         animBarSync(v);
         render(v);
     };
@@ -1671,6 +1695,9 @@
                 + '<span data-b3a="go:' + _esc(s.key) + '" title="' + _esc(_t('이 단계까지 조립해 보기', 'Go to this step')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;' + (s.on ? '' : ' color:#aaa; text-decoration:line-through;') + '">'
                 + (no ? '<b style="display:inline-block; min-width:18px; color:var(--ui-accent,#00707d);">' + no + '</b>' : '') + (s.kind === 'S' ? '🔩 ' : '') + _esc(s.name)
                 + ' <span style="color:#888;">(' + (s.gids.length - nOff) + (nOff ? '/' + s.gids.length : '') + ')</span></span>'
+                + (function () { var cs = !!((A.cam || {})[s.key]);
+                    return '<button data-b3a="cam:' + _esc(s.key) + '" title="' + _esc(cs ? _t('저장된 시점 있음 — 누르면 지금 화면 시점으로 바꿔 저장', 'Camera saved — click to overwrite with current view') : _t('지금 화면 시점을 이 단계 시점으로 저장 — 재생하면 이 단계에서 이 시점으로 옮겨 간다', 'Save current view for this step')) + '" style="' + ib + (cs ? ' background:#e7f1ff; box-shadow:inset 0 0 0 1px #4dabf7;' : ' opacity:.55;') + '">📷</button>'
+                        + (cs ? '<button data-b3a="camx:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 시점 지우기', 'Clear camera')) + '" style="' + ib + ' width:16px; color:#c92a2a;">×</button>' : ''); })()
                 + (function () { var sp = animSpd(v, s); return '<button data-b3a="spd:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 속도 — 누를 때마다 ' + C.animStepSpeeds.join('× → ') + '× (중요한 단계는 천천히, 뻔한 단계는 빠르게)', 'Speed of this step')) + '" style="' + ib + ' width:auto; padding:0 4px; font-size:10.5px;' + (sp !== 1 ? ' background:#fff3cd; box-shadow:inset 0 0 0 1px #f59f00;' : '') + '">' + sp + '×</button>'; })()
                 + (s.gids.length > 1 ? '<button data-b3a="seq:' + _esc(s.key) + '" title="' + _esc(animSeqOf(v, s) ? _t('지금: 하나씩 차례로 — 누르면 한꺼번에', 'Now: one by one — click for together') : _t('지금: 한꺼번에 — 누르면 부품이 정한 순서대로 하나씩', 'Now: together — click for one by one')) + '" style="' + ib + (animSeqOf(v, s) ? ' background:#e6f7e9; box-shadow:inset 0 0 0 2px #4cd137;' : '') + '">⋯</button>' : '')
                 + (s.gids.length > 1 ? '<button data-b3a="splitall:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 부품을 하나씩 단계로 풀기', 'One step per part')) + '" style="' + ib + '">✂</button>' : '')
@@ -1735,8 +1762,8 @@
         // 한 칸 — 재생 중이었으면 지금 자리에서, 멈춰서 한 칸 가는 중이면 가던 자리 다음 칸(연타 = 여러 칸)
         else if (c === 'next') { var b0 = a.playing ? a.t : Math.max(a.t, a.target); a.playing = false; a.hold = 0; a.target = Math.min(n, Math.floor(b0 + 1e-6) + 1); }
         else if (c === 'prev') { var b1 = a.playing ? a.t : Math.min(a.t, a.target); a.playing = false; a.hold = 0; a.target = Math.max(0, Math.ceil(b1 - 1e-6) - 1); }
-        else if (c === 'first') { a.playing = false; a.hold = 0; a.t = a.target = 0; }
-        else if (c === 'last') { a.playing = false; a.hold = 0; a.t = a.target = n; }
+        else if (c === 'first') { a.playing = false; a.hold = 0; a.t = a.target = 0; a.camT = -1; }
+        else if (c === 'last') { a.playing = false; a.hold = 0; a.t = a.target = n; a.camT = -1; }
         else if (c === 'go') { var i = a.S.on.findIndex(function (s) { return s.key === key; }); if (i >= 0) { a.playing = false; a.hold = 0; a.target = i + 1; if (a.t > i + 1) a.t = i; } }
         else if (c === 'dir') { a.dirn = -a.dirn; if (a.playing) a.target = a.dirn > 0 ? n : 0; animDirSync(v); }
         else if (c === 'mix') { v.mix = !v.mix; if (v.mix) v.axial = true; paintToggles(v); }
@@ -1751,6 +1778,14 @@
             keys[i2] = keys[j]; keys[j] = key;
             animWrite(v, function (A) { A.order = keys; }); return;
         }
+        else if (c === 'cam') {
+            var cp = v.camera.position.toArray(), ct = v.controls.target.toArray(), r3 = function (x) { return x.map(function (q) { return Math.round(q * 100) / 100; }); };
+            a.camT = a.t;   // 방금 저장한 시점에서 바로 튀지 않게
+            animWrite(v, function (A) { A.cam = A.cam || {}; A.cam[key] = { p: r3(cp), t: r3(ct) }; });
+            _toast(_t('이 단계 시점을 저장했습니다', 'Camera saved for this step'), 'info', 1500); return;
+        }
+        else if (c === 'camx') { animWrite(v, function (A) { if (A.cam) delete A.cam[key]; }); return; }
+        else if (c === 'camf') { a.camOff = !a.camOff; animCamSync(v); if (!a.camOff) animCamApply(v, true); render(v); return; }
         else if (c === 'spd') {
             var stq = a.S.all.filter(function (q) { return q.key === key; })[0]; if (!stq) return;
             var L2 = C.animStepSpeeds, cur2 = animSpd(v, stq), ni = (L2.indexOf(cur2) + 1) % L2.length;
@@ -1855,6 +1890,10 @@
         if (row) { row.scrollIntoView({ block: 'nearest' }); row.style.background = '#fff3cd'; setTimeout(function () { row.style.background = '#fafbfc'; }, 1500); }
         status(v, _t('이 부품: ', 'Part: ') + gName(v, gid) + ' — ' + _t('단계 ', 'step ') + (a.S.on.indexOf(st) + 1 || '-') + ' · ' + _t('체크로 빼기 · ⤴ 따로 단계', 'uncheck to exclude · ⤴ own step'));
     };
+    var animCamSync = function (v) {
+        var b = v.host.querySelector('[data-b3a="camf"]'); if (!b || !v.anim) return;
+        var on = !v.anim.camOff; b.style.background = on ? '#e6f7e9' : ''; b.style.boxShadow = on ? 'inset 0 0 0 2px #4cd137' : '';
+    };
     var animDirSync = function (v) {
         var b = v.host.querySelector('[data-b3a="dir"]'); if (!b || !v.anim) return;
         b.textContent = v.anim.dirn > 0 ? _t('정방향 · 조립', 'Forward · assemble') : _t('역방향 · 분해', 'Reverse · disassemble');
@@ -1869,6 +1908,7 @@
             + B('dir', _t('정방향 · 조립', 'Forward · assemble'), _t('재생 방향 — 정방향 = 조립(하나씩 들어와 앉는다) / 역방향 = 분해(거꾸로 빠져나간다)', 'Direction'))
             + '<select data-b3asp title="' + _esc(_t('속도', 'Speed')) + '" style="' + sel + '"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>'
             + B('mix', '✣', _t('혼합 분해 모양으로 날아오기 — 쌓인 방향 + 옆으로(도구 줄 ✣ 혼합과 같은 스위치)', 'Fly in along mixed explode'), 1)
+            + B('camf', '🎥', _t('단계별 저장 시점 따라가기 — 끄면 카메라를 내가 돌린 대로 둔다(시점 저장은 ☰ 순서의 📷)', 'Follow saved step cameras'), 1)
             + B('loop', '🔁', _t('반복 재생', 'Loop'), 1) + B('hl', '✨', _t('지금 단계 부품 강조', 'Highlight current step'), 1)
             + '<input data-b3at type="range" min="0" max="100" value="0" title="' + _esc(_t('끌어서 원하는 단계로', 'Scrub')) + '" style="flex:1; min-width:90px; height:14px; margin:0 4px;">'
             + '<span class="b3-anim-lab" style="min-width:120px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>'
@@ -1897,7 +1937,7 @@
         var bar = v.host.querySelector('.b3-anim'); if (bar) bar.style.display = 'flex';
         var sm = v.host.querySelector('[data-b3am]'); if (sm) sm.value = (v.sheet.anim && v.sheet.anim.small) || 'with';
         var hb = v.host.querySelector('[data-b3a="hl"]'); if (hb) { hb.style.background = '#e6f7e9'; hb.style.boxShadow = 'inset 0 0 0 2px #4cd137'; }
-        animDirSync(v); paintToggles(v);
+        animDirSync(v); animCamSync(v); paintToggles(v);
         status(v, _t('🎬 조립 순서 — ▶ 재생 · ◀ ▶| 한 단계씩 · 정방향/역방향 · Space/←/→/Home/End', '🎬 Assembly — play, step, reverse'));
         animPose(v);
     };
