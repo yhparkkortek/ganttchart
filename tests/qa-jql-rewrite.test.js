@@ -27,5 +27,24 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? '✅ ' : '❌ ') + 
     ok(r.ok && sent === want, inp + ' → ' + sent);
     ok(!!(r.notes || []).some(n => /Done/.test(n)) === changed, '  notes 에 치환 사실 ' + (changed ? '있음' : '없음'));
   }
+  // 🚧 [2026-12-09] priority 이름 → 번호(이 JIRA 는 이름으로 쓰면 400)
+  const pcases = [
+    ['project = GABKD AND priority in (Blocker, Critical) AND resolution is EMPTY', 'project = GABKD AND priority in (1, 2) AND resolution is EMPTY', true],
+    ['priority = "Blocker"', 'priority = 1', true],
+    ['priority not in (Critical)', 'priority not in (2)', true],
+    ['priority in (1, 2)', 'priority in (1, 2)', false],
+    ['text ~ "Blocker" AND priority = 3', 'text ~ "Blocker" AND priority = 3', false]
+  ];
+  for (const [inp, want, changed] of pcases) {
+    lastUrl = null;
+    const r = await win._qaRunTool('jira_search', { jql: inp });
+    const sent = lastUrl ? new URL(lastUrl, 'http://x').searchParams.get('jql') : null;
+    ok(r.ok && sent === want, inp + ' → ' + sent);
+    ok(!!(r.notes || []).some(n => /priority/.test(n)) === changed, '  notes 에 priority 치환 ' + (changed ? '있음' : '없음'));
+  }
+  // jql 없이 부르면 백엔드에 안 가고 바로 '필수 인자 누락'
+  lastUrl = null;
+  const rn = await win._qaRunTool('jira_search', { maxResults: 20 });
+  ok(!rn.ok && /필수 인자 누락: jql/.test(rn.message) && lastUrl === null, 'jql 없음 → 요청 0건·필수 인자 누락');
   console.log(`\n${pass}/${pass + fail}`); process.exit(fail ? 1 : 0);
 })();

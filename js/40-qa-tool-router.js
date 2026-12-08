@@ -1224,7 +1224,7 @@
                 + '⚠️ 조회만 한다 — 결과를 바꾸려면 사람이 JIRA 탭에서 직접 한다.',
             path: '/jira/search', pick: 'issues',
             params: [
-                { name: 'jql', type: 'text', max: 200, desc: 'JQL 질의문', rewrite: 'QA_JQL_REWRITES' },
+                { name: 'jql', type: 'text', max: 200, req: true, desc: 'JQL 질의문', rewrite: 'QA_JQL_REWRITES' },
                 { name: 'maxResults', type: 'int', min: 1, max: 50, def: 20 }
             ]
         },
@@ -2263,7 +2263,11 @@
     //    뜻이 같은 표준 JQL 로 **결정론** 치환한다. 규칙은 데이터(인자 `rewrite` 가 이 목록 이름을 가리킨다), 바꾼 사실은 notes 로 AI 에게 알린다.
     window.QA_JQL_REWRITES = window.QA_JQL_REWRITES || [
         { re: /\bstatus\s*(?:!=\s*["']?(?:Done|완료)["']?|not\s+in\s*\(\s*["']?(?:Done|완료)["']?\s*\))/gi, to: 'resolution is EMPTY', note: 'status != Done → resolution is EMPTY(이 JIRA 엔 Done 상태가 없다)' },
-        { re: /\bstatus\s*(?:=\s*["']?(?:Done|완료)["']?|in\s*\(\s*["']?(?:Done|완료)["']?\s*\))/gi, to: 'resolution is not EMPTY', note: 'status = Done → resolution is not EMPTY(이 JIRA 엔 Done 상태가 없다)' }
+        { re: /\bstatus\s*(?:=\s*["']?(?:Done|완료)["']?|in\s*\(\s*["']?(?:Done|완료)["']?\s*\))/gi, to: 'resolution is not EMPTY', note: 'status = Done → resolution is not EMPTY(이 JIRA 엔 Done 상태가 없다)' },
+        // 🚧 [2026-12-09 자동 신호] AI 가 priority 를 이름(Blocker·Critical)으로 쓰면 이 JIRA 는 400 — 번호로 바꾼다.
+        //    priority 조건 안의 이름만(검색어 text ~ "blocker" 는 안 건드림). 번호는 2026-12-08 실제 JIRA 로 확인(1=Blocker·2=Critical).
+        { re: /(\bpriority\s*(?:!=|=|not\s+in\s*\(|in\s*\()[^)\n]*?)["']?Blocker["']?/gi, to: function (m, pre) { return pre + '1'; }, note: 'priority Blocker → 1(이 JIRA 우선순위는 번호다)' },
+        { re: /(\bpriority\s*(?:!=|=|not\s+in\s*\(|in\s*\()[^)\n]*?)["']?Critical["']?/gi, to: function (m, pre) { return pre + '2'; }, note: 'priority Critical → 2(이 JIRA 우선순위는 번호다)' }
     ];
     window._qaApplyArgRewrites = function (tool, v) {
         (tool && tool.params || []).forEach(function (p) {
