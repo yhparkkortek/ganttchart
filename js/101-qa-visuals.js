@@ -26,7 +26,7 @@
 
     function box(title, inner, foot, zoom) {
         return '<div class="qa-viz"' + (zoom ? ' onclick="window._qaVizZoom && window._qaVizZoom(this)" title="' + esc(T('누르면 크게 봅니다', 'Click to enlarge')) + '"' : '')
-            + ' style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; width:100%; max-width:680px; box-sizing:border-box;' + (zoom ? ' cursor:zoom-in;' : '') + '">'
+            + ' style="border:1px solid var(--ui-cell-line, #dde3ea); border-radius:8px; padding:10px 12px; background:#fff; width:620px; max-width:100%; box-sizing:border-box;' + (zoom ? ' cursor:zoom-in;' : '') + '">'
             + (title ? '<div style="font-weight:600; color:var(--ui-accent, #00707d); margin-bottom:6px; font-size:13.5px;">📊 ' + esc(title) + (zoom ? ' <span style="font-weight:400; color:#999; font-size:11px;">🔍 ' + esc(T('누르면 크게', 'click to enlarge')) + '</span>' : '') + '</div>' : '')
             + inner
             + (foot ? '<div style="color:#888; font-size:11px; margin-top:6px;">' + esc(foot) + '</div>' : '')

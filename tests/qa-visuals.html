@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><title>AI 문답 그림 말풍선 미리보기</title>
-<style>body{font-family:'Malgun Gothic',sans-serif;background:#f4f6f8;margin:16px;} .bubble{width:380px;background:#eef2f5;border-radius:10px;padding:10px;margin-bottom:14px;} :root{--ui-accent:#4a3b2c;--ui-cell-line:#e2ddd6;}</style>
+<style>body{font-family:'Malgun Gothic',sans-serif;background:#f4f6f8;margin:16px;} .bubble{display:inline-block;max-width:380px;background:#eef2f5;border-radius:10px;padding:10px;margin-bottom:14px;} :root{--ui-accent:#4a3b2c;--ui-cell-line:#e2ddd6;}</style>
 </head><body>
 <!-- 📊 js/101 그림 말풍선 눈으로 보기 + 자동 검사. 합성 값만(실제 프로젝트 값·그림 없음). 채팅 말풍선 폭(380px)에서 글자가 읽히는지 본다. -->
 <div id="out"></div><pre id="res"></pre>
@@ -8,7 +8,7 @@
 <script src="../js/101-qa-visuals.js"></script>
 <script>
 (function () {
-    var V = window._qaViz, out = document.getElementById('out'), res = [], put = function (h) { var d = document.createElement('div'); d.className = 'bubble'; d.innerHTML = h; out.appendChild(d); return d; };
+    var V = window._qaViz, out = document.getElementById('out'), res = [], put = function (h) { var w = document.createElement('div'); var d = document.createElement('div'); d.className = 'bubble'; w.appendChild(d); out.appendChild(w); d.innerHTML = h; return d; };
     put(V.bars({ title: 'S32 MVD BOM 자재그룹별 줄 수', oneColor: true, unit: '줄', items: [['회로자재/RESISTOR', 58], ['회로자재/CAPACITOR', 30], ['회로자재/CONNECTOR', 13], ['기구자재/TAPE', 12], ['회로자재/IC-REGULATOR', 6], ['BD 반제품/PBA', 3]].map(function (x) { return { label: x[0], value: x[1] }; }) }));
     put(V.grouped({ title: 'S32 M.C 합계(MP, USD) — 모델 × 리비전', prefix: '$', groups: [{ label: 'MVD', values: [{ name: 'R1', value: 266.77, note: '재료비율 50.9%' }, { name: 'R2', value: 254.97, note: '85.0%' }, { name: 'R3', value: 258.82, note: '80.3%' }] }, { label: 'TPR', values: [{ name: 'R1', value: 242.21 }, { name: 'R2', value: 230.41 }, { name: 'R3', value: 443.61, note: '91.1%' }] }] }));
     put(V.timeline({ title: 'S32 — 마일스톤', stages: [{ label: '제품 기획 Start', plan: '2026-01-05', actual: '2026-02-23' }, { label: 'Proto DR', plan: '2026-06-26', actual: '2026-06-16' }, { label: 'ES End', plan: '2027-04-16', actual: '' }, { label: 'PP Start', plan: '2027-05-01', actual: '' }, { label: 'PRA', plan: '2027-08-31', actual: '' }] }));
@@ -20,6 +20,8 @@
     // 글자 크기 — 말풍선 폭에서 실제 그려진 글자 높이가 9px 이상이어야 읽힌다
     var small = 0; out.querySelectorAll('svg text').forEach(function (t) { var h = t.getBoundingClientRect().height; if (h && h < 10.5) small++; });
     res.push((small === 0 ? 'PASS' : 'FAIL') + ' 작은 글자 ' + small + '개(10.5px 미만)');
+    var nar = 0; out.querySelectorAll('.qa-viz').forEach(function (b) { if (b.getBoundingClientRect().width < 340) nar++; });
+    res.push((nar === 0 ? 'PASS' : 'FAIL') + ' 내용 폭 말풍선에서도 그림이 줄지 않음(좁은 것 ' + nar + ')');
     var over = 0; out.querySelectorAll('.bubble').forEach(function (b) { if (b.scrollWidth > b.clientWidth + 1) over++; });
     res.push((over === 0 ? 'PASS' : 'FAIL') + ' 말풍선 넘침 ' + over);
     var z = out.querySelector('.qa-viz[onclick]'); if (z) z.click(); var zo = document.getElementById('qa-viz-zoom');
