@@ -10397,8 +10397,12 @@ _MODEL_SPEC_PHOTO_AREAS = {
 #    제목·인쇄 범위·쪽 나눔을 늘린다. 없으면 양식 그대로(쪽 수 불변). 데이터: 베낄 쪽·제목·그림 자리.
 _MODEL_SPEC_EXTRA_PAGES = [
     {'key': 'att_cust_drawing', 'src': (401, 450), 'title_col': 'B', 'title_off': 1,
-     'title': '11. Customer Drawing', 'area_off': (2, 48), 'cols': ('B', 'AF')},
+     'title': 'Customer Drawing', 'area_off': (2, 48), 'cols': ('B', 'AF')},
+    # 💡 [2026-12-08 사용자 요청] 고객 사양 LED BAR 상세 SPEC 창의 LED 도면(같은 모델) — 고객 도면 다음 쪽
+    {'key': 'att_led_bar', 'src': (401, 450), 'title_col': 'B', 'title_off': 1,
+     'title': 'LED Bar Drawing', 'area_off': (2, 48), 'cols': ('B', 'AF')},
 ]
+_MODEL_SPEC_EXTRA_FIRST_NO = 11   # 양식 마지막 쪽이 '10. 2D_Drawing' — 덧붙는 쪽은 실제로 생긴 순서대로 11, 12…
 
 
 def _xlsx_clone_page(ws, src_r1, src_r2, dst_r1):
@@ -10422,6 +10426,7 @@ def _model_spec_extra_pages(ws, photos, XLImage):
     """고객 도면 등 양식에 없는 쪽 — 그림이 있을 때만 쪽을 만들어 놓는다. (놓은 장, 원한 장) 을 돌려준다."""
     from openpyxl.worksheet.pagebreak import Break
     want = placed = 0
+    no = _MODEL_SPEC_EXTRA_FIRST_NO
     for pg in _MODEL_SPEC_EXTRA_PAGES:
         lst = photos.get(pg['key']) or []
         if not isinstance(lst, list) or not lst:
@@ -10431,7 +10436,8 @@ def _model_spec_extra_pages(ws, photos, XLImage):
         n = r2 - r1 + 1
         dst = ws.max_row + 1 if ws.max_row >= r2 else r2 + 1
         _xlsx_clone_page(ws, r1, r2, dst)
-        ws['%s%d' % (pg['title_col'], dst + pg['title_off'])] = pg['title']
+        ws['%s%d' % (pg['title_col'], dst + pg['title_off'])] = '%d. %s' % (no, pg['title'])
+        no += 1
         last = dst + n - 1
         try:
             ws.print_area = '%s1:%s%d' % (pg['cols'][0], pg['cols'][1], last)

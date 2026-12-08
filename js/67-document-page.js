@@ -11863,6 +11863,10 @@
                 var cdPh = await window._docPhotoExportPngs('cust-drawing');
                 if (cdPh.photos.att_cust_drawing) msPay.photos.att_cust_drawing = cdPh.photos.att_cust_drawing;
                 msPh.want += cdPh.want; msPh.got += cdPh.got;
+                // 💡 [2026-12-08 사용자 요청] LED BAR 상세 SPEC 창의 LED 도면(같은 모델) — 고객 도면 다음 쪽
+                var lbPh = await window._docPhotoExportPngs('led-bar');
+                if (lbPh.photos.att_led_bar) msPay.photos.att_led_bar = lbPh.photos.att_led_bar;
+                msPh.want += lbPh.want; msPh.got += lbPh.got;
                 if (msPh.got < msPh.want) _toast('⚠️ ' + _t('사진 ' + (msPh.want - msPh.got) + '장은 그리지 못해 빠졌습니다.', (msPh.want - msPh.got) + ' photo(s) skipped.'), 'error');
             } catch (ePh) {
                 _toast('⚠️ ' + _t('사진을 만들지 못해 사진 없이 저장합니다: ', 'Saving without photos: ') + ((ePh && ePh.message) || ePh), 'error');
