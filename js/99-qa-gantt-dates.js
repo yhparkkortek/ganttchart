@@ -35,7 +35,9 @@
             // [2026-12-07 실측] "지난주에 완료한 업무 정리해줘" — 일일보고 사흘치만 보고 나머지를 지어냈다. 간트 상태 '완료'(한 일) + 마감이 그 기간
             { id: 'done',  re: /완료한|완료된|완료했|끝낸|끝난|끝냈|마친|마무리한|처리한|completed|finished/i, ko: '완료한', en: 'Completed' },
             { id: 'start', re: /시작|착수|start/i,                                   ko: '시작',  en: 'Starting' },
-            { id: 'due',   re: /마감|종료|끝나|끝내|완료\s*예정|완료\s*해야|due|deadline/i, ko: '마감', en: 'Due' }
+            { id: 'due',   re: /마감|종료|끝나|끝내|완료\s*예정|완료\s*해야|due|deadline/i, ko: '마감', en: 'Due' },
+            // [2026-12-08 실측] "OBSIDIAN 27 이번 주 일정" — 그룹웨어 일정으로 갔다. 프로젝트 이름이 있을 때만 이 종류로 본다(없으면 그룹웨어 일정)
+            { id: 'span',  re: /일정|스케줄|schedule/i, ko: '일정(기간에 걸친 업무)', en: 'Scheduled', needProject: true }
         ],
         periods: [
             { id: 'today',     re: /오늘|금일|today/i,            ko: '오늘' },
@@ -95,7 +97,7 @@
         [P.periods.map(function (x) { return x.re; }), P.kinds.map(function (x) { return x.re; })].forEach(function (list) { list.forEach(function (re) { rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }); });
         if (person) rest = rest.split(person).join(' ');
         var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); })
-            .filter(function (w) { return w && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w); });
+            .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w); });
         return { kind: kind, period: per || null, mine: !person && P.mine.test(s), person: person, kw: kwToks };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
@@ -915,7 +917,11 @@
                 // 완료 날짜 칸이 따로 없다 — 상태가 '완료'(한 일)이고 마감(없으면 시작)이 그 기간에 든 것
                 var dts = e || s;
                 hit = done && !!dts && dts >= lo && dts <= hi;
-            } else if (parsed.kind.id === 'start') {
+            } else if (parsed.kind.id === 'span') {
+                // 📆 "OBSIDIAN 27 이번 주 일정" — 그 기간에 걸친(시작~마감이 겹치는) 끝나지 않은 업무, 메일 행은 사건이라 뺀다
+                hit = !done && !!(s || e) && (s || e) <= hi && (e || s) >= lo;
+                if (hit && isMail && P.skipMailRows) { hit = false; mailSkipped++; }
+} else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {
                 hit = !!e && e >= lo && e <= hi;
@@ -1236,6 +1242,10 @@
             }
             var parsed = window._qaGanttDatesParse(q), msParsed = parsed ? null : window._qaMilestoneParse(q);
             if (!parsed && !msParsed) return orig.apply(this, arguments);
+            if (parsed && parsed.kind && parsed.kind.needProject && !window._qaIsAllProjects(q)) {
+                var menS = null; try { menS = await window._qaProjMentioned(q); } catch (e) { menS = null; }
+                if (!menS && !/(이\s*프로젝트|간트|업무)/.test(q)) return orig.apply(this, arguments);   // 사람 일정·회의는 그룹웨어로
+            }
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
             var self = this, args = arguments;
             var src;
