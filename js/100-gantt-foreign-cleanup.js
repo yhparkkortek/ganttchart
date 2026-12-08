@@ -15,6 +15,12 @@
     var T = function (ko, en) { return (window._t ? window._t(ko, en) : ko); };
     window.GANTT_FOREIGN_CLEANUP = window.GANTT_FOREIGN_CLEANUP || {
         enabled: true,
+        // [2026-12-08 사용자 결정 "미리보기 먼저"] 프로젝트를 열 때 저절로 정리할지 — 미리보기로 후보를 확인한 뒤 켠다.
+        //  끈 동안에도 미리보기(AI 문답 "다른 프로젝트 업무 미리보기")와 수동 실행은 된다.
+        autoRun: false,
+        // AI 문답 로컬 명령 — 미리보기(쓰기 없음). 어휘는 데이터
+        qaPreview: /(다른\s*프로젝트\s*(업무|행)|오배치|잘못\s*(들어|배치)).*(미리\s*보기|점검|확인|찾아|보여|목록|뭐|있)/,
+        qaMax: 40,
         offKey: 'gantt_foreign_cleanup_off',
         // 이 근거로 판정된 것만 "확실히 다른 프로젝트" 로 본다(subject_ 접두어는 떼고 비교).
         //  identifier = 다른 프로젝트 하나만의 고유 단서(모델·코드·고객모델명) · common_identifier = 공통 건이지만 관리번호가 한 프로젝트를 가리킴
@@ -189,7 +195,7 @@
         var timer = null;
         window.populateTabData = function () {
             var r = orig.apply(this, arguments);
-            if (!off()) {
+            if (!off() && C.autoRun) {
                 if (timer) clearTimeout(timer);
                 timer = setTimeout(function () {
                     timer = null;
@@ -201,4 +207,48 @@
         };
         window.populateTabData._gfcWrapped = true;
     })();
+    // 🔎 AI 문답 "다른 프로젝트 업무 미리보기" — 열린 프로젝트에서 정리 후보만 보여 준다(쓰기·AI 0회). 이미 정리한 기록도 같이.
+    function previewText(res) {
+        var L = [];
+        var pn = (window.projectMeta && (window.projectMeta['프로젝트명'] || window.projectMeta['모델명'])) || String(window.currentDriveFileId || '');
+        L.push('🧹 **' + T('다른 프로젝트 업무 미리보기', 'Other-project tasks preview') + '** — ' + pn + ' (' + T('지우지 않았습니다', 'nothing removed') + ')');
+        L.push(T('메일 업무 ', 'Mail tasks ') + res.looked + T('건을 보고, 확실히 다른 프로젝트인 것 ', ' checked, certainly other project: ') + res.found + T('건', ''));
+        if (res.found) {
+            L.push('', '| # | ' + T('메일 제목', 'Subject') + ' | ' + T('옮길 곳', 'Move to') + ' | ' + T('근거', 'Reason') + ' |', '|---|---|---|---|');
+            res.list.slice(0, C.qaMax).forEach(function (x, i) {
+                var c = function (s) { return String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' '); };
+                L.push('| ' + (i + 1) + ' | ' + c(x.subject).slice(0, 80) + ' | ' + c(x.to) + ' | ' + c(x.reason).slice(0, 90) + ' |');
+            });
+            if (res.found > C.qaMax) L.push(T('…외 ', '… +') + (res.found - C.qaMax) + T('건', ''));
+        }
+        var SK = { not_sure: '판정 안 됨(대기)', weak_basis: '근거 약함(형제·추정)', belongs_here: '이 프로젝트 것', also_here: '이 프로젝트 단서도 있음', status_changed: '상태 바뀜',
+                   pinned: '핀셋', human_placed: '사람이 배치', has_children: '하위 있음', no_subject: '제목 없음', self_not_in_index: '이 프로젝트가 색인에 없음', no_project: '열린 프로젝트 없음', no_file: '저장된 파일 아님' };
+        var sk = Object.keys(res.skipped || {}).map(function (k) { return (SK[k] || k) + ' ' + res.skipped[k]; });
+        if (sk.length) L.push('', T('손대지 않은 것: ', 'Left alone: ') + sk.join(' · '));
+        var log = window.ganttForeignCleanupLog().filter(function (l) { return l.fromFid === String(window.currentDriveFileId || ''); });
+        if (log.length) L.push('', T('ℹ️ 이 프로젝트에서 이미 정리한 기록 ', 'ℹ️ Already cleaned here: ') + log.length + T('건(최근: ', ' (latest: ') + log.slice(-3).map(function (l) { return String(l.subject).slice(0, 40) + ' → ' + l.to; }).join(', ') + ')');
+        L.push('', C.autoRun ? T('자동 정리: 켜짐(프로젝트를 열 때)', 'Auto cleanup: ON') : T('자동 정리: 꺼짐 — 목록이 맞으면 켜 달라고 말씀해 주세요', 'Auto cleanup: OFF'));
+        return L.join('\n');
+    }
+    (function wrapQa(tries) {
+        var orig = window.sendGanttQaMessage;
+        if (typeof orig !== 'function' || orig._gfcWrapped) { if (tries > 0 && typeof orig !== 'function') setTimeout(function () { wrapQa(tries - 1); }, 500); return; }
+        window.sendGanttQaMessage = async function () {
+            var input = document.getElementById('gantt-qa-input');
+            var q = input ? input.value.trim() : '';
+            if (!q || !C.qaPreview.test(q)) return orig.apply(this, arguments);
+            var H = window._ganttQaHistory = window._ganttQaHistory || [];
+            if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+            input.value = '';
+            H.push({ role: 'user', text: q });
+            var text;
+            try { text = previewText(await window.ganttForeignCleanup({ dryRun: true, force: true })); }
+            catch (e) { text = '⚠️ ' + T('미리보기 실패: ', 'Preview failed: ') + (e && e.message); }
+            H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
+            if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+            if (input) input.focus();
+        };
+        window.sendGanttQaMessage._gfcWrapped = true;
+        ['_gdWrapped', '_psWrapped', '_ddWrapped'].forEach(function (k) { if (orig[k]) window.sendGanttQaMessage[k] = orig[k]; });
+    })(40);
 })();
