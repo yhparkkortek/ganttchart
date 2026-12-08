@@ -1225,18 +1225,56 @@
         renderAll();
         _toast('👁 ' + name + ' — ' + _t('보기 전용으로 열었습니다.', 'opened view-only.'), 'success', 2500);
     };
+    // 📐 [2026-12-08 사용자 요청 "도면이 등록된 프로젝트만"] NAS `DOCUMENT/<프로젝트>/BOM 부품배치` 에 자료 파일이 있는 프로젝트만.
+    //    ⚠️ /doc/list 는 없는 폴더를 **만들어 버린다**(_docstore_dir) — 그래서 위에서부터 **있는 폴더만** 내려간다:
+    //    DOCUMENT 목록 → 그 안 프로젝트 폴더 목록(하위에 'BOM 부품배치' 가 있는 것만) → 그 폴더 파일 수(캐시 파일은 안 셈).
+    //    결과는 10분 기억(창을 열 때마다 NAS 를 훑지 않게).
+    var _avail = { at: 0, map: null, busy: null };
+    var extScanAvail = function () {
+        if (_avail.map && Date.now() - _avail.at < 10 * 60 * 1000) return Promise.resolve(_avail.map);
+        if (_avail.busy) return _avail.busy;
+        var ls = function (folder) {
+            return fetch(BACKEND + '/doc/list?folder=' + encodeURIComponent(folder), { cache: 'no-store' })
+                .then(function (r) { return r.json(); }).catch(function () { return null; });
+        };
+        _avail.busy = (async function () {
+            var top = await ls('DOCUMENT');
+            if (!top || !top.ok) throw new Error((top && top.error) || _t('NAS 문서 폴더를 읽지 못했습니다', 'Could not read the NAS document folder'));
+            var projs = (top.dirs || []).map(function (d) { return d.name; }), map = {}, i = 0;
+            var one = async function (pn) {
+                var r1 = await ls('DOCUMENT/' + pn);
+                if (!r1 || !r1.ok || !(r1.dirs || []).some(function (d) { return d.name === P.folder; })) return;
+                var r2 = await ls('DOCUMENT/' + pn + '/' + P.folder);
+                var n = ((r2 && r2.files) || []).filter(function (f) { return !/\.(mesh\.gz|dwgview\.txt)$/i.test(f.name); }).length;
+                if (n) map[pn] = n;
+            };
+            var worker = async function () { while (i < projs.length) { var pn = projs[i++]; try { await one(pn); } catch (e) { /* 그 폴더만 건너뜀 */ } } };
+            await Promise.all([worker(), worker(), worker(), worker()]);
+            _avail.map = map; _avail.at = Date.now();
+            return map;
+        })().finally(function () { _avail.busy = null; });
+        return _avail.busy;
+    };
+    var projFolderOf = function (p) {
+        var raw = String((p && p.file_name) || '').replace(/\.json$/i, '');
+        return (typeof _dsSafeFolderSeg === 'function') ? _dsSafeFolderSeg(raw) : raw;
+    };
     var extPick = async function () {
         extPickClose();
         var btn = document.getElementById('bomplace-ext');
+        _toast(_t('부품배치 자료가 있는 프로젝트를 찾는 중…', 'Finding projects with placement material…'), 'info', 1500);
         var list = window._loadProjectIndexForModal ? await window._loadProjectIndexForModal() : [];
         var cur = window.currentDriveFileId || '';
-        list = (list || []).filter(function (p) { return p && p.drive_file_id && p.drive_file_id !== cur && (!EXT || p.drive_file_id !== EXT.fileId); });
+        var avail;
+        try { avail = await extScanAvail(); } catch (e) { _toast('⚠️ ' + (e && e.message || e), 'error', 6000); return; }
+        list = (list || []).filter(function (p) { return p && p.drive_file_id && p.drive_file_id !== cur && (!EXT || p.drive_file_id !== EXT.fileId) && avail[projFolderOf(p)]; });
+        list.forEach(function (p) { p._bpN = avail[projFolderOf(p)]; });
         var pop = document.createElement('div');
         pop.id = 'bp-ext-pop'; pop.className = 'row-action-popup';
         var r = btn ? btn.getBoundingClientRect() : { left: 200, bottom: 80, right: 500 };
         pop.style.cssText = 'display:block; position:fixed; z-index:99999; top:' + (r.bottom + 4) + 'px; left:' + Math.max(8, r.right - 380) + 'px; width:380px; max-height:60vh; overflow:auto;';
         var row = function (p, i) {
-            var sub = [p.customer, p.model, p.assignee].filter(Boolean).join(' · ');
+            var sub = [p.customer, p.model, p.assignee].filter(Boolean).join(' · ') + (p._bpN ? (' · 📐 ' + _t('자료 ', 'files ') + p._bpN) : '');
             return '<div data-bp-ext-i="' + i + '" style="padding:7px 10px; cursor:pointer; border-radius:4px; font-size:12.5px;" onmouseover="this.style.background=\'#f1f3f5\'" onmouseout="this.style.background=\'transparent\'">'
                 + '<div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + _esc(String(p.file_name || '').replace(/\.json$/i, '')) + '</div>'
                 + (sub ? '<div style="color:#888; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + _esc(sub) + '</div>' : '') + '</div>';
@@ -1248,9 +1286,9 @@
                 var hay = [o.p.file_name, o.p.customer, o.p.model, o.p.assignee, o.p.team].join(' ');
                 return (window._searchMatchAll && window._searchTokens) ? window._searchMatchAll(hay, window._searchTokens(q)) : hay.toLowerCase().indexOf(q.toLowerCase()) >= 0;
             });
-            box.innerHTML = shown.length ? shown.map(function (o) { return row(o.p, o.i); }).join('') : '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(_t('일치하는 프로젝트 없음', 'No matching project')) + '</div>';
+            box.innerHTML = shown.length ? shown.map(function (o) { return row(o.p, o.i); }).join('') : '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(list.length ? _t('일치하는 프로젝트 없음', 'No matching project') : _t('부품배치 자료(도면)가 등록된 다른 프로젝트가 없습니다', 'No other project has placement material')) + '</div>';
         };
-        pop.innerHTML = '<div style="padding:4px 4px 6px; font-size:12px; color:#555;">👁 ' + _esc(_t('보기 전용으로 열 프로젝트 — 저장·변경은 안 됩니다', 'Open a project view-only — nothing is saved')) + '</div>'
+        pop.innerHTML = '<div style="padding:4px 4px 6px; font-size:12px; color:#555;">👁 ' + _esc(_t('부품배치 자료(도면)가 등록된 프로젝트 ' + list.length + '곳 — 보기 전용(저장·변경 안 됨)', list.length + ' projects with placement material — view only')) + '</div>'
             + '<input data-bp-ext-q placeholder="' + _esc(_t('프로젝트·고객·모델·담당자', 'project, customer, model, owner')) + '" style="width:100%; box-sizing:border-box; margin-bottom:4px; ' + (window._uiInputStyle ? window._uiInputStyle() : 'padding:4px 8px;') + '">'
             + '<div data-bp-ext-list></div>';
         document.body.appendChild(pop);
@@ -1262,7 +1300,6 @@
             var it = ev.target.closest('[data-bp-ext-i]');
             if (it) extOpen(list[+it.getAttribute('data-bp-ext-i')]);
         });
-        if (!list.length) _toast(_t('볼 수 있는 다른 프로젝트가 없습니다.', 'No other projects.'), 'info');
     };
     document.addEventListener('mousedown', function (e) {
         var p = document.getElementById('bp-ext-pop');

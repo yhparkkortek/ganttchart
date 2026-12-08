@@ -20,7 +20,14 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
                         TVD:{sheets:[{id:'o2',title:'남 도면 T',cat:'photo',kind:'image',file:{folder:'DOCUMENT/OTHER/BOM 부품배치',name:'t.png'},page:1,marks:[]}],active:'o2',skip:{}},
                         XX:{sheets:[],active:'',skip:{}}}}};
   var otherBefore=JSON.stringify(other);
-  W._loadProjectIndexForModal=async function(){return [{drive_file_id:'cur',file_name:'MINE.json'},{drive_file_id:'oth',file_name:'LNW_OTHER_27.json',customer:'LNW',model:'K27',assignee:'홍길동'}];};
+  W._loadProjectIndexForModal=async function(){return [{drive_file_id:'cur',file_name:'MINE.json'},{drive_file_id:'oth',file_name:'LNW_OTHER_27.json',customer:'LNW',model:'K27',assignee:'홍길동'},{drive_file_id:'empty',file_name:'EMPTY_PROJ.json'},{drive_file_id:'cacheonly',file_name:'CACHE_ONLY.json'}];};
+  var lists=[]; var rf=W.fetch; W.fetch=function(u){var su=decodeURIComponent(String(u)); if(su.indexOf('/doc/list?')>=0){ var fo=su.split('folder=')[1]; lists.push(fo); var J=function(o){return Promise.resolve(new W.Response(JSON.stringify(o),{status:200}));};
+    if(fo==='DOCUMENT') return J({ok:true,files:[],dirs:[{name:'LNW_OTHER_27'},{name:'EMPTY_PROJ'},{name:'CACHE_ONLY'},{name:'MINE'}]});
+    if(fo==='DOCUMENT/LNW_OTHER_27'||fo==='DOCUMENT/CACHE_ONLY'||fo==='DOCUMENT/MINE') return J({ok:true,files:[],dirs:[{name:'BOM 부품배치'}]});
+    if(fo==='DOCUMENT/EMPTY_PROJ') return J({ok:true,files:[],dirs:[{name:'SAMPLE REPORT'}]});
+    if(fo==='DOCUMENT/LNW_OTHER_27/BOM 부품배치') return J({ok:true,files:[{name:'m.png'},{name:'t.png'},{name:'x.stp.mesh.gz'}],dirs:[]});
+    if(fo==='DOCUMENT/CACHE_ONLY/BOM 부품배치') return J({ok:true,files:[{name:'y.stp.mesh.gz'}],dirs:[]});
+    return J({ok:true,files:[],dirs:[]}); } return rf.apply(this,arguments);};
   W.currentDriveFileId='cur';
   var reads=[]; W.gapi=W.gapi||{}; W.gapi.client=W.gapi.client||{}; W.gapi.client.drive=W.gapi.client.drive||{};
   W.gapi.client.drive.files={get:async function(o){reads.push(o.fileId); return {result:JSON.parse(otherBefore)};}};
@@ -28,7 +35,9 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
   var eb=D.getElementById('bomplace-ext'); ok(!!eb,'머리 줄 📂 다른 프로젝트 버튼');
   eb.click(); await sleep(300);
   var pop=D.getElementById('bp-ext-pop'); ok(!!pop,'고르기 창');
-  var rows=pop.querySelectorAll('[data-bp-ext-i]'); ok(rows.length===1,'열린 프로젝트는 목록에서 뺌');
+  var rows=pop.querySelectorAll('[data-bp-ext-i]'); ok(rows.length===1,'도면 있는 다른 프로젝트만(열린 것·자료 없음·캐시만 있는 것 뺌)');
+  ok(/자료 2/.test(pop.textContent),'자료 수(캐시 파일은 안 셈)');
+  ok(lists.indexOf('DOCUMENT/EMPTY_PROJ/BOM 부품배치')<0,'없는 폴더는 조회 안 함(만들지 않게)');
   var q=pop.querySelector('[data-bp-ext-q]'); q.value='없는말'; q.dispatchEvent(new W.Event('input')); ok(pop.querySelectorAll('[data-bp-ext-i]').length===0,'찾기로 거름');
   q.value='LNW'; q.dispatchEvent(new W.Event('input'));
   pop.querySelector('[data-bp-ext-i]').click(); await sleep(400);
