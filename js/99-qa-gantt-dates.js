@@ -489,8 +489,67 @@
         }
         return entries.length ? { entries: entries.slice(0, 6), more: Math.max(0, entries.length - 6), words: words } : null;
     };
+    // 🌐 [2026-12-08 사용자 요청] "전체 프로젝트에서 찾아줘" — 기본은 열린 프로젝트·이름이 걸린 프로젝트·내 프로젝트뿐이었다.
+    //    이 말이 있으면 색인의 진행 중 프로젝트를 **모두 읽기만** 한다(쓰기 0, AI 0회). 파일은 updated_at 이 같으면 다시 안 받는다.
+    window.QA_ALL_PROJECTS = window.QA_ALL_PROJECTS || {
+        re: /(전체|모든|전\s+|모두의)\s*프로젝트|프로젝트\s*(전체|전부|모두)|프로젝트\s*(전체|전부|모두)에서|모든\s*플젝|all\s+projects/i,
+        teamRe: /(우리|내|our)\s*팀|팀\s*(프로젝트|전체)/i,   // 이 말도 있으면 내 팀 프로젝트만
+        doneRe: /완료.{0,6}(포함|까지)|끝난\s*(것|프로젝트)?\s*(도|까지|포함)/,
+        max: 40,          // 한 번에 읽을 최대 프로젝트 수
+        parallel: 4,      // 동시에 받는 파일 수
+        cacheMin: 10      // 같은 파일(updated_at 같음)을 다시 안 받는 시간(분)
+    };
+    window._qaIsAllProjects = function (q) { return (window.QA_ALL_PROJECTS.re || /$^/).test(String(q || '')); };
+    var _allCache = {};
+    async function cachedFileSrc(e) {
+        var P = window.QA_ALL_PROJECTS, k = (e.drive_file_id || e.file_name) + '|' + (e.updated_at || '');
+        var c = _allCache[k];
+        if (c && Date.now() - c.at < (P.cacheMin || 10) * 60000) return c.src;
+        var s1 = await fileSrc(e);
+        if (s1) _allCache[k] = { at: Date.now(), src: s1 };
+        return s1;
+    }
+    async function allSourcesFor(q) {
+        var P = window.QA_ALL_PROJECTS;
+        var idx = [];
+        try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
+        if (!idx.length) return { srcs: [openSrc()], note: T('⚠️ 프로젝트 목록(색인)을 읽지 못해 열린 프로젝트만 봤습니다.', '⚠️ Could not read the project index — open project only.') };
+        var withDone = P.doneRe && P.doneRe.test(q);
+        var myTeam = '';
+        if (P.teamRe && P.teamRe.test(q)) {
+            var pm0 = window.projectMeta || {};
+            myTeam = String(pm0.팀 || pm0.개발팀 || '').trim();
+            if (!myTeam && window.currentDriveFileId) { var me = idx.filter(function (e) { return e.drive_file_id === window.currentDriveFileId; })[0]; myTeam = me ? String(me.team || '') : ''; }
+        }
+        var list = idx.filter(function (e) {
+            if (!withDone && (e.completed === true || String(e.completed) === 'true')) return false;
+            if (myTeam && String(e.team || '') !== myTeam) return false;
+            return true;
+        });
+        // 최근에 고친 프로젝트부터(상한에 걸려도 살아 있는 것이 먼저)
+        list.sort(function (a, b) { return String(b.updated_at || '').localeCompare(String(a.updated_at || '')); });
+        var take = list.slice(0, P.max || 40), out = new Array(take.length), fail = [];
+        var next = 0;
+        async function worker() {
+            while (next < take.length) {
+                var i = next++, e = take[i];
+                if (window.currentDriveFileId && e.drive_file_id === window.currentDriveFileId) { out[i] = openSrc(); continue; }
+                try { var s2 = await cachedFileSrc(e); if (s2) out[i] = s2; else fail.push(e.file_name); } catch (err) { fail.push(e.file_name); }
+            }
+        }
+        var ws = []; for (var w = 0; w < Math.max(1, P.parallel || 4); w++) ws.push(worker());
+        await Promise.all(ws);
+        out = out.filter(Boolean);
+        var note = T('ℹ️ 전체 프로젝트 모드 — ' + (myTeam ? myTeam + ' ' : '') + (withDone ? '완료 포함 ' : '진행 중 ') + '프로젝트 ' + list.length + '개 중 ' + out.length + '개를 읽어 찾았습니다(읽기만)',
+                     'ℹ️ All-projects mode — read ' + out.length + ' of ' + list.length + ' projects (read-only)')
+                 + (list.length > take.length ? T(' · 최근에 고친 ' + take.length + '개까지만', ' · first ' + take.length) : '')
+                 + (fail.length ? T(' · 읽지 못함: ', ' · could not read: ') + fail.slice(0, 5).join(', ') + (fail.length > 5 ? ' 외 ' + (fail.length - 5) : '') : '');
+        return { srcs: out.length ? out : [openSrc()], note: note, all: true };
+    }
+    window._qaAllSourcesFor = allSourcesFor;
     window._qaSourcesFor = function (q) { return sourcesFor(q); };   // js/40 도구가 다른 프로젝트 파일을 읽을 때(읽기만)
     async function sourcesFor(q) {
+        if (window._qaIsAllProjects(q)) return allSourcesFor(q);
         var men = await window._qaProjMentioned(q);
         if (!men) return { srcs: [openSrc()], note: '' };
         var out = [], fail = [];
@@ -509,6 +568,7 @@
     //    프로젝트 이름이 없는 '내 업무' 질문은 색인에서 내가 PM·멤버인 진행 중 프로젝트를 모두 읽는다(읽기만, 열린 것은 그대로)
     var MINE_SRC_MAX = 10;
     async function mineSourcesFor(q, person) {
+        if (window._qaIsAllProjects(q)) return allSourcesFor(q);   // "전체 프로젝트에서 박용훈 업무" — 전부 읽고 사람으로 거른다
         var men = await window._qaProjMentioned(q);
         if (men) return sourcesFor(q);
         var names = person ? (function () { var o = {}; o[String(person).toLowerCase()] = 1; return o; })() : (window._dailyMyNames ? window._dailyMyNames() : {});
@@ -573,7 +633,7 @@
         var q = String((args && args.q) || '');
         var got = await sourcesFor(q), L = [], viz = [];
         var KIND_KO = { todo: '할 일', blocked: '막힌 일', decision: '결정·요청', done: '한 일' };
-        got.srcs.slice(0, 3).forEach(function (src) {
+        got.srcs.slice(0, got.all ? 40 : 3).forEach(function (src, si) {
             var gd = src.gd || [], ci = src.ci || {}, by = {}, mails = 0, total = 0;
             var today = day0(new Date()).getTime();
             var K = window.GANTT_STATUS_KIND || {};
@@ -597,7 +657,7 @@
             if (ws.length === 1 && /^PM\(/.test(ws[0])) L.push(T('ℹ️ 담당 구분이 적힌 업무가 없어 전부 PM 으로 셌습니다 — 업무별 담당을 보려면 간트의 구분(HW·SW·기구…)을 채워 주세요.', 'ℹ️ No owner roles set — all counted as PM.'));
             if (mails) L.push(T('ℹ️ 메일에서 들어온 행 ' + mails + '건은 사건이라 세지 않았습니다.', 'ℹ️ ' + mails + ' mail rows not counted.'));
             L.push('');
-            if (window._qaViz && ws.length) {
+            if (window._qaViz && ws.length && si < 4) {
                 viz.push(window._qaViz.bars({ title: src.label + T(' — 담당자별 끝나지 않은 업무', ' — open tasks by owner'), oneColor: true, unit: T('건', ''),
                     items: ws.map(function (w) { var o = by[w]; return { label: w, value: o.n - o.done, text: (o.n - o.done) + T('건', '') + (o.blocked ? T(' · 막힘 ', ' · blocked ') + o.blocked : '') + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') }; }).filter(function (x) { return x.value > 0; }) }));
             }
@@ -669,8 +729,13 @@
         });
         all.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
         var rng = range ? ' (' + ymd(range[0].getTime()) + (range[0].getTime() !== range[1].getTime() ? '~' + ymd(range[1].getTime()) : '') + ')' : '';
-        var head = multi ? srcs.map(function (s) { return cell(s.label); }).join(' · ') : cell(srcs[0].label);
+        var head = !multi ? cell(srcs[0].label) : srcs.length > 4 ? T('프로젝트 ' + srcs.length + '개', srcs.length + ' projects') : srcs.map(function (s) { return cell(s.label); }).join(' · ');
         var L = ['📅 **' + head + '** ' + title + rng + ' — ' + all.length + T('건', '')];
+        // 🌐 프로젝트가 많으면 프로젝트별 건수 한 줄(어느 프로젝트에 몰렸는지 먼저)
+        if (srcs.length > 4 && all.length) {
+            var perP = {}; all.forEach(function (x) { perP[x.src.label] = (perP[x.src.label] || 0) + 1; });
+            L.push(T('프로젝트별: ', 'By project: ') + Object.keys(perP).sort(function (a, b) { return perP[b] - perP[a]; }).map(function (k) { return cell(k).slice(0, 28) + ' ' + perP[k]; }).join(' · '));
+        }
         if (!srcs[0].open && !multi) L.push(T('(지금 열린 프로젝트가 아니라 그 프로젝트 파일을 읽었습니다)', '(read from that project\'s file, not the open one)'));
         if (!all.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.'));
         else {
@@ -888,7 +953,7 @@
             var pmParsed = window._qaProjectMailParse(q);
             if (pmParsed) {
                 var men0 = null;
-                try { men0 = await window._qaProjMentioned(q); } catch (e) { men0 = null; }
+                try { men0 = window._qaIsAllProjects(q) ? { all: true } : await window._qaProjMentioned(q); } catch (e) { men0 = null; }
                 if (men0) {
                     var src0; try { src0 = await sourcesFor(q); } catch (e) { src0 = null; }
                     if (src0 && src0.srcs.length) {
