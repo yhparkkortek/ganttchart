@@ -59,6 +59,8 @@
         animStepSec: 0.9,            //   한 단계 움직이는 시간(1× 기준)
         animPauseSec: 0.35,          //   연속 재생 때 단계 사이 쉼
         animHlColor: 0x1d5c24,       //   지금 단계 부품 강조(발광색)
+        animSeqSec: 0.45,            //   ⋯ 차례로 단계 — 부품 하나당 시간(1× 기준)
+        animSeqOverlap: 0.6,         //   차례로 들어올 때 앞 부품과 겹치는 정도(0 = 하나가 앉은 뒤 다음)
         recFps: 30,                  // ⏺ 영상 저장 — 초당 장면 수
         recBps: 8000000,             //   화질(비트/초)
         recHeadSec: 0.6,             //   시작 전·끝난 뒤 멈춰 있는 시간
@@ -1566,6 +1568,23 @@
         });
         return { all: steps, on: on, hidden: hidden, ax: L.ax, dist: M * C.animDist };
     };
+    // 단계 안 부품 순서 — 사람이 정한 순서(anim.porder[단계]) 먼저, 나머지는 큰 것부터
+    var animSize = function (v, g) { var x = v.grpSize[g]; return x ? x.x * x.y * x.z : 0; };
+    var animOrderG = function (v, s) {
+        var po = (((v.sheet && v.sheet.anim) || {}).porder || {})[s.key] || [], ix = {};
+        po.forEach(function (g, i) { ix[g] = i; });
+        return s.gids.slice().sort(function (a, b) {
+            var ia = ix[a] != null ? ix[a] : 1e9, ib = ix[b] != null ? ix[b] : 1e9;
+            return (ia - ib) || (animSize(v, b) - animSize(v, a));
+        });
+    };
+    // 하나씩 차례로 들어오는 단계인가(anim.seq[단계]) — 그런 단계는 부품 수만큼 길게(animSeqSec)
+    var animSeqOf = function (v, s) { return !!((((v.sheet && v.sheet.anim) || {}).seq || {})[s.key]); };
+    var animDur = function (v, s) {
+        if (!s || !animSeqOf(v, s)) return 1;
+        var offG = ((v.sheet && v.sheet.anim) || {}).offG || {}, m = s.gids.filter(function (g) { return !offG[g]; }).length;
+        return Math.max(1, m * C.animSeqSec / C.animStepSec);
+    };
     var animEase = function (k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; };
     var animPose = function (v) {
         var a = v.anim, S = a.S, t = a.t, cur = Math.max(0, Math.ceil(t - 1e-6) - 1);
@@ -1574,7 +1593,16 @@
             var k = Math.min(1, Math.max(0, t - i)); if (k <= 0) return;
             var d = [0, 0, 0]; d[S.ax] = s.dir * S.dist * (1 - animEase(k));
             var hl = i === cur && a.hl, offG = ((v.sheet && v.sheet.anim) || {}).offG || {};
-            s.gids.forEach(function (g) { if (offG[g]) return; (v.groups[g] || []).forEach(function (p) { p.visible = true; p.position.set(d[0], d[1], d[2]); if (hl && p.material.emissive) p.material.emissive.setHex(C.animHlColor); }); });
+            var gs = animOrderG(v, s).filter(function (g) { return !offG[g]; }), M = gs.length, seq = animSeqOf(v, s) && M > 1;
+            // ⋯ 차례로: 부품 m 은 단계 시간 안에서 자기 구간에만 움직인다(조금씩 겹치게)
+            var w = seq ? Math.min(1, Math.max(1 / M, C.animSeqOverlap / M + 1 / M)) : 1;
+            gs.forEach(function (g, m) {
+                var k2 = seq ? Math.min(1, Math.max(0, (k - m * (1 - w) / (M - 1)) / w)) : k;
+                if (k2 <= 0) return;
+                var dd = [0, 0, 0]; dd[S.ax] = s.dir * S.dist * (1 - animEase(k2));
+                var hl2 = hl && (!seq || k2 < 1 || m === M - 1 || k >= 1);
+                (v.groups[g] || []).forEach(function (p) { p.visible = true; p.position.set(dd[0], dd[1], dd[2]); if (hl2 && p.material.emissive) p.material.emissive.setHex(C.animHlColor); });
+            });
         });
         if (v.hGroup) v.hGroup.visible = false;
         animBarSync(v);
@@ -1597,12 +1625,16 @@
         // 부품 줄(펼쳤을 때) — 체크 = 이 부품을 애니메이션에 넣기 · ⤴ 따로 단계로 / ⤵ 원래 단계로
         var kids = function (s) {
             if (!exp[s.key]) return '';
-            return s.gids.slice().sort(function (a, b) { var x = v.grpSize[a], y = v.grpSize[b]; return (y ? y.x * y.y * y.z : 0) - (x ? x.x * x.y * x.z : 0); }).map(function (g) {
-                var own = !!(A.own || {})[g], sm = animSmallOf(v, g);
+            var og = animOrderG(v, s), seq = animSeqOf(v, s);
+            return og.map(function (g, m) {
+                var own = !!(A.own || {})[g], sm = animSmallOf(v, g), pk = _esc(s.key + '|' + g);
                 return '<div data-b3akid="' + _esc(g) + '" style="display:flex; align-items:center; gap:4px; padding:2px 6px 2px 30px; border-bottom:1px solid #f8f9fa; background:#fafbfc; font-size:11.5px;">'
+                    + (seq ? '<b style="min-width:16px; color:#888; font-weight:600;">' + (m + 1) + '</b>' : '')
                     + '<input type="checkbox" data-b3aig="' + _esc(g) + '"' + (offG[g] ? '' : ' checked') + ' title="' + _esc(_t('이 부품을 애니메이션에 넣기', 'Include this part')) + '" style="margin:0;">'
                     + '<span title="' + _esc(gName(v, g)) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;' + (offG[g] ? ' color:#aaa; text-decoration:line-through;' : '') + '">' + (sm ? '🔩 ' : '') + _esc(gName(v, g)) + '</span>'
                     + (s.gids.length > 1 || own ? '<button data-b3a="own:' + _esc(g) + '" title="' + _esc(own ? _t('원래 단계로 합치기', 'Merge back') : _t('이 부품만 따로 한 단계로', 'Own step')) + '" style="' + ib + '">' + (own ? '⤵' : '⤴') + '</button>' : '')
+                    + (og.length > 1 ? '<button data-b3a="pu:' + pk + '" title="' + _esc(_t('이 단계 안에서 먼저 — 차례로 들어오게 바뀝니다', 'Earlier within step')) + '" style="' + ib + '"' + (m ? '' : ' disabled') + '>▲</button>'
+                        + '<button data-b3a="pd:' + pk + '" title="' + _esc(_t('이 단계 안에서 나중에', 'Later within step')) + '" style="' + ib + '"' + (m < og.length - 1 ? '' : ' disabled') + '>▼</button>' : '')
                     + '</div>';
             }).join('');
         };
@@ -1614,6 +1646,7 @@
                 + '<span data-b3a="go:' + _esc(s.key) + '" title="' + _esc(_t('이 단계까지 조립해 보기', 'Go to this step')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;' + (s.on ? '' : ' color:#aaa; text-decoration:line-through;') + '">'
                 + (no ? '<b style="display:inline-block; min-width:18px; color:var(--ui-accent,#00707d);">' + no + '</b>' : '') + (s.kind === 'S' ? '🔩 ' : '') + _esc(s.name)
                 + ' <span style="color:#888;">(' + (s.gids.length - nOff) + (nOff ? '/' + s.gids.length : '') + ')</span></span>'
+                + (s.gids.length > 1 ? '<button data-b3a="seq:' + _esc(s.key) + '" title="' + _esc(animSeqOf(v, s) ? _t('지금: 하나씩 차례로 — 누르면 한꺼번에', 'Now: one by one — click for together') : _t('지금: 한꺼번에 — 누르면 부품이 정한 순서대로 하나씩', 'Now: together — click for one by one')) + '" style="' + ib + (animSeqOf(v, s) ? ' background:#e6f7e9; box-shadow:inset 0 0 0 2px #4cd137;' : '') + '">⋯</button>' : '')
                 + (s.gids.length > 1 ? '<button data-b3a="splitall:' + _esc(s.key) + '" title="' + _esc(_t('이 단계 부품을 하나씩 단계로 풀기', 'One step per part')) + '" style="' + ib + '">✂</button>' : '')
                 + '<button data-b3a="up:' + _esc(s.key) + '" title="' + _esc(_t('앞으로', 'Earlier')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i ? '' : ' disabled') + '>▲</button>'
                 + '<button data-b3a="dn:' + _esc(s.key) + '" title="' + _esc(_t('뒤로', 'Later')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('', true) : '') + '"' + (i < all.length - 1 ? '' : ' disabled') + '>▼</button></div>' + kids(s);
@@ -1645,7 +1678,8 @@
             a.raf = 0;
             if (!v.anim || !v.host.isConnected) { if (v.anim) v.anim.playing = false; return; }
             var dt = Math.min(0.1, (now - last) / 1000); last = now;
-            var sp = dt * a.speed / C.animStepSec, n = a.S.on.length;
+            var n = a.S.on.length, ci = a.target >= a.t ? Math.floor(a.t + 1e-6) : Math.ceil(a.t - 1e-6) - 1;
+            var sp = dt * a.speed / (C.animStepSec * animDur(v, a.S.on[Math.max(0, Math.min(n - 1, ci))]));   // 차례로 단계는 더 길게
             if (a.playing) a.target = a.dirn > 0 ? n : 0;
             if (a.hold > 0) { a.hold -= dt; }
             else if (Math.abs(a.target - a.t) > 1e-6) {
@@ -1689,6 +1723,16 @@
             if (i2 < 0 || j < 0 || j >= keys.length) return;
             keys[i2] = keys[j]; keys[j] = key;
             animWrite(v, function (A) { A.order = keys; }); return;
+        }
+        else if (c === 'seq') { animWrite(v, function (A) { A.seq = A.seq || {}; if (A.seq[key]) delete A.seq[key]; else A.seq[key] = true; }); return; }
+        else if (c === 'pu' || c === 'pd') {   // 단계 안 부품 순서 — 바꾸면 그 단계는 하나씩 차례로
+            var sk = key.slice(0, key.lastIndexOf('|')), pg = key.slice(key.lastIndexOf('|') + 1);
+            var stp = a.S.all.filter(function (q) { return q.key === sk; })[0]; if (!stp) return;
+            var og = animOrderG(v, stp), pi = og.indexOf(pg), pj = c === 'pu' ? pi - 1 : pi + 1;
+            if (pi < 0 || pj < 0 || pj >= og.length) return;
+            og[pi] = og[pj]; og[pj] = pg;
+            a.exp = a.exp || {}; a.exp[sk] = true;
+            animWrite(v, function (A) { A.porder = A.porder || {}; A.porder[sk] = og; A.seq = A.seq || {}; A.seq[sk] = true; }); return;
         }
         else if (c === 'exp') { a.exp = a.exp || {}; a.exp[key] = !a.exp[key]; animListRender(v); return; }
         else if (c === 'own') { a.exp = a.exp || {}; a.exp['G:' + key] = true; animWrite(v, function (A) { A.own = A.own || {}; if (A.own[key]) delete A.own[key]; else A.own[key] = true; }); return; }
