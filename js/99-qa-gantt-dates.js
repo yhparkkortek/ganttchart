@@ -613,6 +613,14 @@
     }
     window._qaMineSourcesFor = mineSourcesFor;
 
+    /** 찾을 말이 글에 있나 — 띄어쓰기 무시('AD BD' = 'ADBD'), 3글자 이하 영문·숫자는 낱말 경계로('UL' 이 'MODULE' 에 걸렸다, 2026-12-08 실측) */
+    function kwHit(hay, phrase) {
+        hay = String(hay || '').toLowerCase(); phrase = String(phrase || '').toLowerCase().trim();
+        if (!phrase) return true;
+        if (/^[a-z0-9]{1,3}$/.test(phrase)) return new RegExp('(^|[^a-z0-9])' + phrase + '(?![a-z0-9])').test(hay);
+        return hay.indexOf(phrase) >= 0 || hay.replace(/\s+/g, '').indexOf(phrase.replace(/\s+/g, '')) >= 0;
+    }
+    window._qaKwHit = kwHit;
     function rowName(row, ci) {
         var n = '';
         if (row._level === 0) n = row._origDev; else if (row._level === 1) n = row._origT1; else if (row._level === 2) n = row._origT2;
@@ -758,7 +766,7 @@
     // 🔎 [2026-12-08 실측] "전체 프로젝트에서 VINA 관련 업무 찾아줘" — JIRA 를 검색했다(간트 업무는 안 봄).
     //    간트 업무 이름·상세내용에서 낱말을 찾는다(열린·이름 걸린·내·전체 프로젝트 — sourcesFor 규칙 그대로, AI 0회).
     window.QA_TASK_SEARCH = window.QA_TASK_SEARCH || {
-        stop: /^(전체|모든|모두|프로젝트|플젝|전부|에서|관련|관련된|업무|일|작업|찾아줘|찾아|검색|검색해줘|보여줘|알려줘|있는|들어간|포함|포함된|내용|간트|이|그|중|중에|것|거|목록|리스트|줘|좀|해줘|우리|팀|진행|중인|완료|포함해서|내|나의)$/,
+        stop: /^(전체|모든|모두|프로젝트|플젝|전부|에서|관련|관련된|업무|일|작업|찾아줘|찾아|검색|검색해줘|보여줘|알려줘|있는|들어간|포함|포함된|내용|간트|이|그|중|중에|것|거|목록|리스트|줘|좀|해줘|우리|팀|진행|중인|완료|포함해서|내|나의|뭐|뭐가|있어|있나|있는지|이번|다음|지난|주|달|오늘|내일|어제|금주|차주)$/,
         maxRows: 40
     };
     window._qaTaskSearchTool = async function (args) {
@@ -770,6 +778,9 @@
         if (!words.length) return { count: 0, summary: T('찾을 낱말이 없습니다 — "VINA 관련 업무" 처럼 낱말을 넣어 물어 주세요.', 'No keyword.') };
         var mine = /내\s*(가\s*)?(프로젝트|담당)|내가\s*맡은/.test(q);
         var got = mine && !window._qaIsAllProjects(q) ? (await ensureMine(), await mineSourcesFor(q)) : await sourcesFor(q);
+        var perT = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); });
+        var rngD = perT ? rangeOf(perT.id, new Date()) : null, rng = rngD ? [rngD[0].getTime(), rngD[1].getTime()] : null;
+        if (perT) words = words.filter(function (w) { return !perT.re.test(w); });
         var lw = words.map(function (w) { return w.toLowerCase(); }), hits = [], per = {};
         (got.srcs || []).forEach(function (src) {
             var gd = src.gd || [], ci = src.ci || {};
@@ -777,10 +788,11 @@
                 var row = gd[i]; if (!row || row._level === undefined) continue;
                 var name = rowName(row, ci), body = ci.content >= 0 ? String(row[ci.content] || '') : '';
                 var hay = (name + ' ' + body).toLowerCase();
-                if (!lw.every(function (w) { return hay.indexOf(w) >= 0; })) continue;
+                if (!lw.every(function (w) { return kwHit(hay, w); })) continue;
                 var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
                 var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
                 var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
+                if (rng && !((s || e) <= rng[1] && (e || s) >= rng[0])) continue;   // 기간에 걸친 업무만
                 var snip = '';
                 if (body) { var k = body.toLowerCase().indexOf(lw[0]); snip = body.slice(Math.max(0, k - 30), k + 70).replace(/\s+/g, ' '); }
                 hits.push({ src: src, g: i, name: name, st: st, s: s, e: e, who: whoOf(row, ci, src), snip: snip, mail: window._ganttRowIsMail ? window._ganttRowIsMail(row, ci) : false });
@@ -789,7 +801,7 @@
         });
         hits.sort(function (a, b) { return (b.s || b.e) - (a.s || a.e); });
         var multi = (got.srcs || []).length > 1;
-        var L = ['🔎 **"' + words.join(' ') + '"** ' + T('간트 업무 검색', 'Gantt task search') + ' — ' + hits.length + T('건', '') + (multi ? T(' (프로젝트 ' + got.srcs.length + '개에서)', ' (' + got.srcs.length + ' projects)') : ' · ' + cell((got.srcs[0] || {}).label))];
+        var L = ['🔎 **"' + words.join(' ') + '"** ' + (perT ? perT.ko + ' ' : '') + T('간트 업무 검색', 'Gantt task search') + (rng ? ' (' + ymd(rng[0]) + '~' + ymd(rng[1]) + ')' : '') + ' — ' + hits.length + T('건', '') + (multi ? T(' (프로젝트 ' + got.srcs.length + '개에서)', ' (' + got.srcs.length + ' projects)') : ' · ' + cell((got.srcs[0] || {}).label))];
         if (multi && hits.length) L.push(T('프로젝트별: ', 'By project: ') + Object.keys(per).sort(function (a, b) { return per[b] - per[a]; }).map(function (k) { return cell(k).slice(0, 28) + ' ' + per[k]; }).join(' · '));
         if (!hits.length) L.push('', T('간트 업무 이름·상세내용에 그 낱말이 없습니다. JIRA 는 "JIRA 에서 ... 찾아줘", 메일은 "그룹웨어 메일 ..." 로 물어 주세요.', 'No match in Gantt tasks.'));
         else {
@@ -830,7 +842,7 @@
             if (parsed.kw && parsed.kw.length) {
                 var hayK = (rowName(row, ci) + ' ' + (ci.content >= 0 ? String(row[ci.content] || '') : '')).toLowerCase(), hayK2 = hayK.replace(/\s+/g, '');
                 var phrase = parsed.kw.join(' ').toLowerCase();
-                if (hayK.indexOf(phrase) < 0 && hayK2.indexOf(phrase.replace(/\s+/g, '')) < 0) continue;
+                if (!kwHit(hayK, phrase)) continue;
             }
             if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }, parsed.person))) continue;
             if (parsed.kind.id === 'blocked') {
@@ -897,6 +909,7 @@
         }
         if (mailSkipped) L.push('', T('ℹ️ 메일에서 들어온 행 ' + mailSkipped + '건은 업무가 아니라 사건이라 뺐습니다(지연 판정과 같은 규칙).',
                                       'ℹ️ ' + mailSkipped + ' mail-derived rows were left out (they are events, not tasks).'));
+        if (mailSkipped && parsed.kw && parsed.kw.length) L.push(T('💡 메일에서 들어온 업무까지 보려면 "' + parsed.kw.join(' ') + ' 관련 업무 찾아줘" 로 물어 주세요(간트 업무 낱말 검색).', '💡 Ask "find tasks about ' + parsed.kw.join(' ') + '" to include mail rows.'));
         if (parsed.kind.id === 'done') L.push('', T('ℹ️ 간트에서 상태를 **완료(한 일)** 로 닫은 업무만 셉니다(완료 날짜 칸이 없어 마감일로 기간을 봅니다). 일일보고에 적은 한 일은 "지난주 내 일일보고" 로 물어 주세요.',
                                                   'ℹ️ Counts only tasks closed as Done in the Gantt.'));
         if (note) L.push('', note);
