@@ -373,6 +373,7 @@
         return { id: ch[cur].p, code: ch[cur].c || '' };
     };
     var regroupCalc = function (sh, v) {
+        v.splitSig = JSON.stringify(Object.keys((sh && sh.split) || {}).sort());   // Ctrl+Z/Y 로 split 이 바뀌었는지 보는 서명
         v.groups = {};
         v.parts.forEach(function (p) {
             if (p.userData.chain) { var g = groupIdOf(sh, p); p.userData.grp = g.id; p.userData.grpCode = g.code; }
@@ -1523,7 +1524,11 @@
         v.sheet = sh;
         slot.appendChild(v.host);
         if (!v.ready && !v.loading && !v.err) load(sh, v);
-        else if (v.ready) { resize(v); applyPos(sh, v); refresh(sh, v); }
+        else if (v.ready) {
+            // ↶↷ 되돌리기·다시로 묶음 풀기(split)가 바뀌었으면 부품 묶음을 다시 계산 — 안 하면 데이터와 3D 화면이 어긋난다
+            if (v.splitSig !== JSON.stringify(Object.keys(sh.split || {}).sort())) { v.sel = ''; regroupCalc(sh, v); groupGeom(v); treeRender(v); }
+            resize(v); applyPos(sh, v); refresh(sh, v);
+        }
     };
     // Ctrl+Z 를 하네스 그리는 중에 누르면 = 마지막 점 취소(js/94 가 부른다)
     window._bp3dDrawUndo = function () {
