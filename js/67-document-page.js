@@ -1318,11 +1318,36 @@
     //    다른 모델 문서를 가져오면 옛 모델 값(Model: …·정격·생산지)이 그대로 남았다. → 그릴 때마다 비고의 `이름: 값` 조각 중
     //    이름이 위 목록(_LABEL_QUICK_DEFS)에 있는 것은 **값만 지금 값으로** 바꾼다(이름이 다른 조각·사람이 쓴 글은 그대로,
     //    지금 값이 비면 그 조각도 그대로). 생산지는 접두어 없이 'Made in …' 조각이라 그 모양으로 찾는다.
+    // 🔎 [2026-12-09 사용자 영상 — 값만 찍힌 옛 표시 'KTS320DPS01' 이 안 바뀜] 이름 없이 **값만** 적힌 조각은 무슨 항목인지 모른다 →
+    //    이 프로젝트 모델 카드(Summary ▸ 프로젝트 모델, `tabData.projectModels`)의 값과 **글자가 똑같으면**(공백·대소문자 무시) 그 항목으로 본다.
+    //    두 항목에 같은 값이 있으면 모르는 것으로 둔다. 4글자 미만은 안 본다(우연히 같은 짧은 글 방지). 항목 목록은 데이터.
+    window.LABEL_CARD_FIELDS = window.LABEL_CARD_FIELDS || [
+        { key: 'MODEL', get: function (m) { return String(m.KTK모델명 || '').replace(/^\d{6}_/, ''); } },
+        { key: '고객 모델명', get: function (m) { return m.고객모델명; } },
+        { key: '고객 모델내역', get: function (m) { return m.고객모델내역; } }
+    ];
+    var _lnNorm = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase(); };
+    var _labelCardValueKeys = function () {
+        var out = {}, bad = {};
+        ((window.tabData && window.tabData.projectModels) || []).forEach(function (m) {
+            if (!m) return;
+            window.LABEL_CARD_FIELDS.forEach(function (f) {
+                var v = _lnNorm(f.get(m));
+                if (v.length < 4) return;
+                if (out[v] && out[v] !== f.key) bad[v] = 1;
+                out[v] = f.key;
+            });
+        });
+        Object.keys(bad).forEach(function (v) { delete out[v]; });
+        return out;
+    };
     var _labelNoteRefresh = function (formId, note) {
         var src = String(note || '');
         if (!src.trim()) return src;
-        var map = {}, made = '';
+        var map = {}, made = '', byKeyN = {}, cardVals = _labelCardValueKeys();
         _labelQuickFields(formId).forEach(function (f) {
+            if (String(f.value || '').indexOf(' / ') >= 0) return;   // 구분자가 든 값은 넣으면 다음에 조각이 하나 더 생긴다 — 안 바꾼다
+            if (f.value) byKeyN[f.def.key] = f.value;
             if (f.def.key === '제조지') { made = f.value; return; }
             if (!f.def.notePrefix) return;
             map[f.label] = f.value;
@@ -1334,6 +1359,8 @@
             if (m && Object.prototype.hasOwnProperty.call(map, m[2].trim()) && String(map[m[2].trim()]).trim())
                 return m[1] + m[2] + ': ' + map[m[2].trim()];
             if (made && /^\s*made in\s/i.test(seg)) return made;
+            var ck = cardVals[_lnNorm(seg)];
+            if (ck && byKeyN[ck]) return byKeyN[ck];
             return seg;
         }).join(' / ');
     };
@@ -1360,9 +1387,19 @@
         //    다른 '품목 코드' 때문에 라벨을 그릴 때마다 '바뀌었다' 가 되어 썸네일을 지우고 다시 굽기를 끝없이 되풀이했다.
         var sig = JSON.stringify(byKey);
         var sigs = window._docLabelMarkSigs = window._docLabelMarkSigs || {};
-        if (sigs[code] !== undefined && sigs[code] !== sig && window._docLabelThumbSnapCache) delete window._docLabelThumbSnapCache[code];   // 그 라벨 썸네일만 다시
+        if (sigs[code] !== undefined && sigs[code] !== sig && window._docLabelThumbSnapCache) {
+            // 🛑 안전장치 — 값이 번갈아 바뀌는 경우가 또 있어도 '지우고 다시 굽기' 가 끝없이 돌지 않게, 라벨마다 10초에 3번까지만
+            var gl = window._docLabelSnapResetLog = window._docLabelSnapResetLog || {}, now = Date.now();
+            gl[code] = (gl[code] || []).filter(function (t0) { return now - t0 < 10000; });
+            if (gl[code].length < 3) { gl[code].push(now); delete window._docLabelThumbSnapCache[code]; }   // 그 라벨 썸네일만 다시
+            else if (!gl[code].warned) {
+                gl[code].warned = true;
+                try { console.warn('[label-snap] 표시 값이 계속 바뀜 — 썸네일 다시 굽기를 멈춤', code, sig); } catch (e) { /* 〃 */ }
+                try { if (window._issueLog) window._issueLog({ kind: 'label-snap-loop', code: code, sig: sig }); } catch (e) { /* 기록 실패는 무시 */ }
+            }
+        }
         sigs[code] = sig;
-        return (_labelMarkMemo[mk] = { byKey: byKey, byLabel: byLabel });
+        return (_labelMarkMemo[mk] = { byKey: byKey, byLabel: byLabel, cardVals: _labelCardValueKeys() });
     };
     var _labelMarkShow = function (code, n) {
         var text = String((n && n.text) || '');
@@ -1370,11 +1407,15 @@
         var T;
         try { T = _labelMarkTable(code); } catch (e) { return text; }
         var qk = Array.isArray(n.qk) ? n.qk : [];
+        // 값만 적힌 옛 표시 — 표시 전체(여러 줄 값 포함)가 모델 카드 값과 같으면 통째로
+        if (!qk.length) { var wk = T.cardVals[_lnNorm(text)]; if (wk && T.byKey[wk]) return T.byKey[wk]; }
         return text.split('\n').map(function (ln, i) {
             if (qk[i] && T.byKey[qk[i]]) return T.byKey[qk[i]];
             if (qk[i]) return ln;
             var m = ln.match(/^([^:\n]+?)\s*:\s*(.*)$/);
             if (m && Object.prototype.hasOwnProperty.call(T.byLabel, m[1].trim())) return m[1] + ': ' + T.byLabel[m[1].trim()];
+            var lk = T.cardVals[_lnNorm(ln)];
+            if (lk && T.byKey[lk]) return T.byKey[lk];
             return ln;
         }).join('\n');
     };

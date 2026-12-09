@@ -172,7 +172,7 @@ f.onload = async function () {
     // 🔄 라벨 비고 자동 갱신(2026-12-09) — 비고의 '이름: 값' 조각 중 아는 이름은 지금 모델 값으로, 사람 글은 그대로.
     //    가짜는 _dgCollect 의 모델 값 셋뿐(합성 프로젝트엔 모델 카드 값이 없다), 그리기·갱신은 진짜.
     var realDg = W._dgCollect;
-    W._dgCollect = function () { var c = realDg.apply(this, arguments); c.meta = Object.assign({}, c.meta, { 모델풀네임: '502293_KTS320TVD01', KTK모델명: 'KTS320TVD01', 고객모델명: 'CUST-TVD-9' }); return c; };
+    W._dgCollect = function () { var c = realDg.apply(this, arguments); if (W.__pmTest) W.tabData.projectModels = W.__pmTest; c.meta = Object.assign({}, c.meta, { 모델풀네임: '502293_KTS320TVD01', KTK모델명: 'KTS320TVD01', 고객모델명: 'CUST-TVD-9' }); return c; };
     try {
       W._docState.formId = 'label-spec'; W._docRender(); await sleep(200);
       var lk = Object.keys(W.tabData.documents).filter(function (k) { return /^label-spec/.test(k) && /#TVD$/.test(k); })[0];
@@ -193,6 +193,13 @@ f.onload = async function () {
       chk(sh[1] === '고객 모델명: CUST-TVD-9', '도안 표시(옛 이름: 값) — 값만 지금 값 — ' + sh[1]);
       chk(sh[2] === '고객 모델명: 사람이 고침' && sh[3] === 'DATE CODE: 2648', '사람이 고친 표시·DATE CODE 는 그대로');
       chk(NC['124291'][0].text === 'KTS320MVD01\nCUST-MVD', '공용 저장 글은 안 바뀐다(보일 때만)');
+      // 값만 찍힌 옛 표시 — 이 프로젝트 모델 카드 값과 같으면 그 항목으로 본다(2026-12-09 사용자 영상)
+      var pmOld = W.tabData.projectModels;
+      W.__pmTest = W.tabData.projectModels = [{ unitId: 'MVD', KTK모델명: 'KTS320MVD01' }, { unitId: 'TVD', KTK모델명: 'KTS320TVD01' }, { unitId: 'TPR' }]; await sleep(20);   // 앱이 화면 카드로 다시 채우므로 가짜 _dgCollect 가 다시 넣는다 · 한 순간 안의 계산 기억이 비워지게
+      var vo = W._docLabelMarkShow('124291', { x: 0.6, y: 0.6, text: 'KTS320MVD01' });
+      var vn = W._docLabelNoteRefresh('label-spec', 'KTS320MVD01 / 메모');
+      W.__pmTest = null; W.tabData.projectModels = pmOld;
+      chk(vo === 'KTS320TVD01' && vn === 'KTS320TVD01 / 메모', '값만 적힌 옛 표시·비고 조각 — 다른 모델 카드 값이면 지금 모델 값 — ' + vo + ' · ' + vn);
       delete NC['124291'];
     } finally { W._dgCollect = realDg; W._docState.formId = 'stage-dr'; W._docRender(); await sleep(150); }
     W._docCopyOpen(); await sleep(150);
