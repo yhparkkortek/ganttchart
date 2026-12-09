@@ -581,6 +581,32 @@
         window.mcSwitchUnit = fn;
     })();
 
+    // 🔁 [2026-12-09 사용자 신고 "프로젝트 카드를 이동하면 JIRA 내용이 새로고침 되어야 하는데
+    //    사이드바를 클릭해야 새로고침됨"] — 이 탭의 조회는 탭 진입(switchTab)과 모델 전환에서만
+    //    돌았다. JIRA 탭을 연 채 **다른 프로젝트를 불러오면**(`populateTabData` — 프로젝트 목록·
+    //    백업 복원·새 프로젝트 전부 여길 지난다) 옛 프로젝트 이슈가 그대로 남았다.
+    //    Document(js/67)와 같은 선례: populateTabData 를 감싸, 이 탭이 보이면 다시 조회한다.
+    //    한 번 불러오기에 populateTabData 가 여러 번 불릴 수 있어 한 박자 모아서 한 번만.
+    (function () {
+        var orig = window.populateTabData;
+        if (typeof orig !== 'function' || orig.__jiraWrapped) return;
+        var timer = null;
+        var fn = function () {
+            var r = orig.apply(this, arguments);
+            try {
+                window.jiraRenderUnitBar();
+                clearTimeout(timer);
+                timer = setTimeout(function () {
+                    var panel = document.getElementById('tab-jira');
+                    if (panel && panel.classList.contains('active') && window._jiraOnTabShown) window._jiraOnTabShown();
+                }, 150);
+            } catch (e) { /* 다시 그리기 실패가 프로젝트 불러오기를 막지 않게 */ }
+            return r;
+        };
+        fn.__jiraWrapped = true;
+        window.populateTabData = fn;
+    })();
+
     // ── 네 소스 조회 함수(모듈 스코프) — 자동(프로젝트 코드)·수동 버튼("더 찾기") 공용 ──
     async function pullKeysByTag(keys, tag) {
         if (!keys.length) return;
@@ -605,7 +631,8 @@
             });
         } catch (e) { _notes.push(String(e && e.message || e)); }
     }
-    async function pullProject(L) {
+    async function pullProject(L, into) {
+        var tgt = into || _byKey;   // 🔁 탭 다시 그리기가 겹치면 옛 조회가 새 결과에 섞이지 않게 — 담을 곳을 호출이 정한다
         var pk = (L.projectKey || '').trim();
         if (!pk) return;
         try {
@@ -614,8 +641,8 @@
             var d = await fetchJson(BASE + '/jira/search?jql=' + encodeURIComponent('project = ' + pk + ' ORDER BY updated DESC') + '&maxResults=50');
             if (!d || d.ok === false) { _notes.push(T('프로젝트 조회 실패: ', 'Project lookup failed: ') + (d && d.message)); return; }
             (d.issues || []).forEach(function (iss) {
-                if (!_byKey[iss.key]) _byKey[iss.key] = Object.assign({ src: [] }, iss);
-                if (_byKey[iss.key].src.indexOf('project') === -1) _byKey[iss.key].src.push('project');
+                if (!tgt[iss.key]) tgt[iss.key] = Object.assign({ src: [] }, iss);
+                if (tgt[iss.key].src.indexOf('project') === -1) tgt[iss.key].src.push('project');
             });
         } catch (e) { _notes.push(String(e && e.message || e)); }
     }
@@ -693,7 +720,9 @@
     // ── 탭 진입 시마다 다시 수집한다(메일 분석·설정이 그 사이 바뀌었을 수 있다) ──
     //  자동으로는 **프로젝트 코드만**(위 "더 찾기" 절 참고) — Summary 탭 "JIRA 코드" 입력칸과
     //  같은 저장소를 쓰므로, 거기서 코드를 넣고 저장하면 다음 탭 진입 때 바로 보인다.
+    var _showGen = 0;   // 🔁 [2026-12-09] 다시 그리기가 겹치면(프로젝트 열기 + 모델 전환) 마지막 것만 화면에 남긴다
     window._jiraOnTabShown = async function () {
+        var gen = ++_showGen;
         window.jiraRenderUnitBar();
         ensureFindBox();   // 🔍 헤더 찾기 버튼 — 로그인 전·조회 전에도 자리는 보이게(표가 그려질 때만 달면 안 보였다)
         var box = document.getElementById('jira-table-wrap');
@@ -711,6 +740,7 @@
         }
 
         var gate = window._jiraEnsureLogin ? await window._jiraEnsureLogin(function (m) { setHeaderState('<span style="color:#888;">' + esc(m) + '</span>'); }) : { ok: true };
+        if (gen !== _showGen) return;
         if (!gate.ok) {
             setHeaderState('<span style="color:#b1432f;">🔒 ' + esc(gate.message || '') + '</span>');
             _lastRows = []; _lastNote = '';
@@ -720,9 +750,12 @@
         setHeaderState('<span style="color:#1f7a3d;">✅ ' + T('연결됨', 'Connected') + '</span>');
 
         var L = links();
-        _byKey = {};
+        var mine = {};
+        _byKey = mine;
         _notes = [];
-        await pullProject(L);
+        await pullProject(L, mine);
+        if (gen !== _showGen) return;   // 그 사이 다른 프로젝트·모델로 바뀌었다 — 옛 결과를 그리지 않는다
+        _byKey = mine;
 
         Object.keys(_byKey).forEach(function (k) { _issueCache[k] = _byKey[k]; });
         renderMergedTable(L);
