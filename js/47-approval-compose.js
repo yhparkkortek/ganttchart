@@ -371,6 +371,12 @@
         if (rule.from === 'blank') {
             return { value: '', from: _t('비움', 'blank'), kind: 'blank', note: rule.why || '' };
         }
+        // 📚 [2026-12-09] 지난 문서에서 배운 틀(js/104) — '{meta:KTKPN}_{meta:KTK모델명}' 처럼 앱 값을 끼워 만든다
+        if (rule.from === 'tpl') {
+            var tr = window._apvResolveTpl ? window._apvResolveTpl(rule, srcValue) : null;
+            if (tr && tr.kind === 'miss' && rule.fallback) return _fb(tr.from);
+            return tr || { value: srcValue || '', from: _t('원본 기안', 'source doc'), kind: 'source' };
+        }
         if (rule.from === 'user') {
             var u = window.currentUserName || '';
             return u ? { value: u, from: _t('현재 사용자', 'current user'), kind: 'app' }
