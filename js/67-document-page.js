@@ -1314,6 +1314,40 @@
             return f.def.notePrefix ? (f.label + ': ' + f.value) : f.value;
         }).join(' / ');
     };
+    // 🔄 [2026-12-09 사용자 신고 "라벨 정보 자동 업데이트 안 됨"] 비고는 행을 만들 때 **한 번** 적은 글이라, 모델을 바꾸거나
+    //    다른 모델 문서를 가져오면 옛 모델 값(Model: …·정격·생산지)이 그대로 남았다. → 그릴 때마다 비고의 `이름: 값` 조각 중
+    //    이름이 위 목록(_LABEL_QUICK_DEFS)에 있는 것은 **값만 지금 값으로** 바꾼다(이름이 다른 조각·사람이 쓴 글은 그대로,
+    //    지금 값이 비면 그 조각도 그대로). 생산지는 접두어 없이 'Made in …' 조각이라 그 모양으로 찾는다.
+    var _labelNoteRefresh = function (formId, note) {
+        var src = String(note || '');
+        if (!src.trim()) return src;
+        var map = {}, made = '';
+        _labelQuickFields(formId).forEach(function (f) {
+            if (f.def.key === '제조지') { made = f.value; return; }
+            if (!f.def.notePrefix) return;
+            map[f.label] = f.value;
+            if (f.def.ko) map[f.def.ko] = f.value;
+            if (f.def.en) map[f.def.en] = f.value;
+        });
+        return src.split(' / ').map(function (seg) {
+            var m = seg.match(/^(\s*)([^:]+?)\s*:\s*([\s\S]*)$/);
+            if (m && Object.prototype.hasOwnProperty.call(map, m[2].trim()) && String(map[m[2].trim()]).trim())
+                return m[1] + m[2] + ': ' + map[m[2].trim()];
+            if (made && /^\s*made in\s/i.test(seg)) return made;
+            return seg;
+        }).join(' / ');
+    };
+    window._docLabelNoteRefresh = _labelNoteRefresh;
+    var _labelNotesRefreshAll = function (formId, items) {
+        var changed = 0;
+        (items || []).forEach(function (it) {
+            if (!it || !it.note) return;
+            var nv = _labelNoteRefresh(formId, it.note);
+            if (nv !== it.note) { it.note = nv; changed++; }
+        });
+        if (changed) _markDirty();
+        return changed;
+    };
     window._docLabelItemAdd = function (formId) {
         var d = _docData(formId);
         d.labelItems = d.labelItems || [];
@@ -9343,6 +9377,7 @@
                 //    찾아 저장하면 **다른 프로젝트에서도 같은 코드면 바로 보인다**(재검색 불필요).
                 //    ⚠️ 한 파일에 로고·치수도면 등 10개 넘게 섞여 있어 자동으로 고르지 않는다.
                 var litems = _docData(form.id).labelItems = _docData(form.id).labelItems || [];
+                try { _labelNotesRefreshAll(form.id, litems); } catch (e) { /* 비고 갱신 실패가 화면을 막지 않게 */ }
                 var lsFrom = (form.perRound && !(window._docStartBannerHtml && window._docStartBannerHtml(form))) ? _labelRoundCopySource() : '';
                 if (lsFrom) {
                     h += '<tr><td class="doc-noprint" style="padding:6px 8px; background:#fff8e1; font-size:12px;">'

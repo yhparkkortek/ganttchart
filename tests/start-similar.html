@@ -169,6 +169,18 @@ f.onload = async function () {
     var fa = db && [].slice.call(db.querySelectorAll('a')).filter(function (a) { return /접기/.test(a.textContent); })[0];
     fa && fa.click(); await sleep(150);
     chk(D.getElementById('ss-banner-doc') && D.getElementById('ss-banner-doc').classList.contains('ss-banner-fold'), '▴ 접기 → 다시 접힘');
+    // 🔄 라벨 비고 자동 갱신(2026-12-09) — 비고의 '이름: 값' 조각 중 아는 이름은 지금 모델 값으로, 사람 글은 그대로.
+    //    가짜는 _dgCollect 의 모델 값 셋뿐(합성 프로젝트엔 모델 카드 값이 없다), 그리기·갱신은 진짜.
+    var realDg = W._dgCollect;
+    W._dgCollect = function () { var c = realDg.apply(this, arguments); c.meta = Object.assign({}, c.meta, { 모델풀네임: '502293_KTS320TVD01', KTK모델명: 'KTS320TVD01', 고객모델명: 'CUST-TVD-9' }); return c; };
+    try {
+      W._docState.formId = 'label-spec'; W._docRender(); await sleep(200);
+      var lk = Object.keys(W.tabData.documents).filter(function (k) { return /^label-spec/.test(k) && /#TVD$/.test(k); })[0];
+      var lc = lk && W.tabData.documents[lk], ll = lc && ((lc.revisions || {}).R1 || lc);
+      if (ll) { ll.labelItems = [{ size: '75 X 70', code: '124291', position: '후면', note: '모델: OLDMODEL / 고객 모델명: OLD-CUST / Made in Korea / 메모: 사람 글' }]; W._docRender(); await sleep(200); }
+      var ln = ll && ll.labelItems[0].note;
+      chk(ln === '모델: KTS320TVD01 / 고객 모델명: CUST-TVD-9 / Made in Korea / 메모: 사람 글', '라벨 비고 — 모델·고객 모델명은 지금 모델 값, 사람 글·빈 값 조각은 그대로 — ' + ln);
+    } finally { W._dgCollect = realDg; W._docState.formId = 'stage-dr'; W._docRender(); await sleep(150); }
     W._docCopyOpen(); await sleep(150);
     chk(/DR \/ DVR/.test(D.getElementById('doccopy-title').textContent) && /파일에서/.test(D.getElementById('doccopy-body').textContent), '📂 불러오기 창(옛 입구) — 파일에서 단추');
 
