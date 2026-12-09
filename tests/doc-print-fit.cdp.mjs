@@ -55,6 +55,15 @@ try {
     window.switchTab('document'); window._docPick(${JSON.stringify(FORM)}); return 1; })(${JSON.stringify({ projectMeta: data.projectMeta, tabData: data.tabData })})`);
   await sleep(DATA ? 12000 : 1500);   // 사진 미리보기(PDF·오피스 → 그림)를 기다린다
   await ev(`window._docRender(); 1`); await sleep(500);
+  // 그림(도면 PDF 쪽 그림·라벨 핀 굽기)이 뒤늦게 다시 그려지면 높이가 바뀐다 — 그림이 다 오고 문서 높이가 3초 멈출 때까지
+  { let last = -1, same = 0;
+    for (let i = 0; i < 60 && same < 3; i++) {
+      const h = await ev(`(function(){var b=document.getElementById('doc-page-body');var imgs=[...b.querySelectorAll('img')];
+        var busy=imgs.some(function(im){return !im.complete;})||!!b.querySelector('[data-doc-pm-wait]')||/그리는 중/.test(b.textContent);
+        return busy?-2:b.scrollHeight;})()`);
+      if (h >= 0 && h === last) same++; else same = 0;
+      last = h; await sleep(1000);
+    } }
 
   const preview = async () => { await ev(`window._docPrintPreview(true); 1`); await sleep(600);
     return ev(`(function(){var b=document.querySelector('#doc-page-body .doc-pf-bar');var m=b&&b.textContent.match(/(\\d+)쪽/);
@@ -68,6 +77,9 @@ try {
   let p = await preview();
   if (process.env.DUMP) console.log(await ev(`(function(){var r=window._docPrintMeasure(window._docDataOf(${JSON.stringify(FORM)}).printFit&&window._docDataOf(${JSON.stringify(FORM)}).printFit.scale||100,true);
     return r.starts.map(function(s){var e=document.querySelector('#doc-page-body [data-pf-i="'+s.i+'"]');return s.label+' '+(e?e.textContent.trim().replace(/\s+/g,' ').slice(0,40):'?');}).join(' | ');})()`));
+  // 진단: PFDEBUG=1 이면 미리보기가 잰 줄 위치(H·top·bot)와 그 줄 글 앞부분
+  if (process.env.PFDEBUG) console.log(await ev(`(function(){window._docPrintFitDebug=1;var r=window._docPrintMeasure(${+(process.env.PFSCALE || 100)},${process.env.PFFIT === '0' ? 'false' : 'true'});window._docPrintFitDebug=0;
+    return 'H='+Math.round(r.debug.H)+'\\n'+r.debug.items.map(function(x){var e=document.querySelector('#doc-page-body [data-pf-i="'+x.i+'"]');return x.i+' '+x.top+'-'+x.bot+(x.sec?' [sec]':'')+(x.atoms?' atoms '+x.atoms:'')+' '+(e?e.textContent.trim().replace(/\\s+/g,' ').slice(0,30):'');}).join('\\n');})()`));
   chk(p.btn, '문서 제목 줄에 🖨 쪽 보기 단추');
   let real = await pdfPages();
   chk(p.pages > 0 && same(p, real), `기본: 미리보기 ${p.pages}쪽 · 실제 인쇄 ${real}쪽 (표시 ${p.marks}곳, 넘치는 칸 ${p.over})`);

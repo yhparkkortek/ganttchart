@@ -24,6 +24,7 @@
         scales: [100, 95, 90, 85, 80, 75, 70, 65, 60],
         minAutoScale: 60,                             // '쪽 수 줄이기' 가 내려갈 수 있는 바닥
         photoMinPx: 160,                              // 이보다 작은 그림(서명·도장)은 사진 맞춤에서 뺀다
+        leadPushPx: 60,                               // 큰 칸의 첫 그림 앞 글이 이 높이 이하면 칸째 다음 쪽으로(크롬 실측 — 면 이름 한 줄)
         photoFitRatio: 0.85                           // 사진 맞춤 — 한 쪽 높이의 이 비율까지(구역 제목·파일 이름 줄이 같이 들어갈 여유, 0.9 는 경계에 걸렸다)
     };
     var PX_PER_MM = 96 / 25.4;
@@ -73,6 +74,8 @@
                 // 서명 칸은 건드리지 않는다. 막 복사된 사본 그림은 아직 원래 크기를 모를 수 있어 크기로 거르지 않는다 —
                 // 높이 상한(max-height)은 작은 그림을 키우지 않으니 다 걸어도 된다.
                 if (im.closest('[data-sign-of]')) return;
+                // 도면 위 라벨 핀 그림(js/67 부착 위치)은 고른 폭(px)이 크기다 — width:auto 로 풀면 원래 크기로 커져 도면을 덮었다
+                if (im.closest('[data-attach-mark-wrap]')) return;
                 if (im.complete && im.naturalHeight && im.naturalHeight < POLICY.photoMinPx) return;
                 im.style.setProperty('max-height', maxH + 'px', 'important');
                 im.style.setProperty('width', 'auto', 'important');
@@ -185,6 +188,13 @@
             ['position:fixed', 'left:-99999px', 'top:0', 'display:block', 'width:' + paperW + 'px', 'max-width:' + paperW + 'px', 'margin:0', 'padding:0']
                 .forEach(function (d) { var i = d.indexOf(':'); pa.style.setProperty(d.slice(0, i), d.slice(i + 1), 'important'); });
             var z = applyToClone(clone, scalePct, fitPhotos);
+            // 사본 안 'vh' 는 인쇄에선 **종이 높이** 기준인데 재는 동안엔 모니터 높이라 그림 크기가 달랐다
+            //  (부착 위치 도면 max-height:70vh — 실측 미리보기 4쪽 vs 인쇄 5쪽). 재는 사본에서만 종이 높이 px 로 바꾼다.
+            var vhPx = (POLICY.pageMm.h - 2 * POLICY.pageMm.margin) * PX_PER_MM / 100;
+            clone.querySelectorAll('[style*="vh"]').forEach(function (el) {
+                var st0 = el.getAttribute('style') || '';
+                el.setAttribute('style', st0.replace(/(\d+(?:\.\d+)?)vh\b/g, function (m0, n) { return (parseFloat(n) * vhPx) + 'px'; }));
+            });
             var H = pageH();
             var top0 = clone.getBoundingClientRect().top;
             var items = [];
@@ -239,8 +249,50 @@
             // 표시 글은 끝과 시작을 둘 다 적는다 — '▼ 2쪽' 하나로는 그 선이 2쪽의 시작인지 끝인지 헷갈렸다(2026-12-09 사용자 지적)
             var newPage = function (it, at) { pgStart = at; pages++;
                 starts.push({ i: it.i, page: pages, label: '▲ ' + (pages - 1) + _t('쪽 끝', 'p end') + '  ·  ' + pages + _t('쪽 시작', 'p start') + ' ▼' }); };
+            // 큰 칸 안에서 쪼개지 않는 조각 = 그림·안쪽 표의 맨 아래 줄. 그림이 inline-block 틀(도면+핀) 안에 있으면 그 틀째가
+            //  한 조각이고, 틀 안에 떠 있는 그림(absolute — 도면 위 라벨 핀)은 따로 세지 않는다(2026-12-09 라벨사양서 실측).
+            var atomsOf = function (cell) {
+                var seen = [], out = [];
+                [].forEach.call(cell.querySelectorAll('img, tr'), function (el) {
+                    if (el.tagName === 'TR') { if (el.querySelector('tr')) return; }
+                    else {
+                        var floating = false, atom = el;
+                        for (var a = el; a && a !== cell; a = a.parentElement) {
+                            var csA = getComputedStyle(a);
+                            if (csA.position === 'absolute' || csA.position === 'fixed') floating = true;
+                            if (a !== el && /^inline-(block|flex|grid|table)$/.test(csA.display)) { atom = a; floating = false; }
+                        }
+                        if (floating) return;   // 틀 안에 떠 있는 그림(핀)은 그 틀의 일부
+                        el = atom;
+                    }
+                    if (seen.indexOf(el) >= 0) return;
+                    seen.push(el);
+                    var rr = el.getBoundingClientRect();
+                    if (rr.bottom > rr.top) out.push({ top: rr.top - top0, bot: rr.bottom - top0 });
+                });
+                return out.sort(function (a, b) { return a.top - b.top; });
+            };
             items.forEach(function (it) {
                 var atTop = it.top - pgStart < 2;
+                // 쪽보다 큰 칸인데 첫 조각(그림)이 이 쪽에 안 들어가고 그 앞이 글 한두 줄뿐이면 — 크롬은 그 몇 줄만 남기지 않고
+                //  칸째(앞 구역 제목과 같이) 다음 쪽으로 넘긴다(라벨사양서 부착 위치 도면 실측: 미리보기 4쪽 vs 인쇄 5쪽)
+                //  + 인쇄 규칙이 '안 쪼갬'(page-break-inside: avoid — 문서 표 줄)인 줄이 이 쪽에 다 안 들어가면, 쪽보다 커도
+                //    크롬은 먼저 다음 쪽 맨 위로 넘긴 뒤 그 안에서 나눈다(쪽 사이 나눔이 '안 쪼갬'을 어기지 않는 자리라서, 실측)
+                // (앞의 구역 제목이 이미 이 쪽 맨 위면 더 넘기지 않는다 — 제목만 있는 쪽이 생긴다)
+                var headAtTop = prev && prev.sec && prevPage === pages && prev.top <= pgStart + 1;
+                if (!atTop && !headAtTop && !it.brk && it.bot - it.top > H && it.bot - pgStart > H) {
+                    var a0 = atomsOf(it.el)[0];
+                    var csR = getComputedStyle(it.el), avoidR = /avoid/.test(csR.breakInside || '') || /avoid/.test(csR.pageBreakInside || '');
+                    if (avoidR || (a0 && a0.bot - pgStart > H && a0.top - it.top <= POLICY.leadPushPx)) {
+                        if (prev && prev.sec && prevPage === pages && prev.top > pgStart + 1) {
+                            newPage(prev, prev.top);
+                            // 첫 그림이 제목 아래 새 쪽에도 안 들어가면(쪽보다 큰 한 장) 크롬은 제목만 남기고 칸을 또 넘긴다
+                            //  — 그 그림은 아래 조각 셈에서 한 번 더 다음 쪽으로 옮겨진다(포장 박스 도면 실측: 제목 쪽·빈 쪽·그림 쪽)
+                            if (a0 && a0.bot - pgStart > H) newPage(it, it.top);
+                        } else newPage(it, it.top);
+                        atTop = it.top - pgStart < 2;
+                    }
+                }
                 var forcedHere = false;
                 while (fi < forced.length && forced[fi] <= it.top + 1) { if (forced[fi] > pgStart + 1) forcedHere = true; fi++; }
                 if ((it.brk || forcedHere) && !atTop) newPage(it, it.top);
@@ -264,11 +316,7 @@
                 if (it.bot - pgStart > H) {     // 한 덩어리가 쪽보다 크다 — 그 안에서 나뉜다
                     // 크롬은 큰 칸을 **그림과 그림 사이**에서 나눈다(그림은 쪼개지 않는다, 실측) — 그림이 있으면 그 단위로 센다
                     // 쪼개지 않는 조각 = 그림·안쪽 표의 맨 아래 줄(안에 다른 줄이 없는 tr). 그 사이의 글은 흐른다.
-                    var p0 = pages, parts = [].filter.call(it.el.querySelectorAll('img, tr'), function (el) {
-                        return el.tagName === 'IMG' || !el.querySelector('tr');
-                    }).map(function (el) {
-                        var rr = el.getBoundingClientRect(); return { top: rr.top - top0, bot: rr.bottom - top0 };
-                    }).filter(function (q) { return q.bot > q.top; }).sort(function (a, b) { return a.top - b.top; });
+                    var p0 = pages, parts = atomsOf(it.el);
                     parts.push({ top: it.bot, bot: it.bot, flow: true });   // 칸 끝 — 조각 밖의 글은 쪽 높이만큼 흘러 넘친다
                     parts.forEach(function (q) {
                         while (q.bot - pgStart > H) {
@@ -282,7 +330,8 @@
                 prev = it; prevPage = pages;
             });
             res = { pages: items.length ? pages : 0, starts: starts, over: over, spanOver: spanOver, approx: spanOver.length > 0, zoom: z };
-            if (window._docPrintFitDebug) res.debug = { H: H, items: items.map(function (x) { return { i: x.i, top: Math.round(x.top), bot: Math.round(x.bot), sec: x.sec }; }) };   // 진단용
+            if (window._docPrintFitDebug) res.debug = { H: H, items: items.map(function (x) { return { i: x.i, top: Math.round(x.top), bot: Math.round(x.bot), sec: x.sec,
+                atoms: x.bot - x.top > H ? atomsOf(x.el).map(function (q) { return Math.round(q.top) + '-' + Math.round(q.bot); }).join(',') : '' }; }) };   // 진단용
         } catch (e) {
             console.warn('[doc-print-fit] 재기 실패', e);
         } finally {

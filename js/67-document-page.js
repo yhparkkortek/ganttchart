@@ -6472,7 +6472,7 @@
         _toast('🔗 ' + _t('같은 파일을 이 면 도면으로 씁니다 — 보일 쪽은 여기서 따로 고르세요.', 'Linked — pick pages here.'), 'success');
     };
     var _laLinkBtnHtml = function (id, scope, view, replace) {
-        return '<button onclick="window._docLabelAttachLinkToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\')"'
+        return '<button class="doc-noprint" onclick="window._docLabelAttachLinkToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\')"'
              + ' title="' + _esc(_t('다른 칸에 이미 올린 파일(모델명세서 사진 칸·다른 면 도면)을 다시 올리지 않고 함께 씁니다 — 보일 쪽은 여기서 따로 고릅니다.',
                                    'Reuse a file from another section — pick pages here.')) + '"'
              + ' style="margin-left:' + (replace ? '0' : '6px') + '; padding:5px 12px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
@@ -6480,9 +6480,9 @@
              + _esc(replace ? _t('다른 칸 파일로 바꾸기', 'Replace with file from another section') : _t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>';
     };
     var _laLinkListHtml = function (id, scope, view) {
-        return _linkListBox(_laLinkCandidates(id, scope, view), function (i) {
+        return '<div class="doc-noprint">' + _linkListBox(_laLinkCandidates(id, scope, view), function (i) {
             return 'window._docLabelAttachLinkPick(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\',' + i + ')';
-        });
+        }) + '</div>';
     };
     window._docLabelAttachPagesSet = function (id, scope, view, v) {
         var la = _docLabelAttachData(id, scope), vd = la.views[view];
@@ -6984,17 +6984,17 @@
                   + ' box-shadow:0 0 0 1px #fff;">' + (m.labelIdx + 1) + '</span>' : '')
                 // 🧹 [2026-11-19, 사용자 요청] "여기도" — 다른 크기조절 손잡이와 같은 방식으로
                 //    보이는 사각형만 없앤다(끌 수 있는 영역은 투명하게 그대로).
-                + (draggable && artFile ? '<span data-attach-mark-resize title="' + _esc(_t('끌어서 크기 조절', 'drag to resize')) + '"'
+                + (draggable && artFile ? '<span class="doc-noprint" data-attach-mark-resize title="' + _esc(_t('끌어서 크기 조절', 'drag to resize')) + '"'
                   + ' style="position:absolute; right:-7px; bottom:-7px; width:14px; height:14px;'
                   + ' background:transparent; cursor:nwse-resize; z-index:2; pointer-events:auto;"></span>' : '')
-                + (draggable ? '<a href="#" onclick="window._docLabelAttachMarkDel(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\',' + mi + ');return false;"'
+                + (draggable ? '<a class="doc-noprint" href="#" onclick="window._docLabelAttachMarkDel(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\',' + mi + ');return false;"'
                   + ' style="position:absolute; right:-7px; top:-7px; width:20px; height:20px; line-height:20px; text-align:center;'
                   + ' background:#b1432f; color:#fff; border-radius:50%; font-size:11px; font-weight:bold; text-decoration:none;'
                   + ' box-shadow:0 0 0 1px #fff; pointer-events:auto; z-index:2;">✕</a>' : '')
                 // 🎯🎯 [2026-12-04 2차, 사용자 요청 "타겟을 누르면 삭제/추가 할수 있는 기능으로
                 //    변경해줘"] 🎯 하나로 추가·삭제를 겸한다 — 지점이 없으면 찍기모드로
                 //    무장, 있으면 `_docLabelAttachPointToggle` 이 바로 지운다.
-                + (draggable && artFile ? '<a href="#" onclick="window._docLabelAttachPointToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\',' + mi + ',event);return false;"'
+                + (draggable && artFile ? '<a class="doc-noprint" href="#" onclick="window._docLabelAttachPointToggle(\'' + _esc(id) + '\',\'' + _esc(scope) + '\',\'' + _esc(view) + '\',' + mi + ',event);return false;"'
                   + ' title="' + _esc(m.pt ? _t('정확한 부착 지점 지우기', 'Remove the exact attach point')
                                             : _t('정확한 부착 지점 찍기', 'Mark the exact attach point')) + '"'
                   + ' style="position:absolute; left:-7px; bottom:-7px; width:16px; height:16px; line-height:16px; text-align:center;'
@@ -9549,7 +9549,9 @@
                    //    부착위치도 제품·포장 박스 5글자면 되니 줄여줘 / X 버튼 열 없애고 NO 열
                    //    위로" — ✕ 전용 열을 없애 그만큼(3%)을 포함해 재배분.
                    + '<tr><th style="width:5%;">NO</th>'
-                   + '<th class="doc-noprint" style="width:40%;">' + _esc(_t('라벨 도안', 'Artwork')) + '</th>'
+                   // 🖨 [2026-12-09, 사용자 신고(인쇄 화면)] 도안 열·도면이 통째로 doc-noprint 라 Ctrl+P 에 안 찍혔다 —
+                   //    열·그림은 찍고, 그 안의 조작(크게 보기·올리기·고르기·크기 손잡이)만 doc-noprint.
+                   + '<th style="width:40%;">' + _esc(_t('라벨 도안', 'Artwork')) + '</th>'
                    + '<th style="width:15%;">' + _esc(_t('라벨규격', 'Size')) + '</th>'
                    + '<th style="width:8%;">' + _esc(_t('라벨품목코드', 'Code')) + '</th>'
                    + '<th style="width:6%;">' + _esc(_t('부착위치', 'Position')) + '</th>'
@@ -9670,7 +9672,7 @@
                                 + '<div data-thumb-resize="' + _esc(itCode) + '" title="' + _esc(_t('끌어서 크기 조절', 'drag to resize')) + '"'
                                 + ' class="doc-noprint" style="position:absolute; right:2px; bottom:2px; width:13px; height:13px;'
                                 + ' background:transparent; cursor:nwse-resize; z-index:2;"></div></div>'
-                                + '<div style="margin-top:3px;"><a href="#" onclick="window._docLabelArtModalOpen(\''
+                                + '<div class="doc-noprint" style="margin-top:3px;"><a href="#" onclick="window._docLabelArtModalOpen(\''
                                 + _esc(form.id) + '\',' + i + ');return false;" style="color:var(--ui-accent, #00707d); font-weight:bold; font-size:11px;">🔍 '
                                 + _esc(_t('크게 보기', 'View / edit')) + (notes.length ? ' (' + notes.length + ')' : '') + '</a>'
                                 + (thumbSz ? ' · <a href="#" onclick="window._docLabelThumbSizeReset(\'' + _esc(itCode)
@@ -9680,8 +9682,8 @@
                     } else {
                         artCell = '<div style="width:100%; max-width:400px; height:300px; margin:0 auto; display:flex; align-items:center;'
                             + ' justify-content:center; background:#f8fbfb; border:1px dashed #cfe3e5; border-radius:4px;'
-                            + ' box-sizing:border-box; color:#adb5bd; font-size:11px;">' + _esc(_t('도안 없음', 'no artwork')) + '</div>'
-                            + '<div style="margin-top:3px;">' + uploadLink + '</div>' + artPickLink;
+                            + ' box-sizing:border-box; color:#adb5bd; font-size:11px;" class="doc-noprint">' + _esc(_t('도안 없음', 'no artwork')) + '</div>'
+                            + '<div class="doc-noprint" style="margin-top:3px;">' + uploadLink + '</div>' + artPickLink;
                     }
                     // 🔍 [2026-11-12 10차, 사용자 요청] "도안 찾기" 글자는 지우고 아이콘만 남긴다 —
                     //    같은 아이콘을 **규격 칸**에도 달아, 코드를 몰라도 규격(예: "75 X 70")만으로
@@ -9703,7 +9705,7 @@
                     _rowOpsReg[lk] = _labelRowOps(form.id, i);
                     h += '<tr>'
                        + _rowNoHtml(i + 1, lk)
-                       + '<td class="doc-noprint" style="text-align:center; vertical-align:middle; padding:5px;">' + artCell + '</td>'
+                       + '<td style="text-align:center; vertical-align:middle; padding:5px;">' + artCell + '</td>'
                        // 📋 [2026-11-13, 사용자 요청] "라벨 규격은 자동으로 내역이 적용되는 구조이니
                        //    돋보기는 필요 없을것 같은데 사용자 작성란은 아래로 이동 배치해줘" — 코드로
                        //    찾을 때 같이 받아온 SAP 자재내역(`it.sapDesc`, MAKTX)을 **먼저**(읽기 전용,
@@ -9735,7 +9737,7 @@
                        //    맞춰 들여써지게 — 전형적인 매달린 들여쓰기(hanging indent) 기법:
                        //    `padding-left` 로 모든 줄을 밀어 두고 `text-indent` 음수로 **첫 줄만**
                        //    도로 왼쪽 끝까지 당긴다(번호는 첫 줄에만 있으니).
-                       + '<td>' + (notes.length ? '<div class="doc-noprint" style="font-size:10.5px; color:#495057; text-align:left;'
+                       + '<td>' + (notes.length ? '<div style="font-size:10.5px; color:#495057; text-align:left;'
                          + ' margin-bottom:4px;">'
                          // 📐 [2026-11-13, 사용자 요청] "한칸만 왼쪽으로 이동하면 좋을것 같음" — 들여쓰기
                          //    1.4em 은 너무 멀었다. 1.1em 으로 한 칸만큼 당김.
@@ -9781,8 +9783,8 @@
                 //    (다중 선택)로 — 고른 면을 전부 아래에 차례로 보여준다. 2개 이상 고르면
                 //    각자 제 사진 위에서 그대로 표시·지점을 찍고 끌 수 있다(각자 독립된 데이터라
                 //    `view2` 를 그 블록 안 모든 호출에 같이 실어 보낸다).
-                h += '<tr><td class="doc-noprint" style="padding:8px;">'
-                   + '<div style="margin-bottom:8px;">' + DOC_LABEL_ATTACH_VIEWS.map(function (v) {
+                h += '<tr><td style="padding:8px;">'
+                   + '<div class="doc-noprint" style="margin-bottom:8px;">' + DOC_LABEL_ATTACH_VIEWS.map(function (v) {
                        var on = !!la2.viewSel[v.key];
                        return '<a href="#" onclick="window._docLabelAttachViewToggle(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\''
                            + _esc(v.key) + '\');return false;" style="margin-right:8px; padding:3px 12px; border-radius:5px; text-decoration:none;'
@@ -9793,7 +9795,7 @@
                    + _esc(_t('(여러 면을 함께 고를 수 있습니다)', '(pick more than one to show them together)')) + '</span>'
                    + '</div>';
                 if (!litems2.length) {
-                    h += '<div style="color:#868e96; font-size:11.5px;">'
+                    h += '<div class="doc-noprint" style="color:#868e96; font-size:11.5px;">'
                        + _esc(_t('위 라벨 목록에 라벨을 먼저 추가하세요.', 'Add labels in the list above first.')) + '</div>';
                 } else {
                     var selViews2 = DOC_LABEL_ATTACH_VIEWS.filter(function (v) { return la2.viewSel[v.key]; });
@@ -9817,13 +9819,13 @@
                             + ' padding-top:' + (vi2 ? '10px' : '0') + ';' + (vi2 ? ' border-top:1px dashed #dee2e6;' : '') + '">'
                             + _esc(_t(vv2.label, vv2.labelEn)) + '</div>';
                         if (!_laViewFile(vd2)) {
-                            h += '<div style="color:#868e96; font-size:11.5px; margin-bottom:8px;">'
+                            h += '<div class="doc-noprint" style="color:#868e96; font-size:11.5px; margin-bottom:8px;">'
                                + _esc(_t('이 면의 도면(PDF·이미지)을 올리면 라벨을 어디에 붙일지 표시할 수 있습니다. (Ctrl+V 로 붙여넣기도 됩니다)',
                                          'Upload this view\'s drawing (PDF/image) to mark where each label attaches. (Ctrl+V paste also works)')) + '</div>'
                                // 📋 [2026-12-04, 사용자 요청 "도면 올리기에서 그림 복사 붙여넣기도 바로
                                //    적용되도록"] `data-la-pick` 에 지금 이 자리의 id·scope·면을 실어 둬서
                                //    아래 전역 paste 리스너가 "지금 보이는, 아직 도면이 없는 자리"를 찾는다.
-                               + '<button data-la-pick="' + _esc(form.id) + '|' + _esc(scope2) + '|' + _esc(view2) + '" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\')" style="padding:5px 12px;'
+                               + '<button class="doc-noprint" data-la-pick="' + _esc(form.id) + '|' + _esc(scope2) + '|' + _esc(view2) + '" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\')" style="padding:5px 12px;'
                                + ' font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0; background:#e0f5f7; color:#000; border-radius:5px; font-weight:bold;">📤 '
                                + _esc(_t('도면 올리기', 'Upload drawing')) + '</button>'
                                + _laLinkBtnHtml(form.id, scope2, view2)
@@ -9848,7 +9850,7 @@
                             //    애매해진다 — 한 쪽만 고른 PDF 또는 평범한 이미지일 때만 자를 수 있다.
                             var canCrop2 = !laIsPdf || laPgs.length === 1;
                             if (laIsPdf && laN > 1) {
-                                h += '<div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
+                                h += '<div class="doc-noprint" style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px; font-size:11.5px; color:#555;">'
                                    + '<span>' + _esc(_t('보일 쪽', 'Pages')) + '</span>'
                                    + '<span style="color:#888;">/ ' + _esc(_t('전체 ', 'of ') + laN + _t('쪽', '')) + '</span>'
                                    + _pageBtnsHtml(laN, vd2.pages,
@@ -9880,13 +9882,13 @@
                                    + '" onclick="window._docLabelAttachImgClick(event,\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\',' + pg + ')">'
                                    + _docLabelAttachMarkersHtml(vd2.marks, placing2 == null && pointPlacing2 == null, form.id, scope2, view2, litems2, laIsPdf ? pg : 0)
                                    // 📐 끌어서 크기 조절 — 자르는 중엔 선택 드래그와 겹치지 않게 숨긴다.
-                                   + (cropping2 ? '' : '<span data-attach-size-handle title="' + _esc(_t('끌어서 크기 조절', 'drag to resize'))
+                                   + (cropping2 ? '' : '<span class="doc-noprint" data-attach-size-handle title="' + _esc(_t('끌어서 크기 조절', 'drag to resize'))
                                        + '" style="position:absolute; right:-5px; bottom:-5px; width:14px; height:14px; background:#fff;'
                                        + ' border:1px solid #868e96; border-radius:2px; cursor:nwse-resize; z-index:3;"></span>')
                                    + '</div>';
                             });
-                            h += '<div style="font-size:10px; word-break:break-all; margin-top:3px; color:#555;">' + _esc(laF.orig || laF.name) + '</div>'
-                               + '<div style="margin-top:6px; font-size:11.5px;">'
+                            h += '<div class="doc-noprint" style="font-size:10px; word-break:break-all; margin-top:3px; color:#555;">' + _esc(laF.orig || laF.name) + '</div>'
+                               + '<div class="doc-noprint" style="margin-top:6px; font-size:11.5px;">'
                                + (placing2 != null
                                   ? '<span style="color:#e03131; font-weight:bold;">' + _esc(_t('도면을 클릭하세요…', 'Click the drawing…')) + '</span>'
                                     + ' <a href="#" onclick="window._docLabelAttachDisarm();return false;" style="color:#000;">'
@@ -9919,7 +9921,7 @@
                                     + ' · <a href="#" onclick="window._docLabelAttachReset(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\');return false;" style="color:#b1432f;">🗑️ '
                                     + _esc(_t('삭제', 'Delete')) + '</a>')
                                + '</div>'
-                               + (placing2 == null ? '<div style="margin-top:6px;">' + _laLinkBtnHtml(form.id, scope2, view2, true) + '</div>' : '')
+                               + (placing2 == null ? '<div class="doc-noprint" style="margin-top:6px;">' + _laLinkBtnHtml(form.id, scope2, view2, true) + '</div>' : '')
                                + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 + '|' + view2 ? _laLinkListHtml(form.id, scope2, view2) : '');
                         }
                     });
