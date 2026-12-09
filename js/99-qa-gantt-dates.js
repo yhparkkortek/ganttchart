@@ -874,6 +874,8 @@
         roleRe: /^[A-Z]{2,5}$/,
         titleRe: /(책임|선임|매니저|팀장|파트장|수석|연구원|님|사원|대리|과장|차장|부장|프로|이사|상무|전무)$/,
         partySkip: /^(수신자|수신인|수신인\s*각위|각위|관계자|담당자|팀원|전원|모두|all|team|각\s*담당자|관련\s*부서)$/i,   // 사람·회사가 아닌 받는이
+        // 질문에 이 말이 있으면 그 말이 든 업무만(여러 개면 하나라도) — "견적 안 온 거" 가 견적 말고 전부를 보여 줬다
+        topicRe: /견적|샘플|시료|도면|성적서|승인원|자료|발주|PO|금형|라벨|BOM|CoC|인증|입고|납기|사양|스펙|레진|파렛트|포장|케이블|하네스|패널|보드|펌웨어|F\/?W/gi,
         staleDays: 60,        // 기한이 이만큼 지난 것은 표에서 빼고 개수만(7월 건이 맨 위를 덮었다)
         maxRows: 30
     };
@@ -882,7 +884,7 @@
         var got = await sourcesFor(q);
         var selfOrg = (window.MAIL_ROUTING_SELF_ORG || ['kortek', '코텍']).map(function (w) { return String(w).toLowerCase(); });
         var intl = function (raw) {
-            var n = String(raw || '').replace(/\s*외(\s*\d+\s*명)?\s*$/, '').replace(/\s+/g, '').replace(P.titleRe, '');
+            var n = String(raw || '').replace(/\s*(외|등)(\s*\d+\s*명)?\s*$/, '').replace(/^(개발\d*팀|구매팀|영업팀|품질팀|생산팀|연구관리팀)\s+/, '').replace(/\s+/g, '').replace(P.titleRe, '');
             if (/^(개발\d*팀|구매팀|영업팀|품질팀|생산팀|연구관리팀|우리|당사|코텍)$/.test(n)) return true;
             if (!n) return null;
             if (P.roleRe.test(n)) return true;   // 역할 코드(SAL·ME) = 우리 팀
@@ -908,6 +910,10 @@
             return (t >= b.getTime() - 30 * 864e5 && t <= b.getTime() + 120 * 864e5) ? t : 0;
         };
         var wantW = P.waitRe.test(q), wantO = P.oweRe.test(q);
+        var topics = (q.match(P.topicRe) || []).map(function (w) { return w.toLowerCase(); });
+        // 사람 이름("장연철 부장한테 요청한 거") — 주소록에 있는 낱말이면 그 사람이 상대인 업무만
+        var persons = q.replace(/[?？!.,~]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(부장|과장|차장|대리|책임|선임|매니저|님|한테|에게|께|이|가|은|는|의|와|과|랑)+$/, ''); })
+            .filter(function (w) { return /^[가-힣]{2,4}$/.test(w) && window._addrFindByName && window._addrFindByName(w); });
         if (!wantW && !wantO) { wantW = true; wantO = true; }
         var perT = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); });
         var rngD = perT ? rangeOf(perT.id, new Date()) : null;
@@ -931,6 +937,9 @@
                 else if (fs === false && ts === true) dir = 'owe';
                 if (!dir || (dir === 'wait' ? !wantW : !wantO)) continue;
                 var party = String(dir === 'wait' ? mc.to : mc.from).trim();
+                var hay2 = (txt + ' ' + mc.from + ' ' + mc.to).toLowerCase();
+                if (topics.length && !topics.some(function (w) { return kwHit(hay2, w); })) continue;
+                if (persons.length && !persons.some(function (w) { return hay2.indexOf(w.toLowerCase()) >= 0; })) continue;
                 if (P.partySkip.test(party.replace(/\s+/g, ' '))) continue;
                 var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
                 var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
@@ -942,7 +951,7 @@
             }
         });
         var multi = (got.srcs || []).length > 1, hasG = (got.srcs || []).some(function (x) { return x.open; });
-        var L = ['🤝 **' + T('약속·회신 기록', 'Commitments') + '** ' + (perT ? perT.ko + ' ' : '') + '— ' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {})))
+        var L = ['🤝 **' + T('약속·회신 기록', 'Commitments') + '** ' + (topics.length || persons.length ? '"' + topics.concat(persons).join(', ') + '" ' : '') + (perT ? perT.ko + ' ' : '') + '— ' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {})))
                  + T(' · 끝나지 않은 메일 업무를 [보낸이 → 받는이] 방향으로 가름(AI 0회)', ' · open mail tasks by direction')];
         var sec = function (key, title) {
             // 다가오는 것(기한 가까운 순) → 지난 것(최근 순) — 오래 묵은 것은 표에서 빼고 개수만
