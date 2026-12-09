@@ -1341,6 +1341,48 @@
         Object.keys(bad).forEach(function (v) { delete out[v]; });
         return out;
     };
+    // 🔁 [2026-12-09 사용자 요청 "바코드 QR ?"] 글 **안의 일부**도 바꾼다 — 실측: 바코드 값 '1641445-ALT1 REV A' 는 MVD 고객 모델명의 한 조각,
+    //    시리얼 '32M2612V00001' 의 M 은 모델 구분(MVD). ① 모델 카드 값을 조각(하이픈 든 번호 + REV x)으로 나눠 **같은 자리** 조각끼리
+    //    맞댄다(조각 수가 다르면 그 항목은 안 맞댄다) + 값 통째 ② 시리얼 `<인치 2자리><모델 글자><4자리>[V]<5자리>` 는 모델 글자만
+    //    지금 모델 글자로(_docLabelSerialAuto 와 같은 규칙 — 모델 글자는 제품구분자 첫 글자). 지금 모델 카드가 없으면 ①은 안 한다.
+    var _labelTok = function (v) { return String(v == null ? '' : v).match(/[A-Z0-9]+(?:-[A-Z0-9]+)+(?:\s+REV\s+[A-Z0-9]+)?/gi) || []; };
+    var _reEsc = function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+    var _labelSwapMemo = null;
+    var _labelValSwapper = function () {
+        var unit = window.mcActiveUnit || '';
+        if (_labelSwapMemo && _labelSwapMemo.unit === unit) return _labelSwapMemo.fn;
+        var cards = (window.tabData && window.tabData.projectModels) || [];
+        var cur = unit ? cards.filter(function (m) { return m && m.unitId === unit; })[0] : null;
+        var pairs = {};
+        if (cur) cards.forEach(function (m) {
+            if (!m || m === cur) return;
+            window.LABEL_CARD_FIELDS.forEach(function (f) {
+                var ov = String(f.get(m) || '').replace(/\s+/g, ' ').trim(), cv = String(f.get(cur) || '').replace(/\s+/g, ' ').trim();
+                if (!ov || !cv || ov === cv) return;
+                if (ov.length >= 4) pairs[ov] = cv;
+                var ot = _labelTok(ov), ct = _labelTok(cv);
+                if (ot.length && ot.length === ct.length) ot.forEach(function (o, i) { if (o !== ct[i] && o.length >= 6) pairs[o] = ct[i]; });
+            });
+        });
+        var keys = Object.keys(pairs).sort(function (a, b) { return b.length - a.length; });
+        var re = keys.length ? new RegExp('(^|[^A-Za-z0-9-])(' + keys.map(function (k) { return _reEsc(k).replace(/ /g, '\\s+'); }).join('|') + ')(?![A-Za-z0-9-])', 'g') : null;
+        var norm = {}; keys.forEach(function (k) { norm[k.replace(/\s+/g, ' ')] = pairs[k]; });
+        var inchN = parseFloat(((window.projectMeta || {}).인치) || '');
+        var inch2 = isNaN(inchN) ? '' : ((Math.floor(inchN) < 10 ? '0' : '') + Math.floor(inchN));
+        var letters = ((window.getMcUnits ? window.getMcUnits() : []) || []).map(function (u) { return String(u || '').charAt(0).toUpperCase(); }).filter(function (c) { return /[A-Z]/.test(c); }).join('');
+        var curL = String(unit).charAt(0).toUpperCase();
+        var sre = (inch2 && letters && /[A-Z]/.test(curL)) ? new RegExp('(^|[^A-Za-z0-9])(' + inch2 + ')([' + letters + '])(\\d{4}V?\\d{5})(?![A-Za-z0-9])', 'g') : null;
+        var fn = function (text) {
+            var t = String(text == null ? '' : text);
+            if (re) t = t.replace(re, function (all, pre, hit) { var to = norm[hit.replace(/\s+/g, ' ')]; return to ? pre + to : all; });
+            if (sre) t = t.replace(sre, function (all, pre, i2, l, rest) { return pre + i2 + curL + rest; });
+            return t;
+        };
+        _labelSwapMemo = { unit: unit, fn: fn };
+        setTimeout(function () { _labelSwapMemo = null; }, 0);
+        return fn;
+    };
+    window._docLabelValSwap = function (text) { try { return _labelValSwapper()(text); } catch (e) { return String(text == null ? '' : text); } };
     var _labelNoteRefresh = function (formId, note) {
         var src = String(note || '');
         if (!src.trim()) return src;
@@ -1361,7 +1403,7 @@
             if (made && /^\s*made in\s/i.test(seg)) return made;
             var ck = cardVals[_lnNorm(seg)];
             if (ck && byKeyN[ck]) return byKeyN[ck];
-            return seg;
+            return window._docLabelValSwap(seg);
         }).join(' / ');
     };
     window._docLabelNoteRefresh = _labelNoteRefresh;
@@ -1385,7 +1427,7 @@
         });
         // ⚠️ [2026-12-09 사용자 신고 "라벨이 깜박이고 업로드가 안 된다"] 비교는 **라벨(코드)마다** — 한 값으로 비교했더니 라벨마다
         //    다른 '품목 코드' 때문에 라벨을 그릴 때마다 '바뀌었다' 가 되어 썸네일을 지우고 다시 굽기를 끝없이 되풀이했다.
-        var sig = JSON.stringify(byKey);
+        var sig = JSON.stringify(byKey) + '|' + (window.mcActiveUnit || '');
         var sigs = window._docLabelMarkSigs = window._docLabelMarkSigs || {};
         if (sigs[code] !== undefined && sigs[code] !== sig && window._docLabelThumbSnapCache) {
             // 🛑 안전장치 — 값이 번갈아 바뀌는 경우가 또 있어도 '지우고 다시 굽기' 가 끝없이 돌지 않게, 라벨마다 10초에 3번까지만
@@ -1409,7 +1451,7 @@
         var qk = Array.isArray(n.qk) ? n.qk : [];
         // 값만 적힌 옛 표시 — 표시 전체(여러 줄 값 포함)가 모델 카드 값과 같으면 통째로
         if (!qk.length) { var wk = T.cardVals[_lnNorm(text)]; if (wk && T.byKey[wk]) return T.byKey[wk]; }
-        return text.split('\n').map(function (ln, i) {
+        return window._docLabelValSwap(text.split('\n').map(function (ln, i) {
             if (qk[i] && T.byKey[qk[i]]) return T.byKey[qk[i]];
             if (qk[i]) return ln;
             var m = ln.match(/^([^:\n]+?)\s*:\s*(.*)$/);
@@ -1417,7 +1459,7 @@
             var lk = T.cardVals[_lnNorm(ln)];
             if (lk && T.byKey[lk]) return T.byKey[lk];
             return ln;
-        }).join('\n');
+        }).join('\n'));
     };
     window._docLabelMarkShow = _labelMarkShow;
     var _labelNotesRefreshAll = function (formId, items) {
@@ -2034,12 +2076,14 @@
     window._docLabelCodeEdit = async function (code, idx) {
         var list = window._docLabelCodesCache[code] || [];
         var it = list[idx]; if (!it) return;
-        var value = prompt(_t('값을 고치세요.', 'Edit the value.'), it.value);
+        var shownV = it.manual ? String(it.value || '') : window._docLabelValSwap(it.value);
+        var value = prompt(_t('값을 고치세요.', 'Edit the value.'), shownV);
         if (value == null) return;   // 취소
         value = value.trim();
-        if (!value) return;
+        if (!value || value === String(shownV).trim()) return;   // 보이는 그대로면 고친 게 아니다
         window._docLabelUndoPush(code);
         it.value = value;
+        it.manual = true;   // 🔁 사람이 고친 값은 더는 자동으로 안 바꾼다
         _docLabelRefresh();
         await window._docLabelNotesSave(code);
     };
@@ -2166,9 +2210,10 @@
             //    수정되도록 만들고 수정을 위한 도트도 삭제합시다"] ✏(수정)·✕(삭제) 배지를
             //    없앴다 — 삭제는 **Delete 키**(선택된 QR/바코드를 지우는 전역 핸들러, 이미
             //    있음)로, 수정은 **더블클릭**(표시(note)의 더블클릭 수정과 같은 UX)으로.
-            var codeTitle = c.value + (draggable ? ' (' + _t('더블클릭하면 값을 고칠 수 있습니다', 'double-click to edit') + ')' : '');
+            var cval = c.manual ? String(c.value || '') : window._docLabelValSwap(c.value);   // 🔁 보일 때만 지금 모델 값(공용 저장 값은 그대로)
+            var codeTitle = cval + (draggable ? ' (' + _t('더블클릭하면 값을 고칠 수 있습니다', 'double-click to edit') + ')' : '');
             return '<span data-code-wrap data-code-idx="' + ci + '" data-code-kind="' + _esc(c.kind) + '"'
-                + ' data-code-value="' + _esc(c.value) + '" title="' + _esc(codeTitle) + '" style="' + wrapStyle + '"'
+                + ' data-code-value="' + _esc(cval) + '" title="' + _esc(codeTitle) + '" style="' + wrapStyle + '"'
                 + (draggable ? ' ondblclick="window._docLabelCodeEdit(\'' + _esc(code) + '\',' + ci + ');"' : '') + '>'
                 + '<span data-code-canvas style="display:block; width:100%; height:100%; pointer-events:none;"></span>'
                 // 🧹 [2026-11-19, 사용자 요청] "크기 조정용 모서리 사각형 표시 삭제해줘(모두)" —

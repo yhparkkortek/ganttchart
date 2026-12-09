@@ -198,6 +198,13 @@ f.onload = async function () {
       W.__pmTest = W.tabData.projectModels = [{ unitId: 'MVD', KTK모델명: 'KTS320MVD01' }, { unitId: 'TVD', KTK모델명: 'KTS320TVD01' }, { unitId: 'TPR' }]; await sleep(20);   // 앱이 화면 카드로 다시 채우므로 가짜 _dgCollect 가 다시 넣는다 · 한 순간 안의 계산 기억이 비워지게
       var vo = W._docLabelMarkShow('124291', { x: 0.6, y: 0.6, text: 'KTS320MVD01' });
       var vn = W._docLabelNoteRefresh('label-spec', 'KTS320MVD01 / 메모');
+      // 바코드·QR 값 / 글 속 일부 — 고객 모델명 조각 맞대기 + 시리얼 모델 글자(2026-12-09 '바코드 QR ?')
+      W.__pmTest = W.tabData.projectModels = [{ unitId: 'MVD', KTK모델명: 'KTS320MVD01', 고객모델명: 'PN : 1641445-VAR REV A  REF PN : 1641445-ALT1 REV A' },
+                                              { unitId: 'TVD', KTK모델명: 'KTS320TVD01', 고객모델명: 'PN : 1644113-VAR REV A  REF PN : 1644113-ALT1 REV A' }, { unitId: 'TPR' }];
+      await sleep(20);
+      var sw1 = W._docLabelValSwap('1641445-ALT1 REV A'), sw2 = W._docLabelValSwap('32M2612V00001'), sw3 = W._docLabelValSwap('메모 1641445-VAR REV A 끝');
+      chk(sw1 === '1644113-ALT1 REV A' && sw2 === '32T2612V00001' && sw3 === '메모 1644113-VAR REV A 끝', '바코드 값·시리얼·글 속 조각 → 지금 모델(TVD) — ' + [sw1, sw2, sw3].join(' · '));
+      chk(W._docLabelValSwap('99M2612V00001') === '99M2612V00001' && W._docLabelValSwap('1641445') === '1641445', '인치가 다른 시리얼·짧은 조각은 그대로');
       W.__pmTest = null; W.tabData.projectModels = pmOld;
       chk(vo === 'KTS320TVD01' && vn === 'KTS320TVD01 / 메모', '값만 적힌 옛 표시·비고 조각 — 다른 모델 카드 값이면 지금 모델 값 — ' + vo + ' · ' + vn);
       delete NC['124291'];
