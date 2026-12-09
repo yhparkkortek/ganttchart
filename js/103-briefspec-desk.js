@@ -102,7 +102,7 @@
         var nav = document.createElement('nav');
         nav.className = 'pd-outline';
         nav.id = cfg.id + '-outline';
-        // 접힌 목차를 다시 펴는 좁은 띠(목차 자리에 남는다)
+        // 접힌 목차를 다시 펴는 좁은 띠 — 🗂 [2026-12-09 사용자 요청 "문서로 이동 배치"] 책상이 아니라 종이 왼쪽 위(제목 줄 안)에 둔다
         var opener = document.createElement('button');
         opener.type = 'button';
         opener.className = 'pd-ol-open';
@@ -110,7 +110,6 @@
         opener.innerHTML = '<span>' + esc(_t('목차', 'Contents')) + '</span> ▸';
         opener.addEventListener('click', function () { foldSet(cfg.id, false); fit(st); });
         row.appendChild(nav);
-        row.appendChild(opener);
         row.appendChild(scroller);
         // ② 표를 종이 상자로 — '처음 쓰는 화면' 띠(js/98)가 이미 표 앞에 있으면 같이 옮긴다
         var paper = document.createElement('div');
@@ -123,6 +122,7 @@
         table.parentNode.insertBefore(paper, table);
         if (banner && banner.parentNode === scroller) paper.appendChild(banner);
         paper.appendChild(table);
+        st.opener = opener;
         st.row = row; st.nav = nav; st.head = head; st.scroller = scroller; st.tb = tb; st.table = table;
         // ③ 다시 그릴 때
         scroller.addEventListener('scroll', function () {
@@ -159,6 +159,7 @@
             + (info.length ? '<div class="pd-ph-info">' + info.map(function (x) {
                 return '<span><b>' + esc(x[0]) + '</b> ' + esc(x[1]) + '</span>';
             }).join('') + '</div>' : '');
+        if (st.opener) st.head.insertBefore(st.opener, st.head.firstChild);   // innerHTML 로 지워지므로 매번 다시 붙인다
     };
     var schedOutline = function (st) { clearTimeout(st.olTimer); st.olTimer = setTimeout(function () { renderOutline(st); }, 120); };
     var renderOutline = function (st) {

@@ -3497,7 +3497,7 @@ tr.jira-zebra-b { background: #e8f2f3; }
 /* ✍️ [2026-12-09 사용자 요청 "고객 사양 페이지도 문서 페이지 스타일로" → "M.C Table 도"] js/103 — Document 작성 보기와 같은 모양.
    책상(회색) 위 종이(.pd-paper, 표 + 문서 제목) · 왼쪽 목차(.pd-outline, 종이 밖이라 팔레트) · 고객 사양의 고객 도면은 둘째 장.
    ⚠️ 종이 안은 검정·회색(Document 와 같은 예외) — 고객 사양 구역 줄([General]…)은 살구색 그대로, M.C 합계 줄 색도 그대로.
-   ⚠️ 줄무늬(제브라)는 종이에선 끈다(Document 처럼 흰 종이) — 고른 줄 노랑·찾기 걸린 칸 노랑은 그대로.
+   🦓 줄무늬(제브라)는 다른 표처럼 팔레트 제브라 그대로(2026-12-09 사용자 요청으로 다시 켬).
    ⚠️ js/21 라이브 규칙보다 선택자가 한 단계 높다(.pd-desk) — 이 블록만 지우면 예전 화면. */
 .tab-panel.pd-desk > .concept-tab-wrap { max-width:none !important; }   /* 목차 + 종이가 들어가게 — Document 작성 보기와 같은 예외 */
 .tab-panel.pd-desk > .concept-tab-wrap > .concept-section { background:#e9ecef !important; border-color:#dee2e6 !important; padding:0 !important; }
@@ -3516,10 +3516,7 @@ tr.jira-zebra-b { background: #e8f2f3; }
 :is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table th,
 :is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table td { border-color:#dee2e6 !important; }
 :is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table thead th { background-color:#f1f3f5 !important; color:#343a40 !important; }
-:is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table tbody tr.mc-zebra-a,
-:is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table tbody tr.mc-zebra-b { background-color:#fff !important; }
-:is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table tbody tr.mc-zebra-a input:not(.search-hit),
-:is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table tbody tr.mc-zebra-b input:not(.search-hit) { background-color:transparent !important; }
+/* 🦓 [2026-12-09 사용자 요청 "제브라 적용"] 줄무늬는 끄지 않는다 — 팔레트 제브라(js/21) 그대로 */
 :is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table tbody tr:not(.bs-sec-row):not(.mc-summary-row):hover > td { background-color:#f8f9fa; }
 :is(#tab-briefspec, #tab-mctable).pd-desk .pd-paper .concept-table tbody tr.bs-sec-row > td { border-left:3px solid #e0b860 !important; }
 .pd-desk .pd-paper tbody input::placeholder { color:#c4c9ce; }
@@ -3533,13 +3530,15 @@ tr.jira-zebra-b { background: #e8f2f3; }
 .pd-outline { flex:0 0 168px; align-self:flex-start; max-height:100%; overflow-y:auto; box-sizing:border-box;
     background:#fff; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px; font-size:12px; padding:0 0 6px; margin-top:4px; }
 .pd-row.pd-no-outline > .pd-outline, .pd-row.pd-ol-folded > .pd-outline { display:none; }
-/* 접은 목차를 펴는 좁은 띠 — 사람이 접었을 때만 보인다(좁아서 숨긴 때는 안 보임, Document 와 같다) */
-.pd-row > .pd-ol-open { display:none; }
-.pd-row.pd-ol-folded:not(.pd-no-outline) > .pd-ol-open { display:flex; flex-direction:column; align-items:center; gap:4px; flex:0 0 22px;
-    align-self:flex-start; margin-top:4px; padding:8px 0; box-sizing:border-box; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px;
+/* 접은 목차를 펴는 좁은 띠 — 종이 왼쪽 위(제목 줄 안). 사람이 접었을 때만 보인다(좁아서 숨긴 때는 안 보임, Document 와 같다) */
+.pd-paper-head { position:relative; }
+.pd-desk-mc .pd-paper-head { position:sticky; }
+.pd-paper-head > .pd-ol-open { display:none; }
+.pd-row.pd-ol-folded:not(.pd-no-outline) .pd-paper-head > .pd-ol-open { display:flex; flex-direction:column; align-items:center; gap:3px;
+    position:absolute; left:-20px; top:-14px; width:22px; padding:7px 0; box-sizing:border-box; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px;
     background:#fff; color:var(--ui-accent, #00707d); font-size:11.5px; font-weight:bold; cursor:pointer; line-height:1.1; }
-.pd-row > .pd-ol-open span { writing-mode:vertical-rl; letter-spacing:2px; }
-.pd-row > .pd-ol-open:hover { background:var(--modal-hdr-bg, #e0f5f7); }
+.pd-paper-head > .pd-ol-open span { writing-mode:vertical-rl; letter-spacing:2px; }
+.pd-paper-head > .pd-ol-open:hover { background:var(--modal-hdr-bg, #e0f5f7); }
 .pd-outline .pd-ol-head { display:flex; align-items:center; justify-content:space-between; }
 .pd-outline .pd-ol-fold { border:0; background:none; padding:0 2px; width:18px; height:18px; line-height:18px; cursor:pointer;
     color:var(--ui-accent, #00707d); font-size:12px; border-radius:4px; }
