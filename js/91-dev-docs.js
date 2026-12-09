@@ -579,6 +579,7 @@
 
     var DP_FORM = {
         id: 'dev-proposal', icon: '📝', label: '개발발의서', folder: '개발발의서', original: 'xlsx',
+        perRevision: true,   // 🏷 [2026-12-09 사용자 요청] 라벨사양서처럼 R1/R2… 리비전 바·VS(옛 문서는 R1 으로, js/67 `_docContainer`)
         note: '개발의뢰서가 접수되면 모델마다 씁니다. 프로젝트·일정·멤버·개요는 Summary 에서, 특징은 Customer SPEC 에서 자동으로 들어오고,'
             + ' 헤더 [📂 불러오기]로 그룹웨어에서 저장한 개발의뢰서(.html)를 읽으면 예상판매가·판매수량·생산지가 채워집니다(세 모델·설계입력기준서가 같이 씁니다).'
             + ' [💾 원본저장]은 실제 개발발의서 엑셀 양식(시트 5장·수식 그대로)으로 나옵니다.',
@@ -695,6 +696,7 @@
     var DI_CH1 = '1. 설계 요구 사항 (Design Requirements)', DI_CH2 = '2. 설계 입력 사항 (Design Input Lists)';
     var DI_FORM = {
         id: 'design-input', icon: '📐', label: '설계입력기준서', folder: '설계입력기준서', original: 'docx',
+        perRevision: true,   // 🏷 [2026-12-09 사용자 요청] 라벨사양서처럼 R1/R2… 리비전 바·VS
         note: '개발의뢰서가 접수되면 모델마다 씁니다. 요구 사항·회로 사양은 Customer SPEC 에서, 표지는 Summary 에서 자동으로 들어옵니다.'
             + ' 블록 다이어그램·기구·BM·터치 그림은 칸에 올리면 원본저장 워드의 그 자리에 들어갑니다(없으면 그 그림 자리는 비웁니다).'
             + ' [💾 원본저장]은 실제 설계입력기준서 워드 양식 그대로 나옵니다.',

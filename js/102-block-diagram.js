@@ -802,7 +802,11 @@
             seen.push(o);
             if (Array.isArray(o)) { o.forEach(function (x) { walk(x, path); }); return; }
             if (o.diagram && o.diagram.nodes && typeof o.at === 'string') out.push({ path: path, a: o });
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k) && k !== 'diagram') walk(o[k], path ? path + ' › ' + k : k);
+            for (var k in o) {
+                if (!Object.prototype.hasOwnProperty.call(o, k) || k === 'diagram') continue;
+                if (o._revMoved && k !== 'revisions') continue;   // 리비전으로 옮겨 간 옛 칸(js/67 `_docContainer`) — 같은 그림이 R1 에 있다
+                walk(o[k], path ? path + ' › ' + k : k);
+            }
         };
         walk((window.tabData || {}).documents, '');
         return out;

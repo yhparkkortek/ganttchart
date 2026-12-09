@@ -849,6 +849,10 @@ zip 을 다시 가져오면 바코드 16개×(report+log) = **최대 32개 파�
 연구개발과제 발의서 결재에 둘을 첨부한다(gw_bridge `approval_dev_plan` 이 그 엑셀을 읽어 새 프로젝트 마법사 일정을 채운다).
 
 - **화면**: Document ▸ 📝 개발발의서 / 📐 설계입력기준서 — js/67 엔진 그대로(모델마다 문서가 따로, 저장 열쇠 `<id>#<모델>`).
+- 🏷 **리비전(2026-12-09 사용자 요청 "라벨사양서로 통일")** — 두 문서와 📊 DR/DVR 발표자료도 `perRevision: true`: 헤더에 라벨사양서와 같은 R1/R2… 바(✏️➕🗑️)·내용 있는
+  리비전이 둘이면 VS. 리비전을 켜기 전에 적어 둔 문서(통 바로 아래 fields·att·xrows…)는 처음 열 때 **R1 으로 한 번 베낀다**(js/67 `_docContainer`,
+  옛 칸은 지우지 않고 `_revMoved` 표시 — 블록 다이어그램 가져오기 목록은 그 옛 칸을 건너뛴다). 원본저장·불러오기·자동값은 **지금 보는 리비전**에 대해 돈다.
+  검증 `tests/doc-revisions.browser.js` → `await __docRevTest()` 52/52.
 - **개발의뢰서 읽기**: 헤더 [📂 불러오기]에 그룹웨어에서 저장한 의뢰서(.html) — `devRequestParseHtml`(DOMParser, AI 0회)이
   라벨 칸(`subjectColumn`/`heiSu120`)과 값 칸(`detailColumn`/`hei120`)을 짝짓는다. 체크 칸은 고른 것만(`data-select-option="true"`),
   여러 줄 칸은 화면 글의 줄바꿈 그대로(data-value 엔 줄바꿈이 없다 — 실측), 머리글만 있는 줄(패널 `모델명/SUFFIX 명`)은 다음 줄의

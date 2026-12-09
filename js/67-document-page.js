@@ -241,6 +241,7 @@
         },
         {
             id: 'stage-dr', icon: '📊', label: 'DR / DVR 발표자료', folder: 'DR_DVR 발표자료', original: 'pptx',
+            perRevision: true,   // 🏷 [2026-12-09 사용자 요청] 라벨사양서처럼 R1/R2… 리비전 바·VS
             builder: 'stage-dr', stages: ['Kickoff & Proto DR', 'Proto DR', 'DVR', 'PRA'],
             note: '도면·사진·블록도는 들어가지 않습니다(사람이 넣는 부분). 원본저장(PPT)으로 받으면 슬라이드 6장입니다.',
             nameOf: function (ctx, opt) {
@@ -1030,6 +1031,19 @@
                 return true;
             });
         }
+        // 🏷 [2026-12-09 사용자 요청 "개발발의서·설계입력기준서·DR/DVR 도 라벨사양서처럼 리비전"] 리비전을 나중에 켠 서식은
+        //    그 전에 적어 둔 문서(통 바로 아래 fields·att·xrows…)를 **R1 으로 한 번 베껴** 온다 — 안 하면 리비전을 켜는 순간
+        //    적어 둔 내용이 빈 R1 뒤로 숨는다. 옛 칸은 지우지 않고 `_revMoved` 만 표시(되돌리기는 perRevision 한 줄 삭제).
+        if (fm && fm.perRevision && !d.revisions) {
+            var leaf0 = {}, has0 = false;
+            Object.keys(d).forEach(function (lk) {
+                if (['history', 'revisions', '_roundMoved', '_startDismissed', 'savedAt', '_revMoved'].indexOf(lk) >= 0) return;
+                var v0 = d[lk];
+                if (v0 && typeof v0 === 'object' ? Object.keys(v0).length : (v0 != null && v0 !== '')) has0 = true;
+                leaf0[lk] = JSON.parse(JSON.stringify(v0));
+            });
+            if (has0) { d.revisions = { R1: leaf0 }; d._revMoved = 'R1'; }
+        }
         return d;
     };
     // 다른 회차의 문서 통(읽기·베끼기용 — 없으면 null, 만들지 않는다)
@@ -1101,6 +1115,9 @@
         if ((d.labelItems || []).length) return true;
         var lc = d.labelCerts || {};
         if ((lc.certs || []).length || (lc.ratings || []).length) return true;
+        // 사람이 더한 표 줄·첨부도 '내용' 이다(개발발의서 참여 인력·DR 참고 이미지처럼 칸 값 없이 줄·그림만 있을 수 있다)
+        if (Object.keys(d.xrows || {}).some(function (x) { return (d.xrows[x] || []).length; })) return true;
+        if (Object.keys(d.att || {}).some(function (a) { return (d.att[a] || []).length; })) return true;
         return Object.keys(d.fields || {}).some(function (k) { return String(d.fields[k] || '').trim(); });
     };
     // 지금 보고 있는 리비전 — 들고 있는 값이 목록에 없으면(지운 리비전 등) 가장 최근 것으로.
