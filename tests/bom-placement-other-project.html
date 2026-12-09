@@ -50,6 +50,14 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
   ok(I.activeSheet().title==='남 도면 T','자료 = 그 프로젝트 것');
   sel.value='MVD'; sel.dispatchEvent(new W.Event('change',{bubbles:true})); await sleep(200);
   ok(/OTHER-M/.test(D.getElementById('bp-left').textContent) && I.activeSheet().title==='남 도면 M','모델 바꾸기');
+  // 🔽 제목의 모델 버튼(보기 전용) — 그 프로젝트 모델 목록
+  var tb=D.querySelector('#bomplace-title [data-bp-act="unit-pick"]'); ok(tb && /MVD/.test(tb.textContent),'제목 모델 버튼(보기 전용)');
+  tb.click(); await sleep(100); var pp=D.getElementById('pick-dd-pop');
+  ok(pp && pp.style.display==='block' && pp.querySelectorAll('[data-pick-dd]').length===2,'모델 드롭다운 열림(자료 있는 모델만)');
+  ok(+pp.style.zIndex > 9500,'드롭다운이 창 위에');
+  pp.querySelector('[data-pick-dd="0"]').click(); await sleep(200);
+  ok(/OTHER-T/.test(D.getElementById('bp-left').textContent) && I.activeSheet().title==='남 도면 T' && /TVD/.test(D.getElementById('bomplace-title').textContent),'제목 드롭다운으로 모델 바꾸기(보기 전용)');
+  sel=bar.querySelector('[data-bp-extunit]');
   if(location.search.indexOf('shot')>=0){document.getElementById('out').style.display='none';f.style.position='fixed';f.style.inset='0';return;}
   // 쓰기 막기
   var d0=dirty;
@@ -71,5 +79,20 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
   W.bomPlacementClose(); await sleep(100); W.bomPlacementOpen(); await sleep(200);
   ok(!I.readOnly() && I.activeSheet().title==='내 사진','닫았다 열면 내 프로젝트');
   ok(JSON.stringify(W.tabData.bomPlacementByUnit)===mineBefore && up===0,'끝까지 내 데이터·NAS 무변경');
+  // 🔽 제목의 모델 버튼(내 프로젝트) — BOM 헤더와 같은 _unitPickDropdown → mcSwitchUnit, 전체 크기에서도
+  var sw=[]; W.getMcUnits=function(){return ['MVD','TVD'];}; W.mcActiveUnit='MVD'; W.mcSwitchUnit=function(u){sw.push(u); W.mcActiveUnit=u;};
+  W.tabData.bomByUnit.MVD={material:'777001',explosion:'multi',hierarchyOk:true,notes:{},locations:{},_collapsed:{},rows:[{_level:1,IDNRK:'444444',OJTXP:'MINE-M',MENGE:'1',MMEIN:'EA'}]};
+  W.tabData.bomByUnit.TVD={material:'777002',explosion:'multi',hierarchyOk:true,notes:{},locations:{},_collapsed:{},rows:[{_level:1,IDNRK:'555555',OJTXP:'MINE-T',MENGE:'1',MMEIN:'EA'}]};
+  W.tabData.bomPlacementByUnit.MVD={sheets:[{id:'m1',title:'내 MVD',cat:'photo',kind:'image',file:{folder:'x',name:'m.png'},page:1,marks:[]}],active:'m1',skip:{}};
+  W.tabData.bomPlacementByUnit.TVD={sheets:[{id:'t1',title:'내 TVD',cat:'photo',kind:'image',file:{folder:'x',name:'t.png'},page:1,marks:[]}],active:'t1',skip:{}};
+  W.bomPlacementClose(); await sleep(100); W.bomPlacementOpen(); await sleep(300);
+  W.bomPlacementMax(); await sleep(200);
+  tb=D.querySelector('#bomplace-title [data-bp-act="unit-pick"]'); var tr=tb&&tb.getBoundingClientRect();
+  ok(tb && /MVD/.test(tb.textContent) && tr.width>0 && I.activeSheet().title==='내 MVD','전체 크기에서 제목 모델 버튼 보임');
+  tb.click(); await sleep(100); pp=D.getElementById('pick-dd-pop');
+  ok(pp.style.display==='block' && pp.querySelectorAll('[data-pick-dd]').length===2,'내 프로젝트 모델 드롭다운');
+  pp.querySelector('[data-pick-dd="1"]').click(); await sleep(300);
+  ok(sw.join()==='TVD' && I.activeSheet().title==='내 TVD' && /TVD/.test(D.getElementById('bomplace-title').textContent),'mcSwitchUnit 로 모델 바꾸고 그 도면');
+  W.bomPlacementMax(); await sleep(100);
 }catch(e){fail++;out.push('ERROR '+e.stack);}finally{document.getElementById('out').textContent='RESULT '+pass+'/'+(pass+fail)+'\n'+out.join('\n');}})();
 </script></body></html>

@@ -1202,6 +1202,26 @@
     var extReset = function () { ST.armed = ''; ST.armPt = null; ST.hlCode = ''; ST.jump = null; ST.chipPick = null; ST.cat = 'all'; ST.panel = ''; ST.meas.on = false; ST.meas.a = null; ST.meas.b = null; };
     var extEnd = function () { EXT = null; extReset(); extPickClose(); uhReset(); renderAll(); };
     var extSetUnit = function (u) { if (!EXT) return; EXT.unit = u; extReset(); renderAll(); };
+    // 제목의 모델 버튼 — 내 프로젝트면 BOM 헤더와 같은 `_unitPickDropdown`(mcSwitchUnit), 보기 전용이면 그 프로젝트 모델 목록
+    var unitPick = function (btn, ev) {
+        var raise = function () { var p = document.getElementById('pick-dd-pop'); if (p) p.style.zIndex = '100001'; };
+        if (EXT) {
+            if (!window._pickDropdown) return;
+            var items = EXT.units.map(function (x) {
+                var n = (((EXT.td.bomPlacementByUnit || {})[x] || {}).sheets || []).length;
+                return { id: x, label: x || _t('(모델 없음)', '(no model)'), sub: n + _t('개', '') };
+            });
+            window._pickDropdown(ev, btn, items, EXT.unit, function (x) { if (x !== EXT.unit) extSetUnit(x); });
+            raise(); return;
+        }
+        if (!window._unitPickDropdown) return;
+        window._unitPickDropdown(ev, btn, function () {
+            extReset();
+            if (typeof window.bomRender === 'function') window.bomRender(); else renderAll();
+            uhReset(); renderAll();
+        });
+        raise();
+    };
     var extPickClose = function () { var p = document.getElementById('bp-ext-pop'); if (p) p.remove(); };
     var extOpen = async function (p) {
         extPickClose();
@@ -1311,7 +1331,14 @@
         if (!document.getElementById(OV)) return;
         var st = bomStore(), u = unitOf();
         var tEl = document.getElementById('bomplace-title');
-        if (tEl) tEl.textContent = '🧩 ' + _t('부품배치(도면뷰어)', 'Part placement (viewer)') + (EXT ? ' — 👁 ' + EXT.name : '') + (u ? ' — ' + u : '') + (st && st.material ? ' · ' + st.material : '');
+        // 🔽 [2026-12-09 사용자 요청 "전체 화면에서도 도면 교체 — 드롭다운 상속"] 모델은 BOM 헤더와 같은 고르기 버튼(js/19b)
+        if (tEl) {
+            var _uList = EXT ? EXT.units : (window.getMcUnits ? window.getMcUnits() : []);
+            var _uHtml = '';
+            if (u && _uList.length > 1) _uHtml = ' — <button type="button" class="unit-cycle-btn" data-bp-act="unit-pick" title="' + _esc(_t('모델(제품구분자) 바꾸기 — 그 모델의 도면을 봅니다', 'Change model — view its drawings')) + '" style="vertical-align:middle;">' + _esc(u) + ' ▾</button>';
+            else if (u) _uHtml = ' — ' + _esc(u);
+            tEl.innerHTML = '🧩 ' + _esc(_t('부품배치(도면뷰어)', 'Part placement (viewer)')) + (EXT ? ' — 👁 ' + _esc(EXT.name) : '') + _uHtml + (st && st.material ? ' · ' + _esc(st.material) : '');
+        }
         extBar();
         renderLeft(); renderRight();
     };
@@ -2210,6 +2237,7 @@
             }
             if (ST.meas.on && t.closest('#bp-canvas') && measGeo(activeSheet())) { measClick(ev); return; }
             if (t.matches && t.matches('img.bp-img')) { placeAt(ev); return; }
+            if ((a = t.closest('[data-bp-act="unit-pick"]'))) { unitPick(a, ev); return; }
             if ((a = t.closest('[data-bp-act]'))) act(a.getAttribute('data-bp-act'));
         });
         box.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('[data-bp-cand-cat]')) ev.preventDefault(); }, true);
