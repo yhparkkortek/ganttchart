@@ -889,7 +889,7 @@ window.populateTabData = function() {
             const _mcSpecShort = function(v) { const t = String(v == null ? '' : v); return t.length > MC_SPEC_COLLAPSED_MAX ? t.slice(0, MC_SPEC_COLLAPSED_MAX) + '…' : t; };
             const _mcLeadCols = hidePnSpec ? 5 : 6;
             // 📏 (같은 날 사용자 지적 "접기에서 화면이 넓다") 접힌 표 전체 폭은 Spec 을 넣기 전과 같게 — Spec 이 차지한 만큼 Note 를 줄인다(Spec 200 + Note 200 = 옛 Note 400)
-            const MC_SPEC_COLLAPSED_W = 200;
+            const MC_SPEC_COLLAPSED_W = 160; // (2026-12-09 사용자 요청 200→160, Note 는 그만큼 넓어져 전체 폭은 그대로)
             const _mcNoteW = hidePnSpec ? 400 - MC_SPEC_COLLAPSED_W : 400;
             const hidePairs = {
                 protoA: !(hasProtoCost || hasProtoNre) && !expanded,
@@ -1030,8 +1030,8 @@ window.populateTabData = function() {
                     + '</td>';
                 if (hidePnSpec) {
                     const _specFull = String(r.spec == null ? '' : r.spec);
-                    rowHtml += '<td class="mc-spec-short"' + (_specFull.length > MC_SPEC_COLLAPSED_MAX ? ' title="' + _escTabVal(_specFull) + '"' : '') + ' style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:' + otherColor + ';">'
-                        + escapeHtml(_mcSpecShort(_specFull))
+                    rowHtml += '<td class="mc-spec-short"' + (_specFull ? ' title="' + _escTabVal(_specFull) + '"' : '') + ' style="color:' + otherColor + ';">'
+                        + '<div style="max-width:' + (MC_SPEC_COLLAPSED_W - 18) + 'px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeHtml(_mcSpecShort(_specFull)) + '</div>'
                         + '<input type="hidden" data-field="spec" value="' + _escTabVal(r.spec) + '"></td>';
                 }
 

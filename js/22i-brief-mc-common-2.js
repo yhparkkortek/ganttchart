@@ -792,7 +792,7 @@ window.mcRenderComparisonTable = function() {
                     + '<td style="color:' + otherColor + ';">' + _mcEsc(r.spec) + '</td>';
             } else {
                 const _sf = String(r.spec == null ? '' : r.spec);
-                tbody += '<td class="mc-spec-short"' + (_sf.length > VS_SPEC_MAX ? ' title="' + _mcEsc(_sf).replace(/"/g, '&quot;') + '"' : '') + ' style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:' + otherColor + ';">' + _mcEsc(_vsSpecShort(_sf)) + '</td>';
+                tbody += '<td class="mc-spec-short"' + (_sf ? ' title="' + _mcEsc(_sf).replace(/"/g, '&quot;') + '"' : '') + ' style="color:' + otherColor + ';"><div style="max-width:' + (VS_SPEC_W - 18) + 'px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + _mcEsc(_vsSpecShort(_sf)) + '</div></td>';
             }
             visibleRevs.forEach(function(rev) {
             const p = r.prices[rev] || { cost: 0, nre: 0 };
