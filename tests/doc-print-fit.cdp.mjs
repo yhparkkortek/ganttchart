@@ -87,10 +87,54 @@ try {
   await set('scale', 80); p = await preview(); real = await pdfPages();
   chk(same(p, real) && real <= base, `배율 80%: 미리보기 ${p.pages}쪽 · 실제 ${real}쪽 (기본 ${base}쪽)`);
   await set('scale', 100);
-  const firstSec = await ev(`(function(){var s=[...document.querySelectorAll('#doc-page-body .doc-sec')].filter(e=>!e.closest('.doc-noprint'))[2];return s?String((s.querySelector('span')||s).textContent).replace(/^#\\s*/,'').trim():'';})()`);
+  const firstSec = await ev(`(function(){var s=[...document.querySelectorAll('#doc-page-body .doc-sec')].filter(e=>!e.closest('.doc-noprint'))[2];return s?window._docPrintSecKey(s):'';})()`);
   await ev(`window._docPrintFitBreak(${JSON.stringify(firstSec)}); 1`); p = await preview(); real = await pdfPages();
   chk(same(p, real), `'${firstSec}' 새 쪽: 미리보기 ${p.pages}쪽 · 실제 ${real}쪽`);
   await ev(`window._docPrintFitBreak(${JSON.stringify(firstSec)}); 1`);
+  // ✋ 쪽 꼬리표 끌기 — 진짜 마우스(CDP Input)로 첫 표 줄 쪽 시작 꼬리표를 몇 줄 위로 끌어 놓는다
+  await preview();
+  // 시작 로그인 창(js/64)이 화면을 덮어 마우스가 꼬리표 대신 그 창을 눌렀다(가짜 실패) — 끄는 동안만 숨긴다
+  await ev(`(function(){var g=document.getElementById('app-user-gate');if(g)g.style.display='none';return 1;})()`);
+  const pick = await ev(`(function(){var P=document.querySelector('#doc-page-body .doc-paper');
+    var labs=[...P.querySelectorAll('.doc-pf-lab')];
+    for (var L of labs){ var f=P.querySelector('[data-pf-i="'+L.getAttribute('data-pf-drag')+'"]'); if(!f||f.tagName!=='TR') continue;
+      var fi=+f.getAttribute('data-pf-i');
+      for (var k=3;k>=1;k--){ var t=P.querySelector('[data-pf-i="'+(fi-k)+'"]'); var pv=t&&P.querySelector('[data-pf-i="'+(fi-k-1)+'"]');
+        // 한 화면 안에서 끌 수 있는 거리만(줄이 그림이라 큰 문서 — 라벨사양서)
+        if(t&&t.tagName==='TR'&&pv&&pv.tagName==='TR'&&!pv.classList.contains('doc-pf-start')&&!t.classList.contains('doc-pf-start')
+           && f.getBoundingClientRect().top-t.getBoundingClientRect().top<innerHeight*0.6) return {from:fi,to:fi-k}; } }
+    return null;})()`);
+  if (!pick) chk(false, '끌기 시험할 표 줄 쪽 시작이 없다');
+  else {
+    const mouse = async (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, buttons: type === 'mouseReleased' ? 0 : 1 });
+    const rectOf = sel => ev(`(function(){var e=document.querySelector(${JSON.stringify(sel)});e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    const drag = async (fromSel, toSel) => {
+      const a = await rectOf(fromSel); await sleep(150);
+      // 꼬리표와 놓을 줄이 둘 다 보이게(아래 바에 가린 자리를 누르면 가짜 실패) — 두 점의 가운데를 화면 가운데로
+      await ev(`(function(){var A=document.querySelector(${JSON.stringify(fromSel)}).getBoundingClientRect(),B=document.querySelector(${JSON.stringify(toSel)}).getBoundingClientRect();
+        var mid=(A.top+B.top)/2-innerHeight/2;var sc=document.querySelector(${JSON.stringify(fromSel)});while(sc&&sc!==document.body){var cs=getComputedStyle(sc);if(/(auto|scroll)/.test(cs.overflowY)&&sc.scrollHeight>sc.clientHeight)break;sc=sc.parentElement;}
+        (sc&&sc!==document.body?sc:document.scrollingElement).scrollTop+=mid;return 1;})()`); await sleep(200);
+      const b = await ev(`(function(){var r=document.querySelector(${JSON.stringify(toSel)}).getBoundingClientRect();return {x:r.left+Math.min(40,r.width/2),y:r.top+r.height/2};})()`);
+      const a2 = await ev(`(function(){var r=document.querySelector(${JSON.stringify(fromSel)}).getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+      if (process.env.PFDEBUG) console.log('drag', JSON.stringify(a2), JSON.stringify(b), await ev(`(function(){var e=document.elementFromPoint(${a2.x},${a2.y});return e?(e.className+' / '+e.tagName+' '+(e.textContent||'').slice(0,20)):'none';})()`),
+        '→', await ev(`(function(){var e=document.elementFromPoint(${b.x},${b.y});var u=e&&e.closest('[data-pf-i]');return (e?e.tagName+'.'+e.className:'none')+' unit='+(u?u.getAttribute('data-pf-i'):'-')+' innerH='+innerHeight;})()`));
+      await mouse('mousePressed', a2.x, a2.y); await mouse('mouseMoved', a2.x, a2.y - 8); await mouse('mouseMoved', b.x, (a2.y + b.y) / 2); await mouse('mouseMoved', b.x, b.y); await mouse('mouseReleased', b.x, b.y);
+      await sleep(900);
+    };
+    await drag(`#doc-page-body .doc-pf-lab[data-pf-drag="${pick.from}"]`, `#doc-page-body [data-pf-i="${pick.to}"]`);
+    const rb = await ev(`JSON.stringify((window._docDataOf(${JSON.stringify(FORM)}).printFit||{}).rowBreaks||null)`);
+    const at = await ev(`!!document.querySelector('#doc-page-body .doc-pf-lab.man[data-pf-drag="${pick.to}"]')`);
+    p = await preview(); real = await pdfPages();
+    chk(rb !== 'null' && at, `꼬리표를 ${pick.from - pick.to}줄 위로 끌기 → 그 줄에 직접 나눔 저장 ${rb}`);
+    chk(same(p, real), `끌어 나눈 뒤: 미리보기 ${p.pages}쪽 · 실제 ${real}쪽`);
+    await ev(`window._docPrintPreview(false); 1`); await sleep(400);
+    const realOff = await pdfPages();
+    chk(realOff === real, `미리보기를 끄고 인쇄해도 직접 나눔이 들어간다 (${realOff}쪽 = ${real}쪽)`);
+    await preview();
+    await drag(`#doc-page-body .doc-pf-lab[data-pf-drag="${pick.to}"]`, `#doc-page-body [data-pf-i="${pick.from}"]`);
+    const rb2 = await ev(`JSON.stringify((window._docDataOf(${JSON.stringify(FORM)}).printFit||{}).rowBreaks||null)`);
+    chk(rb2 === 'null', '직접 나눈 꼬리표를 원래 자리로 끌어 내리면 나눔이 지워진다 — ' + rb2);
+  }
   await set('fitPhotos', false); p = await preview(); real = await pdfPages();
   chk(same(p, real), `사진 맞춤 끔: 미리보기 ${p.pages}쪽 · 실제 ${real}쪽 (넘치는 칸 ${p.over})`);
   await set('fitPhotos', true);

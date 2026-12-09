@@ -50,7 +50,15 @@
     var fitPhotosOn = function () { return fitOf().fitPhotos !== false; };   // 기본 켬
     var breaksOf = function () { return fitOf().breaks || {}; };
     var dirty = function () { try { (window._markNonGanttDirty || window.markUnsavedChanges || function () {})(); } catch (e) {} };
-    var secKey = function (el) { return String((el.querySelector('span') || el).textContent || '').replace(/^#\s*/, '').trim(); };
+    // 구역 제목 글 — 제목 줄에 붙는 단추(⤓ 새 쪽·▼ 접기) 글은 뺀다(단추가 붙었을 때와 아닐 때 열쇠가 달라졌다 — 설계입력기준서 실측)
+    var secKey = function (el) {
+        var sp = el.querySelector(':scope > span');
+        var t = sp ? sp.textContent : [].map.call(el.childNodes, function (n) {
+            return n.nodeType === 3 ? n.textContent : ((n.tagName === 'BUTTON' || (n.classList && n.classList.contains('doc-pf-lab'))) ? '' : n.textContent);
+        }).join('');
+        return String(t || '').replace(/^#\s*/, '').trim();
+    };
+    window._docPrintSecKey = secKey;   // 하네스용
 
     // ── 인쇄 사본에 조절 걸기 (실제 인쇄·미리보기 재기 공용) ─────────────────────
     var applyToClone = function (clone, scalePct, fitPhotos) {
@@ -91,6 +99,8 @@
         try {
             if (!document.body.classList.contains('printing-tab-document')) return;
             var pa = document.getElementById('tab-print-area');
+            ensureStyle();   // '새 쪽' 인쇄 규칙이 든 style — 미리보기를 한 번도 안 켠 화면엔 아직 없다
+            applyBreaks(pa && pa.firstElementChild);
             applyToClone(pa && pa.firstElementChild, scaleOf(), fitPhotosOn());
         } catch (e) { console.warn('[doc-print-fit] 인쇄 조절 실패 — 기본 인쇄', e); }
     });
@@ -98,6 +108,11 @@
     // ── 재기 ──────────────────────────────────────────────────────────────
     // 화면 문서의 '쪽 나눔 단위'에 번호표 — 구역 제목·표 줄·그 밖의 덩어리(화면 전용은 뺀다)
     var markUnits = function (paper) {
+        var list = unitsOf(paper);
+        list.forEach(function (el, i) { el.setAttribute('data-pf-i', String(i)); });
+        return list;
+    };
+    var unitsOf = function (paper) {
         var list = [];
         var skip = function (el) { return !!el.closest('.doc-noprint, .doc-src, .doc-pf-bar, .doc-pf-mark'); };
         var walk = function (el) {
@@ -112,8 +127,28 @@
             });
         };
         walk(paper);
-        list.forEach(function (el, i) { el.setAttribute('data-pf-i', String(i)); });
         return list;
+    };
+    // 쪽 나눔 자리의 열쇠 — 구역 제목은 제목 글, 표 줄은 '그 앞 구역 제목#몇 번째 줄'(문서를 다시 그려도 같다).
+    //  화면 문서와 인쇄 사본에서 같은 값이 나와야 한다(사본은 화면 DOM 의 복사라 순서가 같다).
+    var keysOf = function (root) {
+        var sec = '', n = 0, out = [];
+        unitsOf(root).forEach(function (el) {
+            if (el.classList.contains('doc-sec')) { sec = secKey(el); n = 0; out.push({ el: el, key: 's:' + sec, sec: true }); }
+            else if (el.tagName === 'TR') { n++; out.push({ el: el, key: 'r:' + sec + '#' + n }); }
+        });
+        return out;
+    };
+    var rowBreaksOf = function () { return fitOf().rowBreaks || {}; };
+    // 저장된 '여기서 새 쪽'(구역·표 줄)을 문서(화면 또는 인쇄 사본)에 건다 — 실제 Ctrl+P 에서도 듣게 인쇄 직전 사본에도 건다
+    //  (예전엔 미리보기를 켠 동안 화면 문서에만 붙어, 미리보기를 끈 채 인쇄하면 구역 '새 쪽'이 빠질 수 있었다)
+    var applyBreaks = function (root) {
+        if (!root) return;
+        var br = breaksOf(), rb = rowBreaksOf();
+        keysOf(root).forEach(function (u) {
+            var on = u.sec ? !!br[u.key.slice(2)] : !!rb[u.key.slice(2)];
+            u.el.classList.toggle('doc-pf-break', on);
+        });
     };
     var MEASURE_CSS = '#tab-print-area.doc-pf-measure .doc-noprint, #tab-print-area.doc-pf-measure .doc-src,'
         + ' #tab-print-area.doc-pf-measure .doc-pf-bar, #tab-print-area.doc-pf-measure .doc-pf-mark { display:none !important; }'
@@ -135,13 +170,22 @@
             + ' @media screen { #doc-page-body tr.doc-pf-start > td { border-top:2px dashed #e8590c !important; }'
             // 표시 글은 줄 **오른쪽 끝** — 왼쪽 라벨 칸('Lv' 같은 항목 이름)을 가렸다
             + ' #doc-page-body tr.doc-pf-start > td:last-child { position:relative; }'
-            + ' #doc-page-body tr.doc-pf-start > td:last-child::after { content:attr(data-pf-lab); position:absolute; right:-2px; top:-10px; background:#fff9f2;'
-            + '   color:#c2410c; font-size:11px; font-weight:600; padding:0 6px; border:1px solid #e8590c; border-radius:6px; white-space:nowrap; z-index:2; } }'
+            + ' #doc-page-body tr.doc-pf-start > td:last-child > .doc-pf-lab { position:absolute; right:-2px; top:-10px; } }'
+            // 꼬리표는 끌 수 있는 진짜 요소(예전엔 ::after 글자라 잡을 수 없었다) — 끌어서 쪽 시작 줄을 옮긴다
+            + ' #doc-page-body .doc-pf-lab { background:#fff9f2; color:#c2410c; font-size:11px; font-weight:600; padding:0 6px; line-height:18px;'
+            + '   border:1px solid #e8590c; border-radius:6px; white-space:nowrap; z-index:4; cursor:grab; user-select:none; }'
+            + ' #doc-page-body .doc-pf-lab.man { background:#e8590c; color:#fff; }'
+            + ' #doc-page-body .doc-pf-mark { cursor:grab; user-select:none; }'
+            + ' #doc-page-body .doc-pf-mark > .doc-pf-lab { position:static; }'
+            + ' #doc-page-body.doc-pf-dragging, #doc-page-body.doc-pf-dragging * { cursor:grabbing !important; }'
+            + ' #doc-page-body .doc-pf-drop > td { box-shadow:inset 0 3px 0 #e8590c; }'
+            + ' #doc-page-body .doc-sec.doc-pf-drop { box-shadow:0 -3px 0 #e8590c; }'
+            + ' #doc-page-body .doc-pf-drop.no > td, #doc-page-body .doc-sec.doc-pf-drop.no { box-shadow:inset 0 3px 0 #adb5bd; }'
             + ' #doc-page-body .doc-pf-brk { margin-left:6px; height:22px; font-size:11px; border:1px solid #ced4da; border-radius:4px; background:#fff; color:#495057; cursor:pointer; }'
             + ' #doc-page-body .doc-pf-brk.doc-pf-brk-in { margin-left:auto; margin-right:-2px; }'
             + ' #doc-page-body .doc-pf-brk.on { border-color:#e8590c; color:#c2410c; background:#fff4e6; font-weight:600; opacity:1 !important; }'
             + ' #doc-page-body .doc-pf-over { color:#c2410c; font-size:11px; margin:2px 0; }'
-            + ' @media print { #tab-print-area .doc-sec.doc-pf-break { break-before:page; page-break-before:always; }'
+            + ' @media print { #tab-print-area .doc-sec.doc-pf-break, #tab-print-area tr.doc-pf-break { break-before:page; page-break-before:always; }'
             + '   #tab-print-area .doc-sec { break-after:avoid; page-break-after:avoid; } }';
         document.head.appendChild(st);
     };
@@ -171,8 +215,7 @@
         ensureStyle();
         var units = markUnits(paper);
         // 새 쪽 표시도 사본에 같이 가도록 화면 구역 제목에 붙여 둔다(사본은 화면 DOM 의 복사)
-        var br = breaksOf();
-        paper.querySelectorAll('.doc-sec').forEach(function (s) { s.classList.toggle('doc-pf-break', !!br[secKey(s)]); });
+        applyBreaks(paper);
         var res = null, measStyle = null;
         try {
             window._preparePrintTab('tab-document');
@@ -350,7 +393,7 @@
     var isOn = function () { return localStorage.getItem(LS_ON) === '1'; };
     var _last = null;
     var clearMarks = function (paper) {
-        paper.querySelectorAll('.doc-pf-mark, .doc-pf-bar, .doc-pf-brk, .doc-pf-over').forEach(function (el) { el.remove(); });
+        paper.querySelectorAll('.doc-pf-mark, .doc-pf-bar, .doc-pf-brk, .doc-pf-over, .doc-pf-lab').forEach(function (el) { el.remove(); });
         paper.querySelectorAll('tr.doc-pf-start').forEach(function (tr) {
             tr.classList.remove('doc-pf-start');
             if (tr.lastElementChild) tr.lastElementChild.removeAttribute('data-pf-lab');
@@ -369,7 +412,7 @@
             + '<button onclick="window._docPrintFitShrink()" title="' + _esc(_t('쪽 수가 하나 줄어드는 가장 큰 배율을 찾아 맞춘다', 'Find the largest scale that saves a page')) + '">📐 ' + _t('쪽 수 줄이기', 'Save a page') + '</button>'
             + '<label title="' + _esc(_t('한 쪽보다 큰 사진·도면을 한 쪽 안에 들어가게 줄여 찍는다', 'Shrink photos taller than a page')) + '"><input type="checkbox"' + (fitPhotosOn() ? ' checked' : '')
             + ' onchange="window._docPrintFitSet(\'fitPhotos\', this.checked)"> ' + _t('사진을 한 쪽에 맞춤', 'Fit photos to a page') + '</label>'
-            + '<span style="color:#868e96;">' + _t('구역 제목에 마우스를 올리면 ⤓ 새 쪽 — 그 구역을 새 쪽에서 시작', 'Hover a section title → ⤓ start it on a new page') + '</span>'
+            + '<span style="color:#868e96;">' + _t('쪽 꼬리표(▲ 끝 · 시작 ▼)를 위 줄로 끌면 그 줄부터 새 쪽 · 구역 제목의 ⤓ 새 쪽', 'Drag a page tag up to break earlier · ⤓ on a section title') + '</span>'
             + '<span style="flex:1"></span>'
             + '<button onclick="window._docPrintPreview(false)">' + _t('끄기', 'Off') + '</button>';
     };
@@ -406,13 +449,20 @@
         r.starts.forEach(function (st) {
             var el = paper.querySelector('[data-pf-i="' + st.i + '"]');
             if (!el) return;
+            var man = el.classList.contains('doc-pf-break');   // 사람이 정한 나눔(구역 ⤓ 새 쪽 · 끌어 놓은 줄)
+            var lab = document.createElement('span');
+            lab.className = 'doc-pf-lab doc-noprint' + (man ? ' man' : '');
+            lab.setAttribute('data-pf-drag', String(st.i));
+            lab.textContent = st.label + (man ? ' ✋' : '');
+            lab.title = man ? _t('직접 나눈 자리 — 끌어서 옮기기 · 두 번 눌러 지우기(원래 나눔으로)', 'Manual break — drag to move · double-click to remove')
+                            : _t('끌어서 위 줄로 옮기면 그 줄부터 새 쪽 (인쇄에도 그대로)', 'Drag up to start the page earlier');
             if (el.tagName === 'TR') {
                 el.classList.add('doc-pf-start');
-                if (el.lastElementChild) el.lastElementChild.setAttribute('data-pf-lab', st.label);
+                if (el.lastElementChild) el.lastElementChild.appendChild(lab);
             } else {
                 var m = document.createElement('div');
                 m.className = 'doc-pf-mark doc-noprint';
-                m.textContent = st.label;
+                m.appendChild(lab);
                 el.parentNode.insertBefore(m, el);
             }
         });
@@ -458,6 +508,130 @@
         if (!Object.keys(f.breaks).length) delete f.breaks;
         dirty(); paint();
     };
+    // ── 쪽 꼬리표 끌기 (2026-12-09 사용자 요청 "페이지 구분 점선을 마우스로 끌어 페이지 변경") ──────────
+    //  위로 끌어 놓으면 그 줄(또는 구역)부터 새 쪽 — 구역은 기존 breaks, 표 줄은 rowBreaks('구역#n번째 줄').
+    //  아래로는 못 간다(이 쪽에 더 들어갈 자리가 없어 크롬이 따르지 않는다) — 직접 나눈 자리를 아래로 끌면 그 나눔을 지우고,
+    //  그래도 놓은 줄이 새 나눔보다 위면 그 줄에 다시 건다. 구역 첫 줄에 놓으면 구역 제목째(제목만 남지 않게).
+    var unitKey = function (paper, el) {
+        var hit = null;
+        keysOf(paper).forEach(function (u, idx, arr) {
+            if (u.el !== el) return;
+            // 구역 바로 다음 첫 줄이면 구역 제목에 건다
+            if (!u.sec && idx > 0 && arr[idx - 1].sec && /#1$/.test(u.key)) hit = arr[idx - 1];
+            else hit = u;
+        });
+        return hit;
+    };
+    var setManual = function (u, on) {
+        var f = fitOf(true), map;
+        if (u.sec) { map = f.breaks = f.breaks || {}; } else { map = f.rowBreaks = f.rowBreaks || {}; }
+        var k = u.key.slice(2);
+        if (on) map[k] = true; else delete map[k];
+        if (f.breaks && !Object.keys(f.breaks).length) delete f.breaks;
+        if (f.rowBreaks && !Object.keys(f.rowBreaks).length) delete f.rowBreaks;
+    };
+    var unitAt = function (paper, x, y) {
+        var el = document.elementFromPoint(x, y);
+        el = el && el.closest ? el.closest('[data-pf-i]') : null;
+        if (!el || !paper.contains(el)) return null;
+        if (el.tagName !== 'TR' && !el.classList.contains('doc-sec')) return null;
+        return el;
+    };
+    var _drag = null;
+    document.addEventListener('mousedown', function (ev) {
+        var lab = ev.target && ev.target.closest && ev.target.closest('#doc-page-body .doc-pf-lab');
+        if (!lab || ev.button !== 0) return;
+        var paper = lab.closest('.doc-paper');
+        var from = paper && paper.querySelector('[data-pf-i="' + lab.getAttribute('data-pf-drag') + '"]');
+        if (!from) return;
+        ev.preventDefault();
+        _drag = { paper: paper, from: from, target: null, moved: false, x0: ev.clientX, y0: ev.clientY };
+    }, true);
+    // 끌면서 화면 위·아래 끝으로 가면 문서를 따라 굴린다(멀리 있는 줄에도 놓을 수 있게)
+    var scrollerOf = function (el) {
+        for (var s = el; s && s !== document.body; s = s.parentElement) {
+            var cs = getComputedStyle(s);
+            if (/(auto|scroll)/.test(cs.overflowY) && s.scrollHeight > s.clientHeight) return s;
+        }
+        return document.scrollingElement;
+    };
+    var _autoTimer = null;
+    var autoScroll = function () {
+        if (!_drag || _drag.lastY == null) return;
+        var sc = _drag.scroller, r = sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : sc.getBoundingClientRect();
+        var edge = 48, dy = 0;
+        if (_drag.lastY < r.top + edge) dy = -Math.ceil((r.top + edge - _drag.lastY) / 3);
+        else if (_drag.lastY > r.bottom - edge) dy = Math.ceil((_drag.lastY - (r.bottom - edge)) / 3);
+        if (dy) sc.scrollTop += dy;
+    };
+    document.addEventListener('mousemove', function (ev) {
+        if (!_drag) return;
+        _drag.lastY = ev.clientY;
+        if (!_drag.scroller) { _drag.scroller = scrollerOf(_drag.paper); clearInterval(_autoTimer); _autoTimer = setInterval(autoScroll, 30); }
+        if (!_drag.moved && Math.abs(ev.clientY - _drag.y0) < 4) return;
+        _drag.moved = true;
+        document.getElementById('doc-page-body').classList.add('doc-pf-dragging');
+        var t = unitAt(_drag.paper, _drag.x0 > 0 ? Math.min(Math.max(ev.clientX, _drag.paper.getBoundingClientRect().left + 20), _drag.paper.getBoundingClientRect().right - 20) : ev.clientX, ev.clientY);
+        if (_drag.target && _drag.target !== t) _drag.target.classList.remove('doc-pf-drop', 'no');
+        _drag.target = t;
+        if (t) {
+            t.classList.add('doc-pf-drop');
+            var down = +t.getAttribute('data-pf-i') > +_drag.from.getAttribute('data-pf-i');
+            t.classList.toggle('no', down && !_drag.from.classList.contains('doc-pf-break'));
+        }
+    }, true);
+    document.addEventListener('mouseup', function (ev) {
+        if (!_drag) return;
+        var d = _drag; _drag = null;
+        clearInterval(_autoTimer); _autoTimer = null;
+        var body = document.getElementById('doc-page-body');
+        if (body) body.classList.remove('doc-pf-dragging');
+        if (d.target) d.target.classList.remove('doc-pf-drop', 'no');
+        if (!d.moved || !d.target || d.target === d.from) return;
+        window._docPrintFitMove(+d.from.getAttribute('data-pf-i'), +d.target.getAttribute('data-pf-i'));
+    }, true);
+    document.addEventListener('dblclick', function (ev) {
+        var lab = ev.target && ev.target.closest && ev.target.closest('#doc-page-body .doc-pf-lab.man');
+        if (!lab) return;
+        var paper = lab.closest('.doc-paper');
+        var from = paper && paper.querySelector('[data-pf-i="' + lab.getAttribute('data-pf-drag') + '"]');
+        var u = from && unitKey(paper, from);
+        if (!u) return;
+        setManual(u, false);
+        dirty(); paint();
+        _toast(_t('직접 나눈 자리를 지웠습니다', 'Manual break removed'), 'info');
+    }, true);
+    // 쪽 시작 줄(번호 fromI)을 줄 toI 로 — 하네스도 이 함수를 부른다(마우스 끌기와 같은 길)
+    window._docPrintFitMove = function (fromI, toI) {
+        var paper = document.querySelector('#doc-page-body .doc-paper');
+        if (!paper) return false;
+        var from = paper.querySelector('[data-pf-i="' + fromI + '"]'), to = paper.querySelector('[data-pf-i="' + toI + '"]');
+        if (!from || !to || from === to) return false;
+        var uTo = unitKey(paper, to);
+        if (!uTo) { _toast(_t('표 줄이나 구역 제목에 놓아 주세요', 'Drop on a table row or section title'), 'warning'); return false; }
+        var manual = from.classList.contains('doc-pf-break'), uFrom = manual ? unitKey(paper, from) : null;
+        if (toI < fromI) {
+            if (uFrom) setManual(uFrom, false);
+            setManual(uTo, true);
+            dirty(); paint();
+            return true;
+        }
+        // 아래로
+        if (!uFrom) {
+            _toast(_t('아래로는 옮길 수 없습니다 — 이 쪽에 더 들어갈 자리가 없습니다. 배율을 줄여 보세요', 'Cannot move down — no room on this page; try a smaller scale'), 'warning');
+            return false;
+        }
+        setManual(uFrom, false);
+        var r = measure(scaleOf(), fitPhotosOn());
+        // 지운 뒤 저절로 나뉘는 자리보다 위면 놓은 줄에 다시 건다
+        var nextStart = r && r.starts.map(function (s) { return s.i; }).filter(function (i) { return i > fromI - 1; }).sort(function (a, b) { return a - b; })[0];
+        var toNow = +to.getAttribute('data-pf-i');
+        if (nextStart == null || toNow < nextStart) setManual(uTo, true);
+        else _toast(_t('거기까지는 한 쪽에 안 들어가 원래 나눔으로 돌렸습니다', 'Does not fit — back to the automatic break'), 'info');
+        dirty(); paint();
+        return true;
+    };
+
     // 지금보다 한 쪽이라도 줄어드는 가장 큰 배율
     window._docPrintFitShrink = function () {
         var cur = scaleOf(), fp = fitPhotosOn();
