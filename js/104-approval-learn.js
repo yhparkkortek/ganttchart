@@ -29,7 +29,9 @@
     var BACKEND = 'http://127.0.0.1:5000';
 
     window.APV_LEARN = window.APV_LEARN || {
-        maxDocs: 2,
+        maxDocs: 3,
+        myLimit: 300,                                 // 내 기안함에서 볼 최근 문서 수(목록 조회 1회)
+        qaMine: /내\s*이름|내가\s*(쓴|작성|올린|기안|만든)|내\s*기안|나의\s*기안|내\s*결재\s*문서|내\s*문서/,
         maxKeywords: 8,                               // 이 프로젝트 문서를 찾을 검색어 수 상한(검색어 하나 = 목록 조회 1회)
         genericWords: /전자\s*결재|결재|문서|기안|양식|학습|해\s*줘|해줘|배워|배우|좀|이|이번|프로젝트|현황|다음|하나씩|모두|전부|모든|[?？!.]/g,                                   // 양식 하나에 읽을 지난 문서 수(문서 하나 읽기 실측 약 15초)
         rel: 'App_Config/ApprovalLearned.json',       // 팀 공용 — 누가 배워도 모두가 쓴다
@@ -62,8 +64,10 @@
     // ── 앱 정보(사실) — 맞댈 재료 ───────────────────────────────────────────────
     //   ref 는 저장되는 열쇠다: meta:키 · meta:키#n('>' 로 나눈 n번째 조각) · meta:키#,n(쉼표 n번째) ·
     //   spec:라벨 · summary:키 · mat:구분.칸 · user
-    function factList() {
-        var out = [], pm = window.projectMeta || {}, td = window.tabData || {};
+    //   ctx 를 주면 그 프로젝트 파일(읽기만)의 값 — 다른 프로젝트 문서는 **그 프로젝트** 정보와 맞댄다
+    function factList(ctx) {
+        ctx = ctx || {};
+        var out = [], pm = ctx.pm || window.projectMeta || {}, td = ctx.td || window.tabData || {};
         var push = function (ref, v, label, pri) { v = String(v == null ? '' : v).trim(); if (v.length >= 2 && v !== '-') out.push({ ref: ref, v: v, label: label, pri: pri }); };
         Object.keys(pm).forEach(function (k) {
             var v = pm[k];
@@ -77,11 +81,12 @@
             var v = td.summary[k]; if (v == null || typeof v === 'object') return;
             push('summary:' + k, v, T('개요 > ', 'summary > ') + k, 2);
         });
-        (td.briefSpec || []).forEach(function (r) {
+        var bsu = td.briefSpecByUnit || {}, bs = (!ctx.td && td.briefSpec) || bsu[ctx.unit || ''] || bsu[Object.keys(bsu)[0]] || td.briefSpec || [];
+        bs.forEach(function (r) {
             var lab = String(r.sub || r.type || '').trim(); if (!lab) return;
             push('spec:' + lab, r.modelA || r.modelB || r.modelC, T('고객 사양 > ', 'spec > ') + lab, 3);
         });
-        var models = td.projectModels || [], au = window.mcActiveUnit || '';
+        var models = td.projectModels || [], au = ctx.td ? (ctx.unit || '') : (window.mcActiveUnit || '');
         var m = models.find(function (x) { return x && x.unitId === au; }) || models[0];
         ((m && m.materials) || td.projectMaterials || []).forEach(function (r) {
             if (!r || !r.category) return;
@@ -101,7 +106,7 @@
         out.models = mods;
         return out;
     }
-    function factMap() { var o = {}; factList().forEach(function (f) { if (!(f.ref in o)) o[f.ref] = f; }); return o; }
+    function factMap(facts) { var o = {}; (facts || factList()).forEach(function (f) { if (!(f.ref in o)) o[f.ref] = f; }); return o; }
     window._apvFactList = factList;
 
     // ── 칸 값 하나 → 규칙 후보 ─────────────────────────────────────────────────
@@ -144,10 +149,10 @@
             used.push(f);
             tpl = tpl.slice(0, at) + '\u0000' + (used.length - 1) + '\u0001' + tpl.slice(at + f.v.length);
         });
-        if (!used.length) return byLabel(label, v) || { kind: 'none', v: v };
+        if (!used.length) return byLabel(label, v, facts) || { kind: 'none', v: v };
         var left = tpl.replace(/\u0000\d+\u0001/g, '');
         var letters = left.replace(/[^0-9A-Za-z가-힣]/g, '').length, total = v.replace(/[^0-9A-Za-z가-힣]/g, '').length || 1;
-        if (letters / total > P.leftoverMax) return byLabel(label, v) || { kind: 'partial', v: v, used: used };
+        if (letters / total > P.leftoverMax) return byLabel(label, v, facts) || { kind: 'partial', v: v, used: used };
         // 사람 칸: 지금 사용자와 같은 이름이면 '지금 사용자'(다른 팀원이 써도 맞게)
         if (used.length === 1 && left.trim() === '' && P.userLabelRe.test(label) && window.currentUserName && used[0].v === String(window.currentUserName).trim()) {
             return { kind: 'rule', rule: { from: 'user' }, why: T('지난 문서의 이 칸 = 작성한 사람', 'the author') };
@@ -156,16 +161,16 @@
         return { kind: 'rule', rule: { from: 'tpl', tpl: out }, why: used.map(function (f) { return '"' + f.v + '" = ' + f.label; }).join(' · ') };
     }
     // 값은 달라도 칸 이름이 앱 칸과 같으면(지난 문서 뒤로 사양이 바뀐 경우) 그 앱 칸을 제안 — 사람이 두 값을 보고 고른다
-    function byLabel(label, v) {
+    function byLabel(label, v, facts) {
         var k = nz(label).replace(/[*＊:：]/g, '');
         var refs = (P.labelAlias || {})[k] ? P.labelAlias[k].slice() : [];
-        var map = factMap();
+        var map = factMap(facts);
         if (!refs.length) Object.keys(map).forEach(function (r) { if (/^spec:/.test(r) && nz(r.slice(5)) === k) refs.push(r); });
         for (var i = 0; i < refs.length; i++) {
             var f = map[refs[i]];
             if (!f) continue;
             return { kind: 'rule', rule: { from: 'tpl', tpl: '{' + refs[i] + '}' }, byLabel: true, v: v,
-                     why: T('칸 이름이 ' + f.label + ' 와 같음 — 지난 값 "' + v.slice(0, 30) + '" · 지금 앱 값 "' + f.v.slice(0, 30) + '"', 'same field name as ' + f.label) };
+                     why: T('칸 이름이 ' + f.label + ' 와 같음 — 지난 값 "' + v.slice(0, 30) + '" · 그 프로젝트 앱 값 "' + f.v.slice(0, 30) + '"', 'same field name as ' + f.label) };
         }
         return null;
     }
@@ -206,6 +211,7 @@
 
     // ── 저장소 ────────────────────────────────────────────────────────────────
     var _store = { v: 1, forms: {} };
+    var _mode = 'project';   // 마지막으로 본 현황이 '내 기안' 이면 '다음 양식' 도 내 기안 목록 순서로
     async function load() {
         var d = null;
         try { if (window._storageMode && window._storageMode() === 'nas' && window.nasAppFile) d = await window.nasAppFile.get(P.rel, { json: true }); } catch (e) { d = null; }
@@ -303,6 +309,72 @@
         Object.keys(g).forEach(function (k) { g[k].sort(function (a, b) { return String(b.draftedAt || '').localeCompare(String(a.draftedAt || '')); }); });
         return g;
     }
+    // 👤 [2026-12-09 사용자 요청 "내 이름으로 작성된 기안부터 훑어줘"] 내 기안함(box=draft)을 양식별로 — 문서마다 어느 프로젝트 것인지
+    //    제목을 프로젝트 색인의 낱말(모델·파일 이름·고객사 조각·메일 키워드, 4자 이상)과 맞대 정한다. 여러 프로젝트에 흔한 낱말은 뺀다.
+    var _myCache = null, _idxTok = null, _fileCache = {};
+    async function myDrafts() {
+        if (_myCache && Date.now() - _myCache.at < 10 * 60000) return _myCache.docs;
+        var res = await fetch(BACKEND + '/gw/approval/doclist?box=draft&duration=all&limit=' + P.myLimit);
+        var d = await res.json();
+        if (!d || d.ok === false) throw new Error((d && d.message) || T('내 기안함을 읽지 못했습니다', 'could not read my drafts'));
+        _myCache = { at: Date.now(), docs: d.docs || [], total: d.total || 0 };
+        return _myCache.docs;
+    }
+    async function indexTokens() {
+        if (_idxTok) return _idxTok;
+        var idx = [];
+        try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
+        var list = idx.map(function (e) {
+            var raw = [e.model, String(e.file_name || '').replace(/\.json$/i, '')].concat(String(e.customer || '').split('>'));
+            String(e.file_name || '').replace(/\.json$/i, '').split(/[_\s]+/).forEach(function (x) { raw.push(x); });
+            var kw = e.keywords; if (typeof kw === 'string') { try { kw = JSON.parse(kw.replace(/'/g, '"')); } catch (er) { kw = kw.split(','); } }
+            (kw || []).forEach(function (x) { raw.push(x); });
+            var toks = {};
+            raw.forEach(function (x) { x = nz(x); if (x.length >= 4 && /[a-z가-힣]/.test(x) && x.length <= 40) toks[x] = 1; });
+            return { e: e, toks: Object.keys(toks) };
+        });
+        var freq = {};
+        list.forEach(function (it) { it.toks.forEach(function (k) { freq[k] = (freq[k] || 0) + 1; }); });
+        var lim = Math.max(2, Math.ceil(list.length * 0.15));
+        list.forEach(function (it) { it.toks = it.toks.filter(function (k) { return freq[k] <= lim; }); });
+        _idxTok = list;
+        return list;
+    }
+    function projectOf(doc, list) {
+        var title = nz(doc.title), best = null, bestS = 0, tie = false;
+        list.forEach(function (it) {
+            var s = 0; it.toks.forEach(function (k) { if (title.indexOf(k) >= 0) s += k.length; });
+            if (s > bestS) { bestS = s; best = it.e; tie = false; } else if (s && s === bestS && best && best.file_name !== it.e.file_name) tie = true;
+        });
+        return (best && !tie) ? best : null;
+    }
+    async function ctxOf(entry) {
+        if (!entry) return null;
+        if (window.currentDriveFileId && entry.drive_file_id === window.currentDriveFileId) return { open: true, label: (window.projectMeta || {}).프로젝트명 || entry.file_name };
+        var rel = (entry.team ? entry.team + '/' : '') + entry.file_name;
+        if (_fileCache[rel] !== undefined) return _fileCache[rel];
+        var d = null;
+        try { d = window.nasAppFile ? await window.nasAppFile.get(rel, { json: true }) : null; } catch (e) { d = null; }
+        var c = d ? { open: false, pm: d.projectMeta || {}, td: d.tabData || {}, label: (d.projectMeta || {}).프로젝트명 || entry.file_name } : null;
+        if (c) { var u = (c.td.projectModels || [])[0]; c.unit = (u && u.unitId) || ''; }
+        _fileCache[rel] = c;
+        return c;
+    }
+    window.apvLearnMine = async function (say) {
+        if (!(await ensureLogin(say))) return { ok: false, message: T('그룹웨어 로그인이 필요합니다.', 'Groupware login required.') };
+        (say || function () {})(T('내 기안함을 읽는 중…', 'Reading my drafts…'));
+        var docs = await myDrafts(), list = await indexTokens();
+        var g = groupByForm(docs);
+        var rows = Object.keys(g).map(function (k) {
+            var s = stateOf(k), pc = {};
+            g[k].forEach(function (d) { var e = projectOf(d, list); var nm = e ? String(e.customer || e.model || e.file_name) : T('(프로젝트 모름)', '(unknown)'); pc[nm] = (pc[nm] || 0) + 1; });
+            var projs = Object.keys(pc).sort(function (a, b) { return pc[b] - pc[a]; });
+            return { key: k, n: g[k].length, latest: g[k][0], hand: s.hand, learned: s.learned, projects: projs.slice(0, 2).map(function (x) { return x + ' ' + pc[x]; }).join(', ') + (projs.length > 2 ? T(' 외 ' + (projs.length - 2), ' +' + (projs.length - 2)) : '') };
+        });
+        rows.sort(function (a, b) { return b.n - a.n; });
+        return { ok: true, mine: true, rows: rows, total: docs.length, all: (_myCache || {}).total || docs.length };
+    };
+
     var _noFields = {};   // 이번 세션에 읽어 보니 칸이 없던 양식 — '다음 양식' 에서 건너뛴다
     function pickable(r, cur) { return r.key !== cur && r.key !== '기안서' && !_noFields[r.key] && r.hand + r.learned === 0; }
     // 칸 있는 양식이 나올 때까지(최대 3개) — 칸 없는 양식은 그 사실만 모아 알린다
@@ -340,22 +412,28 @@
         if (!(await ensureLogin(say))) return { ok: false, message: T('그룹웨어 로그인이 필요합니다.', 'Groupware login required.') };
         if (window.collectTabData) { try { window.collectTabData(); } catch (e) { /* 있는 값으로 */ } }
         var pd = await projectDocs(), g = groupByForm(pd.docs);
-        var docs = g[key];
-        if (!docs || !docs.length) {
-            var alt = Object.keys(g).find(function (k) { return nz(k) === nz(key) || nz(k).indexOf(nz(key)) >= 0; });
-            if (alt) { key = alt; docs = g[alt]; }
-        }
-        if (!docs || !docs.length) return { ok: false, message: T('이 프로젝트에 "' + key + '" 문서가 없어 배울 수 없습니다 — 그 양식을 쓴 프로젝트를 열고 학습해 주세요. (남의 프로젝트 값은 이 프로젝트 정보와 맞댈 수 없습니다)', 'No documents of this form in the open project.') };
-        var facts = factList(), reads = [];
-        for (var i = 0; i < docs.length && reads.length < P.maxDocs; i++) {
-            var d = docs[i];
+        var mineG = {}, list = [];
+        try { mineG = groupByForm(await myDrafts()); list = await indexTokens(); } catch (e) { mineG = {}; }
+        var keyOf = function (gg) { return Object.keys(gg).find(function (k) { return nz(k) === nz(key); }) || Object.keys(gg).find(function (k) { return nz(k).indexOf(nz(key)) >= 0; }); };
+        if (!g[key] && !mineG[key]) { var alt = keyOf(g) || keyOf(mineG); if (alt) key = alt; }
+        // 열린 프로젝트 문서 먼저, 그다음 내 기안(프로젝트를 알아낸 것만) — 각 문서는 **그 문서의 프로젝트** 정보와 맞댄다
+        var cand = [], seenId = {};
+        (g[key] || []).forEach(function (d) { if (!seenId[d.id]) { seenId[d.id] = 1; cand.push({ d: d, entry: null, open: true }); } });
+        (mineG[key] || []).forEach(function (d) { if (seenId[d.id]) return; var e = projectOf(d, list); if (e) { seenId[d.id] = 1; cand.push({ d: d, entry: e }); } });
+        var docs = cand.map(function (c) { return c.d; });
+        if (!docs || !docs.length) return { ok: false, message: T('"' + key + '" 문서를 이 프로젝트와 내 기안함(최근 ' + P.myLimit + '건, 프로젝트를 알아낸 것)에서 찾지 못했습니다 — 그 양식을 쓴 프로젝트를 열고 학습해 주세요.', 'No documents of this form found.') };
+        var reads = [], tried = 0;
+        for (var i = 0; i < cand.length && reads.length < P.maxDocs && tried < P.maxDocs + 3; i++) {
+            var d = cand[i].d, cx = cand[i].open ? { open: true, label: (window.projectMeta || {}).프로젝트명 || '' } : await ctxOf(cand[i].entry);
+            if (!cx) continue;
+            tried++;
             say('📜 ' + (d.docNum || ('id:' + d.id)) + T(' 읽는 중… (' + (reads.length + 1) + '/' + Math.min(P.maxDocs, docs.length) + ')', ' reading…'));
             try {
                 var r = await fetch(BACKEND + '/gw/approval/read?' + (d.docNum ? 'docNum=' + encodeURIComponent(d.docNum) : 'docId=' + encodeURIComponent(d.id)));
                 var j = await r.json();
                 if (!j || !j.ok) continue;
                 var f = {}; Object.keys(j.bodyFields || {}).forEach(function (k) { f[k] = j.bodyFields[k]; }); Object.keys(j.fields || {}).forEach(function (k) { f[k] = j.fields[k]; });
-                reads.push({ doc: d, fields: f, draftIso: String(d.draftedAt || '').slice(0, 10) });
+                reads.push({ doc: d, fields: f, draftIso: String(d.draftedAt || '').slice(0, 10), facts: cx.open ? factList() : factList(cx), proj: cx.label });
             } catch (e) { /* 다음 문서 */ }
         }
         if (!reads.length) return { ok: false, message: T('문서를 읽지 못했습니다(그룹웨어 응답 없음).', 'Could not read documents.') };
@@ -367,13 +445,14 @@
         }
         var cat = (window.APPROVAL_FIELD_SOURCES || {})[key] || {};
         var items = labels.map(function (l) {
-            var per = reads.map(function (rd) { return l in rd.fields ? learnValue(l, rd.fields[l], facts, rd.draftIso) : { kind: 'empty' }; });
+            var per = reads.map(function (rd) { return l in rd.fields ? learnValue(l, rd.fields[l], rd.facts, rd.draftIso) : { kind: 'empty' }; });
             var vals = reads.map(function (rd) { return String(rd.fields[l] == null ? '' : rd.fields[l]); });
             var hand = cat[l] && !cat[l]._learned ? cat[l] : null;
             var dcs = hand ? { kind: 'hand', why: T('손으로 적은 규칙이 있음(그대로 씀)', 'hand-written rule exists') } : decide(l, per);
             return { label: l, vals: vals, d: dcs };
         });
-        return { ok: true, key: key, docs: reads.map(function (r) { return r.doc; }), items: items, project: (window.projectMeta || {}).프로젝트명 || '' };
+        var projs = reads.map(function (r) { return r.proj; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+        return { ok: true, key: key, docs: reads.map(function (r) { return r.doc; }), items: items, project: projs.join(', '), projects: projs };
     };
 
     // ── 미리보기·승인 창 ───────────────────────────────────────────────────────
@@ -405,7 +484,7 @@
         if (window.bringModalToFront) window.bringModalToFront('apvlearn-box');
         document.getElementById('apvlearn-title').textContent = '📚 ' + T('양식 학습 — ', 'Learn form — ') + res.key;
         var docs = res.docs.map(function (d) { return esc(d.docNum || ('id:' + d.id)); }).join(', ');
-        var h = '<div style="font-size:12px; color:#555; margin-bottom:8px;">' + T('이 프로젝트(' + esc(res.project) + ')의 지난 문서 ' + docs + ' 를 읽고 칸마다 앱 정보와 맞댔습니다(AI 0회). 체크한 규칙만 팀 공용으로 저장되고, 손으로 적은 규칙은 그대로 둡니다. 저장해도 그룹웨어엔 아무것도 쓰지 않습니다.', 'Read past documents and matched each field against app data. Only checked rules are saved.') + '</div>';
+        var h = '<div style="font-size:12px; color:#555; margin-bottom:8px;">' + T('지난 문서 ' + docs + ' (프로젝트: ' + esc(res.project) + ') 를 읽고 칸마다 **그 문서의 프로젝트** 앱 정보와 맞댔습니다(AI 0회). 체크한 규칙만 팀 공용으로 저장되고, 손으로 적은 규칙은 그대로 둡니다. 저장해도 그룹웨어엔 아무것도 쓰지 않습니다.', 'Read past documents and matched each field against app data. Only checked rules are saved.') + '</div>';
         h += '<table class="concept-table" style="width:100%; table-layout:fixed;"><thead><tr><th style="width:36px;">' + T('적용', 'Use') + '</th><th style="width:20%;">' + T('칸', 'Field') + '</th><th style="width:26%;">' + T('지난 문서 값', 'Past value') + '</th><th style="width:24%;">' + T('제안', 'Proposal') + '</th><th>' + T('근거', 'Why') + '</th></tr></thead><tbody>';
         res.items.forEach(function (it, i) {
             var d = it.d, can = d.kind === 'rule';
@@ -451,7 +530,7 @@
     window._apvLearnNext = async function () {
         var msg = document.getElementById('apvlearn-msg');
         var say = function (m) { if (msg) msg.textContent = m; };
-        var st = await window.apvLearnStatus(say);
+        var st = _mode === 'mine' ? await window.apvLearnMine(say) : await window.apvLearnStatus(say);
         if (!st.ok) { say('⚠️ ' + st.message); return; }
         var cur = window._apvLearnCur && window._apvLearnCur.key;
         var res = await learnNext(st, cur, say);
@@ -483,6 +562,18 @@
 
     // ── AI 문답 입구 ──────────────────────────────────────────────────────────
     function statusText(st) {
+        if (st.mine) {
+            var M = ['📚 **' + T('내 기안 양식', 'My drafts by form') + '** — ' + String(window.currentUserName || '') + T(' 님 기안 최근 ' + st.total + '건(전체 ' + st.all + '건)', ': ' + st.total + ' recent'), '',
+                     '| ' + T('양식', 'Form') + ' | ' + T('내 문서', 'Docs') + ' | ' + T('주로 쓴 프로젝트', 'Projects') + ' | ' + T('규칙', 'Rules') + ' |', '|---|---|---|---|'];
+            st.rows.forEach(function (r) {
+                var rule = r.key === '기안서' ? T('✉️ 봉투(종류 모름)', 'envelope') : r.hand ? T('✋ 손 규칙 ' + r.hand + '칸', 'hand ' + r.hand) + (r.learned ? ' · 📚 ' + r.learned : '') : r.learned ? '📚 ' + T('학습 ' + r.learned + '칸', 'learned ' + r.learned) : T('⬜ 없음', 'none');
+                M.push('| ' + String(r.key).replace(/\|/g, '／') + ' | ' + r.n + ' | ' + String(r.projects || '').replace(/\|/g, '／') + ' | ' + rule + ' |');
+            });
+            var n0 = st.rows.filter(function (r) { return pickable(r, ''); });
+            M.push('', n0.length ? T('💡 "다음 양식 학습해줘" 로 많이 쓴 양식부터 하나씩 배웁니다(문서마다 그 프로젝트 정보와 맞댐, 읽기만). 첫 차례: ' + n0[0].key, 'Ask "learn next form".')
+                                 : T('✅ 내가 쓴 양식은 모두 규칙이 있습니다.', 'All your forms have rules.'));
+            return M.join('\n');
+        }
         var L = ['📚 **' + T('전자결재 양식 학습 현황', 'Approval form learning') + '** — ' + String((window.projectMeta || {}).프로젝트명 || '') + T(' 결재 문서 ' + st.total + '건 (검색어별 ' + st.keyword + ')', ' ' + st.total + ' docs'), '',
                  '| ' + T('양식', 'Form') + ' | ' + T('문서', 'Docs') + ' | ' + T('최근', 'Latest') + ' | ' + T('규칙', 'Rules') + ' |', '|---|---|---|---|'];
         st.rows.forEach(function (r) {
@@ -520,8 +611,10 @@
         window.sendGanttQaMessage = async function () {
             var input = document.getElementById('gantt-qa-input');
             var q = input ? input.value.trim() : '';
-            var isStatus = P.qaStatus.test(q), isNext = P.qaNext.test(q), isLearn = !isStatus && P.qaLearn.test(q) && P.qaScope.test(q);
-            if (!q || q.length > 80 || !(isStatus || isNext || isLearn)) return orig.apply(this, arguments);
+            var me = String(window.currentUserName || '').trim();
+            var isMine = P.qaScope.test(q) && (P.qaMine.test(q) || (me.length >= 2 && q.indexOf(me) >= 0)) && /훑|보여|목록|현황|학습|배워|정리|알려/.test(q);
+            var isStatus = P.qaStatus.test(q), isNext = P.qaNext.test(q), isLearn = !isStatus && !isMine && P.qaLearn.test(q) && P.qaScope.test(q);
+            if (!q || q.length > 80 || !(isStatus || isNext || isLearn || isMine)) return orig.apply(this, arguments);
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
             var render = function () { if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } };
             if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
@@ -534,8 +627,12 @@
             try {
                 if (!window.currentDriveFileId && !(window.projectMeta || {}).프로젝트명) text = T('⚠️ 열린 프로젝트가 없습니다 — 학습은 그 프로젝트의 결재 문서를 그 프로젝트 정보와 맞대는 일이라 프로젝트를 먼저 열어 주세요.', '⚠️ Open a project first.');
                 else {
-                    var st = await window.apvLearnStatus(say);
+                    if (isMine) _mode = 'mine';
+                    else if (isStatus) _mode = 'project';
+                    var st = (_mode === 'mine' && !isLearn) ? await window.apvLearnMine(say) : await window.apvLearnStatus(say);
                     if (!st.ok) text = '⚠️ ' + st.message;
+                    else if (isMine && !/학습|배워/.test(q)) text = statusText(st);
+                    else if (isMine) { var r0 = await learnNext(st, '', say); text = r0.ok ? (window._apvLearnOpen(r0), skippedNote(r0) + learnText(r0)) : skippedNote(r0) + '⚠️ ' + r0.message; }
                     else if (isStatus) text = statusText(st);
                     else {
                         var key = isNext ? '' : findFormInQ(q, st.rows.map(function (r) { return r.key; }));
