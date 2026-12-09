@@ -74,6 +74,14 @@
     }
     function ymd(ts) { if (!ts) return '-'; var d = new Date(ts); return (d.getMonth() + 1) + '/' + d.getDate(); }
     function cell(s) { return String(s == null ? '' : s).replace(/\|/g, '／').replace(/\s+/g, ' ').trim(); }
+    // 화면 이름(GAME 시제품_26년 (LNW향))에 파일 이름의 낱말(SHUFFLER)이 없으면 파일 이름을 같이 — 질문한 이름으로 알아보게
+    function srcName(src) {
+        var lab = cell(src && src.label), f = String((src && src.file) || '').replace(/\.json$/i, '');
+        var fw = (f.toUpperCase().match(/[A-Z][A-Z0-9]{3,}/g) || []).filter(function (w) { return !/^(LNW|MVD|TVD|TPR|BTN|JSON)$/.test(w); });
+        var miss = fw.length && !fw.some(function (w) { return lab.toUpperCase().indexOf(w) >= 0; });
+        return miss && f ? lab + ' (' + cell(f).slice(0, 30) + ')' : lab;
+    }
+    window._qaSrcName = srcName;
 
     // 👥 '내 업무' 판정 전에 명단을 들인다 — 없으면 myNames() 에 계정id 하나뿐이라 실명 담당자와 안 맞아 **조용히 0건**(js/62 와 같은 함정)
     async function ensureMine() {
@@ -270,7 +278,7 @@
         String(pmH.메일키워드 || '').split(/[,，;\n]/).slice(0, 8).forEach(function (w) { akaL.push(w); });   // 메일키워드에 'STELLAR' 같은 부르는 이름이 있다
         var akaSeen = {};
         var aka = akaL.map(function (x) { return String(x || '').trim(); }).filter(function (x) { if (!x || akaSeen[x.toLowerCase()]) return false; akaSeen[x.toLowerCase()] = 1; return true; }).join(' / ');
-        var L = ['🩺 **' + cell(src.label) + '** 프로젝트 점검 (오늘 ' + ymd(today) + ', 간트 칸에서 코드가 셈 — AI 0회)' + (aka ? ' · 이 프로젝트의 다른 이름: ' + cell(aka) : ''), ''];
+        var L = ['🩺 **' + srcName(src) + '** 프로젝트 점검 (오늘 ' + ymd(today) + ', 간트 칸에서 코드가 셈 — AI 0회)' + (aka ? ' · 이 프로젝트의 다른 이름: ' + cell(aka) : ''), ''];
         L.push('■ 현황: 업무(리프) ' + leaves.length + '건 — 한 일 ' + (cnt.done || 0) + ' · 할 일 ' + (cnt.todo || 0) + ' · 막힌 일 ' + (cnt.blocked || 0) + ' · 결정·요청 ' + (cnt.decision || 0)
                + ' (메일에서 들어온 행 ' + leaves.filter(function (x) { return x.mail; }).length + '건 포함)');
         try { var ms = await window._qaNextMilestoneTool({ q: src.open ? '' : String((args && args.q) || '') }); var nm = /다음 마일스톤: ([^\n]+)/.exec(ms.summary || ''); if (nm) L.push('■ 다음 마일스톤: ' + nm[1].replace(/\*\*/g, '')); } catch (e6) { /* 마일스톤 없음 */ }
@@ -348,7 +356,7 @@
         var late = tasks.filter(function (x) { return x.kind !== 'done' && (window._ganttIsOverdue ? window._ganttIsOverdue(x.row, src.ci || {}, today) : (x.e && x.e < today)); });
         var wkName = base === 'lastweek' ? '지난주' : (early ? '지난주~이번 주' : '이번 주');
         var fmtT = function (p) { return hLine(p.x) + ' — ' + cell(p.t).slice(0, 90); };
-        var L = ['🗓 **' + cell(src.label) + '** ' + (mine ? '내 업무 ' : '') + wkName + ' 돌아보기 (' + ymd(lo) + '~' + ymd(hi) + ') · 다음 주 준비 (' + ymd(nlo) + '~' + ymd(nhi) + ') — 간트 칸에서 코드가 모음, AI 0회', ''];
+        var L = ['🗓 **' + srcName(src) + '** ' + (mine ? '내 업무 ' : '') + wkName + ' 돌아보기 (' + ymd(lo) + '~' + ymd(hi) + ') · 다음 주 준비 (' + ymd(nlo) + '~' + ymd(nhi) + ') — 간트 칸에서 코드가 모음, AI 0회', ''];
         L.push('【' + wkName + ' 주요 이슈】');
         L = L.concat(hSect('■ 메일로 들어온 문제점', issues, fmtT, max));
         L = L.concat(hSect('■ 메일로 들어온 주요 사실(핵심내용)', facts, fmtT, max));
@@ -377,7 +385,7 @@
         var stRe = m[2] ? new RegExp('(proto|프로토)\\s*-?\\s*' + m[2] + '(?![a-z])', 'i') : new RegExp('(^|[^a-z])' + m[3] + '([^a-z]|$)', 'i');
         var got = await sourcesFor(q);
         var src = got.srcs[0] || openSrc();
-        var L = ['📦 **' + cell(src.label) + '** ' + stage + ' 이력 (문서 ▸ 샘플 출고 이력 + 간트 — 코드가 모음, AI 0회)', ''];
+        var L = ['📦 **' + srcName(src) + '** ' + stage + ' 이력 (문서 ▸ 샘플 출고 이력 + 간트 — 코드가 모음, AI 0회)', ''];
         // ① 샘플 출고 이력 — 열린 프로젝트만(다른 프로젝트 파일은 tabData 를 들고 있다)
         var td = src.open ? (window.tabData || {}) : (src.td || {});
         // ⓪ [2026-12-08 실측] "이 프로젝트 PP 단계 일정 언제야" — Summary 마일스톤(PP Start/End 계획·실적)을 안 보고 메일만 뒤졌다
@@ -671,7 +679,8 @@
     function whoNames(w) {
         w = String(w || '').trim(); if (!w) return [];
         var m = w.match(/\(([^)]*)\)\s*$/), body = m ? m[1] : w;
-        return body.split(/[,，/·]/).map(function (x) { return x.replace(/\s+/g, '').replace(/(책임|선임|매니저|팀장|파트장|수석|연구원|님)$/g, ''); }).filter(Boolean);
+        // 이름이 안 풀린 역할 코드(SAL·영업 …)는 사람처럼 세지 않고 '담당 미지정' 으로 드러낸다
+        return body.split(/[,，/·]/).map(function (x) { x = x.replace(/\s+/g, '').replace(/(책임|선임|매니저|팀장|파트장|수석|연구원|님)$/g, ''); return /^[A-Z]{2,5}$/.test(x) ? x + T('(담당 미지정)', '(unassigned)') : x; }).filter(Boolean);
     }
     /** 여러 프로젝트를 사람 단위로 합친 막대(전체 프로젝트 모드) — counts: {사람: {n, late, blocked, projects:{}}} */
     function personBars(title, counts) {
@@ -711,7 +720,7 @@
                 L.push('- ' + cell(src.label) + ': ' + ws.slice(0, 6).map(function (w) { var o = by[w]; return cell(w) + ' ' + (o.n - o.done) + (o.late ? T('(지연 ', '(late ') + o.late + ')' : ''); }).join(' · ') + (ws.length > 6 ? T(' 외 ' + (ws.length - 6), ' +' + (ws.length - 6)) : ''));
                 return;
             }
-            L.push('👥 **' + cell(src.label) + '** ' + T('담당자별 업무(리프, 메일 행 제외) ', 'tasks by owner ') + total + T('건', '') + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')));
+            L.push('👥 **' + srcName(src) + '** ' + T('담당자별 업무(리프, 메일 행 제외) ', 'tasks by owner ') + total + T('건', '') + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')));
             ws.slice(0, 25).forEach(function (w) { var o = by[w]; L.push('- ' + cell(w) + ': ' + o.n + T('건 (할 일 ', ' (todo ') + o.todo + T(' · 막힌 일 ', ' · blocked ') + o.blocked + T(' · 결정·요청 ', ' · decision ') + o.decision + T(' · 한 일 ', ' · done ') + o.done + (o.late ? T(' · 지연 ', ' · late ') + o.late : '') + ')'); });
             if (ws.length > 25) L.push(T('- … 외 ' + (ws.length - 25) + '명', '- … more'));
             if (ws.length === 1 && /^PM\(/.test(ws[0])) L.push(T('ℹ️ 담당 구분이 적힌 업무가 없어 전부 PM 으로 셌습니다 — 업무별 담당을 보려면 간트의 구분(HW·SW·기구…)을 채워 주세요.', 'ℹ️ No owner roles set — all counted as PM.'));
@@ -1015,9 +1024,9 @@
     function msOne(src, parsed, now) {
         var ms = src.ms;
         if (!ms && src.open) { var ctx = window._dgCollect ? window._dgCollect() : null; ms = ctx && ctx.milestones; }
-        if (!ms) return ['⚠️ ' + cell(src.label) + ' — ' + T('마일스톤을 읽지 못했습니다.', 'could not read milestones.')];
+        if (!ms) return ['⚠️ ' + srcName(src) + ' — ' + T('마일스톤을 읽지 못했습니다.', 'could not read milestones.')];
         var today = day0(now || new Date()).getTime(), next = null;
-        var L = ['🏁 **' + cell(src.label) + '** ' + T('마일스톤', 'milestones') + (src.open ? '' : T(' (그 프로젝트 파일에서)', ' (from its file)')), '',
+        var L = ['🏁 **' + srcName(src) + '** ' + T('마일스톤', 'milestones') + (src.open ? '' : T(' (그 프로젝트 파일에서)', ' (from its file)')), '',
                  '| ' + T('단계', 'Stage') + ' | ' + T('계획', 'Plan') + ' | ' + T('실적', 'Actual') + ' |', '|---|---|---|'];
         (window.DOC_MILESTONES || []).forEach(function (m) {
             var p = ms.plan[m.stage] || '', a = ms.actual[m.stage] || '', pt = tsOf(p), at = tsOf(a);
@@ -1308,14 +1317,14 @@
                         var pk = window._qaGanttDatesPick(parsed, new Date(), s1), by = {};
                         (pk.rows || []).forEach(function (x) { var w = String(x.who || '').trim() || T('(담당 없음)', '(none)'); by[w] = (by[w] || 0) + 1; });
                         var items = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).map(function (w) { return { label: w, value: by[w] }; });
-                        var bv = items.length ? window._qaViz.bars({ title: s1.label + ' — ' + (parsed.kind && parsed.kind.ko ? parsed.kind.ko : T('업무', 'tasks')) + T(' 담당별', ' by owner'), items: items, unit: T('건', ''), oneColor: true }) : '';
+                        var bv = items.length ? window._qaViz.bars({ title: srcName(s1) + ' — ' + (parsed.kind && parsed.kind.ko ? parsed.kind.ko : T('업무', 'tasks')) + T(' 담당별', ' by owner'), items: items, unit: T('건', ''), oneColor: true }) : '';
                         if (bv) window._qaPushVisual(bv);
                     } catch (e) { /* 그림 없이 */ }
                 });
             }
             if (msParsed && window._qaViz && window._qaPushVisual && (src.srcs || []).length <= 4) {
                 (src.srcs || []).slice(0, 4).forEach(function (s1) {
-                    try { var tv = window._qaViz.timeline({ title: s1.label + ' — ' + T('마일스톤', 'milestones'), stages: msStagesOf(s1) }); if (tv) window._qaPushVisual(tv); } catch (e) { /* 그림 없이 */ }
+                    try { var tv = window._qaViz.timeline({ title: srcName(s1) + ' — ' + T('마일스톤', 'milestones'), stages: msStagesOf(s1) }); if (tv) window._qaPushVisual(tv); } catch (e) { /* 그림 없이 */ }
                 });
             }
             render();
