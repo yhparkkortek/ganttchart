@@ -1101,24 +1101,25 @@
 } else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {
-                hit = !!e && e >= lo && e <= hi;
+                hit = !!e && e >= lo && e <= hi && !(parsed.upto && done);
                 // 메일 행은 사건이지 끝내는 업무가 아니다(지연 판정과 같은 규칙 — GANTT_OVERDUE_POLICY.skipMailRows)
-                if (hit && isMail && P.skipMailRows) { hit = false; mailSkipped++; }
+                // 단 "내일까지 해야 하는 일" 은 메일의 회신·검토도 할 일이다 — 끝나지 않은 메일 업무를 같이(표에 📧)
+                if (hit && isMail && P.skipMailRows && !parsed.upto) { hit = false; mailSkipped++; }
             }
             if (!hit) continue;
             var name = rowName(row, ci);
             if (!name) continue;
             var who = whoOf(row, ci, src);
-            out.push({ g: i, name: name, who: who, start: s, end: e, status: st, done: done });
+            out.push({ g: i, name: (isMail && parsed.upto ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done });
         }
         out.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
-        return { rows: out, mailSkipped: mailSkipped, range: r };
+        return { rows: out, mailSkipped: mailSkipped, range: parsed.upto && r ? [new Date(lo), r[1]] : r };
     };
 
     window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
         var P = window.QA_GANTT_DATES;
         srcs = srcs && srcs.length ? srcs : [openSrc()];
-        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + ' ' : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + parsed.kind.ko + ' ' + T('업무', 'tasks');
+        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + (parsed.upto ? T('까지 ', ' — by ') : ' ') : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + (parsed.upto ? T('해야 할(끝나지 않은)', 'open') : parsed.kind.ko) + ' ' + T('업무', 'tasks');
         var all = [], mailSkipped = 0, range = null;
         srcs.forEach(function (src) {
             var res = window._qaGanttDatesPick(parsed, now, src);
