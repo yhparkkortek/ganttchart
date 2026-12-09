@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>원본저장 요청 모으기 (8종)</title></head><body style="margin:0">
+<!-- 💾 [2026-12-09] 원본저장 최종 점검용 — 진짜 kortek_pm.html 을 iframe 으로 띄우고 합성 프로젝트 값을 넣은 뒤
+     원본저장이 있는 서식마다 _docSaveDocx() 를 눌러 **백엔드로 가는 요청 본문만** 모은다.
+     가짜는 경계에만: fetch(/doc/* 양식 채우기 → 빈 파일로 대답, /file/save-open → 막음), <a download> 클릭, collectTabData(합성값 보호).
+     ⚠️ 저장소를 'drive'(로그인 없음)로 돌려 두어 앱이 NAS 에 붙지 않게 한다.
+     실행: python -m http.server 8935 (저장소 폴더) 뒤
+           chrome --headless=new --window-size=1400,900 --virtual-time-budget=90000 --dump-dom http://localhost:8935/tests/doc-original-capture.html
+           → <pre id="out"> 의 JSON 을 파일로 두고  python -I tests/doc_original_render.py <그 파일> <출력폴더>  -->
+<pre id="out">running…</pre>
+<script>
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+localStorage.setItem('gantt_storage_backend', 'drive');
+var f = document.createElement('iframe');
+f.style.cssText = 'border:0;width:1400px;height:900px;';
+f.src = '../kortek_pm.html?origcap=1';
+document.body.insertBefore(f, document.body.firstChild);
+var ENDPOINTS = /\/doc\/(docx|sample-report-docx|stage-dr-pptx|label-spec-xlsx|model-spec-xlsx|product-spec-docx|xlsx-fill|docx-fill)(\?|$)/;
+f.onload = async function () {
+  await sleep(3000);
+  var W = f.contentWindow, D = f.contentDocument, outEl = document.getElementById('out');
+  var caps = [], cur = null, log = [];
+  try {
+    var origFetch = W.fetch;
+    W.fetch = async function (url, init) {
+      var s = String(url);
+      if (/\/file\/save-open/.test(s)) return new W.Response('{"ok":false}', { status: 404 });
+      if (ENDPOINTS.test(s) && init && init.method === 'POST') {
+        caps.push({ id: cur, r: { url: s.replace(/^.*?:\d+/, '').split('?')[0], body: typeof init.body === 'string' ? init.body : null } });
+        return new W.Response(new W.Blob(['PK']), { status: 200 });
+      }
+      if (/:5000\//.test(s)) return new W.Response('{"ok":false}', { status: 404 });   // 그 밖 백엔드(NAS·도안 목록 등)는 없음으로
+      return origFetch.apply(this, arguments);
+    };
+    W.HTMLAnchorElement.prototype.click = function () { if (this.download) return; };
+    W.confirm = function () { return false; };
+    W.collectTabData = function () {};
+    // ── 합성 프로젝트 ──
+    var pm = W.projectMeta = W.projectMeta || {};
+    Object.assign(pm, { '고객사': 'ACME', '프로젝트명': 'TEST32 Display', 'KTKPN': '123456', 'KTK모델명': 'KT32-TEST',
+      '고객모델명': 'ACME-32A', '프로젝트코드': 'P2612-01', '팀': '개발3팀', '인치': '32' });
+    var names = ['홍길동', '김하드', '박펌웨', '이기구', '최모듈', '정티에', '강엘씨', '조슬림', '윤커팅', '장금형'];
+    (W.DOC_MEMBER_ROLES || []).forEach(function (r, i) { pm[r.metaKey] = names[i % names.length]; });
+    var td = W.tabData = W.tabData || {};
+    td.documents = {};
+    var ms = {}; (W.DOC_MILESTONES || []).forEach(function (m, i) { ms[m.stage] = { date: '2026-' + String(1 + i).padStart(2, '0') + '-15', actualDate: i < 4 ? '2026-' + String(1 + i).padStart(2, '0') + '-16' : '' }; });
+    td.summary = { purpose: '32인치 터치 디스플레이 신규 개발', volume: '1,200 EA/년', mpDate: '2026-10-01', background: '기존 모델 단종 대응 및 원가 절감', milestones: ms };
+    td.briefSpec = [
+      ['General', 'Product Type', '32" Touch Monitor'], ['', 'Customer', 'ACME'],
+      ['Panel', 'Panel', '[BOE] MV315QHM-N41'], ['', 'Number of Pixel', '1920 x 1080'], ['', 'Brightness(Centre. Min)', '400 nit'],
+      ['', 'Contrast Ratio', '1000:1'], ['', 'Viewing Angle', '89/89/89/89'], ['', 'Color coordinate(x/y)', '0.313 / 0.329'],
+      ['Touch', 'Touch or Glass', 'PCAP'], ['', 'Thickness of Glass', '3mm Chem-strengthened'], ['', 'Touch Controller', 'EETI EXC80'],
+      ['Board · Firmware', 'AD Board', 'KTK-ADB-32'], ['', 'F/W Version', 'V1.00'], ['', 'EDID Check Sum', 'DP 0xB5'],
+      ['Back Light', 'Converter', 'KTK-CONV-24'], ['', 'LED String Current', '120mA'],
+      ['Certification', 'Certification', 'CE, CB, UL, FCC'], ['', 'ESD (Air)', 'No Effect Allowed ±20kV'], ['', 'ESD (Contact)', 'No Effect Allowed ±8kV'],
+      ['Environment', 'Operating Temperature', '0 ~ 40℃'], ['', 'Storage Temperature', '-20 ~ 60℃'],
+      ['Power', 'Input voltage', 'DC 24V 2A = 48W'], ['Power rating(Max)', 'LCD Monitor', '24V 1.5A = 36W'], ['', 'Total', '48W']
+    ].map(function (a) { return { type: a[0], sub: a[1], modelA: a[2], note: '' }; });
+    td.projectModels = [{ unitId: '', KTKPN: '123456', materials: [
+      { category: 'PANEL', ktkPn: '111111', description: '[BOE] MV315QHM-N41', cost: '120' },
+      { category: 'TSP/GLASS', ktkPn: '222222', description: 'TSP PCT> 32 PCAP', cost: '45' },
+      { category: 'TOUCH CTRL', ktkPn: '333333', description: 'EETI EXC80', cost: '8' },
+      { category: 'AD BOARD', ktkPn: '444444', description: 'KTK-ADB-32', cost: '25' },
+      { category: 'CONVERTER', ktkPn: '555555', description: 'KTK-CONV-24', cost: '6' }] }];
+    W.switchTab('document'); await sleep(500);
+    var forms = (W.DOC_FORMS || []).filter(function (x) { return x.original; }).map(function (x) { return x.id; });
+    for (var i = 0; i < forms.length; i++) {
+      var id = forms[i]; cur = id;
+      try {
+        W._docState.revision = null;
+        W._docPick(id); await sleep(700);
+        if (id === 'sample-report' || id === 'proto-req') { if (!W._docRounds || !W._docRounds().length) { W._docHistAdd(); await sleep(300); } }
+        if (id === 'label-spec') {
+          var d = W._docDataOf(id);
+          d.labelItems = [{ size: '75 X 70', code: '116970', position: '제품 후면 중앙', note: '' },
+                          { size: '100 X 50', code: '116971', position: '포장 박스 측면', note: '' },
+                          { size: '30 X 15', code: '116972', position: 'A/D 보드', note: '' }];
+          d.labelCerts = [{ name: 'CE', check: 'O' }, { name: 'FCC', check: 'O' }, { name: 'Set Rating SPEC', spec: 'DC 24V 2A' }];
+          W._docRender(); await sleep(300);
+        }
+        var before = caps.length;
+        await W._docSaveDocx(); await sleep(1500);
+        log.push(id + ': ' + (caps.length - before) + '건');
+      } catch (e) { log.push(id + ': 오류 ' + (e && e.message || e)); }
+    }
+  } catch (e) { log.push('setup 오류 ' + (e && e.stack || e)); }
+  outEl.textContent = JSON.stringify(caps);
+  var lg = document.createElement('pre'); lg.id = 'log'; lg.textContent = log.join('\n'); document.body.appendChild(lg);
+};
+</script>
+</body></html>

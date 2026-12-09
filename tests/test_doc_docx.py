@@ -68,7 +68,7 @@ def main():
     # 📄 제목 — 첫 줄은 문서 제목이어야 한다
     heads = [p.text.strip() for p in d.paragraphs if p.style.name.startswith('Heading') or p.style.name == 'Title']
     ok(u'Sample Report (시제품)' in heads, u'문서 제목이 없다: %s' % heads[:4])
-    ok(u'# 샘플 출고 이력' in heads, u'구역 제목이 없다: %s' % heads[:6])
+    ok(u'샘플 출고 이력' in heads, u'구역 제목이 없다: %s' % heads[:6])
     ok(u'시제품 제작의뢰서' in heads, u'두 번째 구역 제목이 없다')
 
     # 📋 표 — 구역마다 하나씩, 칸 내용 그대로
@@ -95,7 +95,7 @@ def main():
             flow.append(('T', Table(child, d).rows[0].cells[0].text.strip()))
     names = [x[1] for x in flow]
     try:
-        i_hist = names.index(u'# 샘플 출고 이력')
+        i_hist = names.index(u'샘플 출고 이력')
         ok(flow[i_hist + 1][0] == 'T' and flow[i_hist + 1][1] == u'단계',
            u'구역 제목 바로 뒤에 그 표가 안 온다: %s' % (flow[i_hist + 1],))
     except ValueError:

@@ -10303,7 +10303,8 @@ def doc_docx():
                 doc.add_heading(vals[0].strip(), level=0)
                 first = False
             else:
-                doc.add_heading(vals[0].strip(), level=2)
+                # 🏷 [2026-12-09 원본저장 점검] 표 구역 제목은 화면·엑셀에서 '# 제목' 으로 온다 — Word 제목엔 '#' 를 떼고
+                doc.add_heading(re.sub(r'^#+\s*', '', vals[0].strip()) or vals[0].strip(), level=2)
             continue
         buf_rows.append(vals)
     flush()
