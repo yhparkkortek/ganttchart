@@ -58,8 +58,30 @@
         }
         return false;
     }
+    /** 같은 줄의 헤더 칸이 앞 칸 위로 겹쳤나 — 🐛 [2026-12-09] 캘린더 헤더는 가운데 날짜 묶음(.btn-group, min-width:0)이
+     *  줄어들며 가운데 정렬로 **양옆으로 넘쳐** '📌 핀셋 업무' 를 덮었다(실측 1280px 처음 열 때 46px). 헤더 자체는 안 넘치고
+     *  묶음도 scrollWidth 가 안 늘어 위 두 판정이 못 잡았다. 묶음은 안의 칸들로 풀어서 본다. */
+    function overlaps(h) {
+        var items = [];
+        // ⚠️ 띄워 둔 칸(absolute·fixed)은 빼고 — 선택상자 위에 얹은 아이콘 겉면(.sel-ico-face, js/19)은 일부러 겹쳐 있다
+        var flow = function (el) { var p = getComputedStyle(el).position; return p !== 'absolute' && p !== 'fixed'; };
+        [].forEach.call(h.children, function (c) {
+            if (!isShown(c) || !flow(c)) return;
+            if (c.classList.contains('btn-group')) [].forEach.call(c.children, function (k) { if (isShown(k) && flow(k)) items.push(k); });
+            else items.push(c);
+        });
+        var prev = null;
+        for (var i = 0; i < items.length; i++) {
+            var r = items[i].getBoundingClientRect();
+            if (r.width < 1) continue;
+            if (prev && Math.abs((r.top + r.bottom) - (prev.top + prev.bottom)) < 16 && r.left < prev.right - 2) return true;
+            prev = r;
+        }
+        return false;
+    }
     function broken(h) {
         if (h.scrollWidth > h.clientWidth + 1) return true;
+        if (overlaps(h)) return true;
         var bs = headerButtons(h);
         for (var i = 0; i < bs.length; i++) {
             var b = bs[i];

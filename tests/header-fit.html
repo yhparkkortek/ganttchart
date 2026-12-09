@@ -47,7 +47,20 @@ f.onload = async function () {
     var grpWrap = function (h) { return [].slice.call(h.querySelectorAll(':scope > .btn-group')).some(function (g) {
       var ms = [].filter.call(g.children, function (k) { return k.getClientRects().length; }).map(function (k) { var r = k.getBoundingClientRect(); return r.top + r.height / 2; });
       return ms.some(function (m) { return Math.abs(m - ms[0]) > 6; }); }); };
-    var bad = function (h) { var b = brokenBtns(h); return b.length ? 'wrap:' + b.join('/') : over(h) ? 'over' : grpWrap(h) ? 'group' : ''; };
+    // 🐛 [2026-12-09] 같은 줄 칸이 앞 칸 위로 겹쳤나 — 캘린더 가운데 날짜 묶음이 줄어들며 양옆으로 넘쳐 '📌 핀셋 업무' 를 덮었다
+    //    (헤더도 묶음도 scrollWidth 는 안 늘어 위 판정으로는 '멀쩡' 했다). 띄워 둔 칸(absolute·fixed, 선택상자 아이콘 겉면)은 뺀다.
+    var overlap = function (h) {
+      var flow = function (el) { var p = W.getComputedStyle(el).position; return el.getClientRects().length && p !== 'absolute' && p !== 'fixed'; };
+      var items = [];
+      [].forEach.call(h.children, function (c) { if (!flow(c)) return; if (c.classList.contains('btn-group')) [].forEach.call(c.children, function (k) { if (flow(k)) items.push(k); }); else items.push(c); });
+      var prev = null;
+      return items.some(function (it) {
+        var r = it.getBoundingClientRect(); if (r.width < 1) return false;
+        var hit = prev && Math.abs((r.top + r.bottom) - (prev.top + prev.bottom)) < 16 && r.left < prev.right - 2;
+        prev = r; return hit;
+      });
+    };
+    var bad = function (h) { var b = brokenBtns(h); return b.length ? 'wrap:' + b.join('/') : over(h) ? 'over' : grpWrap(h) ? 'group' : overlap(h) ? 'overlap' : ''; };
     // 이 앱이 없을 때(끄기 스위치) 헤더가 어떤가 — 원래 멀쩡하면 손대면 안 되고, 원래 깨져 있으면 고쳐야 한다
     var natural = async function (h) { W.localStorage.setItem('gantt_hdr_fit_off', '1'); W._hdrFitNow(); await sleep(50); var r = bad(h); W.localStorage.removeItem('gantt_hdr_fit_off'); W._hdrFitNow(); await sleep(50); return r; };
     var hdr = function (tab) { return D.querySelector('#tab-' + tab + ' .concept-header-box'); };
