@@ -3384,21 +3384,21 @@ tr.jira-zebra-b { background: #e8f2f3; }
 /* 🔔 [2026-11-30 "알람 모달 UI 통일" · "공지 모달도"] 알람 창 세 개(알람 설정 #alarm-settings-modal · 일정 등록 #alarm-schedule-modal · 알람 상세 #alarm-modal) + 공지 등록(#notice-modal) — 크기·글자·버튼 한 벌.
    (색·접는 구역은 2026-11-26 에 맞췄다 — 위 '모달 안 접는 구역' 블록) */
 /* 한 줄 입력칸(id 있는 것) 24·26·27·29·30px · 12/13.3px · 둥글기 4 · 회색 선 · 검정 → 28px · 12.5px · 6 · 팔레트 선 · #333. 받는 사람 줄(이름칸·✕ 26px 묶음)은 그대로 */
-:is(#alarm-settings-modal, #alarm-schedule-modal, #notice-modal) :is(input:not([type]), input[type=text], input[type=password], input[type=number], input[type=time], input[type=date])[id] {
+:is(#alarm-settings-modal, #saplogin-box, #alarm-schedule-modal, #notice-modal) :is(input:not([type]), input[type=text], input[type=password], input[type=number], input[type=time], input[type=date])[id] {
     height: 28px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important;
     border-color: var(--ui-cell-line, #ccc) !important; border-radius: 6px !important; font-size: 12.5px !important; color: #333;
 }
-:is(#alarm-settings-modal, #alarm-schedule-modal, #notice-modal) :is(textarea, input:not([id])) { color: #333; }
+:is(#alarm-settings-modal, #saplogin-box, #alarm-schedule-modal, #notice-modal) :is(textarea, input:not([id])) { color: #333; }
 /* 구역 안 동작 버튼 — 28·29·30px · 11~12px · 둥글기 4 → 28px · 12px · 굵게 · 6 */
 :is(#as-smtp-save-btn, #as-tg-save-btn, #as-tg-test-btn, #as-mw-test-btn, #as-mailraw-btn, #as-add-custom-btn, #as-add-specific-btn, #as-recip-add-btn, #nm-lbl-add-btn, #nm-add-specific-btn, #nm-recip-add-btn),
-#alarm-settings-modal button[onclick*="_toggleDriveMenu"], #alarm-modal button[onclick*="showMailRawModal"] {
+:is(#alarm-settings-modal, #saplogin-box) button[onclick*="_toggleDriveMenu"], #alarm-modal button[onclick*="showMailRawModal"] {
     height: 28px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12px !important; font-weight: bold !important; border-radius: 6px !important;
 }
 /* 테스트 보내기(초록)·Drive 메뉴(보라) — 역할 없는 고정색 → 주 동작 팔레트 */
-:is(#as-tg-test-btn, #as-mw-test-btn), #alarm-settings-modal button[onclick*="_toggleDriveMenu"] {
+:is(#as-tg-test-btn, #as-mw-test-btn), :is(#alarm-settings-modal, #saplogin-box) button[onclick*="_toggleDriveMenu"] {
     background: var(--modal-hdr-bg) !important; color: var(--modal-hdr-text) !important; border-color: var(--modal-hdr-line) !important;
 }
-:is(#as-tg-test-btn, #as-mw-test-btn):hover, #alarm-settings-modal button[onclick*="_toggleDriveMenu"]:hover { background: var(--modal-hdr-line) !important; }
+:is(#as-tg-test-btn, #as-mw-test-btn):hover, :is(#alarm-settings-modal, #saplogin-box) button[onclick*="_toggleDriveMenu"]:hover { background: var(--modal-hdr-line) !important; }
 /* 아래 버튼 33px · 13px · 둥글기 4(설정) → 34px · 12.5px · 6 — 프롬프트 편집 창 아래 버튼과 같은 한 벌. 닫기(회색) 글자 검정 → #555 */
 :is(#as-modal-save-btn, #as-modal-close-btn, #alarm-modal-send-btn, #alarm-modal-close-btn, #as-reset-btn, #as-save-btn, #as-close-btn, #nm-save-btn, #nm-cancel-btn) {
     height: 34px !important; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 0 !important; font-size: 12.5px !important; border-radius: 6px !important;

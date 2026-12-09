@@ -178,7 +178,7 @@
         'sap-pn-find-title':   ['KTK PN_모델명 찾기 — Project list → SAP', 'Find KTK PN_Model — Project list → SAP'],
         'npw-devplan-title':   ['그룹웨어에서 개발 계획 가져오기', 'Import development plan from Groupware'],
         'matcart-title':       ['자재 보관함', 'Material Cart'],
-        'saplogin-title':      ['자동 로그인 설정', 'Auto-login settings'],
+        'saplogin-title':      ['로그인·저장소·알람 설정', 'Login, storage & alarm settings'],
         'ds-cfg-title':        ['NAS 문서 저장소 설정', 'NAS document store settings'],
         'pp-pick-title':       ['사내 프로젝트 목록', 'In-house project list'],
         'ovc-title':           ['밀린 업무 정리', 'Overdue cleanup'],

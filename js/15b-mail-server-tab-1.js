@@ -175,9 +175,9 @@ window._msRefreshServerAccountStatus = function() {
 
 // 알람 설정 모달을 열고 "📧 이메일 알람" 섹션을 강제로 펼쳐서 보여줌 (이미 펼쳐져 있어도 그대로 유지)
 window.msOpenEmailServerSettings = function() {
+    // 🔀 [2026-12-09] 메일 서버 칸은 '로그인·저장소·알람 설정' 창의 그룹웨어·이메일 구역으로 옮겨졌다
+    if (window.openSapLoginSettings) { window.openSapLoginSettings('saplogin-sec-gw'); return; }
     if (window.openAlarmSettings) window.openAlarmSettings();
-    const sec = document.getElementById('sec-email');
-    if (sec && sec.style.display === 'none' && window._toggleAlarmSection) window._toggleAlarmSection('sec-email');
 };
 
     (function() {

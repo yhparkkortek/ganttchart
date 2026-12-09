@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 
-<link rel="stylesheet" href="styles.css?v=20261209dla">
+<link rel="stylesheet" href="styles.css?v=2026120901c">
 <!-- 💡 [2026-09-04] FOUC 방지: 저장된 테마 CSS를 첫 렌더 전에 즉시 주입.
      styles.css가 파싱된 직후, <body>가 렌더되기 전에 실행되므로
      "청록 → 파랑" 깜빡임 없이 바로 올바른 테마색이 적용된다.
@@ -100,15 +100,14 @@
                      옛 툴팁은 사실과 달랐다 — 완전한 중복이라 지웠다. -->
                 <div class="tb-menu-label" id="settings-group-account">👤 계정·저장소</div>
                 <button id="my-team-menu-btn" class="topbar-menu-item" onclick="window.openMyTeamModal(); window.closeTopbarMenu('settings-menu-popup');" title="이 컴퓨터(브라우저)가 속한 팀 — 로그인 이름을 주소록과 대조해 자동 추정되며, 여기서 직접 바꿀 수 있습니다. 앞으로 AI 메일 매칭 범위 제한 등에 사용될 예정입니다." data-i18n-title="my-team-hint">👥 <span data-i18n="my-team-prefix">내 팀:</span> <span id="my-team-label">미설정</span></button>
-                <button id="login-settings-btn" class="topbar-menu-item" onclick="window.openSapLoginSettings &amp;&amp; window.openSapLoginSettings(); window.closeTopbarMenu('settings-menu-popup');" title="SAP·그룹웨어·인사관리 자동 로그인과 NAS(사내 저장소) 계정·앱 폴더 설정" data-i18n-title="login-settings-hint">🔑 로그인·저장소 설정</button>
+                <button id="login-settings-btn" class="topbar-menu-item" onclick="window.openSapLoginSettings &amp;&amp; window.openSapLoginSettings(); window.closeTopbarMenu('settings-menu-popup');" title="NAS(사내 저장소)·그룹웨어·이메일·인사관리·SAP·JIRA 로그인과 메신저(텔레그램)·외부 도메인·설치 안내 — 한 창" data-i18n-title="login-settings-hint">🔑 로그인·저장소·알람 설정</button>
                 <button id="admin-pw-change-btn" class="topbar-menu-item" onclick="window.changeAdminPassword()" title="삭제/보안 동작에 쓰이는 관리자 비밀번호를 변경합니다" data-i18n-title="admin-pw-change-hint">🔑 비밀번호 변경</button>
                 <button id="auto-login-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleAutoLogin()" style="font-weight:bold;" title="켜두면 새로고침·새 탭에서 예전에 연동했던 계정으로 조용히(팝업 없이) 자동 재연동을 시도합니다. 실패해도 지금처럼 [드라이브 연동하기]를 누르면 됩니다." data-i18n-title="auto-login-hint">🔴 자동로그인 OFF</button>
                 <button id="add-user-btn" class="topbar-menu-item" onclick="window.open('https://console.cloud.google.com/auth/audience?hl=ko&amp;project=yhparkkortek-gantt','_blank'); window.open('https://drive.google.com/drive/u/0/home','_blank');" title="새 사용자 추가 2단계 — ① Google Cloud '대상(테스트 사용자)' 페이지에서 추가 → ② Google Drive에서 프로젝트 폴더 공유 권한 부여. 클릭하면 두 페이지가 새 탭으로 열립니다." data-i18n-title="new-user-setup-hint">👤 사용자 추가</button>
                 <div class="tb-menu-sep"></div>
                 <div class="tb-menu-label" id="settings-group-alarm">🔔 알림</div>
                 <button id="alarm-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleAlarmAuto()" style="font-weight:bold;">🟢 자동알람 ON</button>
-                <!-- 🧭 [2026-11-21] 라벨 정정 — 이 모달엔 메일 수신·발송 서버·텔레그램·새 메일 알림·설치 안내가 전부 들어 있다("알람"만이 아니다) -->
-                <button id="alarm-settings-menu-btn" class="topbar-menu-item" onclick="window.openAlarmSettings(); window.closeTopbarMenu('settings-menu-popup');" title="메일 수신·발송 서버(POP3/SMTP) · 텔레그램 봇 · 새 메일 알림 · 자동알람 발송 · 설치 안내" data-i18n-title="smtp-settings-hint">📧 메일·메신저 서버 설정</button>
+                <!-- 🔀 [2026-12-09 사용자 요청] "📧 메일·메신저 서버 설정" 은 "🔑 로그인·저장소·알람 설정" 한 창으로 합쳤다(js/36) -->
                 <div class="tb-menu-sep"></div>
                 <div class="tb-menu-label" id="settings-group-mail">📬 메일</div>
                 <button id="mail-mode-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleMailMode()" style="font-weight:bold; color:#2f7a2f;">🟢 메일 완전자동 (Gantt)</button>
@@ -2081,7 +2080,7 @@
 <script src="js/04g-core-app-upload-utils-2.js?v=2026120422mc"></script>
 <script src="js/04h-core-app-upload-utils-3.js?v=20261207qa9"></script>
 <script src="js/04i-core-app-upload-utils-4.js?v=2026120304gm"></script>
-<script src="js/04j-core-app-upload-utils-5.js?v=20261208u3"></script>
+<script src="js/04j-core-app-upload-utils-5.js?v=2026120901c"></script>
 <script src="js/04k-core-app-filter-export.js?v=2026112501k"></script>
 
 <script src="js/05-drive-sync-optimize.js?v=20261124a4"></script>
@@ -2666,7 +2665,7 @@
 
 <!-- 15-mail-attachment-tab.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
 <script src="js/15a-mail-attachment-tab.js?v=2026112592"></script>
-<script src="js/15b-mail-server-tab-1.js?v=20261203c3"></script>
+<script src="js/15b-mail-server-tab-1.js?v=2026120901c"></script>
 <script src="js/15c-mail-server-tab-2.js?v=20261208u2"></script>
 
 
@@ -2726,7 +2725,7 @@
 
 <!-- 22-tabs-summary-mctable.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
 <script src="js/22a-summary-mctable-parse.js?v=2026112596"></script>
-<script src="js/22b-summary-mctable-core1.js?v=2026113051n"></script>
+<script src="js/22b-summary-mctable-core1.js?v=2026120901c"></script>
 <script src="js/22c-summary-mctable-core2.js?v=2026112701x"></script>
 <script src="js/22d-summary-mctable-core3.js?v=2026113058a"></script>
 <script src="js/22e-summary-mctable-core4.js?v=20261204lb2y"></script>
@@ -2735,7 +2734,7 @@
 <script src="js/22h-brief-mc-common-1.js?v=20261204ucb"></script>
 <script src="js/22i-brief-mc-common-2.js?v=20261204ucb"></script>
 
-<script src="js/23-sidebar-tabs.js?v=2026120823b"></script>
+<script src="js/23-sidebar-tabs.js?v=2026120901c"></script>
 
 <script src="js/24-calendar-tab.js?v=2026112593"></script>
 
@@ -2761,10 +2760,10 @@
 
 <script src="js/34-storage-doctor.js?v=20261208u3"></script>
     <script src="js/35-material-cart.js?v=2026112831"></script>
-    <script src="js/36-sap-login.js?v=20261208a"></script>
+    <script src="js/36-sap-login.js?v=2026120901c"></script>
     <script src="js/37-project-cache.js?v=2026112595"></script>
     <script src="js/38-bom-tab.js?v=20261204ucc"></script>
-    <script src="js/39-groupware-calendar.js?v=20261124a4"></script>
+    <script src="js/39-groupware-calendar.js?v=2026120901c"></script>
     <script src="js/39c-calendar-add-event.js?v=20261208ca1"></script>
     <script src="js/40-qa-tool-router.js?v=20261209qj8"></script>
     <script src="js/41-qa-write-tools.js?v=20261208qc9"></script>
@@ -2785,7 +2784,7 @@
     <!-- 🔍 BOM 에서 특정 부품 찾기(패널·터치…) — 사내 자점그룹표 R100 기반 -->
     <script src="js/56-bom-part-lookup.js?v=2026112531"></script>
     <!-- 🔀 저장소 어댑터(Drive ↔ 사내 NAS). 플래그 OFF 기본 — 아무것도 감싸지 않는다 -->
-    <script src="js/57-storage-adapter.js?v=2026112591"></script>
+    <script src="js/57-storage-adapter.js?v=2026120901c"></script>
     <!-- 📦 Drive → NAS 일괄 이사. 미러는 "쓸 때만" 옮기므로 이게 한 번은 돌아야 한다 -->
     <script src="js/59-daily-report.js?v=20261208qd9"></script>
     <script src="js/60-telegram-qa-bridge.js?v=20261209qj6"></script>

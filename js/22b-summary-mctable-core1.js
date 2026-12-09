@@ -1417,7 +1417,8 @@ window.getTopicProfileAutoDisabled = function() {
 };
 
 // 설정 모달 열기
-window.openAlarmSettings = function() {
+// 🔀 [2026-12-09] 알람 설정 칸은 '로그인·저장소·알람 설정' 창(js/36)으로 옮겨졌다 — 채우기만 따로 둔다.
+window._alarmSettingsFill = function() {
     const cfg  = window.loadAlarmSettings();
     const smtp = cfg.smtp || {};
     document.getElementById('as-smtp-host').value = smtp.host || 'kmail.kortek.co.kr';
@@ -1442,13 +1443,17 @@ window.openAlarmSettings = function() {
     if (_rh) _rh.value = smtp.recvHost || '';
     window.refreshAlarmAutoButtons(cfg.autoSend !== false);
     window.renderAlarmDomainList();
+    // 📧➡️💬 새 메일 알림 현재 상태(백엔드가 들고 있다)를 채운다
+    if (window.mwLoadConfig) window.mwLoadConfig();
+};
+window.openAlarmSettings = function() {
+    if (window.openSapLoginSettings) return window.openSapLoginSettings();
+    window._alarmSettingsFill();
     document.getElementById('alarm-settings-overlay').style.display = 'flex';
     // 💡 반드시 'flex'로 열어야 헤더/본문 스크롤/푸터 3단 레이아웃(flex-direction:column)이 적용됨
     //    ('block'으로 열면 CSS의 display:flex가 인라인 스타일에 덮여 무효화됨 — notice-modal과 동일 이슈)
     document.getElementById('alarm-settings-modal').style.display  = 'flex';
     window.bringModalToFront('alarm-settings-modal');
-    // 📧➡️💬 새 메일 알림 현재 상태(백엔드가 들고 있다)를 채운다 — 실패해도 모달은 열린 채로 둔다
-    if (window.mwLoadConfig) window.mwLoadConfig();
 };
 
 // 💡 [2026-08-31 신규] "이메일 수신자 선택"(기본수신 CC 명단)을 알람 설정 모달에서 빼서, 업무별

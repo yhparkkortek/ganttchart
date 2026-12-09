@@ -68,7 +68,59 @@
     const inputSt = 'flex:1; min-width:0; padding:6px 8px; border:1px solid #ccc; border-radius:6px; font-size:12px;';
     const btnSt = 'padding:7px 14px; border-radius:6px; font-size:12px; cursor:pointer; border:1px solid #ffe08a; background:#fff8e6; color:#7a5210;';
 
-    window.openSapLoginSettings = async function () {
+    // ── 🔀 [2026-12-09 사용자 요청] 로그인·저장소 설정 + 알람 설정 = 한 창 ─────────────────
+    //  알람 설정 모달(kortek_pm.html #alarm-settings-modal)의 칸들을 **id 그대로** 이 창으로 옮긴다.
+    //  옮기기만 하므로 채우기(js/22b `_alarmSettingsFill`)·저장(`saveSmtpConfig`·`saveTelegramConfig`
+    //  ·`mwSaveConfig`)·언어 전환(js/04j)이 그대로 돈다. 빈 껍데기 모달은 남지만 아무도 안 연다.
+    function _mergeAlarmSections() {
+        var dst = document.getElementById('gwmail-fields');
+        var em = document.getElementById('sec-email');
+        if (dst && em && !dst.firstChild) {
+            var slot = document.getElementById('gwmail-msg-slot');
+            var msg = document.getElementById('as-smtp-save-msg');
+            if (slot && msg) slot.appendChild(msg);             // 저장 결과 글은 아래 버튼 줄로
+            var sb = document.getElementById('as-smtp-save-btn');
+            if (sb && sb.parentElement) sb.parentElement.style.display = 'none';   // 단추는 아래 💾 하나로
+            while (em.firstChild) dst.appendChild(em.firstChild);
+            var grid = dst.querySelector('div[style*="grid-template-columns"]');
+            if (grid) grid.style.gridTemplateColumns = '92px 1fr';   // 다른 구역 이름 칸(92px)과 맞춤
+        }
+        var tail = document.getElementById('saplogin-alarm-tail');
+        if (tail && !tail.firstChild) {
+            ['sec-messenger', 'sec-domain', 'sec-server'].forEach(function (id) {
+                var s = document.getElementById(id);
+                var box = s && s.parentElement;
+                if (!box) return;
+                box.style.marginBottom = '10px';
+                tail.appendChild(box);
+            });
+        }
+        // 🌐 외부 도메인 허용은 옛 창의 아래 [저장]으로만 저장됐다 — 이 창엔 그 단추가 없으니 고르는 즉시 저장.
+        var dl = document.getElementById('alarm-domain-list');
+        if (dl && !dl._autoSave) {
+            dl._autoSave = true;
+            dl.addEventListener('change', function (ev) {
+                if (!ev.target || !ev.target.classList || !ev.target.classList.contains('alarm-domain-cb')) return;
+                var cfg = window.loadAlarmSettings ? window.loadAlarmSettings() : {};
+                cfg.allowedExternalDomains = Array.prototype.map.call(dl.querySelectorAll('.alarm-domain-cb:checked'), function (cb) { return cb.value; });
+                localStorage.setItem('gantt_alarm_settings', JSON.stringify(cfg));
+                if (window.showToast) window.showToast(T('✅ 외부 도메인 허용을 저장했습니다.', '✅ Allowed domains saved.'));
+            });
+        }
+    }
+
+    // 구역 하나를 펼치고 보이게 한다 — 다른 화면이 "이 설정으로 가라"며 열 때 쓴다.
+    window._loginSecOpen = function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (el.style.display === 'none' && window._toggleAlarmSection) window._toggleAlarmSection(id);
+        setTimeout(function () {
+            var head = el.previousElementSibling || el;
+            if (head.scrollIntoView) head.scrollIntoView({ block: 'start' });
+        }, 60);
+    };
+
+    window.openSapLoginSettings = async function (focusSec) {
         let wrap = document.getElementById('saplogin-modal');
         if (!wrap) {
             wrap = document.createElement('div');
@@ -76,12 +128,12 @@
             wrap.style.cssText = 'display:none; position:fixed; inset:0; z-index:9300; pointer-events:none; background:none;';
             wrap.innerHTML =
                 '<div id="saplogin-box" style="pointer-events:all; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);'
-                + ' width:min(440px,94vw); max-height:90vh; background:#fff; box-shadow:0 8px 30px rgba(0,0,0,.3); border-radius:10px; overflow:hidden;'
+                + ' width:min(480px,94vw); max-height:90vh; background:#fff; box-shadow:0 8px 30px rgba(0,0,0,.3); border-radius:10px; overflow:hidden;'
                 + ' display:flex; flex-direction:column;">'
                 // SAP 계열 → 하늘색 헤더(ui-conventions)
                 + '<div id="saplogin-drag" style="padding:10px 14px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2;'
                 + ' cursor:grab; display:flex; align-items:center; gap:8px;">'
-                + '<strong style="font-size:14px;">🔑 <span id="saplogin-title">' + T('자동 로그인 설정', 'Auto-login settings') + '</span></strong>'
+                + '<strong style="font-size:14px;">🔑 <span id="saplogin-title">' + T('로그인·저장소·알람 설정', 'Login, storage & alarm settings') + '</span></strong>'
                 + '<span style="flex:1;"></span>'
                 + '<button onclick="document.getElementById(\'saplogin-modal\').style.display=\'none\'"'
                 + ' style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); color:var(--modal-icon-text);'
@@ -92,90 +144,13 @@
                 //    `min-height:0` 이 같이 있어야 한다 — flex 항목은 기본이 `min-height:auto` 라
                 //    안 줄어들고, 그러면 `overflow-y:auto` 가 일할 자리가 없어 스크롤바가 안 생긴다.
                 + '<div style="padding:14px 16px; flex:1; min-height:0; overflow-y:auto;">'
-                + secBox('saplogin-sec-sap', '🏭', T('SAP 자동 로그인', 'SAP auto-login'), '#1971c2', true)
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('SAP 이 꺼져 있을 때 이 계정으로 자동 로그인합니다. 비밀번호는 이 PC 에만 암호화 저장됩니다.',
-                    'Auto-logs in to SAP with this account when it is closed. Password is stored encrypted on this PC only.')
-                + '</div>'
-                + fieldRow(T('접속 항목', 'Connection'), '<input id="saplogin-sysname" list="saplogin-entries" style="' + inputSt + '" placeholder="SAP Logon 목록의 이름" data-en-ph="Name in the SAP Logon list" value="' + esc(DEF('sysname')) + '"><datalist id="saplogin-entries"></datalist>')
-                + fieldRow(T('클라이언트', 'Client'), '<input id="saplogin-client" maxlength="3" style="' + inputSt + '" placeholder="예: 100 (비워도 됨)" data-en-ph="e.g. 100 (optional)" value="' + esc(DEF('client')) + '">')
-                + fieldRow(T('사용자 ID', 'User ID'), '<input id="saplogin-user" autocomplete="off" style="' + inputSt + '">')
-                + fieldRow(T('비밀번호', 'Password'), '<input id="saplogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + fieldRow(T('언어', 'Language'), '<input id="saplogin-lang" maxlength="2" style="' + inputSt + '" value="' + esc(DEF('language') || 'KO') + '">')
-                + '<div id="saplogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                + '<div style="display:flex; gap:8px;">'
-                + '<button onclick="window._sapLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
-                + '<span style="flex:1;"></span>'
-                + '<button onclick="window._sapLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
-                + '<button onclick="window._sapLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div>'
-                + secEnd
-                // ── 🏢 그룹웨어(다우오피스) ─────────────────────────────────
-                //  SAP과 같은 자리에 두는 게 맞다(사용자 요청) — 둘 다 "사외 시스템 자동 로그인".
-                //  ⚠️ 다만 동작 규칙이 SAP보다 더 보수적이다: 이 사이트는 **로그인 실패 후에만**
-                //     CAPTCHA가 뜨므로, 실패하면 재시도하지 않고 창을 열어 사람에게 넘긴다.
-                + secBox('saplogin-sec-gw', '🏢', T('그룹웨어 자동 로그인', 'Groupware auto-login'), '#5b3fa3', true, 'gwlogin-state')
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('실패 시 보안문자(CAPTCHA)가 뜨는 구조라 <b>한 번만</b> 시도합니다. 비밀번호 보관은 SAP과 동일.',
-                    'Tried only <b>once</b> — a failed login triggers a CAPTCHA. Password storage is the same as SAP.')
-                + '</div>'
-                + fieldRow(T('아이디', 'ID'), '<input id="gwlogin-user" autocomplete="off" style="' + inputSt + '" placeholder="예: yhpark" data-en-ph="e.g. yhpark">')
-                + fieldRow(T('비밀번호', 'Password'), '<input id="gwlogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + '<div id="gwlogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                + '<div style="display:flex; gap:8px;">'
-                + '<button onclick="window._gwLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
-                + '<span style="flex:1;"></span>'
-                + '<button onclick="window._gwLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
-                + '<button onclick="window._gwLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div>'
-                + secEnd
-                // ── 🧑‍💼 인사관리(kInsa) ─────────────────────────────────────
-                //  http://insa.kortek.co.kr — SAP·그룹웨어와 같은 "사외 시스템 자동 로그인" 묶음.
-                //  ⚠️ 그룹웨어와 같은 보수적 규칙: **한 번만** 시도하고 실패하면 재시도하지 않는다.
-                //     이 시스템이 몇 번 틀리면 잠기는지 우리가 모르기 때문이다(모르면 안 한다).
-                + secBox('saplogin-sec-insa', '🧑‍💼', T('인사관리 자동 로그인', 'HR (kInsa) auto-login'), '#1a6b73', true, 'insalogin-state')
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('아이디는 <b>사번</b>입니다. 그룹웨어와 같은 창에서 열리며, 한 번만 시도합니다.',
-                    'ID is your <b>employee number</b>. Opens in the same window as groupware; tried only once.')
-                + '</div>'
-                + fieldRow(T('아이디(사번)', 'ID (emp. no.)'), '<input id="insalogin-user" autocomplete="off" style="' + inputSt + '" placeholder="' + T('예: 12345', 'e.g. 12345') + '">')
-                + fieldRow(T('비밀번호', 'Password'), '<input id="insalogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + '<div id="insalogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                + '<div style="display:flex; gap:8px;">'
-                + '<button onclick="window._insaLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
-                + '<span style="flex:1;"></span>'
-                + '<button onclick="window._insaLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
-                + '<button onclick="window._insaLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div>'   // ⚠ 인사 버튼 행(flex)을 **여기서 닫는다** — 안 닫고 다음 섹션을 붙였다가
-                             //   모든 글자가 flex 항목이 돼 **한 자씩 세로로** 깨졌다(화면으로 확인).
-                + secEnd
-                // ── 🪐 JIRA(Kortek Issue Tracker) ─────────────────────────────
-                //  http://jira.kortek.co.kr — Jira Server 5.2.11(2013년 빌드, PAT 없음, 실측).
-                //  REST API가 이미 열려 있어 Basic Auth 만으로 된다(브라우저 자동화 불필요).
-                //  ⚠️ CAPTCHA/계정잠금 정책을 모르므로 그룹웨어·인사관리와 같은 보수적 규칙:
-                //     **한 번만** 시도하고 실패하면 재시도하지 않는다.
-                + secBox('saplogin-sec-jira', '🪐', T('JIRA 로그인', 'JIRA login'), '#8b5a00', true, 'jiralogin-state')
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('이 JIRA는 <b>HTTP(암호화 없음)</b>이고 몇 번 틀리면 잠기는지 모릅니다 — <b>한 번만</b> 시도합니다.',
-                    'This JIRA is <b>HTTP (unencrypted)</b> and its lockout policy is unknown — tried only <b>once</b>.')
-                + '</div>'
-                + fieldRow(T('아이디', 'ID'), '<input id="jiralogin-user" autocomplete="off" style="' + inputSt + '">')
-                + fieldRow(T('비밀번호', 'Password'), '<input id="jiralogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + '<div id="jiralogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                + '<div style="display:flex; gap:8px;">'
-                + '<button onclick="window._jiraLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
-                + '<span style="flex:1;"></span>'
-                + '<button onclick="window._jiraLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
-                + '<button onclick="window._jiraLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div>'
-                + secEnd
                 // ── 🗄️ NAS(사내 저장소) 로그인 ─────────────────────────────────
                 //  ⚠️ 이건 "또 하나의 외부 시스템"이 아니라 **앱 데이터가 사는 곳**이다.
                 //     여기 계정이 곧 신원이고, 무엇을 볼 수 있는지는 **NAS 폴더 권한**이 정한다
                 //     (앱 쪽 게이트는 장식이다 — 사람은 자기 PC를 제어한다).
                 //  ⚠️ DSM 은 비밀번호 실패가 쌓이면 계정이 아니라 **이 PC 의 IP 를 차단한다.**
                 //     그래서 한 번 실패하면 잠그고, 사람이 설정을 다시 저장할 때까지 재시도하지 않는다.
-                + secBox('saplogin-sec-nas', '🗄️', T('NAS(사내 저장소) 로그인', 'NAS (in-house storage) login'), '#6741d9', true, 'naslogin-state')
+                + secBox('saplogin-sec-nas', '🗄️', T('NAS(사내 저장소) 로그인', 'NAS (in-house storage) login'), '#6741d9', false, 'naslogin-state')
                 + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
                 + T('앱 데이터(프로젝트·설정·백업)가 저장되는 곳입니다. ⚠️ 비밀번호를 틀리면 <b>이 PC 의 접속 자체</b>가 차단되니 한 번만 시도합니다.',
                     'Where app data (projects, settings, backups) is stored. ⚠️ Wrong passwords block <b>this PC</b>, so it is tried only once.')
@@ -265,15 +240,102 @@
                 + '<button onclick="window._nasLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
                 + '</div></div>'
                 + secEnd
+                // ── 🏢 그룹웨어·이메일 ─────────────────────────────────────
+                //  🔀 [2026-12-09 사용자 요청 "그룹웨어와 메일 비번·아이디는 같이 쓰는데 메뉴가 분리돼 있다"]
+                //     그룹웨어 로그인 칸과 알람 설정의 '이메일 서버 설정' 칸을 **한 구역**으로 묶었다.
+                //     아이디·비밀번호는 메일 칸 하나만 받는다 — 백엔드 `/config` 가 저장 때 그룹웨어
+                //     로그인(@ 앞부분)도 같이 저장한다(`_sync_gw_from_mail`). 메일 칸들은 알람 설정
+                //     모달(kortek_pm.html)에 있던 것을 **id 그대로 옮겨 붙인다**(`_mergeAlarmSections`) —
+                //     채우기(`_alarmSettingsFill`)·저장(`saveSmtpConfig`)·언어 전환 코드를 안 고치려고.
+                //  ⚠️ 그룹웨어 로그인은 실패 후에만 CAPTCHA 가 뜨므로 **한 번만** 시도한다(옛 규칙 그대로).
+                + secBox('saplogin-sec-gw', '🏢', T('그룹웨어·이메일 자동 설정', 'Groupware & email auto-setup'), '#5b3fa3', false, 'gwlogin-state')
+                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
+                + T('그룹웨어와 회사 메일은 <b>같은 아이디·비밀번호</b>를 씁니다 — 여기서 한 번 저장하면 둘 다 저장됩니다. 그룹웨어 로그인은 실패하면 보안문자가 떠서 <b>한 번만</b> 시도합니다.',
+                    'Groupware and company mail use <b>the same ID and password</b> — saving here saves both. Groupware login is tried only <b>once</b> (a failure triggers a CAPTCHA).')
+                + '</div>'
+                // 그룹웨어 전용 입력칸은 숨겨 둔다 — `_gwLoginRefresh`/`_gwLoginTest` 가 이 id 를 읽고 쓴다.
+                + '<div style="display:none;"><input type="hidden" id="gwlogin-user"><input type="hidden" id="gwlogin-pw"></div>'
+                + '<div id="gwmail-fields"></div>'
+                + '<div id="gwlogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + '<div style="display:flex; gap:8px; align-items:center;">'
+                + '<span id="gwmail-msg-slot" style="flex:1; min-width:0; font-size:11px;"></span>'
+                + '<button onclick="window._gwMailTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
+                + '<button onclick="window._gwMailSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
+                + '</div>'
+                + secEnd
+                // ── 🧑‍💼 인사관리(kInsa) ─────────────────────────────────────
+                //  http://insa.kortek.co.kr — SAP·그룹웨어와 같은 "사외 시스템 자동 로그인" 묶음.
+                //  ⚠️ 그룹웨어와 같은 보수적 규칙: **한 번만** 시도하고 실패하면 재시도하지 않는다.
+                //     이 시스템이 몇 번 틀리면 잠기는지 우리가 모르기 때문이다(모르면 안 한다).
+                + secBox('saplogin-sec-insa', '🧑‍💼', T('인사관리 자동 로그인', 'HR (kInsa) auto-login'), '#1a6b73', false, 'insalogin-state')
+                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
+                + T('아이디는 <b>사번</b>입니다. 그룹웨어와 같은 창에서 열리며, 한 번만 시도합니다.',
+                    'ID is your <b>employee number</b>. Opens in the same window as groupware; tried only once.')
+                + '</div>'
+                + fieldRow(T('아이디(사번)', 'ID (emp. no.)'), '<input id="insalogin-user" autocomplete="off" style="' + inputSt + '" placeholder="' + T('예: 12345', 'e.g. 12345') + '">')
+                + fieldRow(T('비밀번호', 'Password'), '<input id="insalogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
+                + '<div id="insalogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + '<div style="display:flex; gap:8px;">'
+                + '<button onclick="window._insaLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
+                + '<span style="flex:1;"></span>'
+                + '<button onclick="window._insaLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
+                + '<button onclick="window._insaLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
+                + '</div>'   // ⚠ 인사 버튼 행(flex)을 **여기서 닫는다** — 안 닫고 다음 섹션을 붙였다가
+                             //   모든 글자가 flex 항목이 돼 **한 자씩 세로로** 깨졌다(화면으로 확인).
+                + secEnd
+                // 🔢 [2026-12-09 사용자 요청] 구역 순서 = NAS · 그룹웨어·이메일 · 인사 · SAP · JIRA · (알람)
+                + secBox('saplogin-sec-sap', '🏭', T('SAP 자동 로그인', 'SAP auto-login'), '#1971c2', false)
+                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
+                + T('SAP 이 꺼져 있을 때 이 계정으로 자동 로그인합니다. 비밀번호는 이 PC 에만 암호화 저장됩니다.',
+                    'Auto-logs in to SAP with this account when it is closed. Password is stored encrypted on this PC only.')
+                + '</div>'
+                + fieldRow(T('접속 항목', 'Connection'), '<input id="saplogin-sysname" list="saplogin-entries" style="' + inputSt + '" placeholder="SAP Logon 목록의 이름" data-en-ph="Name in the SAP Logon list" value="' + esc(DEF('sysname')) + '"><datalist id="saplogin-entries"></datalist>')
+                + fieldRow(T('클라이언트', 'Client'), '<input id="saplogin-client" maxlength="3" style="' + inputSt + '" placeholder="예: 100 (비워도 됨)" data-en-ph="e.g. 100 (optional)" value="' + esc(DEF('client')) + '">')
+                + fieldRow(T('사용자 ID', 'User ID'), '<input id="saplogin-user" autocomplete="off" style="' + inputSt + '">')
+                + fieldRow(T('비밀번호', 'Password'), '<input id="saplogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
+                + fieldRow(T('언어', 'Language'), '<input id="saplogin-lang" maxlength="2" style="' + inputSt + '" value="' + esc(DEF('language') || 'KO') + '">')
+                + '<div id="saplogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + '<div style="display:flex; gap:8px;">'
+                + '<button onclick="window._sapLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
+                + '<span style="flex:1;"></span>'
+                + '<button onclick="window._sapLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
+                + '<button onclick="window._sapLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
+                + '</div>'
+                + secEnd
+                // ── 🪐 JIRA(Kortek Issue Tracker) ─────────────────────────────
+                //  http://jira.kortek.co.kr — Jira Server 5.2.11(2013년 빌드, PAT 없음, 실측).
+                //  REST API가 이미 열려 있어 Basic Auth 만으로 된다(브라우저 자동화 불필요).
+                //  ⚠️ CAPTCHA/계정잠금 정책을 모르므로 그룹웨어·인사관리와 같은 보수적 규칙:
+                //     **한 번만** 시도하고 실패하면 재시도하지 않는다.
+                + secBox('saplogin-sec-jira', '🪐', T('JIRA 로그인', 'JIRA login'), '#8b5a00', false, 'jiralogin-state')
+                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
+                + T('이 JIRA는 <b>HTTP(암호화 없음)</b>이고 몇 번 틀리면 잠기는지 모릅니다 — <b>한 번만</b> 시도합니다.',
+                    'This JIRA is <b>HTTP (unencrypted)</b> and its lockout policy is unknown — tried only <b>once</b>.')
+                + '</div>'
+                + fieldRow(T('아이디', 'ID'), '<input id="jiralogin-user" autocomplete="off" style="' + inputSt + '">')
+                + fieldRow(T('비밀번호', 'Password'), '<input id="jiralogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
+                + '<div id="jiralogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + '<div style="display:flex; gap:8px;">'
+                + '<button onclick="window._jiraLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
+                + '<span style="flex:1;"></span>'
+                + '<button onclick="window._jiraLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
+                + '<button onclick="window._jiraLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
+                + '</div>'
+                + secEnd
+                // ── 🔔 알람(메신저·외부 도메인·설치 안내) — 알람 설정 모달에서 옮겨 온다(`_mergeAlarmSections`) ──
+                + '<div id="saplogin-alarm-tail"></div>'
                 + '</div></div>';
             document.body.appendChild(wrap);
             if (window._makeDraggable) window._makeDraggable('saplogin-box', 'saplogin-drag');
             if (window._bindClickToFront) window._bindClickToFront('saplogin-modal');
+            _mergeAlarmSections();
         }
         wrap.style.display = 'block';
         if (window.bringModalToFront) window.bringModalToFront('saplogin-modal');
         setStatus('', '');
         document.getElementById('saplogin-pw').value = '';
+        if (window._alarmSettingsFill) window._alarmSettingsFill();   // 메일·메신저·도메인 칸 채우기(js/22b)
+        if (focusSec) window._loginSecOpen(focusSec);
         // 현재 저장 상태 + SAP Logon 접속 항목 목록
         try {
             const [cfg, ent] = await Promise.all([
@@ -327,6 +389,9 @@
             var cfg = await fetch(BASE + '/gw/login-config').then(function (r) { return r.json(); });
             if (cfg.configured) {
                 document.getElementById('gwlogin-user').value = cfg.user || '';
+                // 🏢📧 이 PC 브라우저에 메일 계정이 없으면(다른 주소로 연 앱 등) 백엔드의 아이디로 메일 칸을 미리 채운다.
+                var _mu = document.getElementById('as-smtp-user'), _mh = document.getElementById('as-smtp-host');
+                if (_mu && !_mu.value && cfg.user) _mu.value = cfg.user.indexOf('@') >= 0 ? cfg.user : cfg.user + '@' + _mailDomOf(_mh ? _mh.value : '');
                 // 📧 [2026-10-30] 메일 서버 설정에서 가져온 경우를 구분해 보여준다 — 둘 다 "설정됨"으로
                 //    보이면 여기서 지워도 자동 로그인이 계속 되는 이유를 알 수 없다.
                 var _fromMail = cfg.source === 'mail';
@@ -346,6 +411,45 @@
         } catch (e) {
             if (st) { st.textContent = T('· 백엔드 연결 안 됨', '· backend unreachable'); st.style.color = '#b1432f'; }
         }
+    };
+
+    // ── 🏢📧 그룹웨어·이메일 한 번에 저장 ─────────────────────────────
+    //  메일 칸(as-smtp-*)만 받는다. `saveSmtpConfig` → 백엔드 `/config` 가 그룹웨어 로그인도 같이 저장한다.
+    //  아이디에 @ 가 없으면 서버 주소의 도메인을 붙인다(kmail.회사.co.kr → 아이디@회사.co.kr).
+    var _mailDomOf = function (host) {
+        var h = String(host || '').trim().toLowerCase();
+        var parts = h.split('.');
+        return parts.length >= 3 ? parts.slice(1).join('.') : h;
+    };
+    window._gwMailSave = async function () {
+        var uEl = document.getElementById('as-smtp-user');
+        var hEl = document.getElementById('as-smtp-host');
+        var pEl = document.getElementById('as-smtp-pass');
+        if (!uEl || !hEl || !pEl || !window.saveSmtpConfig) return false;
+        var u = (uEl.value || '').trim();
+        if (u && u.indexOf('@') < 0 && _mailDomOf(hEl.value)) uEl.value = u + '@' + _mailDomOf(hEl.value);
+        if (!uEl.value.trim() || !pEl.value || !hEl.value.trim()) {
+            gwStatus('⚠️ ' + T('서버 주소·아이디·비밀번호를 모두 입력해주세요.', 'Enter the server, ID and password.'), 'err');
+            return false;
+        }
+        await window.saveSmtpConfig();
+        var m = document.getElementById('as-smtp-save-msg');
+        if (m && /^⚠/.test(m.textContent || '')) {
+            gwStatus('⚠️ ' + T('메일 계정은 이 PC 에 저장했지만 백엔드에 연결하지 못해 그룹웨어 로그인은 저장하지 못했습니다.',
+                'Mail account saved on this PC, but the backend is unreachable so the groupware login was not saved.'), 'err');
+            return false;
+        }
+        gwStatus('✅ ' + T('메일·그룹웨어 계정을 같이 저장했습니다.', 'Saved the mail and groupware account together.'), 'ok');
+        setTimeout(function () { window._gwLoginRefresh(); }, 300);
+        return true;
+    };
+    window._gwMailTest = async function () {
+        var s = ((window.loadAlarmSettings ? window.loadAlarmSettings() : {}).smtp) || {};
+        var v = function (id) { var e = document.getElementById(id); return e ? String(e.value || '').trim() : ''; };
+        var changed = v('as-smtp-user') !== String(s.user || '').trim() || (document.getElementById('as-smtp-pass') || {}).value !== String(s.pass || '')
+            || v('as-smtp-host') !== String(s.host || '').trim();
+        if (changed && !(await window._gwMailSave())) return;   // 고친 값이 있으면 먼저 저장하고 시도한다
+        return window._gwLoginTest();
     };
 
     window._gwLoginSave = async function () {

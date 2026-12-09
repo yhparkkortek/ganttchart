@@ -84,7 +84,7 @@
     // 🔑 로그인 정보 등록 UI는 **AI 문답 창의 🔑**(js/36, SAP과 같은 자리)에 있다.
     //    여기서는 그 모달을 열어주기만 한다 — 설정 자리가 두 군데로 갈라지지 않게.
     window._gwSetupLogin = function () {
-        if (window.openSapLoginSettings) window.openSapLoginSettings();
+        if (window.openSapLoginSettings) window.openSapLoginSettings('saplogin-sec-gw');
         else window._gwSetStatus(_t('AI 문답 창의 🔑에서 설정해주세요.', 'Use the 🔑 in the AI chat window.'), 'error');
     };
 
