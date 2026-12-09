@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>M.C fold width probe</title></head><body style="margin:0">
+<!-- 📏 M.C Table 접기/펼치기 표 폭 — 진짜 kortek_pm.html 을 iframe 으로 띄워 합성 행으로 그리고 폭을 잰다.
+     실행: chrome --headless=new --allow-file-access-from-files --window-size=2000,900 --virtual-time-budget=40000
+           --dump-dom http://localhost:<port>/tests/mc-fold-width.html → <pre id="out"> -->
+<iframe id="f" style="border:0; height:800px; width:1366px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+(async function(){
+  var f=document.getElementById('f'), out=[];
+  f.src='../kortek_pm.html?probe=mcw';
+  await new Promise(function(r){f.onload=r;}); await sleep(3000);
+  var W=f.contentWindow, D=f.contentDocument;
+  try { W._markNonGanttDirty=function(){}; } catch(e){}
+  var rows=[];
+  for (var i=0;i<6;i++) rows.push({type:'LCM',item:'Item '+i,group:'G'+i,pn:'12345'+i,spec:'Specification text that is quite long for row number '+i+' and more words here',protoCost:'1'+i,protoNre:'',mpCost:'2'+i,mpNre:'',note:'note '+i});
+  W.tabData=W.tabData||{}; W.tabData.mcRevisions={R1:rows}; W.tabData.mcActiveRevision="R1";
+  W.switchTab('mctable'); await sleep(500);
+  for (var ex of [false,true]) {
+    W._bmExpanded.mc=ex; W.tabData.mcRevisions={R1:rows.map(function(r){return Object.assign({},r);})}; W.populateTabData(); await sleep(400);
+    var t=D.querySelector('#tab-mctable .concept-table'), w=D.querySelector('#tab-mctable .concept-tab-wrap'), p=D.querySelector('#tab-mctable .pd-paper');
+    var sc=D.querySelector('#tab-mctable .mc-spec-short');
+    out.push((ex?'OPEN':'FOLD')+' table='+Math.round(t.getBoundingClientRect().width)+' wrap='+(w?Math.round(w.getBoundingClientRect().width):'-')+' paper='+(p?Math.round(p.getBoundingClientRect().width):'-')
+      +' cols=['+[].map.call(t.querySelectorAll('colgroup col'),function(c){return Math.round(c.getBoundingClientRect().width)||c.style.width;}).join(',')+']'
+      +' ths=['+[].map.call(t.querySelectorAll('thead tr:first-child th'),function(c){return c.textContent.trim().slice(0,8)+':'+Math.round(c.getBoundingClientRect().width);}).join(' ')+']'
+      +' specCell='+(sc?Math.round(sc.getBoundingClientRect().width)+' "'+sc.textContent+'" title='+(sc.title?'y':'n'):'-'));
+  }
+  document.getElementById('out').textContent=out.join('\n');
+})().catch(function(e){document.getElementById('out').textContent='ERR '+e.stack;});
+</script></body></html>

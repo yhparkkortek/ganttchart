@@ -888,6 +888,9 @@ window.populateTabData = function() {
             const MC_SPEC_COLLAPSED_MAX = 30;
             const _mcSpecShort = function(v) { const t = String(v == null ? '' : v); return t.length > MC_SPEC_COLLAPSED_MAX ? t.slice(0, MC_SPEC_COLLAPSED_MAX) + '…' : t; };
             const _mcLeadCols = hidePnSpec ? 5 : 6;
+            // 📏 (같은 날 사용자 지적 "접기에서 화면이 넓다") 접힌 표 전체 폭은 Spec 을 넣기 전과 같게 — Spec 이 차지한 만큼 Note 를 줄인다(Spec 200 + Note 200 = 옛 Note 400)
+            const MC_SPEC_COLLAPSED_W = 200;
+            const _mcNoteW = hidePnSpec ? 400 - MC_SPEC_COLLAPSED_W : 400;
             const hidePairs = {
                 protoA: !(hasProtoCost || hasProtoNre) && !expanded,
                 protoB: !(hasProtoBCost || hasProtoBNre) && !expanded,
@@ -900,11 +903,11 @@ window.populateTabData = function() {
             if (colgroupEl) {
                 let cg = '<col style="width:40px;"><col style="width:90px;"><col style="width:160px;"><col style="width:140px;">';
                 if (!hidePnSpec) cg += '<col style="width:90px;"><col style="width:280px;">';
-                else cg += '<col style="width:230px;">';
+                else cg += '<col style="width:' + MC_SPEC_COLLAPSED_W + 'px;">';
                 if (!hidePairs.protoB) cg += '<col style="width:70px;"><col style="width:90px;">';
                 if (!hidePairs.protoA) cg += '<col style="width:70px;"><col style="width:90px;">';
                 if (!hidePairs.mp) cg += '<col style="width:70px;"><col style="width:90px;">';
-                cg += '<col style="width:400px;">';
+                cg += '<col style="width:' + _mcNoteW + 'px;">';
                 colgroupEl.innerHTML = cg;
             }
             // 💡 thead 통째로 재생성 — 위 colgroup과 정확히 같은 hidePairs 기준
@@ -916,12 +919,12 @@ window.populateTabData = function() {
                     + '<th rowspan="2" style="width:160px;" title="💡 ITEM 칸에 &#39;etc.&#39;를 입력한 행이 그룹의 마지막 행이 됩니다 — 이 지점에서 TYPE 구분과 SUBTOTAL이 계산됩니다.">ITEM</th>'
                     + '<th rowspan="2" style="width:140px;">GROUP</th>';
                 if (!hidePnSpec) row1 += '<th rowspan="2" style="width:90px;">P/N</th><th rowspan="2" style="min-width:280px;">Specification</th>';
-                else row1 += '<th rowspan="2" style="width:230px;">Specification</th>';
+                else row1 += '<th rowspan="2" style="width:' + MC_SPEC_COLLAPSED_W + 'px;">Specification</th>';
                 const _mcUnitTag = window.mcActiveUnit ? '[' + escapeHtml(window.mcActiveUnit) + ']' : '';
                 if (!hidePairs.protoB) row1 += '<th colspan="2">' + _mcUnitTag + 'PROTO B</th>';
                 if (!hidePairs.protoA) row1 += '<th colspan="2">' + _mcUnitTag + 'PROTO A</th>';
                 if (!hidePairs.mp) row1 += '<th colspan="2">' + _mcUnitTag + 'MP(' + curRev + ')</th>';
-                row1 += '<th rowspan="2" style="min-width:400px;">Note</th></tr>';
+                row1 += '<th rowspan="2" style="min-width:' + _mcNoteW + 'px;">Note</th></tr>';
                 // 💡 엑셀 내보내기와 동일하게, 이 리비전의 마지막 수정이력 시각을 "견적 수정이력 확인" 줄 오른쪽에 표시
                 const _mcRevLogs = (td.mcChangeLog || []).filter(function(l) { return l.rev === curRev; });
                 const _mcLatestDate = _mcRevLogs.length ? _mcRevLogs[_mcRevLogs.length - 1].time : '-';
