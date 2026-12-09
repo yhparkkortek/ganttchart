@@ -19,12 +19,16 @@
 
     window.QA_GANTT_DATES = window.QA_GANTT_DATES || {
         maxRows: 40,
+        // [2026-12-09 실측] "HW 담당 지연 업무" — HW 를 업무 이름 낱말로 찾아 0건이었다. 담당 구분 코드는 사람 칸(HW(조익현…))으로 거른다
+        roles: /^(HW|SW|FW|ME|PM|FA|TSP|ETC|SAL|QA|QC|MECH|ELEC|OPT)$/i,
+        // [2026-12-09 실측] "이번 달 마감인데 아직 안 끝난 업무" — '끝난' 때문에 '완료한 업무'로 읽혔다 → 마감 + 끝나지 않은 것만
+        openWords: /안\s*끝난|안\s*끝났|끝나지\s*않|아직\s*안|미완료|못\s*끝|not\s*(yet\s*)?done|unfinished|still\s*open/i,
         // [2026-12-07 실측] "다음 마일스톤까지 남은 일 중 우선순위 높은 거 3개 골라줘" 를 표만 주고 끝냈다 — 고르는·판단하는 질문은 AI 로 보낸다
         judge: /우선순위|골라|추려|중요한|급한|위험|추천|판단|분석|어떻게\s*해|왜/,
         // ⚠️ '내일'(tomorrow)과 '내 일' 을 가른다 — 띄어 쓴 '내 일' 만 내 업무다
         //    [실측] "내 지연 업무" · "다음 달 내 시작 업무" 를 못 읽었다 — 띄어 쓴 '내' 도 받되, '이번 주 내·달 내·기간 내'(…안에)는 뺀다
         // 날짜 질문에서 '찾을 말' 로 보지 않을 흔한 말(그 밖에 남는 말은 업무 이름·내용으로 거른다)
-        kwStop: /^(관련|관련된|업무|업무들|일|일들|할|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|진행|진행중|중인|what|which|show|me|my|the|a|an|of|for|in|on|are|is|be|task|tasks|item|items|due|this|next|last|week|month|today|tomorrow|by|owner|owners|person|list|please|all|overdue|late|delayed|done|completed|starting|start|deadline|any|there|have|do|i|to)$/i,
+        kwStop: /^(관련|관련된|업무|업무들|일|일들|할|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|아직|인데|끝난|못|진행|진행중|중인|what|which|show|me|my|the|a|an|of|for|in|on|are|is|be|task|tasks|item|items|due|this|next|last|week|month|today|tomorrow|by|owner|owners|person|list|please|all|overdue|late|delayed|done|completed|starting|start|deadline|any|there|have|do|i|to)$/i,
         mine: /내가\s*(맡은|챙겨|해야|할\s|처리)|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
         task: /업무|할\s*일|하는\s*일|해야\s*(할|하는)|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
@@ -93,7 +97,8 @@
     window._qaGanttDatesParse = function (q) {
         var P = window.QA_GANTT_DATES, s = String(q || '').replace(/^#\S+\s+/, '');
         if (!s || s.length > 60 || P.other.test(s) || !P.task.test(s) || P.judge.test(s)) return null;
-        var kind = P.kinds.find(function (k) { return k.re.test(s); });
+        var openOnly = !!(P.openWords && P.openWords.test(s));
+        var kind = openOnly ? P.kinds.find(function (k) { return k.id === 'due'; }) : P.kinds.find(function (k) { return k.re.test(s); });
         if (!kind) return null;
         var per = P.periods.find(function (p) { return p.re.test(s); });
         if (!per && kind.id !== 'late' && kind.id !== 'blocked') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
@@ -108,6 +113,8 @@
         var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); })
             .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w); });
         // 👤 [2026-12-08 실측] "임희철 이번 주 마감 업무" — '담당' 같은 말이 없어 사람으로 못 알아보고 찾을 말로 썼다(0건). 남은 말이 주소록 이름이면 그 사람
+        var role = '';
+        if (P.roles) for (var ri = 0; ri < kwToks.length; ri++) if (P.roles.test(kwToks[ri])) { role = kwToks[ri].toUpperCase(); kwToks.splice(ri, 1); break; }
         if (!person && window._addrFindByName) {
             for (var pi = 0; pi < kwToks.length; pi++) {
                 var nm0 = String(kwToks[pi]).replace(/(님|씨|책임|선임|매니저|팀장|파트장|수석)$/, '');
@@ -116,7 +123,7 @@
         }
         // "내일까지 해야 하는 일" — 그날 하루가 아니라 오늘부터 그날까지(기한 지난 것은 '지연' 으로 따로 묻는다)
         var upto = !!per && kind.id === 'due' && new RegExp('(' + per.re.source + ')\\s*까지', per.re.flags).test(s);
-        return { kind: kind, period: per || null, upto: upto, mine: !person && P.mine.test(s), person: person, kw: kwToks };
+        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, mine: !person && P.mine.test(s), person: person, kw: kwToks };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -1082,6 +1089,7 @@
                 if (!kwHit(hayK, phrase)) continue;
             }
             if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }, parsed.person))) continue;
+            if (parsed.role) { var wr = String(whoOf(row, ci, src) || '').toUpperCase(); if (!(wr === parsed.role || wr.indexOf(parsed.role + '(') === 0)) continue; }
             if (parsed.kind.id === 'blocked') {
                 hit = (window.GANTT_STATUS_KIND || {})[window._ganttStatusKo ? window._ganttStatusKo(st) : st] === 'blocked';
                 if (hit && r) hit = (s || e) <= hi && (e || s) >= lo;          // 기간이 있으면 그 기간에 걸친 것
@@ -1101,16 +1109,16 @@
 } else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {
-                hit = !!e && e >= lo && e <= hi && !(parsed.upto && done);
-                // 메일 행은 사건이지 끝내는 업무가 아니다(지연 판정과 같은 규칙 — GANTT_OVERDUE_POLICY.skipMailRows)
-                // 단 "내일까지 해야 하는 일" 은 메일의 회신·검토도 할 일이다 — 끝나지 않은 메일 업무를 같이(표에 📧)
-                if (hit && isMail && P.skipMailRows && !parsed.upto) { hit = false; mailSkipped++; }
+                hit = !!e && e >= lo && e <= hi && !(parsed.open && done);
+                // 메일 행은 '지연' 에서만 뺀다(CLAUDE.md — 오늘 마감·이번 주에서는 빼지 않는다).
+                // [2026-12-09 실측] "조익현 이번 주 마감 업무" 0건 — 그 사람의 회신·검토 메일 업무가 빠져 있었다 → 끝나지 않은 메일 업무는 📧 로 같이, 끝난 메일 행만 뺀다
+                if (hit && isMail && done) { hit = false; mailSkipped++; }
             }
             if (!hit) continue;
             var name = rowName(row, ci);
             if (!name) continue;
             var who = whoOf(row, ci, src);
-            out.push({ g: i, name: (isMail && parsed.upto ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done });
+            out.push({ g: i, name: (isMail && (parsed.kind.id === 'due') ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done });
         }
         out.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
         return { rows: out, mailSkipped: mailSkipped, range: parsed.upto && r ? [new Date(lo), r[1]] : r };
@@ -1119,7 +1127,7 @@
     window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
         var P = window.QA_GANTT_DATES;
         srcs = srcs && srcs.length ? srcs : [openSrc()];
-        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + (parsed.upto ? T('까지 ', ' — by ') : ' ') : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + (parsed.upto ? T('해야 할(끝나지 않은)', 'open') : parsed.kind.ko) + ' ' + T('업무', 'tasks');
+        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + (parsed.upto ? T('까지 ', ' — by ') : ' ') : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + (parsed.role ? parsed.role + T(' 담당 ', ' ') : '') + (parsed.upto ? T('해야 할(끝나지 않은)', 'open') : parsed.open ? T('마감인데 끝나지 않은', 'open, due') : parsed.kind.ko) + ' ' + T('업무', 'tasks');
         var all = [], mailSkipped = 0, range = null;
         srcs.forEach(function (src) {
             var res = window._qaGanttDatesPick(parsed, now, src);
@@ -1149,9 +1157,10 @@
             });
             if (all.length > P.maxRows) L.push('', T('… 외 ' + (all.length - P.maxRows) + '건 (간트 검색에서 날짜로 거르면 전부 볼 수 있습니다)', '… and ' + (all.length - P.maxRows) + ' more'));
         }
-        if (mailSkipped) L.push('', T('ℹ️ 메일에서 들어온 행 ' + mailSkipped + '건은 업무가 아니라 사건이라 뺐습니다(지연 판정과 같은 규칙).',
+        if (mailSkipped && parsed.kind.id === 'due') L.push('', T('ℹ️ 이미 끝난 메일 업무 ' + mailSkipped + '건은 뺐습니다. 📧 는 메일에서 들어온 회신·검토 업무입니다.', 'ℹ️ ' + mailSkipped + ' finished mail rows left out. 📧 = mail-derived tasks.'));
+        else if (mailSkipped) L.push('', T('ℹ️ 메일에서 들어온 행 ' + mailSkipped + '건은 업무가 아니라 사건이라 뺐습니다(지연 판정과 같은 규칙).',
                                       'ℹ️ ' + mailSkipped + ' mail-derived rows were left out (they are events, not tasks).'));
-        if (mailSkipped && parsed.kw && parsed.kw.length) L.push(T('💡 메일에서 들어온 업무까지 보려면 "' + parsed.kw.join(' ') + ' 관련 업무 찾아줘" 로 물어 주세요(간트 업무 낱말 검색).', '💡 Ask "find tasks about ' + parsed.kw.join(' ') + '" to include mail rows.'));
+        if (mailSkipped && parsed.kw && parsed.kw.length && parsed.kind.id !== 'due') L.push(T('💡 메일에서 들어온 업무까지 보려면 "' + parsed.kw.join(' ') + ' 관련 업무 찾아줘" 로 물어 주세요(간트 업무 낱말 검색).', '💡 Ask "find tasks about ' + parsed.kw.join(' ') + '" to include mail rows.'));
         if (parsed.kind.id === 'done') L.push('', T('ℹ️ 간트에서 상태를 **완료(한 일)** 로 닫은 업무만 셉니다(완료 날짜 칸이 없어 마감일로 기간을 봅니다). 일일보고에 적은 한 일은 "지난주 내 일일보고" 로 물어 주세요.',
                                                   'ℹ️ Counts only tasks closed as Done in the Gantt.'));
         if (note) L.push('', note);
