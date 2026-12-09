@@ -614,6 +614,34 @@
             var me = String(window.currentUserName || '').trim();
             var isMine = P.qaScope.test(q) && (P.qaMine.test(q) || (me.length >= 2 && q.indexOf(me) >= 0)) && /훑|보여|목록|현황|학습|배워|정리|알려/.test(q);
             var isStatus = P.qaStatus.test(q), isNext = P.qaNext.test(q), isLearn = !isStatus && !isMine && P.qaLearn.test(q) && P.qaScope.test(q);
+            // 📝 [2026-12-09 실측] "인증추진 요청서 기안 작성해줘" — 카탈로그에 없는 양식이라 되묻기만 했다.
+            //    이 프로젝트(없으면 내 기안함)에 그 양식 문서가 있으면 그걸 틀로 초안(표 + 문서 모양)을 연다. 손 카탈로그 양식은 옛 경로.
+            var isCompose = !isStatus && !isMine && !isLearn && !isNext && q.length <= 80 && /기안|결재|신청서|요청서|의뢰서|품의서|보고서/.test(q)
+                && /작성|써\s*줘|써줘|만들어|초안/.test(q) && !(window._apvDocTypeHit && window._apvDocTypeHit(q));
+            if (isCompose) {
+                var keyC = '', cand = null, where = '';
+                try {
+                    var stp = await window.apvLearnStatus();
+                    if (stp.ok) { keyC = findFormInQ(q, stp.rows.map(function (r) { return r.key; })); if (keyC) { cand = (stp.rows.find(function (r) { return r.key === keyC; }) || {}).latest; where = T('이 프로젝트', 'this project'); } }
+                    if (!keyC) {
+                        var stm = await window.apvLearnMine();
+                        if (stm.ok) { keyC = findFormInQ(q, stm.rows.map(function (r) { return r.key; })); if (keyC) { cand = (stm.rows.find(function (r) { return r.key === keyC; }) || {}).latest; where = T('내 기안함', 'my drafts'); } }
+                    }
+                } catch (e) { keyC = ''; }
+                if (!keyC || !cand || keyC === '기안서') return orig.apply(this, arguments);
+                var Hc = window._ganttQaHistory = window._ganttQaHistory || [];
+                if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+                input.value = '';
+                Hc.push({ role: 'user', text: q });
+                if (window.apvComposeFrom) window.apvComposeFrom(cand.docNum || '', cand.docNum ? {} : { docId: cand.id });
+                var sc = stateOf(keyC);
+                Hc.push({ role: 'ai', route: { cls: 'groupware', local: true }, text: '📝 **' + keyC + '** ' + T('초안을 열었습니다 — 틀: ', 'draft opened — template: ') + (cand.docNum || ('id:' + cand.id)) + ' (' + where + ', ' + String(cand.draftedAt || '').slice(0, 10) + ')\n\n'
+                    + (sc.hand + sc.learned ? T('앱 값으로 채우는 규칙 ' + (sc.hand + sc.learned) + '칸, 나머지는 지난 문서 값 그대로입니다.', (sc.hand + sc.learned) + ' fields from app data.')
+                                            : T('⚠️ 이 양식은 아직 규칙이 없어 **지난 문서 값 그대로**입니다 — "' + keyC + ' 학습해줘" 로 앱 정보 칸을 배워 두면 다음부터 채워집니다.', '⚠️ No rules yet — values are copied from the old document.'))
+                    + '\n\n' + T('📄 **문서 모양** 창에서 바뀌는 칸(노랑)·사람이 적을 칸(점선)을 보고, 표 창에서 고친 뒤 **이대로 임시저장**은 직접 눌러 주세요(상신은 하지 않습니다).', 'Check the document view, then save the draft yourself.') });
+                if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+                return;
+            }
             if (!q || q.length > 80 || !(isStatus || isNext || isLearn || isMine)) return orig.apply(this, arguments);
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
             var render = function () { if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } };
