@@ -49,7 +49,7 @@ f.onload = async function () {
     td.resolutionSpecByUnit = { MVD: {} }; td.resolutionSpecByUnit.MVD[R1080] = { label: '1920x1080@60', ports: { HDMI: 1 } };
     td.mcRevisionsByUnit = { MVD: { R1: [{ type: '회로', item: 'AD Board', group: '', pn: '123456', spec: 'KTL', protoCost: '12.5', protoNre: '', protoBCost: '', protoBNre: '', mpCost: '10', mpNre: '', note: '' }] }, TVD: {}, TPR: {} };
     td.mcRevisions = td.mcRevisionsByUnit.MVD; td.mcActiveRevision = 'R1';
-    td.documents = { 'stage-dr#MVD': { fields: { 'x1': 'MVD 값', '고객사': 'MVD 에서 고친 고객' } } };   // 고객사 = 앱 자동값 칸 → 안 옮긴다(2026-12-09)
+    td.documents = { 'stage-dr#MVD': { fields: { 'x1': 'MVD 값' } } };
     W.mcActiveUnit = 'MVD';
     td.briefSpec = mvd;
     W.populateTabData();
@@ -156,19 +156,8 @@ f.onload = async function () {
     chk(!!dbtn, 'Document 띠에 MVD 문서');
     dbtn && dbtn.click(); await sleep(200);
     var dk = Object.keys(W.tabData.documents).filter(function (k) { return k === 'stage-dr#TVD'; })[0];
-    // DR/DVR 은 2026-12-09 부터 리비전 서식 — 값은 revisions.R1 에 있다(옛 모양도 받는다)
-    var dleaf = dk ? ((W.tabData.documents[dk].revisions || {}).R1 || W.tabData.documents[dk]) : null, dflds = (dleaf && dleaf.fields) || {};
-    chk(dflds.x1 === 'MVD 값', 'Document 가져오기(빈 칸만)');
-    chk(dleaf && !('고객사' in dflds), 'Document 가져오기 — 앱 자동값 칸(고객사)은 안 가져온다(이 모델 값 그대로)');
-    // 📂 접는 띠(2026-12-09): 적힌 문서에선 사라지지 않고 접힌 한 줄 → 눌러 펼치기 → 접기
-    db = D.getElementById('ss-banner-doc');
-    chk(db && db.classList.contains('ss-banner-fold') && !db.querySelector('button'), 'Document 띠 — 가져온 뒤 접힌 한 줄');
-    db && db.click(); await sleep(150);
-    db = D.getElementById('ss-banner-doc');
-    chk(db && !db.classList.contains('ss-banner-fold') && /처음 쓰는 문서/.test(db.textContent), '접힌 줄 누르면 펼침');
-    var fa = db && [].slice.call(db.querySelectorAll('a')).filter(function (a) { return /접기/.test(a.textContent); })[0];
-    fa && fa.click(); await sleep(150);
-    chk(D.getElementById('ss-banner-doc') && D.getElementById('ss-banner-doc').classList.contains('ss-banner-fold'), '▴ 접기 → 다시 접힘');
+    chk(dk && W.tabData.documents[dk].fields.x1 === 'MVD 값', 'Document 가져오기(빈 칸만)');
+    chk(!D.getElementById('ss-banner-doc'), 'Document 띠 사라짐');
     W._docCopyOpen(); await sleep(150);
     chk(/DR \/ DVR/.test(D.getElementById('doccopy-title').textContent) && /파일에서/.test(D.getElementById('doccopy-body').textContent), '📂 불러오기 창(옛 입구) — 파일에서 단추');
 

@@ -10902,19 +10902,6 @@
         var form = _formById(formId);
         var src = JSON.parse(JSON.stringify(srcLeaf || {}));
         DOC_COPY_SKIP_KEYS.forEach(function (k) { delete src[k]; });
-        // 🏷 [2026-12-09 사용자 신고 "다른 모델 문서를 가져와도 그 모델 정보가 그대로"] **앱 자동값이 있는 칸**(모델명·KTK PN·고객·
-        //    회차·일자…)은 가져오지 않는다 — 출처 문서에서 사람이 고쳐 둔 값(불러오기로 들어온 값 포함)이 따라오면 이 모델에도 그 모델
-        //    값이 박혀 앱 값이 안 따라간다. 자동값이 비는 칸(사람만 적는 칸)은 그대로 가져온다.
-        if (src.fields && typeof src.fields === 'object') {
-            var ctxC = window._dgCollect ? window._dgCollect() : {};
-            Object.keys(src.fields).forEach(function (k) {
-                var fd = _findField(formId, k);
-                if (!fd || !fd.from) return;
-                var av = '';
-                try { av = String((_autoOf(ctxC, fd.from) || {}).v || '').trim(); } catch (e) { av = ''; }
-                if (av) delete src.fields[k];
-            });
-        }
         var n = 0;
         if (mode === 'replace') {
             n = _docCopyCount(src);
@@ -10965,8 +10952,6 @@
         other: true,
         get pickText() { return _t('다른 문서 고르기…', 'Pick another…'); },
         get bannerText() { return _t('처음 쓰는 문서입니다 — 비슷한 문서를 가져와 바뀐 곳만 고치세요.', 'New document — start from a similar one and edit what changed.'); },
-        foldable: true,   // 📂 [2026-12-09] 적힌 문서에선 접힌 한 줄 — 눌러 펼쳐 다시 가져올 수 있다(js/98 _ssIsOpen)
-        get foldText() { return _t('비슷한 문서 가져오기', 'Start from a similar document'); },
         noBanner: function () { var f = _docFormNow(); return !f || !!f.noStartBanner; },
         dismissed: function () { var f = _docFormNow(); return !!(f && _docData(f.id)._startDismissed); },
         dismiss: function () {

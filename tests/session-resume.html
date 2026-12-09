@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>이어서 시작(js/106) 시험</title></head><body>
+<!-- 🔁 [2026-12-09] js/106 이어서 시작 — 진짜 js/106, 가짜는 앱 경계(executeLoadFile·switchTab·저장소 연결·목록 열기)뿐.
+     iframe 하나에 "앱 껍데기" 를 만들어 세 번 띄운다: ① 일하다 떠남(기억) ② 다시 열기(되살림) ③ 다른 계정(안 엶)
+     실행: chrome --headless=new --allow-file-access-from-files --virtual-time-budget=30000 --dump-dom file:///.../tests/session-resume.html -->
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var SHELL = '<!DOCTYPE html><html><body style="margin:0">' +
+  '<div id="tab-gantt" class="tab-panel"><div id="table-container" style="height:200px;overflow:auto"><div style="height:3000px;width:3000px"></div></div></div>' +
+  '<div id="tab-bom" class="tab-panel"><div id="bom-wrap" style="height:150px;overflow:auto"><div style="height:2000px"></div></div></div>' +
+  '<script>' +
+  'window._log=[];window._sheets=[];window.currentDriveFileId=null;' +
+  'window.switchTab=function(t){document.querySelectorAll(".tab-panel").forEach(function(p){p.classList.toggle("active",p.id==="tab-"+t)});window._log.push("tab:"+t)};' +
+  'window.executeLoadFile=async function(id,name){window._log.push("open:"+id);await new Promise(function(r){setTimeout(r,50)});' +
+  '  if(id==="gone"){return;}if(!window._sheets.some(function(s){return s.fileId===id}))window._sheets.push({key:id,fileId:id,fileName:name});window.currentDriveFileId=id;window.currentDriveFileName=name;};' +
+  'window.loadFromGoogleDrive=function(){window._log.push("list")};' +
+  'window.gapi={client:{drive:{files:{}}}};' +
+  'switchTab(localStorage.getItem("gantt_active_tab")||"gantt");' +
+  'setTimeout(function(){window._appUserKey=window.__user||"me";window.isDriveConnected=true;},300);' +
+  '<\/script><script src="../js/106-session-resume.js"><\/script></body></html>';
+function frame(user) {
+  return new Promise(function (res) {
+    var f = document.createElement('iframe'); f.style.cssText = 'width:600px;height:400px';
+    document.body.appendChild(f);
+    var d = f.contentDocument; d.open(); d.write(SHELL.replace('window.__user||"me"', JSON.stringify(user || 'me'))); d.close();
+    setTimeout(function () { res(f); }, 50);
+  });
+}
+(async function () {
+  try {
+    localStorage.removeItem('gantt_resume_v1');
+    // ① 일하다 떠남
+    var f1 = await frame('me'), W = f1.contentWindow;
+    await sleep(500);
+    chk(W._log.indexOf('list') < 0 && W._log.filter(function (x) { return x.indexOf('open:') === 0; }).length === 0, '① 기억 없음 → 아무것도 안 엶(목록 자동 창은 js/57 몫) — ' + W._log.join(','));
+    await W.executeLoadFile('B', 'b.json'); await W.executeLoadFile('A', 'a.json');
+    W.switchTab('bom'); W.document.getElementById('bom-wrap').scrollTop = 700;
+    W.dispatchEvent(new Event('pagehide'));
+    var rec = JSON.parse(localStorage.getItem('gantt_resume_v1') || 'null');
+    chk(rec && rec.active.fileId === 'A' && rec.sheets.length === 1 && rec.sheets[0].fileId === 'B' && rec.tab === 'bom' && rec.scroll['bom-wrap'][0] === 700 && rec.user === 'me',
+      '① 떠날 때 기억 — ' + JSON.stringify(rec && { a: rec.active.fileId, s: rec.sheets.map(function (x) { return x.fileId; }), tab: rec.tab, sc: rec.scroll, u: rec.user }));
+    f1.remove();
+    // ② 다시 열기 — js/23 이 탭을 되살린 것처럼 gantt_active_tab 은 bom
+    localStorage.setItem('gantt_active_tab', 'gantt');   // 탭 되살림이 틀려도 js/106 이 맞추는지
+    var f2 = await frame('me'), W2 = f2.contentWindow;
+    chk(W2._projectListAutoOpened === true, '② 기다리는 동안 목록 자동 창을 미룸');
+    await sleep(5500);
+    var opens = W2._log.filter(function (x) { return x.indexOf('open:') === 0; });
+    chk(opens.join(',') === 'open:B,open:A' && W2.currentDriveFileId === 'A', '② 다른 시트 먼저, 보던 프로젝트 마지막 — ' + opens.join(','));
+    chk(W2.document.querySelector('.tab-panel.active').id === 'tab-bom', '② 보던 탭으로');
+    chk(Math.abs(W2.document.getElementById('bom-wrap').scrollTop - 700) <= 2, '② 스크롤 자리 — ' + W2.document.getElementById('bom-wrap').scrollTop);
+    chk(W2._log.indexOf('list') < 0, '② 목록 창은 안 띄움');
+    f2.remove();
+    // ③ 다른 계정 → 안 열고 목록
+    var f3 = await frame('other'), W3 = f3.contentWindow;
+    await sleep(1500);
+    chk(W3._log.filter(function (x) { return x.indexOf('open:') === 0; }).length === 0 && W3._log.indexOf('list') >= 0, '③ 다른 계정이면 안 열고 목록 — ' + W3._log.join(','));
+    f3.remove();
+    // ④ 지워진 프로젝트 → 목록
+    var r = JSON.parse(localStorage.getItem('gantt_resume_v1')); r.active = { fileId: 'gone', fileName: 'x' }; r.sheets = []; r.user = 'me';
+    localStorage.setItem('gantt_resume_v1', JSON.stringify(r));
+    var f4 = await frame('me'), W4 = f4.contentWindow;
+    await sleep(1500);
+    chk(W4._log.indexOf('open:gone') >= 0 && W4._log.indexOf('list') >= 0, '④ 못 열면 목록 — ' + W4._log.join(','));
+    f4.remove();
+    // ⑤ 끄기
+    localStorage.setItem('gantt_resume_off', '1');
+    var f5 = await frame('me'), W5 = f5.contentWindow; await sleep(1200);
+    chk(!W5._projectListAutoOpened && W5._log.filter(function (x) { return x.indexOf('open:') === 0; }).length === 0, '⑤ 끄기 스위치');
+    localStorage.removeItem('gantt_resume_off'); localStorage.removeItem('gantt_resume_v1'); localStorage.removeItem('gantt_active_tab');
+  } catch (e) { out.push('SETUP ' + (e.stack || e)); fail++; }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+})();
+</script></body></html>
