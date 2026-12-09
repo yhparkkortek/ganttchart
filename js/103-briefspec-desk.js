@@ -207,6 +207,76 @@
         }
     ];
 
+    // 🧩 [2026-12-09 사용자 요청 "주요부품 페이지도 같은 스타일로"] 주요부품은 구분(PANEL·AD BD·…)마다 비교표가 따로 있고
+    //   구분 화면은 실행 중에 늘어난다(js/50 이 AD BD 화면을 복제) — 그래서 설정을 화면에서 만들어 쓴다(구분마다 종이 하나).
+    //   비교표 칸은 라이브러리 값이라 사람이 고치는 칸은 Note 뿐 → 직접 고친 칸 = Note 이력, 확인할 칸 = 값이 빈('-') 칸.
+    var _partsCfgs = {};
+    var partsLabel = function (type) {
+        if (type === 'panel') return 'PANEL';
+        var t = (window.ELEC_PART_TYPES || {})[type];
+        return (t && t.label) || String(type).toUpperCase();
+    };
+    var partsConfigs = function () {
+        var out = [];
+        Array.prototype.forEach.call(document.querySelectorAll('#tab-elecparts .elec-spec-view'), function (view) {
+            var type = String(view.id || '').replace(/^elec-view-/, '');
+            if (!type || type === 'bom') return;
+            var pre = type === 'panel' ? 'pc' : 'ep-' + type;
+            if (!document.getElementById(pre + '-table-scroll') || !document.getElementById(pre + '-tbody')) return;
+            if (!_partsCfgs[type]) {
+                var logsOf = function () {
+                    var td = window.tabData || {};
+                    return type === 'panel' ? (td.panelCompareChangeLog || []) : (((td.elecCompareChangeLog || {})[type]) || []);
+                };
+                var rowLabelOf = function (el) {
+                    var tr = el.closest('tr'), c = tr && tr.cells[0];
+                    return c ? String(c.textContent || '').trim() : '';
+                };
+                var noteLogs = function (inp) {
+                    var lab = rowLabelOf(inp);
+                    return logsOf().filter(function (l) { return l && l.field === 'Note' && String(l.row) === lab; });
+                };
+                _partsCfgs[type] = {
+                    id: 'pp-' + type, group: 'parts', off: 'gantt_parts_desk_off', tab: 'tab-elecparts',
+                    scroller: pre + '-table-scroll', tbody: pre + '-tbody', title: 'PARTS COMPARISON', paperMin: 860,
+                    info: function () { return projectInfo().concat([['Part', partsLabel(type)]]); },
+                    sections: function (tb) {
+                        return Array.prototype.filter.call(tb.querySelectorAll('tr.pc-section-row, tr.ep-section-row'), shown)
+                            .map(function (tr) { return { el: tr, name: String(tr.textContent || '').replace(/^\s*\[|\]\s*$/g, '').trim() }; });
+                    },
+                    extra: function () { return []; },
+                    review: {
+                        match: 'input',
+                        edited: function (tb) {
+                            return Array.prototype.filter.call(tb.querySelectorAll('input'), function (inp) {
+                                if (!shown(inp)) return false;
+                                var ls = noteLogs(inp); if (!ls.length) return false;
+                                return normV(ls[ls.length - 1].newVal) === normV(inp.value);
+                            });
+                        },
+                        logsFor: noteLogs,
+                        fieldLabel: {},
+                        memoTitle: function (inp) { return rowLabelOf(inp) + ' · Note'; },
+                        blankLabel: ['확인할 칸(빈 값 -)', 'Empty values (-)'],
+                        blank: function (tb) {
+                            var out2 = [];
+                            Array.prototype.forEach.call(tb.rows, function (tr) {
+                                if (tr.classList.contains('pc-section-row') || tr.classList.contains('ep-section-row') || !shown(tr)) return;
+                                for (var i = 1; i < tr.cells.length; i++) {
+                                    var c = tr.cells[i];
+                                    if (!c.querySelector('input,img') && String(c.textContent || '').trim() === '-') out2.push(c);
+                                }
+                            });
+                            return out2;
+                        }
+                    }
+                };
+            }
+            out.push(_partsCfgs[type]);
+        });
+        return out;
+    };
+
     var _states = {};
     var install = function (cfg) {
         if (localStorage.getItem(cfg.off) === '1') return null;
@@ -219,6 +289,7 @@
         if (!tab || !scroller || (!table && !cfg.wrapAll)) return null;
         st = _states[cfg.id] = { cfg: cfg, built: true, items: [] };
         tab.classList.add('pd-desk', 'pd-desk-' + cfg.id);
+        if (cfg.group) tab.classList.add('pd-desk-' + cfg.group);
         // ① 스크롤 상자를 한 줄(목차 | 스크롤)로 감싼다
         var row = document.createElement('div');
         row.className = 'pd-row';
@@ -355,6 +426,8 @@
     var schedSummary = function (st) { clearTimeout(st.smTimer); st.smTimer = setTimeout(function () { renderSummary(st); }, 250); };
     var renderSummary = function (st) {
         if (!st.margin) return;
+        // 메모가 가리키던 칸이 다시 그려져 사라졌으면 메모도 비운다(남의 칸 이력이 남아 보이지 않게)
+        if (st.memoEl && !st.memoEl.isConnected) { st.memoEl = null; st.margin.querySelector('.pd-mg-memo').innerHTML = ''; }
         var no = 0, nw = 0;
         try { no = st.cfg.review.edited(st.tb).length; nw = st.cfg.review.blank(st.tb).length; } catch (e) { console.warn('[page-desk review]', e); }
         var tip = esc(_t('누를 때마다 다음 칸으로', 'Next on each click'));
@@ -369,6 +442,7 @@
     var renderMemo = function (st, inp) {
         var box = st.margin && st.margin.querySelector('.pd-mg-memo');
         if (!box) return;
+        st.memoEl = inp;
         var ls = [];
         try { ls = st.cfg.review.logsFor(inp) || []; } catch (e) { ls = []; }
         var f = inp.getAttribute('data-field');
@@ -427,7 +501,7 @@
     };
 
     var refreshAll = function () {
-        (window.PAGE_DESKS || []).forEach(function (cfg) {
+        (window.PAGE_DESKS || []).concat(partsConfigs()).forEach(function (cfg) {
             try { var st = install(cfg); if (st) { renderHead(st); schedOutline(st); } } catch (e) { console.warn('[page-desk ' + cfg.id + ']', e); }
         });
     };
@@ -444,7 +518,7 @@
     };
     var start = function () {
         refreshAll();
-        ['populateTabData', 'mcSwitchUnit', 'mcSwitchRevision', 'switchTab'].forEach(wrap);
+        ['populateTabData', 'mcSwitchUnit', 'mcSwitchRevision', 'switchTab', '_switchElecView', 'renderElecCompareTab', 'renderPanelCompareTab'].forEach(wrap);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     window._pageDeskRefresh = function () {

@@ -3517,16 +3517,20 @@ tr.jira-zebra-b { background: #e8f2f3; }
 .pd-desk-mc .pd-paper .concept-table.mc-fold { width:100% !important; }
 /* (2026-12-09 사용자 요청) 접힌 M.C 페이지는 다른 페이지(주요부품 등)와 같은 기본 보기 폭(1200px) — 넓은 화면에서도 화면 끝까지 늘지 않는다. 펼치면(js/22g mc-wrap-expanded) 예전처럼 전체 폭 */
 .tab-panel.pd-desk-mc > .concept-tab-wrap:not(.mc-wrap-expanded) { max-width:1200px !important; }
+/* 고객 사양도 같은 기본 보기 폭(2026-12-09 사용자 요청) */
+.tab-panel.pd-desk-bs > .concept-tab-wrap { max-width:1200px !important; }
+/* 스크롤할 때 표 머리글 위로 행이 비치던 것 — 표를 담은 스크롤 상자 위 여백(.pd-row > div padding-top 4px)만큼 머리글이 내려가 붙어서, 그 틈으로 행이 보였다. 머리글을 상자 맨 위에 붙인다 */
+:is(#tab-mctable, #tab-briefspec, #tab-summary).pd-desk .pd-row > div .concept-table thead { top:-4px !important; }
 .pd-desk-mc .pd-paper-head { position:sticky; left:0; box-sizing:border-box; width:var(--pd-view-w, auto); }
 .pd-paper-head .pd-ph-title { font-size:20px; font-weight:bold; letter-spacing:3px; text-align:center; }
 .pd-paper-head .pd-ph-info { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 18px; margin-top:8px; font-size:12px; color:#495057; }
 .pd-paper-head .pd-ph-info b { color:#212529; margin-right:3px; }
-:is(#tab-briefspec, #tab-mctable, #tab-summary).pd-desk .pd-paper .concept-table th,
-:is(#tab-briefspec, #tab-mctable, #tab-summary).pd-desk .pd-paper .concept-table td { border-color:#dee2e6 !important; }
-:is(#tab-briefspec, #tab-mctable, #tab-summary).pd-desk .pd-paper .concept-table thead th { background-color:#f1f3f5 !important; color:#343a40 !important; }
+:is(#tab-briefspec, #tab-mctable, #tab-summary, #tab-elecparts).pd-desk .pd-paper .concept-table th,
+:is(#tab-briefspec, #tab-mctable, #tab-summary, #tab-elecparts).pd-desk .pd-paper .concept-table td { border-color:#dee2e6 !important; }
+:is(#tab-briefspec, #tab-mctable, #tab-summary, #tab-elecparts).pd-desk .pd-paper .concept-table thead th { background-color:#f1f3f5 !important; color:#343a40 !important; }
 /* 🦓 [2026-12-09 사용자 요청 "제브라 적용"] 줄무늬는 끄지 않는다 — 팔레트 제브라(js/21) 그대로 */
-:is(#tab-briefspec, #tab-mctable, #tab-summary).pd-desk .pd-paper .concept-table tbody tr:not(.bs-sec-row):not(.mc-summary-row):hover > td { background-color:#f8f9fa; }
-:is(#tab-briefspec, #tab-mctable, #tab-summary).pd-desk .pd-paper .concept-table tbody tr.bs-sec-row > td { border-left:3px solid #e0b860 !important; }
+:is(#tab-briefspec, #tab-mctable, #tab-summary, #tab-elecparts).pd-desk .pd-paper .concept-table tbody tr:not(.bs-sec-row):not(.mc-summary-row):hover > td { background-color:#f8f9fa; }
+:is(#tab-briefspec, #tab-mctable, #tab-summary, #tab-elecparts).pd-desk .pd-paper .concept-table tbody tr.bs-sec-row > td { border-left:3px solid #e0b860 !important; }
 .pd-desk .pd-paper tbody input::placeholder { color:#c4c9ce; }
 .pd-desk-bs #bs-cust-drawing { max-width:1080px; margin:16px 0 0; border:1px solid #d5d9dd; border-radius:2px;
     box-shadow:0 2px 8px rgba(0,0,0,.10); }
@@ -3618,6 +3622,11 @@ tr.jira-zebra-b { background: #e8f2f3; }
     padding:0 !important; border-radius:0 !important; margin:0 0 22px !important; }
 .pd-desk-sum .pd-paper .concept-section h3 { color:#212529 !important; font-size:14px; border-bottom:1.5px solid #495057;
     padding-bottom:4px; margin:0 0 10px !important; }
+/* 🧩 주요부품(2026-12-09) — 구분마다 비교표 종이 하나(js/103 partsConfigs). 비교표는 열이 부품 수만큼 늘어나 M.C 처럼 표 폭만큼 */
+.pd-desk-parts .pd-paper { max-width:none; width:max-content; min-width:100%; padding:24px 28px 30px; }
+.pd-desk-parts .pd-paper .concept-table { min-width:100%; }
+.pd-desk-parts .pd-paper-head { position:sticky; left:0; box-sizing:border-box; width:var(--pd-view-w, auto); }
+.pd-desk-parts .pd-row > div { border:none !important; border-radius:0 !important; }
 /* 인쇄 사본 — 예전 인쇄 그대로(js/04f 가 자기 제목·배율을 정한다) */
 body.tab-printing-mode #tab-print-area .pd-outline,
 body.tab-printing-mode #tab-print-area .pd-paper-head,
