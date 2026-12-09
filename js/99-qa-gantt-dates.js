@@ -882,7 +882,8 @@
         var got = await sourcesFor(q);
         var selfOrg = (window.MAIL_ROUTING_SELF_ORG || ['kortek', '코텍']).map(function (w) { return String(w).toLowerCase(); });
         var intl = function (raw) {
-            var n = String(raw || '').replace(/\s+/g, '').replace(P.titleRe, '');
+            var n = String(raw || '').replace(/\s*외(\s*\d+\s*명)?\s*$/, '').replace(/\s+/g, '').replace(P.titleRe, '');
+            if (/^(개발\d*팀|구매팀|영업팀|품질팀|생산팀|연구관리팀|우리|당사|코텍)$/.test(n)) return true;
             if (!n) return null;
             if (P.roleRe.test(n)) return true;   // 역할 코드(SAL·ME) = 우리 팀
             var e = window._addrFindByName ? window._addrFindByName(n) : null;
@@ -892,7 +893,8 @@
         };
         var side = function (s) {   // 여러 이름 중 하나라도 정해지면 그 쪽
             var ns = String(s || '').split(/[,，/·&]|\s및\s/).map(function (x) { return x.trim(); }).filter(Boolean), r = null;
-            ns.forEach(function (x) { var v = intl(x); if (v === false) r = false; else if (v === true && r === null) r = true; });
+            // 한 사람이라도 우리 쪽이면 우리 쪽('박용훈/개발3팀', '임서준, Kim Athena') — 외부로만 된 줄만 외부
+            ns.forEach(function (x) { var v = intl(x); if (v === true) r = true; else if (v === false && r === null) r = false; });
             return r;
         };
         var dueIn = function (txt, baseTs) {
@@ -901,7 +903,9 @@
             var b = new Date(baseTs || Date.now()), y = b.getFullYear(), mo = +m[1] - 1, d = +m[2];
             if (mo < 0 || mo > 11 || d < 1 || d > 31) return 0;
             if (mo < b.getMonth() - 6) y++; else if (mo > b.getMonth() + 6) y--;
-            return new Date(y, mo, d).getTime();
+            var t = new Date(y, mo, d).getTime();
+            // 메일 날짜 근처(앞 30일~뒤 120일)만 기한으로 믿는다 — 인용된 옛 날짜('3/8까지')를 기한으로 집었다
+            return (t >= b.getTime() - 30 * 864e5 && t <= b.getTime() + 120 * 864e5) ? t : 0;
         };
         var wantW = P.waitRe.test(q), wantO = P.oweRe.test(q);
         if (!wantW && !wantO) { wantW = true; wantO = true; }
