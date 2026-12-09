@@ -26,6 +26,20 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
       +' ths=['+[].map.call(t.querySelectorAll('thead tr:first-child th'),function(c){return c.textContent.trim().slice(0,8)+':'+Math.round(c.getBoundingClientRect().width);}).join(' ')+']'
       +' specCell='+(sc?Math.round(sc.getBoundingClientRect().width)+' "'+sc.textContent+'" title='+(sc.title?'y':'n'):'-'));
   }
+  // 🆚 VS 비교표(R1·R2) — 접힘/펼침 둘 다
+  var r2=rows.map(function(r){var c=Object.assign({},r); c.mpCost=String(Number(r.mpCost)+5); return c;});
+  for (var ex2 of [false,true]) {
+    W._bmExpanded.mc=ex2; W.tabData.mcRevisions={R1:rows.map(function(r){return Object.assign({},r);}),R2:r2}; W.tabData.mcActiveRevision='R2';
+    W.mcRenderComparisonTable(); await sleep(300);
+    var vt=D.getElementById('mc-comparison-table'), vs=vt.querySelector('.mc-spec-short');
+    var bodyR=vt.querySelector('tbody tr'), bodyN=0;
+    [].forEach.call(bodyR?bodyR.children:[],function(c){bodyN+=c.colSpan||1;});
+    var tot=[].filter.call(vt.querySelectorAll('tbody tr'),function(tr){return /TOTAL/.test(tr.textContent);})[0], totN=0;
+    [].forEach.call(tot?tot.children:[],function(c){totN+=c.colSpan||1;});
+    out.push('VS '+(ex2?'OPEN':'FOLD')+' table='+Math.round(vt.getBoundingClientRect().width)+' cols='+vt.querySelectorAll('colgroup col').length+' row1cells='+bodyN+' totalcells='+totN
+      +' ths=['+[].map.call(vt.querySelectorAll('thead tr:first-child th'),function(c){return c.textContent.trim().slice(0,8);}).join(' ')+']'
+      +' specCell='+(vs?Math.round(vs.getBoundingClientRect().width)+' "'+vs.textContent+'" title='+(vs.title?'y':'n'):'-'));
+  }
   document.getElementById('out').textContent=out.join('\n');
 })().catch(function(e){document.getElementById('out').textContent='ERR '+e.stack;});
 </script></body></html>

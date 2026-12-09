@@ -717,7 +717,11 @@ window.mcRenderComparisonTable = function() {
         + '<th rowspan="2" style="width:90px;">TYPE</th>'
         + '<th rowspan="2" style="width:160px;" title="💡 ITEM 칸에 &#39;etc.&#39;를 입력한 행이 그룹의 마지막 행이 됩니다 — 이 지점에서 TYPE 구분과 SUBTOTAL이 계산됩니다.">ITEM</th>'
         + '<th rowspan="2" style="width:140px;">GROUP</th>';
+    // 📝 (2026-12-09 사용자 요청) 접혀도 Specification 은 보인다 — 메인 표(js/22g)와 같은 규칙: 30자까지, 나머지는 말풍선(title), 칸 200px
+    const VS_SPEC_MAX = 30, VS_SPEC_W = 200;
+    const _vsSpecShort = function(v) { const t = String(v == null ? '' : v); return t.length > VS_SPEC_MAX ? t.slice(0, VS_SPEC_MAX) + '…' : t; };
     if (expanded) thead += '<th rowspan="2" style="width:90px;">P/N</th><th rowspan="2" style="min-width:280px;">Specification</th>';
+    else thead += '<th rowspan="2" style="width:' + VS_SPEC_W + 'px;">Specification</th>';
     visibleRevs.forEach(function(rev) { thead += '<th colspan="2" class="mc-comp-divider">MP(' + rev + ')</th>'; });
     thead += '<th rowspan="2" style="min-width:200px;">Note</th></tr><tr>';
     visibleRevs.forEach(function(rev) { thead += '<th class="mc-comp-divider" style="width:70px;">Cost($)</th><th style="width:90px;">NRE</th>'; });
@@ -786,6 +790,9 @@ window.mcRenderComparisonTable = function() {
             if (expanded) {
                 tbody += '<td style="color:' + otherColor + ';">' + _mcEsc(r.pn) + '</td>'
                     + '<td style="color:' + otherColor + ';">' + _mcEsc(r.spec) + '</td>';
+            } else {
+                const _sf = String(r.spec == null ? '' : r.spec);
+                tbody += '<td class="mc-spec-short"' + (_sf.length > VS_SPEC_MAX ? ' title="' + _mcEsc(_sf).replace(/"/g, '&quot;') + '"' : '') + ' style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:' + otherColor + ';">' + _mcEsc(_vsSpecShort(_sf)) + '</td>';
             }
             visibleRevs.forEach(function(rev) {
             const p = r.prices[rev] || { cost: 0, nre: 0 };
@@ -810,7 +817,7 @@ window.mcRenderComparisonTable = function() {
         const typeWillChange = !!(nextRow && nextType && nextType !== compCurrentType);
 
         if (compCurrentType && (itemHasNre || typeWillChange || isLastRow)) {
-            tbody += '<tr style="background-color:#fff8e6; font-weight:bold;"><td colspan="' + (expanded ? 6 : 4) + '" style="text-align:right; padding-right:15px; font-size:12.5px; color:#333;">' + compCurrentType + ' SUBTOTAL</td>';
+            tbody += '<tr style="background-color:#fff8e6; font-weight:bold;"><td colspan="' + (expanded ? 6 : 5) + '" style="text-align:right; padding-right:15px; font-size:12.5px; color:#333;">' + compCurrentType + ' SUBTOTAL</td>';
             visibleRevs.forEach(function(rev) {
             tbody += '<td class="mc-comp-divider" style="text-align:center; font-weight:bold; color:#333;">' + _mcFmtCurSummary(compSubtotal[rev].cost) + '</td>'
                 + '<td style="text-align:center; font-weight:bold; color:#333;">' + _mcFmtCurSummary(compSubtotal[rev].nre) + '</td>';
@@ -822,7 +829,7 @@ window.mcRenderComparisonTable = function() {
     tbody += '</tbody>';
 
     // TOTAL 행 (하늘색)
-    let totalRow = '<tr style="background-color:#fbead9; font-weight:bold;"><td colspan="' + (expanded ? 6 : 4) + '" style="text-align:right; padding-right:15px;">TOTAL</td>';
+    let totalRow = '<tr style="background-color:#fbead9; font-weight:bold;"><td colspan="' + (expanded ? 6 : 5) + '" style="text-align:right; padding-right:15px;">TOTAL</td>';
     visibleRevs.forEach(function(rev) {
         totalRow += '<td class="mc-comp-divider" style="text-align:center;">' + _mcFmtCurSummary(totals[rev].cost) + '</td>'
             + '<td style="text-align:center;">' + _mcFmtCurSummary(totals[rev].nre) + '</td>';
@@ -830,7 +837,7 @@ window.mcRenderComparisonTable = function() {
     totalRow += '<td></td></tr>';
 
     // 영업판가 행 (연두색, 입력 가능 — 메인 R1~R5 표의 MP 영업판가와 동일한 저장소를 공유함)
-    let salesRow = '<tr style="background-color:#e6f6ea; font-weight:bold;"><td colspan="' + (expanded ? 6 : 4) + '" style="text-align:right; padding-right:15px;">영업판가</td>';
+    let salesRow = '<tr style="background-color:#e6f6ea; font-weight:bold;"><td colspan="' + (expanded ? 6 : 5) + '" style="text-align:right; padding-right:15px;">영업판가</td>';
     visibleRevs.forEach(function(rev) {
         const detail = (td.mcSalesPriceDetail && td.mcSalesPriceDetail[rev]) || {};
         const costVal = detail.mpCost ? _mcFmtCurSummary(_mcParseNum(detail.mpCost)) : '';
@@ -841,7 +848,7 @@ window.mcRenderComparisonTable = function() {
     salesRow += '<td></td></tr>';
 
     // 재료비율 행 (주황색, TOTAL MP Cost/NRE 각각 ÷ 영업판가)
-    let ratioRow = '<tr style="background-color:#fbe4e2; font-weight:bold;"><td colspan="' + (expanded ? 6 : 4) + '" style="text-align:right; padding-right:15px;">재료비율 (M.C ÷ 영업판가) [%]</td>';
+    let ratioRow = '<tr style="background-color:#fbe4e2; font-weight:bold;"><td colspan="' + (expanded ? 6 : 5) + '" style="text-align:right; padding-right:15px;">재료비율 (M.C ÷ 영업판가) [%]</td>';
     visibleRevs.forEach(function(rev) {
         const detail = (td.mcSalesPriceDetail && td.mcSalesPriceDetail[rev]) || {};
         const spCost = _mcParseNum(detail.mpCost);
@@ -857,6 +864,7 @@ window.mcRenderComparisonTable = function() {
     let compColgroup = '<colgroup>'
         + '<col style="width:40px;"><col style="width:90px;"><col style="width:160px;"><col style="width:140px;">';
     if (expanded) compColgroup += '<col style="width:90px;"><col style="width:280px;">';
+    else compColgroup += '<col style="width:' + VS_SPEC_W + 'px;">';
     visibleRevs.forEach(function() { compColgroup += '<col style="width:70px;"><col style="width:90px;">'; });
     compColgroup += '<col style="width:200px;"></colgroup>';
 
