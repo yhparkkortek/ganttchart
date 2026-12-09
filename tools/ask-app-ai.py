@@ -32,6 +32,7 @@ def main():
     ap.add_argument('--reload', action='store_true',
                     help='열린 앱을 새로고침(저장 안 한 변경이 있으면 앱이 거절). 배포한 새 코드로 다시 확인할 때')
     ap.add_argument('--timeout', type=int, default=180)
+    ap.add_argument('--tab', default='', help='이 탭(답 끝의 [답한 탭 X])만 처리하게 — 1분 지나면 아무 탭')
     ap.add_argument('--key', default='', help='내 계정 key(비우면 nas_login_config 의 user)')
     a = ap.parse_args()
 
@@ -47,6 +48,8 @@ def main():
     rel = '%s/%s__%s.json' % (Q_DIR, key, rid)
     doc = {'id': rid, 'key': key, 'name': 'CLI', 'chatId': '', 'text': a.question,
            'via': 'cli', 'reply': 'file', 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
+    if a.tab:
+        doc['tab'] = a.tab.strip()
     if a.open:
         doc['action'] = 'open'; doc['file'] = a.open      # js/60 TG_QA_ACTIONS.open
     elif a.reload:
