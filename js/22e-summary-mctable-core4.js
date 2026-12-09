@@ -1360,6 +1360,7 @@ window.deleteSumHistoryByDateRange = function() { return window.deleteHistoryByS
         return { row: h3b ? h3b.textContent.trim() : 'Summary', field: el.id || '내용' };
     };
 
+    window._sumFieldLabel = findFieldLabel;   // ✍️ js/103 '수정·확인' 칸이 이력 줄을 같은 규칙으로 찾는다
     wrap.addEventListener('focusin', function(e) {
         const el = e.target;
         if (!el.matches || !el.matches('input[type="text"], input[type="email"], textarea')) return;

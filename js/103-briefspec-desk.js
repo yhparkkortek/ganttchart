@@ -85,6 +85,15 @@
         };
     };
 
+    // 📘 프로젝트 개요 — 이력 줄은 js/22e 와 같은 규칙(`_sumFieldLabel`)으로 짝짓는다
+    var SUM_INPUTS = 'input[type="text"], input[type="email"], textarea';
+    var sumLogsFor = function (inp) {
+        var info = window._sumFieldLabel ? window._sumFieldLabel(inp) : null;
+        if (!info) return [];
+        return ((window.tabData || {}).sumChangeLog || []).filter(function (l) { return l && l.row === info.row && l.field === info.field; });
+    };
+    var shown = function (el) { return el.getClientRects().length > 0; };
+
     window.PAGE_DESKS = window.PAGE_DESKS || [
         {   // 고객 사양 — 구역 제목 줄([General]·[Touch]…, js/43)이 목차, 끝에 고객 도면(js/67)
             id: 'bs', off: 'gantt_bs_desk_off', tab: 'tab-briefspec', scroller: 'briefspec-table-scroll', tbody: 'briefspec-body',
@@ -157,6 +166,44 @@
                     return out;
                 }
             }
+        },
+        {   // 📘 프로젝트 개요(2026-12-09 사용자 요청 "같은 스타일로") — 표 하나가 아니라 여러 구역이라 스크롤 상자 내용을 통째로 종이에 담는다
+            //   목차 = 개발 일정 표 + 구역 제목(h3) · 확인할 칸 = 빈 필수 칸(* 표시, .req-field)
+            id: 'sum', off: 'gantt_sum_desk_off', tab: 'tab-summary', scroller: 'sum-content-scroll', wrapAll: true,
+            title: 'PROJECT SUMMARY', paperMin: 860,
+            info: projectInfo,
+            sections: function (root) {
+                var out = [];
+                var ms = root.querySelector('table.concept-table');
+                if (ms && shown(ms)) out.push({ el: ms, name: _t('개발 일정', 'Schedule') });
+                Array.prototype.forEach.call(root.querySelectorAll('.concept-section h3'), function (h) {
+                    if (!shown(h)) return;
+                    var sp = h.querySelector('span');
+                    var name = String((sp ? sp.textContent : h.textContent) || '').trim();
+                    if (name) out.push({ el: h, name: name });
+                });
+                return out;
+            },
+            extra: function () { return []; },
+            review: {
+                match: SUM_INPUTS,
+                edited: function (root) {
+                    return Array.prototype.filter.call(root.querySelectorAll(SUM_INPUTS), function (inp) {
+                        if (!shown(inp)) return false;
+                        var ls = sumLogsFor(inp); if (!ls.length) return false;
+                        return normV(ls[ls.length - 1].newVal) === normV(inp.value);
+                    });
+                },
+                logsFor: sumLogsFor,
+                fieldLabel: {},
+                memoTitle: function (inp) { var i = window._sumFieldLabel ? window._sumFieldLabel(inp) : null; return i ? (i.row + ' · ' + i.field) : ''; },
+                blankLabel: ['확인할 칸(빈 필수 칸)', 'Empty required'],
+                blank: function (root) {
+                    return Array.prototype.filter.call(root.querySelectorAll('.req-field'), function (inp) {
+                        return shown(inp) && !String(inp.value || '').trim();
+                    });
+                }
+            }
         }
     ];
 
@@ -167,9 +214,9 @@
         if (st && st.built) return st;
         var tab = document.getElementById(cfg.tab);
         var scroller = document.getElementById(cfg.scroller);
-        var tb = document.getElementById(cfg.tbody);
+        var tb = cfg.tbody ? document.getElementById(cfg.tbody) : null;
         var table = tb && tb.closest('table');
-        if (!tab || !scroller || !table) return null;
+        if (!tab || !scroller || (!table && !cfg.wrapAll)) return null;
         st = _states[cfg.id] = { cfg: cfg, built: true, items: [] };
         tab.classList.add('pd-desk', 'pd-desk-' + cfg.id);
         // ① 스크롤 상자를 한 줄(목차 | 스크롤)로 감싼다
@@ -212,9 +259,17 @@
         head.className = 'pd-paper-head';
         paper.appendChild(head);
         var banner = cfg.banner && document.getElementById(cfg.banner);
-        table.parentNode.insertBefore(paper, table);
-        if (banner && banner.parentNode === scroller) paper.appendChild(banner);
-        paper.appendChild(table);
+        if (cfg.wrapAll) {
+            // 구역이 여럿인 페이지 — 스크롤 상자 안 내용을 통째로 종이로(요소는 그대로 옮긴다, id·이벤트 유지)
+            while (scroller.firstChild) paper.appendChild(scroller.firstChild);
+            paper.insertBefore(head, paper.firstChild);
+            scroller.appendChild(paper);
+            tb = paper;
+        } else {
+            table.parentNode.insertBefore(paper, table);
+            if (banner && banner.parentNode === scroller) paper.appendChild(banner);
+            paper.appendChild(table);
+        }
         st.opener = opener; st.margin = margin; st.mgOpener = mgOpener; st.jump = { own: -1, warn: -1 };
         st.row = row; st.nav = nav; st.head = head; st.scroller = scroller; st.tb = tb; st.table = table;
         // ③ 다시 그릴 때
@@ -234,8 +289,7 @@
             e.preventDefault();
             var it = st.items[+a.getAttribute('data-pd-go')];
             if (!it || !it.el || !it.el.isConnected) return;
-            var thead = st.table.tHead;
-            var off = tb.contains(it.el) ? ((thead ? thead.getBoundingClientRect().height : 0) + 2) : 8;
+            var off = (tb.contains(it.el) && it.el.tagName === 'TR') ? (theadH(st) + 2) : 8;
             var top = it.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - off;
             scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
         });
@@ -260,16 +314,15 @@
                     el = pick();
                     if (!el) return;
                 }
-                var thead = st.table.tHead;
                 var top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
-                    - (thead ? thead.getBoundingClientRect().height : 0) - 40;
+                    - theadH(st) - 40;
                 scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
                 try { el.focus({ preventScroll: true }); } catch (e2) { /* 칸이 아니면 그냥 둔다 */ }
                 var cell = el.closest('td') || el;
                 cell.classList.remove('pd-flash'); void cell.offsetWidth; cell.classList.add('pd-flash');
                 setTimeout(function () { cell.classList.remove('pd-flash'); }, 1500);
             });
-            tb.addEventListener('focusin', function (e) { if (e.target.matches && e.target.matches('input[data-field]')) renderMemo(st, e.target); });
+            tb.addEventListener('focusin', function (e) { if (e.target.matches && e.target.matches(cfg.review.match || 'input[data-field]')) renderMemo(st, e.target); });
             tb.addEventListener('input', function () { schedSummary(st); });
             tb.addEventListener('change', function () { schedSummary(st); });
         }
@@ -280,6 +333,11 @@
         return st;
     };
 
+    /** 붙박이 표 머리글 높이 — 목차·이동이 그 아래로 맞춘다(표가 없는 페이지는 0) */
+    var theadH = function (st) {
+        var th = st.table && st.table.tHead;
+        return th ? th.getBoundingClientRect().height : 0;
+    };
     var renderHead = function (st) {
         var info = [];
         try { info = (st.cfg.info() || []).filter(function (x) { return String(x[1]).trim(); }); } catch (e) { info = []; }
@@ -305,7 +363,7 @@
             + '<a href="#" data-pd-jump="own"' + (no ? '' : ' class="off"') + ' title="' + tip + '">✏️ '
             + esc(_t('직접 고친 칸', 'Edited')) + ' <b>' + no + '</b></a>'
             + '<a href="#" data-pd-jump="warn"' + (nw ? '' : ' class="off"') + ' title="' + tip + '">⚠️ '
-            + esc(_t('확인할 칸(빈 칸)', 'Blank cells')) + ' <b>' + nw + '</b></a>';
+            + esc(st.cfg.review.blankLabel ? _t(st.cfg.review.blankLabel[0], st.cfg.review.blankLabel[1]) : _t('확인할 칸(빈 칸)', 'Blank cells')) + ' <b>' + nw + '</b></a>';
     };
     /** 커서를 둔 칸의 이력 — 최근 3건 */
     var renderMemo = function (st, inp) {
@@ -314,7 +372,8 @@
         var ls = [];
         try { ls = st.cfg.review.logsFor(inp) || []; } catch (e) { ls = []; }
         var f = inp.getAttribute('data-field');
-        var head = '<div class="pd-mm-head">' + esc(st.cfg.review.fieldLabel[f] || f) + '</div>';
+        var ttl = st.cfg.review.memoTitle ? st.cfg.review.memoTitle(inp) : (st.cfg.review.fieldLabel[f] || f);
+        var head = '<div class="pd-mm-head">' + esc(ttl) + '</div>';
         if (!ls.length) { box.innerHTML = head + '<div class="pd-mm-none">' + esc(_t('이 칸의 변경 이력이 없습니다', 'No history for this cell')) + '</div>'; return; }
         box.innerHTML = head + ls.slice(-3).reverse().map(function (l) {
             var who = l.time ? (esc(l.time) + (l.userName ? ' · ' + esc(l.userName) : '')) : esc(_t('저장 전 변경', 'Unsaved change'));
@@ -338,8 +397,7 @@
     };
     /** 지금 보는 구역 표시 — 머리글 바로 아래를 지난 마지막 구역 */
     var markActive = function (st) {
-        var thead = st.table.tHead;
-        var line = st.scroller.getBoundingClientRect().top + (thead ? thead.getBoundingClientRect().height : 0) + 6;
+        var line = st.scroller.getBoundingClientRect().top + theadH(st) + 6;
         var cur = st.items.length ? 0 : -1;
         st.items.forEach(function (x, i) { if (x.el.isConnected && x.el.getBoundingClientRect().top <= line) cur = i; });
         Array.prototype.forEach.call(st.nav.querySelectorAll('a[data-pd-go]'), function (a) {
