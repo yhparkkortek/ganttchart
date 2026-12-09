@@ -863,6 +863,99 @@
         return { count: hits.length, summary: L.join('\n') };
     };
 
+    // 🤝 [2026-12-09 사용자 요청 "요청한 협력사·공급사 샘플 입고 일정 / 답신·업무 약속 기록 / 마감일 / 회신 받아야 하는 업무"]
+    //    "업체가 언제까지 주기로 한 거" · "내가 고객한테 언제까지 주겠다고 한 거" 가 낱말 검색으로는 0건이었다.
+    //    메일 업무의 [보낸이 → 받는이] 방향으로 가른다(AI 0회): 우리 → 외부 = 받아야 할 것(기다림) · 외부 → 우리 = 줘야 할 것(약속).
+    //    기한은 글 속 "12/10까지" 를 먼저, 없으면 업무 마감일. 끝나지 않은 메일 업무만.
+    window.QA_COMMITMENTS = window.QA_COMMITMENTS || {
+        waitRe: /업체|협력사|공급사|벤더|vendor|회신\s*(을\s*)?(받|대기|못|안\s*온)|받아야|들어와|들어오|입고|주기로|기다리|받을/i,
+        oweRe: /내가|우리가|약속|답신|주겠|보내기로|드리기로|해\s*주기로|(회신|답변|자료).{0,4}(해야|줘야|드려야|보내야)|줘야|드려야|보내야/,
+        actRe: /회신|답변|답신|송부|제출|전달|공유|입고|발송|요청|견적|샘플|자료|납기|피드백|확인\s*부탁|reply|send|submit|quote|sample/i,
+        roleRe: /^[A-Z]{2,5}$/,
+        titleRe: /(책임|선임|매니저|팀장|파트장|수석|연구원|님|사원|대리|과장|차장|부장|프로|이사|상무|전무)$/,
+        maxRows: 30
+    };
+    window._qaCommitmentsTool = async function (args) {
+        var q = String((args && args.q) || ''), P = window.QA_COMMITMENTS;
+        var got = await sourcesFor(q);
+        var selfOrg = (window.MAIL_ROUTING_SELF_ORG || ['kortek', '코텍']).map(function (w) { return String(w).toLowerCase(); });
+        var intl = function (raw) {
+            var n = String(raw || '').replace(/\s+/g, '').replace(P.titleRe, '');
+            if (!n) return null;
+            if (P.roleRe.test(n)) return true;   // 역할 코드(SAL·ME) = 우리 팀
+            var e = window._addrFindByName ? window._addrFindByName(n) : null;
+            if (e && e.email) { var em = String(e.email).toLowerCase(); return selfOrg.some(function (w) { return em.indexOf(w) >= 0; }); }
+            if (/^[가-힣]{2,4}$/.test(n)) return true;
+            return false;
+        };
+        var side = function (s) {   // 여러 이름 중 하나라도 정해지면 그 쪽
+            var ns = String(s || '').split(/[,，/·&]|\s및\s/).map(function (x) { return x.trim(); }).filter(Boolean), r = null;
+            ns.forEach(function (x) { var v = intl(x); if (v === false) r = false; else if (v === true && r === null) r = true; });
+            return r;
+        };
+        var dueIn = function (txt, baseTs) {
+            var m = String(txt || '').match(/(\d{1,2})\s*[\/월.]\s*(\d{1,2})\s*일?\s*(\([^)]{1,4}\))?\s*(까지|이내|전까지|中|중)/);
+            if (!m) return 0;
+            var b = new Date(baseTs || Date.now()), y = b.getFullYear(), mo = +m[1] - 1, d = +m[2];
+            if (mo < 0 || mo > 11 || d < 1 || d > 31) return 0;
+            if (mo < b.getMonth() - 6) y++; else if (mo > b.getMonth() + 6) y--;
+            return new Date(y, mo, d).getTime();
+        };
+        var wantW = P.waitRe.test(q), wantO = P.oweRe.test(q);
+        if (!wantW && !wantO) { wantW = true; wantO = true; }
+        var perT = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); });
+        var rngD = perT ? rangeOf(perT.id, new Date()) : null;
+        var K = window.GANTT_STATUS_KIND || {}, kindOf = function (st) { return K[window._ganttStatusKo ? window._ganttStatusKo(st) : st] || 'todo'; };
+        var today = day0(new Date()).getTime(), out = { wait: [], owe: [] };
+        (got.srcs || []).forEach(function (src) {
+            var gd = src.gd || [], ci = src.ci || {};
+            if (!(ci.content >= 0) || !window._mailContentParse) return;
+            for (var i = 1; i < gd.length; i++) {
+                var row = gd[i]; if (!row || row._level === undefined) continue;
+                var nx = gd[i + 1];
+                if (nx && typeof nx._level === 'number' && typeof row._level === 'number' && nx._level > row._level) continue;
+                var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
+                if (kindOf(st) === 'done') continue;
+                var mc = window._mailContentParse(row[ci.content]);
+                if (!mc || !mc.isMail || !mc.from || !mc.to) continue;
+                var name = rowName(row, ci), txt = name + ' ' + (mc.todo || '') + ' ' + (mc.core || '');
+                if (!P.actRe.test(txt)) continue;
+                var fs = side(mc.from), ts = side(mc.to), dir = null;
+                if (fs === true && ts === false) dir = 'wait';
+                else if (fs === false && ts === true) dir = 'owe';
+                if (!dir || (dir === 'wait' ? !wantW : !wantO)) continue;
+                var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
+                var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
+                var dt = dueIn((mc.todo || '') + ' ' + (mc.core || '') + ' ' + name, s || e), fromText = !!dt;
+                if (!dt) dt = e || s;
+                if (rngD && !(dt >= rngD[0].getTime() && dt <= rngD[1].getTime())) continue;
+                out[dir].push({ src: src, g: i, name: name, party: dir === 'wait' ? mc.to : mc.from, due: dt, fromText: fromText,
+                                who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: dt && dt < today });
+            }
+        });
+        var multi = (got.srcs || []).length > 1, hasG = (got.srcs || []).some(function (x) { return x.open; });
+        var L = ['🤝 **' + T('약속·회신 기록', 'Commitments') + '** ' + (perT ? perT.ko + ' ' : '') + '— ' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {})))
+                 + T(' · 끝나지 않은 메일 업무를 [보낸이 → 받는이] 방향으로 가름(AI 0회)', ' · open mail tasks by direction')];
+        var sec = function (key, title) {
+            var a = out[key].sort(function (x, y) { return (x.due || 9e15) - (y.due || 9e15); });
+            var lateN = a.filter(function (x) { return x.late; }).length;
+            L.push('', '■ ' + title + ' — ' + a.length + T('건', '') + (lateN ? T(' (기한 지남 ' + lateN + ')', ' (' + lateN + ' overdue)') : ''));
+            if (!a.length) { L.push(T('(없음)', '(none)')); return; }
+            L.push('| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + (hasG ? '#G | ' : '') + T('업무', 'Task') + ' | ' + (key === 'wait' ? T('받을 곳', 'From') : T('요청한 곳', 'Asked by')) + ' | ' + T('기한', 'Due') + ' | ' + T('담당', 'Owner') + ' | ' + T('할 일', 'To do') + ' |',
+                   '|' + '---|'.repeat(5 + (multi ? 1 : 0) + (hasG ? 1 : 0)));
+            a.slice(0, P.maxRows).forEach(function (x) {
+                L.push('| ' + (multi ? cell(srcName(x.src)).slice(0, 24) + ' | ' : '') + (hasG ? (x.src.open ? '#G' + x.g : '-') + ' | ' : '') + cell(x.name).slice(0, 50) + ' | ' + cell(x.party).slice(0, 30) + ' | '
+                       + (x.late ? '⏰ ' : '') + (x.due ? ymd(x.due) : '-') + (x.fromText ? T(' (메일에 적힌 기한)', ' (stated)') : '') + ' | ' + cell(x.who) + ' | ' + cell(x.todo).slice(0, 80) + ' |');
+            });
+            if (a.length > P.maxRows) L.push(T('… 외 ' + (a.length - P.maxRows) + '건', '… ' + (a.length - P.maxRows) + ' more'));
+        };
+        if (wantW) sec('wait', T('📥 받아야 할 것 — 우리가 외부(업체·고객)에 요청한 회신·샘플·자료', '📥 Waiting on others'));
+        if (wantO) sec('owe', T('📤 줘야 할 것 — 외부가 우리에게 요청한 회신·자료(약속)', '📤 We owe'));
+        L.push('', T('[답할 때] 위 건수·기한·⏰(기한 지남)을 그대로 쓰고, 기한이 가까운 것부터 말하라. 방향은 메일의 보낸이·받는이로 코드가 정했다.', '[note] keep counts and dates as given.'));
+        if (got.note) L.push('', got.note);
+        return { count: out.wait.length + out.owe.length, summary: L.join('\n') };
+    };
+
     // 📁 [2026-12-08 실측] "LNW 프로젝트 몇 개야" — 제품 목록(Project list)을 세서 25·60 을 섞어 답했다.
     //    이 앱의 프로젝트(간트 파일)는 프로젝트 색인에 있다 — 파일을 안 열고 색인만 본다(빠름, AI 0회).
     window._qaProjectIndexList = async function (args) {
