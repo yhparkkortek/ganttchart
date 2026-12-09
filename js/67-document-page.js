@@ -1188,6 +1188,8 @@
             });
             if (s.kind === 'text' && s.key === key) found = s;
         });
+        // 🧾 [2026-12-09] 열쇠가 그때그때 생기는 칸(개발발의서 참여 인력 달 칸 `pplm|…`) — 서식이 `fieldOf(열쇠)` 로 알려 준다
+        if (!found && form && typeof form.fieldOf === 'function') found = form.fieldOf(key) || null;
         return found;
     };
     // ⚠️⚠️ [2026-11-24 실측 버그] 원래 `window.markUnsavedChanges` 를 불렀는데 **그런 함수는 앱 어디에도 없다**
@@ -8244,7 +8246,10 @@
         }
         if (s.extraCols) {
             var api = _docRenderApi(form, ctx);
-            (s.extraCols.froms(row.id) || []).forEach(function (fr) { h += fr ? api.calc(fr, { align: 'center' }) : '<td></td>'; });
+            // 덧열 칸 — 글자 = 계산 칸(from), { key } = 적을 수 있는 칸(서식 `fieldOf` 가 자동값을 준다)
+            (s.extraCols.froms(row.id) || []).forEach(function (fr) {
+                h += !fr ? '<td></td>' : (typeof fr === 'object' ? api.inp(fr.key, { align: 'center' }) : api.calc(fr, { align: 'center' }));
+            });
         }
         return h + '</tr>';
     };
@@ -8319,7 +8324,10 @@
             var row = [r.no];
             if (r.fixed) r.fixed.cells.forEach(function (c, ci) { if (!(hasNo && ci === 0)) row.push(cellVal(c)); });
             else for (var ci = hasNo ? 1 : 0; ci < s.columns.length; ci++) row.push(d.fields['x|' + sid + '|' + r.id + '|' + ci] || '');
-            if (ex) (ex.froms(r.id) || []).forEach(function (fr) { row.push(fr ? _autoOf(ctxE, fr).v : ''); });
+            if (ex) (ex.froms(r.id) || []).forEach(function (fr) {
+                if (fr && typeof fr === 'object') { var ef = _findField(formId, fr.key) || {}; row.push(_hasOwn(formId, fr.key) ? d.fields[fr.key] : _autoOf(ctxE, ef.from).v); }
+                else row.push(fr ? _autoOf(ctxE, fr).v : '');
+            });
             out.push(row);
         });
         if (ex && typeof ex.foot === 'function' && out.length > 1) {

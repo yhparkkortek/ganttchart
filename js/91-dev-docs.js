@@ -791,24 +791,33 @@
         return out;
     };
 
-    // 첨부1 — 참여 인력 월 칸(원본 F~U열)은 참여율·참여 기간으로 계산해 보여 준다(입력은 참여율 하나)
+    // 첨부1 — 참여 인력 월 칸(원본 F~U열). [2026-12-09 사용자 요청 "참여율 달마다 따로"] 달 칸마다 적을 수 있다 —
+    //    칸 열쇠 `pplm|<줄 id>|<YYYY-MM>`(달 번호가 아니라 연월이라 참여 기간을 바꿔도 적은 값이 다른 달로 밀리지 않는다),
+    //    안 적은 달은 그 사람의 '참여율 (%)' 칸 값을 따른다(자동값, 참여율을 고치면 같이 바뀐다).
     _dpKeyFrom['참여 시작 월'] = 'dp:ms:기획Start'; _dpKeyFrom['참여 끝 월'] = 'dp:ms:DVR';   // 아래 첨부1 칸의 자동값과 같다
     var _pplMonths = function (ctx) { return _monthsBetween(_dv(ctx, '참여 시작 월'), _dv(ctx, '참여 끝 월')).filter(function (m) { return m.inRange; }); };
+    var _pplYm = function (m) { return m.y + '-' + (m.m < 10 ? '0' : '') + m.m; };
     var _pplPctKey = function (rowId) { return /^f\d+$/.test(rowId) ? 'ppl|' + rowId.slice(1) + '|pct' : 'x|dp_people|' + rowId + '|4'; };
+    var _pplMonthKey = function (rowId, ym) { return 'pplm|' + rowId + '|' + ym; };
     var _pplFmt = function (p) { return p ? (Math.round(p * 1000) / 10) + '%' : ''; };
-    var _pplCalc = function (ctx, parts) {     // dp:pplm:<참여율 칸>:<달 번호> · dp:ppls:<달 번호>:<보이는 줄 id,…>
-        var mi = +parts[parts[0] === 'pplm' ? 2 : 1];
-        if (!_pplMonths(ctx)[mi]) return { v: '', src: '' };
-        if (parts[0] === 'pplm') return { v: _pplFmt(+(_pct(_dv(ctx, parts[1])) || 0)), src: _t('참여율 × 참여 기간', 'rate within period') };
+    // 그 사람의 그 달 참여율(0~1) — 사람이 그 달에 적은 값이 먼저, 없으면 참여율 칸
+    var _pplMonthPct = function (ctx, rowId, ym) {
+        var fd = (window._docDataOf ? (window._docDataOf(DP_FORM_ID) || {}).fields : null) || {}, k = _pplMonthKey(rowId, ym);
+        if (Object.prototype.hasOwnProperty.call(fd, k) && _str(fd[k]) !== '') return +(_pct(fd[k]) || 0);
+        return +(_pct(_dv(ctx, _pplPctKey(rowId))) || 0);
+    };
+    var _pplCalc = function (ctx, parts) {     // dp:pplm:<줄 id>:<YYYY-MM>(달 칸 자동값) · dp:ppls:<YYYY-MM>:<보이는 줄 id,…>(합계)
+        if (parts[0] === 'pplm') return { v: _pplFmt(+(_pct(_dv(ctx, _pplPctKey(parts[1]))) || 0)), src: _t('참여율 (%) 칸 — 이 달만 다르면 고쳐 적으세요', 'rate column — overwrite for this month') };
         var s = 0;
-        String(parts[2] || '').split(',').filter(Boolean).forEach(function (rid) { s += +(_pct(_dv(ctx, _pplPctKey(rid))) || 0); });
+        String(parts[2] || '').split(',').filter(Boolean).forEach(function (rid) { s += _pplMonthPct(ctx, rid, parts[1]); });
         return { v: _pplFmt(s), src: _t('그 달 참여율 합', 'monthly sum') };
     };
+    var _pplCtx = function () { return window._dgCollect ? window._dgCollect() : { meta: {} }; };
     var PEOPLE_EXTRA = {
         width: '62px',
-        heads: function () { return _pplMonths(window._dgCollect ? window._dgCollect() : { meta: {} }).map(function (m) { return String(m.y).slice(2) + '년 ' + m.m + '월'; }); },
-        froms: function (rowId) { var k = _pplPctKey(rowId); return this.heads().map(function (x, mi) { return 'dp:pplm:' + k + ':' + mi; }); },
-        foot: function (rowIds) { var ids = (rowIds || []).join(','); return { label: _t('합   계', 'Total'), froms: [''].concat(this.heads().map(function (x, mi) { return 'dp:ppls:' + mi + ':' + ids; })) }; }
+        heads: function () { return _pplMonths(_pplCtx()).map(function (m) { return String(m.y).slice(2) + '년 ' + m.m + '월'; }); },
+        froms: function (rowId) { return _pplMonths(_pplCtx()).map(function (m) { return { key: _pplMonthKey(rowId, _pplYm(m)) }; }); },
+        foot: function (rowIds) { var ids = (rowIds || []).join(','); return { label: _t('합   계', 'Total'), froms: [''].concat(_pplMonths(_pplCtx()).map(function (m) { return 'dp:ppls:' + _pplYm(m) + ':' + ids; })) }; }
     };
     var DP_CALC = { cc: _costCalc, iv: _ivCalc, pplm: _pplCalc, ppls: _pplCalc,
         rate: function (ctx) { var r = _rate(ctx); return { v: r ? r.toLocaleString('en-US') : '', src: _t('3. 추정재료비목표 ▸ 환율', '3. cost sheet ▸ rate') }; },
@@ -821,6 +830,11 @@
             + ' 헤더 [📂 불러오기]로 그룹웨어에서 저장한 개발의뢰서(.html)를 읽으면 예상판매가·판매수량·생산지가 채워집니다(세 모델·설계입력기준서가 같이 씁니다).'
             + ' [💾 원본저장]은 실제 개발발의서 엑셀 양식(시트 5장·수식 그대로)으로 나옵니다.',
         nameOf: function (ctx) { return '개발발의서_' + _fileKey(ctx) + '_' + _enDate(); },
+        // 등록 안 된 칸 열쇠 → 칸(js/67 `_findField` 가 마지막에 묻는다) — 참여 인력 달 칸
+        fieldOf: function (key) {
+            var m = /^pplm\|([^|]+)\|(\d{4}-\d{2})$/.exec(key || '');
+            return m ? { key: key, from: 'dp:pplm:' + m[1] + ':' + m[2], live: true, hint: '%' } : null;
+        },
         sections: [
             {
                 title: '개발의뢰서 (접수)', cols: 2,
@@ -891,7 +905,7 @@
             {
                 title: '# 참여 인력', kind: 'table', rowsId: 'dp_people', addRows: { id: 'dp_people', label: '사람 추가' },
                 columns: ['소속', '성명', '직급', '수행업무', '참여율 (%)'], colWidths: ['90px', '80px', '90px', '110px', '70px'],
-                extraCols: PEOPLE_EXTRA,   // 🧾 원본 F~U열 — 달마다 참여율(계산) + 합계 줄
+                extraCols: PEOPLE_EXTRA,   // 🧾 원본 F~U열 — 달마다 참여율(적을 수 있음, 안 적으면 참여율 칸) + 합계 줄
                 rows: []    // 아래 getter — Summary 멤버 수만큼(빈 줄을 늘어놓지 않는다)
             }
         ]
@@ -1068,12 +1082,15 @@
         var months = _monthsBetween(f['참여 시작 월'], f['참여 끝 월']);
         months.forEach(function (mo, i) { put(S5, _colOf(5 + i) + '8', (String(mo.y).slice(2)) + '년 ' + mo.m + '월'); });
         var people = (V.t.dp_people || []).filter(function (row) { return _str(row.cells[1]); }).slice(0, PEOPLE_MAX);
-        var totalMM = 0;
+        var totalMM = 0, ctxP = _pplCtx();
         people.forEach(function (row, i) {
             var r = 9 + i;
             put(S5, 'B' + r, row.cells[0]); put(S5, 'C' + r, row.cells[1]); put(S5, 'D' + r, row.cells[2]); put(S5, 'E' + r, row.cells[3]);
-            var p = _pct(row.cells[4]);
-            if (p) months.forEach(function (mo, mi) { if (mo.inRange) { put(S5, _colOf(5 + mi) + r, p); totalMM += +p; } });
+            months.forEach(function (mo, mi) {     // 달마다 — 그 달에 적은 값, 없으면 참여율 칸
+                if (!mo.inRange) return;
+                var p = _pplMonthPct(ctxP, row.id, _pplYm(mo));
+                if (p) { p = Math.round(p * 10000) / 10000; put(S5, _colOf(5 + mi) + r, String(p)); totalMM += p; }
+            });
         });
         if (people.length) put(S1, 'H19', String(people.length));
         if (totalMM) put(S1, 'I19', String(Math.round(totalMM * 100) / 100));
@@ -1202,6 +1219,7 @@
                 }
                 if (!rid) return;
                 cells.forEach(function (v, ci) { if (_str(v) !== '') window._docSetField(plan.formId, 'x|' + sid + '|' + rid + '|' + ci, v); });
+                Object.keys(cells.months || {}).forEach(function (ym) { window._docSetField(plan.formId, _pplMonthKey(rid, ym), cells.months[ym]); });   // 참여 인력 — 달마다 다른 참여율
             });
         });
         if (window._docRender) window._docRender();
@@ -1248,12 +1266,26 @@
                 var name = _xlsxCell(S5, 'C' + r), own = _xlsxCell(S5, 'B' + r);
                 dept = own || dept;     // 소속은 합친 칸이라 첫 줄에만 있다 — 새 사람 줄에만 이어받는다(멤버 줄은 앱 값 그대로)
                 if (!name) continue;
-                var pct = '';
+                var mv = {}, cnt = {}, pct = '', best = 0, first = -1, last = -1;
                 for (var mj = 0; mj < MONTHS_MAX; mj++) {
                     var pv = _xlsxCell(S5, colL(5 + mj) + r);
-                    if (pv !== '' && !isNaN(+pv) && +pv > 0) { if (pct === '') pct = String(Math.round(+pv * 1000) / 10); if (mj > lastUsed) lastUsed = mj; }
+                    if (pv !== '' && !isNaN(+pv) && +pv > 0) {
+                        var pc = String(Math.round(+pv * 1000) / 10);
+                        mv[mj] = pc; cnt[pc] = (cnt[pc] || 0) + 1;
+                        if (first < 0) first = mj; last = mj;
+                        if (mj > lastUsed) lastUsed = mj;
+                    }
                 }
-                people.push({ own: own, row: [dept, name, _xlsxCell(S5, 'D' + r), _xlsxCell(S5, 'E' + r), pct] });
+                // 참여율 칸 = 가장 많이 나온 값, 그와 다른 달(사이의 빈 달은 0)만 달 칸으로 — 모든 달이 같으면 달 칸은 안 적는다
+                Object.keys(cnt).forEach(function (pc) { if (cnt[pc] > best) { best = cnt[pc]; pct = pc; } });
+                var odd = {};
+                for (var mk = first; first >= 0 && mk <= last; mk++) {
+                    var vv = mv[mk] || '0';
+                    if (vv !== pct && months[mk]) odd[_pplYm({ y: months[mk][0], m: months[mk][1] })] = vv;
+                }
+                var prow = [dept, name, _xlsxCell(S5, 'D' + r), _xlsxCell(S5, 'E' + r), pct];
+                prow.months = odd;
+                people.push({ own: own, row: prow });
             }
             var ms = function (k, mo) {     // 참여 시작/끝 월 — 지금 자동값과 같은 달이면 넣지 않는다(날짜만 다른 같은 달)
                 if (!mo) return;
@@ -1271,6 +1303,7 @@
                 if (at >= 0) {
                     var mine = [pp.own].concat(p.slice(1));
                     ['dept', 'name', 'title', 'role', 'pct'].forEach(function (k, ci) { _pf(plan, 'ppl|' + at + '|' + k, mine[ci]); });
+                    Object.keys(p.months || {}).forEach(function (ym) { _pf(plan, _pplMonthKey('f' + at, ym), p.months[ym]); });
                 } else _pr(plan, 'dp_people', p);
             });
         }

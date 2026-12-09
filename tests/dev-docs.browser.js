@@ -233,14 +233,26 @@
             ok('4번 구분 칸 세로 병합(총 연구개발 투자비 34줄)', !![].filter.call(body.querySelectorAll('td[rowspan="34"]'), function (td) { return /총 연구개발 투자비/.test(td.textContent); }).length);
             window._docSetField('dev-proposal', 'ppl|1|pct', '10'); window._docRender(); await sleep(40);
             body = document.getElementById('doc-page-body');
-            ok('참여 인력 월 칸(기획 Start ~ DVR, 16달)', calcOf('dp:pplm:ppl|1|pct:0') === '10%' && calcOf('dp:pplm:ppl|1|pct:15') === '10%', calcOf('dp:pplm:ppl|1|pct:0'));
-            eq('월 합계 줄', (body.querySelector('[data-doc-calc-from^="dp:ppls:0:"] .doc-calc-v') || {}).textContent, '10%');
+            ok('참여 인력 월 칸 = 입력칸, 안 적으면 참여율(기획 Start ~ DVR, 16달)', (q('pplm|f1|2026-01') || {}).value === '10%' && (q('pplm|f1|2027-04') || {}).value === '10%', (q('pplm|f1|2026-01') || {}).value);
+            var sumOf = function (ym) { return (body.querySelector('[data-doc-calc-from^="dp:ppls:' + ym + ':"] .doc-calc-v') || {}).textContent; };
+            eq('월 합계 줄', sumOf('2026-01'), '10%');
+            // 🗓 달마다 따로 — 3월만 30 으로 고친다
+            var m3 = q('pplm|f1|2026-03'); m3.value = '30'; m3.dispatchEvent(new Event('input', { bubbles: true }));
+            eq('고친 달 합계 = 30%', sumOf('2026-03'), '30%');
+            eq('다른 달은 그대로 10%', sumOf('2026-02'), '10%');
+            var p1 = q('ppl|1|pct'); p1.value = '15'; p1.dispatchEvent(new Event('input', { bubbles: true }));
+            eq('참여율을 고치면 안 적은 달이 따라온다(2월 15%)', (q('pplm|f1|2026-02') || {}).value, '15%');
+            eq('고쳐 둔 달은 그대로(3월 30)', (q('pplm|f1|2026-03') || {}).value, '30');
+            eq('합계도 같이(2월 15%)', sumOf('2026-02'), '15%');
+            var m3b = q('pplm|f1|2026-03'); m3b.value = '15%'; m3b.dispatchEvent(new Event('input', { bubbles: true }));
+            ok('참여율과 같은 값을 적으면 저장에서 빠진다', !Object.prototype.hasOwnProperty.call(window._docDataOf('dev-proposal').fields, 'pplm|f1|2026-03'));
             ['환율 (원/$)', 'inv|L12', '개발인건비 (원)', 'ppl|1|pct'].forEach(function (k) { window._docResetField('dev-proposal', k); });
             await sleep(40); body = document.getElementById('doc-page-body');
 
             // ── C. 원본저장(.xlsx) — 보낸 칸 ──
             LOG.push('', '── C. 💾 원본저장 → /doc/xlsx-fill ──');
             window._docSetField('dev-proposal', 'ppl|0|pct', '5');
+            window._docSetField('dev-proposal', 'pplm|f0|2026-02', '20');   // 2월만 20%
             window._docSetField('dev-proposal', 'cost|8|G', '27');     // 사람이 고친 값이 M.C 자동값을 이긴다
             await sleep(30);
             sent.length = 0; clicks.length = 0;
@@ -268,6 +280,8 @@
             eq('첨부1 F8 = 시작 월', cell('첨부1. 인건비 산출양식', 'F8'), '26년 1월');
             eq('첨부1 C9 = 첫 사람', cell('첨부1. 인건비 산출양식', 'C9'), '총괄자');
             eq('첨부1 F9 참여율 5% → 0.05', cell('첨부1. 인건비 산출양식', 'F9'), '0.05');
+            eq('첨부1 G9 = 달마다 고친 값(2월 20% → 0.2)', cell('첨부1. 인건비 산출양식', 'G9'), '0.2');
+            eq('첨부1 H9 = 나머지 달은 참여율(0.05)', cell('첨부1. 인건비 산출양식', 'H9'), '0.05');
             eq('첨부1 참여율은 끝 월(DVR 2027-04)까지 — 16번째 달(U, 2027-04)', cell('첨부1. 인건비 산출양식', 'U9'), '0.05');
             eq('참여율 안 적은 사람은 월 칸 없음', cell('첨부1. 인건비 산출양식', 'F10'), '(없음)');
 
@@ -477,13 +491,15 @@
             var wbP = XLSX.read(bytes, { type: 'array', cellNF: true });
             var s5 = wbP.Sheets['첨부1. 인건비 산출양식'];
             s5.C20 = { t: 's', v: '외부1' }; s5.B20 = { t: 's', v: '개발3팀' }; s5.F20 = { t: 'n', v: 0.1 };
-            s5.C21 = { t: 's', v: '외부2' }; s5.F21 = { t: 'n', v: 0.2 };
+            s5.C21 = { t: 's', v: '외부2' }; s5.F21 = { t: 'n', v: 0.2 }; s5.G21 = { t: 'n', v: 0.2 }; s5.H21 = { t: 'n', v: 0.4 };
             var bytesP = XLSX.write(wbP, { type: 'array', bookType: 'xlsx' });
             await window._docImportFile(new File([bytesP], '개발발의서_시험2.xlsx')); await sleep(80);
             var pr = window._docFormValues('dev-proposal').t.dp_people.filter(function (r) { return /^외부/.test(r.cells[1]); });
             eq('파일에만 있는 두 사람 = 사람 줄 둘', pr.length, 2);
             eq('합친 소속 칸은 이어받는다', pr[1] && pr[1].cells[0], '개발3팀');
             eq('참여율 0.2 → 20', pr[1] && pr[1].cells[4], '20');
+            eq('새 사람 줄도 다른 달은 달 칸으로(3월 40)', pr[1] && window._docDataOf('dev-proposal').fields['pplm|' + pr[1].id + '|2026-03'], '40');
+            ok('왕복 — 달마다 고친 값(2월 20%)이 돌아온다', window._docDataOf('dev-proposal').fields['pplm|f0|2026-02'] === '20', window._docDataOf('dev-proposal').fields['pplm|f0|2026-02']);
             // 기준서 — 원본저장 값 그대로가 백엔드 읽기 결과라고 보고 왕복
             window._docPick('design-input'); await sleep(60);
             window._docSetField('design-input', 'bm|note', 'LCM Spec');
