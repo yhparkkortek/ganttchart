@@ -1293,7 +1293,10 @@
             return own || _autoOf(ctx, from).v;
         };
         var out = [];
-        var ic = String(itemCode || '').trim();
+        // 🏷 [2026-12-09 사용자 지적 "제품코드임 502573 (summary)"] 맨 위 '품목 코드' 는 라벨 줄 자신의 코드(라벨품목코드)가
+        //    아니라 **완제품 코드** — 문서 머리 '품목코드' 칸(사람 값) → Summary 제품코드. 도안 위 표시는 그릴 때 이 값으로 바뀐다(qk).
+        //    도안 창(코드를 넘기는 곳)에서만 넣는다 — 비고 자동채움(코드 없이 부름)은 예전처럼 안 넣는다.
+        var ic = itemCode != null ? String(get('품목코드', 'meta.제품코드') || '').trim() : '';
         if (ic) out.push({ def: { key: '품목 코드', notePrefix: true }, label: _t('품목 코드', 'Item Code'), value: ic });
         _LABEL_QUICK_DEFS.forEach(function (fd) {
             var v = get(fd.key, fd.from);
@@ -1458,6 +1461,8 @@
             if (m && Object.prototype.hasOwnProperty.call(T.byLabel, m[1].trim())) return m[1] + ': ' + T.byLabel[m[1].trim()];
             var lk = T.cardVals[_lnNorm(ln)];
             if (lk && T.byKey[lk]) return T.byKey[lk];
+            // 옛 '품목 코드' 표시(항목 키 없이 라벨품목코드 글자만) — 그 줄이 이 라벨 자신의 코드와 같으면 완제품 코드로
+            if (T.byKey['품목 코드'] && _lnNorm(ln) === _lnNorm(code)) return T.byKey['품목 코드'];
             return ln;
         }).join('\n'));
     };
