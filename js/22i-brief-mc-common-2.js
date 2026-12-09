@@ -717,8 +717,8 @@ window.mcRenderComparisonTable = function() {
         + '<th rowspan="2" style="width:90px;">TYPE</th>'
         + '<th rowspan="2" style="width:160px;" title="💡 ITEM 칸에 &#39;etc.&#39;를 입력한 행이 그룹의 마지막 행이 됩니다 — 이 지점에서 TYPE 구분과 SUBTOTAL이 계산됩니다.">ITEM</th>'
         + '<th rowspan="2" style="width:140px;">GROUP</th>';
-    // 📝 (2026-12-09 사용자 요청) 접혀도 Specification 은 보인다 — 메인 표(js/22g)와 같은 규칙: 30자까지, 나머지는 말풍선(title), 칸 200px
-    const VS_SPEC_MAX = 30, VS_SPEC_W = 200;
+    // 📝 (2026-12-09 사용자 요청) 접혀도 Specification 은 보인다 — 메인 표(js/22g)와 같은 규칙: 30자까지, 나머지는 말풍선(title), 칸 160px(같은 날 사용자 요청으로 200→160)
+    const VS_SPEC_MAX = 30, VS_SPEC_W = 160;
     const _vsSpecShort = function(v) { const t = String(v == null ? '' : v); return t.length > VS_SPEC_MAX ? t.slice(0, VS_SPEC_MAX) + '…' : t; };
     if (expanded) thead += '<th rowspan="2" style="width:90px;">P/N</th><th rowspan="2" style="min-width:280px;">Specification</th>';
     else thead += '<th rowspan="2" style="width:' + VS_SPEC_W + 'px;">Specification</th>';
