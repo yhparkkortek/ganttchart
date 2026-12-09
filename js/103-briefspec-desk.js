@@ -25,6 +25,9 @@
         if (on) m[id] = 1; else delete m[id];
         try { localStorage.setItem(FOLD_KEY, JSON.stringify(m)); } catch (e) { /* 저장 못 해도 화면은 바뀐다 */ }
     };
+    // 다른 목차(Document js/67)도 같은 기억을 쓴다
+    window._pdOutlineFoldGet = foldGet;
+    window._pdOutlineFoldSet = foldSet;
 
     /** 종이 제목 아래 한 줄 — 지금 프로젝트·모델 */
     var projectInfo = function () {
@@ -107,7 +110,7 @@
         opener.type = 'button';
         opener.className = 'pd-ol-open';
         opener.title = _t('목차 펼치기', 'Show contents');
-        opener.innerHTML = '<span>' + esc(_t('목차', 'Contents')) + '</span> ▸';
+        opener.textContent = _t('목차', 'Contents') + ' ▸';
         opener.addEventListener('click', function () { foldSet(cfg.id, false); fit(st); });
         row.appendChild(nav);
         row.appendChild(scroller);
