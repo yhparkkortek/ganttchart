@@ -640,12 +640,21 @@
             if (person) fb.note = (fb.note ? fb.note + '\n' : '') + T('ℹ️ ' + person + ' 님이 PM·멤버로 적힌 진행 중 프로젝트를 색인에서 찾지 못해 지금 열린 프로젝트만 봤습니다 — 다른 프로젝트라면 이름을 같이 말해 주세요.', 'ℹ️ No active project lists ' + person + ' — searched the open project only.');
             return fb;
         }
+        // [2026-12-09 실측] "조익현 이번 주 마감 업무" — 열린 STELLAR 의 그 사람 업무가 빠졌다(색인 순서상 앞 10개 밖).
+        //    열린 프로젝트를 맨 앞에, 나머지는 최근에 고친 순서로 읽는다
+        mine.sort(function (a, b) {
+            var ao = window.currentDriveFileId && a.drive_file_id === window.currentDriveFileId ? 1 : 0, bo = window.currentDriveFileId && b.drive_file_id === window.currentDriveFileId ? 1 : 0;
+            if (ao !== bo) return bo - ao;
+            return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+        });
         var out = [], fail = [];
         for (var i = 0; i < mine.length && out.length < MINE_SRC_MAX; i++) {
             var e = mine[i];
             if (window.currentDriveFileId && e.drive_file_id === window.currentDriveFileId) { out.push(openSrc()); continue; }
             try { var s2 = await fileSrc(e); if (s2) out.push(s2); else fail.push(e.file_name); } catch (err) { fail.push(e.file_name); }
         }
+        // 열린 프로젝트는 색인 멤버 칸에 그 사람이 없어도 본다(간트 담당 구분에만 적힌 사람이 많다 — 읽기 비용 0)
+        if (window.currentDriveFileId && !mine.some(function (e) { return e.drive_file_id === window.currentDriveFileId; }) && Array.isArray(window.globalData) && window.globalData.length > 1) out.unshift(openSrc());
         var note = T('ℹ️ ' + (person ? person + ' 님이' : '내가') + ' PM·멤버인 진행 중 프로젝트 ' + mine.length + '개에서 찾았습니다', 'ℹ️ Searched ' + mine.length + ' active projects')
                  + (mine.length > MINE_SRC_MAX ? T(' (앞 ' + MINE_SRC_MAX + '개만)', ' (first ' + MINE_SRC_MAX + ')') : '')
                  + (fail.length ? T(' · 읽지 못함: ', ' · could not read: ') + fail.join(', ') : '');
