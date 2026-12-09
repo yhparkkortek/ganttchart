@@ -14,7 +14,17 @@
     var esc = function (v) {
         return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
     };
-    var OUTLINE_MIN_W = 900;   // 목차를 넣을 줄이 이보다 좁으면 목차를 접는다(종이 폭이 먼저)
+    // 📐 [2026-12-09 사용자 지적 "문서 목차는 모달이 붙어 좁아지면 숨는데 재료비는 안 숨는다"] Document(`DOC_DESK`)와 같은 규칙 —
+    //   목차를 빼고도 종이 최소 폭(`paperMin`, 페이지 설정)이 남을 때만 목차를 둔다. 수치는 데이터.
+    var PD_DESK = { outlineW: 168, gap: 12, pad: 28 };
+    // 👆 넓을 때도 사람이 접고 펼 수 있다 — 페이지마다 이 PC 에 기억(`gantt_pd_outline_fold_v1` = {bs:1, mc:1})
+    var FOLD_KEY = 'gantt_pd_outline_fold_v1';
+    var foldGet = function (id) { try { return !!(JSON.parse(localStorage.getItem(FOLD_KEY) || '{}')[id]); } catch (e) { return false; } };
+    var foldSet = function (id, on) {
+        var m = {}; try { m = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (e) { m = {}; }
+        if (on) m[id] = 1; else delete m[id];
+        try { localStorage.setItem(FOLD_KEY, JSON.stringify(m)); } catch (e) { /* 저장 못 해도 화면은 바뀐다 */ }
+    };
 
     /** 종이 제목 아래 한 줄 — 지금 프로젝트·모델 */
     var projectInfo = function () {
@@ -31,7 +41,7 @@
     window.PAGE_DESKS = window.PAGE_DESKS || [
         {   // 고객 사양 — 구역 제목 줄([General]·[Touch]…, js/43)이 목차, 끝에 고객 도면(js/67)
             id: 'bs', off: 'gantt_bs_desk_off', tab: 'tab-briefspec', scroller: 'briefspec-table-scroll', tbody: 'briefspec-body',
-            title: 'CUSTOMER SPECIFICATION', banner: 'ss-banner-brief-spec',
+            title: 'CUSTOMER SPECIFICATION', banner: 'ss-banner-brief-spec', paperMin: 860,
             info: projectInfo,
             sections: function (tb) {
                 return Array.prototype.filter.call(tb.querySelectorAll('tr.bs-sec-row'), function (tr) { return tr.style.display !== 'none'; })
@@ -44,7 +54,7 @@
         },
         {   // 재료비 — TYPE 묶음(회로·기구·LCM…)의 첫 줄이 목차, 끝에 TOTAL(M.C) 줄
             id: 'mc', off: 'gantt_mc_desk_off', tab: 'tab-mctable', scroller: 'mctable-table-scroll', tbody: 'mctable-body',
-            title: 'MATERIAL COST', banner: 'ss-banner-mc-table',
+            title: 'MATERIAL COST', banner: 'ss-banner-mc-table', paperMin: 860,
             info: function () {
                 var td = window.tabData || {};
                 return projectInfo().concat([['Revision', td.mcActiveRevision || 'R1']]);
@@ -92,7 +102,15 @@
         var nav = document.createElement('nav');
         nav.className = 'pd-outline';
         nav.id = cfg.id + '-outline';
+        // 접힌 목차를 다시 펴는 좁은 띠(목차 자리에 남는다)
+        var opener = document.createElement('button');
+        opener.type = 'button';
+        opener.className = 'pd-ol-open';
+        opener.title = _t('목차 펼치기', 'Show contents');
+        opener.innerHTML = '<span>' + esc(_t('목차', 'Contents')) + '</span> ▸';
+        opener.addEventListener('click', function () { foldSet(cfg.id, false); fit(st); });
         row.appendChild(nav);
+        row.appendChild(opener);
         row.appendChild(scroller);
         // ② 표를 종이 상자로 — '처음 쓰는 화면' 띠(js/98)가 이미 표 앞에 있으면 같이 옮긴다
         var paper = document.createElement('div');
@@ -115,6 +133,9 @@
             .observe(tb, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
         if (window.ResizeObserver) new ResizeObserver(function () { fit(st); }).observe(row);
         nav.addEventListener('click', function (e) {
+            if (e.target && e.target.closest && e.target.closest('.pd-ol-fold')) {
+                e.preventDefault(); foldSet(cfg.id, true); fit(st); return;
+            }
             var a = e.target && e.target.closest && e.target.closest('a[data-pd-go]');
             if (!a) return;
             e.preventDefault();
@@ -145,7 +166,8 @@
         try { items = (st.cfg.sections(st.tb) || []).concat(st.cfg.extra() || []); } catch (e) { console.warn('[page-desk ' + st.cfg.id + ']', e); }
         items = items.filter(function (x) { return x && x.el && x.name; });
         st.items = items;
-        st.nav.innerHTML = '<div class="pd-ol-head">' + esc(_t('목차', 'Contents')) + '</div>'
+        st.nav.innerHTML = '<div class="pd-ol-head"><span>' + esc(_t('목차', 'Contents')) + '</span>'
+            + '<button type="button" class="pd-ol-fold" title="' + esc(_t('목차 접기', 'Hide contents')) + '">◂</button></div>'
             + (items.length ? items.map(function (x, i) {
                 var sep = (!st.tb.contains(x.el) || x.tail) ? ' pd-ol-tail' : '';
                 return '<a href="#" class="pd-ol-item' + sep + '" data-pd-go="' + i + '" title="' + esc(x.name) + '">' + esc(x.name) + '</a>';
@@ -163,7 +185,12 @@
         });
     };
     var fit = function (st) {
-        st.row.classList.toggle('pd-no-outline', st.row.getBoundingClientRect().width < OUTLINE_MIN_W);
+        var rw = st.row.getBoundingClientRect().width;
+        var room = rw - PD_DESK.pad - PD_DESK.outlineW - PD_DESK.gap;
+        var narrow = room < (st.cfg.paperMin || 860);
+        var folded = !narrow && foldGet(st.cfg.id);
+        st.row.classList.toggle('pd-no-outline', narrow);       // 좁음 — 목차·펴기 띠 둘 다 숨김(Document 처럼)
+        st.row.classList.toggle('pd-ol-folded', folded);        // 사람이 접음 — 펴기 띠만 남김
         // 종이가 창보다 넓을 때(M.C) 제목은 보이는 폭 안 가운데 — 스크롤 상자 안쪽 폭 − 종이 좌우 여백
         var paper = st.head.parentNode, cs = getComputedStyle(paper), ss = getComputedStyle(st.scroller);
         var w = st.scroller.clientWidth - parseFloat(ss.paddingLeft) - parseFloat(ss.paddingRight)
