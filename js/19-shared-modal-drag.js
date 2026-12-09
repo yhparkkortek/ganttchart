@@ -520,6 +520,24 @@ window._modalPosReset = function() {
     return { cleared: n, refit: refit };
 };
 
+// 🪟 [2026-12-09] 헤더의 위치 초기화 버튼이 부른다 — 이 창 하나의 기억만 지우고 여백에 다시 붙인다.
+window._modalFitIdOf = function(modalId, handle) {
+    const L = window.MODAL_FIT_WIDE || [];
+    if (L.indexOf(modalId) >= 0) return modalId;
+    for (let el = handle; el && el !== document.body; el = el.parentElement) if (el.id && L.indexOf(el.id) >= 0) return el.id;
+    return '';
+};
+window._modalPosResetOne = function(boxId) {
+    try {
+        const all = window._modalPosRead();
+        if (all[boxId]) { delete all[boxId]; localStorage.setItem(window.MODAL_POS_POLICY.key, JSON.stringify(all)); }
+    } catch (e) { /* 저장소를 못 써도 자리는 다시 붙인다 */ }
+    const box = document.getElementById(boxId);
+    const ok = !!(box && window._mreszIsShown(box) && window._modalFitWide(boxId));
+    if (window.showToast) window.showToast(window._t ? window._t('🪟 이 창을 여백 맞춤 위치로 되돌렸습니다.', '🪟 Snapped this window back to the margin.') : '🪟', ok ? 'success' : 'info');
+    return ok;
+};
+
 window._modalPosSave = function(boxId, withSize) {
     const box = document.getElementById(boxId);
     if (!box || !window._mreszIsShown(box)) return;
@@ -1619,6 +1637,21 @@ window._makeMinimizable = function(modalId, handleId) {
     closeBtn.parentNode.insertBefore(group, closeBtn);
     group.appendChild(minBtn);
     group.appendChild(closeBtn);
+    // 🪟 [2026-12-09 사용자 요청 "모달 위치 초기화 버튼을 여백 채워서 열리는 모달 헤더에"] 여백 맞춤(MODAL_FIT_WIDE) 창만 —
+    //    누르면 **이 창의** 기억된 위치·크기를 지우고 지금 화면 여백에 다시 붙인다(⚙️ 설정의 전체 초기화와 같은 결과를 이 창만).
+    const fitId = window._modalFitIdOf ? window._modalFitIdOf(modalId, handle) : '';
+    if (fitId) {
+        const rb = document.createElement('button');
+        rb.type = 'button';
+        rb.className = 'modal-fitreset-btn modal-icon-btn';
+        rb.title = (window._currentLang === 'en') ? 'Reset position — snap back to the margin' : '위치 초기화 — 여백에 맞춰 다시 붙이기';
+        rb.innerHTML = '<i class="ti ti-layout-sidebar-right"></i>';
+        rb.setAttribute('style', closeBtn.getAttribute('style') || '');
+        rb.addEventListener('mousedown', function(e) { e.stopPropagation(); });
+        rb.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
+        rb.addEventListener('click', function(e) { e.stopPropagation(); window._modalPosResetOne(fitId); });
+        group.insertBefore(rb, minBtn);
+    }
 
     // 💡 [2026-09-02 신규] 열려있는 모달의 헤더를 더블클릭해도 ▼ 버튼을 누른 것처럼 바로 최소화되게.
     //    버튼(▼/✕/프롬프트 편집 등) 위에서의 더블클릭은 각 버튼 자신의 클릭 동작에 맡기고 건드리지 않음.

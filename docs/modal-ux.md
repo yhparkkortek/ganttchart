@@ -268,3 +268,11 @@ MutationObserver 로 지켜보다 60ms 묶어 다시 칠한다(js/21 을 건드�
 - 다른 화면에서 여는 길: `openSapLoginSettings('<구역 id>')` — 메일 탭 `msOpenEmailServerSettings` → `saplogin-sec-gw`,
   그룹웨어 캘린더 `_gwSetupLogin` → `saplogin-sec-gw`, 저장소 간편 전환 → `saplogin-sec-nas`, 백엔드 설치 안내 → `sec-server`.
 - 옮긴 입력칸의 모양은 styles.css 알람 창 규칙에 `#saplogin-box` 를 더해 그대로 받는다.
+
+## 🪟 헤더의 위치 초기화 버튼 (2026-12-09 사용자 요청)
+
+- 여백 맞춤 창(`MODAL_FIT_WIDE`)만 헤더 ∨ ✕ 왼쪽에 버튼(`.modal-fitreset-btn`, 아이콘 `ti-layout-sidebar-right`)이 붙는다 — `_makeMinimizable` 이 최소화 버튼을 넣을 때 같이.
+- 누르면 **그 창 하나의** 기억된 위치·크기를 지우고 지금 화면 여백에 다시 붙인다(`_modalPosResetOne`). 전체 초기화는 ⚙️ 설정 ▸ 🪟 모달 위치 초기화 그대로.
+- 창 id 는 `_modalFitIdOf(modalId, handle)` — `_makeDraggable` 에 넘긴 id 가 목록에 없으면 헤더 위 조상에서 찾는다(겉 틀 id 를 넘기는 창이 있다).
+- 실측: AI 문답 창을 100,150·폭 500 으로 옮겨 저장 → 버튼 → 245,85·754×645(여백 자리), 기억 지워짐.
+
