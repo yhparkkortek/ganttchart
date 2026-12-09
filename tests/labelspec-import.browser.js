@@ -90,7 +90,21 @@
         return wb;
     };
 
-    window.__labelSpecTest = async function (opt) {
+    // 🔁 [2026-12-09] 라벨사양서는 11-30 부터 **회차(PROTO A·B…)마다** 저장된다 — 열쇠가 `label-spec` 이 아니라
+//    `label-spec@<회차>[#모델]` 이고 그 안 `.revisions[Rn]` 이 문서다. 열쇠를 하네스가 짓지 않고 **앱이 그린 뒤 생긴 통**을 찾는다
+//    (옛 `tabData.documents['label-spec']` 을 직접 보던 탓에 두 시험이 0/3·15/17 로 깨져 있었다).
+function _lsLeaf() {
+    var docs = (window.tabData && window.tabData.documents) || {};
+    var rd = (window._docState && window._docState.round) || '';
+    var keys = Object.keys(docs).filter(function (k) { return /^label-spec(@|#|$)/.test(k) && !docs[k]._roundMoved; });
+    var k = keys.filter(function (x) { return rd ? x.indexOf('@' + rd) >= 0 : true; })[0] || keys[0];
+    if (!k) return null;
+    var rev = (window._docActiveRevision && window._docActiveRevision('label-spec')) || 'R1';
+    var c = docs[k]; c.revisions = c.revisions || {};
+    return c.revisions[rev] = c.revisions[rev] || { fields: {}, att: {} };
+}
+
+window.__labelSpecTest = async function (opt) {
         opt = opt || {};
         var pm = window.projectMeta || {};
         if (!opt.force && (pm.모델명 || pm.고객사 || pm.프로젝트명)) {
@@ -162,9 +176,8 @@
             // 훑어 최상위에 labelItems 있는 걸 찾기"는 perRevision 이전 구조를 가정한 것이라
             // 지금은 **항상** 못 찾는다(실측: 찾기 실패 → 이후 전부 연쇄 실패). 앱과 같은 방식
             // (`_docActiveRevision`)으로 고른 리비전을 그대로 쓴다.
-            var lsDoc = window.tabData.documents['label-spec'];
-            var lsRev = (window._docActiveRevision && window._docActiveRevision('label-spec')) || 'R1';
-            var found = lsDoc && lsDoc.revisions && lsDoc.revisions[lsRev];
+            var found = _lsLeaf();
+            if (found && !(found.labelItems && found.labelItems.length)) found = null;
             ok(!!found, '📂 불러오기 경로로는 labelItems 가 하나도 안 채워졌다');
             if (found) {
                 ok(found.labelItems.length === 3, '불러오기 후 라벨 개수가 다르다: ' + found.labelItems.length);
@@ -191,6 +204,8 @@
             // ═══ 4. 라벨 행 추가/삭제가 실제 저장소에 반영되는가 ═══
             window._docLabelItemAdd('label-spec');
             ok(found.labelItems.length === 4, '라벨 추가가 안 먹는다');
+            // 📝 12-02 부터 새 줄 비고가 자동으로 채워진다(_labelAutoNote) — '빈 줄은 확인창 없이' 를 보려면 비고를 비운다
+            if (found.labelItems[3]) found.labelItems[3].note = '';
             window._docLabelItemDel('label-spec', 3);
             ok(found.labelItems.length === 3, '라벨 삭제가 안 먹는다(빈 줄이라 확인창 없이 지워져야 한다)');
 
@@ -341,11 +356,8 @@
             // .revisions[그 리비전].labelItems다(_docData 참고) — 최상위에 바로 꽂으면 앱은
             // 그 라벨을 "코드 없음"으로 본다(실측: "⚠️ 6자리 코드를 먼저 적으세요"로 막혀
             // 이후 전부 연쇄 실패). _docActiveRevision으로 고른 리비전 자리에 심는다.
-            var lsRev = (window._docActiveRevision && window._docActiveRevision('label-spec')) || 'R1';
-            window.tabData.documents['label-spec'] = window.tabData.documents['label-spec'] || {};
-            window.tabData.documents['label-spec'].revisions = window.tabData.documents['label-spec'].revisions || {};
-            var d = window.tabData.documents['label-spec'].revisions[lsRev] =
-                window.tabData.documents['label-spec'].revisions[lsRev] || { fields: {}, att: {} };
+            window._docRender();
+            var d = _lsLeaf();
             d.labelItems = [{ size: '75 X 70', code: FAKE_CODE, position: '제품', note: '' }];
             window._docRender();
 
