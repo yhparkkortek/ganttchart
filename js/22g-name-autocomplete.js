@@ -318,6 +318,10 @@ window._mcPruneOrphanUnits = function() {
     var used = {};
     models.forEach(function(m) { if (m && m.unitId) used[m.unitId] = true; });
     var units = window.getMcUnits();
+    // 🛑 [2026-12-09] 제품군을 고른 카드가 하나도 없으면 아무것도 빼지 않는다 — 실측 IVIEW VAVE(카드 제품군 빈칸,
+    //    목록 PTD): 목록이 통째로 비어 "제품구분자를 정해주세요" 창이 열 때마다 떴다. "아무도 안 쓴다" 가 아니라
+    //    "아직 안 골랐다" 다.
+    if (!Object.keys(used).length) return;
     // 🔀 [2026-12-04 사용자 신고 "MVD TVD TPR 순서인데 다른 페이지 토글은 왜 다르게 순환되나"]
     //    mcUnits 는 제품구분자를 **처음 만든 순서**로 쌓여 있어서, Summary 모델 카드 순서(#1·#2·#3)와
     //    달랐다(실측 STELLAR32: 카드 MVD·TVD·TPR ↔ 목록 TPR·MVD·TVD). BOM·M.C·Customer SPEC·Document·JIRA

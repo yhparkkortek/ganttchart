@@ -836,16 +836,18 @@ window.mcAddUnit = function() {
     if (!ov || !input) return;
 
     const units = window.getMcUnits();
-    const defaultRevs = window.tabData.mcRevisions || {};
-    const hasDefaultData = Object.keys(defaultRevs).some(function(k) { return defaultRevs[k] && defaultRevs[k].length; });
     // 💡 "이름 붙이기 모드"는 지금 화면이 진짜 "이름 없는 상태"(mcActiveUnit이 비어있음)일 때만.
     //    이미 어떤 제품구분자(MVD 등)를 보고 있는 중이면, 그건 "새로운 구분자 추가"이지 "이름 붙이기"가 아님.
-    const isNaming = !window.mcActiveUnit && hasDefaultData;
+    //    ⚠️ [2026-12-09] 데이터 판정은 금액 기준(_mcUnnamedHasMoney) — 행 개수로 보면 빈 틀(TYPE·ITEM 60행)도 데이터로 셌다.
+    const isNaming = !window.mcActiveUnit && window._mcUnnamedHasMoney();
 
     ov.dataset.mode = isNaming ? 'name-existing' : 'add-new';
     const _muEn = window._currentLang === 'en';
+    // 🏷 어느 프로젝트 일인지 제목에 같이 적는다 — 프로젝트를 차례로 열 때 뜨면 어느 것인지 알 수 없었다.
+    const _muProj = String(window.currentDriveFileName || '').replace(/\.json$/i, '');
     if (titleEl) titleEl.textContent = isNaming
         ? (_muEn ? '📌 Please name the existing M.C Table data' : '📌 지금 있는 M.C Table 데이터, 제품구분자를 정해주세요')
+            + (_muProj ? ' — ' + _muProj : '')
         : (_muEn ? '➕ Add Product Category' : '➕ 제품구분자 추가');
     if (descEl) descEl.innerHTML = isNaming
         ? (_muEn
@@ -888,11 +890,20 @@ window.mcCheckNeedsNaming = function() {
     // 💡 이미 제품구분자가 하나라도 등록되어 있다면, 맨 위 mcRevisions는 진짜 "이름 없는 새 데이터"가
     //    아니라 예전 활성화면의 잔재일 뿐이므로 다시 물어보지 않음 (아래 mcNormalizeAfterLoad가 정리함)
     if (window.getMcUnits().length > 0) return;
-    const defaultRevs = window.tabData.mcRevisions || {};
-    const hasDefaultData = Object.keys(defaultRevs).some(function(k) { return defaultRevs[k] && defaultRevs[k].length; });
-    if (hasDefaultData && !window.mcActiveUnit) {
+    if (window._mcUnnamedHasMoney() && !window.mcActiveUnit) {
         window.mcAddUnit();
     }
+};
+
+// 🐛 [2026-12-09 사용자 신고 "내 프로젝트를 전부 열면 '제품구분자를 정해주세요'가 연속해서 뜨는데 어느
+//    프로젝트인지·왜인지 모르겠다"] 예전엔 이름 없는 자리(mcRevisions)에 **행이 하나라도** 있으면 "데이터 있음"
+//    으로 봤다. 그런데 실측(NAS 프로젝트 54개) 이름 없는 자리에 **금액이 든 프로젝트는 0개** — 전부 참조 엑셀이
+//    깔아 준 빈 틀(TYPE·ITEM 60~62행)이었다. 빈 틀에 이름표를 붙이라고 물을 이유가 없다 → 금액 기준
+//    (_mcHasRealMoney, 엑셀 저장·리비전 고르기와 같은 기준)으로만 묻는다.
+window._mcUnnamedHasMoney = function() {
+    const revs = (window.tabData && window.tabData.mcRevisions) || {};
+    const has = window._mcHasRealMoney || function(rows) { return !!(rows && rows.length); };
+    return Object.keys(revs).some(function(k) { return has(revs[k]); });
 };
 
 // 💡 공용: tabData를 통째로 교체하는 모든 불러오기 경로(드라이브 등)에서 호출.
@@ -903,6 +914,12 @@ window.mcNormalizeAfterLoad = function() {
     window.tabData.mcRevisionsByUnit = window.tabData.mcRevisionsByUnit || {};
     window.tabData.mcSalesPriceDetailByUnit = window.tabData.mcSalesPriceDetailByUnit || {};
     window.tabData.mcUnits = window.tabData.mcUnits || [];
+    // 🧩 [2026-12-09] Summary 모델 카드가 쓰는 제품군이 목록에 없으면 목록에 넣는다(카드 순서대로).
+    //    실측 KGI: 카드는 'MVD-C' 인데 mcUnits 가 비어 있어 M.C 는 이름 없는 자리로 열리고, 그 데이터에
+    //    이름을 붙이면(취소해도 '미지정') 카드가 안 쓰는 이름이라 다음에 열 때 정리되어 **매번 다시 물었다**.
+    (window.tabData.projectModels || []).forEach(function(m) {
+        if (m && m.unitId && window.tabData.mcUnits.indexOf(m.unitId) === -1) window.tabData.mcUnits.push(m.unitId);
+    });
 
     if (window.tabData.mcUnits.length > 0) {
         // 💡 이미 이름 붙은 제품구분자가 있으면, 맨 위 mcRevisions(저장 시점 잔재)는 버리고
