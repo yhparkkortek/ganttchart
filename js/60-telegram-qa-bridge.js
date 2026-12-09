@@ -423,7 +423,11 @@
         if (!req || (!req.text && !req.action)) return { skipped: 'empty' };
         // 🔑 [2026-12-08 실측] 같은 계정의 다른 탭(AI 키가 없는 시험 탭)이 질문을 먼저 집어 "AI 키를 넣어 주세요" 로 끝냈다.
         //    AI 키가 없는 탭은 질문을 바로 집지 않고 keylessWaitSec 동안 키 있는 탭에 양보한다(그 뒤에도 남아 있으면 집는다 — 탭이 하나뿐일 때).
-        if (req.text && !req.action && typeof window.getActiveAiKey === 'function') {
+        // 🎯 [2026-12-09] 탭을 지정한 요청(tools/ask-app-ai.py --tab)은 그 탭만 — 1분 지나도 남아 있으면(그 탭이 닫힘) 아무 탭이나
+        var ageS0 = (Date.now() - Date.parse(req.at || '')) / 1000;
+        if (req.tab && req.tab !== TAB_ID && isFinite(ageS0) && ageS0 < 60) return { skipped: 'other-tab' };
+        // 새로고침도 키 없는 탭(옛 시험 탭)이 먼저 집어 정작 쓰는 탭이 안 바뀌었다 — 질문과 같이 양보
+        if ((req.text && !req.action || req.action === 'reload') && !req.tab && typeof window.getActiveAiKey === 'function') {
             var hasKey = false; try { hasKey = !!window.getActiveAiKey(); } catch (e) { hasKey = false; }
             var waitSec = C.keylessWaitSec == null ? 45 : C.keylessWaitSec;
             var ageSec = (Date.now() - Date.parse(req.at || '')) / 1000;
