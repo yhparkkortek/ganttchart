@@ -432,7 +432,7 @@
         var st = await window.apvLearnStatus(say);
         if (!st.ok) { say('⚠️ ' + st.message); return; }
         var cur = window._apvLearnCur && window._apvLearnCur.key;
-        var nx = st.rows.find(function (r) { return r.key !== cur && r.hand + r.learned === 0; });
+        var nx = st.rows.find(function (r) { return r.key !== cur && r.key !== '기안서' && r.hand + r.learned === 0; });
         if (!nx) { say('✅ ' + T('이 프로젝트의 양식은 모두 규칙이 있습니다.', 'All forms have rules.')); return; }
         var res = await window.apvLearnForm(nx.key, say);
         if (res.ok) window._apvLearnOpen(res); else say('⚠️ ' + res.message);
@@ -466,10 +466,10 @@
         var L = ['📚 **' + T('전자결재 양식 학습 현황', 'Approval form learning') + '** — ' + String((window.projectMeta || {}).프로젝트명 || '') + T(' 결재 문서 ' + st.total + '건 (검색어별 ' + st.keyword + ')', ' ' + st.total + ' docs'), '',
                  '| ' + T('양식', 'Form') + ' | ' + T('문서', 'Docs') + ' | ' + T('최근', 'Latest') + ' | ' + T('규칙', 'Rules') + ' |', '|---|---|---|---|'];
         st.rows.forEach(function (r) {
-            var rule = r.hand ? T('✋ 손 규칙 ' + r.hand + '칸', 'hand ' + r.hand) + (r.learned ? ' · 📚 ' + r.learned : '') : r.learned ? '📚 ' + T('학습 ' + r.learned + '칸', 'learned ' + r.learned) : T('⬜ 없음', 'none');
+            var rule = r.key === '기안서' ? T('✉️ 봉투 — 제목 [접두어] 가 없어 종류를 모름', 'envelope') : r.hand ? T('✋ 손 규칙 ' + r.hand + '칸', 'hand ' + r.hand) + (r.learned ? ' · 📚 ' + r.learned : '') : r.learned ? '📚 ' + T('학습 ' + r.learned + '칸', 'learned ' + r.learned) : T('⬜ 없음', 'none');
             L.push('| ' + String(r.key).replace(/\|/g, '／') + ' | ' + r.n + ' | ' + (r.latest.docNum || '-') + ' | ' + rule + ' |');
         });
-        var none = st.rows.filter(function (r) { return r.hand + r.learned === 0; });
+        var none = st.rows.filter(function (r) { return r.key !== '기안서' && r.hand + r.learned === 0; });
         L.push('', none.length ? T('💡 "' + none[0].key + ' 학습해줘" 로 지난 문서에서 규칙을 배웁니다(읽기만, AI 0회). "다음 양식 학습해줘" 로 하나씩 이어 갈 수 있습니다.', 'Ask "learn ' + none[0].key + '".')
                                 : T('✅ 모든 양식에 규칙이 있습니다 — "<양식> 기안 작성해줘" 로 미리보기를 엽니다.', 'All forms have rules.'));
         return L.join('\n');
@@ -524,7 +524,7 @@
                             wait.text = T('⚠️ 이 프로젝트의 결재 문서에서 그 양식을 찾지 못했습니다 — 학습은 이 프로젝트 문서로만 합니다(남의 프로젝트 값은 맞댈 수 없음). 그 양식을 쓴 프로젝트를 열거나, 아래 양식 중에서 골라 주세요.', '⚠️ That form is not among the documents of this project.') + '\n\n' + statusText(st);
                             wait.route = { cls: 'groupware', local: true }; render(); if (input) input.focus(); return;
                         }
-                        if (!key) { var nx = st.rows.find(function (r) { return r.hand + r.learned === 0; }); key = nx ? nx.key : ''; }
+                        if (!key) { var nx = st.rows.find(function (r) { return r.key !== '기안서' && r.hand + r.learned === 0; }); key = nx ? nx.key : ''; }
                         if (!key) text = statusText(st);
                         else {
                             var res = await window.apvLearnForm(key, say);
@@ -542,6 +542,14 @@
         };
         window.sendGanttQaMessage._apvLearnWrapped = true;
     }
+
+    // 🛠 AI 문답 도구(js/40 QA_TOOLS 'gw_approval_learn') — 읽기만: 이 프로젝트 결재 양식마다 대신 쓸 수 있는 칸 수
+    window._apvLearnTool = async function () {
+        var st = await window.apvLearnStatus();
+        if (!st.ok) return { ok: false, message: st.message };
+        return { count: st.rows.length, summary: statusText(st),
+                 rows: st.rows.map(function (r) { return { 양식: r.key, 문서수: r.n, 최근: r.latest.docNum || '', 손규칙칸: r.hand, 학습칸: r.learned }; }) };
+    };
 
     function boot() { wrapCompose(); wrapQa(); load().catch(function () { /* 다음 기회 */ }); }
     if (document.readyState === 'complete') setTimeout(boot, 1500); else window.addEventListener('load', function () { setTimeout(boot, 1500); });
