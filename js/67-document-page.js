@@ -5987,7 +5987,7 @@
     };
     window._docPhotoExportPngs = async function (formId) {
         var form = _formById(formId);
-        var out = {}, want = 0, got = 0;
+        var out = {}, want = 0, got = 0, errs = [];
         var secs = ((form && form.sections) || []).filter(function (s) { return s.kind === 'photomark'; });
         for (var si = 0; si < secs.length; si++) {
             var key = secs[si].key, list = (_docData(formId).att[key]) || [];
@@ -5998,7 +5998,7 @@
                 if (isImg) pages = [1];
                 else if (_pmIsPdf(a)) {
                     await _pmWaitIdle(k); await _pmPrevLoad(a); await _pmWaitIdle(k);
-                    if (!_pmPages[k]) { want++; continue; }
+                    if (!_pmPages[k]) { want++; errs.push((a.orig || a.name) + ': ' + (_pmPrevFail[k] || _t('미리보기 실패', 'preview failed'))); continue; }
                     pages = _pmParsePages(a.pages, _pmPages[k]).slice(0, PM_MAX_PAGES);
                 } else continue;
                 for (var pi = 0; pi < pages.length; pi++) {
@@ -6011,11 +6011,14 @@
                         var im = await _pmLoadImg(src);
                         (out[key] = out[key] || []).push(_pmComposeOne(im, a.marks, pg));
                         got++;
-                    } catch (e) { /* 아래에서 수로 알린다 */ }
+                    } catch (e) {
+                        // ⚠️ [2026-12-09 원본저장 점검] 예전엔 조용히 삼켜 '사진이 하나도 없는' 엑셀만 나왔다 → 이유를 모은다
+                        errs.push((a.orig || a.name) + (pages.length > 1 ? ' p' + pg : '') + ': ' + ((e && e.message) || e));
+                    }
                 }
             }
         }
-        return { photos: out, want: want, got: got };
+        return { photos: out, want: want, got: got, errs: errs };
     };
 
     // ── 📍 [2026-11-19, 모델명세서] 사진 위에 번호 표시 — 라벨사양서의 `labelattach`는 미리
@@ -6153,7 +6156,9 @@
         document.addEventListener('mouseup', onUp);
     };
     // 그 첨부의 그 쪽을 그림으로 — 그림 파일은 방금 올린 로컬 사본(있으면)·없으면 NAS, PDF·오피스는 그려 둔 쪽
-    var _pmLoadImg = async function (a, pg) {
+    // ⚠️ [2026-12-09 원본저장 점검] 이름이 위 `_pmLoadImg(src)` 와 같아 그 함수를 덮어썼다(같은 범위의 var) —
+    //    원본저장의 사진 만들기가 첨부 대신 주소를 넘겨 매번 null → 엑셀에 사진이 하나도 안 들어갔다. 이름을 따로 둔다.
+    var _pmLoadAttImg = async function (a, pg) {
         var k = _pmPrevKey(a), isImg = /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || '');
         var url = _pmPrev[k + '#' + (pg || 1)] || (isImg ? _attUrl(a) + '&_cb=' + Date.now() : '');
         if (!url) return null;
@@ -6222,7 +6227,7 @@
         try {
             var a = _pmAttOf(id, key, idx);
             if (!a) return false;
-            var img = await _pmLoadImg(a, pg);
+            var img = await _pmLoadAttImg(a, pg);
             if (!img) { _toast('⚠️ ' + _t('그림을 불러오지 못했습니다 — 미리보기가 다 그려진 뒤 다시 해 주세요.', 'Could not load the image.'), 'error'); return false; }
             var b = _pmTrimBox(img);
             if (!b) { _toast('⚠️ ' + _t('그림 전체가 여백입니다.', 'The image is blank.'), 'error'); return false; }
@@ -6246,7 +6251,7 @@
         }
         try {
             var a = _pmAttOf(st.id, st.key, st.idx);
-            var img = a && await _pmLoadImg(a, st.pg);
+            var img = a && await _pmLoadAttImg(a, st.pg);
             if (!img) { _toast('⚠️ ' + _t('그림을 불러오지 못했습니다.', 'Could not load the image.'), 'error'); return false; }
             var ok = await _pmCropTo(st.id, st.key, st.idx, st.pg, sel, img);
             if (ok) window._docPhotoCropState = null;
@@ -12007,7 +12012,10 @@
                 var lbPh = await window._docPhotoExportPngs('led-bar');
                 if (lbPh.photos.att_led_bar) msPay.photos.att_led_bar = lbPh.photos.att_led_bar;
                 msPh.want += lbPh.want; msPh.got += lbPh.got;
-                if (msPh.got < msPh.want) _toast('⚠️ ' + _t('사진 ' + (msPh.want - msPh.got) + '장은 그리지 못해 빠졌습니다.', (msPh.want - msPh.got) + ' photo(s) skipped.'), 'error');
+                var msErrs = (msPh.errs || []).concat(cdPh.errs || [], lbPh.errs || []);
+                if (msErrs.length) console.warn('[원본저장] 빠진 사진', msErrs);
+                if (msPh.got < msPh.want) _toast('⚠️ ' + _t('사진 ' + (msPh.want - msPh.got) + '장은 그리지 못해 빠졌습니다', (msPh.want - msPh.got) + ' photo(s) skipped')
+                    + (msErrs.length ? ' — ' + msErrs[0] + (msErrs.length > 1 ? ' 외 ' + (msErrs.length - 1) : '') : '.'), 'error');
             } catch (ePh) {
                 _toast('⚠️ ' + _t('사진을 만들지 못해 사진 없이 저장합니다: ', 'Saving without photos: ') + ((ePh && ePh.message) || ePh), 'error');
             }
