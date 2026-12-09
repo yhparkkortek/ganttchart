@@ -16,7 +16,7 @@
     };
     // 📐 [2026-12-09 사용자 지적 "문서 목차는 모달이 붙어 좁아지면 숨는데 재료비는 안 숨는다"] Document(`DOC_DESK`)와 같은 규칙 —
     //   목차를 빼고도 종이 최소 폭(`paperMin`, 페이지 설정)이 남을 때만 목차를 둔다. 수치는 데이터.
-    var PD_DESK = { outlineW: 168, gap: 12, pad: 28 };
+    var PD_DESK = { outlineW: 168, marginW: 200, gap: 12, pad: 28 };
     // 👆 넓을 때도 사람이 접고 펼 수 있다 — 페이지마다 이 PC 에 기억(`gantt_pd_outline_fold_v1` = {bs:1, mc:1})
     var FOLD_KEY = 'gantt_pd_outline_fold_v1';
     var foldGet = function (id) { try { return !!(JSON.parse(localStorage.getItem(FOLD_KEY) || '{}')[id]); } catch (e) { return false; } };
@@ -41,6 +41,50 @@
         ];
     };
 
+    // ✏️⚠️ [2026-12-09 사용자 요청 "고객 사양·재료비에도 수정·확인 칸"] Document 오른쪽 `수정·확인` 칸과 같은 모양.
+    //   사용자 결정: 직접 고친 칸 = **변경 이력에 남은 칸**(지금 값이 이력의 마지막 새 값과 같은 칸 + 아직 사유를 안 물은 변경),
+    //   확인할 칸 = **빈 칸**(고객 사양: 값 칸이 빈 줄 · 재료비: ITEM 은 있는데 금액이 하나도 없는 줄). 숨긴 줄은 안 센다.
+    //   커서를 둔 칸의 이력은 아래 메모로 보여 준다(Document 의 출처 메모 자리). 읽기만 — 아무것도 쓰지 않는다.
+    var normV = function (v) {
+        var t = String(v == null ? '' : v).trim();
+        var n = t.replace(/[$,\s]/g, '');
+        return (n !== '' && !isNaN(+n)) ? String(+n) : t;
+    };
+    var visibleRow = function (tr) { return tr.style.display !== 'none' && tr.getClientRects().length > 0; };
+    var BS_FIELD_LABEL = { type: 'TYPE', sub: 'TYPE2', modelA: 'Description', note: 'Note' };
+    var MC_FIELD_LABEL = { type: 'TYPE', item: 'ITEM', group: 'GROUP', pn: 'P/N', spec: 'Specification',
+        protoCost: 'PROTO A Cost', protoNre: 'PROTO A NRE', protoBCost: 'PROTO B Cost', protoBNre: 'PROTO B NRE',
+        mpCost: 'MP Cost', mpNre: 'MP NRE', note: 'Note' };
+    /** 이 칸에 해당하는 이력 줄(가장 최근이 마지막) — 이력에 모델·리비전이 있으면 지금 것만 */
+    var bsLogsFor = function (inp) {
+        var tr = inp.closest('tr'), f = inp.getAttribute('data-field');
+        var t = tr && tr.querySelector('input[data-field="type"]');
+        var lab = (t && t.value) ? t.value.trim() : '행';
+        var logs = ((window.tabData || {}).bsChangeLog || []).concat(window._bsPendingChanges || []);
+        return logs.filter(function (l) { return l && l.field === f && String(l.row != null ? l.row : l.rowLabel) === lab; });
+    };
+    var mcLogsFor = function (inp) {
+        var tr = inp.closest('tr'), f = inp.getAttribute('data-field');
+        var ty = tr.querySelector('input[data-field="type"]'), it = tr.querySelector('input[data-field="item"]');
+        var lab = (((ty && ty.value) || '') + ' ' + ((it && it.value) || '')).trim() || '행';
+        var td = window.tabData || {}, rev = td.mcActiveRevision || 'R1', unit = window.mcActiveUnit || '';
+        var fl = MC_FIELD_LABEL[f] || f;
+        var logs = (td.mcChangeLog || []).filter(function (l) { return (l.rev || 'R1') === rev && (l.unit || '') === unit; })
+            .concat(window._mcPendingChanges || []);
+        return logs.filter(function (l) { return l && l.field === fl && String(l.row != null ? l.row : l.rowLabel) === lab; });
+    };
+    /** 지금 값이 이력의 마지막 새 값과 같으면 '직접 고친 칸' */
+    var editedBy = function (logsFor) {
+        return function (tb) {
+            return Array.prototype.filter.call(tb.querySelectorAll('tr:not(.mc-summary-row) input[data-field]'), function (inp) {
+                if (inp.type === 'hidden' || !visibleRow(inp.closest('tr'))) return false;
+                var ls = logsFor(inp); if (!ls.length) return false;
+                var last = ls[ls.length - 1];
+                return normV(last.newVal) === normV(inp.value);
+            });
+        };
+    };
+
     window.PAGE_DESKS = window.PAGE_DESKS || [
         {   // 고객 사양 — 구역 제목 줄([General]·[Touch]…, js/43)이 목차, 끝에 고객 도면(js/67)
             id: 'bs', off: 'gantt_bs_desk_off', tab: 'tab-briefspec', scroller: 'briefspec-table-scroll', tbody: 'briefspec-body',
@@ -53,6 +97,14 @@
             extra: function () {
                 var cd = document.getElementById('bs-cust-drawing');
                 return cd ? [{ el: cd, name: _t('고객 도면 · 파일', 'Customer drawings') }] : [];
+            },
+            review: {
+                edited: editedBy(bsLogsFor), logsFor: bsLogsFor, fieldLabel: BS_FIELD_LABEL,
+                blank: function (tb) {
+                    return Array.prototype.filter.call(tb.querySelectorAll('tr:not(.bs-sec-row) input[data-field="modelA"]'), function (inp) {
+                        return visibleRow(inp.closest('tr')) && !String(inp.value || '').trim();
+                    });
+                }
             }
         },
         {   // 재료비 — TYPE 묶음(회로·기구·LCM…)의 첫 줄이 목차, 끝에 TOTAL(M.C) 줄
@@ -81,7 +133,30 @@
                 });
                 return out;
             },
-            extra: function () { return []; }
+            extra: function () { return []; },
+            review: {
+                edited: editedBy(mcLogsFor), logsFor: mcLogsFor, fieldLabel: MC_FIELD_LABEL,
+                // ⚠️ 재료비의 '접기' 는 금액 없는 줄을 저절로 숨긴다 — 그래서 숨은 줄도 센다. 누르면 펼친 뒤 그 줄로 간다(expand).
+                expand: function () {
+                    if (window._bmExpanded && window._bmExpanded.mc) return false;
+                    if (typeof window.bmToggleHidden !== 'function') return false;
+                    window.bmToggleHidden('mc', document.getElementById('mc-toggle-hidden-btn'));
+                    return true;
+                },
+                blank: function (tb) {
+                    var out = [];
+                    Array.prototype.forEach.call(tb.rows, function (tr) {
+                        if (tr.classList.contains('mc-summary-row')) return;
+                        var it = tr.querySelector('input[data-field="item"]');
+                        var item = it ? String(it.value || '').trim() : '';
+                        if (!item || /^etc\.?$/i.test(item)) return;
+                        var costs = tr.querySelectorAll('input[data-field="protoCost"], input[data-field="protoBCost"], input[data-field="mpCost"]');
+                        var any = Array.prototype.some.call(costs, function (c) { return normV(c.value) !== '' && normV(c.value) !== '0'; });
+                        if (!any) out.push(costs[0] || it);
+                    });
+                    return out;
+                }
+            }
         }
     ];
 
@@ -114,6 +189,21 @@
         opener.addEventListener('click', function () { foldSet(cfg.id, false); fit(st); });
         row.appendChild(nav);
         row.appendChild(scroller);
+        // ④ 오른쪽 `수정·확인` 칸 + 접었을 때 펴는 칩(종이 제목 줄 오른쪽)
+        var margin = null, mgOpener = null;
+        if (cfg.review) {
+            margin = document.createElement('aside');
+            margin.className = 'pd-margin';
+            margin.id = cfg.id + '-margin';
+            margin.innerHTML = '<div class="pd-mg-sum"></div><div class="pd-mg-memo"></div>';
+            row.appendChild(margin);
+            mgOpener = document.createElement('button');
+            mgOpener.type = 'button';
+            mgOpener.className = 'pd-mg-open';
+            mgOpener.title = _t('수정·확인(직접 고친 칸·확인할 칸·칸 이력) 펼치기', 'Show review panel');
+            mgOpener.textContent = '◂ ' + _t('수정·확인', 'Review');
+            mgOpener.addEventListener('click', function () { foldSet(cfg.id + 'memo', false); fit(st); });
+        }
         // ② 표를 종이 상자로 — '처음 쓰는 화면' 띠(js/98)가 이미 표 앞에 있으면 같이 옮긴다
         var paper = document.createElement('div');
         paper.className = 'pd-paper';
@@ -125,7 +215,7 @@
         table.parentNode.insertBefore(paper, table);
         if (banner && banner.parentNode === scroller) paper.appendChild(banner);
         paper.appendChild(table);
-        st.opener = opener;
+        st.opener = opener; st.margin = margin; st.mgOpener = mgOpener; st.jump = { own: -1, warn: -1 };
         st.row = row; st.nav = nav; st.head = head; st.scroller = scroller; st.tb = tb; st.table = table;
         // ③ 다시 그릴 때
         scroller.addEventListener('scroll', function () {
@@ -149,9 +239,44 @@
             var top = it.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - off;
             scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
         });
+        if (margin) {
+            margin.addEventListener('click', function (e) {
+                if (e.target.closest && e.target.closest('.pd-mg-hide')) { e.preventDefault(); foldSet(cfg.id + 'memo', true); fit(st); return; }
+                var j = e.target.closest && e.target.closest('[data-pd-jump]');
+                if (!j) return;
+                e.preventDefault();
+                var kind = j.getAttribute('data-pd-jump');
+                var pick = function () {
+                    var list = kind === 'own' ? cfg.review.edited(tb) : cfg.review.blank(tb);
+                    if (!list.length) return null;
+                    st.jump[kind] = (st.jump[kind] + 1) % list.length;
+                    return list[st.jump[kind]];
+                };
+                var el = pick();
+                if (!el) return;
+                // 숨은 줄이면 펼친 뒤 다시 찾는다(다시 그리면 칸이 새로 만들어진다)
+                if (!visibleRow(el.closest('tr')) && cfg.review.expand && cfg.review.expand()) {
+                    st.jump[kind] -= 1;
+                    el = pick();
+                    if (!el) return;
+                }
+                var thead = st.table.tHead;
+                var top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+                    - (thead ? thead.getBoundingClientRect().height : 0) - 40;
+                scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+                try { el.focus({ preventScroll: true }); } catch (e2) { /* 칸이 아니면 그냥 둔다 */ }
+                var cell = el.closest('td') || el;
+                cell.classList.remove('pd-flash'); void cell.offsetWidth; cell.classList.add('pd-flash');
+                setTimeout(function () { cell.classList.remove('pd-flash'); }, 1500);
+            });
+            tb.addEventListener('focusin', function (e) { if (e.target.matches && e.target.matches('input[data-field]')) renderMemo(st, e.target); });
+            tb.addEventListener('input', function () { schedSummary(st); });
+            tb.addEventListener('change', function () { schedSummary(st); });
+        }
         fit(st);
         renderHead(st);
         renderOutline(st);
+        renderSummary(st);
         return st;
     };
 
@@ -163,8 +288,41 @@
                 return '<span><b>' + esc(x[0]) + '</b> ' + esc(x[1]) + '</span>';
             }).join('') + '</div>' : '');
         if (st.opener) st.head.insertBefore(st.opener, st.head.firstChild);   // innerHTML 로 지워지므로 매번 다시 붙인다
+        if (st.mgOpener) st.head.appendChild(st.mgOpener);
     };
-    var schedOutline = function (st) { clearTimeout(st.olTimer); st.olTimer = setTimeout(function () { renderOutline(st); }, 120); };
+    var schedOutline = function (st) {
+        clearTimeout(st.olTimer);
+        st.olTimer = setTimeout(function () { renderOutline(st); renderSummary(st); }, 120);
+    };
+    var schedSummary = function (st) { clearTimeout(st.smTimer); st.smTimer = setTimeout(function () { renderSummary(st); }, 250); };
+    var renderSummary = function (st) {
+        if (!st.margin) return;
+        var no = 0, nw = 0;
+        try { no = st.cfg.review.edited(st.tb).length; nw = st.cfg.review.blank(st.tb).length; } catch (e) { console.warn('[page-desk review]', e); }
+        var tip = esc(_t('누를 때마다 다음 칸으로', 'Next on each click'));
+        st.margin.querySelector('.pd-mg-sum').innerHTML =
+            '<button type="button" class="pd-mg-hide" title="' + esc(_t('수정·확인 접기', 'Hide review panel')) + '">▸</button>'
+            + '<a href="#" data-pd-jump="own"' + (no ? '' : ' class="off"') + ' title="' + tip + '">✏️ '
+            + esc(_t('직접 고친 칸', 'Edited')) + ' <b>' + no + '</b></a>'
+            + '<a href="#" data-pd-jump="warn"' + (nw ? '' : ' class="off"') + ' title="' + tip + '">⚠️ '
+            + esc(_t('확인할 칸(빈 칸)', 'Blank cells')) + ' <b>' + nw + '</b></a>';
+    };
+    /** 커서를 둔 칸의 이력 — 최근 3건 */
+    var renderMemo = function (st, inp) {
+        var box = st.margin && st.margin.querySelector('.pd-mg-memo');
+        if (!box) return;
+        var ls = [];
+        try { ls = st.cfg.review.logsFor(inp) || []; } catch (e) { ls = []; }
+        var f = inp.getAttribute('data-field');
+        var head = '<div class="pd-mm-head">' + esc(st.cfg.review.fieldLabel[f] || f) + '</div>';
+        if (!ls.length) { box.innerHTML = head + '<div class="pd-mm-none">' + esc(_t('이 칸의 변경 이력이 없습니다', 'No history for this cell')) + '</div>'; return; }
+        box.innerHTML = head + ls.slice(-3).reverse().map(function (l) {
+            var who = l.time ? (esc(l.time) + (l.userName ? ' · ' + esc(l.userName) : '')) : esc(_t('저장 전 변경', 'Unsaved change'));
+            return '<div class="pd-mm-item"><div class="pd-mm-who">' + who + '</div>'
+                + '<div><span class="pd-mm-old">' + esc(l.oldVal || '-') + '</span> → <span class="pd-mm-new">' + esc(l.newVal || '-') + '</span></div>'
+                + (l.reason ? '<div class="pd-mm-why">' + esc(l.reason) + '</div>' : '') + '</div>';
+        }).join('') + (ls.length > 3 ? '<div class="pd-mm-none">' + esc(_t('외 ' + (ls.length - 3) + '건 — 아래 변경 이력에서', '+' + (ls.length - 3) + ' more in history')) + '</div>' : '');
+    };
     var renderOutline = function (st) {
         var items = [];
         try { items = (st.cfg.sections(st.tb) || []).concat(st.cfg.extra() || []); } catch (e) { console.warn('[page-desk ' + st.cfg.id + ']', e); }
@@ -190,11 +348,19 @@
     };
     var fit = function (st) {
         var rw = st.row.getBoundingClientRect().width;
-        var room = rw - PD_DESK.pad - PD_DESK.outlineW - PD_DESK.gap;
-        var narrow = room < (st.cfg.paperMin || 860);
+        var pmin = st.cfg.paperMin || 860;
+        var base = rw - PD_DESK.pad;
+        // 수정·확인 칸이 먼저(Document 와 같은 순서) — 그 칸이 들어갈 자리가 있을 때만, 사람이 접었으면 그 자리는 목차에 준다
+        var mgRoom = !!st.margin && base >= pmin + PD_DESK.gap + PD_DESK.marginW;
+        var mgFold = mgRoom && foldGet(st.cfg.id + 'memo');
+        var mg = mgRoom && !mgFold;
+        var room = base - (mg ? PD_DESK.gap + PD_DESK.marginW : 0) - PD_DESK.outlineW - PD_DESK.gap;
+        var narrow = room < pmin;
         var folded = !narrow && foldGet(st.cfg.id);
         st.row.classList.toggle('pd-no-outline', narrow);       // 좁음 — 목차·펴기 띠 둘 다 숨김(Document 처럼)
         st.row.classList.toggle('pd-ol-folded', folded);        // 사람이 접음 — 펴기 띠만 남김
+        st.row.classList.toggle('pd-has-margin', mg);
+        st.row.classList.toggle('pd-mg-folded', mgFold);
         // 종이가 창보다 넓을 때(M.C) 제목은 보이는 폭 안 가운데 — 스크롤 상자 안쪽 폭 − 종이 좌우 여백
         var paper = st.head.parentNode, cs = getComputedStyle(paper), ss = getComputedStyle(st.scroller);
         var w = st.scroller.clientWidth - parseFloat(ss.paddingLeft) - parseFloat(ss.paddingRight)

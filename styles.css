@@ -3573,10 +3573,43 @@ tr.jira-zebra-b { background: #e8f2f3; }
     font-weight:bold; box-shadow:inset 2px 0 0 var(--ui-accent, #00707d); }
 .pd-outline a.pd-ol-tail { margin-top:4px; border-top:1px dashed #dee2e6; border-radius:0 0 4px 4px; padding-top:6px; }
 .pd-outline .pd-ol-empty { padding:6px 10px; color:#999; }
+/* ✏️⚠️ [2026-12-09] 오른쪽 `수정·확인` 칸 — Document 의 같은 칸(.doc-mg-sum)과 같은 모양. 자리가 있을 때만(pd-has-margin),
+   사람이 접으면 종이 제목 줄 오른쪽 `◂ 수정·확인` 칩으로 편다(pd-mg-folded). */
+.pd-row > .pd-margin { display:none; }
+/* 고객 사양은 종이 폭 상한이 있다 — 스크롤 상자를 종이 폭까지만 키워 `수정·확인` 칸이 종이 바로 옆에 오게(Document 와 같은 자리) */
+.pd-desk-bs .pd-row > #briefspec-table-scroll { flex:0 1 1100px !important; }
+.pd-row.pd-has-margin > .pd-margin { display:flex; flex-direction:column; gap:8px; flex:0 0 200px; align-self:flex-start;
+    max-height:100%; overflow-y:auto; margin-top:4px; box-sizing:border-box; }
+.pd-mg-sum { position:relative; display:flex; flex-direction:column; gap:4px; padding:8px 10px; background:#fff;
+    border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px; font-size:12px; }
+.pd-mg-sum a { display:flex; justify-content:space-between; margin-left:18px; color:#495057 !important; text-decoration:none !important; }
+.pd-mg-sum a:hover { color:#212529 !important; }
+.pd-mg-sum a.off { color:#adb5bd !important; pointer-events:none; }
+.pd-mg-sum .pd-mg-hide { position:absolute; left:4px; top:4px; border:0; background:none; padding:0 2px; width:18px; height:18px;
+    line-height:18px; cursor:pointer; color:var(--ui-accent, #00707d); font-size:12px; border-radius:4px; }
+.pd-mg-sum .pd-mg-hide:hover { background:var(--modal-hdr-bg, #e0f5f7); }
+.pd-mg-memo:empty { display:none; }
+.pd-mg-memo { padding:8px 10px; background:#fff; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px; font-size:11.5px; color:#495057; }
+.pd-mg-memo .pd-mm-head { font-weight:bold; color:#212529; margin-bottom:4px; }
+.pd-mg-memo .pd-mm-item { padding:4px 0; border-top:1px dashed #e9ecef; }
+.pd-mg-memo .pd-mm-who { color:#888; font-size:11px; }
+.pd-mg-memo .pd-mm-old { color:#c92a2a; text-decoration:line-through; }
+.pd-mg-memo .pd-mm-new { color:#2f9e44; }
+.pd-mg-memo .pd-mm-why { color:#6c757d; }
+.pd-mg-memo .pd-mm-none { color:#999; }
+.pd-paper-head > .pd-mg-open { display:none; }
+.pd-row.pd-mg-folded .pd-paper-head > .pd-mg-open { display:block; position:absolute; right:2px; top:2px;
+    padding:2px 6px; border:0; border-radius:4px; background:none; color:var(--ui-accent, #00707d);
+    font-size:12px; font-weight:bold; letter-spacing:0; line-height:18px; cursor:pointer; white-space:nowrap; }
+.pd-paper-head > .pd-mg-open:hover { background:var(--modal-hdr-bg, #e0f5f7); }
+@keyframes pdFlash { 0%,60% { box-shadow:inset 0 0 0 2px var(--ui-accent, #00707d); } 100% { box-shadow:none; } }
+.pd-desk td.pd-flash { animation:pdFlash 1.5s ease-out; }
 /* 인쇄 사본 — 예전 인쇄 그대로(js/04f 가 자기 제목·배율을 정한다) */
 body.tab-printing-mode #tab-print-area .pd-outline,
 body.tab-printing-mode #tab-print-area .pd-paper-head,
-body.tab-printing-mode #tab-print-area .pd-ol-open { display:none !important; }
+body.tab-printing-mode #tab-print-area .pd-ol-open,
+body.tab-printing-mode #tab-print-area .pd-mg-open,
+body.tab-printing-mode #tab-print-area .pd-margin { display:none !important; }
 body.tab-printing-mode #tab-print-area .pd-row { display:block !important; padding:0 !important; }
 body.tab-printing-mode #tab-print-area .pd-row > div { padding:0 !important; }
 body.tab-printing-mode #tab-print-area .pd-paper,
