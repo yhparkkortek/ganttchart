@@ -200,7 +200,8 @@
 
     function isSys(label) {
         var k = nz(label).split('/')[0];
-        return P.sysLabels.indexOf(k) >= 0;
+        // 숫자만 있는 칸 이름('1'·'2')은 문서 리더가 라벨을 잘못 읽은 자리다(실측 해외 출장 신청서) — 배우지 않는다
+        return P.sysLabels.indexOf(k) >= 0 || /^\d+$/.test(nz(label));
     }
     function formKeyOf(d) { return window._apvFormKey ? window._apvFormKey(d.formName, d.title) : d.formName; }
     // '기안서' 는 봉투 — 제목 접두어로 열쇠를 만든다(카탈로그에 없어도)
@@ -243,6 +244,7 @@
             var map = src[key] = src[key] || {};
             Object.keys(f).forEach(function (lab) {
                 if (map[lab] && !map[lab]._learned) return;
+                if (isSys(lab)) return;      // 예전에 저장된 숫자 칸 이름 규칙도 쓰지 않는다
                 var r = {}; for (var k in f[lab]) r[k] = f[lab][k]; r._learned = true; map[lab] = r;
             });
             var m = key.match(/^(.+?)\[([^\]]+)\]$/), form = m ? m[1] : key, pre = m ? m[2] : '';
