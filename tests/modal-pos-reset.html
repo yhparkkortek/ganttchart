@@ -2,7 +2,7 @@
 <html><head><meta charset="utf-8"><title>모달 위치 기억·초기화·넓은 모달 기본 위치 시험</title></head><body style="margin:0">
 <!-- 📐 [2026-11-25] 진짜 kortek_pm.html, 진짜 여는 함수·진짜 ⚙️ 메뉴 버튼. 가짜는 showToast 하나(글을 받아 본다).
      ① 기억된 자리로 열린다 ② 메뉴 [🪟 모달 위치 초기화] → 열린 넓은 모달이 기본 자리로, 저장 비움, 토스트
-     ③ 다시 열어도 기본 자리(다시 만드는 모달 — JIRA 검색) ④ 다른 넓은 모달(자재 보관함)도 같은 자리 ⑤ 목록 밖 모달(알람 설정)은 원래 크기 ⑥~⑧ 붙은 동안 페이지 비킴·닫으면 되돌림·옮긴 창은 안 비킴 ⑨ 모든 페이지에서 모달과 안 겹침(폭이 정해진 페이지는 빈 공간만큼만 모달) ⑩ 프로젝트 탭 줄이 생기면 그 아래로
+     ③ 다시 열어도 기본 자리(다시 만드는 모달 — JIRA 검색) ④ 다른 넓은 모달(자재 보관함)도 같은 자리 ⑤ 목록 밖 모달(로그인·알람 설정 창)은 원래 크기 ⑥~⑧ 붙은 동안 페이지 비킴·닫으면 되돌림·옮긴 창은 안 비킴 ⑨ 모든 페이지에서 모달과 안 겹침(폭이 정해진 페이지는 빈 공간만큼만 모달) ⑩ 프로젝트 탭 줄이 생기면 그 아래로
      실행: chrome --headless=new --allow-file-access-from-files --window-size=2000,1100 --virtual-time-budget=30000
            --dump-dom file:///.../tests/modal-pos-reset.html → <pre id="out"> (마지막 줄 N/M) -->
 <iframe id="f" src="../kortek_pm.html?mpr=1" style="border:0;width:2000px;height:1100px;"></iframe>
@@ -33,12 +33,15 @@ f.onload = async function () {
     chk(same(R('jira-search-box'), FIT), '③ 다시 열어도 기본 자리 — ' + R('jira-search-box'));
     hide('jira-search-modal'); await sleep(300); W._mcOpen(); await sleep(700);
     chk(same(R('matcart-box'), FIT), '④ 자재 보관함도 같은 자리 — ' + R('matcart-box'));
-    hide('matcart-modal'); await sleep(300); W.openAlarmSettings(); await sleep(700);
-    var al = R('alarm-settings-modal');
-    chk(al && al[2] < 700, '⑤ 목록 밖 모달은 원래 크기 — ' + al);
+    // 2026-12-09: 알람 설정은 '로그인·저장소·알람 설정' 창(saplogin-box, js/36)으로 합쳐졌다 — 그 창을 본다.
+    //    폭 0(창을 못 찾음)은 실패로 친다 — 전엔 옛 창을 못 찾아 0 으로 읽고도 통과했다.
+    hide('matcart-modal'); await sleep(300); await W.openAlarmSettings(); await sleep(700);
+    var al = R('saplogin-box'), fitR = W._modalFitRect('saplogin-box');
+    chk(al && al[2] > 0 && al[2] < 700 && (W.MODAL_FIT_WIDE || []).indexOf('saplogin-box') < 0 && !same(al, [fitR.l, fitR.t, fitR.w, fitR.h]),
+        '⑤ 목록 밖 모달(로그인·알람 설정)은 원래 크기 — ' + al);
     // ⑥~⑧ 붙어 있는 동안 페이지가 비킨다(겹치지 않게), 닫으면 되돌린다, 옮겨 둔 자리면 안 비킨다
     var M = D.getElementById('app-main');
-    hide('alarm-settings-overlay'); hide('alarm-settings-modal'); await sleep(300);
+    hide('saplogin-modal'); hide('alarm-settings-overlay'); hide('alarm-settings-modal'); await sleep(300);
     W.localStorage.removeItem(KEY); W._mcOpen(); await sleep(700);
     var hb = [].slice.call(D.querySelectorAll('#app-main .concept-header-box')).find(function (h) { return h.offsetWidth; });
     var mb = D.getElementById('matcart-box').getBoundingClientRect();
