@@ -160,6 +160,23 @@
             eq('작성자 = PM', (q('작성자') || {}).value, '총괄자');
             eq('프로젝트 코드', (q('프로젝트 코드') || {}).value, 'G0000TT');
             eq('기획 Start = Summary 마일스톤', (q('기획 Start') || {}).value, '2026-01-05');
+            // ↔ 개발 일정 및 기간 — 가로 표 + 개발기간(일) = DVR − 기획 Start(원본 엑셀 =G13-D13)
+            var calcTd = body.querySelector('[data-doc-calc="개발기간(일)"]');
+            ok('개발기간(일) 계산 칸이 있다', !!calcTd);
+            var schedTr = calcTd ? calcTd.parentNode : null, schedHead = schedTr ? schedTr.previousElementSibling : null;
+            eq('가로 표 — 값 줄 칸 수 6', schedTr ? schedTr.children.length : 0, 6);
+            eq('가로 표 — 머리글 줄', schedHead ? [].map.call(schedHead.children, function (c) { return c.textContent.trim(); }).join('|') : '',
+               '기획 Start|기획 Finish|Proto DR|DVR|PRA|개발기간(일)');
+            eq('개발기간(일) = 480', calcTd ? calcTd.querySelector('.doc-calc-v').textContent : '', '480');
+            var dvrIn = q('DVR');
+            if (dvrIn) { dvrIn.value = '2027-05-30'; dvrIn.dispatchEvent(new Event('input', { bubbles: true })); }
+            eq('DVR 를 고치면 다시 계산(510)', calcTd ? calcTd.querySelector('.doc-calc-v').textContent : '', '510');
+            var aoa = window._docToAoa('dev-proposal'), hi = -1;
+            aoa.forEach(function (r, i) { if (r && r[5] === '개발기간(일)') hi = i; });
+            eq('DATA 엑셀도 가로(머리글 다음 줄 개발기간)', hi >= 0 ? aoa[hi + 1][5] : '', '510');
+            window._docResetField('dev-proposal', 'DVR'); await sleep(30);
+            body = document.getElementById('doc-page-body');
+            eq('되돌리면 480', ((body.querySelector('[data-doc-calc="개발기간(일)"] .doc-calc-v')) || {}).textContent, '480');
             eq('과제리더 직급 = 주소록', (q('과제리더 직급') || {}).value, '책임매니저');
             ok('배경 및 의미 = Summary 개요로 지어짐(여러 줄 칸)', /프로젝트명: TESTBUYER>TP32>UPPER/.test((q('배경 및 의미') || {}).value || '') && (q('배경 및 의미') || {}).tagName === 'TEXTAREA', (q('배경 및 의미') || {}).value);
             ok('특징 및 요구사항 = Customer SPEC', /Input Signal : DP/.test((q('특징 및 요구사항') || {}).value || ''), (q('특징 및 요구사항') || {}).value);

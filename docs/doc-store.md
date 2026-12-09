@@ -881,6 +881,7 @@ zip 을 다시 가져오면 바코드 16개×(report+log) = **최대 32개 파�
   주사율은 고른 이름 그대로(59.8). 서식 줄은 getter(`get rows()` → `_timRows`)로 그때그때 만들고, 사람이 고친 칸은 모드 열쇠
   (`tim|<resKey>|c<열>`)로 남아 해상도를 더 골라도 제 줄을 따라간다. 사람 줄(＋)은 자동 줄 뒤. 양식 표는 24줄 — 넘치면 원본저장 때
   몇 줄이 빠졌는지 알린다(`TIM_MAX`). ⚠️ 서식 줄을 숨기면(NO 칸 −) 열쇠가 줄 번호라 해상도 구성이 바뀌면 다른 줄이 숨을 수 있다.
+- **↔ 개발 일정 및 기간 = 가로 표 + 개발기간(일)**(2026-12-09 사용자 요청): 구역에 `horiz: true` 를 주면 js/67 이 머리글 한 줄 + 값 한 줄로 그린다(DATA 엑셀도 같은 모양, 원본저장 칸 지도는 원래 가로라 그대로). `calc: true` 칸은 입력칸이 아닌 계산 결과(`_calcCell`, 다른 칸을 고치면 `_docRefreshCalc` 가 다시 적음). 개발기간(일) = DVR − 기획 Start 달력일(`dp:devdays`) — 원본 엑셀 I13 `=G13-D13` 과 같은 식(예 2026-01-05~2027-04-30 = 480), 문서에서 날짜를 고치면 그 값으로. 검증 `tests/dev-docs.html` 140/140.
 - **🏢 그룹웨어에서 바로 가져오기**(같은 날 4차): 두 서식의 [📂 불러오기] = 이 프로젝트의 개발 의뢰서 목록(js/47 `_apvFindProjectDocs`,
   양식 이름 데이터 `DEV_REQ_GW_FORMS` — 그룹웨어 실측 '개발 의뢰서', 띄어쓰기 있음)을 Document 공용 고르기 창(js/67 `_docGwOpen`)에 띄우고,
   고르면 백엔드 `/gw/approval/body-html`(gw_bridge `approval_body_html` — `GET /api/approval/document/{id}` 의 `docBodyContent`,

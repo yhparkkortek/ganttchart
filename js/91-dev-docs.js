@@ -354,6 +354,16 @@
         if (kind === 'ms') {       // dp:ms:<단계> — Summary 마일스톤 계획
             return { v: _ymdOf((ctx.milestones && ctx.milestones.plan || {})[parts[1]]), src: 'Summary ▸ ' + _t('마일스톤 계획', 'milestone plan') };
         }
+        if (kind === 'devdays') {  // dp:devdays — 개발기간(일) = DVR − 기획 Start(원본 엑셀 I13 `=G13-D13` 과 같은 식, 달력일)
+            var dfid = (window._docState && window._docState.formId) || '';
+            var dfd = (dfid && window._docDataOf) ? (window._docDataOf(dfid).fields || {}) : {};
+            var dplan = (ctx.milestones && ctx.milestones.plan) || {};
+            var dA = _ymdOf(dfd['기획 Start'] || dplan['기획Start']), dB = _ymdOf(dfd['DVR'] || dplan['DVR']);
+            var dHow = _t('DVR − 기획 Start (달력일, 원본 엑셀과 같은 식)', 'DVR − Planning start (calendar days)');
+            if (!dA || !dB) return { v: '', src: _t('기획 Start·DVR 일자가 있으면 자동 계산 — ', 'needs both dates — ') + dHow };
+            var dn = Math.round((Date.parse(dB + 'T00:00:00Z') - Date.parse(dA + 'T00:00:00Z')) / 86400000);
+            return { v: String(dn), src: dHow };
+        }
         if (kind === 'mcrev') {    // dp:mcrev:<a|b> — 3번 시트 열 이름 = M.C 리비전 이름(목표 = 가장 최근, 비교 = 그 앞)
             var rv = _mcRevPick()[parts[1] === 'b' ? 1 : 0];
             return { v: rv ? rv.rev : '', src: rv ? 'M.C Table ▸ ' + rv.rev : _t('M.C Table 에 리비전 없음', 'no M.C revision') };
@@ -606,13 +616,15 @@
                 ]
             },
             {
-                title: '개발 일정 및 기간', cols: 2,
+                // ↔ [2026-12-09 사용자 요청] 가로 표(원본 엑셀 12~13행 모양) + 개발기간(일) 계산 칸
+                title: '개발 일정 및 기간', horiz: true,
                 fields: [
                     { key: '기획 Start', from: 'dp:ms:기획Start', date: true },
                     { key: '기획 Finish', from: 'dp:ms:기획Finish', date: true },
                     { key: 'Proto DR', from: 'dp:ms:ProtoDR', date: true },
                     { key: 'DVR', from: 'dp:ms:DVR', date: true },
-                    { key: 'PRA', from: 'dp:ms:PRA', date: true }
+                    { key: 'PRA', from: 'dp:ms:PRA', date: true },
+                    { key: '개발기간(일)', from: 'dp:devdays', calc: true }
                 ]
             },
             {

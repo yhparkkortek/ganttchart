@@ -7563,6 +7563,12 @@
             + '<div class="doc-src doc-src-field' + (own ? ' own' : '') + '" data-doc-src="' + _esc(src || '') + '">'
             + _srcFieldHtml(id, key, own, src) + '</div></td>';
     };
+    // 🧮 [2026-12-09] 계산 칸 — 사람이 적지 않는다(값 = 자동값). `data-doc-calc` 로 `_docRefreshCalc` 가 다시 적는다.
+    var _calcCell = function (id, key, a) {
+        return '<td class="doc-calc" data-doc-calc="' + _esc(key) + '" style="text-align:center; font-weight:600;">'
+            + '<span class="doc-calc-v">' + _esc(a.v) + '</span>'
+            + '<div class="doc-src doc-src-field" data-doc-src="' + _esc(a.src || '') + '">' + _srcFieldHtml(id, key, false, a.src) + '</div></td>';
+    };
     var _inputCell = function (id, key, value, own, src, hint, span, isDate) {
         var inp = '<input type="text" value="' + _esc(value) + '"'
             + (isDate ? _dateAttrs() : ' placeholder="' + _esc(hint || '') + '"')
@@ -8305,6 +8311,15 @@
             var ins = td.querySelectorAll('[data-doc-range]');
             if (ins[0] && document.activeElement !== ins[0]) ins[0].value = _firstYmd(pr[0]);
             if (ins[1] && document.activeElement !== ins[1]) ins[1].value = _firstYmd(pr[1]);
+            var sd = td.querySelector('[data-doc-src]');
+            if (sd) { sd.setAttribute('data-doc-src', a.src || ''); sd.innerHTML = _srcFieldHtml(formId, k, false, a.src); }
+        });
+        [].slice.call(body.querySelectorAll('[data-doc-calc]')).forEach(function (td) {
+            var k = td.getAttribute('data-doc-calc'), f = _findField(formId, k);
+            if (!f || !f.from) return;
+            if (!ctx0) ctx0 = window._dgCollect ? window._dgCollect() : {};
+            var a = _autoOf(ctx0, f.from);
+            var sv = td.querySelector('.doc-calc-v'); if (sv) sv.textContent = a.v || '';
             var sd = td.querySelector('[data-doc-src]');
             if (sd) { sd.setAttribute('data-doc-src', a.src || ''); sd.innerHTML = _srcFieldHtml(formId, k, false, a.src); }
         });
@@ -9894,6 +9909,20 @@
                     h += '<tr><td class="doc-lab">' + _esc(m.cat) + '</td><td style="text-align:center;">' + _esc(m.pn)
                        + '</td><td>' + _esc(m.desc) + '</td></tr>';
                 });
+            } else if (s.horiz) {
+                // ↔ [2026-12-09 사용자 요청 "개발 일정 및 기간 도표 가로 형태로"] 머리글 한 줄 + 값 한 줄.
+                //    `calc` 칸은 입력칸이 아니라 계산 결과(자동값)만 — 다른 칸을 고치면 `_docRefreshCalc` 가 다시 적는다.
+                var hf = s.fields || [];
+                h += '<tr>' + hf.map(function (f) {
+                    return '<td class="doc-lab" style="text-align:center;">' + _esc(f.label || f.key) + '</td>';
+                }).join('') + '</tr><tr>';
+                hf.forEach(function (f) {
+                    var a2 = _autoOf(ctx, f.from);
+                    if (f.calc) { h += _calcCell(form.id, f.key, a2); return; }
+                    var own2 = _hasOwn(form.id, f.key);
+                    h += _inputCell(form.id, f.key, own2 ? _docData(form.id).fields[f.key] : a2.v, own2, a2.src, f.hint, 0, !!f.date);
+                });
+                h += '</tr>';
             } else {
                 // 표지/일반 칸 — 좁으면 1열로 떨어뜨린다(라벨이 세로로 깨지는 걸 막는다)
                 var cols = s.cols || 2;
@@ -11223,6 +11252,10 @@
             } else if (s.kind === 'materials') {
                 push([_t('구분', 'Category'), _t('코드', 'PN'), _t('내역', 'Description')], 'thead');
                 ctx.materials.forEach(function (m) { push([m.cat, m.pn, m.desc], 'tdata'); });
+            } else if (s.horiz) {
+                // ↔ [2026-12-09] 가로 표 구역 — 화면과 같이 머리글 한 줄 + 값 한 줄
+                push((s.fields || []).map(function (f) { return f.label || f.key; }), 'thead');
+                push((s.fields || []).map(function (f) { return f.calc ? _autoOf(ctx, f.from).v : val(f.key, f.from); }), 'tdata');
             } else {
                 (s.fields || []).forEach(function (f) { push([f.label || f.key, val(f.key, f.from)], f.wide ? 'kv-wide' : 'kv'); });
             }
