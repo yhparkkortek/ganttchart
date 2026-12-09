@@ -129,7 +129,7 @@
             }
             it.classList.toggle('sb-sub-open', _openTab === tab);
             var c2 = it.querySelector('.sb-caret');
-            if (c2) c2.title = _openTab === tab ? _t('하위 메뉴 접기', 'Collapse') : _t('한 번 더 누르면 하위 메뉴', 'Click again for sub-menu');
+            if (c2) c2.title = _openTab === tab ? _t('하위 메뉴 접기', 'Collapse') : _t('누르면 하위 메뉴', 'Click for sub-menu');
         });
     }
 
@@ -194,7 +194,14 @@
             var it = e.target.closest && e.target.closest('.sb-item[data-tab]');
             if (!it || collapsed()) return;
             var tab = it.getAttribute('data-tab');
-            if (!SB_SUBMENUS[tab] || !it.classList.contains('active')) return;
+            if (!SB_SUBMENUS[tab]) return;
+            // (2026-12-09 사용자 요청 "클릭 한 번에 하위 메뉴") 다른 페이지 항목이면 원래 onclick(switchTab)이 페이지를 연 뒤 바로 펼친다
+            if (!it.classList.contains('active')) {
+                setTimeout(function () {
+                    try { if (it.classList.contains('active') && _openTab !== tab && !collapsed()) toggle(tab); } catch (err) { /* 펼치기만 — 전환은 이미 끝났다 */ }
+                }, 0);
+                return;
+            }
             e.stopPropagation();   // 항목의 onclick(switchTab — 같은 페이지 다시 그리기)은 부르지 않는다
             toggle(tab);
         }, true);
