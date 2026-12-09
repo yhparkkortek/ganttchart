@@ -1792,6 +1792,8 @@
           '<span style="color:#aaa; font-size:11px;">~</span>' +
           '<input type="date" value="' + esc(_candPeriod.end) + '" onchange="window._dailySetCandPeriodDate(\'end\', this.value)" style="' + window._uiInputStyle() + ' width:120px; padding:0 4px;">'
         : '') +
+      // 📅 [2026-12-09 사용자 요청] 보고 업무 기준(시작일만 / 기간 포함)을 ⚙️ 설정에서 이 줄로 — 켜면 기간이 걸친 업무도(js/84)
+      (window._rmChipHtml ? window._rmChipHtml('daily') : '') +
       '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 4px;"></span>' +
       '<input id="daily-cand-search" value="' + esc(_candQuery) + '" placeholder="' + esc(T('업무 검색', 'Search tasks')) + '" ' +
         'onkeydown="if(event.key===\'Enter\'){window._dailyApplyCandSearch();}" ' +

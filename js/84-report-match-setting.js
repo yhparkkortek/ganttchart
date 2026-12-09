@@ -5,7 +5,9 @@
 // ■ 값은 새로 만들지 않는다 — 이미 있는 정책 객체의 한 칸을 바꿀 뿐이다: 일일보고 `DAILY_SCAN.matchBy`(js/59) · 주간보고 `WR_POLICY.matchBy`(js/20).
 //   판정 코드는 각자 그 자리에 그대로(두 벌로 두면 갈라진다). 여기는 **고르는 화면 + 저장 + 켤 때 적용**만 한다.
 // ■ 저장은 이 PC 의 localStorage(`gantt_report_match_v1`) — 보고에 무엇을 올릴지는 사람마다 취향이라 팀 공용 파일로 안 올린다.
-// ■ 메뉴 위치: ⚙️ 설정 ▸ 🗓️ 일정 (같은 구역에 🧹 밀린 업무 정리·🗓️ 휴일 등록).
+// ■ 자리: 🔀 [2026-12-09 사용자 요청] ⚙️ 설정 ▸ 🗓️ 일정 메뉴를 없애고 **각 보고 페이지 안**에 둔다 —
+//   일일 보고 = '간트에서 불러오기' 줄의 `기간 포함` 칩(`_rmChipHtml('daily')`, js/59) ·
+//   주간 보고 = 업무 필터(▾) 팝업의 '업무 기준' 줄(`mountWeekly`). 옛 창 `openReportMatchSetting` 은 콘솔용으로 남는다.
 (function () {
     'use strict';
     var KEY = 'gantt_report_match_v1';
@@ -19,8 +21,8 @@
           refresh: function () { var p = document.querySelector('.tab-panel.active'); if (p && p.id === 'tab-weekly' && window.showWeeklyReport) window.showWeeklyReport(); } }
     ];
     window.REPORT_MATCH_OPTIONS = window.REPORT_MATCH_OPTIONS || [
-        { v: 'start',   ko: '시작일 업무',          en: 'Started in range',   hint: ['그 날(그 주)에 시작한 업무만', 'Only tasks that START in the day/week'] },
-        { v: 'overlap', ko: '시작일이 포함된 업무',  en: 'Overlapping range',  hint: ['기간이 걸쳐 있는 진행 중 업무도 포함', 'Also tasks whose period spans the day/week'] }
+        { v: 'start',   ko: '시작일 업무',          en: 'Started in range',   short: ['시작일만', 'Started'], hint: ['그 날(그 주)에 시작한 업무만', 'Only tasks that START in the day/week'] },
+        { v: 'overlap', ko: '시작일이 포함된 업무',  en: 'Overlapping range',  short: ['기간 포함', 'Overlap'], hint: ['기간이 걸쳐 있는 진행 중 업무도 포함', 'Also tasks whose period spans the day/week'] }
     ];
 
     function load() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -41,7 +43,7 @@
         try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) { /* 저장 실패해도 이번 화면엔 적용 */ }
         if (window[t.policy]) window[t.policy].matchBy = v;
         try { t.refresh && t.refresh(); } catch (e) { /* 다시 그리기 실패가 설정을 막지는 않는다 */ }
-        paint();
+        paint(); sync();
         if (window.showToast) window.showToast(T('적용했습니다', 'Applied'), 'success');
     };
 
@@ -61,6 +63,49 @@
                             '<span><b style="font-size:12.5px;">' + esc(T(o.ko, o.en)) + '</b><br><span style="font-size:11.5px; color:#777;">' + esc(T(o.hint[0], o.hint[1])) + '</span></span></label>';
                     }).join('') + '</div>';
             }).join('');
+    }
+
+    function target(id) { return (window.REPORT_MATCH_TARGETS || []).filter(function (x) { return x.id === id; })[0]; }
+    function opt(v) { return (window.REPORT_MATCH_OPTIONS || []).filter(function (o) { return o.v === v; })[0] || {}; }
+    function pill(on) { return window._uiPillStyle ? window._uiPillStyle(on) : ''; }
+
+    // 일일 보고 — '간트에서 불러오기' 줄의 칩 하나(켜짐 = 기간 포함, 꺼짐 = 시작일만)
+    window._rmChipHtml = function (id) {
+        var t = target(id); if (!t) return '';
+        var o = opt('overlap'), on = current(t) === 'overlap';
+        return '<button type="button" data-rm-chip="' + id + '" onclick="window._rmToggle(\'' + id + '\')"'
+            + ' title="' + esc(T('켜면 기간이 걸친 진행 중 업무도 · 끄면 그 날 시작한 업무만 (이 PC 에만 저장)', 'On: also tasks whose period spans the range · Off: only tasks started in it (this PC only)')) + '"'
+            + ' style="' + pill(on) + ' margin-left:4px;">' + esc(T((o.short || [])[0] || '기간 포함', (o.short || [])[1] || 'Overlap')) + '</button>';
+    };
+    window._rmToggle = function (id) {
+        var t = target(id); if (!t) return;
+        window._rmSet(id, current(t) === 'overlap' ? 'start' : 'overlap');
+    };
+    // 주간 보고 — 업무 필터(▾) 팝업(LEVEL(WBS) 와 같은 줄 모양)에 '업무 기준' 줄을 붙인다
+    function mountWeekly() {
+        var pop = document.getElementById('gantt-filter-popup-wr-wbs');
+        if (!pop || document.getElementById('wr-match-filter-group')) return;
+        var g = document.createElement('div');
+        g.className = 'filter-group';
+        g.id = 'wr-match-filter-group';
+        g.style.marginTop = '6px';
+        g.innerHTML = '<div class="filter-label" title="' + esc(T('이 PC 에만 저장', 'Saved on this PC only')) + '">' + esc(T('업무 기준', 'Task basis')) + '</div>'
+            + (window.REPORT_MATCH_OPTIONS || []).map(function (o) {
+                return '<button type="button" class="btn" data-rm-opt="' + o.v + '" onclick="window._rmSet(\'weekly\',\'' + o.v + '\')" title="' + esc(T(o.hint[0], o.hint[1])) + '">'
+                    + esc(T((o.short || [])[0] || o.ko, (o.short || [])[1] || o.en)) + '</button>';
+            }).join('');
+        pop.appendChild(g);
+        sync();
+    }
+    function sync() {
+        document.querySelectorAll('[data-rm-chip]').forEach(function (b) {
+            var t = target(b.getAttribute('data-rm-chip')); if (!t) return;
+            b.style.cssText = pill(current(t) === 'overlap') + ' margin-left:4px;';
+        });
+        var wt = target('weekly');
+        document.querySelectorAll('#wr-match-filter-group [data-rm-opt]').forEach(function (b) {
+            b.classList.toggle('active', !!wt && current(wt) === b.getAttribute('data-rm-opt'));
+        });
     }
 
     window.openReportMatchSetting = function () {
@@ -88,4 +133,6 @@
     };
 
     apply();   // 켤 때 저장값을 정책에 반영 — js/20·js/59 보다 뒤에 로드된다(그 파일들이 기본값을 만든 다음)
+    // 주간 보고 필터 팝업에 '업무 기준' 줄 — 저장값을 반영(apply)한 **뒤**에 붙여야 켜진 단추가 맞다
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountWeekly); else mountWeekly();
 })();

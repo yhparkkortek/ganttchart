@@ -137,7 +137,6 @@
                 'auto-login-toggle-btn': '🔴 자동로그인 OFF',
                 'alarm-toggle-btn':  '🟢 자동알람 ON',
                 'alarm-settings-menu-btn': '⚙️ 자동알람 설정',
-                'holiday-btn':       '🗓️ 휴일 등록',
                 'alarm-send-all-btn':'📧 일괄 발송',
                 'mail-btn':'🤖 AI 업무 분석',
                 'project-select-btn': '🔃 프로젝트 선택',
@@ -452,7 +451,6 @@
                 'auto-login-toggle-btn': '🔴 Auto Sign-in OFF',
                 'alarm-toggle-btn':  '🟢 Auto Alarm ON',
                 'alarm-settings-menu-btn': '⚙️ Auto Alarm Settings',
-                'holiday-btn':       '🗓️ Holiday Setup',
                 'alarm-send-all-btn':'📧 Batch Send',
                 'mail-btn':'🤖 AI Analysis',
                 'project-select-btn': '🔃 Select Project',
@@ -964,9 +962,6 @@
         'admin-pw-change-btn': 'lock', 'add-user-btn': 'user-plus',
         'settings-group-alarm': 'bell', 'alarm-settings-menu-btn': 'settings',
         'settings-group-mail': 'mail', 'mail-auto-config-menu-btn': 'mail-cog',
-        'settings-group-schedule': 'calendar-event', 'overdue-cleanup-btn': 'checklist',
-        'holiday-btn': 'calendar-off', 'report-match-btn': 'calendar-stats',
-        'settings-group-help': 'tool', 'issue-report-menu-btn': 'bug',
     };
     window.TOPBAR_MENU_STATE_ICONS = { '🟢': ['toggle-right', 'on'], '🔴': ['toggle-left', 'off'], '🗄': ['server', ''], '🔵': ['plug', ''] };
     window._topbarMenuPaintItem = function(el) {

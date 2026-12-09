@@ -456,6 +456,14 @@ window._calSyncHelpRender = function() {
 };
 
 // 💡 [주/월 공용] 셀 1개(하루) HTML 생성 — opts.otherMonth: 월 모드에서 흐리게, opts.tall: 주 모드 확대 셀
+// 🗓️ [2026-12-09 사용자 요청] 휴일 등록 — ⚙️ 설정 ▸ 🗓️ 일정 구역을 없애며 캘린더로(빨갛게 보이는 그 휴일, 팀 공용 값).
+//    지금 달(주) 제목 줄 오른쪽에만 — 헤더는 이미 폭이 모자라 단추를 더하면 겹친다.
+function _calHolidayBtn() {
+    var en = window._currentLang === 'en';
+    return '<button type="button" onclick="window.openHolidayManager && window.openHolidayManager()"'
+        + ' title="' + (en ? 'Holidays — shared by the team (Gantt dates, Calendar, daily report, alarm days)' : '휴일 등록 — 팀 공용 (간트 날짜 계산·캘린더·일일보고·알람 발송일에 반영)') + '"'
+        + ' style="float:right; margin-right:4px; ' + (window._uiPillStyle ? window._uiPillStyle(false) : '') + '">🗓️ ' + (en ? 'Holidays' : '휴일 등록') + '</button>';
+}
 function calBuildDayCell(cellDate, eventsByDay, todayKey, selectedEvent, opts) {
     opts = opts || {};
     const key = calDateKey(cellDate);
@@ -632,7 +640,7 @@ window.calRender = function() {
             }
 
             allWeekHtml += '<div class="cal-month-block cal-week-block' + (isCurrentWeek ? ' cal-month-current' : '') + '">'
-                + '<div class="cal-month-title">' + fmtWeekLabel(ws) + '</div>'
+                + '<div class="cal-month-title">' + fmtWeekLabel(ws) + (isCurrentWeek ? _calHolidayBtn() : '') + '</div>'
                 + '<div class="cal-grid-wrap">'
                 + '<div class="cal-weekday-row">' + _calWeekdays.map(d => '<div>' + d + '</div>').join('') + '</div>'
                 + '<div class="cal-body-row">' + cellsHtml + '</div>'
@@ -673,7 +681,7 @@ window.calRender = function() {
         }
 
         allHtml += '<div class="cal-month-block' + (isCurrentMonth ? ' cal-month-current' : '') + '">'
-            + '<div class="cal-month-title">' + monthLabel + '</div>'
+            + '<div class="cal-month-title">' + monthLabel + (isCurrentMonth ? _calHolidayBtn() : '') + '</div>'
             + '<div class="cal-grid-wrap">'
             + '<div class="cal-weekday-row">' + _calWeekdays.map(d => '<div>' + d + '</div>').join('') + '</div>'
             + '<div class="cal-body-row">' + cellsHtml + '</div>'
