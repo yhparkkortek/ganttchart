@@ -3116,6 +3116,8 @@ tr.jira-zebra-b { background: #e8f2f3; }
       두 곳을 같이 고치지 않으면 "기본 테마에서만 색이 안 바뀐다". 아래 hex 는 기본 테마
       (#00707d, hue 186°)의 보색 hue 6° 에 같은 CP_ROLES 공식을 먹인 값이다(실측). */
 #doc-page-body tr.doc-hist-now > td { background:#f9e9e7; }
+/* 🪐 [2026-12-09 사용자 요청] JIRA 표 '열림' 상태 칩 = 팔레트 보색(테마색과 대비) — 라이브는 js/21 _cpApplyLive */
+.jira-st-open { background:#f9e9e7 !important; color:#800d00 !important; }
 #doc-page-body tr.doc-hist-now > td:first-child { box-shadow:inset 3px 0 0 #800d00; }
 #doc-page-body .doc-hist-now-txt { color:#800d00; font-weight:bold; }
 

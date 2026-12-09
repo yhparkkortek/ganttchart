@@ -301,7 +301,8 @@ def search(jql, max_results=50):
     # 검색을 반복해도 매번 새로 묻지 않는다.
     mid = _field_id_by_name('Milestone')
     # 🙋 [2026-11-24 사용자 요청] 보고자(이슈를 제기한 사람)도 표에 — reporter 를 더했다
-    fields = 'summary,status,assignee,reporter,priority,issuetype,updated,components,resolution'
+    # 📅 [2026-12-09 사용자 요청] 생성일 열(열린 이슈는 D+) — created 를 더했다
+    fields = 'summary,status,assignee,reporter,priority,issuetype,created,updated,components,resolution'
     if mid:
         fields += ',' + mid
     r = _request('GET', '/rest/api/2/search', params={

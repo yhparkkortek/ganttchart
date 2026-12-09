@@ -147,6 +147,32 @@
         return { bg: '#eef1f4', fg: '#555' };
     }
 
+    // 📅 [2026-12-09 사용자 요청] 날짜는 시간 없이 `26-10-13` — 생성일·수정일 공용
+    function ymd2(v) { var t = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(2, 10) : ''; }
+    // 열린 이슈 = 닫힘·해결·완료가 아닌 것(statusColor 의 '끝남' 말에 '닫힘'·resolved 를 더한 것)
+    function isOpenIssue(it) { return !/closed|close|done|complete|resolved|해결|완료|종료|닫힘/i.test(String((it && it.status) || '')); }
+    // 생성일(그 날, JIRA 서버 시각 그대로의 날짜)부터 오늘까지 지난 날수 — 오늘 만든 이슈는 D+0
+    function daysSinceCreated(it) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String((it && it.created) || ''));
+        if (!m) return null;
+        var t0 = new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+        var n = new Date(); var t1 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+        return Math.max(0, Math.round((t1 - t0) / 86400000));
+    }
+    // 📅 생성일 칸 — `26-10-13(+10)`, 열린 이슈만 (+N) 을 붉은색으로(사용자 요청 2026-12-09)
+    function createdCellHtml(it) {
+        var d = ymd2(it && it.created);
+        if (!d) return '<span style="color:#bbb;">—</span>';
+        var n = isOpenIssue(it) ? daysSinceCreated(it) : null;
+        return esc(d) + (n == null ? '' : '<span style="color:#d32f2f; font-weight:600;">(+' + n + ')</span>');
+    }
+    function createdCellTitle(it) {
+        var full = String((it && it.created) || '').slice(0, 16).replace('T', ' ');
+        if (!full) return '';
+        var n = isOpenIssue(it) ? daysSinceCreated(it) : null;
+        return T('생성 ', 'Created ') + full + (n == null ? '' : T(' · 열린 지 ' + n + '일', ' · open for ' + n + ' day(s)'));
+    }
+
     var SRC_LABELS = { manual: T('수동', 'manual'), mail: T('메일', 'mail'), keyword: T('검색', 'search'), project: T('프로젝트', 'project') };
     var SRC_ICONS = { manual: '🔗', mail: '📧', keyword: '🔍', project: '📁' };
 
@@ -183,7 +209,9 @@
             title: T('구성 요소 · 해결책 · Milestone', 'Components · Resolution · Milestone'),
             get: function (it) { return metaCellText(it); }
         },
-        { key: 'updated', label: T('수정일', 'Updated'), type: 'date', get: function (it) { return it.updated || ''; } },
+        // 📅 [2026-12-09] 화면·필터·찾기는 날짜(26-10-13), 정렬만 시각까지(sortGet)
+        { key: 'created', label: T('생성일', 'Created'), type: 'date', title: T('이슈를 만든 날 — 열린 이슈는 그 뒤 지난 날수(+N)', 'Created date — open issues show days since (+N)'), get: function (it) { return ymd2(it.created); }, sortGet: function (it) { return it.created || ''; } },
+        { key: 'updated', label: T('수정일', 'Updated'), type: 'date', get: function (it) { return ymd2(it.updated); }, sortGet: function (it) { return it.updated || ''; } },
         {
             key: 'src', label: T('출처', 'Source'), type: 'select', multi: true,
             get: function (it) { return (it.src || []).map(function (s) { return SRC_LABELS[s] || s; }).join(', '); },
@@ -262,7 +290,7 @@
         view.sort(function (a, b) {
             var cmp;
             if (col.type === 'number') cmp = (Number(col.get(a)) || 0) - (Number(col.get(b)) || 0);
-            else cmp = (col.get(a) || '').toString().localeCompare((col.get(b) || '').toString(), undefined, { numeric: true, sensitivity: 'base' });
+            else { var g = col.sortGet || col.get; cmp = (g(a) || '').toString().localeCompare((g(b) || '').toString(), undefined, { numeric: true, sensitivity: 'base' }); }
             return S.sortDir === 'asc' ? cmp : -cmp;
         });
         return view;
@@ -502,14 +530,15 @@
             // ⚠️ [2026-11-24] 보고자 열을 넣으며 수정일을 10% 로 줄였더니 '2026-11-19 16:42' 가 두 줄로 접혀
             //    **모든 행 높이가 두 배**가 됐다(사용자 신고) — 수정일 11%·요약 28% 는 그대로(요약도 26% 면 긴 제목이 접힌다, 실측), 줄인 폭은 상태·담당자·구성·출처에서
             + headerCell('key', 7, 'left')
-            + headerCell('summary', 28, 'left')
+            + headerCell('summary', 25, 'left')
             + headerCell('status', 6, 'center')
             + headerCell('assignee', 7, 'center')
             + headerCell('reporter', 7, 'center')
             + headerCell('priority', 7, 'center')
-            + headerCell('meta', 13, 'left')
-            + headerCell('updated', 11, 'center')
-            + headerCell('src', 10, 'left')
+            + headerCell('meta', 12, 'left')
+            + headerCell('created', 10, 'center')
+            + headerCell('updated', 7, 'center')
+            + headerCell('src', 8, 'left')
             + '</tr></thead><tbody>'
             + merged.map(function (it, i) {
                 // 💬 [2026-11-26 사용자 요청] 긴 요약은 줄바꿈하지 않고(행 높이 그대로) 잘라서 말풍선(title)으로 — 전체 검색 표(td)와 같은 모양
@@ -521,12 +550,13 @@
                     + '<td style="padding:6px 8px; text-align:center; font-size:11.5px; color:#888;">' + (i + 1) + '</td>'
                     + '<td style="padding:6px 8px; color:#00707d; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(it.key) + '</td>'
                     + '<td style="' + td1 + '" title="' + esc(it.summary) + '">' + esc(it.summary) + '</td>'
-                    + '<td style="padding:6px 8px; text-align:center;"><span style="' + window._uiBadgeStyle() + ' background:' + c.bg + '; color:' + c.fg + ';">' + esc(it.status) + '</span></td>'
+                    + '<td style="padding:6px 8px; text-align:center;"><span' + (isOpenIssue(it) ? ' class="jira-st-open"' : '') + ' style="' + window._uiBadgeStyle() + ' background:' + c.bg + '; color:' + c.fg + ';">' + esc(it.status) + '</span></td>'
                     + '<td style="' + td1 + ' text-align:center;" title="' + esc(it.assignee || '') + '">' + esc(it.assignee || '—') + '</td>'
                     + '<td style="' + td1 + ' text-align:center;" title="' + esc(it.reporter || '') + '">' + esc(it.reporter || '—') + '</td>'
                     + '<td style="' + td1 + ' text-align:center;" title="' + esc(it.priority || '') + '">' + esc(it.priority || '—') + '</td>'
                     + '<td style="padding:6px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#555;" title="' + esc(metaTxt) + '">' + (metaTxt ? esc(metaTxt) : '—') + '</td>'
-                    + '<td class="' + (window._dateDayCls ? window._dateDayCls(it.updated) : '') + '" style="padding:6px 8px; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + esc((it.updated || '').slice(0, 16).replace('T', ' ')) + '</td>'
+                    + '<td style="padding:6px 8px; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc(createdCellTitle(it)) + '">' + createdCellHtml(it) + '</td>'
+                    + '<td class="' + (window._dateDayCls ? window._dateDayCls(it.updated) : '') + '" style="padding:6px 8px; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc((it.updated || '').slice(0, 16).replace('T', ' ')) + '">' + esc(ymd2(it.updated)) + '</td>'
                     + '<td style="' + td1 + '" title="' + esc((it.src || []).map(function (s) { return SRC_LABELS[s] || s; }).join(', ')) + '">' + srcChip(it.src) + '</td>'
                     + '</tr>';
             }).join('')
@@ -907,7 +937,9 @@
         { key: 'assignee', label: T('담당자', 'Assignee'), type: 'select', get: function (it) { return it.assignee || ''; } },
         // 🙋 [2026-11-24 사용자 요청] 이슈를 제기한 사람 — JIRA 화면과 같은 말 '보고자'(Reporter)
         { key: 'reporter', label: T('보고자', 'Reporter'), type: 'select', title: T('이슈를 제기한 사람', 'Who raised the issue'), get: function (it) { return it.reporter || ''; } },
-        { key: 'updated', label: T('수정일', 'Updated'), type: 'date', get: function (it) { return it.updated || ''; } }
+        // 📅 [2026-12-09] 화면·필터·찾기는 날짜(26-10-13), 정렬만 시각까지(sortGet)
+        { key: 'created', label: T('생성일', 'Created'), type: 'date', title: T('이슈를 만든 날 — 열린 이슈는 그 뒤 지난 날수(+N)', 'Created date — open issues show days since (+N)'), get: function (it) { return ymd2(it.created); }, sortGet: function (it) { return it.created || ''; } },
+        { key: 'updated', label: T('수정일', 'Updated'), type: 'date', get: function (it) { return ymd2(it.updated); }, sortGet: function (it) { return it.updated || ''; } }
     ];
     var SEARCH_COLUMNS_BY_KEY = {};
     SEARCH_COLUMNS.forEach(function (c) { SEARCH_COLUMNS_BY_KEY[c.key] = c; });
@@ -1028,16 +1060,17 @@
         var sim = _searchMode === 'similar';
         var td = 'padding:6px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
         var head = '<thead><tr style="background:#eef6f7;">'
-            + (sim ? headerCell('match', 15, 'left', 'search') : '')
+            + (sim ? headerCell('match', 12, 'left', 'search') : '')
             + headerCell('project', sim ? 8 : 9, 'left', 'search')
             + headerCell('key', sim ? 10 : 11, 'left', 'search')
-            + headerCell('summary', sim ? 22 : 28, 'left', 'search')
+            + headerCell('summary', sim ? 19 : 24, 'left', 'search')
             + headerCell('status', 8, 'center', 'search')
             // 🩹 "해결책·대책이 있었나"가 이 검색의 목적이라 해결책 열을 둔다 — 비어 있으면 대책이 댓글에 있을 수 있다(상세에서 확인)
             + headerCell('resolution', 10, 'center', 'search')
             + headerCell('assignee', sim ? 8 : 10, 'center', 'search')
             + headerCell('reporter', sim ? 8 : 10, 'center', 'search')
-            + headerCell('updated', sim ? 11 : 14, 'center', 'search')
+            + headerCell('created', 10, 'center', 'search')
+            + headerCell('updated', sim ? 7 : 8, 'center', 'search')
             + '</tr></thead>';
         var bodyRows = view.length ? view.map(function (it, vi) {
                 var c = statusColor(it.status);
@@ -1058,14 +1091,15 @@
                     + '<td style="' + td + ' color:#888;">' + esc(proj) + '</td>'
                     + '<td style="' + td + ' color:#00707d;">' + esc(it.key) + '</td>'
                     + '<td style="' + td + '" title="' + esc(it.summary) + '">' + esc(it.summary) + '</td>'
-                    + '<td style="padding:6px 8px; text-align:center;"><span style="' + window._uiBadgeStyle() + ' background:' + c.bg + '; color:' + c.fg + ';">' + esc(it.status) + '</span></td>'
+                    + '<td style="padding:6px 8px; text-align:center;"><span' + (isOpenIssue(it) ? ' class="jira-st-open"' : '') + ' style="' + window._uiBadgeStyle() + ' background:' + c.bg + '; color:' + c.fg + ';">' + esc(it.status) + '</span></td>'
                     + '<td style="' + td + ' text-align:center; color:' + (it.resolution ? '#1f7a3d' : '#bbb') + ';">' + esc(it.resolution || '—') + '</td>'
                     + '<td style="' + td + ' text-align:center;">' + esc(it.assignee || '—') + '</td>'
                     + '<td style="' + td + ' text-align:center;">' + esc(it.reporter || '—') + '</td>'
-                    + '<td class="' + (window._dateDayCls ? window._dateDayCls(it.updated) : '') + '" style="padding:6px 8px; text-align:center; color:#888;">' + esc((it.updated || '').slice(0, 10)) + '</td>'
+                    + '<td style="' + td + ' text-align:center; color:#888;" title="' + esc(createdCellTitle(it)) + '">' + createdCellHtml(it) + '</td>'
+                    + '<td class="' + (window._dateDayCls ? window._dateDayCls(it.updated) : '') + '" style="padding:6px 8px; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc((it.updated || '').slice(0, 16).replace('T', ' ')) + '">' + esc(ymd2(it.updated)) + '</td>'
                     + '</tr>';
             }).join('')
-            : '<tr><td colspan="' + (sim ? 9 : 8) + '" style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">'
+            : '<tr><td colspan="' + (sim ? 10 : 9) + '" style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">'
                 + T('필터 조건에 맞는 이슈가 없습니다 — ', 'No issues match the current filters — ')
                 + '<button onclick="window._jiraClearAllFilters(\'search\')" style="border:none; background:none; color:var(--ui-accent, #00707d); cursor:pointer; text-decoration:underline; font-size:12.5px;">'
                 + T('필터 초기화', 'clear filters') + '</button></td></tr>';
