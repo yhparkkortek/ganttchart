@@ -873,6 +873,8 @@
         actRe: /회신|답변|답신|송부|제출|전달|공유|입고|발송|요청|견적|샘플|자료|납기|피드백|확인\s*부탁|reply|send|submit|quote|sample/i,
         roleRe: /^[A-Z]{2,5}$/,
         titleRe: /(책임|선임|매니저|팀장|파트장|수석|연구원|님|사원|대리|과장|차장|부장|프로|이사|상무|전무)$/,
+        partySkip: /^(수신자|수신인|수신인\s*각위|각위|관계자|담당자|팀원|전원|모두|all|team|각\s*담당자|관련\s*부서)$/i,   // 사람·회사가 아닌 받는이
+        staleDays: 60,        // 기한이 이만큼 지난 것은 표에서 빼고 개수만(7월 건이 맨 위를 덮었다)
         maxRows: 30
     };
     window._qaCommitmentsTool = async function (args) {
@@ -924,12 +926,14 @@
                 if (fs === true && ts === false) dir = 'wait';
                 else if (fs === false && ts === true) dir = 'owe';
                 if (!dir || (dir === 'wait' ? !wantW : !wantO)) continue;
+                var party = String(dir === 'wait' ? mc.to : mc.from).trim();
+                if (P.partySkip.test(party.replace(/\s+/g, ' '))) continue;
                 var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
                 var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
                 var dt = dueIn((mc.todo || '') + ' ' + (mc.core || '') + ' ' + name, s || e), fromText = !!dt;
                 if (!dt) dt = e || s;
                 if (rngD && !(dt >= rngD[0].getTime() && dt <= rngD[1].getTime())) continue;
-                out[dir].push({ src: src, g: i, name: name, party: dir === 'wait' ? mc.to : mc.from, due: dt, fromText: fromText,
+                out[dir].push({ src: src, g: i, name: name, party: party, due: dt, fromText: fromText,
                                 who: whoOf(row, ci, src), todo: String(mc.todo || mc.core || '').replace(/\s+/g, ' '), late: dt && dt < today });
             }
         });
@@ -937,9 +941,13 @@
         var L = ['🤝 **' + T('약속·회신 기록', 'Commitments') + '** ' + (perT ? perT.ko + ' ' : '') + '— ' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {})))
                  + T(' · 끝나지 않은 메일 업무를 [보낸이 → 받는이] 방향으로 가름(AI 0회)', ' · open mail tasks by direction')];
         var sec = function (key, title) {
-            var a = out[key].sort(function (x, y) { return (x.due || 9e15) - (y.due || 9e15); });
+            // 다가오는 것(기한 가까운 순) → 지난 것(최근 순) — 오래 묵은 것은 표에서 빼고 개수만
+            var staleTs = today - P.staleDays * 864e5, all = out[key];
+            var stale = rngD ? [] : all.filter(function (x) { return x.due && x.due < staleTs; });
+            var a = all.filter(function (x) { return stale.indexOf(x) < 0; });
+            a.sort(function (x, y) { return (x.late ? 1 : 0) - (y.late ? 1 : 0) || (x.late ? (y.due || 0) - (x.due || 0) : (x.due || 9e15) - (y.due || 9e15)); });
             var lateN = a.filter(function (x) { return x.late; }).length;
-            L.push('', '■ ' + title + ' — ' + a.length + T('건', '') + (lateN ? T(' (기한 지남 ' + lateN + ')', ' (' + lateN + ' overdue)') : ''));
+            L.push('', '■ ' + title + ' — ' + a.length + T('건', '') + (stale.length ? T(' (+오래된 ' + stale.length + ')', ' (+' + stale.length + ' stale)') : '') + (lateN ? T(' (기한 지남 ' + lateN + ')', ' (' + lateN + ' overdue)') : ''));
             if (!a.length) { L.push(T('(없음)', '(none)')); return; }
             L.push('| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + (hasG ? '#G | ' : '') + T('업무', 'Task') + ' | ' + (key === 'wait' ? T('받을 곳', 'From') : T('요청한 곳', 'Asked by')) + ' | ' + T('기한', 'Due') + ' | ' + T('담당', 'Owner') + ' | ' + T('할 일', 'To do') + ' |',
                    '|' + '---|'.repeat(5 + (multi ? 1 : 0) + (hasG ? 1 : 0)));
@@ -948,6 +956,7 @@
                        + (x.late ? '⏰ ' : '') + (x.due ? ymd(x.due) : '-') + (x.fromText ? T(' (메일에 적힌 기한)', ' (stated)') : '') + ' | ' + cell(x.who) + ' | ' + cell(x.todo).slice(0, 80) + ' |');
             });
             if (a.length > P.maxRows) L.push(T('… 외 ' + (a.length - P.maxRows) + '건', '… ' + (a.length - P.maxRows) + ' more'));
+            if (stale.length) L.push(T('ℹ️ 기한이 ' + P.staleDays + '일 넘게 지난 ' + stale.length + '건은 표에서 뺐습니다(이미 끝났는데 상태를 안 바꾼 것일 수 있음 — 간트에서 한 일로 바꾸면 사라집니다).', 'ℹ️ ' + stale.length + ' stale items omitted.'));
         };
         if (wantW) sec('wait', T('📥 받아야 할 것 — 우리가 외부(업체·고객)에 요청한 회신·샘플·자료', '📥 Waiting on others'));
         if (wantO) sec('owe', T('📤 줘야 할 것 — 외부가 우리에게 요청한 회신·자료(약속)', '📤 We owe'));
