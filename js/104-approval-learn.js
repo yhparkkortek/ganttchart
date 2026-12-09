@@ -237,7 +237,9 @@
             });
             var m = key.match(/^(.+?)\[([^\]]+)\]$/), form = m ? m[1] : key, pre = m ? m[2] : '';
             var have = window._apvDocTypeByForm ? window._apvDocTypeByForm(form, pre ? '[' + pre + ']' : '') : null;
-            if (have && (!pre || ((have.titlePrefix || [])[0] === pre))) return;
+            // 이름이 **정확히** 같은 항목만 '이미 있음' — '시험 의뢰서' 가 '신뢰성 시험 의뢰서' 에 포함된다고 건너뛰면 말로 못 집는다(하네스가 잡음)
+            if (have && nz(have.form) === nz(form) && (!pre || ((have.titlePrefix || [])[0] === pre))) return;
+            if (types.some(function (x) { return x.learned && nz(x.form) === nz(form) && ((x.titlePrefix || [])[0] || '') === pre; })) return;
             var base = pre || form, kw = [base];
             var short = base.replace(/\s*(신청서|요청서|의뢰서|품의서|보고서|결과서|회의록)$/, '').trim();
             if (short.length >= 3 && short !== base) kw.push(short + ' 기안');
