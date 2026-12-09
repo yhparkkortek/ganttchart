@@ -1356,11 +1356,12 @@
             byKey[f.def.key] = f.def.markPrefix ? (f.label + ': ' + f.value) : f.value;
             if (f.def.markPrefix || f.def.notePrefix) [f.label, f.def.ko, f.def.en].forEach(function (l) { if (l) byLabel[l] = f.value; });   // 옛 표시는 '고객 모델명: …' 처럼 이름을 붙여 찍은 것도 있다
         });
+        // ⚠️ [2026-12-09 사용자 신고 "라벨이 깜박이고 업로드가 안 된다"] 비교는 **라벨(코드)마다** — 한 값으로 비교했더니 라벨마다
+        //    다른 '품목 코드' 때문에 라벨을 그릴 때마다 '바뀌었다' 가 되어 썸네일을 지우고 다시 굽기를 끝없이 되풀이했다.
         var sig = JSON.stringify(byKey);
-        if (window._docLabelMarkSig !== undefined && window._docLabelMarkSig !== sig && window._docLabelThumbSnapCache) {
-            Object.keys(window._docLabelThumbSnapCache).forEach(function (k) { delete window._docLabelThumbSnapCache[k]; });   // 구운 썸네일도 다시
-        }
-        window._docLabelMarkSig = sig;
+        var sigs = window._docLabelMarkSigs = window._docLabelMarkSigs || {};
+        if (sigs[code] !== undefined && sigs[code] !== sig && window._docLabelThumbSnapCache) delete window._docLabelThumbSnapCache[code];   // 그 라벨 썸네일만 다시
+        sigs[code] = sig;
         return (_labelMarkMemo[mk] = { byKey: byKey, byLabel: byLabel });
     };
     var _labelMarkShow = function (code, n) {
