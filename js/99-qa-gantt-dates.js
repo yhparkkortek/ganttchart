@@ -1097,7 +1097,9 @@
                 var phrase = parsed.kw.join(' ').toLowerCase();
                 if (!kwHit(hayK, phrase)) continue;
             }
-            if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }, parsed.person))) continue;
+            // [2026-12-09 실측] "조익현 이번 주 마감" — 표에 'HW(조익현,조재준)' 로 보이는 업무가 빠졌다(판정은 메타 담당자 칸만 봤다). 표에 보이는 담당 이름도 같이 본다
+            if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }, parsed.person))
+                && String(whoOf(row, ci, src) || '').indexOf(parsed.person) < 0) continue;
             if (parsed.role) { var wr = String(whoOf(row, ci, src) || '').toUpperCase(); if (!(wr === parsed.role || wr.indexOf(parsed.role + '(') === 0)) continue; }
             if (parsed.kind.id === 'blocked') {
                 hit = (window.GANTT_STATUS_KIND || {})[window._ganttStatusKo ? window._ganttStatusKo(st) : st] === 'blocked';
