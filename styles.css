@@ -953,7 +953,10 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
 #app-sidebar.collapsed .sb-label { opacity: 0; max-width: 0; }
 /* 📒 [2026-12-04] 맨 아래 따로 둔 메뉴(프로젝트 목록) + VER 과의 경계선 — 선은 메뉴 글자색을 옅게(팔레트 js/21) */
 #app-sidebar .sb-nav-bottom { flex-shrink: 0; padding: 4px 0 2px; }
-#app-sidebar .sb-nav-bottom .sb-item { cursor: pointer; }
+/* 아래 묶음도 끌어서 순서 바꾸기(2026-12-09) — 위 메뉴와 같은 grab 커서 */
+#app-topbar .tb-btns > [data-tbm] > .topbar-btn { cursor: grab; }
+#app-topbar .tb-btns > [data-tbm].tb-dragging { opacity: 0.4; }
+#app-topbar .tb-btns > [data-tbm].tb-dragging > .topbar-btn { cursor: grabbing; }
 #app-sidebar .sb-sep { flex-shrink: 0; height: 1px; margin: 4px 14px 0; background: #00636e; opacity: 0.3; }
 /* 📂 [2026-12-04] 사이드바 하위 메뉴(아코디언, js/93) — 열린 페이지 항목을 한 번 더 누르면 헤더 드롭다운 항목이 아래로.
    ▾ 표시는 하위 메뉴가 있는 항목이 열려 있을 때만, 펼치면 뒤집힌다. 색은 메뉴 글자색(팔레트, js/21)을 따른다. */

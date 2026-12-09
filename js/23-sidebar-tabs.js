@@ -580,6 +580,28 @@
     //    → 독립 기능마다 **자기 try/catch** 로 가른다(한쪽이 깨져도 다른 쪽은 그대로 돈다).
     try { _sbApplySavedOrder(); } catch (e) { /* 순서 복원 실패해도 아래 복원은 계속 */ }
     try { _sbInitDragReorder(); } catch (e) { /* 〃 */ }
+
+    // 🖱️ [2026-12-09 사용자 요청 "하단 메뉴 상단 메뉴도 마우스로 잡아서 이동"] 사이드바 아래 묶음(프로젝트 목록·주소록)과
+    //    상단바 메뉴(프로젝트·AI 도구·설정)도 같은 헬퍼로 끈다. 묶음끼리는 섞지 않는다(아래 묶음은 성격이 다른 메뉴라 따로 뒀다).
+    //    저장은 이 PC localStorage — 키마다 따로. 되돌리기는 키 삭제.
+    //    order 를 적용할 땐 묶음 **마지막 항목 바로 뒤 자리**를 기준으로 다시 넣는다 — 상단바엔 메뉴 뒤에 파일 이름·연결 표시가 붙어 있어 appendChild 를 쓰면 그 뒤로 밀린다.
+    var GROUP_ORDERS = [
+        { box: function () { return document.getElementById('sb-nav-bottom'); }, key: 'gantt_sidebar_bottom_order_v1', attr: 'data-tab', cls: 'sb-dragging' },
+        { box: function () { return document.querySelector('#app-topbar .tb-btns'); }, key: 'gantt_topbar_order_v1', attr: 'data-tbm', cls: 'tb-dragging', opts: { axis: 'x', handle: '.topbar-btn' } }
+    ];
+    GROUP_ORDERS.forEach(function (g) {
+        try {
+            var box = g.box();
+            if (!box || !window._ddReorder) return;
+            var els = Array.prototype.filter.call(box.children, function (el) { return el.hasAttribute(g.attr); });
+            if (els.length) {
+                var anchor = els[els.length - 1].nextSibling;
+                window._ddReorder.order(g.key, els, function (el) { return el.getAttribute(g.attr); })
+                    .forEach(function (el) { box.insertBefore(el, anchor); });
+            }
+            window._ddReorder.init(box, g.key, g.attr, g.cls, g.opts);
+        } catch (e) { /* 순서만 — 메뉴 동작은 그대로 */ }
+    });
     try {
         if (localStorage.getItem('gantt_sidebar_collapsed') === '1') applySidebarState(true);
     } catch (e) { /* 〃 */ }

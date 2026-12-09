@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 
-<link rel="stylesheet" href="styles.css?v=2026120901c">
+<link rel="stylesheet" href="styles.css?v=2026120902m">
 <!-- 💡 [2026-09-04] FOUC 방지: 저장된 테마 CSS를 첫 렌더 전에 즉시 주입.
      styles.css가 파싱된 직후, <body>가 렌더되기 전에 실행되므로
      "청록 → 파랑" 깜빡임 없이 바로 올바른 테마색이 적용된다.
@@ -42,7 +42,7 @@
     <div class="tb-logo-wrap"><div class="tb-logo" role="img" aria-label="Kortek" onclick="window.openColorPaletteModal && window.openColorPaletteModal()" title="🎨 컬러 팔레트 보기" data-i18n-title="color-palette-view" style="cursor:pointer;"></div></div>
     <div class="tb-btns">
         <!-- ☁️ Drive — 파일/드라이브/프로젝트 통합 -->
-        <div style="position:relative; display:inline-block;">
+        <div data-tbm="file" style="position:relative; display:inline-block;">
             <button id="file-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('file-menu-popup', this);"><i class="ti ti-folder tb-ico" aria-hidden="true"></i> 프로젝트</button>
             <div id="file-menu-popup" class="topbar-popup" style="display:none;">
                 <button id="auth_button" class="topbar-menu-item" onclick="handleAuthClick(event)" title="💡 구글 동기화에 문제가 있는 경우 키보드의 [CTRL + F5]를 눌러주세요. | Shift+클릭: 계정 전환" data-i18n-title="drive-sync-issue-hint">🔵 드라이브 연동하기</button>
@@ -68,7 +68,7 @@
             </div>
         </div>
         <!-- 🤖 AI 도구 — AI 업무분석/AI 업무 보관함/AI 요약/AI 문답/설정 통합 메뉴 -->
-        <div style="position:relative; display:inline-block;">
+        <div data-tbm="ai" style="position:relative; display:inline-block;">
             <button id="ai-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('ai-menu-popup', this)"><i class="ti ti-robot tb-ico" aria-hidden="true"></i> AI 도구</button>
             <div id="ai-menu-popup" class="topbar-popup" style="display:none;">
                 <button id="mail-btn" class="topbar-menu-item" onclick="window.showMailAnalyzer()">🤖 AI 업무 분석</button>
@@ -86,7 +86,7 @@
             </div>
         </div>
         <!-- ⚙️ 설정 — 기타 기능 통합 -->
-        <div style="position:relative; display:inline-block;">
+        <div data-tbm="settings" style="position:relative; display:inline-block;">
             <button id="settings-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('settings-menu-popup', this)"><i class="ti ti-settings tb-ico" aria-hidden="true"></i> 설정</button>
             <div id="settings-menu-popup" class="topbar-popup" style="display:none;">
                 <!-- ⚙️ [2026-11-04] 성격별로 묶은 설정 메뉴 — 예전엔 12개가 한 줄로 섞여
@@ -150,12 +150,12 @@
                 <div class="sb-item" data-tab="daily" onclick="window.switchTab('daily')"><span class="sb-ico"><i class="ti ti-notebook"></i></span><span class="sb-label">일일 보고</span></div>
         <div class="sb-item" data-tab="psummary" onclick="window.switchTab('psummary')"><span class="sb-ico"><i class="ti ti-report-analytics"></i></span><span class="sb-label">프로젝트 리뷰</span></div>
         <div class="sb-item" data-tab="alarm" onclick="window.switchTab('alarm')"><span class="sb-ico"><i class="ti ti-bell"></i></span><span class="sb-label">알람/공지</span></div>
-        <div class="sb-item" data-tab="address" onclick="window.switchTab('address')"><span class="sb-ico"><i class="ti ti-address-book"></i></span><span class="sb-label">주소록</span></div>
     </div>
     <!-- 🏷 [2026-11-30 사용자 요청] 사이드바 맨 아래 버전 표시 — 글자는 js/23 APP_VERSION + 가장 최근 스크립트 날짜(빌드) -->
-    <!-- 📒 [2026-12-04 사용자 요청] 프로젝트 목록은 성격이 다른 메뉴라 맨 아래(VER 위)에 따로 — 끌어서 순서 바꾸기 대상이 아니다(js/23 은 #sb-nav 안만 끈다) -->
+    <!-- 📒 [2026-12-04 사용자 요청] 프로젝트 목록은 성격이 다른 메뉴라 맨 아래(VER 위)에 따로 — 위 메뉴와 따로 이 묶음 안에서만 끌어서 순서를 바꾼다(js/23, 2026-12-09 주소록도 여기로) -->
     <div class="sb-nav-bottom" id="sb-nav-bottom">
         <div class="sb-item" data-tab="projectlist" onclick="window.switchTab('projectlist')"><span class="sb-ico"><i class="ti ti-list-details"></i></span><span class="sb-label">프로젝트 목록</span></div>
+        <div class="sb-item" data-tab="address" onclick="window.switchTab('address')"><span class="sb-ico"><i class="ti ti-address-book"></i></span><span class="sb-label">주소록</span></div>
     </div>
     <div class="sb-sep" id="sb-sep"></div>
     <div class="sb-ver" id="sb-ver"></div>
@@ -2669,7 +2669,7 @@
 <script src="js/18-mail-analyzer-modal-drag.js?v=20261124a4"></script>
 
 <script src="js/19-shared-modal-drag.js?v=2026120901rst"></script>
-<script src="js/19b-dropdown-reorder.js?v=20261204ucb"></script>
+<script src="js/19b-dropdown-reorder.js?v=2026120902n"></script>
 
 <script src="js/20-weekly-report.js?v=2026120109lay"></script>
 
@@ -2725,7 +2725,7 @@
 <script src="js/22h-brief-mc-common-1.js?v=20261209mcn"></script>
 <script src="js/22i-brief-mc-common-2.js?v=20261204ucb"></script>
 
-<script src="js/23-sidebar-tabs.js?v=2026120901c"></script>
+<script src="js/23-sidebar-tabs.js?v=2026120902m"></script>
 
 <script src="js/24-calendar-tab.js?v=2026120901mv"></script>
 

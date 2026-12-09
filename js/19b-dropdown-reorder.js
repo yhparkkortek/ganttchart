@@ -68,8 +68,15 @@
          * 팝업(또는 사이드바 같은 목록) 안 `[attr]` 항목을 끌 수 있게 하고, 놓을 때 지금 순서를 저장한다. 팝업은 열 때마다 부를 것.
          * dragClass(선택): 끄는 동안 항목에 붙일 클래스 — 안 주면 인라인 투명도 0.4. 사이드바는 제 CSS(`.sb-dragging`: 투명도+grabbing 커서)를 쓴다.
          */
-        init: function (pop, key, attr, dragClass) {
+        //   opts(선택): { axis:'x' — 가로로 늘어선 목록(상단바), handle:'선택자' — 그 안에서 잡을 때만 끈다(열린 메뉴 항목을 잡아도 통째로 안 끌리게) }
+        init: function (pop, key, attr, dragClass, opts) {
             attr = attr || ATTR;
+            opts = opts || {};
+            var horiz = opts.axis === 'x';
+            // handle: dragstart 의 target 은 끌리는 요소 자신이라 어디를 잡았는지 모른다 — 누른 자리(mousedown)를 따로 기억한다.
+            var downAt = null;
+            if (opts.handle && !pop._ddDownBound) { pop._ddDownBound = true; pop.addEventListener('mousedown', function (e) { pop._ddDownAt = e.target; }, true); }
+            var isBefore = function (e, rect) { return horiz ? (e.clientX - rect.left) < rect.width / 2 : (e.clientY - rect.top) < rect.height / 2; };
             var dragEl = null;
             var save = function () {
                 var order = Array.prototype.map.call(pop.querySelectorAll('[' + attr + ']'), function (el) { return el.getAttribute(attr); });
@@ -78,6 +85,7 @@
             pop.querySelectorAll('[' + attr + ']').forEach(function (el) {
                 el.setAttribute('draggable', 'true');
                 el.addEventListener('dragstart', function (e) {
+                    if (opts.handle) { downAt = pop._ddDownAt; if (!(downAt && downAt.closest && downAt.closest(opts.handle))) { e.preventDefault(); return; } }
                     dragEl = el;
                     if (dragClass) el.classList.add(dragClass); else el.style.opacity = '0.4';
                     e.dataTransfer.effectAllowed = 'move';
@@ -91,7 +99,7 @@
                     if (!dragEl || dragEl === el) return;
                     e.preventDefault();
                     var rect = el.getBoundingClientRect();
-                    var before = (e.clientY - rect.top) < rect.height / 2;
+                    var before = isBefore(e, rect);
                     pop.insertBefore(dragEl, before ? el : el.nextSibling);   // 걸친 항목의 위/아래로 바로 옮긴다(자리표시자 없이)
                 });
                 // 놓는 순간에도 같은 계산을 한다 — 마우스를 빠르게 휙 옮겨 놓으면 **마지막 자리에서 dragover 가 한 번도 안 뜰 수 있어**
@@ -100,7 +108,7 @@
                     e.preventDefault();
                     if (!dragEl || dragEl === el) return;
                     var rect = el.getBoundingClientRect();
-                    pop.insertBefore(dragEl, (e.clientY - rect.top) < rect.height / 2 ? el : el.nextSibling);
+                    pop.insertBefore(dragEl, isBefore(e, rect) ? el : el.nextSibling);
                 });
             });
         },
