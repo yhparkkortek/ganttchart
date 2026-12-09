@@ -288,10 +288,17 @@ window.mcRevPick = function(ev, el) {
     const cur = td.mcActiveRevision || 'R1';
     const list = window._mcRevList(td.mcRevisions, { include: cur });
     const _tt = window._t || function(ko) { return ko; };
-    window._pickDropdown(ev, el, list.map(function(r) {
+    // 🆚 (2026-12-09 사용자 요청 "VS 도 R1 드롭다운으로 묶어줘") 리비전 비교도 이 목록의 맨 아래 항목 — 헤더의 VS 단추는 숨겼다(id 는 남김)
+    const cs = document.getElementById('mc-comparison-section');
+    const inVs = !!(cs && cs.style.display !== 'none');
+    const items = list.map(function(r) {
         return { id: r, label: r, sub: (r === cur || window._mcHasRealMoney(td.mcRevisions[r])) ? '' : _tt('금액 없음', 'no amounts') };
-    }), cur, function(r) {
-        if (r !== cur) window.mcSwitchRevision(r);
+    });
+    items.push({ id: '__vs', label: 'VS', sub: _tt('리비전 비교', 'compare revisions') });
+    window._pickDropdown(ev, el, items, inVs ? '__vs' : cur, function(r) {
+        if (r === '__vs') { if (!inVs && window.mcShowComparison) window.mcShowComparison(); return; }
+        if (r !== cur) { window.mcSwitchRevision(r); return; }
+        if (inVs) { window.mcHideComparison(); window.populateTabData(); }
     });
 };
 
@@ -627,7 +634,9 @@ window.mcShowComparison = function() {
     // 💡 비교 화면으로 전환하면 R1~R5 버튼은 전부 비활성 — 흰 배경 대신 원래 파스텔 기본색으로 되돌림
     document.querySelectorAll('.mc-rev-btn').forEach(function(b) {
         b.classList.remove('active');
-        b.style.opacity = '.5';   // 색은 팔레트가 정하므로 '비활성'은 흐림으로만 표시
+        // 🆚 VS 는 이제 이 드롭다운의 한 항목이라 흐리게 하지 않고 글자를 VS 로 바꾼다(2026-12-09)
+        if (b.id === 'mc-rev-cycle-btn') b.innerHTML = window._mcRevBtnHtml('VS');
+        else b.style.opacity = '.5';
     });
 
     window.mcRenderComparisonTable();
@@ -643,6 +652,8 @@ window.mcHideComparison = function() {
     if (compBtn) { compBtn.style.background = '#fbead9'; compBtn.style.color = '#a85d0a'; }
     // 🎨 [2026-11-24] 비교 화면에서 흐리게 해 둔 리비전 버튼을 되돌린다(색은 팔레트가 정한다)
     document.querySelectorAll('.mc-rev-btn').forEach(function(b) { b.style.opacity = ''; });
+    const rb = document.getElementById('mc-rev-cycle-btn');
+    if (rb) rb.innerHTML = window._mcRevBtnHtml((window.tabData && window.tabData.mcActiveRevision) || 'R1');
 };
 
 window.mcToggleCompareExpand = function(btnEl) {
@@ -672,6 +683,44 @@ window.mcUpdateSalesPriceFromCompare = function(rev, field, val, el) {
 // 💡 비교표 전용 NOTE 저장 (R1~R5 리비전 데이터와는 완전히 별도로 보관됨, 종류별로도 분리)
 window.mcUpdateCompareNote = function(key, val) {
     _mcCompareNotesStore()[key] = val;
+};
+
+// 🆚 (2026-12-09 사용자 지적 "VS 모드는 제목 표기가 없네") VS 화면도 메인 표와 같은 종이 + 제목 줄.
+//    책상 보기(js/103, #tab-mctable.pd-desk)일 때만 — 표를 .pd-paper 로 감싸고 제목 줄은 메인 종이의 것을 본뜬다
+//    (Project·Model·KTK PN 은 그대로, Revision 칸만 비교하는 리비전들). 책상 보기가 꺼져 있으면 아무것도 안 한다.
+window._mcCompareHead = function(revs) {
+    const tab = document.getElementById('tab-mctable');
+    const table = document.getElementById('mc-comparison-table');
+    const scroll = document.getElementById('mctable-compare-scroll');
+    if (!tab || !table || !scroll) return;
+    let paper = document.getElementById('mc-compare-paper');
+    if (!tab.classList.contains('pd-desk')) {
+        if (paper) { scroll.insertBefore(table, paper); paper.remove(); }
+        return;
+    }
+    if (!paper) {
+        paper = document.createElement('div');
+        paper.id = 'mc-compare-paper';
+        paper.className = 'pd-paper';
+        paper.innerHTML = '<div class="pd-paper-head" id="mc-compare-head"></div>';
+        scroll.insertBefore(paper, table);
+        paper.appendChild(table);
+    }
+    const head = document.getElementById('mc-compare-head');
+    const src = tab.querySelector('#mctable-table-scroll .pd-paper-head');
+    const esc = function(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    const revTxt = (revs || []).join(' vs ');   // 표 열 순서 그대로(최신 먼저)
+    let info = [];
+    if (src) {
+        info = Array.prototype.map.call(src.querySelectorAll('.pd-ph-info > span'), function(sp) {
+            const b = sp.querySelector('b');
+            const k = b ? b.textContent.trim() : '';
+            return [k, k === 'Revision' ? revTxt : sp.textContent.replace(k, '').trim()];
+        });
+    }
+    if (!info.some(function(x) { return x[0] === 'Revision'; })) info.push(['Revision', revTxt]);
+    head.innerHTML = '<div class="pd-ph-title">MATERIAL COST</div>'
+        + '<div class="pd-ph-info">' + info.map(function(x) { return '<span><b>' + esc(x[0]) + '</b> ' + esc(x[1]) + '</span>'; }).join('') + '</div>';
 };
 
 window.mcRenderComparisonTable = function() {
@@ -883,6 +932,7 @@ window.mcRenderComparisonTable = function() {
     // 💡 펼친 상태일 때만 내부 박스(.concept-tab-wrap)를 최대로 — 접힌 상태는 기존 1200px 그대로 유지
     const mcWrap = document.querySelector('#tab-mctable .concept-tab-wrap');
     if (mcWrap) mcWrap.classList.toggle('mc-wrap-expanded', expanded);
+    if (window._mcCompareHead) window._mcCompareHead(visibleRevs);
 
     // 💡 버튼이 하나(순환식)로 통합되어, "데이터 없는 리비전 버튼 숨김" 로직은 제거함
 };

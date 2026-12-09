@@ -3520,7 +3520,12 @@ tr.jira-zebra-b { background: #e8f2f3; }
 /* 고객 사양도 같은 기본 보기 폭(2026-12-09 사용자 요청) */
 .tab-panel.pd-desk-bs > .concept-tab-wrap { max-width:1200px !important; }
 /* 스크롤할 때 표 머리글 위로 행이 비치던 것 — 표를 담은 스크롤 상자 위 여백(.pd-row > div padding-top 4px)만큼 머리글이 내려가 붙어서, 그 틈으로 행이 보였다. 머리글을 상자 맨 위에 붙인다 */
-:is(#tab-mctable, #tab-briefspec, #tab-summary).pd-desk .pd-row > div .concept-table thead { top:-4px !important; }
+:is(#tab-mctable, #tab-briefspec, #tab-summary).pd-desk .pd-row > div .concept-table thead,
+:is(#tab-mctable, #tab-briefspec, #tab-summary).pd-desk .pd-row > div .concept-table thead th { top:-4px !important; }
+/* VS 화면(#mctable-compare-scroll)은 위 여백이 14px — 같은 까닭으로 머리글을 그만큼 올려 붙인다. VS 표는 이제 종이(js/22i _mcCompareHead) 안이라 표 그림자는 뺀다 */
+.pd-desk-mc #mctable-compare-scroll #mc-comparison-table thead,
+.pd-desk-mc #mctable-compare-scroll #mc-comparison-table thead th { top:-14px !important; }
+.pd-desk-mc #mc-compare-paper #mc-comparison-table { box-shadow:none; }
 .pd-desk-mc .pd-paper-head { position:sticky; left:0; box-sizing:border-box; width:var(--pd-view-w, auto); }
 .pd-paper-head .pd-ph-title { font-size:20px; font-weight:bold; letter-spacing:3px; text-align:center; }
 .pd-paper-head .pd-ph-info { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 18px; margin-top:8px; font-size:12px; color:#495057; }
