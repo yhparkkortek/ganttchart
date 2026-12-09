@@ -44,6 +44,8 @@
         qaStatus: /(전자\s*결재|결재\s*문서|기안|양식).{0,12}(학습\s*(현황|상태|목록|결과)|배운\s*(것|거|양식)|뭐\s*배웠)/,
         qaLearn: /(학습|배워|배우|익혀)/,
         qaNext: /다음\s*(양식|기안|문서|결재).{0,8}(학습|배워)/,
+        qaAll: /(모든|전부|전체|다)\s*(양식|기안|결재\s*문서).{0,10}(학습|배워)|(양식|기안).{0,6}(전부|모두|다)\s*(학습|배워)/,
+        allMax: 40,                                   // 한 번에 학습할 양식 수 상한(양식 하나 약 30~60초)
         // 칸 이름 ↔ 앱 칸(값이 바뀌어도 이름이 같으면 같은 칸) — 열쇠는 칸 이름을 공백·* 빼고 소문자로
         labelAlias: {
             '해상도': ['spec:Number of Pixel', 'spec:Native Resolution', 'spec:Resolution'],
@@ -180,14 +182,16 @@
     function decide(label, perDoc) {
         var rules = perDoc.filter(function (x) { return x.kind === 'rule'; });
         var vals = perDoc.map(function (x) { return x.v; }).filter(Boolean);
-        var distinct = vals.filter(function (v, i) { return vals.indexOf(v) === i; });
+        // 띄어쓰기·대소문자만 다른 값은 같은 값('해당 사항 없음' = '해당사항 없음', 실측 E.C.O)
+        var keys = vals.map(nz);
+        var distinct = vals.filter(function (v, i) { return keys.indexOf(keys[i]) === i; });
         if (rules.length && rules.length === perDoc.filter(function (x) { return x.kind !== 'empty'; }).length) {
             var js = rules.map(function (x) { return JSON.stringify(x.rule); });
-            if (js.every(function (s) { return s === js[0]; })) return { kind: 'rule', rule: rules[0].rule, why: rules[0].why + (rules.length > 1 ? T(' · 문서 ' + rules.length + '건 모두 같음', ' · all ' + rules.length + ' docs agree') : ''), sure: rules.length > 1 };
+            if (js.every(function (s) { return s === js[0]; })) return { kind: 'rule', byLabel: rules.some(function (x) { return x.byLabel; }), rule: rules[0].rule, why: rules[0].why + (rules.length > 1 ? T(' · 문서 ' + rules.length + '건 모두 같음', ' · all ' + rules.length + ' docs agree') : ''), sure: rules.length > 1 };
             return { kind: 'keep', why: T('문서마다 규칙이 달라 원본 유지', 'docs disagree — keep source') };
         }
         if (perDoc.some(function (x) { return x.kind === 'choice'; })) return { kind: 'keep', why: T('선택(체크) 칸 — 원본 유지, 미리보기에서 고르기', 'checkbox field — keep source') };
-        if (perDoc.some(function (x) { return x.kind === 'date'; })) return { kind: 'rule', rule: { from: 'blank', why: T('이번 요청의 날짜 — 사람이 정할 칸', 'date for this request') }, why: T('지난 값 ' + distinct.join(' / ') + ' — 요청마다 다른 날짜', 'per-request date') };
+        if (perDoc.some(function (x) { return x.kind === 'date'; })) return { kind: 'rule', dateBlank: true, rule: { from: 'blank', why: T('이번 요청의 날짜 — 사람이 정할 칸', 'date for this request') }, why: T('지난 값 ' + distinct.join(' / ') + ' — 요청마다 다른 날짜', 'per-request date') };
         if (perDoc.some(function (x) { return x.kind === 'partial'; })) return { kind: 'keep', why: T('앱 값이 일부만 들어 있음 — 원본 유지, 미리보기에서 확인', 'partly app values — keep source') };
         if (distinct.length >= 2) return { kind: 'rule', rule: { from: 'blank', why: T('요청마다 다른 값 — 사람이 적을 칸', 'differs per request') }, why: T('지난 값이 문서마다 다름: ', 'differs: ') + distinct.slice(0, 2).map(function (s) { return '"' + s.slice(0, 20) + '"'; }).join(' / ') };
         if (distinct.length === 1 && perDoc.length >= 2) return { kind: 'keep', why: T('문서마다 같은 값 — 양식 고정값으로 보고 원본 유지', 'same in all docs — keep source') };
@@ -376,7 +380,7 @@
     };
 
     var _noFields = {};   // 이번 세션에 읽어 보니 칸이 없던 양식 — '다음 양식' 에서 건너뛴다
-    function pickable(r, cur) { return r.key !== cur && r.key !== '기안서' && !_noFields[r.key] && r.hand + r.learned === 0; }
+    function pickable(r, cur) { return r.key !== cur && r.key !== '기안서' && !_noFields[r.key] && r.hand + r.learned === 0 && !(_store.forms || {})[r.key]; }
     // 칸 있는 양식이 나올 때까지(최대 3개) — 칸 없는 양식은 그 사실만 모아 알린다
     async function learnNext(st, cur, say) {
         var skipped = [];
@@ -613,7 +617,9 @@
             var q = input ? input.value.trim() : '';
             var me = String(window.currentUserName || '').trim();
             var isMine = P.qaScope.test(q) && (P.qaMine.test(q) || (me.length >= 2 && q.indexOf(me) >= 0)) && /훑|보여|목록|현황|학습|배워|정리|알려/.test(q);
-            var isStatus = P.qaStatus.test(q), isNext = P.qaNext.test(q), isLearn = !isStatus && !isMine && P.qaLearn.test(q) && P.qaScope.test(q);
+            var isAll = P.qaAll.test(q);
+            if (isAll) isMine = false;
+            var isStatus = P.qaStatus.test(q), isNext = P.qaNext.test(q), isLearn = !isStatus && !isMine && !isAll && P.qaLearn.test(q) && P.qaScope.test(q);
             // 📝 [2026-12-09 실측] "인증추진 요청서 기안 작성해줘" — 카탈로그에 없는 양식이라 되묻기만 했다.
             //    이 프로젝트(없으면 내 기안함)에 그 양식 문서가 있으면 그걸 틀로 초안(표 + 문서 모양)을 연다. 손 카탈로그 양식은 옛 경로.
             var isCompose = !isStatus && !isMine && !isLearn && !isNext && q.length <= 80 && /기안|결재|신청서|요청서|의뢰서|품의서|보고서/.test(q)
@@ -642,7 +648,7 @@
                 if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
                 return;
             }
-            if (!q || q.length > 80 || !(isStatus || isNext || isLearn || isMine)) return orig.apply(this, arguments);
+            if (!q || q.length > 80 || !(isStatus || isNext || isLearn || isMine || isAll)) return orig.apply(this, arguments);
             var H = window._ganttQaHistory = window._ganttQaHistory || [];
             var render = function () { if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } };
             if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
@@ -655,6 +661,7 @@
             try {
                 if (!window.currentDriveFileId && !(window.projectMeta || {}).프로젝트명) text = T('⚠️ 열린 프로젝트가 없습니다 — 학습은 그 프로젝트의 결재 문서를 그 프로젝트 정보와 맞대는 일이라 프로젝트를 먼저 열어 주세요.', '⚠️ Open a project first.');
                 else {
+                    if (isAll) { var ra = await window.apvLearnAll(say); text = allText(ra); throw { _done: true }; }
                     if (isMine) _mode = 'mine';
                     else if (isStatus) _mode = 'project';
                     var st = (_mode === 'mine' && !isLearn) ? await window.apvLearnMine(say) : await window.apvLearnStatus(say);
@@ -675,13 +682,63 @@
                     }
                 }
             } catch (e) {
+                if (e && e._done) { /* 모든 양식 학습 — text 가 이미 정해졌다 */ } else {
                 text = '⚠️ ' + T('양식 학습 중 오류: ', 'Error: ') + (e && e.message || e);
                 if (window._issueLog) { try { window._issueLog('apv-learn', { q: q, err: String(e && e.message || e) }); } catch (e2) { /* 무시 */ } }
+                }
             }
             wait.text = text; wait.route = { cls: 'groupware', local: true };
             render(); if (input) input.focus();
         };
         window.sendGanttQaMessage._apvLearnWrapped = true;
+    }
+
+    // 🗂 [2026-12-09 사용자 위임 "이어서 모든 양식 전부 학습해줘 / 난 퇴근"] 규칙 없는 양식을 차례로 학습해 **안전한 규칙만** 저장한다.
+    //    저장: 앱 값으로 채우는 틀(값이 문서와 같았던 것 · 칸 이름이 고객 사양과 같은 것)·오늘·작성자·날짜 비우기.
+    //    저장 안 함(사람이 창에서 볼 것): 문서마다 값이 달라 비우자는 제안 · 별칭으로만 맞은 프로젝트 칸(과제코드 = 프로젝트코드 같은 것).
+    //    저장한 양식에는 by: 'auto' 와 review(보류 제안)를 같이 적어 "<양식> 학습해줘" 로 다시 열어 고칠 수 있다.
+    function safeRule(d) {
+        if (!d || d.kind !== 'rule' || !d.rule) return false;
+        if (d.dateBlank) return true;
+        if (d.rule.from === 'today' || d.rule.from === 'user') return true;
+        if (d.rule.from !== 'tpl') return false;
+        return !d.byLabel || /^\{spec:[^}]+\}$/.test(d.rule.tpl);
+    }
+    window.apvLearnAll = async function (say) {
+        say = say || function () {};
+        var mine = await window.apvLearnMine(say), proj = await window.apvLearnStatus(say);
+        var rows = [], seen = {};
+        [mine, proj].forEach(function (st) { ((st && st.ok && st.rows) || []).forEach(function (r) { if (!seen[r.key]) { seen[r.key] = 1; rows.push(r); } }); });
+        var todo = rows.filter(function (r) { return pickable(r, ''); }).slice(0, P.allMax);
+        var done = [], skipped = [], failed = [];
+        for (var i = 0; i < todo.length; i++) {
+            var key = todo[i].key;
+            say('📚 ' + (i + 1) + '/' + todo.length + ' ' + key + T(' 학습 중…', ' learning…'));
+            var res;
+            try { res = await window.apvLearnForm(key, function (m) { say('📚 ' + (i + 1) + '/' + todo.length + ' ' + key + ' — ' + m); }); } catch (e) { res = { ok: false, message: String(e && e.message || e) }; }
+            if (!res.ok) { (res.empty ? skipped : failed).push({ key: key, why: res.message }); continue; }
+            var fields = {}, review = {}, labels = {};
+            res.items.forEach(function (it) {
+                labels[it.label] = it.d.kind;
+                if (it.d.kind !== 'rule') return;
+                if (safeRule(it.d)) fields[it.label] = it.d.rule; else review[it.label] = it.d.rule;
+            });
+            try {
+                await saveForm(res.key, { fields: fields, review: review, labels: labels, from: res.docs.map(function (d) { return d.docNum || ('id:' + d.id); }), project: res.project,
+                                          by: 'auto(' + (window._appUserKey || window.currentUserName || '') + ' 위임)', at: new Date().toISOString() });
+                done.push({ key: res.key, n: Object.keys(fields).length, r: Object.keys(review).length, docs: res.docs.length, projects: res.project });
+            } catch (e) { failed.push({ key: res.key, why: T('저장 실패: ', 'save failed: ') + (e && e.message || e) }); }
+        }
+        return { ok: true, done: done, skipped: skipped, failed: failed, total: todo.length };
+    };
+    function allText(r) {
+        var L = ['📚 **' + T('모든 양식 학습 결과', 'Learned all forms') + '** — ' + T('양식 ' + r.total + '개 중 저장 ' + r.done.length + ' · 칸 없음 ' + r.skipped.length + ' · 못 함 ' + r.failed.length, r.done.length + ' saved'), '',
+                 '| ' + T('양식', 'Form') + ' | ' + T('저장한 규칙', 'Saved') + ' | ' + T('사람이 볼 제안', 'To review') + ' | ' + T('읽은 문서', 'Docs') + ' | ' + T('프로젝트', 'Projects') + ' |', '|---|---|---|---|---|'];
+        r.done.forEach(function (d) { L.push('| ' + String(d.key).replace(/\|/g, '／') + ' | ' + d.n + T('칸', '') + ' | ' + d.r + T('칸', '') + ' | ' + d.docs + ' | ' + String(d.projects || '').replace(/\|/g, '／').slice(0, 60) + ' |'); });
+        if (r.skipped.length) L.push('', T('ℹ️ 칸이 없는 자유 서식(배울 칸 없음): ', 'ℹ️ No fields: ') + r.skipped.map(function (x) { return x.key; }).join(', '));
+        if (r.failed.length) L.push('', T('⚠️ 못 한 양식: ', '⚠️ Failed: ') + r.failed.map(function (x) { return x.key + '(' + String(x.why || '').slice(0, 60) + ')'; }).join(' · '));
+        L.push('', T('저장한 것은 앱 값으로 채우는 칸·오늘 날짜·작성자·날짜 비우기뿐입니다. 문서마다 값이 달라 "비움" 을 제안한 칸과 별칭으로만 맞은 칸은 저장하지 않았습니다 — "<양식> 학습해줘" 로 창을 열어 보고 고를 수 있습니다. 그룹웨어엔 아무것도 쓰지 않았습니다.', 'Only safe rules were saved.'));
+        return L.join('\n');
     }
 
     // 🛠 AI 문답 도구(js/40 QA_TOOLS 'gw_approval_learn') — 읽기만: 이 프로젝트 결재 양식마다 대신 쓸 수 있는 칸 수
