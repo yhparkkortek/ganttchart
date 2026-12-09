@@ -961,7 +961,8 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
 /* 📂 [2026-12-04] 사이드바 하위 메뉴(아코디언, js/93) — 열린 페이지 항목을 한 번 더 누르면 헤더 드롭다운 항목이 아래로.
    ▾ 표시는 하위 메뉴가 있는 항목이 열려 있을 때만, 펼치면 뒤집힌다. 색은 메뉴 글자색(팔레트, js/21)을 따른다. */
 #app-sidebar .sb-item .sb-caret { margin-left: auto; margin-right: 12px; font-size: 14px; line-height: 1; opacity: 0; transition: transform 0.15s ease, opacity 0.15s ease; }
-#app-sidebar .sb-item.active.sb-has-sub .sb-caret { opacity: 0.7; }
+#app-sidebar .sb-item.active.sb-has-sub .sb-caret,
+#app-sidebar .sb-item.sb-has-sub:hover .sb-caret { opacity: 0.7; } /* 2026-12-09: 마우스를 올려도 ▾ — 하위 메뉴가 있다는 걸 누르기 전에 알게 */
 #app-sidebar .sb-item.sb-sub-open .sb-caret { transform: rotate(180deg); }
 #app-sidebar.collapsed .sb-caret { display: none; }
 #app-sidebar .sb-sub { padding: 2px 0 6px; }
