@@ -163,6 +163,29 @@
             var rl = $('as-tg-recv-label');                     // 수신자 안내(설명뿐)
             if (rl && rl.parentElement && rl.parentElement.parentElement) hide(rl.parentElement.parentElement);
             hide('as-mw-sub'); hide('as-mw-note');
+            // 💬 [2026-12-09 사용자 요청 "메신저도 토큰만 보이게"] Chat ID·새 메일 알림은 '＋ 추가 정보' 안으로
+            var tok = $('tg-token'), grid = tok && tok.parentElement, row = tgBtn && tgBtn.parentElement;
+            if (grid && row && !$('tg-more')) {
+                grid.style.gridTemplateColumns = '72px 1fr';
+                var tm = document.createElement('div');
+                tm.id = 'tg-more';
+                tm.style.cssText = 'display:none; border-top:1px dashed #e5e5e5; padding-top:8px; margin:0 0 8px;';
+                var g = document.createElement('div');
+                g.style.cssText = 'display:grid; grid-template-columns:72px 1fr; gap:6px 10px; align-items:center; font-size:12px; margin-bottom:4px;';
+                var cl = $('as-lbl-chatid'), ci = $('tg-chatid');
+                if (cl && ci) { g.appendChild(cl); g.appendChild(ci); }
+                tm.appendChild(g);
+                var mw = $('as-mw-label'), mwBox = mw && mw.parentElement && mw.parentElement.parentElement;
+                if (mwBox) { mwBox.style.marginTop = '10px'; tm.appendChild(mwBox); }
+                row.parentElement.insertBefore(tm, row);
+                var chip = document.createElement('button');
+                chip.type = 'button'; chip.id = 'tg-more-chip';
+                chip.style.cssText = chipSt(false);
+                chip.textContent = '＋ ' + T('추가 정보', 'More');
+                chip.onclick = function () { window._loginMoreToggle('tg-more'); };
+                row.insertBefore(chip, row.firstChild);
+                if (badge) badge.style.marginLeft = '0';
+            }
         }
         // 🌐 외부 도메인 허용은 옛 창의 아래 [저장]으로만 저장됐다 — 이 창엔 그 단추가 없으니 고르는 즉시 저장.
         var dl = $('alarm-domain-list');
@@ -336,6 +359,8 @@
         if (focusSec) window._loginSecOpen(focusSec);
         // 열 때도 내용에 맞춘다 — 위치 기억이 옛 높이를 px 로 되살린 경우(js/19 _modalPosRestore 는 보인 뒤에 돈다)
         _loginRefit(); setTimeout(_loginRefit, 120);
+        // 💬 Chat ID 가 비어 있으면(테스트·알람을 받을 수 없다) 메신저 '추가 정보'를 펼쳐 둔다 — 값은 백엔드에서 늦게 올 수 있다
+        setTimeout(function () { var ci = document.getElementById('tg-chatid'); if (ci && !ci.value.trim()) window._loginMoreToggle('tg-more', true); }, 900);
         // 현재 저장 상태 + SAP Logon 접속 항목 목록
         try {
             const [cfg, ent] = await Promise.all([
