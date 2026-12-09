@@ -24,7 +24,7 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
     out.push((ex?'OPEN':'FOLD')+' table='+Math.round(t.getBoundingClientRect().width)+' wrap='+(w?Math.round(w.getBoundingClientRect().width):'-')+' paper='+(p?Math.round(p.getBoundingClientRect().width):'-')
       +' cols=['+[].map.call(t.querySelectorAll('colgroup col'),function(c){return Math.round(c.getBoundingClientRect().width)||c.style.width;}).join(',')+']'
       +' ths=['+[].map.call(t.querySelectorAll('thead tr:first-child th'),function(c){return c.textContent.trim().slice(0,8)+':'+Math.round(c.getBoundingClientRect().width);}).join(' ')+']'
-      +' specCell='+(sc?Math.round(sc.getBoundingClientRect().width)+' "'+sc.textContent+'" title='+(sc.title?'y':'n'):'-'));
+      +' row=['+[].map.call(D.querySelectorAll('#tab-mctable .pd-row > *'),function(c){return (c.className||c.id).toString().slice(0,18)+':'+Math.round(c.getBoundingClientRect().width);}).join(' ')+']'+' specCell='+(sc?Math.round(sc.getBoundingClientRect().width)+' "'+sc.textContent+'" title='+(sc.title?'y':'n'):'-'));
   }
   // 🆚 VS 비교표(R1·R2) — 접힘/펼침 둘 다
   var r2=rows.map(function(r){var c=Object.assign({},r); c.mpCost=String(Number(r.mpCost)+5); return c;});

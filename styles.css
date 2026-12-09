@@ -3515,6 +3515,8 @@ tr.jira-zebra-b { background: #e8f2f3; }
 /* 접힌 M.C 표(js/22g .mc-fold)는 보이는 폭에 맞춤 — 오른쪽 창이 있든 없든 같은 모양, 남는 폭·모자란 폭은 Note 칸이 받는다 */
 .pd-desk-mc .pd-paper:has(.concept-table.mc-fold) { width:auto; }
 .pd-desk-mc .pd-paper .concept-table.mc-fold { width:100% !important; }
+/* (2026-12-09 사용자 요청) 접힌 M.C 페이지는 다른 페이지(주요부품 등)와 같은 기본 보기 폭(1200px) — 넓은 화면에서도 화면 끝까지 늘지 않는다. 펼치면(js/22g mc-wrap-expanded) 예전처럼 전체 폭 */
+.tab-panel.pd-desk-mc > .concept-tab-wrap:not(.mc-wrap-expanded) { max-width:1200px !important; }
 .pd-desk-mc .pd-paper-head { position:sticky; left:0; box-sizing:border-box; width:var(--pd-view-w, auto); }
 .pd-paper-head .pd-ph-title { font-size:20px; font-weight:bold; letter-spacing:3px; text-align:center; }
 .pd-paper-head .pd-ph-info { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 18px; margin-top:8px; font-size:12px; color:#495057; }
