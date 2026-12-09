@@ -97,5 +97,35 @@ check('마지막(N번째) 블록까지 채워졌다', ws6.cell(row=r0_of(N), col
 all_visible = all(ws6.row_dimensions[r0_of(i)].hidden is not True for i in range(1, N + 1))
 check('N개를 꽉 채우면 하나도 안 숨는다', all_visible)
 
+print('7) [2026-12-09] 도안은 칸 안에 / 인증 없으면 Y~AB 숨김 / 있으면 값 칸 넓힘')
+from openpyxl.utils.units import EMU_to_pixels
+r7, wb7 = call({'name': 't', 'fields': {}, 'items': [{'size': 'a', 'code': '1', 'position': 'p', 'art': png(400, 800, 'blue')}]})
+ws7 = wb7.worksheets[0]
+im7 = ws7._images[0] if ws7._images else None
+blk_px = sum(int(round((ws7.row_dimensions[rr].height or 15) * 4 / 3)) for rr in range(r0_of(1), r0_of(1) + BH))
+h7 = EMU_to_pixels(im7.anchor.ext.height) if im7 is not None else 9999
+check('세로로 긴 도안이 블록 높이 안 (%d <= %d px)' % (h7, blk_px), h7 <= blk_px)
+check('인증 없음 → Z~AB 숨김', ws7.column_dimensions['Z'].hidden and ws7.column_dimensions['AB'].hidden)
+r7b, wb7b = call({'name': 't', 'fields': {}, 'items': [{'size': 'a', 'code': '1', 'position': 'p'}],
+                  'certs': [{'name': 'Set Rating SPEC', 'value': 'DC 24V 2A'}]})
+ws7b = wb7b.worksheets[0]
+check('인증 있음 → 보이고 AB 넓음', not ws7b.column_dimensions['Z'].hidden and (ws7b.column_dimensions['AB'].width or 0) >= 14)
+
+print('8) [2026-12-09] 부착 위치 도면 — 표 아래 제목 줄 + 그림, 두 장씩 쪽 나눔')
+att = [{'title': '부착 위치 (제품 도면) — 전체', 'img': png(1000, 600, 'green')},
+       {'title': '부착 위치 (포장 박스) — 전면', 'img': png(800, 800, 'gray')},
+       {'title': '부착 위치 (포장 박스) — 후면', 'img': png(800, 800, 'white')},
+       {'title': '그림 아님', 'img': 'not-an-image'}]
+r8, wb8 = call({'name': 't', 'fields': {}, 'items': [{'size': 'a', 'code': '1', 'position': 'p'}], 'attach': att})
+ws8 = wb8.worksheets[0]
+start = HDR + N * BH + 2
+titles = [ws8.cell(row=rr, column=1).value for rr in range(start, ws8.max_row + 1) if ws8.cell(row=rr, column=1).value]
+check('제목 3줄(그림 아닌 것은 뺌)', titles == [a['title'] for a in att[:3]], titles)
+check('그림 3장', len(ws8._images) == 3, len(ws8._images))
+brk = [b.id for b in ws8.row_breaks.brk]
+check('쪽 나눔 = 첫 도면 앞·셋째 도면 앞', brk == [start - 1, start - 1 + 2 * (kb._LABEL_SPEC_ATTACH_ROWS + 2)], brk)
+r8b, wb8b = call({'name': 't', 'fields': {}, 'items': []})
+check('attach 없으면 그림·쪽 나눔 없음', not wb8b.worksheets[0]._images and not wb8b.worksheets[0].row_breaks.brk)
+
 print('\n%d / %d' % (ok, ok + fail))
 sys.exit(1 if fail else 0)

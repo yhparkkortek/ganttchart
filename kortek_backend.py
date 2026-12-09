@@ -10697,6 +10697,44 @@ def _label_spec_art_path(code):
     return None
 
 
+_LABEL_SPEC_ATTACH_ROWS = 28   # 부착 위치 그림 칸 높이(줄 수 × 15pt)
+
+
+def _label_spec_attach_rows(ws, attach, XLImage):
+    """🗺️ 라벨 표 아래에 부착 위치 도면을 붙인다 — `[{title, img(dataURL)}…]`. 붙인 장 수를 돌려준다."""
+    from copy import copy as _cp
+    head, body = ws['A6'], ws['A7']          # 양식의 머리글·블록 칸 모양을 그대로 빌린다
+    r = _LABEL_SPEC_HEADER_ROWS + _LABEL_SPEC_N * _LABEL_SPEC_BLOCK_H + 2   # 표 끝 + 한 줄 띄움
+    n = 0
+    for a in attach:
+        img = (a or {}).get('img')
+        if not (isinstance(img, str) and img.startswith('data:image/') and ',' in img):
+            continue
+        # 📄 쪽 나눔 — 라벨 표 다음 새 쪽에서 시작하고, 한 쪽에 도면 두 장씩(쪽 경계에서 그림이 잘리지 않게)
+        if n % 2 == 0:
+            from openpyxl.worksheet.pagebreak import Break
+            ws.row_breaks.append(Break(id=r - 1))
+        ws.merge_cells('A%d:X%d' % (r, r))
+        c = ws.cell(row=r, column=1, value=str((a or {}).get('title') or '부착 위치'))
+        for col in range(1, 25):
+            cc = ws.cell(row=r, column=col)
+            cc.fill = _cp(head.fill); cc.border = _cp(head.border)
+        c.font = _cp(head.font); c.alignment = _cp(head.alignment)
+        ws.row_dimensions[r].height = 15
+        r0, r1 = r + 1, r + _LABEL_SPEC_ATTACH_ROWS
+        for rr in range(r0, r1 + 1):
+            ws.row_dimensions[rr].height = 15
+            for col in range(1, 25):
+                ws.cell(row=rr, column=col).border = _cp(body.border)
+        ws.merge_cells('A%d:X%d' % (r0, r1))
+        try:
+            n += _xlsx_place_photos(ws, ('A%d' % r0, 'X%d' % r1), [img], XLImage)
+        except Exception:
+            pass
+        r = r1 + 2
+    return n
+
+
 @app.route('/doc/label-spec-xlsx', methods=['POST'])
 def doc_label_spec_xlsx():
     """🏷 라벨사양서를 양식에 채워 돌려준다 — 라벨마다 규격·코드·부착위치 + 실제 도안 이미지.
@@ -10713,6 +10751,9 @@ def doc_label_spec_xlsx():
     fields = req.get('fields') or {}
     items = req.get('items') or []
     certs = req.get('certs') or []
+    attach = req.get('attach') or []
+    if not isinstance(attach, list):
+        attach = []
     if not isinstance(fields, dict):
         fields = {}
     if not isinstance(items, list):
@@ -10768,6 +10809,10 @@ def doc_label_spec_xlsx():
             else:
                 for rr in range(r0, r1 + 1):
                     ws.row_dimensions[rr].hidden = True
+        # 🗺️ [2026-12-09 사용자 요청 "부착 위치 도면도 원본저장 엑셀에"] 화면의 '부착 위치 (제품 도면 / 포장 박스)'
+        #    면마다(전체·전면·후면·측면 중 고른 것) 프런트가 도면+라벨 표시를 그림 한 장으로 구워 보낸다 →
+        #    라벨 표(A~X) 아래에 제목 줄 + 그림 칸으로 붙인다. 없으면 양식 그대로.
+        _label_spec_attach_rows(ws, attach, XLImage)
         # 🏷 [2026-12-09 원본저장 점검] 인증/정격 값 칸(AB, 폭 9)이 'DC 24V 2A' 를 'DC 24V' 로 잘랐다 → 넓힌다.
         #    인증/정격은 지금 화면에서 적는 곳이 없어(엑셀 불러오기로만 들어온다) 비어 있으면 빈 상자만 남았다 → 숨긴다.
         if certs:

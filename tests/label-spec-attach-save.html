@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>라벨사양서 원본저장 — 부착 위치 도면</title></head><body style="margin:0">
+<!-- 🗺️ [2026-12-09] js/67 `_docLabelAttachSnapshots` → `/doc/label-spec-xlsx` 의 attach.
+     진짜 kortek_pm.html 을 iframe 으로(저장소 'drive'). 라벨 3개 + 제품 도면(전체) + 포장 박스(전면·후면)에
+     핀·지시선을 깔고, 화면에 그려진 도면 <img> 의 주소만 합성 그림(dataURL)으로 바꾼다(NAS 가 없으니까).
+     가짜는 경계에만: fetch(/doc/* 는 본문만 적고 500), confirm, 저장.
+     실행: python -m http.server 8941 (저장소 폴더) 뒤
+           chrome --headless=new --window-size=1400,900 --virtual-time-budget=60000 --dump-dom http://localhost:8941/tests/label-spec-attach-save.html
+           → <pre id="out"> 결과, <pre id="req"> 요청(그대로 tests/doc_original_render.py 입력) -->
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+localStorage.setItem('gantt_storage_backend', 'drive');
+var f = document.createElement('iframe');
+f.style.cssText = 'border:0;width:1400px;height:900px;';
+f.src = '../kortek_pm.html?lsattach=1';
+document.body.insertBefore(f, document.body.firstChild);
+function drawing(w, h, t) {
+  var c = document.createElement('canvas'); c.width = w; c.height = h; var g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.strokeStyle = '#333'; g.lineWidth = 4; g.strokeRect(20, 20, w - 40, h - 40);
+  g.strokeRect(w * 0.25, h * 0.3, w * 0.5, h * 0.4); g.fillStyle = '#333'; g.font = '28px sans-serif'; g.fillText(t, 40, 60);
+  return c.toDataURL('image/png');
+}
+f.onload = async function () {
+  await sleep(3000);
+  var W = f.contentWindow, D = f.contentDocument, req = null;
+  try {
+    W.confirm = function () { return false; }; W.saveToGoogleDrive = async function () {}; W.collectTabData = function () {};
+    var origFetch = W.fetch;
+    W.fetch = async function (url, init) {
+      var s = String(url);
+      if (/\/doc\/label-spec-xlsx/.test(s)) { req = { url: '/doc/label-spec-xlsx', body: init.body }; return new W.Response('{"ok":false}', { status: 500 }); }
+      if (/:5000\//.test(s)) return new W.Response('{"ok":false}', { status: 404 });
+      return origFetch.apply(this, arguments);
+    };
+    W.HTMLAnchorElement.prototype.click = function () { if (this.download) return; };
+    Object.assign(W.projectMeta = W.projectMeta || {}, { '고객사': 'ACME', 'KTK모델명': 'KT32-TEST', 'KTKPN': '123456' });
+    W.tabData = W.tabData || {}; W.tabData.documents = {};
+    W.switchTab('document'); await sleep(500);
+    W._docPick('label-spec'); await sleep(700);
+    var d = W._docDataOf('label-spec');
+    d.labelItems = [{ size: '75 X 70', code: '116970', position: '후면 중앙' }, { size: '100 X 50', code: '116971', position: '박스 측면' }, { size: '30 X 15', code: '116972', position: 'A/D 보드' }];
+    d.labelAttach = {
+      product: { view: 'all', viewSel: { all: true }, views: { all: { img: 'p.png', folder: 'x', marks: [
+        { labelIdx: 0, x: 0.2, y: 0.25, pt: { x: 0.45, y: 0.5 } }, { labelIdx: 2, x: 0.8, y: 0.2, pt: { x: 0.6, y: 0.45 } }] } } },
+      box: { view: 'front', viewSel: { front: true, back: true }, views: {
+        front: { img: 'f.png', folder: 'x', marks: [{ labelIdx: 1, x: 0.5, y: 0.5 }] },
+        back: { img: 'b.png', folder: 'x', marks: [] } } }
+    };
+    // NAS 대신: 화면에 도면 <img> 가 생길 때마다(다시 그려도) 합성 그림으로 갈아 끼운다
+    var names = { all: 'PRODUCT ALL', front: 'BOX FRONT', back: 'BOX BACK' }, pics = {};
+    var swap = function () { [].slice.call(D.querySelectorAll('img[data-attach-img]')).forEach(function (im) {
+      var v = im.getAttribute('data-attach-img-view'); if (/^data:/.test(im.getAttribute('src') || '')) return;
+      im.src = pics[v] || (pics[v] = drawing(v === 'all' ? 1000 : 800, v === 'all' ? 600 : 800, names[v])); }); };
+    new W.MutationObserver(swap).observe(D.body, { childList: true, subtree: true });
+    W._docRender(); await sleep(500); swap(); await sleep(300);
+    var imgs = [].slice.call(D.querySelectorAll('img[data-attach-img]'));
+    chk(imgs.length === 3, '화면에 도면 3장(제품 전체·박스 전면·후면) (' + imgs.length + ')');
+    var snaps = await W._docLabelAttachSnapshots('label-spec');
+    chk(snaps.length === 3, '구운 그림 3장 (' + snaps.length + ')');
+    chk(snaps.every(function (x) { return /^data:image\/png;base64,/.test(x.img) && x.img.length > 2000; }), '모두 PNG dataURL');
+    chk(snaps[0] && /제품/.test(snaps[0].title) && /전체/.test(snaps[0].title), '첫 제목 = 제품 도면 — 전체 (' + (snaps[0] || {}).title + ')');
+    chk(snaps[2] && /포장/.test(snaps[2].title) && /후면/.test(snaps[2].title), '셋째 제목 = 포장 박스 — 후면 (' + (snaps[2] || {}).title + ')');
+    // 핀이 실제로 구워졌나 — 첫 그림의 핀 자리(20%,25%) 근처에 빨강이 있는가
+    var px = await new Promise(function (res) {
+      var im = new Image(); im.onload = function () {
+        var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        var x0 = Math.round(im.width * 0.2), y0 = Math.round(im.height * 0.25), red = 0;
+        var dd = g.getImageData(x0 - 20, y0 - 20, 40, 40).data;
+        for (var k = 0; k < dd.length; k += 4) if (dd[k] > 180 && dd[k + 1] < 90 && dd[k + 2] < 90) red++;
+        res(red);
+      }; im.src = snaps[0].img;
+    });
+    chk(px > 20, '핀(빨강 번호 원)이 그림에 구워졌다 (빨강 ' + px + 'px)');
+    await W._docSaveDocx(); await sleep(800);
+    var body = req && JSON.parse(req.body);
+    chk(!!body && Array.isArray(body.attach) && body.attach.length === 3, '원본저장 요청에 attach 3장');
+    chk(!!body && body.items.length === 3, '원본저장 요청에 라벨 3개');
+    chk(!!body && body.attach.every(function (x) { return x.img.length > 1500; }), '요청의 그림이 빈 그림이 아니다 (' + (body ? body.attach.map(function (x) { return x.img.length; }).join(',') : '') + ')');
+    // 못 불러온 도면은 뺀다 — 후면 도면을 깨뜨리면 2장
+    pics.back = 'data:image/png;base64,AAAA';
+    W._docRender(); await sleep(500);
+    var snaps2 = await W._docLabelAttachSnapshots('label-spec');
+    chk(snaps2.length === 2, '깨진 도면(후면)은 빠진다 (' + snaps2.length + ')');
+  } catch (e) { chk(false, '예외 ' + (e && e.stack || e)); }
+  document.getElementById('out').textContent = out.join('\n') + '\n\n' + pass + ' / ' + (pass + fail);
+  var p = document.createElement('pre'); p.id = 'req'; p.textContent = JSON.stringify(req ? [{ id: 'label_attach', r: req }] : []); document.body.appendChild(p);
+};
+</script>
+</body></html>

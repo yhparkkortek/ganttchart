@@ -11733,6 +11733,56 @@
         if (window._docRender) { try { window._docRender(); } catch (e) { /* 무시 */ } }
     };
 
+    // 🗺️ [2026-12-09 사용자 요청 "부착 위치 도면도 원본저장 엑셀에"] 화면에 그려진 부착 위치 도면(도면 + 라벨 핀 +
+    //    지시선)을 **보이는 그대로** 그림 한 장으로 굽는다 — 그리는 규칙을 또 짜지 않으려고 화면 DOM 을 복제해
+    //    foreignObject 로 찍는다(`_docLabelArtSnapshotPng` 와 같은 방식). 도면이 아직 안 그려진 면(PDF 쪽 대기)은 빠진다.
+    //    돌려주는 것: [{ title, img(dataURL) }…] — 백엔드 `/doc/label-spec-xlsx` 의 `attach`.
+    window._docLabelAttachSnapshots = async function (formId) {
+        var body = document.getElementById('doc-page-body');
+        if (!body) return [];
+        var scopeLabel = { product: _t('부착 위치 (제품 도면)', 'Attach position (product)'), box: _t('부착 위치 (포장 박스)', 'Attach position (box)') };
+        var viewLabel = {};
+        DOC_LABEL_ATTACH_VIEWS.forEach(function (v) { viewLabel[v.key] = _t(v.label, v.labelEn); });
+        var imgs = [].slice.call(body.querySelectorAll('img[data-attach-img][data-attach-img-id="' + formId + '"]'));
+        var out = [];
+        for (var i = 0; i < imgs.length; i++) {
+            var src = imgs[i], wrap = src.parentNode;
+            try {
+                try { await src.decode(); } catch (eD) { /* 이미 불러옴 */ }
+                if (!src.naturalWidth) continue;   // 못 불러온 도면(NAS 없음·깨짐)은 빈 그림 대신 뺀다
+                var rc = wrap.getBoundingClientRect(), W = Math.round(rc.width), H = Math.round(rc.height);
+                if (!W || !H) continue;
+                var cl = wrap.cloneNode(true);
+                cl.style.margin = '0';
+                // 편집 단추(✕ 지우기·🎯 지점·크기 손잡이)는 종이에 안 찍는다
+                [].slice.call(cl.querySelectorAll('[data-attach-size-handle], [data-attach-mark-resize], a[onclick]')).forEach(function (el) { el.remove(); });
+                var ci = [].slice.call(cl.querySelectorAll('img'));
+                for (var k = 0; k < ci.length; k++) {
+                    var su = ci[k].getAttribute('src') || '';
+                    if (su && !/^data:/.test(su)) { try { ci[k].setAttribute('src', await _urlToDataUrl(ci[k].src)); } catch (eI) { ci[k].removeAttribute('src'); } }
+                }
+                var host = document.createElement('div');
+                host.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+                host.style.cssText = 'position:relative; width:' + W + 'px; height:' + H + 'px; background:#fff; font-family:'
+                    + getComputedStyle(document.body).fontFamily.replace(/"/g, "'") + ';';
+                host.appendChild(cl);
+                var S = 2, xhtml = new XMLSerializer().serializeToString(host);
+                var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (W * S) + '" height="' + (H * S) + '" viewBox="0 0 ' + W + ' ' + H + '">'
+                    + '<foreignObject x="0" y="0" width="' + W + '" height="' + H + '">' + xhtml + '</foreignObject></svg>';
+                var svgImg = await new Promise(function (res, rej) {
+                    var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej(new Error('svg')); };
+                    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+                });
+                var cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+                var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(svgImg, 0, 0, cv.width, cv.height);
+                var sc = src.getAttribute('data-attach-img-scope'), vw = src.getAttribute('data-attach-img-view');
+                out.push({ title: (scopeLabel[sc] || sc) + ' — ' + (viewLabel[vw] || vw), img: cv.toDataURL('image/png') });
+            } catch (e) {
+                try { console.warn('[label-attach-snap]', e); } catch (e2) {}
+            }
+        }
+        return out;
+    };
     window._docLabelSpecFields = function (formId) {
         var ctx = window._dgCollect(), d = _docData(formId);
         // 🔗 [2026-12-04 원본저장 점검] 자동값 출처는 **서식 정의(화면과 같은 `from`)** 에서 읽는다 — 여기 따로 적어 둔 출처가
@@ -11872,6 +11922,7 @@
             for (var lsi = 0; lsi < payload2.items.length; lsi++) {
                 if (payload2.items[lsi].code) payload2.items[lsi].art = await window._docLabelArtSnapshotPng(payload2.items[lsi].code);
             }
+            try { payload2.attach = await window._docLabelAttachSnapshots(form.id); } catch (eLa) { payload2.attach = []; }
             var lsR = await _tplFill('/doc/label-spec-xlsx', payload2);
             if (lsR === true) return;
             _toast('ℹ️ ' + _t('원본 양식을 못 써서(' + lsR + ') 일반 엑셀로 대신 만듭니다.',
