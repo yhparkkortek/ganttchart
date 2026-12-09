@@ -120,6 +120,7 @@
         // [2026-12-08 실측] 프로젝트끼리 견주기 — "내 프로젝트 중 막힌 일이 가장 많은 프로젝트"
         { re: /\S+\s*(이랑|랑|하고|와|과|vs\.?|대비)\s+\S+.{0,24}(비교|차이|어느\s*쪽)|(프로젝트|플젝).{0,8}(중|별|끼리|마다).{0,20}(가장|제일|많은|적은|순위|비교|높은|낮은)|(가장|제일).{0,15}(많은|높은|낮은|적은)\s*(프로젝트|플젝)|프로젝트\s*별\s*(현황|비교|막힌|지연|완료율|진척)/, not: /jira|지라|bom|비오엠|메일|m\.?c|재료비|원가|(많은|적은)\s*(사람|담당자?)|사람\s*별|담당자?\s*별/i, id: 'qa_projects_compare', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 간트 업무 낱말 검색 — "전체 프로젝트에서 VINA 관련 업무 찾아줘" 가 JIRA 로 갔다
+        { re: /(오래|제일\s*오래|가장\s*오래).{0,6}(묵|방치|된|걸린|밀린|남은).{0,8}(할\s*일|업무|미완료|일)|(묵은|방치된)\s*(할\s*일|업무)/, not: /jira|지라|결재|메일함/i, id: 'qa_oldest_todos', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-09 사용자 요청] 약속·회신 — 낱말 검색이 '답신'·'주기' 로 0건이었다
         { re: /(회신|답신|답변).{0,8}(받아야|대기|못\s*받|안\s*온|보내기로|약속|줘야|해야)|(업체|협력사|공급사|벤더|고객).{0,12}(언제까지|주기로|주겠|요청한|들어와|입고)|(샘플|자료).{0,8}(언제\s*(들어|와|입고)|입고\s*일정)|약속(한|된)\s*(업무|것|일)|주겠다고|(아직|안)\s*.{0,6}(안\s*온|안\s*와|못\s*받|회신\s*없|안\s*들어)|[가-힣]{2,4}\s*(부장|과장|차장|대리|책임|매니저|님)?\s*(한테|에게|께)\s*(요청|부탁)한/, not: /jira|지라|결재|기안|그룹웨어\s*메일/i, id: 'qa_commitments', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-09 실측] "이 프로젝트 인증 진행 상황" — JIRA 전체(text~"인증")와 연결 이슈 19건 통째로 가서 테이프 불량까지 '인증' 으로 답했다 → 간트 업무에서 그 낱말로
@@ -855,9 +856,9 @@
                     priced.push({ u: u, r: r, up: up, ext: up * (numT(r.MENGE) || 1) });
                 });
             });
-            var seenC = {}, top = priced.sort(function (a, b) { return b.up - a.up; }).filter(function (x) { var k = x.u + '|' + x.r.IDNRK; if (seenC[k]) return false; seenC[k] = 1; return true; }).slice(0, topN);
+            var seenC = {}, top = priced.sort(function (a, b) { return b.up - a.up; }).filter(function (x) { var k = x.r.IDNRK || (x.u + '|' + x.r.OJTXP); if (seenC[k]) { if (seenC[k].us.indexOf(x.u) < 0) seenC[k].us.push(x.u); return false; } x.us = [x.u]; seenC[k] = x; return true; }).slice(0, topN);   // 같은 부품은 모델이 여럿이어도 한 줄(그림에 같은 패널이 세 번 나왔다)
             var LT = ['프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' — 저장된 BOM 에서 단가(표준가 STPRS1÷PEINH1, KRW) 높은 순 ' + top.length + '개' + (groups.length ? ' ("' + words.join(', ') + '" 든 부품만)' : '')];
-            top.forEach(function (x, i) { var r = x.r; LT.push((i + 1) + '. [' + x.u + '] ' + (r.IDNRK || '') + ' ' + (r.OJTXP || '') + ' — 단가 ' + Math.round(x.up).toLocaleString() + '원 ×' + (r.MENGE || 1) + ' = ' + Math.round(x.ext).toLocaleString() + '원' + (r.WGBEZ60 ? ' · ' + r.WGBEZ60 : '') + (r.MFRPN ? ' · ' + r.MFRPN : '')); });
+            top.forEach(function (x, i) { var r = x.r; LT.push((i + 1) + '. [' + (x.us || [x.u]).join(' / ') + '] ' + (r.IDNRK || '') + ' ' + (r.OJTXP || '') + ' — 단가 ' + Math.round(x.up).toLocaleString() + '원 ×' + (r.MENGE || 1) + ' = ' + Math.round(x.ext).toLocaleString() + '원' + (r.WGBEZ60 ? ' · ' + r.WGBEZ60 : '') + (r.MFRPN ? ' · ' + r.MFRPN : '')); });
             if (!top.length) LT.push('단가가 적힌 부품이 없다(BOM 을 ZMM009 보강까지 받아야 단가가 들어온다).');
             LT.push('(조립품(반제품) 줄도 자기 표준가가 있으면 같이 섞인다 — 부품만 보려면 자재그룹을 같이 말하라. M.C Table(USD)과 다를 수 있다.)');
             var tv = window._qaViz && top.length ? window._qaViz.bars({ title: src.label + ' BOM 단가 높은 부품', oneColor: true, items: top.map(function (x) { return { label: (x.r.IDNRK || '') + ' ' + String(x.r.OJTXP || '').slice(0, 14), value: x.up, text: Math.round(x.up).toLocaleString() + '원' }; }) }) : null;
@@ -1749,6 +1750,13 @@
             desc: '간트 업무 이름·상세내용에서 낱말을 찾는다(열린 프로젝트, q 에 프로젝트 이름이 있으면 그것, "전체 프로젝트" 면 전부, "내 프로젝트" 면 내 것). "VINA 관련 업무 찾아줘" 처럼 앱 업무를 찾는 질문은 JIRA 가 아니라 이걸 써라.',
             local: '_qaTaskSearchTool', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로' }, { name: 'keyword', type: 'text', max: 40, desc: '찾을 낱말(비우면 질문에서 뽑음)' } ]
+        },
+        {
+            id: 'qa_oldest_todos', mode: 'read',
+            title: '가장 오래 묵은 할 일',
+            desc: '끝나지 않은 간트 업무를 시작일이 오래된 순으로(메일 행은 빼고 개수만). "가장 오래 묵은 할 일", "오래 방치된 업무", "제일 오래된 미완료" 는 이걸 써라.',
+            local: '_qaOldestTodosTool', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(프로젝트 이름·전체 프로젝트·메일 포함)' } ]
         },
         {
             id: 'qa_commitments', mode: 'read',
@@ -2682,6 +2690,8 @@
                 //    📖 [2026-11-18] 읽기 전용 답변도 이메일 주소는 그라운딩한다(js/41
                 //    `_qaGroundEmailsInText`) — 조회 결과에 없는 주소를 그대로 보여주면
                 //    사람이 믿고 옮겨 적을 수 있다(메일 발송 화이트리스트와 같은 사고).
+                // 🧱 [2026-12-09 실측] "내일까지 해야 하는 일" 의 답이 '[qa_my_tasks — … / 인자 {…}]' 한 줄이었다 — 조회 결과 머리를 그대로 베낀 것. 답이 아니니 아래 정리로 넘긴다
+                if (text.trim() && window._qaIsEchoStub(text)) break;
                 if (text.trim()) {
                     var grounded1 = window._qaGroundEmailsInText
                         ? window._qaGroundEmailsInText(text.trim(), steps, question) : text.trim();
@@ -2776,7 +2786,7 @@
                 60000, window._t('답변 생성 시간 초과', 'Answer timed out'));
             if (ans && ans.ok) {
                 var t2 = window._extractGanttQaAiText(ans);
-                if (t2 && t2.trim()) reply = t2.trim();
+                if (t2 && t2.trim() && !window._qaIsEchoStub(t2)) reply = t2.trim();
             }
         } catch (e) { /* 아래 폴백 */ }
         if (!reply) {
@@ -2792,6 +2802,12 @@
         var groundedReply = window._qaGroundEmailsInText
             ? window._qaGroundEmailsInText(reply, steps, question) : reply;
         return { reply: groundedReply, calls: calls };
+    };
+
+    /** 답이 조회 결과 머리('[도구id — 제목 / 인자 {…}]')만 베낀 한 줄인가 */
+    window._qaIsEchoStub = function (t) {
+        var x = String(t || '').trim();
+        return x.length < 600 && /^\[[a-z_]+( — [^\]]*?)? \/ 인자 [\s\S]*\]$/.test(x);
     };
 
     // 사용자에게 "무엇을 어떤 인자로 불렀는지" 그대로 보여준다(블랙박스 방지)

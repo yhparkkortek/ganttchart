@@ -35,7 +35,7 @@
             // [2026-12-07 실측] "지난주에 완료한 업무 정리해줘" — 일일보고 사흘치만 보고 나머지를 지어냈다. 간트 상태 '완료'(한 일) + 마감이 그 기간
             { id: 'done',  re: /완료한|완료된|완료했|끝낸|끝난|끝냈|마친|마무리한|처리한|completed|finished/i, ko: '완료한', en: 'Completed' },
             { id: 'start', re: /시작|착수|start/i,                                   ko: '시작',  en: 'Starting' },
-            { id: 'due',   re: /마감|종료|끝나|끝내|완료\s*예정|완료\s*해야|due|deadline/i, ko: '마감', en: 'Due' },
+            { id: 'due',   re: /마감|종료|끝나|끝내|완료\s*예정|완료\s*해야|까지\s*(해야|할|끝내|처리|마쳐|내야|줘야)|due|deadline/i, ko: '마감', en: 'Due' },
             // [2026-12-08 실측] "OBSIDIAN 27 이번 주 일정" — 그룹웨어 일정으로 갔다. 프로젝트 이름이 있을 때만 이 종류로 본다(없으면 그룹웨어 일정)
             { id: 'span',  re: /일정|스케줄|schedule/i, ko: '진행', en: 'Scheduled', needProject: true }
         ],
@@ -114,7 +114,9 @@
                 if (/^[가-힣]{2,4}$/.test(nm0) && window._addrFindByName(nm0)) { person = nm0; kwToks.splice(pi, 1); break; }
             }
         }
-        return { kind: kind, period: per || null, mine: !person && P.mine.test(s), person: person, kw: kwToks };
+        // "내일까지 해야 하는 일" — 그날 하루가 아니라 오늘부터 그날까지(기한 지난 것은 '지연' 으로 따로 묻는다)
+        var upto = !!per && kind.id === 'due' && new RegExp('(' + per.re.source + ')\\s*까지', per.re.flags).test(s);
+        return { kind: kind, period: per || null, upto: upto, mine: !person && P.mine.test(s), person: person, kw: kwToks };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -863,6 +865,36 @@
         return { count: hits.length, summary: L.join('\n') };
     };
 
+    // 🕰 [2026-12-09 실측] "이 프로젝트 가장 오래 묵은 할 일" — 낱말 검색으로 가서 0건. 끝나지 않은 업무를 시작일이 오래된 순으로(AI 0회)
+    //    메일 행은 사건이라 따로 센다(지연 판정과 같은 규칙) — "메일 포함" 이라고 하면 같이
+    window._qaOldestTodosTool = async function (args) {
+        var q = String((args && args.q) || ''), got = await sourcesFor(q), withMail = /메일\s*(도|포함|까지)/.test(q);
+        var today = day0(new Date()).getTime(), all = [], mailN = 0;
+        (got.srcs || []).forEach(function (src) {
+            healthLeaves(src).leaves.forEach(function (x) {
+                if (x.kind === 'done') return;
+                if (x.mail && !withMail) { mailN++; return; }
+                if (!(x.s || x.e)) return;
+                x.src = src; all.push(x);
+            });
+        });
+        all.sort(function (a, b) { return (a.s || a.e) - (b.s || b.e); });
+        var multi = (got.srcs || []).length > 1, max = 20;
+        var L = ['🕰 **' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {}))) + '** ' + T('가장 오래 묵은 할 일 — 끝나지 않은 업무 ' + all.length + '건, 시작일이 오래된 순(AI 0회)', 'oldest open tasks')
+                 + (mailN ? T(' · 메일 행 ' + mailN + '건은 뺌("메일 포함" 이라고 하면 같이)', '') : ''), '',
+                 '| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + '#G | ' + T('업무', 'Task') + ' | ' + T('시작', 'Start') + ' | ' + T('마감', 'Due') + ' | ' + T('묵은 날', 'Age') + ' | ' + T('상태', 'Status') + ' | ' + T('담당', 'Owner') + ' |',
+                 '|' + '---|'.repeat(7 + (multi ? 1 : 0))];
+        all.slice(0, max).forEach(function (x) {
+            var age = Math.round((today - (x.s || x.e)) / 864e5);
+            var lab = window._ganttStatusLabel ? window._ganttStatusLabel(x.st) : x.st;
+            L.push('| ' + (multi ? cell(srcName(x.src)).slice(0, 24) + ' | ' : '') + (x.src.open ? '#G' + x.g : '-') + ' | ' + cell(x.name).slice(0, 50) + ' | ' + ymd(x.s) + ' | ' + ymd(x.e) + ' | ' + age + T('일', 'd') + ' | ' + cell(lab || '-') + ' | ' + cell(x.who) + ' |');
+        });
+        if (all.length > max) L.push('', T('… 외 ' + (all.length - max) + '건', '… ' + (all.length - max) + ' more'));
+        L.push('', T('[답할 때] 묵은 날·날짜를 그대로 쓰라. 오래된 것은 이미 끝났는데 상태를 안 바꾼 것일 수 있다 — 끝난 것은 간트에서 한 일로 바꾸라고 덧붙여라.', '[note] keep numbers.'));
+        if (got.note) L.push('', got.note);
+        return { count: all.length, summary: L.join('\n') };
+    };
+
     // 🤝 [2026-12-09 사용자 요청 "요청한 협력사·공급사 샘플 입고 일정 / 답신·업무 약속 기록 / 마감일 / 회신 받아야 하는 업무"]
     //    "업체가 언제까지 주기로 한 거" · "내가 고객한테 언제까지 주겠다고 한 거" 가 낱말 검색으로는 0건이었다.
     //    메일 업무의 [보낸이 → 받는이] 방향으로 가른다(AI 0회): 우리 → 외부 = 받아야 할 것(기다림) · 외부 → 우리 = 줘야 할 것(약속).
@@ -1030,6 +1062,7 @@
         var r = parsed.range || (parsed.period ? rangeOf(parsed.period.id, now) : null);
         var lo = r ? r[0].getTime() : 0, hi = r ? r[1].getTime() : 0;
         var today = day0(now || new Date()).getTime();
+        if (parsed.upto && r && lo > today) lo = today;
         var out = [], mailSkipped = 0;
         for (var i = 1; i < gd.length; i++) {
             var row = gd[i];
