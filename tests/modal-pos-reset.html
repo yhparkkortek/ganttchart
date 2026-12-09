@@ -24,11 +24,11 @@ f.onload = async function () {
     W.localStorage.setItem(KEY, JSON.stringify({ 'jira-search-box': { l: 300, t: 200, w: 700, h: 500 } }));
     W._jiraOpenSearchModal(); await sleep(700);
     chk(same(R('jira-search-box'), [300, 200, 700, 500]), '① 기억된 자리로 열린다 — ' + R('jira-search-box'));
-    D.getElementById('settings-menu-btn').click(); await sleep(200);
-    D.getElementById('modal-pos-reset-btn').click(); await sleep(400);
+    // 2026-12-09: 설정 메뉴 버튼은 없앴다 — 창 헤더의 🪟 위치 초기화 버튼(그 창만)
+    D.querySelector('#jira-search-box .modal-fitreset-btn').click(); await sleep(400);
     chk(same(R('jira-search-box'), FIT), '② 열린 채 초기화 → 기본 자리 ' + FIT + ' — ' + R('jira-search-box'));
-    chk(W.localStorage.getItem(KEY) === null, '② 저장 비움');
-    chk(toasts.some(function (t) { return /1개/.test(t); }), '② 토스트 — ' + toasts.join(' | '));
+    chk(!(JSON.parse(W.localStorage.getItem(KEY) || '{}') || {})['jira-search-box'], '② 그 창 기억 비움');
+    chk(toasts.some(function (t) { return /여백 맞춤/.test(t); }), '② 토스트 — ' + toasts.join(' | '));
     hide('jira-search-modal'); await sleep(300); W._jiraOpenSearchModal(); await sleep(700);
     chk(same(R('jira-search-box'), FIT), '③ 다시 열어도 기본 자리 — ' + R('jira-search-box'));
     hide('jira-search-modal'); await sleep(300); W._mcOpen(); await sleep(700);

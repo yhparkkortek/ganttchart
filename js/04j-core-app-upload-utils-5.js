@@ -200,7 +200,6 @@
                 'login-settings-btn': '🔑 로그인·저장소·알람 설정',
                 'admin-pw-change-btn': '🔑 비밀번호 변경',
                 'issue-report-menu-btn': '🧾 이슈·버그 리포트',
-                'modal-pos-reset-btn': '🪟 모달 위치 초기화',
                 'add-user-btn':       '👤 사용자 추가',
                 'auth_button':    '👤 {name} (드라이브 연동하기)',
                 'history-btn':    '🕒 수정 이력 확인',
@@ -507,7 +506,6 @@
                 'ai-summary-generate-btn':       '🔄 Regenerate',
                 'admin-pw-change-btn': '🔑 Change Password',
                 'issue-report-menu-btn': '🧾 Issue/Bug Report',
-                'modal-pos-reset-btn': '🪟 Reset modal positions',
                 'add-user-btn':       '👤 Add User',
                 'login-settings-btn': '🔑 Login, storage & alarm settings',
                 'auth_button':    '👤 {name} (Connect Drive)',
@@ -968,7 +966,7 @@
         'settings-group-mail': 'mail', 'mail-auto-config-menu-btn': 'mail-cog',
         'settings-group-schedule': 'calendar-event', 'overdue-cleanup-btn': 'checklist',
         'holiday-btn': 'calendar-off', 'report-match-btn': 'calendar-stats',
-        'settings-group-help': 'tool', 'modal-pos-reset-btn': 'app-window', 'issue-report-menu-btn': 'bug',
+        'settings-group-help': 'tool', 'issue-report-menu-btn': 'bug',
     };
     window.TOPBAR_MENU_STATE_ICONS = { '🟢': ['toggle-right', 'on'], '🔴': ['toggle-left', 'off'], '🗄': ['server', ''], '🔵': ['plug', ''] };
     window._topbarMenuPaintItem = function(el) {
