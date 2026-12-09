@@ -301,6 +301,22 @@
         Object.keys(g).forEach(function (k) { g[k].sort(function (a, b) { return String(b.draftedAt || '').localeCompare(String(a.draftedAt || '')); }); });
         return g;
     }
+    var _noFields = {};   // 이번 세션에 읽어 보니 칸이 없던 양식 — '다음 양식' 에서 건너뛴다
+    function pickable(r, cur) { return r.key !== cur && r.key !== '기안서' && !_noFields[r.key] && r.hand + r.learned === 0; }
+    // 칸 있는 양식이 나올 때까지(최대 3개) — 칸 없는 양식은 그 사실만 모아 알린다
+    async function learnNext(st, cur, say) {
+        var skipped = [];
+        for (var n = 0; n < 3; n++) {
+            var nx = st.rows.find(function (r) { return pickable(r, cur); });
+            if (!nx) break;
+            var res = await window.apvLearnForm(nx.key, say);
+            if (res.ok) { res.skipped = skipped; return res; }
+            if (res.empty) { skipped.push(nx.key); continue; }
+            res.skipped = skipped; return res;
+        }
+        return { ok: false, skipped: skipped, message: T('배울 칸이 있는 양식이 더 없습니다(규칙 없는 양식은 칸 없는 자유 서식뿐).', 'No more forms with fields.') };
+    }
+    function skippedNote(res) { return (res && res.skipped && res.skipped.length) ? T('ℹ️ 칸이 없는 자유 서식이라 건너뜀: ', 'ℹ️ Skipped (no fields): ') + res.skipped.join(', ') + '\n\n' : ''; }
     function stateOf(key) {
         var map = (window.APPROVAL_FIELD_SOURCES || {})[key] || {};
         var hand = 0, learned = 0;
@@ -343,6 +359,10 @@
         if (!reads.length) return { ok: false, message: T('문서를 읽지 못했습니다(그룹웨어 응답 없음).', 'Could not read documents.') };
         var labels = [];
         reads.forEach(function (rd) { Object.keys(rd.fields).forEach(function (l) { if (!isSys(l) && labels.indexOf(l) < 0) labels.push(l); }); });
+        if (!labels.length) {
+            _noFields[key] = 1;
+            return { ok: false, empty: true, key: key, message: T('"' + key + '" 은 칸이 없는 양식입니다(본문이 자유 서식) — 배울 칸이 없습니다. 기안 작성 때는 지난 문서 본문을 그대로 틀로 가져오니 미리보기에서 고쳐 주세요.', 'This form has no fields (free-form body).') };
+        }
         var cat = (window.APPROVAL_FIELD_SOURCES || {})[key] || {};
         var items = labels.map(function (l) {
             var per = reads.map(function (rd) { return l in rd.fields ? learnValue(l, rd.fields[l], facts, rd.draftIso) : { kind: 'empty' }; });
@@ -432,10 +452,8 @@
         var st = await window.apvLearnStatus(say);
         if (!st.ok) { say('⚠️ ' + st.message); return; }
         var cur = window._apvLearnCur && window._apvLearnCur.key;
-        var nx = st.rows.find(function (r) { return r.key !== cur && r.key !== '기안서' && r.hand + r.learned === 0; });
-        if (!nx) { say('✅ ' + T('이 프로젝트의 양식은 모두 규칙이 있습니다.', 'All forms have rules.')); return; }
-        var res = await window.apvLearnForm(nx.key, say);
-        if (res.ok) window._apvLearnOpen(res); else say('⚠️ ' + res.message);
+        var res = await learnNext(st, cur, say);
+        if (res.ok) window._apvLearnOpen(res); else say('⚠️ ' + skippedNote(res) + res.message);
     };
 
     // ── 기안 작성은 이 프로젝트의 그 양식 문서를 먼저 틀로 ─────────────────────────
@@ -524,13 +542,9 @@
                             wait.text = T('⚠️ 이 프로젝트의 결재 문서에서 그 양식을 찾지 못했습니다 — 학습은 이 프로젝트 문서로만 합니다(남의 프로젝트 값은 맞댈 수 없음). 그 양식을 쓴 프로젝트를 열거나, 아래 양식 중에서 골라 주세요.', '⚠️ That form is not among the documents of this project.') + '\n\n' + statusText(st);
                             wait.route = { cls: 'groupware', local: true }; render(); if (input) input.focus(); return;
                         }
-                        if (!key) { var nx = st.rows.find(function (r) { return r.key !== '기안서' && r.hand + r.learned === 0; }); key = nx ? nx.key : ''; }
-                        if (!key) text = statusText(st);
-                        else {
-                            var res = await window.apvLearnForm(key, say);
-                            if (!res.ok) text = '⚠️ ' + res.message;
-                            else { window._apvLearnOpen(res); text = learnText(res); }
-                        }
+                        var res = key ? await window.apvLearnForm(key, say) : await learnNext(st, '', say);
+                        if (!res.ok) text = skippedNote(res) + (res.empty ? 'ℹ️ ' : '⚠️ ') + res.message;
+                        else { window._apvLearnOpen(res); text = skippedNote(res) + learnText(res); }
                     }
                 }
             } catch (e) {
