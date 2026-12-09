@@ -10739,26 +10739,24 @@ def doc_label_spec_xlsx():
                 ws.cell(row=r0, column=22, value=it.get('position') or '')  # V{r0}
                 # 🖼 [2026-12-02] 프런트가 화면 그대로(표시·인증마크·박스·QR·바코드 포함) 만든 그림을 보내면 그걸 쓴다.
                 #    없거나 못 읽으면 예전처럼 라이브러리 원본 파일(`<코드>.<ext>`).
-                art = None
+                # 📐 [2026-12-09 원본저장 점검] 폭(330px)만 맞추던 때 세로로 긴 도안이 다음 라벨 칸을 덮었다 →
+                #    도안 칸(A~N × 블록 15줄) 안에 비율 유지·가운데로(모델명세서 사진과 같은 `_xlsx_place_photos`).
+                blob = None
                 snap = it.get('art')
                 if isinstance(snap, str) and snap.startswith('data:image/') and ',' in snap:
+                    blob = snap
+                else:
+                    ap = _label_spec_art_path(it.get('code'))
+                    if ap:
+                        try:
+                            import base64
+                            with open(ap, 'rb') as fh:
+                                blob = 'data:image/png;base64,' + base64.b64encode(fh.read()).decode('ascii')
+                        except Exception:
+                            blob = None
+                if blob:
                     try:
-                        import base64
-                        art = io.BytesIO(base64.b64decode(snap.split(',', 1)[1]))
-                    except Exception:
-                        art = None
-                if art is None:
-                    art = _label_spec_art_path(it.get('code'))
-                if art:
-                    try:
-                        img = XLImage(art)
-                        # 블록(14열×15행)에 대충 맞도록 — 원본 비율은 유지하고 폭만 맞춘다.
-                        max_w = 330
-                        if img.width > max_w:
-                            ratio = max_w / float(img.width)
-                            img.width = max_w
-                            img.height = int(img.height * ratio)
-                        ws.add_image(img, f'A{r0}')
+                        _xlsx_place_photos(ws, ('A%d' % r0, 'N%d' % r1), [blob], XLImage)
                     except Exception:
                         pass  # 도안을 못 읽어도 칸 값(규격/코드/부착위치)은 그대로 나간다
                 if i == 1:
@@ -10769,6 +10767,13 @@ def doc_label_spec_xlsx():
             else:
                 for rr in range(r0, r1 + 1):
                     ws.row_dimensions[rr].hidden = True
+        # 🏷 [2026-12-09 원본저장 점검] 인증/정격 값 칸(AB, 폭 9)이 'DC 24V 2A' 를 'DC 24V' 로 잘랐다 → 넓힌다.
+        #    인증/정격은 지금 화면에서 적는 곳이 없어(엑셀 불러오기로만 들어온다) 비어 있으면 빈 상자만 남았다 → 숨긴다.
+        if certs:
+            ws.column_dimensions['AB'].width = 16
+        else:
+            for col in ('Y', 'Z', 'AA', 'AB'):
+                ws.column_dimensions[col].hidden = True
         # 🖨 [2026-12-04 원본저장 최종 점검] 양식에 인쇄 설정이 없어 표(A~AB)가 가로 3쪽으로 쪼개져 나왔다 → 가로 한 쪽
         _xlsx_fit_width(ws, landscape=False)
         bio = io.BytesIO()
@@ -11587,15 +11592,34 @@ def doc_stage_dr_pptx():
         # 슬라이드3 — PROJECT SCHEDULE
         tbl3 = next(s.table for s in prs.slides[3].shapes if s.has_table)
         mh, mp, ma = f.get('milestoneHeader') or [], f.get('milestonePlan') or [], f.get('milestoneActual') or []
+        # 📐 [2026-12-09 원본저장 점검] `cell.text = …` 는 글자 크기를 지워 18pt 가 되어 날짜가 두 줄로 꺾였고
+        #    구분 칸(계획/실적)이 비어 어느 줄이 계획인지 몰랐다 → 머리글은 양식 크기(11pt), 날짜 10pt, 구분 글자를 채운다.
+        def _sched_set(cell, text, pt, bold=None):
+            cell.text = str(text)
+            for _p in cell.text_frame.paragraphs:
+                try:
+                    from pptx.enum.text import PP_ALIGN as _PA
+                    _p.alignment = _PA.CENTER          # 양식의 '구분' 칸처럼 가운데
+                except Exception:
+                    pass
+                for _r in _p.runs:
+                    if pt is not None:
+                        _r.font.size = pt
+                    if bold is not None:
+                        _r.font.bold = bold
+        _hd_pt = _PptPt(11) if _DR_DATA_PT is not None else None
         for ci, label in enumerate(mh):
             if ci + 1 < len(tbl3.columns):
-                tbl3.rows[0].cells[ci + 1].text = str(label)
+                _sched_set(tbl3.rows[0].cells[ci + 1], label, _hd_pt, True)
+        if len(tbl3.rows) > 2:
+            _sched_set(tbl3.rows[1].cells[0], '계획', _DR_DATA_PT)
+            _sched_set(tbl3.rows[2].cells[0], '실적', _DR_DATA_PT)
         for ci, v in enumerate(mp):
             if ci + 1 < len(tbl3.columns):
-                tbl3.rows[1].cells[ci + 1].text = str(v) if v not in (None, '') else '-'
+                _sched_set(tbl3.rows[1].cells[ci + 1], str(v) if v not in (None, '') else '-', _DR_DATA_PT)
         for ci, v in enumerate(ma):
             if ci + 1 < len(tbl3.columns):
-                tbl3.rows[2].cells[ci + 1].text = str(v) if v not in (None, '') else '-'
+                _sched_set(tbl3.rows[2].cells[ci + 1], str(v) if v not in (None, '') else '-', _DR_DATA_PT)
 
         # 슬라이드4·5 — SPECIFICATION (16행 넘으면 슬라이드4 복제)
         spec = f.get('spec') or []
