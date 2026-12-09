@@ -7580,6 +7580,35 @@
             + '<div class="doc-src doc-src-field' + (own ? ' own' : '') + '" data-doc-src="' + _esc(src || '') + '">'
             + _srcFieldHtml(id, key, own, src) + '</div></td>';
     };
+    // 🧾 [2026-12-09] 서식이 그리는 구역(kind:'custom')·표 덧열(extraCols)이 쓰는 칸 만들기 —
+    //    inp(칸 열쇠) = 그 서식 칸(구역 fields 에 등록된 것)의 입력칸, calc(자동값 from) = 계산 칸.
+    //    계산 칸은 `data-doc-calc-from` 을 달아 아무 칸을 고쳐도 `_docRefreshCalc` 가 다시 계산한다(등록 없이).
+    var _docRenderApi = function (form, ctx) {
+        var addAttrs = function (h, o) {
+            var a = (o.cls ? ' class="' + o.cls + '"' : '') + (o.style ? ' style="' + o.style + '"' : '') + (o.rs ? ' rowspan="' + o.rs + '"' : '');
+            return a ? h.replace(/^<td/, '<td' + a) : h;
+        };
+        return {
+            formId: form.id, ctx: ctx, esc: _esc, t: _t,
+            inp: function (key, o) {
+                o = o || {};
+                var f = _findField(form.id, key) || { key: key };
+                var own = _hasOwn(form.id, key), a = _autoOf(ctx, f.from);
+                var h = _inputCell(form.id, key, own ? _docData(form.id).fields[key] : a.v, own, a.src, o.hint || f.hint, o.span || 0, !!f.date);
+                if (o.align) h = h.replace('<input type="text"', '<input type="text" style="text-align:' + o.align + ';"');
+                return addAttrs(h, o);
+            },
+            calc: function (from, o) {
+                o = o || {};
+                var a = _autoOf(ctx, from);
+                return '<td class="doc-calc' + (o.cls ? ' ' + o.cls : '') + '" data-doc-calc-from="' + _esc(from) + '"'
+                    + (o.span ? ' colspan="' + o.span + '"' : '') + (o.rs ? ' rowspan="' + o.rs + '"' : '')
+                    + ' title="' + _esc(a.src || '') + '" style="text-align:' + (o.align || 'right') + ';' + (o.style || '') + '">'
+                    + '<span class="doc-calc-v">' + _esc(a.v) + '</span></td>';
+            },
+            auto: function (from) { return _autoOf(ctx, from); }
+        };
+    };
     // 🧮 [2026-12-09] 계산 칸 — 사람이 적지 않는다(값 = 자동값). `data-doc-calc` 로 `_docRefreshCalc` 가 다시 적는다.
     var _calcCell = function (id, key, a) {
         return '<td class="doc-calc" data-doc-calc="' + _esc(key) + '" style="text-align:center; font-weight:600;">'
@@ -8213,6 +8242,10 @@
                 h += '<td><input type="text" class="doc-in' + (v ? ' own' : '') + '"' + center + ' value="' + _esc(v) + '" data-doc-key="' + _esc(k) + '"></td>';
             }
         }
+        if (s.extraCols) {
+            var api = _docRenderApi(form, ctx);
+            (s.extraCols.froms(row.id) || []).forEach(function (fr) { h += fr ? api.calc(fr, { align: 'center' }) : '<td></td>'; });
+        }
         return h + '</tr>';
     };
     var _tblHtml = function (form, s, ctx) {
@@ -8222,9 +8255,17 @@
         h += '<tr>' + (hasNo ? '' : '<th style="width:44px;">NO</th>') + s.columns.map(function (c, ci) {
             var w = s.colWidths && s.colWidths[ci];
             return '<th' + (w ? ' style="width:' + w + ';"' : '') + '>' + _esc(c) + '</th>';
-        }).join('') + '</tr>';
+        }).join('') + (s.extraCols ? (s.extraCols.heads() || []).map(function (x) {
+            return '<th style="' + (s.extraCols.width ? 'width:' + s.extraCols.width + ';' : '') + '">' + _esc(x) + '</th>';
+        }).join('') : '') + '</tr>';
         var list = _tblRowList(form.id, s);
         list.forEach(function (row) { h += _tblRowHtml(form, s, row, ctx); });
+        // 🧮 [2026-12-09] 덧열(계산 칸) 합계 줄 — 서식이 from 목록을 준다
+        if (s.extraCols && typeof s.extraCols.foot === 'function' && list.length) {
+            var ap = _docRenderApi(form, ctx), ft = s.extraCols.foot(list.map(function (r) { return r.id; })) || {};
+            h += '<tr class="doc-sum-row"><td class="doc-lab" colspan="' + ncol + '" style="text-align:center;">' + _esc(ft.label || '') + '</td>'
+               + (ft.froms || []).map(function (fr) { return fr ? ap.calc(fr, { align: 'center' }) : '<td></td>'; }).join('') + '</tr>';
+        }
         var R = _tblRows(form.id, s);
         if (!list.length) h += _rowAddHtml(ncol, "window._docXrowAdd('" + _esc(form.id) + "','" + _esc(R.sid) + "')",
                                            _t((s.addRows && s.addRows.label) || '행 추가', 'Add row'));
@@ -8272,13 +8313,20 @@
     // 내보내기(`_docToAoa`) — 화면과 같은 줄 순서·NO 열. 첫 줄은 머리글.
     window._docTblAoa = function (formId, s, cellVal) {
         var hasNo = _tblHasNo(s), d = _docData(formId), sid = _tblSid(s);
-        var out = [(hasNo ? [] : ['NO']).concat(s.columns.slice())];
+        var ex = s.extraCols, ctxE = ex ? window._dgCollect() : null;
+        var out = [(hasNo ? [] : ['NO']).concat(s.columns.slice(), ex ? ex.heads() || [] : [])];
         _tblRowList(formId, s).forEach(function (r) {
             var row = [r.no];
             if (r.fixed) r.fixed.cells.forEach(function (c, ci) { if (!(hasNo && ci === 0)) row.push(cellVal(c)); });
             else for (var ci = hasNo ? 1 : 0; ci < s.columns.length; ci++) row.push(d.fields['x|' + sid + '|' + r.id + '|' + ci] || '');
+            if (ex) (ex.froms(r.id) || []).forEach(function (fr) { row.push(fr ? _autoOf(ctxE, fr).v : ''); });
             out.push(row);
         });
+        if (ex && typeof ex.foot === 'function' && out.length > 1) {
+            var ft = ex.foot(_tblRowList(formId, s).map(function (r) { return r.id; })) || {}, fr0 = [ft.label || ''];
+            for (var z = 1; z < (hasNo ? 0 : 1) + s.columns.length; z++) fr0.push('');
+            out.push(fr0.concat((ft.froms || []).map(function (fr) { return fr ? _autoOf(ctxE, fr).v : ''; })));
+        }
         return out;
     };
 
@@ -8339,6 +8387,20 @@
             var sv = td.querySelector('.doc-calc-v'); if (sv) sv.textContent = a.v || '';
             var sd = td.querySelector('[data-doc-src]');
             if (sd) { sd.setAttribute('data-doc-src', a.src || ''); sd.innerHTML = _srcFieldHtml(formId, k, false, a.src); }
+        });
+        // 🧾 서식이 그린 계산 칸(`_docRenderApi().calc`) — 칸 등록 없이 from 으로 바로
+        [].slice.call(body.querySelectorAll('[data-doc-calc-from]')).forEach(function (td) {
+            if (!ctx0) ctx0 = window._dgCollect ? window._dgCollect() : {};
+            var a = _autoOf(ctx0, td.getAttribute('data-doc-calc-from'));
+            var sv = td.querySelector('.doc-calc-v'); if (sv && sv.textContent !== (a.v || '')) sv.textContent = a.v || '';
+        });
+        // 자동값이 다른 칸에 따라 바뀌는 입력칸(서식 칸 `live:true`) — 사람이 안 적은 칸만 새 자동값으로
+        [].slice.call(body.querySelectorAll('input[data-doc-key]')).forEach(function (el) {
+            var k = el.getAttribute('data-doc-key'), f = _findField(formId, k);
+            if (!f || !f.live || _hasOwn(formId, k) || document.activeElement === el) return;
+            if (!ctx0) ctx0 = window._dgCollect ? window._dgCollect() : {};
+            var v = _autoOf(ctx0, f.from).v || '';
+            if (el.value !== v) el.value = v;
         });
     };
     var _docDeskSetup = function (body, formId) {
@@ -9658,6 +9720,11 @@
                    + '" class="doc-in" style="resize:vertical;">' + _esc(tv) + '</textarea></td></tr>';
             } else if (s.kind === 'revhist') {
                 h += _revHistHtml(form);
+            } else if (s.kind === 'custom' && typeof s.render === 'function') {
+                // 🧾 [2026-12-09] 서식이 그리는 구역(원본 엑셀 시트 모양 — 병합·소계 줄) — 입력칸·계산 칸은 `_docRenderApi` 로만.
+                //    render 는 자기 `<table …>` 를 열고 닫지 않는다(바깥이 닫는다, optical 과 같은 방식).
+                h = h.replace(/<table class="doc-t">$/, '');
+                try { h += s.render(_docRenderApi(form, ctx)); } catch (e) { h += '<table class="doc-t"><tr><td style="color:#b1432f;">' + _esc(String(e && e.message || e)) + '</td></tr>'; }
             } else if (s.kind === 'table') {
                 // 📐 열 폭은 데이터(`colWidths`) · 🧩 첫 열 NO + 줄 ↑↓＋− 팝업 — `_tblHtml` 한 곳
                 h += _tblHtml(form, s, ctx);
@@ -9950,7 +10017,8 @@
                     if (i === 0 || wide || (i % cols) === 0) h += '<tr>';
                     var own = _hasOwn(form.id, f.key), a = _autoOf(ctx, f.from);
                     var fv = own ? _docData(form.id).fields[f.key] : a.v;
-                    var cellH = f.area ? _areaCell(form.id, f.key, fv, own, a.src, f.hint, wide ? (cols * 2 - 1) : 0, f.rows)
+                    var cellH = f.calc ? _calcCell(form.id, f.key, a).replace(/^<td/, '<td' + (wide ? ' colspan="' + (cols * 2 - 1) + '"' : ''))
+                              : f.area ? _areaCell(form.id, f.key, fv, own, a.src, f.hint, wide ? (cols * 2 - 1) : 0, f.rows)
                               : f.options ? _selectCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0, f,
                                                         f.autoNow !== undefined ? f.autoNow : a.v)
                               : f.range ? _rangeCell(form.id, f.key, fv, own, a.src, wide ? (cols * 2 - 1) : 0)
@@ -11269,6 +11337,10 @@
             } else if (s.kind === 'materials') {
                 push([_t('구분', 'Category'), _t('코드', 'PN'), _t('내역', 'Description')], 'thead');
                 ctx.materials.forEach(function (m) { push([m.cat, m.pn, m.desc], 'tdata'); });
+            } else if (s.kind === 'custom' && typeof s.aoa === 'function') {
+                // 🧾 서식이 그린 구역 — 서식이 화면과 같은 줄을 준다(v = 칸 값, c = 계산 값)
+                s.aoa({ v: function (k) { var f = _findField(form.id, k); return val(k, f && f.from); },
+                        c: function (fr) { return _autoOf(ctx, fr).v; } }).forEach(function (r) { push(r.cells, r.kind || 'tdata'); });
             } else if (s.horiz) {
                 // ↔ [2026-12-09] 가로 표 구역 — 화면과 같이 머리글 한 줄 + 값 한 줄
                 push((s.fields || []).map(function (f) { return f.label || f.key; }), 'thead');

@@ -216,6 +216,28 @@
             eq('M.C 에 없는 묶음(FRONT PARTS)은 비움', (q('cost|17|G') || {}).value, '');
             eq('영업판가 목표 = 개발의뢰서 예상판매가', (q('cost|33|G') || {}).value, '269');
 
+            // ── B2. 시트 모양(3번·4번·첨부1) — 원본 엑셀과 같은 소계·환산 ──
+            LOG.push('', '── B2. 3번·4번·첨부1 시트 모양 ──');
+            var calcOf = function (fr) { var td = body.querySelector('[data-doc-calc-from="' + fr + '"] .doc-calc-v'); return td ? td.textContent : '(없음)'; };
+            eq('회로 합계(a) 목표 = 8~15 줄 합(24+0+4+0+4+0+0+2)', calcOf('dp:cc:G:16'), '34');
+            eq('환율 없으면 ₩ 칸은 비어 있다', calcOf('dp:cc:F:8'), '');
+            var rateIn = q('환율 (원/$)'); rateIn.value = '1450'; rateIn.dispatchEvent(new Event('input', { bubbles: true }));
+            eq('환율을 적으면 ₩ = 목표 × 환율(24 × 1450)', calcOf('dp:cc:F:8'), '34,800');
+            ok('재료 비율 = 총 합계 ÷ 영업판가', /%$/.test(calcOf('dp:cc:G:32')), calcOf('dp:cc:G:32'));
+            eq('4번 원재료-회로자재 M.C = 3번 회로 합계', calcOf('dp:iv:H:12'), '34');
+            var l12 = q('inv|L12'); l12.value = '20'; l12.dispatchEvent(new Event('input', { bubbles: true }));
+            eq('4번 금액 = M.C × 환율 × 수량(34 × 1450 × 20)', calcOf('dp:iv:I:12'), '986,000');
+            eq('외주설계비 수량 기본 1', (q('inv|L24') || {}).value, '1');
+            var lab = q('개발인건비 (원)'); lab.value = '1400000'; lab.dispatchEvent(new Event('input', { bubbles: true }));
+            eq('4번 인건비 = 개발인건비 + /14 × 2', calcOf('dp:iv:I:11'), '1,600,000');
+            ok('4번 구분 칸 세로 병합(총 연구개발 투자비 34줄)', !![].filter.call(body.querySelectorAll('td[rowspan="34"]'), function (td) { return /총 연구개발 투자비/.test(td.textContent); }).length);
+            window._docSetField('dev-proposal', 'ppl|1|pct', '10'); window._docRender(); await sleep(40);
+            body = document.getElementById('doc-page-body');
+            ok('참여 인력 월 칸(기획 Start ~ DVR, 16달)', calcOf('dp:pplm:ppl|1|pct:0') === '10%' && calcOf('dp:pplm:ppl|1|pct:15') === '10%', calcOf('dp:pplm:ppl|1|pct:0'));
+            eq('월 합계 줄', (body.querySelector('[data-doc-calc-from^="dp:ppls:0:"] .doc-calc-v') || {}).textContent, '10%');
+            ['환율 (원/$)', 'inv|L12', '개발인건비 (원)', 'ppl|1|pct'].forEach(function (k) { window._docResetField('dev-proposal', k); });
+            await sleep(40); body = document.getElementById('doc-page-body');
+
             // ── C. 원본저장(.xlsx) — 보낸 칸 ──
             LOG.push('', '── C. 💾 원본저장 → /doc/xlsx-fill ──');
             window._docSetField('dev-proposal', 'ppl|0|pct', '5');

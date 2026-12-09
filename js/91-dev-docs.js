@@ -354,6 +354,7 @@
         if (kind === 'ms') {       // dp:ms:<단계> — Summary 마일스톤 계획
             return { v: _ymdOf((ctx.milestones && ctx.milestones.plan || {})[parts[1]]), src: 'Summary ▸ ' + _t('마일스톤 계획', 'milestone plan') };
         }
+        if (DP_CALC[kind]) return DP_CALC[kind](ctx, parts);   // 🧾 3번·4번·첨부1 계산 칸
         if (kind === 'devdays') {  // dp:devdays — 개발기간(일) = DVR − 기획 Start(원본 엑셀 I13 `=G13-D13` 과 같은 식, 달력일)
             var dfid = (window._docState && window._docState.formId) || '';
             var dfd = (dfid && window._docDataOf) ? (window._docDataOf(dfid).fields || {}) : {};
@@ -560,15 +561,6 @@
         ['Panel', 'Panel', 27], ['BLU', 'BLU', 28], ['Touch', 'Touch', 29], ['기타', '기타', 30], ['판가', '영업판가', 33],
         ['금형비', 'PRESS TOOL', 36], ['금형비', 'MOLD TOOL', 37], ['금형비', 'PACKAGING TOOL', 38], ['금형비', 'BLU', 39]
     ];
-    // 4. 제품개발투자비용 — (항목, 금액 칸, 수량 칸, 비고 칸) — 금액 칸이 없는 줄은 3번 시트 수식이 정한다
-    window.DEV_INVEST_ROWS = window.DEV_INVEST_ROWS || [
-        ['원재료-회로자재', null, 'L12', 'K12'], ['원재료-기구자재', null, 'L13', 'K13'], ['원재료-BLU', null, 'L14', null],
-        ['원재료-Touch', null, 'L15', null], ['원재료-Panel', null, 'L16', null], ['원재료-SLIMMING', null, 'L17', null],
-        ['원재료-기타', 'H18', 'L18', null], ['반제품', 'H19', 'L19', null], ['제품', 'H20', 'L20', null],
-        ['자재/제품 반납', 'H22', 'L22', null], ['목업', 'H23', 'L23', null], ['외주설계비', 'H24', 'L24', 'K24'],
-        ['외주가공비', 'H26', 'L26', null], ['인증비(당사지급)', 'H28', 'L28', 'K28'], ['인증비(고객지급)', 'H29', 'L29', null],
-        ['신뢰성시험비', 'H31', 'L31', 'K31'], ['위탁개발비', 'H32', 'L32', null], ['기타 경비', 'H34', 'L34', null]
-    ];
     // 1. 발의서 시트 — 칸 이름 → 엑셀 칸(원본저장·불러오기가 같이 쓴다)
     var DP_S1_CELLS = { '작성자': 'D8', '등록일자': 'H8', '프로젝트 코드': 'D9', '과제등급': 'H9', '개발 과제명': 'D10', '개발 모델명': 'D11',
                         'Buyer': 'H11', '기획 Start': 'D13', '기획 Finish': 'E13', 'Proto DR': 'F13', 'DVR': 'G13', 'PRA': 'H13',
@@ -576,6 +568,251 @@
                         '배경 및 의미': 'D20', '특징 및 요구사항': 'D21', '기타': 'D22' };
     var PEOPLE_MAX = 14;       // 첨부1 인건비 줄(9~22행)
     var MONTHS_MAX = 16;       // 첨부1 월 칸(F~U)
+
+    // ── 🧾 [2026-12-09 사용자 요청 "첨부 문서와 양식을 맞춰서"] 3번·4번·첨부1 시트 모양 그대로 ─────────────────
+    //   칸 열쇠는 예전 그대로(cost|<줄>|G/H/I · inv|<엑셀 칸> · ppl|<n>|…) — 저장된 값·원본저장·불러오기가 그대로 돈다.
+    //   소계·₩ 환산·금액 칸은 원본 엑셀 수식과 같은 식으로 화면이 계산한다(원본저장 엑셀은 양식 수식이 다시 계산).
+    var DP_FORM_ID = 'dev-proposal';
+    var _dpKeyFrom = {};        // 칸 열쇠 → 자동값 from (계산이 사람이 안 적은 칸의 자동값을 쓰려고)
+    var _dpReg = function (fields) { fields.forEach(function (f) { if (f.from) _dpKeyFrom[f.key] = f.from; }); return fields; };
+    var _dv = function (ctx, key) {
+        var fd = (window._docDataOf ? (window._docDataOf(DP_FORM_ID) || {}).fields : null) || {};
+        if (Object.prototype.hasOwnProperty.call(fd, key) && _str(fd[key]) !== '') return fd[key];
+        var fr = _dpKeyFrom[key];
+        if (fr && fr.indexOf('dp:') === 0) { var r = window.DOC_AUTO_HOOKS.dp(ctx, fr.slice(3)); return r ? r.v : ''; }
+        return '';
+    };
+    var _nz = function (v) { var n = parseFloat(_str(v).replace(/[,\s$₩원%]/g, '')); return isFinite(n) ? n : 0; };
+    var _fUsd = function (n) { return (!isFinite(n) || !n) ? '' : (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+    var _fKrw = function (n) { return (!isFinite(n) || !n) ? '' : Math.round(n).toLocaleString('en-US'); };
+    var _rate = function (ctx) { return _nz(_dv(ctx, '환율 (원/$)')); };
+
+    // 3. 추정재료비목표 — 화면 줄 차례(원본 시트 8~40행)
+    var COST_LAYOUT = [
+        { grp: '회로', rows: [8, 9, 10, 11, 12, 13, 14, 15] }, { sum: 16, label: '회로 합계 (a)' },
+        { grp: '기구', rows: [17, 18, 19, 20, 21, 22, 23, 24, 25] }, { sum: 26, label: '기구 합계 (b)' },
+        { one: 27, label: 'Panel (c)' }, { one: 28, label: 'BLU (d)' }, { one: 29, label: 'Touch (d)' }, { one: 30, label: '기타 (e)' },
+        { sum: 31, label: '총 합계 (a+b+c+d+e)' }, { ratio: 32, label: '재료 비율' }, { one: 33, label: '영업판가' },
+        { gap: true },
+        { grp: '금형비', rows: [36, 37, 38, 39] }, { sum: 40, label: '금형비 합계' }
+    ];
+    var COST_SUMS = { 16: [8, 9, 10, 11, 12, 13, 14, 15], 26: [17, 18, 19, 20, 21, 22, 23, 24, 25], 31: [16, 26, 27, 28, 29, 30], 40: [36, 37, 38, 39] };
+    var _costItemLabel = function (r) { var x = window.DEV_COST_ROWS.filter(function (q) { return q[2] === r; })[0]; return x ? x[1] : ''; };
+    var _costG = function (ctx, col, r) {     // 목표(G)·비교(H) 달러
+        if (COST_SUMS[r]) return COST_SUMS[r].reduce(function (s, x) { return s + _costG(ctx, col, x); }, 0);
+        return _nz(_dv(ctx, 'cost|' + r + '|' + col));
+    };
+    var _costCalc = function (ctx, parts) {    // dp:cc:<F|G|H>:<줄>
+        var col = parts[1], r = +parts[2];
+        if (r === 32) {                        // 재료 비율 = 총 합계 / 영업판가 (F 는 같은 비율)
+            var c2 = col === 'F' ? 'G' : col, den = _costG(ctx, c2, 33);
+            return { v: den ? (Math.round(_costG(ctx, c2, 31) / den * 1000) / 10) + '%' : '', src: _t('총 합계 ÷ 영업판가', 'total ÷ price') };
+        }
+        if (col === 'F') {
+            var rt = _rate(ctx);
+            if (!rt) return { v: '', src: _t('환율을 적으면 계산합니다', 'needs exchange rate') };
+            return { v: _fKrw(_costG(ctx, 'G', r) * rt), src: _t('목표 × 환율', 'target × rate') };
+        }
+        return { v: _fUsd(_costG(ctx, col, r)), src: _t('합계', 'sum') };
+    };
+    var _costRender = function (api) {
+        var e = api.esc, h = '<table class="doc-t doc-xl" style="table-layout:fixed; width:100%;">'
+            + '<colgroup><col style="width:70px"><col style="width:40px"><col style="width:150px"><col style="width:120px"><col style="width:100px"><col style="width:100px"><col></colgroup>';
+        h += '<tr><td colspan="3" class="doc-lab" style="text-align:right;">' + e(_t('환율 (원/$)', 'Rate (KRW/$)')) + '</td>'
+           + api.inp('환율 (원/$)', { align: 'right' }) + '<td colspan="3" style="border:none;"></td></tr>';
+        h += '<tr><th>' + e(_t('구분', 'Group')) + '</th><th>No</th><th>' + e(_t('항목', 'Item')) + '</th><th>'
+           + e(_t('영업 판가 재료비 (₩)', 'Material cost (₩)')) + '</th>'
+           + api.inp('목표 열 이름', { cls: 'doc-lab', align: 'center', hint: _t('목표 ($)', 'Target ($)') })
+           + api.inp('비교 열 이름', { cls: 'doc-lab', align: 'center', hint: _t('비교 ($)', 'Compare ($)') })
+           + '<th>' + e(_t('비고', 'Note')) + '</th></tr>';
+        var line = function (r) { return api.calc('dp:cc:F:' + r) + api.inp('cost|' + r + '|G', { align: 'right' }) + api.inp('cost|' + r + '|H', { align: 'right' }) + api.inp('cost|' + r + '|I'); };
+        COST_LAYOUT.forEach(function (L) {
+            if (L.gap) { h += '<tr><td colspan="7" style="border:none; height:12px;"></td></tr>'; return; }
+            if (L.grp) {
+                L.rows.forEach(function (r, i) {
+                    h += '<tr>' + (i ? '' : '<td class="doc-lab" rowspan="' + L.rows.length + '" style="text-align:center;">' + e(L.grp) + '</td>')
+                       + '<td style="text-align:center;">' + (i + 1) + '</td><td>' + e(_costItemLabel(r)) + '</td>' + line(r) + '</tr>';
+                });
+                return;
+            }
+            var lab = '<td class="doc-lab" colspan="3" style="text-align:center;">' + e(L.label) + '</td>';
+            if (L.one) { h += '<tr>' + lab + line(L.one) + '</tr>'; return; }
+            var r2 = L.sum || L.ratio;
+            h += '<tr class="doc-sum-row">' + lab + ['F', 'G', 'H'].map(function (c) { return api.calc('dp:cc:' + c + ':' + r2, { style: 'font-weight:600;' }); }).join('') + '<td></td></tr>';
+        });
+        return h;
+    };
+    var _costAoa = function (x) {
+        var out = [{ cells: [_t('환율 (원/$)', 'Rate'), '', '', x.v('환율 (원/$)')] },
+                   { cells: [_t('구분', 'Group'), 'No', _t('항목', 'Item'), _t('영업 판가 재료비 (₩)', 'Material cost (₩)'), x.v('목표 열 이름') || _t('목표', 'Target'), x.v('비교 열 이름') || _t('비교', 'Compare'), _t('비고', 'Note')], kind: 'thead' }];
+        COST_LAYOUT.forEach(function (L) {
+            if (L.gap) return;
+            var it = function (g, no, lab, r) { out.push({ cells: [g, no, lab, x.c('dp:cc:F:' + r), x.v('cost|' + r + '|G'), x.v('cost|' + r + '|H'), x.v('cost|' + r + '|I')] }); };
+            if (L.grp) { L.rows.forEach(function (r, i) { it(i ? '' : L.grp, i + 1, _costItemLabel(r), r); }); return; }
+            if (L.one) { it(L.label, '', '', L.one); return; }
+            var r2 = L.sum || L.ratio;
+            out.push({ cells: [L.label, '', ''].concat(['F', 'G', 'H'].map(function (c) { return x.c('dp:cc:' + c + ':' + r2); })) });
+        });
+        return out;
+    };
+    var COST_FIELDS = _dpReg([
+        { key: '환율 (원/$)', hint: '예: 1450 — 3번·4번 시트 환산에 같이 씁니다' },
+        { key: '목표 열 이름', from: 'dp:mcrev:a', hint: '예: R2(VE)' },
+        { key: '비교 열 이름', from: 'dp:mcrev:b', hint: '예: R1' }
+    ].concat([].concat.apply([], window.DEV_COST_ROWS.map(function (r) {
+        // 목표 = M.C 가장 최근 리비전, 비교 = 그 앞(DEV_MC_MAP) · 영업판가(33줄) 목표 = 개발의뢰서 예상판매가
+        var gFrom = r[2] === 33 ? 'dp:price' : 'dp:mc:a:' + r[2], hFrom = r[2] === 33 ? '' : 'dp:mc:b:' + r[2];
+        return [{ key: 'cost|' + r[2] + '|G', from: gFrom }, { key: 'cost|' + r[2] + '|H', from: hFrom || undefined }, { key: 'cost|' + r[2] + '|I' }];
+    }))));
+
+    // 4. 제품개발투자비용 — 원본 시트 11~47행. lab = 그 줄에서 **시작하는** 구분 칸 [글, rowspan, colspan, 세로글?](B~F 다섯 칸)
+    //   h: 'in' 사람이 적음 · 'c' 3번 시트 소계(INV_COST_LINK) · 's' 계산 / i: 'a' = M.C × 환율 × 수량 · 'in' 원 단위로 적음 · 's'·'labor' 계산
+    //   k: 'in' 사람이 적음 · 글 = 양식 고정 / l: 'in' 수량
+    var INV_LAYOUT = [
+        { r: 11, lab: [['총 연구개발 투자비', 34, 1, 1], ['연구개발비', 25, 1, 1], ['인건비', 1, 3]], i: 'labor', j: '인사팀 의뢰산출', k: '"첨부1. 인건비 산출양식"' },
+        { r: 12, lab: [['', 24, 1], ['자재비', 14, 1], ['원재료-회로자재']], g: 'AD Board, Sub Board, Harness 등', h: 'c', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 13, lab: [['원재료-기구자재']], g: 'Front Parts, Rear Parts, Frame Parts 등', h: 'c', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 14, lab: [['원재료-BLU']], h: 'c', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 15, lab: [['원재료-Touch']], h: 'c', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 16, lab: [['원재료-Panel']], h: 'c', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 17, lab: [['원재료-SLIMMING']], h: 'c', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 18, lab: [['원재료-기타']], h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 19, lab: [['반제품']], h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 20, lab: [['제품', 2, 1]], h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 21, lab: [], h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 22, lab: [['자재/제품 반납']], g: '신규자재', h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 23, lab: [['목업']], h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 24, lab: [['외주설계비']], g: 'PCB ART WORK 비용 외', h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 25, lab: [['자재비 계']], i: 's', j: '자동산출', k: '판매수량 비용제외. 내부만 투자비용 계산' },
+        { r: 26, lab: [['외주가공비', 1, 2]], g: 'SMT 외주가공비(도급자재비 포함)외', h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 27, lab: [['재료비 계', 1, 2]], i: 's', j: '자동산출' },
+        { r: 28, lab: [['인증비', 3, 1], ['당사지급']], g: '제품 인증비관련 제비용(인증관련 시험비 포함)', h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 29, lab: [['고객지급']], g: '제품 인증비관련 제비용중 고객이 후정산 하기로 한 금액', h: 'in', i: 'a', j: '해당금액 입력', k: 'in', l: 'in' },
+        { r: 30, lab: [['인증비 계']], i: 's', j: '자동산출' },
+        { r: 31, lab: [['신뢰성시험비', 1, 2]], g: 'LAB사용료(인증비관련 시험비 제외)', h: 'in', i: 'a', j: '551912 지급수수료-신뢰성비용(개발)', k: 'in', l: 'in' },
+        { r: 32, lab: [['위탁개발비', 1, 2]], g: '외부기관 위탁개발비', h: 'in', i: 'a', j: '551915 지급수수료-위탁개발비(개발)', k: 'in', l: 'in' },
+        { r: 33, lab: [['지급수수료 계', 1, 2]], i: 's', j: '자동산출' },
+        { r: 34, lab: [['기타', 1, 2]], g: '도서인쇄비, 문서수발신비, 해외송금수수료, 매뉴얼 번역료, 접대비외', h: 'in', i: 'a', j: '기타 계정', k: 'in', l: 'in' },
+        { r: 35, lab: [['기타 경비 계', 1, 2]], i: 's', j: '자동산출' },
+        { r: 36, lab: [['', 1, 1], ['연구개발비 계', 1, 3]], i: 's', j: '자동산출' },
+        { r: 37, lab: [['시설 투자비', 7, 1, 1], ['', 7, 1], ['금형수정비', 1, 2]], i: 's', j: '소모품비-기타 입력기준', k: '금형비 * 3%' },
+        { r: 38, lab: [['금형비', 3, 1], ['당사지급']], g: '금형 제작관련 당사지급 제비용', h: 'c', i: 'a', j: '자산마스터의 내부오더 입력기준', k: 'in', l: 'in' },
+        { r: 39, lab: [['고객지급']], g: '금형 제작관련 제비용중 고객이 후정산 하기로 한 금액', h: 's', i: 's', j: '910911 금형비-고객부담(개발)', k: '고객 부담 50%' },
+        { r: 40, lab: [['금형비 계']], i: 's', j: '자동산출' },
+        { r: 41, lab: [['치공구', 1, 2]], i: 'in', j: '자산마스터의 내부오더', k: 'in' },
+        { r: 42, lab: [['계측기', 1, 2]], i: 'in', j: '자산마스터의 내부오더', k: 'in' },
+        { r: 43, lab: [['기타', 1, 2]], i: 'in', j: '자산마스터의 내부오더', k: 'in' },
+        { r: 44, lab: [['', 1, 1], ['시설 투자비 계', 1, 3]], i: 's', j: '자동산출' },
+        { r: 45, lab: [['', 3, 3], ['당사지급', 1, 2]], h: 's', i: 's' },
+        { r: 46, lab: [['고객지급', 1, 2]], h: 's', i: 's' },
+        { r: 47, lab: [['연구개발비 계', 1, 2]], h: 's', i: 's' }
+    ];
+    window.DEV_INVEST_LAYOUT = INV_LAYOUT;
+    var INV_COST_LINK = { 12: 16, 13: 26, 14: 28, 15: 29, 16: 27, 17: 30, 38: 40 };   // 원본 H12='3. 추정재료비목표'!G16 …
+    var INV_QTY_ONE = [24, 26, 28, 29, 31, 32, 34, 38];                                // 수량 기본 1(한 번 드는 비용 — 원본 실측)
+    var _ivH = function (ctx, r) {
+        if (INV_COST_LINK[r]) return _costG(ctx, 'G', INV_COST_LINK[r]);
+        if (r === 39 || r >= 45) { var rt = _rate(ctx); return rt ? _ivI(ctx, r) / rt : 0; }
+        return _nz(_dv(ctx, 'inv|H' + r));
+    };
+    var _ivI = function (ctx, r) {
+        var I = function (x) { return _ivI(ctx, x); }, rng = function (a, b) { var s = 0; for (var x = a; x <= b; x++) s += I(x); return s; };
+        switch (r) {
+            case 11: var j4 = _nz(_dv(ctx, '개발인건비 (원)')); return j4 + (j4 / 14) * 2;
+            case 25: return rng(12, 24);
+            case 27: return I(25) + I(26);
+            case 30: return I(28) - I(29);
+            case 33: return rng(30, 32);
+            case 35: return I(34);
+            case 36: return I(11) + I(30) + I(27) + I(33) + I(35);     // 원본 수식 그대로(I30 이 I33 에도 들어 있다)
+            case 37: return I(38) * 0.03;
+            case 39: return I(38) / 2;
+            case 40: return I(38) - I(39) + I(37);
+            case 41: case 42: case 43: return _nz(_dv(ctx, 'inv|I' + r));
+            case 44: return I(40) + I(41) + I(42) + I(43);
+            case 45: return I(37) + I(38) + I(28);
+            case 46: return -(I(39) + I(29));
+            case 47: return I(36) + I(44);
+        }
+        return _ivH(ctx, r) * _rate(ctx) * _nz(_dv(ctx, 'inv|L' + r));
+    };
+    var _ivCalc = function (ctx, parts) {      // dp:iv:<H|I>:<줄>
+        var col = parts[1], r = +parts[2];
+        if (col === 'H') return { v: _fUsd(_ivH(ctx, r)), src: INV_COST_LINK[r] ? _t('3. 추정재료비목표 ▸ 목표 소계', '3. cost sheet subtotal') : _t('금액 ÷ 환율', 'amount ÷ rate') };
+        if (r === 11) return { v: _fKrw(_ivI(ctx, 11)), src: _t('첨부1 개발인건비 + 개발인건비/14 × 2', 'labor + labor/14 × 2') };
+        if (!_rate(ctx) && r !== 41 && r !== 42 && r !== 43) return { v: '', src: _t('환율을 적으면 계산합니다', 'needs exchange rate') };
+        return { v: _fKrw(_ivI(ctx, r)), src: _t('원본 엑셀과 같은 식', 'same formula as the template') };
+    };
+    var INV_FIELDS = _dpReg([].concat.apply([], INV_LAYOUT.map(function (L) {
+        var out = [];
+        if (L.h === 'in') out.push({ key: 'inv|H' + L.r });
+        if (L.i === 'in') out.push({ key: 'inv|I' + L.r });
+        if (L.k === 'in') out.push({ key: 'inv|K' + L.r });
+        if (L.l === 'in') out.push({ key: 'inv|L' + L.r, from: INV_QTY_ONE.indexOf(L.r) >= 0 ? 'dp:const:1' : undefined });
+        return out;
+    })));
+    var _invLabelOf = function (L) { var t = (L.lab || []).map(function (c) { return c[0]; }).filter(Boolean); return t.length ? t[t.length - 1] : ''; };
+    var _invRender = function (api) {
+        var e = api.esc;
+        var h = '<div class="doc-xl-wrap" style="overflow-x:auto;"><table class="doc-t doc-xl" style="table-layout:fixed; width:100%; min-width:980px;">'
+            + '<colgroup><col style="width:30px"><col style="width:30px"><col style="width:20px"><col style="width:70px"><col style="width:110px">'
+            + '<col style="width:170px"><col style="width:90px"><col style="width:110px"><col style="width:150px"><col><col style="width:50px"></colgroup>';
+        h += '<tr><td colspan="8" style="border:none;"></td><td class="doc-lab" style="text-align:right;">' + e(_t('환율 (원/$)', 'Rate (KRW/$)')) + '</td>'
+           + api.calc('dp:rate', { align: 'left' }) + '<td style="border:none;"></td></tr>';
+        h += '<tr><th colspan="5">' + e(_t('구분', 'Group')) + '</th><th>' + e(_t('구성부품', 'Components')) + '</th><th>' + e(_t('추정 M.C ($)', 'Est. M.C ($)'))
+           + '</th><th>' + e(_t('금액 (원단위)', 'Amount (KRW)')) + '</th><th>' + e(_t('산출기준', 'Basis')) + '</th><th>' + e(_t('비 고', 'Note'))
+           + '</th><th>' + e(_t('수량', 'Qty')) + '</th></tr>';
+        INV_LAYOUT.forEach(function (L) {
+            var sum = L.i === 's' || L.i === 'labor';
+            h += '<tr' + (sum && L.r !== 37 && L.r !== 39 ? ' class="doc-sum-row"' : '') + '>';
+            (L.lab || []).forEach(function (c) {
+                h += '<td class="doc-lab"' + (c[1] > 1 ? ' rowspan="' + c[1] + '"' : '') + (c[2] > 1 ? ' colspan="' + c[2] + '"' : '')
+                   + ' style="text-align:center;' + (c[3] ? ' writing-mode:vertical-rl; letter-spacing:2px;' : '') + '">' + e(c[0]) + '</td>';
+            });
+            h += '<td style="font-size:11.5px; color:#555;">' + e(L.g || '') + '</td>';
+            h += L.h === 'in' ? api.inp('inv|H' + L.r, { align: 'right' }) : (L.h ? api.calc('dp:iv:H:' + L.r) : '<td></td>');
+            h += L.i === 'in' ? api.inp('inv|I' + L.r, { align: 'right' }) : (L.i ? api.calc('dp:iv:I:' + L.r, sum ? { style: 'font-weight:600;' } : null) : '<td></td>');
+            h += '<td style="font-size:11.5px; color:#555;">' + e(L.j || '') + '</td>';
+            h += L.k === 'in' ? api.inp('inv|K' + L.r) : '<td style="font-size:11.5px; color:#555;">' + e(L.k || '') + '</td>';
+            h += L.l === 'in' ? api.inp('inv|L' + L.r, { align: 'center' }) : '<td></td>';
+            h += '</tr>';
+        });
+        return h + '<tr><td colspan="11" style="border:none; font-size:11.5px; color:#888;">' + e(_t('작성시 원화기준으로 작성', 'Write in KRW')) + '</td></tr>';
+    };
+    var _invAoa = function (x) {
+        var out = [{ cells: ['', '', '', '', _t('환율 (원/$)', 'Rate'), x.c('dp:rate')] },
+                   { cells: [_t('구분', 'Group'), _t('구성부품', 'Components'), _t('추정 M.C ($)', 'Est. M.C ($)'), _t('금액 (원단위)', 'Amount (KRW)'), _t('산출기준', 'Basis'), _t('비 고', 'Note'), _t('수량', 'Qty')], kind: 'thead' }];
+        INV_LAYOUT.forEach(function (L) {
+            out.push({ cells: [_invLabelOf(L) || (L.r === 21 ? '제품' : ''), L.g || '',
+                L.h === 'in' ? x.v('inv|H' + L.r) : (L.h ? x.c('dp:iv:H:' + L.r) : ''),
+                L.i === 'in' ? x.v('inv|I' + L.r) : (L.i ? x.c('dp:iv:I:' + L.r) : ''),
+                L.j || '', L.k === 'in' ? x.v('inv|K' + L.r) : (L.k || ''), L.l === 'in' ? x.v('inv|L' + L.r) : ''] });
+        });
+        return out;
+    };
+
+    // 첨부1 — 참여 인력 월 칸(원본 F~U열)은 참여율·참여 기간으로 계산해 보여 준다(입력은 참여율 하나)
+    _dpKeyFrom['참여 시작 월'] = 'dp:ms:기획Start'; _dpKeyFrom['참여 끝 월'] = 'dp:ms:DVR';   // 아래 첨부1 칸의 자동값과 같다
+    var _pplMonths = function (ctx) { return _monthsBetween(_dv(ctx, '참여 시작 월'), _dv(ctx, '참여 끝 월')).filter(function (m) { return m.inRange; }); };
+    var _pplPctKey = function (rowId) { return /^f\d+$/.test(rowId) ? 'ppl|' + rowId.slice(1) + '|pct' : 'x|dp_people|' + rowId + '|4'; };
+    var _pplFmt = function (p) { return p ? (Math.round(p * 1000) / 10) + '%' : ''; };
+    var _pplCalc = function (ctx, parts) {     // dp:pplm:<참여율 칸>:<달 번호> · dp:ppls:<달 번호>:<보이는 줄 id,…>
+        var mi = +parts[parts[0] === 'pplm' ? 2 : 1];
+        if (!_pplMonths(ctx)[mi]) return { v: '', src: '' };
+        if (parts[0] === 'pplm') return { v: _pplFmt(+(_pct(_dv(ctx, parts[1])) || 0)), src: _t('참여율 × 참여 기간', 'rate within period') };
+        var s = 0;
+        String(parts[2] || '').split(',').filter(Boolean).forEach(function (rid) { s += +(_pct(_dv(ctx, _pplPctKey(rid))) || 0); });
+        return { v: _pplFmt(s), src: _t('그 달 참여율 합', 'monthly sum') };
+    };
+    var PEOPLE_EXTRA = {
+        width: '62px',
+        heads: function () { return _pplMonths(window._dgCollect ? window._dgCollect() : { meta: {} }).map(function (m) { return String(m.y).slice(2) + '년 ' + m.m + '월'; }); },
+        froms: function (rowId) { var k = _pplPctKey(rowId); return this.heads().map(function (x, mi) { return 'dp:pplm:' + k + ':' + mi; }); },
+        foot: function (rowIds) { var ids = (rowIds || []).join(','); return { label: _t('합   계', 'Total'), froms: [''].concat(this.heads().map(function (x, mi) { return 'dp:ppls:' + mi + ':' + ids; })) }; }
+    };
+    var DP_CALC = { cc: _costCalc, iv: _ivCalc, pplm: _pplCalc, ppls: _pplCalc,
+        rate: function (ctx) { var r = _rate(ctx); return { v: r ? r.toLocaleString('en-US') : '', src: _t('3. 추정재료비목표 ▸ 환율', '3. cost sheet ▸ rate') }; },
+        labor: function (ctx) { return { v: _fKrw(_ivI(ctx, 11)), src: _t('개발인건비 + 개발인건비/14 × 2 (원본 H4)', 'labor + labor/14 × 2') }; } };
 
     var DP_FORM = {
         id: 'dev-proposal', icon: '📝', label: '개발발의서', folder: '개발발의서', original: 'xlsx',
@@ -637,43 +874,24 @@
                 ]
             },
             REV_TABLE('dp_rev', 'First Release'),
+            { title: '3. 추정재료비목표', kind: 'custom', fields: COST_FIELDS, render: _costRender, aoa: _costAoa },
+            { title: '4. 제품개발투자비용', kind: 'custom', fields: INV_FIELDS, render: _invRender, aoa: _invAoa },
             {
-                title: '3. 추정재료비목표', cols: 2,
+                title: '첨부1. 인건비 산출 (개인별 수행업무 및 참여율)', cols: 2,
                 fields: [
-                    { key: '환율 (원/$)', hint: '예: 1450 — 3번·4번 시트 환산에 같이 씁니다' },
-                    { key: '목표 열 이름', from: 'dp:mcrev:a', hint: '예: R2(VE)' },
-                    { key: '비교 열 이름', from: 'dp:mcrev:b', hint: '예: R1' }
-                ]
-            },
-            {
-                title: '# 추정재료비 ($)', kind: 'table', rowsId: 'dp_cost',
-                columns: ['구분', '항목', '목표 ($)', '비교 ($)', '비고'], colWidths: ['80px', '150px', '100px', '100px', ''],
-                rows: window.DEV_COST_ROWS.map(function (r) {
-                    var k = 'cost|' + r[2];
-                    // 목표 = M.C 가장 최근 리비전, 비교 = 그 앞(DEV_MC_MAP) · 영업판가(33줄) 목표 = 개발의뢰서 예상판매가
-                    var gFrom = r[2] === 33 ? 'dp:price' : 'dp:mc:a:' + r[2], hFrom = r[2] === 33 ? '' : 'dp:mc:b:' + r[2];
-                    return { cells: [{ fixed: r[0] }, { fixed: r[1] }, { key: k + '|G', from: gFrom }, { key: k + '|H', from: hFrom }, { key: k + '|I' }] };
-                })
-            },
-            {
-                title: '# 4. 제품개발투자비용', kind: 'table', rowsId: 'dp_invest',
-                columns: ['항목', '금액 ($)', '수량', '비고'], colWidths: ['170px', '110px', '80px', ''],
-                rows: window.DEV_INVEST_ROWS.map(function (r) {
-                    return { cells: [{ fixed: r[0] }, r[1] ? { key: 'inv|' + r[1] } : { fixed: '(3번 시트)' },
-                                     { key: 'inv|' + r[2] }, r[3] ? { key: 'inv|' + r[3] } : { fixed: '' }] };
-                })
-            },
-            {
-                title: '첨부1. 인건비 산출', cols: 2,
-                fields: [
+                    { key: 'a1|code', label: '프로젝트코드', from: 'meta.프로젝트코드', calc: true },
+                    { key: 'a1|name', label: '프로젝트 명', from: 'meta.프로젝트명', calc: true },
+                    { key: 'a1|days', label: '개발 기간 (일)', from: 'dp:devdays', calc: true },
                     { key: '개발인건비 (원)', hint: '인사팀 산출 금액' },
+                    { key: 'a1|labor', label: '개발인건비 계 (원)', from: 'dp:labor', calc: true },
                     { key: '참여 시작 월', from: 'dp:ms:기획Start', date: true, hint: '월 칸 첫 달' },
                     { key: '참여 끝 월', from: 'dp:ms:DVR', date: true, hint: '이 달까지 참여율을 채웁니다' }
                 ]
             },
             {
                 title: '# 참여 인력', kind: 'table', rowsId: 'dp_people', addRows: { id: 'dp_people', label: '사람 추가' },
-                columns: ['소속', '성명', '직급', '수행업무', '참여율 (%)'], colWidths: ['110px', '100px', '100px', '', '100px'],
+                columns: ['소속', '성명', '직급', '수행업무', '참여율 (%)'], colWidths: ['90px', '80px', '90px', '110px', '70px'],
+                extraCols: PEOPLE_EXTRA,   // 🧾 원본 F~U열 — 달마다 참여율(계산) + 합계 줄
                 rows: []    // 아래 getter — Summary 멤버 수만큼(빈 줄을 늘어놓지 않는다)
             }
         ]
@@ -841,22 +1059,11 @@
         put(S3, 'F6', f['환율 (원/$)']); put(S4, 'K8', f['환율 (원/$)']);
         put(S3, 'G7', f['목표 열 이름']); put(S3, 'H7', f['비교 열 이름']);
         // 추정재료비 — 서식 줄은 엑셀 줄이 정해져 있다(사람이 더한 줄은 양식에 자리가 없어 안 나간다)
-        var costByItem = {};
-        (V.t.dp_cost || []).forEach(function (row) { costByItem[row.cells[0] + '|' + row.cells[1]] = row; });
         window.DEV_COST_ROWS.forEach(function (r) {
-            var row = costByItem[r[0] + '|' + r[1]];
-            if (!row) return;
-            put(S3, 'G' + r[2], row.cells[2]); put(S3, 'H' + r[2], row.cells[3]); put(S3, 'I' + r[2], row.cells[4]);
+            ['G', 'H', 'I'].forEach(function (c) { put(S3, c + r[2], f['cost|' + r[2] + '|' + c]); });
         });
-        var invByItem = {};
-        (V.t.dp_invest || []).forEach(function (row) { invByItem[row.cells[0]] = row; });
-        window.DEV_INVEST_ROWS.forEach(function (r) {
-            var row = invByItem[r[0]];
-            if (!row) return;
-            if (r[1]) put(S4, r[1], row.cells[1]);
-            put(S4, r[2], row.cells[2]);
-            if (r[3]) put(S4, r[3], row.cells[3]);
-        });
+        // 4번 시트 — 사람이 적는 칸만(소계·금액은 양식 수식이 계산한다)
+        INV_FIELDS.forEach(function (fd) { put(S4, fd.key.slice(4), f[fd.key]); });
         put(S5, 'J4', f['개발인건비 (원)']);
         var months = _monthsBetween(f['참여 시작 월'], f['참여 끝 월']);
         months.forEach(function (mo, i) { put(S5, _colOf(5 + i) + '8', (String(mo.y).slice(2)) + '년 ' + mo.m + '월'); });
@@ -929,7 +1136,7 @@
     };
 
     // ── 📂 기존 개발발의서(.xlsx)·설계입력기준서(.docx) 불러오기 (2026-12-02 사용자 요청) ─────────────
-    //   원본저장의 **거꾸로** — 같은 칸 지도(DP_S1_CELLS·DEV_COST_ROWS·DEV_INVEST_ROWS / 양식의 {{칸}} 자리)로 읽는다.
+    //   원본저장의 **거꾸로** — 같은 칸 지도(DP_S1_CELLS·DEV_COST_ROWS·DEV_INVEST_LAYOUT / 양식의 {{칸}} 자리)로 읽는다.
     //   · 발의서는 브라우저에서(SheetJS) · 기준서는 백엔드 `/doc/docx-fill-parse`(양식 표식 자리로 원본을 읽는다).
     //   · 넣기 전에 무엇을 넣는지 한 번 묻는다. 파일에서 빈 칸은 넣지 않는다(앱 자동값을 지우지 않게).
     //   · 넣는 건 `_docSetField` — 자동값과 같으면 저장하지 않는다(원래 규칙). 표에 줄이 모자라면 사람 줄(＋)로 더한다.
@@ -1028,9 +1235,7 @@
             _pf(plan, '예상판매가 ($)', _xlsxCell(S3, 'G33'));
         }
         if (S4) {
-            window.DEV_INVEST_ROWS.forEach(function (r) {
-                [r[1], r[2], r[3]].forEach(function (ref) { if (ref) _pf(plan, 'inv|' + ref, _xlsxCell(S4, ref)); });
-            });
+            INV_FIELDS.forEach(function (fd) { _pf(plan, fd.key, _xlsxCell(S4, fd.key.slice(4))); });
         }
         if (S5) {
             _pf(plan, '개발인건비 (원)', _xlsxCell(S5, 'J4'));
