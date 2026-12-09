@@ -1169,9 +1169,9 @@
             'sec-email-label':         { ko:'🖥️ 이메일 서버 설정',                en:'🖥️ Email Server Settings' },
             'as-lbl-host':             { ko:'서버 주소',                          en:'Server' },
             'as-lbl-port':             { ko:'포트',                               en:'Port' },
-            'as-lbl-user':             { ko:'계정',                               en:'Account' },
+            'as-lbl-user':             { ko:'아이디',                             en:'ID' },
             'as-lbl-pass':             { ko:'비밀번호',                           en:'Password' },
-            'as-smtp-forcepop3-label': { ko:'수신(받기)은 POP3만 사용 — 계정에 IMAP 권한이 없을 때 체크', en:'Receive via POP3 only — check this if your account has no IMAP permission' },
+            'as-smtp-forcepop3-label': { ko:'받기는 POP3만 (IMAP 권한 없을 때)', en:'Receive via POP3 only (no IMAP permission)' },
             'as-lbl-recvhost': { ko:'받는 서버', en:'Receive host' },
             'as-smtp-recvhost-note': { ko:'받는(IMAP/POP3) 서버가 보내는(SMTP) 서버와 다를 때만 입력 — 비우면 기본 수신 서버를 씁니다.', en:'Fill in only if the receive (IMAP/POP3) host differs from the send (SMTP) host — blank uses the default receive host.' },
             'as-smtp-privacy-note':    { ko:'🔒 이 PC 브라우저에 저장 · 공용 PC 사용 비권장', en:'🔒 Stored in this browser · Not recommended on shared PCs' },
@@ -1191,8 +1191,7 @@
             // 📧➡️💬 [2026-11-02] 새 메일 → 텔레그램 알림
             'as-mw-label':             { ko:'📧 새 메일 알림',                    en:'📧 New-mail alerts' },
             'as-mw-sub':               { ko:'(그룹웨어 메일이 오면 텔레그램으로)', en:'(groupware mail → Telegram)' },
-            'as-mw-enabled-lbl':       { ko:'켜기 — 백엔드가 새 메일을 확인해 요약을 보냅니다',
-                                         en:'On — the backend checks for new mail and sends a digest' },
+            'as-mw-enabled-lbl':       { ko:'켜기',                               en:'On' },
             'as-mw-interval-lbl':      { ko:'확인 간격(분)',                      en:'Check every (min)' },
             'as-mw-quiet-lbl':         { ko:'조용한 시간',                        en:'Quiet hours' },
             'as-mw-test-btn':          { ko:'📨 지금 보내보기',                   en:'📨 Send now' },
@@ -1213,8 +1212,8 @@
         // [외부 도메인 발송 허용] 설명 문단 — <b> 태그가 섞여 있어 textContent가 아니라 innerHTML로 교체
         const _domainDesc = document.getElementById('sec-domain-desc');
         if (_domainDesc) _domainDesc.innerHTML = _en
-            ? '📌 <b>@kortek.co.kr</b> is always allowed to send. Other domains are <b style="color:#e03131;">blocked</b> by default — only checked domains will receive mail/messenger alarms.<br>(A safeguard to prevent alarms reaching outsiders until this is fully stabilized)'
-            : '📌 <b>@kortek.co.kr</b>은 항상 발송됩니다. 그 외 도메인은 기본적으로 <b style="color:#e03131;">차단</b>되며, 체크한 도메인만 메일/메신저 알람이 발송됩니다.<br>(안정화 전까지 외부인에게 알람이 나가는 것을 막기 위한 안전장치)';
+            ? '<b>@kortek.co.kr</b> always sends · other domains only when checked'
+            : '<b>@kortek.co.kr</b> 은 항상 발송 · 그 외는 체크한 도메인만';
 
         // [알람설정 섹션 접기/펼치기 화살표] 현재 열림 상태 유지하며 언어만 갱신
         ['sec-server','sec-email','sec-messenger','sec-domain'].forEach(sid => {

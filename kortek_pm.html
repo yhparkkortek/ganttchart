@@ -463,14 +463,14 @@
       <div style="display:grid; grid-template-columns:80px 1fr; gap:6px 10px; align-items:center; font-size:12px; margin-bottom:8px;">
         <label id="as-lbl-host">서버 주소</label><input id="as-smtp-host" class="u-input" style="padding:5px 8px; border:1px solid #ddd; border-radius:4px;">
         <label id="as-lbl-port">포트</label><input id="as-smtp-port" class="u-input" style="padding:5px 8px; border:1px solid #ddd; border-radius:4px;" placeholder="25">
-        <label id="as-lbl-user">계정</label><input id="as-smtp-user" class="u-input" style="padding:5px 8px; border:1px solid #ddd; border-radius:4px;" placeholder="user@kortek.co.kr">
+        <label id="as-lbl-user">아이디</label><input id="as-smtp-user" class="u-input" style="padding:5px 8px; border:1px solid #ddd; border-radius:4px;" placeholder="user@kortek.co.kr">
         <label id="as-lbl-pass">비밀번호</label><input id="as-smtp-pass" type="password" class="u-input" style="padding:5px 8px; border:1px solid #ddd; border-radius:4px;">
         <label id="as-lbl-recvhost">받는 서버</label><input id="as-smtp-recvhost" class="u-input" style="padding:5px 8px; border:1px solid #ddd; border-radius:4px;" placeholder="(비우면 기본 수신 서버)" data-en-ph="(blank = default receive host)">
       </div>
       <p id="as-smtp-recvhost-note" style="margin:-4px 0 8px; font-size:11px; color:#999;">받는(IMAP/POP3) 서버가 보내는(SMTP) 서버와 다를 때만 입력 — 비우면 기본 수신 서버를 씁니다.</p>
       <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:#555; margin:0 0 8px; cursor:pointer;">
         <input type="checkbox" id="as-smtp-forcepop3" style="cursor:pointer;">
-        <span id="as-smtp-forcepop3-label">수신(받기)은 POP3만 사용 — 계정에 IMAP 권한이 없을 때 체크</span>
+        <span id="as-smtp-forcepop3-label">받기는 POP3만 (IMAP 권한 없을 때)</span>
       </label>
       <p id="as-smtp-authblock" style="display:none; margin:0 0 8px; font-size:11.5px; color:#b1432f; line-height:1.55;"></p>
       <p id="as-smtp-privacy-note" style="margin:0 0 8px; font-size:11px; color:#999;">🔒 이 PC 브라우저에 저장 · 공용 PC 사용 비권장</p>
@@ -541,7 +541,7 @@
         </p>
         <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:#444; cursor:pointer;">
           <input type="checkbox" id="as-mw-enabled" onchange="window.mwSaveConfig()">
-          <span id="as-mw-enabled-lbl">켜기 — 백엔드가 새 메일을 확인해 요약을 보냅니다</span>
+          <span id="as-mw-enabled-lbl">켜기</span>
         </label>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px;">
           <span id="as-mw-interval-lbl" style="font-size:11.5px; color:#666;">확인 간격(분)</span>
@@ -575,10 +575,7 @@
       <span id="sec-domain-arrow" style="font-size:11px; color:#888;">▶ 펼치기</span>
     </div>
     <div id="sec-domain" style="display:none; padding:14px; border-top:1px solid #e8e8e8; max-height:48vh; overflow-y:auto;">
-      <p id="sec-domain-desc" style="margin:0 0 10px; font-size:11px; color:#888; line-height:1.5;">
-        📌 <b>@kortek.co.kr</b>은 항상 발송됩니다. 그 외 도메인은 기본적으로 <b style="color:#e03131;">차단</b>되며,
-        체크한 도메인만 메일/메신저 알람이 발송됩니다.<br>(안정화 전까지 외부인에게 알람이 나가는 것을 막기 위한 안전장치)
-      </p>
+      <p id="sec-domain-desc" style="margin:0 0 8px; font-size:11px; color:#888; line-height:1.5;"><b>@kortek.co.kr</b> 은 항상 발송 · 그 외는 체크한 도메인만</p>
       <div id="alarm-domain-list" style="display:flex; flex-direction:column; gap:5px; max-height:140px; overflow-y:auto; padding-right:2px;"></div>
     </div>
   </div>
@@ -2079,7 +2076,7 @@
 <script src="js/04g-core-app-upload-utils-2.js?v=2026120422mc"></script>
 <script src="js/04h-core-app-upload-utils-3.js?v=20261207qa9"></script>
 <script src="js/04i-core-app-upload-utils-4.js?v=2026120304gm"></script>
-<script src="js/04j-core-app-upload-utils-5.js?v=2026120901nr"></script>
+<script src="js/04j-core-app-upload-utils-5.js?v=2026120901ns"></script>
 <script src="js/04k-core-app-filter-export.js?v=2026112501k"></script>
 
 <script src="js/05-drive-sync-optimize.js?v=20261124a4"></script>
@@ -2759,7 +2756,7 @@
 
 <script src="js/34-storage-doctor.js?v=20261208u3"></script>
     <script src="js/35-material-cart.js?v=2026112831"></script>
-    <script src="js/36-sap-login.js?v=2026120901c"></script>
+    <script src="js/36-sap-login.js?v=2026120901d"></script>
     <script src="js/37-project-cache.js?v=2026112595"></script>
     <script src="js/38-bom-tab.js?v=20261204ucc"></script>
     <script src="js/39-groupware-calendar.js?v=2026120901c"></script>

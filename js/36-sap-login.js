@@ -62,41 +62,110 @@
     }
 
     function fieldRow(label, inner) {
-        return '<label style="display:flex; align-items:center; gap:8px; margin-bottom:9px; font-size:12px;">'
-            + '<span style="width:92px; flex:0 0 auto; color:#555;">' + label + '</span>' + inner + '</label>';
+        return '<label style="display:flex; align-items:center; gap:8px; margin-bottom:7px; font-size:12px;">'
+            + '<span style="width:72px; flex:0 0 auto; color:#555;">' + label + '</span>' + inner + '</label>';
+    }
+    // 단추가 든 줄은 <label> 로 감싸지 않는다 — 이름 글자를 누르면 안의 단추가 눌린다.
+    function divRow(label, inner) {
+        return '<div style="display:flex; align-items:center; gap:8px; margin-bottom:7px; font-size:12px;">'
+            + '<span style="width:72px; flex:0 0 auto; color:#555;">' + label + '</span>' + inner + '</div>';
     }
     const inputSt = 'flex:1; min-width:0; padding:6px 8px; border:1px solid #ccc; border-radius:6px; font-size:12px;';
     const btnSt = 'padding:7px 14px; border-radius:6px; font-size:12px; cursor:pointer; border:1px solid #ffe08a; background:#fff8e6; color:#7a5210;';
+
+    // 🧩 [2026-12-09 사용자 요청 "대부분 ID·PW 만 등록하면 되니 그것만 보이고, 나머지는 필요할 때"]
+    //    구역마다 '＋ 추가 정보' 칩 하나가 주소·접속 항목처럼 덜 쓰는 칸을 접어 둔다.
+    //    버튼 줄은 한 벌: [＋ 추가 정보] …(결과 글)… [🗑️] [🔌 테스트] [💾 저장].
+    function chipSt(on) {
+        return window._uiPillStyle ? window._uiPillStyle(on)
+            : 'padding:0 9px; line-height:20px; border-radius:11px; font-size:11px; cursor:pointer; border:1px solid #ccc; background:' + (on ? '#555' : '#fff') + '; color:' + (on ? '#fff' : '#555') + ';';
+    }
+    function moreBox(id, inner) {
+        return '<div id="' + id + '" style="display:none; border-top:1px dashed #e5e5e5; padding-top:8px; margin-top:2px;">' + inner + '</div>';
+    }
+    function btnRow(o) {
+        return '<div style="display:flex; gap:6px; align-items:center; margin-top:4px;">'
+            + (o.more ? '<button type="button" id="' + o.more + '-chip" onclick="window._loginMoreToggle(\'' + o.more + '\')" style="' + chipSt(false) + '">＋ ' + T('추가 정보', 'More') + '</button>' : '')
+            + '<span' + (o.msgId ? ' id="' + o.msgId + '"' : '') + ' style="flex:1; min-width:0; font-size:11px;"></span>'
+            + (o.del ? '<button type="button" title="' + T('설정 삭제', 'Delete settings') + '" onclick="' + o.del + '" style="' + btnSt + ' padding:7px 9px; background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️</button>' : '')
+            + (o.test ? '<button type="button" onclick="' + o.test + '" style="' + btnSt + '">🔌 ' + T('테스트', 'Test') + '</button>' : '')
+            + '<button type="button" onclick="' + o.save + '" style="' + btnSt + ' font-weight:bold;">' + (o.saveLabel || ('💾 ' + T('저장', 'Save'))) + '</button>'
+            + '</div>';
+    }
+    window._loginMoreToggle = function (id, force) {
+        var box = document.getElementById(id);
+        if (!box) return;
+        var open = (force === undefined) ? box.style.display === 'none' : !!force;
+        box.style.display = open ? 'block' : 'none';
+        var chip = document.getElementById(id + '-chip');
+        if (chip) { chip.style.cssText = chipSt(open); chip.textContent = (open ? '－ ' : '＋ ') + T('추가 정보', 'More'); }
+        _loginRefit();
+    };
+    // 📐 [2026-12-09 사용자 요청] 접고 펼 때마다 창 높이를 내용에 맞춘다(js/19 `_mreszRefit` — height 를 auto 로
+    //    풀고 화면을 넘으면 그때만 줄인다). 위치 기억·크기조절이 height 를 px 로 박아 두면 펼쳐도 안 늘었다.
+    //    ⚠️ 가운데 정렬(translate)이면 지금 자리로 먼저 못박는다 — 아니면 높이가 바뀔 때마다 위아래로
+    //       다시 가운데로 가서, 방금 누른 머리줄이 커서 밑에서 달아난다.
+    function _loginRefit() {
+        var b = document.getElementById('saplogin-box');
+        if (!b || !window._mreszRefit) return;
+        if (window._mreszIsShown && !window._mreszIsShown(b)) return;
+        if (b.style.transform && b.style.transform !== 'none') {
+            var r = b.getBoundingClientRect();
+            b.style.transform = 'none';
+            b.style.left = Math.round(r.left) + 'px';
+            b.style.top = Math.round(r.top) + 'px';
+        }
+        window._mreszRefit('saplogin-box');
+    }
+    window._loginRefit = _loginRefit;
 
     // ── 🔀 [2026-12-09 사용자 요청] 로그인·저장소 설정 + 알람 설정 = 한 창 ─────────────────
     //  알람 설정 모달(kortek_pm.html #alarm-settings-modal)의 칸들을 **id 그대로** 이 창으로 옮긴다.
     //  옮기기만 하므로 채우기(js/22b `_alarmSettingsFill`)·저장(`saveSmtpConfig`·`saveTelegramConfig`
     //  ·`mwSaveConfig`)·언어 전환(js/04j)이 그대로 돈다. 빈 껍데기 모달은 남지만 아무도 안 연다.
     function _mergeAlarmSections() {
-        var dst = document.getElementById('gwmail-fields');
-        var em = document.getElementById('sec-email');
-        if (dst && em && !dst.firstChild) {
-            var slot = document.getElementById('gwmail-msg-slot');
-            var msg = document.getElementById('as-smtp-save-msg');
+        var $ = function (id) { return document.getElementById(id); };
+        // 설명 글은 숨긴다(2026-12-09 사용자 요청 "꼭 필요한 설명만") — id 는 언어 전환(js/04j)이 찾으니 지우지 않는다.
+        var hide = function (el) { if (typeof el === 'string') el = $(el); if (el) el.style.display = 'none'; };
+        var vis = $('gwmail-fields'), more = $('gwmail-more');
+        if (vis && more && !vis.firstChild) {
+            var slot = $('gwmail-msg-slot'), msg = $('as-smtp-save-msg');
             if (slot && msg) slot.appendChild(msg);             // 저장 결과 글은 아래 버튼 줄로
-            var sb = document.getElementById('as-smtp-save-btn');
-            if (sb && sb.parentElement) sb.parentElement.style.display = 'none';   // 단추는 아래 💾 하나로
-            while (em.firstChild) dst.appendChild(em.firstChild);
-            var grid = dst.querySelector('div[style*="grid-template-columns"]');
-            if (grid) grid.style.gridTemplateColumns = '92px 1fr';   // 다른 구역 이름 칸(92px)과 맞춤
+            // 아이디·비밀번호만 보이는 칸에, 서버 주소·포트·받는 서버·POP3 는 '＋ 추가 정보' 안으로
+            var gridSt = 'display:grid; grid-template-columns:72px 1fr; gap:7px 8px; align-items:center; font-size:12px; margin-bottom:7px;';
+            var g1 = document.createElement('div'), g2 = document.createElement('div');
+            g1.style.cssText = gridSt; g2.style.cssText = gridSt;
+            var pair = function (g, l, i) { var a = $(l), b = $(i); if (a && b) { a.style.color = '#555'; g.appendChild(a); g.appendChild(b); } };
+            pair(g1, 'as-lbl-user', 'as-smtp-user'); pair(g1, 'as-lbl-pass', 'as-smtp-pass');
+            pair(g2, 'as-lbl-host', 'as-smtp-host'); pair(g2, 'as-lbl-port', 'as-smtp-port'); pair(g2, 'as-lbl-recvhost', 'as-smtp-recvhost');
+            vis.appendChild(g1);
+            if ($('as-smtp-authblock')) vis.appendChild($('as-smtp-authblock'));   // 인증 실패 잠금 안내는 늘 보여야 한다
+            more.appendChild(g2);
+            var fp = $('as-smtp-forcepop3'), fpl = fp && fp.closest('label');
+            if (fpl) more.appendChild(fpl);
+            hide('as-smtp-recvhost-note'); hide('as-smtp-privacy-note');
         }
-        var tail = document.getElementById('saplogin-alarm-tail');
+        var tail = $('saplogin-alarm-tail');
         if (tail && !tail.firstChild) {
             ['sec-messenger', 'sec-domain', 'sec-server'].forEach(function (id) {
-                var s = document.getElementById(id);
+                var s = $(id);
                 var box = s && s.parentElement;
                 if (!box) return;
                 box.style.marginBottom = '10px';
+                // 안쪽 스크롤(48vh)을 풀어 창 하나만 스크롤되게, 여백은 위 구역들과 같게
+                s.style.maxHeight = 'none'; s.style.overflowY = 'visible'; s.style.padding = '12px 14px';
                 tail.appendChild(box);
             });
+            // 💬 메신저 — 구역 머리와 같은 말을 되풀이하던 첫 줄은 숨기고 연결 상태 배지는 버튼 줄 앞으로
+            var badge = $('tg-status-badge'), ms = $('as-messenger-server-lbl'), tgBtn = $('as-tg-save-btn');
+            if (badge && tgBtn && tgBtn.parentElement) { badge.style.marginRight = 'auto'; tgBtn.parentElement.insertBefore(badge, tgBtn.parentElement.firstChild); }
+            if (ms && ms.parentElement && ms.parentElement.parentElement) hide(ms.parentElement.parentElement);
+            var rl = $('as-tg-recv-label');                     // 수신자 안내(설명뿐)
+            if (rl && rl.parentElement && rl.parentElement.parentElement) hide(rl.parentElement.parentElement);
+            hide('as-mw-sub'); hide('as-mw-note');
         }
         // 🌐 외부 도메인 허용은 옛 창의 아래 [저장]으로만 저장됐다 — 이 창엔 그 단추가 없으니 고르는 즉시 저장.
-        var dl = document.getElementById('alarm-domain-list');
+        var dl = $('alarm-domain-list');
         if (dl && !dl._autoSave) {
             dl._autoSave = true;
             dl.addEventListener('change', function (ev) {
@@ -151,94 +220,44 @@
                 //  ⚠️ DSM 은 비밀번호 실패가 쌓이면 계정이 아니라 **이 PC 의 IP 를 차단한다.**
                 //     그래서 한 번 실패하면 잠그고, 사람이 설정을 다시 저장할 때까지 재시도하지 않는다.
                 + secBox('saplogin-sec-nas', '🗄️', T('NAS(사내 저장소) 로그인', 'NAS (in-house storage) login'), '#6741d9', false, 'naslogin-state')
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('앱 데이터(프로젝트·설정·백업)가 저장되는 곳입니다. ⚠️ 비밀번호를 틀리면 <b>이 PC 의 접속 자체</b>가 차단되니 한 번만 시도합니다.',
-                    'Where app data (projects, settings, backups) is stored. ⚠️ Wrong passwords block <b>this PC</b>, so it is tried only once.')
-                + '</div>'
-                // ══ 🚀 기본 경로 — 아이디·비밀번호만 넣으면 끝 ═══════════════════
-                //  ⚠️⚠️ [2026-11-06, 사용자 지적] 이게 **기본**이어야 하는 이유:
-                //     NAS 로 데이터를 옮긴 건 한 번이지만 **PC 설정은 PC 마다 매번** 다시 한다
-                //     (`nas_login_config.json`·`docstore_config.json` 은 .gitignore, 각 PC 로컬).
-                //     새 PC·재설치·노트북 교체·신규 입사자마다 처음부터다. 그리고 맞출 게 넷이다 —
-                //     ①DSM 계정 ②앱 폴더 ③자료실 SMB 경로(①과 **전혀 다른 길**) ④저장소 모드.
-                //     아래 '직접 입력'은 그중 **①만** 한다. 그게 맨 위에 "NAS 로그인"이라는 이름으로
-                //     먼저 보이던 동안, 그걸 채운 PC 가 "🗄️ 는 뜨는데 프로젝트가 안 열린다 /
-                //     사양서가 안 열린다" 로 끝났다(2026-11-04·11-05 팀원 신고 두 건).
-                //     → 넷을 다 밟는 `/nas/setup` 을 기본으로 올리고 수동은 고급으로 내린다.
-                //        고를 수 있게 둔 것 자체가 반쪽 설정의 입구였다.
-                + '<div id="naslogin-quick" style="border:1px solid #d0bfff; background:#f8f5ff;'
-                + ' border-radius:8px; padding:10px 11px 2px; margin:0 0 10px;">'
+                // 🧩 [2026-12-09 사용자 요청] 보이는 건 아이디·비밀번호뿐 — 주소·문서 저장소·직접 입력(고급)은 '＋ 추가 정보' 안.
+                //    주소가 비어 있으면(nas_defaults.json 없는 새 PC) `_nasQuickPrefill` 이 저절로 펼친다.
+                //    '저장소: 사내 NAS' 줄은 뺐다 — 저장소는 NAS 하나뿐이라 늘 같은 답이다(STORAGE_POLICY.nasOnly).
+                //    설명 문구도 뺐다. ⚠️ 규칙은 그대로: DSM 은 비밀번호 실패가 쌓이면 이 PC 의 IP 를 차단하므로
+                //    한 번 실패하면 재시도하지 않는다(백엔드 `_LOGIN_POLICY`).
+                //  🚀 [연결하기] = `/nas/setup` — 계정·앱 폴더·자료실 경로까지 한 번에 맞춘다(2026-11-06 기본 경로).
+                + '<div id="naslogin-quick">'
                 + fieldRow(T('아이디', 'ID'), '<input id="nasq-user" autocomplete="off" style="' + inputSt + '">')
                 + fieldRow(T('비밀번호', 'Password'), '<input id="nasq-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + fieldRow(T('NAS 주소', 'NAS address'),
-                    '<input id="nasq-host" autocomplete="off" style="' + inputSt + '" placeholder="' + T('담당자가 알려준 주소', 'the address you were given') + '">')
-                // 🗑️ [2026-11-09] `📄 기본설정 파일`·`📤 설정 코드 복사`·`설정 코드 붙여넣기` 삭제.
-                //    실측으로 **필요가 없다**: `/nas/setup` 은 주소·아이디·비밀번호만 받으면
-                //    앱 폴더를 스스로 찾고(`find_app_folder` — 이 NAS 에선 31곳을 4.0초에 훑어
-                //    **정확히 1곳**), 자료실 경로·포트·HTTPS 까지 거기서 만들어 쓴다.
-                //    사용자가 팀원 PC 에서 **주소만 넣고 연결** 해서 확인했다.
-                //    ⚠️ `nas_defaults.json` 을 **읽는** 쪽은 남긴다 — 있으면 주소를 미리 채워
-                //    주고(`/nas/status.defaults` → `_nasQuickPrefill`), 설치 스크립트도 그 파일을
-                //    옆에 두면 같이 깐다. 만드는 UI 만 없앤 것이다.
-                + '<div id="nasq-log" style="display:none; font-size:11.5px; line-height:1.6; margin:0 0 8px;"></div>'
-                + '<div style="display:flex; gap:6px; justify-content:flex-end; align-items:center; margin-bottom:8px;">'
-                + '<button onclick="window._nasQuickRun()" style="' + btnSt + ' font-weight:bold; background:#efe6ff; border-color:#b197fc; color:#5f3dc4;">🚀 '
-                + T('연결하기', 'Connect') + '</button></div></div>'
-                + '<div id="naslogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                // 🔀 저장소 고르기 — Drive 모드에서 **들어가는 길**은 여기뿐이다.
-                //    (헤더 배지는 nas/mirror 일 때만 뜬다 — 아직 안 옮긴 팀원 화면에
-                //     못 보던 아이콘이 생기면 그것만으로 연락이 온다)
-                + '<div style="border-top:1px dashed #e5e5e5; margin:10px 0 9px;"></div>'
-                + '<label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:12px;">'
-                + '<span style="width:92px; flex:0 0 auto; color:#555;">' + T('저장소', 'Storage') + '</span>'
-                + '<span id="storage-mode-now" style="flex:1; min-width:0; color:#333;"></span>'
-                // 🗄️ [2026-11-04] 고르기 버튼을 뺐다 — 저장소는 팀 전체가 같은 곳이어야 한다.
-                //    (비상 탈출구는 콘솔 한 줄로 남겨 뒀다 — docs/nas-dsm.md)
-                + '<button hidden style="' + btnSt
-                + ' padding:6px 10px;">🔀 ' + T('바꾸기', 'Change') + '</button></label>'
-                // 📁 문서 저장소(사양서·도면) — **메뉴 어디에도 들어가는 길이 없었다.**
-                //    `_dsOpenSettings()` 는 있는데 부르는 곳이 js/48 의 오류 화면뿐이라,
-                //    자료실이 NAS 로 옮겨간 뒤 팀원이 경로를 바꿀 방법이 없었다(2026-11-04).
-                //    NAS 설정과 한 화면에 둔다 — 팀원이 볼 곳이 하나여야 한다.
-                + '<label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:12px;">'
-                + '<span style="width:92px; flex:0 0 auto; color:#555;">' + T('문서 저장소', 'Doc store') + '</span>'
-                + '<span id="docstore-root-now" style="flex:1; min-width:0; color:#333; overflow:hidden;'
-                + ' text-overflow:ellipsis; white-space:nowrap;" title=""></span>'
-                + '<button onclick="window._dsOpenSettings && window._dsOpenSettings()" style="' + btnSt
-                + ' padding:6px 10px;">📁 ' + T('설정', 'Settings') + '</button></label>'
-                // ── 🔧 직접 입력(고급) — 자동이 못 고른 경우에만 ─────────────────
-                //  ⚠️ 지우지 않고 **접어 둔다**: 앱 폴더 후보가 여러 개면 `/nas/setup` 은
-                //     스스로 정하지 않고 사람에게 넘긴다(그게 맞다). 그때 고르는 자리가 여기다.
-                + '<div style="border-top:1px dashed #e5e5e5; margin:10px 0 8px;"></div>'
-                + '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">'
-                + '<span style="font-size:11.5px; color:#888;">🔧 ' + T('직접 입력 (고급)', 'Manual entry (advanced)') + '</span>'
-                + '<button id="nasadv-toggle" onclick="window._nasAdvToggle()" style="' + btnSt + ' padding:4px 9px;">'
-                + T('열기', 'Open') + '</button></div>'
-                + '<div id="naslogin-adv" style="display:none;">'
-                + '<div style="font-size:11px; color:#b06b00; margin:0 0 8px; line-height:1.5;">'
-                + T('⚠️ 여기는 <b>계정만</b> 맞춥니다 — 앱 폴더·자료실 경로는 따로 지정해야 합니다. '
-                    + '위 <b>연결하기</b>가 앱 폴더를 혼자 못 정했을 때만 쓰세요.',
-                    '⚠️ This sets the <b>account only</b> — the app folder and doc-store path must be set separately. '
-                    + 'Use it only when Connect could not pick the app folder.')
                 + '</div>'
-                + fieldRow(T('주소', 'Address'),
-                    '<input id="naslogin-host" autocomplete="off" style="' + inputSt + '" placeholder="' + T('예: nas.사내주소', 'e.g. nas.internal') + '">'
-                    + '<span style="font-size:11px; color:#777;">:</span>'
-                    + '<input id="naslogin-port" inputmode="numeric" style="width:62px; padding:6px 8px; border:1px solid #ccc; border-radius:6px; font-size:12px;" placeholder="5001">'
-                    + '<label style="display:flex; align-items:center; gap:4px; font-size:11.5px; color:#555; white-space:nowrap;">'
-                    + '<input type="checkbox" id="naslogin-https" checked> HTTPS</label>')
-                + fieldRow(T('아이디', 'ID'), '<input id="naslogin-user" autocomplete="off" style="' + inputSt + '">')
-                + fieldRow(T('비밀번호', 'Password'), '<input id="naslogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + fieldRow(T('앱 폴더', 'App folder'),
-                    '<input id="naslogin-root" autocomplete="off" style="' + inputSt + '" data-en-ph="/shared-folder/KORTEK_PM" placeholder="/공유폴더/KORTEK_PM">'
-                    + '<button onclick="window._nasPickRoot()" style="' + btnSt + ' padding:6px 10px;">📂 ' + T('찾기', 'Browse') + '</button>')
-                + '<div id="naslogin-cands" style="display:none; max-height:132px; overflow:auto; border:1px solid #e0e0e0; border-radius:6px; margin:-4px 0 10px; font-size:11.5px;"></div>'
-                + '<div style="display:flex; gap:8px;">'
-                + '<button onclick="window._nasLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
-                + '<span style="flex:1;"></span>'
-                + '<button onclick="window._nasLoginTest()" style="' + btnSt + '">🔌 ' + T('연결 테스트', 'Test') + '</button>'
-                + '<button onclick="window._nasLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div></div>'
+                + moreBox('nas-more',
+                    fieldRow(T('NAS 주소', 'NAS address'),
+                        '<input id="nasq-host" autocomplete="off" style="' + inputSt + '" placeholder="' + T('담당자가 알려준 주소', 'the address you were given') + '">')
+                    // 📁 문서 저장소(사양서·도면) — 앱 데이터(NAS API)와 **다른 길**(SMB)이라 따로 보여준다.
+                    + divRow(T('문서 저장소', 'Doc store'),
+                        '<span id="docstore-root-now" style="flex:1; min-width:0; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title=""></span>'
+                        + '<button type="button" onclick="window._dsOpenSettings && window._dsOpenSettings()" style="' + btnSt + ' padding:4px 9px;">📁 ' + T('설정', 'Settings') + '</button>')
+                    // 🔧 직접 입력(고급) — 앱 폴더 후보가 여럿이라 [연결하기]가 스스로 못 정했을 때 고르는 자리.
+                    + divRow('', '<button type="button" id="nasadv-toggle" onclick="window._nasAdvToggle()" style="' + chipSt(false) + '">🔧 ' + T('직접 입력 (고급)', 'Manual entry (advanced)') + '</button>')
+                    + '<div id="naslogin-adv" style="display:none;">'
+                    + fieldRow(T('주소', 'Address'),
+                        '<input id="naslogin-host" autocomplete="off" style="' + inputSt + '" placeholder="' + T('예: nas.사내주소', 'e.g. nas.internal') + '">'
+                        + '<span style="font-size:11px; color:#777;">:</span>'
+                        + '<input id="naslogin-port" inputmode="numeric" style="width:62px; padding:6px 8px; border:1px solid #ccc; border-radius:6px; font-size:12px;" placeholder="5001">'
+                        + '<label style="display:flex; align-items:center; gap:4px; font-size:11.5px; color:#555; white-space:nowrap;">'
+                        + '<input type="checkbox" id="naslogin-https" checked> HTTPS</label>')
+                    + fieldRow(T('아이디', 'ID'), '<input id="naslogin-user" autocomplete="off" style="' + inputSt + '">')
+                    + fieldRow(T('비밀번호', 'Password'), '<input id="naslogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
+                    + fieldRow(T('앱 폴더', 'App folder'),
+                        '<input id="naslogin-root" autocomplete="off" style="' + inputSt + '" data-en-ph="/shared-folder/KORTEK_PM" placeholder="/공유폴더/KORTEK_PM">'
+                        + '<button type="button" onclick="window._nasPickRoot()" style="' + btnSt + ' padding:6px 10px;">📂 ' + T('찾기', 'Browse') + '</button>')
+                    + '<div id="naslogin-cands" style="display:none; max-height:132px; overflow:auto; border:1px solid #e0e0e0; border-radius:6px; margin:-4px 0 10px; font-size:11.5px;"></div>'
+                    + btnRow({ del: 'window._nasLoginDelete()', test: 'window._nasLoginTest()', save: 'window._nasLoginSave()' })
+                    + '<div style="height:8px;"></div>'
+                    + '</div>')
+                + '<div id="nasq-log" style="display:none; font-size:11.5px; line-height:1.6; margin:0 0 6px;"></div>'
+                + '<div id="naslogin-status" style="display:none; font-size:11.5px; margin:4px 0 6px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + btnRow({ more: 'nas-more', save: 'window._nasQuickRun()', saveLabel: '🚀 ' + T('연결하기', 'Connect') })
                 + secEnd
                 // ── 🏢 그룹웨어·이메일 ─────────────────────────────────────
                 //  🔀 [2026-12-09 사용자 요청 "그룹웨어와 메일 비번·아이디는 같이 쓰는데 메뉴가 분리돼 있다"]
@@ -249,58 +268,36 @@
                 //     채우기(`_alarmSettingsFill`)·저장(`saveSmtpConfig`)·언어 전환 코드를 안 고치려고.
                 //  ⚠️ 그룹웨어 로그인은 실패 후에만 CAPTCHA 가 뜨므로 **한 번만** 시도한다(옛 규칙 그대로).
                 + secBox('saplogin-sec-gw', '🏢', T('그룹웨어·이메일 자동 설정', 'Groupware & email auto-setup'), '#5b3fa3', false, 'gwlogin-state')
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('그룹웨어와 회사 메일은 <b>같은 아이디·비밀번호</b>를 씁니다 — 여기서 한 번 저장하면 둘 다 저장됩니다. 그룹웨어 로그인은 실패하면 보안문자가 떠서 <b>한 번만</b> 시도합니다.',
-                    'Groupware and company mail use <b>the same ID and password</b> — saving here saves both. Groupware login is tried only <b>once</b> (a failure triggers a CAPTCHA).')
-                + '</div>'
                 // 그룹웨어 전용 입력칸은 숨겨 둔다 — `_gwLoginRefresh`/`_gwLoginTest` 가 이 id 를 읽고 쓴다.
                 + '<div style="display:none;"><input type="hidden" id="gwlogin-user"><input type="hidden" id="gwlogin-pw"></div>'
+                // 아이디·비밀번호(메일 칸 as-smtp-user/pass)는 여기, 서버 주소·포트·받는 서버·POP3 는 '＋ 추가 정보' 안 —
+                // 둘 다 `_mergeAlarmSections` 가 옛 알람 설정 모달에서 id 그대로 옮겨 붙인다.
                 + '<div id="gwmail-fields"></div>'
-                + '<div id="gwlogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                + '<div style="display:flex; gap:8px; align-items:center;">'
-                + '<span id="gwmail-msg-slot" style="flex:1; min-width:0; font-size:11px;"></span>'
-                + '<button onclick="window._gwMailTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
-                + '<button onclick="window._gwMailSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div>'
+                + moreBox('gwmail-more', '')
+                + '<div id="gwlogin-status" style="display:none; font-size:11.5px; margin:4px 0 6px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + btnRow({ more: 'gwmail-more', msgId: 'gwmail-msg-slot', test: 'window._gwMailTest()', save: 'window._gwMailSave()' })
                 + secEnd
                 // ── 🧑‍💼 인사관리(kInsa) ─────────────────────────────────────
                 //  http://insa.kortek.co.kr — SAP·그룹웨어와 같은 "사외 시스템 자동 로그인" 묶음.
                 //  ⚠️ 그룹웨어와 같은 보수적 규칙: **한 번만** 시도하고 실패하면 재시도하지 않는다.
                 //     이 시스템이 몇 번 틀리면 잠기는지 우리가 모르기 때문이다(모르면 안 한다).
                 + secBox('saplogin-sec-insa', '🧑‍💼', T('인사관리 자동 로그인', 'HR (kInsa) auto-login'), '#1a6b73', false, 'insalogin-state')
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('아이디는 <b>사번</b>입니다. 그룹웨어와 같은 창에서 열리며, 한 번만 시도합니다.',
-                    'ID is your <b>employee number</b>. Opens in the same window as groupware; tried only once.')
-                + '</div>'
-                + fieldRow(T('아이디(사번)', 'ID (emp. no.)'), '<input id="insalogin-user" autocomplete="off" style="' + inputSt + '" placeholder="' + T('예: 12345', 'e.g. 12345') + '">')
+                + fieldRow(T('아이디', 'ID'), '<input id="insalogin-user" autocomplete="off" style="' + inputSt + '" placeholder="' + T('사번', 'Employee no.') + '">')
                 + fieldRow(T('비밀번호', 'Password'), '<input id="insalogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + '<div id="insalogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                + '<div style="display:flex; gap:8px;">'
-                + '<button onclick="window._insaLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
-                + '<span style="flex:1;"></span>'
-                + '<button onclick="window._insaLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
-                + '<button onclick="window._insaLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div>'   // ⚠ 인사 버튼 행(flex)을 **여기서 닫는다** — 안 닫고 다음 섹션을 붙였다가
-                             //   모든 글자가 flex 항목이 돼 **한 자씩 세로로** 깨졌다(화면으로 확인).
+                + '<div id="insalogin-status" style="display:none; font-size:11.5px; margin:4px 0 6px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + btnRow({ del: 'window._insaLoginDelete()', test: 'window._insaLoginTest()', save: 'window._insaLoginSave()' })
                 + secEnd
                 // 🔢 [2026-12-09 사용자 요청] 구역 순서 = NAS · 그룹웨어·이메일 · 인사 · SAP · JIRA · (알람)
                 + secBox('saplogin-sec-sap', '🏭', T('SAP 자동 로그인', 'SAP auto-login'), '#1971c2', false)
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('SAP 이 꺼져 있을 때 이 계정으로 자동 로그인합니다. 비밀번호는 이 PC 에만 암호화 저장됩니다.',
-                    'Auto-logs in to SAP with this account when it is closed. Password is stored encrypted on this PC only.')
-                + '</div>'
-                + fieldRow(T('접속 항목', 'Connection'), '<input id="saplogin-sysname" list="saplogin-entries" style="' + inputSt + '" placeholder="SAP Logon 목록의 이름" data-en-ph="Name in the SAP Logon list" value="' + esc(DEF('sysname')) + '"><datalist id="saplogin-entries"></datalist>')
-                + fieldRow(T('클라이언트', 'Client'), '<input id="saplogin-client" maxlength="3" style="' + inputSt + '" placeholder="예: 100 (비워도 됨)" data-en-ph="e.g. 100 (optional)" value="' + esc(DEF('client')) + '">')
-                + fieldRow(T('사용자 ID', 'User ID'), '<input id="saplogin-user" autocomplete="off" style="' + inputSt + '">')
+                + fieldRow(T('아이디', 'User ID'), '<input id="saplogin-user" autocomplete="off" style="' + inputSt + '">')
                 + fieldRow(T('비밀번호', 'Password'), '<input id="saplogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + fieldRow(T('언어', 'Language'), '<input id="saplogin-lang" maxlength="2" style="' + inputSt + '" value="' + esc(DEF('language') || 'KO') + '">')
-                + '<div id="saplogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                + '<div style="display:flex; gap:8px;">'
-                + '<button onclick="window._sapLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
-                + '<span style="flex:1;"></span>'
-                + '<button onclick="window._sapLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
-                + '<button onclick="window._sapLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div>'
+                // 접속 항목·클라이언트·언어는 팀 공통값(SAP_LOGIN_DEFAULTS)이 미리 들어가 있어 '＋ 추가 정보' 안에 둔다.
+                + moreBox('sap-more',
+                    fieldRow(T('접속 항목', 'Connection'), '<input id="saplogin-sysname" list="saplogin-entries" style="' + inputSt + '" placeholder="SAP Logon 목록의 이름" data-en-ph="Name in the SAP Logon list" value="' + esc(DEF('sysname')) + '"><datalist id="saplogin-entries"></datalist>')
+                    + fieldRow(T('클라이언트', 'Client'), '<input id="saplogin-client" maxlength="3" style="' + inputSt + '" placeholder="예: 100 (비워도 됨)" data-en-ph="e.g. 100 (optional)" value="' + esc(DEF('client')) + '">')
+                    + fieldRow(T('언어', 'Language'), '<input id="saplogin-lang" maxlength="2" style="' + inputSt + '" value="' + esc(DEF('language') || 'KO') + '">'))
+                + '<div id="saplogin-status" style="display:none; font-size:11.5px; margin:4px 0 6px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + btnRow({ more: 'sap-more', del: 'window._sapLoginDelete()', test: 'window._sapLoginTest()', save: 'window._sapLoginSave()' })
                 + secEnd
                 // ── 🪐 JIRA(Kortek Issue Tracker) ─────────────────────────────
                 //  http://jira.kortek.co.kr — Jira Server 5.2.11(2013년 빌드, PAT 없음, 실측).
@@ -308,19 +305,10 @@
                 //  ⚠️ CAPTCHA/계정잠금 정책을 모르므로 그룹웨어·인사관리와 같은 보수적 규칙:
                 //     **한 번만** 시도하고 실패하면 재시도하지 않는다.
                 + secBox('saplogin-sec-jira', '🪐', T('JIRA 로그인', 'JIRA login'), '#8b5a00', false, 'jiralogin-state')
-                + '<div style="font-size:11px; color:#888; margin-bottom:10px; line-height:1.5;">'
-                + T('이 JIRA는 <b>HTTP(암호화 없음)</b>이고 몇 번 틀리면 잠기는지 모릅니다 — <b>한 번만</b> 시도합니다.',
-                    'This JIRA is <b>HTTP (unencrypted)</b> and its lockout policy is unknown — tried only <b>once</b>.')
-                + '</div>'
                 + fieldRow(T('아이디', 'ID'), '<input id="jiralogin-user" autocomplete="off" style="' + inputSt + '">')
                 + fieldRow(T('비밀번호', 'Password'), '<input id="jiralogin-pw" type="password" autocomplete="new-password" style="' + inputSt + '">')
-                + '<div id="jiralogin-status" style="display:none; font-size:11.5px; margin:4px 0 10px; line-height:1.5; white-space:pre-wrap;"></div>'
-                + '<div style="display:flex; gap:8px;">'
-                + '<button onclick="window._jiraLoginDelete()" style="' + btnSt + ' background:#fdecea; color:#a3281c; border-color:#f0b4ad;">🗑️ ' + T('설정 삭제', 'Delete') + '</button>'
-                + '<span style="flex:1;"></span>'
-                + '<button onclick="window._jiraLoginTest()" style="' + btnSt + '">🔌 ' + T('로그인 테스트', 'Test login') + '</button>'
-                + '<button onclick="window._jiraLoginSave()" style="' + btnSt + ' font-weight:bold;">💾 ' + T('저장', 'Save') + '</button>'
-                + '</div>'
+                + '<div id="jiralogin-status" style="display:none; font-size:11.5px; margin:4px 0 6px; line-height:1.5; white-space:pre-wrap;"></div>'
+                + btnRow({ del: 'window._jiraLoginDelete()', test: 'window._jiraLoginTest()', save: 'window._jiraLoginSave()' })
                 + secEnd
                 // ── 🔔 알람(메신저·외부 도메인·설치 안내) — 알람 설정 모달에서 옮겨 온다(`_mergeAlarmSections`) ──
                 + '<div id="saplogin-alarm-tail"></div>'
@@ -329,6 +317,16 @@
             if (window._makeDraggable) window._makeDraggable('saplogin-box', 'saplogin-drag');
             if (window._bindClickToFront) window._bindClickToFront('saplogin-modal');
             _mergeAlarmSections();
+            if (window._toggleAlarmSection && !window._toggleAlarmSection._loginRefit) {
+                var _origToggle = window._toggleAlarmSection;
+                window._toggleAlarmSection = function (id) {
+                    var r = _origToggle.apply(this, arguments);
+                    var el = document.getElementById(id);
+                    if (el && el.closest && el.closest('#saplogin-box')) _loginRefit();
+                    return r;
+                };
+                window._toggleAlarmSection._loginRefit = true;
+            }
         }
         wrap.style.display = 'block';
         if (window.bringModalToFront) window.bringModalToFront('saplogin-modal');
@@ -336,6 +334,8 @@
         document.getElementById('saplogin-pw').value = '';
         if (window._alarmSettingsFill) window._alarmSettingsFill();   // 메일·메신저·도메인 칸 채우기(js/22b)
         if (focusSec) window._loginSecOpen(focusSec);
+        // 열 때도 내용에 맞춘다 — 위치 기억이 옛 높이를 px 로 되살린 경우(js/19 _modalPosRestore 는 보인 뒤에 돈다)
+        _loginRefit(); setTimeout(_loginRefit, 120);
         // 현재 저장 상태 + SAP Logon 접속 항목 목록
         try {
             const [cfg, ent] = await Promise.all([
@@ -429,6 +429,7 @@
         var u = (uEl.value || '').trim();
         if (u && u.indexOf('@') < 0 && _mailDomOf(hEl.value)) uEl.value = u + '@' + _mailDomOf(hEl.value);
         if (!uEl.value.trim() || !pEl.value || !hEl.value.trim()) {
+            if (!hEl.value.trim()) window._loginMoreToggle('gwmail-more', true);
             gwStatus('⚠️ ' + T('서버 주소·아이디·비밀번호를 모두 입력해주세요.', 'Enter the server, ID and password.'), 'err');
             return false;
         }
@@ -840,7 +841,7 @@
     // Drive 를 쓰는 사람에게는 **여기가 유일하게 확인할 수 있는 자리**다.
     function paintStorageNow() {
         var el = document.getElementById('storage-mode-now');
-        if (!el) return;
+        if (!el) { paintDocStoreNow(); return; }   // 2026-12-09 '저장소' 줄은 뺐다(NAS 하나뿐) — 문서 저장소만
         // ⚠️⚠️ [2026-11-06] 여기서 localStorage 를 **직접** 읽고 `|| 'drive'` 로 떨어뜨리고 있었다.
         //    플래그가 없으면 앱은 NAS 로 도는데(STORAGE_POLICY.nasOnly) 이 줄만 "☁️ 구글
         //    드라이브"라고 말했다 — 즉 **설정창이 실제와 다른 저장소를 알려 주고 있었다**
@@ -1157,7 +1158,8 @@
         var open = box.style.display === 'none';
         box.style.display = open ? 'block' : 'none';
         var tb = document.getElementById('nasadv-toggle');
-        if (tb) tb.textContent = open ? T('닫기', 'Close') : T('열기', 'Open');
+        if (tb) tb.style.cssText = chipSt(open);
+        _loginRefit();
     };
 
     // ⚠️ [2026-11-06] 기본 경로가 **처음부터 펼쳐져 있게** 바뀌면서, 예전에 '열기'를 누를 때만
@@ -1193,6 +1195,7 @@
                 // 비밀번호를 또 적게 하면, 그 자리가 곧 오타가 쌓이는 자리가 된다.
                 if (pe) pe.placeholder = T('(저장됨 — 바꿀 때만 입력)', '(saved — type only to change)');
             }
+            if (h && !h.value.trim()) window._loginMoreToggle('nas-more', true);
         }).catch(function () { /* 백엔드가 없으면 전환 때 그대로 알려준다 */ });
     };
 
@@ -1240,6 +1243,7 @@
         var m = /^\s*(https?):\/\/([^/:\s]+)(?::(\d+))?/i.exec(host);
         if (m) { https = m[1].toLowerCase() === 'https'; host = m[2]; if (m[3]) port = m[3]; }
         if (!host || !user || (!pw && !window._nasQuickConfigured)) {
+            if (!host) window._loginMoreToggle('nas-more', true);
             nasStatus('⚠️ ' + T('아이디·비밀번호·주소를 모두 넣어주세요.', 'Enter the ID, password and address.'), 'err');
             return;
         }
