@@ -334,7 +334,8 @@
                 ok('엑셀에 사람이 적은 값이 들어간다',
                    aoa.some(function (r) { return String(r[1] || '').indexOf('36 (24고객') >= 0; }));
                 ok('엑셀에 주요자재 표가 들어간다',
-                   aoa.some(function (r) { return r[0] === 'LCM(Panel)' && r[1] === '131475'; }));
+                   // 표 줄 맨 앞은 No.(2026-12-01 행 조작 통일 — `_docTblAoa` 가 번호를 붙인다)
+                   aoa.some(function (r) { return r[1] === 'LCM(Panel)' && r[2] === '131475'; }));
                 ok('구역 제목이 엑셀에도 있다',
                    aoa.some(function (r) { return r.length === 1 && r[0] === '# 주요자재'; }));
                 // 진짜 바이트로 만들어 zip 을 뜯어 본다
@@ -380,8 +381,11 @@
             eq('Lv = Brightness(Centre. Min)', q2('Lv').value, '500~550');
             eq('FW Ver = F/W Version', q2('FW Ver').value, 'TULW138IS02');
             eq('EDID = EDID Check Sum', q2('EDID CHECK SUM').value, 'DP 0x36');
-            ok('Customer SPEC 보탬 항목이 카탈로그에 있다',
-               (window.BS_EXTRA_ITEMS || []).length === 2, JSON.stringify(window.BS_EXTRA_ITEMS));
+            // 보탬 항목은 그 뒤 계속 늘었다(ESD·Screen·Touch… 2026-12-01) — 개수가 아니라 이 문서가 읽는 둘이 있는지 본다
+            ok('Customer SPEC 보탬 항목이 카탈로그에 있다(F/W Version · EDID Check Sum)',
+               ['F/W Version', 'EDID Check Sum'].every(function (t) {
+                   return (window.BS_EXTRA_ITEMS || []).some(function (x) { return x.type === t || x.sub === t; });
+               }), JSON.stringify((window.BS_EXTRA_ITEMS || []).map(function (x) { return x.sub || x.type; })));
 
             // ── D-4. 📦 샘플 출고 이력 · 🔎 그룹웨어 의뢰서 고르기 ──
             LOG.push(''); LOG.push('── D-4. 샘플 출고 이력 ──');
@@ -559,8 +563,10 @@
             window.tabData.mcUnits = [];
             window.mcActiveUnit = '';
             window._docPick('proto-req'); await sleep(30);
-            ok('모델을 하나도 안 늘린 프로젝트는 모델 바가 안 보인다',
-               !document.getElementById('doc-header-tools').querySelector('.unit-cycle-btn[onclick*="docCycleUnit"]'));
+            // 모델 바는 2026-12-04 부터 순환 버튼이 아니라 드롭다운 트리거(`#doc-unit-trigger` — 글자 = 모델명 + ▾)
+            var unitTrig = function () { return document.getElementById('doc-unit-trigger'); };
+            var unitTxt = function () { var b = unitTrig(); return b ? b.textContent.replace('▾', '').trim() : ''; };
+            ok('모델을 하나도 안 늘린 프로젝트는 모델 바가 안 보인다', !unitTrig());
             window.tabData.mcUnits = ['MVD', 'TVD'];
             // ⚠️ 2026-11-17 부터 제품구분자는 **Summary 모델 카드가 쓰는 것만** 남는다 — 그리기(populateTabData)마다
             //    `_mcPruneOrphanUnits`(js/22g)가 카드 없는 이름을 목록에서 뺀다. 카드 없이 mcUnits 만 넣으면
@@ -570,9 +576,8 @@
                 { unitId: 'TVD', materials: [] }];
             window.mcActiveUnit = 'MVD';
             window._docRender(); await sleep(30);
-            var unitBtn = document.getElementById('doc-header-tools').querySelector('.unit-cycle-btn[onclick*="docCycleUnit"]');
-            ok('모델이 둘 이상이면 모델 바가 보인다', !!unitBtn, document.getElementById('doc-header-tools').textContent);
-            ok('모델 바에 지금 모델명이 보인다', unitBtn && unitBtn.textContent.trim() === 'MVD', unitBtn && unitBtn.textContent);
+            ok('모델이 둘 이상이면 모델 바가 보인다', !!unitTrig(), document.getElementById('doc-header-tools').textContent);
+            eq('모델 바에 지금 모델명이 보인다', unitTxt(), 'MVD');
             // ⚠️ '기구 담당자'는 자동값(`meta.기구담당자`)이 있는 칸이라 **프로젝트 전체 공통값**을
             //    보여 주는 게 맞다(위 B절에서 이미 확인) — 모델별 분리를 보려면 자동값도 없고
             //    위 섹션에서 손댄 적도 없는 깨끗한 칸('제작 회차')으로 확인해야 한다
@@ -584,8 +589,7 @@
             ok('MVD 문서 열쇠엔 #MVD 가 붙는다', 'proto-req#MVD' in window.tabData.documents);
             window.docCycleUnit();                    // MVD → TVD
             eq('다음 모델로 전환된다', window.mcActiveUnit, 'TVD');
-            ok('모델 바 글자도 같이 바뀐다',
-               document.getElementById('doc-header-tools').querySelector('.unit-cycle-btn[onclick*="docCycleUnit"]').textContent.trim() === 'TVD');
+            eq('모델 바 글자도 같이 바뀐다', unitTxt(), 'TVD');
             var q3 = function (k) { return document.querySelector('#doc-page-body input[data-doc-key="' + k + '"]'); };
             ok('새 모델은 그 모델만의 문서라 전 모델 값을 안 보여준다(값이 비어 있다)',
                !q3(FK).value, q3(FK).value);
@@ -719,7 +723,8 @@
             window._docPick('label-spec'); await sleep(30);
             window._docRoundGo(1); await sleep(30);
             ok('PROTO B 로 넘어간다', window._docState.round === 'PROTO B');
-            ok('빈 회차엔 이전 회차 가져오기가 뜬다', /PROTO A 라벨 사양 가져오기/.test(document.getElementById('doc-page-body').textContent));
+            // 2026-12-04 부터 빈 회차의 가져오기 단추는 '처음 쓰는 문서' 띠 안(`📦 PROTO A 전체(리비전째) 가져오기`) — 띠가 없을 땐 예전 표 안 줄
+            ok('빈 회차엔 이전 회차 가져오기가 뜬다', /PROTO A (라벨 사양|전체\(리비전째\)) 가져오기/.test(document.getElementById('doc-page-body').textContent));
             window._docLabelRoundCopy('PROTO A'); await sleep(30);
             var dB = window.tabData.documents['label-spec@PROTO B'];
             ok('가져오면 PROTO B 에 같은 라벨', dB && dB.revisions.R1.labelItems[0].code === '111111');
@@ -734,14 +739,16 @@
             //     ⚠️ 2026-12-01 정정: 그때 'VS 검사가 흔들렸다'의 진짜 원인은 이게 아니라 글자 검사(`\bVS\b`)였다 — H 참고)
             LOG.push(''); LOG.push('── J. 담당자 = PM ──');
             window._docPick('model-spec'); await sleep(30);
-            eq('모델명세서 DRAFTER = PM', (window._docModelSpecFields('model-spec') || {}).mdDrafterHwFw, '총괄자');
+            // 2026-12-01 사용자 요청으로 DRAFTER (PM/FW/ME) = PM/FW/기구 담당자를 '/' 로(js/67 `members:` 훅)
+            eq('모델명세서 DRAFTER = PM/FW/기구', (window._docModelSpecFields('model-spec') || {}).mdDrafterHwFw, '총괄자/펌웨어자/기구자');
             var dIn = document.querySelector('#doc-page-body input[data-doc-key="DRAFTER (HW/FW)"]');
             var dLab = dIn && dIn.closest('td') && dIn.closest('td').previousElementSibling;
             eq('모델명세서 DRAFTER 칸 이름', dLab ? dLab.textContent.trim() : '(칸 없음)', 'DRAFTER (PM/FW/ME)');
             // 승인란 작성-1 도 PM — 칸 이름·화면 값·엑셀로 보내는 값
             var aIn = document.querySelector('#doc-page-body input[data-doc-key="apv1|성명"]');
-            var aTr = aIn && aIn.closest('tr');
-            eq('승인란 작성자 구분', aTr ? aTr.querySelector('td').textContent.trim() : '(줄 없음)', '작성-1 (PM)');
+            // 표 줄 맨 앞은 No. 칸(2026-12-01 행 조작 통일) — 구분은 성명 칸 바로 앞 칸
+            var labOf = function (inp) { var td = inp && inp.closest('td'), lb = td && td.previousElementSibling; return lb ? lb.textContent.trim() : '(줄 없음)'; };
+            eq('승인란 작성자 구분', labOf(aIn), '작성-1 (PM)');
             eq('승인란 작성자 성명 = PM', aIn ? aIn.value : '(칸 없음)', '총괄자');
             eq('승인란 작성자 엑셀 값 = PM', (window._docModelSpecFields('model-spec') || {}).apv1Name, '총괄자');
             // 작성-2 성명 = 기구 담당자
@@ -758,8 +765,7 @@
             ];
             window._docPick('model-spec'); await sleep(30);
             var a4In = document.querySelector('#doc-page-body input[data-doc-key="apv4|성명"]');
-            var a4Tr = a4In && a4In.closest('tr');
-            eq('승인란 승인 구분', a4Tr ? a4Tr.querySelector('td').textContent.trim() : '(줄 없음)', '승인 (팀장)');
+            eq('승인란 승인 구분', labOf(a4In), '승인 (팀장)');
             eq('승인란 승인 성명 = 팀장', a4In ? a4In.value : '(칸 없음)', '팀장삼');
             eq('승인란 승인 엑셀 값 = 팀장', (window._docModelSpecFields('model-spec') || {}).apv4Name, '팀장삼');
             // 팀장이 둘이면 고르지 않는다(비워 둔다)
