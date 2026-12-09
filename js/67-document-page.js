@@ -8904,7 +8904,9 @@
             //    PPT 저장 버튼은 없앴다(DR/DVR 은 원본이 PPT 라 원본저장이 PPT 다).
             + '<button onclick="window._docSaveDocx()" title="' + _esc(_t('원본 양식(' + window._docOriginalFmtLabel(form) + ')으로 저장 — 사람이 쓰던 원본 서식과 같은 파일',
                                                                       'Save in the original template (' + window._docOriginalFmtLabel(form) + ')')) + '"'
-            + ' style="' + OPT + '">💾 ' + _esc(_t('원본저장', 'Save original')) + '</button>'
+            + ' style="' + OPT + '">💾 ' + _esc(_t('원본저장', 'Save original'))
+            // 🏷 [2026-12-09 사용자 요청 "각 원본저장 실제 원본 확장자 표시"] 버튼에 원본 형식(.xlsx·.docx·.pptx)을 같이
+            + ' <span style="font-size:11px; opacity:.8;">(.' + _esc(window._docOriginalFmt(form) || 'docx') + ')</span></button>'
             + '<button onclick="window._docExport(\'xlsx\')" title="' + _esc(_t('기본 DATA 엑셀 — 칸 이름과 값을 표로 나열한 파일(원본 양식 아님)',
                                                                              'Basic data workbook (not the original template)')) + '"'
             + ' style="' + OPT + '">📊 ' + _esc(_t('엑셀 저장', 'Excel')) + '</button>';
