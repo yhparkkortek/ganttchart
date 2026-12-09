@@ -889,6 +889,7 @@ window.populateTabData = function() {
             const _mcSpecShort = function(v) { const t = String(v == null ? '' : v); return t.length > MC_SPEC_COLLAPSED_MAX ? t.slice(0, MC_SPEC_COLLAPSED_MAX) + '…' : t; };
             const _mcLeadCols = hidePnSpec ? 5 : 6;
             // 📏 (같은 날 사용자 지적 "접기에서 화면이 넓다") 접힌 표 전체 폭은 Spec 을 넣기 전과 같게 — Spec 이 차지한 만큼 Note 를 줄인다(Spec 200 + Note 200 = 옛 Note 400)
+            const MC_FOLD_NOTE_MIN = 160; // 접힌 표를 보이는 폭에 맞출 때 Note 칸 최소 폭
             const MC_SPEC_COLLAPSED_W = 160; // (2026-12-09 사용자 요청 200→160, Note 는 그만큼 넓어져 전체 폭은 그대로)
             const _mcNoteW = hidePnSpec ? 400 - MC_SPEC_COLLAPSED_W : 400;
             const hidePairs = {
@@ -1111,6 +1112,8 @@ window.populateTabData = function() {
                 const table = document.querySelector('#tab-mctable .concept-table');
                 if (!table) return;
                 table.style.tableLayout = 'fixed';
+                // 📐 (2026-12-09 사용자 요청) 접힌 표는 오른쪽 창이 없어도 보이는 폭에 맞춘다 — 칸은 정한 폭, 남는 폭·모자란 폭은 Note 가(styles.css .mc-fold)
+                table.classList.toggle('mc-fold', !expanded);
                 table.querySelectorAll('thead th').forEach(function(th) {
                     th.style.textAlign = 'center';
                     th.style.verticalAlign = 'middle';
@@ -1121,6 +1124,11 @@ window.populateTabData = function() {
                 const cols = document.querySelectorAll('#mc-normal-section colgroup col');
                 const noteCol = cols[cols.length - 1];
                 if (noteCol) noteCol.style.width = '';
+                // 📐 접힌 표가 보이는 폭보다 좁아지면 Note 가 0 이 된다 — 다른 칸 합 + Note 최소(MC_FOLD_NOTE_MIN)까지만 줄고 그 아래는 옆 스크롤
+                if (!expanded) { let _sum = 0; for (let ci = 0; ci < cols.length - 1; ci++) _sum += parseFloat(cols[ci].style.width) || 0; table.style.minWidth = (_sum + MC_FOLD_NOTE_MIN) + 'px'; } else table.style.minWidth = '';
+                // 종이(js/103 책상)도 표 최소 폭 아래로는 안 줄어든다 — 안 그러면 표가 종이 밖으로 삐져나온다
+                const _paper = table.closest('.pd-paper');
+                if (_paper) { if (!expanded) { const _ps = getComputedStyle(_paper); _paper.style.minWidth = (parseFloat(table.style.minWidth) + parseFloat(_ps.paddingLeft) + parseFloat(_ps.paddingRight) + parseFloat(_ps.borderLeftWidth) + parseFloat(_ps.borderRightWidth)) + 'px'; } else _paper.style.minWidth = ''; }
                 table.style.width = '100%';
 
                 // 💡 펼친 상태일 때만 내부 박스(.concept-tab-wrap)를 최대로 — 접힌 상태는 기존 1200px 그대로 유지
