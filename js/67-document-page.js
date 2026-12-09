@@ -1338,6 +1338,46 @@
         }).join(' / ');
     };
     window._docLabelNoteRefresh = _labelNoteRefresh;
+    // 🔄 [2026-12-09 사용자 요청 "도안 표시도 바꿔"] 도안 위 표시는 **라벨품목코드마다 공용**(여러 프로젝트가 같이 본다)이라
+    //    저장된 글은 고치지 않고, **보여 줄 때만** 지금 프로젝트·모델 값으로 바꿔 보인다(_labelMarkShow).
+    //    ① 빠른 선택으로 넣은 표시는 줄마다 어느 항목인지(`qk`, 키 배열) 적어 두므로 그 항목의 지금 값으로
+    //    ② 옛 표시는 `이름: 값` 줄 중 이름이 아는 항목이면 값만 바꾼다(접두어 없는 옛 표시는 알 길이 없어 그대로)
+    //    ③ 사람이 글을 고친 표시(`manual`)·DATE CODE(사람이 년/주를 적는 서식)는 안 바꾼다 · 지금 값이 비면 그대로.
+    var _LABEL_MARK_NOLIVE = ['DATE CODE'];
+    var _labelMarkMemo = null;
+    var _labelMarkTable = function (code) {
+        var formId = (window._docState && window._docState.formId) || 'label-spec';
+        var mk = formId + '|' + (window.mcActiveUnit || '') + '|' + code;
+        if (_labelMarkMemo && _labelMarkMemo[mk]) return _labelMarkMemo[mk];
+        if (!_labelMarkMemo) { _labelMarkMemo = {}; setTimeout(function () { _labelMarkMemo = null; }, 0); }
+        var byKey = {}, byLabel = {};
+        _labelQuickFields(formId, code).forEach(function (f) {
+            if (_LABEL_MARK_NOLIVE.indexOf(f.def.key) >= 0 || !String(f.value || '').trim()) return;
+            byKey[f.def.key] = f.def.markPrefix ? (f.label + ': ' + f.value) : f.value;
+            if (f.def.markPrefix || f.def.notePrefix) [f.label, f.def.ko, f.def.en].forEach(function (l) { if (l) byLabel[l] = f.value; });   // 옛 표시는 '고객 모델명: …' 처럼 이름을 붙여 찍은 것도 있다
+        });
+        var sig = JSON.stringify(byKey);
+        if (window._docLabelMarkSig !== undefined && window._docLabelMarkSig !== sig && window._docLabelThumbSnapCache) {
+            Object.keys(window._docLabelThumbSnapCache).forEach(function (k) { delete window._docLabelThumbSnapCache[k]; });   // 구운 썸네일도 다시
+        }
+        window._docLabelMarkSig = sig;
+        return (_labelMarkMemo[mk] = { byKey: byKey, byLabel: byLabel });
+    };
+    var _labelMarkShow = function (code, n) {
+        var text = String((n && n.text) || '');
+        if (!n || n.manual || !text) return text;
+        var T;
+        try { T = _labelMarkTable(code); } catch (e) { return text; }
+        var qk = Array.isArray(n.qk) ? n.qk : [];
+        return text.split('\n').map(function (ln, i) {
+            if (qk[i] && T.byKey[qk[i]]) return T.byKey[qk[i]];
+            if (qk[i]) return ln;
+            var m = ln.match(/^([^:\n]+?)\s*:\s*(.*)$/);
+            if (m && Object.prototype.hasOwnProperty.call(T.byLabel, m[1].trim())) return m[1] + ': ' + T.byLabel[m[1].trim()];
+            return ln;
+        }).join('\n');
+    };
+    window._docLabelMarkShow = _labelMarkShow;
     var _labelNotesRefreshAll = function (formId, items) {
         var changed = 0;
         (items || []).forEach(function (it) {
@@ -2679,12 +2719,16 @@
         //    `init`(줄 전체를 draggable 로)은 안 쓴다(체크박스를 누르다 드래그로 먹힐 수
         //    있다). 아래에서 **⠿ 손잡이만** draggable 로 따로 단다.
         if (window._ddReorder) fields = window._ddReorder.order('gantt_label_qp_order_v1', fields, function (f) { return f.def.key; });
+        var placeQk = null;
         var place = function (text) {
             text = String(text || '').trim();
             if (!text) { _docLabelRefresh(); return; }
             window._docLabelUndoPush(code);
             window._docLabelNotesCache[code] = window._docLabelNotesCache[code] || [];
-            window._docLabelNotesCache[code].push({ x: x, y: y, text: text });
+            var nn = { x: x, y: y, text: text };
+            if (placeQk && placeQk.length) nn.qk = placeQk;   // 🔄 줄마다 어느 항목인지 — 보여 줄 때 지금 값으로(_labelMarkShow)
+            placeQk = null;
+            window._docLabelNotesCache[code].push(nn);
             _docLabelRefresh();
             window._docLabelNotesSave(code);
         };
@@ -2794,6 +2838,7 @@
                 // ⏎ [2026-12-04, 사용자 요청 "묶음 표시에서 / 대신 줄바꿈 적용해줘"] 한 줄로
                 //    이어 붙이던 것을 줄바꿈으로 — 글자상자가 `white-space:pre-wrap` 이라
                 //    `\n` 을 그대로 여러 줄로 보여준다.
+                placeQk = checkedB.map(function (cb) { return fields[+cb.getAttribute('data-qp-chk')].def.key; });
                 place(checkedB.map(function (cb) { return markText(fields[+cb.getAttribute('data-qp-chk')]); }).join('\n'));
                 return;
             }
@@ -2811,13 +2856,14 @@
                 var rowStepFrac = (fontPx && imgH) ? Math.min(0.12, Math.max(0.03, (fontPx * 1.8) / imgH)) : 0.035;
                 var curX = x, curY = y;
                 checked.forEach(function (cb) {
-                    var t = String(markText(fields[+cb.getAttribute('data-qp-chk')])).trim();
+                    var fq = fields[+cb.getAttribute('data-qp-chk')];
+                    var t = String(markText(fq)).trim();
                     if (!t) return;
                     var wem = Math.max(3, Math.min(40, Math.round((t.length * 0.62 + 1) * 10) / 10));
                     var wFrac = (fontPx && imgW) ? (wem * fontPx) / imgW : 0.14;
                     if (curX + wFrac > 0.98 && curX > x) { curX = x; curY = Math.min(0.97, curY + rowStepFrac); }
                     var cx = Math.min(0.99, curX + wFrac / 2);
-                    window._docLabelNotesCache[code].push({ x: cx, y: curY, wem: wem, text: t });
+                    window._docLabelNotesCache[code].push({ x: cx, y: curY, wem: wem, text: t, qk: [fq.def.key] });
                     curX = curX + wFrac + gapFrac;
                 });
                 _docLabelRefresh();
@@ -3069,7 +3115,10 @@
     window._docLabelNoteTextEdit = async function (code, i, val) {
         var list = window._docLabelNotesCache[code] || [];
         if (!list[i]) return;
-        list[i].text = String(val || '').trim();
+        var nv0 = String(val || '').trim();
+        if (nv0 === String(_labelMarkShow(code, list[i])).trim()) return;   // 보이는 그대로면 고친 게 아니다
+        list[i].text = nv0;
+        list[i].manual = true; delete list[i].qk;   // 🔄 사람이 고친 표시는 더는 자동으로 안 바꾼다
         await window._docLabelNotesSave(code);
         _docLabelRefresh();
     };
@@ -3320,7 +3369,8 @@
             var wStyle = (n.wem ? (' width:' + n.wem + 'em; max-width:none;') : ' max-width:14em;');
             var isSel = draggable && ((active && active.code === code && active.idx === ni) || bulkSel[ni]);
             var hit = draggable ? ' pointer-events:auto; cursor:grab;' : ' pointer-events:none;';
-            var tip = ' title="' + _esc(n.text) + '"';
+            var shown = _labelMarkShow(code, n);
+            var tip = ' title="' + _esc(shown) + '"';
             // 🎯🎯 [2026-12-03, 사용자 신고 "왼쪽 목록의 썸네일은 글자 크기 위치가 맞지 않는데"]
             //    원인은 "글자상자+원" 묶음 전체를 하나로 묶어 그 중심을 `x,y`에 맞췄는데, 글자
             //    크기엔 바닥값(`Math.max(9,…)`)이 있어 좁은 썸네일에선 그 중심이 모달과 다르게
@@ -3361,7 +3411,7 @@
                 + ' padding:0.15em 0.45em; border-radius:0.3em; text-align:'
                 + (n.align || 'left') + ';'
                 + ' white-space:pre-wrap; word-break:keep-all; overflow-wrap:break-word; line-height:1.25;">'
-                + _esc(n.text) + '</span>'
+                + _esc(shown) + '</span>'
                 // 🧹 [2026-11-13, 사용자 요청] "다른 표시 추가도" — 표시(note) 쪽 너비조절 손잡이도
                 //    같은 이유로 보이는 빨간 줄만 없앤다(손잡이 자체는 투명하게 남겨 그대로 끌린다).
                 + (draggable ? '<span data-note-wresize title="' + _esc(_t('끌어서 너비 조절', 'drag to resize width')) + '"'
@@ -4274,7 +4324,7 @@
                         + '<textarea rows="1" oninput="window._docLabelNoteLivePatch(\'' + _esc(code) + '\',' + ni + ',this.value)"'
                         + ' onchange="window._docLabelNoteTextEdit(\'' + _esc(code) + '\',' + ni + ',this.value)"'
                         + ' style="flex:1; font-size:11.5px; padding:2px 5px; text-align:left; resize:vertical; font-family:inherit;">'
-                        + _esc(n.text) + '</textarea>'
+                        + _esc(_labelMarkShow(code, n)) + '</textarea>'
                         + '<span style="white-space:nowrap;">' + alignBtns + '</span></div>';
                 }).join('') + '</div>' : '');
         var bodyEl = document.getElementById('doclabelart-body');
@@ -9594,7 +9644,7 @@
                          //    1.4em 은 너무 멀었다. 1.1em 으로 한 칸만큼 당김.
                          + notes.map(function (n, ni) {
                              return '<div style="padding-left:1.1em; text-indent:-1.1em; white-space:pre-line;">'
-                                 + (ni + 1) + '. ' + _esc(n.text) + '</div>';
+                                 + (ni + 1) + '. ' + _esc(_labelMarkShow(itCode, n)) + '</div>';
                            }).join('') + '</div>' : '')
                        // ⚠️ [2026-11-13, 사용자 요청] 비고도 기재내용과 같은 이유로 textarea — 한 줄
                        //    `<input>` 은 Enter 로 줄을 못 나눈다.
@@ -11346,7 +11396,7 @@
                     var marksHere = (window._docLabelMarksCache && window._docLabelMarksCache[codeKey]) || [];
                     push([it.size || '', it.code || '', it.position || '', it.note || '',
                           marksHere.map(function (m) { return m.key; }).join(' / '),
-                          notes.map(function (n, ni) { return (ni + 1) + '. ' + n.text; }).join(' / ')], 'tdata');
+                          notes.map(function (n, ni) { return (ni + 1) + '. ' + _labelMarkShow(codeKey, n); }).join(' / ')], 'tdata');
                 });
             } else if (s.kind === 'labelcerts') {
                 var lc = d.labelCerts || {};

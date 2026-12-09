@@ -180,6 +180,20 @@ f.onload = async function () {
       if (ll) { ll.labelItems = [{ size: '75 X 70', code: '124291', position: '후면', note: '모델: OLDMODEL / 고객 모델명: OLD-CUST / Made in Korea / 메모: 사람 글' }]; W._docRender(); await sleep(200); }
       var ln = ll && ll.labelItems[0].note;
       chk(ln === '모델: KTS320TVD01 / 고객 모델명: CUST-TVD-9 / Made in Korea / 메모: 사람 글', '라벨 비고 — 모델·고객 모델명은 지금 모델 값, 사람 글·빈 값 조각은 그대로 — ' + ln);
+      // 🔄 도안 위 표시(공용 — 저장 글은 그대로, 보일 때만 지금 값): qk 표시 · 옛 '이름: 값' 표시 · 사람이 고친 표시 · DATE CODE
+      var NC = W._docLabelNotesCache = W._docLabelNotesCache || {};
+      NC['124291'] = [
+        { x: 0.2, y: 0.2, text: 'KTS320MVD01\nCUST-MVD', qk: ['MODEL', '고객 모델명'] },
+        { x: 0.3, y: 0.3, text: '고객 모델명: OLD-CUST' },
+        { x: 0.4, y: 0.4, text: '고객 모델명: 사람이 고침', manual: true },
+        { x: 0.5, y: 0.5, text: 'DATE CODE: 2648' }
+      ];
+      var sh = NC['124291'].map(function (n) { return W._docLabelMarkShow('124291', n); });
+      chk(sh[0] === 'KTS320TVD01\nCUST-TVD-9', '도안 표시(빠른 선택) — 줄마다 지금 모델 값 — ' + JSON.stringify(sh[0]));
+      chk(sh[1] === '고객 모델명: CUST-TVD-9', '도안 표시(옛 이름: 값) — 값만 지금 값 — ' + sh[1]);
+      chk(sh[2] === '고객 모델명: 사람이 고침' && sh[3] === 'DATE CODE: 2648', '사람이 고친 표시·DATE CODE 는 그대로');
+      chk(NC['124291'][0].text === 'KTS320MVD01\nCUST-MVD', '공용 저장 글은 안 바뀐다(보일 때만)');
+      delete NC['124291'];
     } finally { W._dgCollect = realDg; W._docState.formId = 'stage-dr'; W._docRender(); await sleep(150); }
     W._docCopyOpen(); await sleep(150);
     chk(/DR \/ DVR/.test(D.getElementById('doccopy-title').textContent) && /파일에서/.test(D.getElementById('doccopy-body').textContent), '📂 불러오기 창(옛 입구) — 파일에서 단추');
