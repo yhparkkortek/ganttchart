@@ -138,6 +138,7 @@
             + ' #doc-page-body tr.doc-pf-start > td:last-child::after { content:attr(data-pf-lab); position:absolute; right:-2px; top:-10px; background:#fff9f2;'
             + '   color:#c2410c; font-size:11px; font-weight:600; padding:0 6px; border:1px solid #e8590c; border-radius:6px; white-space:nowrap; z-index:2; } }'
             + ' #doc-page-body .doc-pf-brk { margin-left:6px; height:22px; font-size:11px; border:1px solid #ced4da; border-radius:4px; background:#fff; color:#495057; cursor:pointer; }'
+            + ' #doc-page-body .doc-pf-brk.doc-pf-brk-in { margin-left:auto; margin-right:-2px; }'
             + ' #doc-page-body .doc-pf-brk.on { border-color:#e8590c; color:#c2410c; background:#fff4e6; font-weight:600; opacity:1 !important; }'
             + ' #doc-page-body .doc-pf-over { color:#c2410c; font-size:11px; margin:2px 0; }'
             + ' @media print { #tab-print-area .doc-sec.doc-pf-break { break-before:page; page-break-before:always; }'
@@ -395,7 +396,11 @@
             b.textContent = '⤓ ' + _t('새 쪽', 'New page');
             b.title = _t('이 구역을 새 쪽에서 시작 (인쇄에도 그대로)', 'Start this section on a new page');
             b.onclick = function (ev) { ev.stopPropagation(); window._docPrintFitBreak(k); };
-            s.appendChild(b);
+            // 제목 줄은 [제목 … ▼ 접기] 양 끝 배치 — 맨 뒤에 붙이면 접기가 가운데로 밀렸다(2026-12-09 사용자 지적).
+            //  접기 단추는 제자리(오른쪽 끝), 새 쪽은 그 바로 왼쪽(margin-left:auto 가 남는 폭을 먹는다)
+            var last = s.lastElementChild;
+            if (last && last.tagName === 'BUTTON') { b.classList.add('doc-pf-brk-in'); s.insertBefore(b, last); }
+            else s.appendChild(b);
         });
         if (!r) return;
         r.starts.forEach(function (st) {
