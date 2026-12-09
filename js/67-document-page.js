@@ -8362,20 +8362,26 @@
         if (!body) return;
         var write = body.classList.contains('doc-mode-write');
         var w = body.clientWidth - 32;
-        var memo = write && w >= DOC_DESK.paperMin + DOC_DESK.gap + DOC_DESK.memoW;
-        var outl = memo && w >= DOC_DESK.paperMin + DOC_DESK.gap * 2 + DOC_DESK.memoW + DOC_DESK.outlineW;
+        var memoRoom = write && w >= DOC_DESK.paperMin + DOC_DESK.gap + DOC_DESK.memoW;
+        // 👆 [2026-12-09 사용자 요청 "오른쪽 여백도 목차처럼 접고 펴기"] 여백을 접으면 그 자리만큼 목차가 들어갈 수 있다
+        var mgFold = memoRoom && !!(window._pdOutlineFoldGet && window._pdOutlineFoldGet('docmemo'));
+        var memo = memoRoom && !mgFold;
+        var outl = memo ? (w >= DOC_DESK.paperMin + DOC_DESK.gap * 2 + DOC_DESK.memoW + DOC_DESK.outlineW)
+                        : (mgFold && w >= DOC_DESK.paperMin + DOC_DESK.gap + DOC_DESK.outlineW);
         // 👆 [2026-12-09 사용자 요청 "문서 목차도 접고 펴기"] 넓을 때도 사람이 접는다 — 기억은 js/103 공용(`gantt_pd_outline_fold_v1`.doc)
         var fold = outl && !!(window._pdOutlineFoldGet && window._pdOutlineFoldGet('doc'));
         body.classList.toggle('doc-has-memo', memo);
         body.classList.toggle('doc-has-outline', outl && !fold);
         body.classList.toggle('doc-ol-folded', fold);
+        body.classList.toggle('doc-mg-folded', mgFold);
     };
     // 목차 ◂ 접기 / 종이 제목 줄의 `목차 ▸` 펴기 — 목차를 다시 그려도 그대로 듣게 문서 한 곳에서 받는다
     document.addEventListener('click', function (e) {
-        var b = e.target && e.target.closest && e.target.closest('[data-doc-ol-hide], [data-doc-ol-show]');
+        var b = e.target && e.target.closest && e.target.closest('[data-doc-ol-hide], [data-doc-ol-show], [data-doc-mg-hide], [data-doc-mg-show]');
         if (!b || !window._pdOutlineFoldSet) return;
         e.preventDefault(); e.stopPropagation();
-        window._pdOutlineFoldSet('doc', b.hasAttribute('data-doc-ol-hide'));
+        if (b.hasAttribute('data-doc-mg-hide') || b.hasAttribute('data-doc-mg-show')) window._pdOutlineFoldSet('docmemo', b.hasAttribute('data-doc-mg-hide'));
+        else window._pdOutlineFoldSet('doc', b.hasAttribute('data-doc-ol-hide'));
         _docDeskFit(document.getElementById('doc-page-body'));
     }, true);
     var _docSecText = function (sec) {
@@ -8494,6 +8500,7 @@
         var renderSummary = function () {
             var no = ownCells().length, nw = warnCells().length;
             var sh = '<div class="doc-mg-sum">'
+                + '<button type="button" class="pd-ol-fold doc-mg-hide" data-doc-mg-hide title="' + _esc(_t('여백 접기', 'Hide margin')) + '">▸</button>'
                 + '<a href="#" data-doc-jump="own"' + (no ? '' : ' class="off"') + ' title="' + _esc(_t('누를 때마다 다음 칸으로', 'Next on each click')) + '">✏️ '
                 + _esc(_t('직접 고친 칸', 'Edited')) + ' <b>' + no + '</b></a>'
                 + '<a href="#" data-doc-jump="warn"' + (nw ? '' : ' class="off"') + ' title="' + _esc(_t('누를 때마다 다음 칸으로', 'Next on each click')) + '">⚠️ '
@@ -8924,7 +8931,10 @@
                + _esc(_t('프로젝트가 열려 있지 않습니다 — 자동으로 채울 값이 없습니다.', 'No project open.')) + '</div>';
         }
         h += '<div class="doc-title"><button type="button" class="pd-ol-open doc-ol-open doc-noprint" data-doc-ol-show title="'
-           + _esc(_t('목차 펼치기', 'Show contents')) + '">' + _esc(_t('목차', 'Contents')) + ' ▸</button>' + _esc(form.label) + '</div>';
+           + _esc(_t('목차 펼치기', 'Show contents')) + '">' + _esc(_t('목차', 'Contents')) + ' ▸</button>'
+           + '<button type="button" class="pd-ol-open doc-mg-open doc-noprint" data-doc-mg-show title="'
+           + _esc(_t('오른쪽 여백(직접 고친 칸·확인할 칸·출처 메모) 펼치기', 'Show margin')) + '">◂ ' + _esc(_t('여백', 'Margin')) + '</button>'
+           + _esc(form.label) + '</div>';
         // 🧭 [2026-12-04] 처음 쓰는 문서(사람이 적은 값이 하나도 없음)면 — 이전 리비전·다른 모델·유사 프로젝트 문서에서 시작하라는 띠
         if (window._docStartBannerHtml) h += window._docStartBannerHtml(form);
         // 🏢 [2026-12-08] 서식이 제 줄을 문서 위에 둘 수 있다(js/91 개발발의서·기준서 — '개발 의뢰서' 가져오기 줄, 화면 전용)
