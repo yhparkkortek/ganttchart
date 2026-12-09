@@ -29,7 +29,9 @@
     var BACKEND = 'http://127.0.0.1:5000';
 
     window.APV_LEARN = window.APV_LEARN || {
-        maxDocs: 2,                                   // 양식 하나에 읽을 지난 문서 수(문서 하나 읽기 실측 약 15초)
+        maxDocs: 2,
+        maxKeywords: 8,                               // 이 프로젝트 문서를 찾을 검색어 수 상한(검색어 하나 = 목록 조회 1회)
+        genericWords: /전자\s*결재|결재|문서|기안|양식|학습|해\s*줘|해줘|배워|배우|좀|이|이번|프로젝트|현황|다음|하나씩|모두|전부|모든|[?？!.]/g,                                   // 양식 하나에 읽을 지난 문서 수(문서 하나 읽기 실측 약 15초)
         rel: 'App_Config/ApprovalLearned.json',       // 팀 공용 — 누가 배워도 모두가 쓴다
         lsKey: 'gantt_apv_learned_rules_v1',          // NAS 가 아닐 때(Drive 모드)
         sysLabels: ['문서번호', '작성일', '작성부서', '작성자', '제목', '기안부서', '기안자', '기안일'],
@@ -273,9 +275,25 @@
         var g = await window._gwEnsureLogin(say);
         return !!(g && g.ok);
     }
+    // 이 프로젝트의 결재 문서 — 검색어 후보(메일키워드·모델명…)를 **모두** 써서 합친다.
+    //  [2026-12-09 실측] 첫 검색어("STELLAR32")로만 찾으니 5건 — "STELLAR" 로는 42건이었다(제목에 쓰는 말이 문서마다 다르다)
+    var _pdCache = null;
     async function projectDocs() {
-        var r = window._apvFindProjectDocs ? await window._apvFindProjectDocs([]) : { docs: [] };
-        return r || { docs: [] };
+        var kws = window._apvProjectKeywords ? window._apvProjectKeywords() : [];
+        var sig = (window.currentDriveFileId || '') + '|' + kws.join(',');
+        if (_pdCache && _pdCache.sig === sig && Date.now() - _pdCache.at < 10 * 60000) return _pdCache.r;
+        var seen = {}, docs = [], used = [];
+        for (var i = 0; i < kws.length && i < P.maxKeywords; i++) {
+            try {
+                var res = await fetch(BACKEND + '/gw/approval/doclist?box=all&duration=all&searchtype=title&limit=80&keyword=' + encodeURIComponent(kws[i]));
+                var d = await res.json(), n = 0;
+                ((d && d.docs) || []).forEach(function (x) { if (!seen[x.id]) { seen[x.id] = 1; docs.push(x); n++; } });
+                if (n) used.push(kws[i] + ' ' + n);
+            } catch (e) { /* 다음 검색어 */ }
+        }
+        var r = { keyword: used.join(', '), docs: docs };
+        _pdCache = { sig: sig, at: Date.now(), r: r };
+        return r;
     }
     function groupByForm(docs) {
         var g = {};
@@ -445,7 +463,7 @@
 
     // ── AI 문답 입구 ──────────────────────────────────────────────────────────
     function statusText(st) {
-        var L = ['📚 **' + T('전자결재 양식 학습 현황', 'Approval form learning') + '** — ' + esc((window.projectMeta || {}).프로젝트명 || '') + T(' 결재 문서 ' + st.total + '건 (검색어 "' + st.keyword + '")', ' ' + st.total + ' docs'), '',
+        var L = ['📚 **' + T('전자결재 양식 학습 현황', 'Approval form learning') + '** — ' + String((window.projectMeta || {}).프로젝트명 || '') + T(' 결재 문서 ' + st.total + '건 (검색어별 ' + st.keyword + ')', ' ' + st.total + ' docs'), '',
                  '| ' + T('양식', 'Form') + ' | ' + T('문서', 'Docs') + ' | ' + T('최근', 'Latest') + ' | ' + T('규칙', 'Rules') + ' |', '|---|---|---|---|'];
         st.rows.forEach(function (r) {
             var rule = r.hand ? T('✋ 손 규칙 ' + r.hand + '칸', 'hand ' + r.hand) + (r.learned ? ' · 📚 ' + r.learned : '') : r.learned ? '📚 ' + T('학습 ' + r.learned + '칸', 'learned ' + r.learned) : T('⬜ 없음', 'none');
@@ -458,7 +476,7 @@
     }
     function learnText(res) {
         var n = res.items.filter(function (x) { return x.d.kind === 'rule'; });
-        var L = ['📚 **' + esc(res.key) + '** ' + T('— 지난 문서 ', '— past docs ') + res.docs.map(function (d) { return d.docNum; }).join(', ') + T('에서 칸 ' + res.items.length + '개를 맞댔습니다', ': ' + res.items.length + ' fields'), '',
+        var L = ['📚 **' + String(res.key) + '** ' + T('— 지난 문서 ', '— past docs ') + res.docs.map(function (d) { return d.docNum; }).join(', ') + T('에서 칸 ' + res.items.length + '개를 맞댔습니다', ': ' + res.items.length + ' fields'), '',
                  '| ' + T('칸', 'Field') + ' | ' + T('제안', 'Proposal') + ' | ' + T('근거', 'Why') + ' |', '|---|---|---|'];
         res.items.forEach(function (it) {
             var p = it.d.kind === 'rule' ? ruleText(it.d.rule) : it.d.kind === 'hand' ? T('✋ 손 규칙', 'hand') : T('↺ 원본 유지', 'keep');
@@ -501,6 +519,11 @@
                     else if (isStatus) text = statusText(st);
                     else {
                         var key = isNext ? '' : findFormInQ(q, st.rows.map(function (r) { return r.key; }));
+                        var named = !isNext && q.replace(P.genericWords, '').replace(/\s+/g, '').length >= 2;
+                        if (!key && named) {
+                            wait.text = T('⚠️ 이 프로젝트의 결재 문서에서 그 양식을 찾지 못했습니다 — 학습은 이 프로젝트 문서로만 합니다(남의 프로젝트 값은 맞댈 수 없음). 그 양식을 쓴 프로젝트를 열거나, 아래 양식 중에서 골라 주세요.', '⚠️ That form is not among the documents of this project.') + '\n\n' + statusText(st);
+                            wait.route = { cls: 'groupware', local: true }; render(); if (input) input.focus(); return;
+                        }
                         if (!key) { var nx = st.rows.find(function (r) { return r.hand + r.learned === 0; }); key = nx ? nx.key : ''; }
                         if (!key) text = statusText(st);
                         else {
