@@ -44,7 +44,7 @@
 
     var A = function (id) { return window.START_SIMILAR[id] || null; };
     var _projOpen = function () { var m = window.projectMeta || {}; return !!(m.고객사 || m.모델명); };
-    var S = { id: null, src: 'here', projects: null, loading: false, err: '', projId: '', file: null, list: [], bannerLoad: false, bannerList: {} };
+    var S = { id: null, src: 'here', projects: null, loading: false, err: '', projId: '', file: null, list: [], bannerLoad: false, bannerList: {}, fold: {} };
 
     // ── 끄기(처음부터 쓰기) — 어댑터가 따로 안 들고 있으면 tabData 에 칸마다 적는다(프로젝트와 같이 저장) ──
     var _dismissKey = function (id, h) { return id + '|' + (h.key || '') + '|' + (h.round || '') + '|' + (h.rev || ''); };
@@ -91,14 +91,41 @@
         var a = A(id); if (!a) return false;
         if (typeof a.noBanner === 'function' && a.noBanner()) return false;
         if (typeof a.isOpen === 'function' ? !a.isOpen() : false) return false;
-        if (_isDismissed(id, a)) return false;
-        if (a.hereCount() > 0) return false;
+        // 📂 접는 띠(foldable — 2026-12-09 Document): 비어 있지 않거나 끈 뒤에도 **접힌 한 줄**로 남는다 → 판정은 _ssIsOpen
+        if (!a.foldable) {
+            if (_isDismissed(id, a)) return false;
+            if (a.hereCount() > 0) return false;
+        }
         var extra = typeof a.extraHtml === 'function' ? a.extraHtml('') : '';
         return !!(a.other || extra || window._ssHereCandidates(id).length);
     };
+    // 📂 [2026-12-09 사용자 요청 "필요한 경우만 보여 주게 — 자동 접기·펴기, 사람이 펼쳐 볼 수도"] 접는 띠(adapter.foldable):
+    //    자동 = 지금 칸이 비어 있고 '처음부터 쓰기' 를 안 눌렀으면 펼침, 아니면 접힌 한 줄. 사람이 ▸/▴ 를 누르면 그 칸(문서·회차·리비전)
+    //    동안은 그 상태를 지킨다(메모리만 — 새로고침하면 다시 자동). 가져오기·처음부터 쓰기 뒤엔 다시 자동.
+    var _foldKey = function (id, a) { return _dismissKey(id, a.here()); };
+    window._ssAutoOpen = function (id) { var a = A(id); return !!a && !_isDismissed(id, a) && !(a.hereCount() > 0); };
+    window._ssIsOpen = function (id) {
+        var a = A(id); if (!a) return false;
+        if (!a.foldable) return true;
+        var m = S.fold[_foldKey(id, a)];
+        return typeof m === 'boolean' ? m : window._ssAutoOpen(id);
+    };
+    window._ssToggle = function (id) {
+        var a = A(id); if (!a) return;
+        S.fold[_foldKey(id, a)] = !window._ssIsOpen(id);
+        _refresh(id);
+    };
+    var _foldReset = function (id) { var a = A(id); if (a) delete S.fold[_foldKey(id, a)]; };
     window._ssBannerHtml = function (id) {
         var a = A(id);
         if (!a || !window._ssShouldShow(id)) return '';
+        if (a.foldable && !window._ssIsOpen(id)) {
+            var nC = window._ssHereCandidates(id).length;
+            return '<div id="ss-banner-' + _esc(id) + '" class="ss-banner ss-banner-fold doc-noprint" data-ss="' + _esc(id) + '" onclick="window._ssToggle(\'' + _esc(id) + '\')"'
+                 + ' title="' + _esc(_t('눌러서 펼치기 — 비슷한 문서를 가져와 고쳐 쓸 수 있습니다', 'Click to expand')) + '"'
+                 + ' style="margin:0 0 8px; padding:3px 12px; border:1px dashed #e6cf8f; border-radius:6px; font-size:11.5px; color:#8a7330; cursor:pointer; background:#fffdf5;">'
+                 + '▸ 📝 ' + _esc(a.foldText || _t('비슷한 것 가져오기', 'Start from a similar one')) + (nC ? ' · ' + _esc(_t('후보 ' + nC + '개', nC + ' candidate(s)')) : '') + '</div>';
+        }
         var list = window._ssHereCandidates(id).slice(0, window.START_SIMILAR_POLICY.bannerMax || 2);
         S.bannerList[id] = list;
         if (a.other && _projOpen() && !S.projects && !S.loading && !S.bannerLoad && window._loadProjectIndexForModal) {
@@ -111,7 +138,9 @@
         var text = a.bannerText || _t('처음 쓰는 화면입니다 — 비슷한 것을 가져와 바뀐 곳만 고치세요.', 'Empty — start from a similar one and edit what changed.');
         var h = '<div id="ss-banner-' + _esc(id) + '" class="ss-banner doc-noprint" data-ss="' + _esc(id) + '" style="margin:0 0 12px; padding:8px 12px; background:#fff8e1; border:1px solid #f1d58a;'
               + ' border-radius:6px; font-size:12px; color:#5c4a12;">'
-              + '<div style="margin-bottom:4px;">📝 ' + _esc(text) + '</div>';
+              + '<div style="margin-bottom:4px; display:flex; align-items:center; gap:8px;"><span style="flex:1;">📝 ' + _esc(text) + '</span>'
+              + (a.foldable ? '<a href="#" onclick="window._ssToggle(\'' + _esc(id) + '\');return false;" style="color:#8a7330; font-size:11.5px; white-space:nowrap;">▴ ' + _esc(_t('접기', 'Collapse')) + '</a>' : '')
+              + '</div>';
         if (typeof a.extraHtml === 'function') h += a.extraHtml(btn);
         list.forEach(function (x, i) {
             h += '<button onclick="window._ssFrom(\'' + _esc(id) + '\',' + i + ')" style="' + btn + '">📋 ' + _esc(_labelOf(a, x)) + _esc(_t(' 에서 가져오기', '')) + '</button>';
@@ -154,6 +183,7 @@
     window._ssFrom = function (id, i) {
         var a = A(id), x = (S.bannerList[id] || [])[i]; if (!a || !x) return;
         var n = a.apply(x, 'fill');
+        _foldReset(id);
         _refresh(id);
         _toast('📋 ' + _t('[' + _labelOf(a, x) + '] 에서 ' + n + '칸을 가져왔습니다 — 바뀐 곳만 고치세요.', 'Imported ' + n + ' field(s).'), n ? 'success' : 'info');
     };
@@ -172,6 +202,7 @@
             td.startSimilarDismissed[_dismissKey(id, a.here())] = 1;
             if (window._markNonGanttDirty) { try { window._markNonGanttDirty(); } catch (e) { /* 〃 */ } }
         }
+        _foldReset(id);
         _refresh(id);
     };
 
@@ -380,6 +411,7 @@
         var id = S.id;
         var n = a.apply(x, mode);
         window._ssClose();
+        _foldReset(id);
         _refresh(id);
         _toast('📂 ' + (n ? _t('[' + from + '] 에서 ' + n + '칸을 가져왔습니다.', 'Imported ' + n + ' field(s) from [' + from + '].')
                           : _t('가져올 빈 칸이 없었습니다 — 이미 다 적혀 있습니다.', 'Nothing to fill.')), n ? 'success' : 'info');
