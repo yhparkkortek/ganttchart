@@ -8500,7 +8500,7 @@
         var renderSummary = function () {
             var no = ownCells().length, nw = warnCells().length;
             var sh = '<div class="doc-mg-sum">'
-                + '<button type="button" class="pd-ol-fold doc-mg-hide" data-doc-mg-hide title="' + _esc(_t('여백 접기', 'Hide margin')) + '">▸</button>'
+                + '<button type="button" class="pd-ol-fold doc-mg-hide" data-doc-mg-hide title="' + _esc(_t('수정·확인 접기', 'Hide review panel')) + '">▸</button>'
                 + '<a href="#" data-doc-jump="own"' + (no ? '' : ' class="off"') + ' title="' + _esc(_t('누를 때마다 다음 칸으로', 'Next on each click')) + '">✏️ '
                 + _esc(_t('직접 고친 칸', 'Edited')) + ' <b>' + no + '</b></a>'
                 + '<a href="#" data-doc-jump="warn"' + (nw ? '' : ' class="off"') + ' title="' + _esc(_t('누를 때마다 다음 칸으로', 'Next on each click')) + '">⚠️ '
@@ -8933,7 +8933,7 @@
         h += '<div class="doc-title"><button type="button" class="pd-ol-open doc-ol-open doc-noprint" data-doc-ol-show title="'
            + _esc(_t('목차 펼치기', 'Show contents')) + '">' + _esc(_t('목차', 'Contents')) + ' ▸</button>'
            + '<button type="button" class="pd-ol-open doc-mg-open doc-noprint" data-doc-mg-show title="'
-           + _esc(_t('오른쪽 여백(직접 고친 칸·확인할 칸·출처 메모) 펼치기', 'Show margin')) + '">◂ ' + _esc(_t('여백', 'Margin')) + '</button>'
+           + _esc(_t('수정·확인(직접 고친 칸·확인할 칸·출처 메모) 펼치기', 'Show review panel')) + '">◂ ' + _esc(_t('수정·확인', 'Review')) + '</button>'
            + _esc(form.label) + '</div>';
         // 🧭 [2026-12-04] 처음 쓰는 문서(사람이 적은 값이 하나도 없음)면 — 이전 리비전·다른 모델·유사 프로젝트 문서에서 시작하라는 띠
         if (window._docStartBannerHtml) h += window._docStartBannerHtml(form);
