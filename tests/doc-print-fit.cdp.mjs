@@ -135,6 +135,45 @@ try {
     const rb2 = await ev(`JSON.stringify((window._docDataOf(${JSON.stringify(FORM)}).printFit||{}).rowBreaks||null)`);
     chk(rb2 === 'null', '직접 나눈 꼬리표를 원래 자리로 끌어 내리면 나눔이 지워진다 — ' + rb2);
   }
+  // 🔄 가로 인쇄 — 두 번째 쪽 꼬리표의 '세로' 칩을 진짜 마우스로 눌러 그 구역을 가로로, 미리보기의 가로 쪽 수 = PDF 가로 종이 수
+  {
+    await preview();
+    await ev(`(function(){var g=document.getElementById('app-user-gate');if(g)g.style.display='none';return 1;})()`);
+    const chip = await ev(`(function(){var c=[...document.querySelectorAll('#doc-page-body .doc-pf-tagw .doc-pf-or')].find(function(b){return !b.disabled;});
+      if(!c) return null; c.scrollIntoView({block:'center'}); var r=c.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    if (!chip) chk(false, '가로·세로 칩이 없다');
+    else {
+      for (const t of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type: t, x: chip.x, y: chip.y, button: 'left', clickCount: 1 });
+      await sleep(900);
+      const land = await ev(`JSON.stringify((window._docDataOf(${JSON.stringify(FORM)}).printFit||{}).land||null)`);
+      p = await preview();
+      const pl = await ev(`(function(){var r=window._docPrintMeasure(${'window._docDataOf(' + JSON.stringify(FORM) + ').printFit&&window._docDataOf(' + JSON.stringify(FORM) + ').printFit.scale||100'},true);return (r.lands||[]).filter(function(x){return x;}).length;})()`);
+      const r = await send('Page.printToPDF', { preferCSSPageSize: true, printBackground: true });
+      const b = Buffer.from(r.result.data, 'base64');
+      if (process.env.DUMP) writeFileSync(join(process.env.DUMP, 'print-land.pdf'), b);
+      const boxes = (b.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g) || []).map(m => m.match(/([\d.]+)\s+([\d.]+)\s*\]/).slice(1).map(Number));
+      const realLand = boxes.filter(x => x[0] > x[1]).length;
+      chk(land !== 'null', '세로 칩을 누르면 그 구역이 가로로 저장된다 ' + land);
+      chk(same(p, boxes.length) && (p.approx || pl === realLand) && realLand > 0, `가로 구역: 미리보기 ${p.pages}쪽(가로 ${pl}) · 실제 ${boxes.length}쪽(가로 ${realLand})`);
+      await ev(`(function(){var k=Object.keys((window._docDataOf(${JSON.stringify(FORM)}).printFit||{}).land||{})[0];if(k)window._docPrintFitLand(k);return 1;})()`);
+    }
+  }
+  // ➕⊞ 사진 칸 쪽 추가(11-1)·9칸 맞춤 — 사진 칸이 있는 서식에서만
+  if (await ev(`!!document.querySelector('#doc-page-body [data-doc-att^="att_pic_"]')`)) {
+    const base = await ev(`document.querySelector('#doc-page-body [data-doc-att^="att_pic_"]').getAttribute('data-doc-att')`);
+    await ev(`window._docPhotoPageAdd(${JSON.stringify(FORM)}, ${JSON.stringify(base)}); 1`); await sleep(500);
+    const added = await ev(`(function(){var a=document.querySelector('#doc-page-body [data-doc-att="${base}__x1"]');var t=[...document.querySelectorAll('#doc-page-body .doc-sec')].map(function(s){return window._docPrintSecKey(s);}).filter(function(x){return /^\\d+-1\\./.test(x);});return !!a+'|'+t.join(',');})()`);
+    chk(/^true\|\d+-1\./.test(added), '＋ 쪽 추가 → 바로 아래 같은 칸이 n-1 로 — ' + added);
+    // 맞춤: 그림 하나를 넣은 것처럼 해 놓고 9칸 중 '가운데·가운데'를 고르면 한 쪽 높이 틀 안 가운데
+    await ev(`(function(){var d=window._docDataOf(${JSON.stringify(FORM)});d.att=d.att||{};d.att['${base}__x1']=[{name:'x.png',orig:'x.png',type:'image/png',at:'2026-12-09T00:00:00Z',folder:'none'}];window._docRender();return 1;})()`); await sleep(400);
+    await ev(`window._docPhotoAlignSet(${JSON.stringify(FORM)}, '${base}__x1', 0, 'mc'); 1`); await sleep(400);
+    const al = await ev(`(function(){var f=document.querySelector('#doc-page-body [data-doc-att="${base}__x1"] .doc-pm-frame');if(!f)return 'none';var cs=getComputedStyle(f);return f.getAttribute('data-pm-align')+' '+cs.justifyContent+' '+cs.alignItems+' '+(cs.aspectRatio||'')+' btn='+!!document.querySelector('#doc-page-body [data-doc-att="${base}__x1"] .doc-pm-al.on');})()`);
+    chk(/^mc center center .*btn=true/.test(al), '9칸 맞춤 가운데·가운데 → 틀 안 가운데 — ' + al);
+    await ev(`(function(){var d=window._docDataOf(${JSON.stringify(FORM)});delete d.att['${base}__x1'];return 1;})()`);
+    await ev(`window._docPhotoPageDel(${JSON.stringify(FORM)}, ${JSON.stringify(base)}, '1'); 1`); await sleep(400);
+    const gone = await ev(`!document.querySelector('#doc-page-body [data-doc-att="${base}__x1"]') && !(window._docDataOf(${JSON.stringify(FORM)}).pmPages)`);
+    chk(gone, '이 쪽 빼기 → 칸과 저장이 같이 빠진다');
+  }
   await set('fitPhotos', false); p = await preview(); real = await pdfPages();
   chk(same(p, real), `사진 맞춤 끔: 미리보기 ${p.pages}쪽 · 실제 ${real}쪽 (넘치는 칸 ${p.over})`);
   await set('fitPhotos', true);

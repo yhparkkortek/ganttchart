@@ -3577,6 +3577,12 @@ tr.jira-zebra-b { background: #e8f2f3; }
     border:1px solid #ced4da; border-radius:4px; background:#fff; color:#495057; cursor:pointer; }
 #doc-page-body .doc-title > .doc-pf-open:hover { background:var(--modal-hdr-bg, #e0f5f7); }
 #doc-page-body.doc-mg-folded .doc-title > .doc-pf-open { right:82px; }
+/* ⊞ 사진 칸 그림 9칸 맞춤(js/67 `_pmAlignPickHtml`) — 3×3 작은 단추, 고른 칸은 테마색 채움 */
+.doc-pm-align { display:inline-grid; grid-template-columns:repeat(3, 15px); grid-auto-rows:12px; gap:1px; vertical-align:middle; margin-right:8px;
+    padding:1px; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:4px; background:#fff; }
+.doc-pm-al { position:relative; width:15px !important; height:12px !important; min-height:0 !important; min-width:0 !important; padding:0 !important; line-height:0 !important; border:1px solid #dee2e6; border-radius:2px; background:#fff; cursor:pointer; }
+.doc-pm-al:hover { background:var(--modal-hdr-bg, #e0f5f7); }
+.doc-pm-al.on { background:var(--ui-accent, #00707d); border-color:var(--ui-accent, #00707d); }
 #doc-page-body .doc-mg-sum .doc-mg-hide { position:absolute; left:4px; top:4px; border:0; background:none; padding:0 2px; width:18px; height:18px;
     line-height:18px; cursor:pointer; color:var(--ui-accent, #00707d); font-size:12px; border-radius:4px; }
 #doc-page-body .doc-mg-sum .doc-mg-hide:hover { background:var(--modal-hdr-bg, #e0f5f7); }

@@ -76,8 +76,15 @@
             clone.style.setProperty('zoom', String(z0 * s), 'important');
         }
         var z = z0 * s;
+        // 🔄 가로 구역은 가로 종이 안쪽 폭으로 깐다(사본 폭은 세로 종이 폭이라, 안 넓히면 가로 쪽에서도 좁게 찍힌다)
+        clone.querySelectorAll('.doc-pf-land').forEach(function (el) {
+            el.style.setProperty('width', (LAND_W() / z) + 'px', 'important');
+            el.style.setProperty('max-width', 'none', 'important');
+            el.style.setProperty('box-sizing', 'border-box', 'important');
+        });
         if (fitPhotos) {
             var maxH = pageH() * POLICY.photoFitRatio / z;   // 사본 CSS px 로 — 줄인 만큼 더 커도 된다
+            var maxHL = LAND_H() * POLICY.photoFitRatio / z;  // 가로 구역은 가로 쪽 높이로
             clone.querySelectorAll('#doc-page-body .doc-sec-wrap img').forEach(function (im) {
                 // 서명 칸은 건드리지 않는다. 막 복사된 사본 그림은 아직 원래 크기를 모를 수 있어 크기로 거르지 않는다 —
                 // 높이 상한(max-height)은 작은 그림을 키우지 않으니 다 걸어도 된다.
@@ -85,7 +92,7 @@
                 // 도면 위 라벨 핀 그림(js/67 부착 위치)은 고른 폭(px)이 크기다 — width:auto 로 풀면 원래 크기로 커져 도면을 덮었다
                 if (im.closest('[data-attach-mark-wrap]')) return;
                 if (im.complete && im.naturalHeight && im.naturalHeight < POLICY.photoMinPx) return;
-                im.style.setProperty('max-height', maxH + 'px', 'important');
+                im.style.setProperty('max-height', (im.closest('.doc-pf-land') ? maxHL : maxH) + 'px', 'important');
                 im.style.setProperty('width', 'auto', 'important');
                 im.style.setProperty('max-width', '100%', 'important');
                 im.style.setProperty('object-fit', 'contain', 'important');
@@ -101,9 +108,12 @@
             var pa = document.getElementById('tab-print-area');
             ensureStyle();   // '새 쪽' 인쇄 규칙이 든 style — 미리보기를 한 번도 안 켠 화면엔 아직 없다
             applyBreaks(pa && pa.firstElementChild);
+            document.body.classList.toggle('doc-pf-has-land', !!(pa && pa.querySelector('.doc-pf-land')));
             applyToClone(pa && pa.firstElementChild, scaleOf(), fitPhotosOn());
         } catch (e) { console.warn('[doc-print-fit] 인쇄 조절 실패 — 기본 인쇄', e); }
     });
+
+    window.addEventListener('afterprint', function () { document.body.classList.remove('doc-pf-has-land'); });
 
     // ── 재기 ──────────────────────────────────────────────────────────────
     // 화면 문서의 '쪽 나눔 단위'에 번호표 — 구역 제목·표 줄·그 밖의 덩어리(화면 전용은 뺀다)
@@ -144,11 +154,30 @@
     //  (예전엔 미리보기를 켠 동안 화면 문서에만 붙어, 미리보기를 끈 채 인쇄하면 구역 '새 쪽'이 빠질 수 있었다)
     var applyBreaks = function (root) {
         if (!root) return;
-        var br = breaksOf(), rb = rowBreaksOf();
+        var br = breaksOf(), rb = rowBreaksOf(), land = landOf();
+        root.querySelectorAll('.doc-pf-land').forEach(function (el) { el.classList.remove('doc-pf-land'); });
         keysOf(root).forEach(function (u) {
             var on = u.sec ? !!br[u.key.slice(2)] : !!rb[u.key.slice(2)];
             u.el.classList.toggle('doc-pf-break', on);
+            // 🔄 가로 인쇄 구역 — 제목과 그 뒤 내용 상자(다음 구역 제목 앞까지)에 이름 붙은 쪽(page: docLandPage)
+            if (u.sec && land[u.key.slice(2)]) {
+                u.el.classList.add('doc-pf-land');
+                for (var n = u.el.nextElementSibling; n && !n.classList.contains('doc-sec'); n = n.nextElementSibling) n.classList.add('doc-pf-land');
+            }
         });
+    };
+    // 🔄 [2026-12-09 사용자 요청 "페이지를 가로·세로 인쇄로 설정 — 쪽 나누기 점선에 칩"] 구역 단위 가로 인쇄 —
+    //  크롬은 이름 붙은 쪽(@page docLandPage { size: A4 landscape })을 섞어 찍고 그 쪽에선 가로 폭으로 다시 배치한다(실측).
+    //  표 줄 하나만 가로로는 못 한다(page 속성은 블록 상자에만 듣는다) → 그 쪽이 시작하는 구역 전체가 가로.
+    var landOf = function () { return fitOf().land || {}; };
+    var LAND_W = function () { return (POLICY.pageMm.h - 2 * POLICY.pageMm.margin) * PX_PER_MM * POLICY.widthSafety; };
+    var LAND_H = function () { return (POLICY.pageMm.w - 2 * POLICY.pageMm.margin) * PX_PER_MM * POLICY.heightSafety; };
+    window._docPrintFitLand = function (k) {
+        var f = fitOf(true);
+        f.land = f.land || {};
+        if (f.land[k]) delete f.land[k]; else f.land[k] = true;
+        if (!Object.keys(f.land).length) delete f.land;
+        dirty(); paint();
     };
     var MEASURE_CSS = '#tab-print-area.doc-pf-measure .doc-noprint, #tab-print-area.doc-pf-measure .doc-src,'
         + ' #tab-print-area.doc-pf-measure .doc-pf-bar, #tab-print-area.doc-pf-measure .doc-pf-mark { display:none !important; }'
@@ -170,13 +199,13 @@
             + ' @media screen { #doc-page-body tr.doc-pf-start > td { border-top:2px dashed #e8590c !important; }'
             // 표시 글은 줄 **오른쪽 끝** — 왼쪽 라벨 칸('Lv' 같은 항목 이름)을 가렸다
             + ' #doc-page-body tr.doc-pf-start > td:last-child { position:relative; }'
-            + ' #doc-page-body tr.doc-pf-start > td:last-child > .doc-pf-lab { position:absolute; right:-2px; top:-10px; } }'
+            + ' #doc-page-body tr.doc-pf-start > td:last-child > .doc-pf-tagw { position:absolute; right:-2px; top:-10px; display:flex; align-items:center; gap:4px; z-index:4; } }'
             // 꼬리표는 끌 수 있는 진짜 요소(예전엔 ::after 글자라 잡을 수 없었다) — 끌어서 쪽 시작 줄을 옮긴다
             + ' #doc-page-body .doc-pf-lab { background:#fff9f2; color:#c2410c; font-size:11px; font-weight:600; padding:0 6px; line-height:18px;'
             + '   border:1px solid #e8590c; border-radius:6px; white-space:nowrap; z-index:4; cursor:grab; user-select:none; }'
             + ' #doc-page-body .doc-pf-lab.man { background:#e8590c; color:#fff; }'
             + ' #doc-page-body .doc-pf-mark { cursor:grab; user-select:none; }'
-            + ' #doc-page-body .doc-pf-mark > .doc-pf-lab { position:static; }'
+            + ' #doc-page-body .doc-pf-mark > .doc-pf-tagw > .doc-pf-lab, #doc-page-body .doc-pf-tagw > .doc-pf-lab { position:static; }'
             + ' #doc-page-body.doc-pf-dragging, #doc-page-body.doc-pf-dragging * { cursor:grabbing !important; }'
             + ' #doc-page-body .doc-pf-drop > td { box-shadow:inset 0 3px 0 #e8590c; }'
             + ' #doc-page-body .doc-sec.doc-pf-drop { box-shadow:0 -3px 0 #e8590c; }'
@@ -185,7 +214,17 @@
             + ' #doc-page-body .doc-pf-brk.doc-pf-brk-in { margin-left:auto; margin-right:-2px; }'
             + ' #doc-page-body .doc-pf-brk.on { border-color:#e8590c; color:#c2410c; background:#fff4e6; font-weight:600; opacity:1 !important; }'
             + ' #doc-page-body .doc-pf-over { color:#c2410c; font-size:11px; margin:2px 0; }'
-            + ' @media print { #tab-print-area .doc-sec.doc-pf-break, #tab-print-area tr.doc-pf-break { break-before:page; page-break-before:always; }'
+            + ' #doc-page-body .doc-pf-or { margin-left:4px; height:18px; line-height:16px; padding:0 6px; font-size:10.5px; font-weight:600; border-radius:9px;'
+            + '   border:1px solid #e8590c; background:#fff; color:#c2410c; cursor:pointer; vertical-align:middle; }'
+            + ' #doc-page-body .doc-pf-or.on { background:#c2410c; color:#fff; }'
+            + ' #doc-page-body .doc-pf-tagw { white-space:nowrap; }'
+            + ' @page docLandPage { size: A4 landscape; margin: 15mm; }'
+            + ' @media print { #tab-print-area .doc-pf-land { page: docLandPage; }'
+            // 인쇄 상자가 position:absolute(styles.css)면 크롬이 그 안의 이름 붙은 쪽(가로)을 무시한다(실측 — 가로 0장) → 가로 구역이 있을 때만 일반 배치로
+            + '   body.tab-printing-mode.doc-pf-has-land #tab-print-area { position:static !important; }'
+            // 그렇게 일반 배치로 두면 마지막 칸의 아래 여백이 빈 쪽 하나를 더 만든다(실측 모델명세서 12쪽 = 빈 마지막 쪽) → 끝 여백을 없앤다
+            + '   body.tab-printing-mode.doc-pf-has-land #tab-print-area .doc-paper > :last-child, body.tab-printing-mode.doc-pf-has-land #tab-print-area .doc-paper > :last-child * { margin-bottom:0 !important; padding-bottom:0 !important; }'
+            + '   #tab-print-area .doc-sec.doc-pf-break, #tab-print-area tr.doc-pf-break { break-before:page; page-break-before:always; }'
             + '   #tab-print-area .doc-sec { break-after:avoid; page-break-after:avoid; } }';
         document.head.appendChild(st);
     };
@@ -235,20 +274,23 @@
             // 사본 안 'vh' 는 인쇄에선 **종이 높이** 기준인데 재는 동안엔 모니터 높이라 그림 크기가 달랐다
             //  (부착 위치 도면 max-height:70vh — 실측 미리보기 4쪽 vs 인쇄 5쪽). 재는 사본에서만 종이 높이 px 로 바꾼다.
             var vhPx = (POLICY.pageMm.h - 2 * POLICY.pageMm.margin) * PX_PER_MM / 100;
+            var vhPxL = (POLICY.pageMm.w - 2 * POLICY.pageMm.margin) * PX_PER_MM / 100;   // 가로 쪽의 vh = 가로 종이 높이
             clone.querySelectorAll('[style*="vh"]').forEach(function (el) {
-                var st0 = el.getAttribute('style') || '';
-                el.setAttribute('style', st0.replace(/(\d+(?:\.\d+)?)vh\b/g, function (m0, n) { return (parseFloat(n) * vhPx) + 'px'; }));
+                var st0 = el.getAttribute('style') || '', vp = el.closest('.doc-pf-land') ? vhPxL : vhPx;
+                el.setAttribute('style', st0.replace(/(\d+(?:\.\d+)?)vh\b/g, function (m0, n) { return (parseFloat(n) * vp) + 'px'; }));
             });
-            var H = pageH();
+            var HP = pageH(), HL = LAND_H(), H = HP;   // 쪽 높이 — 가로 구역의 쪽은 가로 종이 높이(newPage 가 바꾼다)
             var top0 = clone.getBoundingClientRect().top;
             var items = [];
             clone.querySelectorAll('[data-pf-i]').forEach(function (el) {
                 var r = el.getBoundingClientRect();
                 if (!r.height) return;
                 items.push({ i: +el.getAttribute('data-pf-i'), top: r.top - top0, bot: r.bottom - top0, el: el,
-                             sec: el.classList.contains('doc-sec'), brk: el.classList.contains('doc-pf-break') });
+                             sec: el.classList.contains('doc-sec'), brk: el.classList.contains('doc-pf-break'),
+                             land: !!el.closest('.doc-pf-land') });
             });
             items.sort(function (a, b) { return a.top - b.top; });
+            if (items.length && items[0].land) H = HL;
             // 문서 CSS 가 정한 강제 쪽 나눔(break-before/after: page — 체크시트마다 새 쪽 등)을 따른다.
             //  인쇄 규칙을 얹은 상태라 계산된 스타일에 그대로 보인다. 자리 = 그 요소의 위(before)/아래(after).
             var forced = [];
@@ -291,7 +333,9 @@
             var fi = 0;
             var starts = [], over = [], pgStart = items.length ? items[0].top : 0, pages = 1, prev = null, prevPage = 1;
             // 표시 글은 끝과 시작을 둘 다 적는다 — '▼ 2쪽' 하나로는 그 선이 2쪽의 시작인지 끝인지 헷갈렸다(2026-12-09 사용자 지적)
-            var newPage = function (it, at) { pgStart = at; pages++;
+            var lands = [];   // 쪽마다 가로인가(1쪽부터) — 화면 칩·쪽 수 글에 쓴다
+            lands[1] = !!(items.length && items[0].land);
+            var newPage = function (it, at) { pgStart = at; pages++; H = it.land ? HL : HP; lands[pages] = !!it.land;
                 starts.push({ i: it.i, page: pages, label: '▲ ' + (pages - 1) + _t('쪽 끝', 'p end') + '  ·  ' + pages + _t('쪽 시작', 'p start') + ' ▼' }); };
             // 큰 칸 안에서 쪼개지 않는 조각 = 그림·안쪽 표의 맨 아래 줄. 그림이 inline-block 틀(도면+핀) 안에 있으면 그 틀째가
             //  한 조각이고, 틀 안에 떠 있는 그림(absolute — 도면 위 라벨 핀)은 따로 세지 않는다(2026-12-09 라벨사양서 실측).
@@ -318,6 +362,12 @@
             };
             items.forEach(function (it) {
                 var atTop = it.top - pgStart < 2;
+                // 세로 ↔ 가로가 바뀌는 자리는 크롬이 반드시 쪽을 나눈다(이름 붙은 쪽이 바뀜)
+                //  강제 나눔이라 크롬은 그 줄의 위 여백을 새 쪽 맨 위에 그대로 둔다(라벨사양서 실측 27px) → 쪽 시작 = 여백 위
+                if (prev && !!prev.land !== !!it.land && !atTop) {
+                    var mt = parseFloat(getComputedStyle(it.el).marginTop) || 0;
+                    newPage(it, it.top); H -= mt; atTop = true;   // 시작점은 그 줄 그대로(맨 위 판정용), 쓸 높이만 여백만큼 줄인다
+                }
                 // 쪽보다 큰 칸인데 첫 조각(그림)이 이 쪽에 안 들어가고 그 앞이 글 한두 줄뿐이면 — 크롬은 그 몇 줄만 남기지 않고
                 //  칸째(앞 구역 제목과 같이) 다음 쪽으로 넘긴다(라벨사양서 부착 위치 도면 실측: 미리보기 4쪽 vs 인쇄 5쪽)
                 //  + 인쇄 규칙이 '안 쪼갬'(page-break-inside: avoid — 문서 표 줄)인 줄이 이 쪽에 다 안 들어가면, 쪽보다 커도
@@ -373,7 +423,8 @@
                 }
                 prev = it; prevPage = pages;
             });
-            res = { pages: items.length ? pages : 0, starts: starts, over: over, spanOver: spanOver, approx: spanOver.length > 0, zoom: z };
+            for (var lp = 2; lp <= pages; lp++) if (lands[lp] === undefined) lands[lp] = lands[lp - 1];
+            res = { pages: items.length ? pages : 0, starts: starts, over: over, spanOver: spanOver, approx: spanOver.length > 0, zoom: z, lands: lands };
             if (window._docPrintFitDebug) res.debug = { H: H, items: items.map(function (x) { return { i: x.i, top: Math.round(x.top), bot: Math.round(x.bot), sec: x.sec,
                 atoms: x.bot - x.top > H ? atomsOf(x.el).map(function (q) { return Math.round(q.top) + '-' + Math.round(q.bot); }).join(',') : '' }; }) };   // 진단용
         } catch (e) {
@@ -393,7 +444,7 @@
     var isOn = function () { return localStorage.getItem(LS_ON) === '1'; };
     var _last = null;
     var clearMarks = function (paper) {
-        paper.querySelectorAll('.doc-pf-mark, .doc-pf-bar, .doc-pf-brk, .doc-pf-over, .doc-pf-lab').forEach(function (el) { el.remove(); });
+        paper.querySelectorAll('.doc-pf-mark, .doc-pf-bar, .doc-pf-brk, .doc-pf-over, .doc-pf-lab, .doc-pf-tagw').forEach(function (el) { el.remove(); });
         paper.querySelectorAll('tr.doc-pf-start').forEach(function (tr) {
             tr.classList.remove('doc-pf-start');
             if (tr.lastElementChild) tr.lastElementChild.removeAttribute('data-pf-lab');
@@ -403,7 +454,7 @@
         var sc = scaleOf(), opts = POLICY.scales.slice();
         if (opts.indexOf(sc) < 0) opts.push(sc);
         opts.sort(function (a, b) { return b - a; });
-        return '<span>🖨 ' + _t('인쇄 쪽 미리보기', 'Print page preview') + ' — A4 ' + _t('세로', 'portrait') + ' · '
+        return '<span>🖨 ' + _t('인쇄 쪽 미리보기', 'Print page preview') + ' — A4 ' + ((r && r.lands && r.lands.some(function (x) { return x; })) ? _t('세로·가로', 'portrait/landscape') : _t('세로', 'portrait')) + ' · '
             + '<b>' + (r ? (r.approx ? '≈' : '') + r.pages : '?') + _t('쪽', ' page(s)') + '</b>'
             + (r && r.approx ? ' <span title="' + _esc(_t('칸을 합친 표가 한 쪽보다 커서 실제 인쇄와 한두 쪽 다를 수 있습니다', 'A merged-cell table taller than a page — may differ by a page or two')) + '" style="color:#c2410c;">(' + _t('근사', 'approx.') + ')</span>' : '')
             + '</span>'
@@ -446,6 +497,29 @@
             else s.appendChild(b);
         });
         if (!r) return;
+        // 쪽이 시작하는 줄이 든 구역(가로·세로 칩이 바꾸는 단위)
+        var secOfEl = new Map(), curSec = '', firstSec = '';
+        keysOf(paper).forEach(function (u) { if (u.sec) { curSec = u.key.slice(2); if (!firstSec) firstSec = curSec; } secOfEl.set(u.el, curSec); });
+        var landMap = landOf();
+        var orChip = function (sk, isLand, pageNo) {
+            var c = document.createElement('button');
+            c.type = 'button';
+            c.className = 'doc-pf-or doc-noprint' + (isLand ? ' on' : '');
+            c.textContent = isLand ? '⟲ ' + _t('가로', 'Landscape') : '▯ ' + _t('세로', 'Portrait');
+            c.title = sk ? _t(pageNo + '쪽 — 누르면 이 쪽이 든 구역 「' + sk + '」 전체를 ' + (landMap[sk] ? '세로' : '가로') + ' 종이로 (인쇄에도 그대로)',
+                              'Page ' + pageNo + ' — toggle section "' + sk + '" orientation')
+                         : _t('구역 제목 앞이라 방향을 바꿀 수 없습니다', 'Before any section — cannot change');
+            c.disabled = !sk;
+            c.onclick = function (ev) { ev.stopPropagation(); if (sk) window._docPrintFitLand(sk); };
+            return c;
+        };
+        var firstUnit = paper.querySelector('[data-pf-i="0"]');
+        var bar1 = paper.querySelector('.doc-pf-bar > span');
+        if (bar1) {
+            var c1 = orChip(firstUnit && secOfEl.get(firstUnit) || firstSec, !!(r.lands && r.lands[1]), 1);
+            bar1.appendChild(document.createTextNode(' · 1' + _t('쪽', 'p') + ' '));
+            bar1.appendChild(c1);
+        }
         r.starts.forEach(function (st) {
             var el = paper.querySelector('[data-pf-i="' + st.i + '"]');
             if (!el) return;
@@ -456,13 +530,17 @@
             lab.textContent = st.label + (man ? ' ✋' : '');
             lab.title = man ? _t('직접 나눈 자리 — 끌어서 옮기기 · 두 번 눌러 지우기(원래 나눔으로)', 'Manual break — drag to move · double-click to remove')
                             : _t('끌어서 위 줄로 옮기면 그 줄부터 새 쪽 (인쇄에도 그대로)', 'Drag up to start the page earlier');
+            var tag = document.createElement('span');
+            tag.className = 'doc-pf-tagw doc-noprint';
+            tag.appendChild(lab);
+            tag.appendChild(orChip(secOfEl.get(el) || '', !!(r.lands && r.lands[st.page]), st.page));
             if (el.tagName === 'TR') {
                 el.classList.add('doc-pf-start');
-                if (el.lastElementChild) el.lastElementChild.appendChild(lab);
+                if (el.lastElementChild) el.lastElementChild.appendChild(tag);
             } else {
                 var m = document.createElement('div');
                 m.className = 'doc-pf-mark doc-noprint';
-                m.appendChild(lab);
+                m.appendChild(tag);
                 el.parentNode.insertBefore(m, el);
             }
         });

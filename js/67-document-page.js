@@ -6080,7 +6080,7 @@
     window._docPhotoExportPngs = async function (formId) {
         var form = _formById(formId);
         var out = {}, want = 0, got = 0, errs = [];
-        var secs = ((form && form.sections) || []).filter(function (s) { return s.kind === 'photomark'; });
+        var secs = (form ? _docSectionsOf(form) : []).filter(function (s) { return s.kind === 'photomark'; });
         for (var si = 0; si < secs.length; si++) {
             var key = secs[si].key, list = (_docData(formId).att[key]) || [];
             for (var i = 0; i < list.length; i++) {
@@ -6207,6 +6207,82 @@
         var a = _pmAttOf(id, key, idx);
         if (!a || !a.wpct) return;
         delete a.wpct;
+        _markDirty(); window._docRender();
+    };
+    // ⊞ [2026-12-09 사용자 요청 "페이지 안에서 이미지를 사방으로 맞춤" → "사진 칸 안 맞춤"] 그림마다 9칸 맞춤 —
+    //    `a.align` = 세로(t 위·m 가운데·b 아래) + 가로(l·c·r), 없으면 'tl'(예전 그대로). 가로는 칸 폭 안에서,
+    //    세로는 위가 아니면 **한 쪽 높이의 틀**(종이 안쪽 180×267mm 의 85% — 인쇄 '사진 맞춤'과 같은 비율) 안에서 —
+    //    칸 폭에 비례하는 틀(aspect-ratio)이라 화면과 인쇄에서 같은 자리가 된다. 그림이 틀보다 크면 틀이 늘어난다.
+    //    ⚠️ 원본저장(.docx·.xlsx)은 양식 그림 상자 자리에 그대로 들어간다(맞춤은 화면·브라우저 인쇄만).
+    var PM_ALIGN_FRAME = '180 / 227';   // 종이 안쪽 폭 : 높이×0.85 (mm)
+    var _pmAlignOf = function (a) { var v = String((a && a.align) || 'tl'); return /^[tmb][lcr]$/.test(v) ? v : 'tl'; };
+    var _pmAlignWrap = function (a, inner) {
+        var al = _pmAlignOf(a);
+        if (al === 'tl') return inner;
+        var v = { t: 'flex-start', m: 'center', b: 'flex-end' }[al[0]], hz = { l: 'flex-start', c: 'center', r: 'flex-end' }[al[1]];
+        return '<div class="doc-pm-frame" data-pm-align="' + al + '" style="display:flex; flex-direction:column; justify-content:' + v + '; align-items:' + hz + ';'
+             + (al[0] === 't' ? '' : ' aspect-ratio:' + PM_ALIGN_FRAME + ';') + ' width:100%; box-sizing:border-box;">' + inner + '</div>';
+    };
+    var _pmAlignPickHtml = function (a, args) {
+        var cur = _pmAlignOf(a), names = { t: '위', m: '가운데', b: '아래' }, namesH = { l: '왼쪽', c: '가운데', r: '오른쪽' };
+        var cells = '';
+        ['t', 'm', 'b'].forEach(function (v) {
+            ['l', 'c', 'r'].forEach(function (hz) {
+                var k = v + hz, on = k === cur;
+                var bar = '<i style="position:absolute; ' + (hz === 'l' ? 'left:2px;' : hz === 'r' ? 'right:2px;' : 'left:50%; margin-left:-3px;')
+                    + (v === 't' ? 'top:2px;' : v === 'b' ? 'bottom:2px;' : 'top:50%; margin-top:-2px;') + ' width:6px; height:4px; border-radius:1px;'
+                    + ' background:' + (on ? '#fff' : 'var(--ui-accent, #00707d)') + ';"></i>';
+                cells += '<button type="button" class="doc-pm-al' + (on ? ' on' : '') + '" onclick="window._docPhotoAlignSet(' + args + ',\'' + k + '\')"'
+                    + ' title="' + _esc(_t(names[v] + ' · ' + namesH[hz] + ' 맞춤', 'Align ' + k)) + '">' + bar + '</button>';
+            });
+        });
+        return '<span class="doc-pm-align" title="' + _esc(_t('칸 안 그림 맞춤 — 세로(위·가운데·아래)는 한 쪽 높이 틀 안에서', 'Align the image in the cell')) + '">' + cells + '</span>';
+    };
+    // ➕ [2026-12-09 사용자 요청 "첨부와 같은 페이지를 더 넣고 싶으면 쪽 추가 → 11-1, 11-2 형태로 창이 추가"]
+    //    사진 칸 구역(photomark)마다 '＋ 쪽 추가' — 같은 기능의 사진 칸이 바로 아래 `11-1. 제목`·`11-2. 제목` 으로 붙는다.
+    //    저장: 문서 통 `pmPages[원래 열쇠] = [id…]`(중간 것을 빼도 나머지 첨부가 안 섞이게 번호가 아닌 id),
+    //    첨부는 `att['<원래 열쇠>__x<id>']`. 서식(DOC_FORMS)은 안 바꾸고 그릴 때 구역 목록을 펼친다(`_docSectionsOf`).
+    //    ⚠️ 원본저장은 양식에 그 쪽 자리가 없어 아직 안 들어간다(화면·브라우저 인쇄·엑셀 저장 DATA 만).
+    var _pmExtraIds = function (formId, baseKey) { var m = _docData(formId).pmPages; return (m && m[baseKey]) || []; };
+    var _pmExtraTitle = function (base, n) {
+        var t = String(base.title || ''), m = t.match(/^(#\s*)?(\d+)\.\s*(.*)$/);
+        return m ? (m[1] || '') + m[2] + '-' + n + '. ' + m[3] : t + ' (' + (n + 1) + ')';
+    };
+    var _docSectionsOf = function (form) {
+        var out = [];
+        (form.sections || []).forEach(function (s) {
+            out.push(s);
+            if (s.kind !== 'photomark' || !s.key) return;
+            _pmExtraIds(form.id, s.key).forEach(function (id, n) {
+                out.push({ title: _pmExtraTitle(s, n + 1), kind: 'photomark', key: s.key + '__x' + id, hint: s.hint, chapter: s.chapter, pmBase: s.key, pmExtraId: id });
+            });
+        });
+        return out;
+    };
+    window._docSectionsOf = _docSectionsOf;
+    window._docPhotoPageAdd = function (formId, baseKey) {
+        var d = _docData(formId);
+        d.pmPages = d.pmPages || {};
+        var ids = d.pmPages[baseKey] = d.pmPages[baseKey] || [];
+        var id = 1; ids.forEach(function (x) { if (+x >= id) id = +x + 1; });
+        ids.push(String(id));
+        _markDirty(); window._docRender();
+        if (window.showToast) window.showToast(_t('쪽을 하나 더했습니다 — 아래 새 칸에 사진·파일을 넣어 주세요', 'Page added below'), 'success');
+    };
+    window._docPhotoPageDel = function (formId, baseKey, id) {
+        var d = _docData(formId), ids = (d.pmPages && d.pmPages[baseKey]) || [];
+        var k = baseKey + '__x' + id, n = ((d.att || {})[k] || []).length;
+        if (n && !confirm(_t('이 쪽의 첨부 ' + n + '개를 문서에서 뗍니다(NAS 파일은 남습니다). 뺄까요?', 'Remove this page and its ' + n + ' attachment(s)?'))) return;
+        d.pmPages[baseKey] = ids.filter(function (x) { return String(x) !== String(id); });
+        if (!d.pmPages[baseKey].length) delete d.pmPages[baseKey];
+        if (!Object.keys(d.pmPages).length) delete d.pmPages;
+        if (d.att) delete d.att[k];
+        _markDirty(); window._docRender();
+    };
+    window._docPhotoAlignSet = function (id, key, idx, v) {
+        var a = _pmAttOf(id, key, idx);
+        if (!a || !/^[tmb][lcr]$/.test(v)) return;
+        if (v === 'tl') delete a.align; else a.align = v;
         _markDirty(); window._docRender();
     };
     window._docPhotoCropArm = function (id, key, idx, pg) {
@@ -8822,7 +8898,7 @@
                 pmShownPgs.push(pg);
                 var cropPg = pmCropHere && pmCrop.pg === pg;
                 var sel = cropPg && pmCrop.sel;
-                return '<div data-pm-size="' + pmTag + '" style="position:relative; width:' + (a.wpct || 100) + '%;">'
+                return _pmAlignWrap(a, '<div data-pm-size="' + pmTag + '" style="position:relative; width:' + (a.wpct || 100) + '%;">'
                      + '<img src="' + _esc(src) + '" draggable="false" style="width:100%; height:auto; display:block; border:1px solid ' + (cropPg ? '#1971c2' : '#dee2e6') + ';'
                      + ' border-radius:3px;' + (armedPM || cropPg ? ' cursor:crosshair;' : ' cursor:default;') + '"'
                      + (cropPg ? ' onmousedown="window._docPhotoCropDown(event,' + pmArgs + ',' + pg + ')"' : '')
@@ -8834,7 +8910,7 @@
                             + ' title="' + _esc(_t('끌어서 크기 조절', 'Drag to resize')) + '"'
                             + ' style="position:absolute; right:-6px; bottom:-6px; width:14px; height:14px; background:#fff; border:2px solid var(--ui-accent, #00707d);'
                             + ' border-radius:3px; cursor:nwse-resize; z-index:2;"></span>')
-                     + '</div>';
+                     + '</div>');
             };
             var pmBox = function (msg, wait, hgt) {
                 return '<div' + (wait ? ' data-doc-pm-wait="1"' : '') + ' style="height:' + (hgt || 120) + 'px; display:flex; flex-direction:column;'
@@ -8912,7 +8988,8 @@
                + (pmShownPgs.length ? '<span data-pm-size-lbl="' + pmTag + '" style="font-size:10px; color:#888; margin-right:4px;"'
                     + ' title="' + _esc(_t('칸 폭 대비 크기 — 그림 오른쪽 아래 손잡이를 끌어 바꿉니다. 원본저장에도 이 비율로 들어갑니다.', 'Size vs. cell width — drag the handle at the bottom-right.')) + '">'
                     + (a.wpct || 100) + '%</span>'
-                    + (a.wpct ? '<a href="#" onclick="window._docPhotoSizeReset(' + pmArgs + ');return false;" style="' + pmLk + '">↺ ' + _esc(_t('원래 크기', 'Reset size')) + '</a>' : '') : '')
+                    + (a.wpct ? '<a href="#" onclick="window._docPhotoSizeReset(' + pmArgs + ');return false;" style="' + pmLk + '">↺ ' + _esc(_t('원래 크기', 'Reset size')) + '</a>' : '')
+                    + _pmAlignPickHtml(a, pmArgs) : '')
                + (pmCanCrop && !pmCropHere
                     ? '<a href="#" onclick="window._docPhotoTrim(' + pmArgs + ',' + pmShownPgs[0] + ');return false;" style="' + pmLk + '"'
                         + ' title="' + _esc(_t('바깥의 흰 여백을 한 번에 깎습니다 (새 그림으로 저장)', 'Trim white margins (saved as a new image)')) + '">✂️ ' + _esc(_t('여백 자르기', 'Trim margins')) + '</a>'
@@ -8943,6 +9020,15 @@
                  + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">🔗 '
                  + _esc(_t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>'
                : '')
+           // ➕ 같은 칸을 한 쪽 더(11-1, 11-2 …) · 더한 쪽은 🗑 로 뺀다 — 서식에 그 구역이 있을 때만(고객 도면 등 숨은 서식 칸도 된다)
+           + '<button onclick="window._docPhotoPageAdd(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase || s.key) + '\')"'
+           + ' title="' + _esc(_t('같은 칸을 바로 아래에 한 쪽 더 (' + _pmExtraTitle(s.pmBase ? { title: s.title.replace(/^(#\s*)?(\d+)-\d+\./, '$1$2.') } : s, _pmExtraIds(form.id, s.pmBase || s.key).length + 1).replace(/^#\s*/, '') + ')',
+                                 'Add another page of this section below')) + '"'
+           + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
+           + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">＋ ' + _esc(_t('쪽 추가', 'Add page')) + '</button>'
+           + (s.pmBase ? '<button onclick="window._docPhotoPageDel(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase) + '\',\'' + _esc(s.pmExtraId) + '\')"'
+               + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #f1c0b9;'
+               + ' background:#fff; color:#b1432f; border-radius:5px; font-weight:bold;">🗑️ ' + _esc(_t('이 쪽 빼기', 'Remove page')) + '</button>' : '')
            + '<span style="margin-left:8px; font-size:11px; color:#868e96;">'
            + _esc(_t('끌어다 놓기 · Ctrl+V 붙여넣기도 됩니다. 사진을 누르면 위치 표시(📍)를 추가합니다.',
                      'Drag & drop or paste. Click a photo to add a numbered mark.')) + '</span>'
@@ -9144,7 +9230,7 @@
         //    장 제목 줄(.doc-chapter — 고객 사양·모델명세서·PARTS 와 같은 살구색 줄)을 하나 세우고, 그 아래 구역은
         //    한 단계 들인 제목(.doc-sec-sub)으로 그린다. 목차도 그 DOM 을 읽어 장 아래로 들인다. 지금은 PRODUCT SPEC(js/76)만 쓴다.
         var _lastChap = null;
-        form.sections.forEach(function (s) {
+        _docSectionsOf(form).forEach(function (s) {
             if (s.chapter && s.chapter !== _lastChap) {
                 // 두 줄 장 머리(설계입력기준서 '2. 설계 입력 사항' / '2.1 회로 설계 사양')는 줄바꿈 그대로
                 h += '<div class="doc-sec doc-chapter">' + _esc(s.chapter).split('\n').join('<br>') + '</div>';
@@ -11414,7 +11500,7 @@
         var out = { f: {}, t: {}, att: {} };
         if (!form) return out;
         var val = function (key, from) { return _hasOwn(formId, key) ? d.fields[key] : _autoOf(ctx, from).v; };
-        (form.sections || []).forEach(function (s) {
+        _docSectionsOf(form).forEach(function (s) {
             (s.fields || []).forEach(function (f) { out.f[f.key] = String(val(f.key, f.from) == null ? '' : val(f.key, f.from)); });
             if (s.kind === 'text' && s.key) out.f[s.key] = String(_hasOwn(formId, s.key) ? d.fields[s.key] : '');
             if (s.kind === 'table') {
@@ -11449,7 +11535,7 @@
         push([(ctx.meta.고객사 || '') + ' ' + (ctx.meta.모델명 || ''), '', '', _t('출력일', 'date') + ': ' + _todayDash()], 'subtitle');
         push([], 'gap');
         var _lastChapX = null;
-        form.sections.forEach(function (s) {
+        _docSectionsOf(form).forEach(function (s) {
             if (s.chapter && s.chapter !== _lastChapX) push([s.chapter], 'sect');   // 🗂 장 제목 줄(화면과 같은 차례)
             _lastChapX = s.chapter || null;
             push([s.title], 'sect');
