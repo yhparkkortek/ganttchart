@@ -56,7 +56,7 @@
         if (!clone) return 1;
         clone.querySelectorAll('tr.doc-pf-start').forEach(function (tr) {
             tr.classList.remove('doc-pf-start');
-            if (tr.firstElementChild) tr.firstElementChild.removeAttribute('data-pf-lab');
+            if (tr.lastElementChild) tr.lastElementChild.removeAttribute('data-pf-lab');
         });
         var z0 = parseFloat(clone.style.zoom) || 1;
         var w0 = parseFloat(clone.style.width) || pageW();
@@ -130,9 +130,10 @@
             + ' #doc-page-body .doc-pf-mark::before, #doc-page-body .doc-pf-mark::after { content:""; flex:1; border-top:2px dashed #e8590c; }'
             // ⚠️ 줄 표시는 **화면에서만** — 인쇄 사본이 화면 줄을 복사해 '▼ 2쪽' 글과 점선이 종이에 찍혔다(실측, 쪽이 한 장씩 밀림)
             + ' @media screen { #doc-page-body tr.doc-pf-start > td { border-top:2px dashed #e8590c !important; }'
-            + ' #doc-page-body tr.doc-pf-start > td:first-child { position:relative; }'
-            + ' #doc-page-body tr.doc-pf-start > td:first-child::before { content:attr(data-pf-lab); position:absolute; left:-2px; top:-10px; background:#fff9f2;'
-            + '   color:#c2410c; font-size:10px; font-weight:600; padding:0 4px; border:1px solid #e8590c; border-radius:6px; white-space:nowrap; z-index:2; } }'
+            // 표시 글은 줄 **오른쪽 끝** — 왼쪽 라벨 칸('Lv' 같은 항목 이름)을 가렸다
+            + ' #doc-page-body tr.doc-pf-start > td:last-child { position:relative; }'
+            + ' #doc-page-body tr.doc-pf-start > td:last-child::after { content:attr(data-pf-lab); position:absolute; right:-2px; top:-10px; background:#fff9f2;'
+            + '   color:#c2410c; font-size:11px; font-weight:600; padding:0 6px; border:1px solid #e8590c; border-radius:6px; white-space:nowrap; z-index:2; } }'
             + ' #doc-page-body .doc-pf-brk { margin-left:6px; height:22px; font-size:11px; border:1px solid #ced4da; border-radius:4px; background:#fff; color:#495057; cursor:pointer; }'
             + ' #doc-page-body .doc-pf-brk.on { border-color:#e8590c; color:#c2410c; background:#fff4e6; font-weight:600; opacity:1 !important; }'
             + ' #doc-page-body .doc-pf-over { color:#c2410c; font-size:11px; margin:2px 0; }'
@@ -235,7 +236,9 @@
             forced.sort(function (a, b) { return a - b; });
             var fi = 0;
             var starts = [], over = [], pgStart = items.length ? items[0].top : 0, pages = 1, prev = null, prevPage = 1;
-            var newPage = function (it, at) { pgStart = at; pages++; starts.push({ i: it.i, label: pages + _t('쪽', 'p') }); };
+            // 표시 글은 끝과 시작을 둘 다 적는다 — '▼ 2쪽' 하나로는 그 선이 2쪽의 시작인지 끝인지 헷갈렸다(2026-12-09 사용자 지적)
+            var newPage = function (it, at) { pgStart = at; pages++;
+                starts.push({ i: it.i, page: pages, label: '▲ ' + (pages - 1) + _t('쪽 끝', 'p end') + '  ·  ' + pages + _t('쪽 시작', 'p start') + ' ▼' }); };
             items.forEach(function (it) {
                 var atTop = it.top - pgStart < 2;
                 var forcedHere = false;
@@ -300,7 +303,7 @@
         paper.querySelectorAll('.doc-pf-mark, .doc-pf-bar, .doc-pf-brk, .doc-pf-over').forEach(function (el) { el.remove(); });
         paper.querySelectorAll('tr.doc-pf-start').forEach(function (tr) {
             tr.classList.remove('doc-pf-start');
-            if (tr.firstElementChild) tr.firstElementChild.removeAttribute('data-pf-lab');
+            if (tr.lastElementChild) tr.lastElementChild.removeAttribute('data-pf-lab');
         });
     };
     var barHtml = function (r) {
@@ -351,7 +354,7 @@
             if (!el) return;
             if (el.tagName === 'TR') {
                 el.classList.add('doc-pf-start');
-                if (el.firstElementChild) el.firstElementChild.setAttribute('data-pf-lab', '▼ ' + st.label);
+                if (el.lastElementChild) el.lastElementChild.setAttribute('data-pf-lab', st.label);
             } else {
                 var m = document.createElement('div');
                 m.className = 'doc-pf-mark doc-noprint';
@@ -440,8 +443,8 @@
         if (!title || title.querySelector('.doc-pf-open')) return;
         var b = document.createElement('button');
         b.className = 'doc-pf-open doc-noprint';
-        b.style.cssText = 'float:right; margin:2px 0 0 8px; height:22px; padding:0 8px; font-size:11.5px; border:1px solid #ced4da;'
-            + ' border-radius:4px; background:#fff; color:#495057; cursor:pointer;';
+        // 자리는 CSS(styles.css `.doc-pf-open`) — 제목 줄 오른쪽 끝 고정, 접힌 `◂ 수정·확인` 칩은 그 왼쪽으로 비킨다
+        //  (예전엔 float:right 라 같은 자리에 absolute 로 뜨는 그 칩과 겹쳤다 — 2026-12-09 사용자 신고)
         b.textContent = '🖨 ' + _t('쪽 보기', 'Pages');
         b.title = _t('인쇄 쪽 미리보기 — 쪽이 나뉘는 자리를 보고 배율·새 쪽·사진 맞춤으로 조절', 'Print page preview');
         b.onclick = function () { window._docPrintPreview(); };
