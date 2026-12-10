@@ -27,6 +27,7 @@
         // [2026-12-10 사용자 결정] "Summary 는 계획 컨셉 — gantt chart 가 메일 분석으로 모인 최신 정보, 종합 검색하되 gantt 가 신뢰도가 있다"
         //   출처 앞 글자(이모지) → 점수 가산. 간트 업무 > 메일 원문 > 고객 사양·의뢰서 > 개요(계획)
         weight: { '📊': 1, '📧': 0.5, '📋': 0.2, '📝': 0.2, '📘': 0 },
+        recentDays: 14,                               // 최근 이 날 수 안의 간트·메일 문장에 0.3 — 같은 내용이면 최신을 위로
         maxRows: 30,
         segMax: 180
     };
@@ -153,7 +154,7 @@
                 if (seen[key]) { seen[key].dup++; return; }
                 var hasNum = /\d[\d,.]*\s*(대|ea|set|세트|pcs|units?|개|kp?|대\/)/i.test(c.text);   // 수량처럼 보이는 숫자(달·날짜·코드는 아님)
                 // 점수: 맞은 낱말 수 + 수량 숫자 0.5 + 출처 가중치(P.weight — 간트가 메일 분석으로 모인 최신 정보라 가장 믿고, 개요는 계획)
-                var h = { src: src, where: c.where, text: c.text, ts: c.ts, n: got2.length + (hasNum ? 0.5 : 0) + (P.weight[c.where.slice(0, 2)] || 0), num: hasNum, dup: 0, terms: got2.map(function (t) { return t.w; }) };
+                var h = { src: src, where: c.where, text: c.text, ts: c.ts, n: got2.length + (hasNum ? 0.5 : 0) + (P.weight[c.where.slice(0, 2)] || 0) + (c.ts && Date.now() - c.ts < P.recentDays * 864e5 ? 0.3 : 0), num: hasNum, dup: 0, terms: got2.map(function (t) { return t.w; }) };
                 seen[key] = h; hits.push(h);
             });
         });
@@ -171,7 +172,7 @@
                        + h.terms.join('·') + ' | ' + cell(h.text).slice(0, P.segMax) + ' |');
             });
             if (hits.length > P.maxRows) L.push('', T('… 외 ' + (hits.length - P.maxRows) + '건(맞은 낱말이 많은 순)', '… ' + (hits.length - P.maxRows) + ' more'));
-            L.push('', T('ℹ️ 문장은 앱에 적힌 그대로입니다. **간트 업무(📊)가 메일 분석으로 모인 최신 정보라 가장 믿을 만합니다** — 답은 간트 문장을 먼저 쓰고, 📘 개요는 처음 세운 **계획**이라 간트와 다르면 "개요(계획)는 …" 으로 따로 적으세요. 이 문장에 있는 숫자·날짜만 쓰고, 없는 것은 "앱 자료에 없음" 이라고 하세요.', 'ℹ️ Gantt rows (from mail analysis) are the most recent and reliable; Summary is the original plan. Quote only these sentences.'));
+            L.push('', T('ℹ️ 문장은 앱에 적힌 그대로입니다. **간트 업무(📊)가 메일 분석으로 모인 최신 정보라 가장 믿을 만합니다** — 답은 간트 문장을 먼저 쓰고, 같은 것(수량·일정)을 말하는 간트 문장이 여럿이면 **날짜가 가장 최근인 것**을 답으로 하고 앞의 값은 "앞서 …였음" 으로 적으며, 📘 개요는 처음 세운 **계획**이라 간트와 다르면 "개요(계획)는 …" 으로 따로 적으세요. 이 문장에 있는 숫자·날짜만 쓰고, 없는 것은 "앱 자료에 없음" 이라고 하세요.', 'ℹ️ Gantt rows (from mail analysis) are the most recent and reliable; Summary is the original plan. Quote only these sentences.'));
         }
         if (got.note) L.push('', got.note);
         return { count: hits.length, summary: L.join('\n') };
