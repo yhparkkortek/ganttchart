@@ -648,9 +648,17 @@
             });
         });
         out.sort(function (a, b) { return (a.model + a.date).localeCompare(b.model + b.date); });
-        return { count: out.length,
-                 summary: out.length ? out.map(function (r) { return '- ' + (r.model ? '[' + r.model + '] ' : '') + (r.round || '-') + ' · 출고일 ' + (r.date || '-') + ' · 수량 ' + (r.qty || '-') + (r.doc || r.title ? ' · 의뢰서 ' + [r.doc, r.title].filter(Boolean).join(' ') : ''); }).join('\n')
-                                     : '샘플 출고 이력이 비어 있다(문서 ▸ Sample Report 맨 위 "샘플 출고 이력" 표에 적는다).' };
+        var sumTxt = out.length ? out.map(function (r) { return '- ' + (r.model ? '[' + r.model + '] ' : '') + (r.round || '-') + ' · 출고일 ' + (r.date || '-') + ' · 수량 ' + (r.qty || '-') + (r.doc || r.title ? ' · 의뢰서 ' + [r.doc, r.title].filter(Boolean).join(' ') : ''); }).join('\n')
+                                : '샘플 출고 이력이 비어 있다(문서 ▸ Sample Report 맨 위 "샘플 출고 이력" 표에 적는다).';
+        // 📦 [2026-12-10 실측] 'SHUFFLER 4.3 샘플 몇 번 출고했어' — 이력 표에 단계만 있고 날짜·수량이 다 비어 "PROTO A · 출고일 - · 수량 -" 만 답했다.
+        //    표에 날짜·수량이 하나도 없으면 간트·메일의 출고 기록을 같은 앱 자료 찾기로 붙인다(읽기만, AI 0회)
+        if (!out.some(function (r) { return r.date || r.qty; }) && window._qaAppSearchTool) {
+            try {
+                var fb = await window._qaAppSearchTool({ q: String((shArgs && shArgs.q) || ''), keyword: '샘플 출고 출하 sample' });
+                if (fb && fb.count) sumTxt += '\n\n(샘플 출고 이력 표에 날짜·수량이 비어 있어 간트·메일 기록에서 찾았다 — 답은 아래 기록으로, 표가 비어 있다는 것도 한 줄로)\n' + String(fb.summary || '').slice(0, 5000);
+            } catch (e) { /* 표 값만 */ }
+        }
+        return { count: out.length, summary: sumTxt };
     };
 
     // 📋 [2026-12-07 실측] "고객 사양에서 비어 있는 항목 뭐야" — 답을 못 했다. 모델마다 Customer SPEC 줄 중 값이 빈(또는 '-') 줄.
