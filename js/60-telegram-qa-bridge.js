@@ -512,3 +512,20 @@
         }
     } catch (e) { /* 레지스트리 없음 */ }
 })();
+
+// 🤖 [2026-12-10 사용자 지적 "여전히 내 작업 공간으로 개입"] 디버깅 전용 탭(?qabot=1)은 질문에 답하기만 한다 —
+//    메일 자동수집(백엔드가 메일 서버에 붙는다)·결재 가져오기(그룹웨어 크롬 창을 띄운다) 같은 배경 작업은 돌리지 않는다.
+//    다른 배경 작업의 끄기 스위치는 그 탭이 사는 브라우저(Claude 앱 창 — 사람 Chrome 과 저장 공간이 따로)에 켠다.
+(function () {
+    if (!window._qaBotTab) return;
+    window.QA_BOT_QUIET = window.QA_BOT_QUIET || ['_autoMailFetchTick', 'approvalIntakeRun', '_ibAutoPlaceSweep', '_mbOffloadSweep', '_mbOffloadAllProjects'];
+    function quiet() {
+        window.QA_BOT_QUIET.forEach(function (n) {
+            if (typeof window[n] === 'function' && !window[n]._qaBotQuiet) {
+                var f = function () { console.log('[🤖 디버깅 탭] 배경 작업 건너뜀:', n); return Promise.resolve(null); };
+                f._qaBotQuiet = true; window[n] = f;
+            }
+        });
+    }
+    quiet(); setTimeout(quiet, 3000); setTimeout(quiet, 15000);
+})();
