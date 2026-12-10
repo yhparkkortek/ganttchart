@@ -144,9 +144,19 @@
     //    색인(`_msLoadProjectIndex`)의 파일 이름·모델·고객사에 질문의 영문 낱말(4자 이상)이 들어 있는 프로젝트만 고른다.
     //    절반 넘는 프로젝트에 걸리는 낱말(고객사 공통어)은 버린다. 읽기는 js/59 와 같은 길(nasAppFile + 역직렬화) — 쓰지 않는다.
     var QA_PROJ_STOP = /^(TODO|JIRA|TASK|TASKS|WEEK|TODAY|NEXT|LAST|THIS|MONTH|MILESTONE|MILESTONES|OVERDUE|DELAYED|START|DEADLINE|GANTT|DATE|PLAN)$/;
+    // 🏷 [2026-12-10 실측] SHUFFLER 3.0·4.3 두 파일의 프로젝트명이 똑같이 'GAME 시제품_26년 (LNW향)' 이라, 'SHUFFLER 3.0 단가' 에
+    //    3.0 파일 M.C 를 읽고도 AI 가 "SHUFFLER 3.0 자료 없음" 으로 시작했다. 이름에 파일 이름(모델·인치)이 안 들어 있으면 붙인다.
+    function srcLabel(name, file) {
+        name = String(name || ''); file = String(file || '').replace(/\.json$/i, '');
+        if (!name) return file;
+        if (!file) return name;
+        var key = function (x) { return x.toUpperCase().replace(/[^A-Z0-9가-힣]/g, ''); };
+        return key(name).indexOf(key(file)) >= 0 ? name : name + ' · ' + file;
+    }
+    window._qaSrcLabel = srcLabel;
     function openSrc() {
         var pm = window.projectMeta || {};
-        return { open: true, label: pm.프로젝트명 || pm.모델명 || T('열린 프로젝트', 'the open project'), file: String(window.currentDriveFileName || '').replace(/\.json$/i, ''),
+        return { open: true, label: srcLabel(pm.프로젝트명 || pm.모델명, window.currentDriveFileName) || T('열린 프로젝트', 'the open project'), file: String(window.currentDriveFileName || '').replace(/\.json$/i, ''),
                  gd: window.globalData || [], ci: window.colIdx || {}, ms: null,
                  meta: pm, members3: (window.tabData && window.tabData.projectMembers3) || [] };
     }
@@ -169,7 +179,7 @@
         }
         if (!d || !Array.isArray(d.globalData) || !window._deserializeGlobalDataForMerge) return null;
         var pm = d.projectMeta || {};
-        return { open: false, label: pm.프로젝트명 || pm.모델명 || String(entry.file_name).replace(/\.json$/i, ''),
+        return { open: false, label: srcLabel(pm.프로젝트명 || pm.모델명, entry.file_name),
                  gd: window._deserializeGlobalDataForMerge(d.globalData) || [], ci: d.colIdx || {}, ms: msFromTabData(d.tabData),
                  meta: pm, members3: (d.tabData && d.tabData.projectMembers3) || [], td: d.tabData || {}, fid: entry.drive_file_id || '', file: String(entry.file_name || '').replace(/\.json$/i, '') };
     }
