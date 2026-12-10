@@ -696,7 +696,9 @@
         return q;
     }
     window._qaNarrowQ = qaNarrowQ;
+    var _qaTdOverride = null;   // 여러 프로젝트를 견줄 때 한 프로젝트씩 돌리는 동안만(아래 _qaProjectMc)
     async function qaTdFor(q) {
+        if (_qaTdOverride) { var so = _qaTdOverride; return so.open ? { td: window.tabData || {}, label: so.label, open: true, note: '' } : { td: so.td || {}, label: so.label, open: false, note: '' }; }
         q = await qaNarrowQ(q);
         if ((q || window._ganttQaTargetProject) && window._qaSourcesFor) {   // 질문 대상을 골랐으면 질문이 비어도 그 프로젝트
             try {
@@ -940,7 +942,28 @@
         return { count: total, summary: L.join('\n'), visual: bomViz.length ? bomViz.filter(Boolean).map(function (h) { return { html: h }; }) : null };
     };
 
+    // ⚖️ [2026-12-10 실측] "STELLAR 랑 OBSIDIAN 27 재료비 비교해줘" — 첫 프로젝트(열린 STELLAR)만 읽고 OBSIDIAN 은 "전환해야 한다" 고 답했다.
+    //    질문에 프로젝트가 둘 이상 걸리면 같은 계산을 프로젝트마다 돌려 붙인다(읽기만, 상한 4).
     window._qaProjectMc = async function (mcArgs) {
+        var q0 = String((mcArgs && mcArgs.q) || ''), got = null;
+        try { got = window._qaSourcesFor ? await window._qaSourcesFor(await qaNarrowQ(q0)) : null; } catch (e) { got = null; }
+        var srcs = (got && got.srcs) || [];
+        if (srcs.length < 2 || _qaTdOverride) return await qaProjectMcOne(mcArgs);
+        var parts = [], vis = [], cnt = 0;
+        for (var i = 0; i < Math.min(4, srcs.length); i++) {
+            _qaTdOverride = srcs[i];
+            var r;
+            try { r = await qaProjectMcOne(mcArgs); } catch (e) { r = { count: 0, summary: '⚠️ ' + (e && e.message) }; }
+            finally { _qaTdOverride = null; }
+            parts.push('══ ' + srcs[i].label + (srcs[i].open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' ══\n' + (r && r.summary || '(없음)'));
+            if (r && r.visual) vis = vis.concat(r.visual);
+            cnt += (r && r.count) || 0;
+        }
+        if (got.note) parts.push(got.note);
+        parts.push('(질문에 걸린 프로젝트 ' + srcs.length + '개를 각각 읽었다 — 견줄 때는 같은 기준(MP·같은 통화)끼리 견주고, 한쪽이 비어 있으면 비어 있다고 말하라.)');
+        return { count: cnt, summary: parts.join('\n\n'), visual: vis.length ? vis : null };
+    };
+    async function qaProjectMcOne(mcArgs) {
         // [2026-12-08 실측] "BOM 총 재료비" 에 AI 가 두 도구를 다 부르고 늘 M.C(USD)로 답했다(경고 문구도 무시) —
         //  BOM 질문(그리고 M.C 라는 말이 없으면)엔 M.C 숫자를 아예 안 준다
         var qMc = String((mcArgs && mcArgs.q) || '');
