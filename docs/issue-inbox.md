@@ -474,3 +474,11 @@ AI 문답 헤더의 **🐛 버그/문제 기록**과 답변 옆 **🚩 신고**�
 | 남은 것 | "STELLAR TPR 모델 프로젝트 코드" 가 SAP 프로젝트 코드 검색(5건)으로 가서 TPR 을 집어 말하지 않음 — 모델 카드 값이 먼저여야 함 | — |
 | "STELLAR TPR 모델 프로젝트 코드 뭐야"(51차 남은 것) | ❌ SAP 프로젝트 코드 검색 5건을 늘어놓음 | ✅ 모델(MVD·TVD·TPR·PTD·모델)을 말하면 SAP 검색 말고 모델 카드 값(js/32 `projectcode.notKw`) → "G2609OB · KTK PN 502572_KTK320DGS02". 별표 패턴 조회(*G26* 42건)는 그대로 |
 | ⚠️ 데이터 확인 필요(사람) | STELLAR 모델 카드 TPR 프로젝트 코드가 **G2609OB** 인데 SAP 에서 G2609OB 는 'STELLAR_32>UPPER', **G2610OB 가 'TOPPER'** — 카드 값이 맞는지 확인 | — |
+
+#### 2026-12-10 52차 (디버깅 전용 탭)
+| 질문 | 전 | 후 |
+|---|---|---|
+| "LANDMARK MARQUEE 담당자 누구야" | ❌ 'LANDMARK' 로 LNW_LANDMARK_31.5 까지 같이 답함 | ✅ 같은 낱말로 걸린 프로젝트 중 질문 낱말을 더 많이 가진 것이 있으면 적게 가진 쪽은 뺌(js/99 `_qaProjMentioned`) — 다른 낱말로 걸린 프로젝트끼리 견주기(STELLAR 랑 OBSIDIAN 27 재료비)는 그대로 |
+| "STELLAR 이번 주 회의 일정 있어?" | ❌ 회의는 메일로 들어온 행이라 0건 | ✅ 일정 질문에 찾을 말이 있으면 메일 행도 → 4건(12/10 Stellar 프로젝트 리뷰 회의 · Proto B 회의 일정 공유…) |
+| 내일 마감 22건 · SHUFFLER 4.3 지난달 메일 97통 · STELLAR MVD 입력 전압·소비전력 · STELLAR 점검 · OBSIDIAN 27 다음 주 시작 · STELLAR TVD 해상도 2560×1440 | ✅ | — |
+| 남은 것 | "조재준 담당 JIRA" 가 담당자가 아닌 GABJO-14(담당 박용훈)를 같이 적고 보고자를 엇갈리게 말함 · "OBSIDIAN 27 패널 제조사" 가 주요자재·BOM 이 아니라 Project list 로 답함 | — |
