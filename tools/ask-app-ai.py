@@ -34,6 +34,8 @@ def main():
     ap.add_argument('--timeout', type=int, default=180)
     ap.add_argument('--tab', default='', help='이 탭(답 끝의 [답한 탭 X])만 처리하게 — 1분 지나면 아무 탭')
     ap.add_argument('--key', default='', help='내 계정 key(비우면 nas_login_config 의 user)')
+    ap.add_argument('--human', action='store_true',
+                    help='사람이 쓰는 탭에 보낸다(옛 동작). 기본은 디버깅 전용 탭(주소 ?qabot=1)만 — 사람 탭에 끼어들지 않게(2026-12-10)')
     a = ap.parse_args()
 
     import nas_dsm
@@ -50,6 +52,8 @@ def main():
            'via': 'cli', 'reply': 'file', 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
     if a.tab:
         doc['tab'] = a.tab.strip()
+    if not a.human:
+        doc['bot'] = True                 # js/60 — 디버깅 전용 탭(?qabot=1)만 받는다
     if a.open:
         doc['action'] = 'open'; doc['file'] = a.open      # js/60 TG_QA_ACTIONS.open
     elif a.reload:
@@ -81,6 +85,8 @@ def main():
             pass
         return 0
     print('시간 초과(%ds) — 앱이 열려 있지 않거나 아직 처리 중입니다. 요청은 큐에 남아 있습니다(2시간 뒤 만료).' % a.timeout)
+    if not a.human:
+        print('  (디버깅 전용 탭 — 주소 끝에 ?qabot=1 을 붙여 연 탭 — 만 받습니다. 그 탭이 없으면 --human 으로 사람 탭에)')
     return 1
 
 

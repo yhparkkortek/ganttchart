@@ -187,6 +187,20 @@ function req(name, doc) { NAS.files[C.dir + '/' + name] = JSON.stringify(Object.
     C.maxAnswerChars = 12000;
     ok('잘림 + 안내', SENT.length === 1 && SENT[0].text.length < 200 && /잘랐습니다/.test(SENT[0].text));
 
+    console.log('\n[14] 🤖 디버깅 전용 탭(?qabot=1) — 디버깅 요청(bot:true)은 그 탭만, 그 탭은 디버깅 요청만 (2026-12-10)');
+    reset(); req('yhpark__cli77.json', { text: '봇 질문', reply: 'file', bot: true });
+    await win._tgqaPollTick();
+    ok('사람 탭은 bot 요청을 안 집는다(요청 그대로)', ASKED.length === 0 && !!NAS.files[C.dir + '/yhpark__cli77.json']);
+    win._qaBotTab = true;
+    reset(); req('yhpark__tg3001.json', { text: '폰 질문' });
+    await win._tgqaPollTick();
+    ok('봇 탭은 폰(사람) 요청을 안 집는다', ASKED.length === 0 && !!NAS.files[C.dir + '/yhpark__tg3001.json']);
+    reset(); req('yhpark__cli78.json', { text: '봇 질문2', reply: 'file', bot: true });
+    await win._tgqaPollTick();
+    ok('봇 탭은 bot 요청을 처리한다', ASKED.length === 1 && !NAS.files[C.dir + '/yhpark__cli78.json']);
+    ok('onlinebot__ 은 요청이 아니다', win._tgqaParseName('onlinebot__yhpark.json') === null);
+    win._qaBotTab = false;
+
     console.log('\n결과: ' + pass + '/' + (pass + fail) + ' 통과');
     process.exit(fail ? 1 : 0);
 })();

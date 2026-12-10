@@ -44,6 +44,17 @@
 (function () {
     'use strict';
 
+    // 🤖 [2026-12-10 사용자 요청 "내가 연 탭에 개입한다 — 고정 탭으로 디버깅 못 해?"] 디버깅 전용 탭(주소에 ?qabot=1).
+    //    tools/ask-app-ai.py 질문·새로고침은 이 탭만 받고(js/60), 이 탭은 **NAS 에 아무것도 저장하지 않는다**
+    //    (TelegramAI 요청·답 파일만 — 사람이 쓰는 프로젝트·보관함을 옛 값으로 덮지 않게). 표시는 탭마다(sessionStorage) — 새로고침해도 유지.
+    var QA_BOT = false;
+    try {
+        if (/[?&]qabot=1(&|$)/.test(location.search)) sessionStorage.setItem('gantt_qa_bot', '1');
+        QA_BOT = sessionStorage.getItem('gantt_qa_bot') === '1';
+    } catch (e) { QA_BOT = false; }
+    window._qaBotTab = QA_BOT;
+    var QA_BOT_WRITE_OK = /^App_Config\/TelegramAI\//;
+
     var FLAG_KEY = 'gantt_storage_backend';
     var BACKEND = 'http://127.0.0.1:5000';
     var FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -680,6 +691,14 @@
     var _downUntil = 0, _downNoted = 0;
     window._nasBackendDown = function () { return Date.now() < _downUntil; };
     async function nas(method, route, payload) {
+        if (QA_BOT && method !== 'GET' && /^\/nas\/app\//.test(route) && route !== '/nas/app/open-native') {
+            var brel = payload && typeof payload.rel === 'string' ? normRel(payload.rel) : '';
+            if (!QA_BOT_WRITE_OK.test(brel)) {
+                var eb = new Error('🤖 디버깅 전용 탭이라 저장하지 않습니다: ' + route + ' ' + (brel || '(경로 없음)'));
+                eb.qaBot = true;
+                throw eb;
+            }
+        }
         if (Date.now() < _downUntil) {
             var e0 = new TypeError('Failed to fetch (backend down — circuit open)');
             e0.circuitOpen = true;

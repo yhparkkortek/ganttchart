@@ -2394,7 +2394,7 @@ ${question}
             const clean = window._ganttQaHistory
                 .filter(function(m) { return !m.pending && !m.choiceDropdownId && !m.confirmButtonsId && !m.poFieldsFormId && !m.approvalAllFieldsFormId; })
                 .slice(-MAX);
-            localStorage.setItem('gantt_qa_history_v1', JSON.stringify({ driveFileId: fid, history: clean }));
+            if (!window._qaBotTab) localStorage.setItem('gantt_qa_history_v1', JSON.stringify({ driveFileId: fid, history: clean }));
         } catch (e) { /* 용량 초과 등은 조용히 포기 — 대화 지속에 꼭 필요한 기능은 아님 */ }
     };
     // 📂 [2026-11-13] 모달을 열 때 복원 — **이번 세션에서 이미 뭔가 대화한 상태면 건너뛴다**

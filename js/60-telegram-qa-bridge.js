@@ -70,6 +70,7 @@
     try {
         new BroadcastChannel('gantt_tgqa_reload').onmessage = function (ev) {
             if (!ev || !ev.data || ev.data.from === TAB_ID) return;
+            if (window._qaBotTab) return;   // 🤖 디버깅 전용 탭은 사람 탭의 새로고침을 따라가지 않는다
             if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) return;
             window._reloadVerifiedClean = true;
             setTimeout(function () {
@@ -103,7 +104,7 @@
     /** 요청 파일 이름 → {key, id}. 신호 파일(online__*)·답 폴더는 요청이 아니다. */
     function parseName(name) {
         var m = /^([a-z0-9._-]+)__([A-Za-z0-9._-]+)\.json$/.exec(String(name || ''));
-        if (!m || m[1] === 'online' || m[1] === 'pending') return null;
+        if (!m || m[1] === 'online' || m[1] === 'onlinebot' || m[1] === 'pending') return null;
         return { key: m[1], id: m[2] };
     }
     window._tgqaParseName = parseName;
@@ -113,12 +114,14 @@
     async function heartbeat(key) {
         if (Date.now() - _lastHb < C.heartbeatMs) return;
         try {
-            await window.nasAppFile.put(C.dir + '/online__' + key + '.json',
-                { key: key, at: new Date().toISOString(), project: window.currentDriveFileName || '' });
+            // 🤖 디버깅 전용 탭은 따로 신호(onlinebot__) — 사람 탭의 '앱이 켜져 있다' 를 가리지 않는다
+            await window.nasAppFile.put(C.dir + (window._qaBotTab ? '/onlinebot__' : '/online__') + key + '.json',
+                { key: key, at: new Date().toISOString(), project: window.currentDriveFileName || '', tab: TAB_ID, bot: !!window._qaBotTab });
             _lastHb = Date.now();
         } catch (e) {
             console.warn('[텔레그램AI] 온라인 신호 쓰기 실패:', e.message);
         }
+        if (window._qaBotTab) return;   // 대기 메일 목록(폰 /배분)은 사람 탭이 올린다
         try { await window._tgqaWritePending(key); }
         catch (e) { console.warn('[텔레그램AI] 대기 목록 쓰기 실패:', e.message); }
     }
@@ -190,7 +193,7 @@
             window._reloadVerifiedClean = true;      // js/07 의 '나가시겠습니까' 확인창을 건너뛴다(뜨면 페이지가 멈춘다)
             // 🗂 [2026-12-07 실측] 앱 탭이 둘이면 이 요청은 한 탭만 받고, 남은 옛 탭이 그 뒤 질문을 계속 옛 코드로 답했다 —
             //    같은 브라우저의 다른 앱 탭에도 알린다(그 탭도 저장 안 한 변경이 없을 때만 따른다).
-            try { new BroadcastChannel('gantt_tgqa_reload').postMessage({ from: TAB_ID, at: Date.now() }); } catch (e) {}
+            if (!window._qaBotTab) { try { new BroadcastChannel('gantt_tgqa_reload').postMessage({ from: TAB_ID, at: Date.now() }); } catch (e) {} }
             // 📂 열려 있던 프로젝트(시트들)를 새로고침 뒤 다시 연다 — 안 하면 '프로젝트 불러오기' 창만 뜬 빈 앱이 된다(실측).
             //    지금 보던 것을 맨 뒤에 둬서 마지막에 열린(=앞에 보이는) 시트가 되게 한다.
             rememberOpenSheets();
@@ -425,6 +428,8 @@
         //    AI 키가 없는 탭은 질문을 바로 집지 않고 keylessWaitSec 동안 키 있는 탭에 양보한다(그 뒤에도 남아 있으면 집는다 — 탭이 하나뿐일 때).
         // 🎯 [2026-12-09] 탭을 지정한 요청(tools/ask-app-ai.py --tab)은 그 탭만 — 1분 지나도 남아 있으면(그 탭이 닫힘) 아무 탭이나
         var ageS0 = (Date.now() - Date.parse(req.at || '')) / 1000;
+        // 🤖 [2026-12-10] 디버깅 요청(ask-app-ai.py 기본 bot:true)은 디버깅 전용 탭(?qabot=1)만, 그 탭은 디버깅 요청만 — 사람 탭에 안 끼어든다(기다려도 넘기지 않는다)
+        if (!!req.bot !== !!window._qaBotTab) return { skipped: req.bot ? 'bot-only' : 'human-only' };
         if (req.tab && req.tab !== TAB_ID && isFinite(ageS0) && ageS0 < 60) return { skipped: 'other-tab' };
         // 새로고침도 키 없는 탭(옛 시험 탭)이 먼저 집어 정작 쓰는 탭이 안 바뀌었다 — 질문과 같이 양보
         if ((req.text && !req.action || req.action === 'reload') && !req.tab && typeof window.getActiveAiKey === 'function') {
