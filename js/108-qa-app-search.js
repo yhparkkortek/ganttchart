@@ -29,7 +29,8 @@
         weight: { '📊': 1, '📧': 0.5, '📋': 0.2, '📝': 0.2, '📘': 0 },
         recentDays: 14,                               // 최근 이 날 수 안의 간트·메일 문장에 0.3 — 같은 내용이면 최신을 위로
         maxRows: 30,
-        segMax: 180
+        segMax: 180,
+        directRe: /언제|몇\s*(대|개|ea|set|세트|pcs|월|일)?|얼마|며칠|when|how\s+(many|much)/i   // 이 말이면 첫 줄에 한 줄 답
     };
     var P = window.QA_APP_SEARCH;
     var cell = function (s) { return String(s == null ? '' : s).replace(/\|/g, '／').replace(/\s+/g, ' ').trim(); };
@@ -174,6 +175,9 @@
             });
             if (hits.length > P.maxRows) L.push('', T('… 외 ' + (hits.length - P.maxRows) + '건(맞은 낱말이 많은 순)', '… ' + (hits.length - P.maxRows) + ' more'));
             L.push('', T('ℹ️ 문장은 앱에 적힌 그대로입니다. **간트 업무(📊)가 메일 분석으로 모인 최신 정보라 가장 믿을 만합니다** — 답은 간트 문장을 먼저 쓰고, 같은 것(수량·일정)을 말하는 간트 문장이 여럿이면 **날짜가 가장 최근인 것**을 답으로 하고 앞의 값은 "앞서 …였음" 으로 적으며, 📘 개요는 처음 세운 **계획**이라 간트와 다르면 "개요(계획)는 …" 으로 따로 적으세요. 이 문장에 있는 숫자·날짜만 쓰고, 없는 것은 "앱 자료에 없음" 이라고 하세요.', 'ℹ️ Gantt rows (from mail analysis) are the most recent and reliable; Summary is the original plan. Quote only these sentences.'));
+            // 🎯 [2026-12-10 실측] 'SHUFFLER 4.3 양산 일정 언제야' — 사실 다섯 줄만 늘어놓고 "언제" 에 답하는 한 줄이 없었다.
+            var oq = (window._qaLoopQuestion && Date.now() - window._qaLoopQuestion.at < 300000 ? window._qaLoopQuestion.q : '') || q;
+            if (P.directRe && P.directRe.test(oq)) L.push(T('ℹ️ 질문이 "언제·몇·얼마" 를 묻습니다 — **첫 줄에 날짜·수량 한 줄로 답**하고(근거 문장 날짜와 함께), 그 아래에 근거를 짧게 적으세요. 정해진 값이 없으면 첫 줄에 "확정된 날짜·수량은 앱 자료에 없음" 이라고 쓰세요.', 'ℹ️ Answer the when/how-many in the first line.'));
         }
         if (got.note) L.push('', got.note);
         return { count: hits.length, summary: L.join('\n') };
