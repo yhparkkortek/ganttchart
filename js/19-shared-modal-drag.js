@@ -2335,7 +2335,23 @@ window.TIP_POLICY = { delayMs: 450, maxW: 380, gap: 14 };
             pop.className = 'row-action-popup sel-ico-pop';
             pop.setAttribute('data-no-ico', '');   // 이 목록은 내가 아이콘으로 그린다 — 전체 칠하기가 다시 손대지 않게
             document.body.appendChild(pop);
-            pop.addEventListener('mousedown', function(e) { e.preventDefault(); });
+            pop.addEventListener('mousedown', function(e) { if (!e.target.closest('.sel-ico-find')) e.preventDefault(); });
+            // 🔍 [2026-12-10 사용자 요청 "프로젝트가 많으니 대상 선택에 검색 기능"] 보기가 많은 목록엔 맨 위 찾기 칸 —
+            //    앱 공용 검색 규칙(_searchTokens·_searchMatchAll: 쉼표=여러 낱말, AND/OR 설정 그대로). 보기의 data-search 도 같이 찾는다.
+            pop.addEventListener('input', function(e) { if (e.target.closest('.sel-ico-find')) filterPop(e.target.value); });
+            pop.addEventListener('keydown', function(e) {
+                if (!e.target.closest('.sel-ico-find')) return;
+                const vis = Array.prototype.filter.call(pop.querySelectorAll('[data-idx]'), function(x) { return x.style.display !== 'none' && !x.classList.contains('off'); });
+                let k = vis.findIndex(function(x) { return x.classList.contains('kb'); });
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault(); if (!vis.length) return;
+                    if (k >= 0) vis[k].classList.remove('kb');
+                    k = e.key === 'ArrowDown' ? Math.min(vis.length - 1, k + 1) : Math.max(0, k - 1);
+                    vis[k].classList.add('kb'); if (vis[k].scrollIntoView) vis[k].scrollIntoView({ block: 'nearest' });
+                } else if (e.key === 'Enter') {
+                    e.preventDefault(); const it = vis[k >= 0 ? k : 0]; if (it) it.click();
+                }
+            });
             pop.addEventListener('click', function(e) {
                 const it = e.target.closest('[data-idx]'); if (!it || !popFor) return;
                 const s = popFor, i = +it.getAttribute('data-idx');
@@ -2350,11 +2366,12 @@ window.TIP_POLICY = { delayMs: 450, maxW: 380, gap: 14 };
             });
         }
         popFor = sel;
-        let html = '';
+        const many = sel.options.length > (window.SEL_SEARCH_MIN || 10);
+        let html = many ? '<div class="sel-ico-find-row"><input class="sel-ico-find" type="text" autocomplete="off" placeholder="' + esc(window._t ? window._t('찾기 — 쉼표로 여러 낱말 · ↑↓ Enter', 'Search — comma for several words · ↑↓ Enter') : '찾기') + '"></div>' : '';
         Array.prototype.forEach.call(sel.options, function(o, i) {
             if (o.hidden) return;
             const on = i === sel.selectedIndex;
-            html += '<div data-idx="' + i + '" class="sel-ico-item' + (on ? ' on' : '') + (o.disabled ? ' off' : '') + '">' + labelHtml(o.text) + '</div>';
+            html += '<div data-idx="' + i + '" data-hay="' + esc(String(o.text + ' ' + (o.getAttribute('data-search') || '')).replace(/"/g, '&quot;')) + '" class="sel-ico-item' + (on ? ' on' : '') + (o.disabled ? ' off' : '') + '">' + labelHtml(o.text) + '</div>';
         });
         pop.innerHTML = html;
         const r = sel.getBoundingClientRect();
@@ -2365,6 +2382,21 @@ window.TIP_POLICY = { delayMs: 450, maxW: 380, gap: 14 };
         pop.style.left = Math.min(r.left, window.innerWidth - pop.offsetWidth - 6) + 'px';
         pop.style.top = (below ? r.bottom + 4 : Math.max(6, r.top - 4 - ph)) + 'px';
         const onEl = pop.querySelector('.on'); if (onEl && onEl.scrollIntoView) onEl.scrollIntoView({ block: 'nearest' });
+        const fi = pop.querySelector('.sel-ico-find'); if (fi) setTimeout(function() { try { fi.focus(); } catch (er) {} }, 0);
+    };
+    const filterPop = function(q) {
+        if (!pop) return;
+        const toks = window._searchTokens ? window._searchTokens(q) : String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+        let n = 0;
+        pop.querySelectorAll('[data-idx]').forEach(function(it) {
+            it.classList.remove('kb');
+            const hay = it.getAttribute('data-hay') || it.textContent;
+            const ok = !toks.length || (window._searchMatchAll ? window._searchMatchAll(hay, toks) : toks.every(function(t) { return hay.toLowerCase().indexOf(t) >= 0; }));
+            it.style.display = ok ? '' : 'none'; if (ok) n++;
+        });
+        let none = pop.querySelector('.sel-ico-none');
+        if (!n) { if (!none) { none = document.createElement('div'); none.className = 'sel-ico-none'; pop.appendChild(none); } none.textContent = window._t ? window._t('맞는 항목이 없습니다', 'No match') : '없음'; none.style.display = ''; }
+        else if (none) none.style.display = 'none';
     };
     const enhance = function(sel) {
         if (!sel || sel._selFace || sel.multiple || sel.size > 1 || !sel.isConnected) return;

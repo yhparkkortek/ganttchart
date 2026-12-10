@@ -12276,7 +12276,9 @@ ${docsJson}`;
             sel.innerHTML = '<option value="">' + (_pEn ? 'Current project' : '현재 프로젝트') + '</option>' + others.map(function(p) {
                 // 💡 [2026-09-07] 모델명만으로는 같은 모델의 다른 인치가 헷갈려서 인치도 같이 표시.
                 const label = [p.model ? (p.model + (p.inch ? ' ' + p.inch + '"' : '')) : '', p.customer].filter(Boolean).join(' · ') || p.file_name || (_pEn ? '(untitled)' : '(이름없음)');
-                return `<option value="${escapeHtml(p.drive_file_id)}" data-label="${escapeHtml(label)}" data-filename="${escapeHtml(p.file_name || '')}">🌐 ${escapeHtml(label)}${p.completed ? (_pEn ? ' [Done]' : ' [완료]') : ''}</option>`;
+                // 🔍 [2026-12-10] 목록 찾기 칸(js/19)이 이름 말고도 파일·팀·PM·멤버·고객사·제품군으로 찾게
+                const srch = [p.file_name, p.team, p.assignee, (p.members || []).join(' '), p.customer, p.model, p.inch ? p.inch + '"' : '', (p.units || []).join(' '), (p.keywords || []).slice(0, 20).join(' ')].filter(Boolean).join(' ');
+                return `<option value="${escapeHtml(p.drive_file_id)}" data-label="${escapeHtml(label)}" data-filename="${escapeHtml(p.file_name || '')}" data-search="${escapeHtml(srch)}">🌐 ${escapeHtml(label)}${p.completed ? (_pEn ? ' [Done]' : ' [완료]') : ''}</option>`;
             }).join('');
         } catch (e) {
             console.warn('[AI 문답] 질문 대상 프로젝트 목록 로드 실패:', e.message);

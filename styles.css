@@ -862,6 +862,11 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
 .sel-ico-pop .sel-ico-item:hover { background: #f1f3f5; }
 .sel-ico-pop .sel-ico-item.on { background: var(--ui-accent-bg, #e0f5f7); color: var(--ui-accent, #00707d); font-weight: 600; }
 .sel-ico-pop .sel-ico-item.off { opacity: .45; pointer-events: none; }
+/* 🔍 (2026-12-10) 보기가 많은 목록의 찾기 칸(js/19 openPop) — 목록을 내려도 위에 붙어 있게 */
+.sel-ico-pop .sel-ico-find-row { position: sticky; top: -6px; margin: -6px -6px 4px; padding: 6px; background: #fff; border-bottom: 1px solid var(--ui-cell-line, #e3e8ee); z-index: 1; }
+.sel-ico-pop .sel-ico-find { width: 100%; box-sizing: border-box; height: 26px; padding: 2px 8px; font-size: 12px; border: 1px solid var(--ui-cell-line, #ccc); border-radius: 13px; font-family: inherit; }
+.sel-ico-pop .sel-ico-item.kb { background: #f1f3f5; outline: 1px solid var(--ui-accent, #00707d); }
+.sel-ico-pop .sel-ico-none { padding: 14px 10px; text-align: center; color: #999; font-size: 12px; }
 .tb-ico.tb-ico-on { color: #2f9e44; }
 .tb-ico.tb-ico-off { color: #e03131; }
 .topbar-menu-item .tb-ico, .tb-menu-label .tb-ico { font-size: 1.15em; width: 1.2em; text-align: center; }
