@@ -1084,6 +1084,15 @@ _DRAFT_JS = r"""
                why: filled < want ? ('줄이 ' + have + '개뿐이라 ' + filled + '/' + want + '줄만 채웠습니다') : (missing ? ('칸 ' + missing + '개를 못 찾았습니다') : '') });
   }
 
+  // 3-e) 🖊 원본 입력칸 값을 id 그대로(머리글 짝짓기가 'New Update (Rev:)'·'Kortek'·'Date : …' 를 엉뚱한 칸에 넣었다, 2026-12-10).
+  //      아래 4) 의 fields(사람·앱이 준 값)가 그 뒤에 덮는다
+  for (const [id, v] of Object.entries(cfg.idVals || {})) {
+    const el = document.getElementById(id) || document.querySelector('[name="' + id + '"]');
+    if (!el || el.type === 'checkbox') continue;
+    if (el.tagName === 'SELECT') { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    else setVal(el, v);
+  }
+
   // 4) 나머지 칸 — 열 머리글 우선, 없으면 행 라벨로 찾는다(텍스트 칸만)
   for (const [label, value] of Object.entries(cfg.fields || {})) {
     const want = norm(label);
@@ -1094,14 +1103,6 @@ _DRAFT_JS = r"""
     hit.used = true;
     setVal(hit.el, value);
     log.push({ field: label, id: hit.id, ok: hit.el.value === value, val: hit.el.value });
-  }
-
-  // 4-a) 📋 여러 줄 표 첫 줄은 원본 id 그대로(머리글 짝짓기가 'New Update (Rev:)' 를 Rev 칸에 넣었다, 2026-12-10)
-  for (const [id, v] of Object.entries(cfg.idVals || {})) {
-    const el = document.getElementById(id) || document.querySelector('[name="' + id + '"]');
-    if (!el || el.type === 'checkbox') continue;
-    if (el.tagName === 'SELECT') { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
-    else setVal(el, v);
   }
 
   // 4-b) 📋 본문(자유 서식) — 이 양식의 본문은 입력칸들의 모음이 아니라 **DEXT5 에디터 하나**다.
@@ -1452,8 +1453,9 @@ def _apv_rows_checks(body_html):
                 on = not _re.search(r'display\s*:\s*none', a.get('style') or '', _re.I)
                 if a.get('data-type') == 'checkbox' and did.startswith('editorForm_'):
                     self.checks.setdefault(did, on)
-                if (did.startswith('editorForm_') and a.get('data-type') in ('text', 'select', 'textarea')
-                        and self.stack and _re.match(r'^dynamic_table\d+$', self.stack[-1])):
+                # 🖊 [2026-12-10 사용자 신고 "서명이 없네"] 서명란 이름·날짜(calendar)도 머리글 짝짓기로는 엉뚱하게 들어갔다
+                #    ('Kortek'·'Date : 2026-09-23' 이 날짜 칸에, 이름 칸은 빈칸) → 모든 editorForm_* 값을 id 그대로
+                if did.startswith('editorForm_') and a.get('data-type') in ('text', 'select', 'textarea', 'calendar', 'number'):
                     self.first.setdefault(did, a.get('data-value') or '')
                 m = _re.match(r'^\d+_(.+)$', did)
                 if m and self.row is not None:
@@ -1584,7 +1586,9 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
 
     src_fields = {k: v for k, v in (src.get('fields') or {}).items()
                   if k.replace(' ', '') not in _COPY_SKIP}
-    merged = dict(src_fields)
+    # 🖊 원본 입력칸 값을 id 로 그대로 옮길 수 있으면(firstRowVals) 머리글 짝짓기 값은 버린다 —
+    #    짝짓기가 'Kortek'·'Date : …'·'New Update (Rev:)' 같은 글자를 엉뚱한 칸에 넣었다(2026-12-10 실측).
+    merged = {} if src.get('firstRowVals') else dict(src_fields)
     merged.update(fields or {})
 
     r = approval_draft(form_id=hit['formId'], dept_id=hit['deptId'],
