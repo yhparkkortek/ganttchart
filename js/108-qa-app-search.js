@@ -137,7 +137,8 @@
     window._qaAppSearchTool = async function (args) {
         var q = String((args && args.q) || '').slice(0, 200);
         var sf = window._qaGanttSourcesFor;
-        var got = sf ? await sf(q) : { srcs: [], note: '' };
+        var pq = window._qaNarrowQ ? await window._qaNarrowQ(q) : q;   // 프로젝트는 사람 원래 질문이 더 좁으면 그걸로(js/40)
+        var got = sf ? await sf(pq) : { srcs: [], note: '' };
         var srcs = got.srcs || [];
         var terms = termsOf(String((args && args.keyword) || '').trim() || q, srcs);
         if (!terms.length) return { count: 0, summary: T('찾을 낱말이 없습니다 — "양산 수량" 처럼 낱말을 넣어 물어 주세요.', 'No keyword.') };

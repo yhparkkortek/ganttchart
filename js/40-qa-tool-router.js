@@ -684,7 +684,20 @@
     //    M.C Table 화면(js/22g)과 같은 규칙으로 모델(제품구분자)마다 가장 최근 금액 리비전의 TOTAL(M.C)·영업판가를 낸다.
     // 🗂 [2026-12-07 사용자 요청 "열려 있지 않은 프로젝트도 물어보면 답해줘"] 질문(q)에 다른 프로젝트 이름이 있으면 그 파일의 tabData 를,
     //    아니면 열린 프로젝트를. { td, label, open, note } — 다른 프로젝트 파일은 js/99 sourcesFor 로 **읽기만** 한다.
+    // 🔢 [2026-12-10 실측] 'SHUFFLER 3.0 단가' — AI 가 도구 인자를 q='SHUFFLER' 로 줄여 3.0·4.3 두 파일이 다 걸리고 열린 4.3 의 M.C 로 답했다.
+    //    사람이 쓴 원래 질문이 프로젝트를 더 좁게 가리키면 그 말로 고른다(5분 안의 같은 문답 루프만).
+    async function qaNarrowQ(q) {
+        var L = window._qaLoopQuestion, oq = L && Date.now() - L.at < 300000 ? L.q : '';
+        if (!oq || oq === q || !window._qaProjMentioned) return q;
+        try {
+            var a = q ? await window._qaProjMentioned(q) : null, b = await window._qaProjMentioned(oq);
+            if (b && b.entries.length && (!a || b.entries.length < a.entries.length)) return oq;
+        } catch (e) { /* 그대로 */ }
+        return q;
+    }
+    window._qaNarrowQ = qaNarrowQ;
     async function qaTdFor(q) {
+        q = await qaNarrowQ(q);
         if ((q || window._ganttQaTargetProject) && window._qaSourcesFor) {   // 질문 대상을 골랐으면 질문이 비어도 그 프로젝트
             try {
                 var got = await window._qaSourcesFor(q || ''), s0 = got && got.srcs && got.srcs[0];
@@ -2636,6 +2649,7 @@
     //       { draft, calls, reply } = 쓰기 초안을 만들었다(사람 확인 필요)
     window._qaToolLoop = async function (question, opts) {
         opts = opts || {};
+        window._qaLoopQuestion = { q: String(question || ''), at: Date.now() };   // qaTdFor 가 사람 말로 프로젝트를 다시 본다
         var apiKey = window.getActiveAiKey ? window.getActiveAiKey() : null;
         if (!apiKey) return null;
         var onStep = opts.onStep || function () {};
