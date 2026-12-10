@@ -131,7 +131,9 @@
         }
         // "내일까지 해야 하는 일" — 그날 하루가 아니라 오늘부터 그날까지(기한 지난 것은 '지연' 으로 따로 묻는다)
         var upto = !!per && kind.id === 'due' && new RegExp('(' + per.re.source + ')\\s*까지', per.re.flags).test(s);
-        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top };
+        // 👥 [2026-12-10 실측] "STELLAR 지연 업무 담당자별로 정리해줘" — 날짜순 표 하나로만 냈다. 담당자로 묶는다
+        var byWho = /담당자?\s*별|사람\s*별|담당자\s*(로|기준)|by\s*owner/i.test(String(q || ''));
+        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -1220,7 +1222,12 @@
             res.rows.forEach(function (x) { x.src = src; all.push(x); });
         });
         all.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
-        var total = all.length;
+        var total = all.length, whoCnt = null;
+        if (parsed.byWho && all.length) {
+            whoCnt = {};
+            all.forEach(function (x) { var k = String(x.who || '').trim() || T('(담당 구분 없음)', '(no owner)'); x._wk = k; whoCnt[k] = (whoCnt[k] || 0) + 1; });
+            all.sort(function (a, b) { return (whoCnt[a._wk] - whoCnt[b._wk]) || a._wk.localeCompare(b._wk) || ((a.end || a.start) - (b.end || b.start)); });
+        }
         if (parsed.order) {
             all.sort(function (a, b) { var x = (a.start || a.end || 0), y = (b.start || b.end || 0); return parsed.order === 'old' ? x - y : y - x; });
             if (parsed.top) all = all.slice(0, parsed.top);
@@ -1234,6 +1241,7 @@
             L.push(T('프로젝트별: ', 'By project: ') + Object.keys(perP).sort(function (a, b) { return perP[b] - perP[a]; }).map(function (k) { return cell(k).slice(0, 28) + ' ' + perP[k]; }).join(' · '));
         }
         if (!srcs[0].open && !multi) L.push(T('(지금 열린 프로젝트가 아니라 그 프로젝트 파일을 읽었습니다)', '(read from that project\'s file, not the open one)'));
+        if (whoCnt) L.push(T('담당자별: ', 'By owner: ') + Object.keys(whoCnt).sort(function (a, b) { return whoCnt[b] - whoCnt[a]; }).map(function (k) { return cell(k) + ' ' + whoCnt[k] + T('건', ''); }).join(' · '));
         if (!all.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.'));
         else {
             var cols = (multi ? T('프로젝트', 'Project') + ' | ' : '') + (srcs.some(function (s) { return s.open; }) ? '#G | ' : '');
@@ -1456,7 +1464,9 @@
         // 📅 [2026-12-10 실측] "STELLAR 이번 주 들어온 메일 중 고객 요청사항" 이 11/17·9/14 메일을 냈다 — 기간 말이 있으면 메일 날짜가 그 기간인 것만
         var per = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); }) || null;
         if (!per && /지난\s*달|전\s*달|저번\s*달|last\s*month/i.test(q)) per = { id: 'lastmonth', ko: '지난달' };
-        return { n: Math.min(P.maxN, m ? +m[1] : P.defN), ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per };
+        // 🔢 [2026-12-10 실측] "OBSIDIAN 27 이번 주 메일 몇 통 왔어" — 머리가 "메일 5통 (그 기간 8통 …)" 이라 답이 5인지 8인지 헷갈렸다. 개수를 묻으면 다 보여 준다(상한 maxN)
+        var askCount = /몇\s*(통|개|건)|how\s*many/i.test(q);
+        return { n: askCount ? P.maxN : Math.min(P.maxN, m ? +m[1] : P.defN), count: askCount, ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per };
     };
     window._qaProjectMailAnswer = function (pp, srcs, note, q) {
         var L = [], skipped = [];
@@ -1498,6 +1508,7 @@
             if (need.length && !arr.length) { skipped.push(src.label); return; }
             var rgTxt = rg ? pp.period.ko + ' (' + ymd(rg[0].getTime()) + '~' + ymd(rg[1].getTime()) + ') ' : '';
             L.push('📧 **' + cell(src.label) + '** ' + rgTxt + (pp.topic && pp.topic.length ? '"' + pp.topic.join(' ') + '" ' : '') + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T(rg ? '메일 ' : '최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (' + (rg ? '그 기간 ' + arr.length + '통 · ' : '') + '간트에 들어온 메일 ' + allN + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
+            if (pp.count && arr.length) L.push(T('▶ ' + (rg ? pp.period.ko + ' ' : '') + '메일 **' + arr.length + '통**' + (arr.length > pp.n ? ' (아래는 최신 ' + pp.n + '통)' : ''), '▶ ' + arr.length + ' mails'), '');
             if (!arr.length) L.push(rg ? T('그 기간 메일 날짜의 메일 업무가 없습니다(간트에 들어온 메일 기준).', 'No mails in that period.') : T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
             arr.slice(0, pp.n).forEach(function (g, j) {
                 L.push((j + 1) + '. **' + cell(g.subj).slice(0, 90) + '** (' + (g.d ? ymd(g.d.getTime()) : T('날짜 없음', 'no date')) + (g.from ? ' · ' + cell(g.from) + (g.to ? '→' + cell(g.to) : '') : '') + ')');
