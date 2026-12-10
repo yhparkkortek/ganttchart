@@ -99,7 +99,12 @@
     /** 질문을 읽는다 — 해당 없으면 null. { kind, period(없으면 지연만 허용) } */
     window._qaGanttDatesParse = function (q) {
         var P = window.QA_GANTT_DATES, s = String(q || '').replace(/^#\S+\s+/, '');
-        if (!s || s.length > 60 || P.other.test(s) || !P.task.test(s) || P.judge.test(s)) return null;
+        // 🔢 [2026-12-10 실측] "STELLAR 막힌 일 중에 가장 오래된 거 3개" — '가장' 때문에 도구로 가서 이슈 카드(해결된 것까지)를 막힌 일로 답했다.
+        //    오래된/최근 + N개는 간트 표를 시작일 순으로 세워 앞 N건만 — 줄 세우기 말은 판단이 아니다
+        var order = /(가장|제일)\s*오래|오래된\s*(순|것|거|일)?|오래\s*묵은|oldest/i.test(s) ? 'old' : (/(가장|제일)\s*최근|최근\s*(순|것|거)|newest|latest/i.test(s) ? 'new' : '');
+        var topM = order ? s.match(/(\d{1,2})\s*(개|건|가지|items?)/) : null, top = topM ? +topM[1] : 0;
+        if (order) s = s.replace(/(가장|제일)\s*(오래(된|묵은)?|최근)|오래된\s*(순|것|거|일)?|오래\s*묵은|최근\s*(순|것|거)|oldest|newest|latest/gi, ' ').replace(/\d{1,2}\s*(개|건|가지|items?)/, ' ');
+        if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /막힌\s*일|막혀\s*있는|blocked/i.test(s)) || P.judge.test(s)) return null;
         var openOnly = !!(P.openWords && P.openWords.test(s));
         var kind = openOnly ? P.kinds.find(function (k) { return k.id === 'due'; }) : P.kinds.find(function (k) { return k.re.test(s); });
         if (!kind) return null;
@@ -126,7 +131,7 @@
         }
         // "내일까지 해야 하는 일" — 그날 하루가 아니라 오늘부터 그날까지(기한 지난 것은 '지연' 으로 따로 묻는다)
         var upto = !!per && kind.id === 'due' && new RegExp('(' + per.re.source + ')\\s*까지', per.re.flags).test(s);
-        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, mine: !person && P.mine.test(s), person: person, kw: kwToks };
+        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -1213,9 +1218,14 @@
             res.rows.forEach(function (x) { x.src = src; all.push(x); });
         });
         all.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
+        var total = all.length;
+        if (parsed.order) {
+            all.sort(function (a, b) { var x = (a.start || a.end || 0), y = (b.start || b.end || 0); return parsed.order === 'old' ? x - y : y - x; });
+            if (parsed.top) all = all.slice(0, parsed.top);
+        }
         var rng = range ? ' (' + ymd(range[0].getTime()) + (range[0].getTime() !== range[1].getTime() ? '~' + ymd(range[1].getTime()) : '') + ')' : '';
         var head = !multi ? cell(srcs[0].label) : srcs.length > 4 ? T('프로젝트 ' + srcs.length + '개', srcs.length + ' projects') : srcs.map(function (s) { return cell(s.label); }).join(' · ');
-        var L = ['📅 **' + head + '** ' + title + rng + ' — ' + all.length + T('건', '')];
+        var L = ['📅 **' + head + '** ' + title + rng + ' — ' + (parsed.order ? T(total + '건 중 시작일이 ' + (parsed.order === 'old' ? '오래된' : '최근인') + ' 순' + (parsed.top ? ' ' + all.length + '건' : ''), all.length + ' of ' + total + ', ' + (parsed.order === 'old' ? 'oldest' : 'newest') + ' first') : all.length + T('건', ''))];
         // 🌐 프로젝트가 많으면 프로젝트별 건수 한 줄(어느 프로젝트에 몰렸는지 먼저)
         if (srcs.length > 4 && all.length) {
             var perP = {}; all.forEach(function (x) { perP[x.src.label] = (perP[x.src.label] || 0) + 1; });
