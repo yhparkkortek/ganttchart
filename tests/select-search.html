@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css"></head><body>
+<!-- 🔍 js/19 선택상자 목록 찾기 칸 시험 껍데기 — 진짜 js/04a(검색 규칙)·js/19(목록). tests/select-search.cdp.mjs 가 조종한다 -->
+<div style="padding:20px;width:500px"><select id="tg" onchange="window._picked=this.value"><option value="">현재 프로젝트</option></select></div>
+<script>
+var s=document.getElementById('tg'), names=['STELLAR32 32" · LNW','OBSIDIAN 27" · LNW','SHUFFLER 4.3" · LNW','ICONIC 43" · ZITRO','AMUSNET 55" · AMUSNET','HORIZON 75" · LNW','K43 Main · LNW','SLIM SLOT · LNW','FLEXIBLE OLED · LNW','LANDMARK 27 · IGT','VINA TOPPER · LNW','ZITRO MEGA · ZITRO'];
+names.forEach(function(n,i){var o=document.createElement('option');o.value='id'+i;o.textContent='🌐 '+n;o.setAttribute('data-search',i===3?'개발7팀 김효순':'개발3팀 박용훈');s.appendChild(o);});
+</script>
+<script src="../js/04a-core-app-globals.js"></script>
+<script src="../js/19-shared-modal-drag.js"></script>
+</body></html>
