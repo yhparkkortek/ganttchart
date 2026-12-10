@@ -1430,7 +1430,8 @@ def _apv_rows_checks(body_html):
         def __init__(self):
             super().__init__(convert_charrefs=True)
             self.checks = {}
-            self.first = {}           # 여러 줄 표 첫 줄(copyRowN)의 editorForm_* 글자·고르기 값
+            self.first = {}           # editorForm_* 글자·날짜·고르기 값(id → 값)
+            self.cal = set()          # 그중 날짜(calendar) 칸 id
             self.tables = []          # [{'table','plus','rows'}]
             self.stack = []           # 열린 table id 들
             self.row = None
@@ -1457,6 +1458,8 @@ def _apv_rows_checks(body_html):
                 #    ('Kortek'·'Date : 2026-09-23' 이 날짜 칸에, 이름 칸은 빈칸) → 모든 editorForm_* 값을 id 그대로
                 if did.startswith('editorForm_') and a.get('data-type') in ('text', 'select', 'textarea', 'calendar', 'number'):
                     self.first.setdefault(did, a.get('data-value') or '')
+                    if a.get('data-type') == 'calendar':
+                        self.cal.add(did)
                 m = _re.match(r'^\d+_(.+)$', did)
                 if m and self.row is not None:
                     self.row[m.group(1)] = on if a.get('data-type') == 'checkbox' else (a.get('data-value') or '')
@@ -1473,6 +1476,7 @@ def _apv_rows_checks(body_html):
         return {}, []
     rep = [{'table': t['table'], 'plus': t['plus'], 'rows': [r for r in t['rows'] if r]} for t in pr.tables]
     _apv_rows_checks.last_first = dict(pr.first)
+    _apv_rows_checks.last_cal = set(pr.cal)
     return pr.checks, [t for t in rep if t['rows']]
 
 
@@ -1531,6 +1535,7 @@ def approval_read(doc_num=None, doc_id=None, with_html=False):
             _fv = dict(getattr(_apv_rows_checks, 'last_first', {}) or {})
             if _fv:
                 out['firstRowVals'] = _fv
+                out['calendarIds'] = sorted(getattr(_apv_rows_checks, 'last_cal', set()) or [])
         except Exception as e:
             out['rowsError'] = str(e)
     if _doc:
@@ -1566,7 +1571,7 @@ _COPY_SKIP = {'문서번호', '작성일', '작성부서', '작성자', '제목'
 
 
 def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=True, copy_body=True,
-                  body_edits=None):
+                  body_edits=None, date_today=True):
     """기존 문서를 읽어 **같은 양식의 새 기안에 채워 임시저장**한다. 상신은 하지 않는다.
 
     첨부파일은 가져오지 않는다(사용자 결정 2026-10-21) — 몇 건 있었는지만 알려준다.
@@ -1590,6 +1595,23 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
     #    짝짓기가 'Kortek'·'Date : …'·'New Update (Rev:)' 같은 글자를 엉뚱한 칸에 넣었다(2026-12-10 실측).
     merged = {} if src.get('firstRowVals') else dict(src_fields)
     merged.update(fields or {})
+    # 📅 [2026-12-10 사용자 요청 "날짜도 당일 날짜로 바꿔줘"] 원본 날짜 칸(calendar)에 값이 있으면 오늘 날짜로 — 원본과 같은 모양('2026-12-10(목)').
+    #    빈 날짜 칸은 그대로 비운다. 끄려면 date_today=False(원본 날짜 그대로).
+    id_vals = dict(src.get('firstRowVals') or {})
+    if date_today and id_vals:
+        _wd = '월화수목금토일'
+        _today = time.strftime('%Y-%m-%d') + '(' + _wd[time.localtime().tm_wday] + ')'
+        _changed = 0
+        for _cid in (src.get('calendarIds') or []):
+            if str(id_vals.get(_cid) or '').strip():
+                id_vals[_cid] = _today
+                _changed += 1
+        if _changed:
+            _date_note = '날짜 칸 %d개를 오늘(%s)로 바꿨습니다.' % (_changed, _today)
+        else:
+            _date_note = ''
+    else:
+        _date_note = ''
 
     r = approval_draft(form_id=hit['formId'], dept_id=hit['deptId'],
                        subject=(subject if subject is not None else src.get('subject') or ''),
@@ -1601,9 +1623,11 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
                        body_edits=(body_edits if copy_body else None),
                        body_pair_count=src.get('bodyPairCount') or 0,
                        check_ids=src.get('checkIds') or {}, repeat=src.get('repeat') or [],
-                       id_vals=src.get('firstRowVals') or {})
+                       id_vals=id_vals)
 
     _notes = []
+    if _date_note:
+        _notes.append(_date_note)
     # 📋 여러 줄 표 — 원본 줄 수와 실제로 채운 줄 수를 밝힌다(조용히 첫 줄만 들어가던 사고, 2026-12-10)
     for _x in [x for x in ((r or {}).get('log') or []) if str(x.get('field') or '').startswith('여러줄:')]:
         if _x.get('ok'):

@@ -7422,7 +7422,9 @@ def gw_approval_copy():
             copy_body=(d.get('copyBody', True) is not False),
             # 📝 본문 표 칸 바꿔치기 — 기안서[시제품 제작의뢰서]처럼 값이 **fields 가 아니라
             #    본문 표** 안에 있는 양식용(실측: fields 5개 / bodyFields 30개).
-            body_edits=d.get('bodyEdits') or None)
+            body_edits=d.get('bodyEdits') or None,
+            # 📅 [2026-12-10 사용자 요청] 원본 날짜 칸은 오늘 날짜로(기본). false 면 원본 날짜 그대로
+            date_today=(d.get('dateToday', True) is not False))
         r['ok'] = True
         return jsonify(r)
     except Exception as e:
