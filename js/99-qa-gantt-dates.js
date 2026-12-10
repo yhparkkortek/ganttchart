@@ -31,7 +31,7 @@
         // 🗣 [2026-12-10 실측] '지난주 STELLAR 막힌 일 뭐 있었어' — '있었어' 를 업무 찾을 말로 써서 0건. 낱말 하나씩 막지 않고 과거·끝맺음 꼴로 거른다
         //    (었·았·였·했·됐·겠 + 어·나·니·냐·지·요… — '하드웨어'·'펌웨어' 같은 '…어' 명사는 안 걸리게 과거 글자가 있을 때만)
         kwStopVerb: /(었|았|였|했|됐|겠|겼|왔|봤|났)(어|어요|나|나요|니|냐|지|죠|는지|습니까)?$/,
-        kwStop: /^(관련|관련된|업무|업무들|일|일들|할|하는|하는거|할거|될|되는거|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|아직|인데|끝난|못|진행|진행중|중인|what|which|show|me|my|the|a|an|of|for|in|on|are|is|be|task|tasks|item|items|due|this|next|last|week|month|today|tomorrow|by|owner|owners|person|list|please|all|overdue|late|delayed|done|completed|starting|start|deadline|any|there|have|do|i|to)$/i,
+        kwStop: /^(에서|에|의|을|를|로|으로|와|과|도|만|은|는|관련|관련된|업무|업무들|일|일들|할|하는|하는거|할거|될|되는거|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|아직|인데|끝난|못|진행|진행중|중인|what|which|show|me|my|the|a|an|of|for|in|on|are|is|be|task|tasks|item|items|due|this|next|last|week|month|today|tomorrow|by|owner|owners|person|list|please|all|overdue|late|delayed|done|completed|starting|start|deadline|any|there|have|do|i|to)$/i,
         mine: /내가\s*(맡은|챙겨|해야|할\s|처리)|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
         task: /업무|할\s*일|하는\s*일|해야\s*(할|하는)|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
@@ -495,10 +495,10 @@
         var out = got.srcs.map(function (src) {
             var pm = src.open ? (window.projectMeta || {}) : (src.meta || {});
             var td = src.open ? (window.tabData || {}) : (src.td || {});
-            var members = [];
+            var members = [], emptyRoles = [];
             (window.DOC_MEMBER_ROLES || []).forEach(function (r) {
                 var v = String(pm[r.metaKey] || '').trim();
-                if (v) members.push(r.role + ': ' + v);
+                if (v) members.push(r.role + ': ' + v); else emptyRoles.push(r.role);
             });
             var matLine = function (list) {
                 return (list || []).filter(function (m) { return m && (String(m.ktkPn || '').trim() || String(m.description || '').trim()); })
@@ -511,7 +511,7 @@
             if (!models.length) models.push({ model: '', KTKPN: pm.KTKPN || '', KTK모델명: pm.KTK모델명 || '', 고객모델명: pm.고객모델명 || '',
                                               프로젝트코드: pm.프로젝트코드 || '', 주요자재: matLine(td.projectMaterials) });
             return { project: src.label, open: !!src.open, 고객사: pm.고객사 || '', 팀: pm.팀 || pm.개발팀 || '',
-                     인치: pm.인치 || '', 담당자: members, 모델: models };
+                     인치: pm.인치 || '', 담당자: members, 빈역할: emptyRoles, 모델: models };
         });
         // 도구 결과는 글 한 덩어리로 — 행 표로 넘기면 담당자·자재 배열이 빠진다(rowsToText 는 평평한 칸만 싣는다)
         var L = [];
@@ -519,6 +519,8 @@
             if (i) L.push('');
             L.push('■ ' + p.project + (p.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' · 고객사 ' + (p.고객사 || '-') + ' · 팀 ' + (p.팀 || '-') + (p.인치 ? ' · ' + p.인치 + '"' : ''));
             L.push('담당자: ' + (p.담당자.length ? p.담당자.join(' / ') : '(비어 있음)'));
+            // 👥 [2026-12-10 실측] "SHUFFLER 3.0 PM 이랑 HW 담당자 누구야" — PM 만 답하고 HW 는 말이 없었다(칸이 비어 있었다). 빈 역할을 적어 '비어 있다' 고 말하게
+            if (p.빈역할 && p.빈역할.length) L.push('비어 있는 역할(프로젝트 개요 ▸ 멤버에 이름이 없음 — 물으면 "비어 있다" 고 답하라): ' + p.빈역할.join(', '));
             p.모델.forEach(function (m) {
                 L.push('- 모델 ' + (m.model || '(기본)') + ': KTK PN ' + (m.KTKPN || '-') + (m.KTK모델명 ? '_' + m.KTK모델명 : '') + ' · 고객 모델명 ' + (m.고객모델명 || '-') + ' · 프로젝트 코드 ' + (m.프로젝트코드 || '-'));
                 L.push('  주요자재: ' + (m.주요자재.length ? m.주요자재.join(' | ') : '(비어 있음)'));
@@ -1434,7 +1436,7 @@
         re: /(최근|요즘|최신|마지막|지난|이번\s*주|이번\s*달).{0,12}메일|메일.{0,12}(요약|정리|보여|목록|몇\s*개|\d+\s*(개|건|통))|메일\s*(중에|중|가운데|에서).{1,30}(관련|내용|얘기|건|알려|정리|요약|뭐)/,
         // 🔎 [2026-12-10 실측] "STELLAR 메일 중에 UL 인증 관련 최근 내용" 이 그룹웨어 메일함 전체(ZITRO 등 남의 메일)를 뒤졌다 —
         //    '메일 중에 <주제>' 면 그 프로젝트 간트 메일 중 주제 말이 **모두** 든 메일만. 주제 말에서 빼는 말(데이터)
-        topicStop: /^(메일|중에|중|가운데|에서|관련|관련된|최근|요즘|최신|내용|얘기|건|알려|알려줘|정리|정리해줘|요약|요약해줘|뭐|뭐야|있어|좀|줘|해줘|보여|보여줘|프로젝트|이번|지난|주|달|고객|외부|사외)$/,
+        topicStop: /^(메일|중에|중|가운데|에서|들어온|받은|온|요청사항|요청|요구사항|사항|관련|관련된|최근|요즘|최신|내용|얘기|건|알려|알려줘|정리|정리해줘|요약|요약해줘|뭐|뭐야|있어|좀|줘|해줘|보여|보여줘|프로젝트|이번|지난|주|달|고객|외부|사외)$/,
         not: /그룹웨어|메일함|받은\s*편지|안\s*읽|읽지\s*않|오늘\s*받은|어제\s*받은|보낸\s*메일|답장|회신|전달|초안|써\s*줘|작성|발송|보내/,
         defN: 5, maxN: 20,
         // 👥 [2026-12-10 실측] "STELLAR 최근 고객 메일 요약해줘" 가 사내 메일(최종석→조일국 등)까지 5통을 냈다 — 이 말이면 보낸 사람이 사외인 메일만
@@ -1451,7 +1453,10 @@
             w2 = w2.toLowerCase();
             if (w2 && (w2.length >= 2) && !(P.topicStop || /^$/).test(w2) && topic.indexOf(w2) < 0) topic.push(w2);
         });
-        return { n: Math.min(P.maxN, m ? +m[1] : P.defN), ext: !!(P.extRe && P.extRe.test(q)), topic: topic };
+        // 📅 [2026-12-10 실측] "STELLAR 이번 주 들어온 메일 중 고객 요청사항" 이 11/17·9/14 메일을 냈다 — 기간 말이 있으면 메일 날짜가 그 기간인 것만
+        var per = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); }) || null;
+        if (!per && /지난\s*달|전\s*달|저번\s*달|last\s*month/i.test(q)) per = { id: 'lastmonth', ko: '지난달' };
+        return { n: Math.min(P.maxN, m ? +m[1] : P.defN), ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per };
     };
     window._qaProjectMailAnswer = function (pp, srcs, note, q) {
         var L = [], skipped = [];
@@ -1484,9 +1489,16 @@
                 g.tasks.push((src.open ? '#G' + i + ' ' : '') + rowName(row, ci));
             }
             var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0); });
+            var allN = arr.length, rg = null;
+            if (pp.period) {
+                var t0 = day0(new Date());
+                rg = pp.period.id === 'lastmonth' ? [new Date(t0.getFullYear(), t0.getMonth() - 1, 1), new Date(t0.getFullYear(), t0.getMonth(), 0)] : rangeOf(pp.period.id, t0);
+                if (rg) arr = arr.filter(function (g) { var x = g.d ? day0(g.d).getTime() : 0; return x && x >= rg[0].getTime() && x <= rg[1].getTime(); });
+            }
             if (need.length && !arr.length) { skipped.push(src.label); return; }
-            L.push('📧 **' + cell(src.label) + '** ' + (pp.topic && pp.topic.length ? '"' + pp.topic.join(' ') + '" ' : '') + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T('최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (간트에 들어온 메일 ' + arr.length + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
-            if (!arr.length) L.push(T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
+            var rgTxt = rg ? pp.period.ko + ' (' + ymd(rg[0].getTime()) + '~' + ymd(rg[1].getTime()) + ') ' : '';
+            L.push('📧 **' + cell(src.label) + '** ' + rgTxt + (pp.topic && pp.topic.length ? '"' + pp.topic.join(' ') + '" ' : '') + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T(rg ? '메일 ' : '최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (' + (rg ? '그 기간 ' + arr.length + '통 · ' : '') + '간트에 들어온 메일 ' + allN + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
+            if (!arr.length) L.push(rg ? T('그 기간 메일 날짜의 메일 업무가 없습니다(간트에 들어온 메일 기준).', 'No mails in that period.') : T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
             arr.slice(0, pp.n).forEach(function (g, j) {
                 L.push((j + 1) + '. **' + cell(g.subj).slice(0, 90) + '** (' + (g.d ? ymd(g.d.getTime()) : T('날짜 없음', 'no date')) + (g.from ? ' · ' + cell(g.from) + (g.to ? '→' + cell(g.to) : '') : '') + ')');
                 if (g.core) L.push('   - ' + T('핵심: ', 'Key: ') + cell(g.core).replace(/\n+/g, ' ').slice(0, 220));

@@ -79,6 +79,9 @@
         { re: /M\.C|\bMC\b|원가|재료비|판가|판매\s*가|(패널|터치|tsp|ad\s*bd|보드|컨버터|부품|하네스|유리|glass).{0,8}(가격|단가|얼마)/i, not: /\d{6}|bom|비오엠/i,     // [2026-12-08] "BOM 총 재료비" 는 BOM 도구만(M.C 가 같이 오면 AI 가 M.C 로 답했다)
           id: 'qa_project_mc', argsFrom: function (q) { return { q: q }; } },     // 자재번호가 있으면 SAP 단가 질문
         { re: /마일\s*스톤|milestone/i, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-10 실측] "OBSIDIAN 55 고객 모델명 알려줘" — Project list 로만 가서 0건. 모델 카드 값(KTK PN·고객 모델명·프로젝트 코드)은 프로젝트 정보 도구
+        { re: /고객\s*모델\s*명|ktk\s*pn|ktk\s*모델\s*명|프로젝트\s*코드|담당자|\bpm\b|주요\s*자재/i, not: /jira|지라|결재|\d{6}|project\s*list|제품\s*목록/i,
+          id: 'qa_project_info', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 사용자 요청] PM 점검·주간 돌아보기 — 현황/문제점/막힌 일/요청/놓친 업무/오염/배열, 이번 주 이슈·다음 주 준비
         { re: /(프로젝트|간트|업무).{0,10}(점검|진단|건강|상태\s*어때|문제\s*(있|점)|현황)|놓친|놓치는|빠뜨린|관련\s*없는\s*업무|다른\s*프로젝트\s*(업무|메일)|오염|배열|순서가?\s*(잘못|이상|엉)|중복\s*업무/,
           not: /jira|지라|결재|\bsap\b|자재\s*코드|\d{6}/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
