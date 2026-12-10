@@ -1669,3 +1669,10 @@ DELETE /api/calendar/{calendarId}/event/{eventId}   (본문 없음)
 - `box=todo`(결재 대기) · `todoreception`(수신 대기) · `todoviewer`(참조/열람 대기) · `upcoming`(결재 예정) — doclist 가 아니라 `/api/approval/<box>/all`(예정함만 `/api/approval/upcoming`). 그룹웨어 `routes.json` 의 renderByTodo 등으로 확인.
 - ⚠️ `property` 를 주면 500 — 서버 기본 정렬(긴급 먼저). 행에 `myTurn`(대기함 true, 예정함 false).
 - 결재함(`approve`)엔 결재한 것·할 것이 섞여 AI 가 "내 차례" 를 오답했다 — 결재 대기는 `todo` 로 볼 것. 검증 `tests/test_approval_wait_boxes.py` (`--live` 는 조회만).
+
+## 📋 기안 복사 — 여러 줄 표·체크박스 (2026-12-10 사용자 신고 "행 추가 안된 것 같은데")
+
+- 실측(Customer Approval Sheet, RD3-2610-007 → 복사): 품목 4줄 중 **첫 줄만** 들어가고, 체크가 원본(New·가승인·P1)이 아니라 **새 양식 기본값(정식승인·H2)** 으로 남았다.
+- 원인 ① 읽기가 같은 머리글 값을 한 번만 담았다(`fields` 는 평평한 사전). ② 보기 화면 체크박스는 `input` 이 아니라 `<span data-type="checkbox">` 이고 **꺼진 것은 style 에 display: none** — `checks` 는 input 만 봐서 늘 비었다.
+- 구조(작성 화면 실측): 여러 줄 표 `table#dynamic_tableN`, 첫 줄 `tr.copyRow1`(칸 `editorForm_N`), [행추가] `#plusN`·[행삭제] `#minusN`(마지막 줄 지움), 둘째 줄부터 `tr.copiedRow` 이고 칸 id 는 **`<줄번호>_<칸번호>`**(`1_2` = 둘째 줄 Item Code, `1_8_정식승인`, 고르기 `1_13`). ⚠️ [행추가] 는 `el.click()` 에 반응하지 않는다 → CDP 진짜 마우스(`click_in_gw`).
+- 고침(gw_bridge): `_apv_rows_checks(docBodyContent)` 가 체크 켜짐/꺼짐(`checkIds`)과 줄(`repeat`)을 읽고(문서 API HTML — 화면 그리기와 무관), `approval_draft` 가 `_gw_add_rows` 로 줄 수를 맞춘 뒤 `_DRAFT_JS` 3-c(체크 정확히 — 끄기까지)·3-d(줄마다 `N_칸`) 로 채운다. 줄을 다 못 만들면 알림에 "남은 줄은 직접". 검증 `py -3.11 -X utf8 tests/test_approval_copy_rows.py` 9/9(합성 HTML, 가짜는 eval_in_gw·click_in_gw). ⚠️ 백엔드 재시작 뒤에 듣는다 · ⚠️ 실제 작성 화면에서 끝까지(줄 4개·체크) 도는 것은 아직 확인 전.
