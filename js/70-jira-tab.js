@@ -2719,6 +2719,29 @@
         return { ok: true, issues: r.issues, projectKeys: keys, project: (window.projectMeta || {}).프로젝트명 || '' };
     };
 
+    // 👤 [2026-12-10 실측] "조재준 담당 JIRA 이슈 뭐 있어" — 19건을 다 넘겼더니 AI 가 담당이 박용훈인 이슈를 같이 적고 보고자를 엇갈리게 말했다.
+    //    질문에 주소록 사람 이름이 있으면 코드가 그 사람 이슈만 남긴다('담당' 이면 담당자, '보고·올린' 이면 보고자, 둘 다 없으면 둘 중 하나)
+    (function () {
+        var orig = window._jiraLocalProjectIssues;
+        window._jiraLocalProjectIssues = async function (args) {
+            var r = await orig.apply(this, arguments);
+            var q = String((args && args.q) || '');
+            if (!r || !Array.isArray(r.issues) || !r.issues.length || !window._addrFindByName) return r;
+            var nm = '';
+            (q.match(/[가-힣]{2,4}/g) || []).some(function (w) { var w2 = w.replace(/(님|씨|책임|선임|이|가|은|는|의)$/, ''); if (/^[가-힣]{2,4}$/.test(w2) && window._addrFindByName(w2)) { nm = w2; return true; } return false; });
+            if (!nm) return r;
+            var role = /보고(한|자)|올린|제기/.test(q) ? 'reporter' : (/담당|맡은/.test(q) ? 'assignee' : 'either');
+            var keep = r.issues.filter(function (it) {
+                var a = String(it.assignee || ''), rp = String(it.reporter || '');
+                return role === 'assignee' ? a.indexOf(nm) >= 0 : role === 'reporter' ? rp.indexOf(nm) >= 0 : (a.indexOf(nm) >= 0 || rp.indexOf(nm) >= 0);
+            });
+            var out = Object.assign({}, r, { issues: keep, person: nm, personRole: role,
+                message: T('연결 이슈 ' + r.issues.length + '건 중 ' + nm + ' 님이 ' + (role === 'assignee' ? '담당자' : role === 'reporter' ? '보고자' : '담당자나 보고자') + '인 이슈 ' + keep.length + '건만 남겼습니다(코드가 거름 — 이 목록만 답하라).',
+                           keep.length + ' of ' + r.issues.length + ' issues for ' + nm) });
+            return out;
+        };
+    })();
+
     // 🅿️ [2026-11-26] 다른 페이지로 가면 JIRA 모달을 숨기고 돌아오면 다시 띄우는 일은 공용 js/82-tab-modal-park.js 가 한다
     //    (일일보고·캘린더·알람/공지 등 다른 페이지 모달과 같은 규칙 — 목록 PAGE_PARK_MODALS).
 })();
