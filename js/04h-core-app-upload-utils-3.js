@@ -8575,7 +8575,7 @@ ${docsJson}`;
         }
 
         const _bomCompareHit = window._sapCapKwHit ? window._sapCapKwHit(question, 'bom_compare') : false;
-        const _bomCompareMats = _bomCompareHit ? (question.match(/\b[A-Z0-9]{5,18}\b/g) || []).filter(function(m) { return !/^\d+$/.test(m) || m.length >= 7; }) : [];
+        const _bomCompareMats = _bomCompareHit ? (question.match(/\b(?=[A-Z0-9]*\d)[A-Z0-9]{5,18}\b/g) || []).filter(function(m) { return !/^\d+$/.test(m) || m.length >= 7; }) : [];
         if (_bomCompareHit && _bomCompareMats.length >= 2) {
             if (!_skipUserHistoryPush) { window._ganttQaHistory.push({ role: 'user', text: question }); input.value = ''; if (window._ganttQaRecordQuestionFreq) window._ganttQaRecordQuestionFreq(question); }
             window._ganttQaHistory.push({ role: 'ai', text: '⏳ ' + window._t('CS14 BOM 비교 중...', 'Comparing BOMs in CS14...'), pending: true });
@@ -8594,7 +8594,7 @@ ${docsJson}`;
 
         // 📜🚫🤖 [2026-10-01 신규] 자재마스터 변경이력 (ZCO037) — "자재번호 변경이력"
         const _chgHistHit = window._sapCapKwHit ? window._sapCapKwHit(question, 'zco037') : false;
-        const _chgHistMat = _chgHistHit && (question.match(/\b[A-Z0-9]{5,18}\b/) || [])[0];
+        const _chgHistMat = _chgHistHit && (question.match(/\b(?=[A-Z0-9]*\d)[A-Z0-9]{5,18}\b/) || [])[0];
         if (_chgHistHit && _chgHistMat) {
             if (!_skipUserHistoryPush) { window._ganttQaHistory.push({ role: 'user', text: question }); input.value = ''; if (window._ganttQaRecordQuestionFreq) window._ganttQaRecordQuestionFreq(question); }
             window._ganttQaHistory.push({ role: 'ai', text: '⏳ ' + window._t('ZCO037 변경이력 조회 중...', 'Looking up change history in ZCO037...'), pending: true });
@@ -8624,8 +8624,9 @@ ${docsJson}`;
         }
 
         // 🚚🚫🤖 [2026-10-01 신규] 납품 내역 (ZSD027) — "자재번호 납품 내역"
+        // [2026-12-10] 자재번호 자리는 숫자가 하나는 있어야 한다 — 'STELLAR 샘플 출하 수량' 의 STELLAR 를 자재로 집어 ZSD027 화면 덤프만 냈다(같은 꼴 5곳 같이)
         const _delivHit = window._sapCapKwHit ? window._sapCapKwHit(question, 'zsd027') : false;
-        const _delivMat = _delivHit && (question.match(/\b[A-Z0-9]{5,18}\b/) || [])[0];
+        const _delivMat = _delivHit && (question.match(/\b(?=[A-Z0-9]*\d)[A-Z0-9]{5,18}\b/) || [])[0];
         if (_delivHit && _delivMat) {
             if (!_skipUserHistoryPush) { window._ganttQaHistory.push({ role: 'user', text: question }); input.value = ''; if (window._ganttQaRecordQuestionFreq) window._ganttQaRecordQuestionFreq(question); }
             window._ganttQaHistory.push({ role: 'ai', text: '⏳ ' + window._t('ZSD027 납품 내역 조회 중...', 'Looking up delivery history in ZSD027...'), pending: true });
@@ -8643,7 +8644,7 @@ ${docsJson}`;
 
         // 🛒🚫🤖 [2026-10-01 신규] 구매 정보 레코드 (ZMM006) — "자재번호 구매정보"
         const _purchInfoHit = window._sapCapKwHit ? window._sapCapKwHit(question, 'zmm006') : false;
-        const _purchInfoMat = _purchInfoHit && (question.match(/\b[A-Z0-9]{5,18}\b/) || [])[0];
+        const _purchInfoMat = _purchInfoHit && (question.match(/\b(?=[A-Z0-9]*\d)[A-Z0-9]{5,18}\b/) || [])[0];
         if (_purchInfoHit && _purchInfoMat) {
             if (!_skipUserHistoryPush) { window._ganttQaHistory.push({ role: 'user', text: question }); input.value = ''; if (window._ganttQaRecordQuestionFreq) window._ganttQaRecordQuestionFreq(question); }
             window._ganttQaHistory.push({ role: 'ai', text: '⏳ ' + window._t('ZMM006 구매정보 조회 중...', 'Looking up purchase info records in ZMM006...'), pending: true });
@@ -8674,7 +8675,7 @@ ${docsJson}`;
         //    MM03 구매탭 → LIFNR 추출 → ZMM005 협력사 정보 조회.
         //    표시: 업체명/번호/주소/전화/담당자/사업자번호/이메일 전체.
         const _vendorHit = window._sapCapKwHit ? window._sapCapKwHit(question, 'zmm005') : /공급업체|공급 업체|협력사|벤더/.test(question);
-        const _vendorMat = _vendorHit && (question.match(/\b[A-Z0-9]{5,18}\b/) || [])[0];
+        const _vendorMat = _vendorHit && (question.match(/\b(?=[A-Z0-9]*\d)[A-Z0-9]{5,18}\b/) || [])[0];
         if (_vendorHit && _vendorMat) {
             if (!_skipUserHistoryPush) { window._ganttQaHistory.push({ role: 'user', text: question }); input.value = ''; if (window._ganttQaRecordQuestionFreq) window._ganttQaRecordQuestionFreq(question); }
             window._ganttQaHistory.push({ role: 'ai', text: '⏳ ' + window._t('MM03→ZMM005 공급업체 정보 조회 중...', 'Looking up vendor info via MM03→ZMM005...'), pending: true });
@@ -8736,7 +8737,7 @@ ${docsJson}`;
 
         // 📊🚫🤖 [2026-10-01 신규] 생산오더 목록 (COOIS) — "자재번호 생산오더 목록"
         const _cooisHit = window._sapCapKwHit ? window._sapCapKwHit(question, 'coois') : false;
-        const _cooisMat = _cooisHit && !_prodOrdHit && (question.match(/\b[A-Z0-9]{5,18}\b/) || [])[0];
+        const _cooisMat = _cooisHit && !_prodOrdHit && (question.match(/\b(?=[A-Z0-9]*\d)[A-Z0-9]{5,18}\b/) || [])[0];
         if (_cooisHit && _cooisMat) {
             if (!_skipUserHistoryPush) { window._ganttQaHistory.push({ role: 'user', text: question }); input.value = ''; if (window._ganttQaRecordQuestionFreq) window._ganttQaRecordQuestionFreq(question); }
             window._ganttQaHistory.push({ role: 'ai', text: '⏳ ' + window._t('COOIS 생산오더 목록 조회 중...', 'Looking up production orders in COOIS...'), pending: true });

@@ -518,10 +518,16 @@
         var idx = await window._msLoadProjectIndex();
         if (!idx || !idx.length) return null;
         var hay = function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toUpperCase(); };
-        var nums = String(q || '').match(/(^|[^0-9.])(\d{2}(?:\.\d)?)(?![0-9])/g) || [];
+        // 🔢 [2026-12-10 실측] 'SHUFFLER 3.0 단가' — 한 자리 인치(3.0·4.3)는 못 읽어 3.0·04.3 두 파일이 다 걸리고 열린 4.3 의 M.C 로 답했다.
+        //    한 자리는 소수점이 있을 때만(1월·3건 같은 말이 숫자로 안 잡히게), 비교는 **수로**(파일 이름 03.0 = 3.0)
+        var nums = String(q || '').match(/(^|[^0-9.])(\d{2}(?:\.\d)?|\d\.\d)(?![0-9])/g) || [];
         nums = nums.map(function (n) { return n.replace(/^[^0-9]/, ''); });
         // 숫자 좁히기는 **낱말마다** — 'OBSIDIAN 27 이랑 STELLAR' 에서 27 로 전체를 좁혀 STELLAR 가 빠졌다(2026-12-08 실측)
-        var numOk = function (e) { var h = hay(e) + ' ' + String(e.inch || ''); return nums.some(function (n) { return new RegExp('(^|[^0-9.])' + n.replace('.', '\\.') + '(?![0-9])').test(h); }); };
+        var numOk = function (e) {
+            var h = hay(e) + ' ' + String(e.inch || '');
+            var hv = (h.match(/\d+(?:\.\d+)?/g) || []).map(parseFloat);
+            return nums.some(function (n) { var v = parseFloat(n); return hv.some(function (x) { return x === v; }); });
+        };
         var hit = {};
         words.forEach(function (w) {
             var m = idx.filter(function (e) { return hay(e).indexOf(w) >= 0; });
