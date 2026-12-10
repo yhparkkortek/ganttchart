@@ -1,0 +1,177 @@
+// js/108-qa-app-search.js
+// 🔎 [2026-12-10 사용자 지적] "각 페이지마다 검색 기능이 있는데 AI 문답에서 검색 기능 활용 안 해? — STELLAR 1월 양산 수량, 생산 수량 확인해줘 답변을 못하네"
+//    실측: AI 가 Project list 만 네 번 뒤지고 "데이터 없음" 이라고 답했다. 답은 앱 안에 있었다 —
+//    개요(연간 수요량·목표 양산 일정), 간트 업무 상세내용([핵심내용] "양산 수량은 120대"), 메일 본문("27년 1월까지 고객 인도").
+//    → 앱 자료 찾기 도구: 페이지 검색이 보는 자료(개요·간트 업무·메일 원문·고객 사양·개발 의뢰서)를 한 번에 낱말로 훑어
+//      **근거 문장**을 점수 순으로 돌려준다(AI 0회, 읽기만). AI 는 그 문장만 보고 답한다.
+//    점수 = 질문 낱말 중 몇 개가 그 문장에 있나(같은 뜻 말은 데이터 QA_APP_SEARCH.syn). 같은 메일이 여러 행에 있어도 문장은 한 번만.
+(function () {
+    'use strict';
+    var T = function (ko, en) { return (window.currentLang === 'en') ? en : ko; };
+
+    window.QA_APP_SEARCH = window.QA_APP_SEARCH || {
+        // 같은 뜻으로 볼 말(앞이 질문 낱말) — 소문자
+        syn: {
+            '수량': ['수량', '수요량', '물량', 'qty', 'quantity', 'volume', "q'ty"],
+            '물량': ['물량', '수량', '수요량', 'qty', 'quantity', 'volume'],
+            '수요량': ['수요량', '수량', '물량', 'volume'],
+            '양산': ['양산', 'mp', 'mass production', 'mass-production'],
+            '생산': ['생산', 'production', '제조', 'build'],
+            '납기': ['납기', '납품', '인도', 'delivery', 'eta', 'ship'],
+            '일정': ['일정', 'schedule', '계획'],
+            '가격': ['가격', '판가', '단가', 'price', 'cost'],
+            '샘플': ['샘플', 'sample', '시제품'],
+            '출하': ['출하', '선적', 'shipment', 'ship']
+        },
+        stop: /^(확인|확인해|확인해줘|알려|알려줘|알려주세요|찾아|찾아줘|검색|검색해줘|보여줘|뭐|뭐야|얼마|얼마야|몇|어떻게|돼|되나|됐어|있어|있나|있는지|해줘|줘|좀|그리고|및|또는|이|그|저|것|거|관련|관련된|프로젝트|플젝|앱|에서|데이터|정보|내용|자료|의|은|는|이랑|랑|하고|와|과)$/,
+        maxRows: 30,
+        segMax: 180
+    };
+    var P = window.QA_APP_SEARCH;
+    var cell = function (s) { return String(s == null ? '' : s).replace(/\|/g, '／').replace(/\s+/g, ' ').trim(); };
+    var kwHit = function (hay, w) { return window._qaKwHit ? window._qaKwHit(hay, w) : String(hay).toLowerCase().indexOf(String(w).toLowerCase()) >= 0; };
+    var ymd = function (ts) { if (!ts) return ''; var d = new Date(ts); return isNaN(d) ? '' : (d.getFullYear() % 100) + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+
+    /** 질문 → 찾을 낱말 묶음 [{w, alts[], re?}] — 프로젝트 이름 낱말은 뺀다(어느 프로젝트를 볼지는 sourcesFor 가 정한다) */
+    function termsOf(q, srcs) {
+        var projWords = {};
+        (srcs || []).forEach(function (s) {
+            [s.label, s.file, (s.meta || {}).모델명, (s.meta || {}).고객사, (s.meta || {}).프로젝트명].forEach(function (v) {
+                String(v || '').toLowerCase().split(/[^a-z0-9가-힣]+/).forEach(function (w) { if (w.length >= 3) projWords[w] = 1; });
+            });
+        });
+        var out = [], seen = {};
+        var push = function (t) { if (!seen[t.w]) { seen[t.w] = 1; out.push(t); } };
+        // 달(1월·01월·Jan) — 숫자 경계로
+        String(q).replace(/(\d{1,2})\s*월/g, function (_, m) {
+            var n = +m; if (n < 1 || n > 12) return _;
+            var en = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][n - 1];
+            push({ w: n + '월', re: new RegExp('(^|[^0-9])0?' + n + '\\s*월|\\b' + en + '[a-z]*\\b', 'i') });
+            return ' ';
+        }).replace(/["'“”‘’,，·/()]/g, ' ').split(/\s+/).forEach(function (raw) {
+            var w = raw.toLowerCase().replace(/(에서|으로|로|이랑|랑|하고|의|을|를|이|가|은|는|도|만|까지|부터)$/, '');
+            if (!w || w.length < 2 || P.stop.test(w) || /^\d+월$/.test(w)) return;
+            if (projWords[w] || Object.keys(projWords).some(function (p) { return p.indexOf(w) === 0 && w.length >= 4; })) return;
+            // '양산수량' 처럼 붙여 쓴 말은 아는 말로 쪼갠다
+            var parts = Object.keys(P.syn).filter(function (k) { return w !== k && w.indexOf(k) >= 0; });
+            if (parts.length >= 2) { parts.forEach(function (k) { push({ w: k, alts: P.syn[k] }); }); return; }
+            push({ w: w, alts: P.syn[w] || [w] });
+        });
+        return out;
+    }
+    function hitTerm(hay, t) { return t.re ? t.re.test(hay) : t.alts.some(function (a) { return kwHit(hay, a); }); }
+
+    /** 긴 글을 문장 조각으로 — 메일 본문은 줄바꿈·마침표가 드물어 기호로도 자른다 */
+    function segs(text) {
+        var s = String(text || '').replace(/\r/g, '');
+        var parts = s.split(/\n+|(?<=[.!?。])\s+|(?<=다\.)|│|\s{3,}|(?=\[(?:핵심내용|To do|문제점|대책)\])/);
+        var out = [];
+        parts.forEach(function (p) {
+            p = p.replace(/\s+/g, ' ').trim(); if (p.length < 4) return;
+            while (p.length > P.segMax) { out.push(p.slice(0, P.segMax)); p = p.slice(P.segMax - 30); }
+            out.push(p);
+        });
+        return out;
+    }
+    function rowName(row, ci) {
+        var n = ['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][row._level] ? row[['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][row._level]] : '';
+        if (!n && ci.wbs >= 0) n = row[ci.wbs];
+        return String(n || '').replace(/\s*＊AI📧?\s*$/, '').trim();
+    }
+
+    /** 한 프로젝트의 찾을 자료 — [{where, text, ts, g}] */
+    function corpusOf(src) {
+        var td = src.open ? (window.tabData || {}) : (src.td || {}), out = [];
+        var add = function (where, text, ts, g) { if (text && String(text).trim()) out.push({ where: where, text: String(text), ts: ts || 0, g: g }); };
+        // ① 개요
+        var sm = td.summary || {};
+        if (src.open) {   // 열린 프로젝트는 화면 칸이 더 새롭다
+            var dv = function (id) { var el = document.getElementById(id); return el ? el.value : ''; };
+            sm = { purpose: dv('sum-purpose') || sm.purpose, volume: dv('sum-volume') || sm.volume, mpDate: dv('sum-mp-date') || sm.mpDate, background: sm.background, milestones: sm.milestones };
+        }
+        add(T('📘 개요 ▸ 연간 수요량', '📘 Summary ▸ Volume'), sm.volume && (T('연간 수요량: ', 'Annual volume: ') + sm.volume));
+        add(T('📘 개요 ▸ 목표 양산 일정', '📘 Summary ▸ MP date'), sm.mpDate && (T('목표 양산 일정: ', 'Target MP: ') + sm.mpDate));
+        add(T('📘 개요 ▸ 적용 목적', '📘 Summary ▸ Purpose'), sm.purpose && (T('적용 목적: ', 'Purpose: ') + sm.purpose));
+        segs(sm.background).forEach(function (s) { add(T('📘 개요 ▸ 개발 배경', '📘 Summary ▸ Background'), s); });
+        var ms = sm.milestones || {};
+        Object.keys(ms).forEach(function (k) { var m = ms[k] || {}; if (m.date || m.actualDate) add(T('📘 개요 ▸ 마일스톤', '📘 Summary ▸ Milestone'), k + T(' 계획 ', ' plan ') + (m.date || '-') + T(' · 실적 ', ' · actual ') + (m.actualDate || '-')); });
+        // ② 개발 의뢰서(불러온 값)
+        var dr = td.devRequest || {}, drf = dr.fields || dr;
+        if (drf && typeof drf === 'object') Object.keys(drf).forEach(function (k) {
+            var v = drf[k]; if (v && typeof v === 'object') v = v.value || v.text || ''; if (typeof v !== 'string' || !v.trim()) return;
+            add(T('📝 개발 의뢰서', '📝 Dev request'), k + ': ' + v);
+        });
+        // ③ 고객 사양(모델마다)
+        var bsu = td.briefSpecByUnit || {}, units = Object.keys(bsu);
+        if (!units.length && Array.isArray(td.briefSpec)) { bsu = { '': td.briefSpec }; units = ['']; }
+        units.forEach(function (u) {
+            (bsu[u] || []).forEach(function (r) {
+                var name = [r.category, r.type !== r.category ? r.type : '', r.sub].filter(Boolean).join(' / ');
+                var v = [r.modelA, r.note].filter(Boolean).join(' · ');
+                if (name && v) add(T('📋 고객 사양', '📋 Customer SPEC') + (u ? ' ▸ ' + u : ''), name + ': ' + v);
+            });
+        });
+        // ④ 간트 업무 — 이름·상세내용·메일 원문
+        var gd = src.gd || [], ci = src.ci || {};
+        for (var i = 1; i < gd.length; i++) {
+            var row = gd[i]; if (!row || row._level === undefined) continue;
+            var name = rowName(row, ci), body = ci.content >= 0 ? String(row[ci.content] || '') : '';
+            var mr = row._mailRaw || {}, ts = 0;
+            if (mr.date) ts = Date.parse(mr.date) || 0;
+            if (!ts && row._calcStartTs) ts = row._calcStartTs;
+            var wh = (src.open ? '#G' + i + ' ' : '') + cell(name).slice(0, 40);
+            add(T('📊 간트 업무', '📊 Task') + ' ▸ ' + wh, name, ts, i);
+            segs(body).forEach(function (s) { add(T('📊 간트 상세', '📊 Task detail') + ' ▸ ' + wh, s, ts, i); });
+            if (mr.subject || mr.body2000) {
+                var mw = T('📧 메일', '📧 Mail') + ' ▸ ' + cell(mr.subject || name).slice(0, 40) + (mr.sender ? ' (' + cell(mr.sender) + ')' : '');
+                segs(mr.body2000).forEach(function (s) { add(mw, s, ts, i); });
+            }
+        }
+        return out;
+    }
+
+    window._qaAppSearchTool = async function (args) {
+        var q = String((args && args.q) || '').slice(0, 200);
+        var sf = window._qaGanttSourcesFor;
+        var got = sf ? await sf(q) : { srcs: [], note: '' };
+        var srcs = got.srcs || [];
+        var terms = termsOf(String((args && args.keyword) || '').trim() || q, srcs);
+        if (!terms.length) return { count: 0, summary: T('찾을 낱말이 없습니다 — "양산 수량" 처럼 낱말을 넣어 물어 주세요.', 'No keyword.') };
+        var need = terms.length <= 2 ? 1 : 2;   // 낱말이 셋 이상이면 두 개 이상 든 문장만(한 낱말짜리는 너무 많다)
+        var hits = [], seen = {};
+        srcs.forEach(function (src) {
+            corpusOf(src).forEach(function (c) {
+                var hay = c.text.toLowerCase();
+                if ((c.text.match(/@/g) || []).length >= 2) return;   // 메일 머리(받는 사람 목록) 조각
+                var got2 = terms.filter(function (t) { return hitTerm(hay, t); });
+                var summary = /^📘/.test(c.where);
+                if (got2.length < (summary ? 1 : need)) return;
+                var key = (src.label || '') + '|' + hay.replace(/[^a-z0-9가-힣]/g, '').slice(0, 120);
+                if (seen[key]) { seen[key].dup++; return; }
+                var hasNum = /\d[\d,.]*\s*(대|ea|set|세트|pcs|units?|개|kp?|대\/)/i.test(c.text);   // 수량처럼 보이는 숫자(달·날짜·코드는 아님)
+                // 점수: 맞은 낱말 수 + 숫자가 든 문장 0.5 + 개요 칸 0.5(프로젝트가 스스로 적은 값)
+                var h = { src: src, where: c.where, text: c.text, ts: c.ts, n: got2.length + (hasNum ? 0.5 : 0) + (summary ? 0.5 : 0), num: hasNum, dup: 0, terms: got2.map(function (t) { return t.w; }) };
+                seen[key] = h; hits.push(h);
+            });
+        });
+        hits.sort(function (a, b) { return (b.n - a.n) || (b.ts - a.ts); });
+        var multi = srcs.length > 1;
+        var L = ['🔎 **' + T('앱 자료 찾기', 'App search') + '** — "' + terms.map(function (t) { return t.w; }).join(' · ') + '" · '
+                 + (multi ? T('프로젝트 ' + srcs.length + '개', srcs.length + ' projects') : cell((srcs[0] || {}).label))
+                 + ' · ' + hits.length + T('건(개요·고객 사양·개발 의뢰서·간트 업무·메일 원문에서, AI 0회)', ' hits')];
+        if (!hits.length) L.push('', T('앱 자료(개요·고객 사양·간트 업무·메일 원문)에 그 낱말이 함께 든 문장이 없습니다.', 'No sentence contains these words.'));
+        else {
+            L.push('', '| ' + (multi ? T('프로젝트', 'Project') + ' | ' : '') + T('어디', 'Where') + ' | ' + T('날짜', 'Date') + ' | ' + T('맞은 말', 'Matched') + ' | ' + T('문장', 'Sentence') + ' |',
+                   '|' + '---|'.repeat(multi ? 5 : 4));
+            hits.slice(0, P.maxRows).forEach(function (h) {
+                L.push('| ' + (multi ? cell(h.src.label).slice(0, 24) + ' | ' : '') + cell(h.where).slice(0, 60) + (h.dup ? T(' (같은 글 +' + h.dup + ')', ' (+' + h.dup + ')') : '') + ' | ' + ymd(h.ts) + ' | '
+                       + h.terms.join('·') + ' | ' + cell(h.text).slice(0, P.segMax) + ' |');
+            });
+            if (hits.length > P.maxRows) L.push('', T('… 외 ' + (hits.length - P.maxRows) + '건(맞은 낱말이 많은 순)', '… ' + (hits.length - P.maxRows) + ' more'));
+            L.push('', T('ℹ️ 문장은 앱에 적힌 그대로입니다 — 답할 땐 이 문장에 있는 숫자·날짜만 쓰고, 없는 것은 "앱 자료에 없음" 이라고 하세요. 메일 문장은 그때의 말(계획·요청)이지 확정 수량이 아닐 수 있습니다.', 'ℹ️ Quote only what these sentences say.'));
+        }
+        if (got.note) L.push('', got.note);
+        return { count: hits.length, summary: L.join('\n') };
+    };
+    window._qaAppSearchTerms = termsOf;   // 하네스용
+})();
