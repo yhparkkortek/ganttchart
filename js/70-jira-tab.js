@@ -54,6 +54,26 @@
         return units.length ? units[0] : '';
     }
 
+    // 🌐 [2026-12-10 사용자 요청 "JIRA 이슈 해당 프로젝트 ALL 보기"] — 이 프로젝트의 **모든 모델**에
+    //    연결된 JIRA 프로젝트 코드를 한꺼번에 본다. 모델(mcActiveUnit)은 안 바꾼다 — 이 탭의 보기 상태일 뿐이라
+    //    다른 탭(M.C·BOM·SPEC)은 그대로다. 다른 탭에서 모델을 고르면 풀린다(그 사람은 그 모델을 보려는 것).
+    //    모델이 하나뿐이면 ALL 은 그 모델과 같아서 고르기 목록에 안 나온다.
+    var _jiraAll = false;
+    function jiraAllMode() {
+        var units = window.getMcUnits ? window.getMcUnits() : [];
+        return _jiraAll && units.length > 1;
+    }
+    // ALL 일 때 모델마다 붙는 출처 꼬리표 — 출처 열 필터가 곧 모델 필터가 된다
+    function unitTag(u) { return 'unit:' + u; }
+    function isUnitTag(v) { return String(v || '').indexOf('unit:') === 0; }
+    // ALL 보기에선 한 모델에 매인 기능(새 이슈·연결 설정·더 찾기)을 쓰지 않는다 — 어느 모델 것인지 모른다
+    function blockedInAll() {
+        if (!jiraAllMode()) return false;
+        if (window.showToast) window.showToast(T('ALL 보기에서는 쓸 수 없습니다 — 위 모델 고르기에서 모델을 먼저 골라 주세요.',
+            'Not available in ALL view — pick a model first.'), 'info');
+        return true;
+    }
+
     function jiraLinksStore() {
         window.tabData = window.tabData || {};
         var store = window.tabData.jiraLinksByUnit;
@@ -179,7 +199,7 @@
     function srcChip(src) {
         return src.map(function (s) {
             return '<span style="' + window._uiBadgeStyle() + ' background:#f0f0f0; color:#777; margin-right:2px;">'
-                + (SRC_ICONS[s] || '•') + ' ' + (SRC_LABELS[s] || s) + '</span>';
+                + (isUnitTag(s) ? '📁 ' + esc(s.slice(5)) : (SRC_ICONS[s] || '•') + ' ' + (SRC_LABELS[s] || s)) + '</span>';
         }).join('');
     }
 
@@ -214,9 +234,9 @@
         { key: 'updated', label: T('수정일', 'Updated'), type: 'date', get: function (it) { return ymd2(it.updated); }, sortGet: function (it) { return it.updated || ''; } },
         {
             key: 'src', label: T('출처', 'Source'), type: 'select', multi: true,
-            get: function (it) { return (it.src || []).map(function (s) { return SRC_LABELS[s] || s; }).join(', '); },
+            get: function (it) { return (it.src || []).map(function (s) { return isUnitTag(s) ? s.slice(5) : (SRC_LABELS[s] || s); }).join(', '); },
             getArray: function (it) { return it.src || []; },
-            display: function (v) { return SRC_LABELS[v] || v; },
+            display: function (v) { return isUnitTag(v) ? '📁 ' + v.slice(5) : (SRC_LABELS[v] || v); },
             // 🔍 [2026-11-24 사용자 요청] 표 아래 안내줄 대신 **출처 머리글의 돋보기 하나** — 설명은 말풍선으로.
             //    출처가 곧 "어떤 방법으로 연결됐나"라서 그 방법을 더 돌리는 버튼도 여기 있는 게 맞다.
             action: {
@@ -557,7 +577,7 @@
                     + '<td style="padding:6px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#555;" title="' + esc(metaTxt) + '">' + (metaTxt ? esc(metaTxt) : '—') + '</td>'
                     + '<td style="padding:6px 8px; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc(createdCellTitle(it)) + '">' + createdCellHtml(it) + '</td>'
                     + '<td class="' + (window._dateDayCls ? window._dateDayCls(it.updated) : '') + '" style="padding:6px 8px; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc((it.updated || '').slice(0, 16).replace('T', ' ')) + '">' + esc(ymd2(it.updated)) + '</td>'
-                    + '<td style="' + td1 + '" title="' + esc((it.src || []).map(function (s) { return SRC_LABELS[s] || s; }).join(', ')) + '">' + srcChip(it.src) + '</td>'
+                    + '<td style="' + td1 + '" title="' + esc((it.src || []).map(function (s) { return isUnitTag(s) ? T('모델 ', 'Model ') + s.slice(5) : (SRC_LABELS[s] || s); }).join(', ')) + '">' + srcChip(it.src) + '</td>'
                     + '</tr>';
             }).join('')
             + '</tbody></table>'
@@ -579,14 +599,32 @@
         if (!bar) return;
         var units = window.getMcUnits ? window.getMcUnits() : [];
         if (!units.length) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
-        var cur = jiraActiveUnit() || units[0];
+        var cur = jiraAllMode() ? 'ALL' : (jiraActiveUnit() || units[0]);
         bar.style.display = 'flex';
         // 🔽 [2026-12-04] 누르면 모델 목록이 열린다(js/19b `_unitPickDropdown`) — 모양·색은 `.unit-cycle-btn`.
         bar.innerHTML = '<button id="jira-unit-trigger" class="unit-cycle-btn" onclick="window.jiraUnitPick(event, this)" title="'
             + esc(T('모델 고르기', 'Pick a model')) + '">'
             + esc(cur) + '<span class="ucb-dd">▾</span></button>';
     };
-    window.jiraUnitPick = function (ev, el) { window._unitPickDropdown(ev, el); };
+    // 🔽 목록 = 모델(js/19b 와 같은 모양·같은 옆 글씨) + 맨 위 ALL(모델이 둘 이상일 때만)
+    window.jiraUnitPick = function (ev, el) {
+        var units = window.getMcUnits ? window.getMcUnits() : [];
+        if (!units.length) return;
+        var models = (window.tabData && window.tabData.projectModels) || [];
+        var cur = jiraAllMode() ? '\u0000ALL' : (window.mcActiveUnit || units[0]);
+        var items = units.map(function (u) {
+            var m = models.filter(function (x) { return x && x.unitId === u; })[0];
+            return { id: u, label: u, sub: m ? (m.KTK모델명 || m.고객모델명 || '') : '' };
+        });
+        if (units.length > 1) items.unshift({ id: '\u0000ALL', label: 'ALL', sub: T('모든 모델', 'All models') });
+        window._pickDropdown(ev, el, items, cur, function (u) {
+            if (u === cur) return;
+            if (u === '\u0000ALL') { _jiraAll = true; window._jiraOnTabShown(); return; }
+            _jiraAll = false;
+            if (u === (window.mcActiveUnit || units[0])) { window._jiraOnTabShown(); return; }   // ALL → 지금 모델로 되돌아오기
+            if (window.mcSwitchUnit) window.mcSwitchUnit(u); else { window.mcActiveUnit = u; window._jiraOnTabShown(); }
+        });
+    };
 
     window.jiraCycleUnit = function () {
         var units = window.getMcUnits ? window.getMcUnits() : [];
@@ -601,6 +639,7 @@
         var orig = window.mcSwitchUnit;
         if (typeof orig !== 'function' || orig.__jiraWrapped) return;
         var fn = function () {
+            _jiraAll = false;   // 🌐 모델을 고르면 ALL 보기는 풀린다
             var r = orig.apply(this, arguments);
             window.jiraRenderUnitBar();
             var panel = document.getElementById('tab-jira');
@@ -677,6 +716,33 @@
         } catch (e) { _notes.push(String(e && e.message || e)); }
     }
 
+    // 🌐 ALL — 모델마다의 프로젝트 코드(같은 코드는 한 번만 조회)로 모아 담고, 이슈마다 어느 모델 것인지 꼬리표
+    //    ⚠️ 모델 목록은 getMcUnits()(지금 Summary 모델 카드) 기준 — 저장소에 남은 옛 모델 연결은 안 본다
+    async function pullAllUnits(into) {
+        var units = window.getMcUnits ? window.getMcUnits() : [];
+        var store = jiraLinksStore();
+        var byPk = {}, order = [];
+        units.forEach(function (u) {
+            var pk = String(((store[u] || {}).projectKey) || '').trim();
+            if (!pk) return;
+            if (!byPk[pk]) { byPk[pk] = []; order.push(pk); }
+            byPk[pk].push(u);
+        });
+        if (!order.length) {
+            _notes.push(T('어느 모델에도 JIRA 프로젝트 코드가 없습니다 — Summary 모델 카드의 JIRA 코드를 채워 주세요.',
+                'No model has a JIRA project code — fill in JIRA code on the Summary model cards.'));
+            return;
+        }
+        for (var i = 0; i < order.length; i++) {
+            var pk = order[i], tmp = {};
+            await pullProject({ projectKey: pk }, tmp);
+            Object.keys(tmp).forEach(function (k) {
+                if (!into[k]) into[k] = Object.assign({}, tmp[k], { src: [] });
+                byPk[pk].forEach(function (u) { if (into[k].src.indexOf(unitTag(u)) === -1) into[k].src.push(unitTag(u)); });
+            });
+        }
+    }
+
     function renderMergedTable(L) {
         _lastRows = Object.keys(_byKey).map(function (k) { return _byKey[k]; });
         _lastNote = _notes.join(' / ');
@@ -704,7 +770,7 @@
     }
 
     window._jiraPullExtraSources = async function () {
-        if (_extraBusy) return;
+        if (_extraBusy || blockedInAll()) return;
         _extraBusy = true;
         renderFilteredSortedTable();   // 머리글 🔍 → ⏳
         var L = links();
@@ -763,7 +829,7 @@
         // 🔽 [2026-11-12 사용자 요청] 정렬·필터는 **모델이 바뀔 때만** 초기화한다 — 단순
         // "🔄 새로고침"으로는 공들여 걸어 둔 필터가 날아가면 안 된다(모델 전환은 다른
         // 프로젝트를 보는 것이라 이전 필터가 의미 없어지는 경우가 많다).
-        var curUnit = jiraActiveUnit();
+        var curUnit = jiraAllMode() ? '\u0000ALL' : jiraActiveUnit();
         if (curUnit !== _filterUnit) {
             _tables.main.sortCol = 'updated'; _tables.main.sortDir = 'desc'; _tables.main.filters = {};
             _filterUnit = curUnit;
@@ -783,7 +849,8 @@
         var mine = {};
         _byKey = mine;
         _notes = [];
-        await pullProject(L, mine);
+        if (jiraAllMode()) await pullAllUnits(mine);
+        else await pullProject(L, mine);
         if (gen !== _showGen) return;   // 그 사이 다른 프로젝트·모델로 바뀌었다 — 옛 결과를 그리지 않는다
         _byKey = mine;
 
@@ -1401,6 +1468,7 @@
 
     // ── ⚙️ 연결 설정 모달 ────────────────────────────────────────────
     window._jiraOpenLinkSettings = function () {
+        if (blockedInAll()) return;
         var L = links();
         var wrap = document.getElementById('jira-link-modal');
         if (!wrap) {
@@ -2275,6 +2343,7 @@
     var _createAssigneeHits = [];
 
     window._jiraOpenCreateModal = async function () {
+        if (blockedInAll()) return;
         var wrap = document.getElementById('jira-create-modal');
         if (!wrap) {
             wrap = document.createElement('div');
