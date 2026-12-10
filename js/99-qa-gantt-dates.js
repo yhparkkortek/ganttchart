@@ -28,6 +28,9 @@
         // ⚠️ '내일'(tomorrow)과 '내 일' 을 가른다 — 띄어 쓴 '내 일' 만 내 업무다
         //    [실측] "내 지연 업무" · "다음 달 내 시작 업무" 를 못 읽었다 — 띄어 쓴 '내' 도 받되, '이번 주 내·달 내·기간 내'(…안에)는 뺀다
         // 날짜 질문에서 '찾을 말' 로 보지 않을 흔한 말(그 밖에 남는 말은 업무 이름·내용으로 거른다)
+        // 🗣 [2026-12-10 실측] '지난주 STELLAR 막힌 일 뭐 있었어' — '있었어' 를 업무 찾을 말로 써서 0건. 낱말 하나씩 막지 않고 과거·끝맺음 꼴로 거른다
+        //    (었·았·였·했·됐·겠 + 어·나·니·냐·지·요… — '하드웨어'·'펌웨어' 같은 '…어' 명사는 안 걸리게 과거 글자가 있을 때만)
+        kwStopVerb: /(었|았|였|했|됐|겠|겼|왔|봤|났)(어|어요|나|나요|니|냐|지|죠|는지|습니까)?$/,
         kwStop: /^(관련|관련된|업무|업무들|일|일들|할|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|아직|인데|끝난|못|진행|진행중|중인|what|which|show|me|my|the|a|an|of|for|in|on|are|is|be|task|tasks|item|items|due|this|next|last|week|month|today|tomorrow|by|owner|owners|person|list|please|all|overdue|late|delayed|done|completed|starting|start|deadline|any|there|have|do|i|to)$/i,
         mine: /내가\s*(맡은|챙겨|해야|할\s|처리)|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
         task: /업무|할\s*일|하는\s*일|해야\s*(할|하는)|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
@@ -111,7 +114,7 @@
         [P.periods.map(function (x) { return x.re; }), P.kinds.map(function (x) { return x.re; })].forEach(function (list) { list.forEach(function (re) { rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }); });
         if (person) rest = rest.split(person).join(' ');
         var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); })
-            .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w); });
+            .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w) && !(window.QA_GANTT_DATES.kwStopVerb || /^$/).test(w); });
         // 👤 [2026-12-08 실측] "임희철 이번 주 마감 업무" — '담당' 같은 말이 없어 사람으로 못 알아보고 찾을 말로 썼다(0건). 남은 말이 주소록 이름이면 그 사람
         var role = '';
         if (P.roles) for (var ri = 0; ri < kwToks.length; ri++) if (P.roles.test(kwToks[ri])) { role = kwToks[ri].toUpperCase(); kwToks.splice(ri, 1); break; }
