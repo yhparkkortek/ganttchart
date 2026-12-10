@@ -1412,13 +1412,16 @@
     window.QA_PROJECT_MAIL = window.QA_PROJECT_MAIL || {
         re: /(최근|요즘|최신|마지막|지난|이번\s*주|이번\s*달).{0,12}메일|메일.{0,12}(요약|정리|보여|목록|몇\s*개|\d+\s*(개|건|통))/,
         not: /그룹웨어|메일함|받은\s*편지|안\s*읽|읽지\s*않|오늘\s*받은|어제\s*받은|보낸\s*메일|답장|회신|전달|초안|써\s*줘|작성|발송|보내/,
-        defN: 5, maxN: 20
+        defN: 5, maxN: 20,
+        // 👥 [2026-12-10 실측] "STELLAR 최근 고객 메일 요약해줘" 가 사내 메일(최종석→조일국 등)까지 5통을 냈다 — 이 말이면 보낸 사람이 사외인 메일만
+        extRe: /고객|바이어|외부|사외|customer|buyer/i,
+        selfDomains: ['kortek.co.kr', 'kortek.com']
     };
     window._qaProjectMailParse = function (q) {
         var P = window.QA_PROJECT_MAIL;
         if (!P.re.test(q) || P.not.test(q)) return null;
         var m = q.match(/(\d{1,2})\s*(개|건|통)/);
-        return { n: Math.min(P.maxN, m ? +m[1] : P.defN) };
+        return { n: Math.min(P.maxN, m ? +m[1] : P.defN), ext: !!(P.extRe && P.extRe.test(q)) };
     };
     window._qaProjectMailAnswer = function (pp, srcs, note, q) {
         var L = [], skipped = [];
@@ -1435,6 +1438,10 @@
                 var mc = window._mailContentParse ? window._mailContentParse(content) : null;
                 if (!mc || !mc.isMail) continue;
                 var mr = row._mailRaw || {};
+                if (pp.ext) {   // 사외 메일만 — 보낸 사람 주소 도메인이 우리 회사면 뺀다(주소를 모르면 판단 못 하니 뺀다)
+                    var dm = (String(mr.sender || mc.from || '').match(/@([A-Za-z0-9.-]+)/) || [])[1];
+                    if (!dm || (window.QA_PROJECT_MAIL.selfDomains || []).indexOf(dm.toLowerCase()) >= 0) continue;
+                }
                 if (need.length) { var hay = (String(content) + ' ' + (mr.subject || '')).toLowerCase(); if (!need.every(function (w) { return hay.indexOf(w) >= 0; })) continue; }
                 var key = (window.mailKeyOf && mr && (mr.key || mr.subject)) ? window.mailKeyOf(mr) : (mc.source || String(content).split('\n')[0]);
                 var d = window._psFactDate ? window._psFactDate(row, content, ci) : null;
@@ -1444,7 +1451,7 @@
             }
             var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0); });
             if (need.length && !arr.length) { skipped.push(src.label); return; }
-            L.push('📧 **' + cell(src.label) + '** ' + T('최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (간트에 들어온 메일 ' + arr.length + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
+            L.push('📧 **' + cell(src.label) + '** ' + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T('최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (간트에 들어온 메일 ' + arr.length + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
             if (!arr.length) L.push(T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
             arr.slice(0, pp.n).forEach(function (g, j) {
                 L.push((j + 1) + '. **' + cell(g.subj).slice(0, 90) + '** (' + (g.d ? ymd(g.d.getTime()) : T('날짜 없음', 'no date')) + (g.from ? ' · ' + cell(g.from) + (g.to ? '→' + cell(g.to) : '') : '') + ')');
