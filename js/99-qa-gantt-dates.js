@@ -353,6 +353,15 @@
         var wk = rangeOf(base, new Date()), DAY = 86400000;
         var lo = wk[0].getTime(), hi = wk[1].getTime(), nlo = hi + DAY, nhi = hi + 7 * DAY;
         var today = day0(new Date()).getTime();
+        // 🗓 [2026-12-10 실측] "지난달 결정된 사항"·"월간 요약" 이 이번 주만 봤다 → 달 단위도(다음 주 준비 범위는 그대로)
+        var mon = /지난\s*달|전\s*달|저번\s*달|last\s*month/i.test(q) ? 'last' : (/이번\s*달|금월|월간|한\s*달|this\s*month|monthly/i.test(q) ? 'this' : '');
+        if (mon) {
+            var n0 = new Date(), y0 = n0.getFullYear(), m0 = n0.getMonth() - (mon === 'last' ? 1 : 0);
+            lo = new Date(y0, m0, 1).getTime(); hi = new Date(y0, m0 + 1, 0).getTime();
+            if (mon === 'this' && hi > today) hi = today;
+            base = mon === 'last' ? 'lastmonth' : 'thismonth';
+            var nw = rangeOf('thisweek', new Date()); nlo = nw[1].getTime() + DAY; nhi = nlo + 6 * DAY;
+        }
         // [2026-12-07 실측] 월요일 저녁에 "이번 주 주요 이슈는 뭐였어" — 이번 주가 오늘 하루뿐이라 이슈가 거의 없었다.
         //    주 초(월·화)에 묻는 '이번 주' 이슈는 지난주부터 본다(다음 주 준비 범위는 그대로).
         var early = base === 'thisweek' && (today - lo) < 2 * DAY;
@@ -376,7 +385,7 @@
         var nextDue = tasks.filter(function (x) { return x.kind !== 'done' && inNext(x.e); });
         var nextStart = tasks.filter(function (x) { return x.kind !== 'done' && inNext(x.s) && !inNext(x.e); });
         var late = tasks.filter(function (x) { return x.kind !== 'done' && (window._ganttIsOverdue ? window._ganttIsOverdue(x.row, src.ci || {}, today) : (x.e && x.e < today)); });
-        var wkName = base === 'lastweek' ? '지난주' : (early ? '지난주~이번 주' : '이번 주');
+        var wkName = base === 'lastmonth' ? '지난달' : base === 'thismonth' ? '이번 달' : base === 'lastweek' ? '지난주' : (early ? '지난주~이번 주' : '이번 주');
         var fmtT = function (p) { return hLine(p.x) + ' — ' + cell(p.t).slice(0, 90); };
         var L = ['🗓 **' + srcName(src) + '** ' + (mine ? '내 업무 ' : '') + wkName + ' 돌아보기 (' + ymd(lo) + '~' + ymd(hi) + ') · 다음 주 준비 (' + ymd(nlo) + '~' + ymd(nhi) + ') — 간트 칸에서 코드가 모음, AI 0회', ''];
         L.push('【' + wkName + ' 주요 이슈】');
