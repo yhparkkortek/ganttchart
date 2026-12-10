@@ -7424,7 +7424,9 @@ def gw_approval_copy():
             #    본문 표** 안에 있는 양식용(실측: fields 5개 / bodyFields 30개).
             body_edits=d.get('bodyEdits') or None,
             # 📅 [2026-12-10 사용자 요청] 원본 날짜 칸은 오늘 날짜로(기본). false 면 원본 날짜 그대로
-            date_today=(d.get('dateToday', True) is not False))
+            date_today=(d.get('dateToday', True) is not False),
+            # 🧾 [2026-12-10 사용자 신고] 결재선도 원본대로(기본). false 면 양식 기본 결재선
+            appr_line=(d.get('apprLine', True) is not False))
         r['ok'] = True
         return jsonify(r)
     except Exception as e:

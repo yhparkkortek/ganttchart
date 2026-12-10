@@ -1190,6 +1190,66 @@ _DRAFT_JS = r"""
     });
   });
 
+  // 4-z) 🧾 결재선을 원본대로(2026-12-10 사용자 신고 "결재선 복사가 안됨") — 새 기안은 양식 기본 결재선이라 사람이 다를 수 있다.
+  //      화면의 문서 모델을 [결재 정보] 를 누를 때 잡아(model.set({currentDocBodyContent})) 결재선 사람을 원본으로 바꾼 뒤,
+  //      [결재 정보] 창을 다시 열어 [확인] 을 누른다 — 화면이 원래 하는 길로 결재선 칸·서명 칸을 다시 그린다(서버 쓰기 없음, 실측).
+  //      기안자는 지금 사람 그대로, 원본과 같은 사람은 새 기안의 그 줄을 그대로 쓴다.
+  if (cfg.apprGroups && cfg.apprGroups.length && window.Backbone && document.getElementById('act_edit_apprflow')) {
+    const lg = { field: '결재선', ok: false };
+    try {
+      const BP = Backbone.Model.prototype, oset = BP.set; let model = null;
+      BP.set = function (k) { if (!model && k && typeof k === 'object' && 'currentDocBodyContent' in k) model = this; return oset.apply(this, arguments); };  // 첫 번째만 — 창이 그 모델을 복제할 때 같은 열쇠로 set 해서 마지막 것은 복제본이다
+      try { document.getElementById('act_edit_apprflow').click(); await sleep(1500); } finally { BP.set = oset; }
+      const closePop = (word) => {
+        const pop = [...document.querySelectorAll('.layer_approval_line')].filter(e => e.getClientRects().length).pop();  // fixed 창은 offsetParent 가 늘 null
+        if (!pop) return false;
+        const b = [...pop.querySelectorAll('a')].find(e => e.offsetParent && (e.innerText || '').trim() === word && /btn_m/.test(e.className));
+        if (b) { b.click(); return true; } return false;
+      };
+      closePop('취소'); await sleep(400);
+      // ⚠️ 복사본을 고쳐서 넣는다 — 화면은 model 'change' 를 듣는데 Backbone 이 깊은 비교를 해서
+      //    같은 객체를 고쳐 다시 넣으면 '안 바뀜' 으로 보고 결재선 칸을 다시 그리지 않았다(2026-12-10 실측).
+      const cur = model && model.get('apprFlow');
+      const flow = cur ? JSON.parse(JSON.stringify(cur)) : null;
+      if (!flow || !flow.activityGroups) { lg.why = '화면의 결재선 자료를 찾지 못했습니다'; }
+      else {
+        const keepK = ['seq', 'type', 'deptId', 'deptName', 'userId', 'userName', 'userDuty', 'userPosition', 'displayName', 'thumbnail',
+                       'name', 'assigned', 'postCheck', 'arbitrary', 'parallelAgreement', 'wait', 'deptType', 'draftType'];
+        const added = [], removed = [];
+        cfg.apprGroups.forEach((og, gi) => {
+          const g = flow.activityGroups.find(x => x.name === og.name) || flow.activityGroups[gi];
+          if (!g) return;
+          const old = g.activities || [], next = [];
+          (og.activities || []).forEach(oa => {
+            if (oa.type === 'DRAFT') { const d = old.find(a => a.type === 'DRAFT'); if (d) next.push(d); return; }
+            const same = old.find(a => a.userId === oa.userId && a.type === oa.type);
+            if (same) { next.push(same); return; }
+            const tpl = old.find(a => a.type === oa.type) || old.find(a => a.type !== 'DRAFT') || {};
+            const a = {};
+            for (const k of keepK) a[k] = (k in oa) ? oa[k] : tpl[k];
+            a.statusName = tpl.statusName || '예정'; a.statusNotable = false;
+            a.groupSeq = (tpl.groupSeq != null) ? tpl.groupSeq : gi;
+            next.push(a); added.push(og.name + ' ' + oa.userName);
+          });
+          old.forEach(a => { if (next.indexOf(a) < 0) removed.push(g.name + ' ' + a.userName); });
+          next.forEach((a, i) => { a.seq = i; });
+          g.activities = next;
+        });
+        if (!added.length && !removed.length) { lg.ok = true; lg.same = true; }
+        else {
+          model.set({ apprFlow: flow });   // → 화면이 change 를 받아 결재선·서명 칸을 다시 그린다
+          await sleep(1200);
+          const side = norm((document.querySelector('.aside_wrapper_body') || {}).innerText || '');
+          const miss = added.filter(x => side.indexOf(x.split(' ').slice(1).join(' ')) < 0);
+          const stay = removed.filter(x => side.indexOf(x.split(' ').slice(1).join(' ')) >= 0);
+          lg.ok = !miss.length && !stay.length; lg.added = added; lg.removed = removed;
+          if (!lg.ok) lg.why = '화면 결재선이 원본과 다릅니다' + (miss.length ? ' — 안 보임: ' + miss.join(', ') : '') + (stay.length ? ' — 남음: ' + stay.join(', ') : '');
+        }
+      }
+    } catch (e) { lg.why = String(e && e.message || e); }
+    log.push(lg);
+  }
+
   if (cfg.dryRun) return { ok:true, step:'filled', dryRun:true, log, fieldNames, url: location.href };
 
   // 5) '임시저장'만 누른다 — '결재요청'은 찾지도 않는다
@@ -1525,6 +1585,20 @@ def approval_read(doc_num=None, doc_id=None, with_html=False):
         _doc = {}
         out['metaError'] = str(e)          # 조용히 삼키지 않는다 — 왜 양식을 모르는지 남긴다
     # ☑📋 체크 상태·여러 줄 표는 문서 API 의 HTML 에서도 읽어 화면 쪽 결과보다 앞세운다(화면 그리기와 무관하게 같은 답)
+    # 🧾 원본 결재선(사람·부서·종류) — 복사할 때 새 기안 결재선을 이것으로 바꾼다(2026-12-10)
+    try:
+        _af = ((_j.get('data') or {}).get('apprFlow')) or {}
+        _grp = [{'name': g0.get('name'),
+                 'activities': [{k: a0.get(k) for k in ('type', 'deptId', 'deptName', 'userId', 'userName', 'userDuty',
+                                                          'userPosition', 'displayName', 'thumbnail', 'name', 'assigned',
+                                                          'postCheck', 'arbitrary', 'parallelAgreement', 'wait',
+                                                          'deptType', 'draftType') if k in a0}
+                                for a0 in (g0.get('activities') or [])]}
+                for g0 in (_af.get('activityGroups') or [])]
+        if any(g0['activities'] for g0 in _grp):
+            out['apprGroups'] = _grp
+    except Exception as e:
+        out['apprError'] = str(e)
     if _doc.get('docBodyContent'):
         try:
             _ck, _rp = _apv_rows_checks(_doc.get('docBodyContent'))
@@ -1571,7 +1645,7 @@ _COPY_SKIP = {'문서번호', '작성일', '작성부서', '작성자', '제목'
 
 
 def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=True, copy_body=True,
-                  body_edits=None, date_today=True):
+                  body_edits=None, date_today=True, appr_line=True):
     """기존 문서를 읽어 **같은 양식의 새 기안에 채워 임시저장**한다. 상신은 하지 않는다.
 
     첨부파일은 가져오지 않는다(사용자 결정 2026-10-21) — 몇 건 있었는지만 알려준다.
@@ -1623,11 +1697,20 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
                        body_edits=(body_edits if copy_body else None),
                        body_pair_count=src.get('bodyPairCount') or 0,
                        check_ids=src.get('checkIds') or {}, repeat=src.get('repeat') or [],
-                       id_vals=id_vals)
+                       id_vals=id_vals, appr_groups=(src.get('apprGroups') if appr_line else None))
 
     _notes = []
     if _date_note:
         _notes.append(_date_note)
+    # 🧾 결재선 — 원본대로 바꿨는지 밝힌다
+    for _x in [x for x in ((r or {}).get('log') or []) if x.get('field') == '결재선']:
+        if _x.get('same'):
+            _notes.append('결재선은 원본과 같습니다.')
+        elif _x.get('ok'):
+            _notes.append('결재선을 원본대로 바꿨습니다(넣음: %s / 뺌: %s).'
+                          % (', '.join(_x.get('added') or []) or '없음', ', '.join(_x.get('removed') or []) or '없음'))
+        else:
+            _notes.append('결재선을 원본대로 못 바꿨습니다: %s — [결재 정보] 에서 확인해 주세요.' % (_x.get('why') or '원인 미상'))
     # 📋 여러 줄 표 — 원본 줄 수와 실제로 채운 줄 수를 밝힌다(조용히 첫 줄만 들어가던 사고, 2026-12-10)
     for _x in [x for x in ((r or {}).get('log') or []) if str(x.get('field') or '').startswith('여러줄:')]:
         if _x.get('ok'):
@@ -1685,7 +1768,8 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
 
 
 def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None, body_html=None,
-                   reuse_screen=False, body_edits=None, body_pair_count=0, check_ids=None, repeat=None, id_vals=None):
+                   reuse_screen=False, body_edits=None, body_pair_count=0, check_ids=None, repeat=None, id_vals=None,
+                   appr_groups=None):
     """결재 양식에 값을 채우고 **임시저장**한다. 상신(결재요청)은 하지 않는다.
 
     fields: {'Item Code': '102202', 'Model': '...', 'Name': '삼완전자'} 처럼
@@ -1714,6 +1798,7 @@ def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None
 
     cfg = json.dumps({'subject': subject, 'fields': fields or {},
                       'checkIds': check_ids or {}, 'repeat': repeat or [], 'idVals': id_vals or {},
+                      'apprGroups': appr_groups or [],
                       'checks': checks or [], 'dryRun': bool(dry_run),
                       'bodyHtml': body_html or '',
                       # 📝 본문 표의 값만 바꿔치기(라벨 칸은 안 건드린다). 비면 원본 그대로 들어간다.
