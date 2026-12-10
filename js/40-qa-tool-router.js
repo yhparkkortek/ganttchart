@@ -685,9 +685,9 @@
     // 🗂 [2026-12-07 사용자 요청 "열려 있지 않은 프로젝트도 물어보면 답해줘"] 질문(q)에 다른 프로젝트 이름이 있으면 그 파일의 tabData 를,
     //    아니면 열린 프로젝트를. { td, label, open, note } — 다른 프로젝트 파일은 js/99 sourcesFor 로 **읽기만** 한다.
     async function qaTdFor(q) {
-        if (q && window._qaSourcesFor) {
+        if ((q || window._ganttQaTargetProject) && window._qaSourcesFor) {   // 질문 대상을 골랐으면 질문이 비어도 그 프로젝트
             try {
-                var got = await window._qaSourcesFor(q), s0 = got && got.srcs && got.srcs[0];
+                var got = await window._qaSourcesFor(q || ''), s0 = got && got.srcs && got.srcs[0];
                 if (s0 && !s0.open) return { td: s0.td || {}, label: s0.label, open: false, note: got.note || '' };
             } catch (e) { /* 열린 프로젝트로 */ }
         }

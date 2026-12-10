@@ -597,9 +597,24 @@
     }
     window._qaAllSourcesFor = allSourcesFor;
     window._qaSourcesFor = function (q) { return sourcesFor(q); };   // js/40 도구가 다른 프로젝트 파일을 읽을 때(읽기만)
+    // 🎯 [2026-12-10 사용자 요청 "질문 대상 프로젝트 선택 기능 점검"] AI 문답 위 '질문 대상' 에서 다른 프로젝트를 골라도
+    //    앱 데이터를 읽는 도구(마감·점검·앱 자료 찾기·BOM·M.C·사양…)는 열린 프로젝트를 읽었다(일반 AI 답만 고른 프로젝트를 봤다 — 조용한 오답).
+    //    질문에 프로젝트 이름이 없으면 고른 프로젝트 파일을 읽기만 해서 쓴다. 이름을 말하면 그 이름이 이긴다.
+    async function targetSrc() {
+        var tg = window._ganttQaTargetProject;
+        if (!tg || !tg.drive_file_id) return null;
+        if (window.currentDriveFileId && tg.drive_file_id === window.currentDriveFileId) return { srcs: [openSrc()], note: '' };
+        var idx = [];
+        try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
+        var ent = idx.find(function (e) { return e && e.drive_file_id === tg.drive_file_id; }) || { drive_file_id: tg.drive_file_id, file_name: tg.file_name, team: '' };
+        try { var s = await fileSrc(ent); if (s) return { srcs: [s], note: '' }; } catch (e) { /* 아래 */ }
+        return { srcs: [openSrc()], note: T('⚠️ 질문 대상 [' + (tg.label || tg.file_name) + '] 파일을 읽지 못해 지금 열린 프로젝트로 답했습니다.', '⚠️ Could not read the selected project — answered from the open one.') };
+    }
+    window._qaTargetSrc = targetSrc;
     async function sourcesFor(q) {
         if (window._qaIsAllProjects(q)) return allSourcesFor(q);
         var men = await window._qaProjMentioned(q);
+        if (!men) { var tgs = await targetSrc(); if (tgs) return tgs; }
         if (!men) return { srcs: [openSrc()], note: '' };
         var out = [], fail = [];
         for (var i = 0; i < men.entries.length; i++) {
@@ -619,7 +634,7 @@
     async function mineSourcesFor(q, person) {
         if (window._qaIsAllProjects(q)) return allSourcesFor(q);   // "전체 프로젝트에서 박용훈 업무" — 전부 읽고 사람으로 거른다
         var men = await window._qaProjMentioned(q);
-        if (men) return sourcesFor(q);
+        if (men || window._ganttQaTargetProject) return sourcesFor(q);   // 질문 대상을 골랐으면 그 프로젝트
         var names = person ? (function () { var o = {}; o[String(person).toLowerCase()] = 1; return o; })() : (window._dailyMyNames ? window._dailyMyNames() : {});
         if (!Object.keys(names).length) return sourcesFor(q);
         var idx = [];
