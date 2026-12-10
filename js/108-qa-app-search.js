@@ -24,6 +24,9 @@
             '출하': ['출하', '선적', 'shipment', 'ship']
         },
         stop: /^(확인|확인해|확인해줘|알려|알려줘|알려주세요|찾아|찾아줘|검색|검색해줘|보여줘|뭐|뭐야|얼마|얼마야|몇|어떻게|돼|되나|됐어|있어|있나|있는지|해줘|줘|좀|그리고|및|또는|이|그|저|것|거|관련|관련된|프로젝트|플젝|앱|에서|데이터|정보|내용|자료|의|은|는|이랑|랑|하고|와|과)$/,
+        // [2026-12-10 사용자 결정] "Summary 는 계획 컨셉 — gantt chart 가 메일 분석으로 모인 최신 정보, 종합 검색하되 gantt 가 신뢰도가 있다"
+        //   출처 앞 글자(이모지) → 점수 가산. 간트 업무 > 메일 원문 > 고객 사양·의뢰서 > 개요(계획)
+        weight: { '📊': 1, '📧': 0.5, '📋': 0.2, '📝': 0.2, '📘': 0 },
         maxRows: 30,
         segMax: 180
     };
@@ -89,12 +92,12 @@
             var dv = function (id) { var el = document.getElementById(id); return el ? el.value : ''; };
             sm = { purpose: dv('sum-purpose') || sm.purpose, volume: dv('sum-volume') || sm.volume, mpDate: dv('sum-mp-date') || sm.mpDate, background: sm.background, milestones: sm.milestones };
         }
-        add(T('📘 개요 ▸ 연간 수요량', '📘 Summary ▸ Volume'), sm.volume && (T('연간 수요량: ', 'Annual volume: ') + sm.volume));
-        add(T('📘 개요 ▸ 목표 양산 일정', '📘 Summary ▸ MP date'), sm.mpDate && (T('목표 양산 일정: ', 'Target MP: ') + sm.mpDate));
-        add(T('📘 개요 ▸ 적용 목적', '📘 Summary ▸ Purpose'), sm.purpose && (T('적용 목적: ', 'Purpose: ') + sm.purpose));
-        segs(sm.background).forEach(function (s) { add(T('📘 개요 ▸ 개발 배경', '📘 Summary ▸ Background'), s); });
+        add(T('📘 개요(계획) ▸ 연간 수요량', '📘 Summary ▸ Volume'), sm.volume && (T('연간 수요량: ', 'Annual volume: ') + sm.volume));
+        add(T('📘 개요(계획) ▸ 목표 양산 일정', '📘 Summary ▸ MP date'), sm.mpDate && (T('목표 양산 일정: ', 'Target MP: ') + sm.mpDate));
+        add(T('📘 개요(계획) ▸ 적용 목적', '📘 Summary ▸ Purpose'), sm.purpose && (T('적용 목적: ', 'Purpose: ') + sm.purpose));
+        segs(sm.background).forEach(function (s) { add(T('📘 개요(계획) ▸ 개발 배경', '📘 Summary ▸ Background'), s); });
         var ms = sm.milestones || {};
-        Object.keys(ms).forEach(function (k) { var m = ms[k] || {}; if (m.date || m.actualDate) add(T('📘 개요 ▸ 마일스톤', '📘 Summary ▸ Milestone'), k + T(' 계획 ', ' plan ') + (m.date || '-') + T(' · 실적 ', ' · actual ') + (m.actualDate || '-')); });
+        Object.keys(ms).forEach(function (k) { var m = ms[k] || {}; if (m.date || m.actualDate) add(T('📘 개요(계획) ▸ 마일스톤', '📘 Summary ▸ Milestone'), k + T(' 계획 ', ' plan ') + (m.date || '-') + T(' · 실적 ', ' · actual ') + (m.actualDate || '-')); });
         // ② 개발 의뢰서(불러온 값)
         var dr = td.devRequest || {}, drf = dr.fields || dr;
         if (drf && typeof drf === 'object') Object.keys(drf).forEach(function (k) {
@@ -149,8 +152,8 @@
                 var key = (src.label || '') + '|' + hay.replace(/[^a-z0-9가-힣]/g, '').slice(0, 120);
                 if (seen[key]) { seen[key].dup++; return; }
                 var hasNum = /\d[\d,.]*\s*(대|ea|set|세트|pcs|units?|개|kp?|대\/)/i.test(c.text);   // 수량처럼 보이는 숫자(달·날짜·코드는 아님)
-                // 점수: 맞은 낱말 수 + 숫자가 든 문장 0.5 + 개요 칸 0.5(프로젝트가 스스로 적은 값)
-                var h = { src: src, where: c.where, text: c.text, ts: c.ts, n: got2.length + (hasNum ? 0.5 : 0) + (summary ? 0.5 : 0), num: hasNum, dup: 0, terms: got2.map(function (t) { return t.w; }) };
+                // 점수: 맞은 낱말 수 + 수량 숫자 0.5 + 출처 가중치(P.weight — 간트가 메일 분석으로 모인 최신 정보라 가장 믿고, 개요는 계획)
+                var h = { src: src, where: c.where, text: c.text, ts: c.ts, n: got2.length + (hasNum ? 0.5 : 0) + (P.weight[c.where.slice(0, 2)] || 0), num: hasNum, dup: 0, terms: got2.map(function (t) { return t.w; }) };
                 seen[key] = h; hits.push(h);
             });
         });
@@ -168,7 +171,7 @@
                        + h.terms.join('·') + ' | ' + cell(h.text).slice(0, P.segMax) + ' |');
             });
             if (hits.length > P.maxRows) L.push('', T('… 외 ' + (hits.length - P.maxRows) + '건(맞은 낱말이 많은 순)', '… ' + (hits.length - P.maxRows) + ' more'));
-            L.push('', T('ℹ️ 문장은 앱에 적힌 그대로입니다 — 답할 땐 이 문장에 있는 숫자·날짜만 쓰고, 없는 것은 "앱 자료에 없음" 이라고 하세요. 메일 문장은 그때의 말(계획·요청)이지 확정 수량이 아닐 수 있습니다.', 'ℹ️ Quote only what these sentences say.'));
+            L.push('', T('ℹ️ 문장은 앱에 적힌 그대로입니다. **간트 업무(📊)가 메일 분석으로 모인 최신 정보라 가장 믿을 만합니다** — 답은 간트 문장을 먼저 쓰고, 📘 개요는 처음 세운 **계획**이라 간트와 다르면 "개요(계획)는 …" 으로 따로 적으세요. 이 문장에 있는 숫자·날짜만 쓰고, 없는 것은 "앱 자료에 없음" 이라고 하세요.', 'ℹ️ Gantt rows (from mail analysis) are the most recent and reliable; Summary is the original plan. Quote only these sentences.'));
         }
         if (got.note) L.push('', got.note);
         return { count: hits.length, summary: L.join('\n') };
