@@ -55,6 +55,7 @@
             return ' ';
         }).replace(/["'“”‘’,，·/()]/g, ' ').split(/\s+/).forEach(function (raw) {
             var w = raw.toLowerCase().replace(/(에서|으로|로|이랑|랑|하고|의|을|를|이|가|은|는|도|만|까지|부터)$/, '');
+            if (w.length < 2) w = raw.toLowerCase();   // '휘도'→'휘' 처럼 떼고 한 글자면 떼지 않는다(2026-12-10)
             if (!w || w.length < 2 || P.stop.test(w) || /^\d+월$/.test(w)) return;
             if (projWords[w] || Object.keys(projWords).some(function (p) { return p.indexOf(w) === 0 && w.length >= 4; })) return;
             // '양산수량' 처럼 붙여 쓴 말은 아는 말로 쪼갠다

@@ -711,11 +711,11 @@
         if ((q || window._ganttQaTargetProject) && window._qaSourcesFor) {   // 질문 대상을 골랐으면 질문이 비어도 그 프로젝트
             try {
                 var got = await window._qaSourcesFor(q || ''), s0 = got && got.srcs && got.srcs[0];
-                if (s0 && !s0.open) return { td: s0.td || {}, label: s0.label, open: false, note: got.note || '' };
+                if (s0 && !s0.open) return { td: s0.td || {}, label: s0.label, file: s0.file || '', open: false, note: got.note || '' };
             } catch (e) { /* 열린 프로젝트로 */ }
         }
         var pm = window.projectMeta || {};
-        return { td: window.tabData || {}, label: pm.프로젝트명 || pm.모델명 || '', open: true, note: '' };
+        return { td: window.tabData || {}, label: pm.프로젝트명 || pm.모델명 || '', file: String(window.currentDriveFileName || '').replace(/\.json$/i, ''), open: true, note: '' };
     }
 
     // 🧩 [2026-12-07 실측] 저장된 BOM(tabData.bomByUnit[모델].rows — SAP 에서 받아 둔 다단계 전개)에서 부품 찾기. SAP 은 안 부른다.
@@ -747,8 +747,11 @@
         if (wantU.length) units = wantU;
         var AL = window.QA_SPEC_WORD_ALIASES || {};
         var stop = /^(고객|사양|스펙|spec|customer|이|그|프로젝트|제품|모델|에서|의|값|얼마|얼마야|뭐|무엇|알려|알려줘|줘|보여|보여줘|확인|항목|어떻게|돼|되어|있어|몇)$/i;
-        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/[?!.,~'"()\[\]]+/g, '').replace(/(은|는|이|가|을|를|에|의|도|야|요|랑|과|와|에서)$/, ''); })
-            .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
+        // 🔤 [2026-12-10 실측] 'STELLAR TVD 패널 휘도 스펙' — 조사 떼기가 '휘도' 의 '도' 를 떼어 '휘' 로 만들어 버려졌고, 'stellar' 는 찾을 말로 남아
+        //    "그 말이 든 줄이 없다" 로 답했다(TVD 400~450 nits 가 있다). 떼고 두 글자 이상 남을 때만 떼고, 프로젝트 이름·파일 이름에 든 말은 뺀다
+        var nameHay = (String(src.label || '') + ' ' + String(src.file || '')).toLowerCase();
+        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { w = String(w).toLowerCase().replace(/[?!.,~'"()\[\]]+/g, ''); var w2 = w.replace(/(은|는|이|가|을|를|에|의|도|야|요|랑|과|와|에서)$/, ''); return w2.length >= 2 ? w2 : w; })
+            .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && nameHay.indexOf(w) < 0; });
         var groups = words.map(function (w) { var k = Object.keys(AL).filter(function (a) { return w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; });
         // [2026-12-08 실측] "패널 휘도 스펙 몇 니트" — '패널' 구역 줄이 60줄을 채워 휘도 줄이 안 보였다. 구체적인 말이 있으면 구역 이름 말(패널·보드·터치)은 뺀다
         var GEN = /^(패널|panel|보드|board|터치|touch|백라이트|광학|optical|전원|power)$/i;
@@ -860,7 +863,7 @@
         // 💸 [2026-12-08 실측] "BOM 에서 가장 비싼 부품 5개" 가 M.C 로 가서 '단가 없음' — 저장된 BOM 의 표준가로 줄 세운다
         var wantTop = /비싼|고가|단가\s*(가\s*)?(높|큰)|가격\s*(이\s*)?(높|큰)|가격\s*순|단가\s*순/.test(q);
         var topN = Math.min(30, +((q.match(/(\d{1,2})\s*(개|가지|위|건)/) || [])[1] || 10));
-        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { return String(w).toLowerCase().replace(/[?!.,~'"“”()\[\]]+/g, '').replace(/(은|는|이|가|을|를|에|의|도|야|요|냐|니)$/, ''); })
+        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { w = String(w).toLowerCase().replace(/[?!.,~'"“”()\[\]]+/g, ''); var w2 = w.replace(/(은|는|이|가|을|를|에|의|도|야|요|냐|니)$/, ''); return w2.length >= 2 ? w2 : w; })
             .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
         var AL = window.QA_BOM_WORD_ALIASES || {};
         var groups = words.map(function (w) { var k = Object.keys(AL).filter(function (a) { return w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; });

@@ -113,7 +113,7 @@
         var rest = s;
         [P.periods.map(function (x) { return x.re; }), P.kinds.map(function (x) { return x.re; })].forEach(function (list) { list.forEach(function (re) { rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }); });
         if (person) rest = rest.split(person).join(' ');
-        var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); })
+        var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { var w2 = w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); return w2.length >= 2 ? w2 : w; })
             .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w) && !(window.QA_GANTT_DATES.kwStopVerb || /^$/).test(w); });
         // 👤 [2026-12-08 실측] "임희철 이번 주 마감 업무" — '담당' 같은 말이 없어 사람으로 못 알아보고 찾을 말로 썼다(0건). 남은 말이 주소록 이름이면 그 사람
         var role = '';
@@ -1410,7 +1410,10 @@
     // 📧 [2026-12-08 실측] "SHUFFLER 4.3 프로젝트 최근 메일 3개 요약해줘" 가 그룹웨어 메일함 하루치 27건을 통째로 요약했다(그 프로젝트 메일은 1건만 섞임).
     //    프로젝트 이름이 걸린 메일 요약·목록 질문은 그 프로젝트 간트에 들어온 메일 업무에서 답한다(AI 0회, 읽기만). 메일함 말이 있으면 옛 경로.
     window.QA_PROJECT_MAIL = window.QA_PROJECT_MAIL || {
-        re: /(최근|요즘|최신|마지막|지난|이번\s*주|이번\s*달).{0,12}메일|메일.{0,12}(요약|정리|보여|목록|몇\s*개|\d+\s*(개|건|통))/,
+        re: /(최근|요즘|최신|마지막|지난|이번\s*주|이번\s*달).{0,12}메일|메일.{0,12}(요약|정리|보여|목록|몇\s*개|\d+\s*(개|건|통))|메일\s*(중에|중|가운데|에서).{1,30}(관련|내용|얘기|건|알려|정리|요약|뭐)/,
+        // 🔎 [2026-12-10 실측] "STELLAR 메일 중에 UL 인증 관련 최근 내용" 이 그룹웨어 메일함 전체(ZITRO 등 남의 메일)를 뒤졌다 —
+        //    '메일 중에 <주제>' 면 그 프로젝트 간트 메일 중 주제 말이 **모두** 든 메일만. 주제 말에서 빼는 말(데이터)
+        topicStop: /^(메일|중에|중|가운데|에서|관련|관련된|최근|요즘|최신|내용|얘기|건|알려|알려줘|정리|정리해줘|요약|요약해줘|뭐|뭐야|있어|좀|줘|해줘|보여|보여줘|프로젝트|이번|지난|주|달|고객|외부|사외)$/,
         not: /그룹웨어|메일함|받은\s*편지|안\s*읽|읽지\s*않|오늘\s*받은|어제\s*받은|보낸\s*메일|답장|회신|전달|초안|써\s*줘|작성|발송|보내/,
         defN: 5, maxN: 20,
         // 👥 [2026-12-10 실측] "STELLAR 최근 고객 메일 요약해줘" 가 사내 메일(최종석→조일국 등)까지 5통을 냈다 — 이 말이면 보낸 사람이 사외인 메일만
@@ -1421,7 +1424,13 @@
         var P = window.QA_PROJECT_MAIL;
         if (!P.re.test(q) || P.not.test(q)) return null;
         var m = q.match(/(\d{1,2})\s*(개|건|통)/);
-        return { n: Math.min(P.maxN, m ? +m[1] : P.defN), ext: !!(P.extRe && P.extRe.test(q)) };
+        var topic = [], tm = /메일\s*(중에|중|가운데|에서)\s*(.+)$/.exec(q);
+        if (tm) tm[2].replace(/[?？!.,~·"'()]/g, ' ').split(/\s+/).forEach(function (w) {
+            var w2 = w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만)$/, ''); if (w2.length < 2 && !/^[A-Za-z0-9]{2,}$/.test(w)) w2 = w;
+            w2 = w2.toLowerCase();
+            if (w2 && (w2.length >= 2) && !(P.topicStop || /^$/).test(w2) && topic.indexOf(w2) < 0) topic.push(w2);
+        });
+        return { n: Math.min(P.maxN, m ? +m[1] : P.defN), ext: !!(P.extRe && P.extRe.test(q)), topic: topic };
     };
     window._qaProjectMailAnswer = function (pp, srcs, note, q) {
         var L = [], skipped = [];
@@ -1443,6 +1452,10 @@
                     if (!dm || (window.QA_PROJECT_MAIL.selfDomains || []).indexOf(dm.toLowerCase()) >= 0) continue;
                 }
                 if (need.length) { var hay = (String(content) + ' ' + (mr.subject || '')).toLowerCase(); if (!need.every(function (w) { return hay.indexOf(w) >= 0; })) continue; }
+                if (pp.topic && pp.topic.length) {   // 주제 말이 모두 든 메일만 — 3글자 이하 영문은 낱말 경계로('UL' 이 'SCHEDULE' 에 안 걸리게)
+                    var th = (String(content) + ' ' + (mr.subject || '') + ' ' + String(mr.body2000 || '')).toLowerCase();
+                    if (!pp.topic.every(function (w) { return /^[a-z0-9]{1,3}$/.test(w) ? new RegExp('(^|[^a-z0-9])' + w + '([^a-z0-9]|$)').test(th) : th.indexOf(w) >= 0; })) continue;
+                }
                 var key = (window.mailKeyOf && mr && (mr.key || mr.subject)) ? window.mailKeyOf(mr) : (mc.source || String(content).split('\n')[0]);
                 var d = window._psFactDate ? window._psFactDate(row, content, ci) : null;
                 var g = by[key] = by[key] || { d: d, subj: mr.subject || mc.source.replace(/_[^_]*_?$/, '') || mc.core.slice(0, 60), from: mc.from || mr.sender || '', to: mc.to || '', core: mc.core, todo: mc.todo, issue: mc.issue, tasks: [] };
@@ -1451,7 +1464,7 @@
             }
             var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0); });
             if (need.length && !arr.length) { skipped.push(src.label); return; }
-            L.push('📧 **' + cell(src.label) + '** ' + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T('최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (간트에 들어온 메일 ' + arr.length + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
+            L.push('📧 **' + cell(src.label) + '** ' + (pp.topic && pp.topic.length ? '"' + pp.topic.join(' ') + '" ' : '') + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T('최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (간트에 들어온 메일 ' + arr.length + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
             if (!arr.length) L.push(T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
             arr.slice(0, pp.n).forEach(function (g, j) {
                 L.push((j + 1) + '. **' + cell(g.subj).slice(0, 90) + '** (' + (g.d ? ymd(g.d.getTime()) : T('날짜 없음', 'no date')) + (g.from ? ' · ' + cell(g.from) + (g.to ? '→' + cell(g.to) : '') : '') + ')');
