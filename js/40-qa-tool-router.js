@@ -935,7 +935,10 @@
                 return;
             }
             var qty = hit.reduce(function (a, r) { return a + num(r.MENGE); }, 0);
-            L.push(head + ' · 찾은 것 ' + hit.length + '줄' + (hit.length ? ' (수량 합 ' + (Math.round(qty * 1000) / 1000) + ')' : ''));
+            // 🔢 [2026-12-10 실측] "커넥터 몇 종류야" — 같은 코드가 두 줄(설치지점이 다른 것)이라 13줄을 "13종" 이라 답했다. 종류 = 서로 다른 품목 코드 수를 코드가 센다
+            var kinds = Object.keys(hit.reduce(function (o, r) { o[String(r.IDNRK || r.OJTXP || '')] = 1; return o; }, {})).length;
+            L.push(head + ' · 찾은 것 ' + hit.length + '줄' + (hit.length ? ' = 서로 다른 품목 코드 ' + kinds + '종 (수량 합 ' + (Math.round(qty * 1000) / 1000) + ')' : '')
+                   + (hit.length && kinds !== hit.length ? ' — "몇 종류" 는 ' + kinds + '종이다(같은 코드가 설치지점마다 여러 줄)' : ''));
             if (!hit.length) L.push('   (없음 — 이 모델 BOM 의 자재그룹: ' + Object.keys(rows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 20).join(', ') + ')');
             total += hit.length;
             hit.slice(0, 40).forEach(function (r) {
@@ -2766,7 +2769,7 @@
                 if (text.trim()) {
                     var grounded1 = window._qaGroundEmailsInText
                         ? window._qaGroundEmailsInText(text.trim(), steps, question) : text.trim();
-                    return { reply: grounded1, calls: calls };
+                    return { reply: window._qaStripToolIds(grounded1), calls: calls };
                 }
                 break;
             }
@@ -2872,7 +2875,24 @@
         //    실측으로 이 경로에서도 이메일을 지어내는 것을 확인했다.
         var groundedReply = window._qaGroundEmailsInText
             ? window._qaGroundEmailsInText(reply, steps, question) : reply;
-        return { reply: groundedReply, calls: calls };
+        return { reply: window._qaStripToolIds(groundedReply), calls: calls };
+    };
+
+    /** 🧹 [2026-12-10 실측] 답에 도구 id 가 샜다 — "이전 `qa_projects_compare` 도구 결과에서…" · "💡 [qa_spec_gaps Shuffler 4.3 …]".
+     *  프롬프트 규칙(💡 줄)만으론 안 지켜져 코드가 지운다. 지우는 건 **등록된 도구 id** 뿐(QA_TOOLS) — 다른 영문 낱말은 안 건드린다 */
+    window._qaStripToolIds = function (t) {
+        var s = String(t == null ? '' : t);
+        var ids = (window.QA_TOOLS || []).map(function (x) { return x && x.id; }).filter(Boolean);
+        if (!ids.length || !/[a-z]+_[a-z]/.test(s)) return s;
+        var alt = ids.map(function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).sort(function (a, b) { return b.length - a.length; }).join('|');
+        var lines = s.split('\n'), tail = lines.findIndex(function (l) { return /^🛠 조회한 것/.test(l); });
+        var head = tail >= 0 ? lines.slice(0, tail) : lines, rest = tail >= 0 ? lines.slice(tail) : [];
+        var out = head.join('\n')
+            .replace(new RegExp('\\[\\s*(?:' + alt + ')\\s*:?\\s*([^\\]]*)\\]', 'g'), function (m, inner) { return inner.trim(); })   // 💡 [도구id 질문] → 질문
+            .replace(new RegExp('(?:이전\\s*)?`?(?:' + alt + ')`?\\s*(?:도구|tool)?\\s*(결과|조회)', 'g'), '조회 $1')
+            .replace(new RegExp('`(?:' + alt + ')`', 'g'), '조회')
+            .replace(new RegExp('\\b(?:' + alt + ')\\b', 'g'), '조회');
+        return rest.length ? out + '\n' + rest.join('\n') : out;
     };
 
     /** 답이 조회 결과 머리('[도구id — 제목 / 인자 {…}]')만 베낀 한 줄인가 */
