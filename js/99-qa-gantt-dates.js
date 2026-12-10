@@ -508,10 +508,32 @@
                 L.push('  주요자재: ' + (m.주요자재.length ? m.주요자재.join(' | ') : '(비어 있음)'));
             });
         });
+        // 🔎 [2026-12-10 실측] 'SHUFFLER 3.0 터치 컨트롤러 뭐야' — 주요자재 줄을 다 넘겼더니 AI 가 PANEL·AD BOARD 를 터치 컨트롤러라고 답했다.
+        //    질문이 부품 종류를 물으면 그 구분 줄만 코드가 집어 맨 위에 적는다(없으면 없다고). 말 → 구분은 데이터(QA_PART_KIND_WORDS)
+        var kind = (window.QA_PART_KIND_WORDS || []).find(function (k) { return k.re.test(q); });
+        if (kind) {
+            var norm = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+            var want = kind.cats.map(norm), K = [];
+            out.forEach(function (p) {
+                p.모델.forEach(function (m) {
+                    var hit = m.주요자재.filter(function (line) { var c = norm(line.split(' = ')[0]); return want.some(function (w) { return c === w || c.indexOf(w) === 0; }); });
+                    K.push('- ' + p.project + ' · 모델 ' + (m.model || '(기본)') + ': ' + (hit.length ? hit.join(' | ') : '주요자재에 ' + kind.cats[0] + ' 줄이 없음(적혀 있지 않다 — 다른 구분 줄을 이 부품이라고 답하지 마라)'));
+                });
+            });
+            L.unshift('▶ 질문한 부품 ' + kind.cats[0] + ' (주요자재의 그 구분 줄 — 답은 이 줄로):', K.join('\n'), '');
+        }
         if (got.note) L.push('', got.note);
         L.push('', '(프로젝트 개요 ▸ 멤버·모델 카드·주요자재에서 읽음. 패널·터치 같은 부품은 주요자재의 그 구분 줄이다.)');
         return { count: out.length, summary: L.join('\n') };
     };
+    // 부품 종류 말 → 주요자재 구분(ELEC_CATEGORY_META 이름). 위에서부터 처음 맞는 것 하나
+    window.QA_PART_KIND_WORDS = window.QA_PART_KIND_WORDS || [
+        { re: /터치\s*(컨트롤러|콘트롤러|ic|칩|ctrl)|touch\s*(ctrl|controller)/i, cats: ['TOUCH CTRL'] },
+        { re: /터치\s*(센서|스크린|패널|글라스)|tsp|커버\s*글라스|강화\s*유리|glass/i, cats: ['TSP/GLASS'] },
+        { re: /(ad|a\/d)\s*(보드|bd|board)|스케일러|메인\s*보드|scaler/i, cats: ['AD BOARD', 'AD BD'] },
+        { re: /컨버터|인버터|converter|inverter|led\s*드라이버/i, cats: ['CONVERTER'] },
+        { re: /패널|panel|lcd|lcm/i, cats: ['PANEL'] }
+    ];
     /** 질문에 든 프로젝트 — 없으면 null(열린 프로젝트를 본다). { entries, words } */
     // 🇰🇷 [2026-12-08 실측] "스텔라 지연업무 몇개" — 한글로 부른 프로젝트 이름을 못 알아봤다(영문 낱말만 봄). 사람 말 → 영문 이름(데이터)
     window.QA_PROJ_KO_ALIAS = window.QA_PROJ_KO_ALIAS || {
