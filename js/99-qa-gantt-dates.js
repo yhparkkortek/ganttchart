@@ -101,9 +101,11 @@
         var P = window.QA_GANTT_DATES, s = String(q || '').replace(/^#\S+\s+/, '');
         // 🔢 [2026-12-10 실측] "STELLAR 막힌 일 중에 가장 오래된 거 3개" — '가장' 때문에 도구로 가서 이슈 카드(해결된 것까지)를 막힌 일로 답했다.
         //    오래된/최근 + N개는 간트 표를 시작일 순으로 세워 앞 N건만 — 줄 세우기 말은 판단이 아니다
-        var order = /(가장|제일)\s*오래|오래된\s*(순|것|거|일)?|오래\s*묵은|oldest/i.test(s) ? 'old' : (/(가장|제일)\s*최근|최근\s*(순|것|거)|newest|latest/i.test(s) ? 'new' : '');
+        // ⏳ [2026-12-10 실측] "STELLAR 이번 달 마감 업무 중 가장 늦은 거 5개" — '늦은' 을 지연으로 읽고 '가장' 때문에 AI 로 갔다. 가장 늦은/이른 = 마감일 순
+        var order = /(가장|제일)\s*오래|오래된\s*(순|것|거|일)?|오래\s*묵은|oldest/i.test(s) ? 'old' : (/(가장|제일)\s*최근|최근\s*(순|것|거)|newest|latest/i.test(s) ? 'new'
+                  : /(가장|제일)\s*(늦은|늦게|나중)/.test(s) ? 'lastDue' : /(가장|제일)\s*(이른|빠른|먼저|급한)/.test(s) ? 'firstDue' : '');
         var topM = order ? s.match(/(\d{1,2})\s*(개|건|가지|items?)/) : null, top = topM ? +topM[1] : 0;
-        if (order) s = s.replace(/(가장|제일)\s*(오래(된|묵은)?|최근)|오래된\s*(순|것|거|일)?|오래\s*묵은|최근\s*(순|것|거)|oldest|newest|latest/gi, ' ').replace(/\d{1,2}\s*(개|건|가지|items?)/, ' ');
+        if (order) s = s.replace(/(가장|제일)\s*(늦은|늦게|나중|이른|빠른|먼저|급한)\s*(거|것|업무|일)?|(가장|제일)\s*(오래(된|묵은)?|최근)|오래된\s*(순|것|거|일)?|오래\s*묵은|최근\s*(순|것|거)|oldest|newest|latest/gi, ' ').replace(/\d{1,2}\s*(개|건|가지|items?)/, ' ');
         if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /막힌\s*일|막혀\s*있는|blocked/i.test(s)) || P.judge.test(s)) return null;
         var openOnly = !!(P.openWords && P.openWords.test(s));
         var kind = openOnly ? P.kinds.find(function (k) { return k.id === 'due'; }) : P.kinds.find(function (k) { return k.re.test(s); });
@@ -1229,12 +1231,14 @@
             all.sort(function (a, b) { return (whoCnt[a._wk] - whoCnt[b._wk]) || a._wk.localeCompare(b._wk) || ((a.end || a.start) - (b.end || b.start)); });
         }
         if (parsed.order) {
-            all.sort(function (a, b) { var x = (a.start || a.end || 0), y = (b.start || b.end || 0); return parsed.order === 'old' ? x - y : y - x; });
+            var byEnd = parsed.order === 'lastDue' || parsed.order === 'firstDue';
+            all.sort(function (a, b) { var x = byEnd ? (a.end || a.start || 0) : (a.start || a.end || 0), y = byEnd ? (b.end || b.start || 0) : (b.start || b.end || 0); return (parsed.order === 'old' || parsed.order === 'firstDue') ? x - y : y - x; });
             if (parsed.top) all = all.slice(0, parsed.top);
         }
         var rng = range ? ' (' + ymd(range[0].getTime()) + (range[0].getTime() !== range[1].getTime() ? '~' + ymd(range[1].getTime()) : '') + ')' : '';
         var head = !multi ? cell(srcs[0].label) : srcs.length > 4 ? T('프로젝트 ' + srcs.length + '개', srcs.length + ' projects') : srcs.map(function (s) { return cell(s.label); }).join(' · ');
-        var L = ['📅 **' + head + '** ' + title + rng + ' — ' + (parsed.order ? T(total + '건 중 시작일이 ' + (parsed.order === 'old' ? '오래된' : '최근인') + ' 순' + (parsed.top ? ' ' + all.length + '건' : ''), all.length + ' of ' + total + ', ' + (parsed.order === 'old' ? 'oldest' : 'newest') + ' first') : all.length + T('건', ''))];
+        var ordKo = { old: '시작일이 오래된', 'new': '시작일이 최근인', lastDue: '마감일이 늦은', firstDue: '마감일이 이른' }[parsed.order] || '';
+        var L = ['📅 **' + head + '** ' + title + rng + ' — ' + (parsed.order ? T(total + '건 중 ' + ordKo + ' 순' + (parsed.top ? ' ' + all.length + '건' : ''), all.length + ' of ' + total + ', ' + (parsed.order === 'old' ? 'oldest' : 'newest') + ' first') : all.length + T('건', ''))];
         // 🌐 프로젝트가 많으면 프로젝트별 건수 한 줄(어느 프로젝트에 몰렸는지 먼저)
         if (srcs.length > 4 && all.length) {
             var perP = {}; all.forEach(function (x) { perP[x.src.label] = (perP[x.src.label] || 0) + 1; });
