@@ -1044,6 +1044,35 @@ _DRAFT_JS = r"""
     log.push({ field: '체크:' + want, id: el.id, ok: !!el.checked, val: want });
   }
 
+  // 3-c) ☑ 체크박스를 원본 그대로(켜고 **끄기**까지) — 새 양식의 기본 체크가 남지 않게(2026-12-10)
+  for (const [id, on] of Object.entries(cfg.checkIds || {})) {
+    const el = document.getElementById(id);
+    if (!el || el.type !== 'checkbox') continue;
+    if (!!el.checked !== !!on) el.click();
+    if (!!el.checked !== !!on) log.push({ field: '체크칸:' + id, id, ok: false, why: '원본과 다르게 남음' });
+  }
+  // 3-d) 📋 여러 줄 표 — 원본 둘째 줄부터를 'N_칸' 에. 줄은 파이썬이 [행추가] 를 진짜 마우스로 눌러 미리 만든다
+  for (const rep of (cfg.repeat || [])) {
+    const tb = document.getElementById(rep.table);
+    const have = tb ? tb.querySelectorAll('tr.copiedRow').length : 0;
+    let filled = 0, missing = 0;
+    (rep.rows || []).forEach((row, i) => {
+      const n = i + 1;
+      if (n > have) return;
+      for (const [k, v] of Object.entries(row)) {
+        const el = document.getElementById(n + '_' + k) || document.querySelector('[name="' + n + '_' + k + '"]');
+        if (!el) { missing++; continue; }
+        if (el.type === 'checkbox') { if (!!el.checked !== !!v) el.click(); }
+        else if (el.tagName === 'SELECT') { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
+        else setVal(el, v);
+      }
+      filled++;
+    });
+    const want = (rep.rows || []).length;
+    log.push({ field: '여러줄:' + rep.table, ok: filled >= want && !missing, want, rows: have, filled,
+               why: filled < want ? ('줄이 ' + have + '개뿐이라 ' + filled + '/' + want + '줄만 채웠습니다') : (missing ? ('칸 ' + missing + '개를 못 찾았습니다') : '') });
+  }
+
   // 4) 나머지 칸 — 열 머리글 우선, 없으면 행 라벨로 찾는다(텍스트 칸만)
   for (const [label, value] of Object.entries(cfg.fields || {})) {
     const want = norm(label);
@@ -1279,8 +1308,38 @@ _READ_JS = r"""
   const attach = [...document.querySelectorAll('a,span')]
     .map(e => norm(e.innerText)).filter(t => /\.(xlsx|xls|pdf|docx|doc|pptx|zip|png|jpg)$/i.test(t));
 
+  // ☑ [2026-12-10 실측] 보기 화면의 체크박스는 input 이 아니라 <span data-type="checkbox"> 이고, 켜진 것만 보인다
+  //    (꺼진 것은 style 에 display: none). 위 checks 는 input 만 봐서 늘 비었고, 그래서 복사 기안에
+  //    새 양식 기본 체크(정식승인·H2)가 그대로 남았다(원본은 가승인·P1). → id 마다 켜짐/꺼짐을 그대로 읽는다.
+  // 📋 [2026-12-10 실측] 여러 줄 표(table#dynamic_tableN) — 2번째 줄부터는 tr.copiedRow 이고 칸 id 가
+  //    'N_칸'(1_2 = 둘째 줄 Item Code)이다. fields 는 같은 머리글을 한 번만 담아 둘째 줄부터 사라졌다.
+  const docsAll = [document];
+  [...document.querySelectorAll('iframe')].forEach(f => { try { if (f.contentDocument) docsAll.push(f.contentDocument); } catch (e) { /* 다른 출처 */ } });
+  const isOn = sp => !/display\s*:\s*none/i.test(sp.getAttribute('style') || '');
+  const checkIds = {}, repeat = [];
+  docsAll.forEach(d => {
+    d.querySelectorAll('[data-type=checkbox][data-id]').forEach(sp => {
+      const id = sp.getAttribute('data-id') || '';
+      if (/^editorForm_/.test(id) && !(id in checkIds)) checkIds[id] = isOn(sp);
+    });
+    d.querySelectorAll('table[id^=dynamic_table]').forEach(tb => {
+      if (repeat.some(r => r.table === tb.id)) return;
+      const num = (tb.id.match(/\d+$/) || [''])[0];
+      const rows = [...tb.querySelectorAll('tr.copiedRow')].map(tr => {
+        const o = {};
+        tr.querySelectorAll('[data-id]').forEach(sp => {
+          const m = /^\d+_(.+)$/.exec(sp.getAttribute('data-id') || '');
+          if (!m) return;
+          o[m[1]] = sp.getAttribute('data-type') === 'checkbox' ? isOn(sp) : (sp.getAttribute('data-value') || '');
+        });
+        return o;
+      }).filter(o => Object.keys(o).length);
+      if (rows.length) repeat.push({ table: tb.id, plus: 'plus' + num, rows });
+    });
+  });
+
   return { url: location.href, subject: norm((document.getElementById('subject')||{}).value) || head['제목'] || '',
-           head, fields, checks, apprLine: asides[0] || '', docInfo: asides[1] || '',
+           head, fields, checks, checkIds, repeat, apprLine: asides[0] || '', docInfo: asides[1] || '',
            body: bodyText, bodyFields, bodyRows, bodyHtml, bodyPairCount,
            attachments: [...new Set(attach)] };
 })()
@@ -1339,6 +1398,58 @@ def approval_body_html(doc_id):
             'draftedAt': d.get('draftedAt') or '', 'html': b}
 
 
+def _apv_rows_checks(body_html):
+    """결재 문서 HTML(docBodyContent)에서 ① 체크박스 켜짐/꺼짐(editorForm_* id 마다) ② 여러 줄 표의 둘째 줄부터를 읽는다.
+    보기 화면의 체크박스는 <span data-type="checkbox"> 이고 꺼진 것은 style 에 display: none — 켜진 것만 보인다(2026-12-10 실측).
+    여러 줄 표는 table#dynamic_tableN, 둘째 줄부터 tr.copiedRow, 칸 data-id 는 'N_칸'(1_2 = 둘째 줄 Item Code).
+    반환: (check_ids, repeat) — repeat = [{'table','plus','rows':[{'2':'132994','5_New':True,…}]}]"""
+    from html.parser import HTMLParser
+    import re as _re
+
+    class P(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.checks = {}
+            self.tables = []          # [{'table','plus','rows'}]
+            self.stack = []           # 열린 table id 들
+            self.row = None
+        def handle_starttag(self, tag, attrs):
+            a = dict(attrs)
+            if tag == 'table':
+                tid = a.get('id') or ''
+                self.stack.append(tid)
+                if _re.match(r'^dynamic_table\d+$', tid) and not any(t['table'] == tid for t in self.tables):
+                    self.tables.append({'table': tid, 'plus': 'plus' + tid[len('dynamic_table'):], 'rows': []})
+            elif tag == 'tr':
+                cur = self.stack[-1] if self.stack else ''
+                if 'copiedRow' in (a.get('class') or '').split() and _re.match(r'^dynamic_table\d+$', cur):
+                    self.row = {}
+                    next(t for t in self.tables if t['table'] == cur)['rows'].append(self.row)
+                else:
+                    self.row = None
+            elif a.get('data-id') is not None:
+                did = a.get('data-id') or ''
+                on = not _re.search(r'display\s*:\s*none', a.get('style') or '', _re.I)
+                if a.get('data-type') == 'checkbox' and did.startswith('editorForm_'):
+                    self.checks.setdefault(did, on)
+                m = _re.match(r'^\d+_(.+)$', did)
+                if m and self.row is not None:
+                    self.row[m.group(1)] = on if a.get('data-type') == 'checkbox' else (a.get('data-value') or '')
+        def handle_endtag(self, tag):
+            if tag == 'table' and self.stack:
+                self.stack.pop()
+            elif tag == 'tr':
+                self.row = None
+
+    pr = P()
+    try:
+        pr.feed(str(body_html or ''))
+    except Exception:
+        return {}, []
+    rep = [{'table': t['table'], 'plus': t['plus'], 'rows': [r for r in t['rows'] if r]} for t in pr.tables]
+    return pr.checks, [t for t in rep if t['rows']]
+
+
 def approval_read(doc_num=None, doc_id=None, with_html=False):
     """기존 전자결재 문서를 읽는다(읽기 전용) — 복사 기안의 재료.
 
@@ -1376,6 +1487,16 @@ def approval_read(doc_num=None, doc_id=None, with_html=False):
     except Exception as e:
         _doc = {}
         out['metaError'] = str(e)          # 조용히 삼키지 않는다 — 왜 양식을 모르는지 남긴다
+    # ☑📋 체크 상태·여러 줄 표는 문서 API 의 HTML 에서도 읽어 화면 쪽 결과보다 앞세운다(화면 그리기와 무관하게 같은 답)
+    if _doc.get('docBodyContent'):
+        try:
+            _ck, _rp = _apv_rows_checks(_doc.get('docBodyContent'))
+            if _ck:
+                out['checkIds'] = _ck
+            if _rp:
+                out['repeat'] = _rp
+        except Exception as e:
+            out['rowsError'] = str(e)
     if _doc:
         meta = dict(meta or {})
         meta['id'] = meta.get('id') or _doc.get('documentId') or _doc.get('id')
@@ -1440,9 +1561,19 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
                        #    (실측: 기안서[시제품 제작의뢰서] fields 5개 / bodyFields 30개).
                        #    그 30칸을 못 바꾸면 "채웠다"면서 원본 값이 그대로 올라간다.
                        body_edits=(body_edits if copy_body else None),
-                       body_pair_count=src.get('bodyPairCount') or 0)
+                       body_pair_count=src.get('bodyPairCount') or 0,
+                       check_ids=src.get('checkIds') or {}, repeat=src.get('repeat') or [])
 
     _notes = []
+    # 📋 여러 줄 표 — 원본 줄 수와 실제로 채운 줄 수를 밝힌다(조용히 첫 줄만 들어가던 사고, 2026-12-10)
+    for _x in [x for x in ((r or {}).get('log') or []) if str(x.get('field') or '').startswith('여러줄:')]:
+        if _x.get('ok'):
+            _notes.append('여러 줄 표: 원본 둘째 줄부터 %d줄을 [행추가] 해서 채웠습니다.' % (_x.get('want') or 0))
+        else:
+            _notes.append('여러 줄 표: %s — 남은 줄은 직접 [행추가] 해서 채워 주세요.' % (_x.get('why') or '다 채우지 못했습니다'))
+    _bad = [x for x in ((r or {}).get('log') or []) if str(x.get('field') or '').startswith('체크칸:') and not x.get('ok')]
+    if _bad:
+        _notes.append('체크박스 %d개가 원본과 다르게 남았습니다 — 눈으로 확인해 주세요.' % len(_bad))
     if src.get('attachments'):
         _notes.append('첨부 %d건은 가져오지 않았습니다 — 새로 올려주세요: %s'
                       % (len(src['attachments']), ', '.join(src['attachments'])))
@@ -1491,7 +1622,7 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
 
 
 def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None, body_html=None,
-                   reuse_screen=False, body_edits=None, body_pair_count=0):
+                   reuse_screen=False, body_edits=None, body_pair_count=0, check_ids=None, repeat=None):
     """결재 양식에 값을 채우고 **임시저장**한다. 상신(결재요청)은 하지 않는다.
 
     fields: {'Item Code': '102202', 'Model': '...', 'Name': '삼완전자'} 처럼
@@ -1514,7 +1645,16 @@ def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None
         # 소개 투어가 떠 있으면 입력칸을 가려 채우기가 실패한다 — 들어오자마자 한 번 닫는다
         dismiss_intro()
 
+    # 📋 여러 줄 표: 원본 줄 수만큼 [행추가] 를 **진짜 마우스로** 누른다(이 사이트는 el.click() 에 반응 안 함, 2026-12-10 실측)
+    add_log = []
+    for rep in (repeat or []):
+        try:
+            add_log.append(_gw_add_rows(rep.get('table'), rep.get('plus'), len(rep.get('rows') or [])))
+        except Exception as e:
+            add_log.append({'table': rep.get('table'), 'ok': False, 'why': str(e)})
+
     cfg = json.dumps({'subject': subject, 'fields': fields or {},
+                      'checkIds': check_ids or {}, 'repeat': repeat or [],
                       'checks': checks or [], 'dryRun': bool(dry_run),
                       'bodyHtml': body_html or '',
                       # 📝 본문 표의 값만 바꿔치기(라벨 칸은 안 건드린다). 비면 원본 그대로 들어간다.
@@ -1522,7 +1662,48 @@ def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None
                       # 읽을 때 센 짝 수 — 오프스크린에서 라벨/값 판정이 깨졌는지 대조용
                       'bodyPairCount': int(body_pair_count or 0)},
                      ensure_ascii=False)
-    return eval_in_gw(_DRAFT_JS % cfg, timeout=120)
+    r = eval_in_gw(_DRAFT_JS % cfg, timeout=120)
+    if add_log and isinstance(r, dict):
+        r['rowAdd'] = add_log
+    return r
+
+
+_ROW_COUNT_JS = "(() => { const tb = document.getElementById(%s); return tb ? tb.querySelectorAll('tr.copiedRow').length : -1; })()"
+_ROW_BTN_POS_JS = "(() => { const b = document.getElementById(%s); if (!b) return null; b.scrollIntoView({block:'center'}); const r = b.getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()"
+
+
+def _gw_add_rows(table_id, plus_id, want, max_add=60):
+    """여러 줄 표(table#dynamic_tableN)에 [행추가](#plusN)를 눌러 둘째 줄부터(tr.copiedRow) `want` 개가 되게 한다.
+    ⚠️ 페이지 안 el.click() 은 이 버튼에 반응하지 않는다 — CDP 진짜 마우스(click_in_gw)로 누른다(2026-12-10 실측).
+    늘지 않으면 두 번까지만 다시 누르고 멈춘다(안 늘어나는 버튼을 끝없이 누르지 않게)."""
+    if not table_id or not plus_id or want <= 0:
+        return {'table': table_id, 'ok': True, 'have': 0, 'want': want}
+    have = eval_in_gw(_ROW_COUNT_JS % json.dumps(table_id), timeout=20)
+    if have is None or have < 0:
+        return {'table': table_id, 'ok': False, 'why': '표를 찾지 못했습니다', 'want': want}
+    try:
+        gw_window_state('normal')       # 최소화돼 있으면 클릭이 조용히 빗나간다
+    except Exception:
+        pass
+    stuck = 0
+    for _ in range(min(max_add, want + 5)):
+        if have >= want:
+            break
+        pos = eval_in_gw(_ROW_BTN_POS_JS % json.dumps(plus_id), timeout=20)
+        if not pos:
+            return {'table': table_id, 'ok': False, 'why': '[행추가] 버튼(%s)을 찾지 못했습니다' % plus_id, 'have': have, 'want': want}
+        time.sleep(0.3)
+        click_in_gw(pos['x'], pos['y'])
+        time.sleep(0.6)
+        n2 = eval_in_gw(_ROW_COUNT_JS % json.dumps(table_id), timeout=20)
+        if n2 is None or n2 <= have:
+            stuck += 1
+            if stuck >= 2:
+                break
+        else:
+            stuck = 0
+            have = n2
+    return {'table': table_id, 'ok': have >= want, 'have': have, 'want': want}
 
 
 async def _navigate(ws_url, url):
