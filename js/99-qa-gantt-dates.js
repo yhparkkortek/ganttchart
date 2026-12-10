@@ -593,6 +593,15 @@
             m.forEach(function (e) { hit[e.drive_file_id || e.file_name] = e; });
         });
         var entries = Object.keys(hit).map(function (k) { return hit[k]; });
+        // 🎯 [2026-12-10 실측] "LANDMARK MARQUEE 담당자" — LANDMARK 로 LNW_LANDMARK_31.5 까지 걸렸다. 같은 낱말로 걸린 프로젝트 중
+        //    질문 낱말을 **더 많이** 가진 것이 있으면 적게 가진 쪽은 뺀다(다른 낱말로 걸린 프로젝트끼리 견주는 질문은 그대로)
+        if (entries.length > 1 && words.length > 1) {
+            var wOf = function (e) { var h = hay(e); return words.filter(function (w) { return h.indexOf(w) >= 0; }); };
+            var ws = entries.map(wOf);
+            entries = entries.filter(function (e, i) {
+                return !ws.some(function (o, j) { return j !== i && o.length > ws[i].length && ws[i].every(function (w) { return o.indexOf(w) >= 0; }); });
+            });
+        }
         return entries.length ? { entries: entries.slice(0, 6), more: Math.max(0, entries.length - 6), words: words } : null;
     };
     // 🌐 [2026-12-08 사용자 요청] "전체 프로젝트에서 찾아줘" — 기본은 열린 프로젝트·이름이 걸린 프로젝트·내 프로젝트뿐이었다.
@@ -1194,7 +1203,8 @@
             } else if (parsed.kind.id === 'span') {
                 // 📆 "OBSIDIAN 27 이번 주 일정" — 그 기간에 걸친(시작~마감이 겹치는) 끝나지 않은 업무, 메일 행은 사건이라 뺀다
                 hit = !done && !!(s || e) && (s || e) <= hi && (e || s) >= lo;
-                if (hit && isMail && P.skipMailRows) { hit = false; mailSkipped++; }
+                // [2026-12-10 실측] "STELLAR 이번 주 회의 일정 있어?" — 회의는 메일로 들어온 행이라 0건. 찾을 말이 있으면 메일 행도 넣는다
+                if (hit && isMail && P.skipMailRows && !(parsed.kw && parsed.kw.length)) { hit = false; mailSkipped++; }
 } else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {
