@@ -179,12 +179,12 @@
         var n = new Date(); var t1 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
         return Math.max(0, Math.round((t1 - t0) / 86400000));
     }
-    // 📅 생성일 칸 — `26-10-13(+10)`, 열린 이슈만 (+N) 을 붉은색으로(사용자 요청 2026-12-09)
+    // 📅 생성일 칸 — `26-10-13(+10)`, 열린 이슈만 (+N) — 색은 팔레트 보색(클래스 jira-open-days, styles.css·js/21 두 곳, 2026-12-10 사용자 요청)
     function createdCellHtml(it) {
         var d = ymd2(it && it.created);
         if (!d) return '<span style="color:#bbb;">—</span>';
         var n = isOpenIssue(it) ? daysSinceCreated(it) : null;
-        return esc(d) + (n == null ? '' : '<span style="color:#d32f2f; font-weight:600;">(+' + n + ')</span>');
+        return esc(d) + (n == null ? '' : '<span class="jira-open-days" style="font-weight:600;">(+' + n + ')</span>');
     }
     function createdCellTitle(it) {
         var full = String((it && it.created) || '').slice(0, 16).replace('T', ' ');
@@ -570,7 +570,7 @@
                     + '<td style="padding:6px 8px; text-align:center; font-size:11.5px; color:#888;">' + (i + 1) + '</td>'
                     + '<td style="padding:6px 8px; color:#00707d; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(it.key) + '</td>'
                     + '<td style="' + td1 + '" title="' + esc(it.summary) + '">' + esc(it.summary) + '</td>'
-                    + '<td style="padding:6px 8px; text-align:center;"><span' + (isOpenIssue(it) ? ' class="jira-st-open"' : '') + ' style="' + window._uiBadgeStyle() + ' background:' + c.bg + '; color:' + c.fg + ';">' + esc(it.status) + '</span></td>'
+                    + '<td style="padding:6px 8px; text-align:center;"><span' + (isOpenIssue(it) ? ' class="jira-st-open"' : '') + ' style="' + window._uiBadgeStyle() + ' background:' + c.bg + '; color:' + c.fg + '; border:1px solid ' + c.fg + ';">' + esc(it.status) + '</span></td>'
                     + '<td style="' + td1 + ' text-align:center;" title="' + esc(it.assignee || '') + '">' + esc(it.assignee || '—') + '</td>'
                     + '<td style="' + td1 + ' text-align:center;" title="' + esc(it.reporter || '') + '">' + esc(it.reporter || '—') + '</td>'
                     + '<td style="' + td1 + ' text-align:center;" title="' + esc(it.priority || '') + '">' + esc(it.priority || '—') + '</td>'
@@ -1158,7 +1158,7 @@
                     + '<td style="' + td + ' color:#888;">' + esc(proj) + '</td>'
                     + '<td style="' + td + ' color:#00707d;">' + esc(it.key) + '</td>'
                     + '<td style="' + td + '" title="' + esc(it.summary) + '">' + esc(it.summary) + '</td>'
-                    + '<td style="padding:6px 8px; text-align:center;"><span' + (isOpenIssue(it) ? ' class="jira-st-open"' : '') + ' style="' + window._uiBadgeStyle() + ' background:' + c.bg + '; color:' + c.fg + ';">' + esc(it.status) + '</span></td>'
+                    + '<td style="padding:6px 8px; text-align:center;"><span' + (isOpenIssue(it) ? ' class="jira-st-open"' : '') + ' style="' + window._uiBadgeStyle() + ' background:' + c.bg + '; color:' + c.fg + '; border:1px solid ' + c.fg + ';">' + esc(it.status) + '</span></td>'
                     + '<td style="' + td + ' text-align:center; color:' + (it.resolution ? '#1f7a3d' : '#bbb') + ';">' + esc(it.resolution || '—') + '</td>'
                     + '<td style="' + td + ' text-align:center;">' + esc(it.assignee || '—') + '</td>'
                     + '<td style="' + td + ' text-align:center;">' + esc(it.reporter || '—') + '</td>'

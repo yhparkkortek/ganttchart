@@ -518,7 +518,8 @@ window._cpApplyLive = function(hex, skipSave) {
         + '#doc-page-body tr.doc-hist-now > td:first-child { box-shadow: inset 3px 0 0 ' + compGen.darkText + ' !important; }\n'
         + '#doc-page-body .doc-hist-now-txt { color: ' + compGen.darkText + ' !important; }\n'
         // 🪐 [2026-12-09 사용자 요청] JIRA 표 '열림' 상태 칩도 보색 — 기본값은 styles.css
-        + '.jira-st-open { background: ' + compGen.bg + ' !important; color: ' + compGen.darkText + ' !important; }\n';
+        + '.jira-st-open { background: ' + compGen.bg + ' !important; color: ' + compGen.darkText + ' !important; border-color: ' + compGen.darkText + ' !important; }\n'
+        + '.jira-open-days { color: ' + compGen.darkText + ' !important; }\n';
 
     css += '.trans-btn-hide-print { color: ' + gen.darkText + ' !important; }\n';
     // 🎨 [2026-11-24] 페이지 구역 제목(Summary 등 .concept-section h3) — 기본값은 styles.css
