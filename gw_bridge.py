@@ -1054,7 +1054,18 @@ _DRAFT_JS = r"""
   // 3-d) 📋 여러 줄 표 — 원본 둘째 줄부터를 'N_칸' 에. 줄은 파이썬이 [행추가] 를 진짜 마우스로 눌러 미리 만든다
   for (const rep of (cfg.repeat || [])) {
     const tb = document.getElementById(rep.table);
-    const have = tb ? tb.querySelectorAll('tr.copiedRow').length : 0;
+    const want0 = (rep.rows || []).length;
+    const cntRows = () => (tb ? tb.querySelectorAll('tr.copiedRow').length : 0);
+    // [행추가] 는 jQuery click 처리기라 페이지 안 el.click() 으로 된다(2026-12-10 실측 — 창이 가려져 있어도).
+    //  CDP 진짜 마우스는 창이 가려져(visibilityState hidden) 있으면 조용히 빗나갔다 → 여기서 누른다. 안 늘면 두 번에 멈춘다.
+    const plusBtn = document.getElementById(rep.plus || '');
+    for (let k = 0, stuck = 0; plusBtn && cntRows() < want0 && k < want0 + 5 && stuck < 2; k++) {
+      const b = cntRows();
+      plusBtn.click();
+      await sleep(400);
+      if (cntRows() <= b) stuck++; else stuck = 0;
+    }
+    const have = cntRows();
     let filled = 0, missing = 0;
     (rep.rows || []).forEach((row, i) => {
       const n = i + 1;
@@ -1083,6 +1094,14 @@ _DRAFT_JS = r"""
     hit.used = true;
     setVal(hit.el, value);
     log.push({ field: label, id: hit.id, ok: hit.el.value === value, val: hit.el.value });
+  }
+
+  // 4-a) 📋 여러 줄 표 첫 줄은 원본 id 그대로(머리글 짝짓기가 'New Update (Rev:)' 를 Rev 칸에 넣었다, 2026-12-10)
+  for (const [id, v] of Object.entries(cfg.idVals || {})) {
+    const el = document.getElementById(id) || document.querySelector('[name="' + id + '"]');
+    if (!el || el.type === 'checkbox') continue;
+    if (el.tagName === 'SELECT') { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    else setVal(el, v);
   }
 
   // 4-b) 📋 본문(자유 서식) — 이 양식의 본문은 입력칸들의 모음이 아니라 **DEXT5 에디터 하나**다.
@@ -1410,6 +1429,7 @@ def _apv_rows_checks(body_html):
         def __init__(self):
             super().__init__(convert_charrefs=True)
             self.checks = {}
+            self.first = {}           # 여러 줄 표 첫 줄(copyRowN)의 editorForm_* 글자·고르기 값
             self.tables = []          # [{'table','plus','rows'}]
             self.stack = []           # 열린 table id 들
             self.row = None
@@ -1432,6 +1452,9 @@ def _apv_rows_checks(body_html):
                 on = not _re.search(r'display\s*:\s*none', a.get('style') or '', _re.I)
                 if a.get('data-type') == 'checkbox' and did.startswith('editorForm_'):
                     self.checks.setdefault(did, on)
+                if (did.startswith('editorForm_') and a.get('data-type') in ('text', 'select', 'textarea')
+                        and self.stack and _re.match(r'^dynamic_table\d+$', self.stack[-1])):
+                    self.first.setdefault(did, a.get('data-value') or '')
                 m = _re.match(r'^\d+_(.+)$', did)
                 if m and self.row is not None:
                     self.row[m.group(1)] = on if a.get('data-type') == 'checkbox' else (a.get('data-value') or '')
@@ -1447,7 +1470,15 @@ def _apv_rows_checks(body_html):
     except Exception:
         return {}, []
     rep = [{'table': t['table'], 'plus': t['plus'], 'rows': [r for r in t['rows'] if r]} for t in pr.tables]
+    _apv_rows_checks.last_first = dict(pr.first)
     return pr.checks, [t for t in rep if t['rows']]
+
+
+def _apv_first_row_vals(body_html):
+    """여러 줄 표 첫 줄의 editorForm_* 글자·고르기 값 {id: 값} — 머리글로 짝지으면 체크 칸의 글자('New Update (Rev:)')가
+    옆 글자 칸(Rev)에 들어간다(2026-12-10 실측). 그래서 이 줄은 id 로 그대로 옮긴다."""
+    _apv_rows_checks(body_html)
+    return dict(getattr(_apv_rows_checks, 'last_first', {}) or {})
 
 
 def approval_read(doc_num=None, doc_id=None, with_html=False):
@@ -1495,6 +1526,9 @@ def approval_read(doc_num=None, doc_id=None, with_html=False):
                 out['checkIds'] = _ck
             if _rp:
                 out['repeat'] = _rp
+            _fv = dict(getattr(_apv_rows_checks, 'last_first', {}) or {})
+            if _fv:
+                out['firstRowVals'] = _fv
         except Exception as e:
             out['rowsError'] = str(e)
     if _doc:
@@ -1562,7 +1596,8 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
                        #    그 30칸을 못 바꾸면 "채웠다"면서 원본 값이 그대로 올라간다.
                        body_edits=(body_edits if copy_body else None),
                        body_pair_count=src.get('bodyPairCount') or 0,
-                       check_ids=src.get('checkIds') or {}, repeat=src.get('repeat') or [])
+                       check_ids=src.get('checkIds') or {}, repeat=src.get('repeat') or [],
+                       id_vals=src.get('firstRowVals') or {})
 
     _notes = []
     # 📋 여러 줄 표 — 원본 줄 수와 실제로 채운 줄 수를 밝힌다(조용히 첫 줄만 들어가던 사고, 2026-12-10)
@@ -1622,7 +1657,7 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
 
 
 def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None, body_html=None,
-                   reuse_screen=False, body_edits=None, body_pair_count=0, check_ids=None, repeat=None):
+                   reuse_screen=False, body_edits=None, body_pair_count=0, check_ids=None, repeat=None, id_vals=None):
     """결재 양식에 값을 채우고 **임시저장**한다. 상신(결재요청)은 하지 않는다.
 
     fields: {'Item Code': '102202', 'Model': '...', 'Name': '삼완전자'} 처럼
@@ -1645,16 +1680,12 @@ def approval_draft(form_id, dept_id, subject, fields, dry_run=False, checks=None
         # 소개 투어가 떠 있으면 입력칸을 가려 채우기가 실패한다 — 들어오자마자 한 번 닫는다
         dismiss_intro()
 
-    # 📋 여러 줄 표: 원본 줄 수만큼 [행추가] 를 **진짜 마우스로** 누른다(이 사이트는 el.click() 에 반응 안 함, 2026-12-10 실측)
+    # 📋 여러 줄 표의 [행추가] 는 _DRAFT_JS 3-d 가 페이지 안에서 누른다(jQuery 처리기라 el.click() 으로 된다, 2026-12-10 실측).
+    #    ⚠️ 처음엔 CDP 진짜 마우스(_gw_add_rows)로 눌렀는데 창이 다른 창에 가려지면(visibilityState hidden) 조용히 빗나갔다.
     add_log = []
-    for rep in (repeat or []):
-        try:
-            add_log.append(_gw_add_rows(rep.get('table'), rep.get('plus'), len(rep.get('rows') or [])))
-        except Exception as e:
-            add_log.append({'table': rep.get('table'), 'ok': False, 'why': str(e)})
 
     cfg = json.dumps({'subject': subject, 'fields': fields or {},
-                      'checkIds': check_ids or {}, 'repeat': repeat or [],
+                      'checkIds': check_ids or {}, 'repeat': repeat or [], 'idVals': id_vals or {},
                       'checks': checks or [], 'dryRun': bool(dry_run),
                       'bodyHtml': body_html or '',
                       # 📝 본문 표의 값만 바꿔치기(라벨 칸은 안 건드린다). 비면 원본 그대로 들어간다.
@@ -1678,7 +1709,13 @@ def _gw_add_rows(table_id, plus_id, want, max_add=60):
     늘지 않으면 두 번까지만 다시 누르고 멈춘다(안 늘어나는 버튼을 끝없이 누르지 않게)."""
     if not table_id or not plus_id or want <= 0:
         return {'table': table_id, 'ok': True, 'have': 0, 'want': want}
-    have = eval_in_gw(_ROW_COUNT_JS % json.dumps(table_id), timeout=20)
+    # 작성 화면은 열고 나서 몇 초 뒤에 그려진다 — 표가 나올 때까지 기다린다(2026-12-10 실측: 바로 물으면 '표 없음')
+    have = None
+    for _ in range(30):
+        have = eval_in_gw(_ROW_COUNT_JS % json.dumps(table_id), timeout=20)
+        if have is not None and have >= 0:
+            break
+        time.sleep(0.5)
     if have is None or have < 0:
         return {'table': table_id, 'ok': False, 'why': '표를 찾지 못했습니다', 'want': want}
     try:

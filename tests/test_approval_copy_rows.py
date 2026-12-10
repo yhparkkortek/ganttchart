@@ -41,6 +41,8 @@ check(len(rows) == 2, '둘째 줄부터 2줄')
 check(rows and rows[0] == {'2': '222222', '8_정식승인': False, '9_가승인': True, '13': 'R8'}, '줄 1 칸 %r' % (rows[:1],))
 check(len(rows) > 1 and rows[1] == {'2': '333333', '8_정식승인': True, '9_가승인': False}, '줄 2 칸 %r' % (rows[1:2],))
 check(g._apv_rows_checks('') == ({}, []), '빈 HTML')
+fv = g._apv_first_row_vals(HTML)
+check(fv == {'editorForm_22': '111111', 'editorForm_40': ''}, '여러 줄 표 첫 줄 값은 id 로 %r' % fv)
 
 # ② [행추가] — 누를 때마다 줄이 하나 느는 가짜 페이지
 state = {'rows': 0, 'clicks': 0, 'grow': True}
@@ -64,5 +66,18 @@ state.update(rows=0, clicks=0, grow=False)
 r = g._gw_add_rows('dynamic_table1', 'plus1', 3)
 check((not r['ok']) and state['clicks'] == 2, '안 늘면 두 번에서 멈춤 %r %r' % (r, state))
 
+# ③ 작성 화면이 늦게 그려져도(처음 두 번은 표 없음) 기다렸다가 누른다
+state.update(rows=0, clicks=0, grow=True, late=2)
+def fake_eval2(js, timeout=30):
+    if 'copiedRow' in js:
+        if state['late'] > 0:
+            state['late'] -= 1; return -1
+        return state['rows']
+    if 'getBoundingClientRect' in js:
+        return {'x': 10, 'y': 20}
+g.eval_in_gw = fake_eval2
+g.time.sleep = lambda *_: None
+r = g._gw_add_rows('dynamic_table1', 'plus1', 2)
+check(r['ok'] and state['rows'] == 2, '늦게 그려지는 표도 기다림 %r %r' % (r, state))
 print('%d/%d' % (ok, ok + fail))
 sys.exit(1 if fail else 0)
