@@ -354,7 +354,9 @@
         var lo = wk[0].getTime(), hi = wk[1].getTime(), nlo = hi + DAY, nhi = hi + 7 * DAY;
         var today = day0(new Date()).getTime();
         // 🗓 [2026-12-10 실측] "지난달 결정된 사항"·"월간 요약" 이 이번 주만 봤다 → 달 단위도(다음 주 준비 범위는 그대로)
-        var mon = /지난\s*달|전\s*달|저번\s*달|last\s*month/i.test(q) ? 'last' : (/이번\s*달|금월|월간|한\s*달|this\s*month|monthly/i.test(q) ? 'this' : '');
+        //    AI 가 q 를 '이번 주' 로 바꿔 넘길 때가 있다(실측 '월간 요약해줘' → q=이번 주) — 사람이 쓴 원래 질문도 본다
+        var lq = window._qaLoopQuestion, qm = q + ' ' + ((lq && Date.now() - lq.at < 300000) ? String(lq.q || '') : '');
+        var mon = /지난\s*달|전\s*달|저번\s*달|last\s*month/i.test(qm) ? 'last' : (/이번\s*달|금월|월간|한\s*달|this\s*month|monthly/i.test(qm) ? 'this' : '');
         if (mon) {
             var n0 = new Date(), y0 = n0.getFullYear(), m0 = n0.getMonth() - (mon === 'last' ? 1 : 0);
             lo = new Date(y0, m0, 1).getTime(); hi = new Date(y0, m0 + 1, 0).getTime();
