@@ -117,6 +117,9 @@
         if (mats.length) {
             add('sap', 3, '자재번호 형태 ' + mats[0]);
             if (hay && hay.indexOf(mats[0]) >= 0) add('project', 2, '이 번호가 프로젝트 데이터에도 있음');
+            // 🔢 [2026-12-11 자동 신호] 6자리 숫자 하나만 보냈더니 '자동' 으로 빠져 AI 가 "의미를 파악하기 어려운 숫자"
+            //    라고 답했고, 사람이 분류를 SAP 로 바꾸고서야 ZMM009 표+자재 메뉴가 나왔다. 번호만 보낸 질문은 자재 조회다.
+            if (/^[\s,;\/]*(\d{5,8}[\s,;\/]*)+$/.test(q) && q.replace(/\D/g, '').length === mats.join('').length) add('sap', 3, '자재번호만 입력');
         }
         var caps = window._qaMatchCapabilities ? window._qaMatchCapabilities(q) : [];
         if (caps.length && caps[0].score >= 0.5) add('sap', Math.min(4, Math.round(caps[0].score * 4)), 'SAP 기능 키워드: ' + caps[0].title);
