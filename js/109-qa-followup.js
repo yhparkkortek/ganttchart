@@ -90,7 +90,7 @@
         var inp = document.getElementById('gantt-qa-input');
         if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
         if (inp) inp.value = '';
-        H.push({ role: 'user', text: q });
+        H.push({ role: 'user', text: window._qaFuOrigQ || q }); window._qaFuOrigQ = null;
         H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
         if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
         if (inp) inp.focus();
@@ -313,6 +313,7 @@
         var w = async function () {
             var inp = document.getElementById('gantt-qa-input');
             var q = inp ? inp.value.trim() : '';
+            window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             if (q && localStorage.getItem('gantt_qa_followup_off') !== '1') {
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
@@ -323,7 +324,7 @@
                 var rwC = null; try { rwC = window._qaRowContextRewrite(inp ? inp.value.trim() : q); } catch (e) { rwC = null; }
                 if (rwC && inp) { if (!window._qaFuOrigQ) window._qaFuOrigQ = q; inp.value = rwC; }
                 var q2 = inp ? inp.value.trim() : q, mailAns = null, detAns = null;
-                try { mailAns = window._qaRowMailAnswer(q2); } catch (e) { mailAns = null; }
+                if (!/초안|작성해|써\s*줘|보내|답장|회신해/.test(q2)) { try { mailAns = window._qaRowMailAnswer(q2); } catch (e) { mailAns = null; } }
                 if (mailAns) { push(q2, mailAns); return; }
                 try { detAns = window._qaRowDetailAnswer(q2); } catch (e) { detAns = null; }
                 if (detAns) { push(q2, detAns); return; }
