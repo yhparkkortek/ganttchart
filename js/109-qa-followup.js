@@ -218,7 +218,8 @@
         }
         // ① 걸러 보이기
         if (QA_FOLLOWUP.only.test(q)) {
-            if (!hit.length) return { local: T('⚠️ 앞 답 ' + rows.length + '줄 중 "' + terms.join(' ') + '" 이 든 줄이 없습니다.', 'No matching rows.') };
+            // 🧠 [2026-12-11 실측] "그 중 고객 관련된 것만" — 글자가 그대로 든 줄이 없다고 끝났다. 뜻으로 골라야 하니 앞 답 줄을 붙여 AI 가 고르게(추론 — 도구 안 부름)
+            if (!hit.length) return { q: '#추론 앞 답의 아래 줄 중 "' + terms.join(' ') + '" 에 해당하는 것만 뜻으로 골라 #G 번호를 그대로 살려 보여줘(해당하는 게 없으면 없다고, 줄에 없는 내용은 지어내지 말 것):\n' + rows.slice(0, 40).map(function (r) { return '- ' + String(r.text).slice(0, 220); }).join('\n') };
             var L = ['🔗 **' + T('앞 답에서 "' + terms.join(' ') + '" 줄만', 'Rows with "' + terms.join(' ') + '"') + '** — ' + hit.length + T('건 / ' + rows.length + '건', ' of ' + rows.length), ''];
             if (R.head && hit[0].cells) {
                 L.push('| ' + R.head.join(' | ') + ' |', '|' + '---|'.repeat(R.head.length));

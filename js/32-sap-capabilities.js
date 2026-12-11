@@ -1063,7 +1063,8 @@
           en: 'News is out of scope — this app only looks at project data, SAP and mail.' }
     ];
     // 이 단어들이 같이 있으면 "업무 맥락"으로 보고 범위 밖 판정을 하지 않는다
-    var _OOS_WORK_HINT = /#?G\d|\d{5,}|자재|프로젝트|업무|일정|간트|gantt|sap|메일|발주|구매|재고|알람|공지|보고/i;
+    // [2026-12-11 실측] "환율 오르면 우리 재료비에 어떤 영향" — 시세를 묻는 게 아니라 영향을 추론하는 질문인데 '환율' 로 막혔다. 원가·영향 말이 있으면 AI 로
+    var _OOS_WORK_HINT = /#?G\d|\d{5,}|자재|재료비|원가|단가|판가|프로젝트|업무|일정|간트|gantt|sap|메일|발주|구매|재고|알람|공지|보고|영향|미치|대응|리스크|전망|우리/i;
 
     /** 범위 밖 질문이면 즉답 문구를, 아니면 null. (AI 호출 전에 확인) */
     window._qaOutOfScopeAnswer = function (text) {
