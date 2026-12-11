@@ -767,6 +767,17 @@
         if (!units.length) return { count: 0, summary: '프로젝트 ' + src.label + ' 에 고객 사양 표가 없다.' };
         var wantU = units.filter(function (u) { return u && new RegExp('(^|[^A-Za-z])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)', 'i').test(q); });
         if (wantU.length) units = wantU;
+        // ⚖️ [2026-12-12 실측] "STELLAR MVD 와 TVD 고객 사양 차이" — 찾을 말('차이')로 줄을 찾아 0건, 메일 업무로 답했다. 모델이 둘 이상이고 차이·비교를 물으면 같은 줄끼리 값을 맞대 다른 줄만 적는다
+        if (wantU.length >= 2 && /차이|비교|다른|다르|vs|대비/i.test(q)) {
+            var rowsOf = function (u) { var m = {}, order = [], lt = ''; (by[u] || []).forEach(function (r) { if (!r) return; var ty = String(r.type || '').trim(), sb = String(r.sub || '').trim(); if (ty) lt = ty; var lb = sb ? (lt && lt !== sb ? lt + ' ▸ ' + sb : sb) : ty; if (!lb) return; var k = lb, n = 2; while (m[k] !== undefined) k = lb + ' #' + (n++); m[k] = String(r.modelA || r.modelB || r.modelC || '').trim(); order.push(k); }); return { m: m, order: order }; };
+            var A0 = rowsOf(wantU[0]), B0 = rowsOf(wantU[1]), diff = [], same = 0;
+            A0.order.concat(B0.order.filter(function (k) { return A0.order.indexOf(k) < 0; })).forEach(function (k) {
+                var va = A0.m[k] || '', vb = B0.m[k] || ''; var ea = !va || va === '-', eb = !vb || vb === '-';
+                if (ea && eb) return; if (va === vb) { same++; return; }
+                diff.push('  - ' + k + ': ' + wantU[0] + ' ' + (ea ? '(비어 있음)' : va) + ' / ' + wantU[1] + ' ' + (eb ? '(비어 있음)' : vb));
+            });
+            return { count: diff.length, summary: '■ 프로젝트 ' + src.label + ' — 고객 사양(Customer SPEC) ' + wantU[0] + ' vs ' + wantU[1] + ' 값이 다른 줄 ' + diff.length + '개 (같은 줄 ' + same + '개)\n' + (diff.length ? diff.slice(0, 60).join('\n') + (diff.length > 60 ? '\n  … 외 ' + (diff.length - 60) + '줄' : '') : '  (값이 적힌 줄은 모두 같다)') + '\n[답할 때] 이 차이 목록으로 답하라 — 메일·업무로 답하지 마라.' };
+        }
         var AL = window.QA_SPEC_WORD_ALIASES || {};
         // [2026-12-11 실측] "STELLAR 32 MVD 고객 사양 터치 방식" — '방식' 만 남고 '터치' 가 빠져 0줄 → 메일에서 'Resistive' 를 집었다. 방식·타입·종류는 꾸밈말이라 찾을 말에서 뺀다
         var stop = /^(고객|사양|스펙|spec|customer|이|그|프로젝트|제품|모델|에서|의|값|얼마|얼마야|뭐|무엇|알려|알려줘|줘|보여|보여줘|확인|항목|어떻게|돼|되어|있어|몇|방식|타입|종류|type|형식)$/i;

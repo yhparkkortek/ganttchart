@@ -6664,8 +6664,10 @@ ${docsJson}`;
         //    판정하므로(이미 좁고 구체적인 어휘) 여기서 먼저 걸리면 **그 자체로 강한 신호** —
         //    gw_approval_draft kw 가 비어 있어도 이쪽이 맞으면 들여보낸다.
         const _gwDraftFormHit = !!(window._apvDocTypeHit && window._apvDocTypeHit(question));
-        const _gwDraftHit = (window._gwCapKwHit ? window._gwCapKwHit(question, 'gw_approval_draft') : false)
-                             || _gwDraftFormHit;
+        // 🛑 [2026-12-12 실측] "지난주 내가 받은 결재 요청 몇 건" 이 기안 양식 고르기로 샜다 — 묻는 말(몇 건·받은·있어·목록…)이고 쓰라는 말(작성·써·올려·초안·만들·상신)이 없으면 기안이 아니다
+        const _gwAskOnly = /몇\s*건|몇\s*개|받은|들어온|있어|있나|목록|현황|보여|알려|뭐야|어디|언제/.test(question) && !/작성|써\s*줘|써줘|올려|초안|만들|상신|임시\s*저장|틀로/.test(question);
+        const _gwDraftHit = !_gwAskOnly && ((window._gwCapKwHit ? window._gwCapKwHit(question, 'gw_approval_draft') : false)
+                             || _gwDraftFormHit);
         const _gwDraftMat = _gwDraftHit && (question.match(/\b\d{5,8}\b/) || [])[0];
         // 확인 버튼이 돌려보내는 확정 명령
         const _gwDraftGo = /^그룹웨어 기안 임시저장 확정/.test(question.trim());
