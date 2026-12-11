@@ -444,7 +444,7 @@ window.panelCompareOpenAddModal = async function() {
             </div>
             <div style="padding:12px 16px; border-bottom:1px solid #eee; flex-shrink:0;">
                 <input id="pc-add-search" type="text" placeholder="${_en ? 'Search library by model name...' : '라이브러리에서 모델명 검색...'}" style="width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid #ced4da; border-radius:6px; font-size:13px;" oninput="window._pcRenderLibList(this.value)">
-                <div id="pc-add-lib-list" style="margin-top:8px; max-height:300px; overflow-y:auto; border:1px solid #eef1f3; border-radius:6px;"></div>
+                <div id="pc-add-lib-list" style="margin-top:8px; max-height:320px; overflow-y:auto; border:1px solid #eef1f3; border-radius:6px;"></div>
             </div>
             <div style="padding:12px 16px; flex:1; overflow-y:auto; display:flex; flex-direction:column; min-height:0;">
                 <div id="pc-add-extract-label" style="font-size:12px; font-weight:bold; color:#555; margin-bottom:6px;">${_en ? 'Or extract a new panel with AI' : '또는 새 패널을 AI로 추출'}</div>
@@ -500,12 +500,47 @@ window.panelCompareOpenAddModal = async function() {
     window._pcRenderLibList('');
 };
 
+// 🧩 [2026-12-11 사용자 요청 "KTK 6자리 PN / 디스크립션 / 제조사 도표 — 규칙 통일"] 주요부품 ➕ 추가 창의 라이브러리 목록을
+//    PANEL(아래)·AD BD 외 구분(js/22e)이 **같은 표 한 벌**로 그린다. rows: [{pn, desc, maker, add:'js', del:'js'|''}]
+//    PN 은 Item Code 의 6자리 숫자(없으면 '—'), 디스크립션은 Item Description(없으면 이름), 제조사는 Brand.
+//    표는 앱 공용 표 모양(.concept-table — 머리글 팔레트·제브라·칸 선), 머리글은 목록 상자 안에서 붙박이.
+window._partsLibPn = function (specs, model) {
+    const raw = String((specs && specs['Item Code']) || '') + ' ' + String(model || '');
+    const m = raw.match(/(?:^|\D)(\d{6})(?!\d)/);
+    return m ? m[1] : '';
+};
+window._partsLibTableHtml = function (rows, opt) {
+    const _en = window._currentLang === 'en';
+    const hasDel = rows.some(function (r) { return r.del; });
+    const th = 'position:sticky; top:0; z-index:1;';
+    return '<table class="concept-table ui-hover-rows" style="width:100%; table-layout:fixed; border-collapse:collapse; margin:0;">'
+        + '<colgroup><col style="width:74px;"><col><col style="width:28%;"><col style="width:58px;">' + (hasDel ? '<col style="width:36px;">' : '') + '</colgroup>'
+        + '<thead><tr>'
+        + '<th style="' + th + '">' + (_en ? 'KTK PN' : 'KTK PN') + '</th>'
+        + '<th style="' + th + '">' + (_en ? 'Description' : '디스크립션') + '</th>'
+        + '<th style="' + th + '">' + (_en ? 'Maker' : '제조사') + '</th>'
+        + '<th style="' + th + '"></th>' + (hasDel ? '<th style="' + th + '"></th>' : '')
+        + '</tr></thead><tbody>'
+        + rows.map(function (r) {
+            const desc = String(r.desc || '');
+            const maker = String(r.maker || '');
+            return '<tr>'
+                + '<td onclick="' + escapeHtml(r.add) + '" style="cursor:pointer; text-align:center; white-space:nowrap;">' + (r.pn ? escapeHtml(r.pn) : '<span style="color:#bbb;">—</span>') + '</td>'
+                + '<td onclick="' + escapeHtml(r.add) + '" title="' + escapeHtml(desc) + '" style="cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeHtml(desc) + '</td>'
+                + '<td onclick="' + escapeHtml(r.add) + '" title="' + escapeHtml(maker) + '" style="cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#555;">' + escapeHtml(maker) + '</td>'
+                + '<td onclick="' + escapeHtml(r.add) + '" style="cursor:pointer; text-align:center; white-space:nowrap; color:var(--ui-accent, #00707d);">' + (_en ? '+ Add' : '+ 추가') + '</td>'
+                + (hasDel ? '<td style="text-align:center; padding:4px;">' + (r.del ? '<button type="button" onclick="event.stopPropagation(); ' + escapeHtml(r.del) + '" title="' + (_en ? 'Permanently delete from the shared library' : '공용 라이브러리에서 완전히 삭제') + '" style="width:20px; height:20px; padding:0; background:#fbe4e2; border:1px solid #eeb0ac; color:#b1432f; border-radius:4px; font-size:10px; cursor:pointer;">🗑️</button>' : '') + '</td>' : '')
+                + '</tr>';
+        }).join('')
+        + '</tbody></table>'
+        + (opt && opt.foot ? '<div style="padding:6px 8px; font-size:11px; color:#888; border-top:1px solid #eee;">' + opt.foot + '</div>' : '');
+};
 // 💡 [2026-08-27] 모델명뿐 아니라 제조사(Panel Brand)·인치(Diagonal Size)로도 검색되게 확장 —
 //    검색어를 공백으로 나눠 각 단어를 모델명/브랜드/인치 어디서든 찾으면 되는 AND 매칭이라,
 //    "BOE 15.6"처럼 여러 조건을 같이 입력해도(단어 순서·필드 구분 없이) 전부 만족하는 패널만 남는다.
 window._pcLibSearchHaystack = function(p) {
     const specs = p.specs || {};
-    return [p.model, p.brand, specs['Panel Brand'], specs['Diagonal Size'], specs['Panel Type']]
+    return [p.model, p.brand, specs['Panel Brand'], specs['Diagonal Size'], specs['Panel Type'], specs['Item Code'], specs['Item Description']]
         .filter(Boolean).join(' ').toLowerCase();
 };
 window._pcRenderLibList = function(filterText) {
@@ -531,21 +566,16 @@ window._pcRenderLibList = function(filterText) {
     // 💡 [버그 수정] 이 목록은 event.stopPropagation()이 걸린 모달 박스(pc-add-box) 안에 있어서,
     //    document 전역 클릭 위임(data-pc-lib-add)이 여기까지 절대 도달하지 못한다(전파가 그 박스에서
     //    끊김). 그래서 이 안의 버튼만은 위임 대신 직접 onclick으로 호출한다.
-    list.innerHTML = filtered.map(function(p) {
-        const size = (p.specs && p.specs['Diagonal Size'] && p.specs['Diagonal Size'] !== '-') ? p.specs['Diagonal Size'] : '';
-        const meta = [p.brand, size].filter(Boolean).join(' · ');
-        return `<div onclick="window.panelCompareAddFromLibrary(${escapeHtml(JSON.stringify(p.model))})" style="padding:6px 8px; border-bottom:1px solid #f0f0f0; cursor:pointer; font-size:12.5px; display:flex; justify-content:space-between;"
-            onmouseover="this.style.background='#f4f8fc'" onmouseout="this.style.background='transparent'">
-            <span><b>${escapeHtml(p.model)}</b> <span style="color:#888;">${escapeHtml(meta)}</span></span>
-            <span style="color:#2c5f8a;">${_en ? '+ Add' : '+ 추가'}</span>
-        </div>`;
-    }).join('')
+    const rows = filtered.map(function(p) {
+        const sp = p.specs || {};
+        const size = (sp['Diagonal Size'] && sp['Diagonal Size'] !== '-') ? sp['Diagonal Size'] : '';
+        const desc = (sp['Item Description'] && sp['Item Description'] !== '-') ? sp['Item Description'] : [p.model, size].filter(Boolean).join(' · ');
+        return { pn: window._partsLibPn(sp, p.model), desc: desc, maker: p.brand || sp['Panel Brand'] || '',
+                 add: 'window.panelCompareAddFromLibrary(' + JSON.stringify(p.model) + ')' };
+    });
     // 몇 개가 있는지는 보여준다 — 이제 자르지 않으니 "더 있나?" 하고 의심할 필요가 없다.
-    + `<div style="padding:6px 8px; font-size:11px; color:#888; border-top:1px solid #eee;">
-         ${_en ? filtered.length + ' panel(s)' + (terms.length ? ' of ' + (lib.panels || []).length : '')
-               : (terms.length ? '전체 ' + (lib.panels || []).length + '개 중 ' + filtered.length + '개'
-                               : filtered.length + '개')}
-       </div>`;
+    list.innerHTML = window._partsLibTableHtml(rows, { foot: _en ? filtered.length + ' panel(s)' + (terms.length ? ' of ' + (lib.panels || []).length : '')
+               : (terms.length ? '전체 ' + (lib.panels || []).length + '개 중 ' + filtered.length + '개' : filtered.length + '개') });
 };
 
 // 💡 [2026-08-25 신규] 패널 데이터시트는 대부분 PDF라 텍스트 붙여넣기만으론 불편하다는 요청 —

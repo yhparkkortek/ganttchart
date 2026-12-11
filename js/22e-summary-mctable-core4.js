@@ -547,7 +547,7 @@ window.elecCompareOpenAddModal = async function(type) {
             </div>
             <div style="padding:12px 16px; border-bottom:1px solid #eee; flex-shrink:0;">
                 <input id="ep-add-search" type="text" placeholder="${_en ? 'Search library...' : '라이브러리에서 검색...'}" style="width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid #ced4da; border-radius:6px; font-size:13px;" oninput="window._epRenderLibList(this.value)">
-                <div id="ep-add-lib-list" style="margin-top:8px; max-height:300px; overflow-y:auto; border:1px solid #eef1f3; border-radius:6px;"></div>
+                <div id="ep-add-lib-list" style="margin-top:8px; max-height:320px; overflow-y:auto; border:1px solid #eef1f3; border-radius:6px;"></div>
             </div>
             <div style="padding:12px 16px; flex:1; overflow-y:auto; display:flex; flex-direction:column; min-height:0;">
                 <div style="font-size:12px; font-weight:bold; color:#555; margin-bottom:6px;">📷 ${_en ? 'Photos (saved to the NAS — no limit)' : '사진 (NAS에 저장 — 개수 제한 없음)'}</div>
@@ -714,7 +714,7 @@ window._epRenderLibList = function(filterText) {
     const toks = window._searchTokens ? window._searchTokens(q) : (q ? [q] : []);
     const filtered = (lib.items || []).filter(function(p) {
         if (!toks.length) return true;
-        const hay = [p.model, window._epPartNameOf ? window._epPartNameOf(p.specs) : '', (p.specs && p.specs['Brand']) || ''].join(' \u0001 ');
+        const hay = [p.model, window._epPartNameOf ? window._epPartNameOf(p.specs) : '', (p.specs && p.specs['Brand']) || '', (p.specs && p.specs['Item Code']) || '', (p.specs && p.specs['Item Description']) || ''].join(' \u0001 ');
         return window._searchMatchAll ? window._searchMatchAll(hay, toks) : hay.toLowerCase().indexOf(q) !== -1;
     });
     if (!filtered.length) {
@@ -726,16 +726,16 @@ window._epRenderLibList = function(filterText) {
     //    UI가 없었다(window._epLibRemoveEntry 함수 자체는 있었지만 "이름 변경" 흐름에서만 내부적으로
     //    쓰이고 있었음). 각 행에 🗑️ 삭제 버튼을 추가 — event.stopPropagation()으로 행 클릭(추가)과
     //    분리해서, 삭제 버튼만 눌렀을 때는 추가되지 않게 한다.
-    list.innerHTML = filtered.map(function(p) {
-        return `<div style="padding:6px 8px; border-bottom:1px solid #f0f0f0; font-size:12.5px; display:flex; justify-content:space-between; align-items:center;"
-            onmouseover="this.style.background='#f4f8fc'" onmouseout="this.style.background='transparent'">
-            <span onclick="window.elecCompareAddFromLibrary(${escapeHtml(JSON.stringify(type))}, ${escapeHtml(JSON.stringify(p.model))})" style="cursor:pointer; flex:1; min-width:0;">
-                <b>${escapeHtml(window._epPartNameOf(p.specs) || p.model)}</b> <span style="color:#888;">${escapeHtml((p.specs && p.specs['Brand']) || '')}</span>
-            </span>
-            <span onclick="window.elecCompareAddFromLibrary(${escapeHtml(JSON.stringify(type))}, ${escapeHtml(JSON.stringify(p.model))})" style="color:#2c5f8a; cursor:pointer; flex-shrink:0; margin-left:8px;">${_en ? '+ Add' : '+ 추가'}</span>
-            <button type="button" onclick="event.stopPropagation(); window._epDeleteLibEntry(${escapeHtml(JSON.stringify(type))}, ${escapeHtml(JSON.stringify(p.model))});" onmouseover="this.style.background='#f5c2bd'; this.style.borderColor='#e08f87';" onmouseout="this.style.background='#fbe4e2'; this.style.borderColor='#eeb0ac';" title="${_en ? 'Permanently delete from the shared library' : '공용 라이브러리에서 완전히 삭제'}" style="flex-shrink:0; margin-left:6px; background:#fbe4e2; border:1px solid #eeb0ac; color:#b1432f; border-radius:4px; font-size:11px; font-weight:bold; cursor:pointer; padding:2px 6px; transition:background .15s, border-color .15s;">🗑️</button>
-        </div>`;
-    }).join('');
+    // 🧩 [2026-12-11] PANEL 과 같은 표(js/22d _partsLibTableHtml) — KTK PN · 디스크립션 · 제조사
+    const rows = filtered.map(function(p) {
+        const sp = p.specs || {};
+        const desc = (sp['Item Description'] && sp['Item Description'] !== '-') ? sp['Item Description'] : (window._epPartNameOf(sp) || p.model);
+        return { pn: window._partsLibPn(sp, p.model), desc: desc, maker: sp['Brand'] || '',
+                 add: 'window.elecCompareAddFromLibrary(' + JSON.stringify(type) + ', ' + JSON.stringify(p.model) + ')',
+                 del: 'window._epDeleteLibEntry(' + JSON.stringify(type) + ', ' + JSON.stringify(p.model) + ')' };
+    });
+    list.innerHTML = window._partsLibTableHtml(rows, { foot: _en ? filtered.length + ' item(s)' + (toks.length ? ' of ' + (lib.items || []).length : '')
+               : (toks.length ? '전체 ' + (lib.items || []).length + '개 중 ' + filtered.length + '개' : filtered.length + '개') });
 };
 
 // 💡 [2026-08-28 신규] 위 🗑️ 버튼의 실행부 — 공용 라이브러리(Drive)에서 항목을 완전히 삭제한다.

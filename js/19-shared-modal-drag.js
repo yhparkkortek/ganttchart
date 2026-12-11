@@ -579,7 +579,9 @@ window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-moda
                          // 📄 Document 페이지(js/67·69) — 라벨 도안 · 리비전 VS · 광학 측정 불러오기 · 그룹웨어 의뢰서 찾기 · 문서 불러오기 미리보기 · 지원 해상도 · EDID
                          'doclabelart-box', 'docrevvs-box', 'docopt-box', 'docgw-box', 'docimp-box', 'respick-box', 'resedid-box',
                          // 🧱 PARTS ▸ BOM(js/38, 2026-11-30) — SPEC 비교표와 나란히 보게
-                         'elec-bom-box'];
+                         'elec-bom-box',
+                         // 🧩 [2026-12-11 사용자 요청] 주요부품 ➕ 추가 창(PANEL·AD BD·… 라이브러리 검색) — 같은 여백 맞춤
+                         'pc-add-box', 'ep-add-box'];
 window.MODAL_FIT_POLICY = { side: 'right', minHalfW: 640, gapDefault: 10, minW: 600, minPageW: 560, minFloorW: 420 };
 // 📏 창별 최소 폭(px) — 없으면 위 minW. 표가 넓은 창만 적는다(js/88 업무 묶음: 9칸 업무 표).
 window.MODAL_FIT_MIN_W = window.MODAL_FIT_MIN_W || { 'wb-box': 920 };
