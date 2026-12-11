@@ -112,6 +112,19 @@
                 if (cand.length === 1) return { q: q.replace(matRef[0], cand[0]) };
             }
         }
+        // "STELLAR 지연 업무 중에 가장 오래된 것" → "그거 왜 늦어졌어" — 앞 질문이 가장·제일·첫 을 물었으면 앞 답 첫 줄, 줄이 하나면 그 줄
+        var itM = /^(그거|그것|그\s*업무|그\s*건|이거|이것)\s*/.exec(q);
+        if (itM && !/#G\d+/.test(q)) {
+            var aI = lastAnswer();
+            if (aI) {
+                var HI = window._ganttQaHistory || [], pq = '';
+                for (var k = aI.i - 1; k >= 0; k--) { if (HI[k] && HI[k].role === 'user') { pq = String(HI[k].text || ''); break; } }
+                var RI = rowsOf(aI).rows, pick = null;
+                if (RI.length === 1) pick = RI[0]; else if (RI.length && /가장|제일|최고|첫|맨\s*위|top/i.test(pq)) pick = RI[0];
+                var pid = pick ? idOf(pick) : '';
+                if (pid) return { q: q.replace(itM[0], pid + ' ') };
+            }
+        }
         var hasRef = QA_FOLLOWUP.ref.test(q), hasWho = QA_FOLLOWUP.who.test(q);
         var ordM = /(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(번째|번\s*째)|(\d{1,2})\s*번\s*(째|업무|이슈|줄|항목|것|거)?(?![0-9])/.exec(q);
         if (!hasRef && !hasWho && !(ordM && /번째|번\s*(업무|이슈|줄|항목)/.test(q))) return null;
@@ -203,6 +216,28 @@
         var t = (mc && mc.core) || c.split('\n').filter(function (l) { return l.trim() && !/^\[(출처|담당구분)\]/.test(l); })[0] || '';
         return String(t).replace(/^\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
     }
+    // ✉️❓ [2026-12-11 실측] "#G1058 담당자한테 확인 메일 초안 써줘" → "#G1058 로 검색 0건" · "그거 왜 늦어졌어" → 일반 지식 답.
+    //    '#G번호 + 메일 초안' 은 담당자 이름·업무 이름·핵심 내용을 채운 문장으로, '#G번호 + 왜·원인' 은 그 줄의 기간·상태·내용을 붙여 넘긴다(AI 는 그 사실로 답한다)
+    window._qaRowContextRewrite = function (q) {
+        var m = /#G(\d+)/.exec(q); if (!m) return null;
+        var mailW = /메일|이메일|mail/i.test(q) && /초안|써|작성|보내/.test(q), whyW = /왜|원인|이유|늦어|밀린|지연된/.test(q);
+        if (!mailW && !whyW) return null;
+        var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
+        var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
+        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
+        var core = coreOf(row);
+        if (mailW) {
+            var names = (String(who).match(/[가-힣]{2,4}/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
+            if (!names.length) return null;
+            return q.replace(/#G\d+\s*(업무\s*)?(의\s*)?(담당자?\s*)?(한테|에게|께)?/, names.join(', ') + ' 에게 #G' + g + ' "' + nm + '" 건 ')
+                + (core ? ' (업무 내용: ' + core.slice(0, 140) + ')' : '');
+        }
+        var st = ci.status >= 0 ? String(row[ci.status] || '') : '', stL = window._ganttStatusLabel ? window._ganttStatusLabel(st) : st;
+        var dS = ci.start >= 0 ? String(row[ci.start] || '').slice(0, 10) : '', dE = ci.end >= 0 ? String(row[ci.end] || '').slice(0, 10) : '';
+        var cont = ci.content >= 0 ? String(row[ci.content] || '').replace(/\s+/g, ' ').slice(0, 300) : '';
+        return q + ' — [#G' + g + ' "' + nm + '" · 담당 ' + (who || '-') + ' · 기간 ' + dS + '~' + dE + ' · 상태 ' + (stL || '-') + (cont ? ' · 상세: ' + cont : ' · 상세내용 칸 비어 있음') + ']'
+            + ' 이 사실과 같은 단계의 앞뒤 업무만 근거로 답하고, 기록에 이유가 없으면 "간트에 늦어진 이유가 적혀 있지 않다" 고 먼저 말한 뒤 짐작은 "추정" 으로 표시해라.';
+    };
     window._qaRowDetailAnswer = function (q) {
         var m = /#G(\d+)/.exec(q);
         if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워/.test(q)) return null;
@@ -285,6 +320,8 @@
                     window._qaFuOrigQ = q;
                     inp.value = res.q;
                 }
+                var rwC = null; try { rwC = window._qaRowContextRewrite(inp ? inp.value.trim() : q); } catch (e) { rwC = null; }
+                if (rwC && inp) { if (!window._qaFuOrigQ) window._qaFuOrigQ = q; inp.value = rwC; }
                 var q2 = inp ? inp.value.trim() : q, mailAns = null, detAns = null;
                 try { mailAns = window._qaRowMailAnswer(q2); } catch (e) { mailAns = null; }
                 if (mailAns) { push(q2, mailAns); return; }
@@ -292,7 +329,14 @@
                 if (detAns) { push(q2, detAns); return; }
             }
             var n0 = (window._ganttQaHistory || []).length;
+            var sentQ = inp ? inp.value.trim() : '', shownQ = window._qaFuOrigQ; window._qaFuOrigQ = null;
             var ret = await orig.apply(this, arguments);
+            // 바꿔 쓴 긴 문장(담당자·업무 내용·지시를 채운 것)은 AI 에만 — 말풍선에는 사람이 친 질문을 그대로 보인다
+            if (shownQ && sentQ && shownQ !== sentQ) {
+                var HQ = window._ganttQaHistory || [], fixed = false;
+                for (var j = n0; j < HQ.length; j++) if (HQ[j] && HQ[j].role === 'user' && HQ[j].text === sentQ) { HQ[j].text = shownQ; fixed = true; }
+                if (fixed && window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+            }
             if (localStorage.getItem('gantt_qa_followup_off') !== '1') window._qaEnrichTables(n0);
             return ret;
         };
