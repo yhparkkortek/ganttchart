@@ -151,7 +151,7 @@
         { re: /지원\s*해상도|해상도\s*(목록|몇|스펙|spec)|resolution\s*spec|edid/i, id: 'qa_project_resolution', argsFrom: function (q) { return { q: q }; } },
         { re: /문서.{0,10}(안\s*쓴|안\s*채운|작성\s*(현황|안|상태)|비어|빈|남은|뭐\s*남)|(안\s*쓴|미작성).{0,6}문서|라벨\s*사양.{0,12}(몇|목록|개수|뭐)/, not: /결재|기안|그룹웨어/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         // 📄 [2026-12-11 실측] "STELLAR TVD 패널 사양서 NAS에 있어?" — 그룹웨어 자료실(/HQ)을 뒤지다 500. 부품 사양서는 NAS PARTS/<구분> 에 있다
-        { re: /사양서|스펙\s*(문서|파일)|spec\s*(sheet|문서|파일)|데이터\s*시트|datasheet/i, not: /고객\s*사양|customer\s*spec|product\s*spec|모델\s*명세|작성|써\s*줘|만들/i, id: 'qa_part_spec_files', argsFrom: function (q) { return { q: q }; } },
+        { re: /사양서|스펙\s*(문서|파일)|spec\s*(sheet|문서|파일)|데이터\s*시트|datasheet/i, not: /고객\s*사양|customer\s*spec|product\s*spec|모델\s*명세|라벨|label|작성|써\s*줘|만들/i, id: 'qa_part_spec_files', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "BOM 에 커넥터 뭐 써" 를 M.C 표에서 찾고 0줄 — 저장된 BOM 을 본다
         { re: /\bbom\b|비오엠|자재\s*명세/i, not: /sap.{0,6}(조회|전개|다시)|새로\s*(받|조회)/i, id: 'qa_project_bom', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자" → JIRA, "이 제품에 쓰인 패널" → Project list 전체
