@@ -22,7 +22,7 @@
         var H = window._ganttQaHistory || [];
         for (var i = H.length - 1; i >= 0; i--) {
             var m = H[i];
-            if (!m || m.role !== 'ai' || m.pending || m.error) continue;
+            if (!m || m.role !== 'ai' || m.pending || m.error || m.viz || m.tgResult) continue;   // 그림 말풍선·텔레그램 안내는 답이 아니다
             var t = String(m.text || '');
             if (/^\s*(📄|📱|📂|⏳)/u.test(t)) continue;
             return { m: m, i: i, text: t };
