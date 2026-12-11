@@ -109,7 +109,9 @@
                 var bold = (aM.text.match(/\*\*\s*`?(\d{6})`?\s*\*\*/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
                 var all = (aM.text.match(/(?:^|[^\d#])(\d{6})(?!\d)/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
                 var uniq = function (arr) { return arr.filter(function (v, i) { return arr.indexOf(v) === i; }); };
-                var cand = uniq(bold).length === 1 ? uniq(bold) : uniq(all);
+                // '자재코드' 라고 적힌 줄의 코드가 하나면 그것(실측: 같은 답에 KTK PN 502573 이 같이 있어 후보가 둘이라 못 바꿨다)
+                var lab = []; aM.text.split('\n').forEach(function (ln) { if (/자재\s*코드|자재번호|품목\s*코드|material/i.test(ln)) (ln.match(/(?:^|[^\d#])(\d{6})(?!\d)/g) || []).forEach(function (x) { lab.push(x.replace(/\D/g, '')); }); });
+                var cand = uniq(bold).length === 1 ? uniq(bold) : uniq(lab).length === 1 ? uniq(lab) : uniq(all);
                 // "그 자재 재고" → "131769 재고" 만으로는 SAP 재고 어휘(재고 얼마·재고 알려…)에 안 걸려 BOM 찾기로 샜다 — 끝이 맨 이름씨면 '알려줘' 를 붙인다
                 if (cand.length === 1) { var nq = q.replace(matRef[0], cand[0]).trim(); if (/(재고|가격|단가|납기|사용처|공급업체|제조사)$/.test(nq)) nq += ' 알려줘'; return { q: nq }; }
             }
