@@ -92,4 +92,49 @@
     }
 
     window._nav = { capture: capture, restore: restore, chip: chip, dropChip: dropChip, flash: flash, activeTab: activeTab };
+
+    // ↩🤖 [2026-12-11 사용자 요청 "AI 문답창에서 JIRA 같은 모달을 열어보고 다시 AI 문답창으로(원래 자리로) 돌아가는 기능"]
+    //    문답 말풍선 안을 누른 뒤 1.5초 안에 새로 뜬 창(body 바로 아래 id 있는 고정 창)이 있으면 화면 아래에 `↩ AI 문답으로` 칩.
+    //    누르면 문답 창을 앞으로 가져오고 누른 그 말풍선·줄로 스크롤해 깜빡인다(열어 둔 창은 그대로). 그 창을 닫으면 저절로 문답 자리로 돌아간다.
+    //    어떤 창이든(JIRA 상세·메일 원문·이슈 카드·부품배치…) 여는 코드를 고치지 않고 붙는다. 끄기 gantt_qa_return_off=1
+    var QA_IDS = ['gantt-qa-modal'];
+    function shown(el) { if (!el || !el.id) return false; var cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden'; }
+    function topIds() { var o = {}; Array.prototype.forEach.call(document.body.children, function (el) { if (el.id && shown(el)) o[el.id] = 1; }); return o; }
+    function dropQaChip() { var c = document.getElementById('qa-return-chip'); if (c) c.remove(); if (window._qaRetTimer) { clearInterval(window._qaRetTimer); window._qaRetTimer = null; } }
+    function backToQa(ctx) {
+        var m = document.getElementById('gantt-qa-modal');
+        if (m && !shown(m) && typeof window.openGanttQaModal === 'function') { try { window.openGanttQaModal(); } catch (e) { /* 무시 */ } }
+        if (typeof window.bringModalToFront === 'function') { try { window.bringModalToFront('gantt-qa-modal'); } catch (e) { /* 무시 */ } }
+        restore(Object.assign({}, ctx, { tab: '' }));
+    }
+    function qaChip(ctx, openedId) {
+        dropQaChip();
+        var el = document.createElement('div');
+        el.id = 'qa-return-chip';
+        el.style.cssText = 'position:fixed; left:50%; bottom:64px; transform:translateX(-50%); z-index:10060; display:flex; align-items:center; gap:2px; background:var(--ui-accent, #2c5f8a); color:#fff; border-radius:18px; box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:12.5px;';
+        el.innerHTML = '<button id="qa-return-go" title="' + esc(T('AI 문답 창의 원래 자리로 돌아갑니다(열어 둔 창은 그대로)', 'Back to the AI Q&A where you were')) + '" style="background:none; border:none; color:#fff; font-weight:700; padding:8px 6px 8px 14px; cursor:pointer; font-size:12.5px;">↩ ' + esc(T('AI 문답으로', 'Back to AI Q&A')) + '</button>'
+            + '<button id="qa-return-x" title="' + esc(T('닫기', 'Dismiss')) + '" style="background:none; border:none; color:#e6eef5; font-size:14px; padding:8px 12px 8px 4px; cursor:pointer;">✕</button>';
+        document.body.appendChild(el);
+        document.getElementById('qa-return-go').onclick = function () { dropQaChip(); backToQa(ctx); };
+        document.getElementById('qa-return-x').onclick = dropQaChip;
+        var t0 = Date.now();
+        window._qaRetTimer = setInterval(function () {
+            var o = document.getElementById(openedId);
+            if (!o || !shown(o)) { dropQaChip(); backToQa(ctx); return; }   // 연 창을 닫으면 저절로 원래 자리로
+            if (Date.now() - t0 > 600000) dropQaChip();
+        }, 700);
+    }
+    document.addEventListener('click', function (ev) {
+        try {
+            if (localStorage.getItem('gantt_qa_return_off') === '1') return;
+            var msgs = document.getElementById('gantt-qa-messages');
+            if (!msgs || !ev.target || !msgs.contains(ev.target)) return;
+            var ctx = capture(), before = topIds(), t0 = Date.now();
+            var poll = setInterval(function () {
+                var now = topIds(), nid = Object.keys(now).find(function (k) { return !before[k] && QA_IDS.indexOf(k) < 0 && k !== 'qa-return-chip' && k !== 'nav-return-chip' && !/toast|tooltip|app-tip|popup|-pop$/i.test(k); });
+                if (nid) { clearInterval(poll); qaChip(ctx, nid); }
+                else if (Date.now() - t0 > 1500) clearInterval(poll);
+            }, 120);
+        } catch (e) { /* 돌아가기 칩은 덤 — 실패해도 원래 동작은 그대로 */ }
+    }, true);
 })();

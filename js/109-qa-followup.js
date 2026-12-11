@@ -125,6 +125,22 @@
                 if (pid) return { q: q.replace(itM[0], pid + ' ') };
             }
         }
+        // 🕘 [2026-12-11 실측] "그 중 가장 최근 것 메일 원문 요약해줘" — 그룹웨어 최근 메일 57건으로 샜다. 앞 답 줄 중 날짜가 가장 늦은 줄(날짜를 못 읽으면 첫 줄)
+        var recM = /(가장|제일)\s*(최근|최신|늦게\s*온|나중)\s*(것|거|건|업무|메일|이슈)?|최신\s*(것|거|건)|마지막\s*(것|거|건|줄)/.exec(q);
+        if (recM && QA_FOLLOWUP.ref.test(q) && !/#G\d+/.test(q)) {
+            var aR = lastAnswer();
+            if (aR) {
+                var RR = rowsOf(aR).rows.filter(function (r) { return idOf(r); });
+                var yr = new Date().getFullYear();
+                var dOf = function (r) { var m2 = /(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\/(\d{1,2})/.exec(r.text); if (!m2) return 0; return m2[1] ? +new Date(+m2[1], +m2[2] - 1, +m2[3]) : +new Date(yr, +m2[4] - 1, +m2[5]); };
+                if (RR.length) {
+                    var best = RR[0], bd = dOf(best);
+                    RR.forEach(function (r) { var d2 = dOf(r); if (d2 > bd) { bd = d2; best = r; } });
+                    var rest2 = q.replace(QA_FOLLOWUP.ref, ' ').replace(recM[0], ' ').replace(/\s+/g, ' ').trim();
+                    return { q: (idOf(best) + ' ' + rest2).trim() };
+                }
+            }
+        }
         var hasRef = QA_FOLLOWUP.ref.test(q), hasWho = QA_FOLLOWUP.who.test(q);
         var ordM = /(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(번째|번\s*째)|(\d{1,2})\s*번\s*(째|업무|이슈|줄|항목|것|거)?(?![0-9])/.exec(q);
         if (!hasRef && !hasWho && !(ordM && /번째|번\s*(업무|이슈|줄|항목)/.test(q))) return null;
