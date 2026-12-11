@@ -1515,6 +1515,9 @@ ${question}
         const row = (typeof globalData !== 'undefined' && globalData) ? globalData[rowIndex] : null;
         const mr = row && row._mailRaw;
         if (!mr) { if (window.showToast) window.showToast(_en ? '⚠️ No original mail saved for this task.' : '⚠️ 이 업무에는 저장된 원본 메일이 없습니다.', 'warning'); return; }
+        // 📧 [2026-12-11 사용자 지적 "원본 메일 모달은 이미 있는 모달을 써줘 — 새로 만든 것 같다"] 업무 보관함·간트와 같은 공용 원문 창(js/14c showMailRawModal)으로.
+        //    그 창은 NAS 원본(.eml)·첨부·[← 돌아가기]까지 갖췄다. 아래 옛 창은 공용 창을 못 불러올 때만(js/14c 가 없을 때) 쓴다
+        if (window.showMailRawModal) { window.showMailRawModal(mr); return; }
         let modal = document.getElementById('ai-mail-view-modal');
         if (!modal) {
             modal = document.createElement('div');
@@ -2259,21 +2262,9 @@ ${question}
             // 💡 [2026-08-31 신규] AI 요약의 👍/👎 피드백 + 일괄개선과 동일한 개념을 AI 문답에도 적용 —
             //    답변 하나하나(m.uid, sendGanttQaMessage에서 부여)에 평가를 남기면, 쌓인 👎 케이스를
             //    [📝 프롬프트 → 🤖 일괄개선]에서 한 번에 모아 프롬프트 개선을 요청할 수 있다.
-            const feedbackHtml = (!isUser && !m.pending && !m.error && m.uid) ? (function() {
-                const fb = window._qaFeedbackFor(m.uid);
-                const goodActive = fb && fb.rating === 'good';
-                const badActive = fb && fb.rating === 'bad';
-                // 🧹 [2026-09-21 UI 정리] 분류 표시 + 피드백을 한 줄로 합침(왼쪽: 분류·⇄ 다시 분류, 오른쪽: 👍👎🚩). 다시 분류 선택지는 ⇄를 눌렀을 때만 펼침.
-                const _routeLeft = (m.route && window._qaRouteInlineHtml) ? window._qaRouteInlineHtml(m) : '';
-                const _routeRow = (m.route && window._qaRerouteRowHtml) ? window._qaRerouteRowHtml(m) : '';
-                return `<div style="display:flex; justify-content:space-between; gap:6px; margin-top:4px; align-items:center; flex-wrap:wrap;"><span>${_routeLeft}</span><span style="display:inline-flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
-                    <span style="font-size:10px; color:#aaa; margin-right:2px;">도움이 되었나요?</span>
-                    <button onclick="window.saveGanttQaFeedback('${m.uid}','good')" style="font-size:11px; padding:2px 8px; border:1px solid #a8dab8; background:${goodActive ? '#c9ecd3' : '#e6f6ea'}; color:#1f7a3d; border-radius:5px; font-weight:bold; cursor:pointer;">👍</button>
-                    <button onclick="window.saveGanttQaFeedback('${m.uid}','bad')" style="font-size:11px; padding:2px 8px; border:1px solid #eeb0ac; background:${badActive ? '#f5c2bd' : '#fbe4e2'}; color:#b1432f; border-radius:5px; font-weight:bold; cursor:pointer;">👎</button>
-                    <button onclick="window._issueOpenReport && window._issueOpenReport('${m.uid}')" title="문제 신고 — 팀 이슈 리포트에 반영됩니다" style="font-size:11px; padding:2px 8px; border:1px solid #ffe08a; background:#fff8e6; color:#7a5210; border-radius:5px; font-weight:bold; cursor:pointer;">🚩</button>
-                    ${badActive ? `<button onclick="window.openQaImproveCommentModal('${m.uid}')" style="font-size:10.5px; padding:2px 8px; border:1px solid #a8dab8; background:#e6f6ea; color:#1f7a3d; border-radius:5px; cursor:pointer; white-space:nowrap;">💡 의견</button>` : ''}
-                </span></div>${_routeRow}`;
-            })() : '';
+            // 🏷 [2026-12-11 사용자 요청] 답변 아래 한 줄: 왼쪽 분류 칩(누르면 그 분류로 다시 답) · 오른쪽 🚩 이슈 리포트. 👍👎 는 쓰임이 없어 뺐다(옛 평가 기록은 그대로)
+            const feedbackHtml = (!isUser && !m.pending && !m.error && !m.viz && !m.tgResult && !/^\s*(📄|📱|📂|⏳)/u.test(String(m.text || '')) && window._qaChipRowHtml)
+                ? window._qaChipRowHtml(m, _histIdx) : '';
             // 💡 [2026-09-08 신규] 재질문 패턴 감지 힌트 — 방금 질문이 이 답변 직후에 나온 이전 질문과
             //    거의 같으면(window._ganttQaCheckReaskPattern) "이 답변에 문제가 있었을 수도 있다"고
             //    알려주고, 사람이 확인하면 그대로 👎 피드백으로 기록한다(AI 호출 없이 기존 피드백/

@@ -158,7 +158,7 @@
     // 📧 "#G1043 … 메일 원문 요약해줘" — 열린 프로젝트 줄의 메일 머리·메일 분석 내용·원문 앞부분(AI 0회). 그룹웨어 메일함으로 새지 않게
     window._qaRowMailAnswer = function (q) {
         var m = /#G(\d+)/.exec(q);
-        if (!m || !/메일|원문|mail/i.test(q) || !/요약|원문|보여|내용|알려/.test(q)) return null;
+        if (!m || !/메일|원문|mail/i.test(q) || !/요약|원문|보여|내용|알려|자세히|상세/.test(q)) return null;
         var gd = window.globalData || [], ci = window.colIdx || {}, row = gd[+m[1]];
         if (!row || !row._mailRaw) return null;
         var mr = row._mailRaw, c = ci.content >= 0 ? String(row[ci.content] || '') : '';

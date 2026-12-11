@@ -247,6 +247,34 @@
         return '<div id="qa-reroute-' + esc(m.uid) + '" style="display:none; justify-content:flex-end; align-items:center; gap:6px; margin-top:3px; font-size:10.5px; color:#888; flex-wrap:wrap;">' +
             '<span>' + esc(T('다시 분류:', 'Retry as:')) + '</span>' + btns + '</div>';
     };
+    // 🏷 [2026-12-11 사용자 요청] 답변 아래 한 줄 — 왼쪽: 분류 칩 셋(🏭 SAP · 📊 프로젝트 · 💡 추론, 지금 분류는 채워서) · 오른쪽: 🚩 이슈 리포트.
+    //    다른 칩을 누르면 같은 질문을 그 분류로 다시 답한다(⇄ 를 눌러 펼치던 단계·👍👎 는 없앴다)
+    window._qaChipRowHtml = function (m, idx) {
+        var H = window._ganttQaHistory || [], q = m.question || '';
+        if (!q) for (var k = idx - 1; k >= 0; k--) { if (H[k] && H[k].role === 'user') { q = H[k].text; break; } }
+        q = String(q || '').replace(PREFIX_RE, '');
+        var cur = (m.route && m.route.cls) || (window._qaClsAt ? window._qaClsAt(idx) : '') || '';
+        var chips = q ? ['sap', 'project', 'general'].map(function (c) {
+            var mm = CLASSES[c], pal = window._qaPaletteFor(c), on = c === cur;
+            return '<button onclick="window._qaRerouteAt(' + idx + ',\'' + c + '\')" ' + (on ? 'disabled ' : '') + 'title="' + esc(on ? T('지금 이 분류로 답했습니다', 'Answered as this type') : T('이 분류로 다시 답변받기', 'Re-answer as this type')) + '" '
+                + 'style="font-size:10.5px; padding:1px 8px; border-radius:9px; cursor:' + (on ? 'default' : 'pointer') + '; border:1px solid ' + (pal ? pal.selBorder : '#ccd6e0') + '; '
+                + 'background:' + (on && pal ? pal.selBg : '#fff') + '; color:' + (pal ? pal.selFg : '#555') + '; font-weight:' + (on ? '700' : '400') + '; opacity:1;">' + mm.icon + ' ' + esc(T(mm.ko, mm.en)) + '</button>';
+        }).join('') : '';
+        var flag = '<button onclick="window._issueOpenReport && window._issueOpenReport(\'' + esc(m.uid || ('qaidx_' + idx)) + '\')" title="' + esc(T('문제 신고 — 팀 이슈 리포트에 기록됩니다', 'Report an issue')) + '" style="font-size:11px; padding:1px 8px; border:1px solid #ffe08a; background:#fff8e6; color:#8a6d00; border-radius:9px; cursor:pointer;">🚩</button>';
+        return '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:4px; flex-wrap:wrap;"><span style="display:inline-flex; gap:4px; flex-wrap:wrap;">' + chips + '</span>' + flag + '</div>';
+    };
+    window._qaRerouteAt = function (idx, cls) {
+        try {
+            if (window._ganttQaSending) return;
+            var H = window._ganttQaHistory || [], m = H[idx]; if (!m) return;
+            var q = m.question || ''; if (!q) for (var k = idx - 1; k >= 0; k--) { if (H[k] && H[k].role === 'user') { q = H[k].text; break; } }
+            q = String(q || '').replace(PREFIX_RE, ''); if (!q) return;
+            logRoute('reroute', q, { from: (m.route && m.route.cls) || '', to: cls, forcedBefore: !!(m.route && m.route.forced) });
+            var input = document.getElementById('gantt-qa-input'); if (!input) return;
+            input.value = '#' + PREFIX_KEY[cls] + ' ' + q;
+            window.sendGanttQaMessage();
+        } catch (e) { console.warn('[QA 라우터] 다시 분류 실패:', e); }
+    };
     window._qaToggleReroute = function (uid) {
         try { var el = document.getElementById('qa-reroute-' + uid); if (el) el.style.display = (el.style.display === 'none' || !el.style.display) ? 'flex' : 'none'; } catch (e) { /* ignore */ }
     };
