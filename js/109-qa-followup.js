@@ -227,7 +227,14 @@
         var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
         var core = coreOf(row);
         if (mailW) {
-            var names = (String(who).match(/[가-힣]{2,4}/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
+            // 받는 사람: 메일 분석이 적은 '[보낸이 → 받는이]' 의 받는이 먼저(실측 #G1058 담당 칸은 PM 본인이었다), 없으면 담당 칸 — 질문한 본인은 뺀다
+            var cAll = ci.content >= 0 ? String(row[ci.content] || '') : '';
+            var arrow = /→\s*([^\]\n]+)\]/.exec(cAll);
+            var me = String(window.currentUserName || '').replace(/\s+/g, '');
+            var pickNames = function (t) { return (String(t || '').match(/[가-힣]{2,4}/g) || []).map(function (x) { return x.replace(/(책임|선임|수석|매니저|님|외)$/, ''); })
+                .filter(function (x, i, a) { return x.length >= 2 && a.indexOf(x) === i && x !== me && !/^(수신자|미지정|담당|외부|고객)$/.test(x); }); };
+            var names = arrow ? pickNames(arrow[1]) : [];
+            if (!names.length) names = pickNames(who);
             if (!names.length) return null;
             return q.replace(/#G\d+\s*(업무\s*)?(의\s*)?(담당자?\s*)?(한테|에게|께)?/, names.join(', ') + ' 에게 #G' + g + ' "' + nm + '" 건 ')
                 + (core ? ' (업무 내용: ' + core.slice(0, 140) + ')' : '');
@@ -240,7 +247,7 @@
     };
     window._qaRowDetailAnswer = function (q) {
         var m = /#G(\d+)/.exec(q);
-        if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워/.test(q)) return null;
+        if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워|왜|원인|이유|늦어/.test(q)) return null;
         var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
         var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
         var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
