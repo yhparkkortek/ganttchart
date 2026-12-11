@@ -1103,7 +1103,9 @@
         });
         var mcViz = null;
         if (wantTop && window._qaViz && out.length && out[0]._tops && out[0]._tops.length) {
-            var o0 = out.filter(function (o) { return o.model === (window.mcActiveUnit || o.model); })[0] || out[0];
+            // [2026-12-11 실측] "STELLAR TPR M.C 에서 가장 비싼 품목 3개" — 그림이 열린 모델(MVD)로 나왔다. 질문에 모델 이름이 있으면 그 모델
+            var oQ = out.filter(function (o) { return o.model && new RegExp('(^|[^a-z])' + String(o.model).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z]|$)').test(q) && o._tops && o._tops.length; })[0];
+            var o0 = oQ || out.filter(function (o) { return o.model === (window.mcActiveUnit || o.model); })[0] || out[0];
             mcViz = window._qaViz.bars({ title: mcSrc.label + ' ' + o0.model + ' M.C 비싼 품목(MP, USD)', oneColor: true,
                 items: o0._tops.map(function (x) { return { label: (x.type + ' ' + (x.item || '')).trim().slice(0, 22), value: x.mpCost || x.protoCost, text: money(x.mpCost || x.protoCost) }; }) });
         } else
