@@ -1698,7 +1698,9 @@
             if (parsed && parsed.kw && parsed.kw.length) {
                 var menK = null; try { menK = await window._qaProjMentioned(q); } catch (e) { menK = null; }
                 var pw = (menK && menK.words) || [];
-                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
+                // 'AMUSNET>55FLAT>MVD' 처럼 '>' 로 이은 프로젝트 이름(앞 답 표의 줄) — 조각 하나라도 프로젝트 이름이면 통째로 뺀다
+                var isProjTok = function (w) { var u = String(w).toUpperCase(); return />/.test(u) && u.split('>').some(function (x) { x = x.trim(); return x && pw.some(function (p) { return p === x || x.indexOf(p) >= 0; }); }); };
+                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !isProjTok(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
             }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
