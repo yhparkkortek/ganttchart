@@ -2453,6 +2453,7 @@
             try {
                 var ld = await fn(v.args);
                 var lrows = tool.pick ? ((ld || {})[tool.pick] || []) : ld;
+                _qaDropDupIds(lrows);
                 return { ok: true, id: id, args: v.args, notes: v.notes, data: ld, rows: lrows,
                          count: Array.isArray(lrows) ? lrows.length : null };
             } catch (e2) {
@@ -2475,6 +2476,7 @@
                 return { ok: false, id: id, args: v.args, notes: v.notes, message: (d && d.message) || ('HTTP ' + res.status) };
             }
             var rows = tool.pick ? (d[tool.pick] || []) : d;
+            _qaDropDupIds(rows);
             return { ok: true, id: id, args: v.args, notes: v.notes, data: d, rows: rows,
                      count: Array.isArray(rows) ? rows.length : null };
         } catch (e) {
@@ -2482,6 +2484,12 @@
         }
     };
 
+    // 🔢 [2026-12-11 실측] JIRA 결과에 priority(이름)와 priorityId(번호)가 같이 실려, 같은 질문이 한 번은 'Critical' 한 번은 '우선순위: 2' 로 나왔다 —
+    //    이름이 있으면 번호 칸은 AI 에 안 보낸다(이름이 사람이 읽는 값)
+    function _qaDropDupIds(rows) {
+        if (!Array.isArray(rows)) return;
+        rows.forEach(function (r) { if (r && typeof r === 'object') ['priority', 'status', 'issuetype', 'resolution'].forEach(function (k) { if (r[k] && r[k + 'Id'] != null) delete r[k + 'Id']; }); });
+    }
     // ── 프롬프트에 실을 도구 설명 ────────────────────────────────────
     window._qaToolsSpec = function () {
         var lines = [];
