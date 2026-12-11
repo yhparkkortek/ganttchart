@@ -192,6 +192,19 @@
             undoNote: '간트에서 Ctrl+Z, 또는 No. 칸 막대를 다시 누르면 꺼진다.'
         },
         {
+            // 💬 [2026-12-11 실측] "그 중 저온 노이즈 이슈에 진행 상황 묻는 댓글 초안 써줘" — 댓글 글만 써 주고 달 길이 없었다.
+            //    JIRA 탭 상세 창의 [댓글 등록]과 같은 라우트(/jira/issue/<key>/comment). 사람이 확인한 뒤에만 단다(댓글은 JIRA 탭에서 고치고 지울 수 있다)
+            id: 'jira_comment', mode: 'write', verified: 'live', danger: 'low',
+            exec: 'jiraComment',
+            title: 'JIRA 이슈에 댓글 달기',
+            desc: 'JIRA 이슈(키 예 GABKD-8)에 댓글을 단다. 키는 조회 결과에 나온 것을 **그대로** 쓴다(지어내지 말 것). 본문은 사용자 요청 취지대로 짧고 정중하게.',
+            params: [
+                { name: 'key', type: 'text', max: 30, req: true, desc: 'JIRA 이슈 키 예 GABKD-8' },
+                { name: 'body', type: 'text', max: 4000, req: true, desc: '댓글 본문(일반 텍스트)' }
+            ],
+            undoNote: 'JIRA 탭 ▸ 그 이슈 상세 창에서 댓글을 고치거나 지울 수 있다.'
+        },
+        {
             // ✅ [2026-12-11 실측] "그 중 첫 번째 완료로 바꿔줘" — 상태를 바꿀 쓰기 도구가 없어 "간트에서 직접 바꾸라" 로 끝났다.
             //    간트 No. 칸 메뉴 '선택한 행 완료로' 와 같은 함수(setSelectedRowsStatus — 하위까지·기록 한 줄·Ctrl+Z). 열린 프로젝트만, 사람이 확인한 뒤에만
             id: 'gantt_set_status', mode: 'write', verified: 'live', danger: 'low',
@@ -486,6 +499,11 @@
             }
         }
 
+        if (tool.exec === 'jiraComment') {
+            var kj = String(v.args.key || '').trim().toUpperCase();
+            if (!/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(kj)) return { ok: false, tool: tool, message: 'JIRA 이슈 키 모양이 아닙니다: ' + v.args.key };
+            v.args.key = kj;
+        }
         if (tool.exec === 'setStatus') {
             var prS = _qaPinResolve(v.args.rows);
             if (!prS.ok) return { ok: false, tool: tool, message: prS.message };
@@ -577,7 +595,13 @@
 
         var r;
         try {
-            if (t.exec === 'setStatus') {
+            if (t.exec === 'jiraComment') {
+                var dj = await fetch('http://127.0.0.1:5000/jira/issue/' + encodeURIComponent(d.args.key) + '/comment', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: d.args.body })
+                }).then(function (x) { return x.json(); }).catch(function (e) { return { ok: false, message: String(e && e.message || e) }; });
+                r = (dj && dj.ok !== false) ? { ok: true, id: t.id, args: d.args, data: { message: d.args.key + ' 에 댓글을 달았습니다(JIRA 탭 상세 창에서 고치거나 지울 수 있습니다).' } }
+                                            : { ok: false, id: t.id, args: d.args, message: (dj && dj.message) || '댓글을 달지 못했습니다.' };
+            } else if (t.exec === 'setStatus') {
                 var pr3 = _qaPinResolve(d.args.rows);
                 if (!pr3.ok || !window.setSelectedRowsStatus) r = { ok: false, id: t.id, args: d.args, message: (pr3 && pr3.message) || '상태 바꾸기 기능을 불러오지 못했습니다.' };
                 else {
