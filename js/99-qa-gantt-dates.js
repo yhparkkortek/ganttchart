@@ -1298,6 +1298,14 @@
         if (!srcs[0].open && !multi) L.push(T('(지금 열린 프로젝트가 아니라 그 프로젝트 파일을 읽었습니다)', '(read from that project\'s file, not the open one)'));
         if (whoCnt) L.push(T('담당자별: ', 'By owner: ') + Object.keys(whoCnt).sort(function (a, b) { return whoCnt[b] - whoCnt[a]; }).map(function (k) { return cell(k) + ' ' + whoCnt[k] + T('건', ''); }).join(' · '));
         if (!all.length) L.push('', T('간트에 해당하는 업무가 없습니다.', 'No matching tasks in the Gantt.'));
+        // [2026-12-11] "이번 주 새로 생긴 막힌 일·결정 요청" 0건 — 새로 생긴 건 없어도 지금 걸려 있는 건 몇 건인지 같이(다음 질문 거리)
+        if (!all.length && parsed.fresh && /^(blocked|decision|issue)$/.test(parsed.kind.id) && window._qaGanttDatesPick) {
+            try {
+                var nowN = 0, p2 = Object.assign({}, parsed, { fresh: false, period: null });
+                srcs.forEach(function (s1) { nowN += ((window._qaGanttDatesPick(p2, new Date(), s1) || {}).rows || []).length; });
+                if (nowN) L.push(T('ℹ️ 새로 생긴 건 없지만 지금 ' + parsed.kind.ko + ' 상태인 업무는 ' + nowN + '건입니다 — "' + (srcs.length === 1 ? cell(srcs[0].label).split(' · ')[0] + ' ' : '') + parsed.kind.ko + ' 목록" 으로 물어 보세요.', 'ℹ️ None new, but ' + nowN + ' currently ' + parsed.kind.en + '.'));
+            } catch (e) { /* 덧붙임이라 실패해도 그대로 */ }
+        }
         else {
             var cols = (multi ? T('프로젝트', 'Project') + ' | ' : '') + (srcs.some(function (s) { return s.open; }) ? '#G | ' : '');
             var hasG = srcs.some(function (s) { return s.open; });

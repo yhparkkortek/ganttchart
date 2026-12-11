@@ -2923,14 +2923,25 @@
         if (names) names.split(/[,，\n]/).forEach(function (n) { n = n.trim(); if (n) want.push({ cat: '', name: n }); });
         else if (window._qaProjectInfoTool) {
             var info = await window._qaProjectInfoTool({ q: q });
+            // 주요자재 줄 모양: "모델 TVD: PANEL = 131769 MV315QHB-N41-A000" · "주요자재: PANEL = … | AD BOARD = …"
+            var mdl = (q.toUpperCase().match(/\b(MVD|TVD|TPR|PTD|BTN|UPR|LWR)\b/) || [])[1] || '';
+            var seen = {};
             String((info && info.summary) || '').split('\n').forEach(function (l) {
-                var m = /\*\*([A-Z][A-Z /]+)\*\*\s*:\s*(\d{6})?\s*([^\s(|]+)?/.exec(l);
-                if (!m || !catOf(m[1])) return;
-                if (/패널|panel/i.test(q) && !/PANEL/.test(m[1])) return;
-                if (/보드|ad\s*bd|ad\s*board/i.test(q) && !/AD BOARD/.test(m[1])) return;
-                if (/컨버터|converter|conv/i.test(q) && !/CONVERTER/.test(m[1])) return;
-                if (/터치|touch|tsp/i.test(q) && !/TOUCH|TSP/.test(m[1])) return;
-                want.push({ cat: m[1].trim(), code: m[2] || '', name: m[3] || '' });
+                if (mdl && /모델\s+[A-Z]{3}/.test(l) && l.indexOf('모델 ' + mdl) < 0) return;
+                l.split('|').forEach(function (seg) {
+                    var m = /([A-Z][A-Z \/]{1,14}?)\s*=\s*(\d{6})?\s*([^|\n]*)/.exec(seg.replace(/^.*?(?=[A-Z][A-Z \/]{1,14}?\s*=)/, ''));
+                    if (!m || !catOf(m[1])) return;
+                    var cat = m[1].trim();
+                    if (/패널|panel/i.test(q) && cat !== 'PANEL') return;
+                    if (/ad\s*(bd|보드|board)/i.test(q) && cat !== 'AD BOARD') return;
+                    if (/컨버터|converter|\bconv/i.test(q) && cat !== 'CONVERTER') return;
+                    if (/터치\s*(컨트롤|ctrl)|touch\s*ctrl/i.test(q) && cat !== 'TOUCH CTRL') return;
+                    var toks = String(m[3] || '').split(/[,>\s]+/).filter(function (t) { return /[A-Z]/i.test(t) && t.length >= 5 && !/^(TOUCH|GLASS|PANEL|BOARD|CHEM|SEMI|TEMP)$/i.test(t); });
+                    toks.sort(function (a, b) { return b.length - a.length; });
+                    var nm = toks[0] || '', key = cat + '|' + (m[2] || '') + '|' + nm;
+                    if (seen[key]) return; seen[key] = 1;
+                    want.push({ cat: cat, code: m[2] || '', name: nm });
+                });
             });
         }
         if (!want.length) return { count: 0, summary: T('찾을 부품을 못 정했습니다 — 부품 이름·코드를 같이 물어 주세요(예: "MV315QHB-N41 사양서 NAS 에 있어?").', 'No part to look up.') };
