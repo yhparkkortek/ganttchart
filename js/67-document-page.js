@@ -550,6 +550,11 @@
     window._docEnsureFolders = async function () {
         var ctx = _ctx();
         if (!ctx.meta || (!ctx.meta.고객사 && !ctx.meta.모델명 && !ctx.meta.프로젝트코드)) return;
+        // 🧹 [2026-12-11 NAS 점검] **저장소에서 연 프로젝트일 때만** 미리 만든다.
+        //    프로젝트를 안 연 상태(하네스·새 창)는 meta 로 이름을 지어 만들었는데, 하네스의 합성
+        //    meta 가 진짜 NAS 에 `TESTPROJ`·`TP32`·`ACME`·`t` 같은 빈 폴더 뼈대를 20개 넘게 남겼다(실측).
+        //    올리기 같은 실제 쓰기는 그 자리에서 폴더를 만드니(백엔드 `_docstore_dir`) 잃는 것이 없다.
+        if (!(window._dsCurrentProjectFolderName && window._dsCurrentProjectFolderName())) return;
         // 지금 고른 문서 폴더 먼저, 나머지 서식은 그다음(한 번에 다 만들어 둔다)
         var cur = _formById(window._docState.formId);
         // 🙈 숨긴 서식은 폴더도 안 만든다 — 아무도 거기에 올릴 수 없으니 팀 NAS 에

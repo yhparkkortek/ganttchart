@@ -69,8 +69,12 @@ async function _api(path, opts) {
 }
 
 window._dsConfig = function () { return _api('/doc/config'); };
+// 🧹 [2026-12-11 NAS 점검] 목록은 **보기만** 한다 — `nocreate=1`. 예전엔 목록을 묻기만 해도 백엔드가
+//    없는 폴더를 만들어서, 탐색기 탭·문서 탭을 한 번 열 때마다 NAS 에 빈 폴더 뼈대가 늘었다(실측 수백 개).
+//    올리기(/doc/put)·새 폴더(/doc/mkdir)는 그 자리에서 만드니 잃는 것이 없다.
+//    옛 백엔드는 이 인자를 모른 채 예전처럼 동작한다(깨지지 않는다).
 window._dsList   = function (folder, since) {
-    return _api('/doc/list?folder=' + encodeURIComponent(folder) + (since ? '&since=' + encodeURIComponent(since) : ''));
+    return _api('/doc/list?nocreate=1&folder=' + encodeURIComponent(folder) + (since ? '&since=' + encodeURIComponent(since) : ''));
 };
 
 /** 공유 파일을 File 객체로 — 기존 불러오기 경로(pageExcelImport 등)에 그대로 넣을 수 있다 */
@@ -626,11 +630,18 @@ window._dsOpenPicker = async function (opts) {
         + '  <div style="padding:9px 14px; border-bottom:1px solid #eee; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">'
         // 구분이 13개라 한 줄에 안 들어간다 — 줄바꿈시키고, 모달 안 다른 버튼과 같은 꼴로 보인다.
         + '    <span id="ds-pick-tabs" style="display:flex; gap:5px; flex-wrap:wrap; row-gap:5px; flex:1 1 100%;"></span>'
+        + '    <button id="ds-pick-up" onclick="window._dsPickUp()" title="' + _t('한 단계 위 폴더로', 'Up one folder') + '" style="padding:5px 9px; background:#fff; color:#555; border:1px solid #ccc; border-radius:6px; font-size:11.5px; cursor:pointer; white-space:nowrap;">⬆ ' + _t('상위', 'Up') + '</button>'
         + '    <input id="ds-pick-q" type="text" placeholder="' + _t('이름으로 검색', 'Search by name') + '" style="flex:1; min-width:140px; padding:5px 9px; border:1px solid #ccc; border-radius:6px; font-size:12px;">'
+        // ↕ [2026-12-11] 정렬 — 백엔드는 이름순만 준다. 사양서·도면은 "최근에 올린 것" 을 찾는 일이 많다.
+        + '    <select id="ds-pick-sort" title="' + _t('정렬', 'Sort') + '" style="padding:4px 6px; border:1px solid #ccc; border-radius:6px; font-size:11.5px; background:#fff;">'
+        + '      <option value="name">' + _t('이름순', 'Name') + '</option>'
+        + '      <option value="new">' + _t('최근 수정순', 'Newest') + '</option>'
+        + '      <option value="size">' + _t('큰 파일순', 'Largest') + '</option>'
+        + '    </select>'
         + '    <button onclick="window._dsPickNewFolder()" title="' + _t('지금 보고 있는 폴더 안에 새 폴더를 만듭니다', 'Create a new folder inside the one shown') + '" style="padding:5px 9px; background:#fff7e6; color:#8a6300; border:1px solid #ffe08a; border-radius:6px; font-size:11.5px; font-weight:bold; cursor:pointer; white-space:nowrap;">📁+ ' + _t('새 폴더', 'New folder') + '</button>'
         // ⬆ 는 지금 폴더로, ▾ 는 다른 페이지 폴더를 골라서 — 탭을 옮기지 않고 넣을 수 있게.
         + '    <span style="position:relative; display:inline-flex;">'
-        + '      <button onclick="window._dsPickUpload()" title="' + _t('지금 보고 있는 폴더에 올립니다 (파일을 이 창에 끌어다 놓아도 됩니다)', 'Upload to the folder shown (you can also drag & drop files anywhere in this window)') + '" style="padding:5px 9px 5px 11px; background:#eaf7ea; color:#1f6a3a; border:1px solid #a8dab8; border-right:none; border-radius:6px 0 0 6px; font-size:11.5px; font-weight:bold; cursor:pointer;">⬆ ' + _t('올리기', 'Upload') + '</button>'
+        + '      <button onclick="window._dsPickUpload()" title="' + _t('지금 보고 있는 폴더에 올립니다 (파일을 이 창에 끌어다 놓아도 됩니다)', 'Upload to the folder shown (you can also drag & drop files anywhere in this window)') + '" style="padding:5px 9px 5px 11px; background:#eaf7ea; color:#1f6a3a; border:1px solid #a8dab8; border-right:none; border-radius:6px 0 0 6px; font-size:11.5px; font-weight:bold; cursor:pointer;">⬆ ' + _t('파일 올리기', 'Upload file') + '</button>'
         + '      <button onclick="window._dsToggleUploadMenu(event)" title="' + _t('다른 폴더에 올리기', 'Upload to another folder') + '" style="padding:5px 7px; background:#eaf7ea; color:#1f6a3a; border:1px solid #a8dab8; border-radius:0 6px 6px 0; font-size:10px; cursor:pointer;">▾</button>'
         + '      <div id="ds-pick-upmenu" style="display:none; position:absolute; top:100%; right:0; margin-top:3px; background:#fff; border:1px solid #d7dde2; border-radius:7px; box-shadow:0 6px 18px rgba(0,0,0,0.14); padding:4px; z-index:9570; max-height:280px; overflow:auto;"></div>'
         + '    </span>'
@@ -645,6 +656,22 @@ window._dsOpenPicker = async function (opts) {
         if (window._makeDraggable) window._makeDraggable('ds-pick-box', 'ds-pick-drag');
         if (window._bindClickToFront) window._bindClickToFront('ds-pick-modal');
         document.getElementById('ds-pick-q').addEventListener('input', function () { _dsRenderList(); });
+        var sortEl = document.getElementById('ds-pick-sort');
+        try { sortEl.value = localStorage.getItem('gantt_ds_pick_sort_v1') || 'name'; } catch (e) { /* 기본 이름순 */ }
+        sortEl.addEventListener('change', function () {
+            try { localStorage.setItem('gantt_ds_pick_sort_v1', sortEl.value); } catch (e) { /* 이 PC 기억 실패는 무시 */ }
+            _dsRenderList();
+        });
+        // ⌨️ Esc 로 닫기 · 검색칸 Enter = 걸린 파일이 하나면 그것을 고른다
+        document.addEventListener('keydown', function (e) {
+            var mm = document.getElementById('ds-pick-modal');
+            if (!mm || mm.style.display === 'none') return;
+            if (e.key === 'Escape') { mm.style.display = 'none'; return; }
+            if (e.key === 'Enter' && e.target && e.target.id === 'ds-pick-q') {
+                var rows = document.querySelectorAll('#ds-pick-body .ds-row');
+                if (rows.length === 1) rows[0].click();
+            }
+        });
         document.getElementById('ds-pick-body').addEventListener('click', function (e) {
             var dirRow = e.target.closest ? e.target.closest('.ds-dir-row') : null;
             if (dirRow) { window._dsPickEnterDir(dirRow.dataset.dir); return; }
@@ -746,8 +773,13 @@ function _dsErrHtml(msg, extra) {
 
 function _dsRenderTabs() {
     // 이름에 따옴표나 '/'가 들어와도 깨지지 않게 인자는 JSON으로 넘긴다(하위 폴더가 생겼다).
+    // 하위 폴더로 들어가 있어도 그 폴더를 품은 탭(가장 긴 앞부분이 맞는 것)을 켜 둔다 — 어디에 있는지 보이게.
+    var cur = String(_dsPick.folder || ''), best = '';
+    (_dsPick.folders || []).forEach(function (x) {
+        if ((cur === x.f || cur.indexOf(x.f + '/') === 0) && x.f.length > best.length) best = x.f;
+    });
     document.getElementById('ds-pick-tabs').innerHTML = (_dsPick.folders || []).map(function (x) {
-        var on = x.f === _dsPick.folder;
+        var on = x.f === best;
         return '<span class="ds-tab" data-f="' + _esc(x.f) + '" title="' + _esc(x.f) + '" onclick="window._dsPickTab(' + _esc(JSON.stringify(x.f)) + ')" style="padding:6px 10px; border-radius:6px; font-size:11.5px; font-weight:bold; white-space:nowrap; cursor:pointer; transition:background .15s; border:1px solid '
             + (on ? '#1971c2; background:#e7f3ff; color:#1971c2;' : '#d7dde2; background:#fafbfc; color:#5b6b76;') + '">' + _esc(x.label) + '</span>';
     }).join('');
@@ -773,8 +805,12 @@ function _dsRenderCrumb() {
     var el = document.getElementById('ds-pick-crumb');
     if (!el) return;
     var segs = String(_dsPick.folder || '').split('/').filter(Boolean);
-    // 탭 하나가 이미 전체 경로를 보여주므로, 1~2단계(폴더 자신 혹은 그 바로 아래)까지는 굳이 안 보인다.
-    if (segs.length <= 2) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    var isTab = (_dsPick.folders || []).some(function (x) { return x.f === _dsPick.folder; });
+    var up = document.getElementById('ds-pick-up');
+    if (up) up.style.display = segs.length > 1 ? '' : 'none';
+    // [2026-12-11] 탭 그 자체일 때만 숨긴다 — 예전엔 "2단계 이하면 숨김" 이라, 탭(1단계)에서 하위
+    //   폴더로 한 번 들어가면 경로도 안 보이고 되돌아갈 길(상위)도 없었다.
+    if (isTab) { el.style.display = 'none'; el.innerHTML = ''; return; }
     var acc = '', parts = [];
     segs.forEach(function (s, i) {
         acc = acc ? (acc + '/' + s) : s;
@@ -801,6 +837,32 @@ window._dsPickNewFolder = async function () {
     } catch (e) { _toast('❌ ' + e.message, 'error', 6000); }
 };
 
+/** ⬆ 한 단계 위 폴더로 */
+window._dsPickUp = async function () {
+    var segs = String(_dsPick.folder || '').split('/').filter(Boolean);
+    if (segs.length <= 1) return;
+    _dsPick.folder = segs.slice(0, -1).join('/');
+    _dsRenderTabs();
+    await _dsLoadFolder();
+};
+
+// 🗂 파일 종류 표시(데이터) — 이름 앞에 붙는 작은 아이콘. 모르는 확장자는 📄.
+window.DS_FILE_ICONS = window.DS_FILE_ICONS || [
+    { re: /\.(xlsx|xlsm|xlsb|xls|csv)$/i, ico: '📊' },
+    { re: /\.(docx|doc|dotx|rtf|odt)$/i,  ico: '📝' },
+    { re: /\.(pptx|ppt)$/i,               ico: '📽️' },
+    { re: /\.pdf$/i,                      ico: '📕' },
+    { re: /\.(png|jpe?g|gif|bmp|webp|svg|tiff?)$/i, ico: '🖼️' },
+    { re: /\.(stp|step|igs|iges|stl|dwg|dxf|x_t|sldprt|sldasm)$/i, ico: '🧊' },
+    { re: /\.(zip|7z|rar|gz)$/i,          ico: '🗜️' },
+    { re: /\.(eml|msg)$/i,                ico: '✉️' }
+];
+function _dsFileIcon(name) {
+    var n = String(name || '');
+    for (var i = 0; i < window.DS_FILE_ICONS.length; i++) if (window.DS_FILE_ICONS[i].re.test(n)) return window.DS_FILE_ICONS[i].ico;
+    return '📄';
+}
+
 async function _dsLoadFolder() {
     var body = document.getElementById('ds-pick-body');
     body.innerHTML = '<div style="padding:20px; color:#888; font-size:12px;">⏳ ' + _t('목록을 받는 중…', 'Loading…') + '</div>';
@@ -808,6 +870,7 @@ async function _dsLoadFolder() {
         var j = await window._dsList(_dsPick.folder);
         _dsPick.files = j.files || [];
         _dsPick.dirs = j.dirs || [];
+        _dsPick.missing = !!j.missing;
         _dsRenderCrumb();
         _dsRenderList();
     } catch (e) { body.innerHTML = _dsErrHtml(e.message); }
@@ -832,6 +895,10 @@ function _dsRenderList() {
     var q = (document.getElementById('ds-pick-q').value || '').trim().toLowerCase();
     var dirs = (_dsPick.dirs || []).filter(function (d) { return _dsNameMatch(d.name, q); });
     var files = (_dsPick.files || []).filter(function (f) { return _dsNameMatch(f.name, q); });
+    var sortBy = (document.getElementById('ds-pick-sort') || {}).value || 'name';
+    if (sortBy === 'new') files.sort(function (a, b) { return String(b.mtime || '').localeCompare(String(a.mtime || '')); });
+    else if (sortBy === 'size') files.sort(function (a, b) { return (b.size || 0) - (a.size || 0); });
+    else files.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ko', { numeric: true, sensitivity: 'base' }); });
     var body = document.getElementById('ds-pick-body');
     var html = dirs.map(function (d) {
         // 📁 사람이 NAS에서 직접 만든 폴더 — 앱이 미리 아는 이름이 아니어도 그대로 보여주고 들어갈 수 있다.
@@ -843,10 +910,14 @@ function _dsRenderList() {
     }).join('');
     if (!dirs.length && !files.length) {
         html += '<div style="padding:20px; color:#999; font-size:12px;">'
-            + (q ? _t('검색 결과가 없습니다.', 'No match.') : _t('이 폴더에 파일이 없습니다.', 'This folder is empty.')) + '</div>';
+            + (q ? _t('검색 결과가 없습니다.', 'No match.')
+                 : _dsPick.missing ? _t('아직 이 폴더에 올린 파일이 없습니다 — 파일을 끌어다 놓거나 ⬆ 올리기를 누르면 폴더가 만들어집니다.',
+                                        'Nothing uploaded here yet — drop files or press Upload and the folder will be created.')
+                 : _t('이 폴더에 파일이 없습니다.', 'This folder is empty.')) + '</div>';
     } else {
         html += files.map(function (f) {
             return '<div class="ds-row" data-name="' + _esc(f.name) + '" style="display:flex; align-items:center; gap:8px; padding:6px 12px; border-bottom:1px solid #f0f0f0; background:#fff; cursor:pointer;">'
+                + '<span style="font-size:13px; flex-shrink:0;">' + _dsFileIcon(f.name) + '</span>'
                 + '<span style="flex:1; min-width:0; font-size:12px; overflow-wrap:anywhere;">' + _esc(f.name) + '</span>'
                 + (f.hasText ? '<span title="' + _t('텍스트 캐시 있음', 'text cached') + '" style="font-size:10px; color:#1f7a3d;">📝</span>' : '')
                 + '<span style="font-size:11px; color:#aaa; flex-shrink:0;">' + _kb(f.size) + '</span>'

@@ -10,7 +10,7 @@
 사람이 12개를 하나씩 열어 저장하지 않아도 되게.
 
   · 색인에 **이미 색이 있는 항목은 건드리지 않는다**(사람이 바꾼 값이 이긴다).
-  · 쓰기 전에 `App_Config/project_index.before-themecolor-<시각>.json` 로 남긴다.
+  · 쓰기 전에 `App_Config/_bak/project_index.before-themecolor-<시각>.json` 로 남긴다.
   · 쓴 뒤 다시 읽어 확인한다(반환값은 증거가 아니다 — docs/nas-dsm.md).
   · `--apply` 없이는 **아무것도 쓰지 않는다**.
 
@@ -143,7 +143,7 @@ if len(fresh_projects) != len(projects):
           % (len(projects), len(fresh_projects)))
 
 stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-bak = 'App_Config/project_index.before-themecolor-%s.json' % stamp
+bak = 'App_Config/_bak/project_index.before-themecolor-%s.json' % stamp
 nd.put(root + '/' + bak, fresh_raw)     # 백업은 **지금 덮어쓸 그 내용**이어야 한다
 print('백업: %s' % bak)
 

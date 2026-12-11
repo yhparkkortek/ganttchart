@@ -23,7 +23,7 @@
 
   · **이미 값이 있는 칸은 건드리지 않는다**(사람이 바꾼 값이 이긴다).
   · `updated_at` 도 **안 건드린다** — 저장 시각이 아니라 색인 수선이므로.
-  · 쓰기 전에 `App_Config/project_index.before-indexmeta-<시각>.json` 으로 남긴다.
+  · 쓰기 전에 `App_Config/_bak/project_index.before-indexmeta-<시각>.json` 으로 남긴다.
   · 쓴 뒤 다시 읽어 확인한다(반환값은 증거가 아니다 — docs/nas-dsm.md).
   · `--apply` 없이는 **아무것도 쓰지 않는다**.
 
@@ -215,7 +215,7 @@ if not applied:
     sys.exit(0)
 
 stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-bak = 'App_Config/project_index.before-indexmeta-%s.json' % stamp
+bak = 'App_Config/_bak/project_index.before-indexmeta-%s.json' % stamp
 nd.put(root + '/' + bak, fresh_raw)
 print('백업: %s (방금 읽은 그 사본)' % bak)
 

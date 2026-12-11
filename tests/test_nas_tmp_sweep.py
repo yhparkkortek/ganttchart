@@ -49,7 +49,12 @@ TREE = {
     # 깊이 3 — 기본 설정(depth 2)에선 안 들어가야 한다
     'App_Config/DailyReport/2026_11': ['.ganttput-TOO_DEEP/'],
     '비밀폴더':                 None,     # None = 권한 거부(예외를 던진다)
+    'App_Config/StartupProfile': ['bykim__20261001_1000.json', 'bykim__long_20261001_1000.json',
+                                  'bykim__20261210_1000.json', 'keep-me.json'],
 }
+NOW = __import__('time').time()
+MTIME = {'bykim__20261001_1000.json': NOW - 70 * 86400, 'bykim__long_20261001_1000.json': NOW - 70 * 86400,
+         'bykim__20261210_1000.json': NOW - 1 * 86400, 'keep-me.json': NOW - 400 * 86400}
 REMOVED = []
 
 
@@ -67,7 +72,7 @@ def _fake_nas():
         names = TREE[rel]
         if names is None:
             raise RuntimeError('권한이 없습니다(407)')
-        items = [{'name': n.rstrip('/'), 'isdir': n.endswith('/'),
+        items = [{'name': n.rstrip('/'), 'isdir': n.endswith('/'), 'mtime': MTIME.get(n),
                   'path': path.rstrip('/') + '/' + n.rstrip('/')} for n in names]
         return {'items': items, 'count': len(items), 'total': len(items)}
 
@@ -88,7 +93,11 @@ def _fake_nas():
 
     m.list_folder = list_folder
     m.cleanup_tmpdirs = cleanup_tmpdirs
-    m.status = lambda: {'loggedIn': True}
+    # ⚠️⚠️ [2026-12-11] 진짜 nas_dsm.status() 는 `ok` 를 돌려준다. 예전 가짜는 `loggedIn` 을 지어내서
+    #    틱 코드의 같은 착각을 **그대로 흉내 냈다** — 그래서 청소가 한 번도 안 도는 버그(2,803개 누적)를
+    #    이 시험이 통과시켰다. 가짜는 진짜의 계약을 따라야 한다.
+    m.status = lambda: {'ok': True, 'configured': True}
+    m.remove = lambda path: REMOVED.append('RM:' + _rel_of(path)) or {'ok': True}
     return m
 
 
@@ -99,7 +108,9 @@ start = src.index('NAS_TMP_SWEEP = {')
 end = src.index('@app.route(\'/nas/app/sweep-all\'')
 mod = {'_nas': _fake_nas, 'datetime': __import__('datetime').datetime,
        'KST': __import__('datetime').timezone(__import__('datetime').timedelta(hours=9)),
-       'print': print}
+       'print': print, 're': __import__('re'), 'time': __import__('time'),
+       'mail_stage_dedupe': lambda apply=False: CALLED.append('dedupe') or {'deleted': 0}}
+CALLED = []
 exec(compile(src[start:end], 'sweep-block', 'exec'), mod)
 
 walk = mod['_nas_tmp_sweep_folders']
@@ -141,7 +152,7 @@ print('\n== 하루 1회 — 로그인 안 됐으면 날짜를 안 찍는다 ==')
 tick = mod['_nas_tmp_sweep_tick']
 mod['_nas_tmp_sweep_last_date'] = None
 REMOVED[:] = []
-nas_off = _fake_nas(); nas_off.status = lambda: {'loggedIn': False}
+nas_off = _fake_nas(); nas_off.status = lambda: {'ok': False, 'reason': 'no_session'}
 mod['_nas'] = lambda: nas_off
 tick()
 check('🎯 로그인 전에는 아무것도 안 한다', REMOVED == [], str(REMOVED))
@@ -153,8 +164,20 @@ REMOVED[:] = []
 tick()
 n1 = len(REMOVED)
 tick()                                   # 같은 날 두 번째
-check('로그인돼 있으면 돈다', n1 == 7, str(n1))
+check('🎯 로그인돼 있으면(진짜 계약 ok:True) 돈다', len([x for x in REMOVED if not x.startswith('RM:')]) == 7, str(n1))
+check('같은 날 보관기간 정리도 돈다(오래된 측정 기록 2개)',
+      sorted(x for x in REMOVED if x.startswith('RM:')) ==
+      ['RM:App_Config/StartupProfile/bykim__20261001_1000.json', 'RM:App_Config/StartupProfile/bykim__long_20261001_1000.json'],
+      str([x for x in REMOVED if x.startswith('RM:')]))
+check('🎯 이름 꼴이 다른 파일은 오래돼도 안 지운다(keep-me.json)', not any('keep-me' in x for x in REMOVED))
+check('🎯 최근 측정 기록은 안 지운다', not any('20261210' in x for x in REMOVED))
+check('메일 staging 중복 정리도 같은 틱에서 부른다', CALLED == ['dedupe'], str(CALLED))
 check('🎯 같은 날 두 번 돌지 않는다', len(REMOVED) == n1, str(len(REMOVED)))
+
+print('\n== 보관기간 미리보기 ==')
+REMOVED[:] = []
+rr = mod['nas_retention_sweep'](dry_run=True)
+check('미리보기는 세기만 한다', REMOVED == [] and rr['would'] == 2, str(rr))
 
 print('\n== 꺼짐 스위치 ==')
 mod['NAS_TMP_SWEEP']['enabled'] = False

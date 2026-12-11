@@ -8709,8 +8709,13 @@ def _docstore_folder_segs(folder, cfg, allow_text=False):
     return segs, None
 
 
-def _docstore_dir(folder, cfg=None, allow_text=False):
-    """folder → 실제 경로. 설정에 없는 폴더는 거부(화이트리스트). 하위 폴더 한 단계 허용."""
+def _docstore_dir(folder, cfg=None, allow_text=False, create=True):
+    """folder → 실제 경로. 설정에 없는 폴더는 거부(화이트리스트). 하위 폴더 한 단계 허용.
+
+    `create=False` 면 없는 폴더를 **만들지 않고** 경로만 돌려준다(목록 조회용, 2026-12-11).
+    ⚠️ 예전엔 목록을 **보기만 해도** 폴더가 생겼다 — 탐색기 탭(CUSTOMER/<프로젝트>/<모델>/ELECTRICAL…)
+       ·문서 탭을 한 번 열 때마다 빈 폴더가 늘어, NAS 에 빈 뼈대 폴더가 수백 개 생겼다(실측).
+    """
     cfg = cfg or _docstore_load()
     root = cfg.get('root') or ''
     if not root:
@@ -8722,7 +8727,7 @@ def _docstore_dir(folder, cfg=None, allow_text=False):
     if err:
         return None, err
     path = os.path.join(root, *segs)
-    if not os.path.isdir(path):
+    if create and not os.path.isdir(path):
         try:
             os.makedirs(path, exist_ok=True)
         except Exception as e:
@@ -9611,7 +9616,10 @@ def _nas_tmp_sweep_tick():
     if _nas_tmp_sweep_last_date == today:
         return
     try:
-        if not (_nas().status() or {}).get('loggedIn'):
+        # ⚠️⚠️ [2026-12-11] 예전엔 `.get('loggedIn')` 을 봤는데 nas_dsm.status() 는 그 키를
+        #    **한 번도 돌려준 적이 없다**(돌려주는 건 `ok`) — 그래서 이 청소는 만든 날부터 한 번도
+        #    안 돌았고 `.ganttput-*` 가 2,803개 쌓였다(실측). 키 이름을 지어내지 말 것.
+        if not (_nas().status() or {}).get('ok'):
             return                      # 로그인 전 — 날짜를 찍지 않는다(붙으면 그날 바로 돈다)
     except Exception:
         return
@@ -9621,6 +9629,62 @@ def _nas_tmp_sweep_tick():
         print('[NAS 임시폴더 청소] %d개 삭제 · %d개 유지(사용 중) · 폴더 %d곳%s'
               % (rep['removed'], rep['kept'], rep['folders'],
                  (' · 실패 %d건' % len(rep['errors'])) if rep['errors'] else ''))
+    # 🗓 보관 기간이 정해진 진단 기록 — 같은 날 한 번(아래 NAS_RETENTION)
+    try:
+        r2 = nas_retention_sweep()
+        if r2['removed'] or r2['errors']:
+            print('[NAS 보관기간 정리] %d개 삭제%s' % (r2['removed'],
+                  (' · 실패 %d건' % len(r2['errors'])) if r2['errors'] else ''))
+    except Exception as e:
+        print(f'[NAS 보관기간 정리 오류] {e}')
+    # 📧 이미 프로젝트로 옮겨진 메일의 staging 사본(같은 이름 = 같은 내용) — 같은 날 한 번
+    try:
+        r3 = mail_stage_dedupe(apply=True)
+        if r3.get('deleted'):
+            print('[메일보관] staging 중복 %d개(%.0fMB) 정리' % (r3['deleted'], r3['bytes'] / 1048576))
+    except Exception as e:
+        print(f'[메일보관 중복 정리 오류] {e}')
+
+
+# ══════════════════════════════════════════════════════════════
+# 🗓 보관 기간 정리 (2026-12-11 — NAS 폴더 점검)
+#   왜 — 진단 기록은 쓰기만 하고 지우는 곳이 없었다: `App_Config/StartupProfile` 이 3주 만에
+#        **528개·23.6MB**(실측, js/85 시작 측정기가 앱을 열 때마다 1개 + 긴 프레임 15분마다).
+#   ⚠️ 여기 적힌 폴더의 **파일만**, 이름이 `pattern` 에 맞고 `days` 보다 오래된 것만 지운다.
+#      프로젝트·설정·보고는 절대 넣지 말 것 — 진단처럼 "다시 만들어지는" 기록만.
+#   ⚠️ 폴더·기간은 데이터다. 끄기는 항목을 빼거나 enabled 를 False 로.
+# ══════════════════════════════════════════════════════════════
+NAS_RETENTION = [
+    {'rel': 'App_Config/StartupProfile', 'days': 30, 'pattern': r'^[^/]+__(long_)?\d{8}_\d{4}\.json$', 'enabled': True},
+]
+
+
+def nas_retention_sweep(dry_run=False):
+    nas = _nas()
+    now = time.time()
+    rep = {'removed': 0, 'would': 0, 'errors': [], 'detail': []}
+    for spec in NAS_RETENTION:
+        if not spec.get('enabled'):
+            continue
+        try:
+            items = nas.list_folder(nas.abs_path(spec['rel']))['items']
+        except Exception as e:
+            rep['errors'].append('%s — %s' % (spec['rel'], e))
+            continue
+        cut = now - int(spec['days']) * 86400
+        old = [it for it in items if not it.get('isdir') and re.match(spec['pattern'], it.get('name') or '')
+               and (it.get('mtime') or now) < cut]
+        rep['detail'].append({'rel': spec['rel'], 'total': len(items), 'old': len(old)})
+        if dry_run:
+            rep['would'] += len(old)
+            continue
+        for it in old:
+            try:
+                nas.remove(it['path'])
+                rep['removed'] += 1
+            except Exception as e:
+                rep['errors'].append('%s — %s' % (it.get('name'), e))
+    return rep
 
 
 @app.route('/nas/app/sweep-all', methods=['POST'])
@@ -9671,9 +9735,14 @@ def doc_list():
     """폴더 안 파일 목록. since(ISO)를 주면 그 이후 수정분만 — 자동 등록 스캔용."""
     cfg = _docstore_load()
     folder = request.args.get('folder') or ''
-    path, err = _docstore_dir(folder, cfg)
+    # 📂 [2026-12-11] `nocreate=1` — 보기만 하는 탐색기는 없는 폴더를 만들지 않는다(빈 폴더 양산 방지).
+    #    없는 폴더는 **빈 목록**으로 돌려준다(오류 아님 — 아직 아무것도 안 올렸을 뿐이다).
+    nocreate = str(request.args.get('nocreate') or '') in ('1', 'true')
+    path, err = _docstore_dir(folder, cfg, create=not nocreate)
     if err:
         return jsonify({'ok': False, 'error': err}), 400
+    if nocreate and not os.path.isdir(path):
+        return jsonify({'ok': True, 'folder': folder, 'count': 0, 'files': [], 'dirs': [], 'missing': True})
     since = (request.args.get('since') or '').strip()
     since_ts = 0.0
     if since:
@@ -13690,6 +13759,60 @@ def doc_mail_assign():
     except Exception as e:
         return jsonify({'ok': False, 'error': f'이동 실패: {e}'}), 500
     return jsonify({'ok': True, 'moved': True, 'project': project, 'name': cands[0]})
+
+
+def mail_stage_dedupe(apply=False):
+    """staging 안에서 **같은 이름이 이미 MAIL/<프로젝트>/ 에 있는** 사본을 지운다(2026-12-11).
+
+    왜 — 보관 이름은 `<키>__<내용 sha8>[__k<열쇠>].eml` 이라 **같은 이름 = 같은 메일**인데,
+       분류가 끝난 뒤 같은 메일이 다시 수집돼 staging 에 또 들어온다(이미 보관됨 분기는
+       `doc_mail_assign` 이 불릴 때만 탄다). 실측 3,726개 중 **910개·3.0GB** 가 그런 사본이었다.
+    ⚠️ 크기까지 같을 때만 지운다(이름이 같아도 크기가 다르면 사람이 볼 일이다).
+    ⚠️ 기간·큐(alive)와 상관없다 — 원본이 프로젝트 폴더에 그대로 있으므로 잃는 것이 없다.
+    """
+    cfg = _docstore_load()
+    stage = _docstore_mail_stage_dir(cfg)
+    mr = _docstore_mail_root(cfg)
+    if not stage or not mr:
+        return {'ok': False, 'error': '문서 저장소가 설정되지 않았습니다.'}
+    sizes = {}
+    for d in os.listdir(mr):
+        p = os.path.join(mr, d)
+        if d == DOCSTORE_MAIL_STAGE or not os.path.isdir(p):
+            continue
+        try:
+            with os.scandir(p) as it:
+                for e in it:
+                    if e.is_file():
+                        sizes.setdefault(e.name, set()).add(e.stat().st_size)
+        except Exception:
+            continue
+    victims, nbytes = [], 0
+    with os.scandir(stage) as it:
+        for e in it:
+            if e.is_file() and e.name in sizes:
+                sz = e.stat().st_size
+                if sz in sizes[e.name]:
+                    victims.append(e.name)
+                    nbytes += sz
+    deleted = 0
+    if apply:
+        for n in victims:
+            try:
+                os.remove(os.path.join(stage, n))
+                deleted += 1
+            except Exception as ex:
+                print(f'[메일보관] 중복 삭제 실패 {n}: {ex}')
+    return {'ok': True, 'dryRun': not apply, 'duplicates': len(victims), 'bytes': nbytes, 'deleted': deleted}
+
+
+@app.route('/doc/mail-dedupe', methods=['POST'])
+def doc_mail_dedupe():
+    req = request.get_json(force=True, silent=True) or {}
+    try:
+        return jsonify(mail_stage_dedupe(apply=bool(req.get('apply'))))
+    except Exception as e:
+        return jsonify({'ok': False, 'error': str(e)}), 500
 
 
 @app.route('/doc/mail-gc', methods=['POST'])

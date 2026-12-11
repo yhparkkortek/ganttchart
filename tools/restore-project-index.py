@@ -8,7 +8,7 @@
 이 도구는 **드라이브 사본에서 projects 만** 가져와 NAS 사본에 되돌린다.
   · 드라이브는 **읽기만** 한다(백엔드 서비스계정, 읽기 전용).
   · NAS 의 `unmatchedClusters` 는 **그대로 둔다**(그쪽이 최신이다).
-  · 쓰기 전에 현재 NAS 사본을 `App_Config/project_index.before-restore-<시각>.json` 로 남긴다.
+  · 쓰기 전에 현재 NAS 사본을 `App_Config/_bak/project_index.before-restore-<시각>.json` 로 남긴다.
   · `--apply` 를 주지 않으면 **아무것도 쓰지 않고** 비교만 보여준다.
 
     py -3 tools/restore-project-index.py            # 비교만
@@ -82,7 +82,7 @@ if not APPLY:
 
 # ① 지금 것을 먼저 남긴다 — 되돌리기가 또 틀릴 수 있다
 stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-bak_rel = 'App_Config/project_index.before-restore-%s.json' % stamp
+bak_rel = 'App_Config/_bak/project_index.before-restore-%s.json' % stamp
 nd.put(nd.roots()[0] + '/' + bak_rel, cur_raw)
 print('\n백업: %s (%d bytes)' % (bak_rel, len(cur_raw)))
 

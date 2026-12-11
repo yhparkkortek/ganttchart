@@ -1132,3 +1132,21 @@ Drive 동작 둘과 진짜 구글 왕복 하나가 있었다 — 전부 고쳤�
   ⚠️ 출처가 없어 못 살린 3건: 결재 `apv_221969`·`apv_222465`(결재 가져오기 다시 판정으로 되살릴 수 있다), 메일 `f98bc5e6…`(NAS 휴지통에만). 11/3~11/21 배치는 기록이 없다.
 
 - 🪢 **(2026-11-25) 옛 이름 파일이 다시 생겨도 별칭을 지우지 않는다** — 실측: 이름이 바뀌기 전 SLIM SLOT 화면을 열어 둔 PC 가 옛 id 로 저장해 `개발3팀/LNW.json` 을 되살렸고, 목록(`toDriveFile`)이 그 파일을 "보고" 별칭(LNW.json → LNW_SLIM SLOT IDECK.json)을 지워(`dropStalePathAlias`) 그 뒤 배치 4건이 옛 사본으로 갔다. 이제 별칭은 **이 탭이 그 이름으로 파일을 만들 때만**(`driveCreate`, 11-24 보관함 yhpark 경우) 지우고, 목록에선 지키면서 `idmap-split`·`_issueLog('storage-split-path')`·콘솔 경고로 드러낸다. 데이터는 4행을 진짜 파일로 옮기고 옛 사본은 `Backups/개발3팀/zz_orphan_LNW_*` 로 백업 후 지웠다. 검증 `node tests/storage-adapter.test.js` 93/0(옛 코드는 새 항목에서 실패).
+
+## 🧹 NAS 폴더 점검·정리 (2026-12-11)
+
+전수로 훑었다(앱 루트 9,323개 파일·폴더 3,209곳, 깊이 4). 어지러움의 원인과 처리:
+
+| 무엇 | 실측 | 원인 | 처리 |
+|---|---|---|---|
+| 빈 임시 폴더 `.ganttput-*` | **2,803개**(TelegramAI 한 곳에 1,494) | ① 하루 1회 청소 틱이 `status().get('loggedIn')` 을 봤는데 `nas_dsm.status()` 는 그 키를 **돌려준 적이 없다**(`ok` 를 준다) → 만든 날부터 한 번도 안 돌았다. 시험(`test_nas_tmp_sweep.py`)의 가짜도 같은 `loggedIn` 을 지어내서 통과했다 ② `tools/ask-app-ai.py` 같은 명령줄 도구는 실행마다 새 태그의 임시 폴더를 남기고 끝난다 | 틱을 `ok` 로 · 시험 가짜를 진짜 계약으로(돌연변이로 3건 실패 확인) · `nas_dsm.drop_my_tmpdirs()` + `atexit` — 정상 종료 때 내 임시 폴더를 지운다 · 한 번 `sweep-all` 로 청소 |
+| 진단 기록 `App_Config/StartupProfile` | 528개·23.6MB(3주) | 쓰기만 하고 지우는 곳이 없었다 | `NAS_RETENTION`(데이터, 30일, 이름 꼴 `<계정>__[long_]YYYYMMDD_HHMM.json` 만) — 같은 하루 1회 틱 |
+| 자료실 `MAIL/_staging` | 3,726개·10GB, 그중 **910개·3.0GB 가 이미 프로젝트 폴더에 같은 이름·같은 크기로** 있음 | 분류 뒤 같은 메일이 다시 수집돼 staging 에 또 들어온다 | `mail_stage_dedupe` — 같은 이름+같은 크기만 지운다(원본은 프로젝트 폴더). 하루 1회 틱 + `/doc/mail-dedupe` |
+| 자료실 빈 폴더 뼈대 | DOCUMENT 아래 44곳 중 대부분이 빈 하위 폴더 7개씩, `TESTPROJ`·`TP32`·`ACME`·`t`·글자 깨진 이름 등 **없는 프로젝트 21곳** | ① `/doc/list` 가 **목록만 봐도** 없는 폴더를 만들었다(탐색기 탭·문서 탭) ② js/67 `_docEnsureFolders` 가 프로젝트를 안 연 하네스에서도 합성 meta 로 폴더를 만들었다 | `/doc/list?nocreate=1`(js/48 `_dsList` 가 늘 붙인다 — 옛 백엔드는 무시) · `_docEnsureFolders` 는 저장소에서 연 프로젝트만 · `tools/nas-tidy.py` 로 없는 프로젝트의 **파일 0개** 폴더 25곳 삭제 |
+| `App_Config` 손 백업 | 28개(`project_index.before-*`·`*.bak-*`·`zz_backup_*`) | 복구 도구·세션이 설정 폴더 바로 아래 남겼다 | `App_Config/_bak/` 로 옮김(지우지 않음, 크기 확인 뒤) · 도구 3개(backfill-index-meta·backfill-theme-colors·restore-project-index)도 이제 `_bak/` 에 쓴다 |
+| `Backups/` 바로 아래 떨어진 백업 | 1개 | 그때 프로젝트에 팀이 없었다 | `Backups/개발3팀/` 으로 |
+
+⚠️ 남긴 것(사람이 볼 일): `CUSTOMER/KONAMI_55.0`(파일 3 — 지금 없는 프로젝트 이름) · MAIL 아래 지금 없는 프로젝트 이름 폴더(`LNW_27.0`·`ZITRO`·`SPLENDIDUM`·`LNW_K27`·`LNW(SG)_…` 등 — .eml 이 들어 있다, 이름이 바뀐 프로젝트의 옛 폴더) · `TaskInbox_Backups` 의 옛 표시이름 파일(앱이 처음 한 번 합친다) · 루트의 `address/`·`Python_files/`(코드가 안 쓴다, 출처 모름).
+⚠️ staging 의 **60일 고아 정리**(`/doc/mail-gc`)는 프런트 `_dsMailGc` 를 **부르는 곳이 없어** 한 번도 안 돌았다 — 자동으로 돌리면 메일 원본을 지우는 일이라 사람 결정이 필요하다(2026-12-11 보류).
+⚠️ 백엔드 재시작 뒤에 듣는다(틱·라우트·`nocreate`). 점검은 `py -3 -I -X utf8 tools/nas-tidy.py`(무엇을 할지만), 적용은 `--apply`.
+검증 `py -3 tests/test_nas_tmp_sweep.py` 27/27 · `py -3 -X utf8 tests/test_doc_store_tidy.py` 10/10 · 탐색기 `tests/ds-explorer.html` 16/16

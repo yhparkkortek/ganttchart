@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>NAS 탐색기 점검 (js/48)</title></head>
+<body>
+<pre id="out" style="font:12px monospace; white-space:pre-wrap;"></pre>
+<script>
+// 🧪 2026-12-11 — js/48 파일 탐색기(_dsOpenPicker/_dsOpenBrowser)를 **진짜 코드**로 돌린다.
+//    가짜는 백엔드 fetch 하나(/doc/*) — 탐색기 DOM·클릭·정렬·경로는 진짜.
+//    여는 법: 정적 서버로 이 파일을 열면 자동 실행, 결과는 화면과 window.__dsResult.
+window._t = function (ko, en) { return ko; };
+window.showToast = function () {};
+window.currentDriveFileName = 'LNW_STELLAR32_32.0.json';
+var CALLS = [], OPENED = [];
+var FS = {
+  'CUSTOMER': { dirs: ['LNW_STELLAR32_32.0'], files: [] },
+  'CUSTOMER/LNW_STELLAR32_32.0': { dirs: ['MVD'], files: [
+      { name: 'b_old.pdf', size: 900, mtime: '2026-10-01T10:00:00' },
+      { name: 'a_new.xlsx', size: 100, mtime: '2026-12-10T10:00:00' },
+      { name: 'c_big.stp', size: 99000, mtime: '2026-11-01T10:00:00' } ] },
+  'CUSTOMER/LNW_STELLAR32_32.0/MVD': { dirs: ['ELECTRICAL'], files: [{ name: 'only.pdf', size: 1, mtime: '2026-12-01T00:00:00' }] }
+};
+var _realFetch = window.fetch;
+window.fetch = async function (url, opts) {
+  var u = new URL(String(url), location.href);
+  if (!/\/doc\//.test(u.pathname)) return _realFetch(url, opts);
+  CALLS.push(u.pathname + u.search);
+  var J = function (o) { return new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } }); };
+  if (u.pathname === '/doc/config') return J({ ok: true, configured: true, reachable: true, folders: ['CUSTOMER', 'MC'] });
+  if (u.pathname === '/doc/list') {
+    var f = u.searchParams.get('folder');
+    var e = FS[f];
+    if (!e) return J({ ok: true, folder: f, count: 0, files: [], dirs: [], missing: u.searchParams.get('nocreate') === '1' });
+    return J({ ok: true, folder: f, count: e.files.length, files: e.files, dirs: e.dirs.map(function (n) { return { name: n }; }) });
+  }
+  return J({ ok: true });
+};
+window.open = function (u) { OPENED.push(u); return {}; };
+</script>
+<script src="../js/48-doc-store.js"></script>
+<script>
+(async function () {
+  var out = [], ok = 0, bad = 0;
+  var ck = function (l, c, d) { (c ? ok++ : bad++); out.push((c ? 'OK   ' : 'FAIL ') + l + (d !== undefined ? ' · ' + d : '')); };
+  var $ = function (s) { return document.querySelector(s); };
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms || 30); }); };
+  var names = function () { return [].map.call(document.querySelectorAll('#ds-pick-body .ds-row'), function (r) { return r.dataset.name; }); };
+
+  // 1) 페이지 탐색기 — 프로젝트 탭이 먼저, 목록은 만들지 않는 조회
+  window._dsOpenBrowser('CUSTOMER');
+  await wait(80);
+  ck('프로젝트 폴더 탭으로 열린다', $('#ds-pick-foot').textContent.indexOf('CUSTOMER/LNW_STELLAR32_32.0') === 0, $('#ds-pick-foot').textContent);
+  ck('🎯 목록 조회는 nocreate=1', CALLS.filter(function (c) { return c.indexOf('/doc/list') === 0; }).every(function (c) { return c.indexOf('nocreate=1') !== -1; }), CALLS.join(' | '));
+  ck('파일 종류 아이콘', /📊/.test($('#ds-pick-body').textContent) && /📕/.test($('#ds-pick-body').textContent) && /🧊/.test($('#ds-pick-body').textContent));
+  ck('기본은 이름순', names().join(',') === 'a_new.xlsx,b_old.pdf,c_big.stp', names().join(','));
+
+  // 2) 정렬
+  $('#ds-pick-sort').value = 'new'; $('#ds-pick-sort').dispatchEvent(new Event('change'));
+  ck('최근 수정순', names().join(',') === 'a_new.xlsx,c_big.stp,b_old.pdf', names().join(','));
+  $('#ds-pick-sort').value = 'size'; $('#ds-pick-sort').dispatchEvent(new Event('change'));
+  ck('큰 파일순', names().join(',') === 'c_big.stp,b_old.pdf,a_new.xlsx', names().join(','));
+  ck('정렬은 이 PC 에 기억', localStorage.getItem('gantt_ds_pick_sort_v1') === 'size');
+  $('#ds-pick-sort').value = 'name'; $('#ds-pick-sort').dispatchEvent(new Event('change'));
+
+  // 3) 하위 폴더 들어가기 → 경로·상위 버튼·탭 강조
+  $('.ds-dir-row[data-dir="MVD"]').click(); await wait(60);
+  ck('하위 폴더로 들어간다', $('#ds-pick-foot').textContent.indexOf('CUSTOMER/LNW_STELLAR32_32.0/MVD') === 0);
+  ck('🎯 2단계 아래로 한 번만 들어가도 경로 줄이 보인다', $('#ds-pick-crumb').style.display === 'block', $('#ds-pick-crumb').textContent);
+  ck('🎯 상위 버튼이 보인다', $('#ds-pick-up').style.display !== 'none');
+  var onTab = [].filter.call(document.querySelectorAll('.ds-tab'), function (t) { return /#1971c2; background:#e7f3ff/.test(t.getAttribute('style')); });
+  ck('품고 있는 탭이 켜져 있다', onTab.length === 1 && onTab[0].dataset.f === 'CUSTOMER/LNW_STELLAR32_32.0', onTab.map(function (t) { return t.dataset.f; }).join(','));
+  // 하나뿐일 때 Enter = 고르기(브라우저 모드 → 새 창 열기)
+  $('#ds-pick-q').value = 'only'; $('#ds-pick-q').dispatchEvent(new Event('input'));
+  $('#ds-pick-q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await wait(30);
+  ck('검색칸 Enter — 걸린 파일이 하나면 연다', $('#ds-pick-modal').style.display === 'none', 'opened=' + OPENED.length);
+  window._dsOpenPicker(window._dsPickLast); await wait(80);
+  $('.ds-dir-row[data-dir="MVD"]').click(); await wait(60);
+  $('.ds-dir-row[data-dir="ELECTRICAL"]').click(); await wait(60);
+  ck('🎯 아직 안 올린 폴더는 "올리면 만들어진다" 안내', /만들어집니다/.test($('#ds-pick-body').textContent), $('#ds-pick-body').textContent.slice(0, 60));
+  $('#ds-pick-up').click(); await wait(60);
+  ck('⬆ 상위 = 한 단계 위', $('#ds-pick-foot').textContent.indexOf('CUSTOMER/LNW_STELLAR32_32.0/MVD —') === 0, $('#ds-pick-foot').textContent);
+  $('#ds-pick-up').click(); await wait(60);
+  ck('탭 자리로 돌아오면 경로 줄은 숨는다', $('#ds-pick-crumb').style.display === 'none');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  ck('Esc 로 닫힌다', $('#ds-pick-modal').style.display === 'none');
+
+  out.push('', (bad ? 'FAIL ' : 'OK ') + ok + '/' + (ok + bad));
+  document.getElementById('out').textContent = out.join('\n');
+  window.__dsResult = { ok: ok, bad: bad, lines: out };
+})();
+</script>
+</body></html>

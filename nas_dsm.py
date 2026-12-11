@@ -939,10 +939,39 @@ _PROC_TAG = '%d-%s' % (os.getpid(), uuid.uuid4().hex[:6])
 _PATH_LOCKS = {}
 
 
+_MY_TMPDIRS = set()
+
+
 def _proc_tmpdir(folder):
     d = '%s/.ganttput-%s' % (folder, _PROC_TAG)
     ensure_folder(d)              # 캐시되므로 두 번째부터는 호출이 없다
+    _MY_TMPDIRS.add(d)
     return d
+
+
+def drop_my_tmpdirs():
+    """이 프로세스가 만든 `.ganttput-<내 태그>` 를 지운다 — 끝날 때 부른다(2026-12-11).
+
+    왜 — 명령줄 도구(tools/ask-app-ai.py 등)는 **한 번 쓰고 끝나는 프로세스**라 실행마다 새 태그의
+       임시 폴더를 하나씩 남겼다. 실측 `App_Config/TelegramAI` 한 곳에만 **1,494개**.
+    ⚠️ 내 태그만 지운다(다른 프로세스 것은 `cleanup_tmpdirs` 의 "비었고 오래됨" 규칙이 맡는다).
+    ⚠️ 실패는 삼킨다 — 끝나는 길에서 오류를 내 봐야 할 수 있는 게 없다(하루 1회 청소가 다시 본다).
+    """
+    n = 0
+    for d in list(_MY_TMPDIRS):
+        try:
+            remove(d)
+            n += 1
+        except Exception:
+            pass
+        _MY_TMPDIRS.discard(d)
+        _FOLDER_OK.discard(d)        # 같은 프로세스가 다시 쓰면 다시 만들게
+    return n
+
+
+# 프로세스가 정상적으로 끝날 때 내 임시 폴더를 치운다(강제 종료면 못 돈다 — 그때는 하루 1회 청소).
+import atexit as _atexit
+_atexit.register(lambda: drop_my_tmpdirs() if _MY_TMPDIRS and _SESSION.get('sid') else 0)
 
 
 def _path_lock(key):
