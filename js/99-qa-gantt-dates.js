@@ -1380,7 +1380,7 @@
         var ms = src.ms;
         if (!ms && src.open) { var ctx = window._dgCollect ? window._dgCollect() : null; ms = ctx && ctx.milestones; }
         if (!ms) return ['⚠️ ' + srcName(src) + ' — ' + T('마일스톤을 읽지 못했습니다.', 'could not read milestones.')];
-        var today = day0(now || new Date()).getTime(), next = null;
+        var today = day0(now || new Date()).getTime(), next = null, planSeq = [];
         var L = ['🏁 **' + srcName(src) + '** ' + T('마일스톤', 'milestones') + (src.open ? '' : T(' (그 프로젝트 파일에서)', ' (from its file)')), '',
                  '| ' + T('단계', 'Stage') + ' | ' + T('계획', 'Plan') + ' | ' + T('실적', 'Actual') + ' |', '|---|---|---|'];
         (window.DOC_MILESTONES || []).forEach(function (m) {
@@ -1391,8 +1391,13 @@
             var isNext = !next && !done && ((pt && pt >= today) || (at && at > today));
             if (isNext) next = { label: m.label, ts: pt || at, date: p || a, fc: (at && at > today) ? a : '', noPlan: !p };
             L.push('| ' + (isNext ? '**▶ ' + m.label + '**' : m.label) + ' | ' + (p || '-') + ' | ' + (a ? a + (at > today ? T(' (예정)', ' (planned)') : '') : '-') + ' |');
+            if (pt) planSeq.push({ label: m.label, ts: pt, d: p });
         });
         L.push('');
+        // 🩺 [2026-12-11 실측] KGP-4 — PP End 계획(2028-09-30)이 PP Start(2028-11-06)보다 앞. 단계 순서대로 계획 날짜가 거꾸로면 알린다(사용자 요청 "오류를 발견하면 제안")
+        var bad = [];
+        for (var bi = 1; bi < planSeq.length; bi++) if (planSeq[bi].ts < planSeq[bi - 1].ts) bad.push(planSeq[bi].label + ' 계획(' + planSeq[bi].d + ')이 앞 단계 ' + planSeq[bi - 1].label + '(' + planSeq[bi - 1].d + ')보다 이릅니다');
+        if (bad.length) L.push(T('🩺 날짜 순서 점검: ', '🩺 Date order: ') + bad.join(' · ') + T(' — 프로젝트 개요 ▸ 마일스톤에서 확인해 주세요.', ' — please check the Summary milestones.'), '');
         if (next) {
             var dd = Math.round((next.ts - today) / 86400000);
             // 계획이 비고 실적 칸에만 앞날이 적혀 있으면 그 날짜를 '계획'이라 부르지 않는다(Obsidian55 실측)
