@@ -1571,7 +1571,9 @@
         // 🔢 [2026-12-10 실측] "OBSIDIAN 27 이번 주 메일 몇 통 왔어" — 머리가 "메일 5통 (그 기간 8통 …)" 이라 답이 5인지 8인지 헷갈렸다. 개수를 묻으면 다 보여 준다(상한 maxN)
         var askCount = /몇\s*(통|개|건)|how\s*many/i.test(q);
         if (unrep) topic = topic.filter(function (w) { return !/^(답장|회신|답|안|못|한|했|된|것|거|미회신|보낸|안한|못한)$/.test(w); });
-        return { n: (askCount || (per && !m) || unrep) ? P.maxN : Math.min(P.maxN, m ? +m[1] : P.defN), count: askCount, ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per, unreplied: unrep };
+        // 📊 [2026-12-11 실측] "STELLAR 지난달 대비 이번 달 메일 업무 늘었어?" — 이번 달 메일 목록 20통을 늘어놓고 비교는 안 했다. 비교 말이면 두 기간 개수를 나란히
+        var cmp = /대비|비교|늘었|줄었|많아졌|적어졌|증가|감소|차이/.test(q) ? (/주/.test(q) && !/달|월/.test(q) ? 'week' : 'month') : '';
+        return { compare: cmp, n: (askCount || (per && !m) || unrep) ? P.maxN : Math.min(P.maxN, m ? +m[1] : P.defN), count: askCount, ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per, unreplied: unrep };
     };
     window._qaProjectMailAnswer = function (pp, srcs, note, q) {
         var L = [], skipped = [];
@@ -1616,6 +1618,23 @@
             var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0); });
             var repliedN = 0;
             var allN = arr.length, rg = null;
+            if (pp.compare) {
+                var tc = day0(new Date()), cur, prv;
+                if (pp.compare === 'week') { cur = rangeOf('thisweek', tc); prv = rangeOf('lastweek', tc); }
+                else { cur = [new Date(tc.getFullYear(), tc.getMonth(), 1), new Date(tc.getFullYear(), tc.getMonth() + 1, 0)]; prv = [new Date(tc.getFullYear(), tc.getMonth() - 1, 1), new Date(tc.getFullYear(), tc.getMonth(), 0)]; }
+                var cnt = function (r2) { var mails = 0, tasks = 0; arr.forEach(function (g) { var x = g.d ? day0(g.d).getTime() : 0; if (x && x >= r2[0].getTime() && x <= r2[1].getTime()) { mails++; tasks += g.tasks.length; } }); return { m: mails, t: tasks }; };
+                var cc = cnt(cur), cp = cnt(prv), lab = pp.compare === 'week' ? [T('이번 주', 'this week'), T('지난주', 'last week')] : [T('이번 달', 'this month'), T('지난달', 'last month')];
+                var dl = cc.m - cp.m, elapsed = Math.round((tc.getTime() - cur[0].getTime()) / 86400000) + 1, span = Math.round((cur[1].getTime() - cur[0].getTime()) / 86400000) + 1;
+                L.push('📊 **' + cell(src.label) + '** ' + lab[1] + ' ↔ ' + lab[0] + T(' 메일 비교', ' mail comparison'));
+                L.push('| ' + T('기간', 'Period') + ' | ' + T('메일', 'Mails') + ' | ' + T('메일 업무', 'Mail tasks') + ' |');
+                L.push('|---|---|---|');
+                L.push('| ' + lab[1] + ' (' + ymd(prv[0].getTime()) + '~' + ymd(prv[1].getTime()) + ') | ' + cp.m + T('통', '') + ' | ' + cp.t + T('건', '') + ' |');
+                L.push('| ' + lab[0] + ' (' + ymd(cur[0].getTime()) + '~' + ymd(tc.getTime()) + ') | ' + cc.m + T('통', '') + ' | ' + cc.t + T('건', '') + ' |');
+                L.push('▶ ' + (dl > 0 ? T('늘었습니다 (+' + dl + '통)', 'up +' + dl) : dl < 0 ? T('줄었습니다 (' + dl + '통)', 'down ' + dl) : T('같습니다', 'same')) +
+                    (elapsed < span ? T(' — ' + lab[0] + '은 ' + elapsed + '/' + span + '일째라 이 속도면 약 ' + Math.round(cc.m * span / elapsed) + '통 예상', ' — ' + elapsed + '/' + span + ' days elapsed, pace ≈ ' + Math.round(cc.m * span / elapsed)) : ''));
+                L.push('');
+                return;
+            }
             if (pp.period) {
                 var t0 = day0(new Date());
                 rg = pp.period.id === 'lastmonth' ? [new Date(t0.getFullYear(), t0.getMonth() - 1, 1), new Date(t0.getFullYear(), t0.getMonth(), 0)] : rangeOf(pp.period.id, t0);

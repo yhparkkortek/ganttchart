@@ -141,7 +141,24 @@
                     var best = RR[0], bd = dOf(best);
                     RR.forEach(function (r) { var d2 = dOf(r); if (d2 > bd) { bd = d2; best = r; } });
                     var rest2 = q.replace(QA_FOLLOWUP.ref, ' ').replace(recM[0], ' ').replace(/\s+/g, ' ').trim();
-                    return { q: (idOf(best) + ' ' + rest2).trim() };
+                    return { q: (idOf(best) + ' ' + (rest2 || '자세히')).trim() };
+                }
+            }
+        }
+        // 🕰 [2026-12-11 실측] JIRA 열린 이슈 10건 → "그 중 가장 오래된 것" 이 STELLAR 간트의 가장 묵은 할 일(#G2)로 샜다 — 앞 답 줄 중 날짜가 가장 이른 줄,
+        //    날짜가 없으면 JIRA 키 번호가 가장 작은 줄(번호는 만든 순서)
+        var oldM = /(가장|제일)\s*(오래된|오래\s*된|오래\s*묵은|예전|처음|먼저\s*생긴)\s*(것|거|건|업무|메일|이슈)?/.exec(q);
+        if (oldM && QA_FOLLOWUP.ref.test(q) && !/#G\d+/.test(q)) {
+            var aO = lastAnswer();
+            if (aO) {
+                var RO = rowsOf(aO).rows.filter(function (r) { return idOf(r); }), yrO = new Date().getFullYear();
+                var dO = function (r) { var m2 = /(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\/(\d{1,2})/.exec(r.text); if (!m2) return 0; return m2[1] ? +new Date(+m2[1], +m2[2] - 1, +m2[3]) : +new Date(yrO, +m2[4] - 1, +m2[5]); };
+                var kO = function (r) { var m3 = /-(\d+)$/.exec(idOf(r)); return m3 ? +m3[1] : Infinity; };
+                if (RO.length) {
+                    var hasD = RO.some(function (r) { return dO(r) > 0; }), bO = RO[0];
+                    RO.forEach(function (r) { if (hasD ? (dO(r) && dO(r) < (dO(bO) || Infinity)) : kO(r) < kO(bO)) bO = r; });
+                    var restO = q.replace(QA_FOLLOWUP.ref, ' ').replace(oldM[0], ' ').replace(/\s+/g, ' ').trim();
+                    return { q: (idOf(bO) + ' ' + (restO || '자세히')).trim() };
                 }
             }
         }
