@@ -44,7 +44,7 @@
             { id: 'decision', re: /결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기|결정이?\s*필요한|결정\s*해야|결정할\s*(것|거|일|업무)|decision\s*pending/i, ko: '결정·요청', en: 'Decision' },
             { id: 'late',  re: /지연|밀린|늦은|늦어진|overdue|delayed/i,              ko: '지연',  en: 'Overdue' },
             // [2026-12-07 실측] "지난주에 완료한 업무 정리해줘" — 일일보고 사흘치만 보고 나머지를 지어냈다. 간트 상태 '완료'(한 일) + 마감이 그 기간
-            { id: 'done',  re: /완료한|완료된|완료했|끝낸|끝난|끝냈|마친|마무리한|처리한|completed|finished/i, ko: '완료한', en: 'Completed' },
+            { id: 'done',  re: /완료한|완료된|완료했|끝낸|끝난|끝냈|마친|마무리한|처리한|(^|\s)한\s*일|completed|finished/i, ko: '완료한', en: 'Completed' },   // '한 일' = 간트 상태 이름(완료) — 실측 "최종석 이번 달 한 일" 이 일일보고만 뒤져 0건
             { id: 'start', re: /시작|착수|start/i,                                   ko: '시작',  en: 'Starting' },
             { id: 'due',   re: /마감|종료|끝나|끝내|완료\s*예정|완료\s*해야|까지\s*(해야|할|끝내|처리|마쳐|내야|줘야)|due|deadline/i, ko: '마감', en: 'Due' },
             // [2026-12-08 실측] "OBSIDIAN 27 이번 주 일정" — 그룹웨어 일정으로 갔다. 프로젝트 이름이 있을 때만 이 종류로 본다(없으면 그룹웨어 일정)
@@ -593,6 +593,8 @@
     window._qaProjMentioned = async function (q) {
         q = window._qaKoAlias(q);
         var words = (String(q || '').toUpperCase().match(/[A-Z][A-Z0-9.]{3,}/g) || []).filter(function (w) { return !QA_PROJ_STOP.test(w); });
+        // [2026-12-11 실측] "KONAMI KGP-4 마일스톤" — 'KGP-4' 는 4자 낱말 규칙에 안 걸려 KONAMI 프로젝트 5개가 다 나왔다. 짧은 이름-숫자(KGP-4·SL-1)도 낱말로
+        (String(q || '').toUpperCase().match(/\b[A-Z]{2,5}-\d{1,3}\b/g) || []).forEach(function (w) { if (words.indexOf(w) < 0) words.push(w); });
         if (!words.length || !window._msLoadProjectIndex) return null;
         var idx = await window._msLoadProjectIndex();
         if (!idx || !idx.length) return null;
