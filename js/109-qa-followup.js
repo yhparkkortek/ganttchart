@@ -558,6 +558,20 @@
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
+                // 🧩 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 도구 루프를 안 타고 SAP·일반 AI 가 "확인되지 않는다" 로 답했다(저장된 BOM 에 5종 있다).
+                //    제품 코드(50xxxx) + BOM + 부품 종류 말 + 묻는 말이면 저장된 BOM 찾기를 바로 돌려 그 결과로 답한다(AI 0회). '다시·새로·SAP' 이면 원래 길(SAP 조회)
+                if (!res && /\b50\d{4}\b/.test(q) && /bom|비오엠/i.test(q) && !/다시|새로|재조회|sap|전개해|조회해/i.test(q)
+                    && Object.keys(window.QA_BOM_WORD_ALIASES || {}).some(function (k) { return q.indexOf(k) >= 0; }) && /몇|종류|뭐|어떤|찾아|있어|제조사|단가|목록|알려|보여/.test(q) && window._qaRunTool) {
+                    try {
+                        var rb = await window._qaRunTool('qa_project_bom', { q: q });
+                        var sb = rb && rb.ok && rb.data && rb.data.summary;
+                        if (sb && rb.data.count) {
+                            sb = sb.replace(/\s*—\s*이 숫자를 그대로 쓸 것/g, '').replace(/\s*—\s*"몇 종류" 는 (\d+)종이다\(같은 코드가 설치지점마다 여러 줄\)/g, ' (같은 코드가 설치지점마다 여러 줄)');
+                            push(q, '🧩 ' + sb + '\n\n' + T('_(저장된 BOM 에서 바로 셌습니다 — AI 호출 0회. SAP 에서 새로 받으려면 "502541 BOM 다시 조회해줘")_', '_(Counted from the saved BOM — no AI call.)_').replace('502541', (q.match(/\b50\d{4}\b/) || [''])[0]));
+                            return;
+                        }
+                    } catch (e) { /* 원래 길로 */ }
+                }
                 if (res && res.aiFilter) { push(q, await window._qaAiFilterRows(res.aiFilter)); return; }
                 // 👤 [2026-12-12 실측] "GABJO-13 담당자 바꿔줘 조재준으로" — 간트 업무 고치기로 새 "업무명 없음" 으로 끝났다. JIRA 키 + 담당 바꾸기 → JIRA 담당자 초안(확인해야 실행)
                 var jaM = /\b([A-Z][A-Z0-9]{1,9}-\d+)\b/.exec(q), jaP = /담당(자)?\s*(을|를)?\s*(바꿔|변경|지정|넘겨)/.test(q) || /(에게|한테)\s*(넘겨|배정|할당)/.test(q);
