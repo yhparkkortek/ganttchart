@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>보관함 헤더 📬 받기 하네스 (js/14c + js/15b)</title></head>
+<body>
+<!-- 📬 [2026-12-11 사용자 요청 "보내기/받기처럼 수동 버튼 — AI 업무 보관함 헤더에"]
+     진짜 renderTaskInbox → 헤더 [📬 받기] 버튼 → 진짜 _autoMailFetchTick(js/15b) → 보관함 카드까지 실제로 누른다.
+     가짜는 바깥 경계뿐: /fetch-mail(fetch) · AI(msCallGemini) · 프로젝트 색인 캐시 · 우선순위 설정 읽기 · 프로젝트 파일 쓰기(_msAutoRegisterToProject) · NAS 동기화.
+     이 페이지(file://)의 localStorage 를 쓰고 끝나면 되돌린다.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --virtual-time-budget=40000 --dump-dom file:///.../tests/inbox-fetch-now.html -->
+<div id="task-inbox-overlay" style="display:flex;">
+<div id="inbox-drag-handle"><span>📦 AI 업무 보관함</span><div id="hdr-row"><button id="x-dock">⊟</button><button id="inbox-close-btn">✕</button></div></div>
+<div id="inbox-summary"></div><div id="inbox-list"></div>
+</div>
+<div id="dist-step2"></div>
+<pre id="out">돌리는 중…</pre>
+<script>
+var KEYS = ['gantt_task_inbox', 'gantt_storage_backend', 'mail_mode', 'ms_last_auto_fetch_at', 'ms_pending_queue', 'ms_new_sender_queue', 'ms_discard_queue', 'ms_filter_rules', 'ms_auth_block_v1'];
+var SAVED = {}; KEYS.forEach(function (k) { SAVED[k] = localStorage.getItem(k); });
+localStorage.setItem('gantt_storage_backend', 'drive');
+['mail_mode', 'ms_auth_block_v1', 'ms_last_auto_fetch_at', 'ms_pending_queue', 'ms_new_sender_queue', 'ms_discard_queue', 'ms_filter_rules'].forEach(function (k) { localStorage.removeItem(k); });
+localStorage.setItem('gantt_task_inbox', '[]');
+window._t = function (ko) { return ko; };
+window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(String(m)); };
+['../js/04a-core-app-globals.js', '../js/04d-core-app-gantt-core.js', '../js/04i-core-app-upload-utils-4.js', '../js/04k-core-app-filter-export.js',
+ '../js/14b-ai-mail-analysis-2.js', '../js/22b-summary-mctable-core1.js', '../js/15b-mail-server-tab-1.js', '../js/14c-task-inbox.js'].forEach(function (s) { document.write('<script src="' + s + '?v=' + Date.now() + '"><\/script>'); });
+</script>
+<script>
+(async function () {
+    var R = [], ok = function (c, m) { R.push((c ? '✅ ' : '❌ ') + m); };
+    var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    try {
+        window.colIdx = { no: 0, level: 1, wbs: 2, start: 3, end: 4, status: 5, content: 6 };
+        window.globalData = [['No', 'LEVEL', '업무', '시작일', '완료일', '상태', '상세내용']];
+        // ── 경계 ──
+        window.loadAlarmSettings = function () { return { smtp: { user: 'tester', pass: 'pw' } }; };
+        window.loadPriorityConfig = async function () { return { titleScores: {}, urgentKeywords: [], cutline: 50 }; };
+        window.getActiveAiKey = function () { return 'k'; };
+        window.tabData = { addressBook: [{ name: '가', email: 'x@example.com' }] };   // 아는 발신 도메인(Stage 0 통과)
+        var PROJ = { drive_file_id: 'f1', file_name: 'P_A.json', model: 'PA', customer: 'C' };
+        window._projectIndexCache = { data: [PROJ], at: Date.now() + 3600e3 };
+        var MAILS = [
+            { fileName: 'm1', key: 'key1', subject: '메일 하나', sender: 'a@example.com', date: '2026-12-11 10:00', body: 'b1' },
+            { fileName: 'm2', key: 'key2', subject: '메일 둘', sender: 'b@example.com', date: '2026-12-11 10:05', body: 'b2' }];
+        var fetchCalls = 0, fetchBody = null;
+        var _of = window.fetch;
+        window.fetch = async function (u, o) {
+            if (String(u).indexOf('/fetch-mail') >= 0) {
+                fetchCalls++; fetchBody = JSON.parse(o.body);
+                await sleep(300);
+                return { json: async function () { return { status: 'success', proto: 'imap', data: JSON.parse(JSON.stringify(MAILS)) }; } };
+            }
+            return _of.apply(this, arguments);
+        };
+        window.msCallGemini = async function (key, mail) {
+            await sleep(200);
+            return { '업무명': 'T ' + mail.subject, '시작일': '2026-12-11', '완료일': '2026-12-12', '상세내용': '[핵심내용] x', '매칭신뢰도': '상', '주매칭프로젝트번호': 1 };
+        };
+        var placed = 0; window._msAutoRegisterToProject = async function () { placed++; return { ok: true, label: 'x' }; };
+        window.TaskInbox.syncNow = async function () { return 'ok'; };
+
+        window.renderTaskInbox({ force: true });
+        var btn = document.getElementById('inbox-fetch-btn');
+        var lab = function () { var l = btn && btn.querySelector('.ti-fetch-lab'); return l ? l.textContent : ''; };
+        ok(!!btn, '헤더에 받기 버튼');
+        ok(btn && btn.parentNode.id === 'hdr-row' && btn.parentNode.firstElementChild === btn, '창 버튼들 왼쪽(줄 맨 앞)');
+        ok(lab() === '받기', '처음 글자: ' + lab());
+        ok(!document.querySelector('#inbox-summary .ti-fetch'), '요약 줄엔 없음');
+        // 다시 그려도 하나만, 맨 앞 그대로
+        document.getElementById('hdr-row').insertBefore(document.createElement('button'), btn);
+        window.renderTaskInbox({ force: true });
+        ok(document.querySelectorAll('#inbox-fetch-btn').length === 1 && document.getElementById('hdr-row').firstElementChild === btn, '다시 그려도 한 개 · 맨 앞으로');
+
+        // ① 누르기 → 받는 중 → 분석 중 → 카드 2장
+        var seen = [];
+        var watch = setInterval(function () { if (seen[seen.length - 1] !== lab()) seen.push(lab()); }, 20);
+        btn.click();
+        await sleep(100);
+        ok(lab() === '받는 중…', '누르면 받는 중: ' + lab());
+        for (var i = 0; i < 200 && window._msAutoTickRunning; i++) await sleep(100);
+        await sleep(150);
+        clearInterval(watch);
+        ok(fetchCalls === 1, '/fetch-mail 1번: ' + fetchCalls);
+        ok(fetchBody && fetchBody.mailUser === 'tester', '저장된 계정으로');
+        ok(seen.indexOf('분석 중 0/2') >= 0 && seen.indexOf('분석 중 1/2') >= 0, '분석 진행 표시: ' + seen.join(' → '));
+        ok(lab() === '받기', '끝나면 다시 받기: ' + lab());
+        var inbox = window.TaskInbox.load();
+        ok(inbox.length === 2, '보관함 카드 2장: ' + inbox.length);
+        ok(placed === 2, '확정 매칭은 자동배치까지: ' + placed);
+        ok(window.TOASTS.some(function (t) { return /신규 메일 2건/.test(t); }), '완료 토스트: ' + window.TOASTS.join(' | '));
+
+        // ② 다시 누르기 — 같은 메일이라 새 메일 없음(이유 포함)
+        window.TOASTS.length = 0;
+        btn.click();
+        for (i = 0; i < 100 && (window._msAutoTickRunning || !window.TOASTS.length); i++) await sleep(100);
+        ok(window.TOASTS.some(function (t) { return /새 메일 없음/.test(t) && /오늘 2통/.test(t) && /이미 받은 메일 2/.test(t); }), '새 메일 없음 + 이유: ' + window.TOASTS.join(' | '));
+        ok(window.TaskInbox.load().length === 2, '카드 늘지 않음');
+
+        // ③ 진행 중이면 또 시작하지 않는다
+        window.TOASTS.length = 0; window._msAutoTickRunning = true; var fc = fetchCalls;
+        btn.click(); await sleep(50);
+        ok(fetchCalls === fc && window.TOASTS.some(function (t) { return /이미 받는 중/.test(t); }), '진행 중이면 안내만: ' + window.TOASTS.join(' | '));
+        window._msAutoTickRunning = false;
+
+        // ④ 건너뛰면 그 이유를 말한다(자동배치 OFF)
+        window.TOASTS.length = 0; localStorage.setItem('mail_mode', 'off');
+        btn.click(); await sleep(200);
+        ok(fetchCalls === fc && window.TOASTS.some(function (t) { return /받지 못했습니다/.test(t) && /꺼져/.test(t); }), 'OFF 면 이유: ' + window.TOASTS.join(' | '));
+        localStorage.removeItem('mail_mode');
+
+        // ⑤ 로그인 거부 잠금이면 서버를 안 두드린다
+        window.TOASTS.length = 0;
+        if (window._msSetAuthBlock) window._msSetAuthBlock('invalid user or password');
+        btn.click(); await sleep(200);
+        ok(fetchCalls === fc && window.TOASTS.some(function (t) { return /받지 못했습니다/.test(t) && /거부/.test(t); }), '로그인 거부 잠금: ' + window.TOASTS.join(' | '));
+        ok(lab() === '받기', '건너뛴 뒤 글자 원래대로: ' + lab());
+    } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+    KEYS.forEach(function (k) { if (SAVED[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, SAVED[k]); });
+    var pass = R.filter(function (x) { return x.indexOf('✅') === 0; }).length;
+    document.getElementById('out').textContent = pass + '/' + R.length + '\n' + R.join('\n');
+})();
+</script>
+</body></html>

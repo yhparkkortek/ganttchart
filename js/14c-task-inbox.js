@@ -1284,6 +1284,70 @@ window.inboxMultiToggleAll = function(uid, btn) {
     if (btn) btn.textContent = turnOn ? (en ? 'Uncheck all' : '전체 해제') : (en ? 'Check all' : '전체 선택');
 };
 
+// 📬 [2026-12-11] 받기 칩 글자 — 진행 중이면 "받는 중 / 분석 중 3/7", 아니면 "📬 받기"
+window._tiFetchLabel = function() {
+    const _en = window._t && window._t('a', 'b') === 'b';
+    const pg = window._msAutoProgress;
+    if (!pg) return _en ? 'Fetch' : '받기';
+    if (pg.phase === 'analyze') return (_en ? 'Analyzing ' : '분석 중 ') + pg.done + '/' + pg.total;
+    return _en ? 'Fetching…' : '받는 중…';
+};
+
+// 📬 [2026-12-11 사용자 지정 위치] 보관함 헤더 — 창 버튼(붙이기·최소화) 왼쪽에 둔다. 모양은 옆의 🔍 검색 버튼을 따른다.
+//    js/19 가 창 버튼을 나중에 앞에 끼워 넣을 수 있어 그릴 때마다 맨 앞 자리를 확인한다.
+window._tiEnsureFetchBtn = function() {
+    if (!window._autoMailFetchTick) return null;
+    const close = document.getElementById('inbox-close-btn');
+    if (!close) return null;
+    const row = close.parentNode;
+    let b = document.getElementById('inbox-fetch-btn');
+    if (!b) {
+        const _en = window._t && window._t('a', 'b') === 'b';
+        b = document.createElement('button');
+        b.id = 'inbox-fetch-btn';
+        b.type = 'button';
+        b.className = 'ti-fetch ep-theme-hover-btn';
+        b.title = _en ? 'Fetch new mail now and analyze it into the inbox (no need to wait for the collection interval)'
+                      : '수집 주기를 기다리지 않고 지금 새 메일을 받아 분석해 보관함에 넣습니다';
+        const sb = document.querySelector('#inbox-search-bar .hdr-find-btn');
+        b.style.cssText = sb ? sb.style.cssText
+            : 'height:28px; box-sizing:border-box; padding:0 10px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; white-space:nowrap;';
+        b.innerHTML = '📬<span class="ti-fetch-lab">' + window._tiFetchLabel() + '</span>';
+        b.addEventListener('mousedown', function(e) { e.stopPropagation(); });   // 헤더 드래그가 시작되지 않게
+        b.addEventListener('click', function() { window._tiFetchNow(); });
+    }
+    if (row.firstElementChild !== b) row.insertBefore(b, row.firstElementChild);
+    return b;
+};
+
+// 📬 [2026-12-11] 받기 칩 — 지금 한 번 수집하고 결과를 알린다. 건너뛴 이유도 그대로 말한다(조용히 끝나지 않게).
+window._tiFetchNow = async function() {
+    if (!window._autoMailFetchTick) return;
+    const _en = window._t && window._t('a', 'b') === 'b';
+    const toast = function(m, k) { if (window.showToast) window.showToast(m, k || 'info'); };
+    if (window._msAutoTickRunning) { toast(_en ? '⏳ Already fetching — it will finish shortly.' : '⏳ 이미 받는 중입니다 — 끝나면 보관함에 들어옵니다.'); return; }
+    const t0 = Date.now();
+    window._msAutoSkip = null;
+    try { await window._autoMailFetchTick(); }
+    catch (e) { toast((_en ? '⚠️ Fetch failed: ' : '⚠️ 받기 실패: ') + (e && e.message), 'error'); return; }
+    finally { window._msAutoSetProgress && window._msAutoSetProgress(null); }
+    const sk = window._msAutoSkip;
+    const r = window._msAutoLastResult;
+    if (sk && Date.parse(sk.at) >= t0 - 1000) {
+        // 백엔드 오류는 틱이 이미 토스트로 알렸다
+        if (sk.detail !== 'backend') toast((_en ? '⚠️ Not fetched — ' : '⚠️ 받지 못했습니다 — ') + sk.why + (sk.detail ? ' (' + sk.detail + ')' : ''), 'warning');
+        return;
+    }
+    if (!r || r.at < t0 || !r.done) return;   // 예외로 끝났으면 틱이 콘솔에 남겼다
+    if (r.analyzed) return;                    // "📬 신규 메일 N건 자동수집·분석 완료" 는 틱이 알린다
+    // 오늘 받은 메일이 왜 새 메일이 아닌지 — 이미 받아 처리한 것 · 필터(폐기·신규발신자 보류)
+    const filtered = (r.discard || 0) + (r.newSender || 0);
+    const seen = Math.max(0, (r.fetched || 0) - filtered - (r.fresh || 0));
+    toast(_en
+        ? `📭 No new mail${r.fetched ? ` (${r.fetched} today — already received ${seen}${filtered ? ', filtered ' + filtered : ''})` : ''}`
+        : `📭 새 메일 없음${r.fetched ? ` (오늘 ${r.fetched}통 — 이미 받은 메일 ${seen}${filtered ? ' · 필터 ' + filtered : ''})` : ''}`);
+};
+
 // 🧭 [2026-11-23] 요약 줄의 재판정 칩 — 설정 모달의 버튼(_macRejudgeNow, js/15c)과 같은 일을 한다.
 window._tiRejudgeNow = async function() {
     if (window._tiRejudgeBusy || !window.mailRouteRejudgePending) return;
@@ -1387,6 +1451,7 @@ window.renderTaskInbox = function(opts) {
     }
 
     window._tiEnsureSearchBar();   // 🔍 [2026-12-03] 헤더 🔍 검색(한 번만 만든다)
+    window._tiEnsureFetchBtn();    // 📬 [2026-12-11] 헤더 📬 받기
     if (items.length === 0) {
         window._tiUpdateSearchBar([], 0);
         listEl.innerHTML = '<div style="padding:40px 0; text-align:center; color:#aaa; font-size:13px;">' + (_ibEn ? 'Inbox is empty.<br>Use the [📥 Inbox] button in the mail analysis screen to add tasks.' : '보관함이 비어 있습니다.<br>메일 분석 화면에서 [📥 보관함] 버튼으로 업무를 담아주세요.') + '</div>';

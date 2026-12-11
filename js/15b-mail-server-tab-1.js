@@ -1621,6 +1621,10 @@ window._autoMailFetchTick = async function() {
         return _skip('업무 보관함을 NAS 에서 아직 불러오는 중');
     }
     window._msAutoTickRunning = true;
+    // 📬 [2026-12-11 사용자 요청 "보내기/받기 수동 버튼"] 진행 상황과 마지막 결과를 남긴다 — 보관함의 📬 받기 칩이
+    //    "받는 중 → 분석 중 3/7" 을 보여 주고, 끝나면 몇 통이 들어왔는지 알린다(js/14c _tiFetchNow).
+    const _res = window._msAutoLastResult = { at: Date.now(), done: false, fetched: 0, fresh: 0, analyzed: 0, inInbox: 0, team: 0, discard: 0, newSender: 0 };
+    window._msAutoSetProgress('fetch');
     try {
     // 🔑 [2026-11-04] 수동 수집과 **같은 계정**을 쓴다. 예전엔 여기만 2026-08-31 에 죽은
     //    `ms_saved_*` 를 읽어서, 그때 저장해 둔 낡은 비밀번호로 1분마다 로그인하고 있었다.
@@ -1704,8 +1708,10 @@ window._autoMailFetchTick = async function() {
             window._msAutoProto = { proto: data.proto, fallback: data.fallback || null, at: new Date().toISOString() };
             if (data.fallback) console.info('[메일 자동수집] POP3로 폴백:', data.fallback);
         }
+        _res.fetched = (data.data || []).length;
         if (!data.data || !data.data.length) {
             localStorage.setItem(MS_LAST_AUTO_FETCH_KEY, new Date().toISOString());
+            _res.done = true;
             return;
         }
         window._msTrimMailBodies(data.data);
@@ -1749,8 +1755,10 @@ window._autoMailFetchTick = async function() {
                                       list: _byTeam.slice(0, 50).map(m => ({ subject: m.subject, by: _teamPlaced[m.key].by, file: _teamPlaced[m.key].fname })) };
             console.info('[메일 자동수집] AI 분석 건너뜀 — 내 보관함에 있음 ' + _inInbox.length + '건 · 팀원이 이미 배치 ' + _byTeam.length + '건 (window._msTeamSkipped)');
         }
+        _res.inInbox = _inInbox.length; _res.team = _byTeam.length;
         if (!dedupedMails.length) {
             localStorage.setItem(MS_LAST_AUTO_FETCH_KEY, new Date().toISOString());
+            _res.done = true;
             return;
         }
 
@@ -1770,9 +1778,11 @@ window._autoMailFetchTick = async function() {
         if (newSenderBatch.length) window._msSaveNewSenderQueue(newSenderBatch);
         if (discardBatch.length) window._msSaveDiscardQueue(discardBatch);
         const discardCount = discardBatch.length;
+        _res.discard = discardCount; _res.newSender = newSenderBatch.length; _res.fresh = newMails.length;
 
         if (!newMails.length) {
             localStorage.setItem(MS_LAST_AUTO_FETCH_KEY, new Date().toISOString());
+            _res.done = true;
             if ((discardCount || newSenderBatch.length) && window.showToast) {
                 window.showToast(window._currentLang === 'en'
                     ? `🧹 Filtered out: ${discardCount} discarded, ${newSenderBatch.length} new-sender held`
@@ -1787,6 +1797,7 @@ window._autoMailFetchTick = async function() {
         const projectList = window._msFilterCandidateProjects(await window._msLoadProjectIndex()); // 💡 Stage 1: 매칭용 인덱스 1회 로드
         const priorityConfig = await window.loadPriorityConfig(); // 💡 [④] 우선순위 점수 설정 로드
         let addedCount = 0;
+        window._msAutoSetProgress('analyze', 0, newMails.length);
 
         for (const mail of newMails) {
             // 💡 [AI 직접 매칭] 키워드 사전매칭 없이, 활성 프로젝트 전체를 후보로 AI에게 넘겨 판단시킴
@@ -1918,12 +1929,15 @@ window._autoMailFetchTick = async function() {
 
             window._msResults.unshift(item); // 💡 [최신 항목 상단 표시]
             addedCount++;
+            _res.analyzed = addedCount;
+            window._msAutoSetProgress('analyze', addedCount, newMails.length);
         }
 
         window._msSaveQueueToStorage();
         if (typeof msRenderList === 'function') msRenderList(window._msResults);
         if (window._msRefreshQueueBadges) window._msRefreshQueueBadges(); // 💡 [B/C] 배지 숫자 갱신
         localStorage.setItem(MS_LAST_AUTO_FETCH_KEY, new Date().toISOString());
+        _res.done = true;
 
         if (addedCount > 0 && window.showToast) {
             const filterNote = (discardCount || newSenderBatch.length)
@@ -1941,7 +1955,21 @@ window._autoMailFetchTick = async function() {
     }
     } finally {
         window._msAutoTickRunning = false; // 다음 스케줄러 틱이 다시 실행될 수 있도록 항상 해제
+        window._msAutoSetProgress(null);
     }
+};
+
+// 📬 [2026-12-11] 자동수집 진행 상황 — 보관함 헤더 받기 버튼(.ti-fetch) 글자만 바꾼다(보관함 전체를 다시 그리지 않는다).
+window._msAutoSetProgress = function(phase, done, total) {
+    window._msAutoProgress = phase ? { phase: phase, done: done || 0, total: total || 0, at: Date.now() } : null;
+    const lbl = window._tiFetchLabel ? window._tiFetchLabel() : null;
+    if (lbl == null) return;
+    document.querySelectorAll('.ti-fetch').forEach(function(el) {
+        const lab = el.querySelector('.ti-fetch-lab');
+        if (lab) lab.textContent = lbl; else el.textContent = lbl;
+        el.style.cursor = phase ? 'wait' : 'pointer';
+        el.style.opacity = phase ? '.75' : '';
+    });
 };
 
 // ─── [메일 자동처리 B/C] 미분류·신규발신자 배지 갱신 + 읽기전용 검토 모달 ──
