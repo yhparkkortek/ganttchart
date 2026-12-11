@@ -1,0 +1,172 @@
+// 🔗 [2026-12-11 사용자 요청 "꼬리에 꼬리를 물고 업무 파악"] AI 문답 이어지는 질문 — 앞 답의 표·목록을 가리키는 말을 푼다(AI 0회)
+//    실측(62차): "OBSIDIAN 27 JIRA 열린 이슈" 다음 "그 중 황변 이슈 자세히" 가 간트를 새로 뒤져 STELLAR 황변 업무를 냈고,
+//    "위 표에서 HW 담당 것만" 은 다른 조회를 다시 했고, "그 중 첫 번째 업무 메일 원문 요약해줘" 는 그룹웨어 메일함 36건을 냈다.
+//    → 앞 답(안내 줄 빼고 마지막 진짜 답)의 표·번호 목록에서 줄을 집어
+//      ① "위 표에서 X 만" = 그 줄들만 다시 보여 주고(AI 0회)
+//      ② "그 중 X / 첫 번째 / 3번" = 그 줄의 #G·JIRA 키로 질문을 바꿔 써서 원래 길로 넘기고
+//      ③ "그 담당자·그 사람" = 앞 답(또는 방금 집은 줄)의 담당자 이름으로 바꾼다.
+//    모르면(줄을 못 집으면) 질문을 그대로 넘긴다 — 추측해서 바꾸지 않는다. 끄기: localStorage gantt_qa_followup_off=1
+(function () {
+    'use strict';
+    var T = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
+    window.QA_FOLLOWUP = window.QA_FOLLOWUP || {
+        // 앞 답을 가리키는 말
+        ref: /(그\s*중(에서|에)?|이\s*중(에서|에)?|위\s*(표|목록|결과|답|리스트)(에서|중에?|의)?|방금\s*(표|목록|답|결과)?(에서|중에?)?|앞\s*(표|목록|답)(에서|중에?)?|목록에서|표에서)/,
+        // 걸러 보이기(그 줄들만)
+        only: /(것|거|건|줄|업무|이슈)?\s*만\s*(보여\s*줘|추려\s*줘|골라\s*줘|줘|알려\s*줘)?\s*[?？.]?\s*$|만\s*(남겨|필터)/,
+        ord: { '첫': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 },
+        who: /그\s*(담당자|사람|분|담당)|해당\s*담당자/,
+        stop: /^(그|중|중에|중에서|이|위|표|표에서|목록|목록에서|결과|답|방금|앞|에서|것|거|건|만|것만|거만|보여줘|보여|줘|알려줘|추려줘|골라줘|담당|담당자|업무|이슈|자세히|상세|내용|좀|해줘)$/
+    };
+    function lastAnswer() {
+        var H = window._ganttQaHistory || [];
+        for (var i = H.length - 1; i >= 0; i--) {
+            var m = H[i];
+            if (!m || m.role !== 'ai' || m.pending || m.error) continue;
+            var t = String(m.text || '');
+            if (/^\s*(📄|📱|📂|⏳)/u.test(t)) continue;
+            return { m: m, i: i, text: t };
+        }
+        return null;
+    }
+    // 앞 답의 줄(표 행·번호 목록·글머리 중 #G/JIRA 키가 있는 것)
+    function rowsOf(a) {
+        var rows = [], head = null, t = a.text;
+        if (a.m.rawHtml) {
+            try {
+                var d = new DOMParser().parseFromString(t, 'text/html');
+                d.querySelectorAll('tr').forEach(function (tr, k) {
+                    var cells = [].map.call(tr.children, function (c) { return c.textContent.replace(/\s+/g, ' ').trim(); });
+                    if (tr.querySelector('th')) { head = head || cells; return; }
+                    rows.push({ cells: cells, text: cells.join(' | ') });
+                });
+            } catch (e) { /* 표 없음 */ }
+            return { rows: rows, head: head };
+        }
+        var lines = t.split('\n');
+        for (var k = 0; k < lines.length; k++) {
+            var l = lines[k].trim();
+            if (/^\|.*\|$/.test(l)) {
+                if (/^\|[\s:|-]+\|$/.test(l)) continue;
+                var cells = l.replace(/^\||\|$/g, '').split('|').map(function (c) { return c.replace(/\*\*/g, '').trim(); });
+                var nx = (lines[k + 1] || '').trim();
+                if (!head && /^\|[\s:|-]+\|$/.test(nx)) { head = cells; continue; }
+                rows.push({ cells: cells, text: cells.join(' | ') });
+            } else if (/^(\d{1,2})[.)]\s+/.test(l) || (/^[-*•]\s+/.test(l) && /#G\d+|\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(l))) {
+                rows.push({ cells: null, text: l.replace(/^(\d{1,2}[.)]|[-*•])\s+/, '').replace(/\*\*/g, '') });
+            }
+        }
+        return { rows: rows, head: head };
+    }
+    function idOf(r) {
+        var m = /#G\d+/.exec(r.text) || /\b[A-Z][A-Z0-9]{1,9}-\d+\b/.exec(r.text);
+        return m ? m[0] : '';
+    }
+    function nameOf(r) {
+        if (r.cells) {   // 가장 긴 칸(번호·날짜·상태 말고)이 이름
+            var c = r.cells.filter(function (x) { return x && !/^(#G\d+|[A-Z][A-Z0-9]{1,9}-\d+|\d{1,2}|\d{1,2}\/\d{1,2}.*|할 일|한 일|막힌 일|결정·요청|열림|닫힘|진행.*)$/.test(x); });
+            c.sort(function (a, b) { return b.length - a.length; });
+            return String(c[0] || '').replace(/^📧\s*/, '').slice(0, 60);
+        }
+        return r.text.replace(/#G\d+|\[?\b[A-Z][A-Z0-9]{1,9}-\d+\b\]?/g, '').replace(/\(.*$/, '').trim().slice(0, 60);
+    }
+    function whoOfRow(r, head) {
+        if (r.cells && head) {
+            var hi = head.findIndex(function (h) { return /담당/.test(h); });
+            if (hi >= 0 && r.cells[hi]) { var nm = (/\(([가-힣]{2,4})/.exec(r.cells[hi]) || /([가-힣]{2,4})/.exec(r.cells[hi]) || [])[1]; if (nm) return nm; }
+        }
+        var m = /담당(자)?\s*[:：]?\s*([가-힣]{2,4})/.exec(r.text);
+        return m ? m[2] : '';
+    }
+    function termsOf(q) {
+        return q.replace(QA_FOLLOWUP.ref, ' ').replace(/[?？!.,~·"'()]/g, ' ').split(/\s+/)
+            .map(function (w) { return w.replace(/(것만|거만|만|에서|으로|로|의|을|를|이|가|은|는|인|인것|인거)$/, ''); })
+            .filter(function (w) { return w && !QA_FOLLOWUP.stop.test(w); });
+    }
+    function push(q, text) {
+        var H = window._ganttQaHistory = window._ganttQaHistory || [];
+        var inp = document.getElementById('gantt-qa-input');
+        if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+        if (inp) inp.value = '';
+        H.push({ role: 'user', text: q });
+        H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
+        if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+        if (inp) inp.focus();
+    }
+    // 반환: { local: text } 이면 바로 답, { q: 새 질문 } 이면 바꿔 넘김, null 이면 그대로
+    window._qaFollowupResolve = function (q) {
+        q = String(q || '').trim();
+        if (!q || q.length > 80) return null;
+        var hasRef = QA_FOLLOWUP.ref.test(q), hasWho = QA_FOLLOWUP.who.test(q);
+        var ordM = /(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(번째|번\s*째)|(\d{1,2})\s*번\s*(째|업무|이슈|줄|항목|것|거)?(?![0-9])/.exec(q);
+        if (!hasRef && !hasWho && !(ordM && /번째|번\s*(업무|이슈|줄|항목)/.test(q))) return null;
+        if (/^A\d+\s*대화/.test(q)) return null;   // "A8 대화 5번" 은 기존 턴+행 참조(js/04h)가 푼다
+        var a = lastAnswer(); if (!a) return null;
+        var R = rowsOf(a), rows = R.rows;
+        // ③ 그 담당자 — 방금 집은 줄 → 앞 답이 한 건짜리 상세면 그 담당자
+        if (hasWho && !hasRef && !ordM) {
+            var nm = '';
+            if (window._qaFuLast && a.i >= window._qaFuLast.at - 1 && window._qaFuLast.who) nm = window._qaFuLast.who;
+            if (!nm) { var ws = {}; (a.text.match(/담당(자)?\s*[:：]\s*\**\s*([가-힣]{2,4})/g) || []).forEach(function (s) { ws[s.replace(/.*[:：]\s*\**\s*/, '')] = 1; }); var k = Object.keys(ws); if (k.length === 1) nm = k[0]; }
+            if (!nm && rows.length === 1) nm = whoOfRow(rows[0], R.head);
+            return nm ? { q: q.replace(QA_FOLLOWUP.who, nm) } : null;
+        }
+        if (!rows.length) return null;
+        // ② 몇 번째
+        if (ordM) {
+            var n = ordM[1] ? QA_FOLLOWUP.ord[ordM[1]] : +ordM[3];
+            var r = rows[n - 1]; if (!r) return { local: T('⚠️ 앞 답에는 ' + rows.length + '줄뿐이라 ' + n + '번째가 없습니다.', 'Only ' + rows.length + ' rows.') };
+            var id = idOf(r), nmR = nameOf(r);
+            window._qaFuLast = { at: (window._ganttQaHistory || []).length + 1, who: whoOfRow(r, R.head), id: id };
+            var rest = q.replace(QA_FOLLOWUP.ref, ' ').replace(ordM[0], ' ').replace(/\s+/g, ' ').trim();
+            return { q: ((id ? id + ' ' : '') + (nmR ? '"' + nmR + '" ' : '') + rest).trim() };
+        }
+        var terms = termsOf(q);
+        if (!terms.length) return null;
+        var hit = rows.filter(function (r) { var t = r.text.toLowerCase(); return terms.every(function (w) { return t.indexOf(w.toLowerCase()) >= 0; }); });
+        // ① 걸러 보이기
+        if (QA_FOLLOWUP.only.test(q)) {
+            if (!hit.length) return { local: T('⚠️ 앞 답 ' + rows.length + '줄 중 "' + terms.join(' ') + '" 이 든 줄이 없습니다.', 'No matching rows.') };
+            var L = ['🔗 **' + T('앞 답에서 "' + terms.join(' ') + '" 줄만', 'Rows with "' + terms.join(' ') + '"') + '** — ' + hit.length + T('건 / ' + rows.length + '건', ' of ' + rows.length), ''];
+            if (R.head && hit[0].cells) {
+                L.push('| ' + R.head.join(' | ') + ' |', '|' + '---|'.repeat(R.head.length));
+                hit.forEach(function (r) { L.push('| ' + r.cells.join(' | ') + ' |'); });
+            } else hit.forEach(function (r, k) { L.push((k + 1) + '. ' + r.text); });
+            L.push('', T('_(앞 답에서 바로 골랐습니다 — AI 호출 0회. 이어서 "그 중 첫 번째 …" 처럼 물을 수 있습니다.)_', '_(Filtered from the previous answer — no AI call.)_'));
+            return { local: L.join('\n') };
+        }
+        // ② 그 중 X — 한 줄이면 그 줄로 바꿔 쓴다
+        if (hasRef && hit.length === 1) {
+            var r1 = hit[0], id1 = idOf(r1);
+            window._qaFuLast = { at: (window._ganttQaHistory || []).length + 1, who: whoOfRow(r1, R.head), id: id1 };
+            var rest1 = q.replace(QA_FOLLOWUP.ref, ' ').replace(/\s+/g, ' ').trim();
+            return id1 ? { q: id1 + ' ' + rest1 } : { q: '"' + nameOf(r1) + '" ' + rest1 };
+        }
+        return null;
+    };
+    function wrap() {
+        var orig = window.sendGanttQaMessage;
+        if (typeof orig !== 'function' || orig._fuWrapped) return;
+        var w = async function () {
+            var inp = document.getElementById('gantt-qa-input');
+            var q = inp ? inp.value.trim() : '';
+            if (q && localStorage.getItem('gantt_qa_followup_off') !== '1') {
+                var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
+                if (res && res.local) { push(q, res.local); return; }
+                if (res && res.q && res.q !== q && inp) {
+                    window._qaFuOrigQ = q;
+                    inp.value = res.q;
+                }
+            }
+            return orig.apply(this, arguments);
+        };
+        w._fuWrapped = true;
+        // 앞서 감싼 함수의 표식은 그대로(다른 감싸기가 다시 감싸지 않게)
+        Object.keys(orig).forEach(function (k) { if (k !== '_fuWrapped') { try { w[k] = orig[k]; } catch (e) { /* 무시 */ } } });
+        window.sendGanttQaMessage = w;
+    }
+    // 다른 파일들이 load 뒤 1.5초 안팎에 감싼다 — 그 뒤에 가장 바깥에서 감싸고, 누가 다시 덮으면 한 번 더(1분까지)
+    var tries = 0;
+    function tick() { wrap(); if (++tries < 20) setTimeout(tick, 3000); }
+    if (document.readyState === 'complete') setTimeout(tick, 3000); else window.addEventListener('load', function () { setTimeout(tick, 3000); });
+})();
