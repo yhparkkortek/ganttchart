@@ -773,7 +773,7 @@
         // 🔤 [2026-12-10 실측] 'STELLAR TVD 패널 휘도 스펙' — 조사 떼기가 '휘도' 의 '도' 를 떼어 '휘' 로 만들어 버려졌고, 'stellar' 는 찾을 말로 남아
         //    "그 말이 든 줄이 없다" 로 답했다(TVD 400~450 nits 가 있다). 떼고 두 글자 이상 남을 때만 떼고, 프로젝트 이름·파일 이름에 든 말은 뺀다
         var nameHay = (String(src.label || '') + ' ' + String(src.file || '')).toLowerCase();
-        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { w = String(w).toLowerCase().replace(/[?!.,~'"()\[\]]+/g, ''); var w2 = w.replace(/(은|는|이|가|을|를|에|의|도|야|요|랑|과|와|에서)$/, ''); return w2.length >= 2 ? w2 : w; })
+        var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { w = String(w).toLowerCase().replace(/[?!.,~'"()\[\]]+/g, ''); var keyHit = Object.keys(window.QA_SPEC_WORD_ALIASES || {}).filter(function (k) { return w.indexOf(k) === 0; }).sort(function (a, b) { return b.length - a.length; })[0]; if (keyHit) return keyHit; /* [2026-12-12 실측] '해상도랑' 이 '해상' 으로 깎여 해상도 줄을 못 찾았다 — 아는 말로 시작하면 그 말 그대로 */ var w2 = w.replace(/(이랑|에서|은|는|이|가|을|를|에|의|도|야|요|랑|과|와)$/, ''); return w2.length >= 2 ? w2 : w; })
             .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && nameHay.indexOf(w) < 0; });
         var groups = words.map(function (w) { var k = Object.keys(AL).filter(function (a) { return w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; });
         // [2026-12-08 실측] "패널 휘도 스펙 몇 니트" — '패널' 구역 줄이 60줄을 채워 휘도 줄이 안 보였다. 구체적인 말이 있으면 구역 이름 말(패널·보드·터치)은 뺀다
@@ -1160,6 +1160,18 @@
             dif.slice(0, 10).forEach(function (x, i) { L.push('   ' + (i + 1) + '. ' + x.k + ' : ' + A.model + ' ' + money(x.a) + ' / ' + B.model + ' ' + money(x.b) + ' → ' + (x.d > 0 ? '+' : '−') + money(Math.abs(x.d))); });
             if (!dif.length) L.push('   (품목별 MP 금액이 같다 — 합계 차이는 품목 이름이 서로 달라 생긴 것일 수 있다)');
             L.push('   [답할 때] 차이가 큰 품목 3~5개를 근거로 "무엇 때문에 얼마 차이" 를 말하라. 추측("기본 사양 차이로 보인다")으로 끝내지 마라.');
+        }
+        // 💱 [2026-12-12 실측] "환율 1450원 넘으면 STELLAR 재료비 얼마나 늘어" — 계산 없이 "약 5~10% 증가 추정" 이라 지어냈다. M.C 는 USD 라 원화 재료비 = USD × 환율 — 코드가 계산한다
+        var fxM = /(?:환율|달러|원\s*\/\s*달러|usd)[^\d]{0,12}(\d[\d,]{2,5})\s*원?/i.exec(q);
+        if (fxM && out.length) {
+            var toR = parseFloat(fxM[1].replace(/,/g, ''));
+            var curR = 0; try { curR = parseFloat(localStorage.getItem('gantt_bom_usd_rate') || ''); } catch (e) {}
+            if (!(curR > 0)) curR = 1360;
+            if (toR > 500 && toR < 3000) {
+                L.push('', '💱 환율 영향(코드 계산 — M.C 는 USD, 원화 재료비 = USD × 환율. 지금 앱 환율 ' + curR.toLocaleString() + '원(BOM 탭 환율 칸) → ' + toR.toLocaleString() + '원, ' + (toR >= curR ? '+' : '') + (Math.round((toR - curR) / curR * 1000) / 10) + '%)');
+                out.forEach(function (o) { var u = o.mpCost || 0; if (!u) return; L.push('   - ' + o.model + ' (MP ' + money(u) + '): ' + Math.round(u * curR).toLocaleString() + '원 → ' + Math.round(u * toR).toLocaleString() + '원 (대당 ' + (toR >= curR ? '+' : '') + Math.round(u * (toR - curR)).toLocaleString() + '원)'); });
+                L.push('   [답할 때] 위 숫자로 답하라("5~10%" 같은 추정 금지). 원화로 사는 부품이 섞여 있으면 실제 증가는 이보다 작다고 한 줄 덧붙여라.');
+            }
         }
         if (!out.length) L.push('M.C Table 에 금액이 적힌 리비전이 없다(품목 원가가 비어 있어 재료비율은 계산할 수 없다).');
         salesOnly.forEach(function (o) {
