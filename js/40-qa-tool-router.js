@@ -1083,6 +1083,9 @@
         // 글로 — 행 표로 넘기면 배열(items)·sales_* 칸이 빠진다(rowsToText 는 평평한 몇 칸만 싣는다)
         var q = String((mcArgs && mcArgs.q) || '').trim().toLowerCase();
         var qWords = q ? q.split(/[\s,]+/).map(function (w) { return w.replace(/(가격|단가|은|는|이|가|의)$/, ''); }).filter(function (w) { return w.length >= 2 && !/^(가격|단가|얼마|얼마야|원가|재료비|판가|비율|m\.?c|mc|확인|알려|알려줘|줘|해줘|이|프로젝트|모델|부품|리비전|리비전별|revision|차이|비교|변경|바뀐|달라진|대비|vs|별|비싼|가장|제일|항목|품목|큰|높은|상위|순|순위|top|\d+개|중|재료비|원가|들어가는|드는|많이)$/i.test(w); }) : [];
+        // [2026-12-11 실측] "STELLAR TPR 컨버터 단가" — 'stellar'·'tpr' 도 품목 찾을 말이 돼 비고에 TPR 이 든 DIE CAST 가 같이 나왔다. 모델·프로젝트 이름은 품목 말이 아니다
+        var _mcNameW = ((mcSrc && mcSrc.label) || '').toLowerCase().split(/[^a-z0-9가-힣]+/).concat((units || []).map(function (u) { return String(u || '').toLowerCase(); }));
+        qWords = qWords.filter(function (w) { return _mcNameW.indexOf(String(w).toLowerCase()) < 0 && !/^(stellar|obsidian|shuffler|lnw|amusnet|zitro|konami)$/i.test(w); });
         // [2026-12-07 실측] "패널 가격" 이 0건 — M.C 표에선 패널이 'LCM'(TYPE)·'LCM IPS'(GROUP) 로 적혀 있었다. 사람 말 → M.C 이름(데이터)
         var AL = window.QA_MC_ITEM_ALIASES || {};
         qWords = [].concat.apply([], qWords.map(function (w) { var k = Object.keys(AL).filter(function (a) { return a === w || w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; }));
