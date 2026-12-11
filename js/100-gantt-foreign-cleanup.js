@@ -147,6 +147,17 @@
 
     var _running = false;
     /** @returns {{looked, found, moved, removed, failed, skipped, dryRun, list}} */
+    // 🚚 [2026-12-11 사용자 요청 "다른 프로젝트가 오매칭되어 자리를 잡고 있으면 어디서 어디로 이동할까요? 삭제할까요? 제안 칩"]
+    //    AI 문답이 업무 한 줄(#G)을 보여 줄 때 같은 판정(강한 근거·사람 배치 제외·두 곳 다 언급 제외)을 그 줄 하나에만 돌린다 — 읽기만
+    window._gfcVerdictForRow = async function (gi) {
+        var row = (typeof globalData !== 'undefined' && globalData) ? globalData[gi] : null;
+        if (!row || !row._mailRaw) return null;
+        var keys = {}; keys[logKeyOf(row._mailRaw)] = 1;
+        var f = await findForeign({ force: true, onlyKeys: keys });
+        var hit = (f.rows || []).filter(function (x) { return x.row === row; })[0];
+        (window._gfcVerdictCache = window._gfcVerdictCache || {})[gi] = hit ? { target: hit.target.file_name || hit.target.model || '', fid: hit.target.drive_file_id, basis: hit.basis, reason: hit.reason || '', key: logKeyOf(row._mailRaw) } : null;
+        return hit ? { target: hit.target.file_name || hit.target.model || '', fid: hit.target.drive_file_id, basis: hit.basis, reason: hit.reason || '', key: logKeyOf(row._mailRaw) } : null;
+    };
     window.ganttForeignCleanup = async function (opts) {
         opts = opts || {};
         var out = { looked: 0, found: 0, moved: 0, removed: 0, failed: 0, skipped: {}, dryRun: !!opts.dryRun, list: [] };

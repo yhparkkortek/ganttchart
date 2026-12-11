@@ -233,6 +233,24 @@
             undoNote: '일일 보고 창(내 보고 쓰기)에서 그 항목을 고치거나 ✕ 로 뺀다.'
         },
         {
+            // 🚚 [2026-12-11 사용자 요청] 다른 프로젝트 업무로 판정된 줄을 그 프로젝트로 옮기고 여기서 뺀다(js/100 과 같은 경로 — 옮기기 성공한 것만 뺀다, Ctrl+Z)
+            id: 'gantt_move_foreign', mode: 'write', verified: 'live', danger: 'medium',
+            exec: 'moveForeign',
+            title: '다른 프로젝트 업무 옮기기',
+            desc: '지금 열린 프로젝트 간트 업무(#G 번호) 중 메일 판정이 다른 프로젝트라고 하는 줄을 그 프로젝트로 옮기고 이 프로젝트에서 뺀다. 판정이 다른 프로젝트가 아니면 만들지 않는다.',
+            params: [ { name: 'rows', type: 'text', max: 20, req: true, desc: '#G 번호 하나 예: 1043' } ],
+            undoNote: '이 프로젝트에서는 Ctrl+Z 로 되돌린다(옮겨 간 프로젝트의 사본은 그 프로젝트를 열어 지운다).'
+        },
+        {
+            // 🗑 [2026-12-11 사용자 요청] 필요 없는 업무 삭제 — 보고 화면 🗑 와 같은 동작(하위 업무까지, Ctrl+Z)
+            id: 'gantt_delete_row', mode: 'write', verified: 'live', danger: 'medium',
+            exec: 'deleteRow',
+            title: '간트 업무 삭제',
+            desc: '지금 열린 프로젝트 간트 업무(#G 번호)를 삭제한다(하위 업무까지). 번호는 조회 결과의 #G 를 그대로.',
+            params: [ { name: 'rows', type: 'text', max: 200, req: true, desc: '#G 번호 목록(쉼표)' } ],
+            undoNote: '간트에서 Ctrl+Z 로 되돌린다.'
+        },
+        {
             id: 'insa_fill_workplan', mode: 'write', verified: 'live', danger: 'low', requires: 'insa',
             title: '근무계획 수정 신청서 칸 채우기',
             desc: '인사관리 근무계획 수정 신청서를 열어 **칸만 채운다. [등록]은 누르지 않는다** — '
@@ -301,6 +319,8 @@
                '예약 잡아', '회의실 빌려'] },
         { tool: 'daily_add_item',
           kw: ['일일보고에 넣', '일일보고에 추가', '일일보고에 등록', '일일 보고에 넣', '일일 보고에 추가', '일일 보고로 등록', '일일보고로 등록'] },
+        { tool: 'gantt_move_foreign', kw: ['다른 프로젝트로 옮겨', '프로젝트로 옮겨', '로 옮겨줘', '으로 옮겨줘'] },
+        { tool: 'gantt_delete_row', kw: ['간트에서 삭제', '업무 삭제해', '업무 지워', '간트에서 지워'] },
         { tool: 'gw_calendar_add',
           kw: ['일정 등록해', '일정 추가해', '일정 넣어', '캘린더에 등록', '캘린더에 추가', '일정 잡아'] },
         { tool: 'gw_calendar_delete',
@@ -537,6 +557,24 @@
             var fLab = { note: '오늘 한 일', next: '해야 할 일', issue: '막힌 일' }[fd];
             var pinPreview = prD.lines.map(function (l) { return '📔 오늘 일일보고 ← ' + l + ' (' + fLab + ')'; });
         }
+        if (tool.exec === 'moveForeign') {
+            var prM = _qaPinResolve(v.args.rows);
+            if (!prM.ok) return { ok: false, tool: tool, message: prM.message };
+            if (prM.idx.length !== 1) return { ok: false, tool: tool, message: '옮기기는 한 번에 한 업무만 합니다.' };
+            var vc = window._gfcVerdictCache || {}, vd = vc[prM.idx[0]];   // 판정은 비동기라 미리 구해 둔 것(js/109 가 업무를 보여 줄 때 구한다)
+            if (vd === undefined) { if (window._gfcVerdictForRow) window._gfcVerdictForRow(prM.idx[0]); return { ok: false, tool: tool, message: '판정을 계산하고 있습니다 — 몇 초 뒤 같은 요청을 다시 보내 주세요.' }; }
+            if (!vd) return { ok: false, tool: tool, message: '이 업무는 메일 판정상 다른 프로젝트 업무로 확정되지 않습니다(사람이 배치했거나·상태를 바꿨거나·두 곳 다 언급) — 옮기지 않습니다.' };
+            v.args.rows = String(prM.idx[0]); v.args.key = vd.key; v.args.to = vd.target;
+            var pinPreview = prM.lines.map(function (l) { return '🚚 ' + l + ' → ' + vd.target + ' (근거: ' + vd.basis + (vd.reason ? ' · ' + String(vd.reason).slice(0, 80) : '') + ')'; });
+        }
+        if (tool.exec === 'deleteRow') {
+            var prX = _qaPinResolve(v.args.rows);
+            if (!prX.ok) return { ok: false, tool: tool, message: prX.message };
+            v.args.rows = prX.idx.join(',');
+            var gX = window.globalData, nKids = 0;
+            prX.idx.forEach(function (ri) { var lv = gX[ri]._level; for (var j = ri + 1; j < gX.length && gX[j] && gX[j]._level > lv; j++) nKids++; });
+            var pinPreview = prX.lines.map(function (l) { return '🗑 ' + l; }).concat(nKids ? ['(하위 업무 ' + nKids + '개도 같이 지워집니다)'] : []);
+        }
         if (tool.exec === 'pinAlarm') {
             var pr = _qaPinResolve(v.args.rows);
             if (!pr.ok) return { ok: false, tool: tool, message: pr.message };
@@ -626,6 +664,27 @@
                 }).then(function (x) { return x.json(); }).catch(function (e) { return { ok: false, message: String(e && e.message || e) }; });
                 r = (dj && dj.ok !== false) ? { ok: true, id: t.id, args: d.args, data: { message: d.args.key + ' 에 댓글을 달았습니다(JIRA 탭 상세 창에서 고치거나 지울 수 있습니다).' } }
                                             : { ok: false, id: t.id, args: d.args, message: (dj && dj.message) || '댓글을 달지 못했습니다.' };
+            } else if (t.exec === 'moveForeign') {
+                if (!window.ganttForeignCleanup) r = { ok: false, id: t.id, args: d.args, message: '옮기기 기능을 불러오지 못했습니다.' };
+                else {
+                    var ok0 = {}; ok0[d.args.key] = 1;
+                    var resM = await window.ganttForeignCleanup({ force: true, onlyKeys: ok0 });
+                    r = (resM && resM.removed) ? { ok: true, id: t.id, args: d.args, data: { message: d.args.to + ' 로 옮기고 이 프로젝트에서 뺐습니다(Ctrl+Z 로 되돌리기).' } }
+                        : { ok: false, id: t.id, args: d.args, message: '옮기지 못했습니다' + (resM && resM.failed ? '(그 프로젝트에 쓰기 실패)' : (resM && resM.skipped ? ' — ' + Object.keys(resM.skipped).join(', ') : '')) + '.' };
+                }
+            } else if (t.exec === 'deleteRow') {
+                var prX2 = _qaPinResolve(d.args.rows);
+                if (!prX2.ok) r = { ok: false, id: t.id, args: d.args, message: prX2.message };
+                else {
+                    var g2 = window.globalData, del2 = {};
+                    prX2.idx.forEach(function (ri) { del2[ri] = 1; var lv = g2[ri]._level; for (var j = ri + 1; j < g2.length && g2[j] && g2[j]._level > lv; j++) del2[j] = 1; });
+                    var ix2 = Object.keys(del2).map(Number).sort(function (a2, b2) { return a2 - b2; });
+                    for (var k2 = ix2.length - 1; k2 >= 0; k2--) g2.splice(ix2[k2], 1);
+                    window._selectedRows = new Set();
+                    if (typeof window.logChange === 'function') try { window.logChange(ix2[0], -1, '행 삭제', 'AI 문답에서 ' + ix2.length + '개 삭제'); } catch (e5) { /* 기록 실패 무시 */ }
+                    if (window.recalculateSchedules) window.recalculateSchedules();
+                    r = { ok: true, id: t.id, args: d.args, data: { message: '간트에서 ' + ix2.length + '개 행을 삭제했습니다(Ctrl+Z 로 되돌리기).' } };
+                }
             } else if (t.exec === 'dailyAdd') {
                 var prA = _qaPinResolve(d.args.rows);
                 if (!prA.ok || !window.dailyAddItems) r = { ok: false, id: t.id, args: d.args, message: (prA && prA.message) || '일일보고 기능을 불러오지 못했습니다.' };

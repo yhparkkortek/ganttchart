@@ -422,6 +422,37 @@
             '', '💡 ' + T('이어서 물어보기', 'Follow-ups'), '- ' + (r.code || m.pn || hit.cat) + T(' 재고 얼마야', ' stock'), '- ' + T('3D 에서 컨버터 보여줘', 'show converter in 3D'),
             '', T('_(부품배치 3D 에서 바로 골랐습니다 — AI 호출 0회)_', '_(No AI call)_')].join('\n');
     };
+    // 🩺 [2026-12-11 사용자 요청 "날짜 순서가 맞지 않거나 다른 프로젝트가 오매칭돼 자리를 잡고 있으면 이동·삭제 판단을 제안 / 각종 오류를 발견하면 제안"]
+    //    '⚡ 바로 하기' 를 단 답의 그 업무를 점검해 걸린 것만 칩으로 — 날짜 거꾸로 · 다른 프로젝트 판정(js/100 과 같은 규칙) · 마감 지난 할 일. 누르면 초안(확인해야 실행)
+    window._qaCheckChips = async function (from) {
+        var H = window._ganttQaHistory || [], ch = false;
+        for (var i = Math.max(0, from || 0); i < H.length; i++) {
+            var m = H[i], t = String((m && m.text) || '');
+            if (!m || m.role !== 'ai' || !/⚡\s*바로\s*하기/.test(t) || /🩺/.test(t)) continue;
+            var gm = /⚡[\s\S]*?#G(\d+)/.exec(t); if (!gm) continue;
+            var gi = +gm[1], row = gdRow(gi); if (!row) continue;
+            var L = [], s0 = row._calcStartTs || 0, e0 = row._calcPlanTs || 0, ci = window.colIdx || {};
+            if (s0 && e0 && s0 > e0) L.push('- 📆 시작이 마감보다 늦어요 — 간트에서 볼까요? ⟹ #G' + gi + ' 간트에서 열어줘');
+            var st = ci.status >= 0 ? String(row[ci.status] || '') : '';
+            if (window._ganttIsOverdue && window._ganttIsOverdue(row, ci, Date.now())) L.push('- ⏰ 마감이 지났어요 — 한 일로 닫을까요? ⟹ #G' + gi + ' 상태 한 일로 바꿔줘');
+            var vd = null; try { vd = window._gfcVerdictForRow ? await window._gfcVerdictForRow(gi) : null; } catch (e) { vd = null; }
+            if (vd) {
+                L.push('- 🚚 ' + String(vd.target).replace(/\.json$/i, '').slice(0, 30) + ' 업무로 보여요 — 옮길까요? ⟹ #G' + gi + ' 를 다른 프로젝트로 옮겨줘');
+                L.push('- 🗑 이 프로젝트에 필요 없으면 삭제할까요? ⟹ #G' + gi + ' 간트에서 삭제해줘');
+            }
+            if (!L.length) continue;
+            m.text = t + '\n\n🩺 점검해 보니\n' + L.join('\n'); ch = true;
+        }
+        if (ch && window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+    };
+    // 📆 "#G… 간트에서 열어줘" — 간트 탭의 그 줄로(연 자리 칩은 js/83) — AI 0회
+    window._qaRowJump = function (q) {
+        var m = /#G(\d+)/.exec(q);
+        if (!m || !/간트에서\s*(열어|보여|찾아|이동)|간트로\s*(가|이동)/.test(q) || !window._aiJumpToRow) return null;
+        var g = +m[1]; if (!gdRow(g)) return null;
+        try { window._aiJumpToRow(g); } catch (e) { return null; }
+        return T('📍 간트차트 #G' + g + ' 줄로 옮겼습니다 — 날짜·상태를 고친 뒤 아래 `↩ 돌아가기` 칩으로 문답 자리로 돌아올 수 있습니다.', 'Jumped to #G' + g + ' in the Gantt.');
+    };
     function wrap() {
         var orig = window.sendGanttQaMessage;
         if (typeof orig !== 'function' || orig._fuWrapped) return;
@@ -453,7 +484,9 @@
                 if (!/초안|작성해|써\s*줘|보내|답장|회신해/.test(q2)) { try { mailAns = window._qaRowMailAnswer(q2); } catch (e) { mailAns = null; } }
                 if (mailAns) { push(q2, mailAns); return; }
                 try { detAns = window._qaRowDetailAnswer(q2); } catch (e) { detAns = null; }
-                if (detAns) { push(q2, detAns); return; }
+                if (detAns) { push(q2, detAns); try { await window._qaCheckChips((window._ganttQaHistory || []).length - 1); } catch (e) { /* 칩은 덤 */ } return; }
+                var jmp = null; try { jmp = window._qaRowJump(q2); } catch (e) { jmp = null; }
+                if (jmp) { push(q2, jmp); return; }
             }
             var n0 = (window._ganttQaHistory || []).length;
             var sentQ = inp ? inp.value.trim() : '', shownQ = window._qaFuOrigQ; window._qaFuOrigQ = null;
@@ -464,7 +497,7 @@
                 for (var j = n0; j < HQ.length; j++) if (HQ[j] && HQ[j].role === 'user' && HQ[j].text === sentQ) { HQ[j].text = shownQ; fixed = true; }
                 if (fixed && window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
             }
-            if (localStorage.getItem('gantt_qa_followup_off') !== '1') window._qaEnrichTables(n0);
+            if (localStorage.getItem('gantt_qa_followup_off') !== '1') { window._qaEnrichTables(n0); if (localStorage.getItem('gantt_qa_actions_off') !== '1') { try { await window._qaCheckChips(n0); } catch (e) { /* 칩은 덤 */ } } }
             return ret;
         };
         w._fuWrapped = true;

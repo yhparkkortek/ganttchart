@@ -1759,6 +1759,11 @@ ${question}
                 out.push('<div style="font-size:11px; color:#888; margin-top:6px;">⚡ 이렇게 해 드릴까요? <span style="color:#aaa;">(누르면 초안 — 확인해야 실행)</span></div>');
                 continue;
             }
+            if (/^\s*🩺\s*점검해\s*보니/.test(rl)) {
+                flushFu(); inFu = true;
+                out.push('<div style="font-size:11px; color:#c92a2a; margin-top:6px;">🩺 점검해 보니 이런 게 보여요 <span style="color:#aaa;">(누르면 초안 — 확인해야 실행)</span></div>');
+                continue;
+            }
             if (/^\s*💡\s*(같이|함께)\s*보면\s*좋은\s*것/.test(rl)) {
                 flushFu(); inFu = true;
                 const rest = rl.replace(/^\s*💡\s*(같이|함께)\s*보면\s*좋은\s*것\s*:?\s*/, '');
