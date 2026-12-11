@@ -1049,7 +1049,7 @@
 
         // alarm-toggle-btn 상태 언어 동기화
         const cfg  = window.loadAlarmSettings ? window.loadAlarmSettings() : {};
-        const isOn = cfg.autoSend !== false;
+        const isOn = window._alarmAutoOn ? window._alarmAutoOn() : cfg.autoSend === true;
         window.refreshAlarmAutoButtons(isOn);
 
         // auto-login-toggle-btn 상태 언어 동기화

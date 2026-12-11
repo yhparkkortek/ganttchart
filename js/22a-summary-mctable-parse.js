@@ -675,7 +675,7 @@ document.addEventListener('DOMContentLoaded', function() {
     //    하드코딩된 "🟢 자동알람 ON"으로만 보여서 "재접속하면 설정이 초기화된다"고 오인하게 만들었음.
     //    다른 토글 버튼들처럼 여기서 저장된 값으로 즉시 동기화.
     if (window.refreshAlarmAutoButtons && window.loadAlarmSettings) {
-        window.refreshAlarmAutoButtons(window.loadAlarmSettings().autoSend !== false);
+        window.refreshAlarmAutoButtons(window._alarmAutoOn());
     }
 });
 
@@ -728,7 +728,7 @@ window.checkAndSendAlarms = async function(isManual) {
     // 자동 체크(isManual=false)일 때만 ON/OFF 설정을 확인 — 수동 버튼(즉시 발송/일괄 발송)은 항상 동작
     if (!isManual) {
         const autoCfg = window.loadAlarmSettings ? window.loadAlarmSettings() : {};
-        if (autoCfg.autoSend === false) return; // OFF면 자동 체크(앱 시작/10·13·17시) 발송 안 함
+        if (!window._alarmAutoOn()) return; // OFF(기본)면 자동 체크(앱 시작/10·13·17시) 발송 안 함
     }
 
     // 서버 실행 여부 확인
@@ -883,6 +883,16 @@ setInterval(_autoAlarmHourlyTick, 60 * 1000); // 1분마다 현재 시각이 체
 // ══════════════════════════════════════════════════════════════
 // ⚙️ 알람 설정 (SMTP / 자동발송 / CC)
 // ══════════════════════════════════════════════════════════════
+
+// 🔕 [2026-12-11 사용자 결정] 자동알람은 **기본 OFF** — 사람이 '자동알람 ON' 을 눌러 저장했을 때만 켠다(autoSend === true).
+//    예전엔 저장값이 없으면 켜짐으로 봤다(autoSend !== false) — 저장 공간이 새 브라우저(Claude 앱 창의 디버깅 탭 등)에서
+//    프로젝트를 열자 3초 만에 자동 알람 메일이 나갔다. 디버깅 전용 탭(?qabot=1)은 켜져 있어도 자동 발송하지 않는다.
+//    판정은 이 함수 하나 — 버튼 표시·자동 체크·미발송 토글이 모두 여기서 읽는다.
+window._alarmAutoOn = function() {
+    if (window._qaBotTab) return false;
+    const cfg = window.loadAlarmSettings ? window.loadAlarmSettings() : {};
+    return cfg.autoSend === true;
+};
 
 // 설정 불러오기
 window.loadAlarmSettings = function() {

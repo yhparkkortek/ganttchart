@@ -1339,7 +1339,7 @@ window._autoRegisterCcFromMembers = function() {
 // 자동알람 토글 (드롭다운에서 직접 호출)
 window.toggleAlarmAuto = function() {
     const cfg     = window.loadAlarmSettings();
-    const enabled = cfg.autoSend !== false; // 현재 상태
+    const enabled = cfg.autoSend === true; // 현재 상태(저장값이 없으면 꺼짐 — 2026-12-11 기본 OFF)
     window.setAlarmAuto(!enabled);          // 반전
     // 💡 [2026-08-24] 예전엔 여기서 드롭다운을 항상 닫았는데, 토글 버튼은 상태를 여러 번 눌러가며
     //    바꾸는 용도라 매번 닫히면 다시 열어야 해서 불편함 — 이제 열림 유지는 상단 topbar-popup
@@ -1441,7 +1441,7 @@ window._alarmSettingsFill = function() {
     }
     const _rh = document.getElementById('as-smtp-recvhost');
     if (_rh) _rh.value = smtp.recvHost || '';
-    window.refreshAlarmAutoButtons(cfg.autoSend !== false);
+    window.refreshAlarmAutoButtons(window._alarmAutoOn ? window._alarmAutoOn() : cfg.autoSend === true);
     window.renderAlarmDomainList();
     // 📧➡️💬 새 메일 알림 현재 상태(백엔드가 들고 있다)를 채운다
     if (window.mwLoadConfig) window.mwLoadConfig();

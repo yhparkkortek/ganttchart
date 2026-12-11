@@ -824,7 +824,7 @@ window.toggleAlarmSent = function(idx) {
     //    이 토글도 "자동" 성격이므로 보내지 않고 플래그만 켜둠 (즉시발송/일괄발송 버튼은 항상 별개로 동작)
     if (!wasHidden) {
         const autoCfg = window.loadAlarmSettings ? window.loadAlarmSettings() : {};
-        if (autoCfg.autoSend !== false && window.checkAndSendAlarms) {
+        if ((window._alarmAutoOn ? window._alarmAutoOn() : autoCfg.autoSend === true) && window.checkAndSendAlarms) {
             window.checkAndSendAlarms(true);
         }
     }
