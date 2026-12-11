@@ -46,6 +46,7 @@
         var lines = t.split('\n');
         for (var k = 0; k < lines.length; k++) {
             var raw = lines[k], l = raw.trim();
+            if (/^(💡|⚡|🩺|---\s*$|🛠)/.test(l)) break;   // 제안·칩·조회 기록 줄은 답의 줄이 아니다(실측: 💡 의 #G 를 '그거' 로 집었다)
             // 번호 줄 아래 들여 쓴 줄(제목·설명)은 그 번호 줄에 붙인다 — "1. **GABKD-5** [열림] …\n   - [E3] 황변 발생"
             if (rows.length && !rows[rows.length - 1].cells && /^\s{2,}[-*•]?\s*\S/.test(raw) && !/^\s*\d{1,2}[.)]\s/.test(raw)) { rows[rows.length - 1].text += ' ' + l.replace(/^[-*•]\s*/, '').replace(/\*\*/g, ''); continue; }
             if (/^\|.*\|$/.test(l)) {
@@ -124,6 +125,7 @@
                 var pid = pick ? idOf(pick) : '';
                 if (pid) return { q: q.replace(itM[0], pid + ' ') };
                 // ❓ [2026-12-11 실측] 앞 답이 0건인데 "그거 담당자한테 메일 초안" → 엉뚱한 메일(사외 견적 회신) 초안이 나왔다 — 가리킬 줄이 없으면 되묻는다
+                if (RI.length > 1) return { local: T('앞 답에 업무가 ' + RI.length + '개라 "' + itM[1] + '" 가 어느 것인지 모르겠습니다 — "' + RI.slice(0, 3).map(function (r) { return idOf(r) || ''; }).filter(Boolean).join('", "') + '" 처럼 번호를 적거나 "첫 번째" 라고 해 주세요.', 'Which one? Please give the #G number.') };
                 if (!RI.length && /—\s*0\s*(건|통)|없습니다/.test(String(aI.text || ''))) return { local: T('앞 답에 업무·메일이 없어 "' + itM[1] + '" 가 무엇인지 모르겠습니다 — #G 번호나 업무 이름을 같이 적어 주세요.', 'The previous answer had no rows — please name the task (#G number).') };
             }
         }
