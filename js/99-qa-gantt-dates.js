@@ -928,7 +928,7 @@
     // 🔎 [2026-12-08 실측] "전체 프로젝트에서 VINA 관련 업무 찾아줘" — JIRA 를 검색했다(간트 업무는 안 봄).
     //    간트 업무 이름·상세내용에서 낱말을 찾는다(열린·이름 걸린·내·전체 프로젝트 — sourcesFor 규칙 그대로, AI 0회).
     window.QA_TASK_SEARCH = window.QA_TASK_SEARCH || {
-        stop: /^(전체|모든|모두|프로젝트|플젝|전부|에서|관련|관련된|업무|일|작업|찾아줘|찾아|검색|검색해줘|보여줘|알려줘|있는|들어간|포함|포함된|내용|간트|이|그|중|중에|것|거|목록|리스트|줘|좀|해줘|우리|팀|진행|중인|완료|포함해서|내|나의|뭐|뭐가|있어|있나|있는지|이번|다음|지난|주|달|오늘|내일|어제|금주|차주|상황|현황|어디까지|됐어|되었어|진척)$/,
+        stop: /^(전체|모든|모두|프로젝트|플젝|전부|에서|관련|관련된|업무|일|작업|찾아줘|찾아|검색|검색해줘|보여줘|알려줘|있는|들어간|포함|포함된|내용|간트|이|그|중|중에|것|거|목록|리스트|줘|좀|해줘|우리|팀|진행|중인|완료|포함해서|내|나의|뭐|뭐가|있어|있나|있는지|이번|다음|지난|주|달|오늘|내일|어제|금주|차주|상황|현황|어디까지|됐어|되었어|진척|상태|상태는|뭐야|건|업무들|일들)$/,
         maxRows: 40
     };
     window._qaTaskSearchTool = async function (args) {
@@ -937,6 +937,13 @@
             ? String(args.keyword).split(/[,\s]+/)
             : q.replace(/["'“”‘’]/g, ' ').split(/\s+/).map(function (w) { return w.replace(/(에서|으로|로|과|와|이랑|랑|의|을|를|이|가|은|는|관련|관련된)$/, ''); });
         words = words.filter(function (w) { return w && w.length >= 2 && !P.stop.test(w); });
+        // [2026-12-11 실측] "STELLAR ESD 관련 업무 상태" — 프로젝트 이름(STELLAR)까지 찾을 말로 써서 6건 중 2건만 걸렸다. 프로젝트를 고르는 데 쓴 말은 뺀다
+        if (!String((args && args.keyword) || '').trim() && words.length > 1) {
+            var menW = null; try { menW = await window._qaProjMentioned(q); } catch (e) { menW = null; }
+            var pwW = (menW && menW.words) || [];
+            var w2 = words.filter(function (w) { return pwW.indexOf(String(w).toUpperCase()) < 0 && !window._qaIsAllProjects(w); });
+            if (w2.length) words = w2;
+        }
         if (!words.length) return { count: 0, summary: T('찾을 낱말이 없습니다 — "VINA 관련 업무" 처럼 낱말을 넣어 물어 주세요.', 'No keyword.') };
         var mine = /내\s*(가\s*)?(프로젝트|담당)|내가\s*맡은/.test(q);
         var got = mine && !window._qaIsAllProjects(q) ? (await ensureMine(), await mineSourcesFor(q)) : await sourcesFor(q);
