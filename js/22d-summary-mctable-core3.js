@@ -517,8 +517,8 @@ window._partsLibTableHtml = function (rows, opt) {
         + '<colgroup><col style="width:74px;"><col><col style="width:28%;"><col style="width:58px;">' + (hasDel ? '<col style="width:36px;">' : '') + '</colgroup>'
         + '<thead><tr>'
         + '<th style="' + th + '">' + (_en ? 'KTK PN' : 'KTK PN') + '</th>'
-        + '<th style="' + th + '">' + (_en ? 'Description' : '디스크립션') + '</th>'
-        + '<th style="' + th + '">' + (_en ? 'Maker' : '제조사') + '</th>'
+        + '<th style="' + th + '">' + 'Description' + '</th>'
+        + '<th style="' + th + '">' + 'Supplier' + '</th>'
         + '<th style="' + th + '"></th>' + (hasDel ? '<th style="' + th + '"></th>' : '')
         + '</tr></thead><tbody>'
         + rows.map(function (r) {
