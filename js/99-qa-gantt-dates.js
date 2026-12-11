@@ -941,7 +941,7 @@
         if (!String((args && args.keyword) || '').trim() && words.length > 1) {
             var menW = null; try { menW = await window._qaProjMentioned(q); } catch (e) { menW = null; }
             var pwW = (menW && menW.words) || [];
-            var w2 = words.filter(function (w) { return pwW.indexOf(String(w).toUpperCase()) < 0 && !window._qaIsAllProjects(w); });
+            var w2 = words.filter(function (w) { return pwW.indexOf(String(w).toUpperCase()) < 0 && !window._qaIsAllProjects(w) && !(menW && /^\d{1,3}(\.\d)?["”]?$/.test(w)); });   // 인치 숫자(27)도 프로젝트 고르기에 쓴 말
             if (w2.length) words = w2;
         }
         if (!words.length) return { count: 0, summary: T('찾을 낱말이 없습니다 — "VINA 관련 업무" 처럼 낱말을 넣어 물어 주세요.', 'No keyword.') };
