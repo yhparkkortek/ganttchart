@@ -1640,8 +1640,33 @@ ${question}
     // 분류가 안 남은 답의 분류 짐작(위에서부터 처음 맞는 것) — 말풍선 색·꼬리표용, 데이터
     window.QA_CLASS_INFER = window.QA_CLASS_INFER || [
         { cls: 'sap', re: /\bSAP\b|MB52|MB21|MM03|ZMM\d{3}|ZPP\d{3}|ZDMS|플랜트\s*\d{4}|가용재고|표준가\(|구매오더|승인원\s*표지|BOM\s*전개/ },
+        { cls: 'general', re: /^\s*[🔎🔍]\s*AI\s*추론|실시간 웹검색 없이 일반 지식/u },
         { cls: 'project', re: /#G\d+|간트|프로젝트\s*개요|고객\s*사양|Customer SPEC|M\.C|마일스톤|주요자재|일일\s*(업무\s*)?보고|이슈\s*카드|JIRA|GAB[A-Z]{2}-\d+/ }
     ];
+    // 📰 [2026-12-11 사용자 요청 "외부 자료 추론 — 유행하는 카드 뉴스 같은 UI"] 일반 추론 답이 '굵은 소제목 + 아래 글머리' 묶음 3개 이상이면 카드 격자로.
+    //    머리 문단은 카드 위 리드 글, 맨 끝 참고 문구·💡 줄은 카드 아래. 모양이 안 맞으면 null(평소 그리기)
+    window._qaCardNewsHtml = function (raw) {
+        var lines = String(raw || '').split('\n'), lead = [], cards = [], tail = [], cur = null;
+        var headRe = /^\s*(?:[*\-•]|\d+[.)]|#{2,4})\s*\*\*(.+?)\*\*\s*:?\s*(.*)$|^\s*#{2,4}\s+(.+)$/;
+        for (var i = 0; i < lines.length; i++) {
+            var l = lines[i], hm = headRe.exec(l);
+            if (hm && !/^\s{2,}/.test(l)) { cur = { t: (hm[1] || hm[3] || '').replace(/\*\*/g, ''), b: [] }; if (hm[2]) cur.b.push(hm[2]); cards.push(cur); continue; }
+            if (/^\s*(💡|---|\*\(※|\(※|※|_\()/.test(l) || (cards.length && !/^\s/.test(l) && l.trim() && !/^\s*[*\-•]/.test(l) && cur && cur.b.length)) { cur = null; tail.push(l); continue; }
+            if (cur) { if (l.trim()) cur.b.push(l.replace(/^\s*[*\-•]\s*/, '')); }
+            else if (!cards.length) lead.push(l); else tail.push(l);
+        }
+        if (cards.length < 3 || cards.some(function (c) { return !c.b.length; })) return null;
+        var icons = ['📌', '📈', '🧭', '💡', '🔧', '🌐', '🎯', '📊'];
+        var h = (lead.join('\n').trim() ? window._mdToHtml(lead.join('\n')) : '')
+            + '<div class="qa-cards" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:8px; margin:8px 0;">'
+            + cards.map(function (c, k) {
+                return '<div style="background:#fff; border:1px solid var(--ui-cell-line, #e3e7ec); border-top:3px solid var(--ui-accent, #00707d); border-radius:8px; padding:8px 10px; box-shadow:0 1px 2px rgba(0,0,0,.05);">'
+                    + '<div style="font-weight:700; font-size:12.5px; margin-bottom:4px; color:var(--ui-accent, #00707d);">' + icons[k % icons.length] + ' ' + window._mdToHtml(c.t).replace(/^<p[^>]*>|<\/p>$/g, '') + '</div>'
+                    + '<div style="font-size:12px; color:#333; line-height:1.5;">' + window._mdToHtml(c.b.map(function (x) { return '- ' + x; }).join('\n')) + '</div></div>';
+            }).join('') + '</div>'
+            + (tail.join('\n').trim() ? window._mdToHtml(tail.join('\n')) : '');
+        return h;
+    };
     window._mdToHtml = function(raw) {
         let escaped = escapeHtml(raw || '');
         escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); // **굵게**
@@ -2248,7 +2273,7 @@ ${question}
                 ? `<div style="white-space:pre-wrap; word-break:break-word;">${escapeHtml(m.text)}</div>`
                 : (function() {
                     if (m.rawHtml) return `<div style="word-break:break-word;">${m.text}</div>`;
-                    let _bHtml = window._mdToHtml(m.text);
+                    let _bHtml = (_clsArr[_histIdx] === 'general' && window._qaCardNewsHtml) ? (window._qaCardNewsHtml(m.text) || window._mdToHtml(m.text)) : window._mdToHtml(m.text);
                     // 💡 [2026-09-30] "명령예시" 클릭 → 입력창 자동채움 + 즉시 전송
                     //    한국어가 포함된 "..." 따옴표 문자열만 대상. (?<!=) lookbehind로 attr="값" 형태 제외
                     _bHtml = _bHtml.replace(/(?<!=)"([^"<>]*[가-힣][^"<>]*)"/g, function(_m, cmd) {
