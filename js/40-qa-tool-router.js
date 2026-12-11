@@ -1110,7 +1110,10 @@
                 o._tops = tops;
                 return;
             }
-            if (qWords.length) its = its.filter(function (x) { var h = (x.type + ' ' + x.item + ' ' + x.group + ' ' + x.note).toLowerCase(); return qWords.some(function (w) { return h.indexOf(w) >= 0; }); });
+            // 한글 부품 말 ↔ M.C 영문 품목(데이터) — "컨버터 단가" 가 CONVERTER 줄을 못 찾았다(2026-12-11 실측)
+            var MC_KO = window.QA_MC_ITEM_SYN || { '컨버터': ['converter', 'conv'], '패널': ['panel', 'lcm'], '터치': ['touch', 'tsp'], '커넥터': ['connector'], '케이블': ['cable', 'harness'], '하네스': ['harness'], '보드': ['bd', 'board', 'pcb'], '유리': ['glass'], '글라스': ['glass'], '기구': ['mech'], '포장': ['packing', 'box'], '스피커': ['speaker'], '스케일러': ['scaler', 'ad'] };
+            var qW2 = []; qWords.forEach(function (w) { qW2.push(w); var lw = String(w).toLowerCase(); Object.keys(MC_KO).forEach(function (k) { if (lw.indexOf(k) >= 0) qW2 = qW2.concat(MC_KO[k]); }); });
+            if (qWords.length) its = its.filter(function (x) { var h = (x.type + ' ' + x.item + ' ' + x.group + ' ' + x.note).toLowerCase(); return qW2.some(function (w) { return h.indexOf(String(w).toLowerCase()) >= 0; }); });
             if (qWords.length || its.length <= 40) {
                 L.push('  품목' + (qWords.length ? '("' + qWords.join(', ') + '" 든 줄)' : '') + ' ' + its.length + '줄:');
                 its.slice(0, 40).forEach(function (x) { L.push('   - ' + x.type + ' ▸ ' + (x.item || '-') + (x.group ? ' (' + x.group + ')' : '') + ' : MP ' + money(x.mpCost) + ' · Proto A ' + money(x.protoCost) + ' · Proto B ' + money(x.protoBCost)); });
@@ -2464,6 +2467,11 @@
                 var ld = await fn(v.args);
                 var lrows = tool.pick ? ((ld || {})[tool.pick] || []) : ld;
                 _qaDropDupIds(lrows);
+                // 🔑 [2026-12-11 실측] "JIRA GABJO 이슈 중 열린 것" — 연결된 다른 JIRA 프로젝트(GABJQ) 이슈가 섞였다. 질문에 키 접두어가 있으면 그 프로젝트 이슈만
+                if (Array.isArray(lrows) && lrows.length && /jira/.test(id)) {
+                    var kp = (String((v.args && v.args.q) || '').toUpperCase().match(/\b[A-Z][A-Z0-9]{2,9}\b(?!-\d)/g) || []).filter(function (p) { return lrows.some(function (r) { return r && String(r.key || '').indexOf(p + '-') === 0; }); });
+                    if (kp.length) { lrows = lrows.filter(function (r) { return kp.some(function (p) { return String((r && r.key) || '').indexOf(p + '-') === 0; }); }); if (tool.pick && ld) ld[tool.pick] = lrows; }
+                }
                 return { ok: true, id: id, args: v.args, notes: v.notes, data: ld, rows: lrows,
                          count: Array.isArray(lrows) ? lrows.length : null };
             } catch (e2) {
