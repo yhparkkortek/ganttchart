@@ -74,7 +74,14 @@
         { re: /수신.{0,6}대기/, id: 'gw_approval_box', args: { box: 'todoreception' } },
         { re: /(참조|열람).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todoviewer' } },
         // 이 앱 자체 데이터 — 그룹웨어 '보고'·메일 서버 미분류 큐로 새던 질문(2026-12-07 실측)
-        { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine', args: {} },
+        { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine',
+          // [2026-12-11 실측] "이번 주 내 일일보고 안 쓴 날" — 오늘 하루만 미리 읽어 나머지 날을 몰랐다. '이번 주' 면 월요일~오늘을 한 번에
+          argsFrom: function (q) {
+              if (!/이번\s*주|금주|this\s*week/i.test(q)) return {};
+              var p2 = function (n) { return (n < 10 ? '0' : '') + n; }, d = new Date(), m = new Date(d); m.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+              var ff = function (x) { return x.getFullYear() + '-' + p2(x.getMonth() + 1) + '-' + p2(x.getDate()); };
+              return { from: ff(m), to: ff(d) };
+          } },
         { re: /보관함/, id: 'qa_task_inbox', args: { status: '대기' } },
         { re: /M\.C|\bMC\b|원가|재료비|판가|판매\s*가|(패널|터치|tsp|ad\s*bd|보드|컨버터|부품|하네스|유리|glass).{0,8}(가격|단가|얼마)/i, not: /\d{6}|bom|비오엠/i,     // [2026-12-08] "BOM 총 재료비" 는 BOM 도구만(M.C 가 같이 오면 AI 가 M.C 로 답했다)
           id: 'qa_project_mc', argsFrom: function (q) { return { q: q }; } },     // 자재번호가 있으면 SAP 단가 질문
@@ -265,8 +272,13 @@
                 var r1 = await window._qaDailyMine({ date: f(c) });
                 days.push({ date: r1.date, dow: DOWK[c.getDay()], written: r1.written, dayType: r1.dayType, count: r1.count, items: r1.items });
             }
+            // 📝 [2026-12-11 실측] "이번 주 내 일일보고 안 쓴 날" — 오늘만 보고 "12/11 만 안 씀" 이라 답했다(12/8·12/9 도 비어 있었다).
+            //    안 쓴 근무일(토·일 빼고, 오늘까지)을 코드가 세어 결과 줄로도 싣는다(도구 결과는 items 만 표로 넘어간다)
+            var todayS = f(t), missing = days.filter(function (x) { return !x.written && x.dow !== '토' && x.dow !== '일' && x.date <= todayS && !x.dayType; });
+            var its = [].concat.apply([], days.map(function (x) { return x.items.map(function (it) { return Object.assign({ date: x.date + '(' + x.dow + ')' }, it); }); }));
+            missing.forEach(function (x) { its.push({ date: x.date + '(' + x.dow + ')', name: '(일일보고 안 씀)', project: '', cat: '', note: '', next: '', issue: '' }); });
             return { from: f(from), to: f(to), account: key, writtenDays: days.filter(function (x) { return x.written; }).length,
-                     days: days, items: [].concat.apply([], days.map(function (x) { return x.items.map(function (it) { return Object.assign({ date: x.date + '(' + x.dow + ')' }, it); }); })) };
+                     missingDays: missing.map(function (x) { return x.date + '(' + x.dow + ')'; }), days: days, items: its };
         }
         var date = (args && args.date) || f(t);
         var d = await window.dailyLoad(date, key);
@@ -754,7 +766,8 @@
         var wantU = units.filter(function (u) { return u && new RegExp('(^|[^A-Za-z])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)', 'i').test(q); });
         if (wantU.length) units = wantU;
         var AL = window.QA_SPEC_WORD_ALIASES || {};
-        var stop = /^(고객|사양|스펙|spec|customer|이|그|프로젝트|제품|모델|에서|의|값|얼마|얼마야|뭐|무엇|알려|알려줘|줘|보여|보여줘|확인|항목|어떻게|돼|되어|있어|몇)$/i;
+        // [2026-12-11 실측] "STELLAR 32 MVD 고객 사양 터치 방식" — '방식' 만 남고 '터치' 가 빠져 0줄 → 메일에서 'Resistive' 를 집었다. 방식·타입·종류는 꾸밈말이라 찾을 말에서 뺀다
+        var stop = /^(고객|사양|스펙|spec|customer|이|그|프로젝트|제품|모델|에서|의|값|얼마|얼마야|뭐|무엇|알려|알려줘|줘|보여|보여줘|확인|항목|어떻게|돼|되어|있어|몇|방식|타입|종류|type|형식)$/i;
         // 🔤 [2026-12-10 실측] 'STELLAR TVD 패널 휘도 스펙' — 조사 떼기가 '휘도' 의 '도' 를 떼어 '휘' 로 만들어 버려졌고, 'stellar' 는 찾을 말로 남아
         //    "그 말이 든 줄이 없다" 로 답했다(TVD 400~450 nits 가 있다). 떼고 두 글자 이상 남을 때만 떼고, 프로젝트 이름·파일 이름에 든 말은 뺀다
         var nameHay = (String(src.label || '') + ' ' + String(src.file || '')).toLowerCase();
