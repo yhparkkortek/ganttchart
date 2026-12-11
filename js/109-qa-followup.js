@@ -244,8 +244,7 @@
         { label: '✅ 한 일로',               cmd: '#G{g} 상태 한 일로 바꿔줘' },
         { label: '🚧 막힌 일로',             cmd: '#G{g} 상태 막힌 일로 바꿔줘' },
         { label: '🙋 결정·요청으로',          cmd: '#G{g} 상태 결정·요청으로 바꿔줘' },
-        { label: '📅 캘린더에 넣을까요?',     cmd: '#G{g} 마감일을 캘린더에 등록해줘' },
-        { label: '📢 공지 올릴까요?',         cmd: '#G{g} 내용으로 공지 등록 초안 써줘' }
+        { label: '📅 캘린더에 넣을까요?',     cmd: '#G{g} 마감일을 캘린더에 등록해줘' }
     ];
     window._qaActionBlock = function (g) {
         var row = gdRow(+g); if (!row || row._level === undefined) return '';
@@ -260,9 +259,12 @@
         var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
         var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
         var core = coreOf(row);
-        var dE0 = ci.end >= 0 ? String(row[ci.end] || '').slice(0, 10) : '', dS0 = ci.start >= 0 ? String(row[ci.start] || '').slice(0, 10) : '';
+        // 날짜는 계산된 시작·마감(간트 화면과 같은 값) — 칸 이름은 start·plan(마감)이다(end 칸은 없다, 실측 캘린더 초안이 시작일로 잡혔다)
+        var ymd0 = function (ts) { if (!ts) return ''; var x = new Date(ts); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
+        var dE0 = ymd0(row._calcPlanTs) || (ci.plan >= 0 ? String(row[ci.plan] || '').slice(0, 10) : ''), dS0 = ymd0(row._calcStartTs) || (ci.start >= 0 ? String(row[ci.start] || '').slice(0, 10) : '');
         if (calW) return q + ' — 일정 제목: "' + nm + '" · 날짜: ' + (dE0 || dS0) + ' 종일 · 상세: ' + core.slice(0, 160) + ' (간트 #G' + g + ')';
-        if (notW) return q + ' — 공지 제목: "' + nm + '" · 내용: ' + core.slice(0, 300) + ' · 마감: ' + (dE0 || '-') + ' · 담당: ' + (who || '-') + ' (간트 #G' + g + '). 앱 공지 초안(NOTICE_DRAFT)으로 보여 주고 확인을 받아라.';
+        // ⚠️ 실측: '공지 등록 초안' 이 그룹웨어 **전사 게시판** 글 초안으로 갔다 — 공지 칩은 뺐고, 여기서도 게시판이 아님을 못 박는다
+        if (notW) return q + ' — 그룹웨어 게시판(gw_board_write)이 아니라 이 앱 알람/공지 탭 공지 초안이다. 공지 제목: "' + nm + '" · 내용: ' + core.slice(0, 300) + ' · 마감: ' + (dE0 || '-') + ' · 담당: ' + (who || '-') + ' (간트 #G' + g + '). 앱 공지 초안(NOTICE_DRAFT)으로 보여 주고 확인을 받아라.';
         if (mailW) {
             // 받는 사람: 메일 분석이 적은 '[보낸이 → 받는이]' 의 받는이 먼저(실측 #G1058 담당 칸은 PM 본인이었다), 없으면 담당 칸 — 질문한 본인은 뺀다
             var cAll = ci.content >= 0 ? String(row[ci.content] || '') : '';
@@ -279,7 +281,7 @@
                 + (core ? ' (업무 내용: ' + core.slice(0, 140) + ')' : '') + (addrs.length ? ' 받는 사람 주소: ' + addrs.join(', ') : ' 받는 사람 주소는 사내 주소록에서 찾아 써라');
         }
         var st = ci.status >= 0 ? String(row[ci.status] || '') : '', stL = window._ganttStatusLabel ? window._ganttStatusLabel(st) : st;
-        var dS = ci.start >= 0 ? String(row[ci.start] || '').slice(0, 10) : '', dE = ci.end >= 0 ? String(row[ci.end] || '').slice(0, 10) : '';
+        var dS = dS0, dE = dE0;
         var cont = ci.content >= 0 ? String(row[ci.content] || '').replace(/\s+/g, ' ').slice(0, 300) : '';
         return q + ' — [#G' + g + ' "' + nm + '" · 담당 ' + (who || '-') + ' · 기간 ' + dS + '~' + dE + ' · 상태 ' + (stL || '-') + (cont ? ' · 상세: ' + cont : ' · 상세내용 칸 비어 있음') + ']'
             + ' 이 사실과 같은 단계의 앞뒤 업무만 근거로 답하고, 기록에 이유가 없으면 "간트에 늦어진 이유가 적혀 있지 않다" 고 먼저 말한 뒤 짐작은 "추정" 으로 표시해라.';
