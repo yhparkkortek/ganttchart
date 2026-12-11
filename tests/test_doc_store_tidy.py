@@ -67,6 +67,42 @@ try:
     check('🎯 크기가 다른 같은 이름은 남긴다', os.path.exists(os.path.join(st, 'm2__bbbb.eml')))
     check('🎯 배치 안 된 메일은 남긴다', os.path.exists(os.path.join(st, 'm3__cccc.eml')))
     check('🎯 프로젝트 폴더 원본은 그대로', os.path.exists(os.path.join(pj, 'm1__aaaa.eml')))
+
+    print('\n== ③ 고아 자동 정리(90일, 팀 보관함 기준) ==')
+    import json, time, types
+    old = time.time() - 100 * 86400
+    names = {'alive_new__1111aaaa__kdeadbeef.eml': 'key',        # 새 꼴 — 열쇠로 살아 있음
+             '20261022____ ___ x__2222bbbb.eml': 'file',          # 옛 꼴 — 머리에 '__' 포함, 파일명으로 살아 있음
+             '20261023_A__3333cccc__k0000ffff.eml': 'file2',      # 새 꼴이지만 파일명으로 살아 있음
+             'orphan__4444dddd.eml': None,                       # 고아 + 오래됨 → 지움
+             'orphan_new__5555eeee__k12345678.eml': None}        # 고아(새 꼴) + 오래됨 → 지움
+    for n in names:
+        W(st, n, b'x'); os.utime(os.path.join(st, n), (old, old))
+    W(st, 'fresh__6666ffff.eml', b'x')                           # 고아지만 최근 → 남김
+    inbox = {'inbox': [{'mailRaw': {'fileName': 'alive_new.eml', 'key': 'deadbeef00112233'}},
+                       {'mailRaw': {'fileName': '20261022____ ___ x.eml'}},
+                       {'mailRaw': {'fileName': '20261023_A.eml'}}], 'deleted': [], 'savedAt': 'x'}
+    fake = types.SimpleNamespace(
+        abs_path=lambda rel, team=None: '/R/' + rel,
+        list_folder=lambda path, **k: {'items': [{'name': 'TaskInbox_a.json', 'isdir': False, 'path': '/R/a'},
+                                                  {'name': 'TaskInbox_empty.json', 'isdir': False, 'path': '/R/e'}]},
+        download=lambda path, timeout=120: json.dumps(inbox).encode('utf-8') if path == '/R/a' else b'')
+    kb._nas = lambda: fake
+    r = kb.mail_stage_auto_gc()
+    left = set(os.listdir(st))
+    check('🎯 실측 모양 {inbox:[…]} 를 읽는다', r.get('keptAlive') == 3, r)
+    check('🎯 새 이름 꼴(__k열쇠)도 열쇠로 살아 있다고 본다', 'alive_new__1111aaaa__kdeadbeef.eml' in left)
+    check('🎯 머리에 __ 가 든 옛 꼴도 파일명으로 본다', '20261022____ ___ x__2222bbbb.eml' in left)
+    check('새 꼴 + 파일명으로도 본다', '20261023_A__3333cccc__k0000ffff.eml' in left)
+    check('고아 + 90일 지남은 지운다(두 꼴 다)', 'orphan__4444dddd.eml' not in left and 'orphan_new__5555eeee__k12345678.eml' not in left, sorted(left))
+    check('최근 고아는 남긴다', 'fresh__6666ffff.eml' in left)
+    W(st, 'orphan2__7777aaaa.eml', b'x'); os.utime(os.path.join(st, 'orphan2__7777aaaa.eml'), (old, old))
+    fake.download = lambda path, timeout=120: b'{broken'
+    r = kb.mail_stage_auto_gc()
+    check('🎯 보관함을 못 읽으면 아무것도 안 지운다', r.get('skipped') == 'inbox-unreadable' and os.path.exists(os.path.join(st, 'orphan2__7777aaaa.eml')), r)
+    fake.download = lambda path, timeout=120: b'{"inbox": []}'
+    r = kb.mail_stage_auto_gc()
+    check('🎯 팀 보관함이 통째로 비어 보이면 안 지운다', r.get('skipped') == 'inbox-empty' and os.path.exists(os.path.join(st, 'orphan2__7777aaaa.eml')), r)
 finally:
     shutil.rmtree(root, ignore_errors=True)
 

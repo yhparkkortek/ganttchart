@@ -1147,6 +1147,6 @@ Drive 동작 둘과 진짜 구글 왕복 하나가 있었다 — 전부 고쳤�
 | `Backups/` 바로 아래 떨어진 백업 | 1개 | 그때 프로젝트에 팀이 없었다 | `Backups/개발3팀/` 으로 |
 
 ⚠️ 남긴 것(사람이 볼 일): `CUSTOMER/KONAMI_55.0`(파일 3 — 지금 없는 프로젝트 이름) · MAIL 아래 지금 없는 프로젝트 이름 폴더(`LNW_27.0`·`ZITRO`·`SPLENDIDUM`·`LNW_K27`·`LNW(SG)_…` 등 — .eml 이 들어 있다, 이름이 바뀐 프로젝트의 옛 폴더) · `TaskInbox_Backups` 의 옛 표시이름 파일(앱이 처음 한 번 합친다) · 루트의 `address/`·`Python_files/`(코드가 안 쓴다, 출처 모름).
-⚠️ staging 의 **60일 고아 정리**(`/doc/mail-gc`)는 프런트 `_dsMailGc` 를 **부르는 곳이 없어** 한 번도 안 돌았다 — 자동으로 돌리면 메일 원본을 지우는 일이라 사람 결정이 필요하다(2026-12-11 보류).
+📧 staging **고아 자동 정리**(사용자 결정 2026-12-11 "90일 기준 자동") — 60일 규칙(`/doc/mail-gc`)은 프런트 `_dsMailGc` 를 **부르는 곳이 없어** 한 번도 안 돌았다. 이제 하루 1회 틱이 `mail_stage_auto_gc()`(`DOCSTORE_GC_AUTO` 데이터, 90일)로 돈다: "살아 있는" 메일 = **팀원 전원의 보관함 백업**(`TaskInbox_Backups/*.json` 의 `inbox[].mailRaw` fileName·key), 하나라도 못 읽거나 전부 비어 보이면 **안 지운다**. ⚠️ 같이 고친 버그: 살아 있음 판정이 `rsplit('__',1)` 이라 11-21 부터의 이름 꼴(`…__<sha8>__k<열쇠>.eml`)을 못 알아봤다(실측 살아 있는 메일 0 → 653). 실측 지금은 90일 넘은 것이 없다(가장 오래된 것 ≈50일) — 첫 정리는 2027-01 하순.
 ⚠️ 백엔드 재시작 뒤에 듣는다(틱·라우트·`nocreate`). 점검은 `py -3 -I -X utf8 tools/nas-tidy.py`(무엇을 할지만), 적용은 `--apply`.
-검증 `py -3 tests/test_nas_tmp_sweep.py` 27/27 · `py -3 -X utf8 tests/test_doc_store_tidy.py` 10/10 · 탐색기 `tests/ds-explorer.html` 16/16
+검증 `py -3 tests/test_nas_tmp_sweep.py` 27/27 · `py -3 -X utf8 tests/test_doc_store_tidy.py` 18/18 · 탐색기 `tests/ds-explorer.html` 16/16

@@ -9644,6 +9644,14 @@ def _nas_tmp_sweep_tick():
             print('[메일보관] staging 중복 %d개(%.0fMB) 정리' % (r3['deleted'], r3['bytes'] / 1048576))
     except Exception as e:
         print(f'[메일보관 중복 정리 오류] {e}')
+    try:
+        r4 = mail_stage_auto_gc()
+        if r4.get('deleted'):
+            print('[메일보관] staging 고아 %d개 정리(%d일 지남, 어느 보관함에도 없음)' % (r4['deleted'], r4.get('days', 0)))
+        elif r4.get('skipped') == 'inbox-unreadable':
+            print('[메일보관] 보관함 백업을 못 읽어 고아 정리를 건너뜀: %s' % r4.get('error'))
+    except Exception as e:
+        print(f'[메일보관 자동 정리 오류] {e}')
 
 
 # ══════════════════════════════════════════════════════════════
@@ -13823,18 +13831,29 @@ def doc_mail_gc():
     "프로젝트를 나중에 만들고 과거 메일을 재분류"가 이 앱의 정상 워크플로다.
     그래서 프런트가 보내는 alive(아직 어느 큐엔가 살아 있는 fileName들)에 없는 것만,
     그것도 DOCSTORE_GC_DAYS 가 지난 것만 지운다. 기간은 최후 방어선일 뿐이다."""
-    cfg = _docstore_load()
-    stage = _docstore_mail_stage_dir(cfg)
-    if not stage:
-        return jsonify({'ok': False, 'error': '문서 저장소가 설정되지 않았습니다.'}), 400
     req = request.get_json(force=True, silent=True) or {}
-    alive_keys = {_mail_stage_key(x) for x in (req.get('alive') or []) if x}
     # ⚠️ `or` 로 쓰면 days=0(즉시 정리)이 falsy라 조용히 60으로 둔갑한다 — 테스트에서 걸렸다.
     _d = req.get('days')
     days = int(_d) if _d is not None and str(_d) != '' else DOCSTORE_GC_DAYS
+    r = _mail_gc_core(req.get('alive') or [], days, bool(req.get('apply')), req.get('aliveKeys') or [])
+    if not r.get('ok'):
+        return jsonify(r), (400 if r.get('noStore') else 500)
+    return jsonify(r)
+
+
+_STAGE_TAIL_RE = re.compile(r'__[0-9a-f]{8}(?:__k([0-9a-f]{8}))?\.eml$', re.I)
+
+
+def _mail_gc_core(alive, days, apply_it, alive_mail_keys=None):
+    """staging 고아 정리 본체 — 라우트와 하루 1회 틱이 **같은 함수**를 쓴다(2026-12-11 분리)."""
+    cfg = _docstore_load()
+    stage = _docstore_mail_stage_dir(cfg)
+    if not stage:
+        return {'ok': False, 'noStore': True, 'error': '문서 저장소가 설정되지 않았습니다.'}
+    alive_keys = {_mail_stage_key(x) for x in (alive or []) if x}
+    alive_mkeys = {re.sub(r'[^0-9a-f]', '', str(k).lower())[:8] for k in (alive_mail_keys or []) if k}
     # ⚠️ days=0 을 "지금 다 비우기"로 기대하면 안 된다 — NAS 시계가 이 PC보다 약 1초 앞서서
     #    방금 쓴 파일의 mtime 이 미래로 찍힌다(실측). 60일 정책에는 영향이 없다.
-    apply_it = bool(req.get('apply'))
     cutoff = time.time() - days * 86400
 
     victims, kept_alive, kept_fresh, total_bytes = [], 0, 0, 0
@@ -13845,7 +13864,12 @@ def doc_mail_gc():
                 continue
             st = os.stat(fp)
             total_bytes += st.st_size
-            if n.rsplit('__', 1)[0] in alive_keys:
+            # ⚠️ [2026-12-11] 이름 꼴이 둘이다 — `<머리>__<sha8>.eml` · `<머리>__<sha8>__k<열쇠8>.eml`(11-21~).
+            #    예전 `rsplit('__',1)[0]` 은 둘째 꼴에서 `<머리>__<sha8>` 를 돌려줘 **살아 있는 메일을 못 알아봤다**.
+            #    머리엔 `__` 가 들어 있을 수 있어(한글이 `_` 로 바뀐다) 꼬리만 정확히 떼고, 열쇠로도 맞춘다.
+            _m = _STAGE_TAIL_RE.search(n)
+            _head = n[:_m.start()] if _m else n.rsplit('__', 1)[0]
+            if _head in alive_keys or (_m and _m.group(1) and _m.group(1) in alive_mkeys):
                 kept_alive += 1
                 continue
             if st.st_mtime > cutoff:
@@ -13854,7 +13878,7 @@ def doc_mail_gc():
             victims.append({'name': n, 'size': st.st_size,
                             'mtime': datetime.fromtimestamp(st.st_mtime).isoformat(timespec='seconds')})
     except Exception as e:
-        return jsonify({'ok': False, 'error': f'staging 조회 실패: {e}'}), 500
+        return {'ok': False, 'error': f'staging 조회 실패: {e}'}
 
     # 용량 상한 — 기간이 어긋나도 디스크가 터지지 않게, 오래된 것부터 추가로 지운다
     over = []
@@ -13883,14 +13907,62 @@ def doc_mail_gc():
             except Exception as e:
                 print(f'[메일보관] GC 삭제 실패 {v["name"]}: {e}')
 
-    return jsonify({
+    return {
         'ok': True, 'dryRun': not apply_it, 'days': days,
         'stagedTotal': kept_alive + kept_fresh + len(victims),
         'totalMB': round(total_bytes / 1048576, 1),
         'keptAlive': kept_alive, 'keptFresh': kept_fresh,
         'wouldDelete': len(victims), 'overCap': len(over), 'deleted': deleted,
         'sample': victims[:10]
-    })
+    }
+
+
+# 📧 [2026-12-11 사용자 결정 "90일 기준 자동"] staging 고아 자동 정리 — 프런트 `_dsMailGc` 는
+#    **부르는 곳이 없어** 60일 규칙이 한 번도 돈 적이 없었다(실측 staging 3,726개·10GB).
+#    백엔드 하루 1회로 돌린다.
+#    ⚠️ "살아 있는" 메일 목록은 **팀원 전원의 업무 보관함 백업**(NAS `TaskInbox_Backups/*.json`)에서
+#       모은다 — PC 마다 다른 localStorage 보다 넓다. 그걸 못 읽으면 **아무것도 안 지운다**.
+#    ⚠️ 자동은 수동 기준(60일)보다 넉넉하게 90일 — 각 PC 에만 있는 큐(신규발신자·버림)를 못 보기 때문.
+#    ⚠️ 끄기는 enabled=False. 용량 상한(DOCSTORE_GC_MAX_GB) 규칙도 같은 함수라 같이 돈다.
+DOCSTORE_GC_AUTO = {'enabled': True, 'days': 90}
+
+
+def _team_inbox_alive_files():
+    """팀 보관함 백업 전부에서 메일 fileName 을 모은다. 파일 하나라도 못 읽으면 **예외**(= 안 지움)."""
+    nas = _nas()
+    folder = nas.abs_path('TaskInbox_Backups')
+    out, keys = [], []
+    for it in nas.list_folder(folder)['items']:
+        if it.get('isdir') or not str(it.get('name', '')).endswith('.json'):
+            continue
+        raw = nas.download(it['path'])
+        if not raw.strip():
+            continue                          # 0바이트 옛 파일 — 담긴 것이 없다
+        data = json.loads(raw.decode('utf-8'))   # 깨졌으면 예외 → 이번엔 안 지운다
+        # 실측 모양: {inbox:[…], deleted:[…], savedAt} — 옛 백업은 배열 그대로일 수 있다
+        items = (data.get('inbox') or data.get('items') or []) if isinstance(data, dict) else data
+        for x in (items or []):
+            if not isinstance(x, dict):
+                continue
+            mr = x.get('mailRaw') or {}
+            if mr.get('fileName'):
+                out.append(mr['fileName'])
+            if mr.get('key'):
+                keys.append(mr['key'])
+    return out, keys
+
+
+def mail_stage_auto_gc():
+    if not DOCSTORE_GC_AUTO.get('enabled'):
+        return {'ok': True, 'skipped': 'off'}
+    try:
+        alive, keys = _team_inbox_alive_files()
+    except Exception as e:
+        return {'ok': False, 'skipped': 'inbox-unreadable', 'error': str(e)}
+    if not alive and not keys:
+        # 팀 보관함이 통째로 비어 보이면 읽기가 잘못된 것일 수 있다 — 그 판단으로 지우지 않는다
+        return {'ok': False, 'skipped': 'inbox-empty'}
+    return _mail_gc_core(alive, int(DOCSTORE_GC_AUTO['days']), True, keys)
 
 
 def _mail_find_file(cfg, file_name):
