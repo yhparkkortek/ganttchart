@@ -243,19 +243,52 @@
     //    '#G번호 + 메일 초안' 은 담당자 이름·업무 이름·핵심 내용을 채운 문장으로, '#G번호 + 왜·원인' 은 그 줄의 기간·상태·내용을 붙여 넘긴다(AI 는 그 사실로 답한다)
     // ⚡ [2026-12-11 사용자 요청 "확인된 정보를 알람 공지 할까요? 관련자에게 답변 쓸까요? 일일 보고로 등록? 할일·한일·막힌일·요청 설정? 캘린더 등록? — 제안 질문 칩"]
     //    #G 업무가 나온 답 아래에 '⚡ 바로 하기' 칩 — 누르면 기존 쓰기 도구로 **초안**만 만들고, 사람이 확인해야 실행된다(목록은 데이터)
+    // 🎯 [2026-12-11 사용자 지적 "무조건 칩을 다 보여주지 말고 맥락을 파악해서 — 칩이 많아지면 화면이 꽉 찬다"]
+    //    칩마다 그 업무·질문에 맞는 정도(점수)를 매겨 **맞는 것만, 많아야 QA_ACTION_MAX 개** 보인다. 점수 규칙은 칩 옆 when(데이터).
+    //    점검에서 오류(다른 프로젝트·날짜 거꾸로)가 보이면 그 칩만 보인다(js/109 _qaCheckChips).
+    window.QA_ACTION_MAX = window.QA_ACTION_MAX || 3;
     window.QA_ACTION_CHIPS = window.QA_ACTION_CHIPS || [
-        { label: '🔔 알람 켤까요?',          cmd: '#G{g} 알람 켜줘' },
-        { label: '✉️ 관련자에게 메일 쓸까요?', cmd: '#G{g} 담당자한테 확인 메일 초안 써줘' },
-        { label: '📔 일일 보고에 넣을까요?',  cmd: '#G{g} 오늘 일일보고에 넣어줘' },
-        { label: '✅ 한 일로',               cmd: '#G{g} 상태 한 일로 바꿔줘' },
-        { label: '🚧 막힌 일로',             cmd: '#G{g} 상태 막힌 일로 바꿔줘' },
-        { label: '🙋 결정·요청으로',          cmd: '#G{g} 상태 결정·요청으로 바꿔줘' },
-        { label: '📅 캘린더에 넣을까요?',     cmd: '#G{g} 마감일을 캘린더에 등록해줘' },
-        { label: '📢 공지 올릴까요?',         cmd: '#G{g} 앱 공지로 등록해줘' }
+        { id: 'done',    label: '✅ 한 일로 닫을까요?',       cmd: '#G{g} 상태 한 일로 바꿔줘',
+          when: function (c) { return c.done ? 0 : c.overdue ? 9 : c.q.doneW ? 8 : 0; } },
+        { id: 'blocked', label: '🚧 막힌 일로 표시할까요?',   cmd: '#G{g} 상태 막힌 일로 바꿔줘',
+          when: function (c) { return c.done || c.st === '지연' ? 0 : c.problem && !c.fix ? 6 : c.q.blockW ? 7 : 0; } },
+        { id: 'decide',  label: '🙋 결정·요청으로 둘까요?',   cmd: '#G{g} 상태 결정·요청으로 바꿔줘',
+          when: function (c) { return c.done || c.st === '대기' ? 0 : c.asks ? 5 : 0; } },
+        { id: 'mail',    label: '✉️ 관련자에게 메일 쓸까요?', cmd: '#G{g} 담당자한테 확인 메일 초안 써줘',
+          when: function (c) { return c.done ? 0 : c.q.mailW ? 9 : (c.asks && c.mail) ? 5 : 0; } },
+        { id: 'pin',     label: '🔔 알람 켤까요?',            cmd: '#G{g} 알람 켜줘',
+          when: function (c) { return c.pinned || c.done ? 0 : c.q.pinW ? 9 : (c.dueIn >= 0 && c.dueIn <= 3) ? 4 : 0; } },
+        { id: 'cal',     label: '📅 캘린더에 넣을까요?',       cmd: '#G{g} 마감일을 캘린더에 등록해줘',
+          when: function (c) { return c.done ? 0 : c.q.calW ? 9 : (c.dueIn >= 1 && c.dueIn <= 14 && !c.mail) ? 3 : 0; } },
+        { id: 'daily',   label: '📔 일일 보고에 넣을까요?',   cmd: '#G{g} 오늘 일일보고에 넣어줘',
+          when: function (c) { return c.q.dailyW ? 9 : (c.touchToday && !c.done) ? 3 : 0; } },
+        { id: 'notice',  label: '📢 공지 올릴까요?',          cmd: '#G{g} 앱 공지로 등록해줘',
+          when: function (c) { return c.q.noticeW ? 9 : 0; } }
     ];
-    window._qaActionBlock = function (g) {
-        var row = gdRow(+g); if (!row || row._level === undefined) return '';
-        return ['', '⚡ 바로 하기'].concat(window.QA_ACTION_CHIPS.map(function (c) { return '- ' + c.label + ' ⟹ ' + c.cmd.replace('{g}', g); })).join('\n');
+    function actionCtx(g, q) {
+        var row = gdRow(+g); if (!row || row._level === undefined) return null;
+        var ci = window.colIdx || {}, c = ci.content >= 0 ? String(row[ci.content] || '') : '';
+        var st = ci.status >= 0 ? String(row[ci.status] || '') : '', st2 = window._ganttStatusStore ? window._ganttStatusStore(st) : st;
+        var d0 = new Date(); d0.setHours(0, 0, 0, 0);
+        var e = row._calcPlanTs || 0, s0 = row._calcStartTs || 0, day = 86400000;
+        q = String(q || '');
+        return {
+            st: st2, done: st2 === '완료', pinned: !!row._알림, mail: !!row._mailRaw,
+            overdue: !!(window._ganttIsOverdue && window._ganttIsOverdue(row, ci, Date.now())),
+            dueIn: e ? Math.round((e - d0.getTime()) / day) : -999,
+            touchToday: (s0 && Math.abs(s0 - d0.getTime()) < day) || (e && Math.abs(e - d0.getTime()) < day),
+            problem: /\[문제점\]\s*\S/.test(c), fix: /\[대책\]\s*\S/.test(c),
+            asks: /요청|회신|확인\s*바|검토\s*바|결정|승인|문의/.test(c),
+            q: { doneW: /완료|끝났|닫|마무리/.test(q), blockW: /막힌|막혀|이슈|문제/.test(q), mailW: /메일|답장|회신|연락/.test(q),
+                 pinW: /알람|알림|챙겨|잊지/.test(q), calW: /캘린더|일정\s*(등록|추가)/.test(q), dailyW: /일일\s*보고|보고에/.test(q), noticeW: /공지|공유해|알려\s*줘\s*팀/.test(q) }
+        };
+    }
+    window._qaActionBlock = function (g, q) {
+        var ctx = actionCtx(g, q); if (!ctx) return '';
+        var picks = window.QA_ACTION_CHIPS.map(function (ch) { var sc = 0; try { sc = ch.when ? ch.when(ctx) : 1; } catch (e) { sc = 0; } return { ch: ch, sc: sc }; })
+            .filter(function (x) { return x.sc > 0; }).sort(function (a, b) { return b.sc - a.sc; }).slice(0, window.QA_ACTION_MAX || 3);
+        if (!picks.length) return '';
+        return ['', '⚡ 바로 하기'].concat(picks.map(function (x) { return '- ' + x.ch.label + ' ⟹ ' + x.ch.cmd.replace('{g}', g); })).join('\n');
     };
     // 📢 [2026-12-11] "#G… 앱 공지로 등록해줘" — 이 앱 알람/공지 탭의 공지 초안(📢 공지 등록 · 이대로 등록/취소 버튼)을 AI 없이 바로 만든다.
     //    AI 에 맡기면 그룹웨어 전사 게시판 글 초안으로 갔다(실측). 기준일 = 업무 마감일, 수신인 = 담당 칸의 사람, 등록은 사람이 누를 때만
@@ -333,7 +366,7 @@
         if (mr) L.push('- #G' + g + ' ' + T('메일 원문 요약해줘', 'mail summary'));
         if (nmWho) L.push('- ' + nmWho + ' ' + T('이번 주 담당 업무', 'tasks this week'));
         L.push('', T('_(간트 줄에서 바로 읽었습니다 — AI 호출 0회)_', '_(From the Gantt row — no AI call.)_'));
-        L.push(window._qaActionBlock(g));
+        L.push(window._qaActionBlock(g, q));
         return L.join('\n');
     };
     //    ② 표로 끝난 결정론 답(간트 표)에 요약·주요 업무 한눈에·이어서 물어보기를 붙인다(AI 0회)
@@ -383,7 +416,7 @@
         if (!m || m.role !== 'ai' || m.rawHtml || m.viz || m.tgResult || m.pending || m.error || /⚡\s*바로\s*하기/.test(t) || /✍️|초안\*\*|되돌릴 수 없는 작업/.test(t) || /\|\s*#G\s*\|/.test(t)) return false;
         var ids = (t.match(/#G\d+/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
         if (!ids.length || ids.length > 3 || /^\s*[🔎🔍]\s*AI\s*추론/u.test(t)) return false;   // 회사 밖 추론 답엔 업무 조작 칩이 안 맞다
-        var blk = window._qaActionBlock(ids[0].slice(2)); if (!blk) return false;
+        var blk = window._qaActionBlock(ids[0].slice(2), m.question || ''); if (!blk) return false;
         m.text = t + '\n' + blk; return true;
     }
     window._qaEnrichTables = function (from) {
@@ -428,20 +461,21 @@
         var H = window._ganttQaHistory || [], ch = false;
         for (var i = Math.max(0, from || 0); i < H.length; i++) {
             var m = H[i], t = String((m && m.text) || '');
-            if (!m || m.role !== 'ai' || !/⚡\s*바로\s*하기/.test(t) || /🩺/.test(t)) continue;
-            var gm = /⚡[\s\S]*?#G(\d+)/.exec(t); if (!gm) continue;
+            if (!m || m.role !== 'ai' || /🩺/.test(t) || !(/⚡\s*바로\s*하기/.test(t) || /^📌 \*\*#G\d+/.test(t))) continue;   // 맞는 제안이 없어 ⚡ 가 없어도 업무 상세면 점검은 한다
+            var gm = /⚡[\s\S]*?#G(\d+)/.exec(t) || /^📌 \*\*#G(\d+)/.exec(t); if (!gm) continue;
             var gi = +gm[1], row = gdRow(gi); if (!row) continue;
             var L = [], s0 = row._calcStartTs || 0, e0 = row._calcPlanTs || 0, ci = window.colIdx || {};
             if (s0 && e0 && s0 > e0) L.push('- 📆 시작이 마감보다 늦어요 — 간트에서 볼까요? ⟹ #G' + gi + ' 간트에서 열어줘');
             var st = ci.status >= 0 ? String(row[ci.status] || '') : '';
-            if (window._ganttIsOverdue && window._ganttIsOverdue(row, ci, Date.now())) L.push('- ⏰ 마감이 지났어요 — 한 일로 닫을까요? ⟹ #G' + gi + ' 상태 한 일로 바꿔줘');
+
             var vd = null; try { vd = window._gfcVerdictForRow ? await window._gfcVerdictForRow(gi) : null; } catch (e) { vd = null; }
             if (vd) {
                 L.push('- 🚚 ' + String(vd.target).replace(/\.json$/i, '').slice(0, 30) + ' 업무로 보여요 — 옮길까요? ⟹ #G' + gi + ' 를 다른 프로젝트로 옮겨줘');
                 L.push('- 🗑 이 프로젝트에 필요 없으면 삭제할까요? ⟹ #G' + gi + ' 간트에서 삭제해줘');
             }
             if (!L.length) continue;
-            m.text = t + '\n\n🩺 점검해 보니\n' + L.join('\n'); ch = true;
+            // 오류가 보이면 그 칩만 — 일반 제안(⚡)은 걷어 낸다(화면이 칩으로 꽉 차지 않게)
+            m.text = t.replace(/\n*⚡\s*바로\s*하기[\s\S]*$/, '') + '\n\n🩺 점검해 보니\n' + L.slice(0, window.QA_ACTION_MAX || 3).join('\n'); ch = true;
         }
         if (ch && window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
     };
