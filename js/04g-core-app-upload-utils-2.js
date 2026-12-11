@@ -1634,6 +1634,11 @@ ${question}
         return { html: html, end: j - 1 };
     };
 
+    // 분류가 안 남은 답의 분류 짐작(위에서부터 처음 맞는 것) — 말풍선 색·꼬리표용, 데이터
+    window.QA_CLASS_INFER = window.QA_CLASS_INFER || [
+        { cls: 'sap', re: /\bSAP\b|MB52|MB21|MM03|ZMM\d{3}|ZPP\d{3}|ZDMS|플랜트\s*\d{4}|가용재고|표준가\(|구매오더|승인원\s*표지|BOM\s*전개/ },
+        { cls: 'project', re: /#G\d+|간트|프로젝트\s*개요|고객\s*사양|Customer SPEC|M\.C|마일스톤|주요자재|일일\s*(업무\s*)?보고|이슈\s*카드|JIRA|GAB[A-Z]{2}-\d+/ }
+    ];
     window._mdToHtml = function(raw) {
         let escaped = escapeHtml(raw || '');
         escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); // **굵게**
@@ -2191,6 +2196,22 @@ ${question}
             var el = document.getElementById('gantt-qa-input');
             if (el) { el.value = content; el.focus(); }
         };
+        // 🎨 [2026-12-11 사용자 요청 "SAP·추론·프로젝트 구분 채팅 색상"] SAP 로컬 명령·결정론 답은 분류(route)를 안 남겨 색이 안 들었다(실측: 재고 조회 답이 회색).
+        //    분류가 없는 답은 내용으로 짐작하고(데이터 QA_CLASS_INFER), 질문 말풍선은 바로 뒤 답의 분류를 따른다. 안내(📂·📱·📄) 줄은 그대로.
+        const _H = window._ganttQaHistory, _clsArr = [];
+        const _CI = window.QA_CLASS_INFER || [];
+        for (let k = _H.length - 1, nextCls = null; k >= 0; k--) {
+            const mm = _H[k];
+            let c = mm.route && mm.route.cls;
+            if (!c && mm.role !== 'user' && !mm.error && !mm.pending) {
+                const t = String(mm.text || '');
+                if (!/^\s*[📂📱📄]/u.test(t)) { const hit = _CI.find(function (x) { return x.re.test(t); }); c = hit ? hit.cls : null; }
+            }
+            if (!c && mm.role === 'user') c = nextCls;
+            _clsArr[k] = c || null;
+            if (mm.role !== 'user' && c) nextCls = c; else if (mm.role === 'user') nextCls = null;
+        }
+        window._qaClsAt = function (k) { return _clsArr[k] || null; };
         box.innerHTML = window._ganttQaHistory.map(function(m, _histIdx) {
             const isUser = m.role === 'user';
             if (isUser && m._qIdx) { window._ganttQaMsgContentMap['Q' + m._qIdx] = m.text; window._ganttQaMsgKeyIndexMap['Q' + m._qIdx] = _histIdx; }
@@ -2201,7 +2222,7 @@ ${question}
             //    확인할 수 없었음. 배경을 흐린 파랑으로, 글자는 진한 파랑으로 바꿔서 선택 하이라이트가
             //    배경과 뚜렷이 구분되게 한다(선택 안 된 상태에서도 읽기 편함은 그대로 유지).
             // 🎨 [2026-09-21] 질문 분류별 말풍선 색(SAP=빨강/프로젝트=초록/추론=살구, 자동=기존 파랑·회색) — 팔레트는 js/33 _qaClassPalette(데이터). 오류 메시지는 항상 빨강 그대로.
-            const _pal = (!m.error && m.route && window._qaPaletteFor) ? window._qaPaletteFor(m.route.cls) : null;
+            const _pal = (!m.error && window._qaPaletteFor) ? window._qaPaletteFor(_clsArr[_histIdx]) : null;
             // 🎨 [2026-11-30] 자동(분류 없음) 내 질문 말풍선도 테마색 — js/33 `_qaClassPalette.auto` 와 같은 변수
             const bg = _pal ? (isUser ? _pal.userBg : _pal.aiBg) : (isUser ? 'var(--modal-hdr-bg)' : (m.error ? '#fff0f0' : '#f1f3f5'));
             const fg = (_pal && isUser) ? _pal.userFg : (isUser ? 'var(--modal-hdr-text)' : (m.error ? '#c92a2a' : '#333'));
@@ -2380,7 +2401,7 @@ ${question}
                 ? (m._qIdx ? '<div style="font-size:9px;color:#b0c4de;text-align:right;margin-bottom:1px;padding-right:2px;cursor:pointer;" title="클릭: 접기 + 입력창으로 복사" onclick="window._ganttQaCopyMsgToInput(\'Q' + m._qIdx + '\')">Q' + m._qIdx + '</div>' : '')
                 : (m._aIdx ? '<div style="font-size:9px;color:#bbb;text-align:left;margin-bottom:1px;padding-left:2px;cursor:pointer;" title="클릭: 접기 + 입력창으로 복사" onclick="window._ganttQaCopyMsgToInput(\'A' + m._aIdx + '\')">A' + m._aIdx + (function () {
                     // 🏷 [2026-12-11 사용자 요청 "SAP·추론·프로젝트 구분"] 답 번호 옆에 분류 꼬리표 — 말풍선 색과 같은 색
-                    var cls = m.route && m.route.cls, pal = window._qaPaletteFor ? window._qaPaletteFor(cls) : null;
+                    var cls = _clsArr[_histIdx], pal = window._qaPaletteFor ? window._qaPaletteFor(cls) : null;
                     var lab = { sap: '🏭 SAP', project: '📊 프로젝트', general: '💡 추론' }[cls];
                     return (lab && pal && !m.error) ? ' <span style="margin-left:4px; padding:0 6px; border-radius:8px; background:' + pal.selBg + '; color:' + pal.selFg + '; border:1px solid ' + pal.selBorder + '; font-size:9.5px;">' + lab + '</span>' : '';
                 })() + '</div>' : '');
