@@ -126,6 +126,15 @@
         var terms = termsOf(q);
         if (!terms.length) return null;
         var hit = rows.filter(function (r) { var t = r.text.toLowerCase(); return terms.every(function (w) { return t.indexOf(w.toLowerCase()) >= 0; }); });
+        // "그 중 저온 노이즈 이슈에 진행 상황 묻는 댓글 초안 써줘" — 줄에 없는 말(진행·댓글…)이 섞여도, 어느 줄에든 든 말만으로 가장 많이 맞는 한 줄을 고른다
+        if (!hit.length && !QA_FOLLOWUP.only.test(q)) {
+            var known = terms.filter(function (w) { return rows.some(function (r) { return r.text.toLowerCase().indexOf(w.toLowerCase()) >= 0; }); });
+            if (known.length) {
+                var sc = rows.map(function (r) { var t = r.text.toLowerCase(); return known.filter(function (w) { return t.indexOf(w.toLowerCase()) >= 0; }).length; });
+                var best = Math.max.apply(null, sc), nb = sc.filter(function (x) { return x === best; }).length;
+                if (best > 0 && nb === 1) hit = [rows[sc.indexOf(best)]];
+            }
+        }
         // ① 걸러 보이기
         if (QA_FOLLOWUP.only.test(q)) {
             if (!hit.length) return { local: T('⚠️ 앞 답 ' + rows.length + '줄 중 "' + terms.join(' ') + '" 이 든 줄이 없습니다.', 'No matching rows.') };

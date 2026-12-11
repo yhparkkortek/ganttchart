@@ -192,6 +192,20 @@
             undoNote: '간트에서 Ctrl+Z, 또는 No. 칸 막대를 다시 누르면 꺼진다.'
         },
         {
+            // ✅ [2026-12-11 실측] "그 중 첫 번째 완료로 바꿔줘" — 상태를 바꿀 쓰기 도구가 없어 "간트에서 직접 바꾸라" 로 끝났다.
+            //    간트 No. 칸 메뉴 '선택한 행 완료로' 와 같은 함수(setSelectedRowsStatus — 하위까지·기록 한 줄·Ctrl+Z). 열린 프로젝트만, 사람이 확인한 뒤에만
+            id: 'gantt_set_status', mode: 'write', verified: 'live', danger: 'low',
+            exec: 'setStatus',
+            title: '간트 업무 상태 바꾸기',
+            desc: '지금 열린 프로젝트 간트 업무(#G 번호)의 상태를 바꾼다 — 한 일(완료)·할 일(진행)·막힌 일(지연)·결정·요청(대기). 하위 업무도 같이 바뀐다. '
+                + '번호는 조회 결과의 #G 번호를 **그대로** 쓴다(지어내지 말 것). 다른 프로젝트 업무는 안 된다.',
+            params: [
+                { name: 'rows', type: 'text', max: 200, req: true, desc: '#G 번호 목록(쉼표) 예: 842,1037' },
+                { name: 'status', type: 'text', max: 10, req: true, desc: '완료/진행/지연/대기 또는 한 일/할 일/막힌 일/결정·요청' }
+            ],
+            undoNote: '간트에서 Ctrl+Z 로 되돌린다.'
+        },
+        {
             id: 'insa_fill_workplan', mode: 'write', verified: 'live', danger: 'low', requires: 'insa',
             title: '근무계획 수정 신청서 칸 채우기',
             desc: '인사관리 근무계획 수정 신청서를 열어 **칸만 채운다. [등록]은 누르지 않는다** — '
@@ -472,6 +486,14 @@
             }
         }
 
+        if (tool.exec === 'setStatus') {
+            var prS = _qaPinResolve(v.args.rows);
+            if (!prS.ok) return { ok: false, tool: tool, message: prS.message };
+            var stS = window._ganttStatusStore ? window._ganttStatusStore(v.args.status) : v.args.status;
+            if (!/^(완료|진행|지연|대기)$/.test(String(stS || ''))) return { ok: false, tool: tool, message: '상태는 완료(한 일)·진행(할 일)·지연(막힌 일)·대기(결정·요청) 중 하나여야 합니다: ' + v.args.status };
+            v.args.rows = prS.idx.join(','); v.args.status = stS;
+            var pinPreview = prS.lines.map(function (l) { return l + ' → ' + (window._ganttStatusLabel ? window._ganttStatusLabel(stS) : stS); });
+        }
         if (tool.exec === 'pinAlarm') {
             var pr = _qaPinResolve(v.args.rows);
             if (!pr.ok) return { ok: false, tool: tool, message: pr.message };
@@ -555,7 +577,17 @@
 
         var r;
         try {
-            if (t.exec === 'pinAlarm') {
+            if (t.exec === 'setStatus') {
+                var pr3 = _qaPinResolve(d.args.rows);
+                if (!pr3.ok || !window.setSelectedRowsStatus) r = { ok: false, id: t.id, args: d.args, message: (pr3 && pr3.message) || '상태 바꾸기 기능을 불러오지 못했습니다.' };
+                else {
+                    var keep = window._selectedRows;
+                    window._selectedRows = new Set(pr3.idx);
+                    var okS = false; try { okS = window.setSelectedRowsStatus(d.args.status); } finally { window._selectedRows = keep || new Set(); if (window.paintRowSelection) try { window.paintRowSelection(); } catch (e4) { /* 화면만 */ } }
+                    r = okS ? { ok: true, id: t.id, args: d.args, data: { message: '상태를 ' + (window._ganttStatusLabel ? window._ganttStatusLabel(d.args.status) : d.args.status) + ' 로 바꿨습니다(하위 포함, Ctrl+Z 로 되돌리기).\n' + pr3.lines.join('\n') } }
+                            : { ok: false, id: t.id, args: d.args, message: '이미 그 상태이거나 바꿀 수 없었습니다.' };
+                }
+            } else if (t.exec === 'pinAlarm') {
                 var pr2 = _qaPinResolve(d.args.rows);
                 if (!pr2.ok) r = { ok: false, id: t.id, args: d.args, message: pr2.message };
                 else {
