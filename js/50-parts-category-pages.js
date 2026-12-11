@@ -50,6 +50,31 @@
      * 그 구분의 화면과 헤더 버튼을 만든다(이미 있으면 그냥 true).
      * AD BD 한 벌을 복제하고 id·onclick 안의 `adbd`를 키로 바꾼다.
      */
+    /**
+     * 🧩 [2026-12-11 사용자 신고 "문서 양식을 바꾸면서 주요부품 페이지 기능을 상실"] AD BD 화면은 js/103 이
+     *   이미 종이 모양(목차·종이·수정·확인 칸)으로 감싸 둔 뒤라, 그대로 베끼면 껍데기(이벤트 없는 죽은 목차·칸)가 같이
+     *   복제되고 js/103 이 그 안을 또 감싸 종이가 두 겹·id 가 두 벌이 됐다. 베낀 화면에서 껍데기만 벗겨 원래 모양
+     *   (스크롤 상자 > 표)으로 되돌린다 — 껍데기는 js/103 이 새 화면에 제대로 다시 씌운다.
+     */
+    function _pcpUnwrapDesk(view) {
+        Array.prototype.slice.call(view.querySelectorAll('.pd-row')).forEach(function (row) {
+            if (!row.parentNode) return;
+            var sc = null;
+            Array.prototype.forEach.call(row.children, function (c) { if (/-table-scroll$/.test(c.id || '')) sc = c; });
+            if (sc) {
+                Array.prototype.slice.call(sc.querySelectorAll('.pd-paper')).forEach(function (paper) {
+                    Array.prototype.slice.call(paper.childNodes).forEach(function (n) {
+                        if (n.classList && n.classList.contains('pd-paper-head')) return;
+                        paper.parentNode.insertBefore(n, paper);
+                    });
+                    paper.parentNode.removeChild(paper);
+                });
+                row.parentNode.insertBefore(sc, row);
+            }
+            row.parentNode.removeChild(row);
+        });
+    }
+
     window._pcpEnsureView = function (key) {
         if (!key) return false;
         if (document.getElementById('elec-view-' + key)) return true;
@@ -65,6 +90,7 @@
 
         box.innerHTML = srcView.outerHTML.replace(re, key);
         var view = box.firstElementChild;
+        _pcpUnwrapDesk(view);
         view.style.display = 'none';
         srcView.parentNode.appendChild(view);
 
