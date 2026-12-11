@@ -236,8 +236,10 @@
             var names = arrow ? pickNames(arrow[1]) : [];
             if (!names.length) names = pickNames(who);
             if (!names.length) return null;
+            // 주소는 주소록에서 바로(사람이 한 명으로 정해질 때만) — 없으면 AI 가 주소를 지어내 수신자 검사에 걸렸다(실측 junkim@kor…)
+            var addrs = names.map(function (n) { var e = window._addrFindByName ? window._addrFindByName(n) : null; return e && e.email ? n + ' <' + e.email + '>' : ''; }).filter(Boolean);
             return q.replace(/#G\d+\s*(업무\s*)?(의\s*)?(담당자?\s*)?(한테|에게|께)?/, names.join(', ') + ' 에게 #G' + g + ' "' + nm + '" 건 ')
-                + (core ? ' (업무 내용: ' + core.slice(0, 140) + ')' : '');
+                + (core ? ' (업무 내용: ' + core.slice(0, 140) + ')' : '') + (addrs.length ? ' 받는 사람 주소: ' + addrs.join(', ') : ' 받는 사람 주소는 사내 주소록에서 찾아 써라');
         }
         var st = ci.status >= 0 ? String(row[ci.status] || '') : '', stL = window._ganttStatusLabel ? window._ganttStatusLabel(st) : st;
         var dS = ci.start >= 0 ? String(row[ci.start] || '').slice(0, 10) : '', dE = ci.end >= 0 ? String(row[ci.end] || '').slice(0, 10) : '';
