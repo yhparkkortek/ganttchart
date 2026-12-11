@@ -4315,6 +4315,8 @@
                  + _esc(_t('왼쪽 회전', 'Rotate left')) + '</a>'
                  + ' · <a href="#" onclick="window._docLabelRotate(\'' + _esc(code) + '\',1);return false;" style="color:#000;">⟳ '
                  + _esc(_t('오른쪽 회전', 'Rotate right')) + '</a>'
+                 + ' · <a href="#" onclick="window._docLabelArtCopy(\'' + _esc(code) + '\');return false;" style="color:#000;" title="' + _esc(_t('표시까지 한 장의 그림으로 클립보드에 — 다른 곳에 Ctrl+V', 'Copy as image (with marks) — paste anywhere')) + '">📋 '
+                 + _esc(_t('그림 복사', 'Copy image')) + '</a>'
                  + (size ? ' · <a href="#" onclick="window._docLabelSizeReset(\'' + _esc(code) + '\');return false;" style="color:#000;">↺ '
                    + _esc(_t('기본값', 'Reset size')) + '</a>' : '')
                  // 📐 [2026-11-13, 사용자 요청] 손잡이로 끌 때 비율을 지킬지 — 전역 체크 하나(표 썸네일과 공유)
@@ -9771,6 +9773,7 @@
                                 + (thumbSz ? ' · <a href="#" onclick="window._docLabelThumbSizeReset(\'' + _esc(itCode)
                                   + '\');return false;" class="doc-noprint" style="color:#495057; font-size:11px;">↺ '
                                   + _esc(_t('기본 크기', 'Reset size')) + '</a>' : '')
+                                + ' · <a href="#" onclick="window._docLabelArtCopy(\'' + _esc(itCode) + '\');return false;" class="doc-noprint" style="color:#495057; font-size:11px;" title="' + _esc(_t('표시까지 한 장의 그림으로 클립보드에 — 다른 곳에 Ctrl+V', 'Copy as image (with marks) — paste anywhere')) + '">📋 ' + _esc(_t('그림 복사', 'Copy image')) + '</a>'
                                 + ' · ' + uploadLink + '</div>' + artPickLink;
                     } else {
                         artCell = '<div style="width:100%; max-width:400px; height:300px; margin:0 auto; display:flex; align-items:center;'
@@ -11913,6 +11916,33 @@
         if (!u || /^data:/.test(u)) return u;
         var r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status);
         return _blobToDataUrl(await r.blob());
+    };
+    // 📋 [2026-12-11 사용자 요청 "라벨 도안을 복사하면 그림으로 복사되어 다른 곳에 붙여넣기"] 도안 + 표시(📍·글자)를 원본저장 엑셀과
+    //    **같은 함수**(_docLabelArtSnapshotPng)로 한 장의 PNG 로 구워 클립보드에 넣는다 — 워드·PPT·메일·메신저에 Ctrl+V.
+    //    클립보드 쓰기가 막힌 브라우저(보안 연결 아님·권한 거부)면 같은 그림을 파일로 내려받는다(조용히 실패하지 않게).
+    window._docLabelArtCopy = async function (code) {
+        code = String(code || '').trim();
+        var toast = function (m, k) { try { window.showToast && window.showToast(m, k); } catch (e) { /* 안내 실패 무시 */ } };
+        try {
+            var url = await window._docLabelArtSnapshotPng(code);
+            if (!url) { toast(_t('복사할 도안이 없습니다', 'No artwork to copy'), 'warning'); return false; }
+            var blob = await (await fetch(url)).blob();
+            if (navigator.clipboard && window.ClipboardItem) {
+                try {
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                    toast(_t('라벨 도안 ' + code + ' 를 그림으로 복사했습니다 — 붙여넣을 곳에서 Ctrl+V', 'Copied label ' + code + ' as image — paste with Ctrl+V'), 'success');
+                    return true;
+                } catch (eClip) { /* 아래 내려받기로 */ }
+            }
+            var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '라벨도안_' + code + '.png';
+            document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+            toast(_t('이 브라우저는 그림 복사를 막아서 PNG 파일로 받았습니다', 'Clipboard blocked — saved as PNG instead'), 'info');
+            return true;
+        } catch (e) {
+            toast(_t('그림 복사 실패: ', 'Copy failed: ') + (e && e.message || e), 'error');
+            try { window._issueLog && window._issueLog({ kind: 'label-art-copy-fail', code: code, msg: String(e && e.message || e) }); } catch (e2) { /* 기록 실패 무시 */ }
+            return false;
+        }
     };
     window._docLabelArtSnapshotPng = async function (code) {
         code = String(code || '').trim();
