@@ -221,7 +221,8 @@
             // 🧠 [2026-12-11 실측] "그 중 고객 관련된 것만" — 글자가 그대로 든 줄이 없다고 끝났다. 뜻으로 골라야 하니 앞 답 줄을 붙여 AI 가 고르게(추론 — 도구 안 부름)
             // 뜻으로 가르는 말(고객·사내·외부·품질·급한·중요…)은 글자가 든 줄 하나만 집으면 틀린다(실측: '고객' 이 글자로 든 한 줄만 나옴) — 처음부터 뜻으로
             if (/고객|바이어|사내|외부|협력사|업체|품질|신뢰성|일정|비용|원가|급한|중요|위험|이슈|문제/.test(terms.join(' ')) && hit.length !== rows.length) hit = [];
-            if (!hit.length) return { q: '#추론 앞 답의 아래 줄 중 "' + terms.join(' ') + '" 에 해당하는 것만 뜻으로 골라 #G 번호를 그대로 살려 보여줘(해당하는 게 없으면 없다고, 줄에 없는 내용은 지어내지 말 것):\n' + rows.slice(0, 40).map(function (r) { return '- ' + String(r.text).slice(0, 220); }).join('\n') };
+            //    (질문으로 다시 넘기면 붙인 줄의 말이 다른 길(SAP 납품 등)에 걸린다 — 실측. 그래서 AI 를 여기서 한 번만 직접 부른다)
+            if (!hit.length) return { aiFilter: { terms: terms, rows: rows.slice(0, 40).map(function (r) { return String(r.text).slice(0, 240); }) } };
             var L = ['🔗 **' + T('앞 답에서 "' + terms.join(' ') + '" 줄만', 'Rows with "' + terms.join(' ') + '"') + '** — ' + hit.length + T('건 / ' + rows.length + '건', ' of ' + rows.length), ''];
             if (R.head && hit[0].cells) {
                 L.push('| ' + R.head.join(' | ') + ' |', '|' + '---|'.repeat(R.head.length));
@@ -516,6 +517,21 @@
         try { window._aiJumpToRow(g); } catch (e) { return null; }
         return T('📍 간트차트 #G' + g + ' 줄로 옮겼습니다 — 날짜·상태를 고친 뒤 아래 `↩ 돌아가기` 칩으로 문답 자리로 돌아올 수 있습니다.', 'Jumped to #G' + g + ' in the Gantt.');
     };
+    // 🧠 앞 답 줄을 뜻으로 거르기 — AI 1회, 줄에 있는 것만(번호 그대로), 없으면 없다고
+    window._qaAiFilterRows = async function (f) {
+        var key = window.getActiveAiKey ? window.getActiveAiKey() : null;
+        if (!key || !window.callAiBackend) return T('AI 키가 없어 뜻으로 거를 수 없습니다 — 줄에 든 말로 다시 물어 주세요.', 'No AI key.');
+        var prompt = '아래는 앞 답의 줄 목록이다. 이 중 "' + f.terms.join(' ') + '" 에 해당하는 줄만 뜻으로 골라라.\n'
+            + '- 줄을 그대로 옮겨 적고(#G 번호·이름 유지), 고르지 않은 줄은 쓰지 마라. 줄에 없는 내용을 지어내지 마라.\n'
+            + '- 맨 앞 한 줄: "🔗 앞 답 ' + f.rows.length + '줄 중 \'' + f.terms.join(' ') + '\' 에 해당하는 N줄" (N 은 고른 줄 수). 해당하는 줄이 없으면 그렇게만 말하라.\n'
+            + '- 각 줄 끝에 왜 해당하는지 괄호로 짧게.\n\n[줄 목록]\n' + f.rows.map(function (r, i) { return (i + 1) + '. ' + r; }).join('\n');
+        try {
+            var res = await window.callAiBackend(key, prompt, { feature: 'qa-followup-filter' });
+            var t = window._extractGanttQaAiText ? window._extractGanttQaAiText(res) : '';
+            if (!t) t = (res && res.data && res.data.result && res.data.result.candidates && res.data.result.candidates[0] && res.data.result.candidates[0].content && res.data.result.candidates[0].content.parts && res.data.result.candidates[0].content.parts[0].text) || '';
+            return t ? String(t).trim() + '\n\n' + T('_(앞 답 줄에서 뜻으로 골랐습니다 — AI 1회)_', '_(Filtered by meaning — 1 AI call)_') : T('AI 가 답하지 않았습니다.', 'No AI answer.');
+        } catch (e) { return T('뜻으로 거르지 못했습니다: ', 'Filter failed: ') + ((e && e.message) || e); }
+    };
     function wrap() {
         var orig = window.sendGanttQaMessage;
         if (typeof orig !== 'function' || orig._fuWrapped) return;
@@ -528,6 +544,7 @@
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
+                if (res && res.aiFilter) { push(q, await window._qaAiFilterRows(res.aiFilter)); return; }
                 if (res && res.q && res.q !== q && inp) {
                     window._qaFuOrigQ = q;
                     inp.value = res.q;
