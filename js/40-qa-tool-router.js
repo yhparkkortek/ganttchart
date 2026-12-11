@@ -2611,7 +2611,8 @@
                 if (x[k] === undefined || x[k] === null || x[k] === '') return;
                 parts.push(k + ':' + x[k]);
             });
-            var gotDate = ['at', 'date', 'createdAt', 'start', 'dueDate'].some(function (k) { if (x[k]) { parts.push(String(x[k]).slice(0, 16).replace('T', ' ')); return true; } return false; });
+            // [2026-12-11 실측] "이번 달 결재 내가 올린 것" — 결재 행의 날짜 칸(draftedAt)이 안 실려 AI 가 기안함 20건을 다 '이번 달' 이라 했다
+            var gotDate = ['at', 'date', 'createdAt', 'draftedAt', 'completedAt', 'receivedAt', 'start', 'dueDate', 'updated', 'created'].some(function (k) { if (x[k]) { parts.push(String(x[k]).slice(0, 16).replace('T', ' ')); return true; } return false; });
             var gotPerson = ['from', 'sender', 'writer', 'drafterName', 'creator', 'reporter'].some(function (k) { if (x[k]) { parts.push(String(x[k])); return true; } return false; });
             var gotCtx = ['boardName', 'folder', 'formName', 'calendar', 'category', 'dept'].some(function (k) { if (x[k]) { parts.push('(' + x[k] + ')'); return true; } return false; });
             var gotTitle = ['subject', 'title', 'name'].some(function (k) { if (x[k]) { parts.push(String(x[k])); return true; } return false; });
