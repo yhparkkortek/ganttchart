@@ -205,13 +205,16 @@ window.renderElecCompareTab = async function(type) {
         // 📎 [2026-12-11] 그림이 아닌 파일 — 이름 링크(누르면 새 탭)
         if (selected[i] && entry && (entry.files || []).length) {
             html += entry.files.map(function (f) {
-                return `<div style="font-size:11px; margin-top:2px; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><a href="${escapeHtml(f.data || '')}" target="_blank" title="${escapeHtml(f.name || f.nasName || '')}">📄 ${escapeHtml(f.name || f.nasName || '')}</a></div>`;
+                const kind = window._epPreviewKind(f);
+                const thumb = kind ? `<a href="${escapeHtml(f.data || '')}" target="_blank" title="${escapeHtml(f.name || f.nasName || '')}"><img data-ep-pdf="${escapeHtml(f.data || '')}" data-ep-kind="${kind}" style="display:none; max-width:120px; max-height:88px; border:1px solid #ced4da; border-radius:4px; margin-top:4px; background:#fff;"></a>` : '';
+                return thumb + `<div style="font-size:11px; margin-top:2px; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><a href="${escapeHtml(f.data || '')}" target="_blank" title="${escapeHtml(f.name || f.nasName || '')}">📄 ${escapeHtml(f.name || f.nasName || '')}</a></div>`;
             }).join('');
         }
         html += `</td>`;
     }
     html += `<td style="border:1px solid #e9ecef;"></td></tr>`;
     tbodyEl.innerHTML = html;
+    window._epFillPdfThumbs(tbodyEl);
     window._epRenderedEntries[type] = entries; // showElecPhotoLightbox가 재조회 없이 바로 참조하도록 캐시
     window._epApplyZebra(type);
 
@@ -609,6 +612,50 @@ window.elecCompareOpenAddModal = async function(type) {
 //    업로드는 "저장" 버튼을 눌렀을 때(_epSaveNewItem)만 실제로 NAS에 올라간다 — 그래야 파일명에
 //    쓸 모델명이 확정돼 있고, 모달을 취소하면 아무것도 안 올라간 채로 끝난다. 그때까지는 원본
 //    File 객체를 들고 있다가(리사이즈·재압축 없음 — 원본 그대로) blob URL로 미리보기만 한다.
+// 📄 [2026-12-11 사용자 요청 "PARTS 파일도 PDF 미리보기"] PDF(·오피스) 파일의 첫 쪽을 그림으로 — pdf.js(전역) 로 그려
+//    주소마다 한 번만 만든다(이 탭 메모리, 저장 안 함). 오피스 문서는 NAS 에 올라간 뒤에만 백엔드 `/doc/to-pdf` 로
+//    (js/67 Document 사진 칸과 같은 길), 올리기 전(blob:) 오피스는 미리보기 없이 📄.
+window._epPdfThumbCache = window._epPdfThumbCache || {};
+window._epPreviewKind = function (f) {
+    const nm = String((f && (f.name || f.nasName)) || '');
+    if (/pdf/i.test((f && f.type) || '') || /\.pdf$/i.test(nm)) return 'pdf';
+    if (/\.(docx?|docm|rtf|xlsx?|xlsm|xlsb|pptx?|pptm|ppsx?)$/i.test(nm) && String((f && f.data) || '').indexOf('/doc/get?') >= 0) return 'office';
+    return '';
+};
+window._epPdfThumb = function (url, kind) {
+    const key = kind + '|' + url;
+    if (window._epPdfThumbCache[key]) return window._epPdfThumbCache[key];
+    const p = (async function () {
+        if (!window.pdfjsLib) throw new Error('pdf.js 없음');
+        const src = kind === 'office' ? url.replace('/doc/get?', '/doc/to-pdf?') : url;
+        const r = await fetch(src);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const pdf = await window.pdfjsLib.getDocument({ data: await r.arrayBuffer() }).promise;
+        const page = await pdf.getPage(1);
+        const vp0 = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: Math.min(3, 360 / vp0.width) });
+        const cv = document.createElement('canvas');
+        cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        await page.render({ canvasContext: cx, viewport: vp }).promise;
+        return cv.toDataURL('image/jpeg', 0.85);
+    })();
+    window._epPdfThumbCache[key] = p;
+    p.catch(function (e) { console.warn('[PARTS PDF 미리보기] 실패', url, e && e.message); });
+    return p;
+};
+// root 안의 img[data-ep-pdf] 를 첫 쪽 그림으로 채운다(실패하면 그대로 📄 표시)
+window._epFillPdfThumbs = function (root) {
+    (root || document).querySelectorAll('img[data-ep-pdf]').forEach(function (img) {
+        if (img.dataset.epPdfDone) return;
+        img.dataset.epPdfDone = '1';
+        window._epPdfThumb(img.getAttribute('data-ep-pdf'), img.getAttribute('data-ep-kind') || 'pdf').then(function (u) {
+            img.src = u; img.style.display = 'block';
+            const fb = img.parentNode && img.parentNode.querySelector('[data-ep-fb]');
+            if (fb) fb.style.display = 'none';
+        }).catch(function () {});
+    });
+};
 window._epIsImg = function (f) {
     if (!f) return false;
     if (f.isFile) return false;
@@ -678,7 +725,13 @@ window._epSyncImageSlotsUI = function() {
         const fname = isFile ? (p.entry.name || p.entry.nasName || '') : '';
         return '<div class="ep-img-slot" data-idx="' + i + '" style="' + SLOT + '"' + (isFile ? ' title="' + escapeHtml(fname) + '"' : '') + '>'
             + (isFile
-                ? '<a href="' + escapeHtml(src || '') + '" target="_blank" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px; text-decoration:none; color:#555; font-size:10px; text-align:center; word-break:break-all; max-height:100%; overflow:hidden;"><span style="font-size:22px;">📄</span>' + escapeHtml(fname) + '</a>'
+                ? (function () {
+                    const kind = window._epPreviewKind(p.entry);
+                    return '<a href="' + escapeHtml(src || '') + '" target="_blank" style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; text-decoration:none;">'
+                        + (kind ? '<img data-ep-pdf="' + escapeHtml(src || '') + '" data-ep-kind="' + kind + '" style="display:none; width:100%; height:100%; object-fit:contain; background:#fff;">' : '')
+                        + '<span data-ep-fb="1" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px; color:#555; font-size:10px; text-align:center; word-break:break-all; max-height:100%; overflow:hidden;"><span style="font-size:22px;">📄</span>' + escapeHtml(fname) + '</span>'
+                        + '</a>';
+                })()
                 : '<img class="ep-img-preview" src="' + escapeHtml(src || '') + '" style="width:100%; height:100%; object-fit:cover; display:block;">')
             + '<button type="button" class="ep-img-del-btn" style="position:absolute; top:2px; right:2px; width:18px; height:18px; border:none; border-radius:50%; background:rgba(177,67,47,0.85); color:#fff; font-size:11px; cursor:pointer; line-height:18px; padding:0;">✕</button>'
             + '</div>';
@@ -688,6 +741,7 @@ window._epSyncImageSlotsUI = function() {
         + '<span style="display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; color:#888; text-align:center;"><span style="font-size:18px;">📎</span>' + escapeHtml(window._t('파일 올리기', 'Upload file')) + '</span>'
         + '</div>';
     container.innerHTML = html;
+    window._epFillPdfThumbs(container);
 
     container.querySelectorAll('.ep-img-slot').forEach(function(slot) {
         const i = parseInt(slot.dataset.idx, 10);
