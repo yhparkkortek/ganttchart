@@ -1467,11 +1467,18 @@
         }).join('\n'));
     };
     window._docLabelMarkShow = _labelMarkShow;
+    // ✂️ [2026-12-11 사용자 결정 "새 라벨 줄 비고는 빈칸으로"] 예전엔 줄을 더할 때 비고에 모델·정격·제조사… 초안(_labelAutoNote)을
+    //    넣었다. 이제 빈칸으로 시작한다(스위치 데이터 — true 로 되돌리면 예전 동작). 이미 그 초안 그대로인 비고는 그릴 때 비운다
+    //    (글자가 지금 초안과 똑같을 때만 — 사람이 한 글자라도 고쳤으면 그대로).
+    window.LABEL_NOTE_POLICY = window.LABEL_NOTE_POLICY || { autoNote: false };
+    var _labelNewNote = function (formId) { return window.LABEL_NOTE_POLICY.autoNote ? _labelAutoNote(formId) : ''; };
     var _labelNotesRefreshAll = function (formId, items) {
         var changed = 0;
+        var autoNow = window.LABEL_NOTE_POLICY.autoNote ? null : _labelAutoNote(formId);
         (items || []).forEach(function (it) {
             if (!it || !it.note) return;
             var nv = _labelNoteRefresh(formId, it.note);
+            if (autoNow && String(nv).trim() === autoNow.trim()) nv = '';   // 옛 모델 값으로 적힌 초안도 지금 값으로 맞춘 뒤 비교
             if (nv !== it.note) { it.note = nv; changed++; }
         });
         if (changed) _markDirty();
@@ -1480,7 +1487,7 @@
     window._docLabelItemAdd = function (formId) {
         var d = _docData(formId);
         d.labelItems = d.labelItems || [];
-        d.labelItems.push({ size: '', code: '', position: '', note: _labelAutoNote(formId) });
+        d.labelItems.push({ size: '', code: '', position: '', note: _labelNewNote(formId) });
         _markDirty(); window._docRender();
     };
     // 🧩 [2026-12-01] 라벨 행 ↑↓＋− (NO 칸 팝업) — 찾기 결과는 자리(행 번호)로 저장돼 있어 순서가 바뀌면 비운다
@@ -1503,7 +1510,7 @@
                 up: i > 0 ? function () { return swap(i - 1); } : null,
                 down: i < list.length - 1 ? function () { return swap(i + 1); } : null,
                 add: function () {
-                    list.splice(i + 1, 0, { size: '', code: '', position: '', note: _labelAutoNote(formId) });
+                    list.splice(i + 1, 0, { size: '', code: '', position: '', note: _labelNewNote(formId) });
                     _labelFindClear(formId); _markDirty(); window._docRender(); return key(i + 1);
                 },
                 del: function () { window._docLabelItemDel(formId, i); return null; }
