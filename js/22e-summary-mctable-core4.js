@@ -206,7 +206,7 @@ window.renderElecCompareTab = async function(type) {
         if (selected[i] && entry && (entry.files || []).length) {
             html += entry.files.map(function (f) {
                 const kind = window._epPreviewKind(f);
-                const thumb = kind ? `<a href="${escapeHtml(f.data || '')}" target="_blank" title="${escapeHtml(f.name || f.nasName || '')}"><img data-ep-pdf="${escapeHtml(f.data || '')}" data-ep-kind="${kind}" style="display:none; max-width:120px; max-height:88px; border:1px solid #ced4da; border-radius:4px; margin-top:4px; background:#fff;"></a>` : '';
+                const thumb = kind ? `<img data-ep-pdf="${escapeHtml(f.data || '')}" data-ep-kind="${kind}" data-ep-title="${escapeHtml(f.name || f.nasName || '')}" title="${_en ? 'Click to zoom in' : '클릭하면 크게 보기'}" style="display:none; max-width:120px; max-height:88px; border:1px solid #ced4da; border-radius:4px; margin-top:4px; background:#fff; cursor:zoom-in;">` : '';
                 return thumb + `<div style="font-size:11px; margin-top:2px; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><a href="${escapeHtml(f.data || '')}" target="_blank" title="${escapeHtml(f.name || f.nasName || '')}">📄 ${escapeHtml(f.name || f.nasName || '')}</a></div>`;
             }).join('');
         }
@@ -622,33 +622,73 @@ window._epPreviewKind = function (f) {
     if (/\.(docx?|docm|rtf|xlsx?|xlsm|xlsb|pptx?|pptm|ppsx?)$/i.test(nm) && String((f && f.data) || '').indexOf('/doc/get?') >= 0) return 'office';
     return '';
 };
-window._epPdfThumb = function (url, kind) {
+window._epPdfDocCache = window._epPdfDocCache || {};
+window._epPdfDoc = function (url, kind) {
     const key = kind + '|' + url;
-    if (window._epPdfThumbCache[key]) return window._epPdfThumbCache[key];
+    if (window._epPdfDocCache[key]) return window._epPdfDocCache[key];
     const p = (async function () {
         if (!window.pdfjsLib) throw new Error('pdf.js 없음');
         const src = kind === 'office' ? url.replace('/doc/get?', '/doc/to-pdf?') : url;
         const r = await fetch(src);
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        const pdf = await window.pdfjsLib.getDocument({ data: await r.arrayBuffer() }).promise;
-        const page = await pdf.getPage(1);
-        const vp0 = page.getViewport({ scale: 1 });
-        const vp = page.getViewport({ scale: Math.min(3, 360 / vp0.width) });
-        const cv = document.createElement('canvas');
-        cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
-        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
-        await page.render({ canvasContext: cx, viewport: vp }).promise;
-        return cv.toDataURL('image/jpeg', 0.85);
+        return await window.pdfjsLib.getDocument({ data: await r.arrayBuffer() }).promise;
+    })();
+    window._epPdfDocCache[key] = p;
+    p.catch(function () { delete window._epPdfDocCache[key]; });
+    return p;
+};
+// 한 쪽을 폭 widthPx 로 그려 그림 주소로
+window._epPdfPageImg = async function (pdf, pg, widthPx) {
+    const page = await pdf.getPage(pg);
+    const vp0 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: Math.min(4, widthPx / vp0.width) });
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext: cx, viewport: vp }).promise;
+    return cv.toDataURL('image/jpeg', 0.9);
+};
+window._epPdfThumb = function (url, kind) {
+    const key = kind + '|' + url;
+    if (window._epPdfThumbCache[key]) return window._epPdfThumbCache[key];
+    const p = (async function () {
+        const pdf = await window._epPdfDoc(url, kind);
+        return await window._epPdfPageImg(pdf, 1, 360);
     })();
     window._epPdfThumbCache[key] = p;
     p.catch(function (e) { console.warn('[PARTS PDF 미리보기] 실패', url, e && e.message); });
     return p;
+};
+// 🔍 [2026-12-11 사용자 요청 "PARTS 파일 미리보기도 크게 보기"] 사진과 같은 크게 보기 창(_openImageLightbox)에
+//    PDF 쪽들을 넣는다 — 첫 쪽은 바로, 나머지는 뒤에서 차례로 그려 채운다(‹ › 로 넘김). 한 번에 최대 EP_PDF_MAX_PAGES 쪽.
+window.EP_PDF_MAX_PAGES = window.EP_PDF_MAX_PAGES || 30;
+window._epOpenPdfLightbox = async function (url, kind, title) {
+    let pdf;
+    try { pdf = await window._epPdfDoc(url, kind || 'pdf'); }
+    catch (e) { window.open(url, '_blank'); return; }
+    const n = Math.min(pdf.numPages || 1, window.EP_PDF_MAX_PAGES);
+    const W = Math.min(2000, Math.max(1200, Math.round(window.innerWidth * (window.devicePixelRatio || 1))));
+    const pages = [];
+    for (let i = 0; i < n; i++) pages.push({ data: '' });
+    pages[0].data = await window._epPdfPageImg(pdf, 1, W);
+    window._openImageLightbox(pages, 0, (title || '') + ((pdf.numPages || 1) > n ? ' (' + n + '/' + pdf.numPages + window._t('쪽까지', ' pages') + ')' : ''));
+    for (let i = 1; i < n; i++) {
+        const st = window._epLightboxState;
+        if (!st || st.images !== pages) return;   // 다른 그림을 열었다
+        try { pages[i].data = await window._epPdfPageImg(pdf, i + 1, W); } catch (e) { break; }
+        if (st.idx === i) window._epRenderLightbox();
+    }
 };
 // root 안의 img[data-ep-pdf] 를 첫 쪽 그림으로 채운다(실패하면 그대로 📄 표시)
 window._epFillPdfThumbs = function (root) {
     (root || document).querySelectorAll('img[data-ep-pdf]').forEach(function (img) {
         if (img.dataset.epPdfDone) return;
         img.dataset.epPdfDone = '1';
+        img.addEventListener('click', function (ev) {
+            ev.preventDefault(); ev.stopPropagation();
+            window._epOpenPdfLightbox(img.getAttribute('data-ep-pdf'), img.getAttribute('data-ep-kind') || 'pdf',
+                img.getAttribute('data-ep-title') || '');
+        });
         window._epPdfThumb(img.getAttribute('data-ep-pdf'), img.getAttribute('data-ep-kind') || 'pdf').then(function (u) {
             img.src = u; img.style.display = 'block';
             const fb = img.parentNode && img.parentNode.querySelector('[data-ep-fb]');
@@ -728,7 +768,7 @@ window._epSyncImageSlotsUI = function() {
                 ? (function () {
                     const kind = window._epPreviewKind(p.entry);
                     return '<a href="' + escapeHtml(src || '') + '" target="_blank" style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; text-decoration:none;">'
-                        + (kind ? '<img data-ep-pdf="' + escapeHtml(src || '') + '" data-ep-kind="' + kind + '" style="display:none; width:100%; height:100%; object-fit:contain; background:#fff;">' : '')
+                        + (kind ? '<img data-ep-pdf="' + escapeHtml(src || '') + '" data-ep-kind="' + kind + '" data-ep-title="' + escapeHtml(fname) + '" title="' + escapeHtml(window._t('누르면 크게 보기', 'Click to zoom in')) + '" style="display:none; width:100%; height:100%; object-fit:contain; background:#fff; cursor:zoom-in;">' : '')
                         + '<span data-ep-fb="1" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px; color:#555; font-size:10px; text-align:center; word-break:break-all; max-height:100%; overflow:hidden;"><span style="font-size:22px;">📄</span>' + escapeHtml(fname) + '</span>'
                         + '</a>';
                 })()
