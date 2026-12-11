@@ -257,9 +257,9 @@
         var cur = shownCls || (m.route && m.route.cls) || (window._qaClsAt ? window._qaClsAt(idx) : '') || '';
         var chips = q ? ['sap', 'project', 'general'].map(function (c) {
             var mm = CLASSES[c], pal = window._qaPaletteFor(c), on = c === cur;
-            return '<button onclick="window._qaRerouteAt(' + idx + ',\'' + c + '\')" ' + (on ? 'disabled ' : '') + 'title="' + esc(on ? T('지금 이 분류로 답했습니다', 'Answered as this type') : T('이 분류로 다시 답변받기', 'Re-answer as this type')) + '" '
+            return '<button ' + (on ? 'aria-current="true" ' : 'onclick="window._qaRerouteAt(' + idx + ',\'' + c + '\')" ') + 'title="' + esc(on ? T('지금 이 분류로 답했습니다', 'Answered as this type') : T('이 분류로 다시 답변받기', 'Re-answer as this type')) + '" '
                 + 'style="font-size:10.5px; padding:1px 8px; border-radius:9px; cursor:' + (on ? 'default' : 'pointer') + '; border:1px solid ' + (pal ? pal.selBorder : '#ccd6e0') + '; '
-                + 'background:' + (on && pal ? pal.selBg : '#fff') + '; color:' + (pal ? pal.selFg : '#555') + '; font-weight:' + (on ? '700' : '400') + '; opacity:1;">' + mm.icon + ' ' + esc(T(mm.ko, mm.en)) + '</button>';
+                + 'background:' + (on ? (pal ? pal.selBorder : '#888') : '#fff') + '; color:' + (on ? '#fff' : (pal ? pal.selFg : '#555')) + '; font-weight:' + (on ? '700' : '400') + '; opacity:1;">' + (on ? '✓ ' : '') + mm.icon + ' ' + esc(T(mm.ko, mm.en)) + '</button>';
         }).join('') : '';
         var flag = '<button onclick="window._issueOpenReport && window._issueOpenReport(\'' + esc(m.uid || ('qaidx_' + idx)) + '\')" title="' + esc(T('문제 신고 — 팀 이슈 리포트에 기록됩니다', 'Report an issue')) + '" style="font-size:11px; padding:1px 8px; border:1px solid #ffe08a; background:#fff8e6; color:#8a6d00; border-radius:9px; cursor:pointer;">🚩</button>';
         return '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:4px; flex-wrap:wrap;"><span style="display:inline-flex; gap:4px; flex-wrap:wrap;">' + chips + '</span>' + flag + '</div>';
