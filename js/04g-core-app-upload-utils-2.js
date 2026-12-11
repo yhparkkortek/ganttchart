@@ -2378,7 +2378,12 @@ ${question}
                 : '';
             const _seqLabel = isUser
                 ? (m._qIdx ? '<div style="font-size:9px;color:#b0c4de;text-align:right;margin-bottom:1px;padding-right:2px;cursor:pointer;" title="클릭: 접기 + 입력창으로 복사" onclick="window._ganttQaCopyMsgToInput(\'Q' + m._qIdx + '\')">Q' + m._qIdx + '</div>' : '')
-                : (m._aIdx ? '<div style="font-size:9px;color:#bbb;text-align:left;margin-bottom:1px;padding-left:2px;cursor:pointer;" title="클릭: 접기 + 입력창으로 복사" onclick="window._ganttQaCopyMsgToInput(\'A' + m._aIdx + '\')">A' + m._aIdx + '</div>' : '');
+                : (m._aIdx ? '<div style="font-size:9px;color:#bbb;text-align:left;margin-bottom:1px;padding-left:2px;cursor:pointer;" title="클릭: 접기 + 입력창으로 복사" onclick="window._ganttQaCopyMsgToInput(\'A' + m._aIdx + '\')">A' + m._aIdx + (function () {
+                    // 🏷 [2026-12-11 사용자 요청 "SAP·추론·프로젝트 구분"] 답 번호 옆에 분류 꼬리표 — 말풍선 색과 같은 색
+                    var cls = m.route && m.route.cls, pal = window._qaPaletteFor ? window._qaPaletteFor(cls) : null;
+                    var lab = { sap: '🏭 SAP', project: '📊 프로젝트', general: '💡 추론' }[cls];
+                    return (lab && pal && !m.error) ? ' <span style="margin-left:4px; padding:0 6px; border-radius:8px; background:' + pal.selBg + '; color:' + pal.selFg + '; border:1px solid ' + pal.selBorder + '; font-size:9.5px;">' + lab + '</span>' : '';
+                })() + '</div>' : '');
             return `<div style="display:flex; flex-direction:column; align-items:${isUser ? 'flex-end' : 'flex-start'}; margin-bottom:10px;">
                 ${_seqLabel}
                 <div style="max-width:82%; padding:9px 12px; border-radius:10px; ${_bd} background:${bg}; color:${fg}; font-size:12.5px; line-height:1.55;">${body}</div>
