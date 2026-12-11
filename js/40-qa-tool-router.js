@@ -977,6 +977,23 @@
                        + (r.WGBEZ60 ? ' · ' + r.WGBEZ60 : '') + (r.MFRPN ? ' · 제조사 ' + r.MFRPN : '') + price + ' · 레벨 ' + (r._level != null ? r._level : String(r.STUFE || '').replace(/\D/g, '')));
             });
             if (hit.length > 40) L.push('   … 외 ' + (hit.length - 40) + '줄');
+            // 🔀 [2026-12-12 실측] "SHUFFLER 4.3 BOM 에서 패널 뭐 써" → BOM 은 133015 인데 주요자재 칸에 'PANEL = 133025 A043FAN01.0'(133025 는 터치 유리 코드)이 적혀 있어 AI 가 둘을 섞어 '133025 A043FAN01.0' 이라 답했다.
+            //    주요자재의 같은 부품 이름(설명)이 BOM 에선 다른 코드면 그 사실을 적어 둔다(BOM 이 기준)
+            try {
+                var mats = [];
+                (src.td.projectModels || []).forEach(function (pmd) { (pmd.materials || []).forEach(function (m) { mats.push(m); }); });
+                (src.td.projectMaterials || []).forEach(function (m) { mats.push(m); });
+                var warned = {};
+                hit.forEach(function (r) {
+                    var desc = String(r.OJTXP || '').toUpperCase().replace(/\s+/g, '');
+                    mats.forEach(function (m) {
+                        var md = String(m.description || '').toUpperCase().replace(/\s+/g, ''), mc = (String(m.ktkPn || '').match(/\d{6}/) || [''])[0];
+                        if (md.length < 6 || !mc || desc.indexOf(md) < 0 || mc === String(r.IDNRK || '')) return;
+                        var k = mc + '|' + r.IDNRK; if (warned[k]) return; warned[k] = 1;
+                        L.push('   ⚠️ 프로젝트 개요 ▸ 주요자재엔 ' + (m.category || '') + ' = ' + mc + ' ' + (m.description || '') + ' 로 적혀 있는데 BOM 의 그 부품 코드는 ' + r.IDNRK + ' 이다 — BOM 코드(' + r.IDNRK + ')가 맞다, 답에 ' + mc + ' 를 쓰지 말고 주요자재를 고칠 것을 알려라');
+                    });
+                });
+            } catch (e) { /* 대조 못 하면 그냥 둔다 */ }
         });
         if (dropped.length) L.push('(BOM 에 없는 말이라 찾기에서 뺀 말: ' + dropped.join(', ') + ')');
         if (wantCost && window._qaViz && costViz.length > 1) bomViz.push(window._qaViz.bars({ title: src.label + ' BOM 재료비(모델별, 원)', items: costViz, unit: '원', oneColor: true }));

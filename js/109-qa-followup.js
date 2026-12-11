@@ -102,7 +102,7 @@
         if (!q || q.length > 80) return null;
         // 🏭 [2026-12-11 실측] "STELLAR TVD 패널 자재코드 알려줘" → "그 자재 재고 얼마야" 가 ZMM062·BOM 을 뒤지고 "조회할 수 없다" 로 끝났다 —
         //    '그 자재·부품·코드·품목' 은 앞 답의 6자리 자재코드(굵게 쓴 것 먼저, 하나뿐일 때)로 바꿔 쓴다 → "131769 재고 얼마야" 는 SAP 재고 조회로
-        var matRef = /(그|이|저|위|해당)\s*(자재|부품|코드|품목|자재\s*코드)/.exec(q);
+        var matRef = /(그|이|저|위|해당)\s*(자재|부품|코드|품목|자재\s*코드|패널|터치|컨버터|보드|커넥터|케이블|하네스|유리|글라스)/.exec(q);
         if (matRef && !/\b\d{6}\b/.test(q)) {
             var aM = lastAnswer();
             if (aM) {
@@ -112,7 +112,7 @@
                 // '자재코드' 라고 적힌 줄의 코드가 하나면 그것(실측: 같은 답에 KTK PN 502573 이 같이 있어 후보가 둘이라 못 바꿨다)
                 var lab = []; aM.text.split('\n').forEach(function (ln) { if (/자재\s*코드|자재번호|품목\s*코드|material/i.test(ln)) (ln.match(/(?:^|[^\d#])(\d{6})(?!\d)/g) || []).forEach(function (x) { lab.push(x.replace(/\D/g, '')); }); });
                 // [2026-12-11 실측] "SHUFFLER 4.3 BOM 터치 컨트롤러" → "그 부품 단가" 가 제품 코드 502541(KTK PN)의 단가를 냈다 — 부품을 물으면 제품 코드(50xxxx)는 뺀다
-                var notProd = function (arr) { var u = uniq(arr); if (!/부품|자재|품목/.test(matRef[0])) return u; var np = u.filter(function (c) { return !/^50\d{4}$/.test(c); }); return np.length ? np : u; };
+                var notProd = function (arr) { var u = uniq(arr); if (!/부품|자재|품목|패널|터치|컨버터|보드|커넥터|케이블|하네스|유리|글라스/.test(matRef[0])) return u; var np = u.filter(function (c) { return !/^50\d{4}$/.test(c); }); return np.length ? np : u; };
                 bold = notProd(bold); lab = notProd(lab); all = notProd(all);
                 var cand = uniq(bold).length === 1 ? uniq(bold) : uniq(lab).length === 1 ? uniq(lab) : uniq(all);
                 // "그 자재 재고" → "131769 재고" 만으로는 SAP 재고 어휘(재고 얼마·재고 알려…)에 안 걸려 BOM 찾기로 샜다 — 끝이 맨 이름씨면 '알려줘' 를 붙인다
