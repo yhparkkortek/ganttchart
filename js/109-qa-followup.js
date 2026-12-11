@@ -121,6 +121,9 @@
             var id = idOf(r), nmR = nameOf(r);
             window._qaFuLast = { at: (window._ganttQaHistory || []).length + 1, who: whoOfRow(r, R.head), id: id };
             var rest = q.replace(QA_FOLLOWUP.ref, ' ').replace(ordM[0], ' ').replace(/\s+/g, ' ').trim();
+            // 줄이 업무가 아니라 프로젝트(고객>프로젝트>모델 · 파일)면 따옴표 없이 프로젝트 이름만 — 따옴표로 넣으면 찾을 말로 잡혀 0건이었다
+            var projM = !id && /([^\s*>]+>[^·(]+)/.exec(r.text.replace(/\*\*/g, ''));
+            if (projM) { var pn = projM[1].trim(); return { q: (pn + ' ' + rest.replace(/^(프로젝트|project)\s*(의|에서)?\s*/i, '')).trim() }; }
             return { q: ((id ? id + ' ' : '') + (nmR ? '"' + nmR + '" ' : '') + rest).trim() };
         }
         var terms = termsOf(q);
