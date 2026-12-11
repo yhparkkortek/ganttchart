@@ -244,11 +244,32 @@
         { label: '✅ 한 일로',               cmd: '#G{g} 상태 한 일로 바꿔줘' },
         { label: '🚧 막힌 일로',             cmd: '#G{g} 상태 막힌 일로 바꿔줘' },
         { label: '🙋 결정·요청으로',          cmd: '#G{g} 상태 결정·요청으로 바꿔줘' },
-        { label: '📅 캘린더에 넣을까요?',     cmd: '#G{g} 마감일을 캘린더에 등록해줘' }
+        { label: '📅 캘린더에 넣을까요?',     cmd: '#G{g} 마감일을 캘린더에 등록해줘' },
+        { label: '📢 공지 올릴까요?',         cmd: '#G{g} 앱 공지로 등록해줘' }
     ];
     window._qaActionBlock = function (g) {
         var row = gdRow(+g); if (!row || row._level === undefined) return '';
         return ['', '⚡ 바로 하기'].concat(window.QA_ACTION_CHIPS.map(function (c) { return '- ' + c.label + ' ⟹ ' + c.cmd.replace('{g}', g); })).join('\n');
+    };
+    // 📢 [2026-12-11] "#G… 앱 공지로 등록해줘" — 이 앱 알람/공지 탭의 공지 초안(📢 공지 등록 · 이대로 등록/취소 버튼)을 AI 없이 바로 만든다.
+    //    AI 에 맡기면 그룹웨어 전사 게시판 글 초안으로 갔다(실측). 기준일 = 업무 마감일, 수신인 = 담당 칸의 사람, 등록은 사람이 누를 때만
+    window._qaRowNoticeDraft = function (q) {
+        var m = /#G(\d+)/.exec(q);
+        if (!m || !/공지/.test(q) || !/등록|올려|초안|만들어|써/.test(q) || /게시판|그룹웨어/.test(q)) return null;
+        if (!window._parseNoticeDraftBlock || !window._aiBuildNoticeDraftFromParsed || !window._aiNoticeDraftPreviewMd) return null;
+        var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
+        var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
+        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
+        var names = (String(who).match(/[가-힣]{2,4}/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
+        var ts = row._calcPlanTs || row._calcStartTs || Date.now(), x = new Date(ts);
+        var dd = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2);
+        var c = ci.content >= 0 ? String(row[ci.content] || '') : '', tg = function (k) { var r = new RegExp('\\[' + k + '\\]\\s*([^\\[]+)').exec(c); return r ? r[1].trim() : ''; };
+        var body = [tg('핵심내용'), tg('To do') ? 'To do: ' + tg('To do') : '', tg('문제점') ? '문제점: ' + tg('문제점') : ''].filter(Boolean).join('\n') || coreOf(row);
+        var pm = window.projectMeta || {};
+        var blk = ['제목: [' + (pm.프로젝트명 || pm.모델명 || '프로젝트') + '] ' + nm, '기준일: ' + dd, 'D-day: 0', names.length ? '수신인: ' + names.join(', ') : '', '내용:', body + '\n(간트 #G' + g + ')'].filter(Boolean).join('\n');
+        var draft = window._aiBuildNoticeDraftFromParsed(window._parseNoticeDraftBlock(blk));
+        window._ganttQaPendingNoticeDraft = draft;
+        return { text: window._aiNoticeDraftPreviewMd(draft) + '\n\n' + T('_(간트 #G' + g + ' 에서 바로 만든 앱 알람/공지 탭 공지 초안입니다 — 그룹웨어 게시판이 아닙니다. 아래 [이대로 등록]을 눌러야 등록됩니다.)_', '_(App notice draft — press Register to save.)_'), id: draft.id };
     };
     window._qaRowContextRewrite = function (q) {
         var m = /#G(\d+)/.exec(q); if (!m) return null;
@@ -410,6 +431,15 @@
                 if (res && res.q && res.q !== q && inp) {
                     window._qaFuOrigQ = q;
                     inp.value = res.q;
+                }
+                var ntc = null; try { ntc = window._qaRowNoticeDraft(inp ? inp.value.trim() : q); } catch (e) { ntc = null; }
+                if (ntc) {
+                    var HN = window._ganttQaHistory = window._ganttQaHistory || [];
+                    if (inp) inp.value = '';
+                    HN.push({ role: 'user', text: q });
+                    HN.push({ role: 'ai', text: ntc.text, noticeDraftId: ntc.id, uid: 'qamsg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), question: q, route: { cls: 'project', local: true } });
+                    if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+                    return;
                 }
                 var rwC = null; try { rwC = window._qaRowContextRewrite(inp ? inp.value.trim() : q); } catch (e) { rwC = null; }
                 if (rwC && inp) { if (!window._qaFuOrigQ) window._qaFuOrigQ = q; inp.value = rwC; }
