@@ -85,13 +85,6 @@
         };
     };
 
-    // 📘 프로젝트 개요 — 이력 줄은 js/22e 와 같은 규칙(`_sumFieldLabel`)으로 짝짓는다
-    var SUM_INPUTS = 'input[type="text"], input[type="email"], textarea';
-    var sumLogsFor = function (inp) {
-        var info = window._sumFieldLabel ? window._sumFieldLabel(inp) : null;
-        if (!info) return [];
-        return ((window.tabData || {}).sumChangeLog || []).filter(function (l) { return l && l.row === info.row && l.field === info.field; });
-    };
     var shown = function (el) { return el.getClientRects().length > 0; };
 
     window.PAGE_DESKS = window.PAGE_DESKS || [
@@ -166,116 +159,10 @@
                     return out;
                 }
             }
-        },
-        {   // 📘 프로젝트 개요(2026-12-09 사용자 요청 "같은 스타일로") — 표 하나가 아니라 여러 구역이라 스크롤 상자 내용을 통째로 종이에 담는다
-            //   목차 = 개발 일정 표 + 구역 제목(h3) · 확인할 칸 = 빈 필수 칸(* 표시, .req-field)
-            id: 'sum', off: 'gantt_sum_desk_off', tab: 'tab-summary', scroller: 'sum-content-scroll', wrapAll: true,
-            title: 'PROJECT SUMMARY', paperMin: 860,
-            info: projectInfo,
-            sections: function (root) {
-                var out = [];
-                var ms = root.querySelector('table.concept-table');
-                if (ms && shown(ms)) out.push({ el: ms, name: _t('개발 일정', 'Schedule') });
-                Array.prototype.forEach.call(root.querySelectorAll('.concept-section h3'), function (h) {
-                    if (!shown(h)) return;
-                    var sp = h.querySelector('span');
-                    var name = String((sp ? sp.textContent : h.textContent) || '').trim();
-                    if (name) out.push({ el: h, name: name });
-                });
-                return out;
-            },
-            extra: function () { return []; },
-            review: {
-                match: SUM_INPUTS,
-                edited: function (root) {
-                    return Array.prototype.filter.call(root.querySelectorAll(SUM_INPUTS), function (inp) {
-                        if (!shown(inp)) return false;
-                        var ls = sumLogsFor(inp); if (!ls.length) return false;
-                        return normV(ls[ls.length - 1].newVal) === normV(inp.value);
-                    });
-                },
-                logsFor: sumLogsFor,
-                fieldLabel: {},
-                memoTitle: function (inp) { var i = window._sumFieldLabel ? window._sumFieldLabel(inp) : null; return i ? (i.row + ' · ' + i.field) : ''; },
-                blankLabel: ['확인할 칸(빈 필수 칸)', 'Empty required'],
-                blank: function (root) {
-                    return Array.prototype.filter.call(root.querySelectorAll('.req-field'), function (inp) {
-                        return shown(inp) && !String(inp.value || '').trim();
-                    });
-                }
-            }
         }
     ];
 
-    // 🧩 [2026-12-09 사용자 요청 "주요부품 페이지도 같은 스타일로"] 주요부품은 구분(PANEL·AD BD·…)마다 비교표가 따로 있고
-    //   구분 화면은 실행 중에 늘어난다(js/50 이 AD BD 화면을 복제) — 그래서 설정을 화면에서 만들어 쓴다(구분마다 종이 하나).
-    //   비교표 칸은 라이브러리 값이라 사람이 고치는 칸은 Note 뿐 → 직접 고친 칸 = Note 이력, 확인할 칸 = 값이 빈('-') 칸.
-    var _partsCfgs = {};
-    var partsLabel = function (type) {
-        if (type === 'panel') return 'PANEL';
-        var t = (window.ELEC_PART_TYPES || {})[type];
-        return (t && t.label) || String(type).toUpperCase();
-    };
-    var partsConfigs = function () {
-        var out = [];
-        Array.prototype.forEach.call(document.querySelectorAll('#tab-elecparts .elec-spec-view'), function (view) {
-            var type = String(view.id || '').replace(/^elec-view-/, '');
-            if (!type || type === 'bom') return;
-            var pre = type === 'panel' ? 'pc' : 'ep-' + type;
-            if (!document.getElementById(pre + '-table-scroll') || !document.getElementById(pre + '-tbody')) return;
-            if (!_partsCfgs[type]) {
-                var logsOf = function () {
-                    var td = window.tabData || {};
-                    return type === 'panel' ? (td.panelCompareChangeLog || []) : (((td.elecCompareChangeLog || {})[type]) || []);
-                };
-                var rowLabelOf = function (el) {
-                    var tr = el.closest('tr'), c = tr && tr.cells[0];
-                    return c ? String(c.textContent || '').trim() : '';
-                };
-                var noteLogs = function (inp) {
-                    var lab = rowLabelOf(inp);
-                    return logsOf().filter(function (l) { return l && l.field === 'Note' && String(l.row) === lab; });
-                };
-                _partsCfgs[type] = {
-                    id: 'pp-' + type, group: 'parts', off: 'gantt_parts_desk_off', tab: 'tab-elecparts',
-                    scroller: pre + '-table-scroll', tbody: pre + '-tbody', title: 'PARTS COMPARISON', paperMin: 860,
-                    info: function () { return projectInfo().concat([['Part', partsLabel(type)]]); },
-                    sections: function (tb) {
-                        return Array.prototype.filter.call(tb.querySelectorAll('tr.pc-section-row, tr.ep-section-row'), shown)
-                            .map(function (tr) { return { el: tr, name: String(tr.textContent || '').replace(/^\s*\[|\]\s*$/g, '').trim() }; });
-                    },
-                    extra: function () { return []; },
-                    review: {
-                        match: 'input',
-                        edited: function (tb) {
-                            return Array.prototype.filter.call(tb.querySelectorAll('input'), function (inp) {
-                                if (!shown(inp)) return false;
-                                var ls = noteLogs(inp); if (!ls.length) return false;
-                                return normV(ls[ls.length - 1].newVal) === normV(inp.value);
-                            });
-                        },
-                        logsFor: noteLogs,
-                        fieldLabel: {},
-                        memoTitle: function (inp) { return rowLabelOf(inp) + ' · Note'; },
-                        blankLabel: ['확인할 칸(빈 값 -)', 'Empty values (-)'],
-                        blank: function (tb) {
-                            var out2 = [];
-                            Array.prototype.forEach.call(tb.rows, function (tr) {
-                                if (tr.classList.contains('pc-section-row') || tr.classList.contains('ep-section-row') || !shown(tr)) return;
-                                for (var i = 1; i < tr.cells.length; i++) {
-                                    var c = tr.cells[i];
-                                    if (!c.querySelector('input,img') && String(c.textContent || '').trim() === '-') out2.push(c);
-                                }
-                            });
-                            return out2;
-                        }
-                    }
-                };
-            }
-            out.push(_partsCfgs[type]);
-        });
-        return out;
-    };
+    // ↩ [2026-12-09 사용자 결정] 프로젝트 개요·주요부품은 문서 성격이 아니라 종이 모양을 걷었다(예전 화면).
 
     var _states = {};
     var install = function (cfg) {
@@ -501,7 +388,7 @@
     };
 
     var refreshAll = function () {
-        (window.PAGE_DESKS || []).concat(partsConfigs()).forEach(function (cfg) {
+        (window.PAGE_DESKS || []).forEach(function (cfg) {
             try { var st = install(cfg); if (st) { renderHead(st); schedOutline(st); } } catch (e) { console.warn('[page-desk ' + cfg.id + ']', e); }
         });
     };
@@ -518,7 +405,7 @@
     };
     var start = function () {
         refreshAll();
-        ['populateTabData', 'mcSwitchUnit', 'mcSwitchRevision', 'switchTab', '_switchElecView', 'renderElecCompareTab', 'renderPanelCompareTab'].forEach(wrap);
+        ['populateTabData', 'mcSwitchUnit', 'mcSwitchRevision', 'switchTab'].forEach(wrap);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     window._pageDeskRefresh = function () {
