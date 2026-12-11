@@ -164,6 +164,12 @@
             window._qaFuLast = { at: (window._ganttQaHistory || []).length + 1, who: whoOfRow(r, R.head), id: id };
             var rest = q.replace(QA_FOLLOWUP.ref, ' ').replace(ordM[0], ' ').replace(/\s+/g, ' ').trim();
             // 줄이 업무가 아니라 프로젝트(고객>프로젝트>모델 · 파일)면 따옴표 없이 프로젝트 이름만 — 따옴표로 넣으면 찾을 말로 잡혀 0건이었다
+            // 다른 프로젝트 표(#G 없음, 첫 열 프로젝트·업무 열 있음) — 프로젝트 이름 + "업무 이름" 으로 바꿔 쓴다(실측: '그 중 첫 번째 자세히' 가 프로젝트 전체 요약으로 샜다)
+            if (!id && r.cells && R.head && /프로젝트|project/i.test(R.head[0] || '') && R.head.some(function (h) { return /^업무$|task/i.test(h); }) && /자세히|상세|내용|메일|원문/.test(q)) {
+                var wi = R.head.findIndex(function (h) { return /^업무$|task/i.test(h); });
+                var pj = String(r.cells[0] || '').replace(/\s*·.*$/, '').trim(), tk = String(r.cells[wi] || '').replace(/^📧\s*/, '').trim();
+                if (tk) return { q: (pj + ' "' + tk + '" 업무 ' + rest).trim() };
+            }
             // 표의 첫 열이 '프로젝트' 면 그 칸(괄호 안 파일 이름이 있으면 그것 — 화면 이름보다 정확히 한 프로젝트를 가리킨다)
             if (!id && r.cells && R.head && /프로젝트|project/i.test(R.head[0] || '')) {
                 var c0 = String(r.cells[0] || '').replace(/\*\*/g, '').trim(), fm = /\(([^()]*_[^()]*)\)\s*$/.exec(c0);
@@ -376,7 +382,7 @@
         var t = String(m.text || '');
         if (!m || m.role !== 'ai' || m.rawHtml || m.viz || m.tgResult || m.pending || m.error || /⚡\s*바로\s*하기/.test(t) || /✍️|초안\*\*|되돌릴 수 없는 작업/.test(t) || /\|\s*#G\s*\|/.test(t)) return false;
         var ids = (t.match(/#G\d+/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
-        if (!ids.length || ids.length > 3) return false;
+        if (!ids.length || ids.length > 3 || /^\s*[🔎🔍]\s*AI\s*추론/u.test(t)) return false;   // 회사 밖 추론 답엔 업무 조작 칩이 안 맞다
         var blk = window._qaActionBlock(ids[0].slice(2)); if (!blk) return false;
         m.text = t + '\n' + blk; return true;
     }
