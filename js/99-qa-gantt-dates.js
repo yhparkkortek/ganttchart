@@ -896,6 +896,12 @@
     window._qaProjectsCompareTool = async function (args) {
         var q = String((args && args.q) || ''), C = window.QA_PROJECT_COMPARE;
         var mine = /내\s*(가\s*)?(프로젝트|플젝|담당)|내가\s*맡은|나의\s*프로젝트/.test(q);
+        // 🌐 [2026-12-11 실측] "OLED와 LCD 게이밍 디스플레이 장단점 비교" 가 'X와 Y 비교' 꼴이라 여기로 와서 "프로젝트 데이터 없음" 으로 끝났다 —
+        //    프로젝트라는 말도, 프로젝트 이름도 없으면 프로젝트 비교가 아니다(AI 가 일반 지식으로 답하게 알린다)
+        if (!mine && !/프로젝트|플젝|project/i.test(q) && !window._qaIsAllProjects(q)) {
+            var menX = null; try { menX = await window._qaProjMentioned(q); } catch (e) { menX = null; }
+            if (!menX) return { count: 0, summary: T('ℹ️ 질문에 프로젝트 이름이 없어 프로젝트 비교가 아닙니다 — 회사 밖 일반 지식 질문이면 "🔍 AI 추론" 으로 소제목 묶음을 써서 답하세요.', 'ℹ️ Not a project comparison — answer from general knowledge.') };
+        }
         var got;
         if (mine && !window._qaIsAllProjects(q)) { await ensureMine(); got = await mineSourcesFor(q); }
         else got = window._qaIsAllProjects(q) || !(await window._qaProjMentioned(q)) ? await allSourcesFor(q) : await sourcesFor(q);
