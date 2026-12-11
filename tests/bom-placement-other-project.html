@@ -94,5 +94,22 @@ function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
   pp.querySelector('[data-pick-dd="1"]').click(); await sleep(300);
   ok(sw.join()==='TVD' && I.activeSheet().title==='내 TVD' && /TVD/.test(D.getElementById('bomplace-title').textContent),'mcSwitchUnit 로 모델 바꾸고 그 도면');
   W.bomPlacementMax(); await sleep(100);
+  // ⇅ 왼쪽 목록 정렬 — 기준·오름/내림
+  W.tabData.bomByUnit.TVD.rows=[{_level:1,IDNRK:'555555',OJTXP:'CCC',MENGE:'1',MMEIN:'EA'},{_level:1,IDNRK:'111111',OJTXP:'AAA',MENGE:'3',MMEIN:'EA'},{_level:1,IDNRK:'333333',OJTXP:'BBB',MENGE:'2',MMEIN:'EA'}];
+  try{W.localStorage.removeItem('gantt_bomplace_sort');}catch(e){}
+  W.bomPlacementClose(); await sleep(100); W.bomPlacementOpen(); await sleep(300);
+  var order=function(){return [].slice.call(D.querySelectorAll('#bp-list [data-bp-item]')).map(function(e){return e.getAttribute('data-bp-item');}).join(',');};
+  ok(order()==='555555,111111,333333','정렬 전 = BOM 순서 ('+order()+')');
+  var so=D.querySelector('[data-bp-sort]'); ok(!!so,'정렬 고르기 있음');
+  so.value='code'; so.dispatchEvent(new W.Event('change',{bubbles:true})); await sleep(100);
+  ok(order()==='111111,333333,555555','코드 오름 ('+order()+')');
+  D.querySelector('[data-bp-act="sort-dir"]').click(); await sleep(100);
+  ok(order()==='555555,333333,111111','코드 내림 ('+order()+')');
+  so=D.querySelector('[data-bp-sort]'); so.value='need'; so.dispatchEvent(new W.Event('change',{bubbles:true})); await sleep(100);
+  ok(order()==='111111,333333,555555','BOM 수량 내림 ('+order()+')');
+  ok(JSON.parse(W.localStorage.getItem('gantt_bomplace_sort')).k==='need','정렬 기억');
+  W.bomPlacementClose(); await sleep(100); W.bomPlacementOpen(); await sleep(300);
+  ok(order()==='111111,333333,555555' && D.querySelector('[data-bp-sort]').value==='need','다시 열어도 정렬 유지');
+  try{W.localStorage.removeItem('gantt_bomplace_sort');}catch(e){}
 }catch(e){fail++;out.push('ERROR '+e.stack);}finally{document.getElementById('out').textContent='RESULT '+pass+'/'+(pass+fail)+'\n'+out.join('\n');}})();
 </script></body></html>

@@ -147,8 +147,41 @@
         // 🏷 [2026-12-07 사용자 요청 "6자리 코드 칩을 골라서 보기"] null = 칩 전부 보임, {code:1} = 고른 코드 칩만(전체 해제 상태에서 품목을 눌러 켜고 끔)
         chipPick: null,
         meas: { on: false, mode: 'dist', sid: '', a: null, b: null, pts: [], hover: null },   // mode: dist(거리) | ang(각도 — 꼭짓점·팔 둘) | rad(반지름·지름 — 원·호 누르기, 없으면 세 점) | area(면적 — 닫힌 도형 안 누르기, 또는 꼭짓점 이어 찍기 pts)   // 📏 DWG·DXF 치수 재기 — 잰 치수는 자료에 저장(sheet.meas, 도면 좌표)
-        leftFold: (function () { try { return localStorage.getItem('gantt_bomplace_leftfold') === '1'; } catch (e) { return false; } })()   // ◀ 왼쪽 목록 접기(이 PC)
+        leftFold: (function () { try { return localStorage.getItem('gantt_bomplace_leftfold') === '1'; } catch (e) { return false; } })(),   // ◀ 왼쪽 목록 접기(이 PC)
+        // ⇅ [2026-12-11 사용자 요청 "항목별 정렬·오름/내림"] 왼쪽 목록 정렬(이 PC) — k '' = BOM 순서
+        sort: (function () { try { var o = JSON.parse(localStorage.getItem('gantt_bomplace_sort') || 'null'); if (o && typeof o.k === 'string') return { k: o.k, asc: o.asc !== false }; } catch (e) { /* 기본 */ } return { k: '', asc: true }; })()
     };
+    // ⇅ 정렬 기준(데이터) — 같은 값이면 BOM 순서 그대로
+    var BP_SORT_KEYS = [
+        { k: '', ko: 'BOM 순서', en: 'BOM order' },
+        { k: 'code', ko: '코드', en: 'Code' },
+        { k: 'desc', ko: '내역', en: 'Description' },
+        { k: 'grp', ko: '자재그룹', en: 'Group' },
+        { k: 'st', ko: '상태', en: 'Status' },
+        { k: 'need', ko: 'BOM 수량', en: 'BOM qty' },
+        { k: 'have', ko: '찍은 수', en: 'Placed' },
+        { k: 'pct', ko: '진행률', en: 'Progress' }
+    ];
+    var BP_ST_ORDER = { miss: 0, part: 1, done: 2, skip: 3 };
+    var sortItems = function (items, pm, d) {
+        var k = ST.sort.k, dir = ST.sort.asc ? 1 : -1;
+        if (!k) return ST.sort.asc ? items.slice() : items.slice().reverse();
+        var val = function (it) {
+            if (k === 'code') return it.code;
+            if (k === 'desc') return String(it.desc || '');
+            if (k === 'grp') return it.grp ? (it.grp.ko || it.grp.key || '') : '\uffff';
+            if (k === 'st') return BP_ST_ORDER[statusOf(it, pm, d)];
+            if (k === 'need') return needOf(it);
+            if (k === 'have') return pm[it.code] || 0;
+            if (k === 'pct') return (pm[it.code] || 0) / needOf(it);
+            return 0;
+        };
+        return items.map(function (it, i) { return { it: it, i: i, v: val(it) }; }).sort(function (a, b) {
+            var c = (typeof a.v === 'number' && typeof b.v === 'number') ? a.v - b.v : String(a.v).localeCompare(String(b.v), 'ko', { numeric: true });
+            return c ? c * dir : a.i - b.i;
+        }).map(function (x) { return x.it; });
+    };
+    var sortSave = function () { try { localStorage.setItem('gantt_bomplace_sort', JSON.stringify(ST.sort)); } catch (e) { /* 이번 화면만 */ } };
     // 이 코드 칩을 그릴까 — 칩 고르기(ST.chipPick) + 이 자료에서 숨긴 칩(sheet.hideCodes, 저장). 2D 핀·3D 칩이 같이 쓴다(js/95)
     var chipShown = function (code, sh) {
         if (sh && sh.hideCodes && sh.hideCodes[code]) return false;
@@ -1392,12 +1425,18 @@
             // 🏷 칩 전체 해제/전체 보기는 도면·3D 도구 줄에만(2026-12-07 사용자 결정 "도면 쪽에 있으니 이쪽은 삭제")
             + ((cnt.miss + cnt.part) ? '<button data-bp-act="next" title="' + _esc(_t('다음 누락 부품을 찍을 준비', 'Arm the next missing item')) + '" style="' + BTN('danger') + '">▶ ' + _esc(_t('다음 누락', 'Next missing')) + '</button>' : '')
             + '</div>'
+            + '<div style="display:flex; gap:4px; align-items:center; margin-top:5px;">'
+            + '<span style="color:#555; font-size:11px;">⇅ ' + _esc(_t('정렬', 'Sort')) + '</span>'
+            + '<select data-bp-sort title="' + _esc(_t('목록 정렬 기준 (이 PC 에 기억)', 'Sort the list by')) + '" style="' + (window._uiSelectStyle ? window._uiSelectStyle(!!ST.sort.k) : '') + ' max-width:150px;">'
+            + BP_SORT_KEYS.map(function (o) { return '<option value="' + o.k + '"' + (o.k === ST.sort.k ? ' selected' : '') + '>' + _esc(_t(o.ko, o.en)) + '</option>'; }).join('') + '</select>'
+            + '<button data-bp-act="sort-dir" title="' + _esc(ST.sort.asc ? _t('오름차순 — 누르면 내림차순', 'Ascending — click for descending') : _t('내림차순 — 누르면 오름차순', 'Descending — click for ascending')) + '" style="' + BTN() + '">' + (ST.sort.asc ? '▲ ' + _esc(_t('오름', 'Asc')) : '▼ ' + _esc(_t('내림', 'Desc'))) + '</button>'
+            + '</div>'
             + (packMiss ? '<div style="margin-top:4px; color:#8a6d3b; font-size:11px;">' + _esc(_t('📦 누락 ' + cnt.miss + '개 중 포장자재 ' + packMiss + '개', packMiss + ' of ' + cnt.miss + ' missing are packing')) + '</div>' : '')
             + (cnt.skip ? '<div style="margin-top:4px; color:#888; font-size:11px;">' + _esc(_t('⊘ 배치 불필요로 뺀 부품 ' + cnt.skip + '개', cnt.skip + ' excluded')) + '</div>' : '')
             + '</div><div id="bp-list" style="flex:1; min-height:0; overflow-y:auto;">';
         var icon = { done: '✓', part: '◐', miss: '○', skip: '⊘' };
         var shown = 0;
-        items.forEach(function (it) {
+        sortItems(items, pm, d).forEach(function (it) {
             var s = statusOf(it, pm, d);
             if (!filterPass(it, s)) return;
             shown++;
@@ -2265,6 +2304,7 @@
         });
         box.addEventListener('change', function (ev) {
             if (ev.target.matches('[data-bp-extunit]')) { extSetUnit(ev.target.value); return; }
+            if (ev.target.matches('[data-bp-sort]')) { ST.sort.k = ev.target.value; sortSave(); renderLeft(); return; }
             if (ev.target.matches('[data-bp-pr]')) {   // 🖨 인쇄 설정 — 이 PC 에 기억
                 var ps = prSet(); ps[ev.target.getAttribute('data-bp-pr')] = ev.target.value; prSave(ps); renderRight(); return;
             }
@@ -2360,6 +2400,7 @@
         if (EXT && /^(upload|auto|auto-add|auto-all|sheet-del)$/.test(a)) { roBlock(); return; }
         var d = data(), sh = activeSheet(d);
         if (a === 'upload') { var fi = document.getElementById('bp-file'); if (fi) fi.click(); return; }
+        if (a === 'sort-dir') { ST.sort.asc = !ST.sort.asc; sortSave(); renderLeft(); return; }
         if (a === 'left-fold') {
             ST.leftFold = !ST.leftFold;
             try { localStorage.setItem('gantt_bomplace_leftfold', ST.leftFold ? '1' : '0'); } catch (e) { /* 이번 화면만 */ }
