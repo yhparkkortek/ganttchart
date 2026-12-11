@@ -3505,6 +3505,15 @@ tr.jira-zebra-b { background: #e8f2f3; }
     border-radius:6px; background:#f7fcfd; min-height:64px; align-items:flex-start; max-width:1100px; }
 #bs-cust-drawing .doc-in { width:100%; box-sizing:border-box; padding:3px 5px; border:1px solid #ced4da; border-radius:4px; font-size:12px; }
 @media print { #bs-cust-drawing .doc-noprint { display:none !important; } }
+/* 📷 [2026-12-11] Summary 제품 사진 = Document 첨부 칸(js/67 prod-photo) — 고객 도면 상자와 같은 칸, 사진은 타일(320px)로 나란히 */
+#sum-prod-att { width:100%; }
+#sum-prod-att .bs-cd-tbl { width:100%; border-collapse:collapse; }
+#sum-prod-att .bs-cd-tbl td { padding:0 !important; }
+#sum-prod-att .doc-att { display:flex; flex-wrap:wrap; gap:14px; padding:10px; border:1px dashed #a3d9e0;
+    border-radius:6px; background:#f7fcfd; min-height:64px; align-items:flex-start; }
+#sum-prod-att .doc-att > div[style*="margin-bottom:16px"] { width:320px !important; margin-bottom:0 !important; }   /* 사진 한 장(빈 칸 안내는 그대로 넓게) */
+#sum-prod-att .doc-in { width:100%; box-sizing:border-box; padding:3px 5px; border:1px solid #ced4da; border-radius:4px; font-size:12px; }
+@media print { #sum-prod-att .doc-noprint { display:none !important; } }
 
 /* ✍️ [2026-12-09 사용자 요청 "고객 사양 페이지도 문서 페이지 스타일로" → "M.C Table 도"] js/103 — Document 작성 보기와 같은 모양.
    책상(회색) 위 종이(.pd-paper, 표 + 문서 제목) · 왼쪽 목차(.pd-outline, 종이 밖이라 팔레트) · 고객 사양의 고객 도면은 둘째 장.

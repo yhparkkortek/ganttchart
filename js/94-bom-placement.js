@@ -1598,7 +1598,7 @@
             return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop">'
                 + (cm0 ? _esc(_t(cm0.ic + ' ' + cm0.ko + ' 자료가 아직 없습니다. 여기에 끌어다 놓으면 ' + cm0.ko + '(으)로 등록됩니다 —', 'No ' + cm0.en + ' yet. Drop files here —'))
                     : _esc(_t('사진 · 도면 · 분해도 · 3D · 기타 자료를 여기에 끌어다 놓거나 (이름·형식으로 자동 구분)', 'Drop photos, drawings, exploded views, 3D files here (auto-sorted), or'))) + '<br>'
-                + '<button data-bp-act="upload" style="' + BTN('accent') + '">＋ ' + _esc(_t('자료 올리기', 'Upload')) + '</button> '
+                + '<button data-bp-act="upload" style="' + BTN('accent') + '">＋ ' + _esc(_t('파일 올리기', 'Upload file')) + '</button> '
                 + '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>'
                 + _esc(_t('화면 캡처는 이 창에서 Ctrl+V', 'Paste a screen capture with Ctrl+V')) + '</div></div>';
         }

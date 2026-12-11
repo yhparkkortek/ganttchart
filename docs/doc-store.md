@@ -970,3 +970,15 @@ zip 을 다시 가져오면 바코드 16개×(report+log) = **최대 32개 파�
 - **✂️ 직접 자르기**: 끌어서 고른 영역만 남긴다(라벨 부착 위치 도면과 같은 방식).
 - 자른 결과는 **새 PNG 파일**로 올리고 그 첨부만 바꾼다(같은 파일을 다른 칸·리비전이 쓸 수 있어 덮어쓰지 않음, 아무도 안 쓰는 옛 파일은 지움). PDF·오피스는 그림 한 장(쪽 하나)이 보일 때만 자를 수 있고, 그 쪽이 PNG 가 된다. 📍 표시는 잘린 범위 안의 것만 남는다.
 - 검증 `tests/doc-photo-size-crop.html` 15/15(진짜 js/67, 가짜는 `_dgUploadBlob`·`/doc/delete`).
+
+
+## 📷 Summary 제품 사진 = Document 사진 칸 (2026-12-11)
+
+사용자 요청: "SUMMARY 맨 하단에 제품 사진 넣는 곳은 문서 페이지의 첨부 기능 상속 · '사진 올리기' → '파일 올리기'(모든 페이지)".
+
+- 화면: `#prod-img-list` 안에 `#sum-prod-att` — js/67 `_pmSectionHtml('prod-photo', …)` 그대로(고객 도면 상자·LED BAR 도면과 같은 길). 사진은 320px 타일로 나란히(styles.css `#sum-prod-att`).
+- 저장: 숨은 서식 `prod-photo` 의 `att.att_prod_photo` — `perProject: true` 라 `_dataKey` 가 모델(`#TVD`)을 안 붙인다(제품 사진은 프로젝트에 하나). 올리는 폴더는 서식의 `attFolder()` = `SUMMARY/<프로젝트>/PHOTOS`(옛 사진과 같은 자리) — `_docAttachAdd` 가 `attFolder` 를 먼저 본다.
+- 거울: `tabData.productImages`({data,w,h,nasFolder,nasName}) 는 그대로 남아 주간보고 PPT(js/20)·엑셀(js/04k·42)·AI 문답 그림(js/101)이 읽는다. `_prodPhotoSync` 가 그릴 때마다 첨부 중 그림으로 다시 만들고, 크기 없는 새 사진은 한 번 재서(`_ppMeasure`) 적는다.
+- 옛 데이터: NAS 참조 사진은 처음 볼 때 첨부로 옮기고 `_absorbed`(폴더|이름)에 적는다 — 사람이 지운 뒤 거울에 남은 옛 값이 되살리지 않게. 옛 base64 는 js/22i `_prodImgMigrateLegacy` 가 NAS 로 옮긴 뒤 같은 길로 들어온다(그 전엔 화면엔 안 보이고 거울에만 → PPT 에는 계속 나간다).
+- 지우기는 Document 와 같다(확인창 · 다른 문서가 같은 파일을 안 쓰면 NAS 파일도 지움).
+- 검증(2026-12-11, 빈 앱·drive 모드, 가짜는 `_dgUploadBlob`·`/doc/delete`·프로젝트 폴더 이름): 옛 사진 옮김·거울 순서·붙여넣기 업로드가 옛 폴더로·모델을 TVD 로 바꿔도 같은 열쇠·지운 사진 안 되살아남·Document 버튼 `파일 올리기`. 실제 프로젝트·실제 NAS 사진으로는 미확인.

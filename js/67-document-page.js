@@ -994,6 +994,9 @@
     };
     var _dataKey = function (id) {
         var base = _dataKeyBase(id);
+        // 📷 [2026-12-11] `perProject` 서식(Summary 제품 사진)은 모델과 상관없이 프로젝트에 하나
+        var pf = _formById(id);
+        if (pf && pf.perProject) return base;
         var u = window.mcActiveUnit || '';
         return u ? base + '#' + u : base;
     };
@@ -5711,7 +5714,8 @@
             nm = nm.replace(/[\\/:*?"<>|]/g, '-');
             _toast('⏳ ' + (f.name || '') + ' ' + _t('올리는 중…', 'uploading…'), 'info');
             var upFm = _formById(id);
-            var upFolder = _attFolder(_ctx(), upFm && upFm.ownFolder ? upFm : undefined);   // 🗂 ownFolder 서식(고객 도면)은 제 폴더로
+            var upFolder = (upFm && typeof upFm.attFolder === 'function' && upFm.attFolder())   // 📷 제품 사진은 옛 폴더(SUMMARY/<프로젝트>/PHOTOS) 그대로
+                || _attFolder(_ctx(), upFm && upFm.ownFolder ? upFm : undefined);   // 🗂 ownFolder 서식(고객 도면)은 제 폴더로
             var r = await window._dgUploadBlob(upFolder, nm, f);
             if (r.ok) {
                 // 🗂 올린 **폴더를 같이 적는다** — 나중에 폴더 규칙을 바꿔도 옷 첨부가 살아있어야 한다.
@@ -5859,7 +5863,7 @@
     // ⚠️ [2026-12-03 사용자 신고 "'~하는 중' 으로 오래 있고 다른 페이지 갔다 와야 도면이 보인다"] 기다림 표시를
     //    Document 본문에서만 찾아, 고객 사양 하단 상자(#bs-cust-drawing)는 미리보기가 다 돼도 다시 안 그려졌다.
     var _pmRepaint = function () {
-        if (document.querySelector('#doc-page-body [data-doc-pm-wait], #bs-cust-drawing [data-doc-pm-wait], #ledbar-box [data-doc-pm-wait]')) window._docRender();
+        if (document.querySelector('#doc-page-body [data-doc-pm-wait], #bs-cust-drawing [data-doc-pm-wait], #sum-prod-att [data-doc-pm-wait], #ledbar-box [data-doc-pm-wait]')) window._docRender();
     };
     var _pmRenderPage = async function (k, p) {
         var pk = k + '#' + p;
@@ -8887,7 +8891,7 @@
     //    돌려주는 것은 `<tr><td>…</td></tr>` 한 줄 — 부르는 쪽이 표로 감싼다.
     var _pmSectionHtml = function (formId, s) {
         var form = { id: formId }, h = '';
-        // 📍 [2026-11-19, 모델명세서] 사진 올리기는 'attach'와 같은 저장소(`att[key]`)를
+        // 📍 [2026-11-19, 모델명세서] 파일 올리기(옛 '사진 올리기')는 'attach'와 같은 저장소(`att[key]`)를
         //    그대로 쓰고(`_docAttachAdd`/`_docAttachPick`/`_docAttachRemove` 재사용),
         //    사진마다 전체 크기로 보여주며 클릭으로 번호 표시(📍)를 더하는 점만 다르다.
         var pmList = (_docData(form.id).att[s.key]) || [];
@@ -9024,7 +9028,7 @@
            + '<button onclick="window._docAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
            + ' style="padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
            + ' background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📎 '
-           + _esc(_t('사진 올리기', 'Upload photo')) + '</button>'
+           + _esc(_t('파일 올리기', 'Upload file')) + '</button>'
            + (window._bdSlotBtnHtml ? window._bdSlotBtnHtml(form.id, s.key) : '')
            + (true
                ? '<button onclick="window._docPhotoLinkToggle(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
@@ -9297,7 +9301,7 @@
                    + '<button onclick="window._docAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(s.key) + '\')"'
                    + ' style="padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
                    + ' background:#e0f5f7; color:#00707d; border-radius:5px; font-weight:bold;">📎 '
-                   + _esc(_t('첨부 올리기', 'Attach')) + '</button>'
+                   + _esc(_t('파일 올리기', 'Upload file')) + '</button>'
                    + (window._bdSlotBtnHtml ? window._bdSlotBtnHtml(form.id, s.key) : '')
                    + '<span style="margin-left:8px; font-size:11px; color:#868e96;">'
                    + _esc(_t('끌어다 놓기 · Ctrl+V 붙여넣기도 됩니다. 파일은 NAS 에 올라가고 문서엔 참조만 남습니다.',
@@ -9692,7 +9696,7 @@
                     //    `_docLabelArtUploadPick` 한 곳).
                     var uploadLink = '<a href="#" onclick="window._docLabelArtUploadPick(\'' + _esc(itCode) + '\',\''
                         + _esc(form.id) + '\',' + i + ');return false;" class="doc-noprint" style="color:#7a5210; font-size:11px;">📤 '
-                        + _esc(_t('직접 올리기', 'Upload file')) + '</a>';
+                        + _esc(_t('파일 올리기', 'Upload file')) + '</a>';
                     // 🗂️ [2026-11-13, 사용자 요청] "등록된 여러개 중 선택해서 사용" — 한 코드에 2개
                     //    이상 등록돼 있으면 고르기 줄을 보여준다. 연 상태는 `formId|idx` 로 따로 기억.
                     var artPickKey = form.id + '|' + i;
@@ -9928,7 +9932,7 @@
                                //    아래 전역 paste 리스너가 "지금 보이는, 아직 도면이 없는 자리"를 찾는다.
                                + '<button class="doc-noprint" data-la-pick="' + _esc(form.id) + '|' + _esc(scope2) + '|' + _esc(view2) + '" onclick="window._docLabelAttachPick(\'' + _esc(form.id) + '\',\'' + _esc(scope2) + '\',\'' + _esc(view2) + '\')" style="padding:5px 12px;'
                                + ' font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0; background:#e0f5f7; color:#000; border-radius:5px; font-weight:bold;">📤 '
-                               + _esc(_t('도면 올리기', 'Upload drawing')) + '</button>'
+                               + _esc(_t('파일 올리기', 'Upload file')) + '</button>'
                                + _laLinkBtnHtml(form.id, scope2, view2)
                                + (window._docLabelAttachLinkOpen === form.id + '|' + scope2 + '|' + view2 ? _laLinkListHtml(form.id, scope2, view2) : '');
                         } else {
@@ -12419,6 +12423,10 @@
                 try { window._bsCustDrawingRender(); } catch (e) { console.warn('[cust-drawing] 그리기 실패', e); }
                 return;
             }
+            if (_sumTabActive() && !window._docShown()) {
+                try { window._renderProductImageSlots(); } catch (e) { console.warn('[prod-photo] 그리기 실패', e); }
+                return;
+            }
             return orig.apply(this, arguments);
         };
         var later = function () { if (_bsTabActive()) { try { window._bsCustDrawingRender(); } catch (e) { /* 그림 상자만 */ } } };
@@ -12438,6 +12446,110 @@
             window._docAttachAdd(CUST_DRAWING_FORM, zone.getAttribute('data-doc-att'), files);
         });
     })();
+    // ── 📷 [2026-12-11 사용자 요청] Summary 맨 아래 '제품 사진' = Document 첨부 칸 상속 ─────────────────────
+    //  "SUMMARY 맨 하단에 제품 사진 넣는 곳은 문서 페이지의 첨부 기능 상속해줘" → 고객 도면 상자와 같은 사진 칸(photomark):
+    //  끌어다 놓기·Ctrl+V·PDF/오피스 미리보기·쪽 고르기·자르기·📍 표시·다른 칸 파일 쓰기.
+    //  · 저장은 숨은 서식 `prod-photo`(목록엔 안 보임) — **프로젝트에 하나**(`perProject`, 모델 따라 안 갈림).
+    //    바이트는 예전 그대로 NAS `SUMMARY/<프로젝트>/PHOTOS`(`attFolder`) — 옛 사진이 그 자리에 있다.
+    //  · ⚠️ `tabData.productImages` 는 **거울로 남긴다** — 주간보고 PPT(js/20)·엑셀(js/04k·42)·AI 문답 그림(js/101)이
+    //    그걸 읽는다. 그릴 때마다 첨부 중 그림만 그 모양({data,w,h,nasFolder,nasName})으로 다시 만든다.
+    //  · 옛 사진(NAS 에 있는 것)은 처음 볼 때 첨부로 옮긴다 — 한 번 옮긴 파일은 `_absorbed` 에 적어, 사람이 지운 뒤
+    //    거울에 남은 옛 값이 되살리지 않게 한다. 옛 base64(프로젝트 파일 안) 사진은 js/22i `_prodImgMigrateLegacy`
+    //    가 NAS 로 옮긴 뒤에 같은 길로 들어온다(그 전엔 거울에만 남아 PPT 에는 계속 나간다).
+    var PROD_PHOTO_FORM = 'prod-photo';
+    if (!window.DOC_FORMS.some(function (f) { return f.id === PROD_PHOTO_FORM; })) {
+        window.DOC_FORMS.push({
+            id: PROD_PHOTO_FORM, icon: '📷', label: '제품 사진', folder: 'PHOTOS', hidden: true, perProject: true,
+            attFolder: function () { return window._prodImgFolder ? window._prodImgFolder() : null; },
+            sections: [{ title: '제품 사진', kind: 'photomark', key: 'att_prod_photo',
+                         hint: _t('제품 사진·파일(그림·PDF·오피스)을 끌어다 놓거나 Ctrl+V 로 붙여 주세요. 그림을 누르면 번호 표시(📍)를 추가할 수 있습니다.',
+                                  'Drop or paste product photos / files. Click an image to add a numbered mark.') }]
+        });
+    }
+    var _sumTabActive = function () { var t = document.getElementById('tab-summary'); return !!(t && t.classList.contains('active')); };
+    var _ppIsImg = function (a) { return /^image\//.test(a.type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name || ''); };
+    var _ppKey = function (folder, name) { return String(folder || '') + '|' + String(name || ''); };
+    var _ppMeasure = function (a) {
+        Object.defineProperty(a, '_measuring', { value: true, enumerable: false, configurable: true });   // 저장에 안 실린다
+        var img = new Image();
+        img.onload = function () {
+            if (!img.naturalWidth) return;
+            a.w = img.naturalWidth; a.h = img.naturalHeight;
+            (window.tabData.productImages || []).forEach(function (e) {
+                if (e && e.nasFolder === a.folder && e.nasName === a.name) { e.w = a.w; e.h = a.h; }
+            });
+            _markDirty();
+        };
+        img.src = _attUrl(a);
+    };
+    /** 옛 productImages(NAS 참조) → 첨부로 한 번 옮기고, 첨부 → productImages 거울을 다시 만든다. 바뀌었으면 true */
+    window._prodPhotoSync = function () {
+        window.tabData = window.tabData || {};
+        var old = (window.tabData.productImages || []).filter(Boolean);
+        var d = _docData(PROD_PHOTO_FORM);
+        var c = _docContainer(PROD_PHOTO_FORM);
+        var sec = _formById(PROD_PHOTO_FORM).sections[0];
+        var list = d.att[sec.key] = d.att[sec.key] || [];
+        c._absorbed = c._absorbed || [];
+        var changed = false;
+        old.forEach(function (e) {
+            if (!e || typeof e !== 'object' || !e.nasFolder || !e.nasName) return;
+            var k = _ppKey(e.nasFolder, e.nasName);
+            if (c._absorbed.indexOf(k) >= 0) return;
+            c._absorbed.push(k);
+            changed = true;
+            if (list.some(function (a) { return _ppKey(a.folder, a.name) === k; })) return;
+            var ext = (String(e.nasName).match(/\.([a-z0-9]+)$/i) || [])[1] || '';
+            list.push({ name: e.nasName, orig: String(e.nasName).replace(/^\d{10,}_/, ''), size: 0,
+                        type: ext ? 'image/' + ext.toLowerCase().replace('jpg', 'jpeg') : '', at: new Date().toISOString(),
+                        folder: e.nasFolder, w: e.w || 0, h: e.h || 0 });
+        });
+        // 거울 — 아직 NAS 로 못 옮긴 옛 base64 + 첨부 중 그림
+        var prevBy = {};
+        old.forEach(function (e) { if (e && e.nasFolder) prevBy[_ppKey(e.nasFolder, e.nasName)] = e; });
+        var mirror = [];
+        list.forEach(function (a) {
+            if (!_ppIsImg(a)) return;
+            var pv = prevBy[_ppKey(a.folder, a.name)] || {};
+            if (!a.w && pv.w) { a.w = pv.w; a.h = pv.h; }
+            if (!a.w && !a._measuring) _ppMeasure(a);   // PPT 가 비율을 쓴다(js/20) — 새로 올린 사진은 한 번 잰다
+            mirror.push({ data: _attUrl(a), w: a.w || 0, h: a.h || 0, nasFolder: a.folder, nasName: a.name });
+        });
+        old.forEach(function (e) { if (e && !e.nasFolder) mirror.push(e); });
+        var sig = function (arr) { return arr.map(function (e) { return (e.nasFolder || '') + '|' + (e.nasName || (e.data || '').length); }).join(','); };
+        if (sig(mirror) !== sig(old)) { window.tabData.productImages = mirror; }
+        if (changed) _markDirty();
+        return changed;
+    };
+    window._renderProductImageSlots = function () {
+        var list = document.getElementById('prod-img-list');
+        if (!list) return;
+        try { window._prodPhotoSync(); } catch (e) { console.warn('[prod-photo] 옮기기 실패', e); }
+        var sec = _formById(PROD_PHOTO_FORM).sections[0];
+        list.innerHTML = '<div id="sum-prod-att"><table class="bs-cd-tbl"><tbody>' + _pmSectionHtml(PROD_PHOTO_FORM, sec) + '</tbody></table></div>';
+        [].slice.call(list.querySelectorAll('[data-doc-att]')).forEach(function (zone) {
+            zone.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.stopPropagation(); zone.style.background = '#eef7ff'; });
+            zone.addEventListener('dragleave', function () { zone.style.background = ''; });
+            zone.addEventListener('drop', function (ev) {
+                ev.preventDefault(); ev.stopPropagation(); zone.style.background = '';
+                window._docAttachAdd(PROD_PHOTO_FORM, zone.getAttribute('data-doc-att'), ev.dataTransfer.files);
+            });
+        });
+        // 옛 base64 사진이 남아 있으면 NAS 로 옮긴다(js/22i) — 옮긴 뒤 이 함수를 다시 불러 첨부로 들어온다
+        if (window._prodImgMigrateLegacy) setTimeout(function () { window._prodImgMigrateLegacy(); }, 3000);
+    };
+    // 📋 Ctrl+V — Summary 탭이 보이고 입력칸에 글자를 붙이는 중이 아니면 제품 사진으로
+    document.addEventListener('paste', function (ev) {
+        if (!_sumTabActive()) return;
+        var t = ev.target;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+        var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(ev, 'product') : [];
+        if (!files.length) return;
+        var zone = document.querySelector('#sum-prod-att [data-doc-att]');
+        if (!zone) return;
+        ev.preventDefault(); ev.stopPropagation();
+        window._docAttachAdd(PROD_PHOTO_FORM, zone.getAttribute('data-doc-att'), files);
+    });
     // ── 💡 [2026-12-08 사용자 요청] LED BAR 상세 SPEC 창 ─────────────────────────────────────────────
     //  "LED BAR 상세 SPEC 을 적을 수 있는 모달 + LED 도면 저장 + LED String 전압·전류 행에 여는 버튼".
     //  · 표는 사람이 적는 칸(노랑 — LED 수량·String 수·PKG 전류·전압)과 계산 칸(Bar 당/String 내 PKG 수량·Total 전류·
