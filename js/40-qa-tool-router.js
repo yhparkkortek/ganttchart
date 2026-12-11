@@ -269,14 +269,14 @@
             if (to < from) { var tmp = from; from = to; to = tmp; }
             var DOWK = ['일', '월', '화', '수', '목', '금', '토'], days = [], n = 0;
             for (var c = new Date(from); c <= to && n < 31; c.setDate(c.getDate() + 1), n++) {
-                var r1 = await window._qaDailyMine({ date: f(c) });
+                var r1 = await window._qaDailyMine({ date: f(c), noBack: true });   // 기간 조회는 날마다 그 날만(안 쓴 날마다 앞 14일을 훑어 다른 날 내용이 섞였다)
                 days.push({ date: r1.date, dow: DOWK[c.getDay()], written: r1.written, dayType: r1.dayType, count: r1.count, items: r1.items });
             }
             // 📝 [2026-12-11 실측] "이번 주 내 일일보고 안 쓴 날" — 오늘만 보고 "12/11 만 안 씀" 이라 답했다(12/8·12/9 도 비어 있었다).
             //    안 쓴 근무일(토·일 빼고, 오늘까지)을 코드가 세어 결과 줄로도 싣는다(도구 결과는 items 만 표로 넘어간다)
             var todayS = f(t), missing = days.filter(function (x) { return !x.written && x.dow !== '토' && x.dow !== '일' && x.date <= todayS && !x.dayType; });
             var its = [].concat.apply([], days.map(function (x) { return x.items.map(function (it) { return Object.assign({ date: x.date + '(' + x.dow + ')' }, it); }); }));
-            missing.forEach(function (x) { its.push({ date: x.date + '(' + x.dow + ')', name: '(일일보고 안 씀)', project: '', cat: '', note: '', next: '', issue: '' }); });
+            missing.forEach(function (x) { its.push({ date: x.date + '(' + x.dow + ')', name: '(일일보고 안 씀 — 날짜·요일은 이 칸 그대로 쓸 것)', project: '', cat: '', note: '', next: '', issue: '' }); });
             return { from: f(from), to: f(to), account: key, writtenDays: days.filter(function (x) { return x.written; }).length,
                      missingDays: missing.map(function (x) { return x.date + '(' + x.dow + ')'; }), days: days, items: its };
         }
