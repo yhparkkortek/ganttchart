@@ -8712,6 +8712,14 @@ ${docsJson}`;
                     vendorReply = '⚠️ ' + (data.error || window._t('공급업체 조회 실패', 'Vendor lookup failed'));
                 }
             } catch(e) { vendorReply = '⚠️ ' + (e && e.message ? e.message : e); }
+            // 💲 [2026-12-11 실측] "302143 자재 단가랑 공급업체 알려줘" — 공급업체만 답하고 단가는 빠졌다. 단가·가격도 물으면 가격 조회를 이어서 붙인다
+            if (/단가|가격|얼마|price|cost/i.test(question)) {
+                try {
+                    const resP = await window._withTimeout(fetch('http://127.0.0.1:5000/sap-material-price?material=' + encodeURIComponent(_vendorMat)), 50000, window._t('SAP 가격 조회 시간 초과', 'SAP price lookup timed out'));
+                    const dP = await resP.json();
+                    vendorReply += '\n\n---\n\n' + (dP.ok ? String(dP.text || '').replace(/^ {3}/gm, '• ') : '⚠️ ' + window._t('가격 조회 실패: ', 'Price lookup failed: ') + (dP.error || ''));
+                } catch (eP) { vendorReply += '\n\n⚠️ ' + window._t('가격 조회 실패: ', 'Price lookup failed: ') + (eP && eP.message ? eP.message : eP); }
+            }
             window._ganttQaHistory.pop();
             window._ganttQaHistory.push({ role: 'ai', text: vendorReply });
             window._renderGanttQaMessages(); input.focus(); return;

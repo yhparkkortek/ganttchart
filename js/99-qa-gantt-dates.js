@@ -31,7 +31,7 @@
         // 🗣 [2026-12-10 실측] '지난주 STELLAR 막힌 일 뭐 있었어' — '있었어' 를 업무 찾을 말로 써서 0건. 낱말 하나씩 막지 않고 과거·끝맺음 꼴로 거른다
         //    (었·았·였·했·됐·겠 + 어·나·니·냐·지·요… — '하드웨어'·'펌웨어' 같은 '…어' 명사는 안 걸리게 과거 글자가 있을 때만)
         kwStopVerb: /(었|았|였|했|됐|겠|겼|왔|봤|났)(어|어요|나|나요|니|냐|지|죠|는지|습니까)?$/,
-        kwStop: /^(핀셋|알람|켠|걸린|대기|대기중|대기중인|요청|결정|건이야|개야|건이지|개지|건인지|개인지|건이나|개나|몇건이야|몇개야|에서|에|의|을|를|로|으로|와|과|도|만|은|는|관련|관련된|업무|업무들|일|일들|할|하는|하는거|할거|될|되는거|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|아직|인데|끝난|못|진행|진행중|중인|what|which|show|me|my|the|a|an|of|for|in|on|are|is|be|task|tasks|item|items|due|this|next|last|week|month|today|tomorrow|by|owner|owners|person|list|please|all|overdue|late|delayed|done|completed|starting|start|deadline|any|there|have|do|i|to)$/i,
+        kwStop: /^(새로|새로운|생긴|새로생긴|신규|새|일이나|이나|거나|또는|혹은|핀셋|알람|켠|걸린|대기|대기중|대기중인|요청|결정|건이야|개야|건이지|개지|건인지|개인지|건이나|개나|몇건이야|몇개야|에서|에|의|을|를|로|으로|와|과|도|만|은|는|관련|관련된|업무|업무들|일|일들|할|하는|하는거|할거|될|되는거|작업|알려줘|알려|보여줘|보여|뭐야|뭐|뭐가|있어|있나|있는지|중|중에|내|나|내가|나의|담당|담당자|담당자별|담당별|맡은|맡고|이|그|저|이거|프로젝트|이번|다음|지난|주|달|월|전체|모든|전부|모두|건|건수|몇|몇개|몇건|목록|리스트|좀|줘|해줘|정리|정리해줘|요약|요약해줘|그래프|그래프로|차트|차트로|도표|그림|별로|사람별|사람|챙겨야|챙길|해야|할일|있는|되는|된|인|것|거|들|우리|팀|님|씨|책임|선임|그리고|및|또|오늘|내일|어제|금주|차주|예정|예정인|남은|미완료|끝나지|않은|안|아직|인데|끝난|못|진행|진행중|중인|what|which|show|me|my|the|a|an|of|for|in|on|are|is|be|task|tasks|item|items|due|this|next|last|week|month|today|tomorrow|by|owner|owners|person|list|please|all|overdue|late|delayed|done|completed|starting|start|deadline|any|there|have|do|i|to)$/i,
         mine: /내가\s*(맡은|챙겨|해야|할\s|처리|완료|끝낸|끝냈|마친|한\s)|내\s*담당|내\s*업무|내\s+일(?![정자])|나한테|나에게|my\s+task|(?<!(?:주|달|월|년|기간|시간|일)\s*)(?:^|[\s,])내\s+(?!일\s*[정자])/i,
         task: /업무|할\s*일|하는\s*일|해야\s*(할|하는)|일정|작업|task|일들|뭐\s*있|뭐야|목록|리스트/i,
         other: /그룹웨어|groupware|to\s*do|todo|칸반|결재|메일|게시판|jira|지라|sap|자재|인사|근무|연차|회의실|차량|텔레그램/i,
@@ -111,11 +111,17 @@
         var topM = order ? s.match(/(\d{1,2})\s*(개|건|가지|items?)/) : null, top = topM ? +topM[1] : 0;
         if (order) s = s.replace(/(가장|제일)\s*(늦은|늦게|나중|이른|빠른|먼저|급한)\s*(거|것|업무|일)?|(가장|제일)\s*(오래(된|묵은)?|최근)|오래된\s*(순|것|거|일)?|오래\s*묵은|최근\s*(순|것|거)|oldest|newest|latest/gi, ' ').replace(/\d{1,2}\s*(개|건|가지|items?)/, ' ');
         if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /핀셋|막힌\s*일|막혀\s*있는|blocked|결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기/i.test(s)) || P.judge.test(s)) return null;
+        // 📔 [2026-12-11 실측] "박용훈이 이번 주 일일보고에 쓴 막힌 일" — 간트에서 찾아 0건. 일일보고는 일일보고 도구(qa_daily_*)로
+        if (/일일\s*(업무\s*)?보고|데일리\s*리포트|daily\s*report/i.test(s)) return null;
         var openOnly = !!(P.openWords && P.openWords.test(s));
         var kind = openOnly ? P.kinds.find(function (k) { return k.id === 'due'; }) : P.kinds.find(function (k) { return k.re.test(s); });
         if (!kind) return null;
+        // 🧩 [2026-12-11 실측] "STELLAR 이번 주 새로 생긴 막힌 일이나 결정 요청 있어?" — 막힌 일 하나로만 읽어 0건. 둘 다 말하면 둘 다
+        if ((kind.id === 'blocked' || kind.id === 'decision') && /막힌|막혔|막혀|블록|blocked/i.test(s) && /결정|요청\s*(대기|사항|건)?/.test(s))
+            kind = { id: 'issue', ko: T('막힌 일·결정·요청', 'Blocked/Decision'), en: 'Blocked/Decision', re: /$^/ };
+        var fresh = /새로\s*(생긴|들어온|올라온)|새로운|신규|새로\s*생|new\b/i.test(s);   // 새로 생긴 = 시작일이 그 기간 안
         var per = P.periods.find(function (p) { return p.re.test(s); });
-        if (!per && kind.id !== 'late' && kind.id !== 'blocked' && kind.id !== 'decision' && kind.id !== 'pinned') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
+        if (!per && kind.id !== 'late' && kind.id !== 'blocked' && kind.id !== 'decision' && kind.id !== 'issue' && kind.id !== 'pinned') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
         // [2026-12-11 실측] "다음 주 화요일 오후 2시 … 회의 일정 잡아줘" 가 '일정' 조회(0건)로 갔다 — 만들기·잡기 말이면 조회가 아니다
         if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로|잡아|만들어|생성|넣어\s*줘|예약|작성해|올려\s*줘/.test(s) || (kind.id !== 'pinned' && /알람|핀셋/.test(s)) || /(알람|핀셋).{0,6}(걸어|켜\s*줘|꺼\s*줘|켜줘|꺼줘|설정|해제|달아|붙여)/.test(s)) return null;   // 조회가 아니라 쓰기 명령
         if (/가장|제일|순위|랭킹|비교|많은\s*(사람|프로젝트|담당)|적은\s*(사람|프로젝트)/.test(s)) return null;   // 줄 세우기·견주기는 도구(담당자별·프로젝트 견주기)로
@@ -140,7 +146,7 @@
         var upto = !!per && kind.id === 'due' && new RegExp('(' + per.re.source + ')\\s*까지', per.re.flags).test(s);
         // 👥 [2026-12-10 실측] "STELLAR 지연 업무 담당자별로 정리해줘" — 날짜순 표 하나로만 냈다. 담당자로 묶는다
         var byWho = /담당자?\s*별|사람\s*별|담당자\s*(로|기준)|by\s*owner/i.test(String(q || ''));
-        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho };
+        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho, fresh: fresh };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -1219,10 +1225,13 @@
             if (parsed.kind.id === 'pinned') {
                 hit = !!row._알림 && !done;
                 if (hit && r) hit = (s || e) <= hi && (e || s) >= lo;          // 기간이 있으면 그 기간에 걸친 것
-            } else if (parsed.kind.id === 'blocked' || parsed.kind.id === 'decision') {
-                hit = (window.GANTT_STATUS_KIND || {})[window._ganttStatusKo ? window._ganttStatusKo(st) : st] === parsed.kind.id;
+            } else if (parsed.kind.id === 'blocked' || parsed.kind.id === 'decision' || parsed.kind.id === 'issue') {
+                var skd = (window.GANTT_STATUS_KIND || {})[window._ganttStatusKo ? window._ganttStatusKo(st) : st];
+                hit = parsed.kind.id === 'issue' ? (skd === 'blocked' || skd === 'decision') : skd === parsed.kind.id;
                 // 결정·요청 '대기 중' 은 지금 상태다 — 기간 말(이번 주)이 있어도 기간으로 자르지 않는다(10월에 올린 요청도 아직 대기면 이번 주 대기)
-                if (hit && r && parsed.kind.id !== 'decision') hit = (s || e) <= hi && (e || s) >= lo;          // 기간이 있으면 그 기간에 걸친 것
+                // 단 "새로 생긴" 이면 시작일이 그 기간 안인 것만
+                if (hit && r && parsed.fresh) hit = (s || e) >= lo && (s || e) <= hi;
+                else if (hit && r && parsed.kind.id === 'blocked') hit = (s || e) <= hi && (e || s) >= lo;          // 기간이 있으면 그 기간에 걸친 것
             } else if (parsed.kind.id === 'late') {
                 hit = window._ganttIsOverdue ? window._ganttIsOverdue(row, ci, today) : (e && e < today && !done);
                 if (hit && r) hit = e >= lo && e <= hi;                       // "지난주 지연" — 마감이 그 기간에 있던 것

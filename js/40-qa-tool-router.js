@@ -150,6 +150,8 @@
         // [2026-12-08 실측] 지원 해상도·EDID · 문서 작성 현황
         { re: /지원\s*해상도|해상도\s*(목록|몇|스펙|spec)|resolution\s*spec|edid/i, id: 'qa_project_resolution', argsFrom: function (q) { return { q: q }; } },
         { re: /문서.{0,10}(안\s*쓴|안\s*채운|작성\s*(현황|안|상태)|비어|빈|남은|뭐\s*남)|(안\s*쓴|미작성).{0,6}문서|라벨\s*사양.{0,12}(몇|목록|개수|뭐)/, not: /결재|기안|그룹웨어/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
+        // 📄 [2026-12-11 실측] "STELLAR TVD 패널 사양서 NAS에 있어?" — 그룹웨어 자료실(/HQ)을 뒤지다 500. 부품 사양서는 NAS PARTS/<구분> 에 있다
+        { re: /사양서|스펙\s*(문서|파일)|spec\s*(sheet|문서|파일)|데이터\s*시트|datasheet/i, not: /고객\s*사양|customer\s*spec|product\s*spec|모델\s*명세|작성|써\s*줘|만들/i, id: 'qa_part_spec_files', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "BOM 에 커넥터 뭐 써" 를 M.C 표에서 찾고 0줄 — 저장된 BOM 을 본다
         { re: /\bbom\b|비오엠|자재\s*명세/i, not: /sap.{0,6}(조회|전개|다시)|새로\s*(받|조회)/i, id: 'qa_project_bom', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 실측] "OBSIDIAN 프로젝트 담당자" → JIRA, "이 제품에 쓰인 패널" → Project list 전체
@@ -1889,6 +1891,14 @@
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(다른 프로젝트 이름이 있으면 그 파일)' } ]
         },
         {
+            id: 'qa_part_spec_files', mode: 'read',
+            title: '부품 사양서 파일(NAS PARTS)',
+            desc: '부품 사양서(데이터시트) 파일이 NAS PARTS/<구분>(PANEL·AD BD·CONV·TSP_GLASS·TOUCH CTRL…) 에 있는지 찾는다 — 부품 이름·코드로. '
+                + 'names 를 비우면 질문의 프로젝트·모델 주요자재에서 부품을 꺼낸다. "패널 사양서 NAS 에 있어?" 는 이걸 쓴다(그룹웨어 자료실이 아니다).',
+            local: '_qaPartSpecFiles', pick: null,
+            params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로' }, { name: 'names', type: 'text', max: 120, desc: '찾을 부품 이름·코드(쉼표로, 비우면 주요자재에서)' } ]
+        },
+        {
             id: 'qa_project_bom', mode: 'read',
             title: '저장된 BOM 에서 부품 찾기',
             desc: '프로젝트에 저장해 둔 BOM(모델별, SAP 에서 받은 것)에서 부품을 찾는다 — 코드·내역·자재그룹·수량·설치지점·제조사·단가. '
@@ -2904,6 +2914,44 @@
         return { reply: window._qaStripToolIds(groundedReply), calls: calls };
     };
 
+    /** 📄 부품 사양서 파일 찾기 — NAS PARTS/<구분> 파일 이름에 부품 이름·코드가 든 것(js/48 _dsFindPanelSpecAll 그대로, 읽기만, AI 0회) */
+    window._qaPartSpecFiles = async function (args) {
+        var T = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
+        var q = String((args && args.q) || ''), names = String((args && args.names) || '').trim();
+        var META = window.ELEC_CATEGORY_META || {}, want = [];
+        var catOf = function (c) { c = String(c || '').toUpperCase().trim(); var m = META[c]; return m ? (m.nasFull || ('PARTS/' + m.nas)) : ''; };
+        if (names) names.split(/[,，\n]/).forEach(function (n) { n = n.trim(); if (n) want.push({ cat: '', name: n }); });
+        else if (window._qaProjectInfoTool) {
+            var info = await window._qaProjectInfoTool({ q: q });
+            String((info && info.summary) || '').split('\n').forEach(function (l) {
+                var m = /\*\*([A-Z][A-Z /]+)\*\*\s*:\s*(\d{6})?\s*([^\s(|]+)?/.exec(l);
+                if (!m || !catOf(m[1])) return;
+                if (/패널|panel/i.test(q) && !/PANEL/.test(m[1])) return;
+                if (/보드|ad\s*bd|ad\s*board/i.test(q) && !/AD BOARD/.test(m[1])) return;
+                if (/컨버터|converter|conv/i.test(q) && !/CONVERTER/.test(m[1])) return;
+                if (/터치|touch|tsp/i.test(q) && !/TOUCH|TSP/.test(m[1])) return;
+                want.push({ cat: m[1].trim(), code: m[2] || '', name: m[3] || '' });
+            });
+        }
+        if (!want.length) return { count: 0, summary: T('찾을 부품을 못 정했습니다 — 부품 이름·코드를 같이 물어 주세요(예: "MV315QHB-N41 사양서 NAS 에 있어?").', 'No part to look up.') };
+        var folders = Object.keys(META).map(catOf).filter(Boolean), L = ['📄 **' + T('부품 사양서(NAS PARTS)', 'Part spec files (NAS PARTS)') + '**', ''], total = 0;
+        for (var i = 0; i < want.length && i < 8; i++) {
+            var w = want[i], fl = w.cat ? [catOf(w.cat)] : folders, got = [];
+            for (var j = 0; j < fl.length; j++) {
+                var keys = [w.name, w.code].filter(function (k) { return k && String(k).length >= 4; });
+                for (var k = 0; k < keys.length; k++) {
+                    var hit = []; try { hit = await window._dsFindPanelSpecAll(keys[k], fl[j]); } catch (e) { hit = []; }
+                    hit.forEach(function (f) { if (!got.some(function (g) { return g.f.name === f.name && g.dir === fl[j]; })) got.push({ f: f, dir: fl[j] }); });
+                }
+            }
+            total += got.length;
+            L.push('- ' + (w.cat ? '**' + w.cat + '** ' : '') + [w.code, w.name].filter(Boolean).join(' ') + ' — '
+                   + (got.length ? T(got.length + '개', got.length + ' file(s)') + ': ' + got.slice(0, 5).map(function (g) { return '`' + g.dir + '/' + g.f.name + '`' + (g.f.mtime ? ' (' + String(g.f.mtime).slice(0, 10) + ')' : ''); }).join(', ')
+                                 : T('NAS 에 없음', 'not on NAS')));
+        }
+        L.push('', T('(PARTS 페이지 비교표 머리글 📄 로 열 수 있습니다 — 파일 이름에 부품 이름·코드가 든 것만 찾았습니다)', '(Open from the PARTS comparison header 📄)'));
+        return { count: total, summary: L.join('\n') };
+    };
     /** 🧹 [2026-12-10 실측] 답에 도구 id 가 샜다 — "이전 `qa_projects_compare` 도구 결과에서…" · "💡 [qa_spec_gaps Shuffler 4.3 …]".
      *  프롬프트 규칙(💡 줄)만으론 안 지켜져 코드가 지운다. 지우는 건 **등록된 도구 id** 뿐(QA_TOOLS) — 다른 영문 낱말은 안 건드린다 */
     window._qaStripToolIds = function (t) {
