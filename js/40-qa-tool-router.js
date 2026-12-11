@@ -3037,7 +3037,10 @@
     /** 답이 조회 결과 머리('[도구id — 제목 / 인자 {…}]')만 베낀 한 줄인가 */
     window._qaIsEchoStub = function (t) {
         var x = String(t || '').trim();
-        return x.length < 600 && /^\[[a-z_]+( — [^\]]*?)? \/ 인자 [\s\S]*\]$/.test(x);
+        if (x.length < 600 && /^\[[a-z_]+( — [^\]]*?)? \/ 인자 [\s\S]*\]$/.test(x)) return true;
+        // [2026-12-12 실측] "STELLAR 결재 진행 중인 문서" 의 답이 '{"box":"all","searchtype":"title",…}' 한 줄 — 도구 인자 JSON 만 낸 것도 답이 아니다
+        if (x.length < 600 && /^\{[\s\S]*\}$/.test(x)) { try { var o = JSON.parse(x); return !!o && typeof o === 'object' && !Array.isArray(o); } catch (e) { return false; } }
+        return false;
     };
 
     // 사용자에게 "무엇을 어떤 인자로 불렀는지" 그대로 보여준다(블랙박스 방지)

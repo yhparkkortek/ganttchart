@@ -205,6 +205,18 @@
             undoNote: 'JIRA 탭 ▸ 그 이슈 상세 창에서 댓글을 고치거나 지울 수 있다.'
         },
         {
+            // 👤 [2026-12-12 실측] "GABJO-13 담당자 바꿔줘 조재준으로" — JIRA 담당자를 바꿀 도구가 없어 간트 업무로 샜다. JIRA 탭 상세 창의 저장과 같은 PUT
+            id: 'jira_assign', mode: 'write', verified: 'live', danger: 'low',
+            exec: 'jiraAssign',
+            title: 'JIRA 이슈 담당자 바꾸기',
+            desc: 'JIRA 이슈(키 예 GABJO-13)의 담당자를 사람 이름으로 바꾼다. 키는 질문·조회 결과의 것을 **그대로**, 이름은 사람이 말한 그대로(실행할 때 JIRA 사용자에서 정확히 한 명을 찾는다).',
+            params: [
+                { name: 'key', type: 'text', max: 30, req: true, desc: 'JIRA 이슈 키 예 GABJO-13' },
+                { name: 'person', type: 'text', max: 40, req: true, desc: '새 담당자 이름 예 조재준' }
+            ],
+            undoNote: 'JIRA 탭 ▸ 그 이슈 상세 창에서 담당자를 다시 바꿀 수 있다.'
+        },
+        {
             // ✅ [2026-12-11 실측] "그 중 첫 번째 완료로 바꿔줘" — 상태를 바꿀 쓰기 도구가 없어 "간트에서 직접 바꾸라" 로 끝났다.
             //    간트 No. 칸 메뉴 '선택한 행 완료로' 와 같은 함수(setSelectedRowsStatus — 하위까지·기록 한 줄·Ctrl+Z). 열린 프로젝트만, 사람이 확인한 뒤에만
             id: 'gantt_set_status', mode: 'write', verified: 'live', danger: 'low',
@@ -535,6 +547,11 @@
             }
         }
 
+        if (tool.exec === 'jiraAssign') {
+            var ka = String(v.args.key || '').trim().toUpperCase();
+            if (!/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(ka)) return { ok: false, tool: tool, message: 'JIRA 이슈 키 모양이 아닙니다: ' + v.args.key };
+            v.args.key = ka; v.args.person = String(v.args.person || '').replace(/(으로|로|에게|님|매니저|책임)$/, '').trim();
+        }
         if (tool.exec === 'jiraComment') {
             var kj = String(v.args.key || '').trim().toUpperCase();
             if (!/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(kj)) return { ok: false, tool: tool, message: 'JIRA 이슈 키 모양이 아닙니다: ' + v.args.key };
@@ -658,7 +675,18 @@
 
         var r;
         try {
-            if (t.exec === 'jiraComment') {
+            if (t.exec === 'jiraAssign') {
+                var du = await fetch('http://127.0.0.1:5000/jira/users?q=' + encodeURIComponent(d.args.person)).then(function (x) { return x.json(); }).catch(function () { return null; });
+                var us = (du && Array.isArray(du.users)) ? du.users : [];
+                var ex = us.filter(function (u) { return String(u.displayName || '').replace(/\s+/g, '') === d.args.person.replace(/\s+/g, '') || String(u.name || '') === d.args.person; });
+                if (ex.length !== 1) r = { ok: false, id: t.id, args: d.args, message: 'JIRA 사용자에서 "' + d.args.person + '" 를 정확히 한 명으로 찾지 못했습니다(' + (ex.length ? ex.length + '명: ' + ex.map(function (u) { return u.displayName + '(' + u.name + ')'; }).join(', ') : (us.length ? '비슷한 이름 ' + us.slice(0, 5).map(function (u) { return u.displayName; }).join(', ') : '없음')) + ') — 바꾸지 않았습니다.' };
+                else {
+                    var dj2 = await fetch('http://127.0.0.1:5000/jira/issue/' + encodeURIComponent(d.args.key), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { assignee: { name: ex[0].name } } }) })
+                        .then(function (x) { return x.json(); }).catch(function (e) { return { ok: false, message: String(e && e.message || e) }; });
+                    r = (dj2 && dj2.ok !== false) ? { ok: true, id: t.id, args: d.args, data: { message: d.args.key + ' 담당자를 ' + ex[0].displayName + '(' + ex[0].name + ') 로 바꿨습니다.' } }
+                        : { ok: false, id: t.id, args: d.args, message: (dj2 && dj2.message) || '담당자를 바꾸지 못했습니다.' };
+                }
+            } else if (t.exec === 'jiraComment') {
                 var dj = await fetch('http://127.0.0.1:5000/jira/issue/' + encodeURIComponent(d.args.key) + '/comment', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: d.args.body })
                 }).then(function (x) { return x.json(); }).catch(function (e) { return { ok: false, message: String(e && e.message || e) }; });

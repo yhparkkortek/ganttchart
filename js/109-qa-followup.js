@@ -559,6 +559,20 @@
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
                 if (res && res.aiFilter) { push(q, await window._qaAiFilterRows(res.aiFilter)); return; }
+                // 👤 [2026-12-12 실측] "GABJO-13 담당자 바꿔줘 조재준으로" — 간트 업무 고치기로 새 "업무명 없음" 으로 끝났다. JIRA 키 + 담당 바꾸기 → JIRA 담당자 초안(확인해야 실행)
+                var jaM = /\b([A-Z][A-Z0-9]{1,9}-\d+)\b/.exec(q), jaP = /담당(자)?\s*(을|를)?\s*(바꿔|변경|지정|넘겨)/.test(q) || /(에게|한테)\s*(넘겨|배정|할당)/.test(q);
+                if (jaM && jaP && !/#G\d+/.test(q) && window._qaMakeWriteDraft && window._ganttQaShowConfirmButtons) {
+                    var pm = /([가-힣]{2,4})\s*(으로|로|에게|한테)/.exec(q) || /(?:담당(?:자)?\s*(?:을|를)?\s*)([가-힣]{2,4})(?:\s|$)/.exec(q);
+                    if (pm) {
+                        var drJ = window._qaMakeWriteDraft('jira_assign', { key: jaM[1], person: pm[1] }, { question: q });
+                        var HJ = window._ganttQaHistory = window._ganttQaHistory || [];
+                        if (inp) inp.value = '';
+                        HJ.push({ role: 'user', text: q });
+                        if (drJ && drJ.ok) window._ganttQaShowConfirmButtons(window._qaWriteDraftText(drJ), [{ label: '✅ ' + T('실행', 'Run'), value: '쓰기확정 ' + drJ.nonce, style: 'confirm' }, { label: T('취소', 'Cancel'), value: '쓰기취소', style: 'cancel' }]), window._renderGanttQaMessages && window._renderGanttQaMessages();
+                        else { HJ.push({ role: 'ai', text: '⚠️ ' + ((drJ && drJ.message) || T('초안을 만들지 못했습니다.', 'Could not make a draft.')) }); if (window._renderGanttQaMessages) window._renderGanttQaMessages(); }
+                        return;
+                    }
+                }
                 if (res && res.q && res.q !== q && inp) {
                     window._qaFuOrigQ = q;
                     inp.value = res.q;
