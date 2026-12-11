@@ -956,6 +956,12 @@
         hits.sort(function (a, b) { return (b.s || b.e) - (a.s || a.e); });
         var multi = (got.srcs || []).length > 1;
         var L = ['🔎 **"' + words.join(' ') + '"** ' + (perT ? perT.ko + ' ' : '') + T('간트 업무 검색', 'Gantt task search') + (rng ? ' (' + ymd(rng[0]) + '~' + ymd(rng[1]) + ')' : '') + ' — ' + hits.length + T('건', '') + (multi ? T(' (프로젝트 ' + got.srcs.length + '개에서)', ' (' + got.srcs.length + ' projects)') : ' · ' + cell((got.srcs[0] || {}).label))];
+        // [2026-12-11 실측] "STELLAR ESD 관련 업무 상태" — AI 가 "6건 모두 할 일" 한 줄로 끝내고 목록을 안 보여 줬다. 상태별 건수를 코드가 세고 표를 옮기라고 적는다
+        if (hits.length) {
+            var stC = {}; hits.forEach(function (x) { var lb = (window._ganttStatusLabel ? window._ganttStatusLabel(x.st) : x.st) || '-'; stC[lb] = (stC[lb] || 0) + 1; });
+            L.push(T('상태별: ', 'By status: ') + Object.keys(stC).map(function (k) { return k + ' ' + stC[k]; }).join(' · '));
+            L.unshift(T('[답할 때] 아래 업무 표(#G·업무·담당·날짜·상태)를 줄이지 말고 그대로 옮겨라 — 건수만 말하고 끝내지 마라.', '[Copy the table below into the answer.]'));
+        }
         if (multi && hits.length) L.push(T('프로젝트별: ', 'By project: ') + Object.keys(per).sort(function (a, b) { return per[b] - per[a]; }).map(function (k) { return cell(k).slice(0, 28) + ' ' + per[k]; }).join(' · '));
         if (!hits.length) L.push('', T('간트 업무 이름·상세내용에 그 낱말이 없습니다. JIRA 는 "JIRA 에서 ... 찾아줘", 메일은 "그룹웨어 메일 ..." 로 물어 주세요.', 'No match in Gantt tasks.'));
         else {
