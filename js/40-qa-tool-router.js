@@ -2605,6 +2605,7 @@
             //    AI 가 "[26747] …" 처럼 아무도 못 찾는 번호로 답했다 → key·상태도 싣는다(앞에 둔다).
             if (x.key) parts.push('key:' + x.key);
             if (x.id !== undefined && x.id !== null && x.id !== '') parts.push('id:' + x.id);
+            if (x.docNum) parts.push('문서번호:' + x.docNum);   // 결재 문서 번호(RD3-2612-040) — 없으면 AI 가 내부 id 를 문서번호라 적었다(2026-12-11 실측)
             if (x.status && typeof x.status !== 'object') parts.push('[' + x.status + ']');
             Object.keys(x).sort().forEach(function (k) {
                 if (k === 'id' || !/Id$/.test(k)) return;
