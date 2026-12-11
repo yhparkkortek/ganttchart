@@ -1630,8 +1630,11 @@
                 L.push('|---|---|---|');
                 L.push('| ' + lab[1] + ' (' + ymd(prv[0].getTime()) + '~' + ymd(prv[1].getTime()) + ') | ' + cp.m + T('통', '') + ' | ' + cp.t + T('건', '') + ' |');
                 L.push('| ' + lab[0] + ' (' + ymd(cur[0].getTime()) + '~' + ymd(tc.getTime()) + ') | ' + cc.m + T('통', '') + ' | ' + cc.t + T('건', '') + ' |');
-                L.push('▶ ' + (dl > 0 ? T('늘었습니다 (+' + dl + '통)', 'up +' + dl) : dl < 0 ? T('줄었습니다 (' + dl + '통)', 'down ' + dl) : T('같습니다', 'same')) +
-                    (elapsed < span ? T(' — ' + lab[0] + '은 ' + elapsed + '/' + span + '일째라 이 속도면 약 ' + Math.round(cc.m * span / elapsed) + '통 예상', ' — ' + elapsed + '/' + span + ' days elapsed, pace ≈ ' + Math.round(cc.m * span / elapsed)) : ''));
+                // 기간이 안 끝났으면 지금까지 개수가 아니라 같은 날수 대비 속도로 판정(11일째 93통 < 지난달 163통 이지만 속도로는 늘었다)
+                var pace = elapsed < span ? Math.round(cc.m * span / elapsed) : cc.m, dp = pace - cp.m;
+                L.push('▶ ' + (elapsed < span
+                    ? T(lab[0] + ' ' + elapsed + '/' + span + '일째 ' + cc.m + '통 — 이 속도면 약 **' + pace + '통**으로 ' + lab[1] + '(' + cp.m + '통)보다 ' + (dp > 0 ? '**늘어날** 전망 (+' + dp + ')' : dp < 0 ? '**줄어들** 전망 (' + dp + ')' : '비슷할 전망'), 'pace ≈ ' + pace + ' vs ' + cp.m)
+                    : (dl > 0 ? T('늘었습니다 (+' + dl + '통)', 'up +' + dl) : dl < 0 ? T('줄었습니다 (' + dl + '통)', 'down ' + dl) : T('같습니다', 'same'))));
                 L.push('');
                 return;
             }

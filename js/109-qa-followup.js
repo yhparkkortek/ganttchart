@@ -110,7 +110,8 @@
                 var all = (aM.text.match(/(?:^|[^\d#])(\d{6})(?!\d)/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
                 var uniq = function (arr) { return arr.filter(function (v, i) { return arr.indexOf(v) === i; }); };
                 var cand = uniq(bold).length === 1 ? uniq(bold) : uniq(all);
-                if (cand.length === 1) return { q: q.replace(matRef[0], cand[0]) };
+                // "그 자재 재고" → "131769 재고" 만으로는 SAP 재고 어휘(재고 얼마·재고 알려…)에 안 걸려 BOM 찾기로 샜다 — 끝이 맨 이름씨면 '알려줘' 를 붙인다
+                if (cand.length === 1) { var nq = q.replace(matRef[0], cand[0]).trim(); if (/(재고|가격|단가|납기|사용처|공급업체|제조사)$/.test(nq)) nq += ' 알려줘'; return { q: nq }; }
             }
         }
         // "STELLAR 지연 업무 중에 가장 오래된 것" → "그거 왜 늦어졌어" — 앞 질문이 가장·제일·첫 을 물었으면 앞 답 첫 줄, 줄이 하나면 그 줄
