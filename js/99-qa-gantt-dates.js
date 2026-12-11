@@ -41,7 +41,7 @@
             { id: 'pinned', re: /핀셋|알람\s*(켠|걸린|건|켜진|켜져)|pinned/i, ko: '핀셋(알람)', en: 'Pinned' },
             { id: 'blocked', re: /막힌|막혔|막혀|블록|blocked|stuck/i,                  ko: '막힌 일', en: 'Blocked' },
             // [2026-12-11 실측] "STELLAR 결정 요청 대기 중에 가장 오래된 거 3개" 가 AI 로 가서 약속·이슈 카드를 섞었다 — 간트 상태 '결정·요청'(저장값 대기)
-            { id: 'decision', re: /결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기|결정이?\s*필요한|decision\s*pending/i, ko: '결정·요청', en: 'Decision' },
+            { id: 'decision', re: /결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기|결정이?\s*필요한|결정\s*해야|결정할\s*(것|거|일|업무)|decision\s*pending/i, ko: '결정·요청', en: 'Decision' },
             { id: 'late',  re: /지연|밀린|늦은|늦어진|overdue|delayed/i,              ko: '지연',  en: 'Overdue' },
             // [2026-12-07 실측] "지난주에 완료한 업무 정리해줘" — 일일보고 사흘치만 보고 나머지를 지어냈다. 간트 상태 '완료'(한 일) + 마감이 그 기간
             { id: 'done',  re: /완료한|완료된|완료했|끝낸|끝난|끝냈|마친|마무리한|처리한|completed|finished/i, ko: '완료한', en: 'Completed' },
@@ -110,7 +110,7 @@
                   : /(가장|제일)\s*(늦은|늦게|나중)/.test(s) ? 'lastDue' : /(가장|제일)\s*(이른|빠른|먼저|급한)/.test(s) ? 'firstDue' : '');
         var topM = order ? s.match(/(\d{1,2})\s*(개|건|가지|items?)/) : null, top = topM ? +topM[1] : 0;
         if (order) s = s.replace(/(가장|제일)\s*(늦은|늦게|나중|이른|빠른|먼저|급한)\s*(거|것|업무|일)?|(가장|제일)\s*(오래(된|묵은)?|최근)|오래된\s*(순|것|거|일)?|오래\s*묵은|최근\s*(순|것|거)|oldest|newest|latest/gi, ' ').replace(/\d{1,2}\s*(개|건|가지|items?)/, ' ');
-        if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /핀셋|막힌\s*일|막혀\s*있는|blocked|결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기/i.test(s)) || P.judge.test(s)) return null;
+        if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /핀셋|막힌\s*일|막혀\s*있는|blocked|결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기|결정\s*해야|결정할\s*(것|거|일|업무)/i.test(s)) || P.judge.test(s)) return null;
         // 📔 [2026-12-11 실측] "박용훈이 이번 주 일일보고에 쓴 막힌 일" — 간트에서 찾아 0건. 일일보고는 일일보고 도구(qa_daily_*)로
         if (/일일\s*(업무\s*)?보고|데일리\s*리포트|daily\s*report/i.test(s)) return null;
         // 🚚 [2026-12-11 실측] "SHUFFLER 4.3 이번 달 출하 일정" — 간트 업무 이름에 '출하' 가 없어 0건. 출하·출고 일정은 샘플 출고 이력·메일까지 보는 도구 경로로
