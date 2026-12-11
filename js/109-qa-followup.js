@@ -123,6 +123,8 @@
                 if (RI.length === 1) pick = RI[0]; else if (RI.length && /가장|제일|최고|첫|맨\s*위|top/i.test(pq)) pick = RI[0];
                 var pid = pick ? idOf(pick) : '';
                 if (pid) return { q: q.replace(itM[0], pid + ' ') };
+                // ❓ [2026-12-11 실측] 앞 답이 0건인데 "그거 담당자한테 메일 초안" → 엉뚱한 메일(사외 견적 회신) 초안이 나왔다 — 가리킬 줄이 없으면 되묻는다
+                if (!RI.length && /—\s*0\s*(건|통)|없습니다/.test(String(aI.text || ''))) return { local: T('앞 답에 업무·메일이 없어 "' + itM[1] + '" 가 무엇인지 모르겠습니다 — #G 번호나 업무 이름을 같이 적어 주세요.', 'The previous answer had no rows — please name the task (#G number).') };
             }
         }
         // 🕘 [2026-12-11 실측] "그 중 가장 최근 것 메일 원문 요약해줘" — 그룹웨어 최근 메일 57건으로 샜다. 앞 답 줄 중 날짜가 가장 늦은 줄(날짜를 못 읽으면 첫 줄)
