@@ -917,6 +917,11 @@
             });
             rows.push({ src: src, due: due, mailsIn: mailsIn, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
         });
+        // "LNW 프로젝트 중 …" — 전체 모드로 읽었어도 질문의 고객 말(LNW·AMUSNET·ZITRO…)이 일부 프로젝트에만 들면 그 프로젝트로 좁힌다
+        var custW = (q.toUpperCase().match(/[A-Z][A-Z0-9]{2,}/g) || []).filter(function (w) { return !/^(MVD|TVD|TPR|ESD|PM|HW|SW|ME|AI|SAP|JIRA)$/.test(w); });
+        var rowHay = function (r) { return String((r.src.label || '') + ' ' + (r.src.file || '')).toUpperCase(); };
+        var custHit = custW.filter(function (w) { var n = rows.filter(function (r) { return rowHay(r).indexOf(w) >= 0; }).length; return n > 0 && n < rows.length; });
+        if (custHit.length) rows = rows.filter(function (r) { return custHit.some(function (w) { return rowHay(r).indexOf(w) >= 0; }); });
         var asc = /낮은|적은|덜\s|최저|꼴찌|안\s*된/.test(q);   // "완료율이 가장 낮은" — 오름차순
         rows.sort(function (a, b) { return (asc ? ((a.total ? 0 : 1) - (b.total ? 0 : 1)) || (a[met.id] - b[met.id]) : b[met.id] - a[met.id]) || (b.late - a.late); });
         var dupL = {}; rows.forEach(function (r) { dupL[r.src.label] = (dupL[r.src.label] || 0) + 1; });
@@ -1717,7 +1722,10 @@
                 var pw = (menK && menK.words) || [];
                 // 'AMUSNET>55FLAT>MVD' 처럼 '>' 로 이은 프로젝트 이름(앞 답 표의 줄) — 조각 하나라도 프로젝트 이름이면 통째로 뺀다
                 var isProjTok = function (w) { var u = String(w).toUpperCase(); return />/.test(u) && ((menK && menK.entries && menK.entries.length) || u.split('>').some(function (x) { x = x.trim(); return x && pw.some(function (p) { return p === x || x.indexOf(p) >= 0; }); })); };
-                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !isProjTok(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
+                // 'AMUSNET_FLAT_' 처럼 잘린 파일 이름 — 잡힌 프로젝트 파일 이름 안에 그대로 들면 뺀다
+                var entHay = ((menK && menK.entries) || []).map(function (e) { return String((e.file_name || '') + ' ' + (e.model || '')).toUpperCase(); }).join(' ');
+                var inEnt = function (w) { var u = String(w).toUpperCase().replace(/[_.]+$/, ''); return u.length >= 4 && /[_>]/.test(String(w)) && entHay.indexOf(u) >= 0; };
+                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !isProjTok(w) && !inEnt(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
             }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
