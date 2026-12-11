@@ -45,7 +45,9 @@
         }
         var lines = t.split('\n');
         for (var k = 0; k < lines.length; k++) {
-            var l = lines[k].trim();
+            var raw = lines[k], l = raw.trim();
+            // 번호 줄 아래 들여 쓴 줄(제목·설명)은 그 번호 줄에 붙인다 — "1. **GABKD-5** [열림] …\n   - [E3] 황변 발생"
+            if (rows.length && !rows[rows.length - 1].cells && /^\s{2,}[-*•]?\s*\S/.test(raw) && !/^\s*\d{1,2}[.)]\s/.test(raw)) { rows[rows.length - 1].text += ' ' + l.replace(/^[-*•]\s*/, '').replace(/\*\*/g, ''); continue; }
             if (/^\|.*\|$/.test(l)) {
                 if (/^\|[\s:|-]+\|$/.test(l)) continue;
                 var cells = l.replace(/^\||\|$/g, '').split('|').map(function (c) { return c.replace(/\*\*/g, '').trim(); });
@@ -144,6 +146,23 @@
         }
         return null;
     };
+    // 📧 "#G1043 … 메일 원문 요약해줘" — 열린 프로젝트 줄의 메일 머리·메일 분석 내용·원문 앞부분(AI 0회). 그룹웨어 메일함으로 새지 않게
+    window._qaRowMailAnswer = function (q) {
+        var m = /#G(\d+)/.exec(q);
+        if (!m || !/메일|원문|mail/i.test(q) || !/요약|원문|보여|내용|알려/.test(q)) return null;
+        var gd = window.globalData || [], ci = window.colIdx || {}, row = gd[+m[1]];
+        if (!row || !row._mailRaw) return null;
+        var mr = row._mailRaw, c = ci.content >= 0 ? String(row[ci.content] || '') : '';
+        var L = ['📧 **#G' + m[1] + T(' 업무의 메일', ' mail') + '**', '',
+                 '- ' + T('제목', 'Subject') + ': ' + String(mr.subject || '').slice(0, 120),
+                 '- ' + T('보낸 사람', 'From') + ': ' + String(mr.sender || '').slice(0, 80) + (mr.to ? ' → ' + String(mr.to).slice(0, 80) : ''),
+                 '- ' + T('날짜', 'Date') + ': ' + String(mr.date || '').slice(0, 25)];
+        if (c) { L.push('', '**' + T('메일 분석(간트 상세내용)', 'Mail analysis') + '**'); c.split('\n').forEach(function (l) { l = l.trim(); if (l) L.push('- ' + l.slice(0, 300)); }); }
+        var b = String(mr.body2000 || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+        if (b) { var cut = b.search(/\n\s*(-----Original Message|From:|보낸 사람:|-----원본 메시지|On .{5,60} wrote:)/); if (cut > 80) b = b.slice(0, cut); L.push('', '**' + T('원문 앞부분', 'Body (start)') + '**', '> ' + b.slice(0, 700).replace(/\n/g, '\n> ') + (b.length > 700 ? ' …' : '')); }
+        L.push('', T('_(간트 줄의 메일에서 바로 읽었습니다 — AI 호출 0회. 원문 전체는 #G' + m[1] + ' 의 📧 를 누르세요.)_', '_(From the Gantt row mail — no AI call.)_'));
+        return L.join('\n');
+    };
     function wrap() {
         var orig = window.sendGanttQaMessage;
         if (typeof orig !== 'function' || orig._fuWrapped) return;
@@ -157,6 +176,9 @@
                     window._qaFuOrigQ = q;
                     inp.value = res.q;
                 }
+                var q2 = inp ? inp.value.trim() : q, mailAns = null;
+                try { mailAns = window._qaRowMailAnswer(q2); } catch (e) { mailAns = null; }
+                if (mailAns) { push(q2, mailAns); return; }
             }
             return orig.apply(this, arguments);
         };
