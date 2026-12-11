@@ -312,6 +312,21 @@
         return false;
     }
 
+    function htmlTableText(html) {
+        try {
+            var d = new DOMParser().parseFromString(html, 'text/html'), out = [];
+            d.querySelectorAll('table').forEach(function (tb) {
+                var rows = tb.querySelectorAll('tr'), n = 0;
+                rows.forEach(function (tr) {
+                    if (n >= 30) return;
+                    var cells = [].map.call(tr.children, function (c) { return c.textContent.replace(/\s+/g, ' ').trim(); }).filter(function (c) { return c; });
+                    if (cells.length) { out.push((tr.querySelector('th') ? '▸ ' : '- ') + cells.join(' | ')); n++; }
+                });
+                if (rows.length > 30) out.push('… ' + T('외 ' + (rows.length - 30) + '줄(PC 앱 AI 문답창에 전부 있습니다)', (rows.length - 30) + ' more rows'));
+            });
+            return out.join('\n');
+        } catch (e) { return ''; }
+    }
     /** n 번째 이후의 답 말풍선을 텔레그램 메시지로. 칩 표는 `tgText`(마크다운) 를 쓴다.
      *  `tgSeparate` 말풍선(복사용 글 등)은 **따로 한 통**이 된다 — `messages` 순서대로 보낸다. */
     function collect(n) {
@@ -321,6 +336,8 @@
             if (!m || m.role !== 'ai' || m.pending || m.tgResult) continue;
             if (m.confirmButtonsId) needConfirm = true;
             var t = m.rawHtml ? String(m.tgText || '') : String(m.text || '');
+            // [2026-12-11 실측] "131769 사용처 알려줘" — 행 클릭 칩 표는 tgText 가 없어 "PC 앱에서 볼 수 있습니다" 한 줄만 갔다. 표를 글로 옮긴다(앞 30줄)
+            if (m.rawHtml && !t.trim()) t = htmlTableText(String(m.text || ''));
             if (!t.trim()) { if (m.rawHtml) rawOnly = true; continue; }
             count++;
             if (m.tgSeparate) { groups.push([t]); groups.push([]); }
