@@ -1684,6 +1684,23 @@
                     }
                 }
             }
+            // 📊 [2026-12-11 실측] "LNW 프로젝트 중 이번 주 마감 업무 가장 많은 프로젝트" — AI 가 비교 표를 다시 쓰며 순서를 틀렸다(4건보다 3건을 '가장 많다').
+            //    '<여러 프로젝트> 중 … 가장 많은/적은/높은/낮은 프로젝트' · '프로젝트별 … 건수/몇' 은 비교 표를 바로 보여 준다(AI 0회). 이유·분석·정리 같은 말은 AI 로
+            if (/(프로젝트|플젝)\s*(들\s*)?(중|중에서|가운데)[^?？]*(가장|제일)\s*(많|적|높|낮|큰|작)|(프로젝트|플젝)\s*별[^?？]*(건수|몇|비교|순위|현황)/.test(q)
+                && !/왜|이유|원인|분석|정리|요약|설명|어떻게|대책|추천/.test(q) && window._qaProjectsCompareTool) {
+                var rC = null; try { rC = await window._qaProjectsCompareTool({ q: q }); } catch (e) { rC = null; }
+                if (rC && rC.count > 1) {
+                    var HC = window._ganttQaHistory = window._ganttQaHistory || [];
+                    if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+                    input.value = '';
+                    HC.push({ role: 'user', text: q });
+                    HC.push({ role: 'ai', text: String(rC.summary) + '\n\n' + T('💡 이어서: "그 중 첫 번째 프로젝트 이번 주 마감 업무" · "<프로젝트> 지연 업무" 처럼 물을 수 있습니다.\n_(프로젝트 파일에서 바로 셌습니다 — AI 호출 0회)_', '_(Counted from project files — no AI call.)_'),
+                              route: { cls: 'project', local: true } });
+                    (rC.visual || []).forEach(function (v) { if (v && v.html && window._qaPushVisual) window._qaPushVisual(v.html); });
+                    render(); if (input) input.focus();
+                    return;
+                }
+            }
             if (!parsed && !msParsed) return orig.apply(this, arguments);
             if (parsed && parsed.kind && parsed.kind.needProject && !window._qaIsAllProjects(q)) {
                 var menS = null; try { menS = await window._qaProjMentioned(q); } catch (e) { menS = null; }
