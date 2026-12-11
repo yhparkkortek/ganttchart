@@ -12535,6 +12535,24 @@
                 window._docAttachAdd(PROD_PHOTO_FORM, zone.getAttribute('data-doc-att'), ev.dataTransfer.files);
             });
         });
+        // 🔍 [2026-12-11 사용자 요청 "Summary 제품 사진도 크게 보기"] 그냥 누르면(표시 추가·자르기 중이 아닐 때)
+        //    PARTS 와 같은 크게 보기 창(js/22e `_openImageLightbox`) — 지금 보이는 그림 전부(PDF 는 그려 둔 쪽)를 ‹ › 로 넘긴다.
+        //    ⚠️ 판단은 **캡처 단계**(그림의 onclick 보다 먼저)에서 — 표시 추가 onclick 이 먼저 돌면 '찍는 중' 표시를 지워
+        //       같은 클릭에 크게 보기까지 열렸다(실측).
+        var _ppLb = function () { return !window._docPhotoMarkPlacing && !window._docPhotoCropState; };
+        [].slice.call(list.querySelectorAll('[data-pm-size] > img')).forEach(function (img) {
+            if (_ppLb()) { img.style.cursor = 'zoom-in'; img.title = _t('누르면 크게 보기', 'Click to zoom in'); }
+        });
+        if (!list._ppZoomBound) {
+            list._ppZoomBound = true;
+            list.addEventListener('click', function (ev) {
+                var img = ev.target && ev.target.closest && ev.target.closest('[data-pm-size] > img');
+                if (!img || !_ppLb() || !window._openImageLightbox) return;
+                var all = [].slice.call(list.querySelectorAll('[data-pm-size] > img'));
+                var shots = all.map(function (im) { return { data: im.src }; });
+                window._openImageLightbox(shots, Math.max(0, all.indexOf(img)), _t('제품 사진', 'Product Photo'));
+            }, true);
+        }
         // 옛 base64 사진이 남아 있으면 NAS 로 옮긴다(js/22i) — 옮긴 뒤 이 함수를 다시 불러 첨부로 들어온다
         if (window._prodImgMigrateLegacy) setTimeout(function () { window._prodImgMigrateLegacy(); }, 3000);
     };
