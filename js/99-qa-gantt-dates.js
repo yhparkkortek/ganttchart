@@ -116,7 +116,8 @@
         if (!kind) return null;
         var per = P.periods.find(function (p) { return p.re.test(s); });
         if (!per && kind.id !== 'late' && kind.id !== 'blocked' && kind.id !== 'decision' && kind.id !== 'pinned') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
-        if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로/.test(s) || (kind.id !== 'pinned' && /알람|핀셋/.test(s)) || /(알람|핀셋).{0,6}(걸어|켜\s*줘|꺼\s*줘|켜줘|꺼줘|설정|해제|달아|붙여)/.test(s)) return null;   // 조회가 아니라 쓰기 명령
+        // [2026-12-11 실측] "다음 주 화요일 오후 2시 … 회의 일정 잡아줘" 가 '일정' 조회(0건)로 갔다 — 만들기·잡기 말이면 조회가 아니다
+        if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로|잡아|만들어|생성|넣어\s*줘|예약|작성해|올려\s*줘/.test(s) || (kind.id !== 'pinned' && /알람|핀셋/.test(s)) || /(알람|핀셋).{0,6}(걸어|켜\s*줘|꺼\s*줘|켜줘|꺼줘|설정|해제|달아|붙여)/.test(s)) return null;   // 조회가 아니라 쓰기 명령
         if (/가장|제일|순위|랭킹|비교|많은\s*(사람|프로젝트|담당)|적은\s*(사람|프로젝트)/.test(s)) return null;   // 줄 세우기·견주기는 도구(담당자별·프로젝트 견주기)로
         var person = personOf(s);
         s = window._qaKoAlias ? window._qaKoAlias(s) : s;
