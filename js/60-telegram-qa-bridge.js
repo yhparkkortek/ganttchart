@@ -330,19 +330,21 @@
     /** n 번째 이후의 답 말풍선을 텔레그램 메시지로. 칩 표는 `tgText`(마크다운) 를 쓴다.
      *  `tgSeparate` 말풍선(복사용 글 등)은 **따로 한 통**이 된다 — `messages` 순서대로 보낸다. */
     function collect(n) {
-        var H = hist(), groups = [[]], needConfirm = false, rawOnly = false, count = 0;
+        var H = hist(), groups = [[]], needConfirm = false, rawOnly = false, count = 0, tables = [];
         for (var i = n; i < H.length; i++) {
             var m = H[i];
             if (!m || m.role !== 'ai' || m.pending || m.tgResult) continue;
             if (m.confirmButtonsId) needConfirm = true;
             var t = m.rawHtml ? String(m.tgText || '') : String(m.text || '');
             // [2026-12-11 실측] "131769 사용처 알려줘" — 행 클릭 칩 표는 tgText 가 없어 "PC 앱에서 볼 수 있습니다" 한 줄만 갔다. 표를 글로 옮긴다(앞 30줄)
-            if (m.rawHtml && !t.trim()) t = htmlTableText(String(m.text || ''));
+            if (m.rawHtml && !t.trim()) { var tt = htmlTableText(String(m.text || '')); if (tt) tables.push(tt); }
             if (!t.trim()) { if (m.rawHtml) rawOnly = true; continue; }
             count++;
             if (m.tgSeparate) { groups.push([t]); groups.push([]); }
             else groups[groups.length - 1].push(t);
         }
+        // 표만 있는 답이면 표를 글로 보낸다 — 글 답이 따로 있으면 같은 내용을 두 번 보내게 되니 '표가 더 있다' 안내만
+        if (tables.length && !count) { groups[groups.length - 1].push(tables.join('\n\n')); count++; rawOnly = false; }
         var messages = groups.map(function (g) { return g.join('\n\n'); }).filter(function (s) { return s.trim(); });
         var text = messages.join('\n\n');
         if (text.length > C.maxAnswerChars) {
