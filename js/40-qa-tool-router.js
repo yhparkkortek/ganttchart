@@ -1118,6 +1118,19 @@
             var gsv = out.map(function (o) { return { label: o.model, values: (o.revTotals || []).map(function (t) { return { name: t.rev, value: t.mp, note: t.ratio ? '재료비율 ' + t.ratio : '' }; }) }; }).filter(function (g) { return g.values.length; });
             mcViz = gsv.length ? window._qaViz.grouped({ title: mcSrc.label + ' M.C 합계(MP, USD) — 모델 × 리비전', groups: gsv, prefix: '$', foot: '막대 = 리비전마다 MP M.C 합계 · 판가가 있는 리비전은 재료비율' }) : null;
         }
+        // ⚖️ [2026-12-11 실측] "TVD 와 MVD M.C 차이" — 합계 차이($50.49)만 말하고 "기본 사양 구성 차이로 보인다" 로 끝냈다. 모델이 둘이고 차이·비교를 물으면
+        //    품목(TYPE ▸ ITEM)끼리 MP 금액을 맞대 차이가 큰 순으로 적는다(AI 는 이 숫자로 답한다)
+        if (out.length >= 2 && /차이|비교|다른|다르|vs|대비/i.test(q)) {
+            var A = out[0], B = out[1], key = function (x) { return (x.type + ' ▸ ' + (x.item || x.group || '-')).trim(); };
+            var ma = {}, mb = {}; (A.items || []).forEach(function (x) { ma[key(x)] = (ma[key(x)] || 0) + (x.mpCost || 0); }); (B.items || []).forEach(function (x) { mb[key(x)] = (mb[key(x)] || 0) + (x.mpCost || 0); });
+            var ks = Object.keys(ma).concat(Object.keys(mb)).filter(function (k, i, arr) { return arr.indexOf(k) === i; });
+            var dif = ks.map(function (k) { return { k: k, a: ma[k] || 0, b: mb[k] || 0, d: (ma[k] || 0) - (mb[k] || 0) }; }).filter(function (x) { return Math.abs(x.d) >= 0.01; })
+                .sort(function (x, y) { return Math.abs(y.d) - Math.abs(x.d); });
+            L.push('', '⚖️ 품목별 차이(MP, ' + A.model + ' − ' + B.model + ', 차이가 큰 순 ' + Math.min(10, dif.length) + '/' + dif.length + '줄) — 합계 차이 ' + money((A.mpCost || 0) - (B.mpCost || 0)));
+            dif.slice(0, 10).forEach(function (x, i) { L.push('   ' + (i + 1) + '. ' + x.k + ' : ' + A.model + ' ' + money(x.a) + ' / ' + B.model + ' ' + money(x.b) + ' → ' + (x.d > 0 ? '+' : '−') + money(Math.abs(x.d))); });
+            if (!dif.length) L.push('   (품목별 MP 금액이 같다 — 합계 차이는 품목 이름이 서로 달라 생긴 것일 수 있다)');
+            L.push('   [답할 때] 차이가 큰 품목 3~5개를 근거로 "무엇 때문에 얼마 차이" 를 말하라. 추측("기본 사양 차이로 보인다")으로 끝내지 마라.');
+        }
         if (!out.length) L.push('M.C Table 에 금액이 적힌 리비전이 없다(품목 원가가 비어 있어 재료비율은 계산할 수 없다).');
         salesOnly.forEach(function (o) {
             L.push('■ 모델 ' + o.model + ' — 영업판가만 있음: ' + o.revision + '(판가 적힌 리비전 ' + o.revisions + ', USD) Proto B ' + money(o.protoBCost) + ' · Proto A ' + money(o.protoCost) + ' · MP ' + money(o.mpCost));
