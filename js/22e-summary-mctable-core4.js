@@ -199,8 +199,14 @@ window.renderElecCompareTab = async function(type) {
                     title="${_en ? 'Click to zoom in' : '클릭하면 크게 보기'}"
                     style="max-width:120px; max-height:88px; cursor:pointer; border:1px solid #ced4da; border-radius:4px; object-fit:cover;">`;
             if (images.length > 1) html += `<div id="ep-img-counter-${escapeHtml(type)}-${i}" style="font-size:9.5px; color:#999; margin-top:2px;">1/${images.length}</div>`;
-        } else if (selected[i]) {
+        } else if (selected[i] && !(entry && (entry.files || []).length)) {
             html += `<span style="color:#bbb;">-</span>`;
+        }
+        // 📎 [2026-12-11] 그림이 아닌 파일 — 이름 링크(누르면 새 탭)
+        if (selected[i] && entry && (entry.files || []).length) {
+            html += entry.files.map(function (f) {
+                return `<div style="font-size:11px; margin-top:2px; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><a href="${escapeHtml(f.data || '')}" target="_blank" title="${escapeHtml(f.name || f.nasName || '')}">📄 ${escapeHtml(f.name || f.nasName || '')}</a></div>`;
+            }).join('');
         }
         html += `</td>`;
     }
@@ -459,8 +465,8 @@ window.elecCompareReextract = async function(type, model) {
     //    이미 등록돼 있던 사진은 그대로 유지한다(openAddModal이 방금 빈 슬롯으로 초기화했으므로 덮어씀).
     const lib = window._epLibCache[type] || await window.loadElecPartLibrary(type);
     const existing = window.findElecPartInLibrary(lib, model);
-    if (existing && Array.isArray(existing.images) && existing.images.length) {
-        window._epPendingPhotos = existing.images.filter(Boolean).map(function(im) { return { entry: im, file: null }; });
+    if (existing && ((existing.images || []).length || (existing.files || []).length)) {
+        window._epPendingPhotos = window._epPendingFromEntry(existing);
         window._epOriginalPhotoRefs = window._epPendingPhotos
             .filter(function(p) { return p.entry && p.entry.nasFolder && p.entry.nasName; })
             .map(function(p) { return { nasFolder: p.entry.nasFolder, nasName: p.entry.nasName }; });
@@ -485,7 +491,7 @@ window.elecCompareOpenEditModal = async function(type, model) {
     window._epPendingReextractModel = entry.model;
     window._epEditingOriginalModel = entry.model;
     window._epPendingConnectors = entry.connectors || [];
-    window._epPendingPhotos = (entry.images || []).filter(Boolean).map(function(im) { return { entry: im, file: null }; });
+    window._epPendingPhotos = window._epPendingFromEntry(entry);
     window._epOriginalPhotoRefs = window._epPendingPhotos
         .filter(function(p) { return p.entry && p.entry.nasFolder && p.entry.nasName; })
         .map(function(p) { return { nasFolder: p.entry.nasFolder, nasName: p.entry.nasName }; });
@@ -550,7 +556,7 @@ window.elecCompareOpenAddModal = async function(type) {
                 <div id="ep-add-lib-list" style="margin-top:8px; max-height:320px; overflow-y:auto; border:1px solid #eef1f3; border-radius:6px;"></div>
             </div>
             <div style="padding:12px 16px; flex:1; overflow-y:auto; display:flex; flex-direction:column; min-height:0;">
-                <div style="font-size:12px; font-weight:bold; color:#555; margin-bottom:6px;">📷 ${_en ? 'Photos (saved to the NAS — no limit)' : '사진 (NAS에 저장 — 개수 제한 없음)'}</div>
+                <div style="font-size:12px; font-weight:bold; color:#555; margin-bottom:6px;">📷 ${_en ? 'Photos · files (saved to the NAS — no limit)' : '사진 · 파일 (NAS에 저장 — 개수 제한 없음)'}</div>
                 <div id="ep-img-slots-container" style="display:flex; gap:8px; margin-bottom:12px; flex-shrink:0; flex-wrap:wrap;"></div>
                 <div id="ep-add-extract-label" style="font-size:12px; font-weight:bold; color:#555; margin-bottom:6px;">${_en ? 'Or extract a new item with AI' : '또는 새 항목을 AI로 추출'}</div>
                 <input type="file" id="ep-add-file" style="display:none;" onchange="window._epHandleFileUpload(this)">
@@ -603,18 +609,30 @@ window.elecCompareOpenAddModal = async function(type) {
 //    업로드는 "저장" 버튼을 눌렀을 때(_epSaveNewItem)만 실제로 NAS에 올라간다 — 그래야 파일명에
 //    쓸 모델명이 확정돼 있고, 모달을 취소하면 아무것도 안 올라간 채로 끝난다. 그때까지는 원본
 //    File 객체를 들고 있다가(리사이즈·재압축 없음 — 원본 그대로) blob URL로 미리보기만 한다.
+window._epIsImg = function (f) {
+    if (!f) return false;
+    if (f.isFile) return false;
+    if (f.type) return f.type.indexOf('image/') === 0;
+    return /\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name || f.nasName || '');
+};
+// 라이브러리 항목 → 창의 대기 목록(그림 + 파일)
+window._epPendingFromEntry = function (entry) {
+    const imgs = ((entry && entry.images) || []).filter(Boolean).map(function (im) { return { entry: im, file: null }; });
+    const files = ((entry && entry.files) || []).filter(Boolean).map(function (f) { return { entry: Object.assign({ isFile: true }, f), file: null }; });
+    return imgs.concat(files);
+};
 window._epProcessDroppedImage = function(file, appendAt) {
     if (!file) return;
-    // 📂 [2026-10-30] 예전엔 이미지가 아니면 **조용히 아무 일도 안 일어났다** — 사람은 왜 안 되는지
-    //    알 수 없었다. 여기는 사진 자리라 이미지만 들어가는 게 맞고, 그 사실을 말해 준다.
-    if (!file.type || file.type.indexOf('image/') !== 0) {
-        if (window.showToast) {
-            window.showToast(window._t('⚠️ "' + file.name + '" 은(는) 이미지가 아닙니다 — 이 자리에는 사진(JPG·PNG·GIF·WEBP)만 넣을 수 있습니다. 문서라면 해당 페이지의 [📁 NAS] 로 넣어주세요.',
-                                       '⚠️ "' + file.name + '" is not an image — this slot takes photos only (JPG/PNG/GIF/WEBP). For documents use [📁 NAS] on the relevant page.'), 'warning', 9000);
-        }
+    window._epPendingPhotos = window._epPendingPhotos || [];
+    // 📎 [2026-12-11 사용자 요청 "PARTS 사진 칸도 파일 올리기로"] 그림이 아닌 파일(PDF·문서)도 받는다 — 라이브러리 항목의
+    //    `files` 에 따로 담는다(`images` 는 그림만 — 비교표 썸네일·크게 보기·다른 화면이 images[].data 를 그림으로 쓴다).
+    if (!window._epIsImg(file)) {
+        const item = { entry: { data: URL.createObjectURL(file), name: file.name, type: file.type || '', isFile: true }, file: file };
+        if (appendAt == null || appendAt >= window._epPendingPhotos.length) window._epPendingPhotos.push(item);
+        else window._epPendingPhotos[appendAt] = item;
+        window._epSyncImageSlotsUI();
         return;
     }
-    window._epPendingPhotos = window._epPendingPhotos || [];
     const url = URL.createObjectURL(file);
     const tempImg = new Image();
     tempImg.onload = function() {
@@ -656,14 +674,18 @@ window._epSyncImageSlotsUI = function() {
     const SLOT = 'position:relative; width:104px; height:78px; border:1.5px dashed #ced4da; border-radius:6px; overflow:hidden; background:#f8f9fa; display:flex; align-items:center; justify-content:center; flex-shrink:0;';
     let html = photos.map(function(p, i) {
         const src = p.entry && p.entry.data;
-        return '<div class="ep-img-slot" data-idx="' + i + '" style="' + SLOT + '">'
-            + '<img class="ep-img-preview" src="' + escapeHtml(src || '') + '" style="width:100%; height:100%; object-fit:cover; display:block;">'
+        const isFile = !!(p.entry && p.entry.isFile);
+        const fname = isFile ? (p.entry.name || p.entry.nasName || '') : '';
+        return '<div class="ep-img-slot" data-idx="' + i + '" style="' + SLOT + '"' + (isFile ? ' title="' + escapeHtml(fname) + '"' : '') + '>'
+            + (isFile
+                ? '<a href="' + escapeHtml(src || '') + '" target="_blank" style="display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px; text-decoration:none; color:#555; font-size:10px; text-align:center; word-break:break-all; max-height:100%; overflow:hidden;"><span style="font-size:22px;">📄</span>' + escapeHtml(fname) + '</a>'
+                : '<img class="ep-img-preview" src="' + escapeHtml(src || '') + '" style="width:100%; height:100%; object-fit:cover; display:block;">')
             + '<button type="button" class="ep-img-del-btn" style="position:absolute; top:2px; right:2px; width:18px; height:18px; border:none; border-radius:50%; background:rgba(177,67,47,0.85); color:#fff; font-size:11px; cursor:pointer; line-height:18px; padding:0;">✕</button>'
             + '</div>';
     }).join('');
     html += '<div class="ep-img-add" style="' + SLOT + ' cursor:pointer;">'
         + '<input type="file" multiple style="display:none;">'
-        + '<span style="font-size:22px; color:#bbb;">📷</span>'
+        + '<span style="display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; color:#888; text-align:center;"><span style="font-size:18px;">📎</span>' + escapeHtml(window._t('파일 올리기', 'Upload file')) + '</span>'
         + '</div>';
     container.innerHTML = html;
 
@@ -760,7 +782,7 @@ window._epDeleteLibEntry = async function(type, model) {
         const lib = window._epLibCache[type] || { items: [] };
         return (lib.items || []).find(function(x) { return x.model === model; });
     })();
-    (beingDeleted && beingDeleted.images || []).forEach(function(im) {
+    ((beingDeleted && beingDeleted.images) || []).concat((beingDeleted && beingDeleted.files) || []).forEach(function(im) {
         if (im && im.nasFolder && im.nasName && window._dsDelete) window._dsDelete(im.nasFolder, im.nasName).catch(function () {});
     });
 
@@ -957,9 +979,11 @@ window._epUploadPendingPhotos = async function(type, model) {
         const renamed = new File([p.file], safeName, { type: p.file.type });
         try {
             await window._dsPut(baseFolder, renamed);
-            out.push({ data: window._dsFileUrl(baseFolder, safeName), w: p.entry.w, h: p.entry.h, nasFolder: baseFolder, nasName: safeName });
+            out.push(p.entry.isFile
+                ? { data: window._dsFileUrl(baseFolder, safeName), name: p.file.name, type: p.file.type || '', nasFolder: baseFolder, nasName: safeName, isFile: true }
+                : { data: window._dsFileUrl(baseFolder, safeName), w: p.entry.w, h: p.entry.h, nasFolder: baseFolder, nasName: safeName });
         } catch (e) {
-            if (window.showToast) window.showToast('⚠️ ' + (_en ? 'Photo upload failed: ' : '사진 업로드 실패: ') + e.message, 'warning', 6000);
+            if (window.showToast) window.showToast('⚠️ ' + (_en ? 'File upload failed: ' : '파일 올리기 실패: ') + e.message, 'warning', 6000);
         }
     }
     return out;
@@ -974,11 +998,16 @@ window._epSaveNewItem = async function(type) {
     document.querySelectorAll('#ep-add-preview [data-ep-field]').forEach(function(inp) { specs[inp.dataset.epField] = inp.value; });
 
     const saveBtn = document.getElementById('ep-save-btn');
-    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = _en ? 'Uploading photos…' : '사진 올리는 중…'; }
-    const images = await window._epUploadPendingPhotos(type, model);
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = _en ? 'Uploading files…' : '파일 올리는 중…'; }
+    const uploaded = await window._epUploadPendingPhotos(type, model);
     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = _en ? 'Save' : '저장'; }
+    const images = uploaded.filter(function (im) { return !im.isFile; });
+    const files = uploaded.filter(function (im) { return im.isFile; }).map(function (f) {
+        const o = Object.assign({}, f); delete o.isFile; return o;
+    });
 
     const entry = { model: model, specs: specs, connectors: window._epPendingConnectors || [], images: images };
+    if (files.length) entry.files = files;
     const originalModel = window._epEditingOriginalModel;
     window._epEditingOriginalModel = null;
     const isRename = !!(originalModel && originalModel !== model);
@@ -989,7 +1018,7 @@ window._epSaveNewItem = async function(type) {
 
     // 수정 중 화면에서 빠진 기존 NAS 사진은 고아로 안 남긴다 — 최선 시도, 실패해도 저장은 이미 끝났다.
     (window._epOriginalPhotoRefs || []).forEach(function(ref) {
-        const stillThere = images.some(function(im) { return im.nasFolder === ref.nasFolder && im.nasName === ref.nasName; });
+        const stillThere = uploaded.some(function(im) { return im.nasFolder === ref.nasFolder && im.nasName === ref.nasName; });
         if (!stillThere && window._dsDelete) window._dsDelete(ref.nasFolder, ref.nasName).catch(function () {});
     });
     window._epOriginalPhotoRefs = [];
