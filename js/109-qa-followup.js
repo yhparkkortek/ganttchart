@@ -172,6 +172,84 @@
         L.push('', T('_(간트 줄의 메일에서 바로 읽었습니다 — AI 호출 0회. 원문 전체는 #G' + m[1] + ' 의 📧 를 누르세요.)_', '_(From the Gantt row mail — no AI call.)_'));
         return L.join('\n');
     };
+    // 📌 [2026-12-11 사용자 지적 "도표만 보여주고 끝 — 상세정보·꼬리 질문·요약이 없어 모르는 사람은 못 알아본다"]
+    //    ① "#G1043 자세히" = 그 업무 한 줄의 담당·상태·기간·메일 머리·내용(AI 0회)
+    function gdRow(g) { var gd = window.globalData || []; return gd[g] || null; }
+    function coreOf(row) {
+        var ci = window.colIdx || {}, c = ci.content >= 0 ? String(row[ci.content] || '') : '';
+        var mc = window._mailContentParse ? window._mailContentParse(c) : null;
+        var t = (mc && mc.core) || c.split('\n').filter(function (l) { return l.trim() && !/^\[(출처|담당구분)\]/.test(l); })[0] || '';
+        return String(t).replace(/^\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
+    }
+    window._qaRowDetailAnswer = function (q) {
+        var m = /#G(\d+)/.exec(q);
+        if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워/.test(q)) return null;
+        var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
+        var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
+        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
+        var st = ci.status >= 0 ? String(row[ci.status] || '') : '', stL = window._ganttStatusLabel ? window._ganttStatusLabel(st) : st;
+        var d = function (ts, v) { if (ts) { var x = new Date(ts); return (x.getMonth() + 1) + '/' + x.getDate(); } return String(v || '').slice(0, 10); };
+        var L = ['📌 **#G' + g + ' ' + nm + '**', '',
+                 '- ' + T('담당', 'Owner') + ': ' + (who || '-') + ' · ' + T('상태', 'Status') + ': ' + (stL || '-') + (row._알림 ? ' · 🔔 ' + T('핀셋 알람 켜짐', 'pinned') : ''),
+                 '- ' + T('기간', 'Period') + ': ' + d(row._calcStartTs, ci.start >= 0 ? row[ci.start] : '') + ' ~ ' + d(row._calcPlanTs, ci.plan >= 0 ? row[ci.plan] : '')];
+        var mr = row._mailRaw;
+        if (mr) L.push('- ' + T('메일', 'Mail') + ': ' + String(mr.subject || '').slice(0, 100) + ' (' + String(mr.sender || '').replace(/<.*$/, '').trim().slice(0, 40) + ', ' + String(mr.date || '').slice(0, 16) + ')');
+        var c = ci.content >= 0 ? String(row[ci.content] || '') : '';
+        if (c) { L.push('', '**' + T('내용', 'Details') + '**'); c.split('\n').forEach(function (l) { l = l.trim(); if (l && !/^\[(출처|담당구분)\]/.test(l)) L.push('- ' + l.slice(0, 300)); }); }
+        var nmWho = (/\(([가-힣]{2,4})/.exec(who) || [])[1];
+        L.push('', '💡 ' + T('같이 보면 좋은 것', 'Related'));
+        if (mr) L.push('- #G' + g + ' ' + T('메일 원문 요약해줘', 'mail summary'));
+        L.push('- #G' + g + ' ' + T('알람 켜줘', 'pin alarm'));
+        if (nmWho) L.push('- ' + nmWho + ' ' + T('이번 주 담당 업무', 'tasks this week'));
+        L.push('', T('_(간트 줄에서 바로 읽었습니다 — AI 호출 0회)_', '_(From the Gantt row — no AI call.)_'));
+        return L.join('\n');
+    };
+    //    ② 표로 끝난 결정론 답(간트 표)에 요약·주요 업무 한눈에·이어서 물어보기를 붙인다(AI 0회)
+    function enrichTable(m) {
+        var t = String(m.text || '');
+        if (m.rawHtml || m.viz || m._fuEnriched || !/\|\s*#G\s*\|/.test(t) || /💡/.test(t)) return false;
+        var R = rowsOf({ m: m, text: t }), rows = R.rows, head = R.head || [];
+        if (rows.length < 2 || !head.length) return false;
+        var iWho = head.findIndex(function (h) { return /담당/.test(h); }), iSt = head.findIndex(function (h) { return /상태/.test(h); }), iEnd = head.findIndex(function (h) { return /마감/.test(h); });
+        var byRole = {}, bySt = {}, mailN = 0, ends = [];
+        rows.forEach(function (r) {
+            var c = r.cells || [];
+            if (iWho >= 0) { var role = String(c[iWho] || '').replace(/\(.*$/, '').trim() || '-'; byRole[role] = (byRole[role] || 0) + 1; }
+            if (iSt >= 0) { var s1 = String(c[iSt] || '-'); bySt[s1] = (bySt[s1] || 0) + 1; }
+            if (/📧/.test(r.text)) mailN++;
+            if (iEnd >= 0 && c[iEnd]) ends.push(c[iEnd]);
+        });
+        var top = function (o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, 4).map(function (k) { return k + ' ' + o[k]; }).join(' · '); };
+        var totalM = /—\s*(\d+)\s*건/.exec(t), more = /… 외 (\d+)건/.exec(t);
+        var S = ['📝 **' + T('요약', 'Summary') + '**: ' + T('표에 ' + rows.length + '건', rows.length + ' rows') + (more ? T(' (전체 ' + (rows.length + +more[1]) + '건)', '') : '')
+                 + (Object.keys(byRole).length ? ' · ' + T('담당 ', 'owners ') + top(byRole) : '')
+                 + (Object.keys(bySt).length > 1 ? ' · ' + T('상태 ', 'status ') + top(bySt) : '')
+                 + (mailN ? ' · ' + T('메일에서 온 업무 ' + mailN + '건', mailN + ' from mail') : '')];
+        // 주요 업무 한눈에 — 열린 프로젝트 줄이면 메일 분석 핵심 한 줄
+        var brief = [];
+        rows.slice(0, 5).forEach(function (r) {
+            var id = (/#G(\d+)/.exec(r.text) || [])[1], row = id ? gdRow(+id) : null, core = row ? coreOf(row) : '';
+            if (id && core) brief.push('- #G' + id + ' ' + nameOf(r) + ' — ' + core.slice(0, 90));
+        });
+        if (brief.length) S.push('', '**' + T('주요 업무 한눈에', 'At a glance') + '**', brief.join('\n'));
+        S.push('');
+        var lines = t.split('\n'), at = lines.findIndex(function (l) { return /^\s*\|/.test(l); });
+        if (at < 0) return false;
+        lines.splice(at, 0, S.join('\n'));
+        var firstId = (/#G\d+/.exec(rows[0].text) || [])[0], roleTop = Object.keys(byRole).sort(function (a, b) { return byRole[b] - byRole[a]; })[0];
+        var fu = ['', '💡 ' + T('같이 보면 좋은 것', 'Related')];
+        if (firstId) fu.push('- ' + firstId + ' ' + T('자세히', 'details'));
+        if (firstId && /📧/.test(rows[0].text)) fu.push('- ' + firstId + ' ' + T('메일 원문 요약해줘', 'mail summary'));
+        if (roleTop && roleTop !== '-' && Object.keys(byRole).length > 1) fu.push('- ' + T('위 표에서 ' + roleTop + ' 것만', 'only ' + roleTop));
+        if (fu.length > 2) lines.push(fu.join('\n'));
+        m.text = lines.join('\n'); m._fuEnriched = true;
+        return true;
+    }
+    window._qaEnrichTables = function (from) {
+        var H = window._ganttQaHistory || [], ch = false;
+        for (var i = Math.max(0, from || 0); i < H.length; i++) { var m = H[i]; if (m && m.role === 'ai' && m.route && m.route.local) { try { if (enrichTable(m)) ch = true; } catch (e) { /* 덧붙임이라 실패해도 원래 답 그대로 */ } } }
+        if (ch && window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+    };
     function wrap() {
         var orig = window.sendGanttQaMessage;
         if (typeof orig !== 'function' || orig._fuWrapped) return;
@@ -185,11 +263,16 @@
                     window._qaFuOrigQ = q;
                     inp.value = res.q;
                 }
-                var q2 = inp ? inp.value.trim() : q, mailAns = null;
+                var q2 = inp ? inp.value.trim() : q, mailAns = null, detAns = null;
                 try { mailAns = window._qaRowMailAnswer(q2); } catch (e) { mailAns = null; }
                 if (mailAns) { push(q2, mailAns); return; }
+                try { detAns = window._qaRowDetailAnswer(q2); } catch (e) { detAns = null; }
+                if (detAns) { push(q2, detAns); return; }
             }
-            return orig.apply(this, arguments);
+            var n0 = (window._ganttQaHistory || []).length;
+            var ret = await orig.apply(this, arguments);
+            if (localStorage.getItem('gantt_qa_followup_off') !== '1') window._qaEnrichTables(n0);
+            return ret;
         };
         w._fuWrapped = true;
         // 앞서 감싼 함수의 표식은 그대로(다른 감싸기가 다시 감싸지 않게)

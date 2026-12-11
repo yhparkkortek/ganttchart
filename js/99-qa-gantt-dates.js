@@ -785,6 +785,7 @@
         return String(n || '').replace(/\s*＊AI📧?\s*$/, '').trim();
     }
 
+    window._qaRowNameOf = rowName;   // js/109 이어지는 질문(업무 자세히·표 요약)이 같은 이름 규칙을 쓴다
     /** 한 프로젝트 간트에서 고른다 — { rows:[{g,name,who,start,end,status,done}], mailSkipped, range } */
     /** 업무 한 줄의 담당 이름 — 담당 열 → 구분(→ 그 프로젝트 멤버 이름 "HW(박용훈)") → 직접 지정 → 빈 구분은 PM */
     function whoOf(row, ci, src) {
@@ -799,6 +800,7 @@
         if (!who && (src.meta || {}).프로젝트담당자) who = 'PM(' + String(src.meta.프로젝트담당자).trim() + ')';
         return String(who || '');
     }
+
     window._qaWhoOf = whoOf;
     /** "PM(임희철)"·"HW(조익현,이기준)"·"박용훈" → 사람 이름들(여러 프로젝트를 사람 단위로 합칠 때) */
     function whoNames(w) {
