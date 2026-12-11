@@ -940,7 +940,9 @@
         // [2026-12-11 실측] "STELLAR ESD 관련 업무 상태" — 프로젝트 이름(STELLAR)까지 찾을 말로 써서 6건 중 2건만 걸렸다. 프로젝트를 고르는 데 쓴 말은 뺀다
         if (!String((args && args.keyword) || '').trim() && words.length > 1) {
             var menW = null; try { menW = await window._qaProjMentioned(q); } catch (e) { menW = null; }
-            var pwW = (menW && menW.words) || [];
+            // 실제로 걸린 프로젝트 이름에 든 낱말만 뺀다 — 'OBSIDIAN 27 GLASS BKT' 의 GLASS 는 프로젝트 이름이 아니라 찾을 말(2026-12-11 실측)
+            var hayW = ((menW && menW.entries) || []).map(function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toUpperCase(); }).join(' ');
+            var pwW = ((menW && menW.words) || []).filter(function (w) { return hayW.indexOf(w) >= 0; });
             var w2 = words.filter(function (w) { return pwW.indexOf(String(w).toUpperCase()) < 0 && !window._qaIsAllProjects(w) && !(menW && /^\d{1,3}(\.\d)?["”]?$/.test(w)); });   // 인치 숫자(27)도 프로젝트 고르기에 쓴 말
             if (w2.length) words = w2;
         }
@@ -1489,7 +1491,7 @@
         re: /(최근|요즘|최신|마지막|지난|이번\s*주|이번\s*달|오늘|금일|어제|그제).{0,12}메일|메일.{0,12}(요약|정리|보여|목록|몇\s*개|\d+\s*(개|건|통))|메일\s*(중에|중|가운데|에서).{1,30}(관련|내용|얘기|건|알려|정리|요약|뭐)/,
         // 🔎 [2026-12-10 실측] "STELLAR 메일 중에 UL 인증 관련 최근 내용" 이 그룹웨어 메일함 전체(ZITRO 등 남의 메일)를 뒤졌다 —
         //    '메일 중에 <주제>' 면 그 프로젝트 간트 메일 중 주제 말이 **모두** 든 메일만. 주제 말에서 빼는 말(데이터)
-        topicStop: /^(불량|이슈|문제|건|메일|중에|중|가운데|에서|들어온|받은|온|요청사항|요청|요구사항|사항|관련|관련된|최근|요즘|최신|내용|얘기|건|알려|알려줘|정리|정리해줘|요약|요약해줘|뭐|뭐야|있어|좀|줘|해줘|보여|보여줘|프로젝트|이번|지난|주|달|고객|외부|사외)$/,
+        topicStop: /^(몇|몇건|몇개|몇통|건이야|개야|통이야|건인지|건이나|불량|이슈|문제|건|메일|중에|중|가운데|에서|들어온|받은|온|요청사항|요청|요구사항|사항|관련|관련된|최근|요즘|최신|내용|얘기|건|알려|알려줘|정리|정리해줘|요약|요약해줘|뭐|뭐야|있어|좀|줘|해줘|보여|보여줘|프로젝트|이번|지난|주|달|고객|외부|사외)$/,
         not: /그룹웨어|메일함|받은\s*편지|안\s*읽|읽지\s*않|오늘\s*받은|어제\s*받은|보낸\s*메일|답장|회신|전달|초안|써\s*줘|작성|발송|보내/,
         defN: 5, maxN: 20,
         // 👥 [2026-12-10 실측] "STELLAR 최근 고객 메일 요약해줘" 가 사내 메일(최종석→조일국 등)까지 5통을 냈다 — 이 말이면 보낸 사람이 사외인 메일만
@@ -1592,6 +1594,11 @@
                 var men0 = null;
                 try { men0 = window._qaIsAllProjects(q) ? { all: true } : await window._qaProjMentioned(q); } catch (e) { men0 = null; }
                 if (men0) {
+                    // [2026-12-11 실측] "이번 주 메일 중 STELLAR 고객 요청 몇 건이야" — 주제어에 'stellar' 가 남아 0통. 프로젝트 고르기에 쓴 낱말은 주제에서 뺀다
+                    if (pmParsed.topic && pmParsed.topic.length && men0.entries) {
+                        var hay0 = men0.entries.map(function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toLowerCase(); }).join(' ');
+                        pmParsed.topic = pmParsed.topic.filter(function (w) { return !(/^[a-z][a-z0-9.]{2,}$/.test(w) && hay0.indexOf(w) >= 0); });
+                    }
                     var src0; try { src0 = await sourcesFor(q); } catch (e) { src0 = null; }
                     if (src0 && src0.srcs.length) {
                         var H0 = window._ganttQaHistory = window._ganttQaHistory || [];
