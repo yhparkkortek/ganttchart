@@ -2231,6 +2231,7 @@ ${question}
         for (let k = _H.length - 1, nextCls = null; k >= 0; k--) {
             const mm = _H[k];
             let c = mm.route && mm.route.cls;
+            if (mm.role !== 'user' && /^\s*[🔎🔍]\s*AI\s*추론/u.test(String(mm.text || ''))) c = 'general';   // 'AI 추론(데이터 아님)' 으로 시작하면 추론 답이다(도구 루프를 거쳐도)
             if (!c && mm.role !== 'user' && !mm.error && !mm.pending) {
                 const t = String(mm.text || '');
                 if (!/^\s*[📂📱📄]/u.test(t)) { const hit = _CI.find(function (x) { return x.re.test(t); }); c = hit ? hit.cls : null; }
