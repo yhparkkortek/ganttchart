@@ -1340,7 +1340,7 @@
                 if (nowN) L.push(T('ℹ️ 새로 생긴 건 없지만 지금 ' + parsed.kind.ko + ' 상태인 업무는 ' + nowN + '건입니다 — "' + (srcs.length === 1 ? cell(srcs[0].label).split(' · ')[0] + ' ' : '') + parsed.kind.ko + ' 목록" 으로 물어 보세요.', 'ℹ️ None new, but ' + nowN + ' currently ' + parsed.kind.en + '.'));
             } catch (e) { /* 덧붙임이라 실패해도 그대로 */ }
         }
-        else {
+        else if (all.length) {   // 0건이면 빈 표 머리를 안 그린다(실측: '없습니다' 아래 머리만 남았다 — else 가 바로 위 if 에 붙어 있었다)
             var cols = (multi ? T('프로젝트', 'Project') + ' | ' : '') + (srcs.some(function (s) { return s.open; }) ? '#G | ' : '');
             var hasG = srcs.some(function (s) { return s.open; });
             L.push('', '| ' + cols + T('업무', 'Task') + ' | ' + T('담당', 'Owner') + ' | ' + T('시작', 'Start') + ' | ' + T('마감', 'Due') + ' | ' + T('상태', 'Status') + ' |',
