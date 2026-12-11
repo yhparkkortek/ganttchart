@@ -904,7 +904,7 @@
         var perD = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); }) || (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.id === 'thisWeek'; });
         var rgD = perD ? rangeOf(perD.id, new Date()) : null, rgDue = rgD ? [rgD[0].getTime(), rgD[1].getTime()] : null;
         (got.srcs || []).forEach(function (src) {
-            var h = healthLeaves(src), late = 0, open = 0, tasks = 0, mails = 0, due = 0, mailsIn = 0;
+            var h = healthLeaves(src), late = 0, open = 0, tasks = 0, mails = 0, due = 0, mailsIn = 0, dueMail = 0;
             // 상태(할 일·막힌 일·결정·요청·한 일)는 '프로젝트 점검' 과 같게 리프 전부로, 지연만 메일 행을 뺀다(같은 지연 규칙)
             var done = 0, bl = 0, de = 0;
             h.leaves.forEach(function (x) {
@@ -913,9 +913,10 @@
                 if (x.kind === 'blocked') bl++; if (x.kind === 'decision') de++;
                 if (!x.mail && window._ganttIsOverdue && window._ganttIsOverdue(x.row, src.ci || {}, today)) late++;
                 if (rgDue && !x.mail && x.kind !== 'done' && x.e && x.e >= rgDue[0] && x.e <= rgDue[1]) due++;
+                if (rgDue && x.mail && x.kind !== 'done' && x.e && x.e >= rgDue[0] && x.e <= rgDue[1]) dueMail++;   // 마감 목록(꼬리 질문)은 메일 업무도 보여 주므로 따로 센다
                 if (rgDue && x.mail) { var md = x.row._mailRaw && x.row._mailRaw.date ? day0(new Date(String(x.row._mailRaw.date).replace(' ', 'T'))).getTime() : x.s; if (md && md >= rgDue[0] && md <= rgDue[1]) mailsIn++; }
             });
-            rows.push({ src: src, due: due, mailsIn: mailsIn, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
+            rows.push({ src: src, due: due, dueMail: dueMail, mailsIn: mailsIn, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
         });
         // "LNW 프로젝트 중 …" — 전체 모드로 읽었어도 질문의 고객 말(LNW·AMUSNET·ZITRO…)이 일부 프로젝트에만 들면 그 프로젝트로 좁힌다
         var custW = (q.toUpperCase().match(/[A-Z][A-Z0-9]{2,}/g) || []).filter(function (w) { return !/^(MVD|TVD|TPR|ESD|PM|HW|SW|ME|AI|SAP|JIRA)$/.test(w); });
@@ -938,10 +939,10 @@
         var L = ['📊 **' + T('프로젝트 ' + rows.length + '개 비교', rows.length + ' projects') + '** — ' + T('정렬: ', 'sorted by ') + met.ko + (asc ? T(' 낮은 순', ' asc') : T(' 높은(많은) 순', ' desc')),
                  '', '| ' + T('프로젝트', 'Project') + ' | ' + T('업무', 'Tasks') + ' | ' + T('할 일', 'Todo') + ' | ' + T('막힌 일', 'Blocked') + ' | ' + T('결정·요청', 'Decision') + ' | ' + T('지연', 'Late') + ' | ' + T('완료율', 'Done %') + ' |' + (dueCol ? ' ' + (met.id === 'mailsIn' ? T('메일', 'Mail') : T('마감', 'Due')) + ' |' : ''),
                  '|---|---|---|---|---|---|---|' + (dueCol ? '---|' : '')];
-        rows.slice(0, 40).forEach(function (r) { L.push('| ' + nm(r) + ' | ' + r.total + ' | ' + r.todo + ' | ' + r.blocked + ' | ' + r.decision + ' | ' + r.late + ' | ' + r.rate + '% |' + (dueCol ? ' ' + r[met.id] + ' |' : '')); });
+        rows.slice(0, 40).forEach(function (r) { L.push('| ' + nm(r) + ' | ' + r.total + ' | ' + r.todo + ' | ' + r.blocked + ' | ' + r.decision + ' | ' + r.late + ' | ' + r.rate + '% |' + (dueCol ? ' ' + r[met.id] + (met.id === 'due' && r.dueMail ? ' (+' + T('메일 ', 'mail ') + r.dueMail + ')' : '') + ' |' : '')); });
         if (rows.length) { var top = rows[0]; L.push('', T('➡️ ' + met.ko + (asc ? ' 가 가장 낮은' : ' 가 가장 많은') + ' 프로젝트: **' + nm(top) + '** (' + top[met.id] + (met.id === 'rate' ? '%' : '건') + ')', '➡️ Top: ' + nm(top))); }
         if (met.id === 'mailsIn') L.push(T('ℹ️ 메일 업무 = 메일 분석이 간트에 넣은 행 중 메일 날짜가 그 기간인 것(그룹웨어 메일함 전체가 아님).', 'ℹ️ Mail tasks by mail date.'));
-        else if (dueCol) L.push(T('ℹ️ 마감 = 그 기간에 완료일이 든 미완료 업무(메일에서 들어온 행 제외). 업무 목록은 "<프로젝트> ' + (perD ? perD.ko : '') + ' 마감 업무" 로 물어 주세요.', 'ℹ️ Due = open tasks whose end date is in the period.'));
+        else if (dueCol) L.push(T('ℹ️ 마감 = 그 기간에 완료일이 든 미완료 업무(메일에서 들어온 행 제외, 괄호 안 +메일 N = 같은 기간에 끝나는 메일 업무 — 업무 목록에는 같이 나옵니다). 업무 목록은 "<프로젝트> ' + (perD ? perD.ko : '') + ' 마감 업무" 로 물어 주세요.', 'ℹ️ Due = open tasks whose end date is in the period.'));
         L.push('', T('ℹ️ 간트 리프 업무 기준(프로젝트 점검과 같은 셈). 지연 = 마감이 지난 미완료, 메일에서 들어온 행(사건)은 지연에서 뺍니다.', 'ℹ️ Leaf tasks; mail rows excluded from late.'));
         if (got.note) L.push(got.note);
         var vz = [];
