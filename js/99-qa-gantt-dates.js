@@ -1586,13 +1586,13 @@
             }
             var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0); });
             var repliedN = 0;
-            if (pp.unreplied) arr = arr.filter(function (g) { var od = ours[normS(g.subj)]; var mine = od && g.d && od >= g.d.getTime(); if (mine) repliedN++; return !mine; });
             var allN = arr.length, rg = null;
             if (pp.period) {
                 var t0 = day0(new Date());
                 rg = pp.period.id === 'lastmonth' ? [new Date(t0.getFullYear(), t0.getMonth() - 1, 1), new Date(t0.getFullYear(), t0.getMonth(), 0)] : rangeOf(pp.period.id, t0);
                 if (rg) arr = arr.filter(function (g) { var x = g.d ? day0(g.d).getTime() : 0; return x && x >= rg[0].getTime() && x <= rg[1].getTime(); });
             }
+            if (pp.unreplied) arr = arr.filter(function (g) { var od = ours[normS(g.subj)]; var mine = od && g.d && od >= g.d.getTime(); if (mine) repliedN++; return !mine; });   // 기간으로 거른 뒤에 센다
             if (need.length && !arr.length) { skipped.push(src.label); return; }
             var rgTxt = rg ? pp.period.ko + ' (' + ymd(rg[0].getTime()) + (rg[0].getTime() !== rg[1].getTime() ? '~' + ymd(rg[1].getTime()) : '') + ') ' : '';
             L.push('📧 **' + cell(src.label) + '** ' + rgTxt + (pp.topic && pp.topic.length ? '"' + pp.topic.join(' ') + '" ' : '') + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T(rg ? '메일 ' : '최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (' + (rg ? '그 기간 ' + arr.length + '통 · ' : '') + '간트에 들어온 메일 ' + allN + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
