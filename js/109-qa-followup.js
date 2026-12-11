@@ -286,7 +286,7 @@
     };
     window._qaRowDetailAnswer = function (q) {
         var m = /#G(\d+)/.exec(q);
-        if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워|왜|원인|이유|늦어/.test(q)) return null;
+        if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워|왜|원인|이유|늦어|캘린더|일정|공지|등록|초안|넣어|써\s*줘/.test(q)) return null;
         var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
         var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
         var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
