@@ -965,7 +965,9 @@
     //    간트 업무 이름·상세내용에서 낱말을 찾는다(열린·이름 걸린·내·전체 프로젝트 — sourcesFor 규칙 그대로, AI 0회).
     window.QA_TASK_SEARCH = window.QA_TASK_SEARCH || {
         stop: /^(전체|모든|모두|프로젝트|플젝|전부|에서|관련|관련된|업무|일|작업|찾아줘|찾아|검색|검색해줘|보여줘|알려줘|있는|들어간|포함|포함된|내용|간트|이|그|중|중에|것|거|목록|리스트|줘|좀|해줘|우리|팀|진행|중인|완료|포함해서|내|나의|뭐|뭐가|있어|있나|있는지|이번|다음|지난|주|달|오늘|내일|어제|금주|차주|상황|현황|어디까지|됐어|되었어|진척|상태|상태는|뭐야|건|업무들|일들)$/,
-        maxRows: 40
+        maxRows: 40,
+        // [2026-12-11 실측] "STELLAR 이번 주 회의록 있어?" — 게시판에서 다른 프로젝트 회의록을 가져왔다. 같은 뜻 말은 하나만 맞아도 걸린다(데이터)
+        syn: { '회의록': ['회의록', '회의', '미팅', 'minutes', 'meeting', 'weekly call', 'weekly meet'], '회의': ['회의록', '회의', '미팅', 'minutes', 'meeting'] }
     };
     window._qaTaskSearchTool = async function (args) {
         var q = String((args && args.q) || ''), P = window.QA_TASK_SEARCH;
@@ -995,7 +997,7 @@
                 var row = gd[i]; if (!row || row._level === undefined) continue;
                 var name = rowName(row, ci), body = ci.content >= 0 ? String(row[ci.content] || '') : '';
                 var hay = (name + ' ' + body).toLowerCase();
-                if (!lw.every(function (w) { return kwHit(hay, w); })) continue;
+                if (!lw.every(function (w) { return ((P.syn || {})[w] || [w]).some(function (x) { return kwHit(hay, x); }); })) continue;
                 var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
                 var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
                 var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
@@ -1680,6 +1682,7 @@
             var parsed = window._qaGanttDatesParse(q), msParsed = parsed ? null : window._qaMilestoneParse(q);
             // 🔎 [2026-12-11 실측] "STELLAR ESD 관련 업무 상태" — AI 가 낱말 검색 표를 버리고 "6건 모두 할 일" 한 줄로 끝냈다.
             //    '<낱말> 관련 업무 (상태·현황·목록…)' 이고 프로젝트 이름이 걸리면 표를 바로 보여 준다(AI 0회). 정리·요약·원인 같은 말은 AI 로(옛 경로)
+            if (!parsed && !msParsed && /(회의록|minutes|미팅\s*노트)\s*(은|이|는)?\s*(있|뭐|목록|보여|알려|찾아|리스트)?[^정요분]{0,6}$/i.test(q) && !/정리|요약|분석|작성|써/.test(q)) q = q.replace(/\s*(은|이|는)?\s*(있어|있나|있니|뭐야|뭐|목록|보여\s*줘|알려\s*줘|찾아\s*줘|리스트)?\s*[?？]?\s*$/, '') + ' 관련 업무';
             if (!parsed && !msParsed && /관련(된)?\s*(업무|일|작업)\s*(들)?\s*(상태|현황|목록|리스트|뭐|뭐야|뭐\s*있|있어|보여|알려|찾아|전부|다)?\s*[?？]?\s*(줘|요)?\s*$/.test(q)
                 && !/정리|요약|분석|원인|진행\s*상황|경과|설명|왜|어떻게|추가|등록|삭제|수정|바꿔|알람/.test(q)) {
                 var menT = null; try { menT = window._qaIsAllProjects(q) ? { all: true } : await window._qaProjMentioned(q); } catch (e) { menT = null; }
