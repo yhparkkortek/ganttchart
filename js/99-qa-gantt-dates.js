@@ -1555,7 +1555,9 @@
         var unrep = /(답장|회신|답)\s*(을|를)?\s*(안|못)\s*(한|했|된|보낸)|미회신|회신\s*(안|전)|답장\s*(안|전)/.test(q);
         if (!P.re.test(q) || (P.not.test(q) && !unrep)) return null;
         // 🔥 [2026-12-11 실측] "STELLAR 이번 주 들어온 메일 중 가장 급한 것" — '가장 급한' 을 주제로 읽어 56통 중 0통이라 답했다. 고르기·판단을 묻는 말은 AI 가(메일 목록은 미리 조회로 받는다)
-        if (/가장|제일|급한|급하|중요한|중요도|우선|위험한|심각/.test(q)) return null;
+        // ↩ 단 '답 안 한 것' 은 회신 확인을 코드가 해야 하니 그대로 두고, '가장 오래' 면 오래된 순으로 하나(실측: 이 가드에 막혀 회신 확인 없이 받은편지함 첫 메일을 답했다)
+        var oldest = /(가장|제일)\s*오래/.test(q);
+        if (!(unrep && (oldest || !/급한|급하|중요|위험|심각/.test(q))) && /가장|제일|급한|급하|중요한|중요도|우선|위험한|심각/.test(q)) return null;
         var m = q.match(/(\d{1,2})\s*(개|건|통)/);
         var topic = [], tm = /메일\s*(중에|중|가운데|에서)\s*(.+)$/.exec(q);
         // [2026-12-11 실측] "STELLAR 비포장 진동 불량 관련 메일 요약" — 주제를 못 읽고 최근 메일 5통(JIRA 알림)을 냈다. '<주제> 관련 메일' 도 주제로
@@ -1573,7 +1575,7 @@
         if (unrep) topic = topic.filter(function (w) { return !/^(답장|회신|답|안|못|한|했|된|것|거|미회신|보낸|안한|못한)$/.test(w); });
         // 📊 [2026-12-11 실측] "STELLAR 지난달 대비 이번 달 메일 업무 늘었어?" — 이번 달 메일 목록 20통을 늘어놓고 비교는 안 했다. 비교 말이면 두 기간 개수를 나란히
         var cmp = /대비|비교|늘었|줄었|많아졌|적어졌|증가|감소|차이/.test(q) ? (/주/.test(q) && !/달|월/.test(q) ? 'week' : 'month') : '';
-        return { compare: cmp, n: (askCount || (per && !m) || unrep) ? P.maxN : Math.min(P.maxN, m ? +m[1] : P.defN), count: askCount, ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per, unreplied: unrep };
+        return { oldest: oldest && unrep, compare: cmp, n: (askCount || (per && !m) || unrep) ? P.maxN : Math.min(P.maxN, m ? +m[1] : P.defN), count: askCount, ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per, unreplied: unrep };
     };
     window._qaProjectMailAnswer = function (pp, srcs, note, q) {
         var L = [], skipped = [];
@@ -1644,6 +1646,7 @@
                 if (rg) arr = arr.filter(function (g) { var x = g.d ? day0(g.d).getTime() : 0; return x && x >= rg[0].getTime() && x <= rg[1].getTime(); });
             }
             if (pp.unreplied) arr = arr.filter(function (g) { var od = ours[normS(g.subj)]; var mine = od && g.d && od >= g.d.getTime(); if (mine) repliedN++; return !mine; });   // 기간으로 거른 뒤에 센다
+            if (pp.oldest) { arr = arr.slice().reverse(); pp.n = 1; }   // '가장 오래 답 안 한 것' — 오래된 것 하나
             if (need.length && !arr.length) { skipped.push(src.label); return; }
             var rgTxt = rg ? pp.period.ko + ' (' + ymd(rg[0].getTime()) + (rg[0].getTime() !== rg[1].getTime() ? '~' + ymd(rg[1].getTime()) : '') + ') ' : '';
             L.push('📧 **' + cell(src.label) + '** ' + rgTxt + (pp.topic && pp.topic.length ? '"' + pp.topic.join(' ') + '" ' : '') + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T(rg ? '메일 ' : '최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (' + (rg ? '그 기간 ' + arr.length + '통 · ' : '') + '간트에 들어온 메일 ' + allN + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
