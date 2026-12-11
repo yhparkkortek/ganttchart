@@ -36,7 +36,7 @@ CALLS = []
 
 def _stub(kind, raise_exc=None):
     def fn(mail_user, mail_pw, start_dt, end_dt, scan_limit,
-           keyword, keyword_from, keyword_body, stage_dir=None, host=None):
+           keyword, keyword_from, keyword_body, stage_dir=None, host=None, **kw):   # kw: 2026-12-11 sinceUid 인자
         CALLS.append({'kind': kind, 'host': host})
         if raise_exc is not None:
             raise raise_exc

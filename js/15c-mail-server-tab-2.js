@@ -481,6 +481,7 @@ window.msForceRefetchForTest = async function() {
 
     try {
         localStorage.removeItem(MS_LAST_AUTO_FETCH_KEY);
+        localStorage.removeItem(window.MS_IMAP_UID_KEY || 'ms_imap_uid_v1');   // 처음부터 다시 받는 시험 — 받은 자리 기억도 지운다
         localStorage.removeItem(MS_QUEUE_STORAGE_KEY);
         window._msResults = [];
         const listEl = document.getElementById('ms-result-list');
@@ -750,7 +751,7 @@ window.openMailAutoConfigModal = async function(opts) {
     }
 
     // 값 채우기
-    document.getElementById('mac-interval').value = window.getMailAutoInterval ? window.getMailAutoInterval() : 30;
+    document.getElementById('mac-interval').value = window.getMailAutoInterval ? window.getMailAutoInterval() : 10;
     document.getElementById('mac-collect-completed').checked = window.getMailAutoCollectCompleted ? window.getMailAutoCollectCompleted() : false;
     document.getElementById('mac-cleanup-auto').checked = (window.getInboxCleanupMode ? window.getInboxCleanupMode() : 'keep') === 'auto';
     { const kd = document.getElementById('mac-done-keep-days'); if (kd) kd.value = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : 1; }
@@ -1022,10 +1023,10 @@ window.msShowDiscardedModal = function() {
     window._msToggleQueueModal('discarded');
 };
 
-// ─── [메일 자동처리 ①] 스케줄러 — 1분마다 체크, 설정된 주기(기본 30분) 경과 시에만 실행 ──
+// ─── [메일 자동처리 ①] 스케줄러 — 1분마다 체크, 설정된 주기(기본 10분) 경과 시에만 실행 ──
 window._startMailAutoScheduler = function() {
     setInterval(function() {
-        const intervalMin = window.getMailAutoInterval ? window.getMailAutoInterval() : 30;
+        const intervalMin = window.getMailAutoInterval ? window.getMailAutoInterval() : 10;
         const lastAt = localStorage.getItem(MS_LAST_AUTO_FETCH_KEY);
         let elapsedMin = lastAt ? (Date.now() - new Date(lastAt).getTime()) / 60000 : Infinity;
         // 🐛 [2026-10-22] 마지막 수집 시각이 **미래**면 elapsedMin 이 음수라 조건이 영영 참이 되지

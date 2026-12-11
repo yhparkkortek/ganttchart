@@ -1307,8 +1307,8 @@ window._tiEnsureFetchBtn = function() {
         b.id = 'inbox-fetch-btn';
         b.type = 'button';
         b.className = 'ti-fetch ep-theme-hover-btn';
-        b.title = _en ? 'Fetch new mail now and analyze it into the inbox (no need to wait for the collection interval)'
-                      : '수집 주기를 기다리지 않고 지금 새 메일을 받아 분석해 보관함에 넣습니다';
+        b.title = _en ? 'Fetch new mail and groupware approval documents now (no need to wait for the collection interval)'
+                      : '수집 주기를 기다리지 않고 지금 새 메일과 그룹웨어 결재 문서를 받아 보관함에 넣습니다';
         const sb = document.querySelector('#inbox-search-bar .hdr-find-btn');
         b.style.cssText = sb ? sb.style.cssText
             : 'height:28px; box-sizing:border-box; padding:0 10px; background:#e0f5f7; color:#00707d; border:none; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; white-space:nowrap;';
@@ -1325,6 +1325,12 @@ window._tiFetchNow = async function() {
     if (!window._autoMailFetchTick) return;
     const _en = window._t && window._t('a', 'b') === 'b';
     const toast = function(m, k) { if (window.showToast) window.showToast(m, k || 'info'); };
+    // 📋 [2026-12-11 사용자 요청 "결재 문서 가져오기도 받기와 동시에"] 그룹웨어 결재 문서도 같이 — 메일과 따로 돌므로 기다리지 않는다.
+    //    사람이 누른 것이라 요약 줄 [📋 결재 가져오기] 와 같게 manual(필요하면 그룹웨어 로그인 1회, 결과는 js/75 가 알린다).
+    if (window.approvalIntakeRun && !(window._approvalIntakeBusy && window._approvalIntakeBusy())) {
+        Promise.resolve().then(function() { return window.approvalIntakeRun({ manual: true }); })
+            .catch(function(e) { console.warn('[inbox] 받기 — 결재 가져오기 실패', e); });
+    }
     if (window._msAutoTickRunning) { toast(_en ? '⏳ Already fetching — it will finish shortly.' : '⏳ 이미 받는 중입니다 — 끝나면 보관함에 들어옵니다.'); return; }
     const t0 = Date.now();
     window._msAutoSkip = null;

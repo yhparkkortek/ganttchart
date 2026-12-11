@@ -455,6 +455,7 @@ window._msCredentials = function () {
 //    그런데 자동수집만 **1분마다 무한 재시도**하고 있었다. 한 번 거부당하면 사람이 설정을
 //    다시 저장할 때까지 멈춘다. 푸는 곳은 알람 설정 저장(`saveSmtpConfig`) 한 곳.
 window.MS_AUTH_BLOCK_KEY = 'ms_auth_block_v1';
+window.MS_IMAP_UID_KEY = 'ms_imap_uid_v1';   // 📬 [2026-12-11] 자동수집이 끝까지 처리한 IMAP UID {user, host, uv, uid}
 window._msAuthBlock = function () {
     try { return JSON.parse(localStorage.getItem(window.MS_AUTH_BLOCK_KEY) || 'null'); }
     catch (e) { return null; }
@@ -1660,6 +1661,12 @@ window._autoMailFetchTick = async function() {
             'Last auto-collection (' + _skipFrom + ') is old — fetching only the last ' + _catch + ' days (' + startDate + '~). Fetch older mail from the Mail Server tab.'), 'info', 10000);
     }
     const endDate    = fmt(new Date());
+    // 📬 [2026-12-11 사용자 요청 "새 메일만 받기"] 지난번에 끝까지 처리한 IMAP UID — 그보다 새 메일만 받는다(백엔드 _fetch_mail_imap).
+    //    같은 계정·같은 받는 서버일 때만 쓰고, 기억은 이 틱이 **끝까지 처리했을 때만** 바꾼다(finally). 옛 백엔드는 이 값을 무시한다.
+    const _recvHost = ((window.loadAlarmSettings ? window.loadAlarmSettings() : {}).smtp || {}).recvHost || '';
+    let _uidMem = null;
+    try { _uidMem = JSON.parse(localStorage.getItem(window.MS_IMAP_UID_KEY) || 'null'); } catch (e) { _uidMem = null; }
+    if (!_uidMem || _uidMem.user !== savedUser || (_uidMem.host || '') !== _recvHost) _uidMem = null;
 
     try {
         const res = await fetch(`${MS_SERVER_URL}/fetch-mail`, {
@@ -1671,7 +1678,9 @@ window._autoMailFetchTick = async function() {
                 keyword: '', keywordFrom: '', keywordBody: '',
                 maxCount: 500,
                 protocol: window._msShouldForcePop3() ? 'pop3' : '',
-                recvHost: ((window.loadAlarmSettings ? window.loadAlarmSettings() : {}).smtp || {}).recvHost || ''
+                recvHost: _recvHost,
+                sinceUid: _uidMem ? _uidMem.uid : null,
+                uidValidity: _uidMem ? _uidMem.uv : null
             })
         });
         const data = await res.json();
@@ -1709,6 +1718,10 @@ window._autoMailFetchTick = async function() {
             if (data.fallback) console.info('[메일 자동수집] POP3로 폴백:', data.fallback);
         }
         _res.fetched = (data.data || []).length;
+        if (data.uidValidity && data.maxUid != null) {
+            _res.uidNext = { user: savedUser, host: _recvHost, uv: String(data.uidValidity), uid: Number(data.maxUid) || 0 };
+            _res.uidFiltered = !!data.uidFiltered;
+        }
         if (!data.data || !data.data.length) {
             localStorage.setItem(MS_LAST_AUTO_FETCH_KEY, new Date().toISOString());
             _res.done = true;
@@ -1956,6 +1969,8 @@ window._autoMailFetchTick = async function() {
     } finally {
         window._msAutoTickRunning = false; // 다음 스케줄러 틱이 다시 실행될 수 있도록 항상 해제
         window._msAutoSetProgress(null);
+        // 📬 끝까지 처리한 틱만 "여기까지 받았다"를 기억한다 — 중간에 실패하면 다음 틱이 같은 범위를 다시 받는다
+        if (_res.done && _res.uidNext) { try { localStorage.setItem(window.MS_IMAP_UID_KEY, JSON.stringify(_res.uidNext)); } catch (e) { /* 공간 부족이어도 수집은 계속 — 다음에 오늘 전체를 받을 뿐 */ } }
     }
 };
 

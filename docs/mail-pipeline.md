@@ -715,6 +715,14 @@ AI 매칭(`_msBuildProjectMatchSection` → `_msResolveAiProjectMatch`)을 js/61
 "🧪 테스트 재수집"(기록을 지우고 처음부터 다시 받아 AI 를 또 돌림)과 다르다.
 
 **안 한 것**: AI 분석 전에 카드부터 넣기(프로젝트 없는 카드가 깜빡이고, 사람 배치·분석 결과가 엇갈리고, NAS 쓰기 2배).
-**다음 후보**: 백엔드가 마지막 UID 를 기억해 새 메일만 받기 → 그 뒤에야 기본 주기를 10분으로 줄일 만하다(지금 방식으로 줄이면 매번 오늘 메일 전체를 받는다).
-검증 `tests/inbox-fetch-now.html` 19/19(진짜 renderTaskInbox·버튼·틱, 가짜는 /fetch-mail·AI·색인 캐시·우선순위 설정·프로젝트 쓰기·NAS 동기화). 돌연변이(분석 진행 표시 끊기) → 18/19.
+📋 같은 날 사용자 요청으로 [받기] 는 **그룹웨어 결재 문서 가져오기도 같이** 돌린다(`approvalIntakeRun({manual:true})`, 기다리지 않음 — 돌고 있으면 또 안 부름).
+
+### 📬 새 메일만 받기 + 기본 주기 10분 (같은 날 사용자 요청)
+- 백엔드 `/fetch-mail` 이 `sinceUid`·`uidValidity` 를 받으면 IMAP 에서 그 UID 보다 큰 메일만 본문을 받는다(`_fetch_mail_imap`). 응답에 `uidValidity`·`maxUid`·`uidFiltered`(+`uidFailed`).
+  UIDVALIDITY 가 다르면 기억을 안 믿고 전부 받는다 · 받다가 실패한 메일이 있으면 `maxUid` 를 그 앞까지만 준다(다음에 다시 받음) · POP3 경로엔 안 싣는다(예전처럼 오늘 전체).
+- 앱(js/15b 자동수집 틱)은 `ms_imap_uid_v1` {user, host, uv, uid} 를 보내고, **틱이 끝까지 처리했을 때만**(finally, `_res.done`) 새 값을 적는다. 계정·받는 서버가 바뀌면 안 쓴다. 🧪 테스트 재수집은 이 기억도 지운다.
+- 기본 주기 30 → **10분**(`MAIL_AUTO_INTERVAL_DEFAULT`, js/22b). 옛 설정 창이 저장 때 기본값 '30' 을 적어 두었으므로 그 값만 한 번 지운다(`mail_interval_v2`) — 사람이 고른 10·15·60 은 그대로.
+- ⚠️ 백엔드 재시작 전엔 `sinceUid` 를 무시하고 예전처럼 오늘 전체를 받는다(앱은 그대로 걸러 내므로 동작은 같고 느리기만 하다).
+- 검증 `python -I -X utf8 tests/test_mail_since_uid.py` 18/18(가짜는 imaplib.IMAP4_SSL 하나) · `tests/inbox-fetch-now.html` 27/27 · 돌연변이(처리 실패여도 기억 갱신) → 26/27.
+검증(1차) `tests/inbox-fetch-now.html` 19/19(진짜 renderTaskInbox·버튼·틱, 가짜는 /fetch-mail·AI·색인 캐시·우선순위 설정·프로젝트 쓰기·NAS 동기화). 돌연변이(분석 진행 표시 끊기) → 18/19.
 ⚠️ 실제 앱 헤더에서 눈으로는 안 봤다 — js/19 가 ✕ 를 창 버튼 묶음으로 옮기므로 버튼은 그 묶음 맨 앞(붙이기 아이콘 왼쪽)에 들어간다.

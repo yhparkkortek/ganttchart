@@ -1398,8 +1398,20 @@ window.refreshAutoRegisterButton = window.refreshMailModeButton;
 
 // 💡 수집 주기 (분). 기본값 30분 — POP3 서버 로그인 부하 고려한 보수적 시작값.
 //    ①번 자동 트리거 구현 시 이 값을 setInterval 주기로 사용 예정 (지금은 저장만 함)
+// ⏱ [2026-12-11 사용자 결정] 기본 30분 → 10분 — 자동수집이 새 메일만 받게 된 뒤라(js/15b sinceUid) 자주 돌아도 가볍다.
+//    예전 설정 창은 저장할 때 기본값 30 을 그대로 적어 두었으므로, 그 '30' 은 한 번만 지워 새 기본값을 따르게 한다
+//    (사람이 일부러 고른 10·15·60 은 그대로). 표시 `mail_interval_v2`.
+window.MAIL_AUTO_INTERVAL_DEFAULT = 10;
+(function () {
+    try {
+        if (!localStorage.getItem('mail_interval_v2')) {
+            if (localStorage.getItem('mail_auto_process_interval_min') === '30') localStorage.removeItem('mail_auto_process_interval_min');
+            localStorage.setItem('mail_interval_v2', '1');
+        }
+    } catch (e) { /* 저장소를 못 쓰면 기본값으로 돈다 */ }
+})();
 window.getMailAutoInterval = function() {
-    return parseInt(localStorage.getItem('mail_auto_process_interval_min'), 10) || 30;
+    return parseInt(localStorage.getItem('mail_auto_process_interval_min'), 10) || window.MAIL_AUTO_INTERVAL_DEFAULT;
 };
 
 // 💡 [2026-08-29 신규] "완료된 프로젝트도 메일 자동매칭 대상에 포함할지" — 개인별 로컬 설정

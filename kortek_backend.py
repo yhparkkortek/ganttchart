@@ -681,7 +681,8 @@ def _mail_parse_entry(raw, mail_user, start_dt, end_dt,
 
 
 def _fetch_mail_imap(mail_user, mail_pw, start_dt, end_dt, scan_limit,
-                     keyword, keyword_from, keyword_body, stage_dir=None, host=None):
+                     keyword, keyword_from, keyword_body, stage_dir=None, host=None,
+                     since_uid=None, uid_validity=None, meta=None):
     """IMAPS로 받는다. 서버 SEARCH로 날짜를 먼저 걸러 받을 통수를 줄인다.
     ⚠️ 키워드는 서버에 맡기지 않고 기존 matches_keyword로 거른다 — IMAP SEARCH의 한글
     charset 처리가 서버마다 달라서, 검색 결과가 조용히 달라지는 위험을 피한다."""
@@ -697,12 +698,39 @@ def _fetch_mail_imap(mail_user, mail_pw, start_dt, end_dt, scan_limit,
         if typ != 'OK':
             raise RuntimeError(f'IMAP SEARCH 실패: {typ}')
         uids = (data[0] or b'').split()
+        # 📬 [2026-12-11 사용자 요청 "새 메일만 받기"] 자동수집은 예전엔 매번 **오늘 메일 전체를 본문까지**
+        #    다시 받았다(실측 6~21초·400KB~1.1MB, 앱이 받은 뒤 걸러 냈다). 앱이 지난번에 끝까지 처리한 UID 를
+        #    보내 오면 그보다 큰 UID 만 받는다. UID 는 UIDVALIDITY 가 같을 때만 같은 메일을 가리키므로
+        #    값이 다르면(메일함이 다시 만들어짐) 예전처럼 전부 받는다. 받은 범위의 끝(maxUid)은 앱이
+        #    **처리를 다 끝낸 뒤에만** 기억한다 — 중간에 실패하면 다음에 같은 범위를 다시 받는다.
+        _uv = ''
+        try:
+            _t, _d = M.response('UIDVALIDITY')
+            _uv = (_d[0].decode() if isinstance(_d[0], bytes) else str(_d[0])) if _d and _d[0] else ''
+        except Exception:
+            _uv = ''
+        _ints = []
+        for u in uids:
+            try: _ints.append(int(u))
+            except Exception: pass
+        _max = max(_ints) if _ints else 0
+        _filtered = False
+        if since_uid is not None and _uv and str(uid_validity or '') == _uv:
+            try:
+                _s = int(since_uid)
+                uids = [u for u in uids if int(u) > _s]
+                _filtered = True
+                _max = max(_max, _s)
+            except Exception:
+                pass
         uids = uids[-scan_limit:] if scan_limit else uids   # 최신 N건만
         results = []
+        _failed = []
         for uid in reversed(uids):                          # 최신 메일부터
             try:
                 typ, md = M.uid('FETCH', uid, '(BODY.PEEK[])')
                 if typ != 'OK' or not md or not isinstance(md[0], tuple):
+                    _failed.append(int(uid))
                     continue
                 status, item = _mail_parse_entry(
                     md[0][1], mail_user, start_dt, end_dt,
@@ -710,7 +738,15 @@ def _fetch_mail_imap(mail_user, mail_pw, start_dt, end_dt, scan_limit,
                 if status == 'ok':
                     results.append(item)
             except Exception:
+                try: _failed.append(int(uid))
+                except Exception: pass
                 continue
+        if meta is not None:
+            # 못 받은 메일이 있으면 그 앞까지만 "끝냈다"고 한다 — 다음 수집이 그것부터 다시 받는다
+            meta['uidValidity'] = _uv
+            meta['maxUid'] = (min(_failed) - 1) if _failed else _max
+            meta['uidFiltered'] = _filtered
+            if _failed: meta['uidFailed'] = len(_failed)
         return results
     finally:
         try: M.close()
@@ -759,6 +795,10 @@ def fetch_mail():
     keyword_from    = req.get('keywordFrom', '')
     keyword_body    = req.get('keywordBody', '')
     max_count  = req.get('maxCount', 200)
+    # 📬 [2026-12-11] 새 메일만 받기 — 자동수집이 지난번 처리 끝 UID 와 그 메일함의 UIDVALIDITY 를 보낸다(IMAP 만).
+    since_uid    = req.get('sinceUid', None)
+    uid_validity = req.get('uidValidity', None)
+    _imap_meta = {}
     # 🆕 [2026-11-02, 사용자 제보 "IMAP 안 쓰고 POP3 쓰는데?"] 계정에 IMAP 권한이 없는 게 아니라
     #    처음부터 POP3 전용으로 운영하기로 한 계정도 있다 — 그런데도 매번 IMAP 인증을 먼저
     #    시도했고, 서버가 돌려주는 거부 문구가 아래 _PERMISSION_HINTS 목록에 없는 변형이면
@@ -805,7 +845,8 @@ def fetch_mail():
         else:
             try:
                 results = _fetch_mail_imap(mail_user, mail_pw, start_dt, end_dt, scan_limit,
-                                           keyword, keyword_from, keyword_body, _stage_dir, mail_host)
+                                           keyword, keyword_from, keyword_body, _stage_dir, mail_host,
+                                           since_uid=since_uid, uid_validity=uid_validity, meta=_imap_meta)
             except imaplib.IMAP4.error as e:
                 # 🐛🐛 [2026-10-22 실사용 버그수정, 사용자 제보 "자동 메일 수집이 안 된다"]
                 #    여기서 IMAP4.error 를 **전부 "비밀번호가 틀린 것"으로 단정**해 POP3 폴백을 막고 있었다.
@@ -848,6 +889,8 @@ def fetch_mail():
         }
         if fallback_reason:
             resp["fallback"] = fallback_reason
+        if proto == 'imaps' and _imap_meta.get('uidValidity'):
+            resp.update(_imap_meta)
         resp["recvHost"] = mail_host or IMAP_HOST
         if _ignored_mail_host and _ignored_mail_host != (mail_host or ''):
             # 구버전 프런트 — 발송 주소를 수신에 쓰지 않았다는 사실을 화면에서 볼 수 있게

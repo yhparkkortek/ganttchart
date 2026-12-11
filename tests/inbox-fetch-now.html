@@ -13,10 +13,11 @@
 <div id="dist-step2"></div>
 <pre id="out">돌리는 중…</pre>
 <script>
-var KEYS = ['gantt_task_inbox', 'gantt_storage_backend', 'mail_mode', 'ms_last_auto_fetch_at', 'ms_pending_queue', 'ms_new_sender_queue', 'ms_discard_queue', 'ms_filter_rules', 'ms_auth_block_v1'];
+var KEYS = ['gantt_task_inbox', 'gantt_storage_backend', 'mail_mode', 'ms_last_auto_fetch_at', 'ms_pending_queue', 'ms_new_sender_queue', 'ms_discard_queue', 'ms_filter_rules', 'ms_auth_block_v1', 'ms_imap_uid_v1', 'mail_auto_process_interval_min', 'mail_interval_v2'];
 var SAVED = {}; KEYS.forEach(function (k) { SAVED[k] = localStorage.getItem(k); });
 localStorage.setItem('gantt_storage_backend', 'drive');
-['mail_mode', 'ms_auth_block_v1', 'ms_last_auto_fetch_at', 'ms_pending_queue', 'ms_new_sender_queue', 'ms_discard_queue', 'ms_filter_rules'].forEach(function (k) { localStorage.removeItem(k); });
+['mail_mode', 'ms_auth_block_v1', 'ms_last_auto_fetch_at', 'ms_pending_queue', 'ms_new_sender_queue', 'ms_discard_queue', 'ms_filter_rules', 'ms_imap_uid_v1', 'mail_interval_v2'].forEach(function (k) { localStorage.removeItem(k); });
+localStorage.setItem('mail_auto_process_interval_min', '30');   // 옛 설정 창이 적어 둔 기본값 — 한 번 지워져 새 기본 10분을 따라야 한다
 localStorage.setItem('gantt_task_inbox', '[]');
 window._t = function (ko) { return ko; };
 window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(String(m)); };
@@ -46,7 +47,7 @@ window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(Stri
             if (String(u).indexOf('/fetch-mail') >= 0) {
                 fetchCalls++; fetchBody = JSON.parse(o.body);
                 await sleep(300);
-                return { json: async function () { return { status: 'success', proto: 'imap', data: JSON.parse(JSON.stringify(MAILS)) }; } };
+                return { json: async function () { return { status: 'success', proto: 'imaps', uidValidity: '777', maxUid: 200 + fetchCalls, uidFiltered: fetchBody.sinceUid != null, data: JSON.parse(JSON.stringify(MAILS)) }; } };
             }
             return _of.apply(this, arguments);
         };
@@ -54,6 +55,7 @@ window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(Stri
             await sleep(200);
             return { '업무명': 'T ' + mail.subject, '시작일': '2026-12-11', '완료일': '2026-12-12', '상세내용': '[핵심내용] x', '매칭신뢰도': '상', '주매칭프로젝트번호': 1 };
         };
+        var apvRuns = []; window.approvalIntakeRun = async function (o) { apvRuns.push(o); }; window._approvalIntakeBusy = function () { return false; };
         var placed = 0; window._msAutoRegisterToProject = async function () { placed++; return { ok: true, label: 'x' }; };
         window.TaskInbox.syncNow = async function () { return 'ok'; };
 
@@ -79,7 +81,12 @@ window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(Stri
         await sleep(150);
         clearInterval(watch);
         ok(fetchCalls === 1, '/fetch-mail 1번: ' + fetchCalls);
+        ok(apvRuns.length === 1 && apvRuns[0] && apvRuns[0].manual === true, '결재 가져오기도 같이(사람이 누른 것으로): ' + JSON.stringify(apvRuns));
         ok(fetchBody && fetchBody.mailUser === 'tester', '저장된 계정으로');
+        ok(fetchBody && fetchBody.sinceUid == null, '처음엔 받은 자리 기억 없음(오늘 전체)');
+        var mem = JSON.parse(localStorage.getItem('ms_imap_uid_v1') || 'null');
+        ok(mem && mem.uid === 201 && mem.uv === '777' && mem.user === 'tester', '끝까지 처리하면 받은 자리 기억: ' + JSON.stringify(mem));
+        ok(window.getMailAutoInterval() === 10 && localStorage.getItem('mail_auto_process_interval_min') == null, '옛 기본 30분 → 10분: ' + window.getMailAutoInterval());
         ok(seen.indexOf('분석 중 0/2') >= 0 && seen.indexOf('분석 중 1/2') >= 0, '분석 진행 표시: ' + seen.join(' → '));
         ok(lab() === '받기', '끝나면 다시 받기: ' + lab());
         var inbox = window.TaskInbox.load();
@@ -93,11 +100,25 @@ window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(Stri
         for (i = 0; i < 100 && (window._msAutoTickRunning || !window.TOASTS.length); i++) await sleep(100);
         ok(window.TOASTS.some(function (t) { return /새 메일 없음/.test(t) && /오늘 2통/.test(t) && /이미 받은 메일 2/.test(t); }), '새 메일 없음 + 이유: ' + window.TOASTS.join(' | '));
         ok(window.TaskInbox.load().length === 2, '카드 늘지 않음');
+        ok(fetchBody.sinceUid === 201 && fetchBody.uidValidity === '777', '두 번째는 기억한 자리 이후만 요청: ' + fetchBody.sinceUid);
+        ok(JSON.parse(localStorage.getItem('ms_imap_uid_v1')).uid === 202, '기억 갱신 202');
+        // 중간에 실패하면 기억을 안 바꾼다(다음에 같은 범위를 다시 받는다)
+        var _ld = window._msLoadProjectIndex; window._msLoadProjectIndex = async function () { throw new Error('boom'); };
+        MAILS.push({ fileName: 'm3', key: 'key3', subject: '메일 셋', sender: 'a@example.com', date: '2026-12-11 10:09', body: 'b3' });
+        window.TOASTS.length = 0; btn.click();
+        for (i = 0; i < 100 && window._msAutoTickRunning; i++) await sleep(100);
+        await sleep(200);
+        ok(JSON.parse(localStorage.getItem('ms_imap_uid_v1')).uid === 202, '처리 실패면 기억 그대로 202: ' + localStorage.getItem('ms_imap_uid_v1'));
+        window._msLoadProjectIndex = _ld; MAILS.pop();
 
         // ③ 진행 중이면 또 시작하지 않는다
         window.TOASTS.length = 0; window._msAutoTickRunning = true; var fc = fetchCalls;
         btn.click(); await sleep(50);
         ok(fetchCalls === fc && window.TOASTS.some(function (t) { return /이미 받는 중/.test(t); }), '진행 중이면 안내만: ' + window.TOASTS.join(' | '));
+        window._approvalIntakeBusy = function () { return true; }; var an = apvRuns.length;
+        window._msAutoTickRunning = false; localStorage.setItem('mail_mode', 'off'); btn.click(); await sleep(400); localStorage.removeItem('mail_mode');
+        ok(apvRuns.length === an, '결재 가져오기가 도는 중이면 또 안 부름');
+        window._approvalIntakeBusy = function () { return false; }; window._msAutoTickRunning = true;
         window._msAutoTickRunning = false;
 
         // ④ 건너뛰면 그 이유를 말한다(자동배치 OFF)
