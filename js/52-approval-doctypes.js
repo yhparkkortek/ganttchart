@@ -228,6 +228,9 @@
     window._apvDocTypeHit = function (text) {
         var q = String(text || '');
         if (!q.trim() || !window._qaKwSeqHit) return null;
+        // 🛑 [2026-12-12 실측] "JIRA 에 등록 안 된 STELLAR 이슈 있어?" — 묻는 말인데 'jira 등록' 어휘로 기안(JIRA 프로젝트 등록 요청서) 확인 화면이 열렸다.
+        //    기안은 쓰라는 말(작성·기안·올려·써·만들·상신·초안·요청서)이 있을 때만 — 조회·확인 말만 있으면 양식으로 안 본다
+        if (!/작성|기안|올려|써\s*줘|써줘|만들|상신|초안|요청서|신청서|의뢰서|품의/.test(q) && /안\s*된|안된|없는|있어|있나|몇|목록|뭐|어디|언제|확인|알려|보여/.test(q)) return null;
         var best = null, bestScore = 0;
         (window.APPROVAL_DOC_TYPES || []).forEach(function (t) {
             if ((t.notKw || []).some(function (k) { return window._qaKwSeqHit(q, k); })) return;

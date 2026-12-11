@@ -392,7 +392,7 @@
     window._qaRowDetailAnswer = function (q) {
         if (/^\s*#(추론|sap|프로젝트)/i.test(String(q || ''))) return null;   // 분류를 정해 넘긴 질문(앞 답 줄을 붙인 추론 등)은 상세로 가로채지 않는다
         var m = /#G(\d+)/.exec(q);
-        if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워|왜|원인|이유|늦어|캘린더|일정|공지|등록|초안|넣어|써\s*줘/.test(q)) return null;
+        if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /대응|방안|대책|해결|어떻게|조치|메일|원문|알람|핀셋|완료로|바꿔|삭제|지워|왜|원인|이유|늦어|캘린더|일정|공지|등록|초안|넣어|써\s*줘/.test(q)) return null;
         var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
         var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
         var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {}, members3: (window.tabData && window.tabData.projectMembers3) || [] }) : '';
