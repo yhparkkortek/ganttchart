@@ -1740,6 +1740,12 @@ ${question}
         const rawLines = String(raw || '').split('\n');
         const fuBtn = function (q) {
             q = String(q || '').replace(/^\s*[-*•]\s*/, '').replace(/^💡\s*/, '').replace(/[`"“”]/g, '').replace(/\*\*/g, '').trim();
+            // ⚡ [2026-12-11 사용자 요청 "확인된 정보를 알람·공지·답장·일일보고·상태·캘린더로 — 제안 질문 칩"] '보이는 말 ⟹ 보낼 명령' 꼴은 채운 칩(누르면 초안 — 확인해야 실행)
+            const act = q.split(/\s*⟹\s*/);
+            if (act.length === 2 && act[0] && act[1]) {
+                return '<span class="qa-followup qa-action" data-q="' + escapeHtml(act[1]) + '" onclick="window._qaAskFollowup(this)" title="' + escapeHtml(act[1] + ' — 누르면 초안을 만들고, 확인해야 실행됩니다') + '"'
+                    + ' style="display:inline-block; margin:3px 6px 1px 0; padding:3px 10px; border:1px solid var(--ui-accent, #00707d); border-radius:12px; color:#fff; background:var(--ui-accent, #00707d); cursor:pointer; font-size:11.5px;">' + escapeHtml(act[0]) + '</span>';
+            }
             if (!q || q.length > 80 || /^(같이|함께)\s*보면\s*좋은\s*것/.test(q)) return '';
             return '<span class="qa-followup" data-q="' + escapeHtml(q) + '" onclick="window._qaAskFollowup(this)" title="눌러서 바로 물어보기"'
                 + ' style="display:inline-block; margin:3px 6px 1px 0; padding:3px 10px; border:1px solid var(--ui-accent, #00707d); border-radius:12px; color:var(--ui-accent, #00707d); background:#fff; cursor:pointer; font-size:11.5px; line-height:1.4;">↪ ' + escapeHtml(q) + '</span>';
@@ -1748,6 +1754,11 @@ ${question}
         const flushFu = function () { if (fuBuf.length) { out.push('<div style="margin:4px 0 2px;">' + fuBuf.join('') + '</div>'); fuBuf = []; } };
         for (let li = 0; li < lines.length; li++) {
             const rl = rawLines[li] || '';
+            if (/^\s*⚡\s*바로\s*하기/.test(rl)) {
+                flushFu(); inFu = true;
+                out.push('<div style="font-size:11px; color:#888; margin-top:6px;">⚡ 이렇게 해 드릴까요? <span style="color:#aaa;">(누르면 초안 — 확인해야 실행)</span></div>');
+                continue;
+            }
             if (/^\s*💡\s*(같이|함께)\s*보면\s*좋은\s*것/.test(rl)) {
                 flushFu(); inFu = true;
                 const rest = rl.replace(/^\s*💡\s*(같이|함께)\s*보면\s*좋은\s*것\s*:?\s*/, '');

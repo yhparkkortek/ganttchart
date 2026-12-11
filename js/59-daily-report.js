@@ -4046,6 +4046,28 @@
         } catch (e) { /* 저장소가 꽉 찬 건 js/34 가 다룬다 */ }
     }
 
+    // 📔 [2026-12-11 사용자 요청 "확인된 정보를 일일 보고로 등록할까요? — 제안 칩"] AI 문답 쓰기 도구(daily_add_item, js/41)가 사람이 확인한 뒤에만 부른다.
+    //    오늘 내 보고에 업무를 더한다 — 같은 이름이 이미 있으면 빈 칸만 채운다(사람이 쓴 글은 안 덮는다). 저장은 dailySave(빈 덮어쓰기·rev 가드 그대로)
+    window.dailyAddItems = async function (list) {
+        if (!storageReady()) throw new Error(T('저장소가 아직 준비되지 않았습니다', 'Storage not ready'));
+        if (window.dailyEnsureIdentity) await window.dailyEnsureIdentity();
+        var date = ymd();
+        await window.dailyLoadRoster();
+        var doc = await window.dailyLoad(date) || emptyDoc(date);
+        doc.items = doc.items || [];
+        var added = 0, filled = 0;
+        (list || []).forEach(function (t) {
+            if (!t || !t.name) return;
+            var it = doc.items.find(function (x) { return x.name === t.name; });
+            if (!it) { doc.items.push({ name: t.name, project: t.project || '', cat: t.cat || '', note: t.note || '', next: t.next || '', issue: t.issue || '' }); added++; return; }
+            ['note', 'next', 'issue'].forEach(function (k) { if (t[k] && !String(it[k] || '').trim()) { it[k] = t[k]; filled++; } });
+            delete it.auto;
+        });
+        if (!added && !filled) return { added: 0, filled: 0, date: date };
+        await window.dailySave(doc);
+        if (_doc && _doc.date === date) _doc = doc;
+        return { added: added, filled: filled, date: date };
+    };
     window.dailyAccrueTouched = async function (force) {
         if (!force && Date.now() - _accrueAt < ACCRUE_GAP) return;
         if (!storageReady()) return;

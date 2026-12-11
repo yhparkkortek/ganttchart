@@ -228,20 +228,41 @@
     function gdRow(g) { var gd = window.globalData || []; return gd[g] || null; }
     function coreOf(row) {
         var ci = window.colIdx || {}, c = ci.content >= 0 ? String(row[ci.content] || '') : '';
-        var mc = window._mailContentParse ? window._mailContentParse(c) : null;
+        // [2026-12-11 실측] _mailContentParse 에는 core 가 없어 첫 줄 머리('[회신/답변][누구 → 누구] 날짜')가 그대로 나왔다 — 칸 글에서 [핵심내용] 을 직접 꺼낸다
+        var km = /\[핵심내용\]\s*([^\[]+)/.exec(c), mc = km ? { core: km[1] } : null;
         var t = (mc && mc.core) || c.split('\n').filter(function (l) { return l.trim() && !/^\[(출처|담당구분)\]/.test(l); })[0] || '';
         return String(t).replace(/^\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
     }
     // ✉️❓ [2026-12-11 실측] "#G1058 담당자한테 확인 메일 초안 써줘" → "#G1058 로 검색 0건" · "그거 왜 늦어졌어" → 일반 지식 답.
     //    '#G번호 + 메일 초안' 은 담당자 이름·업무 이름·핵심 내용을 채운 문장으로, '#G번호 + 왜·원인' 은 그 줄의 기간·상태·내용을 붙여 넘긴다(AI 는 그 사실로 답한다)
+    // ⚡ [2026-12-11 사용자 요청 "확인된 정보를 알람 공지 할까요? 관련자에게 답변 쓸까요? 일일 보고로 등록? 할일·한일·막힌일·요청 설정? 캘린더 등록? — 제안 질문 칩"]
+    //    #G 업무가 나온 답 아래에 '⚡ 바로 하기' 칩 — 누르면 기존 쓰기 도구로 **초안**만 만들고, 사람이 확인해야 실행된다(목록은 데이터)
+    window.QA_ACTION_CHIPS = window.QA_ACTION_CHIPS || [
+        { label: '🔔 알람 켤까요?',          cmd: '#G{g} 알람 켜줘' },
+        { label: '✉️ 관련자에게 메일 쓸까요?', cmd: '#G{g} 담당자한테 확인 메일 초안 써줘' },
+        { label: '📔 일일 보고에 넣을까요?',  cmd: '#G{g} 오늘 일일보고에 넣어줘' },
+        { label: '✅ 한 일로',               cmd: '#G{g} 상태 한 일로 바꿔줘' },
+        { label: '🚧 막힌 일로',             cmd: '#G{g} 상태 막힌 일로 바꿔줘' },
+        { label: '🙋 결정·요청으로',          cmd: '#G{g} 상태 결정·요청으로 바꿔줘' },
+        { label: '📅 캘린더에 넣을까요?',     cmd: '#G{g} 마감일을 캘린더에 등록해줘' },
+        { label: '📢 공지 올릴까요?',         cmd: '#G{g} 내용으로 공지 등록 초안 써줘' }
+    ];
+    window._qaActionBlock = function (g) {
+        var row = gdRow(+g); if (!row || row._level === undefined) return '';
+        return ['', '⚡ 바로 하기'].concat(window.QA_ACTION_CHIPS.map(function (c) { return '- ' + c.label + ' ⟹ ' + c.cmd.replace('{g}', g); })).join('\n');
+    };
     window._qaRowContextRewrite = function (q) {
         var m = /#G(\d+)/.exec(q); if (!m) return null;
-        var mailW = /메일|이메일|mail/i.test(q) && /초안|써|작성|보내/.test(q), whyW = /왜|원인|이유|늦어|밀린|지연된/.test(q);
-        if (!mailW && !whyW) return null;
+        var mailW = /메일|이메일|mail/i.test(q) && /초안|써|작성|보내/.test(q) && !/공지/.test(q), whyW = /왜|원인|이유|늦어|밀린|지연된/.test(q);
+        var calW = /캘린더|일정/.test(q) && /등록|추가|넣어/.test(q), notW = /공지/.test(q) && /등록|올려|초안|써/.test(q);
+        if (!mailW && !whyW && !calW && !notW) return null;
         var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
         var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
         var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
         var core = coreOf(row);
+        var dE0 = ci.end >= 0 ? String(row[ci.end] || '').slice(0, 10) : '', dS0 = ci.start >= 0 ? String(row[ci.start] || '').slice(0, 10) : '';
+        if (calW) return q + ' — 일정 제목: "' + nm + '" · 날짜: ' + (dE0 || dS0) + ' 종일 · 상세: ' + core.slice(0, 160) + ' (간트 #G' + g + ')';
+        if (notW) return q + ' — 공지 제목: "' + nm + '" · 내용: ' + core.slice(0, 300) + ' · 마감: ' + (dE0 || '-') + ' · 담당: ' + (who || '-') + ' (간트 #G' + g + '). 앱 공지 초안(NOTICE_DRAFT)으로 보여 주고 확인을 받아라.';
         if (mailW) {
             // 받는 사람: 메일 분석이 적은 '[보낸이 → 받는이]' 의 받는이 먼저(실측 #G1058 담당 칸은 PM 본인이었다), 없으면 담당 칸 — 질문한 본인은 뺀다
             var cAll = ci.content >= 0 ? String(row[ci.content] || '') : '';
@@ -281,9 +302,9 @@
         var nmWho = (/\(([가-힣]{2,4})/.exec(who) || [])[1];
         L.push('', '💡 ' + T('같이 보면 좋은 것', 'Related'));
         if (mr) L.push('- #G' + g + ' ' + T('메일 원문 요약해줘', 'mail summary'));
-        L.push('- #G' + g + ' ' + T('알람 켜줘', 'pin alarm'));
         if (nmWho) L.push('- ' + nmWho + ' ' + T('이번 주 담당 업무', 'tasks this week'));
         L.push('', T('_(간트 줄에서 바로 읽었습니다 — AI 호출 0회)_', '_(From the Gantt row — no AI call.)_'));
+        L.push(window._qaActionBlock(g));
         return L.join('\n');
     };
     //    ② 표로 끝난 결정론 답(간트 표)에 요약·주요 업무 한눈에·이어서 물어보기를 붙인다(AI 0회)
@@ -327,8 +348,18 @@
         m.text = lines.join('\n'); m._fuEnriched = true;
         return true;
     }
+    // ⚡ 답에 #G 업무가 1~3개 나오면(표·초안·그림 말풍선 제외) 첫 업무로 '바로 하기' 칩을 붙인다
+    function addActions(m) {
+        var t = String(m.text || '');
+        if (!m || m.role !== 'ai' || m.rawHtml || m.viz || m.tgResult || m.pending || m.error || /⚡\s*바로\s*하기/.test(t) || /✍️|초안\*\*|되돌릴 수 없는 작업/.test(t) || /\|\s*#G\s*\|/.test(t)) return false;
+        var ids = (t.match(/#G\d+/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
+        if (!ids.length || ids.length > 3) return false;
+        var blk = window._qaActionBlock(ids[0].slice(2)); if (!blk) return false;
+        m.text = t + '\n' + blk; return true;
+    }
     window._qaEnrichTables = function (from) {
         var H = window._ganttQaHistory || [], ch = false;
+        for (var i0 = Math.max(0, from || 0); i0 < H.length; i0++) { try { if (localStorage.getItem('gantt_qa_actions_off') !== '1' && addActions(H[i0])) ch = true; } catch (e) { /* 칩은 덤 */ } }
         for (var i = Math.max(0, from || 0); i < H.length; i++) { var m = H[i]; if (m && m.role === 'ai' && m.route && m.route.local) { try { if (enrichTable(m)) ch = true; } catch (e) { /* 덧붙임이라 실패해도 원래 답 그대로 */ } } }
         if (ch && window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
     };

@@ -219,6 +219,20 @@
             undoNote: '간트에서 Ctrl+Z 로 되돌린다.'
         },
         {
+            // 📔 [2026-12-11 사용자 요청 "확인된 정보를 일일 보고로 등록할까요?"] 오늘 내 일일보고에 간트 업무(#G)를 더한다 — 사람이 확인한 뒤에만
+            id: 'daily_add_item', mode: 'write', verified: 'live', danger: 'low',
+            exec: 'dailyAdd',
+            title: '오늘 일일보고에 업무 넣기',
+            desc: '지금 열린 프로젝트 간트 업무(#G 번호)를 오늘 내 일일보고에 넣는다. field 는 그 업무 내용을 적을 칸 — note(오늘 한 일)·next(해야 할 일)·issue(막힌 일), 기본 next. '
+                + 'text 를 비우면 그 업무의 메일 분석 핵심 내용을 넣는다. 번호는 조회 결과의 #G 번호를 **그대로** 쓴다.',
+            params: [
+                { name: 'rows', type: 'text', max: 200, req: true, desc: '#G 번호 목록(쉼표) 예: 1043' },
+                { name: 'field', type: 'text', max: 10, desc: 'note(한 일)/next(할 일)/issue(막힌 일), 기본 next' },
+                { name: 'text', type: 'text', max: 500, desc: '칸에 적을 글(비우면 업무 핵심 내용)' }
+            ],
+            undoNote: '일일 보고 창(내 보고 쓰기)에서 그 항목을 고치거나 ✕ 로 뺀다.'
+        },
+        {
             id: 'insa_fill_workplan', mode: 'write', verified: 'live', danger: 'low', requires: 'insa',
             title: '근무계획 수정 신청서 칸 채우기',
             desc: '인사관리 근무계획 수정 신청서를 열어 **칸만 채운다. [등록]은 누르지 않는다** — '
@@ -285,6 +299,8 @@
         { tool: 'gw_asset_reserve',
           kw: ['회의실 예약해', '회의실 잡아', '회의실 예약 해', '차량 예약해', '예약해줘', '예약 해줘',
                '예약 잡아', '회의실 빌려'] },
+        { tool: 'daily_add_item',
+          kw: ['일일보고에 넣', '일일보고에 추가', '일일보고에 등록', '일일 보고에 넣', '일일 보고에 추가', '일일 보고로 등록', '일일보고로 등록'] },
         { tool: 'gw_calendar_add',
           kw: ['일정 등록해', '일정 추가해', '일정 넣어', '캘린더에 등록', '캘린더에 추가', '일정 잡아'] },
         { tool: 'gw_calendar_delete',
@@ -512,6 +528,15 @@
             v.args.rows = prS.idx.join(','); v.args.status = stS;
             var pinPreview = prS.lines.map(function (l) { return l + ' → ' + (window._ganttStatusLabel ? window._ganttStatusLabel(stS) : stS); });
         }
+        if (tool.exec === 'dailyAdd') {
+            var prD = _qaPinResolve(v.args.rows);
+            if (!prD.ok) return { ok: false, tool: tool, message: prD.message };
+            var fd = String(v.args.field || '').toLowerCase();
+            fd = /issue|막힌/.test(fd) ? 'issue' : /note|한\s*일|done/.test(fd) ? 'note' : 'next';
+            v.args.rows = prD.idx.join(','); v.args.field = fd;
+            var fLab = { note: '오늘 한 일', next: '해야 할 일', issue: '막힌 일' }[fd];
+            var pinPreview = prD.lines.map(function (l) { return '📔 오늘 일일보고 ← ' + l + ' (' + fLab + ')'; });
+        }
         if (tool.exec === 'pinAlarm') {
             var pr = _qaPinResolve(v.args.rows);
             if (!pr.ok) return { ok: false, tool: tool, message: pr.message };
@@ -601,6 +626,24 @@
                 }).then(function (x) { return x.json(); }).catch(function (e) { return { ok: false, message: String(e && e.message || e) }; });
                 r = (dj && dj.ok !== false) ? { ok: true, id: t.id, args: d.args, data: { message: d.args.key + ' 에 댓글을 달았습니다(JIRA 탭 상세 창에서 고치거나 지울 수 있습니다).' } }
                                             : { ok: false, id: t.id, args: d.args, message: (dj && dj.message) || '댓글을 달지 못했습니다.' };
+            } else if (t.exec === 'dailyAdd') {
+                var prA = _qaPinResolve(d.args.rows);
+                if (!prA.ok || !window.dailyAddItems) r = { ok: false, id: t.id, args: d.args, message: (prA && prA.message) || '일일보고 기능을 불러오지 못했습니다.' };
+                else {
+                    var ciA = window.colIdx || {}, pm = window.projectMeta || {};
+                    var listA = prA.idx.map(function (i) {
+                        var row = window.globalData[i], nm = window._qaRowNameOf ? window._qaRowNameOf(row, ciA) : String(i);
+                        var c = ciA.content >= 0 ? String(row[ciA.content] || '') : '', tg = function (k) { var x = new RegExp('\\[' + k + '\\]\\s*([^\\[]+)').exec(c); return x ? x[1] : ''; }, mc = { core: tg('핵심내용'), todo: tg('To do'), problem: tg('문제점') };
+                        var txt = d.args.text || (mc && (d.args.field === 'issue' ? (mc.problem || mc.core) : d.args.field === 'next' ? (mc.todo || mc.core) : mc.core)) || '';
+                        var it = { name: nm, project: pm.프로젝트명 || pm.모델명 || '', cat: window._normalizeWbsDiscipline ? window._normalizeWbsDiscipline(row._담당구분 || '') : (row._담당구분 || '') };
+                        it[d.args.field] = String(txt).replace(/\s+/g, ' ').trim().slice(0, 300);
+                        return it;
+                    });
+                    try {
+                        var rA = await window.dailyAddItems(listA);
+                        r = { ok: true, id: t.id, args: d.args, data: { message: '오늘(' + rA.date + ') 일일보고에 ' + rA.added + '건을 넣었습니다' + (rA.filled ? ' · 빈 칸 ' + rA.filled + '개 채움' : '') + (rA.added || rA.filled ? '' : ' — 이미 같은 업무가 있고 칸도 차 있어 바꾼 것이 없습니다') + '(일일 보고 창에서 고칠 수 있습니다).' } };
+                    } catch (eA) { r = { ok: false, id: t.id, args: d.args, message: '일일보고에 넣지 못했습니다: ' + (eA && eA.message || eA) }; }
+                }
             } else if (t.exec === 'setStatus') {
                 var pr3 = _qaPinResolve(d.args.rows);
                 if (!pr3.ok || !window.setSelectedRowsStatus) r = { ok: false, id: t.id, args: d.args, message: (pr3 && pr3.message) || '상태 바꾸기 기능을 불러오지 못했습니다.' };
