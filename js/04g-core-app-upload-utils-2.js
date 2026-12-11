@@ -1594,22 +1594,26 @@ ${question}
         var sepCells = window._mdRowCells(lines[i + 1]);
         if (!sepCells || !_MD_TABLE_SEP_RE.test(String(lines[i + 1] || ''))) return null;
         var body = [], j = i + 2;
+        // 🔗 [2026-12-11 사용자 요청 "참고자료 쉽게 이동"] 표 칸 안의 #G 링크는 숨겨져(줄을 눌러야 펼침) 날짜 배지만 보였다 — 표에선 바로 보이게,
+        //    날짜는 시작·마감 열이 이미 있으니 배지를 뺀다
+        var cellFix = function (v) { return String(v === undefined ? '' : v).replace(/class="ai-ref-chip" style="display:none"/g, 'class="ai-ref-chip" style="display:inline"').replace(/<span class="ai-ref-date-badge"[^>]*>\([^)]*\)<\/span>/g, ''); };
         for (; j < lines.length; j++) {
             var cells = window._mdRowCells(lines[j]);
             if (!cells) break;
-            body.push(cells);
+            body.push(cells.map(cellFix));
         }
+        var visLen = function (v) { var d = document.createElement('div'); d.innerHTML = String(v === undefined ? '' : v).replace(/<span class="ai-ref-extra">[\s\S]*?<\/span><\/span>/g, ''); return (d.textContent || '').trim().length; };
         // ⚠️ 짧은 열(날짜·플래그 등)까지 줄바꿈을 허용하면 브라우저가 폭을 고르게 나눠
         //    **긴 제목 열만 바늘처럼 좁아진다**(좁은 모달에서 실측). 열마다 가장 긴 칸을 보고
         //    짧은 열은 nowrap으로 묶어, 남는 폭이 긴 열로 가게 한다.
-        var colNoWrap = head.map(function(h, c) {
+        var colMax = head.map(function(h, c) {
             var max = String(h).replace(/<[^>]*>/g, '').length;
-            body.forEach(function(r) {
-                var v = String(r[c] === undefined ? '' : r[c]).replace(/<[^>]*>/g, '');
-                if (v.length > max) max = v.length;
-            });
-            return max <= 14;
+            body.forEach(function(r) { var n = visLen(r[c]); if (n > max) max = n; });
+            return max;
         });
+        var colNoWrap = colMax.map(function (m) { return m <= 14; });
+        // 가장 긴 열(보통 업무·내용)은 최소 폭을 줘서 좁은 창에서 한 글자씩 세로로 깨지지 않게
+        var longest = colMax.indexOf(Math.max.apply(null, colMax));
         var thS = 'padding:4px 7px; text-align:center; border-bottom:1px solid #cdd7e3; background:#eef3fa; position:sticky; top:0; font-weight:bold; white-space:nowrap;';
         var tdS = 'padding:4px 7px; border-bottom:1px solid #eef0f3; vertical-align:top; word-break:break-word;';
         var html = '<div style="overflow:auto; max-height:420px; margin:6px 0; border:1px solid #dde4ec; border-radius:5px;">'
@@ -1619,7 +1623,7 @@ ${question}
             + body.map(function(r, i) {
                 var tds = '';
                 for (var c = 0; c < head.length; c++) {
-                    tds += '<td style="' + tdS + (colNoWrap[c] ? ' white-space:nowrap;' : '') + '">'
+                    tds += '<td style="' + tdS + (colNoWrap[c] ? ' white-space:nowrap;' : '') + (c === longest && colMax[c] > 14 ? ' min-width:10em;' : '') + '">'
                          + (r[c] === undefined ? '' : r[c]) + '</td>';
                 }
                 // 🦓 줄무늬(제브라) — 칩 표(_qaBuildRowChipTable)와 **같은 두 색**을 쓴다.
@@ -1698,7 +1702,34 @@ ${question}
         // 📊 표(파이프 표)는 여러 줄이 한 덩어리라 줄 단위 렌더러로는 못 만든다 — 먼저 가져간다.
         //    구분선(`|---|`)이 뒤따르지 않으면 표가 아니므로 그냥 평소 줄로 흘러간다.
         const out = [];
+        // 💬 [2026-12-11 사용자 요청 "이어지는 질문 · 꼬리에 꼬리를 무는 업무 파악"] 💡 같이 보면 좋은 것 아래 줄·'💡 …' 한 줄 제안은
+        //    눌러서 바로 묻는 버튼으로. 원문 줄(rawLines)에서 글을 꺼낸다(화면 줄엔 #G 칩 HTML 이 섞여 있다)
+        const rawLines = String(raw || '').split('\n');
+        const fuBtn = function (q) {
+            q = String(q || '').replace(/^\s*[-*•]\s*/, '').replace(/^💡\s*/, '').replace(/[`"“”]/g, '').replace(/\*\*/g, '').trim();
+            if (!q || q.length > 80 || /^(같이|함께)\s*보면\s*좋은\s*것/.test(q)) return '';
+            return '<span class="qa-followup" data-q="' + escapeHtml(q) + '" onclick="window._qaAskFollowup(this)" title="눌러서 바로 물어보기"'
+                + ' style="display:inline-block; margin:3px 6px 1px 0; padding:3px 10px; border:1px solid var(--ui-accent, #00707d); border-radius:12px; color:var(--ui-accent, #00707d); background:#fff; cursor:pointer; font-size:11.5px; line-height:1.4;">↪ ' + escapeHtml(q) + '</span>';
+        };
+        let inFu = false, fuBuf = [];
+        const flushFu = function () { if (fuBuf.length) { out.push('<div style="margin:4px 0 2px;">' + fuBuf.join('') + '</div>'); fuBuf = []; } };
         for (let li = 0; li < lines.length; li++) {
+            const rl = rawLines[li] || '';
+            if (/^\s*💡\s*(같이|함께)\s*보면\s*좋은\s*것/.test(rl)) {
+                flushFu(); inFu = true;
+                const rest = rl.replace(/^\s*💡\s*(같이|함께)\s*보면\s*좋은\s*것\s*:?\s*/, '');
+                out.push('<div style="font-size:11px; color:#888; margin-top:6px;">💡 이어서 물어보기</div>');
+                if (rest) { const b = fuBtn(rest); if (b) fuBuf.push(b); }
+                continue;
+            }
+            if (inFu && /^\s*[-*•]\s+\S/.test(rl)) { const b = fuBtn(rl); if (b) { fuBuf.push(b); continue; } }
+            if (/^\s*💡\s*\S/.test(rl) && !/(같이|함께)\s*보면/.test(rl) && rl.length < 90 && !/[:：]\s*$/.test(rl)) {
+                const b = fuBtn(rl); if (b) { if (!inFu) out.push('<div style="font-size:11px; color:#888; margin-top:6px;">💡 이어서 물어보기</div>'); inFu = true; fuBuf.push(b); continue; }
+            }
+            if (inFu && rl.trim() !== '') { flushFu(); inFu = false; }
+            if (inFu && rl.trim() === '') continue;
+            // _(…)_ 꼬리 안내는 작은 회색 글(밑줄 글자가 그대로 찍혔다)
+            if (/^\s*_\(.*\)_\s*$/.test(rl)) { out.push('<div style="font-size:10.5px; color:#999; margin-top:4px;">' + lines[li].trim().replace(/^_|_$/g, '') + '</div>'); continue; }
             const tbl = window._mdTableBlockAt(lines, li);
             if (tbl) { out.push(tbl.html); li = tbl.end; continue; }
             // 가로줄(--- / ***) — AI 답변과 04h 결정론 답변이 구역 구분에 쓴다(글자 그대로 찍히던 것)
@@ -1708,7 +1739,16 @@ ${question}
             }
             out.push(renderLine(lines[li]));
         }
+        flushFu();
         return out.join('');
+    };
+    /** 💡 이어서 물어보기 버튼 — 입력창에 넣고 바로 보낸다(사람이 누를 때만) */
+    window._qaAskFollowup = function (el) {
+        var q = el && el.getAttribute('data-q'); if (!q) return;
+        var inp = document.getElementById('gantt-qa-input'); if (!inp) return;
+        inp.value = q;
+        var btn = document.getElementById('gantt-qa-send-btn');
+        if (btn) btn.click(); else if (window.sendGanttQaMessage) window.sendGanttQaMessage();
     };
 
     // ── 💬 [2026-11-02 신규] 답변을 텔레그램으로 보내기 ────────────────────────────
