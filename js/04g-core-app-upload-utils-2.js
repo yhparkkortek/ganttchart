@@ -2273,7 +2273,7 @@ ${question}
                 ? `<div style="white-space:pre-wrap; word-break:break-word;">${escapeHtml(m.text)}</div>`
                 : (function() {
                     if (m.rawHtml) return `<div style="word-break:break-word;">${m.text}</div>`;
-                    let _bHtml = (_clsArr[_histIdx] === 'general' && window._qaCardNewsHtml) ? (window._qaCardNewsHtml(m.text) || window._mdToHtml(m.text)) : window._mdToHtml(m.text);
+                    let _bHtml = ((_clsArr[_histIdx] === 'general' || /^\s*[🔎🔍]\s*AI\s*추론/u.test(String(m.text || ''))) && window._qaCardNewsHtml) ? (window._qaCardNewsHtml(m.text) || window._mdToHtml(m.text)) : window._mdToHtml(m.text);
                     // 💡 [2026-09-30] "명령예시" 클릭 → 입력창 자동채움 + 즉시 전송
                     //    한국어가 포함된 "..." 따옴표 문자열만 대상. (?<!=) lookbehind로 attr="값" 형태 제외
                     _bHtml = _bHtml.replace(/(?<!=)"([^"<>]*[가-힣][^"<>]*)"/g, function(_m, cmd) {
