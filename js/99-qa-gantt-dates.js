@@ -115,6 +115,8 @@
         if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /핀셋|막힌\s*일|막혀\s*있는|blocked|결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기|결정\s*해야|결정할\s*(것|거|일|업무)/i.test(s)) || P.judge.test(s)) return null;
         // 📔 [2026-12-11 실측] "박용훈이 이번 주 일일보고에 쓴 막힌 일" — 간트에서 찾아 0건. 일일보고는 일일보고 도구(qa_daily_*)로
         if (/일일\s*(업무\s*)?보고|데일리\s*리포트|daily\s*report/i.test(s)) return null;
+        // [2026-12-11 실측] "팀원들 이번 주 막힌 일" — 열린 프로젝트 간트만 보고 0건. 팀원 단위는 팀 일일보고 도구로
+        if (/팀원|우리\s*팀|팀\s*전체|team\s*members/i.test(s)) return null;
         // 🚚 [2026-12-11 실측] "SHUFFLER 4.3 이번 달 출하 일정" — 간트 업무 이름에 '출하' 가 없어 0건. 출하·출고 일정은 샘플 출고 이력·메일까지 보는 도구 경로로
         if (/(출하|출고|선적|납품)\s*(일정|계획|예정|언제|날짜)/.test(s)) return null;
         var openOnly = !!(P.openWords && P.openWords.test(s));
