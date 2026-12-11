@@ -1617,7 +1617,7 @@ ${question}
         var thS = 'padding:4px 7px; text-align:center; border-bottom:1px solid #cdd7e3; background:#eef3fa; position:sticky; top:0; font-weight:bold; white-space:nowrap;';
         var tdS = 'padding:4px 7px; border-bottom:1px solid #eef0f3; vertical-align:top; word-break:break-word;';
         var html = '<div style="overflow:auto; max-height:420px; margin:6px 0; border:1px solid #dde4ec; border-radius:5px;">'
-            + '<table style="border-collapse:collapse; font-size:11.5px; width:100%;"><thead><tr>'
+            + '<table style="border-collapse:collapse; font-size:11.5px; width:100%; table-layout:auto;"><thead><tr>'   // 전역 규칙이 fixed 로 만들어 열이 같은 폭(65px)으로 나뉘고 nowrap 칸이 옆 칸을 덮었다(2026-12-11 실측)
             + head.map(function(h) { return '<th style="' + thS + '">' + h + '</th>'; }).join('')
             + '</tr></thead><tbody>'
             + body.map(function(r, i) {
