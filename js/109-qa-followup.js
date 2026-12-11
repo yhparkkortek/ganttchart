@@ -326,7 +326,7 @@
         if (!window._parseNoticeDraftBlock || !window._aiBuildNoticeDraftFromParsed || !window._aiNoticeDraftPreviewMd) return null;
         var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
         var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
-        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
+        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {}, members3: (window.tabData && window.tabData.projectMembers3) || [] }) : '';
         var names = (String(who).match(/[가-힣]{2,4}/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
         var ts = row._calcPlanTs || row._calcStartTs || Date.now(), x = new Date(ts);
         var dd = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2);
@@ -346,7 +346,7 @@
         if (!mailW && !whyW && !calW && !notW) return null;
         var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
         var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
-        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
+        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {}, members3: (window.tabData && window.tabData.projectMembers3) || [] }) : '';
         var core = coreOf(row);
         // 날짜는 계산된 시작·마감(간트 화면과 같은 값) — 칸 이름은 start·plan(마감)이다(end 칸은 없다, 실측 캘린더 초안이 시작일로 잡혔다)
         var ymd0 = function (ts) { if (!ts) return ''; var x = new Date(ts); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
@@ -381,7 +381,7 @@
         if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워|왜|원인|이유|늦어|캘린더|일정|공지|등록|초안|넣어|써\s*줘/.test(q)) return null;
         var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
         var ci = window.colIdx || {}, nm = window._qaRowNameOf ? window._qaRowNameOf(row, ci) : '';
-        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {} }) : '';
+        var who = window._qaWhoOf ? window._qaWhoOf(row, ci, { open: true, meta: window.projectMeta || {}, members3: (window.tabData && window.tabData.projectMembers3) || [] }) : '';
         var st = ci.status >= 0 ? String(row[ci.status] || '') : '', stL = window._ganttStatusLabel ? window._ganttStatusLabel(st) : st;
         var d = function (ts, v) { if (ts) { var x = new Date(ts); return (x.getMonth() + 1) + '/' + x.getDate(); } return String(v || '').slice(0, 10); };
         var L = ['📌 **#G' + g + ' ' + nm + '**', '',
