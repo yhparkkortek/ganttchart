@@ -219,6 +219,8 @@
         // ① 걸러 보이기
         if (QA_FOLLOWUP.only.test(q)) {
             // 🧠 [2026-12-11 실측] "그 중 고객 관련된 것만" — 글자가 그대로 든 줄이 없다고 끝났다. 뜻으로 골라야 하니 앞 답 줄을 붙여 AI 가 고르게(추론 — 도구 안 부름)
+            // 뜻으로 가르는 말(고객·사내·외부·품질·급한·중요…)은 글자가 든 줄 하나만 집으면 틀린다(실측: '고객' 이 글자로 든 한 줄만 나옴) — 처음부터 뜻으로
+            if (/고객|바이어|사내|외부|협력사|업체|품질|신뢰성|일정|비용|원가|급한|중요|위험|이슈|문제/.test(terms.join(' ')) && hit.length !== rows.length) hit = [];
             if (!hit.length) return { q: '#추론 앞 답의 아래 줄 중 "' + terms.join(' ') + '" 에 해당하는 것만 뜻으로 골라 #G 번호를 그대로 살려 보여줘(해당하는 게 없으면 없다고, 줄에 없는 내용은 지어내지 말 것):\n' + rows.slice(0, 40).map(function (r) { return '- ' + String(r.text).slice(0, 220); }).join('\n') };
             var L = ['🔗 **' + T('앞 답에서 "' + terms.join(' ') + '" 줄만', 'Rows with "' + terms.join(' ') + '"') + '** — ' + hit.length + T('건 / ' + rows.length + '건', ' of ' + rows.length), ''];
             if (R.head && hit[0].cells) {
@@ -336,6 +338,7 @@
         return { text: window._aiNoticeDraftPreviewMd(draft) + '\n\n' + T('_(간트 #G' + g + ' 에서 바로 만든 앱 알람/공지 탭 공지 초안입니다 — 그룹웨어 게시판이 아닙니다. 아래 [이대로 등록]을 눌러야 등록됩니다.)_', '_(App notice draft — press Register to save.)_'), id: draft.id };
     };
     window._qaRowContextRewrite = function (q) {
+        if (/^\s*#(추론|sap|프로젝트)/i.test(String(q || ''))) return null;
         var m = /#G(\d+)/.exec(q); if (!m) return null;
         var mailW = /메일|이메일|mail/i.test(q) && /초안|써|작성|보내/.test(q) && !/공지/.test(q), whyW = /왜|원인|이유|늦어|밀린|지연된/.test(q);
         var calW = /캘린더|일정/.test(q) && /등록|추가|넣어/.test(q), notW = /공지/.test(q) && /등록|올려|초안|써/.test(q);
@@ -372,6 +375,7 @@
             + ' 이 사실과 같은 단계의 앞뒤 업무만 근거로 답하고, 기록에 이유가 없으면 "간트에 늦어진 이유가 적혀 있지 않다" 고 먼저 말한 뒤 짐작은 "추정" 으로 표시해라.';
     };
     window._qaRowDetailAnswer = function (q) {
+        if (/^\s*#(추론|sap|프로젝트)/i.test(String(q || ''))) return null;   // 분류를 정해 넘긴 질문(앞 답 줄을 붙인 추론 등)은 상세로 가로채지 않는다
         var m = /#G(\d+)/.exec(q);
         if (!m || !/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(q) || /메일|원문|알람|핀셋|완료로|바꿔|삭제|지워|왜|원인|이유|늦어|캘린더|일정|공지|등록|초안|넣어|써\s*줘/.test(q)) return null;
         var g = +m[1], row = gdRow(g); if (!row || row._level === undefined) return null;
