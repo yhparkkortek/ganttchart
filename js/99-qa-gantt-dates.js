@@ -1699,7 +1699,7 @@
                 var menK = null; try { menK = await window._qaProjMentioned(q); } catch (e) { menK = null; }
                 var pw = (menK && menK.words) || [];
                 // 'AMUSNET>55FLAT>MVD' 처럼 '>' 로 이은 프로젝트 이름(앞 답 표의 줄) — 조각 하나라도 프로젝트 이름이면 통째로 뺀다
-                var isProjTok = function (w) { var u = String(w).toUpperCase(); return />/.test(u) && u.split('>').some(function (x) { x = x.trim(); return x && pw.some(function (p) { return p === x || x.indexOf(p) >= 0; }); }); };
+                var isProjTok = function (w) { var u = String(w).toUpperCase(); return />/.test(u) && ((menK && menK.entries && menK.entries.length) || u.split('>').some(function (x) { x = x.trim(); return x && pw.some(function (p) { return p === x || x.indexOf(p) >= 0; }); })); };
                 parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !isProjTok(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
             }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
