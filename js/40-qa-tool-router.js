@@ -768,7 +768,7 @@
         var wantU = units.filter(function (u) { return u && new RegExp('(^|[^A-Za-z])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)', 'i').test(q); });
         if (wantU.length) units = wantU;
         // ⚖️ [2026-12-12 실측] "STELLAR MVD 와 TVD 고객 사양 차이" — 찾을 말('차이')로 줄을 찾아 0건, 메일 업무로 답했다. 모델이 둘 이상이고 차이·비교를 물으면 같은 줄끼리 값을 맞대 다른 줄만 적는다
-        if (wantU.length >= 2 && /차이|비교|다른|다르|vs|대비/i.test(q)) {
+        if (wantU.length >= 2 && /차이|비교|다른|다르|vs|대비/i.test(q + ' ' + String((window._qaLoopQuestion && window._qaLoopQuestion.q) || ''))) {
             var rowsOf = function (u) { var m = {}, order = [], lt = ''; (by[u] || []).forEach(function (r) { if (!r) return; var ty = String(r.type || '').trim(), sb = String(r.sub || '').trim(); if (ty) lt = ty; var lb = sb ? (lt && lt !== sb ? lt + ' ▸ ' + sb : sb) : ty; if (!lb) return; var k = lb, n = 2; while (m[k] !== undefined) k = lb + ' #' + (n++); m[k] = String(r.modelA || r.modelB || r.modelC || '').trim(); order.push(k); }); return { m: m, order: order }; };
             var A0 = rowsOf(wantU[0]), B0 = rowsOf(wantU[1]), diff = [], same = 0;
             A0.order.concat(B0.order.filter(function (k) { return A0.order.indexOf(k) < 0; })).forEach(function (k) {
@@ -3079,6 +3079,8 @@
         var x = String(t || '').trim();
         if (x.length < 600 && /^\[[a-z_]+( — [^\]]*?)? \/ 인자 [\s\S]*\]$/.test(x)) return true;
         // [2026-12-12 실측] "STELLAR 결재 진행 중인 문서" 의 답이 '{"box":"all","searchtype":"title",…}' 한 줄 — 도구 인자 JSON 만 낸 것도 답이 아니다
+        // [2026-12-12 실측] "지난주 내가 받은 결재 요청 몇 건" 의 답이 '조회(box="approve", duration="all", from=…)로 … 조회한다.' — 할 일 계획만 적은 글도 답이 아니다
+        if (x.length < 800 && ((x.match(/\b[a-z_]{2,}\s*=\s*"[^"]*"/g) || []).length >= 2) && /조회한다|호출한다|부른다|확인한다|조회하겠|조회해야/.test(x)) return true;
         if (x.length < 600 && /^\{[\s\S]*\}$/.test(x)) { try { var o = JSON.parse(x); return !!o && typeof o === 'object' && !Array.isArray(o); } catch (e) { return false; } }
         return false;
     };
