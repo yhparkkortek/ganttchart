@@ -1572,7 +1572,7 @@
         if (!per && /지난\s*달|전\s*달|저번\s*달|last\s*month/i.test(q)) per = { id: 'lastmonth', ko: '지난달' };
         // 🔢 [2026-12-10 실측] "OBSIDIAN 27 이번 주 메일 몇 통 왔어" — 머리가 "메일 5통 (그 기간 8통 …)" 이라 답이 5인지 8인지 헷갈렸다. 개수를 묻으면 다 보여 준다(상한 maxN)
         var askCount = /몇\s*(통|개|건)|how\s*many/i.test(q);
-        if (unrep) topic = topic.filter(function (w) { return !/^(답장|회신|답|안|못|한|했|된|것|거|미회신|보낸|안한|못한)$/.test(w); });
+        if (unrep) topic = topic.filter(function (w) { return !/^(답장|회신|답|안|못|한|했|된|것|거|미회신|보낸|안한|못한|가장|제일|오래|오래된|오래한)$/.test(w); });
         // 📊 [2026-12-11 실측] "STELLAR 지난달 대비 이번 달 메일 업무 늘었어?" — 이번 달 메일 목록 20통을 늘어놓고 비교는 안 했다. 비교 말이면 두 기간 개수를 나란히
         var cmp = /대비|비교|늘었|줄었|많아졌|적어졌|증가|감소|차이/.test(q) ? (/주/.test(q) && !/달|월/.test(q) ? 'week' : 'month') : '';
         return { oldest: oldest && unrep, compare: cmp, n: (askCount || (per && !m) || unrep) ? P.maxN : Math.min(P.maxN, m ? +m[1] : P.defN), count: askCount, ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per, unreplied: unrep };
