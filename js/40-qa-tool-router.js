@@ -962,6 +962,13 @@
             var kinds = Object.keys(hit.reduce(function (o, r) { o[String(r.IDNRK || r.OJTXP || '')] = 1; return o; }, {})).length;
             L.push(head + ' · 찾은 것 ' + hit.length + '줄' + (hit.length ? ' = 서로 다른 품목 코드 ' + kinds + '종 (수량 합 ' + (Math.round(qty * 1000) / 1000) + ')' : '')
                    + (hit.length && kinds !== hit.length ? ' — "몇 종류" 는 ' + kinds + '종이다(같은 코드가 설치지점마다 여러 줄)' : ''));
+            // 🏭 [2026-12-11 실측] "커넥터 제조사별 몇 종류" — AI 가 직접 세서 '2개사' 라 하고 셋을 늘어놓고 10+2+2 ≠ 12 가 됐다. 제조사별 코드 수도 코드가 센다(한 코드는 한 제조사에만)
+            if (kinds > 1) {
+                var mk = {}, seenC = {};
+                hit.forEach(function (r) { var c = String(r.IDNRK || r.OJTXP || ''); if (seenC[c]) return; seenC[c] = 1; var m = String(r.MFRPN || '').trim() || '(제조사 없음)'; (mk[m] = mk[m] || []).push(c); });
+                var mks = Object.keys(mk).sort(function (a, b) { return mk[b].length - mk[a].length; });
+                L.push('   제조사별(품목 코드 기준, 합 ' + kinds + '종 · ' + mks.length + '곳): ' + mks.map(function (m) { return m + ' ' + mk[m].length + '종(' + mk[m].join(', ') + ')'; }).join(' / ') + ' — 이 숫자를 그대로 쓸 것');
+            }
             if (!hit.length) L.push('   (없음 — 이 모델 BOM 의 자재그룹: ' + Object.keys(rows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 20).join(', ') + ')');
             total += hit.length;
             hit.slice(0, 40).forEach(function (r) {
