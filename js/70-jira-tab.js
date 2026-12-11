@@ -2719,6 +2719,23 @@
         return { ok: true, issues: r.issues, projectKeys: keys, project: (window.projectMeta || {}).프로젝트명 || '' };
     };
 
+    // 🆕 [2026-12-11 실측] "STELLAR 이번 주 신규 JIRA 이슈" — 최근 변경순 19건을 다 넘겨 AI 가 11월 이슈까지 '이번 주 등록' 이라 적었다.
+    //    질문에 신규·새로·등록된·생긴 + 기간 말이 있으면 생성일(created)이 그 기간인 것만 남기고 그렇게 했다고 적는다(AI 0회 판정)
+    (function () {
+        var orig = window._jiraLocalProjectIssues;
+        window._jiraLocalProjectIssues = async function (args) {
+            var r = await orig.apply(this, arguments);
+            var q = String((args && args.q) || '');
+            if (!r || !Array.isArray(r.issues) || !r.issues.length || !window._gwPeriodRange) return r;
+            if (!/신규|새로|새\s*이슈|등록된|생긴|올라온|만들어진|created/i.test(q)) return r;
+            var per = window._gwPeriodRange(q, 7); if (!per || !per.from) return r;
+            var kept = r.issues.filter(function (x) { var c = String(x.created || '').slice(0, 10); return c && c >= per.from && c <= per.to; });
+            return Object.assign({}, r, { issues: kept,
+                message: T('생성일이 ' + per.from + '~' + per.to + '(' + (per.label || '') + ')인 이슈만 ' + kept.length + '건 남겼습니다(연결 이슈 ' + r.issues.length + '건 중). 0건이면 "그 기간에 새로 등록된 이슈는 없다" 고 답하고 최근 변경된 이슈와 섞지 마라. 각 이슈의 생성일을 적어라.',
+                           'Kept ' + kept.length + ' issues created in ' + per.from + '~' + per.to + '.') });
+        };
+    })();
+
     // 👤 [2026-12-10 실측] "조재준 담당 JIRA 이슈 뭐 있어" — 19건을 다 넘겼더니 AI 가 담당이 박용훈인 이슈를 같이 적고 보고자를 엇갈리게 말했다.
     //    질문에 주소록 사람 이름이 있으면 코드가 그 사람 이슈만 남긴다('담당' 이면 담당자, '보고·올린' 이면 보고자, 둘 다 없으면 둘 중 하나)
     (function () {

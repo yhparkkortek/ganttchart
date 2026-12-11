@@ -119,6 +119,8 @@
         if (/팀원|우리\s*팀|팀\s*전체|team\s*members/i.test(s)) return null;
         // 🚚 [2026-12-11 실측] "SHUFFLER 4.3 이번 달 출하 일정" — 간트 업무 이름에 '출하' 가 없어 0건. 출하·출고 일정은 샘플 출고 이력·메일까지 보는 도구 경로로
         if (/(출하|출고|선적|납품)\s*(일정|계획|예정|언제|날짜)/.test(s)) return null;
+        // 🧭 [2026-12-11 실측] "STELLAR 막힌 일 해결하려면 뭐부터 해야 해" — '해결하려면 뭐부터' 를 찾을 말로 넣어 0건. 방법·순서를 묻는 말은 AI(조회 결과를 근거로)로
+        if (/해결|뭐부터|어떻게|방법|우선\s*순위|먼저\s*해야|조언|대응\s*방안|풀려면/.test(s)) return null;
         var openOnly = !!(P.openWords && P.openWords.test(s));
         var kind = openOnly ? P.kinds.find(function (k) { return k.id === 'due'; }) : P.kinds.find(function (k) { return k.re.test(s); });
         if (!kind) return null;
