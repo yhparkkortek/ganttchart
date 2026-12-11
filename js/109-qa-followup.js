@@ -99,6 +99,19 @@
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
         if (!q || q.length > 80) return null;
+        // 🏭 [2026-12-11 실측] "STELLAR TVD 패널 자재코드 알려줘" → "그 자재 재고 얼마야" 가 ZMM062·BOM 을 뒤지고 "조회할 수 없다" 로 끝났다 —
+        //    '그 자재·부품·코드·품목' 은 앞 답의 6자리 자재코드(굵게 쓴 것 먼저, 하나뿐일 때)로 바꿔 쓴다 → "131769 재고 얼마야" 는 SAP 재고 조회로
+        var matRef = /(그|이|저|위|해당)\s*(자재|부품|코드|품목|자재\s*코드)/.exec(q);
+        if (matRef && !/\b\d{6}\b/.test(q)) {
+            var aM = lastAnswer();
+            if (aM) {
+                var bold = (aM.text.match(/\*\*\s*`?(\d{6})`?\s*\*\*/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
+                var all = (aM.text.match(/(?:^|[^\d#])(\d{6})(?!\d)/g) || []).map(function (x) { return x.replace(/\D/g, ''); });
+                var uniq = function (arr) { return arr.filter(function (v, i) { return arr.indexOf(v) === i; }); };
+                var cand = uniq(bold).length === 1 ? uniq(bold) : uniq(all);
+                if (cand.length === 1) return { q: q.replace(matRef[0], cand[0]) };
+            }
+        }
         var hasRef = QA_FOLLOWUP.ref.test(q), hasWho = QA_FOLLOWUP.who.test(q);
         var ordM = /(첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(번째|번\s*째)|(\d{1,2})\s*번\s*(째|업무|이슈|줄|항목|것|거)?(?![0-9])/.exec(q);
         if (!hasRef && !hasWho && !(ordM && /번째|번\s*(업무|이슈|줄|항목)/.test(q))) return null;

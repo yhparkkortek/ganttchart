@@ -249,11 +249,12 @@
     };
     // 🏷 [2026-12-11 사용자 요청] 답변 아래 한 줄 — 왼쪽: 분류 칩 셋(🏭 SAP · 📊 프로젝트 · 💡 추론, 지금 분류는 채워서) · 오른쪽: 🚩 이슈 리포트.
     //    다른 칩을 누르면 같은 질문을 그 분류로 다시 답한다(⇄ 를 눌러 펼치던 단계·👍👎 는 없앴다)
-    window._qaChipRowHtml = function (m, idx) {
+    window._qaChipRowHtml = function (m, idx, shownCls) {
         var H = window._ganttQaHistory || [], q = m.question || '';
         if (!q) for (var k = idx - 1; k >= 0; k--) { if (H[k] && H[k].role === 'user') { q = H[k].text; break; } }
         q = String(q || '').replace(PREFIX_RE, '');
-        var cur = (m.route && m.route.cls) || (window._qaClsAt ? window._qaClsAt(idx) : '') || '';
+        // 말풍선 색과 같은 분류(04g 가 짐작까지 해서 칠한 것)를 채운다 — route.cls 만 보면 'AI 추론' 답이 추론 색인데 칩은 비어 있었다(2026-12-11 사용자 지적)
+        var cur = shownCls || (m.route && m.route.cls) || (window._qaClsAt ? window._qaClsAt(idx) : '') || '';
         var chips = q ? ['sap', 'project', 'general'].map(function (c) {
             var mm = CLASSES[c], pal = window._qaPaletteFor(c), on = c === cur;
             return '<button onclick="window._qaRerouteAt(' + idx + ',\'' + c + '\')" ' + (on ? 'disabled ' : '') + 'title="' + esc(on ? T('지금 이 분류로 답했습니다', 'Answered as this type') : T('이 분류로 다시 답변받기', 'Re-answer as this type')) + '" '

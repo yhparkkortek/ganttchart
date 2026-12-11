@@ -2290,7 +2290,7 @@ ${question}
             //    [📝 프롬프트 → 🤖 일괄개선]에서 한 번에 모아 프롬프트 개선을 요청할 수 있다.
             // 🏷 [2026-12-11 사용자 요청] 답변 아래 한 줄: 왼쪽 분류 칩(누르면 그 분류로 다시 답) · 오른쪽 🚩 이슈 리포트. 👍👎 는 쓰임이 없어 뺐다(옛 평가 기록은 그대로)
             const feedbackHtml = (!isUser && !m.pending && !m.error && !m.viz && !m.tgResult && !/^\s*(📄|📱|📂|⏳)/u.test(String(m.text || '')) && window._qaChipRowHtml)
-                ? window._qaChipRowHtml(m, _histIdx) : '';
+                ? window._qaChipRowHtml(m, _histIdx, (typeof _clsArr !== 'undefined' && _clsArr) ? _clsArr[_histIdx] : '') : '';
             // 💡 [2026-09-08 신규] 재질문 패턴 감지 힌트 — 방금 질문이 이 답변 직후에 나온 이전 질문과
             //    거의 같으면(window._ganttQaCheckReaskPattern) "이 답변에 문제가 있었을 수도 있다"고
             //    알려주고, 사람이 확인하면 그대로 👎 피드백으로 기록한다(AI 호출 없이 기존 피드백/
