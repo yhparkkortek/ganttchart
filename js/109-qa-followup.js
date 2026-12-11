@@ -119,6 +119,17 @@
                 if (cand.length === 1) { var nq = q.replace(matRef[0], cand[0]).trim(); if (/(재고|가격|단가|납기|사용처|공급업체|제조사)$/.test(nq)) nq += ' 알려줘'; return { q: nq }; }
             }
         }
+        // 📇 [2026-12-11 실측] "ZITRO 출하 일정 이슈" → "그거 관련 담당자 연락처" 가 고객사(Zitro) 연락처 목록을 냈다 — 앞 답에 나온 사람(주소록에 있는 이름)으로 바꿔 묻는다
+        if (/(그거|그것|그\s*건|그\s*이슈|위|이)?\s*관련\s*(담당자|자|된\s*사람|사람)/.test(q) && /연락처|전화|번호|메일\s*주소|이메일/.test(q) && window._addrFindByName) {
+            var aC = lastAnswer();
+            if (aC) {
+                var bodyC = String(aC.text || '').split(/\n\s*(💡|---|🛠)/)[0];
+                var nmC = (bodyC.match(/[가-힣]{2,4}/g) || []).map(function (x) { return x.replace(/(책임|선임|수석|매니저|님|팀장|부장|과장|대리|사원)$/, ''); })
+                    .filter(function (x, i, arr) { return x.length >= 2 && arr.indexOf(x) === i; })
+                    .filter(function (x) { var e = window._addrFindByName(x); return e && e.name === x; });
+                if (nmC.length && nmC.length <= 6) return { q: nmC.join(', ') + ' 연락처' };
+            }
+        }
         // "STELLAR 지연 업무 중에 가장 오래된 것" → "그거 왜 늦어졌어" — 앞 질문이 가장·제일·첫 을 물었으면 앞 답 첫 줄, 줄이 하나면 그 줄
         var itM = /^(그거|그것|그\s*업무|그\s*건|이거|이것)\s*/.exec(q);
         if (itM && !/#G\d+/.test(q)) {
