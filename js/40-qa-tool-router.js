@@ -1012,6 +1012,9 @@
         var F = ['protoBCost', 'protoBNre', 'protoCost', 'protoNre', 'mpCost', 'mpNre'];
         var units = mcSrc.open ? ((window.getMcUnits && window.getMcUnits()) || []).slice() : (td.mcUnits || []).slice();
         if (!units.length) units = [''];
+        // [2026-12-11 실측] "STELLAR TVD 패널 단가" — 세 모델을 다 실어 AI 가 MVD 값을 'STELLAR 모델' 로 따로 적었다. 질문이 모델을 말하면 그 모델만
+        var qUp = qMc.toUpperCase(), namedU = units.filter(function (u) { return u && new RegExp('(^|[^A-Z0-9])' + u.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Z0-9]|$)').test(qUp); });
+        if (namedU.length) units = namedU;
         var active = mcSrc.open ? (window.mcActiveUnit || '') : '\u0000';   // 다른 파일은 모델마다 mcRevisionsByUnit
 
         var out = [], salesOnly = [];
