@@ -332,6 +332,36 @@
         for (var i = Math.max(0, from || 0); i < H.length; i++) { var m = H[i]; if (m && m.role === 'ai' && m.route && m.route.local) { try { if (enrichTable(m)) ch = true; } catch (e) { /* 덧붙임이라 실패해도 원래 답 그대로 */ } } }
         if (ch && window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
     };
+    // 🧊 [2026-12-11 사용자 요청 "제품 3D 열어서 AD BD 형상 보여줘"] — 부품 말은 주요자재 구분으로(데이터), 코드·이름은 지금 모델의 주요자재에서
+    window.QA_3D_PARTS = window.QA_3D_PARTS || [
+        { cat: 'AD BOARD',   re: /ad\s*(bd|board|보드)|adb\b|스케일러|scaler|메인\s*보드/i, words: ['ad bd', 'adb', 'ad board', 'scaler', 'main'] },
+        { cat: 'CONVERTER',  re: /컨버터|converter|conv\s*(bd|board)?|인버터/i,              words: ['conv', 'converter', 'led driver'] },
+        { cat: 'TOUCH CTRL', re: /터치\s*(컨트롤러|보드|ctrl)|touch\s*(ctrl|controller|bd)/i,   words: ['touch', 'tcon', 'ctrl'] },
+        { cat: 'TSP/GLASS',  re: /tsp|터치\s*(패널|센서|스크린)|글라스|glass|커버\s*유리/i,      words: ['tsp', 'glass', 'touch'] },
+        { cat: 'PANEL',      re: /패널|panel|lcm|lcd/i,                                     words: ['panel', 'lcm', 'lcd', 'module'] }
+    ];
+    window._qa3dAnswer = async function (q) {
+        if (!/(3\s*d|입체|형상|모델링|step)/i.test(q) || !/(보여|열어|띄워|보기|찾아)/.test(q) || !window.bomPlacementShow3DPart) return null;
+        var hit = window.QA_3D_PARTS.find(function (x) { return x.re.test(q); });
+        if (!hit) return null;
+        var mats = []; try { mats = (window._dgCollect && window._dgCollect().materials) || []; } catch (e) { mats = []; }
+        var m = mats.find(function (x) { return String(x.cat || '').toUpperCase() === hit.cat; }) || {};
+        var words = hit.words.slice(); var d0 = String(m.desc || '').split(/[\s>,\-]/)[0]; if (d0 && d0.length >= 3) words.unshift(d0);
+        var r = await window.bomPlacementShow3DPart({ code: m.pn || '', words: words });
+        var unit = window.mcActiveUnit || '';
+        if (!r.ok) {
+            if (r.why === 'no3d') return T('🧊 ' + (unit ? unit + ' 모델의 ' : '') + '부품배치에 3D(STEP) 자료가 없습니다. 부품배치(도면뷰어) 창에서 🧊3D 로 STEP 파일을 올리거나 🔄 자동 가져오기를 눌러 주세요.', 'No 3D file.');
+            if (r.why === 'loading') return T('🧊 3D 자료(' + r.sheet + ')를 여는 데 오래 걸립니다 — 부품배치 창에서 다 열린 뒤 다시 물어 주세요.', 'Still loading.');
+            return T('🧊 3D 자료(' + r.sheet + ')를 열었지만 ' + hit.cat + (m.pn ? '(' + m.pn + ' ' + (m.desc || '') + ')' : '') + ' 에 맞는 부품을 못 찾았습니다. 창의 🔍 부품 목록에서 이름으로 찾아 고르고, 왼쪽 BOM 목록을 누르면 코드가 붙어 다음부터 바로 찾습니다.', 'Part not found.');
+        }
+        return ['🧊 **' + T('3D 에서 ' + hit.cat + ' 형상을 보여 드립니다', 'Showing ' + hit.cat + ' in 3D') + '**', '',
+            '- ' + T('자료', 'File') + ': ' + r.sheet + (unit ? ' (' + unit + ')' : ''),
+            '- ' + T('부품', 'Part') + ': ' + r.name + (r.code ? ' · BOM ' + r.code : '') + (m.pn ? T(' · 주요자재 ', ' · main ') + m.pn + ' ' + (m.desc || '') : ''),
+            '- ' + (r.byCode ? T('BOM 코드로 지정된 부품을 골랐습니다.', 'Matched by BOM code.') : T('⚠️ 코드가 지정되지 않아 이름으로 고른 부품입니다 — 맞지 않으면 🔍 부품 목록에서 다시 고르세요.', '⚠️ Matched by name.')),
+            '', T('부품배치(도면뷰어) 창에서 그 부품만 진하게, 나머지는 반투명입니다. 같은 부품을 목록에서 다시 누르면 전체로 돌아갑니다.', 'Others are translucent.'),
+            '', '💡 ' + T('이어서 물어보기', 'Follow-ups'), '- ' + (r.code || m.pn || hit.cat) + T(' 재고 얼마야', ' stock'), '- ' + T('3D 에서 컨버터 보여줘', 'show converter in 3D'),
+            '', T('_(부품배치 3D 에서 바로 골랐습니다 — AI 호출 0회)_', '_(No AI call)_')].join('\n');
+    };
     function wrap() {
         var orig = window.sendGanttQaMessage;
         if (typeof orig !== 'function' || orig._fuWrapped) return;
@@ -340,6 +370,8 @@
             var q = inp ? inp.value.trim() : '';
             window._qaFuOrigQ = null;   // 앞 질문에서 남은 '친 질문' 이 다음 질문 말풍선에 새지 않게(실제로 샜다)
             if (q && localStorage.getItem('gantt_qa_followup_off') !== '1') {
+                var a3d = null; try { a3d = await window._qa3dAnswer(q); } catch (e) { a3d = null; }
+                if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
                 if (res && res.q && res.q !== q && inp) {

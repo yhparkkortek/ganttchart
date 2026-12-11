@@ -1309,6 +1309,36 @@
         refresh(v.sheet, v); treeRender(v);
     };
     // js/94 — 3D 에서 부품을 먼저 고르고(초록) 왼쪽 목록을 누르면 그 코드로 지정
+    // 🧊🤖 [2026-12-11 사용자 요청 "제품 3D 열어서 AD BD 형상 보여줘"] — 부품배치 창을 열고 지금 모델의 3D 자료를 고른 뒤,
+    //    그 부품(지정된 BOM 코드 → 없으면 이름에 든 말)만 보이게(나머지 반투명, 🔍 부품 목록에서 고른 것과 같은 treePick). 읽기만 — 저장할 것은 안 바꾼다.
+    window.bomPlacementShow3DPart = async function (opt) {
+        opt = opt || {};
+        var code = String(opt.code || ''), words = (opt.words || []).map(function (w) { return String(w).toLowerCase(); }).filter(Boolean);
+        if (!(window.bomPlacementIsOpen && window.bomPlacementIsOpen()) && window.bomPlacementToggle) window.bomPlacementToggle();
+        var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+        for (var t = 0; t < 30 && !(I().data && window.bomPlacementIsOpen && window.bomPlacementIsOpen()); t++) await wait(100);
+        var ii = I(), d = ii.data ? ii.data() : null;
+        var steps = d && d.sheets ? d.sheets.filter(function (x) { return x.kind === 'step'; }) : [];
+        if (!steps.length) return { ok: false, why: 'no3d' };
+        var cur = ii.activeSheet ? ii.activeSheet() : null, sh = (cur && cur.kind === 'step') ? cur : steps[0];
+        if (!cur || cur.id !== sh.id) { var dw = ii.dataW ? ii.dataW() : null; if (dw) { dw.active = sh.id; if (ii.renderAll) ii.renderAll(); } }
+        var v = null, t0 = Date.now();
+        while (Date.now() - t0 < 180000) { v = _views[sh.id]; if (v && v.ready) break; await wait(500); }
+        if (!v || !v.ready) return { ok: false, why: 'loading', sheet: sh.title };
+        var parts = sh.parts || {}, best = null, bestSc = 0;
+        Object.keys(v.groups || {}).forEach(function (g) {
+            var ms = v.groups[g] || [], a = ms.length ? parts[ms[0].userData.key] : null;
+            var hay = ((gName(v, g) || '') + ' ' + gOrig(v, g) + ' ' + (ms[0] ? ms[0].userData.trail : '')).toLowerCase(), sc = 0;
+            if (code && a && a.code === code) sc += 100;
+            if (code && hay.indexOf(code) >= 0) sc += 50;
+            words.forEach(function (w) { if (hay.indexOf(w) >= 0) sc += 10; });
+            if (sc > bestSc) { bestSc = sc; best = g; }
+        });
+        if (!best) return { ok: false, why: 'nopart', sheet: sh.title };
+        if (v.sel !== best) treePick(v, best);
+        var a2 = (v.groups[best] || [])[0], asg = a2 ? parts[a2.userData.key] : null;
+        return { ok: true, sheet: sh.title, name: gName(v, best), code: asg ? asg.code : '', byCode: bestSc >= 50 };
+    };
     window._bp3dAssignSelected = function (sh, code) {
         var v = _views[sh.id];
         if (!v || !v.ready || !v.sel) return false;
