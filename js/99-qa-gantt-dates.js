@@ -863,6 +863,8 @@
     //    여러 프로젝트를 한 표로 견준다(내 프로젝트 · 전체 · 이름 걸린 것). 숫자는 코드가 센다(AI 0회, 읽기만).
     window.QA_PROJECT_COMPARE = window.QA_PROJECT_COMPARE || {
         metrics: [
+            // [2026-12-11 실측] "LNW 프로젝트 중 이번 주 마감 업무 가장 많은 프로젝트" — 마감 지표가 없어 지연으로 답했다. 기간은 질문(없으면 이번 주), 메일 행·완료는 뺌
+            { id: 'due',      re: /마감|due/i,                                ko: '마감 업무' },
             { id: 'blocked',  re: /막힌|막혀|블록|blocked/i,                 ko: '막힌 일' },
             { id: 'decision', re: /결정|요청|대기/,                           ko: '결정·요청' },
             { id: 'late',     re: /지연|늦|밀린|overdue/i,                    ko: '지연' },
@@ -880,8 +882,10 @@
         else got = window._qaIsAllProjects(q) || !(await window._qaProjMentioned(q)) ? await allSourcesFor(q) : await sourcesFor(q);
         var met = C.metrics.find(function (m) { return m.re.test(q); }) || C.metrics.find(function (m) { return m.id === C.defMetric; });
         var today = day0(new Date()).getTime(), rows = [];
+        var perD = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); }) || (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.id === 'thisWeek'; });
+        var rgD = perD ? rangeOf(perD.id, new Date()) : null, rgDue = rgD ? [rgD[0].getTime(), rgD[1].getTime()] : null;
         (got.srcs || []).forEach(function (src) {
-            var h = healthLeaves(src), late = 0, open = 0, tasks = 0, mails = 0;
+            var h = healthLeaves(src), late = 0, open = 0, tasks = 0, mails = 0, due = 0;
             // 상태(할 일·막힌 일·결정·요청·한 일)는 '프로젝트 점검' 과 같게 리프 전부로, 지연만 메일 행을 뺀다(같은 지연 규칙)
             var done = 0, bl = 0, de = 0;
             h.leaves.forEach(function (x) {
@@ -889,8 +893,9 @@
                 if (x.kind === 'done') done++; else open++;
                 if (x.kind === 'blocked') bl++; if (x.kind === 'decision') de++;
                 if (!x.mail && window._ganttIsOverdue && window._ganttIsOverdue(x.row, src.ci || {}, today)) late++;
+                if (rgDue && !x.mail && x.kind !== 'done' && x.e && x.e >= rgDue[0] && x.e <= rgDue[1]) due++;
             });
-            rows.push({ src: src, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
+            rows.push({ src: src, due: due, total: tasks, todo: open, blocked: bl, decision: de, late: late, done: done, rate: tasks ? Math.round(done * 100 / tasks) : 0, mails: mails });
         });
         var asc = /낮은|적은|덜\s|최저|꼴찌|안\s*된/.test(q);   // "완료율이 가장 낮은" — 오름차순
         rows.sort(function (a, b) { return (asc ? ((a.total ? 0 : 1) - (b.total ? 0 : 1)) || (a[met.id] - b[met.id]) : b[met.id] - a[met.id]) || (b.late - a.late); });
@@ -902,11 +907,14 @@
             var miss = fw.length && !fw.some(function (w) { return lab.toUpperCase().indexOf(w) >= 0; });
             return lab.slice(0, 34) + ((dupL[r.src.label] > 1 || miss) && f ? ' (' + cell(f).slice(0, 26) + ')' : '');
         };
+        var dueCol = met.id === 'due';
+        if (dueCol && perD) met = { id: 'due', ko: perD.ko + ' ' + T('마감', 'due') + ' (' + ymd(rgDue[0]) + '~' + ymd(rgDue[1]) + ')' };
         var L = ['📊 **' + T('프로젝트 ' + rows.length + '개 비교', rows.length + ' projects') + '** — ' + T('정렬: ', 'sorted by ') + met.ko + (asc ? T(' 낮은 순', ' asc') : T(' 높은(많은) 순', ' desc')),
-                 '', '| ' + T('프로젝트', 'Project') + ' | ' + T('업무', 'Tasks') + ' | ' + T('할 일', 'Todo') + ' | ' + T('막힌 일', 'Blocked') + ' | ' + T('결정·요청', 'Decision') + ' | ' + T('지연', 'Late') + ' | ' + T('완료율', 'Done %') + ' |',
-                 '|---|---|---|---|---|---|---|'];
-        rows.slice(0, 40).forEach(function (r) { L.push('| ' + nm(r) + ' | ' + r.total + ' | ' + r.todo + ' | ' + r.blocked + ' | ' + r.decision + ' | ' + r.late + ' | ' + r.rate + '% |'); });
+                 '', '| ' + T('프로젝트', 'Project') + ' | ' + T('업무', 'Tasks') + ' | ' + T('할 일', 'Todo') + ' | ' + T('막힌 일', 'Blocked') + ' | ' + T('결정·요청', 'Decision') + ' | ' + T('지연', 'Late') + ' | ' + T('완료율', 'Done %') + ' |' + (dueCol ? ' ' + T('마감', 'Due') + ' |' : ''),
+                 '|---|---|---|---|---|---|---|' + (dueCol ? '---|' : '')];
+        rows.slice(0, 40).forEach(function (r) { L.push('| ' + nm(r) + ' | ' + r.total + ' | ' + r.todo + ' | ' + r.blocked + ' | ' + r.decision + ' | ' + r.late + ' | ' + r.rate + '% |' + (dueCol ? ' ' + r.due + ' |' : '')); });
         if (rows.length) { var top = rows[0]; L.push('', T('➡️ ' + met.ko + (asc ? ' 가 가장 낮은' : ' 가 가장 많은') + ' 프로젝트: **' + nm(top) + '** (' + top[met.id] + (met.id === 'rate' ? '%' : '건') + ')', '➡️ Top: ' + nm(top))); }
+        if (dueCol) L.push(T('ℹ️ 마감 = 그 기간에 완료일이 든 미완료 업무(메일에서 들어온 행 제외). 업무 목록은 "<프로젝트> ' + (perD ? perD.ko : '') + ' 마감 업무" 로 물어 주세요.', 'ℹ️ Due = open tasks whose end date is in the period.'));
         L.push('', T('ℹ️ 간트 리프 업무 기준(프로젝트 점검과 같은 셈). 지연 = 마감이 지난 미완료, 메일에서 들어온 행(사건)은 지연에서 뺍니다.', 'ℹ️ Leaf tasks; mail rows excluded from late.'));
         if (got.note) L.push(got.note);
         var vz = [];
@@ -1591,6 +1599,26 @@
                 }
             }
             var parsed = window._qaGanttDatesParse(q), msParsed = parsed ? null : window._qaMilestoneParse(q);
+            // 🔎 [2026-12-11 실측] "STELLAR ESD 관련 업무 상태" — AI 가 낱말 검색 표를 버리고 "6건 모두 할 일" 한 줄로 끝냈다.
+            //    '<낱말> 관련 업무 (상태·현황·목록…)' 이고 프로젝트 이름이 걸리면 표를 바로 보여 준다(AI 0회). 정리·요약·원인 같은 말은 AI 로(옛 경로)
+            if (!parsed && !msParsed && /관련(된)?\s*(업무|일|작업)\s*(들)?\s*(상태|현황|목록|리스트|뭐|뭐야|뭐\s*있|있어|보여|알려|찾아|전부|다)?\s*[?？]?\s*(줘|요)?\s*$/.test(q)
+                && !/정리|요약|분석|원인|진행\s*상황|경과|설명|왜|어떻게|추가|등록|삭제|수정|바꿔|알람/.test(q)) {
+                var menT = null; try { menT = window._qaIsAllProjects(q) ? { all: true } : await window._qaProjMentioned(q); } catch (e) { menT = null; }
+                if (menT) {
+                    var rT = null; try { rT = await window._qaTaskSearchTool({ q: q }); } catch (e) { rT = null; }
+                    if (rT && rT.count > 0) {
+                        var HT = window._ganttQaHistory = window._ganttQaHistory || [];
+                        if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
+                        input.value = '';
+                        HT.push({ role: 'user', text: q });
+                        HT.push({ role: 'ai', text: String(rT.summary).split('\n').filter(function (l) { return l.indexOf('[답할 때]') !== 0; }).join('\n')
+                                  + '\n\n' + T('_(간트 업무 이름·상세내용에서 바로 찾았습니다 — AI 호출 0회. 흐름을 정리하려면 "… 진행 상황 정리해줘" 라고 물어 주세요.)_', '_(Found in Gantt tasks — no AI call.)_'),
+                                  route: { cls: 'project', local: true } });
+                        render(); if (input) input.focus();
+                        return;
+                    }
+                }
+            }
             if (!parsed && !msParsed) return orig.apply(this, arguments);
             if (parsed && parsed.kind && parsed.kind.needProject && !window._qaIsAllProjects(q)) {
                 var menS = null; try { menS = await window._qaProjMentioned(q); } catch (e) { menS = null; }

@@ -1013,7 +1013,7 @@
         var active = mcSrc.open ? (window.mcActiveUnit || '') : '\u0000';   // 다른 파일은 모델마다 mcRevisionsByUnit
 
         var out = [], salesOnly = [];
-        var wantRev = /리비전|revision|\br\d\b.{0,8}(vs|비교|차이|대비)|(비교|차이|변경|바뀐|달라)/i.test(qMc);
+        var wantRev = /리비전|revision|\br\d\b.{0,8}(vs|비교|차이|대비)|(비교|차이|변경|바뀐|달라)|오른|올랐|증가|인상|상승|내린|내렸|떨어진|줄어든|감소/i.test(qMc);   // [2026-12-11] "재료비 가장 많이 오른 품목" — 리비전 차이를 안 실어 가장 비싼 품목으로 답했다
         units.forEach(function (u) {
             var revs = (u === active) ? (td.mcRevisions || {}) : ((td.mcRevisionsByUnit || {})[u] || (u === '' ? td.mcRevisions : null) || {});
             var rev = window._mcLatestRevWithData ? window._mcLatestRevWithData(revs) : 'R1';
