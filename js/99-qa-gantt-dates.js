@@ -595,9 +595,19 @@
         var words = (String(q || '').toUpperCase().match(/[A-Z][A-Z0-9.]{3,}/g) || []).filter(function (w) { return !QA_PROJ_STOP.test(w); });
         // [2026-12-11 실측] "KONAMI KGP-4 마일스톤" — 'KGP-4' 는 4자 낱말 규칙에 안 걸려 KONAMI 프로젝트 5개가 다 나왔다. 짧은 이름-숫자(KGP-4·SL-1)도 낱말로
         (String(q || '').toUpperCase().match(/\b[A-Z]{2,5}-\d{1,3}\b/g) || []).forEach(function (w) { if (words.indexOf(w) < 0) words.push(w); });
-        if (!words.length || !window._msLoadProjectIndex) return null;
+        // 🔢 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 제품 코드(KTK PN, 50xxxx)로는 프로젝트를 못 찾아 열린 STELLAR BOM 으로 답했다. 색인 키워드에 그 코드가 든 프로젝트가 **하나**면 그것
+        var pnCodes = String(q || '').match(/\b50\d{4}\b/g) || [];
+        if (!words.length && !pnCodes.length) return null;
+        if (!window._msLoadProjectIndex) return null;
         var idx = await window._msLoadProjectIndex();
         if (!idx || !idx.length) return null;
+        if (pnCodes.length) {
+            var pnHit = {};
+            pnCodes.forEach(function (c) { var m = idx.filter(function (e) { return (e.keywords || []).concat(e.topicKeywords || []).some(function (k) { return String(k).indexOf(c) >= 0; }); }); if (m.length === 1) pnHit[m[0].drive_file_id || m[0].file_name] = m[0]; });
+            var pnE = Object.keys(pnHit).map(function (k) { return pnHit[k]; });
+            if (pnE.length && !words.length) return { entries: pnE, more: 0 };
+        }
+        if (!words.length) return null;
         var hay = function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toUpperCase(); };
         // 🔢 [2026-12-10 실측] 'SHUFFLER 3.0 단가' — 한 자리 인치(3.0·4.3)는 못 읽어 3.0·04.3 두 파일이 다 걸리고 열린 4.3 의 M.C 로 답했다.
         //    한 자리는 소수점이 있을 때만(1월·3건 같은 말이 숫자로 안 잡히게), 비교는 **수로**(파일 이름 03.0 = 3.0)

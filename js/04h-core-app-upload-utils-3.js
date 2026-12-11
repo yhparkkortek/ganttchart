@@ -7265,7 +7265,9 @@ ${docsJson}`;
             if (_hasDasi && window._lastBomOptions && _bTrigNums.length > 0) {
                 window._ganttQaBomResolvedOptions = Object.assign({}, window._lastBomOptions);
             }
-            const bomTrig = window._ganttQaExtractBomTrigger(question); // [2026-10-02] _bAllCached 조건 제거 — 같은 자재 재조회 허용
+            // 🧩 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" 가 SAP BOM 조회 옵션 고르기로 갔다 — 부품 종류를 묻고 '다시/새로/SAP' 이 없으면 저장된 BOM 찾기(도구 루프)로 넘긴다
+            const _bomPartAsk = !_hasDasi && !/sap|전개|조회해/i.test(question) && Object.keys(window.QA_BOM_WORD_ALIASES || {}).some(function (k) { return question.indexOf(k) >= 0; }) && /몇|종류|뭐|어떤|찾아|있어|제조사|단가|목록/.test(question);
+            const bomTrig = _bomPartAsk ? null : window._ganttQaExtractBomTrigger(question); // [2026-10-02] _bAllCached 조건 제거 — 같은 자재 재조회 허용
             if (bomTrig) {
                 let useSingleTcode; // undefined = 자재 개수로 자동 결정
                 if (/(복수|다중)/.test(question)) useSingleTcode = false;
