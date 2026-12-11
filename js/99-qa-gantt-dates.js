@@ -1524,7 +1524,9 @@
     };
     window._qaProjectMailParse = function (q) {
         var P = window.QA_PROJECT_MAIL;
-        if (!P.re.test(q) || P.not.test(q)) return null;
+        // ↩ [2026-12-11 실측] "STELLAR 이번 주 들어온 고객 메일 중 답장 안 한 것" — '답장' 이 not 에 걸려 답장용 도구로 가 10월 사내 메일 하나만 짚었다. 남은 것을 묻는 말이면 여기서
+        var unrep = /(답장|회신|답)\s*(을|를)?\s*(안|못)\s*(한|했|된|보낸)|미회신|회신\s*(안|전)|답장\s*(안|전)/.test(q);
+        if (!P.re.test(q) || (P.not.test(q) && !unrep)) return null;
         var m = q.match(/(\d{1,2})\s*(개|건|통)/);
         var topic = [], tm = /메일\s*(중에|중|가운데|에서)\s*(.+)$/.exec(q);
         // [2026-12-11 실측] "STELLAR 비포장 진동 불량 관련 메일 요약" — 주제를 못 읽고 최근 메일 5통(JIRA 알림)을 냈다. '<주제> 관련 메일' 도 주제로
@@ -1539,7 +1541,8 @@
         if (!per && /지난\s*달|전\s*달|저번\s*달|last\s*month/i.test(q)) per = { id: 'lastmonth', ko: '지난달' };
         // 🔢 [2026-12-10 실측] "OBSIDIAN 27 이번 주 메일 몇 통 왔어" — 머리가 "메일 5통 (그 기간 8통 …)" 이라 답이 5인지 8인지 헷갈렸다. 개수를 묻으면 다 보여 준다(상한 maxN)
         var askCount = /몇\s*(통|개|건)|how\s*many/i.test(q);
-        return { n: (askCount || (per && !m)) ? P.maxN : Math.min(P.maxN, m ? +m[1] : P.defN), count: askCount, ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per };
+        if (unrep) topic = topic.filter(function (w) { return !/^(답장|회신|답|안|못|한|했|된|것|거|미회신|보낸|안한|못한)$/.test(w); });
+        return { n: (askCount || (per && !m) || unrep) ? P.maxN : Math.min(P.maxN, m ? +m[1] : P.defN), count: askCount, ext: !!(P.extRe && P.extRe.test(q)), topic: topic, period: per, unreplied: unrep };
     };
     window._qaProjectMailAnswer = function (pp, srcs, note, q) {
         var L = [], skipped = [];
@@ -1549,6 +1552,16 @@
         (srcs || []).forEach(function (src) {
             var need = qWords.filter(function (w) { return String(src.label || '').toLowerCase().indexOf(w) < 0; });
             var gd = src.gd || [], ci = src.ci || {}, by = {};
+            // ↩ 우리 회사가 보낸 메일(제목을 RE·FW 떼고 맞춤)의 가장 늦은 날 — '답장 안 한 것' 은 그보다 늦게 온 사외 메일
+            var normS = function (x) { x = String(x || '').toLowerCase(); for (var k = 0; k < 6; k++) x = x.replace(/^\s*(re|fw|fwd|답장|회신|전달|trả lời|回复|转发|aw|wg)\s*[:：]\s*/i, ''); return x.replace(/\s+/g, ' ').trim(); };
+            var ours = {};
+            if (pp.unreplied) for (var oi = 0; oi < gd.length; oi++) {
+                var orow = gd[oi]; if (!orow || !orow._mailRaw) continue;
+                var odm = (String(orow._mailRaw.sender || '').match(/@([A-Za-z0-9.-]+)/) || [])[1];
+                if (!odm || (window.QA_PROJECT_MAIL.selfDomains || []).indexOf(odm.toLowerCase()) < 0) continue;
+                var od = new Date(String(orow._mailRaw.date || '').replace(' ', 'T')).getTime(), ok = normS(orow._mailRaw.subject);
+                if (ok && od && (!ours[ok] || od > ours[ok])) ours[ok] = od;
+            }
             for (var i = 0; i < gd.length; i++) {
                 var row = gd[i];
                 if (!row || !Array.isArray(row)) continue;
@@ -1572,6 +1585,8 @@
                 g.tasks.push((src.open ? '#G' + i + ' ' : '') + rowName(row, ci));
             }
             var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0); });
+            var repliedN = 0;
+            if (pp.unreplied) arr = arr.filter(function (g) { var od = ours[normS(g.subj)]; var mine = od && g.d && od >= g.d.getTime(); if (mine) repliedN++; return !mine; });
             var allN = arr.length, rg = null;
             if (pp.period) {
                 var t0 = day0(new Date());
@@ -1581,6 +1596,7 @@
             if (need.length && !arr.length) { skipped.push(src.label); return; }
             var rgTxt = rg ? pp.period.ko + ' (' + ymd(rg[0].getTime()) + (rg[0].getTime() !== rg[1].getTime() ? '~' + ymd(rg[1].getTime()) : '') + ') ' : '';
             L.push('📧 **' + cell(src.label) + '** ' + rgTxt + (pp.topic && pp.topic.length ? '"' + pp.topic.join(' ') + '" ' : '') + (pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T(rg ? '메일 ' : '최근 메일 ', 'recent mails ') + Math.min(pp.n, arr.length) + T('통 (' + (rg ? '그 기간 ' + arr.length + '통 · ' : '') + '간트에 들어온 메일 ' + allN + '통 중, 메일 날짜 최신순)', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
+            if (pp.unreplied) L.push(T('↩ 우리 쪽(사내 주소) 회신이 간트에 없는 메일만 — 회신 확인된 ' + repliedN + '통은 뺐습니다(제목으로 맞춤, 간트에 안 들어온 회신은 모릅니다).', '↩ Only mails without our reply in the Gantt.'));
             if (pp.count && arr.length) L.push(T('▶ ' + (rg ? pp.period.ko + ' ' : '') + '메일 **' + arr.length + '통**' + (arr.length > pp.n ? ' (아래는 최신 ' + pp.n + '통)' : ''), '▶ ' + arr.length + ' mails'), '');
             if (!arr.length) L.push(rg ? T('그 기간 메일 날짜의 메일 업무가 없습니다(간트에 들어온 메일 기준).', 'No mails in that period.') : T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
             arr.slice(0, pp.n).forEach(function (g, j) {
