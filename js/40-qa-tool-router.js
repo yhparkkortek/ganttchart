@@ -221,7 +221,7 @@
         var tm = /(오후\s*)?(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*반)?\s*(?:부터|~|-|에서)?\s*(?:(오후\s*)?(\d{1,2})\s*시)?/.exec(q);
         if (tm && +tm[2] <= 24) {
             var a0 = +tm[2]; if ((tm[1] || /오후/.test(q)) && a0 < 12) a0 += 12; h0 = a0 + (/반/.test(tm[0]) ? 0.5 : (tm[3] ? +tm[3] / 60 : 0));
-            if (tm[6]) { var a1 = +tm[6]; if ((tm[5] || /오후/.test(q)) && a1 < 12) a1 += 12; h1 = a1; } else h1 = h0 + 1;
+            if (tm[5]) { var a1 = +tm[5]; if ((tm[4] || /오후/.test(q)) && a1 < 12) a1 += 12; h1 = a1; } else h1 = h0 + 1;
             var fmt = function (h) { return ('0' + Math.floor(h)).slice(-2) + ':' + (h % 1 ? '30' : '00'); };
             lab = fmt(h0) + '~' + fmt(h1);
         }
