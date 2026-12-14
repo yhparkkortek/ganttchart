@@ -800,7 +800,8 @@
     window.GW_MAIL_SCOPES = window.GW_MAIL_SCOPES || [
         { kw: ['안읽은', '안 읽은', '읽지 않은', '미확인', '새 메일', '새메일'],
           folder: 'Inbox', unread: true, label: '안읽은' },
-        { kw: ['보낸메일함', '보낸 메일', '보낸메일', '내가 보낸'], folder: 'Sent',   label: '보낸' },
+        // notIf: 보낸 쪽이 고객·협력사면 내 보낸메일함이 아니다(2026-12-15 실측 "LANDMARK 고객사 이번 달 보낸 메일")
+        { kw: ['보낸메일함', '보낸 메일', '보낸메일', '내가 보낸'], folder: 'Sent',   label: '보낸', notIf: '(고객|고객사|거래처|협력사|업체|바이어)[^\\n]{0,15}보낸' },
         { kw: ['임시보관함', '임시 보관', '임시저장 메일'],          folder: 'Drafts', label: '임시보관' },
         { kw: ['휴지통', '삭제한 메일'],                            folder: 'Trash',  label: '휴지통' },
         { kw: ['받은메일함', '받은 메일함', '받은 메일'],            folder: 'Inbox',  label: '받은' }

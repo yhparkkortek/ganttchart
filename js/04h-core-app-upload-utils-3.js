@@ -6433,6 +6433,7 @@ ${docsJson}`;
             for (let i = 0; i < _scopes.length; i++) {
                 const hit = (_scopes[i].kw || []).some(function (k) { return question.indexOf(k) >= 0; });
                 if (!hit) continue;
+                if (_scopes[i].notIf && new RegExp(_scopes[i].notIf, 'i').test(question)) continue;
                 if (_scopes[i].folder) _folder = _scopes[i].folder;
                 if (_scopes[i].unread) _unread = true;
                 _scopeLabel = _scopes[i].label || '';

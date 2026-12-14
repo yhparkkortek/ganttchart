@@ -1081,6 +1081,25 @@
         }
         if (wantU.length) units = wantU;
         else if (missU.length) return { summary: '프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : '') + ' 의 저장된 BOM 에 ' + missU.join(', ') + ' 모델이 없다 — 이 프로젝트 BOM 모델: ' + Object.keys(byU).join(', ') + '. 다른 프로젝트라면 프로젝트 이름을 같이 말해 달라고 하라.' };
+        // 🕳 [2026-12-15 실측] "OBSIDIAN 27 BOM에 제조사 비어 있는 부품" — '제조사 비어 있는' 을 낱말로 찾아 0건. 칸이 빈 줄을 센다(제조사 MFRPN · 단가 STPRS1 · 자재그룹 WGBEZ60)
+        var emptyM = /(제조사|메이커|maker|단가|표준가|가격|자재\s*그룹)\s*(이|가|칸)?\s*(비어|빈|없는|없음|누락|미입력|안\s*적힌|안\s*들어간)/i.exec(q);
+        if (emptyM) {
+            var ef = /제조사|메이커|maker/i.test(emptyM[1]) ? { k: 'MFRPN', ko: '제조사' } : /자재/.test(emptyM[1]) ? { k: 'WGBEZ60', ko: '자재그룹' } : { k: 'STPRS1', ko: '표준 단가' };
+            var erows = [], eseen = {}, etotal = 0;
+            units.forEach(function (u) {
+                (byU[u].rows || []).forEach(function (r) {
+                    var c = String(r.IDNRK || '').trim(); if (!c) return;
+                    etotal++;
+                    var v = String(r[ef.k] == null ? '' : r[ef.k]).trim();
+                    if (v && !(ef.k === 'STPRS1' && !(parseFloat(v.replace(/[^0-9.-]/g, '')) > 0))) return;
+                    var key = u + '|' + c; if (eseen[key]) return; eseen[key] = 1;
+                    erows.push({ 모델: u, 레벨: r._level != null ? r._level : '', 코드: c, 내역: r.OJTXP || '', 자재그룹: r.WGBEZ60 || '' });
+                });
+            });
+            return { rows: erows.slice(0, 80), count: erows.length,
+                     summary: '■ ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' 저장된 BOM(' + units.join('·') + ') — ' + ef.ko + ' 칸이 빈 부품 ' + erows.length + '개 (전체 ' + etotal + '줄 중, 같은 모델의 같은 코드는 한 번)'
+                         + (erows.length > 80 ? ' — 처음 80개만 표에' : '') + (ef.k === 'MFRPN' ? '\n※ 제조사는 SAP 자재마스터의 제조사 부품번호(MFRPN) 칸입니다. 조립품(반제품)은 원래 비어 있는 게 보통입니다.' : '') };
+        }
         var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세|자재그룹별|자재그룹|그룹별|그룹|개수|몇개|종류|수량|별|들어가|쓰여|쓰인|무슨|총|전체|재료비|원가|총액|합계|금액|얼마|얼마야|가격|비용|총합|가장|제일|비싼|고가|단가|높은|큰|순|순서|top|부품|개|5개|10개)$/i;
         // 💰 [2026-12-08 실측] "TVD BOM 총 재료비 얼마야" 가 M.C 표로만 답했다 — BOM 으로도 더한다(리프 부품 × 위 조립품 수량 곱 × 표준단가)
         var wantCost = /재료비|원가|총액|합계|금액|얼마|가격|비용/.test(q) && !/비싼|고가|단가\s*(가\s*)?(높|큰)|가격\s*(이\s*)?(높|큰)|가격\s*순|단가\s*순/.test(q);
