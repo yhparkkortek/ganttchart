@@ -1314,7 +1314,8 @@
             if (!name) continue;
             var who = whoOf(row, ci, src);
             // 🙋 [2026-12-14 실측] "이번 주 금요일까지 마감인 내 업무" 에 담당이 'SAL' 인 업무가 섞였다 — 그 역할에 사람이 안 정해져 PM 몫으로 센 것. 그렇게 넣은 건 표에 드러낸다
-            var viaPm = !!(parsed.mine && window._dailyIsMine && !window._dailyIsMine(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: false }));
+            var myN = parsed.mine && window._dailyMyNames ? Object.keys(window._dailyMyNames() || {}) : [];
+            var viaPm = !!(parsed.mine && myN.length && !myN.some(function (n) { return n && String(who || '').toLowerCase().indexOf(String(n).toLowerCase()) >= 0; }));
             if (viaPm) who = who + T(' → PM(담당 미지정)', ' → PM (no owner)');
             out.push({ g: i, name: (isMail && (parsed.kind.id === 'due') ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done, viaPm: viaPm });
         }
