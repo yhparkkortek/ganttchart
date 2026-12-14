@@ -2789,6 +2789,8 @@
             + '[조회 도구]\n' + window._qaToolsSpec() + '\n'
             + (writeSpec ? '\n[실행 도구 — 초안만 만든다. 사람이 확인해야 실행된다]\n' + writeSpec + '\n' : '')
             + (hist ? '\n[최근 대화]\n' + hist + '\n' : '')
+            // 📚 [2026-12-14 사용자 요청] 결재·기안 질문엔 훑어 저장한 '내 결재 문서 목록'(js/104 _apvSurveyText)을 참고로 싣는다
+            + ((/결재|기안|양식|문서함|상신|의뢰서|신청서|품의|보고서/.test(String(question || '')) && window._apvSurveyText) ? (function () { var sv = window._apvSurveyText(25); return sv ? '\n' + sv + '\n' : ''; })() : '')
             + '\n[사용자 요청]\n' + question + '\n'
             + done
             + '\n이번 턴에 할 일을 **하나만** 고르고, 그 형식으로만 출력하라.\n'

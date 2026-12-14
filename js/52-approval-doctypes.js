@@ -329,7 +329,7 @@
             //    프로젝트의 '기안서' 7건이 서로 다른 세 문서였다).
             var wantPre = (wantType && (wantType.titlePrefix || []).length)
                 ? (wantType.titlePrefix || []).map(_norm) : null;
-            var hit = (d.docs || []).find(function (x) {
+            var _match = function (x) {
                 var fn = _norm(x.formName);
                 if (!x.docNum || !fn) return false;
                 if (wantPre) {
@@ -340,8 +340,17 @@
                 if (wantType) return _bestTypeFor(x.formName, x.title) === wantType;
                 // 카탈로그에 없는 양식(사람이 직접 이름을 준 경우)만 포함 관계를 허용한다.
                 return fn.indexOf(want) >= 0 || want.indexOf(fn) >= 0;
+            };
+            var hits = (d.docs || []).filter(_match);
+            // 🧭 [2026-12-14 사용자 요청 "다른 프로젝트에서 작성했던 결재 문서를 참고해서"] 열린 프로젝트의 같은 양식 문서가 있으면 그것을, 없으면 다른 프로젝트의 최근 것을 틀로 —
+            //    어느 쪽인지 돌려줘 답에 밝힌다(값은 어느 쪽이든 열린 프로젝트에서 채운다)
+            var pmL = window.projectMeta || {}, toks = [];
+            [pmL.모델명, pmL.KTK모델명, pmL.프로젝트명, String(window.currentDriveFileName || '').replace(/\.json$/i, '')].forEach(function (v) {
+                String(v || '').split(/[\s_>\/()\[\],]+/).forEach(function (w) { w = _norm(w); if (w.length >= 4 && !/^(lnw|lower|upper|model|monitor|game)$/.test(w) && toks.indexOf(w) < 0) toks.push(w); });
             });
-            return hit ? { docNum: hit.docNum, subject: hit.title || '', draftedAt: hit.draftedAt || '' } : null;
+            var own = toks.length ? hits.filter(function (x) { var tn3 = _norm(x.title); return toks.some(function (w) { return tn3.indexOf(w) >= 0; }); })[0] : null;
+            var hit = own || hits[0];
+            return hit ? { docNum: hit.docNum, subject: hit.title || '', draftedAt: hit.draftedAt || '', sameProject: !!own, candidates: hits.length } : null;
         } catch (e) {
             // 조용히 삼키지 않는다 — 틀을 못 찾은 이유를 부르는 쪽이 사람에게 말해야 한다.
             if (window._issueLog) { try { window._issueLog('approval-doctype', { form: form, err: String(e && e.message || e) }); } catch (e2) { /* 기록 실패가 흐름을 막지 않게 */ } }
@@ -434,7 +443,7 @@
         } catch (e) {
             return { ok: false, form: name, message: String(e && e.message || e) };
         }
-        return { ok: true, form: name, docNum: latest.docNum, subject: latest.subject,
+        return { ok: true, form: name, docNum: latest.docNum, subject: latest.subject, sameProject: !!latest.sameProject, candidates: latest.candidates || 0,
                  mapped: !!(window.APPROVAL_FIELD_SOURCES || {})[name] };
     };
 })();

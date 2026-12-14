@@ -6755,6 +6755,24 @@ ${docsJson}`;
             //    같은 모양이다(실측으로 걸렸다: 한 프로젝트의 '기안서' 7건이 서로 다른 세 문서).
             const _apvKey = (_apvType && window._apvTypeKey) ? window._apvTypeKey(_apvType)
                                                              : (_apvType && _apvType.form);
+            // 🛑 [2026-12-14 실측 시뮬레이션] "KASCADA27 환경 대응 의뢰서 기안 작성해줘" — 미리보기가 '프로젝트 LNW>S32>LOWER'(열린 STELLAR) 값으로 채워졌다.
+            //    기안 값은 **열린 프로젝트**에서만 채운다 — 질문이 다른 프로젝트 하나를 가리키면 섞지 않고 그 프로젝트를 열라고 말한다(틀 문서는 어느 프로젝트 것이든 괜찮다)
+            if (_apvType && window.apvComposeByForm && window._qaProjMentioned) {
+                let _apvOther = null;
+                try {
+                    const _mn = await window._qaProjMentioned(question);
+                    const _openFn = String(window.currentDriveFileName || '');
+                    if (_mn && _mn.entries && _mn.entries.length === 1 && _mn.entries[0].file_name !== _openFn) _apvOther = _mn.entries[0];
+                } catch (e) { _apvOther = null; }
+                if (_apvOther) {
+                    const _pmO = window.projectMeta || {};
+                    window._ganttQaHistory.push({ role: 'ai', text: '🔒 ' + window._t(
+                        '**' + String(_apvOther.file_name).replace(/\.json$/i, '') + '** 는 지금 열린 프로젝트가 아닙니다. 기안 칸(모델·KTK PN·고객 사양…)은 **열린 프로젝트**(' + (_pmO.프로젝트명 || _openFn || '-') + ')에서 채워지므로, 그대로 만들면 다른 프로젝트 값이 섞입니다.' + String.fromCharCode(10) + String.fromCharCode(10)
+                        + '→ 상단 [프로젝트]에서 ' + String(_apvOther.file_name).replace(/\.json$/i, '') + ' 를 연 뒤 "' + _apvKey + ' 기안 작성해줘" 라고 다시 말해 주세요. (틀은 그 프로젝트에 이 양식 문서가 없으면 다른 프로젝트의 최근 문서를 씁니다.)',
+                        'That project is not open — open it first, then ask again.') });
+                    window._renderGanttQaMessages(); input.focus(); return;
+                }
+            }
             if (_apvType && window.apvComposeByForm) {
                 window._ganttQaHistory.push({ role: 'ai', pending: true,
                     text: '📝 ' + window._t('"' + _apvKey + '" 으로 보입니다 — 틀로 쓸 최근 문서를 찾는 중입니다…',
@@ -6769,6 +6787,8 @@ ${docsJson}`;
                         text: '📝 **' + _apvR.form + '**' + _nl2
                             + window._t('틀: ' + _apvR.docNum + (_apvR.subject ? ' (' + _apvR.subject + ')' : ''),
                                         'Template: ' + _apvR.docNum)
+                            + (_apvR.sameProject === false && !_apvR.fromProject ? _nl2 + window._t('ℹ️ 이 프로젝트로 쓴 같은 양식 문서가 최근 결재 100건에 없어 **다른 프로젝트 문서**를 틀로 썼습니다 — 칸 값은 열린 프로젝트(' + ((window.projectMeta || {}).프로젝트명 || '') + ')에서 채우고, 틀에서 온 값(체크·본문)은 미리보기에서 꼭 확인하세요.', 'Template is from another project — check carried-over values.')
+                               : (_apvR.sameProject || _apvR.fromProject) ? _nl2 + window._t('ℹ️ 이 프로젝트로 쓴 같은 양식 문서를 틀로 썼습니다.', 'Template is from this project.') : '')
                             + _nl2 + (_apvR.mapped
                                 ? window._t('확인 화면을 열었습니다 — 칸마다 값이 어디서 왔는지 보고 [이대로 임시저장]을 눌러주세요.',
                                             'Review screen opened — check each field and press [이대로 임시저장].')

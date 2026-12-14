@@ -375,10 +375,35 @@
             var s = stateOf(k), pc = {};
             g[k].forEach(function (d) { var e = projectOf(d, list); var nm = e ? String(e.customer || e.model || e.file_name) : T('(프로젝트 모름)', '(unknown)'); pc[nm] = (pc[nm] || 0) + 1; });
             var projs = Object.keys(pc).sort(function (a, b) { return pc[b] - pc[a]; });
-            return { key: k, n: g[k].length, latest: g[k][0], hand: s.hand, learned: s.learned, projects: projs.slice(0, 2).map(function (x) { return x + ' ' + pc[x]; }).join(', ') + (projs.length > 2 ? T(' 외 ' + (projs.length - 2), ' +' + (projs.length - 2)) : '') };
+            return { key: k, n: g[k].length, latest: g[k][0], hand: s.hand, learned: s.learned, pc: pc, projects: projs.slice(0, 2).map(function (x) { return x + ' ' + pc[x]; }).join(', ') + (projs.length > 2 ? T(' 외 ' + (projs.length - 2), ' +' + (projs.length - 2)) : '') };
         });
         rows.sort(function (a, b) { return b.n - a.n; });
+        try { saveSurvey(rows, docs.length, (_myCache || {}).total || docs.length); } catch (e) { /* 저장은 덤 */ }
         return { ok: true, mine: true, rows: rows, total: docs.length, all: (_myCache || {}).total || docs.length };
+    };
+
+    // 💾 [2026-12-14 사용자 요청 "결재 문서를 훑어 어떤 문서들이 있는지 리스트 저장 및 응답 참고용"] 훑은 결과를 저장하고 AI 문답이 참고한다.
+    //    이 PC(localStorage) + NAS App_Config/ApprovalSurvey/<계정>.json(쓰는 사람 한 명). 양식마다 건수·프로젝트별 건수·최근 문서번호·제목만(본문 없음).
+    var SURVEY_KEY = 'gantt_apv_survey_v1';
+    function saveSurvey(rows, total, all) {
+        var sv = { at: new Date().toISOString(), user: String(window.currentUserName || ''), total: total, all: all,
+                   forms: rows.map(function (r) { return { form: r.key, n: r.n, projects: r.pc || {}, latest: { docNum: (r.latest || {}).docNum || '', title: String((r.latest || {}).title || '').slice(0, 120), draftedAt: String((r.latest || {}).draftedAt || '').slice(0, 10) } }; }) };
+        try { localStorage.setItem(SURVEY_KEY, JSON.stringify(sv)); } catch (e) { /* 공간 부족 */ }
+        var key = window._appUserKey || window._nasAccount || '';
+        if (key && window.nasAppFile && window.nasAppFile.put) { try { window.nasAppFile.put('App_Config/ApprovalSurvey/' + key + '.json', JSON.stringify(sv)); } catch (e) { /* 이 탭에선 못 쓸 수 있다 */ } }
+        return sv;
+    }
+    window._apvSurveyLoad = function () { try { return JSON.parse(localStorage.getItem(SURVEY_KEY) || 'null'); } catch (e) { return null; } };
+    // AI 프롬프트용 짧은 글 — 양식마다 "건수 · 주로 쓴 프로젝트 · 최근 문서번호"
+    window._apvSurveyText = function (maxForms) {
+        var sv = window._apvSurveyLoad();
+        if (!sv || !sv.forms || !sv.forms.length) return '';
+        var L = ['[내 결재 문서 목록 — ' + String(sv.at).slice(0, 10) + ' 훑음, 내 기안 최근 ' + sv.total + '건(전체 ' + sv.all + '건) 양식별. 기안 작성·양식 고르기·"어떤 결재 문서가 있나" 질문의 참고. 이 목록에 없는 양식·번호를 지어내지 마라]'];
+        sv.forms.slice(0, maxForms || 25).forEach(function (f) {
+            var pj = Object.keys(f.projects || {}).sort(function (a, b) { return f.projects[b] - f.projects[a]; }).slice(0, 3).map(function (k) { return k + ' ' + f.projects[k]; }).join(', ');
+            L.push('- ' + f.form + ' ' + f.n + '건' + (pj ? ' (' + pj + ')' : '') + (f.latest && f.latest.docNum ? ' · 최근 ' + f.latest.docNum + ' "' + f.latest.title.slice(0, 50) + '"' : ''));
+        });
+        return L.join('\n');
     };
 
     var _noFields = {};   // 이번 세션에 읽어 보니 칸이 없던 양식 — '다음 양식' 에서 건너뛴다
