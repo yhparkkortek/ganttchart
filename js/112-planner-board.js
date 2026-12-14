@@ -11,6 +11,9 @@
 //    카드마다 따로 채운다 — 하나가 늦거나 실패해도 나머지는 보인다. **못 읽었으면 그렇게 적는다**(0건처럼 보이면 안 된다).
 // ■ 카드·숫자를 누르면 그 업무가 있는 화면으로 간다(열린 프로젝트의 업무=간트 그 줄, 노트=일일 노트, 이슈 카드=카드 창).
 // ■ 무엇을 몇 줄 보이는지는 데이터(`PLANNER_BOARD`).
+// ■ 📌 [2026-12-14 사용자 결정 "상황판은 왼쪽에 고정"] 일일 노트·주간 정리·캘린더·프로젝트 리뷰를 볼 때는 같은 상황판을
+//    **화면 왼쪽 세로 칸**(#pb-rail)에 그려 닫히지 않게 한다(위에 화면 바꾸기 단추). 상황판 화면에선 전체로.
+//    자리가 모자라면(옆에 창이 붙거나 좁은 화면) 가는 띠로 접힌다. 사람이 접은 것은 이 PC 에 기억(`gantt_pb_rail_v1`).
 (function () {
     'use strict';
 
@@ -21,6 +24,10 @@
         jiraMax: 50,          // 한 번에 받는 이슈 수
         jiraJql: 'assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC',
         jiraBase: 'http://127.0.0.1:5000',
+        railTabs: ['daily', 'weekly', 'calendar', 'psummary'],   // 왼쪽 칸이 뜨는 화면
+        railW: 272,           // 왼쪽 칸 폭
+        railMinW: 30,         // 접었을 때 띠 폭
+        railMinContent: 600,  // 오른쪽 화면이 이보다 좁아지면 저절로 접는다
         staleMs: 60000,       // 이보다 오래된 내용이면 화면에 들어올 때 다시 읽는다
         weekDays: 5           // '이번 주 노트' 칸 수(월~금). 주말에 적은 날이 있으면 그 날도 보인다
     };
@@ -226,8 +233,12 @@
     }
     window._pboardGo = function (n) {
         var x = _rows[n]; if (!x || !x.open) return;
+        var ctx = window._nav ? window._nav.capture() : null;   // 간트로 보내니 '돌아가기' 칩을 남긴다
         window.switchTab('gantt');
-        setTimeout(function () { if (window._aiJumpToRow) window._aiJumpToRow(x.idx); }, 120);
+        setTimeout(function () {
+            if (window._aiJumpToRow) window._aiJumpToRow(x.idx);
+            if (ctx && window._nav) window._nav.chip(ctx);
+        }, 120);
     };
 
     function noteCard() {
@@ -354,7 +365,7 @@
             + tile('decide', T('결정·요청', 'Decisions'), S.cards === null ? null : decide, 'ask', 'cards')
             + tile('due', T('이번 주 마감', 'Due this week'), ready ? b.due.length : null, 'info', 'due')
             + tile('late', T('지연', 'Overdue'), ready ? b.late.length : null, 'bad', 'late')
-            + tile('mail', T('이번 주 메일 업무', 'Mail this week'), ready ? b.mail.length : null, 'info', 'mail')
+            + tile('mail', T('메일 업무', 'Mail'), ready ? b.mail.length : null, 'info', 'mail')
             + tile('jira', T('내 JIRA', 'My JIRA'), S.jira === null ? null : (S.jiraErr ? '–' : S.jiraTotal), S.jiraErr ? 'none' : 'info', 'jira')
             + '</div>';
     }
@@ -375,9 +386,13 @@
     function paintHead() { var el = document.getElementById('pb-date-label'); if (el) el.textContent = headText(); }
 
     function paint() {
-        var page = document.getElementById('planner-board-page');
         paintHead();
-        if (!page || !isActive()) return;
+        var full = document.getElementById('planner-board-page'), side = document.getElementById('pb-rail-body');
+        var page = isActive() ? full : (railOpen() ? side : null);
+        if (!page) return;
+        // 같은 id 가 두 벌 생기지 않게 안 쓰는 쪽은 비운다
+        if (page === full && side) side.innerHTML = '';
+        if (page === side && full) full.innerHTML = '';
         var b = buckets();
         _rows = [];
         var top = page.scrollTop;
@@ -398,6 +413,64 @@
     }
     window._pboardPaint = paint;
 
+    // ── 왼쪽 칸 ─────────────────────────────────────────────────────────
+    var RAIL_KEY = 'gantt_pb_rail_v1', _forced = false;
+    function userClosed() { try { return localStorage.getItem(RAIL_KEY) === 'closed'; } catch (e) { return false; } }
+    function setClosed(v) { try { localStorage.setItem(RAIL_KEY, v ? 'closed' : 'open'); } catch (e) { /* 기억만 못 한다 */ } }
+    function railTab() { var p = document.querySelector('.tab-panel.active'), t = p ? p.id.replace(/^tab-/, '') : ''; return C.railTabs.indexOf(t) >= 0 ? t : ''; }
+    function railOpen() { var r = document.getElementById('pb-rail'); return !!(r && r.style.display !== 'none' && !r.classList.contains('pb-rail-min')); }
+    function setPad(main, v) {
+        if (main.style.paddingLeft === v) return;
+        main.style.paddingLeft = v;
+        try { window.dispatchEvent(new Event('resize')); } catch (e) { /* 옛 브라우저 */ }   // 표들이 폭을 다시 재게
+    }
+    function railNav() {
+        var P = window._planner, el = document.getElementById('pb-rail-nav');
+        if (!P || !el) return;
+        var cur = P.current();
+        el.innerHTML = P.items().filter(function (k) { return k !== 'planner'; }).map(function (k) {
+            return '<button type="button" class="pb-rail-view' + (k === cur ? ' on' : '') + '" data-pb-view="' + k + '">' + P.labelHtml(k) + '</button>';
+        }).join('');
+        Array.prototype.forEach.call(el.querySelectorAll('[data-pb-view]'), function (b) {
+            b.onclick = function () { P.pick(b.getAttribute('data-pb-view')); };
+        });
+    }
+    function railMake(main) {
+        var el = document.createElement('aside');
+        el.id = 'pb-rail';
+        el.innerHTML = '<div class="pb-rail-h"><button type="button" class="pb-rail-title" data-pb-full></button>'
+            + '<button type="button" class="pb-rail-fold" data-pb-fold></button></div>'
+            + '<div id="pb-rail-nav" class="pb-rail-nav"></div><div id="pb-rail-body" class="pb-rail-body"></div>';
+        main.appendChild(el);
+        el.querySelector('[data-pb-full]').onclick = function () { window.switchTab('planner'); };
+        el.querySelector('[data-pb-fold]').onclick = function () {
+            var closed = !el.classList.contains('pb-rail-min');
+            setClosed(closed); _forced = !closed; syncRail();
+        };
+        return el;
+    }
+    function syncRail() {
+        var main = document.getElementById('app-main'); if (!main) return;
+        var el = document.getElementById('pb-rail');
+        if (!railTab()) { if (el) el.style.display = 'none'; setPad(main, ''); return; }
+        if (!el) el = railMake(main);
+        var right = parseFloat(main.style.paddingRight) || 0;
+        var narrow = main.clientWidth - right - C.railW < C.railMinContent;
+        var open = !userClosed() && (!narrow || _forced);
+        var was = railOpen();
+        el.style.display = '';
+        el.classList.toggle('pb-rail-min', !open);
+        var full = el.querySelector('[data-pb-full]'), fold = el.querySelector('[data-pb-fold]');
+        full.textContent = T('상황판', 'Board') + (open ? ' ›' : '');
+        full.title = T('상황판 크게 보기', 'Open the full board');
+        fold.textContent = open ? '«' : '»';
+        fold.title = open ? T('상황판 칸 접기', 'Hide the board column') : T('상황판 칸 펴기', 'Show the board column');
+        setPad(main, (open ? C.railW : C.railMinW) + 'px');
+        railNav();
+        if (open && !was) window.plannerBoardOnShown();
+    }
+    window._pboardSyncRail = syncRail;
+
     window.plannerBoardOnShown = function () {
         if (!S.at || Date.now() - S.at > C.staleMs || (window._appUserKey || '') !== S.user) { S.user = window._appUserKey || ''; window.plannerBoardRefresh(); }
         else paint();
@@ -407,7 +480,8 @@
         var _sw = window.switchTab;
         window.switchTab = function (tabName) {
             var r = _sw.apply(this, arguments);
-            try { if (tabName === 'planner') window.plannerBoardOnShown(); } catch (e) { console.warn('[planner-board]', e); }
+            try { syncRail(); if (tabName === 'planner') window.plannerBoardOnShown(); else if (railOpen()) paint(); }
+            catch (e) { console.warn('[planner-board]', e); }
             return r;
         };
     }
@@ -417,11 +491,19 @@
         window.populateTabData = function () {
             var r = _pop.apply(this, arguments);
             S.at = 0; clearTimeout(_popT);
-            _popT = setTimeout(function () { if (isActive()) window.plannerBoardOnShown(); }, 500);
+            _popT = setTimeout(function () { if (isActive() || railOpen()) window.plannerBoardOnShown(); }, 500);
             return r;
         };
     }
+    // 노트를 고치고 닫으면 왼쪽 칸도 새 내용으로
+    if (typeof window.dailyCloseModal === 'function') {
+        var _dc = window.dailyCloseModal;
+        window.dailyCloseModal = function () { var r = _dc.apply(this, arguments); S.at = 0; if (railOpen()) window.plannerBoardOnShown(); return r; };
+    }
+    var _rz = null;
+    window.addEventListener('resize', function () { clearTimeout(_rz); _rz = setTimeout(syncRail, 80); });
+    (function () { var m = document.getElementById('app-main'); if (m) new MutationObserver(function () { setTimeout(syncRail, 200); }).observe(m, { attributes: true, attributeFilter: ['class'] }); })();
     // js/23 의 마지막 탭 복원은 이 파일보다 먼저 돌았다 — 상황판이 열려 있으면 우선 빈 틀을 그리고, 로그인·저장소가 준비될 시간을 둔 뒤 읽는다
     if (isActive()) paint();
-    setTimeout(function () { if (isActive() && !S.at) window.plannerBoardOnShown(); }, 4000);
+    setTimeout(function () { syncRail(); if ((isActive() || railOpen()) && !S.at) window.plannerBoardOnShown(); }, 4000);
 })();

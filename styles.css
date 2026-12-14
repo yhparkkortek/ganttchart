@@ -3778,3 +3778,33 @@ body.tab-printing-mode #tab-print-area .summary-outer-box { background:none !imp
 .wx-opts { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:8px 18px; border-top:1px solid #eee; font-size:12px; color:#333; flex-shrink:0; }
 .wx-opt { display:inline-flex; align-items:center; gap:4px; cursor:pointer; }
 .wx-opts:empty { display:none; }
+
+/* 📌 상황판 왼쪽 칸(js/112) — 노트·주간·캘린더·리뷰 옆에 고정 (2026-12-14) */
+#pb-rail { position: fixed; top: var(--tab-wrap-top, 70px); bottom: var(--mt-reserve, 0px); left: var(--sb-w-expanded); z-index: 40; display: flex; flex-direction: column; box-sizing: border-box; margin: 0 0 0 8px; width: 264px; background: #fff; border: 1px solid var(--ui-cell-line, #dee2e6); border-radius: 6px; overflow: hidden; }
+#app-main.sb-collapsed #pb-rail { left: var(--sb-w-collapsed); }
+.pb-rail-h { display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 10px; background: var(--ui-head-tint, #eef6f7); flex-shrink: 0; }
+.pb-rail-title { flex: 1; text-align: left; border: none; background: none; padding: 0; font-family: inherit; font-size: 13px; font-weight: bold; color: var(--ui-accent, #00707d); cursor: pointer; }
+.pb-rail-fold { width: 22px; height: 22px; padding: 0; border: 1px solid var(--ui-cell-line, #ced4da); border-radius: 4px; background: #fff; color: var(--ui-accent, #00707d); cursor: pointer; font-family: inherit; flex-shrink: 0; }
+.pb-rail-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--ui-cell-line, #dee2e6); flex-shrink: 0; }
+.pb-rail-view { height: 22px; padding: 0 8px; font-size: 11px; font-family: inherit; border: 1px solid var(--ui-cell-line, #ced4da); border-radius: 11px; background: #fff; color: #555; cursor: pointer; white-space: nowrap; }
+.pb-rail-view.on { background: var(--ui-accent, #00707d); border-color: var(--ui-accent, #00707d); color: #fff; font-weight: bold; }
+.pb-rail-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+#pb-rail .pb-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+#pb-rail .pb-tile { padding: 4px 2px; }
+#pb-rail .pb-tile-n { font-size: 17px; line-height: 20px; }
+#pb-rail .pb-tile-l { font-size: 10.5px; }
+#pb-rail .pb-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#pb-rail .pb-card-b { min-height: 0; padding: 2px 8px 4px; }
+#pb-rail .pb-empty { padding: 8px 6px; }
+#pb-rail .pb-row { gap: 6px; font-size: 12px; }
+#pb-rail .pb-date { min-width: 0; }
+#pb-rail .pb-proj, #pb-rail .pb-key { display: none; }
+#pb-rail .pb-st { min-width: 0; padding: 0 5px; font-size: 10px; }
+#pb-rail .pb-card-f { flex-wrap: wrap; padding: 5px 8px; }
+#pb-rail.pb-rail-min { width: 22px; margin-left: 4px; }
+#pb-rail.pb-rail-min .pb-rail-h { flex-direction: column-reverse; justify-content: flex-end; height: 100%; padding: 4px 0; gap: 8px; }
+#pb-rail.pb-rail-min .pb-rail-title { flex: 0 0 auto; writing-mode: vertical-rl; font-size: 12px; }
+#pb-rail.pb-rail-min .pb-rail-fold { width: 18px; height: 18px; }
+#pb-rail.pb-rail-min .pb-rail-nav, #pb-rail.pb-rail-min .pb-rail-body { display: none; }
+@media print { #pb-rail { display: none !important; } #app-main { padding-left: 0 !important; } }
+@media (max-width: 760px) { #pb-rail { display: none !important; } #app-main { padding-left: 0 !important; } }
