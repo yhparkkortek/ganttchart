@@ -1529,6 +1529,7 @@
         for (var bi = 1; bi < planSeq.length; bi++) if (planSeq[bi].ts < planSeq[bi - 1].ts) bad.push(planSeq[bi].label + ' 계획(' + planSeq[bi].d + ')이 앞 단계 ' + planSeq[bi - 1].label + '(' + planSeq[bi - 1].d + ')보다 이릅니다');
         // [2026-12-14 실측] STELLAR PP End 실적 칸 예정일(2027-02-09)이 PP Start(2027-03-11)·ES End(2027-02-11)보다 앞 — 계획만 보던 점검이 못 잡았다. 실적·예정일 기준 순서도 본다
         for (var ei = 1; ei < effSeq.length; ei++) if (effSeq[ei].kind !== T('계획', 'plan') && effSeq[ei].ts < effSeq[ei - 1].ts) bad.push(effSeq[ei].label + ' ' + effSeq[ei].kind + '(' + effSeq[ei].d + ')이 앞 단계 ' + effSeq[ei - 1].label + ' ' + effSeq[ei - 1].kind + '(' + effSeq[ei - 1].d + ')보다 이릅니다');
+        if (!lateDone.length && /늦게\s*끝난|평균.{0,6}(늦|지연)/.test(String((parsed && parsed.q) || ((window._qaLoopQuestion || {}).q) || ''))) L.push(T('⏱ 끝난 단계 중 계획보다 늦게 끝난 것은 없습니다(모두 계획 날짜나 그 전에 끝남).', '⏱ No finished stage was late.'), '');
         if (lateDone.length) {
             var sum0 = lateDone.reduce(function (t, x) { return t + x.d; }, 0), mx = lateDone.slice().sort(function (a, b) { return b.d - a.d; })[0];
             L.push(T('⏱ 끝난 단계 중 계획보다 늦게 끝난 것 ' + lateDone.length + '개 — 평균 ' + Math.round(sum0 / lateDone.length) + '일 늦음 (가장 많이: ' + mx.label + ' ' + mx.d + '일)', '⏱ ' + lateDone.length + ' finished stages were late — avg ' + Math.round(sum0 / lateDone.length) + 'd (max ' + mx.label + ' ' + mx.d + 'd)'), '');
@@ -1613,7 +1614,7 @@
             L.push('', '| ' + T('프로젝트', 'Project') + ' | ' + T('단계', 'Stage') + ' | ' + T('날짜', 'Date') + ' | D-day | ' + T('계획 / 실적', 'Plan / Actual') + ' |', '|---|---|---|---|---|');
             rows.slice(0, 60).forEach(function (x) {
                 var dd = Math.round((x.ts - today) / DAY);
-                L.push('| ' + (cell(x.src.label).slice(0, 34) + (dupL[x.src.label] > 1 && x.src.file ? ' (' + cell(x.src.file).slice(0, 30) + ')' : '')) + ' | ' + cell(x.label) + ' | ' + (function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(new Date(x.ts)) + (x.fc ? T(' (실적 칸 예정일)', ' (forecast)') : '')
+                L.push('| ' + (x.src.file ? '**' + cell(x.src.file).slice(0, 32) + '**' + (String(x.src.label).split(' · ')[0] !== x.src.file ? ' · ' + cell(String(x.src.label).split(' · ')[0]).slice(0, 24) : '') : cell(x.src.label).slice(0, 34)) + ' | ' + cell(x.label) + ' | ' + (function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(new Date(x.ts)) + (x.fc ? T(' (실적 칸 예정일)', ' (forecast)') : '')
                        + ' | ' + (dd >= 0 ? 'D-' + dd : 'D+' + (-dd)) + ' | ' + (x.p || '-') + ' / ' + (x.a || '-') + ' |');
             });
             if (rows.length > 60) L.push('', T('… 외 ' + (rows.length - 60) + '건', '… ' + (rows.length - 60) + ' more'));
