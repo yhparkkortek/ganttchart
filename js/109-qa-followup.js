@@ -245,6 +245,19 @@
                 return { q: (pre + q.replace(msRef[0], nx[0].d + '까지 마감')).replace(/마감\s*남은/, '마감').trim() };
             }
         }
+        // 🙋 [2026-12-14 실측] "COSMIC BTN Resin UL 이슈 어떻게 됐어"(앞 답: 담당자별 조치 — 오성열·이선우·김대환) 다음 "그 이슈 누가 맡고 있어" 가
+        //    그룹웨어 메일을 다시 뒤져 엉뚱한 기안자들을 냈다 → 앞 답에 '이름 직급: 할 일' 줄이 있으면 그 줄들로 바로 답한다(AI 0회)
+        if (/(그|이|저|해당)\s*(이슈|건|문제|일|업무)\s*(은|는)?\s*(누가|누구|담당자?)/.test(q) && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
+            var HW = window._ganttQaHistory || [], tw = [];
+            for (var hw = HW.length - 1; hw >= 0 && HW[hw] && HW[hw].role !== 'user'; hw--) if (!HW[hw].viz) tw.unshift(String(HW[hw].text || ''));
+            var who = [];
+            tw.join('\n').split('\n').forEach(function (ln) {
+                var m = ln.match(/^\s*[-*•]\s*\**\s*([가-힣]{2,4})\s*(책임|선임|수석|매니저|팀장|파트장|과장|대리|사원|님)?\s*\**\s*[:：]\s*(.+)$/);
+                if (m) who.push('- **' + m[1] + (m[2] ? ' ' + m[2] : '') + '**: ' + m[3].replace(/\*\*/g, '').trim());
+            });
+            if (who.length) return { local: T('🙋 앞 답 기준으로 이 건을 맡은 사람은 다음과 같습니다.\n\n', 'Owners from the previous answer:\n\n') + who.join('\n')
+                + T('\n\n_(앞 답의 담당자별 조치에서 바로 읽었습니다 — AI 호출 0회)_', '\n\n_(From the previous answer — no AI call.)_') };
+        }
         var isRef = /(그|이|저|위|해당)\s*(이슈|지라\s*이슈|jira\s*이슈|티켓)/i.exec(q);
         if (isRef && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
             // 앞 답은 말풍선 여럿(글 + 칩 표 + 그림)이다 — 마지막 사람 말 뒤의 답 말풍선을 다 모아 본다(마지막 것만 보면 칩 표의 키 3개라 못 골랐다)
