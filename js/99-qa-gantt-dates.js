@@ -1494,7 +1494,7 @@
         var per = (window.QA_GANTT_DATES.periods || []).find(function (p) { return p.re.test(s); }) || null;
         // ⏰ [2026-12-14 실측] "계획일 지났는데 실적 없는 마일스톤 있는 프로젝트" — 다음 마일스톤만 보는 길이라 답이 비었다. 지난 계획·실적 없음을 묻는 말
         var overdue = /지났|지난\s*것|지연|밀린|넘긴|넘은|실적\s*(이|은)?\s*없|안\s*끝난|미완료|못\s*지킨/.test(s);
-        return { overdue: overdue, remain: !overdue && /남은|할\s*일|업무|뭐\s*해야|준비/.test(s), byWho: /담당자?\s*별|사람\s*별|누가|담당자\s*(로|기준)/.test(s), period: per };
+        return { overdue: overdue, remain: !overdue && /남은|할\s*일|업무|뭐\s*해야|준비/.test(s), byWho: /담당자?\s*별|사람\s*별|누가|담당자\s*(로|기준)/.test(s), period: per, q: s };
     };
     function msOne(src, parsed, now) {
         var ms = src.ms;
