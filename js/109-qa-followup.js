@@ -134,6 +134,17 @@
         //    '그 자재·부품·코드·품목' 은 앞 답의 6자리 자재코드(굵게 쓴 것 먼저, 하나뿐일 때)로 바꿔 쓴다 → "131769 재고 얼마야" 는 SAP 재고 조회로
         // 🪐 [2026-12-14 실측] "SHUFFLER 4.3 JIRA 열린 이슈 중 가장 급한 거"(→ GABKH-2) 다음 "그 이슈 담당자한테 보낼 메일 초안" 이 내 이슈 카드 9장을 훑었다 —
         //    '그·이·해당 이슈' 는 앞 답의 JIRA 키(굵게 쓴 것 먼저, 하나뿐일 때)로 바꾼다
+        // 📧 [2026-12-14 실측] "Amusnet 55Series TSP 입고 일정 지연 사유" 다음 "그 메일 원문 보여줘" 가 같은 시리즈의 다른 메일(TSP 도면 수정 확인)을 열었다 —
+        //    앞 답에 #G·JIRA 키가 없으면 앞 질문의 말(사유·뭐야 같은 묻는 말 뺀 것)을 붙여 그 메일을 찾게 한다
+        var mailRef = /^\s*(그|이|해당|위)\s*메일\s*(원문|전문|본문|내용)?/.exec(q);
+        if (mailRef) {
+            var HMl = window._ganttQaHistory || [], txM = [], puM = '';
+            for (var hl = HMl.length - 1; hl >= 0; hl--) { var mm0 = HMl[hl]; if (!mm0) continue; if (mm0.role === 'user') { puM = String(mm0.text || ''); break; } txM.unshift(String(mm0.text || '')); }
+            if (puM && !/#G\d+|\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(txM.join('\n'))) {
+                var core = puM.replace(/(가|이|은|는)?\s*(뭐야|뭔가요|무엇|알려\s*줘|있어|어때)\s*[?？]*\s*$/, '').replace(/[?？]/g, '').replace(/\s*(발생한|생긴)?\s*(사유|이유|원인)\s*$/, '').trim();
+                if (core) return { q: core + ' ' + q.replace(mailRef[0], '메일 ' + (mailRef[2] || '원문')).trim() };
+            }
+        }
         // 🔗 [2026-12-14 실측] "ZITRO ICONIC 고객 사양에서 휘도랑 해상도" 다음 "그 값이 PANEL 라이브러리 사양이랑 맞아?" 가 열린 STELLAR 의 값(400~450nit)으로 답했다 —
         //    '그 값·그거·그 사양…' 으로 시작하고 프로젝트 이름(영문 대문자 낱말)이 없으면 앞 질문의 프로젝트 말(대문자 낱말 + 뒤 숫자)을 앞에 붙인다
         var thatRef = /^\s*(그|이|저|위)\s*(값|거|것|사양|스펙|숫자|결과|내용|자료|프로젝트|모델)(이|가|은|는|을|를|도|이랑|하고)?\s/.exec(q);
