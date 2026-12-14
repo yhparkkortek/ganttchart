@@ -577,6 +577,10 @@
             }
             var projM = !id && /([^\s*>|]+>[^·(|]+)/.exec(r.text.replace(/\*\*/g, ''));
             if (projM) { var pn = projM[1].trim(); return { q: (pn + ' ' + rest.replace(/^(프로젝트|project)\s*(의|에서)?\s*/i, '')).trim() }; }
+            // ✉️ [2026-12-14 실측] "그 중 두 번째 메일 답장 초안" — 2번(Le Doan 견적 메일)인데 같은 제목 스레드의 김호영 메일로 답장이 써졌다. 줄에 보낸 사람·시각이 있으면 같이 넘긴다
+            var sndM = !id && /메일|답장|회신|원문/.test(rest) ? /보낸\s*(사람|이)\s*[:：]?\s*\**\s*([^*()\-\n|]{2,40}?)\s*(\(|\*|-|\||$)/.exec(r.text) : null;
+            var whenM = !id && sndM ? /(20\d\d-\d\d-\d\d)(\s+\d{1,2}:\d\d)?/.exec(r.text) : null;
+            if (sndM) return { q: ((nmR ? '"' + nmR + '" ' : '') + sndM[2].trim() + ' 가 보낸' + (whenM ? ' ' + whenM[0] : '') + ' ' + rest).trim() };
             return { q: ((id ? id + ' ' : '') + (nmR ? '"' + nmR + '" ' : '') + rest).trim() };
         }
         // ⏰ [2026-12-14 실측] "SHUFFLER 3.0 이번 달 마감 업무 몇 건"(17건 표) → "그 중 지난 거" 가 주간 돌아보기·STELLAR 업무 60여 건을 늘어놓았다 —
