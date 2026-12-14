@@ -258,6 +258,14 @@
                 var kc = bk.length === 1 ? bk : ak;
                 if (kc.length === 1) return { q: q.replace(isRef[0], kc[0] + ' 이슈').trim() };
             }
+            // 🧷 [2026-12-14 실측] "Unidesa Harlem 무선충전기 공간 문제 어떻게 됐어" → "그 이슈 담당자한테 확인 메일 초안" 이 열린 STELLAR 이름으로 메일을 썼다.
+            //    앞 답에 JIRA 키가 없으면 앞 질문의 주제(묻는 말을 뗀 것)로 '그 이슈' 를 바꾼다
+            if (kc === undefined || !kc || kc.length !== 1) {
+                var HI = window._ganttQaHistory || [], pq = '';
+                for (var hi2 = HI.length - 1; hi2 >= 0; hi2--) { if (HI[hi2] && HI[hi2].role === 'user') { pq = String(HI[hi2].text || ''); break; } }
+                var core = pq.replace(/\s*(은|는|이|가)?\s*(어떻게\s*(됐|되었|돼|되고|진행)[^\s]*|어디까지[^\s]*|뭐야|뭐였어|알려\s*줘|정리해\s*줘|왜[^\s]*|사유[^\s]*|이유[^\s]*|확인해\s*줘|있어\??|됐어\??)[\s\S]*$/, '').trim();
+                if (core.length >= 4 && core !== pq.trim() || (core.length >= 4 && /이슈|문제|불량|지연|부족/.test(core))) return { q: q.replace(isRef[0], core).trim() };
+            }
         }
         var matRef = /(그|이|저|위|해당)\s*(자재|부품|코드|품목|자재\s*코드|패널|터치|컨버터|보드|커넥터|케이블|하네스|유리|글라스)/.exec(q);
         if (matRef && !/\b\d{6}\b/.test(q)) {
