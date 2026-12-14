@@ -1313,7 +1313,10 @@
             var name = rowName(row, ci);
             if (!name) continue;
             var who = whoOf(row, ci, src);
-            out.push({ g: i, name: (isMail && (parsed.kind.id === 'due') ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done });
+            // 🙋 [2026-12-14 실측] "이번 주 금요일까지 마감인 내 업무" 에 담당이 'SAL' 인 업무가 섞였다 — 그 역할에 사람이 안 정해져 PM 몫으로 센 것. 그렇게 넣은 건 표에 드러낸다
+            var viaPm = !!(parsed.mine && window._dailyIsMine && !window._dailyIsMine(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: false }));
+            if (viaPm) who = who + T(' → PM(담당 미지정)', ' → PM (no owner)');
+            out.push({ g: i, name: (isMail && (parsed.kind.id === 'due') ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done, viaPm: viaPm });
         }
         out.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
         return { rows: out, mailSkipped: mailSkipped, range: parsed.upto && r ? [new Date(lo), r[1]] : r };
@@ -1379,6 +1382,8 @@
         if (mailSkipped && parsed.kw && parsed.kw.length && parsed.kind.id !== 'due') L.push(T('💡 메일에서 들어온 업무까지 보려면 "' + parsed.kw.join(' ') + ' 관련 업무 찾아줘" 로 물어 주세요(간트 업무 낱말 검색).', '💡 Ask "find tasks about ' + parsed.kw.join(' ') + '" to include mail rows.'));
         if (parsed.kind.id === 'done') L.push('', T('ℹ️ 간트에서 상태를 **완료(한 일)** 로 닫은 업무만 셉니다(완료 날짜 칸이 없어 마감일로 기간을 봅니다). 일일보고에 적은 한 일은 "지난주 내 일일보고" 로 물어 주세요.',
                                                   'ℹ️ Counts only tasks closed as Done in the Gantt.'));
+        var pmN = all.filter(function (x) { return x.viaPm; }).length;
+        if (pmN) L.push('', T('ℹ️ 그중 ' + pmN + '건은 그 역할(영업 등)에 담당자가 안 정해져 PM 인 나의 몫으로 넣었습니다 — 프로젝트 개요 ▸ 멤버에 담당자를 적으면 빠집니다.', 'ℹ️ ' + pmN + ' task(s) counted as yours because the role has no owner (you are the PM).'));
         if (note) L.push('', note);
         L.push('', T('_(간트 칸에서 바로 읽었습니다 — AI 호출 0회. 그룹웨어 ToDO+ 를 보려면 "그룹웨어 ToDO 보드" 라고 물어 주세요.)_',
                      '_(Read straight from the Gantt — no AI call.)_'));
