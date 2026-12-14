@@ -136,7 +136,10 @@
         //    '그·이·해당 이슈' 는 앞 답의 JIRA 키(굵게 쓴 것 먼저, 하나뿐일 때)로 바꾼다
         var isRef = /(그|이|저|위|해당)\s*(이슈|지라\s*이슈|jira\s*이슈|티켓)/i.exec(q);
         if (isRef && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
-            var aJ = lastAnswer();
+            // 앞 답은 말풍선 여럿(글 + 칩 표 + 그림)이다 — 마지막 사람 말 뒤의 답 말풍선을 다 모아 본다(마지막 것만 보면 칩 표의 키 3개라 못 골랐다)
+            var HJ0 = window._ganttQaHistory || [], tx = [];
+            for (var hj = HJ0.length - 1; hj >= 0 && HJ0[hj] && HJ0[hj].role !== 'user'; hj--) { if (!HJ0[hj].viz && !/^\s*(📄|📱|📂|⏳)/u.test(String(HJ0[hj].text || ''))) tx.unshift(String(HJ0[hj].text || '')); }
+            var aJ = tx.length ? { text: tx.join('\n') } : lastAnswer();
             if (aJ) {
                 var uq = function (arr) { return arr.filter(function (v, i) { return arr.indexOf(v) === i; }); };
                 var bk = uq((aJ.text.match(/\*\*\s*`?([A-Z][A-Z0-9]{1,9}-\d+)`?\s*\*\*/g) || []).map(function (x) { return x.replace(/[*`\s]/g, ''); }));
