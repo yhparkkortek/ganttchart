@@ -291,6 +291,22 @@
             if (projM) { var pn = projM[1].trim(); return { q: (pn + ' ' + rest.replace(/^(프로젝트|project)\s*(의|에서)?\s*/i, '')).trim() }; }
             return { q: ((id ? id + ' ' : '') + (nmR ? '"' + nmR + '" ' : '') + rest).trim() };
         }
+        // ⏰ [2026-12-14 실측] "SHUFFLER 3.0 이번 달 마감 업무 몇 건"(17건 표) → "그 중 지난 거" 가 주간 돌아보기·STELLAR 업무 60여 건을 늘어놓았다 —
+        //    앞 표에 '마감' 열이 있으면 마감일이 오늘보다 앞이고 끝나지 않은(한 일·완료 아님) 줄만 바로 고른다(AI 0회)
+        if (/지난|지연|밀린|넘긴|늦은|기한\s*(넘|지)|마감\s*지/.test(q) && R.head && rows.length && rows[0].cells) {
+            var dueI = R.head.findIndex(function (h) { return /마감|due|완료\s*예정|기한/i.test(h); });
+            var stI = R.head.findIndex(function (h) { return /상태|status/i.test(h); });
+            if (dueI >= 0) {
+                var td0 = new Date(); td0.setHours(0, 0, 0, 0);
+                var dOf = function (v) { var m = /(?:(20\d\d)[-./])?(\d{1,2})[/.-](\d{1,2})/.exec(String(v || '')); if (!m) return null; var y = m[1] ? +m[1] : td0.getFullYear(), d = new Date(y, +m[2] - 1, +m[3]); if (!m[1] && d - td0 > 180 * 86400000) d.setFullYear(y - 1); return d; };
+                var late = rows.filter(function (r) { var d = dOf(r.cells[dueI]); var st = stI >= 0 ? String(r.cells[stI] || '') : ''; return d && d < td0 && !/한\s*일|완료|done|닫힘|해결/i.test(st); });
+                var L0 = ['⏰ **' + T('앞 표에서 마감이 지났는데 끝나지 않은 것', 'Past due and not done in the previous table') + '** — ' + late.length + T('건 / ' + rows.length + '건', ' of ' + rows.length) + ' (' + T('오늘 ', 'today ') + (td0.getMonth() + 1) + '/' + td0.getDate() + ')', ''];
+                if (late.length) { L0.push('| ' + R.head.join(' | ') + ' |', '|' + '---|'.repeat(R.head.length)); late.forEach(function (r) { L0.push('| ' + r.cells.join(' | ') + ' |'); }); }
+                else L0.push(T('마감이 지난 미완료 업무가 없습니다.', 'None.'));
+                L0.push('', T('_(앞 표에서 바로 골랐습니다 — AI 호출 0회. 메일에서 들어온 📧 업무는 사건 기록이라 간트 \'지연\' 집계에선 빠집니다.)_', '_(Filtered from the previous table — no AI call.)_'));
+                return { local: L0.join('\n') };
+            }
+        }
         var terms = termsOf(q);
         if (!terms.length) return null;
         var hit = rows.filter(function (r) { var t = r.text.toLowerCase(); return terms.every(function (w) { return t.indexOf(w.toLowerCase()) >= 0; }); });
