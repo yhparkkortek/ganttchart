@@ -123,12 +123,15 @@
         trig: /(업무|일|보고|한\s*일|활동)[^?]{0,14}(요약|정리|리뷰|보고\s*자료|구분|나눠|분류)|업무\s*리뷰|보고\s*자료/,
         // [같은 날 실측] "정민희 오늘 한 일" 이 간트 '완료' 0건 — 사람 이름 + 기간 + 한 일·할 일·막힌 일 이면 일일보고로
         trig2: /(오늘|어제|이번\s*주|금주|지난\s*주|전주|이번\s*달|지난\s*달)[^?]{0,6}(한\s*일|할\s*일|막힌\s*일|뭐\s*했)/,
+        // [2026-12-14 실측] "조익현 님 이번 달 일일 노트에서 반복해서 나온 막힌 일" — 기간과 '막힌 일' 사이가 길어 못 받고 주간 보고 1주치로 답했다
+        trig3: /(일일\s*(노트|보고)|데일리)[^?]{0,20}(한\s*일|할\s*일|막힌|이슈|반복|자주)/,
+        repRe: /반복|자주|여러\s*번|계속\s*(나온|나오|적은)|되풀이/,
         reqRe: /결정|승인|결재|요청|회신\s*(부탁|필요|바랍)|검토\s*부탁|확인\s*부탁/,
         maxPer: 25
     };
     window._qaPersonReview = async function (q) {
         var PR = window.QA_PERSON_REVIEW;
-        if (!(PR.trig.test(q) || (PR.trig2 && PR.trig2.test(q))) || typeof window.dailyLoadDay !== 'function' || !window._addrFindByName) return null;
+        if (!(PR.trig.test(q) || (PR.trig2 && PR.trig2.test(q)) || (PR.trig3 && PR.trig3.test(q))) || typeof window.dailyLoadDay !== 'function' || !window._addrFindByName) return null;
         var nm = (/^\s*([가-힣]{2,4}?)(?:\s*(?:책임|선임|매니저|팀장|파트장|수석|님))?\s*(?:의|이|가)?\s/.exec(q) || [])[1];
         if (!nm || !window._addrFindByName(nm)) return null;
         var pd = function (n) { return (n < 10 ? '0' : '') + n; }, fmt = function (d) { return d.getFullYear() + '-' + pd(d.getMonth() + 1) + '-' + pd(d.getDate()); };
@@ -185,6 +188,17 @@
         var sec = function (title, arr) { var o = ['', '■ **' + title + '** — ' + arr.length + T('건', '')]; if (!arr.length) o.push('- ' + T('없음', 'none')); arr.slice(0, PR.maxPer).forEach(function (x) { o.push(x); }); if (arr.length > PR.maxPer) o.push('- … ' + T('외 ', '') + (arr.length - PR.maxPer) + T('건', ' more')); return o; };
         var L = ['🧑‍💼 **' + nm + ' ' + label + '(' + range + ') ' + T('업무 리뷰', 'work review') + '** — ' + T('일일보고 ' + Object.keys(days).length + '일 · 항목 ' + rows.length + '건', Object.keys(days).length + ' days · ' + rows.length + ' items'),
                  T('프로젝트: ', 'Projects: ') + Object.keys(pjs).sort(function (a, b) { return pjs[b] - pjs[a]; }).map(function (k) { return k + ' ' + pjs[k]; }).join(' · ')];
+        // 🔁 '반복해서 나온 막힌 일' — 막힌 일 칸의 글을 업무 이름(같으면 한 묶음)으로 모아 2번 이상 나온 것만, 많이 나온 순
+        if (PR.repRe && PR.repRe.test(q)) {
+            var grp = {};
+            rows.forEach(function (r) { if (!r.issue) return; var k = (r.pj || '') + '|' + String(r.name || r.issue).replace(/\s+/g, ' ').trim().toLowerCase(); (grp[k] = grp[k] || { r: r, n: 0, days: [] }).n++; grp[k].days.push(r.d); grp[k].last = r.issue; });
+            var reps = Object.keys(grp).map(function (k) { return grp[k]; }).filter(function (g) { return g.n >= 2; }).sort(function (a, b) { return b.n - a.n; });
+            var LR = ['🔁 **' + nm + ' ' + label + '(' + range + ') ' + T('일일보고에 반복해서 나온 막힌 일', 'repeated blockers') + '** — ' + T('일일보고 ' + Object.keys(days).length + '일 · 막힌 일 적은 항목 ' + rows.filter(function (r) { return r.issue; }).length + '건', '')];
+            if (!reps.length) LR.push('', T('2번 이상 나온 막힌 일은 없습니다.', 'None repeated.') + (blk.length ? T(' 한 번씩 나온 막힌 일:', ' Single ones:') : ''), blk.slice(0, PR.maxPer).join('\n'));
+            else reps.forEach(function (g) { LR.push('- **' + cut(g.r.name || g.last, 50) + '** ' + (g.r.pj ? '[' + cut(g.r.pj, 24) + '] ' : '') + '— ' + g.n + T('번', 'x') + ' (' + g.days.join(', ') + ') · ' + T('마지막: ', 'last: ') + cut(g.last, 100)); });
+            LR.push('', T('_(일일보고의 막힌 일 칸을 업무 이름으로 묶어 셌습니다 — AI 호출 0회)_', '_(Counted from daily notes — no AI call.)_'));
+            return LR.join('\n');
+        }
         L = L.concat(sec(T('한 일', 'Done'), done), sec(T('할 일', 'To do'), todo), sec(T('막힌 일', 'Blocked'), blk), sec(T('결정·요청', 'Decision/Request'), req));
         L.push('', T('_(' + nm + ' 님이 이 앱 일일보고에 적은 그대로 나눴습니다 — AI 호출 0회. 결정·요청은 요청·승인·결재·결정 말이 든 항목입니다. 간트 업무로 보려면 "' + nm + ' 담당 업무", 회의용 요약은 프로젝트 리뷰 화면.)_', '_(Split from the daily reports as written — no AI call.)_'));
         return L.join('\n');
