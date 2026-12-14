@@ -209,6 +209,28 @@
         //    '그·이·해당 이슈' 는 앞 답의 JIRA 키(굵게 쓴 것 먼저, 하나뿐일 때)로 바꾼다
         // 📧 [2026-12-14 실측] "Amusnet 55Series TSP 입고 일정 지연 사유" 다음 "그 메일 원문 보여줘" 가 같은 시리즈의 다른 메일(TSP 도면 수정 확인)을 열었다 —
         //    앞 답에 #G·JIRA 키가 없으면 앞 질문의 말(사유·뭐야 같은 묻는 말 뺀 것)을 붙여 그 메일을 찾게 한다
+        // 🏢 [2026-12-14 실측] "COSMIC 프로젝트 고객사 누구야" 다음 "그 고객사 다른 프로젝트도 있어?" 가 Project list 의 COSMIC 코드만 늘어놓았다 —
+        //    앞 답의 고객사(‘고객사 LNW’ 또는 ‘LNW>…’ 앞부분, 하나뿐일 때)로 프로젝트 색인에서 그 고객사 프로젝트를 바로 늘어놓는다(AI 0회)
+        if (/^\s*(그|이|해당)\s*고객(사)?\b|^\s*(그|이|해당)\s*고객사/.test(q) && /프로젝트|모델|제품|뭐\s*있|다른|또/.test(q)) {
+            var HMc = window._ganttQaHistory || [], txC = '';
+            for (var hc = HMc.length - 1; hc >= 0; hc--) { var mc0 = HMc[hc]; if (!mc0) continue; if (mc0.role === 'user') break; txC = String(mc0.text || '') + '\n' + txC; }
+            var cs = {}, mC, reC = /고객사\s*[:：]?\s*\**\s*([A-Za-z][A-Za-z0-9&.\- ]{1,20}?)\s*(>|\*|\(|·|\n|$)/g;
+            while ((mC = reC.exec(txC))) { var cn = mC[1].trim(); if (cn && !/^(없|-)/.test(cn)) cs[cn.toUpperCase()] = cn; }
+            var cks = Object.keys(cs);
+            var idxC = window._projectIndexCache && window._projectIndexCache.data;
+            idxC = Array.isArray(idxC) ? idxC : ((idxC && idxC.projects) || []);
+            if (cks.length === 1 && idxC.length) {
+                var cu = cks[0], hitC = idxC.filter(function (e) { return String(e.customer || '').split('>')[0].trim().toUpperCase() === cu; });
+                if (hitC.length) {
+                    var Lc = ['🏢 **' + cs[cu] + '** ' + T('고객사 프로젝트', 'projects') + ' — ' + hitC.length + T('개 (프로젝트 색인)', ' (project index)'), '', '| ' + T('프로젝트', 'Project') + ' | ' + T('고객사>프로젝트명', 'Customer>Name') + ' | PM | ' + T('팀', 'Team') + ' |', '|---|---|---|---|'];
+                    hitC.sort(function (a, b) { return String(a.customer || '').localeCompare(String(b.customer || '')); }).forEach(function (e) {
+                        Lc.push('| ' + String(e.file_name || '').replace(/\.json$/i, '') + ' | ' + String(e.customer || '').replace(/\|/g, '/') + ' | ' + (e.assignee || '-') + ' | ' + (e.team || '-') + ' |');
+                    });
+                    Lc.push('', T('_(프로젝트 색인의 고객사 칸 앞부분으로 골랐습니다 — AI 호출 0회. 제품(모델) 전체는 "' + cs[cu] + ' Project list 제품 목록" 으로)_', '_(From the project index — no AI call.)_'));
+                    return { local: Lc.join('\n') };
+                }
+            }
+        }
         var mailRef = /^\s*(그|이|해당|위)\s*메일\s*(원문|전문|본문|내용)?/.exec(q);
         if (mailRef) {
             var HMl = window._ganttQaHistory || [], txM = [], puM = '';
