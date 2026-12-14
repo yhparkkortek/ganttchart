@@ -588,9 +588,23 @@
                 var dmK = ((x.match(/@([A-Za-z0-9.-]+)/) || [])[1] || '').toLowerCase();
                 return !(dmK && ((cuTk.length >= 2 && dmK.replace(/[^a-z0-9]/g, '').indexOf(cuTk) >= 0) || cuDm.indexOf(dmK) >= 0));
             });
-            if (notCust.length) return { ok: false, tool: tool,
-                message: '✉️ 고객사(' + (cuNm || '?') + ')에 보낼 메일인데 받는 사람 ' + notCust.join(', ') + ' 는 고객사 주소가 아닙니다 — 고객 담당자 이름이나 주소를 알려 주세요'
-                    + (cuNm ? '(고객사 메일은 보통 ' + cuTk + ' 이 든 도메인)' : '') + '. 초안을 만들지 않았습니다.' };
+            if (notCust.length) {
+                // 이 프로젝트 메일에서 고객사 도메인으로 보낸 사람(많이 보낸 순 5명) — 사람이 고를 수 있게 알려 준다
+                var seenC = {};
+                (window.globalData || []).forEach(function (r) {
+                    var mr = r && r._mailRaw; if (!mr) return;
+                    var sd = String(mr.sender || ''), em = (sd.match(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+)/) || []);
+                    if (!em[0]) return; var d2 = em[1].toLowerCase();
+                    if (!((cuTk.length >= 2 && d2.replace(/[^a-z0-9]/g, '').indexOf(cuTk) >= 0) || cuDm.indexOf(d2) >= 0)) return;
+                    var nmC = sd.replace(/<[^>]*>/, '').replace(/["']/g, '').trim() || em[0];
+                    var k2 = em[0].toLowerCase(); seenC[k2] = seenC[k2] || { n: 0, nm: nmC }; seenC[k2].n++;
+                });
+                var tops = Object.keys(seenC).sort(function (a, b) { return seenC[b].n - seenC[a].n; }).slice(0, 5).map(function (k2) { return seenC[k2].nm + (seenC[k2].nm.indexOf(k2) >= 0 ? '' : ' <' + k2 + '>') + ' (메일 ' + seenC[k2].n + '통)'; });
+                return { ok: false, tool: tool,
+                    message: '✉️ 고객사(' + (cuNm || '?') + ')에 보낼 메일인데 받는 사람 ' + notCust.join(', ') + ' 는 고객사 주소가 아닙니다 — 초안을 만들지 않았습니다.'
+                        + (tops.length ? '\n이 프로젝트 메일에서 고객사 쪽으로 오간 사람: ' + tops.join(' · ') + '\n→ "' + Object.keys(seenC).sort(function (a, b) { return seenC[b].n - seenC[a].n; })[0] + ' 한테 … 메일 초안 써줘" 처럼 받는 사람 주소를 적어 주세요.'
+                                       : '\n고객 담당자 이름이나 주소를 알려 주세요' + (cuNm ? '(고객사 메일은 보통 ' + cuTk + ' 이 든 도메인)' : '') + '.') };
+            }
         }
         if (tool.id === 'gw_mail_send' && context) {
             var known = _qaCollectKnownEmails(context.steps, context.question);
