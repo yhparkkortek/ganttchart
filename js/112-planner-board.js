@@ -254,11 +254,13 @@
         S.noteErr = ''; S.taskErr = ''; S.cardErr = ''; S.jiraErr = '';
         paintWho();
         window.plannerBoardRefresh();
+        if (activeName() === 'daily') { defaultWho(); if (window.dailyRenderTab) window.dailyRenderTab(); }
         // 옆의 이슈 카드 창도 같은 사람으로 — 나로 돌아올 땐 닫혀 있어도 되돌린다(다음에 열 때 남의 카드가 안 뜨게)
         if ((cardsOpen() || !key) && document.getElementById('wb-modal') && window._wbWho) window._wbWho(key);
     };
 
     function isActive() { var p = document.getElementById('tab-planner'); return !!(p && p.classList.contains('active')); }
+    function defaultWho() { if (window.dailyDefaultWho) window.dailyDefaultWho(S.who || myKeyNow()); }
 
     // ── 어느 프로젝트를 볼까 ─────────────────────────────────────────────
     // 📁 [2026-12-14 사용자 요청] 열려 있는 프로젝트만 / 골라서 / 내 모든 프로젝트 — 숫자 칸·카드 6장이 같이 따른다(이 PC 기억)
@@ -608,6 +610,10 @@
     window._pboardGo = function (n) { var x = _rows[n]; if (x) return openTask(x.project, x.name, x.idx); };
     // 노트 줄 = 그 날 일일 노트로(남의 것은 열람 창) · `G` 칩 = 간트의 그 업무로(2026-12-14 사용자 요청)
     window._pboardNote = function (n) { var x = _notes[n]; if (x) window._pboardDay(x.date); };
+    window._pboardNoteAlarm = function (n) {
+        var x = _notes[n]; if (!x) return;
+        return window.openTaskReminder(x.it.name, [x.it.core, x.it.note, x.it.next].filter(Boolean).join('\n'), bare(x.it.project));
+    };
     window._pboardNoteGantt = function (n) { var x = _notes[n]; if (x) return openTask(x.it.project, x.it.name, x.it.rowIdx); };
 
     function noteCard() {
@@ -632,7 +638,8 @@
                 return '<div class="pb-row pb-click" onclick="window._pboardNote(' + n + ')" title="' + esc((l.it.name || '') + ' — ' + l.text + '\n' + T('누르면 일일 노트로', 'Open the daily note')) + '">'
                     + (l.key ? '<span class="pb-tag pb-tag-' + l.key + '">' + esc(TAG[l.key]) + '</span>' : '')
                     + '<span class="pb-name"><b>' + esc(l.it.name || '') + '</b> ' + esc(l.text) + '</span>'
-                    + (linked ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pboardNoteGantt(' + n + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button>' : '')
+                    + (linked ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pboardNoteGantt(' + n + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button>'
+                        : (!S.who && l.it.manual && window.openTaskReminder ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pboardNoteAlarm(' + n + ')" title="' + esc(T('알람 걸기(나에게 메일·텔레그램)', 'Set a reminder')) + '">⏰</button>' : ''))
                     + '</div>';
             }, C.rows);
         };
@@ -691,6 +698,7 @@
     window._pboardDay = function (k) {
         if (S.who) { window._pboardViewNote(k); return; }
         window._dailyView = 'day';
+        defaultWho();
         window.switchTab('daily');
         window._dailyTabDate = k;
         if (window.dailyRenderTab) window.dailyRenderTab();
@@ -986,6 +994,8 @@
     if (typeof window.switchTab === 'function') {
         var _sw = window.switchTab;
         window.switchTab = function (tabName) {
+            // 👤 노트를 새로 열 때 담당자 거르기 = 상황판의 사람(2026-12-14 사용자 요청)
+            if (tabName === 'daily' && activeName() !== 'daily') defaultWho();
             var r = _sw.apply(this, arguments);
             try { leaveCards(tabName); syncSplit(true); if (tabName === 'planner') { window.plannerBoardOnShown(); autoCards(); } else if (isSplit()) paint(); }
             catch (e) { console.warn('[planner-board]', e); }

@@ -41,7 +41,7 @@ f.onload = async function () {
     var screenHeads = function () { return [].slice.call(D.querySelectorAll('#daily-day-tbl th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); }).filter(Boolean); };
     var screenNames = function () { return [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr')).map(function (tr) { return tr.cells[1].textContent.trim(); }); };
     W._dailyView = 'day'; W._dailyTabDate = DATE; W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
-    W.switchTab('daily'); await sleep(600);
+    W.switchTab('daily'); W._dailyFilter = { who: '', proj: '', cat: '', q: '' };   /* 처음 열면 '나' 로 걸린다 — 여기선 전체 */ await sleep(600);
     await W.dailyRenderTab(); await sleep(300);
     // 화면에서 이름 머리글로 정렬(내림차순까지)
     var th = function () { return [].slice.call(D.querySelectorAll('#daily-day-tbl th')).filter(function (t) { return /이름/.test(t.textContent); })[0]; };

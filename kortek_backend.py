@@ -2705,6 +2705,7 @@ def schedule_api():
         'hourInterval':  max(0.25, float(data.get('hourInterval', 1) or 1)),
         'enabled':       bool(data.get('enabled', True)),
         'createdAt':     data.get('createdAt') or datetime.now(KST).isoformat(),
+        'personal':      bool(data.get('personal')),   # ⏰ 업무 알람(나에게) — '📢 공지 메일' 스위치와 따로 나간다
     }
     if rule_type == 'alarm':
         # 💡 업무별 알람은 "지금" 제목/내용을 저장하는 게 아니라, driveFileId+rowIdx로 어느 업무인지만
@@ -2732,7 +2733,7 @@ def schedule_api():
         else:
             SCHEDULE_RULES.append(rule)
         save_schedule_rules(SCHEDULE_RULES)
-    return jsonify({'ok': True, 'id': rule_id})
+    return jsonify({'ok': True, 'id': rule_id, 'personal': rule['personal']})
 
 
 @app.route('/schedule/switch', methods=['GET', 'POST'])
@@ -3310,7 +3311,8 @@ def _fire_notice_rule(rule: dict):
     title      = rule.get('title', '')
     message    = rule.get('message', '')
     recipients = rule.get('recipients', []) or []
-    subject    = f"[예약 발송] {title}"
+    personal   = bool(rule.get('personal'))
+    subject    = f"[업무 알람] {title}" if personal else f"[예약 발송] {title}"
     body_html  = '<div style="white-space:pre-wrap; font-family:\'맑은 고딕\',sans-serif;">' \
                  + html.escape(message).replace('\n', '<br>') + '</div>'
     out = {'email': 0, 'telegram': 0, 'errors': []}
@@ -3328,7 +3330,7 @@ def _fire_notice_rule(rule: dict):
             out['errors'].append('메일 예외(%s): %s' % (r.get('name', ''), e))
         try:
             if r.get('tgOn') and r.get('telegramId'):
-                res = send_telegram_msg(f"📢 <b>{html.escape(title)}</b>\n{html.escape(message)}", r['telegramId'])
+                res = send_telegram_msg(f"{'⏰' if personal else '📢'} <b>{html.escape(title)}</b>\n{html.escape(message)}", r['telegramId'])
                 if not res.get('ok'):
                     print(f"[예약발송 실패-텔레그램] {r.get('name','')}: {res}")
                     out['errors'].append('텔레그램 실패(%s): %s' % (r.get('name', ''), (res or {}).get('description') or (res or {}).get('error') or res))
@@ -3495,8 +3497,8 @@ def _scheduler_tick():
     for rule in rules_snapshot:
         if not rule.get('enabled', True):
             continue
-        if not notice_on and rule.get('type') != 'alarm':
-            continue  # 📢 공지 메일 OFF — 공지 규칙만 건너뛴다(핀셋 알람 규칙은 그대로)
+        if not notice_on and rule.get('type') != 'alarm' and not rule.get('personal'):
+            continue  # 📢 공지 메일 OFF — 공지 규칙만 건너뛴다(핀셋 알람·나에게 가는 업무 알람은 그대로)
         try:
             if not _rule_active_today(rule, today):
                 continue

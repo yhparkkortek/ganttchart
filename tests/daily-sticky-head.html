@@ -55,7 +55,7 @@ f.onload = async function () {
       chk(!!probe && !!probe.closest('thead'), label + ' — 머리글 위쪽 점에 그려진 것이 머리글(지나가는 줄이 안 비친다) — ' + (probe ? probe.tagName + '#' + probe.id + '.' + probe.className + ' < ' + (probe.parentElement ? probe.parentElement.tagName + '#' + probe.parentElement.id + '.' + probe.parentElement.className : '') + ' th[' + Math.round(tr.left) + ',' + Math.round(tr.top) + ',' + Math.round(tr.width) + 'x' + Math.round(tr.height) + ']' : 'null'));
     };
     W._dailyView = 'month'; W._dailyMonthGridOpen = false; W._dailyTabDate = '2026-11-15';
-    W.switchTab('daily'); await sleep(600);
+    W.switchTab('daily'); W._dailyFilter = { who: '', proj: '', cat: '', q: '' };   /* 처음 열면 '나' 로 걸린다 — 여기선 전체 */ await sleep(600);
     await W.dailyRenderTab(); await sleep(600);
     W._dailyMonthGridOpen = true; await W.dailyRenderTab(); await sleep(500);
     await check('월 보기', true);

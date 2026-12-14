@@ -42,7 +42,7 @@ f.onload = async function () {
     W.dailyLoadDay = async function () { return [JSON.parse(JSON.stringify(DOC))]; };
     W.dailyLoad = async function () { return JSON.parse(JSON.stringify(DOC)); };
     W._dailyView = 'day'; W._dailyTabDate = DATE; W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
-    W.switchTab('daily'); await sleep(600);
+    W.switchTab('daily'); W._dailyFilter = { who: '', proj: '', cat: '', q: '' };   /* 처음 열면 '나' 로 걸린다 — 여기선 전체 */ await sleep(600);
     await W.dailyRenderTab(); await sleep(1200);
     var rowOf = function (root, nm) { return [].slice.call(root.querySelectorAll('tbody tr')).filter(function (t) { var b = t.querySelector('b'); return b && b.textContent === nm; })[0]; };
     var day = D.getElementById('daily-day-tbl');

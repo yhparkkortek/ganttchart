@@ -38,6 +38,7 @@ f.onload = async function () {
     reads = 0;
     W.PLANNER_BOARD.asWindow = false;   // 여기선 월 표 모양·읽기 횟수를 전체 폭에서 본다(창으로 여는 것은 planner-board.html)
     W.switchTab('daily'); await sleep(600);
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' };   // 처음 열면 '나' 로 걸리는데(아래에서 따로 봄) 여기선 전체
     await W.dailyRenderTab(); await sleep(400);
     var wrap = D.getElementById('daily-day-tbl');
     chk(!!wrap && !!wrap.querySelector('table'), '월 보기가 하루 보기와 같은 엔진 표(#daily-day-tbl)로 그려진다');
@@ -116,6 +117,65 @@ f.onload = async function () {
     var hit = function (x, y) { return !(x.right <= y.left + 0.5 || y.right <= x.left + 0.5 || x.bottom <= y.top + 0.5 || y.bottom <= x.top + 0.5); };
     chk(!!pk && !hit(pk.getBoundingClientRect(), mr) && !hit(pk.getBoundingClientRect(), nm.getBoundingClientRect()) && !hit(mr, nm.getBoundingClientRect()), '카드 칩·메일 칩·업무명이 서로 안 겹친다');
     chk(!!pk && Math.abs((pk.getBoundingClientRect().top + pk.getBoundingClientRect().height / 2) - (mr.top + mr.height / 2)) < 4 && pk.getBoundingClientRect().left >= mr.right, '두 칩은 같은 줄에 나란히');
+    // 👤 월 보기에서 이름 = 그 사람의 그 달 업무 전부
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' }; W._dailyMonthGridOpen = true; await W.dailyRenderTab(); await sleep(400);
+    var nameTd = function (k) { return D.querySelector('#daily-month-grid [data-daily-name="' + k + '"]'); };
+    var whos = function () { return [].slice.call(D.querySelectorAll('#daily-day-tbl tbody tr')).map(function (tr) { return tr.cells[1] ? tr.cells[1].textContent.trim() : ''; }).filter(Boolean); };
+    nameTd('me1').click(); await sleep(400);
+    chk(whos().length === 2 && whos().every(function (x) { return x === '나'; }) && nameTd('me1').hasAttribute('data-picked'), '이름을 누르면 그 사람 업무 전부 — ' + whos());
+    nameTd('u2').click(); await sleep(400);
+    chk(whos().join() === '둘', '다른 이름을 누르면 그 사람 — ' + whos());
+    nameTd('u2').click(); await sleep(400);
+    chk(whos().length === 3 && !W._dailyFilter.who, '다시 누르면 해제 — ' + whos());
+
+    // 📐 거르기 상자와 작성 수는 한 줄
+    var cnt = D.querySelector('[data-daily-count]'), sel0 = D.querySelector('#daily-page select, #tab-daily select');
+    var mid = function (el) { var r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    chk(!!cnt && /작성 2 \/ 3/.test(cnt.textContent) && !!sel0 && Math.abs(mid(cnt) - mid(sel0)) < 5 && cnt.parentNode === sel0.parentNode, '거르기와 작성 수가 한 줄 — ' + (cnt && cnt.textContent));
+
+    // 💬 내용은 두 줄 + 말풍선
+    var long = [1, 2, 3, 4, 5].map(function (i) { return i + '번째 줄의 긴 내용입니다'; }).join('\n');
+    DOCS['me1|2026-11-05'].items[0].note = long; DOCS['me1|2026-11-05'].items[0].manual = true; delete DOCS['me1|2026-11-05'].items[0].mailRaw; mt = 12;
+    await W.dailyRenderTab(); await sleep(500);
+    var cl = [].slice.call(D.querySelectorAll('#daily-day-tbl .daily-clamp')).filter(function (x) { return /1번째/.test(x.textContent); })[0];
+    var lh = cl ? parseFloat(W.getComputedStyle(cl).lineHeight) || 18 : 18;
+    chk(!!cl && cl.getBoundingClientRect().height <= lh * 2 + 3 && cl.scrollHeight > cl.clientHeight && /5번째 줄/.test(cl.getAttribute('title')), '두 줄만 보이고 전체는 말풍선 — ' + (cl && Math.round(cl.getBoundingClientRect().height)));
+
+    // 👤 노트를 열 때 담당자 기본값 = 나
+    W.switchTab('gantt'); await sleep(300);
+    W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
+    W.switchTab('daily'); await sleep(900);
+    chk(W._dailyFilter.who === 'me1' && whos().length === 2 && whos().every(function (x) { return x === '나'; }), '다시 열면 담당자 = 나 — ' + W._dailyFilter.who + ' ' + whos());
+    W.dailyDefaultWho('nobody'); await W.dailyRenderTab(); await sleep(400);
+    chk(!W._dailyFilter.who && whos().length === 3, '명단에 없는 사람이면 전체 — ' + whos());
+
+    // ⏰ 손으로 적은 업무의 알람 = 공지 등록 창을 채워 연다
+    var posted = [], keepFetch = W.fetch, rules = [];
+    W.fetch = function (u, o) {
+      u = String(u);
+      var json = function (x) { return Promise.resolve(new W.Response(JSON.stringify(x), { status: 200, headers: { 'Content-Type': 'application/json' } })); };
+      if (/\/schedule\/switch/.test(u)) return json({ ok: true, notice: false });
+      if (/\/schedule$/.test(u)) { if (o && o.method === 'POST') { var b = JSON.parse(o.body); posted.push(b); b.id = b.id || 'r1'; rules = [b]; return json({ ok: true, id: b.id, personal: true }); } return json({ ok: true, rules: rules }); }
+      if (/\/health/.test(u)) return json({ ok: true });
+      return keepFetch.apply(this, arguments);
+    };
+    W.tabData.addressBook = [{ name: '나', email: 'me1@example.com', telegramId: '77' }];
+    var bells = [].slice.call(D.querySelectorAll('#daily-day-tbl .mail-chip[data-n]'));
+    chk(bells.length === 1 && bells[0].textContent.indexOf('⏰') >= 0 || (bells.length === 1 && !!bells[0].querySelector('i')), '손으로 적은 내 업무에만 알람 칩 — ' + bells.length);
+    bells[0].click(); await sleep(900);
+    var v = function (id) { return (D.getElementById(id) || {}).value; };
+    var rr = D.querySelectorAll('.nm-recipient-row');
+    chk(D.getElementById('notice-modal').style.display !== 'none' && v('nm-title').indexOf('[P_B] 업무 오일') === 0 && /5번째 줄/.test(v('nm-body')) && D.getElementById('nm-mode-recur').checked && !!v('nm-recur-start') && v('nm-recur-end') > v('nm-recur-start'), '제목·내용·기간이 채워져 열림 — ' + v('nm-title'));
+    chk(rr.length === 1 && rr[0].querySelector('.nm-rr-name').value === '나' && rr[0].dataset.email === 'me1@example.com' && D.getElementById('nm-recip-mode-custom').checked, '받는 사람 = 나 — ' + rr.length);
+    W.saveNoticeItem(); await sleep(900);
+    chk(posted.length === 1 && posted[0].personal === true && posted[0].type === 'notice' && posted[0].dayInterval === 1 && posted[0].hourStart === '09:00', '저장하면 나에게 가는 규칙 — ' + JSON.stringify(posted[0] || {}).slice(0, 80));
+    bells = [].slice.call(D.querySelectorAll('#daily-day-tbl .mail-chip[data-n]'));
+    bells[0].click(); await sleep(900);
+    chk(v('nm-schedule-rule-id') === 'r1' && W._nmPersonal === true, '같은 업무는 있던 알람을 고친다 — ' + v('nm-schedule-rule-id'));
+    W.closeNoticeModal();
+    await W.openNoticeModal(); chk(W._nmPersonal === false, '보통 공지 등록은 그대로');
+    W.closeNoticeModal(); W.fetch = keepFetch;
+
     W._ft.reset('daily-month'); W._dailyView = 'day'; W._dailyMonthGridOpen = false;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   out.push(pass + '/' + (pass + fail));

@@ -334,7 +334,7 @@ f.onload = async function () {
     W.executeLoadFile = async function (id, name) { opened3.push(name); W.globalData = proj['LNW_ALPHA_27.0']; };
     jumped.length = 0;
     var noteRow = function (re) { return [].slice.call(D.querySelectorAll('#pb-note .pb-row')).filter(function (x) { return re.test(x.textContent); })[0]; };
-    chk(!noteRow(/손으로 적은/).querySelector('.pb-g') && !!noteRow(/업체 회신/).querySelector('.pb-g') && noteRow(/업체 회신/).querySelector('.pb-g').textContent === 'G' && !D.querySelector('#pb-note .pb-edit'), '간트에 연결된 업무에만 G 칩(연필 없음)');
+    var manG = noteRow(/손으로 적은/).querySelector('.pb-g'), lnkG = noteRow(/업체 회신/).querySelector('.pb-g'); chk(!!lnkG && lnkG.textContent === 'G' && !!manG && manG.textContent !== 'G' && /_pboardNoteAlarm/.test(manG.getAttribute('onclick')) && !D.querySelector('#pb-note .pb-edit'), '연결된 업무는 G 칩, 손으로 적은 업무는 알람 칩(연필 없음)');
     noteRow(/업체 회신/).click(); await sleep(1200);
     chk(D.querySelector('.tab-panel.active').id === 'tab-daily' && W._dailyTabDate === yk && W._dailyView === 'day' && !opened3.length && !writes.length, '노트 줄을 누르면 그 날 일일 노트로 — ' + D.querySelector('.tab-panel.active').id + ' ' + W._dailyTabDate);
     W.switchTab('planner'); await sleep(900);

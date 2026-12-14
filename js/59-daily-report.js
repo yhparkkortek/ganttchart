@@ -1688,6 +1688,8 @@
                   html: function (r) { return (r.status && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(r.status) : '<span style="color:#ccc;">-</span>'; } },
             ]
         };
+        // 📐 [2026-12-14 사용자 "한줄보기 정렬"] 제목 `오늘 한 일` 과 거르기 상자를 한 줄에
+        cfg.barPre = '<span data-mine-title style="font-size:12.5px; font-weight:bold; color:#333; margin-right:6px;">' + esc(T('오늘 한 일', 'Done today')) + '</span>';
         return window._ft.build('daily-mine', cfg, rows).html;
     }
     function paintMine() {
@@ -1758,7 +1760,7 @@
         esc(T('이 날은 노트가 필수는 아닙니다 — 그래도 사유가 있으면 아래에서 업무로 등록할 수 있습니다.',
               'A report is optional for this day — but if there is something to note, you can still add it as a task below.')) + '</div>'
       : '') +
-    '<div style="font-size:12.5px; font-weight:bold; color:#333; margin-bottom:4px;">' + esc(T('오늘 한 일', 'Done today')) + '</div>' +
+    (_doc.items.length ? '' : '<div style="font-size:12.5px; font-weight:bold; color:#333; margin-bottom:4px;">' + esc(T('오늘 한 일', 'Done today')) + '</div>') +   // 업무가 있으면 표의 거르기 줄에 같이(barPre)
     // 🔧 [2026-11-11 요청] 담은 업무가 많으면 이 목록이 끝없이 늘어나 아래(직접 추가·간트
     //    불러오기·후보 목록·저장 버튼)가 전부 멀리 밀렸다 — 3개 정도 보이는 높이로 고정하고
     //    그 안에서만 스크롤한다(모달 전체 스크롤과 별개). 카드 하나 125px(실측, 글 길이와
@@ -3002,7 +3004,7 @@
     };
 
     /** 필터 줄 — 고를 수 있는 값은 **그 날 실제로 있는 것만** 만든다(없는 선택지를 주지 않는다). */
-    function filterBar(people, docs) {
+    function filterBar(people, docs, tail) {
         var F = window._dailyFilter || {};
         var projs = {}, cats = {};
         (docs || []).forEach(function (d) {
@@ -3038,6 +3040,7 @@
                 ? '<button onclick="window._dailyFilter={who:\'\',proj:\'\',cat:\'\',q:\'\'}; var _si=document.getElementById(\'daily-search-input\'); if(_si) _si.value=\'\'; window.dailyRenderTab();" ' +
                   'title="' + esc(T('필터 초기화', 'Reset filters')) + '" style="' + window._uiBtnStyle('danger', true) + '">↺</button>'
                 : '') +
+            (tail ? '<span data-daily-count style="margin-left:6px; font-size:11px; color:#888;">' + tail + '</span>' : '') +
         '</div>';
     }
 
@@ -3480,6 +3483,22 @@
         await window.dailyRenderTab();
         g = document.getElementById('daily-month-grid');
         if (g) g.scrollLeft = left;
+    };
+    /** 👤 [2026-12-14 사용자 요청] 월 보기에서 **이름**을 누르면 그 사람의 그 달 업무 전부(다시 누르면 해제) */
+    window._dailyGridName = async function (key) {
+        var F = window._dailyFilter || (window._dailyFilter = { who: '', proj: '', cat: '', q: '' });
+        F.who = (F.who === key && !F.day) ? '' : key;
+        F.day = ''; F.whoAuto = false;
+        var g = document.getElementById('daily-month-grid'), left = g ? g.scrollLeft : 0;
+        window._dailySearchRerender = true;
+        await window.dailyRenderTab();
+        g = document.getElementById('daily-month-grid');
+        if (g) g.scrollLeft = left;
+    };
+    /** 👤 [2026-12-14 사용자 요청] 노트를 열 때 담당자 거르기의 기본값 = 상황판의 사람(보통 나). 명단에 없으면 그릴 때 전체로 푼다 */
+    window.dailyDefaultWho = function (key) {
+        var F = window._dailyFilter || (window._dailyFilter = { who: '', proj: '', cat: '', q: '' });
+        F.who = String(key || ''); F.day = ''; F.whoAuto = !!F.who;
     };
     window._dailyClearDay = function () {
         if (window._dailyFilter) window._dailyFilter.day = '';
@@ -4227,7 +4246,8 @@
                     }).join('');
                 var trsM = peopleM.map(function (p, pi) {
                     // 🦓 줄 색은 다른 표와 같은 흰색/팔레트 제브라(사람 단위). 작성함·주말 칸만 클래스로 제 색(styles.css·js/21)
-                    return '<tr' + ((pi % 2) ? ' class="daily-mrow-b"' : '') + '><td style="padding:5px 7px; border:1px solid #e3e6ea; font-size:12.5px; font-weight:bold; white-space:nowrap;">' + esc(p.name || p.key) + '</td>'
+                    var whoOn = !pickDay && String(pickF.who || '').toLowerCase() === String(p.key || '').toLowerCase();
+                    return '<tr' + ((pi % 2) ? ' class="daily-mrow-b"' : '') + '><td data-daily-name="' + esc(p.key) + '"' + (whoOn ? ' data-picked' : '') + ' onclick="window._dailyGridName(\'' + esc(p.key) + '\')" title="' + esc(T((p.name || p.key) + ' 의 이 달 업무 전부(다시 누르면 해제)', 'All of this month for ' + (p.name || p.key))) + '" style="cursor:pointer; padding:5px 7px; border:1px solid #e3e6ea; font-size:12.5px; font-weight:bold; white-space:nowrap; color:var(--ui-accent, #00707d);' + (whoOn ? ' box-shadow:inset 0 0 0 2px var(--ui-accent, #00707d);' : '') + '">' + esc(p.name || p.key) + '</td>'
                         + daysM.map(function (d) {
                             var off = offDay(d), has = !!(byKeyM[p.key] && byKeyM[p.key][d]);
                             var cls = (!off && has) ? ' class="daily-mcell-has"' : '';
@@ -4279,6 +4299,10 @@
         var allPeople = people.slice();   // 선택지는 **필터 걸기 전** 목록에서 만든다
         // 🔍 필터 — 사람·프로젝트·구분. 비어 있으면 전부.
         var F = window._dailyFilter || (window._dailyFilter = { who: '', proj: '', cat: '', q: '' });
+        if (F.whoAuto && F.who) {   // 기본값은 명단의 열쇠로 맞춘다 — 명단에 없으면(빈 표가 되므로) 전체
+            var mine = allPeople.filter(function (p) { return String(p.key || '').toLowerCase() === F.who.toLowerCase(); })[0];
+            F.who = mine ? String(mine.key) : '';
+        }
         var itemFiltered = !!(F.proj || F.cat || F.q);
         var sToks = dailySearchToks();
         // (기타) 줄도 찾기에 걸리면 보인다 — 업무에 안 붙은 글이라 프로젝트·구분 선택에는 안 걸린다
@@ -4394,17 +4418,24 @@
                     // [2026-12-04 사용자 "카드 칩 버튼이랑 격치는 것"] 메일 칩과 카드 칩은 업무명 **아래 한 줄**에 나란히 — 글이나 서로를 덮지 않는다
                     var chips = (r.mailRaw ? '<span onclick="event.stopPropagation(); window.dailyOpenDayMailRaw(' + (window._dailyDayMailRaw.push(r.mailRaw) - 1) + ')" title="' +
                                       esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>' : '') +
-                        (window.wbCellHtml ? window.wbCellHtml(r.project, it.name) : '');
+                        (window.wbCellHtml ? window.wbCellHtml(r.project, it.name) : '') +
+                        // ⏰ 손으로 적은 내 업무 — 간트 행이 없어 핀셋을 못 거니 여기서 알람(2026-12-14 사용자 요청)
+                        ((window.openTaskReminder && it.manual && String(r.key).toLowerCase() === String(myKey()).toLowerCase())
+                            ? '<span class="mail-chip" data-n="' + esc(it.name) + '" data-t="' + esc([r.core, r.note, r.next].filter(Boolean).join('\n')) + '" data-p="' + esc(r.project || '') + '" onclick="event.stopPropagation(); window.openTaskReminder(this.dataset.n, this.dataset.t, this.dataset.p)" title="' + esc(T('알람 걸기(나에게 메일·텔레그램)', 'Set a reminder')) + '">⏰</span>' : '');
                     return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' + (chips ? '<div class="task-chips">' + chips + '</div>' : '');
                 } },
                 { id: 'text', label: T('내용', 'Content'), w: '34%', sort: function (r) { return r.core || r.note || r.etcTxt || ''; }, html: function (r) {
-                    if (r.kind === 'etc') return '<div style="white-space:pre-line; color:#333;">' + esc(r.etcTxt || '-') + '</div>';
+                    // 💬 [2026-12-14 사용자 요청] 두 줄만 보이고 전체는 말풍선 — 한 흐름(span + 줄바꿈)이어야 줄 자르기가 듣는다
+                    var clamp = function (parts) {
+                        var list = parts.filter(function (x) { return String(x[0] || '').trim(); })
+                            .map(function (x) { return [String(x[0]).replace(/\n\s*\n/g, '\n').trim(), x[1]]; });
+                        if (!list.length) return dash;
+                        return '<div class="daily-clamp" title="' + esc(list.map(function (x) { return x[0]; }).join('\n')) + '">' +
+                            list.map(function (x) { return '<span style="color:' + x[1] + ';">' + esc(x[0]) + '</span>'; }).join('\n') + '</div>';
+                    };
+                    if (r.kind === 'etc') return clamp([[r.etcTxt, '#333']]);
                     if (r.kind !== 'item') return '';
-                    return (r.core ? '<div style="color:#222;">' + esc(r.core) + '</div>' : '') +
-                           (r.note ? '<div style="color:#222; white-space:pre-line;' + (r.core ? ' margin-top:2px;' : '') + '">' + esc(r.note) + '</div>' : '') +
-                           (r.next ? '<div style="color:#1971c2; margin-top:2px; white-space:pre-line;">To do: ' + esc(r.next) + '</div>' : '') +
-                           (r.issue ? '<div style="color:#b1432f; margin-top:2px; white-space:pre-line;">⚠️ ' + esc(r.issue) + '</div>' : '') +
-                           ((r.core || r.note || r.next || r.issue) ? '' : dash);
+                    return clamp([[r.core, '#222'], [r.note, '#222'], [r.next ? 'To do: ' + r.next : '', '#1971c2'], [r.issue ? '⚠️ ' + r.issue : '', '#b1432f']]);
                 } },
                 { id: 'when', label: T('기간', 'Period'), w: '78px', nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
                   html: function (r) {
@@ -4448,13 +4479,11 @@
             }
         }
         box.innerHTML =
-          filterBar(allPeople, docs) +
-          '<div style="margin-bottom:6px; font-size:11px; color:#888;">' +   // 📐 2026-11-30 표 위 줄 글자 11px·아래 6px 한 벌
+          filterBar(allPeople, docs,   // 📐 [2026-12-14 사용자 "한줄 보기"] 거르기 상자와 작성 수는 한 줄
             (monthView ? esc(T('이 달 노트 ', 'Notes this month ')) + '<b>' + docs.length + '</b>' + esc(T('건 · ', ' · ')) : '') +
             esc(T('작성 ', 'Written ')) + '<b>' + written + '</b> / ' + people.length +
             ((F.who || F.proj || F.cat || F.q || pickDay) ? ' <span style="color:var(--ui-accent, #00707d);">' + esc(T('(필터 적용 중)', '(filtered)')) + '</span>' : '') +
-            (roster && roster.length ? '' : ' <span style="color:#b1432f;">' + esc(T('(명단 파일이 없어 쓴 사람만 보입니다)', '(no roster file — showing authors only)')) + '</span>') +
-          '</div>' +
+            (roster && roster.length ? '' : ' <span style="color:#b1432f;">' + esc(T('(명단 파일이 없어 쓴 사람만 보입니다)', '(no roster file — showing authors only)')) + '</span>')) +
           monthGridBlock +
           '<div id="daily-day-tbl">' + dayTableHtml + '</div>';
         // 🔎 다른 프로젝트 업무의 상세(핵심내용·기간·현황·메일 원문)를 그 프로젝트 파일에서 — 새로 읽은 게 있으면 방금 읽은 보고로 한 번 다시 그린다

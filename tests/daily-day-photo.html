@@ -36,7 +36,7 @@ f.onload = async function () {
     W.dailyLoadMonth = async function () { return { u2: { '2026-11-27': 7 } }; };
     W.dailyLoad = async function () { return JSON.parse(JSON.stringify(DOC)); };
     W._dailyView = 'day'; W._dailyTabDate = DATE; W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
-    W.switchTab('daily'); await sleep(600);
+    W.switchTab('daily'); W._dailyFilter = { who: '', proj: '', cat: '', q: '' };   /* 처음 열면 '나' 로 걸린다 — 여기선 전체 */ await sleep(600);
     await W.dailyRenderTab(); await sleep(300);
     var chip = function (nm) { return [].slice.call(D.querySelectorAll('#daily-day-tbl [onclick*="dailyOpenDayFile"]')).filter(function (c) { return c.getAttribute('title') === nm; })[0]; };
     chk(!!chip('a1.png') && !!chip('a2.png') && !!chip('doc.pdf') && !!chip('b1.png'), '(준비) 하루 보기 표 첨부 칸에 아이콘 넷');

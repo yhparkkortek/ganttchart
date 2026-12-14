@@ -231,6 +231,8 @@ window.openNoticeModal = async function(id) {
     if (!modal) return;
     window._alarmSectionsOpen(['nm-sec-content', 'nm-sec-send', 'nm-sec-recip']);   // 📂 구역은 늘 펼친 채로 연다
 
+    window._nmPersonal = false;   // ⏰ 업무 알람(나에게)만 true — openTaskReminder·규칙 고치기가 켠다
+
     // 커스텀 D-day 초기화
     window._nmCustomDays = [];
     window._nmRenderCustomTags();
@@ -573,6 +575,7 @@ window._nmSaveRecurRule = async function() {
         dateMode, startDate, endDate, specificDates: window._nmSpecificDates.slice(),
         dayInterval, hourStart, hourEnd, hourInterval, enabled: true
     };
+    if (window._nmPersonal) payload.personal = true;   // ⏰ 업무 알람 — '📢 공지 메일' 스위치와 따로 나간다
 
     try {
         const health = await fetch(`${MAIL_SERVER}/health`, { signal: AbortSignal.timeout(2000) });
@@ -590,9 +593,64 @@ window._nmSaveRecurRule = async function() {
         if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
         window.closeNoticeModal();
         window.loadScheduleRulesFromBackend();
+        if (payload.personal) await window._nmReminderSaved(data);
     } catch (e) {
         alert(window._t('❌ 예약 규칙 저장 실패: ', '❌ Failed to save the schedule rule: ') + e.message);
     }
+};
+
+// ── ⏰ 손으로 적은 업무의 알람(2026-12-14 사용자 요청) ────────────────────────
+//    간트 행이 없는 업무는 핀셋 알람을 걸 수 없다 → 공지 등록 창을 업무 내용·나로 채워 연다(기간·반복).
+window._nmMe = function () {
+    const key = String((window._dailyMyKey && window._dailyMyKey()) || window._appUserKey || '').toLowerCase();
+    const row = ((window.tabData || {}).addressBook || []).find(a => key && String(a.email || '').split('@')[0].toLowerCase() === key) || {};
+    const ro = ((window._dailyRoster && window._dailyRoster()) || []).find(m => String(m.key || '').toLowerCase() === key) || {};
+    return { name: row.name || ro.name || key, email: row.email || '', telegramId: row.telegramId || ro.chat_id || '' };
+};
+window.openTaskReminder = async function (name, text, project) {
+    const task = String(name || '').trim();
+    if (!task) return;
+    const title = (project ? '[' + project + '] ' : '') + task;
+    try {   // 같은 업무의 알람이 이미 있으면 그걸 고친다(두 번 걸리지 않게)
+        const r = await fetch(`${MAIL_SERVER}/schedule`, { signal: AbortSignal.timeout(3000) });
+        if (r.ok) {
+            window._scheduleRules = (await r.json()).rules || [];
+            const hit = window._scheduleRules.find(x => x.type === 'notice' && x.personal && x.title === title);
+            if (hit) return window.openScheduleRuleEditModal(hit.id);
+        }
+    } catch (e) { /* 저장할 때 다시 알린다 */ }
+    await window.openNoticeModal();
+    window._nmPersonal = true;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const now = new Date();
+    set('nm-title', title);
+    set('nm-body', String(text || '').trim() || task);
+    document.getElementById('nm-mode-recur').checked = true;
+    window._nmToggleMode();
+    document.getElementById('nm-datemode-range').checked = true;
+    window._nmToggleDateMode();
+    set('nm-recur-start', ymd(now));
+    set('nm-recur-end', ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 13)));
+    const list = document.getElementById('nm-recipient-list');
+    if (list) list.innerHTML = '';
+    const me = window._nmMe();
+    if (me.email || me.telegramId) window._nmAddRecipientRow(me.name, me.email, me.telegramId, !!me.email, !!me.telegramId);
+    else if (window.showToast) window.showToast(window._t('주소록에서 내 메일·텔레그램을 찾지 못했습니다. 받는 사람을 추가하세요.', 'Add a recipient — your address was not found.'), 'warning', 6000);
+    document.getElementById('notice-modal-title').textContent = window._currentLang === 'en' ? '⏰ Task reminder' : '⏰ 업무 알람';
+};
+/** 저장 뒤 안내 — 옛 백엔드(업무 알람을 모름)에서 '공지 메일' 이 꺼져 있으면 안 나간다고 알린다 */
+window._nmReminderSaved = async function (data) {
+    let blocked = false;
+    if (!data.personal) {
+        try {
+            const r = await fetch(`${MAIL_SERVER}/schedule/switch`, { signal: AbortSignal.timeout(3000) });
+            if (r.ok) blocked = (await r.json()).notice !== true;
+        } catch (e) { /* 모르면 막혔다고 하지 않는다 */ }
+    }
+    if (!window.showToast) return;
+    if (blocked) window.showToast(window._t('⚠️ 저장했지만 지금 백엔드에서는 나가지 않습니다 — 백엔드를 다시 시작한 뒤 알람을 다시 저장하세요.', '⚠️ Saved, but restart the backend and save again.'), 'warning', 9000);
+    else window.showToast(window._t('⏰ 알람을 등록했습니다 — 알람/공지 화면에서 고치거나 지울 수 있습니다.', '⏰ Reminder saved.'), 'success', 5000);
 };
 
 // ── 예약 발송 규칙 관리 (백엔드 /schedule API) ──────────────────────────────
@@ -700,6 +758,7 @@ window.openScheduleRuleEditModal = async function(ruleId) {
     if (!rule) { alert(window._t('규칙을 찾을 수 없습니다.', 'The rule could not be found.')); return; }
 
     await window.openNoticeModal(); // 신규 등록 상태로 모달 초기화(리셋)부터 시작
+    window._nmPersonal = !!rule.personal;
 
     document.getElementById('nm-title').value = rule.title || '';
     document.getElementById('nm-body').value  = rule.message || '';

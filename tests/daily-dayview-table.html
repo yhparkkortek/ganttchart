@@ -34,7 +34,7 @@ f.onload = async function () {
     W._dailyView = 'day';
     W._dailyTabDate = DATE;
     W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
-    W.switchTab('daily'); await sleep(600);
+    W.switchTab('daily'); W._dailyFilter = { who: '', proj: '', cat: '', q: '' };   /* 처음 열면 '나' 로 걸린다 — 여기선 전체 */ await sleep(600);
     await W.dailyRenderTab(); await sleep(400);
     var wrap = D.getElementById('daily-day-tbl');
     chk(!!wrap && !!wrap.querySelector('table'), '하루 보기가 공용 엔진 표(#daily-day-tbl)로 그려진다');

@@ -37,6 +37,9 @@ f.onload = async function () {
     await W.dailyOpenModal(DATE); await sleep(1200);
     var tbl = D.getElementById('daily-mine-tbl');
     chk(!!tbl && !!tbl.querySelector('table'), '담은 업무가 카드가 아니라 표로 그려진다');
+    var mt0 = D.querySelector('[data-mine-title]'), bar0 = mt0 && mt0.parentNode, last0 = bar0 && bar0.lastElementChild;
+    var mid0 = function (el) { var r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    chk(!!mt0 && mt0.textContent === '오늘 한 일' && !!last0 && /건/.test(last0.textContent) && Math.abs(mid0(mt0) - mid0(last0)) < 5 && [].slice.call(bar0.children).every(function (c) { return Math.abs(mid0(c) - mid0(mt0)) < 6; }), '제목·거르기·건수가 한 줄');
     var heads = [].slice.call(tbl.querySelectorAll('th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
     chk(heads.length === 7 && ['구분', '프로젝트', '업무', '내용', '기간', '현황'].every(function (h) { return heads.indexOf(h) !== -1; }), '열은 후보 표와 같은 7칸(첫 칸 바·✕ · 구분·프로젝트·업무·내용·기간·현황) — ' + heads.join('|'));
     chk(!!tbl.querySelector('tbody tr td.rp-cell button[onclick*="_dailyDropItem"]'), '후보 표 첫 칸의 + 자리에 ✕(빼기)');

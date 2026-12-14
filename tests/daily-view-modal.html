@@ -40,7 +40,7 @@ f.onload = async function () {
     W.dailyLoad = async function (d, k) { loadCalls.push(k || '(mine)'); var x = docs.filter(function (z) { return z.key === (k || 'me1'); })[0]; return x ? JSON.parse(JSON.stringify(x)) : null; };
     var opened = []; W.dailyOpenRel = function (rel, name) { opened.push(rel); return true; };
     W.DAILY_SCAN.otherProjects = false;
-    W.switchTab('daily'); await sleep(400); W._modalDockSync(); await sleep(400); _base = D.getElementById('app-main').style.paddingRight;
+    W.switchTab('daily'); W._dailyFilter = { who: '', proj: '', cat: '', q: '' };   /* 처음 열면 '나' 로 걸린다 — 여기선 전체 */ await sleep(400); W._modalDockSync(); await sleep(400); _base = D.getElementById('app-main').style.paddingRight;
     W._dailyView = 'day'; W._dailyTabDate = DATE; await W.dailyRenderTab(); await sleep(800);
     var shown = function (id) { var m = D.getElementById(id); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var rowOf = function (k) { return [].slice.call(D.querySelectorAll('#daily-report-page tr[ondblclick]')).filter(function (tr) { return tr.getAttribute('ondblclick').indexOf("'" + k + "'") !== -1; })[0]; };
