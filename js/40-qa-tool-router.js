@@ -111,6 +111,7 @@
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', args: {} },
         { re: /공지.{0,12}(예약|규칙|자동|걸려|반복)|(예약|자동).{0,8}공지/, id: 'qa_notice_rules', args: {} },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
+        { re: /누가.{0,12}(고쳤|바꿨|수정|변경)|(변경|수정)\s*(이력|내역|기록)|최근에?\s*(바뀐|변경된|고친|수정된)|바뀐\s*값/, id: 'qa_change_log', argsFrom: function (q) { return { q: q }; } },
         { re: /(parts|파츠|부품)\s*라이브러리|라이브러리에\s*(등록|있는)/i, id: 'qa_parts_library', argsFrom: function (q) { return { q: q }; } },
         { re: /부품\s*배치|도면\s*뷰어|도면에\s*(안|표시|찍)/, id: 'qa_bom_placement', argsFrom: function (q) { var m = /\b(MVD|TVD|TPR|UPR|LWR|UPPER|LOWER|TOP)\b/i.exec(q); return { unit: m ? m[1].toUpperCase() : '' }; } },
         // [2026-12-07 사용자 요청] "프로젝트 리뷰해서 회의 자료 만들어줘" — 점검표 + 주간 돌아보기 + 이슈 카드를 같이 읽힌다
@@ -917,6 +918,43 @@
         return { count: none.length, summary: L.join('\n') };
     };
 
+    // 🕘 [2026-12-14 실측] "이번 주 STELLAR 간트에서 누가 뭐 고쳤어" / "고객 사양 최근에 바뀐 값" — 변경 이력을 읽을 도구가 없어 업무 목록·'0건' 으로 답했다.
+    //    화면의 수정이력과 같은 기록(changeLogs·bsChangeLog·mcChangeLog·sumChangeLog)을 기간으로 거른다(읽기만)
+    window._qaChangeLog = async function (args) {
+        var q = String((args && args.q) || ''), scope = String((args && args.scope) || '');
+        if (!scope) scope = /고객\s*사양|customer\s*spec|스펙/i.test(q) ? 'bs' : /m\.?c|재료비|견적|원가/i.test(q) ? 'mc' : /개요|summary|마일스톤|멤버/i.test(q) ? 'sum' : 'gantt';
+        var src = await qaTdFor(q), td = src.td || {};
+        var log = scope === 'gantt' ? (src.open ? (window.changeLogs || []) : null) : (td[scope + 'ChangeLog'] || []);
+        var NAME = { gantt: '간트 업무', bs: '고객 사양', mc: '재료비(M.C)', sum: '프로젝트 개요' }[scope];
+        if (!log) return { rows: [], summary: '간트 변경 이력은 열린 프로젝트에서만 읽을 수 있다 — ' + src.label + ' 를 열고 다시 물어 달라.' };
+        var pr = window._gwPeriodRange ? window._gwPeriodRange(q, 7) : null, from = pr ? pr.from : '', to = pr ? pr.to : '';
+        var tOf = function (x) { var m = /(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(오전|오후)?\s*(\d{1,2}):(\d{2})/.exec(String(x.time || '')); if (!m) { var d0 = new Date(x.time); return isNaN(d0) ? null : d0; } var h = +m[5]; if (m[4] === '오후' && h < 12) h += 12; if (m[4] === '오전' && h === 12) h = 0; return new Date(+m[1], +m[2] - 1, +m[3], h, +m[6]); };
+        var p2 = function (n) { return (n < 10 ? '0' : '') + n; }, ymd = function (d) { return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+        var gd = window.globalData || [], ci = window.colIdx || {};
+        var taskOf = function (x) {
+            if (scope !== 'gantt') return [x.rev, x.row, x.field].filter(Boolean).join(' · ');
+            var r = null, n = x.rowName;
+            if (x.rowNameIsIndex && typeof n === 'number') r = gd[n];
+            else if (n != null && ci.no != null) r = gd.filter(function (g) { return g && String(g[ci.no]) === String(n); })[0];
+            var nm = r ? String(r[ci.wbs != null ? ci.wbs : 0] || r[ci.name] || '').trim() : '';
+            return (nm ? nm.slice(0, 40) : (n != null ? 'No.' + n : '')) + (x.colName ? ' · ' + x.colName : '');
+        };
+        var auto = /메일\s*자동|자동처리|자동\s*배치|자동\s*병합|AI\s*자동|자동 정리/;
+        var rows = [], autoN = 0, byWho = {};
+        log.forEach(function (x) {
+            var d = tOf(x); if (!d) return; var ds = ymd(d);
+            if ((from && ds < from) || (to && ds > to)) return;
+            var isAuto = auto.test(String(x.newVal || '') + ' ' + String(x.reason || '') + ' ' + String(x.colName || ''));
+            if (isAuto) { autoN++; return; }
+            var who = x.userName || '?'; byWho[who] = (byWho[who] || 0) + 1;
+            rows.push({ 일시: ds + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()), 누가: who, 어디: taskOf(x), 전: String(x.oldVal == null ? '' : x.oldVal).slice(0, 50), 후: String(x.newVal == null ? '' : x.newVal).slice(0, 60), 사유: (x.reason && x.reason !== '사유 미기재') ? String(x.reason).slice(0, 40) : '' });
+        });
+        rows.reverse();
+        return { rows: rows.slice(0, 40), summary: '■ ' + src.label + ' — ' + NAME + ' 변경 이력 ' + (from ? from + '~' + to : '전체') + ': 사람이 고친 것 ' + rows.length + '건'
+            + (rows.length ? ' (' + Object.keys(byWho).map(function (k) { return k + ' ' + byWho[k]; }).join(', ') + ')' : '') + (autoN ? ' · 메일 자동 배치 등 자동 기록 ' + autoN + '건은 뺌' : '')
+            + (rows.length > 40 ? ' — 최근 40건만' : '') + ' · 기록은 이 프로젝트 파일의 수정이력(최근 1,000건까지)' };
+    };
+
     window._qaProjectBom = async function (args) {
         var q = String((args && args.q) || '');
         var src = await qaTdFor(q);
@@ -926,6 +964,16 @@
         var wantU = units.filter(function (u) { return new RegExp('(^|[^A-Za-z])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Za-z]|$)', 'i').test(q); });
         var missU = ((q.match(/\b[A-Z]{2,4}(?=\s*(BOM|bom|모델))/g) || []).filter(function (w) { return !/^(BOM|MC|PM|SAP|ES|PP|MP|DR|DVR|PRA|PN|KTK)$/.test(w); })
             .filter(function (w) { return units.every(function (u) { return u.toUpperCase() !== w; }); }));
+        // 🔀 [2026-12-14 실측] "STELLAR MVD랑 TVD BOM 다른 부품만" — 낱말 찾기로 가서 0건. 모델 둘 + 다른/차이/비교면 부품 코드로 견준다(같은 코드는 수량 차이만)
+        if (wantU.length === 2 && /다른|차이|비교|다르|견줘|vs/i.test(q)) {
+            var lv = /1\s*레벨|레벨\s*1|1단계/.test(q) ? 1 : 0;
+            var mapOf = function (u) { var m = {}; byU[u].rows.forEach(function (r) { if (lv && r._level !== 1) return; var c = String(r.IDNRK || '').trim(); if (!c) return; var o = m[c] || (m[c] = { code: c, desc: r.OJTXP || '', grp: r.WGBEZ60 || '', qty: 0 }); o.qty += parseFloat(String(r.MENGE || '0').replace(/,/g, '')) || 0; }); return m; };
+            var A = mapOf(wantU[0]), Bm = mapOf(wantU[1]), drows = [];
+            Object.keys(A).forEach(function (c) { if (!Bm[c]) drows.push({ 구분: wantU[0] + '에만', 코드: c, 내역: A[c].desc, 자재그룹: A[c].grp, 수량: A[c].qty }); else if (Math.abs(A[c].qty - Bm[c].qty) > 1e-9) drows.push({ 구분: '수량 다름', 코드: c, 내역: A[c].desc, 자재그룹: A[c].grp, 수량: wantU[0] + ' ' + A[c].qty + ' / ' + wantU[1] + ' ' + Bm[c].qty }); });
+            Object.keys(Bm).forEach(function (c) { if (!A[c]) drows.push({ 구분: wantU[1] + '에만', 코드: c, 내역: Bm[c].desc, 자재그룹: Bm[c].grp, 수량: Bm[c].qty }); });
+            var n1 = drows.filter(function (r) { return r.구분 === wantU[0] + '에만'; }).length, n2 = drows.filter(function (r) { return r.구분 === wantU[1] + '에만'; }).length;
+            return { rows: drows.slice(0, 80), summary: '■ ' + src.label + ' 저장된 BOM ' + wantU[0] + ' ↔ ' + wantU[1] + (lv ? ' (1레벨만)' : ' (전 레벨 — 같은 코드는 수량을 합침)') + ': ' + wantU[0] + '에만 ' + n1 + ' · ' + wantU[1] + '에만 ' + n2 + ' · 수량 다름 ' + (drows.length - n1 - n2) + ' · 같은 부품 ' + (Object.keys(A).length - n1 - (drows.length - n1 - n2)) + (drows.length > 80 ? ' — 앞 80줄만' : '') };
+        }
         if (wantU.length) units = wantU;
         else if (missU.length) return { summary: '프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : '') + ' 의 저장된 BOM 에 ' + missU.join(', ') + ' 모델이 없다 — 이 프로젝트 BOM 모델: ' + Object.keys(byU).join(', ') + '. 다른 프로젝트라면 프로젝트 이름을 같이 말해 달라고 하라.' };
         var stop = /^(bom|비오엠|이|그|프로젝트|제품|모델|에|에서|뭐|무엇|뭘|써|쓰|쓰는|사용|들어간|들어가는|부품|자재|몇|개|알려|알려줘|줘|해줘|보여|보여줘|확인|있어|어떤|목록|전체|명세|자재그룹별|자재그룹|그룹별|그룹|개수|몇개|종류|수량|별|들어가|쓰여|쓰인|무슨|총|전체|재료비|원가|총액|합계|금액|얼마|얼마야|가격|비용|총합|가장|제일|비싼|고가|단가|높은|큰|순|순서|top|부품|개|5개|10개)$/i;
@@ -1843,6 +1891,15 @@
             local: 'wbCardsBrief', pick: null,
             params: [ { name: 'team', type: 'enum', enum: ['false', 'true'], def: 'false', desc: '팀원 카드를 볼 때 true("팀원·팀·다른 사람 이슈 카드")' },
                       { name: 'name', type: 'text', max: 20, desc: '특정 팀원 카드만(이름)' } ]
+        },
+        {
+            id: 'qa_change_log', mode: 'read',
+            title: '변경 이력(누가 언제 무엇을 고쳤나)',
+            desc: '간트·고객 사양·재료비(M.C)·프로젝트 개요의 **수정이력** — 기간 안에 사람이 고친 칸(일시·누가·어디·전→후·사유), 메일 자동 배치 같은 자동 기록은 개수만. '
+                + '"누가 뭐 고쳤어", "최근에 바뀐 값", "이번 주 수정 내역", "변경 이력" 은 이걸 써라(업무 목록이 아니다). 간트 이력은 열린 프로젝트만.',
+            local: '_qaChangeLog', pick: 'rows',
+            params: [ { name: 'q', type: 'text', max: 120, req: true, desc: '질문 그대로(기간·프로젝트 낱말)' },
+                      { name: 'scope', type: 'enum', enum: ['', 'gantt', 'bs', 'mc', 'sum'], def: '', desc: 'gantt 간트 · bs 고객 사양 · mc 재료비 · sum 개요 (비우면 질문에서 짐작)' } ]
         },
         {
             id: 'qa_parts_library', mode: 'read',
