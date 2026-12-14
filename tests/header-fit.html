@@ -16,6 +16,7 @@ var f = document.getElementById('f'); f.style.width = VW + 'px'; f.style.height 
 f.onload = async function () {
   await sleep(2600);
   var W = f.contentWindow, D = f.contentDocument;
+  if (W.PLANNER_BOARD) W.PLANNER_BOARD.asWindow = false;   // 여기선 화면 헤더 맞춤을 본다 — 창으로 여는 것(js/112)은 끈다
   try {
     if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });

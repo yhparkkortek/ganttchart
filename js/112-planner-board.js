@@ -11,30 +11,24 @@
 //    카드마다 따로 채운다 — 하나가 늦거나 실패해도 나머지는 보인다. **못 읽었으면 그렇게 적는다**(0건처럼 보이면 안 된다).
 // ■ 카드·숫자를 누르면 그 업무가 있는 화면으로 간다(열린 프로젝트의 업무=간트 그 줄, 노트=일일 노트, 이슈 카드=카드 창).
 // ■ 무엇을 몇 줄 보이는지는 데이터(`PLANNER_BOARD`).
-// ■ 📌 [2026-12-14 사용자 결정 "상황판은 왼쪽에 고정"] 일일 노트·주간 정리·캘린더·프로젝트 리뷰를 볼 때는 같은 상황판을
-//    **화면 왼쪽 세로 칸**(#pb-rail)에 그려 닫히지 않게 한다(위에 화면 바꾸기 단추). 상황판 화면에선 전체로.
-//    자리가 모자라면(옆에 창이 붙거나 좁은 화면) 가는 띠로 접힌다. 사람이 접은 것은 이 PC 에 기억(`gantt_pb_rail_v1`).
-//    넓은 화면에선 칸도 두 줄 폭(`railWide`).
-// ■ 🏠 [같은 날 "첨부 첫 번째를 기본 보기로"] 넓은 화면에서 상황판에 들어오면 오른쪽에 이슈 카드 창을 같이 연다.
-//    사람이 상황판에서 닫으면 기억해 안 연다(`gantt_pb_cards_v1`). 노트·주간·캘린더·리뷰로 가면 그 창은 닫아 자리를 낸다.
+// ■ 🪟 [2026-12-14 사용자 결정 "일일 노트·주간 정리·캘린더·프로젝트 리뷰·이슈 카드 페이지를 모달로"] 상황판만 화면이고
+//    나머지는 **이슈 카드처럼 진짜 창**(끌기·크기조절·최소화·✕, 처음엔 오른쪽 여백 맞춤)으로 연다. 그 탭 패널을 통째로
+//    창 안으로 옮겨 담고(`#tab-…` 선택자·각 화면 코드는 그대로), 닫거나 다른 화면으로 가면 제자리에 돌려놓는다.
+//    창이 열린 동안 화면은 상황판이다. 프로젝트 탭 줄은 상황판(뒤 화면)에만 있고 창 안엔 없다.
+// ■ 🏠 기본 보기 = 상황판 + 오른쪽 이슈 카드 창. 사람이 상황판에서 닫으면 기억해 안 연다(`gantt_pb_cards_v1`).
 (function () {
     'use strict';
 
     var C = window.PLANNER_BOARD = window.PLANNER_BOARD || {
-        rows: 6,              // 카드 한 장에 보이는 업무 줄 수(나머지는 '외 N건')
-        cardRows: 8,          // 이슈 카드 줄 수
-        jiraRows: 8,          // 내 JIRA 줄 수('모두 보기'로 펼친다)
+        rows: 30,             // 카드 한 장에 보이는 업무 줄 수(나머지는 '외 N건') — 카드 안에서 스크롤
+        cardRows: 30,         // 이슈 카드 줄 수
+        jiraRows: 30,         // 내 JIRA 줄 수('모두 보기'로 펼친다)
         jiraMax: 50,          // 한 번에 받는 이슈 수
         jiraJql: 'assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC',
         jiraBase: 'http://127.0.0.1:5000',
-        railTabs: ['daily', 'weekly', 'calendar', 'psummary'],   // 왼쪽 칸이 뜨는 화면
-        railW: 272,           // 왼쪽 칸 폭
-        railMinW: 30,         // 접었을 때 띠 폭
-        railMinContent: 600,  // 오른쪽 화면이 이보다 좁아지면 저절로 접는다
-        railWide: 560,        // 넓은 화면의 칸 폭(카드 두 줄)
-        railWideContent: 1000, // 넓은 칸은 오른쪽 화면이 이만큼 남을 때만
-        fullRows: 30,         // 크게 볼 때 카드 한 장의 줄 수(칸 안에서 스크롤)
-        cardsAutoMin: 1500,   // 본문 폭이 이 이상일 때만 이슈 카드 창을 같이 연다
+        paneTabs: ['daily', 'weekly', 'calendar', 'psummary'],   // 창으로 여는 화면
+        asWindow: true,       // false 면 예전처럼 전체 화면(헤더 맞춤 시험용)
+        cardsAutoMin: 1500,   // 본문 폭이 이 이상일 때만 상황판에서 이슈 카드 창을 같이 연다
         staleMs: 60000,       // 이보다 오래된 내용이면 화면에 들어올 때 다시 읽는다
         weekDays: 5           // '이번 주 노트' 칸 수(월~금). 주말에 적은 날이 있으면 그 날도 보인다
     };
@@ -227,18 +221,16 @@
         return '<span class="pb-proj" title="' + esc(name) + '"' + (c ? ' style="color:' + c[1] + '; border-color:' + c[1] + ';"' : '') + '>' + esc(name) + '</span>';
     }
     var _rows = [];   // 누를 수 있는 업무 줄
-    var _full = true; // 지금 그리는 곳이 크게 보기인가
-    function lim(n) { return _full ? C.fullRows : n; }
     function taskRows(list, dateOf, red) {
         if (S.tasks === null) return empty(T('불러오는 중…', 'Loading…'));
         if (!list.length) return empty(T('없습니다.', 'Nothing.'));
-        return list.slice(0, lim(C.rows)).map(function (x) {
+        return list.slice(0, C.rows).map(function (x) {
             var n = _rows.push(x) - 1;
             return '<div class="pb-row' + (x.open ? ' pb-click' : '') + '"' + (x.open ? ' onclick="window._pboardGo(' + n + ')"' : '')
                 + ' title="' + esc(x.name + ' — ' + x.project + (x.open ? T(' (누르면 간트 그 줄로)', ' (open in Gantt)') : '')) + '">'
                 + '<span class="pb-date' + (red ? ' pb-red' : '') + '">' + esc(dateOf(x)) + '</span>'
                 + '<span class="pb-name">' + esc(x.name) + '</span>' + chip(x.project) + '</div>';
-        }).join('') + more(list.length - lim(C.rows));
+        }).join('') + more(list.length - C.rows);
     }
     window._pboardGo = function (n) {
         var x = _rows[n]; if (!x || !x.open) return;
@@ -256,9 +248,9 @@
         var sect = function (label, list, red) {
             if (!list.length) return '';
             return '<div class="pb-sec' + (red ? ' pb-red' : '') + '">' + esc(label) + '</div>'
-                + list.slice(0, lim(C.rows)).map(function (l) {
+                + list.slice(0, C.rows).map(function (l) {
                     return '<div class="pb-row" title="' + esc(l.name + ' — ' + l.text) + '"><span class="pb-name"><b>' + esc(l.name) + '</b> ' + esc(l.text) + '</span></div>';
-                }).join('') + more(list.length - lim(C.rows));
+                }).join('') + more(list.length - C.rows);
         };
         if (has) {
             body = sect(T('막힌 일', 'Blockers'), noteLines(doc, 'issue'), true)
@@ -314,7 +306,7 @@
         else {
             var list = openCards();
             body = (S.cardErr ? '<div class="pb-err">' + esc(S.cardErr) + '</div>' : '')
-                + (list.length ? list.slice(0, lim(C.cardRows)).map(function (c) {
+                + (list.length ? list.slice(0, C.cardRows).map(function (c) {
                     var s = ST[c.status] || ST['진행'];
                     var col = (window.GANTT_STATUS_COLORS || {})[s[2]] || { color: '#555', bg: '#fff' };
                     var due = c.due ? (c.overdue ? T('기한 지남', 'overdue') : 'D-' + c.dLeft) : (c.statusDays ? T(c.statusDays + '일째', c.statusDays + 'd') : '');
@@ -322,7 +314,7 @@
                         + '<span class="pb-st" style="color:' + col.color + '; background:' + col.bg + '; border-color:' + col.color + ';">' + esc(T(s[0], s[1])) + '</span>'
                         + '<span class="pb-name">' + esc(c.title) + '</span>'
                         + '<span class="pb-date' + (c.overdue ? ' pb-red' : '') + '">' + esc(due) + '</span></div>';
-                }).join('') + more(list.length - lim(C.cardRows))
+                }).join('') + more(list.length - C.cardRows)
                 : empty(T('지켜보는 이슈 카드가 없습니다.', 'No open issue cards.')));
             var mine = jiraKeys(), hid = S.cards.filter(function (c) { return c.status !== '완료' && inJiraCard(c, mine); }).length;
             if (hid) body += '<div class="pb-more pb-hid">' + esc(T('손대지 않은 JIRA 자동 카드 ' + hid + '건은 ‘내 JIRA’에 있습니다.', hid + ' untouched JIRA card(s) are under My JIRA.')) + '</div>';
@@ -342,7 +334,7 @@
             var by = {}, names = [];
             S.jira.forEach(function (i) { var k = i.status || '—'; if (!by[k]) { by[k] = 0; names.push(k); } by[k]++; });
             names.sort(function (a, b) { return by[b] - by[a]; });
-            var shown = S.jiraAll ? S.jira : S.jira.slice(0, lim(C.jiraRows));
+            var shown = S.jiraAll ? S.jira : S.jira.slice(0, C.jiraRows);
             body = '<div class="pb-jsum">' + names.map(function (n) { return '<span>' + esc(n) + ' <b>' + by[n] + '</b></span>'; }).join('') + '</div>'
                 + shown.map(function (i) {
                     var key = String(i.key || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -352,7 +344,7 @@
                         + '<span class="pb-st jira-st-open">' + esc(i.status || '—') + '</span><span class="pb-key">' + esc(i.key) + '</span>'
                         + '<span class="pb-name">' + esc(i.summary || '') + '</span><span class="pb-date">' + esc(shortDate(i.updated)) + '</span></div>';
                 }).join('') + more(S.jiraTotal - shown.length);
-            if (S.jira.length > lim(C.jiraRows)) foot = '<button class="pb-btn" data-pb-jira-all onclick="window._pboardJiraAll()">' + esc(S.jiraAll ? T('접기', 'Less') : T('모두 보기', 'Show all')) + '</button>';
+            if (S.jira.length > C.jiraRows) foot = '<button class="pb-btn" data-pb-jira-all onclick="window._pboardJiraAll()">' + esc(S.jiraAll ? T('접기', 'Less') : T('모두 보기', 'Show all')) + '</button>';
         }
         return card('jira', 'bug', T('내 JIRA', 'My JIRA'), S.jira === null || S.jiraErr ? null : S.jiraTotal, body, foot, "window.switchTab('jira')");
     }
@@ -394,14 +386,10 @@
 
     function paint() {
         paintHead();
-        var full = document.getElementById('planner-board-page'), side = document.getElementById('pb-rail-body');
-        var page = isActive() ? full : (railOpen() ? side : null);
-        if (!page) return;
-        // 같은 id 가 두 벌 생기지 않게 안 쓰는 쪽은 비운다
-        if (page === full && side) side.innerHTML = '';
-        if (page === side && full) full.innerHTML = '';
+        var page = document.getElementById('planner-board-page');
+        if (!page || !(isActive() || isSplit())) return;
         var b = buckets();
-        _rows = []; _full = page === full;
+        _rows = [];
         var top = page.scrollTop;
         var lateFoot = b.late.length ? '<button class="pb-btn" onclick="window.openOverdueCleanup()">🧹 ' + esc(T('밀린 업무 정리', 'Clean up')) + '</button>' : '';
         page.innerHTML = tiles(b)
@@ -420,65 +408,99 @@
     }
     window._pboardPaint = paint;
 
-    // ── 왼쪽 칸 ─────────────────────────────────────────────────────────
-    var RAIL_KEY = 'gantt_pb_rail_v1', _forced = false;
-    function userClosed() { try { return localStorage.getItem(RAIL_KEY) === 'closed'; } catch (e) { return false; } }
-    function setClosed(v) { try { localStorage.setItem(RAIL_KEY, v ? 'closed' : 'open'); } catch (e) { /* 기억만 못 한다 */ } }
-    function railTab() { var p = document.querySelector('.tab-panel.active'), t = p ? p.id.replace(/^tab-/, '') : ''; return C.railTabs.indexOf(t) >= 0 ? t : ''; }
-    function railOpen() { var r = document.getElementById('pb-rail'); return !!(r && r.style.display !== 'none' && !r.classList.contains('pb-rail-min')); }
-    function setPad(main, v) {
-        if (main.style.paddingLeft === v) return;
-        main.style.paddingLeft = v;
-        try { window.dispatchEvent(new Event('resize')); } catch (e) { /* 옛 브라우저 */ }   // 표들이 폭을 다시 재게
+    // ── 화면을 창으로 ───────────────────────────────────────────────────
+    var _home = null;   // 창으로 옮겨 둔 화면과 그 원래 자리 { panel, mark }
+    function activeName() { var p = document.querySelector('.tab-panel.active'); return p ? p.id.replace(/^tab-/, '') : ''; }
+    function isSplit() { var m = document.getElementById('app-main'); return !!(m && m.classList.contains('pb-split')); }
+    function asWindow() { return C.asWindow !== false && window.innerWidth > 760; }
+    function makeWin() {
+        var m = document.getElementById('pv-modal');
+        if (m) return m;
+        m = document.createElement('div');
+        m.id = 'pv-modal';
+        m.style.cssText = 'display:none; position:fixed; inset:0; z-index:9200; pointer-events:none; background:none;';
+        m.innerHTML = '<div id="pv-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(1100px,95vw); height:86vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">'
+            + '<div id="pv-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">'
+            + '<span id="pv-title"></span>'
+            + '<span style="display:inline-flex; gap:8px; align-items:center;"><button type="button" onclick="window._pvClose()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button></span>'
+            + '</div><div id="pv-body"></div></div>';
+        document.body.appendChild(m);
+        return m;
     }
-    function railNav() {
-        var P = window._planner, el = document.getElementById('pb-rail-nav');
-        if (!P || !el) return;
-        var cur = P.current();
-        el.innerHTML = P.items().filter(function (k) { return k !== 'planner'; }).map(function (k) {
-            return '<button type="button" class="pb-rail-view' + (k === cur ? ' on' : '') + '" data-pb-view="' + k + '">' + P.labelHtml(k) + '</button>';
-        }).join('');
-        Array.prototype.forEach.call(el.querySelectorAll('[data-pb-view]'), function (b) {
-            b.onclick = function () { P.pick(b.getAttribute('data-pb-view')); };
-        });
+    window._pvClose = function () { window.switchTab('planner'); };
+    function putBack() {
+        if (!_home) return;
+        _home.mark.parentNode.insertBefore(_home.panel, _home.mark);
+        _home.mark.remove();
+        _home = null;
     }
-    function railMake(main) {
-        var el = document.createElement('aside');
-        el.id = 'pb-rail';
-        el.innerHTML = '<div class="pb-rail-h"><button type="button" class="pb-rail-title" data-pb-full></button>'
-            + '<button type="button" class="pb-rail-fold" data-pb-fold></button></div>'
-            + '<div id="pb-rail-nav" class="pb-rail-nav"></div><div id="pb-rail-body" class="pb-rail-body"></div>';
-        main.appendChild(el);
-        el.querySelector('[data-pb-full]').onclick = function () { window.switchTab('planner'); };
-        el.querySelector('[data-pb-fold]').onclick = function () {
-            var closed = !el.classList.contains('pb-rail-min');
-            setClosed(closed); _forced = !closed; syncRail();
-        };
-        return el;
+    function bringIn(panel) {
+        if (_home && _home.panel === panel) return;
+        putBack();
+        var mark = document.createComment('pv-home');
+        panel.parentNode.insertBefore(mark, panel);
+        document.getElementById('pv-body').appendChild(panel);
+        _home = { panel: panel, mark: mark };
     }
-    function syncRail() {
-        var main = document.getElementById('app-main'); if (!main) return;
-        var el = document.getElementById('pb-rail');
-        if (!railTab()) { if (el) el.style.display = 'none'; setPad(main, ''); return; }
-        if (!el) el = railMake(main);
-        var right = parseFloat(main.style.paddingRight) || 0;
-        var narrow = main.clientWidth - right - C.railW < C.railMinContent;
-        var open = !userClosed() && (!narrow || _forced);
-        var wide = open && main.clientWidth - right - C.railWide >= C.railWideContent;
-        var was = railOpen();
-        el.style.display = '';
-        el.classList.toggle('pb-rail-min', !open);
-        el.classList.toggle('pb-rail-wide', wide);
-        var full = el.querySelector('[data-pb-full]'), fold = el.querySelector('[data-pb-fold]');
-        full.textContent = T('상황판', 'Board') + (open ? ' ›' : '');
-        full.title = T('상황판 크게 보기', 'Open the full board');
-        fold.textContent = open ? '«' : '»';
-        fold.title = open ? T('상황판 칸 접기', 'Hide the board column') : T('상황판 칸 펴기', 'Show the board column');
-        setPad(main, (open ? (wide ? C.railWide : C.railW) : C.railMinW) + 'px');
-        railNav();
-        if (open && !was) window.plannerBoardOnShown();
+    // 접혀 있으면 펼친다 — 펼친 상태에서 또 부르면 다시 접히므로(칩은 그대로 남는다) 접힌 때만
+    function unfold() {
+        var info = window._modalMinimized && window._modalMinimized['pv-box'];
+        if (info && !info.isRestored && window._restoreModal) window._restoreModal('pv-box');
     }
-    window._pboardSyncRail = syncRail;
+    function hideWin() {
+        var m = document.getElementById('pv-modal');
+        if (!m) return;
+        unfold();
+        m.style.display = 'none';
+    }
+    function showWin(tab) {
+        var m = makeWin(), title = document.getElementById('pv-title');
+        var t = (window.PAGE_TITLES || {})[tab] || {};
+        // 창 제목 = 화면 고르기(페이지 헤더 맨 앞 드롭다운과 같은 메뉴·순서). 글자 `▾` 는 CSS — 접은 칩 이름에 안 섞이게
+        title.innerHTML = '<span id="rpt-view-trigger-pv" role="button">' + (window._pageTitleHtml ? window._pageTitleHtml(tab) : esc(t.ko || tab)) + '</span>';
+        var trig = title.firstChild;
+        trig.onmousedown = trig.ondblclick = function (e) { e.stopPropagation(); };
+        trig.onclick = function (e) { if (window._toggleReportViewDropdown) window._toggleReportViewDropdown(e, 'pv', tab); };
+        var dd = document.getElementById('rpt-view-dropdown-pv');
+        if (!dd) {
+            dd = document.createElement('div');
+            dd.id = 'rpt-view-dropdown-pv'; dd.className = 'row-action-popup'; dd.style.cssText = 'min-width:140px; padding:6px;';
+            document.body.appendChild(dd);
+        }
+        dd.style.display = 'none';
+        unfold();
+        if (m.style.display === 'none') m.style.display = 'flex';
+        if (window._makeDraggable && !m.dataset.drag) { m.dataset.drag = '1'; window._makeDraggable('pv-box', 'pv-drag'); }
+        if (window.bringModalToFront) window.bringModalToFront('pv-modal');
+    }
+    /** `show` = 사람이 화면을 고른 때. 창 크기 변화로 다시 맞출 땐 닫거나 접은 창을 되살리지 않는다 */
+    function syncSplit(show) {
+        var main = document.getElementById('app-main'), board = document.getElementById('tab-planner');
+        if (!main || !board) return;
+        var tab = activeName(), pane = C.paneTabs.indexOf(tab) >= 0 && asWindow();
+        var was = isSplit();
+        main.classList.toggle('pb-split', pane);
+        if (pane) {
+            var panel = document.getElementById('tab-' + tab);
+            makeWin(); bringIn(panel);
+            if (show === true || !was) showWin(tab);
+        } else {
+            hideWin(); putBack();
+        }
+        if (pane && !was) window.plannerBoardOnShown();
+    }
+    window._pboardSyncSplit = syncSplit;
+    if (Array.isArray(window.MODAL_FIT_WIDE) && window.MODAL_FIT_WIDE.indexOf('pv-box') < 0) window.MODAL_FIT_WIDE.push('pv-box');
+    if (window.MODAL_FIT_MIN_W && !window.MODAL_FIT_MIN_W['pv-box']) window.MODAL_FIT_MIN_W['pv-box'] = 920;   // 이슈 카드 창과 같은 폭
+    // 🪟 다섯 창이 같은 자리(상황판 오른쪽)에 뜨게 — 이슈 카드 창에 옮겨 둔 자리가 남아 있으면 한 번만 지운다
+    try {
+        if (!localStorage.getItem('gantt_pv_pos_reset_v1')) {
+            var pk = (window.MODAL_POS_POLICY && window.MODAL_POS_POLICY.key) || 'gantt_modal_pos_v1';
+            var pos = JSON.parse(localStorage.getItem(pk) || '{}') || {};
+            if (pos['wb-box']) { delete pos['wb-box']; localStorage.setItem(pk, JSON.stringify(pos)); }
+            localStorage.setItem('gantt_pv_pos_reset_v1', '1');
+        }
+    } catch (e) { /* 저장소를 못 쓰면 지울 것도 없다 */ }
 
     // ── 기본 보기: 상황판 + 오른쪽 이슈 카드 창 ─────────────────────────
     var CARDS_KEY = 'gantt_pb_cards_v1', _wbHere = false, _wbAuto = false, _quiet = false;
@@ -514,7 +536,7 @@
     /** 상황판을 떠날 때 — 노트·주간·캘린더·리뷰로 가면 닫아 자리를 낸다. 그 밖(간트 등)은 저절로 연 것만 닫는다 */
     function leaveCards(to) {
         if (to === 'planner' || !_wbHere || !cardsOpen()) return;
-        if (!_wbAuto && C.railTabs.indexOf(to) < 0) return;
+        if (!_wbAuto && C.paneTabs.indexOf(to) < 0) return;
         _quiet = true; window.wbClose(); _quiet = false;
     }
 
@@ -527,7 +549,7 @@
         var _sw = window.switchTab;
         window.switchTab = function (tabName) {
             var r = _sw.apply(this, arguments);
-            try { leaveCards(tabName); syncRail(); if (tabName === 'planner') { window.plannerBoardOnShown(); autoCards(); } else if (railOpen()) paint(); }
+            try { leaveCards(tabName); syncSplit(true); if (tabName === 'planner') { window.plannerBoardOnShown(); autoCards(); } else if (isSplit()) paint(); }
             catch (e) { console.warn('[planner-board]', e); }
             return r;
         };
@@ -538,19 +560,19 @@
         window.populateTabData = function () {
             var r = _pop.apply(this, arguments);
             S.at = 0; clearTimeout(_popT);
-            _popT = setTimeout(function () { if (isActive() || railOpen()) window.plannerBoardOnShown(); }, 500);
+            _popT = setTimeout(function () { if (isActive() || isSplit()) window.plannerBoardOnShown(); }, 500);
             return r;
         };
     }
-    // 노트를 고치고 닫으면 왼쪽 칸도 새 내용으로
+    // 노트를 고치고 닫으면 상황판도 새 내용으로
     if (typeof window.dailyCloseModal === 'function') {
         var _dc = window.dailyCloseModal;
-        window.dailyCloseModal = function () { var r = _dc.apply(this, arguments); S.at = 0; if (isActive() || railOpen()) window.plannerBoardOnShown(); return r; };
+        window.dailyCloseModal = function () { var r = _dc.apply(this, arguments); S.at = 0; if (isActive() || isSplit()) window.plannerBoardOnShown(); return r; };
     }
     var _rz = null;
-    window.addEventListener('resize', function () { clearTimeout(_rz); _rz = setTimeout(syncRail, 80); });
-    (function () { var m = document.getElementById('app-main'); if (m) new MutationObserver(function () { setTimeout(syncRail, 200); }).observe(m, { attributes: true, attributeFilter: ['class'] }); })();
+    window.addEventListener('resize', function () { clearTimeout(_rz); _rz = setTimeout(function () { syncSplit(); }, 80); });
+    (function () { var m = document.getElementById('app-main'); if (m) new MutationObserver(function () { setTimeout(function () { syncSplit(); }, 200); }).observe(m, { attributes: true, attributeFilter: ['class'] }); })();
     // js/23 의 마지막 탭 복원은 이 파일보다 먼저 돌았다 — 상황판이 열려 있으면 우선 빈 틀을 그리고, 로그인·저장소가 준비될 시간을 둔 뒤 읽는다
     if (isActive()) paint();
-    setTimeout(function () { syncRail(); if ((isActive() || railOpen()) && !S.at) window.plannerBoardOnShown(); autoCards(); }, 4000);
+    setTimeout(function () { syncSplit(true); if ((isActive() || isSplit()) && !S.at) window.plannerBoardOnShown(); autoCards(); }, 4000);
 })();

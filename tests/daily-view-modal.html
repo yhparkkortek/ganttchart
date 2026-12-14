@@ -10,6 +10,9 @@
 <script>
 var out = [], pass = 0, fail = 0;
 function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+// 일일 노트 자체가 창(js/112)이라 페이지는 그 창만큼 비켜 있다 — 비교 기준은 그 창만 있을 때의 여백
+var _base = null;
+function basePad() { return _base; }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 var f = document.getElementById('f');
 f.onload = async function () {
@@ -37,7 +40,7 @@ f.onload = async function () {
     W.dailyLoad = async function (d, k) { loadCalls.push(k || '(mine)'); var x = docs.filter(function (z) { return z.key === (k || 'me1'); })[0]; return x ? JSON.parse(JSON.stringify(x)) : null; };
     var opened = []; W.dailyOpenRel = function (rel, name) { opened.push(rel); return true; };
     W.DAILY_SCAN.otherProjects = false;
-    W.switchTab('daily'); await sleep(400);
+    W.switchTab('daily'); await sleep(400); W._modalDockSync(); await sleep(400); _base = D.getElementById('app-main').style.paddingRight;
     W._dailyView = 'day'; W._dailyTabDate = DATE; await W.dailyRenderTab(); await sleep(800);
     var shown = function (id) { var m = D.getElementById(id); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var rowOf = function (k) { return [].slice.call(D.querySelectorAll('#daily-report-page tr[ondblclick]')).filter(function (tr) { return tr.getAttribute('ondblclick').indexOf("'" + k + "'") !== -1; })[0]; };
@@ -113,7 +116,7 @@ f.onload = async function () {
     chk(Math.abs(wr2.left - vr.left) <= 2 && Math.abs(wr2.width - vr.width) <= 2, '쓰기 창과 같은 자리·폭 — ' + Math.round(wr2.left) + '/' + Math.round(wr2.width));
     chk(Math.abs(wr2.height - want.h) <= 2 && Math.abs(wr2.top - want.t) <= 2, '쓰기 창은 여백을 채워 연다(맞춤 높이 전체) — ' + Math.round(wr2.height) + ' = ' + want.h);
     W.dailyCloseModal(); W.dailyCloseView(); await sleep(300); W._modalDockSync(); await sleep(200);
-    chk(D.getElementById('app-main').style.paddingRight === '', '둘 다 닫으면 페이지가 원래 폭으로');
+    chk(D.getElementById('app-main').style.paddingRight === basePad(), '둘 다 닫으면 페이지가 원래 폭으로');
     try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message); }
   out.push(pass + '/' + (pass + fail));

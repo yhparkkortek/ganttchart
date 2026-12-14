@@ -14,7 +14,6 @@ var f = document.getElementById('f');
 f.onload = async function () {
   await sleep(2500);
   var W = f.contentWindow, D = f.contentDocument;
-  W.localStorage.setItem('gantt_pb_rail_v1', 'closed');   // 상황판 왼쪽 칸(js/112)도 오늘 노트를 읽는다 — 여기선 일일 노트 화면의 읽기만 센다
   try {
     if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
@@ -37,6 +36,7 @@ f.onload = async function () {
     W._dailyTabDate = '2026-11-15';
     W._dailyFilter = { who: '', proj: '', cat: '', q: '' };
     reads = 0;
+    W.PLANNER_BOARD.asWindow = false;   // 여기선 월 표 모양·읽기 횟수를 전체 폭에서 본다(창으로 여는 것은 planner-board.html)
     W.switchTab('daily'); await sleep(600);
     await W.dailyRenderTab(); await sleep(400);
     var wrap = D.getElementById('daily-day-tbl');

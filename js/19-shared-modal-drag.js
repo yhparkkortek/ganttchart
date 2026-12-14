@@ -599,7 +599,9 @@ window._modalFitRect = function(boxId) {
     // 위끝 기본값 = 메인 영역 맨 위 — 페이지도 왼쪽 여백 없이 메인 영역에 붙어 시작한다(간트처럼 머리 상자가 없는 페이지).
     //    머리 상자는 **지금 보는 탭 안**에서만 찾는다(다른 탭의 상자를 집으면 엉뚱한 높이가 된다).
     let gap = P.gapDefault, top = a.top;
-    const actTab = document.querySelector('.tab-panel.active') || main;
+    // 🪟 업무 플래너의 화면이 창으로 열려 있으면(js/112) 뒤에 보이는 화면은 상황판이다 — 여백은 그 화면 기준
+    const behind = main.classList.contains('pb-split') ? document.getElementById('tab-planner') : document.querySelector('.tab-panel.active');
+    const actTab = behind || main;
     const hdr = Array.prototype.find.call(actTab.querySelectorAll('.concept-header-box'), function (h) { return h.offsetWidth > 0; });
     if (hdr) {
         const r = hdr.getBoundingClientRect();
@@ -618,7 +620,7 @@ window._modalFitRect = function(boxId) {
     // 📐 [2026-11-25 사용자 지적] 폭이 정해진 페이지(.concept-tab-wrap max-width 1200px)는 넓은 화면에서 오른쪽이 빈다 —
     //    그 빈 공간만큼만 모달을 열어 페이지를 줄이지 않는다. 빈 공간이 minW 보다 좁으면 minW(모자라는 만큼만 페이지가 비킨다).
     //    화면 전체를 쓰는 페이지(간트·프로젝트 목록 — max-width 없음)는 지금처럼 오른쪽 절반.
-    const act = document.querySelector('.tab-panel.active');
+    const act = behind;
     const wrap = act && Array.prototype.find.call(act.querySelectorAll('.concept-tab-wrap'), function (e) { return e.offsetWidth > 0; });
     const cap = wrap ? parseFloat(window.getComputedStyle(wrap).maxWidth) : NaN;   // 'none' → NaN
     if (cap > 0 && isFinite(cap)) {
@@ -1577,6 +1579,7 @@ function _syncTabWrapTop() {
     //    실측 wrap 위치보다 2px 작아서(116 vs 118) 이 변수를 쓰는 탭은 아래 여백이 47px, 직접 재는 Summary 만 49px 였다.
     //    탭이 다 숨겨져 있을 때만 예전 계산으로 떨어진다(wrap 의 top 은 높이와 무관해 되먹임이 없다).
     var shown = Array.prototype.find.call(document.querySelectorAll('.concept-tab-wrap'), function(w) {
+        if (w.closest('#pv-box')) return false;   // 🪟 창으로 옮겨 담은 화면(js/112)은 재지 않는다
         var r = w.getBoundingClientRect(); return r.height > 0 && r.top >= 10;
     });
     if (shown) { document.documentElement.style.setProperty('--tab-wrap-top', Math.round(shown.getBoundingClientRect().top) + 'px'); return; }

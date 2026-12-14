@@ -106,11 +106,17 @@ f.onload = async function () {
     for (var i = 0; i < 4; i++) {
       var t = ['daily', 'weekly', 'calendar', 'psummary'][i];
       W.switchTab(t); await sleep(450);
-      var h = D.querySelector('#tab-' + t + ' .concept-header-box'), b = D.getElementById('rpt-view-trigger-' + t);
-      var lines = b.querySelector('span').getClientRects().length;
-      chk(visible(b) && lines === 1 && h.scrollWidth <= h.clientWidth + 1 && h.getBoundingClientRect().height < 70,
-          t + ' 헤더 한 줄·안 넘침 — 높이 ' + Math.round(h.getBoundingClientRect().height) + ', ' + h.scrollWidth + '/' + h.clientWidth);
+      var h = D.querySelector('#tab-' + t + ' .concept-header-box'), b = D.getElementById('rpt-view-trigger-pv');
+      var lines = b.getClientRects().length;
+      chk(visible(b) && lines === 1 && !visible(D.getElementById('rpt-view-trigger-' + t)) && h.scrollWidth <= h.clientWidth + 1 && h.getBoundingClientRect().height < 100,
+          t + ' 창 제목이 화면 고르기·헤더 안 넘침 — 높이 ' + Math.round(h.getBoundingClientRect().height) + ', ' + h.scrollWidth + '/' + h.clientWidth);
     }
+    // 창 제목의 ▾ 로 다른 화면
+    D.getElementById('rpt-view-trigger-pv').click(); await sleep(200);
+    var dd = D.getElementById('rpt-view-dropdown-pv'), dr = dd.getBoundingClientRect();
+    chk(dd.style.display === 'block' && /일일 노트/.test(dd.textContent) && /이슈 카드/.test(dd.textContent) && dd.contains(D.elementFromPoint(dr.left + dr.width / 2, dr.top + 14)), '창 제목을 누르면 화면 목록이 창 위에');
+    [].slice.call(dd.children).filter(function (x) { return /주간 정리/.test(x.textContent); })[0].click(); await sleep(600);
+    chk(active() === 'tab-weekly' && /주간 정리/.test(D.getElementById('pv-title').textContent) && dd.style.display === 'none', '목록에서 고르면 그 화면이 창에 — ' + D.getElementById('pv-title').textContent.trim());
     // ⑥ 영문
     W._currentLang = 'en'; W._applyPageTitles(); await sleep(100);
     chk(item('weekly').querySelector('.sb-label').textContent === 'Planner' && /Daily Notes/.test(D.getElementById('rpt-view-trigger-daily').textContent), '영문: Planner · Daily Notes');

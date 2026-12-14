@@ -145,7 +145,7 @@ f.onload = async function () {
         '헤더 한 줄 · 옆 스크롤 없음 — ' + Math.round(h.getBoundingClientRect().height) + 'px, ' + page.scrollWidth + '/' + page.clientWidth);
     var bar = Array.prototype.map.call(D.querySelectorAll('[id$="taskbar"] > *, .modal-taskbar-chip'), function (x) { return x.getBoundingClientRect(); }).filter(function (r) { return r.height; });
     var barTop = bar.length ? Math.min.apply(null, bar.map(function (r) { return r.top; })) : VH, pr = page.getBoundingClientRect();
-    chk(pr.bottom <= barTop + 1 && page.scrollHeight > page.clientHeight, '하단 칩에 안 가리고 안에서 스크롤 — 상자 아래 ' + Math.round(pr.bottom) + ' / 칩 ' + Math.round(barTop));
+    chk(pr.bottom <= barTop + 1 && (page.scrollHeight > page.clientHeight || VH > 900), '하단 칩에 안 가리고 (작은 화면은 안에서 스크롤) — 상자 아래 ' + Math.round(pr.bottom) + ' / 칩 ' + Math.round(barTop));
     W._currentLang = 'en'; W._applyPageTitles(); W._pboardPaint(); await sleep(200);
     chk(/Board/.test(txt('#rpt-view-trigger-planner')) && /Overdue/.test(txt('#pb-late')), '영문: Board · Overdue');
     W._currentLang = 'ko'; W._applyPageTitles(); W._pboardPaint();
@@ -173,46 +173,95 @@ f.onload = async function () {
     var gap = pg.getBoundingClientRect().bottom - grid.getBoundingClientRect().bottom;
     chk(pg.scrollHeight > pg.clientHeight ? true : gap < 30, '카드가 화면 아래까지 — 남는 자리 ' + Math.round(gap) + 'px');
 
-    // 📌 왼쪽 칸 — 노트·주간·캘린더·리뷰 옆에 상황판이 남는다
-    W.localStorage.removeItem('gantt_pb_rail_v1');
-    var R = function () { return D.getElementById('pb-rail'); }, main = D.getElementById('app-main');
-    var open = function () { return !!R() && R().style.display !== 'none' && !R().classList.contains('pb-rail-min'); };
-    var rect = function (el) { return el.getBoundingClientRect(); };
-    W.switchTab('daily'); await sleep(900);
-    chk(open() && D.querySelectorAll('#pb-rail .pb-card').length === 6 && !D.querySelector('#planner-board-page .pb-card'), '일일 노트 옆에 상황판 칸(카드 6장, 같은 것이 두 벌 생기지 않음)');
-    var navs = Array.prototype.map.call(D.querySelectorAll('#pb-rail [data-pb-view]'), function (x) { return x.textContent.trim(); });
-    chk(navs.join('|') === '일일 노트|주간 정리|캘린더|프로젝트 리뷰|이슈 카드' && D.querySelector('#pb-rail [data-pb-view="daily"]').classList.contains('on'), '칸 위 화면 단추 — ' + navs.join('|'));
-    var barTop2 = Math.min.apply(null, Array.prototype.map.call(D.querySelectorAll('[id$="taskbar"] > *, .modal-taskbar-chip'), function (x) { return rect(x).top || VH; }).concat([VH]));
-    var views = ['daily', 'weekly', 'calendar', 'psummary'];
-    for (var vi = 0; vi < views.length; vi++) {
-      if (vi) { D.querySelector('#pb-rail [data-pb-view="' + views[vi] + '"]').click(); await sleep(900); }
-      var isWide = R().classList.contains('pb-rail-wide'), content = main.clientWidth - 560;
-      chk(isWide === (content >= 1000), views[vi] + ': 칸 폭 — ' + (isWide ? '두 줄' : '한 줄') + ', 본문 ' + main.clientWidth);
-      var wrap = D.querySelector('#tab-' + views[vi] + ' .concept-tab-wrap'), rr = rect(R()), wr = rect(wrap), hb = rect(wrap.querySelector('.concept-header-box'));
-      chk(open() && D.querySelector('.tab-panel.active').id === 'tab-' + views[vi] && D.querySelector('#pb-rail [data-pb-view="' + views[vi] + '"]').classList.contains('on'), views[vi] + ': 칸이 남고 그 화면이 켜짐 표시');
-      chk(wr.left >= rr.right - 1 && wr.right <= VW + 1 && rr.bottom <= barTop2 + 1 && Math.abs(rr.top - wr.top) <= 3 && hb.height < 100,
-          views[vi] + ': 겹치지 않음 — 칸 ' + Math.round(rr.left) + '~' + Math.round(rr.right) + ' 화면 ' + Math.round(wr.left) + '~' + Math.round(wr.right) + ' 위 ' + Math.round(rr.top) + '/' + Math.round(wr.top) + ' 아래 ' + Math.round(rr.bottom) + ' 헤더 ' + Math.round(hb.height));
-    }
-    var lates = D.querySelector('#pb-rail [data-pb-tile="late"]'); lates.click(); await sleep(100);
-    chk(D.getElementById('pb-late').closest('#pb-rail') && D.getElementById('pb-late').classList.contains('pb-flash'), '칸의 숫자를 누르면 칸 안에서 그 카드로');
-    D.querySelector('#pb-rail [data-pb-fold]').click(); await sleep(200);
-    chk(!open() && R().classList.contains('pb-rail-min') && parseFloat(main.style.paddingLeft) < 60, '« 로 접으면 띠만');
-    W.switchTab('weekly'); await sleep(400);
-    chk(!open() && R().style.display !== 'none', '접은 것은 화면을 옮겨도 그대로');
-    D.querySelector('#pb-rail [data-pb-fold]').click(); await sleep(600);
-    chk(open() && D.querySelectorAll('#pb-rail .pb-card').length === 6, '» 로 다시 펴기');
-    main.style.paddingRight = '600px'; W.dispatchEvent(new W.Event('resize')); await sleep(300);
-    W.localStorage.removeItem('gantt_pb_rail_v1'); D.querySelector('#pb-rail [data-pb-fold]').click(); D.querySelector('#pb-rail [data-pb-fold]').click(); await sleep(200);
+    // 🪟 노트·주간·캘린더·리뷰는 창(모달)으로 — 화면은 상황판
+    var main = D.getElementById('app-main'), rect = function (el) { return el.getBoundingClientRect(); };
+    var winShown = function () { var m = D.getElementById('pv-modal'); return !!m && m.style.display !== 'none' && rect(D.getElementById('pv-box')).width > 0; };
+    var boardShown = function () { return D.getElementById('tab-planner').getClientRects().length > 0; };
+    var sheet = D.getElementById('sheet-tabs-bar'), sheetHad = sheet.style.display;
+    sheet.style.display = 'flex'; if (!sheet.children.length) sheet.innerHTML = '<span style="padding:6px 12px">LNW_ALPHA_27.0</span>';
+    W.localStorage.removeItem('gantt_pb_cards_v1'); W.localStorage.removeItem('gantt_modal_pos_v1');
     W.switchTab('gantt'); await sleep(200);
-    chk(R().style.display === 'none' && !main.style.paddingLeft, '간트 같은 다른 화면에선 칸이 없음');
-    main.style.paddingRight = '';
-    W.switchTab('daily'); await sleep(600);
-    D.querySelector('#pb-rail [data-pb-full]').click(); await sleep(600);
-    chk(D.querySelector('.tab-panel.active').id === 'tab-planner' && R().style.display === 'none' && D.querySelectorAll('#planner-board-page .pb-card').length === 6, '칸의 [상황판] → 크게 보기');
+    chk(sheet.offsetHeight > 0 && !winShown(), '간트 같은 다른 화면엔 프로젝트 탭 줄이 그대로');
+    W.switchTab('planner'); await sleep(900);
+    chk(sheet.offsetHeight > 0 && rect(sheet).bottom <= rect(D.querySelector('#tab-planner > .concept-tab-wrap')).top + 2, '상황판엔 프로젝트 탭 줄이 위에 보인다');
+    var views = ['daily', 'weekly', 'calendar', 'psummary'], names = ['일일 노트', '주간 정리', '캘린더', '프로젝트 리뷰'];
+    var home = {}; views.forEach(function (v) { home[v] = D.getElementById('tab-' + v).parentNode; });
+    var barTop2 = Math.min.apply(null, Array.prototype.map.call(D.querySelectorAll('[id$="taskbar"] > *, .modal-taskbar-chip'), function (x) { return rect(x).top || VH; }).concat([VH]));
+    for (var vi = 0; vi < views.length; vi++) {
+      var v = views[vi];
+      W.switchTab(v); await sleep(1500);
+      var box = D.getElementById('pv-box'), br = rect(box), panel = D.getElementById('tab-' + v);
+      var board = rect(D.querySelector('#tab-planner > .concept-tab-wrap'));
+      chk(winShown() && box.contains(panel) && boardShown() && D.querySelectorAll('#planner-board-page .pb-card').length === 6 && sheet.offsetHeight > 0 && !box.contains(sheet), v + ': 창으로 열리고 뒤는 상황판');
+      chk(D.getElementById('pv-title').textContent.indexOf(names[vi]) >= 0 && !!box.querySelector('#pv-drag .modal-min-btn') && box.dataset.fitDocked === '1', v + ': 창 제목·최소화·여백 맞춤 — ' + D.getElementById('pv-title').textContent.trim());
+      chk(br.right <= VW + 1 && br.bottom <= barTop2 + 1 && br.left >= board.right - 2 && br.width >= 420,
+          v + ': 오른쪽에 붙고 상황판을 안 가림 — 창 ' + Math.round(br.left) + '~' + Math.round(br.right) + ' 상황판 끝 ' + Math.round(board.right));
+      var body = panel.querySelector('.concept-tab-wrap'), hb = panel.querySelector('.concept-header-box');
+      var items = [];
+      [].forEach.call(hb.children, function (c) { var k = c.classList.contains('btn-group') ? [].slice.call(c.children) : [c]; k.forEach(function (x) { var p = W.getComputedStyle(x).position; if (x.getClientRects().length && p !== 'absolute' && p !== 'fixed' && rect(x).width >= 1) items.push(rect(x)); }); });
+      var hit = items.some(function (a, i) { return items.some(function (b, j) { return j > i && Math.abs((a.top + a.bottom) - (b.top + b.bottom)) < 16 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2; }); });
+      chk(!hit && hb.scrollWidth <= hb.clientWidth + 2 && items.every(function (r) { return r.right <= br.right + 1; }), v + ': 창 안 헤더가 겹치거나 밖으로 나가지 않는다 — ' + hb.className + ' ' + hb.scrollWidth + '/' + hb.clientWidth);
+      chk(rect(body).height > br.height - 90 && rect(hb).height > 0 && rect(hb).top >= br.top && !rect(D.getElementById('rpt-view-toggle-' + v)).width, v + ': 내용이 창을 채움(화면 이름은 창 제목 한 번) — ' + Math.round(rect(body).height) + '/' + Math.round(br.height));
+    }
+    // 🟥 넓은 화면(사용자 화면 ≈2540px): 다섯 창이 모두 같은 자리 = 상황판 오른쪽 빈자리, 상황판은 안 좁아진다
+    if (VW >= 2400) {
+      var bw = function () { return rect(D.querySelector('#tab-planner > .concept-tab-wrap')); };
+      W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.wbClose(); W.switchTab('planner'); await sleep(1200);
+      var alone = bw(), slots = [], five = views.concat(['cards']);
+      for (var si = 0; si < five.length; si++) {
+        if (five[si] === 'cards') { W.switchTab('planner'); await sleep(600); W.wbOpen(); await sleep(1500); }
+        else { W.switchTab(five[si]); await sleep(1500); }
+        var sr = rect(D.getElementById(five[si] === 'cards' ? 'wb-box' : 'pv-box')), bd = bw();
+        slots.push(sr);
+        chk(sr.left >= bd.right - 1 && sr.left - bd.right < 40 && VW - sr.right < 30 && Math.abs(sr.top - bd.top) <= 4 && Math.abs(bd.width - alone.width) <= 2,
+            five[si] + ': 상황판 오른쪽 빈자리에, 상황판은 그대로 — 창 ' + [sr.left, sr.top, sr.right, sr.bottom].map(Math.round).join(',') + ' 상황판 ' + Math.round(bd.left) + '~' + Math.round(bd.right) + ' (혼자 ' + Math.round(alone.width) + ')');
+      }
+      chk(slots.every(function (r) { return Math.abs(r.left - slots[0].left) <= 2 && Math.abs(r.width - slots[0].width) <= 2 && Math.abs(r.top - slots[0].top) <= 2 && Math.abs(r.height - slots[0].height) <= 2; }), '다섯 창의 자리·크기가 같다');
+      W.wbClose(); W.switchTab('psummary'); await sleep(1200);
+    }
+    // 끌기 — 헤더를 잡아 옮긴다
+    var drag = D.getElementById('pv-title'), box2 = D.getElementById('pv-box'), b0 = rect(box2);
+    var ev = function (t, x, y) { return new W.MouseEvent(t, { bubbles: true, clientX: x, clientY: y, button: 0 }); };
+    W.requestAnimationFrame = function (fn) { return W.setTimeout(fn, 16); };   // 헤드리스는 그리기 틱이 불규칙하다
+    drag.dispatchEvent(ev('mousedown', b0.left + 60, b0.top + 20)); D.dispatchEvent(ev('mousemove', b0.left - 100, b0.top + 60)); await sleep(100); D.dispatchEvent(ev('mouseup', b0.left - 100, b0.top + 60)); await sleep(300);
+    chk(rect(box2).left < b0.left - 80, '헤더를 끌면 창이 움직인다 — ' + Math.round(b0.left) + ' → ' + Math.round(rect(box2).left));
+    box2.querySelector('#pv-drag .modal-min-btn').click(); await sleep(400);
+    var chip = D.querySelector('.modal-taskbar-chip[data-mt-id="pv-box"]');
+    chk(!winShown() && !!chip && /프로젝트 리뷰/.test(chip.textContent) && boardShown(), '최소화하면 아래 칩으로, 상황판은 그대로 — ' + (chip && chip.textContent.trim()));
+    W.dispatchEvent(new W.Event('resize')); await sleep(300);
+    chk(!winShown(), '화면 크기가 바뀌어도 접은 창을 되살리지 않는다');
+    W.switchTab('daily'); await sleep(900);
+    var info = W._modalMinimized['pv-box'];
+    chk(winShown() && info && info.isRestored && D.getElementById('pv-box').contains(D.getElementById('tab-daily')) && D.getElementById('tab-psummary').parentNode === home.psummary, '다른 화면을 고르면 다시 펼치고, 앞 화면은 제자리로');
+    W.switchTab('weekly'); await sleep(900);
+    chk(winShown(), '펼친 뒤 화면을 바꿔도 다시 접히지 않는다');
+    D.querySelector('#pv-drag button[onclick="window._pvClose()"]').click(); await sleep(900);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-planner' && !winShown() && views.every(function (x) { return D.getElementById('tab-' + x).parentNode === home[x]; }), '✕ 를 누르면 창이 닫히고 화면은 제자리');
+    W.switchTab('calendar'); await sleep(900); W.wbOpen(); await sleep(900);
+    var wb = D.getElementById('wb-box');
+    chk(wb && rect(wb).width > 0 && rect(wb).right <= VW + 1, '창 위에 이슈 카드 창도 열린다');
+    var top = D.elementFromPoint ? D.elementFromPoint(rect(wb).left + rect(wb).width / 2, rect(wb).top + 20) : null;
+    chk(wb.contains(top), '나중에 연 이슈 카드가 위에');
+    W.wbClose(); await sleep(200);
+    var trig = D.getElementById('gantt-filter-trigger-cal-wbs'); trig.click(); await sleep(300);
+    var pop = D.getElementById('gantt-filter-popup-cal-wbs'), pr2 = pop && rect(pop);
+    chk(pr2 && pr2.width > 0 && pop.contains(D.elementFromPoint(pr2.left + pr2.width / 2, pr2.top + 12)), '창 안 버튼의 펼침 목록이 창 위에 보인다');
+    if (pop) pop.style.display = 'none';
+    W.switchTab('daily'); await sleep(900);
+    D.getElementById('daily-write-btn').click(); await sleep(1800);
+    var dbox = D.getElementById('daily-box');
+    chk(dbox && rect(dbox).width > 0 && dbox.contains(D.elementFromPoint(rect(dbox).left + rect(dbox).width / 2, rect(dbox).top + 30)) && rect(dbox).right <= VW + 1, '일일 노트 창에서 연 노트 쓰기 창이 위에 뜬다 — ' + (dbox && Math.round(rect(dbox).left) + '~' + Math.round(rect(dbox).right)));
+    if (W.dailyClose) W.dailyClose(); else { var dm = D.getElementById('daily-modal'); if (dm) dm.style.display = 'none'; }
+    await sleep(300);
+    W.switchTab('gantt'); await sleep(400);
+    chk(!boardShown() && !winShown() && !D.querySelector('.modal-taskbar-chip[data-mt-id="pv-box"]') && sheet.offsetHeight > 0 && views.every(function (x) { return D.getElementById('tab-' + x).parentNode === home[x]; }), '간트로 가면 창은 닫히고 원래대로');
+    sheet.style.display = sheetHad;
 
-    if (SHOT === 'rail' || SHOT === 'railweek') {
+    if (SHOT === 'rail' || SHOT === 'railweek') { W.localStorage.removeItem('gantt_modal_pos_v1');   // 위에서 끌어 둔 자리는 지우고 찍는다
+
       W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.me1[yk] = 1; return by; }; await W.plannerBoardRefresh();
-      W.localStorage.removeItem('gantt_pb_rail_v1'); W.switchTab(SHOT === 'rail' ? 'daily' : 'weekly'); await W.plannerBoardRefresh(); await sleep(1500);
+      var sb = D.getElementById('sheet-tabs-bar'); sb.style.display = 'flex'; if (!sb.children.length) sb.innerHTML = '<span style="padding:6px 12px">LNW_ALPHA_27.0</span>';
+      W.localStorage.removeItem('gantt_pb_cards_v1'); W.switchTab('planner'); await sleep(900); W.switchTab(SHOT === 'rail' ? 'daily' : 'weekly'); await sleep(900); await W.plannerBoardRefresh(); await sleep(1500);
       var g3 = D.getElementById('app-user-gate'); if (g3) g3.style.display = 'none';
       Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
       document.getElementById('out').style.display = 'none'; return;

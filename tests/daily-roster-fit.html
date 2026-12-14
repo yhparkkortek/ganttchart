@@ -9,6 +9,9 @@
 <script>
 var out = [], pass = 0, fail = 0;
 function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+// 일일 노트 자체가 창(js/112)이라 페이지는 그 창만큼 비켜 있다 — 비교 기준은 그 창만 있을 때의 여백
+var _base = null;
+function basePad() { return _base; }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 var f = document.getElementById('f');
 f.onload = async function () {
@@ -23,7 +26,7 @@ f.onload = async function () {
     W.dailyLoadRoster = async function () { return []; };
     W.dailyLoadMonth = async function () { return {}; };
     W.dailyLoadDay = async function () { return []; };
-    W.switchTab('daily'); await sleep(700);
+    W.switchTab('daily'); await sleep(700); W._modalDockSync(); await sleep(400); _base = D.getElementById('app-main').style.paddingRight;
     var rb = D.querySelector('[data-i18n="btn-daily-roster"]');
     var num = function (s) { return parseFloat(s); };
     chk(W.MODAL_FIT_WIDE.indexOf('daily-roster-box') !== -1, '명단 모달이 맞춤 목록(MODAL_FIT_WIDE)에 있다');
@@ -58,7 +61,7 @@ f.onload = async function () {
     // 닫으면 페이지가 원래 폭으로
     D.getElementById('daily-roster-modal').style.display = 'none'; await sleep(400);
     W._modalDockSync(); await sleep(200);
-    chk(D.getElementById('app-main').style.paddingRight === '', '닫으면 페이지가 원래 폭으로 돌아온다 — "' + D.getElementById('app-main').style.paddingRight + '"');
+    chk(D.getElementById('app-main').style.paddingRight === basePad(), '닫으면 페이지가 원래 폭으로 돌아온다 — "' + D.getElementById('app-main').style.paddingRight + '"');
     // 사람이 옮긴 위치·크기가 있으면 그게 이긴다(기본값은 그 전까지)
     var all = {}; all['daily-roster-box'] = { l: 120, t: 90, w: 700, h: 500, at: Date.now() };
     W.localStorage.setItem(W.MODAL_POS_POLICY.key, JSON.stringify(all));

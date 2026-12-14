@@ -71,7 +71,7 @@
      * 헤더 맨 앞 `📋 주간 정리 ▾` 를 눌렀을 때 — 알람/공지 `_toggleAlarmViewDropdown`(js/23)과 **같은 모양**의 팝업.
      * @param {string} cur 지금 이 헤더가 속한 화면(`daily`|`weekly`|`calendar`|`psummary`) — 켜진 항목 표시용
      */
-    window._toggleReportViewDropdown = function (ev, cur) {
+    window._toggleReportViewDropdown = function (ev, cur, on) {   // `on` = 켜진 항목(창 제목에서 부를 때 cur='pv', js/112)
         if (ev) ev.stopPropagation();
         var popup = document.getElementById('rpt-view-dropdown-' + cur);
         var btn = document.getElementById('rpt-view-trigger-' + cur);
@@ -79,7 +79,7 @@
         if (popup.style.display === 'block') { popup.style.display = 'none'; return; }
         // 🖱️ 항목을 끌어 순서 바꾸기 — js/19b 공용 헬퍼. 헤더·사이드바 하위 메뉴가 **같은 순서**를 쓴다(저장 키 하나).
         popup.innerHTML = window._ddReorder.order('gantt_planner_order_v1', planner.items(), function (k) { return k; }).map(function (key) {
-            return window._ddReorder.itemHtml({ id: key, active: key === cur,
+            return window._ddReorder.itemHtml({ id: key, active: key === (on || cur),
                 onclick: "document.getElementById('rpt-view-dropdown-" + cur + "').style.display='none'; window._planner.pick('" + key + "');",
                 labelHtml: planner.labelHtml(key) });
         }).join('');
@@ -91,7 +91,7 @@
         if (!window._rptDropdownListenerAdded) {
             window._rptDropdownListenerAdded = true;
             document.addEventListener('click', function (e) {
-                VIEWS.forEach(function (k) {
+                VIEWS.concat('pv').forEach(function (k) {
                     var p = document.getElementById('rpt-view-dropdown-' + k), b = document.getElementById('rpt-view-trigger-' + k);
                     if (p && p.style.display === 'block' && !p.contains(e.target) && !(b && b.contains(e.target))) p.style.display = 'none';
                 });
