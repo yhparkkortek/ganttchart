@@ -55,7 +55,8 @@
                 var nx = (lines[k + 1] || '').trim();
                 if (!head && /^\|[\s:|-]+\|$/.test(nx)) { head = cells; continue; }
                 rows.push({ cells: cells, text: cells.join(' | ') });
-            } else if (/^(\d{1,2})[.)]\s+/.test(l) || (/^[-*•]\s+/.test(l) && /#G\d+|\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(l))) {
+            // [2026-12-14 실측] "그 중 가장 최근 ECO 문서" — 글머리 줄 '- **[ECO2612MH01] …**' 이 #G·JIRA 키가 없어 줄로 안 잡혀 제목을 잃었다. 결재 문서 번호([ECO…]·RD3-2612-024)도 줄 열쇠로
+            } else if (/^(\d{1,2})[.)]\s+/.test(l) || (/^[-*•]\s+/.test(l) && /#G\d+|\b[A-Z][A-Z0-9]{1,9}-\d+\b|\[[A-Z]{2,6}\d{4}[A-Z]{0,3}\d{0,3}\]|\b[A-Z]{1,3}\d-\d{4}-\d{3}\b/.test(l))) {
                 rows.push({ cells: null, text: l.replace(/^(\d{1,2}[.)]|[-*•])\s+/, '').replace(/\*\*/g, '') });
             }
         }

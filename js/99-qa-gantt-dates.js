@@ -775,6 +775,33 @@
         if (got.note) L.push('', got.note);
         return { count: hits.length, summary: L.join('\n') };
     };
+    // 🔍 [2026-12-14 실측] 주요자재(개요) 코드 ↔ 그 모델의 저장 BOM 코드가 다른 것 — 팀 프로젝트 전체(읽기만, AI 0회). BOM 을 안 받은 모델은 셀 수 없다고 따로 센다
+    window._qaMatBomMismatch = async function () {
+        var got = await allSourcesFor('전체 프로젝트'), bad = [], noBom = 0, checked = 0;
+        (got.srcs || []).forEach(function (src) {
+            var td = src.td || (src.open ? (window.tabData || {}) : {}), bomU = td.bomByUnit || {};
+            (td.projectModels || []).forEach(function (m, mi) {
+                var u = String(m.unitId || '').trim(), st = bomU[u] || (Object.keys(bomU).length === 1 ? bomU[Object.keys(bomU)[0]] : null);
+                var rows = (st && st.rows) || [];
+                if (!rows.length) { if ((m.materials || []).length) noBom++; return; }
+                var codes = {}; rows.forEach(function (b) { var c = String(b.IDNRK || '').replace(/^0+/, ''); if (c) codes[c] = String(b.OJTXP || ''); });
+                (m.materials || []).forEach(function (mt) {
+                    var c = ((String(mt.ktkPn || '') + ' ' + String(mt.description || '')).match(/(?<!\d)\d{6}(?!\d)/) || [])[0];
+                    if (!c) return;
+                    checked++;
+                    if (codes[c]) return;
+                    var nm = String(mt.description || '').replace(c, '').replace(/^[\s_>-]+/, '').trim().split(/[,\s]/)[0];
+                    var alt = nm ? Object.keys(codes).filter(function (k) { return codes[k].toLowerCase().indexOf(nm.toLowerCase()) >= 0; })[0] : '';
+                    bad.push('- **' + srcName(src) + '** [' + (u || ('모델 #' + (mi + 1))) + '] ' + (mt.category || '') + ': 주요자재 ' + c + ' ' + String(mt.description || '').slice(0, 40)
+                        + ' → BOM 에 없음' + (alt ? ' (BOM 의 같은 이름: ' + alt + ' ' + codes[alt].slice(0, 40) + ')' : ''));
+                });
+            });
+        });
+        var L = ['🔍 **주요자재 코드 ↔ 저장 BOM 불일치** — ' + bad.length + '건 (코드 ' + checked + '개 대조 · 읽은 프로젝트 ' + (got.srcs || []).length + '개, AI 0회)', ''];
+        if (bad.length) L = L.concat(bad.slice(0, 30)); else L.push('- 대조한 코드는 모두 BOM 에 있습니다.');
+        if (noBom) L.push('', 'ℹ️ BOM 을 받지 않은 모델 ' + noBom + '개는 대조하지 못했습니다(BOM 탭에서 SAP 조회 후 저장해야).');
+        return { count: bad.length, summary: L.join('\n') };
+    };
     async function allSourcesFor(q) {
         var P = window.QA_ALL_PROJECTS;
         var idx = [];
