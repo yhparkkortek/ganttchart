@@ -1304,6 +1304,13 @@
                 // 단 "새로 생긴" 이면 시작일이 그 기간 안인 것만
                 if (hit && r && parsed.fresh) hit = (s || e) >= lo && (s || e) <= hi;
                 else if (hit && r && parsed.kind.id === 'blocked') hit = (s || e) <= hi && (e || s) >= lo;          // 기간이 있으면 그 기간에 걸친 것
+                // 🧱 [2026-12-14 실측] "김시윤 업무에서 막힌일 … 왜 막혀있는지" — 상태가 '막힌 일' 인 행은 0건인데 메일 분석이 [문제점] 을 적어 둔 업무는 20건 넘게 있었다.
+                //    사람·프로젝트를 물은 막힌 일이면 최근 P.issueDays 일 안의 끝나지 않은 [문제점] 업무도 넣고 그 문장을 이유로 보여 준다
+                var issueWhy = '';
+                if (!hit && parsed.kind.id === 'blocked' && !done) {
+                    var mIs = String(row[ci.content] || '').match(/\[문제점\]\s*([^\n\[]+)/);
+                    if (mIs && (s || e) && (s || e) >= today - (P.issueDays || 21) * 86400000) { hit = true; issueWhy = mIs[1].trim().slice(0, 140); }
+                }
             } else if (parsed.kind.id === 'late') {
                 hit = window._ganttIsOverdue ? window._ganttIsOverdue(row, ci, today) : (e && e < today && !done);
                 if (hit && r) hit = e >= lo && e <= hi;                       // "지난주 지연" — 마감이 그 기간에 있던 것
@@ -1336,6 +1343,7 @@
             var myN = parsed.mine && window._dailyMyNames ? Object.keys(window._dailyMyNames() || {}) : [];
             var viaPm = !!(parsed.mine && myN.length && !myN.some(function (n) { return n && String(who || '').toLowerCase().indexOf(String(n).toLowerCase()) >= 0; }));
             if (viaPm) who = who + T(' → PM(담당 미지정)', ' → PM (no owner)');
+            if (typeof issueWhy !== 'undefined' && issueWhy) { name = name + ' — ⚠️ ' + issueWhy; issueWhy = ''; }
             out.push({ g: i, name: (isMail && (parsed.kind.id === 'due') ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done, viaPm: viaPm });
         }
         out.sort(function (a, b) { return (a.end || a.start) - (b.end || b.start); });
