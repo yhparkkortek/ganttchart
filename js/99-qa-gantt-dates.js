@@ -1239,7 +1239,7 @@
                 if (persons.length && !persons.some(function (w) { return hay2.indexOf(w.toLowerCase()) >= 0; })) continue;
                 if (P.partySkip.test(party.replace(/\s+/g, ' '))) continue;
                 // [2026-12-14 실측] "STELLAR 이번 달 고객 요청 중 아직 답 안 한 거" — 사내·포장·파렛트 업체 기록까지 22건이 섞였다. '고객' 이면 메일 주소에 고객사 도메인이 든 것만
-                if (/고객/.test(q)) {
+                if (/고객/.test(q + " " + ((window._qaLoopQuestion || {}).q || ""))) {
                     var cm = src.meta || (src.open ? window.projectMeta : null) || {};
                     var ctok = String(cm.고객사 || '').split('>')[0].trim().toLowerCase(), cds = ((window.QA_PROJECT_MAIL || {}).customerDomains || {})[ctok] || [];
                     var mr = row._mailRaw || {}, addr = (String(mr.sender || '') + ' ' + String(mr.to || '') + ' ' + String(mr.cc || '')).toLowerCase();
