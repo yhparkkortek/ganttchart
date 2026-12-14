@@ -1593,10 +1593,30 @@ def approval_read(doc_num=None, doc_id=None, with_html=False):
         raise RuntimeError('그룹웨어 탭을 열지 못했습니다.')
     asyncio.run(_navigate(t['webSocketDebuggerUrl'],
                           '%s/app/approval/document/%s' % (GW_ORIGIN, doc_id)))
-    time.sleep(2.0)
+    # ⏳ [2026-12-14 실측] 고정 2초 뒤 읽었더니 아직 그룹웨어 첫 화면이 그려져 있어 '휘발유·경유 단가표 / 출장정산서 양식 다운로드'(첫 화면 위젯)를
+    #    본문으로 읽고 칸은 0개였다 — 그 상태로 복사·기안 작성 미리보기가 떴다. 주소가 그 문서이고 문서 화면(제목칸·본문 틀)이 그려질 때까지 기다리고,
+    #    끝내 안 되면 다른 화면을 읽지 않고 오류로 멈춘다.
+    _want = '/app/approval/document/%s' % doc_id
+    _ready = False
+    for _i in range(40):
+        time.sleep(0.5)
+        try:
+            _st = eval_in_gw("(function(){var h=location.href;var ok=h.indexOf(%s)>=0;"
+                             "var d=!!(document.getElementById('subject')||document.querySelector('#contentViewer,iframe[name=contentViewer],.doc_wrap,.approval_doc,#document_content'));"
+                             "return {ok:ok,d:d,rs:document.readyState};})()" % json.dumps(_want), timeout=10) or {}
+        except Exception:
+            _st = {}
+        if _st.get('ok') and _st.get('d') and _st.get('rs') == 'complete':
+            _ready = True
+            break
+    if not _ready:
+        raise RuntimeError('그룹웨어에서 문서 %s 화면이 열리지 않았습니다(20초) — 다른 화면을 읽지 않으려고 멈췄습니다. 잠시 뒤 다시 해 주세요.' % (doc_num or doc_id))
+    time.sleep(0.5)
     dismiss_intro()
     out = eval_in_gw(_READ_JS, timeout=90) or {}
     out['docId'] = doc_id
+    if _want not in str(out.get('url') or ''):
+        raise RuntimeError('그룹웨어 화면이 문서 %s 가 아닌 곳(%s)으로 바뀌어 읽기를 멈췄습니다 — 다시 해 주세요.' % (doc_num or doc_id, str(out.get('url') or '')[:80]))
 
     # 📡 양식 이름·문서번호·본문 원문은 **화면이 아니라 문서 API** 에서 받는다.
     #    (2026-10-29 CDP Network 관찰 확정: 보기 화면이 GET /api/approval/document/{id} 를 부른다.)
