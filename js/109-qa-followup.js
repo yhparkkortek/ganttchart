@@ -911,7 +911,9 @@
                         var openFN = String(window.currentDriveFileName || '');
                         if (menF && menF.entries && menF.entries.length === 1 && menF.entries[0].file_name !== openFN) {
                             var gotF = await window._qaAllSourcesFor(qF.replace(/#G\d+/g, ' '));
-                            var srcF = ((gotF && gotF.srcs) || []).filter(function (s4) { return !s4.open && s4.gd; })[0];
+                            var eF = menF.entries[0], fnF = String(eF.file_name || '').replace(/\.json$/i, '');
+                            var srcF = ((gotF && gotF.srcs) || []).filter(function (s4) { return !s4.open && s4.gd && ((eF.drive_file_id && s4.fid === eF.drive_file_id) || String(s4.file || s4.label || '').indexOf(fnF) >= 0); })[0];
+                            if (!srcF) { push(qF, T('⚠️ **' + fnF + '** 파일을 읽지 못해 #G' + mF[1] + ' 를 볼 수 없습니다 — 열린 프로젝트의 같은 번호와는 다른 업무입니다. 그 프로젝트를 열고 다시 물어 주세요.', 'Could not read that project file.')); return; }
                             var rowF = srcF && srcF.gd[+mF[1]], ciF = (srcF && srcF.ci) || {};
                             if (!rowF || rowF._level === undefined) { push(qF, T('⚠️ **' + ((srcF && srcF.label) || menF.entries[0].file_name) + '** 에는 #G' + mF[1] + ' 줄이 없습니다. #G 번호는 프로젝트 파일마다 따로입니다 — 그 프로젝트를 열고 보거나 업무 이름으로 물어 주세요.', 'No such row in that project.')); return; }
                             var nmF = window._qaRowNameOf ? window._qaRowNameOf(rowF, ciF) : '';
