@@ -179,6 +179,9 @@
             // 🎯 [2026-12-10 실측] 'SHUFFLER 4.3 양산 일정 언제야' — 사실 다섯 줄만 늘어놓고 "언제" 에 답하는 한 줄이 없었다.
             var oq = (window._qaLoopQuestion && Date.now() - window._qaLoopQuestion.at < 300000 ? window._qaLoopQuestion.q : '') || q;
             if (P.directRe && P.directRe.test(oq)) L.push(T('ℹ️ 질문이 "언제·몇·얼마" 를 묻습니다 — **첫 줄에 날짜·수량 한 줄로 답**하고(근거 문장 날짜와 함께), 그 아래에 근거를 짧게 적으세요. 정해진 값이 없으면 첫 줄에 "확정된 날짜·수량은 앱 자료에 없음" 이라고 쓰세요.', 'ℹ️ Answer the when/how-many in the first line.'));
+            // 🧩 [2026-12-14 실측] "Amusnet 55Series TSP 입고 일정 지연 사유" — 요청 메일("…지연 사유 확인 요청")만 집고 회신(Re:)에 적힌 진짜 사유(해상 선적)를 빼먹었다.
+            //    이유·사유·원인을 물으면 '확인 요청' 이 아니라 그 회신·문제점·원인 문장을 답으로 하라고 적는다
+            if (/사유|이유|원인|왜\b|왜\s|어째서/.test(oq)) L.push(T('ℹ️ 질문이 **이유·사유·원인**을 묻습니다 — "…사유 확인 요청" 같은 **요청 문장은 답이 아닙니다**. 회신(Re:)·문제점·원인을 적은 문장(예: "~ 때문에 지연")을 찾아 **첫 줄에 그 이유**를 쓰고, 근거 문장 날짜·보낸 사람을 붙이세요. 이유를 적은 문장이 없으면 첫 줄에 "아직 사유 회신이 앱 자료에 없음" 이라고 쓰세요.', 'ℹ️ The question asks WHY — answer with the reply/cause sentence, not the request.'));
         }
         if (got.note) L.push('', got.note);
         return { count: hits.length, summary: L.join('\n') };
