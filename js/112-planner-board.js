@@ -26,7 +26,7 @@
         jiraMax: 50,          // 한 번에 받는 이슈 수
         jiraJql: 'assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC',
         jiraBase: 'http://127.0.0.1:5000',
-        paneTabs: ['daily', 'weekly', 'calendar', 'psummary'],   // 창으로 여는 화면
+        paneTabs: ['daily', 'weekly', 'calendar', 'psummary', 'jira'],   // 창으로 여는 화면
         asWindow: true,       // false 면 예전처럼 전체 화면(헤더 맞춤 시험용)
         cardsAutoMin: 1500,   // 본문 폭이 이 이상일 때만 상황판에서 이슈 카드 창을 같이 연다
         staleMs: 60000,       // 이보다 오래된 내용이면 화면에 들어올 때 다시 읽는다

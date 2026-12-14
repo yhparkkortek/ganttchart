@@ -1657,7 +1657,11 @@
 <div id="tab-jira" class="tab-panel">
     <div class="concept-tab-wrap">
         <div class="concept-header-box" id="jira-header-box">
-            <strong style="font-size:15px;" data-page-title="jira"><i class="ti ti-bug page-title-ico" aria-hidden="true"></i> JIRA</strong>
+            <div id="rpt-view-toggle-jira" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
+                <button id="rpt-view-trigger-jira" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'jira')" title="업무 플래너 화면 고르기 — 상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                    <span data-page-title="jira"><i class="ti ti-bug page-title-ico" aria-hidden="true"></i> JIRA</span><span style="font-size:11px;">▾</span></button>
+                <div id="rpt-view-dropdown-jira" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
+            </div>
             <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 8px;"></span>
             <!-- 🧩 [2026-11-11] 제품구분자(모델) 전환 바 — M.C Table(#mc-unit-bar)·BOM(#bom-unit-bar)·
                  Customer SPEC(#bs-unit-bar)과 **같은 자리·같은 모양**. 내용은 js/70의 jiraRenderUnitBar()가
@@ -2695,7 +2699,7 @@
 
 <script src="js/18-mail-analyzer-modal-drag.js?v=20261124a4"></script>
 
-<script src="js/19-shared-modal-drag.js?v=20261214plg"></script>
+<script src="js/19-shared-modal-drag.js?v=20261214plj"></script>
 <script src="js/19b-dropdown-reorder.js?v=2026120902n"></script>
 
 <script src="js/20-weekly-report.js?v=20261214pl5"></script>
@@ -2808,7 +2812,7 @@
     <script src="js/60-telegram-qa-bridge.js?v=20261211tg2"></script>
     <script src="js/61-mail-evidence.js?v=20261125a1"></script>
     <script src="js/62-period-summary.js?v=20261202st"></script>
-    <script src="js/78-report-tabs.js?v=20261214plg"></script>
+    <script src="js/78-report-tabs.js?v=20261214plj"></script>
     <script src="js/79-fact-table.js?v=2026120203wb"></script>
     <script src="js/80-report-row-ops.js?v=2026120202ops"></script>
     <script src="js/81-fact-dup.js?v=2026113053a"></script>
@@ -2863,7 +2867,7 @@
     <script src="js/109-qa-followup.js?v=20261214k6"></script>
     <script src="js/110-eval-replay.js?v=20261214b2"></script>
     <script src="js/111-insa-guide.js?v=20261214d1"></script>
-    <script src="js/112-planner-board.js?v=20261214plg"></script>
+    <script src="js/112-planner-board.js?v=20261214plj"></script>
     <script src="js/113-calendar-notes.js?v=20261214pl4"></script>
     <script src="js/114-weekly-extra.js?v=20261214pl5"></script>
     <script src="js/85-startup-profiler.js?v=20261202p2"></script>

@@ -24,10 +24,10 @@
 
     var LABEL = { ko: '업무 플래너', en: 'Planner' };
     var TIP = {
-        ko: '상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드 — 화면 위 제목이나 하위 메뉴로 오갑니다',
-        en: 'Board · Daily notes · Weekly · Calendar · Project review · Issue cards — switch from the title or the sub-menu'
+        ko: '상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · JIRA · 이슈 카드 — 화면 위 제목이나 하위 메뉴로 오갑니다',
+        en: 'Board · Daily notes · Weekly · Calendar · Project review · JIRA · Issue cards — switch from the title or the sub-menu'
     };
-    var VIEWS = ['planner', 'daily', 'weekly', 'calendar', 'psummary'];   // 페이지인 화면(planner = 상황판 js/112) — 이름·아이콘은 js/23 PAGE_TITLES 한 곳에서 읽는다
+    var VIEWS = ['planner', 'daily', 'weekly', 'calendar', 'psummary', 'jira'];   // 페이지인 화면(planner = 상황판 js/112) — 이름·아이콘은 js/23 PAGE_TITLES 한 곳에서 읽는다
     var CARDS = 'cards';                                       // 이슈 카드는 페이지가 아니라 창(js/88) — 메뉴에서 열기만 한다
     var DEFAULT_VIEW = 'planner';
 

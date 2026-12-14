@@ -656,8 +656,8 @@ window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-n
 //    🎯 [2026-12-02 사용자 결정] 왼쪽으로 여는 건 **이슈 카드를 보다가 JIRA 창을 열 때만** — 다른 조합은 예전처럼 오른쪽 같은 자리.
 //    데이터: 새 창 id → 그 창이 왼쪽에 붙어도 되는 '먼저 열린 창' id 목록.
 window.MODAL_FIT_STACK_LEFT = window.MODAL_FIT_STACK_LEFT || {
-    'jira-issue-box':  ['wb-box'],
-    'jira-search-box': ['wb-box']
+    'jira-issue-box':  ['wb-box', 'pv-box'],   // pv-box = 업무 플래너의 화면 창(JIRA 목록 창 왼쪽에 이슈 창)
+    'jira-search-box': ['wb-box', 'pv-box']
 };
 window._modalFitSeq = window._modalFitSeq || 0;
 window._modalFitWide = function(boxId, fresh) {

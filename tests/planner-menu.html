@@ -55,12 +55,13 @@ f.onload = async function () {
     chk(active() === 'tab-planner', '처음 누르면 상황판 — ' + active() + ' ' + JSON.stringify(before));
     chk(wk.classList.contains('active'), '상황판이 열려 있어도 플래너 항목이 켜짐');
     var subs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-item'), function (x) { return x.getAttribute('data-sub-id'); });
-    chk(subs.join(',') === 'planner,daily,weekly,calendar,psummary,cards', '하위 메뉴 6개(상황판·일일·주간·캘린더·리뷰·이슈 카드) — ' + subs.join(','));
+    chk(subs.join(',') === 'planner,daily,weekly,calendar,psummary,jira,cards', '하위 메뉴 7개(상황판·일일·주간·캘린더·리뷰·JIRA·이슈 카드) — ' + subs.join(','));
     var labs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-label'), function (x) { return x.textContent.trim(); });
-    chk(labs.join('|') === '상황판|일일 노트|주간 정리|캘린더|프로젝트 리뷰|이슈 카드', '하위 메뉴 이름 — ' + labs.join('|'));
+    chk(labs.join('|') === '상황판|일일 노트|주간 정리|캘린더|프로젝트 리뷰|JIRA|이슈 카드', '하위 메뉴 이름 — ' + labs.join('|'));
 
-    // ③ 헤더 드롭다운으로 오가기 — 네 화면 모두 제목이 고르기 버튼
-    ['daily', 'weekly', 'calendar', 'psummary'].forEach(function (t) {
+    // ③ 헤더 드롭다운으로 오가기 — 다섯 화면 모두 제목이 고르기 버튼
+    chk(D.querySelector('#app-sidebar .sb-item[data-tab="jira"]').getClientRects().length === 0, '사이드바의 따로 있던 JIRA 항목은 숨김');
+    ['daily', 'weekly', 'calendar', 'psummary', 'jira'].forEach(function (t) {
       chk(!!D.getElementById('rpt-view-trigger-' + t) && !D.querySelector('#tab-' + t + ' .concept-header-box h2'), t + ' 헤더 제목 = 고르기 드롭다운');
     });
     W.switchTab('calendar'); await sleep(250);
@@ -102,9 +103,9 @@ f.onload = async function () {
     chk(active() === 'tab-psummary' && W._psMode() === W.PERIOD_SUMMARY.customId && pf.from === '2026-08-24' && pf.to === '2026-08-30',
         '일일(8/24) → 리뷰 기간설정 그 주 월~일 — ' + pf.from + '~' + pf.to);
 
-    // ⑤ 헤더가 안 깨짐(네 화면)
-    for (var i = 0; i < 4; i++) {
-      var t = ['daily', 'weekly', 'calendar', 'psummary'][i];
+    // ⑤ 헤더가 안 깨짐(다섯 화면)
+    for (var i = 0; i < 5; i++) {
+      var t = ['daily', 'weekly', 'calendar', 'psummary', 'jira'][i];
       W.switchTab(t); await sleep(450);
       var h = D.querySelector('#tab-' + t + ' .concept-header-box'), b = D.getElementById('rpt-view-trigger-pv');
       var lines = b.getClientRects().length;
