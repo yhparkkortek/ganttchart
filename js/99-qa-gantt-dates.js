@@ -818,7 +818,9 @@
     //    프로젝트 이름이 없는 '내 업무' 질문은 색인에서 내가 PM·멤버인 진행 중 프로젝트를 모두 읽는다(읽기만, 열린 것은 그대로)
     var MINE_SRC_MAX = 10;
     async function mineSourcesFor(q, person) {
-        if (window._qaIsAllProjects(q)) return allSourcesFor(q);   // "전체 프로젝트에서 박용훈 업무" — 전부 읽고 사람으로 거른다
+        // [2026-12-14 실측] "내 프로젝트 전부 단계별 일정 현황" — '프로젝트 전부' 가 전체 모드로 가서 40개를 읽었다. '내 프로젝트' 면 전부 = 내 것 전부
+        var myAll = !person && /내\s*(가\s*)?(맡은\s*)?(프로젝트|플젝)|나의\s*프로젝트/.test(q) && !/(전체|모든)\s*프로젝트/.test(q);
+        if (window._qaIsAllProjects(q) && !myAll) return allSourcesFor(q);   // "전체 프로젝트에서 박용훈 업무" — 전부 읽고 사람으로 거른다
         var men = await window._qaProjMentioned(q);
         if (men || window._ganttQaTargetProject) return sourcesFor(q);   // 질문 대상을 골랐으면 그 프로젝트
         var names = person ? (function () { var o = {}; o[String(person).toLowerCase()] = 1; return o; })() : (window._dailyMyNames ? window._dailyMyNames() : {});
