@@ -110,6 +110,7 @@
         { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', args: {} },
         { re: /공지.{0,12}(예약|규칙|자동|걸려|반복)|(예약|자동).{0,8}공지/, id: 'qa_notice_rules', args: {} },
+        { re: /라벨.{0,15}도안.{0,15}(등록|없는|안\s*된|빠진|누락)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /누가.{0,12}(고쳤|바꿨|수정|변경)|(변경|수정)\s*(이력|내역|기록)|최근에?\s*(바뀐|변경된|고친|수정된)|바뀐\s*값/, id: 'qa_change_log', argsFrom: function (q) { return { q: q }; } },
@@ -918,6 +919,26 @@
                 if (Object.keys(cnt2).length) CK.push('· ' + k.replace('sample-report', 'Sample Report').replace('@', ' ').replace('#', ' / ') + ': ' + Object.keys(cnt2).map(function (c) { return c + ' ' + cnt2[c]; }).join(', ') + (bad.length ? '\n    불합격: ' + bad.slice(0, 15).join('\n    불합격: ') : ''));
             });
             L.push('', '✅ Sample Report 체크시트 표시(O) ' + (rd ? '— ' + rd : '— 전체 회차') + ':', CK.length ? CK.join('\n') : '  표시된 칸이 하나도 없다(체크시트를 아직 안 채웠다)' + (rd ? ' — ' + rd + ' 회차' : ''));
+        }
+        // 🖼 [2026-12-14 실측] "STELLAR TPR 라벨 도안 등록 안 된 라벨 코드" — 라벨 코드는 셌지만 공용 도안 폴더와 맞대지 않았다
+        if (/도안/.test(q) && /라벨/.test(q)) {
+            if (window._docLabelArtIndex == null && window._docLabelArtLoad) { try { await window._docLabelArtLoad(); } catch (e) { /* 아래에서 못 읽음 */ } }
+            var AI2 = window._docLabelArtIndex;
+            var wantU2 = (q.match(/\b(MVD|TVD|TPR|UPR|LWR|UPPER|LOWER|TOP)\b/i) || [])[1];
+            var codesBy = {};
+            Object.keys(docs).filter(function (k) { return k.indexOf('label-spec') === 0 && (!wantU2 || k.toUpperCase().indexOf('#' + wantU2.toUpperCase()) >= 0); }).forEach(function (k) {
+                var revs = Object.keys((docs[k] || {}).revisions || {}).sort(function (a, b) { return (+String(b).replace(/\D/g, '') || 0) - (+String(a).replace(/\D/g, '') || 0); });
+                var li = revs.length ? (((docs[k].revisions[revs[0]] || {}).labelItems) || []) : ((docs[k] || {}).labelItems || []);
+                li.forEach(function (it) { var c = String((it && it.code) || '').trim(); if (/^\d{6}$/.test(c)) (codesBy[c] = codesBy[c] || []).push(k.replace('label-spec', '').replace(/^[@#]/, '') + (revs.length ? ' ' + revs[0] : '')); });
+            });
+            var cs = Object.keys(codesBy);
+            if (AI2 == null) L.push('', '🖼 라벨 도안 폴더(공용 라벨도안)를 읽지 못해 대조하지 못했다.');
+            else if (!cs.length) L.push('', '🖼 라벨사양서에 라벨품목코드가 하나도 없다' + (wantU2 ? '(' + wantU2 + ')' : '') + '.');
+            else {
+                var noArt = cs.filter(function (c) { return !AI2[c]; });
+                L.push('', '🖼 라벨 도안 등록 여부(가장 최근 리비전의 라벨 ' + cs.length + '개 · 공용 라벨도안 폴더와 대조): 도안 있음 ' + (cs.length - noArt.length) + ' · **도안 없음 ' + noArt.length + '**'
+                    + (noArt.length ? ' → ' + noArt.map(function (c) { return c + '(' + codesBy[c].join(', ') + ')'; }).join(' · ') : ''));
+            }
         }
         // ✍️ [2026-12-14 실측] "모델명세서 승인란 서명 다 들어갔어?" — 승인란 네 칸의 이름·서명 여부(열린 프로젝트·지금 모델·리비전)
         if (/서명|승인란|사인/.test(q) && window._docSignStatus) {
@@ -2998,6 +3019,8 @@
             + '- 시장·산업·규제·경제(환율·금리·경기)·기술 트렌드처럼 **회사 밖 세상에 대한 질문**은 이 앱 자료가 답이 아니다. 조회 결과에 그 내용이 없어도 "데이터에 없다" 로 끝내지 말고 '
             + '"🔍 AI 추론(데이터 아님, 일반 지식 기반 추정)" 으로 시작해 **굵은 소제목 + 글머리 2~3줄** 묶음을 3~5개 써라(소제목마다 한 가지 관점: 원인·영향·지역 차이·전망·대응). '
             + '맨 끝에 "**우리 프로젝트와의 연결**" 묶음 하나로 조회한 앱 자료(M.C·사양·업무 #G)와 맞닿는 점만 짧게 덧붙이고, 연도·수치는 확실하지 않으면 범위나 "추정" 으로 적어라. 도구 이름·설명 문구를 답에 옮기지 마라.\n'
+            // 🗓 [2026-12-14 실측] "SHUFFLER 3.0 JIRA 이슈 중 이번 주에 닫힌 거" — 12/3 에 닫힌 것을 '이번 주' 라고 냈다
+            + '- "이번 주·오늘·이번 달에 닫힌·해결된·완료된·바뀐" 을 물으면 그 기간 안의 날짜(닫힌·해결·수정일)인 것만 답하라. 그 날짜가 기간 밖이면 넣지 말고, 하나도 없으면 "그 기간엔 없다" 고 + 가장 최근 것의 날짜를 한 줄로.\n'
             // ✉️ [2026-12-14 실측] "UL 인증 진행 상황 고객 메일 초안" — 회사 이름을 '코르텍' 으로 쓰고, 'Draft 검토 요청' 메일을 '승인 획득' 으로 부풀렸다
             + '- 우리 회사 이름은 **코텍(KORTEK)** 이다("코르텍" 금지). 메일·보고 초안에서 진행 상황은 근거(업무·메일)에 적힌 단계 그대로 쓰고, 요청·검토 중인 일을 승인·완료로 부풀리지 마라.\n'
             // ➗ [2026-12-14 실측] "STELLAR TVD M.C에서 패널 단가가 전체에서 몇 %" — LCM $109·합계 $208.33 을 보고도 '계산할 값이 비어 있다' 고 했다
