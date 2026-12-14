@@ -286,8 +286,9 @@
         if (ownRef) {
             var HN = window._ganttQaHistory || [], tn = [], pqn = '';
             for (var hn = HN.length - 1; hn >= 0; hn--) { if (!HN[hn]) continue; if (HN[hn].role === 'user') { pqn = String(HN[hn].text || ''); break; } if (!HN[hn].viz) tn.unshift(String(HN[hn].text || '')); }
-            var nmS = {}; (tn.join('\n').match(/담당(자)?\s*[:：]\s*(?:[가-힣A-Za-z0-9]+팀\s*)?([가-힣]{2,4})/g) || []).forEach(function (x) { var mm = /([가-힣]{2,4})\s*$/.exec(x.replace(/\s*(매니저|책임|선임|수석|님)$/, '')); if (mm) nmS[mm[1]] = 1; });
-            var nms = Object.keys(nmS).filter(function (n) { return !/^(매니저|책임|선임)$/.test(n); });
+            // 앞 답에서 처음 나온 담당자(역할 줄임말·팀 이름은 건너뜀) — 여럿이면 먼저 적힌 사람
+            var nms = []; (tn.join('\n').match(/담당(자)?\s*[:：]\s*(?:[A-Za-z]{2,5}\s+)?(?:[가-힣A-Za-z0-9]+팀\s*)?[가-힣]{2,4}/g) || []).forEach(function (x) { var mm = /([가-힣]{2,4})\s*$/.exec(x); if (mm && !/^(매니저|책임|선임|수석)$/.test(mm[1]) && nms.indexOf(mm[1]) < 0) nms.push(mm[1]); });
+            if (nms.length > 1) nms = [nms[0]];
             var coreN = pqn.replace(/\s*(은|는|이|가)?\s*(어떻게\s*(됐|되었|돼|되고|진행)[^\s]*|어디까지[^\s]*|다시\s*언제[^\s]*|언제[^\s]*|뭐야|알려\s*줘|정리해\s*줘|왜[^\s]*|사유[^\s]*|이유[^\s]*|확인해\s*줘|있어\??|됐어\??)[\s\S]*$/, '').trim();
             if (nms.length === 1) return { q: q.replace(ownRef[0], (coreN ? coreN + ' 건 ' : '') + nms[0]).trim() };
         }
