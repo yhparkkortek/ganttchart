@@ -1385,3 +1385,15 @@ AI 문답 헤더의 **🐛 버그/문제 기록**과 답변 옆 **🚩 신고**�
 | STELLAR 이번 주 고객 메일 중 일정 바뀐 내용 있어? | 주제 말 '바뀐' 이 글자 그대로 있어야 해서 0통, 안내는 "그 기간 메일 업무가 없다"(틀린 말) | `QA_PROJECT_MAIL.topicSyn`(데이터 — 바뀐=변경·연기·조정·delay…, 일정=스케줄·납기·ETA…) + 주제가 있으면 "그 기간에 '…'(같은 뜻 말 포함)이 든 메일이 없다" 로 → 20통 중 이번 주 0통(맞는 안내) |
 | KONAMI KGP-4 고객 사양 해상도랑 PRODUCT SPEC 해상도 같아? | 고객 사양은 읽고 PRODUCT SPEC 은 '대조 안 됨' | 남은 일: 다른 프로젝트 PRODUCT SPEC 문서 칸 읽기 |
 | SHUFFLER 3.0 TVD BOM 단가 합계 | TVD BOM 없음 → M.C 합계로 안내 — 괜찮음 | — |
+
+### 163차 (2026-12-15)
+
+| 질문 | 전 | 고친 뒤 |
+|---|---|---|
+| STELLAR TPR 컨버터 출력 전압이 패널 LED 전압이랑 맞아? | "AI 추론(일반 지식)" 으로 짐작 — 앱에 이미 대조 규칙(`LED_DRIVE_CHECKS`)이 있는데 안 씀 | 새 도구 `qa_led_drive_check`(js/90 `_qaLedDriveCheck` — 모델별 PANEL·CONVERTER 를 PARTS 라이브러리에서 찾아 ✅ 범위 안 / ⚠ 밖 / 못 읽음 이유) + '컨버터 … 패널/LED' 미리 조회 → TPR MV315QHB 70mA·49.6V ↔ KCB-02508B-60 5~74mA·40~68V 둘 다 범위 안 |
+| 이번 달 내가 기안한 결재 중 반려된 거 있어? | 제목에서 '반려' 를 찾아 0건, 그러고도 "총 3건 모두 진행중·완료" 를 지어냄 | '반려' 는 기안함 문서함(box=draft, 1개월, 50건)을 미리 조회 + "상태(status)로 세고 제목 검색 금지·본 건수 함께" 규칙 → 6건 중 반려 0 |
+| 오늘 할 일 우선순위 | 오늘 마감·막힌 일·지연 순 — 괜찮음 | — |
+| SHUFFLER 3.0 Proto B 샘플 출고 언제 | 10/16 50대 출하(통관·도착 경과까지) — 맞음 | — |
+
+- 남은 것: 반려 답의 "총 3건(진행중 3건, 완료 3건)" — 합이 안 맞는 건수 표현(실제 6건).
+- 배포 메모: 이번 배포는 GitHub Pages 빌드가 GitHub 쪽 503(`api.github.com … No server is currently available`)으로 실패해 30분 넘게 옛 버전이 떴다. `gh api -X POST repos/<owner>/<repo>/pages/builds` 로 다시 빌드해 해결 — 배포 뒤 'live' 가 안 나오면 `gh run list` 로 Pages 빌드 실패부터 볼 것.
