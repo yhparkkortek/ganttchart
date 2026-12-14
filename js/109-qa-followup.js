@@ -291,6 +291,8 @@
             if (nms.length > 1) nms = [nms[0]];
             var coreN = pqn.replace(/\s*(은|는|이|가)?\s*(어떻게\s*(됐|되었|돼|되고|진행)[^\s]*|어디까지[^\s]*|다시\s*언제[^\s]*|언제[^\s]*|뭐야|알려\s*줘|정리해\s*줘|왜[^\s]*|사유[^\s]*|이유[^\s]*|확인해\s*줘|있어\??|됐어\??)[\s\S]*$/, '').trim();
             if (nms.length === 1) return { q: q.replace(ownRef[0], (coreN ? coreN + ' 건 ' : '') + nms[0]).trim() };
+            // [2026-12-14 실측] "LNW K2 Image Sticking 이슈 어떻게 됐어" 다음 "그 건 담당자 누구야" 가 열린 STELLAR 담당자 표를 냈다 — 앞 답에 담당자가 없으면 앞 질문 주제로 바꿔 묻는다
+            if (!nms.length && coreN.length >= 4) return { q: q.replace(ownRef[0], coreN + ' ' + ownRef[4]).trim() };
         }
         var isRef = /(그|이|저|위|해당)\s*(이슈|지라\s*이슈|jira\s*이슈|티켓)/i.exec(q);
         if (isRef && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
