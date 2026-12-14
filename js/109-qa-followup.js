@@ -245,6 +245,16 @@
             if (!dn.length && di.length === 1) return { q: q.replace(docRef[0], '전자결재 문서(문서번호 없음, docId ' + di[0] + ')').trim() };
         }
         var mailRef = /^\s*(그|이|해당|위)\s*메일\s*(원문|전문|본문|내용)?/.exec(q);
+        // 🖥 [2026-12-14 실측] "INTRALOT 32 고객 사양 해상도 뭐야"(값 없음) → "그 해상도 지원하는 다른 프로젝트 있어?" 가 '해상도' 낱말로 찾아 '해상 배송' 업무를 늘어놓았다 —
+        //    앞 답의 해상도 값(가로x세로)이 하나면 그 값으로, 없으면 찾지 않고 그렇다고 말한다
+        if (/^\s*(그|이|해당)\s*해상도/.test(q)) {
+            var HMr = window._ganttQaHistory || [], txR = '';
+            for (var hr = HMr.length - 1; hr >= 0; hr--) { var mr0 = HMr[hr]; if (!mr0) continue; if (mr0.role === 'user') break; txR = String(mr0.text || '') + '\n' + txR; }
+            var resA = (txR.split(/\n💡|\n---/)[0].match(/\b\d{3,4}\s*[x×X*]\s*\d{3,4}\b/g) || []).map(function (x) { return x.replace(/\s+/g, '').replace(/[×X*]/, 'x'); });
+            resA = resA.filter(function (v, i) { return resA.indexOf(v) === i; });
+            if (resA.length === 1) return { q: q.replace(/^\s*(그|이|해당)\s*해상도/, resA[0] + ' 해상도') };
+            if (!resA.length) return { local: T('🖥 앞 답에 해상도 값이 없습니다(그 프로젝트 고객 사양의 해상도 칸이 비어 있음) — 찾을 해상도를 숫자로 말해 주세요. 예: "2560x1440 해상도 쓰는 다른 프로젝트"', 'No resolution in the previous answer — give it as e.g. 2560x1440.') };
+        }
         // ✉️ "1번 메일 답장 초안 써줘" — 앞 답의 번호 매긴 메일 목록에서 그 줄의 제목으로 바꿔 쓴다
         var nthMail = /^\s*(\d+)\s*번\s*(째\s*)?메일|^\s*(첫|두|세|네|다섯)\s*번째\s*메일/.exec(q);
         if (nthMail) {
