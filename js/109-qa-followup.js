@@ -132,6 +132,19 @@
         if (!q || q.length > 80) return null;
         // 🏭 [2026-12-11 실측] "STELLAR TVD 패널 자재코드 알려줘" → "그 자재 재고 얼마야" 가 ZMM062·BOM 을 뒤지고 "조회할 수 없다" 로 끝났다 —
         //    '그 자재·부품·코드·품목' 은 앞 답의 6자리 자재코드(굵게 쓴 것 먼저, 하나뿐일 때)로 바꿔 쓴다 → "131769 재고 얼마야" 는 SAP 재고 조회로
+        // 🪐 [2026-12-14 실측] "SHUFFLER 4.3 JIRA 열린 이슈 중 가장 급한 거"(→ GABKH-2) 다음 "그 이슈 담당자한테 보낼 메일 초안" 이 내 이슈 카드 9장을 훑었다 —
+        //    '그·이·해당 이슈' 는 앞 답의 JIRA 키(굵게 쓴 것 먼저, 하나뿐일 때)로 바꾼다
+        var isRef = /(그|이|저|위|해당)\s*(이슈|지라\s*이슈|jira\s*이슈|티켓)/i.exec(q);
+        if (isRef && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
+            var aJ = lastAnswer();
+            if (aJ) {
+                var uq = function (arr) { return arr.filter(function (v, i) { return arr.indexOf(v) === i; }); };
+                var bk = uq((aJ.text.match(/\*\*\s*`?([A-Z][A-Z0-9]{1,9}-\d+)`?\s*\*\*/g) || []).map(function (x) { return x.replace(/[*`\s]/g, ''); }));
+                var ak = uq(aJ.text.match(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/g) || []);
+                var kc = bk.length === 1 ? bk : ak;
+                if (kc.length === 1) return { q: q.replace(isRef[0], kc[0] + ' 이슈').trim() };
+            }
+        }
         var matRef = /(그|이|저|위|해당)\s*(자재|부품|코드|품목|자재\s*코드|패널|터치|컨버터|보드|커넥터|케이블|하네스|유리|글라스)/.exec(q);
         if (matRef && !/\b\d{6}\b/.test(q)) {
             var aM = lastAnswer();
