@@ -1699,6 +1699,12 @@ ${question}
         //    여러 업무를 동시 인용하는 줄도 각 날짜가 그 줄 끝에 함께 붙는다.
         const _moveDates = window._moveRefDateBadgesToEnd || function(h) { return h; };
         const renderLine = function(line) {
+            // 🛠 [2026-12-14 사용자 요청 "참고용이니까 기본은 접어줘 — 보고 싶은 사람만 펼쳐서"] '🛠 조회한 것: …' 줄은 접은 채로(누르면 펼침)
+            const looked = line.match(/^🛠\s*(조회한 것|Looked up)\s*[:：]\s*(.*)$/);
+            if (looked) {
+                const nItem = (looked[2].match(/(✅|⚠️)/g) || []).length;
+                return '<details style="margin:2px 0; font-size:11.5px; color:#888;"><summary style="cursor:pointer; user-select:none;">🛠 ' + looked[1] + (nItem ? ' ' + nItem : '') + '</summary><div style="margin-top:2px; white-space:normal;">' + looked[2] + '</div></details>';
+            }
             const heading = line.match(/^(#{1,4})\s+(.*)$/);
             if (heading) return _moveDates(`<div style="font-weight:bold; margin:8px 0 3px;">${heading[2]}</div>`);
             const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
