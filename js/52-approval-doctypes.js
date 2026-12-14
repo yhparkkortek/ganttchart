@@ -182,7 +182,8 @@
         },
         {
             form: '신뢰성 시험 의뢰서',
-            kw: ['신뢰성 시험 의뢰', '신뢰성시험 의뢰', '신뢰성 의뢰서', '신뢰성 시험 기안'],
+            formAlt: ['신뢰성 검토/시험 의뢰서'],   // 2026-12 그룹웨어 양식 이름 변경(5256) — 옛 2389 는 트리에서 사라짐
+            kw: ['신뢰성 시험 의뢰', '신뢰성시험 의뢰', '신뢰성 의뢰서', '신뢰성 시험 기안', '신뢰성 검토', '신뢰성 검토/시험'],
             needs: '지금 열린 프로젝트 + Customer SPEC(해상도·전압) + 주요자재(패널 PN). '
                  + '시료수·시험기간·체크항목은 사람이 정한다.',
             sampled: 'RD3-2510-044',
@@ -288,9 +289,14 @@
                 if (Infinity > bestRank) { bestRank = Infinity; best = t; }
                 return;
             }
-            var rank = (tn === fn) ? 1e9
-                     : ((fn.indexOf(tn) >= 0 || tn.indexOf(fn) >= 0) ? tn.length : -1);
-            if (rank > bestRank) { bestRank = rank; best = t; }
+            // [2026-12-14 실측] 그룹웨어에서 양식 이름이 바뀐다('신뢰성 시험 의뢰서' → '신뢰성 검토/시험 의뢰서') — formAlt 의 이름도 같은 양식으로 본다
+            [t.form].concat(t.formAlt || []).forEach(function (nm) {
+                var tn2 = _norm(nm);
+                if (!tn2) return;
+                var rank = (tn2 === fn) ? 1e9
+                         : ((fn.indexOf(tn2) >= 0 || tn2.indexOf(fn) >= 0) ? tn2.length : -1);
+                if (rank > bestRank) { bestRank = rank; best = t; }
+            });
         });
         return bestRank >= 0 ? best : null;
     };
