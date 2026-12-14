@@ -1356,6 +1356,8 @@
             var viaPm = !!(parsed.mine && myN.length && !myN.some(function (n) { return n && String(who || '').toLowerCase().indexOf(String(n).toLowerCase()) >= 0; }));
             // [2026-12-14 실측] "이번 주 내가 결정해야 할 것" 에 'HW(조익현,조재준) → PM' 처럼 담당자가 적힌 남의 업무가 섞였다 — 사람이 적혀 있으면 내 것이 아니다
             if (viaPm && /\([^)]*[가-힣]{2,}[^)]*\)/.test(String(who || ''))) continue;
+            // [2026-12-14 실측] "이번 주 장영익 마감 업무" 에 'TSP(김진권,채해원,노태헌)' 업무가 섞였다 — 사람을 물었는데 담당 칸에 다른 사람만 적혀 있으면 뺀다
+            if (parsed.person && /\([^)]*[가-힣]{2,}[^)]*\)/.test(String(who || '')) && String(who || '').indexOf(parsed.person) < 0) continue;
             if (viaPm) who = who + T(' → PM(담당 미지정)', ' → PM (no owner)');
             if (typeof issueWhy !== 'undefined' && issueWhy) { name = name + ' — ⚠️ ' + issueWhy; issueWhy = ''; }
             out.push({ g: i, name: (isMail && (parsed.kind.id === 'due') ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done, viaPm: viaPm });

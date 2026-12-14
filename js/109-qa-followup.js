@@ -781,7 +781,15 @@
                     var kk = Object.keys(MATK).find(function (k) { return new RegExp(k, 'i').test(q); });
                     if (kk) {
                         try {
-                            var ri = await window._qaRunTool('qa_project_info', { q: q });
+                            // [2026-12-14 실측] "KGP-4 고객 사양 해상도" 다음 "그 패널 재고" 가 열린 STELLAR 패널(131769) 재고를 냈다 — '그/이/해당' 이면 앞 질문의 프로젝트 낱말을 붙인다
+                            var qPI = q;
+                            if (/^\s*(그|이|해당|저)\s/.test(q) && !/[A-Z][A-Za-z0-9-]{2,}/.test(q)) {
+                                var HP = window._ganttQaHistory || [], pq2 = '';
+                                for (var hp = HP.length - 1; hp >= 0; hp--) { if (HP[hp] && HP[hp].role === 'user') { pq2 = String(HP[hp].text || ''); break; } }
+                                var pw2 = (pq2.match(/(\b\d{2}(\.\d)?\s+)?\b[A-Z][A-Za-z0-9]{1,}(-[A-Z0-9]+)*\b/g) || []).filter(function (w) { return !/^(PANEL|BOM|JIRA|SPEC|SAP|MVD|TVD|TPR|CAP|BTN)$/.test(w); });
+                                if (pw2.length) qPI = pw2.join(' ') + ' ' + q;
+                            }
+                            var ri = await window._qaRunTool('qa_project_info', { q: qPI });
                             var sm = ri && ri.ok && ri.data && String(ri.data.summary || '');
                             if (sm) {
                                 var mdl = (q.match(/\b[A-Z]{2,4}\b/g) || []).filter(function (w) { return new RegExp('모델 ' + w + ':').test(sm); })[0];
