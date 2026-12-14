@@ -5838,7 +5838,10 @@ ${docsJson}`;
         //    원래 흐름(아래 `_qaRouteAndMaybeHandle` → cls==='general' → `_qaBuildGeneralPrompt`)으로
         //    보내 AI가 실제로 답하게 한다. 본인이 "일반 지식 질문"이라고 명시했으니 막을 이유가 없다.
         const _qaOosForced = window._qaTurnForced || window._qaForceClass || '';
-        const oosReply = (window._qaOutOfScopeAnswer && _qaOosForced !== 'general') ? window._qaOutOfScopeAnswer(question) : null;
+        // 🐛 [2026-12-15 신고 ev_1a272f550ac_955f] BOM 옵션을 기다리는 중의 답("단일 레벨, 기준환율: 1360")이
+        //    '환율' 때문에 여기서 즉답으로 막혀 BOM 이 영영 안 돌았다 — 아래 BOM 대기 처리가 먼저 받아야 한다.
+        const _qaOosBomWait = !!(window._ganttQaBomDraft && window._ganttQaBomDraft.stage);
+        const oosReply = (window._qaOutOfScopeAnswer && _qaOosForced !== 'general' && !_qaOosBomWait) ? window._qaOutOfScopeAnswer(question) : null;
         if (oosReply) {
             window._ganttQaHistory.push({ role: 'user', text: question });
             window._ganttQaHistory.push({ role: 'ai', text: oosReply });
