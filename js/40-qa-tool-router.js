@@ -2631,6 +2631,9 @@
         if (!list.length) return { rows: [], summary: '부품 라이브러리(' + kind + ')를 읽지 못했거나 비어 있다.' };
         var inch = /(\d{1,2}(?:\.\d)?)\s*(인치|inch|"|”|형)/i.exec(q), want = inch ? parseFloat(inch[1]) : null;
         var words = q.replace(/(\d{1,2}(?:\.\d)?)\s*(인치|inch|"|”|형)/ig, ' ').replace(/PARTS|라이브러리|등록된|중|뭐|있어|알려줘|목록|보여줘|패널|부품|제품|모델|\?/gi, ' ').split(/\s+/).filter(function (w) { return w.length >= 2; });
+        // 어느 항목에도 없는 말('AD보드'·'쓰는'·'거')은 빼고 걸리는 말끼리만(빠진 말은 요약에 밝힌다)
+        var hayAll = list.map(function (x) { return JSON.stringify(x).toLowerCase(); }), droppedW = [];
+        words = words.filter(function (w) { var ok = hayAll.some(function (h) { return h.indexOf(w.toLowerCase()) >= 0; }); if (!ok) droppedW.push(w); return ok; });
         var rows = list.map(function (x) {
             var sp = x.specs || {}, size = parseFloat(String(sp['Diagonal Size'] || '').replace(/[^0-9.]/g, '')) || null;
             return { 이름: x.model || sp['Part Name'] || '', 제조사: x.brand || sp['Panel Brand'] || sp.Brand || '', 크기: sp['Diagonal Size'] || '', 해상도: sp['Dot Resolution'] || sp['Max/Native Resolution'] || '',
@@ -2640,7 +2643,7 @@
             if (want != null && (r._size == null || Math.abs(r._size - want) > 0.6)) return false;
             return words.every(function (w) { return r._hay.indexOf(w.toLowerCase()) >= 0; });
         }).map(function (r) { delete r._size; delete r._hay; return r; });
-        return { rows: rows.slice(0, 60), summary: '팀 공용 부품 라이브러리(PARTS ▸ ' + kind + ') ' + list.length + '개 중 ' + rows.length + '개' + (want != null ? ' (' + want + '인치 ±0.6)' : '') + (rows.length > 60 ? ' — 앞 60개만' : '') };
+        return { rows: rows.slice(0, 60), summary: '팀 공용 부품 라이브러리(PARTS ▸ ' + kind + ') ' + list.length + '개 중 ' + rows.length + '개' + (want != null ? ' (' + want + '인치 ±0.6)' : '') + (rows.length > 60 ? ' — 앞 60개만' : '') + (words.length ? ' · 찾은 말: ' + words.join(', ') : '') + (droppedW.length ? ' · 라이브러리에 없는 말이라 뺌: ' + droppedW.join(', ') : '') };
     };
 
     // 📢 공지 예약 규칙 읽기(백엔드 /schedule, 읽기만)
