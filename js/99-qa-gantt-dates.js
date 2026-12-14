@@ -1554,6 +1554,8 @@
         if (parsed.kind.id === 'done') L.push('', T('ℹ️ 간트에서 상태를 **완료(한 일)** 로 닫은 업무만 셉니다(완료 날짜 칸이 없어 마감일로 기간을 봅니다). 일일보고에 적은 한 일은 "지난주 내 일일보고" 로 물어 주세요.',
                                                   'ℹ️ Counts only tasks closed as Done in the Gantt.'));
         var pmN = all.filter(function (x) { return x.viaPm; }).length;
+        // [2026-12-15 실측] "다음 주 마감인데 담당자 없는 업무" 에 PM(박용훈) 으로 보이는 줄이 섞여 헷갈렸다 — 담당 구분이 비어 화면이 PM 으로 보여 주는 것이라고 밝힌다
+        if (parsed.noOwner) L.push('', T('ℹ️ 담당자 없음 = 담당 구분·담당자가 비었거나, 구분(영업 등)만 있고 프로젝트 개요 ▸ 멤버에 그 사람이 안 적힌 업무입니다. 표의 \'PM(이름)\' 은 구분이 비어 PM 몫으로 보여 주는 것뿐 — 실제로 정해진 담당이 아닙니다.', 'ℹ️ No owner = blank role/assignee; "PM(name)" is only the default display.'));
         if (pmN) L.push('', T('ℹ️ 그중 ' + pmN + '건은 그 역할(영업 등)에 담당자가 안 정해져 PM 인 나의 몫으로 넣었습니다 — 프로젝트 개요 ▸ 멤버에 담당자를 적으면 빠집니다.', 'ℹ️ ' + pmN + ' task(s) counted as yours because the role has no owner (you are the PM).'));
         if (note) L.push('', note);
         L.push('', T('_(간트 칸에서 바로 읽었습니다 — AI 호출 0회. 그룹웨어 ToDO+ 를 보려면 "그룹웨어 ToDO 보드" 라고 물어 주세요.)_',

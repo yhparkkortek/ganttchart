@@ -277,6 +277,8 @@
     var IMG_RE = /\.(png|jpe?g|gif|bmp|webp|svg)$/i;
     var urlOf = function (folder, name) { return BACKEND + '/doc/get?folder=' + encodeURIComponent(folder || '') + '&name=' + encodeURIComponent(name || ''); };
     window.QA_IMAGE_KINDS = window.QA_IMAGE_KINDS || [
+        // 📐 [2026-12-15 실측] "KGI 75 고객 도면 첨부돼 있어?" — 고객 사양 아래 '고객 도면 · 파일' 상자(숨은 서식 cust-drawing)를 안 봤다. PDF 도 센다
+        { id: 'custdrawing', re: /고객\s*도면|customer\s*drawing|도면/i, ko: '고객 도면 · 파일' },
         { id: 'product', re: /제품\s*사진|사진|photo|외관/i, ko: '제품 사진' },
         { id: 'label', re: /라벨|label|도안/i, ko: '라벨 도안' },
         { id: 'placement', re: /부품\s*배치|배치|도면|분해도|drawing|3d/i, ko: '부품배치 자료' },
@@ -330,6 +332,24 @@
                 });
             });
         }
+        if (want.indexOf('custdrawing') >= 0) {
+            Object.keys(td.documents || {}).forEach(function (k) {
+                if (k.indexOf('cust-drawing') !== 0) return;
+                var d = td.documents[k] || {}, u = (k.split('#')[1] || '');
+                if (!uOk(u)) return;
+                var atts = [d.att || {}]; Object.keys(d.revisions || {}).forEach(function (r) { atts.push((d.revisions[r] || {}).att || {}); });
+                atts.forEach(function (att) {
+                    Object.keys(att).forEach(function (key) {
+                        (Array.isArray(att[key]) ? att[key] : [att[key]]).forEach(function (a) {
+                            if (!a || typeof a !== 'object' || !a.folder || !a.name) return;
+                            var img = IMG_RE.test(a.name);
+                            if (img) add('custdrawing', { url: urlOf(a.folder, a.name), title: a.name, sub: T('고객 도면', 'Customer drawing') + (u ? ' · ' + u : '') });
+                            else { cnt.custdrawing = (cnt.custdrawing || 0) + 1; (cnt.custFiles = cnt.custFiles || []).push(a.name + (u ? ' (' + u + ')' : '')); }
+                        });
+                    });
+                });
+            });
+        }
         if (want.indexOf('doc') >= 0) {
             Object.keys(td.documents || {}).forEach(function (k) {
                 var d = td.documents[k] || {}, u = (k.split('#')[1] || '');
@@ -349,10 +369,12 @@
         var sum = ['■ 프로젝트 ' + src.label + (src.open ? ' (지금 열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' — 앱에 저장된 그림 ' + out.length + '개'];
         kinds.forEach(function (k) { sum.push('- ' + k.ko + ': ' + (cnt[k.id] || 0) + '개'); });
         if (cnt.productLegacy) sum.push('  (옛 방식으로 프로젝트 파일 안에 든 제품 사진 ' + cnt.productLegacy + '장은 여기 못 보인다 — Summary 에서 보라)');
+        if (cnt.custFiles) sum.push('  (고객 도면 중 그림이 아닌 파일 ' + cnt.custFiles.length + '개: ' + cnt.custFiles.slice(0, 10).join(', ') + ')');
         if (cnt.labelNoArt) sum.push('  (라벨 코드 중 도안이 아직 없는 것 ' + cnt.labelNoArt + '개)');
         out.slice(0, 30).forEach(function (x) { sum.push('  · ' + x.title + (x.sub ? ' (' + x.sub + ')' : '')); });
-        sum.push(out.length ? '(그림은 답 아래 그림 말풍선으로 따로 보인다 — 답에는 개수와 무엇인지만 짧게 적어라.)' : '(그림이 없다 — 어디서 올리는지 알려 줘라: 제품 사진=Summary, 라벨 도안=문서 ▸ 라벨사양서, 부품배치=BOM ▸ 부품배치)');
+        sum.push((out.length || cnt.custFiles) ? '(그림은 답 아래 그림 말풍선으로 따로 보인다 — 답에는 개수와 무엇인지만 짧게 적어라.)'
+            : '앱에 저장된 해당 그림이 없습니다. 올리는 곳: 고객 도면 = 고객 사양 화면 맨 아래 \'고객 도면 · 파일\' 상자, 제품 사진 = 프로젝트 개요, 라벨 도안 = 문서 ▸ 라벨사양서, 부품배치 = BOM ▸ 부품배치(도면뷰어).');
         var html = images({ title: src.label + ' — ' + kinds.map(function (k) { return k.ko; }).join(' · '), list: out });
-        return { count: out.length, summary: sum.join('\n'), visual: html ? { html: html } : null };
+        return { count: out.length + ((cnt.custFiles || []).length), summary: sum.join('\n'), visual: html ? { html: html } : null };
     };
 })();
