@@ -2933,7 +2933,7 @@
                 if (!_gwGate.ok) {
                     steps.push({ ok: false, id: '(gw 로그인)', args: {}, message: _gwGate.message + ' — 이 시스템 조회는 이번 답에서 빼고, 이미 조회한 것만으로 답하라(그 사실을 한 줄 밝혀라)' });
                     wanted = wanted.filter(function (w) { var t0 = window._qaToolById(w.id); return !(t0 && t0.requires === 'gw'); });
-                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; return { reply: _gwGate.message, calls: calls }; }
+                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; /* [2026-12-14 실측] "27 UHD 개발의뢰서 일정" 이 로그인 실패 한 줄로 끝났다 — 앱 자료 찾기(개발 의뢰서·간트·메일)를 대신 돌린다 */ if (window._qaToolById && window._qaToolById('qa_app_search') && !steps.some(function (x) { return x && x.id === 'qa_app_search'; })) wanted = [{ id: 'qa_app_search', args: { q: String(question || '').slice(0, 80) } }]; else return { reply: _gwGate.message, calls: calls }; }
                 }
             }
             // 🧑‍💼 [2026-10-21] 인사관리도 같은 선검사가 필요하다. 없이 뒀더니 세션이 풀린 뒤
@@ -2949,7 +2949,7 @@
                 if (!_insaGate.ok) {
                     steps.push({ ok: false, id: '(insa 로그인)', args: {}, message: _insaGate.message + ' — 이 시스템 조회는 이번 답에서 빼고, 이미 조회한 것만으로 답하라(그 사실을 한 줄 밝혀라)' });
                     wanted = wanted.filter(function (w) { var t0 = window._qaToolById(w.id); return !(t0 && t0.requires === 'insa'); });
-                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; return { reply: _insaGate.message, calls: calls }; }
+                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; /* [2026-12-14 실측] "27 UHD 개발의뢰서 일정" 이 로그인 실패 한 줄로 끝났다 — 앱 자료 찾기(개발 의뢰서·간트·메일)를 대신 돌린다 */ if (window._qaToolById && window._qaToolById('qa_app_search') && !steps.some(function (x) { return x && x.id === 'qa_app_search'; })) wanted = [{ id: 'qa_app_search', args: { q: String(question || '').slice(0, 80) } }]; else return { reply: _insaGate.message, calls: calls }; }
                 }
             }
             // 🪐 [2026-11-11] JIRA도 같은 선검사 — gw/insa와 같은 이유(계정 잠금 방지, 재시도
@@ -2963,7 +2963,7 @@
                 if (!_jiraGate.ok) {
                     steps.push({ ok: false, id: '(jira 로그인)', args: {}, message: _jiraGate.message + ' — 이 시스템 조회는 이번 답에서 빼고, 이미 조회한 것만으로 답하라(그 사실을 한 줄 밝혀라)' });
                     wanted = wanted.filter(function (w) { var t0 = window._qaToolById(w.id); return !(t0 && t0.requires === 'jira'); });
-                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; return { reply: _jiraGate.message, calls: calls }; }
+                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; /* [2026-12-14 실측] "27 UHD 개발의뢰서 일정" 이 로그인 실패 한 줄로 끝났다 — 앱 자료 찾기(개발 의뢰서·간트·메일)를 대신 돌린다 */ if (window._qaToolById && window._qaToolById('qa_app_search') && !steps.some(function (x) { return x && x.id === 'qa_app_search'; })) wanted = [{ id: 'qa_app_search', args: { q: String(question || '').slice(0, 80) } }]; else return { reply: _jiraGate.message, calls: calls }; }
                 }
             }
             for (var i = 0; i < wanted.length && calls.length < MAX_CALLS; i++) {

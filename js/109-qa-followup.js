@@ -223,7 +223,8 @@
             var HT = window._ganttQaHistory || [], pu = '';
             for (var ht = HT.length - 1; ht >= 0; ht--) { if (HT[ht] && HT[ht].role === 'user') { pu = String(HT[ht].text || ''); break; } }
             var STOPW = /^(PANEL|BOM|JIRA|SPEC|PARTS|SAP|LCM|PCB|EDID|OSD|LED|USB|HDMI|MAIL|TODO|NIT|NITS)$/i;
-            var pw = (pu.match(/\b[A-Z][A-Za-z0-9]{2,}\b(\s+\d{1,2}(\.\d)?\b)?/g) || []).filter(function (w) { return !STOPW.test(w.split(/\s+/)[0]) && /^[A-Z0-9 .]+$/.test(w); });
+            // 앞 숫자도 같이("27 UHD" — 실측: 'UHD' 만 붙여 열린 STELLAR 로 답했다)
+            var pw = (pu.match(/(\b\d{2}(\.\d)?\s+)?\b[A-Z][A-Za-z0-9]{2,}\b(\s+\d{1,2}(\.\d)?\b)?/g) || []).filter(function (w) { var hd = w.replace(/^\d{2}(\.\d)?\s+/, '').split(/\s+/)[0]; return !STOPW.test(hd) && /^[A-Z0-9 .]+$/.test(w); });
             if (pw.length) return { q: pw.join(' ') + ' ' + q.trim() };
         }
         // 🏁 [2026-12-14 실측] "OBSIDIAN 27 다음 마일스톤 언제야"(→ ES End 2027-03-24) 다음 "그 단계까지 남은 내 업무" 가 열린 STELLAR 이번 주 업무를 냈다 —
@@ -759,7 +760,7 @@
                 // 🧩 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 도구 루프를 안 타고 SAP·일반 AI 가 "확인되지 않는다" 로 답했다(저장된 BOM 에 5종 있다).
                 //    제품 코드(50xxxx) + BOM + 부품 종류 말 + 묻는 말이면 저장된 BOM 찾기를 바로 돌려 그 결과로 답한다(AI 0회). '다시·새로·SAP' 이면 원래 길(SAP 조회)
                 if (!res && /\b50\d{4}\b/.test(q) && /bom|비오엠/i.test(q) && !/다시|새로|재조회|sap|전개해|조회해/i.test(q)
-                    && Object.keys(window.QA_BOM_WORD_ALIASES || {}).some(function (k) { return q.indexOf(k) >= 0; }) && /몇|종류|뭐|어떤|찾아|있어|제조사|단가|목록|알려|보여/.test(q) && window._qaRunTool) {
+                    && Object.keys(window.QA_BOM_WORD_ALIASES || {}).some(function (k) { return q.indexOf(k) >= 0; }) && (q.length <= 30 || /몇|종류|뭐|어떤|찾아|있어|제조사|단가|목록|알려|보여/.test(q)) && window._qaRunTool) {
                     try {
                         var rb = await window._qaRunTool('qa_project_bom', { q: q });
                         var sb = rb && rb.ok && rb.data && rb.data.summary;
