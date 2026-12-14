@@ -1042,7 +1042,7 @@
     // 로컬 명령(엑셀 저장·패턴 조회 등)은 앞부분만 처리하고 뒷부분을 조용히 무시했다 — 그 뒷부분을 감지해 적립하는 데 쓴다.
     window.QA_CHAIN_INTENTS = window.QA_CHAIN_INTENTS || [
         { id: 'mail',     label: '메일로 보내기',            labelEn: 'Send by email',        re: /(메일|이메일|e-?mail)\s*(로|을|를)?\s*(좀\s*)?(보내|전송|발송|첨부)|(보내|전송|발송).{0,6}(메일|이메일)|메일로/i },
-        { id: 'register', label: '프로젝트/Gantt에 등록',    labelEn: 'Register to project/Gantt', re: /(프로젝트|간트|gantt|업무\s*보관함).{0,10}(등록|추가|반영|올려|넣어)/i },
+        { id: 'register', label: '프로젝트/Gantt에 등록',    labelEn: 'Register to project/Gantt', re: /(프로젝트|간트|gantt|업무\s*보관함).{0,10}(등록|추가|반영|올려|넣어)(?!\s*(요청서|신청서|의뢰서|요청\s*서|신청\s*서))/i },   // [2026-12-14] 'JIRA 프로젝트 등록 요청서'·'프로젝트코드 등록 신청서' 는 결재 양식 이름이다
         { id: 'notify',   label: '알람/공지로 연결',          labelEn: 'Link to alarm/notice', re: /(알람|공지|텔레그램|telegram).{0,8}(등록|설정|보내|올려|알려\s*줘)/i }
     ];
     // ⭐ [2026-09-23 신규] 앱 범위 밖 주제 카탈로그 — AI를 부르지 않고 즉답할 질문들.
