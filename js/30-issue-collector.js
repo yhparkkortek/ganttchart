@@ -406,7 +406,9 @@
     wrapWhenReady('_ganttQaCheckReaskPattern', function (orig) {
         return function (question) {
             var r = orig.apply(this, arguments);
-            try { if (r && r.uid) window._issueLogQa('reask', { question: question }); } catch (e) { /* ignore */ }
+            // 🧭 [2026-12-14] 답 아래 분류 칩으로 다시 받은 것(js/33 _qaRerouteMark)은 사람이 되풀이한 게 아니다 — 'reroute' 가 따로 남는다
+            var rm = window._qaRerouteMark, isReroute = !!(rm && Date.now() - rm.at < 15000);
+            try { if (r && r.uid && !isReroute) window._issueLogQa('reask', { question: question }); } catch (e) { /* ignore */ }
             return r;
         };
     });

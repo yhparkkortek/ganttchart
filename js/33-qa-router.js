@@ -264,6 +264,20 @@
         var flag = '<button onclick="window._issueOpenReport && window._issueOpenReport(\'' + esc(m.uid || ('qaidx_' + idx)) + '\')" title="' + esc(T('문제 신고 — 팀 이슈 리포트에 기록됩니다', 'Report an issue')) + '" style="font-size:11px; padding:1px 8px; border:1px solid #ffe08a; background:#fff8e6; color:#8a6d00; border-radius:9px; cursor:pointer;">🚩</button>';
         return '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:4px; flex-wrap:wrap;"><span style="display:inline-flex; gap:4px; flex-wrap:wrap;">' + chips + '</span>' + flag + '</div>';
     };
+    // 🧭 [2026-12-14 자동 신호] 분류 드롭다운을 '💡 추론' 에 둔 채로 "A043FAN01.0 IIS 찾아줘"·"연관 JIRA 이슈 찾아줘" 를 물어
+    //    세 번 연속 "프로젝트 데이터가 필요한 질문입니다" 만 받고, 매번 칩으로 프로젝트를 다시 골랐다(드롭다운은 그대로라 다음 질문도 또 추론).
+    //    고정해 둔 분류에서 칩으로 다른 분류를 고르면 = 그 고정이 틀렸다는 뜻 → 드롭다운을 '자동' 으로 되돌린다.
+    //    그 재전송은 사람이 같은 질문을 되풀이한 게 아니라서 '같은 질문 다시' 신호로 세지 않게 표시한다(js/30).
+    function rerouteSideEffects(m, q, cls) {
+        try {
+            var r = (m && m.route) || {};
+            if (r.forced && window._qaForceClass && window._qaForceClass === r.cls && cls !== r.cls) {
+                window._qaSetForce('');
+                if (window.showToast) window.showToast(T("분류를 '자동' 으로 되돌렸습니다 — 고정이 필요하면 분류 칸에서 다시 고르세요", "Type set back to Auto"), 'info');
+            }
+        } catch (e) { /* ignore */ }
+        window._qaRerouteMark = { q: q, at: Date.now() };
+    }
     window._qaRerouteAt = function (idx, cls) {
         try {
             if (window._ganttQaSending) return;
@@ -271,6 +285,7 @@
             var q = m.question || ''; if (!q) for (var k = idx - 1; k >= 0; k--) { if (H[k] && H[k].role === 'user') { q = H[k].text; break; } }
             q = String(q || '').replace(PREFIX_RE, ''); if (!q) return;
             logRoute('reroute', q, { from: (m.route && m.route.cls) || '', to: cls, forcedBefore: !!(m.route && m.route.forced) });
+            rerouteSideEffects(m, q, cls);
             var input = document.getElementById('gantt-qa-input'); if (!input) return;
             input.value = '#' + PREFIX_KEY[cls] + ' ' + q;
             window.sendGanttQaMessage();
@@ -285,6 +300,7 @@
             var m = (window._ganttQaHistory || []).find(function (x) { return x.uid === uid; });
             if (!m || !m.question) return;
             logRoute('reroute', m.question, { from: (m.route && m.route.cls) || '', to: cls, forcedBefore: !!(m.route && m.route.forced) });
+            rerouteSideEffects(m, m.question, cls);
             var input = document.getElementById('gantt-qa-input'); if (!input) return;
             input.value = '#' + PREFIX_KEY[cls] + ' ' + m.question;
             window.sendGanttQaMessage();
