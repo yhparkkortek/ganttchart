@@ -54,6 +54,7 @@ f.onload = async function () {
     W.dailyLoadRoster = async function () { return ROSTER; };
     W._dailyRoster = function () { return ROSTER; };
     var scanCalls = [], views2 = [];
+    var realView = W.dailyOpenView;
     W.dailyOpenView = function (k, d) { views2.push(k + ' ' + d); };
     W.dailyScanMyProjects = async function (tag, collect, onStep, opts) {
       scanCalls.push(tag + (opts && opts.onlyMyProjects === false ? ' all' : ''));
@@ -446,6 +447,68 @@ f.onload = async function () {
     await pickPeriod('이번 주');
     chk(txt('#pb-period') === '이번 주 ▾' && nm('due').indexOf('끝난 업무') < 0 && /이번 주 마감/.test(txt('#pb-due .pb-card-h')) && !!$('#pb-note .pb-btn'), '이번 주로 돌아옴 — ' + nm('due').join(', '));
     W.dailyLoadMonth = keepMonth;
+
+    // 🚩 핀셋 — 붉은 바 표시·켠 메일 업무는 마감·지연에
+    W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.wbClose(); W.switchTab('planner'); await sleep(1200);
+    var bars = function (id) { return D.querySelectorAll('#pb-' + id + ' .pb-row .rp-bar').length; };
+    chk(bars('due') === nm('due').length && bars('due') > 0 && !D.querySelector('#pb-due .pb-pinned'), '업무 줄마다 핀셋 바 — ' + bars('due'));
+    var mailRow = proj['LNW_ALPHA_27.0'].filter(function (r) { return /단가 문의/.test(r._origT1 || ''); })[0];
+    chk(nm('due').indexOf('고객 단가 문의') < 0, '핀셋 없는 메일 업무는 마감에 없음');
+    mailRow._알림 = true; await W.plannerBoardRefresh(); await sleep(500);
+    chk(nm('due').indexOf('고객 단가 문의') >= 0 && tile('due') === String(nm('due').length), '핀셋을 켠 메일 업무는 마감에 — ' + nm('due').join(', '));
+    var pinned = D.querySelector('#pb-due .pb-pinned');
+    chk(!!pinned && /단가 문의/.test(pinned.textContent) && !!pinned.querySelector('.rp-bar.on') && W.getComputedStyle(pinned.querySelector('.rp-bar')).backgroundColor !== 'rgb(223, 228, 233)', '켠 줄은 붉은 바·옅은 배경');
+    var keepS = mailRow._calcPlanTs; mailRow._calcPlanTs = day(-3).getTime(); await W.plannerBoardRefresh(); await sleep(500);
+    chk(nm('late').indexOf('고객 단가 문의') >= 0 && W._ganttIsOverdue(mailRow, ci) === true, '날짜가 지나면 지연에 — ' + nm('late').join(', '));
+    mailRow._알림 = false; await W.plannerBoardRefresh(); await sleep(500);
+    chk(nm('late').indexOf('고객 단가 문의') < 0 && W._ganttIsOverdue(mailRow, ci) === false, '핀셋을 끄면 빠짐');
+    mailRow._calcPlanTs = keepS; delete mailRow._알림;
+
+    // 열린 프로젝트 줄은 바를 눌러 켜고 끈다
+    var keepG = W.globalData, keepOpen = W.currentDriveFileName, keepLog = W.logChange, keepCi = W.colIdx; W.colIdx = ci;
+    W.globalData = proj['LNW_ALPHA_27.0']; W.currentDriveFileName = 'LNW_ALPHA_27.0.json'; W.logChange = function () {};
+    await W.plannerBoardRefresh(); await sleep(900);
+    var liveBar = D.querySelector('#pb-mail .pb-row .rp-bar.ps-pin-btn:not(.closed)');
+    chk(!!liveBar, '열린 프로젝트 업무의 바는 눌린다');
+    if (liveBar) {
+      var jumpedBefore = jumped.length;
+      liveBar.click(); await sleep(500);
+      chk(mailRow._알림 === true && nm('due').indexOf('고객 단가 문의') >= 0 && !!D.querySelector('#pb-mail .pb-pinned') && jumped.length === jumpedBefore && D.querySelector('.tab-panel.active').id === 'tab-planner', '바를 누르면 켜지고 마감에 바로 나타남(줄 이동은 안 함)');
+      D.querySelector('#pb-mail .pb-pinned .rp-bar').click(); await sleep(500);
+      chk(!mailRow._알림 && nm('due').indexOf('고객 단가 문의') < 0, '다시 누르면 꺼짐');
+    }
+    delete mailRow._알림; W.colIdx = keepCi; W.globalData = keepG; W.currentDriveFileName = keepOpen; W.logChange = keepLog; await W.plannerBoardRefresh(); await sleep(500);
+
+    // 🔦 누른 항목 — 상황판 줄 표시 + 간 자리 깜빡임
+    var keepLoad2 = W.dailyLoad, keepMonth2 = W.dailyLoadMonth, keepDay2 = W.dailyLoadDay;
+    W.dailyLoadDay = async function (d) { var o = await W.dailyLoad(d, 'me1'); return o ? [o] : []; };
+    W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.me1[yk] = 1; return by; };
+    W.dailyLoad = async function (d) { return d === yk ? { key: 'me1', name: '나', date: d, dayType: 'work', files: [], items: [{ name: '깜빡 업무 하나', project: 'LNW_ALPHA_27.0', next: '하나' }, { name: '깜빡 업무 둘', project: 'LNW_ALPHA_27.0', next: '둘' }] } : null; };
+    W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
+    var row2 = [].slice.call(D.querySelectorAll('#pb-note .pb-row')).filter(function (x) { return /업무 둘/.test(x.textContent); })[0];
+    row2.click(); await sleep(1500);
+    var picked = D.querySelectorAll('#pb-note .pb-row.pb-picked');
+    chk(picked.length === 1 && /업무 둘/.test(picked[0].textContent), '누른 줄에 표시 — ' + picked.length);
+    var tgt = D.querySelector('#daily-day-tbl tr.ui-picked');
+    chk(!!tgt && /깜빡 업무 둘/.test(tgt.textContent) && D.querySelectorAll('tr.ui-picked').length === 1, '열린 노트에서 같은 업무 줄이 깜빡이고 표시 — ' + (tgt ? tgt.textContent.slice(0, 40) : '없음'));
+    chk(!!tgt && W.getComputedStyle(tgt.cells[1]).boxShadow !== 'none', '표시가 실제로 칠해짐');
+    await W.plannerBoardRefresh(); await sleep(600);
+    chk(D.querySelectorAll('#pb-note .pb-row.pb-picked').length === 1, '다시 읽어도 누른 줄 표시가 남음');
+    // 남의 상황판에서 누르면 열람 창의 같은 줄
+    var stubView = W.dailyOpenView;
+    W.dailyOpenView = realView;
+    W.dailyLoadMonth = async function (d) { var by = { kim2: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.kim2[yk] = 1; return by; };
+    W.dailyLoad = async function (d, k) { return d === yk ? { key: 'kim2', name: '김철수', date: d, dayType: 'work', files: [], items: [{ name: '김 업무 앞', project: 'ZIT_BETA_32.0', next: '하나' }, { name: '김 업무 뒤', project: 'ZIT_BETA_32.0', next: '둘' }] } : null; };
+    W.dailyLoadDay = async function (d) { var o = await W.dailyLoad(d, 'kim2'); return o ? [o] : []; };
+    W.switchTab('daily'); W._dailyTabDate = yk; await W.dailyRenderTab(); await sleep(500);   // 하루 보기 캐시를 그 사람 것까지로
+    W.switchTab('planner'); await sleep(700); W._pboardSetWho('kim2'); await sleep(1800);
+    var kimRow = [].slice.call(D.querySelectorAll('#pb-note .pb-row')).filter(function (x) { return /김 업무 뒤/.test(x.textContent); })[0];
+    if (kimRow) kimRow.click(); await sleep(1500);
+    var vt = D.querySelector('#daily-view-modal tr.ui-picked');
+    chk(!!kimRow && !!vt && /김 업무 뒤/.test(vt.textContent), '남의 노트는 열람 창의 같은 줄이 깜빡임 — ' + (vt ? vt.textContent.slice(0, 40) : '없음'));
+    var vm = D.getElementById('daily-view-modal'); if (vm) vm.style.display = 'none';
+    W.dailyOpenView = stubView; W._pboardSetWho(''); await sleep(1500);
+    W.dailyLoad = keepLoad2; W.dailyLoadMonth = keepMonth2; W.dailyLoadDay = keepDay2; W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
 
     if (SHOT === 'scope') {
       W.switchTab('planner'); await sleep(900);

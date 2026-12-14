@@ -59,6 +59,7 @@
         try { if (typeof applyFilters === 'function') applyFilters(); } catch (e) { /* 간트 새로고침 실패가 보고 화면을 막지는 않는다 */ }
         var ps = document.getElementById('tab-psummary');
         if (ps && ps.classList.contains('active') && window._renderAiProjectSummaryBody) { try { window._renderAiProjectSummaryBody(); } catch (e) { /* 아래로 */ } }
+        if (typeof window._plannerRepaint === 'function') { try { window._plannerRepaint(); } catch (e) { /* 아래로 */ } }
         if (typeof window._dailyRepaint === 'function') { try { window._dailyRepaint(); } catch (e) { /* 아래로 */ } }
         var ap = document.getElementById('tab-alarm');
         if (ap && ap.classList.contains('active') && window.renderAlarmTab) { try { window.renderAlarmTab(); } catch (e) { /* 무시 */ } }

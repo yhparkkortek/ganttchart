@@ -506,7 +506,7 @@
         var byEnd = function (a, b) { return a.end - b.end || String(a.name).localeCompare(String(b.name)); };
         return {
             // 이번 주는 '남은 마감'(오늘부터), 고른 기간은 그 안에 마감인 것 모두(한 일 포함)
-            due: list.filter(function (x) { return !x.mail && (week ? x.end >= t0 && inRange(x.end) : inRange(x.end)); }).sort(byEnd),
+            due: list.filter(function (x) { return !(x.mail && window._ganttMailSkipped(x.row, x.ci)) && (week ? x.end >= t0 && inRange(x.end) : inRange(x.end)); }).sort(byEnd),   // 메일 행은 핀셋 켠 것만
             late: list.filter(function (x) { return !x.done && window._ganttIsOverdue && window._ganttIsOverdue(x.row, x.ci, t0) && (week || inRange(x.end)); }).sort(byEnd),
             mail: list.filter(function (x) { return x.mail && inRange(x.start); }).sort(function (a, b) { return b.start - a.start; })
         };
@@ -558,12 +558,22 @@
         if (_fold[k]) delete _fold[k]; else _fold[k] = 1;
         writeJson(FOLD_KEY, _fold); paint();
     };
+    // 🚩 [2026-12-14 사용자 "핀셋표시도 해줘"] 간트의 붉은 바 — 열린 프로젝트의 내 업무는 눌러서 켜고 끄고, 나머지는 표시만
+    function pinBar(x) {
+        var on = !!(x.row && x.row._알림);
+        if (!S.who && x.open && window._rr && (window.globalData || [])[x.idx] === x.row) return window._rr.barHtml([x.idx]);
+        return '<span class="rp-bar pb-pin-ro' + (on ? ' on' : '') + '" title="' + esc(on ? T('🚩 핀셋 켜짐 (간트 No. 칸의 붉은 바)', 'Pinned')
+            : T('핀셋 꺼짐 — 이 프로젝트를 열면 켤 수 있습니다', 'Not pinned')) + '"></span>';
+    }
+    window._plannerRepaint = function () { if (isActive() || isSplit()) paint(); };
+
     function taskRows(cardId, list, dateOf, red) {
         if (S.tasks === null) return empty(T('불러오는 중…', 'Loading…'));
         if (!list.length) return empty(T('없습니다.', 'Nothing.'));
         return grouped(cardId, list, function (x) { return x.project; }, function (x) {
             var n = _rows.push(x) - 1;
-            return '<div class="pb-row pb-click" onclick="window._pboardGo(' + n + ')" title="' + esc(x.name + ' — ' + x.project + T(' (누르면 그 프로젝트 간트의 그 줄로)', ' (open in Gantt)')) + '">'
+            return '<div class="pb-row pb-click rp-cell pb-pin' + (x.row && x.row._알림 ? ' pb-pinned' : '') + '" onclick="window._pboardGo(' + n + ')" title="' + esc(x.name + ' — ' + x.project + T(' (누르면 그 프로젝트 간트의 그 줄로)', ' (open in Gantt)')) + '">'
+                + pinBar(x)
                 + '<span class="pb-date' + (red ? ' pb-red' : '') + '">' + esc(dateOf(x)) + '</span>'
                 + '<span class="pb-name' + (x.done ? ' pb-done' : '') + '">' + esc(x.name) + '</span>'
                 + (x.done ? '<span class="pb-tag pb-tag-done">' + esc(T('한 일', 'Done')) + '</span>' : '') + '</div>';
@@ -609,7 +619,40 @@
     }
     window._pboardGo = function (n) { var x = _rows[n]; if (x) return openTask(x.project, x.name, x.idx); };
     // 노트 줄 = 그 날 일일 노트로(남의 것은 열람 창) · `G` 칩 = 간트의 그 업무로(2026-12-14 사용자 요청)
-    window._pboardNote = function (n) { var x = _notes[n]; if (x) window._pboardDay(x.date); };
+    window._pboardNote = function (n) {
+        var x = _notes[n]; if (!x) return;
+        window._pboardDay(x.date);
+        if (window._uiBlink) window._uiBlink(function () { return noteTarget(x.it); });
+    };
+    /** 열린 노트 화면(내 것 = 일일 노트 표, 남의 것 = 열람 창)에서 그 업무 줄 — 프로젝트까지 맞는 줄 먼저 */
+    function noteTarget(it) {
+        var root = document.getElementById(S.who ? 'daily-view-modal' : 'daily-day-tbl');
+        if (!root || !root.getClientRects().length && !S.who) return null;
+        var want = norm(it.name), pj = bare(it.project), byName = null;
+        var trs = root.querySelectorAll('tbody tr');
+        for (var i = 0; i < trs.length; i++) {
+            var b = trs[i].querySelectorAll('b');
+            for (var k = 0; k < b.length; k++) {
+                if (norm(b[k].textContent) !== want || !trs[i].getClientRects().length) continue;
+                if (!pj || trs[i].textContent.indexOf(pj.slice(0, 8)) >= 0) return trs[i];
+                byName = byName || trs[i];
+            }
+        }
+        return byName;
+    }
+    // 🔦 상황판에서 누른 줄 — 다시 그려도 표시가 남는다(어느 카드든 같은 길)
+    var _picked = '';
+    function rowKey(row) { var c = row.closest('section, .pb-card'); return ((c && c.id) || '') + '|' + row.textContent; }
+    function markPicked() {
+        var page = document.getElementById('planner-board-page'); if (!page) return;
+        [].forEach.call(page.querySelectorAll('.pb-row'), function (r) { r.classList.toggle('pb-picked', !!_picked && rowKey(r) === _picked); });
+    }
+    document.addEventListener('click', function (e) {
+        var row = e.target && e.target.closest ? e.target.closest('#planner-board-page .pb-row') : null;
+        if (!row) return;
+        _picked = rowKey(row);
+        setTimeout(markPicked, 0);   // 누른 일이 다시 그린 뒤에
+    }, true);
     window._pboardNoteAlarm = function (n) {
         var x = _notes[n]; if (!x) return;
         return window.openTaskReminder(x.it.name, [x.it.core, x.it.note, x.it.next].filter(Boolean).join('\n'), bare(x.it.project));
@@ -829,6 +872,7 @@
         paintWho();
         paintScope();
         paintPeriod();
+        setTimeout(markPicked, 0);
         var page = document.getElementById('planner-board-page');
         if (!page || !(isActive() || isSplit())) return;
         var b = buckets();

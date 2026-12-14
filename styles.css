@@ -3733,6 +3733,17 @@ body.tab-printing-mode #tab-print-area .summary-outer-box { background:none !imp
 .pb-tag-next { color: #1971c2; border-color: #1971c2; }
 .pb-g { flex-shrink: 0; width: 20px; height: 20px; min-height: 20px !important; padding: 0; font-size: 11px; font-weight: bold; font-family: inherit; color: var(--ui-accent, #00707d); background: #fff; border: 1px solid #cfd8e3; border-radius: 4px; cursor: pointer; }
 .pb-tag-done { color: #2b8a3e; border-color: #2b8a3e; }
+/* 🔦 누른 항목 — 상황판 줄(pb-picked)과 간 자리(ui-picked·ui-blink, js/83 `_uiBlink`). 바탕색 !important 규칙에 지지 않게 안쪽 그림자로 칠한다 */
+@keyframes ui-blink { 0%, 50%, 100% { box-shadow: inset 0 0 0 100vmax rgba(255,179,0,.42); } 25%, 75% { box-shadow: inset 0 0 0 100vmax rgba(255,179,0,0); } }
+tr.ui-picked > td { box-shadow: inset 0 0 0 100vmax rgba(255,193,7,.18); }
+tr.ui-blink > td { animation: ui-blink 1.2s ease-in-out 2; }
+.pb-row.pb-picked { box-shadow: inset 0 0 0 100vmax rgba(255,193,7,.22); animation: ui-blink 1.2s ease-in-out 1; }
+@media print { tr.ui-picked > td, .pb-row.pb-picked { box-shadow: none; } }
+.pb-row.pb-pin { padding-left: 14px !important; }
+.pb-row.pb-pinned { background-color: #e3f2fd; }   /* 핀셋 켠 줄 — 보고 표의 tr.rp-on 과 같은 옅은 색(팔레트는 js/21) */
+.rp-bar.pb-pin-ro { cursor: default; }
+.rp-bar.pb-pin-ro:not(.on):hover { background-color: #dfe4e9 !important; opacity: 1 !important; }
+.rp-bar.pb-pin-ro.on:hover { opacity: 1 !important; }
 .daily-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-line; }
 @media print { .daily-clamp { display: block; -webkit-line-clamp: unset; } }
 .pb-name.pb-done { color: #888; }

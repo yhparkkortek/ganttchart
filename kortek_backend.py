@@ -1876,6 +1876,7 @@ DAILY_BRIEF = {
     #    ① 어제 내가 적은 일일보고의 할 일·막힌 일 ② 팀원이 어제 적은 막힌 일(명단 `briefTeam` 켠 사람만)
     #    ③ **메일 발송일**이 마지막 근무일 이후인 내 메일 업무(js/62 `_psFactDate` 와 같은 날짜 규칙)
     #    ④ 진짜 마감 — 지연·오늘 마감·이번 주 마감, 메일 행은 셋 다에서 뺀다.
+    'pinnedMailCounts': True,       # 핀셋(`_알림`)을 켠 메일 행은 지연·마감에 넣는다 — 프런트 `_ganttMailSkipped`(js/04a)와 같이
     'skipMailRowsInDue': True,      # 오늘 마감·이번 주 마감에서도 메일 행을 뺀다(메일 행은 ③ 에서 따로)
     'showStartAndProgress': False,  # 옛 '오늘 시작'·'진행 중' 칸 — 노이즈의 주범이라 끔(켜면 예전처럼)
     'maxTextChars': 70,             # 한 줄 뒤에 붙는 할 일·막힌 일·To do 글 길이
@@ -2123,6 +2124,8 @@ def _brief_scan_project(doc, project):
         items.append({'name': name[:DAILY_BRIEF['maxNameChars']], 'project': project,
                       'start': s, 'end': e, 'status': status.strip(), 'who': who,
                       'mail': is_mail, 'mailDate': mail_date,
+                      # 🚩 메일 행이라 지연·마감에서 빼는가 — 핀셋(`_알림`)을 켠 것은 넣는다(프런트 `_ganttMailSkipped` 사본)
+                      'mailSkip': is_mail and not (DAILY_BRIEF.get('pinnedMailCounts', True) and obj.get('_알림')),
                       'todo': _brief_tag(_ctext, 'To do') if is_mail else '',
                       'core': _brief_tag(_ctext, '핵심내용') if is_mail else '',
                       'issue': _brief_tag(_ctext, '문제점') if is_mail else ''})
@@ -2214,11 +2217,11 @@ def _brief_text_for(member, items, today, errors, yesterday_written,
     #    ⚠️ 프런트 `GANTT_OVERDUE_POLICY`(js/04a)의 사본 — 한쪽만 고치면 화면과 텔레그램이 갈린다.
     late = [it for it in mine
             if it['end'] and it['end'] < today and it['status'] != '완료'
-            and not (skip_late and it.get('mail'))]
+            and not (skip_late and it.get('mailSkip'))]
     due_today = [it for it in mine if it['end'] == today and it['status'] != '완료'
-                 and not (skip_due and it.get('mail'))]
+                 and not (skip_due and it.get('mailSkip'))]
     week = [it for it in mine if it['end'] and today < it['end'] <= week_end and it['status'] != '완료'
-            and not (skip_due and it.get('mail'))]
+            and not (skip_due and it.get('mailSkip'))]
     # 📨 마지막 근무일(어제) 이후 들어온 내 메일 업무 — 주말·휴일에 온 것도 월요일 아침에 같이 보인다.
     new_mail = [it for it in mine if it.get('mail') and it.get('mailDate') and yday <= it['mailDate'] <= today]
     start_today, in_progress = [], []

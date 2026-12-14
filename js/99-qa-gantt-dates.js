@@ -299,7 +299,7 @@
             return out;
         };
         var open = leaves.filter(function (x) { return x.kind !== 'done'; });
-        var tasks = open.filter(function (x) { return !x.mail; });                    // 메일 행은 사건 — 지연·마감에선 뺀다(지연 판정과 같은 규칙)
+        var tasks = open.filter(function (x) { return !(x.mail && window._ganttMailSkipped(x.row, ci)); });   // 메일 행은 사건 — 지연·마감에선 뺀다(핀셋 켠 것은 넣음, 지연 판정과 같은 규칙)
         var blocked = open.filter(function (x) { return x.kind === 'blocked'; });
         var decision = open.filter(function (x) { return x.kind === 'decision'; });
         var late = tasks.filter(function (x) { return window._ganttIsOverdue ? window._ganttIsOverdue(x.row, ci, today) : (x.e && x.e < today); });
@@ -432,7 +432,7 @@
             else if (x.mc.core) facts.push({ x: x, t: x.mc.core });
             if (x.mc.todo && x.kind !== 'done') todos.push({ x: x, t: x.mc.todo });
         });
-        var tasks = leaves.filter(function (x) { return !x.mail; });
+        var tasks = leaves.filter(function (x) { return !(x.mail && window._ganttMailSkipped(x.row, src.ci || {})); });
         var doneWk = tasks.filter(function (x) { return x.kind === 'done' && inWk(x.e || x.s); });
         var blocked = leaves.filter(function (x) { return x.kind === 'blocked'; });
         var decision = leaves.filter(function (x) { return x.kind === 'decision'; });
@@ -1013,8 +1013,8 @@
                 tasks++; if (x.mail) mails++;
                 if (x.kind === 'done') done++; else open++;
                 if (x.kind === 'blocked') bl++; if (x.kind === 'decision') de++;
-                if (!x.mail && window._ganttIsOverdue && window._ganttIsOverdue(x.row, src.ci || {}, today)) late++;
-                if (rgDue && !x.mail && x.kind !== 'done' && x.e && x.e >= rgDue[0] && x.e <= rgDue[1]) due++;
+                if (window._ganttIsOverdue && window._ganttIsOverdue(x.row, src.ci || {}, today)) late++;
+                if (rgDue && !(x.mail && window._ganttMailSkipped(x.row, src.ci || {})) && x.kind !== 'done' && x.e && x.e >= rgDue[0] && x.e <= rgDue[1]) due++;
                 if (rgDue && x.mail && x.kind !== 'done' && x.e && x.e >= rgDue[0] && x.e <= rgDue[1]) dueMail++;   // 마감 목록(꼬리 질문)은 메일 업무도 보여 주므로 따로 센다
                 if (rgDue && x.mail) { var md = x.row._mailRaw && x.row._mailRaw.date ? day0(new Date(String(x.row._mailRaw.date).replace(' ', 'T'))).getTime() : x.s; if (md && md >= rgDue[0] && md <= rgDue[1]) mailsIn++; }
             });
@@ -1387,7 +1387,7 @@
                 // 📆 "OBSIDIAN 27 이번 주 일정" — 그 기간에 걸친(시작~마감이 겹치는) 끝나지 않은 업무, 메일 행은 사건이라 뺀다
                 hit = !done && !!(s || e) && (s || e) <= hi && (e || s) >= lo;
                 // [2026-12-10 실측] "STELLAR 이번 주 회의 일정 있어?" — 회의는 메일로 들어온 행이라 0건. 찾을 말이 있으면 메일 행도 넣는다
-                if (hit && isMail && P.skipMailRows && !(parsed.kw && parsed.kw.length) && !parsed.person && !parsed.withMail) { hit = false; mailSkipped++; }   // [2026-12-14] 사람의 그 기간 일 — 메일 업무가 곧 그 사람의 일이다(실측: 조익현 지난주 47건을 빼고 0건)
+                if (hit && isMail && window._ganttMailSkipped(row, ci) && !(parsed.kw && parsed.kw.length) && !parsed.person && !parsed.withMail) { hit = false; mailSkipped++; }   // [2026-12-14] 사람의 그 기간 일 — 메일 업무가 곧 그 사람의 일이다(실측: 조익현 지난주 47건을 빼고 0건)
 } else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {

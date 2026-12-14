@@ -52,6 +52,27 @@
         setTimeout(function () { el.style.boxShadow = prev[1]; el.style.transition = prev[0]; }, 1600);
     }
 
+    // 🔦 [2026-12-14 사용자 "내가 누른 항목이 뭔지 알 수 있게 — 기본 기능"] 누른 항목이 **간 자리**를 깜빡이고 표시를 남긴다.
+    //    `find()` 가 그 줄(칸)을 줄 때까지 기다린다(읽는 중일 수 있다). 다시 그려지면 깜빡이는 동안은 다시 칠한다.
+    var _blinkRun = 0;
+    function blink(find, opt) {
+        var o = opt || {}, wait = o.waitMs || 8000, hold = o.holdMs || 2600, t0 = Date.now(), first = 0, last = null, run = ++_blinkRun;
+        [].forEach.call(document.querySelectorAll('.ui-blink, .ui-picked'), function (x) { x.classList.remove('ui-blink', 'ui-picked'); });
+        (function tick() {
+            if (run !== _blinkRun) return;   // 다른 것을 눌렀다
+            var el = null; try { el = find(); } catch (e) { /* 아직 없다 */ }
+            if (el && el !== last) {
+                if (!first) first = Date.now();
+                last = el;
+                el.classList.add('ui-picked', 'ui-blink');
+                try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* 무시 */ }
+            }
+            if (first ? Date.now() - first < hold : Date.now() - t0 < wait) setTimeout(tick, 150);
+            else if (last) last.classList.remove('ui-blink');   // 표시(`ui-picked`)는 남긴다
+        })();
+    }
+    window._uiBlink = blink;
+
     /** 연 자리로. 되돌릴 게 있었으면 true. */
     function restore(ctx) {
         if (!ctx) return false;

@@ -232,6 +232,7 @@ window.openNoticeModal = async function(id) {
     window._alarmSectionsOpen(['nm-sec-content', 'nm-sec-send', 'nm-sec-recip']);   // 📂 구역은 늘 펼친 채로 연다
 
     window._nmPersonal = false;   // ⏰ 업무 알람(나에게)만 true — openTaskReminder·규칙 고치기가 켠다
+    window._nmSetKind(false);
 
     // 커스텀 D-day 초기화
     window._nmCustomDays = [];
@@ -599,6 +600,19 @@ window._nmSaveRecurRule = async function() {
     }
 };
 
+/** 같은 창을 '업무 알람' 모양으로 — 글은 업무로, D-day(브라우저 공지 목록에 저장되는 길)는 숨긴다 */
+window._nmSetKind = function (reminder) {
+    const en = window._currentLang === 'en';
+    [['nm-sec-content-label', '📝 업무 내용', '📝 Task'], ['nm-lbl-title', '제목 *', 'Title *'], ['nm-lbl-body', '내용 *', 'Content *']].forEach(([id, ko, eng]) => {
+        const el = document.getElementById(id); if (!el) return;
+        if (reminder) { if (el.dataset.nmOrig == null) el.dataset.nmOrig = el.textContent; el.textContent = en ? eng : ko; }
+        else if (el.dataset.nmOrig != null) { el.textContent = el.dataset.nmOrig; delete el.dataset.nmOrig; }
+    });
+    const dd = document.getElementById('nm-mode-dday');
+    if (dd && dd.closest('label')) dd.closest('label').style.display = reminder ? 'none' : '';
+    if (reminder) document.getElementById('notice-modal-title').textContent = en ? '⏰ Task reminder' : '⏰ 업무 알람';
+};
+
 // ── ⏰ 손으로 적은 업무의 알람(2026-12-14 사용자 요청) ────────────────────────
 //    간트 행이 없는 업무는 핀셋 알람을 걸 수 없다 → 공지 등록 창을 업무 내용·나로 채워 연다(기간·반복).
 window._nmMe = function () {
@@ -615,12 +629,19 @@ window.openTaskReminder = async function (name, text, project) {
         const r = await fetch(`${MAIL_SERVER}/schedule`, { signal: AbortSignal.timeout(3000) });
         if (r.ok) {
             window._scheduleRules = (await r.json()).rules || [];
-            const hit = window._scheduleRules.find(x => x.type === 'notice' && x.personal && x.title === title);
-            if (hit) return window.openScheduleRuleEditModal(hit.id);
+            // 옛 백엔드에서 저장한 것은 personal 이 없다 — 같은 제목이면 고치고, 저장하면 personal 이 붙는다
+            const hit = window._scheduleRules.find(x => x.type === 'notice' && x.title === title);
+            if (hit) {
+                await window.openScheduleRuleEditModal(hit.id);
+                window._nmPersonal = true;
+                setTimeout(() => window._nmSetKind(true), 0);
+                return;
+            }
         }
     } catch (e) { /* 저장할 때 다시 알린다 */ }
     await window.openNoticeModal();
     window._nmPersonal = true;
+    window._nmSetKind(true);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
     const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const now = new Date();
@@ -637,7 +658,6 @@ window.openTaskReminder = async function (name, text, project) {
     const me = window._nmMe();
     if (me.email || me.telegramId) window._nmAddRecipientRow(me.name, me.email, me.telegramId, !!me.email, !!me.telegramId);
     else if (window.showToast) window.showToast(window._t('주소록에서 내 메일·텔레그램을 찾지 못했습니다. 받는 사람을 추가하세요.', 'Add a recipient — your address was not found.'), 'warning', 6000);
-    document.getElementById('notice-modal-title').textContent = window._currentLang === 'en' ? '⏰ Task reminder' : '⏰ 업무 알람';
 };
 /** 저장 뒤 안내 — 옛 백엔드(업무 알람을 모름)에서 '공지 메일' 이 꺼져 있으면 안 나간다고 알린다 */
 window._nmReminderSaved = async function (data) {
@@ -704,7 +724,7 @@ window.renderScheduleRuleTable = function() {
         const timeLabel = _en
             ? `${r.hourStart||'09:00'}~${r.hourEnd||'21:00'} (every ${r.hourInterval||1}h)`
             : `${r.hourStart||'09:00'}~${r.hourEnd||'21:00'} (${r.hourInterval||1}h마다)`;
-        const typeLabel = r.type === 'alarm' ? (_en ? 'Task Alarm' : '업무 알람') : (_en ? 'Notice' : '공지');
+        const typeLabel = (r.type === 'alarm' || r.personal) ? (_en ? 'Task Alarm' : '업무 알람') : (_en ? 'Notice' : '공지');
         const isOn = r.enabled !== false;
         const onTitle  = _en ? '🟢 On — click to turn off' : '🟢 켜짐 — 클릭하여 끄기';
         const offTitle = _en ? '🔴 Off — click to turn on' : '🔴 꺼짐 — 클릭하여 켜기';
@@ -759,6 +779,7 @@ window.openScheduleRuleEditModal = async function(ruleId) {
 
     await window.openNoticeModal(); // 신규 등록 상태로 모달 초기화(리셋)부터 시작
     window._nmPersonal = !!rule.personal;
+    if (rule.personal) setTimeout(() => window._nmSetKind(true), 0);   // 아래에서 제목을 '공지 규칙' 으로 적은 뒤에
 
     document.getElementById('nm-title').value = rule.title || '';
     document.getElementById('nm-body').value  = rule.message || '';

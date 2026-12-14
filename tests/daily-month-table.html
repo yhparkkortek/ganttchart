@@ -171,9 +171,15 @@ f.onload = async function () {
     chk(posted.length === 1 && posted[0].personal === true && posted[0].type === 'notice' && posted[0].dayInterval === 1 && posted[0].hourStart === '09:00', '저장하면 나에게 가는 규칙 — ' + JSON.stringify(posted[0] || {}).slice(0, 80));
     bells = [].slice.call(D.querySelectorAll('#daily-day-tbl .mail-chip[data-n]'));
     bells[0].click(); await sleep(900);
+    var ttl = function (id) { return (D.getElementById(id) || {}).textContent || ''; };
+    var ddShown = function () { return D.getElementById('nm-mode-dday').closest('label').style.display !== 'none'; };
     chk(v('nm-schedule-rule-id') === 'r1' && W._nmPersonal === true, '같은 업무는 있던 알람을 고친다 — ' + v('nm-schedule-rule-id'));
+    chk(/업무 알람/.test(ttl('notice-modal-title')) && /업무 내용/.test(ttl('nm-sec-content-label')) && !ddShown(), '창이 업무 알람 모양(공지 글·D-day 없음) — ' + ttl('notice-modal-title') + ' / ' + ttl('nm-sec-content-label'));
     W.closeNoticeModal();
-    await W.openNoticeModal(); chk(W._nmPersonal === false, '보통 공지 등록은 그대로');
+    delete rules[0].personal; bells[0].click(); await sleep(900);
+    chk(v('nm-schedule-rule-id') === 'r1' && W._nmPersonal === true && /업무 알람/.test(ttl('notice-modal-title')) && rules.length === 1, '옛 백엔드에서 저장한 알람도 고쳐서 저장(두 번 안 생김)');
+    W.closeNoticeModal();
+    await W.openNoticeModal(); chk(W._nmPersonal === false && ddShown() && /공지 내용/.test(ttl('nm-sec-content-label')), '보통 공지 등록은 그대로');
     W.closeNoticeModal(); W.fetch = keepFetch;
 
     W._ft.reset('daily-month'); W._dailyView = 'day'; W._dailyMonthGridOpen = false;

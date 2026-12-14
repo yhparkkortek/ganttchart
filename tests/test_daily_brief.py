@@ -275,6 +275,15 @@ m10 = my_msg()[0] if my_msg() else ''
 ok('스위치를 끄면 메일 행도 지연에 든다', '밀린 메일 건' in m10, m10[:260])
 B.DAILY_BRIEF['skipMailRowsInLate'] = True
 
+# [2026-12-14 사용자 결정] 핀셋(`_알림`)을 켠 메일 행은 지연에 든다 (프런트 `_ganttMailSkipped` 와 같은 규칙)
+_pin = row(1, '핀셋 켠 메일 건', 'PM', D(-30), D(-20), '진행', MAIL)
+_pin['_알림'] = True
+PPIN = project_doc([_pin, row(1, '핀셋 없는 메일 건', 'PM', D(-30), D(-20), '진행', MAIL)], META)
+reset([('PINP.json', PPIN, None)])
+B._daily_brief_tick(force=True)
+m11 = my_msg()[0] if my_msg() else ''
+ok('핀셋 켠 메일 행은 지연에 든다', '핀셋 켠 메일 건' in m11 and '핀셋 없는 메일 건' not in m11, m11[:260])
+
 B.BRIEF_ROLE_FIELD.update(saved_rf)
 
 # ══ 🔧 [2026-11-17] "브리핑은 오는데 업무 정리는 안 온다" — 기간이 길어서(끝나는 날이

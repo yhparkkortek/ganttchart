@@ -711,6 +711,7 @@ window._mailAiStatus = function (aiValue) {
 };
 window.GANTT_OVERDUE_POLICY = window.GANTT_OVERDUE_POLICY || {
     skipMailRows: true,                  // 메일에서 들어온 행은 '지연' 으로 세지 않는다
+    pinnedMailCounts: true,              // 단, 핀셋을 켠 메일 행은 사람이 챙기는 업무라 마감·지연에 넣는다(2026-12-14 사용자 결정)
     doneWords: ['완료', 'Done']          // 이 상태면 끝난 것
 };
 
@@ -739,8 +740,15 @@ window._ganttIsOverdue = function (row, ci, nowTs) {
     if (end >= t0) return false;
     var st = (ci && ci.status != null && ci.status !== -1) ? String(row[ci.status] || '').trim() : '';
     if ((P.doneWords || []).indexOf(st) >= 0) return false;
-    if (P.skipMailRows && window._ganttRowIsMail(row, ci)) return false;
+    if (window._ganttMailSkipped(row, ci)) return false;
     return true;
+};
+
+/** 메일 행이라 마감·지연에서 빼는가 — 핀셋(`row._알림`)을 켠 것은 넣는다. ⚠️ 백엔드 아침 브리핑에 같은 규칙의 사본이 있다 */
+window._ganttMailSkipped = function (row, ci) {
+    var P = window.GANTT_OVERDUE_POLICY || {};
+    if (!P.skipMailRows || !window._ganttRowIsMail(row, ci)) return false;
+    return !(P.pinnedMailCounts !== false && row && row._알림);
 };
 
 // 🌐 [2026-11-25] 두 언어를 같이 싣는 글자 — **한 번 만들어 두고 다시 쓰는 모달**용. 만들 때의 언어로 보이고,
