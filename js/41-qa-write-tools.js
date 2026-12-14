@@ -538,6 +538,9 @@
             if (meE) v.args.cc = String(v.args.cc).split(',').map(function (x) { return x.trim(); })
                 .filter(function (x) { return x && x.toLowerCase() !== meE.toLowerCase(); }).join(', ');
         }
+        // 👥 [2026-12-14 실측] "그 이슈 담당자한테 확인 메일 초안" 의 참조에 메일 스레드 사람 13명이 통째로 들어갔다 —
+        //    참조·전체 답장·모두에게를 말하지 않았으면 참조를 비운다(새로 쓰는 확인 메일은 그 사람에게만)
+        if (tool.id === 'gw_mail_send' && context && v.args.cc && !/참조|cc\b|전체\s*(답장|회신)|모두(에게|한테)|다\s*같이|관련자/i.test(String(context.question || ''))) v.args.cc = '';
         // 🧾 [2026-12-14 실측] "그 이슈 담당자한테 확인 메일 초안" — 받는 사람에 주소가 아니라 'k' 가 들어가 "지어낸 주소" 경고로 끝났다.
         //    주소가 아닌 받는 사람은 조회 결과·질문에 나온 이름이고 주소록에 한 사람이면 그 주소로 바꾸고, 아니면 이름을 물어본다
         if (tool.id === 'gw_mail_send' && context) {
