@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- 📄 기안 작성 — 문서 모양 창이 주 창인지(js/105, 2026-12-14 "오른쪽 보기로 하고 기능은 모두 흡수")
+     실행: chrome --headless=new --allow-file-access-from-files --virtual-time-budget=4000 --dump-dom file:///…/tests/approval-docview.html
+           (화면 보기: ?shot=1 로 열고 --screenshot)
+     진짜: js/105 전부(문서 그리기·고치기·단추 옮기기·표 숨기기). 가짜: js/47 의 표 창 껍데기(같은 id)와 /gw/approval/body-html fetch,
+     임시저장 `_apvApply`(입력칸 값을 읽기만). 결과는 #out 에 "PASS n/m". -->
+<html><head><meta charset="utf-8"></head><body>
+<pre id="out">running</pre>
+<script>
+// ── js/47 표 창 껍데기(같은 id·같은 구조) ──
+window._apvPending = null;
+function fakeTableWindow(rows) {
+    var ov = document.getElementById('apv-overlay');
+    if (!ov) {
+        ov = document.createElement('div'); ov.id = 'apv-overlay'; ov.style.cssText = 'display:flex; position:fixed; inset:0;';
+        ov.innerHTML = '<div id="apv-box"><div id="apv-head"><span id="apv-title"></span><button onclick="window._apvClose()">✕</button></div>'
+            + '<div id="apv-body"></div><div><span id="apv-warn">일부러 비운 칸 1개</span><span><button onclick="window._apvClose()">취소</button> '
+            + '<button id="apv-apply" onclick="window._apvApply()">✅ 이대로 임시저장</button></span></div></div>';
+        document.body.appendChild(ov);
+    }
+    ov.style.display = 'flex';
+    document.getElementById('apv-body').innerHTML = rows.map(function (r, i) { return '<input id="apv-v-' + i + '" value="' + r.value + '">'; }).join('')
+        + '<div id="apv-notes"><div>원본 첨부 4건은 가져오지 않습니다 — 새로 올려주세요.</div><pre>본문 원문</pre></div>';
+}
+window._apvClose = function () { var o = document.getElementById('apv-overlay'); if (o) o.style.display = 'none'; window._apvPending = null; };
+window._applied = null;
+window._apvApply = function () { window._applied = window._apvPending.rows.map(function (r, i) { return document.getElementById('apv-v-' + i).value; }); };
+var ROWS = [
+    { label: '제목', value: '프로젝트코드 등록신청서[LNW>S32>LOWER]', srcValue: '프로젝트코드 등록신청서[LNW>S32>TOPPER]', from: '프로젝트', kind: 'app', isSubject: true },
+    { label: '프로젝트 명칭', value: 'LNW>S32>LOWER', srcValue: 'LNW>S32>TOPPER', from: '프로젝트 › 프로젝트명', kind: 'app' },
+    { label: '프로젝트 코드', value: '', srcValue: 'G261008', from: '비움', kind: 'blank' },
+    { label: '개발팀장', value: '박성준', srcValue: '박성준', from: '원본 기안', kind: 'source' },
+    { label: '숨은 칸', value: '새 값', srcValue: '옛 값', from: '프로젝트', kind: 'app' },
+    { label: '다른 칸', value: '같음', srcValue: '같음', from: '원본 기안', kind: 'source' }
+];
+window.apvComposeFrom = async function () {
+    window._apvPending = { docNum: 'RD3-2603-028', docId: '12345', form: '프로젝트코드 등록 신청서', rows: ROWS, src: { attachments: [1, 2, 3, 4] }, ctx: {} };
+    fakeTableWindow(ROWS);
+};
+var GW_HTML = '<h2>프로젝트코드 등록신청서</h2><table>'
+    + '<tr><td class="subjectColumn">제 목</td><td><span data-dsl="{{text:subject}}">프로젝트코드 등록신청서[LNW>S32>TOPPER]</span></td></tr>'
+    + '<tr><td class="subjectColumn">프로젝트 명칭</td><td><span data-id="editorForm_1">LNW>S32>TOPPER</span></td></tr>'
+    + '<tr><td class="subjectColumn">프로젝트 코드</td><td><span data-id="editorForm_2">G261008</span></td></tr>'
+    + '<tr><td class="subjectColumn">개발팀장</td><td>박성준</td></tr>'
+    + '<tr><td class="subjectColumn">다른 칸</td><td><a href="javascript:alert(1)" onclick="alert(2)">같음</a><script>window.__evil=1<\/script></td></tr></table>';
+var _origFetch = window.fetch;
+window.fetch = function (u) {
+    if (/\/gw\/approval\/body-html/.test(String(u))) return Promise.resolve(new Response(JSON.stringify({ ok: true, html: GW_HTML }), { headers: { 'Content-Type': 'application/json' } }));
+    return Promise.reject(new Error('blocked ' + u));
+};
+</script>
+<script src="../js/105-approval-docview.js"></script>
+<script>
+(async function () {
+    var res = [], ok = function (c, m) { res.push((c ? 'ok   ' : 'FAIL ') + m); };
+    var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    for (var n = 0; n < 40 && !window.apvComposeFrom._docviewWrapped; n++) await wait(100);
+    ok(window.apvComposeFrom._docviewWrapped, '입구를 감쌌다');
+    await window.apvComposeFrom();
+    for (n = 0; n < 40 && !document.querySelector('#apvdoc-foot #apv-apply'); n++) await wait(100);
+    var sr = document.getElementById('apvdoc-doc').shadowRoot;
+    ok(!!sr && !!sr.querySelector('h2'), '문서 모양이 그려졌다');
+    ok(document.getElementById('apv-overlay').style.display === 'none', '표 창은 숨겨졌다');
+    ok(!!document.querySelector('#apvdoc-btnslot #apv-apply'), '임시저장 단추가 문서 창 아래 줄로 왔다');
+    ok(!!document.querySelector('#apvdoc-warnslot #apv-warn'), '경고 글자가 문서 창 아래 줄로 왔다');
+    var eds = sr.querySelectorAll('[data-apvi][contenteditable]');
+    ok(eds.length === 5, '문서 안 고칠 수 있는 칸 5개 — 숨은 칸만 빠짐 (' + eds.length + ')');
+    var code = sr.querySelector('[data-apvi="2"]');
+    ok(code && /apvd-blank/.test(code.className) && code.textContent === '', '비운 칸은 점선·빈 글자(자리표시는 ::before)');
+    ok(!sr.querySelector('script') && !window.__evil && !sr.querySelector('[onclick]') && !sr.querySelector('a[href]'), '스크립트·on*·링크 주소 제거');
+    // 문서 칸에서 고치기 — 실제 입력 이벤트로
+    code.focus();
+    ok(/출처/.test(document.getElementById('apvdoc-src').textContent) && /비움/.test(document.getElementById('apvdoc-src').textContent), '커서 칸의 출처가 위 줄에 보인다');
+    code.textContent = 'G269999';
+    code.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
+    ok(document.getElementById('apv-v-2').value === 'G269999', '문서에서 고친 값이 숨은 표 입력칸으로 갔다');
+    code.blur();
+    ok(/apvd-chg/.test(code.className), '고친 뒤 노랑(바뀜) 표시');
+    // 문서에 자리가 없는 칸은 아래 표에서
+    var x = document.querySelector('#apvdoc-extra input[data-apvx="4"]');
+    ok(!!x, '자리가 없는 바뀐 칸(숨은 칸)이 문서 아래에 나온다');
+    x.value = '사람 값'; x.dispatchEvent(new Event('input', { bubbles: true }));
+    ok(document.getElementById('apv-v-4').value === '사람 값', '아래 칸에서 고친 값도 숨은 표로 갔다');
+    ok(/첨부 4건/.test(document.getElementById('apvdoc-extra').textContent) && !document.querySelector('#apvdoc-extra pre'), '첨부 안내는 옮기고 본문 원문(pre)은 뺐다');
+    // 표로 보기 토글
+    window.apvDocToggleTable();
+    ok(document.getElementById('apv-overlay').style.display === 'flex', '📋 표로 보기 = 표 창이 다시 보인다');
+    window.apvDocToggleTable();
+    ok(document.getElementById('apv-overlay').style.display === 'none', '다시 누르면 숨는다');
+    // 임시저장은 js/47 그대로 — 단추를 눌러 입력칸 값을 읽는다
+    document.getElementById('apv-apply').click();
+    ok(window._applied && window._applied[2] === 'G269999' && window._applied[4] === '사람 값', '임시저장이 문서에서 고친 값을 쓴다');
+    // 닫기 = 둘 다 닫고 단추는 표 창으로 돌아간다
+    window._apvClose();
+    ok(document.getElementById('apvdoc-overlay').style.display === 'none' && document.getElementById('apv-overlay').style.display === 'none', '닫기 = 두 창 다 닫힘');
+    ok(!!document.querySelector('#apv-box #apv-apply'), '단추는 표 창으로 돌아갔다');
+    // 문서를 못 받으면 표 창이 주 창 그대로
+    window.fetch = function () { return Promise.resolve(new Response('{"ok":false,"message":"404"}', { headers: { 'Content-Type': 'application/json' } })); };
+    await window.apvComposeFrom();
+    window._apvPending.docId = '99999';
+    await window.apvDocViewOpen(); await wait(400);
+    ok(document.getElementById('apv-overlay').style.display === 'flex' && !!document.querySelector('#apv-box #apv-apply'), '문서를 못 받으면 표 창이 그대로·단추도 표 창');
+    var pass = res.filter(function (s) { return s.indexOf('ok') === 0; }).length;
+    if (!/shot=1/.test(location.search)) document.getElementById('out').textContent = 'PASS ' + pass + '/' + res.length + '\n' + res.join('\n');
+    else { window._apvClose(); window.fetch = function (u) { return Promise.resolve(new Response(JSON.stringify({ ok: true, html: GW_HTML }), { headers: { 'Content-Type': 'application/json' } })); }; await window.apvComposeFrom(); }
+})();
+</script>
+</body></html>

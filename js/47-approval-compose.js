@@ -856,6 +856,8 @@
         var miss = p.rows.filter(function (r) { return r.kind === 'miss'; }).length;
         var blank = p.rows.filter(function (r) { return r.kind === 'blank'; }).length;
         var chk = (p.src.checks || []);
+        // 📄 [2026-12-14] 아래 안내들은 #apv-notes 로 묶는다 — 문서 모양 창(js/105)이 그대로 옮겨 보여 준다.
+        html += '<div id="apv-notes">';
         html += '<div style="margin-top:8px; font-size:11px; color:#666;">'
             + _esc(_t('체크 항목은 원본 그대로 들어갑니다: ', 'Checkboxes copied as-is: ')) + (chk.length ? _esc(chk.join(', ')) : '-')
             + '</div>';
@@ -929,6 +931,7 @@
                 + ' border-radius:4px; font-size:11px; line-height:1.5; max-height:220px; overflow:auto;'
                 + ' white-space:pre-wrap; word-break:break-word;">' + _esc(_bodyTxt.slice(0, 4000)) + '</pre>';
         }
+        html += '</div>';   // #apv-notes
         document.getElementById('apv-body').innerHTML = html;
         document.getElementById('apv-warn').textContent =
             (miss ? _t('프로젝트에서 못 찾은 칸 ' + miss + '개', miss + ' field(s) not found') : '')
