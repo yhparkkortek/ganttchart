@@ -498,7 +498,7 @@
     }
     function _qaUnknownEmails(csv, known) {
         return String(csv || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean)
-            .filter(function (addr) { return !known[addr.toLowerCase()]; });
+            .filter(function (addr) { var m = addr.match(/[\w.+-]+@[\w-]+\.[\w.-]+/); return !known[(m ? m[0] : addr).toLowerCase()]; });   // "Jun Kim <a@b>" 모양도 주소만 대조
     }
     // 📖 [2026-11-18 사용자 요청 "읽기 답변도 고쳐줘"] gw_mail_send(쓰기) 는 위에서 막았지만,
     //    **읽기 전용** 질문("주소록에서 박용훈 찾아줘")도 AI가 조회 결과와 다른 주소를 요약
