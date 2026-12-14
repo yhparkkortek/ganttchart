@@ -128,6 +128,8 @@
         if (!s || s.length > 60 || P.other.test(s) || !(P.task.test(s) || /핀셋|막힌\s*일|막혀\s*있는|blocked|결정\s*[·/]?\s*요청|결정\s*대기|요청\s*대기|결정\s*해야|결정할\s*(것|거|일|업무)/i.test(s)) || P.judge.test(s)) return null;
         // 📔 [2026-12-11 실측] "박용훈이 이번 주 일일보고에 쓴 막힌 일" — 간트에서 찾아 0건. 일일보고는 일일보고 도구(qa_daily_*)로
         if (/일일\s*(업무\s*)?보고|데일리\s*리포트|daily\s*report/i.test(s)) return null;
+        // 📔 [2026-12-15 실측] "어제 내가 한 일 정리해줘" — 하루치 '한 일' 은 일일 노트 도구로(간트 진행 업무를 늘어놓지 않게)
+        if (/(어제|오늘|그제|그저께|금일)\s*(내가\s*)?(한\s*일|했던\s*일|처리한\s*일|한\s*업무)/.test(s)) return null;
         // [2026-12-11 실측] "팀원들 이번 주 막힌 일" — 열린 프로젝트 간트만 보고 0건. 팀원 단위는 팀 일일보고 도구로
         if (/팀원|우리\s*팀|팀\s*전체|team\s*members/i.test(s)) return null;
         // 🚚 [2026-12-11 실측] "SHUFFLER 4.3 이번 달 출하 일정" — 간트 업무 이름에 '출하' 가 없어 0건. 출하·출고 일정은 샘플 출고 이력·메일까지 보는 도구 경로로
@@ -1776,6 +1778,8 @@
         topicStop: /^(몇|몇건|몇개|몇통|건이야|개야|통이야|건인지|건이나|불량|이슈|문제|건|메일|중에|중|가운데|에서|들어온|받은|온|요청사항|요청|요구사항|사항|관련|관련된|최근|요즘|최신|내용|얘기|건|알려|알려줘|정리|정리해줘|요약|요약해줘|뭐|뭐야|있어|좀|줘|해줘|보여|보여줘|프로젝트|이번|지난|주|달|고객|외부|사외)$/,
         not: /그룹웨어|메일함|받은\s*편지|안\s*읽|읽지\s*않|오늘\s*받은|어제\s*받은|보낸\s*메일|답장|회신|전달|초안|써\s*줘|작성|발송|보내/,
         defN: 5, maxN: 20,
+        topicSyn: { '바뀐': ['변경', '바뀌', '바꿔', '변동', '연기', '조정', '앞당', '늦춰', '지연', 'change', 'delay', 'reschedule', 'postpone'], '바뀌': ['변경', '변동', '연기', '조정', 'change'],
+                    '변경': ['바뀐', '바뀌', '변동', 'change'], '일정': ['스케줄', 'schedule', '납기', '날짜', 'eta', 'etd'], '지연': ['delay', '늦어', '연기'], '견적': ['quotation', 'quote', 'rfq'] },
         // 👥 [2026-12-10 실측] "STELLAR 최근 고객 메일 요약해줘" 가 사내 메일(최종석→조일국 등)까지 5통을 냈다 — 이 말이면 보낸 사람이 사외인 메일만
         extRe: /고객|바이어|외부|사외|customer|buyer/i,
         selfDomains: ['kortek.co.kr', 'kortek.com'],
@@ -1853,7 +1857,9 @@
                 if (need.length) { var hay = (String(content) + ' ' + (mr.subject || '')).toLowerCase(); if (!need.every(function (w) { return hay.indexOf(w) >= 0; })) continue; }
                 if (pp.topic && pp.topic.length) {   // 주제 말이 모두 든 메일만 — 3글자 이하 영문은 낱말 경계로('UL' 이 'SCHEDULE' 에 안 걸리게)
                     var th = (String(content) + ' ' + (mr.subject || '') + ' ' + String(mr.body2000 || '')).toLowerCase();
-                    if (!pp.topic.every(function (w) { return /^[a-z0-9]{1,3}$/.test(w) ? new RegExp('(^|[^a-z0-9])' + w + '([^a-z0-9]|$)').test(th) : th.indexOf(w) >= 0; })) continue;
+                    // [2026-12-15 실측] "STELLAR 이번 주 고객 메일 중 일정 바뀐 내용" — 메일엔 '바뀐' 대신 변경·연기·조정이라 써서 0통. 같은 뜻 말은 QA_PROJECT_MAIL.topicSyn(데이터)
+                    var TS = window.QA_PROJECT_MAIL.topicSyn || {};
+                    if (!pp.topic.every(function (w) { var alts = [w].concat(TS[w] || []); return alts.some(function (a) { return /^[a-z0-9]{1,3}$/.test(a) ? new RegExp('(^|[^a-z0-9])' + a + '([^a-z0-9]|$)').test(th) : th.indexOf(a) >= 0; }); })) continue;
                 }
                 var key = (window.mailKeyOf && mr && (mr.key || mr.subject)) ? window.mailKeyOf(mr) : (mc.source || String(content).split('\n')[0]);
                 var d = window._psFactDate ? window._psFactDate(row, content, ci) : null;
@@ -1896,7 +1902,7 @@
             L.push('📧 **' + cell(src.label) + '** ' + rgTxt + (pp.topic && pp.topic.length ? '"' + pp.topic.join(' ') + '" ' : '') + (pp.cust ? T('고객사가 보낸 ', 'from customer ') : pp.ext ? T('사외(고객·협력사) ', 'external ') : '') + T(rg ? '메일 ' : '최근 메일 ', 'recent mails ') + (rg && arr.length > pp.n ? arr.length + T('통 중 최신 ', ' — latest ') + pp.n : Math.min(pp.n, arr.length)) + T('통 (' + '간트에 들어온 메일 ' + allN + '통 중, ' + (pp.oldest ? '메일 날짜 오래된 순' : '메일 날짜 최신순') + ')', ' of ' + arr.length) + (src.open ? '' : T(' — 그 프로젝트 파일에서', ' — from its file')), '');
             if (pp.unreplied) L.push(T('↩ 우리 쪽(사내 주소) 회신이 간트에 없는 메일만 — 회신 확인된 ' + repliedN + '통은 뺐습니다(제목으로 맞춤, 간트에 안 들어온 회신은 모릅니다).', '↩ Only mails without our reply in the Gantt.'));
             if (pp.count && arr.length) L.push(T('▶ ' + (rg ? pp.period.ko + ' ' : '') + '메일 **' + arr.length + '통**' + (arr.length > pp.n ? ' (아래는 최신 ' + pp.n + '통)' : ''), '▶ ' + arr.length + ' mails'), '');
-            if (!arr.length) L.push(rg ? T('그 기간 메일 날짜의 메일 업무가 없습니다(간트에 들어온 메일 기준).', 'No mails in that period.') : T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
+            if (!arr.length) L.push(rg ? ((pp.topic && pp.topic.length) ? T('그 기간에 "' + pp.topic.join(' ') + '" (같은 뜻 말 포함)이 든 메일이 없습니다(간트에 들어온 메일 기준).', 'No matching mails in that period.') : T('그 기간 메일 날짜의 메일 업무가 없습니다(간트에 들어온 메일 기준).', 'No mails in that period.')) : T('이 프로젝트 간트에 들어온 메일 업무가 없습니다.', 'No mail tasks in this project.'));
             arr.slice(0, pp.n).forEach(function (g, j) {
                 L.push((j + 1) + '. **' + cell(g.subj).slice(0, 90) + '** (' + (g.d ? ymd(g.d.getTime()) : T('날짜 없음', 'no date')) + (g.from ? ' · ' + cell(g.from) + (g.to ? '→' + cell(g.to) : '') : '') + ')');
                 if (g.core) L.push('   - ' + T('핵심: ', 'Key: ') + cell(g.core).replace(/\n+/g, ' ').slice(0, 220));
