@@ -116,6 +116,64 @@
         L.push('', '_(검색 주소를 만들어 드렸습니다 — AI 호출 0회)_');
         return L.join('\n');
     };
+    // 🧑‍💼 [2026-12-14 사용자 요청 "장영익 업무 리뷰 / 보고자료 정리 — 한 일·할 일·막힌 일·요청 구분해서"] 사람 한 명의 기간 업무 리뷰(AI 0회)
+    //    실측: "장영익 지난주 업무 요약" 은 일일보고(29건, Amusnet), "…한 일·할 일로 나눠서" 는 열린 STELLAR 간트로 가서 두 답이 서로 다른 사람·자료를 말했다.
+    //    → 그 사람의 일일보고(그 기간 날마다 dailyLoadDay)를 한 일(note)·할 일(next)·막힌 일(issue)·결정·요청(요청·승인·결재·결정 말이 든 줄)으로 나눠 프로젝트별로
+    window.QA_PERSON_REVIEW = window.QA_PERSON_REVIEW || {
+        trig: /(업무|일|보고|한\s*일|활동)[^?]{0,14}(요약|정리|리뷰|보고\s*자료|구분|나눠|분류)|업무\s*리뷰|보고\s*자료/,
+        reqRe: /결정|승인|결재|요청|회신\s*(부탁|필요|바랍)|검토\s*부탁|확인\s*부탁/,
+        maxPer: 12
+    };
+    window._qaPersonReview = async function (q) {
+        var PR = window.QA_PERSON_REVIEW;
+        if (!PR.trig.test(q) || typeof window.dailyLoadDay !== 'function' || !window._addrFindByName) return null;
+        var nm = (/^\s*([가-힣]{2,4}?)(?:\s*(?:책임|선임|매니저|팀장|파트장|수석|님))?\s*(?:의|이|가)?\s/.exec(q) || [])[1];
+        if (!nm || !window._addrFindByName(nm)) return null;
+        var pd = function (n) { return (n < 10 ? '0' : '') + n; }, fmt = function (d) { return d.getFullYear() + '-' + pd(d.getMonth() + 1) + '-' + pd(d.getDate()); };
+        var t = new Date(); t.setHours(0, 0, 0, 0);
+        var mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+        var from, to, label;
+        if (/오늘|금일/.test(q)) { from = to = new Date(t); label = T('오늘', 'today'); }
+        else if (/어제/.test(q)) { from = new Date(t); from.setDate(t.getDate() - 1); to = from; label = T('어제', 'yesterday'); }
+        else if (/이번\s*달|금월/.test(q)) { from = new Date(t.getFullYear(), t.getMonth(), 1); to = t; label = T('이번 달', 'this month'); }
+        else if (/지난\s*달|전월/.test(q)) { from = new Date(t.getFullYear(), t.getMonth() - 1, 1); to = new Date(t.getFullYear(), t.getMonth(), 0); label = T('지난달', 'last month'); }
+        else {
+            var last = /지난\s*주|전주/.test(q) || (!/이번\s*주|금주/.test(q) && (t - mon) < 2 * 86400000);
+            from = new Date(mon); if (last) from.setDate(from.getDate() - 7);
+            to = new Date(from); to.setDate(from.getDate() + 6); if (to > t) to = new Date(t);
+            label = last ? T('지난주', 'last week') : T('이번 주', 'this week');
+        }
+        if (window.dailyEnsureIdentity) { try { await window.dailyEnsureIdentity(); } catch (e) { /* 무시 */ } }
+        var DOW = ['일', '월', '화', '수', '목', '금', '토'], rows = [], days = {};
+        for (var d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+            var ds = fmt(d), docs = [];
+            try { docs = (await window.dailyLoadDay(ds)) || []; } catch (e) { docs = []; }
+            docs.forEach(function (doc) {
+                if (String(doc.name || '').indexOf(nm) < 0) return;
+                days[ds] = 1;
+                (doc.items || []).forEach(function (it) { rows.push({ d: ds.slice(5).replace('-', '/') + '(' + DOW[new Date(ds + 'T00:00:00').getDay()] + ')', name: String(it.name || '').trim(), pj: String(it.project || '').replace(/\.json$/, ''), note: String(it.note || '').trim(), next: String(it.next || '').trim(), issue: String(it.issue || '').trim() }); });
+            });
+        }
+        var range = fmt(from) + (fmt(from) === fmt(to) ? '' : ' ~ ' + fmt(to));
+        if (!rows.length) return '🧑‍💼 **' + nm + ' ' + label + '(' + range + ') ' + T('업무 리뷰', 'work review') + '** — ' + T('그 기간에 이 앱 일일보고가 없습니다(작성한 날 0일). 간트 업무로 보려면 "' + nm + ' 담당 업무" 로 물어 주세요.', 'No daily reports in that period.');
+        var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+        var line = function (r, txt) { return '- ' + r.d + ' ' + (r.pj ? '[' + cut(r.pj, 24) + '] ' : '') + '**' + cut(r.name || txt, 50) + '**' + (txt && txt !== r.name ? ' — ' + cut(txt, 110) : ''); };
+        var done = [], todo = [], blk = [], req = [];
+        rows.forEach(function (r) {
+            var all = r.name + ' ' + r.note + ' ' + r.next;
+            if (r.issue) blk.push(line(r, r.issue));
+            if (PR.reqRe.test(all)) req.push(line(r, r.next || r.note));
+            else if (r.next) todo.push(line(r, r.next));
+            if (r.note || (!r.next && !r.issue)) done.push(line(r, r.note));
+        });
+        var pjs = {}; rows.forEach(function (r) { if (r.pj) pjs[r.pj] = (pjs[r.pj] || 0) + 1; });
+        var sec = function (title, arr) { var o = ['', '■ **' + title + '** — ' + arr.length + T('건', '')]; if (!arr.length) o.push('- ' + T('없음', 'none')); arr.slice(0, PR.maxPer).forEach(function (x) { o.push(x); }); if (arr.length > PR.maxPer) o.push('- … ' + T('외 ', '') + (arr.length - PR.maxPer) + T('건', ' more')); return o; };
+        var L = ['🧑‍💼 **' + nm + ' ' + label + '(' + range + ') ' + T('업무 리뷰', 'work review') + '** — ' + T('일일보고 ' + Object.keys(days).length + '일 · 항목 ' + rows.length + '건', Object.keys(days).length + ' days · ' + rows.length + ' items'),
+                 T('프로젝트: ', 'Projects: ') + Object.keys(pjs).sort(function (a, b) { return pjs[b] - pjs[a]; }).map(function (k) { return k + ' ' + pjs[k]; }).join(' · ')];
+        L = L.concat(sec(T('한 일', 'Done'), done), sec(T('할 일', 'To do'), todo), sec(T('막힌 일', 'Blocked'), blk), sec(T('결정·요청', 'Decision/Request'), req));
+        L.push('', T('_(' + nm + ' 님이 이 앱 일일보고에 적은 그대로 나눴습니다 — AI 호출 0회. 결정·요청은 요청·승인·결재·결정 말이 든 항목입니다. 간트 업무로 보려면 "' + nm + ' 담당 업무", 회의용 요약은 프로젝트 리뷰 화면.)_', '_(Split from the daily reports as written — no AI call.)_'));
+        return L.join('\n');
+    };
     function push(q, text) {
         var H = window._ganttQaHistory = window._ganttQaHistory || [];
         var inp = document.getElementById('gantt-qa-input');
@@ -682,6 +740,7 @@
                         } catch (e) { /* 원래 길로 */ }
                     }
                 }
+                if (!res) { var prv = null; try { prv = await window._qaPersonReview(q); } catch (e) { prv = null; } if (prv) { push(q, prv); return; } }
                 if (!res) { var dsA = null; try { dsA = window._qaDistributorSearch(q); } catch (e) { dsA = null; } if (dsA) { push(q, dsA); return; } }
                 // 🧩 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 도구 루프를 안 타고 SAP·일반 AI 가 "확인되지 않는다" 로 답했다(저장된 BOM 에 5종 있다).
                 //    제품 코드(50xxxx) + BOM + 부품 종류 말 + 묻는 말이면 저장된 BOM 찾기를 바로 돌려 그 결과로 답한다(AI 0회). '다시·새로·SAP' 이면 원래 길(SAP 조회)
