@@ -96,6 +96,76 @@
         return out;
     };
 
+    // ── 🗄️ B안(2026-12-14 사용자 결정 "B안도 진행") — 평가셋을 팀 공용 NAS 로 ─────────────────────
+    //  왜: 평가셋이 각자 브라우저(localStorage, 200건)에만 있어 팀원이 쌓은 👎 를 서로 못 보고, 브라우저 저장 공간이
+    //      지워지면 사라졌다(2026-12-14 아침 디버깅 탭에서 실제로 지워졌다).
+    //  어떻게: **사람마다 파일 하나** `App_Config/EvalSet/<계정>.json` — 쓰는 사람이 파일마다 한 명이라 여럿이 한 파일을
+    //      읽고-고쳐-쓰다 덮어쓰는 사고(2026-11-04 색인)가 날 수 없다. 올리기 전에 NAS 의 내 파일과 **합쳐서** 쓰고 그 합친 것을
+    //      브라우저에도 되돌려 놓는다 → 저장 공간이 지워진 브라우저가 빈 목록으로 덮어쓰지 않고, 오히려 되살아난다.
+    //      리플레이는 팀 파일을 전부 읽어 합친 것에서 최근 것을 쓴다. NAS 모드에서만(드라이브 모드는 예전처럼 브라우저만).
+    //  안 하는 것: 다른 사람 파일은 읽기만 · 실패해도 👍/👎 저장·분석은 그대로(조용히 다음 기회에)
+    window.EVAL_SHARE_POLICY = window.EVAL_SHARE_POLICY || { folder: 'App_Config/EvalSet', myMax: 300, localMax: 200, debounceMs: 15000, bootDelayMs: 40000, cacheMin: 10 };
+    var SP = window.EVAL_SHARE_POLICY;
+    function shareOn() { return !!(window.nasAppFile && window._storageMode && window._storageMode() === 'nas' && window._dailyMyKey && window._dailyMyKey()); }
+    function readLocal() { try { return JSON.parse(localStorage.getItem(PF_KEY) || '[]'); } catch (e) { return []; } }
+    function byDateDesc(a, b) { return String(b.date || '').localeCompare(String(a.date || '')); }
+    /** 두 목록을 uid 로 합친다 — 같은 uid 면 브라우저 쪽(더 최근에 고친 것: 의견·개선 표시)이 이긴다 */
+    window._evalMergeCases = function (local, remote) {
+        var m = {}, out = [];
+        (remote || []).concat(local || []).forEach(function (c) { if (c && c.uid) m[c.uid] = c; });
+        Object.keys(m).forEach(function (k) { out.push(m[k]); });
+        return out.sort(byDateDesc);
+    };
+    var _upTimer = null, _upBusy = false;
+    window._evalShareUpload = async function () {
+        if (!shareOn() || _upBusy) return { skipped: true };
+        _upBusy = true;
+        try {
+            var key = window._dailyMyKey(), rel = SP.folder + '/' + key + '.json';
+            var remote = null; try { remote = await window.nasAppFile.get(rel, { json: true }); } catch (e) { return { ok: false, error: String(e && e.message || e) }; }   // 못 읽으면 안 쓴다(덮어쓰기 방지)
+            var merged = window._evalMergeCases(readLocal(), (remote && remote.cases) || []).slice(0, SP.myMax);
+            if (!merged.length) return { skipped: true };
+            var same = remote && remote.cases && remote.cases.length === merged.length && remote.cases.every(function (c, i) { return c.uid === merged[i].uid && (c.userComment || '') === (merged[i].userComment || '') && !!c.improved === !!merged[i].improved; });
+            if (!same) await window.nasAppFile.put(rel, { account: key, savedAt: new Date().toISOString(), cases: merged });
+            // 브라우저도 합친 것으로(저장 공간이 지워졌던 브라우저가 되살아난다)
+            var loc = readLocal();
+            if (merged.length > loc.length) { try { localStorage.setItem(PF_KEY, JSON.stringify(merged.slice(0, SP.localMax))); } catch (e) { /* 공간 부족 — 브라우저 쪽만 포기 */ } }
+            _teamCache = null;
+            return { ok: true, wrote: !same, n: merged.length };
+        } catch (e) {
+            if (window._issueLog) { try { window._issueLog('evalset-upload-fail', String(e && e.message || e)); } catch (e2) { /* 무시 */ } }
+            return { ok: false, error: String(e && e.message || e) };
+        } finally { _upBusy = false; }
+    };
+    function scheduleUpload() { clearTimeout(_upTimer); _upTimer = setTimeout(function () { window._evalShareUpload(); }, SP.debounceMs); }
+    var _teamCache = null;
+    /** 팀 평가셋 = 브라우저 것 + NAS 팀원 파일 전부, 최근 것부터 — { cases, people, fromTeam } */
+    window._evalCasesTeam = async function (max) {
+        max = max || window.EVAL_REPLAY_POLICY.maxCases;
+        var local = readLocal(), pick = function (arr) { return arr.filter(function (x) { return x && x.mailRaw && x.mailRaw.body2000 && x.userResult; }); };
+        if (!shareOn()) return { cases: pick(local).slice(0, max), people: 1, fromTeam: false };
+        try {
+            if (!_teamCache || Date.now() - _teamCache.at > SP.cacheMin * 60000) {
+                var items = await window.nasAppFile.list(SP.folder), all = [], people = 0;
+                for (var i = 0; i < items.length; i++) {
+                    var it = items[i]; if (!it || it.isdir || !/\.json$/i.test(it.name || '')) continue;
+                    try { var j = await window.nasAppFile.get(SP.folder + '/' + it.name, { json: true }); if (j && j.cases && j.cases.length) { people++; all = all.concat(j.cases); } } catch (e) { /* 그 파일만 건너뜀 */ }
+                }
+                _teamCache = { at: Date.now(), all: all, people: people };
+            }
+            var merged = window._evalMergeCases(local, _teamCache.all);
+            return { cases: pick(merged).slice(0, max), people: Math.max(1, _teamCache.people), fromTeam: true, total: pick(merged).length };
+        } catch (e) { return { cases: pick(local).slice(0, max), people: 1, fromTeam: false }; }
+    };
+    // 👍/👎 를 누를 때마다(15초 모아서) · 앱을 연 뒤 한 번
+    (function hookSave() {
+        if (!window.saveFeedbackLog || window.saveFeedbackLog._evalShare) { if (!window.saveFeedbackLog) setTimeout(hookSave, 500); return; }
+        var o = window.saveFeedbackLog;
+        window.saveFeedbackLog = function () { var r = o.apply(this, arguments); try { scheduleUpload(); } catch (e) { /* 무시 */ } return r; };
+        window.saveFeedbackLog._evalShare = true;
+    })();
+    if (!window._qaBotTab && !/[?&]qabot=1/.test(location.search)) setTimeout(function () { window._evalShareUpload(); }, SP.bootDelayMs);
+
     // ── 개선 미리보기 창에 "회귀 검증" 칸을 붙인다(js/14b 는 안 고친다 — 감싼다) ──────────────
     var _last = null;   // 마지막 비교 결과 { oldR, newR, tplNew }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -107,7 +177,8 @@
         var modal = document.getElementById('prompt-improve-modal');
         var ta = document.getElementById('improve-prompt-textarea');
         if (!box || !modal || !ta) return;
-        var cases = window._evalCases();
+        render(box, '⏳ ' + T('평가 케이스를 모으는 중…', 'Collecting cases…'));
+        var team = await window._evalCasesTeam(), cases = team.cases;
         if (!cases.length) { render(box, '⚪ ' + T('저장된 평가 케이스가 없습니다 — 메일 분석 결과에서 👍/👎 를 누르면 쌓입니다(메일 원문이 있는 것만).', 'No saved cases yet.')); return; }
         var oldT = modal._origPrompt || '', newT = ta.value.trim();
         var cancelled = false;
@@ -127,7 +198,7 @@
         render(box, '<div style="font-size:13px;">' + T('통과', 'Pass') + ' — ' + T('지금', 'current') + ' <b>' + rateTxt(oldR) + '</b> → ' + T('새', 'new') + ' <b style="color:' + (drop ? '#c92a2a' : '#2b8a3e') + ';">' + rateTxt(newR) + '</b>'
             + (drop ? ' &nbsp;🚨 ' + T('새 프롬프트가 더 나쁩니다 — 채택 전에 확인하세요', 'new prompt scores lower') : '') + (cancelled ? ' · ' + T('중간에 멈춤', 'stopped') : '') + '</div>'
             + '<div style="font-size:11.5px; color:#555; margin-top:4px;">' + fieldsH + '</div>'
-            + '<div style="font-size:11px; color:#888; margin-top:4px;">' + T('최근 ' + cases.length + '건(👍·👎) · Groq 로 ' + (oldR.total + newR.total) + '회 호출 · 사람이 고친 결과와 칸마다 코드로 비교(업무명·상세내용은 낱말 겹침)', 'replayed with Groq')
+            + '<div style="font-size:11px; color:#888; margin-top:4px;">' + T((team.fromTeam ? '팀 ' + team.people + '명의 ' + (team.total || cases.length) + '건 중 ' : '이 브라우저의 ') + '최근 ' + cases.length + '건(👍·👎) · Groq 로 ' + (oldR.total + newR.total) + '회 호출 · 사람이 고친 결과와 칸마다 코드로 비교(업무명·상세내용은 낱말 겹침)', 'replayed with Groq')
             + (errN ? ' · ' + T('오류 ', 'errors ') + errN + T('건(오류 난 케이스는 실패로 셈)', '') : '') + '</div>');
     };
 
