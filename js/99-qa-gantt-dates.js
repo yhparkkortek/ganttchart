@@ -157,7 +157,7 @@
         var rest = s;
         [P.periods.map(function (x) { return x.re; }), P.kinds.map(function (x) { return x.re; })].forEach(function (list) { list.forEach(function (re) { rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }); });
         if (person) rest = rest.split(person).join(' ');
-        rest = rest.replace(/20\d\d-\d{1,2}-\d{1,2}/g, ' ');
+        rest = rest.replace(/20\d\d-\d{1,2}-\d{1,2}\s*(까지)?/g, ' ');
         var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { var w2 = w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); return w2.length >= 2 ? w2 : w; })
             .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w) && !(window.QA_GANTT_DATES.kwStopVerb || /^$/).test(w); });
         // 👤 [2026-12-08 실측] "임희철 이번 주 마감 업무" — '담당' 같은 말이 없어 사람으로 못 알아보고 찾을 말로 썼다(0건). 남은 말이 주소록 이름이면 그 사람

@@ -144,8 +144,10 @@
             while ((mm2 = rm2.exec(tmx))) nx.push({ st: mm2[1], d: mm2[2] });
             if (nx.length === 1) {
                 var pjs = (tmx.match(/🏁 \*\*([^*]+)\*\* 마일스톤/g) || []).map(function (x) { return x.replace(/🏁 \*\*|\*\* 마일스톤/g, ''); });
-                var pre = '';
-                if (pjs.length) { var blk = tmx.split(/🏁 \*\*/).filter(function (b) { return b.indexOf('다음 마일스톤: **' + nx[0].st) >= 0; })[0] || ''; pre = (blk.split('**')[0] || '').split(' · ').pop().replace(/\.json$/, '') + ' '; }
+                // 프로젝트는 앞 질문에 쓴 말 그대로(파일 이름을 붙이면 그 이름이 업무 찾을 말로 남아 0건이었다)
+                var pq = HM[hm] && HM[hm].role === 'user' ? String(HM[hm].text || '') : '';
+                var pre = pq.replace(/다음|마일스톤|milestone|단계|언제(야|예요|인가요)?|일정|날짜|알려\s*줘|은|는|[?？]/gi, ' ').replace(/\s+/g, ' ').trim();
+                pre = pre ? pre + ' ' : '';
                 return { q: (pre + q.replace(msRef[0], nx[0].d + '까지 마감')).replace(/마감\s*남은/, '마감').trim() };
             }
         }
