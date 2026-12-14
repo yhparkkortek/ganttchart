@@ -405,6 +405,18 @@
                 var notProd = function (arr) { var u = uniq(arr); if (!/부품|자재|품목|패널|터치|컨버터|보드|커넥터|케이블|하네스|유리|글라스/.test(matRef[0])) return u; var np = u.filter(function (c) { return !/^50\d{4}$/.test(c); }); return np.length ? np : u; };
                 bold = notProd(bold); lab = notProd(lab); all = notProd(all);
                 var cand = uniq(bold).length === 1 ? uniq(bold) : uniq(lab).length === 1 ? uniq(lab) : uniq(all);
+                // [2026-12-14 실측] "UNIDESA BTN 패널 뭐야"(**P1400HFH1MA00**, 6자리 코드 없음) → "그 패널 대체품 후보" 가 제품 코드 502504 로 바뀌었다 —
+                //    부품을 묻는데 후보가 제품 코드(50xxxx)뿐이면 앞 답의 굵은 부품 모델명(하나뿐일 때)과 앞 질문의 프로젝트 말로 바꾼다
+                if (/패널|터치|컨버터|보드|커넥터|케이블|하네스|유리|글라스|부품/.test(matRef[0]) && (!cand.length || cand.every(function (c) { return /^50\d{4}$/.test(c); }))) {
+                    var mdl = uniq((aM.text.split(/\n💡|\n---/)[0].match(/\*\*\s*`?([A-Z0-9][A-Z0-9\-_.]{6,})`?\s*\*\*/g) || []).map(function (x) { return x.replace(/[*`\s]/g, ''); }).filter(function (x) { return /[A-Z]/.test(x) && /\d/.test(x) && !/^50\d{4}/.test(x); }));
+                    if (mdl.length === 1) {
+                        var HPm = window._ganttQaHistory || [], pqm = '';
+                        for (var hp = HPm.length - 1; hp >= 0; hp--) { if (HPm[hp] && HPm[hp].role === 'user') { pqm = String(HPm[hp].text || ''); break; } }
+                        var pjm = (pqm.match(/[A-Z][A-Za-z0-9]{2,}(\s+[A-Z0-9]{2,})?/) || [''])[0];
+                        return { q: ((pjm ? pjm + ' ' : '') + q.replace(matRef[0], matRef[2] + ' ' + mdl[0])).trim() };
+                    }
+                    if (!cand.some(function (c) { return !/^50\d{4}$/.test(c); })) cand = [];
+                }
                 // "그 자재 재고" → "131769 재고" 만으로는 SAP 재고 어휘(재고 얼마·재고 알려…)에 안 걸려 BOM 찾기로 샜다 — 끝이 맨 이름씨면 '알려줘' 를 붙인다
                 // [2026-12-14 실측] "SHUFFLER 4.3 패널 뭐야"(133025) → "그 패널 다른 프로젝트에도 써?" 가 열린 STELLAR BOM·Project list 만 뒤져 '없음' —
                 //    다른 데서도 쓰냐는 물음은 SAP 사용처(그 부품이 들어간 상위 제품)로 묻는다
