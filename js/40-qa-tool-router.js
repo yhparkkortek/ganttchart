@@ -2840,10 +2840,10 @@
         for (var _pi = 0; _pi < _pre.length && calls.length < MAX_CALLS; _pi++) {
             var _pt = window._qaToolById(_pre[_pi].id);
             if (!_pt) continue;
-            if (_pt.requires === 'gw' && !gwChecked) {
-                gwChecked = true;
-                var _pg = window._gwEnsureLogin ? await window._gwEnsureLogin(onStep) : { ok: true };
-                if (!_pg.ok) return { reply: _pg.message, calls: calls };
+            if (_pt.requires === 'gw') {
+                if (!gwChecked) { gwChecked = true; var _pg = window._gwEnsureLogin ? await window._gwEnsureLogin(onStep) : { ok: true }; window._qaPreGwFail = _pg.ok ? '' : (_pg.message || 'login'); }
+                // [2026-12-14 실측] "27 UHD 개발의뢰서 일정" 이 로그인 실패 한 줄로 끝났다 — 그룹웨어 도구만 건너뛰고 앱 자료로 계속(실패 문구는 끝에 붙인다)
+                if (window._qaPreGwFail) { steps.push({ id: _pt.id, ok: false, message: window._qaPreGwFail }); continue; }
             }
             onStep('🔍 ' + window._t(_pt.title + ' 조회 중...', 'Running ' + _pt.id + '...'));
             var _pr = await window._qaRunTool(_pre[_pi].id, _pre[_pi].argsFrom ? _pre[_pi].argsFrom(question) : _pre[_pi].args);
@@ -2918,6 +2918,9 @@
                 return { draft: draft2, calls: calls,
                          reply: (pre2 ? pre2 + '\n\n' : '') + window._qaWriteDraftText(draft2) };
             }
+            // 미리 조회에서 그룹웨어 로그인이 이미 실패했으면 그룹웨어 도구를 빼고 계속(다시 시도하지 않는다)
+            if (gwChecked && window._qaPreGwFail) wanted = wanted.filter(function (w) { var t0 = window._qaToolById(w.id); return !(t0 && t0.requires === 'gw'); });
+            if (gwChecked && window._qaPreGwFail && !wanted.length && !steps.some(function (x) { return x && x.id === 'qa_app_search'; })) wanted = [{ id: 'qa_app_search', args: { q: String(question || '').slice(0, 80) } }];
             if (!gwChecked && wanted.some(function (w) {
                     var t = window._qaToolById(w.id); return t && t.requires === 'gw'; })) {
                 gwChecked = true;
