@@ -613,7 +613,7 @@
         (String(q || '').toUpperCase().match(/\b[A-Z]{2,5}-\d{1,3}\b/g) || []).forEach(function (w) { if (words.indexOf(w) < 0) words.push(w); });
         // 🔢 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 제품 코드(KTK PN, 50xxxx)로는 프로젝트를 못 찾아 열린 STELLAR BOM 으로 답했다. 색인 키워드에 그 코드가 든 프로젝트가 **하나**면 그것
         var pnCodes = String(q || '').match(/\b50\d{4}\b/g) || [];
-        if (!words.length && !pnCodes.length) return null;
+        if (!words.length && !pnCodes.length && !/\b\d{2}(?:\.\d)?\s*["”]?\s+[A-Z]{3}\b|\b[A-Z]{3}\s+\d{2}\b/.test(String(q || '').toUpperCase())) return null;
         if (!window._msLoadProjectIndex) return null;
         var idx = await window._msLoadProjectIndex();
         if (!idx || !idx.length) return null;
@@ -623,7 +623,6 @@
             var pnE = Object.keys(pnHit).map(function (k) { return pnHit[k]; });
             if (pnE.length && !words.length) return { entries: pnE, more: 0 };
         }
-        if (!words.length) return null;
         var hay = function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toUpperCase(); };
         // 🔢 [2026-12-10 실측] 'SHUFFLER 3.0 단가' — 한 자리 인치(3.0·4.3)는 못 읽어 3.0·04.3 두 파일이 다 걸리고 열린 4.3 의 M.C 로 답했다.
         //    한 자리는 소수점이 있을 때만(1월·3건 같은 말이 숫자로 안 잡히게), 비교는 **수로**(파일 이름 03.0 = 3.0)
@@ -642,6 +641,17 @@
             if (m.length > 1 && nums.length) { var mn = m.filter(numOk); if (mn.length) m = mn; }
             m.forEach(function (e) { hit[e.drive_file_id || e.file_name] = e; });
         });
+        // 📺 [2026-12-14 실측] "27 UHD 대체 패널 검토 어디까지 됐어" — 'UHD' 는 3글자라 낱말 규칙에 안 걸려 열린 STELLAR 에서 찾았다(27 UHD Content Developers 파일이 있는데).
+        //    숫자 바로 옆 3글자 대문자 낱말은 그 숫자와 함께 맞는 프로젝트가 **정확히 하나**일 때만 쓴다(LNW·MVD 같은 흔한 말은 여럿이라 안 걸림)
+        if (!Object.keys(hit).length) {
+            var short3 = String(q || '').toUpperCase().match(/\b\d{2}(?:\.\d)?\s*["”]?\s+([A-Z]{3})\b|\b([A-Z]{3})\s+\d{2}(?:\.\d)?\b/g) || [];
+            short3.forEach(function (frag) {
+                var w3 = (frag.match(/[A-Z]{3}/) || [])[0], n3 = (frag.match(/\d{2}(?:\.\d)?/) || [])[0];
+                if (!w3 || !n3 || QA_PROJ_STOP.test(w3)) return;
+                var m3 = idx.filter(function (e) { var h = hay(e) + ' ' + String(e.inch || ''); return new RegExp('\\b' + w3 + '\\b').test(h) && (h.match(/\d+(?:\.\d+)?/g) || []).some(function (x) { return parseFloat(x) === parseFloat(n3); }); });
+                if (m3.length === 1) hit[m3[0].drive_file_id || m3[0].file_name] = m3[0];
+            });
+        }
         var entries = Object.keys(hit).map(function (k) { return hit[k]; });
         // 🎯 [2026-12-10 실측] "LANDMARK MARQUEE 담당자" — LANDMARK 로 LNW_LANDMARK_31.5 까지 걸렸다. 같은 낱말로 걸린 프로젝트 중
         //    질문 낱말을 **더 많이** 가진 것이 있으면 적게 가진 쪽은 뺀다(다른 낱말로 걸린 프로젝트끼리 견주는 질문은 그대로)
