@@ -214,7 +214,7 @@
         if (/^\s*(그|이|해당)\s*고객(사)?\b|^\s*(그|이|해당)\s*고객사/.test(q) && /프로젝트|모델|제품|뭐\s*있|다른|또/.test(q)) {
             var HMc = window._ganttQaHistory || [], txC = '';
             for (var hc = HMc.length - 1; hc >= 0; hc--) { var mc0 = HMc[hc]; if (!mc0) continue; if (mc0.role === 'user') break; txC = String(mc0.text || '') + '\n' + txC; }
-            var cs = {}, mC, reC = /고객사\s*[:：]?\s*\**\s*([A-Za-z][A-Za-z0-9&.\- ]{1,20}?)\s*(>|\*|\(|·|\n|$)/g;
+            var cs = {}, mC, reC = /고객사\s*(?:는|은|가|이|[:：])?\s*\**\s*([A-Za-z][A-Za-z0-9&.\-]{1,20})\s*(?=>|\*|\(|·|\n|$|\s|입니|이에)/g;
             while ((mC = reC.exec(txC))) { var cn = mC[1].trim(); if (cn && !/^(없|-)/.test(cn)) cs[cn.toUpperCase()] = cn; }
             var cks = Object.keys(cs);
             var idxC = window._projectIndexCache && window._projectIndexCache.data;
