@@ -249,10 +249,15 @@
         //    앞 답의 해상도 값(가로x세로)이 하나면 그 값으로, 없으면 찾지 않고 그렇다고 말한다
         if (/^\s*(그|이|해당)\s*해상도/.test(q)) {
             var HMr = window._ganttQaHistory || [], txR = '';
-            for (var hr = HMr.length - 1; hr >= 0; hr--) { var mr0 = HMr[hr]; if (!mr0) continue; if (mr0.role === 'user') break; txR = String(mr0.text || '') + '\n' + txR; }
+            var puR = '';
+            for (var hr = HMr.length - 1; hr >= 0; hr--) { var mr0 = HMr[hr]; if (!mr0) continue; if (mr0.role === 'user') { puR = String(mr0.text || ''); break; } txR = String(mr0.text || '') + '\n' + txR; }
+            var pjR = (puR.match(/[A-Z][A-Za-z0-9]{2,}(\s+\d+(\.\d)?)?/) || [''])[0];
+            // 앞 답이 '데이터 없음 + AI 추론' 이면 그 안의 해상도는 짐작이다 — 값으로 쓰지 않는다
+            if (/AI 추론\(데이터 아님/.test(txR)) txR = '';
             var resA = (txR.split(/\n💡|\n---/)[0].match(/\b\d{3,4}\s*[x×X*]\s*\d{3,4}\b/g) || []).map(function (x) { return x.replace(/\s+/g, '').replace(/[×X*]/, 'x'); });
             resA = resA.filter(function (v, i) { return resA.indexOf(v) === i; });
-            if (resA.length === 1) return { q: q.replace(/^\s*(그|이|해당)\s*해상도/, resA[0] + ' 해상도') };
+            if (resA.length === 1) return { q: q.replace(/^\s*(그|이|해당)\s*해상도/, resA[0] + ' 해상도') + (pjR && /다른/.test(q) ? ' (' + pjR + ' 와 그 모델들은 빼고)' : '') };
+            if (resA.length > 1) return { local: T('🖥 앞 답에 해상도가 ' + resA.length + '개 있습니다(' + resA.join(', ') + ') — 어느 것인지 숫자로 말해 주세요. 예: "' + resA[0] + ' 해상도 쓰는 다른 프로젝트"', 'Which resolution?') };
             if (!resA.length) return { local: T('🖥 앞 답에 해상도 값이 없습니다(그 프로젝트 고객 사양의 해상도 칸이 비어 있음) — 찾을 해상도를 숫자로 말해 주세요. 예: "2560x1440 해상도 쓰는 다른 프로젝트"', 'No resolution in the previous answer — give it as e.g. 2560x1440.') };
         }
         // ✉️ "1번 메일 답장 초안 써줘" — 앞 답의 번호 매긴 메일 목록에서 그 줄의 제목으로 바꿔 쓴다
