@@ -1215,7 +1215,7 @@
         var perT = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); });
         var rngD = perT ? rangeOf(perT.id, new Date()) : null;
         var K = window.GANTT_STATUS_KIND || {}, kindOf = function (st) { return K[window._ganttStatusKo ? window._ganttStatusKo(st) : st] || 'todo'; };
-        var today = day0(new Date()).getTime(), out = { wait: [], owe: [] };
+        var today = day0(new Date()).getTime(), out = { wait: [], owe: [] }, custSkip = 0;
         (got.srcs || []).forEach(function (src) {
             var gd = src.gd || [], ci = src.ci || {};
             if (!(ci.content >= 0) || !window._mailContentParse) return;
@@ -1238,6 +1238,14 @@
                 if (topics.length && !topics.some(function (w) { return kwHit(hay2, w); })) continue;
                 if (persons.length && !persons.some(function (w) { return hay2.indexOf(w.toLowerCase()) >= 0; })) continue;
                 if (P.partySkip.test(party.replace(/\s+/g, ' '))) continue;
+                // [2026-12-14 실측] "STELLAR 이번 달 고객 요청 중 아직 답 안 한 거" — 사내·포장·파렛트 업체 기록까지 22건이 섞였다. '고객' 이면 메일 주소에 고객사 도메인이 든 것만
+                if (/고객/.test(q)) {
+                    var cm = src.meta || (src.open ? window.projectMeta : null) || {};
+                    var ctok = String(cm.고객사 || '').split('>')[0].trim().toLowerCase(), cds = ((window.QA_PROJECT_MAIL || {}).customerDomains || {})[ctok] || [];
+                    var mr = row._mailRaw || {}, addr = (String(mr.sender || '') + ' ' + String(mr.to || '') + ' ' + String(mr.cc || '')).toLowerCase();
+                    var doms = (addr.match(/@[a-z0-9.-]+/g) || []);
+                    if (!ctok || !doms.some(function (d) { return d.indexOf(ctok) >= 0 || [].concat(cds).some(function (x) { return d.indexOf(String(x).toLowerCase()) >= 0; }); })) { custSkip++; continue; }
+                }
                 var s = row._calcStartTs ? day0(row._calcStartTs).getTime() : (ci.start >= 0 ? tsOf(row[ci.start]) : 0);
                 var e = row._calcPlanTs ? day0(row._calcPlanTs).getTime() : (ci.plan >= 0 ? tsOf(row[ci.plan]) : 0);
                 var dt = dueIn((mc.todo || '') + ' ' + (mc.core || '') + ' ' + name, s || e), fromText = !!dt;
@@ -1250,6 +1258,7 @@
         var multi = (got.srcs || []).length > 1, hasG = (got.srcs || []).some(function (x) { return x.open; });
         var L = ['🤝 **' + T('약속·회신 기록', 'Commitments') + '** ' + (topics.length || persons.length ? '"' + topics.concat(persons).join(', ') + '" ' : '') + (perT ? perT.ko + ' ' : '') + '— ' + (multi ? T('프로젝트 ' + got.srcs.length + '개', got.srcs.length + ' projects') : cell(srcName(got.srcs[0] || {})))
                  + T(' · 끝나지 않은 메일 업무를 [보낸이 → 받는이] 방향으로 가름(AI 0회)', ' · open mail tasks by direction')];
+        if (custSkip) L.push(T('ℹ️ "고객" 이라 고객사 도메인이 메일 주소에 든 것만 셌습니다 — 사내·협력사 메일 ' + custSkip + '건 뺌', 'ℹ️ customer-domain mails only — ' + custSkip + ' others skipped'));
         var sec = function (key, title) {
             // 다가오는 것(기한 가까운 순) → 지난 것(최근 순) — 오래 묵은 것은 표에서 빼고 개수만
             var staleTs = today - P.staleDays * 864e5, all = out[key];
