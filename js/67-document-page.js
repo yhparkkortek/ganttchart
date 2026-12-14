@@ -8360,6 +8360,17 @@
         return (s.addRows && s.addRows.id) || s.rowsId || ('t_' + String(s.title || '').replace(/[^0-9A-Za-z가-힣]+/g, '_'));
     };
     var _tblHasNo = function (s) { return /^NO\.?$/i.test(String((s.columns || [])[0] || '').trim()); };
+    // 🐛 [2026-12-14 사용자 신고 — PRODUCT SPEC 표 맨 위에 'NO' 만 있는 빈 줄 + 진짜 머리글이 1번 줄]
+    //    PRODUCT SPEC(js/76)은 열 이름(columns)이 비어 있고 **첫 서식 줄이 머리글**이다(원본 .docx 표 그대로).
+    //    그런 표는 빈 머리글 줄을 그리지 않고 첫 줄을 머리글로 — NO 칸은 'NO', 번호는 그다음 줄부터 1, 옮기기·빼기 없음.
+    var _tblHeadIn = function (s) {
+        if ((s.columns || []).length || !(s.rows || []).length) return false;
+        var c0 = s.rows[0].cells || [];
+        // 머리글 줄 = 칸이 전부 글자이거나, 적는 칸이 '…Label'(고객사마다 다른 머리글 이름, 예 Cover 의 Customer PN 칸)뿐인 줄.
+        //   Viewing Angle·타이밍 표처럼 첫 줄이 값 줄이면 머리글로 안 본다.
+        return c0.length > 0 && c0.some(function (c) { return c.fixed !== undefined; })
+            && c0.every(function (c) { return c.fixed !== undefined || /Label$/i.test(String(c.key || '')); });
+    };
     var _tblRows = function (formId, s) {
         var d = _docData(formId), sid = _tblSid(s);
         var all = (s.rows || []).map(function (r, i) { return 'f' + i; }).concat(_xrowsList(formId, sid, false));
@@ -8372,6 +8383,7 @@
             if (m && at >= 0) ord.splice(at + 1, 0, id); else if (m) ord.unshift(id); else ord.push(id);
         });
         var hide = (d.tblHide || {})[sid] || {};
+        if (_tblHeadIn(s)) { ord = ord.filter(function (id) { return id !== 'f0'; }); ord.unshift('f0'); delete hide.f0; }   // 머리글 줄은 늘 맨 위·숨김 없음
         return { sid: sid, all: ord, vis: ord.filter(function (id) { return !hide[id]; }),
                  hidden: ord.filter(function (id) { return hide[id]; }).length };
     };
@@ -8382,10 +8394,11 @@
     };
     // 화면·내보내기가 같이 쓰는 줄 목록 — [{ id, fixed:서식줄|null, no:NO 칸 글 }]
     var _tblRowList = function (formId, s) {
-        var R = _tblRows(formId, s), hasNo = _tblHasNo(s), base = _xrowsBaseNo(s), nUser = 0;
+        var R = _tblRows(formId, s), hasNo = _tblHasNo(s), base = _xrowsBaseNo(s), nUser = 0, headIn = _tblHeadIn(s);
         return R.vis.map(function (id, i) {
             var m = /^f(\d+)$/.exec(id), fr = m ? s.rows[+m[1]] : null;
-            var no = hasNo ? (fr ? String(fr.cells[0].fixed == null ? '' : fr.cells[0].fixed) : String(base + (++nUser))) : String(i + 1);
+            if (headIn && id === 'f0') return { id: id, fixed: fr, no: 'NO', head: true };
+            var no = hasNo ? (fr ? String(fr.cells[0].fixed == null ? '' : fr.cells[0].fixed) : String(base + (++nUser))) : String(headIn ? i : i + 1);
             return { id: id, fixed: fr, no: no };
         });
     };
@@ -8400,8 +8413,9 @@
                 var a = R.all.indexOf(vis[i]), b = R.all.indexOf(vis[j]), t = R.all[a];
                 R.all[a] = R.all[b]; R.all[b] = t; save(); return key(id);
             };
+            var top = _tblHeadIn(s) ? 1 : 0;   // 머리글 줄 위로는 못 올린다
             return {
-                up: i > 0 ? function () { return swap(i - 1); } : null,
+                up: i > top ? function () { return swap(i - 1); } : null,
                 down: i < vis.length - 1 ? function () { return swap(i + 1); } : null,
                 add: function () {
                     var xl = _xrowsList(formId, sid, true), nr = _xrowNewId(xl);
@@ -8483,6 +8497,14 @@
     var _tblRowHtml = function (form, s, row, ctx) {
         var sid = _tblSid(s), hasNo = _tblHasNo(s), d = _docData(form.id);
         var rk = 'x:' + form.id + ':' + sid + ':' + row.id;
+        if (row.head) {   // 머리글 줄(첫 서식 줄) — 옮기기·빼기 없음, 칸은 머리글 모양(적는 머리글 칸은 입력칸 그대로)
+            return '<tr>' + '<th style="width:44px;">NO</th>' + row.fixed.cells.map(function (c) {
+                if (c.fixed !== undefined) return '<th>' + _esc(c.fixed) + '</th>';
+                var own0 = _hasOwn(form.id, c.key), a0 = _autoOf(ctx, c.from);
+                return _inputCell(form.id, c.key, own0 ? d.fields[c.key] : a0.v, own0, a0.src, c.hint, 0, false)
+                    .replace('<td', '<td class="doc-lab"').replace('<input type="text"', '<input type="text" style="text-align:center; font-weight:bold;"');
+            }).join('') + '</tr>';
+        }
         _rowOpsReg[rk] = _tblRowOps(form.id, s, row.id);
         var h = '<tr>' + _rowNoHtml(row.no, rk);
         // 📐 [2026-12-01 사용자 요청] 승인란 성명은 가운데
@@ -8529,10 +8551,11 @@
         return h + '</tr>';
     };
     var _tblHtml = function (form, s, ctx) {
-        var hasNo = _tblHasNo(s), ncol = s.columns.length + (hasNo ? 0 : 1);
+        var hasNo = _tblHasNo(s), headIn = _tblHeadIn(s), ncol = (headIn ? s.rows[0].cells.length : s.columns.length) + (hasNo ? 0 : 1);
         var h = '';
         if (s.colWidths || !hasNo) h += '</table><table class="doc-t" style="table-layout:fixed; width:100%;">';
-        h += '<tr>' + (hasNo ? '' : '<th style="width:44px;">NO</th>') + s.columns.map(function (c, ci) {
+        // 열 이름이 없는 표(PRODUCT SPEC)는 'NO' 만 있는 빈 머리글 줄을 그리지 않는다
+        if (!headIn && (s.columns || []).length) h += '<tr>' + (hasNo ? '' : '<th style="width:44px;">NO</th>') + s.columns.map(function (c, ci) {
             var w = s.colWidths && s.colWidths[ci];
             return '<th' + (w ? ' style="width:' + w + ';"' : '') + '>' + _esc(c) + '</th>';
         }).join('') + (s.extraCols ? (s.extraCols.heads() || []).map(function (x) {
@@ -8594,7 +8617,8 @@
     window._docTblAoa = function (formId, s, cellVal) {
         var hasNo = _tblHasNo(s), d = _docData(formId), sid = _tblSid(s);
         var ex = s.extraCols, ctxE = ex ? window._dgCollect() : null;
-        var out = [(hasNo ? [] : ['NO']).concat(s.columns.slice(), ex ? ex.heads() || [] : [])];
+        var noCols = !(s.columns || []).length, out = (_tblHeadIn(s) || noCols) ? [] : [(hasNo ? [] : ['NO']).concat(s.columns.slice(), ex ? ex.heads() || [] : [])];
+        if (noCols && !_tblHeadIn(s)) out.noHead = true;   // 머리글 없는 표 — 첫 줄도 값 줄
         _tblRowList(formId, s).forEach(function (r) {
             var row = [r.no];
             if (r.fixed) r.fixed.cells.forEach(function (c, ci) { if (!(hasNo && ci === 0)) row.push(cellVal(c)); });
@@ -9039,11 +9063,12 @@
                  + _esc(_t('다른 칸 파일 쓰기', 'Use file from another section')) + '</button>'
                : '')
            // ➕ 같은 칸을 한 쪽 더(11-1, 11-2 …) · 더한 쪽은 🗑 로 뺀다 — 서식에 그 구역이 있을 때만(고객 도면 등 숨은 서식 칸도 된다)
-           + '<button onclick="window._docPhotoPageAdd(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase || s.key) + '\')"'
+           //    🐛 [2026-12-14 사용자 신고] 프로젝트 개요 제품 사진(prod-photo)엔 쪽이 없다 → 구역에 `noPageAdd` 면 안 그린다
+           + (s.noPageAdd ? '' : '<button onclick="window._docPhotoPageAdd(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase || s.key) + '\')"'
            + ' title="' + _esc(_t('같은 칸을 바로 아래에 한 쪽 더 (' + _pmExtraTitle(s.pmBase ? { title: s.title.replace(/^(#\s*)?(\d+)-\d+\./, '$1$2.') } : s, _pmExtraIds(form.id, s.pmBase || s.key).length + 1).replace(/^#\s*/, '') + ')',
                                  'Add another page of this section below')) + '"'
            + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #a3d9e0;'
-           + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">＋ ' + _esc(_t('쪽 추가', 'Add page')) + '</button>'
+           + ' background:#fff; color:#00707d; border-radius:5px; font-weight:bold;">＋ ' + _esc(_t('쪽 추가', 'Add page')) + '</button>')
            + (s.pmBase ? '<button onclick="window._docPhotoPageDel(\'' + _esc(form.id) + '\',\'' + _esc(s.pmBase) + '\',\'' + _esc(s.pmExtraId) + '\')"'
                + ' style="margin-left:6px; padding:4px 10px; font-size:11.5px; cursor:pointer; border:1px solid #f1c0b9;'
                + ' background:#fff; color:#b1432f; border-radius:5px; font-weight:bold;">🗑️ ' + _esc(_t('이 쪽 빼기', 'Remove page')) + '</button>' : '')
@@ -10329,10 +10354,18 @@
                 // 표지/일반 칸 — 좁으면 1열로 떨어뜨린다(라벨이 세로로 깨지는 걸 막는다)
                 var cols = s.cols || 2;
                 if ((body.clientWidth || 0) > 0 && body.clientWidth < 760) cols = 1;
+                // 🐛 [2026-12-14 사용자 신고 — DR/DVR PROJECT SUMMARY 오른쪽 칸이 비었다] 줄을 여닫는 기준이 칸 번호(i % cols)라
+                //    넓은 칸(wide) 뒤로 짝이 어긋나 <tr> 없이 칸이 나가거나 반쪽 줄이 생겼다 → 지금 줄에 몇 칸 찼는지(pos)로 센다.
+                //    넓은 칸이 반쯤 찬 줄 뒤에 오면 남은 자리를 빈 칸으로 메우고 줄을 닫는다.
+                var pos = 0;
+                var padRow = function () {
+                    if (pos > 0) { h += '<td colspan="' + ((cols - pos) * 2) + '"></td></tr>'; pos = 0; }
+                };
                 for (var i = 0; i < s.fields.length; i++) {
                     var f = s.fields[i];
                     var wide = f.wide || cols === 1;
-                    if (i === 0 || wide || (i % cols) === 0) h += '<tr>';
+                    if (wide) padRow();
+                    if (pos === 0) h += '<tr>';
                     var own = _hasOwn(form.id, f.key), a = _autoOf(ctx, f.from);
                     var fv = own ? _docData(form.id).fields[f.key] : a.v;
                     var cellH = f.calc ? _calcCell(form.id, f.key, a).replace(/^<td/, '<td' + (wide ? ' colspan="' + (cols * 2 - 1) + '"' : ''))
@@ -10348,8 +10381,10 @@
                         if (f.list === 'customer-options' && window.refreshCustomerDatalist) { try { window.refreshCustomerDatalist(); } catch (e) { /* 무시 */ } }
                     }
                     h += '<td class="doc-lab">' + _esc(f.label || f.key) + '</td>' + cellH;
-                    if (wide || (i % cols) === cols - 1 || i === s.fields.length - 1) h += '</tr>';
+                    pos = wide ? cols : pos + 1;
+                    if (pos >= cols) { h += '</tr>'; pos = 0; }
                 }
+                padRow();
             }
             h += '</table>';
             h += '</div>'; // .doc-sec-wrap 닫기 — 섹션 전체 접기/펴기가 이 한 줄에 달려 있다
@@ -11648,7 +11683,7 @@
                     if (c.attach) return ((_docData(form.id).att[c.attach]) || []).map(function (a) { return a.orig || a.name; }).join(', ');
                     if (c.sign) { var sr = window._docSignFind(val(c.sign)); return (sr && sr.p) ? '(' + _t('서명', 'signed') + ')' : ''; }
                     return val(c.key, c.from);
-                }).forEach(function (row, ri) { push(row, ri ? 'tdata' : 'thead'); });
+                }).forEach(function (row, ri, all) { push(row, (ri || all.noHead) ? 'tdata' : 'thead'); });
             } else if (s.kind === 'optical') {
                 // 🔬 화면과 같은 모양은 따로 '광측정결과' 시트(_docOpticalAoa) — 이 시트엔 안내 한 줄만(열 폭이 다른 구역과 섞이지 않게)
                 push([_t('→ 「광측정결과」 시트 (샘플 ', '→ sheet "광측정결과" (') + ((d.opticalLogs || []).length) + _t('개)', ' samples)')], 'text');
@@ -12461,7 +12496,7 @@
         window.DOC_FORMS.push({
             id: PROD_PHOTO_FORM, icon: '📷', label: '제품 사진', folder: 'PHOTOS', hidden: true, perProject: true,
             attFolder: function () { return window._prodImgFolder ? window._prodImgFolder() : null; },
-            sections: [{ title: '제품 사진', kind: 'photomark', key: 'att_prod_photo',
+            sections: [{ title: '제품 사진', kind: 'photomark', key: 'att_prod_photo', noPageAdd: true,
                          hint: _t('제품 사진·파일(그림·PDF·오피스)을 끌어다 놓거나 Ctrl+V 로 붙여 주세요. 그림을 누르면 번호 표시(📍)를 추가할 수 있습니다.',
                                   'Drop or paste product photos / files. Click an image to add a numbered mark.') }]
         });
