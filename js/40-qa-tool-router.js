@@ -124,6 +124,9 @@
         // [2026-12-14 실측] "LANDMARK 31.5 PM 누구고 최근에 무슨 이슈 있었어?" — 프로젝트 정보만 보고 '이슈 = 프로젝트 이름(Violet ADB 단종)' 이라 했다. 그 프로젝트 간트·메일에서 문제·불량 문장을 최근 순으로
         { re: /최근.{0,10}(무슨\s*)?(이슈|문제|불량|트러블)|(이슈|문제).{0,6}(최근|요즘)/, not: /jira|지라|\b[A-Z][A-Z0-9]{2,9}-\d{1,5}\b/i, id: 'qa_project_health',
           argsFrom: function (q) { return { q: q }; } },
+        // 🧾 [2026-12-14 실측] "STELLAR 이번 달 ECO 몇 건" — E.C.O 로만 찾아 다른 프로젝트 ECO 를 섞었다. 프로젝트 이름이 있으면 그 이름으로도 찾는다(제목에 STELLAR 가 든 ECO 만 남도록)
+        { re: /\b(eco|e\.c\.o)\b|설계\s*변경/i, id: 'gw_approval_search',
+          argsFrom: function (q) { var w = (q.match(/[A-Za-z][A-Za-z]{3,}/g) || []).filter(function (x) { return !/^(eco|jira|bom|sap|the|this)$/i.test(x); })[0]; return w ? { keyword: w, onlyApprovalForm: '0' } : null; } },
         // 🔍 [2026-12-14 실측] "주요자재 패널 코드랑 BOM 코드 다른 거 다른 프로젝트에도 있어?" — 비교 도구가 없어 SHUFFLER 4.3 하나만 말했다
         { re: /(주요\s*자재|개요).{0,20}(bom).{0,15}(다른|다르|불일치|안\s*맞)|(bom).{0,20}(주요\s*자재).{0,15}(다른|다르|불일치|안\s*맞)/i, id: 'qa_mat_bom_mismatch', args: {} },
         { re: /(다른|어느|어떤|딴)\s*프로젝트.{0,12}(에서도?|에도|도)?\s*(써|쓰|사용|들어가)|(쓰는|사용하는|사용\s*중인)\s*(다른\s*)?프로젝트|사용처/, not: /담당자|사람|누가/, id: 'qa_part_where_used', argsFrom: function (q) { return { q: q }; } },
