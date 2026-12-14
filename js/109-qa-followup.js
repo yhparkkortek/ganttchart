@@ -121,12 +121,14 @@
     //    → 그 사람의 일일보고(그 기간 날마다 dailyLoadDay)를 한 일(note)·할 일(next)·막힌 일(issue)·결정·요청(요청·승인·결재·결정 말이 든 줄)으로 나눠 프로젝트별로
     window.QA_PERSON_REVIEW = window.QA_PERSON_REVIEW || {
         trig: /(업무|일|보고|한\s*일|활동)[^?]{0,14}(요약|정리|리뷰|보고\s*자료|구분|나눠|분류)|업무\s*리뷰|보고\s*자료/,
+        // [같은 날 실측] "정민희 오늘 한 일" 이 간트 '완료' 0건 — 사람 이름 + 기간 + 한 일·할 일·막힌 일 이면 일일보고로
+        trig2: /(오늘|어제|이번\s*주|금주|지난\s*주|전주|이번\s*달|지난\s*달)[^?]{0,6}(한\s*일|할\s*일|막힌\s*일|뭐\s*했)/,
         reqRe: /결정|승인|결재|요청|회신\s*(부탁|필요|바랍)|검토\s*부탁|확인\s*부탁/,
         maxPer: 25
     };
     window._qaPersonReview = async function (q) {
         var PR = window.QA_PERSON_REVIEW;
-        if (!PR.trig.test(q) || typeof window.dailyLoadDay !== 'function' || !window._addrFindByName) return null;
+        if (!(PR.trig.test(q) || (PR.trig2 && PR.trig2.test(q))) || typeof window.dailyLoadDay !== 'function' || !window._addrFindByName) return null;
         var nm = (/^\s*([가-힣]{2,4}?)(?:\s*(?:책임|선임|매니저|팀장|파트장|수석|님))?\s*(?:의|이|가)?\s/.exec(q) || [])[1];
         if (!nm || !window._addrFindByName(nm)) return null;
         var pd = function (n) { return (n < 10 ? '0' : '') + n; }, fmt = function (d) { return d.getFullYear() + '-' + pd(d.getMonth() + 1) + '-' + pd(d.getDate()); };
@@ -155,6 +157,12 @@
             });
         }
         var range = fmt(from) + (fmt(from) === fmt(to) ? '' : ' ~ ' + fmt(to));
+        // 이번 주 월·화에 아직 쓴 날이 없으면 지난주로 한 번 더(실측: 월요일 오전 "조익현 이번 주 업무 정리" 가 0일)
+        if (!rows.length && /이번\s*주|금주/.test(q) && (t - mon) < 2 * 86400000 && !q._prv) {
+            var q2 = new String(q.replace(/이번\s*주|금주/, '지난주')); q2._prv = 1;
+            var alt = await window._qaPersonReview(String(q2));
+            if (alt && !/일일보고가 없습니다/.test(alt)) return T('ℹ️ 이번 주(' + range + ')에는 아직 쓴 일일보고가 없어 **지난주**를 보여 드립니다.\n\n', 'No reports this week yet — showing last week.\n\n') + alt;
+        }
         if (!rows.length) return '🧑‍💼 **' + nm + ' ' + label + '(' + range + ') ' + T('업무 리뷰', 'work review') + '** — ' + T('그 기간에 이 앱 일일보고가 없습니다(작성한 날 0일). 간트 업무로 보려면 "' + nm + ' 담당 업무" 로 물어 주세요.', 'No daily reports in that period.');
         var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
         var line = function (r, txt) { return '- ' + r.d + ' ' + (r.pj ? '[' + cut(r.pj, 24) + '] ' : '') + '**' + cut(r.name || txt, 50) + '**' + (txt && txt !== r.name ? ' — ' + cut(txt, 110) : ''); };
