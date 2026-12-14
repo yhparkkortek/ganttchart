@@ -268,12 +268,13 @@
         if (G && !alive()) drop();
         // 가이드 중에 글로 답한 경우 — 지금 묻는 칸만 받는다
         if (alive() && q.length <= 120 && !P.otRead.test(q)) {
-            var before = JSON.stringify([G.date, G.end, G.dinner, G.reason]);
-            if (!G.date) G.date = window._insaGuideDateOf(q);
-            else if (!G.end) G.end = window._insaGuideTimeOf(q);
-            else if (!G.dinner) G.dinner = mealOf(q);
-            else if (!G.reason && !/[?？]$/.test(q)) G.reason = q.slice(0, 200);
-            if (JSON.stringify([G.date, G.end, G.dinner, G.reason]) !== before) { await next(q); return true; }
+            // ⚠️ 받은 값이 있을 때만 넣는다 — 빈 값('')을 넣으면 undefined→'' 로 '바뀜' 이 되어 엉뚱한 질문("SHUFFLER 4.3 JIRA…")까지 붙잡았다(2026-12-14 실측)
+            var got = '';
+            if (!G.date) { got = q.length <= 20 ? window._insaGuideDateOf(q) : ''; if (got) G.date = got; }
+            else if (!G.end) { got = window._insaGuideTimeOf(q); if (got) G.end = got; }
+            else if (!G.dinner) { got = mealOf(q); if (got) G.dinner = got; }
+            else if (!G.reason && !/[?？]$/.test(q) && !/[A-Z]{2,}[A-Z0-9]*-\d+|이슈|조회|보여|알려|찾아/.test(q)) { got = q.slice(0, 200); G.reason = got; }
+            if (got) { await next(q); return true; }
             drop();   // 다른 이야기 — 가이드를 접고 원래 길로
         }
         // 막연한 "인사관리" — 할 수 있는 일 칩
