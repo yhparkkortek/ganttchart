@@ -2737,6 +2737,13 @@
             if (r.data && r.data.latestWritten) meta.push('★ 대신 가장 가까운 앞 작성일 ' + r.data.latestWritten.date + '(' + r.data.latestWritten.dow + ') 보고 ' + r.data.latestWritten.count + '건을 아래에 실었다 — "그 날은 없고 ' + r.data.latestWritten.date + ' 보고는 이렇다" 고 그 내용을 보여 줘라');
             // 📄 [2026-12-14 실측] "RD3-2610-039 문서 내용 요약해줘" — 양식이 '신뢰성 시험 의뢰서' 인데 답이 '개발발의서 및 사양 승인 관련 기안' 이라고 지어냈다.
             //    문서 읽기 결과의 양식·제목·번호·상태는 코드가 맨 앞에 적고 그대로 쓰게 한다
+            // ⏳ [2026-12-14 실측] "결재 진행 중인 내 기안 중 제일 오래된 거" 가 가장 최근 것(12:47)을 냈다 — 진행 중 문서의 가장 이른·늦은 기안을 코드가 적는다
+            if (r.id === 'gw_approval_box' && Array.isArray(r.rows) && r.rows.length) {
+                var ing = r.rows.filter(function (x) { return x && x.draftedAt && /진행/.test(String(x.status || '')); })
+                    .sort(function (a, b) { return String(a.draftedAt) < String(b.draftedAt) ? -1 : 1; });
+                var lbl = function (x) { return (x.docNum || ('id:' + x.id)) + ' ' + String(x.draftedAt).slice(0, 16) + ' "' + String(x.title || '').slice(0, 60) + '"' + (x.currentUsers ? ' (지금 ' + x.currentUsers + ')' : ''); };
+                if (ing.length) meta.push('★ 진행 중 ' + ing.length + '건(코드가 기안 시각으로 셈) — 가장 오래된 것: ' + lbl(ing[0]) + (ing.length > 1 ? ' / 가장 최근 것: ' + lbl(ing[ing.length - 1]) : ''));
+            }
             if (r.id === 'gw_approval_read' && r.data && r.data.meta) {
                 var mt = r.data.meta;
                 meta.push('★ 문서 정보(코드가 읽음, 이 값을 그대로 써라 — 양식 이름을 바꾸거나 지어내지 마라): 양식 "' + (mt.formName || '?') + '" · 제목 "' + (mt.title || r.data.subject || '') + '"'
