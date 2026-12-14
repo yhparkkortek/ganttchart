@@ -133,9 +133,10 @@
         G.hist = null; G.pendText = '';
         var gate = window._insaEnsureLogin ? await window._insaEnsureLogin(function () {}) : { ok: true };
         if (!gate || !gate.ok) { G.loginMsg = (gate && gate.message) || T('인사관리 로그인 실패', 'HR login failed'); return; }
-        var res = await Promise.all([insaScreen('11'), insaScreen('OW')]);
-        if (res[0]) G.hist = window._insaGuideEndStats(res[0]);
-        G.pendText = res[1] || '';
+        // ⚠️ 차례로 — 백엔드는 인사관리 탭 하나로 메뉴를 눌러 읽어서, 동시에 부르면 한쪽이 다른 화면 글을 받는다(실측)
+        var cal = await insaScreen('11');
+        if (cal) G.hist = window._insaGuideEndStats(cal);
+        G.pendText = (await insaScreen('OW')) || '';
     }
 
     async function next(userText) {
@@ -192,6 +193,23 @@
                 ((d && d.items) || []).forEach(function (it) { if (it && it.name && cands.indexOf(it.name) < 0) cands.push(it.name); });
                 G.reasonSrc = saved.length ? T('그 날 일일보고', 'daily report') : T('간트의 그 날 내 업무', 'your Gantt tasks');
             } catch (e) { /* 후보 없이 */ }
+            // 일일보고·열린 프로젝트에 없으면 내 프로젝트 전부의 간트에서 그 날에 걸친 내 업무(js/99, AI 0회) — 그 날 시작한 것 먼저, 짧은 것 먼저
+            if (!cands.length && window._qaGanttDatesParse && window._qaAllSourcesFor && window._qaGanttDatesPick) {
+                try {
+                    var pz = window._qaGanttDatesParse('오늘 내 업무 일정'), d0 = new Date(G.date + 'T00:00:00'), d1 = new Date(G.date + 'T23:59:59');
+                    pz.range = [d0, d1]; pz.period = null; pz.mine = true;
+                    var gs = await window._qaAllSourcesFor('내 업무'), rows = [];
+                    (gs.srcs || []).forEach(function (sx) {
+                        var pj = String(sx.label || '').split(' · ')[0];
+                        ((window._qaGanttDatesPick(pz, new Date(), sx) || {}).rows || []).forEach(function (x) {
+                            rows.push({ t: String(x.name || '').replace(/^📧\s*/, '').replace(/\*+$/, '').trim(), pj: pj, s0: x.start === d0.getTime() ? 0 : 1, span: (x.end || x.start) - (x.start || x.end) });
+                        });
+                    });
+                    rows.sort(function (a, b) { return a.s0 - b.s0 || a.span - b.span; });
+                    rows.forEach(function (r) { var c = (r.pj ? r.pj.slice(0, 24) + ' — ' : '') + r.t; if (r.t && cands.indexOf(c) < 0) cands.push(c); });
+                    if (rows.length) G.reasonSrc = T('간트의 그 날 내 업무', 'your Gantt tasks');
+                } catch (e) { /* 후보 없이 */ }
+            }
             cands = cands.map(function (s) { return String(s).replace(/\s+/g, ' ').trim().slice(0, P.reasonMax); }).filter(Boolean).slice(0, P.reasonChips);
             var L2 = [head + '📝 ' + T('신청 사유는 뭐라고 적을까요?', 'What reason should I write?')];
             if (cands.length) L2.push(T(G.reasonSrc + '에서 찾은 업무입니다 — 이 업무로 적어 드릴까요?', 'From ' + G.reasonSrc + ':'));
