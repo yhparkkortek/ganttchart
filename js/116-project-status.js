@@ -1,0 +1,271 @@
+/* ──────────────────────────────────────────────────────────────────────────────
+   📊 상황판 ▸ 프로젝트 현황 (2026-12-14 사용자 요청 "상황판하고 엮어서 — 복잡한 정보를 AI 로 간결하게")
+
+   프로젝트마다 한 장: 상태등 · 다음 단계 · (누를 때 만드는) AI 한 줄 · 막힘/결정/지연/남은 일.
+   누르면 세 칸(지금 막힌 것 · 결정할 것 · 다음 단계까지 남은 일), 항목마다 원문으로.
+   · 상태등·숫자는 **규칙**(AI 아님). AI 는 버튼을 누를 때 **한 번 호출로 모든 프로젝트**, 문장마다 근거(#E) — 근거 없는 문장은 버린다.
+   · 읽기만. 새 판정을 만들지 않는다(지연 `_ganttIsOverdue`, 메일 행 `_ganttRowIsMail`, 단계 = 간트 0레벨).
+   · js/112(상황판)가 부른다: digest(rows, ci) · paint(page, ctx)
+   ────────────────────────────────────────────────────────────────────────────── */
+(function () {
+    'use strict';
+
+    var P = window.PROJECT_STATUS = window.PROJECT_STATUS || {
+        blockedWords: ['지연', '보류'],   // 간트 상태 = 막힌 일
+        decideWords: ['대기'],            // 간트 상태 = 결정·요청
+        doneWords: ['완료', 'Done'],
+        factDays: 14,                     // '이번 주' 일 때 노트·메일에서 읽는 날 수
+        mailKeepDays: 120,                // 훑을 때 남기는 메일 업무의 날 수
+        top: 3,                           // 세 칸마다 보이는 개수
+        aiFacts: 10,                      // AI 에 주는 프로젝트당 사실 수
+        aiKey: 'gantt_pstatus_ai_v1'
+    };
+    var T = function (ko, en) { return window._t ? window._t(ko, en) : ko; };
+    var DAY = 86400000;
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function bare(n) { return String(n || '').replace(/\.json$/i, '').trim(); }
+    function today0() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+    function ymd(ts) { var d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function md(ts) { var d = new Date(ts); return (d.getMonth() + 1) + '/' + d.getDate(); }
+    function taskName(row) { var k = ['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][row._level] || ''; return String(row[k] || '').replace(/\s*＊AI📧?\s*$/, '').trim(); }
+    function clip(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; }
+
+    /** 프로젝트 한 파일의 요약 — 모든 사람의 리프 업무(읽기만) */
+    function digest(rows, ci) {
+        var out = { blocked: [], decide: [], late: [], open: [], mail: [], ms: [] };
+        if (!rows || !ci) return out;
+        var t0 = today0();
+        for (var i = 1; i < rows.length; i++) {
+            var row = rows[i];
+            if (!row || row._level === undefined) continue;
+            var s = row._calcStartTs || 0, e = row._calcPlanTs || 0;
+            if (row._level === 0 && (s || e)) { var nm0 = taskName(row); if (nm0) out.ms.push({ name: nm0, at: s || e, end: e || s }); }
+            var nx = rows[i + 1];
+            if (nx && typeof nx._level === 'number' && nx._level > row._level) continue;   // 리프만
+            var st = (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '').trim() : '';
+            if (P.doneWords.indexOf(st) >= 0) continue;
+            var name = taskName(row);
+            if (!name) continue;
+            var item = { kind: 'row', name: name, idx: i, end: e || s, start: s || e };
+            var mail = !!(window._ganttRowIsMail && window._ganttRowIsMail(row, ci));
+            if (mail) {
+                var c = window._mailContentParse && ci.content >= 0 ? window._mailContentParse(row[ci.content]) || {} : {};
+                if (item.start >= t0 - P.mailKeepDays * DAY) out.mail.push({ kind: 'row', name: name, idx: i, start: item.start, end: item.end, core: clip(c.issue || c.core || c.todo || '', 120) });
+            }
+            if (P.blockedWords.indexOf(st) >= 0) out.blocked.push(item);
+            else if (P.decideWords.indexOf(st) >= 0) out.decide.push(item);
+            if (window._ganttIsOverdue && window._ganttIsOverdue(row, ci, t0)) out.late.push(item);
+            if (e >= t0 && !(window._ganttMailSkipped && window._ganttMailSkipped(row, ci))) out.open.push(item);
+        }
+        out.ms.sort(function (a, b) { return a.at - b.at; });
+        return out;
+    }
+
+    // ── 팀 노트(막힌 일·할 일) — 읽기만 ─────────────────────────────────
+    var _notes = { sig: '', busy: false, byProj: {}, err: '' };
+    async function loadNotes(ctx, from, to) {
+        var sig = ymd(from) + '~' + ymd(to) + '|' + (window._appUserKey || '');
+        if (_notes.sig === sig) return;
+        _notes = { sig: sig, busy: true, byProj: {}, err: '' };
+        var mine = _notes;
+        try {
+            if (!window.dailyLoadMonth || !window.dailyLoad) return;
+            var pairs = [], d = new Date(from);
+            for (var m = new Date(d.getFullYear(), d.getMonth(), 1); m.getTime() <= to; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+                var by = await window.dailyLoadMonth(ymd(m.getTime())) || {};
+                Object.keys(by).forEach(function (key) {
+                    Object.keys(by[key] || {}).forEach(function (day) { var at = Date.parse(day + 'T00:00:00'); if (at >= from && at <= to) pairs.push({ key: key, date: day }); });
+                });
+            }
+            pairs.sort(function (a, b) { return a.date < b.date ? -1 : 1; });   // 늦은 날이 이긴다
+            var latest = {};
+            for (var i = 0; i < pairs.length; i += 6) {
+                var part = await Promise.all(pairs.slice(i, i + 6).map(function (p) {
+                    return window.dailyLoad(p.date, p.key).then(function (doc) { return { p: p, doc: doc }; }, function () { return { p: p, doc: null }; });
+                }));
+                part.forEach(function (x) {
+                    ((x.doc && x.doc.items) || []).forEach(function (it) {
+                        var pj = bare(it.project); if (!pj || !it.name) return;
+                        latest[pj + '\u0001' + x.p.key + '\u0001' + it.name] = { kind: 'note', project: pj, name: it.name, key: x.p.key, who: (x.doc && x.doc.name) || x.p.key, date: x.p.date,
+                            issue: clip(it.issue, 120), next: clip(it.next, 120) };
+                    });
+                });
+            }
+            Object.keys(latest).forEach(function (k) { var n = latest[k]; (mine.byProj[n.project] = mine.byProj[n.project] || []).push(n); });
+        } catch (e) { mine.err = String((e && e.message) || e); }
+        finally { mine.busy = false; if (mine === _notes) ctx.repaint(); }
+    }
+
+    // ── 한 프로젝트의 모습 ──────────────────────────────────────────────
+    function build(name, dg, ctx, win) {
+        var t0 = today0();
+        var next = (dg.ms || []).filter(function (m) { return Math.max(m.end, m.at) >= t0; })[0] || null;
+        var cards = (ctx.cards || []).filter(function (c) { return c.status !== '완료' && (c.projs || []).map(bare).indexOf(name) >= 0; });
+        var notes = _notes.byProj[name] || [];
+        var seen = {}, uniq = function (list) { return list.filter(function (x) { var k = x.name || x.title; if (seen[k]) return false; seen[k] = 1; return true; }); };
+        var cardItem = function (c) { return { kind: 'card', name: c.title, cardId: c.id, days: c.statusDays }; };
+        var blocked = uniq(cards.filter(function (c) { return c.status === '막힘'; }).map(cardItem)
+            .concat(notes.filter(function (n) { return n.issue; }).map(function (n) { return Object.assign({ text: n.issue }, n); }))
+            .concat(dg.blocked || []));
+        seen = {};
+        var decide = uniq(cards.filter(function (c) { return c.status === '대기'; }).map(cardItem).concat(dg.decide || []));
+        var late = (dg.late || []).slice().sort(function (a, b) { return b.end - a.end; });
+        var left = next ? (dg.open || []).filter(function (x) { return x.end <= Math.max(next.at, next.end); }).sort(function (a, b) { return a.end - b.end; }) : [];
+        var mail = (dg.mail || []).filter(function (x) { return x.start >= win.from && x.start <= win.to; }).sort(function (a, b) { return b.start - a.start; });
+        var nextNotes = notes.filter(function (n) { return n.next; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+        // 상태등 — 막힌 것이 있으면 단계 날짜와 상관없이 빨강, 다음 단계를 모르면 '판단 못 함'
+        var lamp = blocked.length ? 'red' : !next ? 'none' : (late.length || decide.length) ? 'yellow' : 'green';
+        return { name: name, next: next, dleft: next ? Math.round((next.at - t0) / DAY) : null, lamp: lamp, blocked: blocked, decide: decide, late: late, left: left, mail: mail, nextNotes: nextNotes };
+    }
+    var LAMP = { red: ['막힘 있음', 'Blocked', 0], yellow: ['주의', 'Watch', 1], green: ['순조', 'On track', 2], none: ['판단 못 함', 'Unknown', 3] };
+
+    function factWindow(ctx) {
+        var r = ctx.range();
+        if (!ctx.isWeek()) return { from: Math.max(r.from, today0() - P.mailKeepDays * DAY), to: Math.min(r.to, today0() + DAY - 1) };
+        return { from: today0() - (P.factDays - 1) * DAY, to: today0() + DAY - 1 };
+    }
+    function views(ctx) {
+        var win = factWindow(ctx), dgs = ctx.digests || {};
+        return Object.keys(dgs).filter(function (n) { return ctx.inProject(n); }).map(function (n) { return build(n, dgs[n], ctx, win); })
+            .sort(function (a, b) { return LAMP[a.lamp][2] - LAMP[b.lamp][2] || (a.dleft == null ? 1e9 : a.dleft) - (b.dleft == null ? 1e9 : b.dleft) || (a.name < b.name ? -1 : 1); });
+    }
+
+    // ── AI 한 줄(누를 때만, 한 번에 모두) ───────────────────────────────
+    var _ai = { busy: false };
+    function aiStore() { try { return JSON.parse(localStorage.getItem(P.aiKey)) || { items: {} }; } catch (e) { return { items: {} }; } }
+    function factsOf(v) {
+        var out = [];
+        var add = function (label, x, text) { if (out.length < P.aiFacts) out.push({ text: label + ': ' + clip(x.name, 60) + (text ? ' — ' + text : ''), ref: ref(x, v.name) }); };
+        v.blocked.slice(0, 4).forEach(function (x) { add('막힌 일', x, x.text || ''); });
+        v.decide.slice(0, 3).forEach(function (x) { add('결정·요청 대기', x, ''); });
+        v.mail.slice(0, 4).forEach(function (x) { add(md(x.start) + ' 메일', x, x.core || ''); });
+        v.nextNotes.slice(0, 3).forEach(function (x) { add(x.date.slice(5) + ' 노트(할 일)', x, x.next); });
+        v.late.slice(0, 2).forEach(function (x) { add(md(x.end) + ' 마감 지남', x, ''); });
+        if (v.next) v.left.slice(0, 2).forEach(function (x) { add(md(x.end) + ' 마감 예정', x, ''); });
+        return out;
+    }
+    function ref(x, project) { return { kind: x.kind, project: x.project || project, name: x.name, idx: x.idx, key: x.key, date: x.date, cardId: x.cardId }; }
+    function prompt(list) {
+        var n = 0, all = [];
+        var blocks = list.map(function (v) {
+            var f = factsOf(v); if (!f.length) return '';
+            return '■ ' + v.name + (v.next ? ' (다음 단계 ' + v.next.name + ' D' + (v.dleft >= 0 ? '-' + v.dleft : '+' + (-v.dleft)) + ')' : ' (다음 단계 날짜 없음)') + '\n' +
+                f.map(function (x) { all.push({ project: v.name, ref: x.ref }); return '#E' + (++n) + ' ' + x.text; }).join('\n');
+        }).filter(Boolean);
+        var text = '아래는 개발 프로젝트별 사실 목록이다. 프로젝트마다 "지금 상태와 해야 할 일"을 회의에서 바로 읽을 수 있게 한국어 1~2문장(문장당 60자 안팎)으로 요약하라.\n' +
+            '규칙:\n- 목록에 없는 사실·날짜·이름·숫자를 지어내지 말 것.\n- 문장마다 그 프로젝트의 근거 번호를 #E번호 로 붙일 것.\n- 막힌 일·결정 대기를 먼저, 그다음 눈앞의 일.\n' +
+            '- 반드시 JSON 하나로만 답할 것: {"projects":[{"name":"프로젝트 이름 그대로","lines":["문장 #E1"]}]}\n\n' + blocks.join('\n\n');
+        return { text: text, facts: all, count: blocks.length };
+    }
+    /** 문장마다 그 프로젝트의 근거가 있어야 남긴다 */
+    function ground(json, facts) {
+        var items = {}, dropped = 0;
+        ((json && json.projects) || []).forEach(function (p) {
+            var name = String((p && p.name) || '').trim(), lines = [];
+            ((p && p.lines) || []).forEach(function (s) {
+                s = String(s || '');
+                var refs = (s.match(/#E(\d+)/g) || []).map(function (r) { return facts[+r.slice(2) - 1]; }).filter(function (f) { return f && f.project === name; });
+                var clean = s.replace(/\s*[\(\[]?\s*#E\d+\s*[\)\]]?/g, '').trim();
+                if (refs.length && clean) lines.push({ t: clean, refs: refs.slice(0, 3).map(function (f) { return f.ref; }) }); else dropped++;
+            });
+            if (lines.length) items[name] = { lines: lines.slice(0, 2) };
+        });
+        return { items: items, dropped: dropped };
+    }
+    async function makeAi(ctx) {
+        if (_ai.busy) return;
+        var list = views(ctx), pr = prompt(list);
+        if (!pr.count) { if (window.showToast) window.showToast(T('요약할 내용이 없습니다.', 'Nothing to summarize.'), 'info'); return; }
+        var key = window.getActiveAiKey ? window.getActiveAiKey() : null;
+        if (!key) { alert(T('먼저 [🤖 AI 도구 → ⚙️ 설정 → AI 분석 설정]에서 AI API 키를 입력하고 저장해주세요.', 'Please set your AI API key first.')); return; }
+        _ai.busy = true; ctx.repaint();
+        try {
+            var res = await window.callAiBackend(key, pr.text, { feature: 'planner-project-status' });
+            if (!res || !res.ok) throw (res && res.error) || new Error(T('알 수 없는 오류', 'Unknown error'));
+            var text = window._extractGanttQaAiText ? window._extractGanttQaAiText(res) : '';
+            var m = String(text).replace(/```json|```/g, '').match(/\{[\s\S]*\}/);
+            if (!m) throw new Error(T('AI 응답에서 JSON 을 찾지 못했습니다.', 'No JSON in the AI response.'));
+            var g = ground(JSON.parse(m[0]), pr.facts);
+            var n = Object.keys(g.items).length;
+            if (!n) throw new Error(T('근거 번호를 단 문장이 하나도 없어 버렸습니다.', 'No sentence cited a source.'));
+            var store = aiStore();
+            Object.keys(g.items).forEach(function (p) { store.items[p] = { lines: g.items[p].lines, at: new Date().toISOString() }; });
+            try { localStorage.setItem(P.aiKey, JSON.stringify(store)); } catch (e) { /* 기억만 못 한다 */ }
+            if (window.showToast) window.showToast('✨ ' + T('프로젝트 ' + n + '개를 요약했습니다', n + ' projects summarized') + (g.dropped ? T(' · 근거 없는 문장 ' + g.dropped + '개는 버림', '') : ''), 'success', 5000);
+        } catch (e) {
+            if (window.showToast) window.showToast('⚠️ ' + T('요약 실패: ', 'Summary failed: ') + ((e && e.message) || e), 'error', 8000);
+            if (window._issueLog) { try { window._issueLog({ domain: 'ai', kind: 'project_status_fail', rid: '', route: '', params: { msg: String((e && e.message) || e).slice(0, 200) } }); } catch (e2) { /* 무시 */ } }
+        } finally { _ai.busy = false; ctx.repaint(); }
+    }
+
+    // ── 그리기 ──────────────────────────────────────────────────────────
+    var _open = {}, _t = [], _ctx = null;
+    function target(x) { return _t.push(x) - 1; }
+    function when(at) { var d = new Date(at); return md(at) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+    function itemRow(x, project) {
+        var i = target(ref(x, project));
+        var tag = x.kind === 'card' ? T('카드', 'Card') : x.kind === 'note' ? T('노트', 'Note') : '';
+        var sub = x.kind === 'card' ? (x.days != null ? x.days + T('일째', 'd') : '') : x.kind === 'note' ? (x.who + ' ' + x.date.slice(5).replace('-', '/')) : (x.end ? md(x.end) : '');
+        return '<div class="pb-row pb-click pj-item" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '')) + '">'
+            + (tag ? '<span class="pb-tag">' + esc(tag) + '</span>' : '')
+            + '<span class="pb-name">' + esc(x.name) + (x.text ? ' <span class="pj-sub">' + esc(x.text) + '</span>' : '') + '</span>'
+            + '<span class="pj-sub">' + esc(sub) + '</span>'
+            + (x.kind === 'row' ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pjGantt(' + i + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button>' : '')
+            + '</div>';
+    }
+    function column(title, list, project, empty) {
+        return '<div class="pj-col"><div class="pj-col-h">' + esc(title) + ' <b>' + list.length + '</b></div>'
+            + (list.length ? list.slice(0, P.top).map(function (x) { return itemRow(x, project); }).join('')
+                + (list.length > P.top ? '<div class="pj-more">' + esc(T('외 ' + (list.length - P.top) + '건', '+' + (list.length - P.top))) + '</div>' : '')
+                : '<div class="pj-more">' + esc(empty) + '</div>')
+            + '</div>';
+    }
+    function card(v, k, ai) {
+        var lamp = LAMP[v.lamp], open = !!_open[v.name];
+        var stage = v.next ? v.next.name + (v.dleft > 0 ? ' D-' + v.dleft : v.dleft === 0 ? ' D-Day' : ' ' + T('진행 중', 'now')) : T('다음 단계 날짜 없음', 'No stage date');
+        var h = '<section class="pb-card pj-card pj-' + v.lamp + '" id="pj-' + k + '">'
+            + '<div class="pj-head" onclick="window._pjOpen(' + target({ project: v.name }) + ')" title="' + esc(open ? T('접기', 'Fold') : T('세 칸 펼치기', 'Show details')) + '">'
+            + '<span class="pj-lamp"></span><b class="pj-name">' + esc(v.name) + '</b><span class="pj-stage">' + esc(stage) + '</span>'
+            + '<span class="pj-lamp-t">' + esc(T(lamp[0], lamp[1])) + '</span><span class="pj-arrow">' + (open ? '▾' : '▸') + '</span></div>';
+        var sum = ai.items[v.name];
+        if (sum) h += '<div class="pj-ai">' + sum.lines.map(function (l) {
+            return '<div>' + esc(l.t) + ' ' + l.refs.map(function (r, j) { return '<button type="button" class="pj-ref" onclick="window._pjGo(' + target(r) + ')" title="' + esc(r.name) + '">' + esc(T('근거', 'src')) + (l.refs.length > 1 ? j + 1 : '') + '</button>'; }).join('') + '</div>';
+        }).join('') + '<div class="pj-ai-at">' + esc(T('AI 요약 · ', 'AI · ') + when(Date.parse(sum.at))) + '</div></div>';
+        h += '<div class="pj-counts">'
+            + [[T('막힘', 'Blocked'), v.blocked.length, 'red'], [T('결정 필요', 'Decide'), v.decide.length, 'violet'], [T('지연', 'Late'), v.late.length, 'red'], [T('단계까지 남은 일', 'Left'), v.next ? v.left.length : '–', '']]
+                .map(function (c) { return '<span class="pj-n' + (c[1] > 0 && c[2] ? ' pj-n-' + c[2] : '') + '">' + esc(c[0]) + ' <b>' + c[1] + '</b></span>'; }).join('')
+            + '</div>';
+        if (open) h += '<div class="pj-cols">'
+            + column(T('지금 막힌 것', 'Blocked now'), v.blocked, v.name, T('없음', 'None'))
+            + column(T('결정할 것', 'To decide'), v.decide, v.name, T('없음', 'None'))
+            + column(v.next ? T(v.next.name + ' 까지 남은 일', 'Left until ' + v.next.name) : T('남은 일', 'Left'), v.left, v.name, v.next ? T('없음', 'None') : T('단계 날짜가 없어 모릅니다', 'No stage date'))
+            + (v.late.length ? column(T('마감 지난 것', 'Overdue'), v.late, v.name, '') : '')
+            + '</div>';
+        return h + '</section>';
+    }
+    function paint(page, ctx) {
+        _ctx = ctx; _t = [];
+        var win = factWindow(ctx);
+        loadNotes(ctx, win.from, win.to);
+        var list = views(ctx), ai = aiStore(), top = page.scrollTop;
+        var count = function (l) { return list.filter(function (v) { return v.lamp === l; }).length; };
+        var bar = '<div class="pj-bar">'
+            + ['red', 'yellow', 'green', 'none'].map(function (l) { return '<span class="pj-sum pj-' + l + '"><span class="pj-lamp"></span>' + esc(T(LAMP[l][0], LAMP[l][1])) + ' <b>' + count(l) + '</b></span>'; }).join('')
+            + '<button type="button" class="pb-btn pj-ai-btn" onclick="window._pjAi()"' + (_ai.busy || !list.length ? ' disabled' : '') + ' title="' + esc(T('누를 때 AI 를 한 번 불러 모든 프로젝트를 한두 문장으로 요약합니다', 'One AI call for all projects')) + '">✨ ' + esc(_ai.busy ? T('요약하는 중…', 'Working…') : T('AI 요약', 'AI summary')) + '</button>'
+            + '</div>'
+            + '<div class="pj-note">' + esc(T('숫자·상태등은 지금 기준(규칙). 메일·노트는 ' + md(win.from) + '~' + md(win.to) + ' 것. 이슈 카드는 ' + (ctx.who ? '고른 사람' : '내') + ' 것만.', 'Counts are current. Mail/notes: ' + md(win.from) + '~' + md(win.to)))
+            + (_notes.busy ? ' · ' + esc(T('팀 노트 읽는 중…', 'reading notes…')) : '') + (_notes.err ? ' · ⚠️ ' + esc(T('노트를 못 읽음: ', 'notes: ') + _notes.err) : '') + '</div>';
+        var body = !ctx.ready ? '<div class="pb-empty">' + esc(T('프로젝트를 읽는 중…', 'Loading…') + (ctx.progress ? ' ' + ctx.progress : '')) + '</div>'
+            : !list.length ? '<div class="pb-empty">' + esc(T('보여 줄 프로젝트가 없습니다.', 'No projects.')) + '</div>'
+            : '<div class="pj-grid">' + list.map(function (v, k) { return card(v, k, ai); }).join('') + '</div>';
+        page.innerHTML = (ctx.err ? '<div class="pb-err">⚠️ ' + esc(ctx.err) + '</div>' : '') + bar + body;
+        page.scrollTop = top;
+    }
+
+    window._pjOpen = function (i) { var x = _t[i]; if (!x || !_ctx) return; _open[x.project] = !_open[x.project]; _ctx.repaint(); };
+    window._pjGo = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.go(x); };
+    window._pjGantt = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.gantt(x); };
+    window._pjAi = function () { if (_ctx) return makeAi(_ctx); };
+
+    window._projStatus = { digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; } };
+})();

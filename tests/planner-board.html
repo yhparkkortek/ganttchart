@@ -22,7 +22,7 @@ f.onload = async function () {
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
     ['gantt_planner_view', 'gantt_planner_order_v1'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
-    ['gantt_pb_scope_v1', 'gantt_pb_fold_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
+    ['gantt_pb_scope_v1', 'gantt_pb_fold_v1', 'gantt_pb_view_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
     W._currentLang = 'ko';
     // 계정은 끝까지 'me1' — 백엔드 없는 하네스에선 일일 노트 화면이 계정 확인에 실패해 값을 비운다(앱에선 NAS 로그인 값이 유지)
     Object.defineProperty(W, '_appUserKey', { configurable: true, get: function () { return 'me1'; }, set: function () {} });
@@ -546,6 +546,73 @@ f.onload = async function () {
     chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && openedG.join() === 'LNW_ALPHA_27.0.json' && went.length === 1, 'G 칩은 간트로 — ' + openedG + ' / ' + went);
     W.globalData = kg; W.dailyLoad = kl; W.dailyLoadMonth = km; W.dailyLoadDay = kd; W.executeLoadFile = ko; W._aiJumpToRow = kj; W._sheets = ks; W._listProjectFiles = kf;
     W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
+
+    // 📊 프로젝트 현황 — 상태등·세 칸·AI 한 줄(가짜는 노트 파일·AI 호출)
+    var pk = { load: W.dailyLoad, month: W.dailyLoadMonth, day: W.dailyLoadDay, ai: W.callAiBackend, key: W.getActiveAiKey, ex: W._extractGanttQaAiText, jump: W._aiJumpToRow, exec: W.executeLoadFile, list: W._listProjectFiles, gd: W.globalData, sheets: W._sheets };
+    var stageRow = function (name, at) { var r = ['', '진행', '']; r._level = 0; r._origDev = name; r._calcStartTs = day(at).getTime(); r._calcPlanTs = day(at).getTime(); return r; };
+    var keepA = proj['LNW_ALPHA_27.0'].length;
+    proj['LNW_ALPHA_27.0'].push(stageRow('ES', 12), row('금형 T1 일정 미정', -2, 8, '지연', '', '남 담당'), row('패널 2차 업체 결정', -2, 8, '대기'), row('시험 성적서 준비', -1, 9));
+    var nd = ymd(day(-5));
+    W.dailyLoadMonth = async function (d) { var by = { kim2: {} }; if (nd.slice(0, 7) === d.slice(0, 7)) by.kim2[nd] = 1; return by; };
+    W.dailyLoad = async function (d, k) { return (d === nd && k === 'kim2') ? { key: 'kim2', name: '김철수', date: d, items: [{ name: '케이블 간섭', project: 'ZIT_BETA_32.0', issue: '간섭 원인 미확인', next: '도면 재검토' }] } : null; };
+    W.dailyLoadDay = async function (d) { var o = await W.dailyLoad(d, 'kim2'); return o ? [o] : []; };
+    W.localStorage.removeItem('gantt_pstatus_ai_v1');
+    W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.wbClose(); W.switchTab('planner'); await sleep(900);
+    $('#pb-view').click(); await sleep(300);
+    var vm2 = D.getElementById('pick-dd-pop'); [].slice.call(vm2.children).filter(function (x) { return x.textContent.indexOf('프로젝트 현황') >= 0; })[0].click(); await sleep(300);
+    await W.plannerBoardRefresh(); await sleep(1500);
+    var pjc = function (name) { return [].slice.call(D.querySelectorAll('.pj-card')).filter(function (c) { return c.querySelector('.pj-name').textContent === name; })[0]; };
+    var A = pjc('LNW_ALPHA_27.0'), B = pjc('ZIT_BETA_32.0');
+    chk(txt('#pb-view') === '프로젝트 현황 ▾' && D.querySelectorAll('.pj-card').length === 2 && !D.querySelector('.pb-grid'), '보기 전환 — 프로젝트당 한 장');
+    chk(!!A && A.classList.contains('pj-red') && /ES D-12/.test(A.textContent) && /막힘 1/.test(A.textContent) && /결정 필요 1/.test(A.textContent), '막힌 업무가 있으면 빨강·다음 단계 D-n — ' + (A && A.textContent.replace(/\s+/g, ' ').slice(0, 90)));
+    chk(!!B && B.classList.contains('pj-red') && /다음 단계 날짜 없음/.test(B.textContent) && /막힘 1/.test(B.textContent), '팀원 노트의 막힌 일도 막힘 — ' + (B && B.textContent.replace(/\s+/g, ' ').slice(0, 90)));
+    chk(D.querySelectorAll('.pj-bar .pj-sum').length === 4 && /막힘 있음 2/.test(txt('.pj-bar')), '맨 위 상태등 개수 — ' + txt('.pj-bar'));
+    A.querySelector('.pj-head').click(); await sleep(400); A = pjc('LNW_ALPHA_27.0');
+    var cols = [].slice.call(A.querySelectorAll('.pj-col-h')).map(function (x) { return x.textContent; });
+    chk(cols.length >= 3 && /지금 막힌 것 1/.test(cols[0]) && /결정할 것 1/.test(cols[1]) && /ES 까지 남은 일/.test(cols[2]) && /금형 T1/.test(A.querySelector('.pj-col').textContent), '누르면 세 칸 — ' + cols.join(' | '));
+    chk([].slice.call(A.querySelectorAll('.pj-col')).every(function (c) { return c.querySelectorAll('.pj-item').length <= 3; }), '칸마다 3개까지');
+
+    // AI 한 줄 — 누를 때 1회, 근거 없는 문장은 버림
+    var prompts = [];
+    W.getActiveAiKey = function () { return 'k'; };
+    W.callAiBackend = async function (k, p) { prompts.push(p); var n = function (re) { var line = p.split('\n').filter(function (l) { return /^#E\d+ /.test(l) && re.test(l); })[0] || ''; return line.split(' ')[0]; };
+      return { ok: true, text: JSON.stringify({ projects: [{ name: 'LNW_ALPHA_27.0', lines: ['금형 일정이 정해지지 않았다 ' + n(/금형 T1/), '지어낸 문장이다'] }, { name: 'ZIT_BETA_32.0', lines: ['케이블 간섭 원인을 못 찾았다 ' + n(/케이블/), '남의 근거를 붙인 문장 ' + n(/금형 T1/)] }] }) }; };
+    W._extractGanttQaAiText = function (r) { return r.text; };
+    chk(prompts.length === 0, '누르기 전엔 AI 를 안 부름');
+    D.querySelector('.pj-ai-btn').click(); await sleep(900);
+    A = pjc('LNW_ALPHA_27.0'); B = pjc('ZIT_BETA_32.0');
+    chk(prompts.length === 1 && /■ LNW_ALPHA_27\.0/.test(prompts[0]) && /■ ZIT_BETA_32\.0/.test(prompts[0]), '한 번 호출에 모든 프로젝트');
+    chk(/금형 일정이 정해지지 않았다/.test(A.textContent) && !/지어낸/.test(A.textContent) && !/#E/.test(A.querySelector('.pj-ai').textContent) && /케이블 간섭 원인/.test(B.textContent) && !/남의 근거/.test(B.textContent), '근거 없는·남의 근거 문장은 버림');
+    chk(JSON.parse(W.localStorage.getItem('gantt_pstatus_ai_v1')).items['ZIT_BETA_32.0'].lines.length === 1, '요약은 보관');
+    await W.plannerBoardRefresh(); await sleep(1200);
+    chk(prompts.length === 1 && /케이블 간섭 원인/.test(pjc('ZIT_BETA_32.0').textContent), '다시 읽어도 AI 를 안 부르고 보관한 것을 보여 줌');
+
+    // 근거·항목 누르면 원문으로
+    var went2 = [], opened4 = [];
+    W._sheets = []; W._listProjectFiles = async function () { return [{ id: 'fid-a', name: 'LNW_ALPHA_27.0.json' }]; };
+    W.executeLoadFile = async function (id, name) { opened4.push(name); W.globalData = proj['LNW_ALPHA_27.0']; };
+    W._aiJumpToRow = function (i) { went2.push(i); };
+    pjc('LNW_ALPHA_27.0').querySelector('.pj-ref').click(); await sleep(1500);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && went2.length === 1 && opened4.join() === 'LNW_ALPHA_27.0.json', '근거(노트에 없는 업무)는 간트로 — ' + opened4 + ' / ' + went2);
+    W.globalData = pk.gd; W.switchTab('planner'); await sleep(900);
+    var ov0 = W.dailyOpenView; W.dailyOpenView = realView;   // 앞 시험이 가짜로 바꿔 둔 것을 진짜로
+    pjc('ZIT_BETA_32.0').querySelector('.pj-ref').click(); await sleep(1500); W.dailyOpenView = ov0;
+    var vt2 = D.querySelector('#daily-view-modal tr.ui-picked');
+    chk(!!vt2 && /케이블 간섭/.test(vt2.textContent), '노트 근거는 그 사람 노트의 그 줄 — ' + (vt2 ? vt2.textContent.slice(0, 40) : '없음'));
+    var vmm = D.getElementById('daily-view-modal'); if (vmm) vmm.style.display = 'none';
+    if (SHOT === 'proj') {
+      W.switchTab('planner'); await sleep(900);
+      var g9 = D.getElementById('app-user-gate'); if (g9) g9.style.display = 'none';
+      Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
+      document.getElementById('out').style.display = 'none'; return;
+    }
+    W.switchTab('planner'); await sleep(700);
+    $('#pb-view').click(); await sleep(300);
+    var vm3 = D.getElementById('pick-dd-pop'); [].slice.call(vm3.children).filter(function (x) { return x.textContent.indexOf('내 할 일') >= 0; })[0].click(); await sleep(500);
+    chk(!!D.querySelector('.pb-grid') && !D.querySelector('.pj-card') && W.localStorage.getItem('gantt_pb_view_v1') === 'mine', '내 할 일로 돌아옴');
+    proj['LNW_ALPHA_27.0'].length = keepA; W.localStorage.removeItem('gantt_pstatus_ai_v1'); W._projStatus._reset();
+    W.dailyLoad = pk.load; W.dailyLoadMonth = pk.month; W.dailyLoadDay = pk.day; W.callAiBackend = pk.ai; W.getActiveAiKey = pk.key; W._extractGanttQaAiText = pk.ex; W._aiJumpToRow = pk.jump; W.executeLoadFile = pk.exec; W._listProjectFiles = pk.list; W.globalData = pk.gd; W._sheets = pk.sheets;
+    await W.plannerBoardRefresh(); await sleep(500);
 
     if (SHOT === 'scope') {
       W.switchTab('planner'); await sleep(900);
