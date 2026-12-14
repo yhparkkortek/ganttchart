@@ -86,6 +86,36 @@
             .map(function (w) { return w.replace(/(것만|거만|만|에서|으로|로|의|을|를|이|가|은|는|인|인것|인거)$/, ''); })
             .filter(function (w) { return w && !QA_FOLLOWUP.stop.test(w); });
     }
+    // 🛒 [2026-12-14 사용자 요청 "디지키에서 FET 50V 제품 찾아줘"] — 앱이 일반 상식(선정 요령)만 늘어놓았다. 유통사 사이트는 봇 차단(Cloudflare)·API 는 회사 키가 필요해
+    //    앱이 직접 결과를 긁지는 못한다. 대신 질문의 부품 말로 **바로 열리는 검색 주소**를 만들어 주고, 사내 SAP 자재에 이미 있는지 볼 칩을 단다(AI 0회).
+    //    유통사·말 바꾸기는 데이터(QA_DISTRIBUTORS / QA_PART_WORDS)
+    window.QA_DISTRIBUTORS = window.QA_DISTRIBUTORS || [
+        { re: /디지\s*키|digi\s*-?\s*key/i, name: 'Digi-Key', url: function (k) { return 'https://www.digikey.kr/ko/products/result?keywords=' + encodeURIComponent(k); } },
+        { re: /마우저|mouser/i, name: 'Mouser', url: function (k) { return 'https://www.mouser.kr/c/?q=' + encodeURIComponent(k); } },
+        { re: /엘리먼트\s*14|element\s*14|farnell|파넬/i, name: 'element14', url: function (k) { return 'https://kr.element14.com/search?st=' + encodeURIComponent(k); } },
+        { re: /lcsc|엘씨에스씨/i, name: 'LCSC', url: function (k) { return 'https://www.lcsc.com/search?q=' + encodeURIComponent(k); } },
+        { re: /아로우|arrow/i, name: 'Arrow', url: function (k) { return 'https://www.arrow.com/en/products/search?q=' + encodeURIComponent(k); } }
+    ];
+    window.QA_PART_WORDS = window.QA_PART_WORDS || { 'fet': 'MOSFET', '모스펫': 'MOSFET', '전계효과': 'MOSFET', '커넥터': 'connector', '저항': 'resistor', '콘덴서': 'capacitor', '캐패시터': 'capacitor',
+        '다이오드': 'diode', '트랜지스터': 'transistor', '레귤레이터': 'regulator', 'ldo': 'LDO regulator', '인덕터': 'inductor', '크리스탈': 'crystal', '퓨즈': 'fuse', '하네스': 'cable assembly', '케이블': 'cable' };
+    window._qaDistributorSearch = function (q) {
+        var s = String(q || '');
+        var hits = window.QA_DISTRIBUTORS.filter(function (d) { return d.re.test(s); });
+        if (!hits.length || !/찾아|검색|있어|알려|보여|추천|목록|뭐\s*있/.test(s)) return null;
+        var rest = s; window.QA_DISTRIBUTORS.forEach(function (d) { rest = rest.replace(new RegExp(d.re.source, 'gi'), ' '); });
+        rest = rest.replace(/(에서|에|의|로|으로)(?=\s|$)/g, ' ').replace(/찾아\s*줘|찾아|검색해\s*줘|검색|있어\??|알려\s*줘|보여\s*줘|추천해\s*줘|추천|목록|제품|부품|좀|사이트/g, ' ');
+        var toks = rest.split(/\s+/).filter(Boolean).map(function (w) { var k = w.toLowerCase(); return window.QA_PART_WORDS[k] || w; });
+        var kw = toks.join(' ').replace(/\s+/g, ' ').trim();
+        if (!kw) return null;
+        var L = ['🛒 **' + kw + '** — ' + hits.map(function (d) { return d.name; }).join(' · ') + ' 검색', ''];
+        hits.forEach(function (d) { L.push('- [' + d.name + ' 에서 "' + kw + '" 검색 열기](' + d.url(kw) + ')'); });
+        var others = window.QA_DISTRIBUTORS.filter(function (d) { return hits.indexOf(d) < 0; }).slice(0, 2);
+        if (others.length) L.push('- 다른 곳: ' + others.map(function (d) { return '[' + d.name + '](' + d.url(kw) + ')'; }).join(' · '));
+        L.push('', 'ℹ️ 유통사 사이트는 자동 조회를 막고(봇 확인) 공식 API 는 회사 계정 키가 있어야 해서, 앱이 결과 목록을 직접 가져오지는 않습니다 — 위 링크를 누르면 그 조건으로 검색된 화면이 열립니다. 전압·전류 같은 조건은 사이트의 필터(예: Drain-Source 전압 50V 이상)로 좁히세요.');
+        L.push('', '💡 같이 보면 좋은 것', '- SAP 자재에서 ' + kw.replace(/MOSFET/, 'FET') + ' 찾아줘', '- 이 프로젝트 BOM 에서 ' + (/mosfet/i.test(kw) ? 'FET' : toks[0]) + ' 몇 종류');
+        L.push('', '_(검색 주소를 만들어 드렸습니다 — AI 호출 0회)_');
+        return L.join('\n');
+    };
     function push(q, text) {
         var H = window._ganttQaHistory = window._ganttQaHistory || [];
         var inp = document.getElementById('gantt-qa-input');
@@ -558,6 +588,7 @@
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
+                if (!res) { var dsA = null; try { dsA = window._qaDistributorSearch(q); } catch (e) { dsA = null; } if (dsA) { push(q, dsA); return; } }
                 // 🧩 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 도구 루프를 안 타고 SAP·일반 AI 가 "확인되지 않는다" 로 답했다(저장된 BOM 에 5종 있다).
                 //    제품 코드(50xxxx) + BOM + 부품 종류 말 + 묻는 말이면 저장된 BOM 찾기를 바로 돌려 그 결과로 답한다(AI 0회). '다시·새로·SAP' 이면 원래 길(SAP 조회)
                 if (!res && /\b50\d{4}\b/.test(q) && /bom|비오엠/i.test(q) && !/다시|새로|재조회|sap|전개해|조회해/i.test(q)
