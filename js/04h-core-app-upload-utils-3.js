@@ -10779,6 +10779,8 @@ ${docsJson}`;
         var hasLookupIntent = /(문서번호|문서 번호|문서 있는지|문서 없는|문서 없음|문서 있음|문서 유무|번호 확인|번호 조회|dms 조회|cv04)/i.test(text)
             || (/(확인|조회|알려줘|알려주세요)/i.test(text) && window._sapMentionsDoc && window._sapMentionsDoc(text));
         if (!hasLookupIntent) return null;
+        // [2026-12-14 실측] '전자결재 문서 id:224340 지금 누구한테' 가 SAP 문서번호 조회로 샜다 — 결재·기안·그룹웨어 문서면 SAP DMS 가 아니다
+        if (/결재|기안|그룹웨어|상신|docId|RD\d?-\d{4}-\d{3}/i.test(text)) return null;
         // 다운로드/저장/열기 의도가 있으면 기존 핸들러에게 양보
         if (/(다운로드|저장해줘|저장 해줘|받아줘|열어줘|열기|download|save)/i.test(text)) return null;
         var docType = (window._ganttQaExtractSapDocTypeCode ? window._ganttQaExtractSapDocTypeCode(text) : null) || 'P02';

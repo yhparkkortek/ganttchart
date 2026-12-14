@@ -242,7 +242,7 @@
             var dn = uq(txD.match(/\b[A-Z]{2,4}\d?-\d{4}-\d{3}\b/g) || []);
             var di = uq((txD.match(/\bid\s*[:：]\s*(\d{5,7})\b/gi) || []).map(function (x) { return x.replace(/\D/g, ''); }));
             if (dn.length === 1) return { q: q.replace(docRef[0], dn[0] + ' 문서').trim() };
-            if (!dn.length && di.length === 1) return { q: q.replace(docRef[0], '문서번호 없는 결재 문서 docId=' + di[0]).trim() };
+            if (!dn.length && di.length === 1) return { q: q.replace(docRef[0], '전자결재 문서(문서번호 없음, docId ' + di[0] + ')').trim() };
         }
         var mailRef = /^\s*(그|이|해당|위)\s*메일\s*(원문|전문|본문|내용)?/.exec(q);
         if (mailRef) {
