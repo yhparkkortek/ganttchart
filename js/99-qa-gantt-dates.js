@@ -649,6 +649,8 @@
                 var w3 = (frag.match(/[A-Z]{3}/) || [])[0], n3 = (frag.match(/\d{2}(?:\.\d)?/) || [])[0];
                 if (!w3 || !n3 || QA_PROJ_STOP.test(w3)) return;
                 var m3 = idx.filter(function (e) { var h = hay(e) + ' ' + String(e.inch || ''); return new RegExp('\\b' + w3 + '\\b').test(h) && (h.match(/\d+(?:\.\d+)?/g) || []).some(function (x) { return parseFloat(x) === parseFloat(n3); }); });
+                // 여럿이면 숫자와 낱말이 붙어 있는 이름("27\" UHD")만 — 실측: LNW_SSBT(FHD,QHD,UHD)_27.0 도 함께 걸렸다
+                if (m3.length > 1) { var adj = new RegExp(n3.replace('.', '\\.') + '\\s*["”]?\\s*' + w3 + '\\b'); m3 = m3.filter(function (e) { return adj.test(hay(e)); }); }
                 if (m3.length === 1) hit[m3[0].drive_file_id || m3[0].file_name] = m3[0];
             });
         }
