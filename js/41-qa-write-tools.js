@@ -512,6 +512,22 @@
         if (!text) return text;
         // 🔢 [2026-12-14 실측] "Amusnet 55Series TSP 입고 일정 지연 사유" 답에 '(#G)' — 번호 없는 간트 표시(메일 원문에서 찾은 근거라 행 번호가 없다)는 지운다
         text = String(text).replace(/\s*\(\s*#G\s*\)/g, '').replace(/#G(?![0-9])\s*/g, '');
+        // 📅 [2026-12-14 실측] "Amusnet 55C TSP 입고 일정" 답이 '2025년 12월 15일(월)' — 자료엔 '12/15' 뿐인데 AI 가 연도·요일을 지어냈다(실제 2026-12-15 화).
+        //    'YYYY년 M월 D일(요일)' 에서 그 연도가 조회 결과·질문에 없고 올해 같은 날이 오늘 ±120일 안이면 올해로 고치고, 요일은 늘 날짜로 다시 계산한다
+        try {
+            var srcTxt = ''; try { srcTxt = JSON.stringify(steps || []) + ' ' + String(question || ''); } catch (e1) { srcTxt = String(question || ''); }
+            var now0 = new Date(), Y0 = now0.getFullYear(), WD = ['일', '월', '화', '수', '목', '금', '토'];
+            text = text.replace(/(20\d\d)\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일(\s*\(\s*[일월화수목금토](요일)?\s*\))?/g, function (m0, y, mo, d, wdp) {
+                var yy = +y, mm = +mo, dd = +d;
+                if (yy !== Y0 && srcTxt.indexOf(String(yy)) < 0) {
+                    var cand = new Date(Y0, mm - 1, dd);
+                    if (Math.abs(cand - now0) < 120 * 86400000) yy = Y0;
+                }
+                var dt = new Date(yy, mm - 1, dd);
+                if (dt.getMonth() !== mm - 1) return m0;
+                return yy + '년 ' + mm + '월 ' + dd + '일' + (wdp ? '(' + WD[dt.getDay()] + ')' : '');
+            });
+        } catch (e0) { /* 날짜 고치기는 덧붙임 — 실패해도 원문 */ }
         var known = _qaCollectKnownEmails(steps, question);
         var EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
         return String(text).replace(EMAIL_RE, function (m) {
