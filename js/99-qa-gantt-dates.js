@@ -1354,6 +1354,8 @@
             // 🙋 [2026-12-14 실측] "이번 주 금요일까지 마감인 내 업무" 에 담당이 'SAL' 인 업무가 섞였다 — 그 역할에 사람이 안 정해져 PM 몫으로 센 것. 그렇게 넣은 건 표에 드러낸다
             var myN = parsed.mine && window._dailyMyNames ? Object.keys(window._dailyMyNames() || {}) : [];
             var viaPm = !!(parsed.mine && myN.length && !myN.some(function (n) { return n && String(who || '').toLowerCase().indexOf(String(n).toLowerCase()) >= 0; }));
+            // [2026-12-14 실측] "이번 주 내가 결정해야 할 것" 에 'HW(조익현,조재준) → PM' 처럼 담당자가 적힌 남의 업무가 섞였다 — 사람이 적혀 있으면 내 것이 아니다
+            if (viaPm && /\([^)]*[가-힣]{2,}[^)]*\)/.test(String(who || ''))) continue;
             if (viaPm) who = who + T(' → PM(담당 미지정)', ' → PM (no owner)');
             if (typeof issueWhy !== 'undefined' && issueWhy) { name = name + ' — ⚠️ ' + issueWhy; issueWhy = ''; }
             out.push({ g: i, name: (isMail && (parsed.kind.id === 'due') ? '📧 ' : '') + name, who: who, start: s, end: e, status: st, done: done, viaPm: viaPm });
