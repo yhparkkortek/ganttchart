@@ -53,6 +53,13 @@
             { id: 'todo',  re: /할\s*일|해야\s*(할|하는)\s*(일|것|거|업무)/, ko: '할 일', en: 'To do' }
         ],
         periods: [
+            // 📆 [2026-12-14 실측] "이번 주 금요일까지 마감인 내 업무" — '이번 주' 로만 읽히지 않고 AI 로 가서 12/15 한 건만 답했다(12/14·16·17 마감이 빠짐). 'X요일까지' = 오늘 ~ 그 요일
+            { id: 'untilnwd0', re: /다음\s*주\s*월요일\s*까지/, ko: '다음 주 월요일까지' }, { id: 'untilnwd1', re: /다음\s*주\s*화요일\s*까지/, ko: '다음 주 화요일까지' },
+            { id: 'untilnwd2', re: /다음\s*주\s*수요일\s*까지/, ko: '다음 주 수요일까지' }, { id: 'untilnwd3', re: /다음\s*주\s*목요일\s*까지/, ko: '다음 주 목요일까지' },
+            { id: 'untilnwd4', re: /다음\s*주\s*금요일\s*까지/, ko: '다음 주 금요일까지' },
+            { id: 'untilwd0', re: /월요일\s*까지/, ko: '월요일까지' }, { id: 'untilwd1', re: /화요일\s*까지/, ko: '화요일까지' },
+            { id: 'untilwd2', re: /수요일\s*까지/, ko: '수요일까지' }, { id: 'untilwd3', re: /목요일\s*까지/, ko: '목요일까지' },
+            { id: 'untilwd4', re: /금요일\s*까지/, ko: '금요일까지' }, { id: 'untilwd5', re: /토요일\s*까지/, ko: '토요일까지' }, { id: 'untilwd6', re: /일요일\s*까지/, ko: '일요일까지' },
             { id: 'today',     re: /오늘|금일|today/i,            ko: '오늘' },
             { id: 'tomorrow',  re: /내일|명일|tomorrow/i,          ko: '내일' },
             { id: 'yesterday', re: /어제|yesterday/i,             ko: '어제' },
@@ -68,6 +75,8 @@
     function rangeOf(id, now) {
         var t = day0(now || new Date()), DAY = 86400000;
         var mon = new Date(t.getTime() - ((t.getDay() + 6) % 7) * DAY);    // 월~일(주간보고·리뷰와 같은 주)
+        var wm = /^until(n?)wd(\d)$/.exec(String(id || ''));
+        if (wm) { var endD = new Date(mon.getTime() + ((wm[1] ? 7 : 0) + parseInt(wm[2], 10)) * DAY); if (endD < t) endD = new Date(endD.getTime() + 7 * DAY); return [t, endD]; }
         switch (id) {
             case 'today': return [t, t];
             case 'tomorrow': return [new Date(t.getTime() + DAY), new Date(t.getTime() + DAY)];

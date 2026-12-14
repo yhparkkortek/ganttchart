@@ -479,6 +479,20 @@
             var d = await res.json();
             if (!d.ok) throw new Error(d.error || T('알 수 없는 오류', 'unknown error'));
             var list = d.materials || [];
+            // ⚡ [2026-12-14 실측] "SAP 자재에서 FET 50V 찾아줘" — 패턴은 *FET* 만 써서 30V·200V·FELT(UFET) 까지 72줄이 나왔다. 질문의 규격 말(50V·2A·SOT23…)이 패턴에 없으면
+            //    내역에 그 말이 든 줄만 남긴다(숫자 앞이 숫자면 아님 — 50V 가 150V 에 안 걸리게). 다 걸러지면 거르지 않고 그 사실을 적는다
+            var specT = (String(question || '').match(/-?\d+(?:\.\d+)?\s*(?:V|A|mA|W|uF|nF|pF|K|M|Ω|R)\b|SOT-?\d+|SOP-?\d+|TO-?\d+[A-Z]?|DPAK|QFN\d*/gi) || [])
+                .map(function (x) { return x.replace(/\s+/g, '').toUpperCase(); })
+                .filter(function (x) { return String(pattern).toUpperCase().replace(/\s+/g, '').indexOf(x.replace(/^-/, '')) < 0; });
+            var specNote = '';
+            if (specT.length && list.length) {
+                var hay = function (m) { return String((m.MAKTX || m.maktx || m.desc || '') + ' ' + (m.MAKTX2 || m.desc2 || m.ZTEXT || '') + ' ' + JSON.stringify(m)).toUpperCase().replace(/\s+/g, ''); };
+                var okRow = function (m) { var h = hay(m); return specT.every(function (t) { var core = t.replace(/^-/, '').replace(/-/g, '-?'); return new RegExp('(^|[^0-9.])-?' + core.replace(/\./g, '\\.') + '(?![0-9])').test(h); }); };
+                var kept = list.filter(okRow);
+                specNote = kept.length ? T('규격 "' + specT.join(' ') + '" 이 내역에 든 것만 ' + kept.length + '건 (패턴 전체 ' + list.length + '건)', 'filtered by ' + specT.join(' ') + ': ' + kept.length + '/' + list.length)
+                                       : T('규격 "' + specT.join(' ') + '" 이 내역에 든 자재가 없어 패턴 전체를 보여 줍니다', 'no row has ' + specT.join(' ') + ' — showing all');
+                if (kept.length) list = kept;
+            }
             if (!list.length) {
                 reply = '🔍 ' + T('자재내역 "' + pattern + '" 패턴에 매치되는 자재가 없습니다. 앞뒤에 *를 붙여 범위를 넓혀보세요(예: *' + pattern.replace(/\*/g, '') + '*).', 'No materials match "' + pattern + '". Try widening it with * on both sides.');
             } else {
@@ -503,6 +517,7 @@
             cacheDesc(list);
             var hdr = '<div style="font-size:12px; margin-bottom:6px;">🔍 '
                 + T('자재내역 "' + pattern + '" 패턴 매치 ' + list.length + '건', 'Description pattern "' + pattern + '" matched ' + list.length + ' material(s)')
+                + (specNote ? ' · ' + specNote : '')
                 + (list.length > shown.length ? ' ' + T('(화면엔 ' + _MAT_SHOW_CAP + '건만 표시 — 엑셀은 전체 포함)', ' (showing first ' + _MAT_SHOW_CAP + ' — Excel export includes all)') : '')
                 + '</div>'
                 + '<div style="font-size:11px; color:#5577aa; margin-bottom:5px;">💡 '
