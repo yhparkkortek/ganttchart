@@ -8335,6 +8335,21 @@
         _signRepaintAll();
     };
     // 엑셀 원본저장 — 승인란 서명 그림(dataURL)을 칸 이름별로
+    // 🤖 [2026-12-14 실측] AI 문답 "모델명세서 승인란 서명 다 들어갔어?" — 읽을 길이 없어 결재 문서를 찾으러 갔다.
+    //    지금 모델·리비전의 승인란 네 칸 — 보이는 이름과 서명 사전에서 찾았는지(화면과 같은 _docSignFind)
+    window._docSignStatus = async function (formId) {
+        formId = formId || 'model-spec';
+        _signLoad();
+        for (var w = 0; w < 30 && _sign.loading; w++) await new Promise(function (r) { setTimeout(r, 200); });
+        var LBL = { apv1: '작성-1 (PM)', apv2: '작성-2 (기구)', apv3: '검토', apv4: '승인 (팀장)' };
+        var rows = ['apv1', 'apv2', 'apv3', 'apv4'].map(function (k) {
+            var nm = _signNameOf(formId, k + '|성명'), r = window._docSignFind(nm);
+            var st = !nm ? '성명 비어 있음' : r && r.p ? '서명 있음' : r && r.amb ? '동명이인 ' + r.amb.length + '명 — 부서를 같이 적어야 붙음' : '서명 사전에 없음';
+            return { 칸: LBL[k], 성명: String(nm || '').replace(/\s+\S*(팀|부|실)\S*$/, ''), 서명: st, 일자: _signNameOf(formId, k + '|일자') || '' };
+        });
+        var ok = rows.filter(function (r) { return r.서명 === '서명 있음'; }).length;
+        return { rows: rows, ok: ok, loaded: !!_sign.data, unit: window.mcActiveUnit || '', rev: (window._docActiveRevision ? window._docActiveRevision(formId) : '') };
+    };
     window._docSignImages = function (formId) {
         var out = {};
         ['apv1', 'apv2', 'apv3', 'apv4'].forEach(function (k) {

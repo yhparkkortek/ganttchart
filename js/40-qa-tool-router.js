@@ -110,6 +110,7 @@
         { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', args: {} },
         { re: /공지.{0,12}(예약|규칙|자동|걸려|반복)|(예약|자동).{0,8}공지/, id: 'qa_notice_rules', args: {} },
+        { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /누가.{0,12}(고쳤|바꿨|수정|변경)|(변경|수정)\s*(이력|내역|기록)|최근에?\s*(바뀐|변경된|고친|수정된)|바뀐\s*값/, id: 'qa_change_log', argsFrom: function (q) { return { q: q }; } },
         { re: /(parts|파츠|부품)\s*라이브러리|라이브러리에\s*(등록|있는)/i, id: 'qa_parts_library', argsFrom: function (q) { return { q: q }; } },
@@ -913,6 +914,16 @@
                 if (Object.keys(cnt2).length) CK.push('· ' + k.replace('sample-report', 'Sample Report').replace('@', ' ').replace('#', ' / ') + ': ' + Object.keys(cnt2).map(function (c) { return c + ' ' + cnt2[c]; }).join(', ') + (bad.length ? '\n    불합격: ' + bad.slice(0, 15).join('\n    불합격: ') : ''));
             });
             L.push('', '✅ Sample Report 체크시트 표시(O) ' + (rd ? '— ' + rd : '— 전체 회차') + ':', CK.length ? CK.join('\n') : '  표시된 칸이 하나도 없다(체크시트를 아직 안 채웠다)' + (rd ? ' — ' + rd + ' 회차' : ''));
+        }
+        // ✍️ [2026-12-14 실측] "모델명세서 승인란 서명 다 들어갔어?" — 승인란 네 칸의 이름·서명 여부(열린 프로젝트·지금 모델·리비전)
+        if (/서명|승인란|사인/.test(q) && window._docSignStatus) {
+            if (!src.open) L.push('', '✍️ 승인란 서명은 열린 프로젝트에서만 볼 수 있다 — ' + src.label + ' 를 열고 다시 물어 달라.');
+            else {
+                var sgs = await window._docSignStatus(/라벨/.test(q) ? 'label-spec' : 'model-spec');
+                L.push('', '✍️ 모델명세서 승인란(' + (sgs.unit || '모델 없음') + (sgs.rev ? ' · ' + sgs.rev : '') + ') — 서명 ' + sgs.ok + '/4' + (sgs.loaded ? '' : ' (서명 사전을 못 읽음 — NAS 확인)') + ':');
+                sgs.rows.forEach(function (r) { L.push('  · ' + r.칸 + ': ' + (r.성명 || '(비어 있음)') + ' → ' + r.서명 + (r.일자 ? ' · 일자 ' + r.일자 : '')); });
+                L.push('  (서명은 그룹웨어 결재선에서 모은 서명 사전 App_Config/Signatures.json 에서 이름으로 붙는다 — 다른 모델은 그 모델로 바꿔서 다시)');
+            }
         }
         L.push('', '(앱 값(Summary·고객 사양 등)에서 저절로 채워지는 칸은 세지 않았다 — 안 쓴 문서도 열면 자동값은 들어 있다.)');
         return { count: none.length, summary: L.join('\n') };
