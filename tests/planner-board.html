@@ -522,6 +522,31 @@ f.onload = async function () {
     W.dailyOpenView = stubView; W._pboardSetWho(''); await sleep(1500);
     W.dailyLoad = keepLoad2; W.dailyLoadMonth = keepMonth2; W.dailyLoadDay = keepDay2; W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
 
+    // 📔 업무 줄은 노트가 기본, G 는 간트
+    var kl = W.dailyLoad, km = W.dailyLoadMonth, kd = W.dailyLoadDay, kg = W.globalData, ko = W.executeLoadFile, kj = W._aiJumpToRow, ks = W._sheets, kf = W._listProjectFiles;
+    var oldDay = ymd(day(-9)), went = [], openedG = [];
+    W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (oldDay.slice(0, 7) === d.slice(0, 7)) by.me1[oldDay] = 1; return by; };
+    W.dailyLoad = async function (d) { return d === oldDay ? { key: 'me1', name: '나', date: d, dayType: 'work', files: [], items: [{ name: '샘플 2차 제작 일정 확정', project: 'LNW_ALPHA_27.0', note: '적어 둔 날' }] } : null; };
+    W.dailyLoadDay = async function (d) { var o = await W.dailyLoad(d); return o ? [o] : []; };
+    W._sheets = [];
+    W._listProjectFiles = async function () { return [{ id: 'fid-a', name: 'LNW_ALPHA_27.0.json' }, { id: 'fid-z', name: 'ZIT_BETA_32.0.json' }]; };
+    W.executeLoadFile = async function (id, name) { openedG.push(name); W.globalData = proj[name.replace('.json', '')]; };
+    W._aiJumpToRow = function (i) { went.push(i); };
+    W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.wbClose(); W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
+    var dueRow = function (re) { return [].slice.call(D.querySelectorAll('#pb-late .pb-row')).filter(function (x) { return re.test(x.textContent); })[0]; };
+    chk(!!dueRow(/샘플 2차/) && !!dueRow(/샘플 2차/).querySelector('.pb-g'), '업무 줄에도 G 칩');
+    dueRow(/샘플 2차/).click(); await sleep(1600);
+    var hit = D.querySelector('#daily-day-tbl tr.ui-picked');
+    chk(D.querySelector('.tab-panel.active').id === 'tab-daily' && W._dailyTabDate === oldDay && !!hit && /샘플 2차/.test(hit.textContent) && !openedG.length, '줄을 누르면 그 업무가 적힌 날의 노트 + 깜빡임 — ' + W._dailyTabDate);
+    W.switchTab('planner'); await sleep(900);
+    dueRow(/EDID/).click(); await sleep(1600);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && openedG.join() === 'ZIT_BETA_32.0.json' && went.join() === '2', '노트에 없는 업무는 간트로 — ' + openedG + ' / ' + went);
+    W.globalData = kg; W.switchTab('planner'); await sleep(900); openedG.length = 0; went.length = 0;
+    dueRow(/샘플 2차/).querySelector('.pb-g').click(); await sleep(1600);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && openedG.join() === 'LNW_ALPHA_27.0.json' && went.length === 1, 'G 칩은 간트로 — ' + openedG + ' / ' + went);
+    W.globalData = kg; W.dailyLoad = kl; W.dailyLoadMonth = km; W.dailyLoadDay = kd; W.executeLoadFile = ko; W._aiJumpToRow = kj; W._sheets = ks; W._listProjectFiles = kf;
+    W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
+
     if (SHOT === 'scope') {
       W.switchTab('planner'); await sleep(900);
       var g5 = D.getElementById('app-user-gate'); if (g5) g5.style.display = 'none';

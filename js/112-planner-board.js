@@ -33,7 +33,8 @@
         weekDays: 5,          // '이번 주 노트' 칸 수(월~금). 주말에 적은 날이 있으면 그 날도 보인다
         jiraJqlOther: 'assignee = "{who}" AND resolution = Unresolved ORDER BY updated DESC',   // 다른 사람 상황판 — 계정 id = JIRA 아이디
         jiraJqlPeriod: 'assignee = {who} AND updated >= "{from}" AND updated <= "{to} 23:59" ORDER BY updated DESC',   // 기간을 고르면 그 동안 바뀐 것(해결 포함)
-        noteDays: 120         // 기간 보기에서 노트를 읽는 날 수 상한(최근 것부터)
+        noteDays: 120,        // 기간 보기에서 노트를 읽는 날 수 상한(최근 것부터)
+        noteFindDays: 30      // 업무 줄을 눌렀을 때 그 업무가 적힌 노트를 찾는 날 수 상한(최근 것부터)
     };
 
     var T = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
@@ -572,11 +573,12 @@
         if (!list.length) return empty(T('없습니다.', 'Nothing.'));
         return grouped(cardId, list, function (x) { return x.project; }, function (x) {
             var n = _rows.push(x) - 1;
-            return '<div class="pb-row pb-click rp-cell pb-pin' + (x.row && x.row._알림 ? ' pb-pinned' : '') + '" onclick="window._pboardGo(' + n + ')" title="' + esc(x.name + ' — ' + x.project + T(' (누르면 그 프로젝트 간트의 그 줄로)', ' (open in Gantt)')) + '">'
+            return '<div class="pb-row pb-click rp-cell pb-pin' + (x.row && x.row._알림 ? ' pb-pinned' : '') + '" onclick="window._pboardTask(' + n + ')" title="' + esc(x.name + ' — ' + x.project + T(' (누르면 일일 노트에서 — 노트에 없으면 간트)', ' (open the daily note)')) + '">'
                 + pinBar(x)
                 + '<span class="pb-date' + (red ? ' pb-red' : '') + '">' + esc(dateOf(x)) + '</span>'
                 + '<span class="pb-name' + (x.done ? ' pb-done' : '') + '">' + esc(x.name) + '</span>'
-                + (x.done ? '<span class="pb-tag pb-tag-done">' + esc(T('한 일', 'Done')) + '</span>' : '') + '</div>';
+                + (x.done ? '<span class="pb-tag pb-tag-done">' + esc(T('한 일', 'Done')) + '</span>' : '')
+                + '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pboardGo(' + n + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button></div>';
         }, C.rows);
     }
 
@@ -619,6 +621,45 @@
     }
     window._pboardGo = function (n) { var x = _rows[n]; if (x) return openTask(x.project, x.name, x.idx); };
     // 노트 줄 = 그 날 일일 노트로(남의 것은 열람 창) · `G` 칩 = 간트의 그 업무로(2026-12-14 사용자 요청)
+    // 📔 [2026-12-14 사용자 "일일 노트가 기본이 되도록 통일"] 업무 줄도 노트가 기본(간트는 `G`). 노트에 적힌 적이 없으면 간트로 간다
+    var _finding = false;
+    window._pboardTask = async function (n) {
+        var x = _rows[n]; if (!x || _finding) return;
+        _finding = true;
+        var date = '';
+        try { date = await findNoteDate(x); } catch (e) { console.warn('[planner-board]', e); }
+        _finding = false;
+        if (!date) {
+            if (window.showToast) window.showToast(T('일일 노트에 적힌 적이 없는 업무라 간트로 갑니다.', 'Not in any daily note — opening Gantt.'), 'info', 4000);
+            return openTask(x.project, x.name, x.idx);
+        }
+        var F = window._dailyFilter; if (F) { F.proj = ''; F.cat = ''; F.q = ''; }   // 거르기에 가려 못 찾지 않게
+        window._pboardDay(date);
+        if (window._uiBlink) window._uiBlink(function () { return noteTarget({ name: x.name, project: x.project }); });
+    };
+    /** 그 사람의 노트 가운데 이 업무가 적힌 가장 최근 날 — 이번 달·지난달 */
+    async function findNoteDate(x) {
+        if (!window.dailyLoadMonth || !window.dailyLoad) return '';
+        var key = S.who || (window._dailyMyKey ? window._dailyMyKey() : (window._appUserKey || ''));
+        if (!key) return '';
+        var want = norm(x.name), pj = bare(x.project), t = today0(), days = [];
+        var months = [t, new Date(t.getFullYear(), t.getMonth() - 1, 1)];
+        for (var i = 0; i < months.length; i++) {
+            var by = await window.dailyLoadMonth(ymd(months[i]));
+            days = days.concat(Object.keys((by && by[key]) || {}));
+        }
+        days.sort().reverse();
+        days = days.slice(0, C.noteFindDays);
+        var has = function (doc) {
+            return !!doc && (doc.items || []).some(function (it) { return norm(it.name) === want && (!it.project || bare(it.project) === pj); });
+        };
+        for (var k = 0; k < days.length; k += 5) {
+            var part = await Promise.all(days.slice(k, k + 5).map(function (d) { return window.dailyLoad(d, key).then(function (o) { return has(o) ? d : ''; }, function () { return ''; }); }));
+            var hit = part.filter(Boolean)[0];
+            if (hit) return hit;
+        }
+        return '';
+    }
     window._pboardNote = function (n) {
         var x = _notes[n]; if (!x) return;
         window._pboardDay(x.date);
