@@ -225,7 +225,7 @@
             for (var ht = HT.length - 1; ht >= 0; ht--) { if (HT[ht] && HT[ht].role === 'user') { pu = String(HT[ht].text || ''); break; } }
             var STOPW = /^(PANEL|BOM|JIRA|SPEC|PARTS|SAP|LCM|PCB|EDID|OSD|LED|USB|HDMI|MAIL|TODO|NIT|NITS)$/i;
             // 앞 숫자도 같이("27 UHD" — 실측: 'UHD' 만 붙여 열린 STELLAR 로 답했다)
-            var pw = (pu.match(/(\b\d{2}(\.\d)?\s+)?\b[A-Z][A-Za-z0-9]{2,}\b(\s+\d{1,2}(\.\d)?\b)?/g) || []).filter(function (w) { var hd = w.replace(/^\d{2}(\.\d)?\s+/, '').split(/\s+/)[0]; return !STOPW.test(hd) && /^[A-Z0-9 .]+$/.test(w); });
+            var pw = (pu.match(/(\b\d{2}(\.\d)?\s+)?\b[A-Z][A-Za-z0-9]{2,}(-[A-Z0-9]+)*\b(\s+\d{1,2}(\.\d)?\b)?/g) || []).filter(function (w) { var hd = w.replace(/^\d{2}(\.\d)?\s+/, '').split(/\s+/)[0]; return !STOPW.test(hd) && /^[A-Z0-9 .-]+$/.test(w); });
             if (pw.length) return { q: pw.join(' ') + ' ' + q.trim() };
         }
         // 🏁 [2026-12-14 실측] "OBSIDIAN 27 다음 마일스톤 언제야"(→ ES End 2027-03-24) 다음 "그 단계까지 남은 내 업무" 가 열린 STELLAR 이번 주 업무를 냈다 —
