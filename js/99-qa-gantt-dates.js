@@ -982,7 +982,9 @@
         var got;
         if (mine && !window._qaIsAllProjects(q)) { await ensureMine(); got = await mineSourcesFor(q); }
         else got = window._qaIsAllProjects(q) || !(await window._qaProjMentioned(q)) ? await allSourcesFor(q) : await sourcesFor(q);
-        var met = C.metrics.find(function (m) { return m.re.test(q); }) || C.metrics.find(function (m) { return m.id === C.defMetric; });
+        // [2026-12-14 실측] "OBSIDIAN 27이랑 STELLAR 중 막힌 일 더 많은 프로젝트" — AI 가 q 를 'OBSIDIAN 27, STELLAR' 로만 넘겨 '막힌' 이 빠져 지연으로 견줬다 → 사람이 쓴 질문도 본다
+        var qUser = String(((window._qaLoopQuestion || {}).q) || '');
+        var met = C.metrics.find(function (m) { return m.re.test(q); }) || C.metrics.find(function (m) { return m.re.test(qUser); }) || C.metrics.find(function (m) { return m.id === C.defMetric; });
         var today = day0(new Date()).getTime(), rows = [];
         var perD = (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.re.test(q); }) || (window.QA_GANTT_DATES.periods || []).find(function (x) { return x.id === 'thisWeek'; });
         var rgD = perD ? rangeOf(perD.id, new Date()) : null, rgDue = rgD ? [rgD[0].getTime(), rgD[1].getTime()] : null;

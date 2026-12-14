@@ -365,6 +365,15 @@
                     + T('\n\n_(앞 답의 날짜로 바로 골랐습니다 — AI 호출 0회)_', '\n\n_(Picked by date from the previous answer — no AI call.)_') };
             }
         }
+        // 🪐 [2026-12-14 실측] "GABJO-13 이슈 댓글 요약해줘" 다음 "그 이슈 담당자 이번 주 다른 업무는?" 이 댓글 작성자를 담당자로 냈다 —
+        //    앞 질문·답에 JIRA 키가 하나뿐이면 '그 이슈' 를 그 키로 바꿔 원래 길(JIRA 이슈의 담당자 칸)로 보낸다
+        var issRef = /(그|이|해당)\s*(이슈|jira\s*이슈|지라\s*이슈)/i.exec(q);
+        if (issRef && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
+            var HJ = window._ganttQaHistory || [], tj = '';
+            for (var hj = HJ.length - 1; hj >= 0; hj--) { var mj = HJ[hj]; if (!mj) continue; tj = String(mj.text || '') + '\n' + tj; if (mj.role === 'user') break; }
+            var keysJ = (tj.split(/\n💡|\n---/)[0].match(/\b[A-Z][A-Z0-9]{1,9}-\d{1,5}\b/g) || []).filter(function (k, i, a) { return a.indexOf(k) === i && !/^(RD\d|ECO|E\d)/.test(k); });
+            if (keysJ.length === 1) return { q: q.replace(issRef[0], 'JIRA ' + keysJ[0] + ' 이슈').trim() };
+        }
         // 🙋 [2026-12-14 실측] "COSMIC BTN Resin UL 이슈 어떻게 됐어"(앞 답: 담당자별 조치 — 오성열·이선우·김대환) 다음 "그 이슈 누가 맡고 있어" 가
         //    그룹웨어 메일을 다시 뒤져 엉뚱한 기안자들을 냈다 → 앞 답에 '이름 직급: 할 일' 줄이 있으면 그 줄들로 바로 답한다(AI 0회)
         if (/(그|이|저|해당)\s*(이슈|건|문제|일|업무)\s*(은|는)?\s*(누가|누구|담당자?)/.test(q) && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q) && !/메일|초안|써\s*줘|보내|회신/.test(q)) {

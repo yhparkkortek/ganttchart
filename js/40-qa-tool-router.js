@@ -104,7 +104,7 @@
           not: /jira|지라|결재|\d{6}|project\s*list|제품\s*목록|전수/i, id: 'qa_project_bom', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-07 사용자 요청] PM 점검·주간 돌아보기 — 현황/문제점/막힌 일/요청/놓친 업무/오염/배열, 이번 주 이슈·다음 주 준비
         { re: /(프로젝트|간트|업무).{0,10}(점검|진단|건강|상태\s*어때|문제\s*(있|점)|현황)|놓친|놓치는|빠뜨린|관련\s*없는\s*업무|다른\s*프로젝트\s*(업무|메일)|오염|배열|순서가?\s*(잘못|이상|엉)|중복\s*업무/,
-          not: /jira|지라|결재|\bsap\b|자재\s*코드|\d{6}/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
+          not: /jira|지라|\b[A-Z][A-Z0-9]{2,9}-\d{1,5}\b|결재|\bsap\b|자재\s*코드|\d{6}/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
         { re: /(이번|지난|금)\s*주.{0,12}(주요|핵심)?\s*(이슈|문제|있었던|한\s*일|돌아|정리|요약)|다음\s*주.{0,12}(챙길|챙겨|준비|할\s*일|해야|업무)/,
           not: /jira|지라|결재|회의실|그룹웨어\s*일정|일일\s*(업무\s*)?보고|팀원|우리\s*팀|팀\s*전체/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
         { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
@@ -113,10 +113,14 @@
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /누가.{0,12}(고쳤|바꿨|수정|변경)|(변경|수정)\s*(이력|내역|기록)|최근에?\s*(바뀐|변경된|고친|수정된)|바뀐\s*값/, id: 'qa_change_log', argsFrom: function (q) { return { q: q }; } },
+        // 🔬 [2026-12-14 실측] "STELLAR 32 패널 MV315QHM-N41 휘도 스펙이 고객 사양이랑 맞아?" — 고객 사양만 보고 패널 자체 휘도(라이브러리 430/500)와 견주지 않았다
+        { re: /\b[A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,}\b.{0,30}(스펙|사양|spec).{0,20}(맞|일치|충족|만족|비교|견줘|되나|돼)/i, id: 'qa_parts_library',
+          argsFrom: function (q) { var m = /\b([A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,})\b/.exec(q); return m ? { q: m[1] } : null; } },
+        { re: /\b[A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,}\b.{0,30}(스펙|사양|spec).{0,20}(맞|일치|충족|만족|비교|견줘|되나|돼)/i, id: 'qa_spec_lookup', argsFrom: function (q) { return { q: q }; } },
         { re: /(parts|파츠|부품)\s*라이브러리|라이브러리에\s*(등록|있는)/i, id: 'qa_parts_library', argsFrom: function (q) { return { q: q }; } },
         { re: /부품\s*배치|도면\s*뷰어|도면에\s*(안|표시|찍)/, id: 'qa_bom_placement', argsFrom: function (q) { var m = /\b(MVD|TVD|TPR|UPR|LWR|UPPER|LOWER|TOP)\b/i.exec(q); return { unit: m ? m[1].toUpperCase() : '' }; } },
         // [2026-12-07 사용자 요청] "프로젝트 리뷰해서 회의 자료 만들어줘" — 점검표 + 주간 돌아보기 + 이슈 카드를 같이 읽힌다
-        { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
+        { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|\b[A-Z][A-Z0-9]{2,9}-\d{1,5}\b|결재/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
         { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
         { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료/, not: /jira|지라|결재/i, id: 'qa_issue_cards', args: {} },
         // [2026-12-07 사용자 질문] "정민희가 담당하는 프로젝트는 뭐야?"
