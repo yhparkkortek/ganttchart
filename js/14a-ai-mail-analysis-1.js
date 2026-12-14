@@ -610,7 +610,7 @@ window._aiUsageSave = function(s) {
 /** 호출부 식별 — opts.feature가 없으면 콜스택에서 "함수명(파일)"을 뽑는다(호출부 수정 없이 자동 분류). */
 // [2026-12-15 실측] 사용량 원장 기능별 수가 'w (85-startup-profiler): 59' 로 잡혔다 — 시작 측정기가 함수를 감싸 콜스택 맨 위에 끼기 때문.
 //   감싸기만 하는 파일은 건너뛴다(데이터)
-window.AI_FEATURE_SKIP_FILES = window.AI_FEATURE_SKIP_FILES || ['14a-ai-mail-analysis-1', '85-startup-profiler'];
+window.AI_FEATURE_SKIP_FILES = window.AI_FEATURE_SKIP_FILES || ['14a-ai-mail-analysis-1', '85-startup-profiler', '64-qa-route-log'];
 window._aiDetectFeature = function(stack) {
     const lines = String(stack || '').split('\n');
     for (let i = 0; i < lines.length; i++) {

@@ -2029,11 +2029,14 @@
                 // 'AMUSNET>55FLAT>MVD' 처럼 '>' 로 이은 프로젝트 이름(앞 답 표의 줄) — 조각 하나라도 프로젝트 이름이면 통째로 뺀다
                 var isProjTok = function (w) { var u = String(w).toUpperCase(); return />/.test(u) && ((menK && menK.entries && menK.entries.length) || u.split('>').some(function (x) { x = x.trim(); return x && pw.some(function (p) { return p === x || x.indexOf(p) >= 0; }); })); };
                 // 'AMUSNET_FLAT_' 처럼 잘린 파일 이름 — 잡힌 프로젝트 파일 이름 안에 그대로 들면 뺀다
-                var entHay = ((menK && menK.entries) || []).map(function (e) { return String((e.file_name || '') + ' ' + (e.model || '')).toUpperCase(); }).join(' ');
+                var entHay = ((menK && menK.entries) || []).map(function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toUpperCase(); }).join(' ');
+                // [2026-12-15 실측] "KGI 75 이번 달 지연 업무" — 파일 이름(KGI_75.0)으로 프로젝트를 잡았지만 words 가 비어 'KGI' 가 찾을 말로 남아 0건 → AI 로 샜다.
+                //   잡힌 프로젝트 파일 이름·모델·고객사 안에 낱말 그대로(앞뒤가 글자 아님) 든 영문·숫자 낱말은 뺀다
+                var inEntWord = function (w) { var u = String(w).toUpperCase(); return /^[A-Z][A-Z0-9.\-]+$/.test(u) && new RegExp('(^|[^A-Z0-9])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Z0-9]|$)').test(entHay); };
                 var inEnt = function (w) { var u = String(w).toUpperCase().replace(/[_.]+$/, ''); return u.length >= 4 && /[_>]/.test(String(w)) && entHay.indexOf(u) >= 0; };
                 // [2026-12-15 실측] "AMUSNET 55FLAT 오늘 시작한 업무" — 프로젝트 낱말은 'FLAT' 인데 '55FLAT' 이 찾을 말로 남아 0건 → AI 로 샜다. 인치 숫자를 붙인 프로젝트 낱말도 뺀다
                 var inchProj = function (w) { var u = String(w).toUpperCase(), m = /^(\d{2,3}(\.\d)?)([A-Z][A-Z0-9]*)$|^([A-Z][A-Z0-9]*?)(\d{2,3}(\.\d)?)$/.exec(u); return !!m && pw.indexOf(m[3] || m[4]) >= 0; };
-                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !inchProj(w) && !isProjTok(w) && !inEnt(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
+                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !inchProj(w) && !inEntWord(w) && !isProjTok(w) && !inEnt(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
             }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
