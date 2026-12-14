@@ -739,6 +739,16 @@ window._aiUsageSummaryText = function() {
 // 🧪 [2026-09-22 신규, 사용자 제보 "Groq/Mistral 등록했는데 먹통"] 키를 저장해둔 제공사마다 아주 짧은 요청을 1회씩
 //    보내서 실제로 되는지·안 되면 왜인지를 한 화면에 보여준다(추측 대신 확인). 성공한 제공사는 남아있던 쿨다운도 해제.
 //    OpenAI는 유료라 활성 제공사일 때만 시험한다. 결과 줄 배열을 반환(UI는 js/04i의 _aiRunProviderTest).
+// 🧪 [2026-12-14 사용자 결정 "A안 Groq로"] 평가셋 리플레이(js/110)처럼 **메일 분석 한도를 안 쓰려고 제공사를 골라** 부를 때 —
+//    그 제공사 키가 없으면 실패로 돌려준다(다른 제공사로 넘어가지 않는다: 넘어가면 Gemini 하루 20회를 몰래 쓴다)
+window._aiCallProvider = async function(pk, prompt, opts) {
+    const cfg = window.AI_PROVIDERS && window.AI_PROVIDERS[pk];
+    const key = cfg && localStorage.getItem(cfg.keyName);
+    if (!key) return { ok: false, error: new Error(window._t((cfg ? cfg.label.split(' (')[0] : pk) + ' 키가 없습니다 — [AI 도구 → 설정 → AI 분석 설정]에서 등록해 주세요.', 'No ' + pk + ' key saved.')) };
+    try { window._aiUsageRecordRequest((opts && opts.feature) || ('🧪 ' + pk)); } catch (e) { /* 기록 실패는 무시 */ }
+    try { return await _aiTryProviderCandidates(pk, key, prompt, Object.assign({ maxRetryPerModel: 1 }, opts || {}), window._aiGasUrl()); }
+    catch (e) { return { ok: false, error: e }; }
+};
 window._aiTestProviders = async function(onProgress) {
     const lines = [], GAS_URL = window._aiGasUrl(), active = window.getActiveAiProvider();
     const order = window._AI_FREE_FALLBACK_PROVIDER_ORDER.concat(active === 'openai' ? ['openai'] : []);
