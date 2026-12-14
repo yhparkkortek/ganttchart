@@ -144,7 +144,7 @@
         var fresh = /새로\s*(생긴|들어온|올라온)|새로운|신규|새로\s*생|new\b/i.test(s);   // 새로 생긴 = 시작일이 그 기간 안
         var per = P.periods.find(function (p) { return p.re.test(s); });
         var exD = !per && /(20\d\d)-(\d{1,2})-(\d{1,2})\s*까지/.exec(s);
-        if (exD) { var exS = exD[1] + '-' + pad2(exD[2]) + '-' + pad2(exD[3]); per = { id: 'date:' + exS, re: /20\d\d-\d{1,2}-\d{1,2}/, ko: exS + '까지', en: 'until ' + exS }; }
+        if (exD) { var exS = exD[1] + '-' + pad2(exD[2]) + '-' + pad2(exD[3]); per = { id: 'date:' + exS, re: /20\d\d-\d{1,2}-\d{1,2}/, ko: exS, en: exS }; }
         // [2026-12-11 실측] "STELLAR 이번 주 결정해야 할 것" — 머리말은 '이번 주(12/7~12/13)' 인데 10월 요청부터 나왔다. 결정·요청 대기는 지금 상태라 기간을 안 쓰고 최근 것부터
         if (kind.id === 'decision' && per && !fresh) { per = null; if (!order) order = 'new'; }
         if (!per && kind.id !== 'late' && kind.id !== 'blocked' && kind.id !== 'decision' && kind.id !== 'issue' && kind.id !== 'pinned') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
