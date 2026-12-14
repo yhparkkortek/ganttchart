@@ -2614,6 +2614,29 @@
     else setTimeout(_launch, 420);
 
     // 하네스용
+    // 🤖 [2026-12-14 실측] AI 문답 "STELLAR MVD 부품배치 도면에 안 찍힌 부품 몇 개야" — 읽을 도구가 없어 간트·메일만 뒤졌다.
+    //    열린 프로젝트의 모델별 배치 현황(읽기만, 화면과 같은 level1·placedMap·statusOf 계산)
+    window.bomPlacementSummary = function (args) {
+        var td = window.tabData || {}, want = String((args && args.unit) || '').trim().toUpperCase();
+        var units = Object.keys(td.bomByUnit || {}).concat(Object.keys(td.bomPlacementByUnit || {})).filter(function (u, i, a) { return a.indexOf(u) === i; });
+        if (want) units = units.filter(function (u) { return String(u).toUpperCase() === want || String(u).toUpperCase().indexOf(want) >= 0; });
+        if (!units.length) return { summary: want ? '열린 프로젝트에 ' + want + ' 모델의 BOM·부품배치 자료가 없다.' : '열린 프로젝트에 BOM·부품배치 자료가 없다(BOM ▸ 부품배치(도면뷰어)에서 만든다).' };
+        var out = [], rowsAll = [];
+        units.forEach(function (u) {
+            var st = window._bomStore ? window._bomStore(u) : ((td.bomByUnit || {})[u] || null);
+            var d = ((td.bomPlacementByUnit || {})[u]) || EMPTY(); d.sheets = d.sheets || []; d.skip = d.skip || {};
+            var items = level1(st), pm = placedMap(d), c = { done: 0, part: 0, miss: 0, skip: 0 }, miss = [];
+            items.forEach(function (it) { var k = statusOf(it, pm, d); c[k]++; if (k === 'miss' || k === 'part') miss.push(it.code + ' ' + String(it.desc || '').slice(0, 30) + ' (' + (pm[it.code] || 0) + '/' + needOf(it) + ')' + (it.pack ? ' 📦' : '')); });
+            var cats = {}; d.sheets.forEach(function (sh) { var k = sh.cat || 'etc'; cats[k] = (cats[k] || 0) + 1; });
+            out.push('■ ' + (u || '(모델 없음)') + ' — BOM 1레벨 ' + items.length + '종 · 완료 ' + c.done + ' · 일부 ' + c.part + ' · 안 찍음 ' + c.miss + ' · 배치 불필요 ' + c.skip
+                + ' · 자료 ' + d.sheets.length + '장' + (d.sheets.length ? '(' + Object.keys(cats).map(function (k) { return k + ' ' + cats[k]; }).join(', ') + ')' : '')
+                + (st ? '' : ' · ⚠️ 저장된 BOM 이 없어 부품 목록을 못 만든다'));
+            if (miss.length) out.push('  안 찍었거나 덜 찍은 부품(찍은 수/BOM 수량): ' + miss.slice(0, 25).join(' · ') + (miss.length > 25 ? ' … 외 ' + (miss.length - 25) : ''));
+            rowsAll.push({ unit: u, total: items.length, done: c.done, part: c.part, miss: c.miss, skip: c.skip, sheets: d.sheets.length });
+        });
+        out.push('', '(BOM ▸ 부품배치(도면뷰어) 화면의 왼쪽 목록과 같은 계산 — 열린 프로젝트만. 📦 = 포장자재)');
+        return { summary: out.join('\n'), rows: rowsAll };
+    };
     window._bomPlacementInternals = { imgClient: function (img, x, y) { return imgClient(img, x, y); }, imgFrac: function (img, x, y) { return imgFrac(img, x, y); }, measGeo: function (sh) { return measGeo(sh || activeSheet()); }, measSnap: function (G, X, Y, r) { return measSnap(G, X, Y, r); }, locatePin: function (c) { return locatePin(c); }, applyFit: function () { applyFit(); }, leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, groupOf: groupOf, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,
         data: data, dataW: dataW, kindOf: kindOf, catGuess: catGuess, collectAutoCands: collectAutoCands, state: ST, tipOf: tipOf,
         // js/95(3D) 가 쓰는 입구

@@ -110,6 +110,9 @@
         { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', args: {} },
         { re: /공지.{0,12}(예약|규칙|자동|걸려|반복)|(예약|자동).{0,8}공지/, id: 'qa_notice_rules', args: {} },
+        { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
+        { re: /(parts|파츠|부품)\s*라이브러리|라이브러리에\s*(등록|있는)/i, id: 'qa_parts_library', argsFrom: function (q) { return { q: q }; } },
+        { re: /부품\s*배치|도면\s*뷰어|도면에\s*(안|표시|찍)/, id: 'qa_bom_placement', argsFrom: function (q) { var m = /\b(MVD|TVD|TPR|UPR|LWR|UPPER|LOWER|TOP)\b/i.exec(q); return { unit: m ? m[1].toUpperCase() : '' }; } },
         // [2026-12-07 사용자 요청] "프로젝트 리뷰해서 회의 자료 만들어줘" — 점검표 + 주간 돌아보기 + 이슈 카드를 같이 읽힌다
         { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
         { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
@@ -891,6 +894,25 @@
         L.push('', '아직 사람이 한 칸도 안 쓴 문서 ' + none.length + '개: ' + (none.map(function (r) { return r.label; }).join(', ') || '없음'));
         if (some.length) L.push('', '쓴 문서: ' + some.map(function (r) { return r.label + '(칸 ' + r.fields + (r.att ? '·첨부 ' + r.att : '') + (r.variants.length ? ' · ' + r.variants.slice(0, 6).join(', ') : '') + ')'; }).join('; '));
         rows.forEach(function (r) { if (r.labels.length) L.push('', '🏷 ' + r.label + ' 라벨 줄(회차·모델·리비전마다):', '  ' + r.labels.join('\n  ')); });
+        // ✅ [2026-12-14 실측] "STELLAR Sample Report PROTO A 체크시트 불합격 항목 있어?" — 칸 수만 세고 'O' 표시는 안 봐서 "기록 없음" 이라 했다.
+        //    Sample Report 회차·모델마다 체크시트 칸(chk|장|번호|열)을 읽어 열별 개수와 불합격 항목을 싣는다(읽기만)
+        if (/체크\s*시트|check\s*sheet|불합격|합격|점검\s*(요청|항목)|n\/a|해당\s*없음/i.test(q)) {
+            var SH = window.DOC_CHECK_SHEETS || [], rd = (q.match(/PROTO\s*[A-Z]|ES\d?|PP\d?|MP|FA|PILOT/i) || [''])[0].replace(/\s+/g, ' ').toUpperCase();
+            var textOf = function (sk, id, fl) { if (fl['chk|' + sk + '|' + id + '|text']) return fl['chk|' + sk + '|' + id + '|text']; var sh = SH.filter(function (x) { return x.key === sk; })[0]; var it = sh && /^\d+$/.test(id) ? sh.items[+id] : null; return it ? (it.g + ' · ' + it.q) : id; };
+            var CK = [];
+            Object.keys(docs).filter(function (k) { return k.indexOf('sample-report') === 0 && (!rd || k.toUpperCase().replace(/\s+/g, ' ').indexOf(rd) >= 0); }).forEach(function (k) {
+                var fl = (docs[k] || {}).fields || {}, cnt2 = {}, bad = [];
+                Object.keys(fl).forEach(function (fk) {
+                    var m = /^chk\|(.+)\|([^|]+)\|(시제품:)?(점검요청|해당없음|합격|불합격|N\/A)$/.exec(fk);
+                    if (!m || fl[fk] !== 'O') return;
+                    var col = (m[3] ? '시제품 ' : (m[4] === '점검요청' || m[4] === '해당없음' ? '개발 ' : '보증 ')) + m[4];
+                    cnt2[col] = (cnt2[col] || 0) + 1;
+                    if (m[4] === '불합격') bad.push('[' + col.split(' ')[0] + '] ' + m[1].replace(/SAMPLE CHECK SHEET/i, '') + ' — ' + String(textOf(m[1], m[2], fl)).slice(0, 90));
+                });
+                if (Object.keys(cnt2).length) CK.push('· ' + k.replace('sample-report', 'Sample Report').replace('@', ' ').replace('#', ' / ') + ': ' + Object.keys(cnt2).map(function (c) { return c + ' ' + cnt2[c]; }).join(', ') + (bad.length ? '\n    불합격: ' + bad.slice(0, 15).join('\n    불합격: ') : ''));
+            });
+            L.push('', '✅ Sample Report 체크시트 표시(O) ' + (rd ? '— ' + rd : '— 전체 회차') + ':', CK.length ? CK.join('\n') : '  표시된 칸이 하나도 없다(체크시트를 아직 안 채웠다)' + (rd ? ' — ' + rd + ' 회차' : ''));
+        }
         L.push('', '(앱 값(Summary·고객 사양 등)에서 저절로 채워지는 칸은 세지 않았다 — 안 쓴 문서도 열면 자동값은 들어 있다.)');
         return { count: none.length, summary: L.join('\n') };
     };
@@ -1823,6 +1845,23 @@
                       { name: 'name', type: 'text', max: 20, desc: '특정 팀원 카드만(이름)' } ]
         },
         {
+            id: 'qa_parts_library', mode: 'read',
+            title: 'PARTS 부품 라이브러리(팀 공용)',
+            desc: '주요부품(PARTS) 화면의 팀 공용 부품 라이브러리 — 패널·AD보드·컨버터·터치 컨트롤러·TSP/글라스 사양 기록(이름·제조사·크기·해상도·품목코드·휘도). '
+                + '"PARTS 라이브러리", "라이브러리에 등록된 패널", "등록된 AD보드 중 …" 은 이걸 써라(Project list 는 제품 목록이라 다르다). 프로젝트에서 쓰는 부품은 qa_project_info.',
+            local: '_qaPartsLibrary', pick: 'rows',
+            params: [ { name: 'q', type: 'text', max: 80, req: true, desc: '질문 그대로(크기·제조사·이름 낱말)' },
+                      { name: 'kind', type: 'enum', enum: ['', 'panel', 'adbd', 'convbd', 'touchctrl', 'tspglass'], def: '', desc: '부품 종류(비우면 질문에서 짐작)' } ]
+        },
+        {
+            id: 'qa_bom_placement', mode: 'read',
+            title: 'BOM 부품배치(도면뷰어) 현황',
+            desc: '열린 프로젝트의 BOM ▸ 부품배치(도면뷰어) — 모델마다 BOM 1레벨 부품 수, 도면·3D 에 찍은(완료)·일부·안 찍은 부품과 그 목록, 올린 자료(사진·도면·3D) 수. '
+                + '"부품배치 안 찍힌 부품", "도면에 표시 안 된 부품", "부품배치 진행률" 은 이걸 써라. 다른 프로젝트는 그 프로젝트를 열어야 한다.',
+            local: 'bomPlacementSummary', pick: null,
+            params: [ { name: 'unit', type: 'text', max: 20, desc: '모델(MVD·TVD…) — 없으면 전부' } ]
+        },
+        {
             // 📢 [2026-12-14 실측] "이번 주 공지 메일 예약된 거 있어?" 가 그룹웨어 메일함에서 '공지' 를 검색했다 — 공지 예약은 이 앱 백엔드의 예약 규칙(/schedule)이다
             id: 'qa_notice_rules', mode: 'read',
             title: '공지 예약 규칙(알람/공지 ▸ 공지)',
@@ -2581,6 +2620,29 @@
         if (!Array.isArray(rows)) return;
         rows.forEach(function (r) { if (r && typeof r === 'object') ['priority', 'status', 'issuetype', 'resolution'].forEach(function (k) { if (r[k] && r[k + 'Id'] != null) delete r[k + 'Id']; }); });
     }
+    // 📚 [2026-12-14 실측] "PARTS 라이브러리에 등록된 패널 중 32인치" 가 Project list(제품 목록)로 답했다 — 팀 공용 부품 라이브러리를 읽는다(읽기만)
+    var _PARTS_LIB_KINDS = { panel: /패널|panel|lcd|lcm/i, adbd: /ad\s*b|a\/d|스케일러|scaler|ad보드|에이디/i, convbd: /컨버터|converter|conv/i,
+                            touchctrl: /터치\s*(컨트롤|ic|칩)|touch\s*c/i, tspglass: /tsp|글라스|유리|glass|터치\s*센서/i };
+    window._qaPartsLibrary = async function (args) {
+        var q = String((args && args.q) || ''), kind = String((args && args.kind) || '');
+        if (!kind) Object.keys(_PARTS_LIB_KINDS).some(function (k) { if (_PARTS_LIB_KINDS[k].test(q)) { kind = k; return true; } return false; });
+        kind = kind || 'panel';
+        var list = kind === 'panel' ? (((await window.loadPanelLibrary()) || {}).panels || []) : (((await window.loadElecPartLibrary(kind)) || {}).items || []);
+        if (!list.length) return { rows: [], summary: '부품 라이브러리(' + kind + ')를 읽지 못했거나 비어 있다.' };
+        var inch = /(\d{1,2}(?:\.\d)?)\s*(인치|inch|"|”|형)/i.exec(q), want = inch ? parseFloat(inch[1]) : null;
+        var words = q.replace(/(\d{1,2}(?:\.\d)?)\s*(인치|inch|"|”|형)/ig, ' ').replace(/PARTS|라이브러리|등록된|중|뭐|있어|알려줘|목록|보여줘|패널|부품|제품|모델|\?/gi, ' ').split(/\s+/).filter(function (w) { return w.length >= 2; });
+        var rows = list.map(function (x) {
+            var sp = x.specs || {}, size = parseFloat(String(sp['Diagonal Size'] || '').replace(/[^0-9.]/g, '')) || null;
+            return { 이름: x.model || sp['Part Name'] || '', 제조사: x.brand || sp['Panel Brand'] || sp.Brand || '', 크기: sp['Diagonal Size'] || '', 해상도: sp['Dot Resolution'] || sp['Max/Native Resolution'] || '',
+                     품목코드: (sp['Item Code'] && sp['Item Code'] !== '-') ? sp['Item Code'] : '', 휘도: sp['Brightness (Min/Typ) (cd/m²)'] || '', 설명: String(sp['Item Description'] || '').slice(0, 60),
+                     _size: size, _hay: JSON.stringify(x).toLowerCase() };
+        }).filter(function (r) {
+            if (want != null && (r._size == null || Math.abs(r._size - want) > 0.6)) return false;
+            return words.every(function (w) { return r._hay.indexOf(w.toLowerCase()) >= 0; });
+        }).map(function (r) { delete r._size; delete r._hay; return r; });
+        return { rows: rows.slice(0, 60), summary: '팀 공용 부품 라이브러리(PARTS ▸ ' + kind + ') ' + list.length + '개 중 ' + rows.length + '개' + (want != null ? ' (' + want + '인치 ±0.6)' : '') + (rows.length > 60 ? ' — 앞 60개만' : '') };
+    };
+
     // 📢 공지 예약 규칙 읽기(백엔드 /schedule, 읽기만)
     window._qaNoticeRules = async function () {
         var B = (typeof MAIL_SERVER !== 'undefined' && MAIL_SERVER) || 'http://127.0.0.1:5000';
