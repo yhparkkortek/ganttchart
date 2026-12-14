@@ -374,6 +374,79 @@ f.onload = async function () {
     W.wbOpen(); await sleep(1500);
     chk(/글래스 브라켓/.test(D.getElementById('wb-box').textContent), '카드 창도 다시 내 카드'); W.wbClose(); await sleep(300);
 
+    // 📅 기간·개발 구간
+    var pickPeriod = async function (label) { $('#pb-period').click(); await sleep(250); var m = D.getElementById('pick-dd-pop'); [].slice.call(m.children).filter(function (x) { return x.textContent.indexOf(label) >= 0; })[0].click(); await sleep(1800); };
+    var head0 = function () { return txt('#tab-planner .concept-header-box'); };
+    var sm2 = function (d) { return (d.getMonth() + 1) + '/' + d.getDate(); };
+    var keepMonth = W.dailyLoadMonth;
+    W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.me1[yk] = 1; return by; };
+    await W.plannerBoardRefresh(); await sleep(400);
+    chk(txt('#pb-period') === '이번 주 ▾' && /오늘 .*이번 주 /.test(head0()), '기본은 이번 주 — ' + txt('#pb-period'));
+    var all5 = ['금형 수정 도면 회신', '샘플 2차 제작 일정 확정', '끝난 업무', '패널 승인원 접수', 'EDID 확정 회신'];
+    var same = function (a, b) { return a.slice().sort().join('|') === b.slice().sort().join('|'); };
+
+    jqls.length = 0;
+    await pickPeriod('전체(누적)');
+    chk(txt('#pb-period') === '전체(누적) ▾' && /모든 날짜/.test(head0()), '머리에 고른 기간 — ' + txt('#pb-period'));
+    chk(same(nm('due'), all5) && /기간 마감/.test(txt('#pb-due .pb-card-h')), '누적: 마감이 있던 업무 모두(한 일 포함) — ' + nm('due').join(', '));
+    chk(D.querySelectorAll('#pb-due .pb-tag-done').length === 1 && /끝난 업무/.test(D.querySelector('#pb-due .pb-name.pb-done').textContent), '끝난 업무에는 ‘한 일’ 표시');
+    chk(same(nm('late'), ['샘플 2차 제작 일정 확정', 'EDID 확정 회신']), '지연은 끝난 것 빼고 — ' + nm('late').join(', '));
+    chk(nm('mail').join() === '고객 단가 문의', '메일 업무 — ' + nm('mail'));
+    chk(/내 노트\(기간\)/.test(txt('#pb-note .pb-card-h')) && /적은 날 1일 · 업무 \d+건/.test(txt('#pb-note')) && /업체 회신|단가 회신/.test(txt('#pb-note')) && !D.querySelector('#pb-note .pb-week, #pb-note .pb-dot'), '노트 카드가 기간 모음으로 — ' + txt('#pb-note').slice(0, 90));
+    chk(jqls.length === 1 && !/updated >=/.test(jqls[0]) && /Unresolved/i.test(jqls[0]), '누적의 JIRA 는 미해결 그대로 — ' + jqls[0]);
+
+    jqls.length = 0;
+    await pickPeriod('지난 주');
+    var lwFrom = day(1 - dow - 7), lwTo = day(-dow);
+    chk(txt('#pb-period') === '지난 주 ▾' && head0().indexOf(sm2(lwFrom) + '~' + sm2(lwTo)) >= 0, '지난 주 날짜 — ' + head0().slice(0, 80));
+    chk(nm('due').indexOf('금형 수정 도면 회신') < 0 && nm('due').indexOf('패널 승인원 접수') < 0, '지난 주엔 이번 주 마감이 없음 — ' + nm('due').join(', '));
+    chk(jqls.length === 1 && /updated >= "\d{4}-\d\d-\d\d" AND updated <= "\d{4}-\d\d-\d\d 23:59"/.test(jqls[0]) && /currentUser\(\)/.test(jqls[0]), 'JIRA 는 그 동안 바뀐 것 — ' + jqls[0]);
+    chk(/기간에 바뀐 JIRA/.test(txt('#pb-jira .pb-card-h')), 'JIRA 카드 이름 — ' + txt('#pb-jira .pb-card-h'));
+
+    // 직접 고르기
+    await (async function () { $('#pb-period').click(); await sleep(250); var m = D.getElementById('pick-dd-pop'); [].slice.call(m.children).filter(function (x) { return x.textContent.indexOf('직접 고르기') >= 0; })[0].click(); await sleep(400); })();
+    var fromBox = D.getElementById('pb-from'), toBox = D.getElementById('pb-to');
+    chk(!!fromBox && !!toBox, '직접 고르기 창(시작·끝)');
+    fromBox.value = ymd(day(-12)); toBox.value = ymd(day(-12));
+    D.querySelector('#pb-pop [data-pp="apply"]').click(); await sleep(1800);
+    chk(!D.getElementById('pb-pop') && txt('#pb-period') === '직접 고른 기간 ▾' && nm('due').join() === 'EDID 확정 회신', '고른 날의 마감만 — ' + nm('due'));
+    $('#pb-period').click(); await sleep(250);
+    var m9 = D.getElementById('pick-dd-pop'); [].slice.call(m9.children).filter(function (x) { return x.textContent.indexOf('직접 고르기') >= 0; })[0].click(); await sleep(400);
+    D.getElementById('pb-from').click(); await sleep(300);
+    var cal = D.querySelector('#calendar-popup, .calendar-popup');
+    chk(!!cal && W.getComputedStyle(cal).display !== 'none', '날짜 칸을 누르면 달력');
+    var z = function (el) { return +W.getComputedStyle(el).zIndex || 0; };
+    chk(!!cal && z(cal) > z(D.getElementById('pb-pop')), '달력이 고르기 창 위에 — ' + (cal ? z(cal) : '-') + ' > ' + z(D.getElementById('pb-pop')));
+    if (cal) cal.style.display = 'none';
+    D.querySelector('#pb-pop [data-pp="close"]').click(); await sleep(200);
+
+    // 개발 구간(간트 0레벨)
+    var stage = function (name, at) { var r = ['', '진행', '']; r._level = 0; r._origDev = name; r._calcStartTs = day(at).getTime(); r._calcPlanTs = day(at).getTime(); return r; };
+    var keepLen = proj['LNW_ALPHA_27.0'].length;
+    proj['LNW_ALPHA_27.0'].push(stage('PROTO A', -20), stage('PROTO B', -6), stage('MP', 30));
+    await pickPeriod('전체(누적)');
+    $('#pb-period').click(); await sleep(250);
+    var m8 = D.getElementById('pick-dd-pop'); [].slice.call(m8.children).filter(function (x) { return x.textContent.indexOf('개발 구간') >= 0; })[0].click(); await sleep(400);
+    var stages = function () { return [].slice.call(D.querySelectorAll('#pb-pop .pb-stage')); };
+    chk(stages().length === 3 && /PROTO A/.test(stages()[0].textContent) && /PROTO B/.test(D.querySelector('#pb-pop .pb-stage.on').textContent), '단계 칩 셋·처음엔 오늘이 든 구간 — ' + stages().map(function (b) { return b.textContent; }).join(' / '));
+    chk(/PROTO B → MP/.test(txt('#pb-pop')), '하나만 고르면 다음 단계 전까지 — ' + txt('#pb-pop').slice(-60));
+    stages()[0].click(); await sleep(100); stages()[2].click(); await sleep(100);
+    chk(D.querySelectorAll('#pb-pop .pb-stage.on').length === 2 && D.querySelectorAll('#pb-pop .pb-stage.mid').length === 1, '시작·끝 두 칩 + 사이 칠');
+    if (SHOT === 'period') {
+      var g7 = D.getElementById('app-user-gate'); if (g7) g7.style.display = 'none';
+      Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
+      document.getElementById('out').style.display = 'none'; return;
+    }
+    D.querySelector('#pb-pop [data-pp="apply"]').click(); await sleep(1800);
+    chk(txt('#pb-period') === '개발 구간 ▾' && head0().indexOf('PROTO A → MP') >= 0 && head0().indexOf('LNW_ALPHA_27.0') >= 0, '머리에 구간·프로젝트 — ' + head0().slice(0, 90));
+    chk(same(nm('due'), ['금형 수정 도면 회신', '샘플 2차 제작 일정 확정', '끝난 업무']) && nm('late').join() === '샘플 2차 제작 일정 확정', '그 구간·그 프로젝트 업무만 — ' + nm('due').join(', ') + ' / ' + nm('late'));
+    var hb = D.querySelector('#tab-planner .concept-header-box');
+    chk(hb.scrollWidth <= hb.clientWidth + 2 && hb.getBoundingClientRect().height < 80, '헤더 안 넘침 — ' + hb.scrollWidth + '/' + hb.clientWidth + ' h=' + Math.round(hb.getBoundingClientRect().height));
+    proj['LNW_ALPHA_27.0'].length = keepLen;
+    await pickPeriod('이번 주');
+    chk(txt('#pb-period') === '이번 주 ▾' && nm('due').indexOf('끝난 업무') < 0 && /이번 주 마감/.test(txt('#pb-due .pb-card-h')) && !!$('#pb-note .pb-btn'), '이번 주로 돌아옴 — ' + nm('due').join(', '));
+    W.dailyLoadMonth = keepMonth;
+
     if (SHOT === 'scope') {
       W.switchTab('planner'); await sleep(900);
       var g5 = D.getElementById('app-user-gate'); if (g5) g5.style.display = 'none';
