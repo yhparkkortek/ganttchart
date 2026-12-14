@@ -122,6 +122,7 @@
         { re: /최근.{0,10}(무슨\s*)?(이슈|문제|불량|트러블)|(이슈|문제).{0,6}(최근|요즘)/, not: /jira|지라|\b[A-Z][A-Z0-9]{2,9}-\d{1,5}\b/i, id: 'qa_project_health',
           argsFrom: function (q) { return { q: q }; } },
         { re: /(다른|어느|어떤|딴)\s*프로젝트.{0,12}(에서도?|에도|도)?\s*(써|쓰|사용|들어가)|(쓰는|사용하는|사용\s*중인)\s*(다른\s*)?프로젝트|사용처/, not: /담당자|사람|누가/, id: 'qa_part_where_used', argsFrom: function (q) { return { q: q }; } },
+        { re: /(회의실|컨퍼런스|미팅룸).{0,12}(빈|비어|비었|남은|가능|있어|있나|가용)|(빈|비어\s*있는)\s*(회의실|방)/, not: /예약\s*해|잡아|만들|등록/, id: 'gw_free_rooms', argsFrom: function (q) { return { q: q }; } },
         { re: /라벨.{0,15}도안.{0,15}(등록|없는|안\s*된|빠진|누락)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
@@ -208,6 +209,44 @@
     //    여러 번 불렀는데, 월을 틀려 2026-02-08~10 을 조회하고 받은 오늘 35건마저 "없음" 으로 답했다.
     //    기간을 한 번에 받게 한다 — 날짜 계산·나누어 부르기는 코드가(백엔드는 하루씩만 안다).
     var ASSET_RANGE_MAX_DAYS = 14;
+    // 🚪 [2026-12-14 실측] "내일 오전 회의실 빈 곳 있어?" — 예약 24건만 늘어놓고 빈 방은 셈하지 않았다. 자원(회의실)의 방 목록 − 그 시간과 겹치는 예약 = 빈 방(읽기만, AI 0회)
+    window._qaFreeRooms = async function (args) {
+        var q = String((args && args.q) || ''), now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        if (/모레/.test(q)) d.setDate(d.getDate() + 2); else if (/내일/.test(q)) d.setDate(d.getDate() + 1);
+        var dm = /(20\d\d)-(\d{1,2})-(\d{1,2})/.exec(q) || /(\d{1,2})\s*[\/월.]\s*(\d{1,2})\s*일?/.exec(q);
+        if (dm) d = dm.length === 4 ? new Date(+dm[1], +dm[2] - 1, +dm[3]) : new Date(now.getFullYear(), +dm[1] - 1, +dm[2]);
+        var ds = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+        var h0 = 9, h1 = 18, lab = '09:00~18:00';
+        if (/오전/.test(q)) { h0 = 9; h1 = 12; lab = '오전 09:00~12:00'; } else if (/오후/.test(q)) { h0 = 13; h1 = 18; lab = '오후 13:00~18:00'; }
+        var tm = /(오후\s*)?(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*반)?\s*(?:부터|~|-|에서)?\s*(?:(오후\s*)?(\d{1,2})\s*시)?/.exec(q);
+        if (tm && +tm[2] <= 24) {
+            var a0 = +tm[2]; if ((tm[1] || /오후/.test(q)) && a0 < 12) a0 += 12; h0 = a0 + (/반/.test(tm[0]) ? 0.5 : (tm[3] ? +tm[3] / 60 : 0));
+            if (tm[6]) { var a1 = +tm[6]; if ((tm[5] || /오후/.test(q)) && a1 < 12) a1 += 12; h1 = a1; } else h1 = h0 + 1;
+            var fmt = function (h) { return ('0' + Math.floor(h)).slice(-2) + ':' + (h % 1 ? '30' : '00'); };
+            lab = fmt(h0) + '~' + fmt(h1);
+        }
+        var B = (typeof BACKEND !== 'undefined' ? BACKEND : 'http://127.0.0.1:5000');
+        var al = await (await fetch(B + '/gw/assets')).json();
+        var assets = (al.assets || []).filter(function (x) { return /회의실|컨퍼런스|conference|video/i.test(x.name) && !/차량/.test(x.name); });
+        var res = await window._qaAssetReservationsRange({ date: ds });
+        var rs = (res && res.reservations) || [];
+        var t0 = new Date(ds + 'T00:00:00').getTime() + h0 * 3600000, t1 = new Date(ds + 'T00:00:00').getTime() + h1 * 3600000;
+        var free = [], busy = [];
+        for (var i = 0; i < assets.length; i++) {
+            var it = await (await fetch(B + '/gw/asset/items?assetId=' + assets[i].id)).json();
+            (it.items || []).forEach(function (room) {
+                var ov = rs.filter(function (r) { return r.asset === assets[i].name && r.item === room.name && (r.allday || (new Date(r.start).getTime() < t1 && new Date(r.end).getTime() > t0)); });
+                var nm = '[' + assets[i].name + '] ' + room.name;
+                if (!ov.length) free.push(nm); else busy.push(nm + ' — ' + ov.map(function (r) { return r.allday ? '종일' : String(r.start).slice(11, 16) + '~' + String(r.end).slice(11, 16) + ' ' + (r.user || ''); }).join(', '));
+            });
+        }
+        var L = ['🚪 **' + ds + ' ' + lab + '** 빈 회의실 — ' + free.length + '곳 (예약 ' + rs.length + '건과 맞대 계산, AI 0회 · 예약은 사람이 그룹웨어에서)', ''];
+        free.forEach(function (x) { L.push('- ✅ ' + x); });
+        if (!free.length) L.push('- 그 시간에 완전히 빈 회의실이 없습니다.');
+        if (busy.length) { L.push('', '그 시간에 예약이 걸린 곳(' + busy.length + '):'); busy.slice(0, 15).forEach(function (x) { L.push('- ' + x); }); }
+        if (res && res.errors && res.errors.length) L.push('', '⚠️ 일부 예약을 못 읽었습니다: ' + res.errors.slice(0, 3).join(' · '));
+        return { count: free.length, summary: L.join('\n') };
+    };
     window._qaAssetReservationsRange = async function (args) {
         args = args || {};
         var p = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -1717,6 +1756,13 @@
             params: [
                 { name: 'assetId', type: 'int', min: 1, max: 99999, req: true, desc: '자원 id (gw_asset_list로 확인)' }
             ]
+        },
+        {
+            id: 'gw_free_rooms', mode: 'read', requires: 'gw',
+            title: '빈 회의실(날짜·시간)',
+            desc: '그 날짜·시간(오전/오후/N시~M시)에 예약이 하나도 안 걸린 회의실과, 예약이 걸린 곳을 계산해 돌려준다. "빈 회의실", "회의실 비어 있어?" 질문.',
+            local: '_qaFreeRooms', pick: null,
+            params: [ { name: 'q', type: 'text', max: 120, desc: '질문 그대로(날짜·시간 포함)' } ]
         },
         {
             id: 'gw_asset_reservations', mode: 'read', requires: 'gw',
