@@ -695,6 +695,16 @@
         var r0 = (window.globalData || [])[+ids[0].slice(2)], ci0 = window.colIdx || {};
         var nm0 = r0 && window._qaRowNameOf ? String(window._qaRowNameOf(r0, ci0) || '').trim() : '';
         if (!nm0 || t.indexOf(nm0.slice(0, 12)) < 0) return false;
+        // 템플릿 업무(같은 이름이 여러 프로젝트에 있음)도 있어 이름만으론 부족하다 — 질문·답에 열린 프로젝트가 아닌 프로젝트 이름만 나오면 붙이지 않는다
+        try {
+            var pcd0 = window._projectIndexCache && window._projectIndexCache.data, pix0 = Array.isArray(pcd0) ? pcd0 : ((pcd0 && pcd0.projects) || []);
+            var openF = String(window.currentDriveFileName || ''), hayQ = (String(m.question || '') + ' ' + t).toLowerCase();
+            var toks = function (e) { return (String(e.file_name || '').replace(/\.json$/i, '') + ' ' + String(e.model || '')).toLowerCase().split(/[^a-z0-9가-힣]+/).filter(function (w) { return (w.length >= 5 || (/^[a-z]+\d+$/.test(w) && w.length >= 4)) && !/^(lower|upper|model|monitor)$/.test(w); }); };
+            var hitOther = pix0.some(function (e) { return e.file_name !== openF && toks(e).some(function (w) { return hayQ.indexOf(w) >= 0; }); });
+            var openE = pix0.filter(function (e) { return e.file_name === openF; })[0];
+            var hitOpen = openE ? toks(openE).some(function (w) { return hayQ.indexOf(w) >= 0; }) : false;
+            if (hitOther && !hitOpen) return false;
+        } catch (e0) { /* 판단 못 하면 그대로 */ }
         var blk = window._qaActionBlock(ids[0].slice(2), m.question || ''); if (!blk) return false;
         m.text = t + '\n' + blk; return true;
     }
