@@ -44,6 +44,38 @@ window.__evalReplayTest = async function () {
     const savedKey = localStorage.getItem('groq_api_key'); if (savedKey) localStorage.removeItem('groq_api_key');
     const rr = await window.replayEvalSet('X ${mailText}', {}); if (savedKey) localStorage.setItem('groq_api_key', savedKey);
     ok(!!rr.fatal && rr.total <= 1, 'Groq 키 없으면 바로 멈춤(다른 제공사로 안 넘어감)');
+    // ── B안: 팀 공용 NAS(가짜 메모리 NAS — 경계 nasAppFile·_storageMode·_dailyMyKey 만 바꿈) ──
+    const svN = { naf: window.nasAppFile, mode: window._storageMode, key: window._dailyMyKey };
+    const mem = {};
+    window.nasAppFile = { get: async (rel, o) => mem[rel] === undefined ? null : (o && o.json ? JSON.parse(mem[rel]) : mem[rel]),
+      put: async (rel, body) => { mem[rel] = typeof body === 'string' ? body : JSON.stringify(body); return { ok: true }; },
+      list: async (rel) => Object.keys(mem).filter(k => k.indexOf(rel + '/') === 0).map(k => ({ name: k.slice(rel.length + 1), isdir: false })) };
+    window._storageMode = () => 'nas'; window._dailyMyKey = () => 'tester';
+    try {
+      const F = window.EVAL_SHARE_POLICY.folder;
+      // ① 남의 파일이 있고, 내 NAS 파일엔 옛 케이스 2건 — 내 브라우저엔 새 1건만(저장 공간이 지워졌던 경우)
+      mem[F + '/other.json'] = JSON.stringify({ account: 'other', cases: [mk(5, 'HW'), mk(6, 'ME')].map((c, i) => Object.assign(c, { uid: 'o' + i })) });
+      mem[F + '/tester.json'] = JSON.stringify({ account: 'tester', cases: [mk(7, 'HW'), mk(8, 'FW')].map((c, i) => Object.assign(c, { uid: 'old' + i })) });
+      localStorage.setItem(KEY, JSON.stringify([Object.assign(mk(9, 'ME'), { uid: 'new0' })]));
+      const up = await window._evalShareUpload();
+      const mine = JSON.parse(mem[F + '/tester.json']).cases;
+      ok(up.ok && mine.length === 3, '올리기는 NAS 의 내 옛 케이스와 합침(덮어쓰지 않음) — ' + mine.length + '건');
+      ok(JSON.parse(localStorage.getItem(KEY)).length === 3, '지워졌던 브라우저에 합친 것이 되살아남');
+      ok(!mem[F + '/other.json'].includes('tester'), '남의 파일은 안 건드림');
+      // ② 바뀐 게 없으면 다시 안 씀
+      const before = mem[F + '/tester.json']; const up2 = await window._evalShareUpload();
+      ok(up2.ok && up2.wrote === false && mem[F + '/tester.json'] === before, '바뀐 게 없으면 안 씀');
+      // ③ 팀 케이스 합치기 — 2명, 5건
+      const team = await window._evalCasesTeam(50);
+      ok(team.fromTeam && team.people === 2 && team.cases.length === 5, '팀 평가셋 = 2명 5건 (' + team.people + '명 ' + team.cases.length + '건)');
+      // ④ NAS 의 내 파일을 못 읽으면 쓰지 않는다
+      window.nasAppFile.get = async () => { throw new Error('읽기 실패'); };
+      const wrote = mem[F + '/tester.json']; const up3 = await window._evalShareUpload();
+      ok(!up3.ok && mem[F + '/tester.json'] === wrote, '내 NAS 파일을 못 읽으면 쓰지 않음(덮어쓰기 방지)');
+      // ⑤ 드라이브 모드면 팀 공유 안 함(브라우저 것만)
+      window._storageMode = () => 'drive';
+      const loc = await window._evalCasesTeam(50); ok(!loc.fromTeam, 'NAS 모드가 아니면 브라우저 것만');
+    } finally { window.nasAppFile = svN.naf; window._storageMode = svN.mode; window._dailyMyKey = svN.key; }
   } catch (e) { R.push('FAIL 예외 ' + e.message); }
   finally {
     window._aiCallProvider = sv.call; window.confirm = sv.conf; window.alert = sv.alrt; window.verifyAdminPassword = sv.vap; window.EVAL_REPLAY_POLICY.gapMs = sv.gap;
