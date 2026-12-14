@@ -1474,7 +1474,7 @@
             });
             if (!any) noMs.push(src.label);
         });
-        rows.sort(function (a, b) { return a.ts - b.ts; });
+        rows.sort(function (a, b) { return parsed.overdue ? b.ts - a.ts : a.ts - b.ts; });   // 지난 것은 가장 최근에 놓친 것부터
         var dupL = {}; srcs.forEach(function (x) { dupL[x.label] = (dupL[x.label] || 0) + 1; });   // 이름이 같은 프로젝트가 둘이면 파일 이름을 붙인다
         var rng = r ? ' (' + ymd(lo) + (lo !== hi ? '~' + ymd(hi) : '') + ')' : '';
         var L = ['🏁 **' + (srcs.length > 1 ? T('프로젝트 ' + srcs.length + '개', srcs.length + ' projects') : cell(srcs[0].label)) + '** '
