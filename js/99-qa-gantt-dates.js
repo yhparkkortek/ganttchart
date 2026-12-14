@@ -1333,7 +1333,9 @@
                 var issueWhy = '';
                 if (!hit && parsed.kind.id === 'blocked' && !done) {
                     var mIs = String(row[ci.content] || '').match(/\[문제점\]\s*([^\n\[]+)/);
-                    if (mIs && (s || e) && (s || e) >= today - (P.issueDays || 21) * 86400000) { hit = true; issueWhy = mIs[1].trim().slice(0, 140); }
+                    // [2026-12-14 실측] "조익현 이번 주 막힌 일" 이 21일치 30건 — 기간을 물었으면 그 기간에 걸친 [문제점] 업무만
+                    var inWin = r ? ((s || e) <= hi && (e || s) >= lo) : ((s || e) >= today - (P.issueDays || 21) * 86400000);
+                    if (mIs && (s || e) && inWin) { hit = true; issueWhy = mIs[1].trim().slice(0, 140); }
                 }
             } else if (parsed.kind.id === 'late') {
                 hit = window._ganttIsOverdue ? window._ganttIsOverdue(row, ci, today) : (e && e < today && !done);

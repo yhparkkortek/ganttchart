@@ -72,6 +72,14 @@
         { re: /결재.{0,12}(예정|곧\s*내\s*차례)|(예정|곧\s*내\s*차례).{0,12}결재/, id: 'gw_approval_box', args: { box: 'upcoming' } },
         { re: /결재.{0,12}(대기|내\s*차례)|(대기|내\s*차례).{0,12}결재|결재할|처리할\s*결재/, not: /(참조|열람|수신).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todo' } },
         { re: /수신.{0,6}대기/, id: 'gw_approval_box', args: { box: 'todoreception' } },
+        // 📄 [2026-12-14 실측] "E.C.O 문서 최근 거 뭐야?" 가 결재 말이 없어 일반 추론으로 갔다 — 결재 양식 이름 + 문서·최근·목록·몇 건이면 그 양식으로 결재 문서를 검색
+        { re: /(e\.?c\.?o\b|승인\s*결과서|신청서|의뢰서|요청서|품의서|발의서|회의록).{0,20}(문서|최근|목록|몇\s*건|찾아|뭐|있어)|(최근|지난).{0,10}(e\.?c\.?o\b|신청서|의뢰서|요청서|결과서)/i,
+          not: /작성|써\s*줘|만들어|기안\s*해|복사/, id: 'gw_approval_search',
+          argsFrom: function (q) {
+              var t = window._apvDocTypeHit ? window._apvDocTypeHit(q) : null;
+              var kw = t ? t.form : (/e\.?c\.?o/i.test(q) ? 'E.C.O' : ((/([가-힣A-Za-z/ ]{2,20}(신청서|의뢰서|요청서|결과서|품의서|발의서|회의록))/.exec(q) || [])[1] || '').trim());
+              return kw ? { keyword: kw.slice(0, 40) } : null;
+          } },
         { re: /(참조|열람).{0,8}대기/, id: 'gw_approval_box', args: { box: 'todoviewer' } },
         // 이 앱 자체 데이터 — 그룹웨어 '보고'·메일 서버 미분류 큐로 새던 질문(2026-12-07 실측)
         { re: /일일\s*(업무\s*)?보고/, not: /(어제|그제|그저께|지난|\d+\s*월|\d+\s*일|\d{4}-\d{2})/, id: 'qa_daily_mine',
@@ -2869,7 +2877,9 @@
                 if (window._qaPreGwFail) { steps.push({ id: _pt.id, ok: false, message: window._qaPreGwFail }); continue; }
             }
             onStep('🔍 ' + window._t(_pt.title + ' 조회 중...', 'Running ' + _pt.id + '...'));
-            var _pr = await window._qaRunTool(_pre[_pi].id, _pre[_pi].argsFrom ? _pre[_pi].argsFrom(question) : _pre[_pi].args);
+            var _pa = _pre[_pi].argsFrom ? _pre[_pi].argsFrom(question) : _pre[_pi].args;
+            if (_pa === null) continue;   // 인자를 못 정하면 미리 조회는 건너뛴다(도구 루프가 고른다)
+            var _pr = await window._qaRunTool(_pre[_pi].id, _pa);
             steps.push(_pr);
             var _pc = { id: _pr.id, args: _pr.args || {}, ok: _pr.ok, count: _pr.count, message: _pr.message || '' };
             if (_pr.ok && (window.QA_ROW_CHIPS || {})[_pr.id] && Array.isArray(_pr.rows) && _pr.rows.length) _pc.rows = _pr.rows;
