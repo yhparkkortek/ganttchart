@@ -1872,6 +1872,14 @@
             var text;
             try { text = msParsed ? window._qaMilestoneAnswer(msParsed, null, src.srcs, src.note) : window._qaGanttDatesAnswer(parsed, null, src.srcs, src.note); }
             catch (e) { text = '⚠️ ' + T('간트에서 읽지 못했습니다: ', 'Could not read the Gantt: ') + e.message; }
+            // 👔 [2026-12-14 실측] "INTRALOT 32 PM 누구고 다음 마일스톤 언제야" — 마일스톤만 답하고 PM 은 빠졌다. 같이 물었으면 그 프로젝트 PM 을 앞에 붙인다
+            if (msParsed && /\bPM\b|담당자|총괄|누구/i.test(q)) {
+                try {
+                    var pmL = src.srcs.map(function (s3) { var pmN = String(((s3.meta || {}).프로젝트담당자) || '').trim(); return '👔 ' + T('PM', 'PM') + ' — ' + (s3.label || '') + ': **' + (pmN || T('(비어 있음 — 프로젝트 개요 ▸ 멤버)', '(empty)')) + '**'; });
+                    if (pmL.length) text = pmL.join('\n') + '\n\n' + text;
+                } catch (e3) { /* 덧붙임 */ }
+            }
+
             // 🔁 [2026-12-11 실측] "STELLAR 결정·요청 대기 중인 것 중에 고객 회신 필요한 것" — '고객 회신 필요한' 을 업무 글자로 찾아 0건.
             //    찾을 말을 붙였는데 0건이면 낱말 찾기가 너무 좁은 것 — AI(도구로 같은 목록을 읽고 뜻으로 거른다)에 넘긴다
             if (parsed && parsed.kw && parsed.kw.length && /간트에 해당하는 업무가 없습니다|No matching tasks/.test(String(text || ''))) return orig.apply(this, args);
