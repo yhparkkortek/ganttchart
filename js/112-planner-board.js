@@ -30,7 +30,8 @@
         asWindow: true,       // false 면 예전처럼 전체 화면(헤더 맞춤 시험용)
         cardsAutoMin: 1500,   // 본문 폭이 이 이상일 때만 상황판에서 이슈 카드 창을 같이 연다
         staleMs: 60000,       // 이보다 오래된 내용이면 화면에 들어올 때 다시 읽는다
-        weekDays: 5           // '이번 주 노트' 칸 수(월~금). 주말에 적은 날이 있으면 그 날도 보인다
+        weekDays: 5,          // '이번 주 노트' 칸 수(월~금). 주말에 적은 날이 있으면 그 날도 보인다
+        jiraJqlOther: 'assignee = "{who}" AND resolution = Unresolved ORDER BY updated DESC'   // 다른 사람 상황판 — 계정 id = JIRA 아이디
     };
 
     var T = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
@@ -49,6 +50,49 @@
     var S = { gen: 0, at: 0, busy: false, tasks: null, taskErr: '', progress: '', note: null, noteErr: '', week: null, cards: null, cardErr: '', jira: null, jiraErr: '', jiraTotal: 0, jiraLogin: false, jiraAll: false };
     window._pboardState = function () { return S; };
 
+    // ── 누구의 상황판인가 ────────────────────────────────────────────────
+    // 👀 [2026-12-14 사용자 요청 "타 사용자 상황판 열람"] `S.who` = 그 사람 계정('' = 나). **읽기만** — 쓰기 단추는 숨긴다.
+    //    고른 사람은 기억하지 않는다(다시 켜면 늘 내 상황판). 판정은 새로 안 만든다 — 같은 `_dailyIsMine` 에 그 사람 이름을 준다.
+    S.who = '';
+    function myKeyNow() { return String((window._dailyMyKey ? window._dailyMyKey() : '') || window._appUserKey || '').toLowerCase(); }
+    function roster() { return (window._dailyRoster ? window._dailyRoster() : []) || []; }
+    function whoEntry() {
+        return roster().filter(function (m) { return m && String(m.key || '').toLowerCase() === S.who.toLowerCase(); })[0] || { key: S.who, name: '', aliases: [] };
+    }
+    function whoName() { return whoEntry().name || S.who; }
+    function whoNames() {
+        var m = whoEntry(), out = {};
+        [m.key, m.name].concat(m.aliases || []).forEach(function (n) { n = String(n || '').trim().toLowerCase(); if (n) out[n] = 1; });
+        return out;
+    }
+    function paintWho() {
+        var b = document.getElementById('pb-who'), ro = document.getElementById('pb-ro');
+        if (b) b.textContent = '👤 ' + (S.who ? whoName() : T('나', 'Me')) + ' ▾';
+        if (ro) ro.textContent = S.who ? T('보기 전용', 'Read only') : '';
+    }
+    window._pboardPick = async function (ev, el) {
+        if (ev) ev.stopPropagation();
+        try { if (window.dailyEnsureIdentity) await window.dailyEnsureIdentity(); if (window.dailyLoadRoster) await window.dailyLoadRoster(); }
+        catch (e) { console.warn('[planner-board] 명단', e); }
+        var me = myKeyNow();
+        var list = roster().filter(function (m) { return m && m.key && m.active !== false && String(m.key).toLowerCase() !== me; })
+            .map(function (m) { return { id: m.key, label: m.name || m.key }; })
+            .sort(function (a, b) { return a.label < b.label ? -1 : 1; });
+        if (!list.length && window.showToast) window.showToast(T('명단에 다른 사람이 없습니다(주소록의 팀·메일 확인).', 'No one else on the roster.'), 'warning');
+        if (window._pickDropdown) window._pickDropdown(null, el, [{ id: '', label: T('나', 'Me') }].concat(list), S.who, window._pboardSetWho);
+    };
+    window._pboardSetWho = function (key) {
+        key = String(key || '');
+        if (key === S.who) return;
+        S.who = key;
+        S.note = null; S.week = null; S.tasks = null; S.cards = null; S.jira = null; S.jiraTotal = 0; S.jiraAll = false;
+        S.noteErr = ''; S.taskErr = ''; S.cardErr = ''; S.jiraErr = '';
+        paintWho();
+        window.plannerBoardRefresh();
+        // 옆의 이슈 카드 창도 같은 사람으로 — 나로 돌아올 땐 닫혀 있어도 되돌린다(다음에 열 때 남의 카드가 안 뜨게)
+        if ((cardsOpen() || !key) && document.getElementById('wb-modal') && window._wbWho) window._wbWho(key);
+    };
+
     function isActive() { var p = document.getElementById('tab-planner'); return !!(p && p.classList.contains('active')); }
 
     // ── 읽기 ────────────────────────────────────────────────────────────
@@ -57,10 +101,10 @@
         return String((k ? row[k] : '') || (window._dailyRowName ? window._dailyRowName(row) : '') || '').replace(/\s*＊AI📧?\s*$/, '').trim();
     }
     /** 한 프로젝트의 **내 업무**(리프 행, 완료 아닌 것). 날짜 판정은 그릴 때 한다 — 주가 바뀌어도 다시 안 읽게. */
-    function myRows(rows, ci, meta, members3, project, open) {
+    function myRows(rows, ci, meta, members3, project, open, names) {
         var out = [];
         if (!Array.isArray(rows) || !ci || !window._dailyIsMine) return out;
-        var ctx = { rows: rows, ci: ci, meta: meta || {}, members3: members3 || [] };
+        var ctx = { rows: rows, ci: ci, meta: meta || {}, members3: members3 || [], names: names || undefined };
         for (var i = 1; i < rows.length; i++) {
             var row = rows[i];
             if (!row || row._level === undefined) continue;
@@ -85,13 +129,15 @@
         try {
             if (window.dailyEnsureIdentity) await window.dailyEnsureIdentity();
             try { if (window.dailyLoadRoster) await window.dailyLoadRoster(); } catch (e) { /* 주소록 이름만으로도 돈다 */ }
-            var mine = myRows(window.globalData, window.colIdx, window.projectMeta, (window.tabData && window.tabData.projectMembers3) || [], openName() || T('(열린 프로젝트)', '(open project)'), true);
+            var who = S.who, names = who ? whoNames() : null;
+            var mine = myRows(window.globalData, window.colIdx, window.projectMeta, (window.tabData && window.tabData.projectMembers3) || [], openName() || T('(열린 프로젝트)', '(open project)'), true, names);
             if (gen !== S.gen) return;
             if (mine.length) { S.tasks = mine.slice(); paint(); }
             if (window.dailyScanMyProjects) {
-                var r = await window.dailyScanMyProjects('planner', function (ctx) {
-                    return { project: ctx.project, rows: myRows(ctx.rows, ctx.ci, ctx.meta, ctx.members3, ctx.project, false) };
-                }, function (st) { if (gen === S.gen) { S.progress = st.total ? st.done + ' / ' + st.total : ''; paintHead(); } });
+                var r = await window.dailyScanMyProjects(who ? 'planner:' + who : 'planner', function (ctx) {
+                    return { project: ctx.project, rows: myRows(ctx.rows, ctx.ci, ctx.meta, ctx.members3, ctx.project, false, names) };
+                }, function (st) { if (gen === S.gen) { S.progress = st.total ? st.done + ' / ' + st.total : ''; paintHead(); } },
+                    who ? { onlyMyProjects: false } : undefined);   // 그 사람 프로젝트가 내 것이 아닐 수 있다
                 (r.results || []).forEach(function (g) { if (g && g.rows) mine = mine.concat(g.rows); });
                 if ((r.errs || []).length) S.taskErr = T('못 읽은 프로젝트 ' + r.errs.length + '건: ', r.errs.length + ' project(s) unreadable: ') + r.errs[0];
             }
@@ -106,7 +152,7 @@
         S.noteErr = '';
         try {
             if (window.dailyEnsureIdentity) await window.dailyEnsureIdentity();
-            var key = window._dailyMyKey ? window._dailyMyKey() : (window._appUserKey || '');
+            var key = S.who || (window._dailyMyKey ? window._dailyMyKey() : (window._appUserKey || ''));
             if (!key) throw new Error(T('NAS 계정 로그인이 필요합니다.', 'NAS login required.'));
             var t = ymd(new Date()), w = weekRange();
             // 이번 주에 내가 적은 날 — 월이 걸치면 두 달
@@ -117,7 +163,7 @@
                 var by = await window.dailyLoadMonth(months[i]);
                 Object.keys((by && by[key]) || {}).forEach(function (d) { days[d] = true; });
             }
-            var doc = days[t] ? await window.dailyLoad(t) : null;
+            var doc = days[t] ? await window.dailyLoad(t, key) : null;
             var last = null;
             if (!doc || !(doc.items || []).length) {
                 var prior = Object.keys(days).filter(function (d) { return d < t; }).sort();
@@ -125,7 +171,7 @@
                     var by2 = await window.dailyLoadMonth(prevMonth);
                     prior = Object.keys((by2 && by2[key]) || {}).filter(function (d) { return d < t; }).sort();
                 }
-                if (prior.length) { var ld = prior[prior.length - 1]; var lo = await window.dailyLoad(ld); if (lo) last = { date: ld, doc: lo }; }
+                if (prior.length) { var ld = prior[prior.length - 1]; var lo = await window.dailyLoad(ld, key); if (lo) last = { date: ld, doc: lo }; }
             }
             if (gen !== S.gen) return;
             S.week = days;
@@ -140,7 +186,7 @@
         S.cardErr = '';
         try {
             if (!window.wbSummaries) throw new Error(T('이슈 카드를 쓸 수 없습니다.', 'Issue cards unavailable.'));
-            var r = await window.wbSummaries();
+            var r = await window.wbSummaries(undefined, S.who);
             if (gen !== S.gen) return;
             if (r.error) S.cardErr = r.error;
             S.cards = r.rows || [];
@@ -165,7 +211,7 @@
             // 한 PC 를 돌려 쓰면 JIRA 계정은 앞사람 것일 수 있다
             if (String(st.user || '').trim().toLowerCase() !== String(me).toLowerCase())
                 fail(T('JIRA 계정(' + st.user + ')이 로그인 계정(' + me + ')과 달라 보여주지 않습니다.', 'JIRA account (' + st.user + ') differs from your login (' + me + ').'), true);
-            var r = await (await fetch(C.jiraBase + '/jira/search?maxResults=' + C.jiraMax + '&jql=' + encodeURIComponent(C.jiraJql))).json();
+            var r = await (await fetch(C.jiraBase + '/jira/search?maxResults=' + C.jiraMax + '&jql=' + encodeURIComponent(S.who ? C.jiraJqlOther.replace('{who}', S.who.replace(/[^A-Za-z0-9_.@-]/g, '')) : C.jiraJql))).json();
             if (!r || !r.ok) fail((r && r.message) || T('JIRA 조회에 실패했습니다.', 'JIRA query failed.'));
             if (gen !== S.gen) return;
             S.jira = r.issues || []; S.jiraTotal = Math.max(r.total || 0, S.jira.length); S.jiraErr = ''; S.jiraLogin = false;
@@ -243,7 +289,9 @@
     };
 
     function noteCard() {
-        if (!S.note) return card('note', 'notebook', T('오늘 내 노트', "Today's notes"), null, empty(T('불러오는 중…', 'Loading…')), '', "window.switchTab('daily')");
+        var title = S.who ? T('오늘 노트', "Today's notes") : T('오늘 내 노트', "Today's notes");
+        var go = S.who ? 'window._pboardViewNote()' : "window.switchTab('daily')";
+        if (!S.note) return card('note', 'notebook', title, null, empty(T('불러오는 중…', 'Loading…')), '', go);
         var doc = S.note.doc, has = !!(doc && (doc.items || []).length), body = '';
         var sect = function (label, list, red) {
             if (!list.length) return '';
@@ -266,11 +314,11 @@
             }
         }
         var err = S.noteErr ? '<div class="pb-err">' + esc(S.noteErr) + '</div>' : '';
-        var foot = '<button class="pb-btn" onclick="window._pboardWrite()">✏️ ' + esc(T('내 노트 쓰기', 'Write')) + '</button>' + weekDots();
-        return card('note', 'notebook', T('오늘 내 노트', "Today's notes"), has ? doc.items.length : null, err + body, foot, "window.switchTab('daily')");
+        var foot = (S.who ? '' : '<button class="pb-btn" onclick="window._pboardWrite()">✏️ ' + esc(T('내 노트 쓰기', 'Write')) + '</button>') + weekDots();
+        return card('note', 'notebook', title, has ? doc.items.length : null, err + body, foot, go);
     }
     function weekDots() {
-        var w = weekRange(), days = S.week || {}, t = ymd(new Date()), h = '<span class="pb-week" title="' + esc(T('이번 주 내가 노트를 적은 날', 'Days with notes this week')) + '">';
+        var w = weekRange(), days = S.week || {}, t = ymd(new Date()), h = '<span class="pb-week" title="' + esc(T('이번 주 노트를 적은 날', 'Days with notes this week')) + '">';
         for (var i = 0; i < 7; i++) {
             var d = addDays(w.mon, i), k = ymd(d);
             if (i >= C.weekDays && !days[k]) continue;
@@ -279,7 +327,13 @@
         }
         return h + '</span>';
     }
+    // 다른 사람 노트는 읽기 전용 열람 창(js/59)으로
+    window._pboardViewNote = function (date) {
+        var d = date || (S.note && S.note.doc ? S.note.date : (S.note && S.note.last ? S.note.last.date : ymd(new Date())));
+        if (window.dailyOpenView) window.dailyOpenView(S.who, d);
+    };
     window._pboardDay = function (k) {
+        if (S.who) { window._pboardViewNote(k); return; }
         window._dailyView = 'day';
         window.switchTab('daily');
         window._dailyTabDate = k;
@@ -310,17 +364,19 @@
                     var s = ST[c.status] || ST['진행'];
                     var col = (window.GANTT_STATUS_COLORS || {})[s[2]] || { color: '#555', bg: '#fff' };
                     var due = c.due ? (c.overdue ? T('기한 지남', 'overdue') : 'D-' + c.dLeft) : (c.statusDays ? T(c.statusDays + '일째', c.statusDays + 'd') : '');
-                    return '<div class="pb-row pb-click" onclick="window.wbOpenBundle(\'' + esc(c.id) + '\')" title="' + esc(c.title + (c.lastTodo ? ' — ' + c.lastTodo : '')) + '">'
+                    return '<div class="pb-row pb-click" onclick="window.wbOpenBundle(\'' + esc(c.id) + '\'' + (S.who ? ', \'' + esc(S.who) + '\'' : '') + ')" title="' + esc(c.title + (c.lastTodo ? ' — ' + c.lastTodo : '')) + '">'
                         + '<span class="pb-st" style="color:' + col.color + '; background:' + col.bg + '; border-color:' + col.color + ';">' + esc(T(s[0], s[1])) + '</span>'
                         + '<span class="pb-name">' + esc(c.title) + '</span>'
                         + '<span class="pb-date' + (c.overdue ? ' pb-red' : '') + '">' + esc(due) + '</span></div>';
                 }).join('') + more(list.length - C.cardRows)
                 : empty(T('지켜보는 이슈 카드가 없습니다.', 'No open issue cards.')));
             var mine = jiraKeys(), hid = S.cards.filter(function (c) { return c.status !== '완료' && inJiraCard(c, mine); }).length;
-            if (hid) body += '<div class="pb-more pb-hid">' + esc(T('손대지 않은 JIRA 자동 카드 ' + hid + '건은 ‘내 JIRA’에 있습니다.', hid + ' untouched JIRA card(s) are under My JIRA.')) + '</div>';
+            if (hid) body += '<div class="pb-more pb-hid">' + esc(T('손대지 않은 JIRA 자동 카드 ' + hid + '건은 ‘' + (S.who ? 'JIRA' : '내 JIRA') + '’에 있습니다.', hid + ' untouched JIRA card(s) are under ' + (S.who ? 'JIRA.' : 'My JIRA.'))) + '</div>';
         }
-        return card('cards', 'target', T('이슈 카드', 'Issue cards'), S.cards ? openCards().length : null, body, '', 'window.wbOpen()');
+        return card('cards', 'target', T('이슈 카드', 'Issue cards'), S.cards ? openCards().length : null, body, '', S.who ? 'window._pboardCards()' : 'window.wbOpen()');
     }
+
+    window._pboardCards = async function () { if (window._wbWho) await window._wbWho(S.who); window.wbOpen(); };
 
     function shortDate(v) { var t = Date.parse(String(v || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); if (!t) return ''; var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }
     function jiraCard() {
@@ -329,7 +385,7 @@
         else if (S.jiraErr) {
             body = '<div class="pb-err">' + esc(S.jiraErr) + '</div>';
             if (S.jiraLogin) foot = '<button class="pb-btn" onclick="window.openSapLoginSettings && window.openSapLoginSettings(\'saplogin-sec-jira\')">⚙️ ' + esc(T('JIRA 로그인 설정', 'JIRA login')) + '</button>';
-        } else if (!S.jira.length) body = empty(T('내 담당 미해결 이슈가 없습니다.', 'No open issues assigned to you.'));
+        } else if (!S.jira.length) body = empty(S.who ? T('담당 미해결 이슈가 없습니다.', 'No open issues assigned.') : T('내 담당 미해결 이슈가 없습니다.', 'No open issues assigned to you.'));
         else {
             var by = {}, names = [];
             S.jira.forEach(function (i) { var k = i.status || '—'; if (!by[k]) { by[k] = 0; names.push(k); } by[k]++; });
@@ -346,7 +402,7 @@
                 }).join('') + more(S.jiraTotal - shown.length);
             if (S.jira.length > C.jiraRows) foot = '<button class="pb-btn" data-pb-jira-all onclick="window._pboardJiraAll()">' + esc(S.jiraAll ? T('접기', 'Less') : T('모두 보기', 'Show all')) + '</button>';
         }
-        return card('jira', 'bug', T('내 JIRA', 'My JIRA'), S.jira === null || S.jiraErr ? null : S.jiraTotal, body, foot, "window.switchTab('jira')");
+        return card('jira', 'bug', S.who ? 'JIRA' : T('내 JIRA', 'My JIRA'), S.jira === null || S.jiraErr ? null : S.jiraTotal, body, foot, S.who ? '' : "window.switchTab('jira')");
     }
     window._pboardJiraAll = function () { S.jiraAll = !S.jiraAll; paint(); };
 
@@ -365,7 +421,7 @@
             + tile('due', T('이번 주 마감', 'Due this week'), ready ? b.due.length : null, 'info', 'due')
             + tile('late', T('지연', 'Overdue'), ready ? b.late.length : null, 'bad', 'late')
             + tile('mail', T('메일 업무', 'Mail'), ready ? b.mail.length : null, 'info', 'mail')
-            + tile('jira', T('내 JIRA', 'My JIRA'), S.jira === null ? null : (S.jiraErr ? '–' : S.jiraTotal), S.jiraErr ? 'none' : 'info', 'jira')
+            + tile('jira', S.who ? 'JIRA' : T('내 JIRA', 'My JIRA'), S.jira === null ? null : (S.jiraErr ? '–' : S.jiraTotal), S.jiraErr ? 'none' : 'info', 'jira')
             + '</div>';
     }
     window._pboardFocus = function (id) {
@@ -386,22 +442,24 @@
 
     function paint() {
         paintHead();
+        paintWho();
         var page = document.getElementById('planner-board-page');
         if (!page || !(isActive() || isSplit())) return;
         var b = buckets();
         _rows = [];
         var top = page.scrollTop;
-        var lateFoot = b.late.length ? '<button class="pb-btn" onclick="window.openOverdueCleanup()">🧹 ' + esc(T('밀린 업무 정리', 'Clean up')) + '</button>' : '';
+        var mineOnly = function (go) { return S.who ? '' : go; };   // 그 화면들은 내 것/열린 프로젝트 화면이라
+        var lateFoot = (b.late.length && !S.who) ? '<button class="pb-btn" onclick="window.openOverdueCleanup()">🧹 ' + esc(T('밀린 업무 정리', 'Clean up')) + '</button>' : '';
         page.innerHTML = tiles(b)
             + (S.taskErr ? '<div class="pb-err">⚠️ ' + esc(S.taskErr) + '</div>' : '')
             + '<div class="pb-grid">'
             + noteCard()
             + cardsCard()
-            + card('due', 'calendar-due', T('이번 주 마감', 'Due this week'), S.tasks === null ? null : b.due.length, taskRows(b.due, function (x) { return md(x.end); }), '', "window.switchTab('weekly')")
+            + card('due', 'calendar-due', T('이번 주 마감', 'Due this week'), S.tasks === null ? null : b.due.length, taskRows(b.due, function (x) { return md(x.end); }), '', mineOnly("window.switchTab('weekly')"))
             + card('late', 'alarm', T('지연', 'Overdue'), S.tasks === null ? null : b.late.length,
                    taskRows(b.late.slice().reverse(), function (x) { return md(x.end); }, true), lateFoot, '')
             + card('mail', 'mail', T('이번 주 들어온 메일 업무', 'Mail tasks this week'), S.tasks === null ? null : b.mail.length,
-                   taskRows(b.mail, function (x) { return md(x.start); }), '', "window.switchTab('psummary')")
+                   taskRows(b.mail, function (x) { return md(x.start); }), '', mineOnly("window.switchTab('psummary')"))
             + jiraCard()
             + '</div>';
         page.scrollTop = top;
@@ -512,7 +570,7 @@
         if (!main || !isActive() || !window.wbOpen || cardsOpen() || cardsClosedByUser()) return;
         if (main.clientWidth < C.cardsAutoMin) return;
         _quiet = true;
-        Promise.resolve(window.wbOpen()).catch(function (e) { console.warn('[planner-board]', e); });
+        Promise.resolve(window.wbOpen()).then(function () { if (S.who && window._wbWho) return window._wbWho(S.who); }).catch(function (e) { console.warn('[planner-board]', e); });
         _quiet = false;
         _wbHere = true; _wbAuto = true;
         var m = document.getElementById('wb-modal');   // 사람이 손대면 '내가 연 창' 으로 본다
@@ -535,6 +593,8 @@
     }
     /** 상황판을 떠날 때 — 노트·주간·캘린더·리뷰로 가면 닫아 자리를 낸다. 그 밖(간트 등)은 저절로 연 것만 닫는다 */
     function leaveCards(to) {
+        // 다른 사람을 보던 중에 플래너 밖으로 나가면 카드 창은 내 카드로 되돌린다(거기서 열면 남의 카드가 뜨지 않게)
+        if (S.who && to !== 'planner' && C.paneTabs.indexOf(to) < 0 && document.getElementById('wb-modal') && window._wbWho) window._wbWho('');
         if (to === 'planner' || !_wbHere || !cardsOpen()) return;
         if (!_wbAuto && C.paneTabs.indexOf(to) < 0) return;
         _quiet = true; window.wbClose(); _quiet = false;

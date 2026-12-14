@@ -44,25 +44,34 @@ f.onload = async function () {
         row('고객 단가 문의', 0, 0, '진행', '[출처] 메일\n[핵심내용] 단가 문의')],   // 이번 주 메일 업무
       'ZIT_BETA_32.0': [head,
         row('패널 승인원 접수', 0, toSun),                          // 이번 주 마감
-        row('EDID 확정 회신', -40, -12)]                            // 지연
+        row('EDID 확정 회신', -40, -12),                           // 지연
+        row('김 마감 업무', 0, 0, '진행', '', '김철수'),
+        row('김 지연 업무', -30, -6, '진행', '', 'kim2')]
     };
     W.dailyEnsureIdentity = async function () { return true; };
-    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
-    W.dailyScanMyProjects = async function (tag, collect, onStep) {
+    var ROSTER = [{ key: 'me1', name: '나' }, { key: 'kim2', name: '김철수' }, { key: 'off3', name: '퇴사자', active: false }];
+    W.dailyLoadRoster = async function () { return ROSTER; };
+    W._dailyRoster = function () { return ROSTER; };
+    var scanCalls = [], views2 = [];
+    W.dailyOpenView = function (k, d) { views2.push(k + ' ' + d); };
+    W.dailyScanMyProjects = async function (tag, collect, onStep, opts) {
+      scanCalls.push(tag + (opts && opts.onlyMyProjects === false ? ' all' : ''));
       var res = [], names = Object.keys(proj);
       for (var i = 0; i < names.length; i++) { res.push(collect({ project: names[i], rows: proj[names[i]], ci: ci, meta: {}, members3: [] })); if (onStep) onStep({ done: i + 1, total: names.length }); }
       return { results: res, errs: [] };
     };
     var yk = ymd(day(-1));
-    W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.me1[yk] = 1; return by; };
-    W.dailyLoad = async function (d) { return d === yk ? { key: 'me1', date: d, items: [{ name: '금형 협의', note: '도면 보냄', next: '단가 회신 확인', issue: '' }] } : null; };
+    W.dailyLoadMonth = async function (d) { var by = { me1: {}, kim2: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) { by.me1[yk] = 1; by.kim2[yk] = 1; } return by; };
+    W.dailyLoad = async function (d, k) { if (k === 'kim2') return { key: k, date: d, items: [{ name: '김 노트 업무', note: '회의함', next: '자료 준비', issue: '' }] }; return d === yk ? { key: 'me1', date: d, items: [{ name: '금형 협의', note: '도면 보냄', next: '단가 회신 확인', issue: '' }] } : null; };
     W.dailyLoadDay = async function () { return []; };
     var cardDoc = { v: 1, key: 'me1', bundles: [
       { id: 'c1', title: '글래스 브라켓 금형 일정', status: '막힘', statusAt: day(-4).toISOString(), keys: [], include: [], rule: {} },
       { id: 'c2', title: '패널 2차 공급 결정', status: '대기', statusAt: day(-1).toISOString(), due: ymd(day(3)), keys: [], include: [], rule: {} },
       { id: 'c3', title: '해결된 카드', status: '완료', keys: [], include: [], rule: {} }] };
-    W.nasAppFile = { get: async function (p) { return /WorkBundles/.test(p) ? JSON.parse(JSON.stringify(cardDoc)) : null; }, list: async function () { return []; }, put: async function (rel) { if (/WorkBundles\/|DailyReport\/\d{4}_/.test(rel)) { out.push('FAIL NAS 에 썼다 ' + rel); fail++; } return {}; }, del: async function () { return {}; } };
-    var opened = []; W.wbOpenBundle = function (id) { opened.push(id); };
+    var kimDoc = { v: 1, key: 'kim2', bundles: [{ id: 'k1', title: '김 카드 — 라벨 승인', status: '막힘', statusAt: day(-2).toISOString(), keys: [], include: [], rule: {} }] };
+    W.nasAppFile = { get: async function (p) { return /WorkBundles\/kim2/.test(p) ? JSON.parse(JSON.stringify(kimDoc)) : /WorkBundles/.test(p) ? JSON.parse(JSON.stringify(cardDoc)) : null; }, list: async function () { return []; }, put: async function (rel) { if (/WorkBundles\/|DailyReport\/\d{4}_/.test(rel)) { out.push('FAIL NAS 에 썼다 ' + rel); fail++; } return {}; }, del: async function () { return {}; } };
+    var realOpenBundle = W.wbOpenBundle;
+    var opened = []; W.wbOpenBundle = function (id, who) { opened.push(id + (who ? '@' + who : '')); };
     // JIRA 경계 — 로그인 상태와 검색 결과만 가짜
     var jiraSt = { ok: true, configured: true, verified: true, user: 'me1', blocked: null, reachable: true }, jqls = [], openedJira = [];
     var issue = function (key, summary, status, n) { return { key: key, summary: summary, status: status, priority: 'Major', issuetype: 'Bug', created: '2026-11-01T09:00:00.000+0900', updated: day(-n).toISOString() }; };
@@ -268,6 +277,43 @@ f.onload = async function () {
     chk(!boardShown() && !winShown() && !D.querySelector('.modal-taskbar-chip[data-mt-id="pv-box"]') && sheet.offsetHeight > 0 && views.every(function (x) { return D.getElementById('tab-' + x).parentNode === home[x]; }), '간트로 가면 창은 닫히고 원래대로');
     sheet.style.display = sheetHad;
 
+    // 👀 다른 사람 상황판(읽기 전용)
+    W.dailyLoadMonth = async function (d) { var by = { me1: {}, kim2: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) { by.me1[yk] = 1; by.kim2[yk] = 1; } return by; };
+    var nm = function (id) { return Array.prototype.map.call(D.querySelectorAll('#pb-' + id + ' .pb-row .pb-name'), function (x) { return x.textContent; }); };
+    W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.wbClose(); W.switchTab('planner'); await sleep(1200);
+    chk(txt('#pb-who') === '나 ▾' && txt('#pb-ro') === '', '처음엔 내 상황판 — ' + txt('#pb-who'));
+    $('#pb-who').click(); await sleep(500);
+    var menu = D.getElementById('pick-dd-pop'), items = menu ? [].slice.call(menu.children).map(function (x) { return x.textContent.trim(); }) : [];
+    chk(items.join(',') === '나,김철수', '고를 수 있는 사람 = 나 + 명단(사용 안 함 제외) — ' + items.join(','));
+    scanCalls.length = 0; jqls.length = 0;
+    menu.children[1].click(); await sleep(2000);
+    chk(txt('#pb-who') === '김철수 ▾' && txt('#pb-ro') === '보기 전용', '머리에 누구 것인지·보기 전용 — ' + txt('#pb-who') + ' ' + txt('#pb-ro'));
+    chk(scanCalls.indexOf('planner:kim2 all') >= 0 && scanCalls.indexOf('planner') < 0, '그 사람 이름으로 팀 프로젝트 전부를 훑음 — ' + scanCalls.join('|'));
+    chk(nm('due').join() === '김 마감 업무' && nm('late').join() === '김 지연 업무', '마감·지연이 그 사람 업무만 — ' + nm('due') + ' / ' + nm('late'));
+    chk(/김 노트 업무/.test(txt('#pb-note')) && !/금형 협의/.test(txt('#pb-note')) && !/내 노트/.test(txt('#pb-note .pb-card-h')), '노트는 그 사람 것 — ' + txt('#pb-note').slice(0, 80));
+    chk(!$('#pb-note .pb-btn') && !$('#pb-late .pb-btn'), '쓰기 단추(내 노트 쓰기·밀린 업무 정리) 없음');
+    chk(/김 카드/.test(txt('#pb-cards')) && !/글래스 브라켓/.test(txt('#pb-cards')), '이슈 카드는 그 사람 것 — ' + txt('#pb-cards').slice(0, 80));
+    chk(jqls.length === 1 && /assignee = "kim2"/.test(jqls[0]) && !/내 JIRA/.test(txt('#planner-board-page')), 'JIRA 도 그 사람 담당 — ' + jqls[0]);
+    $('#pb-note .pb-card-h').click(); await sleep(200);
+    chk(views2.length === 1 && /^kim2 /.test(views2[0]) && D.querySelector('.tab-panel.active').id === 'tab-planner', '노트를 누르면 그 사람 열람 창 — ' + views2);
+    opened.length = 0; $('#pb-cards .pb-row').click();
+    chk(opened.join() === 'k1@kim2', '카드를 누르면 그 사람 카드로 — ' + opened);
+    await realOpenBundle('k1', 'kim2'); await sleep(1500);
+    var wbTxt = (D.getElementById('wb-box') || { textContent: '' }).textContent;
+    chk(/김 카드/.test(wbTxt) && !/글래스 브라켓/.test(wbTxt), '진짜 카드 창도 그 사람 카드(읽기 전용)');
+    W.wbClose(); await sleep(300);
+    var tight = [].slice.call(D.querySelector('#tab-planner .concept-header-box').children).filter(function (x) { return x.getClientRects().length; });
+    chk(D.querySelector('#tab-planner .concept-header-box').scrollWidth <= D.querySelector('#tab-planner .concept-header-box').clientWidth + 2, '상황판 헤더 안 넘침 — ' + tight.length + '칸');
+    W._pboardSetWho(''); await sleep(2000);
+    chk(txt('#pb-who') === '나 ▾' && nm('due').indexOf('금형 수정 도면 회신') >= 0 && nm('due').indexOf('김 마감 업무') < 0 && !!$('#pb-note .pb-btn') && /내 노트/.test(txt('#pb-note .pb-card-h')), '나로 돌아오면 내 것 — ' + nm('due'));
+    W.wbOpen(); await sleep(1500);
+    chk(/글래스 브라켓/.test(D.getElementById('wb-box').textContent), '카드 창도 다시 내 카드'); W.wbClose(); await sleep(300);
+
+    if (SHOT === 'who') {
+      W.switchTab('planner'); await sleep(600); W._pboardSetWho('kim2'); await sleep(2000);
+      var g4 = D.getElementById('app-user-gate'); if (g4) g4.style.display = 'none';
+      document.getElementById('out').style.display = 'none'; return;
+    }
     if (SHOT === 'rail' || SHOT === 'railweek' || SHOT === 'railjira') { W.localStorage.removeItem('gantt_modal_pos_v1');   // 위에서 끌어 둔 자리는 지우고 찍는다
 
       W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.me1[yk] = 1; return by; }; await W.plannerBoardRefresh();

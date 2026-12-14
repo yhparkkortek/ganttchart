@@ -1455,7 +1455,12 @@
             return out;
         } };
     };
-    window.wbOpenBundle = function (id) { closePick(); _who = ''; _sel = id; _linkFor = null; _board = false; return window.wbOpen(); };
+    window.wbOpenBundle = function (id, who) {   // who = 팀원 계정(상황판에서 그 사람 것을 볼 때) — 읽기 전용
+        closePick();
+        var go = function () { _sel = id; _linkFor = null; _board = false; return window.wbOpen(); };
+        if (who) return window._wbWho(who).then(go);
+        _who = ''; return go();
+    };
 
     // ── 🎯 고르기 창 — 내 카드마다 ✓ 넣기/빼기, 새 카드 ──
     function closePick() { var x = document.getElementById('wb-pick-pop'); if (x) x.remove(); document.removeEventListener('mousedown', onPickOutside, true); }
@@ -1961,15 +1966,24 @@
     };
 
     // 🗂 업무 플래너 상황판(js/112)이 읽는 카드 요약 — 보드와 같은 bundleSummary, 읽기만. 업무 모으기가 덜 끝났으면 `scanning`.
-    window.wbSummaries = async function (waitMs) {
-        if (!_doc) await load();
-        if (!_doc) return { error: _loadErr || T('이슈 카드를 읽지 못했습니다.', 'Could not read issue cards.') };
-        if (!(_doc.bundles || []).length) return { rows: [] };
-        if (!_tasks) collectTasks(false);
+    window.wbSummaries = async function (waitMs, who) {   // who = 팀원 계정(읽기만), 없으면 내 카드
+        var doc = null;
+        if (who) {
+            try { var x = await window.nasAppFile.get(relOf(who), { json: true }); doc = (x && Array.isArray(x.bundles)) ? x : { bundles: [] }; }
+            catch (e) { return { error: T('그 사람 카드를 읽지 못했습니다: ', 'Could not read: ') + e.message }; }
+        } else {
+            if (!_doc) await load();
+            if (!_doc) return { error: _loadErr || T('이슈 카드를 읽지 못했습니다.', 'Could not read issue cards.') };
+            doc = _doc;
+        }
+        if (!(doc.bundles || []).length) return { rows: [] };
+        // 그 사람 프로젝트가 내 것이 아닐 수 있다 — 팀 프로젝트까지 모은다
+        if (who && _scope !== 'team') { _scope = 'team'; collectTasks(true); }
+        else if (!_tasks) collectTasks(false);
         var t0 = Date.now(), limit = waitMs == null ? 20000 : waitMs;
         while ((_scan.busy || !_tasks) && Date.now() - t0 < limit) await new Promise(function (r) { setTimeout(r, 300); });
         _idx = null;
-        return { scanning: !!(_scan.busy || !_tasks), rows: _doc.bundles.map(bundleSummary).map(function (s) {
+        return { scanning: !!(_scan.busy || !_tasks), rows: doc.bundles.map(bundleSummary).map(function (s) {
             return { id: s.b.id, title: s.b.title || T('(제목 없음)', '(untitled)'), status: s.status, statusDays: s.statusDays,
                      staleDays: s.staleDays, due: s.b.due || '', overdue: s.overdue, dLeft: s.dLeft, count: s.mem.length, blocked: s.blocked, lastTodo: s.lastTodo,
                      // 주간 정리(js/114)용 — 프로젝트 거르기·이번 주 해결·쟁점
