@@ -3094,6 +3094,8 @@
         var x = String(t || '').trim();
         if (x.length < 600 && /^\[[a-z_]+( — [^\]]*?)? \/ 인자 [\s\S]*\]$/.test(x)) return true;
         // [2026-12-12 실측] "STELLAR 결재 진행 중인 문서" 의 답이 '{"box":"all","searchtype":"title",…}' 한 줄 — 도구 인자 JSON 만 낸 것도 답이 아니다
+        // [2026-12-14 실측] "최근 일주일 내가 쓴 일일보고 요약" 의 답이 '— 내 일일 업무보고(이 앱) / 인자: from="…", to="…"' 한 줄 — 도구 머리만 베낀 것
+        if (x.length < 400 && /^[—\-–]\s*[^\n]{1,80}\/\s*인자\s*[:：]/.test(x)) return true;
         // [2026-12-12 실측] "지난주 내가 받은 결재 요청 몇 건" 의 답이 '조회(box="approve", duration="all", from=…)로 … 조회한다.' — 할 일 계획만 적은 글도 답이 아니다
         if (x.length < 800 && ((x.match(/\b[a-z_]{2,}\s*=\s*"[^"]*"/g) || []).length >= 2) && /조회한다|호출한다|부른다|확인한다|조회하겠|조회해야/.test(x)) return true;
         if (x.length < 600 && /^\{[\s\S]*\}$/.test(x)) { try { var o = JSON.parse(x); return !!o && typeof o === 'object' && !Array.isArray(o); } catch (e) { return false; } }

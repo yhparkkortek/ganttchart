@@ -588,6 +588,29 @@
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
+                // 📦 [2026-12-14 실측] "STELLAR TVD 주요자재 패널 재고" — 패널 코드(131769)를 찾고도 재고는 ZMM062(구매오더)로 새 "오류". 부품 종류 + 재고·단가·납기 말이고 6자리 코드가 없으면
+                //    그 프로젝트·모델의 주요자재에서 코드를 찾아 "<코드> 재고 알려줘" 로 바꿔 SAP 길로(코드가 하나일 때만)
+                if (!res && !/\b\d{6}\b/.test(q) && /재고|단가|가격|납기/.test(q) && window._qaRunTool) {
+                    var MATK = { '패널': /^PANEL/i, '터치': /^(TSP|TOUCH)/i, '컨트롤러': /^TOUCH\s*CTRL/i, '보드': /^AD\s*BOARD/i, 'ad\s*bd': /^AD\s*BOARD/i, '컨버터': /^CONVERTER/i, '유리': /^(TSP\/GLASS|GLASS)/i, '글라스': /^(TSP\/GLASS|GLASS)/i };
+                    var kk = Object.keys(MATK).find(function (k) { return new RegExp(k, 'i').test(q); });
+                    if (kk) {
+                        try {
+                            var ri = await window._qaRunTool('qa_project_info', { q: q });
+                            var sm = ri && ri.ok && ri.data && String(ri.data.summary || '');
+                            if (sm) {
+                                var mdl = (q.match(/\b[A-Z]{2,4}\b/g) || []).filter(function (w) { return new RegExp('모델 ' + w + ':').test(sm); })[0];
+                                var lines = sm.split('\n'), codes = {};
+                                for (var li = 0; li < lines.length; li++) {
+                                    if (mdl && /^- 모델 /.test(lines[li]) && lines[li].indexOf('모델 ' + mdl + ':') < 0) { li++; continue; }
+                                    if (!/주요자재:/.test(lines[li])) continue;
+                                    lines[li].replace(/^.*주요자재:\s*/, '').split('|').forEach(function (seg) { var m2 = /^\s*([^=]+?)\s*=\s*(\d{6})/.exec(seg); if (m2 && MATK[kk].test(m2[1])) codes[m2[2]] = 1; });
+                                }
+                                var cl = Object.keys(codes);
+                                if (cl.length === 1 && inp) { window._qaFuOrigQ = q; inp.value = cl[0] + ' ' + (q.match(/재고|단가|가격|납기/) || ['재고'])[0] + ' 알려줘'; }
+                            }
+                        } catch (e) { /* 원래 길로 */ }
+                    }
+                }
                 if (!res) { var dsA = null; try { dsA = window._qaDistributorSearch(q); } catch (e) { dsA = null; } if (dsA) { push(q, dsA); return; } }
                 // 🧩 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 도구 루프를 안 타고 SAP·일반 AI 가 "확인되지 않는다" 로 답했다(저장된 BOM 에 5종 있다).
                 //    제품 코드(50xxxx) + BOM + 부품 종류 말 + 묻는 말이면 저장된 BOM 찾기를 바로 돌려 그 결과로 답한다(AI 0회). '다시·새로·SAP' 이면 원래 길(SAP 조회)
