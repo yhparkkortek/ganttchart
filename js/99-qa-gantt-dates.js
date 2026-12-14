@@ -151,6 +151,11 @@
         // [2026-12-11 실측] "다음 주 화요일 오후 2시 … 회의 일정 잡아줘" 가 '일정' 조회(0건)로 갔다 — 만들기·잡기 말이면 조회가 아니다
         if (/수정|변경|바꿔|옮겨|추가|등록|삭제|지워|완료로|잡아|만들어|생성|넣어\s*줘|예약|작성해|올려\s*줘/.test(s) || (kind.id !== 'pinned' && /알람|핀셋/.test(s)) || /(알람|핀셋).{0,6}(걸어|켜\s*줘|꺼\s*줘|켜줘|꺼줘|설정|해제|달아|붙여)/.test(s)) return null;   // 조회가 아니라 쓰기 명령
         if (/가장|제일|순위|랭킹|비교|많은\s*(사람|프로젝트|담당)|적은\s*(사람|프로젝트)/.test(s)) return null;   // 줄 세우기·견주기는 도구(담당자별·프로젝트 견주기)로
+        // 👤 [2026-12-14 실측] "STELLAR 다음 주 마감인데 담당자가 비어 있는 업무" — AI 로 가서 다음 주가 아닌 지연 업무를 냈다.
+        //    담당이 비었다 = 사람 칸·직접 지정이 없고, 역할(구분)도 없거나 그 역할의 프로젝트 멤버가 비어 이름을 못 붙인 업무
+        var noOwnerRe = /담당\s*자?\s*(가|이)?\s*(비어|빈|없는|없고|없음|미지정|안\s*정해|안\s*정한|지정\s*안\s*된)|주인\s*(이\s*)?없는|담당\s*없는/;
+        var noOwner = noOwnerRe.test(s);
+        if (noOwner) s = s.replace(new RegExp(noOwnerRe.source + '[가-힣]*', 'g'), ' ').replace(/(인데|이고|이면서)\s/g, ' ');
         var person = personOf(s);
         s = window._qaKoAlias ? window._qaKoAlias(s) : s;
         // 🔤 [2026-12-08 실측] "AD BD 관련 지연 업무" — 'AD BD' 를 무시하고 지연 58건을 다 냈다. 기간·종류·흔한 말을 빼고 남은 말이 있으면 업무 이름·내용으로 거른다
@@ -173,7 +178,7 @@
         var upto = !!per && kind.id === 'due' && new RegExp('(' + per.re.source + ')\\s*까지', per.re.flags).test(s);
         // 👥 [2026-12-10 실측] "STELLAR 지연 업무 담당자별로 정리해줘" — 날짜순 표 하나로만 냈다. 담당자로 묶는다
         var byWho = /담당자?\s*별|사람\s*별|담당자\s*(로|기준)|by\s*owner/i.test(String(q || ''));
-        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho, fresh: fresh };
+        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, noOwner: noOwner, mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho, fresh: fresh };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -1323,6 +1328,11 @@
             // [2026-12-09 실측] "조익현 이번 주 마감" — 표에 'HW(조익현,조재준)' 로 보이는 업무가 빠졌다(판정은 메타 담당자 칸만 봤다). 표에 보이는 담당 이름도 같이 본다
             if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }, parsed.person))
                 && String(whoOf(row, ci, src) || '').indexOf(parsed.person) < 0) continue;
+            if (parsed.noOwner) {   // 담당 없음 — 사람 이름이 하나도 안 붙은 업무만(역할만 'ME' 처럼 남은 것·빈 것). PM 으로 넘긴 기본값(빈 구분 → PM)은 '없음' 으로 본다
+                var wn = (ci.assignee >= 0 && row[ci.assignee]) || row._담당자 ? 'x' : '';
+                if (!wn && row._담당구분 && window._dailyCatAssignee) wn = window._dailyCatAssignee(row._담당구분, src.meta || {}, src.members3 || []) || '';
+                if (wn) continue;
+            }
             if (parsed.role) { var wr = String(whoOf(row, ci, src) || '').toUpperCase(); if (!(wr === parsed.role || wr.indexOf(parsed.role + '(') === 0)) continue; }
             if (parsed.kind.id === 'pinned') {
                 hit = !!row._알림 && !done;
@@ -1389,7 +1399,7 @@
     window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
         var P = window.QA_GANTT_DATES;
         srcs = srcs && srcs.length ? srcs : [openSrc()];
-        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + (parsed.upto ? T('까지 ', ' — by ') : ' ') : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + (parsed.role ? parsed.role + T(' 담당 ', ' ') : '') + (parsed.upto ? T('해야 할(끝나지 않은)', 'open') : parsed.open ? T('마감인데 끝나지 않은', 'open, due') : parsed.kind.ko) + ' ' + T('업무', 'tasks');
+        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + (parsed.upto ? T('까지 ', ' — by ') : ' ') : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + (parsed.role ? parsed.role + T(' 담당 ', ' ') : '') + (parsed.noOwner ? T('담당자 없는 ', 'unassigned ') : '') + (parsed.upto ? T('해야 할(끝나지 않은)', 'open') : parsed.open ? T('마감인데 끝나지 않은', 'open, due') : parsed.kind.ko) + ' ' + T('업무', 'tasks');
         var all = [], mailSkipped = 0, range = null;
         srcs.forEach(function (src) {
             var res = window._qaGanttDatesPick(parsed, now, src);

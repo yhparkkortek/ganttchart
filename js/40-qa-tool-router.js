@@ -1306,7 +1306,8 @@
         });
         return { total: ab.length, count: rows.length,
                  people: rows.slice(0, 60).map(function (r) {
-                     return { name: r.name, dept: r.dept || '', position: r.title || r.position || '', email: r.email || '', mobile: r.mobile || '', tel: r.phone || '' };
+                     // 📱 [2026-12-14 실측] "텔레그램 등록 안 된 개발3팀 사람" — 텔레그램 칸을 안 실어 '주소록에 그런 항목이 없다' 고 답했다
+                     return { name: r.name, dept: r.dept || '', position: r.title || r.position || '', email: r.email || '', mobile: r.mobile || '', tel: r.phone || '', telegram: r.telegramId ? '등록됨' : '미등록' };
                  }) };
     };
 
@@ -1934,7 +1935,8 @@
             id: 'qa_notice_rules', mode: 'read',
             title: '공지 예약 규칙(알람/공지 ▸ 공지)',
             desc: '이 앱 알람/공지 화면의 **공지 예약 발송 규칙** — 규칙마다 켜짐/꺼짐, 메시지 첫 줄, 기간·요일·시각, 받는 사람 수, 마지막 발송 시각, 그리고 설정 ▸ 📢 공지 메일 스위치(ON/OFF). '
-                + '"공지 예약된 거", "자동 공지 뭐 걸려 있어", "공지 규칙" 은 이걸 써라(그룹웨어 메일함이 아니다).',
+                + '"공지 예약된 거", "자동 공지 뭐 걸려 있어", "공지 규칙" 은 이걸 써라(그룹웨어 메일함이 아니다). '
+                + '**알람(핀셋 켠 업무의 마감 알람)은 이게 아니다** — "알람 걸린 업무" 는 간트 핀셋 업무로 답하고, 알람이 실제로 나갔는지(발송 기록)는 이 도구로 알 수 없다고 말하라.',
             local: '_qaNoticeRules', pick: 'rules', params: []
         },
         {
