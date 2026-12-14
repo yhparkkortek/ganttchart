@@ -14,6 +14,9 @@
 // ■ 📌 [2026-12-14 사용자 결정 "상황판은 왼쪽에 고정"] 일일 노트·주간 정리·캘린더·프로젝트 리뷰를 볼 때는 같은 상황판을
 //    **화면 왼쪽 세로 칸**(#pb-rail)에 그려 닫히지 않게 한다(위에 화면 바꾸기 단추). 상황판 화면에선 전체로.
 //    자리가 모자라면(옆에 창이 붙거나 좁은 화면) 가는 띠로 접힌다. 사람이 접은 것은 이 PC 에 기억(`gantt_pb_rail_v1`).
+//    넓은 화면에선 칸도 두 줄 폭(`railWide`).
+// ■ 🏠 [같은 날 "첨부 첫 번째를 기본 보기로"] 넓은 화면에서 상황판에 들어오면 오른쪽에 이슈 카드 창을 같이 연다.
+//    사람이 상황판에서 닫으면 기억해 안 연다(`gantt_pb_cards_v1`). 노트·주간·캘린더·리뷰로 가면 그 창은 닫아 자리를 낸다.
 (function () {
     'use strict';
 
@@ -28,6 +31,10 @@
         railW: 272,           // 왼쪽 칸 폭
         railMinW: 30,         // 접었을 때 띠 폭
         railMinContent: 600,  // 오른쪽 화면이 이보다 좁아지면 저절로 접는다
+        railWide: 560,        // 넓은 화면의 칸 폭(카드 두 줄)
+        railWideContent: 1000, // 넓은 칸은 오른쪽 화면이 이만큼 남을 때만
+        fullRows: 30,         // 크게 볼 때 카드 한 장의 줄 수(칸 안에서 스크롤)
+        cardsAutoMin: 1500,   // 본문 폭이 이 이상일 때만 이슈 카드 창을 같이 연다
         staleMs: 60000,       // 이보다 오래된 내용이면 화면에 들어올 때 다시 읽는다
         weekDays: 5           // '이번 주 노트' 칸 수(월~금). 주말에 적은 날이 있으면 그 날도 보인다
     };
@@ -220,16 +227,18 @@
         return '<span class="pb-proj" title="' + esc(name) + '"' + (c ? ' style="color:' + c[1] + '; border-color:' + c[1] + ';"' : '') + '>' + esc(name) + '</span>';
     }
     var _rows = [];   // 누를 수 있는 업무 줄
+    var _full = true; // 지금 그리는 곳이 크게 보기인가
+    function lim(n) { return _full ? C.fullRows : n; }
     function taskRows(list, dateOf, red) {
         if (S.tasks === null) return empty(T('불러오는 중…', 'Loading…'));
         if (!list.length) return empty(T('없습니다.', 'Nothing.'));
-        return list.slice(0, C.rows).map(function (x) {
+        return list.slice(0, lim(C.rows)).map(function (x) {
             var n = _rows.push(x) - 1;
             return '<div class="pb-row' + (x.open ? ' pb-click' : '') + '"' + (x.open ? ' onclick="window._pboardGo(' + n + ')"' : '')
                 + ' title="' + esc(x.name + ' — ' + x.project + (x.open ? T(' (누르면 간트 그 줄로)', ' (open in Gantt)') : '')) + '">'
                 + '<span class="pb-date' + (red ? ' pb-red' : '') + '">' + esc(dateOf(x)) + '</span>'
                 + '<span class="pb-name">' + esc(x.name) + '</span>' + chip(x.project) + '</div>';
-        }).join('') + more(list.length - C.rows);
+        }).join('') + more(list.length - lim(C.rows));
     }
     window._pboardGo = function (n) {
         var x = _rows[n]; if (!x || !x.open) return;
@@ -247,9 +256,9 @@
         var sect = function (label, list, red) {
             if (!list.length) return '';
             return '<div class="pb-sec' + (red ? ' pb-red' : '') + '">' + esc(label) + '</div>'
-                + list.slice(0, C.rows).map(function (l) {
+                + list.slice(0, lim(C.rows)).map(function (l) {
                     return '<div class="pb-row" title="' + esc(l.name + ' — ' + l.text) + '"><span class="pb-name"><b>' + esc(l.name) + '</b> ' + esc(l.text) + '</span></div>';
-                }).join('') + more(list.length - C.rows);
+                }).join('') + more(list.length - lim(C.rows));
         };
         if (has) {
             body = sect(T('막힌 일', 'Blockers'), noteLines(doc, 'issue'), true)
@@ -284,10 +293,8 @@
         window._dailyTabDate = k;
         if (window.dailyRenderTab) window.dailyRenderTab();
     };
+    // 화면을 옮기지 않고 창만 연다 — 옮기면 상황판이 좁은 칸이 된다(2026-12-14 사용자 지적)
     window._pboardWrite = function () {
-        window.switchTab('daily');
-        window._dailyTabDate = ymd(new Date());
-        if (window.dailyRenderTab) window.dailyRenderTab();
         if (window.dailyOpenModal) window.dailyOpenModal(ymd(new Date()));
     };
 
@@ -307,7 +314,7 @@
         else {
             var list = openCards();
             body = (S.cardErr ? '<div class="pb-err">' + esc(S.cardErr) + '</div>' : '')
-                + (list.length ? list.slice(0, C.cardRows).map(function (c) {
+                + (list.length ? list.slice(0, lim(C.cardRows)).map(function (c) {
                     var s = ST[c.status] || ST['진행'];
                     var col = (window.GANTT_STATUS_COLORS || {})[s[2]] || { color: '#555', bg: '#fff' };
                     var due = c.due ? (c.overdue ? T('기한 지남', 'overdue') : 'D-' + c.dLeft) : (c.statusDays ? T(c.statusDays + '일째', c.statusDays + 'd') : '');
@@ -315,7 +322,7 @@
                         + '<span class="pb-st" style="color:' + col.color + '; background:' + col.bg + '; border-color:' + col.color + ';">' + esc(T(s[0], s[1])) + '</span>'
                         + '<span class="pb-name">' + esc(c.title) + '</span>'
                         + '<span class="pb-date' + (c.overdue ? ' pb-red' : '') + '">' + esc(due) + '</span></div>';
-                }).join('') + more(list.length - C.cardRows)
+                }).join('') + more(list.length - lim(C.cardRows))
                 : empty(T('지켜보는 이슈 카드가 없습니다.', 'No open issue cards.')));
             var mine = jiraKeys(), hid = S.cards.filter(function (c) { return c.status !== '완료' && inJiraCard(c, mine); }).length;
             if (hid) body += '<div class="pb-more pb-hid">' + esc(T('손대지 않은 JIRA 자동 카드 ' + hid + '건은 ‘내 JIRA’에 있습니다.', hid + ' untouched JIRA card(s) are under My JIRA.')) + '</div>';
@@ -335,7 +342,7 @@
             var by = {}, names = [];
             S.jira.forEach(function (i) { var k = i.status || '—'; if (!by[k]) { by[k] = 0; names.push(k); } by[k]++; });
             names.sort(function (a, b) { return by[b] - by[a]; });
-            var shown = S.jiraAll ? S.jira : S.jira.slice(0, C.jiraRows);
+            var shown = S.jiraAll ? S.jira : S.jira.slice(0, lim(C.jiraRows));
             body = '<div class="pb-jsum">' + names.map(function (n) { return '<span>' + esc(n) + ' <b>' + by[n] + '</b></span>'; }).join('') + '</div>'
                 + shown.map(function (i) {
                     var key = String(i.key || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -345,7 +352,7 @@
                         + '<span class="pb-st jira-st-open">' + esc(i.status || '—') + '</span><span class="pb-key">' + esc(i.key) + '</span>'
                         + '<span class="pb-name">' + esc(i.summary || '') + '</span><span class="pb-date">' + esc(shortDate(i.updated)) + '</span></div>';
                 }).join('') + more(S.jiraTotal - shown.length);
-            if (S.jira.length > C.jiraRows) foot = '<button class="pb-btn" data-pb-jira-all onclick="window._pboardJiraAll()">' + esc(S.jiraAll ? T('접기', 'Less') : T('모두 보기', 'Show all')) + '</button>';
+            if (S.jira.length > lim(C.jiraRows)) foot = '<button class="pb-btn" data-pb-jira-all onclick="window._pboardJiraAll()">' + esc(S.jiraAll ? T('접기', 'Less') : T('모두 보기', 'Show all')) + '</button>';
         }
         return card('jira', 'bug', T('내 JIRA', 'My JIRA'), S.jira === null || S.jiraErr ? null : S.jiraTotal, body, foot, "window.switchTab('jira')");
     }
@@ -394,7 +401,7 @@
         if (page === full && side) side.innerHTML = '';
         if (page === side && full) full.innerHTML = '';
         var b = buckets();
-        _rows = [];
+        _rows = []; _full = page === full;
         var top = page.scrollTop;
         var lateFoot = b.late.length ? '<button class="pb-btn" onclick="window.openOverdueCleanup()">🧹 ' + esc(T('밀린 업무 정리', 'Clean up')) + '</button>' : '';
         page.innerHTML = tiles(b)
@@ -457,19 +464,59 @@
         var right = parseFloat(main.style.paddingRight) || 0;
         var narrow = main.clientWidth - right - C.railW < C.railMinContent;
         var open = !userClosed() && (!narrow || _forced);
+        var wide = open && main.clientWidth - right - C.railWide >= C.railWideContent;
         var was = railOpen();
         el.style.display = '';
         el.classList.toggle('pb-rail-min', !open);
+        el.classList.toggle('pb-rail-wide', wide);
         var full = el.querySelector('[data-pb-full]'), fold = el.querySelector('[data-pb-fold]');
         full.textContent = T('상황판', 'Board') + (open ? ' ›' : '');
         full.title = T('상황판 크게 보기', 'Open the full board');
         fold.textContent = open ? '«' : '»';
         fold.title = open ? T('상황판 칸 접기', 'Hide the board column') : T('상황판 칸 펴기', 'Show the board column');
-        setPad(main, (open ? C.railW : C.railMinW) + 'px');
+        setPad(main, (open ? (wide ? C.railWide : C.railW) : C.railMinW) + 'px');
         railNav();
         if (open && !was) window.plannerBoardOnShown();
     }
     window._pboardSyncRail = syncRail;
+
+    // ── 기본 보기: 상황판 + 오른쪽 이슈 카드 창 ─────────────────────────
+    var CARDS_KEY = 'gantt_pb_cards_v1', _wbHere = false, _wbAuto = false, _quiet = false;
+    function cardsOpen() { var m = document.getElementById('wb-modal'); return !!m && m.style.display !== 'none' && !m.classList.contains('page-parked'); }
+    function cardsClosedByUser() { try { return localStorage.getItem(CARDS_KEY) === 'closed'; } catch (e) { return false; } }
+    function rememberCards(v) { try { localStorage.setItem(CARDS_KEY, v); } catch (e) { /* 기억만 못 한다 */ } }
+    function autoCards() {
+        var main = document.getElementById('app-main');
+        if (!main || !isActive() || !window.wbOpen || cardsOpen() || cardsClosedByUser()) return;
+        if (main.clientWidth < C.cardsAutoMin) return;
+        _quiet = true;
+        Promise.resolve(window.wbOpen()).catch(function (e) { console.warn('[planner-board]', e); });
+        _quiet = false;
+        _wbHere = true; _wbAuto = true;
+        var m = document.getElementById('wb-modal');   // 사람이 손대면 '내가 연 창' 으로 본다
+        if (m && !m.dataset.pbHook) { m.dataset.pbHook = '1'; m.addEventListener('pointerdown', function () { _wbAuto = false; }, true); }
+    }
+    if (typeof window.wbOpen === 'function') {
+        var _wbo = window.wbOpen;
+        window.wbOpen = function () {
+            if (!_quiet && isActive()) { _wbHere = true; _wbAuto = false; rememberCards('open'); }
+            return _wbo.apply(this, arguments);
+        };
+    }
+    if (typeof window.wbClose === 'function') {
+        var _wbc = window.wbClose;
+        window.wbClose = function () {
+            if (!_quiet && isActive()) rememberCards('closed');
+            _wbHere = false; _wbAuto = false;
+            return _wbc.apply(this, arguments);
+        };
+    }
+    /** 상황판을 떠날 때 — 노트·주간·캘린더·리뷰로 가면 닫아 자리를 낸다. 그 밖(간트 등)은 저절로 연 것만 닫는다 */
+    function leaveCards(to) {
+        if (to === 'planner' || !_wbHere || !cardsOpen()) return;
+        if (!_wbAuto && C.railTabs.indexOf(to) < 0) return;
+        _quiet = true; window.wbClose(); _quiet = false;
+    }
 
     window.plannerBoardOnShown = function () {
         if (!S.at || Date.now() - S.at > C.staleMs || (window._appUserKey || '') !== S.user) { S.user = window._appUserKey || ''; window.plannerBoardRefresh(); }
@@ -480,7 +527,7 @@
         var _sw = window.switchTab;
         window.switchTab = function (tabName) {
             var r = _sw.apply(this, arguments);
-            try { syncRail(); if (tabName === 'planner') window.plannerBoardOnShown(); else if (railOpen()) paint(); }
+            try { leaveCards(tabName); syncRail(); if (tabName === 'planner') { window.plannerBoardOnShown(); autoCards(); } else if (railOpen()) paint(); }
             catch (e) { console.warn('[planner-board]', e); }
             return r;
         };
@@ -498,12 +545,12 @@
     // 노트를 고치고 닫으면 왼쪽 칸도 새 내용으로
     if (typeof window.dailyCloseModal === 'function') {
         var _dc = window.dailyCloseModal;
-        window.dailyCloseModal = function () { var r = _dc.apply(this, arguments); S.at = 0; if (railOpen()) window.plannerBoardOnShown(); return r; };
+        window.dailyCloseModal = function () { var r = _dc.apply(this, arguments); S.at = 0; if (isActive() || railOpen()) window.plannerBoardOnShown(); return r; };
     }
     var _rz = null;
     window.addEventListener('resize', function () { clearTimeout(_rz); _rz = setTimeout(syncRail, 80); });
     (function () { var m = document.getElementById('app-main'); if (m) new MutationObserver(function () { setTimeout(syncRail, 200); }).observe(m, { attributes: true, attributeFilter: ['class'] }); })();
     // js/23 의 마지막 탭 복원은 이 파일보다 먼저 돌았다 — 상황판이 열려 있으면 우선 빈 틀을 그리고, 로그인·저장소가 준비될 시간을 둔 뒤 읽는다
     if (isActive()) paint();
-    setTimeout(function () { syncRail(); if ((isActive() || railOpen()) && !S.at) window.plannerBoardOnShown(); }, 4000);
+    setTimeout(function () { syncRail(); if ((isActive() || railOpen()) && !S.at) window.plannerBoardOnShown(); autoCards(); }, 4000);
 })();

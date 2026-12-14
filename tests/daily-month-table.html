@@ -14,6 +14,7 @@ var f = document.getElementById('f');
 f.onload = async function () {
   await sleep(2500);
   var W = f.contentWindow, D = f.contentDocument;
+  W.localStorage.setItem('gantt_pb_rail_v1', 'closed');   // 상황판 왼쪽 칸(js/112)도 오늘 노트를 읽는다 — 여기선 일일 노트 화면의 읽기만 센다
   try {
     if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });

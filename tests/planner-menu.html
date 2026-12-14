@@ -94,7 +94,8 @@ f.onload = async function () {
     W.calSetViewMode('month');
     // 간트 등 플래너 밖을 다녀와도 유지
     W.switchTab('gantt'); await sleep(150); wk.click(); await sleep(300);
-    chk(active() === 'tab-daily' && W._dailyTabDate === '2026-08-24', '간트를 다녀와도 마지막 화면·날짜 — ' + active() + ' ' + W._dailyTabDate);
+    chk(active() === 'tab-planner', '간트를 다녀와 메뉴를 누르면 상황판(기본 보기) — ' + active());
+    await pick('planner', 'daily'); chk(W._dailyTabDate === '2026-08-24', '날짜는 그대로 — ' + W._dailyTabDate);
     // 주 단위로 정해진 날짜는 리뷰의 기간설정으로
     await pick('daily', 'psummary');
     var pf = W._psFilter ? W._psFilter() : {};

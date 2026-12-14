@@ -3801,6 +3801,17 @@ body.tab-printing-mode #tab-print-area .summary-outer-box { background:none !imp
 #pb-rail .pb-proj, #pb-rail .pb-key { display: none; }
 #pb-rail .pb-st { min-width: 0; padding: 0 5px; font-size: 10px; }
 #pb-rail .pb-card-f { flex-wrap: wrap; padding: 5px 8px; }
+/* 크게 볼 때는 화면 아래까지 — 카드가 높이를 나눠 갖고 안에서 스크롤 */
+#planner-board-page { display: flex !important; flex-direction: column; }
+#planner-board-page .pb-tiles, #planner-board-page > .pb-err { flex-shrink: 0; }
+#planner-board-page .pb-grid { flex: 1 0 0; min-height: 480px; grid-auto-rows: minmax(230px, 1fr); align-items: stretch; }
+#planner-board-page .pb-card { min-height: 0; overflow: hidden; }
+#planner-board-page .pb-card-h, #planner-board-page .pb-card-f { flex-shrink: 0; }
+#planner-board-page .pb-card-b { flex: 1; min-height: 0; overflow-y: auto; }
+#tab-planner:not(.active) #planner-board-page { display: none !important; }
+#pb-rail.pb-rail-wide { width: 552px; }
+#pb-rail.pb-rail-wide .pb-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+#pb-rail.pb-rail-wide .pb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 #pb-rail.pb-rail-min { width: 22px; margin-left: 4px; }
 #pb-rail.pb-rail-min .pb-rail-h { flex-direction: column-reverse; justify-content: flex-end; height: 100%; padding: 4px 0; gap: 8px; }
 #pb-rail.pb-rail-min .pb-rail-title { flex: 0 0 auto; writing-mode: vertical-rl; font-size: 12px; }

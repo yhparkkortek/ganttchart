@@ -30,7 +30,6 @@
     var VIEWS = ['planner', 'daily', 'weekly', 'calendar', 'psummary'];   // 페이지인 화면(planner = 상황판 js/112) — 이름·아이콘은 js/23 PAGE_TITLES 한 곳에서 읽는다
     var CARDS = 'cards';                                       // 이슈 카드는 페이지가 아니라 창(js/88) — 메뉴에서 열기만 한다
     var DEFAULT_VIEW = 'planner';
-    var LAST_KEY = 'gantt_planner_view';
 
     function navItem(tab) { return document.querySelector('#app-sidebar .sb-item[data-tab="' + tab + '"]'); }
     function activeTab() { var a = document.querySelector('.tab-panel.active'); return a ? a.id.replace(/^tab-/, '') : ''; }
@@ -44,15 +43,12 @@
             var lab = wk.querySelector('.sb-label'); if (lab) lab.textContent = en ? LABEL.en : LABEL.ko;
             var ico = wk.querySelector('.sb-ico'); if (ico) ico.innerHTML = '<i class="ti ti-calendar-check"></i>';
             wk.title = en ? TIP.en : TIP.ko;
-            // 🧭 사이드바 항목은 **마지막으로 보던 화면**으로. 코드가 부르는 switchTab('weekly') 은 그대로 주간 정리다.
+            // 🧭 사이드바 항목은 상황판으로. 코드가 부르는 switchTab('weekly') 은 그대로 주간 정리다.
             wk.setAttribute('onclick', 'window._reportOpenLast()');
         }
     }
-    window._reportOpenLast = function () {
-        var v = '';
-        try { v = localStorage.getItem(LAST_KEY) || ''; } catch (e) { /* 무시 */ }
-        window.switchTab(VIEWS.indexOf(v) >= 0 ? v : DEFAULT_VIEW);
-    };
+    // 🏠 [2026-12-14 사용자 요청 "상황판 + 이슈 카드를 기본 보기로"] 마지막 화면 대신 늘 상황판(이슈 카드 창은 js/112 가 연다)
+    window._reportOpenLast = function () { window.switchTab(DEFAULT_VIEW); };
 
     // ── 메뉴 정의 — 헤더 드롭다운과 사이드바 하위 메뉴(js/93)가 같은 것을 쓴다 ──
     var planner = window._planner = {
@@ -202,7 +198,6 @@
                 }
             } catch (e) { console.warn('[planner] 날짜 이어주기 실패', e); }
             var r = _switch.apply(this, arguments);
-            try { if (VIEWS.indexOf(tabName) >= 0) localStorage.setItem(LAST_KEY, tabName); } catch (e) { /* 기억은 덤 */ }
             try { syncActive(); } catch (e) { /* 표시만 — 탭 전환을 막지 않는다 */ }
             try { carry(prevTab, tabName); } catch (e) { /* 이어주기는 덤 — 탭 전환을 막지 않는다 */ }
             return r;
