@@ -2829,16 +2829,28 @@
 
     function modalOpen() {
         var w = document.getElementById('daily-modal');
-        return !!(w && w.style.display !== 'none' && _doc);
+        return !!(w && w.style.display !== 'none' && !w.classList.contains('page-parked') && _doc);
+    }
+    // 🐛 [2026-12-14 사용자 신고 "드래그앤드롭 하면 엉뚱하게 일일 노트에 파일이 붙는다"] 아래 capture 듣기는 이 창이 열려 있으면
+    //    문서 **어디에** 떨어뜨려도 가로챘다 — 회로·PCB 뷰어·PARTS 추가 창 같은 **다른 창 안**에 놓은 파일까지.
+    //    다른 창(id 가 -box/-overlay/-modal 로 끝나는 틀) 안에 놓은 것은 그 창에 맡긴다. 배경(페이지)에 놓은 것은 예전처럼 여기로.
+    function foreignTarget(e) {
+        var el = e && e.target, dm = document.getElementById('daily-modal');
+        if (dm && el && dm.contains(el)) return false;
+        while (el && el !== document.body && el !== document) {
+            if (el.id && /(-box|-overlay|-modal)$/.test(el.id)) return true;
+            el = el.parentNode;
+        }
+        return false;
     }
 
     (function bindFileDropOnce() {
         document.addEventListener('dragover', function (e) {
-            if (!modalOpen()) return;
+            if (!modalOpen() || foreignTarget(e)) return;
             e.preventDefault();                       // 이걸 안 하면 drop 자체가 안 온다
         }, true);
         document.addEventListener('drop', function (e) {
-            if (!modalOpen()) return;
+            if (!modalOpen() || foreignTarget(e)) return;
             var fs = e.dataTransfer && e.dataTransfer.files;
             if (!fs || !fs.length) return;
             e.preventDefault();
@@ -2846,7 +2858,7 @@
             window.dailyAttachFiles(fs, taskFromEvent(e));
         }, true);
         document.addEventListener('paste', function (e) {
-            if (!modalOpen()) return;
+            if (!modalOpen() || foreignTarget(e)) return;
             // 📋 공용 헬퍼(js/73) — 엑셀·워드에서 글자를 복사하면 글자를 찍은 그림도 같이 와서
             //   여기 따로 있던 복사본이 그 그림을 첨부로 가로챘다(2026-12-03 신고). 글자가 있으면 빈 배열.
             var out = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(e, 'capture') : [];

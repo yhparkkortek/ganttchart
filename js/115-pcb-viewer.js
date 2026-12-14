@@ -26,17 +26,18 @@
         { k: 'bsilk',   ko: '아랫면 실크',   en: 'Bottom silk',    c: '#d0c060', re: /\.gbo$|b[_.]silks?|bot(tom)?[_ ]?silk|silk[_ ]?bot/i, ff: /^Legend,Bot/i, z: 2 },
         { k: 'tmask',   ko: '윗면 솔더마스크', en: 'Top mask',      c: '#2fa84f', re: /\.gts$|f[_.]mask|top[_ ]?mask|mask[_ ]?top/i, ff: /^Soldermask,Top/i, z: 6, op: .35 },
         { k: 'bmask',   ko: '아랫면 솔더마스크', en: 'Bottom mask',  c: '#2f7fa8', re: /\.gbs$|b[_.]mask|bot(tom)?[_ ]?mask|mask[_ ]?bot/i, ff: /^Soldermask,Bot/i, z: 1, op: .35 },
-        { k: 'tpaste',  ko: '윗면 페이스트', en: 'Top paste',      c: '#9aa0a6', re: /\.gtp$|f[_.]paste|top[_ ]?paste/i, ff: /^Paste,Top/i, z: 7, op: .6 },
-        { k: 'bpaste',  ko: '아랫면 페이스트', en: 'Bottom paste',  c: '#7a8088', re: /\.gbp$|b[_.]paste|bot(tom)?[_ ]?paste/i, ff: /^Paste,Bot/i, z: 1, op: .6 },
+        { k: 'tpaste',  ko: '윗면 페이스트', en: 'Top paste',      c: '#9aa0a6', re: /\.gtp$|f[_.]paste|top[_ ]?paste/i, ff: /^Paste,Top/i, z: 7, op: .6, off: true },
+        { k: 'bpaste',  ko: '아랫면 페이스트', en: 'Bottom paste',  c: '#7a8088', re: /\.gbp$|b[_.]paste|bot(tom)?[_ ]?paste/i, ff: /^Paste,Bot/i, z: 1, op: .6, off: true },
         { k: 'tcu',     ko: '윗면 동박',     en: 'Top copper',     c: '#d9534f', re: /\.gtl$|f[_.]cu|top[_ ]?(copper|layer)|copper[_ ]?top|\.cmp$/i, ff: /^Copper,L1,Top/i, z: 5 },
         { k: 'bcu',     ko: '아랫면 동박',   en: 'Bottom copper',  c: '#4a7fd6', re: /\.gbl$|b[_.]cu|bot(tom)?[_ ]?(copper|layer)|copper[_ ]?bot|\.sol$/i, ff: /^Copper,L\d+,Bot/i, z: 3 },
         { k: 'inner',   ko: '안쪽 동박',     en: 'Inner copper',   c: '#c9a227', re: /\.(g\d+|gp\d+|g\d+l)$|in\d+[_.]cu|inner/i, ff: /^Copper,L\d+,Inr/i, z: 4, op: .8 },
+        { k: 'padmst',  ko: '패드 마스터', en: 'Pad master', c: '#8a8f96', re: /\.(gpt|gpb)$/i, ff: /^Pads/i, z: 1, op: .6, off: true },
         { k: 'other',   ko: '기타 거버',     en: 'Other gerber',   c: '#b07cd8', re: /\.(gbr|ger|pho|art|gtm|gbm)$/i, ff: /./, z: 4 }
     ];
-    var GERBER_EXT = /\.(gbr|ger|pho|art|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gtm|gbm|cmp|sol)$/i;
+    var GERBER_EXT = /\.(gbr|ger|pho|art|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol)$/i;
     var DRILL_EXT = /\.(drl|xln|exc|drd|nc|tap)$/i;
     var NATIVE_ONLY = /\.(pcb|sch|pcbdoc|schdoc|prjpcb|brd|dsn|kicad_pcb|kicad_sch|max|opj|olb|dra|psm|cce)$/i;   // 브라우저가 못 읽는 원본
-    var VIEW_EXT = /\.(dxf|asc|zip|gbr|ger|pho|art|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gtm|gbm|cmp|sol|drl|xln|exc|drd|nc|tap)$/i;
+    var VIEW_EXT = /\.(dxf|asc|zip|gbr|ger|pho|art|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|drl|xln|exc|drd|nc|tap)$/i;
 
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
     var _esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
@@ -249,11 +250,23 @@
         var lines = String(text || '').split(/\r\n|\r|\n/), head = lines[0] || '';
         if (!/^!PADS-/i.test(head)) throw new Error(_t('PADS ASCII 파일이 아닙니다(첫 줄이 !PADS- 로 시작해야 함)', 'Not a PADS ASCII file'));
         var logic = /LOGIC/i.test(head);
-        var u = /-MILS/i.test(head) ? 0.0254 : /-METRIC/i.test(head) ? 1 : /-INCHES/i.test(head) ? 25.4 : /-BASIC/i.test(head) ? 25.4 / 38100 : 0.0254;
+        // BASIC = 1/38100 mil (실제 PADS 2005 파일 실측: 보드 211,500,000 = 141 mm)
+        var u = /-MILS/i.test(head) ? 0.0254 : /-METRIC/i.test(head) ? 1 : /-INCHES/i.test(head) ? 25.4 : /-BASIC/i.test(head) ? 0.0254 / 38100 : 0.0254;
         var layers = {}, order = [], skipped = {}, minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
         var L = function (key, ko, en) { if (!layers[key]) { layers[key] = { key: key, ko: ko, en: en, prims: [] }; order.push(key); } return layers[key]; };
         var ext = function (x, y, r) { r = r || 0; minX = Math.min(minX, x - r); maxX = Math.max(maxX, x + r); minY = Math.min(minY, y - r); maxY = Math.max(maxY, y + r); };
-        var sec = '', i = 1, m;
+        var sec = '', i = 1, m, viaSize = {};
+        // *VIA* 정의의 패드 지름(첫 레벨 줄) — 배선의 비아 이름으로 찾는다
+        (function () {
+            var s = -1; for (var q = 0; q < lines.length; q++) if (/^\*VIA\*/.test(lines[q])) { s = q; break; }
+            if (s < 0) return;
+            for (var q2 = s + 1; q2 < lines.length && !/^\*[A-Z]+\*\s+ITEMS/.test(lines[q2]) || q2 === s + 1; q2++) {
+                var mm = /^(\S+)\s+(\d+)\s+(\d+)\s*$/.exec(lines[q2].trim());
+                if (mm && isNaN(+mm[1])) { var lv = /^-?\d+\s+(\d+)/.exec((lines[q2 + 1] || '').trim()); if (lv) viaSize[mm[1].toUpperCase()] = +lv[1] * u; }
+                if (q2 > s + 1 && /^\*[A-Z]+\*/.test(lines[q2]) && !/^\*REMARK/.test(lines[q2])) break;
+            }
+        })();
+        var viaD = function (name, w) { return viaSize[String(name || '').toUpperCase()] || Math.max(w * 2, 0.5); };
         var isPieceHead = function (s) { return /^(OPEN|CLOSED|CIRCLE|COPOPN|COPCLS|COPCIR|CIRCUR|COPCUT|BRDOPN|BRDCLS|BRDCIR|KPTOPN|KPTCLS|KPTCIR|LINES|TAG)\b/.test(s); };
         while (i < lines.length) {
             var ln = lines[i].trim();
@@ -302,14 +315,14 @@
                     }
                     for (var s = 0; s + 1 < run.length; s++) {
                         var a = run[s], b = run[s + 1];
-                        if (a.via) { L('via', '비아', 'Vias').prims.push({ t: 'flash', x: a.x, y: a.y, a: { t: 'C', p: [Math.max(a.w * 2, 0.5)] } }); }
+                        if (a.via) { L('via', '비아', 'Vias').prims.push({ t: 'flash', x: a.x, y: a.y, a: { t: 'C', p: [viaD(a.via, a.w)] } }); }
                         if (!a.w || !a.l) continue;   // 폭 0 = 안 그은 연결선
                         var ly = L('l' + a.l, '레이어 ' + a.l, 'Layer ' + a.l), last = ly.prims[ly.prims.length - 1];
                         if (last && last.t === 'path' && last.w === a.w && last._end === s - 1 + ':' + run.length + ':' + run[0].x) { last.pts.push([b.x, b.y]); last._end = s + ':' + run.length + ':' + run[0].x; }
                         else ly.prims.push({ t: 'path', pts: [[a.x, a.y], [b.x, b.y]], w: a.w, _end: s + ':' + run.length + ':' + run[0].x });
                         ext(a.x, a.y, a.w); ext(b.x, b.y, b.w);
                     }
-                    var lastP = run[run.length - 1]; if (lastP && lastP.via) L('via', '비아', 'Vias').prims.push({ t: 'flash', x: lastP.x, y: lastP.y, a: { t: 'C', p: [Math.max(lastP.w * 2, 0.5)] } });
+                    var lastP = run[run.length - 1]; if (lastP && lastP.via) L('via', '비아', 'Vias').prims.push({ t: 'flash', x: lastP.x, y: lastP.y, a: { t: 'C', p: [viaD(lastP.via, lastP.w)] } });
                     continue;
                 }
                 i++; continue;
@@ -326,9 +339,10 @@
             if (sec === 'TEXT') {
                 var tp = ln.split(/\s+/);
                 if (tp.length >= 6 && !isNaN(+tp[0]) && !isNaN(+tp[1]) && i + 1 < lines.length) {
-                    var tx = +tp[0] * u, ty = +tp[1] * u, th = Math.max((+tp[4] || 50) * u, 0.3);
-                    L('text', '글자', 'Text').prims.push({ t: 'text', x: tx, y: ty, h: th, txt: lines[i + 1].trim() });
-                    ext(tx, ty, th); i += 2; continue;
+                    var tx = +tp[0] * u, ty = +tp[1] * u, th = Math.max((+tp[4] || 50) * u, 0.3), tj = i + 1;
+                    if (/^\S+\s*<[^>]*>\s*$/.test(lines[tj].trim()) && tj + 1 < lines.length) tj++;   // 새 판은 글꼴 줄("Regular <PADS Stroke Font>") 다음이 글자
+                    L('text', '글자', 'Text').prims.push({ t: 'text', x: tx, y: ty, h: th, txt: lines[tj].trim() });
+                    ext(tx, ty, th); i = tj + 1; continue;
                 }
                 i++; continue;
             }
@@ -456,6 +470,7 @@
             gerb.forEach(function (g) {
                 try {
                     var r = g.kind === 'drill' ? window._pcbParseDrill(g.text) : window._pcbParseGerber(g.text), lk = layerKindOf(g.it.name, r.fn, g.kind);
+                    if (!r.prims.length) return;   // 조리개 목록(.APR_LIB) 같은 그릴 것 없는 거버
                     ls2.push({ name: g.it.name, kind: lk, color: lk.c, op: lk.op || 0.85, prims: r.prims, bbox: r.bbox, z: lk.z });
                     if (Object.keys(r.skipped || {}).length) notes.push(g.it.name + ': ' + Object.keys(r.skipped).join(','));
                 } catch (e) { natives.push({ name: g.it.name, src: g.it.src, why: e.message }); }
@@ -464,7 +479,7 @@
             if (ls2.length) {
                 var bb = buildSvg(ls2);
                 sheets.unshift({ id: 'gerber:' + (partLabel || ''), title: '🟢 ' + _t('거버 ', 'Gerber ') + ls2.length + _t('층', ' layers'), kind: 'gerber', svg: bb.svg, w: bb.w, h: bb.h, geo: bb.geo, dark: true,
-                    layers: ls2.map(function (L, li) { return { name: L.name, sub: _t(L.kind.ko, L.kind.en), color: L.color, n: L.prims.length, li: li }; }),
+                    layers: ls2.map(function (L, li) { return { name: L.name, sub: _t(L.kind.ko, L.kind.en), color: L.color, n: L.prims.length, li: li, off: !!L.kind.off, outline: L.kind.k === 'outline' }; }),
                     note: notes.length ? _t('일부 명령 생략 — ', 'Some commands skipped — ') + notes.join(' / ') : '' });
             }
         }
@@ -533,19 +548,44 @@
         renderAll(true);
     };
     var cur = function () { return ST.sheets[ST.cur]; };
+    var offOf = function (sh) {   // 처음 볼 때는 파일이 꺼 둔 레이어(DXF)·기본으로 끄는 종류(페이스트·패드 마스터)를 끈 채로
+        if (!sh) return {};
+        if (!ST.off[sh.id]) { var o = {}; (sh.layers || []).forEach(function (L) { if (L.off) o[L.li] = true; }); ST.off[sh.id] = o; }
+        return ST.off[sh.id];
+    };
     var applyLayers = function () {
         var sh = cur(), st = document.getElementById('pcbv-laystyle'); if (!st) return;
-        var off = ST.off[sh && sh.id] || {};
+        var off = offOf(sh);
         st.textContent = Object.keys(off).filter(function (k) { return off[k]; }).map(function (k) { return '#pcbv-stage g[data-l="' + k + '"]{display:none;}'; }).join('');
     };
     var applyXf = function () {
         var stg = document.getElementById('pcbv-stage'); if (stg) stg.style.transform = 'translate(' + ST.tx + 'px,' + ST.ty + 'px) scale(' + ST.s + ')';
         var lb = document.getElementById('pcbv-zoom'); if (lb && cur() && cur().w) lb.textContent = Math.round(ST.s * 100) + '%';
     };
+    // 맞춤 = **지금 보이는 것**에 — 실제 파일 실측: Altium 거버는 네 귀퉁이에 맞춤 십자(보드 밖 25mm)를, DXF 는 꺼 둔 레이어에
+    //   먼 글자를 둬서 그림 전체에 맞추면 보드가 점만 했다. 거버는 외곽 레이어가 켜져 있으면 그 테두리에 맞춘다.
+    var visibleBox = function (sh) {
+        var svg = document.querySelector('#pcbv-stage svg'); if (!svg || !svg.getBBox) return null;
+        var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number); if (vb.length !== 4) return null;
+        // ⚠️ 루트 svg 의 getBBox 는 쓰지 않는다 — DXF 그림엔 전체 크기 흰 바탕 사각형이 있다(실측). 켜진 레이어 묶음만 합친다.
+        var off = offOf(sh), b = null;
+        var boxOf = function (g) { try { var r = g.getBBox(); return (r.width || r.height) ? { x: r.x, y: r.y, x2: r.x + r.width, y2: r.y + r.height, a: r.width * r.height } : null; } catch (e) { return null; } };
+        var join = function (r) { if (!r) return; b = b ? { x: Math.min(b.x, r.x), y: Math.min(b.y, r.y), x2: Math.max(b.x2, r.x2), y2: Math.max(b.y2, r.y2) } : r; };
+        if (sh.kind === 'gerber') {   // 외곽 레이어가 여럿이면(GM·GM1) 가장 작은 것 — 기구 레이어엔 맞춤 십자가 같이 있다
+            var best = null;
+            (sh.layers || []).forEach(function (L) { if (!L.outline || off[L.li]) return; var g = svg.querySelector('g[data-l="' + L.li + '"]'), r = g && boxOf(g); if (r && (!best || r.a < best.a)) best = r; });
+            join(best);
+        }
+        if (!b) (sh.layers || []).forEach(function (L) { if (off[L.li]) return; var g = svg.querySelector('g[data-l="' + L.li + '"]'); if (g) join(boxOf(g)); });
+        if (!b) return null;
+        var k = sh.w / vb[2], pad = Math.max(b.x2 - b.x, b.y2 - b.y) * 0.03;
+        return { x: (b.x - pad - vb[0]) * k, y: (b.y - pad - vb[1]) * k, w: (b.x2 - b.x + pad * 2) * k, h: (b.y2 - b.y + pad * 2) * k };
+    };
     var fit = function () {
         var sh = cur(), cv = document.getElementById('pcbv-canvas'); if (!sh || !sh.w || !cv) return;
-        var cw = cv.clientWidth || 800, ch = cv.clientHeight || 500;
-        ST.s = Math.min(cw / sh.w, ch / sh.h) * 0.96; ST.tx = (cw - sh.w * ST.s) / 2; ST.ty = (ch - sh.h * ST.s) / 2; applyXf();
+        var cw = cv.clientWidth || 800, ch = cv.clientHeight || 500, bx = visibleBox(sh) || { x: 0, y: 0, w: sh.w, h: sh.h };
+        ST.s = Math.min(P.zoomMax, Math.min(cw / Math.max(bx.w, 1e-6), ch / Math.max(bx.h, 1e-6)) * 0.96);
+        ST.tx = (cw - bx.w * ST.s) / 2 - bx.x * ST.s; ST.ty = (ch - bx.h * ST.s) / 2 - bx.y * ST.s; applyXf();
     };
     var zoomAt = function (k, cx, cy) {
         var ns = Math.max(0.02, Math.min(P.zoomMax, ST.s * k)); k = ns / ST.s;
@@ -558,7 +598,7 @@
             return '<button data-pcbv-sheet="' + i + '" title="' + _esc(s.title) + '" style="' + PILL(i === ST.cur) + ' max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + _esc(s.title) + '</button>';
         }).join('') + '</div>';
         if (sh && sh.layers && sh.layers.length) {
-            var off = ST.off[sh.id] || {};
+            var off = offOf(sh);
             h += '<div style="padding:6px 10px; font-size:11.5px; color:#888; display:flex; gap:6px; align-items:center;">🗂 ' + _esc(_t('레이어 ', 'Layers ')) + (sh.layers.length - Object.keys(off).filter(function (k) { return off[k]; }).length) + '/' + sh.layers.length
                 + '<span style="flex:1"></span><a href="javascript:void(0)" data-pcbv-all="1">' + _esc(_t('전체 켜기', 'All on')) + '</a><a href="javascript:void(0)" data-pcbv-all="0">' + _esc(_t('끄기', 'Off')) + '</a></div>';
             h += sh.layers.map(function (L) {
@@ -634,7 +674,7 @@
     };
     var savePng = function () {
         var sh = cur(); if (!sh || !sh.svg) return;
-        var off = ST.off[sh.id] || {}, holder = document.createElement('div'); holder.innerHTML = sh.svg;
+        var off = offOf(sh), holder = document.createElement('div'); holder.innerHTML = sh.svg;
         var svg = holder.firstChild;
         Object.keys(off).forEach(function (k) { if (off[k]) { var g = svg.querySelector('g[data-l="' + k + '"]'); if (g) g.remove(); } });
         var bg = ST.dark ? '#111' : '#fff';

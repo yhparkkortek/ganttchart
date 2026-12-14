@@ -29,7 +29,18 @@
 - `node tests/pcb-viewer.test.js` 29/29 — 진짜 js/115·js/97 소스로 좌표·원호·매크로·인치·드릴·PADS 숫자 확인.
 - `tests/pcb-viewer.html` 41/41 — 헤드리스 크롬, 진짜 앱 iframe: 주요부품 ▸ AD BD 비교표 → Picture 칸 🔍 → 창 → 레이어 끄기(computed display)·휠·끌기·맞춤·배경 → DXF·PADS 시트 → 이진 .pcb 🖥 열기 → 헤더 단추 → 끌어놓기. 가짜는 `loadElecPartLibrary`·`/doc/list` fetch·`_dsOpenNative` 셋. `?shot=0|1|2` 로 화면 캡처.
   `chrome --headless=new --allow-file-access-from-files --window-size=1500,900 --virtual-time-budget=40000 --dump-dom file:///…/tests/pcb-viewer.html`
-- 파일은 전부 **합성**(`tests/pcb-viewer-fixtures.js`). ⚠️ **실제 회사 거버·PADS 파일로는 아직 안 열어 봤다** — 특히 PADS ASCII 는 형식 문서를 보고 만든 것이라 실제 내보내기 파일에서 줄 모양이 다를 수 있다. 이상하면 그 파일의 앞 100줄 정도로 하네스 픽스처를 늘릴 것.
+- 저장소의 파일은 전부 **합성**(`tests/pcb-viewer-fixtures.js`) — 고객 파일은 넣지 않는다.
+- **실제 파일로 같은 경로 확인(2026-12-14, 사용자 PC, 저장 안 한 임시 하네스)**: Altium 거버 19개(LED PBA, 14층 + .apr/.REP/.RUL 등 보고서는 자동 제외) · ADB DXF 910KB(44 레이어) · PADS 2005 BASIC ASCII 1.1MB · PADS 이진 .pcb/.sch(→ 연결 프로그램). 그때 고친 것:
+  - PADS **BASIC 단위 = 1/38100 mil**(처음엔 인치로 잡아 1000배 컸다 — 보드 211,500,000 = 141 mm)
+  - PADS 새 판 TEXT 는 글꼴 줄(`Regular <PADS Stroke Font>`) 다음 줄이 글자 · 비아 지름은 *VIA* 정의에서
+  - 거버 `.GPT/.GPB`(Altium 패드 마스터) 추가 · 그릴 것 없는 거버(.APR_LIB) 제외 · 페이스트·패드 마스터는 처음엔 꺼 둠
+  - **맞춤은 보이는 것에** — Altium 거버는 귀퉁이에 맞춤 십자(보드 밖 25 mm), DXF 는 꺼진 레이어에 먼 글자 + 전체 흰 바탕 사각형이 있어 그림 전체에 맞추면 보드가 점만 했다. 켜진 레이어 묶음만 합치고, 거버는 외곽 레이어 중 가장 작은 것(GM 대 GM1)에 맞춘다.
+
+## 🐛 같은 날 함께 고친 것 — 끌어놓은 파일이 일일 노트로 가던 것
+사용자 신고 "드래그앤드롭 하면 엉뚱한 데(일일 노트)에 파일이 붙는다". js/59 의 capture 듣기가 노트 쓰기 창이 열려 있으면 문서 **어디에** 놓든 가로챘다
+(뷰어·PARTS 추가 창 같은 다른 창 안이라도). 이제 다른 창(id 가 `-box`/`-overlay`/`-modal` 로 끝나는 틀) 안에 놓은 파일·붙여넣기는 그 창에 맡기고,
+페이지 배경에 놓은 것만 예전처럼 노트로(`foreignTarget`). 숨겨 둔(`page-parked`) 노트 창은 열린 것으로 안 본다.
+하네스 `tests/pcb-viewer.html` 끝 두 줄이 본다 — 고치기 전 코드로 돌리면 "노트 1건" 으로 실패(확인함).
 
 ## 끄기
 `localStorage.gantt_pcbv_off = '1'` — 🔍·헤더 단추가 안 생긴다.

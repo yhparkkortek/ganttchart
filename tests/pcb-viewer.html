@@ -141,6 +141,28 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     D.getElementById('pcbv-box').dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     var dropped = await until(function () { return W._pcbvState.sheets.length === 5; }, 5000);
     ok(dropped && /이 PC|local/.test(W._pcbvState.sheets[W._pcbvState.cur].title), '끌어놓은 로컬 거버가 새 시트로');
+    // ── 🐛 2026-12-14 신고: 일일 노트 쓰기 창이 열려 있으면 뷰어에 놓은 파일이 노트에 붙었다 ──
+    //    가짜는 NAS 경계(nasAppFile·dailyEnsureIdentity·dailyLoadRoster·dailyLoad)와 첨부 입구(dailyAttachFiles) — 받기만 센다.
+    var attached = [];
+    W.nasAppFile = W.nasAppFile || { get: async function () { return null; }, put: async function () { return {}; }, list: async function () { return []; } };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return []; };
+    W.dailyLoad = async function (d) { return { date: d, items: [], files: [], rev: 0 }; };
+    W.dailyAttachFiles = async function (fs) { attached.push(fs.length); };
+    try { await W.dailyOpenModal(); } catch (e) { /* 창만 뜨면 된다 */ }
+    var dm = D.getElementById('daily-modal');
+    if (dm && dm.style.display !== 'none') {
+      var n0 = W._pcbvState.sheets.length;
+      var dt2 = new W.DataTransfer(); dt2.items.add(new W.File([PCB_FIX['board.gko']], 'local2.gko'));
+      D.getElementById('pcbv-box').dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt2 }));
+      await until(function () { return W._pcbvState.sheets.length > n0; }, 4000);
+      ok(attached.length === 0 && W._pcbvState.sheets.length === n0 + 1, '노트 창이 열려 있어도 뷰어에 놓은 파일은 뷰어로(노트 ' + attached.length + '건)');
+      var dt3 = new W.DataTransfer(); dt3.items.add(new W.File(['x'], 'photo.png', { type: 'image/png' }));
+      D.body.dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt3 }));
+      await sleep(100);
+      ok(attached.length === 1, '페이지 배경에 놓은 파일은 예전처럼 노트로');
+      W.dailyCloseModal();
+    } else ok(false, '일일 노트 창을 못 열어 끌어놓기 회귀를 못 봄');
     if (/shot/.test(location.search)) { var sn = +(location.search.match(/shot=(\d)/) || [0, 0])[1]; D.querySelector('#pcbv-left [data-pcbv-sheet="' + sn + '"]').click(); await sleep(300); document.getElementById('out').style.display = 'none'; }   // 눈으로 보기: ?shot=0(거버)·1(DXF)·2(PADS)
   } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
   document.getElementById('out').textContent = pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK') + '\n' + out.join('\n');
