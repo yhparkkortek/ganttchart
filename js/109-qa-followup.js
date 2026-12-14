@@ -170,14 +170,16 @@
         var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
         var line = function (r, txt) { return '- ' + r.d + ' ' + (r.pj ? '[' + cut(r.pj, 24) + '] ' : '') + '**' + cut(r.name || txt, 50) + '**' + (txt && txt !== r.name ? ' — ' + cut(txt, 110) : ''); };
         var done = [], todo = [], blk = [], req = [];
-        // 프로젝트끼리 모아 날짜 순 — 한 줄은 한 칸에만(결정·요청이면 한 일에서 뺀다)
+        // 프로젝트끼리 모아 날짜 순
         rows.sort(function (a, b) { return a.pj === b.pj ? (a.d < b.d ? -1 : a.d > b.d ? 1 : 0) : (a.pj < b.pj ? -1 : 1); });
         rows.forEach(function (r) {
-            var all = r.name + ' ' + r.note + ' ' + r.next;
+            // [2026-12-14 실측] "박용훈 오늘 한 일" 이 한 일 0건 — 업무 이름의 '검토 요청'·'승인' 때문에 오늘 한 일(note)까지 통째로 결정·요청으로 빠졌다.
+            //    결정·요청은 아직 남은 쪽(업무 이름·할 일)만 보고, 오늘 한 일 칸은 그 말이 없으면 한 일에도 둔다
             if (r.issue) blk.push(line(r, r.issue));
-            if (PR.reqRe.test(all)) { req.push(line(r, r.next || r.note)); return; }
-            if (r.next) todo.push(line(r, r.next));
-            if (r.note || (!r.next && !r.issue)) done.push(line(r, r.note));
+            var isReq = PR.reqRe.test(r.name + ' ' + r.next);
+            if (isReq) req.push(line(r, r.next || r.note));
+            if (r.next && !isReq) todo.push(line(r, r.next));
+            if ((r.note && !PR.reqRe.test(r.note)) || (!isReq && !r.note && !r.next && !r.issue)) done.push(line(r, r.note));
         });
         var pjs = {}; rows.forEach(function (r) { if (r.pj) pjs[r.pj] = (pjs[r.pj] || 0) + 1; });
         var sec = function (title, arr) { var o = ['', '■ **' + title + '** — ' + arr.length + T('건', '')]; if (!arr.length) o.push('- ' + T('없음', 'none')); arr.slice(0, PR.maxPer).forEach(function (x) { o.push(x); }); if (arr.length > PR.maxPer) o.push('- … ' + T('외 ', '') + (arr.length - PR.maxPer) + T('건', ' more')); return o; };
