@@ -2031,7 +2031,9 @@
                 // 'AMUSNET_FLAT_' 처럼 잘린 파일 이름 — 잡힌 프로젝트 파일 이름 안에 그대로 들면 뺀다
                 var entHay = ((menK && menK.entries) || []).map(function (e) { return String((e.file_name || '') + ' ' + (e.model || '')).toUpperCase(); }).join(' ');
                 var inEnt = function (w) { var u = String(w).toUpperCase().replace(/[_.]+$/, ''); return u.length >= 4 && /[_>]/.test(String(w)) && entHay.indexOf(u) >= 0; };
-                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !isProjTok(w) && !inEnt(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
+                // [2026-12-15 실측] "AMUSNET 55FLAT 오늘 시작한 업무" — 프로젝트 낱말은 'FLAT' 인데 '55FLAT' 이 찾을 말로 남아 0건 → AI 로 샜다. 인치 숫자를 붙인 프로젝트 낱말도 뺀다
+                var inchProj = function (w) { var u = String(w).toUpperCase(), m = /^(\d{2,3}(\.\d)?)([A-Z][A-Z0-9]*)$|^([A-Z][A-Z0-9]*?)(\d{2,3}(\.\d)?)$/.exec(u); return !!m && pw.indexOf(m[3] || m[4]) >= 0; };
+                parsed.kw = parsed.kw.filter(function (w) { return pw.indexOf(String(w).toUpperCase()) < 0 && !inchProj(w) && !isProjTok(w) && !inEnt(w) && !/^\d{1,3}(\.\d)?["”]?$/.test(w) && !window._qaIsAllProjects(w); });
             }
             // 열린 프로젝트도, 이름이 걸린 프로젝트도 없으면 옛 경로로
             if (!src.srcs.length || (src.srcs.length === 1 && src.srcs[0].open && (src.srcs[0].gd || []).length < 2 && !window.currentDriveFileId)) {
