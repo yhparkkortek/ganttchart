@@ -661,6 +661,11 @@
                     window._qaFuOrigQ = q;
                     inp.value = res.q;
                 }
+                // ✉️ [2026-12-14 실측] "GABKH-2 이슈 담당자한테 보낼 메일 초안" 이 보고자(전찬호) 이름으로 서명된 초안을 냈다 — 메일 초안은 '보내는 사람 = 나' 를 붙여 보낸다
+                if (inp && /메일|이메일|mail/i.test(inp.value) && /초안|써\s*줘|작성|답장|회신/.test(inp.value) && !/보내는\s*사람|발신자|서명/.test(inp.value)) {
+                    var meN = (window.getActiveUserName && window.getActiveUserName()) || (window._dailyMyNames ? (Object.keys(window._dailyMyNames() || {}).filter(function (n) { return /[가-힣]/.test(n); })[0] || '') : '');
+                    if (meN && !/비로그인/.test(meN)) { if (!window._qaFuOrigQ) window._qaFuOrigQ = q; inp.value = inp.value.trim() + T(' (보내는 사람은 나 — ' + meN + ', 서명도 ' + meN + ')', ' (sender is me — ' + meN + ')'); }
+                }
                 var ntc = null; try { ntc = window._qaRowNoticeDraft(inp ? inp.value.trim() : q); } catch (e) { ntc = null; }
                 if (ntc) {
                     var HN = window._ganttQaHistory = window._ganttQaHistory || [];
