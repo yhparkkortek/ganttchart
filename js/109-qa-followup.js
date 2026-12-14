@@ -614,7 +614,7 @@
             if (/고객|바이어|사내|외부|협력사|업체|품질|신뢰성|일정|비용|원가|급한|중요|위험|이슈|문제/.test(terms.join(' ')) && hit.length !== rows.length) hit = [];
             // 🧩 [2026-12-14 실측] "STELLAR 그 결재 중 이 프로젝트 관련된 것만" — 결재 대기 2건(Customer Approval Sheet 133495·133364)을 두고 STELLAR 결재 20건을 새로 검색했다.
             //    '이 프로젝트·<프로젝트> 관련' 이면 줄의 6자리 자재 코드가 열린 프로젝트 BOM 에 있는지 + 프로젝트 이름 낱말로 가른다(AI 0회)
-            if (/(이|그|우리)\s*프로젝트|관련/.test(q) && rows.some(function (r) { return /\b\d{6}\b/.test(r.text); })) {
+            if (/(이|그|우리)\s*프로젝트|관련/.test(q) && rows.some(function (r) { return /(?<!\d)\d{6}(?!\d)/.test(r.text); })) {
                 var td9 = window.tabData || {}, bomC = {}, pm9 = window.projectMeta || {};
                 Object.keys(td9.bomByUnit || {}).forEach(function (u) { var st = td9.bomByUnit[u] || {}; (st.rows || []).forEach(function (b) { var c = String(b.IDNRK || b.code || b.idnrk || b.matnr || '').replace(/^0+/, ''); if (/^\d{6}$/.test(c)) bomC[c] = u || 1; }); });
                 (((td9.bom || {}).rows) || []).forEach(function (b) { var c = String(b.IDNRK || b.code || b.idnrk || '').replace(/^0+/, ''); if (/^\d{6}$/.test(c)) bomC[c] = bomC[c] || 1; });
@@ -622,7 +622,7 @@
                 if (Object.keys(bomC).length) {
                     var rel = [], why = [];
                     rows.forEach(function (r) {
-                        var t = r.text.toLowerCase(), cs = (r.text.match(/\b\d{6}\b/g) || []).filter(function (c) { return bomC[c]; }), nw = pw.filter(function (w) { return t.indexOf(w) >= 0; });
+                        var t = r.text.toLowerCase(), cs = (r.text.match(/(?<!\d)\d{6}(?!\d)/g) || []).filter(function (c) { return bomC[c]; }), nw = pw.filter(function (w) { return t.indexOf(w) >= 0; });
                         if (cs.length || nw.length) { rel.push(r); why.push(cs.length ? 'BOM 코드 ' + cs.join(',') : '이름 ' + nw[0]); }
                     });
                     var Lp = ['🧩 **' + T('앞 답에서 이 프로젝트(' + (pm9.프로젝트명 || window.currentDriveFileName || '') + ') 관련 줄만', 'Rows related to this project') + '** — ' + rel.length + T('건 / ' + rows.length + '건', ' of ' + rows.length), ''];
