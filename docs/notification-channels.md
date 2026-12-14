@@ -131,7 +131,7 @@
 | 스위치 | 끄면 멈추는 것 | 값이 사는 곳 |
 |---|---|---|
 | 🔔 알람 메일 ON/OFF (옛 '자동알람') | 핀셋 업무 마감 알람 메일(D-7/3/1, 브라우저 `checkAndSendAlarms`) | 이 PC 브라우저 `gantt_alarm_settings.autoSend` (기본 OFF) |
-| 📢 공지 메일 ON/OFF (새로) | 백엔드 예약 규칙 중 `type != 'alarm'`(공지) 전부 — 규칙마다의 `enabled` 는 안 바꾼다 | 이 PC 백엔드 `notify_switch.json`(.gitignore, 없으면 켜짐) · `GET/POST /schedule/switch` |
+| 📢 공지 메일 ON/OFF (새로) | 백엔드 예약 규칙 중 `type != 'alarm'`(공지) 전부 — 규칙마다의 `enabled` 는 안 바꾼다 | 이 PC 백엔드 `notify_switch.json`(.gitignore, 없으면 **꺼짐** — 기본 OFF) · `GET/POST /schedule/switch` |
 | 📬 메일 자동 배치 ON/OFF (옛 '메일 완전자동 (Gantt)') | 받은 메일 수집·분석·간트 자동 배치 | 이 PC 브라우저 `mail_mode` |
 
 - ⚠️ 핀셋 **기간·반복** 알람 규칙(백엔드 `type:'alarm'`)은 공지 스위치에 안 걸린다 — 알람 메일 스위치는 브라우저 쪽이라 백엔드 규칙도 안 멈춘다(규칙마다 켜고 끈다).

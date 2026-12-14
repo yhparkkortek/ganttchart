@@ -18,7 +18,10 @@ ok = 0; bad = 0
 def chk(c_, l):
     global ok, bad
     print(('ok  ' if c_ else 'FAIL') + ' ' + l); ok += c_; bad += (not c_)
-r = c.get('/schedule/switch').get_json(); chk(r['ok'] and r['notice'] is True, 'default ON (no file) ' + str(r))
+r = c.get('/schedule/switch').get_json(); chk(r['ok'] and r['notice'] is False, 'default OFF (no file) ' + str(r))
+kb.SCHEDULE_RULES[:] = [rule('notice', 'n0'), rule('alarm', 'a0')]
+kb._scheduler_tick(); chk(fired == ['alarm'], 'default OFF skips notice ' + str(fired))
+fired.clear(); r = c.post('/schedule/switch', json={'notice': True}).get_json(); chk(r['notice'] is True, 'POST on')
 kb.SCHEDULE_RULES[:] = [rule('notice', 'n1'), rule('alarm', 'a1')]
 kb._scheduler_tick(); chk(sorted(fired) == ['alarm', 'notice'], 'ON fires both ' + str(fired))
 r = c.post('/schedule/switch', json={'notice': False}).get_json(); chk(r['notice'] is False, 'POST off')

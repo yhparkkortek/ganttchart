@@ -213,7 +213,8 @@ def load_schedule_rules() -> list:
     return []
 
 # 📢 [2026-12-14 사용자 요청 "알람/공지 스위치 구분"] 공지 메일 전체 ON/OFF — 예약 규칙 중 type 이 'alarm' 이 아닌 것(공지)을
-#    한꺼번에 멈춘다. 규칙마다의 enabled 는 그대로 두고(켜면 원래대로) 틱에서만 건너뛴다. 파일이 없으면 켜짐(예전 동작 그대로).
+#    한꺼번에 멈춘다. 규칙마다의 enabled 는 그대로 두고(켜면 원래대로) 틱에서만 건너뛴다.
+#    🔕 기본값 OFF(2026-12-14 사용자 결정 "알림은 기본 off") — 파일이 없거나 값이 없으면 꺼짐, 사람이 켜야 나간다.
 def load_notify_switch() -> dict:
     try:
         if os.path.exists(NOTIFY_SWITCH_FILE):
@@ -226,7 +227,7 @@ def load_notify_switch() -> dict:
     return {}
 
 def notice_mail_on() -> bool:
-    return load_notify_switch().get('notice', True) is not False
+    return load_notify_switch().get('notice') is True
 
 def save_notify_switch(d: dict):
     with open(NOTIFY_SWITCH_FILE, 'w', encoding='utf-8') as f:
