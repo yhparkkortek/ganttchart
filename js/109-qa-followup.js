@@ -167,7 +167,12 @@
             if (alt && typeof alt === 'string' && !/일일보고가 없습니다/.test(alt)) return T('ℹ️ 이번 주(' + range + ')에는 아직 쓴 일일보고가 없어 **지난주**를 보여 드립니다.\n\n', 'No reports this week yet — showing last week.\n\n') + alt;
         }
         // 일일보고가 없으면 간트에서 그 사람의 그 기간 업무로(메일 업무 포함, js/99) — 바꾼 질문을 돌려준다
-        if (!rows.length && /막힌|막혀|막혔|이슈|문제/.test(q)) return { fallbackQ: nm + ' ' + label + ' 막힌 업무' };   // [2026-12-14 실측] 기간을 빼고 넘겨 "조익현 이번 주 막힌 일" 이 21일치 30건이었다   // 막힌 일을 물었으면 간트의 막힌 일·[문제점]
+        if (!rows.length && /막힌|막혀|막혔|이슈|문제/.test(q)) {
+            // [2026-12-14 실측] "조익현 이번 달 일일 노트에서 반복해서 나온 막힌 일" — 일일 노트가 없어 간트로 넘어갔는데 그 사실도, 반복도 말하지 않았다
+            window._qaFuNote = T('ℹ️ ' + nm + ' 님은 ' + label + '(' + range + ') 이 앱 일일 노트가 없어 간트의 막힌 업무로 답했습니다.', 'No daily notes — answered from Gantt.');
+            window._qaFuRepeat = !!(PR.repRe && PR.repRe.test(q));
+            return { fallbackQ: nm + ' ' + label + ' 막힌 업무' };
+        }   // [2026-12-14 실측] 기간을 빼고 넘겨 "조익현 이번 주 막힌 일" 이 21일치 30건이었다   // 막힌 일을 물었으면 간트의 막힌 일·[문제점]
         if (!rows.length && !/오늘|어제/.test(q)) return { fallbackQ: nm + ' ' + label + ' 업무 일정' };
         if (!rows.length) return '🧑‍💼 **' + nm + ' ' + label + '(' + range + ') ' + T('업무 리뷰', 'work review') + '** — ' + T('그 기간에 이 앱 일일보고가 없습니다(작성한 날 0일). 간트 업무로 보려면 "' + nm + ' 담당 업무" 로 물어 주세요.', 'No daily reports in that period.');
         var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -1113,6 +1118,19 @@
             var ret = await orig.apply(this, arguments);
             if (window._qaFuNote) {   // 꼬리 질문을 어떻게 풀었는지 답 끝에 한 줄(예: 사람이 여럿이라 총괄로 봤다)
                 var HN2 = window._ganttQaHistory || [], la = HN2[HN2.length - 1];
+                // 🔁 '반복' 을 물었으면 표의 업무 이름(— ⚠️ 앞)으로 묶어 2번 이상 나온 것을 덧붙인다(AI 0회)
+                if (window._qaFuRepeat && la && typeof la.text === 'string') {
+                    var rg2 = {};
+                    la.text.split('\n').forEach(function (ln) {
+                        if (!/^\|/.test(ln) || /^\|\s*(프로젝트|#G|---)/.test(ln)) return;
+                        var cs = ln.split('|').map(function (x) { return x.trim(); });
+                        var nmT = (cs[3] || '').split(' — ')[0].trim(); if (!nmT) return;
+                        (rg2[nmT] = rg2[nmT] || { n: 0, pj: [] }).n++; if (rg2[nmT].pj.indexOf(cs[1]) < 0) rg2[nmT].pj.push(cs[1]);
+                    });
+                    var rk = Object.keys(rg2).filter(function (k) { return rg2[k].n >= 2; }).sort(function (a, b) { return rg2[b].n - rg2[a].n; });
+                    window._qaFuNote += '\n\n🔁 ' + T('반복해서 나온 막힌 일', 'Repeated') + (rk.length ? ':\n' + rk.slice(0, 8).map(function (k) { return '- **' + k + '** — ' + rg2[k].n + T('번', 'x') + ' (' + rg2[k].pj.join(', ') + ')'; }).join('\n') : ': ' + T('2번 이상 나온 것은 없습니다.', 'none.'));
+                }
+                window._qaFuRepeat = false;
                 if (la && la.role !== 'user' && typeof la.text === 'string') { la.text += '\n\n' + window._qaFuNote; if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } }
                 window._qaFuNote = null;
             }
