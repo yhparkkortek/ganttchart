@@ -102,7 +102,8 @@
         var ms = sm.milestones || {};
         Object.keys(ms).forEach(function (k) { var m = ms[k] || {}; if (m.date || m.actualDate) add(T('📘 개요(계획) ▸ 마일스톤', '📘 Summary ▸ Milestone'), k + T(' 계획 ', ' plan ') + (m.date || '-') + T(' · 실적 ', ' · actual ') + (m.actualDate || '-')); });
         // ② 개발 의뢰서(불러온 값)
-        var dr = td.devRequest || {}, drf = dr.fields || dr;
+        // [2026-12-14 실측] 의뢰서 칸은 devRequest.map(예상판매가·요청재료비…)에 있다 — 맨 위(file·title)만 읽어 예상판매가를 못 찾았다
+        var dr = td.devRequest || {}, drf = dr.map || dr.fields || dr;
         if (drf && typeof drf === 'object') Object.keys(drf).forEach(function (k) {
             var v = drf[k]; if (v && typeof v === 'object') v = v.value || v.text || ''; if (typeof v !== 'string' || !v.trim()) return;
             add(T('📝 개발 의뢰서', '📝 Dev request'), k + ': ' + v);
