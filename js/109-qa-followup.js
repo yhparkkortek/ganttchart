@@ -927,7 +927,20 @@
                 if (res && res.local) { push(q, res.local); return; }
                 // 📦 [2026-12-14 실측] "STELLAR TVD 주요자재 패널 재고" — 패널 코드(131769)를 찾고도 재고는 ZMM062(구매오더)로 새 "오류". 부품 종류 + 재고·단가·납기 말이고 6자리 코드가 없으면
                 //    그 프로젝트·모델의 주요자재에서 코드를 찾아 "<코드> 재고 알려줘" 로 바꿔 SAP 길로(코드가 하나일 때만)
-                if (!res && !/\b\d{6}\b/.test(q) && /재고|단가|가격|납기/.test(q) && window._qaRunTool) {
+                // [2026-12-14 실측] "STELLAR TVD M.C에서 패널 단가가 전체에서 몇 % 차지해?" 가 SAP 단가(131769)로 샜다 — M.C·재료비·비중 질문은 M.C 표로(원래 길)
+                if (!res && !/\b\d{6}\b/.test(q) && /재고|단가|가격|납기/.test(q) && !/m\.?\s*c\b|재료비|원가|견적|비중|차지|몇\s*%|퍼센트|비율/i.test(q) && window._qaRunTool) {
+                    // 📦 [2026-12-14 실측] "SAP에서 STELLAR MVD 완제품 재고 있어?" — 코드를 몰라 'AI 추론' 으로 끝났다. 완제품·제품 재고면 그 모델의 KTK PN(6자리)으로 바꿔 SAP 길로
+                    if (/완제품|제품\s*(재고|단가|가격)|세트\s*재고|\bset\b\s*재고/i.test(q) && inp) {
+                        try {
+                            var rf = await window._qaRunTool('qa_project_info', { q: q });
+                            var smf = rf && rf.ok && rf.data && String(rf.data.summary || '');
+                            var mdf = (q.match(/\b[A-Z]{2,4}\b/g) || []).filter(function (w) { return smf && new RegExp('모델 ' + w + ':').test(smf); })[0];
+                            var pns = {};
+                            (smf || '').split('\n').forEach(function (ln) { var mm = /^- 모델 ([^:]*): KTK PN (\d{6})/.exec(ln); if (mm && (!mdf || mm[1] === mdf)) pns[mm[2]] = 1; });
+                            var pl = Object.keys(pns);
+                            if (pl.length === 1) { window._qaFuOrigQ = q; inp.value = pl[0] + ' ' + (q.match(/재고|단가|가격|납기/) || ['재고'])[0] + ' 알려줘'; }
+                        } catch (e) { /* 원래 길로 */ }
+                    }
                     var MATK = { '패널': /^PANEL/i, '터치': /^(TSP|TOUCH)/i, '컨트롤러': /^TOUCH\s*CTRL/i, '보드': /^AD\s*BOARD/i, 'ad\s*bd': /^AD\s*BOARD/i, '컨버터': /^CONVERTER/i, '유리': /^(TSP\/GLASS|GLASS)/i, '글라스': /^(TSP\/GLASS|GLASS)/i };
                     var kk = Object.keys(MATK).find(function (k) { return new RegExp(k, 'i').test(q); });
                     if (kk) {

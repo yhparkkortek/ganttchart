@@ -557,8 +557,22 @@
             });
             if (!models.length) models.push({ model: '', KTKPN: pm.KTKPN || '', KTK모델명: pm.KTK모델명 || '', 고객모델명: pm.고객모델명 || '',
                                               프로젝트코드: pm.프로젝트코드 || '', 주요자재: matLine(td.projectMaterials) });
+            // 🏁 [2026-12-14 실측] "KASCADA27 PM 누구고 지금 무슨 단계야" — 단계 칸이 없다며 '비어 있음'. 마일스톤(실적이 지난 마지막 단계 · 다음 계획)으로 지금 단계를 계산
+            var stage = '';
+            try {
+                var ms = src.ms; if (!ms && src.open) { var cx = window._dgCollect ? window._dgCollect() : null; ms = cx && cx.milestones; }
+                if (ms && ms.plan) {
+                    var tday = day0(new Date()).getTime(), lastDone = null, nxt = null;
+                    (window.DOC_MILESTONES || []).forEach(function (m) {
+                        var pd0 = ms.plan[m.stage] || '', ad0 = ms.actual[m.stage] || '', pt0 = tsOf(pd0), at0 = tsOf(ad0);
+                        if (at0 && at0 <= tday) lastDone = { label: m.label, d: ad0 };
+                        else if (!nxt && ((pt0 && pt0 >= tday) || (at0 && at0 > tday))) nxt = { label: m.label, d: pd0 || ad0 };
+                    });
+                    stage = (lastDone ? '마지막으로 끝난 단계 ' + lastDone.label + '(실적 ' + lastDone.d + ')' : '끝난 단계 없음') + (nxt ? ' · 다음 ' + nxt.label + '(' + nxt.d + ')' : '') + ' — 프로젝트 개요 ▸ 마일스톤 실적·계획에서 계산';
+                }
+            } catch (e) { stage = ''; }
             return { project: src.label, open: !!src.open, 고객사: pm.고객사 || '', 팀: pm.팀 || pm.개발팀 || '',
-                     인치: pm.인치 || '', 담당자: members, 빈역할: emptyRoles, 모델: models };
+                     인치: pm.인치 || '', 담당자: members, 빈역할: emptyRoles, 모델: models, 단계: stage };
         });
         // 도구 결과는 글 한 덩어리로 — 행 표로 넘기면 담당자·자재 배열이 빠진다(rowsToText 는 평평한 칸만 싣는다)
         var L = [];
@@ -568,6 +582,7 @@
             var custP = String(p.고객사 || '').split('>')[0].trim();
             L.push('■ ' + p.project + (p.open ? ' (열린 프로젝트)' : ' (그 프로젝트 파일에서)') + ' · 고객사 ' + (custP || '-') + (String(p.고객사 || '').indexOf('>') > 0 ? ' (고객사>프로젝트명 칸: ' + p.고객사 + ')' : '') + ' · 팀 ' + (p.팀 || '-') + (p.인치 ? ' · ' + p.인치 + '"' : ''));
             L.push('담당자: ' + (p.담당자.length ? p.담당자.join(' / ') : '(비어 있음)'));
+            if (p.단계) L.push('개발 단계: ' + p.단계);
             // 👥 [2026-12-10 실측] "SHUFFLER 3.0 PM 이랑 HW 담당자 누구야" — PM 만 답하고 HW 는 말이 없었다(칸이 비어 있었다). 빈 역할을 적어 '비어 있다' 고 말하게
             if (p.빈역할 && p.빈역할.length) L.push('비어 있는 역할(프로젝트 개요 ▸ 멤버에 이름이 없음 — 물으면 "비어 있다" 고 답하라): ' + p.빈역할.join(', '));
             p.모델.forEach(function (m) {
