@@ -1486,7 +1486,7 @@
     // ── 🏁 마일스톤 — "다음 마일스톤 언제야" (2026-12-07 실측: JIRA 로 가서 issuetype=Milestone 400 으로 실패) ──
     //    열린 프로젝트는 문서 엔진 `_dgCollect`(저장값 먼저·화면 폴백), 다른 프로젝트는 그 파일의 tabData.summary.milestones.
     // [2026-12-14 사용자 요청] "각 단계 별 프로젝트 일정 요약 계획/완료/현황 구분" — '마일스톤' 이라는 말이 없어 메일 문장 모음으로 답했다 → 단계별 일정·단계 일정·개발 일정 요약도 마일스톤 표로
-    var MS_RE = /마일\s*스톤|milestone|단계\s*별\s*(프로젝트\s*)?(일정|스케줄|현황)|단계\s*일정|개발\s*(단계\s*)?일정\s*(요약|정리|현황)|프로젝트\s*일정\s*(요약|정리)/i;
+    var MS_RE = /마일\s*스톤|milestone|계획보다\s*늦게\s*끝난\s*단계|단계.{0,12}(평균|며칠)\s*(늦|지연)|지금\s*(어느|무슨)\s*단계|단계\s*별\s*(프로젝트\s*)?(일정|스케줄|현황)|단계\s*일정|개발\s*(단계\s*)?일정\s*(요약|정리|현황)|프로젝트\s*일정\s*(요약|정리)/i;
     window._qaMilestoneParse = function (q) {
         var s = String(q || '');
         if (!MS_RE.test(s) || s.length > 70 || window.QA_GANTT_DATES.judge.test(s)) return null;
@@ -1504,7 +1504,7 @@
         var L = ['🏁 **' + srcName(src) + '** ' + T('마일스톤', 'milestones') + (src.open ? '' : T(' (그 프로젝트 파일에서)', ' (from its file)')), '',
                  '| ' + T('단계', 'Stage') + ' | ' + T('계획', 'Plan') + ' | ' + T('실적', 'Actual') + ' | ' + T('현황', 'Status') + ' |', '|---|---|---|---|'];
         // 📋 [2026-12-14 사용자 요청 "각 단계 별 프로젝트 일정 요약 — 계획/완료/현황 구분"] 단계마다 현황 칸: 완료(실적 날이 지남)·▶ 다음·지연(계획 지났는데 끝나지 않음)·예정
-        var dd = function (x) { return Math.round(x / 86400000); };
+        var dDays = function (x) { return Math.round(x / 86400000); }, effSeq = [], lateDone = [];
         (window.DOC_MILESTONES || []).forEach(function (m) {
             var p = ms.plan[m.stage] || '', a = ms.actual[m.stage] || '', pt = tsOf(p), at = tsOf(a);
             // ⚠️ [2026-12-07 실측] 실적 칸에 **앞날 날짜**(예상일)를 적어 두는 프로젝트가 있다(STELLAR32 ES End 실적 2027-02-11).
@@ -1512,10 +1512,14 @@
             var done = !!at && at <= today;
             var isNext = !next && !done && ((pt && pt >= today) || (at && at > today));
             if (isNext) next = { label: m.label, ts: pt || at, date: p || a, fc: (at && at > today) ? a : '', noPlan: !p };
-            var stx = done ? T('✅ 완료', 'Done') + (pt && at > pt ? T(' (계획보다 ', ' (') + dd(at - pt) + T('일 늦게)', 'd late)') : '')
-                    : (pt && pt < today) ? T('⚠️ 지연 ', 'Late ') + dd(today - pt) + T('일', 'd') + (at ? T(' (실적 예정 ', ' (forecast ') + a + ')' : '')
-                    : isNext ? T('▶ 다음 (D-', 'Next (D-') + dd((pt || at) - today) + ')'
+            var stx = done ? T('✅ 완료', 'Done') + (pt && at > pt ? T(' (계획보다 ', ' (') + dDays(at - pt) + T('일 늦게)', 'd late)') : '')
+                    : (pt && pt < today) ? T('⚠️ 지연 ', 'Late ') + dDays(today - pt) + T('일', 'd') + (at ? T(' (실적 예정 ', ' (forecast ') + a + ')' : '')
+                    : isNext ? T('▶ 다음 (D-', 'Next (D-') + dDays((pt || at) - today) + ')'
                     : (pt || at) ? T('예정', 'Planned') : T('날짜 없음', 'No date');
+            // [2026-12-14 실측] SHUFFLER 3.0 ES End 실적 칸 예정일이 계획보다 252일 뒤인데 '예정' 으로만 보였다
+            if (!done && pt && at && at > pt + 86400000 * 3) stx += T(' · 예정일이 계획보다 ', ' · forecast ') + dDays(at - pt) + T('일 늦음', 'd later than plan');
+            if (done && pt && at > pt) lateDone.push({ label: m.label, d: dDays(at - pt) });
+            if (at || pt) effSeq.push({ label: m.label, ts: at || pt, d: a || p, kind: at ? (done ? T('실적', 'actual') : T('예정일', 'forecast')) : T('계획', 'plan') });
             L.push('| ' + (isNext ? '**▶ ' + m.label + '**' : m.label) + ' | ' + (p || '-') + ' | ' + (a ? a + (at > today ? T(' (예정)', ' (planned)') : '') : '-') + ' | ' + stx + ' |');
             if (pt) planSeq.push({ label: m.label, ts: pt, d: p });
         });
@@ -1523,6 +1527,12 @@
         // 🩺 [2026-12-11 실측] KGP-4 — PP End 계획(2028-09-30)이 PP Start(2028-11-06)보다 앞. 단계 순서대로 계획 날짜가 거꾸로면 알린다(사용자 요청 "오류를 발견하면 제안")
         var bad = [];
         for (var bi = 1; bi < planSeq.length; bi++) if (planSeq[bi].ts < planSeq[bi - 1].ts) bad.push(planSeq[bi].label + ' 계획(' + planSeq[bi].d + ')이 앞 단계 ' + planSeq[bi - 1].label + '(' + planSeq[bi - 1].d + ')보다 이릅니다');
+        // [2026-12-14 실측] STELLAR PP End 실적 칸 예정일(2027-02-09)이 PP Start(2027-03-11)·ES End(2027-02-11)보다 앞 — 계획만 보던 점검이 못 잡았다. 실적·예정일 기준 순서도 본다
+        for (var ei = 1; ei < effSeq.length; ei++) if (effSeq[ei].kind !== T('계획', 'plan') && effSeq[ei].ts < effSeq[ei - 1].ts) bad.push(effSeq[ei].label + ' ' + effSeq[ei].kind + '(' + effSeq[ei].d + ')이 앞 단계 ' + effSeq[ei - 1].label + ' ' + effSeq[ei - 1].kind + '(' + effSeq[ei - 1].d + ')보다 이릅니다');
+        if (lateDone.length) {
+            var sum0 = lateDone.reduce(function (t, x) { return t + x.d; }, 0), mx = lateDone.slice().sort(function (a, b) { return b.d - a.d; })[0];
+            L.push(T('⏱ 끝난 단계 중 계획보다 늦게 끝난 것 ' + lateDone.length + '개 — 평균 ' + Math.round(sum0 / lateDone.length) + '일 늦음 (가장 많이: ' + mx.label + ' ' + mx.d + '일)', '⏱ ' + lateDone.length + ' finished stages were late — avg ' + Math.round(sum0 / lateDone.length) + 'd (max ' + mx.label + ' ' + mx.d + 'd)'), '');
+        }
         if (bad.length) L.push(T('🩺 날짜 순서 점검: ', '🩺 Date order: ') + bad.join(' · ') + T(' — 프로젝트 개요 ▸ 마일스톤에서 확인해 주세요.', ' — please check the Summary milestones.'), '');
         if (next) {
             var dd = Math.round((next.ts - today) / 86400000);
@@ -1563,6 +1573,9 @@
         var today = day0(now || new Date()).getTime(), DAY = 86400000;
         var r = parsed.period ? rangeOf(parsed.period.id, now) : null;
         var lo = r ? r[0].getTime() : 0, hi = r ? r[1].getTime() : 0, rows = [], noMs = [], odd = [];
+        // [2026-12-14 실측] "내 프로젝트 전부 단계별 일정 현황" — Violet ADB 단종이 세 줄(같은 파일이 여러 번)로 나왔다 → 파일로 한 번만
+        var seenF = {};
+        srcs = srcs.filter(function (x) { var k = x.file || x.fileId || x.id || ''; if (!k) return true; if (seenF[k]) return false; seenF[k] = 1; return true; });
         srcs.forEach(function (src) {
             var ms = src.ms;
             if (!ms && src.open) { var ctx = window._dgCollect ? window._dgCollect() : null; ms = ctx && ctx.milestones; }
