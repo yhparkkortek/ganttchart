@@ -328,7 +328,7 @@
         }
         // 🏁 [2026-12-14 실측] "OBSIDIAN 27 다음 마일스톤 언제야"(→ ES End 2027-03-24) 다음 "그 단계까지 남은 내 업무" 가 열린 STELLAR 이번 주 업무를 냈다 —
         //    '그 단계·마일스톤까지' 는 앞 답의 '다음 마일스톤: X — 계획 날짜' 로 바꾸고, 앞 답이 한 프로젝트면 그 이름도 붙인다
-        var msRef = /(그|이|해당|다음)\s*(단계|마일스톤|milestone)\s*(까지|전까지|전에)/i.exec(q);
+        var msRef = /(그|이|해당|다음)\s*(단계|마일스톤|milestone)\s*(?:(?:으로|로|에)?\s*(?:들어가기|넘어가기|가기|진입하기|진입|넘어가)\s*)?(까지|전까지|전에)/i.exec(q);
         if (msRef) {
             var HM = window._ganttQaHistory || [], tm = [];
             for (var hm = HM.length - 1; hm >= 0 && HM[hm] && HM[hm].role !== 'user'; hm--) tm.unshift(String(HM[hm].text || ''));
@@ -341,6 +341,12 @@
                 var pre = pq.replace(/다음|마일스톤|milestone|단계|언제(야|예요|인가요)?|일정|날짜|알려\s*줘|은|는|[?？]/gi, ' ').replace(/\s+/g, ' ').trim();
                 pre = pre ? pre + ' ' : '';
                 return { q: (pre + q.replace(msRef[0], nx[0].d + '까지 마감')).replace(/마감\s*남은/, '마감').trim() };
+            }
+            // 🏁 [2026-12-14 실측] "STELLAR 다음 단계 들어가기 전에 꼭 끝내야 할 업무" — 앞 답이 마일스톤이 아니면 프로젝트 점검 목록으로 일반론이 됐다.
+            //    '다음 단계 … 전에' 면 마일스톤 길('다음 마일스톤까지 남은 업무')로 — 다음 마일스톤 날짜까지 마감인 끝나지 않은 업무
+            if (!nx.length && msRef[1] === '다음') {
+                var rest0 = q.replace(msRef[0], ' ').replace(/꼭|반드시|먼저|끝내야\s*할|해야\s*할|처리해야\s*할|마쳐야\s*할|업무|일|것|거|뭐야|뭐|있어|알려\s*줘|[?？]/g, ' ').replace(/\s+/g, ' ').trim();
+                return { q: (rest0 ? rest0 + ' ' : '') + '다음 마일스톤까지 남은 업무' };
             }
         }
         // ⏳ [2026-12-14 실측] "GABJO JIRA 열린 이슈 몇 개야"(줄마다 날짜) 다음 "그 중 제일 오래된 거" 가 날짜가 가장 늦은 GABJO-1 을 냈다 —
