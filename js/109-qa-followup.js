@@ -134,6 +134,21 @@
         //    '그 자재·부품·코드·품목' 은 앞 답의 6자리 자재코드(굵게 쓴 것 먼저, 하나뿐일 때)로 바꿔 쓴다 → "131769 재고 얼마야" 는 SAP 재고 조회로
         // 🪐 [2026-12-14 실측] "SHUFFLER 4.3 JIRA 열린 이슈 중 가장 급한 거"(→ GABKH-2) 다음 "그 이슈 담당자한테 보낼 메일 초안" 이 내 이슈 카드 9장을 훑었다 —
         //    '그·이·해당 이슈' 는 앞 답의 JIRA 키(굵게 쓴 것 먼저, 하나뿐일 때)로 바꾼다
+        // 🏁 [2026-12-14 실측] "OBSIDIAN 27 다음 마일스톤 언제야"(→ ES End 2027-03-24) 다음 "그 단계까지 남은 내 업무" 가 열린 STELLAR 이번 주 업무를 냈다 —
+        //    '그 단계·마일스톤까지' 는 앞 답의 '다음 마일스톤: X — 계획 날짜' 로 바꾸고, 앞 답이 한 프로젝트면 그 이름도 붙인다
+        var msRef = /(그|이|해당|다음)\s*(단계|마일스톤|milestone)\s*(까지|전까지|전에)/i.exec(q);
+        if (msRef) {
+            var HM = window._ganttQaHistory || [], tm = [];
+            for (var hm = HM.length - 1; hm >= 0 && HM[hm] && HM[hm].role !== 'user'; hm--) tm.unshift(String(HM[hm].text || ''));
+            var tmx = tm.join('\n'), nx = [], rm2 = /다음 마일스톤:\s*\*\*([^*]+)\*\*\s*—\s*계획\s*(20\d\d-\d\d-\d\d)/g, mm2;
+            while ((mm2 = rm2.exec(tmx))) nx.push({ st: mm2[1], d: mm2[2] });
+            if (nx.length === 1) {
+                var pjs = (tmx.match(/🏁 \*\*([^*]+)\*\* 마일스톤/g) || []).map(function (x) { return x.replace(/🏁 \*\*|\*\* 마일스톤/g, ''); });
+                var pre = '';
+                if (pjs.length) { var blk = tmx.split(/🏁 \*\*/).filter(function (b) { return b.indexOf('다음 마일스톤: **' + nx[0].st) >= 0; })[0] || ''; pre = (blk.split('**')[0] || '').split(' · ').pop().replace(/\.json$/, '') + ' '; }
+                return { q: (pre + q.replace(msRef[0], nx[0].d + '까지 마감')).replace(/마감\s*남은/, '마감').trim() };
+            }
+        }
         var isRef = /(그|이|저|위|해당)\s*(이슈|지라\s*이슈|jira\s*이슈|티켓)/i.exec(q);
         if (isRef && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
             // 앞 답은 말풍선 여럿(글 + 칩 표 + 그림)이다 — 마지막 사람 말 뒤의 답 말풍선을 다 모아 본다(마지막 것만 보면 칩 표의 키 3개라 못 골랐다)
@@ -662,7 +677,8 @@
                     inp.value = res.q;
                 }
                 // ✉️ [2026-12-14 실측] "GABKH-2 이슈 담당자한테 보낼 메일 초안" 이 보고자(전찬호) 이름으로 서명된 초안을 냈다 — 메일 초안은 '보내는 사람 = 나' 를 붙여 보낸다
-                if (inp && /메일|이메일|mail/i.test(inp.value) && /초안|써\s*줘|작성|답장|회신/.test(inp.value) && !/보내는\s*사람|발신자|서명/.test(inp.value)) {
+                // [같은 날 실측] "STELLAR 이번 주 받은 메일 중 회신 안 한 거"(조회)에도 붙어 0통 — 쓰는 말(초안·써 줘·작성)이 있을 때만, 회신 '안 한·했는지' 는 조회
+                if (inp && /메일|이메일|mail/i.test(inp.value) && /초안|써\s*줘|작성해|작성\s*해\s*줘|(답장|회신)\s*(써|작성|보내|초안)/.test(inp.value) && !/안\s*한|안한|했는지|없는|몇\s*(통|건)/.test(inp.value) && !/보내는\s*사람|발신자|서명/.test(inp.value)) {
                     var meN = (window.getActiveUserName && window.getActiveUserName()) || (window._dailyMyNames ? (Object.keys(window._dailyMyNames() || {}).filter(function (n) { return /[가-힣]/.test(n); })[0] || '') : '');
                     if (meN && !/비로그인/.test(meN)) { if (!window._qaFuOrigQ) window._qaFuOrigQ = q; inp.value = inp.value.trim() + T(' (보내는 사람은 나 — ' + meN + ', 서명도 ' + meN + ')', ' (sender is me — ' + meN + ')'); }
                 }

@@ -72,10 +72,14 @@
     };
 
     function day0(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+    function pad2(v) { v = String(v); return v.length < 2 ? '0' + v : v; }
     function rangeOf(id, now) {
         var t = day0(now || new Date()), DAY = 86400000;
         var mon = new Date(t.getTime() - ((t.getDay() + 6) % 7) * DAY);    // 월~일(주간보고·리뷰와 같은 주)
         var wm = /^until(n?)wd(\d)$/.exec(String(id || ''));
+        // 📌 [2026-12-14] "2027-03-24까지" — 적힌 날짜까지(앞 답의 마일스톤 날짜를 이어받는 꼬리 질문이 이 모양으로 온다)
+        var dm = /^date:(\d{4})-(\d{2})-(\d{2})$/.exec(String(id || ''));
+        if (dm) { var dd = new Date(+dm[1], +dm[2] - 1, +dm[3]); return [t, dd < t ? t : dd]; }
         if (wm) { var endD = new Date(mon.getTime() + ((wm[1] ? 7 : 0) + parseInt(wm[2], 10)) * DAY); if (endD < t) endD = new Date(endD.getTime() + 7 * DAY); return [t, endD]; }
         switch (id) {
             case 'today': return [t, t];
@@ -139,6 +143,8 @@
         if (kind.id === 'todo' && /정리|요약|분석|챙길|우선순위|계획/.test(s)) return null;   // "다음 주 할 일 정리해줘" 는 주간 돌아보기 도구가 정리한다
         var fresh = /새로\s*(생긴|들어온|올라온)|새로운|신규|새로\s*생|new\b/i.test(s);   // 새로 생긴 = 시작일이 그 기간 안
         var per = P.periods.find(function (p) { return p.re.test(s); });
+        var exD = !per && /(20\d\d)-(\d{1,2})-(\d{1,2})\s*까지/.exec(s);
+        if (exD) { var exS = exD[1] + '-' + pad2(exD[2]) + '-' + pad2(exD[3]); per = { id: 'date:' + exS, re: /20\d\d-\d{1,2}-\d{1,2}/, ko: exS + '까지', en: 'until ' + exS }; }
         // [2026-12-11 실측] "STELLAR 이번 주 결정해야 할 것" — 머리말은 '이번 주(12/7~12/13)' 인데 10월 요청부터 나왔다. 결정·요청 대기는 지금 상태라 기간을 안 쓰고 최근 것부터
         if (kind.id === 'decision' && per && !fresh) { per = null; if (!order) order = 'new'; }
         if (!per && kind.id !== 'late' && kind.id !== 'blocked' && kind.id !== 'decision' && kind.id !== 'issue' && kind.id !== 'pinned') return null;       // "마감 업무" 만으론 기간을 모른다 — 지어내지 않는다
@@ -151,6 +157,7 @@
         var rest = s;
         [P.periods.map(function (x) { return x.re; }), P.kinds.map(function (x) { return x.re; })].forEach(function (list) { list.forEach(function (re) { rest = rest.replace(new RegExp(re.source, 'gi'), ' '); }); });
         if (person) rest = rest.split(person).join(' ');
+        rest = rest.replace(/20\d\d-\d{1,2}-\d{1,2}/g, ' ');
         var kwToks = rest.replace(/[?？!.,~·]/g, ' ').split(/\s+/).map(function (w) { var w2 = w.replace(/(에서|으로|로|과|와|의|을|를|이|가|은|는|도|만|관련|관련된|쪽)$/, ''); return w2.length >= 2 ? w2 : w; })
             .filter(function (w) { return w && (w.length >= 2 || /^[A-Za-z0-9]$/.test(w)) && !(window.QA_GANTT_DATES.kwStop || /^$/).test(w) && !(window.QA_GANTT_DATES.kwStopVerb || /^$/).test(w); });
         // 👤 [2026-12-08 실측] "임희철 이번 주 마감 업무" — '담당' 같은 말이 없어 사람으로 못 알아보고 찾을 말로 썼다(0건). 남은 말이 주소록 이름이면 그 사람
