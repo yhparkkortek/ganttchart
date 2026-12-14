@@ -164,7 +164,7 @@
             if (alt && typeof alt === 'string' && !/일일보고가 없습니다/.test(alt)) return T('ℹ️ 이번 주(' + range + ')에는 아직 쓴 일일보고가 없어 **지난주**를 보여 드립니다.\n\n', 'No reports this week yet — showing last week.\n\n') + alt;
         }
         // 일일보고가 없으면 간트에서 그 사람의 그 기간 업무로(메일 업무 포함, js/99) — 바꾼 질문을 돌려준다
-        if (!rows.length && /막힌|막혀|막혔|이슈|문제/.test(q)) return { fallbackQ: nm + ' 막힌 업무' };   // 막힌 일을 물었으면 간트의 막힌 일·[문제점]
+        if (!rows.length && /막힌|막혀|막혔|이슈|문제/.test(q)) return { fallbackQ: nm + ' ' + label + ' 막힌 업무' };   // [2026-12-14 실측] 기간을 빼고 넘겨 "조익현 이번 주 막힌 일" 이 21일치 30건이었다   // 막힌 일을 물었으면 간트의 막힌 일·[문제점]
         if (!rows.length && !/오늘|어제/.test(q)) return { fallbackQ: nm + ' ' + label + ' 업무 일정' };
         if (!rows.length) return '🧑‍💼 **' + nm + ' ' + label + '(' + range + ') ' + T('업무 리뷰', 'work review') + '** — ' + T('그 기간에 이 앱 일일보고가 없습니다(작성한 날 0일). 간트 업무로 보려면 "' + nm + ' 담당 업무" 로 물어 주세요.', 'No daily reports in that period.');
         var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };

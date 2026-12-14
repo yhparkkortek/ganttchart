@@ -7121,6 +7121,8 @@ ${docsJson}`;
         //    포함되도록 합성 문구를 고름 — 예: 단일 자재 저장 의도는 실제로는 open_document가
         //    다운로드+열기를 같이 하므로 "열어줘"로 합성).
         let sapDocQuestion = question;
+        // [2026-12-14 실측] "전자결재 문서(…docId 224314) 결재선" 이 SAP 자재 224314 문서 목록 조회로 샜다 — 결재·기안·그룹웨어 문서 질문은 SAP 문서 처리기 전부 건너뛴다
+        if (/전자결재|결재선|결재\s*문서|기안|그룹웨어|상신|docId/i.test(question)) sapDocQuestion = '';
         if (window._ganttQaSapDocClarify) {
             const clarify = window._ganttQaSapDocClarify;
             const replyText = question.trim();
