@@ -436,14 +436,9 @@
         } finally { _opening = false; }
     }
     window._pboardGo = function (n) { var x = _rows[n]; if (x) return openTask(x.project, x.name, x.idx); };
-    // 노트 줄 — 연결된 간트 업무로. 손으로 적은 업무는 노트를 고치는 창(남의 것은 열람 창)
-    window._pboardNote = function (n) {
-        var x = _notes[n]; if (!x) return;
-        if (x.it.project && !x.it.manual) return openTask(x.it.project, x.it.name, x.it.rowIdx);
-        if (!S.who) return window._pboardEdit(x.date);
-        window._pboardViewNote(x.date);
-    };
-    window._pboardEdit = function (date) { if (window.dailyOpenModal) window.dailyOpenModal(date || ymd(new Date())); };
+    // 노트 줄 = 그 날 일일 노트로(남의 것은 열람 창) · `G` 칩 = 간트의 그 업무로(2026-12-14 사용자 요청)
+    window._pboardNote = function (n) { var x = _notes[n]; if (x) window._pboardDay(x.date); };
+    window._pboardNoteGantt = function (n) { var x = _notes[n]; if (x) return openTask(x.it.project, x.it.name, x.it.rowIdx); };
 
     function noteCard() {
         var title = S.who ? T('오늘 노트', "Today's notes") : T('오늘 내 노트', "Today's notes");
@@ -464,10 +459,10 @@
         var rows = function (list) {
             return grouped('note', list, function (l) { return bare(l.it.project); }, function (l) {
                 var n = _notes.push({ it: l.it, date: l.date }) - 1, linked = l.it.project && !l.it.manual;
-                return '<div class="pb-row pb-click" onclick="window._pboardNote(' + n + ')" title="' + esc((l.it.name || '') + ' — ' + l.text + '\n' + (linked ? T('누르면 간트의 그 업무로', 'Open the task') : T('누르면 노트로', 'Open the note'))) + '">'
+                return '<div class="pb-row pb-click" onclick="window._pboardNote(' + n + ')" title="' + esc((l.it.name || '') + ' — ' + l.text + '\n' + T('누르면 일일 노트로', 'Open the daily note')) + '">'
                     + (l.key ? '<span class="pb-tag pb-tag-' + l.key + '">' + esc(TAG[l.key]) + '</span>' : '')
                     + '<span class="pb-name"><b>' + esc(l.it.name || '') + '</b> ' + esc(l.text) + '</span>'
-                    + (S.who ? '' : '<button type="button" class="pb-edit" data-d="' + esc(l.date) + '" onclick="event.stopPropagation(); window._pboardEdit(this.dataset.d)" title="' + esc(T('내 노트 고치기', 'Edit my note')) + '">✏️</button>')
+                    + (linked ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pboardNoteGantt(' + n + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button>' : '')
                     + '</div>';
             }, C.rows);
         };

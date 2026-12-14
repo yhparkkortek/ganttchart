@@ -324,7 +324,7 @@ f.onload = async function () {
     await pickScope('내 모든 프로젝트');
     chk(txt('#pb-scope') === '모든 프로젝트 ▾' && grp('due').length === 2, '다시 모든 프로젝트 — ' + grp('due'));
 
-    // 노트 줄 → 연결된 업무, ✏️ → 노트 고치기
+    // 노트 줄 → 그 날 일일 노트, G 칩 → 연결된 간트 업무
     var writes = [], opened3 = [], keepLoad = W.dailyLoad;
     W.dailyOpenModal = function (d) { writes.push(d); };
     W.dailyLoad = async function (d) { return d === yk ? { key: 'me1', date: d, items: [{ name: '샘플 2차 제작 일정 확정', project: 'LNW_ALPHA_27.0', next: '업체 회신', issue: '' }, { name: '손으로 적은 일', manual: true, project: 'LNW_ALPHA_27.0', next: '정리' }] } : null; };
@@ -334,12 +334,12 @@ f.onload = async function () {
     W.executeLoadFile = async function (id, name) { opened3.push(name); W.globalData = proj['LNW_ALPHA_27.0']; };
     jumped.length = 0;
     var noteRow = function (re) { return [].slice.call(D.querySelectorAll('#pb-note .pb-row')).filter(function (x) { return re.test(x.textContent); })[0]; };
-    noteRow(/업체 회신/).querySelector('.pb-edit').click(); await sleep(200);
-    chk(writes.length === 1 && writes[0] === yk && !opened3.length, '✏️ 는 노트 고치기 창 — ' + writes);
-    noteRow(/손으로 적은/).click(); await sleep(300);
-    chk(writes.length === 2 && !opened3.length, '손으로 적은 업무는 노트 창으로');
-    noteRow(/업체 회신/).click(); await sleep(900);
-    chk(opened3.join() === 'LNW_ALPHA_27.0.json' && jumped.join() === '2', '노트 줄을 누르면 연결된 업무로 — ' + opened3 + ' / ' + jumped);
+    chk(!noteRow(/손으로 적은/).querySelector('.pb-g') && !!noteRow(/업체 회신/).querySelector('.pb-g') && noteRow(/업체 회신/).querySelector('.pb-g').textContent === 'G' && !D.querySelector('#pb-note .pb-edit'), '간트에 연결된 업무에만 G 칩(연필 없음)');
+    noteRow(/업체 회신/).click(); await sleep(1200);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-daily' && W._dailyTabDate === yk && W._dailyView === 'day' && !opened3.length && !writes.length, '노트 줄을 누르면 그 날 일일 노트로 — ' + D.querySelector('.tab-panel.active').id + ' ' + W._dailyTabDate);
+    W.switchTab('planner'); await sleep(900);
+    noteRow(/업체 회신/).querySelector('.pb-g').click(); await sleep(900);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && opened3.join() === 'LNW_ALPHA_27.0.json' && jumped.join() === '2', 'G 칩을 누르면 간트의 그 업무로 — ' + opened3 + ' / ' + jumped);
     W.globalData = keepGd; W.dailyLoad = keepLoad; W.switchTab('planner'); await sleep(900);
 
     // 👀 다른 사람 상황판(읽기 전용)
