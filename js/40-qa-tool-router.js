@@ -64,7 +64,7 @@
 
     // 📇 조회 결과 행에서 **늘 AI 에 싣는 칸**(rowsToText) — 이름·제목만 넘기면 연락처·장소·시간이 빠졌다.
     window.QA_ROW_DETAIL_KEYS = window.QA_ROW_DETAIL_KEYS ||
-        ['position', 'email', 'mobile', 'tel', 'phone', 'asset', 'item', 'end', 'location', 'place', 'apprStatus'];
+        ['position', 'email', 'mobile', 'tel', 'phone', 'asset', 'item', 'end', 'location', 'place', 'apprStatus', 'telegram'];
 
     // ⚡ 말만으로 어느 조회인지 분명한 질문은 AI 가 고르기 전에 코드가 먼저 조회한다(_qaToolLoop 첫머리).
     //    re 가 맞는 줄마다 한 번씩. AI 는 그 결과를 보고 답하거나 더 조회한다.
