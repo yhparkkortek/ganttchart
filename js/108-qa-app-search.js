@@ -152,7 +152,7 @@
                 var hay = c.text.toLowerCase();
                 if ((c.text.match(/@/g) || []).length >= 2) return;   // 메일 머리(받는 사람 목록) 조각
                 var got2 = terms.filter(function (t) { return hitTerm(hay, t); });
-                var summary = /^📘/.test(c.where);
+                var summary = /^(📘|📝)/.test(c.where);   // 개요·개발 의뢰서는 '칸 이름: 값' 한 줄이라 한 낱말만 맞아도 싣는다(예상판매가)
                 if (got2.length < (summary ? 1 : need)) return;
                 var key = (src.label || '') + '|' + hay.replace(/[^a-z0-9가-힣]/g, '').slice(0, 120);
                 if (seen[key]) { seen[key].dup++; return; }
