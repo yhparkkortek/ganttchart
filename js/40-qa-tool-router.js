@@ -117,6 +117,7 @@
         // [2026-12-14 실측] "KONAMI KGP-4 다음 단계 준비하려면 어떤 문서가 필요해?" — 일반 지식 추론(CAS·신뢰성 성적서…)만 냈다. 그 프로젝트의 다음 단계와 문서 작성 현황을 먼저 본다
         { re: /(다음|이번|그)\s*단계.{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*단계/, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
         { re: /(다음|이번|그)\s*단계.{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*단계/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
+        { re: /(parts|파츠|부품\s*라이브러리|주요\s*자재).{0,25}(채울|채워|채우|메울)|(고객\s*사양|spec|스펙).{0,25}(채울|채워|채우).{0,15}(parts|라이브러리|주요\s*자재)/i, id: 'qa_mat_spec_preview', args: {} },
         { re: /라벨.{0,15}도안.{0,15}(등록|없는|안\s*된|빠진|누락)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
@@ -2123,6 +2124,12 @@
                 + '"지원 해상도 몇 개", "EDID 체크섬" 은 이걸 써라(Project list 의 패널 해상도가 아니다).',
             local: '_qaProjectResolution', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(모델·프로젝트 이름)' } ]
+        },
+        {
+            id: 'qa_mat_spec_preview', mode: 'read',
+            title: '주요자재 → PARTS 라이브러리로 고객 사양 채울 칸 미리보기',
+            desc: '열린 프로젝트 모델 카드의 주요자재(패널·AD BD·컨버터·터치)를 팀 PARTS 라이브러리에서 찾아, 고객 사양(Customer SPEC)의 빈 칸 중 채울 수 있는 칸과 값을 미리 보여 준다(쓰지 않음). "PARTS 로 채울 수 있는 것", "주요자재로 사양 채우기" 질문.',
+            local: '_qaMatToSpecPreview', pick: null, params: []
         },
         {
             id: 'qa_doc_status', mode: 'read',

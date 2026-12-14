@@ -302,6 +302,8 @@
      */
     window.matToSpecApply = async function (mi, cat, opts) {
         opts = opts || {};
+        // 🔎 [2026-12-14] dryRun — AI 문답 "PARTS 라이브러리로 채울 수 있는 거" 미리보기: 쓰지 않고 채울 칸(res.would)만 돌려준다
+        if (opts.dryRun) opts.quiet = true;
         var SRC = (window.MAT_TO_SPEC_SOURCES || {})[cat];
         if (!SRC) return { ok: false, reason: 'unknown_category' };
         var kindName = _t(SRC.ko, SRC.en);
@@ -345,12 +347,13 @@
 
         // 지금 보는 모델이면 화면이 진실이다 — 먼저 화면 → 데이터(자동저장이 쓰는 그 함수)
         var active = (window.bsActiveUnit ? window.bsActiveUnit() : '') === unit;
-        if (active) {
+        res.would = [];
+        if (active && !opts.dryRun) {
             try { if (window.collectTabData) window.collectTabData(); else if (window.bsCommitCurrent) window.bsCommitCurrent(); }
             catch (e) { console.warn('[panel→spec collect]', e); }
             if (window.bsSyncAlias) { try { window.bsSyncAlias(); } catch (e) { /* 〃 */ } }
         }
-        if (window._bsEnsureExtraItems && active) { try { window._bsEnsureExtraItems(); } catch (e) { /* 〃 */ } }
+        if (window._bsEnsureExtraItems && active && !opts.dryRun) { try { window._bsEnsureExtraItems(); } catch (e) { /* 〃 */ } }
         td.briefSpecByUnit = td.briefSpecByUnit || {};
         var rows = active ? td.briefSpec : td.briefSpecByUnit[unit];
         if (!Array.isArray(rows) || !rows.length) {
@@ -358,7 +361,7 @@
             say(_t('🖥 ' + (unit || '이 모델') + ' 의 Customer SPEC 표가 비어 있어 채울 항목이 없습니다.', '🖥 Customer SPEC of ' + (unit || 'this model') + ' is empty.'), 'warning');
             return res;
         }
-        var last = _fillStore(unit);
+        var last = opts.dryRun ? Object.assign({}, _fillStore(unit)) : _fillStore(unit);
         var needRepaint = false;
         (SRC.maps() || []).forEach(function (map) {
             var key = map.spec[0];
@@ -371,6 +374,7 @@
             if (cur === v) { last[key] = v; return; }
             var mine = last[key] && cur === last[key];
             if (!_isNone(cur) && !mine) { res.kept.push(key); return; }
+            if (opts.dryRun) { res.would.push({ key: key, v: v, cur: cur }); return; }
             row.modelA = v;
             last[key] = v;
             res.filled.push(key);
@@ -384,6 +388,7 @@
                 if (!(fin && fin.value)) tr.style.display = '';   // 빈 줄이라 숨어 있던 것을 드러낸다(사람이 숨긴 줄은 그대로)
             }
         });
+        if (opts.dryRun) { res.ok = true; res.via = hit.via || ''; return res; }
         if (!active) td.briefSpecByUnit[unit] = rows;
         if (needRepaint && window.populateTabData) { try { window.populateTabData(); } catch (e) { console.warn('[panel→spec repaint]', e); } }
         if (res.filled.length) {
@@ -471,6 +476,29 @@
         ref.parentNode.insertBefore(b, ref.nextSibling);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _mountBtn); else _mountBtn();
+    // 🔎 [2026-12-14 실측] "LANDMARK 고객 사양 빈 항목 중 PARTS 라이브러리로 채울 수 있는 거" — 크기로 패널을 짐작했다.
+    //    열린 프로젝트의 모델 카드 주요자재 × 구분마다 matToSpecApply 를 dryRun 으로 돌려 '채울 칸' 만 모은다(쓰기 0, AI 0)
+    window._qaMatToSpecPreview = async function () {
+        var td = _td(), models = td.projectModels || [], cats = Object.keys(window.MAT_TO_SPEC_SOURCES || {}), L = [], n = 0;
+        if (!models.length) return { count: 0, summary: '열린 프로젝트에 모델 카드(프로젝트 개요 ▸ 프로젝트 모델)가 없어 주요자재를 알 수 없습니다.' };
+        for (var mi = 0; mi < models.length; mi++) {
+            for (var ci = 0; ci < cats.length; ci++) {
+                var r; try { r = await window.matToSpecApply(mi, cats[ci], { dryRun: true }); } catch (e) { r = null; }
+                if (!r || r.reason === 'no_panel' || r.reason === 'unknown_category') continue;
+                var head = '- [' + (r.unit || ('모델 #' + (mi + 1))) + '] ' + cats[ci] + ' ' + (r.panel || '');
+                if (r.reason === 'not_in_library') { L.push(head + ' — PARTS 라이브러리에 없음(주요자재 🔍 로 먼저 등록)'); continue; }
+                if (!r.ok) { L.push(head + ' — 확인 못 함(' + r.reason + ')'); continue; }
+                n += (r.would || []).length;
+                L.push(head + (r.via ? ' (라이브러리 ' + r.via + ')' : '') + ' → 채울 칸 ' + (r.would || []).length
+                    + ((r.would || []).length ? ': ' + r.would.map(function (w) { return w.key + ' = ' + w.v; }).join(' · ') : '')
+                    + (r.kept.length ? ' · 사람이 적은 칸 그대로 ' + r.kept.length : '') + (r.missing.length ? ' · 표에 없는 항목 ' + r.missing.join(', ') : ''));
+            }
+        }
+        var name = (window.projectMeta || {}).프로젝트명 || window.currentDriveFileName || '';
+        return { count: n, summary: '🧩 ' + name + ' — 주요자재 → PARTS 라이브러리로 고객 사양에 채울 수 있는 칸 ' + n + '개(미리보기, 아직 안 씀)\n' + (L.join('\n') || '- 주요자재가 적힌 구분이 없습니다.')
+            + '\n\n채우려면 고객 사양 화면 헤더의 [🧩 주요자재에서 채우기] 를 누르세요(빈 칸·앱이 쓴 칸만 바뀝니다). 열린 프로젝트만 볼 수 있습니다.' };
+    };
+
     window.panelToSpecApply = function (mi, opts) { return window.matToSpecApply(mi, 'PANEL', opts); };
 
     // 사람이 PANEL·AD BOARD… 칸을 바꿨을 때만 — capture 단계(인라인 onchange 가 표를 다시 그리기 전)에 어느 모델인지 잡아 둔다
