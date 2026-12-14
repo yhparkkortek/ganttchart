@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📚 업무 플래너 — 메뉴 하나 · 화면 전환 · 날짜 이어주기 (js/78 · js/93)</title></head><body style="margin:0">
+<!-- 📚 [2026-12-14] 진짜 kortek_pm.html. 가짜는 일일 노트 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad`·`dailyLoadDay`)와
+     이슈 카드 창 열기(`wbOpen` — 호출 횟수만) 뿐. 사람이 누르듯 사이드바·헤더 드롭다운을 click() 한다.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1366,768
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/planner-menu.html → <pre id="out"> (마지막 줄 N/M)
+     ?w=1280 · ?w=1920 로 폭 바꾸기, ?shot=daily|calendar 는 화면 캡처용 -->
+<iframe id="f" src="../kortek_pm.html?planner=1" style="border:0;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var q = new URLSearchParams(location.search), VW = +(q.get('w') || 1366), VH = +(q.get('h') || 768), SHOT = q.get('shot');
+var f = document.getElementById('f'); f.style.width = VW + 'px'; f.style.height = VH + 'px';
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    ['gantt_report_view', 'gantt_planner_order_v1'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
+    W._currentLang = 'ko'; if (W._applyPageTitles) W._applyPageTitles();
+    W._appUserKey = 'me1'; W.DAILY_SCAN.otherProjects = false;
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function (d) { return { key: 'me1', date: d, dayType: 'work', files: [], items: [] }; };
+    var cardOpens = 0; W.wbOpen = async function () { cardOpens++; };
+
+    var $ = function (s) { return D.querySelector(s); };
+    var visible = function (el) { return !!(el && el.getClientRects().length); };
+    var item = function (t) { return $('#app-sidebar .sb-item[data-tab="' + t + '"]'); };
+    var active = function () { return (D.querySelector('.tab-panel.active') || {}).id; };
+    var pick = async function (cur, key) {
+      D.getElementById('rpt-view-trigger-' + cur).click();
+      var it = D.querySelector('#rpt-view-dropdown-' + cur + ' [data-dd-id="' + key + '"]')
+        || Array.prototype.filter.call(D.querySelectorAll('#rpt-view-dropdown-' + cur + ' > div'), function (x) { return x.outerHTML.indexOf("_planner.pick('" + key + "')") >= 0; })[0];
+      if (!it) throw new Error('드롭다운에 ' + key + ' 없음 (' + cur + ')');
+      it.click(); await sleep(250);
+    };
+
+    W.switchTab('gantt'); await sleep(200);
+    // ① 메뉴
+    var wk = item('weekly');
+    chk(visible(wk) && wk.querySelector('.sb-label').textContent === '업무 플래너', '사이드바에 `업무 플래너` 한 항목 — ' + (wk && wk.textContent.trim()));
+    chk(!visible(item('daily')) && !visible(item('calendar')) && !visible(item('psummary')), '일일·캘린더·리뷰 항목은 숨김');
+    var side = D.getElementById('app-sidebar').textContent;
+    chk(side.indexOf('보고') < 0, '사이드바에 `보고` 글자 없음');
+
+    // ② 처음 누르면 캘린더 + 하위 메뉴
+    wk.click(); await sleep(300);
+    chk(active() === 'tab-calendar', '처음 누르면 캘린더 — ' + active());
+    chk(wk.classList.contains('active'), '캘린더가 열려 있어도 플래너 항목이 켜짐');
+    var subs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-item'), function (x) { return x.getAttribute('data-sub-id'); });
+    chk(subs.join(',') === 'daily,weekly,calendar,psummary,cards', '하위 메뉴 5개(일일·주간·캘린더·리뷰·이슈 카드) — ' + subs.join(','));
+    var labs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-label'), function (x) { return x.textContent.trim(); });
+    chk(labs.join('|') === '일일 노트|주간 정리|캘린더|프로젝트 리뷰|이슈 카드', '하위 메뉴 이름 — ' + labs.join('|'));
+
+    // ③ 헤더 드롭다운으로 오가기 — 네 화면 모두 제목이 고르기 버튼
+    ['daily', 'weekly', 'calendar', 'psummary'].forEach(function (t) {
+      chk(!!D.getElementById('rpt-view-trigger-' + t) && !D.querySelector('#tab-' + t + ' .concept-header-box h2'), t + ' 헤더 제목 = 고르기 드롭다운');
+    });
+    await pick('calendar', 'daily'); chk(active() === 'tab-daily', '드롭다운: 캘린더 → 일일 노트');
+    chk(/일일 노트/.test(D.getElementById('rpt-view-trigger-daily').textContent), '일일 화면 제목 `일일 노트`');
+    chk(/내 노트 쓰기/.test(D.getElementById('daily-write-btn').textContent), '단추 `내 노트 쓰기`');
+    var cardsBefore = cardOpens; await pick('daily', 'cards');
+    chk(cardOpens === cardsBefore + 1 && active() === 'tab-daily', '드롭다운: 이슈 카드 = 창 열기(페이지는 그대로)');
+
+    // ④ 날짜 이어주기
+    W._dailyView = 'day'; W._dailyTabDate = '2026-09-17'; W.dailyRenderTab(); await sleep(200);
+    await pick('daily', 'weekly');
+    chk(W.wrBaseDate && W.wrBaseDate.getMonth() === 8 && W.wrBaseDate.getDate() === 17, '일일 9/17 → 주간이 그 주 — ' + (W.wrBaseDate && W.wrBaseDate.toDateString()));
+    chk(/9/.test(D.getElementById('tab-weekly').textContent), '주간 화면이 9월 주를 그림');
+    await pick('weekly', 'calendar');
+    chk(W.calState.year === 2026 && W.calState.month === 8, '주간 → 캘린더가 9월 — ' + W.calState.year + '-' + (W.calState.month + 1));
+    await pick('calendar', 'daily');
+    chk(W._dailyTabDate === '2026-09-17', '캘린더를 거쳐 와도 9/17 그대로(1일로 안 밀림) — ' + W._dailyTabDate);
+    await pick('daily', 'calendar'); W.calChangeMonth(-1); await sleep(150);
+    await pick('calendar', 'daily');
+    chk(W._dailyTabDate === '2026-08-01', '캘린더에서 8월로 넘기고 오면 8월 — ' + W._dailyTabDate);
+    await pick('daily', 'calendar'); W.calShowDayPopup('2026-08-21'); await sleep(100);
+    var pop = D.getElementById('cal-day-popup'); if (pop) pop.style.display = 'none';
+    await pick('calendar', 'daily');
+    chk(W._dailyTabDate === '2026-08-21', '캘린더에서 누른 날짜로 일일 노트 — ' + W._dailyTabDate);
+    await pick('daily', 'calendar'); W.calSetViewMode('week'); await sleep(150);
+    var ws = new Date(W.calState.weekStart);
+    chk(ws.getMonth() === 7 && ws.getDate() === 16, '캘린더 주 보기 = 8/21 이 든 주(8/16~) — ' + ws.toDateString());
+    W.calChangePeriod(1); await sleep(150); await pick('calendar', 'daily');
+    chk(W._dailyTabDate === '2026-08-24', '다음 주로 넘기고 오면 그 주 월요일 — ' + W._dailyTabDate);
+    W.calSetViewMode('month');
+    // 간트 등 플래너 밖을 다녀와도 유지
+    W.switchTab('gantt'); await sleep(150); wk.click(); await sleep(300);
+    chk(active() === 'tab-daily' && W._dailyTabDate === '2026-08-24', '간트를 다녀와도 마지막 화면·날짜 — ' + active() + ' ' + W._dailyTabDate);
+    // 주 단위로 정해진 날짜는 리뷰의 기간설정으로
+    await pick('daily', 'psummary');
+    var pf = W._psFilter ? W._psFilter() : {};
+    chk(active() === 'tab-psummary' && W._psMode() === W.PERIOD_SUMMARY.customId && pf.from === '2026-08-24' && pf.to === '2026-08-30',
+        '일일(8/24) → 리뷰 기간설정 그 주 월~일 — ' + pf.from + '~' + pf.to);
+
+    // ⑤ 헤더가 안 깨짐(네 화면)
+    for (var i = 0; i < 4; i++) {
+      var t = ['daily', 'weekly', 'calendar', 'psummary'][i];
+      W.switchTab(t); await sleep(450);
+      var h = D.querySelector('#tab-' + t + ' .concept-header-box'), b = D.getElementById('rpt-view-trigger-' + t);
+      var lines = b.querySelector('span').getClientRects().length;
+      chk(visible(b) && lines === 1 && h.scrollWidth <= h.clientWidth + 1 && h.getBoundingClientRect().height < 70,
+          t + ' 헤더 한 줄·안 넘침 — 높이 ' + Math.round(h.getBoundingClientRect().height) + ', ' + h.scrollWidth + '/' + h.clientWidth);
+    }
+    // ⑥ 영문
+    W._currentLang = 'en'; W._applyPageTitles(); await sleep(100);
+    chk(item('weekly').querySelector('.sb-label').textContent === 'Planner' && /Daily Notes/.test(D.getElementById('rpt-view-trigger-daily').textContent), '영문: Planner · Daily Notes');
+    W._currentLang = 'ko'; W._applyPageTitles();
+    if (SHOT) {
+      W.switchTab('calendar'); await sleep(200); W.switchTab(SHOT); await sleep(600);
+      if (!D.getElementById('sb-sub')) item('weekly').click();
+      await sleep(200);
+      if (q.get('dd')) D.getElementById('rpt-view-trigger-' + SHOT).click();
+      document.getElementById('out').style.display = 'none';
+    }
+  } catch (e) { if (e.message !== 'skip') { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); } }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>

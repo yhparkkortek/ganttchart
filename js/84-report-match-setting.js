@@ -16,8 +16,8 @@
 
     // 데이터 — 보고가 늘면 한 줄 추가(policy = 바꿀 정책 객체 이름, 기본값은 각 보고의 코드가 정한다)
     window.REPORT_MATCH_TARGETS = window.REPORT_MATCH_TARGETS || [
-        { id: 'daily',  ko: '일일보고 — 후보 업무',  en: 'Daily report — candidates',  policy: 'DAILY_SCAN', refresh: function () { if (window._dailyRescan) window._dailyRescan(); } },
-        { id: 'weekly', ko: '주간보고 — 이번주·다음주 업무', en: 'Weekly report — this/next week', policy: 'WR_POLICY',
+        { id: 'daily',  ko: '일일 노트 — 후보 업무',  en: 'Daily notes — candidates',  policy: 'DAILY_SCAN', refresh: function () { if (window._dailyRescan) window._dailyRescan(); } },
+        { id: 'weekly', ko: '주간 정리 — 이번주·다음주 업무', en: 'Weekly — this/next week', policy: 'WR_POLICY',
           refresh: function () { var p = document.querySelector('.tab-panel.active'); if (p && p.id === 'tab-weekly' && window.showWeeklyReport) window.showWeeklyReport(); } }
     ];
     window.REPORT_MATCH_OPTIONS = window.REPORT_MATCH_OPTIONS || [
@@ -51,7 +51,7 @@
         var body = document.getElementById('rm-body'); if (!body) return;
         body.innerHTML =
             '<div style="font-size:12px; color:#555; line-height:1.5; margin-bottom:12px;">' + esc(T(
-                '보고에 어떤 업무를 올릴지 고릅니다. 메일에서 들어온 업무는 시작일이 곧 메일 수신일입니다. 이 PC 에만 저장됩니다.',
+                '목록에 어떤 업무를 올릴지 고릅니다. 메일에서 들어온 업무는 시작일이 곧 메일 수신일입니다. 이 PC 에만 저장됩니다.',
                 'Choose which tasks go into each report. For mail-derived tasks the start date is the mail received date. Saved on this PC only.')) + '</div>' +
             (window.REPORT_MATCH_TARGETS || []).map(function (t) {
                 var cur = current(t);
@@ -126,7 +126,7 @@
             if (window._makeDraggable) window._makeDraggable('rm-box', 'rm-drag');
             if (window._bindClickToFront) window._bindClickToFront(id);
         }
-        document.getElementById('rm-title').textContent = T('보고 업무 기준', 'Report task basis');
+        document.getElementById('rm-title').textContent = T('업무 기준', 'Report task basis');
         m.style.display = 'flex';          // 닫을 땐 none 이므로 열 때마다 다시 켠다
         paint();
         if (window.bringModalToFront) window.bringModalToFront(id);

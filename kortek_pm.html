@@ -147,8 +147,8 @@
         <div class="sb-item" data-tab="jira" onclick="window.switchTab('jira')"><span class="sb-ico"><i class="ti ti-bug"></i></span><span class="sb-label">JIRA</span></div>
         <div class="sb-item active" data-tab="gantt" onclick="window.switchTab('gantt')"><span class="sb-ico"><i class="ti ti-timeline"></i></span><span class="sb-label">간트차트</span></div>
         <div class="sb-item" data-tab="calendar" onclick="window.switchTab('calendar')"><span class="sb-ico"><i class="ti ti-calendar"></i></span><span class="sb-label">캘린더</span></div>
-        <div class="sb-item" data-tab="weekly" onclick="window.switchTab('weekly')"><span class="sb-ico"><i class="ti ti-clipboard-list"></i></span><span class="sb-label">주간 보고</span></div>
-                <div class="sb-item" data-tab="daily" onclick="window.switchTab('daily')"><span class="sb-ico"><i class="ti ti-notebook"></i></span><span class="sb-label">일일 보고</span></div>
+        <div class="sb-item" data-tab="weekly" onclick="window.switchTab('weekly')"><span class="sb-ico"><i class="ti ti-clipboard-list"></i></span><span class="sb-label">주간 정리</span></div>
+                <div class="sb-item" data-tab="daily" onclick="window.switchTab('daily')"><span class="sb-ico"><i class="ti ti-notebook"></i></span><span class="sb-label">일일 노트</span></div>
         <div class="sb-item" data-tab="psummary" onclick="window.switchTab('psummary')"><span class="sb-ico"><i class="ti ti-report-analytics"></i></span><span class="sb-label">프로젝트 리뷰</span></div>
         <div class="sb-item" data-tab="alarm" onclick="window.switchTab('alarm')"><span class="sb-ico"><i class="ti ti-bell"></i></span><span class="sb-label">알람/공지</span></div>
     </div>
@@ -1868,7 +1868,11 @@
 <div id="tab-calendar" class="tab-panel">
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
-            <h2 data-page-title="calendar"><i class="ti ti-calendar page-title-ico" aria-hidden="true"></i> 캘린더</h2>
+            <div id="rpt-view-toggle-calendar" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
+                <button id="rpt-view-trigger-calendar" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'calendar')" title="업무 플래너 화면 고르기 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                    <span data-page-title="calendar"><i class="ti ti-calendar page-title-ico" aria-hidden="true"></i> 캘린더</span><span style="font-size:11px;">▾</span></button>
+                <div id="rpt-view-dropdown-calendar" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
+            </div>
             <!-- 💡 [경계선 위치 변경] 타이틀과 LEVEL(WBS) 사이로 이동 -->
             <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 12px;"></span>
             <!-- 💡 [드롭다운화] Gantt 차트 페이지와 동일하게 트리거 버튼 + 팝업 방식으로 통일 (실제 필터 그룹은
@@ -1911,8 +1915,8 @@
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
             <div id="rpt-view-toggle-weekly" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
-                <button id="rpt-view-trigger-weekly" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'weekly')" title="주간 보고(간트 일정 기준 계획) / 프로젝트 리뷰(메일 사실 기준 실적) 중 선택">
-                    <span data-page-title="weekly"><i class="ti ti-clipboard-list page-title-ico" aria-hidden="true"></i> 주간 보고</span><span style="font-size:11px;">▾</span></button>
+                <button id="rpt-view-trigger-weekly" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'weekly')" title="업무 플래너 화면 고르기 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                    <span data-page-title="weekly"><i class="ti ti-clipboard-list page-title-ico" aria-hidden="true"></i> 주간 정리</span><span style="font-size:11px;">▾</span></button>
                 <div id="rpt-view-dropdown-weekly" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
                 <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 12px;"></span>
             </div>
@@ -1943,7 +1947,11 @@
 <div id="tab-daily" class="tab-panel">
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
-            <h2 data-page-title="daily"><i class="ti ti-notebook page-title-ico" aria-hidden="true"></i> 일일 보고</h2>
+            <div id="rpt-view-toggle-daily" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
+                <button id="rpt-view-trigger-daily" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'daily')" title="업무 플래너 화면 고르기 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                    <span data-page-title="daily"><i class="ti ti-notebook page-title-ico" aria-hidden="true"></i> 일일 노트</span><span style="font-size:11px;">▾</span></button>
+                <div id="rpt-view-dropdown-daily" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
+            </div>
             <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 12px;"></span>
             <div class="btn-group" style="flex:1; justify-content:center; gap:3px;">
                 <button id="daily-prev-btn" onmouseover="this.style.background=(window._cpRoleHex?window._cpRoleHex('hoverBg'):'#a3d9e0');" onmouseout="this.style.background=(window._cpRoleHex?window._cpRoleHex('bg'):'#e0f5f7');" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; transition:background .15s; white-space:nowrap;" onclick="window.dailyShiftDay(-1)">◀ 이전날</button>
@@ -1951,7 +1959,7 @@
                 <button id="daily-next-btn" onmouseover="this.style.background=(window._cpRoleHex?window._cpRoleHex('hoverBg'):'#a3d9e0');" onmouseout="this.style.background=(window._cpRoleHex?window._cpRoleHex('bg'):'#e0f5f7');" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; transition:background .15s; white-space:nowrap;" onclick="window.dailyShiftDay(1)">다음날 ▶</button>
                 <button data-i18n="btn-today" onmouseover="this.style.background=(window._cpRoleHex?window._cpRoleHex('hoverBg'):'#a3d9e0');" onmouseout="this.style.background=(window._cpRoleHex?window._cpRoleHex('bg'):'#e0f5f7');" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; transition:background .15s; white-space:nowrap;" onclick="window.dailyShiftDay(0)">📅 오늘</button>
             </div>
-            <button id="daily-write-btn" data-i18n="btn-daily-write" onclick="window.dailyToggleModal()" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer;">✏️ 내 보고 쓰기</button>
+            <button id="daily-write-btn" data-i18n="btn-daily-write" onclick="window.dailyToggleModal()" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer;">✏️ 내 노트 쓰기</button>
             <button data-i18n="btn-daily-roster" onclick="window.dailyToggleRoster()" title="명단을 채워야 미작성 표시와 텔레그램 입력이 동작합니다" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:8px;">👥 명단</button>
             <button data-i18n="btn-daily-notify" onclick="window.dailyToggleNotify()" title="알림 채널 상태를 보고, 필요하면 지금 한 번 돌립니다(담당 PC 만 실제 발송) — 다시 누르면 닫힘" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:8px;">📣 알림 확인</button>
             <button id="daily-view-btn" onclick="window.dailyToggleView()" onmouseover="this.style.background='#a3d9e0';" onmouseout="this.style.background='#e0f5f7';" style="padding:6px 12px; background:#e0f5f7; border:none; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:8px;">📅 일일 보기</button>
@@ -1966,7 +1974,7 @@
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
             <div id="rpt-view-toggle-psummary" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
-                <button id="rpt-view-trigger-psummary" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'psummary')" title="주간 보고(간트 일정 기준 계획) / 프로젝트 리뷰(메일 사실 기준 실적) 중 선택">
+                <button id="rpt-view-trigger-psummary" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'psummary')" title="업무 플래너 화면 고르기 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
                     <span data-page-title="psummary"><i class="ti ti-report-analytics page-title-ico" aria-hidden="true"></i> 프로젝트 리뷰</span><span style="font-size:11px;">▾</span></button>
                 <div id="rpt-view-dropdown-psummary" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
             </div>
@@ -2072,7 +2080,7 @@
 <script src="js/04g-core-app-upload-utils-2.js?v=20261211ck1"></script>
 <script src="js/04h-core-app-upload-utils-3.js?v=20261214f3"></script>
 <script src="js/04i-core-app-upload-utils-4.js?v=2026120304gm"></script>
-<script src="js/04j-core-app-upload-utils-5.js?v=20261214nm"></script>
+<script src="js/04j-core-app-upload-utils-5.js?v=20261214pl1"></script>
 <script src="js/04k-core-app-filter-export.js?v=2026112501k"></script>
 
 <script src="js/05-drive-sync-optimize.js?v=20261124a4"></script>
@@ -2726,7 +2734,7 @@
 <script src="js/22h-brief-mc-common-1.js?v=20261209mcn"></script>
 <script src="js/22i-brief-mc-common-2.js?v=20261209vsdd"></script>
 
-<script src="js/23-sidebar-tabs.js?v=2026120902m"></script>
+<script src="js/23-sidebar-tabs.js?v=20261214pl1"></script>
 
 <script src="js/24-calendar-tab.js?v=2026120901mv"></script>
 
@@ -2746,7 +2754,7 @@
 
 <script src="js/31-issue-report.js?v=2026112831"></script>
 
-<script src="js/32-sap-capabilities.js?v=20261214g3"></script>
+<script src="js/32-sap-capabilities.js?v=20261214pl1"></script>
 
 <script src="js/33-qa-router.js?v=20261214f9"></script>
 
@@ -2778,17 +2786,17 @@
     <!-- 🔀 저장소 어댑터(Drive ↔ 사내 NAS). 플래그 OFF 기본 — 아무것도 감싸지 않는다 -->
     <script src="js/57-storage-adapter.js?v=20261210bt1"></script>
     <!-- 📦 Drive → NAS 일괄 이사. 미러는 "쓸 때만" 옮기므로 이게 한 번은 돌아야 한다 -->
-    <script src="js/59-daily-report.js?v=20261211ac1"></script>
+    <script src="js/59-daily-report.js?v=20261214pl1"></script>
     <script src="js/60-telegram-qa-bridge.js?v=20261211tg2"></script>
     <script src="js/61-mail-evidence.js?v=20261125a1"></script>
     <script src="js/62-period-summary.js?v=20261202st"></script>
-    <script src="js/78-report-tabs.js?v=2026120494a"></script>
+    <script src="js/78-report-tabs.js?v=20261214pl1"></script>
     <script src="js/79-fact-table.js?v=2026120203wb"></script>
     <script src="js/80-report-row-ops.js?v=2026120202ops"></script>
     <script src="js/81-fact-dup.js?v=2026113053a"></script>
     <script src="js/82-tab-modal-park.js?v=20261208led1"></script>
     <script src="js/83-nav-return.js?v=20261211nv1"></script>
-    <script src="js/84-report-match-setting.js?v=2026120901mv"></script>
+    <script src="js/84-report-match-setting.js?v=20261214pl1"></script>
     <script src="js/63-daily-draft-qa.js?v=20261211ck9"></script>
     <script src="js/64-user-switch.js?v=2026113041g"></script>
     <script src="js/65-overdue-cleanup.js?v=2026112571"></script>
@@ -2810,13 +2818,13 @@
     <script src="js/76-product-spec.js?v=20261208pcr1"></script>
     <script src="js/77-edid-parse.js?v=2026112501e"></script>
     <script src="js/86-save-open-native.js?v=2026113001"></script>
-    <script src="js/88-work-bundles.js?v=20261208qe9"></script>
+    <script src="js/88-work-bundles.js?v=20261214pl1"></script>
     <script src="js/89-header-fit.js?v=2026120901ow"></script>
     <script src="js/90-panel-to-spec.js?v=2026120109lay"></script>
     <!-- 📝 개발발의서·설계입력기준서 Document 서식(js/67 뒤) -->
     <script src="js/91-dev-docs.js?v=20261209dh3"></script>
     <script src="js/92-materials-parts-sync.js?v=2026120392b"></script>
-    <script src="js/93-sidebar-submenu.js?v=20261209sb1"></script>
+    <script src="js/93-sidebar-submenu.js?v=20261214pl1"></script>
     <script src="js/94-bom-placement.js?v=20261211pp1"></script>
     <script src="js/95-bom-placement-3d.js?v=20261211bp1"></script>
     <script src="js/96-field-undo.js?v=2026120496fu"></script>

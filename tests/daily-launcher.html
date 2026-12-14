@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>📌 하단 바 '일일 업무보고' 고정 칩 — 누르면 여닫기</title></head><body style="margin:0">
-<!-- 📌 [2026-11-30] 사용자 요청 "일일 업무보고 모달 탭을 하단에 고정". 진짜 kortek_pm.html·진짜 하단 바·진짜 칩 클릭·진짜 내 보고 쓰기 창.
+<html><head><meta charset="utf-8"><title>📌 하단 바 '일일 노트' 고정 칩 — 누르면 여닫기</title></head><body style="margin:0">
+<!-- 📌 [2026-11-30] 사용자 요청 "일일 노트 모달 탭을 하단에 고정". 진짜 kortek_pm.html·진짜 하단 바·진짜 칩 클릭·진짜 내 노트 쓰기 창.
      가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad`·`dailyLoadDay`)뿐.
      ⚠️ 빈 앱 전용. 실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1500,900
         --virtual-time-budget=40000 --dump-dom file:///.../tests/daily-launcher.html → <pre id="out"> (마지막 줄 N/M) -->
@@ -23,14 +23,14 @@ f.onload = async function () {
     W.dailyLoad = async function (d) { return { key: 'me1', date: d, dayType: 'work', files: [], items: [] }; };
     var chip = D.getElementById('mtl-daily');
     var bar = chip && chip.parentNode;
-    chk(!!chip && !!bar && bar.querySelectorAll('.modal-taskbar-chip').length >= 2, '하단 바에 일일 업무보고 칩이 있다(다른 고정 칩과 같은 줄)');
-    chk(!!chip && /일일 업무보고/.test(chip.textContent) && !chip.querySelector('.ti-x'), '이름은 "일일 업무보고", 닫기 ✕ 는 없다(늘 있다)');
+    chk(!!chip && !!bar && bar.querySelectorAll('.modal-taskbar-chip').length >= 2, '하단 바에 일일 노트 칩이 있다(다른 고정 칩과 같은 줄)');
+    chk(!!chip && /일일 노트/.test(chip.textContent) && !chip.querySelector('.ti-x'), '이름은 "일일 노트", 닫기 ✕ 는 없다(늘 있다)');
     chk(!!chip && [].slice.call(bar.children).indexOf(chip) === bar.children.length - 1, '다른 고정 칩 뒤(맨 끝)에 붙는다');
     var shown = function () { var m = D.getElementById('daily-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
     var arrowUp = function () { return !!chip.querySelector('.mtc-restore-btn .ti-chevron-up'); };
     chk(!shown() && arrowUp(), '처음엔 창이 닫혀 있고 칩은 ▲(누르면 열림)');
     chip.click(); await sleep(1500);
-    chk(shown() && !arrowUp(), '칩을 누르면 내 보고 쓰기 창이 열리고 칩은 ▼');
+    chk(shown() && !arrowUp(), '칩을 누르면 내 노트 쓰기 창이 열리고 칩은 ▼');
     chip.click(); await sleep(600);
     chk(!shown() && arrowUp(), '다시 누르면 닫힌다');
     await W.dailyOpenModal(); await sleep(1200);
@@ -50,9 +50,9 @@ f.onload = async function () {
     vmin && vmin.click(); await sleep(500);
     var vm = D.getElementById('daily-view-modal'), vbox = D.getElementById('daily-view-box');
     chk(bar.querySelectorAll('.modal-taskbar-chip').length === c0 + 1 && !!bar.querySelector('.modal-taskbar-chip .ti-x'), '열람 창의 ∨ 는 보통 최소화 — 닫을 수 있는(✕) 칩이 생긴다');
-    var xb = [].slice.call(bar.querySelectorAll('.modal-taskbar-chip')).filter(function (c) { return /열람|일일 업무보고 —/.test(c.textContent) && c.querySelector('.ti-x'); })[0];
+    var xb = [].slice.call(bar.querySelectorAll('.modal-taskbar-chip')).filter(function (c) { return /열람|일일 노트 —/.test(c.textContent) && c.querySelector('.ti-x'); })[0];
     if (xb) { xb.querySelector('.ti-x').closest('button').click(); await sleep(400); }
-    chk(bar.querySelectorAll('.modal-taskbar-chip').length === c0 && !!D.getElementById('mtl-daily'), '그 칩의 ✕ 로 닫으면 칩이 사라지고 일일 업무보고 고정 칩은 그대로');
+    chk(bar.querySelectorAll('.modal-taskbar-chip').length === c0 && !!D.getElementById('mtl-daily'), '그 칩의 ✕ 로 닫으면 칩이 사라지고 일일 노트 고정 칩은 그대로');
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');

@@ -239,9 +239,9 @@
     function storageWhyBlocked() {
         var m = (window._storageMode ? window._storageMode() : '');
         return m === 'drive'
-            ? T('일일보고는 사내 NAS 에 저장됩니다 — 지금은 ☁️ 구글 드라이브 모드라 쓸 수 없습니다.',
+            ? T('일일 노트는 사내 NAS 에 저장됩니다 — 지금은 ☁️ 구글 드라이브 모드라 쓸 수 없습니다.',
                 'Daily report is stored on the in-house NAS — not available in Google Drive mode.')
-            : T('일일보고를 쓸 NAS 경로가 준비되지 않았습니다.',
+            : T('일일 노트를 쓸 NAS 경로가 준비되지 않았습니다.',
                 'The NAS path for the daily report is not ready.');
     }
 
@@ -1219,7 +1219,7 @@
             //       빈 껍데기를 쓰지 않고 **파일을 지운다** — 빈 보고를 남기면 하루 보기에서
             //       '작성함(내용 없음)' 으로 보여 "안 쓴 날" 과 구분이 안 된다.
             if (!opts || !opts.allowEmpty) {
-                throw new Error(T('빈 내용으로 덮어쓰지 않았습니다 — 오늘 보고를 지우려면 이 창에서 항목을 모두 뺀 뒤 저장하세요.',
+                throw new Error(T('빈 내용으로 덮어쓰지 않았습니다 — 오늘 노트를 지우려면 이 창에서 항목을 모두 뺀 뒤 저장하세요.',
                                   'Did not overwrite with empty content — to delete today\'s report, remove all items here and save.'));
             }
             await window.nasAppFile.del(rel);
@@ -1294,7 +1294,7 @@
         // 🪪 계정을 모르면 쓸 파일이 정해지지 않는다 — 열기 전에 한 번 확보하고,
         //    그래도 모르면 **모달을 열지 않고** 왜 안 되는지 말한다.
         if (!await window.dailyEnsureIdentity()) {
-            toast('⚠️ ' + T('내 계정을 알 수 없어 보고를 열 수 없습니다 — NAS 에 로그인됐는지 🔑 설정에서 확인하고 새로고침해주세요.',
+            toast('⚠️ ' + T('내 계정을 알 수 없어 노트를 열 수 없습니다 — NAS 에 로그인됐는지 🔑 설정에서 확인하고 새로고침해주세요.',
                              'Cannot open: your account is unknown. Check the NAS login (🔑 settings) and reload.'), 'warning', 9000);
             return;
         }
@@ -1353,7 +1353,7 @@
         var issues = (r.issues || []).filter(function (iss) { return String(iss.updated || '').slice(0, 10) === today; });
         if (!issues.length) return;
         el.innerHTML = '<div style="font-size:11px; color:#888; margin:2px 0 6px; padding:6px 8px; background:#fafcff; border:1px dashed #d6e6f2; border-radius:6px;">' +
-            '🪐 ' + esc(T('오늘 변경된 연결 JIRA 이슈(참고용 — 보고에 직접 옮겨 적으세요): ',
+            '🪐 ' + esc(T('오늘 변경된 연결 JIRA 이슈(참고용 — 노트에 직접 옮겨 적으세요): ',
                           'JIRA issues linked to this project, changed today (reference — copy into your report yourself): ')) +
             issues.map(function (iss) {
                 return '<a href="' + esc(iss.url || '#') + '" target="_blank" rel="noopener" style="color:var(--ui-accent, #00707d);">' + esc(iss.key) + '</a> ' +
@@ -1483,13 +1483,13 @@
         var barPre = doneChip + dupChips + noteTxt;   // 🗜 [2026-11-30 "1행으로"] 완료 숨김·🔗≈ 칩·훑는 중 안내를 열 필터와 **같은 줄**(엔진 cfg.barPre)
         var cfg = {
             children: function (c) { return window._fdup.children('daily-cand', c); },
-            childAttr: function (m) { return 'onclick="window._dailyAddC(' + m._cid + ')" title="' + esc(T('눌러서 이 프로젝트 것만 오늘 보고에 담기', 'Click to add only this project\'s task')) + '" style="cursor:pointer; background:#f6f9fb;"'; },
+            childAttr: function (m) { return 'onclick="window._dailyAddC(' + m._cid + ')" title="' + esc(T('눌러서 이 프로젝트 것만 오늘 노트에 담기', 'Click to add only this project\'s task')) + '" style="cursor:pointer; background:#f6f9fb;"'; },
             // 기본 정렬 없음 — 내 일을 먼저 모은 순서(위에서 그렇게 합쳤다)를 깨지 않는다. 열 머리글을 눌렀을 때만 정렬한다.
             max: max,
             rowClass: function (c) { return candRows(c).some(function (ri) { return gdNow[ri] && gdNow[ri]._알림; }) ? 'rp-on' : ''; },   // 핀셋 켠 행은 간트처럼 옅게 물든다
             empty: T('보여 줄 업무가 없습니다 — 완료로 정리된 것은 위 칩에서 다시 볼 수 있습니다.', 'Nothing to show — Done items can be shown with the chip above.'),
             repaint: paintCands,
-            rowAttr: function (c, i) { return 'onclick="window._dailyAdd(' + i + ')" title="' + esc(T('눌러서 오늘 보고에 담기', 'Click to add to today\'s report')) + '" style="cursor:pointer;"'; },
+            rowAttr: function (c, i) { return 'onclick="window._dailyAdd(' + i + ')" title="' + esc(T('눌러서 오늘 노트에 담기', 'Click to add to today\'s note')) + '" style="cursor:pointer;"'; },
             cols: [
                 // 🚩 붉은 바는 첫 칸(＋) 왼쪽 끝에 — 간트 No. 칸과 같은 구조(별도 칸·테두리 없이)
                 { id: 'add', label: '', w: '24px', align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
@@ -1666,7 +1666,7 @@
                                   esc(window._currentLang === 'en' ? f.en : f.ko) + '</span>' +
                                 '<input size="1" value="' + esc(it[f.itemKey] || '') + '" oninput="window._dailyItemField(' + r.i + ', \'' + f.itemKey + '\', this.value)" style="' + inp + '">' +
                                 (f.key === 'issue'
-                                    ? '<button onclick="window.dailyPromoteIssue(' + r.i + ')" title="' + esc(T('이 막힌 일을 그 업무의 [문제점] 줄로 넣습니다 — 주간보고 문제점 표에 올라옵니다', 'Writes this blocker into the task as a [문제점] line')) +
+                                    ? '<button onclick="window.dailyPromoteIssue(' + r.i + ')" title="' + esc(T('이 막힌 일을 그 업무의 [문제점] 줄로 넣습니다 — 주간 정리 문제점 표에 올라옵니다', 'Writes this blocker into the task as a [문제점] line')) +
                                       '" style="flex-shrink:0; padding:1px 6px; border:1px solid #cfe3e5; background:#eef6f7; color:#2c5f8a; border-radius:4px; font-size:10.5px; cursor:pointer;">↗️</button>'
                                     : '') +
                                 '</div>';
@@ -1724,7 +1724,7 @@
         wrap.innerHTML =
 '<div id="daily-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(900px,94vw); max-height:90vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
   '<div id="daily-drag" style="flex-shrink:0; padding:12px 17px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; cursor:grab; user-select:none;">' +
-    '<span>📔 ' + esc(T('일일 업무보고', 'Daily Report')) + ' — ' + esc(dayLabel(_date)) +
+    '<span>📔 ' + esc(T('일일 노트', 'Daily Notes')) + ' — ' + esc(dayLabel(_date)) +
       (me().name ? ' <span style="font-weight:normal; font-size:11.5px; color:#5a8ab5;">' + esc(me().name) + '</span>' : '') + '</span>' +
     // 🔧 [2026-11-11 요청] "AI로 정리" 를 헤더로 — 팔레트 공식(bg #e0f5f7 · 테두리 #a3d9e0 ·
     //    글자 #00707d, "+추가"/"저장" 버튼과 같은 조합)이라 테마를 바꾸면 같이 바뀐다.
@@ -1735,7 +1735,7 @@
     //    와 같은 "테두리 없음 + hover 시 배경만 진해짐" 패턴으로 다시 바꾸고, 이번엔 같은 버그가
     //    재현되는지 **실제 스크린샷(정지·호버, 새 탭 포함)으로 픽셀을 직접 확인** — 재현 없음.
     '<div style="display:flex; align-items:center; gap:7px; flex-shrink:0;">' +
-      '<button id="daily-ai-btn" onclick="window.dailyAiTidy()" title="' + esc(T('담은 업무를 보고 문장으로 묶어 줍니다', 'Groups the picked tasks into report sentences')) + '"' +
+      '<button id="daily-ai-btn" onclick="window.dailyAiTidy()" title="' + esc(T('담은 업무를 정리한 문장으로 묶어 줍니다', 'Groups the picked tasks into tidy sentences')) + '"' +
         ' onmouseover="this.style.background=\'#a3d9e0\';" onmouseout="this.style.background=\'#e0f5f7\';"' +
         ' style="padding:5px 11px; border:none; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; transition:background .15s;">🤖 ' + esc(T('AI로 정리', 'Tidy with AI')) + '</button>' +
       '<button onclick="window.dailyCloseModal()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1; flex-shrink:0;">✕</button>' +
@@ -1751,7 +1751,7 @@
     '</div>' +
     (exempt
       ? '<div style="padding:9px 12px; background:#f4f8fb; border:1px solid #d6e6f2; border-radius:7px; font-size:12px; color:#2c5f8a; margin-bottom:10px;">' +
-        esc(T('이 날은 보고가 필수는 아닙니다 — 그래도 사유가 있으면 아래에서 업무로 등록할 수 있습니다.',
+        esc(T('이 날은 노트가 필수는 아닙니다 — 그래도 사유가 있으면 아래에서 업무로 등록할 수 있습니다.',
               'A report is optional for this day — but if there is something to note, you can still add it as a task below.')) + '</div>'
       : '') +
     '<div style="font-size:12.5px; font-weight:bold; color:#333; margin-bottom:4px;">' + esc(T('오늘 한 일', 'Done today')) + '</div>' +
@@ -1852,7 +1852,7 @@
     }
     function dailyLauncherInit() {
         if (!window._taskbarLauncher) return;
-        window._taskbarLauncher({ id: 'daily', label: T('일일 업무보고', 'Daily report'), ti: 'notebook',
+        window._taskbarLauncher({ id: 'daily', label: T('일일 노트', 'Daily notes'), ti: 'notebook',
                                   isOpen: dailyLauncherOpen, toggle: function () { return window.dailyToggleModal(); } });
         // ↩ [2026-11-30 사용자 요청 "고정 해제"] 열람·명단·알림 확인·엑셀 출력 칩은 뺐다 — 하단 바에 늘 있는 건 내 보고 쓰기 하나(그 창들은 ∨ 로 보통 최소화)
         // 창이 다른 길(✕·헤더 버튼·다른 페이지로 가서 숨김)로 열리고 닫혀도 칩 화살표가 따라오게 — 창(#daily-modal)은 처음 열 때 생긴다
@@ -1945,12 +1945,12 @@
                 _deleted = res.prev;
                 _doc = emptyDoc(_date);
                 _emptiedByUser = false;
-                toast('🗑️ ' + T('오늘 보고를 지웠습니다.', 'Deleted today\'s report.'), 'info', 6000);
+                toast('🗑️ ' + T('오늘 노트를 지웠습니다.', 'Deleted today\'s note.'), 'info', 6000);
             } else {
                 _doc = res;
                 _deleted = null;
                 _emptiedByUser = false;
-                toast('✅ ' + T('일일보고를 저장했습니다.', 'Daily report saved.'), 'success');
+                toast('✅ ' + T('일일 노트를 저장했습니다.', 'Daily notes saved.'), 'success');
             }
             render();
             if (document.getElementById('tab-daily') && document.getElementById('tab-daily').classList.contains('active')) {
@@ -2186,7 +2186,7 @@
         var d = cache ? ((cache.docs || []).filter(function (x) { return String((x && x.key) || '').toLowerCase() === lk; })[0] || null) : undefined;
         if (d === undefined) {
             try { d = await window.dailyLoad(date, key); }
-            catch (e) { toast('⚠️ ' + T('보고를 읽지 못했습니다: ', 'Could not read the report: ') + e.message, 'error', 7000); return; }
+            catch (e) { toast('⚠️ ' + T('노트를 읽지 못했습니다: ', 'Could not read the note: ') + e.message, 'error', 7000); return; }
         }
         var who = (cache && (cache.roster || []).filter(function (m) { return String(m.key || '').toLowerCase() === lk; })[0]) || null;
         var name = (d && d.name) || (who && who.name) || key;
@@ -2430,10 +2430,10 @@
         wrap.innerHTML =
 '<div id="daily-view-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(900px,94vw); max-height:88vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
   '<div id="daily-view-drag" style="flex-shrink:0; padding:13px 18px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">' +
-    '<span>📖 ' + esc(T('일일 업무보고', 'Daily report')) + ' — ' + esc(v.name) + ' · ' + esc(dayLabel(v.date)) +
+    '<span>📖 ' + esc(T('일일 노트', 'Daily notes')) + ' — ' + esc(v.name) + ' · ' + esc(dayLabel(v.date)) +
       ' <span style="margin-left:6px; padding:1px 8px; border:1px solid currentColor; border-radius:8px; font-size:10.5px; font-weight:normal; opacity:.8;">' + esc(T('열람 전용', 'Read-only')) + '</span></span>' +
     '<span style="display:flex; gap:6px; align-items:center;">' +
-      (v.mine ? '<button onclick="window.dailyCloseView(); window.dailyOpenModal(\'' + esc(v.date) + '\')" title="' + esc(T('내 보고라 고칠 수 있습니다', 'This is your report — you can edit it')) + '" style="height:28px; padding:0 10px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">✏️ ' + esc(T('고치기', 'Edit')) + '</button>' : '') +
+      (v.mine ? '<button onclick="window.dailyCloseView(); window.dailyOpenModal(\'' + esc(v.date) + '\')" title="' + esc(T('내 노트라 고칠 수 있습니다', 'This is your note — you can edit it')) + '" style="height:28px; padding:0 10px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">✏️ ' + esc(T('고치기', 'Edit')) + '</button>' : '') +
       '<button onclick="window.dailyCloseView()" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button>' +
     '</span>' +
   '</div>' +
@@ -2498,7 +2498,7 @@
         }
         if (added) { saveDraftLocal(); render(); }
         if (added && !bad.length) {
-            toast('📎 ' + T(added + '개 올렸습니다 — 저장을 누르면 보고에 남습니다.',
+            toast('📎 ' + T(added + '개 올렸습니다 — 저장을 누르면 노트에 남습니다.',
                             added + ' uploaded — press Save to keep them in the report.'), 'success', 6000);
         } else if (bad.length) {
             toast((added ? '📎 ' + added + T('개만 올렸습니다. ', ' uploaded. ') : '⚠️ ') + bad.join(' / '), 'warning', 10000);
@@ -2525,7 +2525,7 @@
         _emptiedByUser = true;
         saveDraftLocal();
         render();
-        toast(T('첨부를 지웠습니다 — 저장을 눌러야 보고에서도 빠집니다.',
+        toast(T('첨부를 지웠습니다 — 저장을 눌러야 노트에서도 빠집니다.',
                 'Attachment deleted — press Save to update the report.'), 'info', 6000);
     };
 
@@ -2649,7 +2649,7 @@
         var n = ((_deleted.items || []).length);
         return '<div style="margin:0 0 10px; padding:8px 10px; border:1px dashed #a5c8f0; background:#f2f8ff; border-radius:6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
                  '<span style="font-size:11.5px; color:#1a4f7a;">🗑️ ' +
-                   esc(T('오늘 보고를 지웠습니다 (업무 ' + n + '건).', 'Deleted today\'s report (' + n + ' task(s)).')) + '</span>' +
+                   esc(T('오늘 노트를 지웠습니다 (업무 ' + n + '건).', 'Deleted today\'s note (' + n + ' task(s)).')) + '</span>' +
                  '<button onclick="window.dailyUndoDelete()" style="padding:2px 9px; border:1px solid #a5c8f0; background:#e7f3ff; color:#1971c2; border-radius:5px; font-size:10.5px; font-weight:bold; cursor:pointer;">↩ ' +
                    esc(T('되돌리기', 'Undo')) + '</button>' +
                '</div>';
@@ -2666,7 +2666,7 @@
             _doc = await window.dailySave(_deleted);
             _deleted = null;
             _emptiedByUser = false;
-            toast('↩ ' + T('보고를 되살렸습니다.', 'Report restored.'), 'success');
+            toast('↩ ' + T('노트를 되살렸습니다.', 'Note restored.'), 'success');
             render();
             if (window.dailyRenderTab) window.dailyRenderTab();
         } catch (e) {
@@ -3149,7 +3149,7 @@
   '</div>' +
   '<div style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;">' +
     '<div style="font-size:12px; color:#555; margin-bottom:10px;">' + esc(T('받을 범위를 고르세요. 기준 날짜는 지금 보고 있는 날입니다(◀ ▶ 로 바꿉니다).', 'Pick the range. The base date is the day you are viewing (change it with ◀ ▶).')) + '</div>' +
-    opt('day', T('일일 — ', 'Day — ') + dayLabel(date), T('그 날 모든 사람의 보고 · 한 업무가 한 줄(이름·종류·구분·업무·프로젝트·세 칸·첨부·작성 시각)', 'Everyone\'s report for that day · one task per row')) +
+    opt('day', T('일일 — ', 'Day — ') + dayLabel(date), T('그 날 모든 사람의 노트 · 한 업무가 한 줄(이름·종류·구분·업무·프로젝트·세 칸·첨부·작성 시각)', 'Everyone\'s note for that day · one task per row')) +
     opt('month', T('한 달 — ', 'Month — ') + monthTxt, T('그 달 사람별 작성 현황(O 작성 · X 미작성 · 쉬는 날은 빈칸)', 'Who wrote each day of that month (O / X, off-days blank)')) +
     '<div style="display:flex; justify-content:flex-end; margin-top:6px;">' +
       '<button onclick="window._dailyExportRun()" style="height:31px; padding:0 16px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:13px; font-weight:bold; cursor:pointer;">📊 ' + esc(T('엑셀로 받기', 'Download Excel')) + '</button>' +
@@ -3358,7 +3358,7 @@
         wrap.innerHTML =
 '<div id="daily-roster-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(860px,95vw); max-height:88vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
  '<div id="daily-roster-drag" style="flex-shrink:0; padding:13px 18px; background:#fff8e6; border-bottom:1px solid #ffe08a; color:#7a5210; font-weight:bold; font-size:14px; align-items:center; border-radius:10px 10px 0 0; display:flex; justify-content:space-between; cursor:grab; user-select:none;">' +
-   '<span>👥 ' + esc(T('일일보고 명단 (팀 공용)', 'Daily report roster (team-shared)')) + '</span>' +
+   '<span>👥 ' + esc(T('일일 노트 명단 (팀 공용)', 'Daily notes roster (team-shared)')) + '</span>' +
    '<button onclick="document.getElementById(\'daily-roster-modal\').style.display=\'none\'" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1; flex-shrink:0;">✕</button></div>' +
  '<div style="flex:1; min-height:0; overflow:auto; padding:13px 17px;">' +
    '<div style="font-size:11.5px; color:#777; margin-bottom:8px; line-height:1.6;">' +
@@ -3369,7 +3369,7 @@
            'People not listed never show as \'not written\', and their Telegram messages are ignored.')) + '<br>' +
      esc(T('· 계정id = NAS 로그인 계정(파일 이름에 쓰입니다) · 별칭은 간트 담당자 이름과 맞추는 데 씁니다',
            '· key = NAS login account (used in file names) · aliases match Gantt owner names')) + '<br>' +
-     esc(T('· 📣 = 알림·텔레그램 수신을 담당할 PC 한 대. 반드시 한 명만 — 여러 대가 동시에 받으면 보고가 흩어집니다.',
+     esc(T('· 📣 = 알림·텔레그램 수신을 담당할 PC 한 대. 반드시 한 명만 — 여러 대가 동시에 받으면 노트가 흩어집니다.',
            '· 📣 = the one PC that polls Telegram and sends reminders. Exactly one.')) + '</div>' +
    '<table style="border-collapse:collapse; font-size:11.5px;"><thead><tr style="background:#f4f6f8;">' +
      ['계정id|key', '실명|Name', '별칭|Aliases', '팀|Team', '텔레그램 ID|Telegram ID', '사용|On', '📣', '☀️팀|☀️Team', ''].map(function (h) {
@@ -3536,7 +3536,7 @@
             tb = document.getElementById('daily-day-tbl'); gr = document.getElementById('daily-month-grid');
             if (tb) tb.scrollTop = top;
             if (gr) gr.scrollLeft = left;
-            toast('🔄 ' + T('일일보고가 갱신되었습니다.', 'Daily report updated.'), 'info', 3500);
+            toast('🔄 ' + T('일일 노트가 갱신되었습니다.', 'Daily notes updated.'), 'info', 3500);
         } catch (e) {
             // 조용히 접는다 — 자동 갱신이 안 됐다고 화면을 어지럽히지 않는다(다음 바퀴에 또 본다).
             console.warn('[일일보고] 자동 갱신 건너뜀:', e.message);
@@ -3610,7 +3610,7 @@
             if (!r.ok || !j || j.ok === false || !j.brief) { toast('⚠️ ' + T('백엔드가 브리핑을 돌리지 못했습니다', 'Backend could not run the brief') + ' (HTTP ' + r.status + (j && j.message ? ' · ' + j.message : '') + ')', 'warning', 9000); return; }
             if (b.ok === false) { toast('⚠️ ' + (b.message || T('실패', 'failed')), 'warning', 9000); return; }
             if ((b.sent || []).length) toast('📱 ' + T('내 텔레그램으로 브리핑을 보냈습니다', 'Brief sent to my Telegram') + (b.projectsFailed ? ' (' + T('읽지 못한 프로젝트 ', 'unreadable projects: ') + b.projectsFailed + ')' : ''), 'info', 8000);
-            else toast(T('보낼 내용이 없거나(지연·마감 없음 + 어제 보고 있음) 명단에 내 텔레그램 ID 가 없습니다.', 'Nothing to send, or my Telegram ID is missing from the roster.') + (b.skipped ? ' [' + b.skipped + ']' : ''), 'info', 9000);
+            else toast(T('보낼 내용이 없거나(지연·마감 없음 + 어제 노트 있음) 명단에 내 텔레그램 ID 가 없습니다.', 'Nothing to send, or my Telegram ID is missing from the roster.') + (b.skipped ? ' [' + b.skipped + ']' : ''), 'info', 9000);
         } catch (e) {
             toast(T('백엔드에 연결하지 못했습니다.', 'Could not reach the backend.'), 'warning', 8000);
         }
@@ -3648,7 +3648,7 @@
   '</div>' +
   '<div style="flex:1; min-height:0; overflow-y:auto; padding:14px 18px;">' +
     '<div style="font-size:12px; color:#555; line-height:1.6; margin-bottom:10px;">' +
-      esc(T('이 PC 백엔드가 보는 알림 채널 상태입니다. [▶ 지금 한 번 돌리기] 는 미작성 알림 발송·텔레그램으로 온 보고 받기를 지금 한 번 실행합니다 — 📣 담당 PC 에서만 실제로 보냅니다.',
+      esc(T('이 PC 백엔드가 보는 알림 채널 상태입니다. [▶ 지금 한 번 돌리기] 는 미작성 알림 발송·텔레그램으로 온 노트 받기를 지금 한 번 실행합니다 — 📣 담당 PC 에서만 실제로 보냅니다.',
             'Notification channels as this PC\'s backend sees them. [▶ Run once now] sends not-written reminders and pulls Telegram reports now — only the 📣 PC actually sends.')) +
     '</div>' +
     '<div style="display:flex; gap:6px; margin-bottom:10px;">' +
@@ -3872,7 +3872,7 @@
                             text: '— 이번 주 일일보고에 적힌 내용 —\n' + digest
                         }])
                     });
-                    toast('📔 ' + T('이번 주 일일보고를 주간보고 초안에 같이 넣었습니다.',
+                    toast('📔 ' + T('이번 주 일일 노트를 주간 정리 초안에 같이 넣었습니다.',
                                     'Added this week\'s daily reports to the weekly draft.'), 'info', 5000);
                 }
             } catch (e) { /* 합류 실패가 주간보고를 막으면 안 된다 */ }
@@ -4012,7 +4012,7 @@
         if (window.recalculateSchedules) window.recalculateSchedules();
         if (window.renderTable) window.renderTable();
         saveDraftLocal();
-        toast('✅ ' + T('이슈를 「' + label + '」에 반영했습니다 — 주간보고 문제점 표에 올라옵니다. 프로젝트를 저장해주세요.',
+        toast('✅ ' + T('이슈를 「' + label + '」에 반영했습니다 — 주간 정리 문제점 표에 올라옵니다. 프로젝트를 저장해주세요.',
                         'Issue attached to "' + label + '" — it will appear in the Weekly Report. Please save the project.'), 'success', 9000);
     };
 
@@ -4091,7 +4091,7 @@
             if (!added) return;
             await window.dailySave(doc);
             if (_doc && _doc.date === date) _doc = doc;
-            toast('📔 ' + T('오늘 손댄 업무 ' + added + '건을 일일보고에 담았습니다.',
+            toast('📔 ' + T('오늘 손댄 업무 ' + added + '건을 일일 노트에 담았습니다.',
                             'Added ' + added + ' task(s) you touched today to your daily report.'), 'info', 5000);
         } catch (e) {
             // 조용히 접는다 — 프로젝트 저장을 방해하지 않는 게 더 중요하다.
@@ -4137,7 +4137,7 @@
         //    ⚠️ 전엔 아무도 안 고쳐서 **월 보기로 바꿔도 버튼이 계속 '월 보기'** 였다.
         var rb = document.querySelector('[data-i18n="btn-daily-roster"]');
         if (rb) {
-            rb.title = T('이 표에 나올 팀원 명단 — 누가 \'미작성\' 으로 보일지, 텔레그램으로 온 보고를 누구 것으로 담을지(chat_id)를 정합니다.',
+            rb.title = T('이 표에 나올 팀원 명단 — 누가 \'미작성\' 으로 보일지, 텔레그램으로 온 노트를 누구 것으로 담을지(chat_id)를 정합니다.',
                          'Team roster for this table — who shows as \'not written\', and whose report an incoming Telegram message belongs to (chat_id).');
         }
         var vb = document.getElementById('daily-view-btn');
@@ -4192,7 +4192,7 @@
             var gridOpen = window._dailyMonthGridOpen !== false;   // 기본은 펼침(2026-11-30 요청) — 접으면 false
             var gridHead = '<div style="margin:2px 0 6px;"><span onclick="window._dailyMonthGridOpen=(window._dailyMonthGridOpen===false); window._dailySearchRerender=true; window.dailyRenderTab();" ' +
                 'style="cursor:pointer; font-size:12.5px; color:var(--ui-accent, #00707d); font-weight:600;" title="' +
-                esc(T('누가 어느 날 보고를 썼는지 — 칸을 누르면 아래 표가 그 사람·그 날만 보입니다(다시 누르면 해제)', 'Who wrote on which day — click a cell to filter the table below (click again to clear)')) + '">' +
+                esc(T('누가 어느 날 노트를 썼는지 — 칸을 누르면 아래 표가 그 사람·그 날만 보입니다(다시 누르면 해제)', 'Who wrote on which day — click a cell to filter the table below (click again to clear)')) + '">' +
                 (gridOpen ? '▾ ' : '▸ ') + esc(T('작성 현황 (사람 × 날짜)', 'Written status (person × day)')) + '</span></div>';
             var gridTbl = '';
             if (gridOpen) {
@@ -4326,13 +4326,13 @@
         var dayCfg = {
             empty: (F.who || F.proj || F.cat || F.q || pickDay)
                 ? T('조건에 맞는 업무가 없습니다 — 필터 해제로 전부 볼 수 있습니다.', 'No task matches — use Clear to see all.')
-                : (monthView ? T('이 달에 작성된 보고가 없습니다.', 'No reports this month.') : T('이 날짜에 작성된 보고가 없습니다.', 'No reports for this date.')),
+                : (monthView ? T('이 달에 작성된 노트가 없습니다.', 'No notes this month.') : T('이 날짜에 작성된 노트가 없습니다.', 'No notes for this date.')),
             repaint: function () { window._dailySearchRerender = true; window.dailyRenderTab(); },   // 정렬 — 방금 읽은 것으로 다시 그린다(NAS 안 읽음)
             rowAttr: function (r) {
                 var mine = r.key.toLowerCase() === String(myKey() || '').toLowerCase();
                 return 'ondblclick="window._dailyRowDbl(\'' + esc(r.key) + '\', \'' + esc(r.date) + '\')" style="cursor:pointer;" title="' +
-                    esc(mine ? T('더블클릭하면 내 보고 쓰기가 열립니다 · 이름을 누르면 열람', 'Double-click to edit your report · click the name to view')
-                             : T('더블클릭하거나 이름을 누르면 이 보고를 열람합니다(읽기 전용)', 'Double-click or click the name to view this report (read-only)')) + '"';
+                    esc(mine ? T('더블클릭하면 내 노트 쓰기가 열립니다 · 이름을 누르면 열람', 'Double-click to edit your note · click the name to view')
+                             : T('더블클릭하거나 이름을 누르면 이 노트를 열람합니다(읽기 전용)', 'Double-click or click the name to view this note (read-only)')) + '"';
             },
             rowClass: function (r, i) {
                 // 🦓 [2026-11-30 "제브라?"] 줄 색은 사람(월 보기는 날짜+사람) 단위로 번갈아 — 예전 하루 보기 표와 같다.
@@ -4427,7 +4427,7 @@
         box.innerHTML =
           filterBar(allPeople, docs) +
           '<div style="margin-bottom:6px; font-size:11px; color:#888;">' +   // 📐 2026-11-30 표 위 줄 글자 11px·아래 6px 한 벌
-            (monthView ? esc(T('이 달 보고 ', 'Reports this month ')) + '<b>' + docs.length + '</b>' + esc(T('건 · ', ' · ')) : '') +
+            (monthView ? esc(T('이 달 노트 ', 'Notes this month ')) + '<b>' + docs.length + '</b>' + esc(T('건 · ', ' · ')) : '') +
             esc(T('작성 ', 'Written ')) + '<b>' + written + '</b> / ' + people.length +
             ((F.who || F.proj || F.cat || F.q || pickDay) ? ' <span style="color:var(--ui-accent, #00707d);">' + esc(T('(필터 적용 중)', '(filtered)')) + '</span>' : '') +
             (roster && roster.length ? '' : ' <span style="color:#b1432f;">' + esc(T('(명단 파일이 없어 쓴 사람만 보입니다)', '(no roster file — showing authors only)')) + '</span>') +

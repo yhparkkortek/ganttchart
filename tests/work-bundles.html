@@ -158,14 +158,14 @@ f.onload = async function () {
     await W.wbOpen(); await sleep(1500);
     chk(await pickBundle(/글래스 브라켓 금형 수정/), '다시 열면 저장한 묶음이 ▾ 목록에 그대로');
     chk(rows().join(',') === '금형 PO 공유,금형 툴링 비용', '다시 열어도 업무(조건+넣은 것−뺀 것) 그대로 — ' + rows().join(','));
-    // ⑨ 전체 펼친 전개 요약 — 업무 + 내 일일보고가 날짜순으로(옛 흐름 보기의 자리)
+    // ⑨ 전체 펼친 전개 요약 — 업무 + 내 일일 노트가 날짜순으로(옛 흐름 보기의 자리)
     await sleep(800); openAll(); await sleep(200);
     var evs = function () { return [].slice.call(D.querySelectorAll('#wb-body [data-wb-ev]')); };
     var flow = evs().map(function (x) { return x.textContent; }).join(' | ');
-    chk(/11\/03[\s\S]*금형 PO 공유[\s\S]*11\/04[\s\S]*공급사에 금형 수정 요청함[\s\S]*11\/05[\s\S]*금형 툴링 비용/.test(flow), '날짜순으로 메일 업무 → 내 일일보고(한 일·할 일) → 다음 메일');
+    chk(/11\/03[\s\S]*금형 PO 공유[\s\S]*11\/04[\s\S]*공급사에 금형 수정 요청함[\s\S]*11\/05[\s\S]*금형 툴링 비용/.test(flow), '날짜순으로 메일 업무 → 내 일일 노트(한 일·할 일) → 다음 메일');
     chk(!/2026-11-/.test(flow) && !/PX/.test(flow), '줄 날짜는 MM/DD 만 · 프로젝트가 하나면 프로젝트 이름은 안 적는다');
-    chk(/금형 PO 공유\s*내 일일보고/.test(flow) && /할 일 T1 일정 확인/.test(flow), '일일보고는 업무 이름 + 작은 "내 일일보고" 꼬리 · 할 일 줄');
-    chk((flow.match(/내 일일보고/g) || []).length === 1, '같은 날 일일보고는 한 번만(가짜 달 목록이 석 달 모두 11-04 를 돌려줘도) — ' + (flow.match(/내 일일보고/g) || []).length + '번');
+    chk(/금형 PO 공유\s*내 일일 노트/.test(flow) && /할 일 T1 일정 확인/.test(flow), '일일보고는 업무 이름 + 작은 "내 일일 노트" 꼬리 · 할 일 줄');
+    chk((flow.match(/내 일일 노트/g) || []).length === 1, '같은 날 일일보고는 한 번만(가짜 달 목록이 석 달 모두 11-04 를 돌려줘도) — ' + (flow.match(/내 일일 노트/g) || []).length + '번');
     var daily = evs().filter(function (x) { return x.getAttribute('data-wb-ev') === 'daily'; })[0];
     chk(!!daily && !daily.querySelector('[data-wb-act]'), '일일보고 줄엔 🔗·✕ 가 없다');
     // ⑨-1 📐 600px 창(1366·1280 의 여백 맞춤)에서도 옆 스크롤 없이 — 끊김 없는 긴 글(코드·주소)도 줄을 바꾼다

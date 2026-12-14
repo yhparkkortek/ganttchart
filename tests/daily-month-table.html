@@ -51,7 +51,7 @@ f.onload = async function () {
     chk(/핵심 오일/.test(trs[2].textContent) && /To do: 할 일 오일/.test(trs[2].textContent) && !!trs[2].querySelector('.gantt-status-chip') && !!trs[2].querySelector('span[onclick*="dailyOpenDayFile"]'), '내용·현황 칩·첨부가 하루 보기와 같다');
     chk(/_dailyRowDbl\('u2', '2026-11-04'\)/.test(trs[1].getAttribute('ondblclick') || ''), '더블클릭은 그 줄의 날짜로');
     chk(!!trs[1].querySelector('span[onclick*="dailyOpenView(\'u2\', \'2026-11-04\')"]'), '이름 클릭 열람도 그 줄의 날짜로');
-    chk(/이 달 보고 <b>3<\/b>건/.test(D.getElementById('daily-report-page').innerHTML), '"이 달 보고 3건" 표시');
+    chk(/이 달 노트 <b>3<\/b>건/.test(D.getElementById('daily-report-page').innerHTML), '"이 달 노트 3건" 표시');
     chk(!!D.getElementById('daily-month-grid'), '작성 현황(V) 격자는 기본으로 펼쳐 표 위에 같이 보인다');
     var tog = [].slice.call(D.querySelectorAll('#daily-report-page span[onclick*="_dailyMonthGridOpen"]'))[0];
     tog.click(); await sleep(400);

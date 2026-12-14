@@ -686,7 +686,7 @@
         var meta = [];
         if (full && x.label) meta.push(x.label);
         if (full && task) { if (t.stageCode) meta.push(t.stageCode); if (t.cat) meta.push(t.cat); }
-        if (!task) meta.push(_who ? T('일일보고', 'Daily report') : T('내 일일보고', 'My daily report'));
+        if (!task) meta.push(_who ? T('일일 노트', 'Daily notes') : T('내 일일 노트', 'My daily note'));
         if (full && multiP) meta.push(x.p);
         var tip = [x.title, x.p].concat(task ? [t.stage, t.cat] : []).filter(Boolean).join(' · ');
         var sub = function (lab, v, col) { return v ? '<div style="color:' + col + '; margin-left:18px;">' + (lab ? '<span style="opacity:.75;">' + esc(lab) + '</span> ' : '') + esc(v) + '</div>' : ''; };
@@ -783,7 +783,7 @@
             (uOpen ? undated.map(function (x) { return evLine(x, true, multiP); }).join('') : '') + '</div>';
         var keys = st.weeks.filter(function (w) { return w.n; }).map(function (w) { return w.key; });
         _allOpen = (keys.length > 0 || undated.length > 0) && keys.every(function (k) { return _open[k]; }) && (!undated.length || uOpen);
-        if (!st.ev.length) return '<div style="overflow-wrap:anywhere;">' + emptyBox(T('날짜가 있는 업무·일일보고가 없습니다.', 'No dated tasks.')) + undatedHtml + '</div>';
+        if (!st.ev.length) return '<div style="overflow-wrap:anywhere;">' + emptyBox(T('날짜가 있는 업무·일일 노트가 없습니다.', 'No dated tasks.')) + undatedHtml + '</div>';
         var nW = st.weeks.length, maxN = 1; st.weeks.forEach(function (w) { if (w.n > maxN) maxN = w.n; });
         // 한눈에
         // [2026-12-04 사용자 "이건 뭘 표현하는거야 → 범례·날짜 달기"] 날짜 = 그 주 월요일. 첫 주·마지막 주 + 달이 바뀌는 주만(겹치지 않게 간격을 둔다)
@@ -821,7 +821,7 @@
               ' <span style="color:#888;">(' + esc(T((daysBetween(st.first, st.last) + 1) + '일 · ' + nW + '주', (daysBetween(st.first, st.last) + 1) + ' days · ' + nW + ' wks')) + ')</span>' +
             '</div>' +
             '<div style="font-size:11.5px; color:#555; line-height:1.6;">' +
-              esc(T('메일 업무 ' + st.nTask + ' · 일일보고 ' + st.nDaily + ' · 프로젝트 ' + st.projs.length, 'Mail tasks ' + st.nTask + ' · daily ' + st.nDaily + ' · projects ' + st.projs.length)) +
+              esc(T('메일 업무 ' + st.nTask + ' · 일일 노트 ' + st.nDaily + ' · 프로젝트 ' + st.projs.length, 'Mail tasks ' + st.nTask + ' · daily ' + st.nDaily + ' · projects ' + st.projs.length)) +
               (path ? ' · ' + esc(T('업무 단계 ', 'task stage ')) + '<b>' + esc(path) + '</b>' : '') +
               (st.undated ? ' · <span style="color:#888;">' + esc(T('날짜 없는 ' + st.undated + '건은 아래에', st.undated + ' undated below')) + '</span>' : '') +
             '</div>' +
@@ -1221,7 +1221,7 @@
     };
     window._wbDelete = function () {
         if (_who) return; var b = cur(); if (!b) return;
-        if (!confirm(T('이 카드를 지울까요? 묶여 있던 업무(간트·일일보고)는 그대로 남습니다.', 'Delete this card? Tasks stay as they are.'))) return;
+        if (!confirm(T('이 카드를 지울까요? 묶여 있던 업무(간트·일일 노트)는 그대로 남습니다.', 'Delete this card? Tasks stay as they are.'))) return;
         _doc.bundles = _doc.bundles.filter(function (x) { return x.id !== b.id; });
         // 지운 JIRA 이슈 카드는 자동 생성이 되살리지 않는다(자동 카드이거나 번호를 키워드로 둔 카드)
         (b.auto === 'jira' ? (b.jira || []) : []).concat((b.keys || []).filter(function (k) { return /^[A-Z][A-Z0-9]{2,9}-\d{1,6}$/i.test(k); })).forEach(function (k) {
@@ -2163,7 +2163,7 @@
                         a3.push([s.b.title || '', e.d || '', (en ? 'Mail' : '메일') + (t.kind ? ' · ' + t.kind : ''), t.p, t.n, t.core || '', t.todo || '', t.issue || '', stLabel(t.status || '')]);
                     } else {
                         var it = e.it; nDaily++;
-                        a3.push([s.b.title || '', e.d || '', (en ? 'Daily report · ' : '일일보고 · ') + whoName, String(it.project || '').replace(/\.json$/i, ''), it.name || '', it.note || '', it.next || '', it.issue || '', '']);
+                        a3.push([s.b.title || '', e.d || '', (en ? 'Daily notes · ' : '일일 노트 · ') + whoName, String(it.project || '').replace(/\.json$/i, ''), it.name || '', it.note || '', it.next || '', it.issue || '', '']);
                         bold3[a3.length - 1] = 1;
                     }
                     z3.push(i % 2 === 1);
@@ -2182,17 +2182,17 @@
                         : ['카드', '구분', '기간', '단계', '건수', '막힌 일', '내용'];
             var a4 = [h4], z4 = [false], red4 = {}, grey4 = {};
             var lineTxt = function (x) {
-                return mmdd(x.d) + ' ' + (x.kind === 'task' ? (en ? '[Mail] ' : '[메일] ') : (en ? '[Daily] ' : '[일일보고] ')) + x.title +
+                return mmdd(x.d) + ' ' + (x.kind === 'task' ? (en ? '[Mail] ' : '[메일] ') : (en ? '[Daily] ' : '[일일 노트] ')) + x.title +
                     (x.issue ? ' — ' + (en ? 'Blocked: ' : '막힘: ') + cut(x.issue, 200) : (x.text || x.todo) ? ' — ' + cut(x.text || x.todo, 200) : '');
             };
             sums.forEach(function (s, i) {
                 var st = storyOf(s.b, s.mem), bt = s.b.title || '';
                 var push = function (row, red, grey) { a4.push(row); z4.push(i % 2 === 1); if (red) red4[(a4.length - 1) + ':5'] = 1; if (grey) grey4[a4.length - 1] = 1; };
-                if (!st.ev.length) { push([bt, en ? 'Overview' : '한눈에', '', '', 0, '', en ? 'No dated tasks or daily reports.' : '날짜가 있는 업무·일일보고가 없습니다.'], false, true); return; }
+                if (!st.ev.length) { push([bt, en ? 'Overview' : '한눈에', '', '', 0, '', en ? 'No dated tasks or daily notes.' : '날짜가 있는 업무·일일 노트가 없습니다.'], false, true); return; }
                 var nBlk = 0; st.weeks.forEach(function (w) { nBlk += w.blocked; });
                 push([bt, en ? 'Overview' : '한눈에', st.first + ' → ' + st.last + ' (' + (daysBetween(st.first, st.last) + 1) + (en ? 'd · ' : '일 · ') + st.weeks.length + (en ? 'wk)' : '주)'),
                       st.stagePath.join(' → '), st.ev.length, nBlk || '',
-                      (en ? 'Mail tasks ' + st.nTask + ' · daily ' + st.nDaily : '메일 업무 ' + st.nTask + ' · 일일보고 ' + st.nDaily) + '\n' + (en ? 'Projects: ' : '프로젝트: ') + st.projs.join(', ') +
+                      (en ? 'Mail tasks ' + st.nTask + ' · daily ' + st.nDaily : '메일 업무 ' + st.nTask + ' · 일일 노트 ' + st.nDaily) + '\n' + (en ? 'Projects: ' : '프로젝트: ') + st.projs.join(', ') +
                       (st.undated ? '\n' + (en ? st.undated + ' undated skipped' : '날짜 없는 ' + st.undated + '건 뺌') : '')], !!nBlk);
                 var sto = s.b.story;
                 if (sto && ((sto.lines || []).length || (sto.now || []).length)) {
@@ -2231,8 +2231,8 @@
             var fn = (en ? 'WorkBundles_' : '이슈카드_') + String(who + '_' + tag).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) + '_' + todayYmd().replace(/-/g, '') + '.xlsx';
             XLSX.writeFile(wb, fn);
             toast('📊 ' + T(fn + ' 로 저장했습니다.', 'Saved as ' + fn) +
-                (flowNote ? ' ⚠️ ' + T('일일보고를 못 읽어 흐름 시트엔 메일 업무만: ', 'Daily reports unreadable — flow has mail tasks only: ') + flowNote
-                          : T(' (흐름: 일일보고 ' + nDaily + '줄, 최근 ' + P.flowMonths + '달)', ' (flow: ' + nDaily + ' daily lines)')), flowNote ? 'warning' : 'success', flowNote ? 8000 : undefined);
+                (flowNote ? ' ⚠️ ' + T('일일 노트를 못 읽어 흐름 시트엔 메일 업무만: ', 'Daily notess unreadable — flow has mail tasks only: ') + flowNote
+                          : T(' (흐름: 일일 노트 ' + nDaily + '줄, 최근 ' + P.flowMonths + '달)', ' (flow: ' + nDaily + ' daily lines)')), flowNote ? 'warning' : 'success', flowNote ? 8000 : undefined);
             return { file: fn, summary: a1, tasks: a2, flow: a3, story: a4 };
         } catch (e) {
             toast('⚠️ ' + T('엑셀 출력 실패: ', 'Excel export failed: ') + e.message, 'error', 8000);

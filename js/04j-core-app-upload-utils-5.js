@@ -256,7 +256,7 @@
                 // 📔 일일 업무보고 (js/59) — HTML 에 키만 있고 맵에 없어서 영문 모드에서 한글로 남아 있었다
                 'btn-prev-day':       '◀ 이전날',
                 'btn-next-day':       '다음날 ▶',
-                'btn-daily-write':    '✏️ 내 보고 쓰기',
+                'btn-daily-write':    '✏️ 내 노트 쓰기',
                 'btn-daily-roster':   '👥 명단',
                 'btn-daily-notify':   '📣 알림 확인',
                 'btn-daily-view':     '🗓️ 월 보기',

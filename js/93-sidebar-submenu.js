@@ -92,19 +92,17 @@
                 if (id === 'table' && open && window.bomPlacementClose) window.bomPlacementClose();
             }
         },
-        // 보고/리뷰 — 사이드바 항목은 data-tab="weekly" 하나(js/78 이 리뷰 항목을 숨긴다)
+        // 📚 업무 플래너 — 사이드바 항목은 data-tab="weekly" 하나(js/78 이 일일·캘린더·리뷰 항목을 숨긴다). 목록·동작은 js/78 `_planner`.
         weekly: {
-            orderKey: 'gantt_rptview_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
+            orderKey: 'gantt_planner_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
             items: function () {
-                return order('gantt_rptview_order_v1', ['weekly', 'psummary'], function (k) { return k; }).map(function (k) {
-                    return { id: k, labelHtml: window._pageTitleHtml ? window._pageTitleHtml(k) : k };
+                if (!window._planner) return [];
+                return order('gantt_planner_order_v1', window._planner.items(), function (k) { return k; }).map(function (k) {
+                    return { id: k, labelHtml: window._planner.labelHtml(k) };
                 });
             },
-            current: function () {
-                var ps = document.getElementById('tab-psummary');
-                return ps && ps.classList.contains('active') ? 'psummary' : 'weekly';
-            },
-            pick: function (id) { if (window.switchTab) window.switchTab(id); }
+            current: function () { return window._planner ? window._planner.current() : ''; },
+            pick: function (id) { if (window._planner) window._planner.pick(id); }
         }
     };
     window.SB_SUBMENUS = SB_SUBMENUS;
