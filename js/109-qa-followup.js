@@ -690,6 +690,11 @@
         if (!m || m.role !== 'ai' || m.rawHtml || m.viz || m.tgResult || m.pending || m.error || /⚡\s*바로\s*하기/.test(t) || /✍️|초안\*\*|되돌릴 수 없는 작업/.test(t) || /\|\s*#G\s*\|/.test(t)) return false;
         var ids = (t.match(/#G\d+/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
         if (!ids.length || ids.length > 3 || /^\s*[🔎🔍]\s*AI\s*추론/u.test(t)) return false;   // 회사 밖 추론 답엔 업무 조작 칩이 안 맞다
+        // 🛑 [2026-12-14 실측] "GameStation INTRALOT 프로젝트 현황" 답의 #G3(그 프로젝트 파일 행)에 "#G3 상태 한 일로 바꿔줘" 칩이 붙었다 — 누르면 **열린 STELLAR** 의 #G3 이 바뀐다.
+        //    칩은 열린 프로젝트의 그 번호 업무 이름이 답에 실제로 있을 때만(다른 프로젝트 행 번호면 안 붙인다)
+        var r0 = (window.globalData || [])[+ids[0].slice(2)], ci0 = window.colIdx || {};
+        var nm0 = r0 && window._qaRowNameOf ? String(window._qaRowNameOf(r0, ci0) || '').trim() : '';
+        if (!nm0 || t.indexOf(nm0.slice(0, 12)) < 0) return false;
         var blk = window._qaActionBlock(ids[0].slice(2), m.question || ''); if (!blk) return false;
         m.text = t + '\n' + blk; return true;
     }
