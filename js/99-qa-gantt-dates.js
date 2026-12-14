@@ -1485,10 +1485,11 @@
 
     // ── 🏁 마일스톤 — "다음 마일스톤 언제야" (2026-12-07 실측: JIRA 로 가서 issuetype=Milestone 400 으로 실패) ──
     //    열린 프로젝트는 문서 엔진 `_dgCollect`(저장값 먼저·화면 폴백), 다른 프로젝트는 그 파일의 tabData.summary.milestones.
-    var MS_RE = /마일\s*스톤|milestone/i;
+    // [2026-12-14 사용자 요청] "각 단계 별 프로젝트 일정 요약 계획/완료/현황 구분" — '마일스톤' 이라는 말이 없어 메일 문장 모음으로 답했다 → 단계별 일정·단계 일정·개발 일정 요약도 마일스톤 표로
+    var MS_RE = /마일\s*스톤|milestone|단계\s*별\s*(프로젝트\s*)?(일정|스케줄|현황)|단계\s*일정|개발\s*(단계\s*)?일정\s*(요약|정리|현황)|프로젝트\s*일정\s*(요약|정리)/i;
     window._qaMilestoneParse = function (q) {
         var s = String(q || '');
-        if (!MS_RE.test(s) || s.length > 60 || window.QA_GANTT_DATES.judge.test(s)) return null;
+        if (!MS_RE.test(s) || s.length > 70 || window.QA_GANTT_DATES.judge.test(s)) return null;
         if (/jira|지라|그룹웨어|메일|수정|변경|바꿔|입력|등록|삭제/i.test(s)) return null;
         var per = (window.QA_GANTT_DATES.periods || []).find(function (p) { return p.re.test(s); }) || null;
         // ⏰ [2026-12-14 실측] "계획일 지났는데 실적 없는 마일스톤 있는 프로젝트" — 다음 마일스톤만 보는 길이라 답이 비었다. 지난 계획·실적 없음을 묻는 말
@@ -1501,7 +1502,9 @@
         if (!ms) return ['⚠️ ' + srcName(src) + ' — ' + T('마일스톤을 읽지 못했습니다.', 'could not read milestones.')];
         var today = day0(now || new Date()).getTime(), next = null, planSeq = [];
         var L = ['🏁 **' + srcName(src) + '** ' + T('마일스톤', 'milestones') + (src.open ? '' : T(' (그 프로젝트 파일에서)', ' (from its file)')), '',
-                 '| ' + T('단계', 'Stage') + ' | ' + T('계획', 'Plan') + ' | ' + T('실적', 'Actual') + ' |', '|---|---|---|'];
+                 '| ' + T('단계', 'Stage') + ' | ' + T('계획', 'Plan') + ' | ' + T('실적', 'Actual') + ' | ' + T('현황', 'Status') + ' |', '|---|---|---|---|'];
+        // 📋 [2026-12-14 사용자 요청 "각 단계 별 프로젝트 일정 요약 — 계획/완료/현황 구분"] 단계마다 현황 칸: 완료(실적 날이 지남)·▶ 다음·지연(계획 지났는데 끝나지 않음)·예정
+        var dd = function (x) { return Math.round(x / 86400000); };
         (window.DOC_MILESTONES || []).forEach(function (m) {
             var p = ms.plan[m.stage] || '', a = ms.actual[m.stage] || '', pt = tsOf(p), at = tsOf(a);
             // ⚠️ [2026-12-07 실측] 실적 칸에 **앞날 날짜**(예상일)를 적어 두는 프로젝트가 있다(STELLAR32 ES End 실적 2027-02-11).
@@ -1509,7 +1512,11 @@
             var done = !!at && at <= today;
             var isNext = !next && !done && ((pt && pt >= today) || (at && at > today));
             if (isNext) next = { label: m.label, ts: pt || at, date: p || a, fc: (at && at > today) ? a : '', noPlan: !p };
-            L.push('| ' + (isNext ? '**▶ ' + m.label + '**' : m.label) + ' | ' + (p || '-') + ' | ' + (a ? a + (at > today ? T(' (예정)', ' (planned)') : '') : '-') + ' |');
+            var stx = done ? T('✅ 완료', 'Done') + (pt && at > pt ? T(' (계획보다 ', ' (') + dd(at - pt) + T('일 늦게)', 'd late)') : '')
+                    : (pt && pt < today) ? T('⚠️ 지연 ', 'Late ') + dd(today - pt) + T('일', 'd') + (at ? T(' (실적 예정 ', ' (forecast ') + a + ')' : '')
+                    : isNext ? T('▶ 다음 (D-', 'Next (D-') + dd((pt || at) - today) + ')'
+                    : (pt || at) ? T('예정', 'Planned') : T('날짜 없음', 'No date');
+            L.push('| ' + (isNext ? '**▶ ' + m.label + '**' : m.label) + ' | ' + (p || '-') + ' | ' + (a ? a + (at > today ? T(' (예정)', ' (planned)') : '') : '-') + ' | ' + stx + ' |');
             if (pt) planSeq.push({ label: m.label, ts: pt, d: p });
         });
         L.push('');

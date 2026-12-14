@@ -106,6 +106,12 @@
         var dr = td.devRequest || {}, drf = dr.map || dr.fields || dr;
         if (drf && typeof drf === 'object') Object.keys(drf).forEach(function (k) {
             var v = drf[k]; if (v && typeof v === 'object') v = v.value || v.text || ''; if (typeof v !== 'string' || !v.trim()) return;
+            // [2026-12-14 실측] 예상판매가 'UPR $269 / LWR $324 / TPR $343' 을 AI 가 TVD 와 $343 으로 짝지었다 — 의뢰서 모델 이름 옆에 앱 모델을 붙인다(DEV_REQ_UNIT_ALIAS)
+            var AL = window.DEV_REQ_UNIT_ALIAS || {}, units0 = Object.keys((td.briefSpecByUnit || {})).concat(Object.keys(td.mcByUnit || {}), (window.getMcUnits ? window.getMcUnits() : []) || []);
+            Object.keys(AL).forEach(function (rk) {
+                var appU = (AL[rk] || []).filter(function (x) { return x !== rk && units0.some(function (u) { return String(u).toUpperCase() === String(x).toUpperCase(); }); })[0];
+                if (appU) v = v.replace(new RegExp('\\b' + rk + '\\b(?!\\s*\\(=)', 'g'), rk + '(=' + appU + ')');
+            });
             add(T('📝 개발 의뢰서', '📝 Dev request'), k + ': ' + v);
         });
         // ③ 고객 사양(모델마다)
