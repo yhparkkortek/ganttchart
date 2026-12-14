@@ -354,6 +354,9 @@
                 bold = notProd(bold); lab = notProd(lab); all = notProd(all);
                 var cand = uniq(bold).length === 1 ? uniq(bold) : uniq(lab).length === 1 ? uniq(lab) : uniq(all);
                 // "그 자재 재고" → "131769 재고" 만으로는 SAP 재고 어휘(재고 얼마·재고 알려…)에 안 걸려 BOM 찾기로 샜다 — 끝이 맨 이름씨면 '알려줘' 를 붙인다
+                // [2026-12-14 실측] "SHUFFLER 4.3 패널 뭐야"(133025) → "그 패널 다른 프로젝트에도 써?" 가 열린 STELLAR BOM·Project list 만 뒤져 '없음' —
+                //    다른 데서도 쓰냐는 물음은 SAP 사용처(그 부품이 들어간 상위 제품)로 묻는다
+                if (cand.length === 1 && /다른\s*(프로젝트|제품|모델)|어디(에|서)?\s*(도\s*)?(쓰|사용)|쓰는\s*(곳|제품|모델|프로젝트)|사용\s*(하는|된|되는)\s*(곳|제품|모델|프로젝트)|공용|같이\s*써/.test(q)) return { q: cand[0] + ' 사용처 조회해줘' };
                 if (cand.length === 1) { var nq = q.replace(matRef[0], cand[0]).trim(); if (/(재고|가격|단가|납기|사용처|공급업체|제조사)$/.test(nq)) nq += ' 알려줘'; return { q: nq }; }
             }
         }

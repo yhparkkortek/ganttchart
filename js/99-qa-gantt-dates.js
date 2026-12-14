@@ -1850,7 +1850,9 @@
             var self = this, args = arguments;
             var src;
             if (parsed && (parsed.mine || parsed.person)) await ensureMine();
-            try { src = await ((parsed && parsed.mine) ? mineSourcesFor(q) : (parsed && parsed.person) ? mineSourcesFor(q, parsed.person) : sourcesFor(q)); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
+            // [2026-12-14 실측] "이번 달 내 프로젝트 지연 업무 몇 개야" 가 열린 STELLAR 하나만 셌다 — '내 프로젝트' 는 내가 PM·멤버인 프로젝트 전부(업무는 내 것으로 좁히지 않음)
+            var myProjQ = /내\s*(가\s*)?(맡은\s*)?(프로젝트|플젝)|나의\s*프로젝트|내가\s*맡은\s*프로젝트/.test(q);
+            try { src = await ((parsed && parsed.mine) || myProjQ ? mineSourcesFor(q) : (parsed && parsed.person) ? mineSourcesFor(q, parsed.person) : sourcesFor(q)); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
             // ⏰ 지난 마일스톤을 묻고 프로젝트 이름이 없으면 진행 중 프로젝트 전부를 본다(열린 것 하나만 보면 '있는 프로젝트' 질문에 답이 안 된다)
             if (msParsed && msParsed.overdue && !window._qaIsAllProjects(q)) {
                 var menO = null; try { menO = await window._qaProjMentioned(q); } catch (e) { menO = null; }
