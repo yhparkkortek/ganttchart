@@ -579,6 +579,19 @@
                         + ' — 누구에게 보낼지 이름으로 알려 주세요(예: "조재준한테 확인 메일 초안 써줘"). 보내지 않았습니다.' };
             }
         }
+        // 🏢 [2026-12-14 실측] "STELLAR UL 인증 진행 상황 **고객한테** 보낼 메일 초안" — 받는 사람이 포장 협력사(hanmail) 주소였다.
+        //    '고객(사)한테·에게' 면 받는 사람 도메인이 그 프로젝트 고객사 이름을 담거나(js/99 QA_PROJECT_MAIL.customerDomains 와 같은 규칙) 막는다
+        if (tool.id === 'gw_mail_send' && context && /고객\s*(사)?\s*(한테|에게|께|에|쪽|측)|customer|바이어|buyer/i.test(String(context.question || ''))) {
+            var pmK = window.projectMeta || {}, cuNm = String(pmK.고객사 || '').split('>')[0].trim(), cuTk = cuNm.toLowerCase().replace(/[^a-z0-9]/g, '');
+            var cuDm = (((window.QA_PROJECT_MAIL || {}).customerDomains || {})[cuNm] || []).map(function (x) { return String(x).toLowerCase(); });
+            var notCust = String(v.args.to || '').split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean).filter(function (x) {
+                var dmK = ((x.match(/@([A-Za-z0-9.-]+)/) || [])[1] || '').toLowerCase();
+                return !(dmK && ((cuTk.length >= 2 && dmK.replace(/[^a-z0-9]/g, '').indexOf(cuTk) >= 0) || cuDm.indexOf(dmK) >= 0));
+            });
+            if (notCust.length) return { ok: false, tool: tool,
+                message: '✉️ 고객사(' + (cuNm || '?') + ')에 보낼 메일인데 받는 사람 ' + notCust.join(', ') + ' 는 고객사 주소가 아닙니다 — 고객 담당자 이름이나 주소를 알려 주세요'
+                    + (cuNm ? '(고객사 메일은 보통 ' + cuTk + ' 이 든 도메인)' : '') + '. 초안을 만들지 않았습니다.' };
+        }
         if (tool.id === 'gw_mail_send' && context) {
             var known = _qaCollectKnownEmails(context.steps, context.question);
             Object.keys(context._resolved || {}).forEach(function (k) { known[k] = 1; });   // 이름으로 주소록에서 푼 주소
