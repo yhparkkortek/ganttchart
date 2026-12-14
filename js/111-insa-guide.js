@@ -118,7 +118,7 @@
         var H = window._ganttQaHistory = window._ganttQaHistory || [];
         if (userText) H.push({ role: 'user', text: userText });
         var i = inp(); if (i) i.value = '';
-        if (buttons && buttons.length && window._ganttQaShowConfirmButtons) window._ganttQaShowConfirmButtons(aiText, buttons);
+        if (buttons && buttons.length && window._ganttQaShowConfirmButtons) { window._ganttQaShowConfirmButtons(aiText, buttons); _myBtnId = window._ganttQaPendingConfirmButtons && window._ganttQaPendingConfirmButtons.id; }
         else H.push({ role: 'ai', text: aiText });
         if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
     }
@@ -126,6 +126,14 @@
     function cancelChip() { return chip(T('그만두기', 'Cancel'), '⏱ 취소', 'cancel'); }
 
     var G = null;   // { date, end, dinner, reason, hist, pend, step, at, first }
+    var _myBtnId = null;
+    /** 가이드를 접을 때 내가 띄운 칩도 거둔다 — 남겨 두면 다음 질문이 그 칩의 단계로 붙잡혀 같은 질문(저녁 식사?)이 다시 떴다(2026-12-14 실측) */
+    function drop() {
+        G = null;
+        var pb = window._ganttQaPendingConfirmButtons;
+        if (pb && _myBtnId && pb.id === _myBtnId) window._ganttQaPendingConfirmButtons = null;
+        _myBtnId = null;
+    }
     function alive() { return G && Date.now() - G.at < P.ttlMin * 60000; }
 
     async function loadHistory() {
@@ -247,7 +255,7 @@
         if (!q) return false;
         var m = CHIP.exec(q);
         if (m) {
-            if (m[1] === '취소') { G = null; say(q, T('연장근무 가이드를 그만둡니다.', 'Cancelled.')); return true; }
+            if (m[1] === '취소') { drop(); say(q, T('연장근무 가이드를 그만둡니다.', 'Cancelled.')); return true; }
             if (!alive()) { say(q, T('가이드가 오래되어 끝났습니다 — "연장근무 신청해줘" 로 다시 시작해 주세요.', 'Guide expired — start again.')); return true; }
             var v = m[2].trim();
             if (m[1] === '날짜') G.date = v;
@@ -257,6 +265,7 @@
             await next(q);
             return true;
         }
+        if (G && !alive()) drop();
         // 가이드 중에 글로 답한 경우 — 지금 묻는 칸만 받는다
         if (alive() && q.length <= 120 && !P.otRead.test(q)) {
             var before = JSON.stringify([G.date, G.end, G.dinner, G.reason]);
@@ -265,7 +274,7 @@
             else if (!G.dinner) G.dinner = mealOf(q);
             else if (!G.reason && !/[?？]$/.test(q)) G.reason = q.slice(0, 200);
             if (JSON.stringify([G.date, G.end, G.dinner, G.reason]) !== before) { await next(q); return true; }
-            G = null;   // 다른 이야기 — 가이드를 접고 원래 길로
+            drop();   // 다른 이야기 — 가이드를 접고 원래 길로
         }
         // 막연한 "인사관리" — 할 수 있는 일 칩
         if (P.vague.test(q)) {
