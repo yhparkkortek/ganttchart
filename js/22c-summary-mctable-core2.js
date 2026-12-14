@@ -229,6 +229,7 @@ window.renderAlarmTab = async function() {
             : '<span style="color:#00707d;">● 메일 서버 미연결 — kortek_backend.bat을 실행하세요</span>';
     }
 
+    if (window.loadScheduleRulesFromBackend) window.loadScheduleRulesFromBackend();   // 아래 '업무 알람(기간·반복)' 상자
     const items = window.collectAlarmItems();
     if (!items.length) {
         tbody.innerHTML = _isEn

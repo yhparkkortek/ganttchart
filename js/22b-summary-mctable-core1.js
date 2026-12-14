@@ -577,6 +577,9 @@ window._nmSaveRecurRule = async function() {
         dayInterval, hourStart, hourEnd, hourInterval, enabled: true
     };
     if (window._nmPersonal) payload.personal = true;   // ⏰ 업무 알람 — '📢 공지 메일' 스위치와 따로 나간다
+    // 간트 업무의 알람 규칙(type 'alarm')을 여기서 고치면 종류·업무 연결을 그대로 둔다
+    const oldRule = ruleId && Array.isArray(window._scheduleRules) ? window._scheduleRules.find(x => x.id === ruleId) : null;
+    if (oldRule && oldRule.type === 'alarm') Object.assign(payload, Object.assign({}, oldRule, payload, { type: 'alarm' }));
 
     try {
         const health = await fetch(`${MAIL_SERVER}/health`, { signal: AbortSignal.timeout(2000) });
@@ -670,7 +673,7 @@ window._nmReminderSaved = async function (data) {
     }
     if (!window.showToast) return;
     if (blocked) window.showToast(window._t('⚠️ 저장했지만 지금 백엔드에서는 나가지 않습니다 — 백엔드를 다시 시작한 뒤 알람을 다시 저장하세요.', '⚠️ Saved, but restart the backend and save again.'), 'warning', 9000);
-    else window.showToast(window._t('⏰ 알람을 등록했습니다 — 알람/공지 화면에서 고치거나 지울 수 있습니다.', '⏰ Reminder saved.'), 'success', 5000);
+    else window.showToast(window._t('⏰ 알람을 등록했습니다 — 알람/공지 ▸ 알람 화면 아래 \'업무 알람\'에서 고치거나 지울 수 있습니다.', '⏰ Reminder saved.'), 'success', 5000);
 };
 
 // ── 예약 발송 규칙 관리 (백엔드 /schedule API) ──────────────────────────────
@@ -698,6 +701,7 @@ window.renderScheduleRuleTable = function() {
     const tbody = document.getElementById('schedule-rule-table-body');
     if (!tbody) return;
     const _en = window._currentLang === 'en';
+    if (!Array.isArray(window._scheduleRules) || !window._scheduleRules.length) window._renderTaskAlarmBox([], null);
     if (window._scheduleRules === 'outdated') {
         tbody.innerHTML = `<tr><td colspan="6" style="padding:24px;text-align:center;color:#e67e22;font-size:12.5px;">${_en
             ? '⚠️ The backend (kortek_backend.py) is outdated — please replace it with the latest file and restart it.'
@@ -716,7 +720,8 @@ window.renderScheduleRuleTable = function() {
             : '등록된 예약 발송 규칙이 없습니다. [+ 공지 등록]에서 "기간·반복"을 선택해 추가하세요.'}</td></tr>`;
         return;
     }
-    tbody.innerHTML = window._scheduleRules.map((r, i) => {
+    // ⏰ [2026-12-14 사용자 지적 "업무 알람은 알람 쪽에"] 업무 알람은 알람 화면에, 공지 규칙만 여기에. 저장·발송 길은 같다
+    const row = (r, i, withType) => {
         const rowBg = i % 2 === 0 ? '#fff' : '#e8f2f3';
         const dateLabel = r.dateMode === 'specific'
             ? (_en ? `${(r.specificDates||[]).length} specific date(s)` : `특정 ${(r.specificDates||[]).length}일`)
@@ -735,7 +740,7 @@ window.renderScheduleRuleTable = function() {
             <div style="font-weight:bold;color:#333;font-size:12.5px;">${escapeHtml(r.title||'')}</div>
             <div style="font-size:11px;color:#888;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.message||'')}</div>
           </td>
-          <td style="padding:6px 8px;text-align:center;font-size:12.5px;color:#555;">${typeLabel}</td>
+          ${withType ? `<td style="padding:6px 8px;text-align:center;font-size:12.5px;color:#555;">${typeLabel}</td>` : ''}
           <td style="padding:6px 8px;text-align:center;font-size:12.5px;color:#555;">${dateLabel}</td>
           <td style="padding:6px 8px;text-align:center;font-size:12.5px;color:#555;">${timeLabel}</td>
           <td style="padding:6px 8px;text-align:center;">
@@ -747,8 +752,32 @@ window.renderScheduleRuleTable = function() {
             </div>
           </td>
         </tr>`;
-    }).join('');
+    };
+    const notices = window._scheduleRules.filter(r => !window._isTaskAlarmRule(r));
+    tbody.innerHTML = notices.length ? notices.map((r, i) => row(r, i, true)).join('')
+        : `<tr><td colspan="6" style="padding:24px 10px;text-align:center;color:#999;font-size:12.5px;">${_en ? 'No notice rules.' : '등록된 공지 예약 규칙이 없습니다.'}</td></tr>`;
+    window._renderTaskAlarmBox(window._scheduleRules.filter(window._isTaskAlarmRule), row);
 };
+
+window._isTaskAlarmRule = r => !!r && (r.type === 'alarm' || !!r.personal);
+
+/** 알람 화면 아래 '업무 알람(반복)' — 없으면 상자를 숨긴다. 표가 길어도 보이게 알람 표 높이를 그만큼 줄인다 */
+window._renderTaskAlarmBox = function (rules, row) {
+    const box = document.getElementById('task-alarm-box'), body = document.getElementById('task-alarm-table-body');
+    if (!box || !body) return;
+    const en = window._currentLang === 'en';
+    box.style.display = rules.length ? '' : 'none';
+    body.innerHTML = rules.map((r, i) => row(r, i, false)).join('');
+    const label = document.getElementById('task-alarm-label');
+    if (label) label.textContent = (en ? '⏰ Task reminders (repeating) ' : '⏰ 업무 알람 (기간·반복) ') + rules.length;
+    ['status:상태:Status', 'title:제목:Title', 'date:날짜:Date', 'time:시간:Time', 'action:액션:Action'].forEach(x => {
+        const [k, ko, eng] = x.split(':'); const th = document.getElementById('task-alarm-th-' + k);
+        if (th) th.textContent = en ? eng : ko;
+    });
+    const scroll = document.getElementById('alarm-table-scroll');
+    if (scroll) scroll.style.setProperty('--task-alarm-h', rules.length ? (Math.min(rules.length, 4) * 46 + 92) + 'px' : '0px');
+};
+
 
 window.toggleScheduleRuleEnabled = async function(id) {
     const rule = (window._scheduleRules || []).find(r => r.id === id);

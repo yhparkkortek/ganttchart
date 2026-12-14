@@ -180,6 +180,25 @@ f.onload = async function () {
     chk(v('nm-schedule-rule-id') === 'r1' && W._nmPersonal === true && /업무 알람/.test(ttl('notice-modal-title')) && rules.length === 1, '옛 백엔드에서 저장한 알람도 고쳐서 저장(두 번 안 생김)');
     W.closeNoticeModal();
     await W.openNoticeModal(); chk(W._nmPersonal === false && ddShown() && /공지 내용/.test(ttl('nm-sec-content-label')), '보통 공지 등록은 그대로');
+    W.closeNoticeModal();
+    // 업무 알람은 알람 화면에, 공지 규칙만 공지 화면에
+    var rule = function (id, extra) { return Object.assign({ id: id, type: 'notice', title: '규칙 ' + id, message: '', recipients: [], dateMode: 'range', startDate: '2026-12-14', endDate: '2026-12-27', dayInterval: 1, hourStart: '09:00', hourEnd: '09:00', enabled: true }, extra || {}); };
+    rules = [rule('n1'), rule('p1', { personal: true }), rule('a1', { type: 'alarm', driveFileId: 'f', rowIdx: 3 })];
+    W.switchTab('alarm'); await sleep(900);
+    var trs = function (id) { return [].slice.call(D.querySelectorAll('#' + id + ' tr')).map(function (r) { return r.textContent.replace(/\s+/g, ' ').trim(); }); };
+    var box = D.getElementById('task-alarm-box');
+    chk(box.getClientRects().length > 0 && trs('task-alarm-table-body').length === 2 && /규칙 p1/.test(trs('task-alarm-table-body')[0]) && /규칙 a1/.test(trs('task-alarm-table-body')[1]) && /2/.test(D.getElementById('task-alarm-label').textContent), '알람 화면에 업무 알람 2건 — ' + trs('task-alarm-table-body').join(' / ').slice(0, 80));
+    var br = box.getBoundingClientRect();
+    chk(br.top > 0 && br.top < W.innerHeight - 60, '화면 안에 보임 — top ' + Math.round(br.top) + ' / ' + W.innerHeight);
+    chk(trs('schedule-rule-table-body').length === 1 && /규칙 n1/.test(trs('schedule-rule-table-body')[0]) && /공지/.test(trs('schedule-rule-table-body')[0]), '공지 화면 규칙엔 공지만 — ' + trs('schedule-rule-table-body').join(' / ').slice(0, 80));
+    await W.openScheduleRuleEditModal('a1'); await sleep(500);
+    D.getElementById('nm-title').value = '고친 제목'; D.getElementById('nm-body').value = '내용';
+    D.getElementById('nm-recip-mode-custom').checked = true;
+    var kr = W._nmPersistRecipientMode; W._nmPersistRecipientMode = function () { return { recipients: [{ name: '나', email: 'me1@example.com' }] }; };
+    posted.length = 0; await W._nmSaveRecurRule(); await sleep(500); W._nmPersistRecipientMode = kr;
+    chk(posted.length === 1 && posted[0].type === 'alarm' && posted[0].driveFileId === 'f' && posted[0].rowIdx === 3 && posted[0].title === '고친 제목', '간트 업무 알람을 고쳐도 종류·업무 연결 유지 — ' + JSON.stringify(posted[0] || {}).slice(0, 120));
+    rules = [rule('n1')]; await W.loadScheduleRulesFromBackend(); await sleep(200);
+    chk(box.style.display === 'none' && !D.getElementById('alarm-table-scroll').style.getPropertyValue('--task-alarm-h').replace('0px', ''), '업무 알람이 없으면 상자 숨김');
     W.closeNoticeModal(); W.fetch = keepFetch;
 
     W._ft.reset('daily-month'); W._dailyView = 'day'; W._dailyMonthGridOpen = false;

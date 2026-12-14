@@ -222,7 +222,7 @@
 
     <!-- 알람 목록 테이블 -->
     <div class="concept-section" style="padding:0; overflow:hidden; background:#e0f5f7; border-color:#a3d9e0;">
-      <div id="alarm-table-scroll" style="overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 280px - var(--mt-reserve, 0px));">
+      <div id="alarm-table-scroll" style="overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 280px - var(--mt-reserve, 0px) - var(--task-alarm-h, 0px));">
       <table class="concept-table ui-hover-rows" id="alarm-table" style="width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:12.5px;">
         <thead style="position:sticky; top:0; z-index:10;">
           <tr style="background:#eef6f7;">
@@ -247,6 +247,23 @@
           <tr><td colspan="13" style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">알람 데이터를 불러오는 중...</td></tr>
         </tbody>
       </table>
+      </div>
+      <div id="task-alarm-box" style="display:none; margin-top:10px; background:#fff; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px; overflow:hidden;">
+        <div style="padding:8px 12px; background:var(--ui-head-tint, #eef6f7); border-bottom:1px solid var(--ui-cell-line, #cfe3e5);">
+          <span id="task-alarm-label" style="font-size:12.5px; font-weight:bold; color:var(--modal-hdr-text, #00707d);">⏰ 업무 알람 (기간·반복)</span>
+        </div>
+        <div style="max-height:220px; overflow-y:auto;">
+        <table class="ui-line-tbl" style="width:100%; border-collapse:collapse; font-size:12.5px;">
+          <thead><tr style="background:var(--ui-head-tint, #eef6f7);">
+            <th id="task-alarm-th-status" style="padding:10px 8px; text-align:center; width:54px;">상태</th>
+            <th id="task-alarm-th-title" style="padding:10px 8px; text-align:center;">제목</th>
+            <th id="task-alarm-th-date" style="padding:10px 8px; text-align:center; width:200px;">날짜</th>
+            <th id="task-alarm-th-time" style="padding:10px 8px; text-align:center; width:130px;">시간</th>
+            <th id="task-alarm-th-action" style="padding:10px 8px; text-align:center; width:150px;">액션</th>
+          </tr></thead>
+          <tbody id="task-alarm-table-body"></tbody>
+        </table>
+        </div>
       </div>
     </div>
     </div>
@@ -2752,8 +2769,8 @@
 
 <!-- 22-tabs-summary-mctable.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
 <script src="js/22a-summary-mctable-parse.js?v=20261214nm"></script>
-<script src="js/22b-summary-mctable-core1.js?v=20261214plv"></script>
-<script src="js/22c-summary-mctable-core2.js?v=20261211al1"></script>
+<script src="js/22b-summary-mctable-core1.js?v=20261214ta1"></script>
+<script src="js/22c-summary-mctable-core2.js?v=20261214ta1"></script>
 <script src="js/22d-summary-mctable-core3.js?v=20261211sp"></script>
 <script src="js/22e-summary-mctable-core4.js?v=20261214pcb1"></script>
 <script src="js/22f-address-book.js?v=2026113052b"></script>
