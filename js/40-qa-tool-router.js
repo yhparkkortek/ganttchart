@@ -116,7 +116,7 @@
         // 🔬 [2026-12-14 실측] "STELLAR 32 패널 MV315QHM-N41 휘도 스펙이 고객 사양이랑 맞아?" — 고객 사양만 보고 패널 자체 휘도(라이브러리 430/500)와 견주지 않았다
         { re: /\b[A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,}\b.{0,30}(스펙|사양|spec).{0,20}(맞|일치|충족|만족|비교|견줘|되나|돼)/i, id: 'qa_parts_library',
           argsFrom: function (q) { var m = /\b([A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,})\b/.exec(q); return m ? { q: m[1] } : null; } },
-        { re: /\b[A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,}\b.{0,30}(스펙|사양|spec).{0,20}(맞|일치|충족|만족|비교|견줘|되나|돼)/i, id: 'qa_spec_lookup', argsFrom: function (q) { return { q: q }; } },
+        { re: /\b[A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,}\b.{0,30}(스펙|사양|spec).{0,20}(맞|일치|충족|만족|비교|견줘|되나|돼)/i, id: 'qa_spec_values', argsFrom: function (q) { return { q: q }; } },
         { re: /(parts|파츠|부품)\s*라이브러리|라이브러리에\s*(등록|있는)/i, id: 'qa_parts_library', argsFrom: function (q) { return { q: q }; } },
         { re: /부품\s*배치|도면\s*뷰어|도면에\s*(안|표시|찍)/, id: 'qa_bom_placement', argsFrom: function (q) { var m = /\b(MVD|TVD|TPR|UPR|LWR|UPPER|LOWER|TOP)\b/i.exec(q); return { unit: m ? m[1].toUpperCase() : '' }; } },
         // [2026-12-07 사용자 요청] "프로젝트 리뷰해서 회의 자료 만들어줘" — 점검표 + 주간 돌아보기 + 이슈 카드를 같이 읽힌다
