@@ -10963,6 +10963,9 @@ ${docsJson}`;
     //    필드를 발견하면, 이번처럼 "필드코드 버전"과 "정상라벨 버전" 엑셀을 나란히 받아 같은
     //    방식(열 위치 대조)으로 추가하는 게 화면 캡처 추정보다 훨씬 빠르고 정확하다.
     window._SAP_FIELD_LABEL_MAP = {
+        // [2026-12-14 실측] "131769 사용처" 답의 열 이름이 SAP 그대로(DSTUF·OJTXB…)라 읽을 수 없었다 — 사용처(역전개) 열
+        DSTUF: '레벨', STLAN: 'BOM 용도', OBJIC: '구분', DOBJT: '상위 자재', OJTXB: '상위 자재 내역', ICT: '품목범주',
+        EMEIH: '단위', DATUV: '유효 시작일', ANDAT: '생성일', ANNAM: '생성자', AEDAT: '변경일', AENAM: '변경자',
         AENNR: 'BOM 변경번호', ALPGR: '대체그룹', ALPRF: '우선순위',
         ALTSL: '선택방법', AWSLS: '원가차이키', BEIKZ: '자재공급지시자',
         BESKZ: '조달 유형', BEZEI1: 'Size Desc', BISMT: '기존자재번호',
