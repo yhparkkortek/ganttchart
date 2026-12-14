@@ -929,7 +929,12 @@
                                 LF.push('', T('_(그 프로젝트 파일의 간트 줄에서 읽었습니다 — 열린 프로젝트가 아니라 고치기 칩은 없습니다. 고치려면 그 프로젝트를 여세요.)_', '_(Read from that project file — open it to edit.)_'));
                                 push(qF, LF.join('\n')); return;
                             }
-                            if (inp && nmF) { if (!window._qaFuOrigQ) window._qaFuOrigQ = q; inp.value = qF.replace(/#G\d+/, '"' + nmF + '" 업무(' + srcF.label + ')'); }
+                            if (inp && nmF) {
+                                var whoF2 = window._qaWhoOf ? String(window._qaWhoOf(rowF, ciF, srcF) || '') : '';
+                                if (!window._qaFuOrigQ) window._qaFuOrigQ = q;
+                                // 담당자도 같이 적는다(실측: 담당자한테 메일이 업무를 요청한 고객에게 갔다 — 담당은 HW 이기준)
+                                inp.value = qF.replace(/#G\d+/, '"' + nmF + '" 업무(' + srcF.label + (whoF2 ? ', 간트 담당 ' + whoF2 : '') + ')');
+                            }
                         }
                     }
                 } catch (eF) { /* 못 가리면 원래 길 */ }
