@@ -122,7 +122,7 @@
     window.QA_PERSON_REVIEW = window.QA_PERSON_REVIEW || {
         trig: /(업무|일|보고|한\s*일|활동)[^?]{0,14}(요약|정리|리뷰|보고\s*자료|구분|나눠|분류)|업무\s*리뷰|보고\s*자료/,
         reqRe: /결정|승인|결재|요청|회신\s*(부탁|필요|바랍)|검토\s*부탁|확인\s*부탁/,
-        maxPer: 12
+        maxPer: 25
     };
     window._qaPersonReview = async function (q) {
         var PR = window.QA_PERSON_REVIEW;
@@ -159,11 +159,13 @@
         var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
         var line = function (r, txt) { return '- ' + r.d + ' ' + (r.pj ? '[' + cut(r.pj, 24) + '] ' : '') + '**' + cut(r.name || txt, 50) + '**' + (txt && txt !== r.name ? ' — ' + cut(txt, 110) : ''); };
         var done = [], todo = [], blk = [], req = [];
+        // 프로젝트끼리 모아 날짜 순 — 한 줄은 한 칸에만(결정·요청이면 한 일에서 뺀다)
+        rows.sort(function (a, b) { return a.pj === b.pj ? (a.d < b.d ? -1 : a.d > b.d ? 1 : 0) : (a.pj < b.pj ? -1 : 1); });
         rows.forEach(function (r) {
             var all = r.name + ' ' + r.note + ' ' + r.next;
             if (r.issue) blk.push(line(r, r.issue));
-            if (PR.reqRe.test(all)) req.push(line(r, r.next || r.note));
-            else if (r.next) todo.push(line(r, r.next));
+            if (PR.reqRe.test(all)) { req.push(line(r, r.next || r.note)); return; }
+            if (r.next) todo.push(line(r, r.next));
             if (r.note || (!r.next && !r.issue)) done.push(line(r, r.note));
         });
         var pjs = {}; rows.forEach(function (r) { if (r.pj) pjs[r.pj] = (pjs[r.pj] || 0) + 1; });
