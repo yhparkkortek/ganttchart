@@ -147,7 +147,8 @@
         }
         // 🔗 [2026-12-14 실측] "ZITRO ICONIC 고객 사양에서 휘도랑 해상도" 다음 "그 값이 PANEL 라이브러리 사양이랑 맞아?" 가 열린 STELLAR 의 값(400~450nit)으로 답했다 —
         //    '그 값·그거·그 사양…' 으로 시작하고 프로젝트 이름(영문 대문자 낱말)이 없으면 앞 질문의 프로젝트 말(대문자 낱말 + 뒤 숫자)을 앞에 붙인다
-        var thatRef = /^\s*(그|이|저|위)\s*(값|거|것|사양|스펙|숫자|결과|내용|자료|프로젝트|모델)(이|가|은|는|을|를|도|이랑|하고)?\s/.exec(q);
+        // [같은 날 실측] "SHUFFLER 4.3 양산 언제야" → "그때까지 남은 마일스톤" 이 열린 STELLAR 로 답했다 — 때·날·일정·업무도 같은 규칙
+        var thatRef = /^\s*(그|이|저|위)\s*(값|거|것|사양|스펙|숫자|결과|내용|자료|프로젝트|모델|때|날|일정|업무)(이|가|은|는|을|를|도|이랑|하고|까지|에|부터|전까지)?\s/.exec(q);
         if (thatRef && !/[A-Z][A-Za-z0-9.]{3,}/.test(q.replace(/PANEL|BOM|JIRA|SPEC|PARTS|LIBRARY/gi, ''))) {
             var HT = window._ganttQaHistory || [], pu = '';
             for (var ht = HT.length - 1; ht >= 0; ht--) { if (HT[ht] && HT[ht].role === 'user') { pu = String(HT[ht].text || ''); break; } }
