@@ -687,6 +687,12 @@
                 var nar = entries.filter(function (e) { return rxw.test(hay(e)); });
                 if (nar.length && nar.length < entries.length) entries = nar;
             });
+            // [2026-12-14 실측] "AMUSNET 55J 다음 마일스톤" 이 55J·55C·55FLAT 셋을 다 냈다 — '숫자+글자 한 개'(55J) 는 파일 이름에 그 글자가 따로 선 것(AMUSNET_J-R1500)만
+            (String(q || '').toUpperCase().match(/\b\d{2}([A-Z])\b/g) || []).forEach(function (tk) {
+                var L1 = tk.slice(-1), rxl = new RegExp('(^|[^A-Z0-9])(' + tk.slice(0, 2) + ')?' + L1 + '([^A-Z0-9]|$)');
+                var nar2 = entries.filter(function (e) { return rxl.test(String(e.file_name || '').toUpperCase().replace(/\.JSON$/, '')) || rxl.test(String(e.model || '').toUpperCase()); });
+                if (nar2.length && nar2.length < entries.length) entries = nar2;
+            });
         }
         return entries.length ? { entries: entries.slice(0, 6), more: Math.max(0, entries.length - 6), words: words } : null;
     };

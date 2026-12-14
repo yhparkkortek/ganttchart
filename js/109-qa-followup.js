@@ -245,9 +245,28 @@
             if (!dn.length && di.length === 1) return { q: q.replace(docRef[0], '전자결재 문서(문서번호 없음, docId ' + di[0] + ')').trim() };
         }
         var mailRef = /^\s*(그|이|해당|위)\s*메일\s*(원문|전문|본문|내용)?/.exec(q);
+        // ✉️ "1번 메일 답장 초안 써줘" — 앞 답의 번호 매긴 메일 목록에서 그 줄의 제목으로 바꿔 쓴다
+        var nthMail = /^\s*(\d+)\s*번\s*(째\s*)?메일|^\s*(첫|두|세|네|다섯)\s*번째\s*메일/.exec(q);
+        if (nthMail) {
+            var HMn = window._ganttQaHistory || [], txN = '', puN = '';
+            for (var hn = HMn.length - 1; hn >= 0; hn--) { var mn0 = HMn[hn]; if (!mn0) continue; if (mn0.role === 'user') { if (!/^\s*\d+\s*번|번째/.test(String(mn0.text || ''))) { puN = String(mn0.text || ''); break; } continue; } if (!txN && /^\s*\d+\.\s+\*\*/m.test(String(mn0.text || ''))) txN = String(mn0.text || ''); }
+            var nIdx = nthMail[1] ? +nthMail[1] : ({ '첫': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 })[nthMail[3]];
+            var itemsN = txN.match(/^\s*\d+\.\s+\*\*([^*\n]+)\*\*/gm) || [];
+            if (nIdx && itemsN[nIdx - 1]) {
+                var ttl = itemsN[nIdx - 1].replace(/^\s*\d+\.\s+\*\*|\*\*$/g, '').replace(/^(re|fw|fwd)\s*:\s*/ig, '').trim().slice(0, 60);
+                var pjN = (puN.match(/[A-Z][A-Za-z0-9]{2,}(\s+\d+(\.\d)?)?/) || [''])[0];
+                return { q: ((pjN ? pjN + ' ' : '') + '"' + ttl + '" 메일 ' + q.replace(nthMail[0], '').trim()).trim() };
+            }
+        }
         if (mailRef) {
             var HMl = window._ganttQaHistory || [], txM = [], puM = '';
             for (var hl = HMl.length - 1; hl >= 0; hl--) { var mm0 = HMl[hl]; if (!mm0) continue; if (mm0.role === 'user') { puM = String(mm0.text || ''); break; } txM.unshift(String(mm0.text || '')); }
+            // ✉️ [2026-12-14 실측] "SHUFFLER 4.3 최근 메일 뭐 왔어"(5통) → "그 메일 답장 초안 써줘" 가 아무 메일이나 골라 없는 주소(chano@kortek.vn)를 지어냈다 —
+            //    앞 답에 번호 매긴 메일이 둘 이상이고 몇 번째인지 안 말했으면 고르지 말고 번호를 묻는다(AI 0회)
+            var mailItems = (txM.join('\n').match(/^\s*\d+\.\s+\*\*[^*\n]+\*\*/gm) || []);
+            if (mailItems.length >= 2 && !/\d+\s*번|첫\s*번째|두\s*번째|세\s*번째|마지막/.test(q)) {
+                return { local: T('✉️ 앞 답에 메일이 ' + mailItems.length + '통 있습니다 — 어느 메일인지 번호로 말해 주세요. 예: "1번 메일 ' + q.replace(mailRef[0], '').trim() + '"', 'Which mail? Say its number.') + '\n\n' + mailItems.slice(0, 8).map(function (x) { return '- ' + x.trim().replace(/\*\*/g, ''); }).join('\n') };
+            }
             if (puM && !/#G\d+|\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(txM.join('\n'))) {
                 var core = puM.replace(/(가|이|은|는)?\s*(뭐야|뭔가요|무엇|알려\s*줘|있어|어때)\s*[?？]*\s*$/, '').replace(/[?？]/g, '').replace(/\s*(발생한|생긴)?\s*(사유|이유|원인)\s*$/, '').trim();
                 if (core) return { q: core + ' ' + q.replace(mailRef[0], '메일 ' + (mailRef[2] || '원문')).trim() };
