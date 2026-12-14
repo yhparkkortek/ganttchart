@@ -107,7 +107,9 @@
           not: /jira|지라|결재|\bsap\b|자재\s*코드|\d{6}/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
         { re: /(이번|지난|금)\s*주.{0,12}(주요|핵심)?\s*(이슈|문제|있었던|한\s*일|돌아|정리|요약)|다음\s*주.{0,12}(챙길|챙겨|준비|할\s*일|해야|업무)/,
           not: /jira|지라|결재|회의실|그룹웨어\s*일정|일일\s*(업무\s*)?보고|팀원|우리\s*팀|팀\s*전체/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
+        { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', args: {} },
+        { re: /공지.{0,12}(예약|규칙|자동|걸려|반복)|(예약|자동).{0,8}공지/, id: 'qa_notice_rules', args: {} },
         // [2026-12-07 사용자 요청] "프로젝트 리뷰해서 회의 자료 만들어줘" — 점검표 + 주간 돌아보기 + 이슈 카드를 같이 읽힌다
         { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
         { re: /회의\s*(자료|용)|프로젝트\s*리뷰|리뷰\s*자료|보고\s*자료/, not: /jira|지라|결재/i, id: 'qa_week_review', argsFrom: function (q) { return { q: q }; } },
@@ -1816,7 +1818,17 @@
             title: '내 이슈 카드',
             desc: '이 앱 이슈 카드(하단 바 "이슈 카드") — 카드마다 상태(막힘·결정·요청·진행 중·해결)와 며칠째, 기한, 담긴 업무 수·막힌 업무, 마지막 움직임, 쟁점·요청, 최근 의견·할 일. '
                 + '"이슈 카드 확인", "막힌 이슈", "결정 필요한 것" 은 이걸 써라.',
-            local: 'wbCardsBrief', pick: null, params: []
+            local: 'wbCardsBrief', pick: null,
+            params: [ { name: 'team', type: 'enum', enum: ['false', 'true'], def: 'false', desc: '팀원 카드를 볼 때 true("팀원·팀·다른 사람 이슈 카드")' },
+                      { name: 'name', type: 'text', max: 20, desc: '특정 팀원 카드만(이름)' } ]
+        },
+        {
+            // 📢 [2026-12-14 실측] "이번 주 공지 메일 예약된 거 있어?" 가 그룹웨어 메일함에서 '공지' 를 검색했다 — 공지 예약은 이 앱 백엔드의 예약 규칙(/schedule)이다
+            id: 'qa_notice_rules', mode: 'read',
+            title: '공지 예약 규칙(알람/공지 ▸ 공지)',
+            desc: '이 앱 알람/공지 화면의 **공지 예약 발송 규칙** — 규칙마다 켜짐/꺼짐, 메시지 첫 줄, 기간·요일·시각, 받는 사람 수, 마지막 발송 시각, 그리고 설정 ▸ 📢 공지 메일 스위치(ON/OFF). '
+                + '"공지 예약된 거", "자동 공지 뭐 걸려 있어", "공지 규칙" 은 이걸 써라(그룹웨어 메일함이 아니다).',
+            local: '_qaNoticeRules', pick: 'rules', params: []
         },
         {
             id: 'qa_person_projects', mode: 'read',
@@ -2569,6 +2581,22 @@
         if (!Array.isArray(rows)) return;
         rows.forEach(function (r) { if (r && typeof r === 'object') ['priority', 'status', 'issuetype', 'resolution'].forEach(function (k) { if (r[k] && r[k + 'Id'] != null) delete r[k + 'Id']; }); });
     }
+    // 📢 공지 예약 규칙 읽기(백엔드 /schedule, 읽기만)
+    window._qaNoticeRules = async function () {
+        var B = (typeof MAIL_SERVER !== 'undefined' && MAIL_SERVER) || 'http://127.0.0.1:5000';
+        var r = await fetch(B + '/schedule', { signal: AbortSignal.timeout(5000) });
+        if (r.status === 404) throw new Error('백엔드가 구버전이라 공지 예약 규칙을 읽을 수 없습니다');
+        var d = await r.json();
+        var sw = null; try { var r2 = await fetch(B + '/schedule/switch', { signal: AbortSignal.timeout(3000) }); if (r2.ok) sw = await r2.json(); } catch (e) { sw = null; }
+        var rules = ((d && d.rules) || []).map(function (x) {
+            return { 켜짐: x.enabled ? '켜짐' : '꺼짐', 메시지: String(x.message || '').split('\n')[0].slice(0, 80),
+                     기간: (x.startDate || '') + (x.endDate ? '~' + x.endDate : ''), 시각: (x.hourStart || '') + (x.hourEnd && x.hourEnd !== x.hourStart ? '~' + x.hourEnd : ''),
+                     반복: x.dateMode === 'weekday' ? '요일 ' + (x.weekdays || []).join(',') : (x.dayInterval > 1 ? x.dayInterval + '일마다' : '매일'),
+                     받는사람: (x.recipients || []).length + '명', 마지막발송: x.lastFiredAt || '없음' };
+        });
+        return { rules: rules, switch: sw ? (sw.notice || sw.on ? '📢 공지 메일 스위치 ON' : '📢 공지 메일 스위치 OFF(예약이 있어도 안 나감)') : '스위치 상태 모름' };
+    };
+
     // ── 프롬프트에 실을 도구 설명 ────────────────────────────────────
     window._qaToolsSpec = function () {
         var lines = [];
@@ -2758,6 +2786,7 @@
                 var lbl = function (x) { return (x.docNum || ('id:' + x.id)) + ' ' + String(x.draftedAt).slice(0, 16) + ' "' + String(x.title || '').slice(0, 60) + '"' + (x.currentUsers ? ' (지금 ' + x.currentUsers + ')' : ''); };
                 if (ing.length) meta.push('★ 진행 중 ' + ing.length + '건(코드가 기안 시각으로 셈) — 가장 오래된 것: ' + lbl(ing[0]) + (ing.length > 1 ? ' / 가장 최근 것: ' + lbl(ing[ing.length - 1]) : ''));
             }
+            if (r.id === 'qa_notice_rules' && r.data && r.data.switch) meta.push('★ ' + r.data.switch + ' (코드가 읽음 — 예약이 켜져 있어도 스위치가 OFF 면 안 나간다고 함께 말하라)');
             if (r.id === 'gw_approval_read' && r.data && r.data.meta) {
                 var mt = r.data.meta;
                 meta.push('★ 문서 정보(코드가 읽음, 이 값을 그대로 써라 — 양식 이름을 바꾸거나 지어내지 마라): 양식 "' + (mt.formName || '?') + '" · 제목 "' + (mt.title || r.data.subject || '') + '"'

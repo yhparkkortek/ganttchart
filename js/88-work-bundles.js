@@ -1891,7 +1891,33 @@
     }
     // 🤖 [2026-12-07 사용자 요청 "이슈카드 확인해줘"] AI 문답(js/40 qa_issue_cards)이 읽는 요약 — 보드와 같은 bundleSummary, 읽기만.
     //    업무 모으기가 안 끝났으면 최대 20초 기다리고, 그래도면 '업무 수는 아직' 이라고 적는다.
-    window.wbCardsBrief = async function () {
+    window.wbCardsBrief = async function (args) {
+        // 👥 [2026-12-14 실측] "팀원 이슈 카드 중 결정 요청 상태인 거" 가 내 카드 9장만 보고 '팀원 카드는 없다' 고 했다 — team 이면 팀원 카드 파일도 읽는다(읽기만)
+        if (args && (args.team === true || args.team === 'true' || args.team === 1)) {
+            if (!_people) await loadPeople();
+            var who = String((args && args.name) || '').trim();
+            var ppl = (_people || []).filter(function (x) { return !who || String(x.name || '').indexOf(who) >= 0 || String(x.key || '').toLowerCase() === who.toLowerCase(); });
+            if (!ppl.length) return { summary: who ? who + ' 님의 이슈 카드 파일이 없다(카드를 만든 적이 없거나 다른 이름).' : '팀원 이슈 카드 파일이 없다(아직 아무도 카드를 만들지 않았다).' };
+            var orderT = { '막힘': 0, '대기': 1, '진행': 2, '완료': 3 }, LT = [], nAll = 0, cnt = { '막힘': 0, '대기': 0, '진행': 0, '완료': 0 }, failed = [];
+            await Promise.all(ppl.map(async function (pp) {
+                try { var x = await window.nasAppFile.get(relOf(pp.key), { json: true }); pp._b = (x && Array.isArray(x.bundles)) ? x.bundles : []; }
+                catch (e) { pp._b = []; failed.push(pp.name || pp.key); }
+            }));
+            ppl.forEach(function (pp) {
+                var bs = (pp._b || []).slice().sort(function (a, c) { return (orderT[a.status] || 2) - (orderT[c.status] || 2); });
+                if (!bs.length) return;
+                LT.push('', '■ ' + (pp.name || pp.key) + ' — 카드 ' + bs.length + '장');
+                bs.forEach(function (b) {
+                    nAll++; if (cnt[b.status] != null) cnt[b.status]++;
+                    var days = b.statusAt ? Math.floor((Date.now() - new Date(b.statusAt).getTime()) / 86400000) : null;
+                    LT.push('  · [' + (ST_NAME[b.status] || [b.status || '진행 중'])[0] + (days != null && days >= 0 ? ' ' + days + '일째' : '') + '] ' + (b.title || '(제목 없음)')
+                        + (b.due ? ' · 기한 ' + b.due : '') + (b.ask ? ' · 쟁점·요청: ' + String(b.ask).slice(0, 100) : ''));
+                });
+            });
+            var head = '팀원 ' + ppl.length + '명 이슈 카드 ' + nAll + '장 — 막힘 ' + cnt['막힘'] + ' · 결정·요청 ' + cnt['대기'] + ' · 진행 중 ' + cnt['진행'] + ' · 해결 ' + cnt['완료']
+                + (failed.length ? ' (못 읽은 사람: ' + failed.join(', ') + ')' : '');
+            return { summary: [head].concat(LT).concat(['', '(팀원 카드는 읽기만 — 상태는 그 사람이 바꾼다. 내 카드는 따로: "내 이슈 카드")']).join('\n') };
+        }
         if (!_doc) await load();
         if (!_doc) return { summary: _loadErr || '이슈 카드를 읽지 못했다.' };
         var list = (_doc.bundles || []);
