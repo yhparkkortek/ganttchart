@@ -510,6 +510,8 @@
     window._qaCollectKnownEmails = _qaCollectKnownEmails;
     window._qaGroundEmailsInText = function (text, steps, question) {
         if (!text) return text;
+        // 🔢 [2026-12-14 실측] "Amusnet 55Series TSP 입고 일정 지연 사유" 답에 '(#G)' — 번호 없는 간트 표시(메일 원문에서 찾은 근거라 행 번호가 없다)는 지운다
+        text = String(text).replace(/\s*\(\s*#G\s*\)/g, '').replace(/#G(?![0-9])\s*/g, '');
         var known = _qaCollectKnownEmails(steps, question);
         var EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
         return String(text).replace(EMAIL_RE, function (m) {
