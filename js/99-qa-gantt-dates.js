@@ -613,7 +613,7 @@
         (String(q || '').toUpperCase().match(/\b[A-Z]{2,5}-\d{1,3}\b/g) || []).forEach(function (w) { if (words.indexOf(w) < 0) words.push(w); });
         // 🔢 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 제품 코드(KTK PN, 50xxxx)로는 프로젝트를 못 찾아 열린 STELLAR BOM 으로 답했다. 색인 키워드에 그 코드가 든 프로젝트가 **하나**면 그것
         var pnCodes = String(q || '').match(/\b50\d{4}\b/g) || [];
-        if (!words.length && !pnCodes.length && !/\b\d{2}(?:\.\d)?\s*["”]?\s+[A-Z]{3}\b|\b[A-Z]{3}\s+\d{2}\b/.test(String(q || '').toUpperCase())) return null;
+        if (!words.length && !pnCodes.length && !/\b\d{2}(?:\.\d)?\s*["”]?\s+[A-Z]{3}\b|\b[A-Z]{3}\s+\d{2}\b|\b[A-Z]\d{1,2}\b/.test(String(q || '').toUpperCase())) return null;
         if (!window._msLoadProjectIndex) return null;
         var idx = await window._msLoadProjectIndex();
         if (!idx || !idx.length) return null;
@@ -652,6 +652,18 @@
                 // 여럿이면 숫자와 낱말이 붙어 있는 이름("27\" UHD")만 — 실측: LNW_SSBT(FHD,QHD,UHD)_27.0 도 함께 걸렸다
                 if (m3.length > 1) { var adj = new RegExp(n3.replace('.', '\\.') + '\\s*["”]?\\s*' + w3 + '\\b'); m3 = m3.filter(function (e) { return adj.test(hay(e)); }); }
                 if (m3.length === 1) hit[m3[0].drive_file_id || m3[0].file_name] = m3[0];
+            });
+        }
+        // 🔤 [2026-12-14 실측] "K2 MVD-C 발주서 회신 왔어?" — 'K2' 가 두 글자라 안 걸려 열린 STELLAR 자료로 답했다.
+        //    영문 1자 + 숫자 1~2자 코드는 그 낱말이 이름에 따로 서 있는 프로젝트가 하나면(여럿이면 질문의 다른 영문 낱말까지 맞는 것이 하나면) 쓴다
+        if (!Object.keys(hit).length) {
+            var QU = String(q || '').toUpperCase(), codes = QU.match(/\b[A-Z]\d{1,2}\b/g) || [];
+            var others = (QU.match(/[A-Z][A-Z0-9-]{2,}/g) || []).filter(function (w) { return !QA_PROJ_STOP.test(w); });
+            codes.forEach(function (cd) {
+                var rx = new RegExp('(^|[^A-Z0-9])' + cd + '([^A-Z0-9]|$)');
+                var mc = idx.filter(function (e) { return rx.test(hay(e)); });
+                if (mc.length > 1 && others.length) { var mo = mc.filter(function (e) { var h = hay(e); return others.every(function (w) { return h.indexOf(w) >= 0; }); }); if (mo.length) mc = mo; }
+                if (mc.length === 1) hit[mc[0].drive_file_id || mc[0].file_name] = mc[0];
             });
         }
         var entries = Object.keys(hit).map(function (k) { return hit[k]; });

@@ -538,8 +538,31 @@
             if (meE) v.args.cc = String(v.args.cc).split(',').map(function (x) { return x.trim(); })
                 .filter(function (x) { return x && x.toLowerCase() !== meE.toLowerCase(); }).join(', ');
         }
+        // 🧾 [2026-12-14 실측] "그 이슈 담당자한테 확인 메일 초안" — 받는 사람에 주소가 아니라 'k' 가 들어가 "지어낸 주소" 경고로 끝났다.
+        //    주소가 아닌 받는 사람은 조회 결과·질문에 나온 이름이고 주소록에 한 사람이면 그 주소로 바꾸고, 아니면 이름을 물어본다
+        if (tool.id === 'gw_mail_send' && context) {
+            var ctxTxt = ''; try { ctxTxt = JSON.stringify(context.steps || []) + ' ' + String(context.question || ''); } catch (e0) { ctxTxt = String(context.question || ''); }
+            var unres = [];
+            ['to', 'cc'].forEach(function (fk) {
+                if (!v.args[fk]) return;
+                v.args[fk] = String(v.args[fk]).split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (x) {
+                    if (/@/.test(x)) return x;
+                    var nm = x.replace(/\s*(님|씨|매니저|책임|선임|수석|팀장|과장|대리|사원|부장|차장)$/, '');
+                    var hit = nm.length >= 2 && ctxTxt.indexOf(nm) >= 0 && window._addrFindByName ? window._addrFindByName(nm) : null;
+                    if (hit && hit.email) { (context._resolved = context._resolved || {})[String(hit.email).toLowerCase()] = 1; return hit.email; }
+                    if (fk === 'to') unres.push(x);
+                    return '';
+                }).filter(Boolean).join(', ');
+            });
+            if (unres.length || !v.args.to) {
+                return { ok: false, tool: tool,
+                    message: '✉️ 받는 사람을 정하지 못했습니다' + (unres.length ? '(' + unres.join(', ') + ')' : '')
+                        + ' — 누구에게 보낼지 이름으로 알려 주세요(예: "조재준한테 확인 메일 초안 써줘"). 보내지 않았습니다.' };
+            }
+        }
         if (tool.id === 'gw_mail_send' && context) {
             var known = _qaCollectKnownEmails(context.steps, context.question);
+            Object.keys(context._resolved || {}).forEach(function (k) { known[k] = 1; });   // 이름으로 주소록에서 푼 주소
             var bad = _qaUnknownEmails(v.args.to, known).concat(_qaUnknownEmails(v.args.cc, known));
             if (bad.length) {
                 return { ok: false, tool: tool,
