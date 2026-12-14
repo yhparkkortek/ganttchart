@@ -568,7 +568,9 @@
                         if (at0 && at0 <= tday) lastDone = { label: m.label, d: ad0 };
                         else if (!nxt && ((pt0 && pt0 >= tday) || (at0 && at0 > tday))) nxt = { label: m.label, d: pd0 || ad0 };
                     });
-                    stage = (lastDone ? '마지막으로 끝난 단계 ' + lastDone.label + '(실적 ' + lastDone.d + ')' : '끝난 단계 없음') + (nxt ? ' · 다음 ' + nxt.label + '(' + nxt.d + ')' : '') + ' — 프로젝트 개요 ▸ 마일스톤 실적·계획에서 계산';
+                    var anyDate = (window.DOC_MILESTONES || []).some(function (m) { return ms.plan[m.stage] || ms.actual[m.stage]; });
+                    if (!anyDate) stage = '알 수 없음 — 프로젝트 개요 ▸ 마일스톤에 계획·실적 날짜가 하나도 없다(채우면 단계를 계산한다)';
+                    else stage = (lastDone ? '마지막으로 끝난 단계 ' + lastDone.label + '(실적 ' + lastDone.d + ')' : '끝난 단계 없음') + (nxt ? ' · 다음 ' + nxt.label + '(' + nxt.d + ')' : '') + ' — 프로젝트 개요 ▸ 마일스톤 실적·계획에서 계산';
                 }
             } catch (e) { stage = ''; }
             return { project: src.label, open: !!src.open, 고객사: pm.고객사 || '', 팀: pm.팀 || pm.개발팀 || '',
