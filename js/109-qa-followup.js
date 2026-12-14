@@ -245,6 +245,28 @@
             if (!dn.length && di.length === 1) return { q: q.replace(docRef[0], '전자결재 문서(문서번호 없음, docId ' + di[0] + ')').trim() };
         }
         var mailRef = /^\s*(그|이|해당|위)\s*메일\s*(원문|전문|본문|내용)?/.exec(q);
+        // 👤 [2026-12-14 실측] "HORIZON 75 담당자 누구야"(사람 12명) → "그 사람 이번 주 막힌 일" 이 열린 STELLAR 의 박용훈 업무를 냈다 —
+        //    앞 답의 사람 이름(주소록에 있는 것)이 하나면 그 사람, 여럿이면 '총괄·PM' 줄의 사람(그렇다고 밝힘), 그마저 없으면 누구인지 묻는다
+        var whoRef2 = /^\s*(그|이|해당)\s*(사람|분|담당자|담당)(이|가|은|는|의|한테)?\s/.exec(q + ' ');
+        if (whoRef2 && window._addrFindByName && !/메일|초안|써\s*줘|보내|연락처|전화/.test(q)) {
+            var HMw = window._ganttQaHistory || [], txW = '', puW = '';
+            for (var hw = HMw.length - 1; hw >= 0; hw--) { var mw0 = HMw[hw]; if (!mw0) continue; if (mw0.role === 'user') { puW = String(mw0.text || ''); break; } txW = String(mw0.text || '') + '\n' + txW; }
+            txW = txW.split(/\n💡|\n---/)[0];
+            var nmsW = [];
+            (txW.match(/[가-힣]{2,4}/g) || []).forEach(function (t) { if (nmsW.indexOf(t) < 0 && !/^(담당|프로젝트|총괄|개발|설계|비어|있음|기구|금형|이번|업무|모델)$/.test(t) && window._addrFindByName(t)) nmsW.push(t); });
+            var pick = '', why = '';
+            if (nmsW.length === 1) pick = nmsW[0];
+            else if (nmsW.length > 1) {
+                var lnPm = txW.split('\n').filter(function (l) { return /총괄|\bPM\b/.test(l); })[0] || '';
+                var pmN = nmsW.filter(function (n) { return lnPm.indexOf(n) >= 0; });
+                if (pmN.length === 1) { pick = pmN[0]; why = T('(앞 답의 사람이 ' + nmsW.length + '명이라 총괄 ' + pick + ' 님으로 봤습니다 — 다른 사람이면 이름으로 물어 주세요)', '(took the PM)'); }
+                else return { local: T('👤 앞 답에 사람이 ' + nmsW.length + '명 있습니다(' + nmsW.slice(0, 12).join(', ') + ') — 누구인지 이름으로 말해 주세요. 예: "' + nmsW[0] + ' ' + q.replace(whoRef2[0], '').trim() + '"', 'Which person?') };
+            }
+            if (pick) {
+                if (why) window._qaFuNote = why;
+                return { q: (pick + ' ' + q.replace(whoRef2[0], '')).trim() };
+            }
+        }
         // 🖥 [2026-12-14 실측] "INTRALOT 32 고객 사양 해상도 뭐야"(값 없음) → "그 해상도 지원하는 다른 프로젝트 있어?" 가 '해상도' 낱말로 찾아 '해상 배송' 업무를 늘어놓았다 —
         //    앞 답의 해상도 값(가로x세로)이 하나면 그 값으로, 없으면 찾지 않고 그렇다고 말한다
         if (/^\s*(그|이|해당)\s*해상도/.test(q)) {
@@ -1047,6 +1069,11 @@
             var n0 = (window._ganttQaHistory || []).length;
             var sentQ = inp ? inp.value.trim() : '', shownQ = window._qaFuOrigQ; window._qaFuOrigQ = null;
             var ret = await orig.apply(this, arguments);
+            if (window._qaFuNote) {   // 꼬리 질문을 어떻게 풀었는지 답 끝에 한 줄(예: 사람이 여럿이라 총괄로 봤다)
+                var HN2 = window._ganttQaHistory || [], la = HN2[HN2.length - 1];
+                if (la && la.role !== 'user' && typeof la.text === 'string') { la.text += '\n\n' + window._qaFuNote; if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } } }
+                window._qaFuNote = null;
+            }
             // 바꿔 쓴 긴 문장(담당자·업무 내용·지시를 채운 것)은 AI 에만 — 말풍선에는 사람이 친 질문을 그대로 보인다
             if (shownQ && sentQ && shownQ !== sentQ) {
                 var HQ = window._ganttQaHistory || [], fixed = false;
