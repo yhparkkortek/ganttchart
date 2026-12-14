@@ -118,6 +118,9 @@
         { re: /(다음|이번|그)\s*단계.{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*단계/, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
         { re: /(다음|이번|그)\s*단계.{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*단계/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(parts|파츠|부품\s*라이브러리|주요\s*자재).{0,25}(채울|채워|채우|메울)|(고객\s*사양|spec|스펙).{0,25}(채울|채워|채우).{0,15}(parts|라이브러리|주요\s*자재)/i, id: 'qa_mat_spec_preview', args: {} },
+        // [2026-12-14 실측] "LANDMARK 31.5 PM 누구고 최근에 무슨 이슈 있었어?" — 프로젝트 정보만 보고 '이슈 = 프로젝트 이름(Violet ADB 단종)' 이라 했다. 그 프로젝트 간트·메일에서 문제·불량 문장을 최근 순으로
+        { re: /최근.{0,10}(무슨\s*)?(이슈|문제|불량|트러블)|(이슈|문제).{0,6}(최근|요즘)/, not: /jira|지라|\b[A-Z][A-Z0-9]{2,9}-\d{1,5}\b/i, id: 'qa_app_search',
+          argsFrom: function (q) { return { q: q, keyword: '문제 불량' }; } },
         { re: /라벨.{0,15}도안.{0,15}(등록|없는|안\s*된|빠진|누락)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
