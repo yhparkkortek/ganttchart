@@ -245,6 +245,28 @@
                 return { q: (pre + q.replace(msRef[0], nx[0].d + '까지 마감')).replace(/마감\s*남은/, '마감').trim() };
             }
         }
+        // ⏳ [2026-12-14 실측] "GABJO JIRA 열린 이슈 몇 개야"(줄마다 날짜) 다음 "그 중 제일 오래된 거" 가 날짜가 가장 늦은 GABJO-1 을 냈다 —
+        //    앞 답 줄의 날짜로 가장 이른/늦은 것을 골라 그 줄로 바로 답한다(AI 0회). 날짜가 여럿이면 앞의 것(등록·시작일)을 쓴다
+        var oldM = /^\s*(그\s*중|그중|위\s*(표|목록)?에서|이\s*중)\s*(에서)?\s*(제일|가장|젤)\s*(오래된|오래\s*된|먼저|예전|최근|최신|늦은|새로운)/.exec(q);
+        if (oldM) {
+            var HO = window._ganttQaHistory || [], to = [];
+            for (var ho = HO.length - 1; ho >= 0 && HO[ho] && HO[ho].role !== 'user'; ho--) if (!HO[ho].viz) to.unshift(String(HO[ho].text || ''));
+            var cand = [];
+            to.join('\n').split('\n').forEach(function (ln) {
+                var d = ln.match(/(20\d\d)-(\d{1,2})-(\d{1,2})/) || ln.match(/\|\s*(\d{1,2})\/(\d{1,2})\s*\|/);
+                if (!d || !/^\s*([-*•]|\|)/.test(ln) || /^\s*\|\s*(#G|업무|단계|프로젝트)\s*\|/.test(ln)) return;
+                var ts = d.length === 4 ? new Date(+d[1], +d[2] - 1, +d[3]).getTime() : new Date(new Date().getFullYear(), +d[1] - 1, +d[2]).getTime();
+                cand.push({ ts: ts, ln: ln.trim() });
+            });
+            if (cand.length >= 2) {
+                var newest = /최근|최신|늦은|새로운/.test(oldM[5]);
+                var best = cand.reduce(function (a, b) { return (newest ? b.ts > a.ts : b.ts < a.ts) ? b : a; });
+                var ties = cand.filter(function (c) { return c.ts === best.ts; });
+                return { local: T((newest ? '🆕 앞 답에서 날짜가 가장 늦은 것' : '⏳ 앞 답에서 날짜가 가장 이른 것') + (ties.length > 1 ? '(같은 날 ' + ties.length + '건)' : '') + ':\n\n', (newest ? 'Newest' : 'Oldest') + ' in the previous answer:\n\n')
+                    + ties.map(function (c) { return c.ln.charAt(0) === '|' ? '- ' + c.ln.replace(/^\|\s*|\s*\|$/g, '').replace(/\s*\|\s*/g, ' · ') : c.ln; }).join('\n')
+                    + T('\n\n_(앞 답의 날짜로 바로 골랐습니다 — AI 호출 0회)_', '\n\n_(Picked by date from the previous answer — no AI call.)_') };
+            }
+        }
         // 🙋 [2026-12-14 실측] "COSMIC BTN Resin UL 이슈 어떻게 됐어"(앞 답: 담당자별 조치 — 오성열·이선우·김대환) 다음 "그 이슈 누가 맡고 있어" 가
         //    그룹웨어 메일을 다시 뒤져 엉뚱한 기안자들을 냈다 → 앞 답에 '이름 직급: 할 일' 줄이 있으면 그 줄들로 바로 답한다(AI 0회)
         if (/(그|이|저|해당)\s*(이슈|건|문제|일|업무)\s*(은|는)?\s*(누가|누구|담당자?)/.test(q) && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
