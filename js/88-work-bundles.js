@@ -1947,7 +1947,10 @@
             return { id: s.b.id, title: s.b.title || T('(제목 없음)', '(untitled)'), status: s.status, statusDays: s.statusDays,
                      staleDays: s.staleDays, due: s.b.due || '', overdue: s.overdue, dLeft: s.dLeft, count: s.mem.length, blocked: s.blocked, lastTodo: s.lastTodo,
                      // 주간 정리(js/114)용 — 프로젝트 거르기·이번 주 해결·쟁점
-                     projs: s.projs.concat((s.b.keyProjects || []).filter(function (p) { return s.projs.indexOf(p) < 0; })), ask: s.b.ask || '', statusDate: s.b.statusAt ? ymdOf(Date.parse(s.b.statusAt)) : '' };
+                     projs: s.projs.concat((s.b.keyProjects || []).filter(function (p) { return s.projs.indexOf(p) < 0; })), ask: s.b.ask || '', statusDate: s.b.statusAt ? ymdOf(Date.parse(s.b.statusAt)) : '',
+                     // 손대지 않은 JIRA 자동 카드의 이슈 번호 — 상황판(js/112)은 '내 JIRA' 칸에 보이므로 뺀다
+                     autoKey: (s.b.auto === 'jira' && s.status === '진행' && !s.b.ask && !s.b.due && !(s.b.include || []).length
+                               && !(s.b.exclude || []).length && (s.b.keys || []).length <= 1) ? String((s.b.jira || [])[0] || '') : '' };
         }) };
     };
 

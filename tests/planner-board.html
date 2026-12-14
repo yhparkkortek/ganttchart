@@ -61,8 +61,23 @@ f.onload = async function () {
       { id: 'c1', title: '글래스 브라켓 금형 일정', status: '막힘', statusAt: day(-4).toISOString(), keys: [], include: [], rule: {} },
       { id: 'c2', title: '패널 2차 공급 결정', status: '대기', statusAt: day(-1).toISOString(), due: ymd(day(3)), keys: [], include: [], rule: {} },
       { id: 'c3', title: '해결된 카드', status: '완료', keys: [], include: [], rule: {} }] };
-    W.nasAppFile = { get: async function (p) { return /WorkBundles/.test(p) ? JSON.parse(JSON.stringify(cardDoc)) : null; }, list: async function () { return []; }, put: async function () { out.push('FAIL NAS 에 썼다'); fail++; return {}; }, del: async function () { return {}; } };
+    W.nasAppFile = { get: async function (p) { return /WorkBundles/.test(p) ? JSON.parse(JSON.stringify(cardDoc)) : null; }, list: async function () { return []; }, put: async function (rel) { if (/WorkBundles\/|DailyReport\/\d{4}_/.test(rel)) { out.push('FAIL NAS 에 썼다 ' + rel); fail++; } return {}; }, del: async function () { return {}; } };
     var opened = []; W.wbOpenBundle = function (id) { opened.push(id); };
+    // JIRA 경계 — 로그인 상태와 검색 결과만 가짜
+    var jiraSt = { ok: true, configured: true, verified: true, user: 'me1', blocked: null, reachable: true }, jqls = [], openedJira = [];
+    var issue = function (key, summary, status, n) { return { key: key, summary: summary, status: status, priority: 'Major', issuetype: 'Bug', created: '2026-11-01T09:00:00.000+0900', updated: day(-n).toISOString() }; };
+    var issues = [issue('GAB-1', '백라이트 얼룩', 'Open', 0), issue('GAB-2', '소음 문의', 'In Progress', 1), issue('GAB-3', '라벨 오타', 'Open', 2)];
+    for (var z = 4; z <= 10; z++) issues.push(issue('GAB-' + z, '추가 이슈 ' + z, 'Open', z));
+    var realFetch = W.fetch.bind(W), jres = function (o) { return Promise.resolve(new W.Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } })); };
+    W.fetch = function (u, o) {
+      var s = String(u && u.url || u);
+      if (/\/jira\/status/.test(s)) return jres(jiraSt);
+      if (/\/jira\/search/.test(s)) { jqls.push(decodeURIComponent(s.split('jql=')[1] || '')); return jres({ ok: true, total: issues.length, issues: issues }); }
+      return realFetch(u, o);
+    };
+    W._jiraOpenIssueModal = function (k) { openedJira.push(k); };
+    var autoCard = function (id, key, extra) { return Object.assign({ id: id, title: key + ' 자동', status: '진행', statusAt: day(0).toISOString(), auto: 'jira', jira: [key], keys: [key], include: [], rule: {} }, extra || {}); };
+    cardDoc.bundles.push(autoCard('a1', 'GAB-1'), autoCard('a2', 'GAB-2', { ask: '공급사 확인 필요' }), autoCard('a3', 'ZZZ-9'));
 
     var $ = function (s) { return D.querySelector(s); };
     var txt = function (s) { var e = $(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
@@ -77,12 +92,22 @@ f.onload = async function () {
     chk(side.classList.contains('active'), '상황판이 열려 있어도 플래너 항목이 켜짐');
     var subs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-label'), function (x) { return x.textContent.trim(); });
     chk(subs.join('|') === '상황판|일일 노트|주간 정리|캘린더|프로젝트 리뷰|이슈 카드', '하위 메뉴 — ' + subs.join('|'));
-    chk(D.querySelectorAll('.pb-card').length === 5, '카드 5장(오늘 노트·이슈 카드·이번 주 마감·지연·메일 업무)');
+    chk(D.querySelectorAll('.pb-card').length === 6, '카드 6장(오늘 노트·이슈 카드·이번 주 마감·지연·메일 업무·내 JIRA)');
+    var jkeys = function () { return Array.prototype.map.call(D.querySelectorAll('#pb-jira [data-pb-jira]'), function (x) { return x.getAttribute('data-pb-jira'); }); };
+    chk(tile('jira') === '10' && jkeys().length === 8 && jkeys()[0] === 'GAB-1' && /외 2건/.test(txt('#pb-jira')), '내 JIRA 10건 — 8줄 + 외 2건, ' + tile('jira') + ' ' + jkeys().length);
+    chk(/assignee = currentUser\(\) AND resolution = Unresolved/.test(jqls[0] || ''), '내 담당 미해결만 묻는다 — ' + jqls[0]);
+    chk(/Open 9/.test(txt('#pb-jira .pb-jsum')) && /In Progress 1/.test(txt('#pb-jira .pb-jsum')), '상태별 건수 — ' + txt('#pb-jira .pb-jsum'));
+    D.querySelector('#pb-jira [data-pb-jira]').click();
+    chk(openedJira.join() === 'GAB-1', '줄을 누르면 그 이슈 창');
+    D.querySelector('#pb-jira [data-pb-jira-all]').click(); await sleep(100);
+    chk(jkeys().length === 10, '모두 보기 → 10줄');
+    D.querySelector('#pb-jira [data-pb-jira-all]').click(); await sleep(100);
     chk(tile('due') === '2' && names('due').join('|') === '금형 수정 도면 회신|패널 승인원 접수', '이번 주 마감 2 — ' + tile('due') + ' ' + names('due').join('|'));
     chk(tile('late') === '2' && names('late').join('|') === '샘플 2차 제작 일정 확정|EDID 확정 회신', '지연 2(남의 것·완료·메일 행 제외, 최근에 밀린 것부터) — ' + names('late').join('|'));
     chk(tile('mail') === '1' && names('mail').join('|') === '고객 단가 문의', '이번 주 메일 업무 1 — ' + names('mail').join('|'));
     chk(tile('blocked') === '1' && tile('decide') === '1', '막힌 것 1 · 결정·요청 1 — ' + tile('blocked') + '/' + tile('decide'));
-    chk(names('cards').join('|') === '글래스 브라켓 금형 일정|패널 2차 공급 결정', '이슈 카드: 막힘 먼저, 해결된 카드는 안 보임 — ' + names('cards').join('|'));
+    chk(names('cards').join('|') === '글래스 브라켓 금형 일정|패널 2차 공급 결정|GAB-2 자동|ZZZ-9 자동', '이슈 카드: 막힘 먼저, 해결·손대지 않은 JIRA 자동 카드는 안 보임 — ' + names('cards').join('|'));
+    chk(/JIRA 자동 카드 1건은/.test(txt('#pb-cards')), '뺀 건수를 적는다(의견 적은 카드·내 담당 아닌 카드는 남음)');
     chk(/4일째/.test(txt('#pb-cards')) && /D-3/.test(txt('#pb-cards')), '카드 줄에 며칠째·기한');
     chk(/오늘은 아직 적지 않았습니다/.test(txt('#pb-note')) && /단가 회신 확인/.test(txt('#pb-note')), '오늘 노트 없음 + 지난번 해야 할 일 — ' + txt('#pb-note').slice(0, 120));
     var onDays = D.querySelectorAll('#pb-note .pb-day.on').length, todayBtn = D.querySelector('#pb-note .pb-day.today');
@@ -99,7 +124,7 @@ f.onload = async function () {
     // 다시 들어오면 그 자리에서 (60초 안엔 다시 읽지 않음)
     var scans = 0, tags = [], _s = W.dailyScanMyProjects; W.dailyScanMyProjects = function (tag) { tags.push(tag); if (tag === 'planner') scans++; return _s.apply(this, arguments); };
     W.switchTab('planner'); await sleep(300);
-    chk(scans === 0 && D.querySelectorAll('.pb-card').length === 5, '다시 들어오면 바로 보임(다시 안 읽음) — ' + tags.join(',') + ' ' + D.querySelectorAll('.pb-card').length);
+    chk(scans === 0 && D.querySelectorAll('.pb-card').length === 6, '다시 들어오면 바로 보임(다시 안 읽음) — ' + tags.join(',') + ' ' + D.querySelectorAll('.pb-card').length);
     D.getElementById('pb-refresh-btn').click(); await sleep(900);
     chk(scans >= 1, '↺ 새로 읽기');
 
@@ -108,10 +133,21 @@ f.onload = async function () {
     await W.plannerBoardRefresh(); await sleep(400);
     chk(/NAS 연결 안 됨/.test(txt('#pb-note')), '노트를 못 읽으면 카드에 이유 — ' + JSON.stringify([W._pboardState().noteErr, txt('#pb-note').slice(0, 100), (D.querySelector('.tab-panel.active') || {}).id]));
 
+    // JIRA 를 못 읽으면 0 이 아니라 이유, 자동 카드는 다시 보인다
+    jiraSt.user = 'other'; var before = jqls.length; await W.plannerBoardRefresh(); await sleep(500);
+    chk(tile('jira') === '–' && /다릅|달라/.test(txt('#pb-jira')) && jqls.length === before, '계정이 다르면 조회하지 않고 이유 — ' + tile('jira') + ' ' + txt('#pb-jira').slice(0, 60));
+    chk(names('cards').indexOf('GAB-1 자동') >= 0, '못 읽었으면 자동 카드를 빼지 않는다 — ' + names('cards').join('|'));
+    jiraSt.user = 'me1'; jiraSt.verified = false; await W.plannerBoardRefresh(); await sleep(500);
+    chk(/저장·확인돼 있지 않습니다/.test(txt('#pb-jira')) && jqls.length === before && !!D.querySelector('#pb-jira .pb-btn'), '로그인 전이면 안내와 설정 버튼');
+    jiraSt.verified = true; await W.plannerBoardRefresh(); await sleep(500);
+
     // 헤더·폭
     var h = $('#tab-planner .concept-header-box'), page = D.getElementById('planner-board-page');
     chk(h.getBoundingClientRect().height < 70 && h.scrollWidth <= h.clientWidth + 1 && page.scrollWidth <= page.clientWidth + 1,
         '헤더 한 줄 · 옆 스크롤 없음 — ' + Math.round(h.getBoundingClientRect().height) + 'px, ' + page.scrollWidth + '/' + page.clientWidth);
+    var bar = Array.prototype.map.call(D.querySelectorAll('[id$="taskbar"] > *, .modal-taskbar-chip'), function (x) { return x.getBoundingClientRect(); }).filter(function (r) { return r.height; });
+    var barTop = bar.length ? Math.min.apply(null, bar.map(function (r) { return r.top; })) : VH, pr = page.getBoundingClientRect();
+    chk(pr.bottom <= barTop + 1 && page.scrollHeight > page.clientHeight, '하단 칩에 안 가리고 안에서 스크롤 — 상자 아래 ' + Math.round(pr.bottom) + ' / 칩 ' + Math.round(barTop));
     W._currentLang = 'en'; W._applyPageTitles(); W._pboardPaint(); await sleep(200);
     chk(/Board/.test(txt('#rpt-view-trigger-planner')) && /Overdue/.test(txt('#pb-late')), '영문: Board · Overdue');
     W._currentLang = 'ko'; W._applyPageTitles(); W._pboardPaint();
