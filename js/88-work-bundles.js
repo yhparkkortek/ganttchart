@@ -1926,7 +1926,7 @@
         var qq = String((args && args.q) || ''), fnote = '';
         if (qq) {
             var allN = rows.length, stW = /막힌|막힘|블록/.test(qq) ? '막힘' : /결정|요청/.test(qq) ? '대기' : /해결|완료|닫힌/.test(qq) ? '완료' : /진행\s*중/.test(qq) ? '진행' : '';
-            var toks = (qq.match(/[A-Za-z][A-Za-z0-9_\-]{2,}|\d+(\.\d+)?/g) || []).filter(function (w) { return !/^(jira|card|issue)$/i.test(w); }).map(function (w) { return w.toLowerCase().replace(/[^a-z0-9.]/g, ''); });
+            var toks = (qq.match(/[A-Za-z0-9][A-Za-z0-9_\-.]*[A-Za-z0-9]|[A-Za-z]{2,}/g) || []).filter(function (w) { return /[A-Za-z]/.test(w) ? w.length >= 2 : true; }).filter(function (w) { return !/^(jira|card|issue)$/i.test(w); }).map(function (w) { return w.toLowerCase().replace(/[^a-z0-9.]/g, ''); });
             if (toks.length) rows = rows.filter(function (s) { var h = (s.projs.join(' ') + ' ' + (s.b.title || '')).toLowerCase().replace(/[^a-z0-9.]/g, ''); return toks.every(function (w) { return h.indexOf(w.replace(/[^a-z0-9.]/g, '')) >= 0; }); });
             var otherSt = stW ? rows.filter(function (s) { return s.status !== stW; }) : [];
             if (stW) rows = rows.filter(function (s) { return s.status === stW; });
