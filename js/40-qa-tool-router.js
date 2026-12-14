@@ -2929,7 +2929,12 @@
                 //   게이트가 없으면(js/36 미로드) 통과시킨다 — 어차피 도구 호출이 실패하며
                 //   백엔드가 제 사유를 돌려주므로, 여기서 조용히 막는 것보다 낫다.
                 var _gwGate = window._gwEnsureLogin ? await window._gwEnsureLogin(onStep) : { ok: true };
-                if (!_gwGate.ok) return { reply: _gwGate.message, calls: calls };
+                // 🧱 [2026-12-14 실측] "GABJO-9 담당자한테 확인 메일 초안 써줘" — 그룹웨어 로그인 실패로 답 전체가 '로그인 실패' 한 줄로 끝났다. 그 시스템 도구만 빼고 나머지로 계속(재시도는 안 함)
+                if (!_gwGate.ok) {
+                    steps.push({ ok: false, id: '(gw 로그인)', args: {}, message: _gwGate.message + ' — 이 시스템 조회는 이번 답에서 빼고, 이미 조회한 것만으로 답하라(그 사실을 한 줄 밝혀라)' });
+                    wanted = wanted.filter(function (w) { var t0 = window._qaToolById(w.id); return !(t0 && t0.requires === 'gw'); });
+                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; return { reply: _gwGate.message, calls: calls }; }
+                }
             }
             // 🧑‍💼 [2026-10-21] 인사관리도 같은 선검사가 필요하다. 없이 뒀더니 세션이 풀린 뒤
             //    "메뉴를 화면에서 찾지 못했습니다"라는 **엉뚱한 사유**로 실패했다(실사용 제보) —
@@ -2940,7 +2945,12 @@
                 insaChecked = true;
                 onStep('🔑 ' + window._t('인사관리 로그인 상태 확인 중...', 'Checking HR session...'));
                 var _insaGate = window._insaEnsureLogin ? await window._insaEnsureLogin(onStep) : { ok: true };
-                if (!_insaGate.ok) return { reply: _insaGate.message, calls: calls };
+                // 🧱 [2026-12-14 실측] "GABJO-9 담당자한테 확인 메일 초안 써줘" — 그룹웨어 로그인 실패로 답 전체가 '로그인 실패' 한 줄로 끝났다. 그 시스템 도구만 빼고 나머지로 계속(재시도는 안 함)
+                if (!_insaGate.ok) {
+                    steps.push({ ok: false, id: '(insa 로그인)', args: {}, message: _insaGate.message + ' — 이 시스템 조회는 이번 답에서 빼고, 이미 조회한 것만으로 답하라(그 사실을 한 줄 밝혀라)' });
+                    wanted = wanted.filter(function (w) { var t0 = window._qaToolById(w.id); return !(t0 && t0.requires === 'insa'); });
+                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; return { reply: _insaGate.message, calls: calls }; }
+                }
             }
             // 🪐 [2026-11-11] JIRA도 같은 선검사 — gw/insa와 같은 이유(계정 잠금 방지, 재시도
             //    금지 가드는 _jiraEnsureLogin(js/36) 안에 있다).
@@ -2949,7 +2959,12 @@
                 jiraChecked = true;
                 onStep('🔑 ' + window._t('JIRA 로그인 상태 확인 중...', 'Checking JIRA session...'));
                 var _jiraGate = window._jiraEnsureLogin ? await window._jiraEnsureLogin(onStep) : { ok: true };
-                if (!_jiraGate.ok) return { reply: _jiraGate.message, calls: calls };
+                // 🧱 [2026-12-14 실측] "GABJO-9 담당자한테 확인 메일 초안 써줘" — 그룹웨어 로그인 실패로 답 전체가 '로그인 실패' 한 줄로 끝났다. 그 시스템 도구만 빼고 나머지로 계속(재시도는 안 함)
+                if (!_jiraGate.ok) {
+                    steps.push({ ok: false, id: '(jira 로그인)', args: {}, message: _jiraGate.message + ' — 이 시스템 조회는 이번 답에서 빼고, 이미 조회한 것만으로 답하라(그 사실을 한 줄 밝혀라)' });
+                    wanted = wanted.filter(function (w) { var t0 = window._qaToolById(w.id); return !(t0 && t0.requires === 'jira'); });
+                    if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; return { reply: _jiraGate.message, calls: calls }; }
+                }
             }
             for (var i = 0; i < wanted.length && calls.length < MAX_CALLS; i++) {
                 var tl = window._qaToolById(wanted[i].id);
