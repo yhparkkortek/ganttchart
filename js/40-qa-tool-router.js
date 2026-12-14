@@ -2550,6 +2550,11 @@
             }
             var rows = tool.pick ? (d[tool.pick] || []) : d;
             _qaDropDupIds(rows);
+            // [2026-12-14 실측] 결재 문서 검색 결과의 상태가 'INPROGRESS' 영문 코드 그대로 답에 나왔다 — 그룹웨어 상태 코드를 우리말로
+            if (/^gw_approval/.test(id) && Array.isArray(rows)) {
+                var APV_ST = { INPROGRESS: '진행중', COMPLETE: '완료', COMPLETED: '완료', RETURN: '반려', RETURNED: '반려', REJECT: '반려', TEMPSAVE: '임시저장', DRAFT: '기안', HOLD: '보류', CANCEL: '취소', WAIT: '대기' };
+                rows.forEach(function (r) { if (r && typeof r.status === 'string' && APV_ST[r.status.toUpperCase()]) r.status = APV_ST[r.status.toUpperCase()]; });
+            }
             return { ok: true, id: id, args: v.args, notes: v.notes, data: d, rows: rows,
                      count: Array.isArray(rows) ? rows.length : null };
         } catch (e) {
