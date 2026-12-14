@@ -929,6 +929,11 @@
                                 LF.push('', T('_(그 프로젝트 파일의 간트 줄에서 읽었습니다 — 열린 프로젝트가 아니라 고치기 칩은 없습니다. 고치려면 그 프로젝트를 여세요.)_', '_(Read from that project file — open it to edit.)_'));
                                 push(qF, LF.join('\n')); return;
                             }
+                            // [2026-12-14 실측] "SHUFFLER 4.3 #G539 상태 한 일로 바꿔줘" → '켤 업무 번호가 없습니다' — 다른 프로젝트 업무는 이 창에서 고치지 않는다고 바로 말한다
+                            if (/바꿔|변경|삭제|지워|옮겨|이동|알람|핀셋|켜\s*줘|꺼\s*줘|완료로|상태|닫아|날짜|마감\s*(을|를)?\s*\d/.test(qF) && !/메일|초안|써\s*줘|답장|회신/.test(qF)) {
+                                push(qF, T('🔒 **' + srcF.label + ' · #G' + mF[1] + ' ' + nmF + '** 는 지금 열린 프로젝트가 아니라 여기서 고칠 수 없습니다 — 그 프로젝트를 열고 다시 말해 주세요(같은 번호라도 열린 프로젝트에서는 다른 업무입니다).', 'That task is in another project — open it to edit.'));
+                                return;
+                            }
                             if (inp && nmF) {
                                 var whoF2 = window._qaWhoOf ? String(window._qaWhoOf(rowF, ciF, srcF) || '') : '';
                                 if (!window._qaFuOrigQ) window._qaFuOrigQ = q;
