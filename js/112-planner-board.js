@@ -971,6 +971,7 @@
         if (pane) {
             var panel = document.getElementById('tab-' + tab);
             makeWin(); bringIn(panel);
+            var box = document.getElementById('pv-box'); if (box) box.dataset.view = tab;   // 창 배치 규칙(js/19)이 '지금 JIRA 목록인가' 를 본다
             if (show === true || !was) showWin(tab);
         } else {
             hideWin(); putBack();

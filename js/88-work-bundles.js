@@ -1806,22 +1806,11 @@
                 sug.slice(0, 6).map(function (k) { return '<button data-wb-sug="' + esc(k) + '" onclick="window._wbJiraAdd(\'' + esc(k) + '\')" title="' + esc(T('눌러서 연결', 'Click to link')) + '" style="' + pill(false) + '">＋ ' + esc(k) + '</button>'; }).join('') : '') +
             '</div>' + jiraPickHtml(b, cc);
     }
-    /** JIRA 번호 단추 — 누르면 이슈 창, 그 이슈 창이 열려 있으면 닫는다. 이슈 창이 카드 창을 덮으면 옆으로 비켜 놓는다(다시 누를 수 있게) */
+    /** JIRA 번호 단추 — 누르면 이슈 창, 그 이슈 창이 열려 있으면 닫는다. 자리는 다른 여백 맞춤 창처럼 오른쪽(2026-12-14 사용자 결정 — 전엔 카드 창 옆으로 비켰다) */
     window._wbJiraToggle = function (k) {
         var wrap = document.getElementById('jira-issue-modal'), box = document.getElementById('jira-issue-box');
         if (wrap && box && wrap.getAttribute('data-key') === k && getComputedStyle(wrap).display !== 'none' && box.getClientRects().length) { wrap.style.display = 'none'; return; }
-        if (!window._jiraOpenIssueModal) return;
-        window._jiraOpenIssueModal(k);
-        setTimeout(function () {
-            var bx = document.getElementById('jira-issue-box'), mine = document.getElementById('wb-box');
-            if (!bx || !mine) return;
-            var m = mine.getBoundingClientRect(), r = bx.getBoundingClientRect(), room = m.left - 16;
-            if (r.right <= m.left || r.left >= m.right || room < 420) return;
-            var w = Math.min(r.width, room);
-            bx.style.width = w + 'px';
-            bx.style.left = (m.left - 8 - w) + 'px';
-            bx.style.transform = 'translateY(-50%)';
-        }, 60);
+        if (window._jiraOpenIssueModal) window._jiraOpenIssueModal(k);
     };
     window._wbJiraAdd = function (v) {
         if (_who) return; var b = cur(); if (!b) return;

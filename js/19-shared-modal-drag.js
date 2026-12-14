@@ -653,11 +653,12 @@ window.MODAL_FIT_AUTO_H = window.MODAL_FIT_AUTO_H || ['daily-xlsx-box', 'daily-n
 //    왼쪽 창은 페이지 위에 뜬다(_modalDockSync 가 fitStack 창은 안 센다) — 비키게 하면 1366 화면에서 페이지가 0 이 된다.
 //    "먼저 열린 것" 은 연 순서(fitSeq) — 창 크기·탭 전환으로 다시 붙일 때도 같은 순서로 오른쪽부터 채운다.
 //    남는 폭이 MODAL_FIT_POLICY.minFloorW 보다 좁으면 예전처럼 같은 자리에 겹쳐 연다(나중 것이 위).
-//    🎯 [2026-12-02 사용자 결정] 왼쪽으로 여는 건 **이슈 카드를 보다가 JIRA 창을 열 때만** — 다른 조합은 예전처럼 오른쪽 같은 자리.
-//    데이터: 새 창 id → 그 창이 왼쪽에 붙어도 되는 '먼저 열린 창' id 목록.
+//    🎯 [2026-12-14 사용자 결정, 2026-12-02 것을 바꿈] 왼쪽으로 여는 건 **JIRA 목록 창이 열려 있을 때만** — 그 밖(이슈 카드 창·
+//    다른 플래너 화면)에서는 다른 여백 맞춤 창처럼 오른쪽.
+//    데이터: 새 창 id → 그 창이 왼쪽에 붙어도 되는 '먼저 열린 창'(CSS 선택자) 목록.
 window.MODAL_FIT_STACK_LEFT = window.MODAL_FIT_STACK_LEFT || {
-    'jira-issue-box':  ['wb-box', 'pv-box'],   // pv-box = 업무 플래너의 화면 창(JIRA 목록 창 왼쪽에 이슈 창)
-    'jira-search-box': ['wb-box', 'pv-box']
+    'jira-issue-box':  ['#pv-box[data-view="jira"]'],   // pv-box = 업무 플래너의 화면 창, data-view = 지금 보이는 화면(js/112)
+    'jira-search-box': ['#pv-box[data-view="jira"]']
 };
 window._modalFitSeq = window._modalFitSeq || 0;
 window._modalFitWide = function(boxId, fresh) {
@@ -670,9 +671,9 @@ window._modalFitWide = function(boxId, fresh) {
     let leftEdge = Infinity;
     const stackOn = (window.MODAL_FIT_STACK_LEFT || {})[boxId] || [];
     (window.MODAL_FIT_WIDE || []).forEach(function (id) {
-        if (id === boxId || stackOn.indexOf(id) < 0) return;
+        if (id === boxId) return;
         const o = document.getElementById(id);
-        if (!o || o.dataset.fitDocked !== '1' || !window._mreszIsShown(o) || !((+o.dataset.fitSeq || 0) < mySeq)) return;
+        if (!o || !stackOn.some(function (sel) { return o.matches(sel); }) || o.dataset.fitDocked !== '1' || !window._mreszIsShown(o) || !((+o.dataset.fitSeq || 0) < mySeq)) return;
         if (o.contains(box) || box.contains(o)) return;
         leftEdge = Math.min(leftEdge, o.getBoundingClientRect().left);
     });

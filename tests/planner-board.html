@@ -239,6 +239,18 @@ f.onload = async function () {
     chk(!!ir && ir.width > 0 && ib.contains(D.elementFromPoint(ir.left + ir.width / 2, ir.top + 20)) && (room < 600 || ir.right <= pv.left + 2),
         'JIRA 이슈 창 — ' + (ir && Math.round(ir.left) + '~' + Math.round(ir.right)) + ' 목록 창 ' + Math.round(pv.left) + '~' + Math.round(pv.right) + ' 왼쪽 자리 ' + Math.round(room));
     D.getElementById('jira-issue-modal').style.display = 'none';
+    // JIRA 목록이 안 열려 있으면 다른 여백 맞춤 창처럼 오른쪽(2026-12-14 사용자 결정)
+    var rightOpen = async function (base, label) {
+      realIssueWin('GAB-1'); await sleep(1500);
+      var b2 = D.getElementById('jira-issue-box'), br = rect(base), r2 = rect(b2);
+      chk(b2.dataset.fitStack === '0' && Math.abs(r2.right - br.right) <= 4, label + ' — 이슈 창은 오른쪽 ' + Math.round(r2.left) + '~' + Math.round(r2.right) + ' / ' + Math.round(br.left) + '~' + Math.round(br.right));
+      D.getElementById('jira-issue-modal').style.display = 'none'; await sleep(300);
+    };
+    W.switchTab('daily'); await sleep(1200);
+    await rightOpen(D.getElementById('pv-box'), '일일 노트 창이 열려 있을 때');
+    W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.switchTab('planner'); await sleep(700); W.wbOpen(); await sleep(1500);
+    await rightOpen(D.getElementById('wb-box'), '이슈 카드 창만 있을 때');
+    W.wbClose(); await sleep(300);
     W.switchTab('psummary'); await sleep(900);
     // 끌기 — 헤더를 잡아 옮긴다
     var drag = D.getElementById('pv-title'), box2 = D.getElementById('pv-box'), b0 = rect(box2);
