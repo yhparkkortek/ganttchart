@@ -75,7 +75,7 @@ window.__evalReplayTest = async function () {
       // ⑤ 드라이브 모드면 팀 공유 안 함(브라우저 것만)
       window._storageMode = () => 'drive';
       const loc = await window._evalCasesTeam(50); ok(!loc.fromTeam, 'NAS 모드가 아니면 브라우저 것만');
-    } finally { window.nasAppFile = svN.naf; window._storageMode = svN.mode; window._dailyMyKey = svN.key; }
+    } finally { window.nasAppFile = svN.naf; window._storageMode = svN.mode; window._dailyMyKey = svN.key; if (window._evalTeamCacheReset) window._evalTeamCacheReset(); }
   } catch (e) { R.push('FAIL 예외 ' + e.message); }
   finally {
     window._aiCallProvider = sv.call; window.confirm = sv.conf; window.alert = sv.alrt; window.verifyAdminPassword = sv.vap; window.EVAL_REPLAY_POLICY.gapMs = sv.gap;

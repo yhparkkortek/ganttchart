@@ -139,6 +139,7 @@
     };
     function scheduleUpload() { clearTimeout(_upTimer); _upTimer = setTimeout(function () { window._evalShareUpload(); }, SP.debounceMs); }
     var _teamCache = null;
+    window._evalTeamCacheReset = function () { _teamCache = null; };   // 하네스가 가짜 NAS 로 채운 기억을 비울 때
     /** 팀 평가셋 = 브라우저 것 + NAS 팀원 파일 전부, 최근 것부터 — { cases, people, fromTeam } */
     window._evalCasesTeam = async function (max) {
         max = max || window.EVAL_REPLAY_POLICY.maxCases;
