@@ -116,7 +116,7 @@
         { re: /(내|나의)\s*일정|일정\s*(정리|알려|뭐|보여|있어)/, not: /회의실|예약|잡아|등록|추가|프로젝트\s*일정|마일스톤|단계/, id: 'gw_calendar',
           argsFrom: function (q) { var r = window._gwPeriodRange ? window._gwPeriodRange(q, 7) : null; return r ? { from: r.from, to: r.to } : null; } },
         { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
-        { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', args: {} },
+        { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', argsFrom: function (q) { return { q: q }; } },
         { re: /공지.{0,12}(예약|규칙|자동|걸려|반복)|(예약|자동).{0,8}공지/, id: 'qa_notice_rules', args: {} },
         // 💲 [2026-12-14 실측] "STELLAR 개발 의뢰서에 적힌 목표 판가랑 지금 M.C 비교" — 의뢰서 예상판매가(UPR $269 / LWR $324 / TPR $343)를 안 찾고 '확인 안 됨'
         { re: /의뢰서.{0,20}(판가|판매가|가격|목표|재료비|수량)|(판가|판매가).{0,20}의뢰서/, id: 'qa_app_search',
@@ -1327,6 +1327,8 @@
         // [2026-12-11 실측] "STELLAR TPR 컨버터 단가" — 'stellar'·'tpr' 도 품목 찾을 말이 돼 비고에 TPR 이 든 DIE CAST 가 같이 나왔다. 모델·프로젝트 이름은 품목 말이 아니다
         var _mcNameW = ((mcSrc && mcSrc.label) || '').toLowerCase().split(/[^a-z0-9가-힣]+/).concat((units || []).map(function (u) { return String(u || '').toLowerCase(); }));
         qWords = qWords.filter(function (w) { return _mcNameW.indexOf(String(w).toLowerCase()) < 0 && !/^(stellar|obsidian|shuffler|lnw|amusnet|zitro|konami)$/i.test(w); });
+        // [2026-12-15 실측] "STELLAR TVD M.C 리비전별 총액 추이" — '총액'·'추이' 를 품목 이름으로 찾아 "품목('총액' 든 줄) 0줄" 이 붙었다
+        qWords = qWords.filter(function (w) { return !/^(총액|합계|총|추이|흐름|변화|변동|추세|history|trend|total)$/i.test(w); });
         // [2026-12-07 실측] "패널 가격" 이 0건 — M.C 표에선 패널이 'LCM'(TYPE)·'LCM IPS'(GROUP) 로 적혀 있었다. 사람 말 → M.C 이름(데이터)
         var AL = window.QA_MC_ITEM_ALIASES || {};
         qWords = [].concat.apply([], qWords.map(function (w) { var k = Object.keys(AL).filter(function (a) { return a === w || w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; }));
@@ -2026,7 +2028,8 @@
                 + '"이슈 카드 확인", "막힌 이슈", "결정 필요한 것" 은 이걸 써라.',
             local: 'wbCardsBrief', pick: null,
             params: [ { name: 'team', type: 'enum', enum: ['false', 'true'], def: 'false', desc: '팀원 카드를 볼 때 true("팀원·팀·다른 사람 이슈 카드")' },
-                      { name: 'name', type: 'text', max: 20, desc: '특정 팀원 카드만(이름)' } ]
+                      { name: 'name', type: 'text', max: 20, desc: '특정 팀원 카드만(이름)' },
+                      { name: 'q', type: 'text', max: 80, desc: '질문 그대로 — 프로젝트 이름·상태(막힌·결정·해결) 말이 있으면 그 카드만' } ]
         },
         {
             id: 'qa_change_log', mode: 'read',

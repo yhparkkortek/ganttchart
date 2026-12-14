@@ -1922,7 +1922,16 @@
         _idx = null;
         var order = { '막힘': 0, '대기': 1, '진행': 2, '완료': 3 };
         var rows = list.map(bundleSummary).sort(function (a, c) { return (order[a.status] - order[c.status]) || ((c.statusDays || 0) - (a.statusDays || 0)); });
-        var L = ['내 이슈 카드 ' + rows.length + '장' + (_scan.busy ? ' (업무 모으는 중 — 업무 수는 일부)' : '')];
+        // 🎯 [2026-12-15 실측] "SHUFFLER 4.3 이슈 카드 중 막힌 것" — 9장을 다 늘어놓았다. 질문에 상태·프로젝트 말이 있으면 거른다(못 찾으면 그렇다고)
+        var qq = String((args && args.q) || ''), fnote = '';
+        if (qq) {
+            var allN = rows.length, stW = /막힌|막힘|블록/.test(qq) ? '막힘' : /결정|요청/.test(qq) ? '대기' : /해결|완료|닫힌/.test(qq) ? '완료' : /진행\s*중/.test(qq) ? '진행' : '';
+            var toks = (qq.match(/[A-Za-z][A-Za-z0-9_\-]{2,}|\d+(\.\d+)?/g) || []).filter(function (w) { return !/^(jira|card|issue)$/i.test(w); }).map(function (w) { return w.toLowerCase().replace(/[^a-z0-9.]/g, ''); });
+            if (stW) rows = rows.filter(function (s) { return s.status === stW; });
+            if (toks.length) rows = rows.filter(function (s) { var h = (s.projs.join(' ') + ' ' + (s.b.title || '')).toLowerCase().replace(/[^a-z0-9.]/g, ''); return toks.every(function (w) { return h.indexOf(w.replace(/[^a-z0-9.]/g, '')) >= 0; }); });
+            if (stW || toks.length) fnote = ' — 전체 ' + allN + '장 중 ' + (toks.length ? '"' + toks.join(' ') + '" ' : '') + (stW ? (ST_NAME[stW] || [stW])[0] + ' ' : '') + '조건에 맞는 것' + (rows.length ? '' : ' 없음');
+        }
+        var L = ['내 이슈 카드 ' + rows.length + '장' + fnote + (_scan.busy ? ' (업무 모으는 중 — 업무 수는 일부)' : '')];
         rows.forEach(function (s) {
             var b = s.b, notes = Array.isArray(b.notes) ? b.notes : [];
             var lastNote = notes.length ? notes[notes.length - 1] : null;
