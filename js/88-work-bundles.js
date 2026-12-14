@@ -1934,6 +1934,21 @@
         return { count: rows.length, summary: L.join('\n'), visual: viz ? { html: viz } : null };
     };
 
+    // 🗂 업무 플래너 상황판(js/112)이 읽는 카드 요약 — 보드와 같은 bundleSummary, 읽기만. 업무 모으기가 덜 끝났으면 `scanning`.
+    window.wbSummaries = async function (waitMs) {
+        if (!_doc) await load();
+        if (!_doc) return { error: _loadErr || T('이슈 카드를 읽지 못했습니다.', 'Could not read issue cards.') };
+        if (!(_doc.bundles || []).length) return { rows: [] };
+        if (!_tasks) collectTasks(false);
+        var t0 = Date.now(), limit = waitMs == null ? 20000 : waitMs;
+        while ((_scan.busy || !_tasks) && Date.now() - t0 < limit) await new Promise(function (r) { setTimeout(r, 300); });
+        _idx = null;
+        return { scanning: !!(_scan.busy || !_tasks), rows: _doc.bundles.map(bundleSummary).map(function (s) {
+            return { id: s.b.id, title: s.b.title || T('(제목 없음)', '(untitled)'), status: s.status, statusDays: s.statusDays,
+                     staleDays: s.staleDays, due: s.b.due || '', overdue: s.overdue, dLeft: s.dLeft, count: s.mem.length, blocked: s.blocked, lastTodo: s.lastTodo };
+        }) };
+    };
+
     // 🎯 보드 — 상태별 칸(볼 상태는 위에서 고른다), 내 카드 또는 팀 전체. (마일스톤별 보기는 2026-12-03 삭제)
     //    팀장이 회의에서 "막힌 것·결정 요청한 것" 부터 보게 하는 화면 — 카드마다 최근 의견, 그 상태로 며칠째, 정체 일수, 막힌 업무 수가 보인다.
     //    ⚠️ 새로 판정하지 않는다 — 숫자는 전부 bundleSummary(= membersOf 같은 판정). 팀 전체는 팀원 카드 파일을 읽기만 한다.

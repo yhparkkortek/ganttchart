@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🗂 업무 플래너 상황판 — 숫자·카드·누르면 이동 (js/112)</title></head><body style="margin:0">
+<!-- 🗂 [2026-12-14] 진짜 kortek_pm.html · 진짜 js/112 · 진짜 "내 업무" 판정(js/59 isMine)·지연 판정·카드 요약(js/88 wbSummaries).
+     가짜는 NAS 경계뿐: 계정·명단·노트 파일(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadMonth`·`dailyLoad`·`dailyLoadDay`),
+     프로젝트 훑기(`dailyScanMyProjects` — 합성 프로젝트 두 개를 진짜 collect 함수에 넘긴다), 카드 파일(`nasAppFile`).
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1366,768
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/planner-board.html → <pre id="out"> (마지막 줄 N/M)
+     ?w=1280·1920 폭, ?shot=1 화면 캡처 -->
+<iframe id="f" src="../kortek_pm.html?pboard=1" style="border:0;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var q = new URLSearchParams(location.search), VW = +(q.get('w') || 1366), VH = +(q.get('h') || 768), SHOT = q.get('shot');
+var f = document.getElementById('f'); f.style.width = VW + 'px'; f.style.height = VH + 'px';
+f.onload = async function () {
+  await sleep(1200);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    ['gantt_planner_view', 'gantt_planner_order_v1'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
+    W._currentLang = 'ko';
+    // 계정은 끝까지 'me1' — 백엔드 없는 하네스에선 일일 노트 화면이 계정 확인에 실패해 값을 비운다(앱에선 NAS 로그인 값이 유지)
+    Object.defineProperty(W, '_appUserKey', { configurable: true, get: function () { return 'me1'; }, set: function () {} });
+
+    var day = function (n) { var t = new Date(); t.setHours(0, 0, 0, 0); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); };
+    var ymd = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    var t = day(0), dow = t.getDay() === 0 ? 7 : t.getDay(), toSun = 7 - dow;   // 이번 주 일요일까지 남은 날
+    var ci = { status: 1, content: 2, start: -1, plan: -1 };
+    var row = function (name, s, e, status, content, who) {
+      var r = ['', status || '진행', content || '']; r._level = 1; r._origT1 = name; r._calcStartTs = day(s).getTime(); r._calcPlanTs = day(e).getTime();
+      r._담당자 = who || 'me1'; return r;
+    };
+    var head = ['No', '상태', '상세내용'];
+    var proj = {
+      'LNW_ALPHA_27.0': [head,
+        row('금형 수정 도면 회신', -3, 0),                       // 이번 주 마감(오늘)
+        row('샘플 2차 제작 일정 확정', -20, -5),                  // 지연
+        row('남의 업무 — 인증 신청', -20, -5, '진행', '', '남 담당'),   // 내 것 아님
+        row('끝난 업무', -20, -5, '완료'),
+        row('고객 단가 문의', 0, 0, '진행', '[출처] 메일\n[핵심내용] 단가 문의')],   // 이번 주 메일 업무
+      'ZIT_BETA_32.0': [head,
+        row('패널 승인원 접수', 0, toSun),                          // 이번 주 마감
+        row('EDID 확정 회신', -40, -12)]                            // 지연
+    };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyScanMyProjects = async function (tag, collect, onStep) {
+      var res = [], names = Object.keys(proj);
+      for (var i = 0; i < names.length; i++) { res.push(collect({ project: names[i], rows: proj[names[i]], ci: ci, meta: {}, members3: [] })); if (onStep) onStep({ done: i + 1, total: names.length }); }
+      return { results: res, errs: [] };
+    };
+    var yk = ymd(day(-1));
+    W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.me1[yk] = 1; return by; };
+    W.dailyLoad = async function (d) { return d === yk ? { key: 'me1', date: d, items: [{ name: '금형 협의', note: '도면 보냄', next: '단가 회신 확인', issue: '' }] } : null; };
+    W.dailyLoadDay = async function () { return []; };
+    var cardDoc = { v: 1, key: 'me1', bundles: [
+      { id: 'c1', title: '글래스 브라켓 금형 일정', status: '막힘', statusAt: day(-4).toISOString(), keys: [], include: [], rule: {} },
+      { id: 'c2', title: '패널 2차 공급 결정', status: '대기', statusAt: day(-1).toISOString(), due: ymd(day(3)), keys: [], include: [], rule: {} },
+      { id: 'c3', title: '해결된 카드', status: '완료', keys: [], include: [], rule: {} }] };
+    W.nasAppFile = { get: async function (p) { return /WorkBundles/.test(p) ? JSON.parse(JSON.stringify(cardDoc)) : null; }, list: async function () { return []; }, put: async function () { out.push('FAIL NAS 에 썼다'); fail++; return {}; }, del: async function () { return {}; } };
+    var opened = []; W.wbOpenBundle = function (id) { opened.push(id); };
+
+    var $ = function (s) { return D.querySelector(s); };
+    var txt = function (s) { var e = $(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
+    var tile = function (id) { return txt('[data-pb-tile="' + id + '"] .pb-tile-n'); };
+    var names = function (id) { return Array.prototype.map.call(D.querySelectorAll('#pb-' + id + ' .pb-row .pb-name'), function (x) { return x.textContent; }); };
+
+    chk((D.querySelector('.tab-panel.active') || {}).id !== 'tab-psummary', '앱을 켠 뒤 프로젝트 리뷰로 끌려가지 않는다 — ' + (D.querySelector('.tab-panel.active') || {}).id);
+    W.switchTab('gantt'); await sleep(100);
+    var side = $('#app-sidebar .sb-item[data-tab="weekly"]');
+    side.click(); await sleep(1500);
+    chk((D.querySelector('.tab-panel.active') || {}).id === 'tab-planner', '업무 플래너를 처음 누르면 상황판');
+    chk(side.classList.contains('active'), '상황판이 열려 있어도 플래너 항목이 켜짐');
+    var subs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-label'), function (x) { return x.textContent.trim(); });
+    chk(subs.join('|') === '상황판|일일 노트|주간 정리|캘린더|프로젝트 리뷰|이슈 카드', '하위 메뉴 — ' + subs.join('|'));
+    chk(D.querySelectorAll('.pb-card').length === 5, '카드 5장(오늘 노트·이슈 카드·이번 주 마감·지연·메일 업무)');
+    chk(tile('due') === '2' && names('due').join('|') === '금형 수정 도면 회신|패널 승인원 접수', '이번 주 마감 2 — ' + tile('due') + ' ' + names('due').join('|'));
+    chk(tile('late') === '2' && names('late').join('|') === '샘플 2차 제작 일정 확정|EDID 확정 회신', '지연 2(남의 것·완료·메일 행 제외, 최근에 밀린 것부터) — ' + names('late').join('|'));
+    chk(tile('mail') === '1' && names('mail').join('|') === '고객 단가 문의', '이번 주 메일 업무 1 — ' + names('mail').join('|'));
+    chk(tile('blocked') === '1' && tile('decide') === '1', '막힌 것 1 · 결정·요청 1 — ' + tile('blocked') + '/' + tile('decide'));
+    chk(names('cards').join('|') === '글래스 브라켓 금형 일정|패널 2차 공급 결정', '이슈 카드: 막힘 먼저, 해결된 카드는 안 보임 — ' + names('cards').join('|'));
+    chk(/4일째/.test(txt('#pb-cards')) && /D-3/.test(txt('#pb-cards')), '카드 줄에 며칠째·기한');
+    chk(/오늘은 아직 적지 않았습니다/.test(txt('#pb-note')) && /단가 회신 확인/.test(txt('#pb-note')), '오늘 노트 없음 + 지난번 해야 할 일 — ' + txt('#pb-note').slice(0, 120));
+    var onDays = D.querySelectorAll('#pb-note .pb-day.on').length, todayBtn = D.querySelector('#pb-note .pb-day.today');
+    var weekHasY = day(-1) >= day(1 - dow);
+    chk(onDays === (weekHasY ? 1 : 0) && (dow > 5 || !!todayBtn), '이번 주 노트 칸 — 적은 날 ' + onDays);
+
+    D.querySelector('#pb-cards .pb-row').click();
+    chk(opened.join(',') === 'c1', '카드 줄을 누르면 그 카드 열기');
+    D.querySelector('[data-pb-tile="late"]').click(); await sleep(100);
+    chk(D.getElementById('pb-late').classList.contains('pb-flash'), '숫자를 누르면 그 카드가 깜박임');
+    D.querySelector('#pb-note .pb-day.on') && D.querySelector('#pb-note .pb-day.on').click(); await sleep(400);
+    if (weekHasY) chk((D.querySelector('.tab-panel.active') || {}).id === 'tab-daily' && W._dailyTabDate === yk, '적은 날 칸 → 그 날 일일 노트');
+
+    // 다시 들어오면 그 자리에서 (60초 안엔 다시 읽지 않음)
+    var scans = 0, tags = [], _s = W.dailyScanMyProjects; W.dailyScanMyProjects = function (tag) { tags.push(tag); if (tag === 'planner') scans++; return _s.apply(this, arguments); };
+    W.switchTab('planner'); await sleep(300);
+    chk(scans === 0 && D.querySelectorAll('.pb-card').length === 5, '다시 들어오면 바로 보임(다시 안 읽음) — ' + tags.join(',') + ' ' + D.querySelectorAll('.pb-card').length);
+    D.getElementById('pb-refresh-btn').click(); await sleep(900);
+    chk(scans >= 1, '↺ 새로 읽기');
+
+    // 못 읽었으면 그렇게 말한다
+    W.dailyLoadMonth = async function () { throw new Error('NAS 연결 안 됨'); };
+    await W.plannerBoardRefresh(); await sleep(400);
+    chk(/NAS 연결 안 됨/.test(txt('#pb-note')), '노트를 못 읽으면 카드에 이유 — ' + JSON.stringify([W._pboardState().noteErr, txt('#pb-note').slice(0, 100), (D.querySelector('.tab-panel.active') || {}).id]));
+
+    // 헤더·폭
+    var h = $('#tab-planner .concept-header-box'), page = D.getElementById('planner-board-page');
+    chk(h.getBoundingClientRect().height < 70 && h.scrollWidth <= h.clientWidth + 1 && page.scrollWidth <= page.clientWidth + 1,
+        '헤더 한 줄 · 옆 스크롤 없음 — ' + Math.round(h.getBoundingClientRect().height) + 'px, ' + page.scrollWidth + '/' + page.clientWidth);
+    W._currentLang = 'en'; W._applyPageTitles(); W._pboardPaint(); await sleep(200);
+    chk(/Board/.test(txt('#rpt-view-trigger-planner')) && /Overdue/.test(txt('#pb-late')), '영문: Board · Overdue');
+    W._currentLang = 'ko'; W._applyPageTitles(); W._pboardPaint();
+
+    if (SHOT) {
+      W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.me1[yk] = 1; return by; };
+      await W.plannerBoardRefresh(); W.switchTab('planner'); await sleep(900);
+      if (!D.getElementById('sb-sub')) side.click();
+      var g2 = D.getElementById('app-user-gate'); if (g2) g2.style.display = 'none';
+      Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
+      document.getElementById('out').style.display = 'none';
+    }
+  } catch (e) { if (e.message !== 'skip') { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); } }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>

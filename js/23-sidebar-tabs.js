@@ -145,6 +145,7 @@
         jira:        { icon: '🪐', ti: 'bug', ko: 'JIRA',          en: 'JIRA' },
         gantt:       { icon: '📊', ti: 'timeline', ko: '간트차트',      en: 'Gantt chart' },
         calendar:    { icon: '📅', ti: 'calendar', ko: '캘린더',        en: 'Calendar' },
+        planner:     { icon: '🗂', ti: 'layout-dashboard', ko: '상황판',        en: 'Board' },
         weekly:      { icon: '📋', ti: 'clipboard-list', ko: '주간 정리',     en: 'Weekly' },
         daily:       { icon: '📔', ti: 'notebook', ko: '일일 노트',     en: 'Daily Notes' },
         psummary:    { icon: '📑', ti: 'report-analytics', ko: '프로젝트 리뷰', en: 'Project Review' },

@@ -819,6 +819,9 @@
 
     /** 지금 열린 프로젝트 — 예전과 똑같이 메모리에서 바로.
      *  `endDateStr` 는 선택(기간으로 훑을 때만) — 생략하면 예전과 100% 같다(하루만). */
+    // 🗂 업무 플래너 상황판(js/112)이 같은 "내 업무" 판정·계정·업무 이름을 쓴다 — 두 벌로 두지 않는다
+    window._dailyIsMine = isMine; window._dailyRowName = rowName; window._dailyMyKey = myKey;
+
     window.dailyBuildDraft = function (dateStr, endDateStr) {
         return scanOne({
             rows: window.globalData,

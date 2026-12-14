@@ -1,4 +1,4 @@
-// 📚 업무 플래너 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰(+ 이슈 카드)를 **한 메뉴**로 (2026-12-14 사용자 요청)
+// 📚 업무 플래너 — 상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰(+ 이슈 카드)를 **한 메뉴**로 (2026-12-14 사용자 요청)
 //
 // 2026-11-25 에 주간·리뷰 둘을 '보고/리뷰' 로 묶었던 파일 — 사용자 "보고 라는 의미를 버리고 … 본인이 중요하다고 판단하는 업무를
 // 새로 정리해서 관리하는 공간" · "캘린더 … 하나로 묶었으면" 에 따라 넷 + 이슈 카드로 넓혔다(1단계: 이름·메뉴·날짜 이어주기).
@@ -10,7 +10,7 @@
 //    하네스가 전부 그 이름을 부른다. 바뀐 건 헤더 제목 자리(h2 → 드롭다운)와 사이드바, 화면 이름뿐. 저장 파일도 그대로다.
 //
 // ■ 사이드바는 `업무 플래너` 한 항목(data-tab="weekly" 를 그대로 쓴다 — 저장해 둔 메뉴 순서가 안 깨진다). 일일·캘린더·리뷰 항목은
-//    **숨기고**(없애지 않는다), 그 화면이 열려 있어도 플래너 항목이 켜져 있다. 누르면 마지막으로 보던 화면(처음엔 캘린더).
+//    **숨기고**(없애지 않는다), 그 화면이 열려 있어도 플래너 항목이 켜져 있다. 누르면 마지막으로 보던 화면(처음엔 상황판).
 //
 // ■ 날짜 이어주기 — 화면을 떠날 때 보던 날짜를 적고, 다음 화면에 그 날짜(그 주·그 달)를 맞춘다. 일일=그 날,
 //    주간=그 날이 든 주, 캘린더=그 달(주 보기면 그 주). 보던 기간 안에 적어 둔 날이 있으면 그 날을 그대로 둔다
@@ -24,13 +24,13 @@
 
     var LABEL = { ko: '업무 플래너', en: 'Planner' };
     var TIP = {
-        ko: '일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드 — 화면 위 제목이나 하위 메뉴로 오갑니다',
-        en: 'Daily notes · Weekly · Calendar · Project review · Issue cards — switch from the title or the sub-menu'
+        ko: '상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드 — 화면 위 제목이나 하위 메뉴로 오갑니다',
+        en: 'Board · Daily notes · Weekly · Calendar · Project review · Issue cards — switch from the title or the sub-menu'
     };
-    var VIEWS = ['daily', 'weekly', 'calendar', 'psummary'];   // 페이지인 화면 — 이름·아이콘은 js/23 PAGE_TITLES 한 곳에서 읽는다
+    var VIEWS = ['planner', 'daily', 'weekly', 'calendar', 'psummary'];   // 페이지인 화면(planner = 상황판 js/112) — 이름·아이콘은 js/23 PAGE_TITLES 한 곳에서 읽는다
     var CARDS = 'cards';                                       // 이슈 카드는 페이지가 아니라 창(js/88) — 메뉴에서 열기만 한다
-    var DEFAULT_VIEW = 'calendar';
-    var LAST_KEY = 'gantt_report_view';
+    var DEFAULT_VIEW = 'planner';
+    var LAST_KEY = 'gantt_planner_view';
 
     function navItem(tab) { return document.querySelector('#app-sidebar .sb-item[data-tab="' + tab + '"]'); }
     function activeTab() { var a = document.querySelector('.tab-panel.active'); return a ? a.id.replace(/^tab-/, '') : ''; }

@@ -184,7 +184,7 @@
             '<input type="checkbox" id="app-user-remember"' + (remembered() ? ' checked' : '') + '> ' +
             esc(T('계정 저장 (이 PC 에 저장하고 다음부터 이 창을 안 띄웁니다)', 'Save on this PC')) + '</label>' +
           '<div style="margin-top:14px; padding-top:12px; border-top:1px solid #eee; font-size:11px; color:#aaa; line-height:1.5; text-align:left;">' +
-            esc(T('사내 NAS 계정입니다(🔑 설정의 그 계정과 같습니다). 로그인한 사람 기준으로 일일보고·내 프로젝트·담당자를 보여 줍니다.',
+            esc(T('사내 NAS 계정입니다(🔑 설정의 그 계정과 같습니다). 로그인한 사람 기준으로 일일 노트·내 프로젝트·담당자를 보여 줍니다.',
                   'Your NAS account — the same one in 🔑 settings.')) +
             '<br>⚠️ ' + esc(T('비밀번호를 여러 번 틀리면 이 PC 가 잠깁니다 — 천천히 확인하고 넣어주세요.',
                              'Repeated failures lock this PC — type carefully.')) +

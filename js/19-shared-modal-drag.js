@@ -1878,8 +1878,9 @@ window._makeDraggable('cal-day-popup-modal', 'cal-day-popup-drag');
 (function() {
     var DEFAULTS = [
         { open: function() { if (window.openGanttQaModal)         window.openGanttQaModal(); },          handleId: 'gantt-qa-drag' },
-        { open: function() { if (window.openTaskInbox)             window.openTaskInbox(); },              handleId: 'inbox-drag-handle' },
-        { open: function() { if (window.openAiProjectSummaryModal) window.openAiProjectSummaryModal(); }, handleId: 'ai-summary-drag' }
+        { open: function() { if (window.openTaskInbox)             window.openTaskInbox(); },              handleId: 'inbox-drag-handle' }
+        // ⚠️ [2026-12-14] 'AI 요약'(openAiProjectSummaryModal) 항목을 뺐다 — 프로젝트 리뷰가 페이지가 된 뒤로(js/62 wrapOpen) 이 줄은 창을 접는 게 아니라
+        //    **켤 때마다 화면을 프로젝트 리뷰로 바꿨다**(마지막 탭·업무 플래너 첫 화면이 덮였다). 하단의 '프로젝트 리뷰' 칩은 js/62 런처가 따로 단다.
     ];
 
     function _openAndMinimize(entry) {

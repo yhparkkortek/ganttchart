@@ -20,7 +20,7 @@ f.onload = async function () {
     if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
-    ['gantt_report_view', 'gantt_planner_order_v1'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
+    ['gantt_planner_view', 'gantt_planner_order_v1'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
     W._currentLang = 'ko'; if (W._applyPageTitles) W._applyPageTitles();
     W._appUserKey = 'me1'; W.DAILY_SCAN.otherProjects = false;
     W.dailyEnsureIdentity = async function () { return true; };
@@ -49,19 +49,21 @@ f.onload = async function () {
     var side = D.getElementById('app-sidebar').textContent;
     chk(side.indexOf('보고') < 0, '사이드바에 `보고` 글자 없음');
 
-    // ② 처음 누르면 캘린더 + 하위 메뉴
+    // ② 처음 누르면 상황판 + 하위 메뉴(여기선 메뉴만 본다 — 카드 내용은 planner-board.html)
+    var before = [W.localStorage.getItem('gantt_planner_view'), active(), wk.getAttribute('onclick'), W.localStorage.getItem('gantt_active_tab')];
     wk.click(); await sleep(300);
-    chk(active() === 'tab-calendar', '처음 누르면 캘린더 — ' + active());
-    chk(wk.classList.contains('active'), '캘린더가 열려 있어도 플래너 항목이 켜짐');
+    chk(active() === 'tab-planner', '처음 누르면 상황판 — ' + active() + ' ' + JSON.stringify(before));
+    chk(wk.classList.contains('active'), '상황판이 열려 있어도 플래너 항목이 켜짐');
     var subs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-item'), function (x) { return x.getAttribute('data-sub-id'); });
-    chk(subs.join(',') === 'daily,weekly,calendar,psummary,cards', '하위 메뉴 5개(일일·주간·캘린더·리뷰·이슈 카드) — ' + subs.join(','));
+    chk(subs.join(',') === 'planner,daily,weekly,calendar,psummary,cards', '하위 메뉴 6개(상황판·일일·주간·캘린더·리뷰·이슈 카드) — ' + subs.join(','));
     var labs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-label'), function (x) { return x.textContent.trim(); });
-    chk(labs.join('|') === '일일 노트|주간 정리|캘린더|프로젝트 리뷰|이슈 카드', '하위 메뉴 이름 — ' + labs.join('|'));
+    chk(labs.join('|') === '상황판|일일 노트|주간 정리|캘린더|프로젝트 리뷰|이슈 카드', '하위 메뉴 이름 — ' + labs.join('|'));
 
     // ③ 헤더 드롭다운으로 오가기 — 네 화면 모두 제목이 고르기 버튼
     ['daily', 'weekly', 'calendar', 'psummary'].forEach(function (t) {
       chk(!!D.getElementById('rpt-view-trigger-' + t) && !D.querySelector('#tab-' + t + ' .concept-header-box h2'), t + ' 헤더 제목 = 고르기 드롭다운');
     });
+    W.switchTab('calendar'); await sleep(250);
     await pick('calendar', 'daily'); chk(active() === 'tab-daily', '드롭다운: 캘린더 → 일일 노트');
     chk(/일일 노트/.test(D.getElementById('rpt-view-trigger-daily').textContent), '일일 화면 제목 `일일 노트`');
     chk(/내 노트 쓰기/.test(D.getElementById('daily-write-btn').textContent), '단추 `내 노트 쓰기`');

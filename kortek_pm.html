@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 
-<link rel="stylesheet" href="styles.css?v=20261211pp2">
+<link rel="stylesheet" href="styles.css?v=20261214pl2">
 <!-- 💡 [2026-09-04] FOUC 방지: 저장된 테마 CSS를 첫 렌더 전에 즉시 주입.
      styles.css가 파싱된 직후, <body>가 렌더되기 전에 실행되므로
      "청록 → 파랑" 깜빡임 없이 바로 올바른 테마색이 적용된다.
@@ -1869,7 +1869,7 @@
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
             <div id="rpt-view-toggle-calendar" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
-                <button id="rpt-view-trigger-calendar" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'calendar')" title="업무 플래너 화면 고르기 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                <button id="rpt-view-trigger-calendar" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'calendar')" title="업무 플래너 화면 고르기 — 상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
                     <span data-page-title="calendar"><i class="ti ti-calendar page-title-ico" aria-hidden="true"></i> 캘린더</span><span style="font-size:11px;">▾</span></button>
                 <div id="rpt-view-dropdown-calendar" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
             </div>
@@ -1915,7 +1915,7 @@
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
             <div id="rpt-view-toggle-weekly" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
-                <button id="rpt-view-trigger-weekly" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'weekly')" title="업무 플래너 화면 고르기 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                <button id="rpt-view-trigger-weekly" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'weekly')" title="업무 플래너 화면 고르기 — 상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
                     <span data-page-title="weekly"><i class="ti ti-clipboard-list page-title-ico" aria-hidden="true"></i> 주간 정리</span><span style="font-size:11px;">▾</span></button>
                 <div id="rpt-view-dropdown-weekly" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
                 <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 12px;"></span>
@@ -1944,11 +1944,29 @@
     </div>
 </div>
 
+<div id="tab-planner" class="tab-panel">
+    <div class="concept-tab-wrap">
+        <div class="concept-header-box">
+            <div id="rpt-view-toggle-planner" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
+                <button id="rpt-view-trigger-planner" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'planner')" title="업무 플래너 화면 고르기 — 상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                    <span data-page-title="planner"><i class="ti ti-layout-dashboard page-title-ico" aria-hidden="true"></i> 상황판</span><span style="font-size:11px;">▾</span></button>
+                <div id="rpt-view-dropdown-planner" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
+            </div>
+            <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 12px;"></span>
+            <span id="pb-date-label" style="font-size:13px; font-weight:bold; color:#444;"></span>
+            <div class="btn-group">
+                <button id="pb-refresh-btn" class="pb-btn pb-hdr" onclick="window.plannerBoardRefresh()" title="내 노트·업무·이슈 카드를 다시 읽습니다">↺ 새로 읽기</button>
+            </div>
+        </div>
+        <div id="planner-board-page" class="concept-section"></div>
+    </div>
+</div>
+
 <div id="tab-daily" class="tab-panel">
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
             <div id="rpt-view-toggle-daily" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
-                <button id="rpt-view-trigger-daily" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'daily')" title="업무 플래너 화면 고르기 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                <button id="rpt-view-trigger-daily" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'daily')" title="업무 플래너 화면 고르기 — 상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
                     <span data-page-title="daily"><i class="ti ti-notebook page-title-ico" aria-hidden="true"></i> 일일 노트</span><span style="font-size:11px;">▾</span></button>
                 <div id="rpt-view-dropdown-daily" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
             </div>
@@ -1974,7 +1992,7 @@
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
             <div id="rpt-view-toggle-psummary" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
-                <button id="rpt-view-trigger-psummary" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'psummary')" title="업무 플래너 화면 고르기 — 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
+                <button id="rpt-view-trigger-psummary" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'psummary')" title="업무 플래너 화면 고르기 — 상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
                     <span data-page-title="psummary"><i class="ti ti-report-analytics page-title-ico" aria-hidden="true"></i> 프로젝트 리뷰</span><span style="font-size:11px;">▾</span></button>
                 <div id="rpt-view-dropdown-psummary" class="row-action-popup" style="min-width:140px; padding:6px;"></div>
             </div>
@@ -2677,7 +2695,7 @@
 
 <script src="js/18-mail-analyzer-modal-drag.js?v=20261124a4"></script>
 
-<script src="js/19-shared-modal-drag.js?v=20261211lt"></script>
+<script src="js/19-shared-modal-drag.js?v=20261214pl2"></script>
 <script src="js/19b-dropdown-reorder.js?v=2026120902n"></script>
 
 <script src="js/20-weekly-report.js?v=2026120109lay"></script>
@@ -2734,7 +2752,7 @@
 <script src="js/22h-brief-mc-common-1.js?v=20261209mcn"></script>
 <script src="js/22i-brief-mc-common-2.js?v=20261209vsdd"></script>
 
-<script src="js/23-sidebar-tabs.js?v=20261214pl1"></script>
+<script src="js/23-sidebar-tabs.js?v=20261214pl2"></script>
 
 <script src="js/24-calendar-tab.js?v=2026120901mv"></script>
 
@@ -2786,11 +2804,11 @@
     <!-- 🔀 저장소 어댑터(Drive ↔ 사내 NAS). 플래그 OFF 기본 — 아무것도 감싸지 않는다 -->
     <script src="js/57-storage-adapter.js?v=20261210bt1"></script>
     <!-- 📦 Drive → NAS 일괄 이사. 미러는 "쓸 때만" 옮기므로 이게 한 번은 돌아야 한다 -->
-    <script src="js/59-daily-report.js?v=20261214pl1"></script>
+    <script src="js/59-daily-report.js?v=20261214pl2"></script>
     <script src="js/60-telegram-qa-bridge.js?v=20261211tg2"></script>
     <script src="js/61-mail-evidence.js?v=20261125a1"></script>
     <script src="js/62-period-summary.js?v=20261202st"></script>
-    <script src="js/78-report-tabs.js?v=20261214pl1"></script>
+    <script src="js/78-report-tabs.js?v=20261214pl2"></script>
     <script src="js/79-fact-table.js?v=2026120203wb"></script>
     <script src="js/80-report-row-ops.js?v=2026120202ops"></script>
     <script src="js/81-fact-dup.js?v=2026113053a"></script>
@@ -2798,7 +2816,7 @@
     <script src="js/83-nav-return.js?v=20261211nv1"></script>
     <script src="js/84-report-match-setting.js?v=20261214pl1"></script>
     <script src="js/63-daily-draft-qa.js?v=20261211ck9"></script>
-    <script src="js/64-user-switch.js?v=2026113041g"></script>
+    <script src="js/64-user-switch.js?v=20261214pl2"></script>
     <script src="js/65-overdue-cleanup.js?v=2026112571"></script>
     <script src="js/66-index-selfheal.js?v=2026112591"></script>
     <script src="js/66-doc-generate.js?v=20261207opt2"></script>
@@ -2818,7 +2836,7 @@
     <script src="js/76-product-spec.js?v=20261208pcr1"></script>
     <script src="js/77-edid-parse.js?v=2026112501e"></script>
     <script src="js/86-save-open-native.js?v=2026113001"></script>
-    <script src="js/88-work-bundles.js?v=20261214pl1"></script>
+    <script src="js/88-work-bundles.js?v=20261214pl2"></script>
     <script src="js/89-header-fit.js?v=2026120901ow"></script>
     <script src="js/90-panel-to-spec.js?v=2026120109lay"></script>
     <!-- 📝 개발발의서·설계입력기준서 Document 서식(js/67 뒤) -->
@@ -2845,6 +2863,7 @@
     <script src="js/109-qa-followup.js?v=20261214h9"></script>
     <script src="js/110-eval-replay.js?v=20261214b2"></script>
     <script src="js/111-insa-guide.js?v=20261214d1"></script>
+    <script src="js/112-planner-board.js?v=20261214pl3"></script>
     <script src="js/85-startup-profiler.js?v=20261202p2"></script>
 
 </body>
