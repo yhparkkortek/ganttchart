@@ -608,11 +608,15 @@ window._aiUsageSave = function(s) {
     try { localStorage.setItem(window._AI_USAGE_KEY, JSON.stringify(s)); } catch (e) { /* 저장 실패해도 AI 호출은 계속 */ }
 };
 /** 호출부 식별 — opts.feature가 없으면 콜스택에서 "함수명(파일)"을 뽑는다(호출부 수정 없이 자동 분류). */
+// [2026-12-15 실측] 사용량 원장 기능별 수가 'w (85-startup-profiler): 59' 로 잡혔다 — 시작 측정기가 함수를 감싸 콜스택 맨 위에 끼기 때문.
+//   감싸기만 하는 파일은 건너뛴다(데이터)
+window.AI_FEATURE_SKIP_FILES = window.AI_FEATURE_SKIP_FILES || ['14a-ai-mail-analysis-1', '85-startup-profiler'];
 window._aiDetectFeature = function(stack) {
     const lines = String(stack || '').split('\n');
     for (let i = 0; i < lines.length; i++) {
         const l = lines[i];
-        if (!/\/js\//.test(l) || /14a-ai-mail-analysis-1\.js/.test(l)) continue;
+        if (!/\/js\//.test(l)) continue;
+        if ((window.AI_FEATURE_SKIP_FILES || []).some(function (f) { return l.indexOf('/js/' + f + '.js') >= 0; })) continue;
         const file = (/\/js\/([\w.-]+?)\.js/.exec(l) || [])[1] || '?';
         const fn = (/at\s+(?:async\s+)?([\w.$]+)\s+\(/.exec(l) || [])[1];
         return fn ? fn.replace(/^window\./, '') + ' (' + file + ')' : file;
