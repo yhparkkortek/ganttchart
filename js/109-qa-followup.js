@@ -249,7 +249,12 @@
         var nthMail = /^\s*(\d+)\s*번\s*(째\s*)?메일|^\s*(첫|두|세|네|다섯)\s*번째\s*메일/.exec(q);
         if (nthMail) {
             var HMn = window._ganttQaHistory || [], txN = '', puN = '';
-            for (var hn = HMn.length - 1; hn >= 0; hn--) { var mn0 = HMn[hn]; if (!mn0) continue; if (mn0.role === 'user') { if (!/^\s*\d+\s*번|번째/.test(String(mn0.text || ''))) { puN = String(mn0.text || ''); break; } continue; } if (!txN && /^\s*\d+\.\s+\*\*/m.test(String(mn0.text || ''))) txN = String(mn0.text || ''); }
+            // 번호 매긴 메일 목록이 있는 답을 최근 10개 안에서 찾고, 그 답을 낳은 질문에서 프로젝트 말을 얻는다(사이에 '그 메일…' 되묻기가 끼어도 된다)
+            for (var hn = HMn.length - 1; hn >= 0 && hn >= HMn.length - 10; hn--) {
+                var mn0 = HMn[hn]; if (!mn0) continue;
+                if (mn0.role === 'user') { if (txN) { puN = String(mn0.text || ''); break; } continue; }
+                if (!txN && /^\s*\d+\.\s+\*\*/m.test(String(mn0.text || ''))) txN = String(mn0.text || '');
+            }
             var nIdx = nthMail[1] ? +nthMail[1] : ({ '첫': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 })[nthMail[3]];
             var itemsN = txN.match(/^\s*\d+\.\s+\*\*([^*\n]+)\*\*/gm) || [];
             if (nIdx && itemsN[nIdx - 1]) {
