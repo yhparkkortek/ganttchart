@@ -1338,7 +1338,7 @@
                 // 📆 "OBSIDIAN 27 이번 주 일정" — 그 기간에 걸친(시작~마감이 겹치는) 끝나지 않은 업무, 메일 행은 사건이라 뺀다
                 hit = !done && !!(s || e) && (s || e) <= hi && (e || s) >= lo;
                 // [2026-12-10 실측] "STELLAR 이번 주 회의 일정 있어?" — 회의는 메일로 들어온 행이라 0건. 찾을 말이 있으면 메일 행도 넣는다
-                if (hit && isMail && P.skipMailRows && !(parsed.kw && parsed.kw.length) && !parsed.person) { hit = false; mailSkipped++; }   // [2026-12-14] 사람의 그 기간 일 — 메일 업무가 곧 그 사람의 일이다(실측: 조익현 지난주 47건을 빼고 0건)
+                if (hit && isMail && P.skipMailRows && !(parsed.kw && parsed.kw.length) && !parsed.person && !parsed.withMail) { hit = false; mailSkipped++; }   // [2026-12-14] 사람의 그 기간 일 — 메일 업무가 곧 그 사람의 일이다(실측: 조익현 지난주 47건을 빼고 0건)
 } else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {
@@ -1861,6 +1861,16 @@
             // 🔁 [2026-12-11 실측] "STELLAR 결정·요청 대기 중인 것 중에 고객 회신 필요한 것" — '고객 회신 필요한' 을 업무 글자로 찾아 0건.
             //    찾을 말을 붙였는데 0건이면 낱말 찾기가 너무 좁은 것 — AI(도구로 같은 목록을 읽고 뜻으로 거른다)에 넘긴다
             if (parsed && parsed.kw && parsed.kw.length && /간트에 해당하는 업무가 없습니다|No matching tasks/.test(String(text || ''))) return orig.apply(this, args);
+            // ✅ [2026-12-14 실측] "SHUFFLER 4.3 지난주 한 일 정리해줘" — 간트에서 '완료' 로 닫은 업무만 세어 0건(완료는 리프의 3% 남짓).
+            //    0건이면 그 기간에 걸친 업무(메일에서 들어온 일 포함 — 그 기간에 실제로 있었던 일)를 대신 보여 주고 그렇다고 밝힌다
+            if (parsed && !msParsed && parsed.kind && parsed.kind.id === 'done' && parsed.period && /간트에 해당하는 업무가 없습니다|No matching tasks/.test(String(text || ''))) {
+                try {
+                    var pAlt = Object.assign({}, parsed, { kind: { id: 'span', ko: T('진행', 'in progress'), en: 'In progress' }, withMail: true, open: false });
+                    var alt = window._qaGanttDatesAnswer(pAlt, null, src.srcs, src.note);
+                    if (alt && !/간트에 해당하는 업무가 없습니다|No matching tasks/.test(alt))
+                        text = T('ℹ️ 이 기간에 간트에서 **완료**로 닫은 업무는 0건이라, 그 기간에 있었던 업무(메일에서 들어온 일 포함)를 대신 보여 드립니다.\n\n', 'ℹ️ No tasks closed as Done in this period — showing tasks active in it (including mail-derived).\n\n') + alt;
+                } catch (e2) { /* 원래 답 그대로 */ }
+            }
             if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
             input.value = '';
             H.push({ role: 'user', text: q });

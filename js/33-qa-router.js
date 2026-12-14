@@ -139,6 +139,17 @@
         });
         if (koFound.length) add('project', Math.min(4, koFound.length * 2), '프로젝트 데이터에 존재: ' + koFound.slice(0, 2).join(','));
 
+        // 📁 [2026-12-14 실측] "Obsidian Digital Wheel 고온 이슈 원인 뭐야" 가 '일반' 으로 분류돼 일반 지식으로 답했다 — 열린 프로젝트가 아니면 이름이 hay 에 없다.
+        //    프로젝트 색인(이미 받아 둔 것, 동기)의 이름·모델·고객에 질문의 영문 낱말(4자 이상)이 있으면 프로젝트 질문이다
+        try {
+            var pcd = window._projectIndexCache && window._projectIndexCache.data;
+            var pix = Array.isArray(pcd) ? pcd : ((pcd && pcd.projects) || []);
+            if (pix.length) {
+                var lw = (q.match(/[A-Za-z][A-Za-z0-9]{3,}/g) || []).map(function (w) { return w.toLowerCase(); }).filter(function (w) { return !/^(sap|bom|jira|spec|panel|mail|todo|this|week|next|last|what|when|show)$/.test(w); });
+                var pHit = lw.filter(function (w) { return pix.some(function (e) { return (String(e.file_name || '') + ' ' + String(e.model || '') + ' ' + String(e.customer || '')).toLowerCase().indexOf(w) >= 0; }); });
+                if (pHit.length) add('project', 6, '프로젝트 이름: ' + pHit.slice(0, 2).join(','));
+            }
+        } catch (e0) { /* 색인이 없으면 넘어감 */ }
         // 🧭 [2026-12-07 실측] "고객 사양에서 비어 있는 항목 뭐야" 가 '일반 추론' 으로 분류돼 도구를 한 번도 못 불렀다.
         //    앱 조회 도구가 먼저 읽기로 정해 둔 질문(js/40 QA_TOOL_PREFETCH, 데이터)이면 프로젝트 질문이다.
         var pf = (window.QA_TOOL_PREFETCH || []).filter(function (p) { return p && p.re && p.re.test(q) && !(p.not && p.not.test(q)); });
