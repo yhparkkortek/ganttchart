@@ -1927,9 +1927,11 @@
         if (qq) {
             var allN = rows.length, stW = /막힌|막힘|블록/.test(qq) ? '막힘' : /결정|요청/.test(qq) ? '대기' : /해결|완료|닫힌/.test(qq) ? '완료' : /진행\s*중/.test(qq) ? '진행' : '';
             var toks = (qq.match(/[A-Za-z][A-Za-z0-9_\-]{2,}|\d+(\.\d+)?/g) || []).filter(function (w) { return !/^(jira|card|issue)$/i.test(w); }).map(function (w) { return w.toLowerCase().replace(/[^a-z0-9.]/g, ''); });
-            if (stW) rows = rows.filter(function (s) { return s.status === stW; });
             if (toks.length) rows = rows.filter(function (s) { var h = (s.projs.join(' ') + ' ' + (s.b.title || '')).toLowerCase().replace(/[^a-z0-9.]/g, ''); return toks.every(function (w) { return h.indexOf(w.replace(/[^a-z0-9.]/g, '')) >= 0; }); });
-            if (stW || toks.length) fnote = ' — 전체 ' + allN + '장 중 ' + (toks.length ? '"' + toks.join(' ') + '" ' : '') + (stW ? (ST_NAME[stW] || [stW])[0] + ' ' : '') + '조건에 맞는 것' + (rows.length ? '' : ' 없음');
+            var otherSt = stW ? rows.filter(function (s) { return s.status !== stW; }) : [];
+            if (stW) rows = rows.filter(function (s) { return s.status === stW; });
+            if (stW || toks.length) fnote = ' — 전체 ' + allN + '장 중 ' + (toks.length ? '"' + toks.join(' ') + '" ' : '') + (stW ? (ST_NAME[stW] || [stW])[0] + ' ' : '') + '조건에 맞는 것' + (rows.length ? '' : ' 없음')
+                + (otherSt.length ? '\n(참고: 그 프로젝트의 다른 상태 카드 ' + otherSt.length + '장 — ' + otherSt.map(function (s) { return (s.b.title || '(제목 없음)') + ' [' + (ST_NAME[s.status] || [s.status])[0] + (s.statusDays != null ? ' ' + s.statusDays + '일째' : '') + ']'; }).join(', ') + ')' : '');
         }
         var L = ['내 이슈 카드 ' + rows.length + '장' + fnote + (_scan.busy ? ' (업무 모으는 중 — 업무 수는 일부)' : '')];
         rows.forEach(function (s) {
