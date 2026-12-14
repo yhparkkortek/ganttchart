@@ -269,7 +269,7 @@
         }
         // 🙋 [2026-12-14 실측] "COSMIC BTN Resin UL 이슈 어떻게 됐어"(앞 답: 담당자별 조치 — 오성열·이선우·김대환) 다음 "그 이슈 누가 맡고 있어" 가
         //    그룹웨어 메일을 다시 뒤져 엉뚱한 기안자들을 냈다 → 앞 답에 '이름 직급: 할 일' 줄이 있으면 그 줄들로 바로 답한다(AI 0회)
-        if (/(그|이|저|해당)\s*(이슈|건|문제|일|업무)\s*(은|는)?\s*(누가|누구|담당자?)/.test(q) && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {
+        if (/(그|이|저|해당)\s*(이슈|건|문제|일|업무)\s*(은|는)?\s*(누가|누구|담당자?)/.test(q) && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q) && !/메일|초안|써\s*줘|보내|회신/.test(q)) {
             var HW = window._ganttQaHistory || [], tw = [];
             for (var hw = HW.length - 1; hw >= 0 && HW[hw] && HW[hw].role !== 'user'; hw--) if (!HW[hw].viz) tw.unshift(String(HW[hw].text || ''));
             var who = [];
@@ -279,6 +279,17 @@
             });
             if (who.length) return { local: T('🙋 앞 답 기준으로 이 건을 맡은 사람은 다음과 같습니다.\n\n', 'Owners from the previous answer:\n\n') + who.join('\n')
                 + T('\n\n_(앞 답의 담당자별 조치에서 바로 읽었습니다 — AI 호출 0회)_', '\n\n_(From the previous answer — no AI call.)_') };
+        }
+        // 👤 [2026-12-14 실측] "Amusnet 55C TSP 입고 일정"(앞 답: 담당 개발구매팀 정준석) 다음 "그 건 담당자한테 확인 메일 초안" 이 STELLAR 김충식에게 썼다 —
+        //    앞 답에 '담당: 이름' 이 한 사람이면 '그 건 담당자' 를 '<앞 질문 주제> 담당 <이름>' 으로 바꾼다
+        var ownRef = /(그|이|해당)\s*(건|이슈|문제|일|업무)\s*(의\s*)?(담당자|담당|책임자)/.exec(q);
+        if (ownRef) {
+            var HN = window._ganttQaHistory || [], tn = [], pqn = '';
+            for (var hn = HN.length - 1; hn >= 0; hn--) { if (!HN[hn]) continue; if (HN[hn].role === 'user') { pqn = String(HN[hn].text || ''); break; } if (!HN[hn].viz) tn.unshift(String(HN[hn].text || '')); }
+            var nmS = {}; (tn.join('\n').match(/담당(자)?\s*[:：]\s*(?:[가-힣A-Za-z0-9]+팀\s*)?([가-힣]{2,4})/g) || []).forEach(function (x) { var mm = /([가-힣]{2,4})\s*$/.exec(x.replace(/\s*(매니저|책임|선임|수석|님)$/, '')); if (mm) nmS[mm[1]] = 1; });
+            var nms = Object.keys(nmS).filter(function (n) { return !/^(매니저|책임|선임)$/.test(n); });
+            var coreN = pqn.replace(/\s*(은|는|이|가)?\s*(어떻게\s*(됐|되었|돼|되고|진행)[^\s]*|어디까지[^\s]*|다시\s*언제[^\s]*|언제[^\s]*|뭐야|알려\s*줘|정리해\s*줘|왜[^\s]*|사유[^\s]*|이유[^\s]*|확인해\s*줘|있어\??|됐어\??)[\s\S]*$/, '').trim();
+            if (nms.length === 1) return { q: q.replace(ownRef[0], (coreN ? coreN + ' 건 ' : '') + nms[0]).trim() };
         }
         var isRef = /(그|이|저|위|해당)\s*(이슈|지라\s*이슈|jira\s*이슈|티켓)/i.exec(q);
         if (isRef && !/\b[A-Z][A-Z0-9]{1,9}-\d+\b/.test(q)) {

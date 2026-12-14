@@ -676,6 +676,16 @@
                 return !ws.some(function (o, j) { return j !== i && o.length > ws[i].length && ws[i].every(function (w) { return o.indexOf(w) >= 0; }); });
             });
         }
+        // 🔎 [2026-12-14 실측] "COSMIC UPRIGHT 27 TPR 다음 마일스톤" 이 COSMIC UPRIGHT 프로젝트 3개를 다 냈다 — 'TPR' 이 3글자라 낱말에 안 들어갔다.
+        //    여럿이면 질문의 짧은 대문자 낱말(2~3자)이 이름에 따로 서 있는 것만 남긴다(남는 게 없으면 그대로)
+        if (entries.length > 1) {
+            var sw = (String(q || '').toUpperCase().match(/\b[A-Z]{2,3}\b/g) || []).filter(function (w) { return !QA_PROJ_STOP.test(w); });
+            sw.forEach(function (w) {
+                var rxw = new RegExp('(^|[^A-Z0-9])' + w + '([^A-Z0-9]|$)');
+                var nar = entries.filter(function (e) { return rxw.test(hay(e)); });
+                if (nar.length && nar.length < entries.length) entries = nar;
+            });
+        }
         return entries.length ? { entries: entries.slice(0, 6), more: Math.max(0, entries.length - 6), words: words } : null;
     };
     // 🌐 [2026-12-08 사용자 요청] "전체 프로젝트에서 찾아줘" — 기본은 열린 프로젝트·이름이 걸린 프로젝트·내 프로젝트뿐이었다.
