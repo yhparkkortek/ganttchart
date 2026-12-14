@@ -87,7 +87,7 @@
         </div>
         <!-- ⚙️ 설정 — 기타 기능 통합 -->
         <div data-tbm="settings" style="position:relative; display:inline-block;">
-            <button id="settings-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('settings-menu-popup', this)"><i class="ti ti-settings tb-ico" aria-hidden="true"></i> 설정</button>
+            <button id="settings-menu-btn" class="topbar-btn" onclick="window.toggleTopbarMenu('settings-menu-popup', this); window.refreshNoticeMailButton &amp;&amp; window.refreshNoticeMailButton(true);"><i class="ti ti-settings tb-ico" aria-hidden="true"></i> 설정</button>
             <div id="settings-menu-popup" class="topbar-popup" style="display:none;">
                 <!-- ⚙️ [2026-11-04] 성격별로 묶은 설정 메뉴 — 예전엔 12개가 한 줄로 섞여
                      있어(계정·알림·메일·일정·진단이 번갈아 들어가 있었다) 찾는 데 시간이 걸렸다.
@@ -106,11 +106,12 @@
                 <button id="add-user-btn" class="topbar-menu-item" onclick="window.open('https://console.cloud.google.com/auth/audience?hl=ko&amp;project=yhparkkortek-gantt','_blank'); window.open('https://drive.google.com/drive/u/0/home','_blank');" title="새 사용자 추가 2단계 — ① Google Cloud '대상(테스트 사용자)' 페이지에서 추가 → ② Google Drive에서 프로젝트 폴더 공유 권한 부여. 클릭하면 두 페이지가 새 탭으로 열립니다." data-i18n-title="new-user-setup-hint">👤 사용자 추가</button>
                 <div class="tb-menu-sep"></div>
                 <div class="tb-menu-label" id="settings-group-alarm">🔔 알림</div>
-                <button id="alarm-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleAlarmAuto()" style="font-weight:bold;">🔴 자동알람 OFF</button>
+                <button id="alarm-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleAlarmAuto()" style="font-weight:bold;" title="핀셋 업무 마감 알람 메일(D-7/3/1)을 이 PC 가 자동으로 보낼지">🔴 알람 메일 OFF</button>
+                <button id="notice-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleNoticeMail()" style="font-weight:bold;" title="공지 예약 발송 규칙 전체를 켜고 끕니다(규칙마다의 켜짐은 그대로) — 이 PC 백엔드가 보냅니다">⚪ 공지 메일</button>
                 <!-- 🔀 [2026-12-09 사용자 요청] "📧 메일·메신저 서버 설정" 은 "🔑 로그인·저장소·알람 설정" 한 창으로 합쳤다(js/36) -->
                 <div class="tb-menu-sep"></div>
                 <div class="tb-menu-label" id="settings-group-mail">📬 메일</div>
-                <button id="mail-mode-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleMailMode()" style="font-weight:bold; color:#2f7a2f;">🟢 메일 완전자동 (Gantt)</button>
+                <button id="mail-mode-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleMailMode()" style="font-weight:bold; color:#2f7a2f;" title="받은 메일을 분석해 간트에 자동으로 배치할지">🟢 메일 자동 배치 ON</button>
                 <button id="mail-auto-config-menu-btn" class="topbar-menu-item" onclick="window.openMailAutoConfigModal(); window.closeTopbarMenu('settings-menu-popup');" title="수집주기·우선순위점수·중요키워드·초기화" data-i18n-title="mail-collect-settings-hint" data-i18n="mail-auto-config-menu-btn">📬 메일 자동배치 설정</button>
                 <!-- 🔀 [2026-12-09 사용자 요청] 🗓️ 일정·🛠 진단·도움말 구역을 없앴다 — 항목은 쓰는 화면으로:
                      🧹 밀린 업무 정리 → 간트차트 ▸ 🛠️ 일정 도구 · 🗓️ 휴일 등록 → 캘린더 헤더 🗓️ 휴일 ·
@@ -2071,7 +2072,7 @@
 <script src="js/04g-core-app-upload-utils-2.js?v=20261211ck1"></script>
 <script src="js/04h-core-app-upload-utils-3.js?v=20261214f3"></script>
 <script src="js/04i-core-app-upload-utils-4.js?v=2026120304gm"></script>
-<script src="js/04j-core-app-upload-utils-5.js?v=20261211al1"></script>
+<script src="js/04j-core-app-upload-utils-5.js?v=20261214nm"></script>
 <script src="js/04k-core-app-filter-export.js?v=2026112501k"></script>
 
 <script src="js/05-drive-sync-optimize.js?v=20261124a4"></script>
@@ -2096,7 +2097,7 @@
 <!-- 14-ai-mail-analysis.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
 <script src="js/14a-ai-mail-analysis-1.js?v=20261214a6"></script>
 <script src="js/14b-ai-mail-analysis-2.js?v=2026113047e"></script>
-<script src="js/14c-task-inbox.js?v=20261211f2"></script>
+<script src="js/14c-task-inbox.js?v=20261214nm"></script>
 <script src="js/14d-distribution-ledger.js?v=20261130t1"></script>
 
 
@@ -2715,8 +2716,8 @@
 <script src="js/21-color-palette.js?v=20261210jchip"></script>
 
 <!-- 22-tabs-summary-mctable.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
-<script src="js/22a-summary-mctable-parse.js?v=20261211al1"></script>
-<script src="js/22b-summary-mctable-core1.js?v=20261211f2"></script>
+<script src="js/22a-summary-mctable-parse.js?v=20261214nm"></script>
+<script src="js/22b-summary-mctable-core1.js?v=20261214nm"></script>
 <script src="js/22c-summary-mctable-core2.js?v=20261211al1"></script>
 <script src="js/22d-summary-mctable-core3.js?v=20261211sp"></script>
 <script src="js/22e-summary-mctable-core4.js?v=20261211pf4"></script>

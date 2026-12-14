@@ -135,7 +135,7 @@
                 'file-menu-btn':     '📁 프로젝트',
                 'settings-menu-btn': '⚙️ 설정',
                 'auto-login-toggle-btn': '🔴 자동로그인 OFF',
-                'alarm-toggle-btn':  '🟢 자동알람 ON',
+                'alarm-toggle-btn':  '🟢 알람 메일 ON',
                 'alarm-settings-menu-btn': '⚙️ 자동알람 설정',
                 'alarm-send-all-btn':'📧 일괄 발송',
                 'mail-btn':'🤖 AI 업무 분석',
@@ -449,7 +449,7 @@
                 'file-menu-btn':     '📁 Project',
                 'settings-menu-btn': '⚙️ Settings',
                 'auto-login-toggle-btn': '🔴 Auto Sign-in OFF',
-                'alarm-toggle-btn':  '🟢 Auto Alarm ON',
+                'alarm-toggle-btn':  '🟢 Alarm Mail ON',
                 'alarm-settings-menu-btn': '⚙️ Auto Alarm Settings',
                 'alarm-send-all-btn':'📧 Batch Send',
                 'mail-btn':'🤖 AI Analysis',
@@ -963,7 +963,7 @@
         'settings-group-alarm': 'bell', 'alarm-settings-menu-btn': 'settings',
         'settings-group-mail': 'mail', 'mail-auto-config-menu-btn': 'mail-cog',
     };
-    window.TOPBAR_MENU_STATE_ICONS = { '🟢': ['toggle-right', 'on'], '🔴': ['toggle-left', 'off'], '🗄': ['server', ''], '🔵': ['plug', ''] };
+    window.TOPBAR_MENU_STATE_ICONS = { '🟢': ['toggle-right', 'on'], '🔴': ['toggle-left', 'off'], '⚪': ['toggle-left', ''], '🗄': ['server', ''], '🔵': ['plug', ''] };
     window._topbarMenuPaintItem = function(el) {
         const tn = Array.prototype.find.call(el.childNodes, function(n) { return n.nodeType === 3 && n.nodeValue.trim(); });
         if (!tn) return;
@@ -1051,6 +1051,7 @@
         const cfg  = window.loadAlarmSettings ? window.loadAlarmSettings() : {};
         const isOn = window._alarmAutoOn ? window._alarmAutoOn() : cfg.autoSend === true;
         window.refreshAlarmAutoButtons(isOn);
+        if (window.refreshNoticeMailButton) window.refreshNoticeMailButton(false);
 
         // auto-login-toggle-btn 상태 언어 동기화
         if (window.refreshAutoLoginButton) window.refreshAutoLoginButton(window.isAutoLoginEnabled && window.isAutoLoginEnabled());

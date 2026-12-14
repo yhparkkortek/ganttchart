@@ -677,6 +677,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (window.refreshAlarmAutoButtons && window.loadAlarmSettings) {
         window.refreshAlarmAutoButtons(window._alarmAutoOn());
     }
+    if (window.refreshNoticeMailButton) window.refreshNoticeMailButton(true);
 });
 
 function _escTabVal(v) { return (v === undefined || v === null) ? '' : String(v).replace(/"/g, '&quot;'); }
@@ -977,8 +978,8 @@ window.refreshAlarmAutoButtons = function(enabled) {
     if (btn) {
         const isEn = window._currentLang === 'en';
         btn.textContent = enabled
-            ? (isEn ? '🟢 Auto Alarm ON'  : '🟢 자동알람 ON')
-            : (isEn ? '🔴 Auto Alarm OFF' : '🔴 자동알람 OFF');
+            ? (isEn ? '🟢 Alarm Mail ON'  : '🟢 알람 메일 ON')
+            : (isEn ? '🔴 Alarm Mail OFF' : '🔴 알람 메일 OFF');
     }
     // 모달 내 ON/OFF 버튼 (아직 있을 경우 호환)
     const onBtn  = document.getElementById('alarm-auto-on-btn');

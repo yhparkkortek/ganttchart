@@ -1882,8 +1882,8 @@ window._ibPendingReason = function(it) {
     const C = function(conf) { return en ? ({ '상':'High', '중':'Med', '하':'Low' }[conf] || conf || '?') : (conf || '?'); };
     const mp = it.matchedProject;
     if (!(window.isAutoRegisterEnabled && window.isAutoRegisterEnabled())) {
-        return T('메일 자동배치가 OFF입니다 — 상단 [🟢 메일 완전자동]으로 켜면 자동으로 배치됩니다',
-                 'Mail auto-placement is OFF — turn on [🟢 Mail Auto (Gantt)] in the top menu');
+        return T('메일 자동배치가 OFF입니다 — ⚙️ 설정 ▸ [🟢 메일 자동 배치 ON]으로 켜면 자동으로 배치됩니다',
+                 'Mail auto-placement is OFF — turn on ⚙️ Settings ▸ [🟢 Mail Auto-Placement ON]');
     }
     // 🧭 [2026-11-21] 새 판정(js/74)이 "왜 대기인지"를 한 문장으로 적어 둔다 — 그게 있으면 그대로 보여준다
     if (mp && mp.routing && mp.routing.basis && mp.status !== 'matched') {

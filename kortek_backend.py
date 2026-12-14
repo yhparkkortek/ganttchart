@@ -107,6 +107,7 @@ KST            = timezone(timedelta(hours=9))
 BASE_DIR       = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE    = os.path.join(BASE_DIR, 'mail_config.json')
 TG_CONFIG_FILE = os.path.join(BASE_DIR, 'telegram_config.json')
+NOTIFY_SWITCH_FILE = os.path.join(BASE_DIR, 'notify_switch.json')  # 📢 공지 메일 전체 ON/OFF (2026-12-14)
 SCHEDULE_FILE  = os.path.join(BASE_DIR, 'schedule_rules.json')
 # 🆕 [2026-10-27] 프로젝트 멤버-3 기본값(FA/영업/CS 등 회사 조직상 고정 담당자, 실명+이메일) —
 #    이 저장소는 GitHub Pages로 공개돼 있어 소스에 커밋할 수 없다. sap_login_config.json 등과
@@ -210,6 +211,26 @@ def load_schedule_rules() -> list:
         except Exception as e:
             print(f"[경고] schedule_rules.json 로드 실패: {e}")
     return []
+
+# 📢 [2026-12-14 사용자 요청 "알람/공지 스위치 구분"] 공지 메일 전체 ON/OFF — 예약 규칙 중 type 이 'alarm' 이 아닌 것(공지)을
+#    한꺼번에 멈춘다. 규칙마다의 enabled 는 그대로 두고(켜면 원래대로) 틱에서만 건너뛴다. 파일이 없으면 켜짐(예전 동작 그대로).
+def load_notify_switch() -> dict:
+    try:
+        if os.path.exists(NOTIFY_SWITCH_FILE):
+            with open(NOTIFY_SWITCH_FILE, 'r', encoding='utf-8') as f:
+                d = json.load(f)
+                if isinstance(d, dict):
+                    return d
+    except Exception as e:
+        print(f"[경고] notify_switch.json 로드 실패: {e}")
+    return {}
+
+def notice_mail_on() -> bool:
+    return load_notify_switch().get('notice', True) is not False
+
+def save_notify_switch(d: dict):
+    with open(NOTIFY_SWITCH_FILE, 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
 
 def save_schedule_rules(rules: list):
     try:
@@ -2713,6 +2734,23 @@ def schedule_api():
     return jsonify({'ok': True, 'id': rule_id})
 
 
+@app.route('/schedule/switch', methods=['GET', 'POST'])
+def schedule_switch_api():
+    """📢 공지 메일 전체 ON/OFF — GET 은 지금 값, POST {notice: bool} 은 바꾼다."""
+    if request.method == 'POST':
+        body = request.json or {}
+        if 'notice' not in body:
+            return jsonify({'ok': False, 'error': 'notice 값이 필요합니다'}), 400
+        d = load_notify_switch()
+        d['notice'] = bool(body.get('notice'))
+        d['changedAt'] = datetime.now(KST).isoformat()
+        try:
+            save_notify_switch(d)
+        except Exception as e:
+            return jsonify({'ok': False, 'error': f'저장 실패: {e}'}), 500
+    return jsonify({'ok': True, 'notice': notice_mail_on()})
+
+
 @app.route('/schedule/<rule_id>', methods=['DELETE'])
 def schedule_delete_api(rule_id):
     global SCHEDULE_RULES
@@ -3452,9 +3490,12 @@ def _scheduler_tick():
 
     fired_any = False
     fired, errors, active_today = [], [], 0
+    notice_on = notice_mail_on()
     for rule in rules_snapshot:
         if not rule.get('enabled', True):
             continue
+        if not notice_on and rule.get('type') != 'alarm':
+            continue  # 📢 공지 메일 OFF — 공지 규칙만 건너뛴다(핀셋 알람 규칙은 그대로)
         try:
             if not _rule_active_today(rule, today):
                 continue

@@ -1346,6 +1346,49 @@ window.toggleAlarmAuto = function() {
     //    위임 리스너(data-keep-open="true")가 일괄 처리하므로 여기서 따로 닫지 않음.
 };
 
+// 📢 [2026-12-14 사용자 요청 "알람/공지 스위치 구분"] 공지 메일 ON/OFF — 공지 예약 발송 규칙 전체를 백엔드에서 멈춘다
+//    (kortek_backend.py /schedule/switch · notify_switch.json, 규칙마다의 enabled 는 그대로). 핀셋 알람 메일은 위 알람 스위치.
+//    값은 이 PC 백엔드가 들고 있다 — 백엔드가 꺼졌거나 재시작 전(404)이면 ⚪ 로 보이고 누르면 이유를 알린다.
+window._noticeMailState = null; // true/false/'offline'/'outdated'
+window.refreshNoticeMailButton = async function(fetchNow) {
+    const btn = document.getElementById('notice-toggle-btn');
+    if (fetchNow) {
+        try {
+            const r = await fetch('http://127.0.0.1:5000/schedule/switch', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+            if (r.status === 404 || r.status === 405) window._noticeMailState = 'outdated'; // 옛 백엔드는 /schedule/<id> 가 받아 405
+            else { const j = await r.json(); window._noticeMailState = j && j.ok ? (j.notice !== false) : 'offline'; }
+        } catch (e) { window._noticeMailState = 'offline'; }
+    }
+    if (!btn) return;
+    const st = window._noticeMailState, isEn = window._currentLang === 'en';
+    if (st === true)       { btn.textContent = isEn ? '🟢 Notice Mail ON'  : '🟢 공지 메일 ON';  btn.style.color = ''; }
+    else if (st === false) { btn.textContent = isEn ? '🔴 Notice Mail OFF' : '🔴 공지 메일 OFF'; btn.style.color = ''; }
+    else                   { btn.textContent = isEn ? '⚪ Notice Mail'     : '⚪ 공지 메일';      btn.style.color = '#999'; }
+    if (window._topbarPaintIcons) window._topbarPaintIcons();
+};
+window.toggleNoticeMail = async function() {
+    await window.refreshNoticeMailButton(true);
+    const st = window._noticeMailState;
+    if (st !== true && st !== false) {
+        const msg = st === 'outdated'
+            ? window._t('공지 메일 스위치는 백엔드를 재시작해야 쓸 수 있습니다.', 'Restart the backend to use the Notice Mail switch.')
+            : window._t('백엔드(127.0.0.1:5000)가 꺼져 있어 공지 메일 상태를 알 수 없습니다.', 'Backend is not running — notice mail state unknown.');
+        if (window.showToast) window.showToast(msg, 'warning');
+        return;
+    }
+    try {
+        const r = await fetch('http://127.0.0.1:5000/schedule/switch', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notice: !st })
+        });
+        const j = await r.json();
+        if (!j || !j.ok) throw new Error((j && j.error) || r.status);
+        window._noticeMailState = j.notice !== false;
+    } catch (e) {
+        if (window.showToast) window.showToast(window._t('공지 메일 스위치 저장 실패: ', 'Failed to save notice switch: ') + (e.message || e), 'error');
+    }
+    window.refreshNoticeMailButton(false);
+};
+
 // 💡 메일 자동배치 2단계 토글 — 'full'(완전자동·녹색) / 'off'(꺼짐·빨강)
 //    full : 수집→분석→점수→Gantt자동등록→알람 전체 자동
 //    off  : 아무것도 안 함
@@ -1370,10 +1413,10 @@ window.refreshMailModeButton = function() {
     const mode = window.getMailMode();
     const isEn = window._currentLang === 'en';
     if (mode === 'full') {
-        btn.textContent = isEn ? '🟢 Mail Auto (Gantt)' : '🟢 메일 완전자동 (Gantt)';
+        btn.textContent = isEn ? '🟢 Mail Auto-Placement ON' : '🟢 메일 자동 배치 ON';
         btn.style.color = '#2f7a2f';
     } else {
-        btn.textContent = isEn ? '🔴 Mail Auto OFF' : '🔴 메일 자동배치 OFF';
+        btn.textContent = isEn ? '🔴 Mail Auto-Placement OFF' : '🔴 메일 자동 배치 OFF';
         btn.style.color = '#c92a2a';
     }
 };
