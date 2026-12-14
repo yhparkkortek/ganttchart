@@ -22,6 +22,7 @@ f.onload = async function () {
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
     ['gantt_planner_view', 'gantt_planner_order_v1'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
+    ['gantt_pb_scope_v1', 'gantt_pb_fold_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
     W._currentLang = 'ko';
     // 계정은 끝까지 'me1' — 백엔드 없는 하네스에선 일일 노트 화면이 계정 확인에 실패해 값을 비운다(앱에선 NAS 로그인 값이 유지)
     Object.defineProperty(W, '_appUserKey', { configurable: true, get: function () { return 'me1'; }, set: function () {} });
@@ -56,8 +57,8 @@ f.onload = async function () {
     W.dailyOpenView = function (k, d) { views2.push(k + ' ' + d); };
     W.dailyScanMyProjects = async function (tag, collect, onStep, opts) {
       scanCalls.push(tag + (opts && opts.onlyMyProjects === false ? ' all' : ''));
-      var res = [], names = Object.keys(proj);
-      for (var i = 0; i < names.length; i++) { res.push(collect({ project: names[i], rows: proj[names[i]], ci: ci, meta: {}, members3: [] })); if (onStep) onStep({ done: i + 1, total: names.length }); }
+      var res = [], names = Object.keys(proj).filter(function (n) { return !(opts && opts.only) || opts.only.indexOf(n) >= 0; });
+      for (var i = 0; i < names.length; i++) { res.push(collect({ project: names[i], rows: proj[names[i]], ci: ci, meta: {}, members3: [], jiraKeys: names[i] === 'LNW_ALPHA_27.0' ? ['GAB'] : [] })); if (onStep) onStep({ done: i + 1, total: names.length }); }
       return { results: res, errs: [] };
     };
     var yk = ymd(day(-1));
@@ -277,6 +278,70 @@ f.onload = async function () {
     chk(!boardShown() && !winShown() && !D.querySelector('.modal-taskbar-chip[data-mt-id="pv-box"]') && sheet.offsetHeight > 0 && views.every(function (x) { return D.getElementById('tab-' + x).parentNode === home[x]; }), '간트로 가면 창은 닫히고 원래대로');
     sheet.style.display = sheetHad;
 
+    // 📁 프로젝트 묶음 칩·범위 고르기·누르면 이동
+    W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.wbClose(); W.switchTab('planner'); await sleep(1200);
+    W.dailyLoadMonth = async function (d) { var by = { me1: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) by.me1[yk] = 1; return by; };
+    W.dailyScanMyProjects = W.dailyScanMyProjects; await W.plannerBoardRefresh(); await sleep(300);
+    var grp = function (id) { return Array.prototype.map.call(D.querySelectorAll('#pb-' + id + ' .pb-grp .pb-grp-n'), function (x) { return x.textContent; }); };
+    var rowsOf = function (id) { return Array.prototype.map.call(D.querySelectorAll('#pb-' + id + ' .pb-row .pb-name'), function (x) { return x.textContent; }); };
+    chk(txt('#pb-scope') === '모든 프로젝트 ▾', '처음엔 모든 프로젝트 — ' + txt('#pb-scope'));
+    chk(grp('due').length === 2 && grp('due').indexOf('LNW_ALPHA_27.0') >= 0 && !D.querySelector('#pb-due .pb-row .pb-proj'), '마감 카드가 프로젝트 칩으로 묶임 — ' + grp('due'));
+    var before = rowsOf('due').length;
+    D.querySelector('#pb-due .pb-grp').click(); await sleep(200);
+    chk(rowsOf('due').length === before - 1 && D.querySelector('#pb-due .pb-grp.folded'), '칩을 누르면 접힘 — ' + rowsOf('due').length + '/' + before);
+    D.querySelector('#pb-due .pb-grp').click(); await sleep(200);
+    chk(rowsOf('due').length === before && !D.querySelector('#pb-due .pb-grp.folded'), '다시 누르면 펼침');
+    chk(grp('jira').indexOf('LNW_ALPHA_27.0') >= 0, 'JIRA 도 프로젝트별(등록된 코드로) — ' + grp('jira'));
+
+    W._sheets = [{ key: 'k1', fileName: 'LNW_ALPHA_27.0.json' }];
+    var pickScope = async function (label) { D.getElementById('pb-scope').click(); await sleep(200); var m = D.getElementById('pick-dd-pop'); [].slice.call(m.children).filter(function (x) { return x.textContent.indexOf(label) >= 0; })[0].click(); await sleep(1500); };
+    scanCalls.length = 0;
+    await pickScope('열려 있는');
+    chk(/^열린 프로젝트 1/.test(txt('#pb-scope')) && grp('due').join() === 'LNW_ALPHA_27.0' && grp('late').join() === 'LNW_ALPHA_27.0', '열려 있는 프로젝트만 — ' + txt('#pb-scope') + ' ' + grp('due'));
+    chk(tile('due') === '1' && tile('late') === '1' && tile('jira') === '10', '숫자 칸도 그 범위 — ' + [tile('due'), tile('late'), tile('jira')]);
+    chk(/모든 프로젝트’에서/.test(txt('#pb-cards')), '프로젝트 없는 카드는 모든 프로젝트에서라고 알림 — ' + txt('#pb-cards').slice(0, 80));
+
+    W._msLoadProjectIndex = async function () { return [{ file_name: 'LNW_ALPHA_27.0.json', team: '', assignee: '나' }, { file_name: 'ZIT_BETA_32.0.json', team: '' }, { file_name: 'OLD_9.json', completed: true }]; };
+    await pickScope('골라 보기');
+    var pl = D.getElementById('pb-picklist');
+    var plNames = pl ? Array.prototype.map.call(pl.querySelectorAll('input'), function (x) { return x.value; }) : [];
+    chk(plNames.join() === 'LNW_ALPHA_27.0,ZIT_BETA_32.0' && /내 프로젝트/.test(pl.textContent), '골라 보기 목록(완료 제외·내 것 위) — ' + plNames);
+    pl.querySelector('input[value="ZIT_BETA_32.0"]').checked = true;
+    pl.querySelector('[data-pl="apply"]').click(); await sleep(1500);
+    chk(!D.getElementById('pb-picklist') && /^고른 프로젝트 1/.test(txt('#pb-scope')) && grp('due').join() === 'ZIT_BETA_32.0', '고른 프로젝트만 — ' + grp('due'));
+    chk(tile('jira') === '0' && /고른 프로젝트의 JIRA 이슈가 없습니다/.test(txt('#pb-jira')), '코드가 없는 프로젝트를 고르면 JIRA 는 없음 — ' + txt('#pb-jira').slice(0, 60));
+    chk(JSON.parse(W.localStorage.getItem('gantt_pb_scope_v1')).mode === 'pick', '범위는 이 PC 에 기억');
+
+    // 누르면 그 프로젝트를 열고 간트의 그 줄로
+    var opened2 = [], jumped = [], keepGd = W.globalData;
+    W._listProjectFiles = async function () { return [{ id: 'fid-z', name: 'ZIT_BETA_32.0.json' }]; };
+    W.executeLoadFile = async function (id, name) { opened2.push(id + ' ' + name); W.globalData = proj['ZIT_BETA_32.0']; };
+    W._aiJumpToRow = function (i) { jumped.push(i); };
+    D.querySelector('#pb-due .pb-row').click(); await sleep(900);
+    chk(opened2.join() === 'fid-z ZIT_BETA_32.0.json' && D.querySelector('.tab-panel.active').id === 'tab-gantt' && jumped.join() === '1', '마감 줄을 누르면 그 프로젝트를 열고 그 줄로 — ' + opened2 + ' / ' + jumped);
+    W.globalData = keepGd;
+    W.switchTab('planner'); await sleep(900);
+    await pickScope('내 모든 프로젝트');
+    chk(txt('#pb-scope') === '모든 프로젝트 ▾' && grp('due').length === 2, '다시 모든 프로젝트 — ' + grp('due'));
+
+    // 노트 줄 → 연결된 업무, ✏️ → 노트 고치기
+    var writes = [], opened3 = [], keepLoad = W.dailyLoad;
+    W.dailyOpenModal = function (d) { writes.push(d); };
+    W.dailyLoad = async function (d) { return d === yk ? { key: 'me1', date: d, items: [{ name: '샘플 2차 제작 일정 확정', project: 'LNW_ALPHA_27.0', next: '업체 회신', issue: '' }, { name: '손으로 적은 일', manual: true, project: 'LNW_ALPHA_27.0', next: '정리' }] } : null; };
+    await W.plannerBoardRefresh(); await sleep(400);
+    W._listProjectFiles = async function () { return [{ id: 'fid-a', name: 'LNW_ALPHA_27.0.json' }]; };
+    W._sheets = [];
+    W.executeLoadFile = async function (id, name) { opened3.push(name); W.globalData = proj['LNW_ALPHA_27.0']; };
+    jumped.length = 0;
+    var noteRow = function (re) { return [].slice.call(D.querySelectorAll('#pb-note .pb-row')).filter(function (x) { return re.test(x.textContent); })[0]; };
+    noteRow(/업체 회신/).querySelector('.pb-edit').click(); await sleep(200);
+    chk(writes.length === 1 && writes[0] === yk && !opened3.length, '✏️ 는 노트 고치기 창 — ' + writes);
+    noteRow(/손으로 적은/).click(); await sleep(300);
+    chk(writes.length === 2 && !opened3.length, '손으로 적은 업무는 노트 창으로');
+    noteRow(/업체 회신/).click(); await sleep(900);
+    chk(opened3.join() === 'LNW_ALPHA_27.0.json' && jumped.join() === '2', '노트 줄을 누르면 연결된 업무로 — ' + opened3 + ' / ' + jumped);
+    W.globalData = keepGd; W.dailyLoad = keepLoad; W.switchTab('planner'); await sleep(900);
+
     // 👀 다른 사람 상황판(읽기 전용)
     W.dailyLoadMonth = async function (d) { var by = { me1: {}, kim2: {} }; if (yk.slice(0, 7) === d.slice(0, 7)) { by.me1[yk] = 1; by.kim2[yk] = 1; } return by; };
     var nm = function (id) { return Array.prototype.map.call(D.querySelectorAll('#pb-' + id + ' .pb-row .pb-name'), function (x) { return x.textContent; }); };
@@ -309,6 +374,13 @@ f.onload = async function () {
     W.wbOpen(); await sleep(1500);
     chk(/글래스 브라켓/.test(D.getElementById('wb-box').textContent), '카드 창도 다시 내 카드'); W.wbClose(); await sleep(300);
 
+    if (SHOT === 'scope') {
+      W.switchTab('planner'); await sleep(900);
+      var g5 = D.getElementById('app-user-gate'); if (g5) g5.style.display = 'none';
+      Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
+      D.getElementById('pb-scope').click(); await sleep(400);
+      document.getElementById('out').style.display = 'none'; return;
+    }
     if (SHOT === 'who') {
       W.switchTab('planner'); await sleep(600); W._pboardSetWho('kim2'); await sleep(2000);
       var g4 = D.getElementById('app-user-gate'); if (g4) g4.style.display = 'none';

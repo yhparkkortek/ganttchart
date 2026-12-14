@@ -3722,6 +3722,19 @@ body.tab-printing-mode #tab-print-area .summary-outer-box { background:none !imp
 .pb-jsum { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: #555; padding: 3px 0 4px; border-bottom: 1px solid #f1f3f5; }
 .pb-sec { font-size: 11.5px; font-weight: bold; color: #555; margin-top: 5px; }
 .pb-more { font-size: 11.5px; color: #888; padding: 3px 0 0; }
+/* 프로젝트 묶음 칩(js/112) — 접으면 칩끼리 한 줄에 */
+.pb-grp { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 20px; min-height: 20px !important; margin: 4px 6px 0 0; padding: 0 8px; font-size: 11px; font-family: inherit; font-weight: bold; color: #555; background: #fff; border: 1px solid #ced4da; border-radius: 10px; cursor: pointer; }
+.pb-grp .pb-grp-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-grp b { opacity: .7; }
+.pb-grp.folded { background: #f1f3f5; }
+.pb-grp-b { display: block; padding-left: 4px; }
+.pb-tag { flex-shrink: 0; font-size: 10.5px; line-height: 16px; padding: 0 6px; border-radius: 8px; border: 1px solid #ced4da; color: #555; }
+.pb-tag-issue { color: #c92a2a; border-color: #c92a2a; }
+.pb-tag-next { color: #1971c2; border-color: #1971c2; }
+.pb-edit { flex-shrink: 0; width: 20px; height: 20px; min-height: 20px !important; padding: 0; font-size: 11px; background: #fff; border: 1px solid #cfd8e3; border-radius: 4px; cursor: pointer; }
+.pb-pl { display: flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.pb-pl em { margin-left: auto; padding-left: 8px; font-style: normal; font-size: 11px; color: #888; }
+.pb-pl-f { position: sticky; bottom: -8px; display: flex; gap: 6px; justify-content: flex-end; padding: 8px 0; background: #fff; }
 .pb-empty { padding: 18px 10px; text-align: center; color: #999; font-size: 12.5px; }
 .pb-err { font-size: 11.5px; color: #b1432f; padding: 4px 0; }
 .pb-btn { height: 22px; padding: 0 10px; font-size: 11px; font-family: inherit; border: 1px solid var(--ui-cell-line, #ced4da); border-radius: 11px; background: #fff; color: var(--ui-accent, #00707d); cursor: pointer; white-space: nowrap; }
