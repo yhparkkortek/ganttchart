@@ -1307,7 +1307,7 @@
                 // 📆 "OBSIDIAN 27 이번 주 일정" — 그 기간에 걸친(시작~마감이 겹치는) 끝나지 않은 업무, 메일 행은 사건이라 뺀다
                 hit = !done && !!(s || e) && (s || e) <= hi && (e || s) >= lo;
                 // [2026-12-10 실측] "STELLAR 이번 주 회의 일정 있어?" — 회의는 메일로 들어온 행이라 0건. 찾을 말이 있으면 메일 행도 넣는다
-                if (hit && isMail && P.skipMailRows && !(parsed.kw && parsed.kw.length)) { hit = false; mailSkipped++; }
+                if (hit && isMail && P.skipMailRows && !(parsed.kw && parsed.kw.length) && !parsed.person) { hit = false; mailSkipped++; }   // [2026-12-14] 사람의 그 기간 일 — 메일 업무가 곧 그 사람의 일이다(실측: 조익현 지난주 47건을 빼고 0건)
 } else if (parsed.kind.id === 'start') {
                 hit = !!s && s >= lo && s <= hi;
             } else {

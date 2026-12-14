@@ -161,8 +161,10 @@
         if (!rows.length && /이번\s*주|금주/.test(q) && (t - mon) < 2 * 86400000 && !q._prv) {
             var q2 = new String(q.replace(/이번\s*주|금주/, '지난주')); q2._prv = 1;
             var alt = await window._qaPersonReview(String(q2));
-            if (alt && !/일일보고가 없습니다/.test(alt)) return T('ℹ️ 이번 주(' + range + ')에는 아직 쓴 일일보고가 없어 **지난주**를 보여 드립니다.\n\n', 'No reports this week yet — showing last week.\n\n') + alt;
+            if (alt && typeof alt === 'string' && !/일일보고가 없습니다/.test(alt)) return T('ℹ️ 이번 주(' + range + ')에는 아직 쓴 일일보고가 없어 **지난주**를 보여 드립니다.\n\n', 'No reports this week yet — showing last week.\n\n') + alt;
         }
+        // 일일보고가 없으면 간트에서 그 사람의 그 기간 업무로(메일 업무 포함, js/99) — 바꾼 질문을 돌려준다
+        if (!rows.length && !/오늘|어제/.test(q)) return { fallbackQ: nm + ' ' + label + ' 업무 일정' };
         if (!rows.length) return '🧑‍💼 **' + nm + ' ' + label + '(' + range + ') ' + T('업무 리뷰', 'work review') + '** — ' + T('그 기간에 이 앱 일일보고가 없습니다(작성한 날 0일). 간트 업무로 보려면 "' + nm + ' 담당 업무" 로 물어 주세요.', 'No daily reports in that period.');
         var cut = function (s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
         var line = function (r, txt) { return '- ' + r.d + ' ' + (r.pj ? '[' + cut(r.pj, 24) + '] ' : '') + '**' + cut(r.name || txt, 50) + '**' + (txt && txt !== r.name ? ' — ' + cut(txt, 110) : ''); };
@@ -750,7 +752,9 @@
                         } catch (e) { /* 원래 길로 */ }
                     }
                 }
-                if (!res) { var prv = null; try { prv = await window._qaPersonReview(q); } catch (e) { prv = null; } if (prv) { push(q, prv); return; } }
+                if (!res) { var prv = null; try { prv = await window._qaPersonReview(q); } catch (e) { prv = null; }
+                    if (prv && prv.fallbackQ && inp) { window._qaFuOrigQ = q; inp.value = prv.fallbackQ; }
+                    else if (prv) { push(q, prv); return; } }
                 if (!res) { var dsA = null; try { dsA = window._qaDistributorSearch(q); } catch (e) { dsA = null; } if (dsA) { push(q, dsA); return; } }
                 // 🧩 [2026-12-12 실측] "502541 BOM 에서 커넥터 몇 종류" — 도구 루프를 안 타고 SAP·일반 AI 가 "확인되지 않는다" 로 답했다(저장된 BOM 에 5종 있다).
                 //    제품 코드(50xxxx) + BOM + 부품 종류 말 + 묻는 말이면 저장된 BOM 찾기를 바로 돌려 그 결과로 답한다(AI 0회). '다시·새로·SAP' 이면 원래 길(SAP 조회)
