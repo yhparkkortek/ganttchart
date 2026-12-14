@@ -917,18 +917,42 @@ def _default_dept_id():
 def resolve_form(form_name):
     """양식 이름 → {name, formId, deptId}. 즐겨찾기 우선(빠름) → 없으면 전사 카탈로그 폴백."""
     form_name = (form_name or '').strip()
-    hit = next((f for f in approval_forms() if (f.get('name') or '').strip() == form_name), None)
+    # [2026-12-14 실측] "RD3-2610-039 문서 복사" 확정이 '"신뢰성 시험 의뢰서" 양식을 97건에서도 찾지 못했습니다' — 카탈로그엔 2389 로 있다.
+    #   문서가 돌려준 양식 이름과 트리 제목의 띄어쓰기·보이지 않는 공백이 달라 글자 그대로 비교가 빗나갔다 → 공백을 모두 지우고 비교한다
+    def _nk(x):
+        return re.sub(r'[\s\u00a0\u200b\u3000]+', '', str(x or '')).lower()
+    key = _nk(form_name)
+    hit = next((f for f in approval_forms() if (f.get('name') or '').strip() == form_name), None) \
+        or next((f for f in approval_forms() if _nk(f.get('name')) == key), None)
     if hit:
         return hit
     catalog = approval_form_catalog()
     chit = next((f for f in catalog if f.get('name') == form_name), None)
+    if not chit and key:
+        same = [f for f in catalog if _nk(f.get('name')) == key]
+        if len(same) == 1:
+            chit = same[0]
+    renamed_from = None
+    if not chit and form_name:
+        # [2026-12-14 실측] 진짜 원인은 양식 이름이 바뀐 것 — 2389 '신뢰성 시험 의뢰서' 는 트리에서 사라지고 5256 '신뢰성 검토/시험 의뢰서' 가 됐다.
+        #   옛 이름의 낱말(띄어쓰기·'/' 로 자른 것)이 **전부** 든 현재 양식이 **하나뿐**일 때만 그 양식으로 잇는다(둘 이상이면 추측하지 않고 오류)
+        toks = [t for t in re.split(r'[\s/·,()\[\]]+', form_name) if t]
+        def _tk(x):
+            return set(t for t in re.split(r'[\s/·,()\[\]]+', str(x or '')) if t)
+        cand = [f for f in catalog if toks and all(t in _tk(f.get('name')) for t in toks)]
+        if len(cand) == 1:
+            chit = cand[0]
+            renamed_from = form_name
     if not chit:
         raise RuntimeError('"%s" 양식을 전사 결재양식 목록(%d건)에서도 찾지 못했습니다. '
                             '양식 이름을 다시 확인해주세요.' % (form_name, len(catalog)))
     dept_id = _default_dept_id()
     if not dept_id:
         raise RuntimeError('소속 부서(deptId)를 확인하지 못해 "%s" 양식을 열 수 없습니다.' % form_name)
-    return {'name': chit['name'], 'formId': chit['formId'], 'deptId': dept_id}
+    out = {'name': chit['name'], 'formId': chit['formId'], 'deptId': dept_id}
+    if renamed_from:
+        out['renamedFrom'] = renamed_from
+    return out
 
 
 # 📋 본문(자유 서식) 표의 **라벨 칸 ↔ 값 칸 짝짓기** — 읽기와 쓰기가 **같은 규칙**을 쓴다.
@@ -1748,6 +1772,9 @@ def approval_copy(doc_num=None, doc_id=None, subject=None, fields=None, dry_run=
             _notes.append('본문 표 %d칸을 프로젝트 값으로 바꿨습니다%s'
                           % (len(_b.get('applied') or []),
                              (' / ' + _b['why']) if _b.get('why') else '.'))
+    if hit.get('renamedFrom'):
+        _notes.insert(0, '원본 양식 "%s" 은 그룹웨어에서 이름이 바뀌어 지금 양식 "%s" 으로 열었습니다 — 칸 구성이 달라졌을 수 있으니 임시저장본을 확인해 주세요.'
+                      % (hit['renamedFrom'], hit['name']))
     return {
         'source': {'docNum': meta.get('docNum') or doc_num, 'docId': src.get('docId'),
                    'formName': form_name, 'formId': hit['formId'], 'deptId': hit['deptId'],
