@@ -51,19 +51,73 @@ ok(near(dr2.prims[0].x, 25.4) && near(dr2.prims[0].y, 12.7), 'Excellon INCH,LZ 2
 // PADS
 const pads = ctx._pcbParsePads(F['board.asc']);
 const keys = pads.layers.map(l => l.key);
-ok(keys.indexOf('board') >= 0 && keys.indexOf('l1') >= 0 && keys.indexOf('via') >= 0 && keys.indexOf('parts') >= 0 && keys.indexOf('text') >= 0, 'PADS 레이어: ' + keys.join(','));
+ok(keys.indexOf('board') >= 0 && keys.indexOf('l1') >= 0 && keys.indexOf('via') >= 0 && keys.indexOf('rft') >= 0 && keys.indexOf('text') >= 0, 'PADS 레이어: ' + keys.join(','));
 const brd = pads.layers.find(l => l.key === 'board').prims[0];
 ok(brd.pts.length === 5 && near(brd.pts[1][0], 2000 * 0.0254), '보드 외곽 닫힘·MILS→mm');
-ok(pads.layers.find(l => l.key === 'parts').prims.map(p => p.txt).join() === 'U1,R1', '부품 이름 U1,R1');
-ok(pads.layers.find(l => l.key === 'l1').prims.length === 1, '레이어1 배선 한 구간');
+ok(pads.layers.find(l => l.key === 'rft').prims.filter(p => p.t === 'text').map(p => p.txt).join() === 'U1,R1', '부품 이름 U1,R1');
+ok(pads.layers.find(l => l.key === 'l1').prims.length === 2, '레이어1 배선 두 구간(비아에서 나뉨)');
 ok(pads.layers.find(l => l.key === 'text').prims[0].txt === 'KORTEK TEST', 'TEXT 글자');
 let threw = false; try { ctx._pcbParsePads('hello'); } catch (e) { threw = true; } ok(threw, 'PADS 아닌 글은 오류');
 threw = false; try { ctx._pcbParseGerber('just text'); } catch (e) { threw = true; } ok(threw, '거버 아닌 글은 오류');
 
-// SVG 만들기
-const s = ctx._pcbBuildSvg([{ name: 'a', color: '#f00', prims: top.prims, bbox: top.bbox }]);
-ok(/<svg/.test(s.svg) && /data-l="0"/.test(s.svg) && /class="pcbv-clear"/.test(s.svg) && s.w > 0, 'SVG: 레이어 묶음·지우기 표시');
-ok(!/NaN/.test(s.svg), 'SVG 에 NaN 없음');
+// PADS 부품(데칼)·패드·핀→넷
+const pu1 = pads.parts.U1, pr1 = pads.parts.R1;
+ok(pu1 && pu1.decal === 'SOIC8' && pr1 && pr1.decal === 'R0603', '부품 → 데칼 (@ 형식)');
+ok(near(pu1.pins['1'].x, 450 * 0.0254) && near(pu1.pins['1'].y, 500 * 0.0254), 'U1 핀1 자리 (450,500 mil)');
+ok(near(pr1.pins['2'].x, 1500 * 0.0254, 1e-6) && near(pr1.pins['2'].y, 530 * 0.0254, 1e-6), 'R1 90° 돌린 핀2 자리 (1500,530 mil)');
+ok(pu1.pins['1'].net === 'NET1' && pr1.pins['2'].net === 'NET1', '핀 → 넷 (ROUTE 핀쌍)');
+const pdt = pads.layers.find(l => l.key === 'pdt');
+ok(pdt && pdt.prims.length === 4 && pdt.prims.some(p => p.t === 'fill' && p.ref === 'R1'), '패드 4개(R1 은 사각 S)');
+ok(pads.layers.find(l => l.key === 'l1').prims.every(p => p.net === 'NET1'), '배선에 넷 이름');
 
-console.log(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK'));
-process.exit(fail ? 1 : 0);
+// 사내 PADS 드릴(머리 없음)
+const nc = ctx._pcbParseDrill(F['nc.drl']);
+ok(nc.unit === 'in', '머리 없는 드릴 → 공구 지름으로 인치');
+ok(near(nc.prims[0].x, 25.4) && near(nc.prims[0].y, 12.7), 'LZ 2.4: X010000 = 1.0 in');
+ok(near(nc.prims[1].x, 50.8) && near(nc.prims[1].y, 12.7), 'LZ: 뒤 0 생략 X02 = 2.0 in');
+ok(near(nc.prims[0].a.p[0], 0.25, 1e-3) && near(nc.prims[2].a.p[0], 0.9, 1e-3), '공구 T1 .00984in = 0.25mm');
+
+// Pick & Place · 넷리스트
+const pnp = ctx._pcbParsePnp(F['Pick Place for TEST.csv']);
+ok(near(pnp.parts.R1.x, 5, 1e-4) && near(pnp.parts.R1.y, 5, 1e-4) && pnp.parts.R1.ori === 90, 'Pick Place mil → mm (R1 5,5)');
+ok(pnp.parts.U1.side === 'bottom' && pnp.parts.U1.foot === 'SO8', 'Pick Place 면·풋프린트');
+const nl = ctx._pcbParseNetlist(F['TEST.NET']);
+ok(nl.nets.GND.pins.join() === 'R1.2,U1.4' && nl.comps.U1.val === 'MCU', 'Protel 넷리스트 핀·부품');
+
+// 거버 동박 연결(근사) — 같은 층에서 이어진 것끼리, 드릴이 층을 잇는다
+const L1 = { copper: true, kind: 'tcu', prims: [
+    { t: 'path', pts: [[0, 0], [10, 0]], w: 0.3 }, { t: 'flash', x: 10, y: 0, a: { t: 'C', p: [1] } },
+    { t: 'path', pts: [[20, 0], [30, 0]], w: 0.3 } ] };
+const L2 = { copper: true, kind: 'bcu', prims: [ { t: 'path', pts: [[10, 0], [10, 10]], w: 0.3 }, { t: 'path', pts: [[30, 0], [30, 5]], w: 0.3 } ] };
+const LD = { kind: 'drill', prims: [ { t: 'flash', x: 10, y: 0, a: { t: 'C', p: [0.4] }, hole: true } ] };
+ctx._pcbConnectivity([L1, L2, LD]);
+ok(L1.prims[0].net === L1.prims[1].net, '선 끝 패드 = 같은 동박');
+ok(L1.prims[0].net !== L1.prims[2].net, '떨어진 선은 다른 동박');
+ok(L2.prims[0].net === L1.prims[0].net && LD.prims[0].net === L1.prims[0].net, '도금 구멍이 윗면·아랫면을 잇는다');
+ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어짐');
+
+// js/94 용 결과(js/97 DXF 와 같은 모양) + 고르기
+(async () => {
+    // 옛 사내 PADS 거버 이름(날짜 꼬리) — art01 윗면 · 가장 큰 번호 아랫면 · sst/ssb 실크 · sm 마스크 · dd 드릴 도면 · adt 조립도
+    const gb = F['board-F_Cu.gbr'].replace(/%TF[^%]*%/g, '');
+    const old = await ctx._pcbSheetToDxfLike(['art01.pho', 'art02.pho', 'art04.pho', 'sst0126.pho', 'ssb0229.pho', 'sm0228.pho', 'dd0124.pho', 'adt27.pho'].map(n => ({ name: n, u8: Buffer.from(gb) })));
+    const nm = old.layers.map(l => l.name).join(' | ');
+    ok(/윗면 동박 · art01/.test(nm) && /아랫면 동박 · art04/.test(nm) && /안쪽 동박 · art02/.test(nm), '옛 PADS art 번호 → 윗면·안쪽·아랫면 (' + nm + ')');
+    ok(/윗면 실크 · sst0126/.test(nm) && /아랫면 실크 · ssb0229/.test(nm) && /솔더마스크 · sm0228/.test(nm) && /드릴 도면 · dd0124/.test(nm) && /조립도 · adt27/.test(nm), '옛 PADS 실크·마스크·드릴 도면·조립도');
+    const res = await ctx._pcbSheetToDxfLike([{ name: 'board.asc', u8: Buffer.from(F['board.asc']) }]);
+    ok(/<svg/.test(res.svg) && /data-l="0"/.test(res.svg) && /data-n="NET1"/.test(res.svg) && /data-r="U1"/.test(res.svg), 'SVG: 레이어 묶음·넷·부품 표시');
+    ok(res.geo && res.geo.units === 'mm' && res.snap.length > 10 && res.layers.length >= 5 && res.texts.some(t => t.t === 'U1'), '치수·찾기용 snap·layers·texts');
+    ok(!/NaN/.test(res.svg), 'SVG 에 NaN 없음');
+    const pin = ctx._pcbPick(res.pcb, 450 * 0.0254, 500 * 0.0254, 0.2, {});
+    ok(pin && pin.net === 'NET1' && pin.ref === 'U1' && pin.pin === '1', '패드 누르기 → 넷·부품·핀');
+    const body = ctx._pcbPick(res.pcb, 500 * 0.0254, 597 * 0.0254, 0.2, {});
+    ok(body && body.ref === 'U1' && !body.net, '외형 누르기 → 부품');
+    ok(/data-n="NET1"/.test(ctx._pcbHlCss({ net: 'NET1', refs: [] })) && /data-r="R1"/.test(ctx._pcbHlCss({ net: '', refs: ['R1'] })), '하이라이트 CSS');
+    const g = await ctx._pcbSheetToDxfLike(['board-F_Cu.gbr', 'board.gbl', 'board.gko', 'board.drl', 'Pick Place for TEST.csv', 'TEST.NET'].map(n => ({ name: n, u8: Buffer.from(F[n]) })));
+    ok(g.layers.length === 6 && g.pcb.parts && g.pcb.parts.R1 && g.pcb.nets.GND, '거버 묶음 + 좌표 파일 + 넷리스트 (' + g.layers.map(l => l.name).join(' | ') + ')');
+    ok(g.pcb.parts.R1.pins['2'].net === 'GND', '좌표 부품에 넷리스트 핀');
+    let thr = ''; try { await ctx._pcbSheetToDxfLike([{ name: 'x.pcb', u8: ctx.PCB_FIX_BIN() }]); } catch (e) { thr = e.message; }
+    ok(/연결 프로그램|Native/.test(thr), '이진 원본은 이유와 함께 오류');
+    console.log(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK'));
+    process.exit(fail ? 1 : 0);
+})();

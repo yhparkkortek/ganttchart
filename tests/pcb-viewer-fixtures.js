@@ -22,6 +22,13 @@
         'board.gko': ['%FSLAX35Y35*%', '%MOMM*%', '%ADD10C,0.1*%', 'D10*', 'X0Y0D02*', 'G01X4000000Y0D01*', 'X4000000Y4000000D01*', 'X0Y4000000D01*', 'X0Y0D01*', 'M02*'].join(NL),
         // 윗면 실크(KiCad 이름)
         'board-F_SilkS.gbr': ['%FSLAX35Y35*%', '%MOMM*%', '%ADD10C,0.15*%', 'D10*', 'X200000Y3800000D02*', 'G01X1500000Y3800000D01*', 'M02*'].join(NL),
+        // 사내 PADS 드릴 모양(머리 없음, 인치 2.4 LZ) — X10000 = 1.0 in
+        'nc.drl': ['T1C.00984F0S0', 'X010000Y005000', 'X02Y005', 'T2C.03543F0S0', 'X03Y01', 'M30'].join(NL),
+        // Altium Pick Place(mil)
+        'Pick Place for TEST.csv': ['Altium Designer Pick and Place Locations', 'Units used: mil', '', '"Designator","Comment","Layer","Footprint","Center-X(mil)","Center-Y(mil)","Rotation","Description"',
+            '"R1","10K","TopLayer","0603","196.850","196.850","90","RES"', '"U1","MCU","BottomLayer","SO8","787.402","393.701","0","IC"'].join(NL),
+        // Protel 넷리스트
+        'TEST.NET': ['[', 'R1', '0603', '10K', '', '', '', ']', '[', 'U1', 'SO8', 'MCU', '', '', '', ']', '(', 'NetR1_1', 'R1-1', 'U1-5', ')', '(', 'GND', 'R1-2', 'U1-4', ')'].join(NL),
         // Excellon — 구멍 3 + 슬롯 1
         'board.drl': ['M48', '; FILE_FORMAT=3:3', 'METRIC,TZ', 'T1C0.800', 'T2C3.000', '%', 'G90', 'G05', 'T1', 'X5.0Y5.0', 'X35.0Y5.0', 'T2', 'X20.0Y35.0', 'X5.0Y20.0G85X10.0Y20.0', 'M30'].join(NL),
         // DXF — 레이어 둘(OUTLINE 빨강, HOLES 파랑): 선 넷 + 원 하나
@@ -47,6 +54,15 @@
             'BRD1 BOARD 0 0 1 0',
             'CLOSED 4 10 0 -1',
             '0 0', '2000 0', '2000 1000', '0 1000',
+            '*PARTDECAL*  ITEMS',
+            'SOIC8 M 0 0 1 2 1 0 0',
+            'CLOSED 5 10 0 26', '-100 -100', '100 -100', '100 100', '-100 100', '-100 -100',
+            'T-50 0 -50 0', 'T50 0 50 0',
+            'PAD 0 3', '-2 30 R', '-1 0 R', '0 0 R',
+            'R0603 M 0 0 1 2 1 0 0',
+            'OPEN 2 5 26', '-40 0', '40 0',
+            'T-30 0 -30 0', 'T30 0 30 0',
+            'PAD 0 3', '-2 20 S', '-1 0 R', '0 0 R',
             '*PART*       ITEMS',
             'U1 SOIC8@SOIC8 500 500 0 U N 0 -1 0 -1 0',
             'R1 R0603@R0603 1500 500 90 U N 0 -1 0 -1 0',
