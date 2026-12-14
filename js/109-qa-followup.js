@@ -801,6 +801,22 @@
                                 }
                                 var cl = Object.keys(codes);
                                 if (cl.length === 1 && inp) { window._qaFuOrigQ = q; inp.value = cl[0] + ' ' + (q.match(/재고|단가|가격|납기/) || ['재고'])[0] + ' 알려줘'; }
+                                // [2026-12-14 실측] "그 패널 재고"(KGP-4) — 주요자재에 코드 없이 이름(DV550QU2-B00)만 있어 열린 STELLAR 패널 재고로 샜다 → 그 이름과 코드를 찾는 길을 알린다
+                                if (!cl.length && qPI !== q || (!cl.length && /\b[A-Z][A-Za-z0-9-]{2,}\b/.test(q))) {
+                                    var nm0 = '', prj0 = '';
+                                    for (var lj = 0; lj < lines.length; lj++) {
+                                        if (!/주요자재:/.test(lines[lj])) continue;
+                                        lines[lj].replace(/^.*주요자재:\s*/, '').split('|').forEach(function (seg) { var m3 = /^\s*([^=]+?)\s*=\s*(.+?)\s*$/.exec(seg); if (m3 && !nm0 && MATK[kk].test(m3[1])) nm0 = m3[2]; });
+                                    }
+                                    var mP = /^■\s*([^(\n]+?)\s*\(/m.exec(sm); if (mP) prj0 = mP[1].trim();
+                                    if (nm0 && !/\b\d{6}\b/.test(nm0)) {
+                                        var key0 = nm0.split(/[-\s]/)[0];
+                                        push(q, T('📦 **' + (prj0 || '그 프로젝트') + '** 주요자재의 ' + kk + ' 는 **' + nm0 + '** 로 적혀 있고 SAP 자재코드(6자리)가 없어 재고를 바로 볼 수 없습니다.\n\n'
+                                            + '- 코드 찾기: "*' + key0 + '* 자재 찾아줘" → 나온 코드로 "<코드> 재고"\n- 코드를 알면 프로젝트 개요 ▸ 주요자재 ' + kk + ' 칸에 `코드_이름` 으로 적어 두면 다음부터 바로 봅니다.\n\n_(주요자재에서 바로 읽었습니다 — AI 호출 0회)_',
+                                            'No SAP code for ' + nm0 + ' — search "*' + key0 + '*" first.'));
+                                        return;
+                                    }
+                                }
                             }
                         } catch (e) { /* 원래 길로 */ }
                     }
