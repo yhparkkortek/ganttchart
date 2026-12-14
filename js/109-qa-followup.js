@@ -902,6 +902,35 @@
                     if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
                     return;
                 }
+                // 🛑 [2026-12-14 실측] "CRYSTAL2 #G5 자세히" · "SHUFFLER 4.3 #G539 자세히" 가 **열린 STELLAR 의 #G5·#G539** 를 답하고 닫기·삭제·옮기기 칩까지 붙였다.
+                //    #G 번호는 프로젝트 파일마다 따로다 — 질문이 열린 프로젝트가 아닌 프로젝트 하나를 가리키면 그 파일의 줄을 읽기만 하고(칩 없음), 그 밖의 요청은 업무 이름으로 바꿔 넘긴다
+                try {
+                    var qF = inp ? inp.value.trim() : q, mF = /#G(\d+)/.exec(qF);
+                    if (mF && window._qaProjMentioned && window._qaAllSourcesFor) {
+                        var menF = await window._qaProjMentioned(qF.replace(/#G\d+/g, ' '));
+                        var openFN = String(window.currentDriveFileName || '');
+                        if (menF && menF.entries && menF.entries.length === 1 && menF.entries[0].file_name !== openFN) {
+                            var gotF = await window._qaAllSourcesFor(qF.replace(/#G\d+/g, ' '));
+                            var srcF = ((gotF && gotF.srcs) || []).filter(function (s4) { return !s4.open && s4.gd; })[0];
+                            var rowF = srcF && srcF.gd[+mF[1]], ciF = (srcF && srcF.ci) || {};
+                            if (!rowF || rowF._level === undefined) { push(qF, T('⚠️ **' + ((srcF && srcF.label) || menF.entries[0].file_name) + '** 에는 #G' + mF[1] + ' 줄이 없습니다. #G 번호는 프로젝트 파일마다 따로입니다 — 그 프로젝트를 열고 보거나 업무 이름으로 물어 주세요.', 'No such row in that project.')); return; }
+                            var nmF = window._qaRowNameOf ? window._qaRowNameOf(rowF, ciF) : '';
+                            if (/자세히|상세|내용|설명|정보|뭐야|어떤|알려/.test(qF) && !/메일|초안|써\s*줘|바꿔|삭제|옮겨|알람|캘린더|공지/.test(qF)) {
+                                var whoF = window._qaWhoOf ? window._qaWhoOf(rowF, ciF, srcF) : '';
+                                var stF = ciF.status >= 0 ? String(rowF[ciF.status] || '') : '';
+                                var dF = function (ts, v) { if (ts) { var x = new Date(ts); return (x.getMonth() + 1) + '/' + x.getDate(); } return String(v || '').slice(0, 10); };
+                                var LF = ['📌 **' + srcF.label + ' · #G' + mF[1] + ' ' + nmF + '**', '',
+                                    '- ' + T('담당', 'Owner') + ': ' + (whoF || '-') + ' · ' + T('상태', 'Status') + ': ' + ((window._ganttStatusLabel ? window._ganttStatusLabel(stF) : stF) || '-'),
+                                    '- ' + T('기간', 'Period') + ': ' + dF(rowF._calcStartTs, ciF.start >= 0 ? rowF[ciF.start] : '') + ' ~ ' + dF(rowF._calcPlanTs, ciF.plan >= 0 ? rowF[ciF.plan] : '')];
+                                var cF = ciF.content >= 0 ? String(rowF[ciF.content] || '') : '';
+                                if (cF) { LF.push('', '**' + T('내용', 'Details') + '**'); cF.split('\n').forEach(function (l) { l = l.trim(); if (l && !/^\[(출처|담당구분)\]/.test(l)) LF.push('- ' + l.slice(0, 300)); }); }
+                                LF.push('', T('_(그 프로젝트 파일의 간트 줄에서 읽었습니다 — 열린 프로젝트가 아니라 고치기 칩은 없습니다. 고치려면 그 프로젝트를 여세요.)_', '_(Read from that project file — open it to edit.)_'));
+                                push(qF, LF.join('\n')); return;
+                            }
+                            if (inp && nmF) { if (!window._qaFuOrigQ) window._qaFuOrigQ = q; inp.value = qF.replace(/#G\d+/, '"' + nmF + '" 업무(' + srcF.label + ')'); }
+                        }
+                    }
+                } catch (eF) { /* 못 가리면 원래 길 */ }
                 var rwC = null; try { rwC = window._qaRowContextRewrite(inp ? inp.value.trim() : q); } catch (e) { rwC = null; }
                 if (rwC && inp) { if (!window._qaFuOrigQ) window._qaFuOrigQ = q; inp.value = rwC; }
                 var q2 = inp ? inp.value.trim() : q, mailAns = null, detAns = null;
