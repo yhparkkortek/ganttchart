@@ -114,6 +114,9 @@
         { re: /의뢰서.{0,20}(판가|판매가|가격|목표|재료비|수량)|(판가|판매가).{0,20}의뢰서/, id: 'qa_app_search',
           argsFrom: function (q) { return { q: q.replace(/비교|대비|차이|지금|M\.?C/gi, ' ').replace(/\s+/g, ' ').trim() + ' 예상판매가 요청재료비' }; } },
         { re: /의뢰서.{0,20}(판가|판매가|가격|목표).{0,30}(m\.?c|재료비|원가)/i, id: 'qa_project_mc', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-14 실측] "KONAMI KGP-4 다음 단계 준비하려면 어떤 문서가 필요해?" — 일반 지식 추론(CAS·신뢰성 성적서…)만 냈다. 그 프로젝트의 다음 단계와 문서 작성 현황을 먼저 본다
+        { re: /(다음|이번|그)\s*단계.{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*단계/, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
+        { re: /(다음|이번|그)\s*단계.{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*단계/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /라벨.{0,15}도안.{0,15}(등록|없는|안\s*된|빠진|누락)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
@@ -1224,9 +1227,13 @@
                     var line = rv + ': MP M.C $' + (Math.round(t2 * 100) / 100) + (sp2 ? ' · 판가 $' + sp2 + ' · 재료비율 ' + (t2 / sp2 * 100).toFixed(1) + '%' : '');
                     if (i > 0) {
                         var a = mapOf(rl[i - 1]), b = mapOf(rv), ch = [];
-                        Object.keys(b).forEach(function (k) { if (!(k in a)) ch.push('+ ' + k + ' $' + b[k]); else if (Math.abs(a[k] - b[k]) > 0.004) ch.push('~ ' + k + ' $' + a[k] + '→$' + b[k]); });
-                        Object.keys(a).forEach(function (k) { if (!(k in b)) ch.push('- ' + k + ' $' + a[k]); });
-                        line += '\n      ' + rl[i - 1] + '→' + rv + ' 달라진 품목 ' + ch.length + '줄' + (ch.length ? ': ' + ch.slice(0, 15).join(' | ') + (ch.length > 15 ? ' …외 ' + (ch.length - 15) : '') : '');
+                        // [2026-12-14 실측] "TPR R2 대비 R3 제일 많이 오른 품목" — 새로 생긴 품목(LED BAR 등)을 빼고 값이 바뀐 줄만 봐 LCM +$12 라고 했다(합계는 +$213). 새 품목은 0 에서 오른 것으로 보고 차이 큰 순으로
+                        var chD = [];
+                        Object.keys(b).forEach(function (k) { if (!(k in a)) chD.push({ d: b[k], t: '+ ' + k + ' $' + b[k] + ' (새 품목, +$' + (Math.round(b[k] * 100) / 100) + ')' }); else if (Math.abs(a[k] - b[k]) > 0.004) chD.push({ d: b[k] - a[k], t: '~ ' + k + ' $' + a[k] + '→$' + b[k] + ' (' + (b[k] >= a[k] ? '+' : '−') + '$' + Math.round(Math.abs(b[k] - a[k]) * 100) / 100 + ')' }); });
+                        Object.keys(a).forEach(function (k) { if (!(k in b)) chD.push({ d: -a[k], t: '- ' + k + ' $' + a[k] + ' (빠짐, −$' + (Math.round(a[k] * 100) / 100) + ')' }); });
+                        chD.sort(function (x, y) { return y.d - x.d; });
+                        ch = chD.map(function (x) { return x.t; });
+                        line += '\n      ' + rl[i - 1] + '→' + rv + ' 달라진 품목 ' + ch.length + '줄(많이 오른 순 — 새 품목 포함)' + (ch.length ? ': ' + ch.slice(0, 15).join(' | ') + (ch.length > 15 ? ' …외 ' + (ch.length - 15) : '') : '');
                     }
                     return line;
                 });
@@ -3023,6 +3030,8 @@
             + '- 시장·산업·규제·경제(환율·금리·경기)·기술 트렌드처럼 **회사 밖 세상에 대한 질문**은 이 앱 자료가 답이 아니다. 조회 결과에 그 내용이 없어도 "데이터에 없다" 로 끝내지 말고 '
             + '"🔍 AI 추론(데이터 아님, 일반 지식 기반 추정)" 으로 시작해 **굵은 소제목 + 글머리 2~3줄** 묶음을 3~5개 써라(소제목마다 한 가지 관점: 원인·영향·지역 차이·전망·대응). '
             + '맨 끝에 "**우리 프로젝트와의 연결**" 묶음 하나로 조회한 앱 자료(M.C·사양·업무 #G)와 맞닿는 점만 짧게 덧붙이고, 연도·수치는 확실하지 않으면 범위나 "추정" 으로 적어라. 도구 이름·설명 문구를 답에 옮기지 마라.\n'
+            // 📄 [2026-12-14 실측] 단계 준비 문서 — 앱 자료(다음 마일스톤·Document 작성 현황)가 먼저, 일반 목록은 그 뒤에 '일반적으로' 로 짧게
+            + '- "다음 단계 준비에 필요한 문서" 를 물으면 먼저 조회 결과의 그 프로젝트 다음 마일스톤과 Document 문서 작성 현황(안 쓴·덜 쓴 문서)을 적고, 업계 일반 문서 목록은 그 뒤에 "일반적으로" 라고 밝혀 3줄 안으로만.\n'
             // 💲 개발 의뢰서의 모델 이름은 앱 모델과 다르다(UPR·LWR·TPR) — 짝은 DEV_REQ_UNIT_ALIAS(데이터)
             + '- 개발 의뢰서의 모델 이름은 앱 모델과 다르다 — ' + Object.keys(window.DEV_REQ_UNIT_ALIAS || {}).map(function (k) { return k + ' = ' + (window.DEV_REQ_UNIT_ALIAS[k] || []).join('/'); }).join(', ') + '. 의뢰서 값(예상판매가 등)을 앱 M.C 와 견줄 땐 이 짝으로 모델을 맞춰라.\n'
             // 🗓 [2026-12-14 실측] "SHUFFLER 3.0 JIRA 이슈 중 이번 주에 닫힌 거" — 12/3 에 닫힌 것을 '이번 주' 라고 냈다
