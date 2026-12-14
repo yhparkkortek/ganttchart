@@ -1384,7 +1384,9 @@
         if (!MS_RE.test(s) || s.length > 60 || window.QA_GANTT_DATES.judge.test(s)) return null;
         if (/jira|지라|그룹웨어|메일|수정|변경|바꿔|입력|등록|삭제/i.test(s)) return null;
         var per = (window.QA_GANTT_DATES.periods || []).find(function (p) { return p.re.test(s); }) || null;
-        return { remain: /남은|할\s*일|업무|뭐\s*해야|준비/.test(s), byWho: /담당자?\s*별|사람\s*별|누가|담당자\s*(로|기준)/.test(s), period: per };
+        // ⏰ [2026-12-14 실측] "계획일 지났는데 실적 없는 마일스톤 있는 프로젝트" — 다음 마일스톤만 보는 길이라 답이 비었다. 지난 계획·실적 없음을 묻는 말
+        var overdue = /지났|지난\s*것|지연|밀린|넘긴|넘은|실적\s*(이|은)?\s*없|안\s*끝난|미완료|못\s*지킨/.test(s);
+        return { overdue: overdue, remain: !overdue && /남은|할\s*일|업무|뭐\s*해야|준비/.test(s), byWho: /담당자?\s*별|사람\s*별|누가|담당자\s*(로|기준)/.test(s), period: per };
     };
     function msOne(src, parsed, now) {
         var ms = src.ms;
@@ -1465,15 +1467,21 @@
                     nextOne = { src: src, label: m.label, p: p, a: a, ts: pt && pt >= today ? pt : at, fc: !(pt && pt >= today) };
                 }
             });
-            if (nextOne) rows.push(nextOne);
+            if (nextOne && !parsed.overdue) rows.push(nextOne);
+            if (parsed.overdue) (window.DOC_MILESTONES || []).forEach(function (m) {
+                var p = ms.plan[m.stage] || '', a = ms.actual[m.stage] || '', pt = tsOf(p);
+                if (pt && pt < today && !a && !(r && (pt < lo || pt > hi))) rows.push({ src: src, label: m.label, p: p, a: '', ts: pt });
+            });
             if (!any) noMs.push(src.label);
         });
         rows.sort(function (a, b) { return a.ts - b.ts; });
         var dupL = {}; srcs.forEach(function (x) { dupL[x.label] = (dupL[x.label] || 0) + 1; });   // 이름이 같은 프로젝트가 둘이면 파일 이름을 붙인다
         var rng = r ? ' (' + ymd(lo) + (lo !== hi ? '~' + ymd(hi) : '') + ')' : '';
         var L = ['🏁 **' + (srcs.length > 1 ? T('프로젝트 ' + srcs.length + '개', srcs.length + ' projects') : cell(srcs[0].label)) + '** '
-                 + (r ? parsed.period.ko + T(' 마일스톤', ' milestones') + rng : T('다음 마일스톤', 'next milestones')) + ' — ' + rows.length + T('건', '')];
-        if (!rows.length) L.push('', r ? T('그 기간에 계획된 마일스톤이 없습니다.', 'No milestones in that period.') : T('앞으로 남은 계획 마일스톤이 없습니다.', 'No upcoming milestones.'));
+                 + (parsed.overdue ? T('계획일이 지났는데 실적이 비어 있는 마일스톤', 'overdue milestones without actual') + rng : r ? parsed.period.ko + T(' 마일스톤', ' milestones') + rng : T('다음 마일스톤', 'next milestones')) + ' — ' + rows.length + T('건', '')
+                 + (parsed.overdue ? T(' · 프로젝트 ', ' · ') + Object.keys(rows.reduce(function (o, x) { o[x.src.label] = 1; return o; }, {})).length + T('개', ' projects') : '')];
+        if (!rows.length && parsed.overdue) L.push('', T('계획일이 지났는데 실적이 빈 마일스톤이 없습니다.', 'None.'));
+        else if (!rows.length) L.push('', r ? T('그 기간에 계획된 마일스톤이 없습니다.', 'No milestones in that period.') : T('앞으로 남은 계획 마일스톤이 없습니다.', 'No upcoming milestones.'));
         else {
             L.push('', '| ' + T('프로젝트', 'Project') + ' | ' + T('단계', 'Stage') + ' | ' + T('날짜', 'Date') + ' | D-day | ' + T('계획 / 실적', 'Plan / Actual') + ' |', '|---|---|---|---|---|');
             rows.slice(0, 60).forEach(function (x) {
@@ -1491,7 +1499,7 @@
     }
     window._qaMilestoneAnswer = function (parsed, now, srcs, note) {
         srcs = srcs && srcs.length ? srcs : [openSrc()];
-        if ((srcs.length > 4 || (parsed && parsed.period)) && !(parsed && parsed.remain)) return msCompact(parsed || {}, now, srcs, note);
+        if ((srcs.length > 4 || (parsed && (parsed.period || parsed.overdue))) && !(parsed && parsed.remain)) return msCompact(parsed || {}, now, srcs, note);
         var L = [];
         srcs.forEach(function (s, i) { if (i) L.push('', '---', ''); L = L.concat(msOne(s, parsed, now)); });
         if (note) L.push('', note);
@@ -1773,6 +1781,11 @@
             var src;
             if (parsed && (parsed.mine || parsed.person)) await ensureMine();
             try { src = await ((parsed && parsed.mine) ? mineSourcesFor(q) : (parsed && parsed.person) ? mineSourcesFor(q, parsed.person) : sourcesFor(q)); } catch (e) { src = { srcs: [openSrc()], note: '' }; }
+            // ⏰ 지난 마일스톤을 묻고 프로젝트 이름이 없으면 진행 중 프로젝트 전부를 본다(열린 것 하나만 보면 '있는 프로젝트' 질문에 답이 안 된다)
+            if (msParsed && msParsed.overdue && !window._qaIsAllProjects(q)) {
+                var menO = null; try { menO = await window._qaProjMentioned(q); } catch (e) { menO = null; }
+                if (!menO && !window._ganttQaTargetProject) { try { src = await allSourcesFor(q); } catch (e) { /* 그대로 */ } }
+            }
             // 찾을 말에서 프로젝트 이름(OBSIDIAN)·인치 숫자는 뺀다 — 그건 어느 프로젝트를 볼지에 이미 썼다
             if (parsed && parsed.kw && parsed.kw.length) {
                 var menK = null; try { menK = await window._qaProjMentioned(q); } catch (e) { menK = null; }
