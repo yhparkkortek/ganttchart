@@ -121,8 +121,8 @@
           argsFrom: function (q) { return { q: q.replace(/비교|대비|차이|지금|M\.?C/gi, ' ').replace(/\s+/g, ' ').trim() + ' 예상판매가 요청재료비' }; } },
         { re: /의뢰서.{0,20}(판가|판매가|가격|목표).{0,30}(m\.?c|재료비|원가)/i, id: 'qa_project_mc', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-14 실측] "KONAMI KGP-4 다음 단계 준비하려면 어떤 문서가 필요해?" — 일반 지식 추론(CAS·신뢰성 성적서…)만 냈다. 그 프로젝트의 다음 단계와 문서 작성 현황을 먼저 본다
-        { re: /(다음|이번|그)\s*단계.{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*단계/, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
-        { re: /(다음|이번|그)\s*단계.{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*단계/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
+        { re: /(다음|이번|그)\s*(단계|마일\s*스톤).{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*(단계|마일\s*스톤)/, id: 'qa_next_milestone', argsFrom: function (q) { return { q: q }; } },
+        { re: /(다음|이번|그)\s*(단계|마일\s*스톤).{0,20}(문서|서류|자료)|(문서|서류).{0,15}(다음|이번)\s*(단계|마일\s*스톤)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(parts|파츠|부품\s*라이브러리|주요\s*자재).{0,25}(채울|채워|채우|메울)|(고객\s*사양|spec|스펙).{0,25}(채울|채워|채우).{0,15}(parts|라이브러리|주요\s*자재)/i, id: 'qa_mat_spec_preview', args: {} },
         // [2026-12-14 실측] "LANDMARK 31.5 PM 누구고 최근에 무슨 이슈 있었어?" — 프로젝트 정보만 보고 '이슈 = 프로젝트 이름(Violet ADB 단종)' 이라 했다. 그 프로젝트 간트·메일에서 문제·불량 문장을 최근 순으로
         { re: /최근.{0,10}(무슨\s*)?(이슈|문제|불량|트러블)|(이슈|문제).{0,6}(최근|요즘)/, not: /jira|지라|\b[A-Z][A-Z0-9]{2,9}-\d{1,5}\b/i, id: 'qa_project_health',
@@ -136,7 +136,8 @@
         { re: /라벨.{0,15}도안.{0,15}(등록|없는|안\s*된|빠진|누락)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
-        { re: /누가.{0,12}(고쳤|바꿨|수정|변경)|(변경|수정)\s*(이력|내역|기록)|최근에?\s*(바뀐|변경된|고친|수정된)|바뀐\s*값/, id: 'qa_change_log', argsFrom: function (q) { return { q: q }; } },
+        // [2026-12-14 실측] "STELLAR 고객 사양 중 최근 일주일 바뀐 항목" — '최근 일주일' 사이에 말이 껴서 안 걸렸다 · "그 중 휘도 값 바꾼 사람 누구야" — 앱 자료 찾기로 갔다
+        { re: /누가.{0,12}(고쳤|바꿨|수정|변경)|(변경|수정)\s*(이력|내역|기록)|(최근|일주일|이번\s*주|지난\s*주|오늘|어제).{0,10}(바뀐|변경된|고친|수정된|바꾼)|바뀐\s*(값|항목|칸)|(바꾼|고친|수정한|변경한)\s*(사람|담당)/, id: 'qa_change_log', argsFrom: function (q) { return { q: q }; } },
         // 🔬 [2026-12-14 실측] "STELLAR 32 패널 MV315QHM-N41 휘도 스펙이 고객 사양이랑 맞아?" — 고객 사양만 보고 패널 자체 휘도(라이브러리 430/500)와 견주지 않았다
         { re: /\b[A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,}\b.{0,30}(스펙|사양|spec).{0,20}(맞|일치|충족|만족|비교|견줘|되나|돼)/i, id: 'qa_parts_library',
           argsFrom: function (q) { var m = /\b([A-Z]{1,3}\d{3}[A-Z0-9][A-Z0-9.\-]{2,})\b/.exec(q); return m ? { q: m[1] } : null; } },
