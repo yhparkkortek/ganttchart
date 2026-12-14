@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📔📅 캘린더에 일일 노트 겹쳐 보기 (js/113)</title></head><body style="margin:0">
+<!-- [2026-12-14] 진짜 kortek_pm.html·진짜 캘린더·진짜 날짜 팝업·진짜 고르기 목록. 가짜는 노트 NAS 경계
+     (`dailyEnsureIdentity`·`dailyLoadRoster`/`_dailyRoster`·`dailyLoadMonth`·`dailyLoadMonthDocs`·`dailyLoad`·`dailyLoadDay`)와 쓰기 창 열기뿐.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1366,768
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/calendar-notes.html → <pre id="out">
+     ?w=1280·1920, ?shot=cal|pop 화면 캡처 -->
+<iframe id="f" src="../kortek_pm.html?calnote=1" style="border:0;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var q = new URLSearchParams(location.search), VW = +(q.get('w') || 1366), VH = +(q.get('h') || 768), SHOT = q.get('shot');
+var f = document.getElementById('f'); f.style.width = VW + 'px'; f.style.height = VH + 'px';
+f.onload = async function () {
+  await sleep(1500);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var cm = D.getElementById('cal-day-popup-modal'); if (cm) cm.style.display = '';   // 날짜 팝업 상자는 겉면(overlay)으로만 여닫는다
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    ['gantt_cal_notes_v1', 'gantt_planner_view'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
+    W._currentLang = 'ko';
+    Object.defineProperty(W, '_appUserKey', { configurable: true, get: function () { return 'me1'; }, set: function () {} });
+    var ymd = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    var today = ymd(new Date());
+    var roster = [{ key: 'me1', name: '나' }, { key: 'kim', name: '김팀원' }, { key: 'lee', name: '이팀원' }];
+    var docs = {
+      me1: { key: 'me1', date: today, items: [{ name: '금형 협의', note: '도면 보냄', next: '단가 회신 확인', issue: '금형 일정 지연' }, { name: '샘플 점검', note: '', next: '2차 일정', issue: '' }] },
+      kim: { key: 'kim', date: today, items: [{ name: '인증 신청', note: '서류 접수', next: '', issue: '' }] }
+    };
+    var lists = 0, writes = [];
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return roster; };
+    W._dailyRoster = function () { return roster; };
+    W.dailyLoadMonth = async function (d) { lists++; var by = {}; if (d.slice(0, 7) === today.slice(0, 7)) Object.keys(docs).forEach(function (k) { by[k] = {}; by[k][today] = 1; }); return by; };
+    W.dailyLoadMonthDocs = async function (d, by) { var o = []; Object.keys(by || {}).forEach(function (k) { Object.keys(by[k]).forEach(function () { if (docs[k]) o.push(docs[k]); }); }); return o; };
+    W.dailyLoad = async function (d, k) { return d === today ? docs[k || 'me1'] || null : null; };
+    W.dailyLoadDay = async function (d) { return d === today ? [docs.kim, docs.me1] : []; };
+    var realOpen = W.dailyOpenModal; W.dailyOpenModal = async function (d) { writes.push(d); };
+    if (W.nasAppFile) W.nasAppFile.put = async function (rel) { if (/DailyReport/.test(String(rel))) { fail++; out.push('FAIL 노트 파일을 썼다 ' + rel); } return {}; };   // 앱의 다른 배경 저장은 막기만
+
+    var $ = function (s) { return D.querySelector(s); };
+    var chips = function () { return Array.prototype.filter.call(D.querySelectorAll('#cal-page .cal-note-chip'), function (x) { return !x.closest('.cal-other-month'); }); };
+    var popText = function () { return ($('#cal-day-popup-body').textContent || '').replace(/\s+/g, ' '); };
+    var pickMode = async function (i) { $('#cal-note-btn').click(); await sleep(50); $('[data-pick-dd="' + i + '"]').click(); await sleep(500); };
+    var openDay = async function () { W.closeCalDayPopup(); W.calShowDayPopup(today); await sleep(300); };
+
+    W.switchTab('calendar'); await sleep(1500);
+    var btn = $('#cal-note-btn');
+    chk(!!btn && /내 노트/.test(btn.textContent), '헤더에 노트 고르기 — 기본 `내 노트`: ' + (btn && btn.textContent));
+    chk(chips().length === 1 && /금형 협의 외 1/.test(chips()[0].textContent), '오늘 칸에 내 노트 칩 하나 — ' + chips().map(function (c) { return c.textContent; }).join('|'));
+
+    chips()[0].click(); await sleep(400);
+    chk($('#cal-day-popup-overlay').style.display === 'flex' && /금형 협의/.test(popText()) && /한 일도면 보냄|한 일 ?도면 보냄/.test(popText()) && /할 일 ?단가 회신 확인/.test(popText()) && /막힌 일 ?금형 일정 지연/.test(popText()), '칩 → 팝업에 한 일·할 일·막힌 일');
+    chk(!/김팀원|서류 접수/.test(popText()), '내 노트 모드엔 팀원 것이 없다');
+    chk($('#cal-day-popup-body [data-calnote]').getClientRects().length > 0, '팝업의 노트 칸이 화면에 보인다');
+    $('#cal-day-popup-body [data-note-write]').click(); await sleep(200);
+    chk(writes.join() === today && $('#cal-day-popup-overlay').style.display === 'none', '[노트 쓰기] → 그 날 쓰기 창, 팝업은 닫힘');
+
+    await pickMode(1);
+    chk(/팀 노트/.test(btn.textContent) && W.localStorage.getItem('gantt_cal_notes_v1') === 'team', '고르기 → 팀 노트(이 PC 기억)');
+    chk(chips().length === 1 && /2명 · /.test(chips()[0].textContent), '팀 칩 = 쓴 사람 수·이름 — ' + (chips()[0] && chips()[0].textContent));
+    await openDay();
+    var whos = Array.prototype.map.call(D.querySelectorAll('#cal-day-popup-body [data-note-who]'), function (x) { return x.getAttribute('data-note-who'); });   // 👤 는 화면에서 아이콘으로 바뀐다
+    chk(whos.join() === 'me1,kim' && /서류 접수/.test(popText()), '팀: 내 것 먼저, 팀원 것도 — ' + whos.join());
+    var day = new Date().getDay();
+    chk(day === 0 || day === 6 || /안 적은 사람 1 — 이팀원/.test(popText()), '안 적은 사람 — 이팀원');
+
+    await openDay(); $('#cal-day-popup-body [data-note-page]').click(); await sleep(500);
+    chk((D.querySelector('.tab-panel.active') || {}).id === 'tab-daily' && W._dailyView === 'day' && W._dailyTabDate === today, '[일일 노트 화면] → 그 날 일일 보기');
+    chk(/팀 월 현황/.test($('#daily-view-btn').textContent), '일일 화면의 전환 단추 `팀 월 현황` — ' + $('#daily-view-btn').textContent);
+
+    W.switchTab('calendar'); await sleep(400);
+    await pickMode(2);
+    chk(chips().length === 0 && /노트 끔/.test(btn.textContent), '끄기 → 칩 없음');
+    await openDay();
+    chk(!D.querySelector('#cal-day-popup-body [data-calnote]'), '끄면 팝업에도 노트 칸 없음');
+    W.closeCalDayPopup();
+
+    await pickMode(0);
+    W._gwState.mode = 'gw'; W.calRender(); await sleep(300);
+    chk(chips().length === 1, '그룹웨어 일정 보기에서도 노트는 겹친다');
+    W._gwState.mode = 'gantt'; W.calRender();
+
+    // 같은 달을 다시 그려도 다시 두드리지 않는다
+    var n0 = lists; W.calRender(); W.calRender(); await sleep(500);
+    chk(lists === n0, '다시 그려도 목록을 다시 안 읽음 — ' + (lists - n0));
+
+    // 못 읽으면 말하고, 끝없이 두드리지 않는다
+    W.dailyLoadMonth = async function () { lists++; throw new Error('NAS 연결 안 됨'); };
+    W._calNotesInvalidate(); lists = 0; W.calRender(); await sleep(2000);
+    chk(/NAS 연결 안 됨/.test(btn.title) && lists <= 2, '실패는 버튼 말풍선에, 반복 요청 없음 — ' + lists + '회');
+
+    var h = $('#tab-calendar .concept-header-box');
+    chk(h.getBoundingClientRect().height < 90 && h.scrollWidth <= h.clientWidth + 1, '캘린더 헤더 안 넘침 — ' + Math.round(h.getBoundingClientRect().height) + 'px ' + h.scrollWidth + '/' + h.clientWidth + ' ' + h.className);
+
+    if (SHOT) {
+      W.dailyLoadMonth = async function (d) { var by = {}; if (d.slice(0, 7) === today.slice(0, 7)) Object.keys(docs).forEach(function (k) { by[k] = {}; by[k][today] = 1; }); return by; };
+      W._calNotesInvalidate(); W.calRender(); await sleep(800);
+      if (SHOT === 'pop') { await pickMode(1); await openDay(); }
+      var g2 = D.getElementById('app-user-gate'); if (g2) g2.style.display = 'none';
+      Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
+      document.getElementById('out').style.display = 'none';
+    }
+  } catch (e) { if (e.message !== 'skip') { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); } }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>

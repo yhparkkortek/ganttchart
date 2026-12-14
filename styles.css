@@ -3730,3 +3730,18 @@ body.tab-printing-mode #tab-print-area .summary-outer-box { background:none !imp
 .pb-flash { animation: pbFlash 1.3s ease; }
 @keyframes pbFlash { 0%, 60% { box-shadow: 0 0 0 3px #ffd43b; } 100% { box-shadow: none; } }
 @media (max-width: 760px) { .pb-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pb-grid { grid-template-columns: 1fr; } }
+
+/* ══ 📔 캘린더에 겹친 일일 노트(js/113) — 2026-12-14 ══════════════════════ */
+.cal-event-chip.cal-note-chip { background:#fff3bf !important; color:#7a5c00 !important; border-left:3px solid #f0b400 !important; font-weight:bold; }
+.cal-event-chip.cal-note-chip:hover { background:#ffe066 !important; }
+.cal-note-box { border:1px solid var(--ui-cell-line, #dee2e6); border-radius:6px; margin-bottom:10px; }
+.cal-note-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; background:var(--ui-head-tint, #eef6f7); border-radius:5px 5px 0 0; font-size:12.5px; color:var(--ui-accent, #00707d); }
+.cal-note-box [data-note-body] { padding:6px 10px; max-height:240px; overflow-y:auto; font-size:12.5px; color:#333; }
+.cal-note-who { font-weight:bold; margin:6px 0 2px; cursor:pointer; color:var(--ui-accent, #00707d); }
+.cal-note-item { padding:3px 0; border-bottom:1px solid #f1f3f5; }
+.cal-note-item:last-child { border-bottom:none; }
+.cal-note-name { font-weight:bold; }
+.cal-note-part { font-size:12px; line-height:1.5; white-space:pre-line; overflow-wrap:anywhere; }
+.cal-note-part > span { display:inline-block; min-width:44px; color:#888; font-size:11px; }
+.cal-note-red, .cal-note-red > span { color:#c92a2a; }
+.cal-note-empty { color:#999; font-size:12px; padding:4px 0; }

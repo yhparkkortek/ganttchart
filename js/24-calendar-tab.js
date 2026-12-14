@@ -472,6 +472,8 @@ function calBuildDayCell(cellDate, eventsByDay, todayKey, selectedEvent, opts) {
     //    통째로 잘려 나갔다(실측: 그룹웨어 12건이면 간트 0건). 그룹웨어 일정은 어디까지나
     //    참고용이므로 내 프로젝트 업무를 밀어내면 안 된다.
     const dayEvents = (eventsByDay[key] || []).slice().sort(function(a, b) {
+        // 📔 일일 노트 칩(js/113)은 하루 하나라 맨 앞 — 업무가 많은 날에도 잘리지 않게
+        if (!!a._note !== !!b._note) return a._note ? -1 : 1;
         if (!!a._gw !== !!b._gw) return a._gw ? 1 : -1;
         return a.end - b.end;
     });
@@ -493,6 +495,7 @@ function calBuildDayCell(cellDate, eventsByDay, todayKey, selectedEvent, opts) {
 
     const chipsHtml = '<div class="cal-chips-grid ' + gridCls + '">'
         + shown.map(function(ev) {
+            if (ev._note) return window._calNoteChip ? window._calNoteChip(ev) : '';
             // 🏢 그룹웨어 일정은 간트 업무가 아니라서 행 선택(calSelectEvent)을 하면 안 된다 —
             //    별도 칩으로 그리고 클릭하면 상세만 보여준다.
             if (ev._gw) {

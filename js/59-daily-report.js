@@ -4147,7 +4147,7 @@
         if (vb) {
             vb.textContent = (window._dailyView === 'month')
                 ? '📅 ' + T('일일 보기', 'Day')
-                : '🗓️ ' + T('월 보기', 'Month');
+                : '🗓️ ' + T('팀 월 현황', 'Team month');
         }
         if (!storageReady()) {
             box.innerHTML = '<div style="padding:18px; color:#b1432f; font-size:13px;">' +
