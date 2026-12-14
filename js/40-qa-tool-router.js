@@ -121,6 +121,7 @@
         // [2026-12-14 실측] "LANDMARK 31.5 PM 누구고 최근에 무슨 이슈 있었어?" — 프로젝트 정보만 보고 '이슈 = 프로젝트 이름(Violet ADB 단종)' 이라 했다. 그 프로젝트 간트·메일에서 문제·불량 문장을 최근 순으로
         { re: /최근.{0,10}(무슨\s*)?(이슈|문제|불량|트러블)|(이슈|문제).{0,6}(최근|요즘)/, not: /jira|지라|\b[A-Z][A-Z0-9]{2,9}-\d{1,5}\b/i, id: 'qa_project_health',
           argsFrom: function (q) { return { q: q }; } },
+        { re: /(다른|어느|어떤|딴)\s*프로젝트.{0,12}(에서도?|에도|도)?\s*(써|쓰|사용|들어가)|(쓰는|사용하는|사용\s*중인)\s*(다른\s*)?프로젝트|사용처/, not: /담당자|사람|누가/, id: 'qa_part_where_used', argsFrom: function (q) { return { q: q }; } },
         { re: /라벨.{0,15}도안.{0,15}(등록|없는|안\s*된|빠진|누락)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
@@ -2127,6 +2128,13 @@
                 + '"지원 해상도 몇 개", "EDID 체크섬" 은 이걸 써라(Project list 의 패널 해상도가 아니다).',
             local: '_qaProjectResolution', pick: null,
             params: [ { name: 'q', type: 'text', max: 80, desc: '질문 그대로(모델·프로젝트 이름)' } ]
+        },
+        {
+            id: 'qa_part_where_used', mode: 'read',
+            title: '이 부품을 쓰는 프로젝트(주요자재·저장 BOM)',
+            desc: '부품 모델명(MV315QHB 등)이나 6자리 자재 코드를 팀 프로젝트 파일마다 모델 카드 주요자재·저장된 BOM 에서 찾아 쓰는 프로젝트를 돌려준다(읽기만). "이 패널 다른 프로젝트에서도 써?", "사용처" 질문.',
+            local: '_qaPartWhereUsed', pick: null,
+            params: [ { name: 'q', type: 'text', max: 120, desc: '질문 그대로(부품 이름·코드 포함)' } ]
         },
         {
             id: 'qa_mat_spec_preview', mode: 'read',

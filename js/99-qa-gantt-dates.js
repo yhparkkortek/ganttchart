@@ -136,6 +136,9 @@
         if (/해결|뭐부터|어떻게|방법|우선\s*순위|먼저\s*해야|조언|대응\s*방안|풀려면/.test(s)) return null;
         var openOnly = !!(P.openWords && P.openWords.test(s));
         var kind = openOnly ? P.kinds.find(function (k) { return k.id === 'due'; }) : P.kinds.find(function (k) { return k.re.test(s); });
+        // [2026-12-14 실측] "SHUFFLER 3.0 이번 주 마감인데 아직 시작 안 한 업무" — '시작' 에 걸려 이번 주 *시작* 업무를 냈다. 마감 + '시작 안 한' 이면 마감 업무 중 안 끝난 것
+        var notStarted = /(시작|착수)\s*(안|않|못|전)|안\s*(시작|착수)|미착수|손\s*(안|못)\s*댄/.test(s);
+        if (notStarted && /마감|끝나|due/i.test(s)) kind = P.kinds.find(function (k) { return k.id === 'due'; });
         if (!kind) return null;
         // 🧩 [2026-12-11 실측] "STELLAR 이번 주 새로 생긴 막힌 일이나 결정 요청 있어?" — 막힌 일 하나로만 읽어 0건. 둘 다 말하면 둘 다
         if ((kind.id === 'blocked' || kind.id === 'decision') && /막힌|막혔|막혀|블록|blocked/i.test(s) && /결정|요청\s*(대기|사항|건)?/.test(s))
@@ -178,7 +181,7 @@
         var upto = !!per && kind.id === 'due' && new RegExp('(' + per.re.source + ')\\s*까지', per.re.flags).test(s);
         // 👥 [2026-12-10 실측] "STELLAR 지연 업무 담당자별로 정리해줘" — 날짜순 표 하나로만 냈다. 담당자로 묶는다
         var byWho = /담당자?\s*별|사람\s*별|담당자\s*(로|기준)|by\s*owner/i.test(String(q || ''));
-        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, noOwner: noOwner, mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho, fresh: fresh };
+        return { kind: kind, period: per || null, upto: upto, open: openOnly || upto, role: role, noOwner: noOwner, notStarted: notStarted && kind.id === 'due', mine: !person && P.mine.test(s), person: person, kw: kwToks, order: order, top: top, byWho: byWho, fresh: fresh };
     };
     // 👤 [2026-12-08 실측] "임희철 담당 업무 지연된 거" — 사람 이름을 무시하고 열린 프로젝트 지연 58건을 냈다.
     //    주소록에 있는 이름 + 담당/맡은/업무 가 붙으면 그 사람 업무만(그 사람이 PM·멤버인 진행 중 프로젝트에서)
@@ -738,6 +741,40 @@
         if (s1) _allCache[k] = { at: Date.now(), src: s1 };
         return s1;
     }
+    // 🔩 [2026-12-14 실측] "STELLAR 패널 MV315QHB 다른 프로젝트에서도 써?" — Project list 만 뒤져 0건. 프로젝트 파일마다 모델 카드 주요자재·저장 BOM 에서 그 부품(모델명·6자리 코드)을 찾는다(읽기만, AI 0회)
+    window._qaPartWhereUsed = async function (args) {
+        var q = String((args && args.q) || '').trim();
+        var toks = (q.match(/[A-Za-z][A-Za-z0-9]{3,}[-A-Za-z0-9]*|(?<!\d)\d{6}(?!\d)/g) || []).filter(function (w) {
+            return !/^(stellar|shuffler|obsidian|landmark|konami|amusnet|horizon|panel|parts|project|bom|lnw|kortek|sap)$/i.test(w);
+        }).map(function (w) { return w.toLowerCase(); });
+        if (!toks.length) return { count: 0, summary: '찾을 부품 이름(모델명·6자리 코드)이 질문에 없습니다 — 예: "MV315QHB 다른 프로젝트에서도 써?"' };
+        var got = await allSourcesFor('전체 프로젝트 완료 포함');
+        var hits = [];
+        (got.srcs || []).forEach(function (src) {
+            var td = src.td || (src.open ? (window.tabData || {}) : {}), where = [];
+            (td.projectModels || []).forEach(function (m, mi) {
+                (m.materials || []).forEach(function (mt) {
+                    var t = (String(mt.description || '') + ' ' + String(mt.ktkPn || '')).toLowerCase();
+                    if (toks.some(function (w) { return t.indexOf(w) >= 0; })) where.push('주요자재 ' + (m.unitId || ('모델 #' + (mi + 1))) + ' ' + (mt.category || '') + ': ' + String(mt.description || mt.ktkPn || '').slice(0, 50));
+                });
+            });
+            var bomU = td.bomByUnit || {};
+            Object.keys(bomU).forEach(function (u) {
+                var seen = 0;
+                ((bomU[u] || {}).rows || []).forEach(function (b) {
+                    if (seen) return;
+                    var t = (String(b.IDNRK || '') + ' ' + String(b.OJTXP || '')).toLowerCase();
+                    if (toks.some(function (w) { return t.indexOf(w) >= 0; })) { seen = 1; where.push('BOM ' + u + ': ' + String(b.IDNRK || '') + ' ' + String(b.OJTXP || '').slice(0, 50)); }
+                });
+            });
+            if (where.length) hits.push({ label: srcName(src), where: where });
+        });
+        var L = ['🔩 **"' + toks.join(', ') + '"** 을(를) 쓰는 프로젝트 — ' + hits.length + '개 / 읽은 프로젝트 ' + (got.srcs || []).length + '개 (모델 카드 주요자재·저장된 BOM, AI 0회)', ''];
+        hits.forEach(function (h) { L.push('- **' + h.label + '** — ' + h.where.slice(0, 4).join(' · ') + (h.where.length > 4 ? ' 외 ' + (h.where.length - 4) : '')); });
+        if (!hits.length) L.push('- 주요자재·저장 BOM 에서 찾지 못했습니다(BOM 을 안 받은 프로젝트는 주요자재만 봅니다).');
+        if (got.note) L.push('', got.note);
+        return { count: hits.length, summary: L.join('\n') };
+    };
     async function allSourcesFor(q) {
         var P = window.QA_ALL_PROJECTS;
         var idx = [];
@@ -1358,6 +1395,7 @@
             // [2026-12-09 실측] "조익현 이번 주 마감" — 표에 'HW(조익현,조재준)' 로 보이는 업무가 빠졌다(판정은 메타 담당자 칸만 봤다). 표에 보이는 담당 이름도 같이 본다
             if (parsed.person && !(window._dailyIsPerson && window._dailyIsPerson(row, { ci: ci, meta: src.meta || {}, members3: src.members3 || [], pmFallback: true }, parsed.person))
                 && String(whoOf(row, ci, src) || '').indexOf(parsed.person) < 0) continue;
+            if (parsed.notStarted && done) continue;   // 시작 안 한 = 아직 끝나지 않은(한 일이 아닌) 업무 — 간트엔 '시작함' 상태가 따로 없다
             if (parsed.noOwner) {   // 담당 없음 — 사람 이름이 하나도 안 붙은 업무만(역할만 'ME' 처럼 남은 것·빈 것). PM 으로 넘긴 기본값(빈 구분 → PM)은 '없음' 으로 본다
                 var wn = (ci.assignee >= 0 && row[ci.assignee]) || row._담당자 ? 'x' : '';
                 if (!wn && row._담당구분 && window._dailyCatAssignee) wn = window._dailyCatAssignee(row._담당구분, src.meta || {}, src.members3 || []) || '';
@@ -1429,7 +1467,7 @@
     window._qaGanttDatesAnswer = function (parsed, now, srcs, note) {
         var P = window.QA_GANTT_DATES;
         srcs = srcs && srcs.length ? srcs : [openSrc()];
-        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + (parsed.upto ? T('까지 ', ' — by ') : ' ') : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + (parsed.role ? parsed.role + T(' 담당 ', ' ') : '') + (parsed.noOwner ? T('담당자 없는 ', 'unassigned ') : '') + (parsed.upto ? T('해야 할(끝나지 않은)', 'open') : parsed.open ? T('마감인데 끝나지 않은', 'open, due') : parsed.kind.ko) + ' ' + T('업무', 'tasks');
+        var multi = srcs.length > 1, title = (parsed.kw && parsed.kw.length ? '"' + parsed.kw.join(' ') + '" ' : '') + (parsed.period ? parsed.period.ko + (parsed.upto ? T('까지 ', ' — by ') : ' ') : '') + (parsed.mine ? T('내 ', 'my ') : '') + (parsed.person ? parsed.person + T(' 님 ', ' ') : '') + (parsed.role ? parsed.role + T(' 담당 ', ' ') : '') + (parsed.notStarted ? T('아직 안 끝난(시작 전·할 일) ', 'not started ') : '') + (parsed.noOwner ? T('담당자 없는 ', 'unassigned ') : '') + (parsed.upto ? T('해야 할(끝나지 않은)', 'open') : parsed.open ? T('마감인데 끝나지 않은', 'open, due') : parsed.kind.ko) + ' ' + T('업무', 'tasks');
         var all = [], mailSkipped = 0, range = null;
         srcs.forEach(function (src) {
             var res = window._qaGanttDatesPick(parsed, now, src);
