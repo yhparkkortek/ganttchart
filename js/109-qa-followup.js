@@ -134,6 +134,16 @@
         //    '그 자재·부품·코드·품목' 은 앞 답의 6자리 자재코드(굵게 쓴 것 먼저, 하나뿐일 때)로 바꿔 쓴다 → "131769 재고 얼마야" 는 SAP 재고 조회로
         // 🪐 [2026-12-14 실측] "SHUFFLER 4.3 JIRA 열린 이슈 중 가장 급한 거"(→ GABKH-2) 다음 "그 이슈 담당자한테 보낼 메일 초안" 이 내 이슈 카드 9장을 훑었다 —
         //    '그·이·해당 이슈' 는 앞 답의 JIRA 키(굵게 쓴 것 먼저, 하나뿐일 때)로 바꾼다
+        // 🔗 [2026-12-14 실측] "ZITRO ICONIC 고객 사양에서 휘도랑 해상도" 다음 "그 값이 PANEL 라이브러리 사양이랑 맞아?" 가 열린 STELLAR 의 값(400~450nit)으로 답했다 —
+        //    '그 값·그거·그 사양…' 으로 시작하고 프로젝트 이름(영문 대문자 낱말)이 없으면 앞 질문의 프로젝트 말(대문자 낱말 + 뒤 숫자)을 앞에 붙인다
+        var thatRef = /^\s*(그|이|저|위)\s*(값|거|것|사양|스펙|숫자|결과|내용|자료|프로젝트|모델)(이|가|은|는|을|를|도|이랑|하고)?\s/.exec(q);
+        if (thatRef && !/[A-Z][A-Za-z0-9.]{3,}/.test(q.replace(/PANEL|BOM|JIRA|SPEC|PARTS|LIBRARY/gi, ''))) {
+            var HT = window._ganttQaHistory || [], pu = '';
+            for (var ht = HT.length - 1; ht >= 0; ht--) { if (HT[ht] && HT[ht].role === 'user') { pu = String(HT[ht].text || ''); break; } }
+            var STOPW = /^(PANEL|BOM|JIRA|SPEC|PARTS|SAP|LCM|PCB|EDID|OSD|LED|USB|HDMI|MAIL|TODO|NIT|NITS)$/i;
+            var pw = (pu.match(/\b[A-Z][A-Za-z0-9]{2,}\b(\s+\d{1,2}(\.\d)?\b)?/g) || []).filter(function (w) { return !STOPW.test(w.split(/\s+/)[0]) && /^[A-Z0-9 .]+$/.test(w); });
+            if (pw.length) return { q: pw.join(' ') + ' ' + q.trim() };
+        }
         // 🏁 [2026-12-14 실측] "OBSIDIAN 27 다음 마일스톤 언제야"(→ ES End 2027-03-24) 다음 "그 단계까지 남은 내 업무" 가 열린 STELLAR 이번 주 업무를 냈다 —
         //    '그 단계·마일스톤까지' 는 앞 답의 '다음 마일스톤: X — 계획 날짜' 로 바꾸고, 앞 답이 한 프로젝트면 그 이름도 붙인다
         var msRef = /(그|이|해당|다음)\s*(단계|마일스톤|milestone)\s*(까지|전까지|전에)/i.exec(q);
