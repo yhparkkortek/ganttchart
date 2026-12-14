@@ -131,6 +131,8 @@
         { re: /(주요\s*자재|개요).{0,20}(bom).{0,15}(다른|다르|불일치|안\s*맞)|(bom).{0,20}(주요\s*자재).{0,15}(다른|다르|불일치|안\s*맞)/i, id: 'qa_mat_bom_mismatch', args: {} },
         { re: /(다른|어느|어떤|딴)\s*프로젝트.{0,12}(에서도?|에도|도)?\s*(써|쓰|사용|들어가)|(쓰는|사용하는|사용\s*중인)\s*(다른\s*)?프로젝트|사용처/, not: /담당자|사람|누가/, id: 'qa_part_where_used', argsFrom: function (q) { return { q: q }; } },
         { re: /(회의실|컨퍼런스|미팅룸).{0,12}(빈|비어|비었|남은|가능|있어|있나|가용)|(빈|비어\s*있는)\s*(회의실|방)/, not: /예약\s*해|잡아|만들|등록/, id: 'gw_free_rooms', argsFrom: function (q) { return { q: q }; } },
+        // 🏷 [2026-12-14 실측] "STELLAR TPR 라벨 몇 개고 리비전 뭐야" — 앱 자료 찾기로 가서 샘플 라벨 발행 매수(32매)를 답했다. 라벨 개수·리비전은 라벨사양서(Document)
+        { re: /라벨.{0,12}(몇\s*개|몇\s*종|개수|리비전|revision|목록|코드)/i, not: /샘플\s*라벨|매\b|발행|인쇄|발송|도안/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q + ' 라벨사양서' }; } },
         { re: /라벨.{0,15}도안.{0,15}(등록|없는|안\s*된|빠진|누락)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /(승인란|모델\s*명세서|라벨\s*사양서).{0,15}(서명|사인)|(서명|사인).{0,10}(승인란|들어갔)/, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
         { re: /체크\s*시트|check\s*sheet|(sample\s*report|샘플\s*리포트).{0,20}(불합격|합격|점검)/i, id: 'qa_doc_status', argsFrom: function (q) { return { q: q }; } },
