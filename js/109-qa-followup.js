@@ -231,6 +231,19 @@
                 }
             }
         }
+        // 📄 [2026-12-14 실측] "결재 진행 중인 내 기안 중 제일 오래된 거"(id: 224340) → "그 문서 지금 누구한테 있어?" 가 도구 설명의 예시 번호 RD3-2610-050 을 읽었다 —
+        //    '그·이·해당 문서/기안/결재' 는 앞 답의 문서번호(굵게 먼저) 하나, 없으면 id 하나로 바꿔 쓴다
+        var docRef = /^\s*(그|이|해당|위)\s*(문서|기안|결재\s*문서|결재|서류)/.exec(q);
+        if (docRef) {
+            var HMd = window._ganttQaHistory || [], txD = '';
+            for (var hd = HMd.length - 1; hd >= 0; hd--) { var md0 = HMd[hd]; if (!md0) continue; if (md0.role === 'user') break; txD = String(md0.text || '') + '\n' + txD; }
+            txD = txD.split(/\n💡|\n---/)[0];   // 같이 보면 좋은 것·조회한 것 꼬리는 빼고
+            var uq = function (a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); };
+            var dn = uq(txD.match(/\b[A-Z]{2,4}\d?-\d{4}-\d{3}\b/g) || []);
+            var di = uq((txD.match(/\bid\s*[:：]\s*(\d{5,7})\b/gi) || []).map(function (x) { return x.replace(/\D/g, ''); }));
+            if (dn.length === 1) return { q: q.replace(docRef[0], dn[0] + ' 문서').trim() };
+            if (!dn.length && di.length === 1) return { q: q.replace(docRef[0], '문서번호 없는 결재 문서 docId=' + di[0]).trim() };
+        }
         var mailRef = /^\s*(그|이|해당|위)\s*메일\s*(원문|전문|본문|내용)?/.exec(q);
         if (mailRef) {
             var HMl = window._ganttQaHistory || [], txM = [], puM = '';
