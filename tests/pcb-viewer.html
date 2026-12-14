@@ -108,6 +108,16 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var lay = D.querySelector('#bp-right [data-bp-layer]');
     ok(!!lay, '레이어 목록(상속)');
     if (lay) { lay.click(); await sleep(250); ok(/display:none/.test(await styleNow()), '레이어 끄기 → 그림에서 숨김'); }
+    // ── 윗면만 / 아랫면만 / 양면 (InteractiveHtmlBom 앞·뒤 보기) ──
+    var sideBtn = function (s) { return D.querySelector('#bp-right [data-bp-act="pcb-side"][data-side="' + s + '"]'); };
+    ok(!!sideBtn('t') && !!sideBtn('b') && !!sideBtn('all'), '윗면·아랫면·양면 단추');
+    sideBtn('b').click(); await sleep(250);
+    var offB = W._bpPartState().pl.sheets.filter(function (s) { return s.id === W._bpPartState().pl.active; })[0].layersOff || {};
+    var LG = I.measGeo().layers;
+    ok(LG.filter(function (L) { return L.side === 't'; }).every(function (L) { return offB[L.name]; }) && LG.filter(function (L) { return L.side === 'b' && !L.minor; }).every(function (L) { return !offB[L.name]; }), '아랫면만 → 윗면 레이어 꺼짐·아랫면 켜짐');
+    sideBtn('all').click(); await sleep(250);
+    var offA = W._bpPartState().pl.sheets.filter(function (s) { return s.id === W._bpPartState().pl.active; })[0].layersOff || {};
+    ok(LG.filter(function (L) { return L.side && !L.minor; }).every(function (L) { return !offA[L.name]; }), '양면 → 두 면 모두 켜짐');
     // ── ⛶ 전체 보기 ──
     W.bomPlacementMax(); await sleep(100);
     ok(D.getElementById('bomplace-box').getBoundingClientRect().width > 1300, '⛶ 전체 보기');

@@ -132,7 +132,7 @@
             { k: 'dxf',    re: /\.dxf$/i },                   // 📐 2D 도면 — js/97 이 그림(SVG)으로 (2026-12-07)
             { k: 'dwg',    re: /\.dwg$/i },
             // 🔌 [2026-12-14 사용자 요청 "PCB·회로 파일도 도면뷰어 기능 그대로"] 거버·드릴·PADS ASCII·zip — js/115 가 그림(SVG)으로, 그 뒤는 DXF 와 같은 길
-            { k: 'pcb',    re: /\.(gbr|ger|pho|art|274x|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|drl|xln|exc|drd|tap|asc|zip)$/i },                   // 📐 2D 도면 — 백엔드 /doc/dwg-dxf 가 이 PC 의 변환기로 DXF 로 바꾼 뒤 js/97
+            { k: 'pcb',    re: /\.(gbr|ger|pho|art|274x|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|stc|tsm|sts|bsm|plc|tsk|pls|bsk|crc|tsp|crs|bsp|ly\d+|dim|mil|smt|smb|sst|ssb|spt|spb|in\d+|fab|top|bot|gbx|drl|xln|exc|drd|tap|npt|cnc|asc|zip)$/i },   // ⚠️ js/115 VIEW_EXT 와 같이                   // 📐 2D 도면 — 백엔드 /doc/dwg-dxf 가 이 PC 의 변환기로 DXF 로 바꾼 뒤 js/97
             { k: 'cad',    re: /\.(pcb|sch|dsn|opj|brd|pcbdoc|schdoc|prjpcb|kicad_pcb|kicad_sch|olb|stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwf|edrw|easm|eprt)$/i }
         ],
         catGuess: [   // 파일 이름 낱말 → 분류(앞에서부터)
@@ -517,7 +517,7 @@
     // ── 🔌 PCB 고르기 — 넷·부품 (2026-12-14 사용자 요청 "net 확인·부품 선택·레이어별 보기") ──
     //    도면을 누르면(핀 찍는 중이 아닐 때) 그 자리 패드·배선의 넷 전체, 외형·번호면 그 부품을 밝게. 같은 패드를 또 누르면 부품.
     //    부품 ↔ BOM: 고른 부품 번호가 BOM 설치지점(EBORT)에 있으면 그 코드를 왼쪽 목록에서 깜박이고, 목록 코드를 고르면(초록) 그 설치지점 부품들이 밝아진다.
-    var pcbSel = null;   // { sid, net, ref, pin, refs:[] }
+    var pcbSel = null, _actEl = null;   // _actEl: 지금 누른 data-bp-act 단추(값을 단 단추용)   // { sid, net, ref, pin, refs:[] }
     var pcbRefsOfCode = function (code) {
         var it = level1(bomStore()).filter(function (x) { return x.code === code; })[0], out = [];
         if (it) it.rows.forEach(function (r) { String(r.EBORT || '').split(/[,;\s]+/).forEach(function (x) { x = x.trim(); if (x) out.push(x); }); });
@@ -634,6 +634,19 @@
         shw.layersOff = off; _dirty();
         cadBlobApply(shw); renderRight();
     };
+    // 🔌 윗면만 / 아랫면만 / 양면 (InteractiveHtmlBom 의 앞·뒤 보기를 본뜸) — 면이 있는 레이어만 바꾸고, 페이스트·패드마스터·조립도는 처음 상태 그대로
+    var layerSide = function (s) {
+        var shw = activeSheet(dataW()); if (!shw || !shw.file) return;
+        var G = _geo[fkey(shw.file)]; if (!G) return;
+        var off = {};
+        G.layers.forEach(function (L) {
+            if (L.side && L.side !== s && s !== 'all') off[L.name] = 1;
+            else if (L.side && !L.minor) { /* 켬 */ }
+            else if (L.off) off[L.name] = 1;
+        });
+        shw.layersOff = off; shw.pcbSide = s; _dirty();
+        cadBlobApply(shw); renderRight();
+    };
     // ── 🔍 문자 찾기 · ⌖ 커서 좌표 · ◐ 검은 배경 · 🖼 그림 저장 (2026-12-07 사용자 요청 "DWG 문자 검색 — 한번에 모두") ──
     var cadExtraHtml = function (sh, k) {
         var F = ST.find || {};
@@ -661,6 +674,9 @@
         return '<div style="flex-basis:100%; display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:4px;">'
             + '<input id="bp-pcb-q" type="text" list="bp-pcb-dl" placeholder="' + _esc(_t('넷·부품 번호', 'Net / ref')) + '" title="' + _esc(_t('넷 이름이나 부품 번호(R19…)를 넣고 Enter — 밝게 하고 그 자리로', 'Type a net or ref and press Enter')) + '" style="' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' width:140px;">'
             + '<datalist id="bp-pcb-dl">' + names.slice(0, 4000).map(function (n) { return '<option value="' + _esc(n) + '">'; }).join('') + '</datalist>'
+            + ((_geo[k] && _geo[k].layers || []).some(function (L) { return L.side; }) ? ['t', 'b', 'all'].map(function (s) {
+                return '<button data-bp-act="pcb-side" data-side="' + s + '" title="' + _esc(_t('면이 있는 레이어(동박·실크·마스크·부품)를 이 면만 켭니다', 'Show this side\'s layers only')) + '" style="' + PILL(sh.pcbSide === s) + '">' + _esc(s === 't' ? _t('윗면', 'Top') : s === 'b' ? _t('아랫면', 'Bottom') : _t('양면', 'Both')) + '</button>';
+            }).join('') : '')
             + (info.parts ? '<button data-bp-act="pcb-autopin" title="' + _esc(_t('BOM 설치지점(R1, C3…)을 도면의 부품 위치에 맞춰 코드 핀을 한 번에 찍습니다', 'Place BOM code pins at the install-point parts')) + '" style="' + BTN() + '">🎯 ' + _esc(_t('설치지점으로 핀', 'Pins from install pts')) + '</button>' : '')
             + '<span id="bp-pcbsel" style="font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;"></span></div>';
     };
@@ -2527,7 +2543,7 @@
             if (ST.meas.on && t.closest('#bp-canvas') && measGeo(activeSheet())) { measClick(ev); return; }
             if (t.matches && t.matches('img.bp-img')) { if (!ST.armed && !ST.armPt && pcbClick(ev)) return; placeAt(ev); return; }
             if ((a = t.closest('[data-bp-act="unit-pick"]'))) { unitPick(a, ev); return; }
-            if ((a = t.closest('[data-bp-act]'))) act(a.getAttribute('data-bp-act'));
+            if ((a = t.closest('[data-bp-act]'))) { _actEl = a; act(a.getAttribute('data-bp-act')); _actEl = null; }
         });
         box.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('[data-bp-cand-cat]')) ev.preventDefault(); }, true);
         box.addEventListener('contextmenu', function (ev) {   // 🏷 칩 오른쪽 클릭 = 숨기기/지정 지우기 (2D 핀 · 3D 칩)
@@ -2650,6 +2666,7 @@
         if (a === 'part-sap') { partSapBom(); return; }
         if (a === 'pcb-clear') { pcbSel = null; pcbRefresh(activeSheet()); return; }
         if (a === 'pcb-autopin') { pcbAutoPin(); return; }
+        if (a === 'pcb-side') { if (_actEl) layerSide(_actEl.getAttribute('data-side')); return; }
         if (EXT && /^(upload|auto|auto-add|auto-all|sheet-del)$/.test(a)) { roBlock(); return; }
         var d = data(), sh = activeSheet(d);
         if (a === 'upload') { var fi = document.getElementById('bp-file'); if (fi) fi.click(); return; }

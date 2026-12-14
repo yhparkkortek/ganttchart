@@ -22,6 +22,7 @@
 - **거버 RS-274X** — FS/MO/AD/AM 매크로/G36-37/LPC/G74-75, X2 `TF.FileFunction` 이 이름보다 먼저. 층 이름 규칙 `PCB_LAYER_KINDS`(데이터):
   Altium·KiCad 확장자 + 사내 PADS 출력(`tp/bp` 동박 · `ts/bs` 마스크 · `tm/bm` 실크 · `l2(gnd)` 안쪽 · `drill.pho` 드릴 도면,
   옛 출력 `art01`=윗면·가장 큰 번호=아랫면·`sst/ssb/sm/dd/adt` + 날짜 꼬리). 빈 파일(.APR_LIB)은 건너뜀, 패드마스터·페이스트·조립도는 꺼진 채.
+  그래도 못 가린 이름은 `PCB_LAYER_NAME_RULES`(tracespace whats-that-gerber 표에서 옮김, MIT — Eagle·OrCAD·gEDA·DipTrace·OSH Park·Altium 기구층).
 - **Excellon 드릴** — 머리(M48) 없는 사내 `nc.drl` 도: 공구 지름 < 0.2 면 인치, 앞자리 0 이 있으면 LZ(2.4) 로 스스로 판단.
 - **PADS ASCII (.asc)** — BASIC 단위 = 1/38100 mil. 데칼(외형·단자·패드 스택 R/S/OF/RF)·부품 배치(면·회전)·`*ROUTE*` 핀쌍 → 핀마다 넷, 배선에 넷, 비아 크기는 `*VIA*`.
 - **좌표 파일**(Altium Pick Place·KiCad pos CSV, mil/mm) → 부품 위치·번호 층. **넷리스트**(Protel `.NET`, PADS `*SIGNAL*`) → 부품 핀에 넷.
@@ -34,13 +35,14 @@
 - 아래 줄에 넷 이름·핀 목록 / 부품 번호·종류·면·회전·핀별 넷 / **BOM 설치지점(EBORT)에 그 번호가 있는 코드**(왼쪽 목록에서 깜박임).
 - 넷·부품 찾기 칸(자동완성) — Enter 면 밝히고 그 자리로.
 - 왼쪽 BOM 코드를 고르면(초록) 그 코드의 **설치지점 부품들**이 밝아진다.
+- **윗면 · 아랫면 · 양면** 단추(InteractiveHtmlBom 의 앞/뒤 보기) — 면이 있는 레이어만 바꾼다, 거울 뒤집기는 없음(`sheet.pcbSide`).
 - **🎯 설치지점으로 핀** — 부품 위치가 있는 자료(PADS·좌표 파일)면 BOM 설치지점마다 그 부품 자리에 코드 핀을 한 번에(남은 수량까지만, 도면에 없는 번호는 셈만).
 - **거버의 넷**은 파일에 없다 → 같은 층에서 닿은 동박끼리 + 도금 구멍이 층을 잇는 **근사 연결**("이어진 동박")로 묶는다.
   ⚠️ 음각(LPC)·간격은 안 보므로 붙어 그려진 동박은 실제로 떨어져 있어도 하나로 묶일 수 있다. 넷리스트를 같이 올리면 부품 핀엔 진짜 넷 이름.
 
 ## 검증
-- `node tests/pcb-viewer.test.js` **55/55** — 거버·드릴(사내 머리 없는 것 포함)·PADS 데칼/핀/넷·좌표 파일·넷리스트·동박 연결·고르기·옛 PADS 이름.
-- `tests/pcb-viewer.html` **42/42**(headless 크롬, 진짜 앱 iframe) — PARTS 🔍 → 도면뷰어 부품 모드 → 상속 단추 · 패드 누르기 = 넷 → 또 누르기 = 부품 + BOM 코드 ·
+- `node tests/pcb-viewer.test.js` **56/56** — 거버·드릴(사내 머리 없는 것 포함)·PADS 데칼/핀/넷·좌표 파일·넷리스트·동박 연결·고르기·옛 PADS 이름.
+- `tests/pcb-viewer.html` **45/45**(headless 크롬, 진짜 앱 iframe) — PARTS 🔍 → 도면뷰어 부품 모드 → 상속 단추 · 패드 누르기 = 넷 → 또 누르기 = 부품 + BOM 코드 ·
   찾기 칸 · BOM 코드 → 설치지점 밝게 · 🎯 핀 2개 · 레이어 끄기 · ⛶ · NAS `BOARD VIEW` 저장 · 거버 zip 동박 · `.pcb` = 연결 프로그램 ·
   일일 노트 창이 열려 있어도 뷰어에 놓은 파일은 뷰어로. 가짜는 라이브러리 읽기·NAS 받기/쓰기·연결 프로그램·노트 NAS 경계뿐. `?shot=<파일 이름>` = 화면 캡처용.
 - 회귀: `tests/bom-placement.html` 214/214 · `tests/bom-placement-other-project.html` 37/37.
@@ -53,3 +55,6 @@
 
 ## 끄기
 `localStorage.gantt_pcbv_off = '1'` — PARTS 의 🔍·🧩 단추가 안 나온다(도면뷰어 자체는 그대로).
+
+## 🔭 오픈소스 조사 (2026-12-14)
+후보·판정·안 들인 이유는 `docs/opensource-synergy-review.md` 맨 아래 "회로·PCB 뷰어 쪽" 절.

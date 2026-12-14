@@ -102,6 +102,14 @@ ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어�
     const gb = F['board-F_Cu.gbr'].replace(/%TF[^%]*%/g, '');
     const old = await ctx._pcbSheetToDxfLike(['art01.pho', 'art02.pho', 'art04.pho', 'sst0126.pho', 'ssb0229.pho', 'sm0228.pho', 'dd0124.pho', 'adt27.pho'].map(n => ({ name: n, u8: Buffer.from(gb) })));
     const nm = old.layers.map(l => l.name).join(' | ');
+    // 다른 CAD 이름 규칙(tracespace whats-that-gerber 표, MIT) — LAYER_KINDS 가 못 가린 것만
+    const cad = { 'board.stc': '윗면 솔더마스크', 'board.plc': '윗면 실크', 'board.sol': '아랫면 동박', 'board.ly2': '안쪽 동박', 'board.dim': '외곽',
+        'board.smb': '아랫면 솔더마스크', 'board.sst': '윗면 실크', 'board.spt': '윗면 페이스트', 'board.in3': '안쪽 동박',
+        'proj_copper_bottom.gbr': '아랫면 동박', 'proj_soldermask_top.gbr': '윗면 솔더마스크', 'proj.topsilk.gbr': '윗면 실크', 'board.bottompaste.gbr': '아랫면 페이스트',
+        'proj.boardoutline.ger': '외곽', 'proj-Mechanical 1.gbr': '외곽', 'board.GTL': '윗면 동박', 'board.GKO': '외곽' };
+    const cr = await ctx._pcbSheetToDxfLike(Object.keys(cad).map(n => ({ name: n, u8: Buffer.from(gb) })));
+    const bad = Object.keys(cad).filter(n => !cr.layers.some(l => l.name === cad[n] + ' · ' + n));
+    ok(!bad.length, '다른 CAD 거버 이름 ' + Object.keys(cad).length + '종 분류' + (bad.length ? ' — 틀림: ' + bad.map(n => n + '→' + (cr.layers.find(l => l.name.endsWith(' · ' + n)) || {}).name).join(', ') : ''));
     ok(/윗면 동박 · art01/.test(nm) && /아랫면 동박 · art04/.test(nm) && /안쪽 동박 · art02/.test(nm), '옛 PADS art 번호 → 윗면·안쪽·아랫면 (' + nm + ')');
     ok(/윗면 실크 · sst0126/.test(nm) && /아랫면 실크 · ssb0229/.test(nm) && /솔더마스크 · sm0228/.test(nm) && /드릴 도면 · dd0124/.test(nm) && /조립도 · adt27/.test(nm), '옛 PADS 실크·마스크·드릴 도면·조립도');
     const res = await ctx._pcbSheetToDxfLike([{ name: 'board.asc', u8: Buffer.from(F['board.asc']) }]);

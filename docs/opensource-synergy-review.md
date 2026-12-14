@@ -200,3 +200,23 @@ README 의 "피드백으로 재학습" 은 **코드가 없다**(정적 모델 + 
 | 한국어 임베딩 — [dragonkue/multilingual-e5-small-ko](https://huggingface.co/dragonkue/multilingual-e5-small-ko)(118M·dim 384·Apache, Ko 평균 NDCG 0.689) · KoEn-E5-Tiny 37M · [HiEmbed_base_onnx](https://huggingface.co/InSpaceAI/HiEmbed_base_onnx_v1)(한컴, Apache) | CPU 수치 없음. 모델이지 코드가 아님 | 🟡 **Tier B(보류)** — 쓸 자리는 하나: 접어 둔 Phase 9 군집 감지를 **AI 호출 0회**(로컬 임베딩 + 코사인)로 되살릴 때. 형제 모델 구별엔 못 쓴다(같은 어휘) | 미분류 묶기 |
 
 **결론**: 코드로 들여올 것은 **mail-parser-reply 하나**(백엔드, 선택), 생각으로 들여온 것은 **JWZ 두 헤더**(이미 구현)와 **교정→발신자 규칙 승격**(다음). 한국어 형태소·임베딩은 지금 문제(형제 모델 구별)에 효과가 없어 보류.
+
+---
+
+## 🔌 (2026-12-14, 사용자 요청 "이 파트에 필요한 좋은 오픈소스 찾아서 보완") 회로·PCB 뷰어 쪽 GitHub 조사
+
+실측 기준: `gh api` 로 저장소 정보·README·소스를 직접 읽음(2026-12-14). 대상은 js/115(거버·드릴·PADS → 도면뷰어 js/94).
+
+| 후보 | 실측 | 판정 | 한 일 |
+|---|---|---|---|
+| [tracespace/tracespace](https://github.com/tracespace/tracespace) 958★ MIT — 거버·드릴 → 실물 같은 보드 SVG(pcb-stackup v4) | **작가가 무기한 중단 선언**(v5 사실상 종료, v4 는 남겨 둠). v4 는 Node 스트림 기반이라 번들러 없는 이 앱에선 esm.sh 폴리필에 기대야 한다 | 🟡 렌더러는 **보류** — 브라우저에서 내려받아 돌려 보는 시험이 이번 세션 권한 확인에서 막혀 실제로 못 돌려 봤다. 확인 없이 붙이지 않는다 | ✅ **표만 가져옴**: `whats-that-gerber/lib/layer-types.js` 의 CAD 별 거버 이름 규칙(Eagle 구·CAM·OSH Park·PCBNG · OrCAD · gEDA · DipTrace · Altium 기구층)을 js/115 `PCB_LAYER_NAME_RULES`(데이터)로 옮겨 적음 — 코드는 안 가져옴, 출처·라이선스 주석. `LAYER_KINDS` 가 못 가린 이름만 본다. 확장자도 js/115 `VIEW_EXT`·js/94 `pcb` 종류에 같이 |
+| [openscopeproject/InteractiveHtmlBom](https://github.com/openscopeproject/InteractiveHtmlBom) 4.7k★ MIT — KiCad·EasyEDA·Eagle·Allegro 플러그인(파이썬) | PCB 편집기 안에서 도는 플러그인이라 직접은 못 쓴다 | ✅ **생각만** — BOM 줄 ↔ 보드 부품 밝히기·넷 밝히기는 이미 같은 방식(js/94 `pcbSel`). **앞/뒤 보기**를 가져옴 | 도면뷰어 PCB 줄에 `윗면 · 아랫면 · 양면` (면이 있는 레이어만 바꾸고 페이스트·패드마스터·조립도는 처음 상태, `sheet.pcbSide`). ⚠️ iBOM 처럼 아랫면을 **거울로 뒤집지는 않는다**(핀·치수 좌표 계약이 늘 같은 방향이라) |
+| [theacodes/kicanvas](https://github.com/theacodes/kicanvas) 1.2k★ MIT — KiCad `.kicad_pcb/.kicad_sch` 웹 뷰어 | 웹 컴포넌트. NAS `1.GAME` 조사에서 **KiCad 파일이 한 개도 없었다**(PADS·OrCAD·Altium 출력뿐) | ⏸ 필요해지면 — 회로도 뷰어로는 가장 좋은 후보지만 지금 회사 파일엔 쓸 곳이 없다 | — |
+| [SunboX/altium-toolkit](https://github.com/SunboX/altium-toolkit) 14★ — 네이티브 Altium `.SchDoc/.PcbDoc` 를 브라우저에서 읽고 SVG 로 | **GPL-3.0-or-later**(상용 라이선스 별도), 2026-05 생성·활발, 별 적음 | ⚠️ **도입 전 사람 결정 필요** — Altium 원본 회로도를 연결 프로그램 없이 볼 수 있는 유일한 후보지만, 라이선스(공개 저장소에서 불러 쓰는 형태)와 성숙도를 판단해야 한다 | — |
+| [OpenBoardView/OpenBoardView](https://github.com/OpenBoardView/OpenBoardView) 2.0k★ — 수리용 보드뷰(.brd/.bdv/.fz…) 네이티브 프로그램 | C++ 데스크톱. PADS `.pcb` 는 안 읽는다 | ❌ 앱에 못 넣음 — 보드뷰 파일을 받으면 **연결 프로그램 후보** | — |
+| [firechip/pads-layout-parser](https://github.com/firechip/pads-layout-parser) 4★ — PADS ASCII 넷리스트 파서 | 넷리스트만, 별 적음 | ❌ js/115 가 이미 데칼·배치·넷·배선까지 읽는다 | — |
+| [SunboX/gerber-toolkit](https://github.com/SunboX/gerber-toolkit)·kicad-toolkit 2★ | 같은 작가, GPL | ❌ | — |
+
+**결론**: 들여온 것은 **거버 이름 표(tracespace, MIT — 데이터만)** 와 **앞/뒤 보기(iBOM — 생각만)**. 렌더러·파서 라이브러리는 들이지 않았다 —
+tracespace 는 작가가 손을 놓았고 실제로 돌려 볼 수 없었으며, altium-toolkit 은 라이선스를 사람이 정해야 한다.
+검증 `node tests/pcb-viewer.test.js` 56/56(이름 규칙 17종 — 표를 끄면 실패하는 것까지 확인) · `tests/pcb-viewer.html` 45/45 · bom-placement 214/214 · other-project 37/37.

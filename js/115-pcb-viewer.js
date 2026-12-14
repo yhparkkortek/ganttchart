@@ -40,11 +40,25 @@
         { k: 'padmst',  ko: '패드 마스터', en: 'Pad master', c: '#8a8f96', re: /\.(gpt|gpb)$/i, ff: /^Pads/i, z: 1, op: .6, off: true },
         { k: 'other',   ko: '기타 거버',     en: 'Other gerber',   c: '#b07cd8', re: /\.(gbr|ger|pho|art|gtm|gbm|274x)$/i, ff: /./, z: 4 }
     ];
-    var GERBER_EXT = /\.(gbr|ger|pho|art|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol)$/i;
-    var DRILL_EXT = /\.(drl|xln|exc|drd|nc|tap)$/i;
+    var GERBER_EXT = /\.(gbr|ger|pho|art|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|stc|tsm|sts|bsm|plc|tsk|pls|bsk|crc|tsp|crs|bsp|ly\d+|dim|mil|smt|smb|sst|ssb|spt|spb|in\d+|fab|top|bot|gbx)$/i;
+    var DRILL_EXT = /\.(drl|xln|exc|drd|nc|tap|npt|cnc)$/i;
     var NATIVE_ONLY = /\.(pcb|sch|pcbdoc|schdoc|prjpcb|brd|dsn|kicad_pcb|kicad_sch|max|opj|olb|dra|psm|cce)$/i;   // 브라우저가 못 읽는 원본
-    var VIEW_EXT = /\.(dxf|asc|zip|gbr|ger|pho|art|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|drl|xln|exc|drd|nc|tap)$/i;
+    var VIEW_EXT = /\.(dxf|asc|zip|gbr|ger|pho|art|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|stc|tsm|sts|bsm|plc|tsk|pls|bsk|crc|tsp|crs|bsp|ly\d+|dim|mil|smt|smb|sst|ssb|spt|spb|in\d+|fab|top|bot|gbx|drl|xln|exc|drd|nc|tap|npt|cnc)$/i;   // ⚠️ js/94 kindOf 의 'pcb' 정규식도 같이
 
+    // 🔤 다른 CAD 의 거버 이름 규칙 — tracespace whats-that-gerber(layer-types.js, MIT © 2015-present Michael Cousins and contributors) 의
+    //    표를 옮겨 적었다(코드는 안 가져옴). 위 LAYER_KINDS 가 못 가렸을 때만 본다 — Eagle(구·CAM·OSH Park·PCBNG)·OrCAD·gEDA·DipTrace·Altium 기구층.
+    var NAME_RULES = window.PCB_LAYER_NAME_RULES = window.PCB_LAYER_NAME_RULES || [
+        { k: 'tcu',     re: /\.(cmp|top)$|toplayer\.ger$|(^|[\/_. -])top\.\w+$|copper_top|top_copper|top copper/i },
+        { k: 'bcu',     re: /\.(sol|bot)$|bottomlayer\.ger$|(^|[\/_. -])bottom\.\w+$|copper_bottom|bottom_copper|bottom copper/i },
+        { k: 'tmask',   re: /\.(stc|tsm|smt)$|topsoldermask\.ger$|topmask\.\w+$|soldermask_top|top_mask|top solder resist/i },
+        { k: 'bmask',   re: /\.(sts|bsm|smb)$|bottomsoldermask\.ger$|bottommask\.\w+$|soldermask_bottom|bottom_mask|bottom solder resist/i },
+        { k: 'tsilk',   re: /\.(plc|tsk|sst)$|topsilkscreen\.ger$|topsilk\.\w+$|silkscreen_top|top_silk|top silk screen/i },
+        { k: 'bsilk',   re: /\.(pls|bsk|ssb)$|bottomsilkscreen\.ger$|bottomsilk\.\w+$|silkscreen_bottom|bottom_silk|bottom silk screen/i },
+        { k: 'tpaste',  re: /\.(crc|tsp|spt)$|tcream\.ger$|toppaste\.\w+$|solderpaste_top|top_paste/i },
+        { k: 'bpaste',  re: /\.(crs|bsp|spb)$|bcream\.ger$|bottompaste\.\w+$|solderpaste_bottom|bottom_paste/i },
+        { k: 'inner',   re: /\.(ly\d+|in\d+)$|internalplane\d+\.ger$|in(ner)?\d+[._]cu/i },
+        { k: 'outline', re: /\.(dim|mil|fab)$|boardoutline|(^|[\/_. -])profile|mechanical ?\d+/i }
+    ];
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
     var _esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
     var f4 = function (v) { return (Math.round(v * 1e4) / 1e4).toString(); };
@@ -638,7 +652,7 @@
         layers.forEach(function (l, li) { l.prims.forEach(function (p) { if (p.net || p.ref) info.hits.push({ p: p, l: l.name, li: li }); }); });
         return { svg: svg, n: n, skipped: {}, w: W, h: H, geo: { minX: minX, minY: minY, w: w, h: h, units: 'mm' },
             snap: new Float64Array(snapA), snapL: new Uint16Array(snapLA), circles: circles, closed: closed,
-            layers: layers.map(function (l) { return { name: l.name, n: l.prims.length, color: l.color, off: !!l.off }; }), texts: texts, pcb: info };
+            layers: layers.map(function (l) { return { name: l.name, n: l.prims.length, color: l.color, off: !!l.off, side: l.side || '', minor: !!l.minor }; }), texts: texts, pcb: info };
     };
     window._pcbBuildDxfLike = buildDxfLike;
 
@@ -657,7 +671,11 @@
     var layerKindOf = function (name, fn, kind) {
         if (kind === 'drill') return LAYER_KINDS.filter(function (k) { return k.k === 'drill'; })[0];
         if (fn) { var hit = LAYER_KINDS.filter(function (k) { return k.k !== 'other' && k.ff.test(fn); })[0]; if (hit) return hit; }
-        return LAYER_KINDS.filter(function (k) { return k.re.test(name); })[0] || LAYER_KINDS[LAYER_KINDS.length - 1];
+        var hit2 = LAYER_KINDS.filter(function (k) { return k.k !== 'other' && k.re.test(name); })[0];
+        if (hit2) return hit2;
+        var nr = NAME_RULES.filter(function (r) { return r.re.test(name); })[0];
+        if (nr) { var kk = LAYER_KINDS.filter(function (k) { return k.k === nr.k; })[0]; if (kk) return kk; }
+        return LAYER_KINDS[LAYER_KINDS.length - 1];
     };
     var getZip = async function () {
         if (window.JSZip) return window.JSZip;
@@ -705,7 +723,9 @@
             var COL = { board: '#f2f2f2', text: '#e0e0e0', via: '#c9a227', rft: '#f5f5f5', rfb: '#d0c060', olt: '#f5f5f5', olb: '#d0c060', pdt: '#d9534f', pdb: '#4a7fd6' };
             var ls = pr.layers.map(function (L, li) {
                 var col = COL[L.key] || (/^l\d/.test(L.key) ? PALETTE[(+L.key.slice(1) - 1 + 8) % PALETTE.length] : '#9aa0a6');
-                return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, op: /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb' };
+                var lnN = /^l(\d+)$/.exec(L.key), lmax = 0; pr.layers.forEach(function (x) { var m2 = /^l(\d+)$/.exec(x.key); if (m2) lmax = Math.max(lmax, +m2[1]); });
+                var side = /t$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 't' : /b$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 'b' : lnN ? (+lnN[1] === 1 ? 't' : +lnN[1] === lmax && lmax > 1 ? 'b' : '') : '';
+                return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, op: /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
             });
             var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, nets: pr.nets });
             var sk = []; if (pr.partsNoDecal) sk.push(_t('모양 없는 부품 ', 'parts without decal ') + pr.partsNoDecal);
@@ -724,7 +744,8 @@
                 if (!r.prims.length) return;
                 var lk = layerKindOf(g.it.name, r.fn, g.kind), an = !r.fn && artNo(g.it.name);
                 if (an) lk = an === 1 ? KBY.tcu : an === artMax ? KBY.bcu : KBY.inner;   // 옛 PADS 출력: art01 윗면 · 가장 큰 번호 아랫면 · 사이는 안쪽
-                ls2.push({ name: _t(lk.ko, lk.en) + ' · ' + g.it.name, kind: lk.k, color: lk.c, op: lk.op || 0.85, prims: r.prims, bbox: r.bbox, z: lk.z, off: !!lk.off, copper: /^(tcu|bcu|inner)$/.test(lk.k) });
+                ls2.push({ name: _t(lk.ko, lk.en) + ' · ' + g.it.name, kind: lk.k, color: lk.c, op: lk.op || 0.85, prims: r.prims, bbox: r.bbox, z: lk.z, off: !!lk.off, copper: /^(tcu|bcu|inner)$/.test(lk.k),
+                    side: /^t(cu|silk|mask|paste)$|^assy$/.test(lk.k) ? 't' : /^b(cu|silk|mask|paste)$/.test(lk.k) ? 'b' : '', minor: /paste|padmst|assy|drilldwg/.test(lk.k) });
                 Object.keys(r.skipped || {}).forEach(function (k) { skipped[k] = (skipped[k] || 0) + r.skipped[k]; });
             } catch (e) { skipped[g.it.name] = e.message; }
         });
@@ -732,7 +753,7 @@
         var con = connectivity(ls2);
         var info = { src: 'gerber', connectivity: con, parts: null, nets: null };
         if (pnp) {
-            var pt = { name: _t('부품 위치(좌표 파일) 윗면', 'Parts (P&P) top'), color: '#ffd43b', op: 0.95, prims: [], bbox: null, z: 11 }, pb = { name: _t('부품 위치(좌표 파일) 아랫면', 'Parts (P&P) bottom'), color: '#74c0fc', op: 0.95, prims: [], bbox: null, z: 11, off: true };
+            var pt = { name: _t('부품 위치(좌표 파일) 윗면', 'Parts (P&P) top'), color: '#ffd43b', op: 0.95, prims: [], bbox: null, z: 11, side: 't' }, pb = { name: _t('부품 위치(좌표 파일) 아랫면', 'Parts (P&P) bottom'), color: '#74c0fc', op: 0.95, prims: [], bbox: null, z: 11, off: true, side: 'b' };
             Object.keys(pnp.parts).forEach(function (rf) { var q = pnp.parts[rf]; (q.side === 'bottom' ? pb : pt).prims.push({ t: 'mark', x: q.x, y: q.y, txt: rf, ref: rf }); });
             [pt, pb].forEach(function (L) { if (L.prims.length) { var mn = [1e18, 1e18, -1e18, -1e18]; L.prims.forEach(function (p) { mn[0] = Math.min(mn[0], p.x); mn[1] = Math.min(mn[1], p.y); mn[2] = Math.max(mn[2], p.x); mn[3] = Math.max(mn[3], p.y); }); L.bbox = mn; ls2.push(L); } });
             info.parts = pnp.parts;
