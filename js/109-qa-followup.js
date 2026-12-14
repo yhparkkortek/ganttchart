@@ -11,7 +11,7 @@
     var T = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
     window.QA_FOLLOWUP = window.QA_FOLLOWUP || {
         // 앞 답을 가리키는 말
-        ref: /(그\s*중(에서|에)?|이\s*중(에서|에)?|위\s*(표|목록|결과|답|리스트)(에서|중에?|의)?|방금\s*(표|목록|답|결과)?(에서|중에?)?|앞\s*(표|목록|답)(에서|중에?)?|목록에서|표에서)/,
+        ref: /(그\s*(결재|문서|메일|이슈|업무|목록|자재|부품)\s*(들\s*)?중(에서|에)?|그\s*중(에서|에)?|이\s*중(에서|에)?|위\s*(표|목록|결과|답|리스트)(에서|중에?|의)?|방금\s*(표|목록|답|결과)?(에서|중에?)?|앞\s*(표|목록|답)(에서|중에?)?|목록에서|표에서)/,
         // 걸러 보이기(그 줄들만)
         only: /(것|거|건|줄|업무|이슈)?\s*만\s*(보여\s*줘|추려\s*줘|골라\s*줘|줘|알려\s*줘)?\s*[?？.]?\s*$|만\s*(남겨|필터)/,
         ord: { '첫': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 },
@@ -612,6 +612,26 @@
             // 🧠 [2026-12-11 실측] "그 중 고객 관련된 것만" — 글자가 그대로 든 줄이 없다고 끝났다. 뜻으로 골라야 하니 앞 답 줄을 붙여 AI 가 고르게(추론 — 도구 안 부름)
             // 뜻으로 가르는 말(고객·사내·외부·품질·급한·중요…)은 글자가 든 줄 하나만 집으면 틀린다(실측: '고객' 이 글자로 든 한 줄만 나옴) — 처음부터 뜻으로
             if (/고객|바이어|사내|외부|협력사|업체|품질|신뢰성|일정|비용|원가|급한|중요|위험|이슈|문제/.test(terms.join(' ')) && hit.length !== rows.length) hit = [];
+            // 🧩 [2026-12-14 실측] "STELLAR 그 결재 중 이 프로젝트 관련된 것만" — 결재 대기 2건(Customer Approval Sheet 133495·133364)을 두고 STELLAR 결재 20건을 새로 검색했다.
+            //    '이 프로젝트·<프로젝트> 관련' 이면 줄의 6자리 자재 코드가 열린 프로젝트 BOM 에 있는지 + 프로젝트 이름 낱말로 가른다(AI 0회)
+            if (/(이|그|우리)\s*프로젝트|관련/.test(q) && rows.some(function (r) { return /\b\d{6}\b/.test(r.text); })) {
+                var td9 = window.tabData || {}, bomC = {}, pm9 = window.projectMeta || {};
+                Object.keys(td9.bomByUnit || {}).forEach(function (u) { var st = td9.bomByUnit[u] || {}; (st.rows || []).forEach(function (b) { var c = String(b.IDNRK || b.code || b.idnrk || b.matnr || '').replace(/^0+/, ''); if (/^\d{6}$/.test(c)) bomC[c] = u || 1; }); });
+                (((td9.bom || {}).rows) || []).forEach(function (b) { var c = String(b.IDNRK || b.code || b.idnrk || '').replace(/^0+/, ''); if (/^\d{6}$/.test(c)) bomC[c] = bomC[c] || 1; });
+                var pw = String((pm9.프로젝트명 || '') + ' ' + (window.currentDriveFileName || '')).toLowerCase().split(/[^a-z0-9가-힣]+/).filter(function (w) { return w.length >= 4 && !/^(lnw|json|mvd|tvd|tpr)$/.test(w); });
+                if (Object.keys(bomC).length) {
+                    var rel = [], why = [];
+                    rows.forEach(function (r) {
+                        var t = r.text.toLowerCase(), cs = (r.text.match(/\b\d{6}\b/g) || []).filter(function (c) { return bomC[c]; }), nw = pw.filter(function (w) { return t.indexOf(w) >= 0; });
+                        if (cs.length || nw.length) { rel.push(r); why.push(cs.length ? 'BOM 코드 ' + cs.join(',') : '이름 ' + nw[0]); }
+                    });
+                    var Lp = ['🧩 **' + T('앞 답에서 이 프로젝트(' + (pm9.프로젝트명 || window.currentDriveFileName || '') + ') 관련 줄만', 'Rows related to this project') + '** — ' + rel.length + T('건 / ' + rows.length + '건', ' of ' + rows.length), ''];
+                    rel.forEach(function (r, k) { Lp.push((k + 1) + '. ' + String(r.text).replace(/\s+/g, ' ').slice(0, 200) + ' — ' + why[k]); });
+                    if (!rel.length) Lp.push(T('앞 답 줄의 6자리 자재 코드가 이 프로젝트 BOM 에 없고, 프로젝트 이름도 들어 있지 않습니다 — 관련 없는 것으로 봅니다.', 'None match this project BOM or name.'));
+                    Lp.push('', T('_(열린 프로젝트의 저장된 BOM 코드와 이름으로 골랐습니다 — AI 호출 0회)_', '_(Matched by saved BOM codes — no AI call)_'));
+                    return { local: Lp.join('\n') };
+                }
+            }
             //    (질문으로 다시 넘기면 붙인 줄의 말이 다른 길(SAP 납품 등)에 걸린다 — 실측. 그래서 AI 를 여기서 한 번만 직접 부른다)
             if (!hit.length) return { aiFilter: { terms: terms, rows: rows.slice(0, 40).map(function (r) { return String(r.text).slice(0, 240); }) } };
             var L = ['🔗 **' + T('앞 답에서 "' + terms.join(' ') + '" 줄만', 'Rows with "' + terms.join(' ') + '"') + '** — ' + hit.length + T('건 / ' + rows.length + '건', ' of ' + rows.length), ''];
