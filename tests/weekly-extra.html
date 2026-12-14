@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📋➕ 주간 정리의 내 노트·이슈 카드 (js/114)</title></head><body style="margin:0">
+<!-- 📋 [2026-12-14] 진짜 kortek_pm.html · 진짜 js/20 주간 화면·PPT · 진짜 js/114 · 진짜 카드 요약(js/88 wbSummaries) · 진짜 PptxGenJS.
+     가짜는 경계뿐: 계정·노트 파일(`dailyEnsureIdentity`·`dailyLoadMonth`·`dailyLoad`), 카드 파일(`nasAppFile`), 업무 훑기(`dailyScanMyProjects`),
+     PPT 색 고르기 창·파일 받기(`_showPptColorChoiceModal`·`writeFile`). AI 키 없이 돈다. 프로젝트 이름·내용은 전부 합성.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1366,768
+        --virtual-time-budget=60000 --dump-dom file:///.../tests/weekly-extra.html → <pre id="out"> (마지막 줄 N/M)
+     ?shot=1 화면 · ?shot=ppt 미리보기 창 캡처 -->
+<iframe id="f" src="../kortek_pm.html?wx=1" style="border:0;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var q = new URLSearchParams(location.search), VW = +(q.get('w') || 1366), VH = +(q.get('h') || 768), SHOT = q.get('shot');
+var f = document.getElementById('f'); f.style.width = VW + 'px'; f.style.height = VH + 'px';
+f.onload = async function () {
+  await sleep(1200);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
+    W._currentLang = 'ko';
+    W.localStorage.removeItem('gantt_wr_extra_v1');
+    Object.defineProperty(W, '_appUserKey', { configurable: true, get: function () { return 'me1'; }, set: function () {} });
+    W.currentDriveFileName = 'LNW_ALPHA_27.0.json';
+
+    var day = function (n) { var t = new Date(); t.setHours(0, 0, 0, 0); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); };
+    var ymd = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    var dow = day(0).getDay() === 0 ? 7 : day(0).getDay();
+    var mon = ymd(day(1 - dow)), today = ymd(day(0)), lastWeek = ymd(day(-dow - 1));
+    var docs = {};
+    docs[mon] = { items: [
+      { name: '금형 협의', project: 'LNW_ALPHA_27.0', note: '도면 보냄', next: '단가 회신 확인', issue: '금형 일정 지연' },
+      { name: '다른 고객 검토', project: 'ZIT_BETA_32.0', note: '비밀 견적 전달', next: '', issue: '' },
+      { name: '프로젝트 안 적은 일', project: '', note: '장비 점검', next: '', issue: '' }] };
+    docs[today] = docs[today] || { items: [] };
+    docs[today].items.push({ name: '금형 협의', project: 'LNW_ALPHA_27.0', note: today === mon ? '도면 보냄' : '2차 도면 접수', next: '', issue: '' });
+    docs[lastWeek] = { items: [{ name: '지난주 일', project: 'LNW_ALPHA_27.0', note: '지난주 내용', next: '', issue: '' }] };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadMonth = async function (d) { var by = { me1: {} }; Object.keys(docs).forEach(function (k) { if (k.slice(0, 7) === d.slice(0, 7)) by.me1[k] = 1; }); return by; };
+    W.dailyLoad = async function (d) { return docs[d] ? { key: 'me1', date: d, items: JSON.parse(JSON.stringify(docs[d].items)) } : null; };
+
+    // 카드 3장: ALPHA 의 막힌 카드, BETA 카드, 이번 주 해결한 ALPHA 카드 + 예전에 해결한 카드
+    var head = ['No', '상태', '상세내용'], ci = { status: 1, content: 2, start: -1, plan: -1 };
+    var row = function (name) { var r = ['', '진행', '']; r._level = 1; r._origT1 = name; r._calcStartTs = day(0).getTime(); r._calcPlanTs = day(0).getTime(); r._rowUid = 'u-' + name; return r; };
+    var proj = { 'LNW_ALPHA_27.0': [head, row('브라켓 금형'), row('끝낸 건')], 'ZIT_BETA_32.0': [head, row('베타 패널')] };
+    W.dailyScanMyProjects = async function (tag, collect, onStep) {
+      var res = [], names = Object.keys(proj);
+      for (var i = 0; i < names.length; i++) { res.push(collect({ project: names[i], rows: proj[names[i]], ci: ci, meta: {}, members3: [] })); if (onStep) onStep({ done: i + 1, total: names.length }); }
+      return { results: res, errs: [] };
+    };
+    var card = function (id, title, status, word, extra) {
+      return Object.assign({ id: id, title: title, status: status, statusAt: day(0).toISOString(), include: [], exclude: [], keys: [word], keyProjects: [id === 'c2' ? 'ZIT_BETA_32.0' : 'LNW_ALPHA_27.0'], rule: {} }, extra || {});
+    };
+    var cardDoc = { v: 1, key: 'me1', bundles: [
+      card('c1', '글래스 브라켓 금형 일정', '막힘', '브라켓 금형', { ask: '업체 회신이 없어 일정 재협의 요청', notes: [{ at: day(0).toISOString(), text: '업체 회신이 없어 일정 재협의 요청' }] }),
+      card('c2', '베타 패널 공급', '대기', '베타 패널'),
+      card('c3', '이번 주 끝낸 카드', '완료', '끝낸 건'),
+      card('c4', '예전에 끝낸 카드', '완료', '끝낸 건', { statusAt: day(-30).toISOString() })] };
+    W.nasAppFile = { get: async function (p) { return /WorkBundles/.test(p) ? JSON.parse(JSON.stringify(cardDoc)) : null; }, list: async function () { return []; }, put: async function () { return true; } };
+    var opened = []; W.wbOpenBundle = function (id) { opened.push(id); };
+    // 열린 프로젝트의 업무는 파일이 아니라 화면의 간트에서 읽는다(js/88) — 간트도 같은 줄로 채운다
+    W.__wxRows = proj['LNW_ALPHA_27.0']; W.eval('globalData = window.__wxRows; colIdx.status = 1; colIdx.content = 2; colIdx.start = -1; colIdx.plan = -1;');
+
+    var $ = function (s) { return D.querySelector(s); };
+    var txt = function (s) { var e = $(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
+    var names = function () { return Array.prototype.map.call(D.querySelectorAll('#wr-extra .wx-name'), function (x) { return x.firstChild.textContent.trim(); }); };
+    var cards = function () { return Array.prototype.map.call(D.querySelectorAll('#wr-extra .wx-card'), function (x) { return x.getAttribute('data-wx-card'); }); };
+
+    W.switchTab('weekly'); await sleep(2500);
+    chk(!!$('#wr-extra') && $('#wr-extra').parentNode.id === 'weekly-report-page', '주간 화면 아래에 칸이 붙음');
+    chk(names().join('|') === '금형 협의', '기본 = 이 프로젝트 노트만 — ' + names().join('|'));
+    var box = txt('#wr-extra .wx-item');
+    chk(/막힌 일.*금형 일정 지연/.test(box) && /도면 보냄/.test(box) && /단가 회신 확인/.test(box), '한 일·할 일·막힌 일 — ' + box);
+    chk((box.match(/도면 보냄/g) || []).length === 1, '같은 말은 한 번만');
+    chk(!/지난주/.test(txt('#wr-extra')) && !/비밀 견적/.test(txt('#wr-extra')), '지난주·다른 프로젝트 내용은 안 보임');
+    chk(/1건은 `전체`/.test(txt('#wr-extra')), '프로젝트 안 적은 업무가 있다고 알려 줌');
+    chk(cards().join(',') === 'c1,c3', '카드: 이 프로젝트 것, 막힘 먼저, 이번 주 해결 포함·예전 해결 제외 — ' + cards().join(','));
+    chk(/업체 회신이 없어/.test(txt('#wr-extra')), '카드에 최근 의견');
+    $('#wr-extra .wx-card').click();
+    chk(opened.join() === 'c1', '카드를 누르면 그 카드 열기');
+    $('#wr-extra [data-wx-scope="all"]').click(); await sleep(400);
+    chk(names().length === 3 && cards().join(',') === 'c1,c2,c3', '전체: 노트 3 · 카드 3 — ' + names().join('|') + ' / ' + cards().join(','));
+
+    // 주 이동
+    W.wrShiftWeek(-1); await sleep(900);
+    chk(names().join('|') === '지난주 일' || /지난주 내용/.test(txt('#wr-extra')), '지난 주로 가면 그 주 노트 — ' + names().join('|'));
+    W.wrShiftWeek(0); await sleep(900);
+    chk(names().indexOf('금형 협의') >= 0, '이번 주로 돌아옴');
+
+    // PPT — 화면에서 '전체' 를 골랐어도 이 프로젝트 것만
+    var saved = null, errs = [];
+    W._showPptColorChoiceModal = async function () { return 'default'; };
+    var Real = W.PptxGenJS;
+    var exportOnce = async function (toggle) {
+      var slides = [];
+      W.PptxGenJS = function () {
+        var p = new Real(), add = p.addSlide.bind(p);
+        p.addSlide = function () {
+          var s = add(), log = []; slides.push(log);
+          var t = s.addTable.bind(s), x = s.addText.bind(s);
+          s.addTable = function (rows) { log.push(JSON.stringify(rows)); return t.apply(null, arguments); };
+          s.addText = function (v) { log.push(JSON.stringify(v)); return x.apply(null, arguments); };
+          return s;
+        };
+        p.writeFile = async function (o) { saved = o.fileName; if (SHOT === 'b64') window.__b64 = await p.write({ outputType: 'base64' }); };
+        return p;
+      };
+      var done = W.exportWeeklyReportPPT(); await sleep(900);
+      var pv = D.getElementById('wr-pv-extra');
+      if (toggle) toggle(pv);
+      var note = pv ? pv.textContent.replace(/\s+/g, ' ').trim() : '';
+      var save = D.getElementById('wr-pv-save'); if (save) save.click(); else errs.push('저장 단추 없음');
+      await done; W.PptxGenJS = Real;
+      return { slides: slides, all: slides.map(function (s) { return s.join(' '); }).join(' ¶ '), note: note };
+    };
+    var r = await exportOnce();
+    chk(/내 노트 \(1건\)/.test(r.note) && /이슈 카드 \(2건\)/.test(r.note), '미리보기에 고르는 칸과 건수 — ' + r.note);
+    chk(/업무 노트 \(/.test(r.all) && /이슈 현황 \(/.test(r.all) && /금형 일정 지연/.test(r.all) && /글래스 브라켓/.test(r.all), 'PPT 에 노트·카드 장이 더해짐 (' + r.slides.length + '장)');
+    chk(!/비밀 견적|베타 패널|다른 고객|장비 점검/.test(r.all), 'PPT 에는 이 프로젝트 것만(화면이 전체여도)');
+    chk(!/걸친 카드/.test(r.note), '한 프로젝트 카드뿐이면 경고 없음');
+    var _sum = W.wbSummaries; W.wbSummaries = async function () { var x = await _sum(); x.rows.forEach(function (k) { if (k.id === 'c1') k.projs = k.projs.concat('ZIT_BETA_32.0'); }); return x; };   // 카드 한 장이 두 프로젝트에 걸침
+    W._wrExtraInvalidate(); var rm = await exportOnce(); W.wbSummaries = _sum; W._wrExtraInvalidate();
+    chk(/걸친 카드 1건: 글래스 브라켓/.test(rm.note), '여러 프로젝트에 걸친 카드는 미리보기에서 알림 — ' + rm.note.slice(-60));
+    chk(!!saved, '파일 저장까지 — ' + saved);
+    var base = r.slides.length;
+    var r2 = await exportOnce(function (pv) { var c = pv.querySelector('#wx-inc-note'); c.click(); });
+    chk(r2.slides.length === base - 1 && !/업무 노트 \(/.test(r2.all) && /이슈 현황/.test(r2.all), '노트 체크를 끄면 그 장만 빠짐 — ' + r2.slides.length);
+    var r3 = await exportOnce(function (pv) { chk(!pv.querySelector('#wx-inc-note').checked, '끈 것을 기억'); pv.querySelector('#wx-inc-cards').click(); });
+    chk(r3.slides.length === base - 2 && !/이슈 현황/.test(r3.all), '둘 다 끄면 예전 보고서 그대로 — ' + r3.slides.length);
+    if (errs.length) chk(false, errs.join());
+
+    // 노트가 많으면 장을 나눈다 — 빠지는 업무 없이
+    var keep = docs[today].items.slice(), long = '업체에 도면 재송부 요청, 회신 기한 확인 필요. ';
+    for (var n = 1; n <= 24; n++) docs[today].items.push({ name: '긴업무' + n + '번', project: 'LNW_ALPHA_27.0', note: long + long + long, next: long, issue: n % 5 ? '' : long });
+    W.localStorage.removeItem('gantt_wr_extra_v1'); W._wrExtraInvalidate(); var rl = await exportOnce();   // 앞 시험이 끈 체크를 되돌린다
+    var noteSlides = rl.slides.filter(function (s) { return /업무 노트 \(/.test(s.join(' ')); }).length, miss = [];
+    for (var m = 1; m <= 24; m++) if (rl.all.indexOf('긴업무' + m + '번') < 0) miss.push(m);
+    chk(noteSlides >= 2 && !miss.length, '긴 노트는 여러 장으로, 빠짐 없음 — ' + noteSlides + '장, 빠짐 ' + miss.join(','));
+    if (SHOT === 'b64') { await sleep(3000); document.getElementById('out').textContent = 'B64:' + window.__b64 + ':END'; return; }
+    docs[today].items = keep; W._wrExtraInvalidate();
+
+    // 못 읽으면 이유
+    W._wrExtraInvalidate(); W.dailyLoadMonth = async function () { throw new Error('NAS 연결 안 됨'); };
+    W.showWeeklyReport(); await sleep(900);
+    chk(/NAS 연결 안 됨/.test(txt('#wr-extra')), '노트를 못 읽으면 이유');
+
+    // AI 초안에 섞이는 일일 노트도 열린 프로젝트 것만
+    W.nasAppFile.list = async function () { return [{ name: mon + '__me1.json' }]; };
+    W._dailyWeekCache = { key: '', text: '' };
+    var had = W.DAILY_PATHS && W.DAILY_PATHS.parse(mon + '__me1.json');
+    var dg = await W.dailyWeekDigest(new Date());
+    chk(!!had && /금형 협의/.test(dg) && !/비밀 견적|다른 고객|장비 점검/.test(dg), 'AI 초안 재료: 이 프로젝트 것만 — ' + dg.replace(/\n/g, ' / ').slice(0, 120));
+
+    if (SHOT) {
+      W.dailyLoadMonth = async function (d) { var by = { me1: {} }; Object.keys(docs).forEach(function (k) { if (k.slice(0, 7) === d.slice(0, 7)) by.me1[k] = 1; }); return by; };
+      W._wrExtraInvalidate(); W.localStorage.removeItem('gantt_wr_extra_v1');
+      W.switchTab('gantt'); await sleep(100); W.switchTab('weekly'); await sleep(1800);
+      var proj1 = D.querySelector('#wr-extra [data-wx-scope="proj"]'); if (proj1) proj1.click(); await sleep(600);
+      var g2 = D.getElementById('app-user-gate'); if (g2) g2.style.display = 'none';
+      Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
+      if (SHOT === 'ppt') { W.exportWeeklyReportPPT(); await sleep(1200); }
+      else { var page = D.getElementById('weekly-report-page'); D.getElementById('wr-extra').scrollIntoView({ block: 'end' }); }
+      document.getElementById('out').style.display = 'none';
+    }
+  } catch (e) { if (e.message !== 'skip') { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); } }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>

@@ -705,6 +705,9 @@
     </div>
   </div>
 
+  <!-- ── 내 노트·이슈 카드 넣기(js/114) ── -->
+  <div id="wr-pv-extra" class="wx-opts"></div>
+
   <!-- ── 푸터 ── -->
   <div style="padding:10px 18px; border-top:1px solid #eee; display:flex; align-items:center; gap:8px; flex-shrink:0;">
     <span id="wr-pv-status" style="font-size:11.5px; color:#888; flex:1;"></span>
@@ -725,6 +728,7 @@
           window._makeDraggable('wr-pv-box', 'wr-pv-drag');
           window._bindClickToFront('wr-pv-modal');
           window.bringModalToFront('wr-pv-modal');
+          if (window._wrExtraMountPreview) window._wrExtraMountPreview(document.getElementById('wr-pv-extra'));
 
           const taThis   = document.getElementById('wr-pv-ta-this');
           const taNext   = document.getElementById('wr-pv-ta-next');
@@ -1479,6 +1483,12 @@ ${issRaw}
             border: { type: 'solid', color: BORDER, pt: BORDER_W },
             autoPage: false
         });
+
+        // 📋 내 노트·이슈 카드(js/114, 이 프로젝트 것만) — 실패해도 보고서는 나간다
+        if (window._wrExtraAddSlide) {
+            try { await window._wrExtraAddSlide(pptx, C); }
+            catch (e) { console.warn('[주간 정리 PPT] 노트·카드 장을 못 넣음:', e.message); if (window.showToast) window.showToast('⚠️ ' + window._t('내 노트·이슈 카드 장은 넣지 못했습니다: ', 'Notes/cards slide skipped: ') + e.message, 'warning', 7000); }
+        }
 
         const fileBase = (window.exportFilenameStr || 'GanttChart') + '_주간보고';
         pptx.writeFile({ fileName: `${fileBase}.pptx` });

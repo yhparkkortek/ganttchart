@@ -3825,7 +3825,11 @@
             var x = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i);
             dates.push(ymd(x));
         }
-        var ck = dates[0] + '~' + dates[4];
+        // ⚠️ [2026-12-14] 프로젝트 보고서 초안이다 — 열린 프로젝트의 업무만 싣는다(예전엔 팀원의 **모든 프로젝트** 노트가
+        //    AI 초안 재료로 들어가 다른 고객 내용이 섞일 수 있었다)
+        var openPj = String(window.currentDriveFileName || '').replace(/\.json$/i, '').replace(/\s+/g, '').toLowerCase();
+        var inPj = function (it) { return !openPj || String(it.project || '').replace(/\.json$/i, '').replace(/\s+/g, '').toLowerCase() === openPj; };
+        var ck = dates[0] + '~' + dates[4] + '|' + openPj;
         if (window._dailyWeekCache.key === ck) return window._dailyWeekCache.text;
         var out = [];
         try {
@@ -3843,11 +3847,14 @@
             for (var f = 0; f < files.length; f++) {
                 var doc = await window.dailyLoad(files[f].ymd, files[f].key);
                 if (!doc) continue;
-                var body = String(doc.aiDone || '').trim() ||
-                    (doc.items || []).map(function (it) { return '• ' + it.name + (it.note ? ' — ' + it.note : ''); }).join('\n');
-                if (!body && !doc.issue) continue;
+                var its = (doc.items || []).filter(inPj);
+                // 하루 통글(`aiDone`·`issue`)은 프로젝트를 가를 수 없어 프로젝트가 열려 있으면 안 싣는다
+                var body = (!openPj && String(doc.aiDone || '').trim()) ||
+                    its.map(function (it) { return '• ' + it.name + (it.note ? ' — ' + it.note : '') + (it.issue ? ' (막힘: ' + it.issue + ')' : ''); }).join('\n');
+                var iss = openPj ? '' : doc.issue;
+                if (!body && !iss) continue;
                 out.push('[' + files[f].ymd + ' ' + (doc.name || files[f].key) + ']\n' + body +
-                         (doc.issue ? '\n  (이슈) ' + doc.issue : ''));
+                         (iss ? '\n  (이슈) ' + iss : ''));
             }
         } catch (e) {
             console.warn('[일일보고] 주간 묶기 실패:', e.message);
