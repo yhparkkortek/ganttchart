@@ -499,6 +499,39 @@
             + '\n\n채우려면 고객 사양 화면 헤더의 [🧩 주요자재에서 채우기] 를 누르세요(빈 칸·앱이 쓴 칸만 바뀝니다). 열린 프로젝트만 볼 수 있습니다.' };
     };
 
+    // 🔌 [2026-12-15 실측] "STELLAR TPR 컨버터 출력 전압이 패널 LED 전압이랑 맞아?" — 일반 지식으로 추측했다. 이미 있는 대조(LED_DRIVE_CHECKS)를 모델마다 결과까지(안 = ✅ · 밖 = ⚠ · 못 읽음 = 이유) 돌려준다. 읽기만, AI 0회
+    window._qaLedDriveCheck = async function (args) {
+        var q = String((args && args.q) || ''), td = _td(), models = td.projectModels || [], L = [], bad = 0, ok = 0;
+        if (!models.length) return { count: 0, summary: '열린 프로젝트에 모델 카드(프로젝트 개요 ▸ 프로젝트 모델)가 없어 패널·컨버터를 알 수 없습니다.' };
+        var ql = q.toUpperCase();
+        var pick = models.filter(function (m) { var u = String((m && m.unitId) || '').toUpperCase(); return u && ql.indexOf(u) >= 0; });
+        if (!pick.length) pick = models;
+        for (var i = 0; i < pick.length; i++) {
+            var card = pick[i], mats = (card && card.materials) || [], unit = card.unitId || ('모델 #' + (models.indexOf(card) + 1));
+            var pm = mats.filter(function (m) { return m && m.category === 'PANEL'; })[0];
+            var cm = mats.filter(function (m) { return m && m.category === 'CONVERTER'; })[0];
+            var nm = function (m) { return m ? ((m.ktkPn || '') + ' ' + (m.description || '')).trim() : ''; };
+            if (!pm || _isNone(pm.description) && _isNone(pm.ktkPn)) { L.push('- [' + unit + '] 주요자재에 PANEL 이 없습니다'); continue; }
+            if (!cm || _isNone(cm.description) && _isNone(cm.ktkPn)) { L.push('- [' + unit + '] 주요자재에 CONVERTER 가 없습니다 (패널 ' + nm(pm) + ')'); continue; }
+            var pr = await _libRec('PANEL', pm), cr = await _libRec('CONVERTER', cm);
+            var head = '- [' + unit + '] 패널 ' + nm(pm) + ' ↔ 컨버터 ' + nm(cm);
+            if (!pr || !cr) { L.push(head + ' — PARTS 라이브러리에 ' + (!pr ? '패널' : '컨버터') + ' 기록이 없어 대조 못 함'); continue; }
+            var parts = [];
+            (window.LED_DRIVE_CHECKS || []).forEach(function (c) {
+                var need = _panelTyp(pr.specs[c.panel], c.unit), rng = _qty(cr.specs[c.conv], c.unit);
+                if (need == null || !rng.length) { parts.push('❔ ' + c.ko + ' — ' + (need == null ? '패널 ' + c.panel : '컨버터 ' + c.conv) + ' 값을 못 읽음'); return; }
+                var lo = rng.length >= 2 ? rng[0] : 0, hi = rng[rng.length - 1]; if (lo > hi) { var t = lo; lo = hi; hi = t; }
+                var inR = !(need < lo - 1e-9 || need > hi + 1e-9);
+                if (inR) ok++; else bad++;
+                parts.push((inR ? '✅ ' : '⚠ ') + c.ko + ': 패널 ' + _fmt(need, c.unit) + ' / 컨버터 출력 ' + _fmt(lo, c.unit) + '~' + _fmt(hi, c.unit) + (inR ? ' — 범위 안' : ' — 범위 밖'));
+            });
+            L.push(head + '\n  ' + parts.join('\n  '));
+        }
+        var name = (window.projectMeta || {}).프로젝트명 || window.currentDriveFileName || '';
+        return { count: ok + bad, summary: '🔌 ' + name + ' — 패널 LED 요구값 ↔ 컨버터 출력 범위 대조 (PARTS 라이브러리 값, 열린 프로젝트)\n' + L.join('\n')
+            + '\n\n※ 패널 값은 Lamp Voltage/Current(Typ.), 컨버터 값은 출력 가능 범위입니다. 범위 안이면 맞는 것으로 봅니다.' };
+    };
+
     window.panelToSpecApply = function (mi, opts) { return window.matToSpecApply(mi, 'PANEL', opts); };
 
     // 사람이 PANEL·AD BOARD… 칸을 바꿨을 때만 — capture 단계(인라인 onchange 가 표를 다시 그리기 전)에 어느 모델인지 잡아 둔다
