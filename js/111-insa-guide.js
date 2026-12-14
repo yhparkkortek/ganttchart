@@ -1,0 +1,285 @@
+// ⏱ 111-insa-guide.js — 인사관리 명령의 첫 안내(가이드 칩 질문) (2026-12-14 사용자 요청)
+//
+//  사용자: "처음 사용자가 인사관리 명령 내릴 때 가이드 잡아줘 — 몇 시까지 연장근무 하실 계획이세요? 오늘인가요?
+//          20시까지 주로 하셨는데 20시로 설정해 드릴까요? 식사 하시나요? 신청사유는 (간트 일일 업무에서 찾아서) 이런
+//          업무로 적어 드릴까요? 등등 가이드 칩 질문 적용해줘"
+//
+//  왜: "연장근무 신청해줘" 한 마디는 날짜·종료시각·식사·사유가 다 빠져 있다. 그대로 AI 도구 루프에 넘기면 AI 가
+//      지어내지 말라는 규칙(js/41 insa_fill_overtime desc)과 부딪혀 되묻거나, 엉뚱한 값을 채운다.
+//  어떻게: 빠진 칸만 하나씩 **칩**으로 묻는다(칩을 누르면 그 값이 입력창으로 들어가 다시 이 파일로 온다 — 기존 공용
+//      `_ganttQaShowConfirmButtons` 그대로, 새 UI 없음). 칩 대신 글로 답해도 된다(텔레그램도 그래서 된다).
+//      ① 날짜 — 오늘/내일, 그 날 이미 진행 중인 연장근무 신청서가 있으면 알린다(인사관리 '연장근무 신청내역', 읽기만)
+//      ② 종료 시각 — 인사관리 근무 달력의 **실제 퇴근 시각**에서 30분 단위로 가장 잦은 값을 먼저 권한다(지어내지 않음)
+//      ③ 저녁 식사 — 식사/해당없음 (점심은 묻지 않는다 — 안 주면 도구가 기존값을 유지)
+//      ④ 사유 — 그 날 일일보고에 적은 업무 → 없으면 간트에서 그 날 내 업무(js/63 dailyDraftQa, AI 0회)
+//      다 모이면 쓰기 초안(insa_fill_overtime)을 **바로** 만든다(AI 0회) — [실행]을 눌러도 칸만 채우고 [등록]은 사람이 누른다.
+//  "인사관리" 처럼 막연한 말이면 할 수 있는 일을 칩으로 보여 준다.
+//  데이터: INSA_GUIDE. 끄기 localStorage gantt_insa_guide_off=1.
+(function () {
+    'use strict';
+    if (window._insaGuideInstalled) return;
+    window._insaGuideInstalled = true;
+    var T = function (k, e) { return window._t ? window._t(k, e) : k; };
+    var BACKEND = 'http://127.0.0.1:5000';
+
+    window.INSA_GUIDE = window.INSA_GUIDE || {
+        otWord: /(연장\s*근무|야근|잔업|특근)/,
+        otAct: /신청|올려|올리|등록|하려|할\s*거|할게|할래|해야|채워|작성|넣어|잡아/,
+        otRead: /내역|목록|현황|보여|조회|몇\s*(건|시간)|확인해|알려/,
+        vague: /^\s*(인사\s*관리|근태|인사\s*시스템)\s*(뭐|어떻게|도와|메뉴|기능|할\s*수|사용|쓰는|좀|해줘|\?|$)/,
+        stepMin: 30,          // 종료 시각 칩 간격(인사관리는 분 00/30 만 받는다)
+        overMin: '18:30',     // 이보다 늦게 나간 날만 '연장근무 한 날' 로 센다
+        timeChips: 4,
+        reasonChips: 4,
+        reasonMax: 80,
+        ttlMin: 15,           // 가이드가 이만큼 묵으면 버린다
+        menu: [
+            ['⏱ 오늘 연장근무 신청', '오늘 연장근무 신청해줘'],
+            ['🗓 근무계획 수정 신청', '근무계획 수정 신청해줘'],
+            ['📅 이번 달 근무 달력', '인사관리 근무 계획 화면 보여줘'],
+            ['🧾 연장근무 신청내역', '연장근무 신청내역 보여줘'],
+            ['🌴 연차 사용 계획 현황', '내 연차휴가 사용계획 현황 알려줘']
+        ]
+    };
+    var P = window.INSA_GUIDE;
+    var CHIP = /^\s*⏱\s*(날짜|종료|저녁|사유|직접|취소)\s*(.*)$/;
+
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    function dayName(s) { var d = new Date(s + 'T00:00:00'); return ['일', '월', '화', '수', '목', '금', '토'][d.getDay()]; }
+    function mmdd(s) { return (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)) + '(' + dayName(s) + ')'; }
+    function toMin(hm) { var m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); return m ? (+m[1]) * 60 + (+m[2]) : -1; }
+    function fromMin(n) { return pad(Math.floor(n / 60)) + ':' + pad(n % 60); }
+
+    /** 말에서 날짜를 읽는다 — 오늘/내일/모레/12-15/12/15/15일 */
+    window._insaGuideDateOf = function (q) {
+        var now = new Date(), d = null, m;
+        if (/모레/.test(q)) { d = new Date(now); d.setDate(d.getDate() + 2); }
+        else if (/내일/.test(q)) { d = new Date(now); d.setDate(d.getDate() + 1); }
+        else if (/오늘|금일/.test(q)) d = now;
+        else if ((m = /(20\d\d)[-./](\d{1,2})[-./](\d{1,2})/.exec(q))) d = new Date(+m[1], +m[2] - 1, +m[3]);
+        else if ((m = /(?:^|[^\d])(\d{1,2})\s*[/.월-]\s*(\d{1,2})\s*일?(?!\d)/.exec(q))) d = new Date(now.getFullYear(), +m[1] - 1, +m[2]);
+        else if ((m = /(?:^|[^\d:])(\d{1,2})\s*일(?![가-힣])/.exec(q))) d = new Date(now.getFullYear(), now.getMonth(), +m[1]);
+        return d && !isNaN(d) ? ymd(d) : '';
+    };
+    /** 말에서 종료 시각을 읽는다 — 21:30 · 21시 · 21시 반 · 9시(저녁 말이면 +12). 분은 30분 단위로 맞춘다 */
+    window._insaGuideTimeOf = function (q) {
+        var m = /(\d{1,2})\s*:\s*(\d{2})/.exec(q) || /(\d{1,2})\s*시\s*(반|30\s*분?|00\s*분?)?/.exec(q);
+        if (!m) return '';
+        var h = +m[1], mi = m[2] === '반' || /^30/.test(m[2] || '') ? 30 : (+(m[2] || 0) || 0);
+        if (h < 12 && h >= 1 && h <= 11 && (/저녁|밤|오후/.test(q) || h <= 11)) h += 12;
+        if (h > 24) return '';
+        mi = mi >= 30 ? 30 : 0;
+        return pad(h) + ':' + pad(mi);
+    };
+    function mealOf(q) {
+        if (/안\s*(먹|함|해)|해당\s*없|굶|아니|없이|안\s*하/.test(q)) return '해당없음';
+        if (/식사|먹|네|예|응|함\b|할게|합니다/.test(q)) return '식사';
+        return '';
+    }
+
+    // ── 인사관리 읽기(조회만) ──────────────────────────────────────────────
+    async function insaScreen(code) {
+        try {
+            var r = await fetch(BACKEND + '/insa/screen?code=' + encodeURIComponent(code), { cache: 'no-store' });
+            var j = await r.json();
+            return j && j.ok ? String(j.text || '') : '';
+        } catch (e) { return ''; }
+    }
+    /** 근무 달력 글에서 지난 날의 실제 퇴근 시각 → 30분 단위로 내린 값의 빈도 */
+    window._insaGuideEndStats = function (calText) {
+        var today = ymd(new Date()), cnt = {}, n = 0;
+        var thisM = today.slice(0, 7);
+        // 날짜 칸: "14\n⊙ 선택근무\n계획 09:00 ~ 18:00\n출퇴근 08:56 ~ :" — 숫자 줄 다음 "출퇴근 HH:MM ~ HH:MM"
+        var re = /(?:^|\n)\s*(?:[^\n\d]*\s)?(\d{1,2})\s*\n(?:[^\n]*\n){0,3}?\s*출퇴근\s*(\d{1,2}:\d{2})?\s*~\s*(\d{1,2}:\d{2})/g, m;
+        while ((m = re.exec(calText))) {
+            var day = +m[1], out = m[3];
+            if (!out || day < 1 || day > 31) continue;
+            var ds = thisM + '-' + pad(day);
+            if (ds >= today) continue;               // 지난 날만(오늘·앞날의 '출퇴근 ~ 18:00' 은 예정 표시)
+            var mn = toMin(out);
+            if (mn <= toMin(P.overMin)) continue;    // 정시 퇴근은 연장근무가 아니다
+            var k = fromMin(Math.floor(mn / P.stepMin) * P.stepMin);
+            cnt[k] = (cnt[k] || 0) + 1; n++;
+        }
+        var top = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || toMin(b) - toMin(a); });
+        return { n: n, cnt: cnt, top: top };
+    };
+    /** 연장근무 신청내역 글에서 그 날짜의 진행 중 문서번호 */
+    function pendingOt(listText, date) {
+        var out = [], re = /(OW-\d{8}-\d+)\s+(\S+)\s+(\d{4}-\d{2}-\d{2})/g, m;
+        while ((m = re.exec(listText))) if (m[3] === date) out.push(m[1] + ' ' + m[2]);
+        return out;
+    }
+
+    // ── 대화 ───────────────────────────────────────────────────────────────
+    function inp() { return document.getElementById('gantt-qa-input'); }
+    function say(userText, aiText, buttons) {
+        var H = window._ganttQaHistory = window._ganttQaHistory || [];
+        if (userText) H.push({ role: 'user', text: userText });
+        var i = inp(); if (i) i.value = '';
+        if (buttons && buttons.length && window._ganttQaShowConfirmButtons) window._ganttQaShowConfirmButtons(aiText, buttons);
+        else H.push({ role: 'ai', text: aiText });
+        if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
+    }
+    function chip(label, value, style) { return { label: label, value: value, style: style || 'neutral' }; }
+    function cancelChip() { return chip(T('그만두기', 'Cancel'), '⏱ 취소', 'cancel'); }
+
+    var G = null;   // { date, end, dinner, reason, hist, pend, step, at, first }
+    function alive() { return G && Date.now() - G.at < P.ttlMin * 60000; }
+
+    async function loadHistory() {
+        if (G.hist !== undefined) return;
+        G.hist = null; G.pendText = '';
+        var gate = window._insaEnsureLogin ? await window._insaEnsureLogin(function () {}) : { ok: true };
+        if (!gate || !gate.ok) { G.loginMsg = (gate && gate.message) || T('인사관리 로그인 실패', 'HR login failed'); return; }
+        var res = await Promise.all([insaScreen('11'), insaScreen('OW')]);
+        if (res[0]) G.hist = window._insaGuideEndStats(res[0]);
+        G.pendText = res[1] || '';
+    }
+
+    async function next(userText) {
+        G.at = Date.now();
+        var head = '';
+        if (G.first) {
+            head = T('👋 인사관리 연장근무 신청을 도와 드릴게요. 빠진 것만 하나씩 여쭙고, 끝나면 신청서 **칸만 채운 초안**을 만듭니다 — [등록]은 인사관리 화면에서 직접 누르세요. 칩 대신 글로 답해도 됩니다.\n\n',
+                     '👋 I will help with an overtime request — one question at a time, then a draft that only fills the form (you press Register).\n\n');
+            G.first = false;
+        }
+        // ① 날짜
+        if (!G.date) {
+            var t0 = new Date(), t1 = new Date(); t1.setDate(t1.getDate() + 1);
+            var a = ymd(t0), b = ymd(t1);
+            say(userText, head + '📅 ' + T('언제 연장근무 하실 계획인가요? 오늘인가요?', 'Which day? Today?'),
+                [chip('오늘 ' + mmdd(a), '⏱ 날짜 ' + a, 'confirm'), chip('내일 ' + mmdd(b), '⏱ 날짜 ' + b), cancelChip()]);
+            return;
+        }
+        // ② 종료 시각
+        if (!G.end) {
+            await loadHistory();
+            var L = [head + '🕘 ' + T(mmdd(G.date) + ' — 몇 시까지 연장근무 하실 계획이세요?', 'Until what time on ' + G.date + '?')];
+            var pend = pendingOt(G.pendText || '', G.date);
+            if (pend.length) L.push('⚠️ ' + T('이 날짜로 이미 진행 중인 연장근무 신청서가 있습니다: ', 'Already in progress for this date: ') + pend.join(', ') + T(' — 시간을 바꾸려면 그 문서를 먼저 확인하세요.', ''));
+            var tops = (G.hist && G.hist.top) || [];
+            var btn = [];
+            if (tops.length) {
+                L.push(T('최근 근무 달력에서 연장근무 한 날 ' + G.hist.n + '일 중 **' + tops[0] + '** 퇴근이 ' + G.hist.cnt[tops[0]] + '번으로 가장 많았습니다 — ' + tops[0] + ' 로 설정해 드릴까요?',
+                         'Your most common end time recently: ' + tops[0]));
+                tops.slice(0, P.timeChips).forEach(function (k, i) { btn.push(chip((i ? '' : '⭐ ') + k + (i ? '' : T(' (주로)', ' (usual)')), '⏱ 종료 ' + k, i ? 'neutral' : 'confirm')); });
+            } else {
+                L.push(G.loginMsg ? 'ℹ️ ' + G.loginMsg + T(' — 지난 퇴근 시각을 못 봐서 흔한 시각만 보여 드립니다.', ' — showing common times.')
+                                  : T('지난 퇴근 기록을 찾지 못해 흔한 시각만 보여 드립니다.', 'No history found.'));
+                ['20:00', '20:30', '21:00', '21:30'].forEach(function (k) { btn.push(chip(k, '⏱ 종료 ' + k)); });
+            }
+            L.push(T('다른 시각이면 "21시 반까지" 처럼 적어 주세요.', 'Or type e.g. "21:30".'));
+            btn.push(cancelChip());
+            say(userText, L.join('\n'), btn);
+            return;
+        }
+        // ③ 저녁 식사
+        if (!G.dinner) {
+            say(userText, head + '🍚 ' + T(G.end + ' 까지 — 저녁 식사 하시나요?', 'Dinner?'),
+                [chip(T('식사함', 'Yes'), '⏱ 저녁 식사', 'confirm'), chip(T('식사 안 함', 'No'), '⏱ 저녁 해당없음'), cancelChip()]);
+            return;
+        }
+        // ④ 사유
+        if (!G.reason) {
+            var cands = [];
+            try {
+                var d = window.dailyDraftQa ? await window.dailyDraftQa(G.date) : null;
+                var saved = d && d.saved && d.saved.items || [];
+                saved.forEach(function (it) { if (it && it.name) cands.push(it.name); });
+                ((d && d.items) || []).forEach(function (it) { if (it && it.name && cands.indexOf(it.name) < 0) cands.push(it.name); });
+                G.reasonSrc = saved.length ? T('그 날 일일보고', 'daily report') : T('간트의 그 날 내 업무', 'your Gantt tasks');
+            } catch (e) { /* 후보 없이 */ }
+            cands = cands.map(function (s) { return String(s).replace(/\s+/g, ' ').trim().slice(0, P.reasonMax); }).filter(Boolean).slice(0, P.reasonChips);
+            var L2 = [head + '📝 ' + T('신청 사유는 뭐라고 적을까요?', 'What reason should I write?')];
+            if (cands.length) L2.push(T(G.reasonSrc + '에서 찾은 업무입니다 — 이 업무로 적어 드릴까요?', 'From ' + G.reasonSrc + ':'));
+            else L2.push(T('그 날 일일보고·간트에서 내 업무를 찾지 못했습니다 — 사유를 그대로 적어 주세요.', 'No tasks found — type the reason.'));
+            L2.push(T('직접 적으려면 입력창에 사유를 그대로 쓰세요.', 'Or type your own.'));
+            var b2 = cands.map(function (c, i) { return chip('📌 ' + c, '⏱ 사유 ' + c, i ? 'neutral' : 'confirm'); });
+            b2.push(cancelChip());
+            say(userText, L2.join('\n'), b2);
+            return;
+        }
+        // ⑤ 초안
+        var args = { date: G.date, end: G.end, dinner: G.dinner, remark: G.reason };
+        var q = T('연장근무 신청 — ', 'Overtime — ') + mmdd(G.date) + ' ~' + G.end + ' · ' + T('저녁 ', 'dinner ') + G.dinner + ' · ' + T('사유: ', 'reason: ') + G.reason;
+        var dr = window._qaMakeWriteDraft ? window._qaMakeWriteDraft('insa_fill_overtime', args, { question: q }) : null;
+        G = null;
+        if (dr && dr.ok) {
+            say(userText, window._qaWriteDraftText(dr) + '\n\nℹ️ ' + T('[실행]을 눌러도 인사관리 신청서 **칸만 채웁니다** — 화면을 확인하고 [등록]은 직접 누르세요. 시작 시각은 그 날 기존 계획을 그대로 둡니다.', 'Run only fills the form; press Register yourself.'),
+                [{ label: '✅ ' + T('실행', 'Run'), value: '쓰기확정 ' + dr.nonce, style: 'confirm' }, { label: T('취소', 'Cancel'), value: '쓰기취소', style: 'cancel' }]);
+        } else {
+            say(userText, '⚠️ ' + ((dr && dr.message) || T('초안을 만들지 못했습니다.', 'Could not make a draft.')));
+        }
+    }
+
+    function fillFrom(q) {
+        if (!G.date) G.date = window._insaGuideDateOf(q);
+        if (!G.end) { var t = /까지|종료|퇴근|\d\s*시|\d:\d\d/.test(q) ? window._insaGuideTimeOf(q) : ''; if (t) G.end = t; }
+        if (!G.dinner && /식사|밥|저녁/.test(q)) G.dinner = mealOf(q);
+        var rm = /사유\s*[:：는은]?\s*(.+)$/.exec(q); if (!G.reason && rm) G.reason = rm[1].trim().slice(0, 200);
+    }
+
+    /** 이 질문을 가이드가 맡는가 — 맡으면 true(답을 이미 그렸다) */
+    window._insaGuideHandle = async function (q) {
+        if (localStorage.getItem('gantt_insa_guide_off') === '1') return false;
+        q = String(q || '').trim();
+        if (!q) return false;
+        var m = CHIP.exec(q);
+        if (m) {
+            if (m[1] === '취소') { G = null; say(q, T('연장근무 가이드를 그만둡니다.', 'Cancelled.')); return true; }
+            if (!alive()) { say(q, T('가이드가 오래되어 끝났습니다 — "연장근무 신청해줘" 로 다시 시작해 주세요.', 'Guide expired — start again.')); return true; }
+            var v = m[2].trim();
+            if (m[1] === '날짜') G.date = v;
+            else if (m[1] === '종료') G.end = v;
+            else if (m[1] === '저녁') G.dinner = v;
+            else if (m[1] === '사유') G.reason = v.slice(0, 200);
+            await next(q);
+            return true;
+        }
+        // 가이드 중에 글로 답한 경우 — 지금 묻는 칸만 받는다
+        if (alive() && q.length <= 120 && !P.otRead.test(q)) {
+            var before = JSON.stringify([G.date, G.end, G.dinner, G.reason]);
+            if (!G.date) G.date = window._insaGuideDateOf(q);
+            else if (!G.end) G.end = window._insaGuideTimeOf(q);
+            else if (!G.dinner) G.dinner = mealOf(q);
+            else if (!G.reason && !/[?？]$/.test(q)) G.reason = q.slice(0, 200);
+            if (JSON.stringify([G.date, G.end, G.dinner, G.reason]) !== before) { await next(q); return true; }
+            G = null;   // 다른 이야기 — 가이드를 접고 원래 길로
+        }
+        // 막연한 "인사관리" — 할 수 있는 일 칩
+        if (P.vague.test(q)) {
+            say(q, '🧑‍💼 ' + T('인사관리에서 이런 걸 도와 드릴 수 있어요. 쓰기(신청서)는 **칸만 채우고** [등록]은 직접 누르시면 됩니다.', 'Here is what I can do in HR:'),
+                P.menu.map(function (x) { return chip(x[0], x[1]); }));
+            return true;
+        }
+        // 연장근무 신청 — 빠진 칸이 있으면 가이드
+        if (P.otWord.test(q) && P.otAct.test(q) && !P.otRead.test(q) && !/#G\d+/.test(q)) {
+            G = { at: Date.now(), first: localStorage.getItem('gantt_insa_guide_seen') !== '1' };
+            try { localStorage.setItem('gantt_insa_guide_seen', '1'); } catch (e) { /* 무시 */ }
+            fillFrom(q);
+            await next(q);
+            return true;
+        }
+        return false;
+    };
+
+    // 가장 바깥에서 감싼다(js/109 보다 늦게 로드)
+    (function wrap() {
+        var orig = window.sendGanttQaMessage;
+        if (!orig) { setTimeout(wrap, 400); return; }
+        if (orig._insaGuide) return;
+        var w = async function () {
+            var i = inp(), q = i ? i.value.trim() : '';
+            var done = false;
+            try { done = await window._insaGuideHandle(q); } catch (e) { done = false; if (window._issueLog) { try { window._issueLog('insa-guide-fail', String(e && e.message || e)); } catch (e2) { /* 무시 */ } } }
+            if (done) return;
+            return orig.apply(this, arguments);
+        };
+        w._insaGuide = true;
+        Object.keys(orig).forEach(function (k) { if (!(k in w)) w[k] = orig[k]; });
+        window.sendGanttQaMessage = w;
+    })();
+})();
