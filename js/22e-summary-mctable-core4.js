@@ -207,7 +207,7 @@ window.renderElecCompareTab = async function(type) {
             html += entry.files.map(function (f) {
                 const kind = window._epPreviewKind(f);
                 const thumb = kind ? `<img data-ep-pdf="${escapeHtml(f.data || '')}" data-ep-kind="${kind}" data-ep-title="${escapeHtml(f.name || f.nasName || '')}" title="${_en ? 'Click to zoom in' : '클릭하면 크게 보기'}" style="display:none; max-width:120px; max-height:88px; border:1px solid #ced4da; border-radius:4px; margin-top:4px; background:#fff; cursor:zoom-in;">` : '';
-                return thumb + `<div style="font-size:11px; margin-top:2px; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><a href="${escapeHtml(f.data || '')}" target="_blank" title="${escapeHtml(f.name || f.nasName || '')}">📄 ${escapeHtml(f.name || f.nasName || '')}</a></div>`;
+                return thumb + `<div style="font-size:11px; margin-top:2px; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><a href="${escapeHtml(f.data || '')}" target="_blank" title="${escapeHtml(f.name || f.nasName || '')}">📄 ${escapeHtml(f.name || f.nasName || '')}</a>${window._pcbvLinkHtml ? window._pcbvLinkHtml(type, i, f) : ''}</div>`;
             }).join('');
         }
         html += `</td>`;

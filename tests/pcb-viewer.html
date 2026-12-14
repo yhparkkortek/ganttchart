@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>회로·PCB 뷰어 하네스</title><script src="pcb-viewer-fixtures.js"></script></head><body style="margin:0">
+<!-- 🔌 회로·PCB 뷰어(js/115) — 진짜 kortek_pm.html 을 iframe 으로 띄워 사람이 지나는 길(주요부품 ▸ AD BD 비교표 → Picture 칸 파일 옆 🔍 →
+     창 → 거버 레이어 켜고 끄기·휠 확대·끌어 이동·맞춤·검은 배경 → DXF·PADS 시트 → 이진 원본은 🖥 열기 / 헤더 🔌 단추)을 클릭·이벤트로 지난다.
+     가짜는 경계 셋뿐: 부품 라이브러리 읽기(loadElecPartLibrary)·NAS 목록 fetch(/doc/list)·연결 프로그램 열기(_dsOpenNative).
+     파일은 합성(pcb-viewer-fixtures.js) — 거버 4장 + 드릴은 zip 하나로 묶어 blob: 주소로 준다(NAS 주소와 같은 fetch 길).
+     실행: chrome --headless=new --allow-file-access-from-files --window-size=1500,900 --virtual-time-budget=40000
+           --dump-dom file:///.../tests/pcb-viewer.html  → <pre id="out"> -->
+<iframe id="f" style="border:0; width:1366px; height:800px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0, f = document.getElementById('f');
+function ok(c, m) { if (c) pass++; else fail++; out.push((c ? 'PASS ' : 'FAIL ') + m); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms || 8000)) { try { if (fn()) return true; } catch (e) { /* 다시 */ } await sleep(100); } return false; }
+(async function () {
+  try {
+    f.src = '../kortek_pm.html?pcbv=1';
+    await new Promise(function (r) { f.onload = r; });
+    await sleep(3000);
+    var W = f.contentWindow, D = f.contentDocument;
+    ok(typeof W.pcbViewerOpen === 'function' && typeof W._pcbParseGerber === 'function', 'js/115 가 로드됨');
+    // ── 합성 파일 → blob 주소 ──
+    var blobUrl = function (data, type) { return W.URL.createObjectURL(new W.Blob([data], { type: type || 'application/octet-stream' })); };
+    var zip = new W.JSZip();
+    ['board-F_Cu.gbr', 'board.gbl', 'board.gko', 'board-F_SilkS.gbr', 'board.drl'].forEach(function (n) { zip.file('gerber/' + n, PCB_FIX[n]); });
+    var zipBlob = await zip.generateAsync({ type: 'blob' });
+    var files = [
+      { name: 'ADB_gerber.zip', data: W.URL.createObjectURL(zipBlob), nasFolder: 'PARTS/AD BD/PHOTOS', nasName: 'x_ADB_gerber.zip' },
+      { name: 'outline.dxf', data: blobUrl(PCB_FIX['outline.dxf']), nasFolder: 'PARTS/AD BD/PHOTOS', nasName: 'x_outline.dxf' },
+      { name: 'board.asc', data: blobUrl(PCB_FIX['board.asc']), nasFolder: 'PARTS/AD BD/PHOTOS', nasName: 'x_board.asc' },
+      { name: 'board.pcb', data: blobUrl(PCB_FIX_BIN()), nasFolder: 'PARTS/AD BD/PHOTOS', nasName: 'x_board.pcb' },
+      { name: 'spec.pdf', data: blobUrl('%PDF-1.4'), nasFolder: 'PARTS/AD BD/PHOTOS', nasName: 'x_spec.pdf' }
+    ];
+    // ── 경계 가짜 ──
+    var lib = { items: [{ model: '100001_ADB TEST', specs: { 'Item Code': '100001' }, connectors: [], images: [], files: files }] };
+    W.loadElecPartLibrary = async function () { return lib; };
+    var natives = [];
+    W._dsOpenNative = async function (folder, name) { natives.push(folder + '/' + name); return true; };
+    var realFetch = W.fetch;
+    W.fetch = function (u) {
+      if (/\/doc\/list|\/doc\/find/.test(String(u))) return Promise.resolve(new W.Response(JSON.stringify({ ok: true, files: [] }), { status: 200 }));
+      return realFetch.apply(this, arguments);
+    };
+    W._markNonGanttDirty = function () {};
+    try { W.localStorage.setItem('gantt_mat_parts_sync_off', '1'); } catch (e) {}
+    // ── 주요부품 ▸ AD BD ──
+    W.tabData = W.tabData || {};
+    W.tabData.elecCompare = { adbd: { selectedModels: ['100001_ADB TEST'], notes: {} } };
+    W.switchTab('elecparts'); await sleep(300);
+    W._switchElecView('adbd'); await sleep(300);
+    await W.renderElecCompareTab('adbd'); await sleep(300);
+    ['adbd', 'convbd', 'touchctrl'].forEach(function (t) {
+      ok(!!D.querySelector('#eh-' + t + '-btns [data-pcbv-hdr]'), '헤더 🔌 회로·PCB 단추: ' + t);
+    });
+    var links = D.querySelectorAll('#ep-adbd-tbody [data-pcbv-open]');
+    ok(links.length === 4, 'Picture 칸 🔍 링크 4개(pdf 는 없음) — ' + links.length);
+    var zipLink = [].filter.call(links, function (a) { return /ADB_gerber\.zip/.test(a.getAttribute('data-pcbv-open')); })[0];
+    ok(!!zipLink && zipLink.getBoundingClientRect().width > 0, 'zip 옆 🔍 가 보인다');
+    // ── 🔍 누르기 → 창 ──
+    zipLink.click();
+    var shown = await until(function () { return D.querySelector('#pcbv-stage svg'); }, 10000);
+    var box = D.getElementById('pcbv-box');
+    ok(shown && box && box.getBoundingClientRect().width > 300, '창이 뜨고 도면이 그려짐');
+    var ST = W._pcbvState;
+    ok(ST.sheets.length === 4, '시트 4장(거버·DXF·PADS·연결 프로그램) — ' + ST.sheets.map(function (s) { return s.kind; }).join(','));
+    ok(ST.sheets[ST.cur].kind === 'gerber', 'zip 을 눌렀으니 거버 시트가 먼저');
+    var g = ST.sheets[ST.cur];
+    ok(g.layers.length === 5, '거버 레이어 5 (' + g.layers.map(function (l) { return l.sub; }).join(',') + ')');
+    var subs = g.layers.map(function (l) { return l.sub; }).join(',');
+    ok(/윗면 동박|Top copper/.test(subs) && /아랫면 동박|Bottom copper/.test(subs) && /외곽|Outline/.test(subs) && /드릴|Drill/.test(subs) && /실크|silk/i.test(subs), '레이어 종류를 파일 이름으로 가림');
+    var layRows = D.querySelectorAll('#pcbv-left [data-pcbv-lay]');
+    ok(layRows.length === 5, '왼쪽 레이어 목록 5줄');
+    var svg = D.querySelector('#pcbv-stage svg');
+    ok(svg.querySelectorAll('g[data-l]').length === 5, 'SVG 레이어 묶음 5');
+    ok(svg.querySelectorAll('circle').length >= 4 && svg.querySelectorAll('path').length >= 4, '선·원 그려짐');
+    // 레이어 끄기 — 실제 화면에서 사라지나
+    var g0 = svg.querySelector('g[data-l="0"]');
+    ok(W.getComputedStyle(g0).display !== 'none', '레이어 0 처음엔 보임');
+    layRows[0].click(); await sleep(50);
+    ok(W.getComputedStyle(D.querySelector('#pcbv-stage svg g[data-l="0"]')).display === 'none', '레이어 누르면 꺼짐(화면에서 사라짐)');
+    ok(D.querySelector('#pcbv-left [data-pcbv-lay="0"]').classList.contains('off'), '목록에 꺼짐 표시');
+    D.querySelector('#pcbv-left [data-pcbv-lay="0"]').click(); await sleep(50);
+    ok(W.getComputedStyle(D.querySelector('#pcbv-stage svg g[data-l="0"]')).display !== 'none', '다시 누르면 켜짐');
+    D.querySelector('#pcbv-left [data-pcbv-all="0"]').click(); await sleep(50);
+    ok([].every.call(D.querySelectorAll('#pcbv-stage svg g[data-l]'), function (e) { return W.getComputedStyle(e).display === 'none'; }), '전체 끄기');
+    D.querySelector('#pcbv-left [data-pcbv-all="1"]').click(); await sleep(50);
+    // 확대·이동·맞춤
+    var cv = D.getElementById('pcbv-canvas'), r = cv.getBoundingClientRect();
+    var s0 = ST.s, tx0 = ST.tx;
+    ok(s0 > 0 && D.querySelector('#pcbv-stage svg').getBoundingClientRect().width <= r.width + 2, '맞춤 상태로 열림(' + Math.round(s0 * 100) + '%)');
+    cv.dispatchEvent(new W.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, clientX: r.left + 100, clientY: r.top + 100 }));
+    ok(ST.s > s0 * 1.1, '휠 = 확대');
+    // 커서 자리 고정: 확대 전후 같은 화면 점이 같은 도면 점
+    var px = (100 - tx0) / s0, px2 = (100 - ST.tx) / ST.s;
+    ok(Math.abs(px - px2) < 0.5, '커서 자리 기준 확대');
+    var txA = ST.tx;
+    cv.dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true, button: 0, clientX: r.left + 200, clientY: r.top + 200 }));
+    W.dispatchEvent(new W.MouseEvent('mousemove', { bubbles: true, clientX: r.left + 260, clientY: r.top + 230 }));
+    W.dispatchEvent(new W.MouseEvent('mouseup', { bubbles: true }));
+    ok(Math.abs(ST.tx - txA - 60) < 0.5, '끌기 = 이동');
+    cv.dispatchEvent(new W.MouseEvent('mousemove', { bubbles: true, clientX: r.left + 300, clientY: r.top + 300 }));
+    ok(/X -?[\d.]+\s+Y -?[\d.]+ mm/.test(D.getElementById('pcbv-xy').textContent), '커서 좌표 mm 표시');
+    D.querySelector('#pcbv-right [data-pcbv-act="fit"]').click(); await sleep(50);
+    ok(Math.abs(ST.s - s0) < 1e-6, '맞춤 = 처음 배율로');
+    D.querySelector('#pcbv-right [data-pcbv-act="zoom+"]').click();
+    ok(ST.s > s0, '＋ 단추');
+    ok(D.getElementById('pcbv-canvas').classList.contains('dark'), '거버는 검은 배경으로 시작');
+    D.querySelector('#pcbv-right [data-pcbv-act="dark"]').click(); await sleep(50);
+    ok(!D.getElementById('pcbv-canvas').classList.contains('dark'), '◐ = 흰 배경');
+    D.querySelector('#pcbv-right [data-pcbv-act="dark"]').click(); await sleep(50);
+    D.querySelector('#pcbv-right [data-pcbv-act="open"]') ? ok(false, '거버 묶음엔 열기 단추 없음') : ok(true, '거버 묶음(zip 속)엔 열기 단추 없음');
+    // ── DXF 시트 ──
+    D.querySelector('#pcbv-left [data-pcbv-sheet="1"]').click(); await sleep(200);
+    ok(ST.sheets[ST.cur].kind === 'dxf' && D.querySelector('#pcbv-stage svg'), 'DXF 시트(js/97 그대로)');
+    var dl = D.querySelectorAll('#pcbv-left [data-pcbv-lay]');
+    ok(dl.length === 2, 'DXF 레이어 2 (OUTLINE·HOLES) — ' + dl.length);
+    dl[1].click(); await sleep(50);
+    ok(W.getComputedStyle(D.querySelector('#pcbv-stage svg g[data-l="1"]')).display === 'none', 'DXF 레이어 끄기');
+    D.querySelector('#pcbv-right [data-pcbv-act="open"]').click(); await sleep(50);
+    ok(natives[natives.length - 1] === 'PARTS/AD BD/PHOTOS/x_outline.dxf', 'DXF 🖥 열기 = 그 NAS 파일');
+    // ── PADS 시트 ──
+    D.querySelector('#pcbv-left [data-pcbv-sheet="2"]').click(); await sleep(200);
+    var ps = ST.sheets[ST.cur];
+    ok(ps.kind === 'pads' && D.querySelector('#pcbv-stage svg text'), 'PADS ASCII 시트 — 글자(부품 이름) 보임');
+    ok(/U1/.test(D.querySelector('#pcbv-stage svg').textContent) && /KORTEK TEST/.test(D.querySelector('#pcbv-stage svg').textContent), 'PADS 부품 이름·TEXT');
+    ok(D.querySelectorAll('#pcbv-left [data-pcbv-lay]').length >= 4, 'PADS 레이어(외곽·배선·비아·부품…)');
+    // ── 이진 원본 ──
+    D.querySelector('#pcbv-left [data-pcbv-sheet="3"]').click(); await sleep(100);
+    ok(ST.sheets[ST.cur].kind === 'native' && /board\.pcb/.test(D.getElementById('pcbv-right').textContent), '이진 .pcb 는 연결 프로그램 목록');
+    D.querySelector('#pcbv-right [data-pcbv-native="0"]').click(); await sleep(50);
+    ok(natives[natives.length - 1] === 'PARTS/AD BD/PHOTOS/x_board.pcb', '🖥 열기 = 연결 프로그램');
+    // ── 닫기 · 헤더 단추 ──
+    W.pcbViewerClose();
+    ok(D.getElementById('pcbv-overlay').style.display === 'none', '✕ 닫기');
+    D.querySelector('#eh-adbd-btns [data-pcbv-hdr]').click();
+    var again = await until(function () { return W._pcbvState.sheets.length === 4 && D.querySelector('#pcbv-stage svg'); }, 10000);
+    ok(again, '헤더 🔌 단추로도 같은 파일이 열림');
+    // ── 로컬 파일 끌어놓기(보기만) ──
+    var dt = new W.DataTransfer(); dt.items.add(new W.File([PCB_FIX['board.gbl']], 'local.gbl'));
+    D.getElementById('pcbv-box').dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    var dropped = await until(function () { return W._pcbvState.sheets.length === 5; }, 5000);
+    ok(dropped && /이 PC|local/.test(W._pcbvState.sheets[W._pcbvState.cur].title), '끌어놓은 로컬 거버가 새 시트로');
+    if (/shot/.test(location.search)) { var sn = +(location.search.match(/shot=(\d)/) || [0, 0])[1]; D.querySelector('#pcbv-left [data-pcbv-sheet="' + sn + '"]').click(); await sleep(300); document.getElementById('out').style.display = 'none'; }   // 눈으로 보기: ?shot=0(거버)·1(DXF)·2(PADS)
+  } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
+  document.getElementById('out').textContent = pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK') + '\n' + out.join('\n');
+})();
+</script></body></html>
