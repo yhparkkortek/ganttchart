@@ -145,7 +145,7 @@
         //    "<무엇> 문제·이슈·건 어떻게 됐어/어디까지/진행 상황" 은 앱 자료 찾기(간트·메일 문장)를 먼저 읽는다
         { re: /(문제|이슈|건|불량|지연|부족)\s*(은|는|이|가)?\s*(어떻게\s*(됐|되었|돼|진행)|어디까지|진행\s*(상황|현황))/, not: /jira|지라|결재|그룹웨어|회의실|[A-Z][A-Z0-9]{1,9}-\d+/i, id: 'qa_app_search', argsFrom: function (q) { return { q: q }; } },
         // 📋 [2026-12-14 실측] "CRYSTAL2 프로젝트 요약해줘" — 프로젝트 목록·담당자만 읽어 PM·모델만 답했다(일정·이슈 없음) → 프로젝트 점검(현황·막힌 일·요청·지연)도 같이 읽는다
-        { re: /프로젝트\s*(요약|현황|개요|정리|상황)|(요약|현황)\s*(해\s*줘|알려|정리)/, not: /일일|주간|월간|지난주|이번\s*주|이번\s*달|지난달|오늘|어제|jira|지라|결재|그룹웨어|메일/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
+        { re: /프로젝트\s*(요약|현황|개요|정리|상황)|(요약|현황)\s*(해\s*줘|알려|정리)/, not: /일일|주간|월간|지난주|이번\s*주|이번\s*달|지난달|오늘|어제|jira|지라|결재|그룹웨어|메일|기안|문서|[A-Z]{2,4}\d?-\d{4}-\d{3}/i, id: 'qa_project_health', argsFrom: function (q) { return { q: q }; } },
         { re: /(수량|물량|수요량|몇\s*(대|ea|개|set|세트|pcs)|q'?ty|quantity)/i, not: /jira|지라|결재|그룹웨어|sap|재고|자재\s*코드|\d{6}|회의실|보관함|(업무|일|이슈|프로젝트|메일|카드|건)\s*(가|이)?\s*몇\s*개/i, id: 'qa_app_search', argsFrom: function (q) { return { q: q }; } },
         { re: /.{2,}\s*(관련|들어간|포함된|이\s*들어간)\s*(업무|일|작업|행)\s*(찾|검색|보여|알려|목록|뭐|있)|업무\s*(중|에서).{1,20}(찾아|검색)|(간트|업무)\s*에서\s*.{2,20}\s*(찾아|검색)/, not: /jira|지라|그룹웨어|결재|메일함|sap/i, id: 'qa_task_search', argsFrom: function (q) { return { q: q }; } },
         // [2026-12-08 실측] 담당자별 업무 수
@@ -1542,7 +1542,9 @@
             id: 'gw_approval_box', mode: 'read', requires: 'gw',
             title: '전자결재 문서함',
             desc: '내 전자결재 문서함을 본다. 기안함/임시저장함/결재함/참조열람함과 **대기함**(지금 내가 처리할 차례). '
-                + '"결재 대기·결재할 것·내 차례" 는 box=todo 로 본다(결재함 approve 는 이미 결재한 것이 섞여 있다).',
+                + '"결재 대기·결재할 것·내 차례" 는 box=todo 로 본다(결재함 approve 는 이미 결재한 것이 섞여 있다). '
+                + '"반려된 문서·반려 당한 것" 은 **내 기안이 반려된 것**이라 box=draft 를 본다(approve 만 보고 "반려 없음" 이라 하지 마라 — 2026-12-14 실측). '
+                + 'limit 20 이면 최근 20건뿐이니 "없다" 고 할 땐 몇 건을 봤는지 함께 말하라.',
             path: '/gw/approval/doclist', pick: 'docs',
             params: [
                 { name: 'box', type: 'enum', enum: ['draft', 'tempsave', 'approve', 'viewer', 'todo', 'todoreception', 'todoviewer', 'upcoming', 'all'], def: 'draft',
@@ -2733,6 +2735,13 @@
                 meta.push('상태별(코드가 셈, 이 숫자를 그대로 써라): ' + Object.keys(stc).map(function (k) { return k + ' ' + stc[k]; }).join(' · ') + (r.data.project ? ' · 프로젝트 ' + r.data.project : ''));
             }
             if (r.data && r.data.latestWritten) meta.push('★ 대신 가장 가까운 앞 작성일 ' + r.data.latestWritten.date + '(' + r.data.latestWritten.dow + ') 보고 ' + r.data.latestWritten.count + '건을 아래에 실었다 — "그 날은 없고 ' + r.data.latestWritten.date + ' 보고는 이렇다" 고 그 내용을 보여 줘라');
+            // 📄 [2026-12-14 실측] "RD3-2610-039 문서 내용 요약해줘" — 양식이 '신뢰성 시험 의뢰서' 인데 답이 '개발발의서 및 사양 승인 관련 기안' 이라고 지어냈다.
+            //    문서 읽기 결과의 양식·제목·번호·상태는 코드가 맨 앞에 적고 그대로 쓰게 한다
+            if (r.id === 'gw_approval_read' && r.data && r.data.meta) {
+                var mt = r.data.meta;
+                meta.push('★ 문서 정보(코드가 읽음, 이 값을 그대로 써라 — 양식 이름을 바꾸거나 지어내지 마라): 양식 "' + (mt.formName || '?') + '" · 제목 "' + (mt.title || r.data.subject || '') + '"'
+                    + (mt.docNum ? ' · 문서번호 ' + mt.docNum : '') + (mt.status ? ' · 상태 ' + mt.status : '') + (mt.drafterName ? ' · 기안자 ' + mt.drafterName : ''));
+            }
             if (r.notes && r.notes.length) meta.push(r.notes.join('; '));
             if (r.count === 0) return head + ' ' + meta.join(' · ') + '\n결과 0건 — 그 기간/조건에 자료가 없다.';
             return head + ' ' + meta.join(' · ') + '\n' + rowsToText(r, 60);
