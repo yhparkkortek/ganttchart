@@ -93,11 +93,12 @@ def main():
         print('작업폴더는 저장소 밖으로 주세요(사내 답이 쌓입니다)'); return 2
     ap_, fp, lp = (os.path.join(a.work, n) for n in ('asked.txt', 'chain-flags.md', 'chain-log.md'))
     asked = set(open(ap_, encoding='utf-8').read().splitlines()) if os.path.exists(ap_) else set()
-    used, ai, n, bad = {}, 0, 0, 0
-    for seed in a.seeds:
+    used, ai, n, bad, quota = {}, 0, 0, 0, 0
+    for k, seed in enumerate(a.seeds):
+        if k and n and n < a.count and ai < a.max_ai: time.sleep(a.every)
         cur = ('seed', seed, seed, seed)
         for _ in range(a.depth):
-            if n >= a.count or ai >= a.max_ai or not cur: break
+            if n >= a.count or ai >= a.max_ai or quota >= 2 or not cur: break
             kind, tpl, q, key = cur
             if WRITE.search(q) or key in asked: print('건너뜀(이미 물음/쓰기 말): ' + q); break
             t0 = time.time()
@@ -106,13 +107,14 @@ def main():
             free = 'AI 호출 0회' in ans or 'AI를 부르지 않고' in ans; ai += 0 if free else 1
             asked.add(key); used[kind] = used.get(kind, 0) + 1; used[tpl] = used.get(tpl, 0) + 1
             open(ap_, 'a', encoding='utf-8').write(key + '\n')
+            if '할당량' in ans or '쿨다운' in ans: quota += 1            # AI 한도가 바닥이면 같은 실패만 쌓인다 — 두 번이면 그만
             fl = check(q, ans); bad += bool(fl)
             open(lp, 'a', encoding='utf-8').write('\n## %s  %s%s\n%s\n' % (time.strftime('%m-%d %H:%M'), q, '' if free else '  (AI)', ans))
             if fl: open(fp, 'a', encoding='utf-8').write('- %s **%s** — %s\n' % (time.strftime('%m-%d %H:%M'), q, ' · '.join(fl)))
             print('%2d %s%s %s%s' % (n, '  ' if kind == 'seed' else '↳ ', q, '' if free else '(AI)', '   ⚠ ' + ' · '.join(fl) if fl else ''), flush=True)
             cur = follow(ans, asked, used)
             if cur and n < a.count and ai < a.max_ai: time.sleep(max(0, a.every - (time.time() - t0)))
-    print('끝: 질문 %d · AI 쓴 답 %d · 볼 것 %d' % (n, ai, bad) + (' — AI 상한에서 멈춤' if ai >= a.max_ai else ''))
+    print('끝: 질문 %d · AI 쓴 답 %d · 볼 것 %d' % (n, ai, bad) + (' — AI 한도가 떨어져 멈춤' if quota >= 2 else ' — AI 상한에서 멈춤' if ai >= a.max_ai else ''))
     return 0
 
 
