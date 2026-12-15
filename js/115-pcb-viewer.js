@@ -1512,7 +1512,8 @@
         }
         // 부품 상자
         var partsG = new T.Group(); root.add(partsG);
-        var conns = 0, ghosts = 0, meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), geoCyl = null, mats = {}, kinds = {};
+        var gone = false, conns = 0, ghosts = 0, meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), geoCyl = null, mats = {}, kinds = {};
+        var connMat = function (c) { var metal = window.PCB_CONN && (c === window.PCB_CONN.color.shell || c === window.PCB_CONN.color.gold || c === (window.PCB_CONN.color.can || '#c9ced4')); return mats['c' + c] || (mats['c' + c] = new T.MeshStandardMaterial({ color: c, roughness: metal ? 0.35 : 0.65, metalness: metal ? 0.35 : 0.03 })); };
         var buildParts = function () {
         meshes.length = 0; conns = 0; ghosts = 0; Object.keys(kinds).forEach(function (x) { delete kinds[x]; });
         partsG.children.slice().forEach(function (m) { partsG.remove(m); if (m.geometry !== geoBox && m.geometry !== geoCyl) m.geometry.dispose(); });
@@ -1527,29 +1528,51 @@
             var spec = k.label === '커넥터' && window._pcbConnSpec ? window._pcbConnSpec(pt, bom) : null, m;
             if (spec) {
                 var pl = window._pcbConnPlace(pt, spec, b, dm), shp3 = window._pcbConnShape(spec, pl), cg = window._pcbConnGeo(T, shp3, pl.dir, pt.side);
-                mat = cg.colors.map(function (c) { var metal = window.PCB_CONN && (c === window.PCB_CONN.color.shell || c === window.PCB_CONN.color.gold); return mats['c' + c] || (mats['c' + c] = new T.MeshStandardMaterial({ color: c, roughness: metal ? 0.35 : 0.65, metalness: metal ? 0.35 : 0.03 })); });
+                mat = cg.colors.map(connMat);
                 m = new T.Mesh(cg.geo, mat); m.position.set(pl.x, pl.y, pt.side === 'b' ? -th / 2 : th / 2); conns++;
                 box = { x: pl.x, y: pl.y, sx: pl.w, sy: pl.d, rot: pl.dir[0] ? Math.PI / 2 : 0, h: pl.h, l: pl.w, w: pl.d, shape: shp3, dir: pl.dir };
             } else {
                 var sx = pt.guess && k.w ? k.w : pt.w, sy = pt.guess && k.d ? k.d : pt.d;   // 풋프린트로 크기를 모르면 종류 기본 크기
                 // 🛏 원통 콘덴서를 눕혀 다는 보드(실측: 외형 18.2×8.15 · 접착제) — 외형이 지름보다 훨씬 길고 폭이 지름쯤이면 높이 = 지름, 크기는 도면 외형 그대로
-                if (dm.round && dm.xy === 'bom' && !pt.padsOnly && !pt.guess && Math.max(sx, sy) > dm.l * 1.4 && Math.min(sx, sy) < dm.l * 1.25) dm = Object.assign({}, dm, { l: null, round: false, lie: true, h: dm.src === 'fix' ? dm.h : dm.l, xy: 'pcb' });
+                if (dm.round && dm.xy === 'bom' && !pt.padsOnly && !pt.guess && Math.max(sx, sy) > dm.l * 1.4 && Math.min(sx, sy) < dm.l * 1.25) dm = Object.assign({}, dm, { l: null, round: false, can: 'lie', len: dm.src === 'fix' ? dm.l * 1.5 : dm.h, h: dm.src === 'fix' ? dm.h : dm.l, xy: 'pcb' });
                 if (dm.l && !mark) { if (sx >= sy) { sx = dm.l; sy = dm.w; } else { sx = dm.w; sy = dm.l; } }   // 📏 BOM·확정 치수 — 긴 쪽은 도면의 긴 쪽으로
                 if (dm.h && !mark) h = dm.h;
+                // 🥫 전해 콘덴서 — BOM 에 지름이 있거나(위 can) 종류가 전해면 캔 모양으로(js/121)
+                var can = dm.can || (k.label === '전해 커패시터' && !mark && Math.min(sx, sy) > 2.5 ? (pt.padsOnly ? 'smd' : 'radial') : ''), capD = [0, 1];
+                if (can && window._pcbCapShape) {
+                    if (can === 'lie') { var lx = sx >= sy, sg = pt.pinC ? (lx ? pt.x - pt.pinC[0] : pt.y - pt.pinC[1]) : 1; sg = sg < 0 ? -1 : 1; capD = lx ? [sg, 0] : [0, sg]; }
+                    else if (pt.hasRot && pt.ori) { var ao = (pt.side === 'b' ? -pt.ori : pt.ori) * Math.PI / 180; capD = [Math.round(-Math.sin(ao) * 1e6) / 1e6, Math.round(Math.cos(ao) * 1e6) / 1e6]; }
+                    var cu = can === 'lie' && sx >= sy ? sy : sx, cv = can === 'lie' && sx >= sy ? sx : sy, csh = window._pcbCapShape({ type: can, dia: dm.dia, len: dm.len }, cu, cv, h), cgg = window._pcbConnGeo(T, csh, capD, pt.side);
+                    mat = cgg.colors.map(connMat); m = new T.Mesh(cgg.geo, mat); m.position.set(pt.x, pt.y, pt.side === 'b' ? -th / 2 : th / 2);
+                    box = { x: pt.x, y: pt.y, sx: cu, sy: cv, rot: Math.atan2(-capD[0], capD[1]), h: h, l: Math.max(sx, sy), w: Math.min(sx, sy), round: can === 'radial', shape: csh, dir: capD, cap: 1 };
+                } else {
                 m = new T.Mesh(dm.round ? (geoCyl || (geoCyl = new T.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2))) : geoBox, mat);
                 m.scale.set(sx, sy, h);
                 box = { x: pt.x, y: pt.y, sx: sx, sy: sy, rot: (pt.rot || 0) * Math.PI / 180, h: h, l: Math.max(sx, sy), w: Math.min(sx, sy), round: !!dm.round };
                 m.rotation.z = (pt.rot || 0) * Math.PI / 180;
                 m.position.set(pt.x, pt.y, pt.side === 'b' ? -th / 2 - h / 2 : th / 2 + h / 2);
+                }
+            }
+            // 🧊 등록한 3D 파일이 있으면 그 모양으로(js/124). 방향 기준은 도면의 회전각 — 같은 풋프린트면 어느 보드에서나 같다
+            var ao2 = (pt.side === 'b' ? -pt.ori : pt.ori) * Math.PI / 180, adir = pt.hasRot ? [Math.round(-Math.sin(ao2) * 1e6) / 1e6, Math.round(Math.cos(ao2) * 1e6) / 1e6] : spec ? box.dir : [0, 1], md3 = null;
+            var longU = spec ? Math.abs(box.dir[0] * adir[0] + box.dir[1] * adir[1]) > 0.7 : (box.sx >= box.sy) === (Math.abs(Math.cos((box.rot || 0) - Math.atan2(-adir[0], adir[1]))) > 0.7);
+            var ddx = box.x - pt.x, ddy = box.y - pt.y, uf = pt.side === 'b' ? -1 : 1, anch = { off0: [(ddx * adir[1] - ddy * adir[0]) * uf, ddx * adir[0] + ddy * adir[1]], longU: longU };
+            if (window._pcbM3dMesh && !mark && (md3 = window._pcbM3dMesh(T, dm.key, dm.fix, pt, adir, th))) {
+                if (m.geometry !== geoBox && m.geometry !== geoCyl) m.geometry.dispose();
+                mat = md3.colors.map(connMat); m = new T.Mesh(md3.geo, mat); m.position.set(md3.o[0], md3.o[1], md3.o[2]); box = md3.box;
             }
             // 👻 이 보드의 BOM 이 있는데 설치지점에 없는 부품 = 미실장일 수 있다 → 흐리게
             var gh = opts.bomKnown && !bom && pt.pins >= 2;
             if (gh) { ghosts++; mat = (Array.isArray(mat) ? mat : [mat]).map(function (x) { var gk = 'g' + x.uuid; if (!mats[gk]) { mats[gk] = x.clone(); mats[gk].transparent = true; mats[gk].opacity = 0.28; mats[gk].depthWrite = false; } return mats[gk]; }); if (!spec) mat = mat[0]; m.material = mat; }
-            m.userData = { part: pt, kind: k, bom: bom, mat: mat, conn: spec, ghost: gh, mark: mark, dim: dm, box: box };
+            m.userData = { part: pt, kind: k, bom: bom, mat: mat, conn: spec, ghost: gh, mark: mark, dim: dm, box: box, adir: adir, anch: anch };
             partsG.add(m); meshes.push(m);
         });
         };
         buildParts();
+        if (window._pcbM3dLoad) {   // 등록한 3D 는 받는 대로 바꿔 세운다(판·상자를 먼저 보여 준다)
+            var seenK = {}, prs = []; meshes.forEach(function (m) { var d = m.userData.dim; if (d.fix && d.fix.m3d && !seenK[d.key]) { seenK[d.key] = 1; prs.push([d.key, d.fix]); } });
+            if (prs.length) window._pcbM3dLoad(prs).then(function (n) { if (n && !gone && api) api.redo(); });
+        }
         // 🖱 (2026-12-15 사용자 신고 "마우스 3D 컨트롤 방향이 어색하다") OrbitControls 는 **만들 때의** camera.up 으로 회전축을 정한다.
         //    만든 뒤에 up 을 바꾸면 그대로 Y 축으로 돌아 판이 옆으로 굴렀다 → 판의 위(Z)를 먼저 정하고 만들고, 보기마다 up 을 바꾸지 않는다.
         camera.up.set(0, 0, 1);
@@ -1623,7 +1646,7 @@
         var ro = window.ResizeObserver ? new ResizeObserver(function () { var w2 = host.clientWidth, h2 = host.clientHeight; if (w2 > 10 && h2 > 10) { renderer.setSize(w2, h2); camera.aspect = w2 / h2; camera.updateProjectionMatrix(); draw(); } }) : null;
         if (ro) ro.observe(host);
         fitView(opts.side || 'iso');
-        return {
+        var api = {
             kinds: kinds, conns: conns, ghosts: ghosts, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
             view: fitView, select: select, measure: function (on) { meas.on = on; measClear(); draw(); }, redraw: draw,
             // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)
@@ -1638,13 +1661,18 @@
                 return out;
             },
             list: function () {
-                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, padsOnly: !!u.part.padsOnly, along: x.dir ? (x.dir[0] ? u.part.d : u.part.w) : 0, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, round: !!x.round, shape: x.shape || null, dir: x.dir, color: u.kind.c }; });
+                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, padsOnly: !!u.part.padsOnly, along: x.dir ? (x.dir[0] ? u.part.d : u.part.w) : 0, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, round: !!x.round, shape: x.shape || null, dir: x.dir, color: u.kind.c, m3d: !!x.m3d, ax: u.part.x, ay: u.part.y, adir: u.adir, off0: u.anch.off0, dirLong: u.anch.longU ? 'u' : 'v' }; });
+            },
+            focus: function (refs) {   // 그 부품을 가까이
+                var o = meshes.filter(function (m) { return refs.indexOf(m.userData.part.ref) >= 0; })[0]; if (!o) return; var bx3 = o.userData.box, big = Math.max(bx3.l, bx3.w, bx3.h, 4) * 5, up3 = o.userData.part.side === 'b' ? -1 : 1;
+                controls.target.set(bx3.x - cx, bx3.y - cy, up3 * th / 2); camera.position.set(bx3.x - cx + big * 0.2, bx3.y - cy - big * 0.45, up3 * big * 1.05); controls.update(); draw();
             },
             redo: function () { var rs = sel.map(function (m) { return m.userData.part.ref; }); sel = []; buildParts(); select(rs); this.conns = conns; this.ghosts = ghosts; },
             png: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
             set: function (k, v) { if (k === 'parts') partsG.visible = !!v; if (k === 'faces') Object.keys(faces).forEach(function (s) { faces[s].visible = !!v; }); draw(); },
-            dispose: function () { if (ro) ro.disconnect(); controls.dispose(); renderer.dispose(); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); host.innerHTML = ''; }
+            dispose: function () { gone = true; if (ro) ro.disconnect(); controls.dispose(); renderer.dispose(); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); host.innerHTML = ''; }
         };
+        return api;
     };
     addHeaderBtns();
     setTimeout(addHeaderBtns, 1500);   // js/50 가 구분 화면을 늦게 복제하는 경우

@@ -137,6 +137,22 @@
         }
         return out;
     };
+    // 🥫 전해 콘덴서 (2026-12-15 사용자 요청 "알루미늄 전해 캡인데 사각형으로 표시") — 표면실장형(네모 받침 + 은색 캔) · 리드형(원통) · 눕힌 것(누운 원통 + 다리)
+    //   sx·sy = 판 위 크기, c = { type:'smd'|'radial'|'lie', dia, len(눕힌 것의 길이), dir(눕힌 것: 다리 → 몸통 쪽) }
+    window._pcbCapShape = function (c, sx, sy, h) {
+        var K = C.color, out = [], R = Math.min(c.dia || Math.min(sx, sy), Math.min(sx, sy)) / 2, al = K.can || '#c9ced4', dk = K.dark;
+        if (c.type === 'smd') {
+            var hb = Math.min(1.1, h * 0.2), B = Math.min(sx, sy) / 2, ch = B * 0.22;
+            out.push({ b: [-B, -B, 0, B, B - ch, hb], c: dk }, { b: [-B + ch, B - ch, 0, B - ch, B, hb], c: dk });   // 앞쪽(+) 두 모서리를 딴 받침
+            out.push({ b: [-0.4, -B - 0.4, 0, 0.4, -B, 0.3], c: K.gold }, { b: [-0.4, B, 0, 0.4, B + 0.4, 0.3], c: K.gold });
+            out.push({ z: [0, 0, R, hb, h], c: al }, { b: [-R * 0.62, -R * 0.75, h, R * 0.62, -R * 0.42, h + 0.02], c: dk });
+        } else if (c.type === 'lie') {
+            var v1 = sy / 2, v0 = v1 - Math.min(c.len || sy, sy);
+            out.push({ r: [0, R, R, v0, v1], c: dk });
+            if (v0 > -sy / 2 + 0.3) [-1, 1].forEach(function (s) { out.push({ b: [s * R * 0.45 - 0.3, -sy / 2, R - 0.3, s * R * 0.45 + 0.3, v0, R + 0.3], c: K.gold }); });
+        } else out.push({ z: [0, 0, R, 0, h - 0.02], c: dk }, { z: [0, 0, R * 0.86, h - 0.02, h], c: al });
+        return out;
+    };
     // 조각 → three.js 메시 하나(색마다 묶음). 자리는 원점 — 부르는 쪽이 position 만 준다. side 'b' 면 아래로 자란다
     window._pcbConnGeo = function (T, shape, dir, side) {
         var by = {}, flip = side === 'b' ? -1 : 1, ux = dir[1], uy = -dir[0];   // u = 바깥을 볼 때 오른쪽
@@ -149,6 +165,9 @@
                 quad(g, [a, b, f], [d, b, f], [d, e, f], [a, e, f], [0, 0, 1]); quad(g, [a, e, c], [d, e, c], [d, b, c], [a, b, c], [0, 0, -1]);
                 quad(g, [a, b, c], [d, b, c], [d, b, f], [a, b, f], [0, -1, 0]); quad(g, [d, e, c], [a, e, c], [a, e, f], [d, e, f], [0, 1, 0]);
                 quad(g, [d, b, c], [d, e, c], [d, e, f], [d, b, f], [1, 0, 0]); quad(g, [a, e, c], [a, b, c], [a, b, f], [a, e, f], [-1, 0, 0]);
+            } else if (o.z) {   // 세운 원기둥 [u, v, 반지름, z0, z1]
+                var zc = o.z, Nz = 28, Q = function (k, z) { var t = k / Nz * Math.PI * 2; return [zc[0] + zc[2] * Math.cos(t), zc[1] + zc[2] * Math.sin(t), z]; };
+                for (var kz = 0; kz < Nz; kz++) { var mz = (kz + 0.5) / Nz * Math.PI * 2; quad(g, Q(kz, zc[3]), Q(kz + 1, zc[3]), Q(kz + 1, zc[4]), Q(kz, zc[4]), [Math.cos(mz), Math.sin(mz), 0]); quad(g, [zc[0], zc[1], zc[4]], Q(kz, zc[4]), Q(kz + 1, zc[4]), [zc[0], zc[1], zc[4]], [0, 0, 1]); }
             } else {
                 var r = o.r, N = 18, P = function (k, v) { var t = k / N * Math.PI * 2; return [r[0] + r[2] * Math.cos(t), v, r[1] + r[2] * Math.sin(t)]; };
                 for (var k = 0; k < N; k++) { var m = (k + 0.5) / N * Math.PI * 2; quad(g, P(k + 1, r[3]), P(k, r[3]), P(k, r[4]), P(k + 1, r[4]), [Math.cos(m), 0, Math.sin(m)]); quad(g, [r[0], r[4], r[1]], P(k + 1, r[4]), P(k, r[4]), [r[0], r[4], r[1]], [0, 1, 0]); }

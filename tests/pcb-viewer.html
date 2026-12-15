@@ -511,6 +511,32 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       var st = W._pcbStepOfMount('T', m3, 'src'); ok(st.solids === 1 + m3.list().filter(function (p) { return !p.mark && !p.ghost; }).length && /\[FIX H6\.3\]/.test(st.text) && st.skip === 1 && !/NaN/.test(st.text), 'STEP — 부품 ' + (st.solids - 1) + ' · BOM 에 없는 1개 뺌');
       ok(m3.select('J2') && !Array.isArray(J2.material) && m3.select('R1') && Array.isArray(J2.material), '커넥터 고르기·풀기 색'); m3.dispose();
     } catch (e3) { ok(/fetch|import/i.test(String(e3)), '3D 라이브러리를 못 받음(인터넷) — ' + e3); }
+    // 🧊 부품 3D 파일 등록 — 올리기 → 방향 고르기 → 돌리기 → 저장 → 3D·STEP → 풀기 (가짜: NAS 쓰기·읽기, 3D 읽기 엔진 결과)
+    await (async function () {
+      var keepN = W.nasAppFile, keepP = W._dsPut, keepF = W.fetch, keepE = W._bp3dParse, keepC = W.confirm, st = { items: JSON.parse(JSON.stringify({})) }, up = {}, says = [], back = 0, pel = D.createElement('div'); D.body.appendChild(pel);
+      W.nasAppFile = { get: async function () { return JSON.parse(JSON.stringify(st)); }, put: async function (r, o) { st = JSON.parse(JSON.stringify(o)); } }; W.confirm = function () { return true; };
+      W._dsPut = async function (f, x) { up[f + '/' + x.name] = new Uint8Array(await x.arrayBuffer()); return { ok: true }; };
+      W.fetch = async function (u) { var m = /\/doc\/get\?folder=([^&]*)&name=([^&]*)/.exec(String(u)), b = m && up[decodeURIComponent(m[1]) + '/' + decodeURIComponent(m[2])]; return m ? new Response(b || '', { status: b ? 200 : 404 }) : keepF.apply(W, arguments); };
+      var bx = function (x, y, z) { return new Float32Array([0, 0, 0, x, 0, 0, x, y, 0, 0, y, 0, 0, 0, z, x, 0, z, x, y, z, 0, y, z]); };
+      W._bp3dParse = async function () { return { root: {}, meshes: [{ name: 'a', color: [0.9, 0.1, 0.1], pos: bx(7, 3, 5), nrm: null, idx: new Uint32Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5]) }] }; };
+      await W._pcbDimsLoad(true); m3.redo();
+      var ctx = { toast: function (t) { says.push(t); }, back: function () { back++; } }, row = function () { return W._pcbDimsRows(m3).filter(function (r) { return r.refs.indexOf('U1') >= 0; })[0]; }, key = row().key;
+      W._pcbM3dPanel(pel, m3, row(), ctx); ok(/파일 올리기/.test(pel.textContent) && !pel.querySelector('[data-m3="save"]'), '🧊 등록 칸 — 파일이 없으면 올리기만');
+      var fakeStep = W._pcbStepOfMount('MAKER', { board: { outline: [[0, 0], [7, 0], [7, 3], [0, 3]], bbox: [0, 0, 7, 3], th: 5 }, bigHoles: function () { return []; }, list: function () { return []; } }).text, dt = new DataTransfer();
+      pel.ondrop({ preventDefault: function () {}, stopPropagation: function () {}, dataTransfer: { files: [new File(['x'], 'a.sldprt')] } }); await until(function () { return says.length; }, 3000); ok(/STEP/.test(says[0]) && !pel.querySelector('[data-m3="save"]'), 'STEP 이 아니면 이유를 말하고 안 받음');
+      pel.ondrop({ preventDefault: function () {}, stopPropagation: function () {}, dataTransfer: { files: [new File([fakeStep], 'MAKER 7x3.STEP')] } }); await until(function () { return pel.querySelector('[data-m3="save"]'); }, 5000);
+      var sz = function () { return (/크기 ([\d.]+) × ([\d.]+) × ([\d.]+)/.exec(pel.textContent) || []).slice(1).join('x'); }, s0 = sz(); pel.querySelector('[data-m3r="0"]').click(); var s1 = sz(); pel.querySelector('[data-m3r="0"]').click(); pel.querySelector('[data-m3r="0"]').click(); pel.querySelector('[data-m3r="0"]').click();
+      ok(s0 && s1 !== s0 && sz() === s0 && s0.split('x').sort().join() === '3,5,7', '90° 돌리기 — ' + s0 + ' → ' + s1 + ' → 네 번이면 제자리');
+      var oz = pel.querySelector('[data-m3o="2"]'); oz.value = '-0.5'; oz.dispatchEvent(new Event('change', { bubbles: true })); ok(lst('U1').m3d && !st.items[key], '저장 전에도 3D 에 미리 보임(저장은 안 함)');
+      pel.querySelector('[data-m3="save"]').click(); await until(function () { return back; }, 8000); var it = st.items[key] || {};
+      ok(it.src === 'm3d' && it.m3d.orig === 'MAKER 7x3.STEP' && up['PARTS/3D MODEL/' + key + '.stp'] && Math.abs(it.h - (+s0.split('x')[2] - 0.5)) < 0.01, '저장 — NAS PARTS/3D MODEL/' + key + '.stp · 치수도 파일에서');
+      ok(lst('U1').m3d && lst('U1').src === 'm3d' && lst('U1').h === it.h, '3D 에서 그 모양으로');
+      await W._pcbDimsSave(key, { h: 9, src: 'apv' }); ok(st.items[key].m3d && st.items[key].src === 'm3d' && st.items[key].h === it.h, '승인원 치수가 들어와도 등록한 3D 는 그대로');
+      var fs = await W._pcbStepFull('T', m3); ok(fs.real >= 1 && !fs.fail.length && (fs.text.match(/=NEXT_ASSEMBLY/g) || []).length === 1 + fs.real && /MAKER/.test(fs.text) && !/NaN|undefined/.test(fs.text), 'STEP 저장에 제조사 원본이 조립으로 ' + fs.real + '곳');
+      up = {}; var fs2 = await W._pcbStepFull('T', m3); ok(fs2.real === 0 && fs2.fail.length === 1 && !/NEXT_ASSEMBLY/.test(fs2.text), '원본을 못 받으면 상자로 두고 이유를 알림');
+      back = 0; W._pcbM3dPanel(pel, m3, row(), ctx); pel.querySelector('[data-m3="del"]').click(); await until(function () { return back; }, 4000); ok(!lst('U1').m3d && !(st.items[key] || {}).m3d, '3D 등록 풀기 → 원래 모양');
+      pel.remove(); W.nasAppFile = keepN; W._dsPut = keepP; W.fetch = keepF; W._bp3dParse = keepE; W.confirm = keepC; await W._pcbDimsLoad(true).catch(function () {});
+    })();
     host3.remove();
     // ── 🗑️ 자료 삭제 = 비교표 파일 칸 + NAS 파일도 (2026-12-15) ──
     var dels = [], delErr = false, says = [], ups = [], upOk = true, keepC2 = W.confirm, sayYes = true;

@@ -2351,12 +2351,12 @@
         nt.style.color = _p3d.meas ? '#ffd43b' : '#aaa'; if (!_p3d.meas) _p3d.note = null;
     };
     var p3dName = function () { return String((PART && PART.model) || (activeSheet() || {}).title || 'board').replace(/[\\/:*?"<>|]/g, '_'); };
-    var p3dStep = function (look) {
+    var p3dStep = async function (look) {
         var m = _p3d && _p3d.mount; if (!m) return;
-        var r = window._pcbStepOfMount(p3dName(), m, look);
-        if (r.n.est && !confirm(_t('어림 높이인 부품이 ' + r.n.est + '개 있습니다.\n(확정 ' + r.n.fix + ' · 승인원 ' + r.n.apv + ' · BOM 치수 ' + r.n.bom + ' · 규격 최대 ' + r.n.pkg + ')\n\nSTEP 의 부품 이름 끝에 [EST …] 로 적히고, 치수 출처 색으로 저장하면 주황색입니다. 간섭 검토에 쓰려면 📏 치수에서 먼저 확정하세요.\n\n이대로 저장할까요?', r.n.est + ' parts have estimated heights (orange, [EST]). Save anyway?'))) return;
+        var r = window._pcbStepFull ? await window._pcbStepFull(p3dName(), m, look) : window._pcbStepOfMount(p3dName(), m, look);
+        if (r.n.est && !confirm(_t('어림 높이인 부품이 ' + r.n.est + '개 있습니다.\n(확정 ' + r.n.fix + ' · 3D 파일 ' + r.n.m3d + ' · 승인원 ' + r.n.apv + ' · BOM 치수 ' + r.n.bom + ' · 규격 최대 ' + r.n.pkg + ')\n\nSTEP 의 부품 이름 끝에 [EST …] 로 적히고, 치수 출처 색으로 저장하면 주황색입니다. 간섭 검토에 쓰려면 📏 치수에서 먼저 확정하세요.\n\n이대로 저장할까요?', r.n.est + ' parts have estimated heights (orange, [EST]). Save anyway?'))) return;
         var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'application/step' })); a.download = p3dName() + (look === 'src' ? '_3D_치수출처.step' : '_3D.step'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000);
-        _toast('📦 ' + _t('STEP 저장 — 판 + 부품 ' + r.parts + '개 · 나사 구멍 ' + r.holes + '개' + (r.skip ? ' · BOM 에 없는 ' + r.skip + '개는 뺐습니다' : ''), 'STEP saved — ' + r.parts + ' parts, ' + r.holes + ' holes' + (r.skip ? ', ' + r.skip + ' not in BOM left out' : '')), 'success', 6000);
+        _toast('📦 ' + _t('STEP 저장 — 판 + 부품 ' + r.parts + '개 · 나사 구멍 ' + r.holes + '개' + (r.real ? ' · 등록한 3D 원본 ' + r.real + '개' : '') + (r.fail && r.fail.length ? ' · ⚠ 원본을 못 넣어 상자로: ' + r.fail.join(', ') : '') + (r.skip ? ' · BOM 에 없는 ' + r.skip + '개는 뺐습니다' : ''), 'STEP saved — ' + r.parts + ' parts, ' + r.holes + ' holes' + (r.skip ? ', ' + r.skip + ' not in BOM left out' : '')), 'success', 6000);
     };
     var p3dXls = function () {
         var m = _p3d && _p3d.mount; if (!m || !window.XLSX) return;

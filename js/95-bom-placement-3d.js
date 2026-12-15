@@ -236,6 +236,7 @@
     var triCount = function (model) { var n = 0; (model.meshes || []).forEach(function (m) { n += (m.idx ? m.idx.length : 0) / 3; }); return n; };
     var _models = {};      // 파일열쇠 → { root, meshes, ms }   (이 탭 메모리)
     var _seedBuf = {};     // 파일열쇠 → 방금 올린 바이트(NAS 다시 받기 생략)
+    window._bp3dParse = function (buf, iges) { return parse({}, buf, iges); };   // 부품 3D 등록(js/124) 이 같은 읽기 엔진을 쓴다
     window._bp3dSeed = function (key, buf) { _seedBuf[key] = buf; };
     var parse = function (v, buf, iges) {
         return new Promise(function (res, rej) {
