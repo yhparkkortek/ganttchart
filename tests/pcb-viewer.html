@@ -27,8 +27,28 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var zipU8 = await zip.generateAsync({ type: 'uint8array' });
     var zip2 = new W.JSZip(); ['art02.pho', 'sm0228.pho', 'sst0126.pho', 'drl01.drl'].forEach(function (n) { zip2.file(n, PCB_FIX[n]); });
     var zipOld = await zip2.generateAsync({ type: 'uint8array' });
-    var bytes = { 'x_OLD_pads.zip': zipOld, 'x_ADB_gerber.zip': zipU8, 'x_board.asc': PCB_FIX['board.asc'], 'x_outline.dxf': PCB_FIX['outline.dxf'], 'x_stray.dxf': strayDxf(), 'x_board.pcb': PCB_FIX_BIN(), 'x_spec.pdf': '%PDF-1.4' };
+    var bytes = { 'x_OLD_pads.zip': zipOld, 'x_ADB_gerber.zip': zipU8, 'x_board.asc': /&ng/.test(location.search) ? bigAsc() : PCB_FIX['board.asc'], 'x_outline.dxf': PCB_FIX['outline.dxf'], 'x_stray.dxf': strayDxf(), 'x_board.pcb': PCB_FIX_BIN(), 'x_spec.pdf': '%PDF-1.4' };
     var FD = 'PARTS/AD BD/PHOTOS';
+    async function ngShot() {   // ?shot=board.asc&ng=U1[&full=1] — 연결도 화면 캡처
+      await W.pcbViewerOpenPart('adbd', 0, 'board.asc');
+      await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); return im && im.naturalWidth > 0; }, 8000);
+      if (/&full/.test(location.search)) { D.getElementById('bomplace-max').click(); await sleep(400); }
+      D.querySelector('#bp-right [data-bp-act="netgraph"]').click(); await sleep(400);
+      var qn = D.getElementById('bp-pcb-q'); qn.value = (location.search.match(/&ng=([^&]+)/) || [0, 'U1'])[1];
+      qn.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(500);
+      document.getElementById('out').style.display = 'none';
+    }
+    function bigAsc() {   // 화면 캡처용 — 20핀 IC + 주변 부품(합성)
+      var L = ['!PADS-POWERPCB-V9.5-MILS! DESIGN DATABASE ASCII FILE 1.0', '*PCB*', 'UNITS        0', '*LINES*', 'BRD1 BOARD 0 0 1 0', 'CLOSED 4 10 0 -1', '0 0', '2400 0', '2400 1200', '0 1200', '*PARTDECAL*  ITEMS', 'SO20 I 0 0 1 20 1 0 0', 'CLOSED 5 10 0 26', '-250 -100', '250 -100', '250 100', '-250 100', '-250 -100'], i;
+      for (i = 0; i < 20; i++) { var tx = (i < 10 ? -225 + i * 50 : 225 - (i - 10) * 50) + ' ' + (i < 10 ? -130 : 130); L.push('T' + tx + ' ' + tx); }
+      L.push('PAD 0 3', '-2 30 R', '-1 0 R', '0 0 R', 'R0603 I 0 0 1 2 1 0 0', 'OPEN 2 5 26', '-40 0', '40 0', 'T-30 0 -30 0', 'T30 0 30 0', 'PAD 0 3', '-2 20 S', '-1 0 R', '0 0 R', '*PART*       ITEMS', 'U1 STM32F0@SO20 800 600 0 U N 0 -1 0 -1 0', 'U2 24C02@SO20 1700 600 0 U N 0 -1 0 -1 0');
+      for (i = 1; i <= 18; i++) L.push((i < 10 ? 'R' + i + ' 10K' : 'C' + (i - 9) + ' 100nF') + '@R0603 ' + (150 + (i - 1) * 120) + ' ' + (i % 2 ? 150 : 1050) + ' 0 U N 0 -1 0 -1 0');
+      L.push('*ROUTE*');
+      var net = function (n, p) { L.push('*SIGNAL* ' + n + ' 0 -2'); for (var k = 0; k + 1 < p.length; k++) L.push(p[k] + ' ' + p[k + 1]); };
+      net('I2C_SCL', ['U1.1', 'U2.6', 'R1.1']); net('I2C_SDA', ['U1.2', 'U2.5', 'R2.1']); net('NRST', ['U1.3', 'R3.1', 'C1.1']); net('BL_PWM', ['U1.4', 'R4.1']); net('BL_PWM_R', ['R4.2', 'U2.11']); net('LED_A', ['U1.5', 'R5.1']); net('OSC_IN', ['U1.6', 'C2.1']); net('OSC_OUT', ['U1.7', 'C3.1']); net('WP', ['U1.9', 'U2.7', 'R6.1']); net('UART_TX', ['U1.12', 'R7.1']);
+      net('3V3', ['U1.20', 'U1.19', 'U2.20', 'R1.2', 'R2.2', 'R3.2', 'R5.2', 'R6.2', 'C4.1', 'C5.1', 'C6.1']); net('GND', ['U1.10', 'U2.10', 'C1.2', 'C2.2', 'C3.2', 'C4.2', 'C5.2', 'C6.2', 'C7.2', 'C8.2', 'C9.2', 'R7.2', 'R8.2', 'R9.2']);
+      L.push('*END*     OF ASCII OUTPUT FILE'); return L.join('\n');
+    }
     function strayDxf() {   // 50×30 도면(격자 선 여럿) + 멀리(500,-400) 떨어진 작은 사각형 — 실측 신고 "DXF 가 매우 작게 열림"
       var L = ['0', 'SECTION', '2', 'ENTITIES'], ln = function (a, b, c, e) { L.push('0', 'LINE', '8', '0', '10', a, '20', b, '11', c, '21', e); };
       for (var i = 0; i <= 50; i += 2) ln(i, 0, i, 30);
@@ -66,6 +86,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     W.switchTab('elecparts'); await sleep(300);
     W._switchElecView('adbd'); await sleep(300);
     await W.renderElecCompareTab('adbd'); await sleep(300);
+    if (/&ng/.test(location.search)) { await ngShot(); return; }
     ['adbd', 'convbd', 'touchctrl'].forEach(function (t) { ok(!!D.querySelector('#eh-' + t + '-btns [data-pcbv-hdr]'), '헤더 🧩 도면뷰어 단추: ' + t); });
     var links = D.querySelectorAll('#ep-adbd-tbody [data-pcbv-open]');
     ok(links.length === 6, 'Picture 칸 🔍 6개(pdf 제외) — ' + links.length);
@@ -103,8 +124,28 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     // ── 넷·부품 찾기 칸 ──
     var q = D.getElementById('bp-pcb-q'); q.value = 'R1';
     q.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(200);
+    ok(!D.getElementById('bp-ng'), '연결도는 켜기 전엔 없음');
     ok(/R1/.test(D.getElementById('bp-pcbsel').textContent) && /200002/.test(D.getElementById('bp-pcbsel').textContent), '찾기 칸 R1 Enter → 부품 + BOM 200002');
     D.querySelector('#bp-pcbsel [data-bp-act="pcb-clear"]').click(); await sleep(150);
+    // ── 🔗 연결도(js/117) ──
+    var ngT = function () { var e = D.getElementById('bp-ng'); return e ? e.textContent : ''; }, ngClick = function (s) { D.querySelector('#bp-ng-body ' + s).dispatchEvent(new W.MouseEvent('click', { bubbles: true })); };
+    D.querySelector('#bp-right [data-bp-act="netgraph"]').click(); await sleep(300);
+    ok(/직접 이어진|Click a part/.test(ngT()), '연결도 켜기 → 안내');
+    at(450 * U, 500 * U); await sleep(200);
+    ok(W._bpNgState().cur.ref === 'U1' && /200001/.test(D.getElementById('bp-ng-hd').textContent) && !!D.querySelector('#bp-ng-body [data-ng-ref="R1"]'), '도면에서 U1 패드 → 연결도 가운데 U1 · BOM 코드 · 이웃 R1');
+    ngClick('[data-ng-ref="R1"]'); await sleep(200);
+    ok(W._bpNgState().cur.ref === 'R1' && /\[data-r="R1"\]/.test(await styleNow()), '연결도에서 R1 누르기 → 가운데 R1 + 도면도 R1 밝게');
+    ngClick('g[data-ng-net="NET1"]'); await sleep(200);
+    ok(W._bpNgState().cur.net === 'NET1' && /\[data-n="NET1"\]/.test(await styleNow()) && D.querySelectorAll('#bp-ng-body [data-ng-ref]').length === 2, '넷 이름 누르기 → 그 넷의 부품 2개 + 도면 넷 밝게');
+    D.querySelector('#bp-ng [data-bp-act="ng-back"]').click(); await sleep(200);
+    ok(W._bpNgState().cur.ref === 'R1' && W._bpNgState().hist.length === 1, '◀ 앞에 보던 부품으로');
+    var ngH = D.getElementById('bp-ng').offsetHeight; D.querySelector('#bp-ng [data-bp-act="ng-size"]').click(); await sleep(250);
+    ok(D.getElementById('bp-ng').offsetHeight > ngH + 10 && /R1/.test(ngT()), '크게 → 칸이 커지고 내용 유지');
+    ok(D.getElementById('bp-stage').clientHeight > 40, '도면도 남아 있음');
+    D.querySelector('#bp-ng [data-bp-act="ng-size"]').click(); await sleep(200);
+    D.querySelector('#bp-ng [data-bp-act="netgraph"]').click(); await sleep(250);
+    ok(!D.getElementById('bp-ng'), '✕ 닫기');
+    if (D.querySelector('#bp-pcbsel [data-bp-act="pcb-clear"]')) { D.querySelector('#bp-pcbsel [data-bp-act="pcb-clear"]').click(); await sleep(150); }
     // ── BOM 코드 고르기 = 설치지점 부품 밝게 ──
     D.querySelector('#bp-list [data-bp-item="200002"]').click(); await sleep(250);
     ok(/\[data-r="R1"\]/.test(await styleNow()), '목록 200002 고르기 → 설치지점 R1 밝게');

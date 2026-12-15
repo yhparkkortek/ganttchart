@@ -1244,7 +1244,7 @@
             info.parts = pnp.parts;
         }
         if (netl) {
-            info.nets = netl.nets;
+            info.nets = netl.nets; info.comps = netl.comps || null;
             if (info.parts) Object.keys(netl.nets).forEach(function (n) { netl.nets[n].pins.forEach(function (pp) { var rr = pp.split('.')[0], pn = pp.split('.').slice(1).join('.'); if (info.parts[rr]) info.parts[rr].pins[pn] = { net: n }; }); });
             Object.keys(netl.comps || {}).forEach(function (rf) { if (info.parts && info.parts[rf]) { info.parts[rf].foot = info.parts[rf].foot || netl.comps[rf].foot; info.parts[rf].val = info.parts[rf].val || netl.comps[rf].val; } });
         }
