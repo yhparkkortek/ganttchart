@@ -82,7 +82,7 @@
     }
     window._pboardPeriod = function (ev, el) {
         if (ev) ev.stopPropagation();
-        closePickList(); closePop();
+        closePop();
         if (!window._pickDropdown) return;
         var items = PERIODS.map(function (p) { return { id: p[0], label: T(p[1], p[2]) }; });
         items.push({ id: 'custom', label: T('직접 고르기…', 'Custom range…') }, { id: 'seg', label: T('개발 구간 고르기…', 'Development stage…') });
@@ -166,7 +166,7 @@
     function paintScope() {
         var b = document.getElementById('pb-scope'); if (!b) return;
         var n = (scopeNames() || []).length;
-        b.textContent = '📁 ' + (_scope.mode === 'open' ? T('열린 프로젝트 ' + n, 'Open ' + n) : _scope.mode === 'pick' ? T('고른 프로젝트 ' + n, 'Picked ' + n) : T('모든 프로젝트', 'All projects')) + ' ▾';
+        b.textContent = '📁 ' + (_scope.mode === 'open' ? T('열린 프로젝트 ' + n, 'Open ' + n) : T('모든 프로젝트', 'All projects')) + ' ▾';
     }
     function setScope(next) {
         _scope = next; writeJson(SCOPE_KEY, _scope);
@@ -176,62 +176,13 @@
     }
     window._pboardScope = function (ev, el) {
         if (ev) ev.stopPropagation();
-        closePickList(); closePop();
+        closePop();
         if (!window._pickDropdown) return;
         window._pickDropdown(null, el, [
             { id: 'open', label: T('열려 있는 프로젝트만', 'Open projects only'), sub: String(openSheetNames().length) },
-            { id: 'pick', label: T('프로젝트 골라 보기…', 'Choose projects…'), sub: (_scope.picks || []).length ? String(_scope.picks.length) : '' },
             { id: 'all', label: S.who ? T('모든 프로젝트', 'All projects') : T('내 모든 프로젝트', 'All my projects') }
-        ], _scope.mode, function (id) {
-            if (id === 'pick') { window._pboardPickList(el); return; }
-            setScope({ mode: id, picks: _scope.picks || [] });
-        });
+        ], _scope.mode, function (id) { setScope({ mode: id }); });
     };
-    function closePickList() { var p = document.getElementById('pb-picklist'); if (p) p.remove(); }
-    /** 골라 보기 목록 — 우리 팀 프로젝트(완료 제외), 내가 든 것이 위 */
-    window._pboardPickList = async function (anchor) {
-        closePickList();
-        var list = [];
-        try { list = window._msLoadProjectIndex ? await window._msLoadProjectIndex() : []; } catch (e) { console.warn('[planner-board] 목록', e); }
-        var me = S.who ? whoEntry() : (roster().filter(function (m) { return String(m.key || '').toLowerCase() === myKeyNow(); })[0] || {});
-        var names = {};
-        [me.key, me.name].concat(me.aliases || []).forEach(function (n) { n = String(n || '').trim().toLowerCase(); if (n) names[n] = 1; });
-        var has = function (v) { return String(v || '').split(/[,/]/).some(function (x) { return names[x.trim().toLowerCase()]; }); };
-        var seen = {}, rows = [];
-        (list || []).forEach(function (p) {
-            var n = bare(p && p.file_name);
-            if (!n || seen[n] || p.completed || (me.team && p.team && p.team !== me.team)) return;
-            seen[n] = 1;
-            rows.push({ name: n, mine: has(p.assignee) || (p.members || []).some(function (x) { return has(x && x.name ? x.name : x); }) });
-        });
-        openSheetNames().forEach(function (n) { if (!seen[n]) { seen[n] = 1; rows.push({ name: n, mine: false }); } });
-        rows.sort(function (a, b) { return (b.mine - a.mine) || (a.name < b.name ? -1 : 1); });
-        var picked = {}; (_scope.picks || []).forEach(function (n) { picked[n] = 1; });
-        var pop = document.createElement('div');
-        pop.id = 'pb-picklist'; pop.className = 'row-action-popup';
-        pop.style.cssText = 'display:block; min-width:240px; max-height:60vh; overflow-y:auto; padding:8px;';
-        pop.innerHTML = (rows.length ? rows.map(function (r) {
-            return '<label class="pb-pl"><input type="checkbox" value="' + esc(r.name) + '"' + (picked[r.name] ? ' checked' : '') + '><span>' + esc(r.name) + '</span>'
-                + (r.mine ? '<em>' + esc(S.who ? T('참여', 'member') : T('내 프로젝트', 'mine')) + '</em>' : '') + '</label>';
-        }).join('') : empty(T('프로젝트 목록을 읽지 못했습니다.', 'No projects.')))
-            + '<div class="pb-pl-f"><button type="button" class="pb-btn" data-pl="apply">' + esc(T('적용', 'Apply')) + '</button>'
-            + '<button type="button" class="pb-btn" data-pl="close">' + esc(T('닫기', 'Close')) + '</button></div>';
-        pop.addEventListener('click', function (e) {
-            e.stopPropagation();
-            var act = e.target.getAttribute && e.target.getAttribute('data-pl');
-            if (act === 'apply') {
-                var picks = [].slice.call(pop.querySelectorAll('input:checked')).map(function (x) { return x.value; });
-                if (!picks.length) { if (window.showToast) window.showToast(T('프로젝트를 하나 이상 고르세요.', 'Pick at least one.'), 'warning'); return; }
-                closePickList(); setScope({ mode: 'pick', picks: picks });
-            } else if (act === 'close') closePickList();
-        });
-        document.body.appendChild(pop);
-        var a = anchor.getBoundingClientRect();
-        pop.style.left = Math.max(4, Math.min(a.left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
-        pop.style.top = (a.bottom + 4) + 'px';
-    };
-    document.addEventListener('click', closePickList);
-
     function paintWho() {
         var b = document.getElementById('pb-who'), ro = document.getElementById('pb-ro'), proj = _view === 'proj';
         if (b) b.textContent = '👤 ' + (proj ? pjWhoLabel() : S.who ? whoName() : T('나', 'Me')) + ' ▾';
@@ -273,7 +224,8 @@
     var SCOPE_KEY = 'gantt_pb_scope_v1', FOLD_KEY = 'gantt_pb_fold_v1';
     function readJson(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
     function writeJson(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 기억만 못 한다 */ } }
-    var _scope = readJson(SCOPE_KEY, { mode: 'all', picks: [] });
+    var _scope = readJson(SCOPE_KEY, { mode: 'all' });
+    if (_scope.mode !== 'open') _scope = { mode: 'all' };   // ✂️ [2026-12-15 사용자 결정] '프로젝트 골라 보기' 삭제 — 그걸로 기억된 범위는 '모든'
     var _fold = readJson(FOLD_KEY, {});
     function bare(n) { return String(n || '').replace(/\.json$/i, '').trim(); }
     function openSheetNames() {
@@ -283,7 +235,7 @@
         return out;
     }
     /** 지금 고른 범위의 프로젝트 이름들 — null = 전부 */
-    function scopeNames() { return _scope.mode === 'open' ? openSheetNames() : (_scope.mode === 'pick' ? (_scope.picks || []) : null); }
+    function scopeNames() { return _scope.mode === 'open' ? openSheetNames() : null; }
     function inScope(p) {
         if (_period.mode === 'seg') return bare(p) === _period.project;   // 개발 구간은 그 프로젝트의 것
         var l = scopeNames(); return !l || l.indexOf(bare(p)) >= 0;
@@ -305,7 +257,7 @@
     function groupLabel() { var g = GROUPS.filter(function (x) { return x[0] === _pjGroup; })[0] || GROUPS[0]; return T(g[1], g[2]); }
     window._pboardGroup = function (ev, el) {
         if (ev) ev.stopPropagation();
-        closePickList(); closePop();
+        closePop();
         if (!window._pickDropdown) return;
         window._pickDropdown(null, el, GROUPS.map(function (g) { return { id: g[0], label: T(g[1], g[2]) }; }), _pjGroup, function (id) {
             _pjGroup = id;
@@ -831,7 +783,7 @@
             var all = lines(doc, S.note.date, ['issue', 'next', 'note']);
             if (!all.length) all = (doc.items || []).filter(function (it) { return !it.project || inScope(it.project); })
                 .map(function (it) { return { it: it, key: '', text: '', date: S.note.date }; });
-            body = all.length ? rows(all) : empty(T('고른 프로젝트의 업무가 없습니다.', 'Nothing for the chosen projects.'));
+            body = all.length ? rows(all) : empty(T('열린 프로젝트의 업무가 없습니다.', 'Nothing for the open projects.'));
         } else {
             body = empty(T('오늘은 아직 적지 않았습니다.', 'Nothing written today.'));
             if (S.note.last) {
@@ -924,7 +876,7 @@
             body = '<div class="pb-err">' + esc(S.jiraErr) + '</div>';
             if (S.jiraLogin) foot = '<button class="pb-btn" onclick="window.openSapLoginSettings && window.openSapLoginSettings(\'saplogin-sec-jira\')">⚙️ ' + esc(T('JIRA 로그인 설정', 'JIRA login')) + '</button>';
         } else if (!list.length) {
-            body = empty(scoped && S.jira.length ? T('고른 프로젝트의 JIRA 이슈가 없습니다(전체 ' + S.jira.length + '건).', 'No issues for the chosen projects.')
+            body = empty(scoped && S.jira.length ? T('열린 프로젝트의 JIRA 이슈가 없습니다(전체 ' + S.jira.length + '건).', 'No issues for the open projects.')
                 : moved ? T('이 기간에 바뀐 담당 이슈가 없습니다.', 'No assigned issues updated in this period.')
                 : (S.who ? T('담당 미해결 이슈가 없습니다.', 'No open issues assigned.') : T('내 담당 미해결 이슈가 없습니다.', 'No open issues assigned to you.')));
         } else {
@@ -1026,7 +978,7 @@
     }
     window._pboardSetView = setView;
     window.openProjectStatus = function () {
-        closePickList(); closePop();
+        closePop();
         if (S.who) window._pboardSetWho('');   // 상황판에서 남을 보던 중이면 나로(이슈 카드는 내 것)
         var changed = _view !== 'proj';
         setView('proj');

@@ -314,23 +314,22 @@ f.onload = async function () {
     chk(tile('due') === '1' && tile('late') === '1' && tile('jira') === '10', '숫자 칸도 그 범위 — ' + [tile('due'), tile('late'), tile('jira')]);
     chk(/모든 프로젝트’에서/.test(txt('#pb-cards')), '프로젝트 없는 카드는 모든 프로젝트에서라고 알림 — ' + txt('#pb-cards').slice(0, 80));
 
-    W._msLoadProjectIndex = async function () { return [{ file_name: 'LNW_ALPHA_27.0.json', team: '', assignee: '나' }, { file_name: 'ZIT_BETA_32.0.json', team: '' }, { file_name: 'OLD_9.json', completed: true }]; };
-    await pickScope('골라 보기');
-    var pl = D.getElementById('pb-picklist');
-    var plNames = pl ? Array.prototype.map.call(pl.querySelectorAll('input'), function (x) { return x.value; }) : [];
-    chk(plNames.join() === 'LNW_ALPHA_27.0,ZIT_BETA_32.0' && /내 프로젝트/.test(pl.textContent), '골라 보기 목록(완료 제외·내 것 위) — ' + plNames);
-    pl.querySelector('input[value="ZIT_BETA_32.0"]').checked = true;
-    pl.querySelector('[data-pl="apply"]').click(); await sleep(1500);
-    chk(!D.getElementById('pb-picklist') && /^고른 프로젝트 1/.test(txt('#pb-scope')) && grp('due').join() === 'ZIT_BETA_32.0', '고른 프로젝트만 — ' + grp('due'));
-    chk(tile('jira') === '0' && /고른 프로젝트의 JIRA 이슈가 없습니다/.test(txt('#pb-jira')), '코드가 없는 프로젝트를 고르면 JIRA 는 없음 — ' + txt('#pb-jira').slice(0, 60));
-    chk(JSON.parse(W.localStorage.getItem('gantt_pb_scope_v1')).mode === 'pick', '범위는 이 PC 에 기억');
+    D.getElementById('pb-scope').click(); await sleep(200);
+    var menu = Array.prototype.map.call(D.getElementById('pick-dd-pop').children, function (x) { return x.textContent.replace(/\s+/g, ' ').trim(); });
+    chk(menu.length === 2 && !/골라/.test(menu.join()), '범위 메뉴는 열린/모든 둘뿐 — ' + menu.join(' | '));
+    D.body.click(); await sleep(200);
+    await pickScope('내 모든 프로젝트');
 
     // 누르면 그 프로젝트를 열고 간트의 그 줄로
     var opened2 = [], jumped = [], keepGd = W.globalData;
     W._listProjectFiles = async function () { return [{ id: 'fid-z', name: 'ZIT_BETA_32.0.json' }]; };
     W.executeLoadFile = async function (id, name) { opened2.push(id + ' ' + name); W.globalData = proj['ZIT_BETA_32.0']; };
     W._aiJumpToRow = function (i) { jumped.push(i); };
-    D.querySelector('#pb-due .pb-row').click(); await sleep(900);
+    var seenZit = false;
+    [].slice.call(D.querySelectorAll('#pb-due .pb-grp, #pb-due .pb-row')).some(function (el) {
+      if (el.classList.contains('pb-grp')) { seenZit = /ZIT_BETA/.test(el.textContent); return false; }
+      if (!seenZit) return false; el.click(); return true;
+    }); await sleep(900);
     chk(opened2.join() === 'fid-z ZIT_BETA_32.0.json' && D.querySelector('.tab-panel.active').id === 'tab-gantt' && jumped.join() === '1', '마감 줄을 누르면 그 프로젝트를 열고 그 줄로 — ' + opened2 + ' / ' + jumped);
     W.globalData = keepGd;
     W.switchTab('planner'); await sleep(900);

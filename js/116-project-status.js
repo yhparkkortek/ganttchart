@@ -26,7 +26,6 @@
         axisKey: 'gantt_pj_axis_v1',      // 막대 눈금: 프로젝트마다 전체 일정(기본) / 같은 날짜축
         minSpanDays: 14, zoomStep: 1.5,   // 가장 크게 확대한 폭 · 단추 한 번의 배율
         overPan: 0.5,                     // 전체 일정 밖으로 끌 수 있는 만큼(보이는 폭의 비율)
-        wheelHoldMs: 350,                 // 휠이 이 안에 이어지면 하던 일(화면 이동·확대)을 계속
         dragPx: 5,                        // 이보다 적게 움직이면 끌기가 아니라 누르기
         markGapPx: 15                     // 항목 점끼리 이보다 가까우면 하나로
     };
@@ -495,21 +494,13 @@
         if (!e.target.closest('.pj-tl-mk')) return;
         e.stopPropagation(); showItem(hotOf(e.target));
     }, true);
-    // 🖱 [2026-12-15 사용자 "마우스 스크롤 하면 막대 확대 축소"] 막대 위 휠 = 확대·축소. 화면을 내리던 중에 막대를 지나가면 계속 화면이 움직이고,
-    //    더 축소할 게 없을 때(전체 일정)도 화면이 움직인다 — 막대 위에서 화면 스크롤이 갇히지 않게
-    var _zoomAtMs = 0, _scrollMs = 0;
     document.addEventListener('wheel', function (e) {
-        var side = e.ctrlKey ? 0 : e.shiftKey ? (e.deltaY || e.deltaX) : (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0);
-        var t = trackAt(e), now = Date.now();
-        if (!t) { _scrollMs = now; return; }
-        if (!e.ctrlKey && !side) {
-            if (now - _scrollMs < P.wheelHoldMs) { _scrollMs = now; return; }
-            if (e.deltaY > 0 && !_win[winKey(t.v)] && now - _zoomAtMs > P.wheelHoldMs) { _scrollMs = now; return; }
-        }
+        var side = e.shiftKey ? (e.deltaY || e.deltaX) : (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0);
+        if (!e.ctrlKey && !side) return;   // 그냥 휠은 화면 위아래로
+        var t = trackAt(e); if (!t) return;
         e.preventDefault();
         var r = t.el.getBoundingClientRect(), w = winOf(t.v), len = w.to - w.from, d = side / (r.width || 700) * len;
-        if (!side) _zoomAtMs = now;
-        if (!side) zoomAt(t.v, e.deltaY < 0 ? 1.25 : 0.8, w.from + (e.clientX - r.left) / (r.width || 700) * len);
+        if (e.ctrlKey) zoomAt(t.v, e.deltaY < 0 ? 1.25 : 0.8, w.from + (e.clientX - r.left) / (r.width || 700) * len);
         else setWin(t.v, w.from + d, w.to + d);
         drawSoon();
     }, { passive: false });
@@ -544,7 +535,7 @@
     }
     function tools() {
         if (_mode !== 'bar') return '';
-        return '<span class="pj-zoom"><span class="pj-sub">' + esc(T('막대 위에서 휠 확대·축소 · 끌어서 이동', 'Wheel to zoom · drag to move')) + '</span>' + [['out', '－', T('축소', 'Zoom out')], ['in', '＋', T('확대', 'Zoom in')], ['all', T('전체 일정', 'Whole'), T('확대·이동을 풀고 전체 일정으로', 'Reset to whole schedule')], ['today', T('오늘로', 'Today'), T('지금 배율 그대로 오늘을 가운데로', 'Center on today')]].map(function (b) {
+        return '<span class="pj-zoom"><span class="pj-sub">' + esc(T('막대 위에서 Ctrl+휠 확대 · 끌어서 이동', 'Ctrl+wheel to zoom · drag to move')) + '</span>' + [['out', '－', T('축소', 'Zoom out')], ['in', '＋', T('확대', 'Zoom in')], ['all', T('전체 일정', 'Whole'), T('확대·이동을 풀고 전체 일정으로', 'Reset to whole schedule')], ['today', T('오늘로', 'Today'), T('지금 배율 그대로 오늘을 가운데로', 'Center on today')]].map(function (b) {
             return '<button type="button" data-zoom="' + b[0] + '" onclick="window._pjZoom(\'' + b[0] + '\')" title="' + esc(b[2]) + '">' + esc(b[1]) + '</button>';
         }).join('') + '</span>'
             + toggle('pj-axis', _axis, '_pjAxis', [['own', T('프로젝트별', 'Own span'), T('막대마다 그 프로젝트의 전체 일정이 꽉 차게', 'Each bar fits its own schedule')], ['common', T('같은 날짜축', 'Same dates'), T('모든 프로젝트를 같은 날짜 눈금에', 'All projects on one date axis')]]);

@@ -16,7 +16,6 @@ f.onload = async function () {
   var W = f.contentWindow, D = f.contentDocument;
   try {
     ['gantt_pj_mode_v1', 'gantt_pj_axis_v1', 'gantt_pj_fold_v1', 'gantt_pj_group_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
-    W.requestAnimationFrame = function (cb) { return W.setTimeout(cb, 16); };   // 헤드리스 가상 시계에선 프레임이 안 오는 때가 있다(앱 코드는 그대로)
     W.dailyLoadMonth = async function () { return {}; };
     var css = D.createElement('style'); css.textContent = '#app-user-gate { display: none !important; }'; D.head.appendChild(css);
     var day = function (n) { var t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n).getTime(); };
@@ -57,16 +56,6 @@ f.onload = async function () {
     var x0 = todayX('LNW_ALPHA_27.0'), y0 = todayX('GMA_LATER_43.0'), bw = R(a.querySelector('.pj-tl-bar')).width;
     ev(a, 'wheel', R(a).left + x0, { ctrlKey: true, deltaY: -100 }); await sleep(100);
     chk(Math.abs(todayX('LNW_ALPHA_27.0') - x0) < 1.5 && a.querySelectorAll('.pj-tl-grid').length > 0 && Math.abs(todayX('GMA_LATER_43.0') - y0) < 1, 'Ctrl+휠 = 마우스 자리를 기준으로 그 막대만 확대');
-    var wh = function (el, dy, o) { var e = new W.WheelEvent('wheel', Object.assign({ bubbles: true, cancelable: true, clientX: R(el).left + 100, clientY: R(el).top + 5, deltaY: dy }, o || {})); el.dispatchEvent(e); return e.defaultPrevented; };
-    var gw = function () { var b = tr('GMA_LATER_43.0').querySelector('.pj-tl-bar'); return b ? R(b).width : 0; }, g = tr('GMA_LATER_43.0'), g0 = gw();
-    await sleep(500);
-    chk(!wh(g, 100), '전체 일정에서 휠을 아래로 굴리면 화면이 움직임(막대에 갇히지 않음)');
-    chk(!wh(g, -100), '화면을 움직이던 중이면 이어서 화면이 움직임');
-    await sleep(500);
-    var z1 = wh(g, -100) && wh(g, -100); for (var k1 = 0; k1 < 30 && todayX('GMA_LATER_43.0') === y0; k1++) await sleep(50); var lb1 = g.querySelector('.pj-tl-today') ? todayX('GMA_LATER_43.0') : 'out';
-    chk(z1 && lb1 !== y0, '막대 위에서 휠을 위로 굴리면 확대(화면은 안 움직임) — ' + Math.round(y0) + ' → ' + lb1 + ' ' + z1);
-    var z2 = wh(g, 100) && wh(g, 100) && wh(g, 100) && wh(g, 100); for (var k2 = 0; k2 < 30 && todayX('GMA_LATER_43.0') !== y0; k2++) await sleep(50);
-    chk(z2 && Math.abs(todayX('GMA_LATER_43.0') - y0) < 1 && Math.abs(gw() - g0) < 1, '아래로 굴리면 축소, 다 축소하면 전체 일정 — ' + z2 + ' ' + todayX('GMA_LATER_43.0') + ' ' + gw() + '/' + g0);
     ev(a, 'pointerdown', 600); ev(a, 'pointermove', 500); ev(a, 'pointerup', 500); ev(a, 'click', 500); await sleep(100);
     chk(Math.abs(todayX('LNW_ALPHA_27.0') - (x0 - 100)) < 2 && !D.querySelector('.pj-tl-detail'), '왼쪽으로 100px 끌면 100px 움직이고, 놓아도 펼쳐지지 않음 — ' + Math.round(todayX('LNW_ALPHA_27.0') - x0));
     await sleep(120);
