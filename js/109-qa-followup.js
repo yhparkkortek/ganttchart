@@ -1161,9 +1161,10 @@
     window._qaMailAbout = async function (q) { return await window._qaMailFrom(null, (q.match(/\b\d{6}\b/) || [])[0]); };
     window._qaMailFrom = async function (nm, code) {
         if (!window._qaSourcesFor) return null;
-        var g = await window._qaSourcesFor('모든 프로젝트 메일'), SS = (g && g.srcs || []).filter(function (s) { return s && s.gd; }), by = {};
+        var g = await window._qaSourcesFor('모든 프로젝트 메일'), SS = (g && g.srcs || []).filter(function (s) { return s && s.gd; }), by = {}, apv = {};
         SS.forEach(function (s) { var c = s.ci || {}; s.gd.forEach(function (r) {
             var m = Array.isArray(r) && r._mailRaw; if (!m || (code ? ![m.subject, m.body2000, c.content >= 0 ? r[c.content] : ''].some(function (t) { return new RegExp('(^|\\D)' + code + '(\\D|$)').test(String(t || '')); }) : String(m.sender || '').indexOf(nm) < 0)) return;
+            if (!code && /\/approval\/document\//.test(c.content >= 0 ? String(r[c.content] || '') : '')) { apv[String(m.subject || '')] = 1; return; }      // 결재 문서는 메일 모양으로 들어와도 '보낸 메일' 이 아니다
             var k = String(m.subject || '') + '|' + String(m.date || '').slice(0, 16), x = by[k] = by[k] || { m: m, pj: [], ct: c.content >= 0 ? String(r[c.content] || '') : '' }, f = s.file || s.label;
             if (x.pj.indexOf(f) < 0) x.pj.push(f); }); });
         var L = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return String(a.m.date) < String(b.m.date) ? 1 : -1; });
@@ -1172,7 +1173,7 @@
         return '📧 **' + (code ? code + '** 이(가) 적힌 메일' : nm + '** 님이 보낸 메일') + ' — 간트에 들어온 ' + L.length + '통 중 최근 ' + Math.min(8, L.length) + '통 (진행 중 프로젝트 ' + SS.length + '개)\n\n' + L.slice(0, 8).map(function (x, i) {
             var a = one(x.ct, '핵심내용'), b = one(x.ct, 'To do');
             return (i + 1) + '. **' + (x.m.subject || '') + '** (' + String(x.m.date || '').slice(0, 16).replace('T', ' ') + (code ? ' · ' + String(x.m.sender || '').replace(/\s*<.*$/, '') : '') + ' · ' + x.pj.slice(0, 3).join(', ') + (x.pj.length > 3 ? ' 외 ' + (x.pj.length - 3) : '') + ')' + (a ? '\n   - 핵심: ' + a : '') + (b ? '\n   - 할 일: ' + b : ''); }).join('\n')
-            + '\n\n_(메일 분석이 간트에 넣은 메일만입니다 — AI 호출 0회. 메일함 전체는 "그룹웨어 최근 메일" 로 물어 주세요.)_';
+            + (Object.keys(apv).length ? '\n\nℹ️ 이 사람이 올린 결재 문서 ' + Object.keys(apv).length + '건은 메일이 아니라 뺐습니다.' : '') + '\n\n_(메일 분석이 간트에 넣은 메일만입니다 — AI 호출 0회. 메일함 전체는 "그룹웨어 최근 메일" 로 물어 주세요.)_';
     };
     window._qaTopicStatus = async function (q, ALL) {
         var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; if (!men || !window._qaSourcesFor) return null;   // 프로젝트를 안 말했으면 원래 길
