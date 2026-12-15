@@ -11,7 +11,7 @@ let ws, id = 0, pass = 0, fail = 0; const wait = new Map();
 const chk = (c, l, x) => { c ? pass++ : fail++; console.log((c ? 'ok   ' : 'FAIL ') + l + (c ? '' : ' — ' + JSON.stringify(x))); };
 const send = (method, params = {}) => new Promise(r => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async e => { const r = await send('Runtime.evaluate', { expression: '(async()=>{' + e + '})()', returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result.result.value; };
-const shot = async n => { if (process.env.SHOT) writeFileSync(join(process.env.SHOT, n + '.png'), Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
+const shot = async n => { await ev(`document.querySelectorAll('[id^="app-user"]').forEach(e=>{if(getComputedStyle(e).position==='fixed')e.style.display='none'})`); if (process.env.SHOT) writeFileSync(join(process.env.SHOT, n + '.png'), Buffer.from((await send('Page.captureScreenshot')).result.data, 'base64')); };
 try {
   let t; for (let i = 0; i < 40 && !t; i++) { await sleep(250); try { t = (await (await fetch('http://127.0.0.1:' + port + '/json')).json()).find(x => x.type === 'page'); } catch { /* 아직 */ } }
   ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
@@ -19,7 +19,9 @@ try {
   await send('Page.enable');
   // 저장된 메뉴 순서(LED PCBA 가 없던 때, 사람이 AD BD 를 맨 앞으로 옮긴 PC)
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('gantt_storage_backend','drive'); localStorage.setItem('gantt_elecview_order_v1', JSON.stringify(['adbd','panel','convbd','cat_BLU','cat_ETC']));` });
-  await send('Page.navigate', { url: BASE + '/kortek_pm.html' }); await sleep(9000);
+  await send('Page.navigate', { url: BASE + '/kortek_pm.html' }); await sleep(1500);
+  for (let i = 0; i < 80 && !(await ev(`return document.readyState==='complete' && typeof _pcpEnsureView==='function'`)); i++) await sleep(500);   // 스크립트를 다 받을 때까지
+  await sleep(5000);
   await ev(`document.querySelectorAll('[id^="app-user"]').forEach(e=>{if(getComputedStyle(e).position==='fixed')e.style.display='none'});
     window.saveToGoogleDrive=async()=>{}; window.loadElecPartLibrary=async()=>({parts:[]});
     tabData.projectModels=[{unitId:'',materials:[['PANEL','303222'],['CONVERTER','300001'],['BLU','300002'],['LED PCBA','300003'],['ETC','300004'],['MY','300005']].map(a=>({category:a[0],ktkPn:a[1],description:'D '+a[1],cost:'',useForAnalysis:false}))}];
@@ -30,8 +32,8 @@ try {
   chk(s.L.indexOf('LED PCBA') === s.L.indexOf('CONVERTER') + 1, 'Summary 주요자재: CONVERTER 바로 아래', s);
   chk(s.L.concat(s.R).filter(x => x === 'LED PCBA').length === 1, '손으로 넣어 둔 LED PCBA 줄은 고정 줄로 합쳐짐(한 줄)', s);
   chk(s.rows.join() === 'PANEL:303222,CONVERTER:300001,LED PCBA:300003,BLU:300002,ETC:300004,MY:300005', '옛 프로젝트의 다른 구분 값이 안 밀림', s.rows);
-  chk(s.mag === 1 && s.reg, '돋보기 단추 · 구분 등록됨', s); await shot('summary');
-  const p = await ev(`switchTab('elecparts'); await new Promise(r=>setTimeout(r,500)); _switchElecView('cat_LED_PCBA'); await new Promise(r=>setTimeout(r,1500));
+  chk(s.mag === 2 && s.reg, '돋보기·＋ 단추 · 구분 등록됨', s); await shot('summary');
+  const p = await ev(`switchTab('elecparts'); await new Promise(r=>setTimeout(r,500)); _switchElecView('cat_LED_PCBA'); for(let i=0;i<40&&document.querySelectorAll('#elec-view-cat_LED_PCBA tr').length<6;i++) await new Promise(r=>setTimeout(r,400));
     const v=document.getElementById('elec-view-cat_LED_PCBA'), h=document.getElementById('eh-cat_LED_PCBA-btns'), ids=[...v.querySelectorAll('[id]')].map(e=>e.id);
     const ord=_ddReorder.order('gantt_elecview_order_v1',_getElecDropdownOptions(),o=>o.key).map(o=>o.label), sb=document.getElementById('sb-sub');
     const b=h.querySelector('[data-pcbv-hdr]');
@@ -40,7 +42,7 @@ try {
   chk(p.ord[0] === 'AD BD' && p.ord[p.ord.indexOf('CONV') + 1] === 'LED PCBA', '메뉴 순서를 바꿔 둔 PC 에서도 CONV 바로 아래', p.ord);
   chk(p.nas === 'PARTS/LED PCBA', 'NAS 폴더', p.nas);
   chk(p.vb === 1 && p.click, '도면뷰어 단추 하나, 누를 수 있음', p);
-  const f = await ev(`const v=document.getElementById('elec-view-cat_LED_PCBA'); const o=_getElecDropdownOptions().find(x=>x.key==='cat_LED_PCBA');
+  const f = await ev(`const v=document.getElementById('elec-view-cat_LED_PCBA'); for(let i=0;i<40&&!v.innerText.includes('LED Quantity');i++) await new Promise(r=>setTimeout(r,400)); const o=_getElecDropdownOptions().find(x=>x.key==='cat_LED_PCBA');
     let pr=''; try{ pr=String(_epBuildExtractPrompt('cat_LED_PCBA','x')) }catch(e){ pr='ERR '+e.message }
     return {txt:v.innerText,generic:o.generic,pr}`);
   chk(['LED Quantity', 'LED Driver IC (Model/Qty)', 'PCB Code', 'Control Interface', 'Pin map'].every(x => f.txt.includes(x)) && !f.txt.includes('Key Spec') && !f.generic, '전용 항목으로 그려지고 "기본항목" 꼬리표가 없음', f);
@@ -48,5 +50,38 @@ try {
   const k = await ev(`_switchElecView('tspglass'); await new Promise(r=>setTimeout(r,800)); return document.querySelectorAll('#eh-tspglass-btns [data-pcbv-hdr]').length`);
   chk(k === 0, '보드가 아닌 구분엔 죽은 도면뷰어 단추가 안 생김', k);
   await ev(`_switchElecView('cat_LED_PCBA'); await new Promise(r=>setTimeout(r,800))`); await shot('parts');
+  // ── 여러 줄(같은 날 "LED PCBA 줄에 4종 다 적을 수 있게") — 진짜 칸에 적고 change 를 보낸다
+  const IN = `const led=()=>[...document.querySelectorAll('#sum-materials-rows-a-0 tr')].filter(t=>/^LED PCBA/.test(t.cells[0].innerText.trim()));
+    const put=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))}; const pn=t=>t.querySelector('[data-field="ktkPn"]');`;
+  const m = await ev(`window.__lib={items:['303407','303408','303409','303410'].map((c,i)=>({model:c+'_L'+i,specs:{'Item Code':c,'Part Name':'L'+i},connectors:[],images:[]}))};
+    (window._epLibCache=window._epLibCache||{}).cat_LED_PCBA=window.__lib; window.loadElecPartLibrary=async t=>t==='cat_LED_PCBA'?window.__lib:{items:[]};
+    tabData.elecCompare={}; tabData.projectModels=[{unitId:'TPR',materials:[{category:'CONVERTER',ktkPn:'300001',description:'C'},{category:'BLU',ktkPn:'300002',description:'B'},{category:'MY',ktkPn:'300005',description:'M'}]}];
+    tabData.projectMaterials=[]; populateTabData(); switchTab('summary'); await new Promise(r=>setTimeout(r,800)); ${IN}
+    put(pn(led()[0]),'303407, 303408 303409'); await new Promise(r=>setTimeout(r,200)); const three=led().map(t=>pn(t).value);
+    led()[0].querySelector('button[title="이 구분 한 줄 더"]').click(); await new Promise(r=>setTimeout(r,200)); const four=led().length;
+    const emptySaved=collectMaterialRows(false,0).filter(r=>r.category==='LED PCBA').length;
+    put(pn(led()[3]),'303410'); await new Promise(r=>setTimeout(r,1500)); collectTabData();
+    const saved=JSON.parse(JSON.stringify(tabData.projectModels[0].materials)); populateTabData(); await new Promise(r=>setTimeout(r,500));
+    const L=[...document.querySelectorAll('#sum-materials-rows-a-0 tr')].map(t=>t.cells[0].innerText.trim()+':'+pn(t).value);
+    led()[0].scrollIntoView({block:'center'});
+    return {three,four,emptySaved,L,other:saved.filter(r=>r.ktkPn&&r.category!=='LED PCBA').map(r=>r.category+':'+r.ktkPn).join(),sel:(tabData.elecCompare.cat_LED_PCBA||{}).selectedModels,doc:(_dgCollect().materials||[]).filter(x=>x.cat==='LED PCBA').map(x=>x.pn)}`);
+  chk(m.three.join() === '303407,303408,303409', '한 칸에 코드 셋을 이어 적으면 세 줄로', m);
+  chk(m.four === 4 && m.emptySaved === 3, '＋ 로 한 줄 더 · 빈 줄은 저장 안 됨', m);
+  chk(m.L.slice(5).join() === 'CONVERTER:300001,LED PCBA:303407,LED PCBA:303408,LED PCBA:303409,LED PCBA:303410', '저장했다 다시 열어도 CONVERTER 아래 네 줄', m.L);
+  chk(m.other === 'CONVERTER:300001,BLU:300002,MY:300005', '다른 구분 값은 그대로', m.other);
+  chk((m.sel || []).length === 4, '주요부품 비교표에 네 열 자동 등록', m.sel);
+  chk(m.doc.join() === '303407,303408,303409,303410', '문서의 주요 자재에도 네 줄', m.doc); await shot('multi');
+  const d = await ev(`${IN} led()[1].querySelector('button[title="이 행 삭제"]').click(); await new Promise(r=>setTimeout(r,200)); return led().map(t=>pn(t).value)`);
+  chk(d.join() === '303407,303409,303410', '가운데 줄만 지워짐', d);
+  // 반대 방향 — 비교표에 새로 넣은 부품을 "한 줄 더 넣기"
+  const r = await ev(`window._mpsAskForKey('cat_LED_PCBA','303408_L1'); await new Promise(r=>setTimeout(r,600)); const s=document.querySelector('#mps-ask-box select'); const o=s?[...s.options].map(x=>x.textContent):[]; s.value='fill';
+    document.querySelector('#mps-ask-box [data-mps-act="apply"]').click(); await new Promise(r=>setTimeout(r,500)); ${IN} return {o,v:led().map(t=>pn(t).value)}`);
+  chk(r.o.includes('한 줄 더 넣기') && r.v.slice().sort().join() === '303407,303408,303409,303410', '비교표에서 넣으면 바꾸지 않고 한 줄 더', r);
+  await ev(`switchTab('elecparts'); _switchElecView('cat_LED_PCBA'); await new Promise(r=>setTimeout(r,2000));`); await shot('multiparts');
+  // ＋ 추가 창으로 네 열 넣기
+  const g = await ev(`tabData.elecCompare={cat_LED_PCBA:{selectedModels:[],autoSeeded:[],notes:{}}}; tabData.projectModels[0].materials=[]; populateTabData(); await renderElecCompareTab('cat_LED_PCBA'); await new Promise(r=>setTimeout(r,500));
+    for(let i=0;i<4;i++){ await elecCompareOpenAddModal('cat_LED_PCBA'); await new Promise(r=>setTimeout(r,700)); const b=[...document.querySelectorAll('#ep-add-box tr')].find(t=>t.innerText.includes(window.__lib.items[i].specs['Item Code'])); const btn=b&&[...b.querySelectorAll('td')].find(x=>/추가/.test(x.textContent)); if(btn)btn.click(); await new Promise(r=>setTimeout(r,900)); const c=document.querySelector('#mps-ask-box [data-mps-act="cancel"]'); if(c)c.click(); await new Promise(r=>setTimeout(r,200)); }
+    return tabData.elecCompare.cat_LED_PCBA.selectedModels`);
+  chk(g.length === 4, '추가 창에서 넣어도 네 열', g);
 } catch (e) { fail++; console.log('FAIL', e.message); }
 console.log(pass + '/' + (pass + fail)); ch.kill(); process.exit(fail ? 1 : 0);

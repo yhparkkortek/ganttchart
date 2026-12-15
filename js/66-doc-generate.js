@@ -188,16 +188,21 @@
         (td.projectModels || []).forEach(function (m) { if (m !== unitCard && Array.isArray(m.materials)) lists.push(m.materials); });
         if (Array.isArray(td.projectMaterials)) lists.push(td.projectMaterials);
         (window.MATERIAL_FIXED_CATEGORIES || []).forEach(function (cat) {
-            var hit = null;
+            var hit = null, multi = !!(window._matIsMulti && window._matIsMulti(cat)), more = [];
             for (var i = 0; i < lists.length && !hit; i++) {
                 for (var j = 0; j < lists[i].length; j++) {
                     var r = lists[i][j] || {};
                     if (String(r.category || '').trim() !== cat) continue;
-                    if (String(r.ktkPn || '').trim() || String(r.description || '').trim()) { hit = r; break; }
+                    if (String(r.ktkPn || '').trim() || String(r.description || '').trim()) {
+                        if (hit) { more.push(r); continue; }   // 여러 줄 구분(LED PCBA)은 그 목록의 나머지 줄도
+                        hit = r; if (!multi) break;
+                    }
                 }
             }
-            if (hit) mats.push({ cat: cat, pn: String(hit.ktkPn || '').trim(),
-                                 desc: String(hit.description || '').trim(), cost: String(hit.cost || '').trim() });
+            if (hit) [hit].concat(more).forEach(function (h) {
+                mats.push({ cat: cat, pn: String(h.ktkPn || '').trim(),
+                            desc: String(h.description || '').trim(), cost: String(h.cost || '').trim() });
+            });
         });
 
         var ctx = {

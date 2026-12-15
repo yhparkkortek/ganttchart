@@ -1128,6 +1128,10 @@ window.deleteMember3Row = function(idx) {
 //    기본으로 체크해서 "분석용"(신뢰 가능한 식별 신호)으로, 나머지는 기본 미체크(참고용만)로 시작.
 //    체크 여부는 프로젝트마다 사용자가 직접 조정 가능.
 window.MATERIAL_FIXED_CATEGORIES = ['PANEL','SLIM/CUT','TSP/GLASS','TOUCH CTRL','AD BOARD','CONVERTER','LED PCBA','BLU','POWER','METAL','MOLD','DIE CAST','PACKING','ETC'];
+// ➕ [2026-12-15 사용자 요청 "주요 자재 LED PCBA 줄에 4종 다 적을 수 있게"] 한 모델에 부품이 여러 개인 구분(데이터) — 고정 줄 바로 아래에
+//    같은 구분 줄을 더한다(＋ 단추, 또는 KTK PN 칸에 코드를 쉼표·띄어쓰기로 이어 적으면 코드마다 한 줄). 저장은 그냥 category 가 같은 행이 여러 개다.
+window.MATERIAL_MULTI_CATEGORIES = ['LED PCBA'];
+window._matIsMulti = function(cat) { return window.MATERIAL_MULTI_CATEGORIES.indexOf(String(cat || '').trim()) !== -1; };
 // 💡 구분명 변경 이전에 이미 저장된 데이터도 그대로 이어받기 위한 별칭.
 //   TSP/GLASS: 같은 날(2026-11-17) 잠깐 5개로 나눴다가("TSP PCT"/"GLASS TEMP"/"GLASS CHEM"/
 //   "GLASS SEMI"/"GLASS NON") "구분하지 말고 하나로" 지시로 다시 합침 — 그 사이 저장된 값이
@@ -1220,7 +1224,7 @@ window.collectMaterialRows = function(keepEmptyExtras, modelIdx) {
         const ktkPn = r.ktkPn || '', description = r.description || '', cost = r.cost || '';
         const useForAnalysis = !!r.useForAnalysis;
         // 고정 행은 항상 유지, 자유추가 행은 완전히 빈 채로 남으면 저장 시 자동 정리(단, keepEmptyExtras면 유지)
-        if (isFixed || keepEmptyExtras || category || ktkPn || description || cost) {
+        if (isFixed || keepEmptyExtras || (category && !window._matIsMulti(category)) || ktkPn || description || cost) {
             result.push({ category: category, ktkPn: ktkPn, description: description, cost: cost, useForAnalysis: useForAnalysis });
         }
     }
@@ -1249,7 +1253,11 @@ window.renderMaterialRows = function(rows, modelIdx) {
     });
     // 자유추가: 고정 목록에도, 별칭에도 없는 구분명을 가진 행
     const allAliasNames = Object.keys(window._MATERIAL_CATEGORY_ALIASES).reduce(function(acc, k) { return acc.concat(window._MATERIAL_CATEGORY_ALIASES[k]); }, []);
-    const extraRows = rows.filter(function(r) { return window.MATERIAL_FIXED_CATEGORIES.indexOf(r.category) === -1 && allAliasNames.indexOf(r.category) === -1; })
+    //    + 여러 줄 구분(MATERIAL_MULTI_CATEGORIES)의 둘째 줄부터 — 첫 줄은 위 고정 줄이 가져갔다
+    const _multiSeen = {};
+    const extraRows = rows.filter(function(r) {
+        if (window._matIsMulti(r.category)) { if (_multiSeen[r.category]) return true; _multiSeen[r.category] = true; return false; }
+        return window.MATERIAL_FIXED_CATEGORIES.indexOf(r.category) === -1 && allAliasNames.indexOf(r.category) === -1; })
         .map(function(r) { return { category: r.category, ktkPn: r.ktkPn, description: r.description, cost: r.cost, useForAnalysis: !!r.useForAnalysis, locked: false }; });
     const allRows = fixedRows.concat(extraRows);
     const _plain = allRows.map(function(r) { return { category: r.category, ktkPn: r.ktkPn, description: r.description, cost: r.cost, useForAnalysis: r.useForAnalysis }; });
@@ -1272,13 +1280,18 @@ window.renderMaterialRows = function(rows, modelIdx) {
         //    어긋나 보였음 — 화면에 실제로 그려지는 위치(pos, 각 표 안에서 0부터 시작)로 계산해서
         //    좌우 표가 항상 같은 행 번호끼리 같은 색이 되도록 통일.
         const _zebraBg = pos % 2 === 1 ? '#e8f2f3' : '#fff';
-        const catCell = r.locked
+        const _multi = window._matIsMulti(r.category);
+        const catCell = (_multi && !r.locked)
+            ? '<td style="padding:4px 6px; border:1px solid #cfe3e5; background:' + _zebraBg + '; font-weight:bold; white-space:nowrap; text-align:center;">' + escapeHtml(r.category)
+                + '<input type="hidden" data-idx="' + idx + '" data-field="category" value="' + _escTabVal(r.category) + '"></td>'
+            : r.locked
             ? '<td style="padding:4px 6px; border:1px solid #cfe3e5; background:' + _zebraBg + '; font-weight:bold; white-space:nowrap; text-align:center;">' + escapeHtml(r.category) + '</td>'
             : '<td style="padding:2px; border:1px solid #cfe3e5; background:' + _zebraBg + ';"><input type="text" data-idx="' + idx + '" data-field="category" class="u-input" value="' + _escTabVal(r.category) + '" placeholder="' + (_matEn ? 'Category' : '구분명') + '" style="border:none; width:100%; box-sizing:border-box; text-align:center; background:transparent; font-weight:bold;"></td>';
         // 💡 [2026-08-25 UX 개선] 예전엔 "삭제 버튼"이 맨 오른쪽 체크박스 칸에 있어서 눈에 잘 안 띈다는
         //    지적이 있었음 — PANEL 행의 🔍(스펙 미리보기) 버튼과 같은 자리(설명 입력칸 바로 옆)로 옮겨서,
         //    자유추가 행을 열 때 바로 보이는 "행 액션 버튼" 자리로 통일했다.
-        const delBtn = r.locked ? '' : '<button type="button" onclick="window.deleteMaterialRow(' + idx + ', ' + _mi + ')" title="' + (_matEn ? 'Delete this row' : '이 행 삭제') + '" style="flex-shrink:0; border:1px solid #ccc; border-radius:4px; background:#fff; color:#999; cursor:pointer; font-size:11px; width:20px; height:20px; line-height:1; padding:0;">－</button>';
+        const addBtn = !(_multi && r.locked) ? '' : '<button type="button" onclick="window.addMaterialRow(' + _mi + ', ' + escapeHtml(JSON.stringify(r.category)) + ')" title="' + (_matEn ? 'Add another row of this type' : '이 구분 한 줄 더') + '" style="flex-shrink:0; border:1px solid #cfd8e3; border-radius:4px; background:#fff; color:#555; cursor:pointer; font-size:11px; width:20px; height:20px; line-height:1; padding:0;">＋</button>';
+        const delBtn = r.locked ? addBtn : '<button type="button" onclick="window.deleteMaterialRow(' + idx + ', ' + _mi + ')" title="' + (_matEn ? 'Delete this row' : '이 행 삭제') + '" style="flex-shrink:0; border:1px solid #ccc; border-radius:4px; background:#fff; color:#999; cursor:pointer; font-size:11px; width:20px; height:20px; line-height:1; padding:0;">－</button>';
         // 💡 [2026-08-25 신규 — Panel Compare 연동] PANEL 구분 행에 모델명이 적혀 있으면, 그 옆에
         //    스펙 미리보기 버튼을 붙인다 — 클릭하면 패널 스펙 라이브러리에서 조회해 보여주고,
         //    Panel Compare 탭 비교표에 없으면 바로 추가할 수 있게 한다.
@@ -1305,8 +1318,8 @@ window.renderMaterialRows = function(rows, modelIdx) {
             + delBtn
             + '</div></td>';
         return '<tr data-model-idx="' + _mi + '" style="background:' + _zebraBg + ';">' + catCell
-            + '<td style="padding:2px; border:1px solid #cfe3e5;"><input type="text" data-idx="' + idx + '" data-field="ktkPn" class="u-input" value="' + _escTabVal(r.ktkPn) + '" maxlength="6" style="border:none; width:100%; box-sizing:border-box; background:transparent;" '
-            + ((r.category === 'PANEL' || _epRowType[r.category]) ? 'onchange="window.renderMaterialRows(window.collectMaterialRows(true, ' + _mi + '), ' + _mi + ');"' : '') + '></td>'
+            + '<td style="padding:2px; border:1px solid #cfe3e5;"><input type="text" data-idx="' + idx + '" data-field="ktkPn" class="u-input" value="' + _escTabVal(r.ktkPn) + '" maxlength="' + (_multi ? 120 : 6) + '"' + (_multi ? ' title="' + (_matEn ? 'Several codes can be typed at once (comma or space)' : '코드를 쉼표나 띄어쓰기로 여러 개 적으면 코드마다 한 줄로 나뉩니다') + '"' : '') + ' style="border:none; width:100%; box-sizing:border-box; background:transparent;" '
+            + ((r.category === 'PANEL' || _epRowType[r.category]) ? 'onchange="window.renderMaterialRows(' + (_multi ? 'window._matSplitCodes(' : '(') + 'window.collectMaterialRows(true, ' + _mi + ')), ' + _mi + ');"' : '') + '></td>'
             + descInputCell
             + '<td style="padding:2px; border:1px solid #cfe3e5;"><input type="text" data-idx="' + idx + '" data-field="cost" class="u-input" value="' + _escTabVal(r.cost) + '" style="border:none; width:100%; box-sizing:border-box; background:transparent;"></td>'
             + '<td style="border:1px solid #cfe3e5; text-align:center; white-space:nowrap;"><input type="checkbox" style="width:14px; height:14px; cursor:pointer; display:block; margin:0 auto;" data-idx="' + idx + '" data-field="useForAnalysis" ' + (r.useForAnalysis ? 'checked' : '') + ' title="' + (_matEn ? 'Check to trust mentions of this PN as a project-identifying signal (uncheck for shared/common parts)' : '체크하면 이 PN 언급을 프로젝트 식별 신호로 신뢰함(공용 부품이면 체크 해제 권장)') + '"></td>'
@@ -1322,9 +1335,15 @@ window.renderMaterialRows = function(rows, modelIdx) {
     const etcEntry = logicalRows.find(function(e) { return e.r.category === 'ETC'; });
     const nonEtcRows = logicalRows.filter(function(e) { return e.r.category !== 'ETC'; });
     const fixedNonEtc = nonEtcRows.slice(0, window.MATERIAL_FIXED_CATEGORIES.length - 1); // 고정 12개(ETC 제외)
-    const extrasList = nonEtcRows.slice(window.MATERIAL_FIXED_CATEGORIES.length - 1);     // 자유추가 행들
-    const leftFixed = fixedNonEtc.slice(0, splitAt);   // PANEL~BLU (7개)
-    const rightFixed = fixedNonEtc.slice(splitAt);     // POWER~PACKING (5개)
+    const _extrasAll = nonEtcRows.slice(window.MATERIAL_FIXED_CATEGORIES.length - 1);
+    const extrasList = _extrasAll.filter(function(e) { return !window._matIsMulti(e.r.category); });     // 자유추가 행들
+    const withSubs = function(list) {   // 여러 줄 구분의 더한 줄은 제 고정 줄 바로 아래
+        return list.reduce(function(a, e) {
+            return a.concat([e], window._matIsMulti(e.r.category) ? _extrasAll.filter(function(x) { return x.r.category === e.r.category; }) : []);
+        }, []);
+    };
+    const leftFixed = withSubs(fixedNonEtc.slice(0, splitAt));   // PANEL~BLU (7개)
+    const rightFixed = withSubs(fixedNonEtc.slice(splitAt));     // POWER~PACKING (5개)
 
     // 💡 왼쪽이 고정 7개로 시작해 오른쪽(5개)보다 2개 더 많으므로, 단순 홀짝 교대(왼→오→왼→오)로는
     //    그 격차가 끝까지 안 좁혀진다. 대신 "지금 더 짧은 쪽에 추가, 같으면 왼쪽"으로 매번 판단하는
@@ -1345,10 +1364,29 @@ window.renderMaterialRows = function(rows, modelIdx) {
     tbodyB.innerHTML = displayRight.map(function(e, pos) { return rowHtml(e.r, e.idx, pos); }).join('');
 };
 
-window.addMaterialRow = function(modelIdx) {
+// KTK PN 칸에 코드를 여러 개 이어 적었으면(여러 줄 구분만) 코드마다 한 줄로 — 이미 있는 코드는 다시 안 넣고, 빈 줄부터 채운다. 설명·금액은 첫 코드 줄에 남는다.
+window._matSplitCodes = function(rows) {
+    const out = rows.slice();
+    const has = function(cat, code) { return out.some(function(x) { return x.category === cat && String(x.ktkPn || '').trim() === code; }); };
+    rows.forEach(function(r) {
+        if (!window._matIsMulti(r.category)) return;
+        const codes = String(r.ktkPn || '').split(/[\s,;/·]+/).filter(Boolean);
+        if (codes.length < 2) return;
+        r.ktkPn = '';
+        codes.forEach(function(code) {
+            if (has(r.category, code)) return;
+            const slot = !r.ktkPn ? r : out.find(function(x) { return x !== r && x.category === r.category && !x.ktkPn && !x.description && !x.cost; });
+            if (slot) slot.ktkPn = code;
+            else out.push({ category: r.category, ktkPn: code, description: '', cost: '', useForAnalysis: false });
+        });
+    });
+    return out;
+};
+
+window.addMaterialRow = function(modelIdx, category) {
     const _mi = modelIdx || 0;
     const current = window.collectMaterialRows(true, _mi); // 지금 화면에 입력 중인 값 보존(빈 자유추가 행도 유지해야 연속 클릭 시 계속 늘어남)
-    current.push({ category: '', ktkPn: '', description: '', cost: '', useForAnalysis: false });
+    current.push({ category: category || '', ktkPn: '', description: '', cost: '', useForAnalysis: false });
     window.renderMaterialRows(current, _mi);
 };
 

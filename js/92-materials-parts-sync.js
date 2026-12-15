@@ -16,6 +16,7 @@
 //   ⚠️ 비교표 코드(js/22d·22e)는 안 고친다 — window.renderElecCompareTab/renderPanelCompareTab 을
 //      감싸고, 열 머리 단추는 그린 뒤에 덧붙인다.
 //   ⚠️ 주요자재는 고정 구분마다 한 줄이라(js/22c renderMaterialRows) '한 줄 더'는 없다 — 바꾸기/그대로.
+//      예외: 여러 줄 구분(js/22c MATERIAL_MULTI_CATEGORIES — LED PCBA, 2026-12-15)은 모든 줄을 올리고, 반대 방향은 '한 줄 더 넣기'다.
 //   끄기: localStorage.gantt_mat_parts_sync_off = '1'
 (function () {
     'use strict';
@@ -86,6 +87,13 @@
         }
         return null;
     };
+    // 그 구분의 줄 전부 — 여러 줄 구분이 아니면 예전처럼 첫 줄만
+    var isMulti = function (type) { return !!window._matIsMulti && catsOf(type).some(window._matIsMulti); };
+    var matRowsOf = function (rows, type) {
+        if (!isMulti(type)) { var one = matRowOf(rows, type); return one ? [one] : []; }
+        var cats = catsOf(type);
+        return rows.filter(function (r) { return cats.indexOf(aliasToFixed(r && r.category)) !== -1; });
+    };
     var queryOf = function (r) {
         if (!r) return '';
         var code = isNone(r.ktkPn) ? '' : String(r.ktkPn).trim();
@@ -99,8 +107,7 @@
     var materialIds = function (type, lib) {
         var out = {};
         models().forEach(function (m, i) {
-            var q = queryOf(matRowOf(rowsOf(i), type));
-            if (q) out[idOf(type, lib, q)] = true;
+            matRowsOf(rowsOf(i), type).forEach(function (r) { var q = queryOf(r); if (q) out[idOf(type, lib, q)] = true; });
         });
         return out;
     };
@@ -117,8 +124,7 @@
         c.autoSeeded = c.autoSeeded || [];
         var selIds = sel.map(function (s) { return idOf(type, lib, s); });
         var seen = {};
-        models().forEach(function (m, i) {
-            var r = matRowOf(rowsOf(i), type);
+        models().forEach(function (m, i) { matRowsOf(rowsOf(i), type).forEach(function (r) {
             var q = queryOf(r);
             if (!q) return;
             var e = findIn(type, lib, q);
@@ -139,7 +145,7 @@
             res.added.push({ key: key, model: modelLabel(m, i) });
             if (isPanel(type)) { if (window.pcLogChange) window.pcLogChange(key, _t('비교표', 'Comparison table'), '-', _t('주요자재에서 자동 추가', 'Auto-added from materials')); }
             else if (window.epLogChange) window.epLogChange(type, key, _t('비교표', 'Comparison table'), '-', _t('주요자재에서 자동 추가', 'Auto-added from materials'));
-        });
+        }); });
         // 옛 PANEL 자동 반영(js/22d, 모델 #1 첫 줄)이 같은 부품을 이름만 다르게 또 넣지 않게 맞춰 둔다
         if (isPanel(type)) {
             var r0 = matRowOf(rowsOf(0), type);
@@ -194,10 +200,9 @@
         var vals = valuesFromEntry(type, key, e);
         var cat = catsOf(type)[0] || '';
         var lines = ms.map(function (m, i) {
-            var r = matRowOf(rowsOf(i), type);
-            var q = queryOf(r);
-            var state = !q ? 'empty' : (idOf(type, lib, q) === id ? 'same' : 'diff');
-            return { i: i, m: m, cur: q, state: state };
+            var qs = matRowsOf(rowsOf(i), type).map(queryOf).filter(Boolean);
+            var same = qs.some(function (q) { return idOf(type, lib, q) === id; });
+            return { i: i, m: m, cur: qs.join(', '), state: !qs.length ? 'empty' : (same ? 'same' : (isMulti(type) ? 'more' : 'diff')) };
         });
         if (lines.every(function (l) { return l.state === 'same'; })) return;   // 모든 모델에 이미 같은 부품
 
@@ -214,6 +219,8 @@
                 if (l.state === 'same') ctl = '<span style="color:#1f7a3d; font-weight:600;">✓ ' + _t('이미 같음', 'Already the same') + '</span>';
                 else if (l.state === 'empty') ctl = '<select data-mps-mi="' + l.i + '" style="' + (window._uiSelectStyle ? window._uiSelectStyle() : '') + '">'
                     + '<option value="fill" selected>' + _t('채우기', 'Fill') + '</option><option value="keep">' + _t('넣지 않음', 'Leave empty') + '</option></select>';
+                else if (l.state === 'more') ctl = '<select data-mps-mi="' + l.i + '" style="' + (window._uiSelectStyle ? window._uiSelectStyle() : '') + '">'
+                    + '<option value="keep" selected>' + _t('그대로 두기', 'Keep current') + '</option><option value="fill">' + _t('한 줄 더 넣기', 'Add a row') + '</option></select>';
                 else ctl = '<select data-mps-mi="' + l.i + '" style="' + (window._uiSelectStyle ? window._uiSelectStyle() : '') + '">'
                     + '<option value="keep" selected>' + _t('그대로 두기', 'Keep current') + '</option><option value="fill">' + _t('이 부품으로 바꾸기', 'Replace with this part') + '</option></select>';
                 return '<tr><td style="padding:6px 8px; white-space:nowrap;">' + esc(modelLabel(l.m, l.i)) + '</td>'
@@ -258,6 +265,7 @@
             if (!m) return;
             m.materials = Array.isArray(m.materials) ? m.materials : [];
             var r = matRowOf(m.materials, type);
+            if (r && isMulti(type)) r = matRowsOf(m.materials, type).filter(function (x) { return !queryOf(x); })[0] || null;   // 빈 줄 먼저, 없으면 한 줄 더
             if (!r) { r = { category: cat, ktkPn: '', description: '', cost: '', useForAnalysis: cat === 'PANEL' }; m.materials.push(r); }
             r.ktkPn = vals.ktkPn;
             r.description = vals.description;
