@@ -240,6 +240,8 @@
         if ((/\b[A-Z]{3,}-\d+\b/.test(q) && /비슷|유사|같은\s*(이슈|문제|현상)/.test(q)) || (/#G\d+/.test(q) && /jira|지라/i.test(q) && /관련|비슷|유사|있어|연결/.test(q) && !/등록|만들|댓글/.test(q))) return { direct: '_qaJiraSimilar' };
         // 🔎 "FANTASY 55 고온동작 중력 무라 지금 어떻게 됐어" — 그 프로젝트 업무·메일에서 그 말이 든 것을 날짜순으로(AI 한도로 실패하던 물음, 2026-12-15)
         if (/(어떻게|어디까지)\s*(됐|되|돼|진행)|진행\s*(상황|상태)/.test(q) && !/결재|[A-Z]{3,}-\d+|#G\d|그\s|이슈\s*카드|마일스톤|빌드|재고|발주|메일\s*(원문|보내)/.test(q)) return { direct: '_qaTopicStatus' };
+        // 📧 "132928 관련 메일 있어" — 열린 프로젝트만 찾고 AI 로 다듬다 실패했다(2026-12-15) → 진행 중 프로젝트 전부의 메일 업무에서
+        if (/\b\d{6}\b/.test(q) && /메일/.test(q) && /관련|있어|있나|찾아|나온|언급/.test(q) && !/보내|써\s*줘|초안|답장|원문|요약|그룹웨어/.test(q)) return { direct: '_qaMailAbout' };
         // 🧩 "SHUFFLER 4.3 BOM 커넥터 뭐 쓰여" — 저장된 BOM 에서 찾은 부품을 AI 없이 표로(2026-12-15 실측: 찾고도 AI 한도로 원자료만 쏟아냈다)
         if (/\bbom\b|비오엠/i.test(q) && /뭐|무엇|어떤|무슨|목록|알려|보여|있어|쓰/.test(q) && !/비교|차이|다른|비싼|재료비|원가|합계|얼마|몇|제조사|메이커|단가|가격|재고|메일|엑셀|왜|대체|비어|빈|없는|누락|SAP|새로|다시|받아|조회|레벨|어디|설치|배치|도면/i.test(q)) return { direct: '_qaBomParts' };
         // 📦 재고 + 단가를 한 번에 — 둘을 같이 물으면 어느 SAP 조회도 못 고르고 Project list 만 뒤졌다(2026-12-15 실측)
@@ -1156,19 +1158,20 @@
         else t += '\n\n| 이슈 | 제목 | 상태 | 담당 | 만든 날 | 겹친 말 |\n|---|---|---|---|---|---|\n' + L.slice(0, 10).map(function (o) { return '| ' + o.x.key + ' | ' + cut(o.x.summary, 60) + ' | ' + (o.x.status || '') + (o.x.resolution ? '(' + o.x.resolution + ')' : '') + ' | ' + (o.x.assignee || '-') + ' | ' + String(o.x.created || '').slice(0, 10) + ' | ' + o.m.join(', ') + ' |'; }).join('\n') + (L.length > 10 ? '\n\n외 ' + (L.length - 10) + '건' : '');
         return t + '\n\n_(제목의 낱말이 겹치는지로 찾았습니다 — 같은 원인인지는 열어서 확인해 주세요. AI 호출 0회)_';
     };
-    window._qaMailFrom = async function (nm) {
+    window._qaMailAbout = async function (q) { return await window._qaMailFrom(null, (q.match(/\b\d{6}\b/) || [])[0]); };
+    window._qaMailFrom = async function (nm, code) {
         if (!window._qaSourcesFor) return null;
         var g = await window._qaSourcesFor('모든 프로젝트 메일'), SS = (g && g.srcs || []).filter(function (s) { return s && s.gd; }), by = {};
         SS.forEach(function (s) { var c = s.ci || {}; s.gd.forEach(function (r) {
-            var m = Array.isArray(r) && r._mailRaw; if (!m || String(m.sender || '').indexOf(nm) < 0) return;
+            var m = Array.isArray(r) && r._mailRaw; if (!m || (code ? ![m.subject, m.body2000, c.content >= 0 ? r[c.content] : ''].some(function (t) { return new RegExp('(^|\\D)' + code + '(\\D|$)').test(String(t || '')); }) : String(m.sender || '').indexOf(nm) < 0)) return;
             var k = String(m.subject || '') + '|' + String(m.date || '').slice(0, 16), x = by[k] = by[k] || { m: m, pj: [], ct: c.content >= 0 ? String(r[c.content] || '') : '' }, f = s.file || s.label;
             if (x.pj.indexOf(f) < 0) x.pj.push(f); }); });
         var L = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return String(a.m.date) < String(b.m.date) ? 1 : -1; });
-        if (!L.length) return null;
+        if (!L.length) return code ? '📧 **' + code + '** 이(가) 적힌 메일이 진행 중 프로젝트 ' + SS.length + '개의 간트 메일 업무에 없습니다(제목·본문 앞부분·상세내용에서 찾음).\n\n_(AI 호출 0회)_' : null;
         var one = function (t, k) { var m = new RegExp('\\[' + k + '\\]\\s*([^\\n]+)').exec(t); return m ? m[1].trim().slice(0, 200) : ''; };
-        return '📧 **' + nm + '** 님이 보낸 메일 — 간트에 들어온 ' + L.length + '통 중 최근 ' + Math.min(8, L.length) + '통 (진행 중 프로젝트 ' + SS.length + '개)\n\n' + L.slice(0, 8).map(function (x, i) {
+        return '📧 **' + (code ? code + '** 이(가) 적힌 메일' : nm + '** 님이 보낸 메일') + ' — 간트에 들어온 ' + L.length + '통 중 최근 ' + Math.min(8, L.length) + '통 (진행 중 프로젝트 ' + SS.length + '개)\n\n' + L.slice(0, 8).map(function (x, i) {
             var a = one(x.ct, '핵심내용'), b = one(x.ct, 'To do');
-            return (i + 1) + '. **' + (x.m.subject || '') + '** (' + String(x.m.date || '').slice(0, 16) + ' · ' + x.pj.slice(0, 3).join(', ') + (x.pj.length > 3 ? ' 외 ' + (x.pj.length - 3) : '') + ')' + (a ? '\n   - 핵심: ' + a : '') + (b ? '\n   - 할 일: ' + b : ''); }).join('\n')
+            return (i + 1) + '. **' + (x.m.subject || '') + '** (' + String(x.m.date || '').slice(0, 16).replace('T', ' ') + (code ? ' · ' + String(x.m.sender || '').replace(/\s*<.*$/, '') : '') + ' · ' + x.pj.slice(0, 3).join(', ') + (x.pj.length > 3 ? ' 외 ' + (x.pj.length - 3) : '') + ')' + (a ? '\n   - 핵심: ' + a : '') + (b ? '\n   - 할 일: ' + b : ''); }).join('\n')
             + '\n\n_(메일 분석이 간트에 넣은 메일만입니다 — AI 호출 0회. 메일함 전체는 "그룹웨어 최근 메일" 로 물어 주세요.)_';
     };
     window._qaTopicStatus = async function (q, ALL) {
@@ -1351,8 +1354,11 @@
                 // 🏭 "132997 어느 업체 거야·누가 납품해" — 낱말이 '공급업체' 가 아니라 AI 가 "정보 없음" 이라 했다(2026-12-15 실측, SAP 엔 있다) → SAP 공급업체 조회로
                 var vq = (res && res.q) || (!res ? q : ''), vc = /\b(\d{6})\b/.exec(vq);
                 if (vc && /(어느|어디|무슨|어떤)\s*(업체|회사|거래처|협력사)|납품\s*(하는|업체|처)|어디서\s*(사|구매|들여)/.test(vq) && !/공급업체|메일|재고|단가|가격/.test(vq)) res = { q: vc[1] + ' 공급업체 조회해줘' };
+                // 꼬리말("그 이슈 지금 상태")을 번호로 바꾼 질문도 AI 없이 답하는 길이 있으면 그리로 — 전엔 바꾼 뒤 바로 AI 로 갔다(2026-12-15 실측)
+                var dq = q;
+                if (res && res.q && res.q !== q) { var r2 = null; try { r2 = window._qaFollowupResolve(res.q); } catch (e) { r2 = null; } if (r2 && r2.direct) { dq = res.q; res = { direct: r2.direct, q: res.q }; } }
                 if (res && res.local) { push(q, res.local); return; }
-                if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { dx = await window[res.direct](q); } catch (e) { dx = null; } if (dx) { push(q, dx); return; } res = null; }
+                if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { dx = await window[res.direct](dq); } catch (e) { dx = null; } if (dx) { push(q, dx); return; } res = res.q ? { q: res.q } : null; }
                 if (res && res.detail) { var dt = null; try { dt = await window._qaFuRowDetail(res.detail.pj, res.detail.tk, res.detail.mode); } catch (e) { dt = null; } if (dt) { push(q, dt); window._qaFuLastDetail = { pj: res.detail.pj, tk: res.detail.tk, at: (window._ganttQaHistory || []).length }; return; } inp.value = res.detail.pj + ' "' + res.detail.tk + '" 업무 자세히'; }
                 // 📦 [2026-12-14 실측] "STELLAR TVD 주요자재 패널 재고" — 패널 코드(131769)를 찾고도 재고는 ZMM062(구매오더)로 새 "오류". 부품 종류 + 재고·단가·납기 말이고 6자리 코드가 없으면
                 //    그 프로젝트·모델의 주요자재에서 코드를 찾아 "<코드> 재고 알려줘" 로 바꿔 SAP 길로(코드가 하나일 때만)
