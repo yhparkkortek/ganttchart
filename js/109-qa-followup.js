@@ -240,6 +240,14 @@
         if ((/\b[A-Z]{3,}-\d+\b/.test(q) && /비슷|유사|같은\s*(이슈|문제|현상)/.test(q)) || (/#G\d+/.test(q) && /jira|지라/i.test(q) && /관련|비슷|유사|있어|연결/.test(q) && !/등록|만들|댓글/.test(q))) return { direct: '_qaJiraSimilar' };
         // 🔎 "FANTASY 55 고온동작 중력 무라 지금 어떻게 됐어" — 그 프로젝트 업무·메일에서 그 말이 든 것을 날짜순으로(AI 한도로 실패하던 물음, 2026-12-15)
         if (/(어떻게|어디까지)\s*(됐|되|돼|진행)|진행\s*(상황|상태)/.test(q) && !/결재|[A-Z]{3,}-\d+|#G\d|그\s|이슈\s*카드|마일스톤|빌드|재고|발주|메일\s*(원문|보내)/.test(q)) return { direct: '_qaTopicStatus' };
+        // 🙋 "#G1062 누가 처리해야 해" — 담당 구분 칸(SAL)이 있는데 AI 가 "지정 안 됨" 이라 했다(2026-12-15)
+        if (/#G\d+/.test(q) && /누가.{0,8}(처리|해야|할|맡|답|회신|확인)|담당(자)?(가|는|이)?\s*누구/.test(q)) return { direct: '_qaRowWho' };
+        // 📦 "샘플 지금까지 몇 대 나갔어" — 받는 NCT 샘플까지 더해 11개라고 했다 → 샘플 출고 이력(Document)이 원본
+        if (/샘플|시제품|시료/.test(q) && /(몇|수량|얼마나|총|현황|이력).{0,12}(나갔|나간|출고|출하|보냈|발송)|(나갔|나간|출고|출하|보냈|발송).{0,12}(몇|수량|얼마|이력|현황)/.test(q)) return { direct: '_qaSampleOut' };
+        // 📊 "다음 주에 마감인 업무가 제일 많은 프로젝트"
+        if (/마감/.test(q) && /프로젝트/.test(q) && /(제일|가장)\s*많|많은\s*(순|프로젝트)|프로젝트\s*별/.test(q)) return { direct: '_qaDueByProj' };
+        // 🪐 "이번 달 새로 만든 JIRA 이슈 프로젝트별로" — AI 가 25건을 20건으로 셌다
+        if (/(jira|지라|이슈)/i.test(q) && /프로젝트\s*별|프로젝트마다/.test(q) && /(이번|지난)\s*(달|주)|올해/.test(q) && !/카드|막힌/.test(q)) return { direct: '_qaJiraByProj' };
         // 📅 "올해 남은 근무일이 며칠이야" — AI 가 요일을 틀리게 적고 공휴일을 안 뺐다(2026-12-15) → 앱 휴일표로 센다
         if (/(근무일|영업일|일하는\s*날|워킹\s*데이)/.test(q) && /며칠|몇\s*일|얼마|남은|계산/.test(q)) return { direct: '_qaWorkDays' };
         // 🏢 "우리 팀 진행 중 프로젝트 고객사별로 몇 개야"
@@ -1114,6 +1122,42 @@
         var P = Object.keys(by), W = Object.keys(wrote), range = ymd(rg[0]) + (rg[0] === rg[1] ? '' : ' ~ ' + ymd(rg[1]));
         var head = '🚧 **' + rg[2] + '(' + range + ') 막힌 일을 적은 팀원: ' + P.length + '명** — 일일보고를 쓴 ' + W.length + '명(' + W.join(', ') + ') 중';
         return head + (P.length ? '\n\n' + P.map(function (k) { return '**' + k + '** — ' + by[k].length + '건\n' + by[k].slice(0, 8).join('\n'); }).join('\n\n') : '\n\n일일보고의 막힌 일 칸을 채운 사람이 없습니다. 보고를 안 쓴 사람은 알 수 없습니다.') + (bad ? '\n\n⚠️ ' + bad + '일치는 읽지 못했습니다.' : '') + '\n\n_(팀 일일보고 그대로 — AI 호출 0회. 이슈 카드의 막힌 것은 "막힌 이슈 카드", 간트는 "임희철 막힌 업무" 처럼 물어 주세요.)_';
+    };
+    window._qaRowWho = async function (q) {
+        var g = +(/#G(\d+)/.exec(q) || [])[1], row = gdRow(g); if (!row) return null;
+        var ci = window.colIdx || {}, pm = window.projectMeta || {}, cat = String(row._담당구분 || '').trim(), c = String(row[ci.content] || ''), todo = (/\[To ?do\]\s*([^\n]+)/i.exec(c) || [])[1] || '', A = cat.split(/[,/]/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (k) { var n = window._dailyCatAssignee ? window._dailyCatAssignee(k, pm, (window.tabData || {}).projectMembers3) : ''; return '**' + k + '**' + (k === 'SAL' ? '(영업)' : k === 'ME' ? '(기구)' : '') + ' → ' + (n || '이 프로젝트에 그 구분의 담당자 이름이 안 적혀 있음'); });
+        if (!A.length && !todo) return null;
+        return '🙋 **#G' + g + ' ' + (window._dailyTaskName ? window._dailyTaskName(row) : coreOf(row)) + '**\n- 담당 구분: ' + (A.join(' · ') || '안 적힘') + (todo ? '\n- 할 일에 적힌 사람·일: ' + todo.trim() : '') + '\n- PM: ' + (pm.프로젝트담당자 || '-') + (todo && A.length ? '\n\n할 일 문장의 사람과 담당 구분이 다르면, 메일 내용에서 온 **할 일 쪽**이 실제로 움직일 사람일 때가 많습니다.' : '') + '\n\n_(간트 담당 구분 칸과 메일 분석의 할 일 그대로 — AI 호출 0회)_';
+    };
+    window._qaSampleOut = async function (q) {
+        var g = await window._qaSourcesFor(q), out = [];
+        (g && g.srcs || []).slice(0, 4).forEach(function (s) {
+            var D = (s.td || {}).documents || {}, K = Object.keys(D).filter(function (k) { return /^proto-req(#|$)/.test(k); }), U = K.filter(function (k) { return k.indexOf('#') > 0; }), R = [], sum = 0, no = 0, today = new Date().toISOString().slice(0, 10);
+            (U.length ? U : K).forEach(function (k) { (D[k].history || []).forEach(function (h) { if (!h.date && !h.qty) return; var n = parseInt(h.qty, 10), fut = h.date > today; if (!fut) { if (n) sum += n; else no++; } R.push('| ' + (k.split('#')[1] || '-') + ' | ' + (h.stage || '-') + (h.seq ? ' ' + h.seq + '차' : '') + ' | ' + (h.date || '-') + (fut ? ' (예정)' : '') + ' | ' + (h.qty || '안 적힘') + ' | ' + (h.doc || '-') + ' |'); }); });
+            var ci = s.ci || {}, M = []; s.gd.forEach(function (r) { if (!Array.isArray(r)) return; var t = String(r[ci.content] || ''), c = (/\[핵심내용\]\s*([^\n]+)/.exec(t) || [])[1] || ''; if (/샘플|sample|proto/i.test(c) && /출고|발송|shipp|ETD/i.test(c) && /\d+\s*(대|units?|세트|sets?|EA|개)/i.test(c) && !/입고|견적|제작\s*요청|본사|HQ|항공\s*배송|전달\s*예정|박스|BOX|펌웨어/i.test(c)) M.push([(/(20\d\d-\d\d-\d\d)/.exec(t) || [])[1] || '', c]); });
+            M.sort(function (a, b) { return a[0] < b[0] ? 1 : -1; });
+            out.push('📦 **' + s.file + '** 샘플 출고\n\n' + (R.length ? '출고 이력에 수량이 적힌 것은 합쳐서 **' + sum + '대**입니다.' + (no ? ' 이미 나간 것 중 ' + no + '줄은 수량이 비어 있어 실제로는 더 많을 수 있습니다.' : '') + '\n\n| 모델 | 단계 | 출고일 | 수량 | 의뢰서 |\n|---|---|---|---|---|\n' + R.join('\n') : '샘플 출고 이력이 안 적혀 있어 수량을 알 수 없습니다.') + (M.length ? '\n\n**출고 이야기가 있는 메일** (위 수량에 더하지 않았습니다)\n' + M.slice(0, 5).map(function (x) { return '- ' + x[0] + ' ' + x[1].slice(0, 180); }).join('\n') : ''));
+        });
+        return out.length ? out.join('\n\n---\n\n') + '\n\n_(문서 ▸ Sample Report 의 샘플 출고 이력 그대로 — 비어 있는 수량은 거기서 채울 수 있습니다. AI 호출 0회)_' : null;
+    };
+    window._qaDueByProj = async function (q) {
+        var n = new Date(), y = n.getFullYear(), mo = new Date(y, n.getMonth(), n.getDate() - ((n.getDay() + 6) % 7)), a, b, lab, day = 86400000;
+        if (/다음\s*주/.test(q)) { a = +mo + 7 * day; b = a + 6 * day; lab = '다음 주'; } else if (/이번\s*주/.test(q)) { a = +mo; b = a + 6 * day; lab = '이번 주'; } else if (/다음\s*달/.test(q)) { a = +new Date(y, n.getMonth() + 1, 1); b = +new Date(y, n.getMonth() + 2, 0); lab = '다음 달'; } else if (/이번\s*달/.test(q)) { a = +new Date(y, n.getMonth(), 1); b = +new Date(y, n.getMonth() + 1, 0); lab = '이번 달'; } else return null;
+        var g = await window._qaSourcesFor('모든 프로젝트 업무'), ts = function (v) { var m = /(20\d\d)\D(\d{1,2})\D(\d{1,2})/.exec(String(v || '')); return m ? +new Date(+m[1], m[2] - 1, +m[3]) : 0; }, f = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
+        var R = (g && g.srcs || []).map(function (s) { var c = s.ci || {}, w = 0, ml = 0, nm = []; s.gd.forEach(function (r, i) { if (!Array.isArray(r)) return; var nx = s.gd[i + 1]; if ((nx && +nx._level > +r._level) || String(c.status >= 0 ? r[c.status] : '') === '완료') return; var d = ts(r[c.plan]); if (d < a || d > b) return; if (window._ganttRowIsMail && window._ganttRowIsMail(r, c)) ml++; else w++; nm.push((window._dailyTaskName ? window._dailyTaskName(r) : '') || String(r[c.wbs] || '')); }); return { f: s.file, w: w, ml: ml, nm: nm.filter(Boolean) }; }).filter(function (x) { return x.w + x.ml; }).sort(function (x, z) { return (z.w + z.ml) - (x.w + x.ml) || z.w - x.w; });
+        if (!R.length) return '📊 ' + lab + '(' + f(a) + '~' + f(b) + ')에 마감인 업무가 있는 프로젝트가 없습니다. _(진행 중 프로젝트 ' + g.srcs.length + '개 — AI 호출 0회)_';
+        var tot = function (x) { return x.w + x.ml; }, T1 = R.filter(function (x) { return tot(x) === tot(R[0]); });
+        return '📊 ' + lab + '(' + f(a) + '~' + f(b) + ') 마감 업무가 가장 많은 프로젝트: **' + T1.slice(0, 4).map(function (x) { return x.f; }).join(', ') + (T1.length > 4 ? ' 외 ' + (T1.length - 4) : '') + '** — ' + tot(R[0]) + '건\n\n| 프로젝트 | 합계 | 계획한 업무 | 메일 업무 | 업무 |\n|---|---|---|---|---|\n' + R.slice(0, 15).map(function (x) { return '| ' + [x.f, tot(x), x.w, x.ml, x.nm.slice(0, 3).join(', ') + (x.nm.length > 3 ? ' 외 ' + (x.nm.length - 3) : '')].map(function (v) { return String(v).replace(/\|/g, '/'); }).join(' | ') + ' |'; }).join('\n') + (R.length > 15 ? '\n\n외 ' + (R.length - 15) + '개 프로젝트' : '') + '\n\n_(진행 중 프로젝트 ' + g.srcs.length + '개의 간트 완료일, 끝난 업무 제외 — AI 호출 0회)_';
+    };
+    window._qaJiraByProj = async function (q) {
+        if (window._jiraEnsureLogin) { var lg = await window._jiraEnsureLogin(function () {}); if (lg && lg.ok === false) return null; }
+        var P = /지난\s*달/.test(q) ? ['지난달', 'F >= startOfMonth(-1) AND F < startOfMonth()'] : /이번\s*달/.test(q) ? ['이번 달', 'F >= startOfMonth()'] : /지난\s*주/.test(q) ? ['지난주', 'F >= startOfWeek(-1w) AND F < startOfWeek()'] : /이번\s*주/.test(q) ? ['이번 주', 'F >= startOfWeek()'] : ['올해', 'F >= startOfYear()'], cl = /닫힌|해결된|닫은/.test(q), up = /바뀐|수정/.test(q), B = 'http://127.0.0.1:5000/jira', nm = {};
+        var d; try { d = await (await fetch(B + '/search?maxResults=100&jql=' + encodeURIComponent(P[1].replace(/F /g, (cl ? 'resolved' : up ? 'updated' : 'created') + ' ') + ' ORDER BY created DESC'))).json(); } catch (e) { return null; }
+        if (!d || !Array.isArray(d.issues)) return null;
+        try { var pl = await (await fetch(B + '/projects')).json(); (pl.projects || []).forEach(function (p) { nm[p.key] = p.name; }); } catch (e) { /* 이름 없이 */ }
+        var G = {}, open = 0; d.issues.forEach(function (x) { var k = String(x.key).split('-')[0]; (G[k] = G[k] || []).push(x); if (!x.resolution && !/닫힘|해결|완료|closed|resolved/i.test(String(x.status || ''))) open++; });
+        var K = Object.keys(G).sort(function (x, z) { return G[z].length - G[x].length || (x < z ? -1 : 1); }), tot = +d.total || d.issues.length;
+        return '🪐 JIRA ' + P[0] + ' ' + (cl ? '해결된' : up ? '바뀐' : '새로 만든') + ' 이슈 **' + tot + '건** — 프로젝트 ' + K.length + '곳' + (tot > d.issues.length ? ' (최근 ' + d.issues.length + '건만 나눴습니다)' : '') + ' · 아직 열린 것 ' + open + '건\n\n| 프로젝트 | 건수 | 이슈 |\n|---|---|---|\n' + K.slice(0, 30).map(function (k) { return '| ' + String(nm[k] ? nm[k] + ' (' + k + ')' : k).replace(/\|/g, '/') + ' | ' + G[k].length + ' | ' + G[k].slice(0, 6).map(function (x) { return x.key + ' ' + String(x.summary || '').replace(/\|/g, '/').slice(0, 30); }).join(', ') + (G[k].length > 6 ? ' 외 ' + (G[k].length - 6) : '') + ' |'; }).join('\n') + '\n\n_(회사 JIRA 전체입니다 — AI 호출 0회)_';
     };
     window._qaWorkDays = async function (q) {
         var n = new Date(), y = n.getFullYear(), t0 = new Date(y, n.getMonth(), n.getDate()), a = t0, b, lab, m;
