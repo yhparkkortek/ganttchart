@@ -703,11 +703,44 @@
         if (!p) return;
         var mk = function (txt, tip) { var b = document.createElement('button'); b.className = 'bp-swap'; b.setAttribute('data-bp-act', 'ng-swap'); b.title = tip; b.textContent = txt; return b; }, nm = p.ref || p.net;
         if (NG.m && NG.m.main) { var c = mk(_t('도면에서 보기', 'Show on board'), _t(nm + ' 을(를) 도면에서 보기', 'Show ' + nm + ' on the board')); c.id = 'bp-swap-ng'; document.getElementById('bp-ng').appendChild(c); ngChipMove(); }
+        if (is3dOn(sh)) {   // 🧊 3D — 화면을 돌리면 칩도 부품을 따라간다(넷은 3D 에 표시가 없어 오른쪽 아래 단추로)
+            var bd3 = document.getElementById('bp-3d-body'); if (!p.ref || !bd3 || !p3dBoxOf(p.ref)) return;
+            var e3 = mk(ngBackName(), _t(nm + ' 을(를) 연결도에서 보기', 'Show ' + nm + ' in the connections')); e3.id = 'bp-swap-3d'; bd3.appendChild(e3); p3dChipMove(); return;
+        }
         var cv = document.getElementById('bp-canvas'), img = cv && cv.querySelector('img.bp-img'); if (!img || !sh) return;
         if (!img.naturalWidth) { img.addEventListener('load', function () { setTimeout(ngChips, 0); }, { once: true }); return; }
         var bx = pcbBoxOf(sh, p.ref, p.ref ? '' : p.net); if (!bx) return;
         var d = mk(ngBackName(), _t(nm + ' 을(를) 연결도에서 보기', 'Show ' + nm + ' in the connections')); d.id = 'bp-swap-board';
         d.style.left = Math.min(99, bx.x1 / bx.w * 100) + '%'; d.style.top = bx.y0 / bx.h * 100 + '%'; cv.appendChild(d);
+    };
+    // 3D 부품의 화면 테두리(3D 칸 기준 px) — 모서리 8개를 카메라로 비춘다. front=false: 지금 보는 면의 뒤쪽 부품
+    var p3dBoxOf = function (ref) {
+        var m = _p3d && _p3d.mount, os = m ? m.meshes.filter(function (o) { return o.userData.part && o.userData.part.ref === ref; }) : []; if (!os.length) return null;
+        var cam = m.camera, v = cam.position.clone(), w = m.renderer.domElement.clientWidth, h = m.renderer.domElement.clientHeight, r = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, w: w, h: h, behind: false }; if (!w || !h) return null;
+        cam.updateMatrixWorld();
+        os.forEach(function (o) { o.updateWorldMatrix(true, true); o.traverse(function (c) {
+            if (!c.geometry) return; if (!c.geometry.boundingBox) c.geometry.computeBoundingBox(); var b = c.geometry.boundingBox;
+            for (var i = 0; i < 8; i++) {
+                v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(c.matrixWorld).project(cam);
+                if (v.z > 1) r.behind = true;   // 카메라 뒤
+                var x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h; r.x0 = Math.min(r.x0, x); r.x1 = Math.max(r.x1, x); r.y0 = Math.min(r.y0, y); r.y1 = Math.max(r.y1, y);
+            }
+        }); });
+        r.front = (os[0].userData.part.side === 'b') === (cam.position.z < 0);
+        r.seen = !r.behind && r.x1 > 8 && r.x0 < w - 8 && r.y1 > 8 && r.y0 < h - 8;
+        return r;
+    };
+    var p3dChipMove = function () {
+        var c = document.getElementById('bp-swap-3d'); if (!c) return;
+        var r = NG.pick && NG.pick.ref ? p3dBoxOf(NG.pick.ref) : null; if (!r || !r.seen) { c.style.display = 'none'; return; }
+        c.style.display = ''; var cw = c.offsetWidth || 70, x = r.x1 + 10; if (x + cw > r.w - 4) x = r.x0 - cw - 10;
+        c.style.left = Math.max(4, Math.min(r.w - cw - 4, x)) + 'px'; c.style.top = Math.max(4, Math.min(r.h - 28, r.y0 - 4)) + 'px';
+    };
+    // 3D 에서 고른 부품을 잠깐 깜박인다 — 화면 밖이거나 뒷면이면 그 부품 쪽으로 먼저 옮긴다
+    var _p3dBk = 0, p3dBlink = function (ref) {
+        var m = _p3d && _p3d.mount, r = m && p3dBoxOf(ref); if (!r) return;
+        if (!r.seen || !r.front) m.focus([ref]);
+        var my = ++_p3dBk, n = 0, step = function () { if (my !== _p3dBk || !_p3d || _p3d.mount !== m || !pcbSel || pcbSel.ref !== ref) return; m.select(n % 2 ? [] : [ref]); if (++n < 7) setTimeout(step, 220); }; step();
     };
     var ngChipMove = function () {
         var c = document.getElementById('bp-swap-ng'), m = NG.m && NG.m.main, bd = document.getElementById('bp-ng-body'); if (!c) return;
@@ -725,6 +758,7 @@
         NG.side = NG.side === 'ng' ? 'board' : 'ng'; sp.setAttribute('data-side', NG.side);
         var p = NG.pick, sh = activeSheet();
         if (NG.side === 'ng') { if (p) ngMark({ blink: true, reveal: true }); }
+        else if (p && is3dOn(sh)) { if (p.ref) p3dBlink(p.ref); p3dChipMove(); }
         else if (p) pcbBlink(sh, p.ref, p.ref ? '' : p.net);
     };
     var ngLayPick = function (btn) {
@@ -865,7 +899,7 @@
         pcbSel = { sid: sh.id, net: net || '', ref: ref || '', pin: '', refs: ref ? [ref] : [] };
         if (ref) { var it = pcbCodeOfRef(ref); if (it) flashListItem(it.code); }
         pcbRefresh(sh);
-        if (ref && _p3d && _p3d.mount && is3dOn(sh)) _p3d.mount.select(ref);
+        if (ref && _p3d && _p3d.mount && is3dOn(sh)) p3dBlink(ref);
         var pt = ref && info.parts ? info.parts[ref] : null;
         if (!pt && net) { var hh = (info.hits || []).filter(function (h2) { return h2.p.net === net && (h2.p.x != null || h2.p.pts); })[0]; if (hh) pt = hh.p.x != null ? hh.p : { x: hh.p.pts[0][0], y: hh.p.pts[0][1] }; }
         var img = document.querySelector('#bp-canvas img.bp-img'), st = document.getElementById('bp-stage');
@@ -2524,12 +2558,14 @@
             if (info && G) {
                 window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, thick: window._pcbThickOf ? window._pcbThickOf(level1(bomStore())) : null, fixOf: function (ref) { return p3dFixOf(k, ref); }, onMeasure: p3dMeasNote, bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {
                     var s2 = activeSheet(); if (!s2) return;
-                    pcbSel = { sid: s2.id, net: '', ref: ref, pin: '', refs: [ref] };
+                    _p3dBk++; pcbSel = { sid: s2.id, net: '', ref: ref, pin: '', refs: [ref] };
                     var it = pcbCodeOfRef(ref); if (it) flashListItem(it.code);
                     pcbInfoBar(s2);
                 } }).then(function (m) {
                     if (_p3d !== me) { m.dispose(); return; }
                     me.mount = m;
+                    var rd0 = m.renderer.render; m.renderer.render = function () { rd0.apply(this, arguments); p3dChipMove(); };   // 돌리기·확대·크기 바뀜 — 그릴 때마다 칩 자리도
+                    ngChips();
                     var ks = Object.keys(m.kinds).sort(function (a, b) { return m.kinds[b] - m.kinds[a]; });
                     var nt = box.querySelector('#bp-3d-note');
                     if (nt) {

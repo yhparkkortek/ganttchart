@@ -101,5 +101,15 @@ try {
     const s5 = await st(); await mouse('mousePressed', b.x + b.w / 2, b.y + 60); await mouse('mouseMoved', b.x + b.w / 2 + 20, b.y + 60); await mouse('mouseMoved', b.x + b.w / 2 + 70, b.y + 60); await mouse('mouseReleased', b.x + b.w / 2 + 70, b.y + 60); await sleep(100);
     ok(Math.abs((await st()).x - s5.x - 70) < 1, '회로도도 끌어서 이동');
     await btn('ng-center'); ok(await ev("W._bpNgState().view===''") && await on('.ng-c.ng-on') === 1, '[연결도] 단추 → 그 부품의 연결도로');
+    // 🧊 3D 에서도 오가기 칩
+    await lay(3); await ev("$('#bp-right [data-bp-act=\"pcb-3d\"]').click()"); ok(await until("!!(W._bp3dState() && W._bp3dState().mount)", 60000), '3D 열림'); await sleep(2500);
+    if (await ev("$('#bp-split').dataset.side==='board'")) await btn('ng-swap').catch(() => 0); if (await ev("$('#bp-split').dataset.side==='board'")) await ev("$('#bp-ng-tab').click()"); await sleep(400);
+    await ev(`(function(){var q=$('#bp-pcb-q'); q.value='${REF}'; q.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`); await sleep(400); if (await cur() !== REF) await btn('ng-center');
+    await btn('ng-fit'); const p3 = await at('.ng-p'); await click(p3); await click(await rect('#bp-swap-ng')); await sleep(300);
+    const c3 = await rect('#bp-swap-3d'), host = await rect('#bp-3d-body');
+    ok((await rect('#bp-split-a')).vis && inBox(c3, host), `3D: 연결도에서 ${p3.ref} → 칩 → 3D 로, 부품 옆에 [연결도로] 칩`); await sleep(1600); await shot('9-chip-3d');
+    const g3 = { x: host.l + host.w * .3, y: host.b - 40 }; await mouse('mousePressed', g3.x, g3.y); for (let i = 1; i <= 8; i++) await mouse('mouseMoved', g3.x + i * 6, g3.y); await mouse('mouseReleased', g3.x + 48, g3.y); await sleep(300);
+    const c4 = await rect('#bp-swap-3d'); ok(inBox(c4, host) && Math.hypot(c4.l - c3.l, c4.t - c3.t) > 2, '3D 를 돌리면 칩도 따라 움직임'); await shot('10-chip-3d-rot');
+    await click(c4); ok((await rect('#bp-ng')).vis && await ev(`W._bpNgState().pick.ref==='${p3.ref}'`) && await on('.ng-p.ng-on') + await on('.ng-c.ng-on') >= 1, '3D 칩 누르기 → 연결도의 그 부품으로');
     console.log(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK'));
 } catch (e) { console.log('ERROR', e.message); fail++; } finally { ch.kill(); await sleep(500); try { rmSync(prof, { recursive: true, force: true }); } catch { /* 무시 */ } process.exit(fail ? 1 : 0); }
