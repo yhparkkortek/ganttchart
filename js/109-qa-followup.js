@@ -2448,7 +2448,7 @@
     };
     // 👥 프로젝트 멤버
     window._qaProjMembers = async function (q) {
-        var d = await views(); if (!d) return null; var ns = await projNames(q, d.V); if (!ns.length || ns.length > 3) return null;
+        var d = await views(); if (!d) return null; var ns = await projNames(q, d.V); if (!ns.length || ns.length > 8) return null;
         var A = ns.map(function (n) { return d.V.filter(function (v) { return v.name === n; })[0]; }).filter(Boolean); if (!A.length) return null;
         return A.map(function (v) { var m = v.meta || {}, L = Object.keys(m).filter(function (k) { return /담당자$/.test(k) && k !== '프로젝트담당자' && String(m[k] || '').trim(); }); return '👥 **' + v.name + '** 담당 — PM **' + (v.pm || '안 적힘') + '**' + (L.length ? '\n' + L.map(function (k) { return '- ' + k.replace(/\s*담당자$/, '') + ': ' + cell(m[k]); }).join('\n') : '\n- 다른 멤버는 개요에 안 적혀 있습니다'); }).join('\n\n') + '\n\n_(프로젝트 개요의 멤버 그대로 — AI 호출 0회)_\n\n💡 같이 보면 좋은 것\n- ' + A[0].name + ' 프로젝트 현황';
     };
@@ -2557,6 +2557,8 @@
             + '\n\n앱 프로젝트에는 생산지를 적는 칸이 없어 메일 내용으로 찾은 것입니다(프로젝트 5개 이상에 똑같이 배분된 공통 메일은 뺐습니다). 양산 제품은 "Project list 에서 VINA 제품" 으로 물어 주세요.\n\n_(진행 중 프로젝트 ' + g.srcs.length + '개 — AI 호출 0회)_';
     };
 
+    /** 질문에 우리 프로젝트의 고객사 이름이 홀로 있나(색인 캐시, 동기) */
+    function custIn(q) { var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], tk = (String(q).match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).map(function (x) { return x.toUpperCase(); }); return tk.some(function (t) { return t !== 'LNW' && L.some(function (e) { return String(e.customer || String(e.file_name || '').split(/[_\s]/)[0]).split('>')[0].trim().toUpperCase() === t; }); }); }
     function route(q) {
         var HOW = /(뭐야|뭔데|무엇|어떻게|어디서|기준|의미|방법|사용법|보려면|차이)/, OPEN = /열어|띄워|이동/;
         if (/상황판|(업무\s*)?플래너/.test(q) && !/간트|등록/.test(q)) return OPEN.test(q) ? '_qaPlannerOpen' : HOW.test(q) ? '_qaPlannerHelp' : '_qaBoardView';
@@ -2564,7 +2566,7 @@
         if (/프로젝트\s*현황/.test(q) && !/단계\s*별|고객사?\s*별|담당자\s*별|재료비|메일|jira|지라/i.test(q)) return OPEN.test(q) ? '_qaPlannerOpen' : HOW.test(q) ? '_qaPlannerHelp' : '_qaProjStatusView';
         if (/(막힌|막혀\s*있는|위험한|주의\s*(할|해야)?|순조로운|괜찮은)\s*프로젝트/.test(q)) return '_qaProjStatusView';
         if (/(결정|결재\s*말고\s*결정|정할)\S*\s*(할|거|게|것|요청)?/.test(q) && /프로젝트/.test(q) && /(제일|가장)\s*많|많은\s*(순|프로젝트)/.test(q)) return '_qaDecideTop';
-        if (/[A-Za-z0-9가-힣]_[A-Za-z0-9]/.test(q) && /담당자?|멤버|PM/.test(q) && /누구|누가|알려|뭐야|멤버/.test(q) && !/#G|메일|지난|이번|별로/.test(q)) return '_qaProjMembers';
+        if ((/[A-Za-z0-9가-힣]_[A-Za-z0-9]/.test(q) || custIn(q)) && /담당자?|멤버|PM/.test(q) && /누구|누가|알려|뭐야|멤버/.test(q) && !/#G|메일|지난|이번|별로/.test(q)) return '_qaProjMembers';
         if (/우리\s*(제품|프로젝트|회사|모델|쪽)/.test(q) && /쓰여|쓰이|써\?*$|쓰나|쓰는|사용/.test(q) && /[A-Za-z]{2,}/.test(q) && !/누구|담당|재고|단가|패널|컨버터/.test(q)) return '_qaUsedHere';
         if ((q.match(/\b\d{6}\b/g) || []).length >= 2 && /비싸|싸|단가|가격|저렴/.test(q) && !/등록|바꿔/.test(q)) return '_qaPriceCmp';
         if (/재고/.test(q) && /없는|부족|모자|0\s*(인|개)|바닥|떨어진/.test(q) && /[A-Za-z]{3,}|주요\s*자재|이\s*프로젝트/.test(q) && !/\b\d{6}\b/.test(q)) return '_qaNoStock';
@@ -2585,7 +2587,7 @@
         if (/이슈|문제|불량|jira|지라/i.test(q) && /(제일|가장)\s*(심각|큰|급|중요|위험)/.test(q) && !/^(그|이|위)\s|#G|[A-Z]{3,}-\d|카드|우선순위\s*바꿔/.test(q)) return '_qaIssueTop';
         if (/^(그|위|이)\s*(중|표)/.test(q.trim()) && /(제일|가장)\s*(급|빠른|먼저|가까)/.test(q) && dateRows()) return '_qaSoonest';
         if (/보낸\s*메일|메일\s*보냈/.test(q) && /(답|회신|답장)\S*\s*(안|없|못)/.test(q) && !/나한테|내게/.test(q)) return '_qaNoAnswer';
-        if (/언제/.test(q) && /신뢰성|인증|금형|설계|디자인|프로토\s*DR/.test(q) && !/메일|#G|끝났|성적서|결재|jira|샘플/i.test(q)) return '_qaStageWhen';
+        if (/언제|일정\S*\s*(어떻게|알려|보여|은|뭐)/.test(q) && /신뢰성|인증|금형|설계|디자인|프로토\s*DR/.test(q) && !/차이|비교|메일|#G|끝났|성적서|결재|jira|샘플/i.test(q)) return '_qaStageWhen';
         if (/(jira|지라|이슈)/i.test(q) && /많이/.test(q) && /닫|해결|처리/.test(q) && /누구|사람|담당/.test(q)) return '_qaJiraCloser';
         if (/(답장|회신|답변)\S*\s*(해야|할|필요|안\s*한|못\s*한|줘야)/.test(q) && /메일|거|것|뭐|있어/.test(q) && !/써\s*줘|초안|작성|받아야|#G/.test(q)) return '_qaReplyDue';
         if (/(뭐가|무엇이|어떻게|어디가)\s*(달라|다른|다르)|차이(점|가)?/.test(q) && /(이랑|랑|하고|와|과|vs)\s/i.test(q) && /\d|[A-Za-z]{3,}/.test(q) && !/일정|단가|가격|재료비|bom|리비전|R\d\b|MVD|TVD|TPR|가\s*뭐야|jira/i.test(q)) return '_qaProjDiff';
