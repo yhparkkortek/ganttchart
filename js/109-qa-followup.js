@@ -1069,12 +1069,12 @@
         }
         if (!cond.length) return null;
         var cut = function (s, n) { s = String(s || '').replace(/[|\s]+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
-        var head = '🪐 ' + ((r.data && r.data.project) || '') + ' JIRA — ' + cond.join(' · ') + ': **' + L.length + '건** (' + (Object.keys(ppl).length ? '그 사람 이슈 ' : '전체 ') + all.length + '건 중)';
+        var head = '🪐 ' + ((r.data && r.data.project) || '') + ' JIRA — ' + cond.join(' · ') + ': **' + L.length + '건** (' + (Object.keys(ppl).length ? '그 사람 이슈 ' : '전체 ') + all.length + (all.length >= 50 ? '건 이상' : '건') + ' 중)' + (all.length >= 50 ? ' — JIRA 에서 50건까지만 받아 봤습니다' : '');
         if (!L.length) return head + '\n\n_(JIRA 목록을 코드로 골랐습니다 — AI 호출 0회)_';
         // "담당자별로·상태별로" 면 그 순서로 모으고 건수 줄을 앞에
         var gk = /담당자?\s*별|사람\s*별/.test(q) ? 'assignee' : /보고자?\s*별/.test(q) ? 'reporter' : /상태\s*별/.test(q) ? 'status' : /우선순위\s*별/.test(q) ? 'priority' : '';
         if (gk) { var cn = {}; L.forEach(function (x) { var k = x[gk] || '없음'; cn[k] = (cn[k] || 0) + 1; }); L.sort(function (x, y) { var a = x[gk] || '없음', b = y[gk] || '없음'; return cn[b] - cn[a] || (a < b ? -1 : a > b ? 1 : 0); }); head += '\n' + Object.keys(cn).sort(function (a, b) { return cn[b] - cn[a]; }).map(function (k) { return '**' + k + '** ' + cn[k] + '건'; }).join(' · '); }
-        return head + '\n\n| 이슈 | 제목 | 상태 | 담당 | 보고 | 만든 날 | 마지막 수정 |\n|---|---|---|---|---|---|---|\n' + L.slice(0, 30).map(function (x) { return '| ' + x.key + ' | ' + cut(x.summary, 60) + ' | ' + (x.status || '') + ' | ' + (x.assignee || '-') + ' | ' + (x.reporter || '-') + ' | ' + (String(x.created || '').slice(0, 10) || '-') + ' | ' + String(x.updated || '').slice(0, 10) + ' |'; }).join('\n') + (deep ? '\n\n' + deep : '') + '\n\n_(JIRA 목록을 코드로 골랐습니다 — AI 호출 0회)_';
+        return head + '\n\n| 이슈 | 제목 | 상태 | 담당 | 보고 | 만든 날 | 마지막 수정 |\n|---|---|---|---|---|---|---|\n' + L.slice(0, 30).map(function (x) { return '| ' + x.key + ' | ' + cut(x.summary, 60) + ' | ' + (x.status || '') + ' | ' + (x.assignee || '-') + ' | ' + (x.reporter || '-') + ' | ' + (String(x.created || '').slice(0, 10) || '-') + ' | ' + String(x.updated || '').slice(0, 10) + ' |'; }).join('\n') + (L.length > 30 ? '\n\n외 ' + (L.length - 30) + '건' : '') + (deep ? '\n\n' + deep : '') + '\n\n_(JIRA 목록을 코드로 골랐습니다 — AI 호출 0회)_';
     };
     window._qaWhereUsed = async function (q) {
         var codes = (q.match(/\b\d{6}\b/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; }), out = [];
@@ -1175,11 +1175,11 @@
         SS.forEach(function (s) { var c = s.ci || {}; s.gd.forEach(function (r, i) {
             if (!Array.isArray(r)) return;
             var nm = String([r._origT4, r._origT3, r._origT2, r._origT1].filter(function (x) { return x && String(x).trim(); })[0] || r[c.wbs] || '').replace(/\s*＊AI📧\s*$/, '').trim(), ct = c.content >= 0 ? String(r[c.content] || '') : '';
-            var body = ct.replace(/\[출처\][\s\S]*$/, ''), hay = plain(nm + ' ' + body + ' ' + (r._mailRaw && r._mailRaw.subject || '')), n = ws.filter(function (w) { return inHay(hay, w); }).length;
-            if (n) hits.push({ s: s, r: r, i: i, nm: nm, ct: body, n: n, d: String((r._mailRaw && r._mailRaw.date) || r[c.start] || '').slice(0, 16).replace('T', ' '), st: c.status >= 0 ? r[c.status] : '' }); }); });
+            var body = ct.replace(/\[출처\][\s\S]*$/, ''), hay = plain(nm + ' ' + body + ' ' + (r._mailRaw && r._mailRaw.subject || '')).replace(/계정대체/g, ''), hn = plain(nm).replace(/계정대체/g, ''), nh = ws.filter(function (w) { return inHay(hn, w); }).length, n = ws.filter(function (w) { return inHay(hay, w); }).length;
+            if (n) hits.push({ nh: nh, s: s, r: r, i: i, nm: nm, ct: body, n: n, d: String((r._mailRaw && r._mailRaw.date) || r[c.start] || '').slice(0, 16).replace('T', ' '), st: c.status >= 0 ? r[c.status] : '' }); }); });
         if (!hits.length) return null;
         var mx = Math.max.apply(null, hits.map(function (h) { return h.n; })); if (mx < Math.ceil(ws.length * 0.6)) return null;     // 절반 넘게 맞는 업무가 없으면 엉뚱한 답이 되니 원래 길로
-        var T1 = hits.filter(function (h) { return h.n === mx; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; }), seen = {};
+        var T1 = hits.filter(function (h) { return h.n === mx; }).sort(function (a, b) { return b.nh - a.nh || (a.d < b.d ? 1 : -1); }), seen = {};
         T1 = T1.filter(function (h) { var k = h.s.file + '|' + h.nm + '|' + h.d; if (seen[k]) return false; seen[k] = 1; return true; });
         var part = function (t, k) { var m = new RegExp('\\[' + k + '\\]\\s*([^\\n]*(?:\\n(?!\\s*\\[)[^\\n]*)*)').exec(t); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; }, cut = function (s, n) { return s.length > n ? s.slice(0, n) + '…' : s; };
         var lb = function (v) { return window._ganttStatusLabel && v ? window._ganttStatusLabel(v) : (v || '-'); };
@@ -1189,12 +1189,12 @@
             [['핵심내용', '내용'], ['문제점', '막힌 일'], ['대책', '대책'], ['To do', '할 일']].forEach(function (p) { var v = part(h.ct, p[0]); if (v) o.push('- ' + p[1] + ': ' + cut(v, 220)); });
             return o.join('\n');
         });
-        return '🔎 **' + SS.map(function (s) { return s.label; }).slice(0, 3).join(' / ') + '** — "' + ws.join(' ') + '" 관련 업무 ' + T1.length + '건, 최근 것부터\n\n' + top.join('\n\n') + (T1.length > 5 ? '\n\n외 ' + (T1.length - 5) + '건' : '') + (miss.length ? '\n\nℹ️ "' + miss.join('·') + '" 이(가) 든 업무는 없습니다.' : '')
-            + '\n\n_(간트에 들어온 메일·업무 그대로, 맨 위가 가장 최근 소식입니다 — AI 호출 0회. 상태 칸은 사람이 바꾸지 않으면 \'할 일\' 로 남아 있습니다.)_';
+        return '🔎 **' + SS.map(function (s) { return s.label; }).slice(0, 3).join(' / ') + '** — "' + ws.join(' ') + '" 관련 업무 ' + T1.length + '건 (업무 이름에 그 말이 많이 든 것 먼저, 그다음 최근 순)\n\n' + top.join('\n\n') + (T1.length > 5 ? '\n\n외 ' + (T1.length - 5) + '건' : '') + (miss.length ? '\n\nℹ️ "' + miss.join('·') + '" 이(가) 든 업무는 없습니다.' : '')
+            + '\n\n_(간트에 들어온 메일·업무 그대로, AI 호출 0회. 상태 칸은 사람이 바꾸지 않으면 \'할 일\' 로 남아 있습니다.)_';
     };
     window._qaBomParts = async function (q) {
         var r = await window._qaRunTool('qa_project_bom', { q: q }), d = r && r.ok && r.data;
-        if (d && !d.hits && /저장된\s*BOM\s*이\s*없/.test(String(d.summary || '')) && String(d.summary).length < 400) return '🧩 ' + String(d.summary).replace(/\s*\([^()]*하라[^()]*\)/g, '').trim() + '\n\n_(AI 호출 0회)_';
+        if (d && !d.hits && /저장된\s*BOM\s*이\s*없/.test(String(d.summary || '')) && String(d.summary).length < 400) return '🧩 **' + (/^프로젝트\s+(.+?)\s*에\s*저장된/.exec(d.summary) || ['', '이 프로젝트'])[1] + '** 에는 저장된 BOM 이 없습니다. BOM 탭에서 그 모델을 SAP 조회하면 저장되고, 그때부터 여기서 부품을 찾을 수 있습니다.\n\n_(AI 호출 0회)_';
         if (!d || !d.hits || !d.hits.length || !(d.words || []).length || (d.dropped || []).length) return null;   // 못 찾았거나 모르는 말이 있으면 원래 길로
         var by = {}, K = [];
         d.hits.forEach(function (h) { var c = String(h.r.IDNRK || h.r.OJTXP || '').trim(), n = parseFloat(String(h.r.MENGE || '').replace(/[^0-9.]/g, '')) || 0; if (!by[c]) { by[c] = { r: h.r, u: {}, loc: [] }; K.push(c); } by[c].u[h.u] = (by[c].u[h.u] || 0) + n; if (h.r.EBORT && by[c].loc.indexOf(h.r.EBORT) < 0) by[c].loc.push(h.r.EBORT); });
