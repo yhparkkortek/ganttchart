@@ -79,6 +79,7 @@ f.onload = async function () {
     var jiraSt = { ok: true, configured: true, verified: true, user: 'me1', blocked: null, reachable: true }, jqls = [], openedJira = [];
     var issue = function (key, summary, status, n) { return { key: key, summary: summary, status: status, assignee: '최종석', priority: 'Major', issuetype: 'Bug', created: '2026-11-01T09:00:00.000+0900', updated: day(-n).toISOString() }; };
     var issues = [issue('GAB-1', '백라이트 얼룩', 'Open', 0), issue('GAB-2', '소음 문의', 'In Progress', 1), issue('GAB-3', '라벨 오타', 'Open', 2)];
+    issues[0].answered = true; issues[1].answered = false; issues[2].answered = true;   // GAB-2 담당자 댓글 없음(44일 안팎), 나머지는 모름(옛 백엔드)
     for (var z = 4; z <= 10; z++) issues.push(issue('GAB-' + z, '추가 이슈 ' + z, 'Open', z));
     var realFetch = W.fetch.bind(W), jres = function (o) { return Promise.resolve(new W.Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } })); };
     W.fetch = function (u, o) {
@@ -107,11 +108,15 @@ f.onload = async function () {
     chk(subs.join('|') === '상황판|일일 노트|주간 정리|캘린더|프로젝트 리뷰|JIRA|이슈 카드', '하위 메뉴 — ' + subs.join('|'));
     chk(D.querySelectorAll('.pb-card').length === 6, '카드 6장(오늘 노트·이슈 카드·이번 주 마감·지연·메일 업무·내 JIRA)');
     var jkeys = function () { return Array.prototype.map.call(D.querySelectorAll('#pb-jira [data-pb-jira]'), function (x) { return x.getAttribute('data-pb-jira'); }); };
-    chk(tile('jira') === '10' && jkeys().length === 10 && jkeys()[0] === 'GAB-1', '크게 볼 땐 내 JIRA 10건을 모두(칸 안 스크롤) — ' + tile('jira') + ' ' + jkeys().length);
+    chk(tile('jira') === '10' && jkeys().length === 10 && jkeys()[0] === 'GAB-2' && jkeys()[1] === 'GAB-1', '크게 볼 땐 내 JIRA 10건을 모두(칸 안 스크롤) — ' + tile('jira') + ' ' + jkeys().length);
     chk(/assignee = currentUser\(\) AND resolution = Unresolved/.test(jqls[0] || ''), '내 담당 미해결만 묻는다 — ' + jqls[0]);
     chk(/Open 9/.test(txt('#pb-jira .pb-jsum')) && /In Progress 1/.test(txt('#pb-jira .pb-jsum')), '상태별 건수 — ' + txt('#pb-jira .pb-jsum'));
+    var wc = D.querySelectorAll('#pb-jira .pb-wait'), wr = wc[0] && wc[0].closest('.pb-row');
+    var wantD = Math.round((day(0) - new Date(2026, 10, 1)) / 86400000);
+    chk(wc.length === 1 && wr.getAttribute('data-pb-jira') === 'GAB-2' && wc[0].textContent === '미응답 ' + wantD + '일' && wc[0].classList.contains('late') && /미응답 1/.test(txt('#pb-jira .pb-jsum')), '미응답 칩은 담당자 댓글이 없는 것만, 맨 위로 — ' + (wc[0] && wc[0].textContent) + ' · ' + txt('#pb-jira .pb-jsum'));
+    chk(!!wr && wc[0].getBoundingClientRect().height <= 17 && Math.abs(wr.getBoundingClientRect().height - wr.nextElementSibling.getBoundingClientRect().height) <= 1 && !wr.querySelector('.pb-date'), '칩은 작게(날짜 자리), 줄 높이 그대로 — ' + (wc[0] && Math.round(wc[0].getBoundingClientRect().width) + '×' + Math.round(wc[0].getBoundingClientRect().height)));
     D.querySelector('#pb-jira [data-pb-jira] [data-pb-open]').click();
-    chk(openedJira.join() === 'GAB-1', '↗ 는 그 이슈 창');
+    chk(openedJira.join() === 'GAB-2', '↗ 는 그 이슈 창');
     chk(!D.querySelector('#pb-jira [data-pb-jira-all]'), '다 보이면 모두 보기 단추 없음');
     chk(tile('due') === '2' && names('due').join('|') === '금형 수정 도면 회신|패널 승인원 접수', '이번 주 마감 2 — ' + tile('due') + ' ' + names('due').join('|'));
     chk(tile('late') === '2' && names('late').join('|') === '샘플 2차 제작 일정 확정|EDID 확정 회신', '지연 2(남의 것·완료·메일 행 제외, 최근에 밀린 것부터) — ' + names('late').join('|'));
@@ -615,6 +620,7 @@ f.onload = async function () {
     var pj5 = D.querySelector('#planner-board-page .pj-item.ui-picked');
     chk(isStatus() && !!pj5 && /JIRA.*GAB-5/.test(pj5.textContent) && !openedJira.length, 'JIRA 줄 → 프로젝트 현황의 그 이슈(외 N건 펼쳐서) — ' + (pj5 ? pj5.textContent : '없음'));
     if (pj5) pj5.click(); await sleep(300);
+    chk(!!D.querySelector('.pj-item[data-lane="link"] .pb-wait') && /GAB-2/.test(D.querySelector('.pj-item[data-lane="link"] .pb-wait').closest('.pj-item').textContent), '프로젝트 현황의 JIRA 에도 미응답 칩');
     chk(openedJira.join() === 'GAB-5', '거기서 누르면 이슈 창 — ' + openedJira);
     var jr = proj['LNW_ALPHA_27.0'][1], jr0 = jr[0]; jr[0] = 'GAB-55, GAB-5 확인';
     D.querySelector('#pb-ring [data-ring="gantt"]').click(); await sleep(1600);
@@ -808,10 +814,10 @@ f.onload = async function () {
       var yb = D.querySelector('#pb-note [data-pb-day="' + yk + '"]'); if (yb) yb.click(); await sleep(500);
       document.getElementById('out').style.display = 'none'; return;
     }
-    if (SHOT === 'jira') {   // JIRA 거르기 버튼·담당자 열
+    if (SHOT === 'jira' || SHOT === 'wait') {   // JIRA 거르기 버튼·담당자 열
       W.localStorage.setItem('gantt_pb_jira_who_v1', 'proj'); W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
       var g6 = D.getElementById('app-user-gate'); if (g6) g6.style.display = 'none';
-      D.querySelector('[data-pb-jwho]').click(); await sleep(400);
+      if (SHOT === 'jira') { D.querySelector('[data-pb-jwho]').click(); await sleep(400); }
       document.getElementById('out').style.display = 'none'; return;
     }
     if (SHOT === 'who') {

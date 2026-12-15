@@ -296,6 +296,17 @@ def get_issue(key):
     return _shape_issue(r.json(), mid)
 
 
+def _answered(f):
+    """담당자가 쓴 댓글이 있으면 True. 담당자가 없으면 보고자 아닌 사람의 댓글.
+    댓글 자리가 아예 안 왔으면 None(모름 — '미응답' 으로 읽지 않게)."""
+    if not isinstance(f.get('comment'), dict):
+        return None
+    who = (f.get('assignee') or {}).get('name')
+    rep = (f.get('reporter') or {}).get('name')
+    names = [(c.get('author') or {}).get('name') for c in (f['comment'].get('comments') or [])]
+    return who in names if who else any(n and n != rep for n in names)
+
+
 def search(jql, max_results=50):
     # 📋 [2026-11-12 2차, 사용자 요청] 목록(표)에도 구성 요소/해결책/Milestone 열을 보여
     # 달라고 해서 이 필드들을 더했다 — `mid` 조회는 `_field_id_by_name`이 캐시하므로(30분)
@@ -303,14 +314,21 @@ def search(jql, max_results=50):
     mid = _field_id_by_name('Milestone')
     # 🙋 [2026-11-24 사용자 요청] 보고자(이슈를 제기한 사람)도 표에 — reporter 를 더했다
     # 📅 [2026-12-09 사용자 요청] 생성일 열(열린 이슈는 D+) — created 를 더했다
-    fields = 'summary,status,assignee,reporter,priority,issuetype,created,updated,components,resolution'
+    fields = 'summary,status,assignee,reporter,priority,issuetype,created,updated,components,resolution,comment'
     if mid:
         fields += ',' + mid
     r = _request('GET', '/rest/api/2/search', params={
         'jql': jql, 'maxResults': max_results, 'fields': fields
     })
     j = r.json()
-    return {'total': j.get('total', 0), 'issues': [_shape_issue(i, mid) for i in j.get('issues', [])]}
+    out = []
+    for i in j.get('issues', []):
+        s = _shape_issue(i, mid)
+        # ⏳ [2026-12-15 사용자 요청] 상황판 '미응답 N일' — 담당자가 댓글을 단 적이 있나. 댓글 글은 목록에 안 싣는다(크다)
+        s['answered'] = _answered(i.get('fields') or {})
+        s['comments'] = []
+        out.append(s)
+    return {'total': j.get('total', 0), 'issues': out}
 
 
 def search_users(q, limit=50):

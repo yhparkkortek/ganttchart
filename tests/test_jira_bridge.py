@@ -647,6 +647,14 @@ def fake_search_fields(method, url, **kw):
 jb.requests.request = fake_search_fields
 res = jb.search('project = GABJO')
 check('search 가 reporter 필드를 요청한다', 'reporter' in seen_s['fields'].split(','), seen_s)
+check('search 가 comment 필드를 요청한다(미응답 판정)', 'comment' in seen_s['fields'].split(','), seen_s)
+check('댓글 자리가 안 왔으면 모름(None)', res['issues'][0]['answered'] is None, res)
+_cm = lambda *n: {'comments': [{'author': {'name': x}, 'body': '긴 글'} for x in n]}
+_a, _r = {'name': 'kim'}, {'name': 'hong'}
+check('댓글 없음 → 미응답', jb._answered({'assignee': _a, 'reporter': _r, 'comment': _cm()}) is False)
+check('보고자 댓글만 → 미응답', jb._answered({'assignee': _a, 'reporter': _r, 'comment': _cm('hong')}) is False)
+check('담당자 댓글 → 응답', jb._answered({'assignee': _a, 'reporter': _r, 'comment': _cm('hong', 'kim')}) is True)
+check('담당자 없음 → 보고자 아닌 댓글이 응답', jb._answered({'reporter': _r, 'comment': _cm('lee')}) is True and jb._answered({'reporter': _r, 'comment': _cm('hong')}) is False)
 check('보고자 표시 이름이 실린다', res['issues'][0]['reporter'] == '홍철기', res)
 
 print('\n' + ('=' * 50))

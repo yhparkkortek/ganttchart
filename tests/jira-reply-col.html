@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>⏳ JIRA 목록 — 응답 열(미응답 N일) · 출처 열은 필요할 때만 (js/70)</title></head><body style="margin:0">
+<!-- 진짜 kortek_pm.html · 진짜 js/70. 가짜는 /jira/* fetch 하나.
+     chrome --headless=new --allow-file-access-from-files --virtual-time-budget=60000 --dump-dom file:///…/tests/jira-reply-col.html · ?shot=1 화면 -->
+<iframe id="f" src="../kortek_pm.html?jreply=1" style="border:0; width:1366px; height:768px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0, SHOT = new URLSearchParams(location.search).get('shot');
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+document.getElementById('f').onload = async function () {
+  await sleep(1200);
+  var W = this.contentWindow, D = this.contentDocument;
+  try {
+    if (W.currentDriveFileId) throw new Error('프로젝트가 열려 있다');
+    W._currentLang = 'ko';
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"],#app-user-gate').forEach(function (x) { x.style.display = 'none'; });
+    var getComputedStyleOf = function (el) { return W.getComputedStyle(el).display; };
+    var iso = function (n) { var d = new Date(Date.now() - n * 864e5); return d.toISOString().slice(0, 10) + 'T09:00:00.000+0900'; };
+    var mk = function (key, o) { return Object.assign({ key: key, summary: key + ' 요약', status: '열림', assignee: '최종석', reporter: '홍철기', priority: 'Minor', created: iso(1), updated: iso(1), components: [], resolution: '' }, o); };
+    var A = [mk('GABKH-1', { answered: false, created: iso(35) }), mk('GABKH-2', { answered: true }), mk('GABKH-3', { answered: false, created: iso(2) }),
+             mk('GABKH-4', { answered: false, status: '닫힘', resolution: 'Fixed', created: iso(50) }), mk('GABKH-5', {})];
+    var rf = W.fetch.bind(W), j = function (o) { return Promise.resolve(new W.Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } })); };
+    W.fetch = function (u, o) {
+      var s = decodeURIComponent(String(u && u.url || u));
+      if (/\/jira\/(status|login)/.test(s)) return j({ ok: true, configured: true, verified: true, loggedIn: true, user: 'me1', blocked: null, reachable: true });
+      if (/\/jira\/projects/.test(s)) return j({ ok: true, projects: [{ key: 'GABKH', name: 'S' }, { key: 'GABKJ', name: 'T' }] });
+      if (/\/jira\/search/.test(s)) return j({ ok: true, total: 5, issues: /project = GABKJ/.test(s) ? [mk('GABKJ-9', { answered: false, created: iso(10) })] : /key in|text ~/.test(s) ? [mk('GABKH-8', { answered: true })] : A });
+      return rf(u, o);
+    };
+    W.tabData = Object.assign(W.tabData || {}, { mcUnits: ['PTD', 'TVD'], projectModels: [{ unitId: 'PTD' }, { unitId: 'TVD' }], jiraLinksByUnit: { PTD: { projectKey: 'GABKH', manualKeys: ['GABKH-8'] }, TVD: { projectKey: 'GABKJ' } } });
+    W.mcActiveUnit = 'PTD';
+    W.localStorage.setItem('gantt_pb_cards_v1', 'closed');
+    W.switchTab('jira'); await sleep(1500); await W._jiraOnTabShown(); await sleep(300);
+    var ths = function () { return [].map.call(D.querySelectorAll('#jira-table-wrap th'), function (x) { return x.textContent.replace(/[▾▼▲🔍\s]/gu, ''); }); };
+    var rows = function () { return [].slice.call(D.querySelectorAll('#jira-table-wrap tbody tr')); };
+    var cell = function (k) { var r = rows().filter(function (x) { return x.cells[1].textContent === k; })[0], i = ths().indexOf('응답'); return r && r.cells[i]; };
+    chk(rows().length === 5 && ths().indexOf('응답') > 0 && ths().indexOf('출처') < 0, '출처 자리에 응답 열 — ' + ths().join('|'));
+    chk(rows()[0].cells.length === ths().length, '칸 수 = 머리글 수');
+    chk(cell('GABKH-1').textContent === '미응답 35일' && !!cell('GABKH-1').querySelector('.pb-wait.late'), '미응답 35일(주황)');
+    chk(cell('GABKH-3').textContent === '미응답 2일' && !cell('GABKH-3').querySelector('.late'), '3일까지는 회색');
+    chk(cell('GABKH-2').textContent === '응답' && cell('GABKH-4').textContent === '—' && cell('GABKH-5').textContent === '—', '응답함 / 해결됨 / 모름 — ' + [cell('GABKH-2'), cell('GABKH-4'), cell('GABKH-5')].map(function (x) { return x.textContent; }));
+    var c1 = cell('GABKH-1'), ch = c1.querySelector('.pb-wait').getBoundingClientRect(), cr = c1.getBoundingClientRect();
+    chk(getComputedStyleOf(c1.querySelector('.pb-wait-w')) === 'none' && ch.left >= cr.left && ch.right <= cr.right && Math.abs(rows()[0].offsetHeight - rows()[1].offsetHeight) <= 1, '칩이 칸 안에, 줄 높이 같음 — 칸 ' + Math.round(cr.width) + ' 칩 ' + Math.round(ch.width));
+    var th = [].slice.call(D.querySelectorAll('#jira-table-wrap th')).filter(function (x) { return /^응답/.test(x.textContent.trim()); })[0];
+    // 넓은 표(사용자 화면 ≈1030px)에선 글자까지
+    var wrap = D.getElementById('jira-table-wrap'), pw = wrap.style.cssText; wrap.style.cssText += ';width:1030px !important;'; await sleep(200);
+    ch = c1.querySelector('.pb-wait').getBoundingClientRect(); cr = c1.getBoundingClientRect();
+    chk(getComputedStyleOf(c1.querySelector('.pb-wait-w')) !== 'none' && ch.right <= cr.right && ch.left >= cr.left && th.scrollWidth <= th.clientWidth + 1, '넓으면 ‘미응답 N일’ 전부, 머리글도 안 잘림 — 칸 ' + Math.round(cr.width) + ' 칩 ' + Math.round(ch.width));
+    wrap.style.cssText = pw;
+    W._jiraToggleSort && W._jiraToggleSort('reply');
+    if (!W._jiraToggleSort) (th.querySelector('[onclick*="Sort"]') || th).click();
+    await sleep(100);
+    var first = rows().map(function (r) { return r.cells[1].textContent; });
+    if (first[0] !== 'GABKH-1') { th = [].slice.call(D.querySelectorAll('#jira-table-wrap th')).filter(function (x) { return /^응답/.test(x.textContent.trim()); })[0]; (th.querySelector('[onclick*="Sort"]') || th).click(); await sleep(100); first = rows().map(function (r) { return r.cells[1].textContent; }); }
+    chk(first[0] === 'GABKH-1' && first[1] === 'GABKH-3', '정렬하면 오래 기다린 것부터 — ' + first);
+    W._jiraToggleAllColFilter('reply', 'main', false); W._jiraToggleValueColFilter('reply', 'main', '미응답', true); await sleep(100);
+    chk(rows().length === 2, '미응답만 거르기 — ' + rows().length); W._jiraClearAllFilters('main'); await sleep(100);
+    if (SHOT) { this.style.width = '1900px'; document.getElementById('out').style.display = 'none'; return; }
+    var act = D.querySelector('#jira-table-wrap [data-jira-col-action]');
+    chk(!!act && /^키/.test(act.closest('th').textContent.trim()), '🔍 더 찾기는 키 머리글로');
+    await W._jiraPullExtraSources(); await sleep(300);
+    chk(ths().indexOf('출처') > 0 && rows()[0].cells.length === ths().length, '더 찾기로 섞이면 출처 열이 나옴 — ' + ths().slice(-2));
+    D.getElementById('jira-unit-trigger').click(); await sleep(300);
+    [].slice.call(D.getElementById('pick-dd-pop').children).filter(function (x) { return /^ALL/.test(x.textContent.trim()); })[0].click(); await sleep(1200);
+    chk(ths().indexOf('출처') > 0 && /TVD/.test(D.getElementById('jira-table-wrap').textContent) && cell('GABKJ-9').textContent === '미응답 10일', 'ALL 보기엔 모델 이름(출처)도 — ' + ths().slice(-2));
+  } catch (e) { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); }
+  out.push(pass + '/' + (pass + fail)); document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

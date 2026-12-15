@@ -138,7 +138,7 @@
         return { name: name, ms: dg.ms || [], next: next, dleft: next ? Math.round((next.at - t0) / DAY) : null, lamp: lamp, blocked: blocked, decide: decide, late: late, oldDecide: oldDecide, oldLate: oldLate, left: left, mail: mail, nextNotes: nextNotes,
             // 🔁 상황판의 이슈 카드·JIRA 줄이 닿는 칸(막힘·결정 카드는 앞의 두 칸에 있다)
             link: cards.filter(function (c) { return c.status !== '막힘' && c.status !== '대기'; }).map(cardItem)
-                .concat(((ctx.jira || {})[name] || []).map(function (i) { return { kind: 'jira', name: i.key + ' ' + (i.summary || ''), issue: String(i.key || '').replace(/[^A-Za-z0-9_-]/g, ''), st: i.status || '', who: i.assignee || '' }; })), linkCut: !!ctx.jiraCut };
+                .concat(((ctx.jira || {})[name] || []).map(function (i) { return { kind: 'jira', name: i.key + ' ' + (i.summary || ''), issue: String(i.key || '').replace(/[^A-Za-z0-9_-]/g, ''), st: i.status || '', who: i.assignee || '', wait: ctx.jiraWait ? ctx.jiraWait(i) : -1 }; }).sort(function (a, b) { return b.wait - a.wait; })), linkCut: !!ctx.jiraCut };
     }
     var LAMP = { red: ['막힘 있음', 'Blocked', 0], yellow: ['주의', 'Watch', 1], green: ['순조', 'On track', 2], none: ['판단 못 함', 'Unknown', 3] };
 
@@ -259,10 +259,11 @@
     function itemRow(x, project, lane, n) {
         var i = target(ref(x, project));
         var tag = x.kind === 'card' ? T('카드', 'Card') : x.kind === 'note' ? T('노트', 'Note') : x.kind === 'jira' ? 'JIRA' : '';
-        var sub = x.kind === 'card' ? (x.days != null ? x.days + T('일째', 'd') : '') : x.kind === 'note' ? (x.who + ' ' + x.date.slice(5).replace('-', '/')) : x.kind === 'jira' ? [x.st, x.who].filter(Boolean).join(' · ') : (x.end ? md(x.end) : '');
+        var sub = x.kind === 'card' ? (x.days != null ? x.days + T('일째', 'd') : '') : x.kind === 'note' ? (x.who + ' ' + x.date.slice(5).replace('-', '/')) : x.kind === 'jira' ? [x.wait >= 0 ? '' : x.st, x.who].filter(Boolean).join(' · ') : (x.end ? md(x.end) : '');
         return '<div class="pb-row pb-click pj-item" data-pj="' + esc(project) + '" data-lane="' + lane + '" data-n="' + n + '" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '') + (x.kind === 'row' ? T(' (누르면 간트차트에서)', ' (open in Gantt)') : '')) + '">'
             + (tag ? '<span class="pb-tag">' + esc(tag) + '</span>' : '')
             + '<span class="pb-name">' + esc(x.name) + (x.text ? ' <span class="pj-sub">' + esc(x.text) + '</span>' : '') + '</span>'
+            + (x.wait >= 0 && _ctx && _ctx.waitChip ? _ctx.waitChip(x.wait) : '')
             + '<span class="pj-sub">' + esc(sub) + '</span>'
             + (x.kind === 'row' ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pjNote(' + i + ')" title="' + esc(T('일일 노트의 그 업무로(적힌 적이 없으면 간트)', 'Open the daily note')) + '">N</button>' : '')
             + '</div>';

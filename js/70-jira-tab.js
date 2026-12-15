@@ -216,8 +216,32 @@
     function tblState(name) { return _tables[name || 'main']; }
     var _filterUnit = null; // 모델이 바뀔 때만 초기화(새로고침은 유지) — 아래 _jiraOnTabShown 참고
 
+    // ⏳ [2026-12-15 사용자 요청] 담당자가 댓글을 단 적 없는 미해결 이슈 = '미응답 N일'(등록 뒤 지난 날수). 상황판·프로젝트 현황(js/112·116)과 같은 판정
+    window.JIRA_WAIT = window.JIRA_WAIT || { warnDays: 3 };   // 이 날수를 넘으면 주황(그 전엔 회색)
+    /** 날수, 아니면(응답함·해결됨·모름 = 백엔드 재시작 전) -1 */
+    window._jiraWaitDays = function (it) {
+        var n = (it && it.answered === false && !it.resolution && isOpenIssue(it)) ? daysSinceCreated(it) : null;
+        return n == null ? -1 : n;
+    };
+    window._jiraWaitChip = function (n) {
+        return '<span class="pb-wait' + (n > window.JIRA_WAIT.warnDays ? ' late' : '') + '" title="' + esc(T('등록 후 ' + n + '일 — 담당자 댓글이 아직 없습니다', n + ' days since created — no reply from the assignee')) + '">' + '<span class="pb-wait-w">' + esc(T('미응답 ', 'No reply ')) + '</span>' + esc(T(n + '일', n + 'd')) + '</span>';
+    };
+    function replyText(it) { return window._jiraWaitDays(it) >= 0 ? T('미응답', 'No reply') : (it.answered === true && !it.resolution ? T('응답', 'Replied') : ''); }
+    /** 출처 열은 알려 줄 것이 있을 때만 — ALL 보기(모델 이름)이거나 '더 찾기' 로 섞인 이슈가 있을 때 */
+    function showSrc() {
+        return jiraAllMode() || (_lastRows || []).some(function (it) { return (it.src || []).some(function (s) { return s !== 'project'; }); });
+    }
+
     var COLUMNS = [
-        { key: 'key', label: T('키', 'Key'), type: 'text', get: function (it) { return it.key || ''; } },
+        {
+            key: 'key', label: T('키', 'Key'), type: 'text', get: function (it) { return it.key || ''; },
+            // 🔍 더 찾기 — 2026-12-15 출처 열을 응답 열로 바꾸며 이리로(설명은 말풍선)
+            action: {
+                icon: function () { return _extraBusy ? '⏳' : '🔍'; },
+                onclick: 'window._jiraPullExtraSources()',
+                title: function () { return extraSourcesTitle(); }
+            }
+        },
         { key: 'summary', label: T('요약', 'Summary'), type: 'text', get: function (it) { return it.summary || ''; } },
         { key: 'status', label: T('상태', 'Status'), type: 'select', get: function (it) { return it.status || ''; } },
         { key: 'assignee', label: T('담당자', 'Assignee'), type: 'select', get: function (it) { return it.assignee || ''; } },
@@ -232,18 +256,13 @@
         // 📅 [2026-12-09] 화면·필터·찾기는 날짜(26-10-13), 정렬만 시각까지(sortGet)
         { key: 'created', label: T('생성일', 'Created'), type: 'date', title: T('이슈를 만든 날 — 열린 이슈는 그 뒤 지난 날수(+N)', 'Created date — open issues show days since (+N)'), get: function (it) { return ymd2(it.created); }, sortGet: function (it) { return it.created || ''; } },
         { key: 'updated', label: T('수정일', 'Updated'), type: 'date', get: function (it) { return ymd2(it.updated); }, sortGet: function (it) { return it.updated || ''; } },
+        { key: 'reply', label: T('응답', 'Reply'), type: 'select', title: T('담당자가 댓글을 단 적이 있나 — 없으면 등록 뒤 지난 날수', 'Has the assignee replied? If not, days since created'), get: replyText,
+          sortGet: function (it) { return String(window._jiraWaitDays(it) + 1).padStart(6, '0'); } },
         {
             key: 'src', label: T('출처', 'Source'), type: 'select', multi: true,
             get: function (it) { return (it.src || []).map(function (s) { return isUnitTag(s) ? s.slice(5) : (SRC_LABELS[s] || s); }).join(', '); },
             getArray: function (it) { return it.src || []; },
-            display: function (v) { return isUnitTag(v) ? '📁 ' + v.slice(5) : (SRC_LABELS[v] || v); },
-            // 🔍 [2026-11-24 사용자 요청] 표 아래 안내줄 대신 **출처 머리글의 돋보기 하나** — 설명은 말풍선으로.
-            //    출처가 곧 "어떤 방법으로 연결됐나"라서 그 방법을 더 돌리는 버튼도 여기 있는 게 맞다.
-            action: {
-                icon: function () { return _extraBusy ? '⏳' : '🔍'; },
-                onclick: 'window._jiraPullExtraSources()',
-                title: function () { return extraSourcesTitle(); }
-            }
+            display: function (v) { return isUnitTag(v) ? '📁 ' + v.slice(5) : (SRC_LABELS[v] || v); }
         }
     ];
     var COLUMNS_BY_KEY = {};
@@ -517,7 +536,7 @@
     function renderTable(merged, note) {
         var box = document.getElementById('jira-table-wrap');
         if (!box) return;
-        var filterBar = filterBarHtml('main');
+        var filterBar = filterBarHtml('main'), src = showSrc();
         if (!merged.length) {
             var emptyMsg;
             if (!note && _lastRows.length > 0) {
@@ -549,22 +568,23 @@
             + '<th style="padding:6px 8px; text-align:center; width:4%; background:#eef6f7; border-bottom:1px solid #cfe3e5;">' + T('No.', 'No.') + '</th>'
             // ⚠️ [2026-11-24] 보고자 열을 넣으며 수정일을 10% 로 줄였더니 '2026-11-19 16:42' 가 두 줄로 접혀
             //    **모든 행 높이가 두 배**가 됐다(사용자 신고) — 수정일 11%·요약 28% 는 그대로(요약도 26% 면 긴 제목이 접힌다, 실측), 줄인 폭은 상태·담당자·구성·출처에서
-            + headerCell('key', 7, 'left')
+            + headerCell('key', 9, 'left')
             + headerCell('summary', 25, 'left')
             + headerCell('status', 6, 'center')
             + headerCell('assignee', 7, 'center')
             + headerCell('reporter', 7, 'center')
             + headerCell('priority', 7, 'center')
-            + headerCell('meta', 12, 'left')
+            + headerCell('meta', 10, 'left')
             + headerCell('created', 10, 'center')
             + headerCell('updated', 7, 'center')
-            + headerCell('src', 8, 'left')
+            + headerCell('reply', 8, 'center')
+            + (src ? headerCell('src', 7, 'left') : '')
             + '</tr></thead><tbody>'
             + merged.map(function (it, i) {
                 // 💬 [2026-11-26 사용자 요청] 긴 요약은 줄바꿈하지 않고(행 높이 그대로) 잘라서 말풍선(title)으로 — 전체 검색 표(td)와 같은 모양
                 var td1 = 'padding:6px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
                 var c = statusColor(it.status);
-                var metaTxt = metaCellText(it);
+                var metaTxt = metaCellText(it), wait = window._jiraWaitDays(it);
                 // 🦓 [2026-11-24] 다른 페이지와 같은 흰색 + 팔레트 제브라(tr 에 — hover 의 inline 색이 이기게)
                 return '<tr' + (i % 2 ? ' class="jira-zebra-b"' : '') + ' onclick="window._jiraOpenIssueModal(\'' + esc(it.key) + '\')" style="cursor:pointer; border-bottom:1px solid #f0f0f0;">'
                     + '<td style="padding:6px 8px; text-align:center; font-size:11.5px; color:#888;">' + (i + 1) + '</td>'
@@ -577,7 +597,8 @@
                     + '<td style="padding:6px 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#555;" title="' + esc(metaTxt) + '">' + (metaTxt ? esc(metaTxt) : '—') + '</td>'
                     + '<td style="padding:6px 8px; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc(createdCellTitle(it)) + '">' + createdCellHtml(it) + '</td>'
                     + '<td class="' + (window._dateDayCls ? window._dateDayCls(it.updated) : '') + '" style="padding:6px 8px; text-align:center; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc((it.updated || '').slice(0, 16).replace('T', ' ')) + '">' + esc(ymd2(it.updated)) + '</td>'
-                    + '<td style="' + td1 + '" title="' + esc((it.src || []).map(function (s) { return isUnitTag(s) ? T('모델 ', 'Model ') + s.slice(5) : (SRC_LABELS[s] || s); }).join(', ')) + '">' + srcChip(it.src) + '</td>'
+                    + '<td style="padding:6px 4px; text-align:center; white-space:nowrap; overflow:hidden; font-size:11.5px; color:#888;">' + (wait >= 0 ? window._jiraWaitChip(wait) : esc(replyText(it) || '—')) + '</td>'
+                    + (src ? '<td style="' + td1 + '" title="' + esc((it.src || []).map(function (s) { return isUnitTag(s) ? T('모델 ', 'Model ') + s.slice(5) : (SRC_LABELS[s] || s); }).join(', ')) + '">' + srcChip(it.src) + '</td>' : '')
                     + '</tr>';
             }).join('')
             + '</tbody></table>'

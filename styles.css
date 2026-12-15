@@ -3729,6 +3729,13 @@ body.tab-printing-mode #tab-print-area .summary-outer-box { background:none !imp
 .pb-st { flex-shrink: 0; min-width: 52px; text-align: center; font-size: 11px; font-weight: bold; line-height: 16px; padding: 0 6px; border: 1px solid; border-radius: 9px; }
 .pb-key { flex-shrink: 0; font-size: 11.5px; color: var(--ui-accent, #00707d); }
 .pb-jas { flex-shrink: 0; font-size: 11.5px; color: #555; }
+/* ⏳ 담당자 댓글이 없는 JIRA — 날짜 자리에 들어가는 작은 칩(js/112 waitChip) */
+.pb-wait { flex-shrink: 0; min-width: 62px; box-sizing: border-box; text-align: center; white-space: nowrap; font-size: 10px; line-height: 14px; padding: 0 5px; border: 1px solid #ced4da; border-radius: 8px; color: #777; background: #fff; }
+.pb-wait.late { color: #c2410c; border-color: #f3b98f; background: #fff4ea; font-weight: bold; }
+.pb-wait-n { color: #c2410c; }
+/* JIRA 목록이 좁은 창이면 칩은 날수만('응답' 열 안이라 뜻은 머리글이 말한다) */
+#jira-table-wrap { container-type: inline-size; }
+@container (max-width: 930px) { #jira-table-wrap .pb-wait { min-width: 0; padding: 0 3px; } #jira-table-wrap .pb-wait-w { display: none; } }
 .pb-jwho { flex-shrink: 0; margin: -3px 0; font-family: inherit; }
 .pb-jsum { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: #555; padding: 3px 0 4px; border-bottom: 1px solid #f1f3f5; }
 .pb-sec { font-size: 11.5px; font-weight: bold; color: #555; margin-top: 5px; }

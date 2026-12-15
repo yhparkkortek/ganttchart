@@ -1083,6 +1083,9 @@
 
     function shortDate(v) { var t = Date.parse(String(v || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); if (!t) return ''; var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); }
     function jiraTitle() { return S.who ? 'JIRA' : (jiraByProject() ? T('프로젝트 JIRA', 'Project JIRA') : T('내 JIRA', 'My JIRA')); }
+    // ⏳ '미응답 N일' 판정·칩은 js/70 한 곳(JIRA 목록과 같다)
+    function jiraWait(i) { return window._jiraWaitDays ? window._jiraWaitDays(i) : -1; }
+    function waitChip(n) { return window._jiraWaitChip(n); }
     function jiraCard() {
         var proj = jiraByProject(), err = S.jiraErr || (proj ? S.jpErr : '');
         var tool = S.who ? '' : '<button type="button" class="pb-jwho" data-pb-jwho onclick="window._pboardJiraWho(event, this)" style="' + window._uiPillStyle(false) + '" title="'
@@ -1104,15 +1107,21 @@
             list.forEach(function (i) { var k = i.status || '—'; if (!by[k]) { by[k] = 0; names.push(k); } by[k]++; });
             names.sort(function (a, b) { return by[b] - by[a]; });
             var lim = S.jiraAll ? list.length : C.jiraRows;
-            body = '<div class="pb-jsum">' + names.map(function (n) { return '<span>' + esc(n) + ' <b>' + by[n] + '</b></span>'; }).join('') + '</div>'
-                + grouped('jira', list, function (i) { var p = jiraProjects(i); return p.filter(inScope)[0] || p[0] || (String(i.key || '').split('-')[0] + ' (JIRA)'); }, function (i) {
+            var pOf = function (i) { var p = jiraProjects(i); return p.filter(inScope)[0] || p[0] || (String(i.key || '').split('-')[0] + ' (JIRA)'); };
+            // 프로젝트 순서는 그대로, 그 안에서 미응답(오래된 것)부터
+            var pOrder = []; list.forEach(function (i) { var p = pOf(i); if (pOrder.indexOf(p) < 0) pOrder.push(p); });
+            list = list.slice().sort(function (a, b) { return pOrder.indexOf(pOf(a)) - pOrder.indexOf(pOf(b)) || jiraWait(b) - jiraWait(a); });
+            var nWait = list.filter(function (i) { return jiraWait(i) >= 0; }).length;
+            body = '<div class="pb-jsum">' + names.map(function (n) { return '<span>' + esc(n) + ' <b>' + by[n] + '</b></span>'; }).join('') + (nWait ? '<span class="pb-wait-n">' + esc(T('미응답', 'No reply')) + ' <b>' + nWait + '</b></span>' : '') + '</div>'
+                + grouped('jira', list, pOf, function (i) {
+                    var wait = jiraWait(i);
                     var key = String(i.key || '').replace(/[^A-Za-z0-9_-]/g, '');
                     var tip = [i.key + ' ' + (i.summary || ''), [i.status, i.priority, i.issuetype, T('담당 ', 'assignee ') + (i.assignee || '—')].filter(Boolean).join(' · '),
                                (i.created ? T('생성 ', 'created ') + shortDate(i.created) : '') + (i.updated ? T(' · 변경 ', ' · updated ') + shortDate(i.updated) : '')].filter(Boolean).join('\n');
                     var jp = jiraProjects(i), l = linkRow({ kind: 'jira', project: bare(jp.filter(inScope)[0] || jp[0]), name: i.key + ' ' + (i.summary || ''), id: key }, 'window._jiraOpenIssueModal && window._jiraOpenIssueModal(\'' + key + '\')');
                     return '<div class="pb-row pb-click" data-pb-jira="' + key + '" onclick="' + l.go + '" title="' + esc(tip) + '">'
                         + '<span class="pb-st jira-st-open">' + esc(i.status || '—') + '</span><span class="pb-key">' + esc(i.key) + '</span>'
-                        + '<span class="pb-name">' + esc(i.summary || '') + '</span>' + (proj ? '<span class="pb-jas">' + esc(i.assignee || '—') + '</span>' : '') + '<span class="pb-date">' + esc(shortDate(i.updated)) + '</span>' + l.chip + '</div>';
+                        + '<span class="pb-name">' + esc(i.summary || '') + '</span>' + (proj ? '<span class="pb-jas">' + esc(i.assignee || '—') + '</span>' : '') + '' + (wait >= 0 ? waitChip(wait) : '<span class="pb-date">' + esc(shortDate(i.updated)) + '</span>') + l.chip + '</div>';
                 }, lim);
             if (list.length > C.jiraRows) foot = '<button class="pb-btn" data-pb-jira-all onclick="window._pboardJiraAll()">' + esc(S.jiraAll ? T('접기', 'Less') : T('모두 보기', 'Show all')) + '</button>';
         }
@@ -1240,7 +1249,7 @@
         var names = pjNames();
         return {
             projects: (S.team || []).filter(function (p) { return inScope(p.project) && (!names || p.owners.some(function (o) { return names[o]; })); }),
-            cards: S.cards || [], jira: (S.pj && S.pj.by) || {}, jiraCut: !!(S.pj && S.pj.cut), who: S.who, ready: S.team !== null && S.team !== undefined, progress: S.teamProgress || '', err: S.teamErr || '',
+            cards: S.cards || [], jira: (S.pj && S.pj.by) || {}, jiraCut: !!(S.pj && S.pj.cut), jiraWait: jiraWait, waitChip: waitChip, who: S.who, ready: S.team !== null && S.team !== undefined, progress: S.teamProgress || '', err: S.teamErr || '',
             group: _pjGroup, openOnly: curScope().mode === 'open', openCount: openSheetNames().length, person: _pjWho ? pjWhoLabel() : '', range: range, isWeek: isWeek, repaint: paint,
             go: function (x) {
                 if (x.kind === 'card') { if (window.wbOpenBundle) window.wbOpenBundle(x.cardId, S.who || undefined); return; }
