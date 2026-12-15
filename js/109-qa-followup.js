@@ -1036,10 +1036,13 @@
         // [2026-12-15 실측] "장영익 열린 JIRA 이슈" — 프로젝트를 안 말했는데 열린 프로젝트만 봐서 0건. 사람만 말하면 JIRA 전체에서 그 사람 것을
         var men0 = null; try { men0 = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; } catch (e) { men0 = null; }
         var pn0 = !men0 && (q.match(/[가-힣]{2,4}/g) || []).map(function (w) { return w.replace(/(님|이|가|의|은|는)$/, ''); }).concat(q.match(/[가-힣]{3}/g) || []).filter(function (w) { return w.length >= 2 && !/이슈|지라|담당|보고|열린|닫힌|관련/.test(w) && window._addrFindByName && window._addrFindByName(w); })[0];
+        if (!pn0 && !men0) pn0 = (/^([가-힣]{2,4}?)\s*(님|책임|선임|매니저)?\s*(이|가)?\s*(담당|보고)/.exec(q) || [])[1];      // 주소록에 없는 이름도 JIRA 엔 있을 수 있다
+        if (/^(내|나|우리|제가)$/.test(pn0 || '')) pn0 = '';
         if (pn0) {
             try {
                 var da = await (await fetch('http://127.0.0.1:5000/jira/search?maxResults=50&jql=' + encodeURIComponent((/보고|제기|올린/.test(q) ? 'reporter' : 'assignee') + ' = "' + pn0 + '"' + (/닫힌|해결된|전체|전부/.test(q) || !/열린|미해결|남은|안\s*닫힌|(제일|가장)\s*(오래|먼저)/.test(q) ? ' ORDER BY updated DESC' : ' AND resolution = Unresolved ORDER BY created ASC')))).json();
                 if (da && da.issues && da.issues.length) { all = da.issues; r = { ok: true, data: { project: pn0 + ' 님 전체 (모든 프로젝트)' } }; }
+                else if (da && (Array.isArray(da.issues) || da.ok === false)) return '🪐 JIRA 전체에서 ' + (/보고|제기|올린/.test(q) ? '보고자' : '담당자') + '가 **' + pn0 + '** 인 ' + (/닫힌|해결된|전체|전부/.test(q) ? '' : /열린|미해결|남은/.test(q) ? '열린 ' : '') + '이슈를 찾지 못했습니다' + (da.ok === false ? '(JIRA 에 그 이름의 사용자가 없는 것 같습니다: ' + String(da.message || '').slice(0, 120) + ')' : '') + '.\n\n_(열린 프로젝트만이 아니라 JIRA 전체를 봤습니다 — AI 호출 0회)_';
             } catch (e) { /* 이름으로 못 찾으면 열린 프로젝트 것만 */ }
         }
         if (!r || !r.ok || !all.length) return null;                       // 연결된 JIRA 가 없으면 원래 길로
@@ -1106,6 +1109,12 @@
     };
     window._qaPersonMention = async function (nm, blocked) {
         var idx = []; try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
+        var isM = function (e) { return (e.members || []).some(function (m) { return String(m).indexOf(nm) >= 0; }); }, isP = function (e) { return String(e.assignee || '').indexOf(nm) >= 0; };
+        if (!blocked) {      // PM·멤버로 적힌 진행 중 프로젝트 — 목록(색인) 그대로
+            var act = idx.filter(function (e) { return !(e.completed === true || String(e.completed) === 'true') && (isP(e) || isM(e)); }).sort(function (a, b) { return (isP(b) ? 1 : 0) - (isP(a) ? 1 : 0) || (String(a.updated_at || '') < String(b.updated_at || '') ? 1 : -1); });
+            var sf = {}; act = act.filter(function (e) { var k = e.team + '/' + e.file_name; if (sf[k]) return false; sf[k] = 1; return true; });
+            if (act.length) { var np = act.filter(isP).length; return '🗂 **' + nm + '** 님이 맡은 진행 중 프로젝트 **' + act.length + '개** (PM ' + np + ' · 멤버 ' + (act.length - np) + ')\n\n| 프로젝트 | 역할 | PM | 팀 |\n|---|---|---|---|\n' + act.slice(0, 40).map(function (e) { return '| ' + String(e.file_name || '').replace(/\.json$/i, '').replace(/\|/g, '/') + ' | ' + (isP(e) ? 'PM' : '멤버') + ' | ' + (e.assignee || '-') + ' | ' + (e.team || '-') + ' |'; }).join('\n') + '\n\n_(프로젝트 개요의 PM·멤버 칸 그대로 — AI 호출 0회)_'; }
+        }
         if (!idx.length || idx.some(function (e) { return !(e.completed === true || String(e.completed) === 'true') && (String(e.assignee || '').indexOf(nm) >= 0 || (e.members || []).some(function (m) { return String(m).indexOf(nm) >= 0; })); })) return null;      // 멤버면 원래 길
         var g = await window._qaSourcesFor('모든 프로젝트 업무'), SS = (g && g.srcs || []).filter(function (s) { return s && s.gd; }), pj = {}, B = [], now = Date.now();
         SS.forEach(function (s) { var c = s.ci || {}; s.gd.forEach(function (r) {
