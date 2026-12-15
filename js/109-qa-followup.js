@@ -240,6 +240,10 @@
         if ((/\b[A-Z]{3,}-\d+\b/.test(q) && /비슷|유사|같은\s*(이슈|문제|현상)/.test(q)) || (/#G\d+/.test(q) && /jira|지라/i.test(q) && /관련|비슷|유사|있어|연결/.test(q) && !/등록|만들|댓글/.test(q))) return { direct: '_qaJiraSimilar' };
         // 🔎 "FANTASY 55 고온동작 중력 무라 지금 어떻게 됐어" — 그 프로젝트 업무·메일에서 그 말이 든 것을 날짜순으로(AI 한도로 실패하던 물음, 2026-12-15)
         if (/(어떻게|어디까지)\s*(됐|되|돼|진행)|진행\s*(상황|상태)/.test(q) && !/결재|[A-Z]{3,}-\d+|#G\d|그\s|이슈\s*카드|마일스톤|빌드|재고|발주|메일\s*(원문|보내)/.test(q)) return { direct: '_qaTopicStatus' };
+        // 📅 "올해 남은 근무일이 며칠이야" — AI 가 요일을 틀리게 적고 공휴일을 안 뺐다(2026-12-15) → 앱 휴일표로 센다
+        if (/(근무일|영업일|일하는\s*날|워킹\s*데이)/.test(q) && /며칠|몇\s*일|얼마|남은|계산/.test(q)) return { direct: '_qaWorkDays' };
+        // 🏢 "우리 팀 진행 중 프로젝트 고객사별로 몇 개야"
+        if (/프로젝트/.test(q) && /(고객사?|PM|담당자|팀)\s*별/.test(q) && /몇|개수|수|현황|나눠|정리|알려|보여/.test(q) && !/지연|업무|막힌|이슈|재료비|마일스톤|메일/.test(q)) return { direct: '_qaProjCount' };
         // 📧 "132928 관련 메일 있어" — 열린 프로젝트만 찾고 AI 로 다듬다 실패했다(2026-12-15) → 진행 중 프로젝트 전부의 메일 업무에서
         if (/\b\d{6}\b/.test(q) && /메일/.test(q) && /관련|있어|있나|찾아|나온|언급/.test(q) && !/보내|써\s*줘|초안|답장|원문|요약|그룹웨어/.test(q)) return { direct: '_qaMailAbout' };
         // 🧩 "SHUFFLER 4.3 BOM 커넥터 뭐 쓰여" — 저장된 BOM 에서 찾은 부품을 AI 없이 표로(2026-12-15 실측: 찾고도 AI 한도로 원자료만 쏟아냈다)
@@ -607,6 +611,10 @@
             // [2026-12-15 실측] "OBSIDIAN 27 다음 마일스톤까지 남은 업무 → 그 중 첫 번째 자세히" — 마일스톤 표의 첫 줄을 집어 열린 프로젝트 날짜까지 섞어 답했다.
             //   그 답의 물음은 '남은 업무' 라 아래 업무 목록에서 집는다('단계' 를 물으면 표 그대로)
             var msH = /^🏁\s*\*\*([^*]+)\*\*/m.exec(a.text), msT = msH && !/단계|마일스톤/.test(q) ? (a.text.split(/미완료 업무[^\n]*\n/)[1] || '').split('\n').map(function (l) { return (/^\s*-\s+(?:📧\s*)?(.+?)\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*$/.exec(l) || [])[1]; }).filter(Boolean) : [];
+            if (msH && !msT.length && rows[n - 1] && rows[n - 1].cells && R.head && /단계/.test(R.head[0] || '') && /자세히|상세|내용/.test(q)) {
+                var mc0 = rows[n - 1].cells.map(function (x) { return String(x || '').replace(/\*\*|▶/g, '').trim(); });
+                return { local: '🏁 **' + mc0[0] + '** — ' + msH[1].trim() + '\n- 계획: ' + (mc0[1] || '-') + ' · 실적: ' + (mc0[2] === '-' ? '안 적힘' : mc0[2]) + '\n- 현황: ' + (mc0[3] || '-') + (/지연/.test(mc0[3] || '') && mc0[2] === '-' ? '\n\n이미 끝난 단계라면 프로젝트 개요 ▸ 마일스톤에 실적 날짜를 적으면 지연 표시가 없어집니다.' : '') + '\n\n_(앞 답에서 그대로 — AI 호출 0회)_' };
+            }
             if (msT.length && /자세히|상세|내용/.test(q) && !/메일|원문/.test(q)) {
                 if (!msT[n - 1]) return { local: T('⚠️ 앞 답의 남은 업무는 ' + msT.length + '건입니다.', 'Only ' + msT.length + ' tasks.') };
                 var mg = /#G\d+/.exec(msT[n - 1]), mf = (/·\s*([^·]+_[^·]+)\s*$/.exec(msH[1]) || [null, msH[1]])[1].trim();
@@ -1107,6 +1115,51 @@
         var head = '🚧 **' + rg[2] + '(' + range + ') 막힌 일을 적은 팀원: ' + P.length + '명** — 일일보고를 쓴 ' + W.length + '명(' + W.join(', ') + ') 중';
         return head + (P.length ? '\n\n' + P.map(function (k) { return '**' + k + '** — ' + by[k].length + '건\n' + by[k].slice(0, 8).join('\n'); }).join('\n\n') : '\n\n일일보고의 막힌 일 칸을 채운 사람이 없습니다. 보고를 안 쓴 사람은 알 수 없습니다.') + (bad ? '\n\n⚠️ ' + bad + '일치는 읽지 못했습니다.' : '') + '\n\n_(팀 일일보고 그대로 — AI 호출 0회. 이슈 카드의 막힌 것은 "막힌 이슈 카드", 간트는 "임희철 막힌 업무" 처럼 물어 주세요.)_';
     };
+    window._qaWorkDays = async function (q) {
+        var n = new Date(), y = n.getFullYear(), t0 = new Date(y, n.getMonth(), n.getDate()), a = t0, b, lab, m;
+        if ((m = /(\d{1,2})\s*(월|\/)\s*(\d{1,2})\s*일?\s*까지/.exec(q))) { b = new Date(y, m[1] - 1, +m[3]); if (b < t0) b = new Date(y + 1, m[1] - 1, +m[3]); lab = m[1] + '/' + m[3] + ' 까지'; }
+        else if (/다음\s*달/.test(q)) { a = new Date(y, n.getMonth() + 1, 1); b = new Date(y, n.getMonth() + 2, 0); lab = '다음 달(' + (a.getMonth() + 1) + '월)'; }
+        else if (/이번\s*달/.test(q)) { b = new Date(y, n.getMonth() + 1, 0); lab = '이번 달 남은'; }
+        else if ((m = /(내년\s*)?(\d{1,2})\s*월/.exec(q))) { var yy = m[1] || +m[2] < n.getMonth() + 1 ? y + 1 : y; a = new Date(yy, m[2] - 1, 1); b = new Date(yy, +m[2], 0); lab = yy + '년 ' + m[2] + '월'; if (a < t0 && b >= t0) a = t0; }
+        else if (/올해|금년|연말/.test(q)) { b = new Date(y, 11, 31); lab = '올해 남은'; } else return null;
+        var W = ['일', '월', '화', '수', '목', '금', '토'], f = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }, cnt = 0, hol = [], K = window.KOR_HOLIDAYS || [], years = K.some(function (h) { return String(h).slice(0, 4) === String(b.getFullYear()); });
+        for (var d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) { var w = d.getDay(); if (w === 0 || w === 6) continue; if (window.isHoliday ? window.isHoliday(f(d)) : K.indexOf(f(d)) >= 0) { hol.push((d.getMonth() + 1) + '/' + d.getDate() + '(' + W[w] + ')'); continue; } cnt++; }
+        var tdW = +a === +t0 && t0.getDay() % 6 !== 0 && !(window.isHoliday && window.isHoliday(f(t0)));
+        return '📅 ' + lab + ' 근무일: **' + cnt + '일**' + (tdW ? ' (오늘 ' + (t0.getMonth() + 1) + '/' + t0.getDate() + '(' + W[t0.getDay()] + ') 포함 — 내일부터면 ' + (cnt - 1) + '일)' : '') + '\n- 기간: ' + f(a) + ' ~ ' + f(b) + '\n- 뺀 것: 주말' + (hol.length ? ', 휴일 ' + hol.join('·') : ', 평일 휴일 없음') + (years ? '' : '\n- ⚠️ ' + b.getFullYear() + '년 공휴일은 앱에 없어 주말만 뺐습니다.') + '\n\n_(앱 휴일표(캘린더 ▸ 휴일 등록)로 센 것이라, 회사 공동연차는 거기 등록돼 있어야 빠집니다 — AI 호출 0회)_';
+    };
+    window._qaProjCount = async function (q) {
+        var idx = []; try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; } if (!idx.length) return null;
+        var my = String((window.projectMeta || {}).팀 || (window.projectMeta || {}).개발팀 || '').trim(), team = /우리\s*팀|내\s*팀/.test(q) ? my : '', by = /PM|담당자/.test(q.match(/(고객사?|PM|담당자|팀)\s*별/)[0]) ? 'PM' : /팀\s*별/.test(q.match(/(고객사?|PM|담당자|팀)\s*별/)[0]) ? '팀' : '고객사', sf = {}, G = {};
+        var L = idx.filter(function (e) { var k = e.team + '/' + e.file_name; if (sf[k]) return false; sf[k] = 1; return (/완료/.test(q) || !(e.completed === true || String(e.completed) === 'true')) && (!team || String(e.team || '') === team); });
+        L.forEach(function (e) { var fn = String(e.file_name || '').replace(/\.json$/i, ''), c = String(e.customer || '').split('>')[0].trim(), k = by === 'PM' ? (e.assignee || '(PM 안 적힘)') : by === '팀' ? (e.team || '(팀 없음)') : (c || (/_/.test(fn) ? fn.split('_')[0] : '(고객사 안 적힘)')).toUpperCase(); (G[k] = G[k] || []).push(fn); });
+        var K = Object.keys(G).sort(function (a, b) { return G[b].length - G[a].length || (a < b ? -1 : 1); });
+        return '🏢 ' + (team ? team + ' ' : '') + (/완료/.test(q) ? '' : '진행 중 ') + '프로젝트 **' + L.length + '개** — ' + by + '별 ' + K.length + '곳\n\n| ' + by + ' | 개수 | 프로젝트 |\n|---|---|---|\n' + K.map(function (k) { return '| ' + k.replace(/\|/g, '/') + ' | ' + G[k].length + ' | ' + G[k].slice(0, 12).join(', ').replace(/\|/g, '/') + (G[k].length > 12 ? ' 외 ' + (G[k].length - 12) : '') + ' |'; }).join('\n') + '\n\n_(프로젝트 목록의 ' + by + ' 칸 그대로' + (by === '고객사' ? ', 비어 있으면 파일 이름 앞부분' : '') + ' — AI 호출 0회)_';
+    };
+    // 🚨 프로젝트 목록 다음의 "그 중 제일 급한 거" — 그 프로젝트들의 지연·막힌 일·가까운 마감을 세어 견준다
+    window._qaProjUrgent = async function () {
+        var la = lastAnswer(), a = la ? String(la.text || '') : ''; if (!/^🗂 \*\*.+맡은 진행 중 프로젝트/.test(a)) return null;
+        var fs = a.split('\n').filter(function (l) { return /^\| (?!프로젝트|-)/.test(l); }).map(function (l) { return l.split('|')[1].trim(); }), g = await window._qaSourcesFor('모든 프로젝트 업무'), now = new Date(), t0 = +new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        var ts = function (v) { var m = /(20\d\d)\D(\d{1,2})\D(\d{1,2})/.exec(String(v || '')); return m ? +new Date(+m[1], m[2] - 1, +m[3]) : 0; };
+        var R = (g && g.srcs || []).filter(function (s) { return s && s.gd && fs.indexOf(String(s.file || '').replace(/\.json$/i, '').replace(/\|/g, '/')) >= 0; }).map(function (s) {
+            var c = s.ci || {}, late = 0, blk = 0, dec = 0, soon = 0;
+            s.gd.forEach(function (r, i) { if (!Array.isArray(r)) return; var nx = s.gd[i + 1]; if (nx && +nx._level > +r._level) return; var st = String(c.status >= 0 ? r[c.status] : ''); if (st === '완료') return; if (window._ganttIsOverdue && window._ganttIsOverdue(r, c, t0)) late++; if (st === '지연' || st === '보류') blk++; if (st === '대기') dec++; var d = ts(r[c.plan]); if (d >= t0 && d <= t0 + 7 * 86400000) soon++; });
+            return { f: String(s.file || '').replace(/\.json$/i, ''), late: late, blk: blk, dec: dec, soon: soon }; });
+        if (R.length < 2) return null;
+        R.sort(function (x, y) { return y.blk - x.blk || y.late - x.late || y.soon - x.soon; });
+        return '🚨 앞 목록 ' + fs.length + '개 중 ' + R.length + '개를 견줬습니다 — 막힌 일, 그다음 지연 업무가 많은 순입니다.\n\n| 프로젝트 | 막힌 일 | 지연 | 7일 안 마감 | 결정·요청 |\n|---|---|---|---|---|\n' + R.slice(0, 15).map(function (x) { return '| ' + x.f.replace(/\|/g, '/') + ' | ' + x.blk + ' | ' + x.late + ' | ' + x.soon + ' | ' + x.dec + ' |'; }).join('\n') + '\n\n_(간트 칸을 센 것입니다. 끝난 업무를 닫지 않은 프로젝트는 지연이 많게 나옵니다 — AI 호출 0회)_';
+    };
+    // ⚖️ "STELLAR32 랑 AMUSNET 55J 비교" — 이름 찾기가 낱말이 더 많이 맞은 하나만 골라 STELLAR32 가 빠졌다(2026-12-15 실측) → 잇는 말로 나눠 따로 찾는다
+    (function () {
+        var o = window._qaProjMentioned; if (typeof o !== 'function' || o._split) return;
+        var w = async function (q) {
+            var r = await o.apply(this, arguments), P = String(q || '').split(/(?:이랑|랑|하고|와|과|\bvs\.?|,|&)\s+/i);
+            if (P.length < 2 || P.length > 5 || !/비교|차이|둘|각각|vs|견줘|(이랑|랑|하고|와|과)\s/i.test(q)) return r;
+            var E = [], seen = {};
+            for (var i = 0; i < P.length; i++) { var x = P[i].trim().length >= 2 ? await o.call(this, P[i]) : null; if (x && x.entries && x.entries.length <= 2) x.entries.forEach(function (e) { var k = e.drive_file_id || e.file_name; if (!seen[k]) { seen[k] = 1; E.push(e); } }); }
+            return E.length >= 2 && E.length > ((r && r.entries) || []).length ? { entries: E, more: 0 } : r;
+        };
+        w._split = 1; Object.keys(o).forEach(function (k) { w[k] = o[k]; }); window._qaProjMentioned = w;
+    })();
     window._qaPersonMention = async function (nm, blocked) {
         var idx = []; try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
         var isM = function (e) { return (e.members || []).some(function (m) { return String(m).indexOf(nm) >= 0; }); }, isP = function (e) { return String(e.assignee || '').indexOf(nm) >= 0; };
@@ -1386,7 +1439,7 @@
                 var pw = !res && /^([가-힣]{2,4}?)\s*(님|책임|선임|매니저)?\s*(이|가|의)?\s*(막힌\s*일|(맡은|담당)\s*프로젝트)/.exec(q);
                 if (pw && window._addrFindByName && window._addrFindByName(pw[1])) { var pt = null; try { pt = await window._qaPersonMention(pw[1], /막힌/.test(pw[4])); } catch (e) { pt = null; } if (pt) { push(q, pt); return; } }
                 // 🚨 JIRA 목록 다음의 "그 중 제일 급한 거" — 우선순위로 줄 세운다(AI 한도로 실패하던 물음, 2026-12-15)
-                if (/^(그|이|위)?\s*(중|중에|중에서|것\s*중)?\s*(에서)?\s*(제일|가장)\s*(급한|중요한|시급한|우선)/.test(q)) { var ug = null; try { ug = await window._qaJiraUrgent(); } catch (e) { ug = null; } if (ug) { push(q, ug); return; } }
+                if (/^(그|이|위)?\s*(중|중에|중에서|것\s*중)?\s*(에서)?\s*(제일|가장)\s*(급한|중요한|시급한|우선)/.test(q)) { var ug = null; try { ug = (await window._qaJiraUrgent()) || (await window._qaProjUrgent()); } catch (e) { ug = null; } if (ug) { push(q, ug); return; } }
                 // 📧 "노태헌 최근에 보낸 메일" — '최근에' 가 끼면 보낸 사람 찾기가 안 걸려 AI 로 갔다(2026-12-15) → "노태헌 이 보낸 메일"
                 var sm = !res && /^([가-힣]{2,4}?)\s*(님|책임|선임|매니저)?\s*(이|가)?\s*(최근에?|요즘|요새|마지막에?|마지막으로)\s*보낸\s*메일(.*)$/.exec(q);
                 if (sm && !/^(내|우리|고객|누)/.test(sm[1]) && !/원문|요약|답장|회신|번역/.test(sm[5])) { var mf = null; try { mf = await window._qaMailFrom(sm[1]); } catch (e) { mf = null; } if (mf) { push(q, mf); return; } res = { q: sm[1] + '이 보낸 메일' + sm[5] }; }
