@@ -196,13 +196,20 @@
             // 📄 [2026-12-15 실측] '누구 차례'·'배경' — 문장 조각만 실으니 낱말이 안 겹친 [To do](도투이항님은 … 확인 후 등록)가 빠져 "명시된 항목이 없다" 고 했다.
             //    가장 잘 맞은 업무 하나는 상세내용 전체(할 일·출처 메일 제목까지)를 함께 싣는다
             if (/차례|누구\s*손|누가\s*[^\s]*\s*(답|회신|확인|검토|처리|해야|할)|배경|경위|이유|사유|원인|왜|어떻게\s*됐|진행/.test(oq)) {
-                var tb = hits.filter(function (h) { return h.g && /^📊/.test(h.where) && h.n >= hits[0].n - 1; }).map(function (h) {   // 업무 이름이 질문 낱말과 많이 겹치는 것 먼저 — 날짜만 보니 'REVIEW QUOTE' 대신 더 최근의 딴 메일을 골랐다(실측)
+                var tbs = hits.filter(function (h) { return h.g && /^📊/.test(h.where) && h.n >= hits[0].n - 1; }).map(function (h) {   // 업무 이름이 질문 낱말과 많이 겹치는 것 먼저 — 날짜만 보니 'REVIEW QUOTE' 대신 더 최근의 딴 메일을 골랐다(실측)
                     var nr = h.src.gd && h.src.gd[h.g], nh = nr ? String(rowName(nr, h.src.ci)).toLowerCase() : ''; h.nm = terms.filter(function (t) { return hitTerm(nh, t); }).length; return h; })
-                    .sort(function (a, b) { if (a.nm !== b.nm) return b.nm - a.nm; return /차례|누가|됐|진행/.test(oq) ? b.ts - a.ts || b.n - a.n : b.n - a.n || b.ts - a.ts; })[0];
-                var tr = tb && tb.src.gd && tb.src.gd[tb.g], tci = tb && tb.src.ci;
-                if (tr && tci && tci.content >= 0 && (tr[tci.content] || tr._담당구분)) L.splice(1, 0, '', '**' + T('가장 가까운 업무', 'Closest task') + ': ' + cell(rowName(tr, tci)).slice(0, 60) + '** (' + ymd(tb.ts) + (tr._담당구분 ? ' · ' + T('담당', 'owner') + ' ' + tr._담당구분 + (function () { var w = window._dailyCatAssignee ? window._dailyCatAssignee(tr._담당구분, tb.src.meta || {}) : ''; return w ? '(' + w + ')' : ''; })() : '') + ')', String(tr[tci.content] || '').trim().slice(0, 900));
+                    .sort(function (a, b) { if (a.nm !== b.nm) return b.nm - a.nm; return /차례|누가|됐|진행/.test(oq) ? b.ts - a.ts || b.n - a.n : b.n - a.n || b.ts - a.ts; });
+                var blk = [], seenT = {};
+                tbs.forEach(function (tb) {   // 이름이 똑같이 겹치는 업무가 둘이면 둘 다(하나만 보이면 딴 사람을 답으로 든다)
+                    if (blk.length >= 2 || tb.nm < tbs[0].nm) return;
+                    var tr = tb.src.gd[tb.g], tci = tb.src.ci || {}, nm = cell(rowName(tr, tci)).slice(0, 60), body = tci.content >= 0 ? String(tr[tci.content] || '').trim() : '';
+                    var sk = nm + '|' + body.slice(0, 60); if (!tr || seenT[sk]) return; seenT[sk] = 1;
+                    var role = tr._담당구분 || '', who = role && window._dailyCatAssignee ? window._dailyCatAssignee(role, tb.src.meta || {}) : '', pm = (tb.src.meta || {}).프로젝트담당자 || '';
+                    blk.push('**' + T('가장 가까운 업무', 'Closest task') + ': ' + nm + '** (' + ymd(tb.ts) + ' · ' + (role ? T('담당', 'owner') + ' ' + role + (who ? '(' + who + ')' : '') : T('이 업무엔 담당이 안 적혀 있음', 'no owner') + (pm ? T(' — 프로젝트 담당(PM)은 ' + pm, ' — PM ' + pm) : '')) + ')' + (body ? '\n' + body.slice(0, 700) : T('\n(상세내용 없음)', '\n(no detail)')));
+                });
+                if (blk.length) L.splice(1, 0, '', blk.join('\n\n'));
             }
-            if (/차례|누구\s*손|누가\s*[^\s]*\s*(답|회신|확인|검토|처리|해야|할)/.test(oq)) L.push(T('ℹ️ 질문이 **지금 누가 움직일 차례인지**를 묻습니다 — 가장 최근 날짜의 [To do] 에 적힌 사람을 첫 줄에 이름으로 답하고 그 할 일을 적으세요. 묻는 사람(나)이라고 단정하지 마세요.', 'ℹ️ Name the person in the latest [To do].'));
+            if (/차례|누구\s*손|누가\s*[^\s]*\s*(답|회신|확인|검토|처리|해야|할)/.test(oq)) L.push(T('ℹ️ 질문이 **지금 누가 움직일 차례인지**를 묻습니다 — 맨 위 "가장 가까운 업무" 의 [To do] 에 적힌 사람을 첫 줄에 이름으로 답하고 그 할 일을 적으세요. [To do] 가 없으면 그 업무의 담당을, 담당도 없으면 "담당이 안 적혀 있음, 프로젝트 담당은 …" 이라고 답하세요. 가까운 업무가 둘이면 둘 다 적으세요. **표의 다른 업무에 나온 사람을 답으로 쓰지 마세요.** 묻는 사람(나)이라고 단정하지 마세요.', 'ℹ️ Name the person in the latest [To do].'));
             if (/사유|이유|원인|왜\b|왜\s|어째서/.test(oq)) L.push(T('ℹ️ 질문이 **이유·사유·원인**을 묻습니다 — "…사유 확인 요청" 같은 **요청 문장은 답이 아닙니다**. 회신(Re:)·문제점·원인을 적은 문장(예: "~ 때문에 지연")을 찾아 **첫 줄에 그 이유**를 쓰고, 근거 문장 날짜·보낸 사람을 붙이세요. 이유를 적은 문장이 없으면 첫 줄에 "아직 사유 회신이 앱 자료에 없음" 이라고 쓰세요.', 'ℹ️ The question asks WHY — answer with the reply/cause sentence, not the request.'));
         }
         if (got.note) L.push('', got.note);
