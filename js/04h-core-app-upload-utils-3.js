@@ -9565,7 +9565,7 @@ ${docsJson}`;
                 //    붙는 "그라운딩 막혀서 일반 지식으로만 답함" 안내도 Tavily로 실제 검색한
                 //    상황에는 맞지 않는 말이 된다.
                 const _qaWebSearch = !!(_qaRoute && _qaRoute.cls === 'general') && !tavilySearchResults;
-                result = await window._withTimeout(window.callAiBackend(apiKey, prompt, { webSearch: _qaWebSearch }), 60000, window._currentLang === 'en'
+                result = await window._withTimeout(window.callAiBackend(apiKey, prompt, { webSearch: _qaWebSearch, question: qaQuestionForPrompt }), 60000, window._currentLang === 'en'
                     ? '⏱️ Still no response after 60 seconds. Please check your connection and try again.'
                     : '⏱️ 60초가 지나도 응답이 오지 않고 있어요. 네트워크 상태를 확인하고 다시 시도해주세요.');
             } finally {

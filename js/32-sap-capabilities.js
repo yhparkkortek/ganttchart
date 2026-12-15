@@ -474,7 +474,7 @@
           notKw: ['가격', '단가', '재고', '납기', '사용처', '역전개', '비교', '변경이력'],
           needs: '자재번호 + 부품 종류(패널·터치·BLU·보드…)', ex: '999001 제품에 사용된 패널명 확인해줘' },
         { id: 'whereused', title: '사용처(역전개)', titleEn: 'Where-used', tcode: 'CS15 / ZPP046', mode: 'read', verified: 'live',
-          kw: ['사용처', '역전개', '어디에 쓰', '어디 쓰', 'where-used', 'whereused'], needs: '자재번호', ex: '104446 사용처 조회해줘' },
+          kw: ['사용처', '역전개', '어디에 쓰', '어디 쓰', '어떤 제품에', '어느 제품에', '어떤 모델에 들어', '어디에 들어가', 'where-used', 'whereused'], needs: '자재번호', ex: '104446 사용처 조회해줘' },
         { id: 'matlist', title: '자재 리스트 조회', titleEn: 'Material list', tcode: 'ZMM009', mode: 'read', verified: 'live',
           kw: ['자재 리스트', '자재리스트', '자재 목록', 'zmm009'], needs: '자재번호(복수 가능)', ex: '133025,133026 조회해줘 / 303410 303409 ZMM009로 도표로 보여줘' },
         { id: 'mardstock', title: '재고 수량 조회 (MB52+MM03)', titleEn: 'Stock quantity (MB52+MM03)', tcode: 'MB52 / MM03→회계1', mode: 'read', verified: 'unverified',

@@ -396,9 +396,10 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
         let _big = window._aiPromptTooLargeFor(providerKey, model, (prompt || '').length);
         let promptUse = prompt;
         if (_big && window.AI_COMPACT_POLICY.enabled && opts.compact !== false && localStorage.getItem('gantt_ai_compact_off') !== '1') {
-            const lq = window._qaLoopQuestion && (Date.now() - (window._qaLoopQuestion.at || 0) < 180000) ? window._qaLoopQuestion.q : '';
+            // 🐛 [2026-12-15 실측] 여기서 _qaLoopQuestion(도구 루프가 마지막으로 받은 질문)을 빌려 쓰다가, 루프를 안 지난 "자재 132472 …" 를 **앞 질문**("UL 성적서 …") 기준으로
+            //    줄여 엉뚱한 답이 나왔다 → 지금 질문은 부르는 쪽이 opts.question 으로 넘긴다. 없으면 프롬프트 끝부분.
             const target = Math.floor(_big.cap * window.AI_COMPACT_POLICY.budget * (_big.cpt || 1.8));
-            const small = window._aiCompactPrompt(prompt, target, opts.question || lq);
+            const small = window._aiCompactPrompt(prompt, target, opts.question);
             if (small.length <= target * 1.05) { console.warn('[AI 요청 줄이기] ' + providerKey + ':' + model + ' ' + (prompt || '').length + '자 → ' + small.length + '자'); promptUse = small; _big = null; }
         }
         if (_big) {
@@ -450,6 +451,13 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                 const isInternal = window._AI_INTERNAL_ERROR_RE.test(err.message || '');
                 // 💡 [2026-09-22] gas/Code.gs가 답변 텍스트가 비면 "빈 응답 (finish_reason=…)" 오류를 준다 — 그 모델 사정이므로 다음 후보로
                 const isEmpty = /빈 응답|empty response/i.test(err.message || '');
+                // ⏳ [2026-12-15 실측] Groq 분당 토큰 한도는 "try again in 9.44s" 처럼 기다릴 시간을 알려 준다 — 짧으면 한 번만 기다렸다 같은 모델로
+                const _waitM = isQuota && !isTooLarge && /per minute|TPM|RPM/i.test(err.message || '') && /try again in\s+([\d.]+)s/i.exec(err.message || '');
+                if (_waitM && +_waitM[1] <= window.AI_COMPACT_POLICY.maxWaitSec && !opts._waitedOnce) {
+                    opts._waitedOnce = true;
+                    await new Promise(r => setTimeout(r, Math.ceil(+_waitM[1] * 1000) + 500));
+                    attempt--; continue;
+                }
                 if (isDeprecated || isQuota || isTooLarge || isInternal || isEmpty) { skipRemainingRetries = true; break; } // 바로 다음 후보 모델로
                 // 💡 [2026-09-22] 키 오류(401/403)는 몇 번을 다시 보내도 같다 — 재시도 없이 즉시 실패(다른 제공사 폴백은 그대로)
                 if (/HTTP 40[13]\b|invalid api key|api key not valid|unauthorized|permission denied/i.test(err.message || '')) break;
@@ -697,8 +705,8 @@ window._aiPromptTooLargeFor = function(providerKey, model, promptLen) {
 };
 // ✂️ [2026-12-15 사용자 요청 "그록용 작은 문답 프롬프트"] 요청당 토큰 상한이 작은 제공사(Groq 무료 8,000)에 맞게 프롬프트를 줄인다.
 //    건너뛰던 것을 줄여서 보낸다 — 앞(역할·지시)과 끝(질문)은 남기고, 가운데 자료·규칙은 질문 낱말과 겹치는 줄만 원래 순서대로.
-//    수치는 데이터(AI_COMPACT_POLICY). 질문은 opts.question → 방금 문답 질문(_qaLoopQuestion) → 프롬프트 끝부분 순서로 얻는다.
-window.AI_COMPACT_POLICY = window.AI_COMPACT_POLICY || { budget: 0.7, head: 0.22, tail: 0.18, minScore: 1, enabled: true };
+//    수치는 데이터(AI_COMPACT_POLICY). 질문은 opts.question → 프롬프트 끝부분 순서로 얻는다.
+window.AI_COMPACT_POLICY = window.AI_COMPACT_POLICY || { budget: 0.7, head: 0.22, tail: 0.18, minScore: 1, enabled: true, maxWaitSec: 25 };
 window._aiCompactPrompt = function(prompt, maxChars, qHint) {
     const P = window.AI_COMPACT_POLICY;
     prompt = String(prompt || '');
@@ -728,7 +736,8 @@ window._aiCompactPrompt = function(prompt, maxChars, qHint) {
     let skipped = 0;
     for (let i = hi; i < ti; i++) { if (keep[i]) { if (skipped) { out.push('…'); skipped = 0; } out.push(lines[i].length > 600 ? lines[i].slice(0, 600) + '…' : lines[i]); } else skipped++; }
     if (skipped) out.push('…');
-    return out.concat(lines.slice(ti)).join('\n');
+    // 질문을 맨 끝에 한 번 더 — 줄인 글에서 질문을 못 찾고 인사말·영어로 답했다(실측)
+    return out.concat(lines.slice(ti)).join('\n') + (qHint ? '\n\n[지금 질문 — 이 질문에만, 한국어로 답하라. 위에서 정한 답 형식(JSON 등)이 있으면 그대로 지켜라]\n' + String(qHint).slice(0, 500) : '');
 };
 /** 할당량 오류 → 'day' | 'minute' | 'unknown' (위 판정 원칙 참고). 관측된 한도는 원장(limits)에 학습 저장. */
 window._aiClassifyQuotaError = function(providerKey, model, msg) {

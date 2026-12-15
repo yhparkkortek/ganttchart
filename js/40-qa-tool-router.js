@@ -3245,7 +3245,7 @@
             try {
                 res = await window._withTimeout(
                     window.callAiBackend(apiKey,
-                        window._qaToolStepPrompt(question, null, steps, opts.priorHistory), {}),
+                        window._qaToolStepPrompt(question, null, steps, opts.priorHistory), { question: question }),
                     60000, window._t('판단 시간 초과', 'Reasoning timed out'));
             } catch (e) {
                 console.warn('[AI 도구] 턴 ' + turn + ' 실패:', e && e.message);
@@ -3385,7 +3385,7 @@
         var reply = '';
         try {
             var ans = await window._withTimeout(
-                window.callAiBackend(apiKey, window._qaToolAnswerPrompt(question, steps), {}),
+                window.callAiBackend(apiKey, window._qaToolAnswerPrompt(question, steps), { question: question }),
                 60000, window._t('답변 생성 시간 초과', 'Answer timed out'));
             if (ans && ans.ok) {
                 var t2 = window._extractGanttQaAiText(ans);
