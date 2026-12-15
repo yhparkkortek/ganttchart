@@ -225,7 +225,7 @@ def main():
     build(md, doc)
     footer = sec.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    set_font(footer.add_run('KORTEK PM — 사용자 매뉴얼 · 원본: docs/user-manual.md'), 8, color=GREY)
+    set_font(footer.add_run('KORTEK PM — %s · 원본: docs/%s' % ('사용자 매뉴얼' if os.path.basename(SRC) == 'user-manual.md' else '동영상 대본' if os.path.basename(SRC) == 'video-script.md' else '문서', os.path.basename(SRC))), 8, color=GREY)
     doc.save(OUT)
     print('written', OUT, os.path.getsize(OUT), 'bytes')
 
