@@ -91,7 +91,15 @@ try {
     collectTabData(); populateTabData(); await new Promise(r=>setTimeout(r,500)); of('METAL')[0].scrollIntoView({block:'center'});
     return {R:R().map(t=>t.cells[0].innerText.trim()+':'+pn(t).value),desc:of('METAL').map(t=>t.querySelector('[data-field="description"]').value),one:document.querySelectorAll('#sum-materials-rows-b-0 button[title="이 구분 한 줄 더"]').length,sel:['cat_METAL','cat_MOLD'].map(k=>((tabData.elecCompare[k]||{}).selectedModels||[]).length)}`);
   chk(mm.R.join() === 'BLU:,POWER:300010,METAL:300011,METAL:400001,METAL:400002,MOLD:500001,MOLD:500002,DIE CAST:300012,PACKING:,ETC:300013', 'METAL 세 줄·MOLD 두 줄, 저장 뒤에도 자리 그대로', mm.R);
-  chk(mm.desc[0] === 'Base' && mm.one === 2, '첫 줄 설명 유지 · ＋ 는 METAL·MOLD 에만', mm);
+  chk(mm.desc[0] === 'Base' && mm.one === 5, '첫 줄 설명 유지 · 오른쪽 표 ＋ 다섯(METAL·MOLD·DIE CAST·PACKING·ETC)', mm);
   chk(mm.sel.join() === '3,2', '주요부품 METAL·MOLD 비교표에도 자동 등록', mm.sel); await shot('metal');
+  const et = await ev(`const R=()=>[...document.querySelectorAll('#sum-materials-rows-b-0 tr')], of=c=>R().filter(t=>t.cells[0].innerText.trim()===c), pn=t=>t.querySelector('[data-field="ktkPn"]'), put=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))};
+    put(pn(of('DIE CAST')[0]),'300012 600001'); await new Promise(r=>setTimeout(r,200)); put(pn(of('PACKING')[0]),'700001 700002'); await new Promise(r=>setTimeout(r,200)); put(pn(of('ETC')[0]),'300013 800001 800002'); await new Promise(r=>setTimeout(r,200));
+    addMaterialRow(0); await new Promise(r=>setTimeout(r,200)); const c=[...document.querySelectorAll('[id^="sum-materials-rows-"][id$="-0"] input[type=text][data-field="category"]')][0]; c.value='MY'; pn(c.closest('tr')).value='900001'; await new Promise(r=>setTimeout(r,1200));
+    collectTabData(); populateTabData(); await new Promise(r=>setTimeout(r,500)); const name=t=>t.cells[0].innerText.trim()||t.cells[0].querySelector('input').value; of('ETC')[0].scrollIntoView({block:'center'});
+    const L=[...document.querySelectorAll('#sum-materials-rows-a-0 tr')].map(t=>name(t)+':'+pn(t).value), A=R().map(t=>name(t)+':'+pn(t).value);
+    of('ETC')[1].querySelector('button[title="이 행 삭제"]').click(); await new Promise(r=>setTimeout(r,200)); return {L,A,etc:of('ETC').map(t=>pn(t).value)}`);
+  chk(et.A.join() === 'BLU:,POWER:300010,METAL:300011,METAL:400001,METAL:400002,MOLD:500001,MOLD:500002,DIE CAST:300012,DIE CAST:600001,PACKING:700001,PACKING:700002,ETC:300013,ETC:800001,ETC:800002' && et.L[7] === 'MY:900001', 'DIE CAST·PACKING·ETC 여러 줄, ETC 는 맨 아래, 직접 추가한 구분도 유지', et);
+  chk(et.etc.join() === '300013,800002', 'ETC 가운데 줄만 지워짐', et.etc); await shot('etc');
 } catch (e) { fail++; console.log('FAIL', e.message); }
 console.log(pass + '/' + (pass + fail)); ch.kill(); process.exit(fail ? 1 : 0);

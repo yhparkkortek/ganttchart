@@ -1130,7 +1130,7 @@ window.deleteMember3Row = function(idx) {
 window.MATERIAL_FIXED_CATEGORIES = ['PANEL','SLIM/CUT','TSP/GLASS','TOUCH CTRL','AD BOARD','CONVERTER','LED PCBA','BLU','POWER','METAL','MOLD','DIE CAST','PACKING','ETC'];
 // ➕ [2026-12-15 사용자 요청 "주요 자재 LED PCBA 줄에 4종 다 적을 수 있게"] 한 모델에 부품이 여러 개인 구분(데이터) — 고정 줄 바로 아래에
 //    같은 구분 줄을 더한다(＋ 단추, 또는 KTK PN 칸에 코드를 쉼표·띄어쓰기로 이어 적으면 코드마다 한 줄). 저장은 그냥 category 가 같은 행이 여러 개다.
-window.MATERIAL_MULTI_CATEGORIES = ['LED PCBA', 'METAL', 'MOLD'];   // METAL·MOLD 는 같은 날 추가 요청
+window.MATERIAL_MULTI_CATEGORIES = ['LED PCBA', 'METAL', 'MOLD', 'DIE CAST', 'PACKING', 'ETC'];   // METAL 부터는 같은 날 추가 요청
 window._matIsMulti = function(cat) { return window.MATERIAL_MULTI_CATEGORIES.indexOf(String(cat || '').trim()) !== -1; };
 // 💡 구분명 변경 이전에 이미 저장된 데이터도 그대로 이어받기 위한 별칭.
 //   TSP/GLASS: 같은 날(2026-11-17) 잠깐 5개로 나눴다가("TSP PCT"/"GLASS TEMP"/"GLASS CHEM"/
@@ -1332,7 +1332,7 @@ window.renderMaterialRows = function(rows, modelIdx) {
     //    유지되도록 한다(아래 그리디 로직 참고). ETC는 항상 오른쪽 표 맨 마지막에 고정. data-idx는
     //    원래 논리적 위치(고정 목록에서의 자리) 그대로 유지해서 collectMaterialRows()의 위치 기반 해석이 깨지지 않는다.
     const logicalRows = allRows.map(function(r, i) { return { r: r, idx: i }; });
-    const etcEntry = logicalRows.find(function(e) { return e.r.category === 'ETC'; });
+    const etcRows = logicalRows.filter(function(e) { return e.r.category === 'ETC'; });   // 여러 줄일 수 있다 — 늘 오른쪽 맨 아래
     const nonEtcRows = logicalRows.filter(function(e) { return e.r.category !== 'ETC'; });
     const fixedNonEtc = nonEtcRows.slice(0, window.MATERIAL_FIXED_CATEGORIES.length - 1); // 고정 12개(ETC 제외)
     const _extrasAll = nonEtcRows.slice(window.MATERIAL_FIXED_CATEGORIES.length - 1);
@@ -1358,7 +1358,7 @@ window.renderMaterialRows = function(rows, modelIdx) {
 
     const displayLeft = leftFixed.concat(extraLeft);
     const displayRight = rightFixed.concat(extraRight);
-    if (etcEntry) displayRight.push(etcEntry);
+    etcRows.forEach(function(e) { displayRight.push(e); });
 
     tbodyA.innerHTML = displayLeft.map(function(e, pos) { return rowHtml(e.r, e.idx, pos); }).join('');
     tbodyB.innerHTML = displayRight.map(function(e, pos) { return rowHtml(e.r, e.idx, pos); }).join('');
