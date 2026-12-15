@@ -324,6 +324,11 @@
             var nIdx = nthMail[1] ? +nthMail[1] : ({ '첫': 1, '두': 2, '세': 3, '네': 4, '다섯': 5 })[nthMail[3]];
             var itemsN = txN.match(/^\s*\d+\.\s+\*\*([^*\n]+)\*\*/gm) || [];
             if (nIdx && itemsN[nIdx - 1]) {
+                // [2026-12-15 실측] "지난주 메일 몇 통 → 거기서 가장 최근 거 원문 요약" — 제목을 따옴표로 넣어 다시 물으면 찾는 길이 없어 '최근 메일 5통' 이 나왔다.
+                //   목록 줄에 '- 업무:' 가 있고 머리(📧 **… · 파일**)에 프로젝트가 있으면 그 업무 줄을 바로 읽는다(AI 0회)
+                var blk = (txN.split(/^\s*\d+\.\s+\*\*/m)[nIdx] || ''), tkN = (/^\s*-\s*업무:\s*(.+)$/m.exec(blk) || [])[1];
+                var hmN = /^📧\s*\*\*([^*]+)\*\*/m.exec(txN), pjM = hmN ? (/·\s*([^·]+_[^·]+)\s*$/.exec(hmN[1]) || [null, ''])[1].trim() : '';
+                if (tkN && pjM && !/^\[결재\]/.test(tkN.trim())) return { detail: { pj: pjM, tk: tkN.replace(/…\s*$/, '').trim(), mode: /보낸|발신|수신|참조/.test(q) ? 'mail' : undefined } };
                 var ttl = itemsN[nIdx - 1].replace(/^\s*\d+\.\s+\*\*|\*\*$/g, '').replace(/^(re|fw|fwd)\s*:\s*/ig, '').trim().slice(0, 60);
                 var pjN = (puN.match(/[A-Z][A-Za-z0-9]{2,}(\s+\d+(\.\d)?)?/) || [''])[0];
                 return { q: ((pjN ? pjN + ' ' : '') + '"' + ttl + '" 메일 ' + q.replace(nthMail[0], '').trim()).trim() };

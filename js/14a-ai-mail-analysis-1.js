@@ -420,7 +420,9 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                 if (data.status !== 'success') throw new Error(data.message || '구글 서버 응답 오류');
                 // 💡 [2026-09-22] 호출부 20여 곳이 전부 Gemini 형식(result.candidates[0].content.parts[0].text)으로 답을 꺼낸다 —
                 //    Groq/Mistral(OpenAI 호환 choices 형식)으로 온 응답도 여기서 Gemini 형식을 덧붙여 통일한다(호출부 수정 불필요).
-                const _txt = window._aiExtractText(data);
+                // 🧹 [2026-12-15 실측] GPT-OSS(Groq) 는 답에 "【1†source】" 같은 내부 인용 표시를 섞는다 — 사람에게 뜻 없는 글자라 지운다(Gemini 형식으로 덮어 호출부 전부에 적용)
+                let _txt = window._aiExtractText(data);
+                if (_txt && /【[^】]{0,40}†[^】]{0,40}】/.test(_txt)) { _txt = _txt.replace(/\s?【[^】]{0,40}†[^】]{0,40}】/g, ''); data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] }); }
                 if (_txt && !(data.result && data.result.candidates)) {
                     data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] });
                 }
