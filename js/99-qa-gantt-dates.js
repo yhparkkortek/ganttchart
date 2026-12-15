@@ -2032,7 +2032,7 @@
                 var entHay = ((menK && menK.entries) || []).map(function (e) { return String((e.file_name || '') + ' ' + (e.model || '') + ' ' + (e.customer || '')).toUpperCase(); }).join(' ');
                 // [2026-12-15 실측] "KGI 75 이번 달 지연 업무" — 파일 이름(KGI_75.0)으로 프로젝트를 잡았지만 words 가 비어 'KGI' 가 찾을 말로 남아 0건 → AI 로 샜다.
                 //   잡힌 프로젝트 파일 이름·모델·고객사 안에 낱말 그대로(앞뒤가 글자 아님) 든 영문·숫자 낱말은 뺀다
-                var inEntWord = function (w) { var u = String(w).toUpperCase(); return /^[A-Z0-9][A-Z0-9.\-]+$/.test(u) && /[A-Z]/.test(u) && new RegExp('(^|[^A-Z0-9])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Z0-9]|$)').test(entHay); };
+                var inEntWord = function (w) { var u = String(w).toUpperCase(); return /^[A-Z0-9][A-Z0-9.\-]*$/.test(u) && /[A-Z]/.test(u) && new RegExp('(^|[^A-Z0-9])' + u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Z0-9]|$)').test(entHay); };
                 var inEnt = function (w) { var u = String(w).toUpperCase().replace(/[_.]+$/, ''); return u.length >= 4 && /[_>]/.test(String(w)) && entHay.indexOf(u) >= 0; };
                 // [2026-12-15 실측] "AMUSNET 55FLAT 오늘 시작한 업무" — 프로젝트 낱말은 'FLAT' 인데 '55FLAT' 이 찾을 말로 남아 0건 → AI 로 샜다. 인치 숫자를 붙인 프로젝트 낱말도 뺀다
                 var inchProj = function (w) { var u = String(w).toUpperCase(), m = /^(\d{2,3}(\.\d)?)([A-Z][A-Z0-9]*)$|^([A-Z][A-Z0-9]*?)(\d{2,3}(\.\d)?)$/.exec(u); return !!m && pw.indexOf(m[3] || m[4]) >= 0; };

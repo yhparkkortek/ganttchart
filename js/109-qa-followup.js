@@ -306,6 +306,12 @@
             if (!resA.length) return { local: T('🖥 앞 답에 해상도 값이 없습니다(그 프로젝트 고객 사양의 해상도 칸이 비어 있음) — 찾을 해상도를 숫자로 말해 주세요. 예: "2560x1440 해상도 쓰는 다른 프로젝트"', 'No resolution in the previous answer — give it as e.g. 2560x1440.') };
         }
         // ✉️ "1번 메일 답장 초안 써줘" — 앞 답의 번호 매긴 메일 목록에서 그 줄의 제목으로 바꿔 쓴다
+        // [2026-12-15 실측] 메일 목록(최신순) 뒤의 "거기서 가장 최근 거 원문 요약" — '거기서' 를 몰라 AI 로 샜다. 최신순 메일 목록이면 가장 최근 = 1번 메일
+        var lastMailRec = /^\s*(거기서|여기서|그\s*(중|목록)\s*(에서|중)?|이\s*(중|목록)\s*(에서|중)?|위\s*(목록|메일)\s*(에서|중)?)?\s*(가장|제일)\s*(최근|최신|마지막으로\s*온)\s*(거|것|건|메일)?\s*/.exec(q);
+        if (lastMailRec && lastMailRec[0].trim()) {
+            var aLM = lastAnswer();
+            if (aLM && /메일 날짜 최신순/.test(String(aLM.text || '')) && /^\s*1\.\s+\*\*/m.test(String(aLM.text || ''))) q = '1번 메일 ' + q.slice(lastMailRec[0].length);
+        }
         var nthMail = /^\s*(\d+)\s*번\s*(째\s*)?메일|^\s*(첫|두|세|네|다섯)\s*번째\s*메일/.exec(q);
         if (nthMail) {
             var HMn = window._ganttQaHistory || [], txN = '', puN = '';
