@@ -154,6 +154,26 @@
         return r;
     };
 
+    window._pcbM3dBox = bboxOf;
+    // 모형 하나 저장 — 원본·화면용 저장본은 NAS, 방향·자리는 치수 파일. st = { m3d:{q,off,file?,at?,size?}, model, buf?, orig } · 반환 = 저장한 값
+    var saveModel = async function (key, name, fx, st) {
+        var f = st.m3d.file, at = new Date().toISOString(), size = st.m3d.size;
+        if (st.buf) {
+            f = key.replace(/[^\w\-가-힣]+/g, '_') + (/\.ig/i.test(st.orig) ? '.igs' : '.stp'); size = st.buf.byteLength;
+            var u = await window._dsPut(P.folder, new File([st.buf], f, { type: 'application/octet-stream' }), true); if (u && u.ok === false) throw new Error(u.error || 'NAS');
+            try { await window._dsPut(P.folder, new File([await window._bp3dCodec.encode(st.model, size)], f + '.mesh.gz', { type: 'application/gzip' }), true); } catch (e3) { /* 저장본이 없으면 원본에서 다시 읽는다 */ }
+        } else at = st.m3d.at;
+        var sz = fitOf(bboxOf(st.model), st.m3d.q).size, v = { l: r2(sz[0]), w: r2(sz[1]), h: r2(sz[2] + (st.m3d.off || [0, 0, 0])[2]), src: 'm3d', name: String(name || '').slice(0, 80), m3d: { file: f, orig: st.orig, size: size, at: at, q: st.m3d.q, off: st.m3d.off } };
+        if (fx) { if (fx.m3d) v.prev = fx.prev || null; else v.prev = fx; ['doc', 'img', 'model'].forEach(function (k) { if (fx[k]) v[k] = fx[k]; }); }
+        await window._pcbDimsSave(key, v, true); models[key] = { at: at, model: st.model };
+        return v;
+    };
+    var guessPose = function (model, p0) {   // 조립 자리를 모를 때 — 아는 치수와 가장 맞는 방향
+        var want = p0.conn || p0.src !== 'est' ? [p0.sizeL, p0.sizeW, p0.h] : [p0.sizeL, p0.sizeW, 0];
+        return { q: window._pcbM3dGuess(bboxOf(model), p0.dirLong === 'v' ? [p0.sizeW, p0.sizeL, want[2]] : want), off: (p0.off0 || [0, 0]).map(r2).concat([0]) };
+    };
+    window._pcbM3dSave = function (row, part, o) { var ps = o.pose || guessPose(o.model, part); return saveModel(row.key, row.p.desc || row.p.name, row.p.fix, { m3d: { q: ps.q, off: ps.off }, model: o.model, buf: o.buf, orig: o.orig }); };
+
     // ── 등록·맞추기 칸(📏 치수 칸 자리) ──
     window._pcbM3dPanel = function (el, m, row, ctx) {
         var key = row.key, fx = row.p.fix, p0 = row.p, cur = of(key, fx), st = cur ? { m3d: JSON.parse(JSON.stringify(cur.m3d)), model: cur.model, buf: null, orig: cur.m3d.orig || cur.m3d.file } : null, pn = window._pcbApvItem ? window._pcbApvItem(key, p0.desc, null).pn : '';
@@ -185,8 +205,7 @@
                 busy = _t('3D 를 읽는 중… (처음엔 읽기 엔진을 받습니다)', 'Reading 3D…'); draw();
                 var keep = buf.slice(0), model = await window._bp3dParse(buf, /\.ig/i.test(name)); busy = '';
                 if (!model.meshes || !model.meshes.some(function (x) { return x.idx && x.idx.length; })) throw new Error(_t('파일에 3D 형상이 없습니다', 'No solid in file'));
-                var bb = bboxOf(model), want = p0.conn || p0.src !== 'est' ? [p0.sizeL, p0.sizeW, p0.h] : [p0.sizeL, p0.sizeW, 0];
-                st = { model: model, buf: keep, orig: name, m3d: { q: window._pcbM3dGuess(bb, p0.dirLong === 'v' ? [p0.sizeW, p0.sizeL, want[2]] : want), off: (p0.off0 || [0, 0]).map(r2).concat([0]) } };
+                st = { model: model, buf: keep, orig: name, m3d: guessPose(model, p0) };
                 show();
             } catch (e) { busy = ''; draw(); ctx.toast('⚠️ ' + ((e && e.message) || e), 'error', 7000); }
         };
@@ -216,15 +235,7 @@
             if (a === 'save' && st) {
                 busy = _t('저장하는 중…', 'Saving…'); draw();
                 try {
-                    var f = st.m3d.file, at = new Date().toISOString(), size = st.m3d.size;
-                    if (st.buf) {
-                        f = key.replace(/[^\w\-가-힣]+/g, '_') + (/\.ig/i.test(st.orig) ? '.igs' : '.stp'); size = st.buf.byteLength;
-                        var u = await window._dsPut(P.folder, new File([st.buf], f, { type: 'application/octet-stream' }), true); if (u && u.ok === false) throw new Error(u.error || 'NAS');
-                        try { await window._dsPut(P.folder, new File([await window._bp3dCodec.encode(st.model, size)], f + '.mesh.gz', { type: 'application/gzip' }), true); } catch (e3) { /* 저장본이 없으면 원본에서 다시 읽는다 */ }
-                    } else at = st.m3d.at;
-                    var sz = fitOf(bboxOf(st.model), st.m3d.q).size, v = { l: r2(sz[0]), w: r2(sz[1]), h: r2(sz[2] + (st.m3d.off || [0, 0, 0])[2]), src: 'm3d', name: String(p0.desc || p0.name || '').slice(0, 80), m3d: { file: f, orig: st.orig, size: size, at: at, q: st.m3d.q, off: st.m3d.off } };
-                    if (fx) { if (fx.m3d) v.prev = fx.prev || null; else v.prev = fx; ['doc', 'img', 'model'].forEach(function (k) { if (fx[k]) v[k] = fx[k]; }); }
-                    await window._pcbDimsSave(key, v, true); models[key] = { at: at, model: st.model };
+                    await saveModel(key, p0.desc || p0.name, fx, st);
                     ctx.toast('✅ ' + key + ' ' + _t('3D 를 등록했습니다 — 같은 자재는 다른 보드에도 적용됩니다', '3D model saved'), 'success'); busy = ''; done();
                 } catch (e4) { busy = ''; draw(); ctx.toast('⚠️ ' + _t('저장하지 못했습니다: ', 'Save failed: ') + ((e4 && e4.message) || e4), 'error', 7000); }
             }

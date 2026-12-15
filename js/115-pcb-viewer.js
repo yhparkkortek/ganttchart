@@ -1054,7 +1054,8 @@
             if (q.approx === 'text') return;   // 실크 번호만 읽고 몸체를 못 정한 것 — 3D 엔 세우지 않는다
             var pc = null, pn = 0; Object.keys(q.pins || {}).forEach(function (k) { var z = q.pins[k]; if (z && z.x != null) { pc = pc || [0, 0]; pc[0] += z.x; pc[1] += z.y; pn++; } }); if (pn) { pc[0] /= pn; pc[1] /= pn; }
             if (!pc && q.pinC) pc = q.pinC;
-            parts.push({ ref: ref, pinC: pc, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList && !q.pinC, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
+            var pb = null; (q.padList || []).forEach(function (p) { var v = [p[0] - p[2] / 2, p[1] - p[3] / 2, p[0] + p[2] / 2, p[1] + p[3] / 2]; pb = pb ? [Math.min(pb[0], v[0]), Math.min(pb[1], v[1]), Math.max(pb[2], v[2]), Math.max(pb[3], v[3])] : v; });
+            parts.push({ ref: ref, pw: pb ? pb[2] - pb[0] : 0, pd: pb ? pb[3] - pb[1] : 0, pinC: pc, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList && !q.pinC, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), noRot: !!q.approx, guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
         });
         // 구멍 — PADS 는 패드 구멍, 거버는 드릴 층
         var holes = (info.holes || []).slice();
@@ -1564,7 +1565,9 @@
                 }
             }
             // 🧊 등록한 3D 파일이 있으면 그 모양으로(js/124). 방향 기준은 도면의 회전각 — 같은 풋프린트면 어느 보드에서나 같다
-            var ao2 = (pt.side === 'b' ? -pt.ori : pt.ori) * Math.PI / 180, adir = pt.hasRot ? [Math.round(-Math.sin(ao2) * 1e6) / 1e6, Math.round(Math.cos(ao2) * 1e6) / 1e6] : spec ? box.dir : [0, 1], md3 = null;
+            var ao2 = (pt.side === 'b' ? -pt.ori : pt.ori) * Math.PI / 180, adir = pt.hasRot ? [Math.round(-Math.sin(ao2) * 1e6) / 1e6, Math.round(Math.cos(ao2) * 1e6) / 1e6] : spec ? box.dir : [0, 1], md3 = null, f3 = dm.fix && dm.fix.m3d ? dm.fix : null;
+            var fw = pt.pw || pt.w, fd = pt.pd || pt.d;
+            if (f3 && (!pt.hasRot || pt.noRot) && !spec && Math.max(fw, fd) > Math.min(fw, fd) * 1.15 && Math.max(f3.l, f3.w) > Math.min(f3.l, f3.w) * 1.1 && (f3.l > f3.w) !== (fw > fd)) adir = [1, 0];   // 거버만 있어 회전각을 모를 때 — 긴 쪽을 패드의 긴 쪽으로
             var longU = spec ? Math.abs(box.dir[0] * adir[0] + box.dir[1] * adir[1]) > 0.7 : (box.sx >= box.sy) === (Math.abs(Math.cos((box.rot || 0) - Math.atan2(-adir[0], adir[1]))) > 0.7);
             var ddx = box.x - pt.x, ddy = box.y - pt.y, uf = pt.side === 'b' ? -1 : 1, anch = { off0: [(ddx * adir[1] - ddy * adir[0]) * uf, ddx * adir[0] + ddy * adir[1]], longU: longU };
             if (window._pcbM3dMesh && !mark && (md3 = window._pcbM3dMesh(T, dm.key, dm.fix, pt, adir, th))) {

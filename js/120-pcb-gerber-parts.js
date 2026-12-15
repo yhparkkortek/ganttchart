@@ -331,8 +331,11 @@
             var prims = []; layers.forEach(function (l) { if (l.kind === (side === 't' ? 'tsilk' : 'bsilk')) prims = prims.concat(l.prims); });
             var pads = padsOf(layers, side), nearP = grid(pads, 4);
             var inText = grid(T, 4);
+            // 실크에 그린 판 테두리 조각(L 자 보드의 끝 36×64) — 큰 네모가 외곽선과 두 변 이상 겹치면 몸체가 아니다
+            var ox = [], oy = []; layers.forEach(function (l) { if (l.kind === 'outline') l.prims.forEach(function (p) { (p.pts || []).forEach(function (q) { ox.push(q[0]); oy.push(q[1]); }); }); });
+            var on = function (v, a) { return a.some(function (x) { return Math.abs(x - v) < 0.35; }) ? 1 : 0; }, frame = function (o) { return Math.min(o.w, o.h) > 25 && on(o.b[0], ox) + on(o.b[2], ox) + on(o.b[1], oy) + on(o.b[3], oy) >= 2; };
             var B = comps(prims, 70).map(function (c) { return { b: c.b, w: c.b[2] - c.b[0], h: c.b[3] - c.b[1] }; }).filter(function (o) {
-                if (Math.max(o.w, o.h) < 0.6 || Math.max(o.w, o.h) > 70) return false;   // 이어져서 커진 것(실크에 그린 판 외곽선)은 몸체가 아니다
+                if (Math.max(o.w, o.h) < 0.6 || Math.max(o.w, o.h) > 70 || frame(o)) return false;   // 이어져서 커진 것(실크에 그린 판 외곽선)은 몸체가 아니다
                 var x = (o.b[0] + o.b[2]) / 2, y = (o.b[1] + o.b[3]) / 2;
                 return !inText(x, y, 4).some(function (t) { return o.b[0] >= t.box[0] - 0.01 && o.b[2] <= t.box[2] + 0.01 && o.b[1] >= t.box[1] - 0.01 && o.b[3] <= t.box[3] + 0.01; });
             });
@@ -368,11 +371,13 @@
                 // 실크 외형이 다리 줄과 나란히 떨어져 있는 커넥터(가장자리 핀 헤더) — 몸체는 외형, 다리는 이 줄
                 var ol = null; if (!m) keep.forEach(function (o) { var L = a.v ? o.h : o.w, B = a.v ? o.w : o.h, cx = (o.b[0] + o.b[2]) / 2, cy = (o.b[1] + o.b[3]) / 2, al = Math.abs(a.v ? cy - a.y : cx - a.x), pe = Math.abs(a.v ? cx - a.x : cy - a.y) - B / 2 - (a.v ? a.ps[0].w : a.ps[0].h) / 2; if (o.pads.length <= 2 && !o.row && L > a.len * 0.8 && L < a.len * 1.5 + 3 && al < 0.5 && pe > -0.5 && pe < 4 && (!ol || pe < ol.d)) ol = { d: pe, o: o }; });
                 if (ol) { a.ps.forEach(function (p) { p.pu = 1; }); ol.o.pads = ol.o.pads.concat(a.ps); ol.o.row = [a.x, a.y]; return; }
-                var ex = null; if (!m) freeP.forEach(function (p) {   // 표면실장 커넥터의 고정 패드 — 줄 가운데를 두고 양옆에 같은 크기 하나씩
+                var small = keep.filter(function (o) { return o.pads.length === 1; }), cand = freeP.concat(small.map(function (o) { return o.pads[0]; }));   // 고정 패드 하나에만 실크 괄호를 그린 커넥터가 있다
+                var ex = null; if (!m) cand.forEach(function (p) {   // 표면실장 커넥터의 고정 패드 — 줄 가운데를 두고 양옆에 같은 크기 하나씩
                     var al = a.v ? p.y - a.y : p.x - a.x, pe = a.v ? p.x - a.x : p.y - a.y; if (p.pu || a.ps.indexOf(p) >= 0 || al <= a.len / 2 || al > a.len / 2 + 5 || Math.abs(pe) > 7) return;
-                    var q = freeP.filter(function (z) { return !z.pu && Math.abs(z.w - p.w) < 0.06 && Math.abs(z.h - p.h) < 0.06 && Math.abs((a.v ? z.y - a.y : z.x - a.x) + al) < 0.1 && Math.abs((a.v ? z.x - a.x : z.y - a.y) - pe) < 0.1; })[0];
+                    var q = cand.filter(function (z) { return !z.pu && Math.abs(z.w - p.w) < 0.06 && Math.abs(z.h - p.h) < 0.06 && Math.abs((a.v ? z.y - a.y : z.x - a.x) + al) < 0.1 && Math.abs((a.v ? z.x - a.x : z.y - a.y) - pe) < 0.1; })[0];
                     if (q && p.w * p.h > a.ps[0].w * a.ps[0].h * 1.1 && (!ex || al < ex.d)) ex = { d: al, ps: [p, q] };
                 });
+                if (ex) keep = keep.filter(function (o) { return !(o.pads.length === 1 && ex.ps.indexOf(o.pads[0]) >= 0); });
                 unite(a.ps.concat(m ? m.r.ps : ex ? ex.ps : []));
             });
             // 칩은 패드 사이에 실크 표시를 긋는 보드가 많다 — 세로로 이어 놓은 칩에서 옆 칩 패드와 짝짓지 않게 먼저 본다

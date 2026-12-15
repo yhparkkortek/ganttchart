@@ -24,7 +24,7 @@
     window._pcbApvItem = function (code, desc, part) {
         var s = String(desc || '').replace(/=\s*/g, ''), f = s.replace(/^[^>]*>/, '').split(','), m = /,(\d+)P(\d)([MF])([RS])(?:,\s*(\d{3}))?(?=,|\s|$)/.exec(s);
         var pn = '';
-        f.forEach(function (x) { x = x.trim(); if (!/^\d+P\d[MF][RS]$/.test(x) && /\d/.test(x) && /[A-Z]/i.test(x) && x.length > 4 && !/^[\d./]+\s?(V|A|MA|MM|OHM|Ω)\b/i.test(x) && x.length > pn.length) pn = x; });
+        f.forEach(function (x) { x = x.trim(); if (!/^\d+P\d[MF][RS]$/.test(x) && /\d/.test(x) && (/[A-Z]/i.test(x) || /^\d{9,10}$/.test(x)) && x.length > 4 && !/^[\d./]+\s?(V|A|MA|MM|OHM|Ω)\b/i.test(x) && x.length > pn.length) pn = x; });
         var ld = /^\s*LED\s*>/i.test(s) ? (window._pcbDescDims && window._pcbDescDims(s, '')) || { led: '?' } : null;   // 💡 LED — BOM 의 가로/세로로 검산한다
         return { led: ld, code: String(code), desc: s.trim(), pn: pn, base: ld ? norm(pn) : norm(pn.split(/[-(]/)[0]), pins: m ? +m[1] : +((/,(\d+)P\b/.exec(s) || [])[1] || 0), rows: m ? Math.max(1, +m[2]) : 1, right: m ? m[4] === 'R' : null, pitch: m && m[5] ? +m[5] / 100 : 0, conn: /^\s*CON/i.test(s), along: part && part.conn && !part.padsOnly ? part.along : 0 };
     };

@@ -2336,6 +2336,7 @@
                 + B('pcb-3d-view', _esc(_t('앞', 'Front')), _t('앞에서 낮게', 'From front'), ' data-view="front"')
                 + B('pcb-3d-parts', '▣ ' + _esc(_t('부품', 'Parts')), _t('부품 상자 보이기/숨기기', 'Show/hide part boxes'))
                 + B('pcb-3d-faces', '🖼 ' + _esc(_t('면 그림', 'Faces')), _t('판 위·아래 그림 보이기/숨기기', 'Show/hide board artwork'))
+                + (window._pcbBulk3d ? B('p3-models', '🧊 ' + _esc(_t('부품 3D 파일 등록', 'Add part 3D files')), _t('제조사 STEP 이나 보드 조립 STEP 을 올려 부품을 진짜 모양으로 — 부품을 먼저 눌러 고르면 그 부품의 등록 칸이 바로 열립니다', 'Register STEP models; select a part first to open its form')) : '')
                 + (window._pcbDimsPanel ? B('p3-dims', '📏 ' + _esc(_t('치수', 'Sizes')), _t('부품마다 가로·세로·높이와 그 출처 — 승인원 치수를 넣어 확정', 'Part sizes and where they come from'))
                     + B('p3-meas', '📐 ' + _esc(_t('재기', 'Measure')), _t('두 곳을 눌러 거리·높이차 재기(꼭짓점에 붙습니다)', 'Click two points to measure'))
                     + B('p3-step', '📦 STEP', _t('기구 설계용 STEP 저장 — 판(외곽·나사 구멍)과 부품, 1:1 mm', 'Save a STEP file for mechanical CAD'))
@@ -3241,6 +3242,12 @@
             var rf = _actEl && _actEl.getAttribute('data-ref'), cd = ST.hlCode; if (!rf || !cd) return;
             if (ST.cat === 'model3d') ST.cat = 'all'; ST.p3d = null; ST.real = null;   // 도면 위에서 찍는다
             ST.meas.on = false; ST.armed = cd; ST.armRef = { code: cd, ref: rf }; ST.armPt = null; renderAll(); return;
+        }
+        if (a === 'p3-models') {
+            if (!_p3d || !_p3d.mount) return; var mt3 = _p3d.mount, rf = pcbSel && pcbSel.ref, rw3 = rf && window._pcbDimsRows(mt3).filter(function (r) { return !r.ghost && r.refs.indexOf(rf) >= 0; })[0];
+            _p3d.dims = true; p3dDims();
+            if (rw3) { var bi = _p3d.box.querySelectorAll('#bp-3d-dims [data-pd-row]')[window._pcbDimsRows(mt3).findIndex(function (r) { return r.key === rw3.key; })], mb = bi && bi.querySelector('[data-pd="m3d"]'); if (mb) mb.click(); }
+            return;
         }
         if (a === 'p3-dims') { if (_p3d && _p3d.mount) { _p3d.dims = !_p3d.dims; p3dDims(); } return; }
         if (a === 'p3-meas') { if (_p3d && _p3d.mount) { _p3d.meas = !_p3d.meas; _p3d.mount.measure(_p3d.meas); p3dMeasNote(null); } return; }
