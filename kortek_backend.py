@@ -7161,6 +7161,18 @@ def jira_issue_attachment_upload(key):
         return jsonify({'ok': False, 'message': str(e)}), 502
 
 
+@app.route('/jira/issue/<key>/attachment/<attachment_id>', methods=['DELETE'])
+def jira_issue_attachment_delete(key, attachment_id):
+    """🗑 첨부 삭제(2026-12-15 사용자 요청) — js/70 `_jiraDeleteAttachment`. 사람이 확인창에서
+    눌러야만 실행된다(AI 도구에는 등록하지 않는다)."""
+    try:
+        import jira_bridge
+        jira_bridge.delete_attachment(key, attachment_id)
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'ok': False, 'message': str(e)})
+
+
 @app.route('/jira/issue/<key>/assignable-users', methods=['GET'])
 def jira_assignable_users(key):
     """👤 담당자 찾기(2026-11-11 추가) — JIRA 아이디를 몰라도 이름 일부로 찾는다. ⚠️ JIRA의

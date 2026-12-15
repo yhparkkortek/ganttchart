@@ -279,7 +279,8 @@ def _shape_issue(raw, milestone_field_id=None):
         # 안 보이는 문제 — JIRA는 첨부를 **댓글이 아니라 이슈**에 붙인다(실측 GABJQ-4,
         # 3건). 다운로드는 Basic Auth가 필요해 브라우저가 직접 못 받으므로
         # /jira/attachment 프록시를 거친다(아래 fetch_attachment).
-        'attachments': [{'filename': a.get('filename') or '',
+        'attachments': [{'id': str(a.get('id') or ''),
+                          'filename': a.get('filename') or '',
                           'size': a.get('size') or 0,
                           'mimeType': a.get('mimeType') or '',
                           'url': a.get('content') or '',
@@ -432,7 +433,8 @@ def _add_attachment_raw(id_or_key, filename, content, mime_type=None, token_head
     r = _request('POST', '/rest/api/2/issue/' + id_or_key + '/attachments',
                   headers={'X-Atlassian-Token': token_header},
                   files={'file': (filename, content, mime_type or 'application/octet-stream')})
-    return [{'filename': a.get('filename') or '',
+    return [{'id': str(a.get('id') or ''),
+             'filename': a.get('filename') or '',
              'size': a.get('size') or 0,
              'mimeType': a.get('mimeType') or '',
              'url': a.get('content') or '',
@@ -461,6 +463,22 @@ def add_attachment(key, filename, content, mime_type=None):
         if e.status != 404:
             raise
         return _add_attachment_raw(key, filename, content, mime_type, 'nocheck')
+
+
+def delete_attachment(key, attachment_id):
+    """첨부 삭제(2026-12-15 사용자 요청). JIRA 의 첨부 자원은 이슈와 무관한
+    `/attachment/<id>` 라 번호만 틀려도 **남의 이슈 첨부**가 지워진다 — 그래서 지우기 전에
+    이 이슈를 다시 읽어 그 번호가 정말 이 이슈에 달려 있는지 확인한다. 되돌릴 수 없다.
+    권한은 JIRA 가 정한다(본인 첨부 또는 모든 첨부 삭제 권한, 없으면 403)."""
+    aid = str(attachment_id or '').strip()
+    if not (aid.isascii() and aid.isdigit()):
+        raise JiraApiError('첨부 번호가 올바르지 않습니다.')
+    r = _request('GET', '/rest/api/2/issue/' + key, params={'fields': 'attachment'})
+    ids = [str(a.get('id')) for a in ((r.json().get('fields') or {}).get('attachment') or [])]
+    if aid not in ids:
+        raise JiraApiError('이 이슈에 없는 첨부입니다 — 이미 삭제됐을 수 있습니다. 이슈를 다시 열어 확인해주세요.')
+    _request('DELETE', '/rest/api/2/attachment/' + aid)
+    return {'ok': True}
 
 
 def do_transition(key, transition_id, comment=None):

@@ -150,6 +150,18 @@ SAP(`sap_bridge_32.py`, win32com)·그룹웨어/인사관리(`gw_bridge.py`, CDP
 보게 된다. 코드는 문서화된 API 계약대로 작성하고 가짜 경계(`requests.request`) 테스트로
 확인했지만, 실제 JIRA 서버에 올라가는 것은 사람이 한 번 직접 눌러 확인해야 한다.
 
+### 🗑 첨부 삭제(2026-12-15 사용자 요청)
+
+첨부 카드 오른쪽 위 🗑️ → 확인창(파일 이름·크기·올린 사람·시각) → `DELETE /rest/api/2/attachment/<번호>`.
+
+- JIRA 의 첨부 자원은 이슈와 무관한 번호 하나라, 번호만 틀려도 **남의 이슈 첨부**가 지워진다 →
+  `jira_bridge.delete_attachment` 가 지우기 전에 그 이슈를 다시 읽어 그 번호가 달려 있는지 본다.
+- 되돌릴 수 없어서 확인창을 둔다. 권한은 JIRA 가 정한다(403 사유를 그대로 상태줄에).
+- 버튼은 카드(링크) **바깥 형제** — 안에 두면 삭제를 누를 때 파일도 열린다.
+- ⚠️ 백엔드 재시작 전엔 404 → "재시작한 뒤에 쓸 수 있습니다" 안내. AI 도구에는 등록하지 않았다.
+- 확인: `tests/test_jira_bridge.py` 109/109 · 실제 이슈를 열어 취소·재시작 전·거부·성공 네 갈래(삭제 요청만 가짜).
+  **실제 JIRA 에서 지워지는 것은 아직 확인하지 않았다.**
+
 ### 👤 담당자 변경 확장(2026-11-11 추가)
 
 담당자 칸 옆에 **🔍 찾기**를 추가했다 — JIRA 아이디를 몰라도 이름 일부로 찾아 고를 수 있다.
@@ -287,6 +299,7 @@ JIRA 키가 **다른 모델 탭에도 그대로** 나타났다. → `_jiraOnTabS
 | `/jira/projects` | GET | 프로젝트 목록/검색(`q=`, 코드·이름 부분일치). 5분 캐시(`_PROJECT_CACHE`) |
 | `/jira/attachment` | GET | 첨부파일 다운로드 프록시(`url=`, `name=`) — `/secure/attachment/`로 시작하는 주소만 허용 |
 | `/jira/issue/<key>/attachment` | POST | 첨부 저장(업로드, multipart `file`) |
+| `/jira/issue/<key>/attachment/<번호>` | DELETE | 첨부 삭제 — 그 이슈에 달린 번호일 때만 |
 | `/jira/issue/<key>/assignable-users` | GET | 담당자 후보 찾기(`q=`, 이름/아이디 부분일치 — JIRA 자체 검색은 못 믿어서 우리가 직접 거름) |
 | `/jira/issue` | POST | 🆕 새 이슈 생성(`projectKey`·`summary`·`description`·`issuetype`·`priority`·`assignee`·`components`) |
 | `/jira/issuetypes` | GET | 🆕 생성 모달 '유형' 선택지(하위 작업 제외) |

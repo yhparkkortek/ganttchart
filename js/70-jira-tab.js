@@ -1672,7 +1672,7 @@
     // 박으면 따옴표 섞인 파일명에서 깨지므로(JIRA 프로젝트 이름 사고와 같은 이유) 인덱스로 찾는다.
     var _attachList = [];
 
-    function renderAttachments(list) {
+    function renderAttachments(list, key) {
         _attachList = list || [];
         if (!list || !list.length) return '';
         var items = list.map(function (a, i) {
@@ -1684,14 +1684,22 @@
             var nameLine = '<span style="font-size:10.5px; color:#555; text-align:center; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(a.filename) + '</span>'
                 + '<span style="font-size:10px; color:#aaa;">' + esc(humanSize(a.size)) + '</span>';
             var commonSt = 'display:flex; flex-direction:column; align-items:center; gap:3px; width:94px; text-decoration:none; cursor:pointer;';
+            // 🗑 [2026-12-15 사용자 요청 "첨부 파일 삭제 방법이 없네"] 카드(링크) 바깥 형제로 둔다 —
+            // 안에 넣으면 삭제를 누를 때 파일도 같이 열린다. 권한 판정은 JIRA 몫(댓글 삭제와 같다).
+            var wrap = function (card) {
+                return '<div style="position:relative; width:94px;">' + card
+                    + '<button type="button" class="jira-att-del" onclick="window._jiraDeleteAttachment(\'' + esc(key) + '\', ' + i + ')" title="'
+                    + esc(T('이 첨부 삭제', 'Delete this attachment')) + '" style="position:absolute; top:3px; right:5px; width:20px; height:20px; padding:0;'
+                    + ' display:flex; align-items:center; justify-content:center; border:1px solid #cfd8e3; border-radius:4px; background:#fff; color:#a3281c; font-size:11px; line-height:1; cursor:pointer;">🗑️</button></div>';
+            };
             if (isImg) {
                 // 🖼 이미지는 브라우저가 바로 보여줄 수 있다 — 그대로 새 탭.
-                return '<a href="' + esc(href) + '" target="_blank" rel="noopener" title="' + esc(a.filename) + ' (' + humanSize(a.size) + ')" style="' + commonSt + '">' + inner + nameLine + '</a>';
+                return wrap('<a href="' + esc(href) + '" target="_blank" rel="noopener" title="' + esc(a.filename) + ' (' + humanSize(a.size) + ')" style="' + commonSt + '">' + inner + nameLine + '</a>');
             }
             // 📄 [2026-11-12 사용자 요청] 그 외(엑셀 등)는 브라우저가 못 띄우니(결국 다운로드일 뿐)
             // **연결 프로그램으로 먼저** 연다 — 실패하면(Windows 아님 등) 내려받기로 돌아간다.
-            return '<div onclick="window._jiraOpenAttachmentNative(' + i + ')" title="' + esc(a.filename) + ' (' + humanSize(a.size) + ') — '
-                + esc(T('클릭하면 연결 프로그램으로 엽니다', 'Click to open with the associated app')) + '" style="' + commonSt + '">' + inner + nameLine + '</div>';
+            return wrap('<div onclick="window._jiraOpenAttachmentNative(' + i + ')" title="' + esc(a.filename) + ' (' + humanSize(a.size) + ') — '
+                + esc(T('클릭하면 연결 프로그램으로 엽니다', 'Click to open with the associated app')) + '" style="' + commonSt + '">' + inner + nameLine + '</div>');
         }).join('');
         return '<div style="margin-bottom:12px;">'
             + '<div style="font-weight:bold; color:var(--modal-hdr-text, #00707d); margin-bottom:6px;">📎 ' + T('첨부파일', 'Attachments') + ' (' + list.length + ')</div>'
@@ -2035,7 +2043,7 @@
             + '<button onclick="window._jiraRegisterAsTask(\'' + esc(key) + '\')"' + btnHover + ' style="' + btnSt + '">📋 ' + T('간트 업무로 등록', 'Register as gantt task') + '</button></div>'
             + '<div style="display:flex; justify-content:flex-end; margin-bottom:12px;">'
             + '<button onclick="window._jiraSaveFields(\'' + esc(key) + '\')"' + btnHover + ' style="' + btnSt + ' font-weight:bold;">💾 ' + T('필드 저장', 'Save fields') + '</button></div>'
-            + renderAttachments(issue.attachments)
+            + renderAttachments(issue.attachments, key)
             + '<div id="jira-attach-dropzone" style="border:1.5px dashed #a3d9e0; border-radius:6px; padding:9px 10px;'
             + ' text-align:center; background:#fafefe; font-size:11.5px; color:#789; cursor:pointer; margin-bottom:8px; transition:background .15s;">'
             + '📎 <span id="jira-attach-filename">' + T('파일을 여기로 끌어놓거나 클릭해서 고르세요 · 붙여넣기(Ctrl+V)도 됩니다', 'Drop a file here or click to choose · Ctrl+V to paste too') + '</span>'
@@ -2186,6 +2194,33 @@
             // 띄워야 실제로 화면에 남는다(아래 세 함수도 전부 같은 순서로 고쳤다).
             await window._jiraRenderIssueBody(key);
             modalSetStatus('✅ ' + T('첨부를 저장했습니다.', 'Attachment saved.'), 'ok');
+        } catch (e) {
+            modalSetStatus('⚠️ ' + esc(String(e && e.message || e)), 'err');
+        }
+    };
+
+    // 🗑 [2026-12-15 사용자 요청] 첨부 삭제 — JIRA 서버에서 바로 지워지고 되돌릴 수 없어 확인창을 띄운다.
+    window._jiraDeleteAttachment = async function (key, i) {
+        var a = _attachList[i];
+        if (!a) return;
+        // 번호는 조회가 준 id, 재시작 전 백엔드면 첨부 주소(/secure/attachment/<번호>/…)에서 읽는다.
+        var id = a.id || ((/\/secure\/attachment\/(\d+)\//.exec(a.url || '') || [])[1]) || '';
+        if (!id) { modalSetStatus('⚠️ ' + T('첨부 번호를 알 수 없어 삭제하지 못했습니다.', 'Could not tell which attachment to delete.'), 'err'); return; }
+        if (!confirm(T('JIRA 에서 이 첨부를 삭제할까요? 되돌릴 수 없습니다.', 'Delete this attachment from JIRA? This cannot be undone.')
+            + '\n\n' + key + ' · ' + a.filename + ' (' + humanSize(a.size) + ')'
+            + (a.created ? '\n' + [a.author, String(a.created).slice(0, 16).replace('T', ' ')].filter(Boolean).join(' · ') : ''))) return;
+        modalSetStatus('⏳ ' + T('삭제 중...', 'Deleting...'), '');
+        try {
+            var r = await fetch(BASE + '/jira/issue/' + encodeURIComponent(key) + '/attachment/' + encodeURIComponent(id), { method: 'DELETE' });
+            // 라우트가 없는(재시작 전) 백엔드는 JSON 이 아니라 404 HTML 을 준다.
+            if (r.status === 404 || r.status === 405) {
+                modalSetStatus('⚠️ ' + T('첨부 삭제는 백엔드를 재시작한 뒤에 쓸 수 있습니다.', 'Restart the backend to delete attachments.'), 'err');
+                return;
+            }
+            var d = await r.json();
+            if (!d || d.ok === false) { modalSetStatus('⚠️ ' + esc((d && d.message) || ''), 'err'); return; }
+            await window._jiraRenderIssueBody(key);
+            modalSetStatus('✅ ' + T('첨부를 삭제했습니다.', 'Attachment deleted.'), 'ok');
         } catch (e) {
             modalSetStatus('⚠️ ' + esc(String(e && e.message || e)), 'err');
         }

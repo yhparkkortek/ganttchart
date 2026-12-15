@@ -403,6 +403,46 @@ try:
 except jb.JiraApiError:
     check('권한이 없으면 403 그대로 올라간다(delete)', True)
 
+print('\n[11.7] delete_attachment — 첨부 삭제 (2026-12-15 사용자 요청)')
+calls = []
+
+
+def fake_att(method, url, **kw):
+    calls.append((method, url))
+    if method == 'GET':
+        return FakeResp(200, {'key': 'GABKJ-5', 'fields': {'attachment': [{'id': '39143'}, {'id': '39144'}]}})
+    return FakeResp(204, None)
+
+
+jb.requests.request = fake_att
+jb.delete_attachment('GABKJ-5', '39144')
+check('이슈를 먼저 읽고 그 번호만 DELETE', [c[0] for c in calls] == ['GET', 'DELETE']
+      and calls[1][1].endswith('/rest/api/2/attachment/39144'), calls)
+calls.clear()
+try:
+    jb.delete_attachment('GABKJ-5', '99999')
+    check('이 이슈에 없는 번호는 거부', False)
+except jb.JiraApiError:
+    check('이 이슈에 없는 번호는 거부 — DELETE 가 안 나간다', [c[0] for c in calls] == ['GET'], calls)
+calls.clear()
+try:
+    jb.delete_attachment('GABKJ-5', '39144/../1')
+    check('숫자가 아닌 번호는 거부', False)
+except jb.JiraApiError:
+    check('숫자가 아닌 번호는 거부 — 요청 0회', calls == [], calls)
+
+
+def fake_att_403(method, url, **kw):
+    return fake_att(method, url) if method == 'GET' else FakeResp(403, {'errorMessages': ['no perm'], 'errors': {}})
+
+
+jb.requests.request = fake_att_403
+try:
+    jb.delete_attachment('GABKJ-5', '39144')
+    check('권한이 없으면 예외', False)
+except jb.JiraApiError:
+    check('권한이 없으면 403 이 그대로 올라가고 계정은 안 잠긴다', not jb._BLOCKED['reason'], jb._BLOCKED)
+
 print('\n[12] open_attachment_native — 받은 바이트를 임시 폴더에 쓰고 연다(os.startfile은 가짜)')
 #    ⚠️ os.startfile은 실제로 창을 띄우므로 테스트에선 경계로 삼는다 — 그 앞(다운로드·파일쓰기·
 #    경로 안전화)까지는 전부 진짜 코드로 돈다.
