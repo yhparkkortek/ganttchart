@@ -5841,7 +5841,10 @@ ${docsJson}`;
         // 🐛 [2026-12-15 신고 ev_1a272f550ac_955f] BOM 옵션을 기다리는 중의 답("단일 레벨, 기준환율: 1360")이
         //    '환율' 때문에 여기서 즉답으로 막혀 BOM 이 영영 안 돌았다 — 아래 BOM 대기 처리가 먼저 받아야 한다.
         const _qaOosBomWait = !!(window._ganttQaBomDraft && window._ganttQaBomDraft.stage);
-        const oosReply = (window._qaOutOfScopeAnswer && _qaOosForced !== 'general' && !_qaOosBomWait) ? window._qaOutOfScopeAnswer(question) : null;
+        let oosReply = (window._qaOutOfScopeAnswer && _qaOosForced !== 'general' && !_qaOosBomWait) ? window._qaOutOfScopeAnswer(question) : null;
+        // 🔍 [2026-12-15 사용자 요청 "tavily api 도 저장했음 일반 외부추론도"] 웹검색(Tavily) 키가 있으면 날씨·환율·뉴스는 막지 않고
+        //    이 턴을 '💡 추론' 으로 보내 실시간 검색으로 답한다(키가 없을 때만 예전처럼 즉답 — 그땐 답할 길이 없다)
+        if (oosReply && localStorage.getItem('tavily_api_key') && window._aiTavilySearch) { window._qaTurnForced = 'general'; oosReply = null; }
         if (oosReply) {
             window._ganttQaHistory.push({ role: 'user', text: question });
             window._ganttQaHistory.push({ role: 'ai', text: oosReply });
