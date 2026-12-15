@@ -1044,7 +1044,7 @@
         }
         if (!cond.length) return null;
         var cut = function (s, n) { s = String(s || '').replace(/[|\s]+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
-        var head = '🪐 ' + ((r.data && r.data.project) || '') + ' JIRA — ' + cond.join(' · ') + ': **' + L.length + '건** (전체 ' + all.length + '건 중)';
+        var head = '🪐 ' + ((r.data && r.data.project) || '') + ' JIRA — ' + cond.join(' · ') + ': **' + L.length + '건** (' + (Object.keys(ppl).length ? '그 사람 이슈 ' : '전체 ') + all.length + '건 중)';
         if (!L.length) return head + '\n\n_(JIRA 목록을 코드로 골랐습니다 — AI 호출 0회)_';
         return head + '\n\n| 이슈 | 제목 | 상태 | 담당 | 보고 | 만든 날 | 마지막 수정 |\n|---|---|---|---|---|---|---|\n' + L.slice(0, 30).map(function (x) { return '| ' + x.key + ' | ' + cut(x.summary, 60) + ' | ' + (x.status || '') + ' | ' + (x.assignee || '-') + ' | ' + (x.reporter || '-') + ' | ' + (String(x.created || '').slice(0, 10) || '-') + ' | ' + String(x.updated || '').slice(0, 10) + ' |'; }).join('\n') + (deep ? '\n\n' + deep : '') + '\n\n_(JIRA 목록을 코드로 골랐습니다 — AI 호출 0회)_';
     };
@@ -1056,8 +1056,8 @@
             var ls = String(d.text || '').split('\n'), hi = ls.findIndex(function (l) { return /(^|\t)OBJIC(\t|$)/.test(l); });
             if (hi < 0) { if (/없|0건|not found/i.test(d.text || '')) { out.push('🏭 **' + codes[i] + '** — 이 자재를 쓰는 제품이 SAP 에 없습니다.'); continue; } return null; }
             var H = ls[hi].split('\t'), at = function (c, k) { var n = H.indexOf(k); return n < 0 ? '' : String(c[n] || '').trim(); };
-            var rows = ls.slice(hi + 1).map(function (l) { return l.split('\t'); }).filter(function (c) { return at(c, 'OBJIC'); });
-            out.push('🏭 **' + codes[i] + '** 을 쓰는 제품·반제품: **' + rows.length + '건**' + (rows.length ? '\n\n| 단계 | 코드 | 내역 | 쓰는 수량 | 상태 |\n|---|---|---|---|---|\n' + rows.slice(0, 40).map(function (c) { return '| ' + at(c, 'DSTUF') + ' | ' + at(c, 'OBJIC') + ' | ' + at(c, 'OJTXB').replace(/\|/g, '/') + ' | ' + at(c, 'MENGE') + ' ' + at(c, 'EMEIH') + ' | ' + at(c, 'MMSTA') + ' |'; }).join('\n') + (rows.length > 40 ? '\n\n외 ' + (rows.length - 40) + '건' : '') : ''));
+            var rows = ls.slice(hi + 1).map(function (l) { return l.split('\t'); }).filter(function (c) { return at(c, 'DOBJT') || at(c, 'OBJIC'); });
+            out.push('🏭 **' + codes[i] + '** 을 쓰는 제품·반제품: **' + rows.length + '건**' + (rows.length ? '\n\n| 단계 | 코드 | 내역 | 쓰는 수량 | 상태 |\n|---|---|---|---|---|\n' + rows.slice(0, 40).map(function (c) { return '| ' + at(c, 'DSTUF') + ' | ' + (at(c, 'DOBJT') || at(c, 'OBJIC')) + ' | ' + at(c, 'OJTXB').replace(/\|/g, '/') + ' | ' + at(c, 'MENGE') + ' ' + at(c, 'EMEIH') + ' | ' + at(c, 'MMSTA') + ' |'; }).join('\n') + (rows.length > 40 ? '\n\n외 ' + (rows.length - 40) + '건' : '') : ''));
         }
         return out.join('\n\n') + '\n\n_(SAP CS15 그대로 — 단계 1 은 바로 위 제품입니다. AI 호출 0회)_';
     };
