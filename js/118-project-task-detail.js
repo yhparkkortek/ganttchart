@@ -1,10 +1,10 @@
 /* ──────────────────────────────────────────────────────────────────────────────
-   🔎 프로젝트 현황 ▸ 업무 상세 창 (2026-12-15 사용자 요청 "간트로 가는 것보다 디테일한 내용·메일을 오른쪽 여백 모달로")
+   🔎 프로젝트 현황·상황판 ▸ 업무 상세 창 (2026-12-15 사용자 요청 "간트로 가는 것보다 디테일한 내용·메일을 오른쪽 여백 모달로")
 
-   업무 줄을 누르면 현황은 그대로 두고 오른쪽 여백에 연다. 다른 줄을 누르면 같은 창의 내용만 바뀐다.
+   업무 줄을 누르면 화면은 그대로 두고 오른쪽 여백에 연다. 다른 줄을 누르면 같은 창의 내용만 바뀐다.
    · **보기 전용** — 안 열린 프로젝트 파일을 고치면 다른 사람의 저장과 부딪힌다. 고치는 일은 [간트에서 보기]
    · AI 0회 — 핵심내용·To do 는 메일 분석이 이미 적어 둔 상세내용을 읽는다(`_mailContentParse`), 원문은 `_mbFullBody`
-   · js/116 이 부른다: open(x, info) · close() · isOpen()
+   · js/116(현황)·js/112(상황판)가 부른다: open(x, info) · close() · isOpen() · owner() · walker(이름) = 훑을 때 위 단계·같은 묶음 모으기
    ────────────────────────────────────────────────────────────────────────────── */
 (function () {
     'use strict';
@@ -51,7 +51,7 @@
         var b = function (act, label, tip, off) { return '<button type="button" data-pjd="' + act + '" onclick="window._projDetail.act(\'' + act + '\')"' + (off ? ' disabled' : '') + ' title="' + esc(tip) + '">' + esc(label) + '</button>'; };
         $('pjd-bar').innerHTML = b('prev', '◀', T('같은 칸의 앞 업무', 'Previous'), !(info.at > 0)) + '<span class="pjd-at">' + (info.at >= 0 ? esc(info.lane + ' ' + (info.at + 1) + ' / ' + info.count) : '') + '</span>'
             + b('next', '▶', T('같은 칸의 다음 업무', 'Next'), !(info.at >= 0 && info.at < info.count - 1))
-            + '<span class="pjd-right">' + b('gantt', '📊 ' + T('간트에서 보기', 'Open in Gantt'), T('날짜·상태를 고치려면 간트에서', 'Edit dates and status in the Gantt')) + b('note', '📔 ' + T('일일 노트', 'Daily note'), T('이 업무가 적힌 일일 노트로(적힌 적이 없으면 간트)', 'Open the daily note')) + '</span>';
+            + '<span class="pjd-right">' + (info.status ? b('status', '🚦 ' + T('프로젝트 현황', 'Project status'), T('프로젝트 현황의 이 업무로', 'Show in project status')) : '') + b('gantt', '📊 ' + T('간트에서 보기', 'Open in Gantt'), T('날짜·상태를 고치려면 간트에서', 'Edit dates and status in the Gantt')) + b('note', '📔 ' + T('일일 노트', 'Daily note'), T('이 업무가 적힌 일일 노트로(적힌 적이 없으면 간트)', 'Open the daily note')) + '</span>';
 
         var span = x.start && x.end && x.start !== x.end ? day(x.start) + ' ~ ' + day(x.end) : day(x.end || x.start);
         var facts = [[T('기간', 'Dates'), span ? esc(span) + ' <span class="pjd-sub">' + esc(left(x.end)) + '</span>' : ''], [T('담당', 'Owner'), esc([cat, who].filter(Boolean).join(' · '))], [T('프로젝트', 'Project'), esc(info.project)], [T('위치', 'Under'), esc((x.path || []).join(' › '))]];
@@ -78,6 +78,8 @@
         if (mr) loadMail(mr, gen);
         m.style.display = 'block';
         if (first && window.bringModalToFront) window.bringModalToFront('pjd-modal');
+        // 창이 붙으면 페이지가 좁아지며 다시 배열된다 — 누른 줄이 화면 밖으로 밀리면 따라간다
+        if (first) setTimeout(function () { var el = document.querySelector('#planner-board-page .pj-item.pj-cur, #planner-board-page .pb-row.pb-picked'); if (el && isOpen()) el.scrollIntoView({ block: 'nearest' }); }, 150);
     }
     async function loadMail(mr, gen) {
         var body = $('pjd-mailbody'), att = $('pjd-att'), src = $('pjd-src');
@@ -98,7 +100,18 @@
         _gen++; $('pjd-modal').style.display = 'none';
         var f = _info && _info.onClose; _x = null; _info = null; if (f) f();
     }
-    window._projDetail = { open: open, close: close, isOpen: isOpen, act: function (a) {
+    /** 행을 차례로 넘기면 그 행의 위 단계 이름들(path)과 같은 묶음의 리프 업무들(sibs)을 준다 — nameOf: 행 → 이름 */
+    function walker(nameOf) {
+        var up = [], sibs = [];
+        return function (row, i, leaf, st) {
+            var lv = +row._level || 0, name = nameOf(row);
+            up.length = lv; up[lv] = name; sibs.length = lv + 1; sibs[lv + 1] = [];
+            var same = sibs[lv] = sibs[lv] || [];
+            if (leaf && name) same.push({ name: name, idx: i, end: row._calcPlanTs || row._calcStartTs || 0, st: st });
+            return { path: up.slice(0, lv).filter(Boolean), sibs: same };
+        };
+    }
+    window._projDetail = { open: open, close: close, isOpen: isOpen, owner: function () { return _info ? _info.owner : ''; }, walker: walker, act: function (a) {
         if (!_x) return;
         if (a === 'mail') { if (window.showMailRawModal) window.showMailRawModal(_x.row._mailRaw); return; }
         _info.act(a);

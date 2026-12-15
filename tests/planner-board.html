@@ -589,9 +589,25 @@ f.onload = async function () {
     W.globalData = kg; W.switchTab('planner'); await sleep(900);
     var ring = function () { var r = D.getElementById('pb-ring'), o = r && r.querySelector('button.on'); return o ? o.getAttribute('data-ring') : ''; }, isStatus = function () { return !!D.querySelector('.pj-tl') && !D.querySelector('.pb-grid'); };
     openedG.length = 0; went.length = 0;
-    dueRow(/샘플 2차/).click(); await sleep(2500);
+    dueRow(/샘플 2차/).click(); await sleep(400);
+    var pjd = function () { return D.getElementById('pjd-body').textContent; }, pjb = function (k) { return D.querySelector('#pjd-box [data-pjd="' + k + '"]'); }, picked = function () { return [].map.call(D.querySelectorAll('.pb-row.pb-picked'), function (e) { return e.textContent; }).join('|'); };
+    chk(!!D.querySelector('.pb-grid') && W._projDetail.isOpen() && /샘플 2차/.test(pjd()) && /LNW_ALPHA_27\.0/.test(pjd()) && /샘플 2차/.test(picked()) && !openedG.length, '상황판의 업무를 누르면 그 자리에서 상세 창 — ' + pjd().slice(0, 60));
+    var dbx = D.getElementById('pjd-box').getBoundingClientRect(), dwr = D.querySelector('#tab-planner > .concept-tab-wrap').getBoundingClientRect();
+    chk(dwr.right <= dbx.left + 1 && dwr.width > 400, '상황판과 안 겹침 — ' + Math.round(dwr.width) + ' + ' + Math.round(dbx.width));
+    var pr = D.querySelector('.pb-row.pb-picked').getBoundingClientRect(), pgr = D.getElementById('planner-board-page').getBoundingClientRect();
+    chk(pr.top >= pgr.top - 1 && pr.bottom <= Math.min(pgr.bottom, D.documentElement.clientHeight) + 1, '좁아져 다시 배열돼도 누른 줄이 화면 안에 — ' + Math.round(pr.top) + '~' + Math.round(pr.bottom) + ' / ' + Math.round(pgr.bottom));
+    var bar0 = D.getElementById('pjd-bar').textContent, mv = pjb('next').disabled ? 'prev' : 'next';
+    pjb(mv).click(); await sleep(80);
+    chk(/지연 \d \/ 2/.test(bar0) && D.getElementById('pjd-bar').textContent !== bar0 && /EDID/.test(pjd()) && /EDID/.test(picked()) && !/샘플 2차/.test(picked()), '◀ ▶ 로 그 카드의 다음 업무(다른 프로젝트도), 누른 줄 표시도 같이 — ' + bar0);
+    W._pboardPaint(); await sleep(60);
+    chk(W._projDetail.isOpen() && /EDID/.test(picked()), '상황판을 다시 그려도 창과 표시가 남음');
+    if (SHOT === 'detail') { var gD = D.getElementById('app-user-gate'); if (gD) gD.style.display = 'none'; document.getElementById('out').style.display = 'none'; return; }
+    pjb(mv === 'next' ? 'prev' : 'next').click(); await sleep(60);
+    W._projDetail.close(); chk(!picked(), '닫으면 표시도 꺼짐');
+    dueRow(/샘플 2차/).click(); await sleep(60); pjb('status').click(); await sleep(2500);
+    chk(!W._projDetail.isOpen(), '프로젝트 현황으로 넘어가면 상황판의 창은 닫힘');
     var pk1 = D.querySelector('#planner-board-page .ui-picked');
-    chk(isStatus() && ring() === 'proj' && !!pk1 && pk1.classList.contains('pj-item') && /샘플 2차/.test(pk1.textContent) && !openedG.length, '업무 줄 → 프로젝트 현황의 그 업무(펼쳐서 깜박임) — ' + ring() + ' ' + (pk1 ? pk1.textContent.slice(0, 30) : '없음'));
+    chk(isStatus() && ring() === 'proj' && !!pk1 && pk1.classList.contains('pj-item') && /샘플 2차/.test(pk1.textContent) && !openedG.length, '상세 창의 [프로젝트 현황] → 그 업무(펼쳐서 깜박임) — ' + ring() + ' ' + (pk1 ? pk1.textContent.slice(0, 30) : '없음'));
     chk(txt('#pb-scope').indexOf('LNW_ALPHA_27.0') >= 0 && D.querySelectorAll('.pj-tl-row[data-pj]').length === 1, '안 열린 프로젝트는 그 하나만 읽음 — ' + txt('#pb-scope'));
     chk(!!pk1 && pk1.querySelector('.pb-g').textContent === 'N', '현황의 업무 줄에는 노트 칩');
     pk1.click(); await sleep(300);
@@ -613,7 +629,7 @@ f.onload = async function () {
     if (SHOT === 'ring') { var gR = D.getElementById('app-user-gate'); if (gR) gR.style.display = 'none'; document.getElementById('out').style.display = 'none'; return; }
     // 세 칸에 없는 업무(메일)는 그 프로젝트 줄을 짚는다
     D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(1200);
-    D.querySelector('#pb-mail .pb-row').click(); await sleep(2000);
+    D.querySelector('#pb-mail .pb-row').click(); await sleep(60); D.querySelector('#pjd-box [data-pjd="status"]').click(); await sleep(2000);
     chk(isStatus() && !!D.querySelector('.pj-tl-row.ui-picked[data-pj="LNW_ALPHA_27.0"]'), '메일 업무는 그 프로젝트 줄');
     // 🪐 JIRA 줄 — 프로젝트 현황의 그 이슈, 간트는 번호가 적힌 줄
     openedJira.length = 0; openedG.length = 0; went.length = 0;

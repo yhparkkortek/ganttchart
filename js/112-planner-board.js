@@ -296,8 +296,8 @@
             (window._addrSplitNames ? window._addrSplitNames(v) : String(v || '').split(',')).forEach(function (x) { x = String(x || '').trim().toLowerCase(); if (x) owners[x] = 1; });
         };
         add(entry.assignee);
-        var roles = {};   // 상세 창(js/118)의 담당자 — 파일의 meta 를 통째로 붙들지 않는다
-        Object.keys(meta).forEach(function (k) { if (/담당자$/.test(k)) { add(meta[k]); roles[k] = meta[k]; } });
+        var roles = rolesOf(meta);
+        Object.keys(roles).forEach(function (k) { add(roles[k]); });
         (members3 || []).forEach(function (m) { if (m) add(m.name); });
         var name = bare(project);
         return { project: name, digest: window._projStatus.digest(rows, ci), jira: jira || [], owners: Object.keys(owners), meta: roles, members3: members3 || [],
@@ -372,23 +372,28 @@
         var k = ['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][row._level];
         return String((k ? row[k] : '') || (window._dailyRowName ? window._dailyRowName(row) : '') || '').replace(/\s*＊AI📧?\s*$/, '').trim();
     }
+    /** 담당자 칸만 — 파일의 meta 를 통째로 붙들지 않는다 */
+    function rolesOf(meta) { var o = {}; Object.keys(meta || {}).forEach(function (k) { if (/담당자$/.test(k)) o[k] = meta[k]; }); return o; }
     /** 한 프로젝트의 **내 업무**(리프 행, 완료 아닌 것). 날짜 판정은 그릴 때 한다 — 주가 바뀌어도 다시 안 읽게. */
     function myRows(rows, ci, meta, members3, project, open, names) {
         var out = [];
         if (!Array.isArray(rows) || !ci || !window._dailyIsMine) return out;
         var ctx = { rows: rows, ci: ci, meta: meta || {}, members3: members3 || [], names: names || undefined };
+        var roles = rolesOf(meta), walk = window._projDetail ? window._projDetail.walker(taskName) : null;   // 상세 창(js/118)이 쓰는 것
         for (var i = 1; i < rows.length; i++) {
             var row = rows[i];
             if (!row || row._level === undefined) continue;
             var nx = rows[i + 1];
-            if (nx && typeof nx._level === 'number' && nx._level > row._level) continue;   // 리프만
+            var leaf = !(nx && typeof nx._level === 'number' && nx._level > row._level);
             var st = (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '').trim() : '';
+            var at = walk ? walk(row, i, leaf, st) : {};
+            if (!leaf) continue;   // 리프만
             var s = row._calcStartTs || 0, e = row._calcPlanTs || 0;
             if (!s && !e) continue;
             if (!window._dailyIsMine(row, ctx)) continue;
             var name = taskName(row);
             if (!name) continue;
-            out.push({ idx: i, name: name, project: project, open: !!open, start: s || e, end: e || s, status: st, done: st === '완료', row: row, ci: ci,
+            out.push({ idx: i, name: name, project: project, open: !!open, start: s || e, end: e || s, status: st, done: st === '완료', row: row, ci: ci, path: at.path, sibs: at.sibs, roles: roles, members3: ctx.members3,
                        mail: !!(window._ganttRowIsMail && window._ganttRowIsMail(row, ci)) });
         }
         return out;
@@ -722,9 +727,10 @@
     function taskRows(cardId, list, dateOf, red) {
         if (S.tasks === null) return empty(T('불러오는 중…', 'Loading…'));
         if (!list.length) return empty(T('없습니다.', 'Nothing.'));
+        _lists[cardId] = list;
         return grouped(cardId, list, function (x) { return x.project; }, function (x) {
-            var n = _rows.push(x) - 1;
-            return '<div class="pb-row pb-click rp-cell pb-pin' + (x.row && x.row._알림 ? ' pb-pinned' : '') + '" onclick="window._pboardTask(' + n + ')" title="' + esc(x.name + ' — ' + x.project + T(' (누르면 프로젝트 현황에서)', ' (open in project status)')) + '">'
+            var n = _rows.push(x) - 1; _cardOf[n] = cardId;
+            return '<div data-pb-i="' + n + '" class="pb-row pb-click rp-cell pb-pin' + (x.row && x.row._알림 ? ' pb-pinned' : '') + '" onclick="window._pboardTask(' + n + ')" title="' + esc(x.name + ' — ' + x.project + T(' (누르면 상세 내용·메일)', ' (details and mail)')) + '">'
                 + pinBar(x)
                 + '<span class="pb-date' + (red ? ' pb-red' : '') + '">' + esc(dateOf(x)) + '</span>'
                 + '<span class="pb-name' + (x.done ? ' pb-done' : '') + '">' + esc(x.name) + '</span>'
@@ -897,7 +903,35 @@
     // 📔 [2026-12-14 사용자 "일일 노트가 기본이 되도록 통일"] 업무 줄도 노트가 기본(간트는 `G`). 노트에 적힌 적이 없으면 간트로 간다
     var _finding = false;
     //    🔁 [2026-12-15 사용자 "상황판 → 프로젝트 현황 → 간트 순환 고리"] 업무 줄의 기본은 프로젝트 현황이 되고, 노트는 `N` · 간트는 `G`
-    window._pboardTask = function (n) { var x = _rows[n]; if (x) return goProj(x); };
+    //    🔎 [같은 날 사용자 "상황판에도 같은 창"] 이제 기본은 그 자리에서 여는 상세 창(js/118) — 프로젝트 현황은 창의 단추로
+    window._pboardTask = function (n) { var x = _rows[n]; if (!x) return; if (window._projDetail) showTask(_cardOf[n], x); else return goProj(x); };
+    var _lists = {}, _cardOf = {};   // 카드마다의 업무 목록 · 줄 번호 → 카드
+    var LISTS = { due: ['마감', 'Due'], late: ['지연', 'Overdue'], mail: ['메일 업무', 'Mail tasks'] };
+    /** ◀ ▶ 로 넘길 차례 — 화면에 보이는 순서(프로젝트 묶음), 접어 둔 프로젝트는 뺀다 */
+    function inOrder(cardId) {
+        var by = {}, order = [];
+        (_lists[cardId] || []).forEach(function (x) { if (!by[x.project]) { by[x.project] = []; order.push(x.project); } by[x.project].push(x); });
+        return [].concat.apply([], order.filter(function (p) { return !_fold[cardId + '|' + p]; }).map(function (p) { return by[p]; }));
+    }
+    function sameTask(a, b) { return a === b || (a.project === b.project && a.idx === b.idx && a.name === b.name); }
+    function showTask(cardId, x) {
+        var list = inOrder(cardId), at = list.findIndex(function (y) { return sameTask(x, y); }), t = LISTS[cardId] || ['', ''];
+        window._projDetail.open(x, { owner: 'mine', status: true, project: x.project, ci: x.ci, meta: x.roles, members3: x.members3, lane: T(t[0], t[1]), at: at, count: list.length,
+            onClose: function () { _picked = ''; markPicked(); },
+            act: function (a) {
+                if (a === 'status') return goProj(x);
+                if (a === 'gantt') return openTask(x.project, x.name, x.idx);
+                if (a === 'note') return noteFirst(x);
+                // 그 사이 다시 읽었을 수 있으니 지금 목록에서 앞뒤를 찾는다
+                var now = inOrder(cardId), i = now.findIndex(function (y) { return sameTask(x, y); }), y = i >= 0 ? now[i + (a === 'next' ? 1 : -1)] : null;
+                if (!y) return;
+                var k = _rows.findIndex(function (r, m) { return _cardOf[m] === cardId && sameTask(r, y); });
+                var el = k >= 0 ? document.querySelector('#planner-board-page .pb-row[data-pb-i="' + k + '"]') : null;   // '외 N건' 안이면 줄이 없다
+                _picked = el ? rowKey(el) : ''; markPicked();
+                if (el) el.scrollIntoView({ block: 'nearest' });
+                showTask(cardId, y);
+            } });
+    }
     window._pboardTaskNote = function (n) { var x = _rows[n]; if (x) return noteFirst(x); };
     async function noteFirst(x) {
         if (_finding) return;
@@ -1230,7 +1264,7 @@
         if (!page || !(isActive() || isSplit())) return;
         if (_view === 'proj' && window._projStatus) { _rows = []; _notes = []; _links = []; return window._projStatus.paint(page, projCtx()); }
         var b = buckets();
-        _rows = []; _notes = []; _links = [];
+        _rows = []; _notes = []; _links = []; _lists = {}; _cardOf = {};
         var top = page.scrollTop;
         var mineOnly = function (go) { return S.who ? '' : go; };   // 그 화면들은 내 것/열린 프로젝트 화면이라
         var lateFoot = (b.late.length && !S.who) ? '<button class="pb-btn" onclick="window.openOverdueCleanup()">🧹 ' + esc(T('밀린 업무 정리', 'Clean up')) + '</button>' : '';
@@ -1269,7 +1303,7 @@
     };
     function syncView() {
         var proj = _view === 'proj';
-        if (!proj && window._projDetail) window._projDetail.close();   // 업무 상세 창은 프로젝트 현황의 것
+        if (window._projDetail && window._projDetail.isOpen() && window._projDetail.owner() !== (proj ? 'proj' : 'mine')) window._projDetail.close();   // 업무 상세 창은 연 화면의 것
         paintRing();
         // 📐 [2026-12-15 사용자 "전체를 다 사용해도 될 것 같은데"] 프로젝트 현황은 화면 폭 전부 — 여백 창이 열리면 다른 페이지 폭(1200)까지 줄어든다
         var wrap = document.querySelector('#tab-planner > .concept-tab-wrap');

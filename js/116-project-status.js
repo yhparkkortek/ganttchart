@@ -45,12 +45,10 @@
         var out = { blocked: [], decide: [], late: [], open: [], mail: [], ms: [] };
         if (!rows || !ci) return out;
         out.ci = ci;
-        var t0 = today0(), up = [], sibs = [];   // 위 단계 이름들 · 그 아래 업무들(상세 창이 쓴다)
+        var t0 = today0(), walk = window._projDetail.walker(taskName);   // 위 단계·같은 묶음(상세 창)
         for (var i = 1; i < rows.length; i++) {
             var row = rows[i];
             if (!row || row._level === undefined) continue;
-            var lv = +row._level || 0;
-            up.length = lv; up[lv] = taskName(row); sibs.length = lv + 1; sibs[lv + 1] = [];
             var s = row._calcStartTs || 0, e = row._calcPlanTs || 0;
             // 단계 날짜는 사람이 간트에 적은 값이 먼저 — 계산값은 하위 업무가 늦어지면 같이 늘어나 끝난 단계가 '진행 중' 이 된다
             if (row._level === 0 && (s || e)) {
@@ -58,17 +56,17 @@
                 if (nm0) out.ms.push({ name: nm0, at: s0, end: Math.max(s0, e0) });
             }
             var nx = rows[i + 1];
-            if (nx && typeof nx._level === 'number' && nx._level > row._level) continue;   // 리프만
+            var leaf = !(nx && typeof nx._level === 'number' && nx._level > row._level);
             var st = (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '').trim() : '';
-            var name = taskName(row), same = sibs[lv] = sibs[lv] || [];
-            if (name) same.push({ name: name, idx: i, end: e || s, st: st });
+            var more = Object.assign({ row: row }, walk(row, i, leaf, st));
+            if (!leaf) continue;   // 리프만
+            var name = taskName(row);
             if (P.doneWords.indexOf(st) >= 0 || !name) continue;
-            var more = { row: row, path: up.slice(0, lv).filter(Boolean), sibs: same };
             var item = Object.assign({ kind: 'row', name: name, idx: i, end: e || s, start: s || e }, more);
             var mail = !!(window._ganttRowIsMail && window._ganttRowIsMail(row, ci));
             if (mail) {
                 var c = window._mailContentParse && ci.content >= 0 ? window._mailContentParse(row[ci.content]) || {} : {};
-                if (item.start >= t0 - P.mailKeepDays * DAY) out.mail.push({ kind: 'row', name: name, idx: i, start: item.start, end: item.end, row: row, path: more.path, sibs: same, core: clip(c.issue || c.core || c.todo || '', 120) });
+                if (item.start >= t0 - P.mailKeepDays * DAY) out.mail.push({ kind: 'row', name: name, idx: i, start: item.start, end: item.end, row: row, path: more.path, sibs: more.sibs, core: clip(c.issue || c.core || c.todo || '', 120) });
             }
             if (P.blockedWords.indexOf(st) >= 0) out.blocked.push(item);
             else if (P.decideWords.indexOf(st) >= 0) out.decide.push(item);
@@ -620,7 +618,7 @@
         var p = (_ctx.projects || []).filter(function (q) { return q.project === v.name; })[0] || {}, rows = rowsIn(l);
         var at = rows.findIndex(function (r) { return sameRow(r, x); });
         _cur = { name: v.name, lane: l ? l.k : '', x: x };
-        window._projDetail.open(x, { project: v.name, ci: (p.digest || {}).ci, meta: p.meta, members3: p.members3, lane: l ? l.t : '', at: at, count: rows.length,
+        window._projDetail.open(x, { owner: 'proj', project: v.name, ci: (p.digest || {}).ci, meta: p.meta, members3: p.members3, lane: l ? l.t : '', at: at, count: rows.length,
             onClose: function () { _cur = null; syncHot(false); },
             act: function (a) {
                 var r = ref(x, v.name);
