@@ -57,3 +57,6 @@ daily_tg_state.json
 
 # LibreDWG(DWG→DXF 변환기, GPL) — PC 마다 설치, 저장소엔 안 넣는다
 tools/libredwg/
+
+# 동영상 매뉴얼 결과물(용량이 커서 저장소엔 안 넣는다)
+video-out/
