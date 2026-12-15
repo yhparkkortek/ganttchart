@@ -83,5 +83,15 @@ try {
     for(let i=0;i<4;i++){ await elecCompareOpenAddModal('cat_LED_PCBA'); await new Promise(r=>setTimeout(r,700)); const b=[...document.querySelectorAll('#ep-add-box tr')].find(t=>t.innerText.includes(window.__lib.items[i].specs['Item Code'])); const btn=b&&[...b.querySelectorAll('td')].find(x=>/추가/.test(x.textContent)); if(btn)btn.click(); await new Promise(r=>setTimeout(r,900)); const c=document.querySelector('#mps-ask-box [data-mps-act="cancel"]'); if(c)c.click(); await new Promise(r=>setTimeout(r,200)); }
     return tabData.elecCompare.cat_LED_PCBA.selectedModels`);
   chk(g.length === 4, '추가 창에서 넣어도 네 열', g);
+  // METAL·MOLD 도 여러 줄(오른쪽 표)
+  const mm = await ev(`window.__lib2={items:[]}; tabData.elecCompare={}; tabData.projectModels=[{unitId:'TPR',materials:[{category:'POWER',ktkPn:'300010'},{category:'METAL',ktkPn:'300011',description:'Base'},{category:'DIE CAST',ktkPn:'300012'},{category:'ETC',ktkPn:'300013'}]}];
+    tabData.projectMaterials=[]; populateTabData(); switchTab('summary'); await new Promise(r=>setTimeout(r,800));
+    const R=()=>[...document.querySelectorAll('#sum-materials-rows-b-0 tr')], of=c=>R().filter(t=>t.cells[0].innerText.trim()===c), pn=t=>t.querySelector('[data-field="ktkPn"]'), put=(el,v)=>{el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))};
+    put(pn(of('METAL')[0]),'300011 400001 400002'); await new Promise(r=>setTimeout(r,200)); put(pn(of('MOLD')[0]),'500001,500002'); await new Promise(r=>setTimeout(r,1500));
+    collectTabData(); populateTabData(); await new Promise(r=>setTimeout(r,500)); of('METAL')[0].scrollIntoView({block:'center'});
+    return {R:R().map(t=>t.cells[0].innerText.trim()+':'+pn(t).value),desc:of('METAL').map(t=>t.querySelector('[data-field="description"]').value),one:document.querySelectorAll('#sum-materials-rows-b-0 button[title="이 구분 한 줄 더"]').length,sel:['cat_METAL','cat_MOLD'].map(k=>((tabData.elecCompare[k]||{}).selectedModels||[]).length)}`);
+  chk(mm.R.join() === 'BLU:,POWER:300010,METAL:300011,METAL:400001,METAL:400002,MOLD:500001,MOLD:500002,DIE CAST:300012,PACKING:,ETC:300013', 'METAL 세 줄·MOLD 두 줄, 저장 뒤에도 자리 그대로', mm.R);
+  chk(mm.desc[0] === 'Base' && mm.one === 2, '첫 줄 설명 유지 · ＋ 는 METAL·MOLD 에만', mm);
+  chk(mm.sel.join() === '3,2', '주요부품 METAL·MOLD 비교표에도 자동 등록', mm.sel); await shot('metal');
 } catch (e) { fail++; console.log('FAIL', e.message); }
 console.log(pass + '/' + (pass + fail)); ch.kill(); process.exit(fail ? 1 : 0);

@@ -1130,7 +1130,7 @@ window.deleteMember3Row = function(idx) {
 window.MATERIAL_FIXED_CATEGORIES = ['PANEL','SLIM/CUT','TSP/GLASS','TOUCH CTRL','AD BOARD','CONVERTER','LED PCBA','BLU','POWER','METAL','MOLD','DIE CAST','PACKING','ETC'];
 // ➕ [2026-12-15 사용자 요청 "주요 자재 LED PCBA 줄에 4종 다 적을 수 있게"] 한 모델에 부품이 여러 개인 구분(데이터) — 고정 줄 바로 아래에
 //    같은 구분 줄을 더한다(＋ 단추, 또는 KTK PN 칸에 코드를 쉼표·띄어쓰기로 이어 적으면 코드마다 한 줄). 저장은 그냥 category 가 같은 행이 여러 개다.
-window.MATERIAL_MULTI_CATEGORIES = ['LED PCBA'];
+window.MATERIAL_MULTI_CATEGORIES = ['LED PCBA', 'METAL', 'MOLD'];   // METAL·MOLD 는 같은 날 추가 요청
 window._matIsMulti = function(cat) { return window.MATERIAL_MULTI_CATEGORIES.indexOf(String(cat || '').trim()) !== -1; };
 // 💡 구분명 변경 이전에 이미 저장된 데이터도 그대로 이어받기 위한 별칭.
 //   TSP/GLASS: 같은 날(2026-11-17) 잠깐 5개로 나눴다가("TSP PCT"/"GLASS TEMP"/"GLASS CHEM"/
@@ -1319,7 +1319,7 @@ window.renderMaterialRows = function(rows, modelIdx) {
             + '</div></td>';
         return '<tr data-model-idx="' + _mi + '" style="background:' + _zebraBg + ';">' + catCell
             + '<td style="padding:2px; border:1px solid #cfe3e5;"><input type="text" data-idx="' + idx + '" data-field="ktkPn" class="u-input" value="' + _escTabVal(r.ktkPn) + '" maxlength="' + (_multi ? 120 : 6) + '"' + (_multi ? ' title="' + (_matEn ? 'Several codes can be typed at once (comma or space)' : '코드를 쉼표나 띄어쓰기로 여러 개 적으면 코드마다 한 줄로 나뉩니다') + '"' : '') + ' style="border:none; width:100%; box-sizing:border-box; background:transparent;" '
-            + ((r.category === 'PANEL' || _epRowType[r.category]) ? 'onchange="window.renderMaterialRows(' + (_multi ? 'window._matSplitCodes(' : '(') + 'window.collectMaterialRows(true, ' + _mi + ')), ' + _mi + ');"' : '') + '></td>'
+            + ((r.category === 'PANEL' || _epRowType[r.category] || _multi) ? 'onchange="window.renderMaterialRows(' + (_multi ? 'window._matSplitCodes(' : '(') + 'window.collectMaterialRows(true, ' + _mi + ')), ' + _mi + ');"' : '') + '></td>'
             + descInputCell
             + '<td style="padding:2px; border:1px solid #cfe3e5;"><input type="text" data-idx="' + idx + '" data-field="cost" class="u-input" value="' + _escTabVal(r.cost) + '" style="border:none; width:100%; box-sizing:border-box; background:transparent;"></td>'
             + '<td style="border:1px solid #cfe3e5; text-align:center; white-space:nowrap;"><input type="checkbox" style="width:14px; height:14px; cursor:pointer; display:block; margin:0 auto;" data-idx="' + idx + '" data-field="useForAnalysis" ' + (r.useForAnalysis ? 'checked' : '') + ' title="' + (_matEn ? 'Check to trust mentions of this PN as a project-identifying signal (uncheck for shared/common parts)' : '체크하면 이 PN 언급을 프로젝트 식별 신호로 신뢰함(공용 부품이면 체크 해제 권장)') + '"></td>'
