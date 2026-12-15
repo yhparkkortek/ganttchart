@@ -921,7 +921,7 @@
         paintScope();
         paintPeriod();
         setTimeout(markPicked, 0);
-        paintView();
+        syncView();
         var page = document.getElementById('planner-board-page');
         if (!page || !(isActive() || isSplit())) return;
         if (_view === 'proj' && window._projStatus) { _rows = []; _notes = []; return window._projStatus.paint(page, projCtx()); }
@@ -946,20 +946,34 @@
     }
     window._pboardPaint = paint;
 
-    function paintView() {
-        var b = document.getElementById('pb-view'); if (!b) return;
-        b.textContent = (_view === 'proj' ? '📊 ' + T('프로젝트 현황', 'Projects') : '📋 ' + T('내 할 일', 'My work')) + ' ▾';
+    // 🚦 [2026-12-15 사용자 "개인 업무와 거리가 있으니 사이드바 하단으로"] 프로젝트 현황은 사이드바 아래 메뉴로 들어온다.
+    //    화면은 상황판 자리를 그대로 쓰고(범위·기간·사람 고르기), 제목과 사이드바 강조만 바꾼다
+    function setView(v) {
+        _view = v === 'proj' ? 'proj' : 'mine';
+        try { localStorage.setItem(VIEW_KEY, _view); } catch (e) { /* 기억만 못 한다 */ }
     }
-    window._pboardView = function (ev, el) {
-        if (ev) ev.stopPropagation();
+    window._pboardSetView = setView;
+    window.openProjectStatus = function () {
         closePickList(); closePop();
-        if (!window._pickDropdown) return;
-        window._pickDropdown(null, el, [{ id: 'mine', label: T('내 할 일', 'My work') }, { id: 'proj', label: T('프로젝트 현황', 'Projects') }], _view, function (id) {
-            _view = id === 'proj' ? 'proj' : 'mine';
-            try { localStorage.setItem(VIEW_KEY, _view); } catch (e) { /* 기억만 못 한다 */ }
-            paint();
-        });
+        setView('proj');
+        window.switchTab('planner');
     };
+    function syncView() {
+        var proj = _view === 'proj';
+        var menu = document.getElementById('rpt-view-toggle-planner'), title = document.getElementById('pj-title');
+        if (menu) menu.style.display = proj ? 'none' : 'flex';
+        if (title) title.style.display = proj ? '' : 'none';
+        var mine = document.querySelector('#app-sidebar .sb-item[data-tab="projstatus"]');
+        if (!mine) return;
+        var on = proj && isActive();
+        var was = mine.classList.contains('active');
+        mine.classList.toggle('active', on);
+        var planner = document.querySelector('#app-sidebar .sb-item[data-tab="weekly"]');
+        if (planner && on) planner.classList.remove('active');
+        if (planner && !on && was && isActive()) planner.classList.add('active');
+        if (on !== was && window._sbSubRefresh) window._sbSubRefresh();   // 플래너 하위 메뉴는 그 항목이 꺼지면 접는다
+    }
+
     /** 프로젝트 현황(js/116)에 주는 것 — 읽은 자료와 '그 자리로 가기' */
     function projCtx() {
         var who = S.who, mineProj = {};
@@ -1090,7 +1104,7 @@
     function rememberCards(v) { try { localStorage.setItem(CARDS_KEY, v); } catch (e) { /* 기억만 못 한다 */ } }
     function autoCards() {
         var main = document.getElementById('app-main');
-        if (!main || !isActive() || !window.wbOpen || cardsOpen() || cardsClosedByUser()) return;
+        if (!main || !isActive() || _view === 'proj' || !window.wbOpen || cardsOpen() || cardsClosedByUser()) return;
         if (main.clientWidth < C.cardsAutoMin) return;
         _quiet = true;
         Promise.resolve(window.wbOpen()).then(function () { if (S.who && window._wbWho) return window._wbWho(S.who); }).catch(function (e) { console.warn('[planner-board]', e); });
@@ -1134,8 +1148,15 @@
             // 👤 노트를 새로 열 때 담당자 거르기 = 상황판의 사람(2026-12-14 사용자 요청)
             if (tabName === 'daily' && activeName() !== 'daily') defaultWho();
             var r = _sw.apply(this, arguments);
-            try { leaveCards(tabName); syncSplit(true); if (tabName === 'planner') { window.plannerBoardOnShown(); autoCards(); } else if (isSplit()) paint(); }
-            catch (e) { console.warn('[planner-board]', e); }
+            try {
+                leaveCards(tabName); syncSplit(true);
+                if (tabName === 'planner') {
+                    // 프로젝트 현황엔 저절로 연 이슈 카드 창을 두지 않는다(내 것이라서)
+                    if (_view === 'proj' && _wbHere && _wbAuto && cardsOpen()) { _quiet = true; window.wbClose(); _quiet = false; }
+                    window.plannerBoardOnShown(); autoCards();
+                } else if (isSplit()) paint();
+                syncView();
+            } catch (e) { console.warn('[planner-board]', e); }
             return r;
         };
     }

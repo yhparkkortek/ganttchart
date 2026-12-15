@@ -146,6 +146,7 @@
         gantt:       { icon: '📊', ti: 'timeline', ko: '간트차트',      en: 'Gantt chart' },
         calendar:    { icon: '📅', ti: 'calendar', ko: '캘린더',        en: 'Calendar' },
         planner:     { icon: '🗂', ti: 'layout-dashboard', ko: '상황판',        en: 'Board' },
+        projstatus:  { icon: '🚦', ti: 'traffic-lights',     ko: '프로젝트 현황', en: 'Project status' },
         weekly:      { icon: '📋', ti: 'clipboard-list', ko: '주간 정리',     en: 'Weekly' },
         daily:       { icon: '📔', ti: 'notebook', ko: '일일 노트',     en: 'Daily Notes' },
         psummary:    { icon: '📑', ti: 'report-analytics', ko: '프로젝트 리뷰', en: 'Project Review' },
@@ -600,6 +601,9 @@
                 window._ddReorder.order(g.key, els, function (el) { return el.getAttribute(g.attr); })
                     .forEach(function (el) { box.insertBefore(el, anchor); });
             }
+            // 순서를 저장한 뒤에 생긴 '프로젝트 현황' 은 맨 끝이 아니라 묶음 맨 위에
+            var ps = box.querySelector('[data-tab="projstatus"]');
+            if (ps && String(localStorage.getItem(g.key) || '').indexOf('projstatus') < 0 && box.firstElementChild !== ps) box.insertBefore(ps, box.firstElementChild);
             window._ddReorder.init(box, g.key, g.attr, g.cls, g.opts);
         } catch (e) { /* 순서만 — 메뉴 동작은 그대로 */ }
     });

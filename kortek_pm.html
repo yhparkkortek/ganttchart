@@ -156,6 +156,7 @@
     <!-- 🏷 [2026-11-30 사용자 요청] 사이드바 맨 아래 버전 표시 — 글자는 js/23 APP_VERSION + 가장 최근 스크립트 날짜(빌드) -->
     <!-- 📒 [2026-12-04 사용자 요청] 프로젝트 목록은 성격이 다른 메뉴라 맨 아래(VER 위)에 따로 — 위 메뉴와 따로 이 묶음 안에서만 끌어서 순서를 바꾼다(js/23, 2026-12-09 주소록도 여기로) -->
     <div class="sb-nav-bottom" id="sb-nav-bottom">
+        <div class="sb-item" data-tab="projstatus" onclick="window.openProjectStatus && window.openProjectStatus()" title="프로젝트마다 상태등 · 다음 단계 · 막힌 것"><span class="sb-ico"><i class="ti ti-traffic-lights"></i></span><span class="sb-label">프로젝트 현황</span></div>
         <div class="sb-item" data-tab="projectlist" onclick="window.switchTab('projectlist')"><span class="sb-ico"><i class="ti ti-list-details"></i></span><span class="sb-label">프로젝트 목록</span></div>
         <div class="sb-item" data-tab="address" onclick="window.switchTab('address')"><span class="sb-ico"><i class="ti ti-address-book"></i></span><span class="sb-label">주소록</span></div>
     </div>
@@ -1955,6 +1956,7 @@
 <div id="tab-planner" class="tab-panel">
     <div class="concept-tab-wrap">
         <div class="concept-header-box">
+            <span id="pj-title" style="display:none; font-size:15px; font-weight:bold; color:var(--modal-hdr-text, #2c5f8a); white-space:nowrap;"><span data-page-title="projstatus"><i class="ti ti-traffic-lights page-title-ico" aria-hidden="true"></i> 프로젝트 현황</span></span>
             <div id="rpt-view-toggle-planner" style="position:relative; display:flex; align-items:center; flex-shrink:0;">
                 <button id="rpt-view-trigger-planner" style="display:flex; align-items:center; gap:4px; font-size:15px; font-weight:bold; cursor:pointer; color:#2c5f8a; background:none; border:none; padding:0; margin:0; user-select:none;" onclick="window._toggleReportViewDropdown(event, 'planner')" title="업무 플래너 화면 고르기 — 상황판 · 일일 노트 · 주간 정리 · 캘린더 · 프로젝트 리뷰 · 이슈 카드">
                     <span data-page-title="planner"><i class="ti ti-layout-dashboard page-title-ico" aria-hidden="true"></i> 상황판</span><span style="font-size:11px;">▾</span></button>
@@ -1962,7 +1964,6 @@
             </div>
             <span style="display:inline-block; width:1px; height:16px; background:#ddd; margin:0 12px;"></span>
             <button type="button" id="pb-who" class="unit-cycle-btn" onclick="window._pboardPick(event, this)" title="누구의 상황판을 볼까">👤 나 ▾</button>
-            <button type="button" id="pb-view" class="unit-cycle-btn" onclick="window._pboardView(event, this)" title="내 할 일을 볼까, 프로젝트 현황을 볼까" style="margin-left:6px;">📋 내 할 일 ▾</button>
             <button type="button" id="pb-scope" class="unit-cycle-btn" onclick="window._pboardScope(event, this)" title="어느 프로젝트를 볼까" style="margin-left:6px;">📁 모든 프로젝트 ▾</button>
             <button type="button" id="pb-period" class="unit-cycle-btn" onclick="window._pboardPeriod(event, this)" title="언제를 볼까 — 기간·개발 구간" style="margin-left:6px;">📅 이번 주 ▾</button>
             <span id="pb-date-label" style="font-size:13px; font-weight:bold; color:#444; margin-left:8px;"></span>
@@ -2765,7 +2766,7 @@
 <script src="js/22h-brief-mc-common-1.js?v=20261209mcn"></script>
 <script src="js/22i-brief-mc-common-2.js?v=20261209vsdd"></script>
 
-<script src="js/23-sidebar-tabs.js?v=20261214pl2"></script>
+<script src="js/23-sidebar-tabs.js?v=20261215ps1"></script>
 
 <script src="js/24-calendar-tab.js?v=20261214pl4"></script>
 
@@ -2821,7 +2822,7 @@
     <script src="js/60-telegram-qa-bridge.js?v=20261211tg2"></script>
     <script src="js/61-mail-evidence.js?v=20261125a1"></script>
     <script src="js/62-period-summary.js?v=20261202st"></script>
-    <script src="js/78-report-tabs.js?v=20261214plj"></script>
+    <script src="js/78-report-tabs.js?v=20261215ps1"></script>
     <script src="js/79-fact-table.js?v=2026120203wb"></script>
     <script src="js/80-report-row-ops.js?v=20261214plv"></script>
     <script src="js/81-fact-dup.js?v=2026113053a"></script>
@@ -2861,7 +2862,7 @@
     <script src="js/96-field-undo.js?v=2026120496fu"></script>
     <script src="js/97-dxf-view.js?v=2026120797g"></script>
     <script src="js/98-start-similar.js?v=20261209ss3"></script>
-    <script src="js/99-qa-gantt-dates.js?v=20261215b4"></script>
+    <script src="js/99-qa-gantt-dates.js?v=20261215b2"></script>
     <script src="js/101-qa-visuals.js?v=20261215a3"></script>
     <script src="js/100-gantt-foreign-cleanup.js?v=20261211ck1"></script>
     <!-- 🧩 블록 다이어그램 그리기(js/67 뒤) -->
@@ -2873,11 +2874,11 @@
     <!-- 🖨 Document 인쇄 쪽 미리보기·쪽 맞추기(js/67·04f 뒤) -->
     <script src="js/107-doc-print-fit.js?v=20261209pg1"></script>
     <script src="js/108-qa-app-search.js?v=20261214p2"></script>
-    <script src="js/109-qa-followup.js?v=20261215b4"></script>
+    <script src="js/109-qa-followup.js?v=20261215b3"></script>
     <script src="js/110-eval-replay.js?v=20261214b2"></script>
     <script src="js/111-insa-guide.js?v=20261214d1"></script>
     <script src="js/116-project-status.js?v=20261214pj1"></script>
-    <script src="js/112-planner-board.js?v=20261214pj1"></script>
+    <script src="js/112-planner-board.js?v=20261215ps1"></script>
     <script src="js/113-calendar-notes.js?v=20261214pl4"></script>
     <script src="js/114-weekly-extra.js?v=20261214pl5"></script>
     <script src="js/115-pcb-viewer.js?v=20261215pcb7"></script>

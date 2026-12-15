@@ -558,12 +558,15 @@ f.onload = async function () {
     W.dailyLoadDay = async function (d) { var o = await W.dailyLoad(d, 'kim2'); return o ? [o] : []; };
     W.localStorage.removeItem('gantt_pstatus_ai_v1');
     W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.wbClose(); W.switchTab('planner'); await sleep(900);
-    $('#pb-view').click(); await sleep(300);
-    var vm2 = D.getElementById('pick-dd-pop'); [].slice.call(vm2.children).filter(function (x) { return x.textContent.indexOf('프로젝트 현황') >= 0; })[0].click(); await sleep(300);
+    var psItem = function () { return D.querySelector('#app-sidebar .sb-item[data-tab="projstatus"]'); };
+    var plItem = function () { return D.querySelector('#app-sidebar .sb-item[data-tab="weekly"]'); };
+    chk(!D.getElementById('pb-view') && psItem() && psItem().parentNode.id === 'sb-nav-bottom' && psItem().nextElementSibling.getAttribute('data-tab') === 'projectlist', '사이드바 아래 묶음, 프로젝트 목록 위 — 상황판의 보기 고르기는 없앰');
+    psItem().click(); await sleep(600);
+    chk(psItem().classList.contains('active') && !plItem().classList.contains('active') && D.getElementById('pj-title').getClientRects().length > 0 && !D.getElementById('rpt-view-toggle-planner').getClientRects().length, '제목·사이드바 강조가 프로젝트 현황');
     await W.plannerBoardRefresh(); await sleep(1500);
     var pjc = function (name) { return [].slice.call(D.querySelectorAll('.pj-card')).filter(function (c) { return c.querySelector('.pj-name').textContent === name; })[0]; };
     var A = pjc('LNW_ALPHA_27.0'), B = pjc('ZIT_BETA_32.0');
-    chk(txt('#pb-view') === '프로젝트 현황 ▾' && D.querySelectorAll('.pj-card').length === 2 && !D.querySelector('.pb-grid'), '보기 전환 — 프로젝트당 한 장');
+    chk(/프로젝트 현황/.test(txt('#pj-title')) && D.querySelectorAll('.pj-card').length === 2 && !D.querySelector('.pb-grid'), '프로젝트 현황 — 프로젝트당 한 장');
     chk(!!A && A.classList.contains('pj-red') && /ES D-12/.test(A.textContent) && /막힘 1/.test(A.textContent) && /결정 필요 1/.test(A.textContent), '막힌 업무가 있으면 빨강·다음 단계 D-n — ' + (A && A.textContent.replace(/\s+/g, ' ').slice(0, 90)));
     chk(!!B && B.classList.contains('pj-red') && /다음 단계 날짜 없음/.test(B.textContent) && /막힘 1/.test(B.textContent), '팀원 노트의 막힌 일도 막힘 — ' + (B && B.textContent.replace(/\s+/g, ' ').slice(0, 90)));
     chk(D.querySelectorAll('.pj-bar .pj-sum').length === 4 && /막힘 있음 2/.test(txt('.pj-bar')), '맨 위 상태등 개수 — ' + txt('.pj-bar'));
@@ -607,9 +610,9 @@ f.onload = async function () {
       document.getElementById('out').style.display = 'none'; return;
     }
     W.switchTab('planner'); await sleep(700);
-    $('#pb-view').click(); await sleep(300);
-    var vm3 = D.getElementById('pick-dd-pop'); [].slice.call(vm3.children).filter(function (x) { return x.textContent.indexOf('내 할 일') >= 0; })[0].click(); await sleep(500);
-    chk(!!D.querySelector('.pb-grid') && !D.querySelector('.pj-card') && W.localStorage.getItem('gantt_pb_view_v1') === 'mine', '내 할 일로 돌아옴');
+    chk(psItem().classList.contains('active') && !plItem().classList.contains('active'), '창을 열었다 닫아도 프로젝트 현황 그대로');
+    plItem().click(); await sleep(700);
+    chk(!!D.querySelector('.pb-grid') && !D.querySelector('.pj-card') && W.localStorage.getItem('gantt_pb_view_v1') === 'mine' && plItem().classList.contains('active') && !psItem().classList.contains('active') && !!D.getElementById('rpt-view-toggle-planner').getClientRects().length, '업무 플래너를 누르면 내 상황판');
     proj['LNW_ALPHA_27.0'].length = keepA; W.localStorage.removeItem('gantt_pstatus_ai_v1'); W._projStatus._reset();
     W.dailyLoad = pk.load; W.dailyLoadMonth = pk.month; W.dailyLoadDay = pk.day; W.callAiBackend = pk.ai; W.getActiveAiKey = pk.key; W._extractGanttQaAiText = pk.ex; W._aiJumpToRow = pk.jump; W.executeLoadFile = pk.exec; W._listProjectFiles = pk.list; W.globalData = pk.gd; W._sheets = pk.sheets;
     await W.plannerBoardRefresh(); await sleep(500);

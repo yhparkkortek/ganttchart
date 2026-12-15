@@ -48,7 +48,7 @@
         }
     }
     // 🏠 [2026-12-14 사용자 요청 "상황판 + 이슈 카드를 기본 보기로"] 마지막 화면 대신 늘 상황판(이슈 카드 창은 js/112 가 연다)
-    window._reportOpenLast = function () { window.switchTab(DEFAULT_VIEW); };
+    window._reportOpenLast = function () { if (window._pboardSetView) window._pboardSetView('mine'); window.switchTab(DEFAULT_VIEW); };
 
     // ── 메뉴 정의 — 헤더 드롭다운과 사이드바 하위 메뉴(js/93)가 같은 것을 쓴다 ──
     var planner = window._planner = {
@@ -58,7 +58,7 @@
             return window._pageTitleHtml ? window._pageTitleHtml(k) : k;
         },
         current: function () { var t = activeTab(); return VIEWS.indexOf(t) >= 0 ? t : ''; },
-        pick: function (k) { if (k === CARDS) { if (window.wbOpen) window.wbOpen(); } else window.switchTab(k); }
+        pick: function (k) { if (k === CARDS) { if (window.wbOpen) window.wbOpen(); } else { if (k === DEFAULT_VIEW && window._pboardSetView) window._pboardSetView('mine'); window.switchTab(k); } }
     };
 
     /** 플래너의 어느 화면이 열려 있어도 '업무 플래너' 항목이 켜져 있어야 한다. */
