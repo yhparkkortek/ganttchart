@@ -71,6 +71,7 @@ def follow(a, asked, used):
     for kind, rx, says in NEXT:
         m = re.search(rx, head, re.M)
         if not m: continue
+        if kind == 'mails' and '전자결재' in a: continue      # 결재 문서 내용을 물으면 앱이 그룹웨어 화면을 옮긴다 — 사람이 쓰는 화면이라 안 묻는다
         v = m.group(1) if m.groups() else ''
         for s in says:
             if '{0}' in s and sum(x.endswith(s.replace('{0}', '')) for x in asked) >= 3: continue   # 같은 꼴은 통틀어 3번까지
