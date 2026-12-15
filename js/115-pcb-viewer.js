@@ -18,7 +18,12 @@
         types: ['adbd', 'convbd', 'touchctrl'],   // 헤더 단추를 다는 구분(보드류)
         maxPx: 2400,                               // SVG 긴 변(px)
         arcSeg: 64,                                // 원호 한 바퀴 조각 수
-        zoomMax: 40
+        zoomMax: 40,
+        // 🟩 실물 보기 — tracespace pcb-stackup v4(MIT, 작가가 개발 중단 선언 — v4 는 남겨 둠) 브라우저 판을 누를 때만 불러온다.
+        //    레이어 종류는 우리 분류를 넘긴다(그쪽 이름 추측은 사내 옛 PADS 거버를 전혀 못 가렸다 — 2026-12-15 실측).
+        //    외곽 레이어가 없으면 그쪽은 도면 테두리까지 판으로 그려 엉터리가 되므로 단추를 안 띄운다.
+        stackupUrl: 'https://unpkg.com/pcb-stackup@4.2.8/dist/pcb-stackup.min.js',
+        stackupColor: { fr4: '#4d542f', cu: '#c3925a', cf: '#cfb069', sm: '#1d5a23', ss: '#f4f4f4', sp: '#999', out: '#000' }
     };
     // 거버 레이어 종류 — 파일 이름(확장자·KiCad/Altium 이름) 또는 X2 FileFunction 으로 정한다. 색은 PCB 뷰어 관례(검은 바탕).
     // ⚠️ 사내(코텍) PADS 거버 이름(실측 NAS 아트워크): tp/bp = 패턴(동박) · ts/bs = 솔더(마스크) · tm/bm = 마킹(실크) ·
@@ -59,6 +64,8 @@
         { k: 'inner',   re: /\.(ly\d+|in\d+)$|internalplane\d+\.ger$|in(ner)?\d+[._]cu/i },
         { k: 'outline', re: /\.(dim|mil|fab)$|boardoutline|(^|[\/_. -])profile|mechanical ?\d+/i }
     ];
+    var STACK_TYPE = { tcu: ['top', 'copper'], bcu: ['bottom', 'copper'], inner: ['inner', 'copper'], tmask: ['top', 'soldermask'], bmask: ['bottom', 'soldermask'],
+        tsilk: ['top', 'silkscreen'], bsilk: ['bottom', 'silkscreen'], tpaste: ['top', 'solderpaste'], bpaste: ['bottom', 'solderpaste'], outline: ['all', 'outline'], drill: ['all', 'drill'] };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
     var _esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
     var f4 = function (v) { return (Math.round(v * 1e4) / 1e4).toString(); };
@@ -265,7 +272,7 @@
                 prims.push({ t: 'path', pts: [[x0, y0], [x, y]], w: dd }); ext(x0, y0, r); ext(x, y, r);
             } else { prims.push({ t: 'flash', x: x, y: y, a: { t: 'C', p: [dd] }, hole: true }); ext(x, y, r); }
         });
-        return { prims: prims, bbox: [minX, minY, maxX, maxY], fn: 'Plated', skipped: {}, tools: tv.length, unit: unit };
+        return { prims: prims, bbox: [minX, minY, maxX, maxY], fn: 'Plated', skipped: {}, tools: tv.length, unit: unit, lz: !!lz, places: [I, D] };
     };
 
     // ───────────────────────── PADS ASCII ─────────────────────────
@@ -734,7 +741,7 @@
             return res;
         }
         if (!gerb.length) throw new Error(natives.length ? _t('브라우저가 읽을 수 없는 원본 형식입니다 — 🖥 열기로 연결 프로그램에서 보세요: ', 'Native format — open it in its own app: ') + natives.join(', ') : _t('그릴 수 있는 회로·PCB 파일이 없습니다', 'No drawable circuit/PCB file'));
-        var ls2 = [], skipped = {};
+        var ls2 = [], skipped = {}, stack = [];
         var artNo = function (n) { var m = /(^|[\/_ .-])art(\d+)\.(pho|gbr|ger)$/i.exec(n); return m ? +m[2] : 0; };
         var artMax = 0; gerb.forEach(function (g) { artMax = Math.max(artMax, artNo(g.it.name)); });
         var KBY = {}; LAYER_KINDS.forEach(function (k) { KBY[k.k] = k; });
@@ -747,11 +754,13 @@
                 ls2.push({ name: _t(lk.ko, lk.en) + ' · ' + g.it.name, kind: lk.k, color: lk.c, op: lk.op || 0.85, prims: r.prims, bbox: r.bbox, z: lk.z, off: !!lk.off, copper: /^(tcu|bcu|inner)$/.test(lk.k),
                     side: /^t(cu|silk|mask|paste)$|^assy$/.test(lk.k) ? 't' : /^b(cu|silk|mask|paste)$/.test(lk.k) ? 'b' : '', minor: /paste|padmst|assy|drilldwg/.test(lk.k) });
                 Object.keys(r.skipped || {}).forEach(function (k) { skipped[k] = (skipped[k] || 0) + r.skipped[k]; });
+                var st = STACK_TYPE[lk.k];   // 🟩 실물 보기에 넘길 것 — 우리 분류 + 드릴 읽는 법
+                if (st) stack.push({ filename: g.it.name, gerber: g.text, side: st[0], type: st[1], options: g.kind === 'drill' ? { units: r.unit === 'in' ? 'in' : 'mm', zero: r.lz ? 'T' : 'L', places: r.places } : undefined });
             } catch (e) { skipped[g.it.name] = e.message; }
         });
         ls2.sort(function (a, b) { return a.z - b.z; });
         var con = connectivity(ls2);
-        var info = { src: 'gerber', connectivity: con, parts: null, nets: null };
+        var info = { src: 'gerber', connectivity: con, parts: null, nets: null, stack: stack.some(function (s) { return s.type === 'outline'; }) ? stack : null };
         if (pnp) {
             var pt = { name: _t('부품 위치(좌표 파일) 윗면', 'Parts (P&P) top'), color: '#ffd43b', op: 0.95, prims: [], bbox: null, z: 11, side: 't' }, pb = { name: _t('부품 위치(좌표 파일) 아랫면', 'Parts (P&P) bottom'), color: '#74c0fc', op: 0.95, prims: [], bbox: null, z: 11, off: true, side: 'b' };
             Object.keys(pnp.parts).forEach(function (rf) { var q = pnp.parts[rf]; (q.side === 'bottom' ? pb : pt).prims.push({ t: 'mark', x: q.x, y: q.y, txt: rf, ref: rf }); });
@@ -770,6 +779,30 @@
 
     // ───────────────────────── 고르기(넷·부품) — js/94 가 부른다 ─────────────────────────
     // x,y = 도면 좌표(mm), tol = 화면 몇 px 에 해당하는 mm. off = 꺼진 레이어 번호 {li:1}.
+    // 🟩 실물 보기 — { top, bottom } SVG 글. 라이브러리는 처음 부를 때 한 번 불러온다(못 받으면 이유와 함께 실패).
+    var _stackLoad = null;
+    var stackLib = function () {
+        if (window.pcbStackup) return Promise.resolve(window.pcbStackup);
+        if (_stackLoad) return _stackLoad;
+        _stackLoad = new Promise(function (ok, no) {
+            var s = document.createElement('script'); s.src = P.stackupUrl; s.async = true;
+            s.onload = function () { window.pcbStackup ? ok(window.pcbStackup) : no(new Error('pcb-stackup')); };
+            s.onerror = function () { _stackLoad = null; no(new Error(_t('실물 보기 도구(tracespace)를 받지 못했습니다 — 인터넷 연결을 확인하세요', 'Could not load tracespace (offline?)'))); };
+            document.head.appendChild(s);
+        });
+        return _stackLoad;
+    };
+    window._pcbRealistic = function (info) {
+        if (!info || !info.stack) return Promise.reject(new Error(_t('외곽 레이어가 있는 거버만 실물로 볼 수 있습니다', 'Needs a gerber set with an outline layer')));
+        if (info._real) return Promise.resolve(info._real);
+        return stackLib().then(function (fn) {
+            return new Promise(function (ok, no) {
+                var layers = info.stack.map(function (s) { var o = { filename: s.filename, gerber: s.gerber, side: s.side, type: s.type }; if (s.options) o.options = s.options; return o; });
+                var r = fn(layers, { useOutline: true, color: P.stackupColor }, function (err, st) { if (err) no(err); else ok(info._real = { top: st.top.svg, bottom: st.bottom.svg }); });
+                if (r && typeof r.then === 'function') r.then(function (st) { ok(info._real = { top: st.top.svg, bottom: st.bottom.svg }); }, no);
+            });
+        });
+    };
     window._pcbPick = function (info, x, y, tol, off) {
         if (!info || !info.hits) return null;
         var best = null;

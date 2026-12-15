@@ -111,6 +111,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     // ── 윗면만 / 아랫면만 / 양면 (InteractiveHtmlBom 앞·뒤 보기) ──
     var sideBtn = function (s) { return D.querySelector('#bp-right [data-bp-act="pcb-side"][data-side="' + s + '"]'); };
     ok(!!sideBtn('t') && !!sideBtn('b') && !!sideBtn('all'), '윗면·아랫면·양면 단추');
+    ok(!D.querySelector('#bp-right [data-bp-act="pcb-real"]'), 'PADS 자료엔 실물 보기 없음(거버 전용)');
     sideBtn('b').click(); await sleep(250);
     var offB = W._bpPartState().pl.sheets.filter(function (s) { return s.id === W._bpPartState().pl.active; })[0].layersOff || {};
     var LG = I.measGeo().layers;
@@ -139,6 +140,26 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var q2 = D.getElementById('bp-pcb-q'); q2.value = 'R1';
     q2.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(200);
     ok(/R1/.test(D.getElementById('bp-pcbsel').textContent) && W._bpPcbInfo().parts.R1.pins['2'].net === 'GND', '좌표 파일 부품 R1 + 넷리스트 핀');
+    // ── 🟩 실물 보기(tracespace) — 라이브러리 경계만 가짜(?realstack 이면 진짜를 내려받아 그린다) ──
+    var stackCalls = [];
+    if (!/realstack/.test(location.search)) W.pcbStackup = function (layers, opts, cb) { stackCalls.push(layers); setTimeout(function () { cb(null, { top: { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect width="10" height="5" fill="#1d5a23"/></svg>' }, bottom: { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect width="10" height="5" fill="#2a4"/></svg>' } }); }, 10); };
+    var rb = D.querySelector('#bp-right [data-bp-act="pcb-real"]');
+    ok(!!rb, '거버(외곽 있음)에 🟩 실물 보기 단추');
+    rb.click();
+    var rdone = await until(function () { var im = D.getElementById('bp-real-img'); return im && im.naturalWidth > 0; }, 20000);
+    ok(D.querySelector('#bp-right [data-bp-act="pcb-real"]').getAttribute('style') !== rb.getAttribute('style'), '실물 보기 단추가 눌린 모양');
+    ok(rdone && D.getElementById('bp-canvas').style.display === 'none', '실물 그림이 도면 자리에 — ' + (D.getElementById('bp-real-body') || {}).textContent);
+    if (stackCalls.length) {
+      var L = stackCalls[0], ty = function (n) { var x = L.filter(function (l) { return l.filename === n; })[0]; return x ? x.side + ':' + x.type : '-'; };
+      ok(ty('board-F_Cu.gbr') === 'top:copper' && ty('board.gbl') === 'bottom:copper' && ty('board.gko') === 'all:outline' && ty('board-F_SilkS.gbr') === 'top:silkscreen', '우리 레이어 분류를 넘김');
+      var dr = L.filter(function (l) { return l.type === 'drill'; })[0];
+      ok(dr && dr.options && dr.options.units === 'mm' && dr.options.places, '드릴은 읽는 법(단위·자리)까지 넘김 — ' + JSON.stringify(dr && dr.options));
+      ok(!L.some(function (l) { return /Pick Place|\.NET$/.test(l.filename); }), '좌표 파일·넷리스트는 안 넘김');
+    }
+    D.querySelector('#bp-real [data-bp-act="pcb-real-side"][data-side="bottom"]').click(); await sleep(200);
+    ok(!!D.getElementById('bp-real-img') && /blob:/.test(D.getElementById('bp-real-img').src), '아랫면 전환');
+    D.querySelector('#bp-real [data-bp-act="pcb-real"]').click(); await sleep(150);
+    ok(!D.getElementById('bp-real') && D.getElementById('bp-canvas').style.display !== 'none', '✕ 도면 보기로 돌아옴');
     // ── 이진 .pcb ──
     var pz = W._bpPartState().pl.sheets.filter(function (s) { return /\.pcb$/i.test(s.file.orig); })[0];
     ok(pz && pz.kind === 'cad', '.pcb = 연결 프로그램 자료');

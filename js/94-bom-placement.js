@@ -677,6 +677,7 @@
             + ((_geo[k] && _geo[k].layers || []).some(function (L) { return L.side; }) ? ['t', 'b', 'all'].map(function (s) {
                 return '<button data-bp-act="pcb-side" data-side="' + s + '" title="' + _esc(_t('면이 있는 레이어(동박·실크·마스크·부품)를 이 면만 켭니다', 'Show this side\'s layers only')) + '" style="' + PILL(sh.pcbSide === s) + '">' + _esc(s === 't' ? _t('윗면', 'Top') : s === 'b' ? _t('아랫면', 'Bottom') : _t('양면', 'Both')) + '</button>';
             }).join('') : '')
+            + (info.stack ? '<button data-bp-act="pcb-real" title="' + _esc(_t('실제 보드처럼 보기(녹색 마스크·실크·패드) — tracespace(MIT) 를 처음 누를 때 불러옵니다', 'Realistic board render (tracespace)')) + '" style="' + PILL(!!(ST.real && ST.real.sid === sh.id)) + '">🟩 ' + _esc(_t('실물 보기', 'Realistic')) + '</button>' : '')
             + (info.parts ? '<button data-bp-act="pcb-autopin" title="' + _esc(_t('BOM 설치지점(R1, C3…)을 도면의 부품 위치에 맞춰 코드 핀을 한 번에 찍습니다', 'Place BOM code pins at the install-point parts')) + '" style="' + BTN() + '">🎯 ' + _esc(_t('설치지점으로 핀', 'Pins from install pts')) + '</button>' : '')
             + '<span id="bp-pcbsel" style="font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;"></span></div>';
     };
@@ -1953,6 +1954,38 @@
         drawFind();
         sbarWatch();
         chipBtnSync();
+        realPaint();
+    };
+    // 🟩 실물 보기(js/115 _pcbRealistic — tracespace) — 도면 대신 실제 보드처럼(녹색 마스크·실크·금빛 패드). 핀·고르기는 도면 보기에서.
+    var realBlob = {};
+    var realPaint = function () {
+        var sh = activeSheet(), stg = document.getElementById('bp-stage'), cv = document.getElementById('bp-canvas');
+        var on = ST.real && sh && ST.real.sid === sh.id && sh.kind === 'pcb' && sh.file;
+        if (!stg) return;
+        var old = document.getElementById('bp-real'); if (old && !on) old.remove();
+        if (cv) cv.style.display = on ? 'none' : '';
+        if (!on) return;
+        var k = fkey(sh.file), info = _pcbInfo[k], side = ST.real.side || 'top';
+        var box = old || document.createElement('div');
+        box.id = 'bp-real';
+        box.style.cssText = 'height:100%; min-height:300px; display:flex; flex-direction:column; background:#222; border-radius:6px; overflow:hidden;';
+        var bar = '<div style="display:flex; gap:4px; align-items:center; padding:6px 8px; background:#2b2b2b; color:#ddd; font-size:11.5px;">'
+            + ['top', 'bottom'].map(function (s) { return '<button data-bp-act="pcb-real-side" data-side="' + s + '" style="' + PILL(side === s) + '">' + _esc(s === 'top' ? _t('윗면', 'Top') : _t('아랫면(뒤집어 본 모습)', 'Bottom (flipped)')) + '</button>'; }).join('')
+            + '<span style="flex:1; color:#aaa; margin-left:6px;">' + _esc(_t('실물 보기 · tracespace(MIT) — 핀 찍기·넷 고르기는 도면 보기에서', 'Realistic view · tracespace (MIT)')) + '</span>'
+            + '<button data-bp-act="pcb-real" style="' + BTN() + '">✕ ' + _esc(_t('도면 보기', 'Drawing view')) + '</button></div>';
+        var body = '<div id="bp-real-body" style="flex:1; min-height:0; display:flex; align-items:center; justify-content:center; color:#bbb; font-size:12.5px;">';
+        var bk = k + '#' + side;
+        if (realBlob[bk]) body += '<img id="bp-real-img" src="' + realBlob[bk] + '" style="max-width:100%; max-height:100%; object-fit:contain;">';
+        else if (ST.real.err) body += '<span style="color:#ff8787;">' + _esc(ST.real.err) + '</span>';
+        else body += _esc(_t('실물 그림을 만드는 중…', 'Rendering…'));
+        box.innerHTML = bar + body + '</div>';
+        if (!old) stg.insertBefore(box, stg.firstChild);
+        if (!realBlob[bk] && !ST.real.err && !ST.real.busy && info) {
+            ST.real.busy = true;
+            window._pcbRealistic(info).then(function (r) {
+                ['top', 'bottom'].forEach(function (s) { realBlob[k + '#' + s] = URL.createObjectURL(new Blob([r[s]], { type: 'image/svg+xml' })); });
+            }, function (e) { if (ST.real) ST.real.err = (e && e.message) || String(e); }).then(function () { if (ST.real) ST.real.busy = false; realPaint(); });
+        }
     };
     // 📐 [2026-12-04 사용자 요청 "맞춤은 가로·세로 다 보고"] 그림 비율로 창 안에 통째로 들어가는 폭을 계산한다
     //    (전엔 폭 100% 만이라 세로로 긴 도면·넓은 창에선 아래가 잘렸다). 그림이 아직 안 왔으면 오면 다시.
@@ -2666,6 +2699,8 @@
         if (a === 'part-sap') { partSapBom(); return; }
         if (a === 'pcb-clear') { pcbSel = null; pcbRefresh(activeSheet()); return; }
         if (a === 'pcb-autopin') { pcbAutoPin(); return; }
+        if (a === 'pcb-real') { var shr = activeSheet(); ST.real = ST.real && shr && ST.real.sid === shr.id ? null : (shr ? { sid: shr.id, side: 'top' } : null); renderRight(); return; }
+        if (a === 'pcb-real-side') { if (ST.real && _actEl) { ST.real.side = _actEl.getAttribute('data-side'); realPaint(); } return; }
         if (a === 'pcb-side') { if (_actEl) layerSide(_actEl.getAttribute('data-side')); return; }
         if (EXT && /^(upload|auto|auto-add|auto-all|sheet-del)$/.test(a)) { roBlock(); return; }
         var d = data(), sh = activeSheet(d);
