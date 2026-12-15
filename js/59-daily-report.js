@@ -846,6 +846,10 @@
      * 🧹 훑어 둔 것을 전부 버린다 — **사람이 바뀌면**(js/64) 쓸 수 없는 결과다.
      * ⚠️ 안 버리면 앞사람 기준 목록이 그대로 보인다(오류는 안 난다 = 조용한 오답).
      */
+    /** 🔄 파일 하나의 훑은 결과만 버린다 — 저장 뒤에 색인의 `updated_at` 이 안 바뀔 수 있어서(js/112 가 부른다) */
+    window._dailyDropScan = function (fileName) {
+        Object.keys(_projCache).forEach(function (k) { if (k.indexOf('|' + fileName + '|') >= 0) delete _projCache[k]; });
+    };
     window._dailyResetScans = function () {
         _projCache = {};
         _other = { at: '', mine: [], others: [], done: 0, total: 0, kept: 0, busy: false, errs: [] };

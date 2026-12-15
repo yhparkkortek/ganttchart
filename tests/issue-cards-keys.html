@@ -103,9 +103,20 @@ f.onload = async function () {
     Q('#wb-bulk-new').click(); await sleep(1800); await flush();
     var c = card('신뢰성');
     chk(!!c && (c.keys || []).join() === '신뢰성' && (c.keyProjects || []).join() === 'PX', '카드에 키워드 "신뢰성" · 찾는 곳 PX — ' + JSON.stringify(c && [c.keys, c.keyProjects]));
-    chk(!!Q('#wb-keys [data-wb-key="신뢰성"]') && /찾는 곳: PX/.test(Q('#wb-keys').textContent), '위 줄에 [신뢰성 ✕] 칩과 찾는 곳');
+    chk(!!Q('#wb-keys [data-wb-key="신뢰성"]') && !!Q('#wb-projs [data-wb-pj="PX"]'), '위 줄에 [신뢰성 ✕] 칩, 프로젝트 줄에 PX');
     chk(rows() === '신뢰성 생략 검토,신뢰성 시험 시료', '업무 2건(다른 프로젝트의 신뢰성 업무는 안 섞인다) — ' + rows());
     chk(!!Q('#wb-body [data-wb-mail]'), '검색으로 만든 카드에도 원문 단추');
+    // 📁 프로젝트 고르기 — 담긴 업무의 프로젝트는 ✕ 없이, 고른 프로젝트는 키워드가 거기서도 찾는다
+    chk(!!Q('#wb-projs span[data-wb-pj="PX"]') && !Q('#wb-projs button[data-wb-pj="PX"]'), '프로젝트 줄에 담긴 업무의 PX(빼기 없음)');
+    Q('#wb-pj-add').click(); await sleep(300);
+    var opts = all('#pick-dd-pop [data-pick-dd]').map(function (x) { return x.textContent.replace(/\s+/g, ' ').trim(); });
+    var oi = opts.findIndex(function (t) { return !/✓|읽는 중/.test(t); });
+    chk(/✓ PX/.test(opts.join('|')) && oi >= 0 && Q('#pick-dd-pop').style.display === 'block', '[＋ 고르기] → 내 프로젝트 목록(✓ = 연결됨) — ' + opts.join(' | '));
+    var pj2 = opts[oi].split(' ')[0].trim(), before = rows();
+    all('#pick-dd-pop [data-pick-dd]')[oi].click(); await sleep(600); await flush();
+    chk((card('신뢰성').keyProjects || []).indexOf(pj2) >= 0 && !!Q('#wb-projs button[data-wb-pj="' + pj2 + '"]') && rows() !== before, '고르면 카드에 연결되고 그 프로젝트의 신뢰성 업무도 담긴다 — ' + pj2 + ' : ' + rows());
+    Q('#wb-projs button[data-wb-pj="' + pj2 + '"]').click(); await sleep(600); await flush();
+    chk((card('신뢰성').keyProjects || []).join() === 'PX' && rows() === before, '칩을 누르면 빠진다 — ' + rows());
     // 내일 메일이 배분됐다
     gd.push(mk('JIG 추가 회신', '[회신]\n[핵심내용] 신뢰성 지그 2세트 납기', 'u4', 12, true));
     gd.push(mk('무관 메일', '[회신]\n[핵심내용] 포장 도면 회신', 'u5', 13, true));
@@ -145,6 +156,15 @@ f.onload = async function () {
     chk(rows() === 'GABJO-14 추가,타 JIRA 대응', 'GABJO-1 은 GABJO-14 카드에 안 걸린다 · 새 메일은 쌓인다 — ' + rows());
     W._wbNew(); await sleep(300); W._wbField('title', 'one'); await addKey('GABJO-1'); await flush();
     chk(rows() === 'GABJO-1 회신', '반대로 GABJO-1 카드에 GABJO-14 가 안 걸린다 — ' + rows());
+
+    // 📁 새 카드는 열린 프로젝트에 기본 연결 · 다른 것을 처음 고르면 바뀐다(더하기가 아니라)
+    W._wbNew(); await sleep(400); W._wbField('title', '기본 연결'); await flush();
+    chk((card('기본 연결').keyProjects || []).join() === 'PX' && !!Q('#wb-projs button[data-wb-pj="PX"]'), '새 카드는 열린 프로젝트(PX)에 연결된 채 — ' + JSON.stringify(card('기본 연결').keyProjects));
+    var pick = async function (name) { Q('#wb-pj-add').click(); await sleep(300); all('#pick-dd-pop [data-pick-dd]').filter(function (x) { return x.textContent.indexOf(name) >= 0; })[0].click(); await sleep(500); await flush(); };
+    await pick('QX');
+    chk(card('기본 연결').keyProjects.join() === 'QX', '다른 프로젝트를 고르면 바뀐다 — ' + card('기본 연결').keyProjects.join());
+    await pick('PX');
+    chk(card('기본 연결').keyProjects.slice().sort().join() === 'PX,QX', '직접 고른 뒤에 또 고르면 더해진다 — ' + card('기본 연결').keyProjects.join());
 
     // ══ F. 옛 조건 카드 — 판정 그대로, 칩으로 지우기
     W._wbSelect('bOld'); await sleep(500);

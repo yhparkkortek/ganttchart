@@ -255,7 +255,7 @@
     }
     // 🔑 [2026-12-03 사용자 결정] 자동 담기 키워드 — b.keys 중 **하나라도** 든 업무가 저절로 들어온다(더할수록 넓어진다).
     //    한 키워드 안에 띄어 쓴 낱말은 모두 있어야 한다. 찾는 곳: 업무 이름·핵심내용·To do·막힌 일(6자리 숫자는 자재 코드도).
-    //    범위: 카드를 만든(담은) 업무의 프로젝트(b.keyProjects + 넣은 업무) — 고르는 칸은 없다.
+    //    범위: 카드를 만든(담은) 업무의 프로젝트(b.keyProjects + 넣은 업무) + '프로젝트' 줄에서 고른 것(2026-12-15).
     function hasKeys(b) { return !!(b && (b.keys || []).length); }
     function keyScope(b) {
         var o = {};
@@ -515,6 +515,32 @@
         var fix = (!_who && s.blocked && s.status === '진행') ? '<button onclick="window._wbField(\'status\', \'막힘\')" title="' + esc(T('상태를 막힘으로 — 보드의 맨 앞 칸에 올라간다', 'Mark as blocked')) + '" style="' + btnSt() + ' height:20px;">' + esc(T('막힘으로 표시', 'Mark blocked')) + '</button>' : '';
         return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' + chips.join('') + fix + '</div>';
     }
+    // 📁 [2026-12-15 사용자 "프로젝트 고르기 칸"] 이 카드의 프로젝트 — 고른 것은 keyProjects(키워드가 찾는 곳·상황판의 프로젝트 묶음),
+    //    담긴 업무의 프로젝트는 저절로(✕ 없음). 여러 개 가능, 목록은 내가 맡은 프로젝트 + 열린 프로젝트.
+    function projectRowHtml(b) {
+        var fixed = {};
+        (b.include || []).forEach(function (r) { fixed[r.p] = 1; });
+        var list = Object.keys(keyScope(b)).sort();
+        var chips = list.map(function (p, i) {
+            var c = chipColor('cust:' + p.split('_')[0]);
+            var st = 'display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 9px; border-radius:11px; font-size:11px; font-family:inherit; white-space:nowrap; background:' + c[0] + '; color:' + c[1] + '; border:1px solid ' + c[2] + ';';
+            return fixed[p]
+                ? '<span data-wb-pj="' + esc(p) + '" title="' + esc(T('이 프로젝트 업무가 담겨 있습니다', 'Tasks from this project are on the card')) + '" style="' + st + '">' + esc(p) + '</span>'
+                : '<button type="button" data-wb-pj="' + esc(p) + '" onclick="window._wbProjDrop(' + i + ')" title="' + esc(T('눌러서 이 프로젝트 빼기', 'Click to unlink')) + '" style="' + st + ' cursor:pointer;">' + esc(p) + ' ✕</button>';
+        }).join('');
+        return '<div id="wb-projs" style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
+            '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc(T('프로젝트', 'Project')) + '</span>' + chips +
+            '<button type="button" id="wb-pj-add" onclick="window._wbProjPick(event, this)" style="' + pill(false) + '">' + esc(T('＋ 고르기', '+ Choose')) + ' ▾</button>' +
+            (!list.length && (b.keys || []).length ? '<span style="font-size:11px; color:#c92a2a;">' + esc(T('프로젝트를 골라야 키워드로 찾습니다', 'Choose a project for the keywords')) + '</span>' : '') +
+            '</div>';
+    }
+    function projectChoices() {
+        var o = {}, add = function (p) { if (p) o[p] = 1; };
+        add(openProject());
+        Object.keys(_pjJira || {}).forEach(add);
+        (_tasks || []).forEach(function (t) { add(t.p); });
+        return Object.keys(o).sort();
+    }
     // 🔑 [2026-12-03 사용자 결정] 옛 '조건' 줄(찾을 말·프로젝트·구분·종류·기간)은 키워드 하나로 바꿨다.
     //    예전에 걸어 둔 조건은 판정을 그대로 두고, 눌러서 지울 수 있는 칩으로만 보인다.
     function ruleBarHtml(b) {
@@ -530,13 +556,11 @@
         if ((r.kinds || []).length) legacy.push(['kinds', T('종류 ', 'Kind ') + r.kinds.join('·')]);
         if (r.from || r.to) legacy.push(['period', T('기간 ', 'Period ') + (r.from || '') + '~' + (r.to || '')]);
         if ((r.stages || []).length) legacy.push(['stages', T('단계 ', 'Stage ') + r.stages.join('·')]);
-        var scope = Object.keys(keyScope(b));
         var small = 'font-size:11px; color:#888; white-space:nowrap;';
         return '<div id="wb-keys" style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
             '<span style="' + small + '" title="' + esc(T('키워드가 하나라도 든 업무가 저절로 들어온다(업무 이름·핵심내용·To do·막힌 일) — 아닌 것만 ✕', 'Tasks containing any keyword join by themselves')) + '">' + esc(T('자동 담기', 'Auto add')) + '</span>' +
             keys +
             '<input id="wb-key-in" placeholder="' + esc(T('＋ 키워드', '+ keyword')) + '" onchange="window._wbKeyAdd(this.value)" onkeydown="if(event.key===\'Enter\'){this.blur();}" title="' + esc(T('적고 Enter — 쉼표로 여러 개. 하나라도 맞으면 담긴다', 'Type and press Enter — any match joins')) + '" style="' + inpSt() + ' width:120px;">' +
-            ((b.keys || []).length && scope.length ? '<span data-wb-scope style="' + small + '" title="' + esc(scope.join('\n')) + '">' + esc(T('찾는 곳: ', 'in ') + scope[0] + (scope.length > 1 ? T(' 외 ' + (scope.length - 1), ' +' + (scope.length - 1)) : '')) + '</span>' : '') +
             (legacy.length ? '<span style="' + small + ' margin-left:8px;">' + esc(T('예전 조건', 'Old rule')) + '</span>' + legacy.map(function (x) {
                 return '<button data-wb-legacy="' + x[0] + '" onclick="window._wbRuleDrop(\'' + x[0] + '\')" title="' + esc(T('예전에 걸어 둔 조건 — 눌러서 지우기', 'Old condition — click to clear')) + '" style="' + pill(false) + '">' + esc(x[1]) + ' ✕</button>';
             }).join('') : '') +
@@ -1066,7 +1090,7 @@
         var mem = membersOf(b);
         var nNew = (b.seen || []).length ? mem.filter(function (m) { return (b.seen || []).indexOf(m.t.id) < 0; }).length : 0;
         // [2026-12-04 사용자 요청] 자동 담기 키워드는 제목 바로 아래, 요약(지금·의견)은 내용의 맨 위
-        var form = ruleBarHtml(b) + jiraRowHtml(b, mem);
+        var form = ruleBarHtml(b) + projectRowHtml(b) + jiraRowHtml(b, mem);
         if (_who) form = '<fieldset disabled style="border:0; padding:0; margin:0; min-width:0;">' + form + '</fieldset>';
         var tk = qTokens();
         var story = tk.length ? foundHtml(mem, tk) : storyHtml(b, mem);   // 먼저 그려야 '모두 펼쳐졌나'(_allOpen)를 안다
@@ -1215,6 +1239,9 @@
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
         var b = { id: newId(), title: '', ask: '', due: '', status: '진행', statusAt: new Date().toISOString(), rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
+        // 📁 [2026-12-15 사용자 "기본은 선택된 프로젝트"] 보드에서 거르는 프로젝트, 없으면 열린 프로젝트. 다른 것을 처음 고르면 바뀐다(pjAuto)
+        var dp = _boardProj || openProject();
+        if (dp) { b.keyProjects = [dp]; b.pjAuto = dp; }
         _doc.bundles.unshift(b); _sel = b.id; _linkFor = null; _board = false;
         saveSoon(); paint();
         var inp = document.getElementById('wb-title-in'); if (inp) inp.focus();
@@ -1258,6 +1285,33 @@
     window._wbKeyDrop = function (i) {
         if (_who) return; var b = cur(); if (!b || !(b.keys || [])[i]) return;
         b.keys.splice(i, 1); b.updatedAt = new Date().toISOString(); saveSoon(); paint();
+    };
+    window._wbProjPick = function (ev, el) {
+        if (_who || !window._pickDropdown) return; var b = cur(); if (!b) return;
+        if (!_tasks && !_scan.busy) collectTasks(false);
+        var on = keyScope(b), fixed = {}, open = openProject();
+        (b.include || []).forEach(function (r) { fixed[r.p] = 1; });
+        var items = projectChoices().map(function (p) {
+            return { id: p, label: (on[p] ? '✓ ' : '　') + p, sub: fixed[p] ? T('업무가 담겨 있음', 'has tasks') : p === open ? T('열린 프로젝트', 'open') : '' };
+        });
+        if (_scan.busy) items.push({ id: '', label: T('　다른 프로젝트 읽는 중…', '　Reading other projects…') });
+        if (!items.length) { toast('🎯 ' + T('고를 프로젝트가 없습니다 — 프로젝트를 먼저 열어 주세요', 'No project to choose'), 'info'); return; }
+        window._pickDropdown(ev, el, items, null, function (p) {
+            var x = cur(); if (!x || x.id !== b.id || !p) return;
+            var has = (x.keyProjects || []).indexOf(p) >= 0;
+            // 저절로 붙은 프로젝트만 있을 때 다른 것을 고르면 '바꾸기'(더하기가 아니라)
+            if (!has && x.pjAuto && (x.keyProjects || []).join() === x.pjAuto && !(x.include || []).length) x.keyProjects = [];
+            delete x.pjAuto;
+            if ((x.include || []).some(function (r) { return r.p === p; })) return;   // 담긴 업무의 프로젝트는 빼지 않는다
+            x.keyProjects = has ? x.keyProjects.filter(function (q) { return q !== p; }) : (x.keyProjects || []).concat([p]);
+            x.updatedAt = new Date().toISOString(); saveSoon(); paint();
+        });
+    };
+    window._wbProjDrop = function (i) {
+        if (_who) return; var b = cur(); if (!b) return;
+        var p = Object.keys(keyScope(b)).sort()[i];
+        b.keyProjects = (b.keyProjects || []).filter(function (q) { return q !== p; }); delete b.pjAuto;
+        b.updatedAt = new Date().toISOString(); saveSoon(); paint();
     };
     window._wbRuleDrop = function (k) {
         if (_who) return; var b = cur(); if (!b || !b.rule) return; var r = b.rule;

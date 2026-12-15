@@ -900,6 +900,8 @@
         // 📝 누가 썼는지 적어 둔다 — **기억만 하고 끝난다**(여기서 네트워크를 쓰지 않는다).
         //    실제 기록 파일은 뒤에서 모아 쓴다(`_wjFlush`). 쓰기 속도에 영향 0.
         try { _wjNote(payload.rel, res); } catch (e) { /* 기록 실패가 저장을 막지 않는다 */ }
+        // 🔄 [2026-12-15] "무엇이 저장됐다" 알림 — 화면(상황판 js/112)이 주기적으로 읽지 않고 이때만 다시 읽는다
+        try { window.dispatchEvent(new CustomEvent('app:stored', { detail: { rel: payload.rel } })); } catch (e) { /* 알림이 저장을 막지 않는다 */ }
         return res;
     }
 

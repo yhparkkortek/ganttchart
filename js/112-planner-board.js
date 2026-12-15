@@ -29,7 +29,8 @@
         paneTabs: ['daily', 'weekly', 'calendar', 'psummary', 'jira'],   // 창으로 여는 화면
         asWindow: true,       // false 면 예전처럼 전체 화면(헤더 맞춤 시험용)
         cardsAutoMin: 1500,   // 본문 폭이 이 이상일 때만 상황판에서 이슈 카드 창을 같이 연다
-        staleMs: 60000,       // 이보다 오래된 내용이면 화면에 들어올 때 다시 읽는다
+        staleMs: 600000,      // 화면에 들어올 때만 — 이보다 오래됐으면 다시 읽는다(팀원이 저장한 것). 반복해 읽지 않는다
+        changeDelayMs: 3000,  // 저장 알림을 모았다가 바뀐 부분만 다시 읽기까지
         weekDays: 5,          // '이번 주 노트' 칸 수(월~금). 주말에 적은 날이 있으면 그 날도 보인다
         jiraJqlOther: 'assignee = "{who}" AND resolution = Unresolved ORDER BY updated DESC',   // 다른 사람 상황판 — 계정 id = JIRA 아이디
         jiraJqlPeriod: 'assignee = {who} AND updated >= "{from}" AND updated <= "{to} 23:59" ORDER BY updated DESC',   // 기간을 고르면 그 동안 바뀐 것(해결 포함)
@@ -442,7 +443,7 @@
             }
             if (gen !== S.gen) return;
             S.jiraMap = jm; S.ms = ms;
-            if (mine.length) { S.tasks = mine.slice(); paint(); }
+            if (mine.length && !S.tasks) { S.tasks = mine.slice(); paint(); }   // 다시 읽을 땐 다 모은 뒤 한 번에 바꾼다
             if (window.dailyScanMyProjects && !(only && !only.filter(function (n) { return n !== openName(); }).length)) {
                 var ov = {};
                 if (who || only) ov.onlyMyProjects = false;   // 그 사람·고른 프로젝트는 내 것이 아닐 수 있다(업무는 어차피 사람으로 거른다)
@@ -1245,11 +1246,41 @@
             return r;
         };
     }
-    // 노트를 고치고 닫으면 상황판도 새 내용으로
-    if (typeof window.dailyCloseModal === 'function') {
-        var _dc = window.dailyCloseModal;
-        window.dailyCloseModal = function () { var r = _dc.apply(this, arguments); S.at = 0; if (isActive() || isSplit()) window.plannerBoardOnShown(); return r; };
+    // 🔄 [2026-12-15 사용자 "주기적으로 읽지 말고 일이 있을 때만"] 이 앱이 저장하면(js/57 한 곳) 바뀐 부분만 다시 읽는다
+    function partOf(rel) {
+        if (/^App_Config\/DailyReport\/.+__[^\/]+\.json$/.test(rel)) return 'note';
+        if (/^App_Config\/WorkBundles\/[^\/]+\.json$/.test(rel)) return 'cards';
+        if (rel === 'App_Config/project_index.json') return 'tasks';   // 새 프로젝트·지움·담당자 바뀜
+        var seg = String(rel).split('/');
+        if (seg.length > 2 || !/\.json$/i.test(rel)) return '';
+        var not = (window.APP_NON_PROJECT_FOLDERS || []).concat(['App_Config']);
+        return seg.length === 2 && not.indexOf(seg[0]) >= 0 ? '' : 'tasks';
     }
+    var _pend = {}, _pendT = null;
+    function applyChanges() {
+        if (S.busy) { _pendT = setTimeout(applyChanges, C.changeDelayMs); return; }   // 읽는 중이면 끝난 뒤
+        var p = _pend; _pend = {};
+        if (!isActive() && !isSplit()) { S.at = 0; return; }   // 안 보이면 다음에 들어올 때 읽는다
+        if (!S.at) return;
+        var gen = S.gen, jobs = [];
+        if (_view === 'proj') {
+            if (p.note && window._projStatus) window._projStatus.stale();
+            if (p.note || p.tasks) jobs.push(loadStatus(gen));
+            if (p.cards) jobs.push(loadCards(gen));
+        } else {
+            if (p.note) jobs.push(loadNote(gen));
+            if (p.tasks) jobs.push(loadTasks(gen));
+            if (p.cards) jobs.push(loadCards(gen));
+        }
+        Promise.all(jobs).then(function () { if (gen === S.gen) paint(); }).catch(function (e) { console.warn('[planner-board]', e); });
+    }
+    window.addEventListener('app:stored', function (e) {
+        var rel = String((e.detail || {}).rel || ''), part = partOf(rel);
+        if (!part) return;
+        if (part === 'tasks' && window._dailyDropScan) window._dailyDropScan(rel.split('/').pop());
+        _pend[part] = 1;
+        clearTimeout(_pendT); _pendT = setTimeout(applyChanges, C.changeDelayMs);
+    });
     var _rz = null;
     window.addEventListener('resize', function () { clearTimeout(_rz); _rz = setTimeout(function () { syncSplit(); }, 80); });
     (function () { var m = document.getElementById('app-main'); if (m) new MutationObserver(function () { setTimeout(function () { syncSplit(); }, 200); }).observe(m, { attributes: true, attributeFilter: ['class'] }); })();
