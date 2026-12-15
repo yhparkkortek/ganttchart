@@ -73,11 +73,12 @@
         if (s.right && part.pinC && !part.padsOnly) { var ox = part.x - part.pinC[0], oy = part.y - part.pinC[1], mx = Math.max(Math.abs(ox), Math.abs(oy)); if (mx > Math.min(part.w, part.d) * 0.12 && mx > 1.5 * Math.min(Math.abs(ox), Math.abs(oy))) c = [Math.abs(ox) > Math.abs(oy) ? (ox > 0 ? e[0] : e[1]) : (oy > 0 ? e[2] : e[3])]; }
         var o = c[0], along = o[0] !== 0 ? part.d : part.w, deep = o[0] !== 0 ? part.w : part.d;
         if (!part.padsOnly) { w = Math.min(Math.max(w, along * 0.85), along * 1.15); if (!j || deep < d * 1.5) d = Math.max(Math.min(d, deep * 1.2), deep * 0.8); }   // 외형이 있으면 그 크기에 맞춘다
-        var x = part.x, y = part.y, edge = o[2], fx = dm && dm.xy === 'fix';
-        if (fx) { w = dm.l; d = dm.w; } if (dm && dm.src === 'fix' && dm.h) h = dm.h;
-        if (dm && dm.f && part.pinC) { var fr = dm.f - d / 2; return { dir: [o[0], o[1]], w: w, d: d, h: h, x: o[0] ? part.pinC[0] + o[0] * fr : part.x, y: o[1] ? part.pinC[1] + o[1] * fr : part.y, edge: edge }; }
+        var x = part.x, y = part.y, edge = o[2], fx = dm && (dm.xy === 'fix' || dm.xy === 'apv');
+        if (fx) { w = dm.l; d = dm.w; } if (dm && (dm.src === 'fix' || dm.src === 'apv') && dm.h) h = dm.h;
+        var known = !!(dm && dm.h);
+        if (dm && dm.f && part.pinC) { var fr = dm.f - d / 2; return { known: known, dir: [o[0], o[1]], w: w, d: d, h: h, x: o[0] ? part.pinC[0] + o[0] * fr : part.x, y: o[1] ? part.pinC[1] + o[1] * fr : part.y, edge: edge }; }
         if (s.right && s.kind !== 'ffc' && edge < d * 1.1) { var f = edge + (j ? 0.8 : 0.2) - d / 2; if (part.padsOnly || Math.abs(f) < d * 0.5) { x += o[0] * f; y += o[1] * f; } }   // 앞면이 판 가장자리에
-        return { dir: [o[0], o[1]], w: w, d: d, h: h, x: x, y: y, edge: edge };
+        return { known: known, dir: [o[0], o[1]], w: w, d: d, h: h, x: x, y: y, edge: edge };
     };
 
     // 모양 → 조각 목록(가로 u · 바깥 v · 높이 z, 몸체 가운데 바닥이 원점). { b:[u0,v0,z0,u1,v1,z1], c } 또는 { r:[u,z,반지름,v0,v1], c }(v 방향 원기둥)
@@ -113,20 +114,23 @@
             return out;
         }
         if (s.kind === 'hdr') {
-            bx(-W, -D, 0, W, D, H, K.dark);
+            var Hp = pl.known ? Math.min(2.54, H) : H, up = pl.known ? H : H + 6;   // 높이를 아는 핀 헤더는 핀 끝이 그 높이
+            if (!s.male) Hp = H;
+            bx(-W, -D, 0, W, D, Hp, K.dark);
             for (r = 0; r < s.rows; r++) for (i = 0; i < per; i++) {
                 var v = (r - (s.rows - 1) / 2) * s.pitch;
                 if (!s.male) bx(pu(i) - 0.45, v - 0.45, H, pu(i) + 0.45, v + 0.45, H + 0.04, K.cavity);
                 else if (s.right) { bx(pu(i) - 0.32, v - 0.32, H, pu(i) + 0.32, v + 0.32, H + 1 + r, K.gold); bx(pu(i) - 0.32, v, H + 1 + r - 0.6, pu(i) + 0.32, D + 6.5, H + 1 + r, K.gold); }
-                else bx(pu(i) - 0.32, v - 0.32, H, pu(i) + 0.32, v + 0.32, H + 6, K.gold);
+                else bx(pu(i) - 0.32, v - 0.32, Hp, pu(i) + 0.32, v + 0.32, up, K.gold);
             }
             return out;
         }
         var t = Math.min(0.9, Math.max(0.5, H * 0.12));
         if (s.right) {   // 옆꽂이 — 앞(바깥)이 열린 상자 + 안쪽 핀
-            tube(t, K.body, -W, W, 0, H, -D, D); bx(-W + t, -D, t, W - t, -D + 1, H - t, K.body);
-            for (r = 0; r < s.rows; r++) for (i = 0; i < per; i++) { var z = t + (H - 2 * t) * (r + 0.5) / s.rows; bx(pu(i) - pw / 2, -D + 1, z - pw / 2, pu(i) + pw / 2, D * 0.55, z + pw / 2, K.gold); }
-            bx(-W * 0.35, D * 0.1, H, W * 0.35, D, H + 0.35, K.body);
+            var Hb = H - Math.min(0.35, H * 0.1);   // 잠금 턱까지가 높이 — 전체가 H 를 넘지 않게
+            tube(t, K.body, -W, W, 0, Hb, -D, D); bx(-W + t, -D, t, W - t, -D + 1, Hb - t, K.body);
+            for (r = 0; r < s.rows; r++) for (i = 0; i < per; i++) { var z = t + (Hb - 2 * t) * (r + 0.5) / s.rows; bx(pu(i) - pw / 2, -D + 1, z - pw / 2, pu(i) + pw / 2, D * 0.55, z + pw / 2, K.gold); }
+            bx(-W * 0.35, D * 0.1, Hb, W * 0.35, D, H, K.body);
         } else {         // 세움 — 위가 열린 상자 + 선 핀
             bx(-W, -D, 0, W, D, 1, K.body); bx(-W, -D, 1, W, -D + t, H, K.body); bx(-W, D - t, 1, W, D, H * 0.8, K.body); bx(-W, -D + t, 1, -W + t, D - t, H, K.body); bx(W - t, -D + t, 1, W, D - t, H, K.body);
             for (r = 0; r < s.rows; r++) for (i = 0; i < per; i++) { var v2 = (r - (s.rows - 1) / 2) * s.pitch; bx(pu(i) - pw / 2, v2 - pw / 2, 1, pu(i) + pw / 2, v2 + pw / 2, H * 0.78, K.gold); }

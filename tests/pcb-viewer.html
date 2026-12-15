@@ -455,6 +455,29 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     gi = W._bpPcbInfo();
     ok(W._bpPartState().pl.sheets.length === nS && (gSh().group || []).length === 1 && gi && gi.partsSrc.src === 'xls' && gi.partsSrc.hit === 4, '좌표 엑셀을 올리면 거버 자료에 붙고 그걸로 다시 읽음 — ' + JSON.stringify((gi || {}).partsSrc));
     ok(gi && Math.abs(gi.parts.J2.x - 140) < 0.02 && gi.model3d.parts.length === 6, '원점 맞춤 · 3D 부품 6개');
+    // 📄 승인원 치수 — 찾기 → SAP 받기 → 쪽 고르기(진짜 pdf.js) → 읽기 → 검산 → 저장 → 3D (가짜: 백엔드 응답·AI·NAS)
+    await (async function () {
+      var line = '0 0 0 RG 1 w ', z; for (z = 0; z < 900; z++) line += (z % 60) * 9 + ' ' + (z % 40) * 9 + ' m ' + ((z * 7) % 60) * 9 + ' ' + ((z * 3) % 40) * 9 + ' l S ';
+      var mkPdf = function () { var o = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 5 0 R/Resources<</Font<</F 7 0 R>>>>>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Contents 6 0 R/Resources<<>>>>', null, null, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'], st = ['BT /F 12 Tf 50 700 Td (Reliability Test Report 12507WR) Tj ET', line]; o[4] = '<</Length ' + st[0].length + '>>stream\n' + st[0] + '\nendstream'; o[5] = '<</Length ' + st[1].length + '>>stream\n' + st[1] + '\nendstream';
+        var s = '%PDF-1.4\n', off = []; o.forEach(function (b, i) { off.push(s.length); s += (i + 1) + ' 0 obj\n' + b + '\nendobj\n'; }); var x = s.length; s += 'xref\n0 8\n0000000000 65535 f \n' + off.map(function (n) { return ('000000000' + n).slice(-10) + ' 00000 n \n'; }).join('') + 'trailer<</Size 8/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF'; return new TextEncoder().encode(s); };
+      var pre = W.fetch, keepN = W.nasAppFile, keepA = W._aiCallProvider, keepC = W.confirm, gk = W.AI_PROVIDERS.gemini.keyName, gv = W.localStorage.getItem(gk), got = false, sap = 0, ais = [], box = { items: {} };
+      W.localStorage.setItem(gk, 'TEST'); W.confirm = function (t) { box.ask = t; return true; };
+      W.nasAppFile = { get: async function () { return JSON.parse(JSON.stringify({ items: box.items })); }, put: async function (r, o) { box.items = o.items; } };
+      var J = function (o) { return new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } }); };
+      W.fetch = async function (u) { u = String(u);
+        if (/sap-label-search/.test(u)) return J({ ok: true, matches: got ? [{ name: 'A_승인원.PDF', path: 'p' }, { name: 'A_승인 검사 성적서.PDF', path: 'q' }] : [] });
+        if (/sap-download-documents-batch/.test(u)) { sap++; got = true; return J({ ok: true }); } if (/sap-doc-batch-progress/.test(u)) return J({ ok: true, progress: {} });
+        if (/sap-label-image-bytes/.test(u)) return new Response(mkPdf()); return pre.apply(W, arguments); };
+      W._aiCallProvider = async function (pk, pr, o) { ais.push({ pk: pk, n: o.imageParts.length }); return { ok: true, data: { status: 'success', text: '' }, _t: 1 }; };
+      var kx = W._extractGanttQaAiText; W._extractGanttQaAiText = function () { return '```json\n{"page":1,"model":"12507WR-NNL","right_angle":true,"width":{"v":12.45,"label":"A"},"depth":{"v":5.7,"label":"5.7"},"height":{"v":2.6,"label":"2.6"},"table":[{"pins":2,"v":7.45},{"pins":6,"v":12.45},{"pins":12,"v":19.95}],"note":"확인"}\n```'; };
+      var msgs = [], put0 = puts.length, sum = await W._pcbApvRun([W._pcbApvItem('109694', 'CON>S,NOR,12507WR-06L,6P1MR,125')], { toast: function (t) { msgs.push(t); }, redo: function () {}, status: function () {} });
+      ok(sum && sum.ok.length === 1 && sap === 1 && /SAP 에서 받을 것: 1종/.test(box.ask), '승인원이 없으면 SAP 에서 받아 읽음 — ' + msgs.join(' '));
+      ok(ais.length === 1 && ais[0].pk === 'gemini' && ais[0].n === 1 && (box.items['109694'] || {}).doc.page === 2, '시험성적서 쪽은 빼고 도면 쪽(2쪽)만 Gemini 로');
+      ok(box.items['109694'].h === 2.6 && box.items['109694'].src === 'apv' && puts.slice(put0).some(function (p) { return p.folder === 'PARTS/CONN DWG' && p.name === '109694.jpg'; }), '검산 통과 → 승인원 치수 저장 + 도면 그림 NAS 보관');
+      W._pcbApvShow('109694', box.items['109694'], { toast: function () {}, redo: function () { box.redo = 1; } }); var mw = D.getElementById('pcbapv-box'); ok(mw && /12507WR-NNL/.test(mw.textContent) && mw.querySelector('img'), '도면 보고 확정하는 창');
+      mw.querySelector('[data-av-act="ok"]').click(); await until(function () { return box.redo; }, 3000); ok(!box.items['109694'].src && box.items['109694'].h === 2.6 && box.items['109694'].doc.page === 2 && !D.getElementById('pcbapv-box'), '[확정] → 확정값(어느 도면인지 남김)');
+      W.fetch = pre; W.nasAppFile = keepN; W._aiCallProvider = keepA; W.confirm = keepC; W._extractGanttQaAiText = kx; if (gv == null) W.localStorage.removeItem(gk); else W.localStorage.setItem(gk, gv); await W._pcbDimsLoad(true).catch(function () {});
+    })();
     var measR = null, host3 = D.createElement('div'); host3.style.cssText = 'width:600px;height:400px;position:fixed;left:0;top:0;'; D.body.appendChild(host3);
     try {
       var m3 = await W._pcb3dMount(host3, { res: await W._pcbSheetToDxfLike([{ name: 'only.zip', u8: bytes['x_only.zip'] }, { name: 'a_좌표.xlsx', u8: xb }]), bomKnown: true, thick: 1.2, onMeasure: function (r) { measR = r; }, bomOf: function (r) { return r === 'U1' ? { code: '3', desc: 'INDU>S,WIR,47UH,5A,AA,15X15= X8', grp: '회로자재/INDUCTOR' } : r === 'J2' ? { code: '1', desc: 'CON>D,NOR,SMAW200-04,4P1MR,200', grp: '회로자재/CONNECTOR' } : r === 'C8' ? null : { code: '2', desc: 'RES', grp: '회로자재/RESISTOR' }; } });
@@ -484,7 +507,8 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       m3.view('top'); m3.camera.updateMatrixWorld(); m3.measure(true); J2 = m3.meshes.filter(function (m) { return m.userData.part.ref === 'J2'; })[0];
       var clickAt = function (fx, fy) { var r = el3.getBoundingClientRect(), o = { bubbles: true, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy }; el3.dispatchEvent(new W.PointerEvent('pointerdown', Object.assign({ pointerId: 1, pointerType: 'mouse', button: 2 }, o))); el3.dispatchEvent(new W.MouseEvent('click', o)); };
       clickAt(0.45, 0.5); clickAt(0.55, 0.5); ok(measR && measR.d > 1 && measR.dx > 0.5, '📐 두 곳을 누르면 거리 — ' + JSON.stringify(measR)); m3.measure(false);
-      var st = W._pcbStepOfMount('T', m3); ok(st.solids === 1 + m3.list().filter(function (p) { return !p.mark && !p.ghost; }).length && /\[FIX H6\.3\]/.test(st.text) && st.skip === 1 && !/NaN/.test(st.text), 'STEP — 부품 ' + (st.solids - 1) + ' · BOM 에 없는 1개 뺌');
+      var sl = W._pcbStepOfMount('T', m3); ok(sl.parts === m3.list().filter(function (p) { return !p.mark && !p.ghost; }).length && sl.solids > sl.parts + 1 && /#2'/.test(sl.text) && !/NaN/.test(sl.text), 'STEP(화면과 같은 모양) — 커넥터가 몸체 조각으로 · 솔리드 ' + sl.solids);
+      var st = W._pcbStepOfMount('T', m3, 'src'); ok(st.solids === 1 + m3.list().filter(function (p) { return !p.mark && !p.ghost; }).length && /\[FIX H6\.3\]/.test(st.text) && st.skip === 1 && !/NaN/.test(st.text), 'STEP — 부품 ' + (st.solids - 1) + ' · BOM 에 없는 1개 뺌');
       ok(m3.select('J2') && !Array.isArray(J2.material) && m3.select('R1') && Array.isArray(J2.material), '커넥터 고르기·풀기 색'); m3.dispose();
     } catch (e3) { ok(/fetch|import/i.test(String(e3)), '3D 라이브러리를 못 받음(인터넷) — ' + e3); }
     host3.remove();

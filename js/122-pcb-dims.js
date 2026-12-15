@@ -1,6 +1,6 @@
 // 📏 회로 3D 의 치수 — 기구 설계에 쓸 수 있게 (2026-12-15 사용자 요청 "의미있는 치수로 기구 설계에 사용하고 싶은데 방법 없어?", "COIL 같은 건 BOM 에 치수가 있는데 참조하면 좋겠다")
 //   부품 하나의 크기는 네 단계 중 가장 믿을 만한 것으로 정하고 **어디서 왔는지 늘 같이 보여 준다**:
-//     fix 확정(사람이 승인원·제조사 도면을 보고 넣은 값, 자재코드별 팀 공용) → bom BOM 내역에 적힌 치수(15X15X8 · 8X11.5 · BGA(14X14X1.06)) →
+//     fix 확정(사람이 승인원·제조사 도면을 보고 넣은 값, 자재코드별 팀 공용) → apv 승인원 도면에서 AI 가 읽고 검산에 맞은 값(사람 확인 전, js/123) → bom BOM 내역에 적힌 치수(15X15X8 · 8X11.5 · BGA(14X14X1.06)) →
 //     pkg 규격 패키지의 최대 높이(SOIC-8 1.75 …) → est 어림(종류 대표값 — 기구 설계에 쓰면 안 됨).
 //   내보내기는 STEP(AP214) — 판(외곽·구멍) + 부품마다 솔리드 하나, 이름에 부품 번호·코드·출처. 라이브러리 없이 글로 쓴다.
 (function () {
@@ -10,6 +10,7 @@
         holeMin: 2.0,      // 이 지름(mm) 이상인 구멍만 판에 뚫는다(나사·가이드) — 비아·부품 다리 구멍은 뺀다
         src: {
             fix: { ko: '확정', en: 'Confirmed', c: '#2b8a3e', rgb: [0.35, 0.62, 0.38] }, bom: { ko: 'BOM 치수', en: 'BOM size', c: '#1971c2', rgb: [0.36, 0.5, 0.68] },
+            apv: { ko: '승인원', en: 'Approval dwg', c: '#7048e8', rgb: [0.5, 0.4, 0.75] },
             pkg: { ko: '규격 최대', en: 'Package max', c: '#5f6b76', rgb: [0.45, 0.47, 0.5] }, est: { ko: '어림', en: 'Estimate', c: '#d9480f', rgb: [0.93, 0.5, 0.2] }
         },
         // 칩 — mm 코드 → [긴 쪽, 짧은 쪽, 저항 최대 높이, MLCC 최대 높이]
@@ -79,7 +80,8 @@
             if (!h && !(bom && /^\s*(CON|JACK)/i.test(bom.desc || ''))) h = pkgH(txt);
             if (h) { out.h = h; out.src = 'pkg'; }
         }
-        if (fx) { if (fx.l > 0 && fx.w > 0) { out.l = fx.l; out.w = fx.w; out.xy = 'fix'; out.round = out.round && fx.l === fx.w; } if (fx.h > 0) { out.h = fx.h; out.src = 'fix'; } if (fx.f > 0) out.f = fx.f; }
+        var lv = fx && fx.src === 'apv' ? 'apv' : 'fix';
+        if (fx) { if (fx.l > 0 && fx.w > 0) { out.l = fx.l; out.w = fx.w; out.xy = lv; out.round = out.round && fx.l === fx.w; } if (fx.h > 0) { out.h = fx.h; out.src = lv; } if (fx.f > 0) out.f = fx.f; }
         return out;
     };
     window._pcbThickOf = function (items) {   // 이 보드 BOM 의 BARE PCB 줄 → 두께
@@ -146,19 +148,32 @@
         return "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('PCB with parts - body names carry the size source: FIX/BOM/PKG/EST'),'2;1');\nFILE_NAME('" + nm + ".step','" + new Date().toISOString().slice(0, 19) + "',(''),(''),'','KORTEK PM','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n" + out.join('\n') + '\nENDSEC;\nEND-ISO-10303-21;\n';
     };
     // 3D 화면의 부품 목록(mount.list()) → STEP. 원점 = 판 외곽의 왼쪽 아래, Z0 = 판 아랫면. BOM 에 없는(흐린) 부품은 뺀다
-    window._pcbStepOfMount = function (title, m) {
+    //   look 'src' = 치수 출처 색 + 커넥터는 겉 크기 상자 · 그 밖(기본) = 화면과 같은 모양·색(커넥터는 몸체 조각 여러 개, 금속 핀은 뺀다) — 2026-12-15 사용자 "색상도 모양도 … 잘 변환된 건지"
+    var hex = function (c) { var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(c || '')); return m ? [1, 2, 3].map(function (i) { return Math.round(parseInt(m[i], 16) / 2.55) / 100; }) : [0.5, 0.5, 0.5]; };
+    window._pcbStepOfMount = function (title, m, look) {
         var b = m.board, ox = b.bbox[0], oy = b.bbox[1], th = b.th, sh = function (q) { return [q[0] - ox, q[1] - oy]; };
-        var solids = [{ name: 'PCB ' + mm(th) + 'T', rgb: [0.12, 0.4, 0.16], pts: b.outline.map(sh), holes: m.bigHoles().map(function (h) { return { x: h.x - ox, y: h.y - oy, r: h.d / 2 }; }), z0: 0, z1: th }], n = { fix: 0, bom: 0, pkg: 0, est: 0 }, skip = 0;
+        var solids = [{ name: 'PCB ' + mm(th) + 'T', rgb: [0.12, 0.4, 0.16], pts: b.outline.map(sh), holes: m.bigHoles().map(function (h) { return { x: h.x - ox, y: h.y - oy, r: h.d / 2 }; }), z0: 0, z1: th }], n = { fix: 0, apv: 0, bom: 0, pkg: 0, est: 0 }, skip = 0, parts = 0;
         m.list().forEach(function (p) {
             if (p.mark) return;
             if (p.ghost) { skip++; return; }
             n[p.src]++;
-            var s = { name: [p.ref, p.code, p.name, '[' + p.src.toUpperCase() + ' H' + mm(p.h) + ']'].filter(Boolean).join(' '), rgb: D.src[p.src].rgb, z0: p.side === 'b' ? -p.h : th, z1: p.side === 'b' ? 0 : th + p.h };
+            var s = { name: [p.ref, p.code, p.name, '[' + p.src.toUpperCase() + ' H' + mm(p.h) + ']'].filter(Boolean).join(' '), rgb: look === 'src' ? D.src[p.src].rgb : hex(p.color), z0: p.side === 'b' ? -p.h : th, z1: p.side === 'b' ? 0 : th + p.h };
+            if (p.shape && look !== 'src') {
+                var K = (window.PCB_CONN || {}).color || {}, nth = 0, flat = p.side === 'b' ? function (z) { return -z; } : function (z) { return th + z; };
+                p.shape.forEach(function (o) {   // u = 핀 줄 · v = 바깥 · z = 높이
+                    if (!o.b || o.c === K.gold || o.c === K.cavity) return;
+                    var b0 = o.b, z1 = Math.min(b0[5], p.h), zz = [flat(b0[2]), flat(z1)].sort(function (x, y) { return x - y; }); if (z1 - b0[2] < 0.05) return;
+                    solids.push({ name: s.name + (nth++ ? ' #' + (nth) : ''), rgb: hex(o.c), z0: zz[0], z1: zz[1], pts: [[b0[0], b0[1]], [b0[3], b0[1]], [b0[3], b0[4]], [b0[0], b0[4]]].map(function (q) { return [p.x - ox + p.dir[1] * q[0] + p.dir[0] * q[1], p.y - oy - p.dir[0] * q[0] + p.dir[1] * q[1]]; }) });
+                });
+                parts++; if (nth) return;
+                parts--;
+            }
+            parts++;
             if (p.round) s.cyl = { x: p.x - ox, y: p.y - oy, r: p.sx / 2 };
             else { var c = Math.cos(p.rot), sn = Math.sin(p.rot); s.pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { var u = q[0] * p.sx / 2, v = q[1] * p.sy / 2; return [p.x - ox + u * c - v * sn, p.y - oy + u * sn + v * c]; }); }
             solids.push(s);
         });
-        return { text: window._pcbStep(title, solids), n: n, skip: skip, holes: solids[0].holes.length, solids: solids.length };
+        return { text: window._pcbStep(title, solids), n: n, skip: skip, holes: solids[0].holes.length, solids: solids.length, parts: parts };
     };
 
     // ───────────── 📏 치수 칸(3D 화면 오른쪽) ─────────────
@@ -173,7 +188,7 @@
         return order.map(function (k) { return by[k]; }).sort(function (a, b) { return (a.ghost - b.ghost) || b.p.h - a.p.h; });
     };
     window._pcbDimsPanel = function (el, m, ctx) {
-        var rows = rowsOf(m), live = m.list().filter(function (p) { return !p.mark && !p.ghost; }), b = m.board, n = { fix: 0, bom: 0, pkg: 0, est: 0 }, big = m.bigHoles(), EC = D.src.est.c;
+        var rows = rowsOf(m), live = m.list().filter(function (p) { return !p.mark && !p.ghost; }), b = m.board, n = { fix: 0, apv: 0, bom: 0, pkg: 0, est: 0 }, big = m.bigHoles(), EC = D.src.est.c, tg = window._pcbApvTargets ? window._pcbApvTargets(rows) : [], busy = window._pcbApvRunning && window._pcbApvRunning();
         live.forEach(function (p) { n[p.src]++; });
         var top = function (s) { return live.filter(function (p) { return p.side === s; }).sort(function (x, y) { return y.h - x.h; })[0]; };
         var chip = function (k, x) { return '<span style="display:inline-block; font-size:10.5px; line-height:16px; padding:0 6px; border-radius:8px; white-space:nowrap; color:#fff; background:' + D.src[k].c + ';">' + _esc(srcName(k)) + (x != null ? ' ' + x : '') + '</span>'; };
@@ -185,26 +200,34 @@
             + '<div>' + _esc(_t('판 ', 'Board ')) + '<b>' + mm(b.bbox[2] - b.bbox[0]) + ' × ' + mm(b.bbox[3] - b.bbox[1]) + ' × ' + mm(b.th) + '</b>' + (b.thSrc === 'bom' ? ' <span style="color:#888;">' + _esc(_t('(두께 BOM)', '(BOM)')) + '</span>' : ' <span style="color:' + EC + ';">' + _esc(_t('(두께 기본값)', '(default)')) + '</span>')
             + ' · <span title="' + _esc(_t('판 왼쪽 아래 기준 자리\n', 'From the lower-left corner\n') + big.map(function (h) { return 'Ø' + mm(h.d) + ' (' + mm(h.x - b.bbox[0]) + ', ' + mm(h.y - b.bbox[1]) + ')'; }).join('\n')) + '">' + _esc(_t('구멍 ', 'holes ')) + big.length + '</span></div>'
             + '<div>' + [side(_t('윗면 최고', 'Top max'), top('t')), side(_t('아랫면 최고', 'Bottom max'), top('b'))].filter(Boolean).join(' · ') + '</div>'
-            + '<div style="display:flex; flex-wrap:wrap; gap:3px;">' + ['fix', 'bom', 'pkg', 'est'].map(function (k) { return chip(k, n[k]); }).join('') + '</div>'
+            + '<div style="display:flex; flex-wrap:wrap; gap:3px;">' + ['fix', 'apv', 'bom', 'pkg', 'est'].filter(function (k) { return k !== 'apv' || n.apv; }).map(function (k) { return chip(k, n[k]); }).join('') + '</div>'
             + (n.est ? '<div style="color:' + EC + '; line-height:1.4; margin-top:3px;">' + _esc(_t('주황 = 어림값입니다. 승인원·제조사 도면의 치수를 넣으면 확정되고, 같은 자재코드는 다른 보드에도 적용됩니다.', 'Orange = estimates. Enter sizes from the approval sheet to confirm; applies to every board with the same code.')) + '</div>' : '')
+            + (tg.length || busy ? '<div style="margin-top:5px; display:flex; align-items:center; gap:6px;"><button data-pd="apv" title="' + _esc(_t('커넥터·잭·스위치의 승인원(이 PC → 없으면 SAP)을 찾아 도면의 치수를 AI 가 읽고 검산합니다', 'Read sizes from approval drawings')) + '" style="height:26px; padding:0 10px; border:none; border-radius:6px; background:#e0f5f7; color:#00707d; cursor:pointer; font-size:12px; font-weight:600; white-space:nowrap;">' + _esc(busy ? _t('■ 멈추기', '■ Stop') : '📄 ' + _t('승인원에서 가져오기 ' + tg.length + '종', 'From approval docs (' + tg.length + ')')) + '</button><span data-pd-status style="color:#555; font-size:11px; line-height:1.3;">' + _esc(window._pcbApvStatus || '') + '</span></div>' : '')
             + '</div><div data-pd-list style="flex:1; min-height:0; overflow:auto;">'
             + rows.map(function (r, i) {
-                var p = r.p, conn = p.conn, from = p.fix ? _t('넣은 사람 ', 'By ') + (p.fix.by || '') + ' ' + String(p.fix.at || '').slice(0, 10) : _t('가로·세로: ', 'L×W: ') + (p.xy === 'bom' ? _t('BOM 내역', 'BOM') : _t('도면 외형·패드', 'drawing'));
+                var p = r.p, conn = p.conn, av = p.fix && p.fix.src === 'apv' ? p.fix : null, from = av ? _t('승인원 ', 'Approval ') + ((av.doc || {}).name || '') + ' ' + ((av.doc || {}).page || '') + _t('쪽 — 📄 로 도면을 보고 확정하세요', 'p — open 📄 to confirm') : p.fix ? _t('넣은 사람 ', 'By ') + (p.fix.by || '') + ' ' + String(p.fix.at || '').slice(0, 10) : _t('가로·세로: ', 'L×W: ') + (p.xy === 'bom' ? _t('BOM 내역', 'BOM') : _t('도면 외형·패드', 'drawing'));
                 return '<div data-pd-row="' + i + '" style="padding:6px 10px; border-bottom:1px solid #eef1f4; cursor:pointer; font-size:11.5px; color:#333;' + (r.ghost ? ' opacity:.5;' : '') + '">'
                     + '<div style="display:flex; gap:5px; align-items:center;"><b style="white-space:nowrap; max-width:90px; overflow:hidden; text-overflow:ellipsis;">' + _esc(p.code || p.name || r.key) + '</b><span title="' + _esc((p.desc || p.name) + '\n' + r.refs.join(' ')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#555;">' + _esc(r.refs.slice(0, 3).join(' ') + (r.refs.length > 3 ? ' +' + (r.refs.length - 3) : '') + ' · ' + (p.desc || p.kind)) + '</span>' + (r.ghost ? '<span style="color:#888; white-space:nowrap;">' + _esc(_t('BOM 에 없음', 'not in BOM')) + '</span>' : chip(p.src)) + '</div>'
                     + '<div style="display:flex; gap:3px; align-items:center; margin-top:3px;" title="' + _esc(from) + '">'
-                    + inp('l', mm(p.sizeL), conn ? _t('폭 — 핀이 늘어선 방향', 'Width along pins') : _t('긴 쪽', 'Length')) + '×' + inp('w', mm(p.sizeW), conn ? _t('깊이 — 꽂는 방향', 'Depth') : _t('짧은 쪽', 'Width')) + '×' + inp('h', mm(p.h), _t('높이 — 판 면에서 꼭대기까지', 'Height above board'))
+                    + inp('l', mm(av && av.bad && av.bad.length && av.read.l || p.sizeL), conn ? _t('폭 — 핀이 늘어선 방향', 'Width along pins') : _t('긴 쪽', 'Length')) + '×' + inp('w', mm(av && av.bad && av.bad.length && av.read.w || p.sizeW), conn ? _t('깊이 — 꽂는 방향', 'Depth') : _t('짧은 쪽', 'Width')) + '×' + inp('h', mm(av && av.bad && av.bad.length && av.read.h || p.h), _t('높이 — 판 면에서 꼭대기까지', 'Height above board'))
                     + (conn ? ' <span style="color:#888;">' + _esc(_t('앞', 'F')) + '</span>' + inp('f', mm(p.fix && p.fix.f), _t('핀 줄 가운데 → 앞면까지 거리(도면에 있으면) — 판 밖으로 얼마나 나오는지가 맞아집니다', 'Pin-row centre to front face (optional)'), _t('선택', 'opt')) : '')
+                    + (p.fix && p.fix.img ? '<button data-pd="dwg" title="' + _esc(_t('승인원 도면 보기', 'View drawing')) + '" style="height:22px; width:24px; border:1px solid #ced4da; background:#fff; border-radius:4px; cursor:pointer;">📄</button>' : '')
                     + '<button data-pd="save" title="' + _esc(_t('이 치수를 확정값으로 저장(팀 공용)', 'Save as confirmed (team)')) + '" style="margin-left:auto; height:22px; padding:0 8px; border:1px solid ' + D.src.fix.c + '; color:' + D.src.fix.c + '; background:#fff; border-radius:11px; cursor:pointer; font-size:11px; white-space:nowrap;">' + _esc(_t('확정', 'Confirm')) + '</button>'
-                    + (p.fix ? '<button data-pd="clear" title="' + _esc(_t('확정값을 지우고 자동 치수로', 'Back to automatic')) + '" style="height:22px; width:22px; border:1px solid #ced4da; background:#fff; border-radius:4px; cursor:pointer; color:#c92a2a;">↺</button>' : '') + '</div></div>';
+                    + (p.fix ? '<button data-pd="clear" title="' + _esc(_t('확정값을 지우고 자동 치수로', 'Back to automatic')) + '" style="height:22px; width:22px; border:1px solid #ced4da; background:#fff; border-radius:4px; cursor:pointer; color:#c92a2a;">↺</button>' : '') + '</div>' + (av && av.bad && av.bad.length ? '<div style="color:#c92a2a; font-size:11px; line-height:1.35; margin-top:2px;">⛔ ' + _esc(_t('승인원 확인 필요 — ', 'Check — ') + av.bad.join(' · ')) + '</div>' : '') + '</div>';
             }).join('') + '</div>';
         el.querySelector('[data-pd-list]').scrollTop = keep;
         el.onclick = async function (ev) {
             var bt = ev.target.closest('[data-pd]'), rw = ev.target.closest('[data-pd-row]');
             if (bt && bt.getAttribute('data-pd') === 'close') { ctx.close(); return; }
+            if (bt && bt.getAttribute('data-pd') === 'apv') {
+                if (window._pcbApvRunning()) { window._pcbApvStop(); bt.disabled = true; return; }
+                var st = function (s) { window._pcbApvStatus = s; var e = el.querySelector('[data-pd-status]'); if (e) e.textContent = s; };
+                await window._pcbApvRun(tg, { toast: ctx.toast, redo: ctx.redo, status: function (s) { st(s); if (bt.isConnected) bt.textContent = s ? _t('■ 멈추기', '■ Stop') : '📄'; } }); ctx.redo(); return;
+            }
             if (!rw) return;
             var r = rows[+rw.getAttribute('data-pd-row')];
             if (!bt) { if (!ev.target.closest('input')) ctx.pick(r.refs, r.p); return; }
+            if (bt.getAttribute('data-pd') === 'dwg') { window._pcbApvShow(r.key, r.p.fix, ctx); return; }
             var val = null, bad = false;
             if (bt.getAttribute('data-pd') === 'save') {
                 val = {};
@@ -215,6 +238,7 @@
                 });
                 if (bad) { ctx.toast(_t('치수는 0보다 큰 숫자(mm)로 적어 주세요', 'Enter sizes as numbers in mm'), 'warning'); return; }
                 val.name = String(r.p.desc || r.p.name || '').slice(0, 80);
+                if (r.p.fix) ['doc', 'img', 'model'].forEach(function (k) { if (r.p.fix[k]) val[k] = r.p.fix[k]; });   // 어느 도면에서 왔는지는 남긴다
             }
             bt.disabled = true;
             try {

@@ -31,7 +31,7 @@
     //    foot: 좌표 파일뿐이라 모양이 없을 때 풋프린트 이름에서 크기(w×d mm).
     window.PCB_3D = window.PCB_3D || {
         paint: { pour: '#2a7233', cu: '#338a3e', pad: '#cfb069', via: '#b99a55', silk: '#f4f4f4' },   // 면 그림 색(PADS) — 마스크 덮인 동박·금도금 패드·실크
-        thick: 1.6, board: '#1d5a23', edge: '#c8b78a',
+        hi: '#ff2bd6', thick: 1.6, board: '#1d5a23', edge: '#c8b78a',
         sure: [   // 확실한 단서(위에서부터) — bom: 자재그룹(grp) 또는 내역 앞머리, ref: BOM 이 없을 때 부품 번호 앞글자
             { k: '커넥터', grp: 1, bom: 'CONNECTOR|JACK' }, { k: '크리스털', grp: 1, bom: 'X-?TAL|CRYSTAL' }, { k: '트랜스·코일', grp: 1, bom: 'INDUCTOR|BEAD|TRANS|COIL' }, { k: '스위치', grp: 1, bom: '/SWITCH' }, { k: '퓨즈', grp: 1, bom: 'FUSE' },
             { k: 'IC', grp: 1, bom: '/IC-|/TR$' }, { k: 'LED', grp: 1, bom: '/LED$' }, { k: '다이오드', grp: 1, bom: 'DIODE' }, { k: '저항', grp: 1, bom: 'RESISTOR' },
@@ -1526,10 +1526,10 @@
             // 🔌 커넥터는 BOM 내역(없으면 부품 이름)의 종류·핀 수·간격·방향으로 모양을 만든다(js/121)
             var spec = k.label === '커넥터' && window._pcbConnSpec ? window._pcbConnSpec(pt, bom) : null, m;
             if (spec) {
-                var pl = window._pcbConnPlace(pt, spec, b, dm), cg = window._pcbConnGeo(T, window._pcbConnShape(spec, pl), pl.dir, pt.side);
+                var pl = window._pcbConnPlace(pt, spec, b, dm), shp3 = window._pcbConnShape(spec, pl), cg = window._pcbConnGeo(T, shp3, pl.dir, pt.side);
                 mat = cg.colors.map(function (c) { var metal = window.PCB_CONN && (c === window.PCB_CONN.color.shell || c === window.PCB_CONN.color.gold); return mats['c' + c] || (mats['c' + c] = new T.MeshStandardMaterial({ color: c, roughness: metal ? 0.35 : 0.65, metalness: metal ? 0.35 : 0.03 })); });
                 m = new T.Mesh(cg.geo, mat); m.position.set(pl.x, pl.y, pt.side === 'b' ? -th / 2 : th / 2); conns++;
-                box = { x: pl.x, y: pl.y, sx: pl.w, sy: pl.d, rot: pl.dir[0] ? Math.PI / 2 : 0, h: pl.h, l: pl.w, w: pl.d };
+                box = { x: pl.x, y: pl.y, sx: pl.w, sy: pl.d, rot: pl.dir[0] ? Math.PI / 2 : 0, h: pl.h, l: pl.w, w: pl.d, shape: shp3, dir: pl.dir };
             } else {
                 var sx = pt.guess && k.w ? k.w : pt.w, sy = pt.guess && k.d ? k.d : pt.d;   // 풋프린트로 크기를 모르면 종류 기본 크기
                 // 🛏 원통 콘덴서를 눕혀 다는 보드(실측: 외형 18.2×8.15 · 접착제) — 외형이 지름보다 훨씬 길고 폭이 지름쯤이면 높이 = 지름, 크기는 도면 외형 그대로
@@ -1568,7 +1568,7 @@
         var tip = document.createElement('div');
         tip.style.cssText = 'position:absolute; pointer-events:none; background:rgba(0,0,0,.78); color:#fff; font-size:11.5px; padding:4px 7px; border-radius:6px; white-space:nowrap; display:none; z-index:2;';
         host.appendChild(tip);
-        var ray = new T.Raycaster(), mv = new T.Vector2(), sel = [], hiMat = new T.MeshStandardMaterial({ color: '#2fb344', emissive: '#145c22' });
+        var ray = new T.Raycaster(), mv = new T.Vector2(), sel = [], hiMat = new T.MeshStandardMaterial({ color: cfg.hi || '#ff2bd6', emissive: cfg.hi || '#ff2bd6', emissiveIntensity: 0.55, roughness: 0.5 });   // 고른 부품 — 판(녹색)·패드(금)·부품(갈·회·검)에 없는 색, 그늘진 면도 밝게(2026-12-15 사용자 요청)
         var hitAt = function (ev) {
             var r = renderer.domElement.getBoundingClientRect(); mv.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1);
             ray.setFromCamera(mv, camera); var hs = ray.intersectObjects(partsG.visible ? meshes : [], false); return hs[0] ? hs[0].object : null;
@@ -1638,7 +1638,7 @@
                 return out;
             },
             list: function () {
-                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, round: !!x.round }; });
+                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, padsOnly: !!u.part.padsOnly, along: x.dir ? (x.dir[0] ? u.part.d : u.part.w) : 0, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, round: !!x.round, shape: x.shape || null, dir: x.dir, color: u.kind.c }; });
             },
             redo: function () { var rs = sel.map(function (m) { return m.userData.part.ref; }); sel = []; buildParts(); select(rs); this.conns = conns; this.ghosts = ghosts; },
             png: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },

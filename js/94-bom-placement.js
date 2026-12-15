@@ -2351,12 +2351,12 @@
         nt.style.color = _p3d.meas ? '#ffd43b' : '#aaa'; if (!_p3d.meas) _p3d.note = null;
     };
     var p3dName = function () { return String((PART && PART.model) || (activeSheet() || {}).title || 'board').replace(/[\\/:*?"<>|]/g, '_'); };
-    var p3dStep = function () {
+    var p3dStep = function (look) {
         var m = _p3d && _p3d.mount; if (!m) return;
-        var r = window._pcbStepOfMount(p3dName(), m);
-        if (r.n.est && !confirm(_t('어림 높이인 부품이 ' + r.n.est + '개 있습니다.\n(확정 ' + r.n.fix + ' · BOM 치수 ' + r.n.bom + ' · 규격 최대 ' + r.n.pkg + ')\n\nSTEP 에서는 주황색이고 이름 끝에 [EST …] 로 적힙니다. 간섭 검토에 쓰려면 📏 치수에서 먼저 확정하세요.\n\n이대로 저장할까요?', r.n.est + ' parts have estimated heights (orange, [EST]). Save anyway?'))) return;
-        var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'application/step' })); a.download = p3dName() + '_3D.step'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000);
-        _toast('📦 ' + _t('STEP 저장 — 판 + 부품 ' + (r.solids - 1) + '개 · 나사 구멍 ' + r.holes + '개' + (r.skip ? ' · BOM 에 없는 ' + r.skip + '개는 뺐습니다' : ''), 'STEP saved — ' + (r.solids - 1) + ' parts, ' + r.holes + ' holes' + (r.skip ? ', ' + r.skip + ' not in BOM left out' : '')), 'success', 6000);
+        var r = window._pcbStepOfMount(p3dName(), m, look);
+        if (r.n.est && !confirm(_t('어림 높이인 부품이 ' + r.n.est + '개 있습니다.\n(확정 ' + r.n.fix + ' · 승인원 ' + r.n.apv + ' · BOM 치수 ' + r.n.bom + ' · 규격 최대 ' + r.n.pkg + ')\n\nSTEP 의 부품 이름 끝에 [EST …] 로 적히고, 치수 출처 색으로 저장하면 주황색입니다. 간섭 검토에 쓰려면 📏 치수에서 먼저 확정하세요.\n\n이대로 저장할까요?', r.n.est + ' parts have estimated heights (orange, [EST]). Save anyway?'))) return;
+        var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text], { type: 'application/step' })); a.download = p3dName() + (look === 'src' ? '_3D_치수출처.step' : '_3D.step'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000);
+        _toast('📦 ' + _t('STEP 저장 — 판 + 부품 ' + r.parts + '개 · 나사 구멍 ' + r.holes + '개' + (r.skip ? ' · BOM 에 없는 ' + r.skip + '개는 뺐습니다' : ''), 'STEP saved — ' + r.parts + ' parts, ' + r.holes + ' holes' + (r.skip ? ', ' + r.skip + ' not in BOM left out' : '')), 'success', 6000);
     };
     var p3dXls = function () {
         var m = _p3d && _p3d.mount; if (!m || !window.XLSX) return;
@@ -3201,7 +3201,14 @@
         }
         if (a === 'p3-dims') { if (_p3d && _p3d.mount) { _p3d.dims = !_p3d.dims; p3dDims(); } return; }
         if (a === 'p3-meas') { if (_p3d && _p3d.mount) { _p3d.meas = !_p3d.meas; _p3d.mount.measure(_p3d.meas); p3dMeasNote(null); } return; }
-        if (a === 'p3-step') { p3dStep(); return; }
+        if (a === 'p3-step') {
+            var sb = _actEl; if (!window._pickDropdown || !sb) { p3dStep(); return; }
+            setTimeout(function () {
+                window._pickDropdown(null, sb, [{ id: '', label: _t('화면과 같은 모양·색', 'As shown'), sub: _t('조립도·배치 확인', 'for assembly') }, { id: 'src', label: _t('치수 출처 색', 'Colour by size source'), sub: _t('주황 = 어림 — 간섭 검토 전 점검', 'orange = estimate') }], null, p3dStep);
+                var pz = document.getElementById('pick-dd-pop'); if (pz) pz.style.zIndex = '100001';
+            }, 0);
+            return;
+        }
         if (a === 'p3-xls') { p3dXls(); return; }
         if (a === 'pcb-3d' && PART && ST.cat === 'model3d') { ST.cat = 'all'; ST.p3d = null; renderRight(); return; }   // 3D 분류에서 ✕ 도면 보기
         if (a === 'pcb-3d') { var sh3 = activeSheet(); ST.p3d = ST.p3d && sh3 && ST.p3d.sid === sh3.id ? null : (sh3 ? { sid: sh3.id } : null); if (ST.p3d) ST.real = null; renderRight(); return; }
