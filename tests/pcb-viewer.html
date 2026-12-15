@@ -253,6 +253,18 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     D.querySelector('#bp-right [data-bp-act="layer-all-off"]').click(); await sleep(200); var css1 = await styleNow();
     D.querySelector('#bp-right [data-bp-act="layer-default"]').click(); await sleep(200);
     ok(css1 !== css0 && await styleNow() === css0, '전체 끄기 → ↺ 기본 보기 = 처음 상태');
+    // ▾ 접기·펴기 — 접으면 이름 칩이 사라지고 켜짐/꺼짐 수만, 전체 끄기·기본 보기는 그대로
+    var chipN = D.querySelectorAll('#bp-layers [data-bp-layer]').length, hOpen = D.getElementById('bp-layers').offsetHeight;
+    D.querySelector('#bp-right [data-bp-act="layer-fold"]').click(); await sleep(200);
+    var sumT = (D.getElementById('bp-layer-sum') || {}).textContent || '';
+    ok(chipN > 0 && !D.querySelector('#bp-layers [data-bp-layer]') && D.getElementById('bp-layers').offsetHeight < hOpen && /켜짐 \d+ · 꺼짐 \d+/.test(sumT) && D.querySelector('#bp-layers [data-bp-act="layer-default"]'), '레이어 접기 — 칩 ' + chipN + '개 → "' + sumT + '" 높이 ' + hOpen + '→' + D.getElementById('bp-layers').offsetHeight);
+    D.querySelector('#bp-right [data-bp-act="layer-all-off"]').click(); await sleep(200);
+    ok(/켜짐 0 /.test(D.getElementById('bp-layer-sum').textContent), '접은 채 전체 끄기 → 켜짐 0');
+    D.querySelector('#bp-right [data-bp-act="layer-default"]').click(); await sleep(200);
+    ok(W.localStorage.getItem('gantt_bomplace_layerfold') === '1', '접은 상태를 이 PC 에 기억');
+    D.querySelector('#bp-right [data-bp-act="layer-fold"]').click(); await sleep(200);
+    ok(D.querySelectorAll('#bp-layers [data-bp-layer]').length === chipN, '펴기 → 칩 다시');
+    if (/shot=fold/.test(location.search)) { D.querySelector('#bp-right [data-bp-act="layer-fold"]').click(); await sleep(300); document.getElementById('out').style.display = 'none'; return; }
     ok(/기준:/.test(D.getElementById('bp-layers').textContent), '기본 보기 기준을 적어 둠 — ' + (/기준:[^0-9]*/.exec(D.getElementById('bp-layers').textContent) || [''])[0].slice(0, 60));
     // ── 🐛 일일 노트 창이 열려 있어도 뷰어에 놓은 파일은 뷰어로 ──
     var attached = [];

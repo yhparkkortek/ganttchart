@@ -169,6 +169,7 @@
         // 🏷 [2026-12-07 사용자 요청 "6자리 코드 칩을 골라서 보기"] null = 칩 전부 보임, {code:1} = 고른 코드 칩만(전체 해제 상태에서 품목을 눌러 켜고 끔)
         chipPick: null,
         meas: { on: false, mode: 'dist', sid: '', a: null, b: null, pts: [], hover: null },   // mode: dist(거리) | ang(각도 — 꼭짓점·팔 둘) | rad(반지름·지름 — 원·호 누르기, 없으면 세 점) | area(면적 — 닫힌 도형 안 누르기, 또는 꼭짓점 이어 찍기 pts)   // 📏 DWG·DXF 치수 재기 — 잰 치수는 자료에 저장(sheet.meas, 도면 좌표)
+        layerFold: (function () { try { return localStorage.getItem('gantt_bomplace_layerfold') === '1'; } catch (e) { return false; } })(),   // ▾ 레이어 이름 칩 접기(이 PC, 2026-12-15 사용자 요청)
         leftFold: (function () { try { return localStorage.getItem('gantt_bomplace_leftfold') === '1'; } catch (e) { return false; } })(),   // ◀ 왼쪽 목록 접기(이 PC)
         // ⇅ [2026-12-11 사용자 요청 "항목별 정렬·오름/내림"] 왼쪽 목록 정렬(이 PC) — k '' = BOM 순서
         sort: (function () { try { var o = JSON.parse(localStorage.getItem('gantt_bomplace_sort') || 'null'); if (o && typeof o.k === 'string') return { k: o.k, asc: o.asc !== false }; } catch (e) { /* 기본 */ } return { k: '', asc: true }; })()
@@ -927,16 +928,18 @@
         var defN = G.layers.filter(function (L) { return !L.off; }).length, isDef = G.layers.every(function (L) { return !!off[L.name] === !!L.off; });
         var defTxt = sh.kind === 'pcb' ? _t('기준: 동박·실크·마스크·외곽·드릴만(드릴 도면·페이스트·조립도·아랫면 부품·윗면 아닌 동박 면은 끔)', 'Basis: copper, silk, mask, outline, drill') : _t('기준: 파일을 저장할 때 CAD 에서 켜져 있던 레이어', 'Basis: layers that were on when saved in CAD');
         var defTip = _t('처음 열었을 때의 레이어 상태로 되돌립니다. ', 'Back to the layers shown when first opened. ') + defTxt;
+        var fold = !!ST.layerFold, onN = G.layers.filter(function (L) { return !off[L.name]; }).length;
         return '<div id="bp-layers" style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); max-height:120px; overflow:auto; font-size:11.5px;">'
+            + '<button data-bp-act="layer-fold" title="' + _esc(fold ? _t('레이어 이름을 모두 폅니다', 'Show layer names') : _t('레이어 이름을 접어 한 줄로 둡니다', 'Fold layer names')) + '" style="' + BTN() + '">' + (fold ? '▸ ' + _esc(_t('펴기', 'Expand')) : '▾ ' + _esc(_t('접기', 'Fold'))) + '</button>'
             + '<button data-bp-act="layer-all-on" style="' + BTN() + '">' + _esc(_t('전체 켜기', 'All on')) + '</button>'
             + '<button data-bp-act="layer-all-off" style="' + BTN() + '">' + _esc(_t('전체 끄기', 'All off')) + '</button>'
             + '<button data-bp-act="layer-default" title="' + _esc(defTip) + '" style="' + PILL(isDef) + '">↺ ' + _esc(_t('기본 보기 ', 'Default ') + defN) + '</button>'
-            + '<span style="color:#888; margin-right:6px;">' + _esc(defTxt) + '</span>'
-            + G.layers.map(function (L) {
+            + (fold ? '' : '<span style="color:#888; margin-right:6px;">' + _esc(defTxt) + '</span>')
+            + (fold ? '<span id="bp-layer-sum" style="color:#555;">' + _esc(_t('켜짐 ', 'On ') + onN + _t(' · 꺼짐 ', ' · Off ') + (G.layers.length - onN)) + '</span>' : G.layers.map(function (L) {
                 var on = !off[L.name];
                 return '<button data-bp-layer="' + _esc(L.name) + '" title="' + _esc(L.name + ' — ' + L.n + _t('개 요소 · 누르면 ', ' entities · click to ') + (on ? _t('끄기', 'hide') : _t('켜기', 'show'))) + '" style="' + PILL(on) + (on ? '' : ' opacity:.55; text-decoration:line-through;') + '">'
                     + '<span style="display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; background:' + L.color + ';"></span>' + _esc(L.name) + ' <span style="opacity:.6;">' + L.n + '</span></button>';
-            }).join('') + '</div>';
+            }).join('')) + '</div>';
     };
     // 💾 [2026-12-07 사용자 요청 "다른 사용자는?"] DWG 변환기는 PC 마다 깔아야 한다 — 한 PC 가 변환한 결과를 원본 옆 NAS
     //    `<원본>.dwgview.txt`(DXF 글자 + 맨 앞 999 주석 줄에 원본 크기)로 올려 두고, 다른 PC 는 그걸 읽어 변환기 없이 본다(3D 의 .mesh.gz 와 같은 생각).
@@ -2950,6 +2953,11 @@
             _dirty(); ST.fit = true; renderRight(); return;
         }
         if (a === 'layers') { ST.layerOpen = !ST.layerOpen; renderRight(); return; }
+        if (a === 'layer-fold') {
+            ST.layerFold = !ST.layerFold;
+            try { localStorage.setItem('gantt_bomplace_layerfold', ST.layerFold ? '1' : '0'); } catch (e) { /* 이번 화면만 */ }
+            renderRight(); return;
+        }
         if (a === 'layer-default') {
             var shl = activeSheet(dataW()); if (!shl) return;
             delete shl.layersOff; delete shl.pcbSide; _dirty(); cadBlobApply(shl); renderRight(); return;
