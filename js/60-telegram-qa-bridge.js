@@ -248,7 +248,7 @@
         var rp = null; try { rp = JSON.parse(sessionStorage.getItem('gantt_reload_report') || 'null'); sessionStorage.removeItem('gantt_reload_report'); } catch (e) { rp = null; }
         if (!rp || !rp.id || Date.now() - (rp.at || 0) > 300000) return;
         var n = 0; (function wait() {
-            if (ready()) { reloadResult(rp.id, true, T('새로고침했습니다', 'Reloaded') + (rp.waited > 8000 ? T(' (저장·입력이 끝나기를 ' + Math.round(rp.waited / 1000) + '초 기다림)', ' (waited ' + Math.round(rp.waited / 1000) + 's)') : '')); return; }
+            if (ready() && document.readyState === 'complete') { reloadResult(rp.id, true, T('새로고침했습니다', 'Reloaded') + (rp.waited > 8000 ? T(' (저장·입력이 끝나기를 ' + Math.round(rp.waited / 1000) + '초 기다림)', ' (waited ' + Math.round(rp.waited / 1000) + 's)') : '')); return; }
             if (++n < 240) setTimeout(wait, 500);
         })();
     })();
