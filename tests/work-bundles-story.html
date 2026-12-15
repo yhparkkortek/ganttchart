@@ -110,8 +110,13 @@ f.onload = async function () {
     week('2026-11-02').firstElementChild.click(); await sleep(300);
     chk(week('2026-11-02').getAttribute('data-wb-open') === '0' && week('2026-10-05').getAttribute('data-wb-open') === '1', '다시 누르면 접힌다(다른 주 상태는 유지)');
     // ④ 🤖 한 문단 — 누를 때만 1회, 근거 번호 없는 문장 버림, 묶음에 보관
-    var ab = [].slice.call(D.querySelectorAll('#wb-body button')).filter(function (b) { return /AI 한 문단 요약/.test(b.textContent); })[0];
-    chk(!!ab, '[🤖 AI 한 문단 요약] 단추');
+    var foldBtn = function () { return D.querySelector('#wb-body [data-wb-sumfold]'); };
+    var aiBtns = function () { return [].slice.call(D.querySelectorAll('#wb-body button')).filter(function (b) { return /_wbStoryAi/.test(b.getAttribute('onclick') || ''); }); };
+    var openSum = async function () { if (foldBtn().getAttribute('aria-expanded') !== 'true') { foldBtn().click(); await sleep(300); } };
+    chk(!!foldBtn() && foldBtn().getAttribute('aria-expanded') === 'false' && !aiBtns().length && /아직 없음/.test(D.querySelector('#wb-body [data-wb-ai]').textContent), '처음엔 접힌 한 줄(만들기 단추 없음)');
+    await openSum();
+    chk(foldBtn().getAttribute('aria-expanded') === 'true' && aiBtns().length === 1 && aiCalls.length === 0, '펴면 [🤖 AI 한 문단 요약] 단추 — 펴기만 해서는 AI 0회');
+    var ab = aiBtns()[0];
     ab.click(); await sleep(600);
     chk(aiCalls.length === 1 && aiCalls[0].opt && aiCalls[0].opt.feature === 'work-bundle-story', 'AI 1회(feature work-bundle-story)');
     chk(/#E1 2026-10-06 \[메일·Proto\] PX · 금형 PO 공유 — 핵심: 글래스 브라켓 금형 PO 발행 \/ 할 일: 일정 회신/.test(aiCalls[0].prompt) && /\[일일보고\] PX · 금형 PO 공유 — 한 일: 공급사에 금형 수정 재촉 \/ 막힌 일:/.test(aiCalls[0].prompt), '프롬프트 = 번호 단 사건 목록(메일·일일보고)');
@@ -134,9 +139,14 @@ f.onload = async function () {
     W._wbListOpen(); await sleep(100);
     [].slice.call(D.querySelectorAll('#wb-list-items [data-wb-sel]')).filter(function (x) { return /금형 전개/.test(x.textContent); })[0].click(); await sleep(200);
     await sleep(600);
+    chk(foldBtn().getAttribute('aria-expanded') === 'false' && !/10월 초 금형 PO 가 발행되었다/.test(D.querySelector('#wb-body [data-wb-ai]').textContent) && /\d{4}-\d{2}-\d{2}/.test(D.querySelector('#wb-body [data-wb-ai]').textContent) && D.querySelector('#wb-body [data-wb-ai]').offsetHeight < 40, '창을 다시 열면 접힌 한 줄(날짜만) — ' + D.querySelector('#wb-body [data-wb-ai]').offsetHeight + 'px');
+    await openSum();
     chk(aiCalls.length === 1 && /10월 초 금형 PO 가 발행되었다/.test(txt()), '다시 열면 보관된 요약 그대로 — AI 1회 그대로');
     DAILY['2026-11-20'] = [{ name: '금형 PO 공유', project: 'PX.json', note: 'T1 샘플 측정', next: '', issue: '' }];
     W._wbRescan(); await sleep(1500);
+    foldBtn().click(); await sleep(300);
+    chk(foldBtn().getAttribute('aria-expanded') === 'false' && /그 뒤로 업무가 바뀜/.test(txt()), '접어도 "업무가 바뀜" 은 보인다');
+    await openSum();
     chk(/그 뒤로 업무가 바뀌었습니다/.test(txt()) && aiCalls.length === 1, '사건이 바뀌면 "다시 만들 수 있다" 안내만(저절로 AI 안 부름)');
     // ⑤-0 🗂 [2026-12-04 "지난 요약 보관"] 다시 만들면 앞 요약을 보관 — 옛 방식(근거를 안 적은) 요약도, 사건 번호가 밀려도
     var sumBtn = function () { return D.querySelector('#wb-body [data-wb-sumlog]'); };
@@ -164,7 +174,7 @@ f.onload = async function () {
       store['App_Config/WorkBundles/me1.json'] = JSON.stringify(j);
       W.wbClose(); W._wbReset(); await sleep(150); await W.wbOpen(); await sleep(1500);
       W._wbListOpen(); await sleep(100);
-      [].slice.call(D.querySelectorAll('#wb-list-items [data-wb-sel]')).filter(function (x) { return /금형 전개/.test(x.textContent); })[0].click(); await sleep(900);
+      [].slice.call(D.querySelectorAll('#wb-list-items [data-wb-sel]')).filter(function (x) { return /금형 전개/.test(x.textContent); })[0].click(); await sleep(900); await openSum();
     };
     var topChips = function () { return D.querySelectorAll('#wb-body [data-wb-ai] > div > div > span[onclick*="_wbStoryGo"]').length; };
     var keepRefs = bundle().story.refs;

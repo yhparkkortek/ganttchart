@@ -139,6 +139,8 @@ f.onload = async function () {
     chk(nBlk === 3, '(준비) 막힌 업무 3건 — ' + nBlk);
     gd.length = gdLen; W._wbRescan(); await sleep(1500);
     now = $('wb-now'); body = $('wb-body');
+    chk(Q('#wb-body [data-wb-sumfold]').getAttribute('aria-expanded') === 'false', 'AI 요약은 접힌 채로 시작');
+    Q('#wb-body [data-wb-sumfold]').click(); await sleep(300); now = $('wb-now'); body = $('wb-body');
     chk(all('#wb-body [data-wb-ai]').length === 1 && all('#wb-body button').filter(function (b) { return /_wbStoryAi/.test(b.getAttribute('onclick') || ''); }).length === 1, '한 문단 단추는 한 곳');
     chk(all('#wb-now').length === 1 && rect(now).top < rect(Q('#wb-body [data-wb-week]')).top, '요약은 한 곳(아래쪽에 또 없다)');
     chk(!/쟁점/.test($('wb-modal').textContent) && /의견/.test($('wb-notes').textContent), '"쟁점·요청" 대신 "의견"');

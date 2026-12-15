@@ -802,11 +802,21 @@
     }
     var _logOpen = '';   // 지난 요약을 펼쳐 둔 카드 id
     window._wbStoryLog = function () { var b = cur(); if (!b) return; _logOpen = _logOpen === b.id ? '' : b.id; paint(); };
+    // 🤖 [2026-12-15 사용자 요청 "AI 요약을 접고 펴는 기능 — 평상시는 접어줘"] 기본은 접힌 한 줄, 편 카드만 기억한다(카드를 바꾸면 다시 접힘)
+    var _sumOpen = '';
+    window._wbStoryFold = function () { var b = cur(); if (!b) return; _sumOpen = _sumOpen === b.id ? '' : b.id; paint(); };
     function storyAiHtml(b, st) {
-        var s = b.story, busy = _storyBusy === b.id;
+        var s = b.story, busy = _storyBusy === b.id, on = _sumOpen === b.id;
+        var foldB = '<button data-wb-sumfold aria-expanded="' + on + '" onclick="window._wbStoryFold()" title="' + esc(on ? T('AI 요약 접기', 'Collapse AI summary') : T('AI 요약 펴기 — 펴기만 해서는 AI 를 부르지 않습니다', 'Expand AI summary — no AI call')) +
+            '" style="border:0; background:none; padding:0; cursor:pointer; font:inherit; font-size:12px; font-weight:700; color:var(--ui-accent, #00707d);">' + (on ? '▾' : '▸') + ' 🤖 ' + esc(T('AI 한 문단 요약', 'AI summary')) + '</button>';
+        var foldNote = function (t, c) { return '<span style="font-size:11px; color:' + (c || '#888') + ';">' + esc(t) + '</span>'; };
+        if (!on) return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0 0 8px;">' + foldB +
+            (busy ? foldNote('⏳ ' + T('만드는 중…', 'Working…'))
+                : !s ? foldNote(T('아직 없음', 'none yet'))
+                : foldNote(atText(s.at).slice(0, 10)) + (s.sig !== st.sig ? foldNote(T('그 뒤로 업무가 바뀜', 'tasks changed since'), '#e8590c') : '')) + '</div>';
         var btn = _who ? '' : '<button onclick="window._wbStoryAi()" ' + (busy ? 'disabled ' : '') + 'title="' + esc(T('사건 목록만 보고 한 문단으로 — AI 1회, 문장마다 근거 번호(#E)가 붙고 근거 없는 문장은 버린다', 'One paragraph from the events — 1 AI call, every sentence cites #E')) + '" style="' + btnSt() + '">' +
             (busy ? '⏳ ' + esc(T('만드는 중…', 'Working…')) : '🤖 ' + esc(s ? T('다시 만들기', 'Regenerate') : T('AI 한 문단 요약', 'AI summary'))) + '</button>';
-        if (!s) return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0 0 8px;">' + btn +
+        if (!s) return '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0 0 8px;">' + foldB + btn +
             '<span style="font-size:11px; color:#888;">' + esc(T('아래 요약·주별 목록은 AI 없이 만든 것입니다. 문장으로 읽고 싶으면 눌러 주세요(AI 1회).', 'The view below uses no AI. Press for a written paragraph (1 AI call).')) + '</span></div>';
         var stale = s.sig !== st.sig;
         var log = b.storyLog || [], logOn = _logOpen === b.id && log.length;
@@ -819,7 +829,7 @@
         }).join('') + '</div>';
         return '<div style="margin:0 0 8px; padding:8px 10px; border:1px solid var(--ui-cell-line, #e3e6ea); border-radius:6px; background:#fafbfc;">' +
             '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px;">' +
-              '<b style="font-size:12px; color:#555;">🤖 ' + esc(T('AI 한 문단 요약', 'AI summary')) + '</b>' +
+              foldB +
               '<span style="font-size:11px; color:#888;">' + esc(atText(s.at).slice(0, 10)) + (s.dropped ? ' · ' + esc(T('근거 없는 문장 ' + s.dropped + '개 버림', s.dropped + ' ungrounded dropped')) : '') + '</span>' +
               (stale ? '<span style="font-size:11px; color:#e8590c;">' + esc(T('그 뒤로 업무가 바뀌었습니다 — 다시 만들 수 있습니다', 'Tasks changed since — you can regenerate')) + '</span>' : '') +
               '<span style="flex:1;"></span>' + logBtn + btn +
@@ -1273,10 +1283,10 @@
         paint();
         collectTasks(false);
     };
-    window.wbClose = function () { leaveCard(null); var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
+    window.wbClose = function () { leaveCard(null); _sumOpen = ''; var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
     function isOpen() { var m = document.getElementById('wb-modal'); return !!m && getComputedStyle(m).display !== 'none'; }
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
-    window._wbSelect = function (id) { leaveCard(id); _logOpen = ''; _barAt = null; _blkAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
+    window._wbSelect = function (id) { leaveCard(id); _logOpen = ''; _sumOpen = ''; _barAt = null; _blkAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
