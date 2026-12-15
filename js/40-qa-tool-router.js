@@ -3194,6 +3194,35 @@
             + '- 설명·사과를 붙이지 마라.';
     };
 
+    // ✂️ [2026-12-15] 요청당 한도가 작은 제공사(Groq 무료)용 판단 프롬프트 — 긴 판을 줄만 골라 줄였더니 `[[TOOL:…]]` 쓰는 법이 잘려 모델이 조회 없이 답을 지어냈다(실측).
+    //    호출 형식·핵심 규칙은 늘 싣고, 도구는 질문과 가까운 것만 설명·인자까지(나머지는 이름만), 결과는 질문과 가까운 줄만.
+    window._qaToolStepPromptSmall = function (question, steps, priorHistory, maxChars) {
+        var q = String(question || ''), bi = {};
+        q.toLowerCase().replace(/\s+/g, ' ').split(' ').forEach(function (w) { for (var i = 0; i + 2 <= w.length; i++) bi[w.substr(i, 2)] = 1; });
+        var bk = Object.keys(bi), tools = (window.QA_TOOLS || []).filter(function (t) { return t.mode === 'read'; });
+        var scored = tools.map(function (t) {
+            var ti = String(t.title).toLowerCase(), de = String(t.desc).toLowerCase(), s = 0;
+            bk.forEach(function (b) { if (ti.indexOf(b) >= 0) s += 2; else if (de.indexOf(b) >= 0) s += 1; });
+            return { t: t, s: s / Math.sqrt(40 + de.length) };
+        }).sort(function (a, b) { return b.s - a.s; });
+        var topN = steps.length ? 5 : 9;
+        var arg = function (t) { return (t.params || []).map(function (p) { return p.name + '(' + p.type + (p.req ? ',필수' : '') + (p.enum ? ':' + p.enum.join('|') : '') + ')'; }).join(', ') || '없음'; };
+        var list = scored.slice(0, topN).map(function (x) { return '- ' + x.t.id + ' : ' + x.t.title + ' — ' + String(x.t.desc).replace(/\s+/g, ' ').slice(0, 110) + ' / 인자: ' + arg(x.t); }).join('\n')
+            + (steps.length ? '' : '\n- 그 밖(이름만): ' + scored.slice(topN).map(function (x) { return x.t.id; }).join(', '));
+        var hist = (priorHistory || []).slice(-2).map(function (m) { return (m.role === 'user' ? '사용자: ' : 'AI: ') + String(m.text || '').replace(/\s+/g, ' ').slice(0, 200); }).join('\n');
+        var head = '너는 사내 업무 앱의 에이전트다. 사내 자료는 **도구로 조회해야만** 알 수 있다.\n[오늘] ' + todayStr() + '(' + DOW[new Date().getDay()] + ')\n' + periodLine()
+            + '\n[조회 도구]\n' + list + (hist ? '\n[최근 대화]\n' + hist : '') + '\n';
+        var tail = '\n[사용자 요청]\n' + q + '\n\n다음 중 **하나만** 출력하라.\n'
+            + '1) 조회가 더 필요하다 → `[[TOOL:도구id {"인자":"값"}]]` 만 쓴다(예: `[[TOOL:qa_task_search {"q":"' + q.replace(/["\\\n]/g, ' ').slice(0, 40) + '"}]]`)\n'
+            + '2) 조회 결과로 답할 수 있다 → 한국어 답만(글머리표, 근거 #G·날짜 포함)\n'
+            + '3) 사내 자료가 필요 없는 질문이다 → `[[NO_TOOL]]`\n'
+            + '규칙: 조회 결과에 **글자 그대로 있는** 이름·번호·날짜만 써라. 예시 이름이나 없는 이슈 번호를 만들지 마라. 조회한 것이 없으면 절대 답을 쓰지 말고 1)을 하라. 결과 0건이면 "없습니다" 라고 답하라.';
+        var room = Math.max(1200, (maxChars || 7000) - head.length - tail.length - 60);
+        var done = steps.length ? window._qaToolResultsText(steps) : '';
+        if (done.length > room) done = window._aiCompactPrompt ? window._aiCompactPrompt(done, room, q) : done.slice(0, room);
+        return head + (done ? '\n[지금까지 조회한 결과]\n' + done + '\n' : '\n[지금까지 조회한 결과] 없음\n') + tail;
+    };
+
     // 반환: null = 도구가 필요 없다(기존 일반 AI 경로로)
     //       { reply, calls }        = 조회해서 답을 만들었다
     //       { draft, calls, reply } = 쓰기 초안을 만들었다(사람 확인 필요)
@@ -3245,7 +3274,7 @@
             try {
                 res = await window._withTimeout(
                     window.callAiBackend(apiKey,
-                        window._qaToolStepPrompt(question, null, steps, opts.priorHistory), { question: question }),
+                        window._qaToolStepPrompt(question, null, steps, opts.priorHistory), { question: question, smallPrompt: function (mx) { return window._qaToolStepPromptSmall(question, steps, opts.priorHistory, mx); } }),
                     60000, window._t('판단 시간 초과', 'Reasoning timed out'));
             } catch (e) {
                 console.warn('[AI 도구] 턴 ' + turn + ' 실패:', e && e.message);

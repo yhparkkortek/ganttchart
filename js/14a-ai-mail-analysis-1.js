@@ -399,7 +399,8 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
             // 🐛 [2026-12-15 실측] 여기서 _qaLoopQuestion(도구 루프가 마지막으로 받은 질문)을 빌려 쓰다가, 루프를 안 지난 "자재 132472 …" 를 **앞 질문**("UL 성적서 …") 기준으로
             //    줄여 엉뚱한 답이 나왔다 → 지금 질문은 부르는 쪽이 opts.question 으로 넘긴다. 없으면 프롬프트 끝부분.
             const target = Math.floor(_big.cap * window.AI_COMPACT_POLICY.budget * (_big.cpt || 1.8));
-            const small = window._aiCompactPrompt(prompt, target, opts.question);
+            // 부르는 쪽이 작은 판을 만들어 주면(도구 루프) 그것 — 일반 줄이기는 도구 부르는 법까지 잘라 먹었다
+            const small = (opts.smallPrompt && opts.smallPrompt(target)) || window._aiCompactPrompt(prompt, target, opts.question);
             if (small.length <= target * 1.05) { console.warn('[AI 요청 줄이기] ' + providerKey + ':' + model + ' ' + (prompt || '').length + '자 → ' + small.length + '자'); promptUse = small; _big = null; }
         }
         if (_big) {
@@ -424,6 +425,15 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                 // 🧹 [2026-12-15 실측] GPT-OSS(Groq) 는 답에 "【1†source】" 같은 내부 인용 표시를 섞는다 — 사람에게 뜻 없는 글자라 지운다(Gemini 형식으로 덮어 호출부 전부에 적용)
                 let _txt = window._aiExtractText(data);
                 if (_txt && /【[^】]{0,40}†[^】]{0,40}】/.test(_txt)) { _txt = _txt.replace(/\s?【[^】]{0,40}†[^】]{0,40}】/g, ''); data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] }); }
+                if (_txt && promptUse !== prompt && opts.question) {
+                    const _bad = window._aiUngrounded(_txt, prompt, opts.question);
+                    if (_bad.length) {
+                        console.warn('[AI 근거 검사] ' + model + ' 답에 자료에 없는 것: ' + _bad.join(', '));
+                        return { ok: false, error: new Error(window._t(
+                            `이 답은 보여 주지 않았습니다 — 지금 쓰는 무료 모델(${model})이 자료에 없는 내용(${_bad.slice(0, 4).join(', ')})을 만들어 냈습니다. 질문을 좁혀(업무 이름·번호·기간) 다시 묻거나, ⚙️ AI 분석 설정에서 Gemini 로 바꿔 주세요.`,
+                            `Answer withheld — the free model (${model}) produced items not found in the data (${_bad.slice(0, 4).join(', ')}). Narrow the question or switch to Gemini.`)) };
+                    }
+                }
                 if (_txt && !(data.result && data.result.candidates)) {
                     data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] });
                 }
@@ -721,10 +731,13 @@ window._aiCompactPrompt = function(prompt, maxChars, qHint) {
     const kws = []; (hint.match(/[가-힣]{2,}|[a-z][a-z0-9._-]{1,}|\d{2,}/g) || []).forEach(function(w) { w = w.replace(/(은|는|이|가|을|를|의|에|에서|로|으로|과|와|도|만|중)$/, ''); if (w.length >= 2 && !STOP.test(w) && kws.indexOf(w) < 0) kws.push(w); });
     const budget = maxChars - hLen - tLen - note.length - 40;
     const mid = [];
+    // 흔한 낱말(프로젝트 이름처럼 거의 모든 줄에 있는 것)보다 드문 낱말("성적서")이 든 줄을 먼저 — 똑같이 세었더니 짧기만 한 엉뚱한 줄이 자리를 채웠다(실측)
+    const lows = lines.map(function(l) { return l.toLowerCase(); });
+    const wt = kws.map(function(k) { let n = 0; for (let i = hi; i < ti; i++) if (lows[i].indexOf(k) >= 0) n++; return n ? Math.log(1 + (ti - hi) / n) : 0; });
     for (let i = hi; i < ti; i++) {
-        const l = lines[i], ll = l.toLowerCase();
-        let sc = 0; kws.forEach(function(k) { if (ll.indexOf(k) >= 0) sc++; });
-        if (sc >= P.minScore) mid.push({ i: i, sc: sc, len: l.length + 1 });
+        const l = lines[i], ll = lows[i];
+        let sc = 0, hits = 0; kws.forEach(function(k, x) { if (ll.indexOf(k) >= 0) { sc += wt[x]; hits++; } });
+        if (hits >= P.minScore) mid.push({ i: i, sc: sc, len: l.length + 1 });
     }
     mid.sort(function(a, b) { return (b.sc - a.sc) || (a.len - b.len); });
     const keep = {}; let used = 0;
@@ -738,6 +751,19 @@ window._aiCompactPrompt = function(prompt, maxChars, qHint) {
     if (skipped) out.push('…');
     // 질문을 맨 끝에 한 번 더 — 줄인 글에서 질문을 못 찾고 인사말·영어로 답했다(실측)
     return out.concat(lines.slice(ti)).join('\n') + (qHint ? '\n\n[지금 질문 — 이 질문에만, 한국어로 답하라. 위에서 정한 답 형식(JSON 등)이 있으면 그대로 지켜라]\n' + String(qHint).slice(0, 500) : '');
+};
+// 🛑 [2026-12-15 실측] 줄인 프롬프트를 받은 작은 모델이 없는 사람(홍길동·이영희)·없는 이슈(GABKJ-42)·없는 마감을 지어냈다 — 지어낸 답은 오류보다 나쁘다.
+//    답에 나온 이슈 번호·#G·6~7자리 코드·담당자 이름이 **원래(줄이기 전) 프롬프트**에 없으면 그 답은 쓰지 않는다. 예시용 이름은 질문에 없으면 늘 거절.
+window.AI_DUMMY_NAMES = window.AI_DUMMY_NAMES || ['홍길동', '김철수', '이영희', '김민수', '김영희', '박영수', '이철수', 'John Doe', 'Jane Doe'];
+window._aiUngrounded = function(answer, fullPrompt, question) {
+    const a = String(answer || ''), src = String(fullPrompt || '') + ' ' + String(question || ''), q = String(question || ''), bad = [];
+    const push = function(x) { if (bad.indexOf(x) < 0) bad.push(x); };
+    window.AI_DUMMY_NAMES.forEach(function(n) { if (a.indexOf(n) >= 0 && q.indexOf(n) < 0) push(n); });
+    (a.match(/\b[A-Z]{4,6}-\d{1,4}\b|#G\d+/g) || []).forEach(function(k) { if (src.indexOf(k) < 0) push(k); });
+    (a.match(/(^|[^\d.,-])\d{6,7}(?![\d.,-])/g) || []).forEach(function(k) { const n = k.replace(/\D/g, ''); if (src.indexOf(n) < 0) push(n); });
+    const re = /(?:담당자?|검토자|승인자|작성자|요청자)\s*(?:[:：]|\*\*)\s*\**([가-힣]{3})(?![가-힣])/g; let m;
+    while ((m = re.exec(a))) if (src.indexOf(m[1]) < 0 && !/미지정|없음/.test(m[1])) push(m[1]);
+    return bad;
 };
 /** 할당량 오류 → 'day' | 'minute' | 'unknown' (위 판정 원칙 참고). 관측된 한도는 원장(limits)에 학습 저장. */
 window._aiClassifyQuotaError = function(providerKey, model, msg) {
