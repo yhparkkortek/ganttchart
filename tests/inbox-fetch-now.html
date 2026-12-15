@@ -98,7 +98,7 @@ window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(Stri
         window.TOASTS.length = 0;
         btn.click();
         for (i = 0; i < 100 && (window._msAutoTickRunning || !window.TOASTS.length); i++) await sleep(100);
-        ok(window.TOASTS.some(function (t) { return /새 메일 없음/.test(t) && /오늘 2통/.test(t) && /이미 받은 메일 2/.test(t); }), '새 메일 없음 + 이유: ' + window.TOASTS.join(' | '));
+        ok(window.TOASTS.some(function (t) { return /새 메일 없음/.test(t) && /오늘 2통/.test(t) && /최근 10:05/.test(t) && /(이미 받음|보관함에 있음) 2/.test(t); }), '새 메일 없음 + 가장 최근 메일 + 이유: ' + window.TOASTS.join(' | '));
         ok(window.TaskInbox.load().length === 2, '카드 늘지 않음');
         ok(fetchBody.sinceUid === 201 && fetchBody.uidValidity === '777', '두 번째는 기억한 자리 이후만 요청: ' + fetchBody.sinceUid);
         ok(JSON.parse(localStorage.getItem('ms_imap_uid_v1')).uid === 202, '기억 갱신 202');
@@ -110,6 +110,23 @@ window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(Stri
         await sleep(200);
         ok(JSON.parse(localStorage.getItem('ms_imap_uid_v1')).uid === 202, '처리 실패면 기억 그대로 202: ' + localStorage.getItem('ms_imap_uid_v1'));
         window._msLoadProjectIndex = _ld; MAILS.pop();
+
+        // ②-b [2026-12-15] 팀원이 먼저 배치한 메일·모르는 발신자 — '이미 받은 메일'에 섞지 않고 따로 말한다
+        window.tabData.addressBook.push({ name: '박용훈', email: 'yhpark@example.com' });
+        localStorage.removeItem('ms_imap_uid_v1');
+        MAILS.push({ fileName: 'm4', key: 'key4', subject: '팀원이 받은 메일', sender: 'a@example.com', date: '2026-12-11 10:20', body: 'b4' });
+        MAILS.push({ fileName: 'm5', key: 'key5', subject: '처음 보는 발신자', sender: 'z@unknown-co.com', date: '2026-12-11 10:15', body: 'b5' });
+        var _tp = window.mailRouteTeamPlaced;
+        window.mailRouteTeamPlaced = async function (keys) { return keys.indexOf('key4') >= 0 ? { key4: { by: 'yhpark', fname: 'P_A.json' } } : {}; };
+        var ai0 = 0, _ai = window.msCallGemini; window.msCallGemini = async function () { ai0++; return _ai.apply(this, arguments); };
+        window.TOASTS.length = 0; btn.click();
+        for (i = 0; i < 100 && (window._msAutoTickRunning || !window.TOASTS.length); i++) await sleep(100);
+        var t2 = window.TOASTS.join(' | ');
+        ok(ai0 === 0, '팀원 배치·보류 메일은 AI 분석 안 함: ' + ai0);
+        ok(/팀원이 먼저 배치 1\(박용훈\)/.test(t2), '팀원 배치 수와 이름: ' + t2);
+        ok(/신규발신자 보류 1/.test(t2) && /최근 10:20/.test(t2) && /간트에 들어가/.test(t2), '보류 수 · 가장 최근 메일 · 안내: ' + t2);
+        ok(/팀원이 받은 메일 → 박용훈/.test(btn.title), '받기 버튼 말풍선에 남김: ' + btn.title.slice(-80));
+        window.mailRouteTeamPlaced = _tp; window.msCallGemini = _ai; MAILS.pop(); MAILS.pop();
 
         // ③ 진행 중이면 또 시작하지 않는다
         window.TOASTS.length = 0; window._msAutoTickRunning = true; var fc = fetchCalls;

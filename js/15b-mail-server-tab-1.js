@@ -1718,6 +1718,14 @@ window._autoMailFetchTick = async function() {
             if (data.fallback) console.info('[메일 자동수집] POP3로 폴백:', data.fallback);
         }
         _res.fetched = (data.data || []).length;
+        // 🔎 [2026-12-15 사용자 제보 "다른 사용자는 받기를 눌러도 방금 온 메일을 못 가져온다"] 서버가 준 가장 최근 메일을
+        //    남긴다 — 그게 기다리던 메일이 아니면 메일함(INBOX)에 아직 없는 것이다(웹메일 규칙이 하위 폴더로 옮기면 IMAP·POP3 둘 다 못 본다).
+        try {
+            let _lt = null;
+            (data.data || []).forEach(m => { if (m && m.date && (!_lt || String(m.date) > String(_lt.date))) _lt = m; });
+            _res.latest = _lt ? { date: String(_lt.date), subject: String(_lt.subject || ''), sender: String(_lt.sender || '') } : null;
+            _res.proto = data.proto || '';
+        } catch (e) { _res.latest = null; }
         if (data.uidValidity && data.maxUid != null) {
             _res.uidNext = { user: savedUser, host: _recvHost, uv: String(data.uidValidity), uid: Number(data.maxUid) || 0 };
             _res.uidFiltered = !!data.uidFiltered;
@@ -1769,6 +1777,10 @@ window._autoMailFetchTick = async function() {
             console.info('[메일 자동수집] AI 분석 건너뜀 — 내 보관함에 있음 ' + _inInbox.length + '건 · 팀원이 이미 배치 ' + _byTeam.length + '건 (window._msTeamSkipped)');
         }
         _res.inInbox = _inInbox.length; _res.team = _byTeam.length;
+        // 누가 먼저 배치했는지 — 받기 결과에 "팀원 배치 N(이름)" 으로 보여 준다(조용히 '이미 받은 메일'에 섞이지 않게)
+        _res.teamBy = {};
+        _byTeam.forEach(m => { const _b = (_teamPlaced[m.key] && _teamPlaced[m.key].by) || '?'; _res.teamBy[_b] = (_res.teamBy[_b] || 0) + 1; });
+        _res.teamList = _byTeam.slice(0, 5).map(m => ({ subject: String(m.subject || ''), date: String(m.date || ''), by: (_teamPlaced[m.key] && _teamPlaced[m.key].by) || '', file: (_teamPlaced[m.key] && _teamPlaced[m.key].fname) || '' }));
         if (!dedupedMails.length) {
             localStorage.setItem(MS_LAST_AUTO_FETCH_KEY, new Date().toISOString());
             _res.done = true;

@@ -1346,12 +1346,56 @@ window._tiFetchNow = async function() {
     }
     if (!r || r.at < t0 || !r.done) return;   // 예외로 끝났으면 틱이 콘솔에 남겼다
     if (r.analyzed) return;                    // "📬 신규 메일 N건 자동수집·분석 완료" 는 틱이 알린다
-    // 오늘 받은 메일이 왜 새 메일이 아닌지 — 이미 받아 처리한 것 · 필터(폐기·신규발신자 보류)
+    // 오늘 받은 메일이 왜 새 메일이 아닌지 — 갈래마다 따로 센다(2026-12-15: '이미 받은 메일' 하나로 뭉치니 팀원이
+    //    먼저 배치한 메일·신규발신자 보류가 안 보여 "받기가 안 된다"로 읽혔다).
+    window._tiFetchExplain(r, _en, toast);
+};
+
+/** 받기 결과 설명 — 가장 최근 메일 + 갈래별 수. 화면 밖(하네스)에서도 부를 수 있게 따로 둔다. */
+window._tiFetchExplain = function(r, _en, toast) {
+    toast = toast || function(m, k) { if (window.showToast) window.showToast(m, k || 'info'); };
+    if (!r) return '';
+    const parts = [];
+    // 계정 id → 이름: 주소록 이메일 @ 앞부분이 계정 id 다(js/59 명단과 같은 규칙). 못 찾으면 id 그대로.
+    const nm = function(id) {
+        try {
+            let rows = (window.AddressBook && window.AddressBook.load && window.AddressBook.load()) || [];
+            if (!rows.length) rows = (window.tabData || {}).addressBook || [];
+            const hit = rows.find(x => x && x.email && String(x.email).split('@')[0].toLowerCase() === String(id).toLowerCase());
+            return (hit && hit.name) || id;
+        } catch (e) { return id; }
+    };
+    if (r.inInbox) parts.push((_en ? 'in my inbox ' : '내 보관함에 있음 ') + r.inInbox);
+    if (r.team) {
+        const who = Object.keys(r.teamBy || {}).map(nm).join(', ');
+        parts.push((_en ? 'placed by teammate ' : '팀원이 먼저 배치 ') + r.team + (who ? '(' + who + ')' : ''));
+    }
+    if (r.newSender) parts.push((_en ? 'new sender held ' : '신규발신자 보류 ') + r.newSender);
+    if (r.discard) parts.push((_en ? 'discarded ' : '폐기 ') + r.discard);
     const filtered = (r.discard || 0) + (r.newSender || 0);
-    const seen = Math.max(0, (r.fetched || 0) - filtered - (r.fresh || 0));
-    toast(_en
-        ? `📭 No new mail${r.fetched ? ` (${r.fetched} today — already received ${seen}${filtered ? ', filtered ' + filtered : ''})` : ''}`
-        : `📭 새 메일 없음${r.fetched ? ` (오늘 ${r.fetched}통 — 이미 받은 메일 ${seen}${filtered ? ' · 필터 ' + filtered : ''})` : ''}`);
+    const seen = Math.max(0, (r.fetched || 0) - filtered - (r.fresh || 0) - (r.inInbox || 0) - (r.team || 0));
+    if (seen) parts.push((_en ? 'already received ' : '이미 받음 ') + seen);
+    let lat = '';
+    if (r.latest && r.latest.date) {
+        const hm = String(r.latest.date).slice(11, 16) || r.latest.date;
+        lat = (_en ? ' · newest ' : ' · 최근 ') + hm + ' 「' + String(r.latest.subject || '').slice(0, 16) + '」';
+    }
+    let msg;
+    if (!r.fetched) msg = _en ? '📭 No mail today in the INBOX' : '📭 받은편지함에 오늘 메일이 없습니다';
+    else msg = (_en ? '📭 No new mail' : '📭 새 메일 없음') + lat + '\n' + (_en ? `today ${r.fetched}: ` : `오늘 ${r.fetched}통: `) + parts.join(' · ');
+    let hint = '';
+    if (r.team) hint = _en ? 'Teammate-placed mail is already in the gantt.' : '팀원이 배치한 메일은 이미 간트에 들어가 있습니다.';
+    else if (r.newSender) hint = _en ? 'Held: Mail Server tab ▸ New senders.' : '보류 메일: 메일 서버 탭 ▸ 신규발신자';
+    else hint = _en ? 'Expected mail newer? It is not in the INBOX (folder rule?).' : '기다리는 메일이 더 새것이면 받은편지함에 없음(폴더 규칙?)';
+    msg += '\n' + hint;
+    // 토스트가 사라진 뒤에도 볼 수 있게 받기 버튼 말풍선에 남긴다
+    try {
+        const btn = document.getElementById('inbox-fetch-btn');
+        if (btn) btn.title = (btn.dataset.baseTitle || (btn.dataset.baseTitle = btn.title)) + '\n\n' + (_en ? 'Last fetch ' : '지난 받기 ') + new Date(r.at).toTimeString().slice(0, 5) + '\n' + msg
+            + ((r.teamList && r.teamList.length) ? '\n' + r.teamList.map(x => '· ' + x.date.slice(11, 16) + ' ' + x.subject.slice(0, 24) + ' → ' + nm(x.by)).join('\n') : '');
+    } catch (e) {}
+    toast(msg, 'info', 12000);
+    return msg;
 };
 
 // 🧭 [2026-11-23] 요약 줄의 재판정 칩 — 설정 모달의 버튼(_macRejudgeNow, js/15c)과 같은 일을 한다.
