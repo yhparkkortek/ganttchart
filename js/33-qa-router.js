@@ -39,6 +39,12 @@
     var TCODE_RE = /\b(?:Z[A-Z]{2,4}\d{2,4}|MM0[1-3]|MM60|MMBE|MB5[12B]|CS1[1-5]|CS0[1-3]|ME2[1-3]N|ME2[A-Z]|ME5[1-3]N|MIGO|MIRO|VA0[1-3]|VL0[1-3]N|FB0[1-3]|FBL[1-5]N|CO0[1-3]|CA0[1-3]|MD0[1-4]|SE1[1-6]|SM\d{2}|SU\d{2}|SPRO)\b/g;
     var PROJECT_CUE_RE = /(#g\d+|wbs|업무|일정|담당자|담당|지연|마감|진행률|진척|프로젝트|간트|시작일|종료일|완료|미완료|고객사|모델명|summary|customer\s*spec|m\.c|elec\s*parts|이번\s*주|다음\s*주|이번\s*달|캘린더|공지|알람|메일|결재|기안|보관함|일일\s*보고|주간\s*보고|jira|이슈\s*카드|e\.?c\.?o\b|승인\s*결과서|신청서|의뢰서|요청서|품의서|발의서)/gi;   // 📧 [2026-12-10 실측] "오늘 들어온 메일 중 중요한 거 뭐야" 가 일반 추론으로 가 도구 없이 "프로젝트 데이터가 필요합니다" 로 끝났다
     var ACTION_RE = /((알람|공지|메일).*(보내|켜|꺼|해제|등록|삭제|작성|발송))|((삭제|이동|수정|변경|추가|등록|바꿔|올려|내려)\s*(해|줘|해줘|주세요|해주세요))|(탭\s*(으로|전환|이동))/;
+    // 🌐 바깥(웹) 정보 질문 신호 — 규격 이름(뒤 숫자는 자재번호 아님)·최신/시장/업계 말. 우리 프로젝트 말(우리·이 프로젝트·간트·메일·SAP)이 같이 있으면 아님
+    window.QA_WEB_CUES = window.QA_WEB_CUES || {
+        stdRe: 'IEC|UL|EN|ISO|CISPR|FCC|KC|IEEE|ANSI|JIS|GB|VESA|HDMI|DP',
+        re: /(최신\s*(개정|버전|판|동향|규격)|개정판|개정\s*내용|시장|트렌드|동향|업계|일반적으로|보통\s*(며칠|몇|얼마)|평균\s*(기간|가격|비용)|요즘\s*(나오|유행|많이)|출시\s*(일|예정)|가격\s*(동향|추이))/,
+        not: /(우리|이\s*프로젝트|간트|메일|sap|bom|재료비|m\.?c|발주|일정\s*표)/i
+    };
     var GENERAL_CUE_RE = /(뭐야|뭔가요|뭐예요|무엇|무슨\s*뜻|의미|차이|왜\s|원리|어떻게\s*(동작|작동|되|하|쓰)|설명해|개념|정의|장단점|비교|추천|what\s+is|why\s|how\s+does|difference)/i;
     var OTHER_RE = /^\s*(안녕|하이|hello|hi\b|고마워|감사|도움말|사용법|뭘\s*할\s*수|무엇을\s*할\s*수|help\b)/i;
     var SCREEN_RE = /(화면|보이는|지금|현재|열려)/;
@@ -114,6 +120,12 @@
         var tc = q.match(TCODE_RE); if (tc) add('sap', 4, '트랜잭션 ' + tc[0]);
         var wild = patternOf(q); if (wild.length) add('sap', 4, '와일드카드 패턴 ' + wild[0]);
         var mats = materialNumbers(q);
+        // 🌐 [2026-12-15 실측] "IEC 62368-1 최신 개정판 주요 변경점" 이 62368 을 자재번호로, IEC·변경점을 프로젝트 말로 보고 프로젝트 질문이 됐다(답: "앱 자료에서 확인 못 함").
+        //    규격 이름 바로 뒤 숫자는 자재번호가 아니고, 바깥 세상 최신 정보를 묻는 말(최신 개정·시장·트렌드·업계·보통 며칠…)이면 웹검색 추론 쪽 — 어휘는 데이터(QA_WEB_CUES)
+        var _std = window.QA_WEB_CUES && window.QA_WEB_CUES.stdRe;
+        if (_std) mats = mats.filter(function (m) { return !new RegExp('(' + _std + ')[\\s-]*' + m).test(q.toUpperCase()); });
+        var _webCue = window.QA_WEB_CUES && window.QA_WEB_CUES.re && window.QA_WEB_CUES.re.test(q) && !(window.QA_WEB_CUES.not && window.QA_WEB_CUES.not.test(q));
+        if (_webCue) add('general', localStorage.getItem('tavily_api_key') ? 8 : 4, '바깥 최신 정보');
         if (mats.length) {
             add('sap', 3, '자재번호 형태 ' + mats[0]);
             if (hay && hay.indexOf(mats[0]) >= 0) add('project', 2, '이 번호가 프로젝트 데이터에도 있음');
@@ -163,7 +175,7 @@
         var top = order[0], second = order[1];
         var confident = sc[top] >= 4 && (sc[top] - sc[second]) >= 3;
         // 일반 추론은 특히 보수적으로 — 프로젝트/SAP 신호가 조금이라도 있으면 확정하지 않는다(오분류 시 프로젝트 질문이 데이터 없이 답변됨)
-        if (top === 'general' && (sc.project > 0 || sc.sap > 1)) confident = false;
+        if (top === 'general' && (sc.project > 0 || sc.sap > 1) && !(_webCue && sc.project <= 4 && sc.sap <= 1)) confident = false;
         return { cls: top, confident: confident, scores: sc, reasons: why, patterns: wild, materials: mats, tcodes: tc || [], caps: caps.slice(0, 3) };
     };
 
