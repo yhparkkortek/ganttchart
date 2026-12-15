@@ -274,6 +274,24 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       ok(attached.length === 1, '페이지 배경에 놓은 파일은 예전처럼 노트로');
       W.dailyCloseModal();
     } else ok(false, '일일 노트 창을 못 열어 끌어놓기 회귀를 못 봄');
+    // ── 🔍 확대한 채 다른 자료로 넘어가도 그 자료에 맞춰 열린다(2026-12-15 실제 화면에서 빈 화면) ──
+    var fz = W._bpPartState().pl.sheets.filter(function (s) { return /far\.dxf$|\.dxf$/i.test(s.file.orig) && !/outline/.test(s.file.orig); })[0];
+    D.querySelector('#bp-right [data-bp-sheet="' + pz.id + '"]').click(); await sleep(900);
+    for (var zi = 0; zi < 5; zi++) { D.querySelector('#bp-right [data-bp-act="zoom+"]').click(); await sleep(60); }
+    D.querySelector('#bp-right [data-bp-sheet="' + fz.id + '"]').click(); await sleep(900);
+    var drS = dRect(); ok(Math.abs(drS.w - dr0.w) < 0.05 && Math.abs(drS.cx - 0.5) < 0.06 && Math.abs(drS.cy - 0.5) < 0.15, '확대한 채 자료를 바꿔도 맞춤으로 — 폭 ' + drS.w.toFixed(2) + ' (처음 ' + dr0.w.toFixed(2) + ')');
+    // ── 헤더 단추: 부품 여럿이면 이름 목록, 같은 보드 두 칸이면 바로 ──
+    var keepE = W._epRenderedEntries.adbd, e0 = keepE.filter(Boolean)[0], hb = D.createElement('button'); D.body.appendChild(hb);
+    W._epRenderedEntries.adbd = [e0, Object.assign({}, e0, { model: '222222_OTHER', files: [], images: [] })];
+    W.pcbViewerOpenType('adbd', { currentTarget: hb, stopPropagation: function () {} }); await sleep(150);
+    var rowsP = [].slice.call(D.querySelectorAll('[data-pick-dd]'));
+    ok(rowsP.length === 2 && rowsP[0].textContent.indexOf(e0.model) === 0 && /^222222_OTHER/.test(rowsP[1].textContent), '도면뷰어 단추 — 부품 여럿이면 이름으로 고르기: ' + rowsP.map(function (x) { return x.textContent; }).join(' / ').slice(0, 60));
+    rowsP[1].click(); await sleep(500);
+    ok(W._bpPartState() && W._bpPartState().model === '222222_OTHER', '고른 부품으로 열림');
+    W._epRenderedEntries.adbd = [e0, Object.assign({}, e0)];
+    W.pcbViewerOpenType('adbd', { currentTarget: hb, stopPropagation: function () {} }); await sleep(500);
+    ok(W._bpPartState().model === e0.model, '같은 보드가 두 칸이면 고르기 없이 바로');
+    W._epRenderedEntries.adbd = keepE; hb.remove();
     // ── 닫으면 부품 모드 끝 ──
     W.bomPlacementClose();
     ok(!W._bpPartState(), '닫으면 부품 모드 끝');

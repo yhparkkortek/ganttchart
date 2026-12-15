@@ -1970,12 +1970,19 @@
         var el = document.getElementById('bp-right');
         if (!el) return;
         var d = data(), sh = activeSheet(d);
+        // 🔍 [2026-12-15 실제 화면에서 발견] 자료를 바꾸면 그 자료에 맞춰 연다 — 앞 자료의 확대 배율·스크롤이 남아 DXF 가 빈 화면이나 점으로 열렸다
+        var shNew = !!sh && ST._fitSheet !== sh.id;
+        if (shNew) { ST._fitSheet = sh.id; ST.fit = true; ST.fitAll = ''; ST._boardFit = null; }
         if (sh && sh.file && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb')) {   // 🗂 자료를 바꿨거나 되돌리기로 꺼 둔 레이어가 달라졌으면 그림을 맞춘다
             var Gr = _geo[fkey(sh.file)];
             if (Gr && Gr.svg && Gr.sig !== cadSig(sh, Gr)) cadBlobApply(sh);
         }
         var stg = document.getElementById('bp-stage');
-        var keep = stg ? [stg.scrollLeft, stg.scrollTop] : null;
+        // 그림이 아직 로딩 중일 때 다시 그리면 스크롤이 0 으로 눌린다 → 로딩 전 자리(_keepPend)를 들고 있다가 로딩 뒤 되살린다. 자리를 모르면 맞춤 자리부터 다시
+        var oldIm = stg && stg.querySelector('img.bp-img');
+        var keep = stg && !shNew ? (oldIm && !oldIm.naturalWidth ? ST._keepPend : [stg.scrollLeft, stg.scrollTop]) : null;
+        ST._keepPend = keep;
+        if (!keep) ST._boardFit = null;
         el.innerHTML = toolbarHtml(d, sh) + stageHtml(d, sh);
         var slot = document.getElementById('bp-3d-slot');
         if (slot && sh) {
@@ -1985,6 +1992,8 @@
         var ns = document.getElementById('bp-stage');
         if (ns && keep) { ns.scrollLeft = keep[0]; ns.scrollTop = keep[1]; }
         applyFit();
+        var newIm = ns && ns.querySelector('img.bp-img');
+        if (keep && newIm && !newIm.naturalWidth) newIm.addEventListener('load', function () { if (ns.isConnected) { ns.scrollLeft = keep[0]; ns.scrollTop = keep[1]; } }, { once: true });
         drawMeasure();
         if (ST.find && ST.find.q && sh && ST.find.sid === sh.id) { var Gf = measGeo(sh); ST.find.hits = findHits(sh, Gf); if (ST.find.idx >= ST.find.hits.length) ST.find.idx = ST.find.hits.length - 1; }
         drawFind();
@@ -2143,11 +2152,14 @@
         var bid = bf ? (activeSheet() || {}).id : '', pf = ST._boardFit;
         // 판 가운데로 — 자료가 바뀔 때·맞춤을 누를 때·창 크기가 크게(25% 넘게, ⛶ 등) 바뀔 때만.
         // ⚠️ 다시 그린 직후엔 단추 글자(이모지 → 아이콘)가 바뀌기 전이라 도구 줄이 잠깐 두 줄이 돼 무대 높이가 출렁인다 — 그때마다 되돌리면 끌어 둔 자리를 잃는다
-        if (bf && (!pf || pf.id !== bid || Math.abs(w - pf.w) / pf.w > 0.25 || Math.abs(h - pf.h) / pf.h > 0.25)) {
+        // 사람이 안 옮겼으면(스크롤이 맞춰 둔 그대로) 작은 크기 변화에도 다시 가운데로 — 도구 줄이 두 줄이 되며 본 그림이 위로 반쯤 벗어났다(2026-12-15)
+        var still = pf && pf.id === bid && Math.abs(st.scrollLeft - pf.sx) < 3 && Math.abs(st.scrollTop - pf.sy) < 3;
+        if (bf && (!pf || still || pf.id !== bid || Math.abs(w - pf.w) / pf.w > 0.25 || Math.abs(h - pf.h) / pf.h > 0.25)) {
             ST._boardFit = { id: bid, w: w, h: h };
             var ir = img.getBoundingClientRect(), sr0 = st.getBoundingClientRect();
             st.scrollLeft += (ir.left + (bf[0] + bf[2]) / 2 * ir.width) - (sr0.left + st.clientWidth / 2);
             st.scrollTop += (ir.top + (bf[1] + bf[3]) / 2 * ir.height) - (sr0.top + st.clientHeight / 2);
+            ST._boardFit.sx = st.scrollLeft; ST._boardFit.sy = st.scrollTop;
         }
         if (!bf) ST._boardFit = null;
         var lb = document.getElementById('bp-zoom-lbl');

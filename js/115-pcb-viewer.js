@@ -1335,12 +1335,20 @@
     };
     // 헤더 단추 — 비교표에 고른 부품이 하나면 바로, 여럿이면 고르기
     window.pcbViewerOpenType = function (type, ev) {
-        var es = ((window._epRenderedEntries || {})[type] || []).map(function (e, i) { return { e: e, i: i }; }).filter(function (x) { return x.e; });
+        // 같은 보드가 두 칸(`코드_이름`·`이름`)에 있으면 하나로 — 그 부품의 도면 저장 파일도 하나다
+        var seen = {};
+        var es = ((window._epRenderedEntries || {})[type] || []).map(function (e, i) { return { e: e, i: i }; }).filter(function (x) {
+            if (!x.e) return false;
+            var k = String(x.e.model || '');
+            if (seen[k]) return false;
+            return (seen[k] = true);
+        });
         if (!es.length) { if (window.showToast) window.showToast(_t('비교표에 부품을 먼저 고르세요', 'Select a part in the table first'), 'warning'); return; }
         if (es.length === 1 || !window._pickDropdown) return window.pcbViewerOpenPart(type, es[0].i);
-        window._pickDropdown(ev || window.event, ev && ev.currentTarget, es.map(function (x) { return x.e.model; }), '', function (m) {
-            var hit = es.filter(function (x) { return x.e.model === m; })[0]; if (hit) window.pcbViewerOpenPart(type, hit.i);
-        });
+        // 목록 항목은 {id, label, sub} 모양(js/19b) — 글자만 넘기면 'function sub()…' 가 찍힌다(2026-12-15 실제 화면에서 발견)
+        window._pickDropdown(ev || window.event, ev && ev.currentTarget, es.map(function (x) {
+            return { id: x.i, label: x.e.model, sub: (x.e.specs && x.e.specs['Item Code']) || '' };
+        }), null, function (i) { window.pcbViewerOpenPart(type, i); });
     };
     // 파일 이름을 눌러도 도면뷰어로(2026-12-15 — 이름 링크는 새 탭/연결 프로그램으로 가서 "앱에서 안 열린다"고 보였다). 이름 링크 = 🔍 바로 앞의 <a>
     document.addEventListener('click', function (e) {
