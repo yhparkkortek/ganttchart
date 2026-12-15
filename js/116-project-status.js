@@ -1,9 +1,9 @@
 /* ──────────────────────────────────────────────────────────────────────────────
    📊 상황판 ▸ 프로젝트 현황 (2026-12-14 사용자 요청 "상황판하고 엮어서 — 복잡한 정보를 AI 로 간결하게")
 
-   프로젝트마다 한 장: 상태등 · 다음 단계 · (누를 때 만드는) AI 한 줄 · 막힘/결정/지연/남은 일.
+   우리 팀 진행 중 프로젝트마다 한 장(담당자·고객사로 묶기): 상태등 · 다음 단계 · (누를 때 만드는) AI 한 줄 · 막힘/결정/지연/남은 일.
    누르면 세 칸(지금 막힌 것 · 결정할 것 · 다음 단계까지 남은 일), 항목마다 원문으로.
-   · 상태등·숫자는 **규칙**(AI 아님). AI 는 버튼을 누를 때 **한 번 호출로 모든 프로젝트**, 문장마다 근거(#E) — 근거 없는 문장은 버린다.
+   · 상태등·숫자는 **규칙**(AI 아님). AI 는 **카드의 버튼을 누를 때 그 프로젝트만 1회**(사실이 그대로면 0회), 문장마다 근거(#E) — 근거 없는 문장은 버린다.
    · 읽기만. 새 판정을 만들지 않는다(지연 `_ganttIsOverdue`, 메일 행 `_ganttRowIsMail`, 단계 = 간트 0레벨).
    · js/112(상황판)가 부른다: digest(rows, ci) · paint(page, ctx)
    ────────────────────────────────────────────────────────────────────────────── */
@@ -125,12 +125,23 @@
         return { from: today0() - (P.factDays - 1) * DAY, to: today0() + DAY - 1 };
     }
     function views(ctx) {
-        var win = factWindow(ctx), dgs = ctx.digests || {};
-        return Object.keys(dgs).filter(function (n) { return ctx.inProject(n); }).map(function (n) { return build(n, dgs[n], ctx, win); })
+        var win = factWindow(ctx);
+        return (ctx.projects || []).map(function (p) { var v = build(p.project, p.digest, ctx, win); v.pm = p.pm || ''; v.customer = p.customer || ''; return v; })
             .sort(function (a, b) { return LAMP[a.lamp][2] - LAMP[b.lamp][2] || (a.dleft == null ? 1e9 : a.dleft) - (b.dleft == null ? 1e9 : b.dleft) || (a.name < b.name ? -1 : 1); });
     }
+    /** 담당자(PM)·고객사로 묶기 — 묶음 순서는 그 안의 가장 급한 것부터(목록이 이미 그 순서), 미지정은 맨 뒤 */
+    function grouped(list, by) {
+        if (by !== 'pm' && by !== 'customer') return [{ name: null, list: list }];
+        var order = [], map = {}, none = by === 'pm' ? T('담당자 미지정', 'No owner') : T('고객사 미지정', 'No customer');
+        list.forEach(function (v) {
+            var k = (by === 'pm' ? v.pm : v.customer) || none;
+            if (!map[k]) { map[k] = []; order.push(k); }
+            map[k].push(v);
+        });
+        return order.sort(function (a, b) { return (a === none) - (b === none); }).map(function (k) { return { name: k, list: map[k] }; });
+    }
 
-    // ── AI 한 줄(누를 때만, 한 번에 모두) ───────────────────────────────
+    // ── AI 한 줄(누를 때만, 카드의 그 프로젝트 하나) ─────────────────────
     var _ai = { busy: false };
     function aiStore() { try { return JSON.parse(localStorage.getItem(P.aiKey)) || { items: {} }; } catch (e) { return { items: {} }; } }
     function factsOf(v) {
@@ -172,13 +183,18 @@
         });
         return { items: items, dropped: dropped };
     }
-    async function makeAi(ctx) {
+    // 💰 [2026-12-15 사용자 "비용을 효율적으로 — 전체 말고 개별, 카드 안쪽"] 누른 프로젝트 하나만 1회. 사실이 그대로면 0회
+    function sigOf(v) { return factsOf(v).map(function (f) { return f.text; }).join('\n'); }
+    async function makeAi(ctx, name) {
         if (_ai.busy) return;
-        var list = views(ctx), pr = prompt(list);
+        var v = views(ctx).filter(function (x) { return x.name === name; })[0];
+        if (!v) return;
+        var pr = prompt([v]), sig = sigOf(v), old = aiStore().items[name];
         if (!pr.count) { if (window.showToast) window.showToast(T('요약할 내용이 없습니다.', 'Nothing to summarize.'), 'info'); return; }
+        if (old && old.sig === sig) { if (window.showToast) window.showToast(T('지난 요약 뒤로 내용이 그대로라 AI 를 다시 부르지 않습니다.', 'Nothing changed since the last summary.'), 'info'); return; }
         var key = window.getActiveAiKey ? window.getActiveAiKey() : null;
         if (!key) { alert(T('먼저 [🤖 AI 도구 → ⚙️ 설정 → AI 분석 설정]에서 AI API 키를 입력하고 저장해주세요.', 'Please set your AI API key first.')); return; }
-        _ai.busy = true; ctx.repaint();
+        _ai.busy = name; ctx.repaint();
         try {
             var res = await window.callAiBackend(key, pr.text, { feature: 'planner-project-status' });
             if (!res || !res.ok) throw (res && res.error) || new Error(T('알 수 없는 오류', 'Unknown error'));
@@ -186,12 +202,11 @@
             var m = String(text).replace(/```json|```/g, '').match(/\{[\s\S]*\}/);
             if (!m) throw new Error(T('AI 응답에서 JSON 을 찾지 못했습니다.', 'No JSON in the AI response.'));
             var g = ground(JSON.parse(m[0]), pr.facts);
-            var n = Object.keys(g.items).length;
-            if (!n) throw new Error(T('근거 번호를 단 문장이 하나도 없어 버렸습니다.', 'No sentence cited a source.'));
+            if (!g.items[name]) throw new Error(T('근거 번호를 단 문장이 하나도 없어 버렸습니다.', 'No sentence cited a source.'));
             var store = aiStore();
-            Object.keys(g.items).forEach(function (p) { store.items[p] = { lines: g.items[p].lines, at: new Date().toISOString() }; });
+            store.items[name] = { lines: g.items[name].lines, at: new Date().toISOString(), sig: sig };
             try { localStorage.setItem(P.aiKey, JSON.stringify(store)); } catch (e) { /* 기억만 못 한다 */ }
-            if (window.showToast) window.showToast('✨ ' + T('프로젝트 ' + n + '개를 요약했습니다', n + ' projects summarized') + (g.dropped ? T(' · 근거 없는 문장 ' + g.dropped + '개는 버림', '') : ''), 'success', 5000);
+            if (g.dropped && window.showToast) window.showToast(T('근거 없는 문장 ' + g.dropped + '개는 버렸습니다', g.dropped + ' unsupported sentence(s) dropped'), 'info', 4000);
         } catch (e) {
             if (window.showToast) window.showToast('⚠️ ' + T('요약 실패: ', 'Summary failed: ') + ((e && e.message) || e), 'error', 8000);
             if (window._issueLog) { try { window._issueLog({ domain: 'ai', kind: 'project_status_fail', rid: '', route: '', params: { msg: String((e && e.message) || e).slice(0, 200) } }); } catch (e2) { /* 무시 */ } }
@@ -220,12 +235,13 @@
                 : '<div class="pj-more">' + esc(empty) + '</div>')
             + '</div>';
     }
-    function card(v, k, ai) {
+    function card(v, k, ai, by) {
         var lamp = LAMP[v.lamp], open = !!_open[v.name];
         var stage = v.next ? v.next.name + (v.dleft > 0 ? ' D-' + v.dleft : v.dleft === 0 ? ' D-Day' : ' ' + T('진행 중', 'now')) : T('다음 단계 날짜 없음', 'No stage date');
         var h = '<section class="pb-card pj-card pj-' + v.lamp + '" id="pj-' + k + '">'
             + '<div class="pj-head" onclick="window._pjOpen(' + target({ project: v.name }) + ')" title="' + esc(open ? T('접기', 'Fold') : T('세 칸 펼치기', 'Show details')) + '">'
             + '<span class="pj-lamp"></span><b class="pj-name">' + esc(v.name) + '</b><span class="pj-stage">' + esc(stage) + '</span>'
+            + (by !== 'pm' && v.pm ? '<span class="pj-who" title="' + esc(T('담당자(PM)', 'Owner')) + '">👤 ' + esc(v.pm) + '</span>' : '')
             + '<span class="pj-lamp-t">' + esc(T(lamp[0], lamp[1])) + '</span><span class="pj-arrow">' + (open ? '▾' : '▸') + '</span></div>';
         var sum = ai.items[v.name];
         if (sum) h += '<div class="pj-ai">' + sum.lines.map(function (l) {
@@ -234,6 +250,8 @@
         h += '<div class="pj-counts">'
             + [[T('막힘', 'Blocked'), v.blocked.length, 'red'], [T('결정 필요', 'Decide'), v.decide.length, 'violet'], [T('지연', 'Late'), v.late.length, 'red'], [T('단계까지 남은 일', 'Left'), v.next ? v.left.length : '–', '']]
                 .map(function (c) { return '<span class="pj-n' + (c[1] > 0 && c[2] ? ' pj-n-' + c[2] : '') + '">' + esc(c[0]) + ' <b>' + c[1] + '</b></span>'; }).join('')
+            + '<button type="button" class="pj-ref pj-ai-btn" onclick="window._pjAi(' + target({ project: v.name }) + ')"' + (_ai.busy ? ' disabled' : '') + ' title="' + esc(T('누를 때 이 프로젝트만 AI 로 1~2문장 요약합니다', 'Summarize this project only')) + '">✨ '
+            + esc(_ai.busy === v.name ? T('요약하는 중…', 'Working…') : sum ? T('다시 요약', 'Refresh') : T('AI 요약', 'AI summary')) + '</button>'
             + '</div>';
         if (open) h += '<div class="pj-cols">'
             + column(T('지금 막힌 것', 'Blocked now'), v.blocked, v.name, T('없음', 'None'))
@@ -251,13 +269,16 @@
         var count = function (l) { return list.filter(function (v) { return v.lamp === l; }).length; };
         var bar = '<div class="pj-bar">'
             + ['red', 'yellow', 'green', 'none'].map(function (l) { return '<span class="pj-sum pj-' + l + '"><span class="pj-lamp"></span>' + esc(T(LAMP[l][0], LAMP[l][1])) + ' <b>' + count(l) + '</b></span>'; }).join('')
-            + '<button type="button" class="pb-btn pj-ai-btn" onclick="window._pjAi()"' + (_ai.busy || !list.length ? ' disabled' : '') + ' title="' + esc(T('누를 때 AI 를 한 번 불러 모든 프로젝트를 한두 문장으로 요약합니다', 'One AI call for all projects')) + '">✨ ' + esc(_ai.busy ? T('요약하는 중…', 'Working…') : T('AI 요약', 'AI summary')) + '</button>'
             + '</div>'
-            + '<div class="pj-note">' + esc(T('숫자·상태등은 지금 기준(규칙). 메일·노트는 ' + md(win.from) + '~' + md(win.to) + ' 것. 이슈 카드는 ' + (ctx.who ? '고른 사람' : '내') + ' 것만.', 'Counts are current. Mail/notes: ' + md(win.from) + '~' + md(win.to)))
+            + '<div class="pj-note">' + esc(T('우리 팀 진행 중 프로젝트' + (ctx.person ? ' 중 ' + ctx.person + ' 참여' : ' 전부') + ' ' + list.length + '개. 숫자·상태등은 지금 기준(규칙), 메일·노트는 ' + md(win.from) + '~' + md(win.to) + ' 것, 이슈 카드는 내 것만.', list.length + ' team projects. Mail/notes: ' + md(win.from) + '~' + md(win.to)))
             + (_notes.busy ? ' · ' + esc(T('팀 노트 읽는 중…', 'reading notes…')) : '') + (_notes.err ? ' · ⚠️ ' + esc(T('노트를 못 읽음: ', 'notes: ') + _notes.err) : '') + '</div>';
         var body = !ctx.ready ? '<div class="pb-empty">' + esc(T('프로젝트를 읽는 중…', 'Loading…') + (ctx.progress ? ' ' + ctx.progress : '')) + '</div>'
             : !list.length ? '<div class="pb-empty">' + esc(T('보여 줄 프로젝트가 없습니다.', 'No projects.')) + '</div>'
-            : '<div class="pj-grid">' + list.map(function (v, k) { return card(v, k, ai); }).join('') + '</div>';
+            : grouped(list, ctx.group).map(function (g) {
+                var red = g.list.filter(function (v) { return v.lamp === 'red'; }).length;
+                return (g.name === null ? '' : '<div class="pj-group-h">' + (ctx.group === 'pm' ? '👤 ' : '🏢 ') + esc(g.name) + ' <b>' + g.list.length + '</b>' + (red ? ' <span>' + esc(T('막힘 있음 ' + red, red + ' blocked')) + '</span>' : '') + '</div>')
+                    + '<div class="pj-grid">' + g.list.map(function (v) { return card(v, list.indexOf(v), ai, ctx.group); }).join('') + '</div>';
+            }).join('');
         page.innerHTML = (ctx.err ? '<div class="pb-err">⚠️ ' + esc(ctx.err) + '</div>' : '') + bar + body;
         page.scrollTop = top;
     }
@@ -265,7 +286,7 @@
     window._pjOpen = function (i) { var x = _t[i]; if (!x || !_ctx) return; _open[x.project] = !_open[x.project]; _ctx.repaint(); };
     window._pjGo = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.go(x); };
     window._pjGantt = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.gantt(x); };
-    window._pjAi = function () { if (_ctx) return makeAi(_ctx); };
+    window._pjAi = function (i) { var x = _t[i]; if (x && _ctx) return makeAi(_ctx, x.project); };
 
     window._projStatus = { digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; } };
 })();

@@ -3749,9 +3749,14 @@ tr.ui-blink > td { animation: ui-blink 1.2s ease-in-out 2; }
 @media print { tr.ui-picked > td, .pb-row.pb-picked { box-shadow: none; } }
 /* 📊 상황판 ▸ 프로젝트 현황(js/116) */
 .pj-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 4px; font-size: 12.5px; color: #555; }
-.pj-bar .pj-ai-btn { margin-left: auto; }
+.pj-counts .pj-ai-btn { margin-left: auto; }
+.pj-ai-btn:disabled { cursor: default; }
 .pj-sum { display: inline-flex; align-items: center; gap: 5px; }
 .pj-note { font-size: 11px; color: #888; margin-bottom: 8px; }
+.pj-group-h { margin: 10px 0 6px; font-size: 13px; font-weight: bold; color: var(--ui-accent, #00707d); border-bottom: 1px solid var(--ui-cell-line, #dee2e6); padding-bottom: 3px; }
+.pj-group-h b { font-weight: 600; color: #555; }
+.pj-group-h span { font-size: 11px; font-weight: normal; color: #d32f2f; margin-left: 4px; }
+.pj-who { font-size: 11.5px; color: #555; white-space: nowrap; }
 .pj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 10px; align-items: start; }
 .pj-card { border: 1px solid var(--ui-cell-line, #dee2e6); border-radius: 8px; background: #fff; padding: 8px 10px; min-width: 0; }
 .pj-head { display: flex; align-items: center; gap: 6px; cursor: pointer; min-width: 0; }
