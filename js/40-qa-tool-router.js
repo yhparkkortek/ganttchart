@@ -3218,7 +3218,7 @@
             + '1) 조회가 더 필요하다 → `[[TOOL:도구id {"인자":"값"}]]` 만 쓴다(예: `[[TOOL:qa_task_search {"q":"' + q.replace(/["\\\n]/g, ' ').slice(0, 40) + '"}]]`)\n'
             + '2) 조회 결과로 답할 수 있다 → 한국어 답만(글머리표, 근거 #G·날짜 포함)\n'
             + '3) 사내 자료가 필요 없는 질문이다 → `[[NO_TOOL]]`\n'
-            + '규칙: 조회 결과에 **글자 그대로 있는** 이름·번호·날짜만 써라. 예시 이름·없는 이슈 번호·댓글 내용·우선순위를 만들지 마라(결과에 없으면 적지 않는다). 조회한 것이 없으면 절대 답을 쓰지 말고 1)을 하라. 이미 부른 도구를 비슷한 인자로 또 부르지 마라 — 답이 안 나오면 qa_app_search(간트·메일 원문)를 쓴다. 결과 0건이면 "없습니다" 라고 답하라.';
+            + '규칙: 조회 결과에 **글자 그대로 있는** 이름·번호·날짜만 써라. 예시 이름·없는 이슈 번호·댓글 내용·우선순위를 만들지 마라(결과에 없으면 적지 않는다). 조회한 것이 없으면 절대 답을 쓰지 말고 1)을 하라. 이미 부른 도구를 비슷한 인자로 또 부르지 마라 — 답이 안 나오면 qa_app_search(간트·메일 원문)를 쓴다. 모든 조회가 0건일 때만 "없습니다" 라고 답하라 — 묻는 말이 글자 그대로 없어도 관련 문장이 있으면 그 문장(날짜·#G)을 먼저 적고 "그 밖의 내용은 적혀 있지 않음" 을 덧붙여라.';
         var room = Math.max(1200, (maxChars || 7000) - head.length - tail.length - 60);
         var done = steps.length ? window._qaToolResultsText(steps) : '';
         if (done.length > room) done = window._aiCompactPrompt ? window._aiCompactPrompt(done, room, q) : done.slice(0, room);
@@ -3309,6 +3309,12 @@
                 //    사람이 믿고 옮겨 적을 수 있다(메일 발송 화이트리스트와 같은 사고).
                 // 🧱 [2026-12-09 실측] "내일까지 해야 하는 일" 의 답이 '[qa_my_tasks — … / 인자 {…}]' 한 줄이었다 — 조회 결과 머리를 그대로 베낀 것. 답이 아니니 아래 정리로 넘긴다
                 if (text.trim() && window._qaIsEchoStub(text)) break;
+                // 🔎 [2026-12-15 실측] 조회 결과에 #G1098 문장이 있는데 "없습니다" 한마디로 끝났다 — 앱 자료 찾기가 찾은 문장이 있으면 그대로 보여 준다
+                var _deny = text.trim().replace(/[*_`\s.]/g, '');
+                if (_deny.length <= 24 && /(없습니다|없음|확인못함|확인못했습니다|확인되지않습니다)$/.test(_deny)) {
+                    var _hit = steps.filter(function (x) { return x && x.ok && x.id === 'qa_app_search' && x.data && +x.data.count > 0 && x.data.summary; })[0];
+                    if (_hit) return { reply: String(_hit.data.summary).split('\n\nℹ️')[0] + '\n\n_(물으신 것에 딱 맞는 문장은 없어, 앱에 적힌 관련 문장을 그대로 보여 드립니다)_', calls: calls };
+                }
                 if (text.trim()) {
                     var grounded1 = window._qaGroundEmailsInText
                         ? window._qaGroundEmailsInText(text.trim(), steps, question) : text.trim();
