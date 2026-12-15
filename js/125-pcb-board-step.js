@@ -1,5 +1,5 @@
 // 🧩 보드 조립 STEP → 부품 3D 한꺼번에 등록 (2026-12-15 사용자 요청 "커넥터 3D 파일도 자동으로 찾아서 등록해줘")
-//   조사 결과: 우리가 쓰는 커넥터(연호·HIROSE·LNW 지정품) 3D 는 공개 라이브러리에 없고(KiCad 7,321개 중 0), 연호전자는 PDF 만 준다.
+//   조사 결과: 우리가 쓰는 커넥터(연호·HIROSE·LNW 지정품) 3D 는 KiCad 7,321개 중 0개, 연호전자 사이트는 PDF 만 준다.
 //   대신 고객·CAD 가 주는 **보드 조립 STEP** 안에는 부품마다 설치 번호(J1, U9…)와 놓인 자리가 들어 있다 → 자재마다 하나씩 떼어
 //   js/124 의 등록 형식(원본 STEP + 방향 + 자리)으로 저장한다. 방향은 짐작이 아니라 조립에 적힌 자리에서 계산한다.
 //   낱개 STEP 을 여러 개 올리면 파일 이름의 품번·자재코드로 맞춘다.
@@ -7,7 +7,7 @@
     'use strict';
     var P = window.PCB_BSTEP = window.PCB_BSTEP || {
         skip: '^\\s*(RES|MLCC|BEAD)\\b',   // 칩 저항·MLCC 는 규격 크기 상자로 충분하다(보드마다 수백 개)
-        farOff: 8, minRefs: 3, maxMB: 150, near: 1.5  // 조립과 도면의 부품 자리가 이만큼(mm) 안에서 절반 넘게 맞아야 같은 보드로 본다
+        farOff: 8, farApprox: 1.5, minRefs: 3, maxMB: 150, near: 1.5  // 조립과 도면의 부품 자리가 이만큼(mm) 안에서 절반 넘게 맞아야 같은 보드로 본다
     };
     // 🔎 제조사 3D 페이지 — 큰 제조사(Molex·Samtec·HIROSE…)는 품번마다 3D 를 준다. 사이트가 프로그램의 자동 내려받기를 막아
     //   앱은 **그 품번의 페이지를 열어 주기만** 하고, 받은 파일을 놓으면 그 부품에 등록한다. 규칙은 위에서부터 처음 맞는 것, {pn} = 품번.
@@ -17,13 +17,13 @@
         { name: 'HIROSE', re: '^(FH\\d|TF\\d{2}|DF\\d|BM\\d{2}|FX\\d|U\\.FL)', url: 'https://www.google.com/search?q={pn}+3D+STEP+site%3Ahirose.com' },
         { name: 'JST', re: '^(S|B|SM|BM)\\d{1,2}B-(PH|XH|ZH|GH|SH|EH|VH|PA|ZR)', url: 'https://www.snapeda.com/search/?q={pn}' },
         { name: 'Würth', re: '^(74|82|97)\\d{7,}$', url: 'https://www.google.com/search?q={pn}+3D+STEP+site%3Awe-online.com' },
-        { name: '연호', re: '^(SM[AD]?W|FW|125\\d\\dW|200\\d\\dW|YH)', url: '' },   // 연호전자 — 공개 3D 없음(PDF 만, 2026-12-15 확인) → 단추를 안 낸다
+        { name: '연호', re: '^(SM[AD]?W|FW|125\\d\\dW|200\\d\\dW|YH)', url: 'https://www.3dcontentcentral.com/search.aspx?arg={base}&SortBy=match&PageSize=50' },   // 업체 사이트엔 PDF 만 — 3D ContentCentral 에 이용자가 올린 연호 3D 가 97건(2026-12-15 사용자 제보). 핀 수까지 맞는 것은 드물어 계열로 찾는다
         { name: 'SnapEDA', re: '[A-Z0-9]{5}', url: 'https://www.snapeda.com/search/?q={pn}' }   // 여러 제조사를 모아 둔 곳 — 무료 가입이 있어야 받는다
     ];
     window._pcb3dSite = function (pn) {
         pn = String(pn || '').trim(); if (!pn) return null;
         var s = window.PCB_3D_SITES.filter(function (x) { return (x.name !== 'Molex' || !/^(74|82|97)\d{7}$/.test(pn)) && new RegExp(x.re, 'i').test(pn); })[0];
-        return s && s.url ? { name: s.name, url: s.url.replace('{pnl}', encodeURIComponent(pn.toLowerCase())).replace('{pn}', encodeURIComponent(pn)) } : null;
+        return s && s.url ? { name: s.name, url: s.url.replace('{base}', encodeURIComponent(pn.split('-')[0])).replace('{pnl}', encodeURIComponent(pn.toLowerCase())).replace('{pn}', encodeURIComponent(pn)) } : null;
     };
     var sought = null;   // 마지막으로 [3D 찾기] 를 누른 자재 — 받은 파일 이름에 품번이 없어도 하나뿐이면 이 부품으로 묻는다
     window._pcb3dFind = function (row) {
@@ -131,7 +131,7 @@
         for (var x = 0; x < 4; x++) for (var y = 0; y < 4; y++) for (var z = 0; z < 4; z++) { var Q = window._pcbM3dRot([x, y, z]), e = 0; for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) e = Math.max(e, Math.abs(Q[i][j] - M[i][j])); if (!best || e < best.e - 1e-9) best = { e: e, q: [x, y, z] }; }
         if (best.e > 0.05) return null;   // 45° 로 놓은 부품 — 90° 로는 못 나타낸다
         var z0 = part.side === 'b' ? al.zb : al.zt, d = mv(tr(pl.R), [w[0] + al.dx - part.ax, w[1] + al.dy - part.ay, w[2] - (z0 == null ? w[2] : z0)]), f = window._pcbM3dFit(bb, best.q), r3 = function (v) { return Math.round(v * 1000) / 1000 || 0; };
-        var ou = d[0] - f.t[0], ov = d[1] - f.t[1]; if (Math.hypot(ou, ov) > P.farOff) ou = ov = 0;   // 도면 쪽 자리가 틀린 것(실크 번호를 딴 부품과 짝지음) — 그 차이를 다른 보드에 옮기지 않는다
+        var ou = d[0] - f.t[0], ov = d[1] - f.t[1]; if (Math.hypot(ou, ov) > (part.approx && !part.conn ? P.farApprox : P.farOff)) ou = ov = 0;   // 도면 쪽 자리가 틀린 것(실크 번호를 딴 부품과 짝지음) — 그 차이를 다른 보드에 옮기지 않는다
         return { q: best.q, off: [r3(ou), r3(ov), r3(d[2] - f.t[2])], size: f.size };
     };
 

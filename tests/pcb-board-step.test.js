@@ -32,6 +32,6 @@ const pn = (d) => W._pcbApvItem('1', d, null).pn, st = (d) => { const s = W._pcb
 ok(st('CON>S,HDR,TSM-106-02-L-SH-A,6P1MR,254,LNW') === 'Samtec' && W._pcb3dSite('TSM-106-02-L-SH-A').url === 'https://www.samtec.com/products/tsm-106-02-l-sh-a', 'Samtec — 품번 페이지');
 ok(st('CON>S,NOR,5023520300,3P1MR,200,LNW') === 'Molex' && /5023520300$/.test(W._pcb3dSite('5023520300').url), 'Molex — 숫자뿐인 품번도 읽음');
 ok(st('DIODE TVS>S,5.7/6V,250PF,824031815,2P') === 'Würth', '숫자 9자리 74·82… 는 Würth');
-ok(st('CON>D,NOR,SMW200-05,5P1MS,200') === null && st('CON>S,NOR,12505WR-12,12P1MR,125') === null, '연호는 공개 3D 가 없어 단추를 안 냄');
+ok(st('CON>D,NOR,SMW200-05,5P1MS,200') === '연호' && /3dcontentcentral.*arg=12505WR&/.test(W._pcb3dSite('12505WR-12').url), '연호 — 3D ContentCentral 에서 계열 이름으로');
 ok(st('RES>S,10K,1%,1005') !== 'Samtec' && W._pcb3dSite('') === null, '품번이 없으면 안 냄');
 const bad = res.filter(r => !r[0]); bad.forEach(r => console.log('FAIL ' + r[1])); console.log((res.length - bad.length) + '/' + res.length + (bad.length ? ' 실패' : ' OK')); process.exit(bad.length ? 1 : 0);

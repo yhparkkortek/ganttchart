@@ -58,6 +58,16 @@
         return (s.kind === 'ffc' ? 'FFC' : s.kind === 'hdr' ? _t('핀 헤더', 'Header') : _t('하네스 커넥터', 'Wafer')) + ' ' + s.pins + 'P' + (s.rows > 1 ? ' ' + s.rows + _t('열', ' rows') : '') + ' · ' + s.pitch.toFixed(2) + 'mm · ' + (s.right ? _t('옆꽂이', 'right angle') : _t('세움', 'vertical'));
     };
 
+    // 거버 패드 → 옆꽂이 커넥터가 보는 쪽 [x,y]: 신호 핀 패드(같은 크기 여럿)는 뒤, 고정 패드(다른 크기 둘)는 앞. 모르면 null
+    window._pcbConnMouth = function (pads) {
+        var g = {}; (pads || []).forEach(function (p) { var k = Math.round(p[2] * 10) + 'x' + Math.round(p[3] * 10); (g[k] = g[k] || []).push(p); });
+        var ks = Object.keys(g); if (ks.length !== 2) return null;
+        var t = g[ks[0]].length === 2 ? g[ks[0]] : g[ks[1]], q = t === g[ks[0]] ? g[ks[1]] : g[ks[0]]; if (t.length !== 2) return null;
+        if (q.length === 2) { if (q[0][2] * q[0][3] > t[0][2] * t[0][3]) { var z = q; q = t; t = z; } }   // 2핀 — 큰 쪽이 고정 패드
+        var c = function (a, i) { return a.reduce(function (s, p) { return s + p[i]; }, 0) / a.length; }, x = c(t, 0) - c(q, 0), y = c(t, 1) - c(q, 1);
+        return Math.max(Math.abs(x), Math.abs(y)) > 1 && Math.min(Math.abs(x), Math.abs(y)) < 0.3 ? (Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)]) : null;
+    };
+
     // 자리 — 어느 쪽을 보고 있나(옆꽂이는 가까운 판 가장자리 쪽), 폭·깊이·가운데
     //   part {x,y,w,d,padsOnly}, bb = 판 범위. 반환 { dir:[dx,dy](바깥), w, d, h, x, y }
     window._pcbConnPlace = function (part, s, bb, dm) {   // dm = 확정 치수(js/122): l 폭 · w 깊이 · h 높이 · f 핀 가운데→앞면
@@ -71,6 +81,7 @@
         c = c.slice().sort(function (a, b) { return a[2] - b[2]; });
         // 옆꽂이는 핀이 뒤쪽에 있다 — 외형 가운데에서 핀 가운데를 뺀 쪽이 바깥(외형이 있는 PADS). 가장자리보다 확실한 단서
         if (s.right && part.pinC && !part.padsOnly) { var ox = part.x - part.pinC[0], oy = part.y - part.pinC[1], mx = Math.max(Math.abs(ox), Math.abs(oy)); if (mx > Math.min(part.w, part.d) * 0.12 && mx > 1.5 * Math.min(Math.abs(ox), Math.abs(oy))) c = [Math.abs(ox) > Math.abs(oy) ? (ox > 0 ? e[0] : e[1]) : (oy > 0 ? e[2] : e[3])]; }
+        else if (s.right && s.kind === 'wafer' && part.mouth) c = e.filter(function (k) { return k[0] === part.mouth[0] && k[1] === part.mouth[1]; });   // 거버 — 고정 패드가 있는 쪽이 앞
         var o = c[0], along = o[0] !== 0 ? part.d : part.w, deep = o[0] !== 0 ? part.w : part.d;
         if (!part.padsOnly) { w = Math.min(Math.max(w, along * 0.85), along * 1.15); if (!j || deep < d * 1.5) d = Math.max(Math.min(d, deep * 1.2), deep * 0.8); }   // 외형이 있으면 그 크기에 맞춘다
         var x = part.x, y = part.y, edge = o[2], fx = dm && (dm.xy === 'fix' || dm.xy === 'apv');

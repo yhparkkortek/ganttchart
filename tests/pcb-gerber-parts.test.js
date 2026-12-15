@@ -90,6 +90,10 @@ const items = () => Object.entries(files).map(([name, t]) => ({ name, u8: new Te
     ok(sh.length > 3 && norm(top) && norm(bot), '모양 조각·면 방향(윗면·아랫면) — ' + d);
     ok(Math.min(...top.geo.a.position.a.filter((_, i) => i % 3 === 2)) >= -1e-9 && Math.max(...bot.geo.a.position.a.filter((_, i) => i % 3 === 2)) <= 1e-9, '윗면은 위로, 아랫면은 아래로 — ' + d);
   }
+  // 옆꽂이가 보는 쪽 — 신호 패드 3 + 고정 패드 2(판 가장자리가 반대쪽이 더 가까워도 패드가 이긴다)
+  const mp = [[1, 9, 1.2, 3.2], [3, 9, 1.2, 3.2], [5, 9, 1.2, 3.2], [-1.5, 3.5, 1.8, 5.4], [7.5, 3.5, 1.8, 5.4]], mo = c._pcbConnMouth(mp);
+  ok(String(mo) === '0,-1' && c._pcbConnMouth(mp.slice(0, 3)) === null && String(c._pcbConnMouth(mp.map(p => [p[1], p[0], p[3], p[2]]))) === '-1,0', '고정 패드가 있는 쪽이 앞 ' + mo);
+  const pm = c._pcbConnPlace({ x: 3, y: 6, w: 10.8, d: 9.8, padsOnly: true, mouth: mo }, { kind: 'wafer', pins: 3, rows: 1, right: true, pitch: 2 }, [-50, -60, 60, 10]); ok(String(pm.dir) === '0,-1', '3D 방향도 그쪽');
   console.log(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK'));
   process.exit(fail ? 1 : 0);
 })();
