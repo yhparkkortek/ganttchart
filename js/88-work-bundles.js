@@ -528,7 +528,7 @@
                 ? '<span data-wb-pj="' + esc(p) + '" title="' + esc(T('이 프로젝트 업무가 담겨 있습니다', 'Tasks from this project are on the card')) + '" style="' + st + '">' + esc(p) + '</span>'
                 : '<button type="button" data-wb-pj="' + esc(p) + '" onclick="window._wbProjDrop(' + i + ')" title="' + esc(T('눌러서 이 프로젝트 빼기', 'Click to unlink')) + '" style="' + st + ' cursor:pointer;">' + esc(p) + ' ✕</button>';
         }).join('');
-        return '<div id="wb-projs" style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
+        return '<div id="wb-projs" style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; min-width:0;">' +
             '<span style="font-size:11px; color:#888; white-space:nowrap;">' + esc(T('프로젝트', 'Project')) + '</span>' + chips +
             '<button type="button" id="wb-pj-add" onclick="window._wbProjPick(event, this)" style="' + pill(false) + '">' + esc(T('＋ 고르기', '+ Choose')) + ' ▾</button>' +
             (!list.length && (b.keys || []).length ? '<span style="font-size:11px; color:#c92a2a;">' + esc(T('프로젝트를 골라야 키워드로 찾습니다', 'Choose a project for the keywords')) + '</span>' : '') +
@@ -557,7 +557,7 @@
         if (r.from || r.to) legacy.push(['period', T('기간 ', 'Period ') + (r.from || '') + '~' + (r.to || '')]);
         if ((r.stages || []).length) legacy.push(['stages', T('단계 ', 'Stage ') + r.stages.join('·')]);
         var small = 'font-size:11px; color:#888; white-space:nowrap;';
-        return '<div id="wb-keys" style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
+        return '<div id="wb-keys" style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; min-width:0;">' +
             '<span style="' + small + '" title="' + esc(T('키워드가 하나라도 든 업무가 저절로 들어온다(업무 이름·핵심내용·To do·막힌 일) — 아닌 것만 ✕', 'Tasks containing any keyword join by themselves')) + '">' + esc(T('자동 담기', 'Auto add')) + '</span>' +
             keys +
             '<input id="wb-key-in" placeholder="' + esc(T('＋ 키워드', '+ keyword')) + '" onchange="window._wbKeyAdd(this.value)" onkeydown="if(event.key===\'Enter\'){this.blur();}" title="' + esc(T('적고 Enter — 쉼표로 여러 개. 하나라도 맞으면 담긴다', 'Type and press Enter — any match joins')) + '" style="' + inpSt() + ' width:120px;">' +
@@ -1090,7 +1090,8 @@
         var mem = membersOf(b);
         var nNew = (b.seen || []).length ? mem.filter(function (m) { return (b.seen || []).indexOf(m.t.id) < 0; }).length : 0;
         // [2026-12-04 사용자 요청] 자동 담기 키워드는 제목 바로 아래, 요약(지금·의견)은 내용의 맨 위
-        var form = ruleBarHtml(b) + projectRowHtml(b) + jiraRowHtml(b, mem);
+        // 📏 [2026-12-15 사용자 "공간 효율 1행"] JIRA · 자동 담기 · 프로젝트를 한 줄에 — 좁으면 묶음째 다음 줄로. JIRA 가 맨 앞: 이슈 창이 카드 창 오른쪽을 덮어도 번호를 다시 눌러 닫을 수 있게
+        var form = '<div id="wb-form-row" style="display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; margin-bottom:6px;">' + jiraRowHtml(b, mem) + ruleBarHtml(b) + projectRowHtml(b) + '</div>';
         if (_who) form = '<fieldset disabled style="border:0; padding:0; margin:0; min-width:0;">' + form + '</fieldset>';
         var tk = qTokens();
         var story = tk.length ? foundHtml(mem, tk) : storyHtml(b, mem);   // 먼저 그려야 '모두 펼쳐졌나'(_allOpen)를 안다
@@ -1853,12 +1854,13 @@
                 if (keys.indexOf(k) < 0 && !seen[k] && cc.codes.indexOf(k.slice(0, k.lastIndexOf('-'))) >= 0) { seen[k] = 1; sug.push(k); }
             });
         });
-        return '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">' +
+        var pick = jiraPickHtml(b, cc);
+        return '<div id="wb-jira-row" style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; min-width:0;">' +
             '<span style="font-size:11px; color:#888; white-space:nowrap;">JIRA</span>' + chips +
             (_who ? '' : '<button id="wb-jp-btn" onclick="window._wbJiraPick()" title="' + esc(T('등록된 JIRA 코드의 이슈 목록에서 골라 연결', 'Pick from the registered JIRA project')) + '" style="' + pill(!!(_jp && _jp.id === b.id)) + '">＋ ' + esc(T('이슈 고르기', 'Pick issues')) + '</button>') +
             (sug.length && !_who ? '<span style="font-size:11px; color:#888; margin-left:4px;">' + esc(T('업무에 나온 번호', 'Mentioned')) + '</span>' +
                 sug.slice(0, 6).map(function (k) { return '<button data-wb-sug="' + esc(k) + '" onclick="window._wbJiraAdd(\'' + esc(k) + '\')" title="' + esc(T('눌러서 연결', 'Click to link')) + '" style="' + pill(false) + '">＋ ' + esc(k) + '</button>'; }).join('') : '') +
-            '</div>' + jiraPickHtml(b, cc);
+            '</div>' + (pick ? '<div style="flex:1 0 100%; min-width:0;">' + pick + '</div>' : '');   // 고르기 판은 아랫줄 전체
     }
     /** JIRA 번호 단추 — 누르면 이슈 창, 그 이슈 창이 열려 있으면 닫는다. 자리는 다른 여백 맞춤 창처럼 오른쪽(2026-12-14 사용자 결정 — 전엔 카드 창 옆으로 비켰다) */
     window._wbJiraToggle = function (k) {
