@@ -304,6 +304,30 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     W.pcbViewerOpenType('adbd', { currentTarget: hb, stopPropagation: function () {} }); await sleep(500);
     ok(W._bpPartState().model === e0.model, '같은 보드가 두 칸이면 고르기 없이 바로');
     W._epRenderedEntries.adbd = keepE; hb.remove();
+    // ── 🔌 회로용 분류(2026-12-15 사용자 요청 "기구와 회로가 구분되어야") ──
+    var catsNow = [].map.call(D.querySelectorAll('#bp-right [data-bp-cat-f]'), function (b) { return b.getAttribute('data-bp-cat-f'); }).join();
+    ok(catsNow === 'all,sch,art,gerber,model3d,photo,etc' && !D.querySelector('#bp-right [data-bp-act="auto"]'), '회로 분류 = 회로도·ARTWORK·거버·3D·사진·기타, 자동 가져오기(기구용) 없음 — ' + catsNow);
+    ok(/회로 도면뷰어/.test(D.getElementById('bomplace-title').textContent), '창 이름 = 회로 도면뷰어');
+    var catOf = {}; W._bpPartState().pl.sheets.forEach(function (s) { catOf[s.file.orig] = s.cat; });
+    ok(catOf['board.asc'] === 'art' && catOf['board.pcb'] === 'art' && catOf['outline.dxf'] === 'art' && catOf['ADB_gerber.zip'] === 'gerber' && catOf['OLD_pads.zip'] === 'gerber', '자동 분류 — ' + JSON.stringify(catOf));
+    pz = W._bpPartState().pl.sheets.filter(function (s) { return /\.pcb$/i.test(s.file.orig); })[0];
+    var bar = D.getElementById('bp-cadbar');
+    D.querySelector('#bp-right [data-bp-sheet="' + pz.id + '"]').click(); await sleep(900); bar = D.getElementById('bp-cadbar');
+    var t0 = bar.style.display; D.querySelector('#bp-right [data-bp-act="tools"]').click(); await sleep(200); var t1 = D.getElementById('bp-cadbar').style.display;
+    ok(t0 === 'none' && t1 === 'flex', '🧰 도구 줄은 접혀 있다가 펴짐 (' + t0 + '→' + t1 + ')'); D.querySelector('#bp-right [data-bp-act="tools"]').click(); await sleep(150);
+    W._bpPartState().pl.sheets.push({ id: 'pxsch', title: 'sch', cat: 'model3d', kind: 'cad', file: { folder: FD, name: 'x_main.dsn', orig: 'main.dsn', type: '', size: 0 }, page: 1, marks: [] });
+    W.bomPlacementRender(); await sleep(150);
+    D.querySelector('#bp-right [data-bp-cat-f="sch"]').click(); await sleep(250);
+    ok(D.querySelectorAll('#bp-right [data-bp-sheet]').length === 1 && /PDF/.test(D.getElementById('bp-right').textContent) && !/Parasolid/.test(D.getElementById('bp-right').textContent), '예전 분류(3D)의 .dsn → 회로도, 회로도 안내');
+    D.querySelector('#bp-right [data-bp-cat-f="model3d"]').click(); await sleep(300);
+    ok(D.querySelectorAll('#bp-right [data-bp-sheet]').length === W._bpPartState().pl.sheets.filter(function (s) { return s.kind === 'pcb'; }).length, '3D 분류 = ARTWORK·거버에서 만든 3D — ' + D.querySelectorAll('#bp-right [data-bp-sheet]').length + '장');
+    D.querySelector('#bp-right [data-bp-sheet="' + pz.id + '"]').click();
+    await until(function () { var s9 = W._bp3dState(); return s9 && (s9.mount || /못/.test(s9.box.textContent)); }, 40000);
+    ok(W._bp3dState() && D.getElementById('bp-3d') && !D.getElementById('bp-cadbar') && !D.querySelector('#bp-right [data-bp-act="zoom0"]') && D.getElementById('bp-pcbsel'), '3D 분류에서 보드를 누르면 바로 3D, 2D 도구는 숨김');
+    if (/shot=c3d/.test(location.search)) { document.getElementById('out').style.display = 'none'; return; }
+    D.querySelector('#bp-3d [data-bp-act="pcb-3d"]').click(); await sleep(300);
+    ok(!D.getElementById('bp-3d') && D.getElementById('bp-canvas').style.display !== 'none' && W._bpPartState().pl.active === pz.id, '✕ 도면 보기 → 그 보드의 도면으로');
+    if (/shot=cir/.test(location.search)) { document.getElementById('out').style.display = 'none'; return; }
     // ── 🔩 DXF 부품 번호 ↔ BOM 설치지점(2026-12-15 사용자 요청) ──
     bytes['x_parts.dxf'] = (function () {
       var L = ['0', 'SECTION', '2', 'BLOCKS'];

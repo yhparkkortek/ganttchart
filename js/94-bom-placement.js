@@ -124,6 +124,22 @@
             { k: 'cad2d',   ko: '2D',     en: '2D',       ic: '📏' },   // 📏 [2026-12-07 사용자 요청 "2D 칩버튼 추가"] DWG·DXF 도면(창 안 보기)
             { k: 'etc',     ko: '기타',   en: 'Other',    ic: '📄' }
         ],
+        // 🔌 [2026-12-15 사용자 요청 "기구와 회로가 구분되어야"] 주요부품(AD BD·CONV·TOUCH CTRL)에서 연 창 = 회로용 분류. BOM 부품배치(기구)는 위 cats 그대로.
+        //    3D 에는 올린 STEP 과, 여기 ARTWORK·거버에서 만든 3D 가 같이 나온다(inCat).
+        catsPcb: [
+            { k: 'sch',     ko: '회로도',  en: 'Schematic', ic: '🔀' },
+            { k: 'art',     ko: 'ARTWORK', en: 'Artwork',   ic: '📐' },
+            { k: 'gerber',  ko: '거버',    en: 'Gerber',    ic: '🗂' },
+            { k: 'model3d', ko: '3D',      en: '3D',        ic: '🧊' },
+            { k: 'photo',   ko: '사진',    en: 'Photo',     ic: '📷' },
+            { k: 'etc',     ko: '기타',    en: 'Other',     ic: '📄' }
+        ],
+        catGuessPcb: [   // 이름·확장자 → 회로 분류(앞에서부터) — 못 가르면 종류로(pcbCatOf)
+            { re: /\.(sch|dsn|opj|olb|schdoc|kicad_sch)$|회로도|schem|circuit/i, k: 'sch' },
+            { re: /\.(pcb|asc|brd|pcbdoc|kicad_pcb)$/i, k: 'art' },
+            { re: /\.zip$|gerber|거버/i, k: 'gerber' },
+            { re: /art[ _-]?work|layout|아트웍/i, k: 'art' }
+        ],
         // 확장자 → 종류. image 는 그대로, pdf·office 는 pdf.js 로 쪽을 그림으로, cad 는 연결 프로그램으로만.
         kinds: [
             { k: 'image',  re: /\.(png|jpe?g|gif|bmp|webp|svg)$/i },
@@ -170,6 +186,7 @@
         // 🏷 [2026-12-07 사용자 요청 "6자리 코드 칩을 골라서 보기"] null = 칩 전부 보임, {code:1} = 고른 코드 칩만(전체 해제 상태에서 품목을 눌러 켜고 끔)
         chipPick: null,
         meas: { on: false, mode: 'dist', sid: '', a: null, b: null, pts: [], hover: null },   // mode: dist(거리) | ang(각도 — 꼭짓점·팔 둘) | rad(반지름·지름 — 원·호 누르기, 없으면 세 점) | area(면적 — 닫힌 도형 안 누르기, 또는 꼭짓점 이어 찍기 pts)   // 📏 DWG·DXF 치수 재기 — 잰 치수는 자료에 저장(sheet.meas, 도면 좌표)
+        toolsOpen: (function () { try { return localStorage.getItem('gantt_bomplace_tools') === '1'; } catch (e) { return false; } })(),   // 🛠️ 회로 창의 공통 도구 줄 펴기(이 PC)
         layerFold: (function () { try { return localStorage.getItem('gantt_bomplace_layerfold') === '1'; } catch (e) { return false; } })(),   // ▾ 레이어 이름 칩 접기(이 PC, 2026-12-15 사용자 요청)
         leftFold: (function () { try { return localStorage.getItem('gantt_bomplace_leftfold') === '1'; } catch (e) { return false; } })(),   // ◀ 왼쪽 목록 접기(이 PC)
         // ⇅ [2026-12-11 사용자 요청 "항목별 정렬·오름/내림"] 왼쪽 목록 정렬(이 PC) — k '' = BOM 순서
@@ -261,7 +278,9 @@
     };
     var sheetById = function (d, id) { for (var i = 0; i < d.sheets.length; i++) if (d.sheets[i].id === id) return d.sheets[i]; return null; };
     // 분류 필터(ST.cat)에 드는 자료만 — 지금 자료가 필터 밖이면 그 분류의 첫 자료
-    var visSheets = function (d) { d = d || data(); return ST.cat === 'all' ? d.sheets : d.sheets.filter(function (s) { return (s.cat || 'etc') === ST.cat; }); };
+    var inCat = function (s, c) { c = c || ST.cat; return c === 'all' || (s.cat || 'etc') === c || (!!PART && c === 'model3d' && s.kind === 'pcb'); };   // 회로 창의 3D = 올린 것 + ARTWORK·거버에서 만든 것
+    var visSheets = function (d) { d = d || data(); return d.sheets.filter(function (s) { return inCat(s); }); };
+    var is3dOn = function (sh) { return !!sh && sh.kind === 'pcb' && !!sh.file && ((!!ST.p3d && ST.p3d.sid === sh.id) || (!!PART && ST.cat === 'model3d')); };
     var activeSheet = function (d) {
         d = d || data();
         var vis = visSheets(d), a = sheetById(d, d.active);
@@ -384,8 +403,13 @@
         return 'other';
     };
     // 🗂 [2026-12-04 사용자 요청 "자료를 등록할 때 사진·도면·3D … 자동 구분"] 이름 → 출처 힌트 → 파일 종류 순서.
+    var pcbCatOf = function (name, kind) {
+        for (var i = 0; i < P.catGuessPcb.length; i++) if (P.catGuessPcb[i].re.test(name || '')) return P.catGuessPcb[i].k;
+        return kind === 'pcb' ? 'gerber' : kind === 'dxf' || kind === 'dwg' ? 'art' : kind === 'step' || kind === 'cad' ? 'model3d' : kind === 'image' ? 'photo' : 'etc';
+    };
     var catGuess = function (name, kind, hint) {
         var i;
+        if (PART) return pcbCatOf(name, kind);
         if (kind === 'step' || kind === 'cad') return 'model3d';
         if (kind === 'dxf' || kind === 'dwg' || kind === 'pcb') return /분해|explod/i.test(name || '') ? 'explode' : 'cad2d';
         for (i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '') && P.catGuess[i].k !== 'photo') return P.catGuess[i].k;
@@ -393,7 +417,8 @@
         for (i = 0; i < P.catGuess.length; i++) if (P.catGuess[i].re.test(name || '')) return P.catGuess[i].k;
         return kind === 'image' ? 'photo' : 'etc';
     };
-    var catMeta = function (k) { for (var i = 0; i < P.cats.length; i++) if (P.cats[i].k === k) return P.cats[i]; return P.cats[P.cats.length - 1]; };
+    var catsOf = function () { return PART ? P.catsPcb : P.cats; };
+    var catMeta = function (k) { var C = catsOf(); for (var i = 0; i < C.length; i++) if (C[i].k === k) return C[i]; return C[C.length - 1]; };
     var projFolderName = function () {
         var n = window._dsCurrentProjectFolderName ? window._dsCurrentProjectFolderName() : '';
         return n || 'ETC';
@@ -691,8 +716,26 @@
             + '<button data-bp-act="cad-sbar" title="' + _esc(_t('축척 막대 보이기/숨기기 — 화면 왼쪽 아래(확대를 따라감)와 인쇄 종이에 · 이 PC 에 기억', 'Show/hide scale bar (screen and print)')) + '" style="' + PILL(sbarOn()) + '">⊢ ' + _esc(_t('축척 막대', 'Scale bar')) + '</button>'
             + '<button data-bp-act="cad-png" title="' + _esc(_t('지금 보이는 레이어·배경 그대로 도면 전체를 PNG 그림으로 저장', 'Save the whole drawing as PNG (current layers/background)')) + '" style="' + BTN() + '">🖼 ' + _esc(_t('그림 저장', 'Save PNG')) + '</button>'
             + '<button data-bp-act="cad-print" title="' + _esc(_t('인쇄 — 용지·방향·축척(1:N)을 고르고 인쇄. 보이는 그대로(레이어·회전·핀·치수) 흰 바탕, PDF 로 저장도 인쇄 창에서', 'Print — choose paper/orientation/scale (1:N)')) + '" style="' + PILL(!!ST.printOpen) + '">🖨 ' + _esc(_t('인쇄', 'Print')) + '</button>'
-            + '<span id="bp-xy" title="' + _esc(_t('커서 자리 도면 좌표 (Shift+끌기 = 그 영역 확대)', 'Cursor coordinates (Shift+drag = zoom to area)')) + '" style="margin-left:auto; color:#888; font:11px/1 monospace; white-space:nowrap;"></span>'
-            + (hasParts(sh) ? pcbBarHtml(sh, k) : '');
+            + (PART && hasParts(sh) ? '' : xyHtml())
+            + (!PART && hasParts(sh) ? pcbBarHtml(sh, k) : '');
+    };
+    var xyHtml = function () {
+        return '<span id="bp-xy" title="' + _esc(_t('커서 자리 도면 좌표 (Shift+끌기 = 그 영역 확대)', 'Cursor coordinates (Shift+drag = zoom to area)')) + '" style="margin-left:auto; color:#888; font:11px/1 monospace; white-space:nowrap;"></span>';
+    };
+    var layersBtnHtml = function (sh, k) {
+        var G = _geo[k]; if (!G || !G.layers || !G.layers.length) return '';
+        var off0 = layersOffOf(sh, G), nOff = G.layers.filter(function (L) { return off0[L.name]; }).length;
+        return '<button data-bp-act="layers" title="' + _esc(_t('레이어 켜고 끄기', 'Layers on/off')) + '" style="' + PILL(!!ST.layerOpen) + '">🗂 ' + _esc(_t('레이어', 'Layers')) + ' ' + (G.layers.length - nOff) + '/' + G.layers.length + '</button>';
+    };
+    // 보드 보기 단추 — 윗면/아랫면/양면 · 실물 · 3D (기구 창에선 아래 회로 줄에, 회로 창에선 위 도구 줄에)
+    var pcbViewBtnsHtml = function (sh, k) {
+        var info = _pcbInfo[k] || {};
+        return ''
+            + ((_geo[k] && _geo[k].layers || []).some(function (L) { return L.side; }) ? ['t', 'b', 'all'].map(function (s) {
+                return '<button data-bp-act="pcb-side" data-side="' + s + '" title="' + _esc(_t('면이 있는 레이어(동박·실크·마스크·부품)를 이 면만 켭니다', 'Show this side\'s layers only')) + '" style="' + PILL(sh.pcbSide === s) + '">' + _esc(s === 't' ? _t('윗면', 'Top') : s === 'b' ? _t('아랫면', 'Bottom') : _t('양면', 'Both')) + '</button>';
+            }).join('') : '')
+            + (info.stack ? '<button data-bp-act="pcb-real" title="' + _esc(_t('실제 보드처럼 보기(녹색 마스크·실크·패드) — tracespace(MIT) 를 처음 누를 때 불러옵니다', 'Realistic board render (tracespace)')) + '" style="' + PILL(!!(ST.real && ST.real.sid === sh.id)) + '">🟩 ' + _esc(_t('실물 보기', 'Realistic')) + '</button>' : '')
+            + (info.model3d ? '<button data-bp-act="pcb-3d" title="' + _esc(_t('판을 입체로 — 부품은 BOM 설치지점·부품 번호·풋프린트로 높이를 어림한 상자입니다(진짜 부품 모양 아님). 부품을 누르면 BOM 코드를 깜박입니다', '3D board — parts are boxes with estimated heights')) + '" style="' + PILL(!!(ST.p3d && ST.p3d.sid === sh.id)) + '">🧊 3D</button>' : '');
     };
     var pcbBarHtml = function (sh, k) {
         var info = _pcbInfo[k] || {}, names = [];
@@ -702,13 +745,9 @@
         return '<div style="flex-basis:100%; display:flex; flex-wrap:nowrap; overflow:hidden; gap:4px; align-items:center; margin-top:4px;">'
             + '<input id="bp-pcb-q" type="text" list="bp-pcb-dl" placeholder="' + _esc(info.fromDxf ? _t('부품 번호', 'Ref') : _t('넷·부품 번호', 'Net / ref')) + '" title="' + _esc(_t('넷 이름이나 부품 번호(R19…)를 넣고 Enter — 밝게 하고 그 자리로', 'Type a net or ref and press Enter')) + '" style="' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' width:140px;">'
             + '<datalist id="bp-pcb-dl">' + names.slice(0, 4000).map(function (n) { return '<option value="' + _esc(n) + '">'; }).join('') + '</datalist>'
-            + ((_geo[k] && _geo[k].layers || []).some(function (L) { return L.side; }) ? ['t', 'b', 'all'].map(function (s) {
-                return '<button data-bp-act="pcb-side" data-side="' + s + '" title="' + _esc(_t('면이 있는 레이어(동박·실크·마스크·부품)를 이 면만 켭니다', 'Show this side\'s layers only')) + '" style="' + PILL(sh.pcbSide === s) + '">' + _esc(s === 't' ? _t('윗면', 'Top') : s === 'b' ? _t('아랫면', 'Bottom') : _t('양면', 'Both')) + '</button>';
-            }).join('') : '')
-            + (info.stack ? '<button data-bp-act="pcb-real" title="' + _esc(_t('실제 보드처럼 보기(녹색 마스크·실크·패드) — tracespace(MIT) 를 처음 누를 때 불러옵니다', 'Realistic board render (tracespace)')) + '" style="' + PILL(!!(ST.real && ST.real.sid === sh.id)) + '">🟩 ' + _esc(_t('실물 보기', 'Realistic')) + '</button>' : '')
-            + (info.model3d ? '<button data-bp-act="pcb-3d" title="' + _esc(_t('판을 입체로 — 부품은 BOM 설치지점·부품 번호·풋프린트로 높이를 어림한 상자입니다(진짜 부품 모양 아님). 부품을 누르면 BOM 코드를 깜박입니다', '3D board — parts are boxes with estimated heights')) + '" style="' + PILL(!!(ST.p3d && ST.p3d.sid === sh.id)) + '">🧊 3D</button>' : '')
-            + (info.parts ? '<button data-bp-act="pcb-autopin" title="' + _esc(_t('BOM 설치지점(R1, C3…)을 도면의 부품 위치에 맞춰 코드 핀을 한 번에 찍습니다', 'Place BOM code pins at the install-point parts')) + '" style="' + BTN() + '">🎯 ' + _esc(_t('설치지점으로 핀', 'Pins from install pts')) + '</button>' : '')
-            + '<span id="bp-pcbsel" style="font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;"></span></div>';
+            + (PART ? '' : pcbViewBtnsHtml(sh, k))
+            + (info.parts && !(PART && is3dOn(sh)) ? '<button data-bp-act="pcb-autopin" title="' + _esc(_t('BOM 설치지점(R1, C3…)을 도면의 부품 위치에 맞춰 코드 핀을 한 번에 찍습니다', 'Place BOM code pins at the install-point parts')) + '" style="' + BTN() + '">🎯 ' + _esc(_t('설치지점으로 핀', 'Pins from install pts')) + '</button>' : '')
+            + '<span id="bp-pcbsel" style="font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;"></span>' + (PART ? xyHtml() : '') + '</div>';
     };
     var textWidth = function (t, h) { var n = 0; for (var i = 0; i < t.length; i++) n += t.charCodeAt(i) > 0x2e80 ? 1 : 0.62; return n * h; };
     var findHits = function (sh, G) {
@@ -1045,8 +1084,8 @@
             if (kind === 'pcb' && !/\.(asc|zip|pcb)$/i.test(f.name || '')) {
                 if (pcbGroup) { pcbGroup.group = pcbGroup.group || []; pcbGroup.group.push(file); pcbGroup.title = _t('거버 ', 'Gerber ') + (pcbGroup.group.length + 1) + _t('층', ' layers'); continue; }
             }
-            var sh = { id: newId(), title: String(f.name || nm).replace(/\.[^.]+$/, ''), cat: opts.cat || (ST.cat !== 'all' ? ST.cat : catGuess(f.name, kind)), kind: kind, file: file, page: 1, marks: [] };
-            if (opts.from) { sh.from = opts.from; sh.title = opts.from + _t(' 캡처', ' capture'); sh.cat = ST.cat !== 'all' ? ST.cat : 'model3d'; }
+            var sh = { id: newId(), title: String(f.name || nm).replace(/\.[^.]+$/, ''), cat: opts.cat || (ST.cat !== 'all' && !(PART && kind === 'pcb') ? ST.cat : catGuess(f.name, kind)), kind: kind, file: file, page: 1, marks: [] };
+            if (opts.from) { sh.from = opts.from; sh.title = opts.from + _t(' 캡처', ' capture'); sh.cat = ST.cat !== 'all' ? ST.cat : PART ? (activeSheet() || {}).cat || 'etc' : 'model3d'; }
             if (kind === 'image') { try { _seed[fkey(file)] = URL.createObjectURL(f); } catch (e) { /* 미리보기만 늦다 */ } }
             else if (kind === 'pdf') { try { pdfLoad(sh, await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
             else if (kind === 'dxf') { try { cad2dLoad(sh, await f.text()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
@@ -1243,7 +1282,7 @@
         var sp = spots[n];
         if (sp.s.id !== (activeSheet(d) || {}).id || ST.panel) {
             d.active = sp.s.id;
-            if (ST.cat !== 'all' && (sp.s.cat || 'etc') !== ST.cat) ST.cat = 'all';
+            if (!inCat(sp.s)) ST.cat = 'all';
             ST.panel = '';
         }
         if (sp.mi >= 0) ST.page[sp.s.id] = sp.p;
@@ -1695,7 +1734,7 @@
             var _uHtml = '';
             if (u && _uList.length > 1) _uHtml = ' — <button type="button" class="unit-cycle-btn" data-bp-act="unit-pick" title="' + _esc(_t('모델(제품구분자) 바꾸기 — 그 모델의 도면을 봅니다', 'Change model — view its drawings')) + '" style="vertical-align:middle;">' + _esc(u) + ' ▾</button>';
             else if (u) _uHtml = ' — ' + _esc(u);
-            if (PART) { tEl.innerHTML = '🧩 ' + _esc(_t('부품배치(도면뷰어)', 'Part placement (viewer)')) + ' — 🔌 ' + _esc(PART.model) + (st && st.material ? ' · BOM ' + _esc(st.material) : ''); }
+            if (PART) { tEl.innerHTML = '🔌 ' + _esc(_t('회로 도면뷰어', 'Circuit viewer')) + ' — ' + _esc(PART.model) + (st && st.material ? ' · BOM ' + _esc(st.material) : ''); }
             else tEl.innerHTML = '🧩 ' + _esc(_t('부품배치(도면뷰어)', 'Part placement (viewer)')) + (EXT ? ' — 👁 ' + _esc(EXT.name) : '') + _uHtml + (st && st.material ? ' · ' + _esc(st.material) : '');
         }
         extBar();
@@ -1792,35 +1831,40 @@
         var cc = { all: d.sheets.length };
         d.sheets.forEach(function (s) {
             // 📏 2D 분류가 생기기 전에 '도면'·'3D' 로 올린 DWG·DXF 는 한 번만 2D 로 옮긴다(_c2d — 그 뒤 사람이 바꾼 분류는 그대로)
-            if (!s._c2d && (s.kind === 'dwg' || s.kind === 'dxf' || (s.file && /\.(dwg|dxf|pcb)$/i.test(s.file.name || '')))) {
+            if (PART) {   // 회로 분류가 생기기 전에 올린 자료는 한 번만 옮긴다(_cc — 그 뒤 사람이 바꾼 분류는 그대로)
+                if (!s._cc) { s._cc = 1; if (!P.catsPcb.some(function (c) { return c.k === s.cat; }) || s.cat === 'model3d') s.cat = pcbCatOf((s.file && (s.file.orig || s.file.name)) || s.title, s.file && /\.(dwg|dxf|pcb)$/i.test(s.file.name || '') ? kindOf(s.file.name) : s.kind); }
+            } else if (!s._c2d && (s.kind === 'dwg' || s.kind === 'dxf' || (s.file && /\.(dwg|dxf|pcb)$/i.test(s.file.name || '')))) {
                 s._c2d = 1; if (s.cat === 'drawing' || s.cat === 'model3d' || !s.cat) s.cat = 'cad2d';
             }
             var c = s.cat || 'etc'; cc[c] = (cc[c] || 0) + 1;
+            if (c !== 'model3d' && inCat(s, 'model3d')) cc.model3d = (cc.model3d || 0) + 1;
         });
         var h = '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 10px 4px;">'
             + '<button data-bp-cat-f="all" style="' + PILL(ST.cat === 'all') + '">' + _esc(_t('전체', 'All')) + ' ' + cc.all + '</button>'
-            + P.cats.map(function (c) {
-                return '<button data-bp-cat-f="' + c.k + '" title="' + _esc(_t(c.ko + ' 자료만 보기 — 이 상태에서 올리면 ' + c.ko + '(으)로 등록', 'Show ' + c.en + ' only — uploads go to ' + c.en)) + '" style="' + PILL(ST.cat === c.k) + '">'
+            + catsOf().map(function (c) {
+                return '<button data-bp-cat-f="' + c.k + '" title="' + _esc(PART && c.k === 'model3d' ? _t('ARTWORK·거버에서 만든 3D 와 올린 STEP 보기', '3D built from artwork/gerber, and uploaded STEP') : _t(c.ko + ' 자료만 보기 — 이 상태에서 올리면 ' + c.ko + '(으)로 등록', 'Show ' + c.en + ' only — uploads go to ' + c.en)) + '" style="' + PILL(ST.cat === c.k) + '">'
                     + c.ic + ' ' + _esc(_t(c.ko, c.en)) + (cc[c.k] ? ' ' + cc[c.k] : '') + '</button>';
             }).join('') + '</div>';
         h += '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:4px 10px 8px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">';
         var catNow = ST.cat !== 'all' ? catMeta(ST.cat) : null;
         visSheets(d).forEach(function (s) {
-            var cm = catMeta(s.cat), on = sh && s.id === sh.id;
+            var cm = catMeta(ST.cat === 'model3d' ? 'model3d' : s.cat), on = sh && s.id === sh.id;
             var n = (s.marks || []).length;
             h += '<button class="bp-tab" data-bp-sheet="' + _esc(s.id) + '" title="' + _esc((s.file && s.file.orig) || s.title) + '\n' + _esc(_t('두 번 누르면 이름 바꾸기', 'Double-click to rename')) + '" style="' + PILL(on) + '">'
                 + cm.ic + ' <span class="t">' + _esc(s.title || '-') + '</span>' + (n ? ' <span style="opacity:.7;">' + n + '</span>' : '') + '</button>';
         });
-        h += '<button data-bp-act="upload" title="' + _esc(catNow ? _t(catNow.ko + ' 올리기 (끌어다 놓기·Ctrl+V 캡처도 ' + catNow.ko + '(으)로)', 'Upload ' + catNow.en) : _t('자료 올리기 — 사진·도면·분해도·3D 를 이름·형식으로 자동 구분 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload — auto-sorted into photo/drawing/3D')) + '" style="' + BTN('accent') + '">＋ ' + _esc(catNow ? _t(catNow.ko, catNow.en) : _t('자료', 'File')) + '</button>'
-            + '<button data-bp-act="auto" title="' + _esc(_t('NAS 부품배치 폴더·Document 첨부에서 가져오기', 'Import from NAS folder / Document attachments')) + '" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button>'
+        h += '<button data-bp-act="upload" title="' + _esc(catNow ? _t(catNow.ko + ' 올리기 (끌어다 놓기·Ctrl+V 캡처도 ' + catNow.ko + '(으)로)', 'Upload ' + catNow.en) : PART ? _t('자료 올리기 — 회로도·ARTWORK·거버·3D·사진을 이름·형식으로 자동 구분 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload — auto-sorted') : _t('자료 올리기 — 사진·도면·분해도·3D 를 이름·형식으로 자동 구분 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload — auto-sorted into photo/drawing/3D')) + '" style="' + BTN('accent') + '">＋ ' + _esc(catNow ? _t(catNow.ko, catNow.en) : _t('자료', 'File')) + '</button>'
+            + (PART ? '' : '<button data-bp-act="auto" title="' + _esc(_t('NAS 부품배치 폴더·Document 첨부에서 가져오기', 'Import from NAS folder / Document attachments')) + '" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button>')
             + '</div>';
         if (sh) {
             var k = fkey(sh.file), pages = _pages[k] || 0, p = pageOf(sh);
+            // 🔌 회로 창: 보드 보기 단추(레이어·윗면/아랫면·실물·3D)는 위 줄에, 치수·회전·인쇄 같은 공통 도구는 🛠️ 도구 로 접는다. 3D 를 볼 땐 2D 도구를 숨긴다
+            var v3 = !!PART && is3dOn(sh), tools = !PART || ST.toolsOpen || ST.meas.on;
             h += '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">'
                 + '<select data-bp-cat style="height:22px; ' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + '">'
-                + P.cats.map(function (c) { return '<option value="' + c.k + '"' + (c.k === sh.cat ? ' selected' : '') + '>' + c.ic + ' ' + _esc(_t(c.ko, c.en)) + '</option>'; }).join('') + '</select>'
+                + catsOf().map(function (c) { return '<option value="' + c.k + '"' + (c.k === sh.cat ? ' selected' : '') + '>' + c.ic + ' ' + _esc(_t(c.ko, c.en)) + '</option>'; }).join('') + '</select>'
                 + (pages > 1 ? '<button data-bp-act="pg-" style="' + BTN() + '">◀</button><span style="color:#555;">' + p + ' / ' + pages + '</span><button data-bp-act="pg+" style="' + BTN() + '">▶</button>' : '')
-                + (sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb'
+                + (!v3 && (sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office' || sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb')
                     ? '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>'
                       + '<button data-bp-act="zoom-" title="' + _esc(_t('축소', 'Zoom out')) + '" style="' + BTN() + '">－</button>'
                       + '<span id="bp-zoom-lbl" style="color:#555; min-width:38px; text-align:center;">' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 100) + '%</span>'
@@ -1828,21 +1872,20 @@
                       + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠(DWG·DXF) 또는 Ctrl+휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
                 + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램', 'Local app')) + '</button>'
-                + (sh.kind !== 'step' && sh.kind !== 'cad' ? chipBtnHtml() : '')
+                + (sh.kind !== 'step' && sh.kind !== 'cad' && (!PART || (!v3 && (sh.marks || []).length)) ? chipBtnHtml() : '')
                 + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
                 + (_cadNote[k] ? '<span style="color:#888; font-size:11px;" title="' + _esc(_cadNote[k]) + '">ⓘ ' + _esc(_t('일부 요소 생략', 'Some entities skipped')) + '</span>' : '')
                 + (sh.from ? '<span style="color:#888;" title="' + _esc(_t('3D/CAD 파일 화면을 캡처한 도면', 'Capture of a 3D/CAD file')) + '">🧊 ' + _esc(sh.from) + '</span>' : '')
+                + (PART && !v3 && isCad2d(sh) && _geo[k] ? '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>' + layersBtnHtml(sh, k) + pcbViewBtnsHtml(sh, k)
+                    + '<button data-bp-act="tools" title="' + _esc(_t('치수·각도·면적 재기 · 문자 찾기 · 회전 · 배경 · 그림 저장 · 인쇄 — 펴기/접기(이 PC 에 기억)', 'Measure, find text, rotate, save, print')) + '" style="' + PILL(!!ST.toolsOpen) + '">🛠️ ' + _esc(_t('도구', 'Tools')) + ' ' + (tools ? '▾' : '▸') + '</button>' : '')
                 + '<span style="flex:1;"></span>'
                 + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 목록에서 삭제 (NAS 파일은 남깁니다)', 'Remove this sheet and its marks (NAS file is kept)')) + '" style="' + BTN('danger') + '">🗑️</button>'
                 + '</div>'
-                + ((sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && _geo[k]
-                    ? '<div id="bp-cadbar" style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:5px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">' + ''
+                + (!v3 && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && _geo[k]
+                    ? '<div id="bp-cadbar" style="flex-shrink:0; display:' + (tools ? 'flex' : 'none') + '; flex-wrap:wrap; gap:4px; align-items:center; padding:5px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">' + ''
                 + ((sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && _geo[k]
                     ? '<button data-bp-act="measure" title="' + _esc(_t('치수 재기 — 두 점을 누르면 거리(선 꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 취소 · 끌기 = 이동)', 'Measure — click two points (snaps to vertices · Shift = horizontal/vertical · Esc = cancel)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'dist') + '">📏 ' + _esc(_t('치수', 'Measure')) + '</button>'
-                      + (_geo[k].layers && _geo[k].layers.length ? (function () {
-                          var off0 = layersOffOf(sh, _geo[k]), nOff = _geo[k].layers.filter(function (L) { return off0[L.name]; }).length;
-                          return '<button data-bp-act="layers" title="' + _esc(_t('레이어 켜고 끄기', 'Layers on/off')) + '" style="' + PILL(!!ST.layerOpen) + '">🗂 ' + _esc(_t('레이어', 'Layers')) + ' ' + (_geo[k].layers.length - nOff) + '/' + _geo[k].layers.length + '</button>';
-                      })() : '')
+                      + (PART ? '' : layersBtnHtml(sh, k))
                       + '<button data-bp-act="angle" title="' + _esc(_t('각도 재기 — ① 꼭짓점 ② 한쪽 팔 ③ 다른 쪽 팔을 누르면 사이 각도(꼭짓점에 붙음 · Shift = 수평/수직 · Esc = 한 점씩 취소)', 'Angle — click vertex, then a point on each arm (Shift = horizontal/vertical · Esc = undo point)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'ang') + '">∠ ' + _esc(_t('각도', 'Angle')) + '</button>'
                       + '<button data-bp-act="radius" title="' + _esc(_t('반지름·지름 재기 — 원이나 호의 선을 누르면 바로(가까운 원이 초록 점선으로 보임) · 원 선이 없으면 둘레 위 세 점을 누르면 그 원 · Esc = 한 점씩 취소', 'Radius/diameter — click a circle or arc (highlighted), or three points on the rim · Esc = undo point')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'rad') + '">⌀ ' + _esc(_t('지름', 'Radius')) + '</button>'
                       + '<button data-bp-act="area" title="' + _esc(_t('면적 재기 — 닫힌 도형(사각형·원 등) 안쪽을 누르면 그 도형(초록 점선으로 미리 보임) · 꼭짓점을 차례로 찍으면 그 다각형 — 첫 점을 다시 누르거나 두 번 누르기·Enter 로 끝 · Esc = 한 점씩 취소', 'Area — click inside a closed shape, or click vertices (finish: first point again, double-click or Enter · Esc = undo point)')) + '" style="' + PILL(ST.meas.on && ST.meas.mode === 'area') + '">▱ ' + _esc(_t('면적', 'Area')) + '</button>'
@@ -1855,7 +1898,8 @@
                     : '')
                       + cadExtraHtml(sh, k) + '</div>'
                     : '')
-                + layerPanelHtml(sh, k) + ((sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && _geo[k] ? printPanelHtml(sh) : '');
+                + (PART && hasParts(sh) && _geo[k] ? '<div style="flex-shrink:0; padding:0 10px 5px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">' + pcbBarHtml(sh, k) + '</div>' : '')   // 찾기·고른 넷/부품 — 3D 에서도
+                + (v3 ? '' : layerPanelHtml(sh, k)) + (!v3 && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && _geo[k] ? printPanelHtml(sh) : '');
         }
         var banner = '', qtyCtl = '';
         if (ST.armPt) banner = '🎯 ' + _t('지시선 끝(정확한 위치)을 도면에서 누르세요 · Esc 취소', 'Click the exact point on the drawing · Esc to cancel');
@@ -1923,14 +1967,21 @@
             var cm0 = ST.cat !== 'all' ? catMeta(ST.cat) : null;
             return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop">'
                 + (cm0 ? _esc(_t(cm0.ic + ' ' + cm0.ko + ' 자료가 아직 없습니다. 여기에 끌어다 놓으면 ' + cm0.ko + '(으)로 등록됩니다 —', 'No ' + cm0.en + ' yet. Drop files here —'))
+                    : PART ? _esc(_t('회로도(PDF) · ARTWORK(PADS .pcb/.asc · DXF · DWG) · 거버(zip) · 3D(STEP) · 사진을 여기에 끌어다 놓거나 (이름·형식으로 자동 구분)', 'Drop schematics, artwork, gerber, STEP or photos here, or'))
                     : _esc(_t('사진 · 도면 · 분해도 · 3D · 기타 자료를 여기에 끌어다 놓거나 (이름·형식으로 자동 구분)', 'Drop photos, drawings, exploded views, 3D files here (auto-sorted), or'))) + '<br>'
                 + '<button data-bp-act="upload" style="' + BTN('accent') + '">＋ ' + _esc(_t('파일 올리기', 'Upload file')) + '</button> '
-                + '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>'
+                + (PART ? '<br>' : '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>')
                 + _esc(_t('화면 캡처는 이 창에서 Ctrl+V', 'Paste a screen capture with Ctrl+V')) + '</div></div>';
         }
         if (sh.kind === 'cad' && sh.file && /\.(dwg|dxf|pcb)$/i.test(sh.file.name || '')) sh.kind = kindOf(sh.file.name);   // 📐 예전에 '연결 프로그램만' 으로 올린 DWG·DXF 도 이제 창 안에서
         if (sh.kind === 'step') {   // 3D — 자리만 두고 js/95 가 (창을 다시 그려도 유지되는) 보기를 붙인다
             return '<div id="bp-3d-slot" style="flex:1; min-height:0; position:relative;"></div>';
+        }
+        if (PART && sh.kind === 'cad' && sh.cat !== 'model3d') {   // 회로도·보드 원본(.sch .dsn .brd …) — 창 안에서 못 그린다
+            return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop" style="text-align:left;">'
+                + '<div style="font-size:14px; color:#333; margin-bottom:6px;">' + catMeta(sh.cat).ic + ' <b>' + _esc((sh.file && sh.file.orig) || sh.title) + '</b></div>'
+                + _esc(_t('이 원본은 창 안에서 바로 그릴 수 없습니다. ' + (sh.cat === 'sch' ? '회로도는 PDF 로 저장해 올리면 이 창에서 보입니다.' : 'PADS ASCII(.asc)나 거버(zip)로 내보내 올리면 이 창에서 보입니다.'), 'This source file cannot be drawn here — upload a PDF (schematic) or PADS ASCII/gerber (board).')) + '<br>'
+                + '<button data-bp-act="open" style="' + BTN('accent') + '">🖥 ' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '</button></div></div>';
         }
         if (sh.kind === 'cad' || sh.kind === 'other') {
             return '<div style="flex:1; min-height:0; overflow:auto; padding:18px;"><div class="bp-drop" style="text-align:left;">'
@@ -2037,17 +2088,18 @@
     };
     var p3dPaint = function () {
         var sh = activeSheet(), stg = document.getElementById('bp-stage'), cv = document.getElementById('bp-canvas');
-        var on = ST.p3d && sh && ST.p3d.sid === sh.id && sh.kind === 'pcb' && sh.file;
+        var on = is3dOn(sh);
         var k = on ? fkey(sh.file) : '';
         if (_p3d && (!on || _p3d.k !== k)) { try { if (_p3d.mount) _p3d.mount.dispose(); } catch (e) { /* 이미 떨어짐 */ } if (_p3d.box) _p3d.box.remove(); _p3d = null; }
         if (!on || !stg) return;
-        if (cv) cv.style.display = 'none';
         var info = _pcbInfo[k], G = _geo[k];
+        if (!info || !G) return;   // 아직 읽는 중 — 다 읽으면 다시 그리며 3D 로
+        if (cv) cv.style.display = 'none';
         if (!_p3d) {
             var box = document.createElement('div');
             box.id = 'bp-3d'; box.style.cssText = 'height:100%; min-height:320px; display:flex; flex-direction:column; background:#2b2b2b; border-radius:6px; overflow:hidden;';
             var B = function (act, lbl, tip, extra) { return '<button data-bp-act="' + act + '"' + (extra || '') + ' title="' + _esc(tip) + '" style="' + BTN() + '">' + lbl + '</button>'; };
-            box.innerHTML = '<div style="display:flex; flex-wrap:nowrap; gap:4px; align-items:center; padding:6px 8px; background:#333; color:#ddd; font-size:11.5px;">'
+            box.innerHTML = '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 8px; background:#333; color:#ddd; font-size:11.5px;">'
                 + B('pcb-3d-view', _esc(_t('등각', 'Iso')), _t('비스듬히 보기', 'Isometric'), ' data-view="iso"')
                 + B('pcb-3d-view', _esc(_t('윗면', 'Top')), _t('위에서', 'From top'), ' data-view="top"')
                 + B('pcb-3d-view', _esc(_t('아랫면', 'Bottom')), _t('아래에서', 'From bottom'), ' data-view="bottom"')
@@ -2055,7 +2107,7 @@
                 + B('pcb-3d-parts', '▣ ' + _esc(_t('부품', 'Parts')), _t('부품 상자 보이기/숨기기', 'Show/hide part boxes'))
                 + B('pcb-3d-faces', '🖼 ' + _esc(_t('면 그림', 'Faces')), _t('판 위·아래 그림 보이기/숨기기', 'Show/hide board artwork'))
                 + B('pcb-3d-png', '🖼 ' + _esc(_t('그림 저장', 'Save PNG')), _t('지금 화면을 PNG 로', 'Save current view as PNG'))
-                + '<span id="bp-3d-note" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#aaa; margin-left:6px;"></span>'
+                + '<span id="bp-3d-note" style="flex:1 1 120px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#aaa; margin-left:6px;"></span>'
                 + '<button data-bp-act="pcb-3d" style="' + BTN() + '">✕ ' + _esc(_t('도면 보기', 'Drawing view')) + '</button></div>'
                 + '<div id="bp-3d-body" style="flex:1; min-height:0; position:relative; color:#bbb; font-size:12.5px; display:flex; align-items:center; justify-content:center;">' + _esc(_t('3D 를 만드는 중… (처음엔 three.js 를 받습니다)', 'Building 3D…')) + '</div>';
             _p3d = { k: k, box: box, mount: null, parts: true, faces: true };
@@ -2215,7 +2267,7 @@
             _toast(_t(code + ' 은(는) 이미 ' + L0.have + '/' + L0.need + ' 지정됨 — 지정된 부품을 누르면 해제됩니다.', code + ' fully assigned — click an assigned part to unassign.'), 'info', 3000);
         } else if (L0.it && !L0.left) {
             var dd = data(), at = dd.sheets.filter(function (s) { return (s.marks || []).some(function (m) { return m.code === code; }) || Object.keys(s.parts || {}).some(function (k) { return s.parts[k].code === code; }); })[0];
-            if (at) { dd.active = at.id; if (ST.cat !== 'all' && (at.cat || 'etc') !== ST.cat) ST.cat = 'all'; }
+            if (at) { dd.active = at.id; if (!inCat(at)) ST.cat = 'all'; }
             ST.armed = ''; ST.hlCode = code;
             _toast(fullMsg(L0), 'info', 3500);
             renderAll(); flashListItem(code);
@@ -2747,7 +2799,7 @@
                 }
                 arm(ic); return;
             }
-            if ((a = t.closest('[data-bp-cat-f]'))) { ST.cat = a.getAttribute('data-bp-cat-f'); ST.armPt = null; if (ST.panel !== 'auto') ST.panel = ''; renderRight(); return; }
+            if ((a = t.closest('[data-bp-cat-f]'))) { ST.cat = a.getAttribute('data-bp-cat-f'); ST.armPt = null; if (PART) { ST.p3d = null; ST.real = null; } if (ST.panel !== 'auto') ST.panel = ''; renderRight(); return; }
             if ((a = t.closest('[data-bp-filter]'))) { var fk = a.getAttribute('data-bp-filter'); if (fk === 'all') ST.filters = {}; else if (ST.filters[fk]) delete ST.filters[fk]; else ST.filters[fk] = 1; renderAll(); return; }
             if ((a = t.closest('[data-bp-sheet]'))) {
                 var d1 = dataW(); d1.active = a.getAttribute('data-bp-sheet'); ST.panel = ''; ST.armPt = null;
@@ -2886,6 +2938,12 @@
         if (a === 'part-sap') { partSapBom(); return; }
         if (a === 'pcb-clear') { pcbSel = null; pcbRefresh(activeSheet()); return; }
         if (a === 'pcb-autopin') { pcbAutoPin(); return; }
+        if (a === 'tools') {
+            ST.toolsOpen = !(ST.toolsOpen || ST.meas.on); if (!ST.toolsOpen) ST.meas.on = false;
+            try { localStorage.setItem('gantt_bomplace_tools', ST.toolsOpen ? '1' : '0'); } catch (e) { /* 이번 화면만 */ }
+            renderRight(); return;
+        }
+        if (a === 'pcb-3d' && PART && ST.cat === 'model3d') { ST.cat = 'all'; ST.p3d = null; renderRight(); return; }   // 3D 분류에서 ✕ 도면 보기
         if (a === 'pcb-3d') { var sh3 = activeSheet(); ST.p3d = ST.p3d && sh3 && ST.p3d.sid === sh3.id ? null : (sh3 ? { sid: sh3.id } : null); if (ST.p3d) ST.real = null; renderRight(); return; }
         if (a === 'pcb-3d-view') { if (_p3d && _p3d.mount && _actEl) _p3d.mount.view(_actEl.getAttribute('data-view')); return; }
         if (a === 'pcb-3d-parts') { if (_p3d && _p3d.mount) { _p3d.parts = !_p3d.parts; _p3d.mount.set('parts', _p3d.parts); } return; }
