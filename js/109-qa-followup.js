@@ -236,6 +236,8 @@
         if (/\b\d{6}\b/.test(q) && (q.match(/\b\d{6}\b/g) || []).length <= 3 && /(어느|어떤|무슨)\s*(제품|모델)|사용처|어디에?\s*(쓰|들어|사용)/.test(q) && !/재고|단가|가격|자재명|패널|터치|엑셀|메일|텔레그램|프로젝트/.test(q)) return { direct: '_qaWhereUsed' };
         // 🚧 "이번 주 막힌 일 있는 팀원" — 열린 프로젝트 간트만 보고 "없습니다" 라 했다 → 팀 일일보고의 막힌 일 칸을 모은다
         if (/(막힌|막혀)/.test(q) && /팀원|팀에|누가|누구|사람/.test(q) && !/이슈\s*카드|jira|지라/i.test(q)) return { direct: '_qaTeamBlocked' };
+        // 🔁 "GABHN-31 비슷한 이슈 다른 프로젝트에도" · "#G1043 관련 JIRA 이슈" — JIRA 화면의 유사 이슈 찾기(js/70, AI 0회)를 문답에서도
+        if ((/\b[A-Z]{3,}-\d+\b/.test(q) && /비슷|유사|같은\s*(이슈|문제|현상)/.test(q)) || (/#G\d+/.test(q) && /jira|지라/i.test(q) && /관련|비슷|유사|있어|연결/.test(q) && !/등록|만들|댓글/.test(q))) return { direct: '_qaJiraSimilar' };
         // 🔎 "FANTASY 55 고온동작 중력 무라 지금 어떻게 됐어" — 그 프로젝트 업무·메일에서 그 말이 든 것을 날짜순으로(AI 한도로 실패하던 물음, 2026-12-15)
         if (/(어떻게|어디까지)\s*(됐|되|돼|진행)|진행\s*(상황|상태)/.test(q) && !/결재|[A-Z]{3,}-\d+|#G\d|그\s|이슈\s*카드|마일스톤|빌드|재고|발주|메일\s*(원문|보내)/.test(q)) return { direct: '_qaTopicStatus' };
         // 🧩 "SHUFFLER 4.3 BOM 커넥터 뭐 쓰여" — 저장된 BOM 에서 찾은 부품을 AI 없이 표로(2026-12-15 실측: 찾고도 AI 한도로 원자료만 쏟아냈다)
@@ -1100,6 +1102,25 @@
         var head = '🚧 **' + rg[2] + '(' + range + ') 막힌 일을 적은 팀원: ' + P.length + '명** — 일일보고를 쓴 ' + W.length + '명(' + W.join(', ') + ') 중';
         return head + (P.length ? '\n\n' + P.map(function (k) { return '**' + k + '** — ' + by[k].length + '건\n' + by[k].slice(0, 8).join('\n'); }).join('\n\n') : '\n\n일일보고의 막힌 일 칸을 채운 사람이 없습니다. 보고를 안 쓴 사람은 알 수 없습니다.') + (bad ? '\n\n⚠️ ' + bad + '일치는 읽지 못했습니다.' : '') + '\n\n_(팀 일일보고 그대로 — AI 호출 0회. 이슈 카드의 막힌 것은 "막힌 이슈 카드", 간트는 "임희철 막힌 업무" 처럼 물어 주세요.)_';
     };
+    window._qaJiraSimilar = async function (q) {
+        if (!window._jiraSimTerms || !window._jiraSimGroups) return null;
+        if (window._jiraEnsureLogin) { var lg = await window._jiraEnsureLogin(function () {}); if (lg && lg.ok === false) return '🪐 JIRA 에 로그인되어 있지 않아 확인하지 못했습니다 — ' + (lg.message || ''); }
+        var B = 'http://127.0.0.1:5000/jira', k = (/\b[A-Z]{3,}-\d+\b/.exec(q) || [])[0], gm = /#G(\d+)/.exec(q), base = '', head = '', mine = k ? k.split('-')[0] : '';
+        if (k) { var d0 = await (await fetch(B + '/issue/' + encodeURIComponent(k))).json(), it0 = d0.issue || d0; if (!it0 || !it0.summary) return null; base = it0.summary; head = '**' + k + ' ' + it0.summary + '**'; }
+        else { var row = gdRow(+gm[1]); if (!row) return null; var nm = String([row._origT4, row._origT3, row._origT2, row._origT1].filter(function (x) { return x && String(x).trim(); })[0] || '').replace(/\s*＊AI📧\s*$/, ''), ci = window.colIdx || {}; base = nm + ' ' + ((/\[핵심내용\]\s*([^\n]+)/.exec(String(row[ci.content] || '')) || [])[1] || ''); head = '**#G' + gm[1] + ' ' + nm + '**'; }
+        var groups = window._jiraSimGroups(window._jiraSimTerms(base)).slice(0, 10), words = []; if (!groups.length) return null;
+        groups.forEach(function (g) { words.push(g[0]); }); groups.forEach(function (g) { g.slice(1).forEach(function (w) { if (words.indexOf(w) < 0) words.push(w); }); }); words = words.slice(0, 12);
+        var pool = [];
+        if (gm && !k) { var r = await window._qaRunTool('jira_project_issues', { maxResults: 50 }); pool = (r && r.ok && r.data && r.data.issues) || []; if (!pool.length) return null; }
+        else { var d = await (await fetch(B + '/search?maxResults=50&jql=' + encodeURIComponent('project != ' + mine + ' AND (' + words.map(function (w) { return 'text ~ "' + w.replace(/["\\]/g, '') + '*"'; }).join(' OR ') + ') ORDER BY updated DESC'))).json(); if (!d || !Array.isArray(d.issues)) return null; pool = d.issues; }
+        var L = pool.map(function (x) { var s = String(x.summary || '').toLowerCase(), m = []; groups.forEach(function (g) { var w = g.filter(function (y) { return s.indexOf(y) >= 0; })[0]; if (w) m.push(w); }); return { x: x, m: m }; })
+            .filter(function (o) { return o.m.length >= (groups.length > 2 ? 2 : 1); }).sort(function (a, b) { return b.m.length - a.m.length || (b.x.resolution ? 1 : 0) - (a.x.resolution ? 1 : 0); });
+        var cut = function (s, n) { s = String(s || '').replace(/[|\s]+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
+        var t = '🔁 ' + head + (k ? ' 와 비슷한 다른 프로젝트 이슈' : ' 와 이어지는 이 프로젝트 JIRA 이슈') + ': **' + L.length + '건**';
+        if (!L.length) t += '\n\n제목에 같은 말(' + groups.map(function (g) { return g[0]; }).join(', ') + ')이 겹치는 이슈를 찾지 못했습니다.';
+        else t += '\n\n| 이슈 | 제목 | 상태 | 담당 | 만든 날 | 겹친 말 |\n|---|---|---|---|---|---|\n' + L.slice(0, 10).map(function (o) { return '| ' + o.x.key + ' | ' + cut(o.x.summary, 60) + ' | ' + (o.x.status || '') + (o.x.resolution ? '(' + o.x.resolution + ')' : '') + ' | ' + (o.x.assignee || '-') + ' | ' + String(o.x.created || '').slice(0, 10) + ' | ' + o.m.join(', ') + ' |'; }).join('\n') + (L.length > 10 ? '\n\n외 ' + (L.length - 10) + '건' : '');
+        return t + '\n\n_(제목의 낱말이 겹치는지로 찾았습니다 — 같은 원인인지는 열어서 확인해 주세요. AI 호출 0회)_';
+    };
     window._qaMailFrom = async function (nm) {
         if (!window._qaSourcesFor) return null;
         var g = await window._qaSourcesFor('모든 프로젝트 메일'), SS = (g && g.srcs || []).filter(function (s) { return s && s.gd; }), by = {};
@@ -1280,6 +1301,9 @@
                 // 📧 "노태헌 최근에 보낸 메일" — '최근에' 가 끼면 보낸 사람 찾기가 안 걸려 AI 로 갔다(2026-12-15) → "노태헌 이 보낸 메일"
                 var sm = !res && /^([가-힣]{2,4}?)\s*(님|책임|선임|매니저)?\s*(이|가)?\s*(최근에?|요즘|요새|마지막에?|마지막으로)\s*보낸\s*메일(.*)$/.exec(q);
                 if (sm && !/^(내|우리|고객|누)/.test(sm[1]) && !/원문|요약|답장|회신|번역/.test(sm[5])) { var mf = null; try { mf = await window._qaMailFrom(sm[1]); } catch (e) { mf = null; } if (mf) { push(q, mf); return; } res = { q: sm[1] + '이 보낸 메일' + sm[5] }; }
+                // 🗓 "이다겸 다음 주 일정" — 열린 프로젝트 전체의 돌아보기가 나왔다(2026-12-15) → 그 사람 담당 업무로
+                var ps = !res && /^([가-힣]{2,4}?)\s*(님|책임|선임|매니저)?\s*(의)?\s*(이번\s*주|다음\s*주|오늘|내일|이번\s*달)\s*(일정|스케줄|할\s*일)(\s*(알려\s*줘|뭐야|보여\s*줘))?\s*\??$/.exec(q);
+                if (ps && window._addrFindByName && window._addrFindByName(ps[1])) res = { q: ps[1] + ' 담당 ' + ps[4] + ' 업무' };
                 // 🏭 "132997 어느 업체 거야·누가 납품해" — 낱말이 '공급업체' 가 아니라 AI 가 "정보 없음" 이라 했다(2026-12-15 실측, SAP 엔 있다) → SAP 공급업체 조회로
                 var vq = (res && res.q) || (!res ? q : ''), vc = /\b(\d{6})\b/.exec(vq);
                 if (vc && /(어느|어디|무슨|어떤)\s*(업체|회사|거래처|협력사)|납품\s*(하는|업체|처)|어디서\s*(사|구매|들여)/.test(vq) && !/공급업체|메일|재고|단가|가격/.test(vq)) res = { q: vc[1] + ' 공급업체 조회해줘' };
