@@ -267,7 +267,7 @@
             + '<span class="pb-name">' + esc(x.name) + (x.text ? ' <span class="pj-sub">' + esc(x.text) + '</span>' : '') + '</span>'
             + (x.wait >= 0 && _ctx && _ctx.waitChip ? _ctx.waitChip(x.wait) : '')
             + '<span class="pj-sub">' + esc(sub) + '</span>'
-            + (x.kind === 'row' ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pjNote(' + i + ')" title="' + esc(T('일일 노트의 그 업무로(적힌 적이 없으면 간트)', 'Open the daily note')) + '">N</button>' : '')
+            + (x.kind === 'row' && (!_ctx.hasNote || _ctx.hasNote(ref(x, project))) ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pjNote(' + i + ')" title="' + esc(T('이 업무가 적힌 일일 노트로', 'Open the daily note')) + '">N</button>' : '')
             + '</div>';
     }
     function column(l, project) {
@@ -619,7 +619,7 @@
         var at = rows.findIndex(function (r) { return sameRow(r, x); });
         _cur = { name: v.name, lane: l ? l.k : '', x: x };
         if (_ctx.mark) _ctx.mark(ref(x, v.name));
-        window._projDetail.open(x, { owner: 'proj', project: v.name, ci: (p.digest || {}).ci, meta: p.meta, members3: p.members3, lane: l ? l.t : '', at: at, count: rows.length,
+        window._projDetail.open(x, { owner: 'proj', project: v.name, ci: (p.digest || {}).ci, meta: p.meta, members3: p.members3, lane: l ? l.t : '', at: at, count: rows.length, noteDate: _ctx.noteDate ? function () { return _ctx.noteDate(ref(x, v.name)); } : null,
             onClose: function () { _cur = null; syncHot(false); },
             act: function (a) {
                 var r = ref(x, v.name);
@@ -677,5 +677,7 @@
 
     /** 지금 배율(1 = 전체 일정) — 시험용 */
     function viewScale(name) { var v = _vmap[name], f = v && fullOf(v), w = v && winOf(v); return v ? (f.to - f.from) / (w.to - w.from) : 0; }
-    window._projStatus = { _view: viewScale, reveal: reveal, find: find, has: function (project, name) { var v = _vmap[project]; return !!v && !!locate(v, name); }, digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
+    /** 돌아왔을 때 그 업무의 상세 창을 다시 연다 */
+    function openItem(project, name, idx) { var v = _vmap[project], h = v && findRow(v, { name: name, idx: idx }); if (h) showDetail(v, h.l, h.x); return !!h; }
+    window._projStatus = { openItem: openItem, _view: viewScale, reveal: reveal, find: find, has: function (project, name) { var v = _vmap[project]; return !!v && !!locate(v, name); }, digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
 })();

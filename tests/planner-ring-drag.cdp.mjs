@@ -26,6 +26,10 @@ try {
     const drag = async (s, dx, dy) => { const p = await of(s); await mouse('mousePressed', p.x, p.y); for (let i = 1; i <= 4; i++) { await mouse('mouseMoved', p.x + dx * i / 4, p.y + dy * i / 4); await sleep(12); } await mouse('mouseReleased', p.x + dx, p.y + dy); await sleep(400); };
     await sleep(1500);
     await ev("(function(){var o=D.getElementById('calendar-bg-overlay'); if(o) o.style.display='none'; W.localStorage.removeItem('gantt_pb_ring_off_v1');})()");   // 앞 시험이 띄워 둔 달력 배경
+    // 상세 창이 열려 있으면 끌어도 그 밑으로 안 들어간다
+    const dl = await ev("(W._projDetail.isOpen() ? D.getElementById('pjd-box').getBoundingClientRect().left : 0)");
+    if (dl) { await drag('.pb-ring-g', 900, 0); const z = await box(); chk(z.r <= dl + 1, `열린 상세 창 밑으로 안 들어감 — ${z.r} / 창 ${Math.round(dl)}`); } else chk(false, '상세 창이 다시 열려 있어야 함');
+    await ev("(function(){W._projDetail.close(); W.localStorage.removeItem('gantt_pb_ring_off_v1');})()"); await sleep(500);
     const a = await box(), st = await on();
     await drag('.pb-ring-g', -150, -200);
     let b = await box();
@@ -37,12 +41,14 @@ try {
     await drag('.pb-ring-g', vp[0] - 4 - g.x, vp[1] - 4 - g.y);
     c = await box();
     const tb = await ev("Math.round(D.getElementById('modal-taskbar').getBoundingClientRect().top)");
-    chk(c.r === vp[0] - 4 && Math.abs(c.b - tb + 4) <= 1, `화면 밖·하단 작업표시줄 밑으로 안 들어감 — 오른쪽 ${c.r}/${vp[0]} 아래 ${c.b}/${tb}`);
+    const mr = await ev("Math.round(D.getElementById('app-main').getBoundingClientRect().right)");
+    chk(c.r === Math.min(vp[0], mr) - 4 && Math.abs(c.b - tb + 4) <= 1, `화면 밖·하단 작업표시줄 밑으로 안 들어감 — 오른쪽 ${c.r}/${vp[0]} 아래 ${c.b}/${tb}`);
     await drag('.pb-ring-g', -500, -300); b = await box();
     const p = await of('[data-ring="mine"]'); await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y); await sleep(1500);
     c = await box();
     chk(await on() === 'mine', '그냥 누르면 그 화면으로 — ' + await on());
     chk(b.t !== a.t, '되돌리기 전엔 옮긴 자리');
+    await ev("(function(){var r=D.querySelector('#planner-board-page .pb-row.pb-picked, #planner-board-page .pb-row.ui-picked'); if(r) r.scrollIntoView({block:'center'});})()"); await sleep(500);
     const q = await of('.pb-ring-g');
     for (const n of [1, 2]) { await mouse('mousePressed', q.x, q.y, { clickCount: n }); await mouse('mouseReleased', q.x, q.y, { clickCount: n }); }
     await sleep(300); c = await box();

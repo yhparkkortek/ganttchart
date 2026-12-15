@@ -642,6 +642,7 @@
     window.plannerBoardRefresh = async function (keepOther) {
         var gen = ++S.gen, keep = keepOther === true;
         S.at = Date.now(); S.seen[_view] = S.at; S.busy = true;
+        _nx = {};
         if (window._projStatus) window._projStatus.stale();   // 팀 노트도 다시 읽는다
         paint();
         // 🚦 프로젝트 현황은 팀 프로젝트만 읽는다(내 노트·업무·JIRA 는 상황판으로 돌아갈 때) — 큰 파일을 두 번 안 읽게
@@ -736,7 +737,7 @@
                 + '<span class="pb-date' + (red ? ' pb-red' : '') + '">' + esc(dateOf(x)) + '</span>'
                 + '<span class="pb-name' + (x.done ? ' pb-done' : '') + '">' + esc(x.name) + '</span>'
                 + (x.done ? '<span class="pb-tag pb-tag-done">' + esc(T('한 일', 'Done')) + '</span>' : '')
-                + '<button type="button" class="pb-g" data-pb-n onclick="event.stopPropagation(); window._pboardTaskNote(' + n + ')" title="' + esc(T('일일 노트의 그 업무로(적힌 적이 없으면 간트)', 'Open the daily note')) + '">N</button>'
+                + (hasNote(x) ? '<button type="button" class="pb-g" data-pb-n onclick="event.stopPropagation(); window._pboardTaskNote(' + n + ')" title="' + esc(T('이 업무가 적힌 일일 노트로', 'Open the daily note')) + '">N</button>' : '')
                 + '<button type="button" class="pb-g" data-pb-g onclick="event.stopPropagation(); window._pboardGo(' + n + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button></div>';
         }, C.rows);
     }
@@ -760,10 +761,13 @@
         if (window.showToast) window.showToast('📂 ' + T(name + ' 여는 중…', 'Opening ' + name + '…'), 'info');
         await window.executeLoadFile(f.id, f.name, true);   // 보던 프로젝트는 시트 탭에 남는다(불러오기와 같은 길)
     }
+    // ↩ [2026-12-15 사용자 "원래로 돌아가면 이슈 카드 모달이 열려 있네 — 원복이 아니고"] 떠날 때 업무 상세 창이 열려 있었는지 화면마다 적어 두고, 돌아가면 그 업무로 다시 연다
+    var _side = {}, _backing = false;
+    function noteSide() { var d = window._projDetail, st = stage(); if (st === 'mine' || st === 'proj') _side[st] = !!(d && d.isOpen() && d.owner() === st); }
     /** 다른 프로젝트면 먼저 열고 간트의 그 줄로. 돌아오는 칩을 남긴다 */
     async function openTask(project, name, idx, link) {
         if (_opening) return;
-        _opening = true;
+        _opening = true; noteSide();
         if (link) _ring = link; else setRing(project, name, idx);   // link = 이슈 카드·JIRA — 이어진 업무 줄을 찾는다
         try {
             var want = bare(project);
@@ -852,8 +856,9 @@
     function placeRing(el) {
         var m = 4, w = el.offsetWidth, h = el.offsetHeight, bar = document.getElementById('modal-taskbar'), br = bar && bar.getBoundingClientRect();
         var floor = br && br.height && br.top > window.innerHeight / 2 ? Math.min(window.innerHeight, br.top) : window.innerHeight;   // 하단 작업표시줄 밑으로 들어가면 다시 못 잡는다
+        var main = document.getElementById('app-main'), wall = main ? Math.min(window.innerWidth, main.getBoundingClientRect().right - (parseFloat(main.style.paddingRight) || 0)) : window.innerWidth;   // 오른쪽에 붙은 창 밑으로도 안 들어간다
         var p = ringBase(el), off = readJson(RING_KEY, null) || {};
-        el.style.left = Math.round(Math.max(m, Math.min(p.x + (+off.dx || 0), window.innerWidth - w - m))) + 'px';
+        el.style.left = Math.round(Math.max(m, Math.min(p.x + (+off.dx || 0), wall - w - m))) + 'px';
         el.style.top = Math.round(Math.max(m, Math.min(p.y + (+off.dy || 0), floor - h - m))) + 'px';
     }
     function dragRing(el) {
@@ -896,7 +901,8 @@
     /** 프로젝트 현황의 그 프로젝트를 펼치고 그 업무로. 안 열린 프로젝트면 그 파일 하나만 읽는다 */
     async function goProj(x) {
         if (_opening) return;
-        _opening = true;
+        _opening = true; noteSide();
+        var back = x === _ring && _side.proj && !x.kind;
         try {
             setRing(x.project, x.name, x.idx, x);
             var r = _ring, isOpen = openSheetNames().indexOf(r.project) >= 0, want = isOpen ? { mode: 'open' } : { mode: 'one', name: r.project };
@@ -910,6 +916,7 @@
             window._projStatus.reveal(r.project, r.name);
             var blink = function () { if (window._uiBlink) window._uiBlink(function () { return stage() === 'proj' ? window._projStatus.find(r.project, r.name) : null; }); };
             blink();
+            if (back && !window._projDetail.isOpen()) window._projStatus.openItem(r.project, r.name, r.idx);
             if (r.kind && !window._projStatus.has(r.project, r.name)) waitLink(r, blink);   // 카드·JIRA 는 프로젝트보다 늦게 읽힌다
         } finally { _opening = false; }
     }
@@ -921,13 +928,18 @@
         }
     }
     function goBoard() {
-        var r = _ring;
+        noteSide();
+        var r = _ring, back = _side.mine && !r.kind;
+        _backing = back;   // 이슈 카드 창을 저절로 열지 않게
         if (_view === 'proj') { setView('mine'); S.busy = false; }
         if (r.who !== S.who) window._pboardSetWho(r.who);
         window.switchTab('planner');
         if (window._uiBlink) window._uiBlink(function () {
-            return stage() === 'mine' ? boardRow(r) : null;
+            var el = stage() === 'mine' ? boardRow(r) : null, n = el ? +el.getAttribute('data-pb-i') : -1;
+            if (el && back) { back = _backing = false; if (_rows[n] && !window._projDetail.isOpen()) { _picked = rowKey(el); markPicked(); showTask(_cardOf[n], _rows[n]); } }
+            return el;
         }, { waitMs: 20000 });
+        setTimeout(function () { _backing = false; }, 20000);
     }
     window._pboardGo = function (n) { var x = _rows[n]; if (x) return openTask(x.project, x.name, x.idx); };
     // 노트 줄 = 그 날 일일 노트로(남의 것은 열람 창) · `G` 칩 = 간트의 그 업무로(2026-12-14 사용자 요청)
@@ -948,8 +960,8 @@
     function showTask(cardId, x) {
         markRing(x);
         var mine = _picked, list = inOrder(cardId), at = list.findIndex(function (y) { return sameTask(x, y); }), t = LISTS[cardId] || ['', ''];
-        window._projDetail.open(x, { owner: 'mine', status: true, project: x.project, ci: x.ci, meta: x.roles, members3: x.members3, lane: T(t[0], t[1]), at: at, count: list.length,
-            onClose: function () { if (_picked === mine) { _picked = ''; markPicked(); } },   // 다른 줄을 눌러 닫힌 것이면 그 줄의 표시는 둔다
+        window._projDetail.open(x, { owner: 'mine', status: true, project: x.project, ci: x.ci, meta: x.roles, members3: x.members3, lane: T(t[0], t[1]), at: at, count: list.length, noteDate: function () { return findNoteDate(x); },
+            onClose: function (byUser) { if (_picked === mine) { _picked = ''; markPicked(); } if (byUser) autoCards(); },   // 다른 줄을 눌러 닫힌 것이면 그 줄의 표시는 둔다
             act: function (a) {
                 if (a === 'status') return goProj(x);
                 if (a === 'gantt') return openTask(x.project, x.name, x.idx);
@@ -971,36 +983,40 @@
         var date = '';
         try { date = await findNoteDate(x); } catch (e) { console.warn('[planner-board]', e); }
         _finding = false;
-        if (!date) {
-            if (window.showToast) window.showToast(T('일일 노트에 적힌 적이 없는 업무라 간트로 갑니다.', 'Not in any daily note — opening Gantt.'), 'info', 4000);
-            return openTask(x.project, x.name, x.idx);
-        }
+        // [2026-12-15 사용자 "일일 노트와 관련 없는데 간트로 이동하네"] 적힌 노트가 없으면 다른 화면으로 보내지 않는다(단추도 적힌 업무에만 보인다)
+        if (!date) { if (window.showToast) window.showToast(T('이 업무가 적힌 일일 노트가 없습니다.', 'Not in any daily note.'), 'info', 4000); return; }
         var F = window._dailyFilter; if (F) { F.proj = ''; F.cat = ''; F.q = ''; }   // 거르기에 가려 못 찾지 않게
         window._pboardDay(date);
         if (window._uiBlink) window._uiBlink(function () { return noteTarget({ name: x.name, project: x.project }); });
     }
-    /** 그 사람의 노트 가운데 이 업무가 적힌 가장 최근 날 — 이번 달·지난달 */
-    async function findNoteDate(x) {
-        if (!window.dailyLoadMonth || !window.dailyLoad) return '';
-        var key = S.who || (window._dailyMyKey ? window._dailyMyKey() : (window._appUserKey || ''));
-        if (!key) return '';
-        var want = norm(x.name), pj = bare(x.project), t = today0(), days = [];
-        var months = [t, new Date(t.getFullYear(), t.getMonth() - 1, 1)];
-        for (var i = 0; i < months.length; i++) {
-            var by = await window.dailyLoadMonth(ymd(months[i]));
-            days = days.concat(Object.keys((by && by[key]) || {}));
-        }
-        days.sort().reverse();
-        days = days.slice(0, C.noteFindDays);
-        var has = function (doc) {
-            return !!doc && (doc.items || []).some(function (it) { return norm(it.name) === want && (!it.project || bare(it.project) === pj); });
-        };
-        for (var k = 0; k < days.length; k += 5) {
-            var part = await Promise.all(days.slice(k, k + 5).map(function (d) { return window.dailyLoad(d, key).then(function (o) { return has(o) ? d : ''; }, function () { return ''; }); }));
-            var hit = part.filter(Boolean)[0];
-            if (hit) return hit;
-        }
-        return '';
+    // 📔 그 사람의 이번 달·지난달 노트에 적힌 업무 → 가장 최근 날. 한 번 읽어 두고 노트가 저장되거나 새로 읽을 때 버린다
+    var _nx = {};
+    function noteWho() { return S.who || (window._dailyMyKey ? window._dailyMyKey() : (window._appUserKey || '')); }
+    function noteIndex() {
+        var key = noteWho();
+        if (!key || !window.dailyLoadMonth || !window.dailyLoad) return Promise.resolve({});
+        if (_nx.key === key) return _nx.p;
+        var me = _nx = { key: key, map: null, p: null };
+        me.p = (async function () {
+            var t = today0(), days = [], months = [t, new Date(t.getFullYear(), t.getMonth() - 1, 1)], map = {};
+            for (var i = 0; i < months.length; i++) { var by = await window.dailyLoadMonth(ymd(months[i])); days = days.concat(Object.keys((by && by[key]) || {})); }
+            days = days.sort().reverse().slice(0, C.noteFindDays);
+            for (var k = 0; k < days.length; k += 5) {
+                (await Promise.all(days.slice(k, k + 5).map(function (d) { return window.dailyLoad(d, key).then(function (o) { return { d: d, o: o }; }, function () { return { d: d, o: null }; }); }))).forEach(function (r) {
+                    ((r.o && r.o.items) || []).forEach(function (it) { var n = norm(it.name) + '\u0001' + bare(it.project); if (norm(it.name) && !map[n]) map[n] = r.d; });   // 최근 날부터 읽는다
+                });
+            }
+            return map;
+        })().catch(function (e) { console.warn('[planner-board] 노트 찾기', e); return {}; }).then(function (m) { me.map = m; return m; });
+        return me.p;
+    }
+    function noteDateIn(map, x) { var n = norm(x.name) + '\u0001'; return [map[n + bare(x.project)], map[n]].filter(Boolean).sort().reverse()[0] || ''; }
+    function findNoteDate(x) { return noteIndex().then(function (m) { return noteDateIn(m, x); }); }
+    /** 그릴 때 묻는 것 — 아직 안 읽었으면 읽기 시작하고, 끝나면 한 번 다시 그린다 */
+    function hasNote(x) {
+        if (_nx.key === noteWho() && _nx.map) return !!noteDateIn(_nx.map, x);
+        var was = _nx.key; noteIndex(); if (_nx.p && _nx.key !== was) { var me = _nx; me.p.then(function (m) { if (me === _nx && Object.keys(m).length) paint(); }); }
+        return false;
     }
     window._pboardNote = function (n) {
         var x = _notes[n]; if (!x) return;
@@ -1372,7 +1388,7 @@
                 if (x.kind === 'note') return openNote(x);
                 return openTask(x.project, x.name, x.idx);   // 업무는 간트로(순환 고리), 노트는 `N`
             },
-            note: noteFirst,
+            note: noteFirst, hasNote: hasNote, noteDate: findNoteDate,
             mark: function (x) {
                 var c = x.kind === 'card' ? (S.cards || []).filter(function (k) { return k.id === x.cardId; })[0] : null;
                 markRing({ project: x.project, name: x.name, idx: x.idx, kind: x.kind === 'card' || x.kind === 'jira' ? x.kind : '', id: x.cardId || x.issue || '', gname: ((c && c.lastTask) || {})[x.project] || '' });
@@ -1494,6 +1510,8 @@
     function autoCards() {
         var main = document.getElementById('app-main');
         if (!main || !isActive() || _view === 'proj' || !window.wbOpen || cardsOpen() || cardsClosedByUser()) return;
+        var ji = document.getElementById('jira-issue-modal');
+        if (_backing || (window._projDetail && window._projDetail.isOpen()) || (ji && getComputedStyle(ji).display !== 'none')) return;   // 보던 창을 덮지 않는다(업무 상세 창을 ✕ 로 닫으면 그때 연다)
         if (main.clientWidth < C.cardsAutoMin) return;
         _quiet = true;
         Promise.resolve(window.wbOpen()).then(function () { if (S.who && window._wbWho) return window._wbWho(S.who); }).catch(function (e) { console.warn('[planner-board]', e); });
@@ -1580,12 +1598,14 @@
         if (!S.at) return;
         var gen = S.gen, jobs = [];
         if (_view === 'proj') {
+            if (p.note) _nx = {};
             if (p.note && window._projStatus) window._projStatus.stale();
             if (p.note) S.note = null;      // 상황판으로 돌아가면 다시 읽는다
             if (p.tasks) S.tasks = null;
             if (p.note || p.tasks) jobs.push(loadStatus(gen).then(function () { if (!S.pj || Object.keys(pjCodes()).sort().join() !== S.pj.sig) return loadPjJira(gen); }));
             if (p.cards) jobs.push(loadCards(gen));
         } else {
+            if (p.note) _nx = {};
             if (p.note && window._projStatus) window._projStatus.stale();
             if (p.tasks) S.team = null;     // 프로젝트 현황으로 가면 다시 읽는다
             if (p.note) jobs.push(loadNote(gen));

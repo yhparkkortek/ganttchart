@@ -35,7 +35,7 @@ f.onload = async function () {
     var ent = function (n, rows) { return { project: n, digest: W._projStatus.digest(rows, ci), owners: [], pm: '나', customer: '', meta: { HW담당자: '김회로' }, members3: [] }; };
     var went = [], page = D.getElementById('planner-board-page'), ctx = {
       projects: [ent('LNW_ALPHA_27.0', A), ent('GMA_LATER_43.0', B), ent('ZIT_DONE_32.0', C), ent('NO_DATE', N)], cards: [], ready: true, group: 'pm', person: '',
-      range: function () { return { from: day(-2), to: day(4) }; }, isWeek: function () { return true; }, go: function (x) { went.push('go ' + x.name); }, note: function (x) { went.push('n ' + x.name); } };
+      range: function () { return { from: day(-2), to: day(4) }; }, isWeek: function () { return true; }, go: function (x) { went.push('go ' + x.name); }, note: function (x) { went.push('n ' + x.name); }, noteDate: async function () { return '2026-12-14'; } };
     W.switchTab('planner'); await sleep(600);
     ctx.repaint = function () { W._projStatus.paint(page, ctx); };
     ctx.repaint(); await sleep(300);

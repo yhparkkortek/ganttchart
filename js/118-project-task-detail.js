@@ -26,7 +26,7 @@
         m.style.cssText = 'display:none; position:fixed; inset:0; z-index:9100; pointer-events:none; background:none;';
         m.innerHTML = '<div id="pjd-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(720px,94vw); height:80vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">'
             + '<div id="pjd-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">'
-            + '<span id="pjd-title"></span><button type="button" onclick="window._projDetail.close()" title="' + esc(T('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button></div>'
+            + '<span id="pjd-title"></span><button type="button" onclick="window._projDetail.close(true)" title="' + esc(T('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button></div>'
             + '<div id="pjd-bar"></div><div id="pjd-body"></div></div>';
         document.body.appendChild(m);
         if (window._makeDraggable) window._makeDraggable('pjd-box', 'pjd-drag');
@@ -70,7 +70,9 @@
         var b = function (act, label, tip, off) { return '<button type="button" data-pjd="' + act + '" onclick="window._projDetail.act(\'' + act + '\')"' + (off ? ' disabled' : '') + ' title="' + esc(tip) + '">' + esc(label) + '</button>'; };
         $('pjd-bar').innerHTML = b('prev', '◀', T('같은 칸의 앞 업무', 'Previous'), !(info.at > 0)) + '<span class="pjd-at">' + (info.at >= 0 ? esc(info.lane + ' ' + (info.at + 1) + ' / ' + info.count) : '') + '</span>'
             + b('next', '▶', T('같은 칸의 다음 업무', 'Next'), !(info.at >= 0 && info.at < info.count - 1))
-            + '<span class="pjd-right">' + (info.status ? b('status', '🚦 ' + T('프로젝트 현황', 'Project status'), T('프로젝트 현황의 이 업무로', 'Show in project status')) : '') + b('gantt', '📊 ' + T('간트에서 보기', 'Open in Gantt'), T('날짜·상태를 고치려면 간트에서', 'Edit dates and status in the Gantt')) + b('note', '📔 ' + T('일일 노트', 'Daily note'), T('이 업무가 적힌 일일 노트로(적힌 적이 없으면 간트)', 'Open the daily note')) + '</span>';
+            + '<span class="pjd-right">' + (info.status ? b('status', '🚦 ' + T('프로젝트 현황', 'Project status'), T('프로젝트 현황의 이 업무로', 'Show in project status')) : '') + b('gantt', '📊 ' + T('간트에서 보기', 'Open in Gantt'), T('날짜·상태를 고치려면 간트에서', 'Edit dates and status in the Gantt')) + (info.noteDate ? b('note', '📔', T('이 업무가 적힌 일일 노트로', 'Open the daily note')) : '') + '</span>';
+        var nb = document.querySelector('#pjd-bar [data-pjd="note"]');   // 적힌 노트가 있을 때만 보인다(날짜와 함께)
+        if (nb) { nb.style.display = 'none'; info.noteDate().then(function (d) { if (d && gen === _gen) { nb.textContent = '📔 ' + T('일일 노트 ', 'Daily note ') + (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)); nb.style.display = ''; } }, function () { /* 없는 것과 같다 */ }); }
 
         var span = x.start && x.end && x.start !== x.end ? day(x.start) + ' ~ ' + day(x.end) : day(x.end || x.start);
         var facts = [[T('기간', 'Dates'), span ? esc(span) + ' <span class="pjd-sub">' + esc(left(x.end)) + '</span>' : ''], [T('담당', 'Owner'), esc([cat, who].filter(Boolean).join(' · '))], [T('프로젝트', 'Project'), esc(info.project)], [T('위치', 'Under'), esc((x.path || []).join(' › '))]];
@@ -117,10 +119,10 @@
         foldRows();
     }
     function isOpen() { var m = $('pjd-modal'); return !!m && m.style.display !== 'none'; }
-    function close() {
+    function close(byUser) {
         if (!isOpen()) return;
         _gen++; $('pjd-modal').style.display = 'none';
-        var f = _info && _info.onClose; _x = null; _info = null; if (f) f();
+        var f = _info && _info.onClose; _x = null; _info = null; if (f) f(byUser === true);
     }
     /** 행을 차례로 넘기면 그 행의 위 단계 이름들(path)과 같은 묶음의 리프 업무들(sibs)을 준다 — nameOf: 행 → 이름 */
     function walker(nameOf) {

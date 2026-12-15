@@ -581,8 +581,24 @@ f.onload = async function () {
     var hit = D.querySelector('#daily-day-tbl tr.ui-picked');
     chk(D.querySelector('.tab-panel.active').id === 'tab-daily' && W._dailyTabDate === oldDay && !!hit && /샘플 2차/.test(hit.textContent) && !openedG.length, 'N 칩은 그 업무가 적힌 날의 노트 + 깜빡임 — ' + W._dailyTabDate);
     W.switchTab('planner'); await sleep(900);
-    dueRow(/EDID/).querySelector('[data-pb-n]').click(); await sleep(1600);
-    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && openedG.join() === 'ZIT_BETA_32.0.json' && went.join() === '2', '노트에 없는 업무는 간트로 — ' + openedG + ' / ' + went);
+    chk(!!dueRow(/샘플 2차/).querySelector('[data-pb-n]') && !dueRow(/EDID/).querySelector('[data-pb-n]'), 'N 은 노트에 적힌 업무에만');
+    dueRow(/EDID/).click(); await sleep(300); var nB = function () { return D.querySelector('#pjd-box [data-pjd="note"]'); };
+    chk(nB().style.display === 'none', '노트에 없는 업무의 상세 창엔 일일 노트 단추가 없음');
+    dueRow(/샘플 2차/).click(); await sleep(300);
+    chk(nB().style.display !== 'none' && nB().textContent.indexOf('일일 노트 ' + (+oldDay.slice(5, 7)) + '/' + (+oldDay.slice(8))) >= 0, '적힌 업무엔 날짜와 함께 — ' + nB().textContent);
+    // ↩ 간트에 갔다 돌아오면 보던 상세 창 그대로(이슈 카드 창이 덮지 않는다)
+    W.localStorage.removeItem('gantt_pb_cards_v1'); var am = D.getElementById('app-main'), cards = function () { var m = D.getElementById('wb-modal'); return !!m && W.getComputedStyle(m).display !== 'none'; };
+    var acw = Object.getOwnPropertyDescriptor(W.Element.prototype, 'clientWidth'); Object.defineProperty(am, 'clientWidth', { configurable: true, get: function () { return 1800; } });   // 넓은 화면 흉내(카드 창이 저절로 열리는 폭)
+    D.querySelector('#pjd-box [data-pjd="gantt"]').click(); await sleep(1600);
+    var hidG = !W._projDetail.isOpen() || W.getComputedStyle(D.getElementById('pjd-modal')).display === 'none';
+    D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(1500);
+    chk(hidG && W._projDetail.isOpen() && W.getComputedStyle(D.getElementById('pjd-modal')).display !== 'none' && /샘플 2차/.test(D.getElementById('pjd-body').textContent) && !cards(), '간트 → 상황판: 보던 상세 창 그대로, 이슈 카드 창은 안 뜸');
+    D.querySelector('#pjd-box [data-pjd="status"]').click(); await sleep(2000);
+    var clP = W._projDetail.isOpen(); D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(1500);
+    chk(!clP && W._projDetail.isOpen() && W._projDetail.owner() === 'mine' && /샘플 2차/.test(D.getElementById('pjd-body').textContent) && !cards(), '현황 → 상황판: 상세 창이 다시 열림');
+    D.querySelector('#pjd-drag button[onclick*="close(true)"]').click(); await sleep(700);
+    chk(!W._projDetail.isOpen() && cards(), '상세 창을 ✕ 로 닫으면 원래 있던 이슈 카드 창');
+    delete am.clientWidth; W.wbClose(); W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); D.querySelector('#pb-ring .pb-ring-x').click(); W.switchTab('gantt');
     W.globalData = kg; W.switchTab('planner'); await sleep(900); openedG.length = 0; went.length = 0;
     dueRow(/샘플 2차/).querySelector('[data-pb-g]').click(); await sleep(1600);
     chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && openedG.join() === 'LNW_ALPHA_27.0.json' && went.length === 1, 'G 칩은 간트로 — ' + openedG + ' / ' + went);
