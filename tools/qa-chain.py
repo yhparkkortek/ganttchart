@@ -16,10 +16,10 @@ import argparse, io, json, os, re, subprocess, sys, time, urllib.parse, urllib.r
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NEXT = [   # (이름, 답에서 찾을 것, 물을 말들 — {0} 에 찾은 값)
-    ('jira', r'\b([A-Z]{4,6}-\d{1,4})\b', ['{0} 댓글 마지막에 뭐라고 했어', '{0} 담당자 누구고 언제 만들어졌어', '{0} 원인이 뭐였어', '그 이슈 지금 상태']),
+    ('jira', r'\b([A-Z]{4,6}-\d{1,4})\b(?!\.\d)', ['{0} 댓글 마지막에 뭐라고 했어', '{0} 담당자 누구고 언제 만들어졌어', '{0} 원인이 뭐였어', '그 이슈 지금 상태']),
     ('row', r'(#G\d+)', ['{0} 자세히', '{0} 메일 누가 보낸 거야', '{0} 누가 처리해야 해', '그 업무 언제까지야']),
     ('mat', r'(?<![\d.,#])(\d{6})(?![\d.,])', ['{0} 어느 제품에 들어가', '{0} 재고랑 단가', '그 자재 어느 업체 거야']),
-    ('who', r'([가-힣]{3})\s*(?:님|책임|선임|매니저|담당)', ['{0} 이번 주에 뭐 하고 있어', '{0} 막힌 일 있어', '{0} 맡은 프로젝트 뭐야']),
+    ('who', r'(?<![가-힣])([가-힣]{3,4})\s*(?:님|책임|선임|매니저|담당)', ['{0} 이번 주에 뭐 하고 있어', '{0} 막힌 일 있어', '{0} 맡은 프로젝트 뭐야']),
     ('mails', r'^\s*2\.\s+\*\*', ['두 번째 메일 보낸 사람', '거기서 가장 최근 거 내용', '첫 번째 메일 자세히']),
     ('table', r'^\|.*\|\s*$', ['그 중 첫 번째 자세히', '위 표에서 마지막 줄은 뭐야', '그거 왜 그런 거야']),
 ]
@@ -51,6 +51,7 @@ def jira_missing(keys):
 def check(q, a):
     f, flat = [], re.sub(r'[\s*_`.\-]', '', a.split('---')[0])
     if not a or '시간 초과' in a[:60]: f.append('답 없음/시간 초과')
+    if 'API 키를 입력' in a: f.append('AI 키 안내가 뜸')
     if '⚠️ 오류' in a or 'AI 요약은 실패' in a: f.append('오류')
     if '이 답은 보여 주지 않았습니다' in a: f.append('지어낸 답 차단됨')
     if len(flat) < 60 and re.search(r'없습니다|확인못|없음$', flat): f.append('빈 부정 — 정말 없는지 볼 것')
@@ -58,7 +59,7 @@ def check(q, a):
     f += ['예시 이름 ' + n for n in DUMMY if n in a and n not in q]
     if len(a) > 6000: f.append('너무 긴 답(%d자)' % len(a))
     if re.search(r'\[\[\s*(NO_)?TOOL', a): f.append('내부 표시가 샘')
-    miss = jira_missing(sorted(set(re.findall(r'\b[A-Z]{4,6}-\d{1,4}\b', a)) - set(re.findall(r'\b[A-Z]{4,6}-\d{1,4}\b', q))))
+    miss = jira_missing(sorted(set(re.findall(r'\b[A-Z]{4,6}-\d{1,4}\b(?!\.\d)', a)) - set(re.findall(r'\b[A-Z]{4,6}-\d{1,4}\b', q))))
     if miss: f.append('없는 JIRA 번호 ' + ','.join(miss))
     return f
 
