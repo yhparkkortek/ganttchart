@@ -231,6 +231,9 @@
         q = String(q || '').trim();
         if (!q || q.length > 80) return null;
         // 🪐 프로젝트 이슈를 상태·낱말·사람·이번 달로 고르기 — 19건을 AI 에 주고 고르라 했다가 한도로 실패하면 전부 쏟아냈다(2026-12-15 qa-chain 실측)
+        if (/(jira|지라|이슈)/i.test(q) && /프로젝트\s*별|프로젝트마다/.test(q) && /(이번|지난)\s*(달|주)|올해/.test(q) && !/카드|막힌/.test(q)) return { direct: '_qaJiraByProj' };
+        // ⚖️ "LNW 랑 ZITRO 프로젝트 이슈 수 비교" — 고객사끼리 견주기(ZITRO 만 답했다)
+        if (/비교|차이|어디가|더\s*많/.test(q) && /(이랑|랑|하고|와|과|vs)\s/i.test(q) && /프로젝트|고객사?|이슈|업무|지연|막힌/.test(q) && !/마일스톤|사양|재료비|판가|BOM/i.test(q) && !/#G\d|20\d\d-/.test(q)) return { direct: '_qaCustCompare' };
         if (/(jira|지라|이슈)/i.test(q) && !/비슷|유사|#G\d|이슈\s*카드|그\s*이슈|[A-Z]{3,}-\d+/.test(q) && /(닫힌|닫은|열린|미해결|해결된|안\s*닫힌|남은)|관련|(이번|지난)\s*(달|주)|새로\s*생긴|(제일|가장)\s*(오래|최근|먼저|늦)/.test(q) && !/등록|만들어|닫아|바꿔|메일|원인|왜|비슷|유사|비교|요약해|정리해|막힌|급한|중요|우선순위/.test(q)) return { direct: '_qaJiraPick' };
         // 🏭 "132466 어느 제품에 들어가" — SAP 표를 AI 가 다시 쓰며 'TPR(전원 공급)' 같은 없는 뜻을 붙였다(2026-12-15 실측) → 표 그대로
         if (/\b\d{6}\b/.test(q) && (q.match(/\b\d{6}\b/g) || []).length <= 3 && /(어느|어떤|무슨)\s*(제품|모델)|사용처|어디에?\s*(쓰|들어|사용)/.test(q) && !/재고|단가|가격|자재명|패널|터치|엑셀|메일|텔레그램|프로젝트/.test(q)) return { direct: '_qaWhereUsed' };
@@ -247,7 +250,6 @@
         // 📊 "다음 주에 마감인 업무가 제일 많은 프로젝트"
         if (/마감/.test(q) && /프로젝트/.test(q) && /(제일|가장)\s*많|많은\s*(순|프로젝트)|프로젝트\s*별/.test(q)) return { direct: '_qaDueByProj' };
         // 🪐 "이번 달 새로 만든 JIRA 이슈 프로젝트별로" — AI 가 25건을 20건으로 셌다
-        if (/(jira|지라|이슈)/i.test(q) && /프로젝트\s*별|프로젝트마다/.test(q) && /(이번|지난)\s*(달|주)|올해/.test(q) && !/카드|막힌/.test(q)) return { direct: '_qaJiraByProj' };
         // 📅 "올해 남은 근무일이 며칠이야" — AI 가 요일을 틀리게 적고 공휴일을 안 뺐다(2026-12-15) → 앱 휴일표로 센다
         if (/(근무일|영업일|일하는\s*날|워킹\s*데이)/.test(q) && /며칠|몇\s*일|얼마|남은|계산/.test(q)) return { direct: '_qaWorkDays' };
         // 🏢 "우리 팀 진행 중 프로젝트 고객사별로 몇 개야"
@@ -1123,16 +1125,17 @@
         var head = '🚧 **' + rg[2] + '(' + range + ') 막힌 일을 적은 팀원: ' + P.length + '명** — 일일보고를 쓴 ' + W.length + '명(' + W.join(', ') + ') 중';
         return head + (P.length ? '\n\n' + P.map(function (k) { return '**' + k + '** — ' + by[k].length + '건\n' + by[k].slice(0, 8).join('\n'); }).join('\n\n') : '\n\n일일보고의 막힌 일 칸을 채운 사람이 없습니다. 보고를 안 쓴 사람은 알 수 없습니다.') + (bad ? '\n\n⚠️ ' + bad + '일치는 읽지 못했습니다.' : '') + '\n\n_(팀 일일보고 그대로 — AI 호출 0회. 이슈 카드의 막힌 것은 "막힌 이슈 카드", 간트는 "임희철 막힌 업무" 처럼 물어 주세요.)_';
     };
+    function rowNm(r, c) { return [r._origT4, r._origT3, r._origT2, r._origT1, r._origDev, r[(c || {}).wbs]].map(function (v) { return String(v || '').replace(/＊AI📧?/g, '').replace(/\*+$/, '').trim(); }).filter(Boolean)[0] || ''; }
     window._qaRowWho = async function (q) {
         var g = +(/#G(\d+)/.exec(q) || [])[1], row = gdRow(g); if (!row) return null;
         var ci = window.colIdx || {}, pm = window.projectMeta || {}, cat = String(row._담당구분 || '').trim(), c = String(row[ci.content] || ''), todo = (/\[To ?do\]\s*([^\n]+)/i.exec(c) || [])[1] || '', A = cat.split(/[,/]/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (k) { var n = window._dailyCatAssignee ? window._dailyCatAssignee(k, pm, (window.tabData || {}).projectMembers3) : ''; return '**' + k + '**' + (k === 'SAL' ? '(영업)' : k === 'ME' ? '(기구)' : '') + ' → ' + (n || '이 프로젝트에 그 구분의 담당자 이름이 안 적혀 있음'); });
         if (!A.length && !todo) return null;
-        return '🙋 **#G' + g + ' ' + (window._dailyTaskName ? window._dailyTaskName(row) : coreOf(row)) + '**\n- 담당 구분: ' + (A.join(' · ') || '안 적힘') + (todo ? '\n- 할 일에 적힌 사람·일: ' + todo.trim() : '') + '\n- PM: ' + (pm.프로젝트담당자 || '-') + (todo && A.length ? '\n\n할 일 문장의 사람과 담당 구분이 다르면, 메일 내용에서 온 **할 일 쪽**이 실제로 움직일 사람일 때가 많습니다.' : '') + '\n\n_(간트 담당 구분 칸과 메일 분석의 할 일 그대로 — AI 호출 0회)_';
+        return '🙋 **#G' + g + ' ' + rowNm(row, ci) + '**\n- 담당 구분: ' + (A.join(' · ') || '안 적힘') + (todo ? '\n- 할 일에 적힌 사람·일: ' + todo.trim() : '') + '\n- PM: ' + (pm.프로젝트담당자 || '-') + (todo && A.length ? '\n\n할 일 문장의 사람과 담당 구분이 다르면, 메일 내용에서 온 **할 일 쪽**이 실제로 움직일 사람일 때가 많습니다.' : '') + '\n\n_(간트 담당 구분 칸과 메일 분석의 할 일 그대로 — AI 호출 0회)_';
     };
     window._qaSampleOut = async function (q) {
         var g = await window._qaSourcesFor(q), out = [];
         (g && g.srcs || []).slice(0, 4).forEach(function (s) {
-            var D = (s.td || {}).documents || {}, K = Object.keys(D).filter(function (k) { return /^proto-req(#|$)/.test(k); }), U = K.filter(function (k) { return k.indexOf('#') > 0; }), R = [], sum = 0, no = 0, today = new Date().toISOString().slice(0, 10);
+            var D = (s.td || (s.open ? window.tabData : null) || {}).documents || {}, K = Object.keys(D).filter(function (k) { return /^proto-req(#|$)/.test(k); }), U = K.filter(function (k) { return k.indexOf('#') > 0; }), R = [], sum = 0, no = 0, today = new Date().toISOString().slice(0, 10);
             (U.length ? U : K).forEach(function (k) { (D[k].history || []).forEach(function (h) { if (!h.date && !h.qty) return; var n = parseInt(h.qty, 10), fut = h.date > today; if (!fut) { if (n) sum += n; else no++; } R.push('| ' + (k.split('#')[1] || '-') + ' | ' + (h.stage || '-') + (h.seq ? ' ' + h.seq + '차' : '') + ' | ' + (h.date || '-') + (fut ? ' (예정)' : '') + ' | ' + (h.qty || '안 적힘') + ' | ' + (h.doc || '-') + ' |'); }); });
             var ci = s.ci || {}, M = []; s.gd.forEach(function (r) { if (!Array.isArray(r)) return; var t = String(r[ci.content] || ''), c = (/\[핵심내용\]\s*([^\n]+)/.exec(t) || [])[1] || ''; if (/샘플|sample|proto/i.test(c) && /출고|발송|shipp|ETD/i.test(c) && /\d+\s*(대|units?|세트|sets?|EA|개)/i.test(c) && !/입고|견적|제작\s*요청|본사|HQ|항공\s*배송|전달\s*예정|박스|BOX|펌웨어/i.test(c)) M.push([(/(20\d\d-\d\d-\d\d)/.exec(t) || [])[1] || '', c]); });
             M.sort(function (a, b) { return a[0] < b[0] ? 1 : -1; });
@@ -1144,7 +1147,7 @@
         var n = new Date(), y = n.getFullYear(), mo = new Date(y, n.getMonth(), n.getDate() - ((n.getDay() + 6) % 7)), a, b, lab, day = 86400000;
         if (/다음\s*주/.test(q)) { a = +mo + 7 * day; b = a + 6 * day; lab = '다음 주'; } else if (/이번\s*주/.test(q)) { a = +mo; b = a + 6 * day; lab = '이번 주'; } else if (/다음\s*달/.test(q)) { a = +new Date(y, n.getMonth() + 1, 1); b = +new Date(y, n.getMonth() + 2, 0); lab = '다음 달'; } else if (/이번\s*달/.test(q)) { a = +new Date(y, n.getMonth(), 1); b = +new Date(y, n.getMonth() + 1, 0); lab = '이번 달'; } else return null;
         var g = await window._qaSourcesFor('모든 프로젝트 업무'), ts = function (v) { var m = /(20\d\d)\D(\d{1,2})\D(\d{1,2})/.exec(String(v || '')); return m ? +new Date(+m[1], m[2] - 1, +m[3]) : 0; }, f = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
-        var R = (g && g.srcs || []).map(function (s) { var c = s.ci || {}, w = 0, ml = 0, nm = []; s.gd.forEach(function (r, i) { if (!Array.isArray(r)) return; var nx = s.gd[i + 1]; if ((nx && +nx._level > +r._level) || String(c.status >= 0 ? r[c.status] : '') === '완료') return; var d = ts(r[c.plan]); if (d < a || d > b) return; if (window._ganttRowIsMail && window._ganttRowIsMail(r, c)) ml++; else w++; nm.push((window._dailyTaskName ? window._dailyTaskName(r) : '') || String(r[c.wbs] || '')); }); return { f: s.file, w: w, ml: ml, nm: nm.filter(Boolean) }; }).filter(function (x) { return x.w + x.ml; }).sort(function (x, z) { return (z.w + z.ml) - (x.w + x.ml) || z.w - x.w; });
+        var R = (g && g.srcs || []).map(function (s) { var c = s.ci || {}, w = 0, ml = 0, nm = []; s.gd.forEach(function (r, i) { if (!Array.isArray(r)) return; var nx = s.gd[i + 1]; if ((nx && +nx._level > +r._level) || String(c.status >= 0 ? r[c.status] : '') === '완료') return; var d = ts(r[c.plan]); if (d < a || d > b) return; if (window._ganttRowIsMail && window._ganttRowIsMail(r, c)) ml++; else w++; nm.push(rowNm(r, c)); }); return { f: s.file, w: w, ml: ml, nm: nm.filter(Boolean) }; }).filter(function (x) { return x.w + x.ml; }).sort(function (x, z) { return (z.w + z.ml) - (x.w + x.ml) || z.w - x.w; });
         if (!R.length) return '📊 ' + lab + '(' + f(a) + '~' + f(b) + ')에 마감인 업무가 있는 프로젝트가 없습니다. _(진행 중 프로젝트 ' + g.srcs.length + '개 — AI 호출 0회)_';
         var tot = function (x) { return x.w + x.ml; }, T1 = R.filter(function (x) { return tot(x) === tot(R[0]); });
         return '📊 ' + lab + '(' + f(a) + '~' + f(b) + ') 마감 업무가 가장 많은 프로젝트: **' + T1.slice(0, 4).map(function (x) { return x.f; }).join(', ') + (T1.length > 4 ? ' 외 ' + (T1.length - 4) : '') + '** — ' + tot(R[0]) + '건\n\n| 프로젝트 | 합계 | 계획한 업무 | 메일 업무 | 업무 |\n|---|---|---|---|---|\n' + R.slice(0, 15).map(function (x) { return '| ' + [x.f, tot(x), x.w, x.ml, x.nm.slice(0, 3).join(', ') + (x.nm.length > 3 ? ' 외 ' + (x.nm.length - 3) : '')].map(function (v) { return String(v).replace(/\|/g, '/'); }).join(' | ') + ' |'; }).join('\n') + (R.length > 15 ? '\n\n외 ' + (R.length - 15) + '개 프로젝트' : '') + '\n\n_(진행 중 프로젝트 ' + g.srcs.length + '개의 간트 완료일, 끝난 업무 제외 — AI 호출 0회)_';
@@ -1158,6 +1161,21 @@
         var G = {}, open = 0; d.issues.forEach(function (x) { var k = String(x.key).split('-')[0]; (G[k] = G[k] || []).push(x); if (!x.resolution && !/닫힘|해결|완료|closed|resolved/i.test(String(x.status || ''))) open++; });
         var K = Object.keys(G).sort(function (x, z) { return G[z].length - G[x].length || (x < z ? -1 : 1); }), tot = +d.total || d.issues.length;
         return '🪐 JIRA ' + P[0] + ' ' + (cl ? '해결된' : up ? '바뀐' : '새로 만든') + ' 이슈 **' + tot + '건** — 프로젝트 ' + K.length + '곳' + (tot > d.issues.length ? ' (최근 ' + d.issues.length + '건만 나눴습니다)' : '') + ' · 아직 열린 것 ' + open + '건\n\n| 프로젝트 | 건수 | 이슈 |\n|---|---|---|\n' + K.slice(0, 30).map(function (k) { return '| ' + String(nm[k] ? nm[k] + ' (' + k + ')' : k).replace(/\|/g, '/') + ' | ' + G[k].length + ' | ' + G[k].slice(0, 6).map(function (x) { return x.key + ' ' + String(x.summary || '').replace(/\|/g, '/').slice(0, 30); }).join(', ') + (G[k].length > 6 ? ' 외 ' + (G[k].length - 6) : '') + ' |'; }).join('\n') + '\n\n_(회사 JIRA 전체입니다 — AI 호출 0회)_';
+    };
+    var custOf = function (e) { var c = String(e.customer || '').split('>')[0].trim(), f = String(e.file_name || ''); return (c || (/_/.test(f) ? f.split('_')[0] : '')).toUpperCase(); };
+    window._qaCustIn = async function (q) {      // 질문에 홀로 적힌 고객사 이름(뒤에 모델 이름이 바로 붙으면 프로젝트 얘기라 뺀다)
+        var idx = []; try { idx = window._msLoadProjectIndex ? (await window._msLoadProjectIndex()) || [] : []; } catch (e) { idx = []; }
+        var S = {}; idx.forEach(function (e) { var c = custOf(e); if (c.length >= 2 && c !== 'KORTEK') S[c] = 1; });
+        return Object.keys(S).filter(function (c) { return new RegExp('(^|[^A-Z0-9])' + c.replace(/[^A-Z0-9가-힣]/g, '\\$&') + '\\s*(이랑|랑|하고|와|과|은|는|이|가|의|,|vs|프로젝트|고객|중|이슈|업무|지연|막힌|비교|$)', 'i').test(q); });
+    };
+    window._qaCustCompare = async function (q) {
+        var C = await window._qaCustIn(q); if (C.length < 2) return null; var g = await window._qaSourcesFor('모든 프로젝트 업무'), idx = (await window._msLoadProjectIndex()) || [], n = new Date(), t0 = +new Date(n.getFullYear(), n.getMonth(), n.getDate()), of = {};
+        idx.forEach(function (e) { of[String(e.file_name || '').replace(/\.json$/i, '')] = custOf(e); });
+        var R = C.map(function (c) { var o = { c: c, p: 0, n: 0, late: 0, blk: 0, dec: 0, done: 0, top: '', tn: -1 };
+            (g.srcs || []).forEach(function (s) { if (of[s.file] !== c) return; o.p++; var ci = s.ci || {}, l0 = 0; s.gd.forEach(function (r, i) { if (!Array.isArray(r)) return; var nx = s.gd[i + 1]; if (nx && +nx._level > +r._level) return; o.n++; var st = String(ci.status >= 0 ? r[ci.status] : ''); if (st === '완료') { o.done++; return; } if (st === '지연' || st === '보류') o.blk++; if (st === '대기') o.dec++; if (window._ganttIsOverdue && window._ganttIsOverdue(r, ci, t0)) { o.late++; l0++; } }); if (l0 > o.tn) { o.tn = l0; o.top = s.file; } });
+            return o; }).filter(function (o) { return o.p; });
+        if (R.length < 2) return null;
+        return '⚖️ 고객사 비교 — ' + R.map(function (o) { return o.c; }).join(' · ') + ' (진행 중 프로젝트)\n\n| 고객사 | 프로젝트 | 업무 | 막힌 일 | 결정·요청 | 지연 | 프로젝트당 지연 | 지연이 가장 많은 프로젝트 |\n|---|---|---|---|---|---|---|---|\n' + R.map(function (o) { return '| ' + [o.c, o.p, o.n, o.blk, o.dec, o.late, (o.late / o.p).toFixed(1), o.tn > 0 ? o.top + ' (' + o.tn + ')' : '-'].join(' | ') + ' |'; }).join('\n') + '\n\n_(간트 칸을 센 것입니다. JIRA 이슈 수는 여기 안 들어 있습니다 — "이번 달 JIRA 이슈 프로젝트별로". AI 호출 0회)_';
     };
     window._qaWorkDays = async function (q) {
         var n = new Date(), y = n.getFullYear(), t0 = new Date(y, n.getMonth(), n.getDate()), a = t0, b, lab, m;
