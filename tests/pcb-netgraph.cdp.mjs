@@ -50,7 +50,7 @@ try {
     ok((await rect('#bp-split-a')).vis && !(await rect('#bp-ng')).vis && inBox(bp, await rect('#bp-stage')) && await ev("$$('.bp-pcbbk').length") >= 1, '칩 누르기 → 도면으로, 그 부품 깜박임 + 옆에 [연결도로] 칩'); await shot('8-chip-board');
     const zz = await ev("$('#bp-canvas').style.width"); await click(bp); const v1 = await st();
     ok((await rect('#bp-ng')).vis && v1.k === v0.k && v1.x === v0.x && v1.y === v0.y && await on('.ng-p.ng-on') >= 1, '[연결도로] → 보던 자리·배율 그대로 돌아옴');
-    await click(await rect('#bp-swap-ng')); ok(await ev("$('#bp-canvas').style.width") === zz, '도면도 보던 배율 그대로'); await click(await rect('#bp-ng-tab')); ok((await rect('#bp-ng')).vis, '도면 오른쪽 위 단추로도 돌아옴');
+    await click(await rect('#bp-swap-ng')); ok(await ev("$('#bp-canvas').style.width") === zz, '도면도 보던 배율 그대로'); await click(await rect('#bp-ng-tab')); ok((await rect('#bp-ng')).vis, '도면 오른쪽 아래 단추로도 돌아옴');
     const cb = await rect('#bp-swap-ng'), q1 = { x: cb.l - 40, y: cb.b + 60 }; await mouse('mousePressed', q1.x, q1.y); await mouse('mouseMoved', q1.x + 10, q1.y); await mouse('mouseMoved', q1.x + 40, q1.y + 20); await mouse('mouseReleased', q1.x + 40, q1.y + 20); await sleep(150);
     const cc = await rect('#bp-swap-ng'); ok(Math.abs(cc.l - cb.l - 40) < 2 && Math.abs(cc.t - cb.t - 20) < 2, '끌어서 옮기면 칩도 따라옴');
     const ce = await cur(); ok(await lay(1) === 'h' && await cur() === ce && ce === REF, '좌우 분할 — 가운데 부품은 그대로 ' + ce); const bar = await rect('#bp-split-bar'), g0 = await rect('#bp-ng');
