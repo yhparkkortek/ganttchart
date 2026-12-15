@@ -499,7 +499,7 @@
         var itM = /^(그거|그것|그\s*업무|그\s*건|이거|이것)\s*/.exec(q);
         // [2026-12-15 실측] 다른 프로젝트 업무 '자세히'(📄) 바로 뒤의 "그 업무 메일 보낸 사람 누구야" — 그 앞 표(3줄)를 보고 되물었다. 방금 자세히 본 업무를 가리킨다
         var LD = window._qaFuLastDetail;
-        if (itM && LD && (window._ganttQaHistory || []).length - LD.at <= 1) {
+        if (itM && LD && !(window._ganttQaHistory || []).slice(LD.at).some(function (m) { return m && m.role === 'user'; })) {
             if (/보낸|발신|누가\s*보냈|받은\s*사람|수신|참조|cc/i.test(q)) return { detail: { pj: LD.pj, tk: LD.tk, mode: 'mail' } };
             if (/자세히|상세|내용/.test(q)) return { detail: { pj: LD.pj, tk: LD.tk } };
         }
