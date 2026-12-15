@@ -87,7 +87,7 @@ f.onload = async function () {
     chk(/GABJO-12/.test(D.querySelector('[data-wb-card="bA"]').textContent) && /진행 중/.test(D.querySelector('[data-wb-card="bA"]').textContent), '카드에 연결한 JIRA 번호와 상태');
     chk(/기한 지남 1/.test(D.getElementById('wb-list').textContent), '보드 머리에 기한 지난 묶음 수');
     var cC = D.querySelector('[data-wb-card="bC"]');
-    chk(/opacity:\s*\.75/.test(cC.getAttribute('style')) && /PX 외 1/.test(cC.textContent), '완료 묶음은 흐리게 · 여러 프로젝트면 "외 N"');
+    chk(/opacity:\s*\.75/.test(cC.getAttribute('style')) && [].slice.call(cC.querySelectorAll('[data-wb-chip="proj"]')).map(function (x) { return x.textContent.trim(); }).sort().join(',') === 'PX,QX' && !/외 \d/.test(cC.textContent), '완료 묶음은 흐리게 · 프로젝트 둘이면 칩 둘("외 N" 은 셋부터)');
     // ② 프로젝트로 거르기
     W._wbBoardProj('QX'); await sleep(300);
     var ids = [].slice.call(D.querySelectorAll('#wb-board [data-wb-card]')).map(function (c) { return c.getAttribute('data-wb-card'); });
