@@ -206,6 +206,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       var sr = D.getElementById('bp-stage').getBoundingClientRect(); return { w: (b2.x - a.x) / sr.width, h: (b2.y - a.y) / sr.height, cx: ((a.x + b2.x) / 2 - sr.left) / sr.width, cy: ((a.y + b2.y) / 2 - sr.top) / sr.height };
     };
     var br = boardRect();
+    ok(!/non-scaling-stroke/.test(await styleNow()), '거버는 배선 폭 그대로(선 고정 안 함)');
     ok(Math.max(br.w, br.h) > 0.5 && br.w <= 1.0 && br.h <= 1.0 && Math.abs(br.cx - 0.5) < 0.06 && Math.abs(br.cy - 0.5) < 0.15, '맞춤 = 판에 맞춰 확대·가운데 (판 폭 ' + br.w.toFixed(2) + ' 높이 ' + br.h.toFixed(2) + ', 가운데 ' + br.cx.toFixed(2) + ',' + br.cy.toFixed(2) + ')');
     D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(300);
     var br2 = boardRect();
@@ -226,6 +227,8 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     };
     var dr0 = dRect();
     ok(Math.max(dr0.w, dr0.h) > 0.5 && Math.abs(dr0.cx - 0.5) < 0.06 && Math.abs(dr0.cy - 0.5) < 0.15, 'DXF 맞춤 = 본 그림에 (폭 ' + dr0.w.toFixed(2) + ' 가운데 ' + dr0.cx.toFixed(2) + ',' + dr0.cy.toFixed(2) + ')');
+    // 선은 화면 px 로 일정(확대해도 안 굵어짐 — 신고 "부품들이 뭉쳐 점으로 보임"), PCB 자료는 진짜 배선 폭 그대로
+    var dzCss = await styleNow(); ok(/non-scaling-stroke/.test(dzCss) && /stroke-width:0\.8px/.test(dzCss), 'DXF 선 굵기 = 화면 px 고정');
     D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(300);
     var drA = dRect(); ok(drA.w < dr0.w * 0.3, 'DXF 맞춤 또 누르기 = 전체(떨어진 것까지) — 폭 ' + drA.w.toFixed(2));
     D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(300);

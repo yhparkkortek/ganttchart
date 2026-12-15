@@ -509,7 +509,11 @@
         var hideCss = css.length ? css.join(',') + '{display:none}' : '';
         var darkCss = cadDark() ? 'rect{fill:#1e1e1e}path[stroke="#222"]{stroke:#e9ecef}text[fill="#222"]{fill:#e9ecef}path[stroke="#1c56c9"]{stroke:#74a7ff}' : '';
         var hlCss = sh.kind === 'pcb' && window._pcbHlCss ? window._pcbHlCss(pcbSelOf(sh)) : '';   // 🔌 고른 넷·부품만 밝게
-        _prev[k + '#1'] = URL.createObjectURL(new Blob([G.svg.replace('/*LAYER-OFF*/', hideCss + darkCss + hlCss)], { type: 'image/svg+xml' }));
+        // [2026-12-15 사용자 신고 "부품들이 다 확대되어 뭉쳐 보임"] DWG·DXF 선은 화면 px 로 일정하게 — 그림 폭 기준이면 본 그림으로 크게 맞출 때 선도 10배 굵어진다.
+        //    ⚠️ PCB(거버·PADS)는 선 폭이 진짜 배선 폭이라 건드리지 않는다.
+        var thin = sh.kind === 'pcb' ? '' : 'path{vector-effect:non-scaling-stroke;stroke-width:' + ((window.DXF_VIEW_POLICY || {}).strokeScreen || 0.8) + 'px}';
+        G.css = hideCss + darkCss + hlCss;
+        _prev[k + '#1'] = URL.createObjectURL(new Blob([G.svg.replace('/*LAYER-OFF*/', G.css + thin)], { type: 'image/svg+xml' }));
         if (old && /^blob:/.test(old)) setTimeout(function () { try { URL.revokeObjectURL(old); } catch (e) { /* 무시 */ } }, 2000);
     };
     var cadDark = function () { try { return localStorage.getItem('gantt_bomplace_cad_dark') === '1'; } catch (e) { return false; } };
@@ -726,7 +730,9 @@
     };
     var cadPng = function () {
         var sh = activeSheet(); if (!sh || !sh.file) return;
-        var src = _prev[fkey(sh.file) + '#1']; if (!src) return;
+        var src = _prev[fkey(sh.file) + '#1'], Gp = _geo[fkey(sh.file)]; if (!src) return;
+        // 보통 도면은 큰 그림에 맞는 굵은 선으로, 멀리 떨어진 것이 있는 도면은 화면처럼 가는 선으로(굵으면 본 그림이 뭉친다)
+        if (sh.kind !== 'pcb' && Gp && Gp.svg && !mainBox(Gp)) src = URL.createObjectURL(new Blob([Gp.svg.replace('/*LAYER-OFF*/', Gp.css || '')], { type: 'image/svg+xml' }));
         var im = new Image();
         im.onload = function () {
             var sc = Math.min(2, 8000 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');

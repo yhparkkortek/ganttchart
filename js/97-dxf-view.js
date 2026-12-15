@@ -11,7 +11,8 @@
     var P = window.DXF_VIEW_POLICY = window.DXF_VIEW_POLICY || {
         maxPx: 2400,          // SVG 긴 변(px) — 핀 좌표는 비율이라 크기는 보기 품질만 정한다
         margin: 0.02,         // 바깥 여백(도면 크기 비율)
-        stroke: 1.2,          // 선 굵기(px, 확대해도 같은 굵기)
+        stroke: 1.2,          // 선 굵기(그림 px) — 그림을 키우면 같이 굵어진다(그림 저장용)
+        strokeScreen: 0.8,    // 화면에서 선 굵기(화면 px) — 확대해도 그대로(js/94 cadBlobApply 가 non-scaling-stroke 로)
         maxDepth: 6,          // 블록 안 블록 최대 깊이
         arcSeg: 48,           // 원호 한 바퀴를 몇 조각으로(타원·회전 블록용)
         snapMax: 400000,      // 📏 치수 재기 스냅 점(선 꼭짓점) 최대 개수 — 넘으면 앞에서부터만
@@ -178,7 +179,7 @@
         var w = maxX - minX, h = maxY - minY, sz = Math.max(w, h) || 1, mg = sz * P.margin;
         minX -= mg; minY -= mg; w += mg * 2; h += mg * 2;
         var sc = P.maxPx / Math.max(w, h), W = Math.max(1, Math.round(w * sc)), H = Math.max(1, Math.round(h * sc));
-        var X = function (x) { return ((x - minX) * sc).toFixed(1); }, Y = function (y) { return ((minY + h - y) * sc).toFixed(1); };
+        var X = function (x) { return ((x - minX) * sc).toFixed(2); }, Y = function (y) { return ((minY + h - y) * sc).toFixed(2); };   // 0.1 이면 크게 확대한 작은 패드가 뭉개진다
         var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
         // 레이어마다 묶음(<g data-l="번호">) — js/94 가 <style> 한 줄로 켜고 끈다(다시 그리지 않음)
         var byL = layers.map(function () { return ''; }), tbL = layers.map(function () { return ''; });
@@ -186,7 +187,7 @@
             var d = o.p.map(function (q, j) { return (j ? 'L' : 'M') + X(q[0]) + ' ' + Y(q[1]); }).join('') + (o.c ? 'Z' : '');
             byL[o.l] += '<path d="' + d + '" stroke="' + o.col + '"/>';
         });
-        texts.forEach(function (t) { tbL[t.l] += '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + (t.h * sc).toFixed(1) + '" fill="' + t.col + '">' + esc(t.t) + '</text>'; });
+        texts.forEach(function (t) { tbL[t.l] += '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + (t.h * sc).toFixed(2) + '" fill="' + t.col + '">' + esc(t.t) + '</text>'; });
         var body = byL.map(function (b0, li) { return b0 ? '<g data-l="' + li + '">' + b0 + '</g>' : ''; }).join('');
         var tb = tbL.map(function (b0, li) { return b0 ? '<g data-l="' + li + '">' + b0 + '</g>' : ''; }).join('');
         var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'
