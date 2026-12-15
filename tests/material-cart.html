@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- 🧺 자재 보관함(js/35) — 같은 자재 여러 줄 · 완료 뒤 안 비움 (2026-12-15)
+     실행: chrome --headless=new --allow-file-access-from-files --virtual-time-budget=8000 --dump-dom file:///…/tests/material-cart.html  (화면 보기 ?shot=1)
+     진짜: js/35·js/22h 의 행 조작 팝업. 가짜: 백엔드 fetch · confirm · alert -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="../styles.css"></head><body><pre id="out">running</pre>
+<script>
+localStorage.removeItem('gantt_matcart_items_v1');
+localStorage.setItem('gantt_matcart_hdr_v1', JSON.stringify({ bwart: '907', aufnr: 'G2610OB', kostl: '1008E030', purpose: 'P01', wempf: 'x' }));
+window.SAP_RESERVATION_MAX_ITEMS = 43;
+window._withTimeout = function (p) { return p; };
+var posts = [], confirms = [], failNext = false, busyAtPrint = null;
+window.confirm = function (m) { confirms.push(m); return true; };
+window.alert = function (m) { confirms.push('ALERT ' + m); };
+window.fetch = function (u, o) {
+    var body = { ok: true };
+    if (/create-reservation/.test(u)) { posts.push(JSON.parse(o.body)); body = failNext ? { ok: false, error: 'x' } : { ok: true, rsnum: '300386' + posts.length, timing: { '사유·저장': 3 } }; }
+    if (/print-reservation/.test(u)) { busyAtPrint = document.getElementById('matcart-submit').disabled; body = { ok: true, text: 'ok', pdfPath: 'C:\\SAP_DMS\\x\\1.pdf', timing: { '조회·인쇄': 9 } }; }
+    return Promise.resolve(new Response(JSON.stringify(body)));
+};
+</script>
+<script src="../js/22h-brief-mc-common-1.js"></script>
+<script src="../js/35-material-cart.js"></script>
+<script>
+(async function () {
+    var res = [], ok = function (c, m) { res.push((c ? 'ok   ' : 'FAIL ') + m); };
+    var $ = function (q) { return Array.prototype.slice.call(document.querySelectorAll('#matcart-body ' + q)); };
+    try {
+        window._mcAdd('502572', 'TPR>KTK320DGS02,LNW', { qty: 4 }); window._mcOpen();
+        window._mcAdd('502572', 'TPR>KTK320DGS02,LNW');
+        ok(window._mcList().length === 2, '같은 자재를 또 담으면 새 줄');
+        $('[data-mc-no]')[1].click();
+        var pop = document.getElementById('row-ops-popup');
+        ok(pop && pop.style.display === 'block', 'No. 칸 → ↑↓＋− 팝업');
+        var r = pop.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 4, r.top + r.height * .75);
+        ok(pop.contains(hit), '팝업이 모달 위에 있다');
+        pop.querySelector('[data-op="add"]').click();
+        ok(window._mcList().length === 3 && window._mcList()[2].matnr === '502572', '＋ = 같은 자재 한 줄 더');
+        var put = function (i, col, v) { var el = $('tbody tr')[i].querySelectorAll('input')[col]; el.value = v; el.onchange(); };
+        put(0, 2, 'USA'); put(1, 0, '2'); put(1, 2, 'KOREA'); put(2, 2, 'VINA');
+        ok(window._mcList().map(function (x) { return x.qty + x.sgtxt; }).join() === '4USA,2KOREA,1VINA', '줄마다 수량·사유가 따로 (' + window._mcList().map(function (x) { return x.qty + x.sgtxt; }).join() + ')');
+        $('[data-mc-no]')[2].click(); pop.querySelector('[data-op="del"]').click();
+        ok(window._mcList().map(function (x) { return x.sgtxt; }).join() === 'USA,KOREA', '− 는 그 줄만 뺀다');
+        if (/shot=1/.test(location.search)) { await window._mcSubmit(); document.getElementById('out').textContent = ''; return; }
+        failNext = true; await window._mcSubmit();
+        ok(window._mcList().length === 2 && !$('.mc-done').length, '실패하면 그대로, 청구됨 표시 없음');
+        failNext = false; await window._mcSubmit();
+        ok(posts[1].items.length === 2 && posts[1].items[1].sgtxt === 'KOREA' && posts[1].items[1].qty === '2', '같은 자재 두 줄이 그대로 SAP 으로');
+        ok(window._mcList().length === 2 && $('.mc-done').length === 2, '끝나도 보관함은 그대로 + 청구됨 표시');
+        ok(busyAtPrint === true && !document.getElementById('matcart-submit').disabled, '출력 중엔 단추가 잠기고 끝나면 풀린다');
+        ok(/⏱/.test(document.getElementById('matcart-status').textContent), '걸린 시간이 결과에 보인다');
+        put(0, 2, 'USA 2차');
+        ok($('.mc-done').length === 1, '고친 줄은 새 건(표시 지워짐)');
+        await window._mcSubmit();
+        ok(/이미 청구서를 만든 줄이 1개/.test(confirms[confirms.length - 1]), '이미 만든 줄이 섞이면 확인창이 경고');
+    } catch (e) { res.push('FAIL 예외 ' + (e.stack || e)); }
+    document.getElementById('out').textContent = 'PASS ' + res.filter(function (s) { return s[0] === 'o'; }).length + '/' + res.length + '\n' + res.join('\n');
+})();
+</script></body></html>

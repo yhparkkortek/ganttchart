@@ -5204,6 +5204,106 @@ def _sap_screen_no(session):
         return ''
 
 
+def _sap_field(session, path, substring=None, wnd_id='wnd[0]'):
+    """⚡ [2026-12-15] 아는 절대경로로 먼저 잡고(2~3ms), 없을 때만 화면 전체를 훑는다(한 번에 1초 넘게 걸린다)."""
+    try:
+        return session.findById(path)
+    except Exception:
+        pass
+    if not substring:
+        return None
+    for cand in _find_all_by_id_substring(session.findById(wnd_id), substring):
+        try:
+            if str(cand.Type) in ('GuiCTextField', 'GuiTextField') and cand.Changeable:
+                return cand
+        except Exception:
+            continue
+    return None
+
+
+def _sap_set_field(session, path, substring, value):
+    """경로로 바로 넣고, 안 되면 예전 방식(`_set_text_on_best_candidate`)으로."""
+    try:
+        session.findById(path).text = str(value)
+        return True
+    except Exception:
+        return _set_text_on_best_candidate(session.findById('wnd[0]'), substring, value) is not None
+
+
+# 🛑 [2026-12-15 실측 사고] 저장이 안 됐는데도 MB23 이 기억하는 **지난 예약번호**(3003854)를 새 번호로 알고
+#    "생성 완료" 로 답한 뒤 지난 청구서를 다시 인쇄하려 했다. → 시작 전에 이미 있던 번호들은 새 번호로 안 받는다.
+_MB21_LAST_RSNUM_FILE = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'),
+                                     'kortek_mb21_rsnums.json')
+
+
+def _norm_rsnum(v):
+    return str(v or '').strip().lstrip('0')
+
+
+def _mb21_known_rsnums(session=None):
+    """이번 작업 **전에** 이미 있던 예약번호 — 초기화면에 남은 번호 · 지난 청구서 PDF 이름 · 앱이 만든 기록."""
+    known = set()
+    try:
+        with open(_MB21_LAST_RSNUM_FILE, encoding='utf-8') as f:
+            known.update(_norm_rsnum(x) for x in json.load(f))
+    except Exception:
+        pass
+    try:
+        for n in os.listdir(_RSV_PDF_OUT_DIR):
+            m = re.match(r'(\d{7,10})', n)
+            if m:
+                known.add(_norm_rsnum(m.group(1)))
+    except Exception:
+        pass
+    if session is not None:
+        try:
+            known.add(_norm_rsnum(session.findById('wnd[0]/usr/ctxtRM07M-RSNUM').Text))
+        except Exception:
+            pass
+    known.discard('')
+    return known
+
+
+def _mb21_remember_rsnum(rsnum):
+    try:
+        try:
+            with open(_MB21_LAST_RSNUM_FILE, encoding='utf-8') as f:
+                old = list(json.load(f))
+        except Exception:
+            old = []
+        old = (old + [_norm_rsnum(rsnum)])[-200:]
+        tmp = _MB21_LAST_RSNUM_FILE + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(old, f)
+        os.replace(tmp, _MB21_LAST_RSNUM_FILE)
+    except Exception as e:
+        print(f'[MB21] 예약번호 기록 실패(계속): {e}', file=sys.stderr)
+
+
+def _qty_key(v):
+    """수량 비교용 — '4' · '4.000' · '1,000' 을 같은 숫자로."""
+    try:
+        return float(str(v or '').replace(',', '').strip())
+    except Exception:
+        return None
+
+
+def _mb21_pick_text(pending, mat, qty):
+    """지금 상세화면(자재·수량)에 맞는 줄을 하나 꺼낸다 — **같은 자재가 여러 줄**일 수 있다(2026-12-15 요청).
+    자재+수량이 맞는 줄 먼저, 없으면 같은 자재의 첫 줄(SAP 은 입력한 순서대로 묻는다).
+    수량까지 같은 줄끼리는 사유만 다르니 어느 쪽이 먼저여도 결과가 같다.
+    반환: (줄 번호 또는 None, 짐작했으면 True)"""
+    same = [i for i, r in enumerate(pending) if r['mat'] == mat]
+    if not same:
+        return None, False
+    q = _qty_key(qty)
+    if q is not None:
+        for i in same:
+            if pending[i]['qty'] == q:
+                return i, False
+    return same[0], len({pending[i]['txt'] for i in same}) > 1
+
+
 def _mb21_read_last_rsnum(session):
     """방금 만든 예약번호를 회수한다.
 
@@ -5230,7 +5330,7 @@ def _mb21_read_last_rsnum(session):
     try:
         session.findById('wnd[0]/tbar[0]/okcd').text = '/nMB23'
         session.findById('wnd[0]').sendVKey(0)
-        time.sleep(1.2)
+        _settle_tcode(session, 'MB23', 1.2)
     except Exception as e:
         print(f'[MB21] 예약번호 확인용 MB23 이동 실패: {e}', file=sys.stderr)
         return None
@@ -5254,7 +5354,7 @@ def _mb21_read_last_rsnum(session):
     return _read()
 
 
-def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
+def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None, known=None):
     """MB21을 저장하되, SAP이 "필수 입력"으로 되물으면 그 화면에서 바로 채우고 다시 저장한다.
 
     ⚠️⚠️ [2026-10-02 두 번 데인 자리] 처음엔 "btn[11] → 텍스트 → btn[19] 다음품목 → btn[3] → F11"
@@ -5276,16 +5376,46 @@ def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
     def _norm(m):
         return str(m or '').strip().lstrip('0')
 
-    by_mat = {}
+    # 📋 줄마다 하나씩 — 자재번호로 묶지 않는다(같은 자재를 수량·사유만 바꿔 여러 줄 넣을 수 있다).
+    pending = []
     for it in (items or []):
         t = str((it or {}).get('sgtxt', '') or '').strip()
-        if t:
-            by_mat[_norm((it or {}).get('matnr'))] = t
-    default_txt = (fallback_text or '').strip() or (next(iter(by_mat.values())) if by_mat else '')
+        m = _norm((it or {}).get('matnr'))
+        if t and m:
+            pending.append({'mat': m, 'qty': _qty_key((it or {}).get('qty')), 'txt': t})
+    default_txt = (fallback_text or '').strip() or (pending[0]['txt'] if pending else '')
+    all_mats = {r['mat'] for r in pending}
+    known = set(known or ())
+    guesses = []
+
+    def _done(num):
+        """예약번호를 돌려주기 전 마지막 확인 — 시작 전부터 있던 번호면 이번에 만든 것이 아니다."""
+        if _norm_rsnum(num) in known:
+            return None, (f'저장됐는지 확인하지 못했습니다 — SAP 이 지난 예약번호({num})만 돌려줍니다. '
+                          '같은 SAP 창에서 다른 작업이 끼어들었거나 저장이 안 된 것입니다. '
+                          'MB23 에서 새 예약이 있는지 먼저 확인한 뒤 다시 만들어 주세요.\n'
+                          f'    화면: {_sap_screen_info(session)}')
+        warn = ('수량으로 줄을 못 가려 입력 순서대로 사유를 넣은 자재: ' + ', '.join(sorted(set(guesses)))
+                + ' — 예약 내용을 확인해 주세요.') if guesses else None
+        return num, warn
+
+    def _moved_away():
+        try:
+            tc = str(session.Info.Transaction or '').strip().upper()
+        except Exception:
+            return ''
+        if not tc or tc == 'MB21':
+            return ''
+        return (f'예약을 만드는 중에 SAP 화면이 {tc} 로 바뀌었습니다 — 다른 SAP 작업이 끼어들어 멈췄습니다. '
+                '다른 조회가 끝난 뒤 MB23 에서 새 예약이 생겼는지 확인하고 다시 눌러 주세요.')
 
     filled, last_sbar, popup_note = 0, '', ''
     max_rounds = len(items or []) * 3 + 8
     for _ in range(max_rounds):
+        # 다른 작업이 SAP 화면을 옮겨 버렸으면 거기에 저장을 보내지 않는다(2026-12-15 사고)
+        moved = _moved_away()
+        if moved:
+            return None, moved
         # ── 열린 팝업이 있으면 먼저 치운다 ───────────────────────────────────
         #   [2026-10-02] 코딩 블록(목적) 팝업이 안 닫힌 채 남으면 wnd[0]의 저장이 전부
         #   "유효한 기능을 선택하십시오"로 막힌다. 확인(Enter) → 확인버튼 → 취소(F12) 순으로 시도.
@@ -5307,7 +5437,7 @@ def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
                         w.sendVKey(12)
                 except Exception:
                     pass
-                time.sleep(0.5)
+                _settle(session, lambda: not _has_popup(session), 0.5)
                 if not _sap_open_popups(session):
                     break
 
@@ -5317,12 +5447,21 @@ def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
         except Exception as e:
             # 저장키 자체가 막혔다면 보통 지금 화면에 못 채운 필수 입력이 있다는 뜻 — 아래에서 찾아본다
             print(f'[MB21] 저장 시도 실패(계속 진행): {e}', file=sys.stderr)
-        time.sleep(1.1)
 
+        # ⚡ [2026-12-15] 1.1초 고정 대기 → 저장의 답(초기화면 복귀·상태바·팝업·빈 사유 칸)이 보이면 바로. 상한은 그대로.
+        def _answered():
+            if _sap_screen_no(session) == '500' or _sap_status_text(session) or _has_popup(session):
+                return True
+            return not str(session.findById('wnd[0]/usr/txtRESB-SGTXT').Text or '').strip()
+        _settle(session, _answered, 1.1)
+
+        moved = _moved_away()
+        if moved:
+            return None, moved
         last_sbar = _sap_status_text(session)
         rsnum = _mb21_extract_rsnum(last_sbar)
         if rsnum:
-            return rsnum, None
+            return _done(rsnum)
 
         # ★★ [2026-10-02] **MB21이 초기화면(500)으로 돌아왔으면 저장이 끝난 것이다.**
         #    예전엔 이걸 모르고 거기서 또 저장을 보내 "유효한 기능을 선택하십시오"를 맞았다.
@@ -5330,7 +5469,7 @@ def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
         if _sap_screen_no(session) == '500':
             got = _mb21_read_last_rsnum(session)
             if got:
-                return got, None
+                return _done(got)
             return None, ('저장은 끝난 것으로 보입니다(MB21 초기화면으로 복귀). '
                           '다만 예약번호를 자동으로 읽지 못했습니다 — MB23(예약조회)에서 직접 확인한 뒤 '
                           '"<예약번호> 청구서 출력해줘"로 이어가 주세요.\n'
@@ -5342,7 +5481,11 @@ def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
             wnd = session.findById('wnd[0]')
         except Exception as e:
             return None, f'SAP 화면을 읽지 못했습니다: {e}'
-        fld = _find_by_id_substring(wnd, 'txtRESB-SGTXT')
+        # ⚡ 품목 입력 화면(521)엔 사유 칸이 없다 — 43줄짜리 표를 다 훑지 않는다.
+        try:
+            fld = session.findById('wnd[0]/usr/txtRESB-SGTXT')
+        except Exception:
+            fld = None if _sap_screen_no(session) == '521' else _find_by_id_substring(wnd, 'txtRESB-SGTXT')
         if fld is None:
             # 🆕 [2026-11-12 사용자 제보] "자재 121196는(은) 플랜트 1000에서 상태 관리자재입니다"
             #    같은 **주의**급 상태바 메시지(예: 자재 상태 안내)는 텍스트 칸도 안 열고 예약번호도
@@ -5357,7 +5500,7 @@ def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
             if last_sbar and sbar_type not in ('E', 'A', ''):
                 try:
                     wnd.sendVKey(0)
-                    time.sleep(0.6)
+                    _settle(session, lambda: _sap_status_text(session) != last_sbar, 0.6)
                     continue
                 except Exception:
                     pass
@@ -5365,21 +5508,38 @@ def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
             # 예약번호를 한 번 더 회수해 본다(화면번호가 500이 아니어도 완료 화면일 수 있다).
             got = _mb21_read_last_rsnum(session)
             if got:
-                return got, None
+                return _done(got)
             return None, (f'저장이 끝나지 않았고 텍스트 입력칸도 없습니다.\n'
                           f'    상태바: "{last_sbar}"\n'
                           f'    화면: {_sap_screen_info(session)}'
                           + (f'\n    {popup_note}' if popup_note else ''))
 
         # 이 화면이 어느 품목인지 — 자재번호로 짝을 찾는다(품목 순서에 의존하지 않음)
-        mat = ''
-        mfld = _find_by_id_substring(wnd, 'ctxtRESB-MATNR')
+        mat, qty_txt = '', ''
+        try:
+            mfld = session.findById('wnd[0]/usr/ctxtRESB-MATNR')
+        except Exception:
+            mfld = _find_by_id_substring(wnd, 'RESB-MATNR')
         if mfld is not None:
             try:
                 mat = _norm(mfld.Text)
             except Exception:
                 mat = ''
-        txt = by_mat.get(mat) or default_txt
+        try:
+            qty_txt = str(session.findById('wnd[0]/usr/txtRESB-ERFMG').Text or '')
+        except Exception:
+            pass
+        pick, guessed = _mb21_pick_text(pending, mat, qty_txt)
+        if pick is not None:
+            txt = pending[pick]['txt']
+        elif mat in all_mats:
+            # 이 자재의 줄은 다 채웠는데 또 묻는다 = 사유가 아니라 다른 칸이 막혔다
+            return None, (f'자재 {mat}에 사유를 다 넣었는데도 SAP이 계속 되묻습니다 — '
+                          f'다른 필수 항목이 비어 있을 수 있습니다.\n'
+                          f'    상태바: "{last_sbar}"\n'
+                          f'    화면: {_sap_screen_info(session)}')
+        else:
+            txt = default_txt
         if not txt:
             return None, (f'자재 {mat or "?"}의 사유(텍스트)가 비어 있어 저장할 수 없습니다. '
                           f'(상태바: "{last_sbar}")')
@@ -5392,8 +5552,12 @@ def _mb21_fill_texts_and_save(session, items, fallback_text=None, purpose=None):
                               f'    화면: {_sap_screen_info(session)}')
             fld.text = txt
             wnd.sendVKey(0)
-            time.sleep(0.5)
+            _settle(session, lambda: _sap_screen_no(session) != '', 0.5)
             filled += 1
+            if pick is not None:
+                pending.pop(pick)
+                if guessed:
+                    guesses.append(mat)
         except Exception as e:
             return None, f'자재 {mat or "?"} 텍스트 입력 실패: {e} (앞 {filled}건 입력됨)'
 
@@ -5415,11 +5579,14 @@ def _mb21_set_purpose(session, purpose):
         return None
     try:
         wnd = session.findById('wnd[0]')
-        btn = _find_by_id_substring(wnd, 'btnCOBL_MORE')
+        try:
+            btn = session.findById('wnd[0]/usr/subBLOCK:SAPLKACB:1002/btnCOBL_MORE')
+        except Exception:
+            btn = _find_by_id_substring(wnd, 'btnCOBL_MORE')
         if btn is None:
             return 'COBL_MORE(" 기타") 버튼을 찾지 못했습니다.'
         btn.press()
-        time.sleep(0.8)
+        _settle(session, lambda: _has_popup(session), 0.8)
     except Exception as e:
         return f'" 기타" 버튼 클릭 실패: {e}'
 
@@ -5476,7 +5643,7 @@ def _mb21_set_purpose(session, purpose):
                 w.sendVKey(12)
         except Exception:
             pass
-        time.sleep(0.6)
+        _settle(session, lambda: not _has_popup(session), 0.6)
     pops = _sap_open_popups(session)
     if pops:
         return ('코딩 블록 팝업이 닫히지 않았습니다: '
@@ -5512,32 +5679,30 @@ def create_reservation(items, bwart='951', order_number=None, cost_center=None,
     session = _get_sap_session()
     _sap_close_stray_popups(session)
     posting_date = str(rsdat or time.strftime('%Y%m%d'))
+    # ⏱ [2026-12-15] 구간별 걸린 시간 — 느리다는 제보가 오면 추측 대신 이 숫자를 본다.
+    _t0 = [time.time()]
+    timing = {}
+
+    def _lap(name):
+        now = time.time()
+        timing[name] = round(now - _t0[0], 1)
+        _t0[0] = now
 
     # ── Phase 1: MB21 반납 예약 생성 (이동유형 907) ───────────────────────────
-    nav_ok = False
-    try:
-        session.findById(
-            'wnd[0]/usr/cntlIMAGE_CONTAINER/shellcont/shell/shellcont[0]/shell'
-        ).doubleClickNode('F00150')
-        time.sleep(1.0)
-        nav_ok = True
-    except Exception:
-        pass
-    if not nav_ok:
-        session.findById('wnd[0]/tbar[0]/okcd').text = '/nMB21'
-        session.findById('wnd[0]').sendVKey(0)
-        time.sleep(1.0)
+    session.findById('wnd[0]/tbar[0]/okcd').text = '/nMB21'
+    session.findById('wnd[0]').sendVKey(0)
+    _settle_tcode(session, 'MB21', 1.0)
+    known = _mb21_known_rsnums(session)
 
-    wnd = session.findById('wnd[0]')
-    _set_text_on_best_candidate(wnd, 'RM07M-RSDAT', posting_date)
-    _set_text_on_best_candidate(wnd, 'RM07M-BWART', str(bwart))
-    _set_text_on_best_candidate(wnd, 'RM07M-WERKS', werks)
+    _sap_set_field(session, 'wnd[0]/usr/ctxtRM07M-RSDAT', 'RM07M-RSDAT', posting_date)
+    _sap_set_field(session, 'wnd[0]/usr/ctxtRM07M-BWART', 'RM07M-BWART', str(bwart))
+    _sap_set_field(session, 'wnd[0]/usr/ctxtRM07M-WERKS', 'RM07M-WERKS', werks)
 
     try:
         session.findById('wnd[0]/tbar[1]/btn[7]').press()
     except Exception as e:
         raise RuntimeError(f'MB21 다음 화면(계정지정) 이동 실패: {e}')
-    time.sleep(1.0)
+    _settle(session, lambda: _sap_screen_no(session) == '521' or bool(_sap_status_text(session)), 1.0)
 
     wnd = session.findById('wnd[0]')
     sbar_check = ''
@@ -5547,13 +5712,15 @@ def create_reservation(items, bwart='951', order_number=None, cost_center=None,
         pass
     if sbar_check and ('오류' in sbar_check or '필수' in sbar_check):
         raise RuntimeError(f'MB21 화면 이동 중 오류: {sbar_check}')
+    _lap('화면 열기')
+    _BLK = 'wnd[0]/usr/subBLOCK:SAPLKACB:1002/'
 
     # 원가센터
     if cost_center:
         try:
-            _set_text_on_best_candidate(wnd, 'COBL-KOSTL', cost_center)
+            _sap_set_field(session, _BLK + 'ctxtCOBL-KOSTL', 'COBL-KOSTL', cost_center)
             wnd.sendVKey(0)
-            time.sleep(0.3)
+            _settle(session, lambda: _sap_screen_no(session) != '', 0.3)
         except Exception:
             pass
     else:
@@ -5583,29 +5750,28 @@ def create_reservation(items, bwart='951', order_number=None, cost_center=None,
 
     # 내부오더
     wnd = session.findById('wnd[0]')
-    aufnr_fld = None
-    for cand in _find_all_by_id_substring(wnd, 'COBL-AUFNR'):
-        if str(getattr(cand, 'Type', '')) in ('GuiCTextField', 'GuiTextField') and cand.Changeable:
-            aufnr_fld = cand
-            break
+    aufnr_fld = _sap_field(session, _BLK + 'ctxtCOBL-AUFNR', 'COBL-AUFNR')
     if aufnr_fld is None:
         raise RuntimeError('MB21에서 내부오더(COBL-AUFNR) 입력칸을 찾지 못했습니다.')
     aufnr_fld.text = str(order_number)
     aufnr_fld.setFocus()
     wnd.sendVKey(0)
-    time.sleep(0.5)
+    _settle(session, lambda: _sap_screen_no(session) != '', 0.5)
 
     # 수령인
     if wempf:
         try:
-            _set_text_on_best_candidate(wnd, 'WEMPF', wempf)
+            _sap_set_field(session, 'wnd[0]/usr/txtRKPF-WEMPF', 'WEMPF', wempf)
         except Exception:
             pass
 
+    _lap('오더·코스트센터')
+
     # YYDEVTYPE (개발유형) — F4 첫번째 항목 (VBS lines 131-136)
+    # ⚡ [2026-12-15] 목적을 받았으면 건너뛴다 — 바로 아래에서 같은 팝업을 다시 열어 진짜 값을 넣으므로 헛걸음이었다.
     try:
         wnd = session.findById('wnd[0]')
-        more_btn = _find_by_id_substring(wnd, 'COBL_MORE')
+        more_btn = None if purpose else _find_by_id_substring(wnd, 'COBL_MORE')
         if more_btn:
             more_btn.press()
             time.sleep(0.8)
@@ -5643,6 +5809,7 @@ def create_reservation(items, bwart='951', order_number=None, cost_center=None,
     purpose_warn = _mb21_set_purpose(session, purpose)
     if purpose_warn:
         print(f'[MB21 목적 미입력] {purpose_warn}', file=sys.stderr)
+    _lap('목적')
 
     # 자재 입력 (VBS lines 137-199: RESB-MATNR/ERFMG/ERFME/LGORT 테이블)
     wnd = session.findById('wnd[0]')
@@ -5670,11 +5837,12 @@ def create_reservation(items, bwart='951', order_number=None, cost_center=None,
                     pass
 
     wnd.sendVKey(0)
-    time.sleep(0.5)
+    _settle(session, lambda: _sap_screen_no(session) != '', 0.5)
+    _lap('품목 입력')
 
     # 저장 — SAP이 "필수 입력"으로 되물으면 그 화면에서 채우고 다시 저장하는 자기교정 루프.
     #   (고정 순서로 짰다가 "virtual key not enabled" / "유효한 기능을 선택하십시오"로 두 번 실패)
-    rsnum, text_warn = _mb21_fill_texts_and_save(session, items, fallback_text=text, purpose=purpose)
+    rsnum, text_warn = _mb21_fill_texts_and_save(session, items, fallback_text=text, purpose=purpose, known=known)
     if not rsnum:
         raise RuntimeError(
             'MB21 저장을 끝내지 못했습니다.\n  ' + (text_warn or '사유 불명')
@@ -5683,9 +5851,11 @@ def create_reservation(items, bwart='951', order_number=None, cost_center=None,
             + '\n  💡 SAP 화면을 그대로 둔 채 "SAP 화면 덤프해줘"를 실행하면 지금 멈춘 화면을'
               ' 그대로 볼 수 있습니다(팝업부터 덤프됩니다).')
     sbar_save = _sap_status_text(session)
+    _mb21_remember_rsnum(rsnum)
+    _lap('사유·저장')
 
     return {
-        'ok': True, 'rsnum': rsnum, 'bwart': str(bwart),
+        'ok': True, 'rsnum': rsnum, 'bwart': str(bwart), 'timing': timing,
         'itemCount': len([i for i in items if str(i.get('matnr', '')).strip()]),
         'purpose': purpose or '', 'purposeWarning': purpose_warn or '',
         'textWarning': text_warn or '',
@@ -5799,7 +5969,7 @@ def _wait_new_pdf(dirs, before, timeout_sec=60):
     return None
 
 
-def _win_print_dialog_watchdog(save_path, timeout_sec=120):
+def _win_print_dialog_watchdog(save_path, timeout_sec=120, pdf_ready=None):
     """Windows 네이티브 인쇄 대화상자를 대신 눌러주는 워치독(별도 스레드).
 
     [2026-10-02] ZMM019 "청구서출력"이 띄우는 인쇄 창은 **SAP 창이 아니다** —
@@ -5978,6 +6148,9 @@ def _win_print_dialog_watchdog(save_path, timeout_sec=120):
         sub_deadline = time.time() + 25        # Adobe 스풀이 느린 PC도 있다
         while time.time() < sub_deadline:
             hit = _find_dialog(('저장', 'Save', 'PDF'), ('저장', 'Save'))
+            # ⚡ [2026-12-15] 이름을 묻지 않는 프린터는 창이 안 뜬다 — PDF 가 이미 나왔으면 25초를 다 기다리지 않는다.
+            if not hit and pdf_ready is not None and pdf_ready():
+                return
             if hit:
                 hwnd, title, btn = hit
                 state['saveTitle'] = title
@@ -6049,7 +6222,7 @@ def print_reservation_zmm019(rsnum, werks='1000', rsdat=None):
     wnd = session.findById('wnd[0]')
     session.findById('wnd[0]/tbar[0]/okcd').text = '/nZMM019'
     wnd.sendVKey(0)
-    time.sleep(1.2)
+    _settle_tcode(session, 'ZMM019', 1.2)
     wnd = session.findById('wnd[0]')
 
     def _set(fid, val):
@@ -6078,11 +6251,25 @@ def print_reservation_zmm019(rsnum, werks='1000', rsdat=None):
     except Exception:
         pass
 
+    _t0 = time.time()
     wnd.findById('tbar[1]/btn[8]').press()         # 실행(F8)
-    time.sleep(1.8)
+
+    def _zmm_grid():
+        try:
+            return session.findById('wnd[0]/shellcont/shell')      # 녹화 매크로로 확인된 자리
+        except Exception:
+            return None
+    _settle(session, lambda: _zmm_grid() is not None or bool(_sap_status_text(session)) or _has_popup(session), 1.8)
     wnd = session.findById('wnd[0]')
 
-    grid = _sap_find_grid(wnd)
+    grid = _zmm_grid()
+    try:
+        if grid is not None:
+            int(grid.RowCount)
+    except Exception:
+        grid = None
+    if grid is None:
+        grid = _sap_find_grid(wnd)
     table, row_count = '', None
     if grid is not None:
         table = _sap_dump_grid(grid)
@@ -6109,7 +6296,7 @@ def print_reservation_zmm019(rsnum, werks='1000', rsdat=None):
             except Exception:
                 pass
             grid.selectedRows = '0'
-            time.sleep(0.4)
+            _settle(session, lambda: str(grid.selectedRows) == '0', 0.4)
         else:
             row_warn = '결과 그리드를 찾지 못해 행을 선택하지 못했습니다.'
     except Exception as e:
@@ -6123,6 +6310,15 @@ def print_reservation_zmm019(rsnum, werks='1000', rsdat=None):
     except Exception:
         pass
     pdf_target = os.path.join(_RSV_PDF_OUT_DIR, '%s.pdf' % rsnum)
+    # 🔁 [2026-12-15] 같은 번호 PDF 가 이미 있으면 "바꾸시겠습니까?" 창에 막혀 시간 초과까지 멈췄다
+    #    (있던 파일을 새로 나온 것으로 알기도 했다) → 지난 것은 이름을 바꿔 옆에 둔다(지우지 않는다).
+    if os.path.exists(pdf_target):
+        try:
+            os.replace(pdf_target, os.path.join(
+                _RSV_PDF_OUT_DIR, '%s_이전_%s.pdf' % (rsnum, time.strftime('%Y%m%d_%H%M%S'))))
+        except Exception as e:
+            raise RuntimeError(f'같은 번호의 지난 청구서({pdf_target})가 열려 있어 새로 저장할 수 없습니다 — '
+                               f'PDF 를 닫고 다시 눌러 주세요. ({e})')
     watch_dirs = [d for d in (_RSV_PDF_OUT_DIR, _win_documents_dir()) if d]
     pdf_before = _pdf_snapshot(watch_dirs)
 
@@ -6130,10 +6326,11 @@ def print_reservation_zmm019(rsnum, werks='1000', rsdat=None):
     # ★ [2026-10-02] 이 버튼이 띄우는 인쇄 창은 **Windows 네이티브(#32770)** 라
     #   SAP 스크립팅으로는 못 누른다. 게다가 모달이 떠 있는 동안 press()가 블록되므로
     #   **누르기 전에** 눌러줄 워치독 스레드를 먼저 띄워야 한다.
-    pr_th, pr_state = _win_print_dialog_watchdog(pdf_target, timeout_sec=120)
+    pr_th, pr_state = _win_print_dialog_watchdog(
+        pdf_target, timeout_sec=120, pdf_ready=lambda: bool(_pdf_snapshot(watch_dirs) - pdf_before))
     try:
         wnd.findById('tbar[1]/btn[13]').press()
-        time.sleep(2.0)
+        _settle(session, lambda: _has_popup(session) or pr_state.get('printClicked'), 2.0)
     except Exception as e:
         raise RuntimeError(f'ZMM019 "청구서출력" 버튼을 누르지 못했습니다: {e}'
                            + (f' ({row_warn})' if row_warn else ''))
@@ -6168,14 +6365,14 @@ def print_reservation_zmm019(rsnum, werks='1000', rsdat=None):
     pdf_path, pdf_note = '', ''
     if pr_state.get('usedSaveDialog'):
         # 저장 창에 경로를 직접 넣었으니 그 자리에 생겨야 한다
-        for _ in range(60):
+        for _ in range(150):
             try:
                 if os.path.getsize(pdf_target) > 0:
                     pdf_path = pdf_target
                     break
             except Exception:
                 pass
-            time.sleep(0.5)
+            time.sleep(0.2)
         if not pdf_path:
             # 설정 안내는 **실패했을 때만** — 매번 띄우면 잔소리가 된다.
             pdf_note = ('파일 저장 창에 경로는 넣었는데 파일이 안 생겼습니다. Adobe PDF 속성에서 '
@@ -6208,7 +6405,7 @@ def print_reservation_zmm019(rsnum, werks='1000', rsdat=None):
     return {
         'ok': True, 'rsnum': rsnum, 'rowCount': row_count, 'table': table, 'sbar': sbar,
         'rowWarning': row_warn or '',
-        'pdfPath': pdf_path, 'pdfNote': pdf_note,
+        'pdfPath': pdf_path, 'pdfNote': pdf_note, 'timing': {'조회·인쇄': round(time.time() - _t0, 1)},
         'printDialog': pr_state.get('printTitle') or '',
         'saveDialog': pr_state.get('saveTitle') or '',
         'text': (head

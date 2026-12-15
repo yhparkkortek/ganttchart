@@ -60,7 +60,17 @@
             return false;
         }
     }
-    function items() { var a = load(ITEMS_KEY, []); return Array.isArray(a) ? a : []; }
+    // 🆔 [2026-12-15] 줄마다 id — 같은 자재를 수량·사유만 바꿔 여러 줄 담을 수 있어 자재번호로는 줄을 못 집는다.
+    var _idSeq = 0;
+    function newId() { return 'mc' + Date.now().toString(36) + (++_idSeq).toString(36); }
+    function items() {
+        var a = load(ITEMS_KEY, []);
+        if (!Array.isArray(a)) return [];
+        var fixed = false;
+        a.forEach(function (x) { if (x && !x.id) { x.id = newId(); fixed = true; } });   // 옛 줄엔 id 가 없다
+        if (fixed) save(ITEMS_KEY, a);
+        return a;
+    }
     function setItems(a) { save(ITEMS_KEY, a); refreshChip(); }
 
     function hdr() {
@@ -93,15 +103,10 @@
         opts = opts || {};
         var qty = Number(opts.qty);
         if (!isFinite(qty) || qty <= 0) qty = 1;
-        var list = items(), hit = null;
-        for (var i = 0; i < list.length; i++) { if (list[i].matnr === matnr) { hit = list[i]; break; } }
-        if (hit) {
-            hit.qty = Number(hit.qty || 0) + qty;
-            if (maktx && !hit.maktx) hit.maktx = String(maktx);
-        } else {
-            list.push({ matnr: matnr, maktx: String(maktx || ''), qty: qty,
-                        unit: String(opts.unit || 'EA'), sgtxt: '', addedAt: Date.now() });
-        }
+        // 같은 자재가 이미 있어도 **새 줄**로 담는다(2026-12-15 사용자 요청 — 수량·사유가 다른 건을 따로 청구).
+        var list = items();
+        list.push({ id: newId(), matnr: matnr, maktx: String(maktx || ''), qty: qty,
+                    unit: String(opts.unit || 'EA'), sgtxt: '', addedAt: Date.now() });
         setItems(list);
         if (window.showToast) {
             window.showToast('🧺 ' + T('자재 보관함에 담았습니다: ', 'Added to cart: ') + matnr
@@ -111,18 +116,55 @@
         if (m && m.style.display !== 'none') render();
         return true;
     };
-    window._mcRemove = function (matnr) {
-        setItems(items().filter(function (x) { return x.matnr !== String(matnr); }));
+    window._mcRemove = function (id) {
+        setItems(items().filter(function (x) { return x.id !== String(id); }));
         render();
     };
-    window._mcSetField = function (matnr, field, value) {
+    /** 같은 자재로 바로 아래에 한 줄 더 — 사유는 비워 둔다(줄마다 다르게 적으려고 늘리는 것이다). */
+    window._mcDuplicate = function (id) {
         var list = items();
         for (var i = 0; i < list.length; i++) {
-            if (list[i].matnr === String(matnr)) {
+            if (list[i].id !== String(id)) continue;
+            var c = { id: newId(), matnr: list[i].matnr, maktx: list[i].maktx, qty: 1,
+                      unit: list[i].unit || 'EA', sgtxt: '', addedAt: Date.now() };
+            list.splice(i + 1, 0, c);
+            setItems(list); render();
+            return c.id;
+        }
+        return '';
+    };
+    window._mcMove = function (id, d) {
+        var list = items(), i = list.findIndex(function (x) { return x.id === String(id); });
+        if (i < 0 || i + d < 0 || i + d >= list.length) return;
+        var t = list[i]; list[i] = list[i + d]; list[i + d] = t;
+        setItems(list); render();
+    };
+    // No. 칸 ↑↓＋− — 앱 공용 행 조작 팝업(js/22h `_rowOpsOpen`)
+    function noCell(id) { return document.querySelector('#matcart-body [data-mc-no="' + id + '"]'); }
+    function rowOpsOf(id) {
+        var list = items(), i = list.findIndex(function (x) { return x.id === id; });
+        return {
+            up:   i > 0 ? function () { window._mcMove(id, -1); return noCell(id); } : null,
+            down: i >= 0 && i < list.length - 1 ? function () { window._mcMove(id, 1); return noCell(id); } : null,
+            add:  function () { window._mcDuplicate(id); return null; },
+            del:  function () { window._mcRemove(id); return null; },
+            refresh: function () { return rowOpsOf(id); }
+        };
+    }
+    window._mcRowOps = function (el) {
+        if (window._rowOpsOpen) window._rowOpsOpen(el, rowOpsOf(el.getAttribute('data-mc-no')));
+        var p = document.getElementById('row-ops-popup');
+        if (p && p.style.display !== 'none') p.style.zIndex = '99999';
+    };
+    window._mcSetField = function (id, field, value) {
+        var list = items();
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === String(id)) {
                 if (field === 'qty') {
                     var n = Number(value);
                     list[i].qty = (isFinite(n) && n > 0) ? n : 1;
                 } else { list[i][field] = String(value || ''); }
+                delete list[i].doneRs;      // 내용을 고쳤으면 이미 청구한 줄이 아니라 새 건이다
                 break;
             }
         }
@@ -390,35 +432,39 @@
             // ── 품목 표 — 저장위치 열은 "기본 저장위치"와 중복이라 뺐다(사용자 지적) ──
             + '<div style="border:1px solid #ddd; border-radius:5px; overflow:hidden;">'
             + '<table style="width:100%; table-layout:fixed; border-collapse:collapse; font-size:12px;">'
-            + '<colgroup><col style="width:90px;"><col><col style="width:62px;"><col style="width:52px;"><col style="width:36%;"><col style="width:28px;"></colgroup>'
+            + '<colgroup><col style="width:38px;"><col style="width:90px;"><col><col style="width:62px;"><col style="width:52px;"><col style="width:36%;"></colgroup>'
             + '<thead><tr style="background:#eef3fa;">'
+            + '<th style="padding:5px 2px; text-align:center; border-bottom:1px solid #cdd7e3;">No.</th>'
             + '<th style="padding:5px 6px; text-align:center; border-bottom:1px solid #cdd7e3;">' + T('자재번호', 'Material') + '</th>'
             + '<th style="padding:5px 6px; text-align:center; border-bottom:1px solid #cdd7e3;">' + T('자재내역', 'Description') + '</th>'
             + '<th style="padding:5px 6px; border-bottom:1px solid #cdd7e3;">' + T('수량', 'Qty') + '</th>'
             + '<th style="padding:5px 6px; border-bottom:1px solid #cdd7e3;">' + T('단위', 'Unit') + '</th>'
             + '<th style="padding:5px 6px; text-align:center; border-bottom:1px solid #cdd7e3;">' + T('사유(텍스트) *', 'Reason (text) *') + '</th>'
-            + '<th style="padding:5px 2px; border-bottom:1px solid #cdd7e3;"></th>'
             + '</tr></thead><tbody>';
         list.forEach(function (it, i) {
             var bg = i % 2 === 0 ? '#fff' : '#f7f9fc';
             var over = i >= MAX ? ' background:#fffbe6;' : '';
             var noTxt = it.sgtxt ? '' : ' border-color:#e8a1a1; background:#fff8f8;';
             html += '<tr style="background:' + bg + ';' + over + '">'
+                + '<td data-rowops="1" data-mc-no="' + esc(it.id) + '" onclick="window._mcRowOps(this)"'
+                + ' title="' + T('누르면 같은 자재 한 줄 더(＋) · 빼기(−) · 위아래 이동', 'Click: duplicate (+), remove (−), move') + '"'
+                + ' style="' + cell + ' text-align:center; cursor:pointer; color:#888; font-size:11.5px;">' + (i + 1) + '</td>'
                 + '<td style="' + cell + ' font-family:monospace; overflow:hidden; text-overflow:ellipsis;">' + esc(it.matnr) + '</td>'
-                + '<td style="' + cell + ' overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(it.maktx) + '">' + esc(it.maktx) + '</td>'
+                + '<td style="' + cell + ' overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(it.maktx) + '">'
+                + (it.doneRs ? '<span class="mc-done" title="' + T('이 줄은 이미 청구서를 만들었습니다 — 수량이나 사유를 고치면 새 건으로 봅니다', 'Already created; editing makes it new') + '"'
+                    + ' style="display:inline-block; margin-right:5px; padding:0 6px; border-radius:8px; font-size:10.5px; line-height:16px; background:#e6f6ea; color:#1f7a3d;">'
+                    + T('청구됨 ', 'done ') + esc(it.doneRs) + '</span>' : '')
+                + esc(it.maktx) + '</td>'
                 + '<td style="' + cell + '"><input type="number" min="1" step="1" value="' + esc(it.qty) + '"'
-                + ' onchange="window._mcSetField(\'' + esc(it.matnr) + '\',\'qty\',this.value)" style="' + inp + ' width:100%;"></td>'
+                + ' onchange="window._mcSetField(\'' + esc(it.id) + '\',\'qty\',this.value); window._mcRender();" style="' + inp + ' width:100%;"></td>'
                 + '<td style="' + cell + '"><input value="' + esc(it.unit || 'EA') + '" title="' + T('SAP 기본단위(MM03 MEINS). 대부분 EA.', 'Base unit (MM03 MEINS), usually EA.') + '"'
-                + ' onchange="window._mcSetField(\'' + esc(it.matnr) + '\',\'unit\',this.value.toUpperCase()||\'EA\')"'
+                + ' onchange="window._mcSetField(\'' + esc(it.id) + '\',\'unit\',this.value.toUpperCase()||\'EA\')"'
                 + ' style="' + inp + ' width:100%; text-align:center;"></td>'
                 + '<td style="' + cell + '"><input value="' + esc(it.sgtxt) + '" placeholder="' + esc(REASON_EXAMPLE) + '"'
                 + ' title="' + T('→ (오른쪽 방향키)를 누르면 예시가 그대로 채워집니다', 'Press → to fill the example') + '"'
                 + ' onkeydown="window._mcHintKey(event, this)"'
-                + ' onchange="window._mcSetField(\'' + esc(it.matnr) + '\',\'sgtxt\',this.value); window._mcRender();"'
+                + ' onchange="window._mcSetField(\'' + esc(it.id) + '\',\'sgtxt\',this.value); window._mcRender();"'
                 + ' style="' + inp + noTxt + ' width:100%;"></td>'
-                + '<td style="' + cell + ' text-align:center;">'
-                + '<button onclick="window._mcRemove(\'' + esc(it.matnr) + '\')" title="' + T('빼기', 'Remove') + '"'
-                + ' style="border:none; background:none; cursor:pointer; color:#b0392c; font-size:14px;">×</button></td>'
                 + '</tr>';
         });
         html += '</tbody></table></div>';
@@ -431,6 +477,7 @@
         }
         html += '<div style="margin-top:8px; font-size:11.5px; color:#666;">'
             + '💡 ' + T('사유 칸에서 → (오른쪽 방향키)를 누르면 예시가 채워집니다.', 'Press → in the Reason box to fill the example.') + '<br>'
+            + '➕ ' + T('No. 칸을 누르면 같은 자재를 한 줄 더 넣거나(＋) 뺄 수 있습니다(−).', 'Click a No. cell to duplicate (+) or remove (−) the line.') + '<br>'
             + '🏭 ' + T('플랜트 ', 'Plant ') + plant() + T(' 고정', ' (fixed)')
             + '  ·  📜 ' + T('만들어진 예약은 ZMM019(계정대체청구서)에서 PDF로 출력합니다.', 'Reservations are printed as PDF from ZMM019.')
             + '</div>';
@@ -504,6 +551,18 @@
         if (el) { el.value = code; window._mcHdrChange(); }
     };
 
+    /** 청구서가 만들어진 줄에 예약번호를 적는다 — 보관함은 비우지 않는다(2026-12-15 사용자 요청, 지우는 건 사람이). */
+    function markDone(batch, rsnum) {
+        var by = {};
+        batch.forEach(function (x) { by[x.id] = x; });
+        setItems(items().map(function (x) {
+            var o = by[x.id];      // 만드는 동안 사람이 고친 줄은 표시하지 않는다
+            if (o && String(o.qty) === String(x.qty) && o.sgtxt === x.sgtxt && o.unit === x.unit) x.doneRs = String(rsnum);
+            return x;
+        }));
+        render();
+    }
+
     // ── 전송 ──────────────────────────────────────────────────────────
     window._mcSubmit = async function () {
         var list = items(), h = hdr();
@@ -516,6 +575,7 @@
         if (noTxt.length) missing.push(T('사유(텍스트) — ' + noTxt.length + '개 품목 비어 있음', 'Reason text — ' + noTxt.length + ' item(s) empty'));
         if (missing.length) { alert(T('다음 항목이 필요합니다:\n', 'Required:\n') + '· ' + missing.join('\n· ')); return; }
 
+        var doneN = list.filter(function (x) { return x.doneRs; }).length;
         var MAX = (window.SAP_RESERVATION_MAX_ITEMS || 43);
         var batches = [];
         for (var i = 0; i < list.length; i += MAX) batches.push(list.slice(i, i + MAX));
@@ -525,14 +585,22 @@
             + (batches.length > 1 ? T(' → 예약 ', ' → ') + batches.length + T('건으로 분할', ' reservations') : '') + '\n'
             + T('오더 ', 'Order ') + h.aufnr + ' / ' + T('코스트센터 ', 'Cost center ') + h.kostl
             + ' / ' + T('목적 ', 'Purpose ') + h.purpose + '\n\n'
+            + (doneN ? T('⚠️ 이미 청구서를 만든 줄이 ' + doneN + '개 들어 있습니다 — 그대로 진행하면 같은 내용이 한 번 더 청구됩니다.\n\n',
+                         '⚠️ ' + doneN + ' line(s) were already created — they will be requested again.\n\n') : '')
             + T('⚠️ SAP에 실제 예약(청구서)을 생성합니다. 진행할까요?', '⚠️ This creates real reservations in SAP. Proceed?');
         if (!confirm(msg)) return;
 
         var btn = document.getElementById('matcart-submit');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ ' + T('생성 중...', 'Creating...'); }
-        var created = [], failed = [], warns = [];
+        var created = [], failed = [], warns = [], times = [], t0 = Date.now();
+        function addTime(label, tm) {
+            var k = Object.keys(tm || {}); if (!k.length) return;
+            times.push(label + ' ' + k.map(function (x) { return x + ' ' + tm[x] + T('초', 's'); }).join(' · '));
+        }
         try {
             for (var b = 0; b < batches.length; b++) {
+                status('<div style="color:#1a4f7a;">⏳ ' + T('MB21 예약 만드는 중… ', 'Creating in MB21… ')
+                    + '(' + (b + 1) + '/' + batches.length + ') ' + T('— 끝날 때까지 SAP 창을 건드리지 마세요', '— do not touch the SAP window') + '</div>');
                 var payload = {
                     bwart: h.bwart, werks: plant(),
                     lgort_default: h.lgort || window._mcDefaultLgort(h.bwart),
@@ -550,6 +618,8 @@
                     var data = await res.json();
                     if (data.ok && data.rsnum) {
                         created.push(data.rsnum);
+                        addTime('MB21', data.timing);
+                        markDone(batches[b], data.rsnum);
                         if (data.purposeWarning) warns.push(data.rsnum + ': ' + data.purposeWarning);
                         if (data.textWarning)    warns.push(data.rsnum + ': ' + data.textWarning);
                     } else {
@@ -558,7 +628,8 @@
                 } catch (e) { failed.push(e && e.message ? e.message : String(e)); }
             }
         } finally {
-            if (btn) { btn.disabled = false; btn.textContent = '📜 ' + T('청구서 만들기', 'Create reservation'); }
+            // ⚠️ 단추는 청구서 출력까지 끝난 뒤에 푼다 — 출력 중에 또 누르면 두 작업이 같은 SAP 창에서 부딪힌다.
+            if (btn) btn.textContent = '⏳ ' + T('출력 중...', 'Printing...');
         }
 
         // 🔗 [2026-10-02 제보 "MB21까지 하고 멈춤"] 예약만 만들고 끊지 않는다.
@@ -570,12 +641,15 @@
                 + '(' + (p + 1) + '/' + created.length + ') ' + T('예약 ', '') + esc(created[p]) + '</div>');
             try {
                 var pr = await window._mcPrint(created[p], { quiet: true });
+                if (pr) addTime('ZMM019', pr.timing);
                 if (pr && pr.ok) { printed.push(created[p]); if (pr.pdfPath) lastPdf = pr.pdfPath; }
                 else printFailed.push(created[p] + ': ' + ((pr && pr.text) || T('출력 실패', 'print failed')));
             } catch (e) {
                 printFailed.push(created[p] + ': ' + (e && e.message ? e.message : e));
             }
         }
+
+        if (btn) { btn.disabled = false; btn.textContent = '📜 ' + T('청구서 만들기', 'Create reservation'); }
 
         var out = '';
         if (created.length) {
@@ -584,7 +658,8 @@
             if (printFailed.length) out += '\n⚠️ ' + T('청구서 출력 실패: ', 'Print failed: ') + printFailed.join(' / ')
                 + '\n   ' + T('아래 🖨 버튼으로 다시 시도할 수 있습니다.', 'Retry with the 🖨 button below.');
             if (printed.length) out += '\n📂 ' + T('저장 폴더: ', 'Saved to: ') + pdfFolderOf(lastPdf);
-            if (!failed.length) { setItems([]); render(); }
+            out += '\n⏱ ' + T('모두 ', 'Total ') + Math.round((Date.now() - t0) / 1000) + T('초', 's')
+                + (times.length ? ' (' + times.join(' / ') + ')' : '');
         }
         if (warns.length)  out += (out ? '\n' : '') + '⚠️ ' + warns.join(' / ');
         if (failed.length) out += (out ? '\n' : '') + '⚠️ ' + T('실패 ', 'Failed ') + failed.length + T('건: ', ': ') + failed.join(' / ');
@@ -624,7 +699,7 @@
                 text: '⏳ ' + T('ZMM019에서 예약번호 ' + rsnum + ' 청구서를 출력하는 중...', 'Printing reservation ' + rsnum + ' from ZMM019...') });
             if (window._renderGanttQaMessages) window._renderGanttQaMessages();
         }
-        var reply, okFlag = false, pdfPath = '';   // 성공 여부는 문자열이 아니라 플래그로 판정한다
+        var reply, okFlag = false, pdfPath = '', timing = null;   // 성공 여부는 문자열이 아니라 플래그로 판정한다
         try {
             var res = await window._withTimeout(
                 fetch(API + '/sap-print-reservation?rsnum=' + encodeURIComponent(rsnum)
@@ -634,6 +709,7 @@
             var data = await res.json();
             okFlag = !!(data && data.ok);
             pdfPath = (data && data.pdfPath) || '';
+            timing = (data && data.timing) || null;
             reply = okFlag ? ('🖨 ' + (data.text || T('청구서를 출력했습니다.', 'Printed.')))
                            : ('⚠️ ' + ((data && data.error) || T('청구서 출력 실패', 'Print failed')));
         } catch (e) {
@@ -650,7 +726,7 @@
             }
             if (window._renderGanttQaMessages) window._renderGanttQaMessages();
         }
-        return { ok: okFlag, text: reply, pdfPath: pdfPath };
+        return { ok: okFlag, text: reply, pdfPath: pdfPath, timing: timing };
     };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refreshChip);
