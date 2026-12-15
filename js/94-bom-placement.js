@@ -36,15 +36,16 @@
     //      NAS `PARTS/<구분>/BOARD VIEW/<부품>.json` 한 파일에(라이브러리 JSON 에 넣으면 남이 고친 스펙을 덮어쓸 수 있어서 따로).
     //    · BOM = 열린 프로젝트 BOM 안의 이 부품 코드 아래 줄들(다단계 조회일 때) → 없으면 [🔄 SAP 에서 BOM 받기](이 부품 코드로, 프로젝트 BOM 은 안 건드림).
     var PART = null;   // { type, model, code, folder, pl:{sheets,active,skip,bom}, from, saveT }
-    var partSaveNow = async function () {
-        if (!PART || !window._dsPut) return;
-        clearTimeout(PART.saveT); PART.saveT = null;
+    var partSaveNow = async function (pt) {   // pt = 그 사이 창을 닫았거나 다른 부품으로 바꿨어도 그 부품에 저장(자료 삭제)
+        pt = pt || PART;
+        if (!pt || !window._dsPut) return;
+        clearTimeout(pt.saveT); pt.saveT = null;
         try {
-            var nm = String(PART.model || 'part').replace(/[\\/:*?"<>|]/g, '_') + '.json';
-            await window._dsPut(PART.folder + '/BOARD VIEW', new File([JSON.stringify(PART.pl)], nm, { type: 'application/json' }), true);
+            var nm = String(pt.model || 'part').replace(/[\\/:*?"<>|]/g, '_') + '.json';
+            await window._dsPut(pt.folder + '/BOARD VIEW', new File([JSON.stringify(pt.pl)], nm, { type: 'application/json' }), true);
         } catch (e) { _toast('⚠️ ' + _t('부품 도면 저장 실패: ', 'Save failed: ') + e.message, 'error', 6000); }
     };
-    var partSaveSoon = function () { if (!PART) return; clearTimeout(PART.saveT); PART.saveT = setTimeout(partSaveNow, 1500); };
+    var partSaveSoon = function () { if (!PART) return; clearTimeout(PART.saveT); PART.saveT = setTimeout(function () { partSaveNow(); }, 1500); };
     // ↶↷ [2026-12-04 사용자 요청 "Ctrl+Z,Y"] — 이 창의 모든 변경은 _dirty 를 지나므로 거기서 '바뀐 뒤 모습'을 쌓는다
     //   (간트 되돌리기 js/04e 와 같은 방식: 맨 위를 버리고 그 아래로). 모델(제품구분자)마다 따로, 창을 열 때 새로 시작.
     // 👁 [2026-12-08 사용자 요청 "지금 뷰어에서 다른 프로젝트 문서를 여는 기능 — 저장 변경은 못하게"] 보기 전용 원천.
@@ -1152,6 +1153,80 @@
         renderAll();
     };
 
+    // 자료 하나 삭제 — 규칙은 'sheet-del' 주석
+    var sheetDelete = async function (sh) {
+        var pt = PART, nm = (sh.marks || []).length + Object.keys(sh.parts || {}).length;
+        var files = [sh.file].concat(sh.group || []).filter(function (f) { return f && f.folder && f.name; });
+        var usesIn = function (sheets, f) { return (sheets || []).some(function (s) { return s.id !== sh.id && [s.file].concat(s.group || []).some(function (g) { return g && fkey(g) === fkey(f); }); }); };
+        var sameRef = function (x, f) { return !!x && x.nasFolder === f.folder && x.nasName === f.name; };
+        var entryHas = function (e, f) { return (e.files || []).concat(e.images || []).some(function (x) { return sameRef(x, f); }); };
+        var entry = null, items = [];
+        if (pt) {   // 비교표 라이브러리를 새로 읽는다 — 캐시로 보면 남이 방금 같은 파일을 쓰기 시작한 것을 놓친다
+            var lib = null;
+            try { if (window._epLibCache) delete window._epLibCache[pt.type]; lib = await window.loadElecPartLibrary(pt.type); } catch (e0) { /* 아래에서 멈춘다 */ }
+            items = (lib && lib.items) || [];
+            if (!items.length) { _toast('⚠️ ' + _t('비교표 라이브러리를 읽지 못해 삭제를 멈췄습니다 — 다른 부품이 쓰는 파일인지 확인할 수 없습니다.', 'Library unreadable — nothing deleted.'), 'error', 7000); return; }
+            entry = items.filter(function (e) { return e && e.model === pt.model; })[0] || null;
+        }
+        var allU = (window.tabData && window.tabData.bomPlacementByUnit) || {};
+        var projTxt = null, inProject = function (f) {
+            if (projTxt === null) { try { projTxt = JSON.stringify(window.tabData || {}); } catch (e) { projTxt = ''; } }
+            return projTxt.indexOf(JSON.stringify(String(f.name))) >= 0;
+        };
+        var kill = [], unlink = [], keep = {};
+        files.forEach(function (f) {
+            var why = '', mine = usesIn(pt ? pt.pl.sheets : null, f);
+            if (pt) {
+                var other = items.filter(function (e) { return e && e !== entry && entryHas(e, f); })[0];
+                if (mine) why = _t('이 부품의 다른 자료도 씀', 'used by another sheet');
+                else if (other) why = _t('다른 부품도 씀: ', 'used by part: ') + other.model;
+                else if (f.folder.indexOf(pt.folder + '/') !== 0) why = _t('이 부품 폴더 밖의 파일', 'file belongs elsewhere');
+                else if (inProject(f)) why = _t('열린 프로젝트의 문서도 씀', 'used by the open project');
+                if (!mine && entry && entryHas(entry, f)) unlink.push(f);
+            } else {
+                if (f.folder.slice(-P.folder.length - 1) !== '/' + P.folder) why = _t('Document 등 다른 곳의 파일', 'file belongs elsewhere');
+                else if (Object.keys(allU).some(function (u) { return usesIn(allU[u].sheets, f); })) why = _t('다른 자료(모델)도 씀', 'used by another sheet');
+            }
+            if (why) keep[why] = (keep[why] || 0) + 1; else kill.push(f);
+        });
+        var msg = [_t('"' + sh.title + '" 자료를 삭제합니다' + (nm ? ' (표시 ' + nm + '개도 같이)' : '') + '.', 'Delete "' + sh.title + '"' + (nm ? ' and its ' + nm + ' marks' : '') + '?')];
+        if (unlink.length) msg.push(_t('비교표의 사진·파일 칸에서도 빠집니다(팀 공용).', 'Also removed from the comparison table (shared).'));
+        if (kill.length) msg.push(_t('NAS 파일' + (files.length > 1 ? ' ' + kill.length + '개' : '') + '도 삭제합니다 — 되돌릴 수 없습니다(팀 공유 폴더).', 'NAS file(s) deleted too: ' + kill.length + ' — cannot be undone.'));
+        Object.keys(keep).forEach(function (w) { msg.push(_t('NAS 파일' + (files.length > 1 ? ' ' + keep[w] + '개' : '') + '은 남깁니다 — ', 'Kept on NAS: ' + keep[w] + ' — ') + w + '.'); });
+        if (!confirm(msg.join('\n'))) return;
+        if (kill.length && !window._dsDelete) { _toast('⚠️ ' + _t('삭제 기능을 불러오지 못했습니다.', 'Delete unavailable.'), 'error'); return; }
+        if (unlink.length) {   // 비교표에서 먼저 뺀다 — 거꾸로 하면 실패했을 때 비교표에 없는 파일이 남는다
+            var ne = JSON.parse(JSON.stringify(entry)), drop = function (x) { return !unlink.some(function (f) { return sameRef(x, f); }); };
+            if (ne.files) ne.files = ne.files.filter(drop);
+            if (ne.images) ne.images = ne.images.filter(drop);
+            if (!await window.upsertElecPartLibraryEntry(pt.type, ne)) { _toast('⚠️ ' + _t('비교표를 저장하지 못해 삭제를 멈췄습니다.', 'Could not save the library — nothing deleted.'), 'error', 7000); return; }
+            if (window.renderElecCompareTab) { try { await window.renderElecCompareTab(pt.type); } catch (e1) { /* 다음에 그릴 때 맞는다 */ } }
+        }
+        for (var i = 0; i < kill.length; i++) {
+            var f0 = kill[i];
+            try { await window._dsDelete(f0.folder, f0.name); }
+            catch (e) {
+                // ⚠️ `_dsDelete` 는 실패를 예외로 준다 — 이미 없는 파일(404)은 지운 것과 같다
+                if (!/파일이 없|404|not found/i.test(String(e && e.message || e))) {
+                    _toast('⚠️ ' + _t('NAS 파일을 지우지 못해 목록에 남겨 둡니다: ', 'Could not delete the NAS file: ') + (e && e.message || e), 'error', 7000);
+                    return;
+                }
+            }
+            // 원본 옆 보기용 저장본도 — 없을 수 있다
+            var sfx = sh.kind === 'step' ? '.mesh.gz' : isPadsBin(f0) ? PADS_VIEW_SUFFIX : sh.kind === 'dwg' ? DWG_VIEW_SUFFIX : '';
+            if (sfx) { try { await window._dsDelete(f0.folder, f0.name + sfx); } catch (e2) { /* 저장본이 없을 수 있다 */ } }
+            if (window._dsInvalidateList) window._dsInvalidateList(f0.folder);
+        }
+        var dw2 = pt ? pt.pl : dataW();
+        dw2.sheets = dw2.sheets.filter(function (s) { return s.id !== sh.id; });
+        if (window._bp3dDrop) window._bp3dDrop(sh.id);
+        dw2.active = dw2.sheets.length ? dw2.sheets[dw2.sheets.length - 1].id : '';
+        if (pt && pt !== PART) { await partSaveNow(pt); return; }
+        _dirty();
+        if (kill.length) uhPurgeSheet(sh.id);
+        renderAll();
+    };
+
     // ── 자동 가져오기 후보 — NAS 부품배치 폴더 + Document 페이지에 이미 올린 첨부 ──
     var collectAutoCands = async function () {
         var d = data(), have = {}, out = [], seen = {};
@@ -1933,7 +2008,7 @@
                 + (PART && !v3 && isCad2d(sh) && _geo[k] ? '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>' + layersBtnHtml(sh, k) + pcbViewBtnsHtml(sh, k)
                     + '<button data-bp-act="tools" title="' + _esc(_t('치수·각도·면적 재기 · 문자 찾기 · 회전 · 배경 · 그림 저장 · 인쇄 — 펴기/접기(이 PC 에 기억)', 'Measure, find text, rotate, save, print')) + '" style="' + PILL(!!ST.toolsOpen) + '">🛠️ ' + _esc(_t('도구', 'Tools')) + ' ' + (tools ? '▾' : '▸') + '</button>' : '')
                 + '<span style="flex:1;"></span>'
-                + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 목록에서 삭제 (NAS 파일은 남깁니다)', 'Remove this sheet and its marks (NAS file is kept)')) + '" style="' + BTN('danger') + '">🗑️</button>'
+                + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 삭제 — NAS 파일을 같이 지우는지는 확인창에 나옵니다', 'Delete this sheet and its marks — the dialog says whether the NAS file goes too')) + '" style="' + BTN('danger') + '">🗑️</button>'
                 + '</div>'
                 + (!v3 && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && _geo[k]
                     ? '<div id="bp-cadbar" style="flex-shrink:0; display:' + (tools ? 'flex' : 'none') + '; flex-wrap:wrap; gap:4px; align-items:center; padding:5px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">' + ''
@@ -3133,40 +3208,12 @@
             //    이 기능이 올린 파일(NAS `…/BOM 부품배치/`)만 지운다 — Document 첨부 등 자동 가져오기로
             //    빌려 온 파일은 다른 곳의 것이라 남긴다. 다른 모델·다른 자료가 같은 파일을 쓰면 남긴다.
             //    3D 는 그 옆 저장본(.mesh.gz)도 같이. 지우기가 실패하면(없는 파일 제외) 목록에서도 안 뺀다(고아 방지).
-            var nm = (sh.marks || []).length + Object.keys(sh.parts || {}).length;
-            var f0 = sh.file || {};
-            var own = !!f0.folder && f0.folder.slice(-P.folder.length - 1) === '/' + P.folder;   // 이 기능의 폴더
-            var shared = 0, allU = (window.tabData && window.tabData.bomPlacementByUnit) || {};
-            Object.keys(allU).forEach(function (u) {
-                (allU[u].sheets || []).forEach(function (s) { if (s.id !== sh.id && fkey(s.file) === fkey(f0)) shared++; });
-            });
-            var killNas = own && !shared;
-            var why = !own ? _t('Document 등 다른 곳의 파일이라 NAS 파일은 남깁니다.', 'File belongs elsewhere — kept on NAS.')
-                : (shared ? _t('다른 자료(모델)도 이 파일을 써서 NAS 파일은 남깁니다.', 'Used by another sheet — kept on NAS.')
-                          : _t('NAS 파일도 삭제합니다 — 되돌릴 수 없습니다(팀 공유 폴더).', 'The NAS file is deleted too — cannot be undone.'));
-            if (!confirm(_t('"' + sh.title + '" 자료를 삭제합니다' + (nm ? ' (표시 ' + nm + '개도 같이)' : '') + '.\n', 'Delete "' + sh.title + '"' + (nm ? ' and its ' + nm + ' marks' : '') + '?\n') + why)) return;
-            if (killNas) {
-                if (!window._dsDelete) { _toast('⚠️ ' + _t('삭제 기능을 불러오지 못했습니다.', 'Delete unavailable.'), 'error'); return; }
-                try { await window._dsDelete(f0.folder, f0.name); }
-                catch (e) {
-                    // ⚠️ `_dsDelete` 는 실패를 예외로 준다 — 이미 없는 파일(404)은 지운 것과 같다
-                    if (!/파일이 없|404|not found/i.test(String(e && e.message || e))) {
-                        _toast('⚠️ ' + _t('NAS 파일을 지우지 못해 목록에 남겨 둡니다: ', 'Could not delete the NAS file: ') + (e && e.message || e), 'error', 7000);
-                        return;
-                    }
-                }
-                if (sh.kind === 'step') { try { await window._dsDelete(f0.folder, f0.name + '.mesh.gz'); } catch (e2) { /* 저장본이 없을 수 있다 */ } }
-                if (isPadsBin(f0)) { try { await window._dsDelete(f0.folder, f0.name + PADS_VIEW_SUFFIX); } catch (e4) { /* 저장본이 없을 수 있다 */ } }
-                if (sh.kind === 'dwg') { try { await window._dsDelete(f0.folder, f0.name + DWG_VIEW_SUFFIX); } catch (e3) { /* 저장본이 없을 수 있다 */ } }
-                if (window._dsInvalidateList) window._dsInvalidateList(f0.folder);
-            }
-            var dw2 = dataW();
-            dw2.sheets = dw2.sheets.filter(function (s) { return s.id !== sh.id; });
-            if (window._bp3dDrop) window._bp3dDrop(sh.id);
-            dw2.active = dw2.sheets.length ? dw2.sheets[dw2.sheets.length - 1].id : '';
-            _dirty();
-            if (killNas) uhPurgeSheet(sh.id);
-            renderAll();
+            //    [2026-12-15 사용자 요청] 주요부품(PART)도 같은 규칙으로 — 부품 폴더 안 파일은 NAS 에서도 지우고, 비교표의 파일 칸
+            //    (라이브러리)에서도 뺀다(안 빼면 다시 열 때 또 들어온다). 다른 부품·자료·열린 프로젝트가 쓰면 NAS 파일만 남긴다.
+            //    거버는 여러 파일이 한 장(sh.group) — 파일마다 따로 판정해 전부 지운다.
+            if (ST.delBusy) return;
+            ST.delBusy = true;
+            try { await sheetDelete(sh); } finally { ST.delBusy = false; }
         }
     };
 
