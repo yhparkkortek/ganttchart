@@ -1188,6 +1188,32 @@ window.TSP_GLASS_SPEC_SCHEMA = [
     ]},
 ];
 
+// 🔆 [2026-12-15 사용자 승인] LED PCBA 전용 항목 — 실제 승인원(303409, RS485 로 색을 바꾸는 RGB 조명 보드)·BOM·회로도에서 읽은 값으로 정했다.
+//    백라이트용 LED BAR(String 구성·색온도)는 일부러 안 넣었다 — 그 보드를 이 구분에 넣게 되면 여기에 더한다. Pin map 줄은 엔진(js/22e)이 붙인다.
+window.LED_PCBA_SPEC_SCHEMA = [
+    { section: 'Basic Information', fields: [
+        ['Brand', 1], ['Item Code', 1], ['Part Name', 1], ['Customer P/N', 1], ['Revision', 1], ['Location / Application', 1], ['Item Description', 2],
+    ]},
+    { section: 'LED', fields: [
+        ['LED P/N (Maker)', 1], ['LED Type (Color)', 1], ['LED Quantity', 1],
+    ]},
+    { section: 'Driving', fields: [
+        ['LED Driver IC (Model/Qty)', 1], ['LEDs per Driver IC', 1], ['Control Interface', 1],
+    ]},
+    { section: 'Electrical Specification', fields: [
+        ['Input Voltage', 1], ['Input Current / Power', 1],
+    ]},
+    { section: 'PCB / Dimension', fields: [
+        ['PCB Code', 1], ['PCB Material / Thickness', 1], ['Mounting Side', 1], ['Board Size (WxH)', 1],
+    ]},
+    { section: 'Interface', fields: [
+        ['Input Connector (Model/Pins)', 1], ['Second Connector (Model/Pins)', 1],
+    ]},
+    { section: 'Other', fields: [
+        ['Label', 1], ['Expected Price', 1], ['Note', 1],
+    ]},
+];
+
 // 🇨🇳 [2026-11-17 사용자 요청 "중국 SPEC 분석 가능하도록 — TSP/GLASS가 대부분 중국 협력사"]
 // TSP PCT·GLASS 협력사(广东市润/四川市润 등) 승인원(承认书)은 라벨이 전부 중국어다 —
 // "AI로 추출" 프롬프트(js/22e `_epBuildExtractPrompt`)는 한국어 지시문만 주고 있어서,
@@ -1253,6 +1279,7 @@ window.ELEC_PART_TYPES = {
     adbd: { label: 'AD BD', icon: '🔲', domain: '스케일러(A/D) 보드', libFilename: 'ElecPartLib_ADBD_Shared.json', schema: window.AD_BD_SPEC_SCHEMA },
     touchctrl: { label: 'TOUCH CTRL', icon: '👆', domain: '터치 컨트롤러 보드', libFilename: 'ElecPartLib_TOUCHCTRL_Shared.json', schema: window.TOUCH_CTRL_SPEC_SCHEMA },
     tspglass:  { label: 'TSP/GLASS', icon: '🖐️', domain: '터치센서패널(TSP) · 커버글래스(GLASS)', libFilename: 'ElecPartLib_TSPGLASS_Shared.json', schema: window.TSP_GLASS_SPEC_SCHEMA },
+    cat_LED_PCBA: { label: 'LED PCBA', icon: '🔆', domain: 'LED 조명 보드(LED PCBA)', libFilename: 'ElecPartLib_CAT_LED_PCBA_Shared.json', schema: window.LED_PCBA_SPEC_SCHEMA },
 };
 
 // 💡 [2026-08-26] 예전엔 라벨 문자열만 뽑았는데, enum 필드(Resize Function 등)의 허용값을 AI 프롬프트에도

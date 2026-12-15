@@ -40,6 +40,11 @@ try {
   chk(p.ord[0] === 'AD BD' && p.ord[p.ord.indexOf('CONV') + 1] === 'LED PCBA', '메뉴 순서를 바꿔 둔 PC 에서도 CONV 바로 아래', p.ord);
   chk(p.nas === 'PARTS/LED PCBA', 'NAS 폴더', p.nas);
   chk(p.vb === 1 && p.click, '도면뷰어 단추 하나, 누를 수 있음', p);
+  const f = await ev(`const v=document.getElementById('elec-view-cat_LED_PCBA'); const o=_getElecDropdownOptions().find(x=>x.key==='cat_LED_PCBA');
+    let pr=''; try{ pr=String(_epBuildExtractPrompt('cat_LED_PCBA','x')) }catch(e){ pr='ERR '+e.message }
+    return {txt:v.innerText,generic:o.generic,pr}`);
+  chk(['LED Quantity', 'LED Driver IC (Model/Qty)', 'PCB Code', 'Control Interface', 'Pin map'].every(x => f.txt.includes(x)) && !f.txt.includes('Key Spec') && !f.generic, '전용 항목으로 그려지고 "기본항목" 꼬리표가 없음', f);
+  chk(f.pr.includes('LED Driver IC (Model/Qty)') && f.pr.includes('Customer P/N'), 'AI 추출 요청에도 그 항목이 들어감', f.pr.slice(0, 300));
   const k = await ev(`_switchElecView('tspglass'); await new Promise(r=>setTimeout(r,800)); return document.querySelectorAll('#eh-tspglass-btns [data-pcbv-hdr]').length`);
   chk(k === 0, '보드가 아닌 구분엔 죽은 도면뷰어 단추가 안 생김', k);
   await ev(`_switchElecView('cat_LED_PCBA'); await new Promise(r=>setTimeout(r,800))`); await shot('parts');
