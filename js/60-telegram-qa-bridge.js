@@ -429,10 +429,12 @@
         var alerts = [], toasts = [], origAlert = window.alert, origToast = window.showToast;
         window.alert = function (m) { alerts.push(String(m == null ? '' : m)); };
         window.showToast = function (m, k) { toasts.push({ m: String(m == null ? '' : m), k: k }); if (origToast) { try { return origToast.apply(this, arguments); } catch (e) { /* 화면 없음 */ } } };
+        window._tgqaRemote = true;   // 폰·명령줄 질문 — 화면을 바꾸는 명령(프로젝트 열기, js/126)은 안 한다
         try {
             await window.sendGanttQaMessage();
             await settle(n);
         } finally {
+            window._tgqaRemote = false;
             window.alert = origAlert; window.showToast = origToast;
             // 사람이 치던 글을 되돌린다 — 우리가 넣은 질문이 남아 있거나 비었을 때만
             if (input.value === '' || input.value === String(req.text || '')) input.value = keep;

@@ -1571,6 +1571,34 @@ def _apv_first_row_vals(body_html):
     return dict(getattr(_apv_rows_checks, 'last_first', {}) or {})
 
 
+def _find_doc_by_num(doc_num):
+    """문서번호로 문서함 줄 하나를 찾는다(읽기만). 번호가 **그대로 같은** 것만 — 비슷한 번호의 남의 문서를 집지 않는다.
+
+    ⚠️ [2026-12-15 실측] 있는 문서(RD3-2610-039)를 "어느 문서함에서도 찾지 못했습니다" 라고 답했다. 문서함 조회가
+    실패해도 approval_doclist 는 빈 목록 + boxErrors 로 돌려주는데 그걸 안 봐서 '못 봤다' 를 '없다' 로 말했다.
+    실패한 문서함이 있으면 한 번만 다시 조회하고(로그인은 시도하지 않는다), 그래도 안 되면 조회 실패라고 말한다."""
+    want = re.sub(r'\s+', '', str(doc_num)).upper()
+    errs = None
+    for i in range(2):
+        if i:
+            time.sleep(1.5)
+        r = approval_doclist(box='all', limit=20, searchtype='docNum',
+                             keyword=str(doc_num).strip(), duration='all') or {}
+        norm = lambda d: re.sub(r'\s+', '', str(d.get('docNum') or '')).upper()
+        docs = r.get('docs') or []
+        for d in docs:
+            if norm(d) == want:
+                return d
+        errs = r.get('boxErrors')
+        # 번호를 일부만 적은 경우('2610-039') — 모든 문서함을 다 봤고 걸린 것이 하나뿐일 때만
+        if not errs and len(docs) == 1 and want in norm(docs[0]):
+            return docs[0]
+        if not errs:
+            raise RuntimeError('문서번호 %s 를 어느 문서함에서도 찾지 못했습니다.' % doc_num)
+    raise RuntimeError('그룹웨어 문서함 조회가 실패해 문서번호 %s 를 확인하지 못했습니다(문서가 없다는 뜻이 아닙니다) — '
+                       '그룹웨어 로그인 상태를 확인하고 다시 해 주세요. [%s]' % (doc_num, str(errs[0])[:160]))
+
+
 def approval_read(doc_num=None, doc_id=None, with_html=False):
     """기존 전자결재 문서를 읽는다(읽기 전용) — 복사 기안의 재료.
 
@@ -1580,12 +1608,7 @@ def approval_read(doc_num=None, doc_id=None, with_html=False):
     if not doc_id:
         if not doc_num:
             raise ValueError('문서번호(doc_num) 또는 문서 id 가 필요합니다.')
-        r = approval_doclist(box='all', limit=20, searchtype='docNum',
-                             keyword=str(doc_num).strip(), duration='all')
-        docs = r.get('docs') or []
-        if not docs:
-            raise RuntimeError('문서번호 %s 를 어느 문서함에서도 찾지 못했습니다.' % doc_num)
-        meta = docs[0]
+        meta = _find_doc_by_num(doc_num)
         doc_id = meta.get('id')
 
     t = _gw_page()
