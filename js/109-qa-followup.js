@@ -2280,8 +2280,8 @@
     async function projNames(q, V) {
         var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; if (men && men.entries && men.entries.length) return men.entries.map(function (e) { return bare(e.file_name); });
         var ts = (String(q).match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).filter(function (w) { return !/^(jira|led|adb|pcb|bom|eco|the|and)$/i.test(w); });
-        for (var i = 0; i < ts.length; i++) { var re = new RegExp('(^|[^a-z0-9])' + ts[i].replace(/[^\w&]/g, '') + '([^a-z0-9]|$)', 'i'), L = V.filter(function (v) { return re.test(v.name.replace(/_/g, ' ')) || re.test(String((v.meta || {}).고객사 || '')); }); if (L.length && L.length <= 3) return L.map(function (v) { return v.name; }); }
-        return [];
+        var U3 = []; for (var i = 0; i < ts.length; i++) { var re = new RegExp('(^|[^a-z0-9])' + ts[i].replace(/[^\w&]/g, '') + '([^a-z0-9]|$)', 'i'), L = V.filter(function (v) { return re.test(v.name.replace(/_/g, ' ')) || re.test(String((v.meta || {}).고객사 || '')); }); if (L.length && L.length <= 4) L.forEach(function (v) { if (U3.indexOf(v.name) < 0) U3.push(v.name); }); }
+        return U3;
     }
     /** "AMUSNET 55C 랑 55J" 처럼 줄여 부른 두 프로젝트 → 파일 이름으로 바꾼 글. 못 찾으면 원래 글 */
     async function pairQ(q) {
@@ -2559,6 +2559,11 @@
 
     /** 질문에 우리 프로젝트의 고객사 이름이 홀로 있나(색인 캐시, 동기) */
     function custIn(q) { var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], tk = (String(q).match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).map(function (x) { return x.toUpperCase(); }); return tk.some(function (t) { return t !== 'LNW' && L.some(function (e) { return String(e.customer || String(e.file_name || '').split(/[_\s]/)[0]).split('>')[0].trim().toUpperCase() === t; }); }); }
+    /** 꼬리 질문인데 프로젝트를 안 적었고, 앞 답에 굵게 적힌 프로젝트가 하나뿐이며 열린 것이 아니면 그 이름 */
+    function lastProj(q) {
+        if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(q) || q.length > 60 || /#G\d|[A-Z]{3,}-\d|\d{6}/.test(q)) return ''; var t = String((lastAnswer() || {}).text || ''), D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], on = bare(window.currentDriveFileName), H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf('**' + n + '**') >= 0; });
+        return H.length === 1 && H[0] !== on && String(q).indexOf(H[0]) < 0 ? H[0] : '';
+    }
     function route(q) {
         var HOW = /(뭐야|뭔데|무엇|어떻게|어디서|기준|의미|방법|사용법|보려면|차이)/, OPEN = /열어|띄워|이동/;
         if (/상황판|(업무\s*)?플래너/.test(q) && !/간트|등록/.test(q)) return OPEN.test(q) ? '_qaPlannerOpen' : HOW.test(q) ? '_qaPlannerHelp' : '_qaBoardView';
@@ -2623,7 +2628,12 @@
     }
     var o = window._qaFollowupResolve;
     if (typeof o === 'function' && !o._planner) {
-        var w = function (q) { var r = ''; try { r = route(String(q || '')); } catch (e) { r = ''; } return r ? { direct: r } : o.apply(this, arguments); };
+        var w = function (q) { var r = ''; try { r = route(String(q || '')); } catch (e) { r = ''; } if (r) return { direct: r };
+            var x = o.apply(this, arguments); if (x) return x;
+            // 앞 답이 다른 프로젝트 하나를 다뤘으면 "그 중 …" 도 그 프로젝트 얘기다 — 안 적으면 열린 프로젝트(STELLAR32)로 샜다(2026-12-16 실측)
+            try { var pn = lastProj(String(q || '')); if (pn) return { q: pn + ' ' + String(q).trim() }; } catch (e) { /* 원래 길 */ }
+            return x;
+        };
         Object.keys(o).forEach(function (k) { w[k] = o[k]; }); w._planner = 1; window._qaFollowupResolve = w;
     }
 })();
