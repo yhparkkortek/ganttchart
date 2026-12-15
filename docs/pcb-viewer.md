@@ -296,4 +296,10 @@ STELLAR32 ▸ AD BD ▸ ADONIS-QLW 를 저장 막은 탭(`?qabot=1` + `/doc/put`
 
 **3. 오픈소스 조사** — 부품 번호로 3D 를 받아 주는 것은 `easyeda2kicad`(AGPL)·`JLC2KiCad_lib`(MIT)인데 둘 다 EasyEDA 의 비공개 주소를 부른다(사이트가 자동 접근을 막고, LCSC 에서 파는 부품만) → 안 들임. `Import-LIB-KiCad-Plugin`(GPL)은 **사람이 받은** SnapEDA·UltraLibrarian zip 을 부품에 맞춰 넣는 도구 — 우리 방식과 같은 생각. KiCad 공식 3D 7,321개엔 우리 커넥터가 0개. `kicad-3d-models-in-freecad`(GPL)는 규격 커넥터를 수식으로 그리는 도구 — js/121 이 같은 일을 한다.
 
-검증 `node tests/pcb-board-step.test.js` 14/14 · `tests/pcb-viewer.html` 172/172.
+**4. 거버 부품 자리 — 실크보다 좌표 파일** (같은 날 사용자 신고 "U10, L2 자리 어긋나는 것도 고쳐줘") — 조립 STEP 과 맞대 보니 실크 번호가 부품에서 떨어져 모여 있는 보드는 **101개 중 39개**가 남의 자리에 붙어 있었다. 그 zip 안에 정확한 좌표가 있는데 안 읽고 있던 것.
+- 읽는 순서: **ODB++**(`…/layers/comp_+_top/components`, Altium 이 거버와 같은 zip 에 넣는다 — 핀마다 자리) → **Pick Place .csv**(패드까지 찾아 붙임, 핀 수는 넷리스트에서) → 좌표 엑셀 → 실크 글자. 실측 LNW 4종: ODB·CSV 모두 저항·콘덴서·IC 어긋남 0.
+- 회전각: ODB 는 시계 방향(뒤집어 읽음), CSV 의 아랫면은 위에서 본 값(180° − 각). 같은 부품끼리 조립 STEP 의 방향이 전부 같은지로 확인했다.
+- 3D 파일의 기준점은 **패드 가운데들 범위의 가운데**(`mx,my`) — 자료마다 다른 외형 가운데를 쓰면 한 보드에서 맞춘 3D 가 다른 보드에서 어긋난다. 옆꽂이 커넥터의 방향 기준은 회전각이 아니라 보는 쪽(`box.dir`).
+- 좌표가 전혀 없는 거버는 여전히 근사다(화면에 `≈ 실크에서 읽음`). SOT-223 의 방열판 패드는 실크만으로도 묶는다.
+
+검증 `node tests/pcb-board-step.test.js` 14/14 · `node tests/pcb-gerber-parts.test.js` 49/49 · `tests/pcb-viewer.html` 174/174.

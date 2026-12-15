@@ -377,6 +377,11 @@
                     var q = cand.filter(function (z) { return !z.pu && Math.abs(z.w - p.w) < 0.06 && Math.abs(z.h - p.h) < 0.06 && Math.abs((a.v ? z.y - a.y : z.x - a.x) + al) < 0.1 && Math.abs((a.v ? z.x - a.x : z.y - a.y) - pe) < 0.1; })[0];
                     if (q && p.w * p.h > a.ps[0].w * a.ps[0].h * 1.1 && (!ex || al < ex.d)) ex = { d: al, ps: [p, q] };
                 });
+                // 방열판이 달린 부품(SOT-223) — 다리 줄 맞은편 가운데에 훨씬 큰 패드 하나
+                if (!m && !ex && a.ps.length <= 5) { var tab = null; cand.forEach(function (p) {
+                    var al = Math.abs(a.v ? p.y - a.y : p.x - a.x), pe = Math.abs(a.v ? p.x - a.x : p.y - a.y), L = a.v ? p.h : p.w; if (p.pu || a.ps.indexOf(p) >= 0 || al > 0.15 || pe < 3 || pe > 9 || L < (a.v ? a.ps[0].h : a.ps[0].w) * 1.8 || L > a.len * 1.6 + 1) return;
+                    if (!tab || pe < tab.d) tab = { d: pe, ps: [p] };
+                }); ex = tab; }
                 if (ex) keep = keep.filter(function (o) { return !(o.pads.length === 1 && ex.ps.indexOf(o.pads[0]) >= 0); });
                 unite(a.ps.concat(m ? m.r.ps : ex ? ex.ps : []));
             });
@@ -418,9 +423,37 @@
         return { parts: parts, n: Object.keys(parts).length, src: 'silk' };
     };
     // 거버 묶음에 부품을 붙인다 — js/115 가 부른다. sheets = 엑셀 좌표 후보 [{name, parts}]. 반환 { parts, src, note, layers:[…] } · 없으면 null
-    window._pcbGerberParts = function (layers, sheets) {
+    // ───────── ODB++ 부품 파일(steps/…/layers/comp_+_top/components) ─────────
+    //   Altium 이 거버와 같은 zip 에 넣는 일이 많다 — 부품 자리·회전각·핀마다 자리와 넷이 정확히 적혀 있다(실크로 짐작할 필요가 없다).
+    //   CMP <모양> x y 회전 거울 번호 값 ;속성  ·  TOP <핀> x y 회전 거울 <넷> <..> 핀이름.  회전은 **시계 방향**이라 뒤집는다.
+    window._pcbIsOdb = function (text) { return /^CMP \d+ [-\d.]+ [-\d.]+ [-\d.]+ [NM] \S+/m.test(String(text || '').slice(0, 20000)) && /^TOP \d+ [-\d.]+ [-\d.]+/m.test(text); };
+    window._pcbParseOdb = function (text, path) {
+        var k = /^\s*UNITS\s*=\s*MM/im.test(text) ? 1 : 25.4, parts = {}, cur = null, side = /bot/i.test(String(path || '')) ? 'bottom' : /top/i.test(String(path || '')) ? 'top' : '';
+        String(text).split(/\r?\n/).forEach(function (l) {
+            var f = l.split(/\s+/);
+            if (f[0] === 'CMP') cur = parts[f[6]] = { ref: f[6], x: +f[2] * k, y: +f[3] * k, ori: (360 - (+f[4] || 0)) % 360, side: side, foot: '', val: (f[7] || '').replace(/^;.*/, ''), pins: {}, toes: [], npin: 0 };
+            else if (f[0] === 'TOP' && cur) { cur.toes.push([+f[2] * k, +f[3] * k]); cur.npin++; }
+        });
+        return Object.keys(parts).length ? { parts: parts, n: Object.keys(parts).length, side: side } : null;
+    };
+    // 핀 자리마다 거버의 패드 — 면을 모르면 패드가 더 많이 맞는 면
+    var odbPads = function (layers, list) {
+        var P2 = { top: grid(padsOf(layers, 't'), 2), bottom: grid(padsOf(layers, 'b'), 2) }, all = {}, hit = 0, toes = 0;
+        var at = function (sd, t) { var b = null; P2[sd](t[0], t[1], 0.5).forEach(function (p) { var d = Math.hypot(p.x - t[0], p.y - t[1]); if (d < 0.4 && (!b || d < b.d)) b = { d: d, p: p }; }); return b && b.p; };
+        list.forEach(function (o) {
+            var rs = Object.keys(o.parts), n = { top: 0, bottom: 0 }; if (!o.side) { rs.forEach(function (r) { o.parts[r].toes.forEach(function (t) { ['top', 'bottom'].forEach(function (s) { if (at(s, t)) n[s]++; }); }); }); o.side = n.bottom > n.top ? 'bottom' : 'top'; }
+            rs.forEach(function (r) {
+                var q = o.parts[r], ps = []; q.side = o.side; q.toes.forEach(function (t) { toes++; var p = at(q.side, t); if (p) { hit++; if (ps.indexOf(p) < 0) ps.push(p); } }); delete q.toes;
+                if (ps.length) { var b = [1e18, 1e18, -1e18, -1e18]; ps.forEach(function (p) { b = [Math.min(b[0], p.x - p.w / 2), Math.min(b[1], p.y - p.h / 2), Math.max(b[2], p.x + p.w / 2), Math.max(b[3], p.y + p.h / 2)]; }); q.box = b; q.pads = ps.length; q.padList = ps.map(function (p) { return [p.x, p.y, p.w, p.h]; }); }
+                all[r] = q;
+            });
+        });
+        return toes && hit >= toes * 0.6 ? { parts: all, hit: hit, n: toes } : null;   // 다른 보드·다른 원점이면 쓰지 않는다
+    };
+    window._pcbGerberParts = function (layers, sheets, odb) {
         var got = null, note = '';
-        (sheets || []).sort(function (a, b) { return b.n - a.n; }).some(function (x) {
+        if (odb && odb.length) { var od = odbPads(layers, odb); if (od) got = { parts: od.parts, src: 'odb', hit: od.hit, n: od.n, file: 'ODB++' }; else note = _t('ODB++ 부품 좌표가 이 거버와 안 맞아 쓰지 않음', 'ODB++ placement does not fit'); }
+        if (!got) (sheets || []).sort(function (a, b) { return b.n - a.n; }).some(function (x) {
             var al = window._pcbAlignParts(x.parts, layers);
             if (!al.ok) { note = _t('좌표 엑셀이 이 거버와 안 맞아 쓰지 않음(', 'Placement sheet does not fit (') + al.hit + '/' + al.n + ')'; return false; }
             window._pcbClaimPads(x.parts, layers);
@@ -431,7 +464,7 @@
         if (!got) return note ? { note: note } : null;
         got.note = note; got.layers = [];
         ['top', 'bottom'].forEach(function (sd) {
-            var L = { name: (got.src === 'xls' ? _t('부품(좌표 엑셀) ', 'Parts (sheet) ') : _t('부품(실크에서 읽음) ', 'Parts (from silk) ')) + (sd === 'top' ? _t('윗면', 'top') : _t('아랫면', 'bottom')), color: sd === 'top' ? '#ffd43b' : '#74c0fc', op: 0.95, prims: [], bbox: null, z: 11, off: sd === 'bottom', side: sd === 'top' ? 't' : 'b' };
+            var L = { name: (got.src !== 'silk' ? _t('부품(좌표 파일) ', 'Parts (placement) ') : _t('부품(실크에서 읽음) ', 'Parts (from silk) ')) + (sd === 'top' ? _t('윗면', 'top') : _t('아랫면', 'bottom')), color: sd === 'top' ? '#ffd43b' : '#74c0fc', op: 0.95, prims: [], bbox: null, z: 11, off: sd === 'bottom', side: sd === 'top' ? 't' : 'b' };
             var mn = [1e18, 1e18, -1e18, -1e18], ex = function (b) { mn = [Math.min(mn[0], b[0]), Math.min(mn[1], b[1]), Math.max(mn[2], b[2]), Math.max(mn[3], b[3])]; };
             Object.keys(got.parts).forEach(function (r) {
                 var q = got.parts[r]; if (q.side !== sd) return;
@@ -442,7 +475,7 @@
                     L.prims.push({ t: 'fill', pts: ring, ref: r, hidden: true });   // 안쪽을 눌러도 그 부품 — 그리지는 않는다
                     ex(b);
                 }
-                if (got.src === 'xls') { L.prims.push({ t: 'mark', x: q.x, y: q.y, txt: q.box && Math.max(b[2] - b[0], b[3] - b[1]) < 1.2 ? '' : r, ref: r }); ex([q.x, q.y, q.x, q.y]); }
+                if (got.src !== 'silk') { L.prims.push({ t: 'mark', x: q.x, y: q.y, txt: q.box && Math.max(b[2] - b[0], b[3] - b[1]) < 1.2 ? '' : r, ref: r }); ex([q.x, q.y, q.x, q.y]); }
             });
             if (L.prims.length) { L.bbox = mn; got.layers.push(L); }
         });

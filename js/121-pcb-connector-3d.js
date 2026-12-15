@@ -76,7 +76,7 @@
         var d = j ? j.d : s.kind === 'hdr' ? s.pitch * (s.rows || 1) : s.right || s.kind === 'ffc' ? sz[2] : sz[3] + ((s.rows || 1) - 1) * s.pitch, h = j ? j.h : s.kind === 'hdr' ? (s.male ? 2.5 : 8.5) : sz[1] + (s.right ? ((s.rows || 1) - 1) * s.pitch * 0.9 : 0);
         var e = [[1, 0, bb[2] - part.x], [-1, 0, part.x - bb[0]], [0, 1, bb[3] - part.y], [0, -1, part.y - bb[1]]];
         // 길쭉하면 긴 쪽이 폭 → 바깥은 짧은 쪽 방향 둘 가운데서. 네모에 가까우면 넷 가운데서
-        var ratio = part.w / Math.max(part.d, 0.01), c = e;
+        var ratio = part.w / Math.max(part.d, 0.01), c = e; if (s.kind === 'hdr' && part.padsOnly && part.span && (part.span[0] > 1 || part.span[1] > 1)) ratio = part.span[0] / Math.max(part.span[1], 0.01);   // 핀 헤더 — 패드 가운데끼리의 폭(패드가 길면 외형이 네모처럼 보인다)
         if (!j || w / d > 1.6) { if (ratio > 1.25) c = [e[2], e[3]]; else if (ratio < 0.8) c = [e[0], e[1]]; else if (part.rot != null && part.hasRot) c = Math.round(part.rot / 90) % 2 ? [e[0], e[1]] : [e[2], e[3]]; }
         c = c.slice().sort(function (a, b) { return a[2] - b[2]; });
         // 옆꽂이는 핀이 뒤쪽에 있다 — 외형 가운데에서 핀 가운데를 뺀 쪽이 바깥(외형이 있는 PADS). 가장자리보다 확실한 단서

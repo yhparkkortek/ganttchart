@@ -94,6 +94,17 @@ const items = () => Object.entries(files).map(([name, t]) => ({ name, u8: new Te
   const mp = [[1, 9, 1.2, 3.2], [3, 9, 1.2, 3.2], [5, 9, 1.2, 3.2], [-1.5, 3.5, 1.8, 5.4], [7.5, 3.5, 1.8, 5.4]], mo = c._pcbConnMouth(mp);
   ok(String(mo) === '0,-1' && c._pcbConnMouth(mp.slice(0, 3)) === null && String(c._pcbConnMouth(mp.map(p => [p[1], p[0], p[3], p[2]]))) === '-1,0', '고정 패드가 있는 쪽이 앞 ' + mo);
   const pm = c._pcbConnPlace({ x: 3, y: 6, w: 10.8, d: 9.8, padsOnly: true, mouth: mo }, { kind: 'wafer', pins: 3, rows: 1, right: true, pitch: 2 }, [-50, -60, 60, 10]); ok(String(pm.dir) === '0,-1', '3D 방향도 그쪽');
+  // 거버와 같이 온 ODB++ 부품 좌표 — 실크 번호가 떨어져 있어도 정확한 자리(SOT-223 한 개 + 칩 셋, 인치)
+  const I = v => (v / 25.4).toFixed(6), cmp = (r, x, y, rot, pins) => 'CMP 1 ' + [I(x), I(y), rot, 'N', r, 'VAL-' + r].join(' ') + ' ;0=1\nPRP Value \'\'\n' + pins.map((p, i) => 'TOP ' + i + ' ' + I(p[0]) + ' ' + I(p[1]) + ' ' + rot + ' N 0 0 ' + (i + 1)).join('\n') + '\n#\n';
+  const sot = [[30, 22], [30, 24.3], [30, 26.6], [36, 24.3]], chips = [[10, 10], [14, 10], [18, 10]];
+  const gbr = gerber(sot.map((p, i) => ({ pad: [p[0], p[1], 2.2, i === 3 ? 3.5 : 1.2] })).concat(...chips.map(p => [{ pad: [p[0] - 0.8, p[1], 0.8, 0.9] }, { pad: [p[0] + 0.8, p[1], 0.8, 0.9] }])));
+  const odb = 'UNITS=INCH\n@0 .comp_height\n' + cmp('U1', 33, 24.3, 90, sot) + chips.map((p, i) => cmp('C' + (i + 1), p[0], p[1], 0, [[p[0] - 0.8, p[1]], [p[0] + 0.8, p[1]]])).join('');
+  ok(c._pcbIsOdb(odb) && !c._pcbIsOdb(gbr) && !c._pcbIsOdb('CMP 1 2 3'), 'ODB++ 부품 파일 알아보기');
+  const od = c._pcbParseOdb(odb, 'ODB/odb/steps/pcb/layers/comp_+_top/components'); ok(od.n === 4 && od.side === 'top' && od.parts.U1.ori === 270 && Math.abs(od.parts.U1.x - 33) < 0.001, '인치 → mm · 회전은 시계 방향 → 반대로 ' + od.parts.U1.ori);
+  let lay = null; const keepP = c._pcbGerberParts; c._pcbGerberParts = (l, s, o) => { lay = l; return keepP(l, s, o); }; const enc = new TextEncoder();
+  const r3 = await c._pcbSheetToDxfLike([{ name: 'a.gtl', u8: enc.encode(gbr) }, { name: 'components', u8: enc.encode(odb) }]), pa = r3.pcb.parts; c._pcbGerberParts = keepP;
+  ok(r3.pcb.partsSrc.src === 'odb' && pa.U1.padList.length === 4 && pa.C2.padList.length === 2 && pa.U1.side === 'top', '핀마다 거버 패드를 찾음(방열판 포함) · 면은 패드가 맞는 쪽');
+  const far = c._pcbGerberParts(lay, [], [c._pcbParseOdb(odb.replace(/TOP (\d+) ([\d.]+)/g, (m, a, x) => 'TOP ' + a + ' ' + (+x + 3)), '')]); ok(!far || far.src !== 'odb', '다른 보드의 ODB 좌표는 쓰지 않음');
   console.log(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK'));
   process.exit(fail ? 1 : 0);
 })();

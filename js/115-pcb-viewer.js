@@ -1055,7 +1055,10 @@
             var pc = null, pn = 0; Object.keys(q.pins || {}).forEach(function (k) { var z = q.pins[k]; if (z && z.x != null) { pc = pc || [0, 0]; pc[0] += z.x; pc[1] += z.y; pn++; } }); if (pn) { pc[0] /= pn; pc[1] /= pn; }
             if (!pc && q.pinC) pc = q.pinC;
             var pb = null; (q.padList || []).forEach(function (p) { var v = [p[0] - p[2] / 2, p[1] - p[3] / 2, p[0] + p[2] / 2, p[1] + p[3] / 2]; pb = pb ? [Math.min(pb[0], v[0]), Math.min(pb[1], v[1]), Math.max(pb[2], v[2]), Math.max(pb[3], v[3])] : v; });
-            parts.push({ ref: ref, pw: pb ? pb[2] - pb[0] : 0, pd: pb ? pb[3] - pb[1] : 0, pinC: pc, mouth: !pc && q.padList && window._pcbConnMouth ? window._pcbConnMouth(q.padList) : null, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList && !q.pinC, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), noRot: !!q.approx, guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
+            // 📍 3D 파일의 기준점 = 패드 가운데들이 차지하는 범위의 가운데 — 거버·ODB·PADS 어디서 읽어도 같다(외형은 자료마다 다르다)
+            var ac = null, acx = function (x, y) { ac = ac ? [Math.min(ac[0], x), Math.min(ac[1], y), Math.max(ac[2], x), Math.max(ac[3], y)] : [x, y, x, y]; };
+            if (q.padList) q.padList.forEach(function (p) { acx(p[0], p[1]); }); else Object.keys(q.pins || {}).forEach(function (k) { var z = q.pins[k]; if (z && z.x != null) acx(z.x, z.y); });
+            parts.push({ ref: ref, span: ac && [ac[2] - ac[0], ac[3] - ac[1]], mx: ac ? (ac[0] + ac[2]) / 2 : cx, my: ac ? (ac[1] + ac[3]) / 2 : cy, pw: pb ? pb[2] - pb[0] : 0, pd: pb ? pb[3] - pb[1] : 0, pinC: pc, mouth: !pc && q.padList && window._pcbConnMouth ? window._pcbConnMouth(q.padList) : null, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList && !q.pinC, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), noRot: !!q.approx, guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
         });
         // 구멍 — PADS 는 패드 구멍, 거버는 드릴 층
         var holes = (info.holes || []).slice();
@@ -1152,7 +1155,7 @@
             if (u8[0] === 0x50 && u8[1] === 0x4b && !/\.xlsx?$/i.test(f.name || '')) {   // xlsx 도 속은 zip — 좌표 엑셀은 풀지 않는다
                 try {
                     var JZ = await getZip(), z = await JZ.loadAsync(u8), names = Object.keys(z.files).filter(function (n) { return !z.files[n].dir; });
-                    for (var k = 0; k < names.length; k++) out.push({ name: names[k].split('/').pop(), inZip: f.name, u8: await z.files[names[k]].async('uint8array') });
+                    for (var k = 0; k < names.length; k++) out.push({ name: names[k].split('/').pop(), path: names[k], inZip: f.name, u8: await z.files[names[k]].async('uint8array') });
                 } catch (e) { out.push({ name: f.name, err: _t('zip 을 못 풀었습니다: ', 'Could not unzip: ') + (e.message || e) }); }
                 continue;
             }
@@ -1184,12 +1187,13 @@
     };
     // js/94 가 부른다 — 한 자료(거버 묶음·zip·PADS·DXF)를 그림으로. 못 읽는 원본은 이유와 함께 오류.
     window._pcbSheetToDxfLike = async function (files) {
-        var items = await expand(files || []), gerb = [], pnp = null, netl = null, natives = [], other = null, sheets = [];
+        var items = await expand(files || []), gerb = [], pnp = null, netl = null, natives = [], other = null, sheets = [], odb = [];
         items.forEach(function (it) {
             if (it.err) { natives.push(it.name + ' — ' + it.err); return; }
             if (window._pcbIsXls && window._pcbIsXls(it.name)) { try { var xp = window._pcbParseXlsPnp(it.u8); if (xp) { xp.name = it.name; sheets.push(xp); } } catch (e) { /* 좌표 표가 아닌 엑셀 */ } return; }   // 🔩 부품 좌표 엑셀(js/120)
             if (NATIVE_ONLY.test(it.name) || looksBinary(it.u8)) { if (VIEW_EXT.test(it.name) || NATIVE_ONLY.test(it.name)) natives.push(it.name); return; }
             var text = dec(it.u8), kind = sniff(it.name, text);
+            if (!kind && window._pcbIsOdb && window._pcbIsOdb(text)) { var od = window._pcbParseOdb(text, it.path); if (od) odb.push(od); return; }   // 🔩 거버와 같이 온 ODB++ 의 부품 좌표(js/120)
             if (kind === 'gerber' || kind === 'drill') gerb.push({ it: it, text: text, kind: kind });
             else if (kind === 'pnp') { try { pnp = window._pcbParsePnp(text); } catch (e) { /* 다른 표 */ } }
             else if (kind === 'netlist') { try { netl = window._pcbParseNetlist(text); } catch (e) { /* 무시 */ } }
@@ -1265,14 +1269,20 @@
         var con = connectivity(ls2);
         var info = { src: 'gerber', connectivity: con, parts: null, nets: null, stack: stack.some(function (s) { return s.type === 'outline'; }) ? stack : null };
         info.stackUnit = gU;   // 🧊 3D 가 tracespace 그림 좌표(단위의 1/1000)를 mm 로 바꿀 때
-        if (pnp) {
+        // 좌표 파일(Pick Place) — 패드까지 찾아 붙는 것은 좌표 엑셀과 같은 길(js/120)로. 안 맞으면 아래처럼 점만
+        if (pnp && window._pcbGerberParts) { var nc = {}; if (netl) Object.keys(netl.nets).forEach(function (n) { netl.nets[n].pins.forEach(function (p) { var r = p.split('.')[0]; nc[r] = (nc[r] || 0) + 1; }); }); Object.keys(pnp.parts).forEach(function (r) { if (nc[r]) pnp.parts[r].npin = nc[r]; }); }
+        var gp = null; if (window._pcbGerberParts && (odb.length || pnp)) { try { gp = window._pcbGerberParts(ls2, pnp ? [{ name: _t('좌표 파일', 'P&P'), parts: pnp.parts, n: Object.keys(pnp.parts).length }].concat(sheets) : sheets, odb); if (gp && (!gp.parts || gp.src === 'silk')) gp = null; } catch (e) { gp = null; } }
+        // 좌표 파일의 아랫면 회전각은 위에서 본 값 — ODB·PADS(아래에서 본 값)와 같게 뒤집는다(실측: 같은 보드의 ODB 와 180° − 각으로 일치)
+        if (gp && pnp && gp.parts === pnp.parts) Object.keys(gp.parts).forEach(function (r) { var q = gp.parts[r]; if (q.side === 'bottom') q.ori = (540 - (q.ori || 0)) % 360; });
+        if (gp) { info.parts = gp.parts; gp.layers.forEach(function (L) { ls2.push(L); }); info.partsSrc = { src: gp.src, n: Object.keys(gp.parts).length, hit: gp.hit, of: gp.n, file: gp.file || '', note: gp.note || '' }; }
+        else if (pnp) {
             var pt = { name: _t('부품 위치(좌표 파일) 윗면', 'Parts (P&P) top'), color: '#ffd43b', op: 0.95, prims: [], bbox: null, z: 11, side: 't' }, pb = { name: _t('부품 위치(좌표 파일) 아랫면', 'Parts (P&P) bottom'), color: '#74c0fc', op: 0.95, prims: [], bbox: null, z: 11, off: true, side: 'b' };
             Object.keys(pnp.parts).forEach(function (rf) { var q = pnp.parts[rf]; (q.side === 'bottom' ? pb : pt).prims.push({ t: 'mark', x: q.x, y: q.y, txt: rf, ref: rf }); });
             [pt, pb].forEach(function (L) { if (L.prims.length) { var mn = [1e18, 1e18, -1e18, -1e18]; L.prims.forEach(function (p) { mn[0] = Math.min(mn[0], p.x); mn[1] = Math.min(mn[1], p.y); mn[2] = Math.max(mn[2], p.x); mn[3] = Math.max(mn[3], p.y); }); L.bbox = mn; ls2.push(L); } });
             info.parts = pnp.parts;
         } else if (window._pcbGerberParts) {   // 🔩 좌표 파일이 없는 거버 — 좌표 엑셀 → 실크 글자(js/120)
             try {
-                var gp = window._pcbGerberParts(ls2, sheets);
+                gp = window._pcbGerberParts(ls2, sheets, odb);
                 if (gp && gp.parts) { info.parts = gp.parts; gp.layers.forEach(function (L) { ls2.push(L); }); info.partsSrc = { src: gp.src, n: Object.keys(gp.parts).length, hit: gp.hit, of: gp.n, near: gp.near, file: gp.file || '', note: gp.note || '' }; }
                 else if (gp && gp.note) skipped[_t('부품 좌표', 'Placement')] = gp.note;
             } catch (e) { skipped[_t('부품 번호 읽기', 'Part refs')] = e.message; }
@@ -1565,12 +1575,12 @@
                 }
             }
             // 🧊 등록한 3D 파일이 있으면 그 모양으로(js/124). 방향 기준은 도면의 회전각 — 같은 풋프린트면 어느 보드에서나 같다
-            var ao2 = (pt.side === 'b' ? -pt.ori : pt.ori) * Math.PI / 180, adir = pt.hasRot && !pt.noRot ? [Math.round(-Math.sin(ao2) * 1e6) / 1e6, Math.round(Math.cos(ao2) * 1e6) / 1e6] : spec ? box.dir : [0, 1], md3 = null, f3 = dm.fix && dm.fix.m3d ? dm.fix : null;
+            var ao2 = (pt.side === 'b' ? -pt.ori : pt.ori) * Math.PI / 180, adir = pt.hasRot && !pt.noRot && !(spec && spec.right) ? [Math.round(-Math.sin(ao2) * 1e6) / 1e6, Math.round(Math.cos(ao2) * 1e6) / 1e6] : spec ? box.dir : [0, 1], md3 = null, f3 = dm.fix && dm.fix.m3d ? dm.fix : null;
             var fw = pt.pw || pt.w, fd = pt.pd || pt.d;
             if (f3 && (!pt.hasRot || pt.noRot) && !spec && Math.max(fw, fd) > Math.min(fw, fd) * 1.15 && Math.max(f3.l, f3.w) > Math.min(f3.l, f3.w) * 1.1 && (f3.l > f3.w) !== (fw > fd)) adir = [1, 0];   // 거버만 있어 회전각을 모를 때 — 긴 쪽을 패드의 긴 쪽으로
             var longU = spec ? Math.abs(box.dir[0] * adir[0] + box.dir[1] * adir[1]) > 0.7 : (box.sx >= box.sy) === (Math.abs(Math.cos((box.rot || 0) - Math.atan2(-adir[0], adir[1]))) > 0.7);
-            var ddx = box.x - pt.x, ddy = box.y - pt.y, uf = pt.side === 'b' ? -1 : 1, anch = { off0: [(ddx * adir[1] - ddy * adir[0]) * uf, ddx * adir[0] + ddy * adir[1]], longU: longU };
-            if (window._pcbM3dMesh && !mark && (md3 = window._pcbM3dMesh(T, dm.key, dm.fix, pt, adir, th))) {
+            var ddx = box.x - pt.mx, ddy = box.y - pt.my, uf = pt.side === 'b' ? -1 : 1, anch = { off0: [(ddx * adir[1] - ddy * adir[0]) * uf, ddx * adir[0] + ddy * adir[1]], longU: longU };
+            if (window._pcbM3dMesh && !mark && (md3 = window._pcbM3dMesh(T, dm.key, dm.fix, { x: pt.mx, y: pt.my, side: pt.side }, adir, th))) {
                 if (m.geometry !== geoBox && m.geometry !== geoCyl) m.geometry.dispose();
                 mat = md3.colors.map(connMat); m = new T.Mesh(md3.geo, mat); m.position.set(md3.o[0], md3.o[1], md3.o[2]); box = md3.box;
             }
@@ -1677,7 +1687,7 @@
                 return out;
             },
             list: function () {
-                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, padsOnly: !!u.part.padsOnly, approx: !!u.part.noRot, along: x.dir ? (x.dir[0] ? u.part.d : u.part.w) : 0, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, round: !!x.round, shape: x.shape || null, dir: x.dir, color: u.kind.c, m3d: !!x.m3d, ax: u.part.x, ay: u.part.y, adir: u.adir, off0: u.anch.off0, dirLong: u.anch.longU ? 'u' : 'v' }; });
+                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, padsOnly: !!u.part.padsOnly, approx: !!u.part.noRot, along: x.dir ? (x.dir[0] ? u.part.d : u.part.w) : 0, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, round: !!x.round, shape: x.shape || null, dir: x.dir, color: u.kind.c, m3d: !!x.m3d, ax: u.part.mx, ay: u.part.my, adir: u.adir, off0: u.anch.off0, dirLong: u.anch.longU ? 'u' : 'v' }; });
             },
             focus: function (refs) {   // 그 부품을 가까이
                 var o = meshes.filter(function (m) { return refs.indexOf(m.userData.part.ref) >= 0; })[0]; if (!o) return; var bx3 = o.userData.box, big = Math.max(bx3.l, bx3.w, bx3.h, 4) * 5, up3 = o.userData.part.side === 'b' ? -1 : 1;
