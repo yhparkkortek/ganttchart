@@ -2475,7 +2475,7 @@
         return '🔎 **' + T[0] + '** 관련 업무 — 최근 45일, 진행 중 프로젝트 전체에서 업무 이름에 나온 것 ' + H.length + '건, 내용에 나온 것 ' + (L.length - H.length) + '건' + (L.length ? '\n' + L.slice(0, 15).map(function (r) { return '- ' + md(r.t) + ' ' + (r.i >= 0 ? '#G' + r.i + ' ' : '') + '**' + cut(r.n, 45) + '** — ' + r.ps.slice(0, 2).join(', ') + (r.ps.length > 2 ? ' 외 ' + (r.ps.length - 2) : '') + ' · 담당 ' + (r.w || '안 적힘') + '\n  - ' + cut(r.d || r.c, 150); }).join('\n') + (L.length > 15 ? '\n- 외 ' + (L.length - 15) + '건' : '') : '') + '\n\n완료로 바꾼 업무만 뺐습니다. 이미 끝났는데 안 바꾼 것이 섞일 수 있어, 아직 남았는지는 확인이 필요합니다.\n\n_(간트에 들어온 메일 — AI 호출 0회)_';
     };
     // 📅 앞 답이 다른 프로젝트의 #G 줄을 말했을 때 "그 업무 언제까지" — 열린 프로젝트의 같은 번호를 답하면 다른 업무다(2026-12-16 실측)
-    function otherRow(q) { if (!/^\s*(그|이)\s*(업무|일|건|거)/.test(q) || !/언제|마감|기한|담당|누구|상태/.test(q) || /#G/.test(q)) return null; var t = String((lastAnswer() || {}).text || ''), g = /#G(\d+)/.exec(t), D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], on = bare(window.currentDriveFileName); if (!g) return null; /* 프로젝트가 여럿 나오면 맨 앞에 적힌 것이 그 답의 주인이다 */ var H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf(n) >= 0; }).sort(function (a, b) { return t.indexOf(a) - t.indexOf(b) || b.length - a.length; }); return H.length && H[0] !== on ? { p: H[0], i: +g[1] } : null; }
+    function otherRow(q) { if (!/^\s*(그|이)\s*(업무|일|건|거)/.test(q) || !/언제|마감|기한|담당|누구|상태/.test(q) || /#G/.test(q)) return null; var t = String((lastAnswer() || {}).text || ''), g = /#G(\d+)/.exec(t), D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], on = bare(window.currentDriveFileName); if (!g) return null; /* 프로젝트가 여럿 나오면 맨 앞에 적힌 것이 그 답의 주인이다 */ var H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf(n) >= 0; }).sort(function (a, b) { return t.indexOf(a) - t.indexOf(b) || b.length - a.length; }); if (!H.length && PREV) H = [PREV]; return H.length && H[0] !== on ? { p: H[0], i: +g[1] } : null; }
     window._qaOtherRow = async function (q) {
         var o = otherRow(q); if (!o) return null; var s = await scan('qa:orow:' + o.p + ':' + o.i, function (c) { if (bare(c.project) !== o.p) return { project: bare(c.project) }; var r = (c.rows || [])[o.i]; return { project: bare(c.project), x: r ? { n: pName(r), a: r._calcStartTs || 0, e: r._calcPlanTs || 0, s: String(r[c.ci.status] || ''), w: rowWho(r, c.meta, c.members3), m: !!(window._ganttRowIsMail && window._ganttRowIsMail(r, c.ci)) } : null }; }), x = (s.list.filter(function (y) { return y.project === o.p; })[0] || {}).x; if (!x || !x.n) return null;
         return '📅 **' + o.p + '** 의 #G' + o.i + ' **' + cut(x.n, 60) + '** — 마감 **' + (x.e ? ymd(x.e + 36e5) : '안 적힘') + '** (시작 ' + (x.a ? ymd(x.a + 36e5) : '-') + ' · 담당 ' + (x.w || '안 적힘') + ' · ' + (window._ganttStatusLabel ? window._ganttStatusLabel(x.s) : x.s) + ')' + (x.e && x.e < t00() ? '\n\n마감이 ' + Math.round((t00() - x.e) / DAY) + '일 지났습니다.' : '') + (x.m ? '\n\n메일에서 들어온 업무라 날짜는 메일 분석이 잡은 것입니다.' : '') + '\n\n_(간트 칸 그대로 — AI 호출 0회)_';
@@ -2641,8 +2641,10 @@
     function lastProj(q) {
         if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(q) || q.length > 60 || /#G\d|[A-Z]{3,}-\d|\d{6}/.test(q)) return ''; var t = String((lastAnswer() || {}).text || ''), D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], on = bare(window.currentDriveFileName), H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf('**' + n + '**') >= 0; });
         if (!H.length && /^\s*(그\s*프로젝트|거기)/.test(q)) H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf(n) >= 0; });
+        if (!H.length && PREV) H = [PREV];
         return H.length === 1 && H[0] !== on && String(q).indexOf(H[0]) < 0 ? H[0] : '';
     }
+    var PREV = '';
     /** 질문에 우리 회사 사람 이름(명단 또는 주소록)이 있나 */
     function nameIn(q) { var p = person(q); return !!(p && p.name && String(q).indexOf(p.name) >= 0); }
     function route(q) {
@@ -2728,7 +2730,10 @@
     }
     var o = window._qaFollowupResolve;
     if (typeof o === 'function' && !o._planner) {
-        var w = function (q) { var r = ''; try { r = route(String(q || '')); } catch (e) { r = ''; } if (r) return { direct: r };
+        var w = function (q) { var r = ''; try { r = route(String(q || '')); } catch (e) { r = ''; }
+            // 답 글에 파일 이름이 안 적히는 일이 많아("POLED 21 프로젝트는 …") 질문이 말한 프로젝트를 기억해 둔다 — 꼬리 질문은 그대로 둔다
+            try { if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(String(q || '')) && window._qaProjMentioned) window._qaProjMentioned(String(q || '')).then(function (m) { var E = (m && m.entries) || []; PREV = E.length === 1 ? bare(E[0].file_name) : ''; }, function () { PREV = ''; }); } catch (e) { PREV = ''; }
+            if (r) return { direct: r };
             var x = o.apply(this, arguments); if (x) { try { var p0 = x.q ? lastProj(String(q || '')) : ''; if (p0 && String(x.q).indexOf(p0) < 0 && !/#G\d|[A-Z]{3,}-\d|\d{6}/.test(x.q)) x.q = p0 + ' ' + x.q; } catch (e) { /* 그대로 */ } return x; }
             // 앞 답이 다른 프로젝트 하나를 다뤘으면 "그 중 …" 도 그 프로젝트 얘기다 — 안 적으면 열린 프로젝트(STELLAR32)로 샜다(2026-12-16 실측)
             try { var pn = lastProj(String(q || '')); if (pn) return { q: pn + ' ' + String(q).trim() }; } catch (e) { /* 원래 길 */ }
