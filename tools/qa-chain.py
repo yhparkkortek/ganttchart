@@ -87,7 +87,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('seeds', nargs='+'); ap.add_argument('--work', required=True)
     ap.add_argument('--count', type=int, default=12); ap.add_argument('--every', type=int, default=120)
-    ap.add_argument('--depth', type=int, default=4, help='한 줄기에서 이어 묻는 수'); ap.add_argument('--max-ai', type=int, default=6)
+    ap.add_argument('--depth', type=int, default=4, help='한 줄기에서 이어 묻는 수'); ap.add_argument('--max-ai', type=int, default=2)
     a = ap.parse_args()
     if os.path.abspath(a.work).startswith(os.path.dirname(HERE) + os.sep):
         print('작업폴더는 저장소 밖으로 주세요(사내 답이 쌓입니다)'); return 2
