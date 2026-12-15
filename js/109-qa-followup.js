@@ -226,6 +226,8 @@
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
         if (!q || q.length > 80) return null;
+        // 🪐 이슈 번호 하나를 콕 집어 묻는 말(해결·상태·댓글·내용·담당…) — 프로젝트 자료에서 찾다 "없다" 고 했다(GABJO-14, 2026-12-15 실측)
+        if ((q.match(/[A-Z]{3,}-\d+/g) || []).length === 1 && /해결|어떻게|상태|내용|댓글|뭐야|무슨|어떤|담당|누가|왜|원인|자세히|상세|요약/.test(q) && !/메일|초안|써\s*줘|등록|바꿔|변경해|닫아|추가해|유사|비슷|비교|간트|업무로/.test(q)) return { direct: '_qaJiraIssueBrief' };
         if (/(jira|지라|이슈)/i.test(q) && /댓글.{0,4}(달린|있는|올라온|남긴|추가)/.test(q) && /(내|나의|나한테|내가\s*맡은)(\s|$)/.test(q) && !/[A-Z]{3,}-\d+/.test(q)) return { direct: '_qaJiraCommented' };
         // 🏭 [2026-12-11 실측] "STELLAR TVD 패널 자재코드 알려줘" → "그 자재 재고 얼마야" 가 ZMM062·BOM 을 뒤지고 "조회할 수 없다" 로 끝났다 —
         //    '그 자재·부품·코드·품목' 은 앞 답의 6자리 자재코드(굵게 쓴 것 먼저, 하나뿐일 때)로 바꿔 쓴다 → "131769 재고 얼마야" 는 SAP 재고 조회로
@@ -997,6 +999,38 @@
     // 📄 [2026-12-15 실측] 다른 프로젝트 업무 줄 '자세히' — 그 프로젝트 파일에서 그 줄을 찾아 상세내용·날짜·담당·메일을 그대로(AI 0회)
     // 🪐 [2026-12-15 실측] "최근 일주일 안에 댓글 달린 내 이슈" — 이 JIRA(5.2)는 댓글로 검색이 안 돼 AI 가 없는 문법을 만들고 댓글 내용까지 지어냈다.
     //    그동안 바뀐 내 이슈를 찾아 이슈마다 댓글 날짜를 직접 본다(AI 0회, 읽기만)
+    window._qaJiraIssueBrief = async function (q) {
+        var key = (/[A-Z]{3,}-\d+/.exec(q) || [])[0]; if (!key) return null;
+        if (window._jiraEnsureLogin) { var g = await window._jiraEnsureLogin(function () {}); if (g && g.ok === false) return '🪐 JIRA 에 로그인되어 있지 않아 ' + key + ' 를 확인하지 못했습니다 — ' + (g.message || ''); }
+        var r = await (await fetch('http://127.0.0.1:5000/jira/issue/' + encodeURIComponent(key))).json(), it = r.issue || r;
+        if (!it || !it.key) return '🪐 JIRA 에서 **' + key + '** 를 찾지 못했습니다' + (r && r.message ? ' — ' + r.message : '.');
+        var d = function (v) { return String(v || '').slice(0, 10); }, who = function (c) { return String((c.author && (c.author.displayName || c.author.name)) || c.author || ''); };
+        var L = ['🪐 **' + it.key + ' ' + (it.summary || '') + '**', '- 상태: ' + (it.status || '-') + (it.resolution ? ' · 해결: ' + it.resolution : ' · 아직 해결 안 됨') + ' · 우선순위: ' + (it.priority || '-'),
+                 '- 담당: ' + (it.assignee || '-') + ' · 보고: ' + (it.reporter || '-') + ' · 만든 날: ' + d(it.created) + ' · 마지막 수정: ' + d(it.updated)];
+        var ds = String(it.description || '').trim(); if (ds && !/댓글/.test(q)) L.push('', '**설명**', '> ' + ds.slice(0, 600).replace(/\r?\n/g, '\n> ') + (ds.length > 600 ? '…' : ''));
+        var cs = it.comments || [], show = cs.slice(-5);
+        L.push('', '**댓글 ' + cs.length + '개**' + (cs.length > show.length ? ' (최근 ' + show.length + '개)' : ''));
+        show.forEach(function (c) { var b = String(c.body || '').trim(); L.push('- ' + d(c.created) + ' ' + who(c) + ': ' + b.slice(0, 700).replace(/\s*\r?\n\s*/g, ' / ') + (b.length > 700 ? '…' : '')); });
+        if (!cs.length) L.push('- 없음');
+        L.push('', '_(JIRA 에서 그대로 읽었습니다 — AI 호출 0회)_');
+        return L.join('\n');
+    };
+    // 📰 [2026-12-15 실측] "휴무계획 공지 내용에서 내년 설 연휴 며칠" — 게시판 본문은 안 읽고 앱 자료만 찾아 "없음" 이라 했다. 최근 60일 게시물에서 제목이 맞는 것의 본문을 읽는다(읽기만)
+    window._qaBoardRead = async function (args) {
+        var q = String((args && args.q) || ''), from = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+        var d = await (await fetch('http://127.0.0.1:5000/gw/board/recent?limit=80&from=' + from)).json();
+        if (!d || !d.ok) return { count: 0, summary: '게시판을 읽지 못했습니다' + (d && d.message ? ' — ' + d.message : '') };
+        var ws = (q.match(/[가-힣]{2,}|[A-Za-z0-9]{2,}/g) || []).map(function (w) { return w.replace(/(에서|에는|에|은|는|이|가|을|를|의|로)$/, ''); }).filter(function (w) { return w.length >= 2 && !/^(공지|게시판|게시글|내용|본문|안내|알려|뭐라|며칠|언제|요약|자세히|내년|올해)/.test(w); });
+        var sc = (d.posts || []).map(function (p) { var t = String(p.title || '').replace(/\s+/g, ''), n = 0; ws.forEach(function (w) { if (t.indexOf(w) >= 0) n += w.length; }); return { p: p, n: n }; }).filter(function (x) { return x.n > 0; }).sort(function (a, b) { return b.n - a.n; });
+        if (!sc.length) return { count: 0, summary: '최근 60일 게시물 ' + (d.posts || []).length + '건 중 제목에 "' + ws.join('·') + '" 가 든 것이 없습니다.' };
+        var out = [];
+        for (var i = 0; i < Math.min(sc.length, sc[1] && sc[1].n === sc[0].n ? 2 : 1); i++) {
+            var p = sc[i].p, b = await (await fetch('http://127.0.0.1:5000/gw/board/post?boardId=' + p.boardId + '&postId=' + (p.id || p.postId))).json();
+            var ta = document.createElement('textarea'); ta.innerHTML = String(b.body || ''); var body = ta.value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean).reduce(function (a, x) { if (a.length && x.length <= 6) a[a.length - 1] += ' ' + x; else a.push(x); return a; }, []).join('\n');
+            out.push('📰 **' + (p.title || '') + '** (' + String(p.createdAt || '').slice(0, 10) + ' · ' + (p.boardName || '') + ' · ' + (p.writer || '') + ')\n' + (body ? body.slice(0, 3500) : '본문이 글자가 아닙니다' + (b.bodyNote ? ' — ' + b.bodyNote : '')) + '\n원문: ' + (b.url || ''));
+        }
+        return { count: out.length, summary: out.join('\n\n') };
+    };
     window._qaJiraCommented = async function (q) {
         if (window._jiraEnsureLogin) { var g = await window._jiraEnsureLogin(function () {}); if (g && g.ok === false) return '🪐 JIRA 에 로그인되어 있지 않아 확인하지 못했습니다 — ' + (g.message || ''); }
         var m = /(\d+)\s*(일|주|개월|달)/.exec(q), days = m ? (+m[1]) * (m[2] === '일' ? 1 : m[2] === '주' ? 7 : 30) : /한\s*달|이번\s*달|지난\s*달/.test(q) ? 30 : /오늘/.test(q) ? 1 : /어제/.test(q) ? 2 : 7;

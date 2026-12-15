@@ -117,6 +117,8 @@
           argsFrom: function (q) { var r = window._gwPeriodRange ? window._gwPeriodRange(q, 7) : null; return r ? { from: r.from, to: r.to } : null; } },
         { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', argsFrom: function (q) { return { q: q }; } },
+        { re: /(공지|게시판|게시글|게시물).{0,25}(내용|본문|뭐라|뭐래|며칠|언제|요약|자세히|얼마|대상|마감)|(휴무\s*계획|연차\s*안내|근태\s*마감|법정\s*교육)/, not: /예약|규칙|발송|보내|등록|올려|써\s*줘|작성|메일|목록|제목만/, id: 'qa_board_read', argsFrom: function (q) { return { q: q }; } },
+        { re: /(누구|누가|어디).{0,6}(차례|순서|손에)|누가\s*(할|해야)\s*(일|차례)/, not: /결재|기안|jira|지라/i, id: 'qa_app_search', argsFrom: function (q) { return { q: q }; } },
         { re: /공지.{0,12}(예약|규칙|자동|걸려|반복)|(예약|자동).{0,8}공지/, id: 'qa_notice_rules', args: {} },
         // 💲 [2026-12-14 실측] "STELLAR 개발 의뢰서에 적힌 목표 판가랑 지금 M.C 비교" — 의뢰서 예상판매가(UPR $269 / LWR $324 / TPR $343)를 안 찾고 '확인 안 됨'
         { re: /의뢰서.{0,20}(판가|판매가|가격|목표|재료비|수량)|(판가|판매가).{0,20}의뢰서/, id: 'qa_app_search',
@@ -1663,6 +1665,13 @@
             title: '그룹웨어 게시판 목록',
             desc: '볼 수 있는 게시판 이름과 id 목록. 특정 게시판만 보려면 먼저 이걸로 id를 찾는다.',
             path: '/gw/boards', pick: 'boards', params: []
+        },
+        {
+            id: 'qa_board_read', mode: 'read', requires: 'gw',
+            title: '공지·게시물 내용 읽기(제목으로 찾아 본문)',
+            desc: '최근 60일 사내 게시판에서 제목이 맞는 글을 찾아 **본문**을 읽는다 — "휴무계획 공지 내용", "법정교육 언제까지", "항공권 공지 뭐라고 돼 있어". 목록만 필요하면 gw_board.',
+            local: '_qaBoardRead', pick: null,
+            params: [{ name: 'q', type: 'text', max: 80, desc: '질문 그대로(글 제목 낱말 포함)' }]
         },
         {
             id: 'gw_board_post', mode: 'read', requires: 'gw',
@@ -3220,7 +3229,8 @@
             + '3) 사내 자료가 필요 없는 질문이다 → `[[NO_TOOL]]`\n'
             + '규칙: 조회 결과에 **글자 그대로 있는** 이름·번호·날짜만 써라. 예시 이름·없는 이슈 번호·댓글 내용·우선순위를 만들지 마라(결과에 없으면 적지 않는다). 조회한 것이 없으면 절대 답을 쓰지 말고 1)을 하라. 이미 부른 도구를 비슷한 인자로 또 부르지 마라 — 답이 안 나오면 qa_app_search(간트·메일 원문)를 쓴다. 모든 조회가 0건일 때만 "없습니다" 라고 답하라 — 묻는 말이 글자 그대로 없어도 관련 문장이 있으면 그 문장(날짜·#G)을 먼저 적고 "그 밖의 내용은 적혀 있지 않음" 을 덧붙여라.';
         var room = Math.max(1200, (maxChars || 7000) - head.length - tail.length - 60);
-        var done = steps.length ? window._qaToolResultsText(steps) : '';
+        // 로컬 도구 결과는 줄바꿈이 '\\n' 글자인 **한 줄짜리 JSON** 이라 줄 고르기가 600자에서 통째로 잘랐다(80건 중 앞 3건만 보였다, 실측) — 진짜 줄로 편다
+        var done = steps.length ? window._qaToolResultsText(steps).replace(/\\n/g, '\n') : '';
         if (done.length > room) done = window._aiCompactPrompt ? window._aiCompactPrompt(done, room, q) : done.slice(0, room);
         return head + (done ? '\n[지금까지 조회한 결과]\n' + done + '\n' : '\n[지금까지 조회한 결과] 없음\n') + tail;
     };
@@ -3433,7 +3443,9 @@
         if (!reply) {
             // 🧾 [2026-12-08 실측] 로컬 도구는 사람이 읽을 글(summary)을 이미 만들어 준다 — JSON 덩어리 대신 그 글을 그대로 보여 준다
             var sums = (steps || []).filter(function (st) { return st && st.ok && st.data && typeof st.data.summary === 'string' && st.data.summary.trim(); })
-                .map(function (st) { return st.data.summary.trim(); });
+                .map(function (st) {   // 앱 자료 찾기는 최대 30줄 × 여러 번이라 답이 끝없이 길었다 — 표 줄은 8개까지, AI 에게 하는 말(ℹ️)은 빼고, 질문에 가장 가까운 첫 조회만
+                    var n = 0; return st.data.summary.trim().split('\n').filter(function (l) { if (/^ℹ️/.test(l)) return false; if (/^\|/.test(l)) return ++n <= 10; return true; }).join('\n').trim();
+                }).filter(Boolean).slice(0, 1);
             reply = '⚠️ ' + window._t('AI 요약은 실패했습니다 — 조회한 원자료를 그대로 보여드립니다.', 'AI summary failed — raw results below.')
                   + (sums.length ? '\n\n' + sums.join('\n\n---\n\n').slice(0, 6000)
                                  : '\n\n```\n' + window._qaToolResultsText(steps).slice(0, 4000) + '\n```');

@@ -6591,7 +6591,7 @@ ${docsJson}`;
                     // ③ AI 요약 — 데이터는 위에서 이미 확보했으니, AI는 "요약"만 맡는다.
                     //    키가 없거나 AI가 실패해도 목록은 그대로 남는다(조용히 삼키지 않고 사유를 적는다).
                     const apiKey = window.getActiveAiKey ? window.getActiveAiKey() : null;
-                    if (apiKey) {
+                    if (apiKey && !/제목만|목록만|리스트만/.test(question)) {   // "제목만" 이면 표로 끝 — 같은 목록을 AI 가 또 적었다(2026-12-15 실측)
                         const _ctx = posts.map(function (p, i) {
                             return (i + 1) + '. [' + (p.createdAt || '').slice(0, 10) + '] (' + (p.boardName || '') + ') '
                                  + (p.title || '') + ' — ' + (p.writer || '') + (p.position ? ' ' + p.position : '')
