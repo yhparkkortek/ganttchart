@@ -288,7 +288,7 @@ window._AI_QUOTA_HINT = '\n\n💡 무료 등급의 요청 한도(quota)는 API �
 // errMessage에 구글이 알려준 "Please retry in Ns" 같은 짧은(3분 이내) 재시도 대기시간이 있으면
 // 그 초 단위 숫자를 반환하고, 없거나 너무 길면(=RPM성이 아니라 일/시간 단위 한도로 추정) null.
 window._aiExtractRetrySeconds = function(errMessage) {
-    const m = /retry in\s*([\d.]+)\s*s/i.exec(errMessage || '');
+    const m = /(?:retry|try again) in\s*([\d.]+)\s*s/i.exec(errMessage || '');
     if (!m) return null;
     const sec = Math.ceil(parseFloat(m[1]));
     return (sec > 0 && sec <= 180) ? sec : null;
@@ -706,7 +706,7 @@ window._aiPromptTooLargeFor = function(providerKey, model, promptLen) {
 // ✂️ [2026-12-15 사용자 요청 "그록용 작은 문답 프롬프트"] 요청당 토큰 상한이 작은 제공사(Groq 무료 8,000)에 맞게 프롬프트를 줄인다.
 //    건너뛰던 것을 줄여서 보낸다 — 앞(역할·지시)과 끝(질문)은 남기고, 가운데 자료·규칙은 질문 낱말과 겹치는 줄만 원래 순서대로.
 //    수치는 데이터(AI_COMPACT_POLICY). 질문은 opts.question → 프롬프트 끝부분 순서로 얻는다.
-window.AI_COMPACT_POLICY = window.AI_COMPACT_POLICY || { budget: 0.7, head: 0.22, tail: 0.18, minScore: 1, enabled: true, maxWaitSec: 25 };
+window.AI_COMPACT_POLICY = window.AI_COMPACT_POLICY || { budget: 0.5, head: 0.22, tail: 0.18, minScore: 1, enabled: true, maxWaitSec: 25, maxCoolWaitSec: 35 };
 window._aiCompactPrompt = function(prompt, maxChars, qHint) {
     const P = window.AI_COMPACT_POLICY;
     prompt = String(prompt || '');
@@ -847,6 +847,13 @@ window.callAiBackend = async function(apiKey, prompt, opts) {
     try { window._aiUsageRecordRequest(opts.feature || window._aiDetectFeature(new Error().stack)); } catch (e) { /* 기록 실패는 무시 */ }
     const attempts = [];
     let primaryResult;
+    // ⏳ [2026-12-15 실측] 무료 Groq 는 분당 토큰 한도라 질문 하나(판단+답 = 2회)로도 잠깐 막힌다 — 짧게 남았고 대신 쓸 제공사가 없으면 실패시키지 말고 기다린다
+    //    (배경 작업은 기다리지 않게 질문을 넘긴 호출만 — 문답)
+    if (opts.question && window._aiProviderInCooldown(provider)) {
+        const leftMs = window._aiProviderCooldownUntil[provider] - Date.now();
+        const other = window._AI_FREE_FALLBACK_PROVIDER_ORDER.some(function(p) { const c = window.AI_PROVIDERS[p]; return p !== provider && c && localStorage.getItem(c.keyName) && !window._aiProviderInCooldown(p); });
+        if (!other && leftMs <= window.AI_COMPACT_POLICY.maxCoolWaitSec * 1000) await new Promise(function(r) { setTimeout(r, leftMs + 300); });
+    }
     if (window._aiProviderInCooldown(provider)) {
         const remainMs = window._aiProviderCooldownUntil[provider] - Date.now();
         const remainLabel = remainMs <= 180000
