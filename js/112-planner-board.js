@@ -686,12 +686,16 @@
         return '<span class="pb-proj" title="' + esc(name) + '"' + (c ? ' style="color:' + c[1] + '; border-color:' + c[1] + ';"' : '') + '>' + esc(name) + '</span>';
     }
     var _rows = [], _notes = [], _links = [];   // 누를 수 있는 업무 줄·노트 줄·이슈 카드와 JIRA 줄
-    /** 이슈 카드·JIRA 줄 — 프로젝트를 알면 프로젝트 현황으로(제 창은 ↗), 모르면 제 창 */
+    /** 이슈 카드·JIRA 줄 — 누르면 제 창, 프로젝트를 알면 `P` 로 프로젝트 현황 */
     function linkRow(x, open) {
-        if (!x.project) return { go: open, chip: '' };
+        // 🔎 [2026-12-15 사용자 "이슈 카드·JIRA 줄도 같은 방식으로"] 그 자리에서 제 창을 오른쪽 여백에 — 프로젝트 현황은 `P`
+        var go = 'window._projDetail &amp;&amp; window._projDetail.close(); ' + open;   // 업무 상세 창과 같은 자리라 겹치지 않게
+        if (!x.project) return { go: go, chip: '' };
         var n = _links.push(x) - 1;
-        return { go: 'window._pboardLink(' + n + ')', chip: '<button type="button" class="pb-g" data-pb-open onclick="event.stopPropagation(); ' + open + '" title="' + esc(x.kind === 'jira' ? T('JIRA 이슈 창 열기', 'Open the issue') : T('이슈 카드 열기', 'Open the card')) + '">↗</button>' };
+        go += '; window._pboardMark(' + n + ')';
+        return { go: go, chip: '<button type="button" class="pb-g" data-pb-p onclick="event.stopPropagation(); window._pboardLink(' + n + ')" title="' + esc(T('프로젝트 현황의 이 항목으로', 'Show in project status')) + '">P</button>' };
     }
+    window._pboardMark = function (n) { if (_links[n]) markRing(_links[n]); };
     window._pboardLink = function (n) { var x = _links[n]; if (x) return goProj(x); };
     /** 프로젝트별로 — 머리는 누르면 접히는 칩(접은 것은 이 PC 기억). 접은 칩끼리는 한 줄에 나란히 선다 */
     function grouped(cardId, list, projOf, rowHtml, limit) {
@@ -794,31 +798,65 @@
         var fromBoard = stage() === 'mine' || !_ring;
         _ring = { project: bare(project), name: norm(name), idx: idx, who: fromBoard ? S.who : _ring.who, kind: (x && x.kind) || '', id: (x && x.id) || '', gname: (x && x.gname) || '' };
     }
+    // ↩ [2026-12-15 사용자 "돌아가기 버튼이 내용 주변으로 따라다녀야 · 너무 크니 컴팩트하게"] 누른 업무 줄의 이름 바로 뒤에 붙는 작은 줄.
+    //    `↩ 온 화면 · 나머지 화면 ✕`. 스크롤하면 줄을 따라가고, 줄이 화면 밖이면 그쪽 가장자리에 남는다
+    var _from = '', _lastStage = '', _ringTick = 0;
     function paintRing() {
         var el = document.getElementById('pb-ring'), st = stage();
-        if (!_ring || !st) { if (el) el.remove(); return; }
+        if (st !== _lastStage) { _from = st && _lastStage ? _lastStage : ''; _lastStage = st; }
+        if (!_ring || !st || !_from) { if (el) el.remove(); if (_ringTick) { clearInterval(_ringTick); _ringTick = 0; } return; }
         if (window._nav) window._nav.dropChip();
         if (!el) { el = document.createElement('div'); el.id = 'pb-ring'; document.body.appendChild(el); dragRing(el); }
-        var sig = [st, _ring.project, _ring.name, window._currentLang].join('|');
-        if (el.getAttribute('data-sig') === sig) return;
-        el.setAttribute('data-sig', sig);
-        el.innerHTML = '<span class="pb-ring-t" title="' + esc(_ring.name + ' — ' + _ring.project + '\n' + T('끌면 옮겨집니다 · 두 번 누르면 원래 자리', 'Drag to move · double-click to reset')) + '">' + esc(_ring.name) + '</span>'
-            + [['mine', T('상황판', 'Board')], ['proj', T('프로젝트 현황', 'Project status')], ['gantt', T('간트차트', 'Gantt')]].map(function (s) {
-                return '<button type="button" data-ring="' + s[0] + '"' + (s[0] === st ? ' class="on"' : '') + ' onclick="window._pboardRing(\'' + s[0] + '\')" title="' + esc(T('이 업무를 ' + s[1] + '에서 보기', 'Show this task: ' + s[1])) + '">' + esc(s[1]) + '</button>';
-            }).join('<i aria-hidden="true">›</i>')
-            + '<button type="button" class="pb-ring-x" onclick="window._pboardRing(\'\')" title="' + esc(T('닫기', 'Dismiss')) + '">✕</button>';
+        if (!_ringTick) _ringTick = setInterval(followRing, 300);   // 줄이 다시 그려지거나 창이 붙어 자리가 바뀌는 것
+        var sig = [st, _from, _ring.project, _ring.name, window._currentLang].join('|');
+        if (el.getAttribute('data-sig') !== sig) {
+            el.setAttribute('data-sig', sig); el.setAttribute('data-at', st);
+            var S3 = { mine: T('상황판', 'Board'), proj: T('현황', 'Status'), gantt: T('간트', 'Gantt') }, full = { mine: T('상황판', 'the board'), proj: T('프로젝트 현황', 'project status'), gantt: T('간트차트', 'the Gantt') };
+            var rest = ['mine', 'proj', 'gantt'].filter(function (k) { return k !== st && k !== _from; })[0];
+            var b = function (k, back) { return '<button type="button" data-ring="' + k + '"' + (back ? ' class="back"' : '') + ' onclick="window._pboardRing(\'' + k + '\')" title="' + esc(T('「' + _ring.name + '」 을 ' + full[k] + '에서 보기', 'Show “' + _ring.name + '” in ' + full[k])) + '">' + (back ? '↩ ' : '') + esc(S3[k]) + '</button>'; };
+            el.innerHTML = '<span class="pb-ring-g" title="' + esc(T('끌면 옮겨집니다 · 두 번 누르면 원래 자리', 'Drag to move · double-click to reset')) + '">⠿</span>' + b(_from, true) + b(rest)
+                + '<button type="button" class="pb-ring-x" onclick="window._pboardRing(\'\')" title="' + esc(T('닫기', 'Dismiss')) + '">✕</button>';
+        }
         placeRing(el);
     }
-    // 🖱 [2026-12-15 사용자 "가려서 안 보이는 경우가 있음"] 고리 줄은 어디를 잡아도 끌어서 옮긴다 — 자리는 이 PC 기억, 화면 밖으로는 안 나간다
-    var RING_KEY = 'gantt_pb_ring_pos_v1';
+    function followRing() { var el = document.getElementById('pb-ring'); if (el && !el.classList.contains('dragging')) placeRing(el); }
+    var _ringRaf = 0;
+    document.addEventListener('scroll', function () { if (_ring && !_ringRaf) _ringRaf = requestAnimationFrame(function () { _ringRaf = 0; followRing(); }); }, true);
+    window.addEventListener('resize', followRing);
+    /** 같은 화면에서 다른 줄을 누르면 돌아가기 줄도 그 줄로 옮겨 간다(떠 있을 때만) */
+    function markRing(x) { if (!_ring || !document.getElementById('pb-ring')) return; setRing(x.project, x.name, x.idx, x); paintRing(); }
+    /** 상황판에서 그 업무의 줄 — 누른 카드의 것 먼저 */
+    function boardRow(r) {
+        var rows = [].slice.call(document.querySelectorAll('#planner-board-page .pb-row')).filter(function (el) {
+            if (r.kind === 'jira') return el.getAttribute('data-pb-jira') === r.id;
+            var n = el.querySelector('.pb-name'), b = n && n.querySelector('b'); return !!n && norm((b || n).textContent) === r.name; });
+        return rows.filter(function (el) { return el.classList.contains('pb-picked'); })[0] || rows[0] || null;
+    }
+    var _gAt = { ring: null, gd: null, n: 0, i: -1 };   // 간트 줄 번호 — 자리를 잴 때마다 전체를 다시 찾지 않게
+    function anchorRow() {
+        var st = stage();
+        if (st === 'mine') return { row: boardRow(_ring), cell: '.pb-name', box: '#planner-board-page' };
+        if (st === 'proj') return { row: window._projStatus.find(_ring.project, _ring.name), cell: '.pb-name, .pj-tl-name', box: '#planner-board-page' };
+        var gd = window.globalData || [];
+        if (_gAt.ring !== _ring || _gAt.gd !== gd || _gAt.n !== gd.length) _gAt = { ring: _ring, gd: gd, n: gd.length, i: _ring.kind ? linkedRow(_ring) : findRow(_ring.name, _ring.idx) };
+        return { row: _gAt.i > 0 ? document.querySelector('tr[data-row-index="' + _gAt.i + '"]') : null, cell: 'td.wbs-cell', box: '#table-container' };
+    }
+    // 🖱 끌어서 옮기면 '줄에서 떨어진 만큼' 을 기억한다(이 PC) — 다른 줄로 가도 같은 간격으로 따라간다
+    var RING_KEY = 'gantt_pb_ring_off_v1';
+    function ringBase(el) {
+        var w = el.offsetWidth, h = el.offsetHeight, a = anchorRow(), r = a.row && a.row.getBoundingClientRect(), box = document.querySelector(a.box), v = box && box.getBoundingClientRect();
+        if (!r || !r.height || !v || !v.height) return { x: (window.innerWidth - w) / 2, y: window.innerHeight - 64 - h };
+        var c = a.row.querySelector(a.cell) || a.row, cr = c.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(c);
+        var end = rg.getBoundingClientRect().right, inline = end + 8 + w <= cr.right;   // 이름 뒤 빈 자리에 들어가면 그 줄에, 아니면 줄 바로 아래
+        var y = inline ? r.top + (r.height - h) / 2 : r.bottom - 1, x = inline ? end + 8 : Math.max(cr.left, cr.right - w);
+        return { x: Math.max(v.left + 4, Math.min(x, v.right - w - 4)), y: Math.max(v.top + 4, Math.min(y, v.bottom - h - 4)) };
+    }
     function placeRing(el) {
-        var p = readJson(RING_KEY, null);
-        if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') { el.style.left = el.style.top = el.style.bottom = el.style.transform = ''; return; }
         var m = 4, w = el.offsetWidth, h = el.offsetHeight, bar = document.getElementById('modal-taskbar'), br = bar && bar.getBoundingClientRect();
         var floor = br && br.height && br.top > window.innerHeight / 2 ? Math.min(window.innerHeight, br.top) : window.innerHeight;   // 하단 작업표시줄 밑으로 들어가면 다시 못 잡는다
-        el.style.transform = 'none'; el.style.bottom = 'auto';
-        el.style.left = Math.max(m, Math.min(p.x, window.innerWidth - w - m)) + 'px';
-        el.style.top = Math.max(m, Math.min(p.y, floor - h - m)) + 'px';
+        var p = ringBase(el), off = readJson(RING_KEY, null) || {};
+        el.style.left = Math.round(Math.max(m, Math.min(p.x + (+off.dx || 0), window.innerWidth - w - m))) + 'px';
+        el.style.top = Math.round(Math.max(m, Math.min(p.y + (+off.dy || 0), floor - h - m))) + 'px';
     }
     function dragRing(el) {
         var d = null, moved = false;
@@ -826,7 +864,7 @@
             moved = false;
             if (e.button) return;
             var r = el.getBoundingClientRect();
-            d = { x: e.clientX, y: e.clientY, l: r.left, t: r.top };
+            d = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, base: ringBase(el) };
             // 문서에서 받는다 — 빨리 끌면 첫 움직임에 이미 줄 밖이다
             document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
         });
@@ -836,12 +874,12 @@
                 if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 5) return;   // 살짝 흔들린 것은 누르기
                 moved = true; el.classList.add('dragging');
             }
-            writeJson(RING_KEY, { x: d.l + e.clientX - d.x, y: d.t + e.clientY - d.y });
+            writeJson(RING_KEY, { dx: d.l + e.clientX - d.x - d.base.x, dy: d.t + e.clientY - d.y - d.base.y });
             placeRing(el);
         };
         var end = function () {
             document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
-            if (d && moved) { var r = el.getBoundingClientRect(); writeJson(RING_KEY, { x: r.left, y: r.top }); }
+            if (d && moved) { var r = el.getBoundingClientRect(); writeJson(RING_KEY, { dx: r.left - d.base.x, dy: r.top - d.base.y }); }
             d = null; el.classList.remove('dragging');
         };
         el.addEventListener('click', function (e) { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);   // 끌고 놓은 것은 누르기가 아니다
@@ -850,7 +888,6 @@
             try { localStorage.removeItem(RING_KEY); } catch (x) { /* 무시 */ }
             placeRing(el);
         });
-        window.addEventListener('resize', function () { if (el.isConnected) placeRing(el); });
     }
     window._pboardRing = function (to) {
         if (!to || !_ring) { _ring = null; paintRing(); return; }
@@ -891,11 +928,7 @@
         if (r.who !== S.who) window._pboardSetWho(r.who);
         window.switchTab('planner');
         if (window._uiBlink) window._uiBlink(function () {
-            if (stage() !== 'mine') return null;
-            var rows = [].slice.call(document.querySelectorAll('#planner-board-page .pb-row')).filter(function (el) {
-                if (r.kind === 'jira') return el.getAttribute('data-pb-jira') === r.id;
-                var n = el.querySelector('.pb-name'), b = n && n.querySelector('b'); return !!n && norm((b || n).textContent) === r.name; });
-            return rows.filter(function (el) { return el.classList.contains('pb-picked'); })[0] || rows[0] || null;
+            return stage() === 'mine' ? boardRow(r) : null;
         }, { waitMs: 20000 });
     }
     window._pboardGo = function (n) { var x = _rows[n]; if (x) return openTask(x.project, x.name, x.idx); };
@@ -915,9 +948,10 @@
     }
     function sameTask(a, b) { return a === b || (a.project === b.project && a.idx === b.idx && a.name === b.name); }
     function showTask(cardId, x) {
-        var list = inOrder(cardId), at = list.findIndex(function (y) { return sameTask(x, y); }), t = LISTS[cardId] || ['', ''];
+        markRing(x);
+        var mine = _picked, list = inOrder(cardId), at = list.findIndex(function (y) { return sameTask(x, y); }), t = LISTS[cardId] || ['', ''];
         window._projDetail.open(x, { owner: 'mine', status: true, project: x.project, ci: x.ci, meta: x.roles, members3: x.members3, lane: T(t[0], t[1]), at: at, count: list.length,
-            onClose: function () { _picked = ''; markPicked(); },
+            onClose: function () { if (_picked === mine) { _picked = ''; markPicked(); } },   // 다른 줄을 눌러 닫힌 것이면 그 줄의 표시는 둔다
             act: function (a) {
                 if (a === 'status') return goProj(x);
                 if (a === 'gantt') return openTask(x.project, x.name, x.idx);
@@ -1004,6 +1038,9 @@
         if (!row) return;
         _picked = rowKey(row);
         setTimeout(markPicked, 0);   // 누른 일이 다시 그린 뒤에
+        // 창이 붙어 좁아지며 카드가 다시 배열되면 누른 줄이 화면 밖으로 밀린다 — 따라간다
+        var page = document.getElementById('planner-board-page'), w0 = page ? page.clientWidth : 0;
+        setTimeout(function () { var el = page && page.clientWidth !== w0 && page.querySelector('.pb-row.pb-picked'); if (el) el.scrollIntoView({ block: 'nearest' }); }, 250);
     }, true);
     window._pboardNoteAlarm = function (n) {
         var x = _notes[n]; if (!x) return;
@@ -1338,6 +1375,10 @@
                 return openTask(x.project, x.name, x.idx);   // 업무는 간트로(순환 고리), 노트는 `N`
             },
             note: noteFirst,
+            mark: function (x) {
+                var c = x.kind === 'card' ? (S.cards || []).filter(function (k) { return k.id === x.cardId; })[0] : null;
+                markRing({ project: x.project, name: x.name, idx: x.idx, kind: x.kind === 'card' || x.kind === 'jira' ? x.kind : '', id: x.cardId || x.issue || '', gname: ((c && c.lastTask) || {})[x.project] || '' });
+            },
             gantt: function (x) { return openTask(x.project, x.name, x.idx); }
         };
     }

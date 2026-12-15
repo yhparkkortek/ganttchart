@@ -118,7 +118,15 @@ f.onload = async function () {
     chk(D.querySelectorAll('.pj-item.pj-cur').length === 1 && items('decide')[0].classList.contains('pj-cur') && D.querySelectorAll('.pj-tl-mk.pj-cur').length === 1, '누른 줄과 막대의 점에 표시');
     chk(/메일 원문/.test(txt()) && /보낸이@/.test(txt()) && /받는이@/.test(txt()) && /핵심 A/.test(txt()) && /할 일 B/.test(txt()) && /전문 m1 <b>태그<\/b>/.test($('pjd-mailbody').textContent) && !$('pjd-mailbody').querySelector('b') && /도면\.pdf/.test($('pjd-att').textContent), '메일 업무 — 핵심·할 일·보낸/받는 사람·전문(글자 그대로)·첨부');
     chk(/HW · 김회로/.test(txt()) && /PROTO B|ES\(E3\)/.test(txt()), '담당·위치 — ' + [].map.call($('pjd-body').querySelectorAll('.pjd-name + dl dd'), function (d) { return d.textContent; }).join(' / '));
+    // 받는 사람·첨부가 많으면 한 줄만
+    var cc = [], at9 = []; for (var c9 = 0; c9 < 12; c9++) { cc.push("'홍길동" + c9 + ", 매니저' <user" + c9 + '@b.test>'); at9.push({ name: '첨부파일 이름이 조금 긴 도면 ' + c9 + '.pdf', size: 2048 }); }
+    var fb0 = W._mbFullBody; d1._mailRaw.cc = cc.join(','); W._mbFullBody = function (mr) { return Promise.resolve({ body: '전문 m1 <b>태그</b>', source: 'nas', nas: { attachments: at9 } }); };
+    items('decide')[0].click(); await sleep(200);
+    var ones = function () { return [].slice.call(D.querySelectorAll('#pjd-body .pjd-one')); }, ccR = ones()[1], atR = ones()[2], more = function (o) { return o.querySelector('.pjd-more'); };
+    chk(ones()[0].offsetHeight < 24 && more(ones()[0]).style.display === 'none' && ccR.offsetHeight < 24 && more(ccR).textContent === '모두 12명' && more(ccR).title.split('\n').length === 12 && /홍길동11, 매니저/.test(more(ccR).title), '참조 12명도 한 줄 — ' + ccR.offsetHeight + 'px ' + more(ccR).textContent);
+    chk(atR.offsetHeight < 32 && /^외 \d+개$/.test(more(atR).textContent) && /도면 11\.pdf/.test(more(atR).title) && R(more(atR)).right <= R($('pjd-box')).right, '첨부 12개도 한 줄 — ' + atR.offsetHeight + 'px ' + more(atR).textContent);
     if (SHOT === 'detail') { document.getElementById('out').style.display = 'none'; return; }
+    more(ccR).click(); more(atR).click(); chk(ccR.offsetHeight > 30 && atR.offsetHeight > 60 && more(atR).textContent === '접기', '단추를 누르면 펼침'); more(ccR).click(); chk(ccR.offsetHeight < 24, '다시 접음'); W._mbFullBody = fb0;
     chk(btn('prev').disabled && !btn('next').disabled && /1 \/ 5/.test($('pjd-bar').textContent), '첫 업무 — 앞 단추 꺼짐, 1 / 5');
     btn('next').click(); await sleep(80);
     chk(/2 \/ 5/.test($('pjd-bar').textContent) && items('decide')[1].classList.contains('pj-cur') && D.querySelectorAll('#pjd-box').length === 1, '다음 = 같은 창의 내용만 바뀜');

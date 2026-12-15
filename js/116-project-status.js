@@ -618,6 +618,7 @@
         var p = (_ctx.projects || []).filter(function (q) { return q.project === v.name; })[0] || {}, rows = rowsIn(l);
         var at = rows.findIndex(function (r) { return sameRow(r, x); });
         _cur = { name: v.name, lane: l ? l.k : '', x: x };
+        if (_ctx.mark) _ctx.mark(ref(x, v.name));
         window._projDetail.open(x, { owner: 'proj', project: v.name, ci: (p.digest || {}).ci, meta: p.meta, members3: p.members3, lane: l ? l.t : '', at: at, count: rows.length,
             onClose: function () { _cur = null; syncHot(false); },
             act: function (a) {
@@ -646,6 +647,7 @@
         }
         if (window._projDetail) window._projDetail.close();   // 카드·JIRA·노트 창이 같은 자리에 열린다
         _ctx.go(x);
+        if (_ctx.mark && (x.kind === 'card' || x.kind === 'jira')) _ctx.mark(x);
     };
     window._pjNote = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.note(x); };
     function locate(v, name) {

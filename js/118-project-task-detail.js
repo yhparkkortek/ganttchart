@@ -35,10 +35,29 @@
     }
     function block(title, text, cls) { return text ? '<div class="pjd-sec ' + (cls || '') + '"><h4>' + esc(title) + '</h4><div class="pjd-text">' + esc(text) + '</div></div>' : ''; }
     function chip(st) { return st ? (window._ganttStatusChipHtml ? window._ganttStatusChipHtml(st) : esc(st)) : ''; }
+    // ➖ [2026-12-15 사용자 "받는 사람·참조·첨부가 많으면 공간을 많이 차지 — 1행만, 나머지는 말풍선"] 한 줄만 보이고, 넘치면 끝에 개수 단추(말풍선 = 전체, 누르면 펼침)
+    function people(v) { return (String(v || '').match(/(?:"[^"]*"|'[^']*'|<[^>]*>|[^,;])+/g) || []).map(function (s) { return s.trim(); }).filter(Boolean); }
+    function oneRow(kind, inner, tip) { return '<div class="pjd-one" data-k="' + kind + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : '') + '>' + inner + '<button type="button" class="pjd-more" style="display:none;" onclick="window._projDetail.unfold(this)"></button></div>'; }
+    function whoRow(v) { var l = people(v); return oneRow('who', '<span class="pjd-one-t">' + esc(l.join(', ')) + '</span>', l.join('\n')); }
+    function foldRows() {
+        [].forEach.call(document.querySelectorAll('#pjd-body .pjd-one'), function (o) {
+            var t = o.firstElementChild, b = o.lastElementChild, isOpenRow = o.classList.contains('open');
+            if (isOpenRow) { b.style.display = ''; b.textContent = T('접기', 'Fold'); b.title = ''; return; }
+            b.style.display = 'none';
+            if (t.style.display === 'none' || t.scrollWidth <= t.clientWidth + 1) { t.title = ''; return; }
+            b.style.display = '';
+            if (o.getAttribute('data-k') === 'who') {
+                var tip = o.getAttribute('data-tip'); t.title = b.title = tip; b.textContent = T('모두 ' + tip.split('\n').length + '명', 'All ' + tip.split('\n').length);
+            } else {
+                var edge = t.getBoundingClientRect().right, hid = [].filter.call(t.children, function (c) { return c.getBoundingClientRect().right > edge + 1; });
+                b.title = hid.map(function (c) { return c.textContent.trim(); }).join('\n'); b.textContent = T('외 ' + hid.length + '개', '+' + hid.length);
+            }
+        });
+    }
+    var _ro = null;
     function isApproval(mr) { return !!(mr && (mr.approval || /^apv_/.test(String(mr.key || '')))); }
 
     function open(x, info) {
-        var first = !isOpen();
         _x = x; _info = info; var gen = ++_gen;
         var m = build(), row = x.row || [], ci = info.ci || {}, mr = row._mailRaw || null;
         var content = ci.content >= 0 ? String(row[ci.content] || '').trim() : '';
@@ -62,8 +81,8 @@
         if (mr) {
             h += '<div class="pjd-sec pjd-mail"><h4>' + (isApproval(mr) ? '📋 ' + esc(T('결재 문서', 'Approval document')) : '📧 ' + esc(T('메일 원문', 'Mail'))) + ' <span id="pjd-src" class="pjd-sub"></span>'
                 + '<button type="button" data-pjd="mail" onclick="window._projDetail.act(\'mail\')" title="' + esc(T('번역 · 아웃룩으로 열기 · 그룹웨어 문서 열기', 'Translate, open in Outlook or groupware')) + '">' + esc(T('원문 창 (번역·아웃룩)', 'Mail window')) + '</button></h4><dl class="pjd-facts">'
-                + [[T('제목', 'Subject'), mr.subject], [T('보낸 사람', 'From'), mr.sender], [T('받는 사람', 'To'), mr.to], [T('참조', 'Cc'), mr.cc], [T('날짜', 'Date'), mr.date]].filter(function (f) { return f[1]; }).map(function (f) { return '<dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('')
-                + '</dl><div id="pjd-att" style="display:none;"></div><div id="pjd-mailbody" class="pjd-text"></div></div>';
+                + [[T('제목', 'Subject'), mr.subject], [T('보낸 사람', 'From'), mr.sender], [T('받는 사람', 'To'), mr.to, 1], [T('참조', 'Cc'), mr.cc, 1], [T('날짜', 'Date'), mr.date]].filter(function (f) { return f[1]; }).map(function (f) { return '<dt>' + esc(f[0]) + '</dt><dd>' + (f[2] ? whoRow(f[1]) : esc(f[1])) + '</dd>'; }).join('')
+                + '</dl>' + oneRow('att', '<div id="pjd-att" style="display:none;"></div>') + '<div id="pjd-mailbody" class="pjd-text"></div></div>';
         } else {
             if (c.isMail) h += '<div class="pjd-sec pjd-none">' + esc(T('메일에서 온 업무지만 원문이 이 프로젝트 파일에 남아 있지 않습니다.', 'This came from a mail, but the original is not stored here.')) + (c.source ? '<br>' + esc(c.source) : '') + '</div>';
             var sibs = x.sibs || [], at = sibs.findIndex(function (s) { return s.idx === x.idx; });
@@ -77,14 +96,16 @@
         $('pjd-body').innerHTML = h; $('pjd-body').scrollTop = 0;
         if (mr) loadMail(mr, gen);
         m.style.display = 'block';
-        if (first && window.bringModalToFront) window.bringModalToFront('pjd-modal');
-        // 창이 붙으면 페이지가 좁아지며 다시 배열된다 — 누른 줄이 화면 밖으로 밀리면 따라간다
-        if (first) setTimeout(function () { var el = document.querySelector('#planner-board-page .pj-item.pj-cur, #planner-board-page .pb-row.pb-picked'); if (el && isOpen()) el.scrollIntoView({ block: 'nearest' }); }, 150);
+        foldRows();
+        if (!_ro && window.ResizeObserver) { _ro = new ResizeObserver(foldRows); _ro.observe($('pjd-body')); }
+        if (window.bringModalToFront) window.bringModalToFront('pjd-modal');
     }
     async function loadMail(mr, gen) {
         var body = $('pjd-mailbody'), att = $('pjd-att'), src = $('pjd-src');
         body.textContent = mr.body2000 || T('(본문이 비어 있습니다)', '(empty)');
         if ((mr.attachments || []).length && window._mailRawRenderAtts) window._mailRawRenderAtts(mr.attachments, null, att);
+        att.onclick = function (e) { if (e.target.closest('#mailraw-inline-more')) att.parentNode.classList.add('open'); setTimeout(foldRows, 0); };   // '본문 그림 N개' 를 펴면 줄도 편다
+        foldRows();
         if (isApproval(mr) || !window._mbFullBody) return;
         src.textContent = T('전문 불러오는 중…', 'Loading full text…');
         var r = null;
@@ -93,6 +114,7 @@
         src.textContent = r && r.source !== 'preview' ? '' : String(mr.body2000 || '').length >= 1900 ? T('앞부분만 — 보관된 원본을 못 읽었습니다', 'Preview only — could not read the original') : '';
         if (r && r.body) body.textContent = r.body;
         if (r && r.nas && window._mailRawRenderAtts) window._mailRawRenderAtts(r.nas.attachments || [], mr.fileName, att);
+        foldRows();
     }
     function isOpen() { var m = $('pjd-modal'); return !!m && m.style.display !== 'none'; }
     function close() {
@@ -111,7 +133,7 @@
             return { path: up.slice(0, lv).filter(Boolean), sibs: same };
         };
     }
-    window._projDetail = { open: open, close: close, isOpen: isOpen, owner: function () { return _info ? _info.owner : ''; }, walker: walker, act: function (a) {
+    window._projDetail = { open: open, close: close, isOpen: isOpen, owner: function () { return _info ? _info.owner : ''; }, walker: walker, unfold: function (b) { b.parentNode.classList.toggle('open'); foldRows(); }, act: function (a) {
         if (!_x) return;
         if (a === 'mail') { if (window.showMailRawModal) window.showMailRawModal(_x.row._mailRaw); return; }
         _info.act(a);

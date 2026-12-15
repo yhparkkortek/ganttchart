@@ -21,32 +21,33 @@ try {
     for (let i = 0; i < 700 && (await send('Runtime.evaluate', { expression: "document.getElementById('out') && document.getElementById('out').style.display", returnByValue: true })).result.value !== 'none'; i++) await sleep(300);
     const box = () => ev("(function(){var r=D.getElementById('pb-ring').getBoundingClientRect(); return {l:Math.round(r.left),t:Math.round(r.top),w:r.width,h:r.height,b:Math.round(r.bottom),r:Math.round(r.right)};})()");
     const of = async (s) => { const r = await ev(`(function(){var r=D.querySelector('#pb-ring ${s}').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2];})()`); return { x: r[0], y: r[1] }; };
-    const on = () => ev("(D.querySelector('#pb-ring button.on')||{getAttribute:function(){return ''}}).getAttribute('data-ring')");
+    const on = () => ev("(D.getElementById('pb-ring')||{getAttribute:function(){return ''}}).getAttribute('data-at')");
     const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...o });
     const drag = async (s, dx, dy) => { const p = await of(s); await mouse('mousePressed', p.x, p.y); for (let i = 1; i <= 4; i++) { await mouse('mouseMoved', p.x + dx * i / 4, p.y + dy * i / 4); await sleep(12); } await mouse('mouseReleased', p.x + dx, p.y + dy); await sleep(400); };
     await sleep(1500);
-    await ev("(function(){var o=D.getElementById('calendar-bg-overlay'); if(o) o.style.display='none'; W.localStorage.removeItem('gantt_pb_ring_pos_v1');})()");   // 앞 시험이 띄워 둔 달력 배경
+    await ev("(function(){var o=D.getElementById('calendar-bg-overlay'); if(o) o.style.display='none'; W.localStorage.removeItem('gantt_pb_ring_off_v1');})()");   // 앞 시험이 띄워 둔 달력 배경
     const a = await box(), st = await on();
-    await drag('.pb-ring-t', -150, -200);
+    await drag('.pb-ring-g', -150, -200);
     let b = await box();
-    chk(Math.abs(b.l - a.l + 150) <= 2 && Math.abs(b.t - a.t + 200) <= 2, `이름을 잡고 끌면 그만큼 옮겨짐 — ${a.l},${a.t} → ${b.l},${b.t}`);
+    chk(Math.abs(b.l - a.l + 150) <= 2 && Math.abs(b.t - a.t + 200) <= 2, `손잡이를 잡고 끌면 그만큼 옮겨짐 — ${a.l},${a.t} → ${b.l},${b.t}`);
     await drag('[data-ring="mine"]', 80, 40);
     let c = await box();
     chk(Math.abs(c.l - b.l - 80) <= 2 && await on() === st, '버튼을 잡고 끌어도 옮겨지기만 하고 화면은 안 바뀜 — ' + await on());
-    const vp = await ev('[W.innerWidth, W.innerHeight]'), g = await of('.pb-ring-t');
-    await drag('.pb-ring-t', vp[0] - 4 - g.x, vp[1] - 4 - g.y);
+    const vp = await ev('[W.innerWidth, W.innerHeight]'), g = await of('.pb-ring-g');
+    await drag('.pb-ring-g', vp[0] - 4 - g.x, vp[1] - 4 - g.y);
     c = await box();
     const tb = await ev("Math.round(D.getElementById('modal-taskbar').getBoundingClientRect().top)");
     chk(c.r === vp[0] - 4 && Math.abs(c.b - tb + 4) <= 1, `화면 밖·하단 작업표시줄 밑으로 안 들어감 — 오른쪽 ${c.r}/${vp[0]} 아래 ${c.b}/${tb}`);
-    await drag('.pb-ring-t', -500, -300); b = await box();
+    await drag('.pb-ring-g', -500, -300); b = await box();
     const p = await of('[data-ring="mine"]'); await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y); await sleep(1500);
     c = await box();
-    chk(await on() === 'mine' && c.t === b.t && c.l === b.l, '그냥 누르면 그 화면으로, 옮긴 자리는 그대로 — ' + await on());
+    chk(await on() === 'mine', '그냥 누르면 그 화면으로 — ' + await on());
     chk(b.t !== a.t, '되돌리기 전엔 옮긴 자리');
-    const q = await of('.pb-ring-t');
+    const q = await of('.pb-ring-g');
     for (const n of [1, 2]) { await mouse('mousePressed', q.x, q.y, { clickCount: n }); await mouse('mouseReleased', q.x, q.y, { clickCount: n }); }
     await sleep(300); c = await box();
-    chk(c.t === a.t && !(await ev("W.localStorage.getItem('gantt_pb_ring_pos_v1')")), '두 번 누르면 원래 자리 — ' + c.t + '/' + a.t);
+    const nr = await ev("(function(){var r=D.querySelector('#planner-board-page .pb-row.pb-picked, #planner-board-page .pb-row.ui-picked'); r=r&&r.getBoundingClientRect(); return r?[Math.round(r.top),Math.round(r.bottom)]:[0,0];})()");
+    chk(c.t >= nr[0] - 2 && c.t <= nr[1] + 2 && !(await ev("W.localStorage.getItem('gantt_pb_ring_off_v1')")), '두 번 누르면 원래 자리(그 업무 줄 옆) — ' + c.t + ' / 줄 ' + nr);
     ws.close();
 } catch (e) { fail++; console.log('FAIL 예외 ' + (e.stack || e)); }
 console.log(pass + '/' + (pass + fail));
