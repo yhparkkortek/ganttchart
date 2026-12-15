@@ -76,6 +76,7 @@ def follow(a, asked, used):
             q = s.format(v)
             key = q if '{0}' in s else q + ' ← ' + re.sub(r'\s+', ' ', head)[:60]
             if key in asked or WRITE.search(q): continue
+            if '{0}' in s and any(set(q.split()) <= set(x.split()) for x in asked if v in x): continue      # 말 하나만 더 붙은 같은 질문
             cands.append((used.get(kind, 0), used.get(s, 0), kind, s, q, key))
     return min(cands)[2:] if cands else None
 

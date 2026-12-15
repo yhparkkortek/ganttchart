@@ -1692,7 +1692,12 @@
                  + (parsed.overdue ? T(' · 프로젝트 ', ' · ') + Object.keys(rows.reduce(function (o, x) { o[x.src.label] = 1; return o; }, {})).length + T('개', ' projects') : '')];
         if (!rows.length && parsed.overdue) L.push('', T('계획일이 지났는데 실적이 빈 마일스톤이 없습니다.', 'None.'));
         else if (!rows.length) L.push('', r ? T('그 기간에 계획된 마일스톤이 없습니다.', 'No milestones in that period.') : T('앞으로 남은 계획 마일스톤이 없습니다.', 'No upcoming milestones.'));
-        else {
+        // [2026-12-15 실측] "ZITRO 다음 마일스톤" 0건 — 6개 모두 기획 시작 뒤 날짜가 빈 것인데 말하지 않았다
+        if (!rows.length && !r && !parsed.overdue) {
+            var blk = srcs.map(function (src) { var MS = window.DOC_MILESTONES || [], lastI = -1, ms = src.ms || (src.open && window._dgCollect && (window._dgCollect() || {}).milestones) || { plan: {}, actual: {} }; MS.forEach(function (m, i) { if ((ms.plan || {})[m.stage]) lastI = i; }); var n = MS.length - 1 - lastI; return n > 0 ? '- ' + cell(src.file || src.label) + ': ' + (lastI < 0 ? T('계획 날짜가 하나도 없음', 'no plan dates') : T(MS[lastI].label + '(' + ms.plan[MS[lastI].stage] + ') 뒤 ' + n + '단계의 계획 날짜가 비어 있음', n + ' later stages blank')) : ''; }).filter(Boolean);
+            if (blk.length) L.push('', T('까닭 — 날짜가 안 적힌 프로젝트:', 'Why:'), blk.slice(0, 10).join('\n'), T('프로젝트 개요 ▸ 마일스톤에 계획을 적으면 여기 나옵니다.', 'Fill plans in Overview ▸ Milestones.'));
+        }
+        if (rows.length) {
             L.push('', '| ' + T('프로젝트', 'Project') + ' | ' + T('단계', 'Stage') + ' | ' + T('날짜', 'Date') + ' | D-day | ' + T('계획 / 실적', 'Plan / Actual') + ' |', '|---|---|---|---|---|');
             rows.slice(0, 60).forEach(function (x) {
                 var dd = Math.round((x.ts - today) / DAY);
