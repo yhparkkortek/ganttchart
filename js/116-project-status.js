@@ -17,6 +17,7 @@
         factDays: 14,                     // '이번 주' 일 때 노트·메일에서 읽는 날 수
         mailKeepDays: 120,                // 훑을 때 남기는 메일 업무의 날 수
         top: 3,                           // 세 칸마다 보이는 개수
+        recentDays: 30,                   // '주의'·결정·지연은 마감이 이 안(과 앞으로)인 것만 — 오래 쌓인 것은 '이전 N'
         aiFacts: 10,                      // AI 에 주는 프로젝트당 사실 수
         aiKey: 'gantt_pstatus_ai_v1',
         modeKey: 'gantt_pj_mode_v1',      // 일정 막대(기본) / 카드
@@ -118,9 +119,15 @@
         var left = next ? (dg.open || []).filter(function (x) { return x.end <= Math.max(next.at, next.end); }).sort(function (a, b) { return a.end - b.end; }) : [];
         var mail = (dg.mail || []).filter(function (x) { return x.start >= win.from && x.start <= win.to; }).sort(function (a, b) { return b.start - a.start; });
         var nextNotes = notes.filter(function (n) { return n.next; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+        // 🟡 [2026-12-15 사용자 "좁혀줘" — 실제 31개 중 29개가 '주의'라 구분이 안 됨] 최근 것만 급한 것으로. 날짜 없는 카드는 지금 상태라 최근
+        var cut = t0 - P.recentDays * DAY, recent = function (x) { return !x.end || x.end >= cut; };
+        var oldDecide = decide.length, oldLate = late.length;
+        decide = decide.filter(recent).sort(function (a, b) { return (b.end || Infinity) - (a.end || Infinity) || 0; });
+        late = late.filter(recent);
+        oldDecide -= decide.length; oldLate -= late.length;
         // 상태등 — 막힌 것이 있으면 단계 날짜와 상관없이 빨강, 다음 단계를 모르면 '판단 못 함'
         var lamp = blocked.length ? 'red' : !next ? 'none' : (late.length || decide.length) ? 'yellow' : 'green';
-        return { name: name, ms: dg.ms || [], next: next, dleft: next ? Math.round((next.at - t0) / DAY) : null, lamp: lamp, blocked: blocked, decide: decide, late: late, left: left, mail: mail, nextNotes: nextNotes };
+        return { name: name, ms: dg.ms || [], next: next, dleft: next ? Math.round((next.at - t0) / DAY) : null, lamp: lamp, blocked: blocked, decide: decide, late: late, oldDecide: oldDecide, oldLate: oldLate, left: left, mail: mail, nextNotes: nextNotes };
     }
     var LAMP = { red: ['막힘 있음', 'Blocked', 0], yellow: ['주의', 'Watch', 1], green: ['순조', 'On track', 2], none: ['판단 못 함', 'Unknown', 3] };
 
@@ -253,8 +260,9 @@
             return '<div>' + esc(l.t) + ' ' + l.refs.map(function (r, j) { return '<button type="button" class="pj-ref" onclick="window._pjGo(' + target(r) + ')" title="' + esc(r.name) + '">' + esc(T('근거', 'src')) + (l.refs.length > 1 ? j + 1 : '') + '</button>'; }).join('') + '</div>';
         }).join('') + '<div class="pj-ai-at">' + esc(T('AI 요약 · ', 'AI · ') + when(Date.parse(sum.at))) + '</div></div>';
         h += '<div class="pj-counts">'
-            + [[T('막힘', 'Blocked'), v.blocked.length, 'red'], [T('결정 필요', 'Decide'), v.decide.length, 'violet'], [T('지연', 'Late'), v.late.length, 'red'], [T('단계까지 남은 일', 'Left'), v.next ? v.left.length : '–', '']]
-                .map(function (c) { return '<span class="pj-n' + (c[1] > 0 && c[2] ? ' pj-n-' + c[2] : '') + '">' + esc(c[0]) + ' <b>' + c[1] + '</b></span>'; }).join('')
+            + [[T('막힘', 'Blocked'), v.blocked.length, 'red'], [T('결정 필요', 'Decide'), v.decide.length, 'violet', v.oldDecide], [T('지연', 'Late'), v.late.length, 'red', v.oldLate], [T('단계까지 남은 일', 'Left'), v.next ? v.left.length : '–', '']]
+                .map(function (c) { return '<span class="pj-n' + (c[1] > 0 && c[2] ? ' pj-n-' + c[2] : '') + '">' + esc(c[0]) + ' <b>' + c[1] + '</b>'
+                    + (c[3] ? '<span class="pj-old" title="' + esc(T('마감이 ' + P.recentDays + '일 넘게 지난 것 — 상태등에는 안 셉니다', 'Older than ' + P.recentDays + ' days — not counted')) + '"> ' + esc(T('(이전 ' + c[3] + ')', '(+' + c[3] + ' older)')) + '</span>' : '') + '</span>'; }).join('')
             + '<button type="button" class="pj-ref pj-ai-btn" onclick="window._pjAi(' + target({ project: v.name }) + ')"' + (_ai.busy ? ' disabled' : '') + ' title="' + esc(T('누를 때 이 프로젝트만 AI 로 1~2문장 요약합니다', 'Summarize this project only')) + '">✨ '
             + esc(_ai.busy === v.name ? T('요약하는 중…', 'Working…') : sum ? T('다시 요약', 'Refresh') : T('AI 요약', 'AI summary')) + '</button>'
             + '</div>';
@@ -334,7 +342,7 @@
             return groupHead(g, by) + (folded(g, by) ? [] : g.list).map(function (v) {
                 return barRow(v, ax, by) + (_open[v.name] ? '<div class="pj-tl-detail">' + card(v, list.indexOf(v), ai, by) + '</div>' : '');
             }).join('');
-        }).join('') + '<div class="pj-note">' + esc(T('점: 빨강 막힘 · 노랑 지연·결정 · 초록 순조 · 회색 판단 못 함. 채운 마름모는 지난 단계, 세로줄은 오늘.', 'Dot = status. Filled diamond = past stage.')) + '</div></div>';
+        }).join('') + '<div class="pj-note">' + esc(T('점: 빨강 막힘 · 노랑 지연·결정(최근 ' + P.recentDays + '일) · 초록 순조 · 회색 판단 못 함. 채운 마름모는 지난 단계, 세로줄은 오늘.', 'Dot = status (late/decide within ' + P.recentDays + ' days). Filled diamond = past stage.')) + '</div></div>';
     }
     // 🏷 [2026-12-15 사용자 "칩 버튼 모양 + 색 구분"] 묶음 머리 = 색 칩(같은 이름은 늘 같은 색 — 이슈 카드와 같은 팔레트). 누르면 접힘
     function groupKey(by, name) { return by + '|' + name; }
@@ -369,7 +377,7 @@
                 return '<button type="button" class="' + (_mode === m[0] ? 'on' : '') + '" data-mode="' + m[0] + '" onclick="window._pjMode(\'' + m[0] + '\')">' + esc(m[1]) + '</button>';
             }).join('') + '</span>'
             + '</div>'
-            + '<div class="pj-note">' + esc(T('우리 팀 진행 중 프로젝트' + (ctx.person ? ' 중 ' + ctx.person + ' 참여' : ' 전부') + ' ' + list.length + '개. 숫자·상태등은 지금 기준(규칙), 메일·노트는 ' + md(win.from) + '~' + md(win.to) + ' 것, 이슈 카드는 내 것만.', list.length + ' team projects. Mail/notes: ' + md(win.from) + '~' + md(win.to)))
+            + '<div class="pj-note">' + esc(T('우리 팀 진행 중 프로젝트' + (ctx.person ? ' 중 ' + ctx.person + ' 참여' : ' 전부') + ' ' + list.length + '개. 결정·지연은 마감이 최근 ' + P.recentDays + '일 안(과 앞으로)인 것, 메일·노트는 ' + md(win.from) + '~' + md(win.to) + ' 것, 이슈 카드는 내 것만.', list.length + ' team projects. Mail/notes: ' + md(win.from) + '~' + md(win.to)))
             + (_notes.busy ? ' · ' + esc(T('팀 노트 읽는 중…', 'reading notes…')) : '') + (_notes.err ? ' · ⚠️ ' + esc(T('노트를 못 읽음: ', 'notes: ') + _notes.err) : '') + '</div>';
         var body = !ctx.ready ? '<div class="pb-empty">' + esc(T('프로젝트를 읽는 중…', 'Loading…') + (ctx.progress ? ' ' + ctx.progress : '')) + '</div>'
             : !list.length ? '<div class="pb-empty">' + esc(T('보여 줄 프로젝트가 없습니다.', 'No projects.')) + '</div>'
