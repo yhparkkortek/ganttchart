@@ -77,20 +77,30 @@
                 cands.push({ pts: p.pts, b: b, k: key(b), L: L });
             });
         });
-        if (!cands.length) return null;
-        var near = function (b, c, t) { return Math.abs(b[0] - c[0]) <= t && Math.abs(b[1] - c[1]) <= t && Math.abs(b[2] - c[2]) <= t && Math.abs(b[3] - c[3]) <= t; };
+        // 동박 조각 중심(최대 2만 개) — 판 테두리는 "동박을 거의 다 감싸는 가장 작은 닫힌 선"이다.
+        //   ⚠️ (2026-12-15 실측) "동박 범위와 맞는 것 중 가장 큰 것" 은 MAPLE·PARAN 에서 4×4 mm 짜리 작은 사각형을 골랐다.
+        var pts = [], all = 0;
+        ls.forEach(function (L) { if (L.copper) all += L.prims.length; });
+        var stp = Math.max(1, Math.floor(all / 20000));
+        ls.forEach(function (L) { if (!L.copper) return; for (var i = 0; i < L.prims.length; i += stp) { var p = L.prims[i]; if (p.x != null) pts.push([p.x, p.y]); else if (p.pts && p.pts.length) pts.push(p.pts[0]); } });
+        if (pts.length < 3) return null;
+        var inside = function (b) { var n = 0; pts.forEach(function (q) { if (q[0] >= b[0] - 0.3 && q[0] <= b[2] + 0.3 && q[1] >= b[1] - 0.3 && q[1] <= b[3] + 0.3) n++; }); return n / pts.length; };
         var area = function (c) { return (c.b[2] - c.b[0]) * (c.b[3] - c.b[1]); };
-        var cu = ls.filter(function (L) { return L.copper && L.bbox; });
-        var hit = cands.filter(function (c) { return cu.some(function (L) { return near(c.b, L.bbox, 0.6); }); });
-        if (!hit.length) {
-            var cnt = {}; cands.forEach(function (c) { (cnt[c.k] = cnt[c.k] || {}).n = ((cnt[c.k] || {}).n || 0); cnt[c.k][c.L.name] = 1; });
-            hit = cands.filter(function (c) { return Object.keys(cnt[c.k]).length - 1 >= 2; });
+        var seenK = {}, ok = [];
+        cands.forEach(function (c) { if (seenK[c.k]) return; seenK[c.k] = 1; if (inside(c.b) >= 0.95) ok.push(c); });
+        var from = [], best;
+        if (ok.length) {
+            ok.sort(function (a, b) { return area(a) - area(b); });
+            best = ok[0];
+            cands.forEach(function (c) { var fn = c.L.name.split(' · ').pop().replace(/ \(.*\)$/, ''); if (c.k === best.k && from.indexOf(fn) < 0) from.push(fn); });
+            return { pts: best.pts, b: best.b, from: from.join(', ') };
         }
-        if (!hit.length) return null;
-        hit.sort(function (a, b) { return area(b) - area(a); });
-        var best = hit[0], from = [];
-        cands.forEach(function (c) { var fn = c.L.name.split(' · ').pop().replace(/ \(.*\)$/, ''); if (c.k === best.k && from.indexOf(fn) < 0) from.push(fn); });
-        return { pts: best.pts, b: best.b, from: from.join(', ') };
+        // 닫힌 선이 없으면 동박 범위(바깥 1% 씩 버림)를 1 mm 넓힌 사각형
+        var xs = pts.map(function (q) { return q[0]; }).sort(function (a, b) { return a - b; }), ys = pts.map(function (q) { return q[1]; }).sort(function (a, b) { return a - b; });
+        var lo = Math.floor(pts.length * 0.01), hi = Math.max(lo, Math.ceil(pts.length * 0.99) - 1);
+        var bb = [xs[lo] - 1, ys[lo] - 1, xs[hi] + 1, ys[hi] + 1];
+        if (bb[2] - bb[0] < 3 || bb[3] - bb[1] < 3) return null;
+        return { pts: [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]], [bb[0], bb[1]]], b: bb, from: _t('동박 범위', 'copper extent') };
     };
     // 드릴이 판 모서리를 원점으로 쓴 경우만 옮긴다 — 판 안에 이미 있으면 그대로, 판 크기 안(0..W×0..H)일 때만
     var alignDrill = function (L, ob) {
@@ -125,6 +135,105 @@
         var b = [1e18, 1e18, -1e18, -1e18], add = function (x, y) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); };
         (prims || []).forEach(function (p) { if (p.x != null) add(p.x, p.y); (p.pts || []).forEach(function (q) { add(q[0], q[1]); }); });
         return b[0] < 1e17 ? b : null;
+    };
+    // 옛 사내 출력 이름 규칙(실측 NAS 1.GAME, 2026-12-15) — 번호 붙은 PADS·KEY 접미·CAM350 두 글자·FPCB. 맞으면 일반 규칙보다 먼저.
+    var legacyKind = function (name, r, artMax, all) {
+        var n = name.toLowerCase(), m, flashes = 0;
+        (r.prims || []).forEach(function (p) { if (p.t === 'flash') flashes++; });
+        // 기판 업체 출력(실측 PARAN·GERANIUM): 02inn/03inn 안쪽 · *_rout 외곽 · plated_/unplated_ 구멍(거버로 준 드릴) · metal-t/b 메탈마스크(페이스트)
+        if (/(^|[\/_ .-])\d+inn\.(gbr|ger|pho)$/.test(n)) return 'inner';
+        if (/(^|[\/_ .-])rout(ing)?\.(gbr|ger|pho)$|_rout\.(gbr|ger|pho)$/.test(n)) return 'outline';
+        if (/(^|[\/_ .-])(un)?plated[_-][\w-]*\.(gbr|ger|pho)$/.test(n) && flashes) return 'drill';
+        if (/(^|[\/_ .-])(drl|drill)\.(gbr|ger)$/.test(n) && flashes >= 0.8 * (r.prims || []).length) return 'drill';   // FPCB drl.gbr = 구멍만 찍힌 거버(사내 PADS drill.pho 는 도면 — 선·글자가 많다)
+        if ((m = /(^|[\/_ .-])metal[-_]?([tb])\w*\.(gbr|ger|pho)$/.exec(n))) return m[2] === 't' ? 'tpaste' : 'bpaste';
+        // PADS 번호식: sm001021 / sm0228 — 앞 2~3자리가 층 번호(1 = 윗면, 가장 큰 art 번호 = 아랫면)
+        if ((m = /(^|[\/_ .-])(sm|smd|dd|sst|ssb)(\d{4}|\d{6})\.(pho|gbr|ger|art)$/.exec(n))) {
+            var ly = +m[3].slice(0, m[3].length === 4 ? 2 : 3), top = ly === 1, bot = artMax > 1 ? ly === artMax : ly === 2;
+            if (m[2] === 'dd') return 'drilldwg';
+            if (m[2] === 'sst') return 'tsilk';
+            if (m[2] === 'ssb') return 'bsilk';
+            if (m[2] === 'sm') return top ? 'tmask' : bot ? 'bmask' : null;
+            if (m[2] === 'smd') return top ? 'tpaste' : bot ? 'bpaste' : null;
+        }
+        // KEY 접미식(…CO/SO/SCC/SCS/SMC/SMS/DR/GND/PWR — 실측 40" EMI POWER·MAPLE)
+        if ((m = /[a-z0-9]{2,}?(scc|scs|smc|sms|gnd|pwr|co|so|dr)\.(gbr|ger|pho)$/.exec(n)) && !/(^|[\/_ .-])(co|so|dr)\./.test(n)) {
+            return { scc: 'tsilk', scs: 'bsilk', smc: 'tmask', sms: 'bmask', gnd: 'inner', pwr: 'inner', co: 'tcu', so: 'bcu', dr: 'drilldwg' }[m[1]];
+        }
+        // FPCB(실측 23IEM VLED): cs/ss = 동박면, -cov = 커버레이(마스크), -silk, Nin-cs/ss = 안쪽, array = 패널
+        if ((m = /(^|[\/_ .-])(cs|ss)-(cov|silk|epoxy)\.(gbr|ger|pho)$/.exec(n))) return m[3] === 'cov' ? (m[2] === 'cs' ? 'tmask' : 'bmask') : m[3] === 'silk' ? (m[2] === 'cs' ? 'tsilk' : 'bsilk') : 'assy';
+        if (/(^|[\/_ .-])\d+in-(cs|ss)\.(gbr|ger|pho)$/.test(n)) return 'inner';
+        if (/(^|[\/_ .-])array\.(gbr|ger|pho)$/.test(n)) return 'assy';
+        // CAM350 두 글자(실측 DC-JACK): CP/SP 동박 · CM/SM 마스크 · CS/SS 실크 · DW 도면. ⚠️ FPCB 는 cs/ss 가 동박이라 패드(플래시)가 많으면 동박
+        if ((m = /(^|[\/_ .-])(cp|sp|cm|sm|cs|ss|dw)\.(gbr|ger|pho)$/.exec(n))) {
+            var k = m[2];
+            if (k === 'cs' || k === 'ss') return flashes >= 20 ? (k === 'cs' ? 'tcu' : 'bcu') : (k === 'cs' ? 'tsilk' : 'bsilk');
+            if (k === 'sm') return all.some(function (x) { return /(^|[\/_ .-])c[mps]\.(gbr|ger|pho)$/.test(x); }) ? 'bmask' : null;
+            return { cp: 'tcu', sp: 'bcu', cm: 'tmask', dw: 'drilldwg' }[k];
+        }
+        return null;
+    };
+    // 드릴이 패드와 다른 원점이면 옮긴다 — 구멍 몇 개 × 패드 중심의 차이를 0.1 mm 칸에 투표해 가장 많이 겹치는 이동.
+    //   그대로 둔 채 이미 절반 넘게 패드 위면 손대지 않는다. 이동 뒤 구멍의 40% 넘게(최소 4개) 패드에 닿아야 채택.
+    // 드릴 자리 수를 잘못 읽었으면(머리 없는 파일 — 실측 6.2 OSD KEYPAD: 8자리 = 3.5 인데 4.4 로 읽혀 978 mm) 동박 크기에 맞게 소수점을 옮긴다
+    var rescaleDrill = function (L, ls) {
+        var cb = null; ls.forEach(function (C) { if (C.copper && C.bbox) cb = cb ? [Math.min(cb[0], C.bbox[0]), Math.min(cb[1], C.bbox[1]), Math.max(cb[2], C.bbox[2]), Math.max(cb[3], C.bbox[3])] : C.bbox.slice(); });
+        var b = L.bbox; if (!cb || !b || !L.prims.length) return false;
+        var cs = Math.max(cb[2] - cb[0], cb[3] - cb[1]), ds = Math.max(b[2] - b[0], b[3] - b[1]); if (!(cs > 0) || !(ds > 0)) return false;
+        var k = 1; while (ds * k > cs * 3 && k > 1e-4) k /= 10;
+        if (k === 1) while (ds * k * 10 <= cs * 1.5 && L.prims.length >= 4 && k < 1e4) k *= 10;
+        if (k === 1) return false;
+        L.prims.forEach(function (p) { if (p.x != null) { p.x *= k; p.y *= k; } if (p.pts) p.pts = p.pts.map(function (q) { return [q[0] * k, q[1] * k]; }); });
+        L.bbox = [b[0] * k, b[1] * k, b[2] * k, b[3] * k]; L.shifted = L.shifted || [0, 0]; L.rescaled = k;
+        return true;
+    };
+    var voteDrill = function (L, ls) {
+        var pads = [];
+        ls.forEach(function (C) {
+            if (!C.copper) return;
+            C.prims.forEach(function (p) {
+                if (p.t === 'flash') pads.push([p.x, p.y]);
+                else if (p.t === 'path' && p.pts && p.pts.length <= 3) { var a = p.pts[0], z = p.pts[p.pts.length - 1]; if (Math.hypot(a[0] - z[0], a[1] - z[1]) < 3) pads.push([(a[0] + z[0]) / 2, (a[1] + z[1]) / 2]); }
+                else if ((p.t === 'path' || p.t === 'fill') && p.pts && p.pts.length > 3) {   // 작은 닫힌 모양 = 그려 놓은 패드(실측 40" EMI: 플래시가 하나도 없다)
+                    var mnx = 1e9, mny = 1e9, mxx = -1e9, mxy = -1e9; p.pts.forEach(function (q) { mnx = Math.min(mnx, q[0]); mxx = Math.max(mxx, q[0]); mny = Math.min(mny, q[1]); mxy = Math.max(mxy, q[1]); });
+                    var e0 = p.pts[0], e1 = p.pts[p.pts.length - 1];
+                    if (mxx - mnx < 12 && mxy - mny < 12 && Math.hypot(e0[0] - e1[0], e0[1] - e1[1]) < 0.05) pads.push([(mnx + mxx) / 2, (mny + mxy) / 2]);
+                }
+            });
+        });
+        var holes = L.prims.filter(function (p) { return p.t === 'flash'; });
+        if (pads.length < 4 || holes.length < 4) return false;
+        var G = new Map(), CELL = 1, key = function (x, y) { return Math.floor(x / CELL) + ',' + Math.floor(y / CELL); };
+        pads.forEach(function (q) { var k = key(q[0], q[1]), a = G.get(k); if (!a) G.set(k, a = []); a.push(q); });
+        var onPad = function (x, y, tol) {
+            for (var gx = Math.floor((x - tol) / CELL); gx <= Math.floor((x + tol) / CELL); gx++) for (var gy = Math.floor((y - tol) / CELL); gy <= Math.floor((y + tol) / CELL); gy++) {
+                var a = G.get(gx + ',' + gy); if (a) for (var i = 0; i < a.length; i++) if (Math.hypot(a[i][0] - x, a[i][1] - y) <= tol) return true;
+            }
+            return false;
+        };
+        var score = function (dx, dy) { var n = 0; holes.forEach(function (h) { if (onPad(h.x + dx, h.y + dy, 0.3)) n++; }); return n; };   // 그려 놓은 패드는 중심이 0.1~0.2 mm 어긋난다
+        var s0 = score(0, 0); if (s0 >= holes.length * 0.5) return false;
+        var step = Math.max(1, Math.floor(holes.length / 40)), votes = new Map(), padStep = Math.max(1, Math.floor(pads.length / 4000));
+        for (var i = 0; i < holes.length; i += step) for (var j = 0; j < pads.length; j += padStep) {
+            var k = Math.round((pads[j][0] - holes[i].x) * 10) + ',' + Math.round((pads[j][1] - holes[i].y) * 10);
+            votes.set(k, (votes.get(k) || 0) + 1);
+        }
+        var cand = []; votes.forEach(function (v, k) { cand.push([v, k]); }); cand.sort(function (a, b) { return b[0] - a[0]; });
+        var best = null, bs = s0;
+        cand.slice(0, 8).forEach(function (c) { var xy = c[1].split(',').map(function (v) { return +v / 10; }), s = score(xy[0], xy[1]); if (s > bs) { bs = s; best = xy; } });
+        if (!best || bs < Math.max(4, holes.length * 0.4)) return false;
+        var dx = best[0], dy = best[1], b = L.bbox, sx = 0, sy = 0, sn = 0;
+        holes.forEach(function (h) {   // 투표 칸(0.1 mm) 반올림을 맞은 구멍들의 평균 차이로 다듬는다
+            var x = h.x + dx, y = h.y + dy, bestD = 0.3, bq = null;
+            for (var gx = Math.floor((x - 0.3) / CELL); gx <= Math.floor((x + 0.3) / CELL); gx++) for (var gy = Math.floor((y - 0.3) / CELL); gy <= Math.floor((y + 0.3) / CELL); gy++) {
+                var a = G.get(gx + ',' + gy); if (a) a.forEach(function (q) { var dd = Math.hypot(q[0] - x, q[1] - y); if (dd < bestD) { bestD = dd; bq = q; } });
+            }
+            if (bq) { sx += bq[0] - x; sy += bq[1] - y; sn++; }
+        });
+        if (sn) { dx += sx / sn; dy += sy / sn; }
+        L.prims.forEach(function (p) { if (p.x != null) { p.x += dx; p.y += dy; } if (p.pts) p.pts = p.pts.map(function (q) { return [q[0] + dx, q[1] + dy]; }); });
+        if (b) L.bbox = [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
+        L.shifted = [dx, dy]; L.alignScore = [s0, bs, holes.length];
+        return true;
     };
     var STACK_TYPE = { tcu: ['top', 'copper'], bcu: ['bottom', 'copper'], inner: ['inner', 'copper'], tmask: ['top', 'soldermask'], bmask: ['bottom', 'soldermask'],
         tsilk: ['top', 'silkscreen'], bsilk: ['bottom', 'silkscreen'], tpaste: ['top', 'solderpaste'], bpaste: ['bottom', 'solderpaste'], outline: ['all', 'outline'], drill: ['all', 'drill'] };
@@ -599,55 +708,134 @@
         }
         return null;
     };
+    // 동박끼리 닿은 것 묶기(거버 넷 근사). ⚠️ (2026-12-15 실측) 큰 사내 ADB(동박 16만 조각·구멍 2,755)에서 몇 분 걸렸다 —
+    //   ① 선을 통째 한 물체로 두면 긴 선이 칸마다 들어가 칸 안 짝 수가 폭발 → 선분(긴 것은 4칸 길이로 잘라)마다 물체, 같은 선은 미리 묶음
+    //   ② 짝 중복을 막던 Set 이 수천만 개로 커졌다 → 없앰(이미 묶였으면 건너뛰는 것으로 충분)
+    //   ③ 구멍마다 모든 동박을 훑었다 → 전체 격자로 그 자리 칸만
+    // 동박이 아주 많은 자료(기판 업체가 면을 0.1 mm 짧은 선 수십만 개로 칠한 거버 — 실측 PARAN top 25만 개)는 그림(비트맵)으로 묶는다.
+    //   한 화소 ≈ 0.05 mm(화소 1천만 개 안으로), 동박을 칠하고 이어진 영역에 번호 → 조각마다 제 화소의 번호 → 구멍 자리로 층끼리 잇기.
+    //   ⚠️ 화소보다 좁은 틈(대략 0.05~0.09 mm)은 붙은 것으로 본다 — 근사.
+    var RASTER_PX = 10e6;   // 그림 화소 상한(메모리 ≈ 화소 × 9 바이트)
+    var connectivityRaster = function (layers) {
+        var t0 = Date.now(), cl = layers.filter(function (L) { return L.copper; });
+        var bb = [1e18, 1e18, -1e18, -1e18];
+        cl.forEach(function (L) { if (L.bbox) { bb[0] = Math.min(bb[0], L.bbox[0]); bb[1] = Math.min(bb[1], L.bbox[1]); bb[2] = Math.max(bb[2], L.bbox[2]); bb[3] = Math.max(bb[3], L.bbox[3]); } });
+        if (bb[0] > 1e17) return { groups: 0, ms: 0 };
+        var res = Math.max(0.025, Math.sqrt((bb[2] - bb[0] + 2) * (bb[3] - bb[1] + 2) / RASTER_PX));
+        var ox = bb[0] - 1, oy = bb[1] - 1, W = Math.ceil((bb[2] - bb[0] + 2) / res) + 1, H = Math.ceil((bb[3] - bb[1] + 2) / res) + 1, N = W * H;
+        var pix = new Uint8Array(N), lab = new Int32Array(N), stack = new Int32Array(N), par = [0], ufFind = function (a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+        var cap = function (c) {
+            var r = c[4] + res * 0.5, x0 = Math.max(0, Math.floor((Math.min(c[0], c[2]) - r - ox) / res)), x1 = Math.min(W - 1, Math.ceil((Math.max(c[0], c[2]) + r - ox) / res)),
+                y0 = Math.max(0, Math.floor((Math.min(c[1], c[3]) - r - oy) / res)), y1 = Math.min(H - 1, Math.ceil((Math.max(c[1], c[3]) + r - oy) / res));
+            var dx = c[2] - c[0], dy = c[3] - c[1], L2 = dx * dx + dy * dy;
+            for (var y = y0; y <= y1; y++) { var py = oy + (y + 0.5) * res; for (var x = x0; x <= x1; x++) {
+                var px = ox + (x + 0.5) * res, t = L2 ? ((px - c[0]) * dx + (py - c[1]) * dy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+                var ex = px - c[0] - t * dx, ey = py - c[1] - t * dy; if (ex * ex + ey * ey <= r * r) pix[y * W + x] = 1; } }
+        };
+        var poly = function (P) {
+            var y0 = Infinity, y1 = -Infinity; P.forEach(function (q) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+            for (var y = Math.max(0, Math.floor((y0 - oy) / res)); y <= Math.min(H - 1, Math.ceil((y1 - oy) / res)); y++) {
+                var py = oy + (y + 0.5) * res, xs = [];
+                for (var e = 0, f = P.length - 1; e < P.length; f = e++) { var a = P[e], b = P[f]; if ((a[1] > py) !== (b[1] > py)) xs.push(a[0] + (py - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
+                xs.sort(function (u, v) { return u - v; });
+                for (var k = 0; k + 1 < xs.length; k += 2) for (var x = Math.max(0, Math.floor((xs[k] - ox) / res)); x <= Math.min(W - 1, Math.floor((xs[k + 1] - ox) / res)); x++) pix[y * W + x] = 1;
+            }
+        };
+        var at = function (x, y) {   // 그 자리(또는 바로 옆) 화소 번호
+            var ix = Math.floor((x - ox) / res), iy = Math.floor((y - oy) / res);
+            for (var d = 0; d <= 2; d++) for (var j = -d; j <= d; j++) for (var i = -d; i <= d; i++) { var xx = ix + i, yy = iy + j; if (xx >= 0 && yy >= 0 && xx < W && yy < H && lab[yy * W + xx]) return lab[yy * W + xx]; }
+            return 0;
+        };
+        var drill = layers.filter(function (L) { return L.kind === 'drill'; });
+        var holeLab = [];   // 구멍마다 층별 번호
+        drill.forEach(function (L) { L.prims.forEach(function (h) { if (h.t === 'flash') holeLab.push({ h: h, ids: [] }); }); });
+        cl.forEach(function (L) {
+            pix.fill(0); lab.fill(0);
+            L.prims.forEach(function (p) { var g = capsOf(p); if (!g) return; g.c.forEach(cap); if (g.poly) poly(g.poly); });
+            var base = par.length, nl = 0;
+            for (var s = 0; s < N; s++) {
+                if (!pix[s] || lab[s]) continue;
+                var id = base + nl; nl++; par.push(id);
+                var sp = 0; stack[sp++] = s; lab[s] = id;
+                while (sp) {
+                    var q = stack[--sp], qx = q % W, qy = (q - qx) / W;
+                    for (var yy = qy - 1; yy <= qy + 1; yy++) { if (yy < 0 || yy >= H) continue; for (var xx = qx - 1; xx <= qx + 1; xx++) { if (xx < 0 || xx >= W) continue; var nn = yy * W + xx; if (pix[nn] && !lab[nn]) { lab[nn] = id; stack[sp++] = nn; } } }
+                }
+            }
+            L.prims.forEach(function (p) { var g = capsOf(p); if (!g) return; var q = g.c.length ? g.c[0] : (g.poly ? [g.poly[0][0], g.poly[0][1]] : null); if (!q) return; p._lab = at(q[0], q[1]); });
+            holeLab.forEach(function (o) { var v = at(o.h.x, o.h.y); if (v) o.ids.push(v); });
+        });
+        holeLab.forEach(function (o) { for (var i = 1; i < o.ids.length; i++) { var a = ufFind(o.ids[0]), b = ufFind(o.ids[i]); if (a !== b) par[a] = b; } });
+        var size = {};
+        cl.forEach(function (L) { L.prims.forEach(function (p) { if (p._lab) { var r = ufFind(p._lab); p.net = 'c' + r; size[r] = 1; } delete p._lab; }); });
+        holeLab.forEach(function (o) { if (o.ids.length) o.h.net = 'c' + ufFind(o.ids[0]); });
+        return { groups: Object.keys(size).length, ms: Date.now() - t0, raster: res };
+    };
     var connectivity = function (layers) {
-        var objs = [], par = [];
+        var total = 0; layers.forEach(function (L) { if (L.copper) total += L.prims.length; });
+        if (total > (P.rasterFrom || 40000)) return connectivityRaster(layers);
+        var objs = [], par = [], primObj = [], CELL = 2, SEG = CELL * 4;
         var find = function (a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
         var uni = function (a, b) { a = find(a); b = find(b); if (a !== b) par[a] = b; };
-        var CELL = 2;
-        var t0 = Date.now();
+        var t0 = Date.now(), all = new Map();
+        var put = function (grid, id, bb) {
+            for (var gx = Math.floor(bb[0] / CELL); gx <= Math.floor(bb[2] / CELL); gx++) for (var gy = Math.floor(bb[1] / CELL); gy <= Math.floor(bb[3] / CELL); gy++) {
+                var key = gx + ',' + gy, arr = grid.get(key); if (!arr) grid.set(key, arr = []); arr.push(id);
+                var a2 = all.get(key); if (!a2) all.set(key, a2 = []); a2.push(id);
+            }
+        };
+        var add = function (grid, p, g, li) {
+            var mnx = 1e18, mny = 1e18, mxx = -1e18, mxy = -1e18;
+            g.c.forEach(function (c) { mnx = Math.min(mnx, c[0] - c[4], c[2] - c[4]); mxx = Math.max(mxx, c[0] + c[4], c[2] + c[4]); mny = Math.min(mny, c[1] - c[4], c[3] - c[4]); mxy = Math.max(mxy, c[1] + c[4], c[3] + c[4]); });
+            if (g.poly) g.poly.forEach(function (q) { mnx = Math.min(mnx, q[0]); mxx = Math.max(mxx, q[0]); mny = Math.min(mny, q[1]); mxy = Math.max(mxy, q[1]); });
+            var id = objs.length, bb = [mnx, mny, mxx, mxy]; objs.push({ p: p, g: g, li: li, bb: bb }); par.push(id); put(grid, id, bb);
+            return id;
+        };
         layers.forEach(function (L, li) {
             if (!L.copper) return;
-            var grid = new Map(), base = objs.length;
+            var grid = new Map();
             L.prims.forEach(function (p) {
                 var g = capsOf(p); if (!g) return;
-                var mnx = 1e18, mny = 1e18, mxx = -1e18, mxy = -1e18;
-                g.c.forEach(function (c) { mnx = Math.min(mnx, c[0] - c[4], c[2] - c[4]); mxx = Math.max(mxx, c[0] + c[4], c[2] + c[4]); mny = Math.min(mny, c[1] - c[4], c[3] - c[4]); mxy = Math.max(mxy, c[1] + c[4], c[3] + c[4]); });
-                if (g.poly) g.poly.forEach(function (q) { mnx = Math.min(mnx, q[0]); mxx = Math.max(mxx, q[0]); mny = Math.min(mny, q[1]); mxy = Math.max(mxy, q[1]); });
-                var id = objs.length; objs.push({ p: p, g: g, li: li, bb: [mnx, mny, mxx, mxy] }); par.push(id);
-                for (var gx = Math.floor(mnx / CELL); gx <= Math.floor(mxx / CELL); gx++) for (var gy = Math.floor(mny / CELL); gy <= Math.floor(mxy / CELL); gy++) {
-                    var key = gx + ',' + gy, arr = grid.get(key); if (!arr) grid.set(key, arr = []); arr.push(id);
-                }
+                var first = -1;
+                if (g.poly) first = add(grid, p, g, li);
+                g.c.forEach(function (c) {
+                    var len = Math.hypot(c[2] - c[0], c[3] - c[1]), n = Math.max(1, Math.ceil(len / SEG));
+                    for (var s = 0; s < n; s++) {
+                        var a0 = s / n, a1 = (s + 1) / n, piece = [c[0] + (c[2] - c[0]) * a0, c[1] + (c[3] - c[1]) * a0, c[0] + (c[2] - c[0]) * a1, c[1] + (c[3] - c[1]) * a1, c[4]];
+                        var id = add(grid, p, { c: [piece] }, li);
+                        if (first < 0) first = id; else uni(first, id);
+                    }
+                });
+                if (first >= 0) primObj.push([p, first]);
             });
-            var seen = new Set();
             grid.forEach(function (arr) {
                 for (var i = 0; i < arr.length; i++) for (var j = i + 1; j < arr.length; j++) {
-                    var a = arr[i], b = arr[j], key = a < b ? a * 1e7 + b : b * 1e7 + a;
-                    if (seen.has(key)) continue; seen.add(key);
+                    var a = arr[i], b = arr[j];
                     if (find(a) === find(b)) continue;
                     var A = objs[a], B = objs[b];
                     if (A.bb[0] > B.bb[2] || B.bb[0] > A.bb[2] || A.bb[1] > B.bb[3] || B.bb[1] > A.bb[3]) continue;
                     if (touch(A.g, B.g)) uni(a, b);
                 }
             });
-            L._range = [base, objs.length];
         });
-        // 도금 구멍 — 같은 자리 모든 동박 층을 잇는다
+        // 도금 구멍 — 같은 자리 모든 동박 층을 잇는다(그 자리 칸만 본다)
         layers.forEach(function (L) {
             if (L.kind !== 'drill') return;
             L.prims.forEach(function (h) {
                 if (h.t !== 'flash') return;
-                var r = h.a.p[0] / 2, hit = -1, hc = { c: [[h.x, h.y, h.x, h.y, r * 0.5]] };
-                for (var o = 0; o < objs.length; o++) {
-                    var B = objs[o]; if (h.x < B.bb[0] - r || h.x > B.bb[2] + r || h.y < B.bb[1] - r || h.y > B.bb[3] + r) continue;
-                    if (touch(hc, B.g)) { if (hit < 0) hit = o; else uni(hit, o); }
+                var r = h.a.p[0] / 2, hit = -1, hc = { c: [[h.x, h.y, h.x, h.y, r * 0.5]] }, done = {};
+                for (var gx = Math.floor((h.x - r) / CELL); gx <= Math.floor((h.x + r) / CELL); gx++) for (var gy = Math.floor((h.y - r) / CELL); gy <= Math.floor((h.y + r) / CELL); gy++) {
+                    (all.get(gx + ',' + gy) || []).forEach(function (o) {
+                        if (done[o]) return; done[o] = 1;
+                        var B = objs[o]; if (h.x < B.bb[0] - r || h.x > B.bb[2] + r || h.y < B.bb[1] - r || h.y > B.bb[3] + r) return;
+                        if (touch(hc, B.g)) { if (hit < 0) hit = o; else uni(hit, o); }
+                    });
                 }
-                if (hit >= 0) h.net = 'c' + hit;   // 아래에서 뿌리로 다시 맞춘다
                 h._obj = hit;
             });
         });
         var size = {};
-        objs.forEach(function (o, i) { var r = find(i); size[r] = (size[r] || 0) + 1; });
-        objs.forEach(function (o, i) { o.p.net = 'c' + find(i); });
+        primObj.forEach(function (po) { var r = find(po[1]); size[r] = 1; po[0].net = 'c' + r; });
         layers.forEach(function (L) { if (L.kind === 'drill') L.prims.forEach(function (h) { if (h._obj >= 0) h.net = 'c' + find(h._obj); delete h._obj; }); });
         return { groups: Object.keys(size).length, ms: Date.now() - t0 };
     };
@@ -807,6 +995,7 @@
         var ls2 = [], skipped = {}, stack = [];
         var artNo = function (n) { var m = /(^|[\/_ .-])art(\d+)\.(pho|gbr|ger)$/i.exec(n); return m ? +m[2] : 0; };
         var artMax = 0; gerb.forEach(function (g) { artMax = Math.max(artMax, artNo(g.it.name)); });
+        var allNames = gerb.map(function (g) { return g.it.name.toLowerCase(); });
         var KBY = {}; LAYER_KINDS.forEach(function (k) { KBY[k.k] = k; });
         gerb.forEach(function (g) {
             try {
@@ -814,6 +1003,9 @@
                 if (!r.prims.length) return;
                 var lk = layerKindOf(g.it.name, r.fn, g.kind), an = !r.fn && artNo(g.it.name);
                 if (an) lk = an === 1 ? KBY.tcu : an === artMax ? KBY.bcu : KBY.inner;   // 옛 PADS 출력: art01 윗면 · 가장 큰 번호 아랫면 · 사이는 안쪽
+                var lg = !r.fn && g.kind !== 'drill' && legacyKind(g.it.name, r, artMax, allNames);
+                if (lg && KBY[lg]) lk = KBY[lg];
+                if (lk.k === 'drill' && g.kind !== 'drill') r.prims.forEach(function (p) { if (p.t === 'flash') p.hole = true; });   // 거버로 준 구멍
                 ls2.push({ unit: r.unit, name: _t(lk.ko, lk.en) + ' · ' + g.it.name, kind: lk.k, color: lk.c, op: lk.op || 0.85, prims: r.prims, bbox: r.bbox, z: lk.z, off: !!lk.off, copper: /^(tcu|bcu|inner)$/.test(lk.k),
                     side: /^t(cu|silk|mask|paste)$|^assy$/.test(lk.k) ? 't' : /^b(cu|silk|mask|paste)$/.test(lk.k) ? 'b' : '', minor: /paste|padmst|assy|drilldwg/.test(lk.k) });
                 Object.keys(r.skipped || {}).forEach(function (k) { skipped[k] = (skipped[k] || 0) + r.skipped[k]; });
@@ -831,12 +1023,15 @@
             var bk = KBY.bmask; l.kind = 'bmask'; l.side = 'b'; l.color = bk.c; l.z = bk.z; l.name = _t(bk.ko, bk.en) + ' · ' + l.name.split(' · ').pop() + _t(' (동박 면을 따름)', ' (follows copper side)');
             stack.forEach(function (s) { if (s.layer === l) s.side = 'bottom'; });
         });
+        // ⚠️ tracespace 는 레이어끼리 단위를 안 맞춘다(실측: 인치 거버 + mm 외곽 → 판이 554×400 mm 로 퍼짐) → 만들어 넣는 것은 판 거버와 같은 단위로
+        var gU = (ls2.filter(function (l) { return l.copper && l.unit; })[0] || ls2.filter(function (l) { return l.kind !== 'drill' && l.unit; })[0] || {}).unit || 'mm';
+        // 드릴 원점 맞추기 ① 구멍 → 패드 거리 투표(사내 옛 PADS 는 드릴만 다른 원점인 일이 있다 — 실측 40" EMI POWER: 판 모서리도 아님)
+        ls2.forEach(function (L) { if (L.kind === 'drill' && rescaleDrill(L, ls2)) L.name += _t(' (소수점 자리 맞춤)', ' (decimal places fixed)'); });
+        ls2.forEach(function (L) { if (L.kind === 'drill' && voteDrill(L, ls2)) L.name += _t(' (패드에 맞춰 옮김)', ' (aligned to pads)'); });
         if (!ls2.some(function (l) { return l.kind === 'outline'; })) {
             var ol = guessOutline(ls2);
-            // ⚠️ tracespace 는 레이어끼리 단위를 안 맞춘다(실측: 인치 거버 + mm 외곽 → 판이 554×400 mm 로 퍼짐) → 만들어 넣는 것은 판 거버와 같은 단위로
-            var gU = (ls2.filter(function (l) { return l.copper && l.unit; })[0] || ls2.filter(function (l) { return l.kind !== 'drill' && l.unit; })[0] || {}).unit || 'mm';
             if (ol) {
-                ls2.forEach(function (L) { if (L.kind === 'drill' && alignDrill(L, ol.b)) L.name += _t(' (판 모서리 원점 → 맞춤)', ' (origin aligned)'); });
+                ls2.forEach(function (L) { if (L.kind === 'drill' && !L.shifted && alignDrill(L, ol.b)) L.name += _t(' (판 모서리 원점 → 맞춤)', ' (origin aligned)'); });
                 var oL = { name: _t('외곽(추정)', 'Outline (guessed)') + ' · ' + ol.from, kind: 'outline', color: KBY.outline.c, op: 0.9, prims: [{ t: 'path', pts: ol.pts, w: 0.15 }], bbox: ol.b, z: KBY.outline.z, off: false, guessed: true };
                 ls2.push(oL);
                 stack.push({ layer: oL, filename: 'outline-guessed.gbr', gerber: gerberOf(ol.pts, gU), side: 'all', type: 'outline' });

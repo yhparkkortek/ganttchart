@@ -114,6 +114,39 @@ ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어�
     const oi = await ctx._pcbSheetToDxfLike([{ name: 'art02.pho', u8: Buffer.from(inch('art02.pho')) }, { name: 'sm0228.pho', u8: Buffer.from(inch('sm0228.pho')) }, { name: 'drl01.drl', u8: Buffer.from(F['drl01.drl']) }]);
     const ois = oi.pcb.stack || [];
     ok(/%MOIN\*%/.test((ois.find(s => s.type === 'outline') || {}).gerber || '') && /^M48\nINCH/.test((ois.find(s => s.type === 'drill') || {}).gerber || ''), '인치 거버면 만든 외곽·드릴도 인치(tracespace 는 단위를 안 맞춘다)');
+    // 옛 사내·업체 출력 이름(실측 NAS 1.GAME 12개 보드)
+    const G0 = F['board-F_Cu.gbr'].replace(/%TF[^%]*%/g, '');
+    const named = async (names) => { const o = await ctx._pcbSheetToDxfLike(names.map(n => ({ name: n, u8: Buffer.from(G0) }))); return o.layers.map(l => l.name).join(' | '); };
+    const kn = await named(['KEYCO.GBR', 'KEYSO.GBR', 'KEYSCC.GBR', 'KEYSMS.GBR', 'MAY07GND.GBR', 'KEYDR.GBR']);
+    ok(/윗면 동박 · KEYCO/.test(kn) && /아랫면 동박 · KEYSO/.test(kn) && /윗면 실크 · KEYSCC/.test(kn) && /아랫면 솔더마스크 · KEYSMS/.test(kn) && /안쪽 동박 · MAY07GND/.test(kn) && /드릴 도면 · KEYDR/.test(kn), 'KEY 접미식 이름 (' + kn + ')');
+    const nn = await named(['art001.pho', 'art002.pho', 'sm001021.pho', 'sm002028.pho', 'smd001023.pho', 'dd001024.pho']);
+    ok(/윗면 솔더마스크 · sm001021/.test(nn) && /아랫면 솔더마스크 · sm002028/.test(nn) && /윗면 페이스트 · smd001023/.test(nn) && /드릴 도면 · dd001024/.test(nn), 'PADS 번호식 마스크·페이스트 면 (' + nn + ')');
+    const fn = await named(['02inn.gbr', 'x_rout.gbr', 'metal-t.pho', 'top.gbr']);
+    ok(/안쪽 동박 · 02inn/.test(fn) && /외곽 · x_rout/.test(fn) && /윗면 페이스트 · metal-t/.test(fn), '업체 출력 inn·rout·metal (' + fn + ')');
+    const fewFl = G0.replace(/D03\*/g, 'D02*');   // 플래시 없는 cs/ss = 실크, 많으면 동박
+    const csS = await ctx._pcbSheetToDxfLike([{ name: 'CS.GBR', u8: Buffer.from(fewFl) }, { name: 'CP.GBR', u8: Buffer.from(G0) }, { name: 'CM.GBR', u8: Buffer.from(G0) }, { name: 'SM.GBR', u8: Buffer.from(G0) }]);
+    const cn = csS.layers.map(l => l.name).join(' | ');
+    ok(/윗면 실크 · CS/.test(cn) && /윗면 동박 · CP/.test(cn) && /윗면 솔더마스크 · CM/.test(cn) && /아랫면 솔더마스크 · SM/.test(cn), 'CAM350 두 글자(CS 실크·CP 동박·SM 은 CM 이 있으면 아랫면) (' + cn + ')');
+    const many = 'G04*\n%FSLAX33Y33*%\n%MOMM*%\n%ADD10C,1*%\nD10*\n' + Array.from({ length: 25 }, (_, i) => 'X' + (i * 2000) + 'Y0D03*').join('\n') + '\nM02*';
+    const fp = await ctx._pcbSheetToDxfLike([{ name: 'cs.gbr', u8: Buffer.from(many) }, { name: 'cs-cov.gbr', u8: Buffer.from(G0) }]);
+    ok(/윗면 동박 · cs\.gbr/.test(fp.layers.map(l => l.name).join()) && /윗면 솔더마스크 · cs-cov/.test(fp.layers.map(l => l.name).join()), 'FPCB: 패드 많은 cs = 동박, cs-cov = 마스크');
+    // 패드 투표로 드릴 원점 맞춤(판 모서리 원점이 아닐 때)
+    const padG = 'G04*\n%FSLAX33Y33*%\n%MOMM*%\n%ADD10C,1.5*%\n%ADD11C,0.1*%\nD11*\nX0Y0D02*\nX100000Y0D01*\nX100000Y50000D01*\nX0Y50000D01*\nX0Y0D01*\nD10*\n' + [[10, 10], [20, 10], [30, 25], [70, 40], [80, 12], [55, 33]].map(q => 'X' + q[0] * 1000 + 'Y' + q[1] * 1000 + 'D03*').join('\n') + '\nM02*';
+    const offDr = 'M48\nMETRIC\nT1C0.8\n%\nT1\n' + [[10, 10], [20, 10], [30, 25], [70, 40], [80, 12], [55, 33]].map(q => 'X' + (q[0] + 37.5).toFixed(3) + 'Y' + (q[1] - 21.25).toFixed(3)).join('\n') + '\nM30';
+    const va = await ctx._pcbSheetToDxfLike([{ name: 'art01.pho', u8: Buffer.from(padG) }, { name: 'nc.drl', u8: Buffer.from(offDr) }]);
+    const vh = va.pcb.hits.filter(h => h.p.hole);
+    ok(/패드에 맞춰 옮김/.test(va.layers.map(l => l.name).join()) && vh.length === 6 && vh.every(h => [[10, 10], [20, 10], [30, 25], [70, 40], [80, 12], [55, 33]].some(q => Math.hypot(q[0] - h.p.x, q[1] - h.p.y) < 0.05)), '드릴이 다른 원점이면 패드 투표로 옮김');
+    // 외곽 추정 = 동박을 거의 다 감싸는 가장 작은 닫힌 선(작은 사각형·큰 패널 틀이 아니라)
+    const ring = (x0, y0, x1, y1) => 'X' + x0 * 1000 + 'Y' + y0 * 1000 + 'D02*\nX' + x1 * 1000 + 'Y' + y0 * 1000 + 'D01*\nX' + x1 * 1000 + 'Y' + y1 * 1000 + 'D01*\nX' + x0 * 1000 + 'Y' + y1 * 1000 + 'D01*\nX' + x0 * 1000 + 'Y' + y0 * 1000 + 'D01*';
+    const og = 'G04*\n%FSLAX33Y33*%\n%MOMM*%\n%ADD11C,0.1*%\n%ADD10C,1*%\nD11*\n' + ring(0, 0, 200, 150) + '\n' + ring(20, 20, 120, 70) + '\n' + ring(30, 30, 34, 34) + '\nD10*\n' + Array.from({ length: 30 }, (_, i) => 'X' + (25000 + i * 3000) + 'Y' + (25000 + (i % 7) * 6000) + 'D03*').join('\n') + '\nM02*';
+    const oo2 = await ctx._pcbSheetToDxfLike([{ name: 'art01.pho', u8: Buffer.from(og) }]);
+    ok(oo2.pcb.board && Math.abs(oo2.pcb.board[0] - 20) < 0.2 && Math.abs(oo2.pcb.board[2] - 120) < 0.2, '외곽 추정 = 동박을 감싸는 가장 작은 선(100×50) — ' + JSON.stringify(oo2.pcb.board));
+    // 그림(비트맵) 연결 = 선 연결과 같은 묶음
+    const mkL = () => [{ copper: true, kind: 'tcu', prims: [{ t: 'path', pts: [[0, 0], [10, 0]], w: 0.3 }, { t: 'flash', x: 10, y: 0, a: { t: 'C', p: [1] } }, { t: 'path', pts: [[20, 0], [30, 0]], w: 0.3 }, { t: 'fill', pts: [[40, -2], [50, -2], [50, 2], [40, 2], [40, -2]] }, { t: 'path', pts: [[30, 0], [41, 0]], w: 0.2 }], bbox: [0, -2, 50, 2] },
+        { copper: true, kind: 'bcu', prims: [{ t: 'path', pts: [[10, 0], [10, 10]], w: 0.3 }], bbox: [9.8, -0.2, 10.2, 10.2] }, { kind: 'drill', prims: [{ t: 'flash', x: 10, y: 0, a: { t: 'C', p: [0.4] }, hole: true }] }];
+    const sig = (ls) => { const P = ls[0].prims, Q = ls[1].prims; return [P[0].net === P[1].net, P[0].net !== P[2].net, P[2].net === P[3].net, P[3].net === P[4].net, Q[0].net === P[0].net].join(); };
+    const v1 = mkL(); ctx._pcbConnectivity(v1); ctx.PCB_VIEWER.rasterFrom = 1; const v2 = mkL(); const rs = ctx._pcbConnectivity(v2); delete ctx.PCB_VIEWER.rasterFrom;
+    ok(rs.raster && sig(v1) === 'true,true,true,true,true' && sig(v2) === sig(v1), '비트맵 연결 = 선 연결 (' + sig(v1) + ' / ' + sig(v2) + ')');
     const nx = await ctx._pcbSheetToDxfLike(['board-F_Cu.gbr', 'board.gbl', 'board.gko', 'board.drl'].map(n => ({ name: n, u8: Buffer.from(F[n]) })));
     ok(!nx.layers.some(l => /추정|원점/.test(l.name)), '외곽 있는 거버는 그대로(추정·옮김 없음)');
     // 다른 CAD 이름 규칙(tracespace whats-that-gerber 표, MIT) — LAYER_KINDS 가 못 가린 것만
