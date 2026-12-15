@@ -1104,7 +1104,7 @@
     };
     window.QA_JIRA_PRIORITY = window.QA_JIRA_PRIORITY || [['블로커', 'blocker'], ['크리티컬', 'critical'], ['주요', '메이저', 'major'], ['minor', '마이너'], ['trivial', '사소'], ['comments']];   // 높은 것부터(JIRA 실측 이름)
     window._qaJiraUrgent = async function () {
-        var H = window._ganttQaHistory || [], a = ''; for (var i = H.length - 1; i >= 0; i--) if (H[i] && H[i].role === 'ai' && /\w/.test(H[i].text || '')) { a = String(H[i].text); break; }
+        var la = lastAnswer(), a = la ? String(la.text || '') : '';
         var ks = (a.match(/^\|\s*\**([A-Z]{3,}-\d+)/gm) || []).map(function (x) { return x.replace(/[|*\s]/g, ''); }).filter(function (x, j, r) { return r.indexOf(x) === j; }); if (ks.length < 2) return null;
         var d = await (await fetch('http://127.0.0.1:5000/jira/search?maxResults=50&jql=' + encodeURIComponent('key in (' + ks.slice(0, 50).join(',') + ')'))).json(); if (!d || !Array.isArray(d.issues)) return null;
         var rk = function (p) { var s = String(p || '').toLowerCase(), k = window.QA_JIRA_PRIORITY.findIndex(function (g) { return g.indexOf(s) >= 0; }); return k < 0 ? 99 : k; }, op = d.issues.filter(function (x) { return !x.resolution && !/닫힘|해결/.test(x.status || ''); }); if (!op.length) return '🚨 앞 목록의 이슈는 모두 닫혀 있습니다.\n\n_(AI 호출 0회)_';
@@ -1139,13 +1139,13 @@
         else { var row = gdRow(+gm[1]); if (!row) return null; var nm = String([row._origT4, row._origT3, row._origT2, row._origT1].filter(function (x) { return x && String(x).trim(); })[0] || '').replace(/\s*＊AI📧\s*$/, ''), ci = window.colIdx || {}; base = nm + ' ' + ((/\[핵심내용\]\s*([^\n]+)/.exec(String(row[ci.content] || '')) || [])[1] || ''); head = '**#G' + gm[1] + ' ' + nm + '**'; }
         var groups = window._jiraSimGroups(window._jiraSimTerms(base)).filter(function (g) { return g.length > 1 || !/^[a-z0-9]{1,2}$/.test(g[0]); }).slice(0, 10), words = []; if (!groups.length) return null;
         // 증상 말(온도·떨어짐·무라…)을 먼저 — 부품 이름(panel)이 든 최근 50건만 받아 온도 이슈를 놓쳤다(2026-12-15)
-        var CP = (window.JIRA_SIMILAR_POLICY || {}).commonParts || [], isPart = function (g) { return g.some(function (w) { return CP.indexOf(w) >= 0; }); }, sym = groups.filter(function (g) { return !isPart(g); });
+        var CP = (window.JIRA_SIMILAR_POLICY || {}).commonParts || [], WK = (window.JIRA_SIMILAR_POLICY || {}).weakAlone || [], weak = function (g) { return g.some(function (w) { return WK.indexOf(w) >= 0; }); }, isPart = function (g) { return g.some(function (w) { return CP.indexOf(w) >= 0; }); }, sym = groups.filter(function (g) { return !isPart(g); });
         if (sym.length) groups = sym.concat(groups.filter(isPart));
         var wg = sym.length ? sym : groups; wg.forEach(function (g) { words.push(g[0]); }); wg.forEach(function (g) { g.slice(1).forEach(function (w) { if (words.indexOf(w) < 0) words.push(w); }); }); words = words.slice(0, 12);
         var pool = [];
         if (gm && !k) { var r = await window._qaRunTool('jira_project_issues', { maxResults: 50 }); pool = (r && r.ok && r.data && r.data.issues) || []; if (!pool.length) return null; }
         else { var d = await (await fetch(B + '/search?maxResults=50&jql=' + encodeURIComponent('project != ' + mine + ' AND (' + words.map(function (w) { return 'text ~ "' + w.replace(/["\\]/g, '') + '*"'; }).join(' OR ') + ') ORDER BY updated DESC'))).json(); if (!d || !Array.isArray(d.issues)) return null; pool = d.issues; }
-        var L = pool.map(function (x) { var s = String(x.summary || '').toLowerCase(), m = [], sy = 0; groups.forEach(function (g) { var w = g.filter(function (y) { return /^[a-z0-9\-]{1,4}$/.test(y) ? new RegExp('(^|[^a-z0-9])' + y.replace(/-/g, '\\-') + '([^a-z0-9]|$)').test(s) : s.indexOf(y) >= 0; })[0]; if (w) { m.push(w); if (g.length > 1 && !isPart(g)) sy = 1; } }); return { x: x, m: m, sy: sy }; });
+        var L = pool.map(function (x) { var s = String(x.summary || '').toLowerCase(), m = [], sy = 0; groups.forEach(function (g) { var w = g.filter(function (y) { return /^[a-z0-9\-]{1,4}$/.test(y) ? new RegExp('(^|[^a-z0-9])' + y.replace(/-/g, '\\-') + '([^a-z0-9]|$)').test(s) : s.indexOf(y) >= 0; })[0]; if (w) { m.push(w); if (g.length > 1 && !isPart(g) && !weak(g)) sy = 1; } }); return { x: x, m: m, sy: sy }; });
         // 찾은 것의 3분의 1 넘게 든 말(panel 등)은 어디에나 있는 말이라 반만 친다 — 그 말만 겹친 것은 비슷한 이슈가 아니다
         var df = {}; L.forEach(function (o) { o.m.forEach(function (w) { df[w] = (df[w] || 0) + 1; }); });
         L.forEach(function (o) { o.sc = o.m.reduce(function (s, w) { return s + (CP.indexOf(w) >= 0 ? 0.3 : df[w] > L.length / 3 ? 0.4 : 1); }, 0) + (o.sy ? 0.5 : 0); });

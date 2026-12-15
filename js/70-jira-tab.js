@@ -1217,6 +1217,7 @@
         maxResults: 50,
         minTermLen: 2,
         commonParts: ['panel', '패널', 'touch', '터치', 'tsp', 'led', 'lgp', 'glass', 'csot', 'boe', 'auo', 'board', 'bd'],   // 부품·제조사 이름 — 이것만 겹친 것은 비슷한 증상이 아니다(문답 js/109 _qaJiraSimilar)
+        weakAlone: ['시간', '단축', '테이프', '진동', '신뢰성', '외관'],   // 이 말 하나만 겹친 것은 비슷한 이슈로 안 본다
         aiMaxTerms: 8,       // AI 가 돌려주는 검색어 상한
         aiCacheMax: 300,     // 보관하는 AI 검색어 묶음 수(오래된 것부터 버린다)
         // 낱말 끝에서 떼는 꼬리(조사·부위 표현) — 떼고 남는 게 minTermLen 이상일 때만
