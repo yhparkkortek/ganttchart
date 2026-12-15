@@ -546,10 +546,25 @@
             var nm = String((meta || {})[fixed.name] || '').trim();
             if (nm) return nm;
         }
-        var hit = (members3 || []).filter(function (m) {
+        var ms = (members3 || []).filter(function (m) {
             return m && m.role && String(m.role).indexOf(raw) !== -1 && m.name;
-        })[0];
-        return hit ? String(hit.name).trim() : '';
+        });
+        var hit = ms.filter(function (m) { return /담당/.test(m.role); })[0] || ms[0];   // '영업 담당자' 가 '영업 팀장' 보다 먼저
+        if (hit) return String(hit.name).trim();
+        // 🐛 [2026-12-15 실측] 간트에는 짧은 코드(ME·SAL·TOOL)로 저장되는데 멤버 칸은 '기구담당자'·'영업 담당자' 라
+        //    기구 868·영업 687행이 아무 이름과도 안 이어졌다 → 별칭표(js/04k)를 거꾸로 한 번 더 찾는다.
+        if (raw.indexOf(',') !== -1) {
+            return raw.split(',').map(function (x) { return catAssignee(x, meta, members3); })
+                .filter(function (n, i, a) { return n && a.indexOf(n) === i; }).join(',');
+        }
+        var AL = window._WBS_DISCIPLINE_ALIASES || {};
+        for (var long in AL) {
+            if (AL[long] === raw && raw !== 'ETC' && raw !== 'LCM' && long !== raw) {
+                var via = catAssignee(long, meta, members3);
+                if (via) return via;
+            }
+        }
+        return '';
     }
 
     // 🔗 다른 모듈(js/62 기간 요약)도 같은 규칙으로 담당자를 풀어야 한다 — 두 벌로 두면
