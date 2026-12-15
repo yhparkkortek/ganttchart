@@ -1183,12 +1183,12 @@
         SS.forEach(function (s) { var c = s.ci || {}; s.gd.forEach(function (r) {
             var m = Array.isArray(r) && r._mailRaw; if (!m || (code ? ![m.subject, m.body2000, c.content >= 0 ? r[c.content] : ''].some(function (t) { return new RegExp('(^|\\D)' + code + '(\\D|$)').test(String(t || '')); }) : !isFrom(m.sender))) return;
             if (!code && /\/approval\/document\//.test(c.content >= 0 ? String(r[c.content] || '') : '')) { apv[String(m.subject || '')] = 1; return; }      // 결재 문서는 메일 모양으로 들어와도 '보낸 메일' 이 아니다
-            var k = String(m.subject || '') + '|' + String(m.date || '').slice(0, 16), x = by[k] = by[k] || { m: m, pj: [], tk: String([r._origT4, r._origT3, r._origT2, r._origT1].filter(function (y) { return y && String(y).trim(); })[0] || '').replace(/\s*＊AI📧\s*$/, '').trim(), ct: c.content >= 0 ? String(r[c.content] || '') : '' }, f = s.file || s.label;
+            var k = String(m.subject || '') + '|' + String(m.date || '').slice(0, 16), x = by[k] = by[k] || { m: m, src: s, pj: [], tk: String([r._origT4, r._origT3, r._origT2, r._origT1].filter(function (y) { return y && String(y).trim(); })[0] || '').replace(/\s*＊AI📧\s*$/, '').trim(), ct: c.content >= 0 ? String(r[c.content] || '') : '' }, f = s.file || s.label;
             if (x.pj.indexOf(f) < 0) x.pj.push(f); }); });
         var L = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return String(a.m.date) < String(b.m.date) ? 1 : -1; });
         if (!L.length && !code) return '📧 **' + nm + '** 님이 보낸 메일이 진행 중 프로젝트 ' + SS.length + '개의 간트 메일 업무에 없습니다(이름' + (em ? '과 주소 ' + em : '') + ' 로 찾음).' + (Object.keys(apv).length ? ' 올린 결재 문서는 ' + Object.keys(apv).length + '건 있습니다.' : '') + '\n\n_(AI 호출 0회. 메일함 전체는 "그룹웨어 최근 메일" 로 물어 주세요.)_';
         if (!L.length) return code ? '📧 **' + code + '** 이(가) 적힌 메일이 진행 중 프로젝트 ' + SS.length + '개의 간트 메일 업무에 없습니다(제목·본문 앞부분·상세내용에서 찾음).\n\n_(AI 호출 0회)_' : null;
-        window._qaLastMails = L.slice(0, 8).map(function (x) { return { pj: x.pj[0], tk: x.tk }; });       // "거기서 가장 최근 거 내용" 이 여기서 집는다
+        window._qaLastMails = L.slice(0, 8).map(function (x) { return { pj: x.pj[0], tk: x.tk, src: x.src }; });       // "거기서 가장 최근 거 내용" 이 여기서 집는다
         var one = function (t, k) { var m = new RegExp('\\[' + k + '\\]\\s*([^\\n]+)').exec(t); return m ? m[1].trim().slice(0, 200) : ''; };
         return '📧 **' + (code ? code + '** 이(가) 적힌 메일' : nm + '** 님이 보낸 메일') + ' — 간트에 들어온 ' + L.length + '통 중 최근 ' + Math.min(8, L.length) + '통 (진행 중 프로젝트 ' + SS.length + '개)\n\n' + L.slice(0, 8).map(function (x, i) {
             var a = one(x.ct, '핵심내용'), b = one(x.ct, 'To do');
@@ -1255,16 +1255,19 @@
         if (window._gwEnsureLogin) { var g = await window._gwEnsureLogin(function () {}); if (g && g.ok === false) return '🏢 그룹웨어에 로그인되어 있지 않아 확인하지 못했습니다 — ' + (g.message || ''); }
         var all = {}, B = ['approve', 'draft', 'viewer'];
         for (var i = 0; i < B.length; i++) { try { var d = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?duration=3&limit=100&box=' + B[i])).json(); (d.items || d.docs || []).forEach(function (x) { all[x.id] = x; }); } catch (e) { /* 다음 문서함 */ } }
+        // 내 문서함에 없는 문서(다른 사람이 올린 판가 품의서 등)는 전사 검색으로 — 결재자 이름은 안 오므로 모른다고 적는다(2026-12-15 실측: 진행 중 문서를 놓치고 완료 문서를 답함)
+        try { var ds = await (await fetch('http://127.0.0.1:5000/gw/approval/search?onlyApprovalForm=0&duration=3&limit=20&keyword=' + encodeURIComponent(ws.slice(0, 3).join(' ')))).json();
+            (ds.items || []).forEach(function (x) { if (all[x.id]) return; all[x.id] = { id: x.id, title: x.title || '', formName: x.formName || '', drafterName: x.drafter || '', draftedAt: x.at, docNum: x.docNum, status: /INPROGRESS/i.test(x.status) ? '진행중' : /RETURN|REJECT/i.test(x.status) ? '반려' : /COMPLETE/i.test(x.status) ? '완료' : x.status, url: 'https://gw.kortek.co.kr/app/approval/document/' + x.id, ext: 1 }; }); } catch (e) { /* 검색 못 하면 내 문서함만 */ }
         var SYN = { '펌웨어': 'firmware', '컨트롤러': 'controller', '승인원': 'approval', '라벨': 'label' };
         var L = Object.keys(all).map(function (k) { var x = all[k], t = (x.title + ' ' + x.formName + ' ' + x.drafterName).toLowerCase(), n = 0; ws.forEach(function (w) { var lw = w.toLowerCase(); if (t.indexOf(lw) >= 0 || (SYN[w] && t.indexOf(SYN[w]) >= 0)) n++; }); return { x: x, n: n, on: /진행/.test(x.status) ? 1 : 0 }; })
             .filter(function (o) { return o.n >= Math.max(1, Math.ceil(ws.length / 2)); }).sort(function (a, b) { return b.n - a.n || b.on - a.on || (String(a.x.draftedAt) < String(b.x.draftedAt) ? 1 : -1); });
         if (!L.length) return null;
         var top = L.filter(function (o) { return o.n === L[0].n; }), show = top.some(function (o) { return o.on; }) ? top.filter(function (o) { return o.on; }) : top.slice(0, 1), days = function (v) { var t = +new Date(v); return t ? Math.floor((Date.now() - t) / 86400000) : null; };
-        var R = show.slice(0, 5).map(function (o) { var x = o.x, dd = days(x.draftedAt); return (o.on ? '⏳ 지금 **' + (String(x.currentUsers || '').trim() || '확인 안 됨') + '** 님 차례' : '✅ ' + x.status) + ' — ' + x.title + '\n- 양식: ' + x.formName + ' · 기안: ' + x.drafterName + ' ' + String(x.draftedAt || '').slice(0, 10) + (o.on && dd != null ? ' (' + dd + '일째)' : '') + (x.docNum ? ' · 문서번호 ' + x.docNum : '') + '\n- 원문: ' + x.url; });
+        var R = show.slice(0, 5).map(function (o) { var x = o.x, dd = days(x.draftedAt); return (o.on ? (x.ext ? '⏳ **진행 중** (내 문서함에 없는 문서라 지금 결재자는 여기서 알 수 없습니다 — 원문에서 확인)' : '⏳ 지금 **' + (String(x.currentUsers || '').trim() || '확인 안 됨') + '** 님 차례') : '✅ ' + x.status) + ' — ' + x.title + '\n- 양식: ' + x.formName + ' · 기안: ' + x.drafterName + ' ' + String(x.draftedAt || '').slice(0, 10) + (o.on && dd != null ? ' (' + dd + '일째)' : '') + (x.docNum ? ' · 문서번호 ' + x.docNum : '') + '\n- 원문: ' + x.url; });
         var rest = top.length - show.slice(0, 5).length, tt = show.map(function (o) { return (o.x.title + ' ' + o.x.formName + ' ' + o.x.drafterName).toLowerCase(); }).join(' ');
         var miss = ws.filter(function (w) { return tt.indexOf(w.toLowerCase()) < 0 && !(SYN[w] && tt.indexOf(SYN[w]) >= 0); });
         if (miss.length) R.unshift('ℹ️ 제목에 "' + miss.join('·') + '" 이(가) 든 문서는 없어, 나머지 말이 맞는 문서를 보여 드립니다.');
-        return '📋 **결재 진행 상황**\n\n' + R.join('\n\n') + (rest > 0 ? '\n\n제목이 비슷한 다른 문서 ' + rest + '건은 ' + (show[0].on ? '끝났거나 더 있습니다.' : '더 있습니다.') : '') + '\n\n_(내 결재함·기안함·참조함 최근 3개월 목록에서 그대로 — AI 호출 0회)_';
+        return '📋 **결재 진행 상황**\n\n' + R.join('\n\n') + (rest > 0 ? '\n\n제목이 비슷한 다른 문서 ' + rest + '건은 ' + (show[0].on ? '끝났거나 더 있습니다.' : '더 있습니다.') : '') + '\n\n_(내 결재함·기안함·참조함과 전자결재 검색, 최근 3개월 — AI 호출 0회)_';
     };
     window._qaJiraIssueBrief = async function (q) {
         var key = (/[A-Z]{3,}-\d+/.exec(q) || [])[0]; if (!key) return null;
@@ -1321,7 +1324,7 @@
     };
     window._qaFuRowDetail = async function (pj, tk, mode) {
         if (!window._qaSourcesFor) return null;
-        var g = await window._qaSourcesFor(pj), SS = (g && g.srcs || []).filter(function (s) { return s && s.gd; }), src = SS[0]; if (!src) return null;
+        var g = mode && mode.src ? { srcs: [mode.src] } : await window._qaSourcesFor(pj), SS = (g && g.srcs || []).filter(function (s) { return s && s.gd; }), src = SS[0]; if (!src) return null;
         if (SS.length > 1) {   // 이름이 여러 프로젝트에 걸리면 그 업무가 있는 파일(파일 이름 조각이 맞는 쪽 먼저)
             var has = function (s) { var c = s.ci || {}, k = String(tk).replace(/\s+/g, ' ').trim(); return s.gd.some(function (r) { return Array.isArray(r) && [r._origT4, r._origT3, r._origT2, r._origT1, r[c.wbs]].some(function (x) { return String(x || '').replace(/\s*＊AI📧\s*$/, '').replace(/\s+/g, ' ').trim() === k; }); }); };
             var fr = String(mode && mode.file || '').toLowerCase(), own = SS.filter(has); if (!own.length) return null;
@@ -1368,7 +1371,7 @@
                 var lm = lastAnswer();
                 if (lm && window._qaLastMails && /^📧 \*\*.+(님이 보낸 메일|적힌 메일) — 간트에/.test(lm.text) && /내용|자세히|상세|뭐라|무슨|보낸\s*사람/.test(q) && !/초안|답장|써\s*줘|보내\s*줘/.test(q)) {
                     var no = /(가장|제일)\s*최근|첫\s*번?째/.test(q) ? 1 : (function (o) { return o ? (o[2] ? +o[2] : QA_FOLLOWUP.ord[o[1]]) : 0; })(/(두|세|네|다섯|여섯|일곱|여덟)\s*번째|(\d)\s*번/.exec(q)), mt = window._qaLastMails[no - 1];
-                    if (mt && mt.tk) { var md0 = null; try { md0 = await window._qaFuRowDetail(mt.pj, mt.tk); } catch (e) { md0 = null; } if (md0) { push(q, md0); return; } }
+                    if (mt && mt.tk) { var md0 = null; try { md0 = await window._qaFuRowDetail(mt.pj, mt.tk, { src: mt.src }); } catch (e) { md0 = null; } if (md0) { push(q, md0); return; } }
                 }
                 // 🙋 프로젝트 멤버로 안 적힌 사람의 "막힌 일"·"맡은 프로젝트" — 열린 프로젝트만 보고 0건이라 했다(2026-12-15) → 할 일·막힌 일에 이름이 적힌 업무로
                 var pw = !res && /^([가-힣]{2,4}?)\s*(님|책임|선임|매니저)?\s*(이|가|의)?\s*(막힌\s*일|(맡은|담당)\s*프로젝트)/.exec(q);
