@@ -59,7 +59,8 @@ f.onload = async function () {
     ev(a, 'pointerdown', 600); ev(a, 'pointermove', 500); ev(a, 'pointerup', 500); ev(a, 'click', 500); await sleep(100);
     chk(Math.abs(todayX('LNW_ALPHA_27.0') - (x0 - 100)) < 2 && !D.querySelector('.pj-tl-detail'), '왼쪽으로 100px 끌면 100px 움직이고, 놓아도 펼쳐지지 않음 — ' + Math.round(todayX('LNW_ALPHA_27.0') - x0));
     await sleep(120);
-    D.querySelector('[data-zoom="today"]').click(); await sleep(100);
+    D.querySelector('[data-zoom="today"]').click();
+    for (var k = 0; k < 20 && Math.abs(todayX('LNW_ALPHA_27.0') - R(a).width / 2) >= 3; k++) await sleep(50);   // 그리기는 다음 프레임 — 헤드리스는 프레임이 늦을 때가 있다
     chk(Math.abs(todayX('LNW_ALPHA_27.0') - R(a).width / 2) < 3, '오늘로 = 오늘을 가운데로 — ' + Math.round(todayX('LNW_ALPHA_27.0')) + '/' + Math.round(R(a).width / 2));
     D.querySelector('[data-zoom="in"]').click(); D.querySelector('[data-zoom="in"]').click(); await sleep(100);
     if (SHOT === 'zoom') { document.getElementById('out').style.display = 'none'; return; }
@@ -98,6 +99,19 @@ f.onload = async function () {
     a = tr('GMA_LATER_43.0'); ev(a, 'pointerdown', 600); ev(a, 'pointermove', 640); ev(a, 'pointerup', 640); await sleep(150);
     chk(Math.abs(todayX('LNW_ALPHA_27.0') - ts[0] - 40) < 2, '같은 날짜축에선 하나를 끌면 모두 같이');
     if (SHOT === 'common') { D.querySelector('[data-zoom="all"]').click(); document.getElementById('out').style.display = 'none'; return; }
+    // 화면 폭 전부 — 여백 창이 열리면 그만큼 줄고, 닫으면 다시 전부(폭 차이는 ?w=1920 에서)
+    W.nasAppFile = { get: async function () { return null; }, list: async function () { return []; }, put: async function () { return {}; }, del: async function () { return {}; } };
+    W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); try { W.wbClose(); } catch (e) { /* 안 열려 있다 */ }
+    W.openProjectStatus(); await sleep(600);
+    var wrap = D.querySelector('#tab-planner > .concept-tab-wrap'), main = D.getElementById('app-main'), full = R(wrap).width, room = main.clientWidth - 40;
+    chk(full > room, '프로젝트 현황은 화면 폭을 다 씀 — ' + Math.round(full) + '/' + main.clientWidth);
+    await W.wbOpen(); await sleep(600);
+    var box = R(D.getElementById('wb-box')), w2 = R(wrap).width;
+    chk(w2 < full - 100 && R(wrap).right <= box.left + 1 && w2 >= Math.min(1200, main.clientWidth - 960) - 60, '여백 창이 열리면 그만큼만 줄고 안 겹침 — ' + Math.round(w2) + ' + 창 ' + Math.round(box.width));
+    W.wbClose(); await sleep(500);
+    chk(Math.abs(R(wrap).width - full) < 2, '닫으면 다시 전부');
+    W._pboardSetView('mine'); W.switchTab('gantt'); W.switchTab('planner'); await sleep(500);
+    chk(W.getComputedStyle(wrap).maxWidth === '1200px' && !wrap.dataset.fitCap, '내 상황판 폭은 예전 그대로');
     ['gantt_pj_axis_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
   } catch (e) { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); }
   out.push(pass + '/' + (pass + fail));

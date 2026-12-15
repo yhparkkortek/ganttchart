@@ -622,7 +622,8 @@ window._modalFitRect = function(boxId) {
     //    화면 전체를 쓰는 페이지(간트·프로젝트 목록 — max-width 없음)는 지금처럼 오른쪽 절반.
     const act = behind;
     const wrap = act && Array.prototype.find.call(act.querySelectorAll('.concept-tab-wrap'), function (e) { return e.offsetWidth > 0; });
-    const cap = wrap ? parseFloat(window.getComputedStyle(wrap).maxWidth) : NaN;   // 'none' → NaN
+    // data-fit-cap: 폭 제한 없이 화면을 다 쓰되, 창이 붙으면 이 폭까지만 줄어드는 페이지(프로젝트 현황 — js/112)
+    const cap = wrap ? parseFloat(wrap.dataset.fitCap || window.getComputedStyle(wrap).maxWidth) : NaN;   // 'none' → NaN
     if (cap > 0 && isFinite(cap)) {
         // 페이지는 메인 영역 왼쪽 끝(a.left)에서 시작한다 — 거기서 cap 만큼 + 간격 gap 뒤가 모달 왼쪽(전엔 fullL 기준이라 간격이 20px 이 됐다)
         const free = Math.round(right - (a.left + cap + gap));

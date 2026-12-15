@@ -3698,6 +3698,7 @@ body.tab-printing-mode #tab-print-area .summary-outer-box { background:none !imp
 /* ══ 🗂 업무 플래너 상황판(js/112) — 2026-12-14 ═══════════════════════════ */
 /* 화면 아래(하단 칩 자리 --mt-reserve)까지 채우고 안에서 스크롤 — 다른 페이지와 같은 규칙 */
 #tab-planner > .concept-tab-wrap { height: calc(100vh - var(--tab-wrap-top, 70px) - var(--mt-reserve, 0px)); display: flex; flex-direction: column; overflow: hidden; }
+#tab-planner > .concept-tab-wrap.pj-full { max-width: none !important; }   /* 프로젝트 현황은 화면 폭 전부(js/112 syncView) */
 #tab-planner > .concept-tab-wrap > .concept-header-box { flex-shrink: 0; }
 #planner-board-page { flex: 1 !important; min-height: 0; overflow-y: auto !important; max-height: none !important; margin-bottom: 0 !important; padding: 12px 18px; }
 .pb-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }

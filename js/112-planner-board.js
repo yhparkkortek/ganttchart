@@ -1035,6 +1035,9 @@
     };
     function syncView() {
         var proj = _view === 'proj';
+        // 📐 [2026-12-15 사용자 "전체를 다 사용해도 될 것 같은데"] 프로젝트 현황은 화면 폭 전부 — 여백 창이 열리면 다른 페이지 폭(1200)까지 줄어든다
+        var wrap = document.querySelector('#tab-planner > .concept-tab-wrap');
+        if (wrap) { wrap.classList.toggle('pj-full', proj); if (proj) wrap.dataset.fitCap = '1200'; else delete wrap.dataset.fitCap; }
         var menu = document.getElementById('rpt-view-toggle-planner'), title = document.getElementById('pj-title');
         if (menu) menu.style.display = proj ? 'none' : 'flex';
         if (title) title.style.display = proj ? '' : 'none';
