@@ -50,7 +50,7 @@
             if (fid) {
                 rec.active = { fileId: fid, fileName: window.currentDriveFileName || '' };
                 (window._sheets || []).forEach(function (s) {
-                    if (s && s.fileId && s.fileId !== fid) rec.sheets.push({ fileId: s.fileId, fileName: s.fileName || '' });
+                    if (s && s.fileId && s.fileId !== fid && !rec.sheets.some(function (x) { return x.fileId === s.fileId; })) rec.sheets.push({ fileId: s.fileId, fileName: s.fileName || '' });
                 });
             }
             localStorage.setItem(KEY, JSON.stringify(rec));

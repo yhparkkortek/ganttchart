@@ -2312,6 +2312,9 @@
             let saveData = response.result;
             if (saveData && saveData.globalData) {
                 await window._waitSaveCritical();
+                // 🗂 [2026-12-15 사용자 "같은 프로젝트가 두 번 열려 있다"] 내려받는 사이 다른 길이 이미 열었으면 그 탭으로 — 탭을 또 만들지 않는다
+                const _nowOpen = window._findSheetByFileId(fileId);
+                if (_nowOpen) { if (_nowOpen.key !== window._activeSheetKey && _nowOpen.snapshot) await window.switchToSheetWithSave(_nowOpen.key, silent); return; }
                 _prevKey = window._activeSheetKey; _openedKey = fileId;
                 window._openAsNewSheet(fileId, fileId, fileName); // 💡 [멀티시트] 지금 보던 시트를 저장하고 새 시트로 등록
                 globalData = saveData.globalData.map(obj => {

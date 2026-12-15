@@ -110,6 +110,19 @@ f.onload = async function () {
     var mn = W.mcNormalizeAfterLoad, hit = 0; W.mcNormalizeAfterLoad = function () { if (!hit++) throw new Error('시험 오류'); return mn.apply(W, arguments); };
     await W.executeLoadFile('D', 'D.json', true); await sleep(400); W.mcNormalizeAfterLoad = mn;
     chk(W._activeSheetKey === 'A' && W.currentDriveFileId === 'A' && W.projectMeta.KTKPN === 'A' && !W._findSheetByFileId('D'), '여는 도중 오류면 보던 탭으로 되돌아온다');
+    // ⑪ 같은 프로젝트를 동시에 두 번 열어도 탭은 하나 (새로고침 뒤 js/60·js/106 이 같이 다시 열던 실사고)
+    var keys = function (id) { return W._sheets.filter(function (s) { return s.fileId === id; }).length; }, gets = 0, g0 = files.get;
+    files.get = function (o) { if (o.alt === 'media') { gets++; return sleep(120).then(function () { return g0(o); }); } return g0(o); };
+    ['A', 'B', 'C'].forEach(function (k) { W._pcDelete && W._pcDelete(k); });
+    W._sheets.length = 0; W._activeSheetKey = null; W.currentDriveFileId = null; W._nonGanttDirty = false; W.lastSavedLogCount = (W.changeLogs || []).length;
+    var pass3 = async function () { for (var i = 0; i < 3; i++) await W.executeLoadFile('ABC'[i], 'ABC'[i] + '.json', true); };
+    await Promise.all([pass3(), pass3()]); await sleep(400);
+    chk(W._sheets.length === 3 && keys('A') === 1 && keys('B') === 1 && keys('C') === 1, '두 곳에서 동시에 다시 열어도 탭은 프로젝트마다 하나 — ' + W._sheets.map(function (s) { return s.fileName; }).join(','));
+    chk(gets === 3 && W._activeSheetKey === 'C' && W.currentDriveFileId === 'C' && W.globalData[1]._rowUid === 'uC', '내려받기도 한 번씩, 마지막 것이 앞에 — ' + gets);
+    W._sheets.length = 0; W._activeSheetKey = null; W.currentDriveFileId = null; ['A', 'B', 'C'].forEach(function (k) { W._pcDelete && W._pcDelete(k); });
+    await Promise.all([W.executeLoadFile('A', 'A.json', true), W.executeLoadFile('B', 'B.json', true), W.executeLoadFile('A', 'A.json', true)]); await sleep(400);
+    chk(keys('A') === 1 && keys('B') === 1 && W.globalData[1]._rowUid === 'u' + W.currentDriveFileId && !W._ownMismatch(), '다른 것이 섞여 들어와도 하나씩, 화면과 파일이 맞음 — ' + W.currentDriveFileId);
+    files.get = g0;
     // ⑨ 감지 — 개요가 같은 두 파일만
     var E = function (n, c, m) { return { file_name: n, customer: c, model: m }; };
     var fx = W._projectMixFind([E('a.json', 'L>H', 'H75'), E('b.json', 'L>H', 'H75'), E('c.json', 'L>H', 'H76'), E('d.json', '', ''), E('e.json', '', '')]);

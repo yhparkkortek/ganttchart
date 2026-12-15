@@ -119,7 +119,19 @@
     function _patchExecuteLoadFile() {
         if (typeof window.executeLoadFile !== 'function') return;
         var _orig = window.executeLoadFile;
-        window.executeLoadFile = async function(fileId, fileName, silent) {
+        // 🗂 [2026-12-15 사용자 "같은 프로젝트가 두 번 열려 있다"] 여는 중인 프로젝트를 또 열라고 하면 그 일이 끝나기를 기다린다.
+        //    원격 새로고침 뒤엔 js/60(다시 열기)과 js/106(이어서 시작)이 같은 목록을 동시에 열어, 둘 다 '아직 안 열림' 을 보고 탭을 두 벌 만들었다.
+        var _opening = {};
+        window.executeLoadFile = function(fileId, fileName, silent) {
+            var self = this, again = function() { return window._activeSheetKey !== fileId && window._findSheetByFileId && window._findSheetByFileId(fileId) ? _orig.call(self, fileId, fileName, silent) : undefined; };
+            if (_opening[fileId]) return _opening[fileId].then(again);
+            var p = _open.call(self, fileId, fileName, silent);
+            _opening[fileId] = p;
+            var done = function() { if (_opening[fileId] === p) delete _opening[fileId]; };
+            p.then(done, done);
+            return p;
+        };
+        var _open = async function(fileId, fileName, silent) {
             // 이미 시트로 열려있으면 원래 로직
             if (window._findSheetByFileId && window._findSheetByFileId(fileId)) {
                 return _orig.call(this, fileId, fileName, silent);
@@ -144,6 +156,7 @@
                 window.closeDriveModal && window.closeDriveModal();
                 // 새 시트 슬롯 등록 후 스냅샷 복원
                 if (window._waitSaveCritical) await window._waitSaveCritical(); // 저장 중간에 탭을 바꾸지 않는다(js/04c)
+                if (window._findSheetByFileId && window._findSheetByFileId(fileId)) return _orig.call(this, fileId, fileName, silent);   // 기다리는 사이 열렸다
                 window._openAsNewSheet && window._openAsNewSheet(fileId, fileId, fileName || cached.fileName);
                 // 💡 [2026-10-28] 두 번째 인자 true = "진짜 새로 프로젝트 열기" — WBS 접힘 상태를 강제로
                 //    초기화한다(이 캐시가 Layer1처럼 "방금 닫을 때의 펼침 상태"를 그대로 들고 있어도).
