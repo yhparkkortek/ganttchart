@@ -44,8 +44,10 @@
         board: { defaultStatuses: ['막힘', '대기'] },   // 🗺 보드를 처음 열 때 켜 둘 상태(이 PC 에서 바꾸면 그 선택을 기억)
         autoKey: { skipRe: /^(알람|알림|핀셋알람|핀셋알림|핀셋|마감알람|마감알림|alarm|reminder|notification)$/i },   // 간트 특수 검색어는 키워드로 안 남긴다
         bulk: { max: 300 },   // 🎯 검색 결과를 한 번에 카드로 — 한 번에 담는 업무 수 상한
+        // ✂️ [2026-12-15 사용자 결정 "자동 표기는 안 해도 — 상황판에 내 JIRA 가 따로 있다"] 끔. 그동안 생긴 손 안 댄 자동 카드는 숨긴다(hideAuto).
+        //    JIRA 는 사람이 번호를 키워드로 넣거나 카드에 연결할 때만. 아래는 `enabled:true` 일 때의 옛 동작:
         // 🎫 JIRA 내 담당 이슈 자동 카드 — 프로젝트를 열면 그 프로젝트 코드의 이슈 중 `where` 에 맞는 것을 카드로(이 PC 에서 끄기: gantt_wb_jira_auto_off=1)
-        jiraAuto: { enabled: true, delayMs: 6000, ttlMs: 30 * 60 * 1000, max: 30, perCode: 50, where: 'assignee = currentUser() AND resolution = Unresolved' },
+        jiraAuto: { enabled: false, delayMs: 6000, ttlMs: 30 * 60 * 1000, max: 30, perCode: 50, where: 'assignee = currentUser() AND resolution = Unresolved' },
         // 🧵 [2026-12-02 사용자 요청 "같은 제목은 같은 업무 — 기본값을 STELLAR 900여 업무로 정해 달라"] 같은 메일 스레드 판정 기준(STELLAR 업무 865건·메일 709통 실측)
         //    · 글자 일치율 % 는 안 쓴다 — 95% 이상도 숫자·코드만 다른 별개 업무였다(80%↑ 61건·70%↑ 178건짜리 덩어리로 붙음). 같은 제목 + 이어진 제목(앞부분이 같음)만.
         //    · 같은 제목이어도 업무가 하나는 아니다(한 메일에서 업무 여러 개) — 그래서 '모두 묶기' 는 autoMax 건까지만, 넘으면 하나씩 고르게 제안만 한다.
@@ -334,6 +336,24 @@
     var _doc = null, _loadErr = '', _saveT = null, _saveState = '';
     function myKey() { return (window._dailyMyKey ? window._dailyMyKey() : '') || String(window._appUserKey || window._nasAccount || '').trim(); }
     function relOf(key) { return P.dir + '/' + key + '.json'; }
+    /** 🙈 자동 생성이 꺼져 있으면, 저절로 생겨 사람이 손대지 않은 JIRA 카드는 목록에서 뺀다 — 지우지 않고 `jiraHidden` 에 둔다.
+     *  손댄 것(의견·기한·상태·업무·키워드·JIRA 추가·AI 요약·이름)은 그대로 보인다. */
+    function untouchedAuto(b) {
+        var k = String((b.jira || [])[0] || '');
+        return b.auto === 'jira' && !!k && !b.ask && !(b.notes || []).length && !b.due && !b.story && !(b.storyLog || []).length
+            && !(b.include || []).length && !(b.exclude || []).length && (b.keys || []).length <= 1 && (b.jira || []).length <= 1
+            && String(b.title || '').toUpperCase().indexOf(k.toUpperCase()) === 0
+            && ((b.status === '진행' && (b.statusAt === b.createdAt || b.autoClosed === false)) || (b.status === '완료' && b.autoClosed));
+    }
+    function hideAuto(d) {
+        if ((P.jiraAuto || {}).enabled || !d || !Array.isArray(d.bundles)) return d;
+        var gone = d.bundles.filter(untouchedAuto);
+        if (!gone.length) return d;
+        var keys = {}; gone.forEach(function (b) { keys[String(b.jira[0]).toUpperCase()] = 1; });
+        d.jiraHidden = (d.jiraHidden || []).filter(function (b) { return !keys[String((b.jira || [])[0] || '').toUpperCase()]; }).concat(gone);
+        d.bundles = d.bundles.filter(function (b) { return gone.indexOf(b) < 0; });
+        return d;
+    }
     async function load() {
         _loadErr = '';
         var k = myKey();
@@ -341,7 +361,7 @@
         if (!k) { _loadErr = T('NAS 계정으로 로그인해야 내 카드를 저장할 수 있습니다.', 'Log in with your NAS account to save cards.'); _doc = null; return; }
         try {
             var d = await window.nasAppFile.get(relOf(k), { json: true });
-            _doc = (d && Array.isArray(d.bundles)) ? d : { v: 1, key: k, bundles: [] };
+            _doc = (d && Array.isArray(d.bundles)) ? hideAuto(d) : { v: 1, key: k, bundles: [] };
             _doc.key = k; _idx = null; _gl = null;
         } catch (e) { _loadErr = T('내 카드를 읽지 못했습니다: ', 'Could not read cards: ') + e.message; _doc = null; }
     }
@@ -1905,7 +1925,7 @@
         if (_who) {
             try {
                 var d = await window.nasAppFile.get(relOf(_who), { json: true });
-                _whoDoc = (d && Array.isArray(d.bundles)) ? d : { bundles: [] };
+                _whoDoc = (d && Array.isArray(d.bundles)) ? hideAuto(d) : { bundles: [] };
             } catch (e) { _whoDoc = { bundles: [] }; _whoErr = T('그 사람 카드를 읽지 못했습니다: ', 'Could not read: ') + e.message; }
             if (_whoDoc.bundles[0]) _sel = _whoDoc.bundles[0].id;
             // 그 사람 프로젝트가 내 것이 아닐 수 있다 — 팀 프로젝트까지 모은다(한 번)
@@ -1950,7 +1970,7 @@
             if (!ppl.length) return { summary: who ? who + ' 님의 이슈 카드 파일이 없다(카드를 만든 적이 없거나 다른 이름).' : '팀원 이슈 카드 파일이 없다(아직 아무도 카드를 만들지 않았다).' };
             var orderT = { '막힘': 0, '대기': 1, '진행': 2, '완료': 3 }, LT = [], nAll = 0, cnt = { '막힘': 0, '대기': 0, '진행': 0, '완료': 0 }, failed = [];
             await Promise.all(ppl.map(async function (pp) {
-                try { var x = await window.nasAppFile.get(relOf(pp.key), { json: true }); pp._b = (x && Array.isArray(x.bundles)) ? x.bundles : []; }
+                try { var x = await window.nasAppFile.get(relOf(pp.key), { json: true }); pp._b = (x && Array.isArray(x.bundles)) ? hideAuto(x).bundles : []; }
                 catch (e) { pp._b = []; failed.push(pp.name || pp.key); }
             }));
             ppl.forEach(function (pp) {
@@ -2025,7 +2045,7 @@
     window.wbSummaries = async function (waitMs, who) {   // who = 팀원 계정(읽기만), 없으면 내 카드
         var doc = null;
         if (who) {
-            try { var x = await window.nasAppFile.get(relOf(who), { json: true }); doc = (x && Array.isArray(x.bundles)) ? x : { bundles: [] }; }
+            try { var x = await window.nasAppFile.get(relOf(who), { json: true }); doc = (x && Array.isArray(x.bundles)) ? hideAuto(x) : { bundles: [] }; }
             catch (e) { return { error: T('그 사람 카드를 읽지 못했습니다: ', 'Could not read: ') + e.message }; }
         } else {
             if (!_doc) await load();
@@ -2092,7 +2112,7 @@
             var list = [{ key: myKey(), name: T('나', 'Me'), mine: true, doc: _doc }].concat((_people || []).map(function (p) { return { key: p.key, name: p.name, mine: false, doc: null }; }));
             await Promise.all(list.map(async function (d) {
                 if (d.mine) return;
-                try { var x = await window.nasAppFile.get(relOf(d.key), { json: true }); d.doc = (x && Array.isArray(x.bundles)) ? x : { bundles: [] }; }
+                try { var x = await window.nasAppFile.get(relOf(d.key), { json: true }); d.doc = (x && Array.isArray(x.bundles)) ? hideAuto(x) : { bundles: [] }; }
                 catch (e) { d.doc = { bundles: [] }; d.err = true; }
             }));
             _teamDocs = list;

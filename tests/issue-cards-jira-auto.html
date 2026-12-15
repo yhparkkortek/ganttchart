@@ -69,6 +69,10 @@ f.onload = async function () {
     var count = function (re) { return calls.filter(function (c) { return re.test(c); }).length; };
     var run = async function (force) { var r = await W._wbJiraAuto(force === false ? {} : { force: true }); await sleep(1100); return r;   /* 저장은 코드 자신의 것만(0.7초 뒤) — 하네스가 대신 쓰면 '안 썼다'를 못 본다 */ };
 
+    // ✂️ 2026-12-15 부터 자동 생성은 기본 꺼짐 — A~F 는 켠 상태의 옛 동작, G 가 기본 동작
+    chk(W.WORK_BUNDLE_POLICY.jiraAuto.enabled === false, 'JIRA 자동 카드는 기본 꺼짐');
+    W.WORK_BUNDLE_POLICY.jiraAuto.enabled = true;
+
     // ══ A. JIRA 코드가 없는 프로젝트 — 아무것도 안 부른다
     W.currentDriveFileName = 'PX.json'; W.tabData.jiraLinksByUnit = {};
     var r = await run();
@@ -142,6 +146,28 @@ f.onload = async function () {
     W.localStorage.removeItem('gantt_wb_jira_auto_off');
     r = await run();
     chk(r.made === 1 && doc().bundles.some(function (b) { return b.id === 'bHand'; }) && (doc().jiraDismissed || []).join() === 'GABJO-7', '파일을 새로 읽어 더한다(있던 카드·지운 기록 유지)');
+
+    // ══ G. 기본(꺼짐) — 안 만들고, 손 안 댄 자동 카드는 숨긴다(파일에서 지우지 않는다)
+    W.WORK_BUNDLE_POLICY.jiraAuto.enabled = false;
+    var at = new Date().toISOString(), auto = function (id, k, extra) { return Object.assign({ id: id, title: k + ' 제목', ask: '', due: '', status: '진행', statusAt: at, rule: {}, keys: [k], keyProjects: ['PX'], include: [], exclude: [], seen: [], jira: [k], auto: 'jira', createdAt: at }, extra || {}); };
+    store[MY] = JSON.stringify({ v: 1, key: 'me1', bundles: [
+      auto('a1', 'GABJO-7'), auto('a2', 'GABJO-8', { status: '완료', autoClosed: true }),
+      auto('a3', 'GABJO-9', { ask: '회신 필요' }), auto('a4', 'GABJO-13', { status: '막힘', statusAt: new Date(Date.now() + 1000).toISOString() }),
+      { id: 'bHand', title: 'GABKJ-2 손으로', status: '진행', rule: {}, keys: ['GABKJ-2'], include: [], exclude: [], seen: [], jira: ['GABKJ-2'] } ] });
+    W._wbReset(); calls.length = 0;
+    r = await run();
+    chk(r.skipped === 'off' && !calls.length, '꺼져 있으면 JIRA 를 묻지도 만들지도 않는다');
+    await W.wbOpen(); await sleep(900);
+    var bd = D.getElementById('wb-board-tgl'); if (!D.getElementById('wb-board') && bd) { bd.click(); await sleep(400); }
+    [].slice.call(D.querySelectorAll('#wb-modal button')).filter(function (x) { return /^(진행 중|해결) /.test(x.textContent.trim()) && x.getAttribute('aria-pressed') !== 'true'; }).forEach(function (x) { x.click(); });
+    await sleep(600);
+    var shown = [].slice.call(D.querySelectorAll('#wb-board [data-wb-card]')).map(function (x) { return x.getAttribute('data-wb-card'); }).sort().join(',');
+    chk(shown === 'a3,a4,bHand', '의견을 적었거나 상태를 바꾼 자동 카드·손 카드만 보인다 — ' + shown);
+    var sum = await W.wbSummaries(100);
+    chk(sum.rows.map(function (x) { return x.id; }).sort().join() === 'a3,a4,bHand', '상황판·주간 정리에 넘기는 목록도 같다 — ' + sum.rows.map(function (x) { return x.id; }).join());
+    W._wbSelect('a3'); await sleep(400); W._wbField('due', '2026-12-31'); await W._wbFlush(); await sleep(300);
+    chk((doc().jiraHidden || []).map(function (b) { return b.id; }).sort().join() === 'a1,a2' && doc().bundles.length === 3, '숨긴 카드는 파일의 jiraHidden 에 남는다');
+    W.wbClose();
     W.fetch = realFetch; gd.length = 0;
   } catch (e) { if (e.message !== 'skip') { out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); fail++; } }
   if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; }
