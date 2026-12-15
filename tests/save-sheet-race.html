@@ -37,7 +37,7 @@ f.onload = async function () {
         try { var j = JSON.parse(parts[2].split('\r\n--')[0]); if (j.globalData) { up.push({ id: id, d: j }); store[id] = JSON.parse(JSON.stringify(j)); mt[id] = 'm' + (++seq); } } catch (e) { /* 다른 파일 */ }
         return Promise.resolve(new W.Response(JSON.stringify({ id: id, modifiedTime: mt[id] || 'x' }), { status: 200 }));
       }
-      var m = u.match(/\/drive\/v3\/files\/([AB])\?alt=media/); if (m) return Promise.resolve(new W.Response(JSON.stringify(store[m[1]]), { status: 200 }));
+      var m = u.match(/\/drive\/v3\/files\/([A-D])\?alt=media/); if (m) return Promise.resolve(new W.Response(JSON.stringify(store[m[1]]), { status: 200 }));
       if (u.indexOf('googleapis.com') >= 0) return Promise.resolve(new W.Response('{"files":[]}', { status: 200 }));
       return of.apply(W, arguments);
     };
@@ -84,6 +84,41 @@ f.onload = async function () {
     g = gate(); sv = W.saveToGoogleDrive({ suppressAlert: true }); await g.asked;
     W.switchToSheet('B'); g.go(); ok = await sv; await sleep(300);
     chk(ok === false && up.length === 0 && W.projectDistributions.every(function (d) { return d.uid === 'dB'; }), '원격이 바뀐 경우에도 안 섞인다');
+
+    // ⑤ 모르는 틈으로 섞여도(개요만 B 것) 마지막 잠금이 막는다
+    W.switchToSheet('A'); await sleep(300); mt.A = W._distMergeModifiedTime.A; up.length = 0;
+    var own = W.projectMeta; W.projectMeta = W._sheets.filter(function (s) { return s.key === 'B'; })[0].snapshot.projectMeta; W._nonGanttDirty = true;
+    ok = await W.saveToGoogleDrive({ suppressAlert: true });
+    chk(ok === false && up.length === 0 && /섞여/.test(W._lastSaveBlockReason), '개요가 다른 탭 것이면 저장을 막는다 (' + W._lastSaveBlockReason.slice(0, 50) + ')');
+    W.projectMeta = own; var keepId = W.currentDriveFileId; W.currentDriveFileId = 'B';
+    ok = await W.saveToGoogleDrive({ suppressAlert: true });
+    chk(ok === false && up.length === 0, '저장할 파일이 이 탭 파일이 아니면 막는다'); W.currentDriveFileId = keepId;
+    // ⑥ 멀쩡한 쓰임은 안 막는다 — 닫았다 캐시로 다시 열기 · 되돌리기
+    W._nonGanttDirty = false; W.lastSavedLogCount = W.changeLogs.length; W._cpThemeDirty = false;
+    await W.closeSheet('A'); await sleep(200); await W.executeLoadFile('A', 'A.json', true); await sleep(400);
+    W._nonGanttDirty = true; up.length = 0; mt.A = W._distMergeModifiedTime.A || mt.A; ok = await W.saveToGoogleDrive({ suppressAlert: true });
+    chk(ok === true && up.length === 1 && desc(up[0].d).slice(0, 5) === 'A/A/A', '닫았다 다시 열어도 저장된다');
+    W.pushUndoSnapshot && W.pushUndoSnapshot(); W.undoLastAction && W.undoLastAction(); W._nonGanttDirty = true; up.length = 0;
+    ok = await W.saveToGoogleDrive({ suppressAlert: true });
+    chk(ok === true && up.length === 1, '되돌리기 뒤에도 저장된다');
+    // ⑦ 개요가 없는 파일을 열어도 직전 프로젝트 개요를 물려받지 않는다
+    store.C = proj('C'); delete store.C.projectMeta; delete store.C.tabData; mt.C = 'c1';
+    await W.executeLoadFile('C', 'C.json', true); await sleep(400);
+    chk(W.currentDriveFileId === 'C' && !W.projectMeta.KTKPN && !W.tabData.mark, '개요 없는 파일 — 앞 프로젝트 것을 물려받지 않는다');
+    // ⑧ 여는 도중 오류 → 반쯤 섞인 탭을 남기지 않는다
+    W.switchToSheet('A'); await sleep(300); store.D = proj('D'); mt.D = 'd1';
+    var mn = W.mcNormalizeAfterLoad, hit = 0; W.mcNormalizeAfterLoad = function () { if (!hit++) throw new Error('시험 오류'); return mn.apply(W, arguments); };
+    await W.executeLoadFile('D', 'D.json', true); await sleep(400); W.mcNormalizeAfterLoad = mn;
+    chk(W._activeSheetKey === 'A' && W.currentDriveFileId === 'A' && W.projectMeta.KTKPN === 'A' && !W._findSheetByFileId('D'), '여는 도중 오류면 보던 탭으로 되돌아온다');
+    // ⑨ 감지 — 개요가 같은 두 파일만
+    var E = function (n, c, m) { return { file_name: n, customer: c, model: m }; };
+    var fx = W._projectMixFind([E('a.json', 'L>H', 'H75'), E('b.json', 'L>H', 'H75'), E('c.json', 'L>H', 'H76'), E('d.json', '', ''), E('e.json', '', '')]);
+    chk(fx.length === 1 && fx[0].join() === 'a.json,b.json', '감지: 개요·모델이 둘 다 같은 파일만 (빈 값은 제외)');
+    // ⑩ 백업 보존
+    var now = new Date(2026, 11, 15, 12).getTime(), bk = function (n, d, h) { var x = new Date(now - d * 864e5 - (h || 0) * 36e5); var z = function (v) { return ('0' + v).slice(-2); };
+      return { id: n + d + '_' + (h || 0), name: '백업_' + n + '_' + x.getFullYear() + z(x.getMonth() + 1) + z(x.getDate()) + '_' + z(x.getHours()) + z(x.getMinutes()) + '.json', createdTime: x.toISOString() }; };
+    var del = W._backupExpired([bk('P', 0, 1), bk('P', 1), bk('P', 5, 1), bk('P', 5, 3), bk('P', 20), bk('Q', 30), bk('Q', 40), bk('Q', 50), bk('Q', 60), bk('R', 100), { id: 'sec', name: 'mail_secure.enc', createdTime: new Date(0).toISOString() }], now).map(function (f) { return f.id; }).sort().join();
+    chk(del === 'P20_0,P5_3,Q60_0,R100_0', '백업: 하루 하나 14일·프로젝트마다 최근 3개는 남기고 다른 파일은 안 건드린다 (' + del + ')');
   } catch (e) { if (e.message !== 'skip') { fail++; out.push('ERR ' + (e.stack || e)); } }
   localStorage.removeItem('gantt_storage_backend');
   document.getElementById('out').textContent = out.join('\n') + '\n' + pass + '/' + (pass + fail);

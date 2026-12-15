@@ -1160,6 +1160,17 @@
                 if (!_stillMine()) return _abortSwitched(); // 아래에서 live 전역을 한 번 더 읽는다
                 metadata.parents = [_targetParent];
             }
+            // 🧷 [2026-12-15] 마지막 잠금 — 담은 것 중 하나라도 다른 탭 것이면 쓰지 않는다(js/119 주인표). 위 검사들이 모르는 틈까지 막는다.
+            const _mixed = window._ownMismatch ? window._ownMismatch() : '';
+            if (_mixed) {
+                const msg = window._t('⛔ 다른 프로젝트의 내용이 섞여 있어 저장하지 않았습니다 (' + _mixed + '). 이 탭을 저장하지 말고 닫은 뒤 다시 열어 주세요.',
+                    '⛔ Not saved — content from another project is mixed in (' + _mixed + '). Close this tab without saving and reopen it.');
+                window._lastSaveBlockReason = msg;
+                console.error('[저장] 섞임 차단:', _mixed, _savingSheetKey, dynamicFileName);
+                try { if (window._issueLog) window._issueLog({ domain: 'drive', kind: 'save_mixed_blocked', route: 'drive-save', result: { ok: false, errorRaw: _mixed + ' · ' + dynamicFileName } }); } catch (e) { /* 수집 실패는 무시 */ }
+                if (opts.suppressAlert) window.showToast(msg, 'error', 10000); else alert(msg);
+                return false;
+            }
 
             let multipartRequestBody = "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(saveData) + "\r\n--" + boundary + "--";
 
@@ -1723,9 +1734,10 @@
                 window._nonGanttDirty = true;
                 colIdx = saveData.colIdx || colIdx;
                 filterColumns = saveData.filterColumns || filterColumns;
-                window.projectMeta = saveData.projectMeta || window.projectMeta || {};
-                window.tabData = saveData.tabData || window.tabData || {};
+                window.projectMeta = saveData.projectMeta || {}; // 🧷 직전 프로젝트 것을 물려받지 않는다
+                window.tabData = saveData.tabData || {};
                 window.projectDistributions = saveData.distributions || [];
+                if (window._ownStamp) window._ownStamp(true);
                 window.mcNormalizeAfterLoad();
                 // ⚡ [2026-10-28] populateTabData()는 mcNormalizeAfterLoad() 끝에서 이미 부른다 — 여기서 또 부르면 Summary·BOM·자재·주소록 탭을 매번 두 번 그렸다(시트 전환 실측 최대 457ms 중 절반).
                 window.currentDriveFileId = existingFileId; // 있으면 그 파일로 갱신 저장, 없으면(null) 저장 시 새 파일 생성
@@ -1787,6 +1799,7 @@
         window.projectDistributions = snap.projectDistributions;
         window.changeLogs = snap.changeLogs; window.lastSavedLogCount = snap.lastSavedLogCount;
         window.currentDriveFileId = snap.currentDriveFileId; window.currentDriveFileName = snap.currentDriveFileName;
+        if (window._ownStamp) window._ownStamp(!!isFreshOpen);
         // 탭마다 들고 다니는 '저장 안 한 변경' 표시(위 _snapshotCurrentSheet 주석) — 옛 스냅샷엔 없으니 없으면 '깨끗함'
         window._nonGanttDirty = !!snap._nonGanttDirty; window._cpThemeDirty = !!snap._cpThemeDirty;
         if (isFreshOpen && globalData) {
@@ -1847,6 +1860,7 @@
     // 지금 활성 시트가 있으면 현재 화면 상태를 그 시트 슬롯에 저장(전환 전 항상 호출)
     window._commitActiveSheet = function() {
         if (!window._activeSheetKey) return;
+        if (window._ownStamp) window._ownStamp(); // 떠나기 전에 이 탭 것이라고 적어 둔다(js/119)
         const cur = window._sheets.find(function(s) { return s.key === window._activeSheetKey; });
         if (cur) { cur.snapshot = window._snapshotCurrentSheet(); cur.fileName = window.currentDriveFileName || cur.fileName; }
     };
@@ -2286,6 +2300,7 @@
         // 💡 [진단용 계측] "프로젝트가 늦게 열린다"는 신고가 반복돼서, 실제 Drive 파일 다운로드 자체가
         //    느린 건지(=구글 쪽 지연) 그 이후 화면 렌더링이 느린 건지 구분할 수 있게 시간을 잰다.
         const _tFetch0 = performance.now();
+        let _prevKey = null, _openedKey = null;
         try {
             let response = await gapi.client.drive.files.get({ fileId: fileId, alt: 'media', supportsAllDrives: true });
             const _fetchMs = Math.round(performance.now() - _tFetch0);
@@ -2297,6 +2312,7 @@
             let saveData = response.result;
             if (saveData && saveData.globalData) {
                 await window._waitSaveCritical();
+                _prevKey = window._activeSheetKey; _openedKey = fileId;
                 window._openAsNewSheet(fileId, fileId, fileName); // 💡 [멀티시트] 지금 보던 시트를 저장하고 새 시트로 등록
                 globalData = saveData.globalData.map(obj => {
                     let row = obj.data;
@@ -2310,13 +2326,15 @@
                 window._nonGanttDirty = false; // 💡 방금 로드한 프로젝트는 아직 아무것도 안 건드렸으니 깨끗한 상태로 시작
                 colIdx = saveData.colIdx || colIdx;
                 filterColumns = saveData.filterColumns || filterColumns;
-                window.projectMeta = saveData.projectMeta || window.projectMeta || {};
-                window.tabData = saveData.tabData || window.tabData || {};
+                window.projectMeta = saveData.projectMeta || {}; // 🧷 직전 프로젝트 것을 물려받지 않는다
+                window.tabData = saveData.tabData || {};
                 window.projectDistributions = saveData.distributions || []; // 📥 [Phase 2.5] 배분 원장 보관 (병합 기준점)
+                window.currentDriveFileId = fileId;   // 🧷 화면 채우기보다 먼저 — 채우다 오류가 나도 옛 파일을 가리키지 않게
+                window.currentDriveFileName = fileName;
+                if (window._ownStamp) window._ownStamp(true);
                 window.mcNormalizeAfterLoad();
                 // ⚡ [2026-10-28] populateTabData()는 mcNormalizeAfterLoad() 끝에서 이미 부른다 — 여기서 또 부르면 Summary·BOM·자재·주소록 탭을 매번 두 번 그렸다(시트 전환 실측 최대 457ms 중 절반).
-                window.currentDriveFileId = fileId;
-                window.currentDriveFileName = fileName;
+                _openedKey = null; // 여기까지 왔으면 온전히 열렸다
                 window.updateCurrentFileLabel();
                 window.recalculateSchedules();
                 // 🐛 [2026-09-09 버그수정] 3-way 병합(_tryThreeWayMergeOnConflict, 14d-distribution-ledger.js)의
@@ -2417,6 +2435,14 @@
             //    처럼 원인을 알 수 없는 알림만 뜨는 문제가 있었다. 콘솔에 원본 객체를 남기고, 알림에는
             //    gapi 오류 형태까지 포함해 실제 사유(권한 부족/401 등)가 보이게 한다.
             console.error('[프로젝트 열기] 실패:', err);
+            // 🧷 [2026-12-15] 여는 도중 오류면 새 탭에 두 프로젝트가 반씩 남는다(화면 칸은 앞 프로젝트 것) → 그 탭을 버리고 보던 탭으로 되돌린다
+            if (_openedKey) {
+                window._sheets = window._sheets.filter(function(s) { return s.key !== _openedKey; });
+                const _prev = window._sheets.find(function(s) { return s.key === _prevKey; });
+                window._activeSheetKey = _prev ? _prevKey : null;
+                try { if (_prev && _prev.snapshot) window._restoreSheetSnapshot(_prev.snapshot); else window._resetToBlankNoConfirm(true); }
+                catch (e2) { console.error('[프로젝트 열기] 되돌리기 실패:', e2); }
+            }
             const _loadStatus = err && (err.status || (err.result && err.result.error && err.result.error.code));
             // 🐛 [2026-09-12 버그 수정] saveToGoogleDrive는 401(인증 만료)을 감지하면 _handleDriveDisconnected로
             //    상단 표시등/재연동 안내까지 처리하는데, 프로젝트 "열기" 경로엔 이 처리가 아예 없어서

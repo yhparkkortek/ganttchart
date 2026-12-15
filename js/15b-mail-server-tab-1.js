@@ -787,6 +787,7 @@ window._msLoadProjectIndex = async function() {
             //    PC 한 대가 계속 지웠다(2026-11-09 17:34). 고치는 쪽은 남의 PC 를 안 기다린다.
             //    기다리지 않는다(fire-and-forget) — 이번 매칭은 `kept` 로 그대로 진행한다.
             window._indexSnapshotRemember && window._indexSnapshotRemember(projects);
+            if (window._projectMixCheck) { try { window._projectMixCheck(kept); } catch (e) { /* 감지 실패는 무시 */ } } // 🧷 개요가 같은 두 파일(js/119)
             if (window._indexSelfHeal) {
                 window._indexSelfHeal(realFiles, kept).catch(function(e) {
                     console.warn('[색인 복구] 호출 실패:', e && e.message);

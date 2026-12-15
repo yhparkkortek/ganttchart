@@ -985,7 +985,7 @@
             const token = (tokenObj ? tokenObj.access_token : null) || window.googleAccessToken;
             if (!token) return;
             // 💡 [팀별 백업] pm.팀이 설정돼 있으면 Backups/팀명/ 서브폴더에, 없으면 Backups/ 루트에 저장
-            const _backupTeam = (window.projectMeta || {}).팀 || '';
+            const _backupTeam = ((saveData && saveData.projectMeta) || window.projectMeta || {}).팀 || ''; // 그 저장의 팀 — 이미 다른 탭일 수 있다
             const folderId = (_backupTeam && window._getOrCreateBackupTeamFolder)
                 ? await window._getOrCreateBackupTeamFolder(token, _backupTeam)
                 : await window.getOrCreateBackupFolder(token);
@@ -1022,14 +1022,15 @@
                 });
             }
 
-            // 💡 48시간(172800000ms) 지난 백업은 자동 정리 (변경: 7일 → 48시간)
+            // 💡 오래된 백업 자동 정리
             const listQ = `'${folderId}' in parents and trashed=false`;
             const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(listQ)}&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files(id,name,createdTime)`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             const listData = await listRes.json();
-            const cutoff = Date.now() - 48 * 60 * 60 * 1000;
-            const oldFiles = (listData.files || []).filter(function(f) { return new Date(f.createdTime).getTime() < cutoff; });
+            // 🧷 [2026-12-15] 48시간이 지나면 마지막 하나까지 지워서, 섞인 파일을 며칠 뒤 발견했을 때 되돌릴 것이 없었다 →
+            //    하루 하나(14일)·프로젝트마다 최근 3개는 남긴다(js/119 `_backupExpired`, 수치 SAVE_GUARD.backup). 백업 파일이 아닌 것은 안 건드린다.
+            const oldFiles = window._backupExpired ? window._backupExpired(listData.files, Date.now()) : [];
             for (const f of oldFiles) {
                 await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?supportsAllDrives=true`, {
                     method: 'DELETE',
