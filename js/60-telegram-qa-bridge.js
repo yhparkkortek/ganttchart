@@ -53,6 +53,7 @@
         offKey: 'gantt_tgqa_off'
     };
     var C = window.TG_QA_BRIDGE;
+    C.reload = C.reload || { graceMs: 4000, stepMs: 1000, idleMs: 3000, maxWaitMs: 180000, stuckMs: 15000 };   // 명령줄 새로고침 — 저장·입력이 끝나기를 기다리는 한도
     var TAB_ID = Math.random().toString(36).slice(2, 8), LOADED_AT = new Date().toISOString();
 
     // 📂 새로고침 뒤 다시 열 시트(지금 보던 것을 맨 뒤 — 마지막에 열린 것이 앞에 보인다)
@@ -178,36 +179,79 @@
      *  답을 먼저 써야 하므로 실제 새로고침은 몇 초 뒤에. */
     window.TG_QA_ACTIONS.reload = async function (req) {
         if (req.via !== 'cli') return '⚠️ ' + T('새로고침은 PC 명령줄에서만 받습니다.', 'Reload is accepted only from the PC command line.');
-        if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) {
-            return '⚠️ ' + T('저장 안 한 변경이 있어 새로고침하지 않았습니다 — 저장한 뒤 다시 요청해 주세요.', 'Unsaved changes — not reloaded.');
-        }
-        // 다른 시트(멀티시트 배경)에 저장 안 한 변경이 있어도 거절 — js/09 beforeunload 와 같은 기준
-        var bg = (window._sheets || []).some(function (sh) {
-            if (!sh || sh.key === window._activeSheetKey || !sh.snapshot) return false;
-            return ((sh.snapshot.changeLogs || []).length) > (sh.snapshot.lastSavedLogCount || 0);
-        });
-        if (bg) return '⚠️ ' + T('다른 시트에 저장 안 한 변경이 있어 새로고침하지 않았습니다.', 'Another sheet has unsaved changes — not reloaded.');
-        setTimeout(function () {
-            // 그 사이 고친 게 있으면 그만둔다
-            if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) { note('⚠️ ' + T('새로고침 직전에 변경이 생겨 그만뒀습니다.', 'Change appeared — reload cancelled.')); return; }
-            window._reloadVerifiedClean = true;      // js/07 의 '나가시겠습니까' 확인창을 건너뛴다(뜨면 페이지가 멈춘다)
+        // 🔁 [2026-12-15 사용자 요청 "새로고침이 안 되는 원인 고쳐줘"] 예전엔 4초 기다리는 사이 변경이 하나라도 생기면 그만두고 **앱 대화창에만** 적었다 —
+        //    요청한 쪽엔 "4초 뒤 새로고침합니다" 만 가서 된 줄 알았다(작업 중인 탭에서 3번 다 실패). → 그만두지 않고 저장되기를 기다렸다가 하고,
+        //    실제로 됐는지(새 페이지가 떴는지)·못 했으면 왜인지를 answers/<id>__reload.json 으로 알린다.
+        if (_reloading) return '⚠️ ' + T('이미 새로고침을 기다리고 있습니다.', 'A reload is already pending.');
+        _reloading = true;
+        var R = C.reload, first = reloadHold(), t0 = Date.now(), last = first;
+        var stop = function (why) {
+            _reloading = false; window._reloadVerifiedClean = false;
+            try { sessionStorage.removeItem('gantt_reload_report'); sessionStorage.removeItem('gantt_reload_reopen'); } catch (e) { /* 없음 */ }
+            note('⚠️ ' + why); issue('reload_failed', { id: req.id, why: why }); reloadResult(req.id, false, why);
+        };
+        var go = function (retry) {
+            window._reloadVerifiedClean = true;      // 이탈 확인창을 건너뛴다(뜨면 페이지가 멈춘다) — 아래 beforeunload
             // 🗂 [2026-12-07 실측] 앱 탭이 둘이면 이 요청은 한 탭만 받고, 남은 옛 탭이 그 뒤 질문을 계속 옛 코드로 답했다 —
             //    같은 브라우저의 다른 앱 탭에도 알린다(그 탭도 저장 안 한 변경이 없을 때만 따른다).
-            if (!window._qaBotTab) { try { new BroadcastChannel('gantt_tgqa_reload').postMessage({ from: TAB_ID, at: Date.now() }); } catch (e) {} }
+            if (!window._qaBotTab && !retry) { try { new BroadcastChannel('gantt_tgqa_reload').postMessage({ from: TAB_ID, at: Date.now() }); } catch (e) {} }
             // 📂 열려 있던 프로젝트(시트들)를 새로고침 뒤 다시 연다 — 안 하면 '프로젝트 불러오기' 창만 뜬 빈 앱이 된다(실측).
-            //    지금 보던 것을 맨 뒤에 둬서 마지막에 열린(=앞에 보이는) 시트가 되게 한다.
             rememberOpenSheets();
+            try { sessionStorage.setItem('gantt_reload_report', JSON.stringify({ id: req.id, from: TAB_ID, at: Date.now(), waited: Date.now() - t0 })); } catch (e) { /* 결과 알림만 못 한다 */ }
             // ⚠️ [2026-12-07 실측] GitHub Pages 가 html 을 max-age=600 으로 준다 — 그냥 reload() 는 10분 안엔 **캐시된 옛 html**
             //    (옛 ?v=)을 다시 써서 배포한 새 JS 가 안 들어왔다(새로고침 뒤 고친 답 4개가 그대로 틀림). 주소에 새 값을 붙여 html 부터 새로 받는다.
             try {
                 var u = new URL(location.href);
                 u.searchParams.set('r', String(Date.now()));
-                location.replace(u.toString());
+                if (retry) location.href = u.toString(); else location.replace(u.toString());
             } catch (e) { (window._appUserReload || function () { location.reload(); })(); }
-        }, 4000);
-        note('🔄 ' + T('명령줄 요청으로 4초 뒤 새로고침합니다.', 'Reloading in 4s (command-line request).'));
-        return '🔄 ' + T('4초 뒤 새로고침합니다.', 'Reloading in 4s.');
+            setTimeout(function () {   // 여기까지 살아 있으면 페이지가 안 바뀐 것
+                if (!retry) { go(true); return; }
+                stop(T('새로고침을 두 번 시도했지만 페이지가 바뀌지 않았습니다 — F5 를 눌러 주세요.', 'The page did not change after two reload attempts — press F5.'));
+            }, R.stuckMs);
+        };
+        (function wait() {
+            var why = reloadHold(); if (why) last = why;
+            if (Date.now() - t0 < R.graceMs) { setTimeout(wait, 500); return; }
+            if (!why) { go(false); return; }
+            if (Date.now() - t0 > R.maxWaitMs) { stop(T(Math.round(R.maxWaitMs / 60000) + '분을 기다렸지만 새로고침하지 못했습니다 — ', 'Gave up waiting to reload — ') + last); return; }
+            setTimeout(wait, R.stepMs);
+        })();
+        note('🔄 ' + T('명령줄 요청으로 새로고침합니다 — 입력이 멈추고 저장이 끝나면.', 'Reloading once input stops and changes are saved (command-line request).'));
+        return '🔄 ' + (first ? first + T(' — 끝나면 새로고침합니다.', ' — will reload after that.') : T('곧 새로고침합니다.', 'Reloading shortly.'));
     };
+    var _reloading = false;
+    // 지금 새로고침하면 안 되는 이유(없으면 '') — 저장 안 한 변경 · 저장 중 · 사람이 방금 입력함
+    function reloadHold() {
+        if (window._hasUnsavedChangesNow && window._hasUnsavedChangesNow()) return T('저장 안 한 변경이 있습니다', 'Unsaved changes');
+        // 다른 시트(멀티시트 배경)도 — js/09 beforeunload 와 같은 기준
+        var bg = (window._sheets || []).filter(function (sh) {
+            if (!sh || sh.key === window._activeSheetKey || !sh.snapshot) return false;
+            return ((sh.snapshot.changeLogs || []).length) > (sh.snapshot.lastSavedLogCount || 0);
+        })[0];
+        if (bg) return T('다른 시트(' + (bg.fileName || '새 프로젝트') + ')에 저장 안 한 변경이 있습니다', 'Another sheet has unsaved changes');
+        var as = window._autosaveState ? window._autosaveState() : null;
+        if ((window._saveCriticalSections && window._saveCriticalSections.size) || (as && as.inFlight)) return T('저장하는 중입니다', 'Saving');
+        if (as && Date.now() - as.lastInputAt < C.reload.idleMs && document.visibilityState === 'visible') return T('사람이 작업 중입니다', 'The user is working');
+        return '';
+    }
+    async function reloadResult(id, ok, text) {
+        if (!id) return;
+        var _sv = (document.querySelector('script[src*="94-bom-placement.js"]') || {}).src || '';
+        try { await window.nasAppFile.put(C.answersDir + '/' + String(id) + '__reload.json', { id: id, ok: ok, text: text, at: new Date().toISOString(), by: { tab: TAB_ID, loadedAt: LOADED_AT, page: location.search, js: (_sv.split('?v=')[1] || '') } }); }
+        catch (e) { console.warn('[tgqa] 새로고침 결과를 남기지 못함', e && e.message); }
+    }
+    // 새로고침을 확인한 뒤엔 어떤 코드가 건 이탈 확인창도 띄우지 않는다(capture 라 먼저 불린다 · 이 파일의 새로고침일 때만)
+    if (window.addEventListener) window.addEventListener('beforeunload', function (e) { if (window._reloadVerifiedClean && e.stopImmediatePropagation) e.stopImmediatePropagation(); }, true);
+    // ✅ 새 페이지가 떴다 — 요청한 쪽에 알린다
+    (function reportReload() {
+        var rp = null; try { rp = JSON.parse(sessionStorage.getItem('gantt_reload_report') || 'null'); sessionStorage.removeItem('gantt_reload_report'); } catch (e) { rp = null; }
+        if (!rp || !rp.id || Date.now() - (rp.at || 0) > 300000) return;
+        var n = 0; (function wait() {
+            if (ready()) { reloadResult(rp.id, true, T('새로고침했습니다', 'Reloaded') + (rp.waited > 8000 ? T(' (저장·입력이 끝나기를 ' + Math.round(rp.waited / 1000) + '초 기다림)', ' (waited ' + Math.round(rp.waited / 1000) + 's)') : '')); return; }
+            if (++n < 240) setTimeout(wait, 500);
+        })();
+    })();
     // 📂 명령줄 새로고침 뒤 — 적어 둔 프로젝트를 다시 연다(같은 탭 sessionStorage, 2분 안의 것만, 한 번만).
     (function reopenAfterReload() {
         var raw = null;

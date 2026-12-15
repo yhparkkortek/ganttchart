@@ -25,6 +25,27 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 Q_DIR = 'App_Config/TelegramAI'          # kortek_backend.TG_AI_QUEUE_DIR / js/60 TG_QA_BRIDGE.dir 와 같다
 
 
+def wait_reload(nas_dsm, rid, by, limit=240):
+    """🔁 '새로고침합니다' 는 예고일 뿐이다 — 새 페이지가 떴다는 알림(answers/<id>__reload.json, js/60)을 기다려 확인한다 (2026-12-15)"""
+    rel = '%s/answers/%s__reload.json' % (Q_DIR, rid)
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        time.sleep(3)
+        try:
+            j = json.loads(nas_dsm.download(nas_dsm.abs_path(rel)).decode('utf-8'))
+        except Exception:
+            continue
+        b = j.get('by') or {}
+        print('\n%s %s\n[탭 %s → %s · 도면뷰어 코드 v=%s]' % ('✅' if j.get('ok') else '⚠️', j.get('text') or '', by.get('tab', '?'), b.get('tab', '?'), b.get('js', '?')))
+        try:
+            nas_dsm.remove(nas_dsm.abs_path(rel), verify=False)
+        except Exception:
+            pass
+        return 0 if j.get('ok') else 1
+    print('\n⚠️ %d초 안에 새 페이지 알림이 없습니다 — 새로고침됐는지 확인 못 했습니다(이 알림이 없는 옛 코드 탭이면 F5 가 필요합니다).' % limit)
+    return 1
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('question', nargs='?', default='')
@@ -83,6 +104,8 @@ def main():
             nas_dsm.remove(nas_dsm.abs_path(ans_rel), verify=False)
         except Exception:
             pass
+        if a.reload:
+            return 1 if str(j.get('text') or '').startswith('⚠️') else wait_reload(nas_dsm, rid, by)
         return 0
     print('시간 초과(%ds) — 앱이 열려 있지 않거나 아직 처리 중입니다. 요청은 큐에 남아 있습니다(2시간 뒤 만료).' % a.timeout)
     if not a.human:
