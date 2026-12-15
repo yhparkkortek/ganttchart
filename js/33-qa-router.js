@@ -175,7 +175,7 @@
         var top = order[0], second = order[1];
         var confident = sc[top] >= 4 && (sc[top] - sc[second]) >= 3;
         // 일반 추론은 특히 보수적으로 — 프로젝트/SAP 신호가 조금이라도 있으면 확정하지 않는다(오분류 시 프로젝트 질문이 데이터 없이 답변됨)
-        if (top === 'general' && (sc.project > 0 || sc.sap > 1) && !(_webCue && sc.project <= 4 && sc.sap <= 1)) confident = false;
+        if (top === 'general' && (sc.project > 0 || sc.sap > 1) && !(_webCue && sc.project <= sc.general - 3 && sc.sap <= 1)) confident = false;
         return { cls: top, confident: confident, scores: sc, reasons: why, patterns: wild, materials: mats, tcodes: tc || [], caps: caps.slice(0, 3) };
     };
 
