@@ -7,9 +7,10 @@
     'use strict';
     var P = window.PCB_APV = window.PCB_APV || {
         maxPages: 45, sendPages: 3, sendPx: 1900, dwgFolder: 'PARTS/CONN DWG', sapMinPerCode: 0.4,
-        docSkip: '성적서|check ?sheet|체크 ?시트|환경|MD ?SHEET|MSDS|\\bICP\\b|유해|시험',      // 승인원 묶음 안의 딴 문서
+        docSkip: '성적서|check ?sheet|체크 ?시트|환경|MD ?SHEET|MSDS|\\bICP\\b|유해|시험|SVHC|REACH|Declaration|Material Data|Analysis Results|INVESTIGATION',      // 승인원 묶음 안의 딴 문서
         pageBad: 'approval sheet|승인원|contents|목차|head office|test report|reliability|SGS|MSDS|safety data|hazardous|certificat|inspection data|product specification|성적서|보증|analysis|flow chart|공정도|taping|packing|reel|carrier tape|emboss',
-        pageGood: 'SCALE|DWG|DRAWING|TOLERANCE|PCB LAYOUT|THIRD ANGLE|GENERAL TOL|도면|일반공차',
+        pageGood: 'SCALE|DWG|DRAWING|TOLERANCE|PCB LAYOUT|THIRD ANGLE|GENERAL TOL|도면|일반공차|PACKAGE DIMENSION|OUTLINE DIMENSION|MECHANICAL DIMENSION',
+        ledPage: 'package dimension|outline dimension|mechanical dimension|外形寸法', ledBad: 'dimensions? of (tape|reel)|tape dimension|reel dimension|carrier tape|packing (specification|quantity)|moisture', ledH: [0.15, 12],
         widthOver: 16,       // 폭이 핀 줄 길이보다 이만큼(mm) 넘게 크면 이상
         h: [0.4, 40], d: [1, 60]
     };
@@ -24,7 +25,8 @@
         var s = String(desc || '').replace(/=\s*/g, ''), f = s.replace(/^[^>]*>/, '').split(','), m = /,(\d+)P(\d)([MF])([RS])(?:,\s*(\d{3}))?(?=,|\s|$)/.exec(s);
         var pn = '';
         f.forEach(function (x) { x = x.trim(); if (!/^\d+P\d[MF][RS]$/.test(x) && /\d/.test(x) && /[A-Z]/i.test(x) && x.length > 4 && !/^[\d./]+\s?(V|A|MA|MM|OHM|Ω)\b/i.test(x) && x.length > pn.length) pn = x; });
-        return { code: String(code), desc: s.trim(), pn: pn, base: norm(pn.split(/[-(]/)[0]), pins: m ? +m[1] : +((/,(\d+)P\b/.exec(s) || [])[1] || 0), rows: m ? Math.max(1, +m[2]) : 1, right: m ? m[4] === 'R' : null, pitch: m && m[5] ? +m[5] / 100 : 0, conn: /^\s*CON/i.test(s), along: part && part.conn && !part.padsOnly ? part.along : 0 };
+        var ld = /^\s*LED\s*>/i.test(s) ? (window._pcbDescDims && window._pcbDescDims(s, '')) || { led: '?' } : null;   // 💡 LED — BOM 의 가로/세로로 검산한다
+        return { led: ld, code: String(code), desc: s.trim(), pn: pn, base: ld ? norm(pn) : norm(pn.split(/[-(]/)[0]), pins: m ? +m[1] : +((/,(\d+)P\b/.exec(s) || [])[1] || 0), rows: m ? Math.max(1, +m[2]) : 1, right: m ? m[4] === 'R' : null, pitch: m && m[5] ? +m[5] / 100 : 0, conn: /^\s*CON/i.test(s), along: part && part.conn && !part.padsOnly ? part.along : 0 };
     };
 
     // ── 1. 승인원 PDF 찾기 ──
@@ -47,6 +49,11 @@
     // ── 2. 도면 쪽 고르기 — { text, paths(선 묶음 수), imgs, w, h } ──
     window._pcbApvScore = function (p, item) {
         var t = String(p.text || ''), s = 0, T = norm(t), z = t.replace(/\s/g, ''), re = function (x) { return new RegExp(x.replace(/ \??/g, ''), 'i').test(z); };   // 글자마다 띄어 나오는 PDF 가 있어 빈칸을 빼고 본다
+        if (item.led) {   // LED 자료는 글이 많고 세로 쪽이다 — 선 수·가로 쪽 규칙 대신 '외형 치수' 제목으로
+            if (re(P.ledPage)) s += 8; if (re(P.ledBad)) s -= 7; if (item.base.length >= 5 && T.indexOf(item.base.slice(0, 8)) >= 0) s += 1;
+            if (p.imgs || p.paths > 100) s += 1; if (!T && !p.paths) s += p.imgs ? -1 : -6;
+            return s;
+        }
         if (re(P.pageBad)) s -= 6;
         if (re(P.pageGood)) s += 4;
         if (item.base.length >= 4 && T.indexOf(item.base) >= 0) s += 2;
@@ -87,6 +94,13 @@
         return JSON.parse(t.slice(a, b + 1));
     };
     window._pcbApvPrompt = function (it, n) {
+        if (it.led) return 'You read dimensions from an LED datasheet (' + n + ' page images, in order). Use only numbers printed on the drawing. Never guess; use null if not printed.\n'
+            + 'Our part: ' + it.desc + '\nPart number: ' + it.pn + (it.led.led === 'top' ? ' · top view, body about ' + it.led.l + ' x ' + it.led.w + ' mm' : it.led.led === 'ang' ? ' · side view, about ' + it.led.len + ' mm long' : '') + '\n'
+            + 'Pick the one page with the package outline drawing of the LED itself, NOT tape/reel packing and NOT the recommended soldering pad.\n'
+            + 'Reply with JSON only:\n{"page": <1-based image index or null>, "model": "<part or series number exactly as printed on that page; keep a lower-case x used as a wildcard>",'
+            + ' "width": {"v": mm, "label": "<printed text>"}, "depth": {"v": mm, "label": ""}, "height": {"v": mm, "label": ""}, "note": "<one short Korean sentence>"}\n'
+            + '- width, depth: longer and shorter overall size of the package seen from above the PCB, including terminals.\n'
+            + '- height: overall height from the PCB surface to the top, from the side view. It is not the lens depth, terminal thickness, or a number in parentheses.';
         return 'You read dimensions from connector/switch drawings (' + n + ' page images, in order). Use only numbers printed on the drawing. Never guess; use null if not printed.\n'
             + 'Our part: ' + it.desc + '\nPart number: ' + it.pn + (it.pins ? ' · ' + it.pins + ' pins' : '') + (it.pitch ? ' · pitch ' + it.pitch + ' mm' : '') + (it.right == null ? '' : it.right ? ' · right angle (side entry)' : ' · vertical (top entry)') + '\n'
             + 'Pick the one page that is the outline drawing of THIS part itself (the board-side wafer/header/jack/switch), NOT the mating housing, the terminal, tape/reel packing, or a PCB layout page.\n'
@@ -98,19 +112,35 @@
     };
 
     // ── 4. 검산 — bad 가 하나라도 있으면 자동으로 쓰지 않는다 ──
-    window._pcbApvCheck = function (it, a) {
+    // LED 자료의 품번엔 아무 글자나 되는 소문자 x 가 들어간다(NHSx157B = NHSW157BT)
+    var ledModel = function (model, base) {
+        return String(model || '').split(/[,;]| and | or /i).some(function (x) { var m = x.replace(/[^A-Za-z0-9]/g, ''), n = 0; while (n < m.length && n < base.length && (m[n] === 'x' || m[n].toUpperCase() === base[n])) n++; return n >= 5 && (n >= m.length || n >= base.length || n >= 7); });
+    };
+    window._pcbApvCheck = function (it, a, text) {
         var bad = [], warn = [], v = function (k) { var x = a && a[k] && a[k].v; x = typeof x === 'string' ? parseFloat(x) : x; return x > 0 ? +x : null; };
         var l = v('width'), w = v('depth'), h = v('height'), per = it.pins ? Math.ceil(it.pins / it.rows) : 0, span = it.pitch ? (per - 1) * it.pitch : 0;
         if (!a || !a.page) bad.push(_t('이 부품의 도면 쪽을 찾지 못함', 'Drawing page not found'));
         if (!l || !w || !h) bad.push(_t('도면에서 못 읽은 치수: ', 'Not readable: ') + [!l && _t('폭', 'width'), !w && _t('깊이', 'depth'), !h && _t('높이', 'height')].filter(Boolean).join('·'));
         // 품번 — SMW200 ↔ SMAW200 처럼 한 글자 다른 제품이 같은 승인원에 있다
         var mb = norm(String((a && a.model) || '').split(/[-( ]/)[0]);
-        if (!mb) warn.push(_t('도면의 품번을 못 읽음', 'No model on drawing'));
+        if (it.led) { if (!mb) warn.push(_t('도면의 품번을 못 읽음', 'No model on drawing')); else if (!ledModel(a.model, it.base)) bad.push(_t('도면 품번이 다름: ', 'Different model: ') + a.model + ' ↔ ' + it.pn); }
+        else if (!mb) warn.push(_t('도면의 품번을 못 읽음', 'No model on drawing'));
         else if (!(mb === it.base || (Math.min(mb.length, it.base.length) >= 5 && (mb.indexOf(it.base) === 0 || it.base.indexOf(mb) === 0)))) bad.push(_t('도면 품번이 다름: ', 'Different model: ') + a.model + ' ↔ ' + it.pn);
         if (it.right != null && a && a.right_angle != null && !!a.right_angle !== it.right) bad.push(_t('방향이 다름(옆꽂이 ↔ 세움)', 'Entry direction differs'));
-        if (h && (h < P.h[0] || h > P.h[1])) bad.push(_t('높이가 이상함 ', 'Odd height ') + mm(h));
-        if (w && (w < P.d[0] || w > P.d[1])) bad.push(_t('깊이가 이상함 ', 'Odd depth ') + mm(w));
+        var hr = it.led ? P.ledH : P.h, dr = it.led ? [0.3, 30] : P.d;
+        if (h && (h < hr[0] || h > hr[1])) bad.push(_t('높이가 이상함 ', 'Odd height ') + mm(h));
+        if (w && (w < dr[0] || w > dr[1])) bad.push(_t('깊이가 이상함 ', 'Odd depth ') + mm(w));
         if (l && span && (l < span || l > span + P.widthOver)) bad.push(_t('폭이 핀 줄 길이와 안 맞음: ', 'Width vs pin row: ') + mm(l) + ' ↔ ' + mm(span));
+        if (it.led) {
+            var L = Math.max(l || 0, w || 0), W = Math.min(l || 0, w || 0), B = it.led, near = function (x, y, up) { return x > y - 0.25 && x < y + up; };   // 다리가 몸체 밖으로 조금 나온다(3.2 → 3.6)
+            if (l && w && B.led === 'top' && !(near(L, B.l, 0.85) && near(W, B.w, 0.85))) bad.push(_t('BOM 에 적힌 크기와 안 맞음: ', 'Differs from BOM size: ') + mm(L) + '×' + mm(W) + ' ↔ ' + mm(B.l) + '×' + mm(B.w));
+            else if (l && B.led === 'ang' && !near(L, B.len, 0.85)) bad.push(_t('BOM 에 적힌 폭과 안 맞음: ', 'Differs from BOM width: ') + mm(L) + ' ↔ ' + mm(B.len));
+            else if (B.led === '?') warn.push(_t('BOM 에 크기가 없어 대조하지 못함', 'No BOM size to compare'));
+            if (h && W && h > W * 2.5) bad.push(_t('몸체보다 지나치게 높음: ', 'Too tall for the body: ') + mm(h));
+        }
+        // 도면 숫자가 글자로 들어 있는 PDF 면 읽은 높이가 그 쪽에 실제로 적혀 있어야 한다
+        var nums = (String(text || '').match(/\d+\.\d+/g) || []).map(Number), uniq = nums.filter(function (x, i) { return nums.indexOf(x) === i; });
+        if (h && uniq.length >= 8 && nums.indexOf(h) < 0 && !new RegExp('(^|[^\\d.])' + String(h).replace('.', '\\.') + '([^\\d.]|$)').test(text)) bad.push(_t('읽은 높이가 그 쪽 글자에 없음: ', 'Height not printed on the page: ') + mm(h));
         // 핀 수 표 — 한 핀 늘 때마다 간격만큼 늘어야 하고, 우리 핀 수 자리가 읽은 폭과 같아야 한다(숫자를 잘못 읽으면 여기서 걸린다)
         var tb = ((a && a.table) || []).map(function (r) { return { n: +r.pins, v: parseFloat(r.v) }; }).filter(function (r) { return r.n > 0 && r.v > 0; }).sort(function (x, y) { return x.n - y.n; }), tabOk = false;
         if (tb.length >= 2 && it.pitch && l) {
@@ -136,12 +166,12 @@
         if (!ns.length) {   // 스캔본 — 글자도 선도 없다
             var cand = b.ps.filter(function (p) { return p.s > -5; }).map(function (p) { return p.n; }).sort(function (x, y) { return x - y; }).slice(0, 25);
             if (!cand.length) throw new Error(_t('승인원에서 도면 쪽을 찾지 못했습니다', 'No drawing page found'));
-            var pk = await ask('Contact sheet of numbered PDF pages. Which pages are mechanical outline drawings (with dimension lines) of connector/switch "' + it.pn + '" itself — not the mating housing, terminal, packing or test reports? Reply JSON only: {"pages":[up to ' + P.sendPages + ' page numbers, best first]}', [await sheetOf(b.pdf, cand)], '📏 승인원 도면 쪽 찾기');
+            var pk = await ask('Contact sheet of numbered PDF pages. Which pages are mechanical outline drawings (with dimension lines) of ' + (it.led ? 'LED' : 'connector/switch') + ' "' + it.pn + '" itself — not the mating housing, terminal, packing or test reports? Reply JSON only: {"pages":[up to ' + P.sendPages + ' page numbers, best first]}', [await sheetOf(b.pdf, cand)], '📏 승인원 도면 쪽 찾기');
             ns = ((pk && pk.pages) || []).map(Number).filter(function (n) { return cand.indexOf(n) >= 0; }).slice(0, P.sendPages);
             if (!ns.length) throw new Error(_t('승인원에서 도면 쪽을 찾지 못했습니다', 'No drawing page found'));
         }
         var cvs = []; for (var k = 0; k < ns.length; k++) cvs.push(await shot(b.pdf, ns[k], P.sendPx));
-        var a = await ask(window._pcbApvPrompt(it, cvs.length), cvs, '📏 승인원 치수 읽기'), c = window._pcbApvCheck(it, a), pi = Math.min(Math.max((a.page || 1) - 1, 0), cvs.length - 1);
+        var a = await ask(window._pcbApvPrompt(it, cvs.length), cvs, '📏 승인원 치수 읽기'), pi = Math.min(Math.max((a.page || 1) - 1, 0), cvs.length - 1), c = window._pcbApvCheck(it, a, (b.ps.filter(function (p) { return p.n === ns[pi]; })[0] || {}).text);
         return { item: it, ans: a, chk: c, doc: { name: b.d.inner ? b.d.inner.split('/').pop() : b.d.name, page: ns[pi] }, cv: cvs[pi] };
     };
     // 결과 저장 — 확정값은 절대 안 덮는다. 검산에 걸린 것은 치수 칸을 비운 채 이유만
@@ -195,9 +225,9 @@
         } catch (e4) { ui.toast('⚠️ ' + String((e4 && e4.message) || e4), 'error', 7000); return sum; }
         finally { running = null; ui.status(''); }
     };
-    // 치수를 모르는(어림) 부품 중 승인원에서 읽을 만한 것 — 커넥터·잭·스위치. 이미 읽었거나 확정한 것은 뺀다
+    // 치수를 모르는(어림) 부품 중 승인원에서 읽을 만한 것 — 커넥터·잭·스위치·LED. 이미 읽었거나 확정한 것은 뺀다
     window._pcbApvTargets = function (rows) {
-        return rows.filter(function (r) { return !r.ghost && /^\d{6}$/.test(r.p.code) && r.p.src === 'est' && !(r.p.fix && r.p.fix.src === 'apv') && /^\s*(CON|JACK|SWC)\b/i.test(r.p.desc); }).map(function (r) { return window._pcbApvItem(r.p.code, r.p.desc, { conn: r.p.conn, padsOnly: r.p.padsOnly, along: r.p.along }); });
+        return rows.filter(function (r) { return !r.ghost && /^\d{6}$/.test(r.p.code) && r.p.src === 'est' && !(r.p.fix && r.p.fix.src === 'apv') && /^\s*(CON|JACK|SWC|LED)\b/i.test(r.p.desc); }).map(function (r) { return window._pcbApvItem(r.p.code, r.p.desc, { conn: r.p.conn, padsOnly: r.p.padsOnly, along: r.p.along }); });
     };
 
     // ── 5. 도면 보고 확정하는 창 ──

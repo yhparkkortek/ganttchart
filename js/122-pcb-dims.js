@@ -33,6 +33,10 @@
     window._pcbDescDims = function (desc, grp) {
         var s = String(desc || '').replace(/=\s*/g, ''), g = String(grp || ''), m, head = (/^\s*([A-Z][A-Z_\- ]*)/i.exec(s) || ['', ''])[1].trim().toUpperCase();
         if (/^PCB\b/.test(head)) { m = /,(\d(?:\.\d+)?)T\b/i.exec(s); return m ? { pcb: +m[1] } : null; }
+        if (/^LED\b/.test(head)) {   // LED — `3.2/3.2,TOP` 은 몸체 가로/세로, `3.8/0.6,ANG`(옆으로 빛나는 것)은 폭/높이(실측 승인원 5종과 일치). TOP 의 높이는 승인원에서(js/123)
+            m = /,(\d{1,2}(?:\.\d+)?)\/(\d{1,2}(?:\.\d+)?)\s*,\s*(TOP|ANG)/i.exec(s); if (!m || !(+m[1] >= 0.5) || !(+m[2] >= 0.2)) return null;
+            return /ANG/i.test(m[3]) ? { led: 'ang', len: +m[1], h: +m[2] } : { led: 'top', l: Math.max(+m[1], +m[2]), w: Math.min(+m[1], +m[2]) };
+        }
         if (/^(CON|JACK)\b/.test(head)) return null;   // 커넥터 내역의 숫자는 핀·간격이다
         var n = '(\\d{1,2}(?:\\.\\d+)?)', x = '\\s*[xX×*]\\s*';
         if (/^CAP\b/.test(head)) {   // 원통형 — 지름 × 높이(앞이 지름). 5.0X5.9 · 8X11.5 · 10X16
@@ -216,7 +220,7 @@
             + '<div>' + [side(_t('윗면 최고', 'Top max'), top('t')), side(_t('아랫면 최고', 'Bottom max'), top('b'))].filter(Boolean).join(' · ') + '</div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:3px;">' + ['fix', 'm3d', 'apv', 'bom', 'pkg', 'est'].filter(function (k) { return (k !== 'apv' && k !== 'm3d') || n[k]; }).map(function (k) { return chip(k, n[k]); }).join('') + '</div>'
             + (n.est ? '<div style="color:' + EC + '; line-height:1.4; margin-top:3px;">' + _esc(_t('주황 = 어림값입니다. 승인원·제조사 도면의 치수를 넣으면 확정되고, 같은 자재코드는 다른 보드에도 적용됩니다.', 'Orange = estimates. Enter sizes from the approval sheet to confirm; applies to every board with the same code.')) + '</div>' : '')
-            + (tg.length || busy ? '<div style="margin-top:5px; display:flex; align-items:center; gap:6px;"><button data-pd="apv" title="' + _esc(_t('커넥터·잭·스위치의 승인원(이 PC → 없으면 SAP)을 찾아 도면의 치수를 AI 가 읽고 검산합니다', 'Read sizes from approval drawings')) + '" style="height:26px; padding:0 10px; border:none; border-radius:6px; background:#e0f5f7; color:#00707d; cursor:pointer; font-size:12px; font-weight:600; white-space:nowrap;">' + _esc(busy ? _t('■ 멈추기', '■ Stop') : '📄 ' + _t('승인원에서 가져오기 ' + tg.length + '종', 'From approval docs (' + tg.length + ')')) + '</button><span data-pd-status style="color:#555; font-size:11px; line-height:1.3;">' + _esc(window._pcbApvStatus || '') + '</span></div>' : '')
+            + (tg.length || busy ? '<div style="margin-top:5px; display:flex; align-items:center; gap:6px;"><button data-pd="apv" title="' + _esc(_t('커넥터·잭·스위치·LED 의 승인원(이 PC → 없으면 SAP)을 찾아 도면의 치수를 AI 가 읽고 검산합니다', 'Read sizes from approval drawings')) + '" style="height:26px; padding:0 10px; border:none; border-radius:6px; background:#e0f5f7; color:#00707d; cursor:pointer; font-size:12px; font-weight:600; white-space:nowrap;">' + _esc(busy ? _t('■ 멈추기', '■ Stop') : '📄 ' + _t('승인원에서 가져오기 ' + tg.length + '종', 'From approval docs (' + tg.length + ')')) + '</button><span data-pd-status style="color:#555; font-size:11px; line-height:1.3;">' + _esc(window._pcbApvStatus || '') + '</span></div>' : '')
             + '</div><div data-pd-list style="flex:1; min-height:0; overflow:auto;">'
             + rows.map(function (r, i) {
                 var p = r.p, conn = p.conn, av = p.fix && p.fix.src === 'apv' ? p.fix : null, from = av ? _t('승인원 ', 'Approval ') + ((av.doc || {}).name || '') + ' ' + ((av.doc || {}).page || '') + _t('쪽 — 📄 로 도면을 보고 확정하세요', 'p — open 📄 to confirm') : p.fix ? _t('넣은 사람 ', 'By ') + (p.fix.by || '') + ' ' + String(p.fix.at || '').slice(0, 10) : _t('가로·세로: ', 'L×W: ') + (p.xy === 'bom' ? _t('BOM 내역', 'BOM') : _t('도면 외형·패드', 'drawing'));

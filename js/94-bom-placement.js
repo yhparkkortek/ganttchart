@@ -1636,9 +1636,9 @@
             + (PART.code ? '<button data-bp-act="part-sap" style="margin-left:auto; flex-shrink:0; ' + BTN() + '" title="' + _esc(_t('SAP 에서 ' + PART.code + ' 의 BOM(설치지점 포함)을 받아 이 부품에 저장합니다 — 열린 프로젝트 BOM 은 안 바뀝니다', 'Fetch BOM of ' + PART.code + ' from SAP')) + '">🔄 ' + _esc(PART.pl.bom ? _t('SAP BOM 다시 받기', 'Refetch SAP BOM') : _t('SAP 에서 BOM 받기', 'Fetch BOM from SAP')) + '</button>' : '');
     };
     // 열린 프로젝트 BOM 에서 이 코드의 아래 줄들을 떼어 1레벨부터 다시 매긴다(다단계 조회 + 계층 정상일 때만)
-    var partSubBom = function (code) {
+    var partSubBom = function (code, unit) {   // unit = 고른 모델의 BOM 을 먼저
         var all = (window.tabData && window.tabData.bomByUnit) || {}, out = null;
-        Object.keys(all).some(function (u) {
+        Object.keys(all).sort(function (a, b) { return (b === unit) - (a === unit); }).some(function (u) {
             var st = all[u]; if (!st || !st.rows || (window._bomHierOk && !window._bomHierOk(st))) return false;
             for (var i = 0; i < st.rows.length; i++) {
                 var r = st.rows[i];
@@ -1677,7 +1677,10 @@
         } catch (e) { /* 처음 여는 부품 */ }
         pl = pl || EMPTY();
         PART = { type: opts.type, model: opts.model, code: opts.code || String(opts.model || '').split('_')[0].replace(/\D/g, '').slice(0, 6), folder: folder, pl: pl, saveT: null };
-        PART.sub = PART.code ? partSubBom(PART.code) : null;
+        var us = window._pcbUnitsOf ? window._pcbUnitsOf(PART.code) : [], want = opts.unit || window.mcActiveUnit || '';
+        PART.unit = !us.length ? (opts.unit || '') : us.indexOf(want) >= 0 ? want : us[0];
+        PART.sub = PART.code ? partSubBom(PART.code, PART.unit) : null;
+        PART.proj = projKey();
         // 부품에 올린 파일 중 아직 자료가 아닌 것 → 자료로(거버·드릴 층은 한 장으로 묶는다)
         var have = {}; pl.sheets.forEach(function (s) { [s.file].concat(s.group || []).forEach(function (f) { if (f) have[fkey(f)] = 1; }); });
         var gsh = null, added = 0, focusId = '';
@@ -1698,9 +1701,9 @@
         });
         if (focusId) pl.active = focusId; else if (!pl.active && pl.sheets.length) pl.active = pl.sheets[0].id;
         var ov = ensureModal();
-        ov.classList.remove('page-parked'); ov.style.display = 'block';
+        if (!opts.keepHidden) { ov.classList.remove('page-parked'); ov.style.display = 'block'; }
         var bx = document.getElementById('bomplace-ext'); if (bx) bx.style.display = 'none';   // 다른 프로젝트 보기는 프로젝트 모드에서만
-        if (window.bringModalToFront) { try { window.bringModalToFront(OV); } catch (e) { /* 무시 */ } }
+        if (!opts.keepHidden && window.bringModalToFront) { try { window.bringModalToFront(OV); } catch (e) { /* 무시 */ } }
         ST.cat = 'all'; ST.armed = ''; ST.armPt = null; ST.hlCode = ''; ST.jump = null; ST.panel = '';
         uhReset();
         if (added) partSaveSoon();
@@ -1708,6 +1711,27 @@
         return PART;
     };
     window._bpPartState = function () { return PART; };
+    // 🔁 (2026-12-15 사용자 요청 "프로젝트를 이동하면 같이 이동") — 회로 창은 부품을 따로 들고 있어 프로젝트를 바꿔도 앞 프로젝트의 보드가 남아 있었다.
+    //    같은 보드가 새 프로젝트에도 있으면 그 보드(BOM 만 새 프로젝트 것) → 같은 구분의 보드 → 첫 보드. 하나도 없으면 닫는다.
+    var projKey = function () { return String(window.currentDriveFileId || (window.projectMeta && (window.projectMeta.프로젝트코드 || window.projectMeta.프로젝트명)) || ''); };
+    var partFollow = async function () {
+        if (!PART || PART.proj === projKey() || !window.pcbViewerBoards) return;
+        var me = PART, key = projKey(), ls = await window.pcbViewerBoards();
+        if (PART !== me || key !== projKey()) return;   // 그 사이 사람이 다른 것을 열었거나 또 바꿨다(뒤의 호출이 맡는다)
+        var ov = document.getElementById(OV), hidden = !ov || ov.style.display === 'none' || ov.classList.contains('page-parked');
+        var uu = partUnits(), un = uu.indexOf(me.unit) >= 0 ? me.unit : uu.indexOf(window.mcActiveUnit) >= 0 ? window.mcActiveUnit : uu[0] || '', inU = partBoardsIn(ls, un); if (inU.length) ls = inU;
+        var to = ls.filter(function (x) { return x.open.model === me.model || (me.code && x.open.code === me.code); })[0] || ls.filter(function (x) { return x.open.type === me.type; })[0] || ls[0];
+        if (!to) { window.bomPlacementClose(); if (!hidden) _toast(_t('이 프로젝트에 등록한 보드가 없어 회로 도면뷰어를 닫았습니다', 'No boards in this project — viewer closed'), 'info', 4000); return; }
+        await window.bomPlacementOpenPart(Object.assign({ keepHidden: hidden, unit: un }, to.open));
+    };
+    (function () {
+        var prev = window.populateTabData, tm = null; if (typeof prev !== 'function') return;
+        window.populateTabData = function () {
+            var r = prev.apply(this, arguments);
+            if (PART) { clearTimeout(tm); tm = setTimeout(function () { partFollow().catch(function (e) { _toast('⚠️ ' + ((e && e.message) || e), 'warning'); }); }, 250); }
+            return r;
+        };
+    })();
     window.bomPlacementOpen = function () {
         if (PART) { if (PART.saveT) partSaveNow(); PART = null; ST.cat = 'all'; var bx0 = document.getElementById('bomplace-ext'); if (bx0) bx0.style.display = ''; }
         var ov = ensureModal();
@@ -1791,13 +1815,31 @@
         });
         raise();
     };
+    // 🔽 모델(MVD·TVD·TPR) 먼저 → 그 모델의 보드(2026-12-15 사용자 요청). 어느 모델에도 안 든 후보 부품은 모든 모델에 보인다
+    var partBoardsIn = function (ls, u) { return u ? ls.filter(function (x) { return !(x.units || []).length || x.units.indexOf(u) >= 0; }) : ls; };
+    var partUnits = function () { return window.getMcUnits ? window.getMcUnits() : []; };
+    var partUnitPick = async function (btn) {
+        if (!PART || !window._pickDropdown || !window.pcbViewerBoards) return;
+        var ls = await window.pcbViewerBoards(), ms = (window.tabData && window.tabData.projectModels) || [];
+        var items = partUnits().map(function (u) { var m = ms.filter(function (x) { return x && x.unitId === u; })[0] || {}; return { id: u, label: u, sub: (m['KTK모델명'] || m['고객모델명'] || '') + ' · ' + _t('보드 ', 'boards ') + partBoardsIn(ls, u).length }; });
+        btn = document.querySelector('#bomplace-title [data-bp-act="part-unit"]') || btn;
+        window._pickDropdown(null, btn, items, PART.unit || null, async function (u) {
+            if (!PART) return;
+            var mine = partBoardsIn(ls, u), keep = mine.filter(function (x) { return x.open.model === PART.model || (PART.code && x.open.code === PART.code); })[0];
+            var to = keep || mine.filter(function (x) { return x.open.type === PART.type; })[0] || mine[0];
+            if (!to) { _toast(_t(u + ' 에 등록한 보드가 없습니다', 'No boards for ' + u), 'info'); return; }
+            if (keep) { PART.unit = u; PART.sub = PART.code ? partSubBom(PART.code, u) : null; renderAll(); } else await window.bomPlacementOpenPart(Object.assign({ unit: u }, to.open));
+            if (mine.length > 1) setTimeout(function () { partPick(); }, 60);   // 이어서 그 모델의 보드를 고른다
+        });
+        var p = document.getElementById('pick-dd-pop'); if (p) p.style.zIndex = '100001';
+    };
     // 🔽 회로 창 제목 — 이 프로젝트의 다른 보드로(js/115 pcbViewerBoards)
     var partPick = async function (btn) {
         if (!PART || !window._pickDropdown || !window.pcbViewerBoards) return;
-        var ls = await window.pcbViewerBoards(), cur = ls.filter(function (x) { return x.open.model === PART.model || (PART.code && x.open.code === PART.code); })[0];
-        if (!cur) { cur = { id: '*', label: PART.model, sub: '', open: null }; ls.unshift(cur); }
+        var ls = partBoardsIn(await window.pcbViewerBoards(), PART.unit), cur = ls.filter(function (x) { return x.open.model === PART.model || (PART.code && x.open.code === PART.code); })[0];
+        if (!ls.length) { _toast(_t('이 프로젝트에 등록한 보드가 없습니다 — 주요부품 비교표에서 추가하세요', 'No boards registered in this project'), 'info', 4000); return; }   // 목록엔 이 프로젝트 것만(2026-12-15 사용자 요청)
         btn = document.querySelector('#bomplace-title [data-bp-act="part-pick"]') || btn;
-        window._pickDropdown(null, btn, ls, cur.id, function (id) { var x = ls.filter(function (y) { return y.id === id; })[0]; if (x && x !== cur && x.open) window.bomPlacementOpenPart(x.open); });
+        window._pickDropdown(null, btn, ls, cur ? cur.id : null, function (id) { var x = ls.filter(function (y) { return y.id === id; })[0]; if (x && x !== cur && x.open) window.bomPlacementOpenPart(Object.assign({ unit: PART && PART.unit }, x.open)); });
         var p = document.getElementById('pick-dd-pop'); if (p) p.style.zIndex = '100001';
     };
     var extPickClose = function () { var p = document.getElementById('bp-ext-pop'); if (p) p.remove(); };
@@ -1915,7 +1957,7 @@
             var _uHtml = '';
             if (u && _uList.length > 1) _uHtml = ' — <button type="button" class="unit-cycle-btn" data-bp-act="unit-pick" title="' + _esc(_t('모델(제품구분자) 바꾸기 — 그 모델의 도면을 봅니다', 'Change model — view its drawings')) + '" style="vertical-align:middle;">' + _esc(u) + ' ▾</button>';
             else if (u) _uHtml = ' — ' + _esc(u);
-            if (PART) { tEl.innerHTML = '🔌 ' + _esc(_t('회로 도면뷰어', 'Circuit viewer')) + ' — <button type="button" class="unit-cycle-btn" data-bp-act="part-pick" title="' + _esc(_t('다른 보드 보기 — AD BD · CONV · TOUCH CTRL · BOM 의 다른 보드', 'Open another board')) + '" style="vertical-align:middle; max-width:420px; overflow:hidden; text-overflow:ellipsis;">' + _esc(PART.model) + ' ▾</button>' + (st && st.material ? ' · BOM ' + _esc(st.material) : ''); }
+            if (PART) { tEl.innerHTML = '🔌 ' + _esc(_t('회로 도면뷰어', 'Circuit viewer')) + ' — ' + (partUnits().length > 1 ? '<button type="button" class="unit-cycle-btn" data-bp-act="part-unit" title="' + _esc(_t('모델 고르기 — 그 모델에 쓰는 보드만 보입니다', 'Choose model — only its boards are listed')) + '" style="vertical-align:middle;">' + _esc(PART.unit || _t('모델 미정', 'No model')) + ' ▾</button> ' : '') + '<button type="button" class="unit-cycle-btn" data-bp-act="part-pick" title="' + _esc(_t('다른 보드 보기 — AD BD · CONV · TOUCH CTRL · BOM 의 다른 보드', 'Open another board')) + '" style="vertical-align:middle; max-width:420px; overflow:hidden; text-overflow:ellipsis;">' + _esc(PART.model) + ' ▾</button>' + (st && st.material ? ' · BOM ' + _esc(st.material) : ''); }
             else tEl.innerHTML = '🧩 ' + _esc(_t('부품배치(도면뷰어)', 'Part placement (viewer)')) + (EXT ? ' — 👁 ' + _esc(EXT.name) : '') + _uHtml + (st && st.material ? ' · ' + _esc(st.material) : '');
         }
         extBar();
@@ -3057,6 +3099,7 @@
             if (ST.meas.on && t.closest('#bp-canvas') && measGeo(activeSheet())) { measClick(ev); return; }
             if (t.matches && t.matches('img.bp-img')) { if (!ST.armed && !ST.armPt && pcbClick(ev)) return; placeAt(ev); return; }
             if ((a = t.closest('[data-bp-act="unit-pick"]'))) { unitPick(a, ev); return; }
+            if ((a = t.closest('[data-bp-act="part-unit"]'))) { ev.stopPropagation(); partUnitPick(a); return; }
             if ((a = t.closest('[data-bp-act="part-pick"]'))) { ev.stopPropagation(); partPick(a); return; }
             if ((a = t.closest('[data-bp-act]'))) { _actEl = a; act(a.getAttribute('data-bp-act')); _actEl = null; }
         });

@@ -1367,6 +1367,14 @@
         return window.bomPlacementOpenPart({ type: type, model: e.model, code: (e.specs && e.specs['Item Code']) || '', files: partFiles(e), focus: focus });
     };
     // 🔽 (2026-12-15 사용자 요청 "부품배치처럼 드롭다운으로 AD BD 및 다른 BD 선택") 이 프로젝트의 보드 전부 — PARTS 비교표(AD BD·CONV·TOUCH CTRL) + BOM 에 설치지점이 있는 나머지 PBA
+    // 그 보드가 쓰이는 모델(제품구분자) — 모델 카드의 주요자재 또는 그 모델 BOM 에 코드가 있으면. 어디에도 없으면 [](후보 부품)
+    window._pcbUnitsOf = function (code) {
+        var td = window.tabData || {}, by = td.bomByUnit || {}, us = window.getMcUnits ? window.getMcUnits() : []; if (!code) return [];
+        return us.filter(function (u) {
+            return ((by[u] || {}).rows || []).some(function (r) { return String(r.IDNRK || '').trim() === code; })
+                || (td.projectModels || []).some(function (m) { return m && m.unitId === u && (m.materials || []).some(function (x) { return String((x && x.ktkPn) || '').trim().slice(0, 6) === code; }); });
+        });
+    };
     window.pcbViewerBoards = async function () {
         var td = window.tabData || {}, out = [], have = {};
         for (var i = 0; i < (P.types || []).length; i++) {
@@ -1393,6 +1401,7 @@
                 out.push({ id: 'pba|' + code, label: code + (nm ? ' ' + nm : ''), sub: _t('BOM 의 보드', 'Board in BOM'), open: { type: 'pba', folder: 'PARTS/PBA', model: code + (nm ? '_' + nm : ''), code: code, files: [] } });
             });
         });
+        out.forEach(function (x) { x.units = window._pcbUnitsOf(x.open.code); });
         return out;
     };
     // 헤더 단추 — 비교표에 고른 부품이 하나면 바로, 여럿이면 고르기

@@ -138,6 +138,25 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     await until(function () { return W._bpPartState() && W._bpPartState().code === '100001'; }, 5000);
     PS = W._bpPartState(); act0 = PS.pl.sheets.filter(function (s) { return /board\.asc/.test((s.file || {}).orig || ''); })[0]; PS.pl.active = act0.id; W.bomPlacementRender();
     await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); return im && im.naturalWidth > 0 && I.measGeo(); }, 10000); await sleep(300);
+    // ── 🔁 프로젝트를 바꾸면 그 프로젝트의 보드로 ──
+    await (async function () {
+      var dirty0 = W.__dirty, td0 = W.tabData, id0 = W.currentDriveFileId, go = function (td, id) { W.tabData = td; W.currentDriveFileId = id; W.populateTabData(); }, pl0 = W.loadElecPartLibrary;
+      var keepPop = JSON.parse(JSON.stringify(td0));
+      W.loadElecPartLibrary = async function () { return { items: lib.items.concat([{ model: '100777_OTHER', specs: { 'Item Code': '100777' }, files: [] }, { model: '100888_CNV', specs: { 'Item Code': '100888' }, files: [] }]) }; };
+      var T2 = JSON.parse(JSON.stringify(td0)); T2.elecCompare = { adbd: { selectedModels: ['100777_OTHER'], notes: {} } }; T2.bomByUnit = { MVD: { rows: [{ IDNRK: '100777', _level: 1 }, { IDNRK: '200001', _level: 2, EBORT: 'R1' }] } };
+      T2.projectModels = ['MVD', 'TPR'].map(function (u) { return { unitId: u, materials: u === 'TPR' ? [{ category: 'CONVERTER', ktkPn: '100888' }] : [] }; }); T2.mcUnits = ['MVD', 'TPR']; T2.elecCompare.convbd = { selectedModels: ['100888_CNV'], notes: {} };
+      go(T2, 'PROJ-2'); await until(function () { return (W._bpPartState() || {}).code === '100777'; }, 5000); await sleep(150);
+      ok((W._bpPartState() || {}).code === '100777' && /OTHER/.test(D.getElementById('bomplace-title').textContent), '프로젝트 이동 → 그 프로젝트의 AD BD 로');
+      D.querySelector('#bomplace-title [data-bp-act="part-pick"]').click(); await sleep(250); var tx = D.getElementById('pick-dd-pop').textContent; ok(/OTHER/.test(tx) && !/ADB TEST|100009|CNV/.test(tx), '고르기 목록 = 그 프로젝트·그 모델(MVD)에 등록한 보드만'); D.body.click();
+      var ub = D.querySelector('#bomplace-title [data-bp-act="part-unit"]'); ok(ub && /MVD/.test(ub.textContent), '제목에 모델 고르기'); ub.click(); await sleep(250);
+      [].filter.call(D.querySelectorAll('#pick-dd-pop [data-pick-dd]'), function (x) { return /TPR/.test(x.textContent); })[0].click(); await until(function () { return (W._bpPartState() || {}).code === '100888'; }, 5000); ok((W._bpPartState() || {}).unit === 'TPR', '모델을 바꾸면 그 모델의 보드로'); D.body.click();
+      var T3 = JSON.parse(JSON.stringify(T2)); T3.elecCompare = {}; go(T3, 'PROJ-3'); await until(function () { return !W._bpPartState(); }, 5000); ok(!W._bpPartState() && D.getElementById('bomplace-overlay').style.display === 'none', '등록한 보드가 없는 프로젝트면 닫음');
+      W.tabData = keepPop; W.currentDriveFileId = id0; W.populateTabData(); W.loadElecPartLibrary = pl0;
+      var sv0 = puts.filter(function (p) { return p.name === '100001_ADB TEST.json'; }).pop(); if (sv0) bytes[sv0.name] = sv0.text;   // 앞에서 저장한 것을 그대로 다시 읽는다
+      await W.bomPlacementOpenPart(bls[0].open); var n0 = W._bpPartState(); W.populateTabData(); await sleep(500); W.__dirty = dirty0; ok(W._bpPartState() === n0, '같은 프로젝트를 다시 채울 땐 그대로');
+      PS = W._bpPartState(); act0 = PS.pl.sheets.filter(function (s) { return /board\.asc/.test((s.file || {}).orig || ''); })[0]; PS.pl.active = act0.id; W.bomPlacementRender();
+      await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); return im && im.naturalWidth > 0 && I.measGeo(); }, 10000); await sleep(300);
+    })();
     // ── 물려받은 기능 ──
     ['measure', 'angle', 'area', 'layers', 'rot-l', 'cad-print', 'cad-png', 'zoom0'].forEach(function (a) { ok(!!D.querySelector('#bp-right [data-bp-act="' + a + '"]'), '도면뷰어 단추 상속: ' + a); });
     ok(!!D.getElementById('bp-find-in') && !!D.getElementById('bp-pcb-q'), '문자 찾기 + 넷·부품 찾기 칸');
