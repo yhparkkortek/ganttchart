@@ -80,6 +80,11 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       { _level: 2, IDNRK: '200001', OJTXP: 'MCU', MENGE: '1', MMEIN: 'EA', EBORT: 'U1' },
       { _level: 2, IDNRK: '200002', OJTXP: 'RES 10K', MENGE: '1', MMEIN: 'EA', EBORT: 'R1' },
       { _level: 2, IDNRK: '200003', OJTXP: 'CAP 1uF', MENGE: '1', MMEIN: 'EA', EBORT: 'C9' },
+      { _level: 1, IDNRK: '100009', OJTXP: 'LED BD TEST', MENGE: '1', MMEIN: 'EA' },
+      { _level: 2, IDNRK: '210001', OJTXP: 'RES>S,CHP,1005', MENGE: '1', MMEIN: 'EA', EBORT: 'R1', WGBEZ60: '회로자재/RESISTOR' },
+      { _level: 2, IDNRK: '210002', OJTXP: 'LED>S', MENGE: '2', MMEIN: 'EA', EBORT: 'D1,D2', WGBEZ60: '회로자재/LED' },
+      { _level: 2, IDNRK: '210003', OJTXP: 'CON>S', MENGE: '1', MMEIN: 'EA', EBORT: 'J1', WGBEZ60: '회로자재/CONNECTOR' },
+      { _level: 2, IDNRK: '210004', OJTXP: 'BONDING>CR', MENGE: '1', MMEIN: 'ML', WGBEZ60: '기구/BONDING' },
       { _level: 1, IDNRK: '300001', OJTXP: 'PANEL', MENGE: '1', MMEIN: 'EA' }
     ], notes: {}, locations: {}, _collapsed: {} } };
     W.tabData.elecCompare = { adbd: { selectedModels: ['100001_ADB TEST'], notes: {} } };
@@ -106,6 +111,33 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     ok(D.querySelectorAll('#bp-list [data-bp-item]').length === 3, '왼쪽 목록 = 이 보드 BOM 3줄 — ' + D.querySelectorAll('#bp-list [data-bp-item]').length);
     var loaded = await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); return im && im.naturalWidth > 0 && I.measGeo(); }, 10000);
     ok(loaded, 'PADS 도면이 그림으로 그려짐');
+    // ── 🔩 자동 매칭 = ✓ 완료 + 보정용 다시 찍기 (2026-12-15 사용자 신고) ──
+    await sleep(100);
+    var rowOf = function (c) { return D.querySelector('#bp-list [data-bp-item="' + c + '"]'); };
+    ok(/st-done/.test(rowOf('200001').className) && /st-done/.test(rowOf('200002').className) && /1\/1/.test(rowOf('200001').textContent), '설치지점이 도면과 맞은 U1·R1 은 안 찍어도 ✓ 1/1');
+    ok(/st-miss/.test(rowOf('200003').className), '도면에 없는 C9 는 그대로 누락');
+    ok(/R1/.test(act0.refs || '') && /U1/.test(act0.refs), '도면의 번호를 자료에 적어 둠(다음엔 안 열어도 ✓)');
+    rowOf('200002').querySelector('.bp-desc').click(); await sleep(200);
+    var rpB = D.querySelector('#bp-right [data-bp-act="re-place"][data-ref="R1"]');
+    ok(!D.querySelector('#bp-list .armed') && rpB && /다시 찍기/.test(D.getElementById('bp-right').textContent), '✓ 부품을 누르면 찍으라고 하지 않고 다시 찍기 단추');
+    rpB.click(); await sleep(200);
+    (function () { var im = D.querySelector('#bp-canvas img.bp-img'), c = I.imgClient(im, 0.25, 0.5); im.dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y })); })(); await sleep(250);
+    var reM = (act0.marks || []).filter(function (m) { return m.re; });
+    ok(reM.length === 1 && reM[0].ref === 'R1' && Math.abs(reM[0].x - 0.25) < 0.02 && /1\/1/.test(rowOf('200002').textContent), '다시 찍으면 R1 핀이 그 자리에 · 수량은 1/1 그대로');
+    act0.marks = []; W.bomPlacementRender(); await sleep(150); ok(/st-done/.test(rowOf('200002').className), '핀을 지우면 자동 위치로(여전히 ✓)');
+    // ── 🔽 제목에서 다른 보드 고르기 ──
+    var bls = await W.pcbViewerBoards();
+    ok(bls[0].label === '100001_ADB TEST' && bls.some(function (b) { return b.open.code === '100009' && b.open.folder === 'PARTS/PBA'; }) && !bls.some(function (b) { return b.open.code === '300001'; }), '보드 목록 = 비교표 + BOM 의 다른 보드(패널 제외) — ' + bls.map(function (b) { return b.label; }).join(' / '));
+    D.querySelector('#bomplace-title [data-bp-act="part-pick"]').click(); await sleep(250);
+    var dd = D.getElementById('pick-dd-pop'); ok(dd && dd.style.display === 'block' && /100009/.test(dd.textContent), '제목 드롭다운 열림');
+    [].filter.call(dd.querySelectorAll('[data-pick-dd]'), function (x) { return /100009/.test(x.textContent); })[0].click();
+    await until(function () { return W._bpPartState() && W._bpPartState().code === '100009'; }, 5000); await sleep(200);
+    ok(/100009/.test(D.getElementById('bomplace-title').textContent) && D.querySelectorAll('#bp-list [data-bp-item]').length === 4 && /st-skip/.test(rowOf('210004').className), '다른 보드로 바뀜 · 그 보드 BOM 4줄 · 설치지점 없는 접착제는 자동 제외');
+    D.querySelector('#bomplace-title [data-bp-act="part-pick"]').click(); await sleep(250);
+    [].filter.call(D.querySelectorAll('#pick-dd-pop [data-pick-dd]'), function (x) { return /ADB TEST/.test(x.textContent); })[0].click();
+    await until(function () { return W._bpPartState() && W._bpPartState().code === '100001'; }, 5000);
+    PS = W._bpPartState(); act0 = PS.pl.sheets.filter(function (s) { return /board\.asc/.test((s.file || {}).orig || ''); })[0]; PS.pl.active = act0.id; W.bomPlacementRender();
+    await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); return im && im.naturalWidth > 0 && I.measGeo(); }, 10000); await sleep(300);
     // ── 물려받은 기능 ──
     ['measure', 'angle', 'area', 'layers', 'rot-l', 'cad-print', 'cad-png', 'zoom0'].forEach(function (a) { ok(!!D.querySelector('#bp-right [data-bp-act="' + a + '"]'), '도면뷰어 단추 상속: ' + a); });
     ok(!!D.getElementById('bp-find-in') && !!D.getElementById('bp-pcb-q'), '문자 찾기 + 넷·부품 찾기 칸');
@@ -423,9 +455,9 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     gi = W._bpPcbInfo();
     ok(W._bpPartState().pl.sheets.length === nS && (gSh().group || []).length === 1 && gi && gi.partsSrc.src === 'xls' && gi.partsSrc.hit === 4, '좌표 엑셀을 올리면 거버 자료에 붙고 그걸로 다시 읽음 — ' + JSON.stringify((gi || {}).partsSrc));
     ok(gi && Math.abs(gi.parts.J2.x - 140) < 0.02 && gi.model3d.parts.length === 6, '원점 맞춤 · 3D 부품 6개');
-    var host3 = D.createElement('div'); host3.style.cssText = 'width:600px;height:400px;position:fixed;left:0;top:0;'; D.body.appendChild(host3);
+    var measR = null, host3 = D.createElement('div'); host3.style.cssText = 'width:600px;height:400px;position:fixed;left:0;top:0;'; D.body.appendChild(host3);
     try {
-      var m3 = await W._pcb3dMount(host3, { res: await W._pcbSheetToDxfLike([{ name: 'only.zip', u8: bytes['x_only.zip'] }, { name: 'a_좌표.xlsx', u8: xb }]), bomKnown: true, bomOf: function (r) { return r === 'J2' ? { code: '1', desc: 'CON>D,NOR,SMAW200-04,4P1MR,200', grp: '회로자재/CONNECTOR' } : r === 'C8' ? null : { code: '2', desc: 'RES', grp: '회로자재/RESISTOR' }; } });
+      var m3 = await W._pcb3dMount(host3, { res: await W._pcbSheetToDxfLike([{ name: 'only.zip', u8: bytes['x_only.zip'] }, { name: 'a_좌표.xlsx', u8: xb }]), bomKnown: true, thick: 1.2, onMeasure: function (r) { measR = r; }, bomOf: function (r) { return r === 'U1' ? { code: '3', desc: 'INDU>S,WIR,47UH,5A,AA,15X15= X8', grp: '회로자재/INDUCTOR' } : r === 'J2' ? { code: '1', desc: 'CON>D,NOR,SMAW200-04,4P1MR,200', grp: '회로자재/CONNECTOR' } : r === 'C8' ? null : { code: '2', desc: 'RES', grp: '회로자재/RESISTOR' }; } });
       var J2 = m3.meshes.filter(function (m) { return m.userData.part.ref === 'J2'; })[0];
       ok(m3.conns === 1 && J2.userData.conn.pins === 4 && Array.isArray(J2.material) && m3.ghosts === 1, '3D 커넥터 = 4핀 모양 · BOM 에 없는 부품 1개 흐리게');
       // 🖱 끌기 — 어떤 보기에서 끌어도 판의 위(Z)가 화면에서 똑바로 서 있어야 한다(옆으로 구르지 않는다)
@@ -439,6 +471,20 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       ok(Math.abs(p1.z - p0.z) < 1e-6 && p0.distanceTo(p1) > 1, '옆으로 끌면 높이는 그대로 빙 돈다');
       m3.view('top'); m3.camera.updateMatrixWorld(); var e = m3.camera.matrixWorld.elements; ok(e[0] > 0.99 && e[5] > 0.99, '윗면 = 도면과 같은 방향');
       m3.view('bottom'); m3.camera.updateMatrixWorld(); ok(m3.camera.position.z < 0, '아랫면 = 아래에서');
+      // 📏 치수 — BOM 치수·확정·재기·STEP
+      var lst = function (r) { return m3.list().filter(function (p) { return p.ref === r; })[0]; };
+      ok(lst('U1').src === 'bom' && lst('U1').h === 8 && lst('U1').sizeL === 15 && m3.meshes.filter(function (m) { return m.userData.part.ref === 'U1'; })[0].scale.z === 8 && m3.board.th === 1.2, '코일 15X15X8 이 3D 크기로 · 판 두께 1.2');
+      ok(lst('J2').src === 'est' && lst('J2').conn, '커넥터 높이는 어림으로 표시');
+      var pdEl = D.createElement('div'); D.body.appendChild(pdEl); var dimStore = null, keepN = W.nasAppFile; W.nasAppFile = { get: async function () { return dimStore; }, put: async function (r, o) { dimStore = o; } };
+      var redone = 0; W._pcbDimsPanel(pdEl, m3, { toast: function () {}, close: function () {}, pick: function () {}, redo: function () { m3.redo(); redone++; } });
+      var jr = [].filter.call(pdEl.querySelectorAll('[data-pd-row]'), function (x) { return /J2/.test(x.textContent); })[0]; ok(jr.querySelectorAll('input').length === 4, '치수 칸 — 커넥터는 앞면 거리까지 4칸');
+      ['11.5', '7', '6.3'].forEach(function (v, i) { jr.querySelectorAll('input')[i].value = v; }); jr.querySelector('[data-pd="save"]').click(); await until(function () { return redone; }, 3000);
+      ok(dimStore && dimStore.items['1'].h === 6.3 && lst('J2').src === 'fix' && lst('J2').h === 6.3 && Math.abs(lst('J2').sizeL - 11.5) < 1e-6, '확정하면 팀 공용에 저장되고 3D 가 바로 바뀜');
+      W.nasAppFile = keepN; pdEl.remove();
+      m3.view('top'); m3.camera.updateMatrixWorld(); m3.measure(true); J2 = m3.meshes.filter(function (m) { return m.userData.part.ref === 'J2'; })[0];
+      var clickAt = function (fx, fy) { var r = el3.getBoundingClientRect(), o = { bubbles: true, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy }; el3.dispatchEvent(new W.PointerEvent('pointerdown', Object.assign({ pointerId: 1, pointerType: 'mouse', button: 2 }, o))); el3.dispatchEvent(new W.MouseEvent('click', o)); };
+      clickAt(0.45, 0.5); clickAt(0.55, 0.5); ok(measR && measR.d > 1 && measR.dx > 0.5, '📐 두 곳을 누르면 거리 — ' + JSON.stringify(measR)); m3.measure(false);
+      var st = W._pcbStepOfMount('T', m3); ok(st.solids === 1 + m3.list().filter(function (p) { return !p.mark && !p.ghost; }).length && /\[FIX H6\.3\]/.test(st.text) && st.skip === 1 && !/NaN/.test(st.text), 'STEP — 부품 ' + (st.solids - 1) + ' · BOM 에 없는 1개 뺌');
       ok(m3.select('J2') && !Array.isArray(J2.material) && m3.select('R1') && Array.isArray(J2.material), '커넥터 고르기·풀기 색'); m3.dispose();
     } catch (e3) { ok(/fetch|import/i.test(String(e3)), '3D 라이브러리를 못 받음(인터넷) — ' + e3); }
     host3.remove();

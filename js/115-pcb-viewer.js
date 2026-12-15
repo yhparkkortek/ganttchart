@@ -16,6 +16,7 @@
     'use strict';
     var P = window.PCB_VIEWER = window.PCB_VIEWER || {
         types: ['adbd', 'convbd', 'touchctrl'],   // 헤더 단추를 다는 구분(보드류)
+        boardMinRefs: 3,   // BOM 에서 '보드' 로 보는 최소 — 설치지점이 적힌 바로 아래 부품 종류 수
         maxPx: 2400,                               // SVG 긴 변(px)
         arcSeg: 64,                                // 원호 한 바퀴 조각 수
         zoomMax: 40,
@@ -692,7 +693,7 @@
             order = order.filter(function (k2) { return /^p\d/.test(k2); }).sort().reverse().concat(order.filter(function (k2) { return !/^p\d/.test(k2); }));   // 맨 아래에 깐다
         })();
         // *PART* — 배치. 데칼을 놓아 외형·패드를 그린다
-        var parts = {};
+        var parts = {}, holes = [];
         each('PART', function (k) {
             var t = lines[k].trim(), m = /^(\S+)\s+(\S+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+([UGL])\s+([NM])\s+(-?\d+)/.exec(t);
             if (!m && logic) m = /^(\S+)\s+(\S+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s/.exec(t);
@@ -723,6 +724,8 @@
                 var top = st.filter(function (s) { return s[0] === '-2'; })[0] || st[0];
                 if (!top) { pl.prims.push({ t: 'flash', x: c[0], y: c[1], a: { t: 'C', p: [0.5] }, net: net, ref: ref, pin: pin }); return; }
                 var sz = (+top[1] || 0) * du, shp = top[2] || 'R';
+                // 📏 구멍 지름 — 모양마다 자리가 다르다(실측): R 지름 [구멍] · S 지름 [모서리] [구멍] · OF 각도 길이 밀림 [구멍] · RF 각도 길이 밀림 모서리 [구멍]. 끝의 N = 도금 안 함
+                var dr = (+top[{ R: 3, S: 4, OF: 6, RF: 7 }[shp] || 3] || 0) * du; if (dr > 0) holes.push({ x: c[0], y: c[1], d: dr, np: top[top.length - 1] === 'N', ref: ref });
                 if (!sz) return;
                 if (shp === 'OF' || shp === 'RF') {
                     var fo = (+top[3] || 0), fl = (+top[4] || 0) * du, foff = (+top[5] || 0) * du;
@@ -741,7 +744,7 @@
         if (!order.length) throw new Error(_t('PADS 파일에서 그릴 것을 못 찾았습니다', 'Nothing drawable found in the PADS file'));
         var pk = Object.keys(parts).length;
         return { logic: logic, layers: order.map(function (k) { return layers[k]; }), bbox: [minX, minY, maxX, maxY], skipped: skipped,
-            parts: parts, nets: nets, decals: Object.keys(decals).length, partsNoDecal: Object.keys(parts).filter(function (r) { return !decals[parts[r].decal]; }).length, nParts: pk };
+            parts: parts, holes: holes, nets: nets, decals: Object.keys(decals).length, partsNoDecal: Object.keys(parts).filter(function (r) { return !decals[parts[r].decal]; }).length, nParts: pk };
     };
 
     // ───────────────────────── 부품 좌표(Pick & Place) · 넷리스트 ─────────────────────────
@@ -1052,7 +1055,10 @@
             var pc = null, pn = 0; Object.keys(q.pins || {}).forEach(function (k) { var z = q.pins[k]; if (z && z.x != null) { pc = pc || [0, 0]; pc[0] += z.x; pc[1] += z.y; pn++; } }); if (pn) { pc[0] /= pn; pc[1] /= pn; }
             parts.push({ ref: ref, pinC: pc, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
         });
-        return { outline: outline, bbox: bb, parts: parts };
+        // 구멍 — PADS 는 패드 구멍, 거버는 드릴 층
+        var holes = (info.holes || []).slice();
+        if (!holes.length) layers.forEach(function (l) { if (l.kind === 'drill') l.prims.forEach(function (p) { if (p.t === 'flash' && p.a && p.a.p) holes.push({ x: p.x, y: p.y, d: p.a.p[0] }); }); });
+        return { outline: outline, bbox: bb, parts: parts, holes: holes };
     };
     // 부품 하나의 높이·색 — 규칙은 PCB_3D.kinds(위에서부터 처음 맞는 것). bom = { desc, grp } (js/94 가 BOM 설치지점으로 찾아 준다)
     window._pcb3dKindOf = function (part, bom) {
@@ -1199,7 +1205,7 @@
                 return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, role: /^p\d/.test(L.key) ? 'pour' : /^l\d/.test(L.key) ? 'cu' : /^pd/.test(L.key) ? 'pad' : L.key === 'via' ? 'via' : /^d(26|29)$|^rf|^ol/.test(L.key) ? 'silk' : '', op: /^p\d/.test(L.key) ? 0.4 : /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: /^d(20|24|27|30)$/.test(L.key) || /^p(?!1$)\d+$/.test(L.key) || L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
             });
             var bL = padsBoard(pr);
-            var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, nets: pr.nets, board: bL ? primsBox(bL.prims) : null, outlinePrims: bL ? bL.prims : null });
+            var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, holes: pr.holes, nets: pr.nets, board: bL ? primsBox(bL.prims) : null, outlinePrims: bL ? bL.prims : null });
             var sk = []; if (pr.partsNoDecal) sk.push(_t('모양 없는 부품 ', 'parts without decal ') + pr.partsNoDecal);
             Object.keys(pr.skipped).forEach(function (k) { sk.push(k); });
             if (sk.length) res.skipped = { 'PADS': sk.join(', ') };
@@ -1359,6 +1365,35 @@
         if (!e || !window.bomPlacementOpenPart) return null;
         return window.bomPlacementOpenPart({ type: type, model: e.model, code: (e.specs && e.specs['Item Code']) || '', files: partFiles(e), focus: focus });
     };
+    // 🔽 (2026-12-15 사용자 요청 "부품배치처럼 드롭다운으로 AD BD 및 다른 BD 선택") 이 프로젝트의 보드 전부 — PARTS 비교표(AD BD·CONV·TOUCH CTRL) + BOM 에 설치지점이 있는 나머지 PBA
+    window.pcbViewerBoards = async function () {
+        var td = window.tabData || {}, out = [], have = {};
+        for (var i = 0; i < (P.types || []).length; i++) {
+            var type = P.types[i], cfg = (window.ELEC_PART_TYPES || {})[type] || {}, sel = (((td.elecCompare || {})[type] || {}).selectedModels || []), lib = null;
+            if (!sel.length) continue;
+            try { lib = await window.loadElecPartLibrary(type); } catch (e) { /* 파일 없이 이름만 */ }
+            sel.forEach(function (m) {
+                var e = (lib && window.findElecPartInLibrary && window.findElecPartInLibrary(lib, m)) || { model: m }, model = String(e.model || m);
+                var code = String((e.specs && e.specs['Item Code']) || '').replace(/\D/g, '').slice(0, 6) || (/^\d{6}(?!\d)/.exec(model) || [''])[0];
+                if (have[model] || (code && have[code])) return;
+                have[model] = 1; if (code) have[code] = 1;
+                out.push({ id: type + '|' + model, label: model, sub: cfg.label || type, open: { type: type, model: model, code: code, files: partFiles(e) } });
+            });
+        }
+        var by = td.bomByUnit || {};
+        Object.keys(by).forEach(function (u) {
+            var st = by[u]; if (!st || !st.rows || (window._bomHierOk && !window._bomHierOk(st))) return;
+            st.rows.forEach(function (r, i) {
+                var code = String(r.IDNRK || '').trim(), n = 0; if (!code || have[code]) return;
+                for (var j = i + 1; j < st.rows.length && st.rows[j]._level > r._level; j++) if (st.rows[j]._level === r._level + 1 && /\d/.test(st.rows[j].EBORT || '')) n++;
+                if (n < (P.boardMinRefs || 3)) return;
+                have[code] = 1;
+                var nm = String(r.OJTXP || '').replace(/=\s*$/, '').trim();
+                out.push({ id: 'pba|' + code, label: code + (nm ? ' ' + nm : ''), sub: _t('BOM 의 보드', 'Board in BOM'), open: { type: 'pba', folder: 'PARTS/PBA', model: code + (nm ? '_' + nm : ''), code: code, files: [] } });
+            });
+        });
+        return out;
+    };
     // 헤더 단추 — 비교표에 고른 부품이 하나면 바로, 여럿이면 고르기
     window.pcbViewerOpenType = function (type, ev) {
         // 같은 보드가 두 칸(`코드_이름`·`이름`)에 있으면 하나로 — 그 부품의 도면 저장 파일도 하나다
@@ -1440,7 +1475,8 @@
         opts = opts || {};
         var res = opts.res, M = res && res.pcb && res.pcb.model3d;
         if (!M) throw new Error(_t('판 모양을 정하지 못했습니다(외곽·동박이 없습니다)', 'No board shape (no outline/copper)'));
-        var L = await threeLib(), T = L.THREE, cfg = P3(), th = cfg.thick || 1.6;
+        var L = await threeLib(), T = L.THREE, cfg = P3(), th = opts.thick || cfg.thick || 1.6;
+        if (window._pcbDimsLoad) await window._pcbDimsLoad();   // 📏 팀이 확정한 부품 치수(js/122)
         var real = null;
         if (res.pcb.stack && window._pcbRealistic) { try { real = await window._pcbRealistic(res.pcb); real.unit = res.pcb.stackUnit || 'mm'; } catch (e) { real = null; } }
         var b = M.bbox, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, span = Math.max(b[2] - b[0], b[3] - b[1], 1);
@@ -1456,7 +1492,7 @@
         // 판
         var shp = new T.Shape(M.outline.map(function (q) { return new T.Vector2(q[0], q[1]); }));
         var bg = new T.ExtrudeGeometry(shp, { depth: th, bevelEnabled: false, curveSegments: 4 }); bg.translate(0, 0, -th / 2);
-        root.add(new T.Mesh(bg, [new T.MeshStandardMaterial({ color: cfg.board || '#1d5a23', roughness: 0.8 }), new T.MeshStandardMaterial({ color: cfg.edge || '#c8b78a', roughness: 0.9 })]));
+        var boardMesh = new T.Mesh(bg, [new T.MeshStandardMaterial({ color: cfg.board || '#1d5a23', roughness: 0.8 }), new T.MeshStandardMaterial({ color: cfg.edge || '#c8b78a', roughness: 0.9 })]); root.add(boardMesh);
         // 면 그림 — 판 모양 평면에 그림 좌표로 uv
         var faces = {};
         for (var si = 0; si < 2; si++) {
@@ -1476,30 +1512,44 @@
         }
         // 부품 상자
         var partsG = new T.Group(); root.add(partsG);
-        var conns = 0, ghosts = 0, meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), mats = {}, kinds = {};
+        var conns = 0, ghosts = 0, meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), geoCyl = null, mats = {}, kinds = {};
+        var buildParts = function () {
+        meshes.length = 0; conns = 0; ghosts = 0; Object.keys(kinds).forEach(function (x) { delete kinds[x]; });
+        partsG.children.slice().forEach(function (m) { partsG.remove(m); if (m.geometry !== geoBox && m.geometry !== geoCyl) m.geometry.dispose(); });
         M.parts.forEach(function (pt) {
+            var mv = opts.fixOf ? opts.fixOf(pt.ref) : null; if (mv) pt = Object.assign({}, pt, { x: mv.x, y: mv.y, pinC: pt.pinC ? [pt.pinC[0] + mv.x - pt.x, pt.pinC[1] + mv.y - pt.y] : null });   // 📍 사람이 다시 찍은 자리
             var bom = opts.bomOf ? opts.bomOf(pt.ref) : null, k = window._pcb3dKindOf(pt, bom), h = Math.min(k.h, Math.max(pt.guess && k.w ? k.w : pt.w, pt.d) * 1.2);   // 작은 부품이 기둥처럼 서지 않게
+            var dm = window._pcbDimOf ? window._pcbDimOf(pt, bom) : { src: 'est' }, mark = pt.pins === 1 && !bom, box;
             if (pt.pins === 1 && (pt.x < b[0] - 0.5 || pt.x > b[2] + 0.5 || pt.y < b[1] - 0.5 || pt.y > b[3] + 0.5)) return;   // 판 밖 기준 표시(작업 여백) — 허공에 뜬다
             kinds[k.label] = (kinds[k.label] || 0) + 1;
             var mat = mats[k.c] || (mats[k.c] = new T.MeshStandardMaterial({ color: k.c, roughness: 0.6, metalness: 0.05 }));
             // 🔌 커넥터는 BOM 내역(없으면 부품 이름)의 종류·핀 수·간격·방향으로 모양을 만든다(js/121)
             var spec = k.label === '커넥터' && window._pcbConnSpec ? window._pcbConnSpec(pt, bom) : null, m;
             if (spec) {
-                var pl = window._pcbConnPlace(pt, spec, b), cg = window._pcbConnGeo(T, window._pcbConnShape(spec, pl), pl.dir, pt.side);
+                var pl = window._pcbConnPlace(pt, spec, b, dm), cg = window._pcbConnGeo(T, window._pcbConnShape(spec, pl), pl.dir, pt.side);
                 mat = cg.colors.map(function (c) { var metal = window.PCB_CONN && (c === window.PCB_CONN.color.shell || c === window.PCB_CONN.color.gold); return mats['c' + c] || (mats['c' + c] = new T.MeshStandardMaterial({ color: c, roughness: metal ? 0.35 : 0.65, metalness: metal ? 0.35 : 0.03 })); });
                 m = new T.Mesh(cg.geo, mat); m.position.set(pl.x, pl.y, pt.side === 'b' ? -th / 2 : th / 2); conns++;
+                box = { x: pl.x, y: pl.y, sx: pl.w, sy: pl.d, rot: pl.dir[0] ? Math.PI / 2 : 0, h: pl.h, l: pl.w, w: pl.d };
             } else {
-                m = new T.Mesh(geoBox, mat);
-                m.scale.set(pt.guess && k.w ? k.w : pt.w, pt.guess && k.d ? k.d : pt.d, h);   // 풋프린트로 크기를 모르면 종류 기본 크기
+                var sx = pt.guess && k.w ? k.w : pt.w, sy = pt.guess && k.d ? k.d : pt.d;   // 풋프린트로 크기를 모르면 종류 기본 크기
+                // 🛏 원통 콘덴서를 눕혀 다는 보드(실측: 외형 18.2×8.15 · 접착제) — 외형이 지름보다 훨씬 길고 폭이 지름쯤이면 높이 = 지름, 크기는 도면 외형 그대로
+                if (dm.round && dm.xy === 'bom' && !pt.padsOnly && !pt.guess && Math.max(sx, sy) > dm.l * 1.4 && Math.min(sx, sy) < dm.l * 1.25) dm = Object.assign({}, dm, { l: null, round: false, lie: true, h: dm.src === 'fix' ? dm.h : dm.l, xy: 'pcb' });
+                if (dm.l && !mark) { if (sx >= sy) { sx = dm.l; sy = dm.w; } else { sx = dm.w; sy = dm.l; } }   // 📏 BOM·확정 치수 — 긴 쪽은 도면의 긴 쪽으로
+                if (dm.h && !mark) h = dm.h;
+                m = new T.Mesh(dm.round ? (geoCyl || (geoCyl = new T.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2))) : geoBox, mat);
+                m.scale.set(sx, sy, h);
+                box = { x: pt.x, y: pt.y, sx: sx, sy: sy, rot: (pt.rot || 0) * Math.PI / 180, h: h, l: Math.max(sx, sy), w: Math.min(sx, sy), round: !!dm.round };
                 m.rotation.z = (pt.rot || 0) * Math.PI / 180;
                 m.position.set(pt.x, pt.y, pt.side === 'b' ? -th / 2 - h / 2 : th / 2 + h / 2);
             }
             // 👻 이 보드의 BOM 이 있는데 설치지점에 없는 부품 = 미실장일 수 있다 → 흐리게
             var gh = opts.bomKnown && !bom && pt.pins >= 2;
             if (gh) { ghosts++; mat = (Array.isArray(mat) ? mat : [mat]).map(function (x) { var gk = 'g' + x.uuid; if (!mats[gk]) { mats[gk] = x.clone(); mats[gk].transparent = true; mats[gk].opacity = 0.28; mats[gk].depthWrite = false; } return mats[gk]; }); if (!spec) mat = mat[0]; m.material = mat; }
-            m.userData = { part: pt, kind: k, bom: bom, mat: mat, conn: spec, ghost: gh };
+            m.userData = { part: pt, kind: k, bom: bom, mat: mat, conn: spec, ghost: gh, mark: mark, dim: dm, box: box };
             partsG.add(m); meshes.push(m);
         });
+        };
+        buildParts();
         // 🖱 (2026-12-15 사용자 신고 "마우스 3D 컨트롤 방향이 어색하다") OrbitControls 는 **만들 때의** camera.up 으로 회전축을 정한다.
         //    만든 뒤에 up 을 바꾸면 그대로 Y 축으로 돌아 판이 옆으로 굴렀다 → 판의 위(Z)를 먼저 정하고 만들고, 보기마다 up 을 바꾸지 않는다.
         camera.up.set(0, 0, 1);
@@ -1518,7 +1568,7 @@
         var tip = document.createElement('div');
         tip.style.cssText = 'position:absolute; pointer-events:none; background:rgba(0,0,0,.78); color:#fff; font-size:11.5px; padding:4px 7px; border-radius:6px; white-space:nowrap; display:none; z-index:2;';
         host.appendChild(tip);
-        var ray = new T.Raycaster(), mv = new T.Vector2(), sel = null, hiMat = new T.MeshStandardMaterial({ color: '#2fb344', emissive: '#145c22' });
+        var ray = new T.Raycaster(), mv = new T.Vector2(), sel = [], hiMat = new T.MeshStandardMaterial({ color: '#2fb344', emissive: '#145c22' });
         var hitAt = function (ev) {
             var r = renderer.domElement.getBoundingClientRect(); mv.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1);
             ray.setFromCamera(mv, camera); var hs = ray.intersectObjects(partsG.visible ? meshes : [], false); return hs[0] ? hs[0].object : null;
@@ -1530,20 +1580,42 @@
             var o = hitAt(ev), r = host.getBoundingClientRect();
             if (!o) { tip.style.display = 'none'; renderer.domElement.style.cursor = ''; return; }
             var u = o.userData;
-            tip.innerHTML = '<b>' + esc(u.part.ref) + '</b> · ' + esc(u.conn ? window._pcbConnLabel(u.conn) : u.kind.label) + (u.part.val ? ' · ' + esc(u.part.val) : '') + (u.bom ? '<br>' + esc(u.bom.code) + ' ' + esc(u.bom.desc) : u.ghost ? '<br>' + _t('BOM 설치지점에 없음 — 미실장일 수 있음', 'Not in BOM — maybe not fitted') : '') + (u.part.foot ? '<br><span style="color:#bbb">' + esc(u.part.foot) + '</span>' : '');
+            tip.innerHTML = '<b>' + esc(u.part.ref) + '</b> · ' + esc(u.conn ? window._pcbConnLabel(u.conn) : u.kind.label) + (u.part.val ? ' · ' + esc(u.part.val) : '') + (u.bom ? '<br>' + esc(u.bom.code) + ' ' + esc(u.bom.desc) : u.ghost ? '<br>' + _t('BOM 설치지점에 없음 — 미실장일 수 있음', 'Not in BOM — maybe not fitted') : '') + (u.part.foot ? '<br><span style="color:#bbb">' + esc(u.part.foot) + '</span>' : '')
+                + (u.box && !u.mark && window.PCB_DIMS ? '<br>📏 ' + [u.box.l, u.box.w, u.box.h].map(function (v) { return Math.round(v * 100) / 100; }).join(' × ') + ' · ' + _t('높이 ', 'H ') + esc(_t(window.PCB_DIMS.src[u.dim.src].ko, window.PCB_DIMS.src[u.dim.src].en)) : '');
             tip.style.display = 'block'; tip.style.left = Math.min(r.width - 10, ev.clientX - r.left + 14) + 'px'; tip.style.top = (ev.clientY - r.top + 14) + 'px';
             renderer.domElement.style.cursor = 'pointer';
         });
         renderer.domElement.addEventListener('pointerleave', function () { tip.style.display = 'none'; });
-        var select = function (ref) {
-            if (sel) sel.material = sel.userData.mat;
-            sel = null;
-            meshes.some(function (m) { if (m.userData.part.ref === ref) { sel = m; m.material = hiMat; return true; } return false; });
+        var select = function (ref) {   // 번호 하나 또는 여럿
+            sel.forEach(function (m) { m.material = m.userData.mat; });
+            var want = {}; [].concat(ref || []).forEach(function (r) { want[r] = 1; });
+            sel = meshes.filter(function (m) { return want[m.userData.part.ref]; });
+            sel.forEach(function (m) { m.material = hiMat; });
             draw();
-            return !!sel;
+            return !!sel.length;
+        };
+        // 📐 재기 — 두 곳을 누르면 거리·ΔX·ΔY·높이차. 모서리 꼭짓점 가까이(화면 12px)면 거기에 붙는다
+        var meas = { on: false, a: null, g: new T.Group() }; scene.add(meas.g);
+        var measHit = function (ev) {
+            var r = renderer.domElement.getBoundingClientRect(); mv.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mv, camera);
+            var hs = ray.intersectObjects((partsG.visible ? meshes : []).concat(boardMesh), false)[0]; if (!hs) return null;
+            var best = null, bd = 12, pa = hs.object.geometry.attributes.position, ix = hs.object.geometry.index, v = new T.Vector3(), n = pa.count > 6000 ? 0 : pa.count;
+            var tryV = function (i) { v.fromBufferAttribute(pa, i).applyMatrix4(hs.object.matrixWorld); if (v.distanceTo(hs.point) > span * 0.1) return; var q = v.clone().project(camera), d = Math.hypot((q.x + 1) / 2 * r.width - (ev.clientX - r.left), (1 - q.y) / 2 * r.height - (ev.clientY - r.top)); if (d < bd) { bd = d; best = v.clone(); } };
+            if (n) for (var i = 0; i < n; i++) tryV(i); else [hs.face.a, hs.face.b, hs.face.c].forEach(tryV);
+            return best || hs.point.clone();
+        };
+        var measMark = function (p) { var d = new T.Mesh(new T.SphereGeometry(span * 0.0035, 12, 8), new T.MeshBasicMaterial({ color: 0xffd43b, depthTest: false })); d.position.copy(p); d.renderOrder = 9; meas.g.add(d); };
+        var measClear = function () { meas.a = null; meas.g.children.slice().forEach(function (c) { meas.g.remove(c); c.geometry.dispose(); c.material.dispose(); }); };
+        var measClick = function (ev) {
+            var p = measHit(ev); if (!p) return;
+            if (!meas.a) { measClear(); meas.a = p; measMark(p); draw(); if (opts.onMeasure) opts.onMeasure(null); return; }
+            var a = meas.a; measMark(p); meas.a = null;
+            var ln = new T.Line(new T.BufferGeometry().setFromPoints([a, p]), new T.LineBasicMaterial({ color: 0xffd43b, depthTest: false })); ln.renderOrder = 9; meas.g.add(ln); draw();
+            if (opts.onMeasure) opts.onMeasure({ d: a.distanceTo(p), dx: Math.abs(p.x - a.x), dy: Math.abs(p.y - a.y), dz: Math.abs(p.z - a.z) });
         };
         renderer.domElement.addEventListener('click', function (ev) {
             if (down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4) return;   // 돌리기 끝은 고르기 아님
+            if (meas.on) { measClick(ev); return; }
             var o = hitAt(ev); if (!o) return;
             select(o.userData.part.ref);
             if (opts.onPick) opts.onPick(o.userData.part.ref);
@@ -1553,7 +1625,22 @@
         fitView(opts.side || 'iso');
         return {
             kinds: kinds, conns: conns, ghosts: ghosts, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
-            view: fitView, select: select,
+            view: fitView, select: select, measure: function (on) { meas.on = on; measClear(); draw(); }, redraw: draw,
+            // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)
+            board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thick ? 'bom' : 'def', holes: M.holes || [] },
+            bigHoles: function () {   // 나사·가이드 구멍만, 판 안에 온전히 든 것·겹치지 않는 것
+                var min = (window.PCB_DIMS || {}).holeMin || 2, O = M.outline, out = [];
+                (M.holes || []).slice().sort(function (p, q) { return q.d - p.d; }).forEach(function (h) {
+                    if (h.d < min || !inPoly(h.x, h.y, O) || out.some(function (o) { return Math.hypot(o.x - h.x, o.y - h.y) < (o.d + h.d) / 2 + 0.01; })) return;
+                    for (var i = 0, j = O.length - 1; i < O.length; j = i++) if (segDist(h.x, h.y, h.x, h.y, O[j][0], O[j][1], O[i][0], O[i][1]) < h.d / 2 + 0.01) return;
+                    out.push(h);
+                });
+                return out;
+            },
+            list: function () {
+                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, round: !!x.round }; });
+            },
+            redo: function () { var rs = sel.map(function (m) { return m.userData.part.ref; }); sel = []; buildParts(); select(rs); this.conns = conns; this.ghosts = ghosts; },
             png: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
             set: function (k, v) { if (k === 'parts') partsG.visible = !!v; if (k === 'faces') Object.keys(faces).forEach(function (s) { faces[s].visible = !!v; }); draw(); },
             dispose: function () { if (ro) ro.disconnect(); controls.dispose(); renderer.dispose(); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); host.innerHTML = ''; }

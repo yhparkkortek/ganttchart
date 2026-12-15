@@ -60,7 +60,7 @@
 
     // 자리 — 어느 쪽을 보고 있나(옆꽂이는 가까운 판 가장자리 쪽), 폭·깊이·가운데
     //   part {x,y,w,d,padsOnly}, bb = 판 범위. 반환 { dir:[dx,dy](바깥), w, d, h, x, y }
-    window._pcbConnPlace = function (part, s, bb) {
+    window._pcbConnPlace = function (part, s, bb, dm) {   // dm = 확정 치수(js/122): l 폭 · w 깊이 · h 높이 · f 핀 가운데→앞면
         var j = s.kind === 'jack' ? C.jack[s.jack] : null, sz = C.size.filter(function (z) { return s.pitch <= z[0]; })[0] || C.size[0];
         var per = Math.ceil(s.pins / (s.rows || 1)), w = j ? j.w : (per - 1) * s.pitch + (s.kind === 'hdr' ? s.pitch : s.kind === 'ffc' ? 6 : s.pitch * 1.2 + 2.6);
         var d = j ? j.d : s.kind === 'hdr' ? s.pitch * (s.rows || 1) : s.right || s.kind === 'ffc' ? sz[2] : sz[3] + ((s.rows || 1) - 1) * s.pitch, h = j ? j.h : s.kind === 'hdr' ? (s.male ? 2.5 : 8.5) : sz[1] + (s.right ? ((s.rows || 1) - 1) * s.pitch * 0.9 : 0);
@@ -73,7 +73,9 @@
         if (s.right && part.pinC && !part.padsOnly) { var ox = part.x - part.pinC[0], oy = part.y - part.pinC[1], mx = Math.max(Math.abs(ox), Math.abs(oy)); if (mx > Math.min(part.w, part.d) * 0.12 && mx > 1.5 * Math.min(Math.abs(ox), Math.abs(oy))) c = [Math.abs(ox) > Math.abs(oy) ? (ox > 0 ? e[0] : e[1]) : (oy > 0 ? e[2] : e[3])]; }
         var o = c[0], along = o[0] !== 0 ? part.d : part.w, deep = o[0] !== 0 ? part.w : part.d;
         if (!part.padsOnly) { w = Math.min(Math.max(w, along * 0.85), along * 1.15); if (!j || deep < d * 1.5) d = Math.max(Math.min(d, deep * 1.2), deep * 0.8); }   // 외형이 있으면 그 크기에 맞춘다
-        var x = part.x, y = part.y, edge = o[2];
+        var x = part.x, y = part.y, edge = o[2], fx = dm && dm.xy === 'fix';
+        if (fx) { w = dm.l; d = dm.w; } if (dm && dm.src === 'fix' && dm.h) h = dm.h;
+        if (dm && dm.f && part.pinC) { var fr = dm.f - d / 2; return { dir: [o[0], o[1]], w: w, d: d, h: h, x: o[0] ? part.pinC[0] + o[0] * fr : part.x, y: o[1] ? part.pinC[1] + o[1] * fr : part.y, edge: edge }; }
         if (s.right && s.kind !== 'ffc' && edge < d * 1.1) { var f = edge + (j ? 0.8 : 0.2) - d / 2; if (part.padsOnly || Math.abs(f) < d * 0.5) { x += o[0] * f; y += o[1] * f; } }   // 앞면이 판 가장자리에
         return { dir: [o[0], o[1]], w: w, d: d, h: h, x: x, y: y, edge: edge };
     };
