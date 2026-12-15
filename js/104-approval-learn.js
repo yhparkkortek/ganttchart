@@ -506,16 +506,16 @@
                 + '<div id="apvlearn-drag" style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:13px 18px; cursor:grab; user-select:none; font-weight:bold; font-size:13px;"><span id="apvlearn-title"></span>'
                 + '<button onclick="window._apvLearnClose()" title="' + T('닫기', 'Close') + '" style="width:28px; height:28px; font-size:16px; border:none; background:transparent; cursor:pointer;">✕</button></div>'
                 + '<div id="apvlearn-body" style="flex:1; min-height:0; overflow:auto; padding:12px 18px;"></div>'
-                + '<div id="apvlearn-foot" style="flex-shrink:0; display:flex; gap:8px; justify-content:flex-end; align-items:center; padding:10px 18px; border-top:1px solid var(--ui-cell-line,#dde3ea);"></div></div>';
+                + '<div id="apvlearn-foot" style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; align-items:center; padding:10px 18px; border-top:1px solid var(--ui-cell-line,#dde3ea);"></div></div>';
             document.body.appendChild(ov);
             if (window._makeDraggable) window._makeDraggable('apvlearn-box', 'apvlearn-drag');
-            if (window._bindClickToFront) window._bindClickToFront('apvlearn-box');
+            if (window._bindClickToFront) window._bindClickToFront('apvlearn-overlay');
         }
         ov.style.display = 'flex';
-        if (window.bringModalToFront) window.bringModalToFront('apvlearn-box');
+        if (window.bringModalToFront) window.bringModalToFront('apvlearn-overlay');
         document.getElementById('apvlearn-title').textContent = '📚 ' + T('양식 학습 — ', 'Learn form — ') + res.key;
         var docs = res.docs.map(function (d) { return esc(d.docNum || ('id:' + d.id)); }).join(', ');
-        var h = '<div style="font-size:12px; color:#555; margin-bottom:8px;">' + T('지난 문서 ' + docs + ' (프로젝트: ' + esc(res.project) + ') 를 읽고 칸마다 **그 문서의 프로젝트** 앱 정보와 맞댔습니다(AI 0회). 체크한 규칙만 팀 공용으로 저장되고, 손으로 적은 규칙은 그대로 둡니다. 저장해도 그룹웨어엔 아무것도 쓰지 않습니다.', 'Read past documents and matched each field against app data. Only checked rules are saved.') + '</div>';
+        var h = '<div style="font-size:12px; color:#555; margin-bottom:8px;">' + T('지난 문서 ' + docs + ' (프로젝트: ' + esc(res.project) + ') 를 읽고 칸마다 <b>그 문서의 프로젝트</b> 앱 정보와 맞댔습니다(AI 0회). 체크한 규칙만 팀 공용으로 저장되고, 손으로 적은 규칙은 그대로 둡니다. 저장해도 그룹웨어엔 아무것도 쓰지 않습니다.', 'Read past documents and matched each field against app data. Only checked rules are saved.') + '</div>';
         h += '<table class="concept-table" style="width:100%; table-layout:fixed;"><thead><tr><th style="width:36px;">' + T('적용', 'Use') + '</th><th style="width:20%;">' + T('칸', 'Field') + '</th><th style="width:26%;">' + T('지난 문서 값', 'Past value') + '</th><th style="width:24%;">' + T('제안', 'Proposal') + '</th><th>' + T('근거', 'Why') + '</th></tr></thead><tbody>';
         res.items.forEach(function (it, i) {
             var d = it.d, can = d.kind === 'rule';
