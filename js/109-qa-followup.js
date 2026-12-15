@@ -1162,12 +1162,16 @@
     window._qaMailFrom = async function (nm, code) {
         if (!window._qaSourcesFor) return null;
         var g = await window._qaSourcesFor('모든 프로젝트 메일'), SS = (g && g.srcs || []).filter(function (s) { return s && s.gd; }), by = {}, apv = {};
+        // 보낸 사람이 영문(David Kim <kimdh@…>)으로 적히는 분이 있어 주소록 메일 주소로도 본다(2026-12-15 실측: 김대환 0통)
+        var ab = nm && window._addrFindByName ? window._addrFindByName(nm) : null, em = String(ab && ab.email || '').toLowerCase().trim();
+        var isFrom = function (s) { s = String(s || ''); return s.indexOf(nm) >= 0 || (em.indexOf('@') > 0 && s.toLowerCase().indexOf(em) >= 0); };
         SS.forEach(function (s) { var c = s.ci || {}; s.gd.forEach(function (r) {
-            var m = Array.isArray(r) && r._mailRaw; if (!m || (code ? ![m.subject, m.body2000, c.content >= 0 ? r[c.content] : ''].some(function (t) { return new RegExp('(^|\\D)' + code + '(\\D|$)').test(String(t || '')); }) : String(m.sender || '').indexOf(nm) < 0)) return;
+            var m = Array.isArray(r) && r._mailRaw; if (!m || (code ? ![m.subject, m.body2000, c.content >= 0 ? r[c.content] : ''].some(function (t) { return new RegExp('(^|\\D)' + code + '(\\D|$)').test(String(t || '')); }) : !isFrom(m.sender))) return;
             if (!code && /\/approval\/document\//.test(c.content >= 0 ? String(r[c.content] || '') : '')) { apv[String(m.subject || '')] = 1; return; }      // 결재 문서는 메일 모양으로 들어와도 '보낸 메일' 이 아니다
             var k = String(m.subject || '') + '|' + String(m.date || '').slice(0, 16), x = by[k] = by[k] || { m: m, pj: [], ct: c.content >= 0 ? String(r[c.content] || '') : '' }, f = s.file || s.label;
             if (x.pj.indexOf(f) < 0) x.pj.push(f); }); });
         var L = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return String(a.m.date) < String(b.m.date) ? 1 : -1; });
+        if (!L.length && !code) return '📧 **' + nm + '** 님이 보낸 메일이 진행 중 프로젝트 ' + SS.length + '개의 간트 메일 업무에 없습니다(이름' + (em ? '과 주소 ' + em : '') + ' 로 찾음).' + (Object.keys(apv).length ? ' 올린 결재 문서는 ' + Object.keys(apv).length + '건 있습니다.' : '') + '\n\n_(AI 호출 0회. 메일함 전체는 "그룹웨어 최근 메일" 로 물어 주세요.)_';
         if (!L.length) return code ? '📧 **' + code + '** 이(가) 적힌 메일이 진행 중 프로젝트 ' + SS.length + '개의 간트 메일 업무에 없습니다(제목·본문 앞부분·상세내용에서 찾음).\n\n_(AI 호출 0회)_' : null;
         var one = function (t, k) { var m = new RegExp('\\[' + k + '\\]\\s*([^\\n]+)').exec(t); return m ? m[1].trim().slice(0, 200) : ''; };
         return '📧 **' + (code ? code + '** 이(가) 적힌 메일' : nm + '** 님이 보낸 메일') + ' — 간트에 들어온 ' + L.length + '통 중 최근 ' + Math.min(8, L.length) + '통 (진행 중 프로젝트 ' + SS.length + '개)\n\n' + L.slice(0, 8).map(function (x, i) {
