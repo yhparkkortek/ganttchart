@@ -26,7 +26,8 @@
         axisKey: 'gantt_pj_axis_v1',      // 막대 눈금: 프로젝트마다 전체 일정(기본) / 같은 날짜축
         minSpanDays: 14, zoomStep: 1.5,   // 가장 크게 확대한 폭 · 단추 한 번의 배율
         overPan: 0.5,                     // 전체 일정 밖으로 끌 수 있는 만큼(보이는 폭의 비율)
-        wheelHoldMs: 350,                 // 휠이 이 안에 이어지면 하던 일(화면 이동·확대)을 계속
+        wheelStep: 1.1,                   // 휠 한 칸의 배율
+        wheelHoldMs: 350,                 // 화면을 스크롤하던 휠이 이 안에 이어지면 막대 위에서도 계속 스크롤
         dragPx: 5,                        // 이보다 적게 움직이면 끌기가 아니라 누르기
         markGapPx: 15                     // 항목 점끼리 이보다 가까우면 하나로
     };
@@ -495,21 +496,17 @@
         if (!e.target.closest('.pj-tl-mk')) return;
         e.stopPropagation(); showItem(hotOf(e.target));
     }, true);
-    // 🖱 [2026-12-15 사용자 "마우스 스크롤 하면 막대 확대 축소"] 막대 위 휠 = 확대·축소. 화면을 내리던 중에 막대를 지나가면 계속 화면이 움직이고,
-    //    더 축소할 게 없을 때(전체 일정)도 화면이 움직인다 — 막대 위에서 화면 스크롤이 갇히지 않게
-    var _zoomAtMs = 0, _scrollMs = 0;
+    // 🖱 [2026-12-15 사용자 "마우스 스크롤 하면 막대 확대 축소"] 막대 위 휠 = 확대·축소. 화면을 스크롤하던 중에 막대를 지나가면 계속 스크롤.
+    //    더 확대·축소할 게 없어도 화면은 안 움직인다(한계에서 페이지가 튀지 않게 — 같은 날 사용자 지적)
+    var _scrollMs = 0;
     document.addEventListener('wheel', function (e) {
         var side = e.ctrlKey ? 0 : e.shiftKey ? (e.deltaY || e.deltaX) : (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0);
         var t = trackAt(e), now = Date.now();
         if (!t) { _scrollMs = now; return; }
-        if (!e.ctrlKey && !side) {
-            if (now - _scrollMs < P.wheelHoldMs) { _scrollMs = now; return; }
-            if (e.deltaY > 0 && !_win[winKey(t.v)] && now - _zoomAtMs > P.wheelHoldMs) { _scrollMs = now; return; }
-        }
+        if (!e.ctrlKey && !side && now - _scrollMs < P.wheelHoldMs) { _scrollMs = now; return; }
         e.preventDefault();
         var r = t.el.getBoundingClientRect(), w = winOf(t.v), len = w.to - w.from, d = side / (r.width || 700) * len;
-        if (!side) _zoomAtMs = now;
-        if (!side) zoomAt(t.v, e.deltaY < 0 ? 1.25 : 0.8, w.from + (e.clientX - r.left) / (r.width || 700) * len);
+        if (!side) zoomAt(t.v, Math.pow(P.wheelStep, -Math.sign(e.deltaY) * (e.deltaMode ? 1 : Math.min(1, Math.abs(e.deltaY) / 100))), w.from + (e.clientX - r.left) / (r.width || 700) * len);
         else setWin(t.v, w.from + d, w.to + d);
         drawSoon();
     }, { passive: false });
@@ -598,5 +595,7 @@
     window._pjGantt = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.gantt(x); };
     window._pjAi = function (i) { var x = _t[i]; if (x && _ctx) return makeAi(_ctx, x.project); };
 
-    window._projStatus = { digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
+    /** 지금 배율(1 = 전체 일정) — 시험용 */
+    function viewScale(name) { var v = _vmap[name], f = v && fullOf(v), w = v && winOf(v); return v ? (f.to - f.from) / (w.to - w.from) : 0; }
+    window._projStatus = { _view: viewScale, digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
 })();
