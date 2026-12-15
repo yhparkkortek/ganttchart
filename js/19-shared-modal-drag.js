@@ -213,7 +213,7 @@ window._modalBtnWatch = function(box) { window._pageBodyBtnWatch(box); };
 //    제각각이라 "버튼"이 아니라 **맨 앞이 이모지인 글자 노드**를 찾아 바꾼다. 팝업은 열 때마다 다시 그려지므로 지켜본다.
 //    PARTS 구분·Document 서식 드롭다운에서 실측한 이모지를 표에 더했다.
 Object.assign(window.MODAL_HDR_ICONS, {
-    '✂': 'scissors', '🖐': 'hand-stop', '👆': 'hand-finger', '🔲': 'square', '🔋': 'battery-2', '🔩': 'nut',
+    '✂': 'scissors', '🖐': 'hand-stop', '👆': 'hand-finger', '🔲': 'square', '🔆': 'circuit-led', '🔋': 'battery-2', '🔩': 'nut',
     '🗃': 'archive', '🔖': 'bookmark', '📘': 'book', '📗': 'book-2',
 });
 window._ddTextPaint = function(root) {

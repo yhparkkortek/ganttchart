@@ -96,10 +96,13 @@
 
         box.innerHTML = srcBtns.outerHTML.replace(re, key);
         var btns = box.firstElementChild;
+        // 도면뷰어 단추(js/115)는 누르기가 안 따라와 베끼면 죽은 단추가 된다 — 보드류면 js/115 가 새로 단다
+        Array.prototype.slice.call(btns.querySelectorAll('[data-pcbv-hdr]')).forEach(function (b) { b.parentNode.removeChild(b); });
         btns.style.display = 'none';
         // ⚠️ 📊/📂/📁 묶음(#eh-pxio-anchor, js/42)이 **마지막**이어야 오른쪽에 붙는다.
         //    그래서 뒤에 붙이지 않고 AD BD 묶음 앞에 끼운다.
         srcBtns.parentNode.insertBefore(btns, srcBtns);
+        if (window._pcbvAddHeaderBtns) window._pcbvAddHeaderBtns();
         return true;
     };
 

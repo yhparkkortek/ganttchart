@@ -620,6 +620,7 @@
         { re: /터치\s*(컨트롤러|콘트롤러|ic|칩|ctrl)|touch\s*(ctrl|controller)/i, cats: ['TOUCH CTRL'] },
         { re: /터치\s*(센서|스크린|패널|글라스)|tsp|커버\s*글라스|강화\s*유리|glass/i, cats: ['TSP/GLASS'] },
         { re: /(ad|a\/d)\s*(보드|bd|board)|스케일러|메인\s*보드|scaler/i, cats: ['AD BOARD', 'AD BD'] },
+        { re: /led\s*(pcba?|보드|board)/i, cats: ['LED PCBA'] },
         { re: /컨버터|인버터|converter|inverter|led\s*드라이버/i, cats: ['CONVERTER'] },
         { re: /패널|panel|lcd|lcm/i, cats: ['PANEL'] }
     ];

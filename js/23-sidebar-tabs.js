@@ -314,6 +314,7 @@
         'TOUCH CTRL':    { icon: '👆', view: 'touchctrl',  nas: 'TOUCH CTRL' },
         'AD BOARD':      { icon: '🔲', view: 'adbd',       nas: 'AD BD' },
         'CONVERTER':     { icon: '🔌', view: 'convbd',     nas: 'CONV' },
+        'LED PCBA':      { icon: '🔆',                     nas: 'LED PCBA' },   // [2026-12-15 사용자 요청] CONV 아래 신설
         'BLU':           { icon: '💡',                     nas: 'BLU' },
         'POWER':         { icon: '🔋',                     nas: 'POWER' },
         'METAL':         { icon: '🔩',                     nas: 'METAL' },

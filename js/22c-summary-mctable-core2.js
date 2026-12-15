@@ -1127,7 +1127,7 @@ window.deleteMember3Row = function(idx) {
 //    전부 "이 프로젝트 확증 신호"로 AI에게 주면 오매칭 위험이 있음 → PN이 겹칠 확률이 낮은 PANEL만
 //    기본으로 체크해서 "분석용"(신뢰 가능한 식별 신호)으로, 나머지는 기본 미체크(참고용만)로 시작.
 //    체크 여부는 프로젝트마다 사용자가 직접 조정 가능.
-window.MATERIAL_FIXED_CATEGORIES = ['PANEL','SLIM/CUT','TSP/GLASS','TOUCH CTRL','AD BOARD','CONVERTER','BLU','POWER','METAL','MOLD','DIE CAST','PACKING','ETC'];
+window.MATERIAL_FIXED_CATEGORIES = ['PANEL','SLIM/CUT','TSP/GLASS','TOUCH CTRL','AD BOARD','CONVERTER','LED PCBA','BLU','POWER','METAL','MOLD','DIE CAST','PACKING','ETC'];
 // 💡 구분명 변경 이전에 이미 저장된 데이터도 그대로 이어받기 위한 별칭.
 //   TSP/GLASS: 같은 날(2026-11-17) 잠깐 5개로 나눴다가("TSP PCT"/"GLASS TEMP"/"GLASS CHEM"/
 //   "GLASS SEMI"/"GLASS NON") "구분하지 말고 하나로" 지시로 다시 합침 — 그 사이 저장된 값이
@@ -1286,7 +1286,7 @@ window.renderMaterialRows = function(rows, modelIdx) {
         //    규칙 — 값이 있을 때만 돋보기를 보여준다(showElecPartSpecModal 내부에서 빈칸/미등록 두
         //    경우 모두 "붙여넣어 AI로 추출" 흐름으로 이어주지만, 버튼 노출 자체는 PANEL과 통일).
         //    구분명 → Elec Parts 타입 매핑이라 나중에 부품 종류가 늘어도 이 한 줄만 추가하면 됨.
-        const _epRowType = { 'CONVERTER': 'convbd', 'AD BOARD': 'adbd', 'TOUCH CTRL': 'touchctrl' };
+        const _epRowType = { 'LED PCBA': 'cat_LED_PCBA', 'CONVERTER': 'convbd', 'AD BOARD': 'adbd', 'TOUCH CTRL': 'touchctrl' };
         // 💡 [2026-09-01 신규] 돋보기 노출 조건을 "description 있음"에서 "description 또는 ktkPn 있음"으로
         //    확장 — ktk pn만 먼저 적어놓고 이름은 아직 안 적은 경우에도 코드만으로 라이브러리 검색 가능.
         //    검색 자체는 description(이름 식별자)은 그대로 두고 ktkPn을 별도 "코드 힌트"로 같이 넘겨서

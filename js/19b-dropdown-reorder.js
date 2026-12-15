@@ -8,7 +8,7 @@
 //   · 기본 순서 = 코드/데이터에 정해진 순서. 아무것도 안 끌면 그대로다.
 //   · 항목을 마우스로 잡아(⠿ 손잡이는 "끌 수 있다"는 표시일 뿐 — 항목 어디를 잡아도 된다) 위/아래로 놓으면 순서가 바뀐다.
 //   · 순서는 **이 PC 의 브라우저(localStorage)** 에 저장된다 — 사람 취향이라 프로젝트 데이터가 아니고, 다른 PC 에는 안 따라간다.
-//   · 저장 뒤 새로 생긴 항목은 **끝**에 붙는다. 없어진 항목은 저장 목록에 남아 있어도 무시된다.
+//   · 저장 뒤 새로 생긴 항목은 **기본 순서의 바로 앞 항목 뒤**에 들어간다(2026-12-15 LED PCBA 추가 때 — 맨 끝으로 밀리면 못 찾는다). 없어진 항목은 저장 목록에 남아 있어도 무시된다.
 //   · 클릭은 그대로 "고르기"다 — 끌었다 놓은 건 클릭으로 안 친다(브라우저가 click 을 안 쏜다).
 //   · 기본 순서로 되돌리려면 그 드롭다운의 저장 키를 지운다: `localStorage.removeItem('<키>')` 또는 `_ddReorder.reset('<키>')`.
 //
@@ -32,7 +32,7 @@
     }
 
     window._ddReorder = {
-        /** 저장된 순서대로 — 저장 뒤 새로 생긴 항목은 원래 순서 그대로 끝에 붙는다. items 는 배열, idOf 는 항목 → id. */
+        /** 저장된 순서대로 — 저장 뒤 새로 생긴 항목은 기본 순서의 바로 앞 항목 뒤(맨 앞이면 끝). items 는 배열, idOf 는 항목 → id. */
         order: function (key, items, idOf) {
             var saved;
             try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { saved = null; }
@@ -41,7 +41,11 @@
             items.forEach(function (it) { byId[idOf(it)] = it; });
             var out = [];
             saved.forEach(function (id) { if (byId[id]) { out.push(byId[id]); delete byId[id]; } });
-            items.forEach(function (it) { if (byId[idOf(it)]) out.push(it); });
+            items.forEach(function (it, i) {
+                if (!byId[idOf(it)]) return;
+                var at = i > 0 ? out.indexOf(items[i - 1]) : -1;
+                if (at >= 0) out.splice(at + 1, 0, it); else out.push(it);
+            });
             return out;
         },
 

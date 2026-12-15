@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     var P = window.PCB_VIEWER = window.PCB_VIEWER || {
-        types: ['adbd', 'convbd', 'touchctrl'],   // 헤더 단추를 다는 구분(보드류)
+        types: ['adbd', 'convbd', 'touchctrl', 'cat_LED_PCBA'],   // 헤더 단추를 다는 구분(보드류)
         boardMinRefs: 3,   // BOM 에서 '보드' 로 보는 최소 — 설치지점이 적힌 바로 아래 부품 종류 수
         maxPx: 2400,                               // SVG 긴 변(px)
         arcSeg: 64,                                // 원호 한 바퀴 조각 수
@@ -1689,5 +1689,6 @@
         return api;
     };
     addHeaderBtns();
+    window._pcbvAddHeaderBtns = addHeaderBtns;   // js/50 이 구분 화면을 새로 만들 때 부른다(LED PCBA)
     setTimeout(addHeaderBtns, 1500);   // js/50 가 구분 화면을 늦게 복제하는 경우
 })();
