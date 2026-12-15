@@ -161,6 +161,21 @@ ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어�
     const m3g = ctx._pcb3dModel(g3);
     ok(m3g.outline.length >= 4 && m3g.parts.find(p => p.ref === 'R100').side === 'b' && Math.abs(m3g.parts.find(p => p.ref === 'R100').w - 1) < 1e-9, '거버+좌표 3D: 아랫면 · 풋프린트 1005 = 1×0.5 mm');
     ok(ctx._pcb3dKindOf({ ref: 'C288', foot: 'CAPC2012' }, null).label === '커패시터' && ctx._pcb3dKindOf({ ref: 'J3', foot: '' }, null).label === '커넥터' && ctx._pcb3dKindOf({ ref: 'X9', foot: '' }, { desc: 'ALUMINUM ELEC CAP 470uF', grp: '' }).h === 10, '높이 규칙: 풋프린트·부품 번호·BOM 내역');
+    // 실제 PADS VX 파일 모양(실측 3장): 데칼마다 단위(M = mm, I = mil)·소수점·핀 이름, 아랫면 회전, 원호, BOARD 보다 작은 진짜 판
+    const vx = ['!PADS-POWERPCB-V10.0-METRIC! DESIGN DATABASE ASCII FILE 1.0', '*LINES*      LINES ITEMS', 'DRW1 BOARD 0 0 1 0', 'CLOSED 5 0.2 0 0', '-50 -50', '200 -50', '200 200', '-50 200', '-50 -50',
+        'DRW2 LINES 0 0 1 0', 'CLOSED 6 0.2 0 7', '0 2', '0 48 1800 -900 0 46 4 50', '2 50', '100 50', '100 0', '0 2', '*PARTDECAL*  ITEMS',
+        'C1608 M 406.4 406.4 1 2 1 0 0', 'CLOSED 5 0.127 0 0', '-1.5 0.7', '1.5 0.7', '1.5 -0.7', '-1.5 -0.7', '-1.5 0.7', 'T-0.7874 0 -0.7874 0 1', 'T0.7874 0 0.7874 0 2', 'PAD 0 1', '-2 1.0 S',
+        'BGA I 0 0 0 1 1 0 0', 'T100 0 100 0 A7', 'PAD 0 1', '-2 20 R', '*PARTTYPE*   ITEMS', 'CAP C1608 UND  0   0   0     0 Y', '*PART*       ITEMS',
+        'C1 CAP 20 20 90.000 U N 0 -1 0 -1 2', 'C2 CAP 40 20 90.000 U M 0 -1 0 -1 2', 'U1 BGA 60 20 0 U N 0 -1 0 -1 2', 'C3 CAP 80 20 0 U N 0 -1 0 -1 2', 'C4 CAP 80 30 0 U N 0 -1 0 -1 2', 'C5 CAP 80 40 0 U N 0 -1 0 -1 2',
+        '*ROUTE*', '*SIGNAL* N1 0 0', 'U1.A7 C1.1', '*END*'].join('\r\n');
+    const vp = ctx._pcbParsePads(vx), near = (p, x, y) => Math.hypot(p.x - x, p.y - y) < 0.01;
+    ok(vp.partsNoDecal === 0 && near(vp.parts.C1.pins['1'], 20, 19.2126), 'PADS mm 데칼(소수점) ' + JSON.stringify(vp.parts.C1.pins['1']));
+    ok(near(vp.parts.C2.pins['1'], 40, 20.7874 - 1.5748 * 1) || near(vp.parts.C2.pins['1'], 40, 19.2126), '아랫면 90° = 뒤집고 반대로 돌림(1번이 바뀌지 않음) ' + JSON.stringify(vp.parts.C2.pins['1']));
+    ok(near(vp.parts.U1.pins.A7, 62.54, 20) && vp.parts.U1.pins.A7.net === 'N1', 'mil 데칼이 mm 파일에 섞임 + 핀 이름 A7 → 넷');
+    ok(vp.layers.find(l => l.key === 'd7').prims[0].pts.length > 8, '원호 모서리를 잘게 그림');
+    const vm3 = ctx._pcb3dModel(await ctx._pcbSheetToDxfLike([{ name: 'v.asc', u8: Buffer.from(vx) }]));
+    ok(Math.abs(vm3.bbox[2] - vm3.bbox[0] - 100) < 0.5, 'BOARD(250×250 틀) 대신 부품을 감싸는 100×50 선이 판 ' + JSON.stringify(vm3.bbox));
+    ok(ctx._pcb3dKindOf({ ref: 'M12', pins: 1 }, null).h < 0.1, '핀 하나 = 시험점·구멍(납작하게)');
     const nx = await ctx._pcbSheetToDxfLike(['board-F_Cu.gbr', 'board.gbl', 'board.gko', 'board.drl'].map(n => ({ name: n, u8: Buffer.from(F[n]) })));
     ok(!nx.layers.some(l => /추정|원점/.test(l.name)), '외곽 있는 거버는 그대로(추정·옮김 없음)');
     // 다른 CAD 이름 규칙(tracespace whats-that-gerber 표, MIT) — LAYER_KINDS 가 못 가린 것만

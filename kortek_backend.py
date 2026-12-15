@@ -8387,6 +8387,8 @@ _SELF_UPDATE_FILES = [
     'matgroups.json',
     # 🧊 부품배치 큰 STEP 변환기(2026-12-04) — /doc/step-mesh 가 별도 프로세스로 돌린다(cadquery-ocp 필요, 앱에서 설치)
     'step_to_mesh.py',
+    # 🔌 PADS 원본(.pcb) → ASCII(2026-12-15) — /doc/pads-asc 가 별도 프로세스로 돌린다(그 PC 의 PADS Layout 필요)
+    'pads_to_asc.py',
     'templates/승인원_양식.xlsx',
     'templates/승인원_양식.docx',
     'templates/모델명세서_양식.xlsx',
@@ -10201,6 +10203,83 @@ def doc_dwg_dxf():
         return jsonify({'ok': False, 'error': why}), 500
     return send_file(dxf, mimetype='text/plain', as_attachment=False,
                      download_name=os.path.splitext(name)[0] + '.dxf')
+
+
+# 🔌 PADS 원본(.pcb, 이진) → PADS ASCII 글 (2026-12-15 사용자 요청 "PADS 파일은 앱 자체적으로 열리는 걸 원한다")
+#    브라우저가 못 읽는 닫힌 형식이라 이 PC 의 PADS Layout(COM)으로 내보낸다 — `pads_to_asc.py` 를 32비트 파이썬 별도 프로세스로.
+#    ⚠️ 원본은 임시 폴더 사본으로만 연다(NAS 원본·잠금 파일 안 건드림). 사람이 PADS 를 쓰는 중이면 시작하지 않는다(409).
+_PADS_ASC_DIR = os.path.join(os.environ.get('TEMP') or BASE_DIR, 'kortek_pads_asc')
+_PADS_ASC_LOCK = threading.Lock()
+
+
+def _pads_to_asc(fp):
+    """(.asc 경로, 오류 코드, 오류 글). 같은 원본(경로·크기·수정시각)은 다시 변환하지 않는다."""
+    with open(fp, 'rb') as f:
+        if f.read(6) == b'!PADS-':
+            return fp, '', ''           # 확장자만 .pcb 인 ASCII
+    st = os.stat(fp)
+    key = hashlib.sha1(f'{os.path.abspath(fp)}|{st.st_size}|{int(st.st_mtime)}'.encode('utf-8')).hexdigest()[:20]
+    os.makedirs(_PADS_ASC_DIR, exist_ok=True)
+    out = os.path.join(_PADS_ASC_DIR, key + '.asc')
+    with _PADS_ASC_LOCK:
+        if os.path.isfile(out) and os.path.getsize(out) > 0:
+            return out, '', ''
+        work = os.path.join(_PADS_ASC_DIR, key + '_work')
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(work)
+        try:
+            src, dst = os.path.join(work, 'board.pcb'), os.path.join(work, 'board.asc')
+            shutil.copyfile(fp, src)
+            script = os.path.join(BASE_DIR, 'pads_to_asc.py')
+            if not os.path.isfile(script):
+                return None, 'no_script', 'pads_to_asc.py 가 없습니다 — 앱 업데이트를 받아 주세요.'
+            try:
+                r = subprocess.run(['py', '-3-32', '-I', script, src, dst], capture_output=True, timeout=180,
+                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            except subprocess.TimeoutExpired:
+                return None, 'timeout', 'PADS 변환이 3분 안에 끝나지 않았습니다.'
+            # 끝을 파일로 알고 먼저 나가면 뒤따라 다른 줄이 찍힐 수 있다 — ok 줄이 하나라도 있고 파일이 온전하면 성공
+            rows = []
+            for ln in (r.stdout or b'').decode('utf-8', 'replace').splitlines():
+                try:
+                    rows.append(json.loads(ln))
+                except Exception:
+                    pass
+            if any(x.get('ok') for x in rows) and os.path.isfile(dst):
+                shutil.move(dst, out)
+                return out, '', ''
+            bad = rows[0] if rows else {}
+            return None, bad.get('code') or 'error', bad.get('error') or 'PADS 변환에 실패했습니다.'
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+@app.route('/doc/pads-asc', methods=['GET'])
+def doc_pads_asc():
+    path, err = _docstore_dir(request.args.get('folder') or '')
+    if err:
+        return jsonify({'ok': False, 'error': err}), 400
+    name = _docstore_safe_name(request.args.get('name'))
+    if not name or os.path.splitext(name)[1].lower() != '.pcb':
+        return jsonify({'ok': False, 'error': 'PADS 파일(.pcb)이 아닙니다.'}), 400
+    fp = os.path.join(path, name)
+    if not os.path.isfile(fp):
+        return jsonify({'ok': False, 'error': f'파일이 없습니다: {name}'}), 404
+    try:
+        asc, code, why = _pads_to_asc(fp)
+    except Exception as e:
+        asc, code, why = None, 'error', f'변환 중 오류: {e}'
+    if not asc:
+        if code == 'no_pads':
+            why = '이 PC 에 PADS Layout 이 없어 원본(.pcb)을 바꿀 수 없습니다 — PADS 가 있는 PC 에서 한 번 열면 그 뒤로는 어느 PC 에서나 보입니다(또는 PADS 에서 File ▸ Export 로 .asc 저장).'
+        return jsonify({'ok': False, 'code': code, 'error': why}), (409 if code == 'busy' else 501 if code == 'no_pads' else 500)
+    with open(asc, 'rb') as f:
+        data = f.read()
+    try:
+        txt = data.decode('utf-8')
+    except UnicodeDecodeError:
+        txt = data.decode('cp949', 'replace')
+    return app.response_class(txt, mimetype='text/plain')
 
 
 @app.route('/doc/put', methods=['POST'])

@@ -39,13 +39,14 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var files = Object.keys(bytes).map(function (k) { return { name: k.slice(2), data: 'http://127.0.0.1:5000/doc/get?folder=' + encodeURIComponent(FD) + '&name=' + encodeURIComponent(k), nasFolder: FD, nasName: k }; });
     var lib = { items: [{ model: '100001_ADB TEST', specs: { 'Item Code': '100001' }, connectors: [], images: [], files: files }] };
     W.loadElecPartLibrary = async function () { return lib; };
-    var natives = [], puts = [], uploads = [];
+    var natives = [], puts = [], uploads = [], padsCalls = [], padsFail = true;
     W._dsOpenNative = async function (folder, name) { natives.push(folder + '/' + name); return true; };
     W._dsPut = async function (folder, file) { puts.push({ folder: folder, name: file.name, text: await file.text() }); return { ok: true }; };
     W._dgUploadBlob = async function (folder, name, blob) { uploads.push(folder + '/' + name); return { ok: true, name: name, size: blob.size }; };
     var realFetch = W.fetch;
     W.fetch = function (u) {
       var s = String(u), m = /\/doc\/get\?folder=([^&]*)&name=([^&]*)/.exec(s);
+      if (/\/doc\/pads-asc\?/.test(s)) { padsCalls.push(s); return Promise.resolve(padsFail ? new W.Response(JSON.stringify({ ok: false, error: 'PADS Layout 이 열려 있습니다' }), { status: 409 }) : new W.Response(PCB_FIX['board.asc'], { status: 200 })); }
       if (m) { var nm = decodeURIComponent(m[2]); if (bytes[nm] != null) return Promise.resolve(new W.Response(new W.Blob([bytes[nm]]), { status: 200 })); return Promise.resolve(new W.Response('{"error":"없음"}', { status: 404 })); }
       if (/\/doc\/(list|find)/.test(s)) return Promise.resolve(new W.Response(JSON.stringify({ ok: true, files: [] }), { status: 200 }));
       return realFetch.apply(this, arguments);
@@ -69,7 +70,8 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var links = D.querySelectorAll('#ep-adbd-tbody [data-pcbv-open]');
     ok(links.length === 6, 'Picture 칸 🔍 6개(pdf 제외) — ' + links.length);
     // ── 🔍(board.asc) → 도면뷰어 ──
-    [].filter.call(links, function (a) { return /board\.asc/.test(a.getAttribute('data-pcbv-open')); })[0].click();
+    // 🔍 가 아니라 파일 이름(📄 board.asc)을 눌러도 앱 안에서 열린다
+    [].filter.call(links, function (a) { return /board\.asc/.test(a.getAttribute('data-pcbv-open')); })[0].previousElementSibling.click();
     var opened = await until(function () { var o = D.getElementById('bomplace-overlay'); return o && o.style.display !== 'none' && W._bpPartState(); }, 8000);
     ok(opened, '부품배치(도면뷰어) 창이 부품 모드로 열림');
     ok(/100001_ADB TEST/.test(D.getElementById('bomplace-title').textContent), '제목에 부품 이름');
@@ -237,7 +239,21 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     ok(!I.boardFrac || true, '보통 DXF(외곽만)');
     // ── 이진 .pcb ──
     var pz = W._bpPartState().pl.sheets.filter(function (s) { return /\.pcb$/i.test(s.file.orig); })[0];
-    ok(pz && pz.kind === 'cad', '.pcb = 연결 프로그램 자료');
+    ok(pz && pz.kind === 'pcb' && !pz.group, '.pcb = PADS 원본, 한 파일이 한 장');
+    D.querySelector('#bp-right [data-bp-sheet="' + pz.id + '"]').click();
+    await until(function () { return D.querySelector('#bp-right [data-bp-act="cad-retry"]'); }, 8000);
+    ok(/PADS Layout 이 열려/.test(D.getElementById('bp-right').textContent) && D.querySelectorAll('#bp-right [data-bp-act="open"]').length === 2, '변환 실패 → 이유 + 다시 시도 + 연결 프로그램');
+    padsFail = false; D.querySelector('#bp-right [data-bp-act="cad-retry"]').click();
+    await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); return im && im.naturalWidth > 0; }, 10000);
+    ok(W._bpPcbInfo() && W._bpPcbInfo().parts.U1 && D.querySelector('#bp-right [data-bp-act="pcb-3d"]'), '.pcb 가 앱 안에서 도면으로(부품·3D 단추)');
+    ok(uploads.some(function (x) { return /\.pcb\.padsview\.txt$/.test(x); }), '변환 결과를 원본 옆에 올려 둠'); uploads.length = 0;
+    // ── ↺ 기본 보기 ──
+    if (!D.getElementById('bp-layers')) { D.querySelector('#bp-right [data-bp-act="layers"]').click(); await sleep(150); }
+    var css0 = await styleNow();
+    D.querySelector('#bp-right [data-bp-act="layer-all-off"]').click(); await sleep(200); var css1 = await styleNow();
+    D.querySelector('#bp-right [data-bp-act="layer-default"]').click(); await sleep(200);
+    ok(css1 !== css0 && await styleNow() === css0, '전체 끄기 → ↺ 기본 보기 = 처음 상태');
+    ok(/기준:/.test(D.getElementById('bp-layers').textContent), '기본 보기 기준을 적어 둠 — ' + (/기준:[^0-9]*/.exec(D.getElementById('bp-layers').textContent) || [''])[0].slice(0, 60));
     // ── 🐛 일일 노트 창이 열려 있어도 뷰어에 놓은 파일은 뷰어로 ──
     var attached = [];
     W.nasAppFile = W.nasAppFile || { get: async function () { return null; }, put: async function () { return {}; }, list: async function () { return []; } };

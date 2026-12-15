@@ -477,6 +477,9 @@
     // *ROUTE*(넷별 핀쌍·배선·비아) · *TEXT*. PADS Logic(회로도) ASCII 는 *LINES*·*TEXT*·*PART* 위치까지.
     // 결과의 prim 에 net(넷 이름)·ref(부품 번호)를 달아 js/94 의 고르기(넷·부품)·BOM 설치지점 맞추기에 쓴다.
     var isPieceHead = function (s) { return /^(OPEN|CLOSED|CIRCLE|COPOPN|COPCLS|COPCIR|CIRCUR|COPCUT|BRDOPN|BRDCLS|BRDCIR|KPTOPN|KPTCLS|KPTCIR|LINES|TAG|CUTOUT)\b/.test(s); };
+    // PADS 기본 문서 레이어 번호(2D 선·실크가 실리는 곳) → 이름·면·색
+    var PADS_LAYERS = { 20: ['부품 배치 외형', 'Component outline', ''], 21: ['윗면 솔더마스크', 'Top mask', 't'], 22: ['아랫면 페이스트', 'Bottom paste', 'b'], 23: ['윗면 페이스트', 'Top paste', 't'], 24: ['드릴 도면', 'Drill drawing', ''],
+        26: ['윗면 실크', 'Top silk', 't'], 27: ['윗면 조립도', 'Top assembly', 't'], 28: ['아랫면 솔더마스크', 'Bottom mask', 'b'], 29: ['아랫면 실크', 'Bottom silk', 'b'], 30: ['아랫면 조립도', 'Bottom assembly', 'b'] };
     window._pcbParsePads = function (text) {
         var lines = String(text || '').split(/\r\n|\r|\n/), head = lines[0] || '';
         if (!/^!PADS-/i.test(head)) throw new Error(_t('PADS ASCII 파일이 아닙니다(첫 줄이 !PADS- 로 시작해야 함)', 'Not a PADS ASCII file'));
@@ -503,7 +506,11 @@
         // 조각(piece) 읽기 — 머리 줄 다음 corners 줄
         var readPiece = function (k) {
             var ph = lines[k].trim().split(/\s+/), nc = +ph[1] || 0, pts = [];
-            for (var c = 0; c < nc && k + 1 + c < lines.length; c++) { var cp = lines[k + 1 + c].trim().split(/\s+/).map(num); pts.push([cp[0], cp[1]]); }
+            for (var c = 0; c < nc && k + 1 + c < lines.length; c++) { var cp = lines[k + 1 + c].trim().split(/\s+/).map(num); pts.push([cp[0], cp[1]]);
+                if (cp.length >= 8 && cp.slice(2, 8).every(isFinite) && cp[3]) {   // 원호: 시작각·벌어진 각(1/10°) + 원의 범위 → 다음 모서리까지 잘게
+                    var ax = (cp[4] + cp[6]) / 2, ay = (cp[5] + cp[7]) / 2, ar = Math.abs(cp[6] - cp[4]) / 2, a0 = cp[2] / 1800 * Math.PI, da = cp[3] / 1800 * Math.PI, ns = Math.max(2, Math.ceil(Math.abs(da) / 0.2));
+                    if (ar > 0 && Math.hypot(ax + ar * Math.cos(a0) - cp[0], ay + ar * Math.sin(a0) - cp[1]) < ar * 0.05) for (var as = 1; as < ns; as++) pts.push([ax + ar * Math.cos(a0 + da * as / ns), ay + ar * Math.sin(a0 + da * as / ns)]);
+                } }
             return { type: ph[0], w: +ph[2] || 0, lev: ph[4] != null ? ph[4] : ph[3], pts: pts, next: k + 1 + nc };
         };
         var pieceToPrims = function (pc, xf, w, extra) {
@@ -531,7 +538,7 @@
                     for (var pc = 0; pc < np && kk < lines.length; pc++) {
                         if (!isPieceHead(lines[kk].trim())) break;
                         var P0 = readPiece(kk); kk = P0.next;
-                        var lay = typ === 'BOARD' ? L('board', '보드 외곽', 'Board outline') : (/COP/.test(typ) || /^COP/.test(P0.type)) ? L('l' + P0.lev, '레이어 ' + P0.lev, 'Layer ' + P0.lev) : L('d' + P0.lev, (logic ? '선 ' : '2D 선 ') + P0.lev, (logic ? 'Lines ' : '2D lines ') + P0.lev);
+                        var lay = typ === 'BOARD' ? L('board', '보드 외곽', 'Board outline') : (/COP/.test(typ) || /^COP/.test(P0.type)) ? L('l' + P0.lev, '레이어 ' + P0.lev, 'Layer ' + P0.lev) : L('d' + P0.lev, !logic && PADS_LAYERS[P0.lev] ? PADS_LAYERS[P0.lev][0] : (logic ? '선 ' : '2D 선 ') + P0.lev, !logic && PADS_LAYERS[P0.lev] ? PADS_LAYERS[P0.lev][1] : (logic ? 'Lines ' : '2D lines ') + P0.lev);
                         pieceToPrims(P0, function (x, y) { return [(bx + x) * u, (by + y) * u]; }, P0.w * u).forEach(function (o) { lay.prims.push(o); });
                     }
                     while (q < rr.length && rr[q] < kk) q++;
@@ -562,14 +569,15 @@
             var rr = range('PARTDECAL'), q = 0, cur = null;
             while (q < rr.length) {
                 var k = rr[q], t = lines[k].trim(), m;
-                if ((m = /^(\S+)\s+([IMUN])\s+(-?\d+)\s+(-?\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/.exec(t))) {
-                    cur = decals[m[1]] = { name: m[1], pieces: [], terms: [], stacks: {} };
+                if ((m = /^(\S+)\s+([IMUN])\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/.exec(t))) {
+                    // ⚠️ 데칼마다 제 단위가 있다(I = mil, M = mm) — 실측: 한 파일에 둘이 섞인다. BASIC 파일은 전부 기본 단위
+                    cur = decals[m[1]] = { name: m[1], pieces: [], terms: [], stacks: {}, u: /-BASIC/i.test(head) ? u : m[2] === 'M' ? 1 : m[2] === 'I' ? 0.0254 : u };
                     var np = +m[5], kk = k + 1;
                     for (var pc = 0; pc < np && kk < lines.length; pc++) { if (!isPieceHead(lines[kk].trim())) break; var P0 = readPiece(kk); kk = P0.next; cur.pieces.push(P0); }
                     while (q < rr.length && rr[q] < kk) q++;
                     continue;
                 }
-                if (cur && (m = /^T(-?\d+)\s+(-?\d+)/.exec(t))) { cur.terms.push([+m[1], +m[2]]); q++; continue; }
+                if (cur && (m = /^T(-?[\d.]+)\s+(-?[\d.]+)(?:\s+-?[\d.]+\s+-?[\d.]+\s+(\S+))?/.exec(t))) { cur.terms.push([+m[1], +m[2], m[3] || '']); q++; continue; }   // 다섯째 = 핀 이름(A1 …)
                 if (cur && (m = /^PAD\s+(\d+)\s+(\d+)/.exec(t))) {
                     var n = +m[2], st = [];
                     for (var s = 1; s <= n && k + s < lines.length; s++) st.push(lines[k + s].trim().split(/\s+/));
@@ -582,7 +590,7 @@
         })();
         // *PARTTYPE* — 부품 형식 → 데칼(대체 데칼은 ':' 로)
         var ptypes = {};
-        each('PARTTYPE', function (k) { var m = /^(\S+)\s+(\S+)\s+[IMUN]\s+\S+\s+\d+\s+\d+\s+\d+\s+\d+/.exec(lines[k].trim()); if (m) ptypes[m[1]] = m[2].split(':'); });
+        each('PARTTYPE', function (k) { var m = /^(\S+)\s+(\S+)\s+(?:[IMUN]\s+)?[A-Z]{3}\s+\d+\s+\d+\s+\d+\s+\d+/.exec(lines[k].trim()) || /^(\S+)\s+(\S+)\s+[IMUN]\s+\S+\s+\d+\s+\d+\s+\d+\s+\d+/.exec(lines[k].trim()); if (m) ptypes[m[1]] = m[2].split(':'); });
         // *ROUTE* — 넷별 핀쌍(핀 → 넷) · 배선 · 비아
         var pinNet = {}, nets = {};
         (function () {
@@ -628,25 +636,27 @@
             ext(px, py, 1);
         });
         Object.keys(parts).forEach(function (ref) {
-            var p = parts[ref], dc = decals[p.decal], mir = p.side === 'bottom', a = p.ori * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-            var xf = function (x, y) { var lx = (mir ? -x : x) * u, ly = y * u; return [p.x + lx * ca - ly * sa, p.y + lx * sa + ly * ca]; };
+            var p = parts[ref], dc = decals[p.decal], mir = p.side === 'bottom', a = (mir ? -p.ori : p.ori) * Math.PI / 180,   // ⚠️ 아랫면은 돌린 뒤 뒤집는다 = 뒤집고 반대로 돌린다(실측 UGA1.2 — 반대면 90°·270° 부품의 1·2번 패드가 바뀐다)
+                ca = Math.cos(a), sa = Math.sin(a);
+            var du = dc ? dc.u : u;
+            var xf = function (x, y) { var lx = (mir ? -x : x) * du, ly = y * du; return [p.x + lx * ca - ly * sa, p.y + lx * sa + ly * ca]; };
             var side = mir ? 'b' : 't';
             L('rf' + side, mir ? '부품 번호 아랫면' : '부품 번호 윗면', mir ? 'Ref bottom' : 'Ref top').prims.push({ t: 'text', x: p.x, y: p.y, h: 0.9, txt: ref, ref: ref });
             if (!dc) { L('rf' + side, '', '').prims.push({ t: 'mark', x: p.x, y: p.y, txt: '', ref: ref }); return; }
             var ol = L('ol' + side, mir ? '부품 외형 아랫면' : '부품 외형 윗면', mir ? 'Part outline bottom' : 'Part outline top');
-            dc.pieces.forEach(function (pc) { pieceToPrims(pc, xf, pc.w * u, { ref: ref }).forEach(function (o) { ol.prims.push(o); }); });
+            dc.pieces.forEach(function (pc) { pieceToPrims(pc, xf, pc.w * du, { ref: ref }).forEach(function (o) { ol.prims.push(o); }); });
             var pl = L('pd' + side, mir ? '패드 아랫면' : '패드 윗면', mir ? 'Pads bottom' : 'Pads top');
             dc.terms.forEach(function (tm, ti) {
-                var pin = String(ti + 1), net = pinNet[ref + '.' + pin] || '';
+                var pno = String(ti + 1), pin = tm[2] || pno, net = pinNet[ref + '.' + pin] || '';
                 var c = xf(tm[0], tm[1]);
                 p.pins[pin] = { x: c[0], y: c[1], net: net };
-                var st = dc.stacks[pin] || dc.stacks['0'] || [];
+                var st = dc.stacks[pno] || dc.stacks['0'] || [];
                 var top = st.filter(function (s) { return s[0] === '-2'; })[0] || st[0];
                 if (!top) { pl.prims.push({ t: 'flash', x: c[0], y: c[1], a: { t: 'C', p: [0.5] }, net: net, ref: ref, pin: pin }); return; }
-                var sz = (+top[1] || 0) * u, shp = top[2] || 'R';
+                var sz = (+top[1] || 0) * du, shp = top[2] || 'R';
                 if (!sz) return;
                 if (shp === 'OF' || shp === 'RF') {
-                    var fo = (+top[3] || 0), fl = (+top[4] || 0) * u, foff = (+top[5] || 0) * u;
+                    var fo = (+top[3] || 0), fl = (+top[4] || 0) * du, foff = (+top[5] || 0) * du;
                     var ang = (mir ? 180 - fo : fo) * Math.PI / 180 + a, dx = Math.cos(ang), dy = Math.sin(ang);
                     var cx = c[0] + dx * foff, cy = c[1] + dy * foff;
                     if (shp === 'OF') { var hl = Math.max(0, fl - sz) / 2; pl.prims.push({ t: 'path', pts: [[cx - dx * hl, cy - dy * hl], [cx + dx * hl, cy + dy * hl]], w: sz, net: net, ref: ref, pin: pin }); }
@@ -964,13 +974,14 @@
             var q = info.parts[ref], side = q.side === 'bottom' ? 'b' : 't', g = box[ref], w, dd, cx = q.x, cy = q.y, rot = 0;
             if (g && g.b[0] < 1e17) { w = g.b[2] - g.b[0]; dd = g.b[3] - g.b[1]; cx = (g.b[0] + g.b[2]) / 2; cy = (g.b[1] + g.b[3]) / 2; side = g.side; }
             else { var fs = footSize(q.foot || q.decal); w = fs ? fs[0] : 1.6; dd = fs ? fs[1] : 0.8; rot = q.ori || 0; var guess = !fs; }
-            parts.push({ ref: ref, guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
+            parts.push({ ref: ref, pins: Object.keys(q.pins || {}).length, guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
         });
         return { outline: outline, bbox: bb, parts: parts };
     };
     // 부품 하나의 높이·색 — 규칙은 PCB_3D.kinds(위에서부터 처음 맞는 것). bom = { desc, grp } (js/94 가 BOM 설치지점으로 찾아 준다)
     window._pcb3dKindOf = function (part, bom) {
         var ks = P3().kinds || [], ref = String(part.ref || ''), foot = String(part.foot || '') + ' ' + String(part.val || ''), txt = bom ? String(bom.desc || '') + ' ' + String(bom.grp || '') : '';
+        if (part.pins === 1 && !bom) return P3().onePin || { label: '테스트 포인트·홀', h: 0.05, c: '#c3925a' };   // 핀 하나 = 시험점·나사 구멍(부품 아님)
         for (var i = 0; i < ks.length; i++) {
             var k = ks[i];
             if (k.bom && txt && new RegExp(k.bom, 'i').test(txt)) return k;
@@ -1063,6 +1074,26 @@
     };
     window._pcbExpand = expand;
     var dec = function (u8) { return new TextDecoder('utf-8').decode(u8); };
+    // PADS 판 외곽 — BOARD 선이 실제 판보다 큰 작업 틀인 파일이 있다(실측 UGA1.2: BOARD 229×216, 판은 2D 선 190×150).
+    // 닫힌 선 가운데 핀·비아 95% 이상을 감싸는 가장 작은 것이 BOARD 넓이의 80% 안 되면 그것을 판으로.
+    var padsBoard = function (pr) {
+        var bd = pr.layers.filter(function (L) { return L.key === 'board'; })[0], pts = [], best = null, bestA = 1e18;
+        Object.keys(pr.parts).forEach(function (r) { var pn = pr.parts[r].pins; Object.keys(pn).forEach(function (n) { if (pn[n].x != null) pts.push([pn[n].x, pn[n].y]); }); });
+        pr.layers.forEach(function (L) { if (L.key === 'via') L.prims.forEach(function (q) { pts.push([q.x, q.y]); }); });
+        if (pts.length < 10) return bd;
+        pr.layers.forEach(function (L) {
+            if (!/^(board|d\d+)$/.test(L.key)) return;
+            L.prims.forEach(function (q) {
+                if (q.t !== 'path' || q.pts.length < 4 || Math.hypot(q.pts[0][0] - q.pts[q.pts.length - 1][0], q.pts[0][1] - q.pts[q.pts.length - 1][1]) > 0.05) return;
+                var b = primsBox([q]), a = (b[2] - b[0]) * (b[3] - b[1]); if (a >= bestA) return;
+                var n = 0; pts.forEach(function (z) { if (z[0] >= b[0] && z[0] <= b[2] && z[1] >= b[1] && z[1] <= b[3]) n++; });
+                if (n >= pts.length * 0.95) { best = q; bestA = a; }
+            });
+        });
+        if (!best) return bd;
+        if (bd) { var bb = primsBox(bd.prims); if (bestA > (bb[2] - bb[0]) * (bb[3] - bb[1]) * 0.8) return bd; }
+        return { prims: [best] };
+    };
     // js/94 가 부른다 — 한 자료(거버 묶음·zip·PADS·DXF)를 그림으로. 못 읽는 원본은 이유와 함께 오류.
     window._pcbSheetToDxfLike = async function (files) {
         var items = await expand(files || []), gerb = [], pnp = null, netl = null, natives = [], other = null;
@@ -1082,10 +1113,11 @@
             var ls = pr.layers.map(function (L, li) {
                 var col = COL[L.key] || (/^l\d/.test(L.key) ? PALETTE[(+L.key.slice(1) - 1 + 8) % PALETTE.length] : '#9aa0a6');
                 var lnN = /^l(\d+)$/.exec(L.key), lmax = 0; pr.layers.forEach(function (x) { var m2 = /^l(\d+)$/.exec(x.key); if (m2) lmax = Math.max(lmax, +m2[1]); });
-                var side = /t$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 't' : /b$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 'b' : lnN ? (+lnN[1] === 1 ? 't' : +lnN[1] === lmax && lmax > 1 ? 'b' : '') : '';
-                return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, op: /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
+                var dl = PADS_LAYERS[(/^d(\d+)$/.exec(L.key) || [])[1]];
+                var side = dl ? dl[2] : /t$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 't' : /b$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 'b' : lnN ? (+lnN[1] === 1 ? 't' : +lnN[1] === lmax && lmax > 1 ? 'b' : '') : '';
+                return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, op: /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: /^d(20|24|27|30)$/.test(L.key) || L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
             });
-            var bL = pr.layers.filter(function (L) { return L.key === 'board'; })[0];
+            var bL = padsBoard(pr);
             var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, nets: pr.nets, board: bL ? primsBox(bL.prims) : null, outlinePrims: bL ? bL.prims : null });
             var sk = []; if (pr.partsNoDecal) sk.push(_t('모양 없는 부품 ', 'parts without decal ') + pr.partsNoDecal);
             Object.keys(pr.skipped).forEach(function (k) { sk.push(k); });
@@ -1249,8 +1281,11 @@
             var hit = es.filter(function (x) { return x.e.model === m; })[0]; if (hit) window.pcbViewerOpenPart(type, hit.i);
         });
     };
+    // 파일 이름을 눌러도 도면뷰어로(2026-12-15 — 이름 링크는 새 탭/연결 프로그램으로 가서 "앱에서 안 열린다"고 보였다). 이름 링크 = 🔍 바로 앞의 <a>
     document.addEventListener('click', function (e) {
-        var a = e.target && e.target.closest ? e.target.closest('[data-pcbv-open]') : null; if (!a) return;
+        var a = e.target && e.target.closest ? e.target.closest('[data-pcbv-open]') : null;
+        if (!a && e.target && e.target.closest) { var nm = e.target.closest('a'), nx = nm && nm.nextElementSibling; if (nx && nx.hasAttribute('data-pcbv-open')) a = nx; }
+        if (!a) return;
         e.preventDefault();
         var p = a.getAttribute('data-pcbv-open').split('|');
         window.pcbViewerOpenPart(p[0], +p[1], p.slice(2).join('|'));
@@ -1347,7 +1382,7 @@
         var partsG = new T.Group(); root.add(partsG);
         var meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), mats = {}, kinds = {};
         M.parts.forEach(function (pt) {
-            var bom = opts.bomOf ? opts.bomOf(pt.ref) : null, k = window._pcb3dKindOf(pt, bom), h = k.h;
+            var bom = opts.bomOf ? opts.bomOf(pt.ref) : null, k = window._pcb3dKindOf(pt, bom), h = Math.min(k.h, Math.max(pt.guess && k.w ? k.w : pt.w, pt.d) * 1.2);   // 작은 부품이 기둥처럼 서지 않게
             kinds[k.label] = (kinds[k.label] || 0) + 1;
             var mat = mats[k.c] || (mats[k.c] = new T.MeshStandardMaterial({ color: k.c, roughness: 0.6, metalness: 0.05 }));
             var m = new T.Mesh(geoBox, mat);

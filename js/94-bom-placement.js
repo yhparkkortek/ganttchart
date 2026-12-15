@@ -132,8 +132,8 @@
             { k: 'dxf',    re: /\.dxf$/i },                   // 📐 2D 도면 — js/97 이 그림(SVG)으로 (2026-12-07)
             { k: 'dwg',    re: /\.dwg$/i },
             // 🔌 [2026-12-14 사용자 요청 "PCB·회로 파일도 도면뷰어 기능 그대로"] 거버·드릴·PADS ASCII·zip — js/115 가 그림(SVG)으로, 그 뒤는 DXF 와 같은 길
-            { k: 'pcb',    re: /\.(gbr|ger|pho|art|274x|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|stc|tsm|sts|bsm|plc|tsk|pls|bsk|crc|tsp|crs|bsp|ly\d+|dim|mil|smt|smb|sst|ssb|spt|spb|in\d+|fab|top|bot|gbx|drl|xln|exc|drd|tap|npt|cnc|asc|zip)$/i },   // ⚠️ js/115 VIEW_EXT 와 같이                   // 📐 2D 도면 — 백엔드 /doc/dwg-dxf 가 이 PC 의 변환기로 DXF 로 바꾼 뒤 js/97
-            { k: 'cad',    re: /\.(pcb|sch|dsn|opj|brd|pcbdoc|schdoc|prjpcb|kicad_pcb|kicad_sch|olb|stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwf|edrw|easm|eprt)$/i }
+            { k: 'pcb',    re: /\.(gbr|ger|pho|art|274x|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|stc|tsm|sts|bsm|plc|tsk|pls|bsk|crc|tsp|crs|bsp|ly\d+|dim|mil|smt|smb|sst|ssb|spt|spb|in\d+|fab|top|bot|gbx|drl|xln|exc|drd|tap|npt|cnc|asc|zip|pcb)$/i },   // ⚠️ js/115 VIEW_EXT 와 같이                   // 📐 2D 도면 — 백엔드 /doc/dwg-dxf 가 이 PC 의 변환기로 DXF 로 바꾼 뒤 js/97
+            { k: 'cad',    re: /\.(sch|dsn|opj|brd|pcbdoc|schdoc|prjpcb|kicad_pcb|kicad_sch|olb|stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwf|edrw|easm|eprt)$/i }
         ],
         catGuess: [   // 파일 이름 낱말 → 분류(앞에서부터)
             { re: /분해|explod|exploded/i, k: 'explode' },
@@ -461,6 +461,7 @@
             if (sh.kind === 'pcb') {   // 🔌 거버 묶음(같이 올린 층들 = sh.group)·zip·PADS ASCII — js/115
                 if (!window._pcbSheetToDxfLike) throw new Error(_t('PCB 보기(js/115)를 불러오지 못했습니다', 'PCB viewer not loaded'));
                 var _pf = [sh.file].concat(sh.group || []).map(function (f) { return { name: f.orig || f.name, url: _pcbSeed[fkey(f)] || fileUrl(f), u8: _pcbSeedU8[fkey(f)] }; });
+                if (isPadsBin(sh.file)) _pf = [{ name: (sh.file.orig || sh.file.name) + '.asc', u8: new TextEncoder().encode(await padsText(sh.file)) }];
                 res = await window._pcbSheetToDxfLike(_pf);
                 text = '';
             }
@@ -922,9 +923,15 @@
         var G = _geo[k];
         if (!ST.layerOpen || !G || !G.layers.length) return '';
         var off = layersOffOf(sh, G);
+        // ↺ 기본 보기 = 처음 열었을 때(js/97·115 가 준 L.off). 저장된 layersOff 를 지우면 된다 (2026-12-15 사용자 요청)
+        var defN = G.layers.filter(function (L) { return !L.off; }).length, isDef = G.layers.every(function (L) { return !!off[L.name] === !!L.off; });
+        var defTxt = sh.kind === 'pcb' ? _t('기준: 동박·실크·마스크·외곽·드릴만(드릴 도면·페이스트·조립도·아랫면 부품은 끔)', 'Basis: copper, silk, mask, outline, drill') : _t('기준: 파일을 저장할 때 CAD 에서 켜져 있던 레이어', 'Basis: layers that were on when saved in CAD');
+        var defTip = _t('처음 열었을 때의 레이어 상태로 되돌립니다. ', 'Back to the layers shown when first opened. ') + defTxt;
         return '<div id="bp-layers" style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); max-height:120px; overflow:auto; font-size:11.5px;">'
             + '<button data-bp-act="layer-all-on" style="' + BTN() + '">' + _esc(_t('전체 켜기', 'All on')) + '</button>'
             + '<button data-bp-act="layer-all-off" style="' + BTN() + '">' + _esc(_t('전체 끄기', 'All off')) + '</button>'
+            + '<button data-bp-act="layer-default" title="' + _esc(defTip) + '" style="' + PILL(isDef) + '">↺ ' + _esc(_t('기본 보기 ', 'Default ') + defN) + '</button>'
+            + '<span style="color:#888; margin-right:6px;">' + _esc(defTxt) + '</span>'
             + G.layers.map(function (L) {
                 var on = !off[L.name];
                 return '<button data-bp-layer="' + _esc(L.name) + '" title="' + _esc(L.name + ' — ' + L.n + _t('개 요소 · 누르면 ', ' entities · click to ') + (on ? _t('끄기', 'hide') : _t('켜기', 'show'))) + '" style="' + PILL(on) + (on ? '' : ' opacity:.55; text-decoration:line-through;') + '">'
@@ -951,6 +958,27 @@
         var head = '999\nKORTEK_DWGVIEW size=' + (f.size || 0) + '\n';
         window._dgUploadBlob(f.folder, f.name + DWG_VIEW_SUFFIX, new Blob([head + text], { type: 'text/plain' }), { forceOverwrite: true })
             .catch(function () { /* 다음에 다시 변환해 올린다 */ });
+    };
+    // 🔌 [2026-12-15 사용자 요청 "PADS 파일은 앱 자체적으로 열리는 걸 원한다"] PADS 원본(.pcb, 이진) → ASCII 글.
+    //    PADS Layout 이 깔린 PC 의 백엔드(/doc/pads-asc)가 한 번 바꾸고(약 30초) 결과를 원본 옆 `<원본>.padsview.txt` 로 올려 둔다 — 다음엔 어느 PC 든 바로.
+    var PADS_VIEW_SUFFIX = '.padsview.txt';
+    var isPadsBin = function (f) { return !!f && /\.pcb$/i.test(f.orig || f.name || ''); };
+    var padsText = async function (f) {
+        try {
+            var r0 = await fetch(fileUrl({ folder: f.folder, name: f.name + PADS_VIEW_SUFFIX }) + '&_cb=' + Date.now(), { cache: 'no-store' });
+            if (r0.ok) {
+                var t0 = await r0.text(), m = /^KORTEK_PADSVIEW size=(\d+)\r?\n/.exec(t0);
+                if (m && (!f.size || !+m[1] || +m[1] === +f.size)) return t0.slice(m[0].length);
+            }
+        } catch (e) { /* 저장본 없음 — 변환 */ }
+        var r = await fetch(fileUrl(f).replace('/doc/get?', '/doc/pads-asc?'));
+        if (!r.ok) {
+            var j = null; try { j = await r.json(); } catch (e2) { /* 본문 없음 */ }
+            throw new Error((j && j.error) || (r.status === 404 ? _t('백엔드를 재시작해야 PADS 원본(.pcb)을 앱에서 볼 수 있습니다', 'Restart the backend to view PADS .pcb files') : 'HTTP ' + r.status));
+        }
+        var t = await r.text();
+        if (window._dgUploadBlob) window._dgUploadBlob(f.folder, f.name + PADS_VIEW_SUFFIX, new Blob(['KORTEK_PADSVIEW size=' + (f.size || 0) + '\n' + t], { type: 'text/plain' }), { forceOverwrite: true }).catch(function () { /* 다음에 다시 */ });
+        return t;
     };
     var pageOf = function (sh) { return ST.page[sh.id] || sh.page || 1; };
     // 지금 보이는 그림 주소 — 없으면 '' (불러오는 중이면 불러오기를 건다)
@@ -989,7 +1017,7 @@
             var file = { folder: folder, name: r.name || nm, orig: f.name || nm, type: f.type || '', size: f.size || 0 };
             if (kind === 'pcb') { try { _pcbSeedU8[fkey(file)] = new Uint8Array(await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
             // 🔌 같이 올린 거버·드릴 층은 한 장으로(PCB 는 층을 겹쳐 봐야 한다) — zip·PADS(.asc)는 한 파일이 한 장
-            if (kind === 'pcb' && !/\.(asc|zip)$/i.test(f.name || '')) {
+            if (kind === 'pcb' && !/\.(asc|zip|pcb)$/i.test(f.name || '')) {
                 if (pcbGroup) { pcbGroup.group = pcbGroup.group || []; pcbGroup.group.push(file); pcbGroup.title = _t('거버 ', 'Gerber ') + (pcbGroup.group.length + 1) + _t('층', ' layers'); continue; }
             }
             var sh = { id: newId(), title: String(f.name || nm).replace(/\.[^.]+$/, ''), cat: opts.cat || (ST.cat !== 'all' ? ST.cat : catGuess(f.name, kind)), kind: kind, file: file, page: 1, marks: [] };
@@ -998,7 +1026,7 @@
             else if (kind === 'pdf') { try { pdfLoad(sh, await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
             else if (kind === 'dxf') { try { cad2dLoad(sh, await f.text()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
             else if (kind === 'step' && window._bp3dSeed) { try { window._bp3dSeed(fkey(file), await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
-            if (kind === 'pcb' && !/\.(asc|zip)$/i.test(f.name || '')) pcbGroup = sh;
+            if (kind === 'pcb' && !/\.(asc|zip|pcb)$/i.test(f.name || '')) pcbGroup = sh;
             var d = dataW();
             d.sheets.push(sh); d.active = sh.id; added++;
         }
@@ -1424,11 +1452,11 @@
             var kind = kindOf(file.orig, file.type);
             if (kind === 'other') return;
             if (have[fkey(file)]) { pl.sheets.forEach(function (s) { if (s.file && fkey(s.file) === fkey(file) && opts.focus === file.orig) focusId = s.id; }); return; }
-            if (kind === 'pcb' && !/\.(asc|zip)$/i.test(file.orig)) {
+            if (kind === 'pcb' && !/\.(asc|zip|pcb)$/i.test(file.orig)) {
                 if (gsh) { gsh.group = gsh.group || []; gsh.group.push(file); gsh.title = _t('거버 ', 'Gerber ') + (gsh.group.length + 1) + _t('층', ' layers'); if (opts.focus === file.orig) focusId = gsh.id; return; }
             }
             var sh = { id: newId(), title: String(file.orig).replace(/\.[^.]+$/, ''), cat: catGuess(file.orig, kind), kind: kind, file: file, page: 1, marks: [] };
-            if (kind === 'pcb' && !/\.(asc|zip)$/i.test(file.orig)) gsh = sh;
+            if (kind === 'pcb' && !/\.(asc|zip|pcb)$/i.test(file.orig)) gsh = sh;
             pl.sheets.push(sh); added++;
             if (opts.focus === file.orig) focusId = sh.id;
         });
@@ -1570,7 +1598,7 @@
                 var r1 = await ls('DOCUMENT/' + pn);
                 if (!r1 || !r1.ok || !(r1.dirs || []).some(function (d) { return d.name === P.folder; })) return;
                 var r2 = await ls('DOCUMENT/' + pn + '/' + P.folder);
-                var n = ((r2 && r2.files) || []).filter(function (f) { return !/\.(mesh\.gz|dwgview\.txt)$/i.test(f.name); }).length;
+                var n = ((r2 && r2.files) || []).filter(function (f) { return !/\.(mesh\.gz|dwgview\.txt|padsview\.txt)$/i.test(f.name); }).length;
                 if (n) map[pn] = n;
             };
             var worker = async function () { while (i < projs.length) { var pn = projs[i++]; try { await one(pn); } catch (e) { /* 그 폴더만 건너뜀 */ } } };
@@ -1739,7 +1767,7 @@
         var cc = { all: d.sheets.length };
         d.sheets.forEach(function (s) {
             // 📏 2D 분류가 생기기 전에 '도면'·'3D' 로 올린 DWG·DXF 는 한 번만 2D 로 옮긴다(_c2d — 그 뒤 사람이 바꾼 분류는 그대로)
-            if (!s._c2d && (s.kind === 'dwg' || s.kind === 'dxf' || (s.file && /\.(dwg|dxf)$/i.test(s.file.name || '')))) {
+            if (!s._c2d && (s.kind === 'dwg' || s.kind === 'dxf' || (s.file && /\.(dwg|dxf|pcb)$/i.test(s.file.name || '')))) {
                 s._c2d = 1; if (s.cat === 'drawing' || s.cat === 'model3d' || !s.cat) s.cat = 'cad2d';
             }
             var c = s.cat || 'etc'; cc[c] = (cc[c] || 0) + 1;
@@ -1774,7 +1802,7 @@
                       + '<button data-bp-act="zoom+" title="' + _esc(_t('확대', 'Zoom in')) + '" style="' + BTN() + '">＋</button>'
                       + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠(DWG·DXF) 또는 Ctrl+휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
-                + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('열기', 'Open')) + '</button>'
+                + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램', 'Local app')) + '</button>'
                 + (sh.kind !== 'step' && sh.kind !== 'cad' ? chipBtnHtml() : '')
                 + (Object.keys(sh.hideCodes || {}).length ? '<button data-bp-act="unhide" title="' + _esc(_t('이 자료에서 숨긴 칩: ' + Object.keys(sh.hideCodes).join(', ') + ' — 누르면 다시 보입니다', 'Hidden chips: ' + Object.keys(sh.hideCodes).join(', '))) + '" style="' + BTN() + '">🙈 ' + _esc(_t('숨긴 칩 ' + Object.keys(sh.hideCodes).length + ' · 보이기', Object.keys(sh.hideCodes).length + ' hidden · show')) + '</button>' : '')
                 + (_cadNote[k] ? '<span style="color:#888; font-size:11px;" title="' + _esc(_cadNote[k]) + '">ⓘ ' + _esc(_t('일부 요소 생략', 'Some entities skipped')) + '</span>' : '')
@@ -1875,7 +1903,7 @@
                 + '<button data-bp-act="auto" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button><br>'
                 + _esc(_t('화면 캡처는 이 창에서 Ctrl+V', 'Paste a screen capture with Ctrl+V')) + '</div></div>';
         }
-        if (sh.kind === 'cad' && sh.file && /\.(dwg|dxf)$/i.test(sh.file.name || '')) sh.kind = kindOf(sh.file.name);   // 📐 예전에 '연결 프로그램만' 으로 올린 DWG·DXF 도 이제 창 안에서
+        if (sh.kind === 'cad' && sh.file && /\.(dwg|dxf|pcb)$/i.test(sh.file.name || '')) sh.kind = kindOf(sh.file.name);   // 📐 예전에 '연결 프로그램만' 으로 올린 DWG·DXF 도 이제 창 안에서
         if (sh.kind === 'step') {   // 3D — 자리만 두고 js/95 가 (창을 다시 그려도 유지되는) 보기를 붙인다
             return '<div id="bp-3d-slot" style="flex:1; min-height:0; position:relative;"></div>';
         }
@@ -1905,7 +1933,8 @@
             var fail = _fail[k] || _fail[k + '#' + p];
             return '<div style="flex:1; display:flex; align-items:center; justify-content:center; color:' + (fail ? '#c92a2a' : '#999') + '; font-size:12.5px; padding:20px; text-align:center;">'
                 + _esc(fail ? '⚠️ ' + _t('미리보기를 못 만들었습니다: ', 'Preview failed: ') + fail
-                    : (sh.kind === 'office' ? _t('오피스 문서를 PDF 로 바꾸는 중… (처음 한 번은 10~20초)', 'Converting the Office file…') : _t('미리보기 준비 중…', 'Preparing preview…'))) + '</div>';
+                    : (sh.kind === 'office' ? _t('오피스 문서를 PDF 로 바꾸는 중… (처음 한 번은 10~20초)', 'Converting the Office file…') : isPadsBin(sh.file) ? _t('PADS 원본을 여는 중… (처음 한 번만 약 30초 — PADS 가 잠깐 뜰 수 있습니다. 다음부터는 바로 열립니다)', 'Converting the PADS file… (about 30 s, first time only)') : _t('미리보기 준비 중…', 'Preparing preview…')))
+                + (fail && (sh.kind === 'pcb' || sh.kind === 'dwg') ? '<div style="margin-left:10px; white-space:nowrap;"><button data-bp-act="cad-retry" style="' + BTN() + '">↻ ' + _esc(_t('다시 시도', 'Retry')) + '</button> <button data-bp-act="open" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '</button></div>' : '') + '</div>';
         }
         var codes = {}; level1().forEach(function (it) { codes[it.code] = it; });
         var pm = placedMap(d);
@@ -2909,6 +2938,10 @@
             _dirty(); ST.fit = true; renderRight(); return;
         }
         if (a === 'layers') { ST.layerOpen = !ST.layerOpen; renderRight(); return; }
+        if (a === 'layer-default') {
+            var shl = activeSheet(dataW()); if (!shl) return;
+            delete shl.layersOff; delete shl.pcbSide; _dirty(); cadBlobApply(shl); renderRight(); return;
+        }
         if (a === 'layer-all-on' || a === 'layer-all-off') { layerToggle('*', a === 'layer-all-on'); return; }
         if (a === 'measure' || a === 'angle' || a === 'radius' || a === 'area') {
             var md = a === 'angle' ? 'ang' : a === 'radius' ? 'rad' : a === 'area' ? 'area' : 'dist';
@@ -2954,6 +2987,7 @@
                     }
                 }
                 if (sh.kind === 'step') { try { await window._dsDelete(f0.folder, f0.name + '.mesh.gz'); } catch (e2) { /* 저장본이 없을 수 있다 */ } }
+                if (isPadsBin(f0)) { try { await window._dsDelete(f0.folder, f0.name + PADS_VIEW_SUFFIX); } catch (e4) { /* 저장본이 없을 수 있다 */ } }
                 if (sh.kind === 'dwg') { try { await window._dsDelete(f0.folder, f0.name + DWG_VIEW_SUFFIX); } catch (e3) { /* 저장본이 없을 수 있다 */ } }
                 if (window._dsInvalidateList) window._dsInvalidateList(f0.folder);
             }
