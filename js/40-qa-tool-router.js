@@ -118,7 +118,7 @@
         { re: /(팀원|팀\s|다른\s*사람|[가-힣]{2,4}\s*(님|의)).{0,10}이슈\s*카드/, id: 'qa_issue_cards', argsFrom: function (q) { var m = /([가-힣]{2,4})\s*(님|의)\s*이슈/.exec(q); return { team: 'true', name: m && !/팀원|다른/.test(m[1]) ? m[1] : '' }; } },
         { re: /이슈\s*카드|issue\s*card/i, id: 'qa_issue_cards', argsFrom: function (q) { return { q: q }; } },
         { re: /(공지|게시판|게시글|게시물).{0,25}(내용|본문|뭐라|뭐래|며칠|언제|요약|자세히|얼마|대상|마감)|(휴무\s*계획|연차\s*안내|근태\s*마감|법정\s*교육)/, not: /예약|규칙|발송|보내|등록|올려|써\s*줘|작성|메일|목록|제목만/, id: 'qa_board_read', argsFrom: function (q) { return { q: q }; } },
-        { re: /(누구|누가|어디).{0,6}(차례|순서|손에)|누가\s*(할|해야)\s*(일|차례)/, not: /결재|기안|jira|지라/i, id: 'qa_app_search', argsFrom: function (q) { return { q: q }; } },
+        { re: /(누구|누가|어디).{0,6}(차례|순서|손에)|누가\s*(할|해야|답|회신|확인|검토|처리)/, not: /결재|기안|jira|지라|이번\s*주|오늘|마감/i, id: 'qa_app_search', argsFrom: function (q) { return { q: q }; } },
         { re: /공지.{0,12}(예약|규칙|자동|걸려|반복)|(예약|자동).{0,8}공지/, id: 'qa_notice_rules', args: {} },
         // 💲 [2026-12-14 실측] "STELLAR 개발 의뢰서에 적힌 목표 판가랑 지금 M.C 비교" — 의뢰서 예상판매가(UPR $269 / LWR $324 / TPR $343)를 안 찾고 '확인 안 됨'
         { re: /의뢰서.{0,20}(판가|판매가|가격|목표|재료비|수량)|(판가|판매가).{0,20}의뢰서/, id: 'qa_app_search',
@@ -3320,9 +3320,15 @@
                 // 🧱 [2026-12-09 실측] "내일까지 해야 하는 일" 의 답이 '[qa_my_tasks — … / 인자 {…}]' 한 줄이었다 — 조회 결과 머리를 그대로 베낀 것. 답이 아니니 아래 정리로 넘긴다
                 if (text.trim() && window._qaIsEchoStub(text)) break;
                 // 🔎 [2026-12-15 실측] 조회 결과에 #G1098 문장이 있는데 "없습니다" 한마디로 끝났다 — 앱 자료 찾기가 찾은 문장이 있으면 그대로 보여 준다
-                var _deny = text.trim().replace(/[*_`\s.]/g, '');
+                var _deny = text.trim().replace(/그\s*밖의?\s*내용은[^\n.]*/g, '').replace(/[*_`\s.\-]/g, '');
                 if (_deny.length <= 24 && /(없습니다|없음|확인못함|확인못했습니다|확인되지않습니다)$/.test(_deny)) {
                     var _hit = steps.filter(function (x) { return x && x.ok && x.id === 'qa_app_search' && x.data && +x.data.count > 0 && x.data.summary; })[0];
+                    // 앱 자료 찾기를 한 번도 안 해 보고 "없습니다" 면 그것부터
+                    if (!_hit && calls.length < MAX_CALLS && turn < MAX_TURNS && !steps.some(function (x) { return x && x.id === 'qa_app_search'; })) {
+                        var _as = await window._qaRunTool('qa_app_search', { q: String(question || '').slice(0, 80) });
+                        steps.push(_as); calls.push({ id: _as.id, args: _as.args || {}, ok: _as.ok, count: _as.count, message: _as.message || '' });
+                        if (_as.ok && _as.data && +_as.data.count > 0) continue;
+                    }
                     if (_hit) return { reply: String(_hit.data.summary).split('\n\nℹ️')[0] + '\n\n_(물으신 것에 딱 맞는 문장은 없어, 앱에 적힌 관련 문장을 그대로 보여 드립니다)_', calls: calls };
                 }
                 if (text.trim()) {
