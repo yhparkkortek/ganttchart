@@ -2278,10 +2278,10 @@
     function synOf(w) { w = String(w).toLowerCase(); var S = ((window.JIRA_SIMILAR_POLICY || {}).synonyms || []).filter(function (g) { return g.some(function (x) { return x === w || (x.length >= 2 && w.indexOf(x) >= 0); }); })[0]; return S ? S.map(function (x) { return x.toLowerCase(); }).concat(w).filter(function (x, i, a) { return a.indexOf(x) === i; }) : [w]; }
     /** 말에 있는 프로젝트 이름들 — 이름으로 못 찾으면 고객사 이름으로(그 고객사 프로젝트가 셋 이하일 때만) */
     async function projNames(q, V) {
-        var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; if (men && men.entries && men.entries.length) return men.entries.map(function (e) { return bare(e.file_name); });
+        var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; var M0 = men && men.entries ? men.entries.map(function (e) { return bare(e.file_name); }) : [];
         var ts = (String(q).match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).filter(function (w) { return !/^(jira|led|adb|pcb|bom|eco|the|and)$/i.test(w); });
-        var U3 = []; for (var i = 0; i < ts.length; i++) { var re = new RegExp('(^|[^a-z0-9])' + ts[i].replace(/[^\w&]/g, '') + '([^a-z0-9]|$)', 'i'), L = V.filter(function (v) { return re.test(v.name.replace(/_/g, ' ')) || re.test(String((v.meta || {}).고객사 || '')); }); if (L.length && L.length <= 4) L.forEach(function (v) { if (U3.indexOf(v.name) < 0) U3.push(v.name); }); }
-        return U3;
+        var U3 = []; for (var i = 0; i < ts.length; i++) { var re = new RegExp('(^|[^a-z0-9])' + ts[i].replace(/[^\w&]/g, '') + '([^a-z0-9]|$)', 'i'), L = V.filter(function (v) { return re.test(v.name.replace(/_/g, ' ')) || re.test(String((v.meta || {}).고객사 || '')); }); if (M0.length && L.some(function (v) { return M0.indexOf(v.name) >= 0; })) continue; if (L.length && L.length <= 4) L.forEach(function (v) { if (U3.indexOf(v.name) < 0) U3.push(v.name); }); }
+        return M0.concat(U3);
     }
     /** "AMUSNET 55C 랑 55J" 처럼 줄여 부른 두 프로젝트 → 파일 이름으로 바꾼 글. 못 찾으면 원래 글 */
     async function pairQ(q) {
@@ -2414,6 +2414,13 @@
             var us = Object.keys(L), tot = us.reduce(function (a, u) { return a + L[u][1]; }, 0);
             return '💰 **' + s.file + '** 개발비(NRE)' + (T.length ? '\n\n모델마다 금액이 적힌 가장 최근 리비전을 더하면 **' + usd(tot) + '** 입니다 (' + us.map(function (u) { return u + ' ' + L[u][0] + ' ' + usd(L[u][1]); }).join(' + ') + ')\n\n| 모델 | 리비전 | 개발비 | 큰 항목 |\n|---|---|---|---|\n' + T.map(function (r) { return '| ' + r.map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n재료비(M.C)에 개발비가 적힌 줄이 없습니다.'); });
         return out.length ? out.join('\n\n---\n\n') + '\n\n재료비(M.C)의 NRE 칸(견적·예상)이고 실제 지출은 아닙니다. 모델끼리 같이 쓰는 금형이 양쪽에 적혔으면 겹쳐 더해집니다.\n\n_(AI 호출 0회)_' : null;
+    };
+    // 💰 앞 개발비 표의 한 줄 → 그 리비전의 항목 전부
+    function nreRow(q) { var t = String((lastAnswer() || {}).text || ''); if (t.indexOf('개발비(NRE)') < 0) return null; var R = t.split('\n').filter(function (l) { return /^\|/.test(l); }).slice(2).map(function (l) { return l.split('|').slice(1, -1).map(function (x) { return x.trim(); }); }), w = { '첫': 1, '두': 2, '세': 3, '네': 4 }, m = /(첫|두|세|네)\s*번째|(\d{1,2})\s*번/.exec(q), n = m ? (m[1] ? w[m[1]] : +m[2]) : 0, p = (/\*\*([^*]+)\*\* 개발비/.exec(t) || [])[1]; var r = R[n - 1]; return r && p ? { p: p, u: r[0], rv: r[1] } : null; }
+    window._qaNreItems = async function (q) {
+        var x = nreRow(q); if (!x) return null; var g = await window._qaSourcesFor(x.p), s = (g && g.srcs || [])[0]; if (!s) return null; var td = (s.open ? window.tabData : s.td) || {}, U = td.mcRevisionsByUnit || { '': td.mcRevisions || {} }, A = ((U[x.u === '-' ? '' : x.u] || {})[x.rv]) || [], num = function (v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; }, L = [], T = 0;
+        A.forEach(function (r) { if (!r || typeof r !== 'object' || /total|합계/i.test(String(r.type || '') + String(r.item || ''))) return; var m = 0; Object.keys(r).forEach(function (k) { if (/nre/i.test(k)) m = Math.max(m, num(r[k])); }); if (m) { T += m; L.push([m, r.type || '-', r.item || '-', String(r.description || r.desc || r.spec || r.note || '')]); } }); L.sort(function (a, b) { return b[0] - a[0]; }); if (!L.length) return null;
+        return '💰 **' + s.file + '** ' + x.u + ' ' + x.rv + ' 개발비 항목 ' + L.length + '개, 합계 **$' + Math.round(T).toLocaleString('en-US') + '**\n\n| 구분 | 항목 | 개발비 | 내용 |\n|---|---|---|---|\n' + L.map(function (r) { return '| ' + [r[1], r[2], '$' + Math.round(r[0]).toLocaleString('en-US'), cut(r[3], 70) || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\n_(재료비(M.C)의 NRE 칸 그대로 — AI 호출 0회)_';
     };
     // ⚖️ 일이 많은지 — 팀 안에서 견줌
     window._qaLoad = async function (q) {
@@ -2562,6 +2569,7 @@
     /** 꼬리 질문인데 프로젝트를 안 적었고, 앞 답에 굵게 적힌 프로젝트가 하나뿐이며 열린 것이 아니면 그 이름 */
     function lastProj(q) {
         if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(q) || q.length > 60 || /#G\d|[A-Z]{3,}-\d|\d{6}/.test(q)) return ''; var t = String((lastAnswer() || {}).text || ''), D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], on = bare(window.currentDriveFileName), H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf('**' + n + '**') >= 0; });
+        if (!H.length && /^\s*(그\s*프로젝트|거기)/.test(q)) H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf(n) >= 0; });
         return H.length === 1 && H[0] !== on && String(q).indexOf(H[0]) < 0 ? H[0] : '';
     }
     function route(q) {
@@ -2586,6 +2594,7 @@
         if (/고객(사|들)?(이|가|에서|한테서|측)?/.test(q) && /요구|요청|원하|바라/.test(q) && !/사양|써\s*줘|초안|#G|답장/.test(q)) return '_qaCustAsk';
         if (/라벨/.test(q) && /몇\s*(종|가지|개)|종류/.test(q) && !/#G|메일/.test(q)) return '_qaLabelKinds';
         if (/회의록|회의\s*내용|미팅\s*(내용|결과)/.test(q) && /(이번|지난)\s*(주|달)|오늘|최근|온\s*거|있어/.test(q) && !/써\s*줘|작성|만들/.test(q)) return '_qaMinutes';
+        if (/번째|\d\s*번/.test(q) && q.length < 30 && nreRow(q)) return '_qaNreItems';
         if (/개발비|NRE/i.test(q) && /얼마|총|합계|다\s*해서|들었|알려/.test(q) && !/#G|메일|품의|결재|인건비/.test(q)) return '_qaNreSum';
         if (/[가-힣]{3}/.test(q) && /(일|업무)\S*\s*(너무\s*)?(많|몰리|몰려)|과부하|업무량|바쁜\s*(거|편|가)/.test(q) && !/프로젝트|누가|누구|제일|가장/.test(q) && (window._dailyRoster ? window._dailyRoster() : []).concat([]).some(function (r) { return r && r.name && q.indexOf(r.name) >= 0; }) || /[가-힣]{3}(이|가|님)?\s*(맡은\s*)?(일|업무)\S*\s*(너무\s*)?(많|몰려)/.test(q)) return '_qaLoad';
         if (/(어제|오늘|그저께|그제)/.test(q) && /(우리\s*)?팀/.test(q) && /한\s*(일|거|것)|뭐\s*했|무슨\s*일/.test(q) && !/막힌|마감|jira/i.test(q)) return '_qaTeamDay';
@@ -2629,7 +2638,7 @@
     var o = window._qaFollowupResolve;
     if (typeof o === 'function' && !o._planner) {
         var w = function (q) { var r = ''; try { r = route(String(q || '')); } catch (e) { r = ''; } if (r) return { direct: r };
-            var x = o.apply(this, arguments); if (x) return x;
+            var x = o.apply(this, arguments); if (x) { try { var p0 = x.q ? lastProj(String(q || '')) : ''; if (p0 && String(x.q).indexOf(p0) < 0 && !/#G\d|[A-Z]{3,}-\d|\d{6}/.test(x.q)) x.q = p0 + ' ' + x.q; } catch (e) { /* 그대로 */ } return x; }
             // 앞 답이 다른 프로젝트 하나를 다뤘으면 "그 중 …" 도 그 프로젝트 얘기다 — 안 적으면 열린 프로젝트(STELLAR32)로 샜다(2026-12-16 실측)
             try { var pn = lastProj(String(q || '')); if (pn) return { q: pn + ' ' + String(q).trim() }; } catch (e) { /* 원래 길 */ }
             return x;
