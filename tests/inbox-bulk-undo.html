@@ -80,6 +80,38 @@ window.showToast = function () {};
         document.getElementById('task-inbox-overlay').style.display = 'flex';
         ctrlZ(); await sleep(50);
         ok(uids() === 'a1,a2,p1,p2,p3', '다시 열면 Ctrl+Z 로 복구');
+        // ⑦ [2026-12-15 사용자 신고 "Ctrl+Z 누르면 복원 안 되고 지워진다"] 보관 기간이 막 지난 처리 카드도 되살아나 남는다
+        var H = 3600000, rec = function (uid, hoursAgo) { var c = card(uid, '자동배치됨'); c.addedAt = new Date(Date.now() - hoursAgo * H).toISOString(); c.history = [{ type: '자동배치', at: c.addedAt }]; return c; };
+        window._tiUndoStack = []; window._tiUndoBuffer = null;
+        window.TaskInbox.save([rec('e1', 23.9), card('p9', '대기')]);
+        chipOf('자동배치됨').click(); sum().querySelector('.ti-bulk-del').click(); await sleep(50);
+        var realNow = Date.now; Date.now = function () { return realNow() + H; };   // 지운 뒤 한 시간 — 이제 하루가 넘었다
+        ctrlZ(); await sleep(50);
+        ok(uids() === 'e1,p9', '기간 지난 카드도 Ctrl+Z 로 복구되어 남음: ' + uids());
+        window.TaskInbox.save(window.TaskInbox.load()); ok(uids() === 'e1,p9', '다음 저장에도 안 지워짐: ' + uids());
+        Date.now = function () { return realNow() + 26 * H; };
+        window.renderTaskInbox(); await sleep(30);
+        ok(uids() === 'p9', '되살린 지 하루 지나면 저장 없이 화면만 그려도 비워짐: ' + uids());
+        Date.now = realNow;
+
+        // ⑧ 카드 하나 삭제도 Ctrl+Z
+        window._tiUndoStack = []; window._tiUndoBuffer = null;
+        window.TaskInbox.save([card('s1', '대기'), card('s2', '대기')]);
+        window.inboxQuickClassify('s1', '불필요'); await sleep(50);
+        ok(uids() === 's2', '하나 삭제'); ctrlZ(); await sleep(50);
+        ok(uids() === 's1,s2', '하나 삭제도 Ctrl+Z 복구: ' + uids());
+
+        // ⑨ 보관함을 만지던 중엔 되돌릴 게 없어도 뒤의 간트로 안 넘어간다 / 간트를 누른 뒤엔 간트 몫
+        window._tiUndoStack = []; window._tiUndoBuffer = null;
+        var gantt = 0; window.addEventListener('keydown', function (e) { if (!e.defaultPrevented && e.key === 'z') gantt++; });
+        var down = function (el) { el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); };
+        down(sum()); ctrlZ(); await sleep(30);
+        ok(gantt === 0, '보관함에서 누른 Ctrl+Z 가 간트를 되돌리지 않음: ' + gantt);
+        chipOf('대기').click(); sum().querySelector('.ti-bulk-del').click(); await sleep(50);
+        var outEl = document.createElement('div'); document.body.appendChild(outEl); down(outEl); ctrlZ(); await sleep(30);
+        ok(gantt === 1 && uids() === '', '간트를 누른 뒤 Ctrl+Z 는 간트 몫(보관함 안 건드림): ' + gantt);
+        down(sum()); ctrlZ(); await sleep(50);
+        ok(gantt === 1 && uids() === 's1,s2', '보관함을 다시 누르면 보관함 되돌리기');
     } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
     if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);
     if (SAVED_MODE == null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', SAVED_MODE);

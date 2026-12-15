@@ -236,7 +236,8 @@ window.TaskInbox = {
         list.forEach(function(it) {
             if (!it || it.status === '대기') { out.push(it); return; }
             const at = self._doneAt(it);
-            if (at && at < cut) {
+            // ↩ 사람이 되살린 카드는 되살린 때부터 다시 센다 — 안 그러면 복구하며 저장하는 순간 바로 또 지워진다(2026-12-15 사용자 신고)
+            if (at && Math.max(at, it._restoredAt || 0) < cut) {
                 const mr = it.mailRaw || {};
                 if (mr.key) add['k:' + mr.key] = at;
                 if (mr.fileName) add['f:' + mr.fileName] = at;
@@ -257,6 +258,17 @@ window.TaskInbox = {
             try { localStorage.setItem(this.DONE_KEYS_KEY, JSON.stringify(nm)); } catch (e) { console.warn('[업무 보관함] 처리 끝난 메일 열쇠 저장 실패(무시):', e.message); }
         }
         return changed ? out : list;
+    },
+    /** 📆 [2026-12-15] 보관 기간 지난 처리 카드 비우기 — 예전엔 무언가 저장될 때만 돌아 하루가 지나도 화면에 남아 있었다. 반환: 비운 장수 */
+    purgeExpired: function() {
+        if (this._purging || !this.isReady()) return 0;
+        const list = this.load();
+        const left = this._compactDone(list);
+        const n = list.length - left.length;
+        if (!n) return 0;
+        this._purging = true;
+        try { this.save(left); } finally { this._purging = false; }
+        return n;
     },
     _shrinkForQuota: function(list) {
         const KEEP_DONE_MAX = 300;
@@ -883,7 +895,9 @@ window._tiUndoBulkDelete = async function() {
     const cur = window.TaskInbox.load();
     const seen = {};
     cur.forEach(function(it) { seen[it.uid] = true; });
-    const restored = buf.items.filter(function(it) { return !seen[it.uid]; });
+    const _now = Date.now();
+    const restored = buf.items.filter(function(it) { return !seen[it.uid]; })
+        .map(function(it) { return Object.assign({}, it, { _restoredAt: _now }); });   // 보관 기간을 지금부터 다시 센다(_compactDone)
     window.TaskInbox.unmarkDeleted(buf.items.map(function(it) { return it.uid; })); // ⭐ 묘비를 지워야 다시 살아난다
     window.TaskInbox.save(restored.concat(cur));
     const _st = window._tiUndoStack || [];
@@ -1458,6 +1472,8 @@ window.renderTaskInbox = function(opts) {
     const _ov = document.getElementById('task-inbox-overlay');
     if (_ov && !window._tiOverlayShown(_ov) && !(opts && opts.force)) { window._tiRenderStale = true; return; }
     window._tiRenderStale = false;
+    if (window.TaskInbox._purging) return;   // 아래 비우기가 저장하며 다시 부른 것 — 바깥 그리기가 이어서 그린다
+    try { window.TaskInbox.purgeExpired(); } catch (e) { console.warn('[업무 보관함] 기간 지난 카드 비우기 실패:', e && e.message); }
     // 💡 목록을 통째로 다시 그리기 전에, 여러 카드가 공유하는 dist-step2가
     //    현재 어느 카드 안에 들어있든 함께 파괴되지 않도록 body로 먼저 대피
     const step2 = document.getElementById('dist-step2');
@@ -3507,9 +3523,10 @@ window.inboxQuickClassify = function(uid, reason) {
         });
     }
     window._ibCollapsedUids && window._ibCollapsedUids.delete(uid);
+    window._tiUndoPush({ items: [it], status: it.status || '', project: '', at: Date.now() });   // 하나 지운 것도 ↩·Ctrl+Z 로
     window.TaskInbox.remove(uid);
     window.renderTaskInbox();
-    if (window.showToast) window.showToast(_en ? '🗑️ Deleted — learning recorded' : '🗑️ 삭제했습니다 — 학습 데이터가 기록됐습니다', 'info');
+    if (window.showToast) window.showToast(_en ? '🗑️ Deleted — Ctrl+Z to undo' : '🗑️ 삭제했습니다 — Ctrl+Z 로 되돌릴 수 있습니다', 'info');
     // ⭐ [2026-09-23] 단건 삭제도 3초 대기 없이 바로 드라이브까지 반영
     window.TaskInbox.syncNow().then(function(r) {
         if (r === 'failed' && window.showToast) {
@@ -3524,16 +3541,26 @@ window.inboxQuickClassify = function(uid, reason) {
 
 // ↩ [2026-12-08 사용자 신고] 보관함에서 묶음을 지운 뒤 Ctrl+Z 가 안 먹었다(간트·칸 되돌리기만 있었다).
 //    보관함 창이 보이고, 글을 치는 칸이 아니고, 되돌릴 묶음이 있을 때만 가로챈다(capture — 간트 되돌리기보다 먼저).
+// 🖱 [2026-12-15 사용자 신고 "Ctrl+Z 누르면 복원 안 되고 지워진다"] 되돌릴 묶음이 없으면 그대로 흘려보내 **뒤의 간트**가 되돌려졌다
+//    (방금 배치된 업무가 사라진다). 보관함과 간트를 나란히 띄워 쓰므로 마지막으로 누른 곳으로 가른다 —
+//    보관함을 만지던 중이면 되돌릴 게 없어도 여기서 멈추고, 바깥을 눌렀으면 그 화면 몫.
+window._tiLastInInbox = true;
+document.addEventListener('pointerdown', function(e) {
+    const ov = document.getElementById('task-inbox-overlay');
+    if (!ov) return;
+    // 창이 닫혀 있을 때 누른 것(보관함 열기 버튼 등)은 열린 뒤 보관함을 보고 있는 것으로 친다
+    window._tiLastInInbox = ov.contains(e.target) || !window._tiOverlayShown(ov);
+}, true);
 window.addEventListener('keydown', function(e) {
     if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
     if (String(e.key || '').toLowerCase() !== 'z') return;
-    const st = window._tiUndoStack || [];
-    if (!st.length || !window._tiUndoBuffer) return;
+    if (!window._tiLastInInbox) return;
     const ov = document.getElementById('task-inbox-overlay');
     if (!ov || !window._tiOverlayShown || !window._tiOverlayShown(ov)) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    window._tiUndoBulkDelete();
+    if ((window._tiUndoStack || []).length && window._tiUndoBuffer) { window._tiUndoBulkDelete(); return; }
+    if (window.showToast) window.showToast(window._t('보관함에서 되돌릴 삭제가 없습니다 — 간트를 되돌리려면 간트를 한 번 누른 뒤 Ctrl+Z', 'Nothing to undo in the inbox — click the Gantt first to undo there'), 'info');
 }, true);
