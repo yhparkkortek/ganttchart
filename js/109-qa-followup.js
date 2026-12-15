@@ -60,6 +60,9 @@
                 rows.push({ cells: null, text: l.replace(/^(\d{1,2}[.)]|[-*•])\s+/, '').replace(/\*\*/g, '') });
             }
         }
+        // [2026-12-15 실측] "위 표에서 SAL 것만" 이 "2건 / 14건" — 표는 9줄인데 위 '주요 업무 한눈에' 글머리 5줄(#G 가 같다)도 줄로 셌다. 표가 있으면 표에 있는 #G 의 글머리 줄은 뺀다
+        var tblIds = {}; rows.forEach(function (r) { if (r.cells) { var i = idOf(r); if (i) tblIds[i] = 1; } });
+        if (Object.keys(tblIds).length) rows = rows.filter(function (r) { if (r.cells) return true; var i = idOf(r); return !(i && tblIds[i]); });
         return { rows: rows, head: head };
     }
     function idOf(r) {
