@@ -128,8 +128,28 @@ export function readScene(no) {
     return { title: part.split('\n')[0].replace(/^\S+\s*/, '').replace(/\s*\(\d+:\d+\)\s*$/, ''), rows: rows.map(r => ({ say: r[2], cap: r[3] })) };
 }
 
+// 내레이션 목소리 — 기본은 에바(2026-12-15 사용자 선택). ⚠️ 온라인 음성이라 대본 글이 마이크로소프트로 전송된다.
+//    비공식 도구(edge-tts)라 정식 배포 전에 이용 조건을 확인할 것(같은 목소리의 정식 서비스는 Azure Speech).
+//    오프라인으로 하려면 VOICE=windows. 도구 설치(PC 마다 한 번): python -m venv video-out/tts 뒤 video-out/tts/Scripts/python -m pip install edge-tts
+export const VOICE = process.env.VOICE || 'en-US-AvaMultilingualNeural', VOICE_RATE = process.env.VOICE_RATE || '+0%';
+export function makeVoice(rows, dir) {
+    if (VOICE === 'windows') return makeVoiceWindows(rows, dir);
+    const py = path.resolve('video-out/tts/Scripts/python.exe');
+    if (!fs.existsSync(py)) throw new Error('온라인 음성 도구가 없다 — studio.mjs 의 설치 안내를 볼 것(또는 VOICE=windows)');
+    fs.mkdirSync(dir, { recursive: true });
+    return rows.map((r, i) => {
+        const txt = path.join(dir, `v${i}.txt`), mp3 = path.join(dir, `v${i}.mp3`), f = path.join(dir, `v${i}.wav`);
+        fs.writeFileSync(txt, r.say);
+        execFileSync(py, ['-X', 'utf8', '-m', 'edge_tts', '--voice', VOICE, '--rate=' + VOICE_RATE, '--file', txt, '--write-media', mp3], { stdio: ['ignore', 'ignore', 'inherit'] });
+        // 앞뒤 빈 소리를 잘라야 화면 동작 시점이 말과 맞는다
+        const cut = 'silenceremove=start_periods=1:start_threshold=-45dB';
+        execFileSync(findFfmpeg(), ['-y', '-v', 'error', '-i', mp3, '-af', `${cut},areverse,${cut},areverse`, '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', '-bitexact', f]);
+        return { f, sec: (fs.statSync(f).size - 44) / 96000 };
+    });
+}
+
 // 윈도우에 깔린 한국어 음성(오프라인). 나중에 다른 음성으로 바꿀 땐 같은 이름의 wav 만 놓으면 된다.
-export function makeVoice(rows, dir, rate = 1) {
+function makeVoiceWindows(rows, dir, rate = 1) {
     fs.mkdirSync(dir, { recursive: true });
     const list = path.join(dir, 'say.json'); fs.writeFileSync(list, JSON.stringify(rows.map(r => r.say)));
     const ps = path.join(dir, 'say.ps1');

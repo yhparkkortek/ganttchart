@@ -4,7 +4,7 @@ import path from 'node:path';
 import { openStudio, readScene, makeVoice, mux, sleep } from './studio.mjs';
 
 const work = path.resolve(process.argv[2] || 'video-work'), out = path.resolve(process.argv[3] || path.join(work, '2-1.mp4'));
-const sc = readScene('2-1'), voices = makeVoice(sc.rows, path.join(work, 'voice'), 1);
+const sc = readScene('2-1'), voices = makeVoice(sc.rows, path.join(work, 'voice'));
 console.log('음성', voices.map(v => v.sec.toFixed(1)).join(' / '), '초');
 const S = await openStudio({ workDir: work });
 try {
