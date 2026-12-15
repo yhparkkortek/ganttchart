@@ -1216,6 +1216,7 @@
         maxQueryTerms: 12,   // JQL 에 넣는 검색어 상한(넓힌 말 포함) — 넘으면 앞쪽(원래 말)부터 남긴다
         maxResults: 50,
         minTermLen: 2,
+        commonParts: ['panel', '패널', 'touch', '터치', 'tsp', 'led', 'lgp', 'glass', 'csot', 'boe', 'auo', 'board', 'bd'],   // 부품·제조사 이름 — 이것만 겹친 것은 비슷한 증상이 아니다(문답 js/109 _qaJiraSimilar)
         aiMaxTerms: 8,       // AI 가 돌려주는 검색어 상한
         aiCacheMax: 300,     // 보관하는 AI 검색어 묶음 수(오래된 것부터 버린다)
         // 낱말 끝에서 떼는 꼬리(조사·부위 표현) — 떼고 남는 게 minTermLen 이상일 때만
