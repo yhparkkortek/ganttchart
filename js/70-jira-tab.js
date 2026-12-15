@@ -2046,11 +2046,12 @@
             + renderAttachments(issue.attachments, key)
             + '<div id="jira-attach-dropzone" style="border:1.5px dashed #a3d9e0; border-radius:6px; padding:9px 10px;'
             + ' text-align:center; background:#fafefe; font-size:11.5px; color:#789; cursor:pointer; margin-bottom:8px; transition:background .15s;">'
-            + '📎 <span id="jira-attach-filename">' + T('파일을 여기로 끌어놓거나 클릭해서 고르세요 · 붙여넣기(Ctrl+V)도 됩니다', 'Drop a file here or click to choose · Ctrl+V to paste too') + '</span>'
-            + '<input type="file" id="jira-attach-file" style="display:none;">'
+            + '📎 <span id="jira-attach-filename">' + T('파일을 여기로 끌어놓거나 클릭해서 고르세요(여러 개 가능) · 붙여넣기(Ctrl+V)도 됩니다', 'Drop files here or click to choose (multiple OK) · Ctrl+V to paste too') + '</span>'
+            + '<input type="file" id="jira-attach-file" multiple style="display:none;">'
             + '</div>'
+            + '<div id="jira-attach-pending" style="margin-bottom:8px;"></div>'
             + '<div style="display:flex; justify-content:flex-end; margin-bottom:12px;">'
-            + '<button onclick="window._jiraUploadAttachment(\'' + esc(key) + '\')"' + btnHover + ' style="' + btnSt + ' font-weight:bold;">⬆ ' + T('첨부 저장', 'Save attachment') + '</button>'
+            + '<button id="jira-attach-save" onclick="window._jiraUploadAttachment(\'' + esc(key) + '\')"' + btnHover + ' style="' + btnSt + ' font-weight:bold;">⬆ <span id="jira-attach-save-lb">' + T('첨부 저장', 'Save attachments') + '</span></button>'
             + '</div>'
             + '<div style="border-top:1px dashed var(--ui-cell-line, #cfe3e5); margin:4px 0 12px;"></div>'
             + fieldRow(T('상태 전환', 'Transition'), (transitions.length
@@ -2100,14 +2101,14 @@
         // 끌어다 놓으면 그 파일이 선택된다(바로 올리지 않는다 — ⬆ 버튼으로 한 번 더 확인).
         var dz = document.getElementById('jira-attach-dropzone');
         var attFileEl = document.getElementById('jira-attach-file');
-        var fnameEl = document.getElementById('jira-attach-filename');
-        var defaultFnameMsg = T('파일을 여기로 끌어놓거나 클릭해서 고르세요 · 붙여넣기(Ctrl+V)도 됩니다', 'Drop a file here or click to choose · Ctrl+V to paste too');
-        var paintFname = function () {
-            var f = attFileEl.files && attFileEl.files[0];
-            fnameEl.textContent = f ? f.name : defaultFnameMsg;
-        };
         dz.addEventListener('click', function () { attFileEl.click(); });
-        attFileEl.addEventListener('change', paintFname);
+        // ⚠️ 입력칸은 stopPropagation — 안 하면 attFileEl.click() 이 dz 로 올라가 다시 자기를 부른다.
+        attFileEl.addEventListener('click', function (e) { e.stopPropagation(); });
+        attFileEl.addEventListener('change', function () {
+            attPendingAdd(key, attFileEl.files);
+            attFileEl.value = '';   // 같은 파일을 뺐다가 다시 골라도 change 가 나게
+        });
+        attPendingPaint(key);
         dz.addEventListener('dragover', function (e) {
             e.preventDefault(); e.stopPropagation();   // ⚠️ 안 막으면 js/04f 전역 드롭(프로젝트 엑셀 열기)이 같이 돈다
             dz.style.background = '#e0f5f7';
@@ -2117,8 +2118,7 @@
             e.preventDefault(); e.stopPropagation();
             dz.style.background = '#fafefe';
             if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-                attFileEl.files = e.dataTransfer.files;
-                paintFname();
+                attPendingAdd(key, e.dataTransfer.files);
             }
         });
     };
@@ -2132,18 +2132,12 @@
         document.addEventListener('paste', function (e) {
             var wrap = document.getElementById('jira-issue-modal');
             var dz = document.getElementById('jira-attach-dropzone');
-            var attFileEl = document.getElementById('jira-attach-file');
-            var fnameEl = document.getElementById('jira-attach-filename');
-            if (!wrap || wrap.style.display === 'none' || !dz || !attFileEl || !fnameEl) return;
+            var key = wrap && wrap.getAttribute('data-key');
+            if (!wrap || wrap.style.display === 'none' || !dz || !key) return;
             var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(e, 'jira') : [];
             if (!files.length) return;   // 글자 붙여넣기는 그대로 입력칸으로
             e.preventDefault(); e.stopPropagation();
-            try {
-                var dt = new DataTransfer();
-                files.forEach(function (f) { dt.items.add(f); });
-                attFileEl.files = dt.files;
-            } catch (e2) { /* DataTransfer 생성자가 없는 오래된 브라우저 — 조용히 포기 */ return; }
-            fnameEl.textContent = files[0].name;
+            attPendingAdd(key, files);
             dz.style.background = '#e0f5f7';
             setTimeout(function () { dz.style.background = '#fafefe'; }, 200);
         });
@@ -2175,27 +2169,93 @@
 
     // 📎 [2026-11-11 사용자 요청] 첨부 저장 — 사람이 파일을 고르고 눌러야만 올라간다(AI 자율
     //  루프는 이 라우트를 아예 모른다, js/40에 미등록).
+    // 📎📎 [2026-12-15 사용자 요청 "여러개 동시 저장"] 고른 파일을 이슈별 목록에 담아 두고 [첨부 저장]
+    //  한 번에 차례로 올린다(백엔드는 한 번에 한 파일 — 그대로). 실패한 파일만 이유와 함께 목록에
+    //  남으므로 다시 누르면 성공한 것이 두 번 올라가지 않는다. 본문을 다시 그려도(필드 저장·댓글) 남는다.
+    var _attPending = {};       // { 이슈키: [{ f: File, err: '' }] }
+    var _attUploading = {};     // { 이슈키: true } — 올리는 중 다시 누르기 막기
+
+    function attShownKey() {
+        var w = document.getElementById('jira-issue-modal');
+        return (w && w.style.display !== 'none' && w.getAttribute('data-key')) || '';
+    }
+
+    function attPendingAdd(key, files) {
+        var list = _attPending[key] || (_attPending[key] = []);
+        Array.prototype.forEach.call(files || [], function (f) {
+            var dup = list.some(function (p) { return p.f.name === f.name && p.f.size === f.size && p.f.lastModified === f.lastModified; });
+            if (!dup) list.push({ f: f, err: '' });
+        });
+        attPendingPaint(key);
+    }
+
+    function attPendingPaint(key) {
+        if (attShownKey() !== key) return;
+        var box = document.getElementById('jira-attach-pending');
+        var lb = document.getElementById('jira-attach-save-lb');
+        var btn = document.getElementById('jira-attach-save');
+        if (!box) return;
+        var list = _attPending[key] || [], busy = !!_attUploading[key];
+        box.innerHTML = list.map(function (p, i) {
+            return '<div style="display:flex; align-items:center; gap:8px; padding:3px 8px; font-size:11.5px; border-bottom:1px solid var(--ui-cell-line, #cfe3e5);">'
+                + '<span title="' + esc(p.f.name) + '" style="flex:0 1 auto; min-width:60px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#333;">' + esc(p.f.name) + '</span>'
+                + '<span style="color:#888; white-space:nowrap;">' + esc(humanSize(p.f.size)) + '</span>'
+                + (p.err ? '<span title="' + esc(p.err) + '" style="flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#a3281c;">⚠️ ' + esc(p.err) + '</span>' : '<span style="flex:1;"></span>')
+                + (busy ? '' : '<a onclick="window._jiraAttachPendingRemove(\'' + esc(key) + '\', ' + i + ')" title="' + esc(T('목록에서 빼기', 'Remove from list')) + '" style="color:#a3281c; cursor:pointer; white-space:nowrap;">' + T('빼기', 'Remove') + '</a>')
+                + '</div>';
+        }).join('');
+        if (lb) lb.textContent = T('첨부 저장', 'Save attachments') + (list.length > 1 ? ' (' + list.length + ')' : '');
+        if (btn) btn.disabled = busy;
+    }
+
+    window._jiraAttachPendingRemove = function (key, i) {
+        if (_attUploading[key]) return;
+        (_attPending[key] || []).splice(i, 1);
+        attPendingPaint(key);
+    };
+
     window._jiraUploadAttachment = async function (key) {
-        var fileEl = document.getElementById('jira-attach-file');
-        var file = fileEl && fileEl.files && fileEl.files[0];
-        if (!file) { modalSetStatus('⚠️ ' + T('올릴 파일을 선택해주세요.', 'Choose a file to upload.'), 'err'); return; }
-        modalSetStatus('⏳ ' + T('올리는 중...', 'Uploading...'), '');
+        if (_attUploading[key]) return;
+        var todo = (_attPending[key] || []).slice();
+        if (!todo.length) { modalSetStatus('⚠️ ' + T('올릴 파일을 선택해주세요.', 'Choose files to upload.'), 'err'); return; }
+        // 올리는 동안 다른 이슈로 옮겨 갔으면 그 창의 상태줄·본문은 건드리지 않는다.
+        var say = function (msg, kind) { if (attShownKey() === key) modalSetStatus(msg, kind); };
+        var ok = 0, bad = [];
+        _attUploading[key] = true;
+        attPendingPaint(key);
         try {
-            var fd = new FormData();
-            fd.append('file', file);
-            var d = await fetch(BASE + '/jira/issue/' + encodeURIComponent(key) + '/attachment', {
-                method: 'POST', body: fd
-            }).then(function (r) { return r.json(); });
-            if (!d || d.ok === false) { modalSetStatus('⚠️ ' + esc((d && d.message) || ''), 'err'); return; }
-            // ⚠️⚠️ [2026-11-17 사용자 제보 "필드 저장·첨부 저장 안됨"] 성공 메시지를 먼저 띄우고
-            // 그 다음에 본문을 다시 그리면, 다시 그리기가 body.innerHTML을 통째로 바꾸면서
-            // 방금 띄운 "✅" 메시지가 그 즉시 지워진다(새 #jira-issue-status는 display:none으로
-            // 다시 시작한다) — 사람 눈엔 "아무 반응도 없다"로 보인다. **다시 그린 뒤에** 메시지를
-            // 띄워야 실제로 화면에 남는다(아래 세 함수도 전부 같은 순서로 고쳤다).
-            await window._jiraRenderIssueBody(key);
-            modalSetStatus('✅ ' + T('첨부를 저장했습니다.', 'Attachment saved.'), 'ok');
-        } catch (e) {
-            modalSetStatus('⚠️ ' + esc(String(e && e.message || e)), 'err');
+            for (var i = 0; i < todo.length; i++) {
+                var p = todo[i];
+                say('⏳ ' + T('올리는 중...', 'Uploading...') + ' ' + (i + 1) + '/' + todo.length + ' · ' + esc(p.f.name), '');
+                try {
+                    var fd = new FormData();
+                    fd.append('file', p.f);
+                    var d = await fetch(BASE + '/jira/issue/' + encodeURIComponent(key) + '/attachment', {
+                        method: 'POST', body: fd
+                    }).then(function (r) { return r.json(); });
+                    if (!d || d.ok === false) throw new Error((d && d.message) || T('저장 실패', 'Save failed'));
+                    ok++;
+                    _attPending[key] = (_attPending[key] || []).filter(function (x) { return x !== p; });
+                } catch (e) {
+                    p.err = String(e && e.message || e);
+                    bad.push(p);
+                }
+                attPendingPaint(key);
+            }
+        } finally {
+            delete _attUploading[key];
+        }
+        // ⚠️⚠️ [2026-11-17 사용자 제보 "필드 저장·첨부 저장 안됨"] 성공 메시지를 먼저 띄우고
+        // 그 다음에 본문을 다시 그리면, 다시 그리기가 body.innerHTML을 통째로 바꾸면서
+        // 방금 띄운 "✅" 메시지가 그 즉시 지워진다(새 #jira-issue-status는 display:none으로
+        // 다시 시작한다) — **다시 그린 뒤에** 메시지를 띄운다(아래 세 함수도 전부 같은 순서).
+        if (ok && attShownKey() === key) await window._jiraRenderIssueBody(key);
+        attPendingPaint(key);
+        if (!bad.length) {
+            say('✅ ' + (ok > 1 ? T('첨부 ' + ok + '개를 저장했습니다.', ok + ' attachments saved.') : T('첨부를 저장했습니다.', 'Attachment saved.')), 'ok');
+        } else {
+            say('⚠️ ' + T(ok + '개 저장, ' + bad.length + '개 실패 — 실패한 파일은 목록에 남아 있습니다. ', ok + ' saved, ' + bad.length + ' failed (kept in the list). ')
+                + esc(bad[0].f.name + ': ' + bad[0].err), 'err');
         }
     };
 
