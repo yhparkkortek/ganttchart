@@ -1354,7 +1354,7 @@
             if (P.length < 2 || P.length > 5 || !/비교|차이|둘|각각|vs|견줘|(이랑|랑|하고|와|과)\s/i.test(q)) return r;
             var E = [], seen = {};
             for (var i = 0; i < P.length; i++) { var x = P[i].trim().length >= 2 ? await o.call(this, P[i]) : null;
-                if (!x || !x.entries || x.entries.length !== 1) {      // "LNW 32" — 파일 이름이 그 말로 시작하고 그 뒤에 아무것도 없는 것(LNW_32.0)
+                if (P[i].trim().length >= 2) {      // 이름이 똑같은 파일이 있으면 그게 이긴다 — "LNW 32" 가 STELLAR32 로 잡혔다 — 파일 이름이 그 말로 시작하고 그 뒤에 아무것도 없는 것(LNW_32.0)
                     var nz = function (v) { return String(v || '').toLowerCase().replace(/\.json$/, '').replace(/\.0\b/g, '').replace(/[^a-z0-9가-힣.]+/g, ' ').trim(); }, p0 = nz(P[i]), ix = []; try { ix = (await window._msLoadProjectIndex()) || []; } catch (e) { ix = []; }
                     var ex = ix.filter(function (e) { var f = nz(e.file_name); return f && (p0 === f || p0.indexOf(f + ' ') === 0); }).sort(function (a, b) { return String(b.file_name).length - String(a.file_name).length; });
                     if (ex.length) x = { entries: [ex[0]], more: 0 };
