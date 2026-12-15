@@ -16,6 +16,7 @@
         boxMax: 168, netMax: 130,     // 상자·넷 이름 최대 폭(px)
         fitMin: 0.8, fitMax: 1.2, readK: 0.55,   // 처음 배율 범위 · 이보다 작으면 고를 때 확대
         wholeDepth: 2, maxLinks: 14,  // 전체 연결도: 단계 · 같은 넷을 잇는 점선 수
+        splitMinW: 1200, // 도면 칸 폭이 이보다 넓으면 처음에 좌우 분할, 좁으면 하나만 크게 + 오가기 칩
         schGap: 16, schBase: 2, schRead: 2.5, schGo: 4, schMax: 24, schHit: 0.3   // 회로도 PDF: 쪽 사이 · 밑그림 배율 · 읽히는 배율 · 고를 때 배율 · 최대 · 이 보드 회로도로 보는 부품 비율
     };
     var nat = function (a, b) { return String(a).localeCompare(String(b), 'en', { numeric: true }); };
@@ -293,7 +294,7 @@
     // on: { pick(ref, net), center({ref|net}), expand(길), moved(st) } · keep: 앞 화면 자리 { k, x, y }(없으면 맞춤)
     window._pcbNetMount = function (box, view, on, keep) {
         box.innerHTML = '<div class="ng-under"></div><svg class="ng-svg" xmlns="http://www.w3.org/2000/svg"><style>' + CSS + '</style><g class="ng-vp">' + view.svg + '<g class="ng-lnks"></g></g></svg>';
-        var vp = box.querySelector('.ng-vp'), st = { k: 1, x: 0, y: 0, auto: true }, swallow = false;
+        var vp = box.querySelector('.ng-vp'), st = { k: 1, x: 0, y: 0, auto: true }, swallow = false, api = null;
         var apply = function () { vp.setAttribute('transform', 'translate(' + st.x.toFixed(2) + ' ' + st.y.toFixed(2) + ') scale(' + st.k.toFixed(4) + ')'); if (on.moved) on.moved(st); };
         var kMin = function () { return Math.min(0.3, box.clientWidth / (view.w + 40), box.clientHeight / (view.h + 40)) * 0.7; };
         var fit = function () {
@@ -324,7 +325,7 @@
         var hit = function (ev) { return ev.target.closest && ev.target.closest('[data-ng-exp], [data-ng-open], [data-ng-ref], [data-ng-net]'); };
         box.onclick = function (ev) {
             ev.stopPropagation(); if (swallow) { swallow = false; return; }   // 끈 뒤의 클릭은 고르기가 아니다
-            var e = hit(ev), v; if (!e) return;
+            var e = hit(ev), v; if (!e) return; api.hit = e;
             if ((v = e.getAttribute('data-ng-exp')) != null) on.expand(v);
             else if ((v = e.getAttribute('data-ng-open')) != null) on.center({ net: v });
             else on.pick(e.getAttribute('data-ng-ref') || '', e.getAttribute('data-ng-net') || '');
@@ -337,13 +338,14 @@
         var has = function (e, c) { return e.classList.contains(c); };
         // 고른 부품·넷 밝게(+깜박임) · reveal = 안 보이면 그 자리로
         var mark = function (ref, net, o) {
-            o = o || {}; var lk = vp.querySelector('.ng-lnks'); lk.innerHTML = '';
+            o = o || {}; api.main = null; var lk = vp.querySelector('.ng-lnks'); lk.innerHTML = '';
             [].forEach.call(vp.querySelectorAll('.ng-on'), function (e) { e.classList.remove('ng-on', 'ng-bk'); });
             var er = find('data-ng-ref', ref), es = er.concat(find('data-ng-net', net)); if (!es.length) return 0;
             if (o.blink) void box.offsetWidth;   // 같은 것을 또 눌러도 다시 깜박이게
             es.forEach(function (e) { e.classList.add('ng-on'); if (o.blink) e.classList.add('ng-bk'); });
             var b = box.getBoundingClientRect(), out = function (e) { var r = e.getBoundingClientRect(); return r.right < b.left + 10 || r.left > b.right - 10 || r.bottom < b.top + 10 || r.top > b.bottom - 10; };
-            var main = es.filter(function (e) { return has(e, 'ng-c'); })[0] || er[0] || es.filter(function (e) { return !has(e, 'ng-w') && !out(e); })[0] || es.filter(function (e) { return !has(e, 'ng-w'); })[0] || es[0];
+            var main = es.indexOf(api.hit) >= 0 && !has(api.hit, 'ng-w') ? api.hit : es.filter(function (e) { return has(e, 'ng-c'); })[0] || er[0] || es.filter(function (e) { return !has(e, 'ng-w') && !out(e); })[0] || es.filter(function (e) { return !has(e, 'ng-w'); })[0] || es[0];
+            api.main = main;
             if (o.reveal) {
                 var small = st.k < (view.readK || P.readK);
                 if (small || out(main)) {
@@ -360,7 +362,8 @@
             }
             return es.length;
         };
-        return { view: view, st: st, box: box, fit: fit, zoom: zoom, mark: mark, under: box.querySelector('.ng-under'), has: function (t) { return !!(t.ref ? view.refs[t.ref] : view.nets[t.net]); } };
+        api = { main: null, view: view, st: st, box: box, fit: fit, zoom: zoom, mark: mark, under: box.querySelector('.ng-under'), has: function (t) { return !!(t.ref ? view.refs[t.ref] : view.nets[t.net]); } };
+        return api;
     };
 
     // 📄 회로도 그림 — 흐린 밑그림 한 장을 깔고, 멈추면 보이는 자리만 화면 해상도로 다시 그린다(글자가 2pt 라 통째로는 선명하게 못 굽는다)

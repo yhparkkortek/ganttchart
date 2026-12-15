@@ -195,10 +195,11 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     ok(W._bpNgState().cur.net === 'NET1' && D.querySelectorAll('#bp-ng-body .ng-p').length === 2, '[NET1 가운데로] → 그 넷의 부품 2개');
     D.querySelector('#bp-ng [data-bp-act="ng-back"]').click(); await sleep(200);
     ok(W._bpNgState().cur.ref === 'R1' && W._bpNgState().hist.length === 1 && W._bpNgState().pick.ref === 'R1', '◀ 앞에 보던 부품으로');
-    var ngH = D.getElementById('bp-ng').offsetHeight; D.querySelector('#bp-ng [data-bp-act="ng-size"]').click(); await sleep(250);
-    ok(D.getElementById('bp-ng').offsetHeight > ngH + 10 && /R1/.test(ngT()), '크게 → 칸이 커지고 내용 유지');
-    ok(D.getElementById('bp-stage').clientHeight > 40, '도면도 남아 있음');
-    D.querySelector('#bp-ng [data-bp-act="ng-size"]').click(); await sleep(200);
+    var ngLay = async function (n) { D.querySelector('#bp-ng [data-bp-act="ng-lay"]').click(); await sleep(150); D.querySelector('#pick-dd-pop [data-pick-dd="' + n + '"]').click(); await sleep(300); return D.getElementById('bp-split').getAttribute('data-lay'); };
+    ok(await ngLay(2) === 'v' && /R1/.test(ngT()) && D.getElementById('bp-stage').clientHeight > 40 && D.getElementById('bp-ng').offsetHeight > 60, '배치 ▾ 위아래 → 둘 다 보이고 내용 유지');
+    ok(await ngLay(1) === 'h' && D.getElementById('bp-ng').offsetLeft > 100 && !D.querySelector('.bp-swap'), '배치 ▾ 좌우 → 옆으로, 칩 없음');
+    ok(await ngLay(3) === 'one' && !!D.getElementById('bp-swap-ng') && !!D.getElementById('bp-swap-board'), '배치 ▾ 하나만 크게 → 오가기 칩');
+    await ngLay(0);
     D.querySelector('#bp-ng [data-bp-act="netgraph"]').click(); await sleep(250);
     ok(!D.getElementById('bp-ng'), '✕ 닫기');
     if (D.querySelector('#bp-pcbsel [data-bp-act="pcb-clear"]')) { D.querySelector('#bp-pcbsel [data-bp-act="pcb-clear"]').click(); await sleep(150); }

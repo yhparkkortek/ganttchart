@@ -650,8 +650,8 @@
         ngFollow(sh);
     };
     // 🔗 연결도(js/117) — 도면 아래 칸. 도면·목록·3D 에서 고른 부품(넷)을 따라 바뀌고, 연결도의 부품·넷을 누르면 도면도 따라간다 (2026-12-15 사용자 요청)
-    var NG = { sid: '', cur: null, hist: [], big: false, all: false, view: '', exp: {}, pick: null, depth: 2, m: null, sig: '' };   // view: '' 고른 부품 · 'whole' 전체 · 'sch' 회로도 PDF
-    try { NG.depth = Math.min(3, Math.max(1, +localStorage.getItem('gantt_bomplace_ngdepth') || 2)); } catch (e) { /* 기본 2 */ }
+    var NG = { sid: '', cur: null, hist: [], side: 'board', lay: 'auto', ratio: { h: 50, v: 46 }, all: false, view: '', exp: {}, pick: null, depth: 2, m: null, sig: '' };   // view: '' 고른 부품 · 'whole' 전체 · 'sch' 회로도 PDF
+    try { NG.depth = Math.min(3, Math.max(1, +localStorage.getItem('gantt_bomplace_ngdepth') || 2)); NG.lay = localStorage.getItem('gantt_bomplace_nglay') || 'auto'; Object.assign(NG.ratio, JSON.parse(localStorage.getItem('gantt_bomplace_ngratio') || '{}')); } catch (e) { /* 기본값 */ }
     // 📄 이 보드 자료에 올린 회로도 PDF — 부품 번호가 이 보드와 가장 많이 맞는 것 하나 (2026-12-15 사용자 회로도 PDF)
     var _sch = {}, _schWords = {};   // 보드 자료 열쇠 → { v, pages, name } | { err } | { busy }
     var schPdfs = function () { return (data().sheets || []).filter(function (s) { return s.kind === 'pdf' && s.file; }); };
@@ -683,9 +683,70 @@
     };
     window._bpNgState = function () { return NG; };   // 하네스용
     var ngOk = function (sh) { return !!sh && sh.kind === 'pcb' && !!sh.file && !!window._pcbNetGraphOk && window._pcbNetGraphOk(_pcbInfo[fkey(sh.file)]); };
-    var ngHtml = function (sh) {
-        return ST.ngOpen && ngOk(sh) ? '<div id="bp-ng" class="' + (NG.big ? 'big' : '') + '" style="flex:0 1 ' + (NG.big ? 75 : 46) + '%; min-height:0; display:flex; flex-direction:column; border-top:2px solid var(--ui-cell-line, #cfd8dc); background:#fff;"><div id="bp-ng-hd" style="display:flex; align-items:center; gap:6px; padding:4px 8px; font-size:12px; background:var(--ui-zebra, #f4fafb);"></div><div id="bp-ng-body" style="flex:1; min-height:0; position:relative; overflow:hidden; cursor:grab; touch-action:none;"></div></div>' : '';
+    // 🪟 도면 ↔ 연결도 배치 (2026-12-15 사용자 요청 "왔다 갔다 하는 칩 · 좌우 분할, 둘 다") — h 좌우 · v 위아래 · one 하나만 크게(오가기 칩).
+    //    auto = 칸 폭이 넉넉하면 좌우, 아니면 하나만. one 에서 안 보이는 쪽은 display 가 아니라 visibility 로 숨긴다(스크롤·배율·칸 크기가 그대로 남게).
+    var ngLay = function () { if (NG.lay === 'h' || NG.lay === 'v' || NG.lay === 'one') return NG.lay; var r = document.getElementById('bp-right'); return r && r.clientWidth >= window.PCB_NETGRAPH.splitMinW ? 'h' : 'one'; };
+    var ngWrap = function (stage, sh) {
+        if (!ST.ngOpen || !ngOk(sh)) return stage;
+        var lay = NG._lay = ngLay(), pct = NG.ratio[lay] || 50;
+        return '<div id="bp-split" data-lay="' + lay + '" data-side="' + NG.side + '"><div id="bp-split-a">' + stage
+            + (lay === 'one' ? '<button id="bp-ng-tab" data-bp-act="ng-swap" title="' + _esc(_t('연결도 화면으로', 'To the connections')) + '" style="' + BTN() + '"></button>' : '') + '</div>'
+            + (lay === 'one' ? '' : '<div id="bp-split-bar" title="' + _esc(_t('끌어서 비율 바꾸기 · 두 번 누르면 반반', 'Drag to resize · double-click for half')) + '"></div>')
+            + '<div id="bp-ng"' + (lay === 'one' ? '' : ' style="flex:0 0 ' + pct + '%;"') + '><div id="bp-ng-hd"></div><div id="bp-ng-body"></div></div></div>';
     };
+    var ngBackName = function () { return NG.view === 'sch' ? _t('회로도로', 'To schematic') : NG.view === 'whole' ? _t('전체 연결도로', 'To whole board') : _t('연결도로', 'To connections'); };
+    // 오가기 칩 — 하나만 크게 볼 때, 고른 부품·넷 바로 옆. 연결도 쪽은 이동·확대를 따라가고, 도면 쪽은 그림 안 % 자리라 저절로 따라간다
+    var ngChips = function () {
+        var sp = document.getElementById('bp-split'), one = !!sp && sp.getAttribute('data-lay') === 'one', p = one ? NG.pick : null, sh = activeSheet();
+        var tab = document.getElementById('bp-ng-tab'); if (tab) tab.textContent = ngBackName();
+        [].forEach.call(document.querySelectorAll('.bp-swap'), function (e) { e.remove(); });
+        if (!p) return;
+        var mk = function (txt, tip) { var b = document.createElement('button'); b.className = 'bp-swap'; b.setAttribute('data-bp-act', 'ng-swap'); b.title = tip; b.textContent = txt; return b; }, nm = p.ref || p.net;
+        if (NG.m && NG.m.main) { var c = mk(_t('도면에서 보기', 'Show on board'), _t(nm + ' 을(를) 도면에서 보기', 'Show ' + nm + ' on the board')); c.id = 'bp-swap-ng'; document.getElementById('bp-ng').appendChild(c); ngChipMove(); }
+        var cv = document.getElementById('bp-canvas'), img = cv && cv.querySelector('img.bp-img'); if (!img || !sh) return;
+        if (!img.naturalWidth) { img.addEventListener('load', function () { setTimeout(ngChips, 0); }, { once: true }); return; }
+        var bx = pcbBoxOf(sh, p.ref, p.ref ? '' : p.net); if (!bx) return;
+        var d = mk(ngBackName(), _t(nm + ' 을(를) 연결도에서 보기', 'Show ' + nm + ' in the connections')); d.id = 'bp-swap-board';
+        d.style.left = Math.min(99, bx.x1 / bx.w * 100) + '%'; d.style.top = bx.y0 / bx.h * 100 + '%'; cv.appendChild(d);
+    };
+    var ngChipMove = function () {
+        var c = document.getElementById('bp-swap-ng'), m = NG.m && NG.m.main, bd = document.getElementById('bp-ng-body'); if (!c) return;
+        if (!m || !m.isConnected || !bd) { c.style.display = 'none'; return; }
+        var r = (m.querySelector('rect') || m).getBoundingClientRect(), b = bd.getBoundingClientRect(), top = bd.offsetTop, w = c.offsetWidth || 90;
+        if (r.right < b.left || r.left > b.right || r.bottom < b.top || r.top > b.bottom) { c.style.display = 'none'; return; }
+        c.style.display = '';
+        var cb = m.parentNode && m.parentNode.querySelector && m.parentNode.querySelector(':scope > .ng-c'), cr = cb && cb !== m ? cb.getBoundingClientRect() : null, L = r.left - b.left - w - 22, R = r.right - b.left + 22;
+        var x = cr && r.right <= cr.left + 2 ? (L >= 4 ? L : R) : R + w <= b.width - 4 ? R : L;   // 가운데 부품의 바깥쪽에(넷 이름을 안 가리게) · ＋ 단추는 비켜서
+        if (x < 4) x = Math.max(4, Math.min(b.width - w - 4, r.left - b.left + 8));
+        c.style.left = x + 'px'; c.style.top = top + Math.max(2, Math.min(b.height - 26, r.top - b.top - 3)) + 'px';
+    };
+    var ngSwap = function () {
+        var sp = document.getElementById('bp-split'); if (!sp) return;
+        NG.side = NG.side === 'ng' ? 'board' : 'ng'; sp.setAttribute('data-side', NG.side);
+        var p = NG.pick, sh = activeSheet();
+        if (NG.side === 'ng') { if (p) ngMark({ blink: true, reveal: true }); }
+        else if (p) pcbBlink(sh, p.ref, p.ref ? '' : p.net);
+    };
+    var ngLayPick = function (btn) {
+        if (!window._pickDropdown) return;
+        window._pickDropdown(null, btn, [{ id: 'auto', label: _t('자동', 'Auto'), sub: _t('화면이 넓으면 좌우, 좁으면 하나만', 'side by side when wide') }, { id: 'h', label: _t('좌우', 'Side by side') }, { id: 'v', label: _t('위아래', 'Stacked') }, { id: 'one', label: _t('하나만 크게', 'One at a time'), sub: _t('부품 옆 칩으로 오가기', 'switch with the chip') }], NG.lay, function (x) {
+            NG.lay = x; try { localStorage.setItem('gantt_bomplace_nglay', x); } catch (e) { /* 이번 화면만 */ }
+            NG.side = 'ng'; renderRight();
+        });
+    };
+    // 경계선 끌기
+    var ngBarDown = function (ev) {
+        var sp = document.getElementById('bp-split'), ng = document.getElementById('bp-ng'); if (!sp || !ng) return;
+        ev.preventDefault(); ev.stopPropagation(); sp.classList.add('drag');
+        var lay = sp.getAttribute('data-lay'), r = sp.getBoundingClientRect(), mv = function (e) {
+            var v = lay === 'h' ? (r.right - e.clientX) / r.width : (r.bottom - e.clientY) / r.height;
+            NG.ratio[lay] = Math.round(Math.max(20, Math.min(80, v * 100)) * 10) / 10; ng.style.flexBasis = NG.ratio[lay] + '%';
+        }, up = function () {
+            document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); sp.classList.remove('drag'); ngRatioSave();
+        };
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+    };
+    var ngRatioSave = function () { applyFit(); try { localStorage.setItem('gantt_bomplace_ngratio', JSON.stringify(NG.ratio)); } catch (e) { /* 이번 화면만 */ } };
     var ngPaint = function (sh) {
         var hd = document.getElementById('bp-ng-hd'), bd = document.getElementById('bp-ng-body'); if (!hd || !bd || !ngOk(sh)) return;
         var info = _pcbInfo[fkey(sh.file)], byRef = {}, nRef = 0, mt = refMatch(sh), c = NG.cur;
@@ -710,7 +771,9 @@
             + tb('ng-whole', _t('전체', 'Whole'), _t('보드의 모든 부품·넷을 한 장으로 (다시 누르면 고른 부품으로)', 'Every part and net on one sheet'), NG.view === 'whole')
             + tb('ng-sch', _t('회로도', 'Schematic'), _t('이 보드 자료에 올린 회로도 PDF 에서 부품·넷을 서로 찾아 봅니다 (다시 누르면 고른 부품으로)', 'Cross-probe the schematic PDF'), NG.view === 'sch')
             + (v ? tb('ng-fit', _t('맞춤', 'Fit'), _t('칸에 맞추기 · 끌기 = 이동, 휠 = 확대·축소, 누르기 = 강조, 두 번 누르기 = 가운데로', 'Fit · drag = pan, wheel = zoom, click = highlight, double-click = centre')) : '')
-            + '<button data-bp-act="ng-size" title="' + _esc(_t('연결도 칸 크게/작게', 'Larger/smaller')) + '" style="' + BTN() + '">' + (NG.big ? '▾' : '▴') + '</button><button data-bp-act="netgraph" title="' + _esc(_t('연결도 닫기', 'Close')) + '" style="' + BTN() + '">✕</button>';
+            + tb('ng-lay', _t({ auto: '배치 자동', h: '좌우', v: '위아래', one: '하나만' }[NG.lay] || '배치', { auto: 'Layout', h: 'Side', v: 'Stacked', one: 'Single' }[NG.lay] || 'Layout') + ' ▾', _t('도면과 연결도를 어떻게 놓을지', 'Board / connections layout'))
+            + (NG._lay === 'one' ? tb('ng-swap', _t('도면으로', 'To board'), _t('도면 화면으로', 'Show the board')) : '')
+            + '<button data-bp-act="netgraph" title="' + _esc(_t('연결도 닫기', 'Close')) + '" style="' + BTN() + '">✕</button>';
         hd.innerHTML = h;
         if (v) {
             // 같은 것을 다시 그릴 땐(창 다시 그리기·＋ 펼치기) 사람이 옮겨 둔 자리를 지킨다 — 가운데 상자를 기준으로
@@ -720,7 +783,7 @@
                 pick: function (r, n) { NG._from = true; try { pcbShow(activeSheet(), r, n); } finally { NG._from = false; } ngMark({ blink: true }); },
                 center: ngCenter,
                 expand: function (p) { if (NG.exp[p]) delete NG.exp[p]; else NG.exp[p] = true; ngPaint(activeSheet()); },
-                moved: function () { if (paint) paint(); }
+                moved: function () { if (paint) paint(); ngChipMove(); }
             }, keep);
             if (NG.view === 'sch') { paint = window._pcbSchPaint(NG.m, sc.pages); paint(); }
         } else {
@@ -732,7 +795,7 @@
     // 🔦 지금 고른 부품·넷을 연결도에서 밝게 · 머리 줄에 '가운데로' 단추
     var ngMark = function (o) {
         var p = NG.pick, sp = document.getElementById('bp-ng-pick'), c = NG.cur, n = NG.m ? NG.m.mark(p ? p.ref || '' : '', p ? p.net || '' : '', o || {}) : 0;
-        if (!sp) return;
+        ngChips(); if (!sp) return;
         var nm = p && (p.ref || p.net), same = !NG.view && c && p && (p.ref ? c.ref === p.ref : c.net === p.net);
         sp.innerHTML = nm && !same ? (NG.m && NG.view === 'sch' && !n ? '<span style="color:#b26a00;">' + _esc(_t(nm + ' — 회로도에서 못 찾음', nm + ' — not on schematic')) + '</span> ' : '')
             + '<button data-bp-act="ng-center" title="' + _esc(_t('고른 것을 가운데에 놓고 연결도를 그립니다 (두 번 누르기와 같음)', 'Draw with the selection in the centre')) + '" style="' + BTN() + '">' + _esc(NG.view === 'sch' ? _t(nm + ' 연결도', nm + ' connections') : _t(nm + ' 가운데로', 'Centre ' + nm)) + '</button>' : '';
@@ -751,7 +814,7 @@
         if (_ngRO) { _ngRO.disconnect(); _ngRO = null; }
         var bd = document.getElementById('bp-ng-body'); if (!bd || !window.ResizeObserver) return;
         _ngW = bd.clientWidth + bd.clientHeight;
-        _ngRO = new ResizeObserver(function () { var w = bd.clientWidth + bd.clientHeight; if (!bd.clientWidth || Math.abs(w - _ngW) < 4) return; _ngW = w; if (NG.m && NG.m.st.auto) NG.m.fit(); });
+        _ngRO = new ResizeObserver(function () { var w = bd.clientWidth + bd.clientHeight; if (!bd.clientWidth || Math.abs(w - _ngW) < 4) return; _ngW = w; if (NG.m && NG.m.st.auto) NG.m.fit(); else ngChipMove(); if (NG.lay === 'auto' && ngLay() !== NG._lay) setTimeout(function () { if (ST.ngOpen && NG.lay === 'auto' && ngLay() !== NG._lay) renderRight(); }, 60); });
         _ngRO.observe(bd);
     };
     // 고른 것이 바뀌면 따라간다 — 선택을 풀어도 보던 연결도는 남긴다
@@ -766,7 +829,7 @@
         var bd = document.getElementById('bp-ng-body'), live = !!(NG.m && bd && bd.contains(NG.m.under)), key = function (p) { return p ? (p.ref || '') + '|' + (p.net || '') : ''; };
         var pk = nx ? { ref: nx.ref || '', net: s ? s.net || '' : '' } : null, fresh = NG._again || key(pk) !== key(NG.pick); NG._again = false;
         NG.pick = pk;
-        if (nx && !NG.view && !(NG.cur && key(NG.cur) === key(nx)) && !(live && NG.m.has(nx))) { if (NG.cur) ngPush(); NG.cur = nx; NG.all = false; NG.exp = {}; live = false; }
+        if (nx && !NG.view && (fresh || !NG.cur) && !(NG.cur && key(NG.cur) === key(nx)) && !(live && NG.m.has(nx))) { if (NG.cur) ngPush(); NG.cur = nx; NG.all = false; NG.exp = {}; live = false; }
         if (!live) ngPaint(sh);
         if (!live || fresh) ngMark(fresh && pk && !NG._from ? { blink: true, reveal: true } : {});
     };
@@ -809,24 +872,34 @@
         if (pt && img && st && G && G.g) {
             var g = G.g, cc = imgClient(img, (pt.x - g.minX) / g.w, (g.minY + g.h - pt.y) / g.h), sr = st.getBoundingClientRect();
             st.scrollLeft += cc.x - (sr.left + st.clientWidth / 2); st.scrollTop += cc.y - (sr.top + st.clientHeight / 2);
-            pcbBlink(sh, ref, net, pt);
+            pcbBlink(sh, ref, net);
         }
     };
     // 🔦 도면에서 고른 부품(테두리)·넷(핀마다 동그라미)을 잠깐 깜박인다 — 연결도·회로도·찾기에서 고르면 도면 어디인지 바로 보이게
-    var pcbBlink = function (sh, ref, net, pt) {
-        var cv = document.getElementById('bp-canvas'), img = cv && cv.querySelector('img.bp-img'), info = _pcbInfo[fkey(sh.file)], G = _geo[fkey(sh.file)]; if (!img || !info || !G || !G.g) return;
-        var clear = function () { [].forEach.call(document.querySelectorAll('.bp-pcbbk'), function (e) { e.remove(); }); }; clear(); clearTimeout(NG._bk);
-        var g = G.g, cr = cv.getBoundingClientRect(), at = function (p) { var c = imgClient(img, (p.x - g.minX) / g.w, (g.minY + g.h - p.y) / g.h); return [c.x - cr.left, c.y - cr.top]; };
-        var ring = function (x0, y0, x1, y1, rd) { var e = document.createElement('div'); e.className = 'bp-pcbbk'; e.style.cssText = 'left:' + (x0 / cr.width * 100) + '%;top:' + (y0 / cr.height * 100) + '%;width:' + ((x1 - x0) / cr.width * 100) + '%;height:' + ((y1 - y0) / cr.height * 100) + '%;border-radius:' + rd; cv.appendChild(e); };
-        var pins = [];
+    var pcbPins = function (sh, ref, net) {   // 화면 px(그림 상자 기준) 핀 자리들 — 핀 좌표가 없으면 부품 가운데 하나
+        var cv = document.getElementById('bp-canvas'), img = cv && cv.querySelector('img.bp-img'), info = sh && sh.file && _pcbInfo[fkey(sh.file)], G = sh && sh.file && _geo[fkey(sh.file)]; if (!img || !info || !G || !G.g) return null;
+        var g = G.g, cr = cv.getBoundingClientRect(), at = function (p) { var c = imgClient(img, (p.x - g.minX) / g.w, (g.minY + g.h - p.y) / g.h); return [c.x - cr.left, c.y - cr.top]; }, pt = ref && info.parts ? info.parts[ref] : null, pins = [];
+        if (ref) { var pp = pt && pt.pins || {}; Object.keys(pp).forEach(function (k) { if (pp[k] && pp[k].x != null) pins.push(at(pp[k])); }); if (!pins.length && pt && pt.x != null) pins = [at(pt)]; }
+        else {
+            ((info.nets && info.nets[net] || {}).pins || []).slice(0, 80).forEach(function (q) { var i = q.indexOf('.'), p = ((info.parts || {})[q.slice(0, i)] || {}).pins, z = p && p[q.slice(i + 1)]; if (z && z.x != null) pins.push(at(z)); });
+            if (!pins.length) { var hh = (info.hits || []).filter(function (h2) { return h2.p.net === net && (h2.p.x != null || h2.p.pts); })[0]; if (hh) pins = [at(hh.p.x != null ? hh.p : { x: hh.p.pts[0][0], y: hh.p.pts[0][1] })]; }
+        }
+        return cr.width && cr.height ? { pins: pins, w: cr.width, h: cr.height, cv: cv } : null;
+    };
+    var pcbBoxOf = function (sh, ref, net) {   // 칩을 놓을 테두리 — 넷이면 지금 화면에 보이는 핀 하나
+        var q = pcbPins(sh, ref, net); if (!q || !q.pins.length) return null;
+        var ps = q.pins; if (!ref) { var sr = document.getElementById('bp-stage').getBoundingClientRect(), cr = q.cv.getBoundingClientRect(); ps = [ps.filter(function (p) { var x = p[0] + cr.left, y = p[1] + cr.top; return x > sr.left + 10 && x < sr.right - 110 && y > sr.top + 10 && y < sr.bottom - 30; })[0] || ps[0]]; }
+        var xs = ps.map(function (p) { return p[0]; }), ys = ps.map(function (p) { return p[1]; });
+        return { x0: Math.min.apply(null, xs) - 9, x1: Math.max.apply(null, xs) + 9, y0: Math.min.apply(null, ys) - 9, y1: Math.max.apply(null, ys) + 9, w: q.w, h: q.h };
+    };
+    var pcbBlink = function (sh, ref, net) {
+        var q0 = pcbPins(sh, ref, net); if (!q0 || !q0.pins.length) return;
+        var cv = q0.cv, pins = q0.pins, clear = function () { [].forEach.call(document.querySelectorAll('.bp-pcbbk'), function (e) { e.remove(); }); }; clear(); clearTimeout(NG._bk);
+        var ring = function (x0, y0, x1, y1, rd) { var e = document.createElement('div'); e.className = 'bp-pcbbk'; e.style.cssText = 'left:' + (x0 / q0.w * 100) + '%;top:' + (y0 / q0.h * 100) + '%;width:' + ((x1 - x0) / q0.w * 100) + '%;height:' + ((y1 - y0) / q0.h * 100) + '%;border-radius:' + rd; cv.appendChild(e); };
         if (ref) {
-            var pp = pt.pins || {}; Object.keys(pp).forEach(function (k) { if (pp[k] && pp[k].x != null) pins.push(at(pp[k])); });
-            if (!pins.length) pins = [at(pt)];
             var xs = pins.map(function (p) { return p[0]; }), ys = pins.map(function (p) { return p[1]; }), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys), px = Math.max(9, (26 - (x1 - x0)) / 2), py = Math.max(9, (26 - (y1 - y0)) / 2);
             ring(x0 - px, y0 - py, x1 + px, y1 + py, '6px');
         } else {
-            ((info.nets[net] || {}).pins || []).slice(0, 80).forEach(function (q) { var i = q.indexOf('.'), p = ((info.parts || {})[q.slice(0, i)] || {}).pins, z = p && p[q.slice(i + 1)]; if (z && z.x != null) pins.push(at(z)); });
-            if (!pins.length) pins = [at(pt)];
             pins.forEach(function (p) { ring(p[0] - 10, p[1] - 10, p[0] + 10, p[1] + 10, '50%'); });
         }
         NG._bk = setTimeout(clear, 2400);
@@ -1645,7 +1718,12 @@
             '#bp-meas .bm-lbl.live{background:#495057;}',
             '#bp-meas .bm-lbl a{pointer-events:auto;cursor:pointer;margin-left:6px;padding:0 3px;border-radius:3px;color:#fff;opacity:.75;text-decoration:none;}',
             '#bp-meas .bm-lbl a:hover{opacity:1;background:#c92a2a;}',
-            '#bp-stage:has(~ #bp-ng){min-height:130px !important;} #bp-stage:has(~ #bp-ng.big){min-height:60px !important;}', '#bp-stage{cursor:grab;display:flex;flex-direction:column;}', '#bp-stage>#bp-canvas{margin:auto;flex:none;}',   // 작으면 가운데(확대해도 커서 자리 고정), 크면 스크롤 '#bp-stage.bp-panning,#bp-stage.bp-panning *{cursor:grabbing !important;}',
+            '#bp-split{flex:1;min-height:0;min-width:0;display:flex;position:relative;}#bp-split[data-lay="v"]{flex-direction:column;}#bp-split-a{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;}#bp-split #bp-stage{min-height:60px !important;}',
+            '#bp-ng{min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;background:#fff;overflow:hidden;}#bp-ng-hd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 8px;font-size:12px;background:var(--ui-zebra,#f4fafb);}#bp-ng-body{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none;}',
+            '#bp-split-bar{flex:0 0 7px;background:var(--ui-cell-line,#cfd8dc);cursor:col-resize;z-index:6;}#bp-split[data-lay="v"]>#bp-split-bar{cursor:row-resize;}#bp-split-bar:hover,#bp-split.drag>#bp-split-bar{background:var(--ui-accent,#00707d);}',
+            '#bp-split[data-lay="one"]>#bp-split-a,#bp-split[data-lay="one"]>#bp-ng{position:absolute;left:0;top:0;right:0;bottom:0;}#bp-split[data-lay="one"][data-side="ng"]>#bp-split-a,#bp-split[data-lay="one"][data-side="board"]>#bp-ng{visibility:hidden;pointer-events:none;}',
+            '#bp-ng-tab{position:absolute;right:16px;top:8px;z-index:7;box-shadow:0 1px 5px rgba(0,0,0,.35);}.bp-swap{position:absolute;z-index:8;height:22px;padding:0 9px;border:1px solid #fff;border-radius:11px;background:#e8590c;color:#fff;font:600 11px/20px inherit;font-size:11px;font-weight:600;white-space:nowrap;cursor:pointer;box-shadow:0 1px 5px rgba(0,0,0,.4);}.bp-swap:hover{background:#c2410c;}#bp-swap-board{margin:-2px 0 0 8px;}',
+            '#bp-stage{cursor:grab;display:flex;flex-direction:column;}', '#bp-stage>#bp-canvas{margin:auto;flex:none;}',   // 작으면 가운데(확대해도 커서 자리 고정), 크면 스크롤 '#bp-stage.bp-panning,#bp-stage.bp-panning *{cursor:grabbing !important;}',
             '.bp-pcbbk{position:absolute;pointer-events:none;z-index:4;border:3px solid #ff922b;box-shadow:0 0 0 2px #fff,0 0 10px 3px #ff922b;box-sizing:border-box;animation:bp-pcbbk .45s ease-in-out 5 both;}', '@keyframes bp-pcbbk{50%{opacity:.1;}}',
             '#bp-canvas img.bp-img{display:block;width:100%;user-select:none;-webkit-user-drag:none;}',
             '#bp-canvas.armed img.bp-img{cursor:crosshair;}',
@@ -2384,7 +2462,7 @@
         var keep = stg && !shNew ? (oldIm && !oldIm.naturalWidth ? ST._keepPend : [stg.scrollLeft, stg.scrollTop]) : null;
         ST._keepPend = keep;
         if (!keep) ST._boardFit = null;
-        el.innerHTML = toolbarHtml(d, sh) + stageHtml(d, sh) + ngHtml(sh);
+        el.innerHTML = toolbarHtml(d, sh) + ngWrap(stageHtml(d, sh), sh);
         var slot = document.getElementById('bp-3d-slot');
         if (slot && sh) {
             if (window._bp3dAttach) window._bp3dAttach(slot, sh);
@@ -3085,6 +3163,8 @@
         document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', onUp);
     };
     var wireView = function (box) {
+        box.addEventListener('mousedown', function (ev) { if (ev.target.id === 'bp-split-bar' && ev.button === 0) ngBarDown(ev); }, true);
+        box.addEventListener('dblclick', function (ev) { if (ev.target.id !== 'bp-split-bar') return; NG.ratio[NG._lay] = 50; document.getElementById('bp-ng').style.flexBasis = '50%'; ngRatioSave(); });
         box.addEventListener('mousemove', measMove);
         box.addEventListener('input', function (ev) { if (ev.target.id === 'bp-find-in') findRun(ev.target.value); });
         box.addEventListener('keydown', function (ev) { if (ev.target.id === 'bp-pcb-q' && ev.key === 'Enter') { ev.preventDefault(); pcbFind(ev.target.value); } else if (ev.key === 'Escape' && pcbSel && ev.target.id !== 'bp-find-in') { pcbSel = null; pcbRefresh(activeSheet()); } });
@@ -3315,8 +3395,9 @@
         if (a === 'part-sap') { partSapBom(); return; }
         if (a === 'pcb-clear') { pcbSel = null; pcbRefresh(activeSheet()); return; }
         if (a === 'pcb-autopin') { pcbAutoPin(); return; }
-        if (a === 'netgraph') { ST.ngOpen = !ST.ngOpen; renderRight(); return; }
-        if (a === 'ng-size') { NG.big = !NG.big; renderRight(); return; }
+        if (a === 'netgraph') { ST.ngOpen = !ST.ngOpen; NG.side = pcbSel || NG.cur ? 'ng' : 'board'; renderRight(); return; }   // 아직 고른 게 없으면 도면부터(하나만 크게일 때)
+        if (a === 'ng-swap') { ngSwap(); return; }
+        if (a === 'ng-lay') { if (_actEl) ngLayPick(_actEl); return; }
         if (a === 'ng-all') { NG.all = true; ngPaint(activeSheet()); return; }
         if (a === 'ng-back') {
             var pv = NG.hist.pop(), shB = activeSheet(); if (!pv) return;
@@ -3328,9 +3409,9 @@
         if (a === 'ng-center') { var pc = NG.pick; if (pc) ngCenter(pc.ref ? { ref: pc.ref } : { net: pc.net }); return; }
         if (a === 'ng-depth') { NG.depth = NG.depth % 3 + 1; NG.sig = ''; try { localStorage.setItem('gantt_bomplace_ngdepth', String(NG.depth)); } catch (e) { /* 이번 화면만 */ } ngPaint(activeSheet()); return; }
         if (a === 'ng-whole' || a === 'ng-sch') {
-            var vw = a === 'ng-sch' ? 'sch' : 'whole', off = NG.view === vw, had = NG.view; NG.view = off ? '' : vw; NG.exp = {};
+            var vw = a === 'ng-sch' ? 'sch' : 'whole', off = NG.view === vw; NG.view = off ? '' : vw; NG.exp = {};
             if (off && NG.pick) NG.cur = NG.pick.ref ? { ref: NG.pick.ref } : { net: NG.pick.net };
-            if (!off && !had && !NG.big) { NG.big = true; renderRight(); } else ngPaint(activeSheet());   // 한 장짜리는 칸을 크게
+            ngPaint(activeSheet());
             if (NG.pick) ngMark({ blink: true, reveal: vw === 'sch' && !off });
             return;
         }

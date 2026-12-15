@@ -38,7 +38,26 @@ try {
     const at = (sel) => ev(`(function(){var b=$('#bp-ng-body').getBoundingClientRect(); for (var e of $$(${JSON.stringify(sel)})) { var q=(e.matches('g')&&e.querySelector('rect')||e).getBoundingClientRect(),x=q.left+q.width/2,y=q.top+Math.min(q.height/2,8); if (x>b.left+4&&x<b.right-4&&y>b.top+4&&y<b.bottom-4) { var h=D.elementFromPoint(x,y); if (h&&(e.contains(h))) return {x,y,ref:e.getAttribute('data-ng-ref'),net:e.getAttribute('data-ng-net')}; } } return null;})()`);
     const st = () => ev('(function(){var s=W._bpNgState().m.st; return {k:s.k,x:s.x,y:s.y};})()'), cur = () => ev("(W._bpNgState().cur||{}).ref||(W._bpNgState().cur||{}).net"), btn = async (a) => { await ev(`$('#bp-ng [data-bp-act="${a}"]').click()`); await sleep(350); };
     const on = (sel) => ev(`$$('#bp-ng-body ${sel}').length`);
-    await shot('1-part');
+    // 🪟 배치 — 좌우 분할 · 경계선 끌기 · 하나만 크게 + 오가기 칩
+    const lay = async (n) => { await btn('ng-lay'); await ev(`$('#pick-dd-pop [data-pick-dd="${n}"]').click()`); await sleep(500); return ev("$('#bp-split').dataset.lay"); };
+    const rect = (s) => ev(`(function(){var e=$('${s}'); if(!e) return null; var r=e.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,l:r.left,r:r.right,t:r.top,b:r.bottom,w:r.width,h:r.height,vis:getComputedStyle(e).visibility==='visible'&&r.width>0};})()`);
+    const inBox = (a, b) => a && b && a.vis && a.l >= b.l - 1 && a.r <= b.r + 1 && a.t >= b.t - 1 && a.b <= b.b + 1;
+    const autoLay = await ev("[$('#bp-split').dataset.lay,$('#bp-right').clientWidth].join()"); ok(autoLay === (+autoLay.split(',')[1] >= 1200 ? 'h,' : 'one,') + autoLay.split(',')[1], '처음 배치는 폭에 맞춰: ' + autoLay);
+    ok(await lay(3) === 'one' && (await rect('#bp-ng')).vis && !(await rect('#bp-split-a')).vis, '하나만 크게 → 연결도만 보임');
+    const pA = await at('.ng-p'); await click(pA); let cp = await rect('#bp-swap-ng');
+    ok(inBox(cp, await rect('#bp-ng-body')) && Math.abs(cp.y - pA.y) < 12, `연결도에서 누른 ${pA.ref} 옆에 [도면에서 보기] 칩`); await shot('7-chip-ng');
+    const v0 = await st(); await click(cp); let bp = await rect('#bp-swap-board');
+    ok((await rect('#bp-split-a')).vis && !(await rect('#bp-ng')).vis && inBox(bp, await rect('#bp-stage')) && await ev("$$('.bp-pcbbk').length") >= 1, '칩 누르기 → 도면으로, 그 부품 깜박임 + 옆에 [연결도로] 칩'); await shot('8-chip-board');
+    const zz = await ev("$('#bp-canvas').style.width"); await click(bp); const v1 = await st();
+    ok((await rect('#bp-ng')).vis && v1.k === v0.k && v1.x === v0.x && v1.y === v0.y && await on('.ng-p.ng-on') >= 1, '[연결도로] → 보던 자리·배율 그대로 돌아옴');
+    await click(await rect('#bp-swap-ng')); ok(await ev("$('#bp-canvas').style.width") === zz, '도면도 보던 배율 그대로'); await click(await rect('#bp-ng-tab')); ok((await rect('#bp-ng')).vis, '도면 오른쪽 위 단추로도 돌아옴');
+    const cb = await rect('#bp-swap-ng'), q1 = { x: cb.l - 40, y: cb.b + 60 }; await mouse('mousePressed', q1.x, q1.y); await mouse('mouseMoved', q1.x + 10, q1.y); await mouse('mouseMoved', q1.x + 40, q1.y + 20); await mouse('mouseReleased', q1.x + 40, q1.y + 20); await sleep(150);
+    const cc = await rect('#bp-swap-ng'); ok(Math.abs(cc.l - cb.l - 40) < 2 && Math.abs(cc.t - cb.t - 20) < 2, '끌어서 옮기면 칩도 따라옴');
+    const ce = await cur(); ok(await lay(1) === 'h' && await cur() === ce && ce === REF, '좌우 분할 — 가운데 부품은 그대로 ' + ce); const bar = await rect('#bp-split-bar'), g0 = await rect('#bp-ng');
+    ok(g0.l > (await rect('#bp-split-a')).l + 100 && Math.abs(g0.t - (await rect('#bp-split-a')).t) < 2 && await ev("$$('.bp-swap').length") === 0, '도면 왼쪽 · 연결도 오른쪽, 칩 없음');
+    await mouse('mousePressed', bar.x, bar.y); await mouse('mouseMoved', bar.x - 50, bar.y); await mouse('mouseMoved', bar.x - 100, bar.y); await mouse('mouseReleased', bar.x - 100, bar.y); await sleep(400);
+    ok(Math.abs((await rect('#bp-ng')).w - g0.w - 100) < 6, '경계선 끌기 → 비율 바뀜'); await click(await rect('#bp-split-bar'), 2); ok(Math.abs((await rect('#bp-ng')).w - (await rect('#bp-split')).w / 2) < 3, '경계선 두 번 누르기 → 반반');
+    await btn('ng-fit'); await shot('1-part');
     // 빈 폭이 줄었나 — 그림이 칸에 맞춰지고 2단계 부품이 나온다
     ok(await ev("W._bpNgState().depth===2 && W._bpNgState().m.st.k>=0.8"), '처음 배율 0.8 이상 · 앞뒤 2단계');
     // ① 끌어서 이동 — 그 뒤 클릭이 고르기로 새지 않는다
