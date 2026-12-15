@@ -770,3 +770,6 @@ AI 매칭(`_msBuildProjectMatchSection` → `_msResolveAiProjectMatch`)을 js/61
 - 메일의 `502474, 502473` 은 502574·502573 의 오타였다 → `npIsTypoOf`(js/74): 같은 메일에 아는 번호가 있고 한 자리만, **끝자리가 아닌** 자리에서 다르면 제안하지 않는다.
 - 색인은 프로젝트를 저장할 때 갱신되므로 기존 것은 `python -X utf8 tools/backfill-index-meta.py --apply` 로 보충(더하기만·백업·재확인).
 - 검증 `node tests/project-index-multimodel.test.js` 13/13 · `tests/rejudge-new-project.html` 10/10 · 실제 대기 카드 300장 전후 비교 — 제안 한 줄만 사라지고 기존 판정 변화 0.
+- 📒 **(같은 날 2차 "나머지 제안도 맞는지") 남은 제안 세 줄(번호 12개)도 전부 기존 제품이었다** — 색상·VINA 이관 같은 파생 PN 이라 프로젝트 색인엔 없고 Project list 엔 있다.
+  → `npKnownTokens` 가 Project list(`_plData.rows`)도 본다: 목록에 있고 **같은 고객사에 그 CABINET(제품군) 이름의 프로젝트가 이미 있을 때만** 아는 번호.
+  목록에만 있고 프로젝트가 없으면 그대로 제안한다(정말 만들어야 할 수 있다). 실제 대기 카드로 네 사람 모두 제안 0줄 확인, `tests/rejudge-new-project.html` 13/13.

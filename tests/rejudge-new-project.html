@@ -70,6 +70,12 @@ window.fetch = async function (u, init) {
         ok(clue('LNW 502574 / LNW 502573 / LNW 502572') === '', '요약에 있는 PN 은 제안 안 함: ' + clue('LNW 502574 / LNW 502573 / LNW 502572'));
         ok(clue('LNW 502574 LNW 502573 · i. 502474, 502473 ii. 502572') === '', '아는 번호의 오타(502474·502473)도 제안 안 함: ' + clue('LNW 502574 LNW 502573 · i. 502474, 502473 ii. 502572'));
         ok(clue('LNW 502574 다음 모델 502575') === '502575', '끝자리만 다른 이웃 번호는 새 제품일 수 있어 제안: ' + clue('LNW 502574 다음 모델 502575'));
+        window._plData = { rows: [{ ktkPn: '502270', customer: 'LNW', cabinet: 'KASCADA43' }, { ktkPn: '502999', customer: 'LNW', cabinet: 'NEWCAB' }, { ktkPn: '502888', customer: 'ZITRO', cabinet: 'STELLAR32' }, { ktkPn: '502777', customer: 'LNW', cabinet: '' }] };
+        var C2 = C.concat([{ drive_file_id: 'f2', file_name: 'LNW_KASCADA43 TPR_23.8.json', model: 'KASCADA43 TPR', customer: 'LNW>KASCADA43 TPR', keywords: [] }]);
+        ok(clue('LNW 502270', C2) === '', '제품 목록에 있고 그 제품군 프로젝트도 있으면 제안 안 함: ' + clue('LNW 502270', C2));
+        ok(clue('LNW 502270', C) === '502270', '목록엔 있지만 프로젝트가 없으면 제안: ' + clue('LNW 502270', C));
+        ok(clue('LNW 502999', C2) === '502999' && clue('LNW 502888', C2) === '502888' && clue('LNW 502777', C2) === '502777', '제품군이 다르거나 고객사가 다르거나 비었으면 제안');
+        window._plData = null;
         ok(clue('LNW 502474 견적') === '502474', '아는 번호가 같이 없으면 오타로 안 봄: ' + clue('LNW 502474 견적'));
     } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
     if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);

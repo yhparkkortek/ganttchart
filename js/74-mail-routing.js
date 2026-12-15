@@ -1683,6 +1683,20 @@
         var hay = ' ' + cands.map(function (c) { return [c.model, c.customer, c.file_name].concat(c.keywords || []).join(' '); }).join(' ').toLowerCase().replace(/[^0-9a-z가-힣]+/g, ' ') + ' ';
         var codes = {};
         cands.forEach(function (c) { (c.keywords || []).concat(c.modelCodes || []).forEach(function (k) { (String(k).match(/\d{6}/g) || []).forEach(function (x) { codes[x] = 1; }); }); });
+        // 📒 [2026-12-15 사용자 요청 "나머지 제안도 맞는지"] 제안 셋이 전부 Project list 에 있는 기존 제품의 파생(색상·VINA 이관)이었다.
+        //    제품 목록(js/55)에 있고 **같은 고객사에 그 CABINET(제품군) 이름의 프로젝트가 이미 있으면** 아는 번호로 본다.
+        //    목록에만 있고 프로젝트가 없으면 그대로 제안한다 — 그건 정말 만들어야 할 프로젝트일 수 있다.
+        try {
+            var sp = function (x) { return ' ' + String(x || '').toLowerCase().replace(/[^0-9a-z가-힣]+/g, ' ').trim() + ' '; };
+            var ph = cands.map(function (c) { return { root: customerRoot(c.customer), hay: sp([c.model, c.customer, c.file_name].join(' ')) }; });
+            ((window._plData && window._plData.rows) || []).forEach(function (r) {
+                var ws = sp(r && r.cabinet).trim(), root = customerRoot(r && r.customer);
+                if (!ws || !root) return;
+                var words = ws.split(' ');
+                if (!ph.some(function (p) { return p.root === root && words.every(function (w) { return p.hay.indexOf(' ' + w + ' ') !== -1; }); })) return;
+                (String(r.ktkPn || '').match(/\d{6}/g) || []).forEach(function (x) { codes[x] = 1; });
+            });
+        } catch (e) { /* 제품 목록이 아직 없으면 색인만으로 */ }
         return { hay: hay, codes: codes };
     }
     /** ✏️ [2026-12-15 실측 — '502474, 502473'(실은 502574·502573)이 새 프로젝트로 제안됐다] 아는 번호의 오타인가.
