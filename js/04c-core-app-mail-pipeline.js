@@ -2090,9 +2090,18 @@
     };
 
     // 탭 바 렌더링
+    // 🖱️ [2026-12-15 사용자 요청] 프로젝트 시트 탭을 마우스로 끌어 순서 바꾸기 — 끌기는 공용 _ddReorder(js/19b), 여기선 순서만 반영한다.
+    //    field 로 고른 값(key·fileId)의 목록 순서대로 세운다. 목록에 없는 시트는 뒤에 원래 순서로 남는다(빠뜨리지 않는다).
+    //    새로고침 뒤에도 같은 순서: js/106 이 fileId 순서를 기억했다가 이 함수로 되돌린다.
+    window._reorderSheets = function(order, field) {
+        const pos = function(s) { const i = order.indexOf(s[field]); return i < 0 ? order.length : i; };
+        window._sheets.sort(function(a, b) { return pos(a) - pos(b); });
+        window.renderSheetTabsBar();
+    };
     window.renderSheetTabsBar = function() {
         const bar = document.getElementById('sheet-tabs-bar');
         if (!bar) return;
+        if (window._sheetTabDragging) return;   // 끄는 중에 다시 그리면 잡고 있던 탭이 사라진다 — 놓을 때 다시 그린다
         const count = window._sheets.length;
         // 💡 [UI 수정] 예전엔 시트가 2개 이상일 때만(count > 1) 탭 바를 보여줘서, 프로젝트가 딱 하나만
         //    열려 있을 땐 지금 무슨 파일을 열어둔 건지 탭으로 확인할 방법이 없었다. 1개만 열려 있어도
@@ -2137,7 +2146,7 @@
             const border = _cpHexFor('hoverBg', sheetThemeHex);
             const hoverBg = active ? _cpHexFor('zebraB', sheetThemeHex) : _cpHexFor('bg', sheetThemeHex);
             const hoverBorder = _cpHexFor('hoverBorder', sheetThemeHex);
-            return `<div onclick="window.switchToSheetWithSave('${s.key}')"
+            return `<div data-sheet-key="${s.key}" onclick="window.switchToSheetWithSave('${s.key}')"
                 title="${escapeHtml(label)}"
                 onmouseover="this.style.background='${hoverBg}'; this.style.borderColor='${hoverBorder}';"
                 onmouseout="this.style.background='${bg}'; this.style.borderColor='${border}';"
@@ -2154,6 +2163,11 @@
                 onmouseover="this.style.background='${_cpHex('bg')}';"
                 onmouseout="this.style.background='transparent';"
                 style="display:flex; align-items:center; justify-content:center; width:28px; flex-shrink:0; padding:6px 4px; cursor:pointer; font-size:14px; color:${_cpHex('darkText')}; font-weight:bold; border-radius:6px; transition:background .15s;"><i class="ti ti-plus" aria-hidden="true"></i></div>`;
+        if (count > 1 && window._ddReorder) window._ddReorder.init(bar, null, 'data-sheet-key', null, {
+            axis: 'x',
+            onStart: function() { window._sheetTabDragging = true; },
+            onSave: function(order) { window._sheetTabDragging = false; window._reorderSheets(order, 'key'); }
+        });
     };
 
     // 💡 [버그 수정 v2] 탭 폭 자동조정은 지금까지 시트가 새로 열리거나 닫힐 때, 그리고(직전 수정으로)

@@ -68,6 +68,7 @@
          * 팝업(또는 사이드바 같은 목록) 안 `[attr]` 항목을 끌 수 있게 하고, 놓을 때 지금 순서를 저장한다. 팝업은 열 때마다 부를 것.
          * dragClass(선택): 끄는 동안 항목에 붙일 클래스 — 안 주면 인라인 투명도 0.4. 사이드바는 제 CSS(`.sb-dragging`: 투명도+grabbing 커서)를 쓴다.
          */
+        //   opts.onStart()/onSave(order) — 저장을 localStorage 대신 부르는 쪽이 맡는다(프로젝트 시트 탭 js/04c, 이때 key 는 null)
         //   opts(선택): { axis:'x' — 가로로 늘어선 목록(상단바), handle:'선택자' — 그 안에서 잡을 때만 끈다(열린 메뉴 항목을 잡아도 통째로 안 끌리게) }
         init: function (pop, key, attr, dragClass, opts) {
             attr = attr || ATTR;
@@ -80,6 +81,7 @@
             var dragEl = null;
             var save = function () {
                 var order = Array.prototype.map.call(pop.querySelectorAll('[' + attr + ']'), function (el) { return el.getAttribute(attr); });
+                if (opts.onSave) { opts.onSave(order); return; }
                 try { localStorage.setItem(key, JSON.stringify(order)); } catch (e) { /* 저장 못 해도 이번 화면 순서는 바뀐 채다 */ }
             };
             pop.querySelectorAll('[' + attr + ']').forEach(function (el) {
@@ -87,6 +89,7 @@
                 el.addEventListener('dragstart', function (e) {
                     if (opts.handle) { downAt = pop._ddDownAt; if (!(downAt && downAt.closest && downAt.closest(opts.handle))) { e.preventDefault(); return; } }
                     dragEl = el;
+                    if (opts.onStart) opts.onStart();
                     if (dragClass) el.classList.add(dragClass); else el.style.opacity = '0.4';
                     e.dataTransfer.effectAllowed = 'move';
                     try { e.dataTransfer.setData('text/plain', el.getAttribute(attr)); } catch (err) { /* ignore */ }

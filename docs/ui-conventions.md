@@ -1275,3 +1275,10 @@ Sample Report **원본저장** 구간이 옛 `/doc/docx` 한 길만 기대해서
 - 같은 헬퍼 `_ddReorder.init(box, key, attr, cls, {axis:'x', handle:'.topbar-btn'})`(js/19b) — `axis:'x'` = 좌우 절반으로 앞/뒤 판정, `handle` = 그 안을 **눌렀을 때만** 끈다(열린 메뉴 항목을 잡고 끌어도 메뉴가 통째로 안 움직이게). ⚠️ dragstart 의 target 은 끌리는 요소 자신이라 누른 자리는 mousedown 에서 따로 기억한다.
 - 묶음 적용·끌기는 js/23 `GROUP_ORDERS`(데이터) — 새 묶음은 한 줄. 순서를 적용할 땐 묶음 마지막 항목 바로 뒤를 기준으로 넣는다(상단바엔 메뉴 뒤에 다른 요소가 있다). 하단 taskbar 칩 끌기는 따로 js/19.
 - ⚠️ 사이드바 항목을 집는 선택자는 `#app-sidebar .sb-item[data-tab]` — `#sb-nav .sb-item` 으로 집으면 맨 아래 메뉴가 빠져 켜짐 표시·한/영 라벨이 안 바뀐다(js/23·78·83·93, 시험 2개를 그렇게 바꿨다).
+
+## 🖱️ 프로젝트 시트 탭 끌어서 순서 바꾸기 (2026-12-15)
+
+- 공용 `_ddReorder.init`(js/19b) 을 그대로 쓰고, 저장만 `opts.onSave(순서)` 로 받는다(js/04c `_reorderSheets`) — 시트는 열린 상태라 localStorage 순서 키가 없다.
+- 끄는 동안 `renderSheetTabsBar` 는 다시 그리지 않는다(`_sheetTabDragging`), 놓을 때 한 번 그린다.
+- 새로고침 뒤 순서는 js/106 기억의 `order`(fileId 목록). 보던 시트를 마지막에 열기 때문에, 다 연 뒤 이 순서로 되돌린다.
+- 검증 `node tests/sheet-tab-drag.cdp.mjs` 8/8(크롬 진짜 끌기 입력).

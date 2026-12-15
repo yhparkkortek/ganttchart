@@ -46,9 +46,10 @@
         if (off() || _restoring) return;
         try {
             var fid = window.currentDriveFileId;
-            var rec = { at: Date.now(), user: who(), tab: activeTab(), scroll: scrollMap(), active: null, sheets: [] };
+            var rec = { at: Date.now(), user: who(), tab: activeTab(), scroll: scrollMap(), active: null, sheets: [], order: [] };
             if (fid) {
                 rec.active = { fileId: fid, fileName: window.currentDriveFileName || '' };
+                rec.order = (window._sheets || []).map(function (s) { return s && s.fileId; }).filter(Boolean);   // 탭 순서(끌어서 바꾼 것 포함)
                 (window._sheets || []).forEach(function (s) {
                     if (s && s.fileId && s.fileId !== fid && !rec.sheets.some(function (x) { return x.fileId === s.fileId; })) rec.sheets.push({ fileId: s.fileId, fileName: s.fileName || '' });
                 });
@@ -99,6 +100,8 @@
             }
             await window.executeLoadFile(rec.active.fileId, rec.active.fileName, true);
         } catch (e) { console.warn('[이어서 시작] 프로젝트 열기 실패', e); }
+        // 보던 프로젝트를 마지막에 열므로 그대로 두면 늘 맨 뒤로 간다 — 기억한 탭 순서로 되돌린다
+        if (rec.order && rec.order.length > 1 && window._reorderSheets) { try { window._reorderSheets(rec.order, 'fileId'); } catch (e) {} }
         if (window.currentDriveFileId !== rec.active.fileId) {
             // 못 열었으면(지워졌거나 권한·이름이 바뀜) 예전처럼 목록을 띄운다
             if (window._issueLog) { try { window._issueLog({ domain: 'app', kind: 'session_resume_fail', result: { ok: false, errorRaw: '이어서 열기 실패: ' + (rec.active.fileName || rec.active.fileId) } }); } catch (e) {} }
