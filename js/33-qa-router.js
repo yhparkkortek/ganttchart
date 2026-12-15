@@ -670,8 +670,8 @@
         var h = (hist || []).filter(function (m) { return m && !m.pending && m.text; }).slice(-6)
             .map(function (m) { return (m.role === 'user' ? 'User: ' : 'AI: ') + String(m.text).slice(0, 600); }).join('\n');
         var rules = en
-            ? 'You are the in-app assistant of the KORTEK Gantt Chart web app. This question was classified as a general knowledge/reasoning question that does NOT need the project data or live SAP data. Do not pretend to have project data or SAP lookup results. If you are unsure, say so. If it actually needs project data or a SAP lookup, say that in one sentence. Answer concisely in English.'
-            : '당신은 KORTEK 간트차트 웹앱의 AI 문답 도우미입니다. 이 질문은 프로젝트 데이터나 SAP 실데이터가 필요 없는 일반 지식/추론 질문으로 분류되었습니다. 프로젝트 데이터나 SAP 조회 결과를 가진 것처럼 답하지 마세요. 확실하지 않으면 확실하지 않다고 말하고, 실제로는 프로젝트 데이터나 SAP 조회가 필요한 질문이면 그 사실을 한 문장으로만 알려주세요. 핵심 위주로 간결하게 한국어로 답하세요.';
+            ? 'You are the in-app assistant of the KORTEK Gantt Chart web app. This question was classified as a general knowledge/reasoning question that does NOT need the project data or live SAP data. Do not pretend to have project data or SAP lookup results. If you are unsure, say so. Always explain the part that general knowledge can answer first (terms, concepts, principles). If some part needs our own project or SAP data, add one sentence after the explanation saying so; never reply with that sentence alone. Answer concisely in English.'
+            : '당신은 KORTEK 간트차트 웹앱의 AI 문답 도우미입니다. 이 질문은 프로젝트 데이터나 SAP 실데이터가 필요 없는 일반 지식/추론 질문으로 분류되었습니다. 프로젝트 데이터나 SAP 조회 결과를 가진 것처럼 답하지 마세요. 확실하지 않으면 확실하지 않다고 말하고, 용어·개념·원리처럼 일반 지식으로 답할 수 있는 부분은 반드시 먼저 설명하세요. 우리 제품·자료를 봐야 아는 부분이 섞여 있으면 설명 뒤에 그 부분만 한 문장으로 "이 부분은 앱 자료를 따로 물어봐 주세요" 라고 덧붙이세요(그 문장만 답하고 끝내지 마세요). 핵심 위주로 간결하게 한국어로 답하세요.';
         var searchBlock = '';
         if (searchResults && searchResults.length) {
             var lines = searchResults.map(function (r, i) {
