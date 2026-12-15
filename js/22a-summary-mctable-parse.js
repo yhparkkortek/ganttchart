@@ -855,13 +855,17 @@ window._checkAndSendAlarmsAllSheets = async function(isManual) {
     const keys = window._sheets.map(function(s) { return s.key; });
     for (const key of keys) {
         if (key !== window._activeSheetKey) {
+            if (window._waitSaveCritical) await window._waitSaveCritical(); // 저장 중간에 탭을 바꾸지 않는다(js/04c)
             window.switchToSheet(key);
             await new Promise(function(r) { setTimeout(r, 200); }); // 전환 후 렌더 완료 대기
         }
         try { await window.checkAndSendAlarms(isManual); }
         catch (e) { console.warn('[알람][멀티시트] 체크 실패:', key, e.message); }
     }
-    if (originalKey && originalKey !== window._activeSheetKey) window.switchToSheet(originalKey);
+    if (originalKey && originalKey !== window._activeSheetKey) {
+        if (window._waitSaveCritical) await window._waitSaveCritical();
+        window.switchToSheet(originalKey);
+    }
 };
 
 // 📌 앱 실행 중 매일 10시/13시/17시에도 자동 체크 — 브라우저 탭이 열려 있는 동안만 동작

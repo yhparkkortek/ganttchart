@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🧷 저장 중 탭이 바뀌어도 프로젝트가 섞이지 않는지</title></head><body style="margin:0">
+<!-- 🧷 [2026-12-15 실사고] K27 파일에 KGP-2 개요가, LANDMARK 파일에 HORIZON 개요가, Obsidian55 파일에 NARROW C 개요가 저장됐다(행만 제 것).
+     저장이 NAS 에 '바뀌었나' 를 묻고 기다리는 사이 다른 프로젝트가 열리면, 뒤에 읽는 개요·이력이 그 프로젝트 것이었다.
+     진짜 kortek_pm.html·진짜 저장/열기/탭 전환. 가짜는 저장소 왕복(gapi files.get·업로드 fetch)과 필수정보 검사뿐. 빈 앱 전용(drive 모드).
+     실행: headless 크롬 --dump-dom → pre#out 마지막 줄 N/M -->
+<iframe id="f" src="../kortek_pm.html?saverace=1" style="border:0;width:1600px;height:900px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); document.getElementById('out').textContent = out.join('\n'); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+localStorage.setItem('gantt_storage_backend', 'drive');
+f.onload = async function () {
+  await sleep(2600);
+  var W = f.contentWindow;
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    var HEAD = ['No', '개발업무(WBS)', '시작일', '완료일', '소요', '업무상태', '업무상세내용'];
+    var CI = { no: 0, bogo: -1, start: 2, plan: 3, period: 4, dur1: -1, dur2: -1, dur3: -1, dur4: -1, assignee: -1, taskType1: -1, taskType2: -1, taskType3: -1, taskType4: -1, status: 5, customer: -1, model: -1, inch: -1, devTeam: -1, content: 6 };
+    var proj = function (n) { return { globalData: [{ data: HEAD.slice() }, { data: ['', n + ' 업무', '2026-12-01', '2026-12-02', '', '진행', ''], _level: 1, _origT1: n + ' 업무', _rowUid: 'u' + n }],
+      changeLogs: [{ time: 't', userName: n, newVal: n }], colIdx: CI, filterColumns: [], projectMeta: { 고객사: 'C>' + n, 모델명: 'C>' + n, KTKPN: n }, tabData: { mark: n }, distributions: [{ uid: 'd' + n, processed: true }], scheduleBaselines: [] }; };
+    var store = { A: proj('A'), B: proj('B') }, mt = { A: 'm1', B: 'm1' }, up = [], seq = 1, metaGate = null, asked = null;
+    var files = { get: function (o) {
+      if (o.alt === 'media') return Promise.resolve({ result: JSON.parse(JSON.stringify(store[o.fileId])) });
+      var r = { result: { id: o.fileId, modifiedTime: mt[o.fileId] } };
+      if (metaGate && o.fileId === 'A') { if (asked) asked(); return metaGate.then(function () { return r; }); }
+      return Promise.resolve(r);
+    }, list: function () { return Promise.resolve({ result: { files: [] } }); } };
+    W.gapi = { client: { getToken: function () { return { access_token: 't' }; }, drive: { files: files } } };
+    var of = W.fetch;
+    W.fetch = function (u, o) {
+      u = String(u);
+      if (u.indexOf('/upload/drive/v3/files') >= 0) {
+        var id = (u.match(/files\/([^?]+)\?/) || [])[1] || 'NEW', parts = String((o && o.body) || '').split('\r\n\r\n');
+        try { var j = JSON.parse(parts[2].split('\r\n--')[0]); if (j.globalData) { up.push({ id: id, d: j }); store[id] = JSON.parse(JSON.stringify(j)); mt[id] = 'm' + (++seq); } } catch (e) { /* 다른 파일 */ }
+        return Promise.resolve(new W.Response(JSON.stringify({ id: id, modifiedTime: mt[id] || 'x' }), { status: 200 }));
+      }
+      var m = u.match(/\/drive\/v3\/files\/([AB])\?alt=media/); if (m) return Promise.resolve(new W.Response(JSON.stringify(store[m[1]]), { status: 200 }));
+      if (u.indexOf('googleapis.com') >= 0) return Promise.resolve(new W.Response('{"files":[]}', { status: 200 }));
+      return of.apply(W, arguments);
+    };
+    W.validateRequiredProjectInfo = function () { return ''; };
+    W.alert = function () {}; W.confirm = function () { return true; };
+    ['updateProjectIndexEntry', '_createDriveBackup', 'saveBackupToDrive'].forEach(function (k) { if (W[k]) W[k] = async function () {}; });
+    var desc = function (d) { return [d.globalData[1].data.join('').indexOf('A') >= 0 || d.globalData[1]._rowUid === 'uA' ? 'A' : 'B', d.projectMeta.KTKPN, (d.changeLogs[0] || {}).userName, (d.distributions[0] || {}).uid].join('/'); };
+    var gate = function () { var go, ask; metaGate = new Promise(function (r) { go = r; }); var p = new Promise(function (r) { ask = r; }); asked = ask; return { asked: p, go: function () { metaGate = null; asked = null; go(); } }; };
+
+    await W.executeLoadFile('A', 'A.json', true); await sleep(400);
+    chk(W.currentDriveFileId === 'A' && W.projectMeta.KTKPN === 'A', '준비 — A 를 열었다');
+
+    // ① A 저장이 묻고 기다리는 사이 B 를 연다 (실사고 모양)
+    W._nonGanttDirty = true;
+    var g = gate(), sv = W.saveToGoogleDrive({ suppressAlert: true });
+    await g.asked;
+    var ld = W.executeLoadFile('B', 'B.json', true);
+    await sleep(500); g.go();
+    var ok = await sv; await ld; await sleep(400);
+    var a = up.filter(function (x) { return x.id === 'A'; });
+    chk(a.length === 1 && desc(a[0].d) === 'A/A/A/dA', '저장 중에 B 를 열어도 A 파일엔 행·개요·이력·배분이 전부 A (' + a.map(function (x) { return desc(x.d); }) + ')');
+    chk(ok === true, 'A 저장은 성공으로 끝난다');
+    chk(W.currentDriveFileId === 'B' && W.projectMeta.KTKPN === 'B', 'B 는 저장이 안전해진 뒤 열린다');
+    chk(up.filter(function (x) { return x.id === 'B'; }).length === 0, 'B 파일엔 아무것도 안 쓴다');
+
+    // ② 기다리지 않고 바꾸는 길(새 프로젝트 마법사처럼 곧바로 새 탭) — 저장이 스스로 멈춘다
+    W.switchToSheet('A'); await sleep(300); up.length = 0; W._nonGanttDirty = true;
+    var before = W._distMergeModifiedTime.A;
+    g = gate(); sv = W.saveToGoogleDrive({ suppressAlert: true }); await g.asked;
+    W.switchToSheet('B'); g.go(); ok = await sv; await sleep(300);
+    chk(up.length === 0 && ok === false, '곧바로 탭이 바뀌면 아무 파일에도 안 쓰고 실패로 알린다');
+    chk(/저장을 멈췄습니다/.test(W._lastSaveBlockReason || ''), '이유를 말한다');
+    chk(W._distMergeModifiedTime.A === before, '병합 확인 시각을 되돌린다');
+    chk(W.projectDistributions.length === 1 && W.projectDistributions[0].uid === 'dB', 'B 의 배분 이력에 A 것이 안 섞인다');
+
+    // ③ 돌아오면 다시 저장된다
+    W.switchToSheet('A'); await sleep(300);
+    chk(W._hasUnsavedChangesNow() === true, 'A 로 돌아오면 저장 안 한 변경이 그대로 있다');
+    ok = await W.saveToGoogleDrive({ suppressAlert: true });
+    chk(ok === true && up.length === 1 && desc(up[0].d) === 'A/A/A/dA', '다시 저장하면 A 내용 그대로 써진다');
+
+    // ④ 저장소가 그 사이 바뀌어 통째로 다시 받는 길 — 받는 동안 바뀌면 B 에 A 배분을 안 섞는다
+    up.length = 0; W._nonGanttDirty = true; mt.A = 'm9'; store.A.distributions.push({ uid: 'dA2', processed: true });
+    g = gate(); sv = W.saveToGoogleDrive({ suppressAlert: true }); await g.asked;
+    W.switchToSheet('B'); g.go(); ok = await sv; await sleep(300);
+    chk(ok === false && up.length === 0 && W.projectDistributions.every(function (d) { return d.uid === 'dB'; }), '원격이 바뀐 경우에도 안 섞인다');
+  } catch (e) { if (e.message !== 'skip') { fail++; out.push('ERR ' + (e.stack || e)); } }
+  localStorage.removeItem('gantt_storage_backend');
+  document.getElementById('out').textContent = out.join('\n') + '\n' + pass + '/' + (pass + fail);
+};
+</script></body></html>

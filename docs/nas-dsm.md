@@ -1150,3 +1150,15 @@ Drive 동작 둘과 진짜 구글 왕복 하나가 있었다 — 전부 고쳤�
 📧 staging **고아 자동 정리**(사용자 결정 2026-12-11 "90일 기준 자동") — 60일 규칙(`/doc/mail-gc`)은 프런트 `_dsMailGc` 를 **부르는 곳이 없어** 한 번도 안 돌았다. 이제 하루 1회 틱이 `mail_stage_auto_gc()`(`DOCSTORE_GC_AUTO` 데이터, 90일)로 돈다: "살아 있는" 메일 = **팀원 전원의 보관함 백업**(`TaskInbox_Backups/*.json` 의 `inbox[].mailRaw` fileName·key), 하나라도 못 읽거나 전부 비어 보이면 **안 지운다**. ⚠️ 같이 고친 버그: 살아 있음 판정이 `rsplit('__',1)` 이라 11-21 부터의 이름 꼴(`…__<sha8>__k<열쇠>.eml`)을 못 알아봤다(실측 살아 있는 메일 0 → 653). 실측 지금은 90일 넘은 것이 없다(가장 오래된 것 ≈50일) — 첫 정리는 2027-01 하순.
 ⚠️ 백엔드 재시작 뒤에 듣는다(틱·라우트·`nocreate`). 점검은 `py -3 -I -X utf8 tools/nas-tidy.py`(무엇을 할지만), 적용은 `--apply`.
 검증 `py -3 tests/test_nas_tmp_sweep.py` 27/27 · `py -3 -X utf8 tests/test_doc_store_tidy.py` 18/18 · 탐색기 `tests/ds-explorer.html` 16/16
+
+## 🧷 프로젝트끼리 개요가 섞이던 것 — 저장 중 탭 전환 (2026-12-15)
+
+`LNW_KASCADA DUAL(K27)` 파일에 KGP-2 개요, `LNW_LANDMARK_31.5` 에 HORIZON 개요, `LnW_Obsidian_55.0` 에 NARROW C 개요가 들어 있었다.
+**간트 행은 제 것이고** `projectMeta`·`tabData`(개요·BOM·고객 사양·재료비)·`changeLogs`·`distributions`·`topicProfile` 만 남의 것 — 이 모양이 원인의 지문이다.
+
+- 원인: `_saveToGoogleDriveRaw`(js/04c)가 행을 먼저 담고 → 저장소에 '바뀌었나' 를 묻고 기다린 뒤 → 나머지를 **그때의 live 전역**에서 읽었다.
+  프로젝트 열기(`executeLoadFile`)·캐시 열기(js/37)·새 프로젝트 마법사·정시 알람 점검(js/22a)은 저장 대기열 밖에서 탭을 바꿔 그 사이에 낄 수 있었다(여러 프로젝트를 한꺼번에 열 때 잘 난다).
+- 고침: ① 기다릴 때마다 저장을 시작한 탭인지 보고 아니면 **아무것도 안 쓰고 멈춘다**(안내 토스트·`_issueLog` `save_sheet_switched`, 변경 표시는 그 탭에 남아 다시 저장됨) ② 탭을 바꾸는 쪽은 `_waitSaveCritical()` 로 그 구간이 끝나길 기다린다(상한 8초) ③ 배분·3-way 병합도 다른 탭에는 안 섞는다(`stillMine`).
+- ⚠️ 저장 코드에 `await` 를 더하면 그 뒤에 `if (!_stillMine()) return _abortSwitched();` 를 꼭 붙일 것.
+- 개발3팀 54개 파일 전수(변경 이력·배분 원장이 겹치는 파일) 결과 섞인 것은 위 셋. 백업은 이미 정리돼 없다 — 복구는 NAS 휴지통(관리자)이나 사람이 다시 적기.
+- 검증 `tests/save-sheet-race.html` 12/12 (옛 코드 4/12 — 실사고 모양 그대로 재현).

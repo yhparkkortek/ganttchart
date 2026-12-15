@@ -696,10 +696,12 @@ window._distMergeModifiedTime = window._distMergeModifiedTime || {};
 //    - hadBaseline: 비교할 이전 값 자체가 없었으면(신규 세션 등) false → 이땐 "충돌"이라 단정할 근거가
 //      약하므로 경고를 띄우지 않는다(오탐 방지).
 //    - remoteChanged: hadBaseline이 true인데 그 값과 지금 원격 modifiedTime이 다르면 true.
-window.mergeRemoteDistributions = async function(fileId) {
+window.mergeRemoteDistributions = async function(fileId, stillMine) {
     try {
         const _tM0 = performance.now();
         const metaResp = await gapi.client.drive.files.get({ fileId: fileId, fields: 'modifiedTime', supportsAllDrives: true });
+        // 🧷 [2026-12-15] 기다리는 사이 다른 탭으로 바뀌었으면 아래가 **그 탭의** 행·이력에 이 파일의 배분을 섞는다 → 손대지 않는다
+        if (stillMine && !stillMine()) return { remoteChanged: false, hadBaseline: false, switched: true };
         const remoteModifiedTime = metaResp.result.modifiedTime;
         const _hadBaseline = window._distMergeModifiedTime[fileId] !== undefined;
         const _remoteChanged = _hadBaseline && window._distMergeModifiedTime[fileId] !== remoteModifiedTime;
@@ -711,6 +713,7 @@ window.mergeRemoteDistributions = async function(fileId) {
 
         const resp = await gapi.client.drive.files.get({ fileId: fileId, alt: 'media', supportsAllDrives: true });
         console.info(`[저장 계측] 배분 병합 확인: ${Math.round(performance.now() - _tM0)}ms (파일이 바뀌어 전체 다운로드 수행)`);
+        if (stillMine && !stillMine()) return { remoteChanged: false, hadBaseline: false, switched: true };
         const remote = resp.result || {};
         const remoteDists = remote.distributions || [];
         // 🐛 [2026-09-09 버그수정] 이 조기 반환이 그냥 bare return(undefined)이었다 — 아래 두 반환
@@ -946,7 +949,7 @@ window._threeWayMergeGlobalData = function(baselineMap, mineGd, theirsGd) {
 // 저장 중 충돌이 감지됐을 때 위 3-way 병합을 실제로 시도. 성공하면 globalData를 병합 결과로 교체하고
 // { applied:true, summaryMsg } 반환 — 실패/불가능(baseline 없음·헤더 구조 다름 등)하면 { applied:false }를
 // 반환해서 호출부가 기존의 "그래도 저장/취소" 확인모달로 안전하게 폴백하도록 한다.
-window._tryThreeWayMergeOnConflict = async function(fileId, token) {
+window._tryThreeWayMergeOnConflict = async function(fileId, token, stillMine) {
     try {
         const baselineMap = window._mergeBaselines[fileId];
         if (!baselineMap) return { applied: false }; // 이번 세션에서 아직 한 번도 저장 성공한 적 없음 → 비교 기준 없음
@@ -956,6 +959,7 @@ window._tryThreeWayMergeOnConflict = async function(fileId, token) {
         });
         if (!resp.ok) return { applied: false };
         const remote = await resp.json();
+        if (stillMine && !stillMine()) return { applied: false, switched: true };
         const theirsGd = window._deserializeGlobalDataForMerge(remote.globalData);
         if (!theirsGd) return { applied: false };
 

@@ -107,7 +107,7 @@ Telegram 알람 + 주간 업무 보고 + 캘린더 뷰를 하나의 페이지에
 |---|---|
 | `04a-core-app-globals.js` | 전역 변수 선언 (TDZ 에러 방지 최상단) |
 | `04b-core-app-drive-sync.js` | Drive 연동 (저장/불러오기/백업). 팀 폴더 헬퍼: `getOrCreateTeamFolder`, `_moveFileToTeamFolder`, `_getOrCreateBackupTeamFolder` |
-| `04c-core-app-mail-pipeline.js` | `project_index.json` 메일 자동처리 파이프라인, `serializedGlobalData` |
+| `04c-core-app-mail-pipeline.js` | `project_index.json` 메일 자동처리 파이프라인, `serializedGlobalData` · 🧷 (2026-12-15) **저장 중 탭이 바뀌면 안 쓰고 멈춘다** — 행은 A·개요는 B 로 섞인 파일 3개가 나왔다, 저장 함수에 `await` 를 더하면 뒤에 `_stillMine()` 검사를 꼭 붙일 것 → `docs/nas-dsm.md` 맨 아래 |
 | `04d-core-app-gantt-core.js` | 날짜/일정 코어 로직, 공휴일 |
 | `04e-core-app-undo-redo.js` | Undo/Redo (`recalculateSchedules` 종료 시 자동 스냅샷) |
 | `04f`~`04j-core-app-upload-utils-N.js` | 파일 업로드/유틸리티. **💬 AI 문답: `04g`(컨텍스트/프롬프트), `04h`(모달·전송·태그), `04j`(SAP 로컬 명령)** |

@@ -924,6 +924,31 @@
         //    바꾸고 그냥 다시 눌러도(예: 불안해서 여러 번 누르는 경우) 매번 백업 파일을 통째로 새로
         //    만들고 있었다 — 이 함수가 changeLogs/lastSavedLogCount를 갱신하기 "전"인 지금 시점의
         //    상태를 미리 캡처해서, 성공 후 실제로 바뀐 게 있었는지 판단하는 데 쓴다.
+        // 🧷 [2026-12-15 실사고 — K27 파일에 KGP-2 개요가, LANDMARK 파일에 HORIZON 개요가 저장됐다] 이 함수는 행(globalData)을
+        //    먼저 담고 → NAS 에 물으며 기다린 뒤 → 개요·BOM·이력을 **그때의 live 전역**에서 읽는다. 프로젝트 열기·새 프로젝트
+        //    마법사·정시 알람 점검은 저장 대기열(_runSerialized) 밖에서 탭을 바꾸므로, 그 기다림 사이에 끼면 행은 A 것·개요는 B 것인
+        //    파일이 A 에 써졌다(오류 없음). → 기다릴 때마다 탭이 그대로인지 보고, 바뀌었으면 **아무것도 쓰지 않는다**.
+        //    그 탭의 '저장 안 한 변경' 표시는 스냅샷에 남아 있어 돌아오면 다시 저장된다.
+        const _stillMine = function() { return window._activeSheetKey === _savingSheetKey; };
+        let _mtFileId = null, _mtBefore;
+        const _abortSwitched = function() {
+            // 병합 확인 시각을 되돌린다 — 안 그러면 다음 저장이 '남이 바꾼 것 없음' 으로 보고 덮어쓴다
+            if (_mtFileId && window._distMergeModifiedTime) {
+                if (_mtBefore === undefined) delete window._distMergeModifiedTime[_mtFileId];
+                else window._distMergeModifiedTime[_mtFileId] = _mtBefore;
+            }
+            const msg = window._t('⚠️ 저장하는 동안 다른 프로젝트로 화면이 바뀌어 저장을 멈췄습니다. 그 프로젝트 탭으로 돌아가 다시 저장해 주세요.',
+                '⚠️ Save stopped — another project was opened while saving. Go back to that project tab and save again.');
+            window._lastSaveBlockReason = msg;
+            console.warn('[저장] 저장 중 탭이 바뀌어 중단:', _savingSheetKey, '→', window._activeSheetKey);
+            try { if (window._issueLog) window._issueLog({ domain: 'drive', kind: 'save_sheet_switched', route: 'drive-save', result: { ok: false, errorRaw: 'sheet switched during save' } }); } catch (e) { /* 수집 실패는 무시 */ }
+            if (window.showToast) window.showToast(msg, 'warning', 8000);
+            return false;
+        };
+        let _critDone; const _crit = new Promise(function(r) { _critDone = r; });
+        window._saveCriticalSections = window._saveCriticalSections || new Set();
+        window._saveCriticalSections.add(_crit);
+        const _leaveCritical = function() { window._saveCriticalSections.delete(_crit); _critDone(); };
         const _preSaveHadChanges = ((window.changeLogs ? window.changeLogs.length : 0) > (window.lastSavedLogCount || 0)) || !!window._nonGanttDirty || !!window._cpThemeDirty;
         try {
             if (window.collectTabData) window.collectTabData();
@@ -960,7 +985,9 @@
             
             // 💡 [수정] 현재 불러와서 작업 중인 고유 파일 ID가 있다면 그것을 끝까지 유지하고, 없을 때만 이름으로 새로 검색합니다.
             if (!window.currentDriveFileId) {
-                window.currentDriveFileId = await window.findSaveFile(dynamicFileName);
+                const _foundId = await window.findSaveFile(dynamicFileName);
+                if (!_stillMine()) return _abortSwitched(); // 다른 탭의 currentDriveFileId 를 이 파일로 바꿔 놓지 않는다
+                window.currentDriveFileId = _foundId;
             }
             let fileId = window.currentDriveFileId;
 
@@ -1008,8 +1035,9 @@
             //    3) await _mergePromise로 merge 결과 수령, 충돌 처리
             //    4) merge slow path(원격 변경 있음)에서만 globalData 재직렬화
             //    → fast path(99% 이상 저장)에서 gapi 메타체크 응답 대기 시간(~300ms) 절약
+            if (fileId) { _mtFileId = fileId; _mtBefore = (window._distMergeModifiedTime || {})[fileId]; }
             const _mergePromise = fileId
-                ? window.mergeRemoteDistributions(fileId)
+                ? window.mergeRemoteDistributions(fileId, _stillMine)
                 : Promise.resolve({ remoteChanged: false, hadBaseline: false });
 
             // 🆕 [새 프로젝트 최초 등록] merge 대기 중(gapi 네트워크 왕복 전) 실행 — 순서 보장: !fileId 시
@@ -1035,6 +1063,7 @@
             let serializedGlobalData = _serializeGD();
 
             const _mergeResult = await _mergePromise;
+            if (!_stillMine()) return _abortSwitched();
             if (_mergeResult && _mergeResult.hadBaseline && _mergeResult.remoteChanged && !opts.skipConflictCheck) {
                 // 🔀 [2026-08-27 신규] 통째로 막기 전에, 먼저 필드/셀 단위 3-way 병합을 시도한다.
                 //    base(_mergeBaselines — 마지막 저장 성공 시점 스냅샷)가 있어야 시도 가능하고,
@@ -1042,7 +1071,8 @@
                 //    "그래도 저장/취소" 확인모달로 안전하게 폴백한다.
                 const _tokenObjEarly = gapi.client.getToken();
                 const _tokenEarly = (_tokenObjEarly ? _tokenObjEarly.access_token : null) || window.googleAccessToken;
-                const _merge3 = _tokenEarly ? await window._tryThreeWayMergeOnConflict(fileId, _tokenEarly) : { applied: false };
+                const _merge3 = _tokenEarly ? await window._tryThreeWayMergeOnConflict(fileId, _tokenEarly, _stillMine) : { applied: false };
+                if (!_stillMine()) return _abortSwitched();
                 if (_merge3.applied) {
                     const _hasTrueConflict = _merge3.merge.cellConflicts.length || _merge3.merge.editVsDeleteConflicts.length;
                     if (_hasTrueConflict) {
@@ -1061,6 +1091,7 @@
                     }
                 } else {
                     const _proceed = await window._showSaveConflictModal(dynamicFileName);
+                    if (!_stillMine()) return _abortSwitched();
                     if (!_proceed) {
                         const _conflictMsg = window._t(
                             '⚠️ 다른 사용자가 마지막 확인 이후 이 프로젝트를 저장하여, 충돌을 피하기 위해 저장을 취소했습니다.\n(최신 내용을 받으려면 이 프로젝트를 다시 열어주세요)',
@@ -1126,6 +1157,7 @@
                     try { _targetParent = (await window._getOrCreateNamedFolder(token, _pmTeam)) || SHARED_FOLDER_ID; }
                     catch(e) { console.warn('[팀 폴더] 신규 파일 팀 폴더 생성 실패 — 루트에 저장:', e); }
                 }
+                if (!_stillMine()) return _abortSwitched(); // 아래에서 live 전역을 한 번 더 읽는다
                 metadata.parents = [_targetParent];
             }
 
@@ -1139,6 +1171,7 @@
             const _changeLogsCountAtSave = window.changeLogs ? window.changeLogs.length : 0;
             // 💡 지금부터는 네트워크 업로드+후처리뿐이라 더 이상 "이 시트여야만" 하는 작업이 없다 — 이제
             //    호출자(switchToSheetWithSave/closeSheet)가 안전하게 다른 시트로 넘어갈 수 있다는 신호.
+            _leaveCritical();
             if (opts.onSafeToSwitch) { try { opts.onSafeToSwitch(); } catch (_cbErr) { console.error('[저장] onSafeToSwitch 콜백 오류:', _cbErr); } }
 
             // 💡 [성능 수정] fields=id,modifiedTime을 붙여서 저장 응답에 modifiedTime을 함께 받는다 —
@@ -1398,8 +1431,18 @@
                 alert(_sysErrMsg);
             }
             return false;
-        }
+        } finally { _leaveCritical(); }
     }
+
+    // 🧷 [2026-12-15] 저장이 '이 탭이어야만 하는 구간'(병합 확인~직렬화)을 지나는 중이면 끝날 때까지 기다린다 — 탭을 바꾸는 쪽
+    //    (프로젝트 열기·캐시 열기·정시 알람 점검)이 바꾸기 직전에 부른다. 사람 확인창에 걸려 있을 수 있어 상한을 둔다
+    //    (넘으면 바꾸고, 저장 쪽이 스스로 멈춘다).
+    window.SAVE_CRITICAL_WAIT_MS = window.SAVE_CRITICAL_WAIT_MS || 8000;
+    window._waitSaveCritical = async function() {
+        const set = window._saveCriticalSections;
+        if (!set || !set.size) return;
+        await Promise.race([Promise.all(Array.from(set)), new Promise(function(r) { setTimeout(r, window.SAVE_CRITICAL_WAIT_MS); })]);
+    };
 
     // 💡 공개 진입점 — 실제로는 항상 대기열을 거쳐서, 다른 저장/시트전환 작업과 절대 안 겹치게 함
     //    (3분 자동저장 타이머 등 기존 호출부는 전부 그대로 이 이름을 부르므로 별도 수정 불필요)
@@ -2253,6 +2296,7 @@
             const _tRender0 = performance.now();
             let saveData = response.result;
             if (saveData && saveData.globalData) {
+                await window._waitSaveCritical();
                 window._openAsNewSheet(fileId, fileId, fileName); // 💡 [멀티시트] 지금 보던 시트를 저장하고 새 시트로 등록
                 globalData = saveData.globalData.map(obj => {
                     let row = obj.data;

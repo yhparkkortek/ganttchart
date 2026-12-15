@@ -143,6 +143,7 @@
                 console.info('[PC] 캐시 히트 — Drive 요청 없이 즉시 복원:', fileId);
                 window.closeDriveModal && window.closeDriveModal();
                 // 새 시트 슬롯 등록 후 스냅샷 복원
+                if (window._waitSaveCritical) await window._waitSaveCritical(); // 저장 중간에 탭을 바꾸지 않는다(js/04c)
                 window._openAsNewSheet && window._openAsNewSheet(fileId, fileId, fileName || cached.fileName);
                 // 💡 [2026-10-28] 두 번째 인자 true = "진짜 새로 프로젝트 열기" — WBS 접힘 상태를 강제로
                 //    초기화한다(이 캐시가 Layer1처럼 "방금 닫을 때의 펼침 상태"를 그대로 들고 있어도).
