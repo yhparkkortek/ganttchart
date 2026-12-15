@@ -166,6 +166,23 @@ f.onload = async function () {
     await pick('PX');
     chk(card('기본 연결').keyProjects.slice().sort().join() === 'PX,QX', '직접 고른 뒤에 또 고르면 더해진다 — ' + card('기본 연결').keyProjects.join());
 
+    // 🗑 아무것도 안 적은 카드는 벗어나면 지워진다 · 적은 카드는 남는다
+    var total = function () { return JSON.parse(store[MY]).bundles.length; };
+    W.wbClose(); await sleep(200); await W.wbOpen(); await sleep(700); await flush();
+    var n0 = total();
+    W._wbNew(); await sleep(300); await flush();
+    chk(total() === n0 + 1 && !!D.getElementById('wb-title-in'), '＋ 를 누르면 빈 카드가 생기고');
+    W._wbNew(); await sleep(300); await flush();
+    chk(total() === n0 + 1, '빈 채로 또 누르면 쌓이지 않는다');
+    D.getElementById('wb-board-tgl').click(); await sleep(400); await flush();
+    chk(total() === n0 && !/\(이름 없음\)|\(제목 없음\)/.test(Q('#wb-board').textContent), '[보드] 로 벗어나면 지워진다 — ' + total() + '/' + n0);
+    W._wbNew(); await sleep(300); var ti = D.getElementById('wb-title-in'); ti.focus(); ti.value = '치던 이름'; ti.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(300);
+    W.wbClose(); await sleep(200); await flush();
+    chk(total() === n0 + 1 && !!card('치던 이름'), '이름을 적은 카드는 닫아도 남는다');
+    var d9 = JSON.parse(store[MY]); d9.bundles.unshift({ id: 'blankOld', title: '', ask: '', due: '', status: '진행', statusAt: '2026-12-15T01:00:00.001Z', createdAt: '2026-12-15T01:00:00.004Z', rule: {}, include: [], exclude: [], seen: [], jira: [], keyProjects: ['PX'] });
+    store[MY] = JSON.stringify(d9); W._wbReset(); await W.wbOpen(); await sleep(900); await flush();
+    chk(!JSON.parse(store[MY]).bundles.some(function (b) { return b.id === 'blankOld'; }) && total() === n0 + 1, '전에 만들어 둔 빈 카드는 열 때 지워진다');
+
     // ══ F. 옛 조건 카드 — 판정 그대로, 칩으로 지우기
     W._wbSelect('bOld'); await sleep(500);
     chk(rows() === '금형 PO' && !!Q('[data-wb-legacy="q"]') && /예전 조건/.test(Q('#wb-keys').textContent), '예전에 걸어 둔 조건은 그대로 걸리고 "예전 조건" 칩으로 보인다 — ' + rows());

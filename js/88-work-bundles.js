@@ -354,6 +354,26 @@
         d.bundles = d.bundles.filter(function (b) { return gone.indexOf(b) < 0; });
         return d;
     }
+    /** 🗑 [2026-12-15 사용자 "(이름 없음) 카드는 자동으로 지워줘"] 아무것도 안 적은 새 카드는 벗어날 때·열 때 지운다(내 것만) */
+    function isBlank(b) {
+        return !String(b.title || '').trim() && !b.ask && !(b.notes || []).length && !b.due && (!b.status || b.status === '진행') && !(Math.abs(Date.parse(b.statusAt) - Date.parse(b.createdAt)) >= 1000)   // 만들 때 두 시각이 1ms 다를 수 있다
+            && !(b.keys || []).length && !(b.include || []).length && !(b.exclude || []).length && !(b.jira || []).length
+            && !b.story && !(b.storyLog || []).length && ruleEmpty(b.rule);
+    }
+    function dropBlank(keep) {
+        if (!_doc || _who) return;
+        var gone = _doc.bundles.filter(function (b) { return b.id !== keep && isBlank(b); });
+        if (!gone.length) return;
+        _doc.bundles = _doc.bundles.filter(function (b) { return gone.indexOf(b) < 0; });
+        if (gone.some(function (b) { return b.id === _sel; })) _sel = null;
+        saveSoon();
+    }
+    /** 치던 이름·의견·키워드를 먼저 반영하고(change) 빈 카드를 가린다 */
+    function leaveCard(keep) {
+        var ae = document.activeElement;
+        if (ae && /^wb-(title|ask|key)-in$/.test(ae.id || '')) ae.blur();
+        dropBlank(keep);
+    }
     async function load() {
         _loadErr = '';
         var k = myKey();
@@ -1248,17 +1268,19 @@
         render();
         if (!_people) loadPeople();
         if (!_doc) await load();
+        dropBlank(_board ? null : _sel);
         if (!_sel && !_board && _doc && _doc.bundles.length) _sel = _doc.bundles[0].id;
         paint();
         collectTasks(false);
     };
-    window.wbClose = function () { var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
+    window.wbClose = function () { leaveCard(null); var m = document.getElementById('wb-modal'); if (m) m.style.display = 'none'; _board = true; _linkFor = null; clearFind(); if (_saveState === 'dirty') saveNow(); };
     function isOpen() { var m = document.getElementById('wb-modal'); return !!m && getComputedStyle(m).display !== 'none'; }
     window.wbToggle = function () { if (isOpen()) { window.wbClose(); return; } return window.wbOpen(); };
-    window._wbSelect = function (id) { _logOpen = ''; _barAt = null; _blkAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
+    window._wbSelect = function (id) { leaveCard(id); _logOpen = ''; _barAt = null; _blkAt = null; _sel = id; _linkFor = null; _board = false; paint(); };
     window._wbNew = function () {
         if (_who) return;
         if (!_doc) { toast(_loadErr || T('내 카드 파일을 아직 못 읽었습니다.', 'Cards not loaded.'), 'warning'); return; }
+        leaveCard(null);
         var b = { id: newId(), title: '', ask: '', due: '', status: '진행', statusAt: new Date().toISOString(), rule: {}, include: [], exclude: [], seen: [], jira: [], createdAt: new Date().toISOString() };
         // 📁 [2026-12-15 사용자 "기본은 선택된 프로젝트"] 보드에서 거르는 프로젝트, 없으면 열린 프로젝트. 다른 것을 처음 고르면 바뀐다(pjAuto)
         var dp = _boardProj || openProject();
@@ -1921,6 +1943,7 @@
             _people.map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === _who ? ' selected' : '') + '>👀 ' + esc(p.name) + '</option>'; }).join('') + '</select>';
     }
     window._wbWho = async function (key) {
+        leaveCard(null);
         _who = String(key || ''); _whoDoc = null; _whoErr = ''; _sel = null; _linkFor = null; dropFlowDaily(); _open = {}; _openFor = null; _jp = null;
         if (_who) {
             try {
@@ -2050,6 +2073,7 @@
         } else {
             if (!_doc) await load();
             if (!_doc) return { error: _loadErr || T('이슈 카드를 읽지 못했습니다.', 'Could not read issue cards.') };
+            dropBlank(isOpen() && !_board ? _sel : null);   // 상황판에 '(제목 없음)' 이 안 뜨게
             doc = _doc;
         }
         if (!(doc.bundles || []).length) return { rows: [] };
@@ -2213,6 +2237,7 @@
                          : '<div style="color:#999; font-size:12.5px; padding:24px 10px; text-align:center;">' + esc(_boardTeam && _teamBusy ? T('읽는 중…', 'Reading…') : finding && sums.length ? T('검색에 맞는 카드가 없습니다.', 'No cards match.') : sums.length ? T('위에서 볼 상태를 눌러 주세요.', 'Pick a status above.') : _boardProj ? T('이 프로젝트 업무가 든 카드가 없습니다.', 'No cards for this project.') : T('카드가 없습니다.', 'No cards.')) + '</div>');
     }
     window._wbBoard = function () {
+        if (!_board) leaveCard(null);
         _board = !_board; _linkFor = null; _barAt = null; _blkAt = null;
         if (!_board && !cur()) { var bs = (shownDoc() && shownDoc().bundles) || []; _sel = bs[0] ? bs[0].id : null; }
         paint();
