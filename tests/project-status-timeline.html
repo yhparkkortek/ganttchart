@@ -28,7 +28,11 @@ f.onload = async function () {
     var A = [head, st('RFQ(KICK OFF)', -300, -290), st('PROTO A', -280, -200), st('PROTO B', -190, 80, -90), tk('늦은 하위 업무', 80),
       tk('막힌 업무', -10, '지연'), st('ES(E3)', -13, 71), tk('결정 1', -15, '대기'), tk('결정 2', -18, '대기'), tk('결정 3', -19, '대기'), tk('결정 4', -22, '대기'), tk('결정 5', 40, '대기'), tk('남은 일 가', 10), tk('남은 일 나', 30), st('MP', 84, 100)];
     var B = [head, st('KICK', 5, 20), st('MP', 700, 790)], C = [head, st('KICK', -900, -880), st('MP', -60, -50)], N = [head, tk('날짜 없는 프로젝트 업무', 3)];
-    var ent = function (n, rows) { return { project: n, digest: W._projStatus.digest(rows, ci), owners: [], pm: '나', customer: '' }; };
+    var d1 = A.filter(function (r) { return r._origT1 === '결정 5'; })[0], d3 = A.filter(function (r) { return r._origT1 === '결정 2'; })[0];
+    d1[2] = '[요청][보낸이 → 받는이]\n[핵심내용]\n핵심 A\n[To do]\n할 일 B\n[출처] 시험 메일'; d1._담당구분 = 'HW';
+    d1._mailRaw = { fileName: 'm1', subject: '시험 메일', sender: '보낸이@a.test', to: '받는이@b.test', date: '2026-11-30', body2000: '앞부분' };
+    d3._mailRaw = { fileName: 'slow', subject: '느린 메일', body2000: '느린 앞부분' };
+    var ent = function (n, rows) { return { project: n, digest: W._projStatus.digest(rows, ci), owners: [], pm: '나', customer: '', meta: { HW담당자: '김회로' }, members3: [] }; };
     var went = [], page = D.getElementById('planner-board-page'), ctx = {
       projects: [ent('LNW_ALPHA_27.0', A), ent('GMA_LATER_43.0', B), ent('ZIT_DONE_32.0', C), ent('NO_DATE', N)], cards: [], ready: true, group: 'pm', person: '',
       range: function () { return { from: day(-2), to: day(4) }; }, isWeek: function () { return true; }, go: function (x) { went.push('go ' + x.name); }, note: function (x) { went.push('n ' + x.name); } };
@@ -49,7 +53,7 @@ f.onload = async function () {
     chk(/단계 날짜를 넣으면/.test(tr('NO_DATE').textContent), '날짜 없는 프로젝트는 안내');
     var lbs = [].map.call(a.querySelectorAll('.pj-tl-lb'), R).sort(function (x, y) { return x.left - y.left; });
     chk(lbs.every(function (r, i) { return r.left >= R(a).left - 1 && r.right <= R(a).right + 1 && (!i || r.left >= lbs[i - 1].right); }), '단계 이름끼리 안 겹치고 막대 밖으로 안 나감 — ' + lbs.length);
-    chk(R(row('LNW_ALPHA_27.0')).height < 50, '한 줄 높이 — ' + R(row('LNW_ALPHA_27.0')).height);
+    chk(R(row('LNW_ALPHA_27.0')).height < (R(page).width > 760 ? 50 : 80), '한 줄 높이(좁으면 이름이 막대 위라 두 줄) — ' + R(row('LNW_ALPHA_27.0')).height);
 
     // 확대 · 끌기 · 전체
     var ev = function (el, type, x, o) { var C2 = /^pointer/.test(type) ? W.PointerEvent : type === 'wheel' ? W.WheelEvent : W.MouseEvent; el.dispatchEvent(new C2(type, Object.assign({ bubbles: true, cancelable: true, clientX: x, clientY: R(el).top + 5, button: 0, buttons: 1 }, o || {}))); };
@@ -102,8 +106,42 @@ f.onload = async function () {
     var far = mk('decide').filter(function (m) { return m.getAttribute('data-ns').split(',').some(function (n) { return +n >= 3; }); })[0];
     ev(far, 'click', 10); await sleep(150);
     chk(items('decide').length === 5 && !!D.querySelector('.pj-tl-detail .pj-item.pj-hot[data-lane="decide"]') && !!D.querySelector('.pj-tl-detail') && !went.length, '점을 누르면 「외 N건」 을 펼쳐 그 항목을 보여 줌(이동·접힘 없음)');
-    items('blocked')[0].click(); items('blocked')[0].querySelector('.pb-g').click();
-    chk(went.join('|') === 'go 막힌 업무|n 막힌 업무', '항목을 누르면 원문(간트)으로, N 은 노트 — ' + went.join('|'));
+    // 🔎 업무 상세 창(js/118) — 줄을 누르면 간트로 안 가고 오른쪽 여백에
+    var $ = function (id) { return D.getElementById(id); }, btn = function (k) { return D.querySelector('#pjd-box [data-pjd="' + k + '"]'); }, txt = function () { return $('pjd-body').textContent; };
+    var mails = 0, late = null;
+    W._mbFullBody = function (mr) { mails++; if (mr.fileName === 'slow') return new Promise(function (r) { late = r; }); return Promise.resolve({ body: '전문 ' + mr.fileName + ' <b>태그</b>', source: 'nas', nas: { attachments: [{ name: '도면.pdf', size: 2048 }] } }); };
+    items('decide')[0].click(); await sleep(150);
+    chk(!went.length && W._projDetail.isOpen() && !!D.querySelector('.pj-tl-detail') && /결정/.test($('pjd-body').querySelector('.pjd-name').textContent), '줄을 누르면 이동 없이 상세 창이 열리고 카드는 펼쳐진 채');
+    var db = R($('pjd-box')), wr = R(D.querySelector('#tab-planner > .concept-tab-wrap'));
+    chk(db.width >= 420 && db.right <= D.documentElement.clientWidth && wr.right <= db.left + 1, '오른쪽 여백에 붙고 현황과 안 겹침 — 현황 ' + Math.round(wr.width) + ' + 창 ' + Math.round(db.width));
+    chk(R(tr('LNW_ALPHA_27.0')).width > wr.width * 0.8 && R(row('LNW_ALPHA_27.0').querySelector('.pj-tl-side')).bottom <= R(tr('LNW_ALPHA_27.0')).top + 4, '좁아지면 이름·% 가 막대 위로 — 막대 ' + Math.round(R(tr('LNW_ALPHA_27.0')).width));
+    chk(D.querySelectorAll('.pj-item.pj-cur').length === 1 && items('decide')[0].classList.contains('pj-cur') && D.querySelectorAll('.pj-tl-mk.pj-cur').length === 1, '누른 줄과 막대의 점에 표시');
+    chk(/메일 원문/.test(txt()) && /보낸이@/.test(txt()) && /받는이@/.test(txt()) && /핵심 A/.test(txt()) && /할 일 B/.test(txt()) && /전문 m1 <b>태그<\/b>/.test($('pjd-mailbody').textContent) && !$('pjd-mailbody').querySelector('b') && /도면\.pdf/.test($('pjd-att').textContent), '메일 업무 — 핵심·할 일·보낸/받는 사람·전문(글자 그대로)·첨부');
+    chk(/HW · 김회로/.test(txt()) && /PROTO B|ES\(E3\)/.test(txt()), '담당·위치 — ' + [].map.call($('pjd-body').querySelectorAll('.pjd-name + dl dd'), function (d) { return d.textContent; }).join(' / '));
+    if (SHOT === 'detail') { document.getElementById('out').style.display = 'none'; return; }
+    chk(btn('prev').disabled && !btn('next').disabled && /1 \/ 5/.test($('pjd-bar').textContent), '첫 업무 — 앞 단추 꺼짐, 1 / 5');
+    btn('next').click(); await sleep(80);
+    chk(/2 \/ 5/.test($('pjd-bar').textContent) && items('decide')[1].classList.contains('pj-cur') && D.querySelectorAll('#pjd-box').length === 1, '다음 = 같은 창의 내용만 바뀜');
+    chk(!/메일 원문/.test(txt()) && /같은 묶음의 업무/.test(txt()) && D.querySelectorAll('.pjd-sib.on').length === 1, '메일이 없는 업무 — 같은 묶음의 업무');
+    btn('prev').click(); await sleep(50);
+    items('decide')[2].click(); var slow = late; btn('next').click(); slow({ body: '늦은 본문', source: 'nas' }); await sleep(80);
+    chk(!/늦은 본문/.test(txt()) && /4 \/ 5/.test($('pjd-bar').textContent), '늦게 온 앞 메일이 다음 업무를 안 덮음');
+    ctx.repaint(); await sleep(80);
+    chk(D.querySelectorAll('.pj-item.pj-cur').length === 1 && D.querySelectorAll('.pj-tl-mk.pj-cur').length === 1, '현황을 다시 그려도 표시가 남음');
+    D.querySelector('.pj-tl-detail [onclick*="_pjMore"]').click(); await sleep(80);
+    btn('prev').click(); btn('next').click(); await sleep(150);
+    chk(items('decide').length === 5 && !!D.querySelector('.pj-item.pj-cur'), '접힌 「외 N건」 속 업무로 넘어가면 펼침');
+    btn('gantt').click(); btn('note').click();
+    chk(went.join('|') === 'go 결정 3|n 결정 3', '간트·노트는 창의 단추로 — ' + went.join('|'));
+    W.nasAppFile = { get: async function () { return null; }, list: async function () { return []; }, put: async function () { return {}; }, del: async function () { return {}; } };
+    W._projDetail.close(); W.openProjectStatus(); await sleep(400); ctx.repaint(); await sleep(50); if (!D.querySelector('.pj-tl-detail')) row('LNW_ALPHA_27.0').click(); await sleep(100); items('decide')[0].click();
+    W.switchTab('gantt'); await sleep(100); var hid = W.getComputedStyle($('pjd-modal')).display; W.switchTab('planner'); await sleep(200);
+    chk(hid === 'none' && W.getComputedStyle($('pjd-modal')).display !== 'none', '다른 페이지로 가면 숨고 돌아오면 다시');
+    W._projStatus.paint(page, ctx); await sleep(80);
+    W._projDetail.close(); await sleep(80);
+    chk(!D.querySelector('.pj-cur') && !W._projDetail.isOpen(), '닫으면 표시도 꺼짐');
+    ctx.repaint(); await sleep(50); went.length = 0; items('blocked')[0].querySelector('.pb-g').click();
+    chk(went.join('|') === 'n 막힌 업무' && !W._projDetail.isOpen(), 'N 은 바로 노트');
     row('LNW_ALPHA_27.0').click(); await sleep(150);
     chk(!D.querySelector('.pj-tl-detail') && !D.querySelector('.pj-tl-mk'), '접으면 점도 사라짐');
 

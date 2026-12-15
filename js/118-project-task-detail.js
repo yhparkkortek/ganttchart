@@ -1,0 +1,106 @@
+/* ──────────────────────────────────────────────────────────────────────────────
+   🔎 프로젝트 현황 ▸ 업무 상세 창 (2026-12-15 사용자 요청 "간트로 가는 것보다 디테일한 내용·메일을 오른쪽 여백 모달로")
+
+   업무 줄을 누르면 현황은 그대로 두고 오른쪽 여백에 연다. 다른 줄을 누르면 같은 창의 내용만 바뀐다.
+   · **보기 전용** — 안 열린 프로젝트 파일을 고치면 다른 사람의 저장과 부딪힌다. 고치는 일은 [간트에서 보기]
+   · AI 0회 — 핵심내용·To do 는 메일 분석이 이미 적어 둔 상세내용을 읽는다(`_mailContentParse`), 원문은 `_mbFullBody`
+   · js/116 이 부른다: open(x, info) · close() · isOpen()
+   ────────────────────────────────────────────────────────────────────────────── */
+(function () {
+    'use strict';
+    var T = function (ko, en) { return window._t ? window._t(ko, en) : ko; };
+    var DAY = 86400000, MAX_SIBS = 12;
+    var _x = null, _info = null, _gen = 0;
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function $(id) { return document.getElementById(id); }
+    function day(ts) { if (!ts) return ''; var d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function left(ts) {
+        if (!ts) return '';
+        var t = new Date(); t.setHours(0, 0, 0, 0);
+        var n = Math.round((ts - t.getTime()) / DAY);
+        return n > 0 ? 'D-' + n : n === 0 ? T('오늘', 'Today') : T(-n + '일 지남', -n + 'd past');
+    }
+    function build() {
+        var m = $('pjd-modal'); if (m) return m;
+        m = document.createElement('div'); m.id = 'pjd-modal';
+        m.style.cssText = 'display:none; position:fixed; inset:0; z-index:9100; pointer-events:none; background:none;';
+        m.innerHTML = '<div id="pjd-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(720px,94vw); height:80vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">'
+            + '<div id="pjd-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:grab; user-select:none;">'
+            + '<span id="pjd-title"></span><button type="button" onclick="window._projDetail.close()" title="' + esc(T('닫기', 'Close')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); width:28px; height:28px; cursor:pointer; font-size:16px; line-height:1;">✕</button></div>'
+            + '<div id="pjd-bar"></div><div id="pjd-body"></div></div>';
+        document.body.appendChild(m);
+        if (window._makeDraggable) window._makeDraggable('pjd-box', 'pjd-drag');
+        if (window._bindClickToFront) window._bindClickToFront('pjd-modal');
+        return m;
+    }
+    function block(title, text, cls) { return text ? '<div class="pjd-sec ' + (cls || '') + '"><h4>' + esc(title) + '</h4><div class="pjd-text">' + esc(text) + '</div></div>' : ''; }
+    function chip(st) { return st ? (window._ganttStatusChipHtml ? window._ganttStatusChipHtml(st) : esc(st)) : ''; }
+    function isApproval(mr) { return !!(mr && (mr.approval || /^apv_/.test(String(mr.key || '')))); }
+
+    function open(x, info) {
+        var first = !isOpen();
+        _x = x; _info = info; var gen = ++_gen;
+        var m = build(), row = x.row || [], ci = info.ci || {}, mr = row._mailRaw || null;
+        var content = ci.content >= 0 ? String(row[ci.content] || '').trim() : '';
+        var c = (window._mailContentParse && content && window._mailContentParse(content)) || {};
+        var st = ci.status >= 0 ? String(row[ci.status] || '').trim() : '';
+        var cat = window._dailyCatOf ? window._dailyCatOf(row) : String(row._담당구분 || '');
+        var who = cat && window._dailyCatAssignee ? cat.split(',').map(function (k) { return window._dailyCatAssignee(k.trim(), info.meta, info.members3); }).filter(function (n, i, a) { return n && a.indexOf(n) === i; }).join(', ') : '';
+
+        $('pjd-title').textContent = '📋 ' + T('업무 상세', 'Task details');
+        var b = function (act, label, tip, off) { return '<button type="button" data-pjd="' + act + '" onclick="window._projDetail.act(\'' + act + '\')"' + (off ? ' disabled' : '') + ' title="' + esc(tip) + '">' + esc(label) + '</button>'; };
+        $('pjd-bar').innerHTML = b('prev', '◀', T('같은 칸의 앞 업무', 'Previous'), !(info.at > 0)) + '<span class="pjd-at">' + (info.at >= 0 ? esc(info.lane + ' ' + (info.at + 1) + ' / ' + info.count) : '') + '</span>'
+            + b('next', '▶', T('같은 칸의 다음 업무', 'Next'), !(info.at >= 0 && info.at < info.count - 1))
+            + '<span class="pjd-right">' + b('gantt', '📊 ' + T('간트에서 보기', 'Open in Gantt'), T('날짜·상태를 고치려면 간트에서', 'Edit dates and status in the Gantt')) + b('note', '📔 ' + T('일일 노트', 'Daily note'), T('이 업무가 적힌 일일 노트로(적힌 적이 없으면 간트)', 'Open the daily note')) + '</span>';
+
+        var span = x.start && x.end && x.start !== x.end ? day(x.start) + ' ~ ' + day(x.end) : day(x.end || x.start);
+        var facts = [[T('기간', 'Dates'), span ? esc(span) + ' <span class="pjd-sub">' + esc(left(x.end)) + '</span>' : ''], [T('담당', 'Owner'), esc([cat, who].filter(Boolean).join(' · '))], [T('프로젝트', 'Project'), esc(info.project)], [T('위치', 'Under'), esc((x.path || []).join(' › '))]];
+        var h = '<div class="pjd-name">' + chip(st) + ' <b>' + esc(x.name) + '</b></div><dl class="pjd-facts">'
+            + facts.filter(function (f) { return f[1]; }).map(function (f) { return '<dt>' + esc(f[0]) + '</dt><dd>' + f[1] + '</dd>'; }).join('') + '</dl>';
+        var known = block(T('막힌 일', 'Blocker'), c.issue, 'pjd-red') + block(T('대책', 'Action'), c.fix) + block(T('핵심 내용', 'Key points'), c.core) + block(T('할 일', 'To do'), c.todo);
+        h += known || block(T('상세 내용', 'Details'), content) || '<div class="pjd-sec pjd-none">' + esc(T('적힌 상세 내용이 없습니다.', 'No details written.')) + '</div>';
+        if (mr) {
+            h += '<div class="pjd-sec pjd-mail"><h4>' + (isApproval(mr) ? '📋 ' + esc(T('결재 문서', 'Approval document')) : '📧 ' + esc(T('메일 원문', 'Mail'))) + ' <span id="pjd-src" class="pjd-sub"></span>'
+                + '<button type="button" data-pjd="mail" onclick="window._projDetail.act(\'mail\')" title="' + esc(T('번역 · 아웃룩으로 열기 · 그룹웨어 문서 열기', 'Translate, open in Outlook or groupware')) + '">' + esc(T('원문 창 (번역·아웃룩)', 'Mail window')) + '</button></h4><dl class="pjd-facts">'
+                + [[T('제목', 'Subject'), mr.subject], [T('보낸 사람', 'From'), mr.sender], [T('받는 사람', 'To'), mr.to], [T('참조', 'Cc'), mr.cc], [T('날짜', 'Date'), mr.date]].filter(function (f) { return f[1]; }).map(function (f) { return '<dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('')
+                + '</dl><div id="pjd-att" style="display:none;"></div><div id="pjd-mailbody" class="pjd-text"></div></div>';
+        } else {
+            if (c.isMail) h += '<div class="pjd-sec pjd-none">' + esc(T('메일에서 온 업무지만 원문이 이 프로젝트 파일에 남아 있지 않습니다.', 'This came from a mail, but the original is not stored here.')) + (c.source ? '<br>' + esc(c.source) : '') + '</div>';
+            var sibs = x.sibs || [], at = sibs.findIndex(function (s) { return s.idx === x.idx; });
+            if (sibs.length > 1) {
+                var from = Math.max(0, Math.min(at - Math.floor(MAX_SIBS / 2), sibs.length - MAX_SIBS)), part = sibs.slice(from, from + MAX_SIBS);
+                h += '<div class="pjd-sec"><h4>' + esc(T('같은 묶음의 업무', 'Tasks in the same group')) + ' ' + sibs.length + '</h4>' + part.map(function (s) {
+                    return '<div class="pjd-sib' + (s.idx === x.idx ? ' on' : '') + '"><span class="pjd-sib-n">' + esc(s.name) + '</span><span class="pjd-sub">' + esc(day(s.end)) + '</span>' + chip(s.st) + '</div>';
+                }).join('') + (sibs.length > part.length ? '<div class="pjd-sub">' + esc(T('외 ' + (sibs.length - part.length) + '건 — 전체는 간트에서', '+' + (sibs.length - part.length) + ' more in the Gantt')) + '</div>' : '') + '</div>';
+            }
+        }
+        $('pjd-body').innerHTML = h; $('pjd-body').scrollTop = 0;
+        if (mr) loadMail(mr, gen);
+        m.style.display = 'block';
+        if (first && window.bringModalToFront) window.bringModalToFront('pjd-modal');
+    }
+    async function loadMail(mr, gen) {
+        var body = $('pjd-mailbody'), att = $('pjd-att'), src = $('pjd-src');
+        body.textContent = mr.body2000 || T('(본문이 비어 있습니다)', '(empty)');
+        if ((mr.attachments || []).length && window._mailRawRenderAtts) window._mailRawRenderAtts(mr.attachments, null, att);
+        if (isApproval(mr) || !window._mbFullBody) return;
+        src.textContent = T('전문 불러오는 중…', 'Loading full text…');
+        var r = null;
+        try { r = await window._mbFullBody(mr); } catch (e) { /* 앞부분은 이미 보인다 */ }
+        if (gen !== _gen) return;   // 그 사이 다른 업무로 넘어갔다
+        src.textContent = r && r.source !== 'preview' ? '' : String(mr.body2000 || '').length >= 1900 ? T('앞부분만 — 보관된 원본을 못 읽었습니다', 'Preview only — could not read the original') : '';
+        if (r && r.body) body.textContent = r.body;
+        if (r && r.nas && window._mailRawRenderAtts) window._mailRawRenderAtts(r.nas.attachments || [], mr.fileName, att);
+    }
+    function isOpen() { var m = $('pjd-modal'); return !!m && m.style.display !== 'none'; }
+    function close() {
+        if (!isOpen()) return;
+        _gen++; $('pjd-modal').style.display = 'none';
+        var f = _info && _info.onClose; _x = null; _info = null; if (f) f();
+    }
+    window._projDetail = { open: open, close: close, isOpen: isOpen, act: function (a) {
+        if (!_x) return;
+        if (a === 'mail') { if (window.showMailRawModal) window.showMailRawModal(_x.row._mailRaw); return; }
+        _info.act(a);
+    } };
+})();

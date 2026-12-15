@@ -594,8 +594,10 @@ f.onload = async function () {
     chk(isStatus() && ring() === 'proj' && !!pk1 && pk1.classList.contains('pj-item') && /샘플 2차/.test(pk1.textContent) && !openedG.length, '업무 줄 → 프로젝트 현황의 그 업무(펼쳐서 깜박임) — ' + ring() + ' ' + (pk1 ? pk1.textContent.slice(0, 30) : '없음'));
     chk(txt('#pb-scope').indexOf('LNW_ALPHA_27.0') >= 0 && D.querySelectorAll('.pj-tl-row[data-pj]').length === 1, '안 열린 프로젝트는 그 하나만 읽음 — ' + txt('#pb-scope'));
     chk(!!pk1 && pk1.querySelector('.pb-g').textContent === 'N', '현황의 업무 줄에는 노트 칩');
-    pk1.click(); await sleep(1600);
-    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && ring() === 'gantt' && openedG.join() === 'LNW_ALPHA_27.0.json' && went.length === 1 && !D.getElementById('nav-return-chip'), '현황의 업무 → 간트의 그 줄 — ' + openedG + ' / ' + went);
+    pk1.click(); await sleep(300);
+    chk(isStatus() && W._projDetail.isOpen() && /샘플 2차/.test(D.getElementById('pjd-body').textContent) && !openedG.length, '현황의 업무를 누르면 그 자리에서 상세 창(안 열린 프로젝트도 읽기만)');
+    D.querySelector('#pjd-box [data-pjd="gantt"]').click(); await sleep(1600);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && ring() === 'gantt' && openedG.join() === 'LNW_ALPHA_27.0.json' && went.length === 1 && !D.getElementById('nav-return-chip'), '상세 창의 [간트에서 보기] → 간트의 그 줄 — ' + openedG + ' / ' + went);
     W.globalData = kg;
     D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(2500);
     var pk2 = D.querySelector('#planner-board-page .ui-picked');
@@ -778,8 +780,10 @@ f.onload = async function () {
     W._sheets = []; W._listProjectFiles = async function () { return [{ id: 'fid-a', name: 'LNW_ALPHA_27.0.json' }]; };
     W.executeLoadFile = async function (id, name) { opened4.push(name); W.globalData = proj['LNW_ALPHA_27.0']; };
     W._aiJumpToRow = function (i) { went2.push(i); };
-    pjc('LNW_ALPHA_27.0').querySelector('.pj-ref').click(); await sleep(1500);
-    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && went2.length === 1 && opened4.join() === 'LNW_ALPHA_27.0.json', '근거(노트에 없는 업무)는 간트로 — ' + opened4 + ' / ' + went2);
+    pjc('LNW_ALPHA_27.0').querySelector('.pj-ref').click(); await sleep(300);
+    chk(W._projDetail.isOpen() && !opened4.length, '근거(업무)를 누르면 상세 창');
+    D.querySelector('#pjd-box [data-pjd="gantt"]').click(); await sleep(1500);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && went2.length === 1 && opened4.join() === 'LNW_ALPHA_27.0.json', '근거의 상세 창에서 간트로 — ' + opened4 + ' / ' + went2);
     W.globalData = pk.gd; W.switchTab('planner'); await sleep(900);
     var ov0 = W.dailyOpenView; W.dailyOpenView = realView;   // 앞 시험이 가짜로 바꿔 둔 것을 진짜로
     pjc('ZIT_BETA_32.0').querySelector('.pj-ref').click(); await sleep(1500); W.dailyOpenView = ov0;

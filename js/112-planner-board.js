@@ -296,10 +296,11 @@
             (window._addrSplitNames ? window._addrSplitNames(v) : String(v || '').split(',')).forEach(function (x) { x = String(x || '').trim().toLowerCase(); if (x) owners[x] = 1; });
         };
         add(entry.assignee);
-        Object.keys(meta).forEach(function (k) { if (/담당자$/.test(k)) add(meta[k]); });
+        var roles = {};   // 상세 창(js/118)의 담당자 — 파일의 meta 를 통째로 붙들지 않는다
+        Object.keys(meta).forEach(function (k) { if (/담당자$/.test(k)) { add(meta[k]); roles[k] = meta[k]; } });
         (members3 || []).forEach(function (m) { if (m) add(m.name); });
         var name = bare(project);
-        return { project: name, digest: window._projStatus.digest(rows, ci), jira: jira || [], owners: Object.keys(owners),
+        return { project: name, digest: window._projStatus.digest(rows, ci), jira: jira || [], owners: Object.keys(owners), meta: roles, members3: members3 || [],
                  pm: String(meta.프로젝트담당자 || entry.assignee || '').trim(),
                  customer: String(meta.고객사 || entry.customer || '').split('>')[0].trim() || (name.indexOf('_') > 0 ? name.split('_')[0] : '') };
     }
@@ -1268,6 +1269,7 @@
     };
     function syncView() {
         var proj = _view === 'proj';
+        if (!proj && window._projDetail) window._projDetail.close();   // 업무 상세 창은 프로젝트 현황의 것
         paintRing();
         // 📐 [2026-12-15 사용자 "전체를 다 사용해도 될 것 같은데"] 프로젝트 현황은 화면 폭 전부 — 여백 창이 열리면 다른 페이지 폭(1200)까지 줄어든다
         var wrap = document.querySelector('#tab-planner > .concept-tab-wrap');

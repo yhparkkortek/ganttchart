@@ -23,6 +23,8 @@
 
     // 숨기고 다시 띄울 요소 id — **보였다 안 보였다 하는 바깥 요소**(display 가 바뀌는 그 요소)를 적는다.
     window.PAGE_PARK_MODALS = window.PAGE_PARK_MODALS || [
+        // 🚦 프로젝트 현황 ▸ 업무 상세(js/118)
+        'pjd-modal',
         // 🪐 JIRA
         'jira-search-modal', 'jira-link-modal', 'jira-issue-modal', 'jira-create-modal',
         // 📔 일일 업무 보고

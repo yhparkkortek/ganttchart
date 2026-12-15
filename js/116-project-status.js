@@ -44,10 +44,13 @@
     function digest(rows, ci) {
         var out = { blocked: [], decide: [], late: [], open: [], mail: [], ms: [] };
         if (!rows || !ci) return out;
-        var t0 = today0();
+        out.ci = ci;
+        var t0 = today0(), up = [], sibs = [];   // 위 단계 이름들 · 그 아래 업무들(상세 창이 쓴다)
         for (var i = 1; i < rows.length; i++) {
             var row = rows[i];
             if (!row || row._level === undefined) continue;
+            var lv = +row._level || 0;
+            up.length = lv; up[lv] = taskName(row); sibs.length = lv + 1; sibs[lv + 1] = [];
             var s = row._calcStartTs || 0, e = row._calcPlanTs || 0;
             // 단계 날짜는 사람이 간트에 적은 값이 먼저 — 계산값은 하위 업무가 늦어지면 같이 늘어나 끝난 단계가 '진행 중' 이 된다
             if (row._level === 0 && (s || e)) {
@@ -57,14 +60,15 @@
             var nx = rows[i + 1];
             if (nx && typeof nx._level === 'number' && nx._level > row._level) continue;   // 리프만
             var st = (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '').trim() : '';
-            if (P.doneWords.indexOf(st) >= 0) continue;
-            var name = taskName(row);
-            if (!name) continue;
-            var item = { kind: 'row', name: name, idx: i, end: e || s, start: s || e };
+            var name = taskName(row), same = sibs[lv] = sibs[lv] || [];
+            if (name) same.push({ name: name, idx: i, end: e || s, st: st });
+            if (P.doneWords.indexOf(st) >= 0 || !name) continue;
+            var more = { row: row, path: up.slice(0, lv).filter(Boolean), sibs: same };
+            var item = Object.assign({ kind: 'row', name: name, idx: i, end: e || s, start: s || e }, more);
             var mail = !!(window._ganttRowIsMail && window._ganttRowIsMail(row, ci));
             if (mail) {
                 var c = window._mailContentParse && ci.content >= 0 ? window._mailContentParse(row[ci.content]) || {} : {};
-                if (item.start >= t0 - P.mailKeepDays * DAY) out.mail.push({ kind: 'row', name: name, idx: i, start: item.start, end: item.end, core: clip(c.issue || c.core || c.todo || '', 120) });
+                if (item.start >= t0 - P.mailKeepDays * DAY) out.mail.push({ kind: 'row', name: name, idx: i, start: item.start, end: item.end, row: row, path: more.path, sibs: same, core: clip(c.issue || c.core || c.todo || '', 120) });
             }
             if (P.blockedWords.indexOf(st) >= 0) out.blocked.push(item);
             else if (P.decideWords.indexOf(st) >= 0) out.decide.push(item);
@@ -257,10 +261,10 @@
     }
     var _more = {};   // '외 N건' 을 펼친 묶음
     function itemRow(x, project, lane, n) {
-        var i = target(ref(x, project));
+        var i = target(Object.assign(ref(x, project), { lane: lane }));
         var tag = x.kind === 'card' ? T('카드', 'Card') : x.kind === 'note' ? T('노트', 'Note') : x.kind === 'jira' ? 'JIRA' : '';
         var sub = x.kind === 'card' ? (x.days != null ? x.days + T('일째', 'd') : '') : x.kind === 'note' ? (x.who + ' ' + x.date.slice(5).replace('-', '/')) : x.kind === 'jira' ? [x.wait >= 0 ? '' : x.st, x.who].filter(Boolean).join(' · ') : (x.end ? md(x.end) : '');
-        return '<div class="pb-row pb-click pj-item" data-pj="' + esc(project) + '" data-lane="' + lane + '" data-n="' + n + '" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '') + (x.kind === 'row' ? T(' (누르면 간트차트에서)', ' (open in Gantt)') : '')) + '">'
+        return '<div class="pb-row pb-click pj-item" data-pj="' + esc(project) + '" data-lane="' + lane + '" data-n="' + n + '" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '') + (x.kind === 'row' ? T(' (누르면 상세 내용·메일)', ' (details and mail)') : '')) + '">'
             + (tag ? '<span class="pb-tag">' + esc(tag) + '</span>' : '')
             + '<span class="pb-name">' + esc(x.name) + (x.text ? ' <span class="pj-sub">' + esc(x.text) + '</span>' : '') + '</span>'
             + (x.wait >= 0 && _ctx && _ctx.waitChip ? _ctx.waitChip(x.wait) : '')
@@ -441,6 +445,7 @@
             el.classList.add('pj-hot');
             if (blink) { el.classList.remove('pj-blink'); void el.offsetWidth; el.classList.add('pj-blink'); }
         };
+        syncCur(page);
         [].forEach.call(page.querySelectorAll('.pj-tl-detail .pj-item'), function (el) { paintOne(el, el.getAttribute('data-pj'), [+el.getAttribute('data-n')]); });
         [].forEach.call(page.querySelectorAll('.pj-tl-mk'), function (el) { paintOne(el, el.closest('.pj-tl-track').getAttribute('data-pj'), el.getAttribute('data-ns').split(',').map(Number)); });
     }
@@ -461,6 +466,7 @@
         var k = h.name + '|' + h.lane;
         if (!_more[k] && h.ns.some(function (n) { return n >= P.top; })) { _more[k] = true; if (_ctx) _ctx.repaint(); }
         _hot = h; syncHot(true);
+        if (h.ns.length === 1 && _cur && window._projDetail.isOpen()) { var v = _vmap[h.name], l = v && laneOf(v, h.lane), x = l && l.list[h.ns[0]]; if (x && x.kind === 'row') showDetail(v, l, x); }
         var row = pageEl().querySelector('.pj-tl-detail .pj-item.pj-hot');
         if (row) row.scrollIntoView({ block: 'nearest' });
     }
@@ -587,7 +593,62 @@
     }
 
     window._pjOpen = function (i) { var x = _t[i]; if (!x || !_ctx) return; _open[x.project] = !_open[x.project]; _ctx.repaint(); };
-    window._pjGo = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.go(x); };
+    // ── 🔎 업무 상세 창(js/118) — [2026-12-15 사용자 "간트로 가는 것보다 디테일한 내용·메일을 오른쪽 여백 모달로"] ──
+    //    누른 줄과 막대의 점은 창이 열려 있는 동안 표시로 남는다. 카드·JIRA·노트는 제 창이 있으니 그대로
+    var _cur = null;   // { name: 프로젝트, lane, x }
+    function laneOf(v, k) { return lanes(v).filter(function (l) { return l.k === k; })[0] || null; }
+    function rowsIn(l) { return l ? l.list.filter(function (x) { return x.kind === 'row'; }) : []; }
+    function sameRow(a, b) { return a === b || (a.idx === b.idx && a.name === b.name); }
+    /** 누른 것(이름·줄 번호)으로 그 업무를 — AI 근거는 칸을 모르고, 칸에 없는 메일 업무일 수도 있다 */
+    function findRow(v, r) {
+        var ls = lanes(v); if (r.lane) ls = ls.filter(function (l) { return l.k === r.lane; });
+        var hit = null;
+        [function (x) { return x.idx === r.idx && x.name === r.name; }, function (x) { return x.name === r.name; }].some(function (ok) {
+            ls.concat([{ k: '', list: v.mail }]).some(function (l) { var x = rowsIn(l).filter(ok)[0]; if (x) hit = { l: l.k ? l : null, x: x }; return !!x; });
+            return !!hit;
+        });
+        return hit;
+    }
+    function syncCur(page) {
+        var v = _cur && _vmap[_cur.name], l = v && _cur.lane ? laneOf(v, _cur.lane) : null, n = -1;
+        if (l) l.list.some(function (x, i) { if (x.kind === 'row' && sameRow(x, _cur.x)) { n = i; return true; } return false; });
+        var on = function (el, name, ns) { el.classList.toggle('pj-cur', n >= 0 && name === _cur.name && el.getAttribute('data-lane') === _cur.lane && ns.indexOf(n) >= 0); };
+        [].forEach.call(page.querySelectorAll('.pj-tl-detail .pj-item'), function (el) { on(el, el.getAttribute('data-pj'), [+el.getAttribute('data-n')]); });
+        [].forEach.call(page.querySelectorAll('.pj-tl-mk'), function (el) { on(el, el.closest('.pj-tl-track').getAttribute('data-pj'), el.getAttribute('data-ns').split(',').map(Number)); });
+    }
+    function showDetail(v, l, x) {
+        var p = (_ctx.projects || []).filter(function (q) { return q.project === v.name; })[0] || {}, rows = rowsIn(l);
+        var at = rows.findIndex(function (r) { return sameRow(r, x); });
+        _cur = { name: v.name, lane: l ? l.k : '', x: x };
+        window._projDetail.open(x, { project: v.name, ci: (p.digest || {}).ci, meta: p.meta, members3: p.members3, lane: l ? l.t : '', at: at, count: rows.length,
+            onClose: function () { _cur = null; syncHot(false); },
+            act: function (a) {
+                var r = ref(x, v.name);
+                if (a === 'gantt') return _ctx.gantt ? _ctx.gantt(r) : _ctx.go(r);
+                if (a === 'note') return _ctx.note(r);
+                step(a === 'next' ? 1 : -1);
+            } });
+        syncHot(false);
+    }
+    /** 같은 칸의 앞·뒤 업무로 — 접힌 '외 N건' 이면 펼친다 */
+    function step(d) {
+        var v = _cur && _vmap[_cur.name], l = v && laneOf(v, _cur.lane), rows = rowsIn(l);
+        var at = rows.findIndex(function (r) { return sameRow(r, _cur.x); }), x = at >= 0 ? rows[at + d] : null;
+        if (!x) return;
+        var k = v.name + '|' + l.k;
+        if (l.list.indexOf(x) >= P.top && !_more[k]) { _more[k] = true; showDetail(v, l, x); _ctx.repaint(); } else showDetail(v, l, x);
+        var el = pageEl() && pageEl().querySelector('.pj-item.pj-cur');
+        if (el) el.scrollIntoView({ block: 'nearest' });
+    }
+    window._pjGo = function (i) {
+        var x = _t[i]; if (!x || !_ctx) return;
+        if (x.kind === 'row' && window._projDetail) {
+            var v = _vmap[x.project], hit = v && findRow(v, x);
+            if (hit) return showDetail(v, hit.l, hit.x);
+        }
+        if (window._projDetail) window._projDetail.close();   // 카드·JIRA·노트 창이 같은 자리에 열린다
+        _ctx.go(x);
+    };
     window._pjNote = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.note(x); };
     function locate(v, name) {
         var hit = null;

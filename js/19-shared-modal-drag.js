@@ -583,7 +583,9 @@ window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-moda
                          // 🧩 [2026-12-11 사용자 요청] 주요부품 ➕ 추가 창(PANEL·AD BD·… 라이브러리 검색) — 같은 여백 맞춤
                          'pc-add-box', 'ep-add-box',
                          // 📄 [2026-12-15 사용자 요청] 전자결재 기안 작성 문서 창(js/105) — 같은 여백 맞춤 + 헤더 위치 초기화 버튼
-                         'apvdoc-box', 'apv-box', 'apvlearn-box'];
+                         'apvdoc-box', 'apv-box', 'apvlearn-box',
+                         // 🔎 [2026-12-15 사용자 요청] 프로젝트 현황 ▸ 업무 상세(js/118)
+                         'pjd-box'];
 window.MODAL_FIT_POLICY = { side: 'right', minHalfW: 640, gapDefault: 10, minW: 600, minPageW: 560, minFloorW: 420 };
 // 📏 창별 최소 폭(px) — 없으면 위 minW. 표가 넓은 창만 적는다(js/88 업무 묶음: 9칸 업무 표).
 window.MODAL_FIT_MIN_W = window.MODAL_FIT_MIN_W || { 'wb-box': 920, 'apvdoc-box': 880, 'apv-box': 880, 'apvlearn-box': 880 };   // apvdoc: 그룹웨어 문서 폭이 800px 안팎
