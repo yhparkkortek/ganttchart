@@ -1112,7 +1112,10 @@
         var topN = Math.min(30, +((q.match(/(\d{1,2})\s*(개|가지|위|건)/) || [])[1] || 10));
         var words = (window._searchTokens ? window._searchTokens(q) : q.split(/\s+/)).map(function (w) { w = String(w).toLowerCase().replace(/[?!.,~'"“”()\[\]]+/g, ''); var w2 = w.replace(/(은|는|이|가|을|를|에|의|도|야|요|냐|니)$/, ''); return w2.length >= 2 ? w2 : w; })
             .filter(function (w) { return w.length >= 2 && !stop.test(w) && units.every(function (u) { return u.toLowerCase() !== w; }) && String(src.label || '').toLowerCase().indexOf(w) < 0; });
-        var AL = window.QA_BOM_WORD_ALIASES || {};
+        // [2026-12-15 실측] "SHUFFLER 4.3 BOM 커넥터" — 크기 '4.3' 이 점이 빠진 '43' 으로 찾을 말에 섞여 커넥터 0줄이었다
+        var lblN = String(src.label || '').replace(/[^0-9A-Za-z가-힣]+/g, '');
+        if (/\d\.\d/.test(q)) words = words.filter(function (w) { return !(/^\d{2,4}$/.test(w) && q.replace(/(\d)\.(\d)/g, '$1$2').indexOf(w) >= 0 && q.indexOf(w) < 0 && lblN.indexOf(w) >= 0); });
+        var AL = window.QA_BOM_WORD_ALIASES || {}, partHits = [];
         var groups = words.map(function (w) { var k = Object.keys(AL).filter(function (a) { return w.indexOf(a) === 0; })[0]; return k ? [w].concat(AL[k]) : [w]; });
         // [2026-12-08 실측] "커넥터 뭐 써?"·"하네스 몇 개야" 의 남은 말('써?'·'개야')까지 전부 맞아야 해서 늘 0건이었다
         //  → BOM 어느 줄에도 안 걸리는 말은 빼고(빠진 말은 알린다), 걸리는 말끼리만 AND
@@ -1194,7 +1197,7 @@
                 L.push('   제조사별(품목 코드 기준, 합 ' + kinds + '종 · ' + mks.length + '곳): ' + mks.map(function (m) { return m + ' ' + mk[m].length + '종(' + mk[m].join(', ') + ')'; }).join(' / ') + ' — 이 숫자를 그대로 쓸 것');
             }
             if (!hit.length) L.push('   (없음 — 이 모델 BOM 의 자재그룹: ' + Object.keys(rows.reduce(function (o, r) { o[String(r.WGBEZ60 || '-')] = 1; return o; }, {})).slice(0, 20).join(', ') + ')');
-            total += hit.length;
+            total += hit.length; hit.forEach(function (r) { partHits.push({ u: u, r: r, at: String(st.fetchedAt || '').slice(0, 10) }); });
             hit.slice(0, 40).forEach(function (r) {
                 var price = num(r.STPRS1) && num(r.PEINH1) ? ' · 단가 ' + (Math.round(num(r.STPRS1) / num(r.PEINH1) * 100) / 100) + '원' : '';
                 L.push('   - ' + (r.IDNRK || '') + ' ' + (r.OJTXP || '') + ' ×' + (r.MENGE || '?') + (r.MMEIN || '') + (r.EBORT ? ' · 위치 ' + r.EBORT : '')
@@ -1224,7 +1227,7 @@
         if (src.note) L.push(src.note);
         if (wantCost) L.push('(BOM 재료비는 SAP 표준가(KRW) 합이다 — M.C Table(USD, 협력사 견적)과 다를 수 있다. 질문이 BOM 기준이면 이 값을 먼저 말하고 M.C 는 참고로.)');
         L.push('(SAP 에서 받아 저장해 둔 BOM 이다 — 최신이 아닐 수 있다. 단가는 표준가(KRW). 새로 받으려면 BOM 탭에서 조회.)');
-        return { count: total, summary: L.join('\n'), visual: bomViz.length ? bomViz.filter(Boolean).map(function (h) { return { html: h }; }) : null };
+        return { count: total, hits: wantCost ? null : partHits, label: src.label, dropped: dropped, words: words, summary: L.join('\n'), visual: bomViz.length ? bomViz.filter(Boolean).map(function (h) { return { html: h }; }) : null };
     };
 
     // ⚖️ [2026-12-10 실측] "STELLAR 랑 OBSIDIAN 27 재료비 비교해줘" — 첫 프로젝트(열린 STELLAR)만 읽고 OBSIDIAN 은 "전환해야 한다" 고 답했다.

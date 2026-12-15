@@ -236,6 +236,8 @@
         if (/\b\d{6}\b/.test(q) && (q.match(/\b\d{6}\b/g) || []).length <= 3 && /(어느|어떤|무슨)\s*(제품|모델)|사용처|어디에?\s*(쓰|들어|사용)/.test(q) && !/재고|단가|가격|자재명|패널|터치|엑셀|메일|텔레그램|프로젝트/.test(q)) return { direct: '_qaWhereUsed' };
         // 🚧 "이번 주 막힌 일 있는 팀원" — 열린 프로젝트 간트만 보고 "없습니다" 라 했다 → 팀 일일보고의 막힌 일 칸을 모은다
         if (/(막힌|막혀)/.test(q) && /팀원|팀에|누가|누구|사람/.test(q) && !/이슈\s*카드|jira|지라/i.test(q)) return { direct: '_qaTeamBlocked' };
+        // 🧩 "SHUFFLER 4.3 BOM 커넥터 뭐 쓰여" — 저장된 BOM 에서 찾은 부품을 AI 없이 표로(2026-12-15 실측: 찾고도 AI 한도로 원자료만 쏟아냈다)
+        if (/\bbom\b|비오엠/i.test(q) && /뭐|무엇|어떤|무슨|목록|알려|보여|있어|쓰/.test(q) && !/비교|차이|다른|비싼|재료비|원가|합계|얼마|몇|제조사|메이커|단가|가격|재고|메일|엑셀|왜|대체|비어|빈|없는|누락|SAP|새로|다시|받아|조회|레벨|어디|설치|배치|도면/i.test(q)) return { direct: '_qaBomParts' };
         // 📦 재고 + 단가를 한 번에 — 둘을 같이 물으면 어느 SAP 조회도 못 고르고 Project list 만 뒤졌다(2026-12-15 실측)
         if (/\b\d{6}\b/.test(q) && /재고/.test(q) && /단가|가격/.test(q) && !/바꿔|등록|엑셀|메일/.test(q)) return { direct: '_qaStockPrice' };
         // 📋 "○○ 건 결재 어디까지 갔어·누가 들고 있어" — 문서 제목으로 찾아 지금 결재자를 그대로(AI 0회, 목록만 읽음 — 그룹웨어 화면은 안 움직인다)
@@ -1062,7 +1064,7 @@
             var d; try { d = await (await fetch('http://127.0.0.1:5000/sap-where-used?material=' + codes[i])).json(); } catch (e) { d = { ok: false, error: e && e.message || String(e) }; }
             if (!d.ok) { out.push('🏭 **' + codes[i] + '** — ⚠️ 사용처 조회 실패: ' + (d.error || d.message || '')); continue; }
             var ls = String(d.text || '').split('\n'), hi = ls.findIndex(function (l) { return /(^|\t)OBJIC(\t|$)/.test(l); });
-            if (hi < 0) { if (/없|0건|not found/i.test(d.text || '')) { out.push('🏭 **' + codes[i] + '** — 이 자재를 쓰는 제품이 SAP 에 없습니다.'); continue; } return null; }
+            if (hi < 0) { if (/없|0건|not found/i.test(d.text || '')) { out.push('🏭 **' + codes[i] + '** — ' + (/^50\d{4}$/.test(codes[i]) ? '50으로 시작하는 완제품 코드라 이 코드를 부품으로 쓰는 제품이 SAP 에 없습니다(정상). 이 제품에 들어가는 부품은 BOM 으로 물어 주세요.' : '이 자재를 쓰는 제품이 SAP 에 없습니다.')); continue; } return null; }
             var H = ls[hi].split('\t'), at = function (c, k) { var n = H.indexOf(k); return n < 0 ? '' : String(c[n] || '').trim(); };
             var rows = ls.slice(hi + 1).map(function (l) { return l.split('\t'); }).filter(function (c) { return at(c, 'DOBJT') || at(c, 'OBJIC'); });
             out.push('🏭 **' + codes[i] + '** 을 쓰는 제품·반제품: **' + rows.length + '건**' + (rows.length ? '\n\n| 단계 | 코드 | 내역 | 쓰는 수량 | 상태 |\n|---|---|---|---|---|\n' + rows.slice(0, 40).map(function (c) { return '| ' + at(c, 'DSTUF') + ' | ' + (at(c, 'DOBJT') || at(c, 'OBJIC')) + ' | ' + at(c, 'OJTXB').replace(/\|/g, '/') + ' | ' + at(c, 'MENGE') + ' ' + at(c, 'EMEIH') + ' | ' + at(c, 'MMSTA') + ' |'; }).join('\n') + (rows.length > 40 ? '\n\n외 ' + (rows.length - 40) + '건' : '') : ''));
@@ -1081,6 +1083,16 @@
         var P = Object.keys(by), W = Object.keys(wrote), range = ymd(rg[0]) + (rg[0] === rg[1] ? '' : ' ~ ' + ymd(rg[1]));
         var head = '🚧 **' + rg[2] + '(' + range + ') 막힌 일을 적은 팀원: ' + P.length + '명** — 일일보고를 쓴 ' + W.length + '명(' + W.join(', ') + ') 중';
         return head + (P.length ? '\n\n' + P.map(function (k) { return '**' + k + '** — ' + by[k].length + '건\n' + by[k].slice(0, 8).join('\n'); }).join('\n\n') : '\n\n일일보고의 막힌 일 칸을 채운 사람이 없습니다. 보고를 안 쓴 사람은 알 수 없습니다.') + (bad ? '\n\n⚠️ ' + bad + '일치는 읽지 못했습니다.' : '') + '\n\n_(팀 일일보고 그대로 — AI 호출 0회. 이슈 카드의 막힌 것은 "막힌 이슈 카드", 간트는 "임희철 막힌 업무" 처럼 물어 주세요.)_';
+    };
+    window._qaBomParts = async function (q) {
+        var r = await window._qaRunTool('qa_project_bom', { q: q }), d = r && r.ok && r.data;
+        if (!d || !d.hits || !d.hits.length || !(d.words || []).length || (d.dropped || []).length) return null;   // 못 찾았거나 모르는 말이 있으면 원래 길로
+        var by = {}, K = [];
+        d.hits.forEach(function (h) { var c = String(h.r.IDNRK || h.r.OJTXP || '').trim(), n = parseFloat(String(h.r.MENGE || '').replace(/[^0-9.]/g, '')) || 0; if (!by[c]) { by[c] = { r: h.r, u: {}, loc: [] }; K.push(c); } by[c].u[h.u] = (by[c].u[h.u] || 0) + n; if (h.r.EBORT && by[c].loc.indexOf(h.r.EBORT) < 0) by[c].loc.push(h.r.EBORT); });
+        var us = Object.keys(d.hits.reduce(function (o, h) { o[h.u] = 1; return o; }, {})), cut = function (s, n) { s = String(s || '').replace(/[|\s]+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
+        return '🧩 **' + d.label + '** 저장된 BOM — "' + d.words.join(' ') + '" 부품 **' + K.length + '종**' + (us.length > 1 ? ' (모델 ' + us.join('·') + ')' : ' (모델 ' + us[0] + ')') + '\n\n| 코드 | 내역 | 수량 | 설치지점 | 제조사 | 자재그룹 |\n|---|---|---|---|---|---|\n'
+            + K.slice(0, 40).map(function (c) { var x = by[c], v = us.map(function (u) { return x.u[u] || 0; }); return '| ' + c + ' | ' + cut(x.r.OJTXP, 50) + ' | ' + (us.length < 2 || v.every(function (y) { return y === v[0]; }) ? v[0] : us.map(function (u, i) { return u + ' ' + v[i]; }).join(' / ')) + ' ' + (x.r.MMEIN || '') + ' | ' + cut(x.loc.join(', '), 40) + ' | ' + cut(x.r.MFRPN, 24) + ' | ' + cut(x.r.WGBEZ60, 24) + ' |'; }).join('\n')
+            + (K.length > 40 ? '\n\n외 ' + (K.length - 40) + '종' : '') + '\n\n_(SAP 에서 받아 둔 BOM(' + (d.hits[0].at || '날짜 모름') + ') 그대로 — AI 호출 0회. 새로 받으려면 BOM 탭에서 조회하세요.)_';
     };
     window._qaStockPrice = async function (q) {
         var codes = (q.match(/\b\d{6}\b/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 3), out = [];

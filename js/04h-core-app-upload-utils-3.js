@@ -8741,6 +8741,7 @@ ${docsJson}`;
                     if (data.mfr) _facts.push((window._currentLang === 'en' ? 'Manufacturer: ' : '제조자: ') + data.mfr);
                     vendorReply = '⚠️ ' + window._t('자재 ' + _vendorMat + '의 공급업체(공급사코드)를 확정하지 못했습니다', 'Could not determine the vendor for ' + _vendorMat)
                         + ' — ' + (data.problems || []).join(' / ')
+                        + (/^50\d{4}$/.test(_vendorMat) ? window._t('\n\n50으로 시작하는 코드는 완제품이라 사 오는 업체가 없는 것이 보통입니다. 부품의 공급업체를 보려면 부품 코드로 물어 주세요.', '\n\n50xxxx is a finished product, so a vendor is usually not set.') : '')
                         + (_facts.length ? '\n\n' + _facts.join('\n') : '');
                 } else {
                     vendorReply = '⚠️ ' + (data.error || window._t('공급업체 조회 실패', 'Vendor lookup failed'));
