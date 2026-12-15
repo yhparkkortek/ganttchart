@@ -68,7 +68,7 @@
     var P = window.MAIL_ROUTING_POLICY;
     // 판정 규칙 버전 — 카드의 routing.v 에 적는다. 배경 재판정은 같은 버전으로 이미 본 카드를 건너뛴다.
     //  ⚠️ 판정 규칙(식별자·가족·문턱)을 바꾸면 이 값을 올릴 것 — 안 올리면 옛 판정 카드가 배경에서 다시 안 보인다.
-    var RULE_V = '2026-12-03b';
+    var RULE_V = '2026-12-15a';
     window.MAIL_ROUTING_RULE_V = RULE_V;
     /** 카드의 사유 글에서 AI 사유만 — 재판정마다 '🧭 판정 · 🤖 (이전 사유 전체)' 로 겹겹이 길어지던 것(실측) */
     function aiReasonOnly(mb) {
@@ -1682,8 +1682,18 @@
         // ⚠️ 낱말 단위로 본다 — 이어 붙인 문자열의 부분일치로 보면 'LANDMARK276' 안의 'k27' 때문에 K27 이 '아는 단어' 가 됐다(실측).
         var hay = ' ' + cands.map(function (c) { return [c.model, c.customer, c.file_name].concat(c.keywords || []).join(' '); }).join(' ').toLowerCase().replace(/[^0-9a-z가-힣]+/g, ' ') + ' ';
         var codes = {};
-        cands.forEach(function (c) { (c.keywords || []).forEach(function (k) { (String(k).match(/\d{6}/g) || []).forEach(function (x) { codes[x] = 1; }); }); });
+        cands.forEach(function (c) { (c.keywords || []).concat(c.modelCodes || []).forEach(function (k) { (String(k).match(/\d{6}/g) || []).forEach(function (x) { codes[x] = 1; }); }); });
         return { hay: hay, codes: codes };
+    }
+    /** ✏️ [2026-12-15 실측 — '502474, 502473'(실은 502574·502573)이 새 프로젝트로 제안됐다] 아는 번호의 오타인가.
+     *  같은 메일에 그 아는 번호가 함께 있고, 한 자리만 다르고, 그 자리가 **끝자리가 아닐 때만** — 끝자리만 다른 건 이웃한 새 PN 일 수 있다. */
+    function npIsTypoOf(code, txtCodes, known) {
+        return txtCodes.some(function (k) {
+            if (!known.codes[k] || k === code || k.length !== code.length) return false;
+            var d = 0, at = -1;
+            for (var i = 0; i < k.length; i++) if (k[i] !== code[i]) { d++; at = i; }
+            return d === 1 && at !== k.length - 1;
+        });
     }
     /** 한 메일에서 "어느 프로젝트에도 없는" 단서 — 제목의 모델 코드(K27), 제목·본문의 관리번호(50xxxx) */
     function npUnknownClues(subject, body, known) {
@@ -1697,8 +1707,10 @@
         }
         var reN = /(^|[^0-9])(50\d{4})(?![0-9])/g;
         var txt = String(subject || '') + '\n' + String(body || '');
+        var txtCodes = txt.match(/(?:^|[^0-9])\d{6}(?![0-9])/g) || [];
+        txtCodes = txtCodes.map(function (x) { return x.slice(-6); });
         while ((m = reN.exec(txt))) {
-            if (seen[m[2]] || known.codes[m[2]]) continue;
+            if (seen[m[2]] || known.codes[m[2]] || npIsTypoOf(m[2], txtCodes, known)) continue;
             seen[m[2]] = 1; out.push({ kind: 'code', tok: m[2] });
         }
         return out;

@@ -229,6 +229,25 @@
         const u = [].concat(td.mcUnits || [], (td.projectModels || []).map(function(m) { return m && m.unitId; }));
         return Array.from(new Set(u.map(function(x) { return String(x || '').trim(); }).filter(Boolean)));
     };
+    // 🔢 [2026-12-15 사용자 신고 "요약 페이지에 PN 이 있는데 새 프로젝트로 제안된다"] 모델 #2·#3 의 KTK PN·모델명·프로젝트 코드가
+    //    색인에 없었다(모델#1 만 — 실측 STELLAR32 502573·502572). ids = 매칭 단서(키워드), codes = "이미 아는 번호"(새 프로젝트 제안용, 전 모델).
+    //    ⚠️ 매칭 단서는 **그 모델만의 프로젝트 코드가 있는 모델만** — 부품 단종 검토처럼 남의 제품 PN 을 모델 칸에 늘어놓은 프로젝트가 있어
+    //    (실측 MediaTek Scaler: K43·K2·HORIZON 의 PN 6개, 모델 7개가 코드 G2601EC 하나를 같이 쓴다) 다 넣으면 그 제품 메일이 헷갈린다. tools/backfill-index-meta.py 에 파이썬 사본이 있다.
+    window._indexModelCodesOf = function(pm) {
+        pm = pm || {};
+        const ms = (pm.models || []).filter(Boolean);
+        const ids = [], codes = [];
+        const pc = function(m) { return String(m.프로젝트코드 || '').trim(); };
+        ms.forEach(function(m) {
+            if (pc(m) && ms.filter(function(x) { return pc(x) === pc(m); }).length === 1) {
+                [m.프로젝트코드, m.KTKPN, m.KTK모델명, m.PN_모델명].forEach(function(v) { v = String(v || '').trim(); if (v) ids.push(v); });
+            }
+        });
+        ms.concat([pm]).forEach(function(m) {
+            (([m.KTKPN, m.PN_모델명, m.KTK모델명].join(' ')).match(/(?<!\d)\d{6}(?!\d)/g) || []).forEach(function(c) { codes.push(c); });
+        });
+        return { ids: Array.from(new Set(ids)), codes: Array.from(new Set(codes)) };
+    };
     window.buildProjectIndexEntry = function(driveFileId, dynamicFileName, pmOverride, materialsOverride, jiraKeywordsOverride, themeColorOverride, unitsOverride) {
         const pm = pmOverride || window.projectMeta || {};
         // 💡 [2026-11-12] 고객사 칸은 2026-10-22부터 "고객사>프로젝트명(>세부모델)"처럼 여러 단을
@@ -250,12 +269,13 @@
         const multiModelKeywords = hasMultiModel
             ? pm.models.flatMap(function(m) { return [m && m.고객모델명, m && m.프로젝트명칭].filter(Boolean); })
             : [];
+        const modelCodes = window._indexModelCodesOf(pm);
         // 🆕 [2026-11-17, 사용자 요청] 프로젝트코드·KTK PN·KTK모델명·PN_모델명도 매칭 키워드에 —
         //    전부 이 프로젝트 하나만 가리키는 구체적인 코드라(공용 부품 PN과 달리) 변별력 있는
         //    정보다. SAP/승인원 등 사내 문서는 모델명보다 이 코드들로 메일 본문을 적는 경우가 많다.
         const baseFields = [pm.모델명, pm.고객모델명, pm.인치, pm.프로젝트명, pm.프로젝트코드, pm.KTKPN, pm.KTK모델명, pm.PN_모델명]
             .concat(customerProjectParts)
-            .concat(multiModelKeywords).filter(Boolean);
+            .concat(multiModelKeywords).concat(hasMultiModel ? modelCodes.ids : []).filter(Boolean);
         // 💡 [2026-08-29 버그 수정] "발신인 이름만으로 오매칭됐다"는 지적 — 메일키워드 칸에 사람 이름이
         //    (직접 입력 등으로) 들어가 있으면, 그 사람이 보내는 모든 메일이 서명란 때문에 내용과 무관하게
         //    이 프로젝트로 매칭돼버린다. 주소록에 등록된 이름과 겹치는 항목은 매칭용 키워드에서 제외
@@ -326,6 +346,7 @@
             units: Array.isArray(unitsOverride) ? unitsOverride : window._indexUnitsOf(window.tabData),
             inch: pm.인치 || _inchFromFileName(dynamicFileName) || '',
             keywords: keywords,          // Stage 1 AI 매칭에 사용할 전체 키워드 (4필드 + 커스텀)
+            modelCodes: modelCodes.codes,       // 🔢 모든 모델의 6자리 KTK PN — 매칭엔 안 쓰고 '이미 아는 번호'로만(js/74 npKnownTokens)
             excludeKeywords: excludeKeywords,   // 🚫 이 단어가 든 메일은 이 프로젝트로 안 받음(js/74)
             completed: pm.완료여부 === '완료', // 💡 [2026-08-29 신규] 완료 프로젝트 메일 자동매칭 제외용 — _msMatchProjects 참고
             // ✅ [폴더 로드맵] team 필드 — 지금은 Drive 폴더를 건드리지 않고 인덱스에만 팀 구분을 심어둠.
@@ -1258,7 +1279,7 @@
                 //    모델 카드 값 자체는 그대로인데 buildProjectIndexEntry의 계산 로직만 바뀐 경우
                 //    (이번 사고가 그랬다) project_index.json이 영영 다시 안 만들어졌다 — 모델 카드를
                 //    실제로 추가/수정/삭제할 때도 이 필드가 감시 목록에 없으면 같은 문제가 재발한다.
-                const _IDX_WATCH_FIELDS = ['모델명', '고객모델명', '고객사', '프로젝트담당자', '인치', '메일키워드', '메일제외키워드', '완료여부', '팀', '개발팀', 'models'];
+                const _IDX_WATCH_FIELDS = ['모델명', '고객모델명', '고객사', '프로젝트담당자', '인치', '메일키워드', '메일제외키워드', '완료여부', '팀', '개발팀', 'models', '프로젝트코드', 'KTKPN', 'KTK모델명', 'PN_모델명'];
                 const _idxSnap = JSON.stringify({
                     pm: _IDX_WATCH_FIELDS.map(function(f) { return (saveData.projectMeta || {})[f]; }),
                     mat: ((saveData.tabData || {}).projectMaterials || []).filter(function(m) { return m && m.useForAnalysis; }).map(function(m) { return [m.ktkPn, m.description]; }),

@@ -63,6 +63,14 @@ window.fetch = async function (u, init) {
         ok(placed.join(' ') === 'c1>fNew', '새 프로젝트로 배치: ' + placed.join(' '));
         var st = window.TaskInbox.load().filter(function (x) { return x.uid === 'c1'; })[0];
         ok(st && st.status === '자동배치됨', '카드 상태: ' + (st && st.status));
+        // ③ 새 프로젝트 제안 — 아는 번호(modelCodes)와 그 오타는 제안하지 않는다(2026-12-15)
+        var C = [{ drive_file_id: 'f1', file_name: 'A.json', model: 'STELLAR32', customer: 'LNW>STELLAR32', keywords: ['STELLAR32', '502574'], modelCodes: ['502574', '502573', '502572'] }];
+        var M = function (uid, body) { return { uid: uid, status: '대기', task: { '업무명': '생산일정' }, mailRaw: { subject: 'LNW 생산일정 ' + uid, sender: 'a@example.com', body2000: body } }; };
+        var clue = function (body, c) { return window.mailRouteNewProjectProposals([M('x1', body), M('x2', body)], c || C).map(function (p) { return p.clues.join(','); }).join('|'); };
+        ok(clue('LNW 502574 / LNW 502573 / LNW 502572') === '', '요약에 있는 PN 은 제안 안 함: ' + clue('LNW 502574 / LNW 502573 / LNW 502572'));
+        ok(clue('LNW 502574 LNW 502573 · i. 502474, 502473 ii. 502572') === '', '아는 번호의 오타(502474·502473)도 제안 안 함: ' + clue('LNW 502574 LNW 502573 · i. 502474, 502473 ii. 502572'));
+        ok(clue('LNW 502574 다음 모델 502575') === '502575', '끝자리만 다른 이웃 번호는 새 제품일 수 있어 제안: ' + clue('LNW 502574 다음 모델 502575'));
+        ok(clue('LNW 502474 견적') === '502474', '아는 번호가 같이 없으면 오타로 안 봄: ' + clue('LNW 502474 견적'));
     } catch (e) { ok(false, '예외: ' + (e && e.stack || e)); }
     if (SAVED == null) localStorage.removeItem('gantt_task_inbox'); else localStorage.setItem('gantt_task_inbox', SAVED);
     if (SAVED_MODE == null) localStorage.removeItem('gantt_storage_backend'); else localStorage.setItem('gantt_storage_backend', SAVED_MODE);

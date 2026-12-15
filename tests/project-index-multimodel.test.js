@@ -42,7 +42,7 @@ function makeFn() {
     // buildProjectIndexEntry 내부에서 **지역함수**(window. 아님) `_inchFromFileName`을 맨이름으로
     // 직접 부른다 — 같은 new Function 스코프에 똑같은 이름의 최상위 함수 선언을 같이 넣어준다.
     const stubInch = 'function _inchFromFileName(fileName) { return ""; }\n';
-    const code = stubInch + slice('buildProjectIndexEntry');
+    const code = stubInch + slice('_indexMembersOf') + '\n' + slice('_indexUnitsOf') + '\n' + slice('_indexModelCodesOf') + '\n' + slice('buildProjectIndexEntry');
     new Function('window', code)(win);
     return win.buildProjectIndexEntry;
 }
@@ -70,6 +70,16 @@ check('모델#2 고객모델명(1644113-ALT1) 포함', entryMulti.keywords.index
 check('모델#3 고객모델명(1647180-13P50) 포함', entryMulti.keywords.indexOf('1647180-13P50') !== -1);
 check('모델#3 명칭(LNW>S32>TOPPER) 포함', entryMulti.keywords.indexOf('LNW>S32>TOPPER') !== -1);
 check('모델#1 번호도 여전히 포함(모델#1 메일도 계속 잡혀야 함)', entryMulti.keywords.indexOf('1641445-ALT1') !== -1);
+
+console.log('[2-2] 모델#2·#3 의 KTK PN·프로젝트 코드도 단서다(2026-12-15 — 502573·502572 가 새 프로젝트로 제안됐다)');
+check('KTK PN 셋 모두 keywords 에', ['502574', '502573', '502572'].every((c) => entryMulti.keywords.indexOf(c) !== -1), entryMulti.keywords.join(' · '));
+check('프로젝트 코드 G2610OB·G2609OB 포함', ['G2610OB', 'G2609OB'].every((c) => entryMulti.keywords.indexOf(c) !== -1));
+check('modelCodes 셋', (entryMulti.modelCodes || []).slice().sort().join() === '502572,502573,502574', String(entryMulti.modelCodes));
+// 남의 제품 PN 을 모델 칸에 늘어놓은 검토 프로젝트 — 모델마다 다른 코드가 아니면 매칭 단서로 안 쓴다(아는 번호로만)
+const entryReview = build('fileidR', 'REVIEW.json', { 고객사: 'ABC>SCALER 검토', 모델명: 'SCALER', models: [
+    { 고객모델명: 'SCALER', 프로젝트코드: 'G9901EC', KTKPN: '' }, { 고객모델명: 'K43', 프로젝트코드: 'G9901EC', KTKPN: '501823' }, { 고객모델명: 'K2', 프로젝트코드: '', KTKPN: '502242' }] }, []);
+check('코드를 같이 쓰거나 없는 모델의 PN 은 keywords 에 없고', entryReview.keywords.indexOf('501823') === -1 && entryReview.keywords.indexOf('502242') === -1, entryReview.keywords.join(' · '));
+check('modelCodes 엔 있다', (entryReview.modelCodes || []).indexOf('501823') !== -1);
 
 console.log('[3] 모델이 1개뿐인 프로젝트 — 기존 동작 불변(모델 번호를 대표 라벨로 그대로 씀)');
 const SINGLE_PM = {

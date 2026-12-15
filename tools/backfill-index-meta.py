@@ -32,6 +32,7 @@
 """
 import json
 import os
+import re
 import sys
 from datetime import datetime
 
@@ -61,8 +62,23 @@ FIELDS = [
     #    members = projectMeta 에서 '담당자'로 끝나는 칸 전부(중복 제거, 순서 유지)
     #    units   = tabData.mcUnits ∪ tabData.projectModels[].unitId (⚠️ pm.models 엔 unitId 가 없다 — 실측)
     ('members',    lambda pm, td: _uniq(str(pm.get(k) or '').strip() for k in pm if str(k).endswith('담당자'))),
+    # 🔢 [2026-12-15] 모든 모델의 KTK PN('이미 아는 번호'). 매칭 단서(keywords)에 빠진 모델 #2·#3 코드는 아래에서 **더하기만** 한다.
+    ('modelCodes', lambda pm, td: _model_codes(pm)[1]),
     ('units',      lambda pm, td: _uniq(str(x or '').strip() for x in list(td.get('mcUnits') or []) + [(m or {}).get('unitId') for m in (td.get('projectModels') or []) if isinstance(m, dict)])),
 ]
+
+
+def _model_codes(pm):
+    """js/04c _indexModelCodesOf 의 사본 — (매칭 단서, 아는 번호). 바꾸면 같이."""
+    ms = [m for m in (pm.get('models') or []) if isinstance(m, dict)]
+    ids, codes = [], []
+    pc = [str(m.get('프로젝트코드') or '').strip() for m in ms]
+    for m, c in zip(ms, pc):
+        if c and pc.count(c) == 1:      # 그 모델만의 코드
+            ids += [str(m.get(k) or '').strip() for k in ('프로젝트코드', 'KTKPN', 'KTK모델명', 'PN_모델명')]
+    for m in ms + [pm]:
+        codes += re.findall(r'(?<!\d)\d{6}(?!\d)', ' '.join(str(m.get(k) or '') for k in ('KTKPN', 'PN_모델명', 'KTK모델명')))
+    return (_uniq(ids) if len(ms) > 1 else []), _uniq(codes)
 
 
 def _uniq(it):
@@ -173,6 +189,10 @@ for p, rel, missing in todo:
         if blank(val):
             continue                   # 파일에도 없다 — 지어내지 않는다
         got[field] = val
+    ex = {re.sub(r'[^0-9a-z가-힣]+', '', str(w).lower()) for w in (p.get('excludeKeywords') or [])}
+    more = [k for k in _model_codes(pm)[0] if k not in (p.get('keywords') or []) and re.sub(r'[^0-9a-z가-힣]+', '', k.lower()) not in ex]
+    if more:
+        got['+keywords'] = more
     if got:
         plan[p.get('drive_file_id') or ''] = got
         print('  ✓ %s' % (p.get('file_name') or rel))
@@ -205,6 +225,9 @@ for p in fresh_projects:
     if not want:
         continue
     for field, val in want.items():
+        if field == '+keywords':       # 있는 낱말은 그대로, 빠진 것만 뒤에
+            p['keywords'] = _uniq(list(p.get('keywords') or []) + val)
+            continue
         if not blank(p.get(field)):
             continue                   # 그 사이 누가 채웠다 — 그 값이 이긴다
         p[field] = val

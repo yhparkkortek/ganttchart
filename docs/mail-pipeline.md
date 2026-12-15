@@ -760,3 +760,13 @@ AI 매칭(`_msBuildProjectMatchSection` → `_msResolveAiProjectMatch`)을 js/61
 - ⚠️ 바로 빼면 NAS 파일엔 아직 '대기'로 남아 있다 → 빼면서 **묘비**를 남긴다(없으면 올리기 직전의 '원격 대기 카드 받기'가 되살려 또 배치한다). 메일 열쇠도 남겨 같은 메일이 다시 안 들어온다.
 - Ctrl+Z 로 되살린 카드는 1일 둔다(`restoredKeepDays`).
 - 검증 `node tests/inbox-done-compact.test.js` 27/27([5-2], '전송 중'을 끝난 상태로 치는 돌연변이 → 실패) · `tests/inbox-fetch-now.html` 31/31.
+
+### 🔢 요약에 PN 이 있는데 "새 프로젝트 제안" 이 뜬다 (2026-12-15 사용자 신고)
+
+- 색인(`project_index.json`)이 **모델 #1 의 KTK PN·모델명·프로젝트 코드만** 담았다 → STELLAR32 의 502573(TVD)·502572(TPR) 를 모르는 번호로 봤고,
+  그 번호만 적힌 메일은 자동배치도 안 됐다(실측: '502573 TVD 승인원' 전 = 갈 곳 없음 → 후 = STELLAR32 자동).
+- `_indexModelCodesOf`(js/04c): 매칭 단서(`keywords`)엔 **그 모델만의 프로젝트 코드가 있는 모델**의 PN·모델명·코드, `modelCodes` 엔 전 모델의 6자리 PN(제안에서 '이미 아는 번호'로만).
+  ⚠️ 전부 매칭 단서로 넣지 말 것 — 'MediaTek Scaler 단종 검토'는 남의 제품 PN 6개를 모델 칸에 늘어놓았고(코드 G2601EC 하나를 같이 씀) 그 제품 메일이 헷갈린다.
+- 메일의 `502474, 502473` 은 502574·502573 의 오타였다 → `npIsTypoOf`(js/74): 같은 메일에 아는 번호가 있고 한 자리만, **끝자리가 아닌** 자리에서 다르면 제안하지 않는다.
+- 색인은 프로젝트를 저장할 때 갱신되므로 기존 것은 `python -X utf8 tools/backfill-index-meta.py --apply` 로 보충(더하기만·백업·재확인).
+- 검증 `node tests/project-index-multimodel.test.js` 13/13 · `tests/rejudge-new-project.html` 10/10 · 실제 대기 카드 300장 전후 비교 — 제안 한 줄만 사라지고 기존 판정 변화 0.
