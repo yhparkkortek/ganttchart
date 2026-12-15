@@ -1053,7 +1053,8 @@
             else { var fs = footSize(q.foot || q.decal); w = fs ? fs[0] : 1.6; dd = fs ? fs[1] : 0.8; rot = q.ori || 0; var guess = !fs; }
             if (q.approx === 'text') return;   // 실크 번호만 읽고 몸체를 못 정한 것 — 3D 엔 세우지 않는다
             var pc = null, pn = 0; Object.keys(q.pins || {}).forEach(function (k) { var z = q.pins[k]; if (z && z.x != null) { pc = pc || [0, 0]; pc[0] += z.x; pc[1] += z.y; pn++; } }); if (pn) { pc[0] /= pn; pc[1] /= pn; }
-            parts.push({ ref: ref, pinC: pc, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
+            if (!pc && q.pinC) pc = q.pinC;
+            parts.push({ ref: ref, pinC: pc, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList && !q.pinC, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
         });
         // 구멍 — PADS 는 패드 구멍, 거버는 드릴 층
         var holes = (info.holes || []).slice();
@@ -1578,9 +1579,10 @@
         camera.up.set(0, 0, 1);
         var controls = new L.Orbit(camera, renderer.domElement); controls.enableDamping = false;
         controls.zoomToCursor = true;   // 휠 = 커서가 있는 자리로(도면 보기와 같게)
+        var mostB = M.parts.length > 0 && M.parts.filter(function (p) { return p.side === 'b'; }).length > M.parts.length * 0.8;   // 부품이 거의 아랫면뿐인 보드(LED 보드)는 처음부터 부품 쪽을 보여 준다
         var fitView = function (name) {
             var d = span * 1.6;
-            var dir = name === 'bottom' ? [0, -0.0005, -1] : name === 'top' ? [0, -0.0005, 1] : name === 'front' ? [0, -1, 0.35] : [0.6, -0.9, 0.9];
+            var dir = name === 'bottom' ? [0, -0.0005, -1] : name === 'top' ? [0, -0.0005, 1] : name === 'front' ? [0, -1, 0.35] : [0.6, -0.9, mostB ? -0.9 : 0.9];
             var n = Math.hypot(dir[0], dir[1], dir[2]);
             camera.position.set(dir[0] / n * d, dir[1] / n * d, dir[2] / n * d);
             controls.target.set(0, 0, 0); controls.update(); draw();

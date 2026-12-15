@@ -12,9 +12,9 @@ const gerber = (items) => {   // items: {pad:[x,y,w,h]} | {line:[[x,y]…], w}
   items.forEach(i => { if (i.pad) { out.push('G54D' + D('R,' + i.pad[2] + 'X' + i.pad[3]) + '*', 'X' + n(i.pad[0]) + 'Y' + n(i.pad[1]) + 'D03*'); } else { out.push('G54D' + D('C,' + (i.w || 0.1)) + '*'); i.line.forEach((q, j) => out.push((j ? 'G01' : '') + 'X' + n(q[0]) + 'Y' + n(q[1]) + (j ? 'D01*' : 'D02*'))); } });
   return ['%MOMM*%', '%FSLAX35Y35*%'].concat(Object.keys(ap).map(k => '%ADD0' + ap[k] + k + '*%'), ['%LPD*%'], out, ['M02*']).join('\n');
 };
-const text = (s, x, y, h, rot, mir) => {   // 획 글꼴로 글자 쓰기
+const text = (s, x, y, h, rot, mir, font) => {   // 획 글꼴로 글자 쓰기
   const r = rot * Math.PI / 180, out = []; let u = 0;
-  [...s].forEach(ch => { let w = 0; c.PCB_STROKE_FONT[ch].split('|').forEach(l => { out.push({ line: l.split(' ').map(q => { const [a, b] = q.split(',').map(Number); w = Math.max(w, a); const px = (u + a / 20) * h * (mir ? -1 : 1), py = b / 20 * h; return [x + px * Math.cos(r) - py * Math.sin(r), y + px * Math.sin(r) + py * Math.cos(r)]; }) }); }); u += w / 20 + 0.3; });
+  [...s].forEach(ch => { let w = 0; (font || c.PCB_STROKE_FONT)[ch].split('|').forEach(l => { out.push({ line: l.split(' ').map(q => { const [a, b] = q.split(',').map(Number); w = Math.max(w, a); const px = (u + a / 20) * h * (mir ? -1 : 1), py = b / 20 * h; return [x + px * Math.cos(r) - py * Math.sin(r), y + px * Math.sin(r) + py * Math.cos(r)]; }) }); }); u += w / 20 + 0.3; });
   return out;
 };
 const box = (x, y, w, h) => ({ line: [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2], [x - w / 2, y - h / 2]] });
@@ -43,6 +43,21 @@ const items = () => Object.entries(files).map(([name, t]) => ({ name, u8: new Te
   ok(r.pcb.hits.some(h => h.p.ref === 'U21') && r.pcb.model3d.parts.some(q => q.ref === 'U21' && q.pins === 8), '고르기·3D 에 들어감');
   ok(c._pcbPick(r.pcb, 140, 62, 0.2).ref === 'U21', '몸체 안쪽을 눌러도 그 부품');
   ok(!/data-r="U21"[^>]*Z" stroke="none"/.test(r.svg), '안쪽 채움은 안 그린다');
+  // ①-2 Altium 글꼴 LED 보드(전부 아랫면) — 외형 없는 6핀 LED · 세로로 붙은 칩 · 고정 패드 커넥터 · 실크에 그린 판 외곽
+  {
+    const F = c.PCB_STROKE_FONT_ALTIUM, T = (s, x, y) => text(s, x, y, 0.8, 0, true, F), pd = [], sk = [box(80, 20, 160, 40)], at = {};
+    for (let i = 0; i < 6; i++) { const x = 15 + i * 25, y = 35; at['LED' + (i + 1)] = [x, y, 6]; for (const s of [-1, 1]) for (const k of [-1, 0, 1]) pd.push({ pad: [x + s * 1.8, y + k * 0.9, 1.1, 0.5] }); sk.push(...T('LED' + (i + 1), x + 2, y - 3.6), { line: [[x - 1.5, y + 1.7], [x + 1.5, y + 1.7]] }); }
+    ['R23', 'C12', 'R9', 'C78'].forEach((r, i) => { const x = 60, y = 10 + i * 3.4; at[r] = [x, y, 2]; for (const s of [-1, 1]) pd.push({ pad: [x, y + s * 0.9, 1.5, 1.2] }); sk.push(...T(r, x - 1.6, y - 0.4), { line: [[x - 0.9, y - 0.15], [x - 0.9, y + 0.15]] }, { line: [[x + 0.9, y - 0.15], [x + 0.9, y + 0.15]] }); });
+    at.J1 = [120, 12, 5]; for (const k of [-1, 0, 1]) pd.push({ pad: [120 + k * 2, 10, 1, 3] }); for (const s of [-1, 1]) pd.push({ pad: [120 + s * 4.6, 15, 1.6, 3.4] }); sk.push(...T('J1', 113, 9));
+    at.J2 = [157, 20, 8]; for (const s of [-1, 1]) pd.push({ pad: [157, 20 + s * 5, 1.9, 1.9] }); for (let k = 0; k < 6; k++) pd.push({ pad: [151, 20 + (k - 2.5) * 2.54, 3, 1.3] }); sk.push(box(157, 20, 2.5, 15.2), ...T('J2', 158, 9.5));
+    const z = await c._pcbSheetToDxfLike(Object.entries({ 'A.GBO': gerber(sk), 'A.GBS': gerber(pd), 'A.GBL': gerber(pd) }).map(([name, t]) => ({ name, u8: new TextEncoder().encode(t) }))), q = z.pcb.parts || {};
+    ok(Object.keys(at).every(k => q[k] && q[k].side === 'bottom') && Object.keys(q).length === Object.keys(at).length, 'Altium 글꼴 — ' + Object.keys(q).join(' '));
+    ok([1, 2, 3, 4, 5, 6].every(i => q['LED' + i] && q['LED' + i].npin === 6 && Math.hypot(q['LED' + i].x - at['LED' + i][0], q['LED' + i].y - 35) < 0.1), '외형 없는 LED = 마주 보는 3개씩 6핀');
+    ok(['R23', 'C12', 'R9', 'C78'].every(r => q[r] && q[r].npin === 2 && Math.abs(q[r].y - at[r][1]) < 0.1), '세로로 붙은 칩 — 옆 칩의 패드와 안 섞임');
+    ok(q.J1 && q.J1.npin === 5 && Math.abs(q.J1.x - 120) < 0.1, '커넥터 다리 3 + 고정 패드 2');
+    ok(q.J2 && q.J2.npin === 8 && Math.abs(q.J2.x - 157) < 0.1 && q.J2.pinC && Math.abs(q.J2.pinC[0] - 151) < 0.1, '가장자리 핀 헤더 — 몸체는 외형, 다리는 옆의 줄');
+    ok(Object.values(q).every(v => !v.box || v.box[2] - v.box[0] < 20), '판 외곽선이 부품 몸체가 되지 않음');
+  }
   // ② 좌표 엑셀(가짜는 XLSX 라이브러리 하나)
   const rows = [[' Excal-Part List'], [], ['PartType', 'RefDes', 'PartDecal', 'Pins', 'Layer', 'Orient.', 'X', 'Y', 'SMD'], ...Object.entries(P).map(([k, [x, y]]) => ['R1608', k, 'R1608', 2, 'Top', 0, x, y, 'Yes']), ['IC8', 'U21', 'SO8', 8, 'Top', 0, 40, 12, 'Yes'], ['R1608', 'R99', 'R1608', 2, 'Bottom', 0, 20, 20, 'Yes']];
   let use = rows; c.XLSX = { read: () => ({ SheetNames: ['S'], Sheets: { S: 1 } }), utils: { sheet_to_json: () => use } };

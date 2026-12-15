@@ -12,7 +12,7 @@
             pins: /^(pins|pincount)$/i, layer: /^(layer|layername|side|tb)$/i, rot: /^(orient|orientation|rot|rotation|angle)$/i, x: /^(x|positionx|midx|centerx|posx)(\(?mm\)?)?$/i, y: /^(y|positiony|midy|centery|posy)(\(?mm\)?)?$/i, val: /^(value|comment)$/i
         },
         skipRef: /^(FM|FID|MH|TP|HOLE|M)\d*$/i,        // 부품이 아닌 것(기준 표시·구멍·시험점) — 매칭 개수에는 안 넣지 않고 그대로 두되 자리 맞춤 투표에서만 뺀다
-        prefixes: 'R|C|L|D|Q|U|J|CN|CON|JP|P|F|FS|X|Y|XT|SW|S|K|T|TP|LED|LD|ZD|RA|RN|AR|CA|EC|BC|TC|FB|BD|BP|B|VR|IC|JS|TH|NTC|RT|RV|M|MH|H|FM|FID|ESD|TVS|TR|RS|RC|RB|PC|BZ|E|G|A|W|N|V|PT|PS|EMI|LF|CM|OP|REG|USB|HDMI|DP|JK|JACK|SL|PL|CP|CE|RL|RY',
+        prefixes: 'R|C|L|D|Q|U|J|CN|CON|JP|P|F|FS|X|Y|XT|SW|S|K|T|TP|LED|LD|ZD|RA|RN|AR|CA|EC|BC|TC|FB|BD|BP|B|VR|IC|JS|TH|NTC|RT|RV|M|MH|H|FM|FID|ESD|TVS|TR|RS|RC|RB|PC|BZ|E|G|A|W|N|V|PT|PS|EMI|LF|CM|OP|REG|USB|HDMI|DP|JK|JACK|SL|PL|CP|CE|RL|RY|SO',
         h: [0.45, 3.2],            // 글자 높이(mm)
         err: 0.052,                // 글자 하나의 모양 차이 한계(글자 높이 = 1)
         tokenErr: 0.036,           // 번호 하나의 평균 한계
@@ -32,6 +32,18 @@
         O: '6,0 8,1 9,3 10,8 10,12 9,17 8,19 6,20 4,20 2,19 1,17 0,12 0,8 1,3 2,1 4,0 6,0', P: '0,0 0,20 6,20 8,19 9,18 10,16 10,13 9,11 8,10 6,10 0,10', Q: '4,20 3,19 1,17 0,13 0,9 1,4 3,3 4,2 6,2 8,3 9,4 10,9 10,13 9,17 8,19 6,20 4,20|6,5 9,0',
         R: '0,0 0,20 6,20 8,19 9,18 10,16 10,14 9,12 8,11 6,10 0,10|5,10 10,0', S: '10,17 8,19 6,20 4,20 2,19 0,17 0,15 1,13 2,12 8,9 9,8 10,6 10,3 8,1 6,0 4,0 2,1 0,3', T: '5,20 5,0|0,20 10,20', U: '0,20 0,6 1,3 2,1 4,0 6,0 8,1 9,3 10,6 10,20',
         V: '0,20 6,0 11,20', W: '0,20 3,0 6,14 9,0 12,20', X: '0,0 10,20|0,20 10,0', Y: '0,20 5,10 10,20|5,10 5,0', Z: '0,20 10,20 0,0 10,0'
+    };
+    // Altium Designer 기본 획 글꼴 — 모서리를 딴 각진 글자(2026-12-15 사용자 LED 보드에서 뽑음. B F G H I K M N Q W X Y 는 같은 모양으로 그림)
+    var FONT2 = window.PCB_STROKE_FONT_ALTIUM = window.PCB_STROKE_FONT_ALTIUM || {
+        '0': '0,16.7 3.3,20 10,20 13.3,16.7 13.3,3.3 10,0 3.3,0 0,3.3 0,16.7', '1': '0,0 6.7,0 3.3,0 3.3,20 0,16.7', '2': '13.3,0 0,0 13.3,13.3 13.3,16.7 10,20 3.3,20 0,16.7',
+        '3': '0,16.7 3.3,20 10,20 13.3,16.7 13.3,13.3 10,10 6.7,10 10,10 13.3,6.7 13.3,3.3 10,0 3.3,0 0,3.3', '4': '10,0 10,20 0,10 13.3,10', '5': '13.3,20 0,20 0,10 6.7,13.3 10,13.3 13.3,10 13.3,3.3 10,0 3.3,0 0,3.3',
+        '6': '13.3,20 6.7,16.7 0,10 0,3.3 3.3,0 10,0 13.3,3.3 13.3,6.7 10,10 0,10', '7': '0,20 13.3,20 13.3,16.7 0,3.3 0,0', '8': '0,16.7 3.3,20 10,20 13.3,16.7 13.3,13.3 10,10 13.3,6.7 13.3,3.3 10,0 3.3,0 0,3.3 0,6.7 3.3,10 0,13.3 0,16.7|3.3,10 10,10',
+        '9': '0,3.3 3.3,0 10,0 13.3,3.3 13.3,16.7 10,20 3.3,20 0,16.7 0,13.3 3.3,10 13.3,10',
+        A: '0,0 0,13.3 6.7,20 13.3,13.3 13.3,0 13.3,10 0,10', B: '0,0 0,20 10,20 13.3,16.7 13.3,13.3 10,10 0,10 10,10 13.3,6.7 13.3,3.3 10,0 0,0', C: '13.3,16.7 10,20 3.3,20 0,16.7 0,3.3 3.3,0 10,0 13.3,3.3', D: '0,20 0,0 10,0 13.3,3.3 13.3,16.7 10,20 0,20',
+        E: '0,10 6.7,10|13.3,20 0,20 0,0 13.3,0', F: '0,10 6.7,10|13.3,20 0,20 0,0', G: '13.3,16.7 10,20 3.3,20 0,16.7 0,3.3 3.3,0 10,0 13.3,3.3 13.3,10 6.7,10', H: '0,20 0,0|13.3,20 13.3,0|0,10 13.3,10', I: '0,0 6.7,0 3.3,0 3.3,20 0,20 6.7,20',
+        J: '13.3,20 6.6,20 10,20 10,3.3 6.6,0 3.3,0 0,3.3', K: '0,0 0,20|13.3,20 0,6.7|3.3,10 13.3,0', L: '0,20 0,0 13.3,0', M: '0,0 0,20 6.7,13.3 13.3,20 13.3,0', N: '0,0 0,20 13.3,0 13.3,20', O: '10,20 3.4,20 0,16.6 0,3.3 3.4,0 10,0 13.3,3.3 13.3,16.6 10,20',
+        P: '0,0 0,20 10,20 13.3,16.7 13.3,10 10,6.7 0,6.7', Q: '10,20 3.3,20 0,16.7 0,3.3 3.3,0 6.7,0 13.3,6.7 13.3,16.7 10,20|6.7,6.7 13.3,0', R: '0,0 0,20 10,20 13.3,16.6 13.3,10 10,6.7 0,6.7|6.7,6.7 13.3,0', S: '13.3,16.6 10,20 3.3,20 0,16.6 0,13.3 3.3,10 10,10 13.3,6.7 13.3,3.3 10,0 3.3,0 0,3.3',
+        T: '0,20 13.3,20 6.7,20 6.7,0', U: '0,20 0,3.4 3.4,0 10,0 13.3,3.4 13.3,20', V: '0,20 0,6.7 6.7,0 13.3,6.7 13.3,20', W: '0,20 0,0 6.7,6.7 13.3,0 13.3,20', X: '0,0 13.3,20|0,20 13.3,0', Y: '0,20 0,16.7 6.7,10 13.3,16.7 13.3,20|6.7,10 6.7,0', Z: '0,20 13.3,20 0,0 13.3,0'
     };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
 
@@ -106,6 +118,25 @@
                 if (d > 8 || d < 0.4 || Math.min(dx, dy) > 0.06 || Math.abs(p.w - q.w) > 0.06 || Math.abs(p.h - q.h) > 0.06) return;
                 out.push({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, a: p, b: q, d: d, v: dy > dx });
             });
+        });
+        return out;
+    };
+
+    // 납작한 패드(1.25배 이상)가 짧은 쪽으로 같은 간격 3개 이상 늘어선 줄 — 칩을 나란히 놓은 것은 긴 쪽으로 늘어서서 안 걸린다
+    var padRows = function (pads) {
+        var out = [], near = grid(pads, 3), done = {};
+        pads.forEach(function (p, i) { p.ri = i; });
+        pads.slice().sort(function (a, b) { return (a.x + a.y) - (b.x + b.y); }).forEach(function (p) {
+            if (done[p.ri]) return; var v = p.w > p.h * 1.25; if (!v && !(p.h > p.w * 1.25)) return;
+            var sh = v ? p.h : p.w, ps = [p], pitch = 0, guard = 0;
+            for (; guard++ < 200;) {
+                var t = ps[ps.length - 1], nx = null;
+                near(t.x, t.y, sh * 4 + 0.6).forEach(function (q) { if (done[q.ri] || Math.abs(q.w - p.w) > 0.06 || Math.abs(q.h - p.h) > 0.06 || Math.abs(v ? q.x - t.x : q.y - t.y) > 0.06) return; var d = v ? q.y - t.y : q.x - t.x; if (d < sh * 1.05 || d > sh * 4 || (pitch && Math.abs(d - pitch) > 0.06)) return; if (!nx || d < nx.d) nx = { d: d, q: q }; });
+                if (!nx) break; pitch = nx.d; ps.push(nx.q);
+            }
+            if (ps.length < 3) return;
+            ps.forEach(function (q) { done[q.ri] = 1; }); var z = ps[ps.length - 1];
+            out.push({ v: v, ps: ps, x: (p.x + z.x) / 2, y: (p.y + z.y) / 2, len: Math.hypot(z.x - p.x, z.y - p.y) });
         });
         return out;
     };
@@ -187,11 +218,11 @@
     };
     var _tpl = null, tpls = function () {
         if (_tpl) return _tpl;
-        _tpl = Object.keys(FONT).map(function (ch) {
-            var ls = FONT[ch].split('|').map(function (s) { return s.split(' ').map(function (q) { var v = q.split(','); return [+v[0] / 20, +v[1] / 20]; }); }), w = 0;
+        _tpl = []; [FONT, FONT2].forEach(function (F) { Object.keys(F).forEach(function (ch) {
+            var ls = F[ch].split('|').map(function (s) { return s.split(' ').map(function (q) { var v = q.split(','); return [+v[0] / 20, +v[1] / 20]; }); }), w = 0;
             ls.forEach(function (l) { l.forEach(function (q) { w = Math.max(w, q[0]); }); });
-            return { ch: ch, ls: ls, w: w, pts: sample(ls, 0.09), digit: /\d/.test(ch) };
-        });
+            _tpl.push({ ch: ch, ls: ls, w: w, pts: sample(ls, 0.09), digit: /\d/.test(ch) });
+        }); });
         return _tpl;
     };
     // 닿은 선끼리 묶기(글자 후보)
@@ -274,7 +305,7 @@
                         if (tail && ch.length - k < 2) return;
                         var pre = '', num = '', e = 0, ok = true;
                         ch.forEach(function (z, i) { var s = i < k || (tail && i === ch.length - 1) ? z.g.L : z.g.D; if (!s[0] || s[1] > P.err) ok = false; e += s[1]; if (i < k) pre += s[0]; else num += s[0]; });
-                        if (!ok || !preRe.test(pre) || num[0] === '0') return;   // 0 으로 시작하는 번호는 글자 조각
+                        if (!ok || !preRe.test(pre) || num[0] === '0' || num.length > 5) return;   // 0 으로 시작하는 번호는 글자 조각
                         e = e / ch.length + (tail ? 0.012 : 0);
                         if (e <= P.tokenErr && (!best || e < best.err)) best = { ref: pre + num, err: e };
                     });
@@ -301,7 +332,7 @@
             var pads = padsOf(layers, side), nearP = grid(pads, 4);
             var inText = grid(T, 4);
             var B = comps(prims, 70).map(function (c) { return { b: c.b, w: c.b[2] - c.b[0], h: c.b[3] - c.b[1] }; }).filter(function (o) {
-                if (Math.max(o.w, o.h) < 0.6) return false;
+                if (Math.max(o.w, o.h) < 0.6 || Math.max(o.w, o.h) > 70) return false;   // 이어져서 커진 것(실크에 그린 판 외곽선)은 몸체가 아니다
                 var x = (o.b[0] + o.b[2]) / 2, y = (o.b[1] + o.b[3]) / 2;
                 return !inText(x, y, 4).some(function (t) { return o.b[0] >= t.box[0] - 0.01 && o.b[2] <= t.box[2] + 0.01 && o.b[1] >= t.box[1] - 0.01 && o.b[3] <= t.box[3] + 0.01; });
             });
@@ -327,7 +358,27 @@
             });
             var taken = {}; keep.forEach(function (o) { o.pads.forEach(function (p) { taken[Math.round(p.x * 100) + ',' + Math.round(p.y * 100)] = 1; }); });
             var freeP = pads.filter(function (p) { return !taken[Math.round(p.x * 100) + ',' + Math.round(p.y * 100)]; });
-            chipPairs(freeP).sort(function (a, b) { return a.d - b.d; }).forEach(function (z) {
+            var unite = function (ps) { var b = [1e18, 1e18, -1e18, -1e18]; ps.forEach(function (p) { p.pu = 1; b = [Math.min(b[0], p.x - p.w / 2), Math.min(b[1], p.y - p.h / 2), Math.max(b[2], p.x + p.w / 2), Math.max(b[3], p.y + p.h / 2)]; }); keep.push({ b: b, w: b[2] - b[0], h: b[3] - b[1], pads: ps }); };
+            // 외형을 안 그린 여러 다리 부품(LED·커넥터) — 납작한 패드가 짧은 쪽으로 같은 간격 3개 이상 늘어선 줄, 마주 보는 같은 줄이 있으면 둘이 한 몸
+            var rows = padRows(freeP);
+            rows.forEach(function (a) {
+                if (a.used) return; var m = null;
+                rows.forEach(function (c) { if (c === a || c.used || c.v !== a.v || c.ps.length !== a.ps.length || Math.abs(c.len - a.len) > 0.1 || Math.abs(c.ps[0].w - a.ps[0].w) > 0.06) return; var al = Math.abs(a.v ? c.y - a.y : c.x - a.x), ac = Math.abs(a.v ? c.x - a.x : c.y - a.y); if (al < 0.15 && ac > 0.5 && ac < 14 && (!m || ac < m.d)) m = { d: ac, r: c }; });
+                a.used = 1; if (m) m.r.used = 1;
+                // 실크 외형이 다리 줄과 나란히 떨어져 있는 커넥터(가장자리 핀 헤더) — 몸체는 외형, 다리는 이 줄
+                var ol = null; if (!m) keep.forEach(function (o) { var L = a.v ? o.h : o.w, B = a.v ? o.w : o.h, cx = (o.b[0] + o.b[2]) / 2, cy = (o.b[1] + o.b[3]) / 2, al = Math.abs(a.v ? cy - a.y : cx - a.x), pe = Math.abs(a.v ? cx - a.x : cy - a.y) - B / 2 - (a.v ? a.ps[0].w : a.ps[0].h) / 2; if (o.pads.length <= 2 && !o.row && L > a.len * 0.8 && L < a.len * 1.5 + 3 && al < 0.5 && pe > -0.5 && pe < 4 && (!ol || pe < ol.d)) ol = { d: pe, o: o }; });
+                if (ol) { a.ps.forEach(function (p) { p.pu = 1; }); ol.o.pads = ol.o.pads.concat(a.ps); ol.o.row = [a.x, a.y]; return; }
+                var ex = null; if (!m) freeP.forEach(function (p) {   // 표면실장 커넥터의 고정 패드 — 줄 가운데를 두고 양옆에 같은 크기 하나씩
+                    var al = a.v ? p.y - a.y : p.x - a.x, pe = a.v ? p.x - a.x : p.y - a.y; if (p.pu || a.ps.indexOf(p) >= 0 || al <= a.len / 2 || al > a.len / 2 + 5 || Math.abs(pe) > 7) return;
+                    var q = freeP.filter(function (z) { return !z.pu && Math.abs(z.w - p.w) < 0.06 && Math.abs(z.h - p.h) < 0.06 && Math.abs((a.v ? z.y - a.y : z.x - a.x) + al) < 0.1 && Math.abs((a.v ? z.x - a.x : z.y - a.y) - pe) < 0.1; })[0];
+                    if (q && p.w * p.h > a.ps[0].w * a.ps[0].h * 1.1 && (!ex || al < ex.d)) ex = { d: al, ps: [p, q] };
+                });
+                unite(a.ps.concat(m ? m.r.ps : ex ? ex.ps : []));
+            });
+            // 칩은 패드 사이에 실크 표시를 긋는 보드가 많다 — 세로로 이어 놓은 칩에서 옆 칩 패드와 짝짓지 않게 먼저 본다
+            var marks = grid(prims.filter(function (p) { return p.pts && p.pts.length <= 12; }).map(function (p) { var q = boxOf(p.pts, 0); return { x: (q[0] + q[2]) / 2, y: (q[1] + q[3]) / 2, s: Math.max(q[2] - q[0], q[3] - q[1]) }; }).filter(function (q) { return q.s < 3; }), 2);
+            var marked = function (z) { var ac = (z.v ? z.a.w : z.a.h) / 2 + 0.35; return marks(z.x, z.y, ac).some(function (q) { var al = Math.abs(z.v ? q.y - z.y : q.x - z.x), pe = Math.abs(z.v ? q.x - z.x : q.y - z.y); return al < z.d * 0.18 && pe < ac; }); };
+            chipPairs(freeP.filter(function (p) { return !p.pu; })).map(function (z) { z.k = z.d - (marked(z) ? 2 : 0); return z; }).sort(function (a, b) { return a.k - b.k; }).forEach(function (z) {
                 if (z.d > 4.5 || z.a.pu || z.b.pu || z.d > Math.max(z.v ? z.a.h : z.a.w, 0.2) * 3.2 + 0.6) return;
                 z.a.pu = z.b.pu = 1;
                 var b = [Math.min(z.a.x - z.a.w / 2, z.b.x - z.b.w / 2), Math.min(z.a.y - z.a.h / 2, z.b.y - z.b.h / 2), Math.max(z.a.x + z.a.w / 2, z.b.x + z.b.w / 2), Math.max(z.a.y + z.a.h / 2, z.b.y + z.b.h / 2)];
@@ -346,11 +397,15 @@
                     E.push({ t: t, o: o, c: d + pen + Math.min(off, 2) * 0.5 });
                 });
             });
-            E.sort(function (a, b) { return a.c - b.c; });
-            E.forEach(function (e) { if (!e.t.body && !e.o.ref) { e.t.body = e.o; e.o.ref = e.t.ref; e.t.cost = e.c; } });
+            var pair = function () { T.forEach(function (t) { t.body = null; }); keep.forEach(function (o) { o.ref = ''; }); E.sort(function (a, b) { return a.c - b.c; }); E.forEach(function (e) { if (!e.t.body && !e.o.ref) { e.t.body = e.o; e.o.ref = e.t.ref; e.t.cost = e.c; } }); };
+            pair();
+            // 같은 종류(LED1~15)는 다리 수가 같다 — 열에 일곱이 같으면 다른 다리 수의 몸체를 멀리하고 다시 짝짓는다
+            var cnt = {}, mode = {}; T.forEach(function (t) { if (!t.body) return; var k = t.ref.replace(/\d.*$/, ''), c = cnt[k] = cnt[k] || { n: 0 }; c.n++; c[t.body.pads.length] = (c[t.body.pads.length] || 0) + 1; });
+            Object.keys(cnt).forEach(function (k) { Object.keys(cnt[k]).forEach(function (n) { if (n !== 'n' && cnt[k].n >= 4 && cnt[k][n] >= cnt[k].n * 0.7 && cnt[k][n] < cnt[k].n) mode[k] = +n; }); });
+            if (Object.keys(mode).length) { E.forEach(function (e) { var n = mode[e.t.ref.replace(/\d.*$/, '')]; if (n && e.o.pads.length !== n) e.c += 2; }); pair(); }
             T.forEach(function (t) {
                 var o = t.body, q = { ref: t.ref, ori: 0, side: side === 't' ? 'top' : 'bottom', foot: '', val: '', pins: {}, npin: 0, label: t.box };
-                if (o) { q.x = (o.b[0] + o.b[2]) / 2; q.y = (o.b[1] + o.b[3]) / 2; q.box = o.b; q.npin = o.pads.length; q.pads = o.pads.length; q.padList = o.pads.map(function (p) { return [p.x, p.y, p.w, p.h]; }); q.approx = 'body'; q.cost = t.cost; }
+                if (o) { q.x = (o.b[0] + o.b[2]) / 2; q.y = (o.b[1] + o.b[3]) / 2; q.box = o.b; q.npin = o.pads.length; q.pads = o.pads.length; q.padList = o.pads.map(function (p) { return [p.x, p.y, p.w, p.h]; }); q.approx = 'body'; q.cost = t.cost; if (o.row) q.pinC = o.row; }
                 else { q.x = t.x; q.y = t.y; q.approx = 'text'; }
                 parts[t.ref] = q;
             });
