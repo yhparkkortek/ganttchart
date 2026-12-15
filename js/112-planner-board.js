@@ -56,7 +56,8 @@
 
     // ── 상태 ────────────────────────────────────────────────────────────
     var S = { gen: 0, at: 0, busy: false, tasks: null, taskErr: '', progress: '', note: null, noteErr: '', week: null, cards: null, cardErr: '', jira: null, jiraErr: '', jiraTotal: 0, jiraLogin: false, jiraAll: false,
-              jp: null, jpTotal: 0, jpErr: '', jpBad: [], jpCodes: [] };   // jp = 프로젝트 전체 이슈
+              jp: null, jpTotal: 0, jpErr: '', jpBad: [], jpCodes: [],
+              sel: '', selFor: '', selDoc: null };   // jp = 프로젝트 전체 이슈, sel = 노트 카드에서 고른 날(오늘이면 빈 값)
     window._pboardState = function () { return S; };
 
     // ── 누구의 상황판인가 ────────────────────────────────────────────────
@@ -81,7 +82,7 @@
     function setPeriod(next) {
         closePop();
         _period = next;
-        S.note = null; S.week = null; S.jira = null; S.jiraTotal = 0; S.jiraAll = false; S.jp = null;
+        S.note = null; S.week = null; S.sel = ''; S.selDoc = null; S.jira = null; S.jiraTotal = 0; S.jiraAll = false; S.jp = null;
         paintPeriod();
         window.plannerBoardRefresh();
     }
@@ -213,7 +214,7 @@
         key = String(key || '');
         if (key === S.who) return;
         S.who = key;
-        S.note = null; S.week = null; S.tasks = null; S.cards = null; S.jira = null; S.jiraTotal = 0; S.jiraAll = false; S.jp = null;
+        S.note = null; S.week = null; S.sel = ''; S.selDoc = null; S.tasks = null; S.cards = null; S.jira = null; S.jiraTotal = 0; S.jiraAll = false; S.jp = null;
         S.noteErr = ''; S.taskErr = ''; S.cardErr = ''; S.jiraErr = '';
         paintWho();
         window.plannerBoardRefresh();
@@ -456,8 +457,26 @@
         } catch (e) {
             if (gen === S.gen) { S.noteErr = String((e && e.message) || e); S.note = S.note || { date: ymd(new Date()), doc: null, last: null }; }
         }
-        if (gen === S.gen) paint();
+        if (gen === S.gen) { paint(); await loadSel(gen); }
     }
+    /** 노트 카드에 보이는 날 — 기본은 오늘, 날이 바뀌면 다시 오늘 */
+    function selDay() { var t = ymd(new Date()); return S.sel && S.selFor === t ? S.sel : t; }
+    /** 고른 날의 노트 — 오늘 것(S.note)은 따로 둔다('막힌 것' 숫자는 오늘 기준) */
+    async function loadSel(gen) {
+        var k = selDay();
+        if (!isWeek() || k === ymd(new Date()) || !S.week) return;
+        var key = S.who || (window._dailyMyKey ? window._dailyMyKey() : (window._appUserKey || '')), got = { date: k, doc: null, err: '' };
+        try { if (S.week[k]) got.doc = await window.dailyLoad(k, key); }
+        catch (e) { got.err = String((e && e.message) || e); }
+        if (gen !== S.gen || selDay() !== k) return;
+        S.selDoc = got;
+        paint();
+    }
+    window._pboardPickDay = function (ev, k) {
+        if (ev) ev.stopPropagation();   // 카드 머리를 누르면 일일 노트가 열린다
+        S.sel = k; S.selFor = ymd(new Date()); S.selDoc = null;
+        paint(); loadSel(S.gen);
+    };
 
     /** 기간의 노트 — 월 목록으로 적은 날을 찾고 최근 날부터 읽는다(상한 `noteDays`) */
     async function loadNotePeriod(gen, key) {
@@ -796,10 +815,13 @@
     window._pboardNoteGantt = function (n) { var x = _notes[n]; if (x) return openTask(x.it.project, x.it.name, x.it.rowIdx); };
 
     function noteCard() {
-        var title = !isWeek() ? (S.who ? T('기간 노트', 'Notes') : T('내 노트(기간)', 'My notes')) : (S.who ? T('오늘 노트', "Today's notes") : T('오늘 내 노트', "Today's notes"));
-        var go = S.who ? 'window._pboardViewNote()' : "window.switchTab('daily')";
-        if (!S.note) return card('note', 'notebook', title, null, empty(T('불러오는 중…', 'Loading…')), '', go);
-        var doc = S.note.doc, has = !!(doc && (doc.items || []).length), body = '', periodCount = 0;
+        var title = !isWeek() ? (S.who ? T('기간 노트', 'Notes') : T('내 노트(기간)', 'My notes')) : (S.who ? T('금주 노트', "This week's notes") : T('금주 내 노트', 'My week'));
+        var week = isWeek(), day = selDay(), isToday = day === ymd(new Date()), tool = week ? weekDots(day) : '';
+        var go = week && !isToday ? "window._pboardDay('" + day + "')" : (S.who ? 'window._pboardViewNote()' : "window.switchTab('daily')");
+        if (!S.note) return card('note', 'notebook', title, null, empty(T('불러오는 중…', 'Loading…')), '', go, tool);
+        var picked = week && !isToday, sd = picked && S.selDoc && S.selDoc.date === day ? S.selDoc : null;
+        if (picked && !sd && !S.noteErr) return card('note', 'notebook', title, null, empty(T('불러오는 중…', 'Loading…')), '', go, tool);
+        var doc = picked ? (sd && sd.doc) : S.note.doc, shown = 0, has = !!(doc && (doc.items || []).length), body = '', periodCount = 0;
         var TAG = { issue: T('막힘', 'Blocked'), next: T('할 일', 'To do'), note: T('한 일', 'Done') };
         var lines = function (d, date, keys) {
             var out = [];
@@ -844,10 +866,18 @@
                 : empty(T('이 기간에 적은 노트가 없습니다.', 'No notes in this period.'));
             periodCount = order.length;
         } else if (has) {
-            var all = lines(doc, S.note.date, ['issue', 'next', 'note']);
-            if (!all.length) all = (doc.items || []).filter(function (it) { return !it.project || inScope(it.project); })
-                .map(function (it) { return { it: it, key: '', text: '', date: S.note.date }; });
+            var all = lines(doc, day, ['issue', 'next', 'note']);
+            var inside = (doc.items || []).filter(function (it) { return !it.project || inScope(it.project); });
+            // ✍️ [2026-12-15] 업무 이름만 적은 항목(직접 추가에 흔하다)도 줄로 — 전엔 글이 있는 항목이 하나라도 있으면 통째로 빠졌다
+            inside.forEach(function (it) {
+                if (!['issue', 'next', 'note'].some(function (k) { return String(it[k] || '').trim(); })) all.push({ it: it, key: '', text: '', date: day });
+            });
+            shown = inside.length;
             body = all.length ? rows(all) : empty(T('열린 프로젝트의 업무가 없습니다.', 'Nothing for the open projects.'));
+            var hidden = doc.items.length - shown;
+            if (hidden) body += '<div class="pb-more">' + esc(T('다른 프로젝트 업무 ' + hidden + '건은 ‘모든 프로젝트’에서', hidden + ' task(s) outside this scope')) + '</div>';
+        } else if (picked) {
+            body = empty(T(md(Date.parse(day + 'T00:00:00')) + '에는 적은 노트가 없습니다.', 'No notes on ' + day + '.'));
         } else {
             body = empty(T('오늘은 아직 적지 않았습니다.', 'Nothing written today.'));
             if (S.note.last) {
@@ -855,16 +885,17 @@
                 if (prev.length) body += '<div class="pb-sec">' + esc(T(md(Date.parse(S.note.last.date + 'T00:00:00')) + ' 에 적은 할 일·막힌 일', 'From ' + S.note.last.date)) + '</div>' + rows(prev);
             }
         }
-        var err = S.noteErr ? '<div class="pb-err">' + esc(S.noteErr) + '</div>' : '';
-        var foot = (S.who ? '' : '<button class="pb-btn" onclick="window._pboardWrite()">✏️ ' + esc(T('내 노트 쓰기', 'Write')) + '</button>') + (isWeek() ? weekDots() : '');
-        return card('note', 'notebook', title, has ? doc.items.length : (S.note.period ? periodCount : null), err + body, foot, go);
+        var msg = S.noteErr || (sd && sd.err) || '', err = msg ? '<div class="pb-err">' + esc(msg) + '</div>' : '';
+        if (picked && msg) body = '';
+        var foot = (S.who ? '' : '<button class="pb-btn" onclick="window._pboardWrite(\'' + (picked ? day : '') + '\')">✏️ ' + esc(picked ? T(md(Date.parse(day + 'T00:00:00')) + ' 노트 쓰기', 'Write for ' + day) : T('내 노트 쓰기', 'Write')) + '</button>');
+        return card('note', 'notebook', title, has ? shown : (S.note.period ? periodCount : null), err + body, foot, go, tool);
     }
-    function weekDots() {
-        var w = weekRange(), days = S.week || {}, t = ymd(new Date()), h = '<span class="pb-week" title="' + esc(T('이번 주 노트를 적은 날', 'Days with notes this week')) + '">';
+    function weekDots(sel) {
+        var w = weekRange(), days = S.week || {}, t = ymd(new Date()), h = '<span class="pb-week" title="' + esc(T('요일을 누르면 그 날 노트(초록 = 적은 날)', 'Pick a day (green = has notes)')) + '">';
         for (var i = 0; i < 7; i++) {
             var d = addDays(w.mon, i), k = ymd(d);
-            if (i >= C.weekDays && !days[k]) continue;
-            h += '<button class="pb-day' + (days[k] ? ' on' : '') + (k === t ? ' today' : '') + '" onclick="window._pboardDay(\'' + k + '\')" title="' + esc(md(d.getTime()) + ' — ' + (days[k] ? T('적음', 'written') : T('없음', 'empty'))) + '">'
+            if (i >= C.weekDays && !days[k] && k !== t) continue;
+            h += '<button type="button" data-pb-day="' + k + '" class="pb-day' + (k === sel ? ' sel' : '') + (days[k] ? ' on' : '') + (k === t ? ' today' : '') + '" onclick="window._pboardPickDay(event, \'' + k + '\')" title="' + esc(md(d.getTime()) + ' — ' + (days[k] ? T('적음', 'written') : T('없음', 'empty'))) + '">'
                + esc(DOW[window._currentLang === 'en' ? 'en' : 'ko'][d.getDay()]) + '</button>';
         }
         return h + '</span>';
@@ -883,8 +914,8 @@
         if (window.dailyRenderTab) window.dailyRenderTab();
     };
     // 화면을 옮기지 않고 창만 연다 — 옮기면 상황판이 좁은 칸이 된다(2026-12-14 사용자 지적)
-    window._pboardWrite = function () {
-        if (window.dailyOpenModal) window.dailyOpenModal(ymd(new Date()));
+    window._pboardWrite = function (date) {
+        if (window.dailyOpenModal) window.dailyOpenModal(date || ymd(new Date()));
     };
 
     var ST = { '막힘': ['막힘', 'Blocked', 'blocked'], '대기': ['결정·요청', 'Decision', 'decision'], '진행': ['진행 중', 'Active', 'todo'], '완료': ['해결', 'Solved', 'done'] };

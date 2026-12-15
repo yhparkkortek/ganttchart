@@ -129,8 +129,30 @@ f.onload = async function () {
     chk(opened.join(',') === 'c1', '카드 줄을 누르면 그 카드 열기');
     D.querySelector('[data-pb-tile="late"]').click(); await sleep(100);
     chk(D.getElementById('pb-late').classList.contains('pb-flash'), '숫자를 누르면 그 카드가 깜박임');
-    D.querySelector('#pb-note .pb-day.on') && D.querySelector('#pb-note .pb-day.on').click(); await sleep(400);
-    if (weekHasY) chk((D.querySelector('.tab-panel.active') || {}).id === 'tab-daily' && W._dailyTabDate === yk, '적은 날 칸 → 그 날 일일 노트');
+    // 📅 요일 버튼은 카드 머리에, 기본은 오늘, 누르면 화면은 그대로 그 날 노트
+    var dayBtn = function (k) { return D.querySelector('#pb-note .pb-card-h [data-pb-day="' + k + '"]'); }, selK = function () { var x = D.querySelectorAll('#pb-note .pb-day.sel'); return x.length === 1 ? x[0].getAttribute('data-pb-day') : x.length + '개'; };
+    chk(/금주 내 노트/.test(txt('#pb-note .pb-card-h')) && selK() === ymd(day(0)) && !D.querySelector('#pb-note .pb-card-f .pb-day'), '금주 내 노트 · 요일 버튼은 머리에 · 기본은 오늘 — ' + txt('#pb-note .pb-card-h') + ' ' + selK());
+    var hh = [].map.call(D.querySelectorAll('#planner-board-page .pb-card-h'), function (x) { return Math.round(x.getBoundingClientRect().height); }), dr = dayBtn(ymd(day(0))) && dayBtn(ymd(day(0))).getBoundingClientRect();
+    chk(Math.max.apply(null, hh) - Math.min.apply(null, hh) <= 1, '카드 머리 높이가 모두 같음 — ' + hh + (dr ? ' · 요일 ' + dr.width + '×' + dr.height : ''));
+    if (weekHasY) {
+      var keepL0 = W.dailyLoad, nBlocked = tile('blocked');
+      W.dailyLoad = async function (d) { return d === yk ? { key: 'me1', date: d, items: [{ name: '금형 협의', note: '도면 보냄', next: '', issue: '업체 무응답' }, { name: '이름만 적은 일', manual: true, project: 'LNW_ALPHA_27.0', note: '' }, { name: '한 일만 적은 일', manual: true, project: '', note: '알람 등록함' }] } : null; };
+      dayBtn(yk).click(); await sleep(400);
+      chk(D.querySelector('.tab-panel.active').id === 'tab-planner' && selK() === yk && /도면 보냄/.test(txt('#pb-note')) && !/아직 적지/.test(txt('#pb-note')), '요일을 누르면 상황판에서 그 날 노트 — ' + selK() + ' ' + txt('#pb-note .pb-card-b').slice(0, 100));
+      chk(/이름만 적은 일/.test(txt('#pb-note')) && /한 일만 적은 일 알람 등록함/.test(txt('#pb-note')) && txt('#pb-note .pb-card-n') === '3', '손으로 적은 항목도(이름만 적은 것 포함) 모두 보임 — ' + names('note').join(' | '));
+      chk(tile('blocked') === nBlocked, '막힌 것 숫자는 고른 날과 무관(오늘 기준)');
+      await W.plannerBoardRefresh(); await sleep(400);
+      chk(selK() === yk && /이름만 적은 일/.test(txt('#pb-note')), '새로 읽어도 고른 날 유지');
+      var wr0 = [], dm0 = W.dailyOpenModal; W.dailyOpenModal = function (d) { wr0.push(d); }; D.querySelector('#pb-note .pb-btn').click(); W.dailyOpenModal = dm0;
+      chk(wr0.join() === yk, '노트 쓰기는 고른 날로 — ' + wr0);
+      var none = [0, 1, 2, 3, 4].map(function (i) { return ymd(day(1 - dow + i)); }).filter(function (k) { return k !== yk && k !== ymd(day(0)); })[0];
+      dayBtn(none).click(); await sleep(300);
+      chk(/적은 노트가 없습니다/.test(txt('#pb-note')), '안 적은 날은 없다고 — ' + txt('#pb-note .pb-card-b'));
+      dayBtn(yk).click(); await sleep(300); D.querySelector('#pb-note .pb-card-t').click(); await sleep(400);
+      chk(D.querySelector('.tab-panel.active').id === 'tab-daily' && W._dailyTabDate === yk, '카드 이름을 누르면 그 날 일일 노트');
+      W.dailyLoad = keepL0; W.switchTab('planner'); await sleep(400); dayBtn(ymd(day(0))).click(); await sleep(200);
+      chk(/오늘은 아직 적지/.test(txt('#pb-note')), '오늘로 돌아옴');
+    }
 
     // 다시 들어오면 그 자리에서 (60초 안엔 다시 읽지 않음)
     var scans = 0, tags = [], _s = W.dailyScanMyProjects; W.dailyScanMyProjects = function (tag) { tags.push(tag); if (tag === 'planner') scans++; return _s.apply(this, arguments); };
@@ -713,6 +735,12 @@ f.onload = async function () {
       var g5 = D.getElementById('app-user-gate'); if (g5) g5.style.display = 'none';
       Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
       D.getElementById('pb-scope').click(); await sleep(400);
+      document.getElementById('out').style.display = 'none'; return;
+    }
+    if (SHOT === 'note') {   // 금주 내 노트 — 어제를 고른 모습
+      W.localStorage.removeItem('gantt_pb_jira_who_v1'); W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
+      var g7 = D.getElementById('app-user-gate'); if (g7) g7.style.display = 'none';
+      var yb = D.querySelector('#pb-note [data-pb-day="' + yk + '"]'); if (yb) yb.click(); await sleep(500);
       document.getElementById('out').style.display = 'none'; return;
     }
     if (SHOT === 'jira') {   // JIRA 거르기 버튼·담당자 열
