@@ -679,5 +679,5 @@
     function viewScale(name) { var v = _vmap[name], f = v && fullOf(v), w = v && winOf(v); return v ? (f.to - f.from) / (w.to - w.from) : 0; }
     /** 돌아왔을 때 그 업무의 상세 창을 다시 연다 */
     function openItem(project, name, idx) { var v = _vmap[project], h = v && findRow(v, { name: name, idx: idx }); if (h) showDetail(v, h.l, h.x); return !!h; }
-    window._projStatus = { openItem: openItem, _view: viewScale, reveal: reveal, find: find, has: function (project, name) { var v = _vmap[project]; return !!v && !!locate(v, name); }, digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
+    window._projStatus = { openItem: openItem, _view: viewScale, reveal: reveal, find: find, has: function (project, name) { var v = _vmap[project]; return !!v && !!locate(v, name); }, digest: digest, build: build, loadNotes: loadNotes, progress: progress, lamps: LAMP, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
 })();

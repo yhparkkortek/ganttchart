@@ -73,7 +73,7 @@
      */
     window.DAILY_SCAN = window.DAILY_SCAN || {
         otherProjects: true,     // 끄면 지금까지처럼 열린 프로젝트만 본다
-        maxProjects: 30,         // 한 번에 훑을 프로젝트 수 상한
+        maxProjects: 90,         // 한 번에 훑을 프로젝트 수 상한 (2026-12-15: 30 이라 진행 중 53개 중 22개가 프로젝트 현황에 말없이 안 나왔다)
         myTeamOnly: true,        // 남의 팀 폴더는 어차피 ACL 로 막힌다(407)
         skipCompleted: true,     // 끝난 프로젝트는 오늘 일이 없다
         // 🙋 **내가 들어 있는 프로젝트만** 후보로 쓴다.
