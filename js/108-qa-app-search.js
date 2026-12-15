@@ -196,7 +196,9 @@
             // 📄 [2026-12-15 실측] '누구 차례'·'배경' — 문장 조각만 실으니 낱말이 안 겹친 [To do](도투이항님은 … 확인 후 등록)가 빠져 "명시된 항목이 없다" 고 했다.
             //    가장 잘 맞은 업무 하나는 상세내용 전체(할 일·출처 메일 제목까지)를 함께 싣는다
             if (/차례|누구\s*손|누가\s*[^\s]*\s*(답|회신|확인|검토|처리|해야|할)|배경|경위|이유|사유|원인|왜|어떻게\s*됐|진행/.test(oq)) {
-                var tb = hits.filter(function (h) { return h.g && /^📊/.test(h.where) && h.n >= hits[0].n - 1; }).sort(function (a, b) { return /차례|누가|됐|진행/.test(oq) ? b.ts - a.ts || b.n - a.n : b.n - a.n || b.ts - a.ts; })[0];
+                var tb = hits.filter(function (h) { return h.g && /^📊/.test(h.where) && h.n >= hits[0].n - 1; }).map(function (h) {   // 업무 이름이 질문 낱말과 많이 겹치는 것 먼저 — 날짜만 보니 'REVIEW QUOTE' 대신 더 최근의 딴 메일을 골랐다(실측)
+                    var nr = h.src.gd && h.src.gd[h.g], nh = nr ? String(rowName(nr, h.src.ci)).toLowerCase() : ''; h.nm = terms.filter(function (t) { return hitTerm(nh, t); }).length; return h; })
+                    .sort(function (a, b) { if (a.nm !== b.nm) return b.nm - a.nm; return /차례|누가|됐|진행/.test(oq) ? b.ts - a.ts || b.n - a.n : b.n - a.n || b.ts - a.ts; })[0];
                 var tr = tb && tb.src.gd && tb.src.gd[tb.g], tci = tb && tb.src.ci;
                 if (tr && tci && tci.content >= 0 && (tr[tci.content] || tr._담당구분)) L.splice(1, 0, '', '**' + T('가장 가까운 업무', 'Closest task') + ': ' + cell(rowName(tr, tci)).slice(0, 60) + '** (' + ymd(tb.ts) + (tr._담당구분 ? ' · ' + T('담당', 'owner') + ' ' + tr._담당구분 + (function () { var w = window._dailyCatAssignee ? window._dailyCatAssignee(tr._담당구분, tb.src.meta || {}) : ''; return w ? '(' + w + ')' : ''; })() : '') + ')', String(tr[tci.content] || '').trim().slice(0, 900));
             }
