@@ -581,7 +581,7 @@
                 for (var hk = a.i; hk >= 0 && hk >= a.i - 8; hk--) { var ht = HH[hk] && HH[hk].role === 'ai' ? String(HH[hk].text || '') : ''; if (/^📅\s*\*\*/m.test(ht)) { aSrcText = ht; break; } }
                 var hm = /^📅\s*\*\*([^*]+)\*\*/m.exec(aSrcText);
                 var pj2 = hm ? (/·\s*([^·]+_[^·]+)\s*$/.exec(hm[1]) || [null, hm[1]])[1].trim() : '';
-                if (tk2 && pj2 && !/앞 답에서/.test(pj2)) return { q: (pj2 + ' "' + tk2 + '" 업무 ' + rest).trim() };
+                if (tk2 && pj2 && !/앞 답에서/.test(pj2)) return /자세히|상세|내용/.test(q) && !/메일|원문|요약|정리/.test(q) ? { detail: { pj: pj2, tk: tk2 } } : { q: (pj2 + ' "' + tk2 + '" 업무 ' + rest).trim() };
             }
             // 표의 첫 열이 '프로젝트' 면 그 칸(괄호 안 파일 이름이 있으면 그것 — 화면 이름보다 정확히 한 프로젝트를 가리킨다)
             if (!id && r.cells && R.head && /프로젝트|project/i.test(R.head[0] || '')) {
@@ -976,6 +976,26 @@
             return t ? String(t).trim() + '\n\n' + T('_(앞 답 줄에서 뜻으로 골랐습니다 — AI 1회)_', '_(Filtered by meaning — 1 AI call)_') : T('AI 가 답하지 않았습니다.', 'No AI answer.');
         } catch (e) { return T('뜻으로 거르지 못했습니다: ', 'Filter failed: ') + ((e && e.message) || e); }
     };
+    // 📄 [2026-12-15 실측] 다른 프로젝트 업무 줄 '자세히' — 그 프로젝트 파일에서 그 줄을 찾아 상세내용·날짜·담당·메일을 그대로(AI 0회)
+    window._qaFuRowDetail = async function (pj, tk) {
+        if (!window._qaSourcesFor) return null;
+        var g = await window._qaSourcesFor(pj), src = g && g.srcs && g.srcs[0]; if (!src || !src.gd) return null;
+        var ci = src.ci || {}, nm = function (r) { return String([r._origT4, r._origT3, r._origT2, r._origT1].filter(function (x) { return x && String(x).trim(); })[0] || r[ci.wbs] || '').replace(/\s*＊AI📧\s*$/, '').trim(); };
+        var key = String(tk).replace(/\s+/g, ' ').trim(), row = null;
+        for (var i = 0; i < src.gd.length; i++) { var r = src.gd[i]; if (Array.isArray(r) && nm(r) === key) { row = r; break; } }
+        if (!row) for (var j = 0; j < src.gd.length; j++) { var r2 = src.gd[j]; if (Array.isArray(r2) && nm(r2).indexOf(key) >= 0) { row = r2; break; } }
+        if (!row) return null;
+        var d = function (v) { return String(v || '').slice(0, 10); };
+        var L = ['📄 **' + nm(row) + '** — ' + src.label + T(' (그 프로젝트 파일에서)', ' (from that project file)'),
+                 '- ' + T('기간', 'Dates') + ': ' + d(row[ci.start]) + ' ~ ' + d(row[ci.plan]) + (ci.status >= 0 && row[ci.status] ? ' · ' + T('상태', 'Status') + ': ' + (window._ganttStatusLabel ? window._ganttStatusLabel(row[ci.status]) : row[ci.status]) : '')
+                 + (row._담당구분 ? ' · ' + T('담당 구분', 'Role') + ': ' + row._담당구분 : '')];
+        var mr = row._mailRaw;
+        if (mr) L.push('- ' + T('메일', 'Mail') + ': ' + (mr.subject || '') + ' (' + (mr.date || '') + ' · ' + String(mr.sender || '').replace(/\s*<.*$/, '') + ')');
+        var c = ci.content >= 0 ? String(row[ci.content] || '').trim() : '';
+        if (c) L.push('', T('**상세내용**', '**Details**'), c.split('\n').map(function (x) { return '> ' + x; }).join('\n'));
+        L.push('', T('_(그 프로젝트 파일의 간트 줄을 그대로 읽었습니다 — AI 호출 0회. 메일 원문은 "그 업무 메일 원문 요약해줘" 로)_', '_(Read from the gantt row — no AI.)_'));
+        return L.join('\n');
+    };
     function wrap() {
         var orig = window.sendGanttQaMessage;
         if (typeof orig !== 'function' || orig._fuWrapped) return;
@@ -988,6 +1008,7 @@
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
+                if (res && res.detail) { var dt = null; try { dt = await window._qaFuRowDetail(res.detail.pj, res.detail.tk); } catch (e) { dt = null; } if (dt) { push(q, dt); return; } inp.value = res.detail.pj + ' "' + res.detail.tk + '" 업무 자세히'; }
                 // 📦 [2026-12-14 실측] "STELLAR TVD 주요자재 패널 재고" — 패널 코드(131769)를 찾고도 재고는 ZMM062(구매오더)로 새 "오류". 부품 종류 + 재고·단가·납기 말이고 6자리 코드가 없으면
                 //    그 프로젝트·모델의 주요자재에서 코드를 찾아 "<코드> 재고 알려줘" 로 바꿔 SAP 길로(코드가 하나일 때만)
                 // [2026-12-14 실측] "STELLAR TVD M.C에서 패널 단가가 전체에서 몇 % 차지해?" 가 SAP 단가(131769)로 샜다 — M.C·재료비·비중 질문은 M.C 표로(원래 길)
