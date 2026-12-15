@@ -663,13 +663,18 @@
         var searchBlock = '';
         if (searchResults && searchResults.length) {
             var lines = searchResults.map(function (r, i) {
-                return (i + 1) + '. ' + (r.title || '') + ' (' + (r.url || '') + ')\n' + (r.content || '');
+                return (i + 1) + '. ' + (r.title || '') + ' (' + (r.url || '') + ')' + (r.published_date ? ' [자료 날짜 ' + String(r.published_date).slice(0, 10) + ']' : '') + '\n' + (r.content || '');
             }).join('\n\n');
             searchBlock = en
                 ? '\n\n[Live web search results — base your answer on these (may include today\'s date/weather/current info). If they don\'t cover the question, say so instead of guessing.]\n' + lines
                 : '\n\n[실시간 웹검색 결과 — 이 내용을 바탕으로 답하세요(오늘 날짜/날씨/현재 정보가 포함될 수 있습니다). 이 결과로 답이 안 되면 추측하지 말고 그렇다고 말하세요.]\n' + lines;
         }
-        return rules + searchBlock + (h ? '\n\n[대화 기록]\n' + h : '') + '\n\n[질문]\n' + question;
+        // 📅 [2026-12-15 실측] 날짜가 없어 "오늘(2026-01-12) 인천…" 처럼 검색 결과의 옛 날짜를 오늘로 말했다 — 오늘 날짜와 근거 표시를 붙인다
+        var _d = new Date(), _dStr = _d.getFullYear() + '-' + String(_d.getMonth() + 1).padStart(2, '0') + '-' + String(_d.getDate()).padStart(2, '0') + '(' + '일월화수목금토'[_d.getDay()] + ')';
+        var dateRule = en
+            ? '\n\n[Today] ' + _dStr + ' — when you give a figure (weather, rate, price, version), name the source site and the date that source shows; if that date is not today, say "latest found: <date>". Never call another date "today".'
+            : '\n\n[오늘] ' + _dStr + ' — 날씨·환율·가격·버전 같은 값을 말할 땐 그 값이 나온 사이트 이름과 그 자료의 날짜를 같이 적어라. 자료 날짜가 오늘이 아니면 "찾은 최신 자료: <날짜>" 라고 밝혀라. 다른 날짜를 "오늘" 이라고 쓰지 마라. 검색 결과에 날짜가 없으면 "자료 날짜 확인 안 됨" 이라고 적어라.';
+        return rules + dateRule + searchBlock + (h ? '\n\n[대화 기록]\n' + h : '') + '\n\n[질문]\n' + question;
     };
 
     // ── 라우팅 진입점(04h가 로컬 명령 이후, AI 호출 직전에 부른다) ─────────

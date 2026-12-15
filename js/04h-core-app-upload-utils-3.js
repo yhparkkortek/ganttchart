@@ -9514,7 +9514,9 @@ ${docsJson}`;
                 window._ganttQaHistory[pendingIdxT].text = '⏳ ' + window._t('실시간 웹검색 중...', 'Searching the web...');
                 window._renderGanttQaMessages();
             }
-            const tavilyRes = await window._aiTavilySearch(qaQuestionForPrompt);
+            // 📅 [2026-12-15] "오늘·지금·현재" 질문은 검색어에 오늘 날짜를 붙여 최신 자료가 먼저 오게
+            const _tvNow = /오늘|지금|현재|요즘|최근|이번\s*주|today|now|current|latest/i.test(qaQuestionForPrompt) ? ' ' + new Date().toISOString().slice(0, 10) : '';
+            const tavilyRes = await window._aiTavilySearch(qaQuestionForPrompt + _tvNow);
             console.info('[AI 문답] Tavily 검색:', tavilyRes.ok ? `${tavilyRes.results.length}건` : `실패(${tavilyRes.error})`);
             if (tavilyRes.ok && tavilyRes.results && tavilyRes.results.length) tavilySearchResults = tavilyRes.results;
             if (window._ganttQaHistory[pendingIdxT]) {
