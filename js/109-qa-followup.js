@@ -232,6 +232,11 @@
         if (!q || q.length > 80) return null;
         // 🪐 프로젝트 이슈를 상태·낱말·사람·이번 달로 고르기 — 19건을 AI 에 주고 고르라 했다가 한도로 실패하면 전부 쏟아냈다(2026-12-15 qa-chain 실측)
         if (/(jira|지라|이슈)/i.test(q) && /프로젝트\s*별|프로젝트마다/.test(q) && /(이번|지난)\s*(달|주)|올해/.test(q) && !/카드|막힌/.test(q)) return { direct: '_qaJiraByProj' };
+        // 🏁 "PP 들어간 프로젝트 뭐 있어" · "K43 지금 무슨 단계야" — 마일스톤 날짜로(13회차: 낱말 'PP' 를 프로젝트 이름에서 찾았다)
+        if (/(무슨|어느|어떤|몇)\s*단계/.test(q) && !/#G\d|만들|왜/.test(q) || /프로젝트/.test(q) && /(기획|proto|프로토|\bES\b|\bPP\b|\bMP\b|양산)\s*(단계|들어간|들어가|중인|진입|중)/i.test(q) && !/재료비|자재|언제|업무|메일/.test(q) || /단계\s*별/.test(q) && /프로젝트/.test(q)) return { direct: '_qaStageNow' };
+        if (/(완료|끝난|종료|마친)(된|한)?\s*프로젝트/.test(q) && /뭐|무엇|있어|목록|몇|알려|보여/.test(q) && !/업무|비율/.test(q)) return { direct: '_qaDoneProj' };
+        if (/메일/.test(q) && /프로젝트\s*별|프로젝트마다/.test(q) && /최근|이번|오늘|어제|지난|새로/.test(q)) return { direct: '_qaMailByProj' };
+        if (/#G\d+/.test(q) && /다음에?\s*(뭐|무엇|할|해야)|다음\s*(단계|업무|할\s*일)/.test(q)) return { direct: '_qaRowNext' };
         // ⚖️ "LNW 랑 ZITRO 프로젝트 이슈 수 비교" — 고객사끼리 견주기(ZITRO 만 답했다)
         if (/비교|차이|어디가|더\s*많/.test(q) && /(이랑|랑|하고|와|과|vs)\s/i.test(q) && /프로젝트|고객사?|이슈|업무|지연|막힌/.test(q) && !/마일스톤|사양|재료비|판가|BOM/i.test(q) && !/#G\d|20\d\d-/.test(q)) return { direct: '_qaCustCompare' };
         if (/(jira|지라|이슈)/i.test(q) && !/비슷|유사|#G\d|이슈\s*카드|그\s*이슈|[A-Z]{3,}-\d+/.test(q) && /(닫힌|닫은|열린|미해결|해결된|안\s*닫힌|남은)|관련|(이번|지난)\s*(달|주)|새로\s*생긴|(제일|가장)\s*(오래|최근|먼저|늦)/.test(q) && !/등록|만들어|닫아|바꿔|메일|원인|왜|비슷|유사|비교|요약해|정리해|막힌|급한|중요|우선순위/.test(q)) return { direct: '_qaJiraPick' };
@@ -1126,6 +1131,44 @@
         return head + (P.length ? '\n\n' + P.map(function (k) { return '**' + k + '** — ' + by[k].length + '건\n' + by[k].slice(0, 8).join('\n'); }).join('\n\n') : '\n\n일일보고의 막힌 일 칸을 채운 사람이 없습니다. 보고를 안 쓴 사람은 알 수 없습니다.') + (bad ? '\n\n⚠️ ' + bad + '일치는 읽지 못했습니다.' : '') + '\n\n_(팀 일일보고 그대로 — AI 호출 0회. 이슈 카드의 막힌 것은 "막힌 이슈 카드", 간트는 "임희철 막힌 업무" 처럼 물어 주세요.)_';
     };
     function rowNm(r, c) { return [r._origT4, r._origT3, r._origT2, r._origT1, r._origDev, r[(c || {}).wbs]].map(function (v) { return String(v || '').replace(/＊AI📧?/g, '').replace(/\*+$/, '').trim(); }).filter(Boolean)[0] || ''; }
+    var STG = [['기획Start', '제품 기획'], ['ProtoDR', 'Proto(Proto DR 이후)'], ['ESStart', 'ES'], ['PPStart', 'PP'], ['PRA', '양산(PRA 이후)']];
+    function stageOf(td, today) {      // 실적이 있으면 실적, 없으면 계획 날짜로 — 어느 쪽인지 같이 돌려준다
+        var M = ((td || {}).summary || {}).milestones || {}, r = null, nx = null, ac = null;
+        STG.forEach(function (s, i) { var o = M[s[0]] || {}, a = String(o.actualDate || '').slice(0, 10), p = String(o.date || '').slice(0, 10), use = a || p; if (a && a <= today) ac = { i: i, d: a }; if (!use) return; if (use <= today) r = { i: i, d: use, real: !!a }; else if (!nx) nx = { i: i, d: use }; });
+        return { cur: r, act: ac, nx: nx && (!r || nx.i > r.i) ? nx : null };
+    }
+    window._qaStageNow = async function (q) {
+        var men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null, want = /양산|\bMP\b/i.test(q) ? 4 : /\bPP\b/i.test(q) ? 3 : /\bES\b/i.test(q) ? 2 : /proto|프로토/i.test(q) ? 1 : /기획/.test(q) ? 0 : -1, one = (men && men.entries && men.entries.length) || !/프로젝트들|프로젝트\s*(뭐|몇|목록|별)|단계\s*별|모든|전체|우리\s*팀/.test(q) && want < 0;
+        var g = await window._qaSourcesFor(one ? q : '모든 프로젝트 업무'), n = new Date(), today = n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2);
+        var R = (g && g.srcs || []).map(function (s) { return { f: s.file, s: stageOf(s.td || (s.open ? window.tabData : null), today) }; }); if (!R.length) return null;
+        if (one) return R.slice(0, 5).map(function (x) { var c = x.s.cur, a = x.s.act; return '🏁 **' + x.f + '** — ' + (!c ? '아직 시작한 단계가 없습니다(날짜가 안 적혔거나 모두 앞날).' : '지금 **' + STG[c.i][1] + '** 단계' + (c.real ? '입니다 (' + c.d + ' 실적).' : '로 보입니다 — 계획일(' + c.d + ')이 지났지만 실적 날짜는 안 적혀 있어 확정은 아닙니다.' + (a ? ' 실적으로 확인되는 마지막 단계는 ' + STG[a.i][1] + '(' + a.d + ')입니다.' : ''))) + (x.s.nx ? '\n- 다음: ' + STG[x.s.nx.i][1] + ' · ' + x.s.nx.d : '\n- 다음 단계 날짜는 안 적혀 있습니다.'); }).join('\n\n') + '\n\n_(프로젝트 개요 ▸ 마일스톤 날짜로 본 것입니다. 전체 표는 "' + R[0].f + ' 마일스톤" — AI 호출 0회)_';
+        var row = function (x) { return '| ' + x.f.replace(/\|/g, '/') + ' | ' + x.s.cur.d + ' | ' + (x.s.nx ? STG[x.s.nx.i][1] + ' ' + x.s.nx.d : '-') + ' |'; }, H = '\n\n| 프로젝트 | 들어간 날 | 다음 |\n|---|---|---|\n', ft = '\n\n_(진행 중 프로젝트 ' + R.length + '개의 마일스톤 날짜 — AI 호출 0회)_', on = R.filter(function (x) { return x.s.cur; });
+        if (want >= 0) {
+            var W = on.filter(function (x) { return x.s.cur.i === want; }), A = W.filter(function (x) { return x.s.cur.real; }), B = W.filter(function (x) { return !x.s.cur.real; }), nxt = R.filter(function (x) { return x.s.nx && x.s.nx.i === want; }).sort(function (a, b) { return a.s.nx.d < b.s.nx.d ? -1 : 1; });
+            return '🏁 지금 **' + STG[want][1] + '** 단계인 프로젝트 — 실적으로 확인된 것 **' + A.length + '개**, 계획일만 지난 것 ' + B.length + '개' + (A.length ? '\n\n**실적 날짜가 적힌 것**' + H + A.map(row).join('\n') : '') + (B.length ? '\n\n**계획일은 지났지만 실적이 안 적힌 것** (정말 들어갔는지는 확인이 필요합니다)' + H + B.map(row).join('\n') : '') + (nxt.length ? '\n\n다음 차례로 들어갈 프로젝트: ' + nxt.slice(0, 6).map(function (x) { return x.f + ' (' + x.s.nx.d + ')'; }).join(', ') : '') + ft;
+        }
+        return '🏁 단계별 진행 중 프로젝트\n\n| 단계 | 실적 확인 | 계획일만 지남 | 프로젝트 |\n|---|---|---|---|\n' + STG.map(function (s, i) { var W = on.filter(function (x) { return x.s.cur.i === i; }), a = W.filter(function (x) { return x.s.cur.real; }).length; return '| ' + s[1] + ' | ' + a + ' | ' + (W.length - a) + ' | ' + W.slice(0, 8).map(function (x) { return x.f; }).join(', ').replace(/\|/g, '/') + (W.length > 8 ? ' 외 ' + (W.length - 8) : '') + ' |'; }).join('\n') + (on.length < R.length ? '\n\n날짜가 안 적힌 프로젝트 ' + (R.length - on.length) + '개' : '') + ft;
+    };
+    window._qaDoneProj = async function (q) {
+        var idx = []; try { idx = (await window._msLoadProjectIndex()) || []; } catch (e) { idx = []; } if (!idx.length) return null;
+        var sf = {}, D = idx.filter(function (e) { var k = e.team + '/' + e.file_name; if (sf[k]) return false; sf[k] = 1; return e.completed === true || String(e.completed) === 'true'; });
+        return '✅ 완료로 표시된 프로젝트: **' + D.length + '개**' + (D.length ? '\n\n| 프로젝트 | PM | 팀 | 마지막 저장 |\n|---|---|---|---|\n' + D.map(function (e) { return '| ' + [String(e.file_name || '').replace(/\.json$/i, ''), e.assignee || '-', e.team || '-', String(e.updated_at || '').slice(0, 10)].map(function (v) { return String(v).replace(/\|/g, '/'); }).join(' | ') + ' |'; }).join('\n') + '\n\n앱에는 완료한 날짜가 따로 안 남아서 "올해" 처럼 기간으로는 나눌 수 없습니다(마지막 저장일만 있습니다).' : '\n끝난 프로젝트가 있어도 프로젝트 개요에서 완료로 바꾸지 않으면 여기 안 나옵니다.') + '\n\n_(프로젝트 목록의 완료 표시 그대로 — AI 호출 0회)_';
+    };
+    window._qaMailByProj = async function (q) {
+        var n = new Date(), d0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()), day = 86400000, a, b = +d0 + day - 1, lab, mo = +d0 - ((n.getDay() + 6) % 7) * day, m = /최근\s*(\d+)\s*일/.exec(q);
+        if (m) { a = +d0 - (+m[1] - 1) * day; lab = '최근 ' + m[1] + '일'; } else if (/오늘/.test(q)) { a = +d0; lab = '오늘'; } else if (/어제/.test(q)) { a = +d0 - day; b = +d0 - 1; lab = '어제'; } else if (/지난\s*주/.test(q)) { a = mo - 7 * day; b = mo - 1; lab = '지난주'; } else if (/이번\s*주/.test(q)) { a = mo; lab = '이번 주'; } else if (/이번\s*달/.test(q)) { a = +new Date(n.getFullYear(), n.getMonth(), 1); lab = '이번 달'; } else { a = +d0 - 6 * day; lab = '최근 7일'; }
+        var g = await window._qaSourcesFor('모든 프로젝트 업무'), tot = 0, f = function (t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate(); };
+        var R = (g && g.srcs || []).map(function (s) { var c = s.ci || {}, L = []; s.gd.forEach(function (r) { if (!Array.isArray(r)) return; var t = r._mailRaw && r._mailRaw.date, o = /\[출처\][^\n]*_(20\d\d-\d\d-\d\d)/.exec(String(r[c.content] || '')), v = t ? +new Date(t) : o ? +new Date(o[1] + 'T12:00:00') : 0; if (v >= a && v <= b) L.push([v, rowNm(r, c)]); }); L.sort(function (x, y) { return y[0] - x[0]; }); tot += L.length; return { f: s.file, L: L }; }).filter(function (x) { return x.L.length; }).sort(function (x, y) { return y.L.length - x.L.length; });
+        if (!R.length) return '📧 ' + lab + '(' + f(a) + '~' + f(b) + ') 간트에 들어온 메일 업무가 없습니다. _(진행 중 프로젝트 ' + g.srcs.length + '개 — AI 호출 0회)_';
+        return '📧 ' + lab + '(' + f(a) + '~' + f(b) + ') 간트에 들어온 메일 업무 **' + tot + '건** — 프로젝트 ' + R.length + '개\n\n| 프로젝트 | 건수 | 최근 업무 |\n|---|---|---|\n' + R.slice(0, 20).map(function (x) { return '| ' + x.f.replace(/\|/g, '/') + ' | ' + x.L.length + ' | ' + x.L.slice(0, 3).map(function (y) { return f(y[0]) + ' ' + y[1].slice(0, 32); }).join(', ').replace(/\|/g, '/') + ' |'; }).join('\n') + (R.length > 20 ? '\n\n외 ' + (R.length - 20) + '개 프로젝트' : '') + '\n\n_(메일 보낸 날 기준, 진행 중 프로젝트 ' + g.srcs.length + '개. 한 메일이 여러 프로젝트에 배분되면 각각 셉니다 — AI 호출 0회)_';
+    };
+    window._qaRowNext = async function (q) {
+        var g = +(/#G(\d+)/.exec(q) || [])[1], row = gdRow(g), gd = window.globalData || [], ci = window.colIdx || {}; if (!row) return null;
+        var c = String(row[ci.content] || ''), todo = (/\[To ?do\]\s*([^\n]+)/i.exec(c) || [])[1] || '', lv = +row._level, N = [], lb = function (v) { return window._ganttStatusLabel ? window._ganttStatusLabel(v) : v; };
+        for (var i = g + 1; i < gd.length && N.length < 3; i++) { if (+gd[i]._level < lv) break; if (+gd[i]._level === lv && String(gd[i][ci.status]) !== '완료') N.push('#G' + i + ' ' + rowNm(gd[i], ci) + ' (' + String(gd[i][ci.start] || '-') + ' ~ ' + String(gd[i][ci.plan] || '-') + ')'); }
+        var late = window._ganttIsOverdue && window._ganttIsOverdue(row, ci, Date.now());
+        return '➡️ **#G' + g + ' ' + rowNm(row, ci) + '** — ' + lb(String(row[ci.status] || '')) + ' · ' + String(row[ci.start] || '-') + ' ~ ' + String(row[ci.plan] || '-') + '\n' + (todo ? '- 메일에 적힌 할 일: ' + todo.trim() : '- 상세내용에 할 일이 안 적혀 있습니다.') + (late ? '\n- 마감이 지났습니다 — 이미 끝났다면 "#G' + g + ' 상태 한 일로 바꿔줘", 아니면 날짜를 다시 잡으세요.' : '') + (N.length ? '\n\n**같은 묶음에서 이어지는 안 끝난 업무**\n- ' + N.join('\n- ') : '\n\n같은 묶음에서 이어지는 안 끝난 업무는 없습니다.') + '\n\n_(간트 순서 그대로 — AI 호출 0회)_';
+    };
     window._qaRowWho = async function (q) {
         var g = +(/#G(\d+)/.exec(q) || [])[1], row = gdRow(g); if (!row) return null;
         var ci = window.colIdx || {}, pm = window.projectMeta || {}, cat = String(row._담당구분 || '').trim(), c = String(row[ci.content] || ''), todo = (/\[To ?do\]\s*([^\n]+)/i.exec(c) || [])[1] || '', A = cat.split(/[,/]/).map(function (x) { return x.trim(); }).filter(Boolean).map(function (k) { var n = window._dailyCatAssignee ? window._dailyCatAssignee(k, pm, (window.tabData || {}).projectMembers3) : ''; return '**' + k + '**' + (k === 'SAL' ? '(영업)' : k === 'ME' ? '(기구)' : '') + ' → ' + (n || '이 프로젝트에 그 구분의 담당자 이름이 안 적혀 있음'); });
@@ -1199,7 +1242,12 @@
     };
     // 🚨 프로젝트 목록 다음의 "그 중 제일 급한 거" — 그 프로젝트들의 지연·막힌 일·가까운 마감을 세어 견준다
     window._qaProjUrgent = async function () {
-        var la = lastAnswer(), a = la ? String(la.text || '') : ''; if (!/^🗂 \*\*.+맡은 진행 중 프로젝트/.test(a)) return null;
+        var la = lastAnswer(), a = la ? String(la.text || '') : '';
+        if (/^🏁/.test(a) && /\| 단계 \|/.test(a)) {
+            var ml = a.split('\n').filter(function (l) { return /^\|/.test(l) && /지연\s*\d+일|▶/.test(l); }).map(function (l) { return l.split('|').slice(1, -1).map(function (x) { return x.replace(/\*\*|▶/g, '').trim(); }); });
+            if (ml.length) { var lt = ml.filter(function (c) { return /지연/.test(c[3]); }), k = lt.length ? lt[lt.length - 1] : ml[0]; return '🚨 ' + (a.split('\n')[0].replace(/^🏁\s*/, '')) + ' 에서 가장 급한 단계: **' + k[0] + '** (계획 ' + k[1] + ', ' + k[3].trim() + ')' + (lt.length > 1 ? '\n- 계획일이 지났는데 실적이 안 적힌 단계가 ' + lt.length + '개입니다: ' + lt.map(function (c) { return c[0]; }).join(' → ') : '') + '\n\n_(앞 답의 표에서 — 이미 끝난 단계라면 실적 날짜를 적으면 빠집니다. AI 호출 0회)_'; }
+        }
+        if (!/^🗂 \*\*.+맡은 진행 중 프로젝트/.test(a)) return null;
         var fs = a.split('\n').filter(function (l) { return /^\| (?!프로젝트|-)/.test(l); }).map(function (l) { return l.split('|')[1].trim(); }), g = await window._qaSourcesFor('모든 프로젝트 업무'), now = new Date(), t0 = +new Date(now.getFullYear(), now.getMonth(), now.getDate());
         var ts = function (v) { var m = /(20\d\d)\D(\d{1,2})\D(\d{1,2})/.exec(String(v || '')); return m ? +new Date(+m[1], m[2] - 1, +m[3]) : 0; };
         var R = (g && g.srcs || []).filter(function (s) { return s && s.gd && fs.indexOf(String(s.file || '').replace(/\.json$/i, '').replace(/\|/g, '/')) >= 0; }).map(function (s) {
