@@ -2217,6 +2217,7 @@
     };
     // 🧩 두 프로젝트가 같은 주요자재를 쓰나
     window._qaSameMat = async function (q) {
+        q = await pairQ(q);
         var g = await window._qaSourcesFor(q), S2 = (g && g.srcs || []).slice(0, 4); if (S2.length < 2) return null; var K = [['패널', /^panel$/i, /패널|panel/i], ['AD 보드', /^ad board$/i, /ad\s*(보드|board|bd)/i], ['컨버터', /^converter$/i, /컨버터|converter/i], ['터치 컨트롤러', /^touch ctrl$/i, /터치\s*컨트롤러|touch\s*c/i], ['터치·글라스', /^tsp/i, /글라스|glass|tsp|터치\s*(센서|패널)/i]], W = K.filter(function (k) { return k[2].test(q); }); if (!W.length) W = K;
         var get = function (s, k) { var td = (s.open ? window.tabData : s.td) || {}, o = []; (td.projectModels || []).forEach(function (m) { (m.materials || []).forEach(function (x) { if (k[1].test(String(x.category || '').trim()) && x.description && !/^[-\s]*$/.test(x.description)) o.push({ u: m.unitId || '', pn: ((String(x.ktkPn || '') + ' ' + x.description).match(/\b\d{6}\b/) || [])[0] || '', d: String(x.description).replace(/^\s*\d{6}[\s_]*/, '') }); }); }); return o; };
         return W.map(function (k) { var A = S2.map(function (s) { return { f: s.file, L: get(s, k) }; }), c = {}; A.forEach(function (a) { var seen = {}; a.L.forEach(function (x) { var id = x.pn || x.d.toUpperCase().replace(/\s+/g, ''); if (!seen[id]) { seen[id] = 1; (c[id] = c[id] || []).push(a.f); } }); }); var same = Object.keys(c).filter(function (x) { return c[x].length > 1; }), miss = A.filter(function (a) { return !a.L.length; }); return '🧩 **' + k[0] + '** — ' + (miss.length ? miss.map(function (a) { return a.f; }).join(', ') + ' 에 안 적혀 있어 견줄 수 없습니다' : same.length ? '**같은 것을 씁니다** (' + same.join(', ') + ')' : '**서로 다릅니다**') + '\n' + A.map(function (a) { return '- ' + a.f + ': ' + (a.L.length ? a.L.map(function (x) { return (x.u ? x.u + ' ' : '') + (x.pn ? x.pn + ' ' : '') + cut(x.d, 60); }).join(' / ') : '안 적힘'); }).join('\n'); }).join('\n\n') + '\n\n_(프로젝트 개요의 주요자재, 자재코드로 견줌 — AI 호출 0회)_';
@@ -2245,6 +2246,7 @@
     };
     // 📅 두 프로젝트 일정 차이 — 같은 이름의 단계끼리
     window._qaSchedDiff = async function (q) {
+        q = await pairQ(q);
         var d = await views(), men = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; if (!d || !men || !men.entries || men.entries.length < 2) return null;
         var A = men.entries.slice(0, 2).map(function (e) { return d.V.filter(function (v) { return v.name === bare(e.file_name); })[0]; }).filter(Boolean); if (A.length < 2) return null;
         var k = function (n) { return String(n || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim().toUpperCase(); }, M = A.map(function (v) { var o = {}; (v.ms || []).forEach(function (m) { if (!o[k(m.name)]) o[k(m.name)] = m; }); return o; }), N = []; (A[0].ms || []).concat(A[1].ms || []).forEach(function (m) { if (N.indexOf(k(m.name)) < 0) N.push(k(m.name)); }); N.sort(function (x, y) { return Math.min((M[0][x] || M[1][x]).at, (M[1][x] || M[0][x]).at) - Math.min((M[0][y] || M[1][y]).at, (M[1][y] || M[0][y]).at); });
@@ -2274,11 +2276,17 @@
         for (var i = 0; i < ts.length; i++) { var re = new RegExp('(^|[^a-z0-9])' + ts[i].replace(/[^\w&]/g, '') + '([^a-z0-9]|$)', 'i'), L = V.filter(function (v) { return re.test(v.name.replace(/_/g, ' ')) || re.test(String((v.meta || {}).고객사 || '')); }); if (L.length && L.length <= 3) return L.map(function (v) { return v.name; }); }
         return [];
     }
+    /** "AMUSNET 55C 랑 55J" 처럼 줄여 부른 두 프로젝트 → 파일 이름으로 바꾼 글. 못 찾으면 원래 글 */
+    async function pairQ(q) {
+        var d = await views(); if (!d) return q; var cu = ((String(q).match(/[A-Za-z]{3,}/) || [])[0] || '').toLowerCase(), out = [];
+        String(q).split(/(?:이랑|랑|하고|와|과|\bvs\.?)\s+/i).slice(0, 2).forEach(function (p) { var m = /(\d{2,3})\s*(?:인치)?\s*[-_]?\s*([A-Za-z])(?![A-Za-z0-9])|(?:^|\s)([A-Za-z])\s*(\d{2,3})(?!\d)/.exec(p); if (!m) return; var n = m[1] || m[4], L = (m[2] || m[3]).toUpperCase(), H = d.V.filter(function (v) { return new RegExp('(^|[_\\s])' + L + '[-_]', 'i').test(v.name) && new RegExp('_' + n + '(\\.0)?$').test(v.name) && (!cu || v.name.toLowerCase().indexOf(cu) >= 0); }); if (H.length === 1) out.push(H[0].name); });
+        return out.length === 2 && out[0] !== out[1] ? out.join(' 이랑 ') + ' ' + String(q).replace(/^[\s\S]*?(?=뭐가|무엇|어떻게|어디가|차이|일정|같은|패널|컨버터|보드)/, '') : q;
+    }
     // 🔎 "KGI 유리 깨짐 이슈 어떻게 됐어" — 그 프로젝트 JIRA + 간트 메일에서
     window._qaTopicIssue = async function (q) {
         var d = await views(); if (!d) return null; var ns = await projNames(q, d.V); if (!ns.length || ns.length > 3) return null; var V = d.V.filter(function (v) { return ns.indexOf(v.name) >= 0; }); if (!V.length) return null;
         var skip = ns.join(' ').toLowerCase(), ws = (q.match(/[가-힣]{2,}|[A-Za-z][A-Za-z0-9\-]{1,}/g) || []).map(function (w) { return w.replace(/(에서|으로|이랑|은|는|이|가|을|를|의|도)$/, ''); }).filter(function (w) { return w.length >= 2 && skip.indexOf(w.toLowerCase()) < 0 && !/^(이슈|문제|불량|현상|건|통과|합격|어떻게|됐어|됐나|되고|상태|해결|진행|상황|지금|어디까지|알려|정리|원인|jira|지라|관련|프로젝트|있었|있어)/i.test(w); }); if (!ws.length) return null; var sw = (window.JIRA_SIMILAR_POLICY || {}).stopwords || [], w2 = ws.filter(function (w) { return sw.indexOf(w.toLowerCase()) < 0; }); if (w2.length) ws = w2;      // '시험·조립' 같은 흔한 말은 조건에서 뺀다
-        var G = ws.map(synOf), sc = function (t) { t = String(t || '').toLowerCase(); return G.filter(function (g) { return g.some(function (x) { return t.indexOf(x) >= 0; }); }).length; }, ks = []; V.forEach(function (v) { ks = ks.concat((v.keys || []).map(function (k) { return String(k).toUpperCase(); })); }); var J = ks.length ? await jiraOpen('project in (' + ks.join(',') + ') ORDER BY created DESC', 300) : null, need = Math.max(1, G.length > 2 ? 2 : G.length);
+        var G = ws.map(synOf), sc = function (t) { t = String(t || '').toLowerCase(); return G.filter(function (g) { return g.some(function (x) { for (var p = t.indexOf(x); p >= 0; p = t.indexOf(x, p + 1)) if (!/[비미무불]/.test(t.charAt(p - 1))) return true; return false; }); }).length; }, ks = []; /* '포장' 이 '비포장' 에 걸리지 않게 */ V.forEach(function (v) { ks = ks.concat((v.keys || []).map(function (k) { return String(k).toUpperCase(); })); }); var J = ks.length ? await jiraOpen('project in (' + ks.join(',') + ') ORDER BY created DESC', 300) : null, need = Math.max(1, G.length > 2 ? 2 : G.length);
         var I = ((J && J.issues) || []).map(function (i) { return { i: i, n: sc(i.summary + ' ' + (i.description || '')) }; }).filter(function (x) { return x.n >= need; }).sort(function (a, b) { return b.n - a.n || (a.i.resolution ? 1 : 0) - (b.i.resolution ? 1 : 0); }).slice(0, 8);
         var nm = V[0].name, s = await scan('qa:topicrows:' + nm, function (c) { var L = []; if (bare(c.project) === nm) (c.rows || []).forEach(function (r, i) { if (i && r && window._ganttRowIsMail && window._ganttRowIsMail(r, c.ci)) { var x = window._mailContentParse(r[c.ci.content]) || {}; L.push({ t: r._calcStartTs || 0, n: pName(r), c: x.core || '', b: x.issue || '', i: c.open ? i : -1 }); } }); return { project: bare(c.project), L: L }; });
         var M = ((s.list.filter(function (x) { return x.project === nm; })[0] || {}).L || []).map(function (x) { return { x: x, n: sc(x.n + ' ' + x.c + ' ' + x.b) }; }).filter(function (x) { return x.n >= need; }).sort(function (a, b) { return b.n - a.n || b.x.t - a.x.t; }).slice(0, 5); if (!I.length && !M.length) return null;
@@ -2350,6 +2358,7 @@
     };
     // ⚖️ 두 프로젝트 뭐가 달라 — 단계·주요자재·고객 사양
     window._qaProjDiff = async function (q) {
+        q = await pairQ(q);
         var d = await views(), g = await window._qaSourcesFor(q), S2 = (g && g.srcs || []).slice(0, 2); if (!d || S2.length < 2) return null; var V = S2.map(function (s) { return d.V.filter(function (v) { return v.name === bare(s.file); })[0] || {}; }), mat = window._qaSameMat ? await window._qaSameMat(q) : '';
         var spec = S2.map(function (s) { var td = (s.open ? window.tabData : s.td) || {}, U = td.briefSpecByUnit || {}, o = {}, n = 0; Object.keys(U).forEach(function (u) { (U[u] || []).forEach(function (r) { var v = String((r && r.modelA) || '').trim(); if (!v || /^[-\s]*$/.test(v)) return; n++; var k = [r.item2 || r.type2 || r.item, r.category || r.type].filter(Boolean).join(' ▸ ').trim(); if (k && !o[k]) o[k] = v; }); }); return { o: o, n: n }; });
         var K = Object.keys(spec[0].o).filter(function (k) { return spec[1].o[k] && spec[0].o[k].toLowerCase().replace(/\s+/g, '') !== spec[1].o[k].toLowerCase().replace(/\s+/g, ''); });
