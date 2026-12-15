@@ -126,7 +126,7 @@
     window.QA_PERSON_REVIEW = window.QA_PERSON_REVIEW || {
         trig: /(업무|일|보고|한\s*일|활동)[^?]{0,14}(요약|정리|리뷰|보고\s*자료|구분|나눠|분류)|업무\s*리뷰|보고\s*자료/,
         // [같은 날 실측] "정민희 오늘 한 일" 이 간트 '완료' 0건 — 사람 이름 + 기간 + 한 일·할 일·막힌 일 이면 일일보고로
-        trig2: /(오늘|어제|이번\s*주|금주|지난\s*주|전주|이번\s*달|지난\s*달)[^?]{0,6}(한\s*일|할\s*일|막힌\s*일|뭐\s*했)/,
+        trig2: /(오늘|어제|이번\s*주|금주|지난\s*주|전주|이번\s*달|지난\s*달)[^?]{0,6}(한\s*일|할\s*일|막힌\s*일|뭐\s*했|뭐\s*하|무슨\s*일|하고\s*있)/,
         // [2026-12-14 실측] "조익현 님 이번 달 일일 노트에서 반복해서 나온 막힌 일" — 기간과 '막힌 일' 사이가 길어 못 받고 주간 보고 1주치로 답했다
         trig3: /(일일\s*(노트|보고)|데일리)[^?]{0,20}(한\s*일|할\s*일|막힌|이슈|반복|자주)/,
         repRe: /반복|자주|여러\s*번|계속\s*(나온|나오|적은)|되풀이/,
@@ -226,6 +226,10 @@
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
         if (!q || q.length > 80) return null;
+        // 📦 재고 + 단가를 한 번에 — 둘을 같이 물으면 어느 SAP 조회도 못 고르고 Project list 만 뒤졌다(2026-12-15 실측)
+        if (/\b\d{6}\b/.test(q) && /재고/.test(q) && /단가|가격/.test(q) && !/바꿔|등록|엑셀|메일/.test(q)) return { direct: '_qaStockPrice' };
+        // 📋 "○○ 건 결재 어디까지 갔어·누가 들고 있어" — 문서 제목으로 찾아 지금 결재자를 그대로(AI 0회, 목록만 읽음 — 그룹웨어 화면은 안 움직인다)
+        if (/결재.{0,12}(어디까지|어디\s*있|누가|누구|어떻게\s*됐|됐어|끝났|진행\s*(상황|상태)|상태)/.test(q) && !/기안\s*해|상신|올려|작성|써\s*줘|[A-Z]{2,}\d*-\d{4}-\d+|^\s*(내|나)\s/.test(q)) return { direct: '_qaApprStatus' };
         // 🪐 이슈 번호 하나를 콕 집어 묻는 말(해결·상태·댓글·내용·담당…) — 프로젝트 자료에서 찾다 "없다" 고 했다(GABJO-14, 2026-12-15 실측)
         if ((q.match(/[A-Z]{3,}-\d+/g) || []).length === 1 && /해결|어떻게|상태|내용|댓글|뭐야|무슨|어떤|담당|누가|왜|원인|자세히|상세|요약/.test(q) && !/메일|초안|써\s*줘|등록|바꿔|변경해|닫아|추가해|유사|비슷|비교|간트|업무로/.test(q)) return { direct: '_qaJiraIssueBrief' };
         if (/(jira|지라|이슈)/i.test(q) && /댓글.{0,4}(달린|있는|올라온|남긴|추가)/.test(q) && /(내|나의|나한테|내가\s*맡은)(\s|$)/.test(q) && !/[A-Z]{3,}-\d+/.test(q)) return { direct: '_qaJiraCommented' };
@@ -999,6 +1003,30 @@
     // 📄 [2026-12-15 실측] 다른 프로젝트 업무 줄 '자세히' — 그 프로젝트 파일에서 그 줄을 찾아 상세내용·날짜·담당·메일을 그대로(AI 0회)
     // 🪐 [2026-12-15 실측] "최근 일주일 안에 댓글 달린 내 이슈" — 이 JIRA(5.2)는 댓글로 검색이 안 돼 AI 가 없는 문법을 만들고 댓글 내용까지 지어냈다.
     //    그동안 바뀐 내 이슈를 찾아 이슈마다 댓글 날짜를 직접 본다(AI 0회, 읽기만)
+    window._qaStockPrice = async function (q) {
+        var codes = (q.match(/\b\d{6}\b/g) || []).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 3), out = [];
+        for (var i = 0; i < codes.length; i++) {
+            var get = async function (u, what) { try { var d = await (await fetch('http://127.0.0.1:5000/' + u + codes[i])).json(); return d.ok ? String(d.text || '').trim() : '⚠️ ' + what + ' 조회 실패 — ' + (d.error || d.message || ''); } catch (e) { return '⚠️ ' + what + ' 조회 실패 — ' + (e && e.message || e); } };
+            out.push('🏭 **' + codes[i] + '**\n\n**재고**\n' + await get('sap-mard-stock?material=', '재고') + '\n\n**단가**\n' + await get('sap-material-price?material=', '단가'));
+        }
+        return out.length ? out.join('\n\n---\n\n') + '\n\n_(SAP 에서 그대로 읽었습니다 — AI 호출 0회)_' : null;
+    };
+    window._qaApprStatus = async function (q) {
+        var ws = (q.replace(/결재/g, ' ').match(/[가-힣]{2,}|[A-Za-z0-9.\-]{2,}/g) || []).map(function (w) { return w.replace(/(에서|이랑|랑|은|는|이|가|을|를|의|건)$/, ''); })
+            .filter(function (w) { return w.length >= 2 && !/^(어디|어디까지|누가|누구|갔어|갔나|됐어|끝났|진행|상황|상태|지금|알려|문서|들고|있어|현재)/.test(w); });
+        if (!ws.length) return null;
+        if (window._gwEnsureLogin) { var g = await window._gwEnsureLogin(function () {}); if (g && g.ok === false) return '🏢 그룹웨어에 로그인되어 있지 않아 확인하지 못했습니다 — ' + (g.message || ''); }
+        var all = {}, B = ['approve', 'draft', 'viewer'];
+        for (var i = 0; i < B.length; i++) { try { var d = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?duration=3&limit=100&box=' + B[i])).json(); (d.items || d.docs || []).forEach(function (x) { all[x.id] = x; }); } catch (e) { /* 다음 문서함 */ } }
+        var SYN = { '펌웨어': 'firmware', '컨트롤러': 'controller', '승인원': 'approval', '라벨': 'label' };
+        var L = Object.keys(all).map(function (k) { var x = all[k], t = (x.title + ' ' + x.formName + ' ' + x.drafterName).toLowerCase(), n = 0; ws.forEach(function (w) { var lw = w.toLowerCase(); if (t.indexOf(lw) >= 0 || (SYN[w] && t.indexOf(SYN[w]) >= 0)) n++; }); return { x: x, n: n, on: /진행/.test(x.status) ? 1 : 0 }; })
+            .filter(function (o) { return o.n >= Math.max(1, Math.ceil(ws.length / 2)); }).sort(function (a, b) { return b.n - a.n || b.on - a.on || (String(a.x.draftedAt) < String(b.x.draftedAt) ? 1 : -1); });
+        if (!L.length) return null;
+        var top = L.filter(function (o) { return o.n === L[0].n; }), show = top.some(function (o) { return o.on; }) ? top.filter(function (o) { return o.on; }) : top.slice(0, 1), days = function (v) { var t = +new Date(v); return t ? Math.floor((Date.now() - t) / 86400000) : null; };
+        var R = show.slice(0, 5).map(function (o) { var x = o.x, dd = days(x.draftedAt); return (o.on ? '⏳ 지금 **' + (String(x.currentUsers || '').trim() || '확인 안 됨') + '** 님 차례' : '✅ ' + x.status) + ' — ' + x.title + '\n- 양식: ' + x.formName + ' · 기안: ' + x.drafterName + ' ' + String(x.draftedAt || '').slice(0, 10) + (o.on && dd != null ? ' (' + dd + '일째)' : '') + (x.docNum ? ' · 문서번호 ' + x.docNum : '') + '\n- 원문: ' + x.url; });
+        var rest = top.length - show.slice(0, 5).length;
+        return '📋 **결재 진행 상황**\n\n' + R.join('\n\n') + (rest > 0 ? '\n\n제목이 비슷한 다른 문서 ' + rest + '건은 ' + (show[0].on ? '끝났거나 더 있습니다.' : '더 있습니다.') : '') + '\n\n_(내 결재함·기안함·참조함 최근 3개월 목록에서 그대로 — AI 호출 0회)_';
+    };
     window._qaJiraIssueBrief = async function (q) {
         var key = (/[A-Z]{3,}-\d+/.exec(q) || [])[0]; if (!key) return null;
         if (window._jiraEnsureLogin) { var g = await window._jiraEnsureLogin(function () {}); if (g && g.ok === false) return '🪐 JIRA 에 로그인되어 있지 않아 ' + key + ' 를 확인하지 못했습니다 — ' + (g.message || ''); }
