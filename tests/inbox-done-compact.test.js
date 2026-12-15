@@ -37,6 +37,7 @@ const card = (uid, status, doneAgoDays, key, fn) => ({
         candidates: [1, 2, 3, 4, 5].map((i) => ({ drive_file_id: 'd' + i, file_name: 'F' + i + '.json', model: 'M' + i, keywords: ['a', 'b', 'c'], topicSummary: 't'.repeat(300) })) }
 });
 
+store['inbox_done_keep_days'] = '14';   // [1]~[2] 는 기간을 둔 경우
 console.log('\n[1] 저장하면 처리 끝난 카드는 가볍게, 대기 카드는 그대로');
 TI.save([card('p1', '대기', 0), card('d1', '자동배치됨', 1), card('d2', '배치됨', 3)]);
 let L = TI.load();
@@ -72,8 +73,20 @@ TI.save([card('d4', '자동배치됨', 4, 'K-4'), card('d2b', '자동배치됨',
 L = TI.load();
 ok('3일로 줄이면 4일 지난 카드는 빠진다', !L.some((x) => x.uid === 'd4') && L.some((x) => x.uid === 'd2b'));
 store['inbox_done_keep_days'] = 'abc';
-ok('잘못된 값이면 기본 1일', ctx.getInboxDoneKeepDays() === 1);
+ok('잘못된 값이면 기본 0일(바로)', ctx.getInboxDoneKeepDays() === 0);
 delete store['inbox_done_keep_days'];
+
+console.log('\n[5-2] 기본 — 배치되면 바로 지운다 (2026-12-15 사용자 결정)');
+TI.save([card('w1', '대기', 0, 'K-W1'), card('w2', '대기', 0, 'K-W2')]);
+TI.setStatus('w1', '전송 중', { at: new Date().toISOString() });
+ok("'전송 중' 카드는 남는다(실패하면 되돌려야 한다)", TI.load().some((x) => x.uid === 'w1'));
+TI.setStatus('w1', '대기', { at: new Date().toISOString() });
+const w1 = TI.load().find((x) => x.uid === 'w1');
+ok('전송 실패 → 대기로 돌아오고 본문도 그대로', !!w1 && w1.status === '대기' && w1.mailRaw.body2000.length === 2000);
+TI.setStatus('w1', '자동배치됨', { at: new Date().toISOString() });
+ok('배치 끝나면 바로 빠진다, 다른 대기 카드는 그대로', !TI.load().some((x) => x.uid === 'w1') && TI.load().some((x) => x.uid === 'w2'));
+ok('같은 메일이 다시 안 들어온다', ctx._msMailAlreadyInInbox({ key: 'K-W1', fileName: '' }) === true);
+ok('묘비가 남아 다른 기기·NAS 의 옛 대기 카드가 안 되살아난다', TI.loadTombs().some((t) => t.uid === 'w1'));
 
 console.log('\n[6] 끄면 예전처럼');
 TI.DONE_POLICY.enabled = false;

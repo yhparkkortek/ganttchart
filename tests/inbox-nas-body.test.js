@@ -11,6 +11,7 @@ let ok = 0, bad = 0;
 const t = (n, c) => { if (c) ok++; else { bad++; console.log('✗', n); } };
 
 function mkLS(init) {
+    init = Object.assign({ inbox_done_keep_v3: '1', inbox_done_keep_days: '1' }, init || {});   // 처리 상태 합치기를 보는 시험이라 1일 보관
     const m = new Map(Object.entries(init || {}));
     return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k),
              key: i => [...m.keys()][i] || null, get length() { return m.size; }, _m: m };

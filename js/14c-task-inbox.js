@@ -185,7 +185,10 @@ window.TaskInbox = {
     //      ② 처리 끝난 지 keepDays 가 지나면 카드를 빼고 메일 열쇠만 이 PC 의 작은 목록(doneKeys)에 남긴다(①을 계속 지키려고).
     //    규칙이 날짜로 정해져 있어 어느 기기에서 돌아도 같은 결과라 삭제 묘비가 필요 없다 — 다른 곳이 옛 카드를 다시 올려도
     //    다음 저장에서 같은 규칙으로 다시 빠진다. '대기' 카드는 건드리지 않는다. 수치는 데이터, 끄기는 enabled:false.
-    DONE_POLICY: (window.TI_DONE_POLICY = window.TI_DONE_POLICY || { enabled: true, keepDays: 1, ledgerDays: 120, ledgerMax: 5000 }),
+    DONE_POLICY: (window.TI_DONE_POLICY = window.TI_DONE_POLICY || { enabled: true, keepDays: 0, restoredKeepDays: 1, ledgerDays: 120, ledgerMax: 5000,
+        // 🧹 [2026-12-15 사용자 결정 "배치되면 바로 지우도록"] keepDays 0 = 배치가 끝나는 즉시. 끝난 상태는 이 셋뿐 —
+        //    '전송 중' 을 끝난 것으로 치면 전송이 실패했을 때 대기로 되돌릴 카드가 이미 없어 업무를 잃는다.
+        doneStatuses: ['배치됨', '자동배치됨', '전송됨'] }),
     DONE_KEYS_KEY: 'gantt_task_inbox_donekeys',
     _doneAt: function(it) {
         const h = it && it.history && it.history.length ? it.history[it.history.length - 1] : null;
@@ -228,19 +231,22 @@ window.TaskInbox = {
     _compactDone: function(list) {
         const P = this.DONE_POLICY || {};
         if (!P.enabled || !Array.isArray(list)) return list;
-        const days = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : (P.keepDays || 1);
-        const cut = Date.now() - days * 86400000;
-        const self = this, add = {};
+        const days = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : (P.keepDays || 0);
+        const now = Date.now(), cut = now - days * 86400000, rcut = now - Math.max(days, P.restoredKeepDays || 1) * 86400000;
+        const doneSt = P.doneStatuses || ['배치됨', '자동배치됨', '전송됨'];
+        const self = this, add = {}, tomb = [];
         let changed = false;
         const out = [];
         list.forEach(function(it) {
-            if (!it || it.status === '대기') { out.push(it); return; }
+            if (!it || doneSt.indexOf(it.status) < 0) { out.push(it); return; }   // 대기 · 전송 중
             const at = self._doneAt(it);
             // ↩ 사람이 되살린 카드는 되살린 때부터 다시 센다 — 안 그러면 복구하며 저장하는 순간 바로 또 지워진다(2026-12-15 사용자 신고)
-            if (at && Math.max(at, it._restoredAt || 0) < cut) {
+            if (it._restoredAt ? it._restoredAt < rcut : (days === 0 || (at && at < cut))) {
                 const mr = it.mailRaw || {};
-                if (mr.key) add['k:' + mr.key] = at;
-                if (mr.fileName) add['f:' + mr.fileName] = at;
+                if (mr.key) add['k:' + mr.key] = at || now;
+                if (mr.fileName) add['f:' + mr.fileName] = at || now;
+                // 바로 지우면 NAS 파일엔 아직 '대기' 로 남아 있다 — 묘비가 없으면 다음 올리기가 그 카드를 되살려 또 배치한다
+                if (it.uid) tomb.push(it.uid);
                 changed = true;
                 return;
             }
@@ -248,6 +254,7 @@ window.TaskInbox = {
             if (s !== it) changed = true;
             out.push(s);
         });
+        if (tomb.length) this.markDeleted(tomb);
         if (Object.keys(add).length) {
             const m = this.loadDoneKeys(), lcut = Date.now() - (P.ledgerDays || 120) * 86400000;
             Object.keys(add).forEach(function(k) { m[k] = add[k]; });
@@ -412,14 +419,7 @@ window.TaskInbox = {
         const list = this.load();
         const it = list.find(x => x.uid === uid);
         if (!it) return;
-        // 💡 [처리됨 자동삭제 모드] "대기"가 아닌 상태(=처리 완료)로 바뀌는 순간, 모드가 'auto'면
-        //    [🧹 처리됨 정리]를 기다리지 않고 바로 목록에서 제거한다. (window.getInboxCleanupMode 참고)
-        if (status !== '대기' && window.getInboxCleanupMode && window.getInboxCleanupMode() === 'auto') {
-            this.markDeleted([uid]); // ⭐ [2026-09-23] 설정으로 선택한 삭제라 묘비 대상(다른 기기에서도 정리)
-            this.save(list.filter(x => x.uid !== uid));
-            return;
-        }
-        it.status = status;
+        it.status = status;   // 배치가 끝난 상태면 아래 save 의 _compactDone 이 보관 기간(기본 0일 = 바로)대로 뺀다
         if (historyEntry) (it.history = it.history || []).push(historyEntry);
         this.save(list);
     },
@@ -1174,10 +1174,10 @@ window._tiBuildSummaryHtml = function(items) {
         }).join('') +
         // ℹ️ [2026-12-08 사용자 요청 "어디서 설정 값을 바꾸는지 말풍선으로"] 처리 끝난 카드 보관 기간과 바꾸는 곳.
         //    누르면 그 설정 창(📬 메일 자동배치 설정)을 연다.
-        (function () { const _d = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : 1;
+        (function () { const _d = window.getInboxDoneKeepDays ? window.getInboxDoneKeepDays() : 0;
             const _tip = _en
-                ? `🗓 Processed cards (auto-placed · placed · sent) leave the inbox after <b>${_d} day(s)</b>. Pending cards stay.<br>Only the mail key is kept, so the same mail is not added again.<br><br>⚙️ Change it: ⚙️ Settings ▸ 📬 Mail auto-placement settings ▸ ⏱️ Collection Settings ▸ <b>Days to keep processed cards</b><br>(click this icon to open the settings)`
-                : `🗓 처리 끝난 카드(자동배치·배치·전송)는 <b>${_d}일</b> 뒤 보관함에서 빠집니다. 대기 카드는 그대로입니다.<br>메일 열쇠는 남겨 두어 같은 메일이 다시 들어오지 않습니다.<br><br>⚙️ 바꾸는 곳: ⚙️ 설정 ▸ 📬 메일 자동배치 설정 ▸ ⏱️ 수집설정 ▸ <b>처리된 업무 카드 보관 기간(일)</b><br>(이 아이콘을 누르면 그 설정 창이 열립니다)`;
+                ? `🗓 Processed cards (auto-placed · placed · sent) leave the inbox ${_d ? `after <b>${_d} day(s)</b>` : '<b>right away</b>'}. Pending cards stay.<br>Only the mail key is kept, so the same mail is not added again.<br><br>⚙️ Change it: ⚙️ Settings ▸ 📬 Mail auto-placement settings ▸ ⏱️ Collection Settings ▸ <b>Days to keep processed cards</b><br>(click this icon to open the settings)`
+                : `🗓 처리 끝난 카드(자동배치·배치·전송)는 ${_d ? `<b>${_d}일</b> 뒤` : '<b>바로</b>'} 보관함에서 빠집니다. 대기 카드는 그대로입니다.<br>메일 열쇠는 남겨 두어 같은 메일이 다시 들어오지 않습니다.<br><br>⚙️ 바꾸는 곳: ⚙️ 설정 ▸ 📬 메일 자동배치 설정 ▸ ⏱️ 수집설정 ▸ <b>처리된 업무 카드 보관 기간(일)</b><br>(이 아이콘을 누르면 그 설정 창이 열립니다)`;
             return `<span class="inbox-help-ico ti-keep-help" style="margin:0 6px 0 2px;cursor:pointer;">ℹ️<span class="inbox-help-tip">${_tip}</span></span>`; })() +
         // 🧭 [2026-11-23] 재판정 — 상태 칩과 같은 모양으로 그 줄 끝에 둔다(설정 모달까지 안 가도 되게).
         //    대기 카드 + 📭 미분류를 AI 없이 지금 규칙으로 다시 본다(js/74). 칩 클래스(ti-chip)를 안 쓰는 건 필터 클릭과 갈리게.
@@ -3169,16 +3169,6 @@ window.inboxPlaceToCurrent = function(uid) {
     if (window.showToast) window.showToast(window._t(`✅ "${built.taskName}" 배치 완료 (${posInfo.previewLabel})`, `✅ "${built.taskName}" placed (${posInfo.previewLabel})`), 'info');
 };
 
-// ─── 💡 [처리됨 정리 모드] 처리됨(대기 아닌 상태) 항목을 어떻게 다룰지 두 모드 ─────────────────
-//    - keep(처리됨 보관, 기본값): 지금까지 동작 그대로 — 처리돼도 목록에 남고, 사람이 각 행의 🗑️로
-//      직접 훑어보고 지운다.
-//    - auto(처리됨 자동삭제): TaskInbox.setStatus()로 상태가 "대기"가 아닌 값(배치됨/자동배치됨/전송됨 등)으로
-//      바뀌는 그 순간 바로 목록에서 제거 — 직접 지울 필요 없이 처리 즉시 사라짐.
-//    💡 [2026-08-29] 이 모드를 켜고 끄던 업무 보관함 헤더의 토글 버튼은 삭제하고, 설정(⚙️ 메일 자동배치
-//    설정 → ⏱️ 수집설정)의 체크박스(mac-cleanup-auto)로 이동함 — 값은 그대로 localStorage 사용.
-window.getInboxCleanupMode = function() {
-    return localStorage.getItem('inbox_cleanup_mode') || 'keep'; // 기본값: 보관(기존 동작 유지)
-};
 // 🪶 [2026-11-30] 처리 끝난 카드 보관 기간(일) — 설정 ▸ ⏱️ 수집설정(mac-done-keep-days)에서 바꾼다, 이 PC 에만 적용
 // 📆 [2026-12-08 사용자 결정 "자동배치는 하루만 잠깐 보관하고 바로바로 삭제"] 기본 14일 → 1일.
 //    설정 창을 한 번이라도 저장하면 그때 보이던 기본값(14)이 그대로 적혀 있어서, 그 값은 한 번만 지워 새 기본을 따르게 한다.
@@ -3187,11 +3177,18 @@ try {
         if (localStorage.getItem('inbox_done_keep_days') === '14') localStorage.removeItem('inbox_done_keep_days');
         localStorage.setItem('inbox_done_keep_v2', '1');
     }
+    // 🧹 [2026-12-15 사용자 결정 "배치되면 바로 지우도록"] 기본 1일 → 0일(바로). 설정 창을 저장하며 적힌 옛 기본값 1 은 한 번만 지운다.
+    //    옛 '처리됨 자동삭제' 체크(inbox_cleanup_mode)는 이 값 하나로 합쳤다(켜 뒀던 사람도 바로 지우기 = 새 기본).
+    if (!localStorage.getItem('inbox_done_keep_v3')) {
+        if (localStorage.getItem('inbox_done_keep_days') === '1' || localStorage.getItem('inbox_cleanup_mode') === 'auto') localStorage.removeItem('inbox_done_keep_days');
+        localStorage.removeItem('inbox_cleanup_mode');
+        localStorage.setItem('inbox_done_keep_v3', '1');
+    }
 } catch (e) { /* 저장소 없음 */ }
 window.getInboxDoneKeepDays = function() {
     const n = parseInt(localStorage.getItem('inbox_done_keep_days'), 10);
     const P = (window.TaskInbox && window.TaskInbox.DONE_POLICY) || window.TI_DONE_POLICY || {};
-    return (n >= 1 && n <= 365) ? n : (P.keepDays || 1);
+    return (n >= 0 && n <= 365) ? n : (P.keepDays || 0);
 };
 
 // 💡 [2026-09-07] 사용자가 직접 누르는 "🧹 저장공간 정리" — quota 초과로 저장이 막히기 전에

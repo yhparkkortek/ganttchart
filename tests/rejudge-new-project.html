@@ -12,6 +12,7 @@
 <script>
 var SAVED = localStorage.getItem('gantt_task_inbox'), SAVED_MODE = localStorage.getItem('gantt_storage_backend'), SAVED_AUTO = localStorage.getItem('gantt_mail_routing_off');
 localStorage.setItem('gantt_storage_backend', 'drive');
+localStorage.setItem('inbox_done_keep_v3', '1'); localStorage.setItem('inbox_done_keep_days', '1');   // 배치된 카드를 보는 시험이라 1일 보관(기본은 바로 지움)
 localStorage.removeItem('gantt_mail_routing_off');
 window._t = function (ko) { return ko; };
 window.showToast = function (m) { (window.__toasts = window.__toasts || []).push(m); };

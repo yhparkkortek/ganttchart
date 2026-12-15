@@ -40,6 +40,7 @@ function makeLocalStorage(quotaChars) {
 }
 
 const win = {};
+win.addEventListener = win.addEventListener || (() => {});
 global.window = win;
 global.document = {
     addEventListener() {}, getElementById() { return null; },

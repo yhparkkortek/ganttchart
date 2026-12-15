@@ -90,7 +90,7 @@ window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(Stri
         ok(seen.indexOf('분석 중 0/2') >= 0 && seen.indexOf('분석 중 1/2') >= 0, '분석 진행 표시: ' + seen.join(' → '));
         ok(lab() === '받기', '끝나면 다시 받기: ' + lab());
         var inbox = window.TaskInbox.load();
-        ok(inbox.length === 2, '보관함 카드 2장: ' + inbox.length);
+        ok(inbox.length === 0, '배치가 끝난 카드는 바로 빠진다: ' + inbox.length);
         ok(placed === 2, '확정 매칭은 자동배치까지: ' + placed);
         ok(window.TOASTS.some(function (t) { return /신규 메일 2건/.test(t); }), '완료 토스트: ' + window.TOASTS.join(' | '));
 
@@ -99,7 +99,7 @@ window.TOASTS = []; window.showToast = function (m, k) { window.TOASTS.push(Stri
         btn.click();
         for (i = 0; i < 100 && (window._msAutoTickRunning || !window.TOASTS.length); i++) await sleep(100);
         ok(window.TOASTS.some(function (t) { return /새 메일 없음/.test(t) && /오늘 2통/.test(t) && /최근 10:05/.test(t) && /(이미 받음|보관함에 있음) 2/.test(t); }), '새 메일 없음 + 가장 최근 메일 + 이유: ' + window.TOASTS.join(' | '));
-        ok(window.TaskInbox.load().length === 2, '카드 늘지 않음');
+        ok(window.TaskInbox.load().length === 0 && placed === 2, '카드가 빠진 뒤 다시 받아도 또 배치하지 않음: ' + placed);
         ok(fetchBody.sinceUid === 201 && fetchBody.uidValidity === '777', '두 번째는 기억한 자리 이후만 요청: ' + fetchBody.sinceUid);
         ok(JSON.parse(localStorage.getItem('ms_imap_uid_v1')).uid === 202, '기억 갱신 202');
         // 중간에 실패하면 기억을 안 바꾼다(다음에 같은 범위를 다시 받는다)
