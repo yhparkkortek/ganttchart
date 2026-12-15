@@ -102,6 +102,20 @@ ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어�
     const gb = F['board-F_Cu.gbr'].replace(/%TF[^%]*%/g, '');
     const old = await ctx._pcbSheetToDxfLike(['art01.pho', 'art02.pho', 'art04.pho', 'sst0126.pho', 'ssb0229.pho', 'sm0228.pho', 'dd0124.pho', 'adt27.pho'].map(n => ({ name: n, u8: Buffer.from(gb) })));
     const nm = old.layers.map(l => l.name).join(' | ');
+    // 외곽 없는 옛 PADS 거버 → 외곽 추정 · 드릴 원점 맞춤 · 마스크 면 · 실물 보기 자료
+    const op = await ctx._pcbSheetToDxfLike(['art02.pho', 'sm0228.pho', 'drl01.drl'].map(n => ({ name: n, u8: Buffer.from(F[n]) })));
+    const on = op.layers.map(l => l.name).join(' | ');
+    ok(/외곽\(추정\) · art02\.pho, sm0228\.pho/.test(on), '판 테두리 → 외곽(추정) (' + on + ')');
+    const ost = op.pcb.stack || [], odr = ost.find(s => s.type === 'drill'), oo = ost.find(s => s.type === 'outline');
+    ok(oo && /X10000000Y20000000D02/.test(oo.gerber), '실물 보기에 외곽 거버를 넘김');
+    ok(odr && /X15\.0000Y25\.0000/.test(odr.gerber) && /X35\.0000Y25\.0000/.test(odr.gerber) && /\(판 모서리 원점/.test(on), '드릴을 판 모서리(10,20)만큼 옮김 — 패드 자리');
+    ok(/아랫면 솔더마스크 · sm0228\.pho/.test(on) && (ost.find(s => s.filename === 'sm0228.pho') || {}).side === 'bottom', '면 없는 마스크는 동박 면(아랫면)');
+    const inch = (n) => F[n].replace('%MOMM*%', '%MOIN*%').replace('C,0.1*', 'C,0.004*').replace('C,1.5*', 'C,0.06*');
+    const oi = await ctx._pcbSheetToDxfLike([{ name: 'art02.pho', u8: Buffer.from(inch('art02.pho')) }, { name: 'sm0228.pho', u8: Buffer.from(inch('sm0228.pho')) }, { name: 'drl01.drl', u8: Buffer.from(F['drl01.drl']) }]);
+    const ois = oi.pcb.stack || [];
+    ok(/%MOIN\*%/.test((ois.find(s => s.type === 'outline') || {}).gerber || '') && /^M48\nINCH/.test((ois.find(s => s.type === 'drill') || {}).gerber || ''), '인치 거버면 만든 외곽·드릴도 인치(tracespace 는 단위를 안 맞춘다)');
+    const nx = await ctx._pcbSheetToDxfLike(['board-F_Cu.gbr', 'board.gbl', 'board.gko', 'board.drl'].map(n => ({ name: n, u8: Buffer.from(F[n]) })));
+    ok(!nx.layers.some(l => /추정|원점/.test(l.name)), '외곽 있는 거버는 그대로(추정·옮김 없음)');
     // 다른 CAD 이름 규칙(tracespace whats-that-gerber 표, MIT) — LAYER_KINDS 가 못 가린 것만
     const cad = { 'board.stc': '윗면 솔더마스크', 'board.plc': '윗면 실크', 'board.sol': '아랫면 동박', 'board.ly2': '안쪽 동박', 'board.dim': '외곽',
         'board.smb': '아랫면 솔더마스크', 'board.sst': '윗면 실크', 'board.spt': '윗면 페이스트', 'board.in3': '안쪽 동박',

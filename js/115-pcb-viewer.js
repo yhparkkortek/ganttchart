@@ -64,6 +64,63 @@
         { k: 'inner',   re: /\.(ly\d+|in\d+)$|internalplane\d+\.ger$|in(ner)?\d+[._]cu/i },
         { k: 'outline', re: /\.(dim|mil|fab)$|boardoutline|(^|[\/_. -])profile|mechanical ?\d+/i }
     ];
+    // 판 테두리 찾기 — 닫힌 가는 선 중 동박 레이어 전체 범위와 맞는 것(가장 큰 것). 없으면 닫힌 선이 두 레이어 이상에 같은 자리로 나온 것.
+    var guessOutline = function (ls) {
+        var cands = [], key = function (b) { return b.map(function (v) { return Math.round(v * 10); }).join(','); };
+        ls.forEach(function (L) {
+            if (!/^(tcu|bcu|inner|tmask|bmask|tsilk|bsilk|other|drilldwg)$/.test(L.kind)) return;
+            L.prims.forEach(function (p) {
+                if (p.t !== 'path' || !p.pts || p.pts.length < 4 || !(p.w <= 0.5)) return;
+                var a = p.pts[0], z = p.pts[p.pts.length - 1]; if (Math.hypot(a[0] - z[0], a[1] - z[1]) > 0.05) return;
+                var b = [1e18, 1e18, -1e18, -1e18]; p.pts.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); });
+                if (b[2] - b[0] < 3 || b[3] - b[1] < 3) return;
+                cands.push({ pts: p.pts, b: b, k: key(b), L: L });
+            });
+        });
+        if (!cands.length) return null;
+        var near = function (b, c, t) { return Math.abs(b[0] - c[0]) <= t && Math.abs(b[1] - c[1]) <= t && Math.abs(b[2] - c[2]) <= t && Math.abs(b[3] - c[3]) <= t; };
+        var area = function (c) { return (c.b[2] - c.b[0]) * (c.b[3] - c.b[1]); };
+        var cu = ls.filter(function (L) { return L.copper && L.bbox; });
+        var hit = cands.filter(function (c) { return cu.some(function (L) { return near(c.b, L.bbox, 0.6); }); });
+        if (!hit.length) {
+            var cnt = {}; cands.forEach(function (c) { (cnt[c.k] = cnt[c.k] || {}).n = ((cnt[c.k] || {}).n || 0); cnt[c.k][c.L.name] = 1; });
+            hit = cands.filter(function (c) { return Object.keys(cnt[c.k]).length - 1 >= 2; });
+        }
+        if (!hit.length) return null;
+        hit.sort(function (a, b) { return area(b) - area(a); });
+        var best = hit[0], from = [];
+        cands.forEach(function (c) { var fn = c.L.name.split(' · ').pop().replace(/ \(.*\)$/, ''); if (c.k === best.k && from.indexOf(fn) < 0) from.push(fn); });
+        return { pts: best.pts, b: best.b, from: from.join(', ') };
+    };
+    // 드릴이 판 모서리를 원점으로 쓴 경우만 옮긴다 — 판 안에 이미 있으면 그대로, 판 크기 안(0..W×0..H)일 때만
+    var alignDrill = function (L, ob) {
+        var b = L.bbox, W = ob[2] - ob[0], H = ob[3] - ob[1], t = 0.5;
+        if (!b) return false;
+        var inside = b[0] >= ob[0] - t && b[2] <= ob[2] + t && b[1] >= ob[1] - t && b[3] <= ob[3] + t;
+        var rel = b[0] >= -t && b[2] <= W + t && b[1] >= -t && b[3] <= H + t;
+        if (inside || !rel || (Math.abs(ob[0]) < 1 && Math.abs(ob[1]) < 1)) return false;
+        var dx = ob[0], dy = ob[1];
+        L.prims.forEach(function (p) { if (p.x != null) { p.x += dx; p.y += dy; } if (p.pts) p.pts = p.pts.map(function (q) { return [q[0] + dx, q[1] + dy]; }); });
+        L.bbox = [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy]; L.shifted = [dx, dy];
+        return true;
+    };
+    var gerberOf = function (pts, unit) {   // 외곽 한 줄 거버 — 판 거버와 같은 단위(mm 4.6 / 인치 3.6)
+        var k = unit === 'in' ? 1 / 25.4 : 1, I = function (v) { return String(Math.round(v * k * 1e6)); };
+        return ['%FSLAX' + (unit === 'in' ? '36Y36' : '46Y46') + '*%', unit === 'in' ? '%MOIN*%' : '%MOMM*%', '%ADD10C,' + (0.15 * k).toFixed(4) + '*%', 'D10*', 'X' + I(pts[0][0]) + 'Y' + I(pts[0][1]) + 'D02*']
+            .concat(pts.slice(1).map(function (q) { return 'X' + I(q[0]) + 'Y' + I(q[1]) + 'D01*'; })).concat(['M02*']).join('\n');
+    };
+    var excellonOf = function (prims, unit) {   // 옮긴 드릴을 소수점 Excellon 으로 다시 쓴다(구멍·슬롯) — 판 거버와 같은 단위
+        var u = unit === 'in' ? 1 / 25.4 : 1, F = function (v) { var s = (Math.round(v * u * 1e5) / 1e5).toFixed(unit === 'in' ? 5 : 4); return s; };
+        var tools = [], tn = function (dd) { var k = F(dd), i = tools.indexOf(k); if (i < 0) { tools.push(k); i = tools.length - 1; } return i + 1; };
+        var body = [];
+        prims.forEach(function (p) {
+            if (p.t === 'flash') body.push({ t: tn(p.a.p[0]), s: 'X' + F(p.x) + 'Y' + F(p.y) });
+            else if (p.t === 'path' && p.pts && p.pts.length > 1) body.push({ t: tn(p.w), s: 'X' + F(p.pts[0][0]) + 'Y' + F(p.pts[0][1]) + 'G85X' + F(p.pts[1][0]) + 'Y' + F(p.pts[1][1]) });
+        });
+        var out = ['M48', unit === 'in' ? 'INCH' : 'METRIC'].concat(tools.map(function (k, i) { return 'T' + (i + 1) + 'C' + k; })).concat(['%', 'G90', 'G05']), cur = 0;
+        body.forEach(function (b) { if (b.t !== cur) { out.push('T' + b.t); cur = b.t; } out.push(b.s); });
+        return out.concat(['M30']).join('\n');
+    };
     var STACK_TYPE = { tcu: ['top', 'copper'], bcu: ['bottom', 'copper'], inner: ['inner', 'copper'], tmask: ['top', 'soldermask'], bmask: ['bottom', 'soldermask'],
         tsilk: ['top', 'silkscreen'], bsilk: ['bottom', 'silkscreen'], tpaste: ['top', 'solderpaste'], bpaste: ['bottom', 'solderpaste'], outline: ['all', 'outline'], drill: ['all', 'drill'] };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
@@ -224,7 +281,7 @@
         }
         flushPath(); flushRegion();
         if (!prims.length && !/%FS|%MO|G0?4|D0?[123]\*/.test(src.slice(0, 4000))) throw new Error(_t('거버 파일이 아닌 것 같습니다', 'Does not look like a Gerber file'));
-        return { prims: prims, bbox: minX < 1e17 ? [minX, minY, maxX, maxY] : null, fn: fn, skipped: skipped };
+        return { prims: prims, bbox: minX < 1e17 ? [minX, minY, maxX, maxY] : null, fn: fn, skipped: skipped, unit: scale === 25.4 ? 'in' : 'mm' };
     };
 
     // ───────────────────────── Excellon 드릴 ─────────────────────────
@@ -751,13 +808,36 @@
                 if (!r.prims.length) return;
                 var lk = layerKindOf(g.it.name, r.fn, g.kind), an = !r.fn && artNo(g.it.name);
                 if (an) lk = an === 1 ? KBY.tcu : an === artMax ? KBY.bcu : KBY.inner;   // 옛 PADS 출력: art01 윗면 · 가장 큰 번호 아랫면 · 사이는 안쪽
-                ls2.push({ name: _t(lk.ko, lk.en) + ' · ' + g.it.name, kind: lk.k, color: lk.c, op: lk.op || 0.85, prims: r.prims, bbox: r.bbox, z: lk.z, off: !!lk.off, copper: /^(tcu|bcu|inner)$/.test(lk.k),
+                ls2.push({ unit: r.unit, name: _t(lk.ko, lk.en) + ' · ' + g.it.name, kind: lk.k, color: lk.c, op: lk.op || 0.85, prims: r.prims, bbox: r.bbox, z: lk.z, off: !!lk.off, copper: /^(tcu|bcu|inner)$/.test(lk.k),
                     side: /^t(cu|silk|mask|paste)$|^assy$/.test(lk.k) ? 't' : /^b(cu|silk|mask|paste)$/.test(lk.k) ? 'b' : '', minor: /paste|padmst|assy|drilldwg/.test(lk.k) });
                 Object.keys(r.skipped || {}).forEach(function (k) { skipped[k] = (skipped[k] || 0) + r.skipped[k]; });
                 var st = STACK_TYPE[lk.k];   // 🟩 실물 보기에 넘길 것 — 우리 분류 + 드릴 읽는 법
-                if (st) stack.push({ filename: g.it.name, gerber: g.text, side: st[0], type: st[1], options: g.kind === 'drill' ? { units: r.unit === 'in' ? 'in' : 'mm', zero: r.lz ? 'T' : 'L', places: r.places } : undefined });
+                if (st) stack.push({ layer: ls2[ls2.length - 1], filename: g.it.name, gerber: g.text, side: st[0], type: st[1], options: g.kind === 'drill' ? { units: r.unit === 'in' ? 'in' : 'mm', zero: r.lz ? 'T' : 'L', places: r.places } : undefined });
             } catch (e) { skipped[g.it.name] = e.message; }
         });
+        // 🟩 외곽이 없는 거버(사내 옛 PADS 출력 — 2026-12-15 사용자 요청 "옛 PADS 거버도 실물 보기") → 판 테두리를 찾아 외곽 레이어를 만든다.
+        //    그 출력은 판 테두리를 동박·마스크·실크 안에 닫힌 선으로 그려 둔다(실측 LOTUS: art02·sm·ssb 에 같은 128×20 사각형).
+        //    드릴 파일은 판 모서리를 원점으로 쓰는 일이 있어(실측 X3.5~124.5) 판 밖에 있으면 판 모서리만큼 옮긴다.
+        // 면 표시 없는 마스크 이름(옛 PADS 'sm0228') + 동박이 한 면뿐 → 마스크도 그 면(실측 LOTUS: 동박은 아랫면 art02 하나)
+        var cuSides = {}; ls2.forEach(function (l) { if (l.kind === 'tcu') cuSides.t = 1; if (l.kind === 'bcu') cuSides.b = 1; });
+        if (cuSides.b && !cuSides.t) ls2.forEach(function (l) {
+            if (l.kind !== 'tmask' || !/(^|[\\/_ .-])sm\d*\.(pho|gbr|ger|art)$/i.test(l.name.split(' · ').pop())) return;
+            var bk = KBY.bmask; l.kind = 'bmask'; l.side = 'b'; l.color = bk.c; l.z = bk.z; l.name = _t(bk.ko, bk.en) + ' · ' + l.name.split(' · ').pop() + _t(' (동박 면을 따름)', ' (follows copper side)');
+            stack.forEach(function (s) { if (s.layer === l) s.side = 'bottom'; });
+        });
+        if (!ls2.some(function (l) { return l.kind === 'outline'; })) {
+            var ol = guessOutline(ls2);
+            // ⚠️ tracespace 는 레이어끼리 단위를 안 맞춘다(실측: 인치 거버 + mm 외곽 → 판이 554×400 mm 로 퍼짐) → 만들어 넣는 것은 판 거버와 같은 단위로
+            var gU = (ls2.filter(function (l) { return l.copper && l.unit; })[0] || ls2.filter(function (l) { return l.kind !== 'drill' && l.unit; })[0] || {}).unit || 'mm';
+            if (ol) {
+                ls2.forEach(function (L) { if (L.kind === 'drill' && alignDrill(L, ol.b)) L.name += _t(' (판 모서리 원점 → 맞춤)', ' (origin aligned)'); });
+                var oL = { name: _t('외곽(추정)', 'Outline (guessed)') + ' · ' + ol.from, kind: 'outline', color: KBY.outline.c, op: 0.9, prims: [{ t: 'path', pts: ol.pts, w: 0.15 }], bbox: ol.b, z: KBY.outline.z, off: false, guessed: true };
+                ls2.push(oL);
+                stack.push({ layer: oL, filename: 'outline-guessed.gbr', gerber: gerberOf(ol.pts, gU), side: 'all', type: 'outline' });
+            }
+        }
+        stack.forEach(function (s) { if (s.layer && s.layer.shifted) { s.gerber = excellonOf(s.layer.prims, gU); s.options = undefined; } });
+        stack.forEach(function (s) { delete s.layer; });
         ls2.sort(function (a, b) { return a.z - b.z; });
         var con = connectivity(ls2);
         var info = { src: 'gerber', connectivity: con, parts: null, nets: null, stack: stack.some(function (s) { return s.type === 'outline'; }) ? stack : null };
