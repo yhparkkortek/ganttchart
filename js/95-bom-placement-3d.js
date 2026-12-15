@@ -101,6 +101,33 @@
         }
         return _threeP;
     };
+    // 🔄 끝없이 도는 회전 (2026-12-15 사용자 신고 "360도 이상으로 돌아가지 않음") — OrbitControls 는 위아래 각도를 0~180° 로 묶어 맨 위·맨 아래에서 멈춘다.
+    //    회전만 우리가 한다(이동·휠 확대·두 손가락은 OrbitControls 그대로). 꼭대기를 넘으면 camera.up 을 뒤집어 화면이 뚝 돌지 않고 이어진다. js/115 보드 3D 도 쓴다.
+    //    보기 단추(정면·위…)는 controls.upright() 로 바로 세운 뒤 자리를 잡는다.
+    window._orbitFree = function (THREE, controls, camera, dom) {
+        var up0 = camera.up.clone().normalize(), n = 0, s = null;
+        controls.enableRotate = false;
+        controls.upright = function () { camera.up.copy(up0); };
+        dom.addEventListener('pointerdown', function (ev) {
+            n++; s = n === 1 && ev.button === 0 && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY, f: camera.up.dot(up0) < 0 ? -1 : 1 } : null;
+        });
+        var end = function () { n = Math.max(0, n - 1); s = null; };
+        dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);
+        dom.addEventListener('pointermove', function (ev) {
+            if (!s || ev.pointerId !== s.id || !controls.enabled) return;   // enabled=false: 부품·하네스 조절점을 끄는 중
+            if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) { end(); return; }
+            var k = 2 * Math.PI / Math.max(1, dom.clientHeight), dx = (ev.clientX - s.x) * k, dy = (ev.clientY - s.y) * k; if (!dx && !dy) return;
+            s.x = ev.clientX; s.y = ev.clientY;
+            var off = camera.position.clone().sub(controls.target), right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            right.addScaledVector(up0, -right.dot(up0)).normalize();
+            off.applyAxisAngle(up0, -dx * s.f); right.applyAxisAngle(up0, -dx * s.f);   // 좌우 — 뒤집혀 있어도 끄는 쪽으로 돈다(끄는 동안은 방향을 안 바꾼다)
+            off.applyAxisAngle(right, -dy);
+            var side = new THREE.Vector3().crossVectors(camera.up, off).dot(right), eps = off.length() * 1e-3;
+            if (Math.abs(side) < eps) { off.applyAxisAngle(right, (dy > 0 ? -1 : 1) * 2e-3); side = new THREE.Vector3().crossVectors(camera.up, off).dot(right); }   // 딱 꼭대기면 방향이 정해지지 않는다 — 조금 넘긴다
+            if (side < 0) camera.up.negate();
+            camera.position.copy(controls.target).add(off); controls.update();
+        });
+    };
     // 워커 — 읽기만 한다. 결과의 숫자 배열은 Float32/Uint32 로 바꿔 복사 없이(transfer) 넘긴다.
     var WORKER_SRC = [
         'self.onmessage = async function (e) {',
@@ -515,6 +542,7 @@
         var controls = new lib.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = false;
         controls.addEventListener('change', function () { render(v); });
+        window._orbitFree(THREE, controls, camera, renderer.domElement);
         v.controls = controls;
         var box = new THREE.Box3().setFromObject(group);
         v.box = box;
@@ -931,6 +959,7 @@
             var cur = v.camera.position.clone().sub(v.controls.target).normalize();
             dir = [cur.x, cur.y, cur.z];
         }
+        if (kind && kind !== 'fit') v.controls.upright();
         var dv = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize().multiplyScalar(d);
         v.camera.position.copy(c.clone().add(dv));
         v.camera.near = Math.max(0.01, r / 1000); v.camera.far = r * 100;
@@ -1535,7 +1564,6 @@
             paintToggles(v);
             // 🔄 [2026-12-07 사용자 신고 "끌어서 분해를 클릭하면 뷰어 회전이 안되네"] 돌리기는 끄지 않는다 —
             //    부품 위에서 누르면 그 부품을 옮기고(pointerdown 이 controls 를 잠시 끈다), 빈 곳을 끌면 돌린다
-            v.controls.enableRotate = true;
             status(v, v.dragMode ? _t('✋ 부품을 한 번 눌러 고른(초록) 뒤 그 부품을 끌어 옮기세요 — 그 밖을 끌면 돌리기 · 다시 누르면 끔', '✋ Click a part to select it, then drag it — drag elsewhere to rotate') : '');
             return;
         }
@@ -1665,7 +1693,7 @@
         if (!force && a.camT === a.t) return;
         a.camT = a.t;
         var c = animCamAt(v, a.t); if (!c) return;
-        v.camera.position.fromArray(c.p); v.controls.target.fromArray(c.t);
+        v.controls.upright(); v.camera.position.fromArray(c.p); v.controls.target.fromArray(c.t);
         v.camera.lookAt(v.controls.target); v.controls.update();
     };
     var animEase = function (k) { return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; };

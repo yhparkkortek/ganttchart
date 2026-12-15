@@ -1590,12 +1590,14 @@
         //    만든 뒤에 up 을 바꾸면 그대로 Y 축으로 돌아 판이 옆으로 굴렀다 → 판의 위(Z)를 먼저 정하고 만들고, 보기마다 up 을 바꾸지 않는다.
         camera.up.set(0, 0, 1);
         var controls = new L.Orbit(camera, renderer.domElement); controls.enableDamping = false;
+        if (window._orbitFree) window._orbitFree(T, controls, camera, renderer.domElement);   // 위아래로도 끝없이(js/95)
         controls.zoomToCursor = true;   // 휠 = 커서가 있는 자리로(도면 보기와 같게)
         var mostB = M.parts.length > 0 && M.parts.filter(function (p) { return p.side === 'b'; }).length > M.parts.length * 0.8;   // 부품이 거의 아랫면뿐인 보드(LED 보드)는 처음부터 부품 쪽을 보여 준다
         var fitView = function (name) {
             var d = span * 1.6;
             var dir = name === 'bottom' ? [0, -0.0005, -1] : name === 'top' ? [0, -0.0005, 1] : name === 'front' ? [0, -1, 0.35] : [0.6, -0.9, mostB ? -0.9 : 0.9];
             var n = Math.hypot(dir[0], dir[1], dir[2]);
+            if (controls.upright) controls.upright();
             camera.position.set(dir[0] / n * d, dir[1] / n * d, dir[2] / n * d);
             controls.target.set(0, 0, 0); controls.update(); draw();
         };
@@ -1679,6 +1681,7 @@
             },
             focus: function (refs) {   // 그 부품을 가까이
                 var o = meshes.filter(function (m) { return refs.indexOf(m.userData.part.ref) >= 0; })[0]; if (!o) return; var bx3 = o.userData.box, big = Math.max(bx3.l, bx3.w, bx3.h, 4) * 5, up3 = o.userData.part.side === 'b' ? -1 : 1;
+                if (controls.upright) controls.upright();
                 controls.target.set(bx3.x - cx, bx3.y - cy, up3 * th / 2); camera.position.set(bx3.x - cx + big * 0.2, bx3.y - cy - big * 0.45, up3 * big * 1.05); controls.update(); draw();
             },
             redo: function () { var rs = sel.map(function (m) { return m.userData.part.ref; }); sel = []; buildParts(); select(rs); this.conns = conns; this.ghosts = ghosts; },
