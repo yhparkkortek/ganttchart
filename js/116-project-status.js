@@ -5,6 +5,7 @@
    누르면 세 칸(지금 막힌 것 · 결정할 것 · 다음 단계까지 남은 일), 항목마다 원문으로.
    · 상태등·숫자는 **규칙**(AI 아님). AI 는 **카드의 버튼을 누를 때 그 프로젝트만 1회**(사실이 그대로면 0회), 문장마다 근거(#E) — 근거 없는 문장은 버린다.
    · 읽기만. 새 판정을 만들지 않는다(지연 `_ganttIsOverdue`, 메일 행 `_ganttRowIsMail`, 단계 = 간트 0레벨).
+   · 일정 막대(기본): 프로젝트마다 전체 일정 + 오늘까지 지난 %, 확대·끌기. 펼치면 항목의 시점이 점으로 — 마우스를 올리면 항목과 점이 같이 깜박인다
    · js/112(상황판)가 부른다: digest(rows, ci) · paint(page, ctx)
    ────────────────────────────────────────────────────────────────────────────── */
 (function () {
@@ -22,9 +23,11 @@
         aiKey: 'gantt_pstatus_ai_v1',
         modeKey: 'gantt_pj_mode_v1',      // 일정 막대(기본) / 카드
         foldKey: 'gantt_pj_fold_v1',      // 접어 둔 묶음
-        backDays: 45,                     // 막대 눈금: 오늘보다 이만큼 앞에서
-        minAheadDays: 90, maxAheadDays: 365,
-        labelGap: 7                       // 단계 이름끼리 이만큼(%) 안 떨어지면 뒤의 것은 말풍선만
+        axisKey: 'gantt_pj_axis_v1',      // 막대 눈금: 프로젝트마다 전체 일정(기본) / 같은 날짜축
+        minSpanDays: 14, zoomStep: 1.5,   // 가장 크게 확대한 폭 · 단추 한 번의 배율
+        overPan: 0.5,                     // 전체 일정 밖으로 끌 수 있는 만큼(보이는 폭의 비율)
+        dragPx: 5,                        // 이보다 적게 움직이면 끌기가 아니라 누르기
+        markGapPx: 15                     // 항목 점끼리 이보다 가까우면 하나로
     };
     var T = function (ko, en) { return window._t ? window._t(ko, en) : ko; };
     var DAY = 86400000;
@@ -45,7 +48,11 @@
             var row = rows[i];
             if (!row || row._level === undefined) continue;
             var s = row._calcStartTs || 0, e = row._calcPlanTs || 0;
-            if (row._level === 0 && (s || e)) { var nm0 = taskName(row); if (nm0) out.ms.push({ name: nm0, at: s || e, end: e || s }); }
+            // 단계 날짜는 사람이 간트에 적은 값이 먼저 — 계산값은 하위 업무가 늦어지면 같이 늘어나 끝난 단계가 '진행 중' 이 된다
+            if (row._level === 0 && (s || e)) {
+                var nm0 = taskName(row), s0 = (row._startForced && row._explicitStartTs) || s || e, e0 = (row._planForced && row._explicitPlanTs) || e || s;
+                if (nm0) out.ms.push({ name: nm0, at: s0, end: Math.max(s0, e0) });
+            }
             var nx = rows[i + 1];
             if (nx && typeof nx._level === 'number' && nx._level > row._level) continue;   // 리프만
             var st = (ci.status != null && ci.status !== -1) ? String(row[ci.status] || '').trim() : '';
@@ -229,22 +236,38 @@
     var _open = {}, _t = [], _ctx = null;
     function target(x) { return _t.push(x) - 1; }
     function when(at) { var d = new Date(at); return md(at) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
-    function itemRow(x, project) {
+    /** 항목의 시점 — 업무는 마감일, 노트는 적은 날, 카드는 그 상태가 된 날 */
+    function timeOf(x) {
+        if (x.end) return x.end;
+        if (x.kind === 'note' && x.date) return Date.parse(x.date + 'T00:00:00');
+        if (x.kind === 'card' && x.days != null) return today0() - x.days * DAY;
+        return 0;
+    }
+    /** 자세히에 나오는 묶음 — 막대 아래 점 줄과 같은 순서·같은 색 */
+    function lanes(v) {
+        return [{ k: 'blocked', list: v.blocked, t: T('지금 막힌 것', 'Blocked now'), empty: T('없음', 'None') },
+            { k: 'decide', list: v.decide, t: T('결정할 것', 'To decide'), empty: T('없음', 'None') },
+            { k: 'left', list: v.left, t: v.next ? T(v.next.name + ' 까지 남은 일', 'Left until ' + v.next.name) : T('남은 일', 'Left'), empty: v.next ? T('없음', 'None') : T('단계 날짜가 없어 모릅니다', 'No stage date') }]
+            .concat(v.late.length ? [{ k: 'late', list: v.late, t: T('마감 지난 것', 'Overdue'), empty: '' }] : []);
+    }
+    var _more = {};   // '외 N건' 을 펼친 묶음
+    function itemRow(x, project, lane, n) {
         var i = target(ref(x, project));
         var tag = x.kind === 'card' ? T('카드', 'Card') : x.kind === 'note' ? T('노트', 'Note') : '';
         var sub = x.kind === 'card' ? (x.days != null ? x.days + T('일째', 'd') : '') : x.kind === 'note' ? (x.who + ' ' + x.date.slice(5).replace('-', '/')) : (x.end ? md(x.end) : '');
-        return '<div class="pb-row pb-click pj-item" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '')) + '">'
+        return '<div class="pb-row pb-click pj-item" data-pj="' + esc(project) + '" data-lane="' + lane + '" data-n="' + n + '" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '')) + '">'
             + (tag ? '<span class="pb-tag">' + esc(tag) + '</span>' : '')
             + '<span class="pb-name">' + esc(x.name) + (x.text ? ' <span class="pj-sub">' + esc(x.text) + '</span>' : '') + '</span>'
             + '<span class="pj-sub">' + esc(sub) + '</span>'
             + (x.kind === 'row' ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pjGantt(' + i + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button>' : '')
             + '</div>';
     }
-    function column(title, list, project, empty) {
-        return '<div class="pj-col"><div class="pj-col-h">' + esc(title) + ' <b>' + list.length + '</b></div>'
-            + (list.length ? list.slice(0, P.top).map(function (x) { return itemRow(x, project); }).join('')
-                + (list.length > P.top ? '<div class="pj-more">' + esc(T('외 ' + (list.length - P.top) + '건', '+' + (list.length - P.top))) + '</div>' : '')
-                : '<div class="pj-more">' + esc(empty) + '</div>')
+    function column(l, project) {
+        var all = !!_more[project + '|' + l.k], over = l.list.length - P.top;
+        return '<div class="pj-col"><div class="pj-col-h">' + (_mode === 'bar' ? '<span class="pj-dot pj-l-' + l.k + '"></span>' : '') + esc(l.t) + ' <b>' + l.list.length + '</b></div>'
+            + (l.list.length ? l.list.slice(0, all ? l.list.length : P.top).map(function (x, n) { return itemRow(x, project, l.k, n); }).join('')
+                + (over > 0 ? '<button type="button" class="pj-more" onclick="window._pjMore(' + target({ more: project + '|' + l.k }) + ')">' + esc(all ? T('접기', 'Fold') : T('외 ' + over + '건', '+' + over)) + '</button>' : '')
+                : '<div class="pj-more">' + esc(l.empty) + '</div>')
             + '</div>';
     }
     function card(v, k, ai, by) {
@@ -266,12 +289,7 @@
             + '<button type="button" class="pj-ref pj-ai-btn" onclick="window._pjAi(' + target({ project: v.name }) + ')"' + (_ai.busy ? ' disabled' : '') + ' title="' + esc(T('누를 때 이 프로젝트만 AI 로 1~2문장 요약합니다', 'Summarize this project only')) + '">✨ '
             + esc(_ai.busy === v.name ? T('요약하는 중…', 'Working…') : sum ? T('다시 요약', 'Refresh') : T('AI 요약', 'AI summary')) + '</button>'
             + '</div>';
-        if (open) h += '<div class="pj-cols">'
-            + column(T('지금 막힌 것', 'Blocked now'), v.blocked, v.name, T('없음', 'None'))
-            + column(T('결정할 것', 'To decide'), v.decide, v.name, T('없음', 'None'))
-            + column(v.next ? T(v.next.name + ' 까지 남은 일', 'Left until ' + v.next.name) : T('남은 일', 'Left'), v.left, v.name, v.next ? T('없음', 'None') : T('단계 날짜가 없어 모릅니다', 'No stage date'))
-            + (v.late.length ? column(T('마감 지난 것', 'Overdue'), v.late, v.name, '') : '')
-            + '</div>';
+        if (open) h += '<div class="pj-cols">' + lanes(v).map(function (l) { return column(l, v.name); }).join('') + '</div>';
         return h + '</section>';
     }
     // ── 일정 막대 — 프로젝트 한 줄(2026-12-15 사용자 "전체 상황을 간트 비슷하게 직관적으로"). AI 0회, 간트 0레벨 단계 날짜로 ──
@@ -281,68 +299,246 @@
         try { localStorage.setItem(P.modeKey, _mode); } catch (e) { /* 기억만 못 한다 */ }
         if (_ctx) _ctx.repaint();
     };
-    /** 눈금 — 오늘 조금 앞부터 가장 늦은 단계까지(달 단위로 맞춘다) */
-    function axisOf(list) {
-        var t0 = today0(), last = t0 + P.minAheadDays * DAY;
-        list.forEach(function (v) { (v.ms || []).forEach(function (m) { last = Math.max(last, m.end, m.at); }); });
-        last = Math.min(last, t0 + P.maxAheadDays * DAY);
-        var a = new Date(t0 - P.backDays * DAY), b = new Date(last);
-        var from = new Date(a.getFullYear(), a.getMonth(), 1).getTime(), to = new Date(b.getFullYear(), b.getMonth() + 1, 1).getTime();
-        var months = [];
-        for (var d = new Date(from); d.getTime() < to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d.getTime());
-        return { from: from, to: to, months: months, pct: function (t) { return Math.max(0, Math.min(100, (t - from) / (to - from) * 100)); } };
+    // 🔭 [2026-12-15 사용자 "전체 일정 대비 어디까지 와 있는지 + 확대·축소·좌우로 끌기"]
+    //    기본은 프로젝트마다 제 전체 일정이 막대 폭에 꽉 찬다(실측 2021~2029 로 기간이 제각각이라 한 축에 놓으면 눌린다). `같은 날짜축` 으로 바꿀 수 있다
+    var _axis = (function () { try { return localStorage.getItem(P.axisKey) === 'common' ? 'common' : 'own'; } catch (e) { return 'own'; } })();
+    var _win = {}, _vmap = {}, _hot = null, _raf = 0;   // _win: 확대·이동한 막대만(없으면 전체 일정)
+    function anyView() { return _vmap[Object.keys(_vmap)[0]] || null; }
+    function winKey(v) { return _axis === 'common' ? '*' : v.name; }
+    function span(v) {
+        var ms = v.ms || []; if (!ms.length) return null;
+        return { first: Math.min.apply(null, ms.map(function (m) { return m.at; })), last: Math.max.apply(null, ms.map(function (m) { return Math.max(m.at, m.end); })) };
     }
-    function pc(n) { return n.toFixed(2) + '%'; }
-    function track(v, ax) {
-        var t0 = today0(), ms = v.ms || [];
-        var h = '<div class="pj-tl-track">' + ax.months.map(function (m) { return '<span class="pj-tl-grid" style="left:' + pc(ax.pct(m)) + '"></span>'; }).join('')
-            + '<span class="pj-tl-today" style="left:' + pc(ax.pct(t0)) + '"></span>';
-        if (!ms.length) return h + '<span class="pj-tl-none">' + esc(T('단계 날짜를 넣으면 막대가 생깁니다', 'Add stage dates to see a bar')) + '</span></div>';
-        var first = Math.min.apply(null, ms.map(function (m) { return m.at; }));
-        var last = Math.max.apply(null, ms.map(function (m) { return Math.max(m.at, m.end); }));
-        var seg = function (a, b, cls) { var l = ax.pct(a), w = ax.pct(b) - l; return w > 0 ? '<span class="' + cls + '" style="left:' + pc(l) + ';width:' + pc(w) + '"></span>' : ''; };
-        h += seg(first, last, 'pj-tl-bar') + seg(first, Math.min(t0, last), 'pj-tl-done');
-        // 이름은 다음 단계를 먼저 자리 잡고, 나머지는 겹치지 않는 것만(겹치면 말풍선으로)
-        var used = [], label = {};
-        var tryLabel = function (i) {
-            var at = Math.max(ms[i].at, ms[i].end);
-            if (at < ax.from || at > ax.to) return;
-            var x = ax.pct(at);
-            if (used.some(function (u) { return Math.abs(u - x) < P.labelGap; })) return;
-            used.push(x); label[i] = true;
-        };
-        var ni = -1; ms.forEach(function (m, i) { if (ni < 0 && v.next && m.name === v.next.name && m.at === v.next.at) ni = i; });
-        if (ni >= 0) tryLabel(ni);
-        ms.forEach(function (m, i) { if (i !== ni) tryLabel(i); });
-        ms.forEach(function (m, i) {
-            var at = Math.max(m.at, m.end);
-            if (at < ax.from || at > ax.to) return;
-            var x = pc(ax.pct(at)), done = at < t0;
-            if (label[i]) h += '<span class="pj-tl-lb' + (i === ni ? ' next' : '') + '" style="left:' + x + '">' + esc(clip(m.name, 8)) + '</span>';
-            h += '<span class="pj-tl-ms' + (done ? ' done' : '') + '" style="left:' + x + '" title="' + esc(m.name + ' · ' + ymd(at)) + '"></span>';
+    /** 전체가 보이는 범위 — 오늘도 늘 들어간다(끝난·시작 전 프로젝트) */
+    function fullOf(v) {
+        var t0 = today0(), a = t0, b = t0;
+        (_axis === 'common' ? Object.keys(_vmap).map(function (k) { return _vmap[k]; }) : [v]).forEach(function (x) { var s = span(x); if (s) { a = Math.min(a, s.first); b = Math.max(b, s.last); } });
+        var pad = Math.max((b - a) * 0.02, 3 * DAY);
+        return { from: a - pad, to: b + pad };
+    }
+    function winOf(v) { return _win[winKey(v)] || fullOf(v); }
+    function setWin(v, from, to) {
+        var f = fullOf(v), w = to - from, lo = f.from - w * P.overPan, hi = f.to + w * P.overPan;
+        if (from < lo) { from = lo; to = lo + w; } else if (to > hi) { to = hi; from = hi - w; }
+        _win[winKey(v)] = { from: from, to: to };
+    }
+    /** 배율 k 로 확대(k>1)·축소 — at 시각이 화면의 같은 자리에 남는다 */
+    function zoomAt(v, k, at) {
+        var w = winOf(v), f = fullOf(v), want = (w.to - w.from) / k;
+        if (k < 1 && want >= f.to - f.from) { delete _win[winKey(v)]; return; }   // 다 축소하면 전체 일정
+        want = Math.max(Math.min(P.minSpanDays * DAY, w.to - w.from), want);
+        var r = (at - w.from) / (w.to - w.from);
+        setWin(v, at - want * r, at - want * r + want);
+    }
+    window._pjZoom = function (how) {
+        if (how === 'all') { _win = {}; return drawSoon(); }
+        var t0 = today0(), one = anyView();
+        (_axis === 'common' ? (one ? [one] : []) : Object.keys(_vmap).map(function (k) { return _vmap[k]; }).filter(span)).forEach(function (v) {
+            var w = winOf(v), h = (w.to - w.from) / 2;
+            if (how === 'today') return setWin(v, t0 - h, t0 + h);
+            zoomAt(v, how === 'in' ? P.zoomStep : 1 / P.zoomStep, t0 >= w.from && t0 <= w.to ? t0 : w.from + h);
         });
-        return h + '</div>';
+        drawSoon();
+    };
+    window._pjAxis = function (m) {
+        _axis = m === 'common' ? 'common' : 'own'; _win = {};
+        try { localStorage.setItem(P.axisKey, _axis); } catch (e) { /* 기억만 못 한다 */ }
+        if (_ctx) _ctx.repaint();
+    };
+    function progress(v) {
+        var s = span(v), t0 = today0(); if (!s) return null;
+        return { pct: s.last > s.first ? Math.round(Math.max(0, Math.min(1, (t0 - s.first) / (s.last - s.first))) * 100) : (t0 > s.last ? 100 : 0),
+            done: v.ms.filter(function (m) { return Math.max(m.at, m.end) < t0; }).length, all: v.ms.length, first: s.first, last: s.last };
     }
-    function barRow(v, ax, by) {
-        var stage = v.next ? clip(v.next.name, 8) + (v.dleft > 0 ? ' D-' + v.dleft : v.dleft === 0 ? ' D-Day' : ' ' + T('진행 중', 'now')) : '';
+
+    var _cv = null, _font = '';
+    function textW(s, bold) {
+        if (!_cv) { _cv = document.createElement('canvas').getContext('2d'); _font = window.getComputedStyle(document.body).fontFamily || 'sans-serif'; }
+        _cv.font = (bold ? 'bold ' : '') + '11px ' + _font;
+        return _cv.measureText(s).width;
+    }
+    /** 눈금 — 글자가 겹치지 않는 간격(1·2·3·6·12·24달)으로 */
+    function ticks(w, width) {
+        var perMonth = width / ((w.to - w.from) / (30.44 * DAY)), step = [1, 2, 3, 6, 12, 24, 48].filter(function (n) { return n * perMonth >= 46; })[0] || 96;
+        var d0 = new Date(w.from), out = [];
+        for (var m = Math.ceil((d0.getFullYear() * 12 + d0.getMonth()) / step) * step; ; m += step) {
+            var d = new Date(Math.floor(m / 12), m % 12, 1), t = d.getTime(), y = d.getMonth() === 0;
+            if (t > w.to) break;
+            if (t >= w.from) out.push({ t: t, y: y, s: y ? T(d.getFullYear() + '년', String(d.getFullYear())) : (d.getMonth() + 1) + T('월', '/' + String(d.getFullYear()).slice(2)) });
+        }
+        return out;
+    }
+    var LANE_H = 13;
+    function laneTop() { return _axis === 'own' ? 45 : 34; }
+    function usedLanes(v) { return _open[v.name] ? lanes(v).filter(function (l) { return l.list.some(timeOf); }) : []; }
+    function trackH(v) { var n = usedLanes(v).length; return laneTop() - 2 + (n ? n * LANE_H + 4 : 0); }
+    function px(n) { return n.toFixed(1) + 'px'; }
+    function trackHtml(v, W) {
+        var t0 = today0(), ms = v.ms || [], own = _axis === 'own', w = winOf(v), s = span(v);
+        if (!s) return '<span class="pj-tl-none">' + esc(T('단계 날짜를 넣으면 막대가 생깁니다', 'Add stage dates to see a bar')) + '</span>';
+        var X = function (t) { return (t - w.from) / (w.to - w.from) * W; }, inside = function (t) { return t >= w.from && t <= w.to; };
+        var h = ticks(w, W).map(function (k) {
+            return '<span class="pj-tl-grid" style="left:' + px(X(k.t)) + '"></span>' + (own && X(k.t) < W - 32 ? '<span class="pj-tl-month' + (k.y ? ' y' : '') + '" style="left:' + px(X(k.t) + 2) + '">' + esc(k.s) + '</span>' : '');
+        }).join('');
+        var seg = function (a, b, cls, title) { var l = Math.max(0, X(a)), r = Math.min(W, X(b)); return r > l ? '<span class="' + cls + '" style="left:' + px(l) + ';width:' + px(r - l) + '"' + (title ? ' title="' + esc(title) + '"' : '') + '></span>' : ''; };
+        h += seg(s.first, s.last, 'pj-tl-bar') + seg(s.first, Math.min(t0, s.last), 'pj-tl-done');
+        if (v.next && v.next.at <= t0) h += seg(v.next.at, v.next.end, 'pj-tl-cur', v.next.name + ' · ' + ymd(v.next.at) + ' ~ ' + ymd(v.next.end));
+        if (inside(t0)) h += '<span class="pj-tl-today" style="left:' + px(X(t0)) + '" title="' + esc(T('오늘 ', 'Today ') + ymd(t0)) + '"></span>';
+        // 이름 — 다음 단계가 먼저 자리를 잡고, 겹치지 않는 것만. 자리가 남으면 줄이지 않은 이름으로
+        var ni = v.next ? ms.indexOf(v.next) : -1, put = [];
+        var place = function (i, text) {
+            var x = X(Math.max(ms[i].at, ms[i].end)), tw = textW(text, i === ni), l = Math.max(0, Math.min(W - tw, x - tw / 2));
+            return put.some(function (p) { return p.i !== i && l < p.r + 8 && l + tw > p.l - 8; }) ? null : { i: i, l: l, r: l + tw, t: text };
+        };
+        (ni >= 0 ? [ni] : []).concat(ms.map(function (m, i) { return i; }).filter(function (i) { return i !== ni; })).forEach(function (i) {
+            if (!inside(Math.max(ms[i].at, ms[i].end))) return;
+            var p = place(i, clip(ms[i].name, 8)); if (p) put.push(p);
+        });
+        put.forEach(function (p, j) { var q = p.t !== ms[p.i].name && place(p.i, clip(ms[p.i].name, 30)); if (q) put[j] = q; });
+        h += put.map(function (p) { return '<span class="pj-tl-lb' + (p.i === ni ? ' next' : '') + '" style="left:' + px(p.l) + '">' + esc(p.t) + '</span>'; }).join('');
+        ms.forEach(function (m) {
+            var at = Math.max(m.at, m.end); if (!inside(at)) return;
+            h += '<span class="pj-tl-ms' + (at < t0 ? ' done' : '') + '" style="left:' + px(X(at)) + '" title="' + esc(m.name + ' · ' + (m.end > m.at ? ymd(m.at) + ' ~ ' : '') + ymd(at)) + '"></span>';
+        });
+        // 펼친 프로젝트 — 항목마다 점. 묶음마다 한 줄, 가까운 것은 개수로
+        usedLanes(v).forEach(function (l, li) {
+            var y = laneTop() + li * LANE_H, groups = [];
+            l.list.map(function (x, n) { return { x: x, n: n, at: timeOf(x) }; }).filter(function (o) { return o.at && inside(o.at); }).sort(function (a, b) { return a.at - b.at; }).forEach(function (o) {
+                var g = groups[groups.length - 1], at = X(o.at);
+                if (g && at - g.px < P.markGapPx) g.items.push(o); else groups.push({ px: at, items: [o] });
+            });
+            h += '<span class="pj-tl-lane" style="top:' + (y + 5) + 'px"></span>' + groups.map(function (g) {
+                var n = g.items.length, tip = l.t + (n > 1 ? ' ' + n : '') + '\n' + g.items.slice(0, 10).map(function (o) { return md(o.at) + ' ' + clip(o.x.name, 50); }).join('\n') + (n > 10 ? '\n…' : '');
+                return '<span class="pj-tl-mk pj-l-' + l.k + (n > 1 ? ' many' : '') + '" data-lane="' + l.k + '" data-ns="' + g.items.map(function (o) { return o.n; }).join(',') + '" style="left:' + px(g.px) + ';top:' + y + 'px;--up:' + (y - 23) + 'px" title="' + esc(tip) + '">' + (n > 1 ? n : '') + '</span>';
+            }).join('');
+        });
+        return h;
+    }
+    function pageEl() { return document.getElementById('planner-board-page'); }
+    /** 막대만 다시 그린다(확대·끌기 동안 표 전체를 다시 만들지 않게) */
+    function draw() {
+        _raf = 0;
+        var page = pageEl(); if (!page || _mode !== 'bar') return;
+        [].forEach.call(page.querySelectorAll('.pj-tl-track'), function (el) {
+            var W = el.clientWidth || 700, v = _vmap[el.getAttribute('data-pj')];
+            if (v) { el.style.height = trackH(v) + 'px'; el.innerHTML = trackHtml(v, W); return; }
+            var any = anyView(); if (!any) return;   // 같은 날짜축의 머리 눈금
+            var w = winOf(any), X = function (t) { return (t - w.from) / (w.to - w.from) * W; }, tx = X(today0());
+            el.innerHTML = ticks(w, W).filter(function (k) { return X(k.t) < W - 24 && (tx < X(k.t) - 18 || tx > X(k.t) + 46); }).map(function (k) { return '<span class="pj-tl-month' + (k.y ? ' y' : '') + '" style="left:' + px(X(k.t)) + '">' + esc(k.s) + '</span>'; }).join('')
+                + (tx >= 0 && tx <= W ? '<span class="pj-tl-now" style="left:' + px(tx) + '">' + esc(T('오늘', 'Today')) + '</span>' : '');
+        });
+        syncHot(false);
+    }
+    function drawSoon() { if (!_raf) _raf = requestAnimationFrame(draw); }
+
+    // ── 항목 ↔ 막대의 점 — 마우스를 올리면 둘이 같이 깜박인다. 항목을 누르면 예전처럼 원문(일일 노트·간트)으로 ──
+    function syncHot(blink) {
+        var page = pageEl(); if (!page) return;
+        var paintOne = function (el, name, ns) {
+            var on = !!_hot && name === _hot.name && el.getAttribute('data-lane') === _hot.lane && ns.some(function (n) { return _hot.ns.indexOf(n) >= 0; });
+            if (!on) { el.classList.remove('pj-hot', 'pj-blink'); return; }
+            el.classList.add('pj-hot');
+            if (blink) { el.classList.remove('pj-blink'); void el.offsetWidth; el.classList.add('pj-blink'); }
+        };
+        [].forEach.call(page.querySelectorAll('.pj-tl-detail .pj-item'), function (el) { paintOne(el, el.getAttribute('data-pj'), [+el.getAttribute('data-n')]); });
+        [].forEach.call(page.querySelectorAll('.pj-tl-mk'), function (el) { paintOne(el, el.closest('.pj-tl-track').getAttribute('data-pj'), el.getAttribute('data-ns').split(',').map(Number)); });
+    }
+    function hotOf(el) {
+        var mk = el && el.closest ? el.closest('#planner-board-page .pj-tl-mk') : null;
+        if (mk) return { name: mk.closest('.pj-tl-track').getAttribute('data-pj'), lane: mk.getAttribute('data-lane'), ns: mk.getAttribute('data-ns').split(',').map(Number) };
+        var it = el && el.closest ? el.closest('#planner-board-page .pj-tl-detail .pj-item') : null;
+        return it ? { name: it.getAttribute('data-pj'), lane: it.getAttribute('data-lane'), ns: [+it.getAttribute('data-n')] } : null;
+    }
+    document.addEventListener('mouseover', function (e) {
+        if (_drag && _drag.on) return;
+        var h = hotOf(e.target);
+        if (JSON.stringify(h) === JSON.stringify(_hot)) return;
+        _hot = h; syncHot(true);
+    });
+    /** 점을 누르면 아래 목록의 그 항목을 보여 준다('외 N건' 안에 있으면 펼쳐서) */
+    function showItem(h) {
+        var k = h.name + '|' + h.lane;
+        if (!_more[k] && h.ns.some(function (n) { return n >= P.top; })) { _more[k] = true; if (_ctx) _ctx.repaint(); }
+        _hot = h; syncHot(true);
+        var row = pageEl().querySelector('.pj-tl-detail .pj-item.pj-hot');
+        if (row) row.scrollIntoView({ block: 'nearest' });
+    }
+    window._pjMore = function (i) { var x = _t[i]; if (!x || !_ctx) return; if (_more[x.more]) delete _more[x.more]; else _more[x.more] = true; _ctx.repaint(); };
+
+    // ── 끌기·휠 — 화면이 다시 그려져도 살아 있게 문서에서 받는다 ────────
+    var _drag = null, _noClick = 0;
+    function trackAt(e) {
+        var el = e.target && e.target.closest ? e.target.closest('#planner-board-page .pj-tl-track') : null; if (!el) return null;
+        var v = _vmap[el.getAttribute('data-pj')] || (_axis === 'common' ? anyView() : null);
+        return v && (_axis === 'common' || span(v)) ? { el: el, v: v } : null;
+    }
+    function endDrag() { if (_drag && _drag.on) _noClick = Date.now() + 80; _drag = null; document.documentElement.classList.remove('pj-dragging'); }
+    document.addEventListener('pointerdown', function (e) {
+        var t = e.button === 0 ? trackAt(e) : null; if (!t) return;
+        _drag = { v: t.v, x: e.clientX, w: winOf(t.v), W: t.el.clientWidth || 700, on: false };
+    });
+    document.addEventListener('pointermove', function (e) {
+        if (!_drag) return;
+        if (!(e.buttons & 1)) return endDrag();
+        var dx = e.clientX - _drag.x;
+        if (!_drag.on && Math.abs(dx) < P.dragPx) return;
+        if (!_drag.on) { _drag.on = true; document.documentElement.classList.add('pj-dragging'); }
+        var dt = dx / _drag.W * (_drag.w.to - _drag.w.from);
+        setWin(_drag.v, _drag.w.from - dt, _drag.w.to - dt); drawSoon();
+    });
+    document.addEventListener('pointerup', endDrag);
+    document.addEventListener('pointercancel', endDrag);
+    document.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest || !e.target.closest('#planner-board-page')) return;
+        if (Date.now() < _noClick) { _noClick = 0; e.stopPropagation(); e.preventDefault(); return; }   // 끌고 놓은 것은 누르기가 아니다
+        if (!e.target.closest('.pj-tl-mk')) return;
+        e.stopPropagation(); showItem(hotOf(e.target));
+    }, true);
+    document.addEventListener('wheel', function (e) {
+        var side = e.shiftKey ? (e.deltaY || e.deltaX) : (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0);
+        if (!e.ctrlKey && !side) return;   // 그냥 휠은 화면 위아래로
+        var t = trackAt(e); if (!t) return;
+        e.preventDefault();
+        var r = t.el.getBoundingClientRect(), w = winOf(t.v), len = w.to - w.from, d = side / (r.width || 700) * len;
+        if (e.ctrlKey) zoomAt(t.v, e.deltaY < 0 ? 1.25 : 0.8, w.from + (e.clientX - r.left) / (r.width || 700) * len);
+        else setWin(t.v, w.from + d, w.to + d);
+        drawSoon();
+    }, { passive: false });
+    var _ro = null;
+    function watchSize(page) { if (_ro || !window.ResizeObserver) return; _ro = new ResizeObserver(drawSoon); _ro.observe(page); }
+
+    function barRow(v, by) {
+        var pg = progress(v);
+        var stage = v.next ? v.next.name + (v.dleft > 0 ? ' D-' + v.dleft : v.dleft === 0 ? ' D-Day' : ' ' + T('진행 중', 'now')) : pg ? T('일정 끝남', 'Finished') : '';
         var warn = v.blocked.length ? '<b class="red">' + esc(T('막힘 ', 'Blocked ') + v.blocked.length) + '</b>'
             : v.decide.length ? '<b class="violet">' + esc(T('결정 ', 'Decide ') + v.decide.length) + '</b>'
             : v.late.length ? '<b class="red">' + esc(T('지연 ', 'Late ') + v.late.length) + '</b>' : '';
-        return '<div class="pj-tl-row pj-' + v.lamp + (_open[v.name] ? ' open' : '') + '" data-pj="' + esc(v.name) + '" onclick="window._pjOpen(' + target({ project: v.name }) + ')" title="' + esc(T('누르면 자세히', 'Click for details')) + '">'
-            + '<span class="pj-tl-name"><span class="pj-lamp"></span><b class="pj-name">' + esc(v.name) + '</b>' + (by !== 'pm' && v.pm ? '<span class="pj-who">' + esc(v.pm) + '</span>' : '') + '</span>'
-            + track(v, ax)
-            + '<span class="pj-tl-side">' + esc(stage) + (warn ? ' ' + warn : '') + '</span></div>';
+        var tip = pg ? T('전체 일정 ', 'Schedule ') + ymd(pg.first) + ' ~ ' + ymd(pg.last) + '\n' + T('오늘까지 ' + pg.pct + '% 지남 · 단계 ' + pg.all + '개 중 ' + pg.done + '개 지남', pg.pct + '% elapsed, ' + pg.done + '/' + pg.all + ' stages past') : '';
+        return '<div class="pj-tl-row pj-' + v.lamp + (_open[v.name] ? ' open' : '') + '" data-pj="' + esc(v.name) + '" onclick="window._pjOpen(' + target({ project: v.name }) + ')">'
+            + '<span class="pj-tl-name" title="' + esc(v.name + ' — ' + T('누르면 자세히', 'Click for details')) + '"><span class="pj-lamp"></span><b class="pj-name">' + esc(v.name) + '</b>' + (by !== 'pm' && v.pm ? '<span class="pj-who">' + esc(v.pm) + '</span>' : '') + '</span>'
+            + '<div class="pj-tl-track" data-pj="' + esc(v.name) + '" style="height:' + trackH(v) + 'px"></div>'
+            + '<span class="pj-tl-side" title="' + esc(tip + (stage ? '\n' + stage : '')) + '"><span class="pj-tl-side1">' + (pg ? '<b class="pj-pct">' + pg.pct + '%</b> <span class="pj-sub">' + esc(T('단계 ', '') + pg.done + '/' + pg.all) + '</span> ' : '') + warn + '</span><span class="pj-tl-side2">' + esc(stage) + '</span></span></div>';
     }
     function timeline(list, ai, by) {
-        var ax = axisOf(list), t0 = today0();
-        var head = '<div class="pj-tl-row pj-tl-axis"><span></span><div class="pj-tl-track">'
-            + ax.months.map(function (m) { var d = new Date(m); return '<span class="pj-tl-month" style="left:' + pc(ax.pct(m)) + '">' + esc((d.getMonth() + 1) + T('월', '')) + '</span>'; }).join('')
-            + '<span class="pj-tl-now" style="left:' + pc(ax.pct(t0)) + '">' + esc(T('오늘', 'Today')) + '</span></div><span></span></div>';
-        return '<div class="pj-tl">' + head + grouped(list, by).map(function (g) {
+        _vmap = {}; list.forEach(function (v) { _vmap[v.name] = v; });
+        var head = _axis === 'common' ? '<div class="pj-tl-row pj-tl-axis"><span></span><div class="pj-tl-track"></div><span></span></div>' : '';
+        return '<div class="pj-tl' + (_axis === 'own' ? ' own' : '') + '">' + head + grouped(list, by).map(function (g) {
             return groupHead(g, by) + (folded(g, by) ? [] : g.list).map(function (v) {
-                return barRow(v, ax, by) + (_open[v.name] ? '<div class="pj-tl-detail">' + card(v, list.indexOf(v), ai, by) + '</div>' : '');
+                return barRow(v, by) + (_open[v.name] ? '<div class="pj-tl-detail">' + card(v, list.indexOf(v), ai, by) + '</div>' : '');
             }).join('');
-        }).join('') + '<div class="pj-note">' + esc(T('점: 빨강 막힘 · 노랑 지연·결정(최근 ' + P.recentDays + '일) · 초록 순조 · 회색 판단 못 함. 채운 마름모는 지난 단계, 세로줄은 오늘.', 'Dot = status (late/decide within ' + P.recentDays + ' days). Filled diamond = past stage.')) + '</div></div>';
+        }).join('') + '<div class="pj-note">' + esc(T('%는 전체 일정 중 오늘까지 지난 기간입니다(끝낸 일의 양이 아님). 진한 막대 = 지난 기간, 파란 띠 = 지금 단계, 채운 마름모 = 지난 단계, 세로줄 = 오늘. 이름 앞 점: 빨강 막힘 · 노랑 지연·결정(최근 ' + P.recentDays + '일) · 초록 순조 · 회색 판단 못 함.', '% = time elapsed in the whole schedule. Dark = past, blue = current stage, filled diamond = past stage, line = today.')) + '</div></div>';
+    }
+    function toggle(cls, cur, fn, list) {
+        return '<span class="' + cls + '">' + list.map(function (m) {
+            return '<button type="button" class="' + (cur === m[0] ? 'on' : '') + '" data-mode="' + m[0] + '" onclick="window.' + fn + '(\'' + m[0] + '\')" title="' + esc(m[2] || m[1]) + '">' + esc(m[1]) + '</button>';
+        }).join('') + '</span>';
+    }
+    function tools() {
+        if (_mode !== 'bar') return '';
+        return '<span class="pj-zoom"><span class="pj-sub">' + esc(T('막대 위에서 Ctrl+휠 확대 · 끌어서 이동', 'Ctrl+wheel to zoom · drag to move')) + '</span>' + [['out', '－', T('축소', 'Zoom out')], ['in', '＋', T('확대', 'Zoom in')], ['all', T('전체 일정', 'Whole'), T('확대·이동을 풀고 전체 일정으로', 'Reset to whole schedule')], ['today', T('오늘로', 'Today'), T('지금 배율 그대로 오늘을 가운데로', 'Center on today')]].map(function (b) {
+            return '<button type="button" data-zoom="' + b[0] + '" onclick="window._pjZoom(\'' + b[0] + '\')" title="' + esc(b[2]) + '">' + esc(b[1]) + '</button>';
+        }).join('') + '</span>'
+            + toggle('pj-axis', _axis, '_pjAxis', [['own', T('프로젝트별', 'Own span'), T('막대마다 그 프로젝트의 전체 일정이 꽉 차게', 'Each bar fits its own schedule')], ['common', T('같은 날짜축', 'Same dates'), T('모든 프로젝트를 같은 날짜 눈금에', 'All projects on one date axis')]]);
     }
     // 🏷 [2026-12-15 사용자 "칩 버튼 모양 + 색 구분"] 묶음 머리 = 색 칩(같은 이름은 늘 같은 색 — 이슈 카드와 같은 팔레트). 누르면 접힘
     function groupKey(by, name) { return by + '|' + name; }
@@ -373,9 +569,7 @@
         var count = function (l) { return list.filter(function (v) { return v.lamp === l; }).length; };
         var bar = '<div class="pj-bar">'
             + ['red', 'yellow', 'green', 'none'].map(function (l) { return '<span class="pj-sum pj-' + l + '"><span class="pj-lamp"></span>' + esc(T(LAMP[l][0], LAMP[l][1])) + ' <b>' + count(l) + '</b></span>'; }).join('')
-            + '<span class="pj-mode">' + [['bar', T('일정 막대', 'Timeline')], ['card', T('카드', 'Cards')]].map(function (m) {
-                return '<button type="button" class="' + (_mode === m[0] ? 'on' : '') + '" data-mode="' + m[0] + '" onclick="window._pjMode(\'' + m[0] + '\')">' + esc(m[1]) + '</button>';
-            }).join('') + '</span>'
+            + '<span class="pj-right">' + tools() + toggle('pj-mode', _mode, '_pjMode', [['bar', T('일정 막대', 'Timeline')], ['card', T('카드', 'Cards')]]) + '</span>'
             + '</div>'
             + '<div class="pj-note">' + esc(T('우리 팀 진행 중 프로젝트' + (ctx.person ? ' 중 ' + ctx.person + ' 참여' : ' 전부') + ' ' + list.length + '개. 결정·지연은 마감이 최근 ' + P.recentDays + '일 안(과 앞으로)인 것, 메일·노트는 ' + md(win.from) + '~' + md(win.to) + ' 것, 이슈 카드는 내 것만.', list.length + ' team projects. Mail/notes: ' + md(win.from) + '~' + md(win.to)))
             + (_notes.busy ? ' · ' + esc(T('팀 노트 읽는 중…', 'reading notes…')) : '') + (_notes.err ? ' · ⚠️ ' + esc(T('노트를 못 읽음: ', 'notes: ') + _notes.err) : '') + '</div>';
@@ -386,6 +580,7 @@
                 return groupHead(g, ctx.group) + (folded(g, ctx.group) ? '' : '<div class="pj-grid">' + g.list.map(function (v) { return card(v, list.indexOf(v), ai, ctx.group); }).join('') + '</div>');
             }).join('');
         page.innerHTML = (ctx.err ? '<div class="pb-err">⚠️ ' + esc(ctx.err) + '</div>' : '') + bar + body;
+        if (_mode === 'bar') { draw(); watchSize(page); }
         page.scrollTop = top;
     }
 
@@ -394,5 +589,5 @@
     window._pjGantt = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.gantt(x); };
     window._pjAi = function (i) { var x = _t[i]; if (x && _ctx) return makeAi(_ctx, x.project); };
 
-    window._projStatus = { digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; } };
+    window._projStatus = { digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
 })();

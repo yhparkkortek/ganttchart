@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>🔭 프로젝트 현황 — 일정 막대(전체 일정·확대·끌기·항목 점, js/116)</title></head><body style="margin:0">
+<!-- 진짜 kortek_pm.html · 진짜 js/116(_projStatus.digest·paint). 가짜는 js/112 가 넘겨 주는 ctx(합성 프로젝트)와 노트 읽기(`dailyLoadMonth`)뿐.
+     실행: chrome --headless=new --disable-gpu --allow-file-access-from-files --window-size=1366,900 --virtual-time-budget=30000 --dump-dom file:///…/tests/project-status-timeline.html
+     ?shot=own|common|open|zoom 화면 캡처, ?w=1920 폭 -->
+<iframe id="f" src="../kortek_pm.html?pjtl=1" style="border:0;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var q = new URLSearchParams(location.search), SHOT = q.get('shot');
+var f = document.getElementById('f'); f.style.width = (q.get('w') || 1366) + 'px'; f.style.height = (q.get('h') || 900) + 'px';
+f.onload = async function () {
+  await sleep(1200);
+  var W = f.contentWindow, D = f.contentDocument;
+  try {
+    ['gantt_pj_mode_v1', 'gantt_pj_axis_v1', 'gantt_pj_fold_v1', 'gantt_pj_group_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
+    W.dailyLoadMonth = async function () { return {}; };
+    var css = D.createElement('style'); css.textContent = '#app-user-gate { display: none !important; }'; D.head.appendChild(css);
+    var day = function (n) { var t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + n).getTime(); };
+    var ymd = function (ts) { var d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    var ci = { status: 1, content: 2, start: -1, plan: -1 };
+    var st = function (name, a, b, typed) { var r = ['', '진행', '']; r._level = 0; r._origDev = name; r._calcStartTs = day(a); r._calcPlanTs = day(b); if (typed != null) { r._planForced = true; r._explicitPlanTs = day(typed); } return r; };
+    var tk = function (name, e, s) { var r = ['', s || '진행', '']; r._level = 1; r._origT1 = name; r._calcStartTs = day(e - 5); r._calcPlanTs = day(e); return r; };
+    var head = ['No', '상태', '상세내용'];
+    var A = [head, st('RFQ(KICK OFF)', -300, -290), st('PROTO A', -280, -200), st('PROTO B', -190, 80, -90), tk('늦은 하위 업무', 80),
+      tk('막힌 업무', -10, '지연'), st('ES(E3)', -13, 71), tk('결정 1', -15, '대기'), tk('결정 2', -18, '대기'), tk('결정 3', -19, '대기'), tk('결정 4', -22, '대기'), tk('결정 5', 40, '대기'), tk('남은 일 가', 10), tk('남은 일 나', 30), st('MP', 84, 100)];
+    var B = [head, st('KICK', 5, 20), st('MP', 700, 790)], C = [head, st('KICK', -900, -880), st('MP', -60, -50)], N = [head, tk('날짜 없는 프로젝트 업무', 3)];
+    var ent = function (n, rows) { return { project: n, digest: W._projStatus.digest(rows, ci), owners: [], pm: '나', customer: '' }; };
+    var went = [], page = D.getElementById('planner-board-page'), ctx = {
+      projects: [ent('LNW_ALPHA_27.0', A), ent('GMA_LATER_43.0', B), ent('ZIT_DONE_32.0', C), ent('NO_DATE', N)], cards: [], ready: true, group: 'pm', person: '',
+      range: function () { return { from: day(-2), to: day(4) }; }, isWeek: function () { return true; }, go: function (x) { went.push('go ' + x.name); }, gantt: function (x) { went.push('g ' + x.name); } };
+    W.switchTab('planner'); await sleep(600);
+    ctx.repaint = function () { W._projStatus.paint(page, ctx); };
+    ctx.repaint(); await sleep(300);
+
+    var row = function (n) { return D.querySelector('.pj-tl-row[data-pj="' + n + '"]'); }, tr = function (n) { return row(n).querySelector('.pj-tl-track'); };
+    var R = function (e) { return e.getBoundingClientRect(); }, left = function (e, t) { return R(e).left - R(t).left; };
+    var side = function (n) { return row(n).querySelector('.pj-tl-side').textContent.replace(/\s+/g, ' ').trim(); };
+    var a = tr('LNW_ALPHA_27.0'), bar = a.querySelector('.pj-tl-bar');
+    chk(R(a).width > 400 && R(bar).width > R(a).width * 0.94, '막대가 그 프로젝트의 전체 일정으로 폭을 채움 — ' + Math.round(R(bar).width) + '/' + Math.round(R(a).width));
+    var t0 = left(a.querySelector('.pj-tl-today'), bar) / R(bar).width;
+    chk(Math.abs(t0 - 300 / 400) < 0.01 && /^75%/.test(side('LNW_ALPHA_27.0')), '오늘 선은 전체의 75% 자리, 오른쪽에 75% — ' + t0.toFixed(3) + ' / ' + side('LNW_ALPHA_27.0'));
+    chk(/단계 3\/5/.test(side('LNW_ALPHA_27.0')) && /ES\(E3\) 진행 중/.test(side('LNW_ALPHA_27.0')), '단계 끝은 사람이 적은 날짜(하위 업무가 늦어도 PROTO B 는 끝난 단계) — 지금 ES');
+    chk(!!a.querySelector('.pj-tl-cur') && /ES/.test(a.querySelector('.pj-tl-cur').title), '지금 단계 구간은 색 띠');
+    chk(/^0%/.test(side('GMA_LATER_43.0')) && /^100%/.test(side('ZIT_DONE_32.0')) && /일정 끝남/.test(side('ZIT_DONE_32.0')) && !!tr('ZIT_DONE_32.0').querySelector('.pj-tl-today') && !!tr('GMA_LATER_43.0').querySelector('.pj-tl-today'), '시작 전 0% · 끝난 것 100%, 오늘 선은 늘 보임');
+    chk(/단계 날짜를 넣으면/.test(tr('NO_DATE').textContent), '날짜 없는 프로젝트는 안내');
+    var lbs = [].map.call(a.querySelectorAll('.pj-tl-lb'), R).sort(function (x, y) { return x.left - y.left; });
+    chk(lbs.every(function (r, i) { return r.left >= R(a).left - 1 && r.right <= R(a).right + 1 && (!i || r.left >= lbs[i - 1].right); }), '단계 이름끼리 안 겹치고 막대 밖으로 안 나감 — ' + lbs.length);
+    chk(R(row('LNW_ALPHA_27.0')).height < 50, '한 줄 높이 — ' + R(row('LNW_ALPHA_27.0')).height);
+
+    // 확대 · 끌기 · 전체
+    var ev = function (el, type, x, o) { var C2 = /^pointer/.test(type) ? W.PointerEvent : type === 'wheel' ? W.WheelEvent : W.MouseEvent; el.dispatchEvent(new C2(type, Object.assign({ bubbles: true, cancelable: true, clientX: x, clientY: R(el).top + 5, button: 0, buttons: 1 }, o || {}))); };
+    var todayX = function (n) { var e = tr(n).querySelector('.pj-tl-today'); return e ? left(e, tr(n)) : null; };
+    var x0 = todayX('LNW_ALPHA_27.0'), y0 = todayX('GMA_LATER_43.0'), bw = R(a.querySelector('.pj-tl-bar')).width;
+    ev(a, 'wheel', R(a).left + x0, { ctrlKey: true, deltaY: -100 }); await sleep(100);
+    chk(Math.abs(todayX('LNW_ALPHA_27.0') - x0) < 1.5 && a.querySelectorAll('.pj-tl-grid').length > 0 && Math.abs(todayX('GMA_LATER_43.0') - y0) < 1, 'Ctrl+휠 = 마우스 자리를 기준으로 그 막대만 확대');
+    ev(a, 'pointerdown', 600); ev(a, 'pointermove', 500); ev(a, 'pointerup', 500); ev(a, 'click', 500); await sleep(100);
+    chk(Math.abs(todayX('LNW_ALPHA_27.0') - (x0 - 100)) < 2 && !D.querySelector('.pj-tl-detail'), '왼쪽으로 100px 끌면 100px 움직이고, 놓아도 펼쳐지지 않음 — ' + Math.round(todayX('LNW_ALPHA_27.0') - x0));
+    await sleep(120);
+    D.querySelector('[data-zoom="today"]').click(); await sleep(100);
+    chk(Math.abs(todayX('LNW_ALPHA_27.0') - R(a).width / 2) < 3, '오늘로 = 오늘을 가운데로 — ' + Math.round(todayX('LNW_ALPHA_27.0')) + '/' + Math.round(R(a).width / 2));
+    D.querySelector('[data-zoom="in"]').click(); D.querySelector('[data-zoom="in"]').click(); await sleep(100);
+    if (SHOT === 'zoom') { document.getElementById('out').style.display = 'none'; return; }
+    for (var z = 0; z < 20; z++) D.querySelector('[data-zoom="in"]').click(); await sleep(100);
+    chk(todayX('LNW_ALPHA_27.0') != null && !/NaN/.test(a.innerHTML), '끝까지 확대해도 멀쩡');
+    D.querySelector('[data-zoom="all"]').click(); await sleep(100);
+    chk(Math.abs(todayX('LNW_ALPHA_27.0') - x0) < 1 && Math.abs(R(a.querySelector('.pj-tl-bar')).width - bw) < 1, '전체 일정 = 처음 모습으로');
+    if (SHOT === 'own') { document.getElementById('out').style.display = 'none'; return; }
+
+    // 펼치면 항목 점
+    row('LNW_ALPHA_27.0').click(); await sleep(200);
+    var mk = function (l) { return [].slice.call(tr('LNW_ALPHA_27.0').querySelectorAll('.pj-tl-mk[data-lane="' + l + '"]')); }, items = function (l) { return [].slice.call(D.querySelectorAll('.pj-tl-detail .pj-item[data-lane="' + l + '"]')); };
+    var cnt = function (l) { return mk(l).reduce(function (n, m) { return n + m.getAttribute('data-ns').split(',').length; }, 0); };
+    chk(cnt('blocked') === 1 && cnt('decide') === 5 && cnt('left') >= 2 && items('decide').length === 3, '항목마다 점 — 막힘 1·결정 5(목록은 3)·남은 일 ' + cnt('left'));
+    var b0 = mk('blocked')[0], bb = tr('LNW_ALPHA_27.0').querySelector('.pj-tl-bar');
+    chk(Math.abs((R(b0).left + R(b0).width / 2 - R(bb).left) / R(bb).width - 290 / 400) < 0.01, '점은 그 항목의 날짜 자리');
+    ev(items('blocked')[0], 'mouseover', 10); await sleep(50);
+    chk(mk('blocked')[0].classList.contains('pj-blink') && items('blocked')[0].classList.contains('pj-blink') && D.querySelectorAll('.pj-hot').length === 2, '항목에 마우스를 올리면 항목과 막대의 점이 같이 깜박임');
+    if (SHOT === 'open') { document.getElementById('out').style.display = 'none'; return; }
+    ev(page, 'mouseover', 10); await sleep(50);
+    chk(!D.querySelector('.pj-hot'), '벗어나면 꺼짐');
+    var lm = mk('left')[0]; ev(lm, 'mouseover', 10); await sleep(50);
+    chk(lm.classList.contains('pj-blink') && D.querySelectorAll('.pj-tl-detail .pj-item.pj-blink').length >= 1, '점에 올려도 아래 항목이 깜박임');
+    var far = mk('decide').filter(function (m) { return m.getAttribute('data-ns').split(',').some(function (n) { return +n >= 3; }); })[0];
+    ev(far, 'click', 10); await sleep(150);
+    chk(items('decide').length === 5 && !!D.querySelector('.pj-tl-detail .pj-item.pj-hot[data-lane="decide"]') && !!D.querySelector('.pj-tl-detail') && !went.length, '점을 누르면 「외 N건」 을 펼쳐 그 항목을 보여 줌(이동·접힘 없음)');
+    items('blocked')[0].click(); items('blocked')[0].querySelector('.pb-g').click();
+    chk(went.join('|') === 'go 막힌 업무|g 막힌 업무', '항목을 누르면 예전처럼 원문으로, G 는 간트 — ' + went.join('|'));
+    row('LNW_ALPHA_27.0').click(); await sleep(150);
+    chk(!D.querySelector('.pj-tl-detail') && !D.querySelector('.pj-tl-mk'), '접으면 점도 사라짐');
+
+    // 같은 날짜축
+    D.querySelector('.pj-axis button[data-mode="common"]').click(); await sleep(150);
+    var ts = ['LNW_ALPHA_27.0', 'GMA_LATER_43.0', 'ZIT_DONE_32.0'].map(todayX);
+    chk(Math.max.apply(null, ts) - Math.min.apply(null, ts) < 0.5 && D.querySelectorAll('.pj-tl-axis .pj-tl-month').length > 3 && W.localStorage.getItem('gantt_pj_axis_v1') === 'common', '같은 날짜축 — 오늘 선이 한 줄로, 머리 눈금, 기억');
+    a = tr('GMA_LATER_43.0'); ev(a, 'pointerdown', 600); ev(a, 'pointermove', 640); ev(a, 'pointerup', 640); await sleep(150);
+    chk(Math.abs(todayX('LNW_ALPHA_27.0') - ts[0] - 40) < 2, '같은 날짜축에선 하나를 끌면 모두 같이');
+    if (SHOT === 'common') { D.querySelector('[data-zoom="all"]').click(); document.getElementById('out').style.display = 'none'; return; }
+    ['gantt_pj_axis_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
+  } catch (e) { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>
