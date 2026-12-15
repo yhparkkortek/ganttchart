@@ -686,17 +686,14 @@
         return '<span class="pb-proj" title="' + esc(name) + '"' + (c ? ' style="color:' + c[1] + '; border-color:' + c[1] + ';"' : '') + '>' + esc(name) + '</span>';
     }
     var _rows = [], _notes = [], _links = [];   // 누를 수 있는 업무 줄·노트 줄·이슈 카드와 JIRA 줄
-    /** 이슈 카드·JIRA 줄 — 누르면 제 창, 프로젝트를 알면 `P` 로 프로젝트 현황 */
+    /** 이슈 카드·JIRA 줄을 누르면 하는 일 — 그 자리에서 제 창을 오른쪽 여백에.
+     *  [2026-12-15 사용자 결정 "현황은 현황에서, 상황판은 상황판에서"] 프로젝트 현황으로 가는 단추(↗·P)는 두지 않는다 */
     function linkRow(x, open) {
-        // 🔎 [2026-12-15 사용자 "이슈 카드·JIRA 줄도 같은 방식으로"] 그 자리에서 제 창을 오른쪽 여백에 — 프로젝트 현황은 `P`
         var go = 'window._projDetail &amp;&amp; window._projDetail.close(); ' + open;   // 업무 상세 창과 같은 자리라 겹치지 않게
-        if (!x.project) return { go: go, chip: '' };
-        var n = _links.push(x) - 1;
-        go += '; window._pboardMark(' + n + ')';
-        return { go: go, chip: '<button type="button" class="pb-g" data-pb-p onclick="event.stopPropagation(); window._pboardLink(' + n + ')" title="' + esc(T('프로젝트 현황의 이 항목으로', 'Show in project status')) + '">P</button>' };
+        return x.project ? go + '; window._pboardMark(' + (_links.push(x) - 1) + ')' : go;
     }
     window._pboardMark = function (n) { if (_links[n]) markRing(_links[n]); };
-    window._pboardLink = function (n) { var x = _links[n]; if (x) return goProj(x); };
+    window._pboardLink = function (n) { var x = _links[n]; if (x) return goProj(x); };   // 돌아가기 줄의 `현황` 과 같은 길(시험이 부른다)
     /** 프로젝트별로 — 머리는 누르면 접히는 칩(접은 것은 이 PC 기억). 접은 칩끼리는 한 줄에 나란히 선다 */
     function grouped(cardId, list, projOf, rowHtml, limit) {
         var order = [], by = {};
@@ -810,6 +807,7 @@
         if (!_ringTick) _ringTick = setInterval(followRing, 300);   // 줄이 다시 그려지거나 창이 붙어 자리가 바뀌는 것
         var sig = [st, _from, _ring.project, _ring.name, window._currentLang].join('|');
         if (el.getAttribute('data-sig') !== sig) {
+            if (el.getAttribute('data-at') && el.getAttribute('data-at') !== st) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }   // 화면을 옮기면 다시 반짝
             el.setAttribute('data-sig', sig); el.setAttribute('data-at', st);
             var S3 = { mine: T('상황판', 'Board'), proj: T('현황', 'Status'), gantt: T('간트', 'Gantt') }, full = { mine: T('상황판', 'the board'), proj: T('프로젝트 현황', 'project status'), gantt: T('간트차트', 'the Gantt') };
             var rest = ['mine', 'proj', 'gantt'].filter(function (k) { return k !== st && k !== _from; })[0];
@@ -1181,10 +1179,10 @@
                     var col = (window.GANTT_STATUS_COLORS || {})[s[2]] || { color: '#555', bg: '#fff' };
                     var due = c.due ? (c.overdue ? T('기한 지남', 'overdue') : 'D-' + c.dLeft) : (c.statusDays ? T(c.statusDays + '일째', c.statusDays + 'd') : '');
                     var pj = bare((c.projs || []).filter(inScope)[0]), l = linkRow({ kind: 'card', project: pj, name: c.title, id: c.id, gname: (c.lastTask || {})[pj] || '' }, 'window.wbOpenBundle(\'' + esc(c.id) + '\'' + (S.who ? ', \'' + esc(S.who) + '\'' : '') + ')');
-                    return '<div class="pb-row pb-click" onclick="' + l.go + '" title="' + esc(c.title + (c.lastTodo ? ' — ' + c.lastTodo : '')) + '">'
+                    return '<div class="pb-row pb-click" onclick="' + l + '" title="' + esc(c.title + (c.lastTodo ? ' — ' + c.lastTodo : '')) + '">'
                         + '<span class="pb-st" style="color:' + col.color + '; background:' + col.bg + '; border-color:' + col.color + ';">' + esc(T(s[0], s[1])) + '</span>'
                         + '<span class="pb-name">' + esc(c.title) + '</span>'
-                        + '<span class="pb-date' + (c.overdue ? ' pb-red' : '') + '">' + esc(due) + '</span>' + l.chip + '</div>';
+                        + '<span class="pb-date' + (c.overdue ? ' pb-red' : '') + '">' + esc(due) + '</span>' + '</div>';
                 }, C.cardRows)
                 : empty(T('지켜보는 이슈 카드가 없습니다.', 'No open issue cards.')));
             var mine = jiraKeys(), hid = S.cards.filter(function (c) { return c.status !== '완료' && inJiraCard(c, mine) && cardInScope(c); }).length;
@@ -1235,9 +1233,9 @@
                     var tip = [i.key + ' ' + (i.summary || ''), [i.status, i.priority, i.issuetype, T('담당 ', 'assignee ') + (i.assignee || '—')].filter(Boolean).join(' · '),
                                (i.created ? T('생성 ', 'created ') + shortDate(i.created) : '') + (i.updated ? T(' · 변경 ', ' · updated ') + shortDate(i.updated) : '')].filter(Boolean).join('\n');
                     var jp = jiraProjects(i), l = linkRow({ kind: 'jira', project: bare(jp.filter(inScope)[0] || jp[0]), name: i.key + ' ' + (i.summary || ''), id: key }, 'window._jiraOpenIssueModal && window._jiraOpenIssueModal(\'' + key + '\')');
-                    return '<div class="pb-row pb-click" data-pb-jira="' + key + '" onclick="' + l.go + '" title="' + esc(tip) + '">'
+                    return '<div class="pb-row pb-click" data-pb-jira="' + key + '" onclick="' + l + '" title="' + esc(tip) + '">'
                         + '<span class="pb-st jira-st-open">' + esc(i.status || '—') + '</span><span class="pb-key">' + esc(i.key) + '</span>'
-                        + '<span class="pb-name">' + esc(i.summary || '') + '</span>' + (proj ? '<span class="pb-jas">' + esc(i.assignee || '—') + '</span>' : '') + '' + (wait >= 0 ? waitChip(wait) : '<span class="pb-date">' + esc(shortDate(i.updated)) + '</span>') + l.chip + '</div>';
+                        + '<span class="pb-name">' + esc(i.summary || '') + '</span>' + (proj ? '<span class="pb-jas">' + esc(i.assignee || '—') + '</span>' : '') + '' + (wait >= 0 ? waitChip(wait) : '<span class="pb-date">' + esc(shortDate(i.updated)) + '</span>') + '</div>';
                 }, lim);
             if (list.length > C.jiraRows) foot = '<button class="pb-btn" data-pb-jira-all onclick="window._pboardJiraAll()">' + esc(S.jiraAll ? T('접기', 'Less') : T('모두 보기', 'Show all')) + '</button>';
         }

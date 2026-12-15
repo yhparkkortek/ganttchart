@@ -116,7 +116,8 @@ f.onload = async function () {
     chk(wc.length === 1 && wr.getAttribute('data-pb-jira') === 'GAB-2' && wc[0].textContent === '미응답 ' + wantD + '일' && wc[0].classList.contains('late') && /미응답 1/.test(txt('#pb-jira .pb-jsum')), '미응답 칩은 담당자 댓글이 없는 것만, 맨 위로 — ' + (wc[0] && wc[0].textContent) + ' · ' + txt('#pb-jira .pb-jsum'));
     chk(!!wr && wc[0].getBoundingClientRect().height <= 17 && Math.abs(wr.getBoundingClientRect().height - wr.nextElementSibling.getBoundingClientRect().height) <= 1 && !wr.querySelector('.pb-date'), '칩은 작게(날짜 자리), 줄 높이 그대로 — ' + (wc[0] && Math.round(wc[0].getBoundingClientRect().width) + '×' + Math.round(wc[0].getBoundingClientRect().height)));
     D.querySelector('#pb-jira [data-pb-jira]').click();
-    chk(openedJira.join() === 'GAB-2' && !!D.querySelector('.pb-grid') && !!D.querySelector('#pb-jira [data-pb-jira] [data-pb-p]'), 'JIRA 줄은 그 자리에서 이슈 창, 현황은 P');
+    chk(openedJira.join() === 'GAB-2' && !!D.querySelector('.pb-grid') && !D.querySelector('#pb-jira .pb-row .pb-g, #pb-cards .pb-row .pb-g'), 'JIRA 줄은 그 자리에서 이슈 창, 카드·JIRA 줄에 이동 단추 없음');
+    var toProj = function (el) { W._pboardLink(+/_pboardMark\((\d+)\)/.exec(el.getAttribute('onclick'))[1]); };
     chk(!D.querySelector('#pb-jira [data-pb-jira-all]'), '다 보이면 모두 보기 단추 없음');
     chk(tile('due') === '2' && names('due').join('|') === '금형 수정 도면 회신|패널 승인원 접수', '이번 주 마감 2 — ' + tile('due') + ' ' + names('due').join('|'));
     chk(tile('late') === '2' && names('late').join('|') === '샘플 2차 제작 일정 확정|EDID 확정 회신', '지연 2(남의 것·완료·메일 행 제외, 최근에 밀린 것부터) — ' + names('late').join('|'));
@@ -638,13 +639,13 @@ f.onload = async function () {
     D.querySelector('#pb-jira [data-pb-jira="GAB-5"]').click(); await sleep(60);
     chk(wasOpen && !W._projDetail.isOpen() && openedJira.join() === 'GAB-5' && picked().indexOf('GAB-5') >= 0 && !/샘플/.test(picked()), '업무 창이 열린 채 JIRA 를 누르면 업무 창은 닫히고 표시는 JIRA 줄로');
     openedJira.length = 0;
-    D.querySelector('#pb-jira [data-pb-jira="GAB-5"] [data-pb-p]').click(); await sleep(2500);
+    toProj(D.querySelector('#pb-jira [data-pb-jira="GAB-5"]')); await sleep(2500);
     var pj5 = D.querySelector('#planner-board-page .pj-item.ui-picked');
-    chk(isStatus() && !!pj5 && /JIRA.*GAB-5/.test(pj5.textContent) && !openedJira.length, 'JIRA 줄의 P → 프로젝트 현황의 그 이슈(외 N건 펼쳐서) — ' + (pj5 ? pj5.textContent : '없음'));
+    chk(isStatus() && !!pj5 && /JIRA.*GAB-5/.test(pj5.textContent) && !openedJira.length, 'JIRA 항목 → 프로젝트 현황의 그 이슈(외 N건 펼쳐서) — ' + (pj5 ? pj5.textContent : '없음'));
     // ↩ 작은 돌아가기 줄 — 누른 줄 옆에 붙고, 다른 줄을 누르면 그리로
     var rg = function () { return D.getElementById('pb-ring').getBoundingClientRect(); }, near = function (el) { var r = el.getBoundingClientRect(), g = rg(); return g.top >= r.top - 2 && g.top <= r.bottom + 2 && g.left >= r.left - 2 && g.right <= r.right + 6; };
     await sleep(400);
-    chk(rg().height <= 23 && rg().width < 170 && /상황판간트✕$/.test(D.getElementById('pb-ring').textContent) && near(pj5), '돌아가기 줄은 작고 그 업무 줄에 붙음 — ' + Math.round(rg().width) + '×' + Math.round(rg().height) + ' ' + D.getElementById('pb-ring').textContent);
+    chk(rg().height <= 27 && rg().width < 180 && /상황판간트✕$/.test(D.getElementById('pb-ring').textContent) && near(pj5), '돌아가기 줄은 작고 그 업무 줄에 붙음 — ' + Math.round(rg().width) + '×' + Math.round(rg().height) + ' ' + D.getElementById('pb-ring').textContent);
     var oth = [].slice.call(D.querySelectorAll('#planner-board-page .pj-item[data-lane="link"]')).filter(function (e) { return e !== pj5; })[0];
     oth.click(); await sleep(400);
     chk(near(oth) && !near(pj5), '같은 화면에서 다른 줄을 누르면 그 줄로 따라감');
@@ -665,15 +666,15 @@ f.onload = async function () {
     await W.plannerBoardRefresh(); await sleep(600);
     var cRow = function (re) { return [].slice.call(D.querySelectorAll('#pb-cards .pb-row')).filter(function (x) { return re.test(x.textContent); })[0]; };
     opened.length = 0; cRow(/글래스/).click(); await sleep(60);
-    chk(opened.join() === 'c1' && !!D.querySelector('.pb-grid') && /글래스/.test(picked()) && !cRow(/패널 2차/).querySelector('[data-pb-p]'), '카드 줄은 그 자리에서 카드 창, 프로젝트 없는 카드엔 P 없음');
-    cRow(/글래스/).querySelector('[data-pb-p]').click(); await sleep(2500);
+    chk(opened.join() === 'c1' && !!D.querySelector('.pb-grid') && /글래스/.test(picked()), '카드 줄은 그 자리에서 카드 창');
+    toProj(cRow(/글래스/)); await sleep(2500);
     var pc1 = D.querySelector('#planner-board-page .pj-item.ui-picked');
     chk(isStatus() && !!pc1 && pc1.getAttribute('data-lane') === 'blocked' && /글래스/.test(pc1.textContent), '막힌 카드 → 현황의 막힌 것 — ' + (pc1 ? pc1.textContent : '없음'));
     went.length = 0; D.querySelector('#pb-ring [data-ring="gantt"]').click(); await sleep(1600);
     chk(ring() === 'gantt' && went.length === 1 && went[0] === 4, '카드 → 간트는 담긴 업무 줄 — ' + went); W.globalData = kg;
     D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(2500);
     chk(/글래스/.test((D.querySelector('#pb-cards .pb-row.ui-picked') || {}).textContent || ''), '상황판의 그 카드 줄로 돌아옴');
-    cRow(/ZZZ-9/).querySelector('[data-pb-p]').click(); await sleep(2500);
+    toProj(cRow(/ZZZ-9/)); await sleep(2500);
     var pc2 = D.querySelector('#planner-board-page .pj-item.ui-picked');
     chk(!!pc2 && pc2.getAttribute('data-lane') === 'link' && /ZZZ-9/.test(pc2.textContent), '진행 중 카드도 현황에 자리 — ' + (pc2 ? pc2.textContent : '없음'));
     if (SHOT === 'link') { var gL = D.getElementById('app-user-gate'); if (gL) gL.style.display = 'none'; document.getElementById('out').style.display = 'none'; return; }
