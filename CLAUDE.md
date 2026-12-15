@@ -698,6 +698,10 @@ Telegram 알람 + 주간 업무 보고 + 캘린더 뷰를 하나의 페이지에
 - 📄 **배포 Word 는 `py -3 tools/manual-to-docx.py`** 로 만든다(`docs/KORTEK_PM_사용자_매뉴얼.docx`, python-docx) — **원본은 마크다운 한 벌**, Word 를 손으로 고치지 말 것. 마크다운 부분집합(제목·목록·표·코드·인용·굵게)만 변환한다. 이미지는 없다(사내 화면을 공개 저장소에 안 넣는다)
 - ⚠️ **직접 눌러본 것만 본문에 적는다** — 확인 못 한 것은 본문 11장 "베타에서 알려진 제한"에, **언제 무엇을 어떻게 확인했는지는 `docs/user-manual-verification-log.md`** 에(2026-11-21 에 매뉴얼에서 분리). 화면 라벨은 `kortek_pm.html`·`js/*` 에서 읽은 그대로(사이드바 라벨은 영어 — `Daily Report`·`Weekly Report`)
 
+### `docs/video-manual.md` — 🎬 동영상 매뉴얼 만들기 (2026-12-15)
+- **읽을 때**: 사용 매뉴얼 영상을 찍거나 고칠 때. 대본은 `docs/video-script.md` 한 곳, 촬영기 `tools/video/`, 결과는 `video-out/`(저장소 밖)
+- 가상 자료만 쓰고 백엔드 요청은 전부 가로챈다 — 실제 고객·제품 이름이 화면(예시 글 포함)에 나오지 않는지 장면마다 눈으로 볼 것
+
 ### 🧹 중복 정리 이력 (2026-11-04 전수 점검)
 - **수정이력 "구간 삭제"가 7벌이었다 → 엔진 1개 + `HISTORY_SCOPES`(데이터, js/04i)**. Gantt·Summary·Customer SPEC·M.C·Address·Panel Compare·PARTS 가 **날짜 파서까지 각자 복사**해 300줄이었다(한 곳을 고쳐도 6곳은 그대로 남는 구조). 차이는 **입력칸 prefix·로그 배열·다시 그리기·라벨 넷뿐**이라 그것만 데이터로 뺐다. ⚠️ gantt 범위는 예전부터 `changeLogs`+`mcChangeLog` **둘 다** 지운다(동작 보존, `logs` 가 2개인 이유). 새 이력 화면은 **레지스트리에 한 줄**. 검증 `tests/history-delete.browser.js` 50/0 + 돌연변이 3종(prefix 어긋남·배열 오지정·rerender 누락)이 **실제로 실패하는 것까지 확인**
 - **Gantt 변경 이력 화면이 두 벌이었다 → `#history-overlay` 모달 삭제**. 펼침 박스(`#gantt-history-box`)와 모달이 **같은 id**(`history-del-from/-to/-pw`·`history-content`)를 써서 `getElementById` 가 항상 앞의 펼침 박스를 집었다 — 모달 입력칸은 **열려도 동작할 수 없었고 여는 코드도 없었다**. 중복 id 4건이 함께 사라져 **문서 내 중복 id 0**
