@@ -791,15 +791,59 @@
         var el = document.getElementById('pb-ring'), st = stage();
         if (!_ring || !st) { if (el) el.remove(); return; }
         if (window._nav) window._nav.dropChip();
-        if (!el) { el = document.createElement('div'); el.id = 'pb-ring'; document.body.appendChild(el); }
+        if (!el) { el = document.createElement('div'); el.id = 'pb-ring'; document.body.appendChild(el); dragRing(el); }
         var sig = [st, _ring.project, _ring.name, window._currentLang].join('|');
         if (el.getAttribute('data-sig') === sig) return;
         el.setAttribute('data-sig', sig);
-        el.innerHTML = '<span class="pb-ring-t" title="' + esc(_ring.name + ' — ' + _ring.project) + '">' + esc(_ring.name) + '</span>'
+        el.innerHTML = '<span class="pb-ring-t" title="' + esc(_ring.name + ' — ' + _ring.project + '\n' + T('끌면 옮겨집니다 · 두 번 누르면 원래 자리', 'Drag to move · double-click to reset')) + '">' + esc(_ring.name) + '</span>'
             + [['mine', T('상황판', 'Board')], ['proj', T('프로젝트 현황', 'Project status')], ['gantt', T('간트차트', 'Gantt')]].map(function (s) {
                 return '<button type="button" data-ring="' + s[0] + '"' + (s[0] === st ? ' class="on"' : '') + ' onclick="window._pboardRing(\'' + s[0] + '\')" title="' + esc(T('이 업무를 ' + s[1] + '에서 보기', 'Show this task: ' + s[1])) + '">' + esc(s[1]) + '</button>';
             }).join('<i aria-hidden="true">›</i>')
             + '<button type="button" class="pb-ring-x" onclick="window._pboardRing(\'\')" title="' + esc(T('닫기', 'Dismiss')) + '">✕</button>';
+        placeRing(el);
+    }
+    // 🖱 [2026-12-15 사용자 "가려서 안 보이는 경우가 있음"] 고리 줄은 어디를 잡아도 끌어서 옮긴다 — 자리는 이 PC 기억, 화면 밖으로는 안 나간다
+    var RING_KEY = 'gantt_pb_ring_pos_v1';
+    function placeRing(el) {
+        var p = readJson(RING_KEY, null);
+        if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') { el.style.left = el.style.top = el.style.bottom = el.style.transform = ''; return; }
+        var m = 4, w = el.offsetWidth, h = el.offsetHeight, bar = document.getElementById('modal-taskbar'), br = bar && bar.getBoundingClientRect();
+        var floor = br && br.height && br.top > window.innerHeight / 2 ? Math.min(window.innerHeight, br.top) : window.innerHeight;   // 하단 작업표시줄 밑으로 들어가면 다시 못 잡는다
+        el.style.transform = 'none'; el.style.bottom = 'auto';
+        el.style.left = Math.max(m, Math.min(p.x, window.innerWidth - w - m)) + 'px';
+        el.style.top = Math.max(m, Math.min(p.y, floor - h - m)) + 'px';
+    }
+    function dragRing(el) {
+        var d = null, moved = false;
+        el.addEventListener('pointerdown', function (e) {
+            moved = false;
+            if (e.button) return;
+            var r = el.getBoundingClientRect();
+            d = { x: e.clientX, y: e.clientY, l: r.left, t: r.top };
+            // 문서에서 받는다 — 빨리 끌면 첫 움직임에 이미 줄 밖이다
+            document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+        });
+        var move = function (e) {
+            if (!d) return;
+            if (!moved) {
+                if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 5) return;   // 살짝 흔들린 것은 누르기
+                moved = true; el.classList.add('dragging');
+            }
+            writeJson(RING_KEY, { x: d.l + e.clientX - d.x, y: d.t + e.clientY - d.y });
+            placeRing(el);
+        };
+        var end = function () {
+            document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+            if (d && moved) { var r = el.getBoundingClientRect(); writeJson(RING_KEY, { x: r.left, y: r.top }); }
+            d = null; el.classList.remove('dragging');
+        };
+        el.addEventListener('click', function (e) { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);   // 끌고 놓은 것은 누르기가 아니다
+        el.addEventListener('dblclick', function (e) {
+            if (e.target.closest('button')) return;
+            try { localStorage.removeItem(RING_KEY); } catch (x) { /* 무시 */ }
+            placeRing(el);
+        });
+        window.addEventListener('resize', function () { if (el.isConnected) placeRing(el); });
     }
     window._pboardRing = function (to) {
         if (!to || !_ring) { _ring = null; paintRing(); return; }
