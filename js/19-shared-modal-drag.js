@@ -581,10 +581,12 @@ window.MODAL_FIT_WIDE = ['gantt-qa-box', 'mail-analyzer-modal', 'task-inbox-moda
                          // 🧱 PARTS ▸ BOM(js/38, 2026-11-30) — SPEC 비교표와 나란히 보게
                          'elec-bom-box',
                          // 🧩 [2026-12-11 사용자 요청] 주요부품 ➕ 추가 창(PANEL·AD BD·… 라이브러리 검색) — 같은 여백 맞춤
-                         'pc-add-box', 'ep-add-box'];
+                         'pc-add-box', 'ep-add-box',
+                         // 📄 [2026-12-15 사용자 요청] 전자결재 기안 작성 문서 창(js/105) — 같은 여백 맞춤 + 헤더 위치 초기화 버튼
+                         'apvdoc-box'];
 window.MODAL_FIT_POLICY = { side: 'right', minHalfW: 640, gapDefault: 10, minW: 600, minPageW: 560, minFloorW: 420 };
 // 📏 창별 최소 폭(px) — 없으면 위 minW. 표가 넓은 창만 적는다(js/88 업무 묶음: 9칸 업무 표).
-window.MODAL_FIT_MIN_W = window.MODAL_FIT_MIN_W || { 'wb-box': 920 };
+window.MODAL_FIT_MIN_W = window.MODAL_FIT_MIN_W || { 'wb-box': 920, 'apvdoc-box': 880 };   // apvdoc: 그룹웨어 문서 폭이 800px 안팎
 // 붙은 모달이 있어도 페이지를 비키지 않는 탭 — 탭 이름은 사이드바 data-tab.
 //    [2026-11-25 사용자 결정 번복] 처음엔 화면 전체를 쓰는 페이지(간트·목록·캘린더·주간 보고)를 넣었는데, 그러면
 //    모달을 연 채 탭을 오가면 그 페이지만 넓어 보였다("캘린더가 다른 페이지보다 크다") → 모든 페이지가 똑같이
