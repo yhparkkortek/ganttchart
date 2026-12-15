@@ -28,10 +28,11 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var zip2 = new W.JSZip(); ['art02.pho', 'sm0228.pho', 'sst0126.pho', 'drl01.drl'].forEach(function (n) { zip2.file(n, PCB_FIX[n]); });
     var zipOld = await zip2.generateAsync({ type: 'uint8array' });
     var bytes = { 'x_OLD_pads.zip': zipOld, 'x_ADB_gerber.zip': zipU8, 'x_board.asc': /&ng/.test(location.search) ? bigAsc() : PCB_FIX['board.asc'], 'x_outline.dxf': PCB_FIX['outline.dxf'], 'x_stray.dxf': strayDxf(), 'x_board.pcb': PCB_FIX_BIN(), 'x_spec.pdf': '%PDF-1.4' };
-    var FD = 'PARTS/AD BD/PHOTOS';
+    var FD = 'PARTS/AD BD/PHOTOS', unb64 = function (s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+    Object.keys(window.__extra || {}).forEach(function (k) { bytes[k] = unb64(window.__extra[k]); });   // tests/pcb-netgraph.cdp.mjs 가 넣는 자료
     async function ngShot() {   // ?shot=board.asc&ng=U1[&full=1] — 연결도 화면 캡처
-      await W.pcbViewerOpenPart('adbd', 0, 'board.asc');
-      await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); return im && im.naturalWidth > 0; }, 8000);
+      await W.pcbViewerOpenPart('adbd', 0, (location.search.match(/shot=([^&]+)/) || [0, 'board.asc'])[1]);
+      await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); return im && im.naturalWidth > 0; }, 60000);
       if (/&full/.test(location.search)) { D.getElementById('bomplace-max').click(); await sleep(400); }
       D.querySelector('#bp-right [data-bp-act="netgraph"]').click(); await sleep(400);
       var qn = D.getElementById('bp-pcb-q'); qn.value = (location.search.match(/&ng=([^&]+)/) || [0, 'U1'])[1];
@@ -184,12 +185,16 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     ok(/직접 이어진|Click a part/.test(ngT()), '연결도 켜기 → 안내');
     at(450 * U, 500 * U); await sleep(200);
     ok(W._bpNgState().cur.ref === 'U1' && /200001/.test(D.getElementById('bp-ng-hd').textContent) && !!D.querySelector('#bp-ng-body [data-ng-ref="R1"]'), '도면에서 U1 패드 → 연결도 가운데 U1 · BOM 코드 · 이웃 R1');
-    ngClick('[data-ng-ref="R1"]'); await sleep(200);
-    ok(W._bpNgState().cur.ref === 'R1' && /\[data-r="R1"\]/.test(await styleNow()), '연결도에서 R1 누르기 → 가운데 R1 + 도면도 R1 밝게');
+    ngClick('.ng-p[data-ng-ref="R1"]'); await sleep(200);
+    ok(W._bpNgState().cur.ref === 'U1' && D.querySelectorAll('#bp-ng-body .ng-p.ng-on[data-ng-ref="R1"]').length === 1 && D.querySelectorAll('.bp-pcbbk').length === 1 && /\[data-r="R1"\]/.test(await styleNow()), '연결도에서 R1 누르기 → 가운데는 그대로, 연결도·도면 R1 강조·깜박임');
+    D.querySelector('#bp-ng [data-bp-act="ng-center"]').click(); await sleep(200);
+    ok(W._bpNgState().cur.ref === 'R1' && /\[data-r="R1"\]/.test(await styleNow()), '[R1 가운데로] → 가운데 R1 + 도면도 R1 밝게');
     ngClick('g[data-ng-net="NET1"]'); await sleep(200);
-    ok(W._bpNgState().cur.net === 'NET1' && /\[data-n="NET1"\]/.test(await styleNow()) && D.querySelectorAll('#bp-ng-body [data-ng-ref]').length === 2, '넷 이름 누르기 → 그 넷의 부품 2개 + 도면 넷 밝게');
+    ok(W._bpNgState().cur.ref === 'R1' && /\[data-n="NET1"\]/.test(await styleNow()) && !!D.querySelector('#bp-ng-body .ng-w.ng-on[data-ng-net="NET1"]'), '넷 이름 누르기 → 선·도면 넷 밝게');
+    D.querySelector('#bp-ng [data-bp-act="ng-center"]').click(); await sleep(200);
+    ok(W._bpNgState().cur.net === 'NET1' && D.querySelectorAll('#bp-ng-body .ng-p').length === 2, '[NET1 가운데로] → 그 넷의 부품 2개');
     D.querySelector('#bp-ng [data-bp-act="ng-back"]').click(); await sleep(200);
-    ok(W._bpNgState().cur.ref === 'R1' && W._bpNgState().hist.length === 1, '◀ 앞에 보던 부품으로');
+    ok(W._bpNgState().cur.ref === 'R1' && W._bpNgState().hist.length === 1 && W._bpNgState().pick.ref === 'R1', '◀ 앞에 보던 부품으로');
     var ngH = D.getElementById('bp-ng').offsetHeight; D.querySelector('#bp-ng [data-bp-act="ng-size"]').click(); await sleep(250);
     ok(D.getElementById('bp-ng').offsetHeight > ngH + 10 && /R1/.test(ngT()), '크게 → 칸이 커지고 내용 유지');
     ok(D.getElementById('bp-stage').clientHeight > 40, '도면도 남아 있음');
