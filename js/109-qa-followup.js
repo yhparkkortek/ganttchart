@@ -507,7 +507,7 @@
                 var pid = pick ? idOf(pick) : '';
                 if (pid) return { q: q.replace(itM[0], pid + ' ') };
                 // ❓ [2026-12-11 실측] 앞 답이 0건인데 "그거 담당자한테 메일 초안" → 엉뚱한 메일(사외 견적 회신) 초안이 나왔다 — 가리킬 줄이 없으면 되묻는다
-                if (RI.length > 1) return { local: T('앞 답에 업무가 ' + RI.length + '개라 "' + itM[1] + '" 가 어느 것인지 모르겠습니다 — "' + RI.slice(0, 3).map(function (r) { return idOf(r) || ''; }).filter(Boolean).join('", "') + '" 처럼 번호를 적거나 "첫 번째" 라고 해 주세요.', 'Which one? Please give the #G number.') };
+                if (RI.length > 1) return { local: T('앞 답에 업무가 ' + RI.length + '개라 "' + itM[1] + '" 가 어느 것인지 모르겠습니다 — "' + RI.slice(0, 3).map(function (r) { return idOf(r) || nameOf(r) || ''; }).filter(Boolean).join('", "') + '" 처럼 번호를 적거나 "첫 번째" 라고 해 주세요.', 'Which one? Please give the #G number.') };
                 if (!RI.length && /—\s*0\s*(건|통)|없습니다/.test(String(aI.text || ''))) return { local: T('앞 답에 업무·메일이 없어 "' + itM[1] + '" 가 무엇인지 모르겠습니다 — #G 번호나 업무 이름을 같이 적어 주세요.', 'The previous answer had no rows — please name the task (#G number).') };
             }
         }
@@ -572,6 +572,16 @@
                 var wi = R.head.findIndex(function (h) { return /^업무$|task/i.test(h); });
                 var pj = String(r.cells[0] || '').replace(/\s*·.*$/, '').trim(), tk = String(r.cells[wi] || '').replace(/^📧\s*/, '').trim();
                 if (tk) return { q: (pj + ' "' + tk + '" 업무 ' + rest).trim() };
+            }
+            // [2026-12-15 실측] "AMUSNET 55C 이번 주 마감 업무 → HW 것만 → 그 중 첫 번째 자세히" — 다른 프로젝트 한 개의 표는 프로젝트 열이 없고 #G 도 없어 AI 로 샜다.
+            //   답 머리 줄(📅 **고객>프로젝트 · 파일 이름**)에서 프로젝트를 꺼내 같은 꼴로 바꿔 쓴다
+            if (!id && r.cells && R.head && !/프로젝트|project/i.test(R.head[0] || '') && R.head.some(function (h) { return /^업무$|task/i.test(h); }) && /자세히|상세|내용|메일|원문/.test(q)) {
+                var wi2 = R.head.findIndex(function (h) { return /^업무$|task/i.test(h); }), tk2 = String(r.cells[wi2] || '').replace(/^📧\s*/, '').trim();
+                var aSrcText = '', HH = window._ganttQaHistory || [];
+                for (var hk = a.i; hk >= 0 && hk >= a.i - 8; hk--) { var ht = HH[hk] && HH[hk].role === 'ai' ? String(HH[hk].text || '') : ''; if (/^📅\s*\*\*/m.test(ht)) { aSrcText = ht; break; } }
+                var hm = /^📅\s*\*\*([^*]+)\*\*/m.exec(aSrcText);
+                var pj2 = hm ? (/·\s*([^·]+_[^·]+)\s*$/.exec(hm[1]) || [null, hm[1]])[1].trim() : '';
+                if (tk2 && pj2 && !/앞 답에서/.test(pj2)) return { q: (pj2 + ' "' + tk2 + '" 업무 ' + rest).trim() };
             }
             // 표의 첫 열이 '프로젝트' 면 그 칸(괄호 안 파일 이름이 있으면 그것 — 화면 이름보다 정확히 한 프로젝트를 가리킨다)
             if (!id && r.cells && R.head && /프로젝트|project/i.test(R.head[0] || '')) {
