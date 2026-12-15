@@ -25,6 +25,32 @@
         stackupUrl: 'https://unpkg.com/pcb-stackup@4.2.8/dist/pcb-stackup.min.js',
         stackupColor: { fr4: '#4d542f', cu: '#c3925a', cf: '#cfb069', sm: '#1d5a23', ss: '#f4f4f4', sp: '#999', out: '#000' }
     };
+    // 🧊 3D 보기(2026-12-15 사용자 요청 "BOM 도 있는데 3D 변환도 가능할까") — 진짜 부품 모양이 아니라 높이를 어림한 상자.
+    //    kinds: 위에서부터 처음 맞는 줄 — bom(BOM 내역·자재그룹 글) → foot(풋프린트·값) → ref(부품 번호 앞글자, 뒤에 숫자). h = 높이 mm.
+    //    foot: 좌표 파일뿐이라 모양이 없을 때 풋프린트 이름에서 크기(w×d mm).
+    window.PCB_3D = window.PCB_3D || {
+        thick: 1.6, board: '#1d5a23', edge: '#c8b78a',
+        kinds: [
+            { label: '전해 커패시터', bom: 'ELEC|ALUMINUM|ALUM\\b|E-?CAP', foot: 'CAPAE|ELEC|CP_ELEC|E-?CAP', ref: 'EC|CE|E', h: 10, c: '#3b5bdb', w: 8, d: 8 },
+            { label: '커넥터', bom: 'CONN|HEADER|SOCKET|HOUSING|WAFER|JACK|USB|HDMI|D-?SUB', foot: 'CONN|HEADER|HDR|PIN_?HEAD|SOCKET|WAFER|JACK|USB|HDMI|DSUB|DP_', ref: 'CN|CON|J|P|JP|USB|HDMI', h: 6, c: '#f1f3f5', w: 12, d: 6 },
+            { label: '트랜스·코일', bom: 'TRANS|INDUCTOR|COIL|CHOKE|BEAD', foot: 'TRANS|IND|COIL|CHOKE', ref: 'T|L|FB', h: 4, c: '#495057', w: 5, d: 5 },
+            { label: '크리스털', bom: 'CRYSTAL|OSC|XTAL|RESONATOR', foot: 'XTAL|CRYSTAL|HC-?49|OSC', ref: 'X|Y|XT|OSC', h: 3, c: '#adb5bd', w: 5, d: 3.2 },
+            { label: '스위치', bom: 'SWITCH|TACT', foot: 'SW|TACT', ref: 'SW|S', h: 4, c: '#212529', w: 6, d: 6 },
+            { label: '퓨즈', bom: 'FUSE|PTC', foot: 'FUSE', ref: 'F|FS', h: 2, c: '#e9ecef' },
+            { label: 'IC', bom: '\\bIC\\b|MCU|SCALER|DRIVER|REGULATOR|LDO|MEMORY|FLASH|EEPROM', foot: 'QFP|QFN|BGA|SOIC|SOP|SSOP|TSSOP|SOT|DPAK|TO-?2|LQFP|TQFP|PLCC|DIP', ref: 'U|IC|Q|VR|REG', h: 1.4, c: '#212529' },
+            { label: 'LED', bom: '\\bLED\\b', foot: 'LED', ref: 'LED|LD', h: 0.8, c: '#ffd43b' },
+            { label: '다이오드', bom: 'DIODE|ZENER|TVS|SCHOTTKY', foot: 'SOD|SMA|SMB|MELF|DIODE', ref: 'D|ZD|TVS', h: 1, c: '#343a40' },
+            { label: '커패시터', bom: 'CAPACITOR|MLCC|\\bCAP\\b', foot: 'CAP|C0[2-9]|C1[0-9]', ref: 'C|BC|TC', h: 0.8, c: '#c9a27a' },
+            { label: '저항', bom: 'RESISTOR|\\bRES\\b|ARRAY', foot: 'RES|R0[2-9]|R1[0-9]', ref: 'R|RA|RN|VR', h: 0.45, c: '#343a40' },
+            { label: '기타', h: 1.5, c: '#8d8d8d' }
+        ],
+        foot: [
+            { re: '0201', w: 0.6, d: 0.3 }, { re: '0402|1005', w: 1, d: 0.5 }, { re: '0603|1608', w: 1.6, d: 0.8 }, { re: '0805|2012', w: 2, d: 1.25 },
+            { re: '1206|3216', w: 3.2, d: 1.6 }, { re: '1210|3225', w: 3.2, d: 2.5 }, { re: '2512|6332', w: 6.3, d: 3.2 },
+            { re: 'SOT-?23', w: 2.9, d: 2.4 }, { re: 'SOD-?123', w: 3.7, d: 1.6 }, { re: 'SO(IC|P)?-?8', w: 5, d: 6 }, { re: 'QFP-?(100|144)|LQFP-?(100|144)', w: 16, d: 16 },
+            { re: 'QFP|LQFP|TQFP', w: 10, d: 10 }, { re: 'QFN', w: 5, d: 5 }, { re: 'BGA', w: 15, d: 15 }, { re: 'HC-?49', w: 11, d: 4.5 }
+        ]
+    };
     // 거버 레이어 종류 — 파일 이름(확장자·KiCad/Altium 이름) 또는 X2 FileFunction 으로 정한다. 색은 PCB 뷰어 관례(검은 바탕).
     // ⚠️ 사내(코텍) PADS 거버 이름(실측 NAS 아트워크): tp/bp = 패턴(동박) · ts/bs = 솔더(마스크) · tm/bm = 마킹(실크) ·
     //    l2(gnd)/l3(vcc) = 안쪽 층 · drill.pho = 드릴 도면(기본 끔) · nc.drl = 드릴. 'ts' 를 실크로 읽으면 틀린다(마스크다).
@@ -647,8 +673,8 @@
         for (var i = 0; i < Math.min(lines.length, 60); i++) if (/designator|^\s*"?ref"?\s*[,\t ]/i.test(lines[i])) { hi = i; break; }
         if (hi < 0) throw new Error(_t('부품 좌표 파일 머리 줄(Designator/Ref)을 못 찾았습니다', 'No Designator/Ref header'));
         var split = function (s) { var out = [], cur = '', q = false; for (var k = 0; k < s.length; k++) { var ch = s[k]; if (ch === '"') { q = !q; continue; } if (!q && (ch === ',' || ch === '\t')) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
-        var hd = /,|\t/.test(lines[hi]) ? split(lines[hi]) : lines[hi].trim().split(/\s+/), col = function (re) { for (var k = 0; k < hd.length; k++) if (re.test(hd[k])) return k; return -1; };
-        var cR = col(/^(designator|ref)/i), cX = col(/(center|mid|pos)[-_ ]?x/i), cY = col(/(center|mid|pos)[-_ ]?y/i), cRot = col(/^rot/i), cL = col(/^(layer|side)/i), cF = col(/footprint|package/i), cC = col(/^(comment|val)/i);
+        var hd = /,|\t/.test(lines[hi]) ? split(lines[hi]) : lines[hi].trim().replace(/\b(Mid|Ref|Pad|Center|Pos)\s+([XY])\b/gi, '$1-$2').split(/\s+/), col = function (re) { for (var k = 0; k < hd.length; k++) if (re.test(hd[k])) return k; return -1; };
+        var cR = col(/^(designator|ref)/i), cX = col(/(center|mid|pos)[-_ ]?x/i), cY = col(/(center|mid|pos)[-_ ]?y/i), cRot = col(/^rot/i), cL = col(/^(layer|side|tb)$/i), cF = col(/footprint|package/i), cC = col(/^(comment|val)/i);
         if (cR < 0 || cX < 0 || cY < 0) throw new Error(_t('부품 좌표 열(X·Y)을 못 찾았습니다', 'No X/Y columns'));
         var hu = /\(mil\)/i.test(hd[cX]) ? 0.0254 : /\(mm\)/i.test(hd[cX]) ? 1 : /\(in(ch)?\)/i.test(hd[cX]) ? 25.4 : unit;
         var parts = {};
@@ -658,7 +684,8 @@
             if (!ref) continue;
             var x = parseFloat(String(f[cX]).replace(/[^\d.+-]/g, '')), y = parseFloat(String(f[cY]).replace(/[^\d.+-]/g, ''));
             if (!isFinite(x) || !isFinite(y)) continue;
-            parts[ref] = { ref: ref, x: x * hu, y: y * hu, ori: parseFloat(f[cRot]) || 0, side: /bot|^b/i.test(f[cL] || '') ? 'bottom' : 'top', foot: cF >= 0 ? f[cF] : '', val: cC >= 0 ? f[cC] : '', pins: {} };
+            var vu = /mil\s*$/i.test(f[cX]) ? 0.0254 : /mm\s*$/i.test(f[cX]) ? 1 : hu;   // 값마다 단위가 붙은 파일(180.8mm)
+            parts[ref] = { ref: ref, x: x * vu, y: y * vu, ori: parseFloat(f[cRot]) || 0, side: /bot|^b/i.test(f[cL] || '') ? 'bottom' : 'top', foot: cF >= 0 ? f[cF] : '', val: cC >= 0 ? f[cC] : '', pins: {} };
         }
         if (!Object.keys(parts).length) throw new Error(_t('부품 좌표가 한 줄도 없습니다', 'No part rows'));
         return { parts: parts };
@@ -880,6 +907,79 @@
         return '';
     };
     // layers: [{name, color, op, prims, off}] → js/97 _dxfToSvg 와 같은 결과(+ pcb 정보)
+    // ───────────────────────── 🧊 3D 모형 재료(판 모양·부품 상자) — 그리기는 _pcb3dMount ─────────────────────────
+    // 판 = 외곽 선을 이어 만든 가장 큰 닫힌 고리(못 이으면 판 범위 사각형). 부품 = 그 부품 번호를 단 외형·패드의 범위(PADS),
+    // 좌표 파일뿐이면 풋프린트 이름에서 크기(PCB_3D.foot, 데이터). 높이·색은 PCB_3D.kinds(부품 번호 앞글자·풋프린트·BOM 내역) — 진짜 부품 모양이 아니라 상자다.
+    var outlineLoop = function (prims) {
+        var segs = [];
+        (prims || []).forEach(function (p) { if ((p.t === 'path' || p.t === 'fill') && p.pts && p.pts.length >= 2) segs.push(p.pts.slice()); });
+        if (!segs.length || segs.length > 4000) return null;
+        var near = function (a, b) { return Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) < 0.05; };
+        var area = function (pts) { var s = 0; for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) s += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(s / 2); };
+        var used = new Array(segs.length), best = null, bestA = 0;
+        for (var s0 = 0; s0 < segs.length; s0++) {
+            if (used[s0]) continue;
+            used[s0] = 1; var loop = segs[s0].slice(), grew = true;
+            while (grew && !(loop.length > 3 && near(loop[0], loop[loop.length - 1]))) {
+                grew = false;
+                for (var k = 0; k < segs.length; k++) {
+                    if (used[k]) continue;
+                    var sg = segs[k], e = loop[loop.length - 1];
+                    if (near(sg[0], e)) { loop = loop.concat(sg.slice(1)); }
+                    else if (near(sg[sg.length - 1], e)) { loop = loop.concat(sg.slice(0, -1).reverse()); }
+                    else continue;
+                    used[k] = 1; grew = true; break;
+                }
+            }
+            if (loop.length > 3 && near(loop[0], loop[loop.length - 1])) { var a = area(loop); if (a > bestA) { bestA = a; best = loop; } }
+        }
+        return best ? best.slice(0, -1) : null;
+    };
+    var footSize = function (foot) {
+        var f = String(foot || '').toUpperCase(), hit = (P3().foot || []).filter(function (r) { return new RegExp(r.re, 'i').test(f); })[0];
+        return hit ? [hit.w, hit.d] : null;
+    };
+    var P3 = function () { return window.PCB_3D || {}; };
+    var model3dOf = function (layers, info) {
+        var bb = info.board, outline = null;
+        var op = info.outlinePrims || []; layers.forEach(function (l) { if (l.kind === 'outline') op = op.concat(l.prims); });
+        outline = outlineLoop(op);
+        if (outline) { var ob = [1e18, 1e18, -1e18, -1e18]; outline.forEach(function (q) { ob[0] = Math.min(ob[0], q[0]); ob[1] = Math.min(ob[1], q[1]); ob[2] = Math.max(ob[2], q[0]); ob[3] = Math.max(ob[3], q[1]); });
+            if (bb && (ob[2] - ob[0]) * (ob[3] - ob[1]) < (bb[2] - bb[0]) * (bb[3] - bb[1]) * 0.4) outline = null; else bb = ob; }
+        if (!bb) { var cb = null; layers.forEach(function (l) { if (l.copper && l.bbox) cb = cb ? [Math.min(cb[0], l.bbox[0]), Math.min(cb[1], l.bbox[1]), Math.max(cb[2], l.bbox[2]), Math.max(cb[3], l.bbox[3])] : l.bbox.slice(); }); bb = cb; }
+        if (!bb) return null;
+        if (!outline) outline = [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]];
+        var box = {};
+        layers.forEach(function (l) {
+            if (l.side !== 't' && l.side !== 'b') return;
+            l.prims.forEach(function (p) {
+                if (!p.ref || p.t === 'text' || p.t === 'mark') return;
+                var b = box[p.ref] || (box[p.ref] = { b: [1e18, 1e18, -1e18, -1e18], side: l.side });
+                var ex = function (x, y, r) { b.b[0] = Math.min(b.b[0], x - r); b.b[1] = Math.min(b.b[1], y - r); b.b[2] = Math.max(b.b[2], x + r); b.b[3] = Math.max(b.b[3], y + r); };
+                if (p.t === 'flash') ex(p.x, p.y, (p.a && p.a.p ? p.a.p[0] : 0.5) / 2); else (p.pts || []).forEach(function (q) { ex(q[0], q[1], (p.w || 0) / 2); });
+            });
+        });
+        var parts = [];
+        Object.keys(info.parts || {}).forEach(function (ref) {
+            var q = info.parts[ref], side = q.side === 'bottom' ? 'b' : 't', g = box[ref], w, dd, cx = q.x, cy = q.y, rot = 0;
+            if (g && g.b[0] < 1e17) { w = g.b[2] - g.b[0]; dd = g.b[3] - g.b[1]; cx = (g.b[0] + g.b[2]) / 2; cy = (g.b[1] + g.b[3]) / 2; side = g.side; }
+            else { var fs = footSize(q.foot || q.decal); w = fs ? fs[0] : 1.6; dd = fs ? fs[1] : 0.8; rot = q.ori || 0; var guess = !fs; }
+            parts.push({ ref: ref, guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
+        });
+        return { outline: outline, bbox: bb, parts: parts };
+    };
+    // 부품 하나의 높이·색 — 규칙은 PCB_3D.kinds(위에서부터 처음 맞는 것). bom = { desc, grp } (js/94 가 BOM 설치지점으로 찾아 준다)
+    window._pcb3dKindOf = function (part, bom) {
+        var ks = P3().kinds || [], ref = String(part.ref || ''), foot = String(part.foot || '') + ' ' + String(part.val || ''), txt = bom ? String(bom.desc || '') + ' ' + String(bom.grp || '') : '';
+        for (var i = 0; i < ks.length; i++) {
+            var k = ks[i];
+            if (k.bom && txt && new RegExp(k.bom, 'i').test(txt)) return k;
+            if (k.foot && new RegExp(k.foot, 'i').test(foot)) return k;
+            if (k.ref && new RegExp('^(' + k.ref + ')\\d', 'i').test(ref)) return k;
+        }
+        return ks[ks.length - 1] || { label: '기타', h: 1.5, c: '#8d8d8d' };
+    };
+    window._pcb3dModel = function (res) { return res && res.pcb ? res.pcb.model3d || null : null; };
     var buildDxfLike = function (layers, pcb) {
         var minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
         layers.forEach(function (l) { var b = l.bbox; if (!b || !(b[0] < 1e17)) return; minX = Math.min(minX, b[0]); minY = Math.min(minY, b[1]); maxX = Math.max(maxX, b[2]); maxY = Math.max(maxY, b[3]); });
@@ -905,6 +1005,7 @@
             });
         });
         var info = Object.assign({ hits: [] }, pcb || {});
+        info.model3d = model3dOf(layers, info); delete info.outlinePrims;
         // 고르기용 목록(넷·부품) — 레이어 이름과 같이
         layers.forEach(function (l, li) { l.prims.forEach(function (p) { if (p.net || p.ref) info.hits.push({ p: p, l: l.name, li: li }); }); });
         return { svg: svg, n: n, skipped: {}, w: W, h: H, geo: { minX: minX, minY: minY, w: w, h: h, units: 'mm' },
@@ -918,7 +1019,7 @@
         var head = String(text || '').slice(0, 4000);
         if (/^!PADS-/i.test(head)) return 'pads';
         if (/^\s*0\s*\r?\n\s*SECTION/.test(head) || /\.dxf$/i.test(name)) return 'dxf';
-        if (/Pick and Place|^"?Designator"?[,\t]|^\s*#?\s*Ref[,\t ]+Val/im.test(head)) return 'pnp';
+        if (/Pick and Place|^"?Designator"?([,\t]|\s+Footprint)|^\s*#?\s*Ref[,\t ]+Val/im.test(head)) return 'pnp';   // 옛 Altium 은 칸을 빈칸으로 맞춘다(실측 IGT)
         if ((/^\s*\[\s*$/m.test(head) && /\.net$/i.test(name)) || (/\*SIGNAL\*/.test(head) && !/^!PADS-/.test(head))) return 'netlist';
         if (/(^|\n)\s*M48\b/.test(head) || ((DRILL_EXT.test(name) || /\.txt$/i.test(name)) && /(^|\n)\s*T\d+\s*C[\d.]+/.test(head) && /(^|\n)\s*X[+-]?\d/.test(head))) return 'drill';
         if (/%FS[LTD]?[AI]?X\d\d|%MO(IN|MM)\*%/.test(head) || (GERBER_EXT.test(name) && /D0?[123]\*/.test(head))) return 'gerber';
@@ -985,7 +1086,7 @@
                 return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, op: /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
             });
             var bL = pr.layers.filter(function (L) { return L.key === 'board'; })[0];
-            var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, nets: pr.nets, board: bL ? primsBox(bL.prims) : null });
+            var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, nets: pr.nets, board: bL ? primsBox(bL.prims) : null, outlinePrims: bL ? bL.prims : null });
             var sk = []; if (pr.partsNoDecal) sk.push(_t('모양 없는 부품 ', 'parts without decal ') + pr.partsNoDecal);
             Object.keys(pr.skipped).forEach(function (k) { sk.push(k); });
             if (sk.length) res.skipped = { 'PADS': sk.join(', ') };
@@ -1042,6 +1143,7 @@
         ls2.sort(function (a, b) { return a.z - b.z; });
         var con = connectivity(ls2);
         var info = { src: 'gerber', connectivity: con, parts: null, nets: null, stack: stack.some(function (s) { return s.type === 'outline'; }) ? stack : null };
+        info.stackUnit = gU;   // 🧊 3D 가 tracespace 그림 좌표(단위의 1/1000)를 mm 로 바꿀 때
         if (pnp) {
             var pt = { name: _t('부품 위치(좌표 파일) 윗면', 'Parts (P&P) top'), color: '#ffd43b', op: 0.95, prims: [], bbox: null, z: 11, side: 't' }, pb = { name: _t('부품 위치(좌표 파일) 아랫면', 'Parts (P&P) bottom'), color: '#74c0fc', op: 0.95, prims: [], bbox: null, z: 11, off: true, side: 'b' };
             Object.keys(pnp.parts).forEach(function (rf) { var q = pnp.parts[rf]; (q.side === 'bottom' ? pb : pt).prims.push({ t: 'mark', x: q.x, y: q.y, txt: rf, ref: rf }); });
@@ -1165,6 +1267,150 @@
             b.onclick = function (ev) { window.pcbViewerOpenType(type, ev); };
             span.insertBefore(b, span.querySelector('.btn-group') || null);
         });
+    };
+
+    // ───────────────────────── 🧊 3D 보기 — host 안에 three.js 화면을 만든다 ─────────────────────────
+    // opts: { res(_pcbSheetToDxfLike 결과 — svg·geo·layers), bomOf(ref)→{code,desc,grp}|null, onPick(ref), side('top') }
+    // 위·아래 면 그림 = tracespace 실물(외곽 있는 거버) → 없으면 우리 도면에서 그 면 레이어만. 반환 { view(name), set(k,v), dispose }.
+    var _three3d = null;
+    var threeLib = function () {
+        var C = window.BOMPLACE_3D || {}, u3 = C.three || 'https://esm.sh/three@0.170.0', uo = C.orbit || 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+        if (!_three3d) _three3d = Promise.all([import(u3), import(uo)]).then(function (m) { return { THREE: m[0], Orbit: m[1].OrbitControls }; }, function (e) { _three3d = null; throw e; });
+        return _three3d;
+    };
+    var svgToCanvas = function (svg, maxPx) {
+        return new Promise(function (ok, no) {
+            var url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), im = new Image();
+            im.onload = function () {
+                var w = im.naturalWidth || 1000, h = im.naturalHeight || 1000, s = Math.min(1, maxPx / Math.max(w, h)) * Math.max(1, Math.min(2, maxPx / Math.max(w, h)));
+                var c = document.createElement('canvas'); c.width = Math.max(2, Math.round(w * s)); c.height = Math.max(2, Math.round(h * s));
+                c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c);
+            };
+            im.onerror = function () { URL.revokeObjectURL(url); no(new Error('svg')); };
+            im.src = url;
+        });
+    };
+    // 그 면 그림 + 그림이 덮는 도면 좌표 범위 [x0,y0,x1,y1], mirror(아랫면 tracespace 는 좌우가 뒤집혀 나온다)
+    var sideTexture = async function (res, side, real) {
+        if (real && real[side]) {
+            var vb = (/viewBox="([^"]+)"/.exec(real[side]) || [])[1];
+            if (vb) {
+                var v = vb.trim().split(/[\s,]+/).map(Number), k = (real.unit === 'in' ? 25.4 : 1) / 1000;
+                return { canvas: await svgToCanvas(real[side], 3000), box: [v[0] * k, v[1] * k, (v[0] + v[2]) * k, (v[1] + v[3]) * k], mirror: side === 'bottom' };
+            }
+        }
+        var css = '', s = side === 'top' ? 't' : 'b';
+        (res.layers || []).forEach(function (l, i) { if (l.side !== s && !/외곽|Outline|board|판/i.test(l.name)) css += 'g[data-l="' + i + '"]{display:none}'; });
+        var svg = res.svg.replace('/*LAYER-OFF*/', css).replace('<rect width="100%" height="100%" fill="#111"/>', '<rect width="100%" height="100%" fill="' + (P3().board || '#1d5a23') + '"/>');
+        var g = res.geo;
+        return { canvas: await svgToCanvas(svg, 3000), box: [g.minX, g.minY, g.minX + g.w, g.minY + g.h], mirror: false };
+    };
+    window._pcb3dMount = async function (host, opts) {
+        opts = opts || {};
+        var res = opts.res, M = res && res.pcb && res.pcb.model3d;
+        if (!M) throw new Error(_t('판 모양을 정하지 못했습니다(외곽·동박이 없습니다)', 'No board shape (no outline/copper)'));
+        var L = await threeLib(), T = L.THREE, cfg = P3(), th = cfg.thick || 1.6;
+        var real = null;
+        if (res.pcb.stack && window._pcbRealistic) { try { real = await window._pcbRealistic(res.pcb); real.unit = res.pcb.stackUnit || 'mm'; } catch (e) { real = null; } }
+        var b = M.bbox, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, span = Math.max(b[2] - b[0], b[3] - b[1], 1);
+        var W = host.clientWidth || 800, H = host.clientHeight || 500;
+        var renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(W, H); renderer.setClearColor(0x2b2b2b);
+        host.innerHTML = ''; host.style.position = 'relative'; host.appendChild(renderer.domElement);
+        var scene = new T.Scene(), camera = new T.PerspectiveCamera(35, W / H, span / 200, span * 50);
+        scene.add(new T.HemisphereLight(0xffffff, 0x444444, 2.2));
+        var dl = new T.DirectionalLight(0xffffff, 1.6); dl.position.set(span, -span, span * 2); scene.add(dl);
+        var dl2 = new T.DirectionalLight(0xffffff, 0.6); dl2.position.set(-span, span, -span); scene.add(dl2);
+        var root = new T.Group(); root.position.set(-cx, -cy, 0); scene.add(root);
+        // 판
+        var shp = new T.Shape(M.outline.map(function (q) { return new T.Vector2(q[0], q[1]); }));
+        var bg = new T.ExtrudeGeometry(shp, { depth: th, bevelEnabled: false, curveSegments: 4 }); bg.translate(0, 0, -th / 2);
+        root.add(new T.Mesh(bg, [new T.MeshStandardMaterial({ color: cfg.board || '#1d5a23', roughness: 0.8 }), new T.MeshStandardMaterial({ color: cfg.edge || '#c8b78a', roughness: 0.9 })]));
+        // 면 그림 — 판 모양 평면에 그림 좌표로 uv
+        var faces = {};
+        for (var si = 0; si < 2; si++) {
+            var side = si ? 'bottom' : 'top';
+            try {
+                var tx = await sideTexture(res, side, real), tex = new T.CanvasTexture(tx.canvas);
+                tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+                var fg = new T.ShapeGeometry(shp, 4), pos = fg.attributes.position, uv = new Float32Array(pos.count * 2), bx = tx.box;
+                for (var vi = 0; vi < pos.count; vi++) {
+                    var u = (pos.getX(vi) - bx[0]) / (bx[2] - bx[0]), v = (pos.getY(vi) - bx[1]) / (bx[3] - bx[1]);
+                    uv[vi * 2] = tx.mirror ? 1 - u : u; uv[vi * 2 + 1] = v;
+                }
+                fg.setAttribute('uv', new T.BufferAttribute(uv, 2));
+                var fm = new T.Mesh(fg, new T.MeshStandardMaterial({ map: tex, roughness: 0.7, side: si ? T.BackSide : T.FrontSide }));
+                fm.position.z = si ? -th / 2 - 0.01 : th / 2 + 0.01; root.add(fm); faces[side] = fm;
+            } catch (e) { /* 그림이 없으면 판 색만 */ }
+        }
+        // 부품 상자
+        var partsG = new T.Group(); root.add(partsG);
+        var meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), mats = {}, kinds = {};
+        M.parts.forEach(function (pt) {
+            var bom = opts.bomOf ? opts.bomOf(pt.ref) : null, k = window._pcb3dKindOf(pt, bom), h = k.h;
+            kinds[k.label] = (kinds[k.label] || 0) + 1;
+            var mat = mats[k.c] || (mats[k.c] = new T.MeshStandardMaterial({ color: k.c, roughness: 0.6, metalness: 0.05 }));
+            var m = new T.Mesh(geoBox, mat);
+            m.scale.set(pt.guess && k.w ? k.w : pt.w, pt.guess && k.d ? k.d : pt.d, h);   // 풋프린트로 크기를 모르면 종류 기본 크기 m.rotation.z = (pt.rot || 0) * Math.PI / 180;
+            m.position.set(pt.x, pt.y, pt.side === 'b' ? -th / 2 - h / 2 : th / 2 + h / 2);
+            m.userData = { part: pt, kind: k, bom: bom, mat: mat };
+            partsG.add(m); meshes.push(m);
+        });
+        var controls = new L.Orbit(camera, renderer.domElement); controls.enableDamping = false;
+        var fitView = function (name) {
+            var d = span * 1.6;
+            var dir = name === 'bottom' ? [0, 0, -1] : name === 'top' ? [0, 0, 1] : name === 'front' ? [0, -1, 0.35] : [0.6, -0.9, 0.9];
+            var n = Math.hypot(dir[0], dir[1], dir[2]);
+            camera.position.set(dir[0] / n * d, dir[1] / n * d, dir[2] / n * d);
+            camera.up.set(0, name === 'bottom' ? -1 : name === 'top' ? 1 : 0, name === 'top' || name === 'bottom' ? 0 : 1);
+            controls.target.set(0, 0, 0); controls.update(); draw();
+        };
+        var raf = 0, draw = function () { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; renderer.render(scene, camera); }); };
+        controls.addEventListener('change', draw);
+        // 이름표·고르기
+        var tip = document.createElement('div');
+        tip.style.cssText = 'position:absolute; pointer-events:none; background:rgba(0,0,0,.78); color:#fff; font-size:11.5px; padding:4px 7px; border-radius:6px; white-space:nowrap; display:none; z-index:2;';
+        host.appendChild(tip);
+        var ray = new T.Raycaster(), mv = new T.Vector2(), sel = null, hiMat = new T.MeshStandardMaterial({ color: '#2fb344', emissive: '#145c22' });
+        var hitAt = function (ev) {
+            var r = renderer.domElement.getBoundingClientRect(); mv.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1);
+            ray.setFromCamera(mv, camera); var hs = ray.intersectObjects(partsG.visible ? meshes : [], false); return hs[0] ? hs[0].object : null;
+        };
+        var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+        var down = null;
+        renderer.domElement.addEventListener('pointerdown', function (ev) { down = [ev.clientX, ev.clientY]; });
+        renderer.domElement.addEventListener('pointermove', function (ev) {
+            var o = hitAt(ev), r = host.getBoundingClientRect();
+            if (!o) { tip.style.display = 'none'; renderer.domElement.style.cursor = ''; return; }
+            var u = o.userData;
+            tip.innerHTML = '<b>' + esc(u.part.ref) + '</b> · ' + esc(u.kind.label) + (u.part.val ? ' · ' + esc(u.part.val) : '') + (u.bom ? '<br>' + esc(u.bom.code) + ' ' + esc(u.bom.desc) : '') + (u.part.foot ? '<br><span style="color:#bbb">' + esc(u.part.foot) + '</span>' : '');
+            tip.style.display = 'block'; tip.style.left = Math.min(r.width - 10, ev.clientX - r.left + 14) + 'px'; tip.style.top = (ev.clientY - r.top + 14) + 'px';
+            renderer.domElement.style.cursor = 'pointer';
+        });
+        renderer.domElement.addEventListener('pointerleave', function () { tip.style.display = 'none'; });
+        var select = function (ref) {
+            if (sel) sel.material = sel.userData.mat;
+            sel = null;
+            meshes.some(function (m) { if (m.userData.part.ref === ref) { sel = m; m.material = hiMat; return true; } return false; });
+            draw();
+            return !!sel;
+        };
+        renderer.domElement.addEventListener('click', function (ev) {
+            if (down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4) return;   // 돌리기 끝은 고르기 아님
+            var o = hitAt(ev); if (!o) return;
+            select(o.userData.part.ref);
+            if (opts.onPick) opts.onPick(o.userData.part.ref);
+        });
+        var ro = window.ResizeObserver ? new ResizeObserver(function () { var w2 = host.clientWidth, h2 = host.clientHeight; if (w2 > 10 && h2 > 10) { renderer.setSize(w2, h2); camera.aspect = w2 / h2; camera.updateProjectionMatrix(); draw(); } }) : null;
+        if (ro) ro.observe(host);
+        fitView(opts.side || 'iso');
+        return {
+            kinds: kinds, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, meshes: meshes,
+            view: fitView, select: select,
+            png: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
+            set: function (k, v) { if (k === 'parts') partsG.visible = !!v; if (k === 'faces') Object.keys(faces).forEach(function (s) { faces[s].visible = !!v; }); draw(); },
+            dispose: function () { if (ro) ro.disconnect(); controls.dispose(); renderer.dispose(); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); host.innerHTML = ''; }
+        };
     };
     addHeaderBtns();
     setTimeout(addHeaderBtns, 1500);   // js/50 가 구분 화면을 늦게 복제하는 경우

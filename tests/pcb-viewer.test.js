@@ -147,6 +147,20 @@ ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어�
     const sig = (ls) => { const P = ls[0].prims, Q = ls[1].prims; return [P[0].net === P[1].net, P[0].net !== P[2].net, P[2].net === P[3].net, P[3].net === P[4].net, Q[0].net === P[0].net].join(); };
     const v1 = mkL(); ctx._pcbConnectivity(v1); ctx.PCB_VIEWER.rasterFrom = 1; const v2 = mkL(); const rs = ctx._pcbConnectivity(v2); delete ctx.PCB_VIEWER.rasterFrom;
     ok(rs.raster && sig(v1) === 'true,true,true,true,true' && sig(v2) === sig(v1), '비트맵 연결 = 선 연결 (' + sig(v1) + ' / ' + sig(v2) + ')');
+    // 옛 Altium 좌표 파일(빈칸 맞춤·'Mid X' 머리·TB 칸·값마다 mm) — 실측 IGT
+    const oldPnp = ['Designator Footprint               Mid X         Mid Y         Ref X         Ref Y         Pad X         Pad Y TB      Rotation Comment', '',
+        'C288       CAPC2012X12-2N        180.8mm        52.1mm       180.8mm        52.1mm       180.8mm      53.075mm  T        270.00 CAP', 'R100       RESC1005X04-2N        180.1mm          46mm       180.1mm          46mm     179.525mm          46mm  B        360.00 RES'].join('\r\n');
+    const op2 = ctx._pcbParsePnp(oldPnp);
+    ok(op2.parts.C288 && op2.parts.C288.x === 180.8 && op2.parts.C288.side === 'top' && op2.parts.R100.side === 'bottom' && op2.parts.R100.y === 46 && op2.parts.R100.foot === 'RESC1005X04-2N', '옛 Altium 좌표 파일 ' + JSON.stringify(op2.parts.R100));
+    const g3 = await ctx._pcbSheetToDxfLike([{ name: 'board-F_Cu.gbr', u8: Buffer.from(F['board-F_Cu.gbr']) }, { name: 'board.gko', u8: Buffer.from(F['board.gko']) }, { name: 'Pick Place for X.txt', u8: Buffer.from(oldPnp) }]);
+    ok(g3.pcb.parts && Object.keys(g3.pcb.parts).length === 2, '옛 좌표 파일이 묶음에 들어감');
+    // 🧊 3D 모형 재료
+    const m3p = ctx._pcb3dModel(await ctx._pcbSheetToDxfLike([{ name: 'board.asc', u8: Buffer.from(F['board.asc']) }]));
+    const u1 = m3p.parts.find(p => p.ref === 'U1'), r1 = m3p.parts.find(p => p.ref === 'R1');
+    ok(m3p.outline.length === 4 && m3p.bbox[2] > 50 && u1 && Math.abs(u1.w - 5.334) < 0.01 && r1 && r1.side === 't', 'PADS 3D: 판 외곽 고리 + 데칼 크기 상자 ' + JSON.stringify(u1));
+    const m3g = ctx._pcb3dModel(g3);
+    ok(m3g.outline.length >= 4 && m3g.parts.find(p => p.ref === 'R100').side === 'b' && Math.abs(m3g.parts.find(p => p.ref === 'R100').w - 1) < 1e-9, '거버+좌표 3D: 아랫면 · 풋프린트 1005 = 1×0.5 mm');
+    ok(ctx._pcb3dKindOf({ ref: 'C288', foot: 'CAPC2012' }, null).label === '커패시터' && ctx._pcb3dKindOf({ ref: 'J3', foot: '' }, null).label === '커넥터' && ctx._pcb3dKindOf({ ref: 'X9', foot: '' }, { desc: 'ALUMINUM ELEC CAP 470uF', grp: '' }).h === 10, '높이 규칙: 풋프린트·부품 번호·BOM 내역');
     const nx = await ctx._pcbSheetToDxfLike(['board-F_Cu.gbr', 'board.gbl', 'board.gko', 'board.drl'].map(n => ({ name: n, u8: Buffer.from(F[n]) })));
     ok(!nx.layers.some(l => /추정|원점/.test(l.name)), '외곽 있는 거버는 그대로(추정·옮김 없음)');
     // 다른 CAD 이름 규칙(tracespace whats-that-gerber 표, MIT) — LAYER_KINDS 가 못 가린 것만
