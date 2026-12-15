@@ -2125,9 +2125,12 @@
         var R = (g && g.srcs || []).map(function (s) {
             var L = []; (s.gd || []).forEach(function (r) { if (!Array.isArray(r)) return; var t = String(r[(s.ci || {}).content] || ''), d = (/(20\d\d-\d\d-\d\d)/.exec(t) || [])[1] || '', m = (/\[핵심내용\]\s*([^\n]+)/.exec(t) || [])[1] || ''; if (d >= lim && /VINA|비나|베트남/i.test(m) && /생산|양산|NPI|E3|P\.?P\b/i.test(m)) L.push([d, m]); });
             L.sort(function (a, b) { return a[0] < b[0] ? 1 : -1; }); return { f: s.file, L: L };
-        }).filter(function (x) { return x.L.length; }).sort(function (a, b) { return b.L.length - a.L.length; });
+        });
+        var cm = {}; R.forEach(function (x) { var o1 = {}; x.L.forEach(function (y) { if (!o1[y[1]]) { o1[y[1]] = 1; cm[y[1]] = (cm[y[1]] || 0) + 1; } }); });
+        R.forEach(function (x) { x.L = x.L.filter(function (y) { return cm[y[1]] < 5; }); });      // 프로젝트 5개 이상에 똑같이 배분된 메일은 그 프로젝트 얘기가 아니다
+        R = R.filter(function (x) { return x.L.length; }).sort(function (a, b) { return b.L.length - a.L.length; });
         return '🏭 최근 90일 메일에 **VINA 생산** 이야기가 있는 진행 중 프로젝트: **' + R.length + '개**' + (R.length ? '\n\n| 프로젝트 | 메일 | 가장 최근 내용 |\n|---|---|---|\n' + R.slice(0, 20).map(function (x) { return '| ' + [x.f, x.L.length, x.L[0][0].slice(5) + ' ' + cut(x.L[0][1], 110)].map(cell).join(' | ') + ' |'; }).join('\n') : '')
-            + '\n\n앱 프로젝트에는 생산지를 적는 칸이 없어 메일 내용으로 찾은 것입니다. 양산 제품은 "Project list 에서 VINA 제품" 으로 물어 주세요.\n\n_(진행 중 프로젝트 ' + g.srcs.length + '개 — AI 호출 0회)_';
+            + '\n\n앱 프로젝트에는 생산지를 적는 칸이 없어 메일 내용으로 찾은 것입니다(프로젝트 5개 이상에 똑같이 배분된 공통 메일은 뺐습니다). 양산 제품은 "Project list 에서 VINA 제품" 으로 물어 주세요.\n\n_(진행 중 프로젝트 ' + g.srcs.length + '개 — AI 호출 0회)_';
     };
 
     function route(q) {
