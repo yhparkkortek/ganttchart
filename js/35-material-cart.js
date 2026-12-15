@@ -503,9 +503,18 @@
     };
 
     /** 🔍 오더(프로젝트 코드) 조회 — 기존 /sap-project-codes 재사용. 결과를 눌러 채운다. */
+    var _finding = false;
     window._mcFindOrder = async function () {
-        var box = document.getElementById('mc-order-results');
-        function put(h) { orderResultsHtml = h; if (box) box.innerHTML = h; }
+        if (_finding) return;      // 조회가 도는 중에 또 누르면 같은 SAP 창에서 두 조회가 부딪힌다
+        _finding = true;
+        try { await findOrder(); } finally { _finding = false; }
+    };
+    async function findOrder() {
+        function put(h) {
+            orderResultsHtml = h;
+            var box = document.getElementById('mc-order-results');   // 기다리는 동안 표가 다시 그려졌을 수 있다
+            if (box) box.innerHTML = h;
+        }
         var pattern = (document.getElementById('mc-aufnr') || {}).value || '';
         pattern = String(pattern).trim();
         if (!pattern) {
@@ -545,7 +554,7 @@
             put('<div style="font-size:11.5px; color:#a3281c; margin:-5px 0 9px;">⚠️ '
                 + esc(e && e.message ? e.message : e) + '</div>');
         }
-    };
+    }
     window._mcPickOrder = function (code) {
         var el = document.getElementById('mc-aufnr');
         if (el) { el.value = code; window._mcHdrChange(); }

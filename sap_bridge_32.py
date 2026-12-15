@@ -4722,56 +4722,47 @@ def fetch_project_codes(pattern, bwart=None, werks=None, max_results=120, rsdat=
         pattern = f'*{pattern}*'  # 사람이 "G26"만 말해도 부분일치로 찾아준다
 
     session = _get_sap_session()
-    _sap_close_stray_popups(session)
-    wnd = session.findById('wnd[0]')
 
-    session.findById('wnd[0]/tbar[0]/okcd').text = '/nMB21'
-    wnd.sendVKey(0)
-    _settle_tcode(session, 'MB21', 0.8)
-    wnd = session.findById('wnd[0]')
-
-    # 🐛 [2026-09-28 실사용 확인] MB21 초기화면의 필요일(RSDAT)/이동유형(BWART)/플랜트(WERKS)는
-    # 셋 다 필수인데 SAP이 직전 값을 기억하지 않아 비어 있었다("모든 필수 입력 필드에 값을
-    # 입력하십시오"). 조회는 아무것도 저장하지 않으므로 이 값들은 **검색도움말까지 가기 위한
-    # 통과용**일 뿐이다 — 이동유형은 **사용자가 알려준 951**을 기본으로 쓴다(2026-09-28).
-    # 처음엔 표준 SAP 관례대로 261(오더에 대한 출고)을 넣었다가 SAP이 "261에 대한 예약이
-    # 불가능합니다 (다른 이동유형을 선택하십시오)"로 거절한 것을 실사용에서 확인했다 — 이
-    # 시스템에서 예약 가능한 이동유형은 사내 설정을 따르므로 추측하지 말 것.
+    # MB21 초기화면의 필요일/이동유형/플랜트는 셋 다 필수이고 SAP 이 직전 값을 기억하지 않는다(2026-09-28 실사용).
+    # 조회는 저장하지 않으므로 검색도움말까지 가기 위한 **통과용** 값이다 — 이동유형 951 은 사용자가 알려준 값
+    # (표준 관례인 261 은 이 시스템이 거절했다. 추측하지 말 것).
     _PC_DEFAULT_BWART = '951'
-    _set_text_on_best_candidate(wnd, 'RM07M-RSDAT', str(rsdat or time.strftime('%Y%m%d')))
-    _set_text_on_best_candidate(wnd, 'RM07M-BWART', str(bwart or _PC_DEFAULT_BWART))
-    _set_text_on_best_candidate(wnd, 'RM07M-WERKS', str(werks or '1000'))
+    _AUFNR = 'wnd[0]/usr/subBLOCK:SAPLKACB:1002/ctxtCOBL-AUFNR'
 
-    try:
-        session.findById('wnd[0]/tbar[1]/btn[7]').press()  # 매크로와 동일 — 품목(계정지정) 화면으로
-    except Exception as e:
-        raise RuntimeError(f'MB21에서 다음 화면으로 넘어가지 못했습니다: {e}')
-    time.sleep(1.0)
-    wnd = session.findById('wnd[0]')
+    def _aufnr():
+        # ⚠️ 같은 이름의 **라벨**(lblCOBL-AUFNR)이 먼저 잡히면 F4 가 안 열린다 → 경로 먼저, 폴백도 입력칸만.
+        return _sap_field(session, _AUFNR, 'COBL-AUFNR')
 
-    # 상태표시줄에 필수입력 오류가 떠서 화면이 안 넘어갔을 수 있다 — 사유를 그대로 전달한다.
-    # ⚠️ `_find_by_id_substring`은 같은 이름의 **라벨**(lblCOBL-AUFNR)을 먼저 잡는다(CLAUDE.md의
-    #    알려진 함정) — 라벨에 setFocus()해도 F4가 안 열려서 "팝업이 뜨지 않았습니다"로 실패했다
-    #    (2026-09-28 실사용 확인). 반드시 입력칸(ctxt…)을 골라야 한다.
-    aufnr_field = None
-    for cand in _find_all_by_id_substring(wnd, 'COBL-AUFNR'):
+    def _open_item_screen():
+        """MB21 을 처음부터 열어 오더 칸이 있는 품목 화면까지 간다. (오더 칸 또는 None, 상태바, 화면)"""
+        _sap_close_stray_popups(session)
+        session.findById('wnd[0]/tbar[0]/okcd').text = '/nMB21'
+        session.findById('wnd[0]').sendVKey(0)
+        _settle_tcode(session, 'MB21', 0.8)
+        for f, v in (('RM07M-RSDAT', str(rsdat or time.strftime('%Y%m%d'))),
+                     ('RM07M-BWART', str(bwart or _PC_DEFAULT_BWART)), ('RM07M-WERKS', str(werks or '1000'))):
+            _sap_set_field(session, 'wnd[0]/usr/ctxt' + f, f, v)
         try:
-            if str(getattr(cand, 'Type', '')) in ('GuiCTextField', 'GuiTextField') and cand.Changeable:
-                aufnr_field = cand
-                break
-        except Exception:
-            continue
+            session.findById('wnd[0]/tbar[1]/btn[7]').press()  # 매크로와 동일 — 품목(계정지정) 화면으로
+        except Exception as e:
+            raise RuntimeError(f'MB21에서 다음 화면으로 넘어가지 못했습니다: {e}')
+        _settle(session, lambda: _sap_screen_no(session) == '521', 1.0)
+        # 안내·주의 메시지로 초기화면에 머문 것이면 사람처럼 Enter 로 한 번 넘긴다(오류는 넘기지 않는다)
+        if _sap_screen_no(session) == '500' and _sap_status_type(session) not in ('E', 'A'):
+            session.findById('wnd[0]').sendVKey(0)
+            _settle(session, lambda: _sap_screen_no(session) == '521', 1.0)
+        sbar = _sap_status_text(session)
+        return (_aufnr() if _sap_screen_no(session) != '500' else None), sbar, _sap_screen_info(session)
+
+    # 🔁 [2026-12-15 제보 "제어 (비모달) 검색 도움말을 초기화할 수 없습니다"] 화면이 도중에 흐트러지면
+    #    그대로 포기했다 → MB21 을 처음부터 한 번 더 연다(조회만 하므로 다시 열어도 바뀌는 것이 없다).
+    aufnr_field, sbar, scr = _open_item_screen()
     if aufnr_field is None:
-        sbar = ''
-        try:
-            sbar = (session.findById('wnd[0]/sbar').Text or '').strip()
-        except Exception:
-            pass
-        detail = f' [SAP 상태표시줄: "{sbar}"]' if sbar else ''
-        raise RuntimeError(
-            'MB21 화면에서 내부오더(COBL-AUFNR) 입력칸을 찾지 못했습니다.' + detail +
-            ' — 기준일자/이동유형/플랜트 같은 필수 항목이 비어 있어 다음 화면으로 넘어가지 못했을 수 있습니다'
-            ' (이동유형을 bwart 인자로 지정해보세요).')
+        time.sleep(0.8)
+        aufnr_field, sbar, scr = _open_item_screen()
+    if aufnr_field is None:
+        raise RuntimeError('프로젝트 코드 조회를 위한 MB21 품목 화면을 열지 못했습니다(두 번 시도).'
+                           + (f' [SAP 상태표시줄: "{sbar}"]' if sbar else '') + f' · 화면: {scr}')
 
     def _close_popups():
         for _ in range(3):
@@ -4789,14 +4780,7 @@ def fetch_project_codes(pattern, bwart=None, werks=None, max_results=120, rsdat=
         #    처음에 잡아둔 COM 참조가 무효가 된다(자동 폴백 2차 검색이 "서버에서 예외 오류"로
         #    실패했던 원인). SAP 자동화에서 화면 전환 뒤 참조 재사용은 항상 이런 식으로 깨진다.
         cur_wnd = session.findById('wnd[0]')
-        fld_aufnr = None
-        for cand in _find_all_by_id_substring(cur_wnd, 'COBL-AUFNR'):
-            try:
-                if str(getattr(cand, 'Type', '')) in ('GuiCTextField', 'GuiTextField') and cand.Changeable:
-                    fld_aufnr = cand
-                    break
-            except Exception:
-                continue
+        fld_aufnr = _aufnr()
         if fld_aufnr is None:
             raise RuntimeError('MB21 화면에서 내부오더(COBL-AUFNR) 입력칸을 찾지 못했습니다.')
         # 🐛 [2026-10-12 실사용 확인] 직전 조회 직후 **연속 호출**하면 F4 팝업이 3초 안에 안 떠서
@@ -4807,14 +4791,7 @@ def fetch_project_codes(pattern, bwart=None, werks=None, max_results=120, rsdat=
             try:
                 if attempt > 0:  # 재시도 — 화면이 다시 그려졌을 수 있어 필드를 새로 찾는다
                     cur_wnd = session.findById('wnd[0]')
-                    fld_aufnr = None
-                    for cand in _find_all_by_id_substring(cur_wnd, 'COBL-AUFNR'):
-                        try:
-                            if str(getattr(cand, 'Type', '')) in ('GuiCTextField', 'GuiTextField') and cand.Changeable:
-                                fld_aufnr = cand
-                                break
-                        except Exception:
-                            continue
+                    fld_aufnr = _aufnr()
                     if fld_aufnr is None:
                         raise RuntimeError('내부오더 입력칸을 다시 찾지 못했습니다.')
                 fld_aufnr.setFocus()
@@ -9144,6 +9121,52 @@ def fetch_production_orders(material=None, aufnr=None, date_from=None, date_to=N
     return {'ok': True, 'material': material, 'aufnr': aufnr, 'table': table, 'rowCount': row_count}
 
 
+# 🔒 [2026-12-15] SAP 창은 하나인데 요청마다 프로세스가 따로 떠서, 둘이 겹치면 서로 화면을 옮겼다
+#   (프로젝트 코드 조회가 "입력칸을 찾지 못했습니다" 로 끝나거나, 만들던 예약이 날아갔다) → 한 번에 하나만.
+#   화면을 옮기지 않고 읽기만 하는 진단(덤프)은 막힌 화면을 볼 때 쓰므로 기다리지 않는다.
+SAP_LOCK_POLICY = {
+    'name': 'Local\\kortek_sap_bridge', 'waitSec': 25,
+    'free': ('fetch_screen', 'dump_screen_tree', 'dump_windows_dialogs'),
+    'labels': {'create_reservation': 'MB21 예약 만들기', 'print_reservation_zmm019': '청구서 출력',
+               'fetch_project_codes': '프로젝트 코드 조회', 'fetch_bom': 'BOM 조회',
+               'fetch_zmm009_material_list': '자재 목록 조회', 'download_documents_batch': '문서 다운로드'},
+}
+
+
+def _sap_busy_file():
+    return os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'kortek_sap_busy.txt')
+
+
+def _sap_lock_acquire(action, wait_sec=None):
+    """(핸들, 오류문구). 앞 작업이 끝날 때까지 기다리고, 너무 길면 무엇이 돌고 있는지 말한다.
+    프로세스가 죽으면 Windows 가 잠금을 푼다(버려진 잠금도 얻은 것으로 본다)."""
+    if action in SAP_LOCK_POLICY['free']:
+        return None, ''
+    try:
+        import win32event
+        h = win32event.CreateMutex(None, False, SAP_LOCK_POLICY['name'])
+        w = SAP_LOCK_POLICY['waitSec'] if wait_sec is None else wait_sec
+        rc = win32event.WaitForSingleObject(h, int(w * 1000))
+    except Exception as e:
+        print(f'[SAP 잠금] 쓰지 못해 그냥 진행: {e}', file=sys.stderr)
+        return None, ''
+    if rc not in (0, 0x80):      # WAIT_OBJECT_0 / WAIT_ABANDONED
+        busy = ''
+        try:
+            with open(_sap_busy_file(), encoding='utf-8') as f:
+                busy = f.read().strip()
+        except Exception:
+            pass
+        what = SAP_LOCK_POLICY['labels'].get(busy, '다른 SAP 작업')
+        return None, f'SAP 이 지금 작업 중입니다({what}) — 끝난 뒤 다시 눌러 주세요.'
+    try:
+        with open(_sap_busy_file(), 'w', encoding='utf-8') as f:
+            f.write(action)
+    except Exception:
+        pass
+    return h, ''
+
+
 def main():
     try:
         import win32com.client  # noqa: F401  (설치 여부 확인용)
@@ -9152,6 +9175,10 @@ def main():
         return
     try:
         action = sys.argv[1] if len(sys.argv) > 1 else 'fetch_screen'
+        _lock, _lock_err = _sap_lock_acquire(action)     # 프로세스가 끝나면 저절로 풀린다
+        if _lock_err:
+            print(json.dumps({'ok': False, 'busy': True, 'error': _lock_err}, ensure_ascii=False))
+            return
         if action == 'ensure_login':
             # 🔑 "지금 테스트"/사전 점검용 — 이미 로그인돼 있으면 아무것도 안 하고, 꺼져 있거나 로그아웃이면 로그인한다.
             _AUTO_LOGIN_PERFORMED[0] = False
