@@ -718,7 +718,10 @@ window._aiCompactPrompt = function(prompt, maxChars, qHint) {
     }
     mid.sort(function(a, b) { return (b.sc - a.sc) || (a.len - b.len); });
     const keep = {}; let used = 0;
-    for (let k = 0; k < mid.length; k++) { const m = mid[k], ln = Math.min(m.len, 600); if (used + ln > budget) continue; keep[m.i] = 1; used += ln; }
+    // 질문이 가운데 있는 프롬프트(도구 루프 — 질문 뒤에 규칙이 이어진다)도 있다 — 질문 줄과 앞뒤 2줄은 늘 남긴다
+    const qs = String(qHint || '').trim().slice(0, 20);
+    if (qs) for (let i = hi; i < ti; i++) { if (lines[i].indexOf(qs) >= 0) { for (let j = Math.max(hi, i - 2); j <= Math.min(ti - 1, i + 2); j++) { if (!keep[j]) { keep[j] = 1; used += Math.min(lines[j].length + 1, 600); } } } }
+    for (let k = 0; k < mid.length; k++) { const m = mid[k], ln = Math.min(m.len, 600); if (keep[m.i] || used + ln > budget) continue; keep[m.i] = 1; used += ln; }
     const out = [note].concat(lines.slice(0, hi));
     let skipped = 0;
     for (let i = hi; i < ti; i++) { if (keep[i]) { if (skipped) { out.push('…'); skipped = 0; } out.push(lines[i].length > 600 ? lines[i].slice(0, 600) + '…' : lines[i]); } else skipped++; }
