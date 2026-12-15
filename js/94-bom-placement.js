@@ -925,7 +925,7 @@
         var off = layersOffOf(sh, G);
         // ↺ 기본 보기 = 처음 열었을 때(js/97·115 가 준 L.off). 저장된 layersOff 를 지우면 된다 (2026-12-15 사용자 요청)
         var defN = G.layers.filter(function (L) { return !L.off; }).length, isDef = G.layers.every(function (L) { return !!off[L.name] === !!L.off; });
-        var defTxt = sh.kind === 'pcb' ? _t('기준: 동박·실크·마스크·외곽·드릴만(드릴 도면·페이스트·조립도·아랫면 부품은 끔)', 'Basis: copper, silk, mask, outline, drill') : _t('기준: 파일을 저장할 때 CAD 에서 켜져 있던 레이어', 'Basis: layers that were on when saved in CAD');
+        var defTxt = sh.kind === 'pcb' ? _t('기준: 동박·실크·마스크·외곽·드릴만(드릴 도면·페이스트·조립도·아랫면 부품·윗면 아닌 동박 면은 끔)', 'Basis: copper, silk, mask, outline, drill') : _t('기준: 파일을 저장할 때 CAD 에서 켜져 있던 레이어', 'Basis: layers that were on when saved in CAD');
         var defTip = _t('처음 열었을 때의 레이어 상태로 되돌립니다. ', 'Back to the layers shown when first opened. ') + defTxt;
         return '<div id="bp-layers" style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); max-height:120px; overflow:auto; font-size:11.5px;">'
             + '<button data-bp-act="layer-all-on" style="' + BTN() + '">' + _esc(_t('전체 켜기', 'All on')) + '</button>'
@@ -967,7 +967,7 @@
         try {
             var r0 = await fetch(fileUrl({ folder: f.folder, name: f.name + PADS_VIEW_SUFFIX }) + '&_cb=' + Date.now(), { cache: 'no-store' });
             if (r0.ok) {
-                var t0 = await r0.text(), m = /^KORTEK_PADSVIEW size=(\d+)\r?\n/.exec(t0);
+                var t0 = await r0.text(), m = /^KORTEK_PADSVIEW v2 size=(\d+)\r?\n/.exec(t0);   // v2 = 동박 면 포함(옛 저장본은 다시 변환)
                 if (m && (!f.size || !+m[1] || +m[1] === +f.size)) return t0.slice(m[0].length);
             }
         } catch (e) { /* 저장본 없음 — 변환 */ }
@@ -977,7 +977,7 @@
             throw new Error((j && j.error) || (r.status === 404 ? _t('백엔드를 재시작해야 PADS 원본(.pcb)을 앱에서 볼 수 있습니다', 'Restart the backend to view PADS .pcb files') : 'HTTP ' + r.status));
         }
         var t = await r.text();
-        if (window._dgUploadBlob) window._dgUploadBlob(f.folder, f.name + PADS_VIEW_SUFFIX, new Blob(['KORTEK_PADSVIEW size=' + (f.size || 0) + '\n' + t], { type: 'text/plain' }), { forceOverwrite: true }).catch(function () { /* 다음에 다시 */ });
+        if (window._dgUploadBlob) window._dgUploadBlob(f.folder, f.name + PADS_VIEW_SUFFIX, new Blob(['KORTEK_PADSVIEW ' + (/\n\*POUR\*/.test(t) ? 'v2 ' : '') + 'size=' + (f.size || 0) + '\n' + t], { type: 'text/plain' }), { forceOverwrite: true }).catch(function () { /* 다음에 다시 */ });
         return t;
     };
     var pageOf = function (sh) { return ST.page[sh.id] || sh.page || 1; };

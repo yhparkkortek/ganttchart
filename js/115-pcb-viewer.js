@@ -29,6 +29,7 @@
     //    kinds: 위에서부터 처음 맞는 줄 — bom(BOM 내역·자재그룹 글) → foot(풋프린트·값) → ref(부품 번호 앞글자, 뒤에 숫자). h = 높이 mm.
     //    foot: 좌표 파일뿐이라 모양이 없을 때 풋프린트 이름에서 크기(w×d mm).
     window.PCB_3D = window.PCB_3D || {
+        paint: { pour: '#2a7233', cu: '#338a3e', pad: '#cfb069', via: '#b99a55', silk: '#f4f4f4' },   // 면 그림 색(PADS) — 마스크 덮인 동박·금도금 패드·실크
         thick: 1.6, board: '#1d5a23', edge: '#c8b78a',
         kinds: [
             { label: '전해 커패시터', bom: 'ELEC|ALUMINUM|ALUM\\b|E-?CAP', foot: 'CAPAE|ELEC|CP_ELEC|E-?CAP', ref: 'EC|CE|E', h: 10, c: '#3b5bdb', w: 8, d: 8 },
@@ -608,8 +609,17 @@
                     while (q < rr.length) {
                         var z = lines[rr[q]].trim().split(/\s+/);
                         if (!(z.length >= 4 && !isNaN(+z[0]) && !isNaN(+z[1]) && !isNaN(+z[2]))) break;
-                        run.push({ x: +z[0] * u, y: +z[1] * u, l: +z[2], w: (+z[3] || 0) * u, via: z.slice(5).filter(function (x) { return /VIA/i.test(x); })[0] });
+                        run.push({ x: +z[0] * u, y: +z[1] * u, l: +z[2], w: (+z[3] || 0) * u, via: z.slice(5).filter(function (x) { return /VIA/i.test(x); })[0], arc: (/^C?CW$/.exec(z[5] || '') || [''])[0] });
                         q++;
+                    }
+                    // CW·CCW 줄은 배선 점이 아니라 둥근 꺾임의 **원 중심** — 앞뒤 점 사이를 원호로 잇는다(실측 USB 차동선)
+                    for (var ri = run.length - 2; ri > 0; ri--) {
+                        var ac = run[ri]; if (!ac.arc) continue;
+                        var pa = run[ri - 1], pb = run[ri + 1], t0 = Math.atan2(pa.y - ac.y, pa.x - ac.x), t1 = Math.atan2(pb.y - ac.y, pb.x - ac.x), rr0 = Math.hypot(pa.x - ac.x, pa.y - ac.y), dt = t1 - t0, mid = [];
+                        if (ac.arc === 'CCW') { while (dt < 0) dt += Math.PI * 2; } else { while (dt > 0) dt -= Math.PI * 2; }
+                        var ns = Math.max(1, Math.ceil(Math.abs(dt) / 0.25));
+                        for (var ai = 1; ai < ns; ai++) mid.push({ x: ac.x + rr0 * Math.cos(t0 + dt * ai / ns), y: ac.y + rr0 * Math.sin(t0 + dt * ai / ns), l: pa.l, w: pa.w });
+                        run.splice.apply(run, [ri, 1].concat(mid));
                     }
                     run.forEach(function (a, s) {
                         if (a.via) L('via', '비아', 'Vias').prims.push({ t: 'flash', x: a.x, y: a.y, a: { t: 'C', p: [viaD(a.via, a.w)] }, net: net, hole: true });
@@ -621,6 +631,53 @@
                 }
                 q++;
             }
+        })();
+        // *POUR* — 동박 면(2026-12-15 사용자 요청). POUROUT = 사람이 그린 범위(+넷), HATOUT = 실제로 채워진 모양, VOIDOUT = 그 안의 빈 곳(주인 = HATOUT).
+        //   조각 머리 "POLY 줄수 원호수 폭 층" · 원호 줄 "중심x 중심y 시작각 벌어진각(1/10°)" 이 앞뒤 모서리 사이에 낀다.
+        //   PADTHERM·VIATHERM = 패드·비아와 면을 잇는 짧은 선(폭 0 인 것은 없는 선). 안 채워진 면은 범위만 선으로.
+        (function () {
+            var rr = range('POUR'), q = 0, outs = {}, hats = {}, order2 = [], filled = {}, empty = 0, therm = [];
+            while (q < rr.length) {
+                var m = /^(\S+)\s+([A-Z]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(\d+)\s+\d+\s+(\S+)(?:\s+(\S+))?/.exec(lines[rr[q]].trim());
+                if (!m || isPieceHead(m[1])) { q++; continue; }
+                var k = rr[q] + 1, bx = +m[3], by = +m[4], first = null;
+                for (var pc = 0; pc < +m[5] && k < lines.length; pc++) {
+                    var h = /^(POLY|CIRCLE|CIRCUT|SEG|CLOSED|OPEN)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)/.exec(lines[k].trim()); if (!h) break;
+                    var tot = +h[2] + +h[3], pts = [], cen = null;
+                    for (var c = 1; c <= tot && k + c < lines.length; c++) {
+                        var v = lines[k + c].trim().split(/\s+/).map(Number), x = (bx + v[0]) * u, y = (by + v[1]) * u;
+                        if (v.length >= 4) { cen = [x, y, v[3]]; continue; }
+                        if (cen && pts.length) {
+                            var pv = pts[pts.length - 1], a0 = Math.atan2(pv[1] - cen[1], pv[0] - cen[0]), r = Math.hypot(pv[0] - cen[0], pv[1] - cen[1]), da = cen[2] / 1800 * Math.PI, ns = Math.max(1, Math.ceil(Math.abs(da) / 0.35));
+                            for (var s = 1; s < ns; s++) pts.push([cen[0] + r * Math.cos(a0 + da * s / ns), cen[1] + r * Math.sin(a0 + da * s / ns)]);
+                        }
+                        cen = null; pts.push([x, y]);
+                    }
+                    k += tot + 1;
+                    if (/^CIR/.test(h[1]) && pts.length >= 2) {
+                        var A = pts[0], B = pts[1], ox = (A[0] + B[0]) / 2, oy = (A[1] + B[1]) / 2, rd = Math.hypot(B[0] - A[0], B[1] - A[1]) / 2; pts = [];
+                        for (var g = 0; g < 24; g++) pts.push([ox + rd * Math.cos(g / 12 * Math.PI), oy + rd * Math.sin(g / 12 * Math.PI)]);
+                    }
+                    if (/THERM$/.test(m[2])) { if (+h[4] > 0 && pts.length === 2) therm.push({ own: m[6], lev: h[5], pts: pts, w: +h[4] * u }); continue; }
+                    if (!first && pts.length > 2) first = { pts: pts, w: +h[4] * u, lev: h[5] };
+                }
+                if (first) {
+                    if (m[2] === 'POUROUT') outs[m[1]] = { net: m[7] || '', p: first };
+                    else if (m[2] === 'HATOUT') { hats[m[1]] = { own: m[6], p: first, holes: [] }; order2.push(m[1]); filled[m[6]] = 1; }
+                    else if (m[2] === 'VOIDOUT' && hats[m[6]]) hats[m[6]].holes.push(first.pts);
+                }
+                while (q < rr.length && rr[q] < k) q++;
+            }
+            var LP = function (lev) { return L('p' + lev, '레이어 ' + lev + ' 동박 면', 'Layer ' + lev + ' pour'); };
+            order2.forEach(function (n) {
+                var h = hats[n], net = (outs[h.own] || {}).net || '';
+                LP(h.p.lev).prims.push({ t: 'fill', pour: true, pts: h.p.pts, holes: h.holes, w: h.p.w, net: net });
+                h.p.pts.forEach(function (z) { ext(z[0], z[1], h.p.w / 2); });
+            });
+            therm.forEach(function (z) { LP(z.lev).prims.push({ t: 'path', pts: z.pts, w: z.w, net: (outs[z.own] || {}).net || '' }); });
+            Object.keys(outs).forEach(function (n) { if (filled[n]) return; empty++; var o = outs[n]; LP(o.p.lev).prims.push({ t: 'path', pts: o.p.pts.concat([o.p.pts[0]]), w: 0.1, net: o.net }); });
+            if (empty) skipped[_t('채우지 않고 저장된 동박 면(범위만 선으로) ' + empty, 'unflooded pours (outline only) ' + empty)] = 1;
+            order = order.filter(function (k2) { return /^p\d/.test(k2); }).sort().reverse().concat(order.filter(function (k2) { return !/^p\d/.test(k2); }));   // 맨 아래에 깐다
         })();
         // *PART* — 배치. 데칼을 놓아 외형·패드를 그린다
         var parts = {};
@@ -668,7 +725,7 @@
                 ext(c[0], c[1], sz);
             });
         });
-        ['VIA', 'POUR', 'MISC'].forEach(function (s) { if (secs[s] && s !== 'VIA') skipped[s] = 1; });
+        ['MISC'].forEach(function (s) { if (secs[s] && s !== 'VIA') skipped[s] = 1; });
         if (!order.length) throw new Error(_t('PADS 파일에서 그릴 것을 못 찾았습니다', 'Nothing drawable found in the PADS file'));
         var pk = Object.keys(parts).length;
         return { logic: logic, layers: order.map(function (k) { return layers[k]; }), bbox: [minX, minY, maxX, maxY], skipped: skipped,
@@ -904,6 +961,10 @@
             var d = p.pts.map(function (q, j) { return (j ? 'L' : 'M') + f4(q[0]) + ' ' + f4(Y(q[1])); }).join('');
             return '<path' + cl + ' d="' + d + '" fill="none" stroke-width="' + f4(Math.max(p.w, 0.02)) + '" stroke-linecap="' + (p.sq ? 'square' : 'round') + '" stroke-linejoin="round"/>';
         }
+        if (p.pour) {   // 동박 면 — 빈 곳(holes)을 뚫고, 선 폭만큼 바깥으로(PADS 는 채움 선의 가운데를 적는다)
+            var ring = function (r) { return r.map(function (q, j) { return (j ? 'L' : 'M') + f4(q[0]) + ' ' + f4(Y(q[1])); }).join('') + 'Z'; };
+            return '<path' + cl + ' data-pour="1" fill-rule="evenodd" d="' + ring(p.pts) + (p.holes || []).map(ring).join('') + '" stroke-width="' + f4(p.w || 0) + '" stroke-linejoin="round"/>';
+        }
         if (p.t === 'fill') return '<path' + cl + ' d="' + p.pts.map(function (q, j) { return (j ? 'L' : 'M') + f4(q[0]) + ' ' + f4(Y(q[1])); }).join('') + 'Z" stroke="none"/>';
         if (p.t === 'flash') {
             var a = p.a, x = p.x, y = Y(p.y);
@@ -1021,7 +1082,7 @@
         layers.forEach(function (l, li) { l.prims.forEach(function (p) { if (p.net || p.ref) info.hits.push({ p: p, l: l.name, li: li }); }); });
         return { svg: svg, n: n, skipped: {}, w: W, h: H, geo: { minX: minX, minY: minY, w: w, h: h, units: 'mm' },
             snap: new Float64Array(snapA), snapL: new Uint16Array(snapLA), circles: circles, closed: closed,
-            layers: layers.map(function (l) { return { name: l.name, n: l.prims.length, color: l.color, off: !!l.off, side: l.side || '', minor: !!l.minor }; }), texts: texts, pcb: info };
+            layers: layers.map(function (l) { return { name: l.name, n: l.prims.length, color: l.color, off: !!l.off, side: l.side || '', role: l.role || '', minor: !!l.minor }; }), texts: texts, pcb: info };
     };
     window._pcbBuildDxfLike = buildDxfLike;
 
@@ -1111,11 +1172,11 @@
             var pr = window._pcbParsePads(other.text);
             var COL = { board: '#f2f2f2', text: '#e0e0e0', via: '#c9a227', rft: '#f5f5f5', rfb: '#d0c060', olt: '#f5f5f5', olb: '#d0c060', pdt: '#d9534f', pdb: '#4a7fd6' };
             var ls = pr.layers.map(function (L, li) {
-                var col = COL[L.key] || (/^l\d/.test(L.key) ? PALETTE[(+L.key.slice(1) - 1 + 8) % PALETTE.length] : '#9aa0a6');
-                var lnN = /^l(\d+)$/.exec(L.key), lmax = 0; pr.layers.forEach(function (x) { var m2 = /^l(\d+)$/.exec(x.key); if (m2) lmax = Math.max(lmax, +m2[1]); });
+                var col = COL[L.key] || (/^[lp]\d/.test(L.key) ? PALETTE[(+L.key.slice(1) - 1 + 8) % PALETTE.length] : '#9aa0a6');
+                var lnN = /^[lp](\d+)$/.exec(L.key), lmax = 0; pr.layers.forEach(function (x) { var m2 = /^[lp](\d+)$/.exec(x.key); if (m2 && +m2[1] < 20) lmax = Math.max(lmax, +m2[1]); });
                 var dl = PADS_LAYERS[(/^d(\d+)$/.exec(L.key) || [])[1]];
                 var side = dl ? dl[2] : /t$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 't' : /b$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 'b' : lnN ? (+lnN[1] === 1 ? 't' : +lnN[1] === lmax && lmax > 1 ? 'b' : '') : '';
-                return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, op: /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: /^d(20|24|27|30)$/.test(L.key) || L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
+                return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, role: /^p\d/.test(L.key) ? 'pour' : /^l\d/.test(L.key) ? 'cu' : /^pd/.test(L.key) ? 'pad' : L.key === 'via' ? 'via' : /^d(26|29)$|^rf|^ol/.test(L.key) ? 'silk' : '', op: /^p\d/.test(L.key) ? 0.4 : /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: /^d(20|24|27|30)$/.test(L.key) || /^p(?!1$)\d+$/.test(L.key) || L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
             });
             var bL = padsBoard(pr);
             var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, nets: pr.nets, board: bL ? primsBox(bL.prims) : null, outlinePrims: bL ? bL.prims : null });
@@ -1228,7 +1289,7 @@
             if (off && off[h.li]) return;
             var p = h.p, d = 1e18;
             if (p.t === 'path') { for (var i = 0; i + 1 < p.pts.length; i++) d = Math.min(d, segDist(x, y, x, y, p.pts[i][0], p.pts[i][1], p.pts[i + 1][0], p.pts[i + 1][1]) - (p.w || 0) / 2); }
-            else if (p.t === 'fill') d = inPoly(x, y, p.pts) ? 0 : 1e18;
+            else if (p.t === 'fill') d = inPoly(x, y, p.pts) && !(p.holes || []).some(function (h2) { return inPoly(x, y, h2); }) ? 0 : 1e18;
             else if (p.t === 'flash') {
                 var r = 0.3;
                 if (p.a.t === 'M') (p.a._sh || []).forEach(function (s) { s.pts.forEach(function (q) { r = Math.max(r, Math.hypot(q[0], q[1])); }); });
@@ -1238,7 +1299,7 @@
             else if (p.t === 'mark' || p.t === 'text') d = Math.hypot(x - p.x, y - p.y) - 0.8;
             if (d > tol) return;
             // 패드·배선(넷) 을 외형·글자(부품) 보다 먼저 — 같은 거리면 넷
-            var score = d - (p.net ? tol * 0.5 : 0) - (p.pin ? tol * 0.3 : 0);
+            var score = d - (p.net ? tol * 0.5 : 0) - (p.pin ? tol * 0.3 : 0) + (p.pour ? tol * 3 : 0);   // 동박 면은 마지막 — 그 위의 배선·패드·부품이 먼저
             if (!best || score < best.score) best = { score: score, net: p.net || '', ref: p.ref || '', pin: p.pin || '', layer: h.l };
         });
         return best;
@@ -1252,7 +1313,7 @@
         (sel.refs || []).forEach(function (r) { q.push('[data-r="' + cssEsc(r) + '"]'); });
         var on = q.join(',');
         return 'g[data-l] *{opacity:.22}' + on + '{opacity:1 !important}'
-            + q.map(function (s) { return s + '[fill="none"]{stroke:#fff !important}' + s + '[stroke="none"]{fill:#fff !important}' + 'text' + s + '{fill:#fff !important}'; }).join('');
+            + q.map(function (s) { return s + '[data-pour]{fill:#fff !important; stroke:#fff !important; opacity:.35 !important}' + s + '[fill="none"]{stroke:#fff !important}' + s + '[stroke="none"]{fill:#fff !important}' + 'text' + s + '{fill:#fff !important}'; }).join('');
     };
 
     // ───────────────────────── PARTS 입구 — js/94 부품배치(도면뷰어)로 ─────────────────────────
@@ -1335,7 +1396,8 @@
             }
         }
         var css = '', s = side === 'top' ? 't' : 'b';
-        (res.layers || []).forEach(function (l, i) { if (l.side !== s && !/외곽|Outline|board|판/i.test(l.name)) css += 'g[data-l="' + i + '"]{display:none}'; });
+        (res.layers || []).forEach(function (l, i) { if (l.side !== s && l.role !== 'via' && !/외곽|Outline|board|판/i.test(l.name)) css += 'g[data-l="' + i + '"]{display:none}';
+            else if (P3().paint && P3().paint[l.role]) css += 'g[data-l="' + i + '"]{opacity:1;fill:' + P3().paint[l.role] + ';stroke:' + P3().paint[l.role] + '}'; });
         var svg = res.svg.replace('/*LAYER-OFF*/', css).replace('<rect width="100%" height="100%" fill="#111"/>', '<rect width="100%" height="100%" fill="' + (P3().board || '#1d5a23') + '"/>');
         var g = res.geo;
         return { canvas: await svgToCanvas(svg, 3000), box: [g.minX, g.minY, g.minX + g.w, g.minY + g.h], mirror: false };

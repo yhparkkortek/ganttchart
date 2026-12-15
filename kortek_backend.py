@@ -10218,7 +10218,9 @@ def _pads_to_asc(fp):
         if f.read(6) == b'!PADS-':
             return fp, '', ''           # 확장자만 .pcb 인 ASCII
     st = os.stat(fp)
-    key = hashlib.sha1(f'{os.path.abspath(fp)}|{st.st_size}|{int(st.st_mtime)}'.encode('utf-8')).hexdigest()[:20]
+    script = os.path.join(BASE_DIR, 'pads_to_asc.py')
+    ver = int(os.path.getmtime(script)) if os.path.isfile(script) else 0      # 변환기가 바뀌면(내보내는 구역 등) 옛 결과를 안 쓴다
+    key = hashlib.sha1(f'{os.path.abspath(fp)}|{st.st_size}|{int(st.st_mtime)}|{ver}'.encode('utf-8')).hexdigest()[:20]
     os.makedirs(_PADS_ASC_DIR, exist_ok=True)
     out = os.path.join(_PADS_ASC_DIR, key + '.asc')
     with _PADS_ASC_LOCK:
@@ -10230,7 +10232,6 @@ def _pads_to_asc(fp):
         try:
             src, dst = os.path.join(work, 'board.pcb'), os.path.join(work, 'board.asc')
             shutil.copyfile(fp, src)
-            script = os.path.join(BASE_DIR, 'pads_to_asc.py')
             if not os.path.isfile(script):
                 return None, 'no_script', 'pads_to_asc.py 가 없습니다 — 앱 업데이트를 받아 주세요.'
             try:

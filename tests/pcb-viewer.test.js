@@ -176,6 +176,20 @@ ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어�
     const vm3 = ctx._pcb3dModel(await ctx._pcbSheetToDxfLike([{ name: 'v.asc', u8: Buffer.from(vx) }]));
     ok(Math.abs(vm3.bbox[2] - vm3.bbox[0] - 100) < 0.5, 'BOARD(250×250 틀) 대신 부품을 감싸는 100×50 선이 판 ' + JSON.stringify(vm3.bbox));
     ok(ctx._pcb3dKindOf({ ref: 'M12', pins: 1 }, null).h < 0.1, '핀 하나 = 시험점·구멍(납작하게)');
+    // 동박 면(POUR) — 채워진 모양·빈 곳·열 분리 선·안 채운 면, 원호 배선(CW 줄 = 원 중심)
+    const pv = ctx._pcbParsePads(['!PADS-POWERPCB-V10.0-METRIC! X', '*ROUTE*', '*SIGNAL* USB 0 0', 'A.1 B.1', '0 -20 1 0.2 1280', '10 -20 1 0.2 256', '10 -25 1 0.2 5632 CW', '15 -25 1 0.2 256', '15 -40 65 0.2 768', '',
+        '*POUR*       POUR ITEMS', 'P1 POUROUT 0 0 1 32 P1 GND', 'POLY 5 0 0.2 1', '0 0', '50 0', '50 30', '0 30', '0 0', '', 'H1 HATOUT 0 0 1 0 P1', 'POLY 6 1 0.2 1', '0 0', '50 0', '50 25', '45 25 0 900', '45 30', '0 30', '0 0', '',
+        'V1 VOIDOUT 0 0 1 128 H1', 'CIRCLE 2 0 0.2 1', '8 10', '12 10', '', 'T1 PADTHERM 10 10 2 0 P1 0 0', 'SEG 2 0 0.3 1', '0 1', '0 3', 'SEG 2 0 0 1', '0 0', '0 0', '', 'P2 POUROUT 0 0 1 32 P2 V5', 'POLY 5 0 0.2 2', '0 0', '9 0', '9 9', '0 9', '0 0', '', '*END*'].join('\n'));
+    const pl1 = pv.layers.find(l => l.key === 'p1').prims, pf = pl1.find(p => p.pour);
+    ok(pf && pf.net === 'GND' && pf.holes.length === 1 && pf.pts.some(q => Math.hypot(q[0] - 45, q[1] - 25) < 5.01 && q[0] > 46 && q[1] > 26), '동박 면: 넷 · 빈 곳 1 · 둥근 모서리');
+    ok(pl1.filter(p => !p.pour).length === 1 && pl1.find(p => !p.pour).w === 0.3, '열 분리 선은 폭 있는 것만');
+    ok(pv.layers.find(l => l.key === 'p2').prims.length === 1 && !pv.layers.find(l => l.key === 'p2').prims[0].pour && Object.keys(pv.skipped).some(k => /채우지 않고/.test(k)), '안 채운 면 = 범위 선 + 알림');
+    const tr = pv.layers.find(l => l.key === 'l1').prims.flatMap(p => p.pts);
+    ok(!tr.some(q => Math.hypot(q[0] - 10, q[1] + 25) < 1) && tr.some(q => Math.hypot(q[0] - 13.5, q[1] + 21.5) < 0.8), '원호 배선: 중심을 지나지 않고 둥글게');
+    const ps = await ctx._pcbSheetToDxfLike([{ name: 'p.asc', u8: Buffer.from(F['board.asc'].replace(/\*END\*[^]*$/, '') + '\n*POUR*\nP1 POUROUT 0 0 1 32 P1 GND\nPOLY 5 0 10 1\n0 0\n2000 0\n2000 1000\n0 1000\n0 0\nH1 HATOUT 0 0 1 0 P1\nPOLY 5 0 10 1\n0 0\n2000 0\n2000 1000\n0 1000\n0 0\n*END*') }]);
+    ok(ps.layers[0].role === 'pour' && !ps.layers[0].off && /data-pour="1"/.test(ps.svg), '면은 맨 아래 레이어 · 윗면은 기본 켬');
+    const pk = ctx._pcbPick(ps.pcb, 12.7, 12.7, 0.5), pk2 = ctx._pcbPick(ps.pcb, 45, 3, 0.5);
+    ok(pk && pk.ref === 'U1' || pk && pk.net !== 'GND' || pk && pk.pin, '면 위의 패드·부품이 먼저 골라진다 ' + JSON.stringify(pk)); ok(pk2 && pk2.net === 'GND', '빈 자리의 면을 누르면 그 넷 ' + JSON.stringify(pk2));
     const nx = await ctx._pcbSheetToDxfLike(['board-F_Cu.gbr', 'board.gbl', 'board.gko', 'board.drl'].map(n => ({ name: n, u8: Buffer.from(F[n]) })));
     ok(!nx.layers.some(l => /추정|원점/.test(l.name)), '외곽 있는 거버는 그대로(추정·옮김 없음)');
     // 다른 CAD 이름 규칙(tracespace whats-that-gerber 표, MIT) — LAYER_KINDS 가 못 가린 것만

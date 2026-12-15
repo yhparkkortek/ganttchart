@@ -12,9 +12,9 @@
 import json, os, subprocess, sys, threading, time
 
 TIMEOUT = 150
-# 그림에 쓰는 구역만: PCB 1 · TEXT 4 · LINES 8 · VIAS 32 · DECALS 64 · PARTTYPES 128 · PARTS 256 · CONNECTIONS 1024 · ROUTES 2048
+# 그림에 쓰는 구역만: PCB 1 · TEXT 4 · LINES 8 · VIAS 32 · DECALS 64 · PARTTYPES 128 · PARTS 256 · CONNECTIONS 1024 · ROUTES 2048 · POUR 65536
 # (전 구역(-1)이면 규칙·기타 구역을 쓰다 멈추는 일이 잦았다 — 실측 4번 중 2번)
-SECTIONS = 1 | 4 | 8 | 32 | 64 | 128 | 256 | 1024 | 2048
+SECTIONS = 1 | 4 | 8 | 32 | 64 | 128 | 256 | 1024 | 2048 | 65536
 
 
 def pids():
@@ -86,7 +86,20 @@ def main():
         app.OpenDocument(src)
         doc = app.ActiveDocument
         doc.ExportASCII(dst, SECTIONS, 0, 0)      # 지금 버전 · 속성 펼치지 않음
-        time.sleep(3)                       # 다 썼으면 감시 쪽이 여기서 끝낸다
+        # 호출이 돌아와도 마지막 조각은 PADS 를 닫아야 파일에 적히는 일이 있다(실측) → 먼저 닫고 확인
+        try:
+            doc.Saved = True
+            app.Quit()
+        except Exception:
+            pass
+        doc = app = None
+        for _ in range(40):
+            if finished():
+                break
+            time.sleep(0.5)
+        if finished():
+            time.sleep(3)                   # 감시 쪽이 성공을 알리고 끝낸다
+            return 0
         done(ok=False, code='export', error='PADS 가 ASCII 를 다 만들지 못했습니다.', version=ver)
         return 5
     except Exception as e:
