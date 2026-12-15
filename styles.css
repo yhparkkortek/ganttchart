@@ -1178,6 +1178,14 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
     max-height: none !important;
 }
 
+/* 🔔 알람 화면은 간트 알람 → 업무 알람 차례로(2026-12-15 사용자 "하단 배치 말고 순차적으로") — 표는 내용만큼, 길면 줄어들어 안에서 스크롤 */
+#alarm-table-scroll { flex: 0 1 auto !important; min-height: 80px; }
+.alarm-sec-head { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--ui-head-tint, #eef6f7);
+    border-bottom: 1px solid var(--ui-cell-line, #cfe3e5); font-size: 12.5px; font-weight: bold; color: var(--modal-hdr-text, #00707d); }
+.alarm-rule-box { flex-shrink: 0; margin-top: 12px; background: #fff; border-top: 1px solid var(--ui-cell-line, #cfe3e5); border-bottom: 1px solid var(--ui-cell-line, #cfe3e5); }
+.alarm-sw { height: 20px; min-height: 20px !important; padding: 0 10px; border-radius: 10px; border: 1px solid #c5cbd1; background: #fff; color: #888; font-family: inherit; font-size: 11px; cursor: pointer; }
+.alarm-sw.on { border-color: #2f9e44; color: #2f7a2f; font-weight: bold; }
+
 /* 5. 변경 이력 박스: 접혀 있을 때 아래 고정, 펼쳐도 스크롤 올라가지 않도록 */
 #addr-history-box,
 #bs-history-box { flex-shrink: 0; }

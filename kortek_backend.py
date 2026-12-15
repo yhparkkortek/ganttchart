@@ -229,6 +229,14 @@ def load_notify_switch() -> dict:
 def notice_mail_on() -> bool:
     return load_notify_switch().get('notice') is True
 
+# 🔔 [2026-12-15 사용자 지적 "업무 알람이 ON/OFF 스위치에 안 걸림"] 예약 규칙은 종류마다 제 스위치를 따른다(모두 기본 OFF)
+NOTIFY_SWITCH_KEYS = ('gantt', 'task', 'notice')   # 간트 알람(type alarm) · 업무 알람(personal) · 공지 메일
+
+def rule_switch_key(rule: dict) -> str:
+    if rule.get('type') == 'alarm':
+        return 'gantt'
+    return 'task' if rule.get('personal') else 'notice'
+
 def save_notify_switch(d: dict):
     with open(NOTIFY_SWITCH_FILE, 'w', encoding='utf-8') as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
@@ -2741,19 +2749,24 @@ def schedule_api():
 
 @app.route('/schedule/switch', methods=['GET', 'POST'])
 def schedule_switch_api():
-    """📢 공지 메일 전체 ON/OFF — GET 은 지금 값, POST {notice: bool} 은 바꾼다."""
+    """🔔 예약 규칙 스위치(간트 알람·업무 알람·공지 메일) — GET 은 지금 값, POST {gantt|task|notice: bool} 은 바꾼다."""
     if request.method == 'POST':
         body = request.json or {}
-        if 'notice' not in body:
-            return jsonify({'ok': False, 'error': 'notice 값이 필요합니다'}), 400
+        keys = [k for k in NOTIFY_SWITCH_KEYS if k in body]
+        if not keys:
+            return jsonify({'ok': False, 'error': 'gantt·task·notice 중 하나가 필요합니다'}), 400
         d = load_notify_switch()
-        d['notice'] = bool(body.get('notice'))
+        for k in keys:
+            d[k] = bool(body.get(k))
         d['changedAt'] = datetime.now(KST).isoformat()
         try:
             save_notify_switch(d)
         except Exception as e:
             return jsonify({'ok': False, 'error': f'저장 실패: {e}'}), 500
-    return jsonify({'ok': True, 'notice': notice_mail_on()})
+    d = load_notify_switch()
+    out = {k: d.get(k) is True for k in NOTIFY_SWITCH_KEYS}
+    out.update(ok=True, ganttSet='gantt' in d)   # 간트 값이 아직 없으면 화면이 제 스위치를 올려 맞춘다
+    return jsonify(out)
 
 
 @app.route('/schedule/<rule_id>', methods=['DELETE'])
@@ -3496,12 +3509,12 @@ def _scheduler_tick():
 
     fired_any = False
     fired, errors, active_today = [], [], 0
-    notice_on = notice_mail_on()
+    switches = load_notify_switch()
     for rule in rules_snapshot:
         if not rule.get('enabled', True):
             continue
-        if not notice_on and rule.get('type') != 'alarm' and not rule.get('personal'):
-            continue  # 📢 공지 메일 OFF — 공지 규칙만 건너뛴다(핀셋 알람·나에게 가는 업무 알람은 그대로)
+        if switches.get(rule_switch_key(rule)) is not True:
+            continue  # 🔔 그 종류의 스위치가 OFF — 보내지 않고 발송 표시도 안 한다
         try:
             if not _rule_active_today(rule, today):
                 continue

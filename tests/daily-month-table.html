@@ -150,11 +150,11 @@ f.onload = async function () {
     chk(!W._dailyFilter.who && whos().length === 3, '명단에 없는 사람이면 전체 — ' + whos());
 
     // ⏰ 손으로 적은 업무의 알람 = 공지 등록 창을 채워 연다
-    var posted = [], keepFetch = W.fetch, rules = [];
+    var posted = [], keepFetch = W.fetch, rules = [], sw = { notice: false, gantt: false, task: false }, swPosts = [];
     W.fetch = function (u, o) {
       u = String(u);
       var json = function (x) { return Promise.resolve(new W.Response(JSON.stringify(x), { status: 200, headers: { 'Content-Type': 'application/json' } })); };
-      if (/\/schedule\/switch/.test(u)) return json({ ok: true, notice: false });
+      if (/\/schedule\/switch/.test(u)) { if (o && o.method === 'POST') { Object.assign(sw, JSON.parse(o.body)); swPosts.push(JSON.parse(o.body)); } return json(Object.assign({ ok: true, ganttSet: true }, sw)); }
       if (/\/schedule$/.test(u)) { if (o && o.method === 'POST') { var b = JSON.parse(o.body); posted.push(b); b.id = b.id || 'r1'; rules = [b]; return json({ ok: true, id: b.id, personal: true }); } return json({ ok: true, rules: rules }); }
       if (/\/health/.test(u)) return json({ ok: true });
       return keepFetch.apply(this, arguments);
@@ -187,7 +187,8 @@ f.onload = async function () {
     W.switchTab('alarm'); await sleep(900);
     var trs = function (id) { return [].slice.call(D.querySelectorAll('#' + id + ' tr')).map(function (r) { return r.textContent.replace(/\s+/g, ' ').trim(); }); };
     var box = D.getElementById('task-alarm-box');
-    chk(box.getClientRects().length > 0 && trs('task-alarm-table-body').length === 2 && /규칙 p1/.test(trs('task-alarm-table-body')[0]) && /규칙 a1/.test(trs('task-alarm-table-body')[1]) && /2/.test(D.getElementById('task-alarm-label').textContent), '알람 화면에 업무 알람 2건 — ' + trs('task-alarm-table-body').join(' / ').slice(0, 80));
+    var gbox = D.getElementById('gantt-rule-box');
+    chk(box.getClientRects().length > 0 && trs('task-alarm-table-body').length === 1 && /규칙 p1/.test(trs('task-alarm-table-body')[0]) && /규칙 a1/.test(gbox.textContent) && !/규칙 a1/.test(box.textContent), '업무 알람 칸엔 손으로 건 것만, 간트 반복 예약은 따로 — ' + trs('task-alarm-table-body').join(' / ').slice(0, 80));
     var br = box.getBoundingClientRect();
     chk(br.top > 0 && br.top < W.innerHeight - 60, '화면 안에 보임 — top ' + Math.round(br.top) + ' / ' + W.innerHeight);
     chk(trs('schedule-rule-table-body').length === 1 && /규칙 n1/.test(trs('schedule-rule-table-body')[0]) && /공지/.test(trs('schedule-rule-table-body')[0]), '공지 화면 규칙엔 공지만 — ' + trs('schedule-rule-table-body').join(' / ').slice(0, 80));
@@ -198,7 +199,26 @@ f.onload = async function () {
     posted.length = 0; await W._nmSaveRecurRule(); await sleep(500); W._nmPersistRecipientMode = kr;
     chk(posted.length === 1 && posted[0].type === 'alarm' && posted[0].driveFileId === 'f' && posted[0].rowIdx === 3 && posted[0].title === '고친 제목', '간트 업무 알람을 고쳐도 종류·업무 연결 유지 — ' + JSON.stringify(posted[0] || {}).slice(0, 120));
     rules = [rule('n1')]; await W.loadScheduleRulesFromBackend(); await sleep(200);
-    chk(box.style.display === 'none' && !D.getElementById('alarm-table-scroll').style.getPropertyValue('--task-alarm-h').replace('0px', ''), '업무 알람이 없으면 상자 숨김');
+    chk(box.style.display !== 'none' && /업무 알람이 없습니다/.test(box.textContent) && D.getElementById('gantt-rule-box').style.display === 'none', '업무 알람이 없으면 안내만, 반복 예약 상자는 숨김');
+    // 순서: 간트 알람 머리 → 표 → 간트 반복 예약 → 업무 알람, 표 바로 아래에 붙는다
+    rules = [rule('p1', { personal: true }), rule('a1', { type: 'alarm' })]; await W.loadScheduleRulesFromBackend(); await sleep(300);
+    var top = function (id) { return Math.round(D.getElementById(id).getBoundingClientRect().top); }, bot = function (id) { return Math.round(D.getElementById(id).getBoundingClientRect().bottom); };
+    chk(top('gantt-alarm-label') < top('alarm-table-scroll') && top('alarm-table-scroll') < top('gantt-rule-box') && top('gantt-rule-box') < top('task-alarm-box') && top('gantt-rule-box') - bot('alarm-table-scroll') <= 20, '간트 알람 → 반복 예약 → 업무 알람 순서, 표 바로 아래 — ' + [top('gantt-alarm-label'), top('alarm-table-scroll'), bot('alarm-table-scroll'), top('gantt-rule-box'), top('task-alarm-box')].join(' '));
+    chk(/간트 알람/.test(D.getElementById('gantt-alarm-label').textContent) && /반복 예약 1/.test(D.getElementById('gantt-rule-box').textContent) && /업무 알람 1/.test(D.getElementById('task-alarm-label').textContent), '구역 이름 — 간트 알람 / 업무 알람');
+    if (/shot=alarm/.test(location.search)) {   // 화면 캡처용
+      await W.refreshNoticeMailButton(true); var g9 = D.getElementById('app-user-gate'); if (g9) g9.style.display = 'none';
+      W.closeNoticeModal(); ['daily-view-modal', 'pv-modal'].forEach(function (id) { var el = D.getElementById(id); if (el) el.style.display = 'none'; });
+      Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
+      document.getElementById('out').style.display = 'none'; throw new Error('skip');
+    }
+    await W.refreshNoticeMailButton(true); await sleep(200);
+    var txtOf = function (id) { return D.getElementById(id).textContent.replace(/\s+/g, ' ').trim(); };
+    chk(/업무 알람 OFF/.test(txtOf('task-toggle-btn')) && /발송 OFF/.test(txtOf('task-alarm-chip')) && /간트 알람/.test(txtOf('alarm-toggle-btn')) && !/알람 메일/.test(txtOf('alarm-toggle-btn')), '설정 메뉴·구역 머리에 스위치 — ' + txtOf('alarm-toggle-btn') + ' / ' + txtOf('task-toggle-btn') + ' / ' + txtOf('task-alarm-chip'));
+    D.querySelector('#task-alarm-chip .alarm-sw').click(); await sleep(600);
+    chk(sw.task === true && sw.gantt === false && sw.notice === false && /발송 ON/.test(txtOf('task-alarm-chip')) && /업무 알람 ON/.test(txtOf('task-toggle-btn')), '업무 알람만 켜짐');
+    swPosts.length = 0; var was = W._alarmAutoOn(); W.setAlarmAuto(!was); await sleep(300);
+    chk(swPosts.length === 1 && swPosts[0].gantt === !was, '간트 알람 스위치는 서버에도 알림 — ' + JSON.stringify(swPosts));
+    W.setAlarmAuto(was); await sleep(200);
     W.closeNoticeModal(); W.fetch = keepFetch;
 
     W._ft.reset('daily-month'); W._dailyView = 'day'; W._dailyMonthGridOpen = false;

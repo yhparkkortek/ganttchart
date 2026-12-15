@@ -82,6 +82,8 @@ B.TELEGRAM_CHAT_ID = ''
 B.DAILY_TG_STATE = os.path.join(os.path.dirname(B.DAILY_TG_STATE), '_test_alarm_state.json')
 B.SCHEDULE_FILE = os.path.join(os.path.dirname(B.DAILY_TG_STATE), '_test_alarm_rules.json')
 B.MAIL_WATCH_FILE = os.path.join(os.path.dirname(B.DAILY_TG_STATE), '_test_alarm_mw.json')
+B.NOTIFY_SWITCH_FILE = os.path.join(os.path.dirname(B.DAILY_TG_STATE), '_test_alarm_switch.json')
+B.save_notify_switch({'gantt': True})   # 간트 알람 ON 으로 시험(진짜 스위치 파일은 안 건드림)
 for p in (B.DAILY_TG_STATE, B.SCHEDULE_FILE, B.MAIL_WATCH_FILE):
     if os.path.exists(p):
         os.remove(p)
@@ -239,7 +241,7 @@ j2 = c.get('/notify/status').get_json()
 ok('NAS 세션이 없어도 상태판은 뜨고 nasOk:false·사유를 말한다', j2.get('ok') and j2['pc']['nasOk'] is False and j2['pc']['rosterCount'] is None, j2.get('pc'))
 ok('그때 isNotifier 는 false(명단을 못 읽었으니 모른다)', j2['pc']['isNotifier'] is False)
 
-for p in (B.DAILY_TG_STATE, B.SCHEDULE_FILE, B.MAIL_WATCH_FILE):
+for p in (B.DAILY_TG_STATE, B.SCHEDULE_FILE, B.MAIL_WATCH_FILE, B.NOTIFY_SWITCH_FILE):
     if os.path.exists(p):
         os.remove(p)
 print('\n결과: %d/%d 통과' % (PASS[0], PASS[0] + FAIL[0]))

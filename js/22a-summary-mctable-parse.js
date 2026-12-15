@@ -969,6 +969,7 @@ window.setAlarmAuto = function(enabled) {
     cfg.autoSend = enabled;
     localStorage.setItem('gantt_alarm_settings', JSON.stringify(cfg));
     window.refreshAlarmAutoButtons(enabled);
+    if (window._notifyPushGantt) window._notifyPushGantt(enabled);
 };
 
 // 상단바 설정 버튼 dot + 드롭다운 토글 항목 업데이트
@@ -978,9 +979,10 @@ window.refreshAlarmAutoButtons = function(enabled) {
     if (btn) {
         const isEn = window._currentLang === 'en';
         btn.textContent = enabled
-            ? (isEn ? '🟢 Alarm Mail ON'  : '🟢 알람 메일 ON')
-            : (isEn ? '🔴 Alarm Mail OFF' : '🔴 알람 메일 OFF');
+            ? (isEn ? '🟢 Gantt Alarm ON'  : '🟢 간트 알람 ON')
+            : (isEn ? '🔴 Gantt Alarm OFF' : '🔴 간트 알람 OFF');
     }
+    if (window._paintAlarmSwitchChips) window._paintAlarmSwitchChips();
     // 모달 내 ON/OFF 버튼 (아직 있을 경우 호환)
     const onBtn  = document.getElementById('alarm-auto-on-btn');
     const offBtn = document.getElementById('alarm-auto-off-btn');

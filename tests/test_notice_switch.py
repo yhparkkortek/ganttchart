@@ -20,7 +20,13 @@ def chk(c_, l):
     print(('ok  ' if c_ else 'FAIL') + ' ' + l); ok += c_; bad += (not c_)
 r = c.get('/schedule/switch').get_json(); chk(r['ok'] and r['notice'] is False, 'default OFF (no file) ' + str(r))
 kb.SCHEDULE_RULES[:] = [rule('notice', 'n0'), rule('alarm', 'a0')]
-kb._scheduler_tick(); chk(fired == ['alarm'], 'default OFF skips notice ' + str(fired))
+kb._scheduler_tick(); chk(fired == [], 'default OFF sends nothing ' + str(fired))
+r = c.post('/schedule/switch', json={'gantt': True}).get_json(); chk(r['gantt'] is True and r['notice'] is False and r['task'] is False and r['ganttSet'] is True, 'gantt on only ' + str(r))
+kb.SCHEDULE_RULES[:] = [rule('notice', 'n00'), rule('alarm', 'a00'), dict(rule('notice', 'p00'), personal=True)]
+fired.clear(); kb._scheduler_tick(); chk(fired == ['alarm'], 'gantt switch fires gantt rule only ' + str(fired))
+fired.clear(); c.post('/schedule/switch', json={'gantt': False, 'task': True}); kb.SCHEDULE_RULES[:] = [rule('alarm', 'a01'), dict(rule('notice', 'p01'), personal=True)]
+kb._scheduler_tick(); chk(fired == ['notice'] and kb.SCHEDULE_RULES[0].get('lastFiredBucket') is None, 'task switch fires personal rule only ' + str(fired))
+c.post('/schedule/switch', json={'task': False, 'gantt': True}); fired.clear()
 fired.clear(); r = c.post('/schedule/switch', json={'notice': True}).get_json(); chk(r['notice'] is True, 'POST on')
 kb.SCHEDULE_RULES[:] = [rule('notice', 'n1'), rule('alarm', 'a1')]
 kb._scheduler_tick(); chk(sorted(fired) == ['alarm', 'notice'], 'ON fires both ' + str(fired))

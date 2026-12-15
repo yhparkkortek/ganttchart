@@ -2883,7 +2883,8 @@
                      반복: x.dateMode === 'weekday' ? '요일 ' + (x.weekdays || []).join(',') : (x.dayInterval > 1 ? x.dayInterval + '일마다' : '매일'),
                      받는사람: (x.recipients || []).length + '명', 마지막발송: x.lastFiredAt || '없음' };
         });
-        return { rules: rules, switch: sw ? (sw.notice || sw.on ? '📢 공지 메일 스위치 ON' : '📢 공지 메일 스위치 OFF(예약이 있어도 안 나감)') : '스위치 상태 모름' };
+        var onOff = function (v) { return v ? 'ON' : 'OFF'; };
+        return { rules: rules, switch: sw ? '스위치(OFF 인 종류는 예약이 있어도 안 나감) — 간트 알람 ' + onOff(sw.gantt) + ' · 업무 알람 ' + onOff(sw.task) + ' · 공지 메일 ' + onOff(sw.notice) : '스위치 상태 모름' };
     };
 
     // ── 프롬프트에 실을 도구 설명 ────────────────────────────────────

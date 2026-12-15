@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 
-<link rel="stylesheet" href="styles.css?v=20261214pj1">
+<link rel="stylesheet" href="styles.css?v=20261215sw1">
 <!-- 💡 [2026-09-04] FOUC 방지: 저장된 테마 CSS를 첫 렌더 전에 즉시 주입.
      styles.css가 파싱된 직후, <body>가 렌더되기 전에 실행되므로
      "청록 → 파랑" 깜빡임 없이 바로 올바른 테마색이 적용된다.
@@ -106,7 +106,8 @@
                 <button id="add-user-btn" class="topbar-menu-item" onclick="window.open('https://console.cloud.google.com/auth/audience?hl=ko&amp;project=yhparkkortek-gantt','_blank'); window.open('https://drive.google.com/drive/u/0/home','_blank');" title="새 사용자 추가 2단계 — ① Google Cloud '대상(테스트 사용자)' 페이지에서 추가 → ② Google Drive에서 프로젝트 폴더 공유 권한 부여. 클릭하면 두 페이지가 새 탭으로 열립니다." data-i18n-title="new-user-setup-hint">👤 사용자 추가</button>
                 <div class="tb-menu-sep"></div>
                 <div class="tb-menu-label" id="settings-group-alarm">🔔 알림</div>
-                <button id="alarm-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleAlarmAuto()" style="font-weight:bold;" title="핀셋 업무 마감 알람 메일(D-7/3/1)을 이 PC 가 자동으로 보낼지">🔴 알람 메일 OFF</button>
+                <button id="alarm-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleAlarmAuto()" style="font-weight:bold;" title="간트 알람 — 핀셋 업무 마감 메일(D-7/3/1)과 간트 업무의 반복 예약을 보낼지">🔴 간트 알람 OFF</button>
+                <button id="task-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleTaskAlarm()" style="font-weight:bold;" title="업무 알람 — 손으로 적은 업무에 건 ⏰ 알람을 보낼지">⚪ 업무 알람</button>
                 <button id="notice-toggle-btn" class="topbar-menu-item" data-keep-open="true" onclick="window.toggleNoticeMail()" style="font-weight:bold;" title="공지 예약 발송 규칙 전체를 켜고 끕니다(규칙마다의 켜짐은 그대로) — 이 PC 백엔드가 보냅니다">⚪ 공지 메일</button>
                 <!-- 🔀 [2026-12-09 사용자 요청] "📧 메일·메신저 서버 설정" 은 "🔑 로그인·저장소·알람 설정" 한 창으로 합쳤다(js/36) -->
                 <div class="tb-menu-sep"></div>
@@ -221,8 +222,9 @@
     </div>
 
     <!-- 알람 목록 테이블 -->
-    <div class="concept-section" style="padding:0; overflow:hidden; background:#e0f5f7; border-color:#a3d9e0;">
-      <div id="alarm-table-scroll" style="overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 280px - var(--mt-reserve, 0px) - var(--task-alarm-h, 0px));">
+    <div class="concept-section" style="padding:0; overflow-y:auto; background:#e0f5f7; border-color:#a3d9e0;">
+      <div class="alarm-sec-head"><span id="gantt-alarm-label">📊 간트 알람</span><span id="gantt-alarm-chip"></span></div>
+      <div id="alarm-table-scroll" style="overflow-x:auto; overflow-y:auto; max-height:calc(100vh - 280px - var(--mt-reserve, 0px));">
       <table class="concept-table ui-hover-rows" id="alarm-table" style="width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:12.5px;">
         <thead style="position:sticky; top:0; z-index:10;">
           <tr style="background:#eef6f7;">
@@ -248,23 +250,8 @@
         </tbody>
       </table>
       </div>
-      <div id="task-alarm-box" style="display:none; margin-top:10px; background:#fff; border:1px solid var(--ui-cell-line, #cfe3e5); border-radius:6px; overflow:hidden;">
-        <div style="padding:8px 12px; background:var(--ui-head-tint, #eef6f7); border-bottom:1px solid var(--ui-cell-line, #cfe3e5);">
-          <span id="task-alarm-label" style="font-size:12.5px; font-weight:bold; color:var(--modal-hdr-text, #00707d);">⏰ 업무 알람 (기간·반복)</span>
-        </div>
-        <div style="max-height:220px; overflow-y:auto;">
-        <table class="ui-line-tbl" style="width:100%; border-collapse:collapse; font-size:12.5px;">
-          <thead><tr style="background:var(--ui-head-tint, #eef6f7);">
-            <th id="task-alarm-th-status" style="padding:10px 8px; text-align:center; width:54px;">상태</th>
-            <th id="task-alarm-th-title" style="padding:10px 8px; text-align:center;">제목</th>
-            <th id="task-alarm-th-date" style="padding:10px 8px; text-align:center; width:200px;">날짜</th>
-            <th id="task-alarm-th-time" style="padding:10px 8px; text-align:center; width:130px;">시간</th>
-            <th id="task-alarm-th-action" style="padding:10px 8px; text-align:center; width:150px;">액션</th>
-          </tr></thead>
-          <tbody id="task-alarm-table-body"></tbody>
-        </table>
-        </div>
-      </div>
+      <div id="gantt-rule-box" class="alarm-rule-box" style="display:none;"></div>
+      <div id="task-alarm-box" class="alarm-rule-box"></div>
     </div>
     </div>
 
@@ -2124,7 +2111,7 @@
 <script src="js/04g-core-app-upload-utils-2.js?v=20261214i1"></script>
 <script src="js/04h-core-app-upload-utils-3.js?v=20261215ib1"></script>
 <script src="js/04i-core-app-upload-utils-4.js?v=2026120304gm"></script>
-<script src="js/04j-core-app-upload-utils-5.js?v=20261214pl4"></script>
+<script src="js/04j-core-app-upload-utils-5.js?v=20261215sw1"></script>
 <script src="js/04k-core-app-filter-export.js?v=2026112501k"></script>
 
 <script src="js/05-drive-sync-optimize.js?v=20261124a4"></script>
@@ -2768,8 +2755,8 @@
 <script src="js/21-color-palette.js?v=20261214plv"></script>
 
 <!-- 22-tabs-summary-mctable.js 분리 (토큰 절약 · 협업용): 로딩 순서는 기존과 동일하게 유지 -->
-<script src="js/22a-summary-mctable-parse.js?v=20261214nm"></script>
-<script src="js/22b-summary-mctable-core1.js?v=20261214ta1"></script>
+<script src="js/22a-summary-mctable-parse.js?v=20261215sw1"></script>
+<script src="js/22b-summary-mctable-core1.js?v=20261215sw1"></script>
 <script src="js/22c-summary-mctable-core2.js?v=20261214ta1"></script>
 <script src="js/22d-summary-mctable-core3.js?v=20261211sp"></script>
 <script src="js/22e-summary-mctable-core4.js?v=20261214pcb1"></script>
@@ -2809,7 +2796,7 @@
     <script src="js/38-bom-tab.js?v=20261204ucc"></script>
     <script src="js/39-groupware-calendar.js?v=2026120901c"></script>
     <script src="js/39c-calendar-add-event.js?v=20261208ca1"></script>
-    <script src="js/40-qa-tool-router.js?v=20261215a5"></script>
+    <script src="js/40-qa-tool-router.js?v=20261215sw1"></script>
     <script src="js/41-qa-write-tools.js?v=20261214r1"></script>
     <script src="js/42-page-excel-io.js?v=2026120115pwr"></script>
     <script src="js/45-mc-import.js?v=2026113057a"></script>
@@ -2893,7 +2880,7 @@
     <script src="js/112-planner-board.js?v=20261214pj1"></script>
     <script src="js/113-calendar-notes.js?v=20261214pl4"></script>
     <script src="js/114-weekly-extra.js?v=20261214pl5"></script>
-    <script src="js/115-pcb-viewer.js?v=20261215pcb5"></script>
+    <script src="js/115-pcb-viewer.js?v=20261215pcb6"></script>
     <script src="js/85-startup-profiler.js?v=20261202p2"></script>
 
 </body>

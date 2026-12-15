@@ -664,16 +664,18 @@ window.openTaskReminder = async function (name, text, project) {
 };
 /** 저장 뒤 안내 — 옛 백엔드(업무 알람을 모름)에서 '공지 메일' 이 꺼져 있으면 안 나간다고 알린다 */
 window._nmReminderSaved = async function (data) {
-    let blocked = false;
-    if (!data.personal) {
-        try {
-            const r = await fetch(`${MAIL_SERVER}/schedule/switch`, { signal: AbortSignal.timeout(3000) });
-            if (r.ok) blocked = (await r.json()).notice !== true;
-        } catch (e) { /* 모르면 막혔다고 하지 않는다 */ }
-    }
+    let warn = '';
+    try {
+        const r = await fetch(`${MAIL_SERVER}/schedule/switch`, { signal: AbortSignal.timeout(3000) });
+        if (r.ok) {
+            const j = await r.json();
+            if ('task' in j) { if (j.task !== true) warn = window._t("⚠️ 저장했지만 '업무 알람' 스위치가 OFF 라 나가지 않습니다 — 설정 ▸ 업무 알람을 켜세요.", '⚠️ Saved, but the Task Alarm switch is OFF.'); }
+            else if (!data.personal && j.notice !== true) warn = window._t('⚠️ 저장했지만 지금 백엔드에서는 나가지 않습니다 — 백엔드를 다시 시작한 뒤 알람을 다시 저장하세요.', '⚠️ Saved, but restart the backend and save again.');
+        }
+    } catch (e) { /* 모르면 막혔다고 하지 않는다 */ }
     if (!window.showToast) return;
-    if (blocked) window.showToast(window._t('⚠️ 저장했지만 지금 백엔드에서는 나가지 않습니다 — 백엔드를 다시 시작한 뒤 알람을 다시 저장하세요.', '⚠️ Saved, but restart the backend and save again.'), 'warning', 9000);
-    else window.showToast(window._t('⏰ 알람을 등록했습니다 — 알람/공지 ▸ 알람 화면 아래 \'업무 알람\'에서 고치거나 지울 수 있습니다.', '⏰ Reminder saved.'), 'success', 5000);
+    if (warn) window.showToast(warn, 'warning', 8000);
+    else window.showToast(window._t("⏰ 업무 알람을 등록했습니다 — 알람/공지 ▸ 알람 화면의 '업무 알람'에서 고치거나 지울 수 있습니다.", '⏰ Task alarm saved.'), 'success', 5000);
 };
 
 // ── 예약 발송 규칙 관리 (백엔드 /schedule API) ──────────────────────────────
@@ -701,7 +703,7 @@ window.renderScheduleRuleTable = function() {
     const tbody = document.getElementById('schedule-rule-table-body');
     if (!tbody) return;
     const _en = window._currentLang === 'en';
-    if (!Array.isArray(window._scheduleRules) || !window._scheduleRules.length) window._renderTaskAlarmBox([], null);
+    if (!Array.isArray(window._scheduleRules) || !window._scheduleRules.length) window._renderTaskAlarmBox([], () => '');
     if (window._scheduleRules === 'outdated') {
         tbody.innerHTML = `<tr><td colspan="6" style="padding:24px;text-align:center;color:#e67e22;font-size:12.5px;">${_en
             ? '⚠️ The backend (kortek_backend.py) is outdated — please replace it with the latest file and restart it.'
@@ -761,23 +763,39 @@ window.renderScheduleRuleTable = function() {
 
 window._isTaskAlarmRule = r => !!r && (r.type === 'alarm' || !!r.personal);
 
-/** 알람 화면 아래 '업무 알람(반복)' — 없으면 상자를 숨긴다. 표가 길어도 보이게 알람 표 높이를 그만큼 줄인다 */
+/** 알람 화면: 간트 알람 표 → (있으면) 그 반복 예약 → 업무 알람. 위에서 아래로 차례대로 */
 window._renderTaskAlarmBox = function (rules, row) {
-    const box = document.getElementById('task-alarm-box'), body = document.getElementById('task-alarm-table-body');
-    if (!box || !body) return;
     const en = window._currentLang === 'en';
-    box.style.display = rules.length ? '' : 'none';
-    body.innerHTML = rules.map((r, i) => row(r, i, false)).join('');
-    const label = document.getElementById('task-alarm-label');
-    if (label) label.textContent = (en ? '⏰ Task reminders (repeating) ' : '⏰ 업무 알람 (기간·반복) ') + rules.length;
-    ['status:상태:Status', 'title:제목:Title', 'date:날짜:Date', 'time:시간:Time', 'action:액션:Action'].forEach(x => {
-        const [k, ko, eng] = x.split(':'); const th = document.getElementById('task-alarm-th-' + k);
-        if (th) th.textContent = en ? eng : ko;
-    });
-    const scroll = document.getElementById('alarm-table-scroll');
-    if (scroll) scroll.style.setProperty('--task-alarm-h', rules.length ? (Math.min(rules.length, 4) * 46 + 92) + 'px' : '0px');
+    const th = (t, w) => `<th style="padding:8px; text-align:center;${w ? ' width:' + w + ';' : ''}">${t}</th>`;
+    const table = (list, bodyId) => `<div style="max-height:220px; overflow-y:auto;"><table class="ui-line-tbl" style="width:100%; border-collapse:collapse; font-size:12.5px;">
+        <thead><tr style="background:var(--ui-head-tint, #eef6f7);">${th(en ? 'Status' : '상태', '54px')}${th(en ? 'Title' : '제목')}${th(en ? 'Date' : '날짜', '200px')}${th(en ? 'Time' : '시간', '130px')}${th(en ? 'Action' : '액션', '150px')}</tr></thead>
+        <tbody${bodyId ? ' id="' + bodyId + '"' : ''}>${list.map((r, i) => row(r, i, false)).join('')}</tbody></table></div>`;
+    const ganttBox = document.getElementById('gantt-rule-box'), taskBox = document.getElementById('task-alarm-box');
+    if (!ganttBox || !taskBox) return;
+    const gantt = rules.filter(r => r.type === 'alarm'), task = rules.filter(r => r.type !== 'alarm');
+    ganttBox.style.display = gantt.length ? '' : 'none';
+    ganttBox.innerHTML = gantt.length ? `<div class="alarm-sec-head"><span>${en ? 'Repeating schedules' : '간트 알람 — 반복 예약'} ${gantt.length}</span></div>` + table(gantt) : '';
+    taskBox.innerHTML = `<div class="alarm-sec-head"><span id="task-alarm-label">⏰ ${en ? 'Task alarms' : '업무 알람'} ${task.length}</span><span id="task-alarm-chip"></span></div>`
+        + (task.length ? table(task, 'task-alarm-table-body')
+            : `<div style="padding:14px 10px; text-align:center; color:#999; font-size:12.5px;">${en ? 'No task alarms. Set one with ⏰ on a manual task in the daily note.' : '업무 알람이 없습니다. 일일 노트에서 손으로 적은 업무의 ⏰ 로 겁니다.'}</div>`);
+    window._paintAlarmSwitchChips();
 };
 
+/** 구역 머리의 ON/OFF — 설정 메뉴와 같은 스위치 */
+window._paintAlarmSwitchChips = function () {
+    const en = window._currentLang === 'en';
+    const chip = (st, fn) => {
+        const on = st === true, known = on || st === false;
+        return `<button type="button" class="alarm-sw${on ? ' on' : ''}" onclick="${fn}" title="${en ? 'Same switch as in Settings' : '설정 메뉴와 같은 스위치'}">`
+            + (known ? (on ? (en ? 'Sending ON' : '발송 ON') : (en ? 'Sending OFF' : '발송 OFF'))
+                : st === 'outdated' ? (en ? 'Restart backend' : '백엔드 재시작 필요') : (en ? 'Unknown' : '상태 모름')) + '</button>';
+    };
+    const g = document.getElementById('gantt-alarm-chip'), t = document.getElementById('task-alarm-chip');
+    if (g) g.innerHTML = chip(!!(window._alarmAutoOn && window._alarmAutoOn()), 'window.toggleAlarmAuto()');
+    if (t) t.innerHTML = chip(window._taskAlarmState, 'window.toggleTaskAlarm()');
+    const gl = document.getElementById('gantt-alarm-label');
+    if (gl) gl.textContent = en ? '📊 Gantt alarms' : '📊 간트 알람';
+};
 
 window.toggleScheduleRuleEnabled = async function(id) {
     const rule = (window._scheduleRules || []).find(r => r.id === id);
@@ -1459,44 +1477,64 @@ window.toggleAlarmAuto = function() {
 //    (kortek_backend.py /schedule/switch · notify_switch.json, 규칙마다의 enabled 는 그대로). 핀셋 알람 메일은 위 알람 스위치.
 //    값은 이 PC 백엔드가 들고 있다 — 백엔드가 꺼졌거나 재시작 전(404)이면 ⚪ 로 보이고 누르면 이유를 알린다.
 window._noticeMailState = null; // true/false/'offline'/'outdated'
+window._taskAlarmState = null;  // 같은 값 — ⏰ 업무 알람
+const _NOTIFY_URL = 'http://127.0.0.1:5000/schedule/switch';
+function _notifyRead(j) {
+    window._noticeMailState = j && j.ok ? (j.notice !== false) : 'offline';
+    window._taskAlarmState = !(j && j.ok) ? 'offline' : ('task' in j ? j.task === true : 'outdated');
+}
+function _notifyPost(body) {
+    return fetch(_NOTIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(3000) });
+}
+// 📊 간트 알람 스위치는 브라우저에 있다 — 서버가 도는 '간트 반복 예약' 도 같이 따르게 백엔드에 알려 준다
+window._notifyPushGantt = function(on) { _notifyPost({ gantt: !!on }).catch(function() { /* 백엔드가 없으면 그만 */ }); };
 window.refreshNoticeMailButton = async function(fetchNow) {
-    const btn = document.getElementById('notice-toggle-btn');
     if (fetchNow) {
         try {
-            const r = await fetch('http://127.0.0.1:5000/schedule/switch', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
-            if (r.status === 404 || r.status === 405) window._noticeMailState = 'outdated'; // 옛 백엔드는 /schedule/<id> 가 받아 405
-            else { const j = await r.json(); window._noticeMailState = j && j.ok ? (j.notice !== false) : 'offline'; }
-        } catch (e) { window._noticeMailState = 'offline'; }
+            const r = await fetch(_NOTIFY_URL, { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+            if (r.status === 404 || r.status === 405) { window._noticeMailState = window._taskAlarmState = 'outdated'; } // 옛 백엔드는 /schedule/<id> 가 받아 405
+            else {
+                const j = await r.json();
+                _notifyRead(j);
+                if (j && j.ok && j.ganttSet === false && window._alarmAutoOn && window._alarmAutoOn()) window._notifyPushGantt(true);
+            }
+        } catch (e) { window._noticeMailState = window._taskAlarmState = 'offline'; }
     }
-    if (!btn) return;
-    const st = window._noticeMailState, isEn = window._currentLang === 'en';
-    if (st === true)       { btn.textContent = isEn ? '🟢 Notice Mail ON'  : '🟢 공지 메일 ON';  btn.style.color = ''; }
-    else if (st === false) { btn.textContent = isEn ? '🔴 Notice Mail OFF' : '🔴 공지 메일 OFF'; btn.style.color = ''; }
-    else                   { btn.textContent = isEn ? '⚪ Notice Mail'     : '⚪ 공지 메일';      btn.style.color = '#999'; }
+    const isEn = window._currentLang === 'en';
+    [['notice-toggle-btn', window._noticeMailState, isEn ? 'Notice Mail' : '공지 메일'],
+     ['task-toggle-btn', window._taskAlarmState, isEn ? 'Task Alarm' : '업무 알람']].forEach(function(x) {
+        const btn = document.getElementById(x[0]);
+        if (!btn) return;
+        const st = x[1];
+        btn.textContent = (st === true ? '🟢 ' : st === false ? '🔴 ' : '⚪ ') + x[2] + (st === true ? ' ON' : st === false ? ' OFF' : '');
+        btn.style.color = (st === true || st === false) ? '' : '#999';
+    });
     if (window._topbarPaintIcons) window._topbarPaintIcons();
+    if (window._paintAlarmSwitchChips) window._paintAlarmSwitchChips();
 };
-window.toggleNoticeMail = async function() {
+async function _toggleNotify(key, stateOf, ko, en) {
     await window.refreshNoticeMailButton(true);
-    const st = window._noticeMailState;
+    const st = stateOf();
     if (st !== true && st !== false) {
         const msg = st === 'outdated'
-            ? window._t('공지 메일 스위치는 백엔드를 재시작해야 쓸 수 있습니다.', 'Restart the backend to use the Notice Mail switch.')
-            : window._t('백엔드(127.0.0.1:5000)가 꺼져 있어 공지 메일 상태를 알 수 없습니다.', 'Backend is not running — notice mail state unknown.');
+            ? window._t(ko + ' 스위치는 백엔드를 재시작해야 쓸 수 있습니다.', 'Restart the backend to use the ' + en + ' switch.')
+            : window._t('백엔드(127.0.0.1:5000)가 꺼져 있어 ' + ko + ' 상태를 알 수 없습니다.', 'Backend is not running — ' + en + ' state unknown.');
         if (window.showToast) window.showToast(msg, 'warning');
         return;
     }
     try {
-        const r = await fetch('http://127.0.0.1:5000/schedule/switch', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notice: !st })
-        });
+        const body = {}; body[key] = !st;
+        const r = await _notifyPost(body);
         const j = await r.json();
         if (!j || !j.ok) throw new Error((j && j.error) || r.status);
-        window._noticeMailState = j.notice !== false;
+        _notifyRead(j);
     } catch (e) {
-        if (window.showToast) window.showToast(window._t('공지 메일 스위치 저장 실패: ', 'Failed to save notice switch: ') + (e.message || e), 'error');
+        if (window.showToast) window.showToast(window._t(ko + ' 스위치 저장 실패: ', 'Failed to save the ' + en + ' switch: ') + (e.message || e), 'error');
     }
     window.refreshNoticeMailButton(false);
-};
+}
+window.toggleNoticeMail = function() { return _toggleNotify('notice', () => window._noticeMailState, '공지 메일', 'Notice Mail'); };
+window.toggleTaskAlarm = function() { return _toggleNotify('task', () => window._taskAlarmState, '업무 알람', 'Task Alarm'); };
 
 // 💡 메일 자동배치 2단계 토글 — 'full'(완전자동·녹색) / 'off'(꺼짐·빨강)
 //    full : 수집→분석→점수→Gantt자동등록→알람 전체 자동
