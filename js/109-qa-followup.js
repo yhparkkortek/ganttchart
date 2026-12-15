@@ -1027,6 +1027,15 @@
     window._qaJiraPick = async function (q) {
         if (window._jiraEnsureLogin) { var g = await window._jiraEnsureLogin(function () {}); if (g && g.ok === false) return null; }
         var r = await window._qaRunTool('jira_project_issues', { q: q, maxResults: 50 }), all = (r && r.ok && r.data && r.data.issues) || (r && r.rows) || [];
+        // [2026-12-15 실측] "장영익 열린 JIRA 이슈" — 프로젝트를 안 말했는데 열린 프로젝트만 봐서 0건. 사람만 말하면 JIRA 전체에서 그 사람 것을
+        var men0 = null; try { men0 = window._qaProjMentioned ? await window._qaProjMentioned(q) : null; } catch (e) { men0 = null; }
+        var pn0 = !men0 && (q.match(/[가-힣]{2,4}/g) || []).map(function (w) { return w.replace(/(님|이|가|의|은|는)$/, ''); }).concat(q.match(/[가-힣]{3}/g) || []).filter(function (w) { return w.length >= 2 && !/이슈|지라|담당|보고|열린|닫힌|관련/.test(w) && window._addrFindByName && window._addrFindByName(w); })[0];
+        if (pn0) {
+            try {
+                var da = await (await fetch('http://127.0.0.1:5000/jira/search?maxResults=50&jql=' + encodeURIComponent((/보고|제기|올린/.test(q) ? 'reporter' : 'assignee') + ' = "' + pn0 + '" ORDER BY updated DESC'))).json();
+                if (da && da.issues && da.issues.length) { all = da.issues; r = { ok: true, data: { project: pn0 + ' 님 전체 (모든 프로젝트)' } }; }
+            } catch (e) { /* 이름으로 못 찾으면 열린 프로젝트 것만 */ }
+        }
         if (!r || !r.ok || !all.length) return null;                       // 연결된 JIRA 가 없으면 원래 길로
         var done = function (x) { return !!x.resolution || /닫힘|해결|완료|closed|resolved/i.test(String(x.status || '')); }, cond = [], L = all.slice();
         if (/안\s*닫힌|열린|미해결|남은/.test(q)) { L = L.filter(function (x) { return !done(x); }); cond.push('열린 것'); }
