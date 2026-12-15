@@ -31,7 +31,7 @@ f.onload = async function () {
     var ent = function (n, rows) { return { project: n, digest: W._projStatus.digest(rows, ci), owners: [], pm: '나', customer: '' }; };
     var went = [], page = D.getElementById('planner-board-page'), ctx = {
       projects: [ent('LNW_ALPHA_27.0', A), ent('GMA_LATER_43.0', B), ent('ZIT_DONE_32.0', C), ent('NO_DATE', N)], cards: [], ready: true, group: 'pm', person: '',
-      range: function () { return { from: day(-2), to: day(4) }; }, isWeek: function () { return true; }, go: function (x) { went.push('go ' + x.name); }, gantt: function (x) { went.push('g ' + x.name); } };
+      range: function () { return { from: day(-2), to: day(4) }; }, isWeek: function () { return true; }, go: function (x) { went.push('go ' + x.name); }, note: function (x) { went.push('n ' + x.name); } };
     W.switchTab('planner'); await sleep(600);
     ctx.repaint = function () { W._projStatus.paint(page, ctx); };
     ctx.repaint(); await sleep(300);
@@ -103,7 +103,7 @@ f.onload = async function () {
     ev(far, 'click', 10); await sleep(150);
     chk(items('decide').length === 5 && !!D.querySelector('.pj-tl-detail .pj-item.pj-hot[data-lane="decide"]') && !!D.querySelector('.pj-tl-detail') && !went.length, '점을 누르면 「외 N건」 을 펼쳐 그 항목을 보여 줌(이동·접힘 없음)');
     items('blocked')[0].click(); items('blocked')[0].querySelector('.pb-g').click();
-    chk(went.join('|') === 'go 막힌 업무|g 막힌 업무', '항목을 누르면 예전처럼 원문으로, G 는 간트 — ' + went.join('|'));
+    chk(went.join('|') === 'go 막힌 업무|n 막힌 업무', '항목을 누르면 원문(간트)으로, N 은 노트 — ' + went.join('|'));
     row('LNW_ALPHA_27.0').click(); await sleep(150);
     chk(!D.querySelector('.pj-tl-detail') && !D.querySelector('.pj-tl-mk'), '접으면 점도 사라짐');
 

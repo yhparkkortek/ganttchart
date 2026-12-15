@@ -256,11 +256,11 @@
         var i = target(ref(x, project));
         var tag = x.kind === 'card' ? T('카드', 'Card') : x.kind === 'note' ? T('노트', 'Note') : '';
         var sub = x.kind === 'card' ? (x.days != null ? x.days + T('일째', 'd') : '') : x.kind === 'note' ? (x.who + ' ' + x.date.slice(5).replace('-', '/')) : (x.end ? md(x.end) : '');
-        return '<div class="pb-row pb-click pj-item" data-pj="' + esc(project) + '" data-lane="' + lane + '" data-n="' + n + '" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '')) + '">'
+        return '<div class="pb-row pb-click pj-item" data-pj="' + esc(project) + '" data-lane="' + lane + '" data-n="' + n + '" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '') + (x.kind === 'row' ? T(' (누르면 간트차트에서)', ' (open in Gantt)') : '')) + '">'
             + (tag ? '<span class="pb-tag">' + esc(tag) + '</span>' : '')
             + '<span class="pb-name">' + esc(x.name) + (x.text ? ' <span class="pj-sub">' + esc(x.text) + '</span>' : '') + '</span>'
             + '<span class="pj-sub">' + esc(sub) + '</span>'
-            + (x.kind === 'row' ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pjGantt(' + i + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button>' : '')
+            + (x.kind === 'row' ? '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pjNote(' + i + ')" title="' + esc(T('일일 노트의 그 업무로(적힌 적이 없으면 간트)', 'Open the daily note')) + '">N</button>' : '')
             + '</div>';
     }
     function column(l, project) {
@@ -583,10 +583,33 @@
 
     window._pjOpen = function (i) { var x = _t[i]; if (!x || !_ctx) return; _open[x.project] = !_open[x.project]; _ctx.repaint(); };
     window._pjGo = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.go(x); };
-    window._pjGantt = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.gantt(x); };
+    window._pjNote = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.note(x); };
+    function locate(v, name) {
+        var hit = null;
+        lanes(v).some(function (l) { return l.list.some(function (x, n) { if (x.name !== name) return false; hit = { lane: l.k, n: n }; return true; }); });
+        return hit;
+    }
+    /** 상황판에서 온 업무 — 묶음·프로젝트·'외 N건' 을 펼쳐 보이게 한다 */
+    function reveal(project, name) {
+        var v = _vmap[project]; if (!v || !_ctx) return;
+        var by = _ctx.group, m = foldMap();
+        grouped(Object.keys(_vmap).map(function (k) { return _vmap[k]; }), by).forEach(function (g) {
+            if (g.list.indexOf(v) >= 0 && folded(g, by)) { delete m[groupKey(by, g.name)]; try { localStorage.setItem(P.foldKey, JSON.stringify(m)); } catch (e) { /* 기억만 못 한다 */ } }
+        });
+        var h = locate(v, name);
+        _open[project] = true;
+        if (h && h.n >= P.top) _more[project + '|' + h.lane] = true;
+        _ctx.repaint();
+    }
+    /** 그 업무 줄 — 세 칸에 없는 업무(메일·오래된 지연)면 프로젝트 줄 */
+    function find(project, name) {
+        var page = pageEl(), v = _vmap[project]; if (!page || !v) return null;
+        var h = locate(v, name), q = function (sel) { return [].slice.call(page.querySelectorAll(sel)).filter(function (el) { return el.getAttribute('data-pj') === project; })[0] || null; };
+        return (h && q('.pj-item[data-lane="' + h.lane + '"][data-n="' + h.n + '"]')) || q('.pj-tl-row');
+    }
     window._pjAi = function (i) { var x = _t[i]; if (x && _ctx) return makeAi(_ctx, x.project); };
 
     /** 지금 배율(1 = 전체 일정) — 시험용 */
     function viewScale(name) { var v = _vmap[name], f = v && fullOf(v), w = v && winOf(v); return v ? (f.to - f.from) / (w.to - w.from) : 0; }
-    window._projStatus = { _view: viewScale, digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
+    window._projStatus = { _view: viewScale, reveal: reveal, find: find, digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
 })();

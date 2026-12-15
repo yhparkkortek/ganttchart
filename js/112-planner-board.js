@@ -55,7 +55,7 @@
     function md(ts) { if (!ts) return ''; var d = new Date(ts); return (d.getMonth() + 1) + '/' + d.getDate() + ' (' + DOW[window._currentLang === 'en' ? 'en' : 'ko'][d.getDay()] + ')'; }
 
     // ── 상태 ────────────────────────────────────────────────────────────
-    var S = { gen: 0, at: 0, busy: false, tasks: null, taskErr: '', progress: '', note: null, noteErr: '', week: null, cards: null, cardErr: '', jira: null, jiraErr: '', jiraTotal: 0, jiraLogin: false, jiraAll: false,
+    var S = { gen: 0, at: 0, seen: {}, busy: false, tasks: null, taskErr: '', progress: '', note: null, noteErr: '', week: null, cards: null, cardErr: '', jira: null, jiraErr: '', jiraTotal: 0, jiraLogin: false, jiraAll: false,
               jp: null, jpTotal: 0, jpErr: '', jpBad: [], jpCodes: [],
               sel: '', selFor: '', selDoc: null };   // jp = 프로젝트 전체 이슈, sel = 노트 카드에서 고른 날(오늘이면 빈 값)
     window._pboardState = function () { return S; };
@@ -172,7 +172,7 @@
     function paintScope() {
         var b = document.getElementById('pb-scope'); if (!b) return;
         var n = (scopeNames() || []).length;
-        b.textContent = '📁 ' + (curScope().mode === 'open' ? T('열린 프로젝트 ' + n, 'Open ' + n) : T('모든 프로젝트', 'All projects')) + ' ▾';
+        b.textContent = '📁 ' + (curScope().mode === 'one' ? curScope().name : curScope().mode === 'open' ? T('열린 프로젝트 ' + n, 'Open ' + n) : T('모든 프로젝트', 'All projects')) + ' ▾';
     }
     function setScope(next) {
         if (_view === 'proj') { _pjScope = next; S.team = null; paintScope(); window.plannerBoardRefresh(); return; }
@@ -205,7 +205,7 @@
             .sort(function (a, b) { return a.label < b.label ? -1 : 1; });
         if (!list.length && window.showToast) window.showToast(T('명단에 다른 사람이 없습니다(주소록의 팀·메일 확인).', 'No one else on the roster.'), 'warning');
         if (_view === 'proj') {   // 🚦 프로젝트 현황의 사람은 거르기
-            if (window._pickDropdown) window._pickDropdown(null, el, [{ id: '', label: T('전체', 'All') }, { id: 'me', label: T('나', 'Me') }].concat(list), _pjWho, function (id) { _pjWho = id || ''; paint(); });
+            if (window._pickDropdown) window._pickDropdown(null, el, [{ id: '', label: T('전체', 'All') }, { id: 'me', label: T('나', 'Me') }].concat(list), _pjWho, function (id) { _pjWho = id || ''; _whoWas = null; paint(); });
             return;
         }
         if (window._pickDropdown) window._pickDropdown(null, el, [{ id: '', label: T('나', 'Me') }].concat(list), S.who, window._pboardSetWho);
@@ -245,7 +245,7 @@
     // 🚦 [2026-12-15 사용자 "기본 보기는 나, 열린 프로젝트로"] 프로젝트 현황은 범위를 따로 두고 늘 '나 · 열린 프로젝트' 로 시작한다(기억 안 함)
     var _pjScope = { mode: 'open' };
     function curScope() { return _view === 'proj' ? _pjScope : _scope; }
-    function scopeNames() { return curScope().mode === 'open' ? openSheetNames() : null; }
+    function scopeNames() { if (curScope().mode === 'one') return [curScope().name]; return curScope().mode === 'open' ? openSheetNames() : null; }
     function inScope(p) {
         if (_period.mode === 'seg') return bare(p) === _period.project;   // 개발 구간은 그 프로젝트의 것
         var l = scopeNames(); return !l || l.indexOf(bare(p)) >= 0;
@@ -260,6 +260,7 @@
     var VIEW_KEY = 'gantt_pb_view_v1';
     var _view = (function () { try { return localStorage.getItem(VIEW_KEY) === 'proj' ? 'proj' : 'mine'; } catch (e) { return 'mine'; } })();
     // 🚦 [2026-12-15 사용자 "전체 프로젝트이니까 담당자도 전체 · 담당자 구분 · 고객사 구분"] 프로젝트 현황의 사람 거르기와 묶음
+    var _whoWas = null;  // 고리로 들어오며 풀어 둔 사람 거르기(메뉴로 들어오면 되돌린다)
     var _pjWho = 'me';   // '' = 전체, 'me' = 나, 그 밖 = 명단의 계정
     var GROUP_KEY = 'gantt_pj_group_v1';
     var GROUPS = [['pm', '담당자', 'Owner'], ['customer', '고객사', 'Customer'], ['none', '없음', 'None']];
@@ -602,14 +603,15 @@
         });
     };
 
-    window.plannerBoardRefresh = async function () {
-        var gen = ++S.gen;
-        S.at = Date.now(); S.busy = true;
+    /** keepOther = true — 다른 보기(상황판 ↔ 프로젝트 현황)가 읽어 둔 것을 남긴다(오갈 때마다 다시 읽지 않게) */
+    window.plannerBoardRefresh = async function (keepOther) {
+        var gen = ++S.gen, keep = keepOther === true;
+        S.at = Date.now(); S.seen[_view] = S.at; S.busy = true;
         if (window._projStatus) window._projStatus.stale();   // 팀 노트도 다시 읽는다
         paint();
         // 🚦 프로젝트 현황은 팀 프로젝트만 읽는다(내 노트·업무·JIRA 는 상황판으로 돌아갈 때) — 큰 파일을 두 번 안 읽게
-        if (_view === 'proj') { S.tasks = null; await Promise.all([loadStatus(gen), loadCards(gen)]); }
-        else { S.team = null; await Promise.all([loadNote(gen), loadCards(gen), Promise.all([loadTasks(gen), loadJira(gen)]).then(function () { return loadJiraProj(gen); })]); }
+        if (_view === 'proj') { if (!keep) S.tasks = null; await Promise.all([loadStatus(gen), loadCards(gen)]); }
+        else { if (!keep) S.team = null; await Promise.all([loadNote(gen), loadCards(gen), Promise.all([loadTasks(gen), loadJira(gen)]).then(function () { return loadJiraProj(gen); })]); }
         if (gen === S.gen) { S.busy = false; paint(); }
     };
 
@@ -685,12 +687,13 @@
         if (!list.length) return empty(T('없습니다.', 'Nothing.'));
         return grouped(cardId, list, function (x) { return x.project; }, function (x) {
             var n = _rows.push(x) - 1;
-            return '<div class="pb-row pb-click rp-cell pb-pin' + (x.row && x.row._알림 ? ' pb-pinned' : '') + '" onclick="window._pboardTask(' + n + ')" title="' + esc(x.name + ' — ' + x.project + T(' (누르면 일일 노트에서 — 노트에 없으면 간트)', ' (open the daily note)')) + '">'
+            return '<div class="pb-row pb-click rp-cell pb-pin' + (x.row && x.row._알림 ? ' pb-pinned' : '') + '" onclick="window._pboardTask(' + n + ')" title="' + esc(x.name + ' — ' + x.project + T(' (누르면 프로젝트 현황에서)', ' (open in project status)')) + '">'
                 + pinBar(x)
                 + '<span class="pb-date' + (red ? ' pb-red' : '') + '">' + esc(dateOf(x)) + '</span>'
                 + '<span class="pb-name' + (x.done ? ' pb-done' : '') + '">' + esc(x.name) + '</span>'
                 + (x.done ? '<span class="pb-tag pb-tag-done">' + esc(T('한 일', 'Done')) + '</span>' : '')
-                + '<button type="button" class="pb-g" onclick="event.stopPropagation(); window._pboardGo(' + n + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button></div>';
+                + '<button type="button" class="pb-g" data-pb-n onclick="event.stopPropagation(); window._pboardTaskNote(' + n + ')" title="' + esc(T('일일 노트의 그 업무로(적힌 적이 없으면 간트)', 'Open the daily note')) + '">N</button>'
+                + '<button type="button" class="pb-g" data-pb-g onclick="event.stopPropagation(); window._pboardGo(' + n + ')" title="' + esc(T('간트의 그 업무로', 'Open in Gantt')) + '">G</button></div>';
         }, C.rows);
     }
 
@@ -717,7 +720,7 @@
     async function openTask(project, name, idx) {
         if (_opening) return;
         _opening = true;
-        var ctx = window._nav ? window._nav.capture() : null;
+        setRing(project, name, idx);
         try {
             var want = bare(project);
             if (want && want !== openName() && want !== T('(열린 프로젝트)', '(open project)')) await openProject(want);
@@ -726,16 +729,77 @@
             var row = findRow(name, idx);
             if (row > 0 && window._aiJumpToRow) window._aiJumpToRow(row);
             else if (window.showToast) window.showToast(T('간트에서 「' + name + '」 줄을 찾지 못했습니다(이름이 바뀌었을 수 있습니다).', 'Row not found: ' + name), 'warning');
-            if (ctx && window._nav) window._nav.chip(ctx);
+            paintRing();
         } catch (e) {
             if (window.showToast) window.showToast('⚠️ ' + ((e && e.message) || e), 'error');
         } finally { _opening = false; }
+    }
+
+    // ── 🔁 순환 고리: 상황판 → 프로젝트 현황 → 간트 → 상황판 ─────────────
+    //    누른 업무 하나를 들고 세 화면을 오간다. 화면 아래 줄의 이름을 누르면 그 화면의 같은 업무로(깜박임). 세 화면 밖으로 나가면 사라진다
+    var _ring = null;   // { project, name, idx, who }
+    function stage() { var a = activeName(); return a === 'gantt' ? 'gantt' : a === 'planner' ? (_view === 'proj' ? 'proj' : 'mine') : ''; }
+    function setRing(project, name, idx) {
+        var fromBoard = stage() === 'mine' || !_ring;
+        _ring = { project: bare(project), name: norm(name), idx: idx, who: fromBoard ? S.who : _ring.who };
+    }
+    function paintRing() {
+        var el = document.getElementById('pb-ring'), st = stage();
+        if (!_ring || !st) { if (el) el.remove(); return; }
+        if (window._nav) window._nav.dropChip();
+        if (!el) { el = document.createElement('div'); el.id = 'pb-ring'; document.body.appendChild(el); }
+        var sig = [st, _ring.project, _ring.name, window._currentLang].join('|');
+        if (el.getAttribute('data-sig') === sig) return;
+        el.setAttribute('data-sig', sig);
+        el.innerHTML = '<span class="pb-ring-t" title="' + esc(_ring.name + ' — ' + _ring.project) + '">' + esc(_ring.name) + '</span>'
+            + [['mine', T('상황판', 'Board')], ['proj', T('프로젝트 현황', 'Project status')], ['gantt', T('간트차트', 'Gantt')]].map(function (s) {
+                return '<button type="button" data-ring="' + s[0] + '"' + (s[0] === st ? ' class="on"' : '') + ' onclick="window._pboardRing(\'' + s[0] + '\')" title="' + esc(T('이 업무를 ' + s[1] + '에서 보기', 'Show this task: ' + s[1])) + '">' + esc(s[1]) + '</button>';
+            }).join('<i aria-hidden="true">›</i>')
+            + '<button type="button" class="pb-ring-x" onclick="window._pboardRing(\'\')" title="' + esc(T('닫기', 'Dismiss')) + '">✕</button>';
+    }
+    window._pboardRing = function (to) {
+        if (!to || !_ring) { _ring = null; paintRing(); return; }
+        if (to === 'gantt') return openTask(_ring.project, _ring.name, _ring.idx);
+        if (to === 'proj') return goProj(_ring);
+        return goBoard();
+    };
+    /** 프로젝트 현황의 그 프로젝트를 펼치고 그 업무로. 안 열린 프로젝트면 그 파일 하나만 읽는다 */
+    async function goProj(x) {
+        if (_opening) return;
+        _opening = true;
+        try {
+            setRing(x.project, x.name, x.idx);
+            var r = _ring, isOpen = openSheetNames().indexOf(r.project) >= 0, want = isOpen ? { mode: 'open' } : { mode: 'one', name: r.project };
+            if (_pjScope.mode !== 'all' && (_pjScope.mode !== want.mode || _pjScope.name !== want.name)) { _pjScope = want; S.team = null; }
+            window.openProjectStatus(true);
+            for (var i = 0; i < 200 && S.team === null; i++) await new Promise(function (f) { setTimeout(f, 100); });
+            if (stage() !== 'proj' || _ring !== r) return;   // 그 사이 다른 데로 갔다
+            var shown = function () { return projCtx().projects.some(function (p) { return p.project === r.project; }); };
+            if (!shown()) { if (_whoWas === null) _whoWas = _pjWho; _pjWho = ''; paint(); }          // 내가 PM 이 아닌 프로젝트 — 사람 거르기를 푼다
+            if (!shown()) { if (window.showToast) window.showToast(T('프로젝트 현황에서 찾지 못했습니다: ', 'Not in project status: ') + r.project, 'warning'); return; }
+            window._projStatus.reveal(r.project, r.name);
+            if (window._uiBlink) window._uiBlink(function () { return stage() === 'proj' ? window._projStatus.find(r.project, r.name) : null; });
+        } finally { _opening = false; }
+    }
+    function goBoard() {
+        var r = _ring;
+        if (_view === 'proj') { setView('mine'); S.busy = false; }
+        if (r.who !== S.who) window._pboardSetWho(r.who);
+        window.switchTab('planner');
+        if (window._uiBlink) window._uiBlink(function () {
+            if (stage() !== 'mine') return null;
+            var rows = [].slice.call(document.querySelectorAll('#planner-board-page .pb-row')).filter(function (el) {
+                var n = el.querySelector('.pb-name'), b = n && n.querySelector('b'); return !!n && norm((b || n).textContent) === r.name; });
+            return rows.filter(function (el) { return el.classList.contains('pb-picked'); })[0] || rows[0] || null;
+        }, { waitMs: 20000 });
     }
     window._pboardGo = function (n) { var x = _rows[n]; if (x) return openTask(x.project, x.name, x.idx); };
     // 노트 줄 = 그 날 일일 노트로(남의 것은 열람 창) · `G` 칩 = 간트의 그 업무로(2026-12-14 사용자 요청)
     // 📔 [2026-12-14 사용자 "일일 노트가 기본이 되도록 통일"] 업무 줄도 노트가 기본(간트는 `G`). 노트에 적힌 적이 없으면 간트로 간다
     var _finding = false;
-    window._pboardTask = function (n) { var x = _rows[n]; if (x) return noteFirst(x); };
+    //    🔁 [2026-12-15 사용자 "상황판 → 프로젝트 현황 → 간트 순환 고리"] 업무 줄의 기본은 프로젝트 현황이 되고, 노트는 `N` · 간트는 `G`
+    window._pboardTask = function (n) { var x = _rows[n]; if (x) return goProj(x); };
+    window._pboardTaskNote = function (n) { var x = _rows[n]; if (x) return noteFirst(x); };
     async function noteFirst(x) {
         if (_finding) return;
         _finding = true;
@@ -1083,8 +1147,10 @@
         try { localStorage.setItem(VIEW_KEY, _view); } catch (e) { /* 기억만 못 한다 */ }
     }
     window._pboardSetView = setView;
-    window.openProjectStatus = function () {
+    window.openProjectStatus = function (keepOne) {
         closePop();
+        if (keepOne !== true && _whoWas !== null) { _pjWho = _whoWas; _whoWas = null; }
+        if (keepOne !== true && _pjScope.mode === 'one') { _pjScope = { mode: 'open' }; S.team = null; }   // 메뉴로 들어오면 늘 열린 프로젝트
         if (S.who) window._pboardSetWho('');   // 상황판에서 남을 보던 중이면 나로(이슈 카드는 내 것)
         var changed = _view !== 'proj';
         setView('proj');
@@ -1093,6 +1159,7 @@
     };
     function syncView() {
         var proj = _view === 'proj';
+        paintRing();
         // 📐 [2026-12-15 사용자 "전체를 다 사용해도 될 것 같은데"] 프로젝트 현황은 화면 폭 전부 — 여백 창이 열리면 다른 페이지 폭(1200)까지 줄어든다
         var wrap = document.querySelector('#tab-planner > .concept-tab-wrap');
         if (wrap) { wrap.classList.toggle('pj-full', proj); if (proj) wrap.dataset.fitCap = '1200'; else delete wrap.dataset.fitCap; }
@@ -1122,8 +1189,9 @@
             go: function (x) {
                 if (x.kind === 'card') { if (window.wbOpenBundle) window.wbOpenBundle(x.cardId, S.who || undefined); return; }
                 if (x.kind === 'note') return openNote(x);
-                return noteFirst(x);
+                return openTask(x.project, x.name, x.idx);   // 업무는 간트로(순환 고리), 노트는 `N`
             },
+            note: noteFirst,
             gantt: function (x) { return openTask(x.project, x.name, x.idx); }
         };
     }
@@ -1274,8 +1342,9 @@
     }
 
     window.plannerBoardOnShown = function () {
-        var missing = !S.busy && (_view === 'proj' ? !S.team : !S.tasks);
-        if (!S.at || missing || Date.now() - S.at > C.staleMs || (window._appUserKey || '') !== S.user) { S.user = window._appUserKey || ''; window.plannerBoardRefresh(); }
+        var missing = !S.busy && (_view === 'proj' ? !S.team : (!S.tasks || !S.note || !S.cards || !S.jira || (jiraByProject() && !S.jiraErr && !S.jp)));
+        if (missing && S.at && (window._appUserKey || '') === S.user) window.plannerBoardRefresh(true);
+        else if (!S.at || missing || Date.now() - (S.seen[_view] || 0) > C.staleMs || (window._appUserKey || '') !== S.user) { S.user = window._appUserKey || ''; window.plannerBoardRefresh(); }
         else paint();
     };
 
@@ -1286,6 +1355,7 @@
             if (tabName === 'daily' && activeName() !== 'daily') defaultWho();
             var r = _sw.apply(this, arguments);
             try {
+                if (!stage()) _ring = null;   // 세 화면 밖으로 나가면 고리도 끝
                 leaveCards(tabName); syncSplit(true);
                 if (tabName === 'planner') {
                     // 프로젝트 현황엔 저절로 연 이슈 카드 창을 두지 않는다(내 것이라서)
@@ -1326,9 +1396,13 @@
         var gen = S.gen, jobs = [];
         if (_view === 'proj') {
             if (p.note && window._projStatus) window._projStatus.stale();
+            if (p.note) S.note = null;      // 상황판으로 돌아가면 다시 읽는다
+            if (p.tasks) S.tasks = null;
             if (p.note || p.tasks) jobs.push(loadStatus(gen));
             if (p.cards) jobs.push(loadCards(gen));
         } else {
+            if (p.note && window._projStatus) window._projStatus.stale();
+            if (p.tasks) S.team = null;     // 프로젝트 현황으로 가면 다시 읽는다
             if (p.note) jobs.push(loadNote(gen));
             if (p.tasks) jobs.push(loadTasks(gen).then(function () { if (jiraCodes().join() !== S.jpCodes.join()) return loadJiraProj(gen); }));   // JIRA 코드가 바뀐 때만 다시 묻는다
             if (p.cards) jobs.push(loadCards(gen));

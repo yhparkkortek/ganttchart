@@ -365,9 +365,9 @@ f.onload = async function () {
     var seenZit = false;
     [].slice.call(D.querySelectorAll('#pb-due .pb-grp, #pb-due .pb-row')).some(function (el) {
       if (el.classList.contains('pb-grp')) { seenZit = /ZIT_BETA/.test(el.textContent); return false; }
-      if (!seenZit) return false; el.click(); return true;
+      if (!seenZit) return false; el.querySelector('[data-pb-g]').click(); return true;
     }); await sleep(900);
-    chk(opened2.join() === 'fid-z ZIT_BETA_32.0.json' && D.querySelector('.tab-panel.active').id === 'tab-gantt' && jumped.join() === '1', '마감 줄을 누르면 그 프로젝트를 열고 그 줄로 — ' + opened2 + ' / ' + jumped);
+    chk(opened2.join() === 'fid-z ZIT_BETA_32.0.json' && D.querySelector('.tab-panel.active').id === 'tab-gantt' && jumped.join() === '1', '마감 줄의 G 는 그 프로젝트를 열고 그 줄로 — ' + opened2 + ' / ' + jumped);
     W.globalData = keepGd;
     W.switchTab('planner'); await sleep(900);
     await pickScope('내 모든 프로젝트');
@@ -571,15 +571,48 @@ f.onload = async function () {
     W.localStorage.setItem('gantt_pb_cards_v1', 'closed'); W.wbClose(); W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
     var dueRow = function (re) { return [].slice.call(D.querySelectorAll('#pb-late .pb-row')).filter(function (x) { return re.test(x.textContent); })[0]; };
     chk(!!dueRow(/샘플 2차/) && !!dueRow(/샘플 2차/).querySelector('.pb-g'), '업무 줄에도 G 칩');
-    dueRow(/샘플 2차/).click(); await sleep(1600);
+    dueRow(/샘플 2차/).querySelector('[data-pb-n]').click(); await sleep(1600);
     var hit = D.querySelector('#daily-day-tbl tr.ui-picked');
-    chk(D.querySelector('.tab-panel.active').id === 'tab-daily' && W._dailyTabDate === oldDay && !!hit && /샘플 2차/.test(hit.textContent) && !openedG.length, '줄을 누르면 그 업무가 적힌 날의 노트 + 깜빡임 — ' + W._dailyTabDate);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-daily' && W._dailyTabDate === oldDay && !!hit && /샘플 2차/.test(hit.textContent) && !openedG.length, 'N 칩은 그 업무가 적힌 날의 노트 + 깜빡임 — ' + W._dailyTabDate);
     W.switchTab('planner'); await sleep(900);
-    dueRow(/EDID/).click(); await sleep(1600);
+    dueRow(/EDID/).querySelector('[data-pb-n]').click(); await sleep(1600);
     chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && openedG.join() === 'ZIT_BETA_32.0.json' && went.join() === '2', '노트에 없는 업무는 간트로 — ' + openedG + ' / ' + went);
     W.globalData = kg; W.switchTab('planner'); await sleep(900); openedG.length = 0; went.length = 0;
-    dueRow(/샘플 2차/).querySelector('.pb-g').click(); await sleep(1600);
+    dueRow(/샘플 2차/).querySelector('[data-pb-g]').click(); await sleep(1600);
     chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && openedG.join() === 'LNW_ALPHA_27.0.json' && went.length === 1, 'G 칩은 간트로 — ' + openedG + ' / ' + went);
+    // 🔁 순환 고리: 상황판 → 프로젝트 현황 → 간트 → 상황판
+    W.globalData = kg; W.switchTab('planner'); await sleep(900);
+    var ring = function () { var r = D.getElementById('pb-ring'), o = r && r.querySelector('button.on'); return o ? o.getAttribute('data-ring') : ''; }, isStatus = function () { return !!D.querySelector('.pj-tl') && !D.querySelector('.pb-grid'); };
+    openedG.length = 0; went.length = 0;
+    dueRow(/샘플 2차/).click(); await sleep(2500);
+    var pk1 = D.querySelector('#planner-board-page .ui-picked');
+    chk(isStatus() && ring() === 'proj' && !!pk1 && pk1.classList.contains('pj-item') && /샘플 2차/.test(pk1.textContent) && !openedG.length, '업무 줄 → 프로젝트 현황의 그 업무(펼쳐서 깜박임) — ' + ring() + ' ' + (pk1 ? pk1.textContent.slice(0, 30) : '없음'));
+    chk(txt('#pb-scope').indexOf('LNW_ALPHA_27.0') >= 0 && D.querySelectorAll('.pj-tl-row[data-pj]').length === 1, '안 열린 프로젝트는 그 하나만 읽음 — ' + txt('#pb-scope'));
+    chk(!!pk1 && pk1.querySelector('.pb-g').textContent === 'N', '현황의 업무 줄에는 노트 칩');
+    pk1.click(); await sleep(1600);
+    chk(D.querySelector('.tab-panel.active').id === 'tab-gantt' && ring() === 'gantt' && openedG.join() === 'LNW_ALPHA_27.0.json' && went.length === 1 && !D.getElementById('nav-return-chip'), '현황의 업무 → 간트의 그 줄 — ' + openedG + ' / ' + went);
+    W.globalData = kg;
+    D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(2500);
+    var pk2 = D.querySelector('#planner-board-page .ui-picked');
+    chk(!!D.querySelector('.pb-grid') && ring() === 'mine' && !!pk2 && /샘플 2차/.test(pk2.textContent), '간트 → 상황판의 누른 줄로 — ' + ring() + ' ' + (pk2 ? pk2.textContent.slice(0, 30) : '없음'));
+    var sc0 = scanCalls.length;
+    D.querySelector('#pb-ring [data-ring="proj"]').click(); await sleep(1500);
+    D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(1500);
+    chk(scanCalls.length === sc0 && !!D.querySelector('.pb-grid') && tile('late') === '2', '오갈 때 다시 읽지 않음 — ' + (scanCalls.length - sc0));
+    D.querySelector('#pb-ring [data-ring="gantt"]').click(); await sleep(1600);
+    D.querySelector('#pb-ring [data-ring="proj"]').click(); await sleep(2500);
+    chk(isStatus() && ring() === 'proj' && /샘플 2차/.test((D.querySelector('#planner-board-page .ui-picked') || {}).textContent || ''), '간트 → 프로젝트 현황으로도 돌아옴');
+    W.globalData = kg;
+    if (SHOT === 'ring') { var gR = D.getElementById('app-user-gate'); if (gR) gR.style.display = 'none'; document.getElementById('out').style.display = 'none'; return; }
+    // 세 칸에 없는 업무(메일)는 그 프로젝트 줄을 짚는다
+    D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(1200);
+    D.querySelector('#pb-mail .pb-row').click(); await sleep(2000);
+    chk(isStatus() && !!D.querySelector('.pj-tl-row.ui-picked[data-pj="LNW_ALPHA_27.0"]'), '메일 업무는 그 프로젝트 줄');
+    W.switchTab('bom'); await sleep(300);
+    chk(!D.getElementById('pb-ring'), '다른 페이지로 가면 고리 줄이 사라짐');
+    W.openProjectStatus(); await sleep(600);
+    chk(/^열린 프로젝트/.test(txt('#pb-scope')) && !D.getElementById('pb-ring'), '메뉴로 들어가면 늘 열린 프로젝트부터 — ' + txt('#pb-scope'));
+    W._pboardSetView('mine'); W._projStatus._reset();
     W.globalData = kg; W.dailyLoad = kl; W.dailyLoadMonth = km; W.dailyLoadDay = kd; W.executeLoadFile = ko; W._aiJumpToRow = kj; W._sheets = ks; W._listProjectFiles = kf;
     W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
 

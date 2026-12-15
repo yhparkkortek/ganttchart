@@ -3749,7 +3749,9 @@ body.tab-printing-mode #tab-print-area .summary-outer-box { background:none !imp
 tr.ui-picked > td { box-shadow: inset 0 0 0 100vmax rgba(255,193,7,.18); }
 tr.ui-blink > td { animation: ui-blink 1.2s ease-in-out 2; }
 .pb-row.pb-picked { box-shadow: inset 0 0 0 100vmax rgba(255,193,7,.22); animation: ui-blink 1.2s ease-in-out 1; }
-@media print { tr.ui-picked > td, .pb-row.pb-picked { box-shadow: none; } }
+.pb-row.ui-picked, .pj-tl-row.ui-picked { box-shadow: inset 0 0 0 100vmax rgba(255,193,7,.22); }
+.pb-row.ui-blink, .pj-tl-row.ui-blink { animation: ui-blink 1.2s ease-in-out 2; }
+@media print { tr.ui-picked > td, .pb-row.pb-picked, .pb-row.ui-picked, .pj-tl-row.ui-picked { box-shadow: none; } }
 /* 📊 상황판 ▸ 프로젝트 현황(js/116) */
 .pj-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 4px; font-size: 12.5px; color: #555; }
 .pj-counts .pj-ai-btn { margin-left: auto; }
@@ -3873,6 +3875,14 @@ button.pj-more { min-height: 20px !important; font-family: inherit; color: var(-
 .pb-btn:hover { background: var(--modal-hdr-bg, #e0f5f7); }
 .pb-btn.pb-hdr { height: 31px; font-size: 13px; border-radius: 6px; border: none; background: var(--modal-hdr-bg, #e0f5f7); font-weight: bold; padding: 0 12px; }
 .pb-week { display: inline-flex; gap: 3px; }
+/* 🔁 상황판 → 프로젝트 현황 → 간트 순환 고리(js/112) */
+#pb-ring { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 9100; display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 5px 8px 5px 14px; background: #fff; border: 1px solid var(--ui-accent, #00707d); border-radius: 18px; box-shadow: 0 4px 16px rgba(0,0,0,.2); font-size: 12px; color: #555; }
+#pb-ring i { font-style: normal; color: #aaa; }
+#pb-ring button { height: 24px; padding: 0 10px; font-size: 12px; font-family: inherit; border: none; border-radius: 12px; background: var(--ui-head-tint, #eef6f7); color: var(--ui-accent, #00707d); cursor: pointer; white-space: nowrap; }
+#pb-ring button.on { background: var(--ui-accent, #00707d); color: #fff; font-weight: bold; }
+#pb-ring .pb-ring-x { padding: 0 6px; background: none; color: #999; }
+.pb-ring-t { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 4px; }
+@media print { #pb-ring { display: none !important; } }
 .pb-day { width: 24px; height: 20px; padding: 0; font-size: 10.5px; font-family: inherit; border: 1px solid #ced4da; border-radius: 4px; background: #fff; color: #999; cursor: pointer; }
 .pb-day.on { background: #eaf6ec; border-color: #8fce9c; color: #1f7a3d; font-weight: bold; }
 .pb-day.today { text-decoration: underline; text-underline-offset: 2px; }   /* 오늘 = 밑줄, 고른 날 = 굵은 테두리 */
