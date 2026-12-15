@@ -21,9 +21,14 @@
             '일정': ['일정', 'schedule', '계획'],
             '가격': ['가격', '판가', '단가', 'price', 'cost'],
             '샘플': ['샘플', 'sample', '시제품'],
+            '견적': ['견적', 'quote', 'quotation', 'rfq'],
+            '검토': ['검토', 'review'],
+            '승인': ['승인', 'approval', 'approve'],
+            '도면': ['도면', 'drawing', 'dwg'],
+            '사양': ['사양', 'spec', 'specification'],
             '출하': ['출하', '선적', 'shipment', 'ship']
         },
-        stop: /^(지금|누구|누가|차례|차례야|차례지|얼마에|대야|개야|이야|건|확인|확인해|확인해줘|알려|알려줘|알려주세요|찾아|찾아줘|검색|검색해줘|보여줘|뭐|뭐야|얼마|얼마야|몇|어떻게|돼|되나|됐어|있어|있나|있는지|해줘|줘|좀|그리고|및|또는|이|그|저|것|거|관련|관련된|프로젝트|플젝|앱|에서|데이터|정보|내용|자료|의|은|는|이랑|랑|하고|와|과)$/,
+        stop: /^(답해야|처리해야|회신해야|확인해야|검토해야|해야|하는|거야|거지|지금|누구|누가|차례|차례야|차례지|얼마에|대야|개야|이야|건|확인|확인해|확인해줘|알려|알려줘|알려주세요|찾아|찾아줘|검색|검색해줘|보여줘|뭐|뭐야|얼마|얼마야|몇|어떻게|돼|되나|됐어|있어|있나|있는지|해줘|줘|좀|그리고|및|또는|이|그|저|것|거|관련|관련된|프로젝트|플젝|앱|에서|데이터|정보|내용|자료|의|은|는|이랑|랑|하고|와|과)$/,
         // [2026-12-10 사용자 결정] "Summary 는 계획 컨셉 — gantt chart 가 메일 분석으로 모인 최신 정보, 종합 검색하되 gantt 가 신뢰도가 있다"
         //   출처 앞 글자(이모지) → 점수 가산. 간트 업무 > 메일 원문 > 고객 사양·의뢰서 > 개요(계획)
         weight: { '📊': 1, '📧': 0.5, '📋': 0.2, '📝': 0.2, '📘': 0 },
@@ -193,7 +198,7 @@
             if (/차례|누구\s*손|누가\s*[^\s]*\s*(답|회신|확인|검토|처리|해야|할)|배경|경위|이유|사유|원인|왜|어떻게\s*됐|진행/.test(oq)) {
                 var tb = hits.filter(function (h) { return h.g && /^📊/.test(h.where) && h.n >= hits[0].n - 1; }).sort(function (a, b) { return /차례|누가|됐|진행/.test(oq) ? b.ts - a.ts || b.n - a.n : b.n - a.n || b.ts - a.ts; })[0];
                 var tr = tb && tb.src.gd && tb.src.gd[tb.g], tci = tb && tb.src.ci;
-                if (tr && tci && tci.content >= 0 && tr[tci.content]) L.splice(1, 0, '', '**' + T('가장 가까운 업무', 'Closest task') + ': ' + cell(rowName(tr, tci)).slice(0, 60) + '** (' + ymd(tb.ts) + ')', String(tr[tci.content]).trim().slice(0, 900));
+                if (tr && tci && tci.content >= 0 && (tr[tci.content] || tr._담당구분)) L.splice(1, 0, '', '**' + T('가장 가까운 업무', 'Closest task') + ': ' + cell(rowName(tr, tci)).slice(0, 60) + '** (' + ymd(tb.ts) + (tr._담당구분 ? ' · ' + T('담당', 'owner') + ' ' + tr._담당구분 + (function () { var w = window._dailyCatAssignee ? window._dailyCatAssignee(tr._담당구분, tb.src.meta || {}) : ''; return w ? '(' + w + ')' : ''; })() : '') + ')', String(tr[tci.content] || '').trim().slice(0, 900));
             }
             if (/차례|누구\s*손|누가\s*[^\s]*\s*(답|회신|확인|검토|처리|해야|할)/.test(oq)) L.push(T('ℹ️ 질문이 **지금 누가 움직일 차례인지**를 묻습니다 — 가장 최근 날짜의 [To do] 에 적힌 사람을 첫 줄에 이름으로 답하고 그 할 일을 적으세요. 묻는 사람(나)이라고 단정하지 마세요.', 'ℹ️ Name the person in the latest [To do].'));
             if (/사유|이유|원인|왜\b|왜\s|어째서/.test(oq)) L.push(T('ℹ️ 질문이 **이유·사유·원인**을 묻습니다 — "…사유 확인 요청" 같은 **요청 문장은 답이 아닙니다**. 회신(Re:)·문제점·원인을 적은 문장(예: "~ 때문에 지연")을 찾아 **첫 줄에 그 이유**를 쓰고, 근거 문장 날짜·보낸 사람을 붙이세요. 이유를 적은 문장이 없으면 첫 줄에 "아직 사유 회신이 앱 자료에 없음" 이라고 쓰세요.', 'ℹ️ The question asks WHY — answer with the reply/cause sentence, not the request.'));
