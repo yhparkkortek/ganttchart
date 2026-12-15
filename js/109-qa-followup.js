@@ -1168,11 +1168,14 @@
         var ws = (q.match(/[A-Za-z][A-Za-z0-9.\-]+|[가-힣]{2,}/g) || []).map(function (w) { return w.toLowerCase().replace(/(에서|으로|이랑|은|는|이|가|을|를|의|건)$/, ''); }).filter(function (w) {
             return w.length >= 2 && lab.indexOf(w) < 0 && !/^(지금|현재|어떻게|어디까지|됐어|되었|되고|돼|진행|상황|상태|이슈|문제|알려|있어|요즘|최근|그거|프로젝트|업무)/.test(w); });
         if (!ws.length) return null;
+        // 한글·영문 같은 뜻(터치=touch, 교체=대체) — "KONAMI 19 터치 교체" 가 'Touch Controller 교체' 를 못 찾고 다른 건을 답했다(2026-12-15). 어휘는 js/70 묶음 + 여기 몇 개
+        var SYNS = ((window.JIRA_SIMILAR_POLICY || {}).synonyms || []).concat(window.QA_TOPIC_SYNONYMS || (window.QA_TOPIC_SYNONYMS = [['터치', 'touch', 'tsp'], ['교체', '대체', 'replace'], ['유리', '글라스', 'glass'], ['라벨', 'label'], ['포장', 'packing'], ['샘플', 'sample'], ['펌웨어', 'firmware', 'f/w'], ['인증', 'certification'], ['도면', 'drawing'], ['금형', 'tooling', 'mold'], ['케이블', 'cable'], ['로고', 'logo'], ['배송', '출하', 'shipping']]));
         var hits = [], plain = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); };
+        var inHay = function (h, w) { var p = plain(w); if (h.indexOf(p) >= 0) return true; return SYNS.some(function (g) { return g.some(function (x) { return plain(x) === p; }) && g.some(function (x) { return h.indexOf(plain(x)) >= 0; }); }); };
         SS.forEach(function (s) { var c = s.ci || {}; s.gd.forEach(function (r, i) {
             if (!Array.isArray(r)) return;
             var nm = String([r._origT4, r._origT3, r._origT2, r._origT1].filter(function (x) { return x && String(x).trim(); })[0] || r[c.wbs] || '').replace(/\s*＊AI📧\s*$/, '').trim(), ct = c.content >= 0 ? String(r[c.content] || '') : '';
-            var body = ct.replace(/\[출처\][\s\S]*$/, ''), hay = plain(nm + ' ' + body + ' ' + (r._mailRaw && r._mailRaw.subject || '')), n = ws.filter(function (w) { return hay.indexOf(plain(w)) >= 0; }).length;
+            var body = ct.replace(/\[출처\][\s\S]*$/, ''), hay = plain(nm + ' ' + body + ' ' + (r._mailRaw && r._mailRaw.subject || '')), n = ws.filter(function (w) { return inHay(hay, w); }).length;
             if (n) hits.push({ s: s, r: r, i: i, nm: nm, ct: body, n: n, d: String((r._mailRaw && r._mailRaw.date) || r[c.start] || '').slice(0, 16).replace('T', ' '), st: c.status >= 0 ? r[c.status] : '' }); }); });
         if (!hits.length) return null;
         var mx = Math.max.apply(null, hits.map(function (h) { return h.n; })); if (mx < Math.ceil(ws.length * 0.6)) return null;     // 절반 넘게 맞는 업무가 없으면 엉뚱한 답이 되니 원래 길로
@@ -1180,7 +1183,7 @@
         T1 = T1.filter(function (h) { var k = h.s.file + '|' + h.nm + '|' + h.d; if (seen[k]) return false; seen[k] = 1; return true; });
         var part = function (t, k) { var m = new RegExp('\\[' + k + '\\]\\s*([^\\n]*(?:\\n(?!\\s*\\[)[^\\n]*)*)').exec(t); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; }, cut = function (s, n) { return s.length > n ? s.slice(0, n) + '…' : s; };
         var lb = function (v) { return window._ganttStatusLabel && v ? window._ganttStatusLabel(v) : (v || '-'); };
-        var miss = ws.filter(function (w) { return !T1.some(function (h) { return plain(h.nm + ' ' + h.ct + ' ' + (h.r._mailRaw && h.r._mailRaw.subject || '')).indexOf(plain(w)) >= 0; }); });
+        var miss = ws.filter(function (w) { return !T1.some(function (h) { return inHay(plain(h.nm + ' ' + h.ct + ' ' + (h.r._mailRaw && h.r._mailRaw.subject || '')), w); }); });
         var top = T1.slice(0, 5).map(function (h, k) {
             var o = ['**' + (k + 1) + '. ' + h.nm + '** — ' + (h.d || '날짜 없음') + ' · 상태: ' + lb(h.st) + (h.r._담당구분 ? ' · 담당: ' + h.r._담당구분 : '') + (SS.length > 1 ? ' · ' + (h.s.file || h.s.label) : '')];
             [['핵심내용', '내용'], ['문제점', '막힌 일'], ['대책', '대책'], ['To do', '할 일']].forEach(function (p) { var v = part(h.ct, p[0]); if (v) o.push('- ' + p[1] + ': ' + cut(v, 220)); });
@@ -1191,6 +1194,7 @@
     };
     window._qaBomParts = async function (q) {
         var r = await window._qaRunTool('qa_project_bom', { q: q }), d = r && r.ok && r.data;
+        if (d && !d.hits && /저장된\s*BOM\s*이\s*없/.test(String(d.summary || '')) && String(d.summary).length < 400) return '🧩 ' + String(d.summary).replace(/\s*\([^()]*하라[^()]*\)/g, '').trim() + '\n\n_(AI 호출 0회)_';
         if (!d || !d.hits || !d.hits.length || !(d.words || []).length || (d.dropped || []).length) return null;   // 못 찾았거나 모르는 말이 있으면 원래 길로
         var by = {}, K = [];
         d.hits.forEach(function (h) { var c = String(h.r.IDNRK || h.r.OJTXP || '').trim(), n = parseFloat(String(h.r.MENGE || '').replace(/[^0-9.]/g, '')) || 0; if (!by[c]) { by[c] = { r: h.r, u: {}, loc: [] }; K.push(c); } by[c].u[h.u] = (by[c].u[h.u] || 0) + n; if (h.r.EBORT && by[c].loc.indexOf(h.r.EBORT) < 0) by[c].loc.push(h.r.EBORT); });
