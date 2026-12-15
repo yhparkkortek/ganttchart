@@ -3216,7 +3216,7 @@
             + '1) 조회가 더 필요하다 → `[[TOOL:도구id {"인자":"값"}]]` 만 쓴다(예: `[[TOOL:qa_task_search {"q":"' + q.replace(/["\\\n]/g, ' ').slice(0, 40) + '"}]]`)\n'
             + '2) 조회 결과로 답할 수 있다 → 한국어 답만(글머리표, 근거 #G·날짜 포함)\n'
             + '3) 사내 자료가 필요 없는 질문이다 → `[[NO_TOOL]]`\n'
-            + '규칙: 조회 결과에 **글자 그대로 있는** 이름·번호·날짜만 써라. 예시 이름이나 없는 이슈 번호를 만들지 마라. 조회한 것이 없으면 절대 답을 쓰지 말고 1)을 하라. 결과 0건이면 "없습니다" 라고 답하라.';
+            + '규칙: 조회 결과에 **글자 그대로 있는** 이름·번호·날짜만 써라. 예시 이름·없는 이슈 번호·댓글 내용·우선순위를 만들지 마라(결과에 없으면 적지 않는다). 조회한 것이 없으면 절대 답을 쓰지 말고 1)을 하라. 결과 0건이면 "없습니다" 라고 답하라.';
         var room = Math.max(1200, (maxChars || 7000) - head.length - tail.length - 60);
         var done = steps.length ? window._qaToolResultsText(steps) : '';
         if (done.length > room) done = window._aiCompactPrompt ? window._aiCompactPrompt(done, room, q) : done.slice(0, room);
@@ -3284,6 +3284,7 @@
             var text = window._extractGanttQaAiText(res) || '';
 
             if (turn === 1 && /\[\[\s*NO_TOOL\s*\]\]/.test(text)) return null;
+            if (/^\s*\[\[\s*NO_TOOL\s*\]\]\s*$/.test(text)) break;   // 둘째 턴부터는 뜻 없는 표시 — 답으로 새어 나갔다(2026-12-15 실측)
 
             // ① 쓰기 초안 — 실행하지 않는다
             var writes = window._qaParseWriteCalls ? window._qaParseWriteCalls(text) : [];

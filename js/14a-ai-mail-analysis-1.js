@@ -433,6 +433,14 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                             `이 답은 보여 주지 않았습니다 — 지금 쓰는 무료 모델(${model})이 자료에 없는 내용(${_bad.slice(0, 4).join(', ')})을 만들어 냈습니다. 질문을 좁혀(업무 이름·번호·기간) 다시 묻거나, ⚙️ AI 분석 설정에서 Gemini 로 바꿔 주세요.`,
                             `Answer withheld — the free model (${model}) produced items not found in the data (${_bad.slice(0, 4).join(', ')}). Narrow the question or switch to Gemini.`)) };
                     }
+                    if (!/\[\[\s*(TOOL|WRITE)/.test(_txt)) {   // 도구 호출 글은 사람이 안 본다 — 날짜 계산이 들어 있어 빼면 안 된다
+                        const _dl = window._aiDropUngroundedLines(_txt, prompt, opts.question);
+                        if (_dl.cut.length) {
+                            console.warn('[AI 근거 검사] 자료에 없는 줄 뺌: ' + _dl.cut.join(' / '));
+                            _txt = (_dl.text || window._t('앱 자료에서 확인 못 했습니다.', 'Could not confirm this from the app data.')) + '\n\n' + window._t(`_(작은 모델이 자료에 없는 날짜·인용을 적은 ${_dl.cut.length}줄은 뺐습니다)_`, `_(${_dl.cut.length} line(s) with dates/quotes not found in the data were removed)_`);
+                            data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] });
+                        }
+                    }
                 }
                 if (_txt && !(data.result && data.result.candidates)) {
                     data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] });
@@ -756,7 +764,8 @@ window._aiCompactPrompt = function(prompt, maxChars, qHint) {
 //    답에 나온 이슈 번호·#G·6~7자리 코드·담당자 이름이 **원래(줄이기 전) 프롬프트**에 없으면 그 답은 쓰지 않는다. 예시용 이름은 질문에 없으면 늘 거절.
 window.AI_DUMMY_NAMES = window.AI_DUMMY_NAMES || ['홍길동', '김철수', '이영희', '김민수', '김영희', '박영수', '이철수', 'John Doe', 'Jane Doe'];
 window._aiUngrounded = function(answer, fullPrompt, question) {
-    const a = String(answer || ''), src = String(fullPrompt || '') + ' ' + String(question || ''), q = String(question || ''), bad = [];
+    const hy = function(s) { return String(s || '').replace(/[\u2010-\u2015\u2212]/g, '-'); };   // 모델이 특수 하이픈(‑)을 써서 번호 비교가 빗나간다
+    const a = hy(answer), src = hy(fullPrompt) + ' ' + hy(question), q = String(question || ''), bad = [];
     const push = function(x) { if (bad.indexOf(x) < 0) bad.push(x); };
     window.AI_DUMMY_NAMES.forEach(function(n) { if (a.indexOf(n) >= 0 && q.indexOf(n) < 0) push(n); });
     (a.match(/\b[A-Z]{4,6}-\d{1,4}\b|#G\d+/g) || []).forEach(function(k) { if (src.indexOf(k) < 0) push(k); });
@@ -764,6 +773,20 @@ window._aiUngrounded = function(answer, fullPrompt, question) {
     const re = /(?:담당자?|검토자|승인자|작성자|요청자)\s*(?:[:：]|\*\*)\s*\**([가-힣]{3})(?![가-힣])/g; let m;
     while ((m = re.exec(a))) if (src.indexOf(m[1]) < 0 && !/미지정|없음/.test(m[1])) push(m[1]);
     return bad;
+};
+// ✂️ 진짜 이슈에 가짜 속성(우선순위 Highest · 12/13 댓글)을 붙인 줄이 번호 검사를 통과했다(실측) — 연월일·따옴표 인용·우선순위가 원래 자료에 없으면 그 줄만 뺀다
+window._aiDropUngroundedLines = function(answer, fullPrompt, question) {
+    const hy = function(s) { return String(s || '').replace(/[\u2010-\u2015\u2212]/g, '-'); };
+    const src = hy(fullPrompt) + ' ' + hy(question), flat = src.replace(/\s+/g, ''), cut = [];
+    const okDate = function(y, m, d) { const p = function(n) { return ('0' + (+n)).slice(-2); }; return [y + '-' + p(m) + '-' + p(d), y + '.' + p(m) + '.' + p(d), y + '/' + p(m) + '/' + p(d)].some(function(x) { return src.indexOf(x) >= 0; }) || new RegExp('(^|[^\\d])0?' + (+m) + '/0?' + (+d) + '([^\\d]|$)').test(src); };
+    const out = String(answer || '').split('\n').filter(function(l) {
+        const h = hy(l); let bad = false, m;
+        const rd = /(20\d\d)[-./](\d{1,2})[-./](\d{1,2})/g; while ((m = rd.exec(h))) if (!okDate(m[1], m[2], m[3])) bad = true;
+        const rq = /[“"「']([^”"」'\n]{8,})[”"」']/g; while ((m = rq.exec(h))) if (/[가-힣]/.test(m[1]) && flat.indexOf(m[1].replace(/\s+/g, '').replace(/[.…]+$/, '')) < 0 && !/💡|물어|질문/.test(h)) bad = true;
+        (h.match(/\b(Highest|Blocker|Critical|Major|Minor|Trivial)\b/g) || []).forEach(function(w) { if (!new RegExp('\\b' + w + '\\b').test(src)) bad = true; });
+        if (bad) cut.push(l.trim()); return !bad;
+    });
+    return { text: out.join('\n').trim(), cut: cut };
 };
 /** 할당량 오류 → 'day' | 'minute' | 'unknown' (위 판정 원칙 참고). 관측된 한도는 원장(limits)에 학습 저장. */
 window._aiClassifyQuotaError = function(providerKey, model, msg) {

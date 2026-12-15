@@ -226,6 +226,7 @@
     window._qaFollowupResolve = function (q) {
         q = String(q || '').trim();
         if (!q || q.length > 80) return null;
+        if (/(jira|지라|이슈)/i.test(q) && /댓글.{0,4}(달린|있는|올라온|남긴|추가)/.test(q) && /(내|나의|나한테|내가\s*맡은)(\s|$)/.test(q) && !/[A-Z]{3,}-\d+/.test(q)) return { direct: '_qaJiraCommented' };
         // 🏭 [2026-12-11 실측] "STELLAR TVD 패널 자재코드 알려줘" → "그 자재 재고 얼마야" 가 ZMM062·BOM 을 뒤지고 "조회할 수 없다" 로 끝났다 —
         //    '그 자재·부품·코드·품목' 은 앞 답의 6자리 자재코드(굵게 쓴 것 먼저, 하나뿐일 때)로 바꿔 쓴다 → "131769 재고 얼마야" 는 SAP 재고 조회로
         // 🪐 [2026-12-14 실측] "SHUFFLER 4.3 JIRA 열린 이슈 중 가장 급한 거"(→ GABKH-2) 다음 "그 이슈 담당자한테 보낼 메일 초안" 이 내 이슈 카드 9장을 훑었다 —
@@ -994,6 +995,29 @@
         } catch (e) { return T('뜻으로 거르지 못했습니다: ', 'Filter failed: ') + ((e && e.message) || e); }
     };
     // 📄 [2026-12-15 실측] 다른 프로젝트 업무 줄 '자세히' — 그 프로젝트 파일에서 그 줄을 찾아 상세내용·날짜·담당·메일을 그대로(AI 0회)
+    // 🪐 [2026-12-15 실측] "최근 일주일 안에 댓글 달린 내 이슈" — 이 JIRA(5.2)는 댓글로 검색이 안 돼 AI 가 없는 문법을 만들고 댓글 내용까지 지어냈다.
+    //    그동안 바뀐 내 이슈를 찾아 이슈마다 댓글 날짜를 직접 본다(AI 0회, 읽기만)
+    window._qaJiraCommented = async function (q) {
+        if (window._jiraEnsureLogin) { var g = await window._jiraEnsureLogin(function () {}); if (g && g.ok === false) return '🪐 JIRA 에 로그인되어 있지 않아 확인하지 못했습니다 — ' + (g.message || ''); }
+        var m = /(\d+)\s*(일|주|개월|달)/.exec(q), days = m ? (+m[1]) * (m[2] === '일' ? 1 : m[2] === '주' ? 7 : 30) : /한\s*달|이번\s*달|지난\s*달/.test(q) ? 30 : /오늘/.test(q) ? 1 : /어제/.test(q) ? 2 : 7;
+        days = Math.min(days, 90);
+        var B = 'http://127.0.0.1:5000/jira', d = await (await fetch(B + '/search?maxResults=30&jql=' + encodeURIComponent('assignee = currentUser() AND updated >= -' + days + 'd ORDER BY updated DESC'))).json();
+        if (!d || !Array.isArray(d.issues)) return null;
+        var from = Date.now() - days * 86400000, L = [], failed = 0;
+        for (var i = 0; i < d.issues.length; i++) {
+            try {
+                var r = await (await fetch(B + '/issue/' + encodeURIComponent(d.issues[i].key))).json(), it = r.issue || r;
+                var cs = (it.comments || []).filter(function (c) { return +new Date(String(c.created || '').replace(/\+(\d\d)(\d\d)$/, '+$1:$2')) >= from; });
+                if (cs.length) L.push({ it: it, n: cs.length, c: cs[cs.length - 1] });
+            } catch (e) { failed++; }
+        }
+        var cut = function (s, n) { s = String(s || '').replace(/[|\s]+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
+        var who = function (c) { return String((c.author && (c.author.displayName || c.author.name)) || c.author || ''); };
+        var head = '🪐 최근 ' + days + '일 안에 **댓글이 달린 내 담당 이슈** — ' + L.length + '건 (그동안 바뀐 내 이슈 ' + d.issues.length + '건의 댓글을 직접 확인' + (failed ? ', ' + failed + '건은 못 읽음' : '') + ')';
+        if (!L.length) return head + '\n\n그동안 바뀐 이슈: ' + (d.issues.map(function (x) { return x.key + ' ' + cut(x.summary, 30) + '(' + x.priority + ')'; }).join(' · ') || '없음') + '\n_(AI 호출 0회)_';
+        return head + '\n\n| 이슈 | 제목 | 우선순위 | 상태 | 댓글 | 마지막 댓글 |\n|---|---|---|---|---|---|\n'
+            + L.map(function (x) { return '| ' + x.it.key + ' | ' + cut(x.it.summary, 50) + ' | ' + (x.it.priority || '') + ' | ' + (x.it.status || '') + ' | ' + x.n + ' | ' + String(x.c.created).slice(0, 10) + ' ' + who(x.c) + ': ' + cut(x.c.body, 80) + ' |'; }).join('\n') + '\n_(AI 호출 0회)_';
+    };
     window._qaFuRowDetail = async function (pj, tk, mode) {
         if (!window._qaSourcesFor) return null;
         var g = await window._qaSourcesFor(pj), src = g && g.srcs && g.srcs[0]; if (!src || !src.gd) return null;
@@ -1035,6 +1059,7 @@
                 if (a3d) { push(q, a3d); return; }
                 var res = null; try { res = window._qaFollowupResolve(q); } catch (e) { res = null; }
                 if (res && res.local) { push(q, res.local); return; }
+                if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { dx = await window[res.direct](q); } catch (e) { dx = null; } if (dx) { push(q, dx); return; } res = null; }
                 if (res && res.detail) { var dt = null; try { dt = await window._qaFuRowDetail(res.detail.pj, res.detail.tk, res.detail.mode); } catch (e) { dt = null; } if (dt) { push(q, dt); window._qaFuLastDetail = { pj: res.detail.pj, tk: res.detail.tk, at: (window._ganttQaHistory || []).length }; return; } inp.value = res.detail.pj + ' "' + res.detail.tk + '" 업무 자세히'; }
                 // 📦 [2026-12-14 실측] "STELLAR TVD 주요자재 패널 재고" — 패널 코드(131769)를 찾고도 재고는 ZMM062(구매오더)로 새 "오류". 부품 종류 + 재고·단가·납기 말이고 6자리 코드가 없으면
                 //    그 프로젝트·모델의 주요자재에서 코드를 찾아 "<코드> 재고 알려줘" 로 바꿔 SAP 길로(코드가 하나일 때만)
