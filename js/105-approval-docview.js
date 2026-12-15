@@ -149,7 +149,7 @@
             + '</span></div></div>';
         document.body.appendChild(ov);
         if (window._makeDraggable) { try { window._makeDraggable('apvdoc-box', 'apvdoc-drag'); } catch (e) { /* 드래그 실패가 보기를 막지 않게 */ } }
-        if (window._bindClickToFront) { try { window._bindClickToFront('apvdoc-box'); } catch (e) { /* 〃 */ } }
+        if (window._bindClickToFront) { try { window._bindClickToFront('apvdoc-overlay'); } catch (e) { /* 〃 */ } }
         bindEdit();
         return ov;
     }
@@ -276,6 +276,10 @@
         var note = document.getElementById('apvdoc-note');
         var fail = function (msg) {
             _docOk = false; moveFooter(false); syncTableVisible();
+            // 두 창이 같은 자리(여백 맞춤)라 표 창을 위로 — 이유 글은 뒤에 가리니 토스트로 한 번
+            // (문서 창이 막 열린 순간이면 js/19 '열림 감지'가 문서 창을 다시 올리므로 그 뒤에)
+            setTimeout(function () { if (window._apvPending === p && !_docOk && window.bringModalToFront) window.bringModalToFront('apv-overlay'); }, 80);
+            if (!p._docFailTold) { p._docFailTold = true; if (window.showToast) window.showToast(msg, 'warning'); }
             note.textContent = msg;
             var sr = shadow(); if (sr) sr.innerHTML = '';
             document.getElementById('apvdoc-extra').innerHTML = '';
@@ -325,7 +329,7 @@
         _showTable = false;
         document.getElementById('apvdoc-title').textContent = (p.asIs ? '📜 ' + T('그대로 복사 — ', 'Copy as-is — ') : '📝 ' + T('기안 작성 — ', 'Compose draft — ')) + (p.form || '') + T(' (틀 ', ' (from ') + (p.docNum || ('id:' + p.docId)) + ')';
         var srcBox = document.getElementById('apvdoc-src'); if (srcBox) srcBox.style.display = 'none';
-        if (window.bringModalToFront) { try { window.bringModalToFront('apvdoc-box'); } catch (e) { /* 무시 */ } }
+        if (window.bringModalToFront) { try { window.bringModalToFront('apvdoc-overlay'); } catch (e) { /* 무시 */ } }
         render();
         // 표 창 아래 본문이 다시 그려지면(실행 루프가 값을 고친 뒤 등) 따라간다
         var body = document.getElementById('apv-body');

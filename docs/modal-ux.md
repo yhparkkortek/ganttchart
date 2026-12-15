@@ -297,7 +297,7 @@ MutationObserver 로 지켜보다 60ms 묶어 다시 칠한다(js/21 을 건드�
 ## 🪟 헤더의 위치 초기화 버튼 (2026-12-09 사용자 요청)
 
 - 여백 맞춤 창(`MODAL_FIT_WIDE`)만 헤더 ∨ ✕ 왼쪽에 버튼(`.modal-fitreset-btn`, 아이콘 `ti-layout-sidebar-right`)이 붙는다 — `_makeMinimizable` 이 최소화 버튼을 넣을 때 같이.
-- 📄 (2026-12-15 사용자 요청) 전자결재 기안 작성 문서 창(`apvdoc-box`, js/105)도 여백 맞춤 — 최소 폭 880(그룹웨어 문서 폭 800px 안팎), 화면이 좁으면 페이지 560px 를 남기고 줄어든다(1366 에서 600).
+- 📄 (2026-12-15 사용자 요청) 전자결재 기안 작성 문서 창(`apvdoc-box`, js/105)도 여백 맞춤 — 최소 폭 880(그룹웨어 문서 폭 800px 안팎), 화면이 좁으면 페이지 560px 를 남기고 줄어든다(1366 에서 600). 📋 표 창(`apv-box`, js/47)도 같은 자리 — 두 창이 겹치므로 앞으로 올리는 건 **overlay** 로(`apvdoc-overlay`/`apv-overlay`, 안쪽 상자에 z-index 를 줘도 overlay 9420 에 갇혀 AI 문답 뒤로 갔다), 문서를 못 받으면 표 창이 위 + 이유는 토스트.
 - 누르면 **그 창 하나의** 기억된 위치·크기를 지우고 지금 화면 여백에 다시 붙인다(`_modalPosResetOne`).
 - ✂️ 같은 날 사용자 요청으로 ⚙️ 설정 ▸ `🪟 모달 위치 초기화` 메뉴는 **뺐다**(전체 초기화 함수 `_modalPosReset` 은 콘솔용으로 남김). 하네스 `tests/modal-pos-reset.html` ② 는 헤더 버튼으로 바꿨다.
 - 창 id 는 `_modalFitIdOf(modalId, handle)` — `_makeDraggable` 에 넘긴 id 가 목록에 없으면 헤더 위 조상에서 찾는다(겉 틀 id 를 넘기는 창이 있다).
