@@ -110,8 +110,8 @@ f.onload = async function () {
     chk(tile('jira') === '10' && jkeys().length === 10 && jkeys()[0] === 'GAB-1', '크게 볼 땐 내 JIRA 10건을 모두(칸 안 스크롤) — ' + tile('jira') + ' ' + jkeys().length);
     chk(/assignee = currentUser\(\) AND resolution = Unresolved/.test(jqls[0] || ''), '내 담당 미해결만 묻는다 — ' + jqls[0]);
     chk(/Open 9/.test(txt('#pb-jira .pb-jsum')) && /In Progress 1/.test(txt('#pb-jira .pb-jsum')), '상태별 건수 — ' + txt('#pb-jira .pb-jsum'));
-    D.querySelector('#pb-jira [data-pb-jira]').click();
-    chk(openedJira.join() === 'GAB-1', '줄을 누르면 그 이슈 창');
+    D.querySelector('#pb-jira [data-pb-jira] [data-pb-open]').click();
+    chk(openedJira.join() === 'GAB-1', '↗ 는 그 이슈 창');
     chk(!D.querySelector('#pb-jira [data-pb-jira-all]'), '다 보이면 모두 보기 단추 없음');
     chk(tile('due') === '2' && names('due').join('|') === '금형 수정 도면 회신|패널 승인원 접수', '이번 주 마감 2 — ' + tile('due') + ' ' + names('due').join('|'));
     chk(tile('late') === '2' && names('late').join('|') === '샘플 2차 제작 일정 확정|EDID 확정 회신', '지연 2(남의 것·완료·메일 행 제외, 최근에 밀린 것부터) — ' + names('late').join('|'));
@@ -608,6 +608,38 @@ f.onload = async function () {
     D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(1200);
     D.querySelector('#pb-mail .pb-row').click(); await sleep(2000);
     chk(isStatus() && !!D.querySelector('.pj-tl-row.ui-picked[data-pj="LNW_ALPHA_27.0"]'), '메일 업무는 그 프로젝트 줄');
+    // 🪐 JIRA 줄 — 프로젝트 현황의 그 이슈, 간트는 번호가 적힌 줄
+    openedJira.length = 0; openedG.length = 0; went.length = 0;
+    D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(1200);
+    D.querySelector('#pb-jira [data-pb-jira="GAB-5"]').click(); await sleep(2500);
+    var pj5 = D.querySelector('#planner-board-page .pj-item.ui-picked');
+    chk(isStatus() && !!pj5 && /JIRA.*GAB-5/.test(pj5.textContent) && !openedJira.length, 'JIRA 줄 → 프로젝트 현황의 그 이슈(외 N건 펼쳐서) — ' + (pj5 ? pj5.textContent : '없음'));
+    if (pj5) pj5.click(); await sleep(300);
+    chk(openedJira.join() === 'GAB-5', '거기서 누르면 이슈 창 — ' + openedJira);
+    var jr = proj['LNW_ALPHA_27.0'][1], jr0 = jr[0]; jr[0] = 'GAB-55, GAB-5 확인';
+    D.querySelector('#pb-ring [data-ring="gantt"]').click(); await sleep(1600);
+    chk(ring() === 'gantt' && went.join() === '1', 'JIRA → 간트는 그 번호가 적힌 줄 — ' + went);
+    jr[0] = jr0; W.globalData = kg;
+    D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(2500);
+    chk(/GAB-5/.test((D.querySelector('#pb-jira .pb-row.ui-picked') || {}).textContent || ''), '상황판의 그 JIRA 줄로 돌아옴');
+    // 🎯 이슈 카드 줄 — 프로젝트가 있으면 현황으로
+    var ws = W.wbSummaries; W.wbSummaries = async function () { var r = await ws.apply(this, arguments); (r.rows || []).forEach(function (c) { if (c.id === 'c1' || /ZZZ-9/.test(c.title)) { c.projs = ['LNW_ALPHA_27.0']; c.lastTask = { 'LNW_ALPHA_27.0': '끝난 업무' }; } }); return r; };
+    await W.plannerBoardRefresh(); await sleep(600);
+    var cRow = function (re) { return [].slice.call(D.querySelectorAll('#pb-cards .pb-row')).filter(function (x) { return re.test(x.textContent); })[0]; };
+    opened.length = 0; cRow(/글래스/).querySelector('[data-pb-open]').click();
+    chk(opened.join() === 'c1' && !cRow(/패널 2차/).querySelector('[data-pb-open]'), '↗ 는 카드 창, 프로젝트 없는 카드는 예전처럼 줄이 카드 창');
+    cRow(/글래스/).click(); await sleep(2500);
+    var pc1 = D.querySelector('#planner-board-page .pj-item.ui-picked');
+    chk(isStatus() && !!pc1 && pc1.getAttribute('data-lane') === 'blocked' && /글래스/.test(pc1.textContent), '막힌 카드 → 현황의 막힌 것 — ' + (pc1 ? pc1.textContent : '없음'));
+    went.length = 0; D.querySelector('#pb-ring [data-ring="gantt"]').click(); await sleep(1600);
+    chk(ring() === 'gantt' && went.length === 1 && went[0] === 4, '카드 → 간트는 담긴 업무 줄 — ' + went); W.globalData = kg;
+    D.querySelector('#pb-ring [data-ring="mine"]').click(); await sleep(2500);
+    chk(/글래스/.test((D.querySelector('#pb-cards .pb-row.ui-picked') || {}).textContent || ''), '상황판의 그 카드 줄로 돌아옴');
+    cRow(/ZZZ-9/).click(); await sleep(2500);
+    var pc2 = D.querySelector('#planner-board-page .pj-item.ui-picked');
+    chk(!!pc2 && pc2.getAttribute('data-lane') === 'link' && /ZZZ-9/.test(pc2.textContent), '진행 중 카드도 현황에 자리 — ' + (pc2 ? pc2.textContent : '없음'));
+    if (SHOT === 'link') { var gL = D.getElementById('app-user-gate'); if (gL) gL.style.display = 'none'; document.getElementById('out').style.display = 'none'; return; }
+    W.wbSummaries = ws;
     W.switchTab('bom'); await sleep(300);
     chk(!D.getElementById('pb-ring'), '다른 페이지로 가면 고리 줄이 사라짐');
     W.openProjectStatus(); await sleep(600);

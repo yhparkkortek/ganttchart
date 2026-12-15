@@ -3801,7 +3801,7 @@ tr.ui-blink > td { animation: ui-blink 1.2s ease-in-out 2; }
 .pj-tl-done { background: #8a949d; }
 .pj-tl-cur { position: absolute; top: 19px; height: 8px; border-radius: 4px; background: #4dabf7; }
 /* 펼친 프로젝트의 항목 점 — 색은 자세히 묶음 제목의 점과 같다. 마우스를 올리면 항목과 같이 깜박인다 */
-.pj-l-blocked { --pj-l: #e03131; } .pj-l-decide { --pj-l: #7048e8; } .pj-l-left { --pj-l: #1c7ed6; } .pj-l-late { --pj-l: #e8590c; }
+.pj-l-blocked { --pj-l: #e03131; } .pj-l-decide { --pj-l: #7048e8; } .pj-l-left { --pj-l: #1c7ed6; } .pj-l-late { --pj-l: #e8590c; } .pj-l-link { --pj-l: #0c8599; }
 .pj-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--pj-l); margin-right: 5px; }
 .pj-tl-lane { position: absolute; left: 0; right: 0; border-top: 1px dotted #ced4da; }
 .pj-tl-mk { position: absolute; box-sizing: border-box; width: 11px; height: 11px; transform: translateX(-50%); border-radius: 6px; background: var(--pj-l); border: 1px solid #fff; color: #fff; font-size: 9px; font-weight: bold; line-height: 9px; text-align: center; cursor: pointer; }

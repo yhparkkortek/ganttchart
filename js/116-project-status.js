@@ -135,7 +135,10 @@
         oldDecide -= decide.length; oldLate -= late.length;
         // 상태등 — 막힌 것이 있으면 단계 날짜와 상관없이 빨강, 다음 단계를 모르면 '판단 못 함'
         var lamp = blocked.length ? 'red' : !next ? 'none' : (late.length || decide.length) ? 'yellow' : 'green';
-        return { name: name, ms: dg.ms || [], next: next, dleft: next ? Math.round((next.at - t0) / DAY) : null, lamp: lamp, blocked: blocked, decide: decide, late: late, oldDecide: oldDecide, oldLate: oldLate, left: left, mail: mail, nextNotes: nextNotes };
+        return { name: name, ms: dg.ms || [], next: next, dleft: next ? Math.round((next.at - t0) / DAY) : null, lamp: lamp, blocked: blocked, decide: decide, late: late, oldDecide: oldDecide, oldLate: oldLate, left: left, mail: mail, nextNotes: nextNotes,
+            // 🔁 상황판의 이슈 카드·JIRA 줄이 닿는 칸(막힘·결정 카드는 앞의 두 칸에 있다)
+            link: cards.filter(function (c) { return c.status !== '막힘' && c.status !== '대기'; }).map(cardItem)
+                .concat(((ctx.jira || {})[name] || []).map(function (i) { return { kind: 'jira', name: i.key + ' ' + (i.summary || ''), issue: String(i.key || '').replace(/[^A-Za-z0-9_-]/g, ''), st: i.status || '', who: i.assignee || '' }; })), linkCut: !!ctx.jiraCut };
     }
     var LAMP = { red: ['막힘 있음', 'Blocked', 0], yellow: ['주의', 'Watch', 1], green: ['순조', 'On track', 2], none: ['판단 못 함', 'Unknown', 3] };
 
@@ -175,7 +178,7 @@
         if (v.next) v.left.slice(0, 2).forEach(function (x) { add(md(x.end) + ' 마감 예정', x, ''); });
         return out;
     }
-    function ref(x, project) { return { kind: x.kind, project: x.project || project, name: x.name, idx: x.idx, key: x.key, date: x.date, cardId: x.cardId }; }
+    function ref(x, project) { return { kind: x.kind, project: x.project || project, name: x.name, idx: x.idx, key: x.key, date: x.date, cardId: x.cardId, issue: x.issue }; }
     function prompt(list) {
         var n = 0, all = [];
         var blocks = list.map(function (v) {
@@ -249,13 +252,14 @@
         return [{ k: 'blocked', list: v.blocked, t: T('지금 막힌 것', 'Blocked now'), empty: T('없음', 'None') },
             { k: 'decide', list: v.decide, t: T('결정할 것', 'To decide'), empty: T('없음', 'None') },
             { k: 'left', list: v.left, t: v.next ? T(v.next.name + ' 까지 남은 일', 'Left until ' + v.next.name) : T('남은 일', 'Left'), empty: v.next ? T('없음', 'None') : T('단계 날짜가 없어 모릅니다', 'No stage date') }]
-            .concat(v.late.length ? [{ k: 'late', list: v.late, t: T('마감 지난 것', 'Overdue'), empty: '' }] : []);
+            .concat(v.late.length ? [{ k: 'late', list: v.late, t: T('마감 지난 것', 'Overdue'), empty: '' }] : [])
+            .concat(v.link.length ? [{ k: 'link', list: v.link, t: T('진행 중 카드 · JIRA', 'Active cards · JIRA') + (v.linkCut ? T(' (JIRA 는 최근 것만)', ' (latest JIRA only)') : ''), empty: '' }] : []);
     }
     var _more = {};   // '외 N건' 을 펼친 묶음
     function itemRow(x, project, lane, n) {
         var i = target(ref(x, project));
-        var tag = x.kind === 'card' ? T('카드', 'Card') : x.kind === 'note' ? T('노트', 'Note') : '';
-        var sub = x.kind === 'card' ? (x.days != null ? x.days + T('일째', 'd') : '') : x.kind === 'note' ? (x.who + ' ' + x.date.slice(5).replace('-', '/')) : (x.end ? md(x.end) : '');
+        var tag = x.kind === 'card' ? T('카드', 'Card') : x.kind === 'note' ? T('노트', 'Note') : x.kind === 'jira' ? 'JIRA' : '';
+        var sub = x.kind === 'card' ? (x.days != null ? x.days + T('일째', 'd') : '') : x.kind === 'note' ? (x.who + ' ' + x.date.slice(5).replace('-', '/')) : x.kind === 'jira' ? [x.st, x.who].filter(Boolean).join(' · ') : (x.end ? md(x.end) : '');
         return '<div class="pb-row pb-click pj-item" data-pj="' + esc(project) + '" data-lane="' + lane + '" data-n="' + n + '" onclick="window._pjGo(' + i + ')" title="' + esc(x.name + (x.text ? ' — ' + x.text : '') + (x.kind === 'row' ? T(' (누르면 간트차트에서)', ' (open in Gantt)') : '')) + '">'
             + (tag ? '<span class="pb-tag">' + esc(tag) + '</span>' : '')
             + '<span class="pb-name">' + esc(x.name) + (x.text ? ' <span class="pj-sub">' + esc(x.text) + '</span>' : '') + '</span>'
@@ -586,7 +590,7 @@
     window._pjNote = function (i) { var x = _t[i]; if (!x || !_ctx) return; _ctx.note(x); };
     function locate(v, name) {
         var hit = null;
-        lanes(v).some(function (l) { return l.list.some(function (x, n) { if (x.name !== name) return false; hit = { lane: l.k, n: n }; return true; }); });
+        lanes(v).some(function (l) { return l.list.some(function (x, n) { if (String(x.name || '').trim() !== name) return false; hit = { lane: l.k, n: n }; return true; }); });
         return hit;
     }
     /** 상황판에서 온 업무 — 묶음·프로젝트·'외 N건' 을 펼쳐 보이게 한다 */
@@ -611,5 +615,5 @@
 
     /** 지금 배율(1 = 전체 일정) — 시험용 */
     function viewScale(name) { var v = _vmap[name], f = v && fullOf(v), w = v && winOf(v); return v ? (f.to - f.from) / (w.to - w.from) : 0; }
-    window._projStatus = { _view: viewScale, reveal: reveal, find: find, digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
+    window._projStatus = { _view: viewScale, reveal: reveal, find: find, has: function (project, name) { var v = _vmap[project]; return !!v && !!locate(v, name); }, digest: digest, paint: paint, ground: ground, stale: function () { _notes.sig = ''; }, _reset: function () { _notes = { sig: '', busy: false, byProj: {}, err: '' }; _open = {}; _more = {}; _win = {}; _hot = null; } };
 })();

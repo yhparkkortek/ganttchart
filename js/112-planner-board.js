@@ -57,7 +57,7 @@
     // ── 상태 ────────────────────────────────────────────────────────────
     var S = { gen: 0, at: 0, seen: {}, busy: false, tasks: null, taskErr: '', progress: '', note: null, noteErr: '', week: null, cards: null, cardErr: '', jira: null, jiraErr: '', jiraTotal: 0, jiraLogin: false, jiraAll: false,
               jp: null, jpTotal: 0, jpErr: '', jpBad: [], jpCodes: [],
-              sel: '', selFor: '', selDoc: null };   // jp = 프로젝트 전체 이슈, sel = 노트 카드에서 고른 날(오늘이면 빈 값)
+              sel: '', selFor: '', selDoc: null, pj: null };   // jp = 프로젝트 전체 이슈, sel = 노트 카드에서 고른 날(오늘이면 빈 값)
     window._pboardState = function () { return S; };
 
     // ── 누구의 상황판인가 ────────────────────────────────────────────────
@@ -289,7 +289,7 @@
         return out;
     }
     /** 한 프로젝트의 현황 재료 — 요약 · PM · 고객사 · 이름이 오른 사람들 */
-    function statusEntry(project, rows, ci, meta, members3, entry) {
+    function statusEntry(project, rows, ci, meta, members3, entry, jira) {
         meta = meta || {}; entry = entry || {};
         var owners = {};
         var add = function (v) {
@@ -299,7 +299,7 @@
         Object.keys(meta).forEach(function (k) { if (/담당자$/.test(k)) add(meta[k]); });
         (members3 || []).forEach(function (m) { if (m) add(m.name); });
         var name = bare(project);
-        return { project: name, digest: window._projStatus.digest(rows, ci), owners: Object.keys(owners),
+        return { project: name, digest: window._projStatus.digest(rows, ci), jira: jira || [], owners: Object.keys(owners),
                  pm: String(meta.프로젝트담당자 || entry.assignee || '').trim(),
                  customer: String(meta.고객사 || entry.customer || '').split('>')[0].trim() || (name.indexOf('_') > 0 ? name.split('_')[0] : '') };
     }
@@ -313,10 +313,11 @@
             // 열린 프로젝트만 볼 땐 그 파일만 읽는다(모든 프로젝트로 바꾸면 다시 읽는다)
             var only = _period.mode === 'seg' ? null : scopeNames();
             var list = [];
-            if (openName()) list.push(statusEntry(openName(), window.globalData, window.colIdx, window.projectMeta, (window.tabData && window.tabData.projectMembers3) || []));
+            if (openName()) list.push(statusEntry(openName(), window.globalData, window.colIdx, window.projectMeta, (window.tabData && window.tabData.projectMembers3) || [], null,
+                window._jiraProjectKeysOf ? window._jiraProjectKeysOf((window.tabData || {}).jiraLinksByUnit) : []));
             if (window.dailyScanMyProjects && !(only && !only.some(function (n) { return n !== openName(); }))) {
                 var r = await window.dailyScanMyProjects('planner:status', function (ctx) {
-                    return statusEntry(ctx.project, ctx.rows, ctx.ci, ctx.meta, ctx.members3, ctx.entry);
+                    return statusEntry(ctx.project, ctx.rows, ctx.ci, ctx.meta, ctx.members3, ctx.entry, ctx.jiraKeys);
                 }, function (st) { if (gen === S.gen) S.teamProgress = st.total ? st.done + ' / ' + st.total : ''; }, only ? { onlyMyProjects: false, only: only } : { onlyMyProjects: false });
                 (r.results || []).forEach(function (x) { if (x && x.project && !list.some(function (y) { return y.project === x.project; })) list.push(x); });
                 if ((r.errs || []).length) S.teamErr = T('못 읽은 프로젝트 ' + r.errs.length + '건: ', r.errs.length + ' project(s) unreadable: ') + r.errs[0];
@@ -524,21 +525,24 @@
     }
 
     // 내 JIRA — 읽기만. 확인된 계정이 없으면 부르지 않는다(틀린 비밀번호로 두드리면 계정이 잠긴다)
-    async function loadJira(gen) {
+    async function jiraReady() {
         var fail = function (msg, login) { var e = new Error(msg); e.login = !!login; throw e; };
+        var st = await (await fetch(C.jiraBase + '/jira/status')).json();
+        if (!st || !st.configured || !st.verified) fail(T('JIRA 로그인이 저장·확인돼 있지 않습니다.', 'JIRA login is not set up.'), true);
+        if (st.blocked) fail(String(st.blocked), true);
+        if (st.reachable === false) fail(T('JIRA 서버에 연결할 수 없습니다.', 'Cannot reach the JIRA server.'));
+        if (window.dailyEnsureIdentity) await window.dailyEnsureIdentity();
+        var me = window._dailyMyKey ? window._dailyMyKey() : (window._appUserKey || '');
+        if (!me) fail(T('NAS 계정 로그인이 필요합니다.', 'NAS login required.'));
+        // 한 PC 를 돌려 쓰면 JIRA 계정은 앞사람 것일 수 있다
+        if (String(st.user || '').trim().toLowerCase() !== String(me).toLowerCase())
+            fail(T('JIRA 계정(' + st.user + ')이 로그인 계정(' + me + ')과 달라 보여주지 않습니다.', 'JIRA account (' + st.user + ') differs from your login (' + me + ').'), true);
+    }
+    async function loadJira(gen) {
         try {
-            var st = await (await fetch(C.jiraBase + '/jira/status')).json();
-            if (!st || !st.configured || !st.verified) fail(T('JIRA 로그인이 저장·확인돼 있지 않습니다.', 'JIRA login is not set up.'), true);
-            if (st.blocked) fail(String(st.blocked), true);
-            if (st.reachable === false) fail(T('JIRA 서버에 연결할 수 없습니다.', 'Cannot reach the JIRA server.'));
-            if (window.dailyEnsureIdentity) await window.dailyEnsureIdentity();
-            var me = window._dailyMyKey ? window._dailyMyKey() : (window._appUserKey || '');
-            if (!me) fail(T('NAS 계정 로그인이 필요합니다.', 'NAS login required.'));
-            // 한 PC 를 돌려 쓰면 JIRA 계정은 앞사람 것일 수 있다
-            if (String(st.user || '').trim().toLowerCase() !== String(me).toLowerCase())
-                fail(T('JIRA 계정(' + st.user + ')이 로그인 계정(' + me + ')과 달라 보여주지 않습니다.', 'JIRA account (' + st.user + ') differs from your login (' + me + ').'), true);
+            await jiraReady();
             var r = await (await fetch(C.jiraBase + '/jira/search?maxResults=' + C.jiraMax + '&jql=' + encodeURIComponent(jiraJql()))).json();
-            if (!r || !r.ok) fail((r && r.message) || T('JIRA 조회에 실패했습니다.', 'JIRA query failed.'));
+            if (!r || !r.ok) throw new Error((r && r.message) || T('JIRA 조회에 실패했습니다.', 'JIRA query failed.'));
             if (gen !== S.gen) return;
             S.jira = r.issues || []; S.jiraTotal = Math.max(r.total || 0, S.jira.length); S.jiraErr = ''; S.jiraLogin = false;
         } catch (e) {
@@ -564,31 +568,56 @@
     /** 코드 ↔ 프로젝트 짝(loadTasks)과 계정 확인(loadJira)이 끝난 뒤에만 부른다 */
     async function loadJiraProj(gen) {
         if (gen !== S.gen || !jiraByProject() || S.jira === null || S.tasks === null || S.jiraErr) return;
-        var codes = jiraCodes(), sig = codes.join(), err = '', bad = [], list = [], total = 0;
-        var ask = async function (cs) {
-            var r = range(), moved = !isWeek() && _period.mode !== 'all';
-            var q = (moved ? C.jiraProjJqlPeriod.replace('{from}', ymd(new Date(r.from))).replace('{to}', ymd(new Date(r.to))) : C.jiraProjJql).replace('{codes}', cs.join(','));
-            return await (await fetch(C.jiraBase + '/jira/search?maxResults=' + C.jiraProjMax + '&jql=' + encodeURIComponent(q))).json();
-        };
+        var codes = jiraCodes(), sig = codes.join(), err = '', got = { list: [], total: 0, bad: [] };
+        var r = range(), moved = !isWeek() && _period.mode !== 'all';
+        try { got = await askCodes(codes, moved ? C.jiraProjJqlPeriod.replace('{from}', ymd(new Date(r.from))).replace('{to}', ymd(new Date(r.to))) : C.jiraProjJql, gen); }
+        catch (e) { err = String((e && e.message) || e); }
+        if (gen !== S.gen || sig !== jiraCodes().join()) return;
+        S.jp = got.list; S.jpTotal = got.total; S.jpErr = err; S.jpBad = got.bad; S.jpCodes = codes;
+        paint();
+    }
+    /** 프로젝트 현황의 JIRA — 보이는 프로젝트에 등록된 코드의 미해결 이슈. 로그인이 안 돼 있으면 조용히 빼고(그 칸이 안 보인다) 이유는 콘솔에 */
+    function pjCodes() {
+        var m = {}; (S.team || []).forEach(function (p) { (p.jira || []).forEach(function (k) { k = String(k || '').toUpperCase(); if (/^[A-Z][A-Z0-9_]*$/.test(k)) (m[k] = m[k] || []).push(p.project); }); });
+        return m;
+    }
+    async function loadPjJira(gen) {
+        if (gen !== S.gen || !S.team) return;
+        var map = pjCodes(), codes = Object.keys(map).sort(), sig = codes.join();
+        if (S.pj && S.pj.sig === sig && S.pj.gen === gen) return;
+        var by = {}, cut = false;
         try {
             if (codes.length) {
-                var r = await ask(codes);
-                if (r && r.ok) { list = r.issues || []; total = Math.max(r.total || 0, list.length); }
-                else if (codes.length === 1) throw new Error((r && r.message) || T('JIRA 조회에 실패했습니다.', 'JIRA query failed.'));
-                else {   // 없는 코드 하나가 섞이면 JIRA 가 전체를 거절한다 — 하나씩 물어 되는 것만
-                    for (var i = 0; i < codes.length; i++) {
-                        if (gen !== S.gen) return;
-                        var one = await ask([codes[i]]);
-                        if (one && one.ok) { list = list.concat(one.issues || []); total += Math.max(one.total || 0, (one.issues || []).length); } else bad.push(codes[i]);
-                    }
-                    if (bad.length === codes.length) throw new Error((r && r.message) || T('JIRA 조회에 실패했습니다.', 'JIRA query failed.'));
-                    list.sort(function (a, b) { return String(b.updated || '').localeCompare(String(a.updated || '')); });
-                }
+                await jiraReady();
+                var got = await askCodes(codes, C.jiraProjJql, gen);
+                cut = got.total > got.list.length;
+                got.list.forEach(function (i) { (map[String(i.key || '').split('-')[0].toUpperCase()] || []).forEach(function (p) { (by[p] = by[p] || []).push(i); }); });
             }
-        } catch (e) { err = String((e && e.message) || e); list = []; total = 0; }
-        if (gen !== S.gen || sig !== jiraCodes().join()) return;
-        S.jp = list; S.jpTotal = total; S.jpErr = err; S.jpBad = bad; S.jpCodes = codes;
-        paint();
+        } catch (e) { console.warn('[planner-board] 프로젝트 현황 JIRA', e); }
+        if (gen !== S.gen) return;
+        S.pj = { sig: sig, gen: gen, by: by, cut: cut };
+        if (_view === 'proj') paint();
+    }
+    async function askCodes(codes, tpl, gen) {
+        var bad = [], list = [], total = 0;
+        var ask = async function (cs) {
+            var q = tpl.replace('{codes}', cs.join(','));
+            return await (await fetch(C.jiraBase + '/jira/search?maxResults=' + C.jiraProjMax + '&jql=' + encodeURIComponent(q))).json();
+        };
+        if (!codes.length) return { list: list, total: 0, bad: bad };
+        var r = await ask(codes), failed = function () { return new Error((r && r.message) || T('JIRA 조회에 실패했습니다.', 'JIRA query failed.')); };
+        if (r && r.ok) { list = r.issues || []; total = Math.max(r.total || 0, list.length); }
+        else if (codes.length === 1) throw failed();
+        else {   // 없는 코드 하나가 섞이면 JIRA 가 전체를 거절한다 — 하나씩 물어 되는 것만
+            for (var i = 0; i < codes.length; i++) {
+                if (gen !== S.gen) break;
+                var one = await ask([codes[i]]);
+                if (one && one.ok) { list = list.concat(one.issues || []); total += Math.max(one.total || 0, (one.issues || []).length); } else bad.push(codes[i]);
+            }
+            if (bad.length === codes.length) throw failed();
+            list.sort(function (a, b) { return String(b.updated || '').localeCompare(String(a.updated || '')); });
+        }
+        return { list: list, total: total, bad: bad };
     }
     window._pboardJiraWho = function (ev, el) {
         if (ev) ev.stopPropagation();   // 카드 머리를 누르면 JIRA 창이 열린다
@@ -610,7 +639,7 @@
         if (window._projStatus) window._projStatus.stale();   // 팀 노트도 다시 읽는다
         paint();
         // 🚦 프로젝트 현황은 팀 프로젝트만 읽는다(내 노트·업무·JIRA 는 상황판으로 돌아갈 때) — 큰 파일을 두 번 안 읽게
-        if (_view === 'proj') { if (!keep) S.tasks = null; await Promise.all([loadStatus(gen), loadCards(gen)]); }
+        if (_view === 'proj') { if (!keep) S.tasks = null; await Promise.all([loadStatus(gen).then(function () { return loadPjJira(gen); }), loadCards(gen)]); }
         else { if (!keep) S.team = null; await Promise.all([loadNote(gen), loadCards(gen), Promise.all([loadTasks(gen), loadJira(gen)]).then(function () { return loadJiraProj(gen); })]); }
         if (gen === S.gen) { S.busy = false; paint(); }
     };
@@ -650,7 +679,14 @@
         var c = window._wbChipColor ? window._wbChipColor('proj:' + name) : null;
         return '<span class="pb-proj" title="' + esc(name) + '"' + (c ? ' style="color:' + c[1] + '; border-color:' + c[1] + ';"' : '') + '>' + esc(name) + '</span>';
     }
-    var _rows = [], _notes = [];   // 누를 수 있는 업무 줄·노트 줄
+    var _rows = [], _notes = [], _links = [];   // 누를 수 있는 업무 줄·노트 줄·이슈 카드와 JIRA 줄
+    /** 이슈 카드·JIRA 줄 — 프로젝트를 알면 프로젝트 현황으로(제 창은 ↗), 모르면 제 창 */
+    function linkRow(x, open) {
+        if (!x.project) return { go: open, chip: '' };
+        var n = _links.push(x) - 1;
+        return { go: 'window._pboardLink(' + n + ')', chip: '<button type="button" class="pb-g" data-pb-open onclick="event.stopPropagation(); ' + open + '" title="' + esc(x.kind === 'jira' ? T('JIRA 이슈 창 열기', 'Open the issue') : T('이슈 카드 열기', 'Open the card')) + '">↗</button>' };
+    }
+    window._pboardLink = function (n) { var x = _links[n]; if (x) return goProj(x); };
     /** 프로젝트별로 — 머리는 누르면 접히는 칩(접은 것은 이 PC 기억). 접은 칩끼리는 한 줄에 나란히 선다 */
     function grouped(cardId, list, projOf, rowHtml, limit) {
         var order = [], by = {};
@@ -717,17 +753,18 @@
         await window.executeLoadFile(f.id, f.name, true);   // 보던 프로젝트는 시트 탭에 남는다(불러오기와 같은 길)
     }
     /** 다른 프로젝트면 먼저 열고 간트의 그 줄로. 돌아오는 칩을 남긴다 */
-    async function openTask(project, name, idx) {
+    async function openTask(project, name, idx, link) {
         if (_opening) return;
         _opening = true;
-        setRing(project, name, idx);
+        if (link) _ring = link; else setRing(project, name, idx);   // link = 이슈 카드·JIRA — 이어진 업무 줄을 찾는다
         try {
             var want = bare(project);
             if (want && want !== openName() && want !== T('(열린 프로젝트)', '(open project)')) await openProject(want);
             window.switchTab('gantt');
             await new Promise(function (r) { setTimeout(r, 200); });
-            var row = findRow(name, idx);
+            var row = link ? linkedRow(link) : findRow(name, idx);
             if (row > 0 && window._aiJumpToRow) window._aiJumpToRow(row);
+            else if (link) { if (window.showToast) window.showToast(T('이어진 간트 업무를 찾지 못해 프로젝트만 열었습니다.', 'No linked Gantt task — opened the project only.'), 'info'); }
             else if (window.showToast) window.showToast(T('간트에서 「' + name + '」 줄을 찾지 못했습니다(이름이 바뀌었을 수 있습니다).', 'Row not found: ' + name), 'warning');
             paintRing();
         } catch (e) {
@@ -737,11 +774,18 @@
 
     // ── 🔁 순환 고리: 상황판 → 프로젝트 현황 → 간트 → 상황판 ─────────────
     //    누른 업무 하나를 들고 세 화면을 오간다. 화면 아래 줄의 이름을 누르면 그 화면의 같은 업무로(깜박임). 세 화면 밖으로 나가면 사라진다
-    var _ring = null;   // { project, name, idx, who }
+    var _ring = null;   // { project, name, idx, who, kind, id, gname } — kind: 'card'(이슈 카드) · 'jira' · 없으면 간트 업무
+    /** 이슈 카드는 담긴 업무 가운데 가장 최근 것, JIRA 는 그 번호가 적힌 첫 줄 */
+    function linkedRow(r) {
+        if (r.kind === 'card') return r.gname ? findRow(r.gname) : -1;
+        var gd = window.globalData || [], re = new RegExp('(^|[^A-Za-z0-9])' + r.id + '(?![0-9])', 'i');
+        for (var i = 1; i < gd.length; i++) if (gd[i] && gd[i]._level !== undefined && (re.test(taskName(gd[i])) || [].some.call(gd[i], function (v) { return re.test(String(v || '')); }))) return i;
+        return -1;
+    }
     function stage() { var a = activeName(); return a === 'gantt' ? 'gantt' : a === 'planner' ? (_view === 'proj' ? 'proj' : 'mine') : ''; }
-    function setRing(project, name, idx) {
+    function setRing(project, name, idx, x) {
         var fromBoard = stage() === 'mine' || !_ring;
-        _ring = { project: bare(project), name: norm(name), idx: idx, who: fromBoard ? S.who : _ring.who };
+        _ring = { project: bare(project), name: norm(name), idx: idx, who: fromBoard ? S.who : _ring.who, kind: (x && x.kind) || '', id: (x && x.id) || '', gname: (x && x.gname) || '' };
     }
     function paintRing() {
         var el = document.getElementById('pb-ring'), st = stage();
@@ -759,7 +803,7 @@
     }
     window._pboardRing = function (to) {
         if (!to || !_ring) { _ring = null; paintRing(); return; }
-        if (to === 'gantt') return openTask(_ring.project, _ring.name, _ring.idx);
+        if (to === 'gantt') return openTask(_ring.project, _ring.name, _ring.idx, _ring.kind ? _ring : null);
         if (to === 'proj') return goProj(_ring);
         return goBoard();
     };
@@ -768,7 +812,7 @@
         if (_opening) return;
         _opening = true;
         try {
-            setRing(x.project, x.name, x.idx);
+            setRing(x.project, x.name, x.idx, x);
             var r = _ring, isOpen = openSheetNames().indexOf(r.project) >= 0, want = isOpen ? { mode: 'open' } : { mode: 'one', name: r.project };
             if (_pjScope.mode !== 'all' && (_pjScope.mode !== want.mode || _pjScope.name !== want.name)) { _pjScope = want; S.team = null; }
             window.openProjectStatus(true);
@@ -778,8 +822,17 @@
             if (!shown()) { if (_whoWas === null) _whoWas = _pjWho; _pjWho = ''; paint(); }          // 내가 PM 이 아닌 프로젝트 — 사람 거르기를 푼다
             if (!shown()) { if (window.showToast) window.showToast(T('프로젝트 현황에서 찾지 못했습니다: ', 'Not in project status: ') + r.project, 'warning'); return; }
             window._projStatus.reveal(r.project, r.name);
-            if (window._uiBlink) window._uiBlink(function () { return stage() === 'proj' ? window._projStatus.find(r.project, r.name) : null; });
+            var blink = function () { if (window._uiBlink) window._uiBlink(function () { return stage() === 'proj' ? window._projStatus.find(r.project, r.name) : null; }); };
+            blink();
+            if (r.kind && !window._projStatus.has(r.project, r.name)) waitLink(r, blink);   // 카드·JIRA 는 프로젝트보다 늦게 읽힌다
         } finally { _opening = false; }
+    }
+    async function waitLink(r, blink) {
+        for (var i = 0; i < 100; i++) {
+            await new Promise(function (f) { setTimeout(f, 150); });
+            if (_ring !== r || stage() !== 'proj') return;
+            if (window._projStatus.has(r.project, r.name)) { window._projStatus.reveal(r.project, r.name); blink(); return; }
+        }
     }
     function goBoard() {
         var r = _ring;
@@ -789,6 +842,7 @@
         if (window._uiBlink) window._uiBlink(function () {
             if (stage() !== 'mine') return null;
             var rows = [].slice.call(document.querySelectorAll('#planner-board-page .pb-row')).filter(function (el) {
+                if (r.kind === 'jira') return el.getAttribute('data-pb-jira') === r.id;
                 var n = el.querySelector('.pb-name'), b = n && n.querySelector('b'); return !!n && norm((b || n).textContent) === r.name; });
             return rows.filter(function (el) { return el.classList.contains('pb-picked'); })[0] || rows[0] || null;
         }, { waitMs: 20000 });
@@ -1010,10 +1064,11 @@
                     var s = ST[c.status] || ST['진행'];
                     var col = (window.GANTT_STATUS_COLORS || {})[s[2]] || { color: '#555', bg: '#fff' };
                     var due = c.due ? (c.overdue ? T('기한 지남', 'overdue') : 'D-' + c.dLeft) : (c.statusDays ? T(c.statusDays + '일째', c.statusDays + 'd') : '');
-                    return '<div class="pb-row pb-click" onclick="window.wbOpenBundle(\'' + esc(c.id) + '\'' + (S.who ? ', \'' + esc(S.who) + '\'' : '') + ')" title="' + esc(c.title + (c.lastTodo ? ' — ' + c.lastTodo : '')) + '">'
+                    var pj = bare((c.projs || []).filter(inScope)[0]), l = linkRow({ kind: 'card', project: pj, name: c.title, id: c.id, gname: (c.lastTask || {})[pj] || '' }, 'window.wbOpenBundle(\'' + esc(c.id) + '\'' + (S.who ? ', \'' + esc(S.who) + '\'' : '') + ')');
+                    return '<div class="pb-row pb-click" onclick="' + l.go + '" title="' + esc(c.title + (c.lastTodo ? ' — ' + c.lastTodo : '')) + '">'
                         + '<span class="pb-st" style="color:' + col.color + '; background:' + col.bg + '; border-color:' + col.color + ';">' + esc(T(s[0], s[1])) + '</span>'
                         + '<span class="pb-name">' + esc(c.title) + '</span>'
-                        + '<span class="pb-date' + (c.overdue ? ' pb-red' : '') + '">' + esc(due) + '</span></div>';
+                        + '<span class="pb-date' + (c.overdue ? ' pb-red' : '') + '">' + esc(due) + '</span>' + l.chip + '</div>';
                 }, C.cardRows)
                 : empty(T('지켜보는 이슈 카드가 없습니다.', 'No open issue cards.')));
             var mine = jiraKeys(), hid = S.cards.filter(function (c) { return c.status !== '완료' && inJiraCard(c, mine) && cardInScope(c); }).length;
@@ -1054,9 +1109,10 @@
                     var key = String(i.key || '').replace(/[^A-Za-z0-9_-]/g, '');
                     var tip = [i.key + ' ' + (i.summary || ''), [i.status, i.priority, i.issuetype, T('담당 ', 'assignee ') + (i.assignee || '—')].filter(Boolean).join(' · '),
                                (i.created ? T('생성 ', 'created ') + shortDate(i.created) : '') + (i.updated ? T(' · 변경 ', ' · updated ') + shortDate(i.updated) : '')].filter(Boolean).join('\n');
-                    return '<div class="pb-row pb-click" data-pb-jira="' + key + '" onclick="window._jiraOpenIssueModal && window._jiraOpenIssueModal(\'' + key + '\')" title="' + esc(tip) + '">'
+                    var jp = jiraProjects(i), l = linkRow({ kind: 'jira', project: bare(jp.filter(inScope)[0] || jp[0]), name: i.key + ' ' + (i.summary || ''), id: key }, 'window._jiraOpenIssueModal && window._jiraOpenIssueModal(\'' + key + '\')');
+                    return '<div class="pb-row pb-click" data-pb-jira="' + key + '" onclick="' + l.go + '" title="' + esc(tip) + '">'
                         + '<span class="pb-st jira-st-open">' + esc(i.status || '—') + '</span><span class="pb-key">' + esc(i.key) + '</span>'
-                        + '<span class="pb-name">' + esc(i.summary || '') + '</span>' + (proj ? '<span class="pb-jas">' + esc(i.assignee || '—') + '</span>' : '') + '<span class="pb-date">' + esc(shortDate(i.updated)) + '</span></div>';
+                        + '<span class="pb-name">' + esc(i.summary || '') + '</span>' + (proj ? '<span class="pb-jas">' + esc(i.assignee || '—') + '</span>' : '') + '<span class="pb-date">' + esc(shortDate(i.updated)) + '</span>' + l.chip + '</div>';
                 }, lim);
             if (list.length > C.jiraRows) foot = '<button class="pb-btn" data-pb-jira-all onclick="window._pboardJiraAll()">' + esc(S.jiraAll ? T('접기', 'Less') : T('모두 보기', 'Show all')) + '</button>';
         }
@@ -1118,9 +1174,9 @@
         syncView();
         var page = document.getElementById('planner-board-page');
         if (!page || !(isActive() || isSplit())) return;
-        if (_view === 'proj' && window._projStatus) { _rows = []; _notes = []; return window._projStatus.paint(page, projCtx()); }
+        if (_view === 'proj' && window._projStatus) { _rows = []; _notes = []; _links = []; return window._projStatus.paint(page, projCtx()); }
         var b = buckets();
-        _rows = []; _notes = [];
+        _rows = []; _notes = []; _links = [];
         var top = page.scrollTop;
         var mineOnly = function (go) { return S.who ? '' : go; };   // 그 화면들은 내 것/열린 프로젝트 화면이라
         var lateFoot = (b.late.length && !S.who) ? '<button class="pb-btn" onclick="window.openOverdueCleanup()">🧹 ' + esc(T('밀린 업무 정리', 'Clean up')) + '</button>' : '';
@@ -1184,10 +1240,11 @@
         var names = pjNames();
         return {
             projects: (S.team || []).filter(function (p) { return inScope(p.project) && (!names || p.owners.some(function (o) { return names[o]; })); }),
-            cards: S.cards || [], who: S.who, ready: S.team !== null && S.team !== undefined, progress: S.teamProgress || '', err: S.teamErr || '',
+            cards: S.cards || [], jira: (S.pj && S.pj.by) || {}, jiraCut: !!(S.pj && S.pj.cut), who: S.who, ready: S.team !== null && S.team !== undefined, progress: S.teamProgress || '', err: S.teamErr || '',
             group: _pjGroup, openOnly: curScope().mode === 'open', openCount: openSheetNames().length, person: _pjWho ? pjWhoLabel() : '', range: range, isWeek: isWeek, repaint: paint,
             go: function (x) {
                 if (x.kind === 'card') { if (window.wbOpenBundle) window.wbOpenBundle(x.cardId, S.who || undefined); return; }
+                if (x.kind === 'jira') { if (window._jiraOpenIssueModal) window._jiraOpenIssueModal(x.issue); return; }
                 if (x.kind === 'note') return openNote(x);
                 return openTask(x.project, x.name, x.idx);   // 업무는 간트로(순환 고리), 노트는 `N`
             },
@@ -1342,7 +1399,7 @@
     }
 
     window.plannerBoardOnShown = function () {
-        var missing = !S.busy && (_view === 'proj' ? !S.team : (!S.tasks || !S.note || !S.cards || !S.jira || (jiraByProject() && !S.jiraErr && !S.jp)));
+        var missing = !S.busy && (_view === 'proj' ? (!S.team || !S.cards || !S.pj || S.pj.sig !== Object.keys(pjCodes()).sort().join()) : (!S.tasks || !S.note || !S.cards || !S.jira || (jiraByProject() && !S.jiraErr && !S.jp)));
         if (missing && S.at && (window._appUserKey || '') === S.user) window.plannerBoardRefresh(true);
         else if (!S.at || missing || Date.now() - (S.seen[_view] || 0) > C.staleMs || (window._appUserKey || '') !== S.user) { S.user = window._appUserKey || ''; window.plannerBoardRefresh(); }
         else paint();
@@ -1398,7 +1455,7 @@
             if (p.note && window._projStatus) window._projStatus.stale();
             if (p.note) S.note = null;      // 상황판으로 돌아가면 다시 읽는다
             if (p.tasks) S.tasks = null;
-            if (p.note || p.tasks) jobs.push(loadStatus(gen));
+            if (p.note || p.tasks) jobs.push(loadStatus(gen).then(function () { if (!S.pj || Object.keys(pjCodes()).sort().join() !== S.pj.sig) return loadPjJira(gen); }));
             if (p.cards) jobs.push(loadCards(gen));
         } else {
             if (p.note && window._projStatus) window._projStatus.stale();
