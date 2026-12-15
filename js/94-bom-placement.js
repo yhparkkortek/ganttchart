@@ -150,7 +150,7 @@
             { k: 'dxf',    re: /\.dxf$/i },                   // 📐 2D 도면 — js/97 이 그림(SVG)으로 (2026-12-07)
             { k: 'dwg',    re: /\.dwg$/i },
             // 🔌 [2026-12-14 사용자 요청 "PCB·회로 파일도 도면뷰어 기능 그대로"] 거버·드릴·PADS ASCII·zip — js/115 가 그림(SVG)으로, 그 뒤는 DXF 와 같은 길
-            { k: 'pcb',    re: /\.(gbr|ger|pho|art|274x|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|stc|tsm|sts|bsm|plc|tsk|pls|bsk|crc|tsp|crs|bsp|ly\d+|dim|mil|smt|smb|sst|ssb|spt|spb|in\d+|fab|top|bot|gbx|drl|xln|exc|drd|tap|npt|cnc|asc|zip|pcb)$/i },   // ⚠️ js/115 VIEW_EXT 와 같이                   // 📐 2D 도면 — 백엔드 /doc/dwg-dxf 가 이 PC 의 변환기로 DXF 로 바꾼 뒤 js/97
+            { k: 'pcb',    re: /\.(gb|gbr|ger|pho|art|274x|gtl|gbl|gto|gbo|gts|gbs|gtp|gbp|gko|gml|gm\d*|g\d+|gp\d+|gpt|gpb|gtm|gbm|cmp|sol|stc|tsm|sts|bsm|plc|tsk|pls|bsk|crc|tsp|crs|bsp|ly\d+|dim|mil|smt|smb|sst|ssb|spt|spb|in\d+|fab|top|bot|gbx|drl|xln|exc|drd|tap|npt|cnc|asc|zip|pcb)$/i },   // ⚠️ js/115 VIEW_EXT 와 같이                   // 📐 2D 도면 — 백엔드 /doc/dwg-dxf 가 이 PC 의 변환기로 DXF 로 바꾼 뒤 js/97
             { k: 'cad',    re: /\.(sch|dsn|opj|brd|pcbdoc|schdoc|prjpcb|kicad_pcb|kicad_sch|olb|stl|obj|3mf|glb|gltf|x_t|x_b|sat|sldprt|sldasm|slddrw|catpart|catproduct|catdrawing|prt|asm|ipt|iam|idw|3dxml|jt|fbx|3ds|dwf|edrw|easm|eprt)$/i }
         ],
         catGuess: [   // 파일 이름 낱말 → 분류(앞에서부터)
@@ -613,7 +613,10 @@
             var mt = refMatch(sh);
             var mtH = !mt ? '' : mt.low ? '<span style="color:#b26a00;" title="' + _esc(_t('BOM 설치지점 ' + mt.n + '개 중 도면에 있는 번호가 ' + mt.hit + '개뿐입니다. 다른 보드나 다른 리비전의 도면이면 번호가 같아도 같은 부품이 아닙니다.', 'Only ' + mt.hit + ' of ' + mt.n + ' BOM refs are on this drawing — it may be another board/revision.')) + '">⚠ ' + _esc(_t('설치지점 ' + mt.hit + '/' + mt.n + '만 맞음 — 다른 보드 도면일 수 있음', 'Only ' + mt.hit + '/' + mt.n + ' refs match — other board?')) + '</span> · '
                 : '<span style="color:#2b8a3e;">' + _esc(_t('설치지점 ' + mt.hit + '/' + mt.n + ' 맞음', mt.hit + '/' + mt.n + ' refs match')) + '</span> · ';
-            h = mtH + (c && refs.length ? '🔩 ' + _esc(c) + ' — ' + _esc(_t('설치지점 ', 'install pts ')) + refs.length + ': ' + _esc(refs.slice(0, 16).join(' ')) + (refs.length > 16 ? ' …' : '')
+            // 🔩 거버만 있는 보드 — 부품 번호를 어디서 얻었나(js/120). 실크에서 읽은 자리는 근사라 밝힌다
+            var ps = info.partsSrc, psH = !ps ? '' : ps.src === 'xls' ? '<span style="color:#555;" title="' + _esc(_t('거버 묶음의 좌표 엑셀(' + ps.file + ')에서 — 2핀 부품 ' + ps.of + '개 중 ' + ps.hit + '개가 패드와 맞았습니다', 'From ' + ps.file)) + '">' + _esc(_t('부품 ' + ps.n + ' (좌표 엑셀)', ps.n + ' parts (sheet)')) + '</span> · '
+                : '<span style="color:#b26a00;" title="' + _esc(_t('좌표 엑셀이 없어 실크 글자에서 부품 번호를 읽었습니다. 번호는 거의 맞지만 자리는 가장 가까운 부품으로 짐작한 것이라 5개 중 1개쯤 옆 부품일 수 있습니다' + (ps.near ? ' · 자리를 못 정한 ' + ps.near + '개는 글자 위치' : '') + '. 좌표 엑셀(…좌표.xlsx)을 같이 올리면 정확해집니다.', 'Refs read from silkscreen; positions are approximate.')) + '">≈ ' + _esc(_t('부품 ' + ps.n + ' (실크에서 읽음 · 자리 근사)', ps.n + ' refs from silk (approx.)')) + '</span> · ';
+            h = psH + mtH + (c && refs.length ? '🔩 ' + _esc(c) + ' — ' + _esc(_t('설치지점 ', 'install pts ')) + refs.length + ': ' + _esc(refs.slice(0, 16).join(' ')) + (refs.length > 16 ? ' …' : '')
                 : '<span style="color:#888;">' + _esc(info.fromDxf ? _t('도면의 부품을 누르면 BOM 코드를, 왼쪽 BOM 코드를 고르면 그 설치지점 부품을 주황으로 보여 줍니다', 'Click a part for its BOM code; pick a BOM code to highlight its parts') : _t('도면을 누르면 넷(패드·배선)·부품(외형·번호)을 고릅니다 · 왼쪽 BOM 코드를 고르면 그 설치지점 부품이 밝아집니다', 'Click a pad/trace for its net, an outline/ref for the part')) + '</span>');
         }
         el.innerHTML = h;
@@ -1119,11 +1122,19 @@
     };
 
     // ── 업로드 ───────────────────────────────────────────────────────
+    // 🔩 부품 좌표 엑셀(사내 거버와 같이 나오는 `…좌표.xls`) — 따로 한 장이 아니라 거버 자료에 붙는다(js/120 이 읽는다)
+    var isXyXls = function (n) { return /(좌표|smd|pick|place|centroid|coord)[^\/]*\.xlsx?$/i.test(String(n || '')); };
+    var gerberSheetFor = function () {
+        var is = function (s) { return s && s.kind === 'pcb' && s.file && !/\.(asc|pcb)$/i.test(s.file.orig || s.file.name || ''); }, a = activeSheet(), all = data().sheets.filter(is);
+        return is(a) ? dataW().sheets.filter(function (s) { return s.id === a.id; })[0] : all.length === 1 ? dataW().sheets.filter(function (s) { return s.id === all[0].id; })[0] : null;
+    };
+    var sheetReload = function (sh) { var k = fkey(sh.file); delete _prev[k + '#1']; delete _pages[k]; delete _geo[k]; delete _pcbInfo[k]; delete _fail[k]; if (_seed[k]) delete _seed[k]; };
     var addFiles = async function (files, opts) {
         opts = opts || {};
         files = Array.prototype.slice.call(files || []);
         if (!files.length) return;
         if (EXT) { roBlock(); return; }
+        files.sort(function (a, b) { return (isXyXls(a.name) ? 1 : 0) - (isXyXls(b.name) ? 1 : 0); });   // 좌표 엑셀은 거버 다음에
         if (!window._dgUploadBlob) { _toast('⚠️ ' + _t('업로드 기능을 불러오지 못했습니다.', 'Upload unavailable.'), 'error'); return; }
         var folder = folderRel(), added = 0, u = unitOf(), pcbGroup = null;
         for (var i = 0; i < files.length; i++) {
@@ -1135,6 +1146,10 @@
             var kind = kindOf(f.name, f.type);
             var file = { folder: folder, name: r.name || nm, orig: f.name || nm, type: f.type || '', size: f.size || 0 };
             if (kind === 'pcb') { try { _pcbSeedU8[fkey(file)] = new Uint8Array(await f.arrayBuffer()); } catch (e) { /* NAS 에서 다시 받는다 */ } }
+            if (isXyXls(f.name)) {
+                var gs = pcbGroup || gerberSheetFor();
+                if (gs) { gs.group = gs.group || []; gs.group.push(file); sheetReload(gs); dataW().active = gs.id; added++; _toast('🔩 ' + _t('좌표 엑셀을 거버 자료에 붙였습니다 — ', 'Placement sheet attached to ') + gs.title, 'info', 3500); continue; }
+            }
             // 🔌 같이 올린 거버·드릴 층은 한 장으로(PCB 는 층을 겹쳐 봐야 한다) — zip·PADS(.asc)는 한 파일이 한 장
             if (kind === 'pcb' && !/\.(asc|zip|pcb)$/i.test(f.name || '')) {
                 if (pcbGroup) { pcbGroup.group = pcbGroup.group || []; pcbGroup.group.push(file); pcbGroup.title = _t('거버 ', 'Gerber ') + (pcbGroup.group.length + 1) + _t('층', ' layers'); continue; }
@@ -1644,6 +1659,7 @@
             var file = { folder: f0.nasFolder, name: f0.nasName, orig: f0.name || f0.nasName, type: f0.type || '', size: f0.size || 0 };
             var kind = kindOf(file.orig, file.type);
             if (kind === 'other') return;
+            if (isXyXls(file.orig) && gsh && !have[fkey(file)]) { gsh.group = gsh.group || []; gsh.group.push(file); return; }
             if (have[fkey(file)]) { pl.sheets.forEach(function (s) { if (s.file && fkey(s.file) === fkey(file) && opts.focus === file.orig) focusId = s.id; }); return; }
             if (kind === 'pcb' && !/\.(asc|zip|pcb)$/i.test(file.orig)) {
                 if (gsh) { gsh.group = gsh.group || []; gsh.group.push(file); gsh.title = _t('거버 ', 'Gerber ') + (gsh.group.length + 1) + _t('층', ' layers'); if (opts.focus === file.orig) focusId = gsh.id; return; }
@@ -2243,7 +2259,7 @@
             _p3d = { k: k, box: box, mount: null, parts: true, faces: true };
             var me = _p3d;
             if (info && G) {
-                window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, onPick: function (ref) {
+                window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {
                     var s2 = activeSheet(); if (!s2) return;
                     pcbSel = { sid: s2.id, net: '', ref: ref, pin: '', refs: [ref] };
                     var it = pcbCodeOfRef(ref); if (it) flashListItem(it.code);
@@ -2254,7 +2270,7 @@
                     var ks = Object.keys(m.kinds).sort(function (a, b) { return m.kinds[b] - m.kinds[a]; });
                     var nt = box.querySelector('#bp-3d-note');
                     if (nt) {
-                        nt.textContent = (m.parts ? _t('부품 ' + m.parts + '개(상자·높이 어림)', m.parts + ' parts (boxes)') + ' · ' + ks.slice(0, 5).map(function (x) { return x + ' ' + m.kinds[x]; }).join(' · ') : _t('부품 위치 없음 — PADS ASCII 이거나 좌표 파일(Pick Place)을 같이 올리면 부품이 서요', 'No part positions'))
+                        nt.textContent = (m.parts ? _t('부품 ' + m.parts + '개(상자·높이 어림' + (m.conns ? ' · 커넥터 ' + m.conns + '개는 규격 모양' : '') + ')', m.parts + ' parts (boxes' + (m.conns ? ', ' + m.conns + ' connectors shaped' : '') + ')') + (m.ghosts ? _t(' · 흐린 ' + m.ghosts + '개 = BOM 에 없음', ' · ' + m.ghosts + ' faded = not in BOM') : '') + ' · ' + ks.slice(0, 5).map(function (x) { return x + ' ' + m.kinds[x]; }).join(' · ') : _t('부품 위치 없음 — PADS ASCII 이거나 좌표 파일(Pick Place)을 같이 올리면 부품이 서요', 'No part positions'))
                             + (m.real ? _t(' · 면 그림 tracespace', ' · faces: tracespace') : _t(' · 면 그림 = 도면', ' · faces: drawing'));
                         nt.title = nt.textContent;
                     }

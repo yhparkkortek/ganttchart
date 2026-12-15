@@ -396,6 +396,52 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     D.querySelector('#bp-right [data-bp-act="pcb-autopin"]').click(); await sleep(300);
     ok(asked.length === 1 && pxS.marks.length > 0 && pxS.marks.every(function (m) { return m.ref === 'R1' || m.ref === 'U1'; }), '설치지점으로 핀 — ' + pxS.marks.map(function (m) { return m.code + '@' + m.ref; }).join(' '));
     W.confirm = keepC;
+    // ── 🔩 거버만 있는 자료 → 실크 번호로 BOM 매칭 · 좌표 엑셀 붙이기 · 🔌 커넥터 모양 (2026-12-15) ──
+    var GB = function (items) { var ap = {}, no = 11, o = [], n = function (v) { return Math.round(v * 1e5); }; items.forEach(function (i) { var k = i.pad ? 'R,' + i.pad[2] + 'X' + i.pad[3] : 'C,0.1'; if (!ap[k]) ap[k] = no++; o.push('G54D' + ap[k] + '*'); if (i.pad) o.push('X' + n(i.pad[0]) + 'Y' + n(i.pad[1]) + 'D03*'); else i.line.forEach(function (q, j) { o.push((j ? 'G01' : '') + 'X' + n(q[0]) + 'Y' + n(q[1]) + (j ? 'D01*' : 'D02*')); }); }); return ['%MOMM*%', '%FSLAX35Y35*%'].concat(Object.keys(ap).map(function (k) { return '%ADD0' + ap[k] + k + '*%'; }), ['%LPD*%'], o, ['M02*']).join('\n'); };
+    var TX = function (t, x, y, h) { var o = [], u = 0; t.split('').forEach(function (ch) { var w = 0; W.PCB_STROKE_FONT[ch].split('|').forEach(function (l) { o.push({ line: l.split(' ').map(function (q) { q = q.split(',').map(Number); w = Math.max(w, q[0]); return [x + (u + q[0] / 20) * h, y + q[1] / 20 * h]; }) }); }); u += w / 20 + 0.3; }); return o; };
+    var BX = function (x, y, w, h) { return { line: [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2], [x - w / 2, y - h / 2]] }; };
+    var gp = [], gs = [BX(125, 115, 50, 30)], xy = [['PartType', 'RefDes', 'PartDecal', 'Pins', 'Layer', 'Orient.', 'X', 'Y']];
+    [['R1', 10, 20], ['C9', 18, 20], ['R7', 26, 20], ['C8', 34, 20]].forEach(function (q) { gp.push({ pad: [99.25 + q[1], 100 + q[2], 0.8, 0.9] }, { pad: [100.75 + q[1], 100 + q[2], 0.8, 0.9] }); gs.push(BX(100 + q[1], 100 + q[2], 2.8, 1.5)); gs = gs.concat(TX(q[0], 99 + q[1], 101.1 + q[2], 0.9)); xy.push(['R1608', q[0], 'R1608', 2, 'Top', 0, q[1], q[2]]); });
+    [0, 1, 2, 3].forEach(function (i) { [-1, 1].forEach(function (k) { gp.push({ pad: [120 + (i - 1.5) * 1.27, 110 + k * 2.7, 0.6, 1.5] }); }); gp.push({ pad: [137 + i * 2, 103, 1.2, 1.2] }); });
+    gs.push(BX(120, 110, 5, 3.4)); gs = gs.concat(TX('U1', 115, 110, 0.9)); gs.push(BX(140, 104, 9, 5)); gs = gs.concat(TX('J2', 139, 107.2, 0.9));
+    xy.push(['IC', 'U1', 'SO8', 8, 'Top', 0, 20, 10], ['SMAW200-04', 'J2', 'SMAW200-04', 4, 'Top', 0, 40, 3]);
+    var gz = new W.JSZip(); gz.file('TP.pho', GB(gp)); gz.file('TS.pho', GB(gp)); gz.file('TM.pho', GB(gs)); bytes['x_only.zip'] = await gz.generateAsync({ type: 'uint8array' });
+    W._bpPartState().pl.sheets.push({ id: 'ponly', title: 'only', cat: 'gerber', kind: 'pcb', file: { folder: FD, name: 'x_only.zip', orig: 'only.zip' }, page: 1, marks: [] });
+    W._bpPartState().pl.active = 'ponly'; W.bomPlacementRender();
+    await until(function () { var i = W._bpPcbInfo(); return i && i.partsSrc; }, 8000); await sleep(300);
+    var gi = W._bpPcbInfo();
+    ok(gi && gi.partsSrc.src === 'silk' && ['R1', 'C9', 'R7', 'C8', 'U1', 'J2'].every(function (r) { return gi.parts[r]; }), '거버만 → 실크에서 부품 번호 — ' + Object.keys((gi || {}).parts || {}).join(' '));
+    ok(/실크에서 읽음/.test(D.getElementById('bp-pcbsel').textContent) && /설치지점 3\/3 맞음/.test(D.getElementById('bp-pcbsel').textContent), '아래 줄에 출처·BOM 설치지점 맞는 수 — ' + D.getElementById('bp-pcbsel').textContent.slice(0, 60));
+    D.querySelector('#bp-right [data-bp-act="pcb-autopin"]').click(); await sleep(300);
+    var gSh = function () { return W._bpPartState().pl.sheets.filter(function (s) { return s.id === 'ponly'; })[0]; };
+    ok(gSh().marks.length > 0 && gSh().marks.every(function (m) { return /^(R1|U1|C9)$/.test(m.ref); }), '거버만 있는 보드에도 설치지점 핀 — ' + gSh().marks.map(function (m) { return m.ref; }).join(' '));
+    var wb = W.XLSX.utils.book_new(); W.XLSX.utils.book_append_sheet(wb, W.XLSX.utils.aoa_to_sheet(xy), 'S');
+    var xb = new W.Uint8Array(W.XLSX.write(wb, { type: 'array', bookType: 'xlsx' })), nS = W._bpPartState().pl.sheets.length, dtX = new W.DataTransfer(); dtX.items.add(new W.File([xb], 'TEST_좌표_1.xlsx'));
+    var oUp = W._dgUploadBlob; W._dgUploadBlob = async function (fo, nm, b) { bytes[nm] = new Uint8Array(await b.arrayBuffer()); return { ok: true, name: nm, size: b.size }; };
+    var fiX = D.querySelector('#bomplace-overlay input[type=file]'); fiX.files = dtX.files; fiX.dispatchEvent(new W.Event('change', { bubbles: true }));
+    await until(function () { var i = W._bpPcbInfo(); return i && i.partsSrc && i.partsSrc.src === 'xls'; }, 8000); await sleep(300); W._dgUploadBlob = oUp;
+    gi = W._bpPcbInfo();
+    ok(W._bpPartState().pl.sheets.length === nS && (gSh().group || []).length === 1 && gi && gi.partsSrc.src === 'xls' && gi.partsSrc.hit === 4, '좌표 엑셀을 올리면 거버 자료에 붙고 그걸로 다시 읽음 — ' + JSON.stringify((gi || {}).partsSrc));
+    ok(gi && Math.abs(gi.parts.J2.x - 140) < 0.02 && gi.model3d.parts.length === 6, '원점 맞춤 · 3D 부품 6개');
+    var host3 = D.createElement('div'); host3.style.cssText = 'width:600px;height:400px;position:fixed;left:0;top:0;'; D.body.appendChild(host3);
+    try {
+      var m3 = await W._pcb3dMount(host3, { res: await W._pcbSheetToDxfLike([{ name: 'only.zip', u8: bytes['x_only.zip'] }, { name: 'a_좌표.xlsx', u8: xb }]), bomKnown: true, bomOf: function (r) { return r === 'J2' ? { code: '1', desc: 'CON>D,NOR,SMAW200-04,4P1MR,200', grp: '회로자재/CONNECTOR' } : r === 'C8' ? null : { code: '2', desc: 'RES', grp: '회로자재/RESISTOR' }; } });
+      var J2 = m3.meshes.filter(function (m) { return m.userData.part.ref === 'J2'; })[0];
+      ok(m3.conns === 1 && J2.userData.conn.pins === 4 && Array.isArray(J2.material) && m3.ghosts === 1, '3D 커넥터 = 4핀 모양 · BOM 에 없는 부품 1개 흐리게');
+      // 🖱 끌기 — 어떤 보기에서 끌어도 판의 위(Z)가 화면에서 똑바로 서 있어야 한다(옆으로 구르지 않는다)
+      var el3 = m3.renderer.domElement; el3.setPointerCapture = el3.releasePointerCapture = function () {}; el3.hasPointerCapture = function () { return false; };
+      var dragBy = function (dx, dy) { var pe = function (t, x, y) { (t === 'pointerdown' ? el3 : el3.ownerDocument).dispatchEvent(new W.PointerEvent(t, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: y })); el3.dispatchEvent(new W.PointerEvent(t === 'pointerdown' ? 'x' : t, { bubbles: false, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: y })); }; pe('pointerdown', 300, 200); pe('pointermove', 300 + dx, 200 + dy); pe('pointerup', 300 + dx, 200 + dy); };
+      var roll = function () { m3.camera.updateMatrixWorld(); return Math.abs(m3.camera.matrixWorld.elements[2]); };   // 화면 오른쪽 축의 Z 성분 — 0 이면 안 기울었다
+      var before = m3.camera.position.toArray(), rolls = [];
+      ['iso', 'top', 'front', 'bottom'].forEach(function (v) { m3.view(v); dragBy(90, 25); rolls.push(roll()); dragBy(-160, 40); rolls.push(roll()); });
+      ok(Math.max.apply(null, rolls) < 1e-6, '끌어 돌려도 판이 옆으로 구르지 않음 — ' + Math.max.apply(null, rolls).toFixed(4));
+      m3.view('iso'); var p0 = m3.camera.position.clone(); dragBy(90, 0); var p1 = m3.camera.position;
+      ok(Math.abs(p1.z - p0.z) < 1e-6 && p0.distanceTo(p1) > 1, '옆으로 끌면 높이는 그대로 빙 돈다');
+      m3.view('top'); m3.camera.updateMatrixWorld(); var e = m3.camera.matrixWorld.elements; ok(e[0] > 0.99 && e[5] > 0.99, '윗면 = 도면과 같은 방향');
+      m3.view('bottom'); m3.camera.updateMatrixWorld(); ok(m3.camera.position.z < 0, '아랫면 = 아래에서');
+      ok(m3.select('J2') && !Array.isArray(J2.material) && m3.select('R1') && Array.isArray(J2.material), '커넥터 고르기·풀기 색'); m3.dispose();
+    } catch (e3) { ok(/fetch|import/i.test(String(e3)), '3D 라이브러리를 못 받음(인터넷) — ' + e3); }
+    host3.remove();
     // ── 🗑️ 자료 삭제 = 비교표 파일 칸 + NAS 파일도 (2026-12-15) ──
     var dels = [], delErr = false, says = [], ups = [], upOk = true, keepC2 = W.confirm, sayYes = true;
     W._dsDelete = async function (fo, n) { if (delErr) throw new Error('삭제 실패: 접근 거부'); dels.push(n); return { ok: true }; };
