@@ -19,7 +19,7 @@ f.onload = async function () {
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
     W._currentLang = 'ko'; W._appUserKey = 'me1';
-    try { ['gantt_wb_boardst_v1', 'gantt_wb_pickview_v1'].forEach(function (k) { W.localStorage.removeItem(k); }); } catch (e) {}
+    try { ['gantt_wb_boardst_v2', 'gantt_wb_pickview_v1'].forEach(function (k) { W.localStorage.removeItem(k); }); } catch (e) {}
     var ts = function (m, d) { return new Date(2026, m - 1, d).getTime(); };
     var mk = function (name, content, uid, day) {
       var r = ['', name, '', '', '', '진행', content]; r._level = 2; r._origT2 = name; r._rowUid = uid; r._calcStartTs = ts(11, day);
@@ -229,7 +229,7 @@ f.onload = async function () {
     chk(!!Q('#wb-body [data-wb-week]') && !count(), '지우면 원래대로');
 
     // ══ F. 검색 — 보드
-    $('wb-board-tgl').click(); await sleep(500);
+    $('wb-board-tgl').click(); await sleep(500); Q('[data-wb-st="진행"]').click(); await sleep(300);   // 진행 중은 꺼 둔 상태로 본다
     chk(cards() === 'bC,bY', '(준비) 보드 — 막힘·결정 요청 카드');
     await search('금형');
     chk(cards() === 'bG' && /검색 중/.test($('wb-list').textContent) && /^1 \/ 3$/.test(count()), '보드: 숨긴 상태(진행 중)의 카드도 찾는다 — ' + cards() + ' (' + count() + ')');

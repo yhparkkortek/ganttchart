@@ -121,12 +121,12 @@ f.onload = async function () {
     W._wbBoard(); await sleep(700);
     var colKeys = function () { return [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); }).join(','); };
     var stBtn = function (k) { return D.querySelector('[data-wb-st="' + k + '"]'); };
-    chk(colKeys() === '막힘,대기', '처음엔 막힘·결정·요청 두 칸만 — ' + colKeys());
+    chk(colKeys() === '막힘,대기,진행', '처음엔 막힘·결정·요청·진행 중 세 칸 — ' + colKeys());
     chk(['막힘', '대기', '진행', '완료'].every(function (k) { return !!stBtn(k); }) && /해결 1/.test(stBtn('완료').textContent), '상태 단추 넷에 건수(숨긴 상태도 건수는 보인다) — ' + ['막힘', '대기', '진행', '완료'].map(function (k) { return (stBtn(k) || {}).textContent; }).join(' / '));
     chk(!/마일스톤/.test(txt(D.getElementById('wb-detail'))), '마일스톤별 보기는 없다');
-    stBtn('진행').click(); await sleep(300); stBtn('완료').click(); await sleep(300);
+    stBtn('완료').click(); await sleep(300);
     chk(colKeys() === '막힘,대기,진행,완료', '단추를 눌러 켜면 칸이 생긴다(순서는 늘 같다) — ' + colKeys());
-    chk(JSON.parse(W.localStorage.getItem('gantt_wb_boardst_v1')).length === 4, '고른 상태를 이 PC 에 기억');
+    chk(JSON.parse(W.localStorage.getItem('gantt_wb_boardst_v2')).length === 4, '고른 상태를 이 PC 에 기억');
     var colTxt = function (k) { return txt(D.querySelector('#wb-board [data-wb-col="' + k + '"]')); };
     var ids = function (k) { return [].slice.call(D.querySelectorAll('#wb-board [data-wb-col="' + k + '"] [data-wb-card]')).map(function (c) { return c.getAttribute('data-wb-card'); }); };
     chk(/^막힘/.test(colTxt('막힘')) && /^결정·요청/.test(colTxt('대기')) && /^진행 중/.test(colTxt('진행')) && /^해결/.test(colTxt('완료')), '칸 이름 — 막힘 · 결정·요청 · 진행 중 · 해결');

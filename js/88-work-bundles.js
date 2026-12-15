@@ -41,7 +41,7 @@
         // 📈 전개 요약 — 주마다 대표 줄 수 · 줄 길이 · '지금' 이 보는 날 수(마지막 움직임 기준) · 오래 조용하면 주황 · AI 에 넘길 사건 상한
         // 🎯 이슈 카드 — 이 일수보다 오래 움직임이 없으면 '정체' 로 알린다
         card: { staleDays: 7 },
-        board: { defaultStatuses: ['막힘', '대기'] },   // 🗺 보드를 처음 열 때 켜 둘 상태(이 PC 에서 바꾸면 그 선택을 기억)
+        board: { defaultStatuses: ['막힘', '대기', '진행'] },   // 🗺 보드를 처음 열 때 켜 둘 상태(이 PC 에서 바꾸면 그 선택을 기억)
         autoKey: { skipRe: /^(알람|알림|핀셋알람|핀셋알림|핀셋|마감알람|마감알림|alarm|reminder|notification)$/i },   // 간트 특수 검색어는 키워드로 안 남긴다
         bulk: { max: 300 },   // 🎯 검색 결과를 한 번에 카드로 — 한 번에 담는 업무 수 상한
         // ✂️ [2026-12-15 사용자 결정 "자동 표기는 안 해도 — 상황판에 내 JIRA 가 따로 있다"] 끔. 그동안 생긴 손 안 댄 자동 카드는 숨긴다(hideAuto).
@@ -2115,9 +2115,14 @@
     //    팀장이 회의에서 "막힌 것·결정 요청한 것" 부터 보게 하는 화면 — 카드마다 최근 의견, 그 상태로 며칠째, 정체 일수, 막힌 업무 수가 보인다.
     //    ⚠️ 새로 판정하지 않는다 — 숫자는 전부 bundleSummary(= membersOf 같은 판정). 팀 전체는 팀원 카드 파일을 읽기만 한다.
     var _boardTeam = false, _teamDocs = null, _teamBusy = false;
-    // 🚦 [2026-12-03 사용자 요청] 보드에서 볼 상태 고르기 — 처음엔 막힘·결정·요청, 바꾼 선택은 이 PC 에 기억
-    var BOARD_ST_KEY = 'gantt_wb_boardst_v1';
+    // 🚦 [2026-12-03 사용자 요청] 보드에서 볼 상태 고르기 — 처음엔 막힘·결정·요청·진행 중(2026-12-15), 바꾼 선택은 이 PC 에 기억
+    var BOARD_ST_KEY = 'gantt_wb_boardst_v2';
     var _boardSt = (function () {
+        try {   // 옛 기억(v1)은 한 번만 옮긴다 — 고른 상태는 그대로 두고 '진행 중' 을 켠다
+            var o = localStorage.getItem('gantt_wb_boardst_v1'), ov = o && JSON.parse(o);
+            if (Array.isArray(ov) && !localStorage.getItem(BOARD_ST_KEY)) localStorage.setItem(BOARD_ST_KEY, JSON.stringify(ov.indexOf('진행') < 0 ? ov.concat('진행') : ov));
+            localStorage.removeItem('gantt_wb_boardst_v1');
+        } catch (e) { /* 못 옮기면 기본값 */ }
         try { var v = JSON.parse(localStorage.getItem(BOARD_ST_KEY)); if (Array.isArray(v)) return v.filter(function (x) { return STATUSES.indexOf(x) >= 0; }); } catch (e) { /* 기본값 */ }
         return P.board.defaultStatuses.slice();
     })();

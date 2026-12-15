@@ -19,7 +19,7 @@ f.onload = async function () {
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
     W._currentLang = 'ko'; W._appUserKey = 'me1';
-    try { W.localStorage.removeItem('gantt_wb_boardst_v1'); W.localStorage.removeItem('gantt_wb_pickview_v1'); } catch (e) {}
+    try { W.localStorage.removeItem('gantt_wb_boardst_v2'); W.localStorage.removeItem('gantt_wb_pickview_v1'); } catch (e) {}
     var ts = function (m, d) { return new Date(2026, m - 1, d).getTime(); };
     var mk = function (name, content, uid, day, mail) {
       var r = ['', name, '', '', '', '진행', content || '']; r._level = 2; r._origT2 = name; r._rowUid = uid; r._calcStartTs = ts(10, day);
@@ -73,8 +73,8 @@ f.onload = async function () {
 
     // ══ A. 창을 열면 보드부터, 막힘·결정·요청만
     await W.wbOpen(); await sleep(1500);
-    chk(!!Q('#wb-board') && cols() === '막힘,대기', '창을 열면 보드부터 · 처음엔 막힘·결정·요청 칸 — ' + cols());
-    chk(!!Q('[data-wb-card="bBlk"]') && !Q('[data-wb-card="bRun"]'), '막힌 카드는 보이고 진행 중 카드는 숨어 있다(건수만 단추에)');
+    chk(!!Q('#wb-board') && cols() === '막힘,대기,진행', '창을 열면 보드부터 · 처음엔 막힘·결정·요청·진행 중 칸 — ' + cols());
+    chk(!!Q('[data-wb-card="bBlk"]') && !!Q('[data-wb-card="bRun"]'), '막힌 카드도 진행 중 카드도 처음부터 보인다');
     chk(!/마일스톤/.test(Q('#wb-detail').textContent), '마일스톤별 보기 없음');
     // 카드 누르면 상세 → ‹ 보드
     Q('[data-wb-card="bBlk"]').click(); await sleep(500);
@@ -92,7 +92,7 @@ f.onload = async function () {
     chk(/원문 본문 u3/.test((box || {}).innerText || '') || /원문 본문 u3/.test((Q('#inbox-mailraw-body') || {}).value || ''), '그 업무의 원문 본문');
     mm.style.display = 'none';
     D.getElementById('wb-board-tgl').click(); await sleep(500);
-    chk(!!Q('#wb-board') && cols() === '막힘,대기' && D.getElementById('wb-board-tgl').getAttribute('aria-pressed') === 'true', '[보드] → 보던 보드로(단추 켜짐)');
+    chk(!!Q('#wb-board') && cols() === '막힘,대기,진행' && D.getElementById('wb-board-tgl').getAttribute('aria-pressed') === 'true', '[보드] → 보던 보드로(단추 켜짐)');
     W.wbClose(); await sleep(200);
 
     // ══ C. 검색해서 만든 카드 — 검색어가 자동 담기 키워드
@@ -198,7 +198,7 @@ f.onload = async function () {
   if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; }
   if (W.tabData) W.tabData.jiraLinksByUnit = saved.tab;
   if ('fname' in saved) W.currentDriveFileName = saved.fname;
-  try { W.localStorage.removeItem('gantt_wb_boardst_v1'); } catch (e) {}
+  try { W.localStorage.removeItem('gantt_wb_boardst_v2'); } catch (e) {}
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');
 };

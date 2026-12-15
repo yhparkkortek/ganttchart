@@ -75,8 +75,8 @@ f.onload = async function () {
     
     await sleep(300);
     var cols = function () { return [].slice.call(D.querySelectorAll('#wb-board [data-wb-col]')).map(function (c) { return c.getAttribute('data-wb-col'); }).join(','); };
-    chk(cols() === '막힘,대기', '보드는 처음에 막힘·결정·요청만 — ' + cols());
-    D.querySelector('[data-wb-st="진행"]').click(); await sleep(300); D.querySelector('[data-wb-st="완료"]').click(); await sleep(300);
+    chk(cols() === '막힘,대기,진행', '보드는 처음에 막힘·결정·요청·진행 중 — ' + cols());
+    D.querySelector('[data-wb-st="완료"]').click(); await sleep(300);
     chk(cols() === '막힘,대기,진행,완료', '상태 단추로 네 칸 다 켠다 — ' + cols());
     var colOf = function (id) { var c = D.querySelector('#wb-board [data-wb-card="' + id + '"]'); return c ? c.closest('[data-wb-col]').getAttribute('data-wb-col') : ''; };
     chk(colOf('bA') === '진행' && colOf('bB') === '대기' && colOf('bC') === '완료', '카드는 제 상태 칸에');

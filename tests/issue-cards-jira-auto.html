@@ -19,7 +19,7 @@ f.onload = async function () {
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
     W._currentLang = 'ko'; W._appUserKey = 'me1';
-    try { ['gantt_wb_boardst_v1', 'gantt_wb_pickview_v1', 'gantt_wb_jira_auto_off'].forEach(function (k) { W.localStorage.removeItem(k); }); } catch (e) {}
+    try { ['gantt_wb_boardst_v2', 'gantt_wb_pickview_v1', 'gantt_wb_jira_auto_off'].forEach(function (k) { W.localStorage.removeItem(k); }); } catch (e) {}
     var mk = function (name, content, uid, day) {
       var r = ['', name, '', '', '', '진행', content]; r._level = 2; r._origT2 = name; r._rowUid = uid; r._calcStartTs = new Date(2026, 9, day).getTime(); return r;
     };
