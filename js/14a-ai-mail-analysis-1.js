@@ -730,7 +730,8 @@ window._aiCompactPrompt = function(prompt, maxChars, qHint) {
     prompt = String(prompt || '');
     if (prompt.length <= maxChars) return prompt;
     const note = '※ (요청 크기 한도 때문에 자료는 질문과 관련된 줄만 남겼습니다 — 자료에 없는 것은 "앱 자료에서 확인 못 함" 이라고 답하고 지어내지 마라)\n';
-    const lines = prompt.split('\n');
+    // 로컬 도구 결과는 줄바꿈이 '\\n' 글자인 한 줄짜리 JSON — 안 펴면 600자에서 통째로 잘린다(답 단계에서 자료가 있는데 "없다" 고 했다, 2026-12-15 실측)
+    const lines = []; prompt.split('\n').forEach(function(l) { if (l.length > 1200 && l.indexOf('\\n') >= 0) l.split('\\n').forEach(function(x) { lines.push(x); }); else lines.push(l); });
     const headMax = Math.floor(maxChars * P.head), tailMax = Math.floor(maxChars * P.tail);
     let hi = 0, hLen = 0; while (hi < lines.length && hLen + lines[hi].length + 1 <= headMax) { hLen += lines[hi].length + 1; hi++; }
     let ti = lines.length, tLen = 0; while (ti > hi && tLen + lines[ti - 1].length + 1 <= tailMax) { ti--; tLen += lines[ti].length + 1; }
@@ -779,7 +780,10 @@ window._aiDropUngroundedLines = function(answer, fullPrompt, question) {
     const hy = function(s) { return String(s || '').replace(/[\u2010-\u2015\u2212]/g, '-'); };
     const src = hy(fullPrompt) + ' ' + hy(question), flat = src.replace(/\s+/g, ''), cut = [];
     const okDate = function(y, m, d) { const p = function(n) { return ('0' + (+n)).slice(-2); }; return [y + '-' + p(m) + '-' + p(d), y + '.' + p(m) + '.' + p(d), y + '/' + p(m) + '/' + p(d)].some(function(x) { return src.indexOf(x) >= 0; }) || new RegExp('(^|[^\\d])0?' + (+m) + '/0?' + (+d) + '([^\\d]|$)').test(src); };
-    const out = String(answer || '').split('\n').filter(function(l) {
+    // 맞는 문장 끝에 모델이 지어 붙인 출처 꼬리표("#G 2027-12-15")만 틀린 때가 있다 — 줄을 지우지 말고 꼬리표만 뗀다(휴무 공지 답이 통째로 사라졌다, 실측)
+    const out = String(answer || '').split('\n').map(function(l) {
+        return l.replace(/[\s·,(]*#G[\s·:]*((?:20)?\d\d)[-./\u2010-\u2015](\d{1,2})[-./\u2010-\u2015](\d{1,2})\)?\s*$/, function(all, y, m, d) { return okDate(y.length === 2 ? '20' + y : y, m, d) ? all : ''; });
+    }).filter(function(l) {
         const h = hy(l); let bad = false, m;
         const rd = /(20\d\d)[-./](\d{1,2})[-./](\d{1,2})/g; while ((m = rd.exec(h))) if (!okDate(m[1], m[2], m[3])) bad = true;
         const rq = /[“"「']([^”"」'\n]{8,})[”"」']/g; while ((m = rq.exec(h))) if (/[가-힣]/.test(m[1]) && flat.indexOf(m[1].replace(/\s+/g, '').replace(/[.…]+$/, '')) < 0 && !/💡|물어|질문/.test(h)) bad = true;

@@ -3225,7 +3225,7 @@
             + '\n[조회 도구]\n' + list + (hist ? '\n[최근 대화]\n' + hist : '') + '\n';
         var tail = '\n[사용자 요청]\n' + q + '\n\n다음 중 **하나만** 출력하라.\n'
             + '1) 조회가 더 필요하다 → `[[TOOL:도구id {"인자":"값"}]]` 만 쓴다(예: `[[TOOL:qa_task_search {"q":"' + q.replace(/["\\\n]/g, ' ').slice(0, 40) + '"}]]`)\n'
-            + '2) 조회 결과로 답할 수 있다 → 한국어 답만(글머리표, 근거 #G·날짜 포함)\n'
+            + '2) 조회 결과로 답할 수 있다 → 한국어 답만(첫 줄에 물은 것의 답 한 줄, 그 아래 근거 글머리표. 결과에 #G번호가 있을 때만 그 번호를 적는다)\n'
             + '3) 사내 자료가 필요 없는 질문이다 → `[[NO_TOOL]]`\n'
             + '규칙: 조회 결과에 **글자 그대로 있는** 이름·번호·날짜만 써라. 예시 이름·없는 이슈 번호·댓글 내용·우선순위를 만들지 마라(결과에 없으면 적지 않는다). 조회한 것이 없으면 절대 답을 쓰지 말고 1)을 하라. 이미 부른 도구를 비슷한 인자로 또 부르지 마라 — 답이 안 나오면 qa_app_search(간트·메일 원문)를 쓴다. 모든 조회가 0건일 때만 "없습니다" 라고 답하라 — 묻는 말이 글자 그대로 없어도 관련 문장이 있으면 그 문장(날짜·#G)을 먼저 적고 "그 밖의 내용은 적혀 있지 않음" 을 덧붙여라.';
         var room = Math.max(1200, (maxChars || 7000) - head.length - tail.length - 60);
@@ -3398,6 +3398,15 @@
                     if (!wanted.length) { if (steps.filter(function (x) { return x && x.ok; }).length) continue; /* [2026-12-14 실측] "27 UHD 개발의뢰서 일정" 이 로그인 실패 한 줄로 끝났다 — 앱 자료 찾기(개발 의뢰서·간트·메일)를 대신 돌린다 */ if (window._qaToolById && window._qaToolById('qa_app_search') && !steps.some(function (x) { return x && x.id === 'qa_app_search'; })) wanted = [{ id: 'qa_app_search', args: { q: String(question || '').slice(0, 80) } }]; else return { reply: _jiraGate.message, calls: calls }; }
                 }
             }
+            // 🔁 같은 도구를 같은(또는 살짝 바꾼) 질문으로 되풀이해 횟수·토큰을 다 쓰고 "없다" 로 끝났다(2026-12-15 실측) — 이미 성공한 같은 조회는 건너뛰고, 남은 게 없으면 답으로
+            var _before = wanted.length;
+            wanted = wanted.filter(function (w) {
+                var same = steps.filter(function (x) { return x && x.ok && x.id === w.id; });
+                if (!same.length) return true;
+                if (same.length >= 2 && /^qa_/.test(w.id)) return false;
+                return !same.some(function (x) { var a = String((x.args || {}).q || ''), b = String((w.args || {}).q || ''); return JSON.stringify(x.args || {}) === JSON.stringify(w.args || {}) || (a && b && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)); });
+            });
+            if (_before && !wanted.length) break;
             for (var i = 0; i < wanted.length && calls.length < MAX_CALLS; i++) {
                 var tl = window._qaToolById(wanted[i].id);
                 onStep('🔍 ' + window._t((tl ? tl.title : wanted[i].id) + ' 조회 중...',
