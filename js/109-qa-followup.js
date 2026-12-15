@@ -1947,10 +1947,10 @@
     function nameSet(p) { var o = {}; [p.key, p.name].concat(p.aliases || []).forEach(function (n) { n = String(n || '').trim().toLowerCase(); if (n) o[n] = 1; }); return o; }
     function pName(r) { var k = ['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][r._level] || ''; return String((k ? r[k] : '') || (window._dailyRowName ? window._dailyRowName(r) : '') || '').replace(/\s*＊AI📧?\s*$/, '').trim(); }
     /** 열린 프로젝트(화면 값) + 나머지(파일) — 상황판과 같은 길 */
-    async function scan(tag, fn) {
+    async function scan(tag, fn, mineOnly) {
         var out = [], on = bare(window.currentDriveFileName);
         if (on && window.globalData) out.push(fn({ project: on, rows: window.globalData, ci: window.colIdx, meta: window.projectMeta || {}, members3: (window.tabData || {}).projectMembers3 || [], open: true, jiraKeys: window._jiraProjectKeysOf ? window._jiraProjectKeysOf((window.tabData || {}).jiraLinksByUnit) : [] }));
-        var r = await window.dailyScanMyProjects(tag, fn, function () {}, { onlyMyProjects: false });
+        var r = await window.dailyScanMyProjects(tag, fn, function () {}, mineOnly ? {} : { onlyMyProjects: false });
         (r.results || []).forEach(function (x) { if (x && x.project && !out.some(function (y) { return y.project === x.project; })) out.push(x); });
         return { list: out, errs: r.errs || [] };
     }
@@ -1993,7 +1993,7 @@
     }
     function part(t, L, n) { return '**' + t + '** ' + L.length + '건' + (L.length ? '\n' + L.slice(0, n).map(item).join('\n') + (L.length > n ? '\n- 외 ' + (L.length - n) + '건' : '') : ''); }
     function detail(v, n) {
-        return '🚦 **' + v.name + '** — ' + EM[v.lamp] + ' ' + NM[v.lamp] + ' · PM ' + (v.pm || '-') + '\n- 다음 단계: ' + nextTx(v)
+        return '🚦 **' + v.name + '** — ' + EM[v.lamp] + ' ' + NM[v.lamp] + ' · PM ' + (v.pm || '-') + '\n- ' + (v.dleft != null && v.dleft <= 0 ? '지금 단계' : '다음 단계') + ': ' + nextTx(v)
             + (v.pg ? '\n- 전체 일정 ' + ymd(v.pg.first) + ' ~ ' + ymd(v.pg.last) + ' 중 **' + v.pg.pct + '%** 지남 · 끝난 단계 ' + v.pg.done + '/' + v.pg.all + ' (날짜 기준이지 끝낸 일의 양은 아닙니다)' : '')
             + '\n\n' + [part('지금 막힌 것', v.blocked, n), part('결정할 것', v.decide, n) + (v.oldDecide ? '\n- 한 달 넘은 것 ' + v.oldDecide + '건은 뺐습니다' : ''),
                 part(v.next ? v.next.name + ' 까지 남은 일' : '남은 일', v.left, n), part('마감 지난 것', v.late, n) + (v.oldLate ? '\n- 한 달 넘은 것 ' + v.oldLate + '건은 뺐습니다' : ''),
@@ -2015,7 +2015,7 @@
         if (want) L = L.filter(function (v) { return v.lamp === want; });
         var cnt = function (k) { return base.filter(function (v) { return v.lamp === k; }).length; };
         return '🚦 **프로젝트 현황** — ' + lab + ' ' + base.length + '개: 🔴 막힘 ' + cnt('red') + ' · 🟡 주의 ' + cnt('yellow') + ' · 🟢 순조 ' + cnt('green') + ' · ⚪ 판단 못 함 ' + cnt('none')
-            + (L.length ? '\n\n| 상태 | 프로젝트 | 다음 단계 | 일정 지남 | 막힘 | 결정 | 지연 | PM |\n|---|---|---|---|---|---|---|---|\n' + L.slice(0, 25).map(function (v) { return '| ' + [EM[v.lamp], v.name, nextTx(v), v.pg ? v.pg.pct + '%' : '-', v.blocked.length, v.decide.length, v.late.length, v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 25 ? '\n\n외 ' + (L.length - 25) + '개' : '') : (want ? '\n\n' + EM[want] + ' ' + NM[want] + '인 프로젝트가 없습니다.' : ''))
+            + (L.length ? '\n\n| 상태 | 프로젝트 | 지금·다음 단계 | 일정 지남 | 막힘 | 결정 | 지연 | PM |\n|---|---|---|---|---|---|---|---|\n' + L.slice(0, 25).map(function (v) { return '| ' + [EM[v.lamp], v.name, nextTx(v), v.pg ? v.pg.pct + '%' : '-', v.blocked.length, v.decide.length, v.late.length, v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 25 ? '\n\n외 ' + (L.length - 25) + '개' : '') : (want ? '\n\n' + EM[want] + ' ' + NM[want] + '인 프로젝트가 없습니다.' : ''))
             + (want === 'red' && L.length ? '\n\n**막힌 내용**\n' + L.slice(0, 8).map(function (v) { return '- **' + v.name + '**: ' + v.blocked.slice(0, 2).map(function (x) { return cut(x.name || x.title, 45) + (x.text ? ' (' + cut(x.text, 60) + ')' : ''); }).join(' / ') + (v.blocked.length > 2 ? ' 외 ' + (v.blocked.length - 2) : ''); }).join('\n') : '')
             + '\n\n결정·지연은 최근 30일 안이 마감인 것만 셌습니다.' + ft + (L[0] ? '\n\n💡 같이 보면 좋은 것\n- ' + L[0].name + ' 프로젝트 현황\n- 신호등 기준이 뭐야' : '');
     };
@@ -2037,7 +2037,7 @@
                     skip: !!(window._ganttMailSkipped && window._ganttMailSkipped(r, c.ci)), late: !!(window._ganttIsOverdue && window._ganttIsOverdue(r, c.ci, t0)) });
             });
             return { project: bare(c.project), L: out };
-        });
+        }, p.me);      // 화면도 내 상황판은 내가 멤버인 프로젝트만 본다(다른 사람은 전부)
         var T = []; s.list.forEach(function (x) { T = T.concat(x.L || []); });
         var byE = function (a, b) { return a.e - b.e; };
         var due = T.filter(function (x) { return !(x.mail && x.skip) && x.e >= (off ? from : t0) && x.e <= to; }).sort(byE), late = T.filter(function (x) { return x.late; }).sort(byE);
@@ -2062,7 +2062,7 @@
         ].filter(Boolean).join('\n\n');
         return '🗂 **' + (p.me ? '내' : p.name + ' 님') + ' 상황판** — ' + (off ? '지난 주' : '이번 주') + ' ' + md(from) + '~' + md(to)
             + '\n\n| 막힌 것 | 결정·요청 | 마감 | 지연 | 메일 업무 | 담당 JIRA |\n|---|---|---|---|---|---|\n| ' + [bl.length + iss.length, dc.length, due.length, late.length, mail.length, J ? (J.total || J.issues.length) : '확인 못 함'].join(' | ') + ' |\n\n' + body
-            + '\n\n_(화면 **상황판**과 같은 판정, 프로젝트 ' + s.list.length + '개 — AI 호출 0회. 화면의 JIRA 칸은 기본이 "프로젝트 전체"라 숫자가 다를 수 있습니다)_' + (s.errs.length ? '\nℹ️ 못 읽은 프로젝트 ' + s.errs.length + '개' : '') + '\n\n💡 같이 보면 좋은 것\n- 프로젝트 현황\n- 막힌 프로젝트 뭐야';
+            + '\n\n_(화면 **상황판**과 같은 판정, ' + (p.me ? '내가 멤버인 ' : '') + '프로젝트 ' + s.list.length + '개 — AI 호출 0회. 화면의 JIRA 칸은 기본이 "프로젝트 전체"라 숫자가 다를 수 있습니다)_' + (s.errs.length ? '\nℹ️ 못 읽은 프로젝트 ' + s.errs.length + '개' : '') + '\n\n💡 같이 보면 좋은 것\n- 프로젝트 현황\n- 막힌 프로젝트 뭐야';
     };
     window._qaPlannerHelp = async function (q) { var h = P.help.filter(function (x) { return x.re.test(q); })[0]; return h.t + '\n\n_(앱 화면 안내 — AI 호출 0회)_\n\n💡 같이 보면 좋은 것\n- 내 상황판\n- 프로젝트 현황'; };
     window._qaPlannerOpen = async function (q) {
@@ -2084,7 +2084,7 @@
                     var a = (m.materials || []).filter(function (x) { return p[1].test(String(x.category || '').trim()) && /[A-Za-z0-9]{3}/.test(x.description || ''); })[0];
                     var b = sp.filter(function (r) { return r && p[2].test(String(r.category || '').trim()) && /[A-Za-z0-9]{3}/.test(r.modelA || ''); })[0];
                     if (!a || !b) return; chk++;
-                    var ka = key(a.description), kb = key(b.modelA); if (ka.indexOf(kb) === 0 || kb.indexOf(ka) === 0) return;
+                    var ka = key(a.description), kb = key(b.modelA); if (ka.indexOf(kb) === 0 || kb.indexOf(ka) === 0 || String(a.description).toUpperCase().indexOf(kb) >= 0 || String(b.modelA).toUpperCase().indexOf(ka) >= 0) return;
                     R.push([s.file, m.unitId || '-', p[0], a.description, b.modelA]);
                 });
             });
