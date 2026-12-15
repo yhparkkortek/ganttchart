@@ -153,6 +153,14 @@ f.onload = async function () {
     W._wbNoteAdd('바꿔 보기'); W._wbField('status', '완료'); await W._wbFlush(); await sleep(200);
     chk(store[TM] === putsBefore, '팀원 카드는 읽기 전용 — 고쳐도 그 사람 파일은 그대로');
     chk(JSON.parse(store[MY]).bundles.every(function (b) { return b.ask !== '바꿔 보기'; }), '내 카드로 새지도 않는다');
+    // ⑧ [2026-12-15 "묶었던 이슈가 카드에 하나도 없네"] 모으는 도중 프로젝트가 열려도 그 프로젝트 업무가 빠지지 않는다
+    await W._wbWho(''); var fakeScan = W.dailyScanMyProjects, nOf = function (r) { return r.rows.reduce(function (a, x) { return a + x.count; }, 0); };
+    var full = nOf(await W.wbSummaries(8000)), hold = gd.slice(), first = true;
+    W._wbReset(); gd.length = 0; W.currentDriveFileName = null;
+    W.dailyScanMyProjects = async function () { if (first) { first = false; await sleep(300); hold.forEach(function (r) { gd.push(r); }); W.currentDriveFileName = 'PX.json'; } return fakeScan.apply(this, arguments); };
+    var race = nOf(await W.wbSummaries(8000));
+    chk(full > 0 && race === full, '모으는 도중 프로젝트가 열려도 카드 업무 수가 같다 — ' + race + '/' + full);
+    W.dailyScanMyProjects = fakeScan;
     chk(scans >= 0, '(참고) 전체 훑기 호출 ' + scans + '회');
     gd.length = 0;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }

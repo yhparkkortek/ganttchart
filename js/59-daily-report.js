@@ -1054,7 +1054,12 @@
                 if (ov.includeOpen) return true;
                 if (openId && String(p.drive_file_id || '').trim() === openId) return false;
                 return String(p.file_name).replace(/\.json$/i, '').trim() !== open;
-            }).slice(0, +S.maxProjects || 30);
+            });
+            // 🙋 [2026-12-15] 상한(maxProjects)에 걸릴 때 **내 프로젝트가 먼저** — 팀 프로젝트가 52개로 늘어 33번째인 내 것이 말없이 빠졌다
+            var nm = myNames(), mineP = function (p) {
+                return [p.assignee].concat(p.members || []).some(function (v) { return String(v || '').split(/[,.\/]/).some(function (x) { return nm[x.trim().toLowerCase()]; }); });
+            };
+            todo = todo.filter(mineP).concat(todo.filter(function (p) { return !mineP(p); })).slice(0, +S.maxProjects || 30);
             st.total = todo.length;
             if (onStep) onStep({ done: 0, total: st.total, kept: 0 });
             for (var i = 0; i < todo.length; i++) {

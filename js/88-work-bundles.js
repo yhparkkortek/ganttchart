@@ -184,6 +184,10 @@
     }
     function openProject() { return String(window.currentDriveFileName || '').replace(/\.json$/i, '').trim(); }
 
+    // 🐛 [2026-12-15 "묶었던 이슈가 카드에 하나도 없네"] 훑기(js/59)는 **그 순간 열린 프로젝트**를 빼는데, 모으기는 시작할 때 열린 것만 간트에서 담았다.
+    //    모으는 도중(앱을 켜면 지난 프로젝트가 저절로 열릴 때) 프로젝트가 열리면 그 프로젝트가 통째로 빠져 카드가 전부 0건이 됐다
+    //    → 어느 프로젝트가 열린 상태로 모았는지(_tasksOpen) 적고, 달라졌으면 다시 모은다(안 바뀐 파일은 훑기 캐시라 싸다).
+    var _tasksOpen = null;
     var _tasks = null, _tasksAt = 0, _scan = { busy: false, done: 0, total: 0, errs: [] };
     var _gen = null;   // 흔한 제목 { subj: true }
     function buildGeneric(all) {
@@ -200,7 +204,7 @@
     var _again = false;
     async function collectTasks(force) {
         if (_scan.busy) { if (force) _again = true; return; }   // 모으는 중에 다시 요청(예: 팀원 카드로 바꿈) — 끝나면 한 번 더
-        if (!force && _tasks && Date.now() - _tasksAt < P.rescanMs) return;
+        if (!force && _tasks && _tasksOpen === openProject() && Date.now() - _tasksAt < P.rescanMs) return;
         var scope = _scope;
         _scan = { busy: true, done: 0, total: 0, errs: [] };
         var open = openProject(), all = [];
@@ -222,8 +226,9 @@
                 _scan.errs = st.errs || [];
             } catch (e) { _scan.errs = [e.message]; }
         }
+        _scan.busy = false; _tasksOpen = open;
+        if (openProject() !== open) { _again = false; return collectTasks(true); }   // 반쪽 목록은 쓰지 않는다
         _tasks = all; _tasksAt = Date.now(); buildGeneric(all);
-        _scan.busy = false;
         _idx = null;
         paint(); notifyTables();
         if (_again) { _again = false; collectTasks(true); }
@@ -2089,7 +2094,7 @@
         if (!(doc.bundles || []).length) return { rows: [] };
         // 그 사람 프로젝트가 내 것이 아닐 수 있다 — 팀 프로젝트까지 모은다
         if (who && _scope !== 'team') { _scope = 'team'; collectTasks(true); }
-        else if (!_tasks) collectTasks(false);
+        else if (!_scan.busy) collectTasks(false);   // 새것이면 바로 돌아온다
         var t0 = Date.now(), limit = waitMs == null ? 20000 : waitMs;
         while ((_scan.busy || !_tasks) && Date.now() - t0 < limit) await new Promise(function (r) { setTimeout(r, 300); });
         _idx = null;
