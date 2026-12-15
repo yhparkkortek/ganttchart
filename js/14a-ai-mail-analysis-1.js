@@ -424,7 +424,7 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                 //    Groq/Mistral(OpenAI 호환 choices 형식)으로 온 응답도 여기서 Gemini 형식을 덧붙여 통일한다(호출부 수정 불필요).
                 // 🧹 [2026-12-15 실측] GPT-OSS(Groq) 는 답에 "【1†source】" 같은 내부 인용 표시를 섞는다 — 사람에게 뜻 없는 글자라 지운다(Gemini 형식으로 덮어 호출부 전부에 적용)
                 let _txt = window._aiExtractText(data);
-                if (_txt && /【[^】]{0,40}†[^】]{0,40}】/.test(_txt)) { _txt = _txt.replace(/\s?【[^】]{0,40}†[^】]{0,40}】/g, ''); data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] }); }
+                if (_txt && /【[^】]{0,40}(†|조회|qa_|gw_|jira_)[^】]{0,40}】/.test(_txt)) { _txt = _txt.replace(/\s?【[^】]{0,40}(†|조회|qa_|gw_|jira_)[^】]{0,40}】/g, ''); data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] }); }
                 if (_txt && promptUse !== prompt && opts.question) {
                     const _bad = window._aiUngrounded(_txt, prompt, opts.question);
                     if (_bad.length) {
@@ -778,7 +778,7 @@ window._aiUngrounded = function(answer, fullPrompt, question) {
 // ✂️ 진짜 이슈에 가짜 속성(우선순위 Highest · 12/13 댓글)을 붙인 줄이 번호 검사를 통과했다(실측) — 연월일·따옴표 인용·우선순위가 원래 자료에 없으면 그 줄만 뺀다
 window._aiDropUngroundedLines = function(answer, fullPrompt, question) {
     const hy = function(s) { return String(s || '').replace(/[\u2010-\u2015\u2212]/g, '-'); };
-    const src = hy(fullPrompt) + ' ' + hy(question), flat = src.replace(/\s+/g, ''), cut = [];
+    const src = hy(fullPrompt) + ' ' + hy(question), flat = src.replace(/[\s*_`▶•]+/g, ''), cut = [];
     const okDate = function(y, m, d) { const p = function(n) { return ('0' + (+n)).slice(-2); }; return [y + '-' + p(m) + '-' + p(d), y + '.' + p(m) + '.' + p(d), y + '/' + p(m) + '/' + p(d)].some(function(x) { return src.indexOf(x) >= 0; }) || new RegExp('(^|[^\\d])0?' + (+m) + '/0?' + (+d) + '([^\\d]|$)').test(src); };
     // 맞는 문장 끝에 모델이 지어 붙인 출처 꼬리표("#G 2027-12-15")만 틀린 때가 있다 — 줄을 지우지 말고 꼬리표만 뗀다(휴무 공지 답이 통째로 사라졌다, 실측)
     const out = String(answer || '').split('\n').map(function(l) {
@@ -786,7 +786,7 @@ window._aiDropUngroundedLines = function(answer, fullPrompt, question) {
     }).filter(function(l) {
         const h = hy(l); let bad = false, m;
         const rd = /(20\d\d)[-./](\d{1,2})[-./](\d{1,2})/g; while ((m = rd.exec(h))) if (!okDate(m[1], m[2], m[3])) bad = true;
-        const rq = /[“"「']([^”"」'\n]{8,})[”"」']/g; while ((m = rq.exec(h))) if (/[가-힣]/.test(m[1]) && flat.indexOf(m[1].replace(/\s+/g, '').replace(/[.…]+$/, '')) < 0 && !/💡|물어|질문/.test(h)) bad = true;
+        const rq = /[“"「']([^”"」'\n]{8,})[”"」']/g; while ((m = rq.exec(h))) if (/[가-힣]/.test(m[1]) && flat.indexOf(m[1].replace(/[\s*_`▶•]+/g, '').replace(/[.…]+$/, '')) < 0 && !/💡|물어|질문/.test(h)) bad = true;
         (h.match(/\b(Highest|Blocker|Critical|Major|Minor|Trivial)\b/g) || []).forEach(function(w) { if (!new RegExp('\\b' + w + '\\b').test(src)) bad = true; });
         if (bad) cut.push(l.trim()); return !bad;
     });

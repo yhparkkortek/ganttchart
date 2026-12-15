@@ -164,7 +164,7 @@
                 if (seen[key]) { seen[key].dup++; return; }
                 var hasNum = /\d[\d,.]*\s*(대|ea|set|세트|pcs|units?|개|kp?|대\/)/i.test(c.text);   // 수량처럼 보이는 숫자(달·날짜·코드는 아님)
                 // 점수: 맞은 낱말 수 + 수량 숫자 0.5 + 출처 가중치(P.weight — 간트가 메일 분석으로 모인 최신 정보라 가장 믿고, 개요는 계획)
-                var h = { src: src, where: c.where, text: c.text, ts: c.ts, n: got2.length + (hasNum ? 0.5 : 0) + (P.weight[c.where.slice(0, 2)] || 0) + (c.ts && Date.now() - c.ts < P.recentDays * 864e5 ? 0.3 : 0), num: hasNum, dup: 0, terms: got2.map(function (t) { return t.w; }) };
+                var h = { src: src, where: c.where, text: c.text, ts: c.ts, n: got2.length + (hasNum ? 0.5 : 0) + (P.weight[c.where.slice(0, 2)] || 0) + (c.ts && Date.now() - c.ts < P.recentDays * 864e5 ? 0.3 : 0), num: hasNum, g: c.g, dup: 0, terms: got2.map(function (t) { return t.w; }) };
                 seen[key] = h; hits.push(h);
             });
         });
@@ -188,6 +188,13 @@
             if (P.directRe && P.directRe.test(oq)) L.push(T('ℹ️ 질문이 "언제·몇·얼마" 를 묻습니다 — **첫 줄에 날짜·수량 한 줄로 답**하고(근거 문장 날짜와 함께), 그 아래에 근거를 짧게 적으세요. 정해진 값이 없으면 첫 줄에 "확정된 날짜·수량은 앱 자료에 없음" 이라고 쓰세요.', 'ℹ️ Answer the when/how-many in the first line.'));
             // 🧩 [2026-12-14 실측] "Amusnet 55Series TSP 입고 일정 지연 사유" — 요청 메일("…지연 사유 확인 요청")만 집고 회신(Re:)에 적힌 진짜 사유(해상 선적)를 빼먹었다.
             //    이유·사유·원인을 물으면 '확인 요청' 이 아니라 그 회신·문제점·원인 문장을 답으로 하라고 적는다
+            // 📄 [2026-12-15 실측] '누구 차례'·'배경' — 문장 조각만 실으니 낱말이 안 겹친 [To do](도투이항님은 … 확인 후 등록)가 빠져 "명시된 항목이 없다" 고 했다.
+            //    가장 잘 맞은 업무 하나는 상세내용 전체(할 일·출처 메일 제목까지)를 함께 싣는다
+            if (/차례|누구\s*손|배경|경위|이유|사유|원인|왜|어떻게\s*됐|진행/.test(oq)) {
+                var tb = hits.filter(function (h) { return h.g && /^📊/.test(h.where) && h.n >= hits[0].n - 1; }).sort(function (a, b) { return /차례|됐|진행/.test(oq) ? b.ts - a.ts || b.n - a.n : b.n - a.n || b.ts - a.ts; })[0];
+                var tr = tb && tb.src.gd && tb.src.gd[tb.g], tci = tb && tb.src.ci;
+                if (tr && tci && tci.content >= 0 && tr[tci.content]) L.splice(1, 0, '', '**' + T('가장 가까운 업무', 'Closest task') + ': ' + cell(rowName(tr, tci)).slice(0, 60) + '** (' + ymd(tb.ts) + ')', String(tr[tci.content]).trim().slice(0, 900));
+            }
             if (/차례|누구\s*손/.test(oq)) L.push(T('ℹ️ 질문이 **지금 누가 움직일 차례인지**를 묻습니다 — 가장 최근 날짜의 [To do] 에 적힌 사람을 첫 줄에 이름으로 답하고 그 할 일을 적으세요. 묻는 사람(나)이라고 단정하지 마세요.', 'ℹ️ Name the person in the latest [To do].'));
             if (/사유|이유|원인|왜\b|왜\s|어째서/.test(oq)) L.push(T('ℹ️ 질문이 **이유·사유·원인**을 묻습니다 — "…사유 확인 요청" 같은 **요청 문장은 답이 아닙니다**. 회신(Re:)·문제점·원인을 적은 문장(예: "~ 때문에 지연")을 찾아 **첫 줄에 그 이유**를 쓰고, 근거 문장 날짜·보낸 사람을 붙이세요. 이유를 적은 문장이 없으면 첫 줄에 "아직 사유 회신이 앱 자료에 없음" 이라고 쓰세요.', 'ℹ️ The question asks WHY — answer with the reply/cause sentence, not the request.'));
         }
