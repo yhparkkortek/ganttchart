@@ -94,6 +94,7 @@
     var _cssEsc = function (s) { return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); };
 
     var P = window.BOMPLACE_POLICY = window.BOMPLACE_POLICY || {
+        refMatchMin: 0.9, refMatchN: 20,   // 🔩 BOM 설치지점이 이만큼(N)은 되는데 도면에 있는 비율이 이보다 낮으면 다른 보드·리비전일 수 있다고 알린다
         folder: 'BOM 부품배치',                       // DOCUMENT/<프로젝트>/ 아래 폴더 이름
         cadZoomMax: 16,                               // DWG·DXF 확대 상한(벡터라 크게 키워도 선이 안 깨진다) — 다른 자료는 4배
         countUnits: ['EA', 'PC', 'PCS', 'SET', 'ST', 'EA.', '개'],   // 이 단위면 수량 = 표시해야 할 핀 개수의 합
@@ -510,12 +511,12 @@
         var old = _prev[k + '#1'];
         var hideCss = css.length ? css.join(',') + '{display:none}' : '';
         var darkCss = cadDark() ? 'rect{fill:#1e1e1e}path[stroke="#222"]{stroke:#e9ecef}text[fill="#222"]{fill:#e9ecef}path[stroke="#1c56c9"]{stroke:#74a7ff}' : '';
-        var hlCss = sh.kind === 'pcb' && window._pcbHlCss ? window._pcbHlCss(pcbSelOf(sh)) : '';   // 🔌 고른 넷·부품만 밝게
+        var hlCss = sh.kind === 'pcb' && window._pcbHlCss ? window._pcbHlCss(pcbSelOf(sh)) : hasParts(sh) ? dxfHlCss(sh) : '';   // 🔌 고른 넷·부품만 밝게
         // [2026-12-15 사용자 신고 "부품들이 다 확대되어 뭉쳐 보임"] DWG·DXF 선은 화면 px 로 일정하게 — 그림 폭 기준이면 본 그림으로 크게 맞출 때 선도 10배 굵어진다.
         //    ⚠️ PCB(거버·PADS)는 선 폭이 진짜 배선 폭이라 건드리지 않는다.
         var thin = sh.kind === 'pcb' ? '' : 'path{vector-effect:non-scaling-stroke;stroke-width:' + ((window.DXF_VIEW_POLICY || {}).strokeScreen || 0.8) + 'px}';
-        G.css = hideCss + darkCss + hlCss;
-        _prev[k + '#1'] = URL.createObjectURL(new Blob([G.svg.replace('/*LAYER-OFF*/', G.css + thin)], { type: 'image/svg+xml' }));
+        G.css = hideCss + darkCss + (sh.kind === 'pcb' ? hlCss : '');
+        _prev[k + '#1'] = URL.createObjectURL(new Blob([G.svg.replace('/*LAYER-OFF*/', G.css + thin + (sh.kind === 'pcb' ? '' : hlCss))], { type: 'image/svg+xml' }));
         if (old && /^blob:/.test(old)) setTimeout(function () { try { URL.revokeObjectURL(old); } catch (e) { /* 무시 */ } }, 2000);
     };
     var cadDark = function () { try { return localStorage.getItem('gantt_bomplace_cad_dark') === '1'; } catch (e) { return false; } };
@@ -533,14 +534,30 @@
         var hit = null; level1(bomStore()).some(function (it) { return it.rows.some(function (r) { return String(r.EBORT || '').split(/[,;\s]+/).some(function (x) { if (x.trim() === ref) { hit = it; return true; } return false; }); }); });
         return hit;
     };
+    // 🔩 DXF·DWG 도 부품 번호가 읽히면(js/97 findParts) PCB 자료처럼 BOM 설치지점과 맞춘다 — 넷·3D 는 없다 (2026-12-15 사용자 요청)
+    var hasParts = function (sh) { return !!sh && !!sh.file && (sh.kind === 'pcb' || ((sh.kind === 'dxf' || sh.kind === 'dwg') && !!(_pcbInfo[fkey(sh.file)] || {}).fromDxf)); };
+    var dxfHlCss = function (sh) {
+        var s = pcbSelOf(sh), pt = (_pcbInfo[fkey(sh.file)] || {}).parts || {}, rs = s ? (s.refs || []).filter(function (r) { return pt[r]; }) : [];
+        if (!rs.length) return '';
+        var q = function (t) { return rs.map(function (r) { return t + '[data-r="' + String(r).replace(/["\\]/g, '\\$&') + '"]'; }).join(','); };
+        return 'g[data-l] *{opacity:.3}' + q('path') + '{opacity:1;stroke:#e8590c;stroke-width:2px}' + q('text') + '{opacity:1;fill:#e8590c}';
+    };
+    // BOM 설치지점이 이 도면에 얼마나 있나 — 같은 보드면 거의 전부여야 한다(미실장은 반대로 도면에만 있다)
+    var refMatch = function (sh) {
+        var info = sh && sh.file ? _pcbInfo[fkey(sh.file)] : null; if (!info || !info.parts) return null;
+        var n = 0, hit = 0, seen = {};
+        level1(bomStore()).forEach(function (it) { it.rows.forEach(function (r) { String(r.EBORT || '').split(/[,;\s]+/).forEach(function (x) { x = x.trim(); if (!/\d/.test(x) || seen[x]) return; seen[x] = 1; n++; if (info.parts[x]) hit++; }); }); });
+        return n ? { n: n, hit: hit, low: n >= P.refMatchN && hit < n * P.refMatchMin } : null;
+    };
+    window._bpRefMatch = function () { return refMatch(activeSheet()); };
     var pcbSelOf = function (sh) {
-        if (!sh || sh.kind !== 'pcb') return null;
+        if (!hasParts(sh)) return null;
         if (pcbSel && pcbSel.sid === sh.id) return { net: pcbSel.net, refs: pcbSel.refs || [] };
         var c = ST.hlCode || ST.armed; return c ? { net: '', refs: pcbRefsOfCode(c) } : null;
     };
     var pcbSelKey = function (sh) { var s = pcbSelOf(sh); return s ? (s.net || '') + '#' + (s.refs || []).join(',') : ''; };
     var pcbRefresh = function (sh) {
-        if (!sh || sh.kind !== 'pcb' || !sh.file) return;
+        if (!hasParts(sh)) return;
         var k = fkey(sh.file), G = _geo[k]; if (!G || G.sig === cadSig(sh, G)) { pcbInfoBar(sh); return; }
         cadBlobApply(sh);
         var img = document.querySelector('#bp-canvas img.bp-img'); if (img && _prev[k + '#1']) img.src = _prev[k + '#1'];
@@ -567,8 +584,11 @@
             h += ' <a href="javascript:void(0)" data-bp-act="pcb-clear" title="' + _esc(_t('고르기 풀기 (Esc)', 'Clear (Esc)')) + '" style="text-decoration:none;">✕</a>';
         } else if (info) {
             var c = ST.hlCode || ST.armed, refs = c ? pcbRefsOfCode(c) : [];
-            h = c && refs.length ? '🔩 ' + _esc(c) + ' — ' + _esc(_t('설치지점 ', 'install pts ')) + refs.length + ': ' + _esc(refs.slice(0, 16).join(' ')) + (refs.length > 16 ? ' …' : '')
-                : '<span style="color:#888;">' + _esc(_t('도면을 누르면 넷(패드·배선)·부품(외형·번호)을 고릅니다 · 왼쪽 BOM 코드를 고르면 그 설치지점 부품이 밝아집니다', 'Click a pad/trace for its net, an outline/ref for the part')) + '</span>';
+            var mt = refMatch(sh);
+            var mtH = !mt ? '' : mt.low ? '<span style="color:#b26a00;" title="' + _esc(_t('BOM 설치지점 ' + mt.n + '개 중 도면에 있는 번호가 ' + mt.hit + '개뿐입니다. 다른 보드나 다른 리비전의 도면이면 번호가 같아도 같은 부품이 아닙니다.', 'Only ' + mt.hit + ' of ' + mt.n + ' BOM refs are on this drawing — it may be another board/revision.')) + '">⚠ ' + _esc(_t('설치지점 ' + mt.hit + '/' + mt.n + '만 맞음 — 다른 보드 도면일 수 있음', 'Only ' + mt.hit + '/' + mt.n + ' refs match — other board?')) + '</span> · '
+                : '<span style="color:#2b8a3e;">' + _esc(_t('설치지점 ' + mt.hit + '/' + mt.n + ' 맞음', mt.hit + '/' + mt.n + ' refs match')) + '</span> · ';
+            h = mtH + (c && refs.length ? '🔩 ' + _esc(c) + ' — ' + _esc(_t('설치지점 ', 'install pts ')) + refs.length + ': ' + _esc(refs.slice(0, 16).join(' ')) + (refs.length > 16 ? ' …' : '')
+                : '<span style="color:#888;">' + _esc(info.fromDxf ? _t('도면의 부품을 누르면 BOM 코드를, 왼쪽 BOM 코드를 고르면 그 설치지점 부품을 주황으로 보여 줍니다', 'Click a part for its BOM code; pick a BOM code to highlight its parts') : _t('도면을 누르면 넷(패드·배선)·부품(외형·번호)을 고릅니다 · 왼쪽 BOM 코드를 고르면 그 설치지점 부품이 밝아집니다', 'Click a pad/trace for its net, an outline/ref for the part')) + '</span>');
         }
         el.innerHTML = h;
     };
@@ -580,18 +600,18 @@
         pcbRefresh(sh);
     };
     var pcbClick = function (ev) {
-        var sh = activeSheet(); if (!sh || sh.kind !== 'pcb' || !sh.file || !window._pcbPick) return false;
+        var sh = activeSheet(); if (!hasParts(sh) || (sh.kind === 'pcb' && !window._pcbPick)) return false;
         var k = fkey(sh.file), G = _geo[k], info = _pcbInfo[k]; if (!G || !G.g || !info) return false;
         var img = ev.target, fq = imgFrac(img, ev.clientX, ev.clientY), g = G.g;
         var x = g.minX + fq.x * g.w, y = g.minY + (1 - fq.y) * g.h, rc = img.getBoundingClientRect();
         var tol = 8 / Math.max(1, Math.max(rc.width, rc.height)) * Math.max(g.w, g.h);
         var offN = layersOffOf(sh, G), off = {}; G.layers.forEach(function (L, i) { if (offN[L.name]) off[i] = 1; });
-        pcbSelect(sh, window._pcbPick(info, x, y, tol, off));
+        pcbSelect(sh, info.pick ? info.pick(x, y, tol / 2) : window._pcbPick(info, x, y, tol, off));
         return true;
     };
     // 이름으로 고르기(넷·부품 번호) — 찾으면 그 자리로
     var pcbFind = function (q) {
-        var sh = activeSheet(); if (!sh || sh.kind !== 'pcb' || !sh.file) return;
+        var sh = activeSheet(); if (!hasParts(sh)) return;
         var info = _pcbInfo[fkey(sh.file)], G = _geo[fkey(sh.file)]; q = String(q || '').trim(); if (!info || !q) return;
         var up = q.toUpperCase(), ref = info.parts && Object.keys(info.parts).filter(function (r) { return r.toUpperCase() === up; })[0];
         var net = !ref && info.nets && Object.keys(info.nets).filter(function (n) { return n.toUpperCase() === up; })[0];
@@ -609,9 +629,11 @@
     };
     // 🎯 BOM 설치지점 → 부품 위치에 핀 자동(부품 정보가 있는 PCB 자료) — 이미 찍은 같은 코드 수량을 넘지 않는다
     var pcbAutoPin = function () {
-        var d = dataW(), sh = activeSheet(d); if (!sh || sh.kind !== 'pcb' || !sh.file) return;
+        var d = dataW(), sh = activeSheet(d); if (!hasParts(sh)) return;
         var info = _pcbInfo[fkey(sh.file)], G = _geo[fkey(sh.file)];
         if (!info || !info.parts || !G || !G.g) { _toast(_t('이 자료엔 부품 위치가 없습니다 — PADS ASCII 이거나 거버에 좌표 파일(Pick Place)을 같이 올리세요', 'No part positions — use PADS ASCII or add a Pick&Place file'), 'warning', 6000); return; }
+        var mt = refMatch(sh);
+        if (mt && mt.low && !confirm(_t('BOM 설치지점 ' + mt.n + '개 중 이 도면에 있는 번호는 ' + mt.hit + '개뿐입니다.\n다른 보드나 다른 리비전의 도면이면 핀이 엉뚱한 부품에 찍힙니다.\n\n그래도 맞는 번호에 핀을 찍을까요?', 'Only ' + mt.hit + ' of ' + mt.n + ' BOM refs are on this drawing (another board/revision?).\nPlace pins anyway?'))) return;
         var g = G.g, items = level1(bomStore()), add = 0, miss = 0, done = {};
         sh.marks = sh.marks || [];
         sh.marks.forEach(function (m) { if (m.ref) done[m.ref] = 1; });
@@ -670,7 +692,7 @@
             + '<button data-bp-act="cad-png" title="' + _esc(_t('지금 보이는 레이어·배경 그대로 도면 전체를 PNG 그림으로 저장', 'Save the whole drawing as PNG (current layers/background)')) + '" style="' + BTN() + '">🖼 ' + _esc(_t('그림 저장', 'Save PNG')) + '</button>'
             + '<button data-bp-act="cad-print" title="' + _esc(_t('인쇄 — 용지·방향·축척(1:N)을 고르고 인쇄. 보이는 그대로(레이어·회전·핀·치수) 흰 바탕, PDF 로 저장도 인쇄 창에서', 'Print — choose paper/orientation/scale (1:N)')) + '" style="' + PILL(!!ST.printOpen) + '">🖨 ' + _esc(_t('인쇄', 'Print')) + '</button>'
             + '<span id="bp-xy" title="' + _esc(_t('커서 자리 도면 좌표 (Shift+끌기 = 그 영역 확대)', 'Cursor coordinates (Shift+drag = zoom to area)')) + '" style="margin-left:auto; color:#888; font:11px/1 monospace; white-space:nowrap;"></span>'
-            + (sh.kind === 'pcb' ? pcbBarHtml(sh, k) : '');
+            + (hasParts(sh) ? pcbBarHtml(sh, k) : '');
     };
     var pcbBarHtml = function (sh, k) {
         var info = _pcbInfo[k] || {}, names = [];
@@ -678,7 +700,7 @@
         if (info.parts) names = names.concat(Object.keys(info.parts));
         if (info.nets) names = names.concat(Object.keys(info.nets));
         return '<div style="flex-basis:100%; display:flex; flex-wrap:nowrap; overflow:hidden; gap:4px; align-items:center; margin-top:4px;">'
-            + '<input id="bp-pcb-q" type="text" list="bp-pcb-dl" placeholder="' + _esc(_t('넷·부품 번호', 'Net / ref')) + '" title="' + _esc(_t('넷 이름이나 부품 번호(R19…)를 넣고 Enter — 밝게 하고 그 자리로', 'Type a net or ref and press Enter')) + '" style="' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' width:140px;">'
+            + '<input id="bp-pcb-q" type="text" list="bp-pcb-dl" placeholder="' + _esc(info.fromDxf ? _t('부품 번호', 'Ref') : _t('넷·부품 번호', 'Net / ref')) + '" title="' + _esc(_t('넷 이름이나 부품 번호(R19…)를 넣고 Enter — 밝게 하고 그 자리로', 'Type a net or ref and press Enter')) + '" style="' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' width:140px;">'
             + '<datalist id="bp-pcb-dl">' + names.slice(0, 4000).map(function (n) { return '<option value="' + _esc(n) + '">'; }).join('') + '</datalist>'
             + ((_geo[k] && _geo[k].layers || []).some(function (L) { return L.side; }) ? ['t', 'b', 'all'].map(function (s) {
                 return '<button data-bp-act="pcb-side" data-side="' + s + '" title="' + _esc(_t('면이 있는 레이어(동박·실크·마스크·부품)를 이 면만 켭니다', 'Show this side\'s layers only')) + '" style="' + PILL(sh.pcbSide === s) + '">' + _esc(s === 't' ? _t('윗면', 'Top') : s === 'b' ? _t('아랫면', 'Bottom') : _t('양면', 'Both')) + '</button>';
@@ -1168,7 +1190,7 @@
         var sh = activeSheet();
         if (!sh) return;
         if (sh.kind === 'step') { if (window._bp3dRepaint) window._bp3dRepaint(sh); return; }
-        if (sh.kind === 'pcb') pcbRefresh(sh);
+        if (hasParts(sh)) pcbRefresh(sh);
         var marks = sh.marks || [];
         document.querySelectorAll('#bp-canvas [data-bp-pin]').forEach(function (el) {
             var m = marks[+el.getAttribute('data-bp-pin')];

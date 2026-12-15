@@ -304,6 +304,33 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     W.pcbViewerOpenType('adbd', { currentTarget: hb, stopPropagation: function () {} }); await sleep(500);
     ok(W._bpPartState().model === e0.model, '같은 보드가 두 칸이면 고르기 없이 바로');
     W._epRenderedEntries.adbd = keepE; hb.remove();
+    // ── 🔩 DXF 부품 번호 ↔ BOM 설치지점(2026-12-15 사용자 요청) ──
+    bytes['x_parts.dxf'] = (function () {
+      var L = ['0', 'SECTION', '2', 'BLOCKS'];
+      [['P1', 'R1', 'R1005'], ['P2', 'U1', 'QFP'], ['P3', 'R77', 'R1005']].forEach(function (p) { L.push('0', 'BLOCK', '2', p[0], '10', 0, '20', 0, '0', 'LINE', '8', 'PADS', '10', -2, '20', -2, '11', 2, '21', 2, '0', 'LINE', '8', 'PADS', '10', -2, '20', 2, '11', 2, '21', -2, '0', 'TEXT', '8', 'PART_NAME_01', '10', 3, '20', 3, '40', 1, '1', p[1], '0', 'TEXT', '8', 'PART_TYPE_01', '10', 0, '20', 0, '40', 1, '1', p[2], '0', 'ENDBLK'); });
+      L.push('0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'); [['P1', 10, 10], ['P2', 40, 20], ['P3', 60, 10]].forEach(function (p) { L.push('0', 'INSERT', '8', '0', '2', p[0], '10', p[1], '20', p[2]); });
+      L.push('0', 'ENDSEC', '0', 'EOF'); return L.join('\n');
+    })();
+    W._bpPartState().pl.sheets.push({ id: 'pxparts', title: 'parts', cat: 'cad2d', kind: 'dxf', file: { folder: FD, name: 'x_parts.dxf', orig: 'parts.dxf', type: '', size: 0 }, page: 1, marks: [] });
+    W.bomPlacementRender(); await sleep(200);
+    D.querySelector('#bp-right [data-bp-sheet="pxparts"]').click();
+    await until(function () { return W._bpPcbInfo() && W._bpPcbInfo().fromDxf && D.querySelector('#bp-canvas img.bp-img').naturalWidth > 0; }, 8000); await sleep(500);
+    ok(Object.keys(W._bpPcbInfo().parts).length === 3 && D.querySelector('#bp-right [data-bp-act="pcb-autopin"]') && !D.querySelector('#bp-right [data-bp-act="pcb-3d"]'), 'DXF 부품 3개 · 설치지점으로 핀 단추(3D 단추는 없음)');
+    ok(/설치지점 2\/3 맞음/.test(D.getElementById('bp-pcbsel').textContent), '설치지점 맞는 수 — ' + D.getElementById('bp-pcbsel').textContent.slice(0, 40));
+    var gq = W._bpMeasGeo ? W._bpMeasGeo() : null, imP = D.querySelector('#bp-canvas img.bp-img').getBoundingClientRect(), pI = W._bpPcbInfo().parts.R1, gg = W._dxfToSvg(bytes['x_parts.dxf']).geo;
+    var cxP = imP.x + (pI.x - gg.minX) / gg.w * imP.width, cyP = imP.y + (gg.minY + gg.h - pI.y) / gg.h * imP.height;
+    D.querySelector('#bp-canvas img.bp-img').dispatchEvent(new W.MouseEvent('click', { bubbles: true, cancelable: true, clientX: cxP, clientY: cyP })); await sleep(400);
+    ok(/R1/.test(D.getElementById('bp-pcbsel').textContent) && /200002/.test(D.getElementById('bp-pcbsel').textContent), 'DXF 부품 누르기 → BOM 코드 — ' + D.getElementById('bp-pcbsel').textContent.slice(0, 60));
+    ok(/data-r="R1"\]\{opacity:1;stroke:#e8590c/.test(await styleNow()), '고른 부품 주황');
+    var asked = [], keepC = W.confirm, keepN = W.BOMPLACE_POLICY.refMatchN; W.confirm = function (m) { asked.push(m); return false; };
+    W.BOMPLACE_POLICY.refMatchN = 3;
+    D.querySelector('#bp-right [data-bp-act="pcb-autopin"]').click(); await sleep(300);
+    var pxS = W._bpPartState().pl.sheets.filter(function (s) { return s.id === 'pxparts'; })[0];
+    ok(asked.length === 1 && /3개 중 이 도면에 있는 번호는 2개/.test(asked[0]) && !pxS.marks.length, '많이 안 맞는 도면 = 묻고, 취소하면 핀 0');
+    W.BOMPLACE_POLICY.refMatchN = keepN;
+    D.querySelector('#bp-right [data-bp-act="pcb-autopin"]').click(); await sleep(300);
+    ok(asked.length === 1 && pxS.marks.length > 0 && pxS.marks.every(function (m) { return m.ref === 'R1' || m.ref === 'U1'; }), '설치지점으로 핀 — ' + pxS.marks.map(function (m) { return m.code + '@' + m.ref; }).join(' '));
+    W.confirm = keepC;
     // ── 닫으면 부품 모드 끝 ──
     W.bomPlacementClose();
     ok(!W._bpPartState(), '닫으면 부품 모드 끝');

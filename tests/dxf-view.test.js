@@ -43,5 +43,16 @@ let thrown = false; try { f(D(sec('ENTITIES', D('0', 'HATCH')), '0', 'EOF')); } 
 t('empty throws', thrown);
 thrown = false; try { f('AutoCAD Binary DXF\r\n\x1a\x00'); } catch (e) { thrown = /이진/.test(e.message); }
 t('binary throws', thrown);
+// 🔩 부품 번호·자리 — 부품 하나 = 블록 하나, PART_TYPE 의 R1005 는 번호가 아니다
+const pb = (nm, ref, type) => D('0', 'BLOCK', '2', nm, '10', '0', '20', '0', '0', 'LINE', '8', 'PADS', '10', '-1', '20', '-1', '11', '3', '21', '1', '0', 'TEXT', '8', 'PART_NAME_01', '10', '5', '20', '5', '40', '1', '1', ref, '0', 'TEXT', '8', 'PART_TYPE_01', '10', '0', '20', '0', '40', '1', '1', type, '0', 'ENDBLK');
+const insD = (nm, x, y) => D('0', 'INSERT', '8', '0', '2', nm, '10', String(x), '20', String(y));
+const rp = f(D(sec('BLOCKS', D(pb('P1', 'R103', 'R1005'), pb('P2', 'U302', 'SOIC8'))), sec('ENTITIES', D(insD('P1', 10, 20), insD('P2', 50, 20))), '0', 'EOF'));
+t('parts', rp.pcb && Object.keys(rp.pcb.parts).sort().join() === 'R103,U302' && rp.pcb.parts.U302.type === 'SOIC8');
+t('part centre = its own lines, not the label', rp.pcb.parts.R103.x === 11 && rp.pcb.parts.R103.y === 20);
+t('pick', rp.pcb.pick(51, 20, 0.1).ref === 'U302' && rp.pcb.pick(30, 20, 0.1) === null);
+t('data-r', (rp.svg.match(/data-r="R103"/g) || []).length === 2);
+t('no parts in plain drawing', r.pcb === null);
+const loose = []; for (let i = 1; i <= 8; i++) loose.push(D('0', 'TEXT', '8', 'X', '10', String(i * 5), '20', '0', '40', '1', '1', 'R' + i), D('0', 'TEXT', '8', 'X', '10', String(i * 5), '20', '9', '40', '1', '1', 'C' + i));
+t('parts by shape when layer name is unknown', Object.keys(f(D(sec('ENTITIES', D(...loose)), '0', 'EOF')).pcb.parts).length === 16);
 console.log(ok + '/' + (ok + bad));
 process.exit(bad ? 1 : 0);

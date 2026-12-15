@@ -48,6 +48,54 @@
     var get = function (r, c, d) { for (var i = 0; i < r.g.length; i++) if (r.g[i][0] === c) return r.g[i][1]; return d; };
     var all = function (r, c) { var o = []; r.g.forEach(function (p) { if (p[0] === c) o.push(p[1]); }); return o; };
 
+    // 🔩 [2026-12-15 사용자 요청 "부품 로케이션 정보가 있는데 매칭이 불가능한가"] DXF·DWG 에서 부품 번호(R103·U302…)와 자리를 읽는다.
+    //    PADS 가 내보낸 DXF 는 부품 하나 = 블록(INSERT) 하나, 그 안의 PART_NAME_* 글자가 번호다. 이름 규칙이 다른 CAD 는 글자 모양으로(R·C 가 같이, 대부분 번호, 겹침 없음).
+    window.DXF_PART_POLICY = window.DXF_PART_POLICY || {
+        ref: /^[A-Z]{1,6}\d{1,4}[A-Z]?$/,                       // 부품 번호 모양
+        nameLayer: /PART_?NAME|REF_?DES|DESIGNATOR/i,          // 번호 레이어 이름
+        notLayer: /SYM_|TYPE|VALUE/i,                          // 번호처럼 보이지만 종류·심볼 이름인 레이어(R1005 …)
+        typeLayer: /PART_?TYPE/i,
+        minN: 10, share: 0.7                                   // 이름으로 못 찾을 때 — 이만큼 많고, 이 비율이 번호여야
+    };
+    var findParts = function (texts, polys, layers) {
+        var D = window.DXF_PART_POLICY, pick = {}, byName = false;
+        layers.forEach(function (L, i) { if (D.nameLayer.test(L.name) && !D.notLayer.test(L.name)) { pick[i] = 1; } });
+        byName = texts.some(function (t) { return pick[t.l] && D.ref.test(t.t); });
+        if (!byName) {
+            pick = {};
+            layers.forEach(function (L, i) {
+                if (D.notLayer.test(L.name)) return;
+                var tl = texts.filter(function (t) { return t.l === i; }), u = {}, R = 0, C = 0;
+                tl.forEach(function (t) { if (D.ref.test(t.t)) { u[t.t] = 1; if (/^R\d/.test(t.t)) R = 1; if (/^C\d/.test(t.t)) C = 1; } });
+                var n = Object.keys(u).length;
+                if (R && C && n >= D.minN && n >= tl.length * D.share) pick[i] = 1;
+            });
+        }
+        var parts = {}, owner = {}, n = 0;
+        texts.forEach(function (t) {
+            if (!pick[t.l] || !D.ref.test(t.t) || parts[t.t]) return;
+            parts[t.t] = { x: t.x, y: t.y, type: '', side: /BOT/i.test(layers[t.l].name) ? 'bottom' : 'top', bb: null }; n++;
+            if (t.i) { if (!owner[t.i]) owner[t.i] = t.t; else owner[t.i] = '*'; }   // 한 블록에 번호가 둘 = 부품 블록이 아니라 도면 전체 블록
+            t.r = t.t;
+        });
+        if (!n) return null;
+        polys.forEach(function (o) {
+            var r = o.i && owner[o.i]; if (!r || r === '*') return;
+            o.r = r;
+            var p = parts[r], b = p.bb || (p.bb = [1e18, 1e18, -1e18, -1e18]);
+            o.p.forEach(function (q) { if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[0] > b[2]) b[2] = q[0]; if (q[1] > b[3]) b[3] = q[1]; });
+        });
+        texts.forEach(function (t) { var r = t.i && owner[t.i]; if (r && r !== '*' && D.typeLayer.test(layers[t.l].name) && !D.nameLayer.test(layers[t.l].name)) parts[r].type = t.t; });
+        Object.keys(parts).forEach(function (r) { var p = parts[r]; if (p.bb) { p.x = (p.bb[0] + p.bb[2]) / 2; p.y = (p.bb[1] + p.bb[3]) / 2; } });
+        return { parts: parts, fromDxf: true, pick: function (x, y, tol) {   // 누른 자리 = 감싸는 가장 작은 부품, 없으면 가까운 번호 글자
+            var best = '', ba = 1e300;
+            Object.keys(parts).forEach(function (r) {
+                var p = parts[r], b = p.bb || [p.x, p.y, p.x, p.y], a = (b[2] - b[0] + tol) * (b[3] - b[1] + tol);
+                if (x >= b[0] - tol && x <= b[2] + tol && y >= b[1] - tol && y <= b[3] + tol && a < ba) { ba = a; best = r; }
+            });
+            return best ? { ref: best, net: '', pin: '' } : null;
+        } };
+    };
     window._dxfToSvg = function (text) {
         var pairs = parsePairs(text);
         if (!pairs.length || /^AutoCAD Binary DXF/.test(String(text).slice(0, 22))) throw new Error('이진 DXF 는 읽을 수 없습니다 — CAD 에서 글자(ASCII) DXF 로 저장하세요');
@@ -90,12 +138,13 @@
             if (!c || c === 256) return (LT[ln] ? ACI[LT[ln].c] : '') || inh || '#222';   // BYLAYER
             return ACI[Math.abs(c)] || '#222';
         };
+        var curIns = 0, insN = 0;   // 맨 바깥 INSERT 번호 — 부품 하나 = 블록 하나(부품 번호 ↔ 그 부품의 선)
         var walk = function (list, T, depth, inh, inhL) {
             list.forEach(function (r) {
                 var ln = String(get(r, 8, '0')).trim() || '0';
                 if (ln === '0' && inhL) ln = inhL;   // 블록 안 0 레이어 = 넣은(INSERT) 레이어를 따른다
                 var col = colorOf(r, inh, ln), li = layerIdx(ln), pts, k;
-                var push = function (arr, closed) { if (arr.length < 2) return; var o = arr.map(function (q) { return T(q[0], q[1]); }); o.forEach(function (q) { ext(q[0], q[1]); }); polys.push({ p: o, c: closed, col: col, l: li }); layers[li].n++; };
+                var push = function (arr, closed) { if (arr.length < 2) return; var o = arr.map(function (q) { return T(q[0], q[1]); }); o.forEach(function (q) { ext(q[0], q[1]); }); polys.push({ p: o, c: closed, col: col, l: li, i: depth ? curIns : 0 }); layers[li].n++; };
                 var arc = function (cx, cy, rr, a0, a1, rx2, rot) {   // a0~a1 도(반시계), rx2 = 단축 비율(타원), rot = 장축 각도(라디안)
                     if (a1 < a0) a1 += 360;
                     var n = Math.max(6, Math.ceil(P.arcSeg * (a1 - a0) / 360)), o = [];
@@ -145,7 +194,7 @@
                         if (!tx) break;
                         var tp = T(num(get(r, 10)), num(get(r, 20))), tq = T(num(get(r, 10)) + num(get(r, 40, 1)), num(get(r, 20)));
                         ext(tp[0], tp[1]);
-                        texts.push({ x: tp[0], y: tp[1], h: Math.max(1e-9, Math.hypot(tq[0] - tp[0], tq[1] - tp[1])), t: tx, col: col, l: li }); layers[li].n++;
+                        texts.push({ x: tp[0], y: tp[1], h: Math.max(1e-9, Math.hypot(tq[0] - tp[0], tq[1] - tp[1])), t: tx, col: col, l: li, i: depth || r.type === 'ATTRIB' ? curIns : 0 }); layers[li].n++;
                         break;
                     }
                     case 'INSERT': {
@@ -154,6 +203,7 @@
                         var ix = num(get(r, 10)), iy = num(get(r, 20)), sx = num(get(r, 41, 1)) || 1, sy = num(get(r, 42, 1)) || 1, ang = num(get(r, 50, 0)) * Math.PI / 180;
                         var ca = Math.cos(ang), sa = Math.sin(ang);
                         var T2 = function (x, y) { var lx = (x - b.bx) * sx, ly = (y - b.by) * sy; return T(ix + lx * ca - ly * sa, iy + lx * sa + ly * ca); };
+                        if (!depth) curIns = ++insN;
                         walk(b.ents, T2, depth + 1, col === '#222' ? inh : col, ln);
                         break;
                     }
@@ -181,13 +231,15 @@
         var sc = P.maxPx / Math.max(w, h), W = Math.max(1, Math.round(w * sc)), H = Math.max(1, Math.round(h * sc));
         var X = function (x) { return ((x - minX) * sc).toFixed(2); }, Y = function (y) { return ((minY + h - y) * sc).toFixed(2); };   // 0.1 이면 크게 확대한 작은 패드가 뭉개진다
         var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+        var pinfo = null; try { pinfo = findParts(texts, polys, layers); } catch (e) { pinfo = null; }   // 부품을 못 찾아도 그림은 그대로
+        var dr = function (o) { return o.r ? ' data-r="' + esc(o.r) + '"' : ''; };
         // 레이어마다 묶음(<g data-l="번호">) — js/94 가 <style> 한 줄로 켜고 끈다(다시 그리지 않음)
         var byL = layers.map(function () { return ''; }), tbL = layers.map(function () { return ''; });
         polys.forEach(function (o) {
             var d = o.p.map(function (q, j) { return (j ? 'L' : 'M') + X(q[0]) + ' ' + Y(q[1]); }).join('') + (o.c ? 'Z' : '');
-            byL[o.l] += '<path d="' + d + '" stroke="' + o.col + '"/>';
+            byL[o.l] += '<path d="' + d + '" stroke="' + o.col + '"' + dr(o) + '/>';
         });
-        texts.forEach(function (t) { tbL[t.l] += '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + (t.h * sc).toFixed(2) + '" fill="' + t.col + '">' + esc(t.t) + '</text>'; });
+        texts.forEach(function (t) { tbL[t.l] += '<text x="' + X(t.x) + '" y="' + Y(t.y) + '" font-size="' + (t.h * sc).toFixed(2) + '" fill="' + t.col + '"' + dr(t) + '>' + esc(t.t) + '</text>'; });
         var body = byL.map(function (b0, li) { return b0 ? '<g data-l="' + li + '">' + b0 + '</g>' : ''; }).join('');
         var tb = tbL.map(function (b0, li) { return b0 ? '<g data-l="' + li + '">' + b0 + '</g>' : ''; }).join('');
         var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'
@@ -220,7 +272,7 @@
             for (var qi = 0; qi < pp.length && si < snap.length; qi++) { snapL[si / 2] = polys[pi].l; snap[si++] = pp[qi][0]; snap[si++] = pp[qi][1]; }
         }
         return { svg: svg, n: polys.length + texts.length, skipped: skipped, w: W, h: H,
-            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, snapL: snapL, circles: circles, closed: closedOf(), layers: layers,
+            geo: { minX: minX, minY: minY, w: w, h: h, units: units }, snap: snap, snapL: snapL, circles: circles, closed: closedOf(), layers: layers, pcb: pinfo,
             texts: texts.map(function (t) { return { t: t.t, x: t.x, y: t.y, h: t.h, l: t.l }; }) };   // 🔍 문자 찾기용(도면 좌표, 글자 아래 왼쪽 기준)
     };
 })();
