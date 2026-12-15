@@ -22,7 +22,8 @@ f.onload = async function () {
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
     ['gantt_planner_view', 'gantt_planner_order_v1'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
-    ['gantt_pb_scope_v1', 'gantt_pb_fold_v1', 'gantt_pb_view_v1', 'gantt_pj_group_v1', 'gantt_pj_fold_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
+    ['gantt_pb_jira_who_v1', 'gantt_pb_scope_v1', 'gantt_pb_fold_v1', 'gantt_pb_view_v1', 'gantt_pj_group_v1', 'gantt_pj_fold_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
+    W.localStorage.setItem('gantt_pb_jira_who_v1', 'mine');   // 앞쪽 검사는 '내 담당' 기준, 기본값은 아래 JIRA 거르기 절에서
     W._currentLang = 'ko';
     // 계정은 끝까지 'me1' — 백엔드 없는 하네스에선 일일 노트 화면이 계정 확인에 실패해 값을 비운다(앱에선 NAS 로그인 값이 유지)
     Object.defineProperty(W, '_appUserKey', { configurable: true, get: function () { return 'me1'; }, set: function () {} });
@@ -76,7 +77,7 @@ f.onload = async function () {
     var opened = []; W.wbOpenBundle = function (id, who) { opened.push(id + (who ? '@' + who : '')); };
     // JIRA 경계 — 로그인 상태와 검색 결과만 가짜
     var jiraSt = { ok: true, configured: true, verified: true, user: 'me1', blocked: null, reachable: true }, jqls = [], openedJira = [];
-    var issue = function (key, summary, status, n) { return { key: key, summary: summary, status: status, priority: 'Major', issuetype: 'Bug', created: '2026-11-01T09:00:00.000+0900', updated: day(-n).toISOString() }; };
+    var issue = function (key, summary, status, n) { return { key: key, summary: summary, status: status, assignee: '최종석', priority: 'Major', issuetype: 'Bug', created: '2026-11-01T09:00:00.000+0900', updated: day(-n).toISOString() }; };
     var issues = [issue('GAB-1', '백라이트 얼룩', 'Open', 0), issue('GAB-2', '소음 문의', 'In Progress', 1), issue('GAB-3', '라벨 오타', 'Open', 2)];
     for (var z = 4; z <= 10; z++) issues.push(issue('GAB-' + z, '추가 이슈 ' + z, 'Open', z));
     var realFetch = W.fetch.bind(W), jres = function (o) { return Promise.resolve(new W.Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } })); };
@@ -306,12 +307,26 @@ f.onload = async function () {
     chk(rowsOf('due').length === before && !D.querySelector('#pb-due .pb-grp.folded'), '다시 누르면 펼침');
     chk(grp('jira').indexOf('LNW_ALPHA_27.0') >= 0, 'JIRA 도 프로젝트별(등록된 코드로) — ' + grp('jira'));
 
+    W.localStorage.removeItem('gantt_pb_jira_who_v1'); await W.plannerBoardRefresh(); await sleep(300);
+    chk(txt('#pb-scope') === '모든 프로젝트 ▾' && /프로젝트 전체 ▾/.test(txt('[data-pb-jwho]')) && /^project in/.test(jqls[jqls.length - 1]), '고른 적 없으면 모든 프로젝트에서도 프로젝트 전체가 기본');
     W._sheets = [{ key: 'k1', fileName: 'LNW_ALPHA_27.0.json' }];
     var pickScope = async function (label) { D.getElementById('pb-scope').click(); await sleep(200); var m = D.getElementById('pick-dd-pop'); [].slice.call(m.children).filter(function (x) { return x.textContent.indexOf(label) >= 0; })[0].click(); await sleep(1500); };
     scanCalls.length = 0;
     await pickScope('열려 있는');
     chk(/^열린 프로젝트 1/.test(txt('#pb-scope')) && grp('due').join() === 'LNW_ALPHA_27.0' && grp('late').join() === 'LNW_ALPHA_27.0', '열려 있는 프로젝트만 — ' + txt('#pb-scope') + ' ' + grp('due'));
     chk(tile('due') === '1' && tile('late') === '1' && tile('jira') === '10', '숫자 칸도 그 범위 — ' + [tile('due'), tile('late'), tile('jira')]);
+    // 🪐 JIRA 거르기 — 프로젝트 전체가 기본, 버튼으로 내 담당
+    var jwho = async function (label) { D.querySelector('[data-pb-jwho]').click(); await sleep(200); [].slice.call(D.getElementById('pick-dd-pop').children).filter(function (x) { return x.textContent.indexOf(label) >= 0; })[0].click(); await sleep(400); };
+    chk(/프로젝트 전체 ▾/.test(txt('[data-pb-jwho]')) && /프로젝트 JIRA/.test(txt('#pb-jira .pb-card-h')) && /^project in \(GAB\) AND resolution = Unresolved/.test(jqls[jqls.length - 1]), '열린 프로젝트 → 프로젝트 전체 — ' + jqls[jqls.length - 1]);
+    chk(D.querySelectorAll('#pb-jira .pb-jas').length === 10 && txt('#pb-jira .pb-jas') === '최종석', '담당자 이름이 줄에 — ' + txt('#pb-jira .pb-jas'));
+    var tabNow = D.querySelector('.tab-panel.active').id, pvOpen = function () { var m = D.getElementById('pv-modal'); return !!(m && m.style.display !== 'none' && m.offsetWidth); }, pv0 = pvOpen();
+    await jwho('내 담당');
+    chk(/내 담당 ▾/.test(txt('[data-pb-jwho]')) && /내 JIRA/.test(txt('#pb-jira .pb-card-h')) && !D.querySelector('#pb-jira .pb-jas') && D.querySelector('.tab-panel.active').id === tabNow && pvOpen() === pv0, '내 담당으로 바꿈(JIRA 창은 안 열림)');
+    jqls.length = 0; await W.plannerBoardRefresh(); await sleep(300);
+    chk(jqls.length === 1 && /currentUser/.test(jqls[0]), '내 담당이면 프로젝트 조회 없음 — ' + jqls.join(' | '));
+    await jwho('프로젝트 전체');
+    chk(/^project in/.test(jqls[jqls.length - 1]) && tile('jira') === '10', '다시 프로젝트 전체 — ' + tile('jira'));
+    W.localStorage.setItem('gantt_pb_jira_who_v1', 'mine');
     chk(/모든 프로젝트’에서/.test(txt('#pb-cards')), '프로젝트 없는 카드는 모든 프로젝트에서라고 알림 — ' + txt('#pb-cards').slice(0, 80));
 
     D.getElementById('pb-scope').click(); await sleep(200);
@@ -698,6 +713,12 @@ f.onload = async function () {
       var g5 = D.getElementById('app-user-gate'); if (g5) g5.style.display = 'none';
       Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
       D.getElementById('pb-scope').click(); await sleep(400);
+      document.getElementById('out').style.display = 'none'; return;
+    }
+    if (SHOT === 'jira') {   // JIRA 거르기 버튼·담당자 열
+      W.localStorage.setItem('gantt_pb_jira_who_v1', 'proj'); W.switchTab('planner'); await sleep(900); await W.plannerBoardRefresh(); await sleep(500);
+      var g6 = D.getElementById('app-user-gate'); if (g6) g6.style.display = 'none';
+      D.querySelector('[data-pb-jwho]').click(); await sleep(400);
       document.getElementById('out').style.display = 'none'; return;
     }
     if (SHOT === 'who') {
