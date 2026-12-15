@@ -22,7 +22,7 @@ f.onload = async function () {
     D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
     var gate = D.getElementById('app-user-gate'); if (gate) gate.style.display = 'none';
     ['gantt_planner_view', 'gantt_planner_order_v1'].forEach(function (k) { try { W.localStorage.removeItem(k); } catch (e) { /* 무시 */ } });
-    ['gantt_pb_scope_v1', 'gantt_pb_fold_v1', 'gantt_pb_view_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
+    ['gantt_pb_scope_v1', 'gantt_pb_fold_v1', 'gantt_pb_view_v1', 'gantt_pj_mode_v1', 'gantt_pj_group_v1', 'gantt_pj_fold_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
     W._currentLang = 'ko';
     // 계정은 끝까지 'me1' — 백엔드 없는 하네스에선 일일 노트 화면이 계정 확인에 실패해 값을 비운다(앱에선 NAS 로그인 값이 유지)
     Object.defineProperty(W, '_appUserKey', { configurable: true, get: function () { return 'me1'; }, set: function () {} });
@@ -569,18 +569,47 @@ f.onload = async function () {
     await W.plannerBoardRefresh(); await sleep(1500);
     var pjc = function (name) { return [].slice.call(D.querySelectorAll('.pj-card')).filter(function (c) { return c.querySelector('.pj-name').textContent === name; })[0]; };
     var A = pjc('LNW_ALPHA_27.0'), B = pjc('ZIT_BETA_32.0');
+    // 일정 막대(기본) — 프로젝트 한 줄
+    var rows = function () { return [].slice.call(D.querySelectorAll('.pj-tl-row[data-pj]')); };
+    var rowOf = function (n) { return D.querySelector('.pj-tl-row[data-pj="' + n + '"]'); };
+    chk(rows().length === 3 && !D.querySelector('.pj-card') && D.querySelector('.pj-mode button.on').getAttribute('data-mode') === 'bar', '기본은 일정 막대 — 프로젝트당 한 줄 ' + rows().length);
+    var ra = rowOf('LNW_ALPHA_27.0'), rz = rowOf('ZIT_BETA_32.0');
+    var rect = function (el) { return el.getBoundingClientRect(); };
+    var bar = ra.querySelector('.pj-tl-bar'), ms = ra.querySelector('.pj-tl-ms'), now = ra.querySelector('.pj-tl-today'), tr = rect(ra.querySelector('.pj-tl-track'));
+    chk(!!ms && rect(ms).left > rect(now).left && rect(ms).right <= tr.right + 6 && /ES · \d{4}-\d{2}-\d{2}/.test(ms.title) && /ES/.test(ra.querySelector('.pj-tl-lb.next').textContent) && /ES D-12/.test(ra.textContent) && /막힘 1/.test(ra.textContent), '단계 마름모는 오늘 선 오른쪽, 다음 단계·막힘 표시 — ' + ra.textContent.replace(/\s+/g, ' '));
+    chk(!rz.querySelector('.pj-tl-ms') && /단계 날짜를 넣으면/.test(rz.textContent) && tr.width > 300 && rect(ra).height < 48, '날짜 없는 프로젝트는 안내, 한 줄 높이 — ' + Math.round(tr.width) + 'x' + Math.round(rect(ra).height));
+    ra.click(); await sleep(300);
+    chk(!!D.querySelector('.pj-tl-detail .pj-card .pj-cols') && !!D.querySelector('.pj-tl-detail .pj-ai-btn'), '줄을 누르면 그 아래에 자세히(세 칸·AI 요약)');
+    rowOf('LNW_ALPHA_27.0').click(); await sleep(300);
+    chk(!D.querySelector('.pj-tl-detail'), '다시 누르면 접힘');
+    if (SHOT === 'bar') {
+      var g7 = D.getElementById('app-user-gate'); if (g7) g7.style.display = 'none';
+      Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
+      document.getElementById('out').style.display = 'none'; return;
+    }
+    D.querySelector('.pj-mode button[data-mode="card"]').click(); await sleep(300);
+    chk(W.localStorage.getItem('gantt_pj_mode_v1') === 'card' && D.querySelectorAll('.pj-card').length === 3, '카드 보기로 바꾸면 기억');
     chk(/프로젝트 현황/.test(txt('#pj-title')) && D.querySelectorAll('.pj-card').length === 3 && !D.querySelector('.pb-grid'), '프로젝트 현황 — 프로젝트당 한 장');
+    A = pjc('LNW_ALPHA_27.0'); B = pjc('ZIT_BETA_32.0');
     var groups = function () { return [].slice.call(D.querySelectorAll('.pj-group-h')).map(function (x) { return x.textContent.replace(/\s+/g, ' ').trim(); }); };
     var names = function () { return [].slice.call(D.querySelectorAll('.pj-card .pj-name')).map(function (x) { return x.textContent; }); };
     var pickIn = async function (btn, label) { $(btn).click(); await sleep(400); var m = D.getElementById('pick-dd-pop'); [].slice.call(m.children).filter(function (x) { return x.textContent.trim() === label; })[0].click(); await sleep(400); };
     chk(/전체/.test(txt('#pb-who')) && /묶기: 담당자/.test(txt('#pj-group')) && scanCalls.indexOf('planner:status all') >= 0, '사람 기본은 전체, 팀 프로젝트 전부를 읽음 — ' + txt('#pb-who') + ' / ' + txt('#pj-group'));
-    chk(groups().length === 3 && groups().some(function (g) { return /^나 1 막힘 있음 1$/.test(g); }) && groups().some(function (g) { return /^김철수 1$/.test(g); }) && /담당자 미지정/.test(groups()[2]), '담당자별 묶음, 미지정은 맨 뒤 — ' + groups().join(' | '));
+    chk(groups().length === 3 && groups().some(function (g) { return /나 1\s*막힘 1$/.test(g); }) && groups().some(function (g) { return /김철수 1$/.test(g); }) && /담당자 미지정/.test(groups()[2]), '담당자별 묶음, 미지정은 맨 뒤 — ' + groups().join(' | '));
     await pickIn('#pb-who', '김철수');
     chk(names().join() === 'GMA_GAMMA_43.0' && /김철수/.test(txt('#pb-who')), '담당자를 고르면 그 사람 프로젝트만 — ' + names().join());
     await pickIn('#pb-who', '전체');
     await pickIn('#pj-group', '고객사');
-    chk(groups().length === 3 && groups().some(function (g) { return /^LNW 1/.test(g); }) && groups().some(function (g) { return /^GMA 1/.test(g); }) && groups().some(function (g) { return /^ZIT 1/.test(g); }) && /김철수/.test([].map.call(D.querySelectorAll('.pj-card .pj-who'), function (x) { return x.textContent; }).join()) && D.querySelectorAll('.pj-card .pj-who').length === 2, '고객사별 묶음(값이 없으면 파일 이름 앞부분), 카드에 담당자 — ' + groups().join(' | '));
+    chk(groups().length === 3 && groups().some(function (g) { return /LNW 1/.test(g); }) && groups().some(function (g) { return /GMA 1/.test(g); }) && groups().some(function (g) { return /ZIT 1/.test(g); }) && /김철수/.test([].map.call(D.querySelectorAll('.pj-card .pj-who'), function (x) { return x.textContent; }).join()) && D.querySelectorAll('.pj-card .pj-who').length === 2, '고객사별 묶음(값이 없으면 파일 이름 앞부분), 카드에 담당자 — ' + groups().join(' | '));
     chk(W.localStorage.getItem('gantt_pj_group_v1') === 'customer', '묶기 방식은 기억');
+    var chips = [].slice.call(D.querySelectorAll('button.pj-group-h')), bg = chips.map(function (c) { return W.getComputedStyle(c).backgroundColor; });
+    var bl = function (n) { return W.getComputedStyle(pjc(n)).borderLeftColor + ' ' + W.getComputedStyle(pjc(n)).borderLeftWidth; };
+    chk(chips.length === 3 && new Set(bg).size >= 2 && parseFloat(W.getComputedStyle(chips[0]).borderRadius) >= 12, '묶음 머리는 색 칩 — ' + bg.join(' '));
+    chk(bl('LNW_ALPHA_27.0') === 'rgb(224, 49, 49) 6px' && bl('GMA_GAMMA_43.0') === 'rgb(173, 181, 189) 6px', '카드 테두리는 상태색 — ' + bl('LNW_ALPHA_27.0') + ' / ' + bl('GMA_GAMMA_43.0'));
+    [].slice.call(D.querySelectorAll('button.pj-group-h')).filter(function (c) { return /GMA/.test(c.textContent); })[0].click(); await sleep(300);
+    chk(!pjc('GMA_GAMMA_43.0') && !!pjc('LNW_ALPHA_27.0') && /gantt|customer\|GMA/.test(W.localStorage.getItem('gantt_pj_fold_v1')), '칩을 누르면 그 묶음만 접힘');
+    [].slice.call(D.querySelectorAll('button.pj-group-h')).filter(function (c) { return /GMA/.test(c.textContent); })[0].click(); await sleep(300);
+    chk(!!pjc('GMA_GAMMA_43.0'), '다시 누르면 펼침');
     if (SHOT === 'cust') {
       var g8 = D.getElementById('app-user-gate'); if (g8) g8.style.display = 'none';
       Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
@@ -638,7 +667,7 @@ f.onload = async function () {
     chk(psItem().classList.contains('active') && !plItem().classList.contains('active'), '창을 열었다 닫아도 프로젝트 현황 그대로');
     plItem().click(); await sleep(700);
     chk(!!D.querySelector('.pb-grid') && !D.querySelector('.pj-card') && W.localStorage.getItem('gantt_pb_view_v1') === 'mine' && plItem().classList.contains('active') && !psItem().classList.contains('active') && !!D.getElementById('rpt-view-toggle-planner').getClientRects().length, '업무 플래너를 누르면 내 상황판');
-    delete proj['GMA_GAMMA_43.0']; W.__metas = null; W.localStorage.removeItem('gantt_pj_group_v1');
+    delete proj['GMA_GAMMA_43.0']; W.__metas = null; W.localStorage.removeItem('gantt_pj_group_v1'); W.localStorage.removeItem('gantt_pj_mode_v1'); W.localStorage.removeItem('gantt_pj_fold_v1');
     proj['LNW_ALPHA_27.0'].length = keepA; W.localStorage.removeItem('gantt_pstatus_ai_v1'); W._projStatus._reset();
     W.dailyLoad = pk.load; W.dailyLoadMonth = pk.month; W.dailyLoadDay = pk.day; W.callAiBackend = pk.ai; W.getActiveAiKey = pk.key; W._extractGanttQaAiText = pk.ex; W._aiJumpToRow = pk.jump; W.executeLoadFile = pk.exec; W._listProjectFiles = pk.list; W.globalData = pk.gd; W._sheets = pk.sheets;
     await W.plannerBoardRefresh(); await sleep(500);

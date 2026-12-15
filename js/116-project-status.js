@@ -18,7 +18,12 @@
         mailKeepDays: 120,                // 훑을 때 남기는 메일 업무의 날 수
         top: 3,                           // 세 칸마다 보이는 개수
         aiFacts: 10,                      // AI 에 주는 프로젝트당 사실 수
-        aiKey: 'gantt_pstatus_ai_v1'
+        aiKey: 'gantt_pstatus_ai_v1',
+        modeKey: 'gantt_pj_mode_v1',      // 일정 막대(기본) / 카드
+        foldKey: 'gantt_pj_fold_v1',      // 접어 둔 묶음
+        backDays: 45,                     // 막대 눈금: 오늘보다 이만큼 앞에서
+        minAheadDays: 90, maxAheadDays: 365,
+        labelGap: 7                       // 단계 이름끼리 이만큼(%) 안 떨어지면 뒤의 것은 말풍선만
     };
     var T = function (ko, en) { return window._t ? window._t(ko, en) : ko; };
     var DAY = 86400000;
@@ -115,7 +120,7 @@
         var nextNotes = notes.filter(function (n) { return n.next; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
         // 상태등 — 막힌 것이 있으면 단계 날짜와 상관없이 빨강, 다음 단계를 모르면 '판단 못 함'
         var lamp = blocked.length ? 'red' : !next ? 'none' : (late.length || decide.length) ? 'yellow' : 'green';
-        return { name: name, next: next, dleft: next ? Math.round((next.at - t0) / DAY) : null, lamp: lamp, blocked: blocked, decide: decide, late: late, left: left, mail: mail, nextNotes: nextNotes };
+        return { name: name, ms: dg.ms || [], next: next, dleft: next ? Math.round((next.at - t0) / DAY) : null, lamp: lamp, blocked: blocked, decide: decide, late: late, left: left, mail: mail, nextNotes: nextNotes };
     }
     var LAMP = { red: ['막힘 있음', 'Blocked', 0], yellow: ['주의', 'Watch', 1], green: ['순조', 'On track', 2], none: ['판단 못 함', 'Unknown', 3] };
 
@@ -261,6 +266,97 @@
             + '</div>';
         return h + '</section>';
     }
+    // ── 일정 막대 — 프로젝트 한 줄(2026-12-15 사용자 "전체 상황을 간트 비슷하게 직관적으로"). AI 0회, 간트 0레벨 단계 날짜로 ──
+    var _mode = (function () { try { return localStorage.getItem(P.modeKey) === 'card' ? 'card' : 'bar'; } catch (e) { return 'bar'; } })();
+    window._pjMode = function (m) {
+        _mode = m === 'card' ? 'card' : 'bar';
+        try { localStorage.setItem(P.modeKey, _mode); } catch (e) { /* 기억만 못 한다 */ }
+        if (_ctx) _ctx.repaint();
+    };
+    /** 눈금 — 오늘 조금 앞부터 가장 늦은 단계까지(달 단위로 맞춘다) */
+    function axisOf(list) {
+        var t0 = today0(), last = t0 + P.minAheadDays * DAY;
+        list.forEach(function (v) { (v.ms || []).forEach(function (m) { last = Math.max(last, m.end, m.at); }); });
+        last = Math.min(last, t0 + P.maxAheadDays * DAY);
+        var a = new Date(t0 - P.backDays * DAY), b = new Date(last);
+        var from = new Date(a.getFullYear(), a.getMonth(), 1).getTime(), to = new Date(b.getFullYear(), b.getMonth() + 1, 1).getTime();
+        var months = [];
+        for (var d = new Date(from); d.getTime() < to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d.getTime());
+        return { from: from, to: to, months: months, pct: function (t) { return Math.max(0, Math.min(100, (t - from) / (to - from) * 100)); } };
+    }
+    function pc(n) { return n.toFixed(2) + '%'; }
+    function track(v, ax) {
+        var t0 = today0(), ms = v.ms || [];
+        var h = '<div class="pj-tl-track">' + ax.months.map(function (m) { return '<span class="pj-tl-grid" style="left:' + pc(ax.pct(m)) + '"></span>'; }).join('')
+            + '<span class="pj-tl-today" style="left:' + pc(ax.pct(t0)) + '"></span>';
+        if (!ms.length) return h + '<span class="pj-tl-none">' + esc(T('단계 날짜를 넣으면 막대가 생깁니다', 'Add stage dates to see a bar')) + '</span></div>';
+        var first = Math.min.apply(null, ms.map(function (m) { return m.at; }));
+        var last = Math.max.apply(null, ms.map(function (m) { return Math.max(m.at, m.end); }));
+        var seg = function (a, b, cls) { var l = ax.pct(a), w = ax.pct(b) - l; return w > 0 ? '<span class="' + cls + '" style="left:' + pc(l) + ';width:' + pc(w) + '"></span>' : ''; };
+        h += seg(first, last, 'pj-tl-bar') + seg(first, Math.min(t0, last), 'pj-tl-done');
+        // 이름은 다음 단계를 먼저 자리 잡고, 나머지는 겹치지 않는 것만(겹치면 말풍선으로)
+        var used = [], label = {};
+        var tryLabel = function (i) {
+            var at = Math.max(ms[i].at, ms[i].end);
+            if (at < ax.from || at > ax.to) return;
+            var x = ax.pct(at);
+            if (used.some(function (u) { return Math.abs(u - x) < P.labelGap; })) return;
+            used.push(x); label[i] = true;
+        };
+        var ni = -1; ms.forEach(function (m, i) { if (ni < 0 && v.next && m.name === v.next.name && m.at === v.next.at) ni = i; });
+        if (ni >= 0) tryLabel(ni);
+        ms.forEach(function (m, i) { if (i !== ni) tryLabel(i); });
+        ms.forEach(function (m, i) {
+            var at = Math.max(m.at, m.end);
+            if (at < ax.from || at > ax.to) return;
+            var x = pc(ax.pct(at)), done = at < t0;
+            if (label[i]) h += '<span class="pj-tl-lb' + (i === ni ? ' next' : '') + '" style="left:' + x + '">' + esc(clip(m.name, 8)) + '</span>';
+            h += '<span class="pj-tl-ms' + (done ? ' done' : '') + '" style="left:' + x + '" title="' + esc(m.name + ' · ' + ymd(at)) + '"></span>';
+        });
+        return h + '</div>';
+    }
+    function barRow(v, ax, by) {
+        var stage = v.next ? clip(v.next.name, 8) + (v.dleft > 0 ? ' D-' + v.dleft : v.dleft === 0 ? ' D-Day' : ' ' + T('진행 중', 'now')) : '';
+        var warn = v.blocked.length ? '<b class="red">' + esc(T('막힘 ', 'Blocked ') + v.blocked.length) + '</b>'
+            : v.decide.length ? '<b class="violet">' + esc(T('결정 ', 'Decide ') + v.decide.length) + '</b>'
+            : v.late.length ? '<b class="red">' + esc(T('지연 ', 'Late ') + v.late.length) + '</b>' : '';
+        return '<div class="pj-tl-row pj-' + v.lamp + (_open[v.name] ? ' open' : '') + '" data-pj="' + esc(v.name) + '" onclick="window._pjOpen(' + target({ project: v.name }) + ')" title="' + esc(T('누르면 자세히', 'Click for details')) + '">'
+            + '<span class="pj-tl-name"><span class="pj-lamp"></span><b class="pj-name">' + esc(v.name) + '</b>' + (by !== 'pm' && v.pm ? '<span class="pj-who">' + esc(v.pm) + '</span>' : '') + '</span>'
+            + track(v, ax)
+            + '<span class="pj-tl-side">' + esc(stage) + (warn ? ' ' + warn : '') + '</span></div>';
+    }
+    function timeline(list, ai, by) {
+        var ax = axisOf(list), t0 = today0();
+        var head = '<div class="pj-tl-row pj-tl-axis"><span></span><div class="pj-tl-track">'
+            + ax.months.map(function (m) { var d = new Date(m); return '<span class="pj-tl-month" style="left:' + pc(ax.pct(m)) + '">' + esc((d.getMonth() + 1) + T('월', '')) + '</span>'; }).join('')
+            + '<span class="pj-tl-now" style="left:' + pc(ax.pct(t0)) + '">' + esc(T('오늘', 'Today')) + '</span></div><span></span></div>';
+        return '<div class="pj-tl">' + head + grouped(list, by).map(function (g) {
+            return groupHead(g, by) + (folded(g, by) ? [] : g.list).map(function (v) {
+                return barRow(v, ax, by) + (_open[v.name] ? '<div class="pj-tl-detail">' + card(v, list.indexOf(v), ai, by) + '</div>' : '');
+            }).join('');
+        }).join('') + '<div class="pj-note">' + esc(T('점: 빨강 막힘 · 노랑 지연·결정 · 초록 순조 · 회색 판단 못 함. 채운 마름모는 지난 단계, 세로줄은 오늘.', 'Dot = status. Filled diamond = past stage.')) + '</div></div>';
+    }
+    // 🏷 [2026-12-15 사용자 "칩 버튼 모양 + 색 구분"] 묶음 머리 = 색 칩(같은 이름은 늘 같은 색 — 이슈 카드와 같은 팔레트). 누르면 접힘
+    function groupKey(by, name) { return by + '|' + name; }
+    function foldMap() { try { return JSON.parse(localStorage.getItem(P.foldKey)) || {}; } catch (e) { return {}; } }
+    function folded(g, by) { return g.name !== null && !!foldMap()[groupKey(by, g.name)]; }
+    window._pjFold = function (i) {
+        var x = _t[i]; if (!x || !_ctx) return;
+        var m = foldMap(); if (m[x.fold]) delete m[x.fold]; else m[x.fold] = 1;
+        try { localStorage.setItem(P.foldKey, JSON.stringify(m)); } catch (e) { /* 기억만 못 한다 */ }
+        _ctx.repaint();
+    };
+    function groupHead(g, by) {
+        if (g.name === null) return '';
+        var red = g.list.filter(function (v) { return v.lamp === 'red'; }).length;
+        var c = window._wbChipColor ? window._wbChipColor(by + ':' + g.name) : null;
+        var shut = folded(g, by);
+        return '<button type="button" class="pj-group-h' + (shut ? ' folded' : '') + '" onclick="window._pjFold(' + target({ fold: groupKey(by, g.name) }) + ')"'
+            + (c ? ' style="background:' + c[0] + '; color:' + c[1] + '; border-color:' + c[2] + ';"' : '') + ' title="' + esc(shut ? T('펼치기', 'Show') : T('접기', 'Fold')) + '">'
+            + '<span class="pj-arrow">' + (shut ? '▸' : '▾') + '</span>' + (by === 'pm' ? '👤 ' : '🏢 ') + '<span class="pj-gname">' + esc(g.name) + '</span> <b>' + g.list.length + '</b>'
+            + (red ? '<em>' + esc(T('막힘 ' + red, red + ' blocked')) + '</em>' : '') + '</button>';
+    }
+
     function paint(page, ctx) {
         _ctx = ctx; _t = [];
         var win = factWindow(ctx);
@@ -269,15 +365,17 @@
         var count = function (l) { return list.filter(function (v) { return v.lamp === l; }).length; };
         var bar = '<div class="pj-bar">'
             + ['red', 'yellow', 'green', 'none'].map(function (l) { return '<span class="pj-sum pj-' + l + '"><span class="pj-lamp"></span>' + esc(T(LAMP[l][0], LAMP[l][1])) + ' <b>' + count(l) + '</b></span>'; }).join('')
+            + '<span class="pj-mode">' + [['bar', T('일정 막대', 'Timeline')], ['card', T('카드', 'Cards')]].map(function (m) {
+                return '<button type="button" class="' + (_mode === m[0] ? 'on' : '') + '" data-mode="' + m[0] + '" onclick="window._pjMode(\'' + m[0] + '\')">' + esc(m[1]) + '</button>';
+            }).join('') + '</span>'
             + '</div>'
             + '<div class="pj-note">' + esc(T('우리 팀 진행 중 프로젝트' + (ctx.person ? ' 중 ' + ctx.person + ' 참여' : ' 전부') + ' ' + list.length + '개. 숫자·상태등은 지금 기준(규칙), 메일·노트는 ' + md(win.from) + '~' + md(win.to) + ' 것, 이슈 카드는 내 것만.', list.length + ' team projects. Mail/notes: ' + md(win.from) + '~' + md(win.to)))
             + (_notes.busy ? ' · ' + esc(T('팀 노트 읽는 중…', 'reading notes…')) : '') + (_notes.err ? ' · ⚠️ ' + esc(T('노트를 못 읽음: ', 'notes: ') + _notes.err) : '') + '</div>';
         var body = !ctx.ready ? '<div class="pb-empty">' + esc(T('프로젝트를 읽는 중…', 'Loading…') + (ctx.progress ? ' ' + ctx.progress : '')) + '</div>'
             : !list.length ? '<div class="pb-empty">' + esc(T('보여 줄 프로젝트가 없습니다.', 'No projects.')) + '</div>'
+            : _mode === 'bar' ? timeline(list, ai, ctx.group)
             : grouped(list, ctx.group).map(function (g) {
-                var red = g.list.filter(function (v) { return v.lamp === 'red'; }).length;
-                return (g.name === null ? '' : '<div class="pj-group-h">' + (ctx.group === 'pm' ? '👤 ' : '🏢 ') + esc(g.name) + ' <b>' + g.list.length + '</b>' + (red ? ' <span>' + esc(T('막힘 있음 ' + red, red + ' blocked')) + '</span>' : '') + '</div>')
-                    + '<div class="pj-grid">' + g.list.map(function (v) { return card(v, list.indexOf(v), ai, ctx.group); }).join('') + '</div>';
+                return groupHead(g, ctx.group) + (folded(g, ctx.group) ? '' : '<div class="pj-grid">' + g.list.map(function (v) { return card(v, list.indexOf(v), ai, ctx.group); }).join('') + '</div>');
             }).join('');
         page.innerHTML = (ctx.err ? '<div class="pb-err">⚠️ ' + esc(ctx.err) + '</div>' : '') + bar + body;
         page.scrollTop = top;
