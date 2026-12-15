@@ -121,6 +121,11 @@
         body.forEach(function (b) { if (b.t !== cur) { out.push('T' + b.t); cur = b.t; } out.push(b.s); });
         return out.concat(['M30']).join('\n');
     };
+    var primsBox = function (prims) {
+        var b = [1e18, 1e18, -1e18, -1e18], add = function (x, y) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); };
+        (prims || []).forEach(function (p) { if (p.x != null) add(p.x, p.y); (p.pts || []).forEach(function (q) { add(q[0], q[1]); }); });
+        return b[0] < 1e17 ? b : null;
+    };
     var STACK_TYPE = { tcu: ['top', 'copper'], bcu: ['bottom', 'copper'], inner: ['inner', 'copper'], tmask: ['top', 'soldermask'], bmask: ['bottom', 'soldermask'],
         tsilk: ['top', 'silkscreen'], bsilk: ['bottom', 'silkscreen'], tpaste: ['top', 'solderpaste'], bpaste: ['bottom', 'solderpaste'], outline: ['all', 'outline'], drill: ['all', 'drill'] };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
@@ -791,7 +796,8 @@
                 var side = /t$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 't' : /b$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 'b' : lnN ? (+lnN[1] === 1 ? 't' : +lnN[1] === lmax && lmax > 1 ? 'b' : '') : '';
                 return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, op: /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
             });
-            var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, nets: pr.nets });
+            var bL = pr.layers.filter(function (L) { return L.key === 'board'; })[0];
+            var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, nets: pr.nets, board: bL ? primsBox(bL.prims) : null });
             var sk = []; if (pr.partsNoDecal) sk.push(_t('모양 없는 부품 ', 'parts without decal ') + pr.partsNoDecal);
             Object.keys(pr.skipped).forEach(function (k) { sk.push(k); });
             if (sk.length) res.skipped = { 'PADS': sk.join(', ') };
@@ -852,6 +858,9 @@
             if (info.parts) Object.keys(netl.nets).forEach(function (n) { netl.nets[n].pins.forEach(function (pp) { var rr = pp.split('.')[0], pn = pp.split('.').slice(1).join('.'); if (info.parts[rr]) info.parts[rr].pins[pn] = { net: n }; }); });
             Object.keys(netl.comps || {}).forEach(function (rf) { if (info.parts && info.parts[rf]) { info.parts[rf].foot = info.parts[rf].foot || netl.comps[rf].foot; info.parts[rf].val = info.parts[rf].val || netl.comps[rf].val; } });
         }
+        // 판 범위(도면 보기 '맞춤' 이 여기에 맞춘다 — 패널 실크·드릴 도면까지 넣으면 판이 작게 보였다)
+        var obx = null; ls2.forEach(function (l) { if (l.kind === 'outline' && l.bbox) obx = obx ? [Math.min(obx[0], l.bbox[0]), Math.min(obx[1], l.bbox[1]), Math.max(obx[2], l.bbox[2]), Math.max(obx[3], l.bbox[3])] : l.bbox.slice(); });
+        info.board = obx;
         var out = buildDxfLike(ls2, info);
         if (Object.keys(skipped).length) out.skipped = skipped;
         return out;

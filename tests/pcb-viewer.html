@@ -25,7 +25,9 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var zip = new W.JSZip();
     ['board-F_Cu.gbr', 'board.gbl', 'board.gko', 'board-F_SilkS.gbr', 'board.drl', 'Pick Place for TEST.csv', 'TEST.NET'].forEach(function (n) { zip.file('gerber/' + n, PCB_FIX[n]); });
     var zipU8 = await zip.generateAsync({ type: 'uint8array' });
-    var bytes = { 'x_ADB_gerber.zip': zipU8, 'x_board.asc': PCB_FIX['board.asc'], 'x_outline.dxf': PCB_FIX['outline.dxf'], 'x_board.pcb': PCB_FIX_BIN(), 'x_spec.pdf': '%PDF-1.4' };
+    var zip2 = new W.JSZip(); ['art02.pho', 'sm0228.pho', 'sst0126.pho', 'drl01.drl'].forEach(function (n) { zip2.file(n, PCB_FIX[n]); });
+    var zipOld = await zip2.generateAsync({ type: 'uint8array' });
+    var bytes = { 'x_OLD_pads.zip': zipOld, 'x_ADB_gerber.zip': zipU8, 'x_board.asc': PCB_FIX['board.asc'], 'x_outline.dxf': PCB_FIX['outline.dxf'], 'x_board.pcb': PCB_FIX_BIN(), 'x_spec.pdf': '%PDF-1.4' };
     var FD = 'PARTS/AD BD/PHOTOS';
     var files = Object.keys(bytes).map(function (k) { return { name: k.slice(2), data: 'http://127.0.0.1:5000/doc/get?folder=' + encodeURIComponent(FD) + '&name=' + encodeURIComponent(k), nasFolder: FD, nasName: k }; });
     var lib = { items: [{ model: '100001_ADB TEST', specs: { 'Item Code': '100001' }, connectors: [], images: [], files: files }] };
@@ -58,7 +60,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     await W.renderElecCompareTab('adbd'); await sleep(300);
     ['adbd', 'convbd', 'touchctrl'].forEach(function (t) { ok(!!D.querySelector('#eh-' + t + '-btns [data-pcbv-hdr]'), '헤더 🧩 도면뷰어 단추: ' + t); });
     var links = D.querySelectorAll('#ep-adbd-tbody [data-pcbv-open]');
-    ok(links.length === 4, 'Picture 칸 🔍 4개(pdf 제외) — ' + links.length);
+    ok(links.length === 5, 'Picture 칸 🔍 5개(pdf 제외) — ' + links.length);
     // ── 🔍(board.asc) → 도면뷰어 ──
     [].filter.call(links, function (a) { return /board\.asc/.test(a.getAttribute('data-pcbv-open')); })[0].click();
     var opened = await until(function () { var o = D.getElementById('bomplace-overlay'); return o && o.style.display !== 'none' && W._bpPartState(); }, 8000);
@@ -68,7 +70,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var bar = D.getElementById('bp-ro-bar');
     ok(bar.style.display !== 'none' && /3종|3 items/.test(bar.textContent), '부품 띠: 프로젝트 BOM 안 하위 3종 — ' + bar.textContent.slice(0, 80));
     var PS = W._bpPartState();
-    ok(PS.pl.sheets.length === 5, '자료 5장(zip·asc·dxf·pcb·pdf) — ' + PS.pl.sheets.map(function (s) { return s.kind; }).join(','));
+    ok(PS.pl.sheets.length === 6, '자료 6장(zip 2·asc·dxf·pcb·pdf) — ' + PS.pl.sheets.map(function (s) { return s.kind; }).join(','));
     var act0 = PS.pl.sheets.filter(function (s) { return s.id === PS.pl.active; })[0];
     ok(act0 && act0.kind === 'pcb' && /board\.asc/.test(act0.file.orig), '누른 파일(board.asc) 이 먼저');
     ok(D.querySelectorAll('#bp-list [data-bp-item]').length === 3, '왼쪽 목록 = 이 보드 BOM 3줄 — ' + D.querySelectorAll('#bp-list [data-bp-item]').length);
@@ -126,10 +128,10 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     // ── 저장 = NAS BOARD VIEW ──
     await sleep(1800);
     var sv = puts.filter(function (p) { return /BOARD VIEW$/.test(p.folder); }).pop();
-    ok(sv && sv.name === '100001_ADB TEST.json' && JSON.parse(sv.text).sheets.length === 5 && /200001/.test(sv.text), '부품 도면 저장 → PARTS/AD BD/BOARD VIEW/100001_ADB TEST.json');
+    ok(sv && sv.name === '100001_ADB TEST.json' && JSON.parse(sv.text).sheets.length === 6 && /200001/.test(sv.text), '부품 도면 저장 → PARTS/AD BD/BOARD VIEW/100001_ADB TEST.json');
     ok(!W.__dirty, '프로젝트 파일은 저장 표시 안 함');
     // ── 거버 zip — 동박 연결 ──
-    var gz = W._bpPartState().pl.sheets.filter(function (s) { return /zip$/i.test(s.file.orig); })[0];
+    var gz = W._bpPartState().pl.sheets.filter(function (s) { return /ADB_gerber/.test(s.file.orig); })[0];
     D.querySelector('#bp-right [data-bp-sheet="' + gz.id + '"]').click();
     var gl = await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); var g2 = I.measGeo(); return im && im.naturalWidth > 0 && g2 && g2.layers.length >= 6; }, 10000);
     ok(gl, '거버 zip 그림(층 + 좌표 파일)');
@@ -160,6 +162,25 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     ok(!!D.getElementById('bp-real-img') && /blob:/.test(D.getElementById('bp-real-img').src), '아랫면 전환');
     D.querySelector('#bp-real [data-bp-act="pcb-real"]').click(); await sleep(150);
     ok(!D.getElementById('bp-real') && D.getElementById('bp-canvas').style.display !== 'none', '✕ 도면 보기로 돌아옴');
+    // ── 도면 보기 맞춤 = 판(외곽) — 옛 PADS 처럼 패널 실크가 판보다 훨씬 클 때 ──
+    var oz = W._bpPartState().pl.sheets.filter(function (s) { return /OLD_pads/.test(s.file.orig); })[0];
+    D.querySelector('#bp-right [data-bp-sheet="' + oz.id + '"]').click();
+    await until(function () { var im = D.querySelector('#bp-canvas img.bp-img'); var g2 = I.measGeo(); return im && im.naturalWidth > 0 && g2 && g2.layers.some(function (L) { return /외곽\(추정\)/.test(L.name); }); }, 10000);
+    await sleep(300);
+    var boardRect = function () {
+      var im = D.querySelector('#bp-canvas img.bp-img'), g = I.measGeo().g, a = I.imgClient(im, (10 - g.minX) / g.w, (g.minY + g.h - 30) / g.h), b2 = I.imgClient(im, (40 - g.minX) / g.w, (g.minY + g.h - 20) / g.h);
+      var sr = D.getElementById('bp-stage').getBoundingClientRect(); return { w: (b2.x - a.x) / sr.width, h: (b2.y - a.y) / sr.height, cx: ((a.x + b2.x) / 2 - sr.left) / sr.width, cy: ((a.y + b2.y) / 2 - sr.top) / sr.height };
+    };
+    var br = boardRect();
+    ok(Math.max(br.w, br.h) > 0.5 && br.w <= 1.0 && br.h <= 1.0 && Math.abs(br.cx - 0.5) < 0.06 && Math.abs(br.cy - 0.5) < 0.15, '맞춤 = 판에 맞춰 확대·가운데 (판 폭 ' + br.w.toFixed(2) + ' 높이 ' + br.h.toFixed(2) + ', 가운데 ' + br.cx.toFixed(2) + ',' + br.cy.toFixed(2) + ')');
+    D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(300);
+    var br2 = boardRect();
+    ok(br2.w < 0.3, '맞춤 또 누르기 = 도면 전체 (판 폭 ' + br2.w.toFixed(2) + ')');
+    D.querySelector('#bp-right [data-bp-act="zoom0"]').click(); await sleep(300);
+    await sleep(1200);
+    var br3 = boardRect(); ok(Math.max(br3.w, br3.h) > 0.5, '한 번 더 = 다시 판 (' + JSON.stringify(br3) + ')');
+    var stg = D.getElementById('bp-stage'), sl = stg.scrollLeft; stg.scrollLeft = sl + 40; sl = stg.scrollLeft - 40; W.bomPlacementRender(); await sleep(200); stg = D.getElementById('bp-stage');
+    ok(Math.abs(D.getElementById('bp-stage').scrollLeft - (sl + 40)) < 3, '다시 그려도 끌어 둔 자리는 그대로 (' + sl + '→' + D.getElementById('bp-stage').scrollLeft + ', 최대 ' + (stg.scrollWidth - stg.clientWidth) + ')');
     // ── 이진 .pcb ──
     var pz = W._bpPartState().pl.sheets.filter(function (s) { return /\.pcb$/i.test(s.file.orig); })[0];
     ok(pz && pz.kind === 'cad', '.pcb = 연결 프로그램 자료');

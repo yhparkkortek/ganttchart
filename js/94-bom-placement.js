@@ -671,7 +671,7 @@
         setTimeout(function () { pcbInfoBar(sh); }, 0);
         if (info.parts) names = names.concat(Object.keys(info.parts));
         if (info.nets) names = names.concat(Object.keys(info.nets));
-        return '<div style="flex-basis:100%; display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:4px;">'
+        return '<div style="flex-basis:100%; display:flex; flex-wrap:nowrap; overflow:hidden; gap:4px; align-items:center; margin-top:4px;">'
             + '<input id="bp-pcb-q" type="text" list="bp-pcb-dl" placeholder="' + _esc(_t('넷·부품 번호', 'Net / ref')) + '" title="' + _esc(_t('넷 이름이나 부품 번호(R19…)를 넣고 Enter — 밝게 하고 그 자리로', 'Type a net or ref and press Enter')) + '" style="' + (window._uiInputStyle ? window._uiInputStyle() : '') + ' width:140px;">'
             + '<datalist id="bp-pcb-dl">' + names.slice(0, 4000).map(function (n) { return '<option value="' + _esc(n) + '">'; }).join('') + '</datalist>'
             + ((_geo[k] && _geo[k].layers || []).some(function (L) { return L.side; }) ? ['t', 'b', 'all'].map(function (s) {
@@ -1989,6 +1989,15 @@
     };
     // 📐 [2026-12-04 사용자 요청 "맞춤은 가로·세로 다 보고"] 그림 비율로 창 안에 통째로 들어가는 폭을 계산한다
     //    (전엔 폭 100% 만이라 세로로 긴 도면·넓은 창에선 아래가 잘렸다). 그림이 아직 안 왔으면 오면 다시.
+    // 판 범위를 그림 안 비율 [x0,y0,x1,y1](+4% 여유)로 — 판이 그림의 85% 넘게 차지하면 그냥 전체 맞춤. 돌려 본 자료·'전체 맞춤' 중엔 안 씀
+    var boardFrac = function () {
+        var sh = activeSheet(); if (!sh || sh.kind !== 'pcb' || !sh.file || ST.fitAll === sh.id || curRot()) return null;
+        var k = fkey(sh.file), info = _pcbInfo[k], G = _geo[k], b = info && info.board; if (!b || !G || !G.g) return null;
+        var g = G.g, mx = (b[2] - b[0]) * 0.04 + 0.5, my = (b[3] - b[1]) * 0.04 + 0.5;
+        var f = [(b[0] - mx - g.minX) / g.w, (g.minY + g.h - b[3] - my) / g.h, (b[2] + mx - g.minX) / g.w, (g.minY + g.h - b[1] + my) / g.h].map(function (v) { return Math.max(0, Math.min(1, v)); });
+        if (f[2] - f[0] > 0.85 && f[3] - f[1] > 0.85) return null;
+        return f;
+    };
     var applyFit = function () {
         var imr = document.querySelector('#bp-canvas img.bp-img');
         if (imr && curRot()) { if (imr.naturalWidth) rotLayout(); else imr.addEventListener('load', function () { rotLayout(); applyFit(); }, { once: true }); }
@@ -2000,8 +2009,20 @@
         if (w < 20 || h < 20) return;
         var side = curRot() % 180 !== 0;
         var fitW = Math.min(w, h * (side ? img.naturalHeight / img.naturalWidth : img.naturalWidth / img.naturalHeight));
-        ST.fitZoom = Math.max(0.05, fitW / w);
+        var bf = boardFrac();   // 🔌 PCB 자료는 판(외곽)에 맞춘다 — 패널 실크·드릴 도면까지 넣은 전체로 맞추면 판이 작게 보였다(2026-12-15 사용자 요청)
+        if (bf) fitW = Math.min(w / (bf[2] - bf[0]), h / ((bf[3] - bf[1]) * img.naturalHeight / img.naturalWidth));
+        ST.fitZoom = Math.max(0.05, Math.min(zoomMax(activeSheet()), fitW / w));
         cv.style.width = (ST.fitZoom * 100) + '%';
+        var bid = bf ? (activeSheet() || {}).id : '', pf = ST._boardFit;
+        // 판 가운데로 — 자료가 바뀔 때·맞춤을 누를 때·창 크기가 크게(25% 넘게, ⛶ 등) 바뀔 때만.
+        // ⚠️ 다시 그린 직후엔 단추 글자(이모지 → 아이콘)가 바뀌기 전이라 도구 줄이 잠깐 두 줄이 돼 무대 높이가 출렁인다 — 그때마다 되돌리면 끌어 둔 자리를 잃는다
+        if (bf && (!pf || pf.id !== bid || Math.abs(w - pf.w) / pf.w > 0.25 || Math.abs(h - pf.h) / pf.h > 0.25)) {
+            ST._boardFit = { id: bid, w: w, h: h };
+            var ir = img.getBoundingClientRect(), sr0 = st.getBoundingClientRect();
+            st.scrollLeft += (ir.left + (bf[0] + bf[2]) / 2 * ir.width) - (sr0.left + st.clientWidth / 2);
+            st.scrollTop += (ir.top + (bf[1] + bf[3]) / 2 * ir.height) - (sr0.top + st.clientHeight / 2);
+        }
+        if (!bf) ST._boardFit = null;
         var lb = document.getElementById('bp-zoom-lbl');
         if (lb) lb.textContent = Math.round(ST.fitZoom * 100) + '%';
     };
@@ -2009,6 +2030,7 @@
     if (window.ResizeObserver) {
         var _fitRO = new ResizeObserver(function () { applyFit(); });
         var _fitWatch = setInterval(function () { var b = document.getElementById('bp-right'); if (b) { _fitRO.observe(b); clearInterval(_fitWatch); } }, 1000);
+        var _fitStage = null; setInterval(function () { var s = document.getElementById('bp-stage'); if (s && s !== _fitStage) { if (_fitStage) _fitRO.unobserve(_fitStage); _fitRO.observe(s); _fitStage = s; } }, 500);   // 도구 줄 높이가 바뀌어 무대만 줄어도 다시 맞춤
     }
     window.bomPlacementRender = function () { if (isOpen()) renderAll(); };
 
@@ -2769,7 +2791,7 @@
             ST.zoom = a === 'zoom+' ? Math.min(zoomMax(sh), Math.round(z0 * 1.25 * 100) / 100) : Math.max(0.1, Math.round(z0 / 1.25 * 100) / 100);
             renderRight(); return;
         }
-        if (a === 'zoom0') { ST.fit = true; renderRight(); return; }
+        if (a === 'zoom0') { var sh0 = activeSheet(); ST.fitAll = ST.fit && sh0 && sh0.kind === 'pcb' && boardFrac() ? sh0.id : ''; ST._boardFit = null; ST.fit = true; renderRight(); return; }   // PCB: 맞춤 한 번 = 판, 또 누르면 = 도면 전체
         if (a === 'find-next' || a === 'find-prev') { findGo(a === 'find-next' ? 1 : -1); return; }
         if (a === 'cad-sbar') { try { if (sbarOn()) localStorage.setItem('gantt_bomplace_sbar_off', '1'); else localStorage.removeItem('gantt_bomplace_sbar_off'); } catch (e) { /* 무시 */ } renderRight(); return; }
         if (a === 'cad-dark') { try { if (cadDark()) localStorage.removeItem('gantt_bomplace_cad_dark'); else localStorage.setItem('gantt_bomplace_cad_dark', '1'); } catch (e) { /* 무시 */ } var shd2 = activeSheet(); if (shd2) cadBlobApply(shd2); renderRight(); return; }
