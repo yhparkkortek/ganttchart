@@ -166,9 +166,10 @@
     function paintScope() {
         var b = document.getElementById('pb-scope'); if (!b) return;
         var n = (scopeNames() || []).length;
-        b.textContent = '📁 ' + (_scope.mode === 'open' ? T('열린 프로젝트 ' + n, 'Open ' + n) : T('모든 프로젝트', 'All projects')) + ' ▾';
+        b.textContent = '📁 ' + (curScope().mode === 'open' ? T('열린 프로젝트 ' + n, 'Open ' + n) : T('모든 프로젝트', 'All projects')) + ' ▾';
     }
     function setScope(next) {
+        if (_view === 'proj') { _pjScope = next; S.team = null; paintScope(); window.plannerBoardRefresh(); return; }
         _scope = next; writeJson(SCOPE_KEY, _scope);
         S.tasks = null; S.taskErr = ''; S.jiraAll = false;
         paintScope();
@@ -180,8 +181,8 @@
         if (!window._pickDropdown) return;
         window._pickDropdown(null, el, [
             { id: 'open', label: T('열려 있는 프로젝트만', 'Open projects only'), sub: String(openSheetNames().length) },
-            { id: 'all', label: S.who ? T('모든 프로젝트', 'All projects') : T('내 모든 프로젝트', 'All my projects') }
-        ], _scope.mode, function (id) { setScope({ mode: id }); });
+            { id: 'all', label: S.who || _view === 'proj' ? T('모든 프로젝트', 'All projects') : T('내 모든 프로젝트', 'All my projects') }
+        ], curScope().mode, function (id) { setScope({ mode: id }); });
     };
     function paintWho() {
         var b = document.getElementById('pb-who'), ro = document.getElementById('pb-ro'), proj = _view === 'proj';
@@ -197,7 +198,7 @@
             .map(function (m) { return { id: m.key, label: m.name || m.key }; })
             .sort(function (a, b) { return a.label < b.label ? -1 : 1; });
         if (!list.length && window.showToast) window.showToast(T('명단에 다른 사람이 없습니다(주소록의 팀·메일 확인).', 'No one else on the roster.'), 'warning');
-        if (_view === 'proj') {   // 🚦 프로젝트 현황은 팀 전체가 기본 — 사람은 거르기
+        if (_view === 'proj') {   // 🚦 프로젝트 현황의 사람은 거르기
             if (window._pickDropdown) window._pickDropdown(null, el, [{ id: '', label: T('전체', 'All') }, { id: 'me', label: T('나', 'Me') }].concat(list), _pjWho, function (id) { _pjWho = id || ''; paint(); });
             return;
         }
@@ -235,7 +236,10 @@
         return out;
     }
     /** 지금 고른 범위의 프로젝트 이름들 — null = 전부 */
-    function scopeNames() { return _scope.mode === 'open' ? openSheetNames() : null; }
+    // 🚦 [2026-12-15 사용자 "기본 보기는 나, 열린 프로젝트로"] 프로젝트 현황은 범위를 따로 두고 늘 '나 · 열린 프로젝트' 로 시작한다(기억 안 함)
+    var _pjScope = { mode: 'open' };
+    function curScope() { return _view === 'proj' ? _pjScope : _scope; }
+    function scopeNames() { return curScope().mode === 'open' ? openSheetNames() : null; }
     function inScope(p) {
         if (_period.mode === 'seg') return bare(p) === _period.project;   // 개발 구간은 그 프로젝트의 것
         var l = scopeNames(); return !l || l.indexOf(bare(p)) >= 0;
@@ -250,7 +254,7 @@
     var VIEW_KEY = 'gantt_pb_view_v1';
     var _view = (function () { try { return localStorage.getItem(VIEW_KEY) === 'proj' ? 'proj' : 'mine'; } catch (e) { return 'mine'; } })();
     // 🚦 [2026-12-15 사용자 "전체 프로젝트이니까 담당자도 전체 · 담당자 구분 · 고객사 구분"] 프로젝트 현황의 사람 거르기와 묶음
-    var _pjWho = '';   // '' = 전체, 'me' = 나, 그 밖 = 명단의 계정
+    var _pjWho = 'me';   // '' = 전체, 'me' = 나, 그 밖 = 명단의 계정
     var GROUP_KEY = 'gantt_pj_group_v1';
     var GROUPS = [['pm', '담당자', 'Owner'], ['customer', '고객사', 'Customer'], ['none', '없음', 'None']];
     var _pjGroup = (function () { try { var v = localStorage.getItem(GROUP_KEY); return v === 'customer' || v === 'none' ? v : 'pm'; } catch (e) { return 'pm'; } })();
@@ -299,12 +303,14 @@
         try {
             if (window.dailyEnsureIdentity) await window.dailyEnsureIdentity();
             try { if (window.dailyLoadRoster) await window.dailyLoadRoster(); } catch (e) { /* 주소록 이름만으로도 돈다 */ }
+            // 열린 프로젝트만 볼 땐 그 파일만 읽는다(모든 프로젝트로 바꾸면 다시 읽는다)
+            var only = _period.mode === 'seg' ? null : scopeNames();
             var list = [];
             if (openName()) list.push(statusEntry(openName(), window.globalData, window.colIdx, window.projectMeta, (window.tabData && window.tabData.projectMembers3) || []));
-            if (window.dailyScanMyProjects) {
+            if (window.dailyScanMyProjects && !(only && !only.some(function (n) { return n !== openName(); }))) {
                 var r = await window.dailyScanMyProjects('planner:status', function (ctx) {
                     return statusEntry(ctx.project, ctx.rows, ctx.ci, ctx.meta, ctx.members3, ctx.entry);
-                }, function (st) { if (gen === S.gen) S.teamProgress = st.total ? st.done + ' / ' + st.total : ''; }, { onlyMyProjects: false });
+                }, function (st) { if (gen === S.gen) S.teamProgress = st.total ? st.done + ' / ' + st.total : ''; }, only ? { onlyMyProjects: false, only: only } : { onlyMyProjects: false });
                 (r.results || []).forEach(function (x) { if (x && x.project && !list.some(function (y) { return y.project === x.project; })) list.push(x); });
                 if ((r.errs || []).length) S.teamErr = T('못 읽은 프로젝트 ' + r.errs.length + '건: ', r.errs.length + ' project(s) unreadable: ') + r.errs[0];
             }
@@ -1012,7 +1018,7 @@
         return {
             projects: (S.team || []).filter(function (p) { return inScope(p.project) && (!names || p.owners.some(function (o) { return names[o]; })); }),
             cards: S.cards || [], who: S.who, ready: S.team !== null && S.team !== undefined, progress: S.teamProgress || '', err: S.teamErr || '',
-            group: _pjGroup, person: _pjWho ? pjWhoLabel() : '', range: range, isWeek: isWeek, repaint: paint,
+            group: _pjGroup, openOnly: curScope().mode === 'open', openCount: openSheetNames().length, person: _pjWho ? pjWhoLabel() : '', range: range, isWeek: isWeek, repaint: paint,
             go: function (x) {
                 if (x.kind === 'card') { if (window.wbOpenBundle) window.wbOpenBundle(x.cardId, S.who || undefined); return; }
                 if (x.kind === 'note') return openNote(x);

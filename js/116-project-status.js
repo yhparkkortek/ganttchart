@@ -21,7 +21,6 @@
         recentDays: 30,                   // '주의'·결정·지연은 마감이 이 안(과 앞으로)인 것만 — 오래 쌓인 것은 '이전 N'
         aiFacts: 10,                      // AI 에 주는 프로젝트당 사실 수
         aiKey: 'gantt_pstatus_ai_v1',
-        modeKey: 'gantt_pj_mode_v1',      // 일정 막대(기본) / 카드
         foldKey: 'gantt_pj_fold_v1',      // 접어 둔 묶음
         axisKey: 'gantt_pj_axis_v1',      // 막대 눈금: 프로젝트마다 전체 일정(기본) / 같은 날짜축
         minSpanDays: 14, zoomStep: 1.5,   // 가장 크게 확대한 폭 · 단추 한 번의 배율
@@ -266,7 +265,7 @@
     }
     function column(l, project) {
         var all = !!_more[project + '|' + l.k], over = l.list.length - P.top;
-        return '<div class="pj-col"><div class="pj-col-h">' + (_mode === 'bar' ? '<span class="pj-dot pj-l-' + l.k + '"></span>' : '') + esc(l.t) + ' <b>' + l.list.length + '</b></div>'
+        return '<div class="pj-col"><div class="pj-col-h"><span class="pj-dot pj-l-' + l.k + '"></span>' + esc(l.t) + ' <b>' + l.list.length + '</b></div>'
             + (l.list.length ? l.list.slice(0, all ? l.list.length : P.top).map(function (x, n) { return itemRow(x, project, l.k, n); }).join('')
                 + (over > 0 ? '<button type="button" class="pj-more" onclick="window._pjMore(' + target({ more: project + '|' + l.k }) + ')">' + esc(all ? T('접기', 'Fold') : T('외 ' + over + '건', '+' + over)) + '</button>' : '')
                 : '<div class="pj-more">' + esc(l.empty) + '</div>')
@@ -295,12 +294,7 @@
         return h + '</section>';
     }
     // ── 일정 막대 — 프로젝트 한 줄(2026-12-15 사용자 "전체 상황을 간트 비슷하게 직관적으로"). AI 0회, 간트 0레벨 단계 날짜로 ──
-    var _mode = (function () { try { return localStorage.getItem(P.modeKey) === 'card' ? 'card' : 'bar'; } catch (e) { return 'bar'; } })();
-    window._pjMode = function (m) {
-        _mode = m === 'card' ? 'card' : 'bar';
-        try { localStorage.setItem(P.modeKey, _mode); } catch (e) { /* 기억만 못 한다 */ }
-        if (_ctx) _ctx.repaint();
-    };
+    //    ('카드' 보기 전환은 같은 날 사용자 결정으로 삭제 — 줄을 펼치면 같은 카드가 나온다)
     // 🔭 [2026-12-15 사용자 "전체 일정 대비 어디까지 와 있는지 + 확대·축소·좌우로 끌기"]
     //    기본은 프로젝트마다 제 전체 일정이 막대 폭에 꽉 찬다(실측 2021~2029 로 기간이 제각각이라 한 축에 놓으면 눌린다). `같은 날짜축` 으로 바꿀 수 있다
     var _axis = (function () { try { return localStorage.getItem(P.axisKey) === 'common' ? 'common' : 'own'; } catch (e) { return 'own'; } })();
@@ -420,7 +414,7 @@
     /** 막대만 다시 그린다(확대·끌기 동안 표 전체를 다시 만들지 않게) */
     function draw() {
         _raf = 0;
-        var page = pageEl(); if (!page || _mode !== 'bar') return;
+        var page = pageEl(); if (!page) return;
         [].forEach.call(page.querySelectorAll('.pj-tl-track'), function (el) {
             var W = el.clientWidth || 700, v = _vmap[el.getAttribute('data-pj')];
             if (v) { el.style.height = trackH(v) + 'px'; el.innerHTML = trackHtml(v, W); return; }
@@ -468,14 +462,15 @@
     window._pjMore = function (i) { var x = _t[i]; if (!x || !_ctx) return; if (_more[x.more]) delete _more[x.more]; else _more[x.more] = true; _ctx.repaint(); };
 
     // ── 끌기·휠 — 화면이 다시 그려져도 살아 있게 문서에서 받는다 ────────
-    var _drag = null, _noClick = 0;
+    var _drag = null, _dragged = false;
     function trackAt(e) {
         var el = e.target && e.target.closest ? e.target.closest('#planner-board-page .pj-tl-track') : null; if (!el) return null;
         var v = _vmap[el.getAttribute('data-pj')] || (_axis === 'common' ? anyView() : null);
         return v && (_axis === 'common' || span(v)) ? { el: el, v: v } : null;
     }
-    function endDrag() { if (_drag && _drag.on) _noClick = Date.now() + 80; _drag = null; document.documentElement.classList.remove('pj-dragging'); }
+    function endDrag() { _drag = null; document.documentElement.classList.remove('pj-dragging'); }
     document.addEventListener('pointerdown', function (e) {
+        _dragged = false;
         var t = e.button === 0 ? trackAt(e) : null; if (!t) return;
         _drag = { v: t.v, x: e.clientX, w: winOf(t.v), W: t.el.clientWidth || 700, on: false };
     });
@@ -484,7 +479,7 @@
         if (!(e.buttons & 1)) return endDrag();
         var dx = e.clientX - _drag.x;
         if (!_drag.on && Math.abs(dx) < P.dragPx) return;
-        if (!_drag.on) { _drag.on = true; document.documentElement.classList.add('pj-dragging'); }
+        if (!_drag.on) { _drag.on = _dragged = true; document.documentElement.classList.add('pj-dragging'); }
         var dt = dx / _drag.W * (_drag.w.to - _drag.w.from);
         setWin(_drag.v, _drag.w.from - dt, _drag.w.to - dt); drawSoon();
     });
@@ -492,8 +487,9 @@
     document.addEventListener('pointercancel', endDrag);
     document.addEventListener('click', function (e) {
         if (!e.target || !e.target.closest || !e.target.closest('#planner-board-page')) return;
-        if (Date.now() < _noClick) { _noClick = 0; e.stopPropagation(); e.preventDefault(); return; }   // 끌고 놓은 것은 누르기가 아니다
-        if (!e.target.closest('.pj-tl-mk')) return;
+        if (_dragged) { _dragged = false; e.stopPropagation(); e.preventDefault(); return; }   // 끌고 놓은 것은 누르기가 아니다
+        // ✋ [2026-12-15 사용자 "좌우로 이동하면 카드가 접히고 펼쳐짐"] 막대는 끌기 전용 — 펼치고 접는 것은 이름·오른쪽 칸(단계 날짜가 없는 줄은 끌 게 없으니 그대로)
+        if (!e.target.closest('.pj-tl-mk')) { if (trackAt(e)) e.stopPropagation(); return; }
         e.stopPropagation(); showItem(hotOf(e.target));
     }, true);
     // 🖱 [2026-12-15 사용자 "마우스 스크롤 하면 막대 확대 축소"] 막대 위 휠 = 확대·축소. 화면을 스크롤하던 중에 막대를 지나가면 계속 스크롤.
@@ -540,8 +536,7 @@
         }).join('') + '</span>';
     }
     function tools() {
-        if (_mode !== 'bar') return '';
-        return '<span class="pj-zoom"><span class="pj-sub">' + esc(T('막대 위에서 휠 확대·축소 · 끌어서 이동', 'Wheel to zoom · drag to move')) + '</span>' + [['out', '－', T('축소', 'Zoom out')], ['in', '＋', T('확대', 'Zoom in')], ['all', T('전체 일정', 'Whole'), T('확대·이동을 풀고 전체 일정으로', 'Reset to whole schedule')], ['today', T('오늘로', 'Today'), T('지금 배율 그대로 오늘을 가운데로', 'Center on today')]].map(function (b) {
+        return '<span class="pj-zoom"><span class="pj-sub">' + esc(T('막대 위에서 휠 확대·축소 · 끌어서 이동, 이름을 누르면 자세히', 'Wheel to zoom · drag to move · click a name for details')) + '</span>' + [['out', '－', T('축소', 'Zoom out')], ['in', '＋', T('확대', 'Zoom in')], ['all', T('전체 일정', 'Whole'), T('확대·이동을 풀고 전체 일정으로', 'Reset to whole schedule')], ['today', T('오늘로', 'Today'), T('지금 배율 그대로 오늘을 가운데로', 'Center on today')]].map(function (b) {
             return '<button type="button" data-zoom="' + b[0] + '" onclick="window._pjZoom(\'' + b[0] + '\')" title="' + esc(b[2]) + '">' + esc(b[1]) + '</button>';
         }).join('') + '</span>'
             + toggle('pj-axis', _axis, '_pjAxis', [['own', T('프로젝트별', 'Own span'), T('막대마다 그 프로젝트의 전체 일정이 꽉 차게', 'Each bar fits its own schedule')], ['common', T('같은 날짜축', 'Same dates'), T('모든 프로젝트를 같은 날짜 눈금에', 'All projects on one date axis')]]);
@@ -575,18 +570,14 @@
         var count = function (l) { return list.filter(function (v) { return v.lamp === l; }).length; };
         var bar = '<div class="pj-bar">'
             + ['red', 'yellow', 'green', 'none'].map(function (l) { return '<span class="pj-sum pj-' + l + '"><span class="pj-lamp"></span>' + esc(T(LAMP[l][0], LAMP[l][1])) + ' <b>' + count(l) + '</b></span>'; }).join('')
-            + '<span class="pj-right">' + tools() + toggle('pj-mode', _mode, '_pjMode', [['bar', T('일정 막대', 'Timeline')], ['card', T('카드', 'Cards')]]) + '</span>'
+            + '<span class="pj-right">' + tools() + '</span>'
             + '</div>'
-            + '<div class="pj-note">' + esc(T('우리 팀 진행 중 프로젝트' + (ctx.person ? ' 중 ' + ctx.person + ' 참여' : ' 전부') + ' ' + list.length + '개. 결정·지연은 마감이 최근 ' + P.recentDays + '일 안(과 앞으로)인 것, 메일·노트는 ' + md(win.from) + '~' + md(win.to) + ' 것, 이슈 카드는 내 것만.', list.length + ' team projects. Mail/notes: ' + md(win.from) + '~' + md(win.to)))
-            + (_notes.busy ? ' · ' + esc(T('팀 노트 읽는 중…', 'reading notes…')) : '') + (_notes.err ? ' · ⚠️ ' + esc(T('노트를 못 읽음: ', 'notes: ') + _notes.err) : '') + '</div>';
+            + (_notes.busy || _notes.err ? '<div class="pj-note">' + (_notes.busy ? esc(T('팀 노트 읽는 중…', 'Reading notes…')) : '⚠️ ' + esc(T('노트를 못 읽음: ', 'Notes: ') + _notes.err)) + '</div>' : '');
         var body = !ctx.ready ? '<div class="pb-empty">' + esc(T('프로젝트를 읽는 중…', 'Loading…') + (ctx.progress ? ' ' + ctx.progress : '')) + '</div>'
-            : !list.length ? '<div class="pb-empty">' + esc(T('보여 줄 프로젝트가 없습니다.', 'No projects.')) + '</div>'
-            : _mode === 'bar' ? timeline(list, ai, ctx.group)
-            : grouped(list, ctx.group).map(function (g) {
-                return groupHead(g, ctx.group) + (folded(g, ctx.group) ? '' : '<div class="pj-grid">' + g.list.map(function (v) { return card(v, list.indexOf(v), ai, ctx.group); }).join('') + '</div>');
-            }).join('');
+            : !list.length ? '<div class="pb-empty">' + esc(ctx.openOnly ? (ctx.openCount ? T('열린 프로젝트 중 ' + (ctx.person || '') + ' 담당이 없습니다. 위에서 사람을 전체로 하거나 모든 프로젝트를 고르세요.', 'None of the open projects match. Choose All people or All projects above.') : T('열려 있는 프로젝트가 없습니다. 위에서 모든 프로젝트를 고르세요.', 'No open project. Choose All projects above.')) : T('보여 줄 프로젝트가 없습니다.', 'No projects.')) + '</div>'
+            : timeline(list, ai, ctx.group);
         page.innerHTML = (ctx.err ? '<div class="pb-err">⚠️ ' + esc(ctx.err) + '</div>' : '') + bar + body;
-        if (_mode === 'bar') { draw(); watchSize(page); }
+        draw(); watchSize(page);
         page.scrollTop = top;
     }
 

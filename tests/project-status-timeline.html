@@ -15,7 +15,7 @@ f.onload = async function () {
   await sleep(1200);
   var W = f.contentWindow, D = f.contentDocument;
   try {
-    ['gantt_pj_mode_v1', 'gantt_pj_axis_v1', 'gantt_pj_fold_v1', 'gantt_pj_group_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
+    ['gantt_pj_axis_v1', 'gantt_pj_fold_v1', 'gantt_pj_group_v1'].forEach(function (k) { W.localStorage.removeItem(k); });
     W.requestAnimationFrame = function (cb) { return W.setTimeout(cb, 16); };   // 헤드리스 가상 시계에선 프레임이 안 오는 때가 있다(앱 코드는 그대로)
     W.dailyLoadMonth = async function () { return {}; };
     var css = D.createElement('style'); css.textContent = '#app-user-gate { display: none !important; }'; D.head.appendChild(css);
@@ -82,6 +82,7 @@ f.onload = async function () {
     chk(todayX('LNW_ALPHA_27.0') != null && !/NaN/.test(a.innerHTML), '끝까지 확대해도 멀쩡');
     D.querySelector('[data-zoom="all"]').click(); await sleep(100);
     chk(Math.abs(todayX('LNW_ALPHA_27.0') - x0) < 1 && Math.abs(R(a.querySelector('.pj-tl-bar')).width - bw) < 1, '전체 일정 = 처음 모습으로');
+    W.__pjRepaint = ctx.repaint;
     if (SHOT === 'own') { document.getElementById('out').style.display = 'none'; return; }
 
     // 펼치면 항목 점
