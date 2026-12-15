@@ -393,7 +393,14 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
             lastErr._quotaKind = 'day';
             continue;
         }
-        const _big = window._aiPromptTooLargeFor(providerKey, model, (prompt || '').length);
+        let _big = window._aiPromptTooLargeFor(providerKey, model, (prompt || '').length);
+        let promptUse = prompt;
+        if (_big && window.AI_COMPACT_POLICY.enabled && opts.compact !== false && localStorage.getItem('gantt_ai_compact_off') !== '1') {
+            const lq = window._qaLoopQuestion && (Date.now() - (window._qaLoopQuestion.at || 0) < 180000) ? window._qaLoopQuestion.q : '';
+            const target = Math.floor(_big.cap * window.AI_COMPACT_POLICY.budget * (_big.cpt || 1.8));
+            const small = window._aiCompactPrompt(prompt, target, opts.question || lq);
+            if (small.length <= target * 1.05) { console.warn('[AI 요청 줄이기] ' + providerKey + ':' + model + ' ' + (prompt || '').length + '자 → ' + small.length + '자'); promptUse = small; _big = null; }
+        }
         if (_big) {
             lastErr = new Error(window._t(`${model}: 요청이 너무 큼(예상 ${_big.est.toLocaleString()} 토큰 > 요청당 한도 ${_big.cap.toLocaleString()}) — 호출 없이 건너뜀`, `${model}: request too large (est. ${_big.est.toLocaleString()} tokens > per-request cap ${_big.cap.toLocaleString()}) — skipped without calling`));
             continue;
@@ -407,7 +414,7 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                 const res = await fetch(GAS_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain' },
-                    body: JSON.stringify({ userApiKey: apiKey, prompt, provider: providerKey, model, imageParts: opts.imageParts || null, search: !!opts.webSearch })
+                    body: JSON.stringify({ userApiKey: apiKey, prompt: promptUse, provider: providerKey, model, imageParts: opts.imageParts || null, search: !!opts.webSearch })
                 });
                 const data = await res.json();
                 if (data.status !== 'success') throw new Error(data.message || '구글 서버 응답 오류');
@@ -684,7 +691,39 @@ window._aiPromptTooLargeFor = function(providerKey, model, promptLen) {
     const lim = window._aiUsageLoad().limits[providerKey + ':' + model];
     if (!lim || !lim.tpm || !lim.charsPerToken) return null;
     const est = Math.round(promptLen / lim.charsPerToken);
-    return est > lim.tpm * 0.95 ? { est: est, cap: lim.tpm } : null;
+    return est > lim.tpm * 0.95 ? { est: est, cap: lim.tpm, cpt: lim.charsPerToken } : null;
+};
+// ✂️ [2026-12-15 사용자 요청 "그록용 작은 문답 프롬프트"] 요청당 토큰 상한이 작은 제공사(Groq 무료 8,000)에 맞게 프롬프트를 줄인다.
+//    건너뛰던 것을 줄여서 보낸다 — 앞(역할·지시)과 끝(질문)은 남기고, 가운데 자료·규칙은 질문 낱말과 겹치는 줄만 원래 순서대로.
+//    수치는 데이터(AI_COMPACT_POLICY). 질문은 opts.question → 방금 문답 질문(_qaLoopQuestion) → 프롬프트 끝부분 순서로 얻는다.
+window.AI_COMPACT_POLICY = window.AI_COMPACT_POLICY || { budget: 0.7, head: 0.22, tail: 0.18, minScore: 1, enabled: true };
+window._aiCompactPrompt = function(prompt, maxChars, qHint) {
+    const P = window.AI_COMPACT_POLICY;
+    prompt = String(prompt || '');
+    if (prompt.length <= maxChars) return prompt;
+    const note = '※ (요청 크기 한도 때문에 자료는 질문과 관련된 줄만 남겼습니다 — 자료에 없는 것은 "앱 자료에서 확인 못 함" 이라고 답하고 지어내지 마라)\n';
+    const lines = prompt.split('\n');
+    const headMax = Math.floor(maxChars * P.head), tailMax = Math.floor(maxChars * P.tail);
+    let hi = 0, hLen = 0; while (hi < lines.length && hLen + lines[hi].length + 1 <= headMax) { hLen += lines[hi].length + 1; hi++; }
+    let ti = lines.length, tLen = 0; while (ti > hi && tLen + lines[ti - 1].length + 1 <= tailMax) { ti--; tLen += lines[ti].length + 1; }
+    const hint = String(qHint || lines.slice(ti).join(' ')).toLowerCase();
+    const STOP = /^(그리고|하지만|있어|있나|알려|알려줘|보여|보여줘|해줘|정리|요약|뭐야|어떻게|이번|지난|다음|프로젝트|업무|관련|내용|확인|질문|답|the|and|for|with|what|this)$/;
+    const kws = []; (hint.match(/[가-힣]{2,}|[a-z][a-z0-9._-]{1,}|\d{2,}/g) || []).forEach(function(w) { w = w.replace(/(은|는|이|가|을|를|의|에|에서|로|으로|과|와|도|만|중)$/, ''); if (w.length >= 2 && !STOP.test(w) && kws.indexOf(w) < 0) kws.push(w); });
+    const budget = maxChars - hLen - tLen - note.length - 40;
+    const mid = [];
+    for (let i = hi; i < ti; i++) {
+        const l = lines[i], ll = l.toLowerCase();
+        let sc = 0; kws.forEach(function(k) { if (ll.indexOf(k) >= 0) sc++; });
+        if (sc >= P.minScore) mid.push({ i: i, sc: sc, len: l.length + 1 });
+    }
+    mid.sort(function(a, b) { return (b.sc - a.sc) || (a.len - b.len); });
+    const keep = {}; let used = 0;
+    for (let k = 0; k < mid.length; k++) { const m = mid[k], ln = Math.min(m.len, 600); if (used + ln > budget) continue; keep[m.i] = 1; used += ln; }
+    const out = [note].concat(lines.slice(0, hi));
+    let skipped = 0;
+    for (let i = hi; i < ti; i++) { if (keep[i]) { if (skipped) { out.push('…'); skipped = 0; } out.push(lines[i].length > 600 ? lines[i].slice(0, 600) + '…' : lines[i]); } else skipped++; }
+    if (skipped) out.push('…');
+    return out.concat(lines.slice(ti)).join('\n');
 };
 /** 할당량 오류 → 'day' | 'minute' | 'unknown' (위 판정 원칙 참고). 관측된 한도는 원장(limits)에 학습 저장. */
 window._aiClassifyQuotaError = function(providerKey, model, msg) {
