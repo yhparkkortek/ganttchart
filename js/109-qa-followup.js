@@ -3980,9 +3980,9 @@
         if (!/#G|[A-Z]{3,}-\d/.test(q)) {
             var iss9 = /이슈|jira|지라/i.test(q);
             if (/^(가리킬 앞 줄 없음)$/.test(q)) return '_qaNoRow';
-            if (projIn(q) && /다음\s*(단계|마일스톤)\s*(전|까지|들어가기\s*전|시작\s*전)/.test(q) && !iss9 && !/#G|메일/.test(q)) return '_qaBeforeNext';
-            if (projIn(q) && /다음\s*(단계|마일스톤)/.test(q) && /(언제|뭐|무엇|알려|보여|며칠)/.test(q) && !iss9 && !/전에|까지|남은\s*업무|#G|메일/.test(q)) return '_qaNextStage';
-            if (projIn(q) && iss9 && /(최근|최신|마지막|새로)/.test(q) && !namesIn(q).length && !/#G|[A-Z]{3,}-\d|닫힌|해결|끝난|많|비슷|작년|카드|왜|대책|원인/.test(q)) return '_qaProjLatest';
+            if (projIn(q) && /다음\s*단계\s*(전|까지|들어가기\s*전|시작\s*전)/.test(q) && !iss9 && !/며칠|몇|남은|#G|메일/.test(q)) return '_qaBeforeNext';
+            if (projIn(q) && /다음\s*단계/.test(q) && /(언제|뭐|무엇|알려|보여|며칠)/.test(q) && !iss9 && !/전에|까지|남은\s*업무|프로젝트들|누구|#G|메일/.test(q)) return '_qaNextStage';
+            if (projIn(q) && iss9 && /(최근|최신|마지막|새로)/.test(q) && /\d\s*(개|건)|하나|최신|등록된/.test(q) && !namesIn(q).length && !/누구|어때|상태|달|#G|[A-Z]{3,}-\d|닫힌|해결|끝난|많|비슷|작년|카드|왜|대책|원인/.test(q)) return '_qaProjLatest';
             if (namesIn(q).length === 1 && /막힌|막혀|막힘/.test(q) && !iss9 && !/#G|노트|일일|보고|카드|(이번|지난)\s*(주|달)|간트|업무/.test(q)) return '_qaPersonBlocked';
             if (projIn(q) && /막힌|막힘|막혀/.test(q) && /(누가|누구)/.test(q) && !/#G|카드/.test(q)) return '_qaWhoUnblock';
             if (/^작년\s*(이맘때|같은\s*(때|기간))\S*\s*(비교|대비)/.test(q)) return '_qaNoCompare';
@@ -3990,16 +3990,16 @@
             if (/같은\s*(부품|자재|스펙|내역)/.test(q) && /(공급사|공급업체|제조사|업체|메이커)/.test(q) && /(다른|다르|달라)/.test(q)) return '_qaSameSpecMaker';
             if (/(메일|첨부|자료)/.test(q) && /(빠뜨|누락|빼먹|깜빡|다시\s*보낸|재송부|재전송)/.test(q) && !/#G|써\s*줘|초안|보내\s*줘/.test(q) && !iss9) return '_qaResent';
             if (/(시험|테스트|신뢰성)/.test(q) && /(합격|통과|붙은)/.test(q) && /(불합격|떨어|실패|탈락|못\s*한)/.test(q) && !/#G/.test(q)) return '_qaTestSplit';
-            if (/프로젝트/.test(q) && /(새로|새롭게|신규|추가된|새)\s*(생긴|생겼|시작|들어온|추가|등록된|프로젝트|프로젝트)/.test(q) && !/만들|등록해|열어|메일|이슈|담당|PM/i.test(q) && q.length < 40) return '_qaNewProj';
+            if (/프로젝트/.test(q) && /(새로|새롭게|신규|추가된|새)\s*(생긴|생겼|시작|들어온|추가|등록된|프로젝트|프로젝트)/.test(q) && !/만들|등록해|열어|메일|이슈|담당|PM|업무|문의|많은/i.test(q) && q.length < 40) return '_qaNewProj';
             if (/(내가|나|제가)\s/.test(q) && /(답장|답|회신)/.test(q) && /(늦|오래|느린|느리)/.test(q) && !/#G|써\s*줘|기다/.test(q)) return '_qaMySlow';
             if (/고객/.test(q) && /(피드백|요청|의견|지적)/.test(q) && /(반영|처리|적용|대응)\S*\s*(안|못)|(안|못)\s*(반영|처리|적용|대응)|미반영/.test(q) && !/#G/.test(q)) return '_qaCustChange';
             if (/누가\s*(하고|맡고|맡아|처리하고|보고|진행하고|챙기고)/.test(q) && !iss9 && !/#G|\d{6}|프로젝트|결재|지금\s*뭐/.test(q)) return '_qaWhoDoing';
-            if (/\S\s*(온|들어온)\s*(거|것)\s*(있|없)/.test(q) && askWords(q).length && !iss9 && !namesIn(q).length && !/(메일|오늘|어제|이번|지난|아침|밤|고객|회의록|결재|#G)/.test(q)) return '_qaAnyTopic';
+            if (/\S\s+(온|들어온)\s*(거|것)\s*(있|없)/.test(q) && !/(공지|게시)/.test(q) && askWords(q).length && !iss9 && !namesIn(q).length && !/(메일|오늘|어제|이번|지난|아침|밤|고객|회의록|결재|#G)/.test(q)) return '_qaAnyTopic';
             if (projIn(q) && /왜/.test(q) && /(깨졌|깨진|부서졌|떨어졌|망가졌|안\s*됐|안\s*된|안\s*돼|꺼졌|나갔대)/.test(q) && !iss9 && !/#G|메일|\d{6}/.test(q)) return '_qaWhyAbout';
             if (/언제\s*(쯤\s*)?(끝나|나와|나오|돼|되나|되지|마무리|완료)/.test(q) && !iss9 && !/(양산|단계|프로젝트\s*(가|는)?\s*언제|#G|메일|결재|휴가|출장|회의|BOM|이번|다음|일정|마일스톤|샘플\s*언제)/.test(q) && askWords(q).length >= (projIn(q) ? 1 : 2)) return '_qaWhenTopic';
             if (namesIn(q).length === 1 && /(어디\s*(야|있|계시|갔|임)|자리에\s*있|출근\s*(했|함))/.test(q) && !/#G|메일|파일|자료|프로젝트/.test(q)) return '_qaWhereIs';
             if (/(누구한테|누구에게|누구보고)\s*(부탁|요청|시켰|시키|했|말했|맡겼|보냈)/.test(q) && !/#G|써\s*줘|물어/.test(q) && !iss9) return '_qaAskedWhom';
-            if (doneKind(q) && /(나|어|니|지|까|대|음|남|었|됨)\s*[?？]?$/.test(q) && !iss9 && !namesIn(q).length && !/(왜|몇|언제|누가|누구|뭐|무슨|어디|얼마|답|회신|결재|노트|일일|메일|프로젝트|#G|\d{6}|지난|이번|오늘|어제|단계|양산)/.test(q)) return '_qaDoneYet';
+            if (doneKind(q) && /(나|어|니|지|까|대|음|남|었|됨)\s*[?？]?$/.test(q) && !iss9 && !namesIn(q).length && !/(왜|몇|언제|누가|누구|뭐|무슨|어디|얼마|어떻게|문제|신뢰성|답|회신|결재|노트|일일|메일|프로젝트|#G|\d{6}|지난|이번|오늘|어제|단계|양산)/.test(q)) return '_qaDoneYet';
             if (projIn(q) && /번호|뭐야|알려|몇/.test(q) && window.QA_REF_NO.some(function (x) { return x[1].test(q); }) && !/#G|수량|몇\s*(대|개|건)|언제|써\s*줘|프로젝트\s*코드/.test(q)) return '_qaRefNo';
             if (/(이메일|메일)\s*주소|연락처/.test(q) && (custIn(q) || /\blnw\b/i.test(q)) && !namesIn(q).length && !/우리\s*팀|업체|공급/.test(q)) return '_qaCustContacts';
             if (/첨부|파일/.test(q) && /(큰|용량|대용량|무거운)/.test(q) && /메일|온|받은/.test(q) && !/#G|보내|써\s*줘/.test(q)) return '_qaBigFiles';
