@@ -1904,6 +1904,7 @@
             var n0 = (window._ganttQaHistory || []).length;
             var sentQ = inp ? inp.value.trim() : '', shownQ = window._qaFuOrigQ; window._qaFuOrigQ = null;
             var ret = await orig.apply(this, arguments);
+            try { await quotaFallback(n0, shownQ || sentQ); } catch (eQ) { /* 원래 오류 글 그대로 */ }
             if (window._qaFuNote) {   // 꼬리 질문을 어떻게 풀었는지 답 끝에 한 줄(예: 사람이 여럿이라 총괄로 봤다)
                 var HN2 = window._ganttQaHistory || [], la = HN2[HN2.length - 1];
                 // 🔁 '반복' 을 물었으면 표의 업무 이름(— ⚠️ 앞)으로 묶어 2번 이상 나온 것을 덧붙인다(AI 0회)
@@ -1935,6 +1936,15 @@
         // 앞서 감싼 함수의 표식은 그대로(다른 감싸기가 다시 감싸지 않게)
         Object.keys(orig).forEach(function (k) { if (k !== '_fuWrapped') { try { w[k] = orig[k]; } catch (e) { /* 무시 */ } } });
         window.sendGanttQaMessage = w;
+    }
+    // 🪫 [2026-12-16 실측] AI 무료 한도가 떨어지면 사용량 표까지 든 긴 오류만 나왔다 — 그 질문을 앱 자료 찾기(AI 0회)로 대신 답한다
+    async function quotaFallback(n0, q) {
+        var H = window._ganttQaHistory || [], m = null; for (var i = H.length - 1; i >= n0; i--) if (H[i] && H[i].role !== 'user' && /^⚠️/.test(String(H[i].text || '')) && /무료 한도|쿨다운 중|free quota|in cooldown/i.test(H[i].text)) { m = H[i]; break; }
+        if (!m || !window._qaAppSearchTool) return; var until = Object.keys(window._aiProviderCooldownUntil || {}).map(function (k) { return window._aiProviderCooldownUntil[k]; }).filter(function (t) { return t > Date.now(); }).sort()[0], d = until ? new Date(until) : null;
+        var r = null; try { r = await window._qaAppSearchTool({ q: q }); } catch (e) { r = null; }
+        var body = r && r.count ? String(r.summary || '').split('\n').filter(function (l) { return !/^(ℹ️|⚠️ 질문)/.test(l.trim()); }).join('\n').trim() : '';
+        m.text = '🪫 **지금은 AI 를 쓸 수 없습니다** — 무료 한도를 다 썼습니다' + (d ? '(' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' 이후 다시 됩니다)' : '') + '. 급하면 설정에서 다른 AI 제공사로 바꿀 수 있습니다.' + (body ? '\n\n질문과 말이 겹치는 앱 자료를 그대로 찾았습니다. 정리된 답은 아닙니다.\n\n' + body : '\n\n앱 자료에서도 겹치는 글을 찾지 못했습니다.') + '\n\nAI 없이 되는 질문은 그대로 됩니다 — 예: "이번 주 마감 업무", "막힌 프로젝트", "공급사에 요청한 업무", "내 상황판".';
+        if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e2) { /* 화면 없음 */ } }
     }
     // 다른 파일들이 load 뒤 1.5초 안팎에 감싼다 — 그 뒤에 가장 바깥에서 감싸고, 누가 다시 덮으면 한 번 더(1분까지)
     var tries = 0;
@@ -2169,7 +2179,7 @@
         });
         return out.length ? out.join('\n\n---\n\n') + '\n\n재료비(M.C)에 적힌 견적·예상 금액이고, 실제로 지출한 금액은 앱에 없습니다.\n\n_(재료비(M.C) 표 그대로 — AI 호출 0회)_' : null;
     };
-    function week(q) { var t0 = t00(), dw = (new Date().getDay() + 6) % 7, n = new Date(); if (/오늘/.test(q)) return [t0, t0 + DAY - 1, '오늘']; if (/내일/.test(q)) return [t0 + DAY, t0 + 2 * DAY - 1, '내일']; if (/이번\s*달/.test(q)) return [+new Date(n.getFullYear(), n.getMonth(), 1), +new Date(n.getFullYear(), n.getMonth() + 1, 1) - 1, '이번 달']; if (/다음\s*달/.test(q)) return [+new Date(n.getFullYear(), n.getMonth() + 1, 1), +new Date(n.getFullYear(), n.getMonth() + 2, 1) - 1, '다음 달']; var o = /다음\s*주/.test(q) ? 7 : 0; return [t0 + (o - dw) * DAY, t0 + (o - dw + 7) * DAY - 1, o ? '다음 주' : '이번 주']; }
+    function week(q) { var t0 = t00(), dw = (new Date().getDay() + 6) % 7, n = new Date(); if (/오늘/.test(q)) return [t0, t0 + DAY - 1, '오늘']; if (/내일/.test(q)) return [t0 + DAY, t0 + 2 * DAY - 1, '내일']; if (/이번\s*달/.test(q)) return [+new Date(n.getFullYear(), n.getMonth(), 1), +new Date(n.getFullYear(), n.getMonth() + 1, 1) - 1, '이번 달']; if (/다음\s*달/.test(q)) return [+new Date(n.getFullYear(), n.getMonth() + 1, 1), +new Date(n.getFullYear(), n.getMonth() + 2, 1) - 1, '다음 달']; var o = /다음\s*주/.test(q) ? 7 : /(지난|저번)\s*주/.test(q) ? -7 : 0; return [t0 + (o - dw) * DAY, t0 + (o - dw + 7) * DAY - 1, o > 0 ? '다음 주' : o ? '지난주' : '이번 주']; }
     // 📦 기간 안에 나가는(출고·납품) 프로젝트
     window._qaShipNext = async function (q) {
         var w = week(q), a = w[0], b = w[1], MS = /(DELIVERY|EX-?\s*WORK|\bETD\b|\bETA\b|SHIP)/i, KO = /(샘플|시제품|제품|sample|proto).{0,12}(출고|발송|납품|선적)|출고\s*(예정|일)/i;
@@ -2539,7 +2549,7 @@
     // ⚖️ 한 프로젝트 안 모델끼리 무엇이 다른가 — 고객 사양 + 주요자재, 값이 없으면 없다고
     window._qaUnitDiff = async function (q) {
         var d = await views(), g = await window._qaSourcesFor(q); if (!d || !g) return null; var ns = await projNames(q, d.V), S1 = (g.srcs || []).filter(function (s) { return ns.indexOf(bare(s.file)) >= 0; }); if (S1.length !== 1) return null;
-        var s = S1[0], td = (s.open ? window.tabData : s.td) || {}, M = (td.projectModels || []).filter(function (m) { return m && m.unitId; }).slice(0, 5); if (M.length < 2) return null;
+        var s = S1[0], td = (s.open ? window.tabData : s.td) || {}, M = (td.projectModels || []).filter(function (m) { return m && m.unitId; }).slice(0, 5); if (M.length < 2) return '⚖️ **' + bare(s.file) + '** 에는 모델이 ' + (M.length ? '하나(' + M[0].unitId + ')뿐이라' : '등록돼 있지 않아') + ' 서로 비교할 것이 없습니다. 프로젝트 개요의 모델 카드에서 모델을 더하면 비교됩니다.';
         var bl = function (x) { x = cut(x, 60); return /^[-–\s]*$|^X{3,}$/i.test(x) ? '' : x; }, rows = [], R = {}, filled = M.map(function () { return 0; }), add = function (k, i, v) { v = bl(v); if (!v) return; if (!R[k]) { R[k] = M.map(function () { return ''; }); rows.push(k); } if (!R[k][i]) { R[k][i] = v; filled[i]++; } };
         M.forEach(function (m, i) { add('KTK PN', i, m.KTKPN); add('KTK 모델명', i, m['KTK모델명']); add('고객 모델명', i, m['고객모델명']); });
         M.forEach(function (m, i) { var lt = ''; ((td.briefSpecByUnit || {})[m.unitId] || []).forEach(function (r) { if (!r) return; var ty = String(r.type || '').trim(), sb = String(r.sub || '').trim(); if (ty) lt = ty; add(sb && sb !== lt ? lt + ' ▸ ' + sb : lt, i, r.modelA); }); });
@@ -2714,7 +2724,7 @@
     /** 질문에 우리 프로젝트의 고객사 이름이 홀로 있나(색인 캐시, 동기) */
     function custIn(q) { var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], tk = (String(q).match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).map(function (x) { return x.toUpperCase(); }); return tk.some(function (t) { return t !== 'LNW' && L.some(function (e) { return String(e.customer || String(e.file_name || '').split(/[_\s]/)[0]).split('>')[0].trim().toUpperCase() === t; }); }); }
     /** 질문에 우리 프로젝트 이름(파일 이름 낱말)이 있나(색인 캐시, 동기) */
-    function projIn(q) { if (custIn(q)) return true; var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], N = L.map(function (e) { return ' ' + bare(e.file_name).toUpperCase().replace(/[_\s.]+/g, ' ') + ' '; }); return (String(q).replace(/([A-Za-z]{4,})(\d{2})(?!\d)/g, '$1$2 $1').match(/[A-Za-z][A-Za-z0-9]{2,}/g) || []).some(function (t) { return !/^(LNW|JIRA|BOM|PCB|MVD|TVD|TPR)$/i.test(t) && N.some(function (n) { return n.indexOf(' ' + t.toUpperCase() + ' ') >= 0; }); }); }
+    function projIn(q) { if (custIn(q)) return true; var D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], N = L.map(function (e) { return ' ' + bare(e.file_name).toUpperCase().replace(/[_\s.,()]+/g, ' ') + ' '; }); return (String(q).replace(/([A-Za-z]{4,})(\d{2})(?!\d)/g, '$1$2 $1').match(/[A-Za-z][A-Za-z0-9]{2,}/g) || []).some(function (t) { return !/^(LNW|JIRA|BOM|PCB|MVD|TVD|TPR)$/i.test(t) && N.some(function (n) { return n.indexOf(' ' + t.toUpperCase() + ' ') >= 0; }); }); }
     /** 꼬리 질문인데 프로젝트를 안 적었고, 앞 답에 굵게 적힌 프로젝트가 하나뿐이며 열린 것이 아니면 그 이름 */
     function lastProj(q) {
         if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(q) || q.length > 60 || /#G\d|[A-Z]{3,}-\d|\d{6}/.test(q)) return ''; var t = String((lastAnswer() || {}).text || ''), D = (window._projectIndexCache || {}).data, L = Array.isArray(D) ? D : (D && D.projects) || [], on = bare(window.currentDriveFileName), H = L.map(function (e) { return bare(e.file_name); }).filter(function (n, i, a) { return n && a.indexOf(n) === i && t.indexOf('**' + n + '**') >= 0; });
