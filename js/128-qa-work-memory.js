@@ -102,6 +102,8 @@
                 var tome = o.to.some(ours) || (my.name && (o.todo + o.core).indexOf(my.name) >= 0); if (!tome) return;
                 // 할 일에 내 이름이 있으면 나에게 온 것. 없으면 — 참고용·전체 공지·다른 사람 이름이 적힌 것은 뺀다(뺀 수는 밝힌다)
                 var named = scope === 'team' ? teamNames(my) : [my.name], hitMe = named.some(function (n) { return n && o.todo.indexOf(n) >= 0; });
+                var only = o.to.filter(isOurs).length === 1 && o.to.some(ours);      /* 우리 쪽 받는 사람이 나 하나면 '수신자' 는 나다 */
+                if (!hitMe && only && !P.fyi.test(o.todo)) hitMe = true;
                 if (!hitMe && (!o.todo || P.fyi.test(o.todo) || P.mass.test(o.todo) || /[가-힣]{2,4}\s*(책임|매니저|팀장|담당|파트장|이사|부장|과장|대리)|[A-Z][a-z]+(\s[A-Z][a-z]+)?\s*(은|는|이|가)/.test(o.todo))) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
                 if (hitMe && P.fyi.test(o.todo) && !/회신|제출|송부|검토|확인/.test(o.todo)) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
                 var b = th.filter(function (y) { return y.t > o.t && ours(y.se); }).sort(function (p, q2) { return p.t - q2.t; })[0]; out[sk].in.push(item(o, who(o.se, my, o.sn), b));
