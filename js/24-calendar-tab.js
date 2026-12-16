@@ -709,20 +709,26 @@ window.calRender = function() {
         }
         return null;
     }
-    window.calRender = function () {
-        const r = _orig.apply(this, arguments);
+    function toCurrent() {
         try {
             const st = window.calState || {};
             const sig = st.viewMode === 'week' ? 'w' + st.weekStart : 'm' + st.year + '-' + st.month;
-            if (sig === window._calScrolledSig) return r;
+            if (sig === window._calScrolledSig) return;
             const page = document.getElementById('cal-page');
             const cur = page && page.querySelector('.cal-month-current');
-            if (!cur || !cur.getClientRects().length) return r;   // 탭이 숨어 있으면 다음에 보일 때 옮긴다
+            if (!cur || !cur.getClientRects().length) return;   // 탭이 숨어 있으면 다음에 보일 때 옮긴다
             const sp = scrollParent(cur);
             if (sp) sp.scrollTop += cur.getBoundingClientRect().top - sp.getBoundingClientRect().top - 8;
             window._calScrolledSig = sig;
         } catch (e) { /* 스크롤 실패가 달력 그리기를 막지 않는다 */ }
+    }
+    window.calRender = function () {
+        const r = _orig.apply(this, arguments);
+        toCurrent();
         return r;
     };
+    // 🪟 [2026-12-16] 업무 플래너가 캘린더를 창 안으로 옮기면(js/112 bringIn) 브라우저가 스크롤을 맨 위로 되돌려
+    //    두 달 전부터 보였다 — 옮긴 쪽이 창을 띄운 뒤 이걸 불러 고른 달로 다시 데려온다.
+    window._calScrollToCurrent = function () { window._calScrolledSig = null; toCurrent(); };
     window.calRender._calScrollWrapped = true;
 })();

@@ -1434,12 +1434,13 @@
         _home = null;
     }
     function bringIn(panel) {
-        if (_home && _home.panel === panel) return;
+        if (_home && _home.panel === panel) return false;
         putBack();
         var mark = document.createComment('pv-home');
         panel.parentNode.insertBefore(mark, panel);
         document.getElementById('pv-body').appendChild(panel);
         _home = { panel: panel, mark: mark };
+        return true;
     }
     // 접혀 있으면 펼친다 — 펼친 상태에서 또 부르면 다시 접히므로(칩은 그대로 남는다) 접힌 때만
     function unfold() {
@@ -1481,9 +1482,10 @@
         main.classList.toggle('pb-split', pane);
         if (pane) {
             var panel = document.getElementById('tab-' + tab);
-            makeWin(); bringIn(panel);
+            makeWin(); var moved = bringIn(panel);
             var box = document.getElementById('pv-box'); if (box) box.dataset.view = tab;   // 창 배치 규칙(js/19)이 '지금 JIRA 목록인가' 를 본다
             if (show === true || !was) showWin(tab);
+            if (moved && tab === 'calendar' && window._calScrollToCurrent) window._calScrollToCurrent();   // 옮기면 스크롤이 풀린다 — 고른 달로
         } else {
             hideWin(); putBack();
         }

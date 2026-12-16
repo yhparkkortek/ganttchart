@@ -22,7 +22,7 @@ f.onload = async function () {
       if (!p) return 'noscroll';
       return Math.round(cur.getBoundingClientRect().top - p.getBoundingClientRect().top);
     }
-    function curTitle() { var c = D.querySelector('#cal-page .cal-month-current .cal-month-title'); return c ? c.textContent : ''; }
+    function curTitle() { var c = D.querySelector('#cal-page .cal-month-current .cal-month-title'); return c ? c.firstChild.textContent : ''; }   // 옆의 휴일 등록 단추 글은 뺀다
     var t = new Date(), todayTitle = t.getFullYear() + '년 ' + (t.getMonth() + 1) + '월';
     W.switchTab('calendar'); await sleep(500);
     var a = curTop();
@@ -42,6 +42,11 @@ f.onload = async function () {
     W.calSetViewMode('week'); await sleep(400);
     chk(Math.abs(curTop()) <= 12, '[주] 보기에서도 이번 주가 맨 위 — ' + curTitle() + ' @' + curTop());
     W.calSetViewMode('month'); await sleep(400);
+    // 🪟 [2026-12-16] 업무 플래너 창 — 다른 화면에 다녀와도 고른 달부터
+    W.switchTab('planner'); await sleep(500); W.switchTab('calendar'); await sleep(900);
+    chk(!!D.querySelector('#pv-body #cal-page') && curTitle() === todayTitle && Math.abs(curTop()) <= 12, '상황판에 다녀와도(창으로 다시 열림) 이번 달이 맨 위 — ' + curTitle() + ' @' + curTop());
+    W.switchTab('daily'); await sleep(500); W.switchTab('calendar'); await sleep(900);
+    chk(Math.abs(curTop()) <= 12, '창에서 일일 노트 → 캘린더로 바꿔도 이번 달이 맨 위 — @' + curTop());
   } catch (e) { out.push('SETUP ' + e.message); }
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');
