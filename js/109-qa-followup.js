@@ -4051,7 +4051,7 @@
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (!/#G|[A-Z]{3,}-\d/.test(q)) {
             var iss9 = /이슈|jira|지라/i.test(q);
-            if (termIn(q).length && /(뭐야|뭔가|무슨\s*뜻|뜻|약자|뭐\s*하는|무엇|뭔지|설명)/.test(q) && q.length < 34 && !projIn(q) && !/언제|누구|일정|가장|최근|메일|값|몇|얼마|\d{6}|#G|중에/.test(q)) return '_qaTerm';
+            if (termIn(q) && /(뭐야|뭔가|무슨\s*뜻|뜻|약자|뭐\s*하는|무엇|뭔지|설명)/.test(q) && q.length < 34 && !projIn(q) && !/언제|누구|일정|가장|최근|메일|값|몇|얼마|\d{6}|#G|중에/.test(q)) return '_qaTerm';
             if (projIn(q) && iss9 && /왜/.test(q) && /많/.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaWhyMany';
             if (projIn(q) && /(포장|박스|파[레렛]트|팔[레렛]트|상자)/.test(q) && /몇\s*(개|대|세트)|들어가/.test(q) && !iss9 && !/#G|언제|이슈|시험/.test(q)) return '_qaPackQty';
             if (/생일/.test(q) && !/메일|#G|등록|알람/.test(q)) return '_qaBirthday';
@@ -4549,7 +4549,7 @@
         var w = function (q) { var r = ''; var nq = String(q || '').trim(); try { nq = window._qaCtxFill(window._qaNorm(nq)); } catch (e) { nq = String(q || '').trim(); }
             if (nq && nq !== String(q || '').trim()) { var nx = w.call(this, nq); return nx ? (nx.q || nx.local || nx.detail ? nx : Object.assign({}, nx, { q: nq })) : { q: nq }; }
             try { window._qaCtxNote(q); } catch (e) { /* 기억만 못 함 */ }
-            try { r = noProj(String(q || '')) ? '_qaNoProj' : route(String(q || '')); } catch (e) { r = ''; }
+            try { r = noProj(String(q || '')) ? '_qaNoProj' : route(String(q || '')); } catch (e) { r = ''; window._qaRouteErr = (window._qaRouteErr || 0) + 1; window._qaRouteErrMsg = String(e && e.message || e); try { console.error('[qa route]', e); } catch (e2) { /* 기록만 못 함 */ } }
             // 답 글에 파일 이름이 안 적히는 일이 많아("POLED 21 프로젝트는 …") 질문이 말한 프로젝트를 기억해 둔다 — 꼬리 질문은 그대로 둔다
             try { if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(String(q || '')) && window._qaProjMentioned) window._qaProjMentioned(String(q || '')).then(function (m) { var E = (m && m.entries) || []; PREV = E.length === 1 ? bare(E[0].file_name) : ''; }, function () { PREV = ''; }); } catch (e) { PREV = ''; }
             if (r) return { direct: r };
