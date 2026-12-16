@@ -2599,7 +2599,7 @@
     window._qaGwNoti = async function (q) {
         var r = await window._qaRunTool('gw_notifications', { limit: 15 }); if (!r || !r.ok) return toolErr(r); var L = (r.data && r.data.notifications) || []; return '🔔 **그룹웨어 알림** 최근 ' + L.length + '건' + (L.length ? '\n\n' + L.map(function (n) { return '- ' + String(n.at || '').slice(5, 16).replace('T', ' ') + ' ' + cut(n.message, 150); }).join('\n') : '') + '\n\n_(그룹웨어에서 지금 읽음 — AI 호출 0회)_';
     };
-    window._qaFreeRooms = async function (q) { var r = await window._qaRunTool('gw_free_rooms', { q: q }); return r && r.ok && r.data && r.data.summary ? r.data.summary : toolErr(r); };
+    window._qaRoomsNow = async function (q) { var r = await window._qaRunTool('gw_free_rooms', { q: q }); return r && r.ok && r.data && r.data.summary ? r.data.summary : toolErr(r); };
     // 📔 한 사람의 가장 최근 일일 노트
     window._qaPersonNote = async function (q) {
         var n = namesIn(q)[0]; if (!n || !window.dailyLoad) return null; try { if (window.dailyLoadRoster) await window.dailyLoadRoster(); } catch (e) { /* 명단 없이 */ } var p = roster().filter(function (r) { return r && r.name === n && r.key; })[0], ad = ((window.tabData || {}).addressBook || []).filter(function (a) { return a.name === n && /kortek/.test(a.email || ''); })[0], key = p ? p.key : ad ? String(ad.email).split('@')[0].toLowerCase() : ''; if (!key) return null; var got = null, dt = '';
@@ -3030,7 +3030,7 @@
     function route(q) {
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (/(해결한|해결된|해결했|푼|닫은)\s*(문제|이슈|거|것|일)/.test(q) && /(이번|지난)\s*(주|달)|오늘|최근/.test(q) && !projIn(q) && !/#G|카드/.test(q)) return '_qaJiraClosed';
-        if (/회의실/.test(q) && /(빈|비어|비는|가능|남는)/.test(q) && !/예약\s*(해|잡아)|잡아\s*줘/.test(q)) return '_qaFreeRooms';
+        if (/회의실/.test(q) && /(빈|비어|비는|가능|남는)/.test(q) && !/예약\s*(해|잡아)|잡아\s*줘/.test(q)) return '_qaRoomsNow';
         if (/공지(사항)?|게시판|사내\s*소식/.test(q) && /(새로|최근|올라온|뭐|있어|보여|이번|오늘|어제|알려|목록)/.test(q) && !/메일|등록|써\s*줘|작성|예약|알람|요약|본문|내용|\d{4,}/.test(q)) return '_qaGwBoard';
         if (/그룹웨어/.test(q) && /알림/.test(q) && !/설정|켜|꺼/.test(q)) return '_qaGwNoti';
         if (namesIn(q).length === 1 && /(일일\s*(보고|노트|업무)|노트)/.test(q) && /(최근|마지막|보여|뭐|알려|내용)/.test(q) && !/써\s*줘|작성|안\s*쓴|막힌|이번\s*주|지난|초안/.test(q)) return '_qaPersonNote';
@@ -3190,7 +3190,7 @@
             try { if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(String(q || '')) && window._qaProjMentioned) window._qaProjMentioned(String(q || '')).then(function (m) { var E = (m && m.entries) || []; PREV = E.length === 1 ? bare(E[0].file_name) : ''; }, function () { PREV = ''; }); } catch (e) { PREV = ''; }
             if (r) return { direct: r };
             /* 'SAP 에서 MV315 패널 종류 몇 개' — 자재 찾기(js/33)가 알아듣는 말로 바꿔 넘긴다 */
-            var sq = String(q || ''), st = /sap/i.test(sq) && /(종류|몇\s*(개|가지)|뭐\s*있|목록)/.test(sq) && !/\d{6}|재고|가격|발주|오더|BOM/i.test(sq) ? (sq.replace(/sap/ig, '').match(/[A-Za-z][A-Za-z0-9\-]{3,}/) || [])[0] : ''; if (st) return { q: 'SAP 자재에서 ' + st.toUpperCase() + ' 찾아줘' };
+            var sq = String(q || ''), st = /sap/i.test(sq) && /(종류|몇\s*(개|가지)|뭐\s*있|목록)/.test(sq) && !/\d{6}|재고|가격|발주|오더|BOM/i.test(sq) ? (sq.replace(/sap/ig, '').match(/[A-Za-z][A-Za-z0-9\-]{3,}/) || [])[0] : ''; if (st) return { q: 'SAP *' + st.toUpperCase() + '* 자재 조회' };
             var x = o.apply(this, arguments); if (x) { try { var p0 = x.q ? lastProj(String(q || '')) : ''; if (p0 && String(x.q).indexOf(p0) < 0 && !/#G\d|[A-Z]{3,}-\d|\d{6}/.test(x.q)) x.q = p0 + ' ' + x.q; } catch (e) { /* 그대로 */ } return x; }
             // 앞 답이 다른 프로젝트 하나를 다뤘으면 "그 중 …" 도 그 프로젝트 얘기다 — 안 적으면 열린 프로젝트(STELLAR32)로 샜다(2026-12-16 실측)
             try { var pn = lastProj(String(q || '')); if (pn) return { q: pn + ' ' + String(q).trim() }; } catch (e) { /* 원래 길 */ }
