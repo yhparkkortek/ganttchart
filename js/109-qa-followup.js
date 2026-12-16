@@ -3198,8 +3198,8 @@
     };
     // 🪐 그 프로젝트에 최근 등록된 JIRA 이슈 N개
     window._qaProjLatest = async function (q) {
-        var d = await views(), ns = d ? await projNames(q, d.V) : [], J = ns.length ? await teamJira('ORDER BY created DESC', 800) : null; if (!J) return null; var N = Math.min(20, +((/(\d{1,2})\s*(개|건)/.exec(q) || [])[1] || (/하나|한\s*개/.test(q) ? 1 : 5))), L = J.I.filter(function (i) { return ns.indexOf(J.own(i)) >= 0; }).sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); }), nk = d.V.filter(function (v) { return ns.indexOf(v.name) >= 0 && !(v.keys || []).length; }).map(function (v) { return v.name; });
-        return '🪐 **' + (ns.length > 2 ? ns.slice(0, 2).join(', ') + ' 외 ' + (ns.length - 2) : ns.join(', ')) + ' — 최근 등록된 JIRA 이슈 ' + Math.min(N, L.length) + '건**' + (L.length ? '\n\n| 이슈 | 제목 | 상태 | 담당 | 등록 | 프로젝트 |\n|---|---|---|---|---|---|\n' + L.slice(0, N).map(function (i) { return '| ' + [i.key, cut(i.summary, 60), i.resolution ? '끝남' : i.status || '-', i.assignee || '-', String(i.created).slice(0, 10), J.own(i)].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > N ? '\n\n모두 ' + L.length + '건입니다.' : '') : '') + (nk.length ? '\n\n개요에 JIRA 코드가 없어 볼 수 없는 프로젝트: ' + nk.join(', ') : '') + J9;
+        var d = await views(), ns = d ? await projNames(q, d.V) : [], J = ns.length ? await teamJira('ORDER BY created DESC', 800) : null; if (!J) return null; var N = Math.min(20, +((/(\d{1,2})\s*(개|건)/.exec(q) || [])[1] || (/하나|한\s*개/.test(q) ? 1 : 5))), L = J.I.filter(function (i) { return ns.indexOf(J.own(i)) >= 0; }).sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); }), byN = '', tk = (q.match(/[A-Za-z]{4,}/g) || []).filter(function (w) { return !/^jira$/i.test(w); })[0]; if (!L.length && tk) { try { var X = await jiraOpen('summary ~ "' + tk + '" ORDER BY created DESC', 60); L = (X && X.issues || []).slice(); byN = L.length ? tk.toUpperCase() : ''; } catch (e) { L = []; } } var nk = d.V.filter(function (v) { return ns.indexOf(v.name) >= 0 && !(v.keys || []).length; }).map(function (v) { return v.name; });
+        return '🪐 **' + (ns.length > 2 ? ns.slice(0, 2).join(', ') + ' 외 ' + (ns.length - 2) : ns.join(', ')) + ' — 최근 등록된 JIRA 이슈 ' + Math.min(N, L.length) + '건**' + (byN ? '\n- 개요에 JIRA 코드가 없어 제목에 "' + byN + '" 가 든 이슈를 찾았습니다' : '') + (L.length ? '\n\n| 이슈 | 제목 | 상태 | 담당 | 등록 | 프로젝트 |\n|---|---|---|---|---|---|\n' + L.slice(0, N).map(function (i) { return '| ' + [i.key, cut(i.summary, 60), i.resolution ? '끝남' : i.status || '-', i.assignee || '-', String(i.created).slice(0, 10), J.own(i) || i.projectName || String(i.key).split('-')[0]].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > N ? '\n\n모두 ' + L.length + '건입니다.' : '') : '') + (nk.length ? '\n\n개요에 JIRA 코드가 없어 볼 수 없는 프로젝트: ' + nk.join(', ') : '') + J9;
     };
     // 🚧 그 사람이 맡은 것 중 막힌 일 — PM 프로젝트의 막힌 일 + 담당 중인 오래된 JIRA
     window._qaPersonBlocked = async function (q) {
@@ -3215,6 +3215,13 @@
     window._qaNoCompare = async function () {
         return '🤷 앞 답에는 작년과 견줄 숫자가 없습니다.\n\n견줄 수 있는 것은 이렇습니다.\n- **JIRA 이슈 수** — "작년보다 이슈 늘었어?"\n- **메일 수** — 앱에 메일이 쌓이기 시작한 뒤부터라 작년 것은 없습니다';
     };
+    // 🏁 다음 단계가 시작되기 전에 정리할 것 — 막힌 일·결정할 것 + 최근 메일의 할 일
+    window._qaBeforeNext = async function (q) {
+        var d = await views(), ns = d ? (await projNames(q, d.V)).slice(0, 4) : []; if (!ns.length) return null; var M = await mailsOf('befnext', ns, 21, function (o) { return String(o.d || '').length > 8 && !/완료|종료/.test(o.st) ? 1 : 0; }), tx = function (x) { return String(x.name || x.title || x.text || x.n || ''); };
+        return '🏁 **다음 단계 전에 정리할 것**\n\n' + d.V.filter(function (v) { return ns.indexOf(v.name) >= 0; }).map(function (v) { var S9 = (v.ms || []).slice().sort(function (a, b) { return a.at - b.at; }), n = S9.filter(function (m) { return m.at > t00(); })[0], c = S9.filter(function (m) { return m.at <= t00() && m.end >= t00(); }), m = M.filter(function (r) { return r.ps.indexOf(v.name) >= 0; }), bl = (v.blocked || []).map(tx).filter(Boolean), dc = (v.decide || []).map(tx).filter(Boolean); return '**' + v.name + '** — ' + (n ? '다음 ' + n.name + ' ' + ymd(n.at + 36e5) + ' (D-' + Math.round((n.at - t00()) / DAY) + ')' : '남은 단계 날짜 없음') + (c.length ? '\n- 지금 하는 단계: ' + c.map(function (x) { return x.name + ' (~' + md(x.end + 36e5) + ')'; }).join(', ') : '') + bl.slice(0, 4).map(function (x) { return '\n- 🔴 막힌 일: ' + cut(x, 90); }).join('') + dc.slice(0, 4).map(function (x) { return '\n- 🟡 결정할 것: ' + cut(x, 90); }).join('') + (m.length ? m.slice(0, 5).map(function (r) { return '\n- ' + md(r.t) + ' ' + cut(r.n, 36) + ' — ' + cut(r.d, 110); }).join('') + (m.length > 5 ? '\n- 외 메일 할 일 ' + (m.length - 5) + '건' : '') : '\n- 최근 3주 메일에 적힌 할 일 없음'); }).join('\n\n') + '\n\n메일의 할 일은 끝났는지 표시되지 않아 이미 한 것이 섞일 수 있습니다.' + T0;
+    };
+    // ☝️ "두번째 거"·"비슷한 거" 인데 앞 답에 가리킬 것이 없을 때
+    window._qaNoRow = async function () { return '☝️ 앞 답에 번호로 고를 줄이나 이슈 번호가 없어 무엇을 말씀하시는지 알 수 없습니다.\n\n이슈 번호나 업무 이름을 적어 주세요. 예: "GABJO-1 이랑 비슷한 이슈 예전에 어떻게 풀었어"'; };
     // 🕳 고객 사양·BOM·재료비가 빈 프로젝트
     window._qaEmptyDocs = async function (q) {
         var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var kd = /BOM|비오엠/i.test(q) ? 'bom' : /재료비|M\.?C\b|원가/i.test(q) ? 'mc' : 'spec', A = [], Z = [];
@@ -3972,6 +3979,8 @@
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (!/#G|[A-Z]{3,}-\d/.test(q)) {
             var iss9 = /이슈|jira|지라/i.test(q);
+            if (/^(가리킬 앞 줄 없음)$/.test(q)) return '_qaNoRow';
+            if (projIn(q) && /다음\s*(단계|마일스톤)\s*(전|까지|들어가기\s*전|시작\s*전)/.test(q) && !iss9 && !/#G|메일/.test(q)) return '_qaBeforeNext';
             if (projIn(q) && /다음\s*(단계|마일스톤)/.test(q) && /(언제|뭐|무엇|알려|보여|며칠)/.test(q) && !iss9 && !/전에|까지|남은\s*업무|#G|메일/.test(q)) return '_qaNextStage';
             if (projIn(q) && iss9 && /(최근|최신|마지막|새로)/.test(q) && !namesIn(q).length && !/#G|[A-Z]{3,}-\d|닫힌|해결|끝난|많|비슷|작년|카드|왜|대책|원인/.test(q)) return '_qaProjLatest';
             if (namesIn(q).length === 1 && /막힌|막혀|막힘/.test(q) && !iss9 && !/#G|노트|일일|보고|카드|(이번|지난)\s*(주|달)|간트|업무/.test(q)) return '_qaPersonBlocked';
@@ -4336,7 +4345,8 @@
         if (P0 && /^(그거|이거|그건|이건)?\s*(누가|누구)\S*\s*(풀|해결|처리|맡아|챙겨)/.test(s0)) return P0 + ' 막힌 일 누가 풀어야 해';
         if (P0 && /^그\s*전(에|까지)\s*(끝내|해야|마쳐|할|해\s*둘|준비)/.test(s0)) return P0 + ' 다음 단계 전에 끝내야 할 일';
         if (P0 && /^(그럼|그러면)?\s*(우리|나|난|내가|우린)?(는|은|가)?\s*(뭐|무엇)부터\s*(해|하|할|봐)/.test(s0) && /^(그럼|그러면)/.test(s0)) return P0 + ' 뭐부터 해야 돼';
-        if (/^(이거랑|그거랑|이것과|그것과)?\s*비슷한\s*(거|것|건|이슈|문제)?\s*(예전|전|과거)에/.test(s0) && s0.length < 30) { var K0 = /\b([A-Z]{3,6}-\d{1,4})\b/.exec(A0); if (K0) return K0[1] + ' 이랑 비슷한 이슈 예전에 어떻게 풀었어'; }
+        if (/^(이거랑|그거랑|이것과|그것과)?\s*비슷한\s*(거|것|건|이슈|문제)?\s*(예전|전|과거)에/.test(s0) && s0.length < 30) { var K0 = /\b([A-Z]{3,6}-\d{1,4})\b/.exec(A0); return K0 ? K0[1] + ' 이랑 비슷한 이슈 예전에 어떻게 풀었어' : '가리킬 앞 줄 없음'; }
+        if (/^(첫|두|세|네|다섯|\d)\s*번째\s*(거|것|건|꺼)/.test(s0) && s0.length < 20 && A0 && !/^\s*(\||-|\d+\.)\s/m.test(A0)) return '가리킬 앞 줄 없음';
         var s = String(q || '').trim(), m; if (!s || s.length > 24 || /#G\d|\d{6}|[A-Z]{3,}-\d/.test(s)) return s; if (CTX && Date.now() - CTX.at > 12e5) CTX = null; if (CTXN && Date.now() - CTXN.at > 12e5) CTXN = null;
         s = s.replace(/^(그럼|그러면|그리고|또)\s+/, ''); m = /^(.{1,18}?)(은|는)(?:\s+(.{0,10}))?\s*[?？]*$/.exec(s); if (!m) return String(q); var x = m[1].replace(/^(그|거기|그\s*프로젝트)\s*/, '').trim(), tail = (m[3] || '').replace(/[?？]/g, '').trim();
         if (CTXN && !tail && namesIn(x).length === 1 && x.replace(namesIn(x)[0], '').replace(/\s*(님|책임|선임|매니저)?\s*/, '') === '') return CTXN.q.split(CTXN.n).join(namesIn(x)[0]);
@@ -4347,7 +4357,7 @@
     window._qaCtxNote = function (q) {
         var sQ = String(q || '').trim(); if (sQ.length >= 8 && !/^\s*(그\s*중|그|이|거기|위|앞)/.test(sQ)) LASTQ = { q: sQ, at: Date.now() };
         var s = sQ, n = namesIn(s); if (n.length === 1 && s.length > n[0].length + 4) CTXN = { n: n[0], q: s, at: Date.now() }; else if (!n.length && s.length >= 8) CTXN = null;
-        var ps = projStr(s); if (ps.p) CTX = { p: ps.p, t: ps.t.replace(/^(에|의|은|는)\s+/, ''), at: Date.now() }; else if (s.length >= 8 && !/^\s*(그|이|거기|위|앞|첫|두|세|\d)/.test(s)) CTX = null; return CTX;
+        var ps = projStr(s); if (ps.p) CTX = { p: ps.p, t: ps.t.replace(/^(에|의|은|는)\s+/, ''), at: Date.now() }; else if (s.length >= 8 && !/^\s*(그|이|거기|위|앞|첫|두|세|비슷한|가리킬|작년|\d)/.test(s) && !/^[A-Z]{3,6}-\d+ 이랑/.test(s)) CTX = null; return CTX;
     };
     // 📊 "이거 엑셀로 줘" — 앞 답의 표를 그대로
     window._qaAnswerXlsx = async function () {
