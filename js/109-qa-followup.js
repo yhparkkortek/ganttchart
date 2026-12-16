@@ -2734,7 +2734,7 @@
         if (/(제일|가장)\s*(오래|먼저|최근에\s*시작|늦게\s*시작|새로)/.test(q) && /프로젝트/.test(q) && !/업무|할\s*일|이슈|메일/.test(q)) return '_qaOldProj';
         if (/(바뀐|바뀌었|변경된|바꾼|변경한|교체한|교체된)\s*(이유|까닭|원인)|왜\s*(바뀌|바꿨|변경|교체)/.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaWhyChange';
         if (/휴가|연차|반차/.test(q) && /누구|누가|사람|있어|있나/.test(q) && !/신청|써\s*줘|남은|며칠|몇\s*(개|일)|내\s/.test(q)) return '_qaAway';
-        if (/고객(사|들)?(이|가|에서|한테서|측)?/.test(q) && /요구|요청|원하|바라/.test(q) && !/사양|써\s*줘|초안|#G|답장/.test(q)) return '_qaCustAsk';
+        if (!(window._workMemMine && window._workMemMine(q)) && /고객(사|들)?(이|가|에서|한테서|측)?/.test(q) && /요구|요청|원하|바라/.test(q) && !/사양|써\s*줘|초안|#G|답장/.test(q)) return '_qaCustAsk';
         if (/라벨/.test(q) && /몇\s*(종|가지|개)|종류/.test(q) && !/#G|메일/.test(q)) return '_qaLabelKinds';
         if ((/회의록|회의\s*내용|미팅\s*(내용|결과)/.test(q) && /(이번|지난)\s*(주|달)|오늘|최근|온\s*거|있어/.test(q) || /(미팅|회의)\S*\s*(나온|정해진|정한|결정된)/.test(q)) && !/써\s*줘|작성|만들/.test(q)) return '_qaMinutes';
         if (/남은\s*(일정|단계|마일스톤)|(일정|단계)\S*\s*(얼마나|뭐가|몇\s*개)?\s*남았/.test(q) && projIn(q) && !/#G|메일|재고/.test(q)) return '_qaStagesLeft';

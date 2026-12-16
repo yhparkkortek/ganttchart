@@ -24,7 +24,10 @@
         show: 10,             // 한 번에 보여 줄 수
         ttlMin: 30,           // 묻다 만 안내를 버리는 시간
         req: /요청|문의|부탁|요망|회신|바랍니다|필요|확인\s*후|request|please|could you/i,
-        skipSender: /no-?reply|jira|mailer|notification/i,
+        skipSender: /no-?reply|jira|mailer|notification|hometax/i,
+        // 요청받은 것에서 빼는 글 — 참고·안내·끝난 일, 여러 사람에게 한꺼번에 돌린 공지
+        fyi: /참고\s*(요망|바람|바랍|하여)|참조\s*(및|요망|바람)|참석\s*요망|추가\s*조치\s*사항\s*없음|예정(임)?\.?$|완료함|대기\.?$|수령\s*및\s*확인/,
+        mass: /(각|모든|전|관련)\s*(개발)?\s*(팀|부서|담당|연구원|개발)|수신자|관계자|참여자/,
         freeMail: /^(naver|hanmail|daum|nate|gmail|korea)\.(com|net)$/i,     // 회사를 알 수 없는 주소 — 공급사로 보되 그렇게 적는다
         days0: [['오늘', 0], ['내일', 1], ['3일 후', 3], ['7일 후', 7]],
         times: ['09:00', '13:00', '16:00', '17:30'],
@@ -92,11 +95,15 @@
             if (o.st === '완료' || !P.req.test(o.name + ' ' + o.core + ' ' + o.todo)) return;
             var th = TH[o.sub] || [o], sk = kindOf(o.se, stems, my);
             if (ours(o.se)) {                                     // 내가(우리 팀이) 보낸 요청 — 받는 사람마다 어느 칸인지
-                if (!o.to.length) { out.unknownTo++; return; }
+                if (!o.to.length) { out.unknownTo++; return; } o.to = o.to.filter(function (e) { return !P.skipSender.test(e); });
                 var by = {}; o.to.forEach(function (e) { var z = kindOf(e, stems, my); if (KIND[z]) (by[z] = by[z] || []).push(e); });
                 Object.keys(by).forEach(function (z) { var a = th.filter(function (y) { return y.t > o.t && kindOf(y.se, stems, my) === z; }).sort(function (p, q2) { return p.t - q2.t; })[0]; out[z].out.push(item(o, by[z].map(function (e) { return who(e, my); }).filter(function (v, i, A) { return A.indexOf(v) === i; }).join(', '), a)); });
             } else if (KIND[sk]) {                                // 상대가 보낸 요청 — 나(우리 팀)에게 온 것만
                 var tome = o.to.some(ours) || (my.name && (o.todo + o.core).indexOf(my.name) >= 0); if (!tome) return;
+                // 할 일에 내 이름이 있으면 나에게 온 것. 없으면 — 참고용·전체 공지·다른 사람 이름이 적힌 것은 뺀다(뺀 수는 밝힌다)
+                var named = scope === 'team' ? teamNames(my) : [my.name], hitMe = named.some(function (n) { return n && o.todo.indexOf(n) >= 0; });
+                if (!hitMe && (!o.todo || P.fyi.test(o.todo) || P.mass.test(o.todo) || /[가-힣]{2,4}\s*(책임|매니저|팀장|담당|파트장|이사|부장|과장|대리)|[A-Z][a-z]+(\s[A-Z][a-z]+)?\s*(은|는|이|가)/.test(o.todo))) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
+                if (hitMe && P.fyi.test(o.todo) && !/회신|제출|송부|검토|확인/.test(o.todo)) { out[sk].skip = (out[sk].skip || 0) + 1; return; }
                 var b = th.filter(function (y) { return y.t > o.t && ours(y.se); }).sort(function (p, q2) { return p.t - q2.t; })[0]; out[sk].in.push(item(o, who(o.se, my, o.sn), b));
             }
         });
@@ -104,7 +111,8 @@
         Object.keys(KIND).forEach(function (z) { ['out', 'in'].forEach(function (dr) { var u = {}; out[z][dr].sort(function (a, b) { return b.t - a.t; }); out[z][dr] = out[z][dr].filter(function (x) { var kk = x.sub.length >= 6 ? x.sub : x.name; if (u[kk]) return false; u[kk] = 1; return true; }); }); });
         return out;
     };
-    function who(e, my, nm) { var a = my.byMail[e]; return a ? a.name + (a.dept ? '(' + String(a.dept).split(',')[0] + ')' : '') : (nm && !/@/.test(nm) ? cut(nm, 24) + ' (' + domOf(e) + ')' : e); }
+    function teamNames(my) { return book().filter(function (a) { return a.name && a.email && my.dept && String(a.dept || '').replace(/\s/g, '') === my.dept && a.name !== String(a.dept || ''); }).map(function (a) { return a.name; }); }
+    function who(e, my, nm) { var a = my.byMail[e]; return a ? a.name + (a.dept ? '(' + String(a.dept).split(',')[0] + ')' : isOurs(e) ? '' : ' (' + domOf(e) + ')') : (nm && !/@/.test(nm) ? cut(nm, 24) + ' (' + domOf(e) + ')' : e); }
     function item(o, w, ans) { return { name: o.name, project: o.ps.slice(0, 2).join(', ') + (o.ps.length > 2 ? ' 외 ' + (o.ps.length - 2) : ''), who: w, t: o.t, ask: o.todo || o.core, done: !!ans, doneAt: ans ? ans.t : 0, idx: o.idx, subject: o.subject, sub: o.sub }; }
 
     // ── 대화 ─────────────────────────────────────────────────────────────
@@ -123,11 +131,11 @@
     function partyIn(q) { return /공급\s*(사|업체|처)|협력\s*(사|업체)|업체|벤더|supplier|vendor/i.test(q) ? 'sup' : /타\s*부서|다른\s*(부서|팀)|유관\s*부서|사내\s*(부서|다른)/.test(q) ? 'dept' : /고객(사|들|님)?|거래선|customer/i.test(q) ? 'cust' : ''; }
     function dirIn(q) { return /요청\s*받|문의\s*받|부탁\s*받|(에서|가|이|한테서)\s*(나한테|우리한테|내게)?\s*(온|요청한|요청|문의한|부탁한)|받은\s*(요청|업무|일)|온\s*요청/.test(q) ? 'in' : /(에|에게|한테|께)\s*(내가|우리가)?\s*(요청|문의|부탁)|요청\s*(한|했던|해\s*둔|보낸)|보낸\s*요청|부탁\s*(한|했던)|문의\s*(한|했던)/.test(q) ? 'out' : ''; }
 
-    function listText(z, dr, L, all, sc) {
+    function listText(z, dr, L, all, sc, skip) {
         var op = L.filter(function (x) { return !x.done; }), shown = (all ? L : op).slice(0, P.show), T0 = t00();
         var head = (dr === 'out' ? '📤 **' + KIND[z] + '에 ' + (sc === 'team' ? '우리 팀이' : '내가') + ' 요청한 업무**' : '📥 **' + KIND[z] + '에서 ' + (sc === 'team' ? '우리 팀이' : '내가') + ' 요청받은 업무**') + ' — 최근 ' + P.days + '일 ' + L.length + '건 중 ' + (dr === 'out' ? '답이 안 온 것 ' : '아직 답하지 않은 것 ') + op.length + '건';
         LIST = { items: shown, title: KIND[z] + (dr === 'out' ? '에 요청한 일' : '에서 요청받은 일'), dir: dr, kind: z };
-        return head + (shown.length ? '\n\n| 번호 | 날짜 | 업무 | ' + (dr === 'out' ? '받은 사람' : '보낸 사람') + ' | 프로젝트 | ' + (dr === 'out' ? '답' : '내 답') + ' |\n|---|---|---|---|---|---|\n' + shown.map(function (x, i) { var n = Math.round((T0 - new Date(x.t).setHours(0, 0, 0, 0)) / DAY); return '| ' + [i + 1, md(x.t), (x.idx >= 0 ? '#G' + x.idx + ' ' : '') + cut(x.name, 42), cut(x.who, 46), cut(x.project, 46), x.done ? '✅ ' + md(x.doneAt) : (n ? n + '일째 없음' : '오늘')].join(' | ') + ' |'; }).join('\n') + ((all ? L : op).length > shown.length ? '\n\n외 ' + ((all ? L : op).length - shown.length) + '건' : '') : '\n\n없습니다.');
+        return head + (shown.length ? '\n\n| 번호 | 날짜 | 업무 | ' + (dr === 'out' ? '받은 사람' : '보낸 사람') + ' | 프로젝트 | ' + (dr === 'out' ? '답' : '내 답') + ' |\n|---|---|---|---|---|---|\n' + shown.map(function (x, i) { var n = Math.round((T0 - new Date(x.t).setHours(0, 0, 0, 0)) / DAY); return '| ' + [i + 1, md(x.t), (x.idx >= 0 ? '#G' + x.idx + ' ' : '') + cut(x.name, 42), cut(x.who, 46), cut(x.project, 46), x.done ? '✅ ' + md(x.doneAt) : (n ? n + '일째 없음' : '오늘')].join(' | ') + ' |'; }).join('\n') + ((all ? L : op).length > shown.length ? '\n\n외 ' + ((all ? L : op).length - shown.length) + '건' : '') : '\n\n없습니다.') + (skip ? '\n\n나에게 온 메일 중 참고·전체 공지·다른 사람에게 부탁한 것 ' + skip + '건은 뺐습니다.' : '');
     }
     var NOTE = '\n\n간트에 들어온 메일만 봅니다. 같은 제목으로 오간 메일이 있으면 답한 것으로 보기 때문에, 전화나 다른 제목으로 답한 것은 안 된 것으로 나옵니다.';
 
@@ -163,7 +171,7 @@
     function ask(user) {
         F.at = Date.now();
         if (!F.day) { F.step = 'day'; return say(user, '⏰ ' + pickText() + '\n\n**며칠 후부터 알려 드릴까요?** "5일 후", "12/20", "금요일" 처럼 적어도 됩니다.', P.days0.map(function (d, i) { return chip(d[0] + ' (' + md(t00() + d[1] * DAY) + ' ' + dow(t00() + d[1] * DAY) + ')', '⏰ ' + (d[1] ? d[1] + '일 후' : '오늘'), i === 1 ? 'confirm' : 'neutral'); }).concat([STOP()])); }
-        if (!F.time) { F.step = 'time'; return say(user, '🕘 **' + md(F.day) + '(' + dow(F.day) + ') 몇 시에 알려 드릴까요?** "10시 반" 처럼 적어도 됩니다.', P.times.filter(function (t) { return F.day > t00() || t > pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()); }).map(function (t, i) { return chip(t, '⏰ ' + t, i ? 'neutral' : 'confirm'); }).concat([STOP()])); }
+        if (!F.time) { F.step = 'time'; return say(user, '🕘 **' + md(F.day) + '(' + dow(F.day) + ') 몇 시에 알려 드릴까요?** "10시 반" 처럼 적어도 됩니다.' + (/[토일]/.test(dow(F.day)) ? '\n\n쉬는 날입니다. 날짜를 바꾸려면 다음 확인 화면에서 [날짜 바꾸기]를 눌러 주세요.' : ''), P.times.filter(function (t) { return F.day > t00() || t > pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()); }).map(function (t, i) { return chip(t, '⏰ ' + t, i ? 'neutral' : 'confirm'); }).concat([STOP()])); }
         if (!F.rep) { F.step = 'rep'; return say(user, '🔁 **반복은 며칠마다, 몇 시간마다 할까요?** "3일마다", "매일 3시간마다" 처럼 적어도 됩니다.', P.repeats.map(function (r, i) { return chip(r[0], '⏰ ' + r[0], i ? 'neutral' : 'confirm'); }).concat([STOP()])); }
         if (F.rep[0] && !F.until) { F.step = 'until'; return say(user, '📅 **언제까지 반복할까요?**', P.until.map(function (u, i) { return chip(u[0], '⏰ ' + u[0], i === 1 ? 'confirm' : 'neutral'); }).concat([STOP()])); }
         F.step = 'ok'; var me = window._nmMe ? window._nmMe() : {}, end = F.rep[0] ? F.day + (F.until - 1) * DAY : F.day;
@@ -240,7 +248,7 @@
         if (F && !alive()) drop();
         var pz = partyIn(q), dr2 = dirIn(q), team = /우리\s*팀|팀\s*전체|팀원/.test(q), bad = /써\s*줘|초안|보내\s*줘|메일\s*작성|#G\d|[A-Z]{3,}-\d|jira|지라|몇\s*시|승인원|구매\s*오더/i.test(q);
         if (!bad && q.length <= 50 && ((pz && dr2 && /업무|일|거|것|목록|현황|요청|보여|정리/.test(q) && !/[A-Za-z]{3,}/.test(q)))) {
-            var C = await window._workReqCollect(team ? 'team' : 'mine'), all = /전부|모두|답\s*온|전체\s*보/.test(q); askWhich(q, listText(pz, dr2, C[pz][dr2], all, C.scope)); LIST.items = LIST.items.map(function (x) { return Object.assign({ dir: dr2, kind: pz }, x); }); return true;
+            var C = await window._workReqCollect(team ? 'team' : 'mine'), all = /전부|모두|답\s*온|전체\s*보/.test(q); askWhich(q, listText(pz, dr2, C[pz][dr2], all, C.scope, dr2 === 'in' ? C[pz].skip : 0)); LIST.items = LIST.items.map(function (x) { return Object.assign({ dir: dr2, kind: pz }, x); }); return true;
         }
         if (!bad && q.length <= 40 && (/(요청|부탁)\s*(한|받은)?\s*(업무|일|거|것)?\s*(관리|챙겨|정리|현황|모아)/.test(q) && !/[A-Za-z]{3,}|[가-힣]{3}(책임|매니저|팀장|이|가)\s/.test(q) || /(업무|일)\s*(좀\s*)?(챙겨|관리해|기억해|대신\s*(기억|관리))\s*(줘|주)/.test(q) || /^(업무\s*비서|요청\s*업무|요청\s*현황)/.test(q))) {
             drop(); var C2 = await window._workReqCollect(team ? 'team' : 'mine'), n2 = function (z, d) { var L = C2[z][d]; return L.filter(function (x) { return !x.done; }).length + ' / ' + L.length; };
@@ -257,6 +265,8 @@
         var ok = false, x; if (F.step === 'day') { x = dayOf(v); if (x && x >= t00()) { F.day = x; ok = true; var t = timeOf(v); if (t) F.time = t; } } else if (F.step === 'time') { x = timeOf(v); if (x) { F.time = x; ok = true; } } else if (F.step === 'rep') { x = repeatOf(v); if (x) { F.rep = x; ok = true; } } else if (F.step === 'until') { x = untilOf(v); if (x) { F.until = x; ok = true; } }
         if (!ok && soft) return false; if (ok) ask(user); else say(user, '잘 알아듣지 못했습니다. 칩에서 골라 주시거나 다시 적어 주세요.'); return true;
     }
+    /** js/109 가 나중에 더 바깥을 감싸므로, 내 질문이면 거기서 먼저 넘겨받는다 */
+    window._workMemMine = function (q) { q = String(q || '').trim(); return /^⏰/.test(q) || !!(q.length <= 50 && partyIn(q) && dirIn(q) && !/[A-Za-z]{3,}|써\s*줘|초안/.test(q)); };
     window._workMemState = function () { return { F: F, LIST: LIST }; };
 
     (function wrap() {
