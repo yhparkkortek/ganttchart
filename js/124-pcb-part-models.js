@@ -180,6 +180,13 @@
         var key = row.key, fx = row.p.fix, p0 = row.p, cur = of(key, fx), st = cur ? { m3d: JSON.parse(JSON.stringify(cur.m3d)), model: cur.model, buf: null, orig: cur.m3d.orig || cur.m3d.file } : null, pn = window._pcbApvItem ? window._pcbApvItem(key, p0.desc, null).pn : '';
         var BT = 'height:26px; padding:0 9px; border:1px solid #ced4da; border-radius:6px; background:#fff; cursor:pointer; font-size:12px; white-space:nowrap;', busy = '';
         m.focus(row.refs);
+        var auto = '', alts = [], autoPose = function (model) {   // 핀을 패드에 맞댄다(js/131). 못 맞추면 크기로 짐작
+            var r = window._pcbM3dAuto && window._pcbM3dAuto(m, row, model);
+            alts = r ? r.alts : [];
+            auto = !r ? _t('핀과 패드를 맞추지 못했습니다 — 크기로 짐작한 방향이니 직접 맞춰 주세요', 'Could not match pins to pads — please align by hand') : r.sure ? _t('✅ 핀을 패드에 맞췄습니다', 'Pins matched to pads') : _t('핀은 패드에 맞지만 방향이 둘 이상 가능합니다 — 앞뒤가 틀리면 [다른 방향] 을 누르세요', 'Pins match, but more than one direction fits — use [Other direction] if wrong');
+            return r ? { q: r.q, off: r.off } : guessPose(model, p0);
+        };
+        var altNow = function () { var i = alts.map(function (x) { return String(x.q); }).indexOf(String(st.m3d.q)); return i < 0 ? 0 : i; };
         var done = function () { drafts = {}; m.redo(); ctx.back(); };
         var show = function () { if (st) { drafts[key] = { m3d: st.m3d, model: st.model }; m.redo(); m.select([]); } draw(); };
         var num = function (i, lbl, tip) { return '<label title="' + _esc(tip) + '" style="display:flex; align-items:center; gap:3px;">' + _esc(lbl) + '<input data-m3o="' + i + '" type="number" step="0.1" value="' + r2((st.m3d.off || [0, 0, 0])[i]) + '" style="width:62px; height:24px; box-sizing:border-box; border:1px solid #ced4da; border-radius:4px; text-align:right;"></label>'; };
@@ -190,6 +197,7 @@
                 + '<div style="color:#555; margin:4px 0;" title="' + _esc(p0.desc) + '">' + _esc(p0.desc || p0.name) + '<br>' + _esc(row.refs.slice(0, 8).join(' ') + (row.refs.length > 8 ? ' …' : '')) + '</div>'
                 + '<div data-m3drop style="border:1.5px dashed #adb5bd; border-radius:8px; padding:14px 8px; text-align:center; color:#555; background:#f8f9fa;">' + (busy ? '⏳ ' + _esc(busy) : _esc(_t('제조사 STEP 파일을 여기에 끌어 놓거나', 'Drop the maker STEP file here or')) + '<br><button data-m3="pick" style="' + BT + ' margin-top:5px;">📎 ' + _esc(_t('파일 올리기', 'Choose file')) + '</button> ' + (pn ? '<button data-m3="web" title="' + _esc(_t('브라우저 새 탭에서 이 품번의 STEP 을 찾습니다(제조사·SnapEDA·3DContentCentral 등 — 내려받기는 직접)', 'Search the web for this part number')) + '" style="' + BT + '">🔍 ' + _esc(_t('웹에서 찾기', 'Find online')) + '</button>' : '')) + '<input type="file" data-m3file accept=".stp,.step,.igs,.iges,.zip" style="display:none;"></div>'
                 + (st ? '<div style="margin-top:8px; border-top:1px solid #eef1f4; padding-top:6px;"><div style="color:#555;">' + _esc(st.orig) + '</div><div>' + _esc(_t('크기 ', 'Size ')) + '<b>' + sz.map(r2).join(' × ') + '</b> <span style="color:#888;">' + _esc(_t('(폭 × 깊이 × 높이)', '(W × D × H)')) + '</span></div>'
+                    + (auto ? '<div data-m3auto style="color:#333; line-height:1.4; margin-top:2px;">' + _esc(auto) + '</div>' : '') + '<button data-m3="auto" title="' + _esc(_t('모형의 핀을 이 보드의 패드에 맞대어 방향·자리·높이를 정합니다', 'Match pins to pads')) + '" style="' + BT + ' margin-top:4px;">🧭 ' + _esc(_t('자동 맞춤', 'Auto align')) + '</button>' + (alts.length > 1 ? ' <button data-m3="alt" title="' + _esc(_t('핀이 패드에 맞는 다른 방향을 차례로 보여 줍니다', 'Next direction that also fits')) + '" style="' + BT + ' margin-top:4px;">🔄 ' + _esc(_t('다른 방향 ', 'Other direction ') + (altNow() + 1) + '/' + alts.length) + '</button>' : '')
                     + '<div style="margin-top:4px;">' + _esc(_t('돌리기 90°', 'Rotate 90°')) + ' <button data-m3r="0" style="' + BT + '">↕ ' + _esc(_t('앞뒤로 굴리기', 'Tip')) + '</button> <button data-m3r="1" style="' + BT + '">↔ ' + _esc(_t('옆으로 굴리기', 'Roll')) + '</button> <button data-m3r="2" style="' + BT + '">⟳ ' + _esc(_t('제자리 돌리기', 'Spin')) + '</button></div>'
                     + '<div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">' + num(0, _t('좌우', 'X'), _t('핀이 늘어선 방향(mm)', 'Along pins')) + num(1, _t('앞뒤', 'Y'), _t('꽂는 방향(mm) — 앞이 +', 'Toward front')) + num(2, _t('높이', 'Z'), _t('판 면에서 위로(mm) — 핀이 판을 뚫고 내려가면 −', 'Up from board (− when pins go through)')) + '</div>'
                     + '<div style="color:#888; line-height:1.4; margin-top:5px;">' + _esc(_t('왼쪽 3D 를 보며 패드와 핀이 맞게 하세요. 모든 ' + row.refs.length + '곳에 같이 적용됩니다.', 'Align pins with pads in the 3D view; applies to all places.')) + '</div>'
@@ -206,7 +214,7 @@
                 busy = _t('3D 를 읽는 중… (처음엔 읽기 엔진을 받습니다)', 'Reading 3D…'); draw();
                 var keep = buf.slice(0), model = await window._bp3dParse(buf, /\.ig/i.test(name)); busy = '';
                 if (!model.meshes || !model.meshes.some(function (x) { return x.idx && x.idx.length; })) throw new Error(_t('파일에 3D 형상이 없습니다', 'No solid in file'));
-                st = { model: model, buf: keep, orig: name, m3d: guessPose(model, p0) };
+                st = { model: model, buf: keep, orig: name, m3d: autoPose(model) };
                 show();
             } catch (e) { busy = ''; draw(); ctx.toast('⚠️ ' + ((e && e.message) || e), 'error', 7000); }
         };
@@ -225,6 +233,8 @@
                 for (var x = 0; x < 4; x++) for (var y = 0; y < 4; y++) for (var z = 0; z < 4; z++) if (!hit && String(rotQ([x, y, z]).map(function (k) { return k.map(function (v) { return v + 0 || 0; }); })) === String(want.map(function (k) { return k.map(function (v) { return v + 0 || 0; }); }))) hit = [x, y, z];
                 if (hit) st.m3d.q = hit; show(); return;
             }
+            if (a === 'alt' && st) { var nx = alts[(altNow() + 1) % alts.length]; st.m3d.q = nx.q; st.m3d.off = nx.off.slice(); show(); return; }
+            if (a === 'auto' && st) { Object.assign(st.m3d, autoPose(st.model)); show(); return; }
             if (a === 'back') { done(); return; }
             if (a === 'pick') { el.querySelector('[data-m3file]').click(); return; }
             if (a === 'web') { window.open(P.find + encodeURIComponent('"' + pn + '" STEP 3D model'), '_blank', 'noopener'); return; }

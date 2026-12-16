@@ -139,7 +139,7 @@
     var busy = false;
     window._pcbBulk3d = async function (m, files, ctx) {
         if (busy || !files || !files.length) return null; busy = true;
-        var res = { ok: [], skip: [], bad: [], none: [] };
+        var res = { ok: [], skip: [], bad: [], none: [], look: [] };
         try {
             var list = [], rows = window._pcbDimsRows(m).filter(function (r) { return !r.ghost && r.p.code; }), parts = {}, fs = [];
             m.list().forEach(function (p) { if (!p.mark && p.code) parts[p.ref] = p; });
@@ -173,13 +173,14 @@
                 try {
                     var b = x.u8 ? x.u8.slice() : new TextEncoder().encode(window._pcbAsmCut(x.asm, x.occ.child)), md = await window._bp3dParse(b.slice().buffer, /\.ig/i.test(x.orig));
                     if (!md.meshes || !md.meshes.some(function (z) { return z.idx && z.idx.length; })) throw new Error(_t('3D 형상 없음', 'no solid'));
-                    var bb = window._pcbM3dBox(md), ps = x.occ ? window._pcbAsmPose(x.occ, x.part, x.al, bb) : null;
+                    var bb = window._pcbM3dBox(md), ps = x.occ ? window._pcbAsmPose(x.occ, x.part, x.al, bb) : window._pcbM3dAuto ? window._pcbM3dAuto(m, x.row, md) : null;
+                    if (!x.occ && (!ps || !ps.sure)) res.look.push(x.row.key);
                     await window._pcbM3dSave(x.row, x.part, { model: md, buf: b.buffer, orig: x.orig, pose: ps });
                     res.ok.push(x.row.key);
                 } catch (e2) { res.bad.push(x.row.key + ' — ' + String((e2 && e2.message) || e2).slice(0, 80)); }
             }
             if (res.ok.length) ctx.redo();
-            ctx.toast((res.ok.length ? '✅ ' : '⚠️ ') + _t('부품 3D ' + res.ok.length + '종 등록', res.ok.length + ' models saved') + (res.skip.length ? _t(' · 이미 있음 ', ' · existing ') + res.skip.length : '') + (res.none.length ? _t(' · 못 맞춘 파일 ', ' · unmatched ') + res.none.length : '') + (res.bad.length ? _t(' · 실패 ', ' · failed ') + res.bad.length + ' (' + res.bad[0] + ')' : ''), res.ok.length ? 'success' : 'warning', 9000);
+            ctx.toast((res.ok.length ? '✅ ' : '⚠️ ') + _t('부품 3D ' + res.ok.length + '종 등록', res.ok.length + ' models saved') + (res.look.length ? _t(' · 방향을 확인해 주세요: ', ' · check the direction: ') + res.look.slice(0, 4).join(' ') + _t(' (그 줄의 [3D 등록됨])', '') : '') + (res.skip.length ? _t(' · 이미 있음 ', ' · existing ') + res.skip.length : '') + (res.none.length ? _t(' · 못 맞춘 파일 ', ' · unmatched ') + res.none.length : '') + (res.bad.length ? _t(' · 실패 ', ' · failed ') + res.bad.length + ' (' + res.bad[0] + ')' : ''), res.ok.length ? 'success' : 'warning', 9000);
             return res;
         } catch (e3) { ctx.toast('⚠️ ' + ((e3 && e3.message) || e3), 'error', 8000); return res; }
         finally { busy = false; ctx.status(''); }

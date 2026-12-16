@@ -1,0 +1,29 @@
+// 🧭 부품 3D 자동 맞춤(js/131) — 합성 커넥터를 24방향으로 돌려 놓아도 같은 자리로 맞추는가. 실행: node tests/pcb-3d-fit.test.js
+global.window = {}; global.document = { addEventListener() {} };
+const path = require('path'); ['124-pcb-part-models', '131-pcb-3d-fit'].forEach(f => require(path.join(__dirname, '..', 'js', f + '.js')));
+const W = window; let pass = 0, fail = 0; const ok = (c, l) => { c ? pass++ : fail++; console.log((c ? 'ok   ' : 'FAIL ') + l); };
+const box = (x0, y0, z0, x1, y1, z1) => ({ pos: [x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1], idx: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7] });
+const pin = (x, y, z0, z1, w = 0.25) => box(x - w, y - w, z0, x + w, y + w, z1);
+// 옆꽂이 4핀(뚫는 핀, 몸통은 앞으로) · 표면 실장 5핀 + 고정 다리 · 받침 다리가 있는 2줄
+const P4 = [-3, -1, 1, 3].map(x => [x, 0, true]), P5 = [-2.5, -1.25, 0, 1.25, 2.5].map(x => [x, -2, false]).concat([[-5, 2, false], [5, 2, false]]), P6 = [-2, 0, 2].flatMap(x => [[x, -1, true], [x, 1, true]]);
+const C = {
+    '옆꽂이 4핀': { pads: P4, ctr: [0, 3], z: 0, m: [box(-5, 0.5, 0, 5, 6, 5), ...P4.map(p => pin(p[0], 0, -3, 2)), ...P4.map(p => box(p[0] - 0.25, 0, 2, p[0] + 0.25, 5, 2.5))] },
+    '표면 실장 5핀': { pads: P5, ctr: [0, 0.5], z: 0, m: [box(-5, -1, 0.1, 5, 3, 4), ...P5.slice(0, 5).map(p => box(p[0] - 0.15, -2.6, 0, p[0] + 0.15, -0.8, 0.2)), ...P5.slice(5).map(p => box(p[0] - 0.6, 1, 0, p[0] + 0.6, 3, 0.2))] },
+    '받침 있는 2줄': { pads: P6, ctr: [0, 0.8], z: 0, m: [box(-4, -2, 0.8, 4, 3.6, 8), box(-3.8, 2.8, 0, -3, 3.4, 0.9), box(3, 2.8, 0, 3.8, 3.4, 0.9), ...P6.map(p => pin(p[0], p[1], -2.8, 1))] }
+};
+for (const [name, c] of Object.entries(C)) {
+    let bad = 0, worst = 0, unsure = 0;
+    for (let x = 0; x < 4; x++) for (const y of [0, 1, 3]) for (let z = 0; z < 4; z++) {
+        const M = W._pcbM3dRot([x, y, z]), o = [7, -4, 11], meshes = c.m.map(b => { const p = new Float32Array(24); for (let i = 0; i < 24; i += 3) for (let k = 0; k < 3; k++) p[i + k] = M[k][0] * b.pos[i] + M[k][1] * b.pos[i + 1] + M[k][2] * b.pos[i + 2] + o[k]; return { pos: p, idx: b.idx }; });
+        const r = W._pcbPinFit({ meshes }, c.pads, { ctr: c.ctr }); if (!r) { bad++; continue; } if (!r.sure) unsure++;
+        const F = W._pcbM3dFit(W._pcbM3dBox({ meshes }), r.q), s = F.t.map((v, i) => v + r.off[i]); let e = 0;   // 제자리로 돌아왔나
+        c.m.forEach((b, j) => { for (let i = 0; i < 24; i += 3) { const p = meshes[j].pos, q = [0, 1, 2].map(k => F.M[k][0] * p[i] + F.M[k][1] * p[i + 1] + F.M[k][2] * p[i + 2] + s[k]); e = Math.max(e, Math.abs(Math.abs(q[0]) - Math.abs(b.pos[i])), Math.abs(q[1] - b.pos[i + 1]), Math.abs(q[2] - b.pos[i + 2])); } });
+        worst = Math.max(worst, e); if (e > 0.35) bad++;
+    }
+    ok(!bad, `${name} — 48가지로 돌려 놓아도 제자리(가장 어긋난 것 ${worst.toFixed(2)}mm, 확인 필요 ${unsure})`);
+}
+const c = C['옆꽂이 4핀'], r0 = W._pcbPinFit({ meshes: c.m.map(b => ({ pos: Float32Array.from(b.pos), idx: b.idx })) }, c.pads, {});
+ok(r0 && !r0.sure && r0.alts.length >= 2, '외형을 모르면 앞뒤를 장담하지 않고 다른 방향을 같이 준다');
+ok(W._pcbPinFit({ meshes: [{ pos: Float32Array.from(c.m[0].pos), idx: c.m[0].idx }] }, c.pads, {}) === null, '핀이 없는 모형은 맞췄다고 하지 않는다');
+ok(W._pcbPinFit({ meshes: c.m.map(b => ({ pos: Float32Array.from(b.pos), idx: b.idx })) }, [[-4.5, 0], [-1.5, 0], [1.5, 0], [4.5, 0]], {}) === null, '핀 간격이 다른 패드(3mm)에는 안 맞는다고 한다');
+console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);

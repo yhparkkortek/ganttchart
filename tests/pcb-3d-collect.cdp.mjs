@@ -9,10 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const [shots] = process.argv.slice(2), board = '', here = dirname(fileURLToPath(import.meta.url)), PORT = 9400 + Math.floor(Math.random() * 400);
 // 합성 보드 — 칩 저항 둘(위·아래), SOT-23, SOIC-8, 이름 없는 커넥터
 const synth = () => {
-    const decal = (n, pads, w, h) => `${n} M 0 0 1 ${pads.length} ${pads.length} 0 0\nCLOSED 5 0.1 26 -1\n${-w} ${-h}\n${w} ${-h}\n${w} ${h}\n${-w} ${h}\n${-w} ${-h}\n` + pads.map((p, i) => `T${p[0]} ${p[1]} ${p[0]} ${p[1]} ${i + 1}`).join('\n') + `\nPAD 0 3\n-2 ${pads[0][2] || 0.6} R\n-1 0 R\n0 0 R\n`;
+    const decal = (n, pads, w, h) => `${n} M 0 0 1 ${pads.length} ${pads.length} 0 0\nCLOSED 5 0.1 26 -1\n${-w} ${-h}\n${w} ${-h}\n${w} ${h}\n${-w} ${h}\n${-w} ${-h}\n` + pads.map((p, i) => `T${p[0]} ${p[1]} ${p[0]} ${p[1]} ${i + 1}`).join('\n') + `\nPAD 0 3\n-2 ${pads[0][2] || 0.6} R${n === 'J_X04' ? ' 0.9' : ''}\n-1 0 R\n0 0 R\n`;
     const so = []; for (let i = 0; i < 8; i++) so.push([i < 4 ? -2.7 : 2.7, (i < 4 ? 1.905 - i * 1.27 : -1.905 + (i - 4) * 1.27)]);
     const D = { R1005: [[-0.45, 0], [0.45, 0]], SOT23: [[-1, 0.95], [-1, -0.95], [1, 0]], SOIC8: so, J_X04: [[-3, 0], [-1, 0], [1, 0], [3, 0]] };
-    const P = [['R1', 'R1005', 10, 10, 90, 'N'], ['R2', 'R1005', 14, 10, 0, 'M'], ['Q1', 'SOT23', 20, 10, 270, 'N'], ['U1', 'SOIC8', 30, 12, 0, 'N'], ['J1', 'J_X04', 30, 25, 0, 'N']];
+    const P = [['R1', 'R1005', 10, 10, 90, 'N'], ['R2', 'R1005', 14, 10, 0, 'M'], ['Q1', 'SOT23', 20, 10, 270, 'N'], ['U1', 'SOIC8', 30, 12, 0, 'N'], ['J1', 'J_X04', 30, 25, 0, 'N'], ['J2', 'J_X04', 8, 22, 90, 'M']];
     const pins = P.flatMap(p => D[p[1]].map((_, i) => `${p[0]}.${i + 1}`));
     return '!PADS-POWERPCB-V9.0-METRIC! DESIGN DATABASE ASCII FILE 1.0\n*PCB* GENERAL\n\nUNITS 1\n\n*PARTDECAL* ITEMS\n\n' + Object.keys(D).map(k => decal(k, D[k], k === 'J_X04' ? 5 : 2.5, 2.5)).join('\n') + '\n*PARTTYPE* ITEMS\n\n' + Object.keys(D).map(k => `${k} ${k} UND 0 0 0 0 Y\n`).join('\n') + '\n*PART* ITEMS\n\n' + P.map(p => `${p[0]} ${p[1]}@${p[1]} ${p[2]} ${p[3]} ${p[4]} U ${p[5]} 0 -1 0 -1 0\n`).join('\n') + '\n*ROUTE*\n\n*SIGNAL* N1\n' + pins.slice(0, 2).join(' ') + '\n\n*LINES* LINES ITEMS\n\nBRD BOARD 0 0 1 5\nCLOSED 5 0.1 0\n0 0\n45 0\n45 35\n0 35\n0 0\n\n*END*\n';
 };
@@ -57,6 +57,15 @@ try {
     const rowSel = `[...D.querySelectorAll('[data-pd-row]')].find(w=>w.textContent.indexOf('${jc}')>=0)`;
     // ④ 줄 위에 놓기 — 파일 이름은 품번과 무관
     await drop(rowSel, 'download (3).step'); ok(await got() && await cf() === 1, '치수 줄 위에 놓기 → 이름이 안 맞아도 그 부품에 등록'); await shot('2');
+    // 🧭 자동 맞춤(js/131) — 핀이 판을 뚫고 패드 자리에, 몸통은 판 위에. 뒷면·90° 돌린 J2 도 같은 값으로 맞아야 한다
+    const land = () => ev(`return ['J1','J2'].map(ref=>{ var m=M().meshes.find(m=>m.userData.part.ref===ref), P=m.geometry.attributes.position, v=M().camera.position.clone(), th=M().board.th/2, s=m.userData.part.side==='b'?-1:1, pins=Object.values(W._bpPcbInfo().parts[ref].pins), far=0, low=1e9, body=1e9; m.updateMatrix();
+        var pts=[]; for(var i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(m.matrix); pts.push([v.x,v.y,v.z*s-th]); low=Math.min(low,v.z*s-th);} pins.forEach(p=>{var d=1e9; pts.forEach(q=>{if(q[2]<-1) d=Math.min(d,Math.hypot(q[0]-p.x,q[1]-p.y))}); far=Math.max(far,d)});
+        return {ref,far:+far.toFixed(2),low:+low.toFixed(2)}; })`);
+    const ld = await land(); ok(ld.every(x => x.far < 0.45 && x.low < -2 && x.low > -5), '방향·자리 자동 — 핀이 패드에 ' + JSON.stringify(ld));
+    await ev(`${rowSel}.querySelector('[data-pd="m3d"]').click(); return 1`); await sleep(500);
+    for (const b of ['[data-m3r="0"]', '[data-m3r="2"]']) { await ev(`$('${b}').click(); return 1`); await sleep(300); } const l2 = await land(); await ev(`$('[data-m3="auto"]').click(); return 1`); await sleep(800); const l3 = await land();
+    ok(l2.some(x => x.far > 0.45) && l3.every((x, i) => x.far === ld[i].far), '[자동 맞춤] — 일부러 돌려도 제자리로 · ' + await ev(`return $('[data-m3auto]').textContent`)); await shot('5');
+    const d0 = await ev(`var t=$('[data-m3="alt"]').textContent; $('[data-m3="alt"]').click(); await new Promise(r=>setTimeout(r,500)); return [t,$('[data-m3="alt"]').textContent,$('[data-m3o="1"]').value]`), l4 = await land(); ok(/1\//.test(d0[0]) && /2\//.test(d0[1]) && l4.every(x => x.far < 0.45), '[다른 방향] — 앞뒤가 바뀌어도 핀은 패드에 ' + d0.join(' → ')); await ev(`$('[data-m3="auto"]').click(); return 1`); await sleep(500); await ev(`$('[data-m3="back"]').click(); return 1`); await sleep(400);
     ok(await ev(`return !$('#bp-list [data-bp-item="${jc}"] .bp-need3d')`), '등록하면 [3D 필요] 가 사라짐');
     await forget(); ok(!(await has()), '되돌림');
     // ④ 3D 부품 위에 놓기

@@ -2623,7 +2623,7 @@
                     p3dMark([ref]); pcbInfoBar(s2);
                 }, onPickNet: function (hit) { var s3 = activeSheet(); if (!s3) return; _p3dBk++; pcbSelect(s3, hit); } }).then(function (m) {
                     if (_p3d !== me) { m.dispose(); return; }
-                    me.mount = m;
+                    me.mount = m; m.pcb = info;   // 패드 자리 — 부품 3D 자동 맞춤(js/131)
                     var redo0 = m.redo; m.redo = function () { redo0.apply(m, arguments); p3dAfter(); };
                     if (window._pcbStd3d) window._pcbStd3d(m, info).then(function (n) { if (_p3d !== me || !n) return; p3dAfter(); if (me.dims) p3dDims(); var n2 = box.querySelector('#bp-3d-note'); if (n2 && !me.meas) { n2.textContent = _t('🧱 규격 모양 ' + n + '개 · ', n + ' standard shapes · ') + n2.textContent; n2.title = n2.textContent; } }).catch(function (e) { if (window._issueLog) { try { window._issueLog({ kind: 'pcb-std3d', msg: String((e && e.message) || e) }); } catch (e2) { /* 무시 */ } } });
                     var rd0 = m.renderer.render; m.renderer.render = function () { rd0.apply(this, arguments); p3dChipMove(); };   // 돌리기·확대·크기 바뀜 — 그릴 때마다 칩 자리도
