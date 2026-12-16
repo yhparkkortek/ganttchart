@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { DEMO_USER, DEMO_FILE, DEMO_ID, demoFiles, demoJira } from './demo-data.mjs';
+import { REAL, readReal, realFiles, realId, BADGE } from './real.mjs';
 
 export const W = 1920, H = 1080, FPS = 30;
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -25,8 +26,8 @@ export function findFfmpeg() {
 
 // 장면이 쓰는 가짜 자료실 — 열쇠 '폴더/파일', 값 Buffer
 export const docs = new Map();
-function fakeNas(routes) {
-    const files = new Map(Object.entries(demoFiles()));
+function fakeNas(routes, more = {}) {
+    const files = new Map(Object.entries({ ...demoFiles(), ...more }));
     const mtime = new Map([...files.keys()].map(k => [k, Date.now() / 1000]));
     const J = (o, s = 200) => ({ s, b: Buffer.from(JSON.stringify(o)), t: 'application/json' });
     const status = { ok: true, configured: true, ok_module: true, user: DEMO_USER.key, root: '/demo', app_root: '/demo', rootSet: true, budget: { left: 3, max: 3 }, defaults: {} };
@@ -75,7 +76,7 @@ const STAGE = `(() => { if (window.__stage) return; const mk = css => { const d 
   document.querySelectorAll('input[placeholder^="예"],textarea[placeholder^="예"]').forEach(e => { e.placeholder = ''; });
   const z = v.z; cap.style.opacity = v.capO; cap.style.left = (z.x + z.w * v.capX / 100) + 'px'; cap.style.top = (z.y + z.h * (1 - 96 / 1080)) + 'px'; cap.style.transform = 'translate(-50%,-100%) scale(' + z.w / 1920 + ')'; cap.textContent = v.cap; ring.style.opacity = v.ring ? 1 - v.ring : 0; ring.style.transform = 'scale(' + (1 + 3.4 * v.ring) + ')'; ring.style.left = (v.x - 8) + 'px'; ring.style.top = (v.y - 8) + 'px'; }; })()`;
 
-export async function openStudio({ workDir, routes, port = 20000 + Math.floor(Math.random() * 9000), dbg = port + 10000 }) {
+export async function openStudio({ workDir, routes, real = '', port = 20000 + Math.floor(Math.random() * 9000), dbg = port + 10000 }) {
     fs.mkdirSync(workDir, { recursive: true });
     const chrome = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(p => fs.existsSync(p));
     const prof = fs.mkdtempSync(path.join(workDir, 'prof-'));
@@ -89,16 +90,18 @@ export async function openStudio({ workDir, routes, port = 20000 + Math.floor(Ma
     let t; for (let i = 0; i < 60 && !t; i++) { await sleep(400); try { t = (await (await fetch(`http://127.0.0.1:${dbg}/json`)).json()).find(x => x.type === 'page'); } catch { /* 아직 */ } }
     if (!t) throw new Error('크롬이 안 떴다');
     const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; });
-    let id = 0; const wait = {}, nas = fakeNas(routes), unknown = new Set();
+    let id = 0; const wait = {}, nas = fakeNas(routes, real ? await realFiles(real) : {}), unknown = new Set();
     const cdp = (method, params = {}) => new Promise((ok, no) => { wait[++id] = [ok, no]; ws.send(JSON.stringify({ id, method, params })); });
-    ws.onmessage = m => {
+    ws.onmessage = async m => {
         const d = JSON.parse(m.data);
         if (d.id) { const w = wait[d.id]; delete wait[d.id]; if (w) d.error ? w[1](new Error(d.error.message)) : w[0](d.result); return; }
         if (d.method === 'Page.javascriptDialogOpening') { console.log('대화상자:', d.params.message.slice(0, 120)); cdp('Page.handleJavaScriptDialog', { accept: true }).catch(() => { }); }
         if (d.method === 'Fetch.requestPaused') {
             const { requestId, request } = d.params;
             const body = request.postData || (request.postDataEntries || []).map(e => Buffer.from(e.bytes || '', 'base64').toString()).join('');
-            const r = request.method === 'OPTIONS' ? { s: 204, b: Buffer.alloc(0), t: 'text/plain' } : nas(request.method, request.url, body);
+            let r = request.method === 'OPTIONS' ? { s: 204, b: Buffer.alloc(0), t: 'text/plain' } : nas(request.method, request.url, body);
+            // 실제 자료로 찍는 장면: 메모리에 없는 읽기만 진짜에서(쓰기는 위의 가짜가 이미 받았다)
+            if (real && request.method === 'GET') { const p = new URL(request.url); if (r.s !== 200 || p.pathname === '/doc/list') r = await readReal(p, real).catch(e => { console.log('실제 자료 읽기 실패', e.message); return null; }) || r; }
             if (r.s === 503) unknown.add(new URL(request.url).pathname);
             cdp('Fetch.fulfillRequest', { requestId, responseCode: r.s, body: r.b.toString('base64'), responseHeaders: [{ name: 'Content-Type', value: r.t }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Access-Control-Allow-Methods', value: 'GET,POST,PUT,DELETE,OPTIONS' }] }).catch(() => { });
         }
@@ -128,7 +131,7 @@ export async function openStudio({ workDir, routes, port = 20000 + Math.floor(Ma
         get t() { return shots ? shots.length / FPS : 0; },
         get shots() { return shots; },
         async load(url = `http://127.0.0.1:${port}/kortek_pm.html`) { await cdp('Page.navigate', { url }); await sleep(12000); await ev(STAGE); await ev(FIND); },
-        async openDemo() { await ev(`(async () => { document.querySelectorAll('#app-user-gate').forEach(e => e.style.display = 'none'); for (let i = 0; i < 60 && !(window.gapi && gapi.client && gapi.client.drive && gapi.client.drive.files); i++) await new Promise(r => setTimeout(r, 500)); await window.executeLoadFile(${JSON.stringify(DEMO_ID)}, ${JSON.stringify(DEMO_FILE)}); })()`); if (!await ev('(window.globalData || []).length > 1')) throw new Error('데모 프로젝트가 열리지 않았다'); await ev(`document.documentElement.setAttribute('spellcheck', 'false'); window._hasUnsavedChangesNow = () => false; window.__ai = () => '(데모 화면입니다)'; window.callAiBackend = async (k, p) => { await new Promise(r => setTimeout(r, 900)); (window.__aiAsked = window.__aiAsked || []).push(String(p)); const t = await window.__ai(String(p)); return { ok: true, status: 200, data: { ok: true, result: { candidates: [{ content: { parts: [{ text: typeof t === 'string' ? t : JSON.stringify(t) }] } }] } } }; }; void 0`); await sleep(3500); },
+        async openDemo() { const [pid, pfile] = real ? [realId(REAL(real).project), REAL(real).project.split('/').pop()] : [DEMO_ID, DEMO_FILE]; if (real) await ev(BADGE); await ev(`(async () => { document.querySelectorAll('#app-user-gate').forEach(e => e.style.display = 'none'); for (let i = 0; i < 60 && !(window.gapi && gapi.client && gapi.client.drive && gapi.client.drive.files); i++) await new Promise(r => setTimeout(r, 500)); await window.executeLoadFile(${JSON.stringify(pid)}, ${JSON.stringify(pfile)}); })()`); if (!await ev('(window.globalData || []).length > 1')) throw new Error('데모 프로젝트가 열리지 않았다'); await ev(`document.documentElement.setAttribute('spellcheck', 'false'); window._hasUnsavedChangesNow = () => false; window.__ai = () => '(데모 화면입니다)'; window.callAiBackend = async (k, p) => { await new Promise(r => setTimeout(r, 900)); (window.__aiAsked = window.__aiAsked || []).push(String(p)); const t = await window.__ai(String(p)); return { ok: true, status: 200, data: { ok: true, result: { candidates: [{ content: { parts: [{ text: typeof t === 'string' ? t : JSON.stringify(t) }] } }] } } }; }; void 0`); await sleep(3500); },
         begin() { shots = []; }, frame,
         // 앱 안의 움직임(3D 조립 애니메이션 등)을 영상 시간에 맞춘다 — 한 장 찍을 때마다 앱의 시계를 1/30초만 보낸다
         async stepClock() { if (process.env.DRAFT === '1') return; stepped = true; await ev(`(() => { let t = performance.now(); const real = window.requestAnimationFrame.bind(window); let q = []; let id = 1e6; performance.now = () => t; window.requestAnimationFrame = f => { q.push([++id, f]); return id; }; window.cancelAnimationFrame = n => { q = q.filter(x => x[0] !== n); }; window.__tick = () => { t += 1000 / ${FPS}; const a = q; q = []; a.forEach(x => { try { x[1](t); } catch (e) { console.warn(e); } }); }; })(); void 0`); },
@@ -216,15 +219,15 @@ export function mux({ shots, voices, rows, out }) {
 }
 
 // 장면 하나를 찍는다. setup(S) 은 녹화 전 준비, acts[i] 는 i번째 대본 줄에서 할 일 [[음성의 몇 % 지점, 함수], …]
-export async function runScene({ no, setup, acts, rest = {}, routes }) {
+export async function runScene({ no, setup, acts, rest = {}, routes, real }) {
     const work = path.resolve(process.argv[2] || 'video-out/work', no), out = path.resolve(process.argv[3] || `video-out/${no}.mp4`);
-    const sc = readScene(no), S = await openStudio({ workDir: work, routes });
+    const sc = readScene(no), S = await openStudio({ workDir: work, routes, real });
     try {
         if (acts.length !== sc.rows.length) throw new Error(`대본은 ${sc.rows.length}줄인데 동작은 ${acts.length}줄`);
         const draft = process.env.DRAFT === '1';   // 초벌: 음성·영상 없이 줄마다 마지막 화면만 찍어 동작을 확인한다
         const voices = draft ? sc.rows.map(r => ({ sec: r.say.length / 6 })) : makeVoice(sc.rows, path.join(work, 'voice'));
         await S.load(); await S.openDemo();
-        await S.ev('window.showToast = () => {}; void 0');
+        await S.ev('window.__toast0 = window.showToast; window.showToast = () => {}; void 0');
         if (setup) await setup(S, sc);
         if (draft) {
             for (let i = 0; i < acts.length; i++) { for (const [p, fn] of acts[i]) { try { await fn(S, sc); } catch (e) { console.log(`${no} ${i + 1}번 줄 ${p}: ${e.message}`); } await sleep(700); await S.shot(path.join(work, `d${i + 1}_${Math.round(p * 100)}.jpg`)); } }

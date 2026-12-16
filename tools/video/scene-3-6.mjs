@@ -1,13 +1,14 @@
-import { runScene } from './studio.mjs';
-import { placement } from './bom-setup.mjs';
-const it = c => `#bp-list [data-bp-item="${c}"] .bp-desc`, at = async (S, fx, fy) => { const r = await S.rect('#bp-canvas img.bp-img'); await S.clickXY(r.x + r.w * fx, r.y + r.h * fy); };
+import { runScene, sleep } from './studio.mjs';
+import { openMech, B, item, slider, spin, until } from './real-setup.mjs';
+let R; const F = k => `#bomplace-overlay [data-bp-filter="${k}"]`;
 await runScene({
-    no: '3-6',
-    setup: async S => { await placement(S, 'sDraw', [{ code: '770401', x: .597, y: .353, n: 1 }, { code: '770501', x: .39, y: .684, n: 1 }]); await S.ev(`switchTab('bom'); window.bomSelectComponent = () => {}; void 0`); },
+    no: '3-6', real: 'mech',
+    setup: async S => { R = await openMech(S); await S.ev(`document.querySelector('${B('axial')}').click(); void 0`); await sleep(500); await S.stepClock(); },
     acts: [
-        [[.0, S => S.click('#bom-place-btn')], [.2, S => S.zoom('#bomplace-box', 1.5)], [.35, S => S.box('#bp-list')], [.5, S => S.box('#bp-canvas img.bp-img')], [.72, S => S.box()]],
-        [[.0, S => S.click(it('770301'))], [.25, S => at(S, .343, .4)], [.45, S => S.click(it('770901'))], [.6, S => at(S, .0935, .147)], [.72, S => at(S, .487, .147)], [.84, S => at(S, .887, .147)]],
-        [[.0, async S => { await S.key('Escape', 'Escape', 27); await S.click('#bomplace-overlay [data-bp-filter="miss"]'); }]],
-        [[.0, async S => { await S.click('#bomplace-overlay [data-bp-filter="miss"]'); await S.zoom(); await S.click('#bp-canvas [data-bp-pin] .bp-pin-lbl||770301'); }], [.55, S => S.click('#bom-body tr||770401||td:nth-child(3)')]]
-    ]
+        [[.1, S => S.box('#real-badge')], [.4, S => S.box()], [.45, async S => { await spin(S, 380, -60, 1.8); await slider(S, 0, 50, 1.6); }]],
+        [[.0, S => S.zoom('#bp-left *||위치 확인', 1.7)], [.2, S => S.box('#bp-left *||위치 확인')], [.6, S => S.box(F('done'), F('miss'))], [.92, S => S.box()]],
+        [[.0, async S => { await S.zoom(); await S.click(item(R.codes[0])); }], [.35, S => S.click(item(R.codes[1]))], [.65, S => S.click(item(R.codes[2]))]],
+        [[.0, S => S.key('Escape', 'Escape', 27)], [.25, S => S.click(F('miss'))], [.85, S => S.click(F('miss'))]],
+        [[.0, S => S.click(`#bomplace-overlay [data-bp-sheet]||${R.dwg}`).then(() => until(S, `document.querySelector('#bp-canvas img') && document.querySelector('#bp-canvas img').naturalWidth > 10`)).then(() => sleep(2500))], [.55, S => S.zoom('#bp-canvas', 1.5)]]
+    ], rest: { 1: .5, 3: .5, 5: 1.5 }
 });

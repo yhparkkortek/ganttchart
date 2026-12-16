@@ -1,14 +1,14 @@
 import { runScene, sleep } from './studio.mjs';
-import { demoGerberZip } from './demo-product.mjs';
-import { flow } from './slides.mjs';
-const A = k => `#bomplace-overlay [data-bp-act="${k}"]`;
-const spin = async (S, dx, dy, sec) => { const r = await S.rect('#bp-right canvas'); await S.dragXY(r.x + r.w * .5 - dx / 2, r.y + r.h * .5 - dy / 2, r.x + r.w * .5 + dx / 2, r.y + r.h * .5 + dy / 2, sec); };
+import { openBoard, A } from './real-setup.mjs';
+let R; const ng = r => `#bp-ng-body .ng-svg [data-ng-ref="${r}"] rect`;
 await runScene({
-    no: '3-9',
-    setup: async S => { await S.ev(`switchTab('elecparts'); _switchElecView('adbd'); void 0`); await sleep(1500); await S.ev(`__find('[data-pcbv-hdr="adbd"]').click(); void 0`); await sleep(1500); await S.ev(`document.getElementById('bomplace-max').click(); void 0`); await S.upload('#bp-file', 'DEMO-AD100_GERBER.zip', demoGerberZip()); await sleep(5000); await S.stepClock(); },
+    no: '3-9', real: 'board',
+    setup: async S => { R = await openBoard(S, 'board'); },
     acts: [
-        [[.0, S => S.click(A('pcb-3d'))], [.35, S => spin(S, 300, 120, 1.6)], [.65, S => spin(S, 220, -40, 1.4)]],
-        [[.0, S => S.click('#bp-right button||치수')], [.2, S => S.zoom('#bp-right *||부품 3D 파일 한꺼번에', 1.8)], [.3, S => S.box('#bp-right *||어림')], [.6, S => S.box()]],
-        [[.0, async S => { await S.zoom(); await S.point('#bp-right button||STEP'); }], [.1, S => S.box('#bp-right button||STEP')], [.45, async S => { await S.box(); await S.slide(flow('기구 설계로 이어지기', [['🔌', '앱의 3D 보드', '거버 + BOM'], ['📦', 'STEP 파일', '조립 정보 포함'], ['🛠️', '기구 설계 프로그램', '간섭 검토']], { note: '검토 전에 주황색(어림) 치수를 확인하세요' })); }]]
-    ], rest: { 1: 1, 2: 1 }
+        [[.3, async S => { await S.click('#bp-pcb-q'); await S.type(R.ref, .12); await S.key('Enter', 'Enter', 13); }], [.8, S => S.click(A('netgraph'))]],
+        [[.05, S => S.zoom('#bp-ng-body .ng-svg .ng-c', 2)]],
+        [[.0, async S => { await S.zoom(); await S.click(ng(R.ref2)); }], [.55, S => S.click(ng(R.mate))]],
+        [[.0, S => S.click(A('ng-whole'))]],
+        [[.0, async S => { await S.click(A('ng-sch')); await sleep(6000); }], [.3, S => S.zoom('#bp-ng-body', 1.7)], [.8, S => S.zoom()]]
+    ], rest: { 1: .8, 2: 1, 3: 1, 4: 1.5, 5: 1 }
 });
