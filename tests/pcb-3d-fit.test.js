@@ -50,4 +50,17 @@ let e = small([box(-1.6, -1.25, 0, 1.6, 1.25, 0.65)], s4, [3.2, 2.5, 0.65, 0, 0,
 e = small([box(-3, -3, 0, 3, 3, 2.5)], s2(2.75, 1.5, 2.2), [6, 6, 2.5, 0, 0, 0], true); ok(!e, '코일(패드 2개) — 옆으로 세우지 않는다 ' + e);
 e = small([box(-0.8, -0.4, 0, 0.8, 0.4, 0.5), { ...box(0.5, -0.4, 0.5, 0.7, 0.4, 0.52), color: [1, 0, 0] }], s2(0.8, 0.9, 1), [1.6, 0.8, 0.52, 0, 0, 0], false); ok(!e, '극 표시가 있는 칩 — 자리는 맞고 방향은 물어본다 ' + e);
 e = small([box(-3.8, -0.3, 0, -1, 0.3, 0.2), box(1, -0.3, 0, 3.8, 0.3, 0.2), box(-3.3, -3.3, 0.15, 3.3, 3.3, 1), box(-2.9, -2.9, 1, 2.9, 2.9, 8)], s2(2.7, 3, 1.6), [7.6, 6.6, 8, 0, 0, 0], true); ok(!e, '전해 콘덴서(가는 리드 위의 받침) — 눕히지 않는다 ' + e);
+// 📡 무선 모듈 — 단자가 판 바닥과 같은 높이. 한쪽은 안테나라 패드가 없고 실드는 패드 쪽에 있다
+const RX = [...[-7, 7].flatMap(x => [-9, -7.5, -6, -4.5, -3, -1.5].map(y => [x, y])), ...[-4, -2, 0, 2, 4].map(x => [x, -10])], RP = RX.map(p => [p[0], p[1], false, 0, [p[0], p[1], 1.5, 0.9]]), pcb = box(-8, -11, 0, 8, 11, 0.8), can = box(-7, -10, 0.8, 7, 4, 3);
+e = small([pcb, can, ...RX.map(p => box(p[0] - 0.4, p[1] - 0.4, 0, p[0] + 0.4, p[1] + 0.4, 0.85))], RP, [16, 22, 3, 0, 0, 0], true); ok(!e, '무선 모듈(따로 붙은 단자) — 안테나 쪽까지 맞다 ' + e);
+// 한 덩어리로 합쳐진 STEP — 면마다 꼭짓점이 따로다. 바닥 면 하나하나가 단자
+const faces = b => { const pos = [], idx = []; b.idx.forEach((v, i) => { if (i % 6 === 0) { const f = {}; for (let k = 0; k < 6; k++) { const a = b.idx[i + k]; if (f[a] === undefined) { f[a] = pos.length / 3; pos.push(...b.pos.slice(a * 3, a * 3 + 3)); } idx.push(f[a]); } } }); return { pos, idx }; };
+const one = [pcb, ...RX.map(p => box(p[0] - 0.4, p[1] - 0.4, 0, p[0] + 0.4, p[1] + 0.4, 0.85)), can].map(faces).reduce((a, b) => { const n = a.pos.length / 3; return { pos: a.pos.concat(b.pos), idx: a.idx.concat(b.idx.map(v => v + n)) }; }, { pos: [], idx: [] });
+e = small([one], RP, [16, 22, 3, 0, 0, 0], true); ok(!e, '무선 모듈(한 덩어리 STEP) ' + e);
+e = small([pcb, can], RP, [16, 22, 3, 0, 0, 0], true, { ctr: [0, 0], size: [16, 22] }); ok(!e, '무선 모듈(단자를 안 그린 모형) — 실드가 선 쪽으로 안테나를 가린다 ' + e);
+// ♨️ 전력 IC — 바닥 패드 하나를 땜 조각 넷·구리·비아 여섯으로 그린 풋프린트
+const PX = [-1.95, 1.95].flatMap(x => [-1, -0.6, -0.2, 0.2, 0.6, 1].map(y => [x, y])), sq = (x, y, w, h, t = false) => [x, y, t, 0, [x, y, w, h]], PI = [...PX.map(p => sq(p[0], p[1], 0.85, 0.2)), ...PX.map(p => sq(p[0] * 1.15, p[1], 0.2, 0.2)), sq(0, 0, 2.6, 1.95), ...[-0.65, 0.65].flatMap(x => [-0.49, 0.49].map(y => sq(x, y, 1.3, 0.97))), ...[-0.9, 0, 0.9].flatMap(x => [-0.5, 0.5].map(y => sq(x, y, 0.6, 0.6, true)))];
+const ic = [box(-2, -1.5, 0.02, 2, 1.5, 0.8), box(-1.3, -0.97, 0, 1.3, 0.97, 0.1), ...PX.map(p => box(p[0] - 0.2, p[1] - 0.1, 0, p[0] + 0.1, p[1] + 0.1, 0.2))];
+const gi = (q => { const meshes = turn(ic, q), r = W._pcbPinFit({ meshes }, PI, {}); return r && { r, s: W._pcbM3dFit(W._pcbM3dBox({ meshes }), r.q).size }; }), bi = []; for (let x = 0; x < 4; x++) for (const y of [0, 1, 3]) for (let z = 0; z < 4; z++) { const g = gi([x, y, z]); if (!g || g.s[2] > 0.81 || g.s[0] < g.s[1] || Math.hypot(...g.r.off) > 0.2) bi.push([x, y, z, g && g.s + '/' + g.r.off]); }
+ok(!bi.length, '전력 IC(패드 12개 + 잘게 나눈 방열 패드·비아) — 48가지 모두 눕혀서 제자리 ' + (bi[0] || ''));
 console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);

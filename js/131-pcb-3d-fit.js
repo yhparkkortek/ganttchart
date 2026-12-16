@@ -8,7 +8,9 @@
         body: 0.45,        // 전체 길이의 이만큼 넘는 단면 = 몸통
         longLeg: 2.4,      // 이보다 긴 다리는 양 끝도 본다(mm)
         flat: { max: 15, pads: 12, cell: 0.05, at: 0.05, body: [0.7, 0.55, 0.85], cover: 0.35, sure: 0.15 },   // 다리가 몸통 바닥과 한 덩어리인 작은 부품(U.FL) — 크기·패드 수 상한, 칸, 자르는 높이, 몸통으로 볼 네모(바닥 폭의 비율)
-        chip: { max: 26, pads: 40, weak: 4, none: 0.3, fill: 0.12, base: 0.3, touch: 0.12, sure: 0.18 },   // 다리가 없는 상자(코일·수정·칩) — 크기·패드 수 상한, 패드가 이만큼 이하면 다리로 맞춘 것도 바닥으로 다시 따진다, 다리가 안 보인 것의 벌점, 바닥이 찬 비율, 패드가 바닥과 겹쳐야 하는 비율
+        chip: { max: 26, pads: 1300, out: [1, 0.25], ant: 0.7, again: 0.7, enough: 0.5, weak: 4, none: 0.3, fill: 0.12, base: 0.3, touch: 0.12, sure: 0.18 },   // 다리가 없는 상자(코일·수정·칩) — 크기·패드 수 상한, 패드가 이만큼 이하면 다리로 맞춘 것도 바닥으로 다시 따진다, 다리가 안 보인 것의 벌점, 바닥이 찬 비율, 패드가 바닥과 겹쳐야 하는 비율, 바닥이 패드 묶음보다 이만큼(mm, 비율) 더 나오면 도면 외형의 가운데로 · 키 큰 쪽이 패드 쪽에서 먼 벌점(안테나 쪽은 낮다), 다리로 맞춘 점수가 이보다 나쁘면 바닥으로 다시 따진다, 패드가 이만큼 덮이면 다 덮인 것으로(패드는 부품보다 크게 그린다)
+        face: { z: 0.12, tall: 0.02, body: 0.7 },   // 바닥과 같은 높이에 붙은 단자(무선 모듈·QFN) — 바닥에서 이만큼 안(mm), 가로·세로 모두 전체의 이 비율을 넘으면 몸통
+        heat: { area: 4, via: 2, size: 0.85, smd: 8 },   // 방열 패드 안의 비아 — 패드 넓이가 구멍 둘레의 이 배수를 넘고 이 개수 이상 들었으면 구멍을 뺀다. 그래도 못 맞추면 표면 패드가 smd 개 이상이고 그 안쪽의 size(mm) 이하 구멍을 모두 비아로 보고 한 번 더
         same: { a: 300, b: 12000, near: 0.1, p: 0.97 },          // 다른 방향으로 놓아도 같은 모양인가 — 겉면 점 개수, 부품 크기에 더하는 여유(mm), 이만큼이 가까우면 같다
         maxDrop: 6, longDrop: 26, stand: 5,   // 핀이 몸통 아래로 이만큼까지(mm) — 리드를 안 자른 부품은 성기게 더 본다. stand 보다 길면 띄워 꽂는 것일 수 있어 높이를 확신하지 않는다
         tolAlong: 0.34, tolSide: 1.6,   // 패드와 다리의 어긋남 — 늘어선 방향은 간격의 비율, 옆은 mm
@@ -85,7 +87,31 @@
         var bx = [b[0] + x0 * Q.cell, b[1] + y0 * Q.cell, b[0] + (x1 + 1) * Q.cell, b[1] + (y1 + 1) * Q.cell], clip = function (v, m) { return Math.max(0, Math.min(m, Math.round(v / Q.cell))); };
         // under(네모) = 그 네모 안에 바닥 단면이 차지하는 넓이의 비율(단면 전체에 대해) · base = 조금 위까지 본 바닥 크기(가는 리드 위에 얹힌 받침)
         var under = function (q) { var a = clip(q[0] - b[0], w), c = clip(q[1] - b[1], h), e = clip(q[2] - b[0], w), f = clip(q[3] - b[1], h); return e <= a || f <= c ? 0 : (S[f * (w + 1) + e] - S[c * (w + 1) + e] - S[f * (w + 1) + a] + S[c * (w + 1) + a]) / sum; };
-        return { b: b, legs: best, under: under, base: [Math.min(bx[0], bs[0]), Math.min(bx[1], bs[1]), Math.max(bx[2], bs[2]), Math.max(bx[3], bs[3])], fill: sum / ((x1 - x0 + 1) * (y1 - y0 + 1)), box: [b[0] + x0 * Q.cell, b[1] + y0 * Q.cell, b[0] + (x1 + 1) * Q.cell, b[1] + (y1 + 1) * Q.cell] };
+        // top = 윗절반 겉면의 가운데(실드·부품이 선 쪽)
+        var ta = 0, tx = 0, ty = 0, zm = (b[2] + b[5]) / 2; for (i = 0; i < I.length; i += 3) { var p0 = I[i] * 3, p1 = I[i + 1] * 3, p2 = I[i + 2] * 3; if (V[p0 + 2] < zm || V[p1 + 2] < zm || V[p2 + 2] < zm) continue; var ar = Math.abs((V[p1] - V[p0]) * (V[p2 + 1] - V[p0 + 1]) - (V[p1 + 1] - V[p0 + 1]) * (V[p2] - V[p0])); ta += ar; tx += ar * (V[p0] + V[p1] + V[p2]) / 3; ty += ar * (V[p0 + 1] + V[p1 + 1] + V[p2 + 1]) / 3; }
+        return { b: b, legs: best, top: ta ? [tx / ta, ty / ta] : null, under: under, base: [Math.min(bx[0], bs[0]), Math.min(bx[1], bs[1]), Math.max(bx[2], bs[2]), Math.max(bx[3], bs[3])], fill: sum / ((x1 - x0 + 1) * (y1 - y0 + 1)), box: [b[0] + x0 * Q.cell, b[1] + y0 * Q.cell, b[0] + (x1 + 1) * Q.cell, b[1] + (y1 + 1) * Q.cell] };
+    };
+    // 📡 바닥과 같은 높이에 따로 붙은 조각 — 무선 모듈의 옆 단자, QFN·LGA 의 바닥 패드. 자른 단면으로는 몸통과 한 덩어리라 안 보인다
+    var shells = function (pos, I, ends, raw) {   // 꼭짓점을 공유하는 삼각형 묶음마다 한 번호. raw = 좌표가 아니라 번호로 — STEP 은 면마다 꼭짓점이 따로라, 한 덩어리로 합쳐진 모듈도 바닥의 단자 면이 갈린다
+        var par = [], tri = new Int32Array(I.length / 3), at = 0, find = function (a) { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+        ends.forEach(function (end) { var key = new Map(), id = function (i) { var o = I[i] * 3, k = raw ? I[i] : Math.round(pos[o] * 500) + ',' + Math.round(pos[o + 1] * 500) + ',' + Math.round(pos[o + 2] * 500), v = key.get(k); if (v === undefined) { v = par.length; par.push(v); key.set(k, v); } return v; }; for (; at < end; at += 3) { var a = find(id(at)), b = find(id(at + 1)); par[a] = b; par[b] = find(id(at + 2)); tri[at / 3] = b; } });
+        var no = {}, n = 0; for (var t = 0; t < tri.length; t++) { var q = find(tri[t]); tri[t] = no[q] === undefined ? (no[q] = n++) : no[q]; } return { tri: tri, n: n, raw: raw };
+    };
+    var faceFeet = function (pos, I, sh, M) {
+        var b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], i, k, V = new Float32Array(pos.length); for (i = 0; i < pos.length; i += 3) for (k = 0; k < 3; k++) { var v = M[k][0] * pos[i] + M[k][1] * pos[i + 1] + M[k][2] * pos[i + 2]; V[i + k] = v; if (v < b[k]) b[k] = v; if (v > b[k + 3]) b[k + 3] = v; }
+        var B = [], lim = b[2] + P.face.z; for (i = 0; i < I.length; i++) { var o = I[i] * 3, f0 = i - i % 3; if (V[o + 2] > lim || (sh.raw && (V[I[f0] * 3 + 2] > lim || V[I[f0 + 1] * 3 + 2] > lim || V[I[f0 + 2] * 3 + 2] > lim))) continue; var s = sh.tri[(i / 3) | 0], q = B[s] || (B[s] = [1e9, 1e9, -1e9, -1e9]); if (V[o] < q[0]) q[0] = V[o]; if (V[o + 1] < q[1]) q[1] = V[o + 1]; if (V[o] > q[2]) q[2] = V[o]; if (V[o + 1] > q[3]) q[3] = V[o + 1]; }
+        var isl = [], W = b[3] - b[0], H = b[4] - b[1]; B.forEach(function (q) { var w = q[2] - q[0], h = q[3] - q[1]; if (Math.max(w, h) < 0.08 || (sh.raw && Math.min(w, h) < 0.02) || (w > W * P.face.body && h > H * P.face.body)) return; var x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2; if (isl.some(function (o) { return Math.abs(o.x - x) < 0.05 && Math.abs(o.y - y) < 0.05; })) return; isl.push({ x: x, y: y, w: w, h: h, a: w * h, z: 0.03, z1: 0.03, l2: null }); });
+        return { b: b, isl: isl.length > P.maxIsl ? [] : isl, big: [b[0], b[1], b[3], b[4]], zb: 0.03 };
+    };
+    // 겹쳐 그린 패드는 하나로, 방열 패드 속 비아는 뺀다 — 전력 IC 는 바닥 패드 하나를 땜·구리·비아 수십 개로 그린다(실측 12핀이 39개)
+    var mergePads = function (pads) {
+        var area = function (b) { return b[2] * b[3]; }, over = function (a, b) { return Math.min(a[0] + a[2] / 2, b[0] + b[2] / 2) - Math.max(a[0] - a[2] / 2, b[0] - b[2] / 2) > 0.02 && Math.min(a[1] + a[3] / 2, b[1] + b[3] / 2) - Math.max(a[1] - a[3] / 2, b[1] - b[3] / 2) > 0.02; };
+        if (!pads.every(function (p) { return p[4]; })) return pads; var via = {};
+        pads.forEach(function (p) { if (p[2]) return; var b = p[4], v = []; pads.forEach(function (q, j) { if (q[2] && Math.abs(q[0] - b[0]) < b[2] / 2 && Math.abs(q[1] - b[1]) < b[3] / 2 && area(b) > area(q[4]) * P.heat.area) v.push(j); }); if (v.length >= P.heat.via) v.forEach(function (j) { via[j] = 1; }); });
+        var L = pads.filter(function (p, j) { return !via[j]; }), done = []; L.forEach(function (p) {
+            if (p[2]) { done.push(p); return; } var b = p[4].slice(), go = true; while (go) { go = false; for (var i = 0; i < done.length; i++) if (!done[i][2] && over(done[i][4], b)) { var c = done[i][4], x0 = Math.min(b[0] - b[2] / 2, c[0] - c[2] / 2), x1 = Math.max(b[0] + b[2] / 2, c[0] + c[2] / 2), y0 = Math.min(b[1] - b[3] / 2, c[1] - c[3] / 2), y1 = Math.max(b[1] + b[3] / 2, c[1] + c[3] / 2); b = [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0]; done.splice(i, 1); go = true; p = null; break; } }
+            done.push(p || [b[0], b[1], false, 0, b]);
+        }); return done.length > 1 ? done : pads;
     };
     // 두 자리(방향 + 밀기)로 놓은 겉면이 같은가 — 겉면에 점을 고르게 뿌려 서로 가까운지, 색도 같은지 본다
     var sameShape = function (pos, I, ends, meshes, ext, a, b) {
@@ -101,11 +127,11 @@
     /** 모형 {meshes:[{pos,idx}]} 를 패드 [[u,v,구멍?]…](부품 좌표 mm, 구멍 true=뚫는 핀 · false=표면 실장 · 없으면 모름. 패드 크기를 알면 [4]=[가운데u, 가운데v, 폭, 깊이])에 맞춘다.
      *  opt: { posts:[[u,v]…] 패드 없는 고정 구멍, ctr:[u,v] 외형 가운데, size:[U,V] 외형 크기, h 높이 } — 아는 것만. → { q, off:[u,v,z], sure, alts, hit, err } | null */
     window._pcbPinFit = function (model, pads, opt) {
-        opt = opt || {}; if (pads.length < 2) return null; pads = pads.concat((opt.posts || []).map(function (p) { return [p[0], p[1], true, 1]; })); var n = pads.length;
+        opt = opt || {}; if (pads.length < 2) return null; pads = mergePads(pads).concat((opt.posts || []).map(function (p) { return [p[0], p[1], true, 1]; })); var n = pads.length;
         var np = 0, ni = 0; model.meshes.forEach(function (m) { np += m.pos.length; ni += m.idx.length; }); if (!ni) return null;
         var pos = new Float32Array(np), I = new Uint32Array(ni), at = 0, ai = 0, ends = []; model.meshes.forEach(function (m) { pos.set(m.pos, at); for (var i = 0; i < m.idx.length; i++) I[ai + i] = m.idx[i] + at / 3; at += m.pos.length; ai += m.idx.length; ends.push(ai); });
         // 패드마다 가장 가까운 이웃 — 늘어선 방향과 간격
-        var nb = pads.map(function (p, i) { var d = 1e9, v = [1, 0]; pads.forEach(function (q, j) { if (i === j) return; var e = Math.hypot(q[0] - p[0], q[1] - p[1]); if (e > 0.05 && e < d - 0.01) { d = e; v = [(q[0] - p[0]) / e, (q[1] - p[1]) / e]; } }); return { d: d, v: v }; });
+        var near = function () { return pads.map(function (p, i) { var d = 1e9, v = [1, 0]; pads.forEach(function (q, j) { if (i === j) return; var e = Math.hypot(q[0] - p[0], q[1] - p[1]); if (e > 0.05 && e < d - 0.01) { d = e; v = [(q[0] - p[0]) / e, (q[1] - p[1]) / e]; } }); return { d: d, v: v }; }); }, nb = near();
         var anc = {}; [0, 1].forEach(function (k) { [1, -1].forEach(function (s) { var b = 0; pads.forEach(function (p, i) { if (p[k] * s > pads[b][k] * s + 1e-6) b = i; }); anc[b] = 1; }); }); anc = Object.keys(anc).map(Number).slice(0, 3);
         var test = function (C, t) {
             var sum = 0, hit = [], on = [], du = [], dv = [];
@@ -162,9 +188,20 @@
             var keep = found, ax = [0, 1].map(function (k) { var v = pads.map(function (p) { return p[k]; }).sort(function (a, b) { return a - b; }), g = 99; for (var i = 1; i < v.length; i++) if (v[i] - v[i - 1] > 0.2) g = Math.min(g, v[i] - v[i - 1]); return { len: v[v.length - 1] - v[0], gap: g }; }), k0 = ax[0].len >= ax[1].len ? 0 : 1;
             zig = true; nb = pads.map(function () { return { d: ax[k0].gap, v: k0 ? [0, 1] : [1, 0] }; }); found = []; scan(); found = found.concat(keep);
         }
+        // ♨️ 잘게 나눈 방열 패드 사이의 비아 — 다리 구멍이 아니다. 빼고 처음부터 다시
+        if (!opt.noVia && found.every(function (g) { return g.bad || g.hit < 0.8; })) {
+            var sm = pads.filter(function (p) { return !p[2] && p[4]; }), bb = sm.reduce(function (a, p) { return [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[2], p[0]), Math.max(a[3], p[1])]; }, [1e9, 1e9, -1e9, -1e9]);
+            var rest = pads.filter(function (p) { return !p[3] && !(p[2] && p[4] && Math.max(p[4][2], p[4][3]) <= P.heat.size && p[0] > bb[0] && p[0] < bb[2] && p[1] > bb[1] && p[1] < bb[3]); });
+            if (sm.length >= P.heat.smd && rest.length < n - (opt.posts || []).length) { var o2 = {}; Object.keys(opt).forEach(function (k) { o2[k] = opt[k]; }); o2.noVia = true; var again = window._pcbPinFit(model, rest, o2); if (again && again.hit >= 0.8) return again; }
+        }
+        // 📡 바닥과 같은 높이에 붙은 단자로 — 무선 모듈은 상자 모양만으로는 안테나 쪽을 모른다
+        if (found.every(function (g) { return g.bad || g.hit < 0.8; }) && n > 3 && !pads.some(function (p) { return p[2] && !p[3]; })) {
+            var old = found, fail = function () { return found.every(function (g) { return g.bad || g.hit < 0.8; }); }; zig = false; nb = near(); found = [];
+            [false, true].forEach(function (raw) { if (!fail()) return; var sh = shells(pos, I, ends, raw); if (sh.n < 4 || sh.n > I.length / 3 * 0.4) return; feetOf = {}; UPS.forEach(function (up) { feetOf[up] = faceFeet(pos, I, sh, window._pcbM3dRot([up[0], up[1], 0])); }); scan(); }); found = found.concat(old);
+        }
         // 🟦 그래도 못 맞췄고 구멍이 없는 작은 부품이면 — 튀어나온 다리와 패드의 겹침으로
         var none = function () { return found.every(function (g) { return g.bad || g.hit < 0.8; }); }, Q = P.flat, ext = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (var ii = 0; ii < pos.length; ii++) { if (pos[ii] < ext[ii % 3]) ext[ii % 3] = pos[ii]; if (pos[ii] > ext[ii % 3 + 3]) ext[ii % 3 + 3] = pos[ii]; }
-        var big = Math.max(ext[3] - ext[0], ext[4] - ext[1], ext[5] - ext[2]), weak = n <= P.chip.weak && pads.every(function (p) { return p[4]; });
+        var big = Math.max(ext[3] - ext[0], ext[4] - ext[1], ext[5] - ext[2]), weak = (n <= P.chip.weak || found.every(function (g) { return g.bad || g.e > P.chip.again; })) && pads.every(function (p) { return p[4]; });
         if ((none() || weak) && n <= P.chip.pads && big <= P.chip.max && !pads.some(function (p) { return p[2]; })) {
             var sized = pads.every(function (p) { return p[4]; }), R = pads.map(function (p, i) { var a = p[4] || [p[0], p[1], nb[i].d * 0.6, nb[i].d * 0.6]; return [a[0] - a[2] / 2, a[1] - a[3] / 2, a[0] + a[2] / 2, a[1] + a[3] / 2]; }), pb = R.reduce(function (a, r) { return [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])]; }), fl = [], flatOf = {}, legsToo = none() && n <= Q.pads && big <= Q.max;
             UPS.forEach(function (up) {
@@ -188,12 +225,17 @@
                     var F = flatOf[up]; if (!F || F.fill < P.chip.fill) return;
                     for (var z = 0; z < 4; z++) {
                         var w = F.base[2] - F.base[0], h = F.base[3] - F.base[1], o = z % 2 ? [h, w] : [w, h], cx = (pb[0] + pb[2]) / 2, cy = (pb[1] + pb[3]) / 2, fit = window._pcbM3dFit(F.b, [0, 0, z]), ov = 0, low = 1;
-                        R.forEach(function (r) { var v = Math.max(0, Math.min(r[2], cx + o[0] / 2) - Math.max(r[0], cx - o[0] / 2)) * Math.max(0, Math.min(r[3], cy + o[1] / 2) - Math.max(r[1], cy - o[1] / 2)) / ((r[2] - r[0]) * (r[3] - r[1])); ov += v / n; low = Math.min(low, v); });
+                        var bx = (F.box[0] + F.box[2]) / 2, by = (F.box[1] + F.box[3]) / 2, c = [1, 0, -1, 0][z], s = [0, 1, 0, -1][z];
+                        var outX = o[0] > Math.max(pb[2] - pb[0] + P.chip.out[0], (pb[2] - pb[0]) * (1 + P.chip.out[1])), outY = o[1] > Math.max(pb[3] - pb[1] + P.chip.out[0], (pb[3] - pb[1]) * (1 + P.chip.out[1]));
+                        if (opt.ctr) { if (outX) cx = opt.ctr[0] + fit.t[0] + bx * c - by * s; if (outY) cy = opt.ctr[1] + fit.t[1] + bx * s + by * c; }   // 안테나처럼 패드 밖으로 나가는 몸통
+                        R.forEach(function (r) { var v = Math.max(0, Math.min(r[2], cx + o[0] / 2) - Math.max(r[0], cx - o[0] / 2)) * Math.max(0, Math.min(r[3], cy + o[1] / 2) - Math.max(r[1], cy - o[1] / 2)) / ((r[2] - r[0]) * (r[3] - r[1])); ov += (n > P.chip.weak ? Math.min(1, v / P.chip.enough) : v) / n; low = Math.min(low, v); });
                         if (low < P.chip.touch) continue;
-                        var c = [1, 0, -1, 0][z], s = [0, 1, 0, -1][z], bx = (F.box[0] + F.box[2]) / 2, by = (F.box[1] + F.box[3]) / 2, mid = [cx - (bx * c - by * s) - fit.t[0], cy - (bx * s + by * c) - fit.t[1]], H = fit.size[2], S = Math.sqrt(fit.size[0] * fit.size[1]);
+                        var mid = [cx - (bx * c - by * s) - fit.t[0], cy - (bx * s + by * c) - fit.t[1]], H = fit.size[2], S = Math.sqrt(fit.size[0] * fit.size[1]);
                         var e = 1 - ov + 0.45 * Math.min(1.5, H / S) + 0.15 * (Math.max(0, o[0] - pb[2] + pb[0]) + Math.max(0, o[1] - pb[3] + pb[1])) / S + (1 - w * h / (fit.size[0] * fit.size[1])) * 0.6 + W.turn * (up[0] + up[1] + z);
                         // 바닥 단면(다리·방열판)이 패드 밖에 얼마나 나오나 — 앞뒤가 갈린다
                         var dx = cx - (bx * c - by * s), dy = cy - (bx * s + by * c), un = 0; R.forEach(function (r) { var g = [r[0] - dx, r[1] - dy, r[2] - dx, r[3] - dy], p = [g[0] * c + g[1] * s, g[1] * c - g[0] * s], q = [g[2] * c + g[3] * s, g[3] * c - g[2] * s]; un += F.under([Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]); }); e += 0.5 * (1 - Math.min(1, un));
+                        if (opt.ctr && n > P.chip.weak) e += W.ctr * Math.min(1.5, Math.hypot(mid[0] - opt.ctr[0], mid[1] - opt.ctr[1]) / Math.max(2, (fit.size[0] + fit.size[1]) / 4));
+                        if (outX || outY) { var tp = F.top; if (tp) e += P.chip.ant * Math.hypot(tp[0] * c - tp[1] * s + dx - (pb[0] + pb[2]) / 2, tp[0] * s + tp[1] * c + dy - (pb[1] + pb[3]) / 2) / S; }
                         if (opt.size) e += W.size * Math.min(1.5, Math.abs(fit.size[0] - opt.size[0]) / Math.max(1, opt.size[0]) + Math.abs(fit.size[1] - opt.size[1]) / Math.max(1, opt.size[1]));
                         if (opt.h) e += W.h * Math.min(1.5, Math.abs(H - opt.h) / opt.h);
                         ch.push({ e: e, q: [up[0], up[1], z], mid: mid, z: 0, hit: 1, err: 0, bad: false, chip: true });
