@@ -184,7 +184,7 @@
         var auto = '', alts = [], autoPose = function (model) {   // 핀을 패드에 맞댄다(js/131). 못 맞추면 크기로 짐작
             var r = window._pcbM3dAuto && window._pcbM3dAuto(m, row, model);
             alts = r ? r.alts : [];
-            auto = !r ? _t('핀과 패드를 맞추지 못했습니다 — 크기로 짐작한 방향이니 직접 맞춰 주세요', 'Could not match pins to pads — please align by hand') : r.sure ? _t('✅ 핀을 패드에 맞췄습니다', 'Pins matched to pads') : _t('핀은 패드에 맞지만 방향이 둘 이상 가능합니다 — 앞뒤가 틀리면 [다른 방향] 을 누르세요', 'Pins match, but more than one direction fits — use [Other direction] if wrong');
+            auto = !r ? _t('핀과 패드를 맞추지 못했습니다 — 크기로 짐작한 방향이니 직접 맞춰 주세요', 'Could not match pins to pads — please align by hand') : r.sure ? (r.pin1 ? _t('✅ 핀을 패드에 맞췄습니다 — 1번 핀 표시도 맞췄습니다', 'Pins matched to pads, pin 1 mark included') : _t('✅ 핀을 패드에 맞췄습니다', 'Pins matched to pads')) : r.pin1 === false ? _t('핀은 패드에 맞지만 1번 핀이 어느 쪽인지 모릅니다 — 모형의 점 표시를 보고 틀리면 [다른 방향] 을 누르세요', 'Pins match, but pin 1 is unknown — check the dot and use [Other direction] if wrong') : _t('핀은 패드에 맞지만 방향이 둘 이상 가능합니다 — 앞뒤가 틀리면 [다른 방향] 을 누르세요', 'Pins match, but more than one direction fits — use [Other direction] if wrong');
             return r ? { q: r.q, off: r.off } : guessPose(model, p0);
         };
         var altNow = function () { var i = alts.map(function (x) { return String(x.q); }).indexOf(String(st.m3d.q)); return i < 0 ? 0 : i; };
