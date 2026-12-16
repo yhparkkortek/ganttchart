@@ -270,6 +270,7 @@ def _shape_issue(raw, milestone_field_id=None):
         'updated': f.get('updated') or '',
         'components': [c.get('name') for c in (f.get('components') or [])],
         'resolution': resolution.get('name') or '',
+        'resolved': f.get('resolutiondate') or '',  # ⏱ [2026-12-16] 문답 "이슈 닫는 데 평균 며칠"
         'milestone': milestone,
         'labels': f.get('labels') or [],
         # 🆕 [2026-11-17] 댓글 수정/삭제 — `id`가 있어야 /comment/<id> 자원을 가리킬 수 있다.
@@ -314,7 +315,7 @@ def search(jql, max_results=50):
     mid = _field_id_by_name('Milestone')
     # 🙋 [2026-11-24 사용자 요청] 보고자(이슈를 제기한 사람)도 표에 — reporter 를 더했다
     # 📅 [2026-12-09 사용자 요청] 생성일 열(열린 이슈는 D+) — created 를 더했다
-    fields = 'summary,status,assignee,reporter,priority,issuetype,created,updated,components,resolution,comment'
+    fields = 'summary,status,assignee,reporter,priority,issuetype,created,updated,components,resolution,resolutiondate,comment'
     if mid:
         fields += ',' + mid
     r = _request('GET', '/rest/api/2/search', params={
