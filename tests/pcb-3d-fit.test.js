@@ -96,6 +96,14 @@ e = poses(chip, DL, led([-1.4, 0], [1.4, 0]), r => r.sure ? '안 물어봄' : ''
 const T2 = [[-1.27, 0, true], [1.27, 0, true]], dome = prism([...Array(48)].map((_, i) => [2.9 * Math.cos(i / 48 * 2 * Math.PI), 2.9 * Math.sin(i / 48 * 2 * Math.PI)]).map(p => [Math.max(p[0], -2.3), p[1]]), 0, 8.6), tht = [dome, ...T2.map(p => pin(p[0], 0, -3, 0.5))];
 e = poses(tht, T2, led([1.27, 0], [-1.27, 0]), good); ok(!e, '리드형 LED — 테두리가 깎인 쪽이 캐소드 ' + e);
 e = poses(tht, T2, led([1.27, 0], [-1.27, 0], false), r => r.sure || r.pole !== true ? '안 물어봄' : ''); ok(!e, '보드의 ＋ 가 관례로 짐작한 것이면 묻는다 ' + e);
+// 💡 핀이 셋 이상인 LED — 네 발은 깎인 모서리가 GND, 꽂는 것은 테두리가 깎인 쪽이 1번
+const nt = a => ({ pins: Object.fromEntries(a.map((net, i) => [i + 1, { x: i, y: 0, net }])) }), lf = (a, thru, d = 'LED>RGB') => { const r = W._pcbLedOf([{ ref: 'D1', desc: d, name: '', kind: 'LED' }], { D1: nt(a) }, thru); return r && r.pin + ',' + r.sure; };
+ok(lf(['+5V', 'DO', 'GND', 'DI']) === '3,true' && lf(['GND', 'DI', 'VDD', 'DO']) === '1,true' && lf(['R', 'G', 'B', '+5V']) === '1,false' && lf(['DO', 'DI', '+5V', 'NC', 'VDD', 'GND']) === '1,true' && lf(['R', 'GND', 'G', 'B'], true) === '1,true' && lf(['R', 'G', 'GND', 'B'], true) === '1,false' && lf(['N', 'GND']) === null, '핀 3개 이상 LED — 모서리가 가리킬 핀(제어칩 내장은 GND, 공통만 있으면 묻는다)');
+const cutBox = (x, y, z0, z1, c) => prism([[-x, -y], [x - c, -y], [x, c - y], [x, y], [-x, y]], z0, z1), LP = [[-2.45, 1.6], [-2.45, -1.6], [2.45, -1.6], [2.45, 1.6]], plcc = c => [box(-2.5, -2.5, 0.1, 2.5, 2.5, 1.2), cutBox(2.5, 2.5, 1.2, 1.6, c), ...LP.map(p => box(p[0] - 0.4, p[1] - 0.5, 0, p[0] + 0.25, p[1] + 0.5, 0.6))], LQ = LP.map(p => sq(p[0], p[1], 1.5, 1));
+e = poses(plcc(1), LQ, { led: { at: LP[2], sure: true } }, (r, same) => !same ? '방향 틀림' : !r.sure || r.led !== true ? '확신 못 함' : ''); ok(!e, 'RGB LED 네 발 — 깎인 모서리가 GND 패드 쪽 ' + e);
+e = poses(plcc(1), LQ, { led: { at: LP[2], sure: false } }, (r, same) => !same ? '방향 틀림' : r.sure ? '안 물어봄' : ''); ok(!e, '관례로 짐작한 것이면 고르되 묻는다 ' + e);
+const T4 = [-1.905, -0.635, 0.635, 1.905].map(x => [x, 0, true]);
+e = poses([dome, ...T4.map(p => pin(p[0], 0, -3, 0.5, 0.2))], T4, { led: { at: [-1.905, 0], sure: true } }, (r, same) => !same ? '방향 틀림' : !r.sure ? '확신 못 함' : ''); ok(!e, '꽂는 네 발 RGB — 테두리가 깎인 쪽이 1번 ' + e);
 // 면마다 색이 다른 한 덩어리 → 색마다 나눈다
 const fs1 = W._pcbFaceSplit({ meshes: [{ pos: Float32Array.from(sma[0].pos), nrm: null, idx: Uint32Array.from(sma[0].idx), color: [0, 0, 0], faces: [[0, 9, [0, 0, 0]], [10, 11, [1, 1, 1]]] }] }); ok(fs1.meshes.length === 2 && fs1.meshes[1].idx.length === 6 && fs1.meshes[1].pos.length === 12 && fs1.meshes[1].color[0] === 1, '면 색 나누기');
 console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);

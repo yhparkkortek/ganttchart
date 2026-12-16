@@ -10,11 +10,12 @@
         flat: { max: 15, pads: 12, cell: 0.05, at: 0.05, body: [0.7, 0.55, 0.85], cover: 0.35, sure: 0.15 },   // 다리가 몸통 바닥과 한 덩어리인 작은 부품(U.FL) — 크기·패드 수 상한, 칸, 자르는 높이, 몸통으로 볼 네모(바닥 폭의 비율)
         chip: { max: 26, pads: 1300, out: [1, 0.25], ant: 0.7, down: 0.4, again: 0.7, enough: 0.5, weak: 4, none: 0.3, fill: 0.12, base: 0.3, touch: 0.12, sure: 0.18 },   // 다리가 없는 상자(코일·수정·칩) — 크기·패드 수 상한, 패드가 이만큼 이하면 다리로 맞춘 것도 바닥으로 다시 따진다, 다리가 안 보인 것의 벌점, 바닥이 찬 비율, 패드가 바닥과 겹쳐야 하는 비율, 바닥이 패드 묶음보다 이만큼(mm, 비율) 더 나오면 도면 외형의 가운데로 · 키 큰 쪽이 패드 쪽에서 먼 벌점(안테나 쪽은 낮다) · 바닥에 단자가 안 보이는 쪽의 벌점, 다리로 맞춘 점수가 이보다 나쁘면 바닥으로 다시 따진다, 패드가 이만큼 덮이면 다 덮인 것으로(패드는 부품보다 크게 그린다)
         face: { z: 0.12, tall: 0.02, body: 0.7 },   // 바닥과 같은 높이에 붙은 단자(무선 모듈·QFN) — 바닥에서 이만큼 안(mm), 가로·세로 모두 전체의 이 비율을 넘으면 몸통
-        mark: { pins: 4, up: 0.9, bend: 0.8, size: [0.015, 0.4], round: 0.5, away: 0.25, tol: 0.12, z: 0.4, win: 0.3 },   // 1번 핀 표시(윗면의 작은 점·홈) — 패드 수 하한, 위를 보는 면, 한 면으로 잇는 꺾임, 몸통 짧은 변에 대한 크기, 둥근 정도, 가운데에서 떨어진 정도, 돌린 자리에 같은 것이 있다고 볼 거리, 이 높이(비율) 위만, 방향 점수 차이
+        mark: { pins: 4, up: 0.9, bend: 0.8, size: [0.015, 0.4], round: 0.5, away: 0.25, tol: 0.12, z: 0.4, win: 0.3, near: 0.3 },   // 1번 핀 표시(윗면의 작은 점·홈) — 패드 수 하한, 위를 보는 면, 한 면으로 잇는 꺾임, 몸통 짧은 변에 대한 크기, 둥근 정도, 가운데에서 떨어진 정도, 돌린 자리에 같은 것이 있다고 볼 거리, 이 높이(비율) 위만, 방향 점수 차이, 맞춘 점수가 이만큼 안이면 함께 겨룬다(LED)
         pole: {   // ＋− 극 — 무엇이 극이 있는 부품인가(BOM 내역·자재그룹·풋프린트 / 부품 번호), 음극으로 볼 네트, 모형의 표시로 볼 조건
             tant: '\\bTAN|TANTAL', cap: '\\bELE\\b|\\bELEC|ALUMIN|E-?CAP|^CAP\\s*>\\s*[A-Z],\\s*POL|CP_|CAP-EL|_16C\\b|_25C\\b', diode: 'DIODE|ZENER|SCHOTTKY|\\bTVS\\b|\\bSOD-?\\d|MELF|\\bSM[ABC]\\b|\\bSS\\d\\d\\b', not: 'BI-?DIR|\\bBIPOLAR|\\bNP\\b|BRIDGE', led: '^LED\\b|\\bLED\\d|^LED[/_>]', pwr: '^\\+|\\+$|VCC|VDD|^\\d+(\\.\\d+)?V',
             gnd: 'GND|^VSS|^0V$', top: 0.35, share: [0.004, 0.45], off: 0.12, cut: 0.04, arrow: 0.08, bulge: 0.1, round: 1.15, tall: 0.75
         },
+        led: { pins: [3, 8], cut: 0.06, top: [0.06, 0.35, 1], big: 3, rim: 0.06 },   // 다리 셋~여덟 LED(RGB·제어칩 내장) — 윗면의 깎인 모서리가 몸통 짧은 변의 이 비율 이상, 위에서부터 이 높이(비율)까지 차례로 본다, 이보다 작은 몸통(mm)은 제조사마다 달라 묻는다, 꽂는 LED 의 몸통이 핀 줄 가운데에서 이만큼(mm) 치우치면 테두리가 깎인 것
         heat: { area: 4, via: 2, size: 0.85, smd: 8 },   // 방열 패드 안의 비아 — 패드 넓이가 구멍 둘레의 이 배수를 넘고 이 개수 이상 들었으면 구멍을 뺀다. 그래도 못 맞추면 표면 패드가 smd 개 이상이고 그 안쪽의 size(mm) 이하 구멍을 모두 비아로 보고 한 번 더
         same: { a: 300, b: 12000, near: 0.1, p: 0.97, fine: [40000, 0.03, 0.99] },          // 다른 방향으로 놓아도 같은 모양인가 — 겉면 점 개수, 부품 크기에 더하는 여유(mm), 이만큼이 가까우면 같다 · 패드가 많은 부품은 더 촘촘히(점 개수·여유·비율)
         maxDrop: 6, longDrop: 26, stand: 5,   // 핀이 몸통 아래로 이만큼까지(mm) — 리드를 안 자른 부품은 성기게 더 본다. stand 보다 길면 띄워 꽂는 것일 수 있어 높이를 확신하지 않는다
@@ -154,6 +155,16 @@
         var front = Math.min(mx[0], mx[1]), back = Math.min(mx[2], mx[3]), cut = Math.abs(front - back) < e2[1] * 2 * K.cut ? 0 : front < back ? 1 : -1;
         // 위가 둥근가 — 대각선으로 잰 길이가 변보다 길지 않다
         return { mark: mark, arrow: arrow, top: !!top, cut: cut, round: s45 < s0 * K.round, tall: (b[5] - b[2]) / half / 2 };
+    };
+    // 💡 다리가 여럿인 LED — 네 모서리 가운데 혼자 깎인 곳(윗면부터, 없으면 다리까지 본 전체). [x부호, y부호] | null
+    var cutCorner = function (pos, I, M) {
+        var K = P.led, i, k, V = new Float32Array(pos.length), b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], S = [[1, 1], [1, -1], [-1, 1], [-1, -1]], out = null; for (i = 0; i < pos.length; i += 3) for (k = 0; k < 3; k++) { var v = M[k][0] * pos[i] + M[k][1] * pos[i + 1] + M[k][2] * pos[i + 2]; V[i + k] = v; if (v < b[k]) b[k] = v; if (v > b[k + 3]) b[k + 3] = v; }
+        var s = Math.min(b[3] - b[0], b[4] - b[1]); K.top.some(function (t) {
+            var z = b[5] - (b[5] - b[2]) * t - 1e-4, c = [-1e9, -1e9, -1e9, -1e9], q = [1e9, 1e9, -1e9, -1e9]; for (i = 0; i < V.length; i += 3) { if (V[i + 2] < z) continue; var x = V[i], y = V[i + 1]; if (x < q[0]) q[0] = x; if (y < q[1]) q[1] = y; if (x > q[2]) q[2] = x; if (y > q[3]) q[3] = y; for (k = 0; k < 4; k++) c[k] = Math.max(c[k], x * S[k][0] + y * S[k][1]); }
+            if (Math.min(q[2] - q[0], q[3] - q[1]) < s * 0.5) return false;
+            var o = S.map(function (d, k) { return { d: d, v: Math.max(q[2] * d[0], q[0] * d[0]) + Math.max(q[3] * d[1], q[1] * d[1]) - c[k] }; }).sort(function (x, y) { return y.v - x.v; }); if (o[0].v - o[1].v < s * K.cut) return false;
+            out = { at: o[0].d, size: s }; return true;
+        }); return out;
     };
     // 두 자리(방향 + 밀기)로 놓은 겉면이 같은가 — 겉면에 점을 고르게 뿌려 서로 가까운지, 색도 같은지 본다
     var sameShape = function (pos, I, ends, meshes, ext, a, b, fine) {
@@ -298,7 +309,23 @@
         var f = found[0], r3 = function (v) { return Math.round(v * 1000) / 1000 || 0; }, pose = function (g) { return { q: g.q, off: [r3(g.mid[0]), r3(g.mid[1]), r3(g.z)] }; };
         // ① 앞뒤(또는 네 방향)가 똑같이 맞으면 1번 핀 표시로 고른다. 표시는 있는데 1번 패드를 모르거나 표시끼리 갈리면 묻는다
         var pin1 = null, near1 = function (g) { return g.q[0] === f.q[0] && g.q[1] === f.q[1] && !g.bad && g.hit >= f.hit - 0.1 && g.e - f.e < P.chip.sure; }, half = function (g) { return g.q[0] === f.q[0] && g.q[1] === f.q[1] && !g.bad && g.hit >= 0.75; }, turns = n >= P.mark.pins ? found.filter(near1) : [], clash = turns.length === 1 && found.filter(half).length > 1; if (clash) turns = found.filter(half);
-        if (turns.length > 1) {
+        // 💡 다리 셋 이상인 LED — 표면 실장은 깎인 모서리, 꽂는 것은 테두리가 깎인 쪽이 가리키는 핀(opt.led.at) 쪽으로
+        var led = null, ledUp = false, lo = opt.led; if (lo && n >= P.led.pins[0] && n <= P.led.pins[1]) {
+            var pc = pads.reduce(function (a, p) { return [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[2], p[0]), Math.max(a[3], p[1])]; }, [1e9, 1e9, -1e9, -1e9]), px = (pc[0] + pc[2]) / 2, py = (pc[1] + pc[3]) / 2, thru = pads.some(function (p) { return p[2]; }), like = found.filter(function (g) { return !g.bad && g.hit >= f.hit - 0.1 && g.e - f.e < P.mark.near; }), set = function (L) {
+                L.sort(function (a, b) { return b.s - a.s; }); if (!lo.at || (L[1] && L[0].s - L[1].s < (thru ? P.led.rim : P.mark.win))) { led = false; return; } led = !!lo.sure; f = L[0].g; found = [f].concat(found.filter(function (g) { return g !== f; })); };
+            if (thru) {
+                var L1 = like.filter(function (g) { return g.q[0] === f.q[0] && g.q[1] === f.q[1]; }).map(function (g) { var k = pc[2] - pc[0] >= pc[3] - pc[1] ? 0 : 1, a = lo.at ? lo.at[k] - (k ? py : px) : 1; return { g: g, s: (g.mid[k] - (k ? py : px)) * (a > 0 ? -1 : 1) }; });
+                if (L1.length > 1 && L1.some(function (o) { return Math.abs(o.s) > P.led.rim; })) set(L1);
+            } else {
+                var ups2 = []; like.forEach(function (g) { var k = g.q[0] + ',' + g.q[1]; if (ups2.indexOf(k) < 0) ups2.push(k); });
+                ups2.some(function (k) {
+                    var L2 = like.filter(function (g) { return g.q[0] + ',' + g.q[1] === k; }), cc = cutCorner(pos, I, window._pcbM3dRot([L2[0].q[0], L2[0].q[1], 0])); if (!cc) return false;
+                    var a = lo.at ? [(lo.at[0] - px) / Math.max(0.3, (pc[2] - pc[0]) / 2), (lo.at[1] - py) / Math.max(0.3, (pc[3] - pc[1]) / 2)] : [0, 0], la = Math.hypot(a[0], a[1]) || 1;
+                    set(L2.map(function (g) { var c = [1, 0, -1, 0][g.q[2]], s = [0, 1, 0, -1][g.q[2]]; return { g: g, s: ((cc.at[0] * c - cc.at[1] * s) * a[0] + (cc.at[0] * s + cc.at[1] * c) * a[1]) / la / 1.4142 }; })); ledUp = true; if (led && cc.size < P.led.big && !lo.one) led = false; return true;
+                });
+            }
+        }
+        if (turns.length > 1 && led === null) {
             var Z = topMarks(pos, I, ends, window._pcbM3dRot([f.q[0], f.q[1], 0])), spin = function (x, y, z) { var c = [1, 0, -1, 0][z], s = [0, 1, 0, -1][z]; return [x * c - y * s, x * s + y * c]; };
             // 돌린 자리에 같은 것이 또 있으면 1번 표시가 아니다
             var M1 = Z.m.filter(function (a) { return Math.hypot(a[0], a[1]) > P.mark.away && turns.every(function (g) { var k = (g.q[2] - f.q[2] + 4) % 4; if (!k) return true; var v = spin(a[0], a[1], k); return !Z.m.some(function (o) { return o !== a && Math.hypot(o[0] - v[0], o[1] - v[1]) < P.mark.tol && Math.abs(o[2] - a[2]) < a[2] * 0.2; }); }); });
@@ -335,19 +362,32 @@
             });
         }
         // 돌려 놓아도 겉모양(과 색)이 같은 방향은 어느 쪽이든 같은 결과다 — 묻지 않는다
-        var tie = f.chip || found.some(function (g) { return g.chip; }) ? P.chip.sure : f.flat ? Q.sure : P.sure * (zig ? 3 : 1), memo = {}, same = function (g) { var k = String(g.q); return k in memo ? memo[k] : memo[k] = sameShape(pos, I, ends, model.meshes, ext, pose(f), pose(g), n > P.chip.weak || n === 3 || (!!opt.pole && pole === null)); };
+        var tie = f.chip || found.some(function (g) { return g.chip; }) ? P.chip.sure : f.flat ? Q.sure : P.sure * (zig ? 3 : 1), memo = {}, same = function (g) { var k = String(g.q); return k in memo ? memo[k] : memo[k] = sameShape(pos, I, ends, model.meshes, ext, pose(f), pose(g), n > P.chip.weak || n === 3 || !!opt.led || (!!opt.pole && pole === null)); };
         var alts = found.filter(function (g) { return g === f || (String(g.q) !== String(f.q) && !g.bad && g.hit >= f.hit - 0.1 && g.e < f.e + 0.8); });
-        var rival = function (g) { if (g === f || String(g.q) === String(f.q)) return false; if (pole !== null && (g.q[2] - f.q[2] + 4) % 4 === 2 && g.q[0] === f.q[0] && g.q[1] === f.q[1]) return !pole || !po.sure || soft; if (poleUp && pole && g.q[0] % 2 === f.q[0] % 2 && g.q[1] % 2 === f.q[1] % 2 && g.q[0] + g.q[1] !== f.q[0] + f.q[1]) return false;   // 표시가 윗면에 보인다 — 뒤집힌 것은 아니다
+        var rival = function (g) { if (g === f || String(g.q) === String(f.q)) return false; if (led !== null && g.q[0] === f.q[0] && g.q[1] === f.q[1]) return !led; if (led !== null && ledUp) return g.e - f.e < tie && cutCorner(pos, I, window._pcbM3dRot([g.q[0], g.q[1], 0])) && !same(g); if (pole !== null && (g.q[2] - f.q[2] + 4) % 4 === 2 && g.q[0] === f.q[0] && g.q[1] === f.q[1]) return !pole || !po.sure || soft; if (poleUp && pole && g.q[0] % 2 === f.q[0] % 2 && g.q[1] % 2 === f.q[1] % 2 && g.q[0] + g.q[1] !== f.q[0] + f.q[1]) return false;   // 표시가 윗면에 보인다 — 뒤집힌 것은 아니다
             if (pin1 !== null && turns.indexOf(g) >= 0) return !pin1 || n <= P.chip.weak;   // 네 발 부품은 표시가 1번이 아닌 것도 있다(LED·수정) — 고르되 묻는다
              return g.e - f.e < tie && !same(g); };
         // alts = 핀이 맞는 다른 방향들(첫째가 고른 것) — 화면의 [다른 방향] 이 차례로 보여 준다
-        return { q: f.q, off: pose(f).off, alts: alts.slice(0, 4).map(pose), sure: f.hit >= 0.8 && !f.bad && !f.loose && !(po && n === 2 && pole === null) && !found.some(rival), pin1: pin1, pole: pole, polar: !!po, hit: f.hit, err: f.err, cost: f.e, next: found[1] ? found[1].e : null };
+        return { q: f.q, off: pose(f).off, alts: alts.slice(0, 4).map(pose), sure: f.hit >= 0.8 && !f.bad && !f.loose && !(po && n === 2 && pole === null) && !found.some(rival), pin1: led === null ? pin1 : led, led: led, pole: pole, polar: !!po, hit: f.hit, err: f.err, cost: f.e, next: found[1] ? found[1].e : null };
+    };
+    var isLed = function (p) { return p.kind === 'LED' || (p.kind !== 'IC' && [p.desc, p.name].some(function (x) { return x && new RegExp(P.pole.led, 'i').test(x); })); };
+    /** 💡 다리 셋~여덟인 LED — 모형의 깎인 모서리(테두리)가 가리킬 핀. → { pin: 핀 이름|null, sure, one } | null
+     *  공개 부호·도면 실측: 전원과 GND 를 다 가진 네 발 LED(WS2812B·SK6812·IN-PI554FCH …)는 번호 매김이 제각각이어도 깎인 모서리가 늘 GND, 여섯 발과 꽂는 LED 는 1번. 제어칩이 없는 네 발 RGB 는 제조사마다 달라(3번인 것도 있다) 1번으로 놓고 묻는다 */
+    window._pcbLedOf = function (parts, info, thru) {
+        if (!isLed(parts[0])) return null; var K = P.pole, vote = {}, names = null, off = false; parts.forEach(function (p) {
+            var pins = (info[p.ref] || {}).pins || {}, k = Object.keys(pins); if (k.length < P.led.pins[0] || k.length > P.led.pins[1]) return; names = names || k;
+            var g = k.filter(function (x) { return new RegExp(K.gnd, 'i').test(pins[x].net || ''); }), w = k.filter(function (x) { return g.indexOf(x) < 0 && new RegExp(K.pwr, 'i').test(pins[x].net || ''); });
+            if (k.length === 4 && g.length === 1 && w.length === 1) vote[g[0]] = (vote[g[0]] || 0) + 1;
+            if (k.length === 4 && g.length + w.length === 1 && (g[0] || w[0]) !== '2') off = true;   // 꽂는 네 발 RGB 는 둘째 다리가 공통이다 — 아니면 번호를 거꾸로 매긴 것일 수 있다
+        });
+        if (!names) return null; var one = ['1', 'A1', '01', 'P1', 'PIN1'].filter(function (k) { return names.indexOf(k) >= 0; })[0] || null, v = Object.keys(vote); if (thru) return { pin: one, sure: !!one && !off, one: true };
+        if (names.length === 4) return v.length === 1 ? { pin: v[0], sure: true, one: false } : { pin: one, sure: false, one: true }; return { pin: one, sure: !!one && names.length >= 6, one: true };
     };
     /** ⊖ 이 자재가 극이 있는 부품인가, 보드의 어느 핀이 ＋ 인가 — row 의 부품들(L) 전부의 네트로 정한다. → { kind, plus: 핀 이름|null, minus, sure } | null
      *  다이오드: plus = 애노드, minus = 캐소드. 핀 이름(A·K·＋·−)이 먼저, 다음은 GND 에 물린 핀(콘덴서·LED 는 −, 다이오드는 애노드), LED 는 전원에 물린 핀(＋). 다이오드는 1번이 풋프린트마다 애노드·캐소드로 갈린다(실측) — 번호로 정하지 않는다 */
     window._pcbPoleOf = function (parts, info) {
         var K = P.pole, p0 = parts[0], txt = [p0.desc, p0.name, (info[p0.ref] || {}).type, (info[p0.ref] || {}).decal].filter(Boolean).join(' | '), is = function (r) { return new RegExp(r, 'i').test(txt); };
-        if (is(K.not)) return null; var kind = p0.kind === 'LED' || (p0.kind !== 'IC' && [p0.desc, p0.name].some(function (x) { return x && new RegExp(K.led, 'i').test(x); })) ? 'led' : is(K.tant) ? 'tant' : p0.kind === '전해 커패시터' || is(K.cap) ? 'cap' : p0.kind === '다이오드' || is(K.diode) ? 'diode' : null; if (!kind) return null;
+        if (is(K.not)) return null; var kind = isLed(p0) ? 'led' : is(K.tant) ? 'tant' : p0.kind === '전해 커패시터' || is(K.cap) ? 'cap' : p0.kind === '다이오드' || is(K.diode) ? 'diode' : null; if (!kind) return null;
         var vote = {}, names = null; parts.forEach(function (p) {
             var pins = (info[p.ref] || {}).pins || {}, k = Object.keys(pins); if (k.length !== 2) return; names = names || k;
             var plus = k.filter(function (x) { return /^(A|ANODE|\+|P|POS)$/i.test(x); })[0], minus = k.filter(function (x) { return /^(K|C|CATHODE|-|N|NEG)$/i.test(x); })[0]; if (plus && minus) { vote[plus] = (vote[plus] || 0) + 100; return; }
@@ -373,7 +413,8 @@
             var one = q.pins && ['1', 'A1', '01', 'P1', 'PIN1'].map(function (k) { return q.pins[k]; }).filter(function (z) { return z && z.x != null; })[0];
             if (pads.length < 2) return false; var know = p.conn || !p.padsOnly, sz = p.dirLong === 'v' ? [p.sizeW, p.sizeL] : [p.sizeL, p.sizeW];
             var at2 = function (k) { var z = k && q.pins && q.pins[k]; return z && z.x != null ? uv(z.x, z.y) : null; };
-            var r = window._pcbPinFit(model, pads, { posts: posts, pole: pol && pads.length === 2 ? { kind: pol.kind, sure: pol.sure, plus: at2(pol.plus), minus: at2(pol.minus) } : null, pin1: one ? uv(one.x, one.y) : null, ctr: know ? p.off0 : null, size: know && !p.m3d ? sz : null, h: p.src !== 'est' && !p.m3d ? p.h : 0 });
+            var led = window._pcbLedOf(mine, info, pads.some(function (a) { return a[2]; }));
+            var r = window._pcbPinFit(model, pads, { posts: posts, pole: pol && pads.length === 2 ? { kind: pol.kind, sure: pol.sure, plus: at2(pol.plus), minus: at2(pol.minus) } : null, pin1: one ? uv(one.x, one.y) : null, led: led ? { at: at2(led.pin), sure: led.sure, one: led.one } : null, ctr: know ? p.off0 : null, size: know && !p.m3d ? sz : null, h: p.src !== 'est' && !p.m3d ? p.h : 0 });
             if (r && (!best || r.cost < best.cost - 0.05)) best = r; return !!(r && r.sure);
         });
         return best;
