@@ -5,6 +5,34 @@
 <meta name="viewport" content="width=1200, initial-scale=0.35">
 <title>kortek_pm</title>
 
+<script>
+/* 🛟 [2026-12-16 실측] GitHub 가 js 하나를 503 으로 안 내려주면 그 기능만 조용히 빠진 채 앱이 돌았다(14d 가 빠져 모든 프로젝트 읽기 실패 → 문답이 "0건" 이라고 답함).
+   못 받은 js 는 **그 자리에서**(순서 그대로) 두 번까지 다시 받고, 끝내 실패하면 화면에 띠로 알린다. 시험: tests/script-load-guard.cdp.mjs */
+(function () {
+  var MAX = 2, bad = window._scriptLoadFailed = [], again = window._scriptLoadRetried = [];
+  window.addEventListener('error', function (e) {
+    var t = e && e.target; if (!t || t.tagName !== 'SCRIPT') return;
+    var src = t.getAttribute('src') || ''; if (!/^js\//.test(src)) return;
+    var n = +((/[?&]_try=(\d+)/.exec(src) || [])[1] || 0);
+    if (n < MAX && document.readyState === 'loading') {
+      again.push(src);
+      var u = src.replace(/[?&]_try=\d+/, ''), x = new XMLHttpRequest(), ok = false;
+      try { x.open('HEAD', u + (u.indexOf('?') < 0 ? '?' : '&') + '_try=' + (n + 1), false); x.send(); ok = x.status < 400; } catch (_) { ok = false; }   /* 동기 — 서버가 숨 돌릴 틈 */
+      document.write('<script src="' + u + (u.indexOf('?') < 0 ? '?' : '&') + '_try=' + (n + 1) + '"><\/script>');
+      return;
+    }
+    bad.push(src.replace(/^js\//, '').replace(/\?.*/, ''));
+    var show = function () {
+      var b = document.getElementById('script-load-bar');
+      if (!b) { b = document.createElement('div'); b.id = 'script-load-bar'; b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483000;background:#c62828;color:#fff;font:600 13px/1.5 sans-serif;padding:8px 14px;text-align:center;'; document.body.appendChild(b); }
+      b.innerHTML = '';
+      b.appendChild(document.createTextNode('앱 파일 ' + bad.length + '개를 받지 못해 일부 기능이 빠져 있습니다 (' + bad.slice(0, 3).join(', ') + '). 저장하지 말고 새로고침해 주세요. '));
+      var a = document.createElement('button'); a.textContent = '새로고침'; a.style.cssText = 'margin-left:8px;padding:3px 12px;border:0;border-radius:6px;background:#fff;color:#c62828;font-weight:700;cursor:pointer;'; a.onclick = function () { location.reload(); }; b.appendChild(a);
+    };
+    if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+  }, true);
+})();
+</script>
 <script src="js/01-gapi-gis-stub.js?v=20261124a4"></script>
 <script async defer src="https://apis.google.com/js/api.js" onload="gapiLoaded()"></script>
 <script async defer src="https://accounts.google.com/gsi/client" onload="gisLoaded()"></script>
@@ -2876,7 +2904,7 @@
     <!-- 🖨 Document 인쇄 쪽 미리보기·쪽 맞추기(js/67·04f 뒤) -->
     <script src="js/107-doc-print-fit.js?v=20261209pg1"></script>
     <script src="js/108-qa-app-search.js?v=20261215e2"></script>
-    <script src="js/109-qa-followup.js?v=20261216j1"></script>
+    <script src="js/109-qa-followup.js?v=20261216j2"></script>
     <script src="js/126-qa-open-project.js?v=20261216op1"></script>
     <script src="js/110-eval-replay.js?v=20261214b2"></script>
     <script src="js/111-insa-guide.js?v=20261214d1"></script>

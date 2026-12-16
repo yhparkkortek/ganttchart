@@ -18,6 +18,13 @@
         who: /그\s*(담당자|사람|분|담당)|해당\s*담당자/,
         stop: /^(그|중|중에|중에서|이|위|표|표에서|목록|목록에서|결과|답|방금|앞|에서|것|거|건|만|것만|거만|보여줘|보여|줘|알려줘|추려줘|골라줘|담당|담당자|업무|이슈|자세히|상세|내용|좀|해줘)$/
     };
+    /** 못 읽은 프로젝트가 있으면 답에 적는다 — 절반 넘게 못 읽었으면 맨 앞에(그 숫자는 믿을 수 없다) */
+    function missNote(t) {
+        var m = window._qaScanMiss, s = String(window._qaScanNote || ''); window._qaScanMiss = null; window._qaScanNote = ''; if (!m) return s && t.indexOf(s) < 0 ? t + '\n\n' + s : t;
+        if (m.n > m.got) return '⚠️ **프로젝트 ' + (m.n + m.got) + '개 중 ' + m.n + '개를 읽지 못해 아래 숫자는 믿을 수 없습니다.** 새로고침한 뒤 다시 물어봐 주세요. (' + m.e + ')\n\n---\n\n' + t;
+        return t + '\n\n⚠️ 프로젝트 ' + (m.n + m.got) + '개 중 ' + m.n + '개는 읽지 못해 빠져 있습니다 (' + m.e + ')';
+    }
+    window._qaMissNote = missNote;
     window._qaLastAnswer = lastAnswer;      // 아래 플래너 묶음도 같은 '앞 답' 을 본다
     function lastAnswer() {
         var H = window._ganttQaHistory || [];
@@ -1736,7 +1743,7 @@
                 var dq = q;
                 if (res && res.q && res.q !== q) { var r2 = null; try { r2 = window._qaFollowupResolve(res.q); } catch (e) { r2 = null; } if (r2 && r2.direct) { dq = res.q; res = { direct: r2.direct, q: res.q }; } }
                 if (res && res.local) { push(q, res.local); return; }
-                if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { dx = await window[res.direct](dq); } catch (e) { dx = null; } if (dx) { push(q, dx); return; } res = res.q ? { q: res.q } : null; }
+                if (res && res.direct && typeof window[res.direct] === 'function') { var dx = null; try { window._qaScanMiss = null; window._qaScanNote = ''; dx = await window[res.direct](dq); } catch (e) { dx = null; } if (dx) { push(q, missNote(dx)); return; } res = res.q ? { q: res.q } : null; }
                 if (res && res.detail) { var dt = null; try { dt = await window._qaFuRowDetail(res.detail.pj, res.detail.tk, res.detail.mode); } catch (e) { dt = null; } if (dt) { push(q, dt); window._qaFuLastDetail = { pj: res.detail.pj, tk: res.detail.tk, at: (window._ganttQaHistory || []).length }; return; } inp.value = res.detail.pj + ' "' + res.detail.tk + '" 업무 자세히'; }
                 // 📦 [2026-12-14 실측] "STELLAR TVD 주요자재 패널 재고" — 패널 코드(131769)를 찾고도 재고는 ZMM062(구매오더)로 새 "오류". 부품 종류 + 재고·단가·납기 말이고 6자리 코드가 없으면
                 //    그 프로젝트·모델의 주요자재에서 코드를 찾아 "<코드> 재고 알려줘" 로 바꿔 SAP 길로(코드가 하나일 때만)
@@ -1996,12 +2003,15 @@
     function nameSet(p) { var o = {}; [p.key, p.name].concat(p.aliases || []).forEach(function (n) { n = String(n || '').trim().toLowerCase(); if (n) o[n] = 1; }); return o; }
     function pName(r) { var k = ['_origDev', '_origT1', '_origT2', '_origT3', '_origT4'][r._level] || ''; return String((k ? r[k] : '') || (window._dailyRowName ? window._dailyRowName(r) : '') || '').replace(/\s*＊AI📧?\s*$/, '').trim(); }
     /** 열린 프로젝트(화면 값) + 나머지(파일) — 상황판과 같은 길 */
+    // ⚠️ [2026-12-16 실측] 앱 파일 하나가 안 내려와 다른 프로젝트를 하나도 못 읽었는데 "0건" 이라고 자신 있게 답했다 → 못 읽은 수를 남겨 답에 붙이고, 많이 못 읽었으면 기억해 두지 않는다
+    if (typeof window._qaSourcesFor === 'function' && !window._qaSourcesFor._noted) { var _sf0 = window._qaSourcesFor; window._qaSourcesFor = async function (q) { var g = await _sf0(q); if (g && /^⚠️/.test(String(g.note || ''))) window._qaScanNote = String(g.note); return g; }; window._qaSourcesFor._noted = 1; }
+    function missed(errs, got) { if (errs && errs.length) window._qaScanMiss = { n: errs.length, got: got, e: String(errs[0] || '').slice(0, 90) }; }
     async function scan(tag, fn, mineOnly) {
         var out = [], on = bare(window.currentDriveFileName);
         if (on && window.globalData) out.push(fn({ project: on, rows: window.globalData, ci: window.colIdx, meta: window.projectMeta || {}, members3: (window.tabData || {}).projectMembers3 || [], open: true, jiraKeys: window._jiraProjectKeysOf ? window._jiraProjectKeysOf((window.tabData || {}).jiraLinksByUnit) : [] }));
         var r = await window.dailyScanMyProjects(tag, fn, function () {}, mineOnly ? {} : { onlyMyProjects: false });
         (r.results || []).forEach(function (x) { if (x && x.project && !out.some(function (y) { return y.project === x.project; })) out.push(x); });
-        return { list: out, errs: r.errs || [] };
+        missed(r.errs, out.length); return { list: out, errs: r.errs || [] };
     }
     async function jiraOpen(jql, n) {
         try {
@@ -2014,7 +2024,7 @@
     // ── 🚦 프로젝트 현황 ────────────────────────────────────────────────
     var _pj = null;
     async function views() {
-        if (_pj && Date.now() - _pj.at < P.cacheMin * 6e4) return _pj;
+        if (_pj && Date.now() - _pj.at < ((_pj.errs || []).length > 2 ? 0.5 : P.cacheMin) * 6e4) { missed(_pj.errs, _pj.V.length); return _pj; }
         var PS = window._projStatus; if (!PS || !PS.build) return null;
         await ident();
         var s = await scan('qa:status', function (c) {
