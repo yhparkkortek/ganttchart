@@ -101,6 +101,9 @@
         try { if (window._issueLog) window._issueLog({ domain: 'tgqa', kind: kind, rid: '', route: '', params: params || {} }); } catch (e) { /* 수집 실패 무시 */ }
     }
     function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    /** ⏱ [2026-12-16 실측] NAS 요청 하나가 답 없이 매달리면 바퀴가 '처리 중' 으로 굳어 그 뒤 질문을 하나도 안 받았다(새로고침 전까지) → 시간을 넘기면 그 바퀴만 포기한다 */
+    function lim(p, ms, what) { var t; return Promise.race([p, new Promise(function (_, no) { t = setTimeout(function () { no(new Error(what + ' ' + Math.round(ms / 1000) + '초 안에 답이 없습니다')); }, ms); })]).then(function (v) { clearTimeout(t); return v; }, function (e) { clearTimeout(t); throw e; }); }
+    var NET_MS = 30000;
 
     /** 요청 파일 이름 → {key, id}. 신호 파일(online__*)·답 폴더는 요청이 아니다. */
     function parseName(name) {
@@ -461,8 +464,8 @@
             var rel = C.answersDir + '/' + String(req.id) + '.json';
             // 🔎 [2026-12-07] 어느 탭·어느 판 코드가 답했는지 — 새로고침 뒤에도 옛 코드 답이 섞여 나와 원인을 못 가렸다
             var _sv = (document.querySelector('script[src*="40-qa-tool-router.js"]') || {}).src || '';
-            await window.nasAppFile.put(rel, { id: req.id, key: req.key, question: req.text, text: text, messages: messages, at: new Date().toISOString(),
-                                               by: { tab: TAB_ID, page: location.origin + location.pathname + location.search, loadedAt: LOADED_AT, qaJs: (_sv.split('?v=')[1] || '') } });
+            await lim(window.nasAppFile.put(rel, { id: req.id, key: req.key, question: req.text, text: text, messages: messages, at: new Date().toISOString(),
+                                               by: { tab: TAB_ID, page: location.origin + location.pathname + location.search, loadedAt: LOADED_AT, qaJs: (_sv.split('?v=')[1] || '') } }), NET_MS, '답 쓰기');
             note('📄 ' + T('답을 파일로 남겼습니다', 'Answer written to file') + ' (' + rel + ')');
             return { ok: true, file: rel };
         }
@@ -486,7 +489,7 @@
     // ── 🧾 요청 하나 처리 — 읽고 → 지우고(선점) → 묻고 → 되보낸다 ───────────────
     window._tgqaProcess = async function (name) {
         var rel = C.dir + '/' + name, req;
-        try { req = await window.nasAppFile.get(rel, { json: true }); }
+        try { req = await lim(window.nasAppFile.get(rel, { json: true }), NET_MS, '요청 읽기'); }
         catch (e) { console.warn('[텔레그램AI] 요청 읽기 실패:', e.message); return { skipped: 'read' }; }
         if (!req || (!req.text && !req.action)) return { skipped: 'empty' };
         // 🔑 [2026-12-08 실측] 같은 계정의 다른 탭(AI 키가 없는 시험 탭)이 질문을 먼저 집어 "AI 키를 넣어 주세요" 로 끝냈다.
@@ -503,7 +506,7 @@
             var ageSec = (Date.now() - Date.parse(req.at || '')) / 1000;
             if (!hasKey && isFinite(ageSec) && ageSec < waitSec) return { skipped: 'keyless-yield' };
         }
-        try { await window.nasAppFile.del(rel); }
+        try { await lim(window.nasAppFile.del(rel), NET_MS, '요청 선점'); }
         catch (e) { console.warn('[텔레그램AI] 선점(삭제) 실패 — 답하지 않습니다:', e.message); return { skipped: 'claim' }; }
         var ageMin = (Date.now() - Date.parse(req.at || '')) / 60000;
         if (isFinite(ageMin) && ageMin > C.maxAgeMin) {
@@ -542,8 +545,8 @@
         _busy = true;
         var done = [];
         try {
-            await heartbeat(key);
-            var items = await window.nasAppFile.list(C.dir);
+            try { await lim(heartbeat(key), NET_MS, '신호'); } catch (eH) { console.warn('[텔레그램AI]', eH.message); }
+            var items = await lim(window.nasAppFile.list(C.dir), NET_MS, '목록');
             var mine = (items || []).map(function (it) { return { name: it && it.name, p: parseName(it && it.name) }; })
                 .filter(function (x) { return x.p && x.p.key === key && !_seen[x.name]; })
                 .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
