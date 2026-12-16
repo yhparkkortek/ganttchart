@@ -81,7 +81,7 @@ const MAIN_P = { id: DEMO_ID, file: DEMO_FILE.replace('.json', ''), cust: 'DEMO>
 export function demoFiles() {
     uid = 0;
     const F = {}, map = {}, idx = [];
-    for (const p of [MAIN_P, ...OTHERS]) {
+    for (const p of [MAIN_P, ...OTHERS, ...(globalThis.DEMO_EXTRA || [])]) {
         const d = project(p, p === MAIN_P), rel = `${TEAM}/${p.file}.json`;
         F[rel] = JSON.stringify(d); map[p.id] = rel;
         idx.push({ drive_file_id: p.id, file_name: p.file + '.json', customer: p.cust, model: p.model, assignee: p.pm, team: TEAM, members: [p.pm, d.projectMeta.HW담당자, '박기구', '최펌웨'], keywords: [p.cust.split('>')[1]], completed: false, updated_at: new Date().toISOString() });

@@ -1,17 +1,16 @@
 import { runScene } from './studio.mjs';
-import { flow, list, title } from './slides.mjs';
-const DAY = [['🌅', '아침', '상황판 보기'], ['☀️', '낮', '보관함 대기 정리'], ['🌇', '퇴근 전', '일일 노트 쓰기'], ['📅', '금요일', '주간 정리 만들기']];
-const CHK = [['백엔드가 켜져 있나요?', '작은 검은 창(kortek_backend)이 떠 있어야 합니다'], ['로그인되어 있나요?', '설정 ▸ 로그인 · 저장소에서 확인합니다'], ['AI 하루 한도를 넘지 않았나요?', 'AI 만 안 될 때 — 하루가 지나면 다시 쓸 수 있습니다']];
-const day = on => flow('이렇게 써 보세요', DAY, { on });
-const FIX = on => flow('지금도 계속 고치는 중입니다', [['🐛', '문제 기록', '사용 중 겪은 일'], ['🔍', '원인 확인', '기록을 모아 점검'], ['🔧', '수정 · 시험', '실제 화면으로 확인'], ['🚀', '배포', '새로고침하면 적용']], { on, note: '화면이 이 영상과 조금 다를 수 있습니다' });
+import { jiraWorld, mask } from './sys-setup.mjs';
+const B = '#jira-issue-body', PV = '#pv-box', BIG = async (S, q, k = 1.45) => { await S.zoom(q, k, .5); };
+const full = S => S.zoom(undefined, 1, .4);
 await runScene({
-    no: '6-1',
-    setup: S => S.slide(day([])),
+    no: '6-1', routes: jiraWorld(), setup: async S => { await mask(S); await S.ev(`window.saveToGoogleDrive = () => Promise.resolve({ ok: true }); void 0`); },
     acts: [
-        [[.12, S => S.slide(day([0]))], [.35, S => S.slide(day([1]))], [.6, S => S.slide(day([2]))], [.8, S => S.slide(day([3]))]],
-        [[.0, S => S.slide(list('잘 안 될 때 먼저 확인할 세 가지', CHK, 0))], [.3, S => S.slide(list('잘 안 될 때 먼저 확인할 세 가지', CHK, 1))], [.5, S => S.slide(list('잘 안 될 때 먼저 확인할 세 가지', CHK, 2))], [.72, S => S.slide(list('잘 안 될 때 먼저 확인할 세 가지', CHK, 3))]],
-        [[.0, S => S.slide(FIX([]))], [.25, S => S.slide(FIX([0, 1]))], [.45, S => S.slide(FIX([2]))], [.55, S => S.slide(FIX([3]))], [.85, S => S.slide(FIX([0, 1, 2, 3]))]],
-        [[.0, async S => { await S.slide(''); await S.click('body *||AI 문답||span'); }], [.4, S => S.click('#gantt-qa-modal button||도구')], [.65, S => S.box('body button||바로 기록하기')]],
-        [[.0, S => S.box()], [.02, S => S.slide(title('KORTEK PM', '작은 것부터 하나씩'))]]
-    ], rest: { 3: .5, 4: 1.5 }
+        [[.12, S => S.click('#app-sidebar .sb-item[data-tab="weekly"]')], [.34, S => S.click('#sb-sub *||JIRA')], [.56, S => S.click(`${PV} button||연결 설정`)], [.74, S => S.zoom('#jira-link-box', 1.8, .5)], [.84, S => S.box('#jira-link-project')]],
+        [[.0, async S => { await S.box(); await full(S); await S.click('#jira-link-box button||✕'); }], [.2, S => BIG(S, `${PV} tr||DEMO-11`, 1.7)], [.55, S => S.box(`${PV} tr||DEMO-12||td:last-child`)]],
+        [[.0, async S => { await S.box(); await full(S); await S.click(`${PV} tr||DEMO-12||td:nth-child(3)`); }], [.22, S => BIG(S, '#jira-attach-dropzone', 1.5)], [.5, async S => { await S.scroll(B, 600, .5); await S.click('#jira-comment-input'); await S.type('잠금형 커넥터 후보 2종 검토 중입니다. 금요일까지 회신하겠습니다.', .045); }], [.86, S => S.click(`${B} button||댓글 등록`)]],
+        [[.0, async S => { await full(S); await S.scroll(B, -900, .5); }], [.14, S => S.click(`${B} button||유사 이슈`)], [.34, S => BIG(S, '#jira-search-box tr||KIOSK-31', 1.5)], [.4, S => S.box('#jira-sim-terms')], [.56, async S => { await S.box(); await S.click('#jira-search-box tr||KIOSK-31||td:nth-child(4)'); }], [.76, S => S.zoom('#jira-comments-list', 1.8, .5)], [.84, S => S.box('#jira-comments-list')]],
+        [[.0, async S => { await S.box(); await full(S); await S.click('#jira-issue-modal button||✕'); await S.click(`${PV} button||전체 검색`); }], [.3, async S => { await S.click('#jira-search-q'); await S.ev(`document.querySelector('#jira-search-q').value = ''; void 0`); await S.type('소음', .12); }], [.5, S => S.click('#jira-search-box button||검색')], [.66, S => BIG(S, '#jira-search-box tr||WALL-24', 1.5)], [.8, S => S.box('#jira-search-box .sel-ico-face||전체 팀')]],
+        [[.0, async S => { await S.box(); await full(S); await S.click('#jira-search-box button||✕'); await S.click(`${PV} tr||DEMO-12||td:nth-child(3)`); }], [.4, S => S.click(`${B} button||간트 업무로 등록`)], [.62, async S => { await S.click('#jira-issue-modal button||✕'); await S.click('#app-sidebar .sb-item[data-tab="gantt"]'); await S.ev(`_aiJumpToRow(globalData.findIndex(r => /DEMO-12/.test(r._origT1 || ''))); void 0`); for (let i = 0; i < 20 && !await S.ev(`!!__find('#tab-gantt tr||[DEMO-12]')`); i++) await S.hold(.2); }], [.84, S => S.zoom('#tab-gantt tr||[DEMO-12]', 1.5)]],
+        [[.0, async S => { await full(S); await S.ev(`switchTab('jira'); void 0`); }], [.2, S => S.click(`${PV} button||새 이슈`)], [.32, async S => { await S.zoom('#jira-create-box', 1.7, .4); await S.click('#jira-c-summary'); await S.type('커넥터 변경 뒤 하네스 길이 확인', .05); }], [.6, async S => { await S.click('#jira-c-description'); await S.type('잠금형으로 바꾸면 하네스가 짧아질 수 있음', .04); }], [.85, S => S.click('#jira-create-box button||만들기')]]
+    ], rest: { 1: .6, 2: .6, 3: 1, 4: 1, 5: .6, 6: 1.2, 7: 2 }
 });
