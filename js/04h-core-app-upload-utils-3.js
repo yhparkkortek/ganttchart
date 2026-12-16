@@ -731,7 +731,7 @@
                 const lines = (data.rows || []).map(function (r) {
                     const done = (r.STATUS || '').indexOf('5B') >= 0;
                     const mark = done ? '✅' : '⏳';
-                    return `${mark} #${r.EBELP || '?'} ${r.MATNR || ''} ${r.MAKTX || ''} (${r.MENGE || '?'}${r.MEINS || ''})`;
+                    return `${mark} ${window._t('품목 ', 'Item ')}${r.EBELP || '?'} ${r.MATNR || ''} ${r.MAKTX || ''} (${r.MENGE || '?'}${r.MEINS || ''})`;
                 });
                 reply = window._t(
                     `📦 구매오더 "${ebeln}" 입고 상태 (${mode}, ${data.rowCount}건 중 완료 ${data.doneCount}건)\n`,

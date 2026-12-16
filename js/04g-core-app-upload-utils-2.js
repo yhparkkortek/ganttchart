@@ -1455,8 +1455,9 @@ ${question}
     };
     window._linkifyTaskRefs = function(escapedText) {
         // 💡 [2026-08-30 확장] 표별 접두사(#G=Gantt, #CS=Customer SPEC, #MC=M.C Table, #EP=Elec Parts SPEC,
-        //    #MT=주요 자재, #AD=주소록) 지원. 접두사 없는 bare "#숫자"는 더 이상 생성하지 않지만
-        //    (과거 AI 응답/히스토리 호환 목적으로) #G와 동일하게 처리한다.
+        //    #MT=주요 자재, #AD=주소록) 지원.
+        // 🐛 [2026-12-16] 글자 없는 "#숫자" 는 **바꾸지 않는다** — 예전 답 호환으로 #G 처럼 읽었더니 입고 답의 품목 #10·전선 굵기 #24·
+        //    자재 #502659·메일 제목의 PO #4500 이 간트 업무로 바뀌어 엉뚱한 날짜가 붙었다(저장된 요약 전수: 숫자만 6건 전부 업무 번호가 아님).
         // 💡 [2026-08-30 신규] "#G1~G6"(연속된 업무 6개를 AI가 범위로 압축해 적은 것 — 아래 프롬프트
         // 규칙 참고) 표시 지원. range 분기를 single 분기보다 정규식 앞쪽 대안(먼저 시도되는 alternation)
         // 에 둬서, "#G1~G6"이 "#G1"(단일)로 잘못 먼저 매칭되고 "~G6"만 텍스트로 남는 일이 없게 한다.
@@ -1467,13 +1468,13 @@ ${question}
         //    캡처 그룹이 늘어난 만큼 콜백 인자 순서도 변경됨: preR, rPrefix, rStart, rEnd, postR,
         //    preS, sPrefix, sNum, postS.
         return String(escapedText || '').replace(
-            /(\()?#(G|CS|MC|EP|MT|AD)(\d+)~#?(?:G|CS|MC|EP|MT|AD)?(\d+)\b([).]*)?|(\()?#(G|CS|MC|EP|MT|AD)?(\d+)\b([).]*)?/g,
+            /(\()?#(G|CS|MC|EP|MT|AD)(\d+)~#?(?:G|CS|MC|EP|MT|AD)?(\d+)\b([).]*)?|(\()?#(G|CS|MC|EP|MT|AD)(\d+)\b([).]*)?/g,
             function(m, preR, rPrefix, rStart, rEnd, postR, preS, sPrefix, sNum, postS) {
                 if (rPrefix !== undefined) {
                     // range: '('는 첫 번째 chip 에, ').' 등은 마지막 chip 에 포함
                     return window._renderOneAiRef(rPrefix, rStart, preR||'', '') + '~' + window._renderOneAiRef(rPrefix, rEnd, '', postR||'');
                 }
-                return window._renderOneAiRef(sPrefix || 'G', sNum, preS||'', postS||'');
+                return window._renderOneAiRef(sPrefix, sNum, preS||'', postS||'');
             }
         );
     };
