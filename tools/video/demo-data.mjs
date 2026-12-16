@@ -1,5 +1,6 @@
 // 🎬 동영상용 가상 자료 — 고객·제품·사람·품번·메일 전부 지어낸 것이다(저장소가 공개라 실제 자료를 넣지 말 것).
 // 날짜는 모두 '오늘' 기준이라 언제 찍어도 이번 주 마감·지연이 자연스럽게 보인다.
+import { BOM_UPPER, BOM_LOWER, MATERIALS, MC_REVS, LIBS, PROJECT_LIST, ADDRESS } from './demo-product.mjs';
 const DAY = 86400000, pad = n => String(n).padStart(2, '0');
 const iso = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const today = () => new Date(new Date().toDateString()).getTime();
@@ -66,16 +67,16 @@ const OTHERS = [
         [0, 'PROTO B', -60, -10, '완료'], [0, 'ES', -8, 25, '진행'], [1, '펌웨어 2차 배포', -3, 4, '지연', 'FW', '시험 장비 수리 중'], [1, 'EMC 사전 시험', 5, 12, '진행', 'HW'], [0, 'MP', 50, 80, '진행']] }
 ];
 function project({ cust, pn, model, pm, rows }, main) {
-    const meta = { 고객사: cust, 프로젝트명: cust.split('>')[1], 팀: TEAM, 개발팀: TEAM, 모델명: model, 고객모델명: cust.split('>')[1].replace(' ', '-'), KTKPN: pn, KTK모델명: model, 프로젝트담당자: pm, HW담당자: pm === '김데모' ? '김데모' : '이회로', FW담당자: '최펌웨', 기구담당자: '박기구', 메일키워드: cust.split('>')[1] };
+    const meta = { 고객사: cust, 프로젝트명: cust.split('>')[1], 팀: TEAM, 개발팀: TEAM, 모델명: model, 고객모델명: cust.split('>')[1].replace(' ', '-'), KTKPN: pn, KTK모델명: model, 프로젝트담당자: pm, HW담당자: pm === '김데모' ? '김데모' : '이회로', FW담당자: '최펌웨', 기구담당자: '박기구', 메일키워드: cust.split('>')[1], 프로젝트담당자이메일: 'demo@example.com', HW담당자이메일: 'lee@example.com', FW담당자이메일: 'choi@example.com', 기구담당자이메일: 'park@example.com' };
     const ms = {}, st = (k, n, done) => { ms[k] = { date: at(n), actualDate: done ? at(n) : '' }; };
     if (main) { st('기획Start', -90, 1); st('기획Finish', -76, 1); st('ProtoDR', -70, 1); st('ESStart', 35); st('ESEnd', 70); st('DVR', 72); st('PRA', 78); st('PPStart', 80); st('PPEnd', 88); }
     return {
         globalData: [HEAD, ...rows.map(rowOf)], changeLogs: [], colIdx, filterColumns: [], projectMeta: meta,
-        tabData: { themeColor: '', ...(main ? { mcUnits: ['UPPER', 'LOWER'], mcActiveUnit: 'UPPER', projectModels: [['UPPER', model, pn], ['LOWER', model.replace('A', 'B'), '990011']].map(([unitId, m, n]) => ({ unitId, 고객모델명: 'SAMPLE-32-' + unitId[0], 고객모델내역: '', 프로젝트코드: 'DEMO-2026-01', 프로젝트명칭: 'SAMPLE 32 ' + unitId, KTKPN: n, KTK모델명: m })) } : {}), summary: { milestones: ms, purpose: '데모용 32인치 터치 모니터 개발', volume: '연 1,200대(예시)' }, jiraLinksByUnit: { UPPER: { projectKey: 'DEMO' }, LOWER: { projectKey: 'DEMO' } } },
+        tabData: { themeColor: '', ...(main ? { mcUnits: ['UPPER', 'LOWER'], mcActiveUnit: 'UPPER', projectModels: [['UPPER', model, pn], ['LOWER', model.replace('A', 'B'), '990011']].map(([unitId, m, n]) => ({ unitId, 고객모델명: 'SAMPLE-32-' + unitId[0], 고객모델내역: '', 프로젝트코드: 'DEMO-2026-01', 프로젝트명칭: 'SAMPLE 32 ' + unitId, KTKPN: n, KTK모델명: m, materials: MATERIALS() })), bomByUnit: { UPPER: BOM_UPPER(), LOWER: BOM_LOWER() }, mcRevisionsByUnit: { UPPER: MC_REVS(), LOWER: { R1: MC_REVS().R1 } }, mcRevisions: MC_REVS(), mcActiveRevision: 'R2', projectMaterials: MATERIALS() } : {}), summary: { milestones: ms, purpose: '데모용 32인치 터치 모니터 개발', volume: '연 1,200대(예시)' }, jiraLinksByUnit: { UPPER: { projectKey: 'DEMO' }, LOWER: { projectKey: 'DEMO' } } },
         distributions: [], scheduleBaselines: [], aiLearning: [], topicProfile: null, qaQuestionFreq: []
     };
 }
-const MAIN_P = { id: DEMO_ID, file: DEMO_FILE.replace('.json', ''), cust: 'DEMO>SAMPLE 32', pn: '990001', model: 'DEM320A', pm: '김데모', rows: MAIN };
+const MAIN_P = { id: DEMO_ID, file: DEMO_FILE.replace('.json', ''), cust: 'DEMO>SAMPLE 32', pn: '990021', model: 'DEM320A', pm: '김데모', rows: MAIN };
 
 export function demoFiles() {
     uid = 0;
@@ -88,6 +89,9 @@ export function demoFiles() {
     F['App_Config/nas_id_map.json'] = JSON.stringify({ v: 1, map });
     F['App_Config/project_index.json'] = JSON.stringify({ projects: idx });
     F['App_Config/DailyReport/_roster.json'] = JSON.stringify({ rev: 1, members: PEOPLE.map(([key, name]) => ({ key, name, team: TEAM, active: true })) });
+    for (const [k, o] of Object.entries(LIBS())) F['App_Config/' + k] = JSON.stringify(o);
+    F['App_Config/ProjectList_개발3팀.json'] = JSON.stringify(PROJECT_LIST());
+    F['App_Config/AddressBook_Shared.json'] = JSON.stringify(ADDRESS());
     const P1 = 'DEMO_SAMPLE_32.0', P2 = 'DEMO_KIOSK_55.0';
     const note = (n, key, items) => { const d = at(n); F[`App_Config/DailyReport/${d.slice(0, 7).replace('-', '_')}/${d}__${key}.json`] = JSON.stringify({ key, name: PEOPLE.find(x => x[0] === key)[1], date: d, dayType: 'work', rev: 1, files: [], next: '', issue: '', savedAt: new Date(today() + n * DAY + 17 * 3600000).toISOString(), items: items.map(([name, project, cat, note, next, issue]) => ({ name, project, cat, note, next: next || '', issue: issue || '' })) }); };
     const back = []; for (let n = -1; back.length < 4; n--) { const w = new Date(today() + n * DAY).getDay(); if (w && w !== 6) back.push(n); }
