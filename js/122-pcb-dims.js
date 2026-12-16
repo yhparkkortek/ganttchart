@@ -171,7 +171,7 @@
         m.list().forEach(function (p) {
             if (p.mark) return;
             if (p.ghost) { skip++; return; }
-            n[p.src]++; if (omit && omit[p.key]) { parts++; return; }
+            n[p.src]++; if (omit && (omit[p.key] || omit['@' + p.ref])) { parts++; return; }
             var s = { name: [p.ref, p.code, p.name, '[' + p.src.toUpperCase() + ' H' + mm(p.h) + ']'].filter(Boolean).join(' '), rgb: look === 'src' ? D.src[p.src].rgb : hex(p.color), z0: p.side === 'b' ? -p.h : th, z1: p.side === 'b' ? 0 : th + p.h };
             if (p.shape && look !== 'src') {
                 var K = (window.PCB_CONN || {}).color || {}, nth = 0, flat = p.side === 'b' ? function (z) { return -z; } : function (z) { return th + z; };
@@ -205,11 +205,29 @@
         });
         return order.map(function (k) { return by[k]; }).sort(function (a, b) { return (a.ghost - b.ghost) || b.p.h - a.p.h; });
     };
+    // 🧊 3D 파일이 필요한 줄 — 달려 있는 부품인데 크기를 어디서도 못 찾아 종류 대표값으로 세운 것(주로 커넥터·잭)
+    window._pcbNeed3d = function (r) { return !r.ghost && r.p.src === 'est' && !r.p.m3d && !(r.p.fix && r.p.fix.m3d); };
+    // 고른 단계만 그 색으로, 나머지는 회색으로 — flt '' 이면 원래 색
+    window._pcbDimsPaint = function (m, flt) {
+        var want = {}, mats = m._pdMats || (m._pdMats = {}); if (flt) rowsOf(m).forEach(function (r) { if (!r.ghost && (flt === 'need' ? window._pcbNeed3d(r) : r.p.src === flt)) r.refs.forEach(function (x) { want[x] = 1; }); });
+        m.meshes.forEach(function (o) {
+            var u = o.userData; if (u.pdMat) { u.mat = u.pdMat; u.pdMat = null; } if (!flt) return;
+            var k = u.ghost ? '' : want[u.part.ref] ? (flt === 'need' ? '#ff8a1f' : D.src[flt].c) : '#7d838a', b = Array.isArray(u.mat) ? u.mat[0] : u.mat; if (!k) return;
+            if (!mats[k]) { var c = b.clone(); c.color.set(k); c.roughness = 0.6; c.metalness = 0.05; if (want[u.part.ref]) { c.emissive.set(k); c.emissiveIntensity = 0.35; } mats[k] = c; }
+            u.pdMat = u.mat; u.mat = mats[k];
+        });
+    };
+    // 3D·왼쪽 목록에서 고른 부품 → 그 줄을 밝히고 보이게
+    window._pcbDimsMark = function (el, refs, noScroll) {
+        var want = {}, hit = null; (refs || []).forEach(function (x) { want[x] = 1; });
+        Array.prototype.forEach.call(el.querySelectorAll('[data-pd-row]'), function (w) { var on = (w.getAttribute('data-pd-refs') || '').split(' ').some(function (x) { return want[x]; }); w.style.background = on ? '#fff3cd' : ''; w.style.boxShadow = on ? 'inset 3px 0 0 #ff2bd6' : ''; if (on && !hit) hit = w; });
+        if (hit && !noScroll) hit.scrollIntoView({ block: 'nearest' });
+    };
     window._pcbDimsPanel = function (el, m, ctx) {
-        var rows = rowsOf(m), live = m.list().filter(function (p) { return !p.mark && !p.ghost; }), b = m.board, n = { fix: 0, m3d: 0, apv: 0, bom: 0, pkg: 0, est: 0 }, big = m.bigHoles(), EC = D.src.est.c, tg = window._pcbApvTargets ? window._pcbApvTargets(rows) : [], busy = window._pcbApvRunning && window._pcbApvRunning();
+        var flt = m._pdFlt || '', rows = rowsOf(m).sort(function (a, b) { return window._pcbNeed3d(b) - window._pcbNeed3d(a); }), need = rows.filter(window._pcbNeed3d), live = m.list().filter(function (p) { return !p.mark && !p.ghost; }), b = m.board, n = { fix: 0, m3d: 0, apv: 0, bom: 0, pkg: 0, est: 0 }, big = m.bigHoles(), EC = D.src.est.c, tg = window._pcbApvTargets ? window._pcbApvTargets(rows) : [], busy = window._pcbApvRunning && window._pcbApvRunning();
         live.forEach(function (p) { n[p.src]++; });
         var top = function (s) { return live.filter(function (p) { return p.side === s; }).sort(function (x, y) { return y.h - x.h; })[0]; };
-        var chip = function (k, x) { return '<span style="display:inline-block; font-size:10.5px; line-height:16px; padding:0 6px; border-radius:8px; white-space:nowrap; color:#fff; background:' + D.src[k].c + ';">' + _esc(srcName(k)) + (x != null ? ' ' + x : '') + '</span>'; };
+        var chip = function (k, x) { return '<span' + (x != null ? ' data-pd-flt="' + k + '" role="button" title="' + _esc(_t('누르면 이 부품만 목록과 3D 에 표시 · 다시 누르면 전체', 'Show only these; click again for all')) + '"' : '') + ' style="' + (x != null ? 'cursor:pointer; ' + (flt === k ? 'outline:2px solid #333; outline-offset:1px; ' : '') : '') + 'display:inline-block; font-size:10.5px; line-height:16px; padding:0 6px; border-radius:8px; white-space:nowrap; color:#fff; background:' + D.src[k].c + ';">' + _esc(srcName(k)) + (x != null ? ' ' + x : '') + '</span>'; };
         var side = function (lbl, p) { return p ? _esc(lbl) + ' <b>' + mm(p.h) + '</b> (' + _esc(p.ref) + (p.src === 'est' ? ' · <span style="color:' + EC + ';">' + _esc(srcName('est')) + '</span>' : '') + ')' : ''; };
         var inp = function (f, v, tip, ph) { return '<input data-pd-f="' + f + '" inputmode="decimal" value="' + _esc(v) + '" placeholder="' + _esc(ph || '') + '" title="' + _esc(tip) + '" style="width:42px; height:22px; box-sizing:border-box; border:1px solid #ced4da; border-radius:4px; padding:0 4px; font-size:11.5px; text-align:right;">'; };
         var old = el.querySelector('[data-pd-list]'), keep = old ? old.scrollTop : 0;
@@ -219,15 +237,17 @@
             + ' · <span title="' + _esc(_t('판 왼쪽 아래 기준 자리\n', 'From the lower-left corner\n') + big.map(function (h) { return 'Ø' + mm(h.d) + ' (' + mm(h.x - b.bbox[0]) + ', ' + mm(h.y - b.bbox[1]) + ')'; }).join('\n')) + '">' + _esc(_t('구멍 ', 'holes ')) + big.length + '</span></div>'
             + '<div>' + [side(_t('윗면 최고', 'Top max'), top('t')), side(_t('아랫면 최고', 'Bottom max'), top('b'))].filter(Boolean).join(' · ') + '</div>'
             + '<div style="display:flex; flex-wrap:wrap; gap:3px;">' + ['fix', 'm3d', 'apv', 'bom', 'pkg', 'est'].filter(function (k) { return (k !== 'apv' && k !== 'm3d') || n[k]; }).map(function (k) { return chip(k, n[k]); }).join('') + '</div>'
-            + (n.est ? '<div style="color:' + EC + '; line-height:1.4; margin-top:3px;">' + _esc(_t('주황 = 어림값입니다. 승인원·제조사 도면의 치수를 넣으면 확정되고, 같은 자재코드는 다른 보드에도 적용됩니다.', 'Orange = estimates. Enter sizes from the approval sheet to confirm; applies to every board with the same code.')) + '</div>' : '')
+            + (need.length ? '<button data-pd-flt="need" style="margin-top:5px; width:100%; min-height:28px; padding:4px 10px; border:1px solid ' + EC + '; border-radius:6px; background:' + (flt === 'need' ? EC : '#fff') + '; color:' + (flt === 'need' ? '#fff' : EC) + '; cursor:pointer; font-size:12px; font-weight:600; text-align:left;">🧊 ' + _esc(_t('3D 파일이 필요한 부품 ' + need.length + '종 — ' + (flt === 'need' ? '전체로 돌아가기' : '이것만 보기'), need.length + ' parts need a 3D file — ' + (flt === 'need' ? 'show all' : 'show only these'))) + '</button>'
+                + '<div title="' + _esc(_t('BOM·규격에 크기가 없어 종류 대표값으로 세운 부품입니다(주로 커넥터·잭). 한 번 넣으면 같은 자재코드는 모든 보드에 적용됩니다.', 'No size in the BOM or standards. One entry applies to every board with the same code.')) + '" style="color:#555; line-height:1.4; margin-top:3px;">' + _esc(_t('어림 = 크기를 몰라 대표값으로 세움 → 3D 파일이나 승인원 치수 필요', 'Estimate = unknown size; needs a 3D file or approval size')) + '</div>' : '')
             + (tg.length || busy ? '<div style="margin-top:5px; display:flex; align-items:center; gap:6px;"><button data-pd="apv" title="' + _esc(_t('커넥터·잭·스위치·LED 의 승인원(이 PC → 없으면 SAP)을 찾아 도면의 치수를 AI 가 읽고 검산합니다', 'Read sizes from approval drawings')) + '" style="height:26px; padding:0 10px; border:none; border-radius:6px; background:#e0f5f7; color:#00707d; cursor:pointer; font-size:12px; font-weight:600; white-space:nowrap;">' + _esc(busy ? _t('■ 멈추기', '■ Stop') : '📄 ' + _t('승인원에서 가져오기 ' + tg.length + '종', 'From approval docs (' + tg.length + ')')) + '</button><span data-pd-status style="color:#555; font-size:11px; line-height:1.3;">' + _esc(window._pcbApvStatus || '') + '</span></div>' : '')
-            + (window._pcbBulk3d ? '<div data-pd-drop style="margin-top:6px; border:1.5px dashed #adb5bd; border-radius:8px; padding:6px 8px; background:#f8f9fa; color:#555; line-height:1.45;"><div style="display:flex; align-items:center; gap:6px;"><b style="flex:1; color:#333;">' + _esc(_t('부품 3D 파일 한꺼번에', 'Part 3D files')) + '</b><button data-pd="bulk" style="height:26px; padding:0 10px; border:1px solid #ced4da; border-radius:6px; background:#fff; cursor:pointer; font-size:12px; white-space:nowrap;">' + _esc(_t('파일 올리기', 'Choose files')) + '</button></div><span data-pd-bulk3d>' + _esc(_t('보드 조립 STEP 하나면 부품마다 떼어 방향까지 맞춰 등록합니다. 제조사에서 받은 부품 STEP(zip 그대로도 됨)은 파일 이름의 품번으로 맞춥니다 — 없으면 줄의 [3D 찾기] 로 여세요.', 'A board assembly STEP registers every part at once; single part files are matched by part number in the file name.')) + '</span><input type="file" data-pd-bulkfile multiple accept=".stp,.step,.igs,.iges,.zip" style="display:none;"></div>' : '')
-            + '</div><div data-pd-list style="flex:1; min-height:0; overflow:auto;">'
+            + (window._pcbBulk3d ? '<div data-pd-drop style="margin-top:6px; border:1.5px dashed #adb5bd; border-radius:8px; padding:6px 8px; background:#f8f9fa; color:#555; line-height:1.45;"><div style="display:flex; align-items:center; gap:6px;"><b style="flex:1; color:#333;">' + _esc(_t('부품 3D 파일 한꺼번에', 'Part 3D files')) + '</b><button data-pd="bulk" style="height:26px; padding:0 10px; border:1px solid #ced4da; border-radius:6px; background:#fff; cursor:pointer; font-size:12px; white-space:nowrap;">' + _esc(_t('파일 올리기', 'Choose files')) + '</button></div><span data-pd-bulk3d title="' + _esc(_t('보드 조립 STEP 하나면 부품마다 떼어 방향까지 맞춰 등록합니다. 제조사에서 받은 부품 STEP(zip 그대로도 됨)은 파일 이름의 품번으로 맞춥니다 — 없으면 줄의 [3D 찾기] 로 여세요.', 'A board assembly STEP registers every part at once; single part files are matched by part number in the file name.')) + '">' + _esc(_t('보드 조립 STEP 또는 부품 STEP(zip)을 놓으세요', 'Drop a board assembly STEP or part STEP files (zip)')) + '</span><input type="file" data-pd-bulkfile multiple accept=".stp,.step,.igs,.iges,.zip" style="display:none;"></div>' : '')
+            + '</div><div data-pd-list style="flex:1; min-height:0; overflow-x:hidden; overflow-y:auto;">'
             + rows.map(function (r, i) {
+                if (flt && !(flt === 'need' ? window._pcbNeed3d(r) : !r.ghost && r.p.src === flt)) return '';
                 var p = r.p, conn = p.conn, s3 = !r.ghost && p.code && !(p.fix && p.fix.m3d) && window._pcb3dSite && !new RegExp(window.PCB_BSTEP.skip, 'i').test(p.desc) ? window._pcb3dSite(window._pcbApvItem(p.code, p.desc, null).pn) : null, av = p.fix && p.fix.src === 'apv' ? p.fix : null, from = av ? _t('승인원 ', 'Approval ') + ((av.doc || {}).name || '') + ' ' + ((av.doc || {}).page || '') + _t('쪽 — 📄 로 도면을 보고 확정하세요', 'p — open 📄 to confirm') : p.fix ? _t('넣은 사람 ', 'By ') + (p.fix.by || '') + ' ' + String(p.fix.at || '').slice(0, 10) : _t('가로·세로: ', 'L×W: ') + (p.xy === 'bom' ? _t('BOM 내역', 'BOM') : _t('도면 외형·패드', 'drawing'));
-                return '<div data-pd-row="' + i + '" style="padding:6px 10px; border-bottom:1px solid #eef1f4; cursor:pointer; font-size:11.5px; color:#333;' + (r.ghost ? ' opacity:.5;' : '') + '">'
+                return '<div data-pd-row="' + i + '" data-pd-refs="' + _esc(r.refs.join(' ')) + '" title="' + _esc(_t('누르면 3D 에서 이 부품으로 · 마우스를 올리면 3D 에 표시', 'Click to find it in 3D; hover to preview')) + '" style="padding:6px 10px; border-bottom:1px solid #eef1f4; cursor:pointer; font-size:11.5px; color:#333;' + (r.ghost ? ' opacity:.5;' : '') + '">'
                     + '<div style="display:flex; gap:5px; align-items:center;"><b style="white-space:nowrap; max-width:90px; overflow:hidden; text-overflow:ellipsis;">' + _esc(p.code || p.name || r.key) + '</b><span title="' + _esc((p.desc || p.name) + '\n' + r.refs.join(' ')) + '" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#555;">' + _esc(r.refs.slice(0, 3).join(' ') + (r.refs.length > 3 ? ' +' + (r.refs.length - 3) : '') + ' · ' + (p.desc || p.kind)) + '</span>' + (r.ghost ? '<span style="color:#888; white-space:nowrap;">' + _esc(_t('BOM 에 없음', 'not in BOM')) + '</span>' : chip(p.src)) + '</div>'
-                    + '<div style="display:flex; gap:3px; align-items:center; margin-top:3px;" title="' + _esc(from) + '">'
+                    + '<div style="display:flex; flex-wrap:wrap; gap:3px; align-items:center; margin-top:3px;" title="' + _esc(from) + '">'
                     + inp('l', mm(av && av.bad && av.bad.length && av.read.l || p.sizeL), conn ? _t('폭 — 핀이 늘어선 방향', 'Width along pins') : _t('긴 쪽', 'Length')) + '×' + inp('w', mm(av && av.bad && av.bad.length && av.read.w || p.sizeW), conn ? _t('깊이 — 꽂는 방향', 'Depth') : _t('짧은 쪽', 'Width')) + '×' + inp('h', mm(av && av.bad && av.bad.length && av.read.h || p.h), _t('높이 — 판 면에서 꼭대기까지', 'Height above board'))
                     + (conn ? ' <span style="color:#888;">' + _esc(_t('앞', 'F')) + '</span>' + inp('f', mm(p.fix && p.fix.f), _t('핀 줄 가운데 → 앞면까지 거리(도면에 있으면) — 판 밖으로 얼마나 나오는지가 맞아집니다', 'Pin-row centre to front face (optional)'), _t('선택', 'opt')) : '')
                     + (p.fix && p.fix.img ? '<button data-pd="dwg" title="' + _esc(_t('승인원 도면 보기', 'View drawing')) + '" style="height:22px; width:24px; border:1px solid #ced4da; background:#fff; border-radius:4px; cursor:pointer;">📄</button>' : '')
@@ -237,6 +257,9 @@
                     + (p.fix && !p.fix.m3d ? '<button data-pd="clear" title="' + _esc(_t('확정값을 지우고 자동 치수로', 'Back to automatic')) + '" style="height:22px; width:22px; border:1px solid #ced4da; background:#fff; border-radius:4px; cursor:pointer; color:#c92a2a;">↺</button>' : '') + '</div>' + (av && av.bad && av.bad.length ? '<div style="color:#c92a2a; font-size:11px; line-height:1.35; margin-top:2px;">⛔ ' + _esc(_t('승인원 확인 필요 — ', 'Check — ') + av.bad.join(' · ')) + '</div>' : '') + '</div>';
             }).join('') + '</div>';
         el.querySelector('[data-pd-list]').scrollTop = keep;
+        if (ctx.marked) window._pcbDimsMark(el, ctx.marked(), true);
+        var hov = ''; el.onmouseover = function (ev) { var w = ev.target.closest('[data-pd-row]'), k = w ? w.getAttribute('data-pd-refs') : ''; if (k === hov) return; hov = k; if (ctx.peek) ctx.peek(k ? k.split(' ') : null); };
+        el.onmouseleave = function () { if (hov && ctx.peek) ctx.peek(null); hov = ''; };
         if (window._pcbBulk3d) {
             var bulk = function (fs) { window._pcbBulk3d(m, fs, { toast: ctx.toast, status: function (s) { var q = el.querySelector('[data-pd-bulk3d]'); if (q && s) q.textContent = '⏳ ' + s; }, redo: ctx.redo }).then(function () { if (el.querySelector('[data-pd-bulk3d]')) window._pcbDimsPanel(el, m, ctx); }); };
             el.ondragover = function (e) { if (e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) { e.preventDefault(); e.stopPropagation(); } };
@@ -245,7 +268,8 @@
         }
         el.onclick = async function (ev) {
             var bt = ev.target.closest('[data-pd]'), rw = ev.target.closest('[data-pd-row]');
-            if (bt && bt.getAttribute('data-pd') === 'close') { ctx.close(); return; }
+            var fb = ev.target.closest('[data-pd-flt]'); if (fb) { var fk = fb.getAttribute('data-pd-flt'); m._pdFlt = flt === fk ? '' : fk; window._pcbDimsPanel(el, m, ctx); ctx.paint(); return; }
+            if (bt && bt.getAttribute('data-pd') === 'close') { m._pdFlt = ''; ctx.paint(); ctx.close(); return; }
             if (bt && bt.getAttribute('data-pd') === 'apv') {
                 if (window._pcbApvRunning()) { window._pcbApvStop(); bt.disabled = true; return; }
                 var st = function (s) { window._pcbApvStatus = s; var e = el.querySelector('[data-pd-status]'); if (e) e.textContent = s; };

@@ -753,6 +753,34 @@
         if (!r.seen || !r.front) m.focus([ref]);
         var my = ++_p3dBk, n = 0, step = function () { if (my !== _p3dBk || !_p3d || _p3d.mount !== m || !pcbSel || pcbSel.ref !== ref) return; m.select(n % 2 ? [] : [ref]); if (++n < 7) setTimeout(step, 220); }; step();
     };
+    // 🔦 (2026-12-16 사용자 요청 "상호 하이라이트") 부품들 → 3D 에서 밝히고, 안 보이거나(화면 밖·뒷면) 너무 작으면 그쪽으로 옮긴 뒤 깜박인다. 치수 목록의 줄도 같이
+    var p3dShow = function (refs, noMove) {
+        var m = _p3d && _p3d.mount; if (!m || !refs || !refs.length) return false;
+        var bs = refs.map(p3dBoxOf).filter(Boolean); if (!bs.length) return false;
+        var ok = bs.some(function (r) { return r.seen && r.front && (r.x0 + r.x1) / 2 > 24 && (r.x0 + r.x1) / 2 < r.w - 24 && (r.y0 + r.y1) / 2 > 24 && (r.y0 + r.y1) / 2 < r.h - 24 && (refs.length > 6 || Math.max(r.x1 - r.x0, r.y1 - r.y0) > 16); }); if (!ok && !noMove) m.focus([refs.filter(function (x) { return p3dBoxOf(x); })[0]]);
+        p3dMark(refs);
+        var my = ++_p3dBk, n = 0, step = function () { if (my !== _p3dBk || !_p3d || _p3d.mount !== m) return; m.select(n % 2 ? [] : refs); if (++n < 7) setTimeout(step, 220); else p3dSel(); }; step();
+        return true;
+    };
+    var p3dNowRefs = function () { return pcbSel && pcbSel.ref ? [pcbSel.ref] : ST.hlCode || ST.armed ? pcbRefsOfCode(ST.hlCode || ST.armed) : []; };
+    var p3dMark = function (refs) { var el = _p3d && _p3d.dims && _p3d.box.querySelector('#bp-3d-dims'); if (el && window._pcbDimsMark) window._pcbDimsMark(el, refs); };
+    // 코드 하나 고르기(또 누르면 끔) — 왼쪽 목록·도면·3D·치수 목록이 같이
+    var pcbShowCode = function (code) {
+        var off = ST.hlCode === code && !pcbSel; pcbSel = null; ST.armed = ''; ST.hlCode = off ? '' : code; _p3dBk++;
+        paintHl(); p3dSel(); if (off) { p3dMark([]); return; }
+        flashListItem(code); p3dShow(pcbRefsOfCode(code));
+    };
+    // 3D 를 다시 세운 뒤 — 규격 모양(js/129) → 단계 색(js/122) → 고른 부품 차례로 다시 입힌다
+    var p3dAfter = function () { var m = _p3d && _p3d.mount; if (!m) return; if (m.stdApply) m.stdApply(); if (window._pcbDimsPaint) window._pcbDimsPaint(m, m._pdFlt || ''); p3dSel(); p3dNeedTags(); };
+    // 왼쪽 목록에 '3D 필요' 꼬리표 — 3D 를 세운 뒤에만 안다
+    var p3dNeedTags = function () {
+        var m = _p3d && _p3d.mount, need = {}; if (m && window._pcbNeed3d) window._pcbDimsRows(m).forEach(function (r) { if (r.p.code && window._pcbNeed3d(r)) need[r.p.code] = 1; });
+        Array.prototype.forEach.call(document.querySelectorAll('#bp-list [data-bp-item]'), function (w) {
+            var t = w.querySelector('.bp-need3d'), on = need[w.getAttribute('data-bp-item')]; if (!on) { if (t) t.remove(); return; } if (t) return;
+            t = document.createElement('span'); t.className = 'bp-need3d'; t.textContent = _t('3D 필요', '3D?'); t.title = _t('크기를 몰라 어림으로 세운 부품 — 제조사 3D 파일이나 승인원 치수가 필요합니다', 'Estimated shape — needs a 3D file');
+            t.style.cssText = 'flex-shrink:0; font-size:10px; line-height:15px; padding:0 5px; border-radius:8px; background:#fff; border:1px solid #d9480f; color:#d9480f;'; var c = w.querySelector('.bp-cnt'); w.insertBefore(t, c);
+        });
+    };
     // 넷 깜박임 — 화면 밖이거나 반대 면에만 있으면 넷 전체가 보이게 먼저 옮긴다
     var p3dBlinkNet = function (net) {
         var m = _p3d && _p3d.mount; if (!m || !m.net || !m.net(net)) return;
@@ -1630,6 +1658,7 @@
     window.bomPlacementJump = function (code) {
         code = String(code || '').trim();
         if (!code) return;
+        if (CIR()) { pcbShowCode(code); return; }
         if (EXT || PART) { flashListItem(code); return; }   // 보기 전용 — 열린 프로젝트의 BOM 표는 다른 프로젝트라 건드리지 않는다(목록만 깜박)
         var tab = document.getElementById('tab-bom');
         if (tab && !tab.classList.contains('active') && window.switchTab) window.switchTab('bom');
@@ -2285,6 +2314,7 @@
         el.innerHTML = h;
         var nl = document.getElementById('bp-list');
         if (nl) nl.scrollTop = top;
+        if (_p3d && _p3d.mount) p3dNeedTags();
     };
 
     var toolbarHtml = function (d, sh) {
@@ -2590,10 +2620,12 @@
                     var s2 = activeSheet(); if (!s2) return;
                     _p3dBk++; pcbSel = { sid: s2.id, net: '', ref: ref, pin: '', refs: [ref] };
                     var it = pcbCodeOfRef(ref); if (it) flashListItem(it.code);
-                    pcbInfoBar(s2);
+                    p3dMark([ref]); pcbInfoBar(s2);
                 }, onPickNet: function (hit) { var s3 = activeSheet(); if (!s3) return; _p3dBk++; pcbSelect(s3, hit); } }).then(function (m) {
                     if (_p3d !== me) { m.dispose(); return; }
                     me.mount = m;
+                    var redo0 = m.redo; m.redo = function () { redo0.apply(m, arguments); p3dAfter(); };
+                    if (window._pcbStd3d) window._pcbStd3d(m, info).then(function (n) { if (_p3d !== me || !n) return; p3dAfter(); if (me.dims) p3dDims(); var n2 = box.querySelector('#bp-3d-note'); if (n2 && !me.meas) { n2.textContent = _t('🧱 규격 모양 ' + n + '개 · ', n + ' standard shapes · ') + n2.textContent; n2.title = n2.textContent; } }).catch(function (e) { if (window._issueLog) { try { window._issueLog({ kind: 'pcb-std3d', msg: String((e && e.message) || e) }); } catch (e2) { /* 무시 */ } } });
                     var rd0 = m.renderer.render; m.renderer.render = function () { rd0.apply(this, arguments); p3dChipMove(); };   // 돌리기·확대·크기 바뀜 — 그릴 때마다 칩 자리도
                     ngChips();
                     var ks = Object.keys(m.kinds).sort(function (a, b) { return m.kinds[b] - m.kinds[a]; });
@@ -2603,7 +2635,7 @@
                             + (m.real ? _t(' · 면 그림 tracespace', ' · faces: tracespace') : _t(' · 면 그림 = 도면', ' · faces: drawing'));
                         nt.title = nt.textContent;
                     }
-                    me.fixSig = p3dFixSig(k); p3dSel();
+                    me.fixSig = p3dFixSig(k); p3dSel(); p3dNeedTags();
                 }, function (e) {
                     if (_p3d !== me) return;
                     var bd = box.querySelector('#bp-3d-body'); if (bd) bd.innerHTML = '<span style="color:#ff8787; padding:16px;">' + _esc(_t('3D 를 만들지 못했습니다: ', 'Could not build 3D: ') + ((e && e.message) || e)) + '</span>';
@@ -2620,12 +2652,14 @@
         return hit;
     };
     var p3dFixSig = function (k) { return data().sheets.filter(function (s) { return s.file && fkey(s.file) === k; }).map(function (s) { return (s.marks || []).filter(function (m) { return m.re; }).map(function (m) { return m.ref + m.x + ',' + m.y; }).join(';'); }).join('|'); };
-    var p3dSel = function () { if (!_p3d || !_p3d.mount) return; if (_p3d.mount.net) { _p3d.mount.net((pcbSel && pcbSel.net) || ''); _p3d.mount.netShow(true); } _p3d.mount.select(pcbSel && pcbSel.ref ? [pcbSel.ref] : ST.hlCode || ST.armed ? pcbRefsOfCode(ST.hlCode || ST.armed) : []); };
+    var p3dSel = function () { if (!_p3d || !_p3d.mount) return; if (_p3d.mount.net) { _p3d.mount.net((pcbSel && pcbSel.net) || ''); _p3d.mount.netShow(true); } _p3d.mount.select(p3dNowRefs()); };
     var p3dDims = function () {
         var me = _p3d, el = me && me.box.querySelector('#bp-3d-dims'); if (!el) return;
         el.style.display = me.dims ? 'flex' : 'none'; if (!me.dims) { el.innerHTML = ''; return; }
         window._pcbDimsPanel(el, me.mount, { toast: _toast, close: function () { me.dims = false; p3dDims(); }, redo: function () { me.mount.redo(); p3dSel(); p3dDims(); },
-            pick: function (refs, p) { pcbSel = null; ST.hlCode = p.code || ''; me.mount.select(refs); if (p.code) flashListItem(p.code); } });
+            marked: p3dNowRefs, paint: function () { if (window._pcbDimsPaint) window._pcbDimsPaint(me.mount, me.mount._pdFlt || ''); p3dSel(); },
+            peek: function (refs) { _p3dBk++; if (refs) me.mount.select(refs); else p3dSel(); },
+            pick: function (refs, p) { pcbSel = p.code ? null : { sid: (activeSheet() || {}).id, net: '', ref: refs[0], pin: '', refs: refs }; ST.hlCode = p.code || ''; if (p.code) flashListItem(p.code); p3dShow(refs); } });
     };
     var p3dMeasNote = function (r) {
         var nt = _p3d && _p3d.box.querySelector('#bp-3d-note'), f = function (v) { return (Math.round(v * 100) / 100).toFixed(2); }; if (!nt) return;
@@ -2779,9 +2813,9 @@
             var dd = data(), at = dd.sheets.filter(function (s) { return (s.marks || []).some(function (m) { return m.code === code; }) || Object.keys(s.parts || {}).some(function (k) { return s.parts[k].code === code; }); })[0];
             if (at) { dd.active = at.id; if (!inCat(at)) ST.cat = 'all'; }
             ST.armed = ''; ST.hlCode = code;
-            if (autoMap(dd)[code]) pcbSel = null;   // 자동으로 맞은 부품 — 어디인지 보여 주고, 다르면 안내 줄의 단추로 다시 찍는다
+            if (CIR()) pcbSel = null;   // 자동으로 맞은 부품 — 어디인지 보여 주고, 다르면 안내 줄의 단추로 다시 찍는다
             else _toast(fullMsg(L0), 'info', 3500);
-            renderAll(); flashListItem(code);
+            renderAll(); flashListItem(code); if (CIR()) p3dShow(pcbRefsOfCode(code));
             return;
         }
         ST.armed = code; ST.armPt = null; ST.panel = ''; ST.armQty = 1; ST.hlCode = '';

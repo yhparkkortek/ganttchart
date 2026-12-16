@@ -149,6 +149,7 @@
                 omit[k] = 1;
             } catch (e) { fail.push(k + ' (' + ((e && e.message) || e) + ')'); }
         }));
+        if (window._pcbStdSteps && look !== 'src') { try { var sd = await window._pcbStdSteps(m); subs = subs.concat(sd.subs); Object.keys(sd.refs).forEach(function (x) { omit['@' + x] = 1; }); if (sd.fail) fail.push(_t('규격 모양 ', 'standard ') + sd.fail); } catch (e9) { /* 인터넷이 안 되면 상자로 */ } }   // 🧱 규격 부품(js/129)
         var r = window._pcbStepOfMount(title, m, look, omit); r.real = subs.reduce(function (a, s) { return a + s.at.length; }, 0); r.fail = fail;
         if (subs.length) r.text = window._pcbStepMerge(title + '_ASM', [{ text: r.text, at: [{ name: 'PCB', o: [0, 0, 0], x: [1, 0, 0], z: [0, 0, 1] }] }].concat(subs));
         return r;
