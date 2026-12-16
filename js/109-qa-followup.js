@@ -3325,7 +3325,7 @@
     window._qaUrgentMail = async function (q) {
         var w = /어제/.test(q) ? [t00() - DAY, t00() - 1, '어제'] : /오늘|지금|주|달/.test(q) ? week(q) : [t00() - 2 * DAY, t00() + DAY - 1, '최근 사흘'], mine = /(^|\s)(내|나한테|나에게|제)\s/.test(q), me = nameSet(person('내')), RX = /긴급|급히|급하|시급|조속|신속|즉시|오늘\s*중|금일\s*(중|내|까지|오전|오후)|오전\s*중|asap|urgent|immediately|지연|불가|중단/i;
         var L = (await mailsOf('urg', null, 35, function (o) { var h = o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b, m = RX.exec(h) || (/urgent|asap|긴급/i.exec(String(o.body).slice(0, 400))); return m && o.st !== '완료' ? m[0] : false; })).filter(function (r) { return r.t >= w[0] && r.t <= w[1] && (!mine || String(r.w || '').split(/[,.\/\s]+/).some(function (n) { return me[n]; }) || Object.keys(me).some(function (n) { return n.length > 2 && r.d.indexOf(n) >= 0; })); });
-        return '⚡ **' + w[2] + '(' + md(w[0]) + (md(w[0]) === md(w[1]) ? '' : '~' + md(w[1])) + ') 메일 중 급해 보이는 것**' + (mine ? ' (나와 관련된 것)' : '') + ' — ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, '"' + r.k + '" · ' + (r.d || r.c)); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '\n\n급하다는 말이 든 메일은 없습니다.') + '\n\n급함을 뜻하는 낱말(긴급·금일 중·조속·지연·중단·ASAP 등)로 골랐습니다.' + T0;
+        return '⚡ **' + w[2] + '(' + md(w[0]) + (md(w[0]) === md(w[1]) ? '' : '~' + md(w[1])) + ') 메일 중 ' + (/중요/.test(q) ? '먼저 볼 만한 것' : '급해 보이는 것') + '**' + (mine ? ' (나와 관련된 것)' : '') + ' — ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, '"' + r.k + '" · ' + (r.d || r.c)); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '\n\n급하다는 말이 든 메일은 없습니다.') + '\n\n급함을 뜻하는 낱말(긴급·금일 중·조속·지연·중단·ASAP 등)로 골랐습니다.' + T0;
     };
     // 🧭 "○○ 다음에 뭐 하면 돼" — 다음 단계 + 막힌 일 + 최근 할 일
     window._qaNextFor = async function (q) {
@@ -3679,7 +3679,7 @@
         if (/(나\s*대신|내\s*대신|나\s*없(는|을)|내가\s*없|자리\s*비|휴가\s*(가면|동안|때)|인수인계|인계)/.test(q) && /(일|업무|해야|정리|뭐|목록)/.test(q) && !/신청|결재|등록|초안|#G/.test(q) && !projIn(q)) return '_qaHandover';
         if (/겹치|겹쳐|동시에/.test(q) && /일정|단계|시기|기간/.test(q) && projIn(q) && /(이랑|랑|하고|와|과|vs|,)/i.test(q)) return '_qaOverlap';
         if (/(\d{1,2})\s*(월|\/)\s*\d{1,2}\s*일?/.test(q) && /(끝나|마감|까지|완료)/.test(q) && /(일|업무|거|것|뭐)/.test(q) && !projIn(q) && !/등록|추가|알람|바꿔|회의|메일\s*(써|보)|기억|#G|sap|근무|~/i.test(q)) return '_qaDueOn';
-        if (/메일/.test(q) && /급한|긴급|시급|급해/.test(q) && !projIn(q) && !/써\s*줘|초안|보내|답장|#G/.test(q)) return '_qaUrgentMail';
+        if (/메일/.test(q) && /급한|긴급|시급|급해|중요한/.test(q) && !projIn(q) && !/써\s*줘|초안|보내|답장|#G/.test(q)) return '_qaUrgentMail';
         if (projIn(q) && /(다음에|이제|앞으로)\s*(뭐|뭘|무엇|무슨|할\s*일)|뭐\s*(부터|하면\s*(돼|되|될))|뭘\s*해야/.test(q) && !/#G|jira|단계가\s*뭐/i.test(q)) return '_qaNextFor';
         if (/(화난|화낸|화가|불만|클레임|컴플레인|항의|재촉|독촉)/.test(q) && /메일|고객|있어|누가|어디|뭐/.test(q) && !/써\s*줘|초안|작성|#G/.test(q)) return '_qaAngry';
         if (projIn(q) && /(출하|선적|출고|납품)\S*\s*(수량|물량|대수)|몇\s*(대|개|세트)\S*\s*(출하|선적|납품|나갔|내보)/.test(q) && !/샘플\s*(출고|이력)|sap|#G/i.test(q)) return '_qaShipQty';
@@ -3784,9 +3784,26 @@
         if (projIn(q) && /(이유|왜|원인|까닭|때문)/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|sap|사양|추론|일반적/i.test(q)) return '_qaWhyAbout';
         return '';
     }
+    // ✍️ [2026-12-16 실측] "스텔라 양산 언재야"·"셔플러4.3패널뭐야"·"kgi75 피엠 누구" — 한글 이름·오타·붙여 쓴 말은 만들어 둔 답을 하나도 못 썼다.
+    //    질문을 먼저 다듬어 같은 길로 보낸다(낱말은 데이터, 답을 새로 만들지 않는다). 다듬은 글을 한 번 더 다듬어도 그대로여야 한다.
+    window.QA_NORM = window.QA_NORM || {
+        names: { '아무스넷': 'AMUSNET', '아뮤스넷': 'AMUSNET', '아무즈넷': 'AMUSNET', '아무누스': 'AMUSNET', '셔풀러': 'SHUFFLER', '셔플라': 'SHUFFLER', '스텔러': 'STELLAR', '옵시디안': 'OBSIDIAN', '유니데사': 'UNIDESA', '유로코인': 'EUROCOIN', '스플렌디둠': 'SPLENDIDUM', '슬림슬롯': 'SLIM SLOT', '슬림 슬롯': 'SLIM SLOT', '호리즌': 'HORIZON', '찌트로': 'ZITRO' },
+        words: [[/언재/g, '언제'], [/(^|\s)피엠(?=\s|$|은|이|을)/g, '$1PM'], [/비오엠/g, 'BOM'], [/(^|\s)(지라)(?=\s|$)/g, '$1JIRA'], [/몇일/g, '며칠'], [/몇개/g, '몇 개'], [/(열린|닫힌|막힌)(이슈|프로젝트|일)/g, '$1 $2'], [/([가-힣A-Za-z0-9])(뭐야|뭐임|누구야|언제야|어디야|얼마야)\s*[?？]?$/, '$1 $2'], [/뭐임/g, '뭐야'], [/(^|\s)(누구|언제|뭐)\s*[?？]?$/, '$1$2야']],
+        asks: [[/^(나\s*)?(지금|이제)?\s*(나\s*)?(뭐|무엇)부터\s*(해|하지|할까|하면\s*돼|해야\s*(해|돼|하지))\s*[?？]?$/, '오늘 할 일 우선순위 정해줘'], [/^((?:[A-Z][A-Z0-9.\-]*|\d[\d.]*)(?:\s+(?:[A-Z][A-Z0-9.\-]*|\d[\d.]*))*)\s+이슈\s*[?？]?$/, '$1 JIRA 열린 이슈 보여줘'], [/^((?:[A-Z][A-Z0-9.\-]*|\d[\d.]*)(?:\s+(?:[A-Z][A-Z0-9.\-]*|\d[\d.]*))*)\s+일정\s*[?？]?$/, '$1 일정 알려줘']]
+    };
+    var PTC = '(?!은|는|이(?![슈])|가|을|를|의|에|도|랑|와|과|로|으로|한테|쪽|만|까지|부터|보다|처럼|용|형|인치|번|차|월|일|주|년|개|건|대|시|분|호|팀)';
+    window._qaNorm = function (q) {
+        var s = String(q || ''), N = window.QA_NORM, A = Object.assign({}, window.QA_PROJ_KO_ALIAS || {}, N.names); if (!s || s.length > 120 || /#G\d|@|https?:|\n/.test(s)) return s;
+        Object.keys(A).sort(function (a, b) { return b.length - a.length; }).forEach(function (k) { if (s.indexOf(k) >= 0) s = s.split(k).join(A[k]); });
+        if (custIn(s) || projIn(s)) s = s.replace(/([가-힣]\s+)플랫(?=\s|$)/g, '$1FLAT').replace(/(\d\s*)플랫/g, '$1 FLAT').replace(/\b(SHUFFLER|OBSIDIAN|KGI|KGP|AMUSNET|KONAMI|KASCADA|HORIZON|LANDMARK|ZITRO)(\d)/ig, '$1 $2').replace(new RegExp('((?:SHUFFLER|OBSIDIAN|KGI|AMUSNET|KONAMI|KASCADA|HORIZON|LANDMARK|ZITRO|STELLAR|COSMIC|ICONIC|FANTASY)\\s?(?:\\d{1,2}(?:\\.\\d)?)?|\\d\\.\\d)' + PTC + '(?=[가-힣])', 'ig'), '$1 ').replace(/[A-Za-z]{3,}/g, function (w) { return custIn(w) || projIn(w) ? w.toUpperCase() : w; });
+        N.words.concat(N.asks).forEach(function (x) { s = s.replace(x[0], x[1]); });
+        return s.replace(/\s{2,}/g, ' ').trim();
+    };
     var o = window._qaFollowupResolve;
     if (typeof o === 'function' && !o._planner) {
-        var w = function (q) { var r = ''; try { r = route(String(q || '')); } catch (e) { r = ''; }
+        var w = function (q) { var r = ''; var nq = String(q || '').trim(); try { nq = window._qaNorm(nq); } catch (e) { nq = String(q || '').trim(); }
+            if (nq && nq !== String(q || '').trim()) { var nx = w.call(this, nq); return nx ? (nx.q || nx.local || nx.detail ? nx : Object.assign({}, nx, { q: nq })) : { q: nq }; }
+            try { r = route(String(q || '')); } catch (e) { r = ''; }
             // 답 글에 파일 이름이 안 적히는 일이 많아("POLED 21 프로젝트는 …") 질문이 말한 프로젝트를 기억해 둔다 — 꼬리 질문은 그대로 둔다
             try { if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(String(q || '')) && window._qaProjMentioned) window._qaProjMentioned(String(q || '')).then(function (m) { var E = (m && m.entries) || []; PREV = E.length === 1 ? bare(E[0].file_name) : ''; }, function () { PREV = ''; }); } catch (e) { PREV = ''; }
             if (r) return { direct: r };
