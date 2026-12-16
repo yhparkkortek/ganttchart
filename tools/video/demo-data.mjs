@@ -22,13 +22,13 @@ function rowOf([lv, name, s, e, st, disc, body, pin, mail]) {
     if (pin) o._알림 = true;
     if (mail) {
         o.data[6] = `[요청][${mail.from} → 김데모]\n[핵심내용]\n${mail.core}\n[To do]\n${mail.todo}\n[출처] ${mail.subject}`;
-        o._mailRaw = { fileName: 'demo-mail-' + uid, subject: mail.subject, sender: `${mail.from} <${mail.addr}>`, to: '김데모 <demo@example.com>', date: at(s) + ' 09:12', body2000: mail.body };
+        o._mailRaw = { fileName: 'demo-mail-' + uid, subject: mail.subject, sender: `${mail.from} <${mail.addr}>`, to: '김데모 <demo@kortek.co.kr>', date: at(s) + ' 09:12', body2000: mail.body };
         o._aiRegistered = true;
     }
     return o;
 }
-const MAIL_A = { from: 'Alex Demo', addr: 'alex@example.com', subject: '[SAMPLE 32] 커넥터 변경 검토 요청', core: '전원 커넥터를 잠금형으로 바꿀 수 있는지 문의', todo: '대체 커넥터 후보와 일정 회신', body: '안녕하세요, 김데모 님.\n\nSAMPLE 32 의 전원 커넥터가 진동 시험에서 헐거워지는 현상이 있었습니다.\n잠금형 커넥터로 바꿀 수 있는지 검토를 부탁드립니다.\n\n1. 대체 가능한 커넥터 후보\n2. 적용 가능한 일정\n\n이번 주 금요일까지 회신을 주시면 감사하겠습니다.\n\nAlex Demo' };
-const MAIL_B = { from: 'Mina Demo', addr: 'mina@example.com', subject: '[SAMPLE 32] 2차 샘플 수량 확인', core: '2차 샘플 수량을 6대에서 8대로 변경 요청', todo: '추가 2대의 자재 확보 여부 확인', body: '김데모 님께\n\n2차 샘플 수량을 6대에서 8대로 변경하고 싶습니다.\n추가 2대의 자재를 확보할 수 있는지 확인 부탁드립니다.\n\nMina Demo' };
+const MAIL_A = { from: 'Alex Demo', addr: 'alex@customer.example', subject: '[SAMPLE 32] 커넥터 변경 검토 요청', core: '전원 커넥터를 잠금형으로 바꿀 수 있는지 문의', todo: '대체 커넥터 후보와 일정 회신', body: '안녕하세요, 김데모 님.\n\nSAMPLE 32 의 전원 커넥터가 진동 시험에서 헐거워지는 현상이 있었습니다.\n잠금형 커넥터로 바꿀 수 있는지 검토를 부탁드립니다.\n\n1. 대체 가능한 커넥터 후보\n2. 적용 가능한 일정\n\n이번 주 금요일까지 회신을 주시면 감사하겠습니다.\n\nAlex Demo' };
+const MAIL_B = { from: 'Mina Demo', addr: 'mina@customer.example', subject: '[SAMPLE 32] 2차 샘플 수량 확인', core: '2차 샘플 수량을 6대에서 8대로 변경 요청', todo: '추가 2대의 자재 확보 여부 확인', body: '김데모 님께\n\n2차 샘플 수량을 6대에서 8대로 변경하고 싶습니다.\n추가 2대의 자재를 확보할 수 있는지 확인 부탁드립니다.\n\nMina Demo' };
 
 const MAIN = [
     [0, 'PROTO A', -75, -20, '완료'],
