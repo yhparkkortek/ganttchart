@@ -57,6 +57,11 @@ fake([{'ok': False, 'code': 'busy', 'error': 'PADS Layout 이 열려 있습니�
 r = get('a.pcb'); t('사람이 PADS 사용 중 → 409', r.status_code == 409 and '열려' in r.get_json()['error'])
 fake([{'ok': False, 'code': 'no_pads', 'error': 'x'}])
 r = get('a.pcb'); t('PADS 없는 PC → 501 + 다른 길 안내', r.status_code == 501 and '.asc' in r.get_json()['error'])
+fake([{'ok': False, 'code': 'license', 'error': 'PADS 는 설치돼 있지만 라이선스를 받지 못해'}])
+r = get('a.pcb'); t('라이선스를 못 받음 → 없다고 하지 않고 그 이유를 그대로', r.status_code == 500 and '라이선스' in r.get_json()['error'] and 'Layout 이 없' not in r.get_json()['error'])
+import importlib.util as _iu
+_sp = _iu.spec_from_file_location('p2a', os.path.join(ROOT, 'pads_to_asc.py')); p2a = _iu.module_from_spec(_sp); _sp.loader.exec_module(p2a)
+t('라이선스 안내 창 판정', p2a.is_license_note('Licensing Note!', ['No license was found for feature x']) and not p2a.is_license_note('PADS Layout', ['Opening file', 'OK']))
 fake([{'ok': True}, {'ok': False, 'code': 'error'}], '!PADS-X!\n한글\n*END*'.encode('cp949'))
 r = get('a.pcb'); t('성공(뒤에 오류 줄이 더 찍혀도) · 한글', r.status_code == 200 and '한글' in r.get_data(as_text=True))
 t('원본이 아니라 임시 사본을 넘긴다', tmp not in calls[-1][-2].replace(kb._PADS_ASC_DIR, '') and calls[-1][-2].endswith('board.pcb'))

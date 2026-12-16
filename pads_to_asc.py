@@ -23,6 +23,62 @@ def pids():
     return {int(l.split('","')[1]) for l in out.splitlines() if l.lower().startswith('"powerpcb.exe"')}
 
 
+# 라이선스를 못 받으면 PADS 는 숨은 채로 안내 창(Licensing Note!)에서 멈춘다 — 전엔 2분 뒤 '시작 실패' 가 나고 화면은
+# 'PADS 가 없다' 고 잘못 말했다(2026-12-16 실측: 설치는 돼 있고 서버의 PADS 라이선스 프로그램이 안 떠 있었다).
+LICENSE_WORDS = ('licens', 'no license', '라이선스')
+LICENSE_HOLD_SEC = 4            # 잠깐 떴다 사라지는 창은 안 센다
+
+
+def is_license_note(title, texts):
+    t = ' '.join([title or ''] + list(texts or [])).lower()
+    return any(w in t for w in LICENSE_WORDS)
+
+
+def license_dialog(ours):
+    """우리가 띄운 PADS 에 라이선스 안내 창이 떠 있으면 True (읽기만 한다)."""
+    import ctypes
+    from ctypes import wintypes as w
+    u = ctypes.windll.user32
+    proc = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    u.EnumWindows.argtypes = [proc, w.LPARAM]
+    u.EnumChildWindows.argtypes = [w.HWND, proc, w.LPARAM]
+    u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    u.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+
+    def read(fn, h):
+        buf = ctypes.create_unicode_buffer(600)
+        fn(h, buf, 600)
+        return buf.value
+    hit = []
+
+    def top(h, _):
+        pid = w.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value in ours and read(u.GetClassNameW, h) == '#32770':
+            kids = []
+
+            def kid(k, _2):
+                kids.append(read(u.GetWindowTextW, k))
+                return True
+            u.EnumChildWindows(h, proc(kid), 0)
+            if is_license_note(read(u.GetWindowTextW, h), kids):
+                hit.append(h)
+        return True
+    u.EnumWindows(proc(top), 0)
+    return bool(hit)
+
+
+def installed():
+    """PADS Layout 이 이 PC 에 등록돼 있나 — '없다' 와 '못 켰다' 를 가른다."""
+    import winreg
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, 'PowerPCB.Application\\CLSID'))
+        return True
+    except OSError:
+        return False
+
+
 def done(**kw):
     print(json.dumps(kw, ensure_ascii=True), flush=True)
 
@@ -50,8 +106,18 @@ def main():
             return False
 
     def watchdog():
-        for _ in range(TIMEOUT * 2):
+        held = 0
+        for i in range(TIMEOUT * 2):
             time.sleep(0.5)
+            if i % 4 == 3:
+                try:
+                    held = held + 2 if license_dialog(pids() - before) else 0
+                except Exception:
+                    held = 0
+                if held >= LICENSE_HOLD_SEC:
+                    kill_ours()
+                    done(ok=False, code='license', error='PADS 는 설치돼 있지만 라이선스를 받지 못해 변환하지 못했습니다 — 라이선스 서버의 PADS 라이선스가 꺼졌거나 모두 쓰는 중일 수 있습니다(전산 담당자에게 확인). 되면 다시 열어 주세요.')
+                    os._exit(8)
             if finished():
                 time.sleep(1)
                 kill_ours()
@@ -60,6 +126,10 @@ def main():
         kill_ours()
         done(ok=False, code='timeout', error='PADS 변환이 %d초 안에 끝나지 않았습니다(라이선스 창이나 경고 창이 떴을 수 있습니다).' % TIMEOUT)
         os._exit(3)
+
+    if not installed():
+        done(ok=False, code='no_pads', error='이 PC 에 PADS Layout 이 없습니다.')
+        return 4
 
     t0 = time.time()
     threading.Thread(target=watchdog, daemon=True).start()
@@ -75,7 +145,7 @@ def main():
         try:
             app = win32com.client.Dispatch('PowerPCB.Application')
         except Exception as e:
-            done(ok=False, code='no_pads', error='PADS Layout 을 시작하지 못했습니다: %s' % e)
+            done(ok=False, code='start', error='PADS 는 설치돼 있지만 켜지지 않았습니다 — 잠시 뒤 다시 열거나, PADS Layout 을 직접 켜서 어떤 안내가 뜨는지 봐 주세요: %s' % e)
             return 4
         ver = ''
         try:

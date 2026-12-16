@@ -108,6 +108,7 @@ js/94 `cadBlobApply` 가 DWG·DXF 에만 `non-scaling-stroke` + `DXF_VIEW_POLICY
 올린 파일은 `.asc` 가 아니라 이진 `.pcb` 였다(브라우저가 못 읽는 닫힌 형식).
 - 백엔드 `/doc/pads-asc`(⚠️ 재시작 뒤) → `pads_to_asc.py` 를 `py -3-32` 별도 프로세스로 → 그 PC 의 PADS Layout(COM `PowerPCB.Application`)에서 `ExportASCII`. 원본은 임시 사본으로만.
 - ⚠️ 전 구역(-1)을 내보내면 규칙 구역에서 멈추는 일이 잦았다(4번 중 2번) → 그리는 구역만(`SECTIONS`), 5번 중 5번 약 30초. 끝은 호출이 아니라 **파일의 `*END*`** 로 안다. PADS 가 이미 떠 있으면 시작 안 함(409), 끄는 것은 우리가 띄운 프로세스만.
+- ⚠️ **PADS 가 설치돼 있어도 라이선스를 못 받으면 변환이 안 된다**(2026-12-16 실측) — PADS 는 화면 없이 켜지므로 라이선스 안내 창이 안 보이는 채 2분 멈췄고, 앱은 '이 PC 에 PADS 가 없다' 고 잘못 말했다. 이제 `pads_to_asc.py` 가 숨은 안내 창을 읽어(4초 넘게 떠 있으면) `code:'license'` 로 바로 끝낸다(17초), 설치 여부는 레지스트리(`no_pads`)로, 그 밖에 못 켠 것은 `start`. 진단은 PADS 폴더의 `LMUTIL.EXE lmstat -a` — 서버에 `mgcld`(PADS 라이선스 프로그램)가 UP 으로 나와야 한다.
 - 결과는 원본 옆 `<원본>.padsview.txt`(첫 줄 원본 크기) — 다음부터 PADS 없는 PC 도 바로. 자료를 지우면 같이 지운다.
 - Picture 칸의 **파일 이름**을 눌러도 도면뷰어로(전엔 🔍 만).
 
