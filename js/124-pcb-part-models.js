@@ -188,21 +188,24 @@
     };
     window._pcbM3dSave = function (row, part, o) { var ps = o.pose || guessPose(o.model, part); return saveModel(row.key, row.p.desc || row.p.name, row.p.fix, { m3d: { q: ps.q, off: ps.off }, model: o.model, buf: o.buf, orig: o.orig, group: o.group }); };
 
-    /** 💡 이미 등록한 극 있는 부품(LED·다이오드·전해·탄탈 콘덴서)을 파일을 다시 올리지 않고 새 방식(극·깎인 모서리·뒤집어 달기, js/131)으로 맞춘다 (2026-12-17 사용자 요청)
-     *  이 보드에서 확실할 때만 고친다. 건드리지 않는 것: 보드 조립 파일에서 떼어 온 것(설계자가 놓은 자리 — 이름에 ' ▸ '), 사람이 손으로 밀어 맞춘 것, 한 번 고쳤거나 되돌린 것(m3d.fit) */
+    /** 💡 이미 등록한 부품(LED·다이오드·콘덴서·커넥터·IC …)을 파일을 다시 올리지 않고 새 방식(극·깎인 모서리·뒤집어 달기, js/131)으로 맞춘다 (2026-12-17 사용자 요청)
+     *  이 보드에서 확실할 때만 고친다. 극이 없는 부품은 지금 자세도 핀에 (거의) 똑같이 맞으면 1번 핀 표시가 다른 쪽을 가리킬 때만 — 사람이 [다른 방향] 으로 고른 것일 수 있다. 건드리지 않는 것: 보드 조립 파일에서 떼어 온 것(설계자가 놓은 자리 — 이름에 ' ▸ '), 사람이 손으로 밀어 맞춘 것, 한 번 고쳤거나 되돌린 것(m3d.fit) */
     window._pcbM3dRefit = async function (m) {
         var out = { done: [], hand: [], ask: [] }; if (!window._pcbM3dAuto || !window._pcbDimsRows || !window._pcbIsLed) return out;
-        var info = m.pcb && m.pcb.parts, L = info ? m.list() : [], turns = function (r) { if (window._pcbIsLed(r.p)) return true; var mine = L.filter(function (x) { return r.refs.indexOf(x.ref) >= 0 && !x.mark; }); return !!(mine.length && window._pcbPoleOf && window._pcbPoleOf(mine, info)); };
-        var R = window._pcbDimsRows(m).filter(function (r) { var d = r.p.fix && r.p.fix.m3d; return d && !d.fit && !/ ▸ /.test(d.orig || '') && models[r.key] && models[r.key].at === d.at && models[r.key].model && turns(r); }), group = {};
+        var info = m.pcb && m.pcb.parts, L = info ? m.list() : [], polar = function (r) { if (window._pcbIsLed(r.p)) return true; var mine = L.filter(function (x) { return r.refs.indexOf(x.ref) >= 0 && !x.mark; }); return !!(mine.length && window._pcbPoleOf && window._pcbPoleOf(mine, info)); };
+        var R = window._pcbDimsRows(m).filter(function (r) { var d = r.p.fix && r.p.fix.m3d; return d && !d.fit && !/ ▸ /.test(d.orig || '') && models[r.key] && models[r.key].at === d.at && models[r.key].model; }), group = {}, spot = JSON.stringify(m.board.bbox);
         var like = function (a, b) { return String(rotQ(a.q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })) === String(rotQ(b.q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })) && [0, 1, 2].every(function (i) { return Math.abs(((a.off || [])[i] || 0) - ((b.off || [])[i] || 0)) < 0.05; }); };
         for (var i = 0; i < R.length; i++) {
-            var row = R[i], key = row.key, old = row.p.fix.m3d, model = models[key].model, r = window._pcbM3dAuto(m, row, model), re = false;
-            if (r && !r.sure && !model.reread && !/\.ig/i.test(old.file)) {   // 옛 저장본은 면 색이 없어 극 표시를 못 읽는다 — NAS 의 원본을 한 번 다시 읽는다
+            var row = R[i], key = row.key, old = row.p.fix.m3d, model = models[key].model, tag = spot + row.refs.join(); if (model.seen === tag) continue; model.seen = tag;   // 같은 보드를 다시 열 때 또 계산하지 않는다
+            await new Promise(function (ok) { setTimeout(ok, 0); });   // 부품마다 화면에 차례를 넘긴다
+            var pol = polar(row), r = window._pcbM3dAuto(m, row, model), re = false;
+            if (pol && r && !r.sure && !model.reread && !/\.ig/i.test(old.file)) {   // 옛 저장본은 면 색이 없어 극 표시를 못 읽는다 — NAS 의 원본을 한 번 다시 읽는다
                 model.reread = true;
-                try { var s = await fetch(fileUrl(old.file) + '&_cb=' + encodeURIComponent(old.at)); if (s.ok) { var m2 = await window._bp3dParse(await s.arrayBuffer(), false); if (m2.meshes && m2.meshes.length) { m2.reread = true; var r2b = window._pcbM3dAuto(m, row, m2); if (r2b && r2b.sure) { r = r2b; model = m2; re = true; } } } } catch (e) { /* 원본을 못 읽으면 있는 것으로 */ }
+                try { var s = await fetch(fileUrl(old.file) + '&_cb=' + encodeURIComponent(old.at)); if (s.ok) { var m2 = await window._bp3dParse(await s.arrayBuffer(), false); if (m2.meshes && m2.meshes.length) { m2.reread = true; m2.seen = tag; var r2b = window._pcbM3dAuto(m, row, m2); if (r2b && r2b.sure) { r = r2b; model = m2; re = true; } } } } catch (e) { /* 원본을 못 읽으면 있는 것으로 */ }
             }
             if (!r || !r.sure) { out.ask.push(key); continue; }
             if (like(old, r)) continue;
+            var tied = r.alts.filter(function (a) { return like(old, a); })[0]; if (!pol && tied && r.pin1 !== true && tied.e - r.cost < 0.3) { out.hand.push(key); continue; }
             var o0 = row.p.off0 || [0, 0], of = old.off || [0, 0, 0], byApp = r.alts.some(function (a) { return like(old, a); }) || (!of[2] && [[0, 0], o0].some(function (z) { return Math.abs(of[0] - z[0]) < 0.05 && Math.abs(of[1] - z[1]) < 0.05; }));   // 앱이 놓던 자리(핀 맞춤의 후보 · 크기로 짐작한 가운데)인가
             if (!byApp) { out.hand.push(key); continue; }
             var v = await saveModel(key, row.p.desc || row.p.name, row.p.fix, { m3d: { q: r.q, off: r.off, file: old.file, at: old.at, size: old.size }, model: model, orig: old.orig, group: group, refit: old }); if (!v) continue;

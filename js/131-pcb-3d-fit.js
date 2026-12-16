@@ -230,7 +230,7 @@
                         if (opt.h) e += W.h * Math.min(1.5, Math.abs(F.b[5] - F.b[2] - (F.zb || 0) - opt.h) / opt.h);
                         // 맞은 다리와 같은 크기인데 패드가 없는 것 — 꽂는 쪽 핀이나 다른 핀 수
                         var use = {}; r.hit.forEach(function (x) { use[x] = 1; }); var hs = Object.keys(use).map(function (x) { return F.isl[x]; }), ma = med(hs.map(function (o) { return o.a; })), ex = F.isl.filter(function (o, x) { return !use[x] && o.z < 0.2 && Math.abs(o.a - ma) < ma * 0.25; }).length; e += W.extra * Math.min(1, ex / n);
-                        var pz = function (th) { var a = []; r.on.forEach(function (i, x) { if (!pads[i][3] && (th == null || pads[i][2] === th)) a.push(F.isl[r.hit[x]].z); }); return a; };
+                        var pz = function (th) { var a = []; r.on.forEach(function (i, x) { if (pads[i][3] || !(th == null || pads[i][2] === th)) return; var o = F.isl[r.hit[x]], zm = o.z; if (!pads[i][2]) F.isl.forEach(function (j) { if (j.z < zm && Math.abs(j.x - o.x) < (j.w + o.w) / 2 && Math.abs(j.y - o.y) < (j.h + o.h) / 2) zm = j.z; }); a.push(zm); }); return a; };   // 굽은 다리는 위로 갈수록 가운데가 옮겨 가 윗단면이 패드에 더 가깝게 맞는다 — 높이는 같은 다리의 가장 낮은 단면으로
                         var zs = pz(false), zt = pz(true), zf = med(zs.length ? zs : pz(null)) - 0.03, zu = F.zb === null ? 99 : F.zb;
                         // 판에 앉는 면 — 몸통 바닥이나, 구멍이 없는 자리에 닿는 받침 가운데 가장 낮은 것
                         if (zt.length) F.isl.forEach(function (o, x) { if (use[x] || o.z > zu) return; var cx = o.x * c - o.y * s + t[0], cy = o.x * s + o.y * c + t[1]; if (!pads.some(function (p) { return Math.hypot(p[0] - cx, p[1] - cy) < (p[3] ? 3.2 : 1.1); })) zu = o.z - 0.03; });
@@ -388,7 +388,7 @@
             if (pin1 !== null && turns.indexOf(g) >= 0) return !pin1 || n <= P.chip.weak;   // 네 발 부품은 표시가 1번이 아닌 것도 있다(LED·수정) — 고르되 묻는다
              return g.e - f.e < tie && !same(g); };
         // alts = 핀이 맞는 다른 방향들(첫째가 고른 것) — 화면의 [다른 방향] 이 차례로 보여 준다
-        var out = { q: f.q, off: pose(f).off, alts: alts.slice(0, 4).map(pose), sure: f.hit >= 0.8 && !(f.sunk && !led && !(pole && poleUp)) && !f.bad && !f.loose && !(po && n === 2 && pole === null) && !found.some(rival), pin1: led === null ? pin1 : led, led: led, sunk: !!f.sunk, pole: pole, polar: !!po, hit: f.hit, err: f.err, cost: f.e, next: found[1] ? found[1].e : null };
+        var out = { q: f.q, off: pose(f).off, alts: alts.slice(0, 4).map(function (g) { var v = pose(g); v.e = g.e; return v; }), sure: f.hit >= 0.8 && !(f.sunk && !led && !(pole && poleUp)) && !f.bad && !f.loose && !(po && n === 2 && pole === null) && !found.some(rival), pin1: led === null ? pin1 : led, led: led, sunk: !!f.sunk, pole: pole, polar: !!po, hit: f.hit, err: f.err, cost: f.e, next: found[1] ? found[1].e : null };
         // 🕳 두 발 LED 의 두 패드 사이에 빛 구멍이 있다 — 렌즈를 아래(구멍 속)로 뒤집는다. 패드 축을 중심으로 돌리면 ＋− 는 그대로다. 단자의 렌즈 쪽 면이 판에 닿는다
         if (opt.hole && n === 2 && !f.sunk && po && po.kind === 'led') {
             var kx = Math.abs(pads[1][0] - pads[0][0]) >= Math.abs(pads[1][1] - pads[0][1]) ? 0 : 1, ko = 1 - kx, pm = (pads[0][ko] + pads[1][ko]) / 2, sg = [-1, -1, -1]; sg[kx] = 1;
@@ -396,7 +396,7 @@
                 var lo = 1e9, hi = -1e9, zb = 1e9, e = [1e9, 1e9], t, al, z; for (t = 0; t < pos.length; t += 3) { al = M[kx][0] * pos[t] + M[kx][1] * pos[t + 1] + M[kx][2] * pos[t + 2]; z = M[2][0] * pos[t] + M[2][1] * pos[t + 1] + M[2][2] * pos[t + 2]; if (al < lo) lo = al; if (al > hi) hi = al; if (z < zb) zb = z; }
                 for (t = 0; t < pos.length; t += 3) { al = M[kx][0] * pos[t] + M[kx][1] * pos[t + 1] + M[kx][2] * pos[t + 2]; z = M[2][0] * pos[t] + M[2][1] * pos[t + 1] + M[2][2] * pos[t + 2]; if (al < lo + (hi - lo) * 0.05) e[0] = Math.min(e[0], z); if (al > hi - (hi - lo) * 0.05) e[1] = Math.min(e[1], z); } return Math.min(e[0], e[1]) - zb; };
             var flipQ = function (q) { var A = window._pcbM3dRot(q), B = A.map(function (r, i) { return r.map(function (v) { return v * sg[i]; }); }), hit = null; UPS.some(function (u) { for (var z = 0; z < 4; z++) { var C = window._pcbM3dRot([u[0], u[1], z]); if (C.every(function (r, i) { return r.every(function (v, j) { return Math.abs(v - B[i][j]) < 0.01; }); })) { hit = [u[0], u[1], z]; return true; } } return false; }); return hit; };
-            var turnOver = function (a) { var q = flipQ(a.q), z = q ? rest2(window._pcbM3dRot(q)) : 0; if (!q || z < P.sunk.gap) return null; var o = a.off.slice(); o[ko] = r3(2 * pm - o[ko]); o[2] = r3(-z); return { q: q, off: o }; };
+            var turnOver = function (a) { var q = flipQ(a.q), z = q ? rest2(window._pcbM3dRot(q)) : 0; if (!q || z < P.sunk.gap) return null; var o = a.off.slice(); o[ko] = r3(2 * pm - o[ko]); o[2] = r3(-z); return { q: q, off: o, e: a.e }; };
             var T2 = turnOver(out), z0 = rest2(window._pcbM3dRot(out.q)); out.sunk = true;
             if (T2 && z0 < P.sunk.gap) { out.alts = out.alts.map(turnOver).filter(Boolean).concat([{ q: out.q, off: out.off }]).slice(0, 4); out.q = T2.q; out.off = T2.off; if (opt.hole === 'name') out.sure = false; }
             else if (z0 >= P.sunk.gap && !T2) { out.off = [out.off[0], out.off[1], r3(-z0)]; out.alts[0] = { q: out.q, off: out.off }; } else { out.sunk = false; out.sure = false; }   // 렌즈가 튀어나온 쪽을 모르면 묻는다
