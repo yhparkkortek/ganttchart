@@ -623,6 +623,10 @@
                 window._listProjectFiles(),
                 window._loadProjectIndexForModal ? window._loadProjectIndexForModal().catch(function() { return []; }) : Promise.resolve([])
             ]);
+            if ((!files || files.length === 0) && window._nasDenied && Object.keys(window._nasDenied).length) {
+                window._storageBanner('storage-nas-denied-banner', '#fdecea', '#e05c4a', '#a3281c', _ldEn ? 'This account has no permission to read the project folder — ask the NAS administrator for read access.' : '🔒 로그인은 됐지만 이 계정은 <b>프로젝트 폴더를 읽을 권한이 없습니다</b> — NAS 관리자에게 앱 폴더의 읽기 권한을 요청해 주세요.', []);
+                return;
+            }
             if (!files || files.length === 0) {
                 window.showToast(_ldEn ? "No project files found in the shared team folder." : "팀 공용 폴더에 저장된 간트차트 프로젝트 파일이 없습니다.", 'error');
                 return;

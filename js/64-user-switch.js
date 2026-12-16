@@ -271,7 +271,8 @@
             if (before && before !== key) { window._appUserReload(); return; }
             apply({ key: key, name: nameOf(key) });
             if (window.showToast) window.showToast('👤 ' + T(nameOf(key) + ' 으로 로그인했습니다.', 'Signed in as ' + nameOf(key)), 'success');
-            try { if (window._storageLoadSharedData) window._storageLoadSharedData(); } catch (e) { /* 아래에서 배너가 말한다 */ }
+            // 연결 처리(버튼 켜기·안내 띠 지우기·공용 자료·프로젝트 목록)는 켤 때와 같은 길 하나로
+            try { if (window._storageSignedIn) window._storageSignedIn(r.user || id); else if (window._storageLoadSharedData) window._storageLoadSharedData(); } catch (e) { /* 아래에서 배너가 말한다 */ }
         } catch (e) {
             _busy = false;
             _msg = String((e && e.message) || e);

@@ -668,6 +668,7 @@
     // ───────────────────────────────────────────────────────────────────────
 
     var _origFetch = window.fetch.bind(window);
+    window._nasDenied = {};          // 읽기 권한이 없다고 답한 폴더(상대경로)
     var _log = [];
 
     function note(kind, detail) {
@@ -1184,7 +1185,7 @@
                                 'localStorage.removeItem("gantt_folder_cache_v1") 후 새로고침하세요.');
             }
             var items;
-            try { items = await listRel(pr.rel); }
+            try { items = await listRel(pr.rel); delete window._nasDenied[pr.rel]; }
             catch (e) {
                 // ⚠️ 권한이 없는 폴더(403)는 **건너뛴다** — 통째로 실패하면 목록이 0건이 된다
                 //    (팀별 폴더는 서로 열람 권한이 없는 게 정상이다).
@@ -1194,6 +1195,7 @@
                 //    400/500 은 내 잘못이니 던진다.
                 if (e && e.status === 403) {
                     note('list-skip', { rel: pr.rel, why: String(e.message || e) });
+                    window._nasDenied[pr.rel] = 1;   // 목록이 비었을 때 '파일이 없다' 가 아니라 '권한이 없다' 고 말하려고(js/04b)
                     continue;
                 }
                 throw e;
@@ -1990,6 +1992,17 @@
             note('nas-connected-ui', '');
         } catch (e) { console.error('[storage-adapter] 연결 후처리 실패', e); }
     }
+    /** 🔑 [2026-12-16] 로그인 화면(js/64)에서 **지금** 로그인했다 — 켤 때 한 번 도는 _nasIdentity 는 이미 '미연결' 로 끝나 있어서,
+     *  새로고침하기 전까지 안내 띠가 남고 [프로젝트 열기] 가 회색이었다(처음 로그인하는 사람 전원). */
+    window._storageSignedIn = function (user) {
+        _nasOnline = true;
+        if (user) window._nasAccount = String(user);
+        var b = document.getElementById('storage-nas-offline-banner');
+        if (b) b.remove();
+        implant();
+        if (window._updateDriveConnBadge) { try { window._updateDriveConnBadge(); } catch (e) { /* ignore */ } }
+        nasMarkConnected();
+    };
     // ⚠️⚠️ **구글 OAuth 창을 띄우지 않는다**(2026-11-04 신고: "구글 OAuth 팝업창 뜨고…").
     //    NAS 모드에선 구글 계정이 아예 필요 없는데, 자동 로그인(`gantt_auto_drive_login`)과
     //    배지/버튼이 `handleAuthClick` 을 불러 팝업이 떴다. 사람 입장에선 "NAS 로 바꿨는데
