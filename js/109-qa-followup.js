@@ -3337,7 +3337,7 @@
     };
     // ⚡ 그 기간 메일 중 급해 보이는 것
     window._qaUrgentMail = async function (q) {
-        var w = /어제/.test(q) ? [t00() - DAY, t00() - 1, '어제'] : /오늘|지금|주|달/.test(q) ? week(q) : [t00() - (projIn(q) ? 13 : 2) * DAY, t00() + DAY - 1, projIn(q) ? '최근 2주' : '최근 사흘'], mine = /(^|\s)(내|나한테|나에게|제)\s/.test(q), me = nameSet(person('내')), dU = projIn(q) ? await views() : null, nU = dU ? await projNames(q, dU.V) : [], RX = /긴급|급히|급하|시급|조속|신속|즉시|오늘\s*중|금일\s*(중|내|까지|오전|오후)|오전\s*중|asap|urgent|immediately|지연|불가|중단/i;
+        var w = dayRange(q, true) || /어제/.test(q) && [t00() - DAY, t00() - 1, '어제'] || /오늘|지금|주|달/.test(q) && week(q) || [t00() - (projIn(q) ? 13 : 2) * DAY, t00() + DAY - 1, projIn(q) ? '최근 2주' : '최근 사흘'], mine = /(^|\s)(내|나한테|나에게|제)\s/.test(q), me = nameSet(person('내')), dU = projIn(q) ? await views() : null, nU = dU ? await projNames(q, dU.V) : [], RX = /긴급|급히|급하|시급|조속|신속|즉시|오늘\s*중|금일\s*(중|내|까지|오전|오후)|오전\s*중|asap|urgent|immediately|지연|불가|중단/i;
         var L = (await mailsOf('urg', nU.length ? nU : null, 35, function (o) { var h = o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b, m = RX.exec(h) || (/urgent|asap|긴급/i.exec(String(o.body).slice(0, 400))); return m && o.st !== '완료' ? m[0] : false; })).filter(function (r) { return r.t >= w[0] && r.t <= w[1] && (!mine || String(r.w || '').split(/[,.\/\s]+/).some(function (n) { return me[n]; }) || Object.keys(me).some(function (n) { return n.length > 2 && r.d.indexOf(n) >= 0; })); });
         return '⚡ **' + w[2] + '(' + md(w[0]) + (md(w[0]) === md(w[1]) ? '' : '~' + md(w[1])) + ') ' + (nU.length ? nU.slice(0, 3).join(', ') + ' ' : '') + '메일 중 ' + (/중요|봐야|놓치/.test(q) ? '먼저 볼 만한 것' : '급해 보이는 것') + '**' + (mine ? ' (나와 관련된 것)' : '') + ' — ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, '"' + r.k + '" · ' + (r.d || r.c)); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '\n\n급하다는 말이 든 메일은 없습니다.') + '\n\n급함을 뜻하는 낱말(긴급·금일 중·조속·지연·중단·ASAP 등)로 골랐습니다.' + T0;
     };
@@ -3358,6 +3358,12 @@
         var d = await views(); if (!d) return null; var ns = await projNames(q, d.V); if (!ns.length) return null; var num = /\d[\d,]*\s*(대|세트|set|sets|ea|pcs|units?|매|개)(?![가-힣A-Za-z])/ig;
         var L = await mailsOf('ship', ns, 120, function (o) { if (!/출하|출고|선적|납품|ship/i.test(o.n + o.c + o.d)) return false; var S = (o.n + '\n' + o.c + '\n' + o.b + '\n' + o.d).split(/\n|[.]\s/).filter(function (x) { return /출하|출고|선적|납품|물량|ship/i.test(x) && num.test(x) && !(num.lastIndex = 0); }); return S.length ? S.sort(function (a, b) { return (b.match(/\d[\d,]*\s*(대|세트|set|ea|pcs)/ig) || []).length - (a.match(/\d[\d,]*\s*(대|세트|set|ea|pcs)/ig) || []).length; })[0].trim() : false; });
         return '🚢 **' + ns.join(' · ') + ' 출하 수량** — 최근 4개월 메일에 수량이 적힌 것 ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, r.k); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '\n\n수량이 적힌 출하·선적 메일을 찾지 못했습니다.') + '\n\n메일마다 샘플·초도·양산이 섞여 있어 더하지 않았습니다. 실제 출하 실적은 SAP 이 기준입니다.' + T0;
+    };
+    // 🚢 "다음 출하 일정" — 출하·선적 이야기에 날짜가 같이 적힌 문장
+    window._qaShipSched = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var SH = /출하|선적|출고|납품|shipment|shipping|ship date/i, DT = /\d{1,2}\s*[\/월.]\s*\d{1,2}|\d+\s*주차|W\d{2}|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d|(이번|다음|차)\s*주|\d월\s*(초|중|말)/i;
+        var L = await mailsOf('shipd', ns, 60, function (o) { if (/샘플|sample/i.test(o.n)) return false; var S = (o.n + '\n' + o.c + '\n' + o.b + '\n' + o.d).split(/\n|[.]\s/).filter(function (x) { return SH.test(x) && DT.test(x); }); return S.length ? S[0].trim() : false; });
+        return '🚢 **' + ns.slice(0, 3).join(' · ') + ' 출하 일정** — 최근 두 달 메일에서 날짜와 함께 적힌 것 ' + L.length + '건 (최근 메일부터)' + (L.length ? '\n\n' + L.slice(0, 10).map(function (r) { return mline(r, r.k); }).join('\n') + (L.length > 10 ? '\n- 외 ' + (L.length - 10) + '건' : '') : '\n\n날짜가 적힌 출하·선적 메일을 찾지 못했습니다.') + '\n\n앞의 날짜는 메일 날짜이고, 같은 출하가 바뀌었으면 가장 위의 메일이 최신입니다. 확정 일정은 SAP 이 기준입니다.' + T0;
     };
     // 🆕 그 기간에 업무가 많이 생긴 프로젝트
     window._qaNewByProj = async function (q) {
@@ -3557,7 +3563,7 @@
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (NOT_RE.test(q) && namesIn(q).length === 1 && /(이슈|jira|지라)/i.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaJiraNot';
         if (/(말고|빼고|제외)/.test(q) && namesIn(q).length === 1 && /프로젝트/.test(q) && projIn(q)) return '_qaProjNot';
-        if (/업무|할\s*일/.test(q) && /(마감|시작)/.test(q) && dayRange(q, false) && !/메일|이슈|jira|#G|옮겨|바꿔|미뤄|등록|휴가/i.test(q)) return '_qaTasksOn';
+        if (/업무|할\s*일/.test(q) && /(마감|시작)/.test(q) && dayRange(q, false) && !/메일|이슈|jira|#G|옮겨|바꿔|미뤄|등록|휴가/i.test(q) && !(/(요일|내일|오늘|\d\s*일)\s*까지/.test(q) && !/부터|~/.test(q))) return '_qaTasksOn';
         if (projIn(q) && /메일/.test(q) && dayRange(q, true) && !/#G|써\s*줘|초안|답장|회신|보낸|보냈|급한|중요|꼭|몇\s*(통|건)|양산/.test(q)) return '_qaMailOn';
         if (/(해결한|해결된|해결했|푼|닫은)\s*(문제|이슈|거|것|일)/.test(q) && /(이번|지난)\s*(주|달)|오늘|최근/.test(q) && !projIn(q) && !/#G|카드/.test(q)) return '_qaJiraClosed';
         if (namesIn(q).length === 1 && /프로젝트/.test(q) && /(위험|위태|문제\s*있|걱정|안\s*좋)/.test(q) && !/#G/.test(q)) return '_qaPersonRisk';
@@ -3808,7 +3814,8 @@
         if (/양산/.test(q) && /(빠른|이른|가까운|임박한?)\s*(순|차례)|순서(대로)?|순으로/.test(q) && !projIn(q)) return '_qaMpOrder';
         if (projIn(q) && /\bPM\b/i.test(q) && /(누구|누가)/.test(q) && q.length < 40 && !/#G|메일|이슈/.test(q)) return '_qaPmWho';
         if (projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /언제|날짜|며칠|일자/.test(q) && q.length < 34 && !/#G|메일|샘플|자재|왜|출고|\d{6}/.test(q)) return '_qaStageLeft';
-        if (projIn(q) && /\s일정\s*(알려\s*줘|보여\s*줘|뭐야|어때)?\s*[?？]?$/.test(q) && q.length < 40 && !/(샘플|금형|납기|입고|출고|인증|시험|자재|발주|결재|회의|출장|양산|주차|이번|다음|내)\S*\s+일정/.test(q) && !/#G|메일/.test(q)) return '_qaProjSched';
+        if (projIn(q) && /(출하|선적)\s*(일정|일|날짜|예정)/.test(q) && !/수량|물량|샘플|#G|써\s*줘|초안|이슈/.test(q)) return '_qaShipSched';
+        if (projIn(q) && /\s일정\s*(알려\s*줘|보여\s*줘|뭐야|어때)?\s*[?？]?$/.test(q) && q.length < 40 && !/(샘플|금형|납기|입고|출고|출하|선적|의뢰서|발의서|인증|시험|자재|발주|결재|회의|출장|양산|주차|이번|다음|내)\S*\s+일정/.test(q) && !/#G|메일/.test(q)) return '_qaProjSched';
         if (projIn(q) && /(이유|왜|원인|까닭|때문)/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|sap|사양|추론|일반적/i.test(q)) return '_qaWhyAbout';
         return '';
     }
@@ -3860,9 +3867,10 @@
     // 📆 그 날짜에 마감(시작)인 업무 — 내 것 먼저
     window._qaTasksOn = async function (q) {
         var w = dayRange(q, false) || week(q), st = /시작/.test(q), d = await views(), ns = d && projIn(q) ? await projNames(q, d.V) : null; await ident(); var me = (namesIn(q) || [])[0] || (person('') || {}).name || (window.getActiveUserName && window.getActiveUserName()) || ''; if (!w) return null;
-        var s = await scan('qa:ton:' + w[0] + ':' + w[1] + ':' + (st ? 's' : 'e') + ':' + (ns || []).join('|'), function (c) { var T = []; if (!ns || !ns.length || ns.indexOf(bare(c.project)) >= 0) (c.rows || []).forEach(function (r, i) { if (!i || !r || String(r[c.ci.status] || '').trim() === '완료') return; var nx = c.rows[i + 1]; if (nx && typeof nx._level === 'number' && nx._level > r._level) return; var x = Date.parse(String(r[st ? c.ci.start : c.ci.plan] || '').slice(0, 10) + 'T00:00:00'); if (!(x >= w[0] && x <= w[1])) return; T.push({ x: x, n: pName(r), w: String(rowWho(r, c.meta, c.members3) || ''), m: !!(window._ganttRowIsMail && window._ganttRowIsMail(r, c.ci)), i: c.open ? i : -1, p: bare(c.project) }); }); return { project: bare(c.project), T: T }; }), A = []; s.list.forEach(function (p) { A = A.concat(p.T || []); }); A.sort(function (a, b) { return a.x - b.x; });
+        var cm = /(?:^|[\s(])(PM|ME|HW|FW|BLU|TSP|LCM|TOOL|SAL|CS|FA|기구|회로|영업|펌웨어)(?=$|[\s,)]|것|거|담당|쪽|업무|만)/i.exec(q), ct = cm ? ({ 기구: 'ME', 회로: 'HW', 영업: 'SAL', 펌웨어: 'FW' }[cm[1]] || cm[1].toUpperCase()) : '';
+        var s = await scan('qa:ton:' + w[0] + ':' + w[1] + ':' + (st ? 's' : 'e') + ':' + (ns || []).join('|'), function (c) { var T = []; if (!ns || !ns.length || ns.indexOf(bare(c.project)) >= 0) (c.rows || []).forEach(function (r, i) { if (!i || !r || String(r[c.ci.status] || '').trim() === '완료') return; var nx = c.rows[i + 1]; if (nx && typeof nx._level === 'number' && nx._level > r._level) return; var x = Date.parse(String(r[st ? c.ci.start : c.ci.plan] || '').slice(0, 10) + 'T00:00:00'); if (!(x >= w[0] && x <= w[1])) return; T.push({ x: x, n: pName(r), g: String(window._normalizeWbsDiscipline ? window._normalizeWbsDiscipline(r._담당구분) : r._담당구분 || '').split(/\s*,\s*/), w: String(rowWho(r, c.meta, c.members3) || ''), m: !!(window._ganttRowIsMail && window._ganttRowIsMail(r, c.ci)), i: c.open ? i : -1, p: bare(c.project) }); }); return { project: bare(c.project), T: T }; }), A = []; s.list.forEach(function (p) { A = A.concat(p.T || []); }); if (ct) A = A.filter(function (t) { return t.g.indexOf(ct) >= 0; }); A.sort(function (a, b) { return a.x - b.x; });
         var M = A.filter(function (t) { return me && t.w.indexOf(me) >= 0; }), O = A.filter(function (t) { return M.indexOf(t) < 0; }), tb = function (L, n) { return '\n\n| ' + (st ? '시작' : '마감') + ' | 업무 | 프로젝트 | 담당 |\n|---|---|---|---|\n' + L.slice(0, n).map(function (t) { return '| ' + [md(t.x + 36e5), (t.m ? '📧 ' : '') + (t.i >= 0 ? '#G' + t.i + ' ' : '') + cut(t.n, 48), t.p, cut(t.w, 24) || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > n ? '\n\n외 ' + (L.length - n) + '건' : ''); };
-        return '📆 **' + w[2] + ' ' + (w[1] - w[0] > DAY ? '(' + md(w[0]) + '~' + md(w[1]) + ') ' : md(w[0]) + ' ') + (st ? '시작하는' : '마감인') + ' 업무** — ' + (ns && ns.length ? ns.join(', ') + ' ' : '우리 팀 ') + A.length + '건, 그중 ' + (me || '나') + ' 담당 ' + M.length + '건' + (M.length ? '\n\n**' + me + ' 담당**' + tb(M, 15) : '') + (O.length ? '\n\n**그 밖의 팀 업무**' + tb(O, M.length ? 8 : 15) : '') + '\n\n📧 는 메일에서 온 업무입니다. 완료로 표시한 것은 뺐습니다.' + T0;
+        return '📆 **' + w[2] + ' ' + (w[1] - w[0] > DAY ? '(' + md(w[0]) + '~' + md(w[1]) + ') ' : md(w[0]) + ' ') + (ct ? ct + ' ' : '') + (st ? '시작하는' : '마감인') + ' 업무** — ' + (ns && ns.length ? ns.join(', ') + ' ' : '우리 팀 ') + A.length + '건, 그중 ' + (me || '나') + ' 담당 ' + M.length + '건' + (M.length ? '\n\n**' + me + ' 담당**' + tb(M, 15) : '') + (O.length ? '\n\n**그 밖의 팀 업무**' + tb(O, M.length ? 8 : 15) : '') + '\n\n📧 는 메일에서 온 업무입니다. 완료로 표시한 것은 뺐습니다.' + T0;
     };
     // 📧 그 날짜에 온 그 프로젝트 메일
     window._qaMailOn = async function (q) {
