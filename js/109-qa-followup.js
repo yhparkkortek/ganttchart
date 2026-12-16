@@ -3361,8 +3361,8 @@
     };
     // 🚢 "다음 출하 일정" — 출하·선적 이야기에 날짜가 같이 적힌 문장
     window._qaShipSched = async function (q) {
-        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var SH = /출하|선적|출고|납품|shipment|shipping|ship date/i, DT = /\d{1,2}\s*[\/월.]\s*\d{1,2}|\d+\s*주차|W\d{2}|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d|(이번|다음|차)\s*주|\d월\s*(초|중|말)/i;
-        var L = await mailsOf('shipd', ns, 60, function (o) { if (/샘플|sample/i.test(o.n)) return false; var S = (o.n + '\n' + o.c + '\n' + o.b + '\n' + o.d).split(/\n|[.]\s/).filter(function (x) { return SH.test(x) && DT.test(x); }); return S.length ? S[0].trim() : false; });
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var SH = /출하|선적|출고|납품|shipment|shipping|ship date/i, DT = /(?<![\d.\/])\d{1,2}\s*(\/|월)\s*\d{1,2}(?![\d.]*\s*(인치|"))|\d+\s*주차|W\d{2}|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d|(이번|다음|차)\s*주|\d월\s*(초|중|말)/i;
+        var L = await mailsOf('shipd', ns, 60, function (o) { if (/샘플|sample/i.test(o.n)) return false; var S = (o.n + '\n' + o.c + '\n' + o.b + '\n' + o.d).split(/\n|[.]\s/).filter(function (x) { return SH.test(x) && DT.test(x) && !/샘플|시료|sample/i.test(x); }); return S.length ? S[0].trim() : false; });
         return '🚢 **' + ns.slice(0, 3).join(' · ') + ' 출하 일정** — 최근 두 달 메일에서 날짜와 함께 적힌 것 ' + L.length + '건 (최근 메일부터)' + (L.length ? '\n\n' + L.slice(0, 10).map(function (r) { return mline(r, r.k); }).join('\n') + (L.length > 10 ? '\n- 외 ' + (L.length - 10) + '건' : '') : '\n\n날짜가 적힌 출하·선적 메일을 찾지 못했습니다.') + '\n\n앞의 날짜는 메일 날짜이고, 같은 출하가 바뀌었으면 가장 위의 메일이 최신입니다. 확정 일정은 SAP 이 기준입니다.' + T0;
     };
     // 🆕 그 기간에 업무가 많이 생긴 프로젝트
@@ -3822,7 +3822,7 @@
     // 👤 "KGI 75 PM 누구야" — 개요의 담당자 칸
     window._qaPmWho = async function (q) {
         var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var R = ['H/W', 'F/W', '기구', 'TSP', '영업', '구매'];
-        return '👤 ' + ns.slice(0, 6).map(function (n) { var v = d.V.filter(function (x) { return x.name === n; })[0] || {}, m = v.meta || {}, K = Object.keys(m).filter(function (k) { return /담당자$/.test(k) && k !== '프로젝트담당자' && String(m[k] || '').trim(); }).slice(0, 6); return '**' + n + '** — PM **' + (v.pm || '안 적혀 있음') + '**' + (K.length ? '\n- ' + K.map(function (k) { return k.replace(/담당자$/, '') + ' ' + String(m[k]).trim(); }).join(' · ') : ''); }).join('\n\n') + T0;
+        return '👤 ' + ns.slice(0, 6).map(function (n) { var v = d.V.filter(function (x) { return x.name === n; })[0] || {}, m = v.meta || {}, K = Object.keys(m).filter(function (k) { return /담당자$/.test(k) && k !== '프로젝트담당자' && String(m[k] || '').trim(); }).slice(0, 6); return '**' + n + '** — PM **' + (v.pm || '안 적혀 있음') + '**' + (K.length ? '\n- ' + K.map(function (k) { return k.replace(/담당자$/, '') + ' ' + String(m[k]).trim(); }).join(' · ') : '') + (/단계|어디까지|현황|일정/.test(q) ? (function () { var t = t00(), N = (v.ms || []).filter(function (x) { return x.at <= t && x.end >= t; }); return '\n- 지금 단계: ' + (N.length ? N.map(function (x) { return '**' + x.name + '** (' + md(x.at) + '~' + md(x.end) + ')'; }).join(', ') : '오늘 날짜에 걸린 단계 없음') + ' · 다음: ' + nextTx(v); })() : ''); }).join('\n\n') + T0;
     };
     // 🗓 "AMUSNET 55 FLAT 일정 알려줘" — 간트 단계 + 일정 이야기가 든 최근 메일
     window._qaProjSched = async function (q) {
