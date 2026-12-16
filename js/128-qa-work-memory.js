@@ -130,13 +130,13 @@
     function alive() { return F && Date.now() - F.at < P.ttlMin * 60000; }
     var STOP = function () { return chip('그만두기', '⏰ 그만', 'cancel'); };
 
-    function partyIn(q) { return /공급\s*(사|업체|처)|협력\s*(사|업체)|업체|벤더|supplier|vendor/i.test(q) ? 'sup' : /타\s*부서|다른\s*(부서|팀)|유관\s*부서|사내\s*(부서|다른)/.test(q) ? 'dept' : /고객(사|들|님)?|거래선|customer/i.test(q) ? 'cust' : ''; }
-    function dirIn(q) { return /요청\s*받|문의\s*받|부탁\s*받|(에서|가|이|한테서)\s*(나한테|우리한테|내게)?\s*(온|요청한|요청|문의한|부탁한)|받은\s*(요청|업무|일)|온\s*요청/.test(q) ? 'in' : /(에|에게|한테|께)\s*(내가|우리가)?\s*(요청|문의|부탁)|요청\s*(한|했던|해\s*둔|보낸)|보낸\s*요청|부탁\s*(한|했던)|문의\s*(한|했던)/.test(q) ? 'out' : ''; }
+    function partyIn(q) { return /공급\s*(사|업체|처)|협력\s*(사|업체)|업체|벤더|supplier|vendor/i.test(q) ? 'sup' : /타\s*부서|[가-힣]{2,5}팀(이|은|에서|가)\s*(우리|나|답)?\S*\s*기다|다른\s*(부서|팀)|유관\s*부서|사내\s*(부서|다른)/.test(q) ? 'dept' : /고객(사|들|님)?|거래선|customer/i.test(q) ? 'cust' : ''; }
+    function dirIn(q) { return /(기다리|기다린|기다려)/.test(q) ? (/(이|가|은|는|에서)\s*(우리|나|내|답)?\S*\s*기다/.test(q) && !/우리가|내가/.test(q) ? 'in' : 'out') : /요청\s*받|문의\s*받|부탁\s*받|(에서|가|이|한테서)\s*(나한테|우리한테|내게)?\s*(온|요청한|요청|문의한|부탁한)|받은\s*(요청|업무|일)|온\s*요청/.test(q) ? 'in' : /(에|에게|한테|께)\s*(내가|우리가)?\s*(요청|문의|부탁)|요청\s*(한|했던|해\s*둔|보낸)|보낸\s*요청|부탁\s*(한|했던)|문의\s*(한|했던)/.test(q) ? 'out' : ''; }
 
     /** 질문에 남은 말(부서·사람·회사·프로젝트·업무 낱말)로 거른다 */
     function extraOf(q) {
         return (String(q).match(/[가-힣]{2,}|[A-Za-z][A-Za-z0-9\-]+|\d{5,}/g) || []).map(function (w) { return w.replace(/(.{2,}?)(에게서|한테서|에게|한테|에서|으로|은|는|이|가|을|를|의|에|만|랑|과|와|께)$/, '$1').replace(/(님|쪽|측)$/, ''); }).filter(function (w) {
-            return w.length >= 2 && !/^(공급|협력|업체|벤더|supplier|vendor|customer|타부서|다른|부서|사내|유관|고객|거래선|요청|문의|부탁|업무|목록|현황|정리|보여|알려|내가|우리|팀이|팀원|전체|전부|모두|답|최근|이번|지난|오늘|우리팀|받은|한테|나한|것만|중에|있어|해줘|해둔|보낸|했던|거만|확인|쪽만|부터|까지|뭐야|뭐가|있나)/i.test(w);
+            return w.length >= 2 && !/^(공급|협력|업체|벤더|supplier|vendor|customer|타부서|다른|부서|사내|유관|고객|거래선|요청|문의|부탁|업무|목록|현황|정리|보여|알려|내가|우리|팀이|팀원|전체|전부|모두|답|최근|이번|지난|오늘|우리팀|받은|한테|나한|것만|중에|있어|해줘|해둔|보낸|했던|거만|확인|쪽만|부터|까지|기다|나를|나한|뭐야|뭐가|있나)/i.test(w);
         });
     }
     function narrow(L, W) { if (!W.length) return L; return L.filter(function (x) { var h = (x.who + ' ' + x.name + ' ' + x.project + ' ' + x.ask + ' ' + x.subject).toLowerCase(); return W.every(function (w) { return h.indexOf(w.toLowerCase()) >= 0; }); }); }
@@ -257,7 +257,7 @@
         if (F && !alive()) drop();
         var pz = partyIn(q), dr2 = dirIn(q), team = /우리\s*팀|팀\s*전체|팀원/.test(q), bad = /써\s*줘|초안|보내\s*줘|메일\s*작성|#G\d|[A-Z]{3,}-\d|jira|지라|몇\s*시|구매\s*오더/i.test(q), W = extraOf(q);
         if (/[A-Za-z]{3,}/.test(q) && !/업무/.test(q)) bad = true;      // "KGI 고객이 요청한 거" 는 프로젝트 질문(js/109)
-        if (!bad && q.length <= 50 && ((pz && dr2 && /업무|일|거|것|목록|현황|요청|보여|정리/.test(q)))) {
+        if (!bad && q.length <= 50 && ((pz && dr2 && /업무|일|거|것|목록|현황|요청|보여|정리|기다/.test(q)))) {
             var C = await window._workReqCollect(team ? 'team' : 'mine'), all = /전부|모두|답\s*온|전체\s*보/.test(q); askWhich(q, listText(pz, dr2, narrow(C[pz][dr2], W), all, C.scope, dr2 === 'in' && !W.length ? C[pz].skip : 0, W)); LIST.items = LIST.items.map(function (x) { return Object.assign({ dir: dr2, kind: pz }, x); }); return true;
         }
         if (!bad && q.length <= 40 && (/(요청|부탁)\s*(한|받은)?\s*(업무|일|거|것)?\s*(관리|챙겨|정리|현황|모아)/.test(q) && !/[A-Za-z]{3,}|[가-힣]{3}(책임|매니저|팀장|이|가)\s/.test(q) || /(업무|일)\s*(좀\s*)?(챙겨|관리해|기억해|대신\s*(기억|관리))\s*(줘|주)/.test(q) || /^(업무\s*비서|요청\s*업무|요청\s*현황)/.test(q))) {
