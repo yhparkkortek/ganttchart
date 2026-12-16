@@ -1263,6 +1263,7 @@ window.checkPasswordSync = async function() {
             "🔔 This browser's team password is out of sync. Click to sync."
         ), 'warning', 20000);
         if (toastEl) {
+            toastEl.style.pointerEvents = 'auto'; // 안내 글은 누름이 밑으로 지나간다(js/04c) — 이건 누르는 안내
             toastEl.style.cursor = 'pointer';
             toastEl.title = window._t('클릭해서 지금 동기화', 'Click to sync now');
             toastEl.onclick = function() { toastEl.remove(); window._runPasswordSyncPrompt(); };

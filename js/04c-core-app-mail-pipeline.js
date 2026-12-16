@@ -765,12 +765,70 @@
     window._toastStack = [];
     window._toastH = 64; // 토스트 1개 높이 — 아래 showToast의 고정 크기(width/max-height)와 일치시켜야 스택이 안 겹침
 
-    window._toastReposition = function() {
-        window._toastStack.forEach(function(el, i) {
-            const bottom = 24 + i * (window._toastH + 8);
-            el.style.bottom = bottom + 'px';
-        });
+    // 🍞 [2026-12-16 사용자 요청 "안내 글이 단추를 가리지 않게"] 늘 오른쪽 아래에 떠서 그 자리 단추(회로 3D `이대로 등록` 등)를 덮었고 누름도 안내가 먹었다.
+    //    ① 단추·입력칸이 없는 자리로 — 오른쪽 아래부터 위로, 다음은 그 왼쪽 줄 ② 떠 있는 동안 밑에 단추가 새로 생기면 옮긴다
+    //    ③ 빈 자리가 없으면 덜 가리는 곳에 두되 누름은 밑으로 지나가고, 밑의 단추에 마우스가 가면 옅어진다.
+    window.TOAST_POLICY = {
+        w: 320, gap: 8, right: 24, bottom: 24, columns: 2, grid: 12, recheckMs: 300, fade: 0.15,
+        avoid: 'button,a,select,input,textarea,summary,[role="button"],[data-bp-act],div[onclick],span[onclick]'
     };
+    window._toastPlace = function(toast) { // 자리 정하기 — 자리마다 밑에 깔리는 누를 것의 수를 센다(안내 글 자신은 pointer-events:none 이라 안 잡힌다)
+        const P = window.TOAST_POLICY, H = window._toastH, G = P.grid, vw = window.innerWidth, vh = window.innerHeight, seen = {};
+        const at = function(i, j) {
+            const k = i + ',' + j;
+            if (!(k in seen)) {
+                const el = document.elementFromPoint(i * G, j * G);
+                seen[k] = (el && el.closest && el.closest(P.avoid)) || null;
+            }
+            return seen[k];
+        };
+        const hits = function(right, bottom) {
+            const x0 = vw - right - P.w, y0 = vh - bottom - H, found = new Set();
+            for (let i = Math.floor(x0 / G); i * G <= x0 + P.w + G; i++) for (let j = Math.floor(y0 / G); j * G <= y0 + H + G; j++) { const el = at(i, j); if (el) found.add(el); }
+            return found.size;
+        };
+        const others = window._toastStack.filter(function(t) { return t !== toast; }).map(function(t) { return t._pos; });
+        const free = function(right, bottom) {
+            return others.every(function(o) { return Math.abs(o.right - right) >= P.w || Math.abs(o.bottom - bottom) >= H + P.gap; });
+        };
+        let best = null;
+        if (toast._pos) {
+            best = { right: toast._pos.right, bottom: toast._pos.bottom, n: hits(toast._pos.right, toast._pos.bottom) };
+            if (best.n <= toast._pos.n) { toast._pos.n = best.n; return; } // 더 가리게 됐을 때만 다시 훑는다(빈자리 없는 화면에서 계속 훑지 않게)
+        }
+        for (let c = 0; c < P.columns && !(best && best.n === 0); c++) {
+            const right = P.right + c * (P.w + P.gap);
+            if (c && vw - right - P.w < P.gap) break;
+            for (let bottom = P.bottom; bottom + H + P.gap <= vh; bottom += P.gap) {
+                if (!free(right, bottom)) continue;
+                const n = hits(right, bottom);
+                if (!best || n < best.n) best = { right: right, bottom: bottom, n: n };
+                if (!n) break;
+            }
+        }
+        if (!best) best = { right: P.right, bottom: P.bottom + window._toastStack.length * (H + P.gap) };
+        toast._pos = { right: best.right, bottom: best.bottom, n: best.n || 0 };
+        toast.style.right = best.right + 'px';
+        toast.style.bottom = best.bottom + 'px';
+    };
+    window._toastWatch = function() { // 떠 있는 동안만 돈다
+        if (window._toastTimer) return;
+        window._toastTimer = setInterval(function() {
+            if (!window._toastStack.length) { clearInterval(window._toastTimer); window._toastTimer = null; return; }
+            // 누르는 안내(pointer-events:auto, js/22a)는 자기 자신이 잡혀 밑을 볼 수 없으니 그대로 둔다
+            window._toastStack.forEach(function(t) { if (t.style.pointerEvents === 'none' && !t._closing) window._toastPlace(t); });
+        }, window.TOAST_POLICY.recheckMs);
+    };
+    document.addEventListener('mousemove', function(e) {
+        if (!window._toastStack.length) return;
+        window._toastStack.forEach(function(t) {
+            if (t._closing || t.style.pointerEvents !== 'none') return;
+            const r = t.getBoundingClientRect();
+            const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+            const hit = over && e.target && e.target.closest && e.target.closest(window.TOAST_POLICY.avoid);
+            t.style.opacity = hit ? String(window.TOAST_POLICY.fade) : '1';
+        });
+    }, { passive: true, capture: true });
 
     window.showToast = function(message, type, duration) {
         // 💡 [2026-09-08 버그수정] "연속된 변화(예: 드래그로 여러 업무가 순차 재계산됨)가 생기면
@@ -796,7 +854,6 @@
         const toast = document.createElement('div');
         toast.textContent = message;
         toast.dataset.msg = message; // 위 중복 방지 체크용
-        const initBottom = 24 + window._toastStack.length * (window._toastH + 8);
         // 💡 [2026-08-29 크기 통일] min/max-width 범위 + 줄 수 제한 없음이라 메시지 길이에 따라 토스트마다
         //    폭·높이가 들쭉날쭉했다(길게 줄바꿈되면 아래 토스트와 겹치기도 함). width 고정 + 최대 2줄까지만
         //    보이고 넘치면 …로 잘라서, 메시지 길이와 무관하게 항상 같은 크기의 토스트가 뜨도록 통일.
@@ -804,28 +861,30 @@
         //    잘려 안 보이는 문제 — 토스트 바깥 크기(320×64)는 그대로 고정하고, 안쪽 여백을 살짝 줄이고
         //    글자 크기/줄간격을 낮춰서 같은 박스 안에 3줄까지 들어가도록 조정.
         toast.style.cssText = `
-            position:fixed; bottom:${initBottom}px; right:24px; z-index:999999;
+            position:fixed; z-index:999999; pointer-events:none;
             background:${theme.bg}; color:${theme.text}; border:1px solid ${theme.border};
             padding:10px 16px; border-radius:8px; font-size:11px; font-weight:bold; line-height:1.3;
             box-shadow:0 4px 14px rgba(0,0,0,0.18); width:320px; height:64px; white-space:pre-line;
             display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
             opacity:0; transform:translateY(8px); box-sizing:border-box;
-            transition:opacity 0.25s, transform 0.25s, bottom 0.25s;
+            transition:opacity 0.25s, transform 0.25s, bottom 0.25s, right 0.25s;
         `;
+        window._toastPlace(toast);
         document.body.appendChild(toast);
         window._toastStack.push(toast);
+        window._toastWatch();
         requestAnimationFrame(function() {
             toast.style.opacity = '1';
             toast.style.transform = 'translateY(0)';
         });
         setTimeout(function() {
+            toast._closing = true;
             toast.style.opacity = '0';
             toast.style.transform = 'translateY(8px)';
             setTimeout(function() {
                 toast.remove();
                 const idx = window._toastStack.indexOf(toast);
                 if (idx !== -1) window._toastStack.splice(idx, 1);
-                window._toastReposition();
             }, 300);
         }, ms);
         return toast; // 💡 [2026-09-12] checkPasswordSync 등에서 토스트 클릭 핸들러를 붙일 수 있도록 반환

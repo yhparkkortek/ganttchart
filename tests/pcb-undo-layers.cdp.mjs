@@ -59,10 +59,29 @@ try {
     await drop(rowSel, 'download (3).step'); ok(await got() && await cf() === 1, '치수 줄 위에 놓기 → 이름이 안 맞아도 그 부품에 등록'); await shot('2');
     const key = async (k, code) => { const o = { key: k, code: 'Key' + k.toUpperCase(), windowsVirtualKeyCode: code, modifiers: 2 }; await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...o }); await send('Input.dispatchKeyEvent', { type: 'keyUp', ...o }); await sleep(900); };
     const at = (s) => ev(`var el=${s}; if (!el) return null; el.scrollIntoView({block:'nearest'}); var fr=f.getBoundingClientRect(), r=el.getBoundingClientRect(); return {x:fr.left+r.left+r.width/2,y:fr.top+r.top+r.height/2}`);
-    const click = async (s) => { /* 안내 글(토스트)이 단추를 덮고 있으면 걷힐 때까지 */ await until(`(function(){var el=${s}; if(!el) return 0; el.scrollIntoView({block:'nearest'}); var r=el.getBoundingClientRect(), t=D.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return t&&(el===t||el.contains(t))})()`, 15000); const p = await at(s); if (!p) { ok(false, '누를 곳이 없음 ' + s.slice(0, 90)); return; } for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 }); await sleep(500); };
+    const click = async (s) => { const p = await at(s); if (!p) { ok(false, '누를 곳이 없음 ' + s.slice(0, 90)); return; } for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 }); await sleep(500); };
     const store = () => ev(`return JSON.stringify(W.__box.items['${jc}']||null)`);
     const pose = () => ev(`var m=M().meshes.find(m=>m.userData.part.ref==='J1'); m.geometry.computeBoundingBox(); var b=m.geometry.boundingBox; return [b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z].map(v=>v.toFixed(2)).join(',')`);
     const s1 = await store(), p1 = await pose();
+    // 🍞 안내 글이 단추를 가리지 않는지 — 늘 뜨던 자리(오른쪽 아래)에 단추를 놓고 진짜 마우스로
+    const over = () => ev(`var b=[...D.querySelectorAll('button,a,select,input,textarea')].filter(e=>e.offsetWidth).map(e=>[e,e.getBoundingClientRect()]), n=0; W._toastStack.forEach(t=>{var r=t.getBoundingClientRect(); b.forEach(([e,q])=>{ if(q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top){var h=D.elementFromPoint((Math.max(q.left,r.left)+Math.min(q.right,r.right))/2,(Math.max(q.top,r.top)+Math.min(q.bottom,r.bottom))/2); if(h&&(h===e||e.contains(h))) n++;} })}); return n`);
+    const rects = () => ev(`return W._toastStack.map(t=>{var r=t.getBoundingClientRect(); return [r.left,r.top,r.right,r.bottom].map(Math.round)})`);
+    const apart = (r) => r.every((a, i) => r.every((b, j) => i >= j || a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1]));
+    const mk = `var b=D.createElement('button'); b.id='tt'; b.textContent='시험'; b.style.cssText='position:fixed;right:60px;bottom:40px;width:120px;height:28px;z-index:99999'; b.onclick=()=>{W.__tt=(W.__tt||0)+1}; D.body.appendChild(b);`;
+    await until('!W._toastStack.length', 15000);
+    await ev(`${mk} var t0=W.performance.now(); W.showToast('시험 하나','success',9000); W.__ms=W.performance.now()-t0; W.showToast('시험 둘','warning',9000); return 1`); await sleep(700);
+    ok(await over() === 0 && apart(await rects()), '안내 글 둘 — 단추를 안 가리고 서로도 안 겹침 ' + JSON.stringify(await rects()) + ' ' + Math.round(await ev('return W.__ms')) + 'ms'); await shot('toast');
+    await ev(`$('#tt').remove(); return 1`); await until('!W._toastStack.length', 15000);
+    await ev(`W.showToast('나중에 단추','success',9000); return 1`); await sleep(400); const r0 = JSON.stringify(await rects());
+    await ev(`var r=W._toastStack[0].getBoundingClientRect(); ${mk} b.style.right='auto'; b.style.bottom='auto'; b.style.left=(r.left+80)+'px'; b.style.top=(r.top+15)+'px'; return 1`); await sleep(900);
+    ok(await over() === 0 && JSON.stringify(await rects()) !== r0, '떠 있는 동안 밑에 단추가 생기면 비켜남');
+    // 어디에도 빈자리가 없을 때 — 누름이 밑으로 지나가고 옅어진다
+    await ev(`var b=$('#tt'); b.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:99999'; return 1`); await sleep(500);
+    const tp = await ev(`var fr=f.getBoundingClientRect(), r=W._toastStack[0].getBoundingClientRect(); return {x:fr.left+r.left+40,y:fr.top+r.top+20}`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...tp }); await sleep(400);
+    ok(+(await ev(`return W.getComputedStyle(W._toastStack[0]).opacity`)) < 0.3, '빈자리가 없으면 마우스가 간 단추 위에서 옅어짐');
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...tp, button: 'left', clickCount: 1 });
+    ok(await ev('return W.__tt') === 1, '안내 글 위를 눌러도 밑의 단추가 눌림'); await ev(`$('#tt').remove(); return 1`);
     // ① 맞추는 칸 안에서 — 걸음마다
     await click(`${rowSel}.querySelector('[data-pd="m3d"]')`); await click(`$('[data-m3r="0"]')`); const pa = await pose(); await click(`$('[data-m3r="2"]')`); const pb = await pose();
     ok(pa !== p1 && pb !== pa, '돌리면 모양이 바뀜(준비)'); await shot('3');
