@@ -691,6 +691,8 @@
     var _downUntil = 0, _downNoted = 0;
     window._nasBackendDown = function () { return Date.now() < _downUntil; };
     async function nas(method, route, payload) {
+        // 👁 [2026-12-16] 다른 팀 프로젝트는 열람 전용 — NAS 로 나가는 모든 쓰기가 여기를 지난다(js/132)
+        if (method !== 'GET' && window._viewOnlyGuard) await window._viewOnlyGuard(route, payload);
         if (QA_BOT && method !== 'GET' && /^\/nas\/app\//.test(route) && route !== '/nas/app/open-native') {
             var brel = payload && typeof payload.rel === 'string' ? normRel(payload.rel) : '';
             if (!QA_BOT_WRITE_OK.test(brel)) {
@@ -1277,6 +1279,7 @@
         var cur = await relOfFresh(id);
         if (!cur) throw new Error('모르는 파일 id: ' + id);
         if (cur.isdir) throw new Error('폴더는 휴지통으로 옮기지 않습니다: ' + cur.rel);
+        if (window._viewOnlyGuard) await window._viewOnlyGuard('trash', { rel: cur.rel });   // 휴지통 사본부터 만들지 않게
         var d = new Date();
         var stamp = d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '_' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2);
         var base = normRel(cur.rel).split('/').pop();
@@ -1301,6 +1304,7 @@
     async function driveUpdate(id, meta, media, isB64) {
         var cur = await relOfFresh(id);
         if (!cur) throw new Error('모르는 파일 id: ' + id);
+        if (!cur.isdir && window._viewOnlyGuard) await window._viewOnlyGuard('update', { rel: cur.rel });   // 꼬리표(완료 등)만 바꾸는 것도
         // 내용 갱신
         if (media !== null && media !== undefined) {
             await writeRel(cur.rel, media, isB64);

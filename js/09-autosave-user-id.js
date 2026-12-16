@@ -151,6 +151,7 @@
     //    2026-10-28 클릭마다 넣었다가 앱이 느려졌다), 저장 실패 때만 쓴다(아래).
     window.AUTOSAVE_POLICY = window.AUTOSAVE_POLICY || { idleSec: 60, maxDirtyMin: 5, inputGapSec: 5, onHide: true, checkSec: 5, failBackoffMin: 3, newProjectRemindSec: 180 };
     const _asHasChanges = function() {
+        if (window._viewOnlyNow && window._viewOnlyNow()) return false;   // 👁 다른 팀 프로젝트(js/132)
         const currentLogs = window.changeLogs ? window.changeLogs.length : 0;
         const savedLogs = window.lastSavedLogCount || 0;
         // 💡 Gantt 표 편집뿐 아니라 Summary/Brief SPEC/M.C Table 편집도 같이 확인
@@ -223,7 +224,7 @@
         let currentLogs = window.changeLogs ? window.changeLogs.length : 0;
         let savedLogs = window.lastSavedLogCount || 0;
         // 💡 Gantt 표 편집뿐 아니라 Summary/Brief SPEC/M.C Table 편집도 같이 확인
-        let hasUnsaved = currentLogs > savedLogs || window._nonGanttDirty || window._cpThemeDirty;
+        let hasUnsaved = (currentLogs > savedLogs || window._nonGanttDirty || window._cpThemeDirty) && !(window._viewOnlyNow && window._viewOnlyNow());
         // 💡 [버그 수정] 지금 활성 시트만 확인했는데, [멀티시트]로 백그라운드에 잠들어있는 다른 시트
         //    (특히 fileId가 없어 어디서도 자동저장되지 않는 "새 프로젝트")에 저장 안 한 변경사항이 있어도
         //    감지하지 못했다 — 그 상태로 탭/창을 닫으면 경고 없이 그대로 사라졌다. 백그라운드 시트의
@@ -231,6 +232,7 @@
         if (!hasUnsaved && window._sheets) {
             hasUnsaved = window._sheets.some(function(s) {
                 if (!s || s.key === window._activeSheetKey || !s.snapshot) return false;
+                if (window._viewOnlyFile && window._viewOnlyFile(s.fileId)) return false;
                 const sLogs = s.snapshot.changeLogs ? s.snapshot.changeLogs.length : 0;
                 const sSaved = s.snapshot.lastSavedLogCount || 0;
                 return sLogs > sSaved;

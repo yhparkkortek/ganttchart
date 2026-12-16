@@ -325,6 +325,7 @@
                 var f = files[fi];
                 var openIds = new Set((window._sheets || []).map(function (s) { return s && s.fileId; }).concat([window.currentDriveFileId]));
                 if (openIds.has(f.id) || clean[f.id] === f.modifiedTime) continue;
+                if (window._viewOnlyFile && window._viewOnlyFile(f.id)) continue;   // 👁 다른 팀 프로젝트는 고치지 않는다(js/132)
                 report.files++;
                 var raw = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true',
                     { headers: { 'Authorization': 'Bearer ' + (_token() || token) } });
