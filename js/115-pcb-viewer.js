@@ -1018,6 +1018,17 @@
         if (p.t === 'text') return '<text' + att(p) + ' x="' + f4(p.x) + '" y="' + f4(Y(p.y)) + '" font-size="' + f4(p.h) + '" stroke="none">' + _esc(p.txt) + '</text>';
         return '';
     };
+    // 한 층 — 지우기(LPC)는 그 앞에 그린 것만 뚫는다(마스크). 묶음마다 겹쳐 감싸므로 묶음이 아주 많으면(실측 없음) 바탕색으로 덮는다.
+    //   음화 전원 면은 거꾸로 — 판 외곽을 칠하고 그린 곳을 뚫는다 (2026-12-16 사용자 "2D 도면에도 지운 틈")
+    var layerSvg = function (l, li, box, edge) {
+        var ps = l.prims, b = l.bbox || box; if (!b || (!l.neg && !ps.some(function (p) { return p.clear; }))) return ps.map(primSvg).join('');
+        var x = f4(b[0] - 1), y = f4(-b[3] - 1), w = f4(b[2] - b[0] + 2), h = f4(b[3] - b[1] + 2), area = ' x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"', n = 0;
+        var cut = function (body, black, white) { var id = 'pcbvm' + li + '_' + (n++); return '<mask id="' + id + '" maskUnits="userSpaceOnUse"' + area + '><rect' + area + ' fill="#fff" stroke="none"/><g fill="#000" stroke="#000">' + black + '</g>' + (white ? '<g fill="#fff" stroke="#fff">' + white + '</g>' : '') + '</mask><g mask="url(#' + id + ')">' + body + '</g>'; };
+        if (l.neg) return cut('<path d="' + (edge || [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]]).map(function (q, k) { return (k ? 'L' : 'M') + f4(q[0]) + ' ' + f4(-q[1]); }).join('') + 'Z" stroke="none" fill-opacity="0.45"/>', ps.filter(function (p) { return !p.clear; }).map(primSvg).join(''), ps.filter(function (p) { return p.clear; }).map(primSvg).join(''));
+        var runs = []; ps.forEach(function (p) { var r = runs[runs.length - 1]; if (!r || r.c !== !!p.clear) runs.push(r = { c: !!p.clear, s: [] }); r.s.push(primSvg(p)); });
+        if (runs.length > 60) return runs.map(function (r) { return r.c ? '<g fill="#111" stroke="#111">' + r.s.join('') + '</g>' : r.s.join(''); }).join('');
+        return runs.reduce(function (acc, r) { return r.c ? (acc ? cut(acc, r.s.join('')) : '') : acc + r.s.join(''); }, '');
+    };
     // layers: [{name, color, op, prims, off}] → js/97 _dxfToSvg 와 같은 결과(+ pcb 정보)
     // ───────────────────────── 🧊 3D 모형 재료(판 모양·부품 상자) — 그리기는 _pcb3dMount ─────────────────────────
     // 판 = 외곽 선을 이어 만든 가장 큰 닫힌 고리(못 이으면 판 범위 사각형). 부품 = 그 부품 번호를 단 외형·패드의 범위(PADS),
@@ -1113,8 +1124,10 @@
         var w = Math.max(maxX - minX, 1e-3), h = Math.max(maxY - minY, 1e-3), pad = Math.max(w, h) * 0.02;
         minX -= pad; minY -= pad; w += pad * 2; h += pad * 2;
         var sc = P.maxPx / Math.max(w, h), W = Math.max(1, Math.round(w * sc)), H = Math.max(1, Math.round(h * sc));
+        var info = Object.assign({ hits: [] }, pcb || {});
+        info.model3d = model3dOf(layers, info); delete info.outlinePrims;
         var body = layers.map(function (l, li) {
-            return '<g data-l="' + li + '" fill="' + l.color + '" stroke="' + l.color + '" opacity="' + (l.op || 0.85) + '">' + l.prims.map(primSvg).join('') + '</g>';
+            return '<g data-l="' + li + '" fill="' + l.color + '" stroke="' + l.color + '" opacity="' + (l.op || 0.85) + '">' + layerSvg(l, li, [minX, minY, minX + w, minY + h], info.model3d && info.model3d.outline) + '</g>';
         }).join('');
         var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'
             + '<style>/*LAYER-OFF*/</style><rect width="100%" height="100%" fill="#111"/>'
@@ -1131,8 +1144,6 @@
                 else if (p.t === 'text' || (p.t === 'mark' && p.txt)) texts.push({ t: p.txt, x: p.x, y: p.y, h: p.h || 1.4, l: li });
             });
         });
-        var info = Object.assign({ hits: [] }, pcb || {});
-        info.model3d = model3dOf(layers, info); delete info.outlinePrims;
         // 고르기용 목록(넷·부품) — 레이어 이름과 같이
         //   clears = 지우기(LPC) — at: 이것보다 앞에 적힌 hits 만 지운다
         info.clears = []; info.planes = [];
@@ -1394,7 +1405,7 @@
         if (sel.net) q.push('[data-n="' + cssEsc(sel.net) + '"]');
         (sel.refs || []).forEach(function (r) { q.push('[data-r="' + cssEsc(r) + '"]'); });
         var on = q.join(',');
-        return 'g[data-l] *{opacity:.22}' + on + '{opacity:1 !important}'
+        return 'g[data-l] *:not(g):not(mask):not(mask *){opacity:.22}' + on + '{opacity:1 !important}'
             + q.map(function (s) { return s + '[data-pour]{fill:#fff !important; stroke:#fff !important; opacity:.35 !important}' + s + '[fill="none"]{stroke:#fff !important}' + s + '[stroke="none"]{fill:#fff !important}' + 'text' + s + '{fill:#fff !important}'; }).join('');
     };
 

@@ -52,6 +52,17 @@ try {
     ok(await until("!!W._bpPcbInfo && !!W._bpPcbInfo() && W._bpPcbInfo().src==='gerber' && !!$('#bp-right [data-bp-act=\"pcb-3d\"]')", 120000), '거버 묶음 열림 · ' + await ev("JSON.stringify(W._bpPcbInfo().connectivity)"));
     await ev("(function(){var s=D.createElement('style'); s.textContent='#app-user-gate,#storage-nas-offline-banner{display:none!important}'; D.head.appendChild(s);})()");
     if (!await ev("!!W._bpPcbInfo().nets")) ok(!await ev("!!$('#bp-right [data-bp-act=\"netgraph\"]')"), '거버만이면 연결도 단추는 없음');
+    // 2D 도면 — 지운 틈이 실제로 비어 보이나(화면에 올라간 그림의 화소를 읽는다)
+    await until("$('#bp-canvas img.bp-img').naturalWidth>0", 20000);
+    const pix = (pts) => ev(`(async function(){var im=$('#bp-canvas img.bp-img'),i=new W.Image(); await new Promise((r,x)=>{i.onload=r;i.onerror=x;i.src=im.src}); var g=W._bomPlacementInternals.measGeo().g,c=D.createElement('canvas'); c.width=i.naturalWidth;c.height=i.naturalHeight; var x=c.getContext('2d'); x.drawImage(i,0,0); return ${JSON.stringify(pts)}.map(function(q){var d=x.getImageData(Math.round((q[0]-g.minX)/g.w*c.width),Math.round((g.minY+g.h-q[1])/g.h*c.height),1,1).data; return Math.max(d[0],d[1],d[2]);});})()`);
+    if (!zip) { const v = await pix([[45, 33], [30, 30], [28, 25]]); ok(v[0] > 60 && v[1] < 40, '2D: 면은 칠해지고 지운 자리는 바탕 ' + v); }
+    await shot('2d');
+    if (shots) {   // 아랫면만 확대해서
+        await ev("[...D.querySelectorAll('#bp-right button')].find(b=>/^(아랫면|Bottom)$/.test(b.textContent.trim())).click()"); await sleep(900);
+        await ev("(function(){for(var i=0;i<7;i++) [...D.querySelectorAll('#bp-right button')].find(b=>/[+＋]$/.test(b.textContent.trim())&&b.textContent.trim().length<3).click(); var s=$('#bp-stage'); s.scrollLeft=s.scrollWidth*.72; s.scrollTop=s.scrollHeight*.25;})()"); await sleep(1500); await shot('2d-bottom');
+        await ev("[...D.querySelectorAll('#bp-right button')].find(b=>/^(맞춤|Fit)$/.test(b.textContent.trim())).click()"); await sleep(400);
+    }
+    if (shots && zip) { const t0 = Date.now(); await ev("(function(){var c={}; W._bpPcbInfo().hits.forEach(h=>{if(h.p.net) c[h.p.net]=(c[h.p.net]||0)+1}); var k=Object.keys(c).sort((a,b)=>c[b]-c[a])[0],q=$('#bp-pcb-q'); var h=W._bpPcbInfo().hits.find(h=>h.p.net===k&&h.p.t==='flash'); var im=$('#bp-canvas img.bp-img'),g=W._bomPlacementInternals.measGeo().g,r=im.getBoundingClientRect(); im.dispatchEvent(new W.MouseEvent('click',{bubbles:true,clientX:r.left+(h.p.x-g.minX)/g.w*r.width,clientY:r.top+(g.minY+g.h-h.p.y)/g.h*r.height}));})()"); await sleep(1500); await shot('2d-net'); await ev("(function(){var b=$('#bp-pcbsel [data-bp-act=\"pcb-clear\"]'); if(b) b.click();})()"); }
     await ev("$('#bp-right [data-bp-act=\"pcb-3d\"]').click()"); ok(await until("!!(W._bp3dState() && W._bp3dState().mount)", 90000), '3D 열림'); await sleep(2000);
     const dots = () => ev("(async function(){var m=W._bp3dState().mount,u=m.png(),i=new W.Image(); await new Promise(r=>{i.onload=r;i.src=u}); var c=D.createElement('canvas'); c.width=i.width;c.height=i.height; var x=c.getContext('2d'); x.drawImage(i,0,0); var d=x.getImageData(0,0,c.width,c.height).data,n=0; for(var k=0;k<d.length;k+=4) if(d[k]<150&&d[k+1]>150&&d[k+2]>150&&d[k+2]-d[k]>60) n++; return n;})()");
     const sel = () => ev("(W._bp3dState().mount.netNow()||{net:''}).net");
