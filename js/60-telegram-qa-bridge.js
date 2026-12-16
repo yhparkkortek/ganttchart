@@ -549,7 +549,10 @@
                 .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
             for (var i = 0; i < mine.length; i++) {
                 _seen[mine[i].name] = 1;
-                done.push(await window._tgqaProcess(mine[i].name));
+                var pr = await window._tgqaProcess(mine[i].name);
+                // 🐛 [2026-12-16 실측] 잠깐 양보한 요청까지 '본 것' 으로 적어 두어, AI 키 없는 탭 하나만 열려 있으면 질문이 영영 남았다 → 양보·읽기 실패는 다음 바퀴에 다시 본다
+                if (pr && /^(keyless-yield|other-tab|read)$/.test(pr.skipped || '')) delete _seen[mine[i].name];
+                done.push(pr);
             }
         } catch (e) {
             console.warn('[텔레그램AI] 바퀴 건너뜀:', e.message);

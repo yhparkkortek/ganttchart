@@ -360,8 +360,15 @@ window.getActiveAiProvider = function() {
     return localStorage.getItem('ai_provider') || 'gemini';
 };
 window.getActiveAiKey = function() {
-    const cfg = window.AI_PROVIDERS[window.getActiveAiProvider()] || window.AI_PROVIDERS.gemini;
+    const cfg = window.AI_PROVIDERS[window._aiEffectiveProvider()] || window.AI_PROVIDERS.gemini;
     return localStorage.getItem(cfg.keyName);
+};
+// 🔀 [2026-12-16 사용자 신고 "키가 3개인데 자동 전환 못 하나"] 고른 제공사에 키가 하나도 없으면(실측: Groq 로 골라 두고 키는 Gemini 만 2개) '키 없음' 으로 끝나
+//    등록된 다른 키를 안 썼다 → 키가 있는 무료 제공사를 대신 쓴다. 설정의 선택값(getActiveAiProvider)은 안 바꾼다. 다른 제공사 자동 전환을 꺼 두면 예전 그대로.
+window._aiEffectiveProvider = function() {
+    const p = window.getActiveAiProvider(), has = function(k) { const c = window.AI_PROVIDERS[k]; return !!(c && localStorage.getItem(c.keyName)); };
+    if (has(p) || !window.getAiCrossProviderFallbackEnabled()) return p;
+    return window._AI_FREE_FALLBACK_PROVIDER_ORDER.find(has) || p;
 };
 // 💡 [2026-08-20] 예전에 저장해둔 모델 선택값이 그 사이 제공사 쪽에서 사용중단된 경우를 대비한 목록.
 //    getActiveAiModel()이 이 목록에 걸리면 저장값을 무시하고 현재 defaultModel로 자동 교체(+localStorage 갱신)해서,
@@ -1072,7 +1079,9 @@ window._aiTestProviders = async function(onProgress) {
 
 window.callAiBackend = async function(apiKey, prompt, opts) {
     opts = opts || {};
-    const provider = window.getActiveAiProvider();
+    // 고른 제공사에 키가 없어 대신 받은 키면 그 키의 제공사로 보낸다(저장 안 된 키를 시험으로 넘긴 경우는 고른 제공사 그대로)
+    const _eff = window._aiEffectiveProvider();
+    const provider = (apiKey && localStorage.getItem((window.AI_PROVIDERS[_eff] || {}).keyName || '') === apiKey) ? _eff : window.getActiveAiProvider();
     const GAS_URL = window._aiGasUrl();
 
     // 💡 [2026-09-22 신규, 사용자 제보] "Groq/Mistral 키도 등록했는데 전부 안 됨"처럼 폴백까지 다
