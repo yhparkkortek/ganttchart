@@ -9,21 +9,26 @@ const P4 = [-3, -1, 1, 3].map(x => [x, 0, true]), P5 = [-2.5, -1.25, 0, 1.25, 2.
 const Z7 = [-3, -2, -1, 0, 1, 2, 3].map((x, i) => [x, i % 2 ? 1.25 : -1.25, true]), Z8 = [-4.5, -3.2, -1.9, -0.6, 0.7, 2, 3.3, 4.6].map((x, i) => [x - 0.05, i % 2 ? 3 : -3, false]), D9 = [-4, -2, 0, 2, 4].map(x => [x, 1.42, true]).concat([-3, -1, 1, 3].map(x => [x, -1.42, true]));
 // D-SUB: 몸통은 판 위 1.3mm, 판에 닿는 것은 얇은 앞판뿐. 핀 옆에 모형의 부스러기가 떠 있고 뒷줄은 패드와 0.4mm 어긋난다
 const D = y => [box(-8, -4, 1.3, 8, 2, 12), box(-15, -10.2, 0, 15, -9.8, 12), box(-5, -9.8, 4, 5, -4, 10), ...D9.map(p => pin(p[0], p[1] > 0 ? p[1] : y, -3.9, 1.5)), ...D9.map(p => [p[0], p[1] > 0 ? p[1] + 0.25 : y - 0.25]).map(p => box(p[0] - 0.2, p[1] - 0.05, -0.5, p[0] + 0.2, p[1] + 0.05, 0.9))];
+// U.FL: 다리 셋이 몸통 바닥과 같은 높이에서 한 덩어리 — 외곽선을 세운 기둥 하나
+const prism = (o, z0, z1) => { const n = o.length, pos = [0, 0, z0, 0, 0, z1], idx = []; o.forEach(p => pos.push(p[0], p[1], z0, p[0], p[1], z1)); for (let i = 0; i < n; i++) { const a = 2 + i * 2, b = 2 + (i + 1) % n * 2; idx.push(0, b, a, 1, a + 1, b + 1, a, b, b + 1, a, b + 1, a + 1); } return { pos, idx }; };
+const UF = [[-0.3, -1.55], [0.3, -1.55], [0.3, -1.3], [1.3, -1.3], [1.3, -0.9], [1.5, -0.9], [1.5, 0.9], [1.3, 0.9], [1.3, 1.3], [-1.3, 1.3], [-1.3, 0.9], [-1.5, 0.9], [-1.5, -0.9], [-1.3, -0.9], [-1.3, -1.3], [-0.3, -1.3]];
+const PU = [[1.475, 0.475, 1.05, 2.2], [0, -1.05, 1, 1.05], [-1.475, 0.475, 1.05, 2.2]].map(p => [p[0], p[1], false, 0, p]);
 const C = {
     '옆꽂이 4핀': { pads: P4, ctr: [0, 3], z: 0, m: [box(-5, 0.5, 0, 5, 6, 5), ...P4.map(p => pin(p[0], 0, -3, 2)), ...P4.map(p => box(p[0] - 0.25, 0, 2, p[0] + 0.25, 5, 2.5))] },
     '표면 실장 5핀': { pads: P5, ctr: [0, 0.5], z: 0, m: [box(-5, -1, 0.1, 5, 3, 4), ...P5.slice(0, 5).map(p => box(p[0] - 0.15, -2.6, 0, p[0] + 0.15, -0.8, 0.2)), ...P5.slice(5).map(p => box(p[0] - 0.6, 1, 0, p[0] + 0.6, 3, 0.2))] },
     '받침 있는 2줄': { pads: P6, ctr: [0, 0.8], z: 0, m: [box(-4, -2, 0.8, 4, 3.6, 8), box(-3.8, 2.8, 0, -3, 3.4, 0.9), box(3, 2.8, 0, 3.8, 3.4, 0.9), ...P6.map(p => pin(p[0], p[1], -2.8, 1))] },
     '지그재그 한 줄': { pads: Z7, ctr: [0, 1.5], z: 0, m: [box(-4, -2, 0, 4, 5, 6), ...Z7.map(p => pin(p[0], p[1], -3, 1, 0.2))] },
     '지그재그 두 줄·긴 다리': { pads: Z8, ctr: [0, 0.9], z: 0, m: [box(-6, -2.6, 0.5, 6, 4.4, 6), ...Z8.map(p => p[1] > 0 ? box(p[0] - 0.25, -2.4, 0, p[0] + 0.25, 3.6, 0.3) : box(p[0] - 0.25, -3.6, 0, p[0] + 0.25, 2.4, 0.3)), ...Z8.map(p => box(p[0] - 0.25, -0.5, 0.2, p[0] + 0.25, 0.5, 1))] },
-    'D-SUB 9핀(얇은 앞판이 받침)': { pads: D9, ctr: [0, -4], z: 0, m: D(-1) }
+    'D-SUB 9핀(얇은 앞판이 받침)': { pads: D9, ctr: [0, -4], z: 0, m: D(-1) },
+    'U.FL(다리가 몸통과 한 덩어리)': { pads: PU, z: 0, m: [prism(UF, 0, 0.35), box(-1, -1, 0.35, 1, 1, 1.25)] }
 };
 for (const [name, c] of Object.entries(C)) {
     let bad = 0, worst = 0, unsure = 0;
     for (let x = 0; x < 4; x++) for (const y of [0, 1, 3]) for (let z = 0; z < 4; z++) {
-        const M = W._pcbM3dRot([x, y, z]), o = [7, -4, 11], meshes = c.m.map(b => { const p = new Float32Array(24); for (let i = 0; i < 24; i += 3) for (let k = 0; k < 3; k++) p[i + k] = M[k][0] * b.pos[i] + M[k][1] * b.pos[i + 1] + M[k][2] * b.pos[i + 2] + o[k]; return { pos: p, idx: b.idx }; });
+        const M = W._pcbM3dRot([x, y, z]), o = [7, -4, 11], meshes = c.m.map(b => { const p = new Float32Array(b.pos.length); for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) p[i + k] = M[k][0] * b.pos[i] + M[k][1] * b.pos[i + 1] + M[k][2] * b.pos[i + 2] + o[k]; return { pos: p, idx: b.idx }; });
         const r = W._pcbPinFit({ meshes }, c.pads, { ctr: c.ctr }); if (!r) { bad++; continue; } if (!r.sure) unsure++;
         const F = W._pcbM3dFit(W._pcbM3dBox({ meshes }), r.q), s = F.t.map((v, i) => v + r.off[i]); let e = 0;   // 제자리로 돌아왔나
-        c.m.forEach((b, j) => { for (let i = 0; i < 24; i += 3) { const p = meshes[j].pos, q = [0, 1, 2].map(k => F.M[k][0] * p[i] + F.M[k][1] * p[i + 1] + F.M[k][2] * p[i + 2] + s[k]); e = Math.max(e, Math.abs(Math.abs(q[0]) - Math.abs(b.pos[i])), Math.abs(q[1] - b.pos[i + 1]), Math.abs(q[2] - b.pos[i + 2])); } });
+        c.m.forEach((b, j) => { for (let i = 0; i < b.pos.length; i += 3) { const p = meshes[j].pos, q = [0, 1, 2].map(k => F.M[k][0] * p[i] + F.M[k][1] * p[i + 1] + F.M[k][2] * p[i + 2] + s[k]); e = Math.max(e, Math.abs(Math.abs(q[0]) - Math.abs(b.pos[i])), Math.abs(q[1] - b.pos[i + 1]), Math.abs(q[2] - b.pos[i + 2])); } });
         worst = Math.max(worst, e); if (e > 0.35) bad++;
     }
     ok(!bad, `${name} — 48가지로 돌려 놓아도 제자리(가장 어긋난 것 ${worst.toFixed(2)}mm, 확인 필요 ${unsure})`);

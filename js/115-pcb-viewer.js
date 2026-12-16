@@ -729,15 +729,16 @@
                 var sz = (+top[1] || 0) * du, shp = top[2] || 'R';
                 // 📏 구멍 지름 — 모양마다 자리가 다르다(실측): R 지름 [구멍] · S 지름 [모서리] [구멍] · OF 각도 길이 밀림 [구멍] · RF 각도 길이 밀림 모서리 [구멍]. 끝의 N = 도금 안 함
                 var dr = (+top[{ R: 3, S: 4, OF: 6, RF: 7 }[shp] || 3] || 0) * du; if (dr > 0) holes.push({ x: c[0], y: c[1], d: dr, np: top[top.length - 1] === 'N', ref: ref });
-                if (!sz) return;
+                if (!sz) return; var pin0 = p.pins[pin], box = function (q) { var xs = q.map(function (v) { return v[0]; }), ys = q.map(function (v) { return v[1]; }), a0 = Math.min.apply(0, xs), a1 = Math.max.apply(0, xs), b0 = Math.min.apply(0, ys), b1 = Math.max.apply(0, ys); pin0.b = [(a0 + a1) / 2, (b0 + b1) / 2, a1 - a0, b1 - b0]; };   // b = 패드 크기(3D 맞춤 js/131)
+                box([[c[0] - sz / 2, c[1] - sz / 2], [c[0] + sz / 2, c[1] + sz / 2]]);
                 if (shp === 'OF' || shp === 'RF') {
                     var fo = (+top[3] || 0), fl = (+top[4] || 0) * du, foff = (+top[5] || 0) * du;
                     var ang = (mir ? 180 - fo : fo) * Math.PI / 180 + a, dx = Math.cos(ang), dy = Math.sin(ang);
                     var cx = c[0] + dx * foff, cy = c[1] + dy * foff;
-                    if (shp === 'OF') { var hl = Math.max(0, fl - sz) / 2; pl.prims.push({ t: 'path', pts: [[cx - dx * hl, cy - dy * hl], [cx + dx * hl, cy + dy * hl]], w: sz, net: net, ref: ref, pin: pin }); }
-                    else { var h2 = fl / 2, w2 = sz / 2, nx = -dy, ny = dx; pl.prims.push({ t: 'fill', pts: [[cx - dx * h2 - nx * w2, cy - dy * h2 - ny * w2], [cx + dx * h2 - nx * w2, cy + dy * h2 - ny * w2], [cx + dx * h2 + nx * w2, cy + dy * h2 + ny * w2], [cx - dx * h2 + nx * w2, cy - dy * h2 + ny * w2]], net: net, ref: ref, pin: pin }); }
+                    if (shp === 'OF') { var hl = Math.max(0, fl - sz) / 2, ox = Math.abs(dx) * hl + sz / 2, oy = Math.abs(dy) * hl + sz / 2; box([[cx - ox, cy - oy], [cx + ox, cy + oy]]); pl.prims.push({ t: 'path', pts: [[cx - dx * hl, cy - dy * hl], [cx + dx * hl, cy + dy * hl]], w: sz, net: net, ref: ref, pin: pin }); }
+                    else { var h2 = fl / 2, w2 = sz / 2, nx = -dy, ny = dx, ux = Math.abs(dx) * h2 + Math.abs(nx) * w2, uy = Math.abs(dy) * h2 + Math.abs(ny) * w2; box([[cx - ux, cy - uy], [cx + ux, cy + uy]]); pl.prims.push({ t: 'fill', pts: [[cx - dx * h2 - nx * w2, cy - dy * h2 - ny * w2], [cx + dx * h2 - nx * w2, cy + dy * h2 - ny * w2], [cx + dx * h2 + nx * w2, cy + dy * h2 + ny * w2], [cx - dx * h2 + nx * w2, cy - dy * h2 + ny * w2]], net: net, ref: ref, pin: pin }); }
                 } else if (shp === 'S') {
-                    var s2 = sz / 2, sq = [[-s2, -s2], [s2, -s2], [s2, s2], [-s2, s2]].map(function (q) { return [c[0] + q[0] * ca - q[1] * sa, c[1] + q[0] * sa + q[1] * ca]; });
+                    var s2 = sz / 2, sq = [[-s2, -s2], [s2, -s2], [s2, s2], [-s2, s2]].map(function (q) { return [c[0] + q[0] * ca - q[1] * sa, c[1] + q[0] * sa + q[1] * ca]; }); box(sq);
                     pl.prims.push({ t: 'fill', pts: sq, net: net, ref: ref, pin: pin });
                 } else pl.prims.push({ t: 'flash', x: c[0], y: c[1], a: { t: 'C', p: [sz] }, net: net, ref: ref, pin: pin });
                 ext(c[0], c[1], sz);

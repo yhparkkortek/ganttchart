@@ -66,6 +66,7 @@ ok(pu1 && pu1.decal === 'SOIC8' && pr1 && pr1.decal === 'R0603', '부품 → 데
 ok(near(pu1.pins['1'].x, 450 * 0.0254) && near(pu1.pins['1'].y, 500 * 0.0254), 'U1 핀1 자리 (450,500 mil)');
 ok(near(pr1.pins['2'].x, 1500 * 0.0254, 1e-6) && near(pr1.pins['2'].y, 530 * 0.0254, 1e-6), 'R1 90° 돌린 핀2 자리 (1500,530 mil)');
 ok(pu1.pins['1'].net === 'NET1' && pr1.pins['2'].net === 'NET1', '핀 → 넷 (ROUTE 핀쌍)');
+ok(near(pr1.pins['2'].b[0], 38.1, 1e-6) && near(pr1.pins['2'].b[2], 20 * 0.0254, 1e-6), '핀마다 패드 크기 b=[가운데, 폭, 깊이](3D 자동 맞춤 js/131)');
 const pdt = pads.layers.find(l => l.key === 'pdt');
 ok(pdt && pdt.prims.length === 4 && pdt.prims.some(p => p.t === 'fill' && p.ref === 'R1'), '패드 4개(R1 은 사각 S)');
 ok(pads.layers.find(l => l.key === 'l1').prims.every(p => p.net === 'NET1'), '배선에 넷 이름');
