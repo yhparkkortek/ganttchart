@@ -2081,3 +2081,7 @@ AI 문답 헤더의 **🐛 버그/문제 기록**과 답변 옆 **🚩 신고**�
 - 이어서(그룹웨어·SAP): AI 가 도구를 골라야만 되던 공지(`_qaGwBoard`)·알림(`_qaGwNoti`)·빈 회의실(`_qaRoomsNow`)을 질문 모양으로 바로 부른다 · 한 사람의 최근 일일 노트(`_qaPersonNote` — 김시윤을 물었는데 내 노트를 답하던 것) · 오늘 먼저 볼 것(`_qaPickToday`, 고른 기준을 밝힘) · 저장된 BOM 의 부품 수(`_qaBomCount`) · "SAP 에서 MV315 종류" → 자재 패턴 조회.
 - 한도가 없을 때 SAP·연차·그룹웨어 질문에 엉뚱한 메일을 보여 주던 것 → 대신 답할 수 없다고 말한다.
 - ⚠️ 새 함수 이름은 전체 js 에서 겹치는지 볼 것 — `_qaFreeRooms` 를 덮어써 빈 회의실 도구가 몇 분 깨졌다(점검: `grep -ohE "window\._qa\w+ = (async )?function" js/*.js | sort | uniq -d`).
+
+### 225차 (2026-12-16 오후) — 팀 결재·다음 회의·위험 프로젝트
+
+- 우리 팀이 올린 결재(`_qaTeamApproval`, 기안 부서로 고름) · 프로젝트 다음 회의(`_qaNextMeet`) · 가장 먼저 양산 가는 프로젝트(`_qaMpFirst` — 가장 먼저 시작한 프로젝트를 답하던 것) · 한 사람의 열린 이슈(`_qaPersonIssues` — 20건 있는데 0건이라던 것) · 고객 변경 요청(`_qaCustChange`, 보낸 주소 기준) · 시험 결과(`_qaProjResult`) · 사람별 위험 프로젝트(`_qaPersonRisk`) · 팀장 보고 재료(`_qaReportPrep`) · 메일이 왜 없나(`_qaNoMailWhy`).
