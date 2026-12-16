@@ -59,7 +59,7 @@
 `localStorage.gantt_pcbv_off = '1'` — PARTS 의 🔍·🧩 단추가 안 나온다(도면뷰어 자체는 그대로).
 
 ## 🔭 오픈소스 조사 (2026-12-14)
-후보·판정·안 들인 이유는 `docs/opensource-synergy-review.md` 맨 아래 "회로·회로뷰어 쪽" 절.
+후보·판정·안 들인 이유는 `docs/opensource-synergy-review.md` 맨 아래 "회로·PCB 뷰어 쪽" 절.
 
 ## 🗂 NAS 옛 보드 12종 점검 (2026-12-15 사용자 요청 "옛 PADS 거버 다른 보드도 몇 개 더")
 `1.GAME` 의 `03.GBR` 60곳 중 종류가 다른 12개(ADB·SUB·OSD·전원·FPCB, 2006~2016, PADS·CAM350·기판 업체 출력·Altium)를

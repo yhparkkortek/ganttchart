@@ -32,7 +32,7 @@
     //    foot: 좌표 파일뿐이라 모양이 없을 때 풋프린트 이름에서 크기(w×d mm).
     window.PCB_3D = window.PCB_3D || {
         paint: { pour: '#2a7233', cu: '#338a3e', pad: '#cfb069', via: '#b99a55', silk: '#f4f4f4' },   // 면 그림 색(PADS) — 마스크 덮인 동박·금도금 패드·실크
-        hi: '#ff2bd6', net: '#00e5ff', netPart: '#7fd6e0', netPartMax: 30, netMinW: 0.0015, netDense: 1200, thick: 1.6,   // net*: 고른 넷(js/127) — 이어진 부품은 netPartMax 개까지만 칠한다(전원·GND 는 판 전체가 물든다)
+        hi: '#ff2bd6', net: '#00e5ff', netPart: '#7fd6e0', netPartMax: 30, netMinW: 0.0015, thick: 1.6,   // net*: 고른 넷(js/127) — 이어진 부품은 netPartMax 개까지만 칠한다(전원·GND 는 판 전체가 물든다)
         board: '#1d5a23', edge: '#c8b78a',
         sure: [   // 확실한 단서(위에서부터) — bom: 자재그룹(grp) 또는 내역 앞머리, ref: BOM 이 없을 때 부품 번호 앞글자
             { k: '커넥터', grp: 1, bom: 'CONNECTOR|JACK' }, { k: '크리스털', grp: 1, bom: 'X-?TAL|CRYSTAL' }, { k: '트랜스·코일', grp: 1, bom: 'INDUCTOR|BEAD|TRANS|COIL' }, { k: '스위치', grp: 1, bom: '/SWITCH' }, { k: '퓨즈', grp: 1, bom: 'FUSE' },
@@ -61,7 +61,7 @@
             { re: 'QFP|LQFP|TQFP', w: 10, d: 10 }, { re: 'QFN', w: 5, d: 5 }, { re: 'BGA', w: 15, d: 15 }, { re: 'HC-?49', w: 11, d: 4.5 }
         ]
     };
-    // 거버 레이어 종류 — 파일 이름(확장자·KiCad/Altium 이름) 또는 X2 FileFunction 으로 정한다. 색은 회로뷰어 관례(검은 바탕).
+    // 거버 레이어 종류 — 파일 이름(확장자·KiCad/Altium 이름) 또는 X2 FileFunction 으로 정한다. 색은 PCB 뷰어 관례(검은 바탕).
     // ⚠️ 사내(코텍) PADS 거버 이름(실측 NAS 아트워크): tp/bp = 패턴(동박) · ts/bs = 솔더(마스크) · tm/bm = 마킹(실크) ·
     //    l2(gnd)/l3(vcc) = 안쪽 층 · drill.pho = 드릴 도면(기본 끔) · nc.drl = 드릴. 'ts' 를 실크로 읽으면 틀린다(마스크다).
     var LAYER_KINDS = window.PCB_LAYER_KINDS = window.PCB_LAYER_KINDS || [
@@ -835,21 +835,21 @@
         var res = Math.max(0.025, Math.sqrt((bb[2] - bb[0] + 2) * (bb[3] - bb[1] + 2) / RASTER_PX));
         var ox = bb[0] - 1, oy = bb[1] - 1, W = Math.ceil((bb[2] - bb[0] + 2) / res) + 1, H = Math.ceil((bb[3] - bb[1] + 2) / res) + 1, N = W * H;
         var pix = new Uint8Array(N), lab = new Int32Array(N), stack = new Int32Array(N), par = [0], ufFind = function (a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
-        var cap = function (c, v) {   // v = 1 칠하기 · 0 지우기(LPC)
-            var r = c[4] + (v ? res * 0.5 : 0), x0 = Math.max(0, Math.floor((Math.min(c[0], c[2]) - r - ox) / res)), x1 = Math.min(W - 1, Math.ceil((Math.max(c[0], c[2]) + r - ox) / res)),
+        var cap = function (c) {
+            var r = c[4] + res * 0.5, x0 = Math.max(0, Math.floor((Math.min(c[0], c[2]) - r - ox) / res)), x1 = Math.min(W - 1, Math.ceil((Math.max(c[0], c[2]) + r - ox) / res)),
                 y0 = Math.max(0, Math.floor((Math.min(c[1], c[3]) - r - oy) / res)), y1 = Math.min(H - 1, Math.ceil((Math.max(c[1], c[3]) + r - oy) / res));
             var dx = c[2] - c[0], dy = c[3] - c[1], L2 = dx * dx + dy * dy;
             for (var y = y0; y <= y1; y++) { var py = oy + (y + 0.5) * res; for (var x = x0; x <= x1; x++) {
                 var px = ox + (x + 0.5) * res, t = L2 ? ((px - c[0]) * dx + (py - c[1]) * dy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-                var ex = px - c[0] - t * dx, ey = py - c[1] - t * dy; if (ex * ex + ey * ey <= r * r) pix[y * W + x] = v; } }
+                var ex = px - c[0] - t * dx, ey = py - c[1] - t * dy; if (ex * ex + ey * ey <= r * r) pix[y * W + x] = 1; } }
         };
-        var poly = function (P, v) {
+        var poly = function (P) {
             var y0 = Infinity, y1 = -Infinity; P.forEach(function (q) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
             for (var y = Math.max(0, Math.floor((y0 - oy) / res)); y <= Math.min(H - 1, Math.ceil((y1 - oy) / res)); y++) {
                 var py = oy + (y + 0.5) * res, xs = [];
                 for (var e = 0, f = P.length - 1; e < P.length; f = e++) { var a = P[e], b = P[f]; if ((a[1] > py) !== (b[1] > py)) xs.push(a[0] + (py - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
                 xs.sort(function (u, v) { return u - v; });
-                for (var k = 0; k + 1 < xs.length; k += 2) for (var x = Math.max(0, Math.floor((xs[k] - ox) / res)); x <= Math.min(W - 1, Math.floor((xs[k + 1] - ox) / res)); x++) pix[y * W + x] = v;
+                for (var k = 0; k + 1 < xs.length; k += 2) for (var x = Math.max(0, Math.floor((xs[k] - ox) / res)); x <= Math.min(W - 1, Math.floor((xs[k + 1] - ox) / res)); x++) pix[y * W + x] = 1;
             }
         };
         var at = function (x, y) {   // 그 자리(또는 바로 옆) 화소 번호
@@ -862,8 +862,7 @@
         drill.forEach(function (L) { L.prims.forEach(function (h) { if (h.t === 'flash') holeLab.push({ h: h, ids: [] }); }); });
         cl.forEach(function (L) {
             pix.fill(0); lab.fill(0);
-            // 적힌 차례대로 — 지우기는 그 앞의 것만 지운다. Altium 은 면을 통째 칠하고 틈을 지운 뒤 배선을 다시 그린다(안 지우면 모든 넷이 하나로 붙는다)
-            L.prims.forEach(function (p) { var v = p.clear ? 0 : 1, g = capsOf(v ? p : Object.assign({}, p, { clear: false })); if (!g) return; g.c.forEach(function (c) { cap(c, v); }); if (g.poly) poly(g.poly, v); });
+            L.prims.forEach(function (p) { var g = capsOf(p); if (!g) return; g.c.forEach(cap); if (g.poly) poly(g.poly); });
             var base = par.length, nl = 0;
             for (var s = 0; s < N; s++) {
                 if (!pix[s] || lab[s]) continue;
@@ -874,10 +873,7 @@
                     for (var yy = qy - 1; yy <= qy + 1; yy++) { if (yy < 0 || yy >= H) continue; for (var xx = qx - 1; xx <= qx + 1; xx++) { if (xx < 0 || xx >= W) continue; var nn = yy * W + xx; if (pix[nn] && !lab[nn]) { lab[nn] = id; stack[sp++] = nn; } } }
                 }
             }
-            L.prims.forEach(function (p) { var g = capsOf(p); if (!g) return; if (g.poly) {   // 면 — 첫 꼭짓점은 지워졌거나 다른 동박일 수 있다 → 여러 꼭짓점에서 가장 많이 나온 번호
-                    var cnt = {}, stp = Math.max(1, Math.floor(g.poly.length / 60)), bk = 0; for (var z = 0; z < g.poly.length; z += stp) { var lz = at(g.poly[z][0], g.poly[z][1]); if (lz) { cnt[lz] = (cnt[lz] || 0) + 1; if (!bk || cnt[lz] > cnt[bk]) bk = lz; } } p._lab = +bk; return;
-                }
-                var q = g.c[0]; if (!q) return; p._lab = at(q[0], q[1]); });
+            L.prims.forEach(function (p) { var g = capsOf(p); if (!g) return; var q = g.c.length ? g.c[0] : (g.poly ? [g.poly[0][0], g.poly[0][1]] : null); if (!q) return; p._lab = at(q[0], q[1]); });
             holeLab.forEach(function (o) { var v = at(o.h.x, o.h.y); if (v) o.ids.push(v); });
         });
         holeLab.forEach(function (o) { for (var i = 1; i < o.ids.length; i++) { var a = ufFind(o.ids[0]), b = ufFind(o.ids[i]); if (a !== b) par[a] = b; } });
@@ -888,7 +884,7 @@
     };
     var connectivity = function (layers) {
         var total = 0; layers.forEach(function (L) { if (L.copper) total += L.prims.length; });
-        if (total > (P.rasterFrom || 40000) || layers.some(function (L) { return L.copper && L.prims.some(function (p) { return p.clear; }); })) return connectivityRaster(layers);
+        if (total > (P.rasterFrom || 40000)) return connectivityRaster(layers);
         var objs = [], par = [], primObj = [], CELL = 2, SEG = CELL * 4;
         var find = function (a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
         var uni = function (a, b) { a = find(a); b = find(b); if (a !== b) par[a] = b; };
@@ -1115,9 +1111,7 @@
         var info = Object.assign({ hits: [] }, pcb || {});
         info.model3d = model3dOf(layers, info); delete info.outlinePrims;
         // 고르기용 목록(넷·부품) — 레이어 이름과 같이
-        //   clears = 지우기(LPC) — at: 이것보다 앞에 적힌 hits 만 지운다
-        info.clears = [];
-        layers.forEach(function (l, li) { l.prims.forEach(function (p) { if (p.clear) { if (l.copper) info.clears.push({ p: p, li: li, at: info.hits.length }); } else if (p.net || p.ref) info.hits.push({ p: p, l: l.name, li: li }); }); });
+        layers.forEach(function (l, li) { l.prims.forEach(function (p) { if (p.net || p.ref) info.hits.push({ p: p, l: l.name, li: li }); }); });
         return { svg: svg, n: n, skipped: {}, w: W, h: H, geo: { minX: minX, minY: minY, w: w, h: h, units: 'mm' },
             snap: new Float64Array(snapA), snapL: new Uint16Array(snapLA), circles: circles, closed: closed,
             layers: layers.map(function (l) { return { name: l.name, n: l.prims.length, color: l.color, off: !!l.off, side: l.side || '', role: l.role || '', minor: !!l.minor }; }), texts: texts, pcb: info };
@@ -1336,27 +1330,17 @@
     };
     window._pcbPick = function (info, x, y, tol, off) {
         if (!info || !info.hits) return null;
-        var best = null, cut = {};
-        var edge = function (P) { var m = 1e18; for (var i = 0, j = P.length - 1; i < P.length; j = i++) m = Math.min(m, segDist(x, y, x, y, P[j][0], P[j][1], P[i][0], P[i][1])); return inPoly(x, y, P) ? -m : m; };
-        var flashD = function (p) {   // 패드까지 거리(안이면 음수) — 네모 패드를 원으로 보면 긴 패드 옆 배선을 눌러도 패드가 골라졌다(2026-12-16)
-            var a = p.a || {}, q = a.p || [0.6], dx = Math.abs(x - p.x), dy = Math.abs(y - p.y);
-            if (a.t === 'R' || a.t === 'O') { var ex = dx - q[0] / 2, ey = dy - (q[1] || q[0]) / 2; return ex > 0 || ey > 0 ? Math.hypot(Math.max(ex, 0), Math.max(ey, 0)) : Math.max(ex, ey); }
-            if (a.t === 'M') { var m = 1e18; (a._sh || []).forEach(function (s) { if (!s.clear) m = Math.min(m, edge(s.pts.map(function (v) { return [p.x + v[0], p.y + v[1]]; }))); }); return m; }
-            return Math.hypot(dx, dy) - q[0] / 2;
-        };
-        (info.clears || []).forEach(function (c) {   // 이 자리를 지운 것
-            if ((off && off[c.li]) || !(c.at > (cut[c.li] || 0))) return; var p = c.p, on = false;
-            if (p.t === 'fill') on = inPoly(x, y, p.pts); else if (p.t === 'flash') on = flashD(p) < 0; else if (p.t === 'path') for (var i = 0; i + 1 < p.pts.length && !on; i++) on = segDist(x, y, x, y, p.pts[i][0], p.pts[i][1], p.pts[i + 1][0], p.pts[i + 1][1]) < (p.w || 0) / 2;
-            if (on) cut[c.li] = c.at;
-        });
-        info.hits.forEach(function (h, hi) {
-            if ((off && off[h.li]) || hi < (cut[h.li] || 0)) return;
+        var best = null;
+        info.hits.forEach(function (h) {
+            if (off && off[h.li]) return;
             var p = h.p, d = 1e18;
             if (p.t === 'path') { for (var i = 0; i + 1 < p.pts.length; i++) d = Math.min(d, segDist(x, y, x, y, p.pts[i][0], p.pts[i][1], p.pts[i + 1][0], p.pts[i + 1][1]) - (p.w || 0) / 2); }
             else if (p.t === 'fill') d = inPoly(x, y, p.pts) && !(p.holes || []).some(function (h2) { return inPoly(x, y, h2); }) ? 0 : 1e18;
             else if (p.t === 'flash') {
-                if (Math.abs(x - p.x) > 60 || Math.abs(y - p.y) > 60) return;
-                d = flashD(p);
+                var r = 0.3;
+                if (p.a.t === 'M') (p.a._sh || []).forEach(function (s) { s.pts.forEach(function (q) { r = Math.max(r, Math.hypot(q[0], q[1])); }); });
+                else if (p.a.p) r = p.a.t === 'C' ? p.a.p[0] / 2 : Math.max(p.a.p[0], p.a.p[1] || 0) / 2;
+                d = Math.hypot(x - p.x, y - p.y) - r;
             }
             else if (p.t === 'mark' || p.t === 'text') d = Math.hypot(x - p.x, y - p.y) - 0.8;
             if (d > tol) return;
@@ -1374,7 +1358,7 @@
         if (sel.net) q.push('[data-n="' + cssEsc(sel.net) + '"]');
         (sel.refs || []).forEach(function (r) { q.push('[data-r="' + cssEsc(r) + '"]'); });
         var on = q.join(',');
-        return 'g[data-l] *{opacity:.22}g[data-l] .pcbv-clear{opacity:1}' + on + '{opacity:1 !important}'
+        return 'g[data-l] *{opacity:.22}' + on + '{opacity:1 !important}'
             + q.map(function (s) { return s + '[data-pour]{fill:#fff !important; stroke:#fff !important; opacity:.35 !important}' + s + '[fill="none"]{stroke:#fff !important}' + s + '[stroke="none"]{fill:#fff !important}' + 'text' + s + '{fill:#fff !important}'; }).join('');
     };
 
@@ -1683,7 +1667,7 @@
         };
         var setNet = function (net) {   // 넷 이름('' = 풀기) → 그린 넷 또는 null
             if (net ? netG && netG.net === net : !netG) return netG;
-            if (netG) { root.remove(netG.group); netG.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+            if (netG) { root.remove(netG.group); netG.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
             netG = net && window._pcbNet3d ? window._pcbNet3d(T, res, net, th, span) : null; if (netG) root.add(netG.group);
             select(sel.map(function (m) { return m.userData.part.ref; }));
             return netG;
