@@ -240,7 +240,7 @@
         // 18회차 — JIRA 가 여럿 나온 답 다음의 "그 이슈 지금 상태"
         if (/^(그|이|위)\s*(이슈|지라|jira)(들)?/i.test(q) && /상태|어때|어떻게\s*됐|진행/.test(q) && !/[A-Z]{3,}-\d+/.test(q)) { var li = lastAnswer(), lk = ((li && String(li.text || '').match(/\b[A-Z]{3,}-\d+\b/g)) || []).filter(function (x, i, a) { return a.indexOf(x) === i; }); if (lk.length > 1) return { direct: '_qaIssuesNow' }; }
         // 16회차 — 부품 종류별 프로젝트 · 아직 안 들어온 자재
-        if (/(AD\s*(보드|board|bd)|컨버터|converter|터치\s*컨트롤러|패널|panel)/i.test(q) && /(별로|종류별|마다)/.test(q) && /프로젝트/.test(q)) return { direct: '_qaPartGroup' };
+        if (/(AD\s*(보드|board|bd)|컨버터|converter|터치\s*컨트롤러|패널|panel)/i.test(q) && /(별로|종류별|마다|같은\s*(거|것|걸)?.{0,8}(쓰는|사용)|묶어)/.test(q) && /프로젝트/.test(q)) return { direct: '_qaPartGroup' };
         if (/(입고|도착|납품)/.test(q) && /(대기|기다리|예정|안\s*들어온|남은|언제)/.test(q) && !/\d{6}|구매\s*오더|PO\b|SAP|메일/i.test(q)) return { direct: '_qaIncoming' };
         // 15회차 — 열린 이슈 많은 프로젝트 · 같이 쓰는 부품 · #G 메일 보낸이
         if (/(jira|지라|이슈)/i.test(q) && /프로젝트/.test(q) && /(제일|가장)\s*많|많은\s*순|프로젝트\s*별|몇\s*개씩/.test(q) && !/카드|막힌|(이번|지난)\s*(달|주)|올해|비교/.test(q)) return { direct: '_qaJiraOpenProj' };
@@ -2721,13 +2721,29 @@
     // 🧪💹🇨🇳 메일에서 두 조건이 같이 나온 것 — 종류는 데이터
     window.QA_MAIL_KINDS = window.QA_MAIL_KINDS || [
         { id: 'teststart', ask: /(시험|테스트)\S*\s*(들어간|들어갔|시작한|시작된|맡긴|의뢰한|접수한)/, title: '🧪 **시험에 들어간 것으로 보이는 메일**', all: [/시험|테스트|신뢰성|\btest\b/i, /의뢰|접수|투입|시작|진행\s*중|입고|착수/], note: '시험 의뢰·시작이 적힌 메일을 모은 것이라 실제로 시작했는지는 내용을 확인해 주세요.' },
+        { id: 'dislike', ask: /고객\S*\s*(싫어|불만|불평|화난|화내|지적|걱정|우려)/, title: '😟 **고객이 불만·우려를 말한 것으로 보이는 메일**', cust: true, all: [/불만|우려|거부|반려|지적|불량|문제|지연|실망|개선\s*요청|재발|concern|issue|complain|unacceptable/i], note: '코텍 주소가 아닌 곳에서 온 메일 중 그런 말이 적힌 것입니다. 공급사 메일이 섞일 수 있습니다.' },
         { id: 'priceup', ask: /(단가|가격|비용|원가)\S*\s*(올랐|오른|올라|인상|상승)/, title: '💹 **단가·가격이 올랐다는 메일**', all: [/(단가|가격|비용|원가|금액|price|cost)/i, /인상|상승|올랐|올라|오른|increase/i], note: '올랐다는 말이 적힌 메일이라, 확정된 인상인지 검토 중인지는 내용을 확인해 주세요.' },
         { id: 'china', ask: /중국\s*(업체|회사|공급사|쪽|공장|협력사)/, title: '🇨🇳 **중국 업체와 오간 메일**', sender: /\.cn\b|@(163|126|qq)\.com/i, any: /중국|심천|선전|동관|둥관|shenzhen|dongguan|china/i, note: '보낸 주소가 .cn 이거나 글에 중국 지명이 나온 것입니다. 다른 주소를 쓰는 중국 업체는 빠졌을 수 있습니다.' }];
     function mailKind(q) { return window.QA_MAIL_KINDS.filter(function (k) { return k.ask.test(q); })[0] || null; }
     window._qaMailKind = async function (q) {
         var K = mailKind(q); if (!K) return null; var d = await views(), ns = d && projIn(q) ? await projNames(q, d.V) : null, w = /(이번|지난|저번)\s*(주|달)|오늘/.test(q) ? week(q) : [t00() - 60 * DAY, t00() + DAY - 1, '최근 60일'];
-        var L = (await mailsOf('kind:' + K.id, ns && ns.length ? ns : null, 120, function (o) { var h = o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b; return K.all ? K.all.every(function (r) { return r.test(o.n + ' ' + o.c); }) : (K.sender.test(o.se) || K.any.test(h)); })).filter(function (r) { return r.t >= w[0] && r.t <= w[1]; }), P2 = {}; L.forEach(function (r) { r.ps.forEach(function (p) { P2[p] = (P2[p] || 0) + 1; }); });
+        var L = (await mailsOf('kind:' + K.id, ns && ns.length ? ns : null, 120, function (o) { var h = o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b; if (K.cust && (!/@/.test(o.se) || /@([\w\-]+\.)*kortek\./i.test(o.se))) return false; return K.all ? K.all.every(function (r) { return r.test(o.n + ' ' + o.c); }) : (K.sender.test(o.se) || K.any.test(h)); })).filter(function (r) { return r.t >= w[0] && r.t <= w[1]; }), P2 = {}; L.forEach(function (r) { r.ps.forEach(function (p) { P2[p] = (P2[p] || 0) + 1; }); });
         return K.title + ' — ' + w[2] + ' ' + L.length + '건' + (L.length ? '\n- 프로젝트: ' + Object.keys(P2).sort(function (a, b) { return P2[b] - P2[a]; }).slice(0, 6).map(function (k) { return k + ' ' + P2[k]; }).join(' · ') + '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, r.c); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '') + '\n\n' + K.note + T0;
+    };
+    // ✅ 그 기간에 끝난(계획일이 지난) 단계
+    window._qaStageDone = async function (q) {
+        var d = await views(); if (!d) return null; var w = week(q), ns = projIn(q) ? await projNames(q, d.V) : null, e = Math.min(w[1], t00() + DAY - 1), L = []; d.V.forEach(function (v) { if (ns && ns.length && ns.indexOf(v.name) < 0) return; (v.ms || []).forEach(function (m) { if (m.end >= w[0] && m.end <= e) L.push([m.end, v.name, m.name, v.pm]); }); }); L.sort(function (a, b) { return b[0] - a[0]; });
+        return '✅ **' + w[2] + ' 끝나기로 된 단계** — ' + L.length + '건 (오늘까지)' + (L.length ? '\n\n| 끝나는 날 | 프로젝트 | 단계 | PM |\n|---|---|---|---|\n' + L.slice(0, 30).map(function (x) { return '| ' + [md(x[0]), x[1], x[2], x[3] || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 30 ? '\n\n외 ' + (L.length - 30) + '건' : '') : '') + '\n\n간트의 단계 종료일이 지난 것입니다. 실제로 끝났다는 표시는 따로 없어 담당자에게 확인이 필요합니다.' + T0;
+    };
+    // 🪐 우리 팀 전체에서 가장 오래된 미해결 이슈
+    window._qaJiraOldest = async function () {
+        var J = await teamJira('AND resolution = Unresolved ORDER BY created ASC', 300); if (!J) return null; var L = J.I.filter(function (i) { return !i.resolution; }).sort(function (a, b) { return String(a.created) < String(b.created) ? -1 : 1; }); if (!L.length) return '🪐 우리 팀 프로젝트에 미해결 JIRA 이슈가 없습니다.'; var f = L[0], dy = function (i) { return Math.round((t00() - new Date(String(i.created).slice(0, 10) + 'T00:00:00')) / DAY); };
+        return '🪐 **가장 오래된 미해결 이슈는 ' + f.key + ' 입니다** — ' + dy(f) + '일째, ' + cut(f.summary, 70) + ' (' + J.own(f) + ' · ' + (f.assignee || '담당 없음') + ')\n\n| 며칠째 | 이슈 | 제목 | 담당 | 프로젝트 |\n|---|---|---|---|---|\n' + L.slice(0, 10).map(function (i) { return '| ' + [dy(i), i.key, cut(i.summary, 50), i.assignee || '-', J.own(i)].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\nJIRA 코드가 개요에 적힌 진행 중 프로젝트만 봤습니다. 미해결 ' + L.length + '건 중 오래된 10건입니다.\n\n_(JIRA 에서 지금 읽음 — AI 호출 0회)_';
+    };
+    // 📈 작년보다 프로젝트가 늘었는지 — 시작한 해로 셈
+    window._qaYearCount = async function () {
+        var d = await views(); if (!d) return null; var Y = {}, no = 0; d.V.forEach(function (v) { var f = v.pg && v.pg.first; if (!f) { no++; return; } var y = new Date(f + 36e5).getFullYear(); Y[y] = (Y[y] || 0) + 1; }); var y0 = new Date().getFullYear(), a = Y[y0] || 0, b = Y[y0 - 1] || 0;
+        return '📈 **올해 시작한 프로젝트 ' + a + '개, 작년 ' + b + '개** — ' + (a === b ? '같습니다' : Math.abs(a - b) + '개 ' + (a > b ? '많습니다' : '적습니다')) + '\n\n| 시작한 해 | 프로젝트 |\n|---|---|\n' + Object.keys(Y).sort().map(function (y) { return '| ' + y + ' | ' + Y[y] + ' |'; }).join('\n') + (no ? '\n\n시작일을 모르는 프로젝트 ' + no + '개는 뺐습니다.' : '') + '\n\n⚠️ 앱에 남아 있는 진행 중 프로젝트만 셌습니다. 작년에 시작해 이미 끝났거나 앱을 쓰기 전의 프로젝트는 빠져 있어, 실제 작년 수는 더 많을 수 있습니다.' + T0;
     };
     // 🔌 "K2 컨버터 어떤 거 써" — 주요자재 → 저장된 BOM
     window.QA_PART_USE = window.QA_PART_USE || [['컨버터', /컨버터|converter/i, /^CONV/i, /CONVERTER|\bCONV\b|KCB-/i], ['AD 보드', /AD\s*(보드|BD|board)|스케일러/i, /^AD\s*B/i, /AD\s*B\/?D|SCALER/i], ['터치 컨트롤러', /터치\s*(컨트롤러|보드|ic)/i, /^TOUCH/i, /TOUCH\s*(CTRL|CONTROLLER|B\/?D)/i]];
@@ -3172,6 +3188,9 @@
         if (projIn(q) && /(포장|박스|팔레트|파렛트)/.test(q) && /(크기|사이즈|규격|치수)/.test(q) && !/#G|써\s*줘/.test(q)) return '_qaBoxSize';
         if (projIn(q) && roleIn(q) && /담당/.test(q) && /(누구|누가|이름|알려)/.test(q) && !/#G|이슈|업무|jira|바꿔|비어|없는/i.test(q)) return '_qaRoleWho';
         if (/(영업|품질|제품\s*보증|구매|생산|시제품)/.test(q) && /(요청|문의|물어|부탁)/.test(q) && /(답|회신|응답)/.test(q) && /(안|못|없)/.test(q) && !/우리가|내가|써\s*줘|#G/.test(q)) return '_qaDeptOpen';
+        if (/(끝난|끝낸|마친|완료된|완료한|통과한)\s*(프로젝트\s*)?(단계|마일스톤)/.test(q) && /(이번|지난|저번|다음)\s*(주|달)|오늘/.test(q) && !/#G/.test(q)) return '_qaStageDone';
+        if (/(제일|가장)\s*오래/.test(q) && /(이슈|jira|지라)/i.test(q) && !projIn(q) && !/#G|카드|이\s*프로젝트|[A-Z]{3,}-\d/.test(q)) return '_qaJiraOldest';
+        if (/(작년|지난해)\s*(대비|보다|이랑|하고|과|와)/.test(q) && /프로젝트/.test(q) && /(몇|늘|줄|많|적)/.test(q)) return '_qaYearCount';
         if (mailKind(q) && !/#G|jira|지라|써\s*줘|몇\s*%|차트/i.test(q)) return '_qaMailKind';
         if (projIn(q) && window.QA_PART_USE.some(function (x) { return x[1].test(q); }) && /(뭐|뭘|무슨|어떤|어느)\S*\s*(거|것|걸)?\s*(써|쓰|쓴|들어|야|사용)/.test(q) && !/#G|이슈|문제|\d{6}/.test(q)) return '_qaPartUse';
         if (/(자리\s*비우|자리에?\s*없|안\s*나오|쉬는)/.test(q) && /(누구|누가|사람)/.test(q) && !/#G|프로젝트/.test(q)) return '_qaAway';
