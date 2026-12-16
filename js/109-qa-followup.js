@@ -51,11 +51,13 @@
             } catch (e) { /* 표 없음 */ }
             return { rows: rows, head: head };
         }
-        var lines = t.split('\n');
+        var lines = t.split('\n'), skipped = false;
         for (var k = 0; k < lines.length; k++) {
             var raw = lines[k], l = raw.trim();
             if (/^(💡|⚡|🩺|---\s*$|🛠)/.test(l)) break;   // 제안·칩·조회 기록 줄은 답의 줄이 아니다(실측: 💡 의 #G 를 '그거' 로 집었다)
             // 번호 줄 아래 들여 쓴 줄(제목·설명)은 그 번호 줄에 붙인다 — "1. **GABKD-5** [열림] …\n   - [E3] 황변 발생"
+            if (skipped && /^\s{2,}[-*•]?\s*\S/.test(raw)) continue;      // 줄로 안 잡힌 글머리의 설명이 앞줄에 붙어 남의 할 일이 섞였다(246차 실측)
+            if (/^[-*•]\s/.test(raw)) skipped = false;
             if (rows.length && !rows[rows.length - 1].cells && /^\s{2,}[-*•]?\s*\S/.test(raw) && !/^\s*\d{1,2}[.)]\s/.test(raw)) { rows[rows.length - 1].text += ' ' + l.replace(/^[-*•]\s*/, '').replace(/\*\*/g, ''); continue; }
             if (/^\|.*\|$/.test(l)) {
                 if (/^\|[\s:|-]+\|$/.test(l)) continue;
@@ -64,9 +66,9 @@
                 if (!head && /^\|[\s:|-]+\|$/.test(nx)) { head = cells; continue; }
                 rows.push({ cells: cells, text: cells.join(' | ') });
             // [2026-12-14 실측] "그 중 가장 최근 ECO 문서" — 글머리 줄 '- **[ECO2612MH01] …**' 이 #G·JIRA 키가 없어 줄로 안 잡혀 제목을 잃었다. 결재 문서 번호([ECO…]·RD3-2612-024)도 줄 열쇠로
-            } else if (/^(\d{1,2})[.)]\s+/.test(l) || (/^[-*•]\s+/.test(l) && /#G\d+|\b[A-Z][A-Z0-9]{1,9}-\d+\b|\[[A-Z]{2,6}\d{4}[A-Z]{0,3}\d{0,3}\]|\b[A-Z]{1,3}\d-\d{4}-\d{3}\b/.test(l))) {
+            } else if (/^(\d{1,2})[.)]\s+/.test(l) || (/^[-*•]\s+/.test(l) && /#G\d+|\b[A-Z][A-Z0-9]{1,9}-\d+\b|\[[A-Z]{2,6}\d{4}[A-Z]{0,3}\d{0,3}\]|\b[A-Z]{1,3}\d-\d{4}-\d{3}\b|\*\*[^*]+\*\* —/.test(l))) {
                 rows.push({ cells: null, text: l.replace(/^(\d{1,2}[.)]|[-*•])\s+/, '').replace(/\*\*/g, '') });
-            }
+            } else if (/^[-*•]\s+/.test(raw)) skipped = true;
         }
         // [2026-12-15 실측] "위 표에서 SAL 것만" 이 "2건 / 14건" — 표는 9줄인데 위 '주요 업무 한눈에' 글머리 5줄(#G 가 같다)도 줄로 셌다. 표가 있으면 표에 있는 #G 의 글머리 줄은 뺀다
         var tblIds = {}; rows.forEach(function (r) { if (r.cells) { var i = idOf(r); if (i) tblIds[i] = 1; } });
@@ -2884,16 +2886,17 @@
         var KS = Object.keys(T), any = KS.some(function (k) { return T[k].same.length; }); return '🧩 **' + n + ' 와 같은 ' + jo(K[0], '을', '를') + ' 쓰는 프로젝트' + (any ? '' : KS.some(function (k) { return T[k].like.length; }) ? ' — 코드까지 같은 곳은 없고, 이름이 같은 곳은 있습니다' : ' — 없습니다') + '**\n' + KS.map(function (k) { var t = T[k]; return '\n**' + (t.u.filter(Boolean).join('·') || '공통') + '** ' + (t.x.c && String(t.x.d).indexOf(t.x.c) < 0 ? t.x.c + ' ' : '') + cut(t.x.d, 80) + (t.x.c ? '\n- 자재 코드까지 같음: ' + (t.same.join(', ') || '없음') : '\n- 자재 코드가 안 적혀 있어 이름으로만 견줬습니다' + (t.like.length ? '' : ' — 같은 이름도 없음')) + (t.like.length ? '\n- 이름은 같고 코드가 다름: ' + t.like.join(', ') : ''); }).join('\n') + '\n\n' + jo(K[0], '이', '가') + ' 적혀 있지 않은 프로젝트 ' + none + '개는 견주지 못했습니다.' + T0;
     };
     // 🕳 ○○ 가 안 정해진(안 적힌) 프로젝트 · 한 프로젝트의 빈 주요자재 구분
+    function pmIn(q) { var n = namesIn(q)[0]; if (n) return n; return /(내|나의|제)\s*(거|것|꺼|프로젝트|담당)/.test(q) ? (person('') || {}).name || '' : ''; }
     window._qaPartBlank = async function (q) {
         var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g || !g.srcs) return null; var ns = await projNames(q, d.V), K = matKind(q), C = window.MATERIAL_FIXED_CATEGORIES || [];
         if (ns.length) return ns.slice(0, 4).map(function (n) { var s = g.srcs.filter(function (x) { return bare(x.file) === n; })[0], td = s && ((s.open ? window.tabData : s.td) || {}), P9 = (td && td.projectModels) || []; return '🕳 **' + n + '** 주요자재에서 비어 있는 구분' + (P9.length ? '\n' + P9.map(function (m) { var has = C.filter(function (c) { return (m.materials || []).some(function (x) { return String(x.category || '').trim() === c && matOk(x); }); }), no = C.filter(function (c) { return has.indexOf(c) < 0 && c !== 'ETC'; }); return '- **' + (m.unitId || m['KTK모델명'] || '모델') + '**: ' + (has.length ? '빈 것 ' + no.length + '개 — ' + (no.join(', ') || '없음') + ' · 적힌 것 ' + has.join(', ') : '**하나도 안 적혀 있습니다** (' + no.length + '개 구분 모두)'); }).join('\n') : '\n- 모델 카드가 없습니다'); }).join('\n\n') + '\n\n그 제품에 원래 없는 부품(예: 터치 없는 모델의 터치)도 빈 것으로 나옵니다.' + T0;
-        if (!K) return null; var A = [], Z = 0; g.srcs.forEach(function (s) { var n = bare(s.file); if (matUse(s, K).length) { Z++; return; } var v = d.V.filter(function (x) { return x.name === n; })[0] || {}; A.push({ n: n, pm: v.pm || '-', nx: v.name ? nextTx(v) : '-', dl: v.dleft == null ? 1e9 : v.dleft, any: ((((s.open ? window.tabData : s.td) || {}).projectModels) || []).some(function (m) { return (m.materials || []).some(matOk); }) }); }); A.sort(function (a, b) { return b.any - a.any || a.dl - b.dl; }); var only = A.filter(function (x) { return x.any; });
-        return '🕳 **' + jo(K[0], '이', '가') + ' 안 적힌 프로젝트 ' + A.length + '개** — 진행 중 ' + g.srcs.length + '개 중 (적힌 것 ' + Z + '개)\n- 다른 주요자재는 적었는데 ' + K[0] + '만 빠진 곳 **' + only.length + '개**, 주요자재가 통째로 빈 곳 ' + (A.length - only.length) + '개\n\n| 프로젝트 | 지금·다음 단계 | PM | 다른 자재 |\n|---|---|---|---|\n' + A.slice(0, 30).map(function (x) { return '| ' + [x.n, x.nx, x.pm, x.any ? '적혀 있음' : '없음'].map(cell).join(' | ') + ' |'; }).join('\n') + (A.length > 30 ? '\n\n외 ' + (A.length - 30) + '개' : '') + '\n\n앱에 안 적힌 것이지, 실제로 안 정해졌는지는 알 수 없습니다. 원래 ' + jo(K[0], '이', '가') + ' 없는 제품일 수도 있습니다.' + T0;
+        if (!K) return null; var A = [], Z = 0; g.srcs.forEach(function (s) { var n = bare(s.file); if (matUse(s, K).length) { Z++; return; } var v = d.V.filter(function (x) { return x.name === n; })[0] || {}; A.push({ n: n, pm: v.pm || '-', nx: v.name ? nextTx(v) : '-', dl: v.dleft == null ? 1e9 : v.dleft, any: ((((s.open ? window.tabData : s.td) || {}).projectModels) || []).some(function (m) { return (m.materials || []).some(matOk); }) }); }); var own6 = pmIn(q), z6 = own6 ? ' (' + own6 + ' PM 것만)' : ''; if (own6) A = A.filter(function (x) { return x.pm === own6; }); A.sort(function (a, b) { return b.any - a.any || a.dl - b.dl; }); var only = A.filter(function (x) { return x.any; });
+        return '🕳 **' + jo(K[0], '이', '가') + ' 안 적힌 프로젝트 ' + A.length + '개**' + z6 + ' — 진행 중 ' + g.srcs.length + '개 중 (적힌 것 ' + Z + '개)\n- 다른 주요자재는 적었는데 ' + K[0] + '만 빠진 곳 **' + only.length + '개**, 주요자재가 통째로 빈 곳 ' + (A.length - only.length) + '개\n\n| 프로젝트 | 지금·다음 단계 | PM | 다른 자재 |\n|---|---|---|---|\n' + A.slice(0, 30).map(function (x) { return '| ' + [x.n, x.nx, x.pm, x.any ? '적혀 있음' : '없음'].map(cell).join(' | ') + ' |'; }).join('\n') + (A.length > 30 ? '\n\n외 ' + (A.length - 30) + '개' : '') + '\n\n앱에 안 적힌 것이지, 실제로 안 정해졌는지는 알 수 없습니다. 원래 ' + jo(K[0], '이', '가') + ' 없는 제품일 수도 있습니다.' + T0;
     };
     // 🕳 고객 사양에서 그 항목(휘도·해상도…)이 빈 프로젝트
     window._qaSpecBlank = async function (q) {
         var f = specField(q), d = await views(), g = f && await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var L = await specVals('모든 프로젝트 업무', null, f), H = {}, A = [], whole = 0; L.forEach(function (x) { (H[x.n] = H[x.n] || {})[x.u] = 1; });
-        g.srcs.forEach(function (s) { var n = bare(s.file), td = (s.open ? window.tabData : s.td) || {}, U = td.briefSpecByUnit || { '': td.briefSpec || [] }, us = Object.keys(U).filter(function (u) { return (U[u] || []).filter(function (r) { var x = String((r || {}).modelA || '').replace(/<[^>]+>/g, ' ').trim(); return x && x !== '-' && !/^ESD/i.test(String(r.sub || r.type || '')); }).length > 2; }); if (!us.length) { whole++; return; } var no = us.filter(function (u) { return !(H[n] || {})[u]; }), v = d.V.filter(function (x) { return x.name === n; })[0] || {}; if (no.length) A.push([n, no.map(function (u) { return u || '-'; }).join(', '), v.name ? nextTx(v) : '-', v.pm || '-']); });
+        g.srcs.forEach(function (s) { var n = bare(s.file), td = (s.open ? window.tabData : s.td) || {}, U = td.briefSpecByUnit || { '': td.briefSpec || [] }, us = Object.keys(U).filter(function (u) { return (U[u] || []).filter(function (r) { var x = String((r || {}).modelA || '').replace(/<[^>]+>/g, ' ').trim(); return x && x !== '-' && !/^ESD/i.test(String(r.sub || r.type || '')); }).length > 2; }); if (!us.length) { whole++; return; } var no = us.filter(function (u) { return !(H[n] || {})[u]; }), v = d.V.filter(function (x) { return x.name === n; })[0] || {}; if (no.length && (!pmIn(q) || v.pm === pmIn(q))) A.push([n, no.map(function (u) { return u || '-'; }).join(', '), v.name ? nextTx(v) : '-', v.pm || '-']); });
         return '🕳 **고객 사양은 적었는데 ' + jo(f.n, '이', '가') + ' 빈 프로젝트 ' + A.length + '개**' + (A.length ? '\n\n| 프로젝트 | 빈 모델 | 지금·다음 단계 | PM |\n|---|---|---|---|\n' + A.map(function (x) { return '| ' + x.map(cell).join(' | ') + ' |'; }).join('\n') : '') + '\n\n- ' + jo(f.n, '을', '를') + ' 적은 프로젝트 ' + Object.keys(H).length + '개\n- 고객 사양이 통째로 빈 프로젝트 ' + whole + '개 (보려면 "고객 사양 비어 있는 프로젝트")' + T0;
     };
     // 📔 일일 노트를 많이(적게) 쓴 사람 — 파일이 있는 날만 센다
@@ -2994,8 +2997,8 @@
         var ct = function (b) { b = b || {}; var f = Object.keys(b.fields || {}).filter(function (k) { return String(b.fields[k] == null ? '' : b.fields[k]).trim(); }).length, a = 0; Object.keys(b.att || {}).forEach(function (k) { a += Array.isArray(b.att[k]) ? b.att[k].length : 0; }); var L = (b.labelItems || []).filter(function (x) { return x && Object.keys(x).some(function (k) { return typeof x[k] === 'string' && x[k].trim() && !/^(id|key)$/.test(k); }); }); return { f: f, a: a, l: L }; };
         var of = function (s) { var D = ((s.open ? window.tabData : s.td) || {}).documents || {}, R = []; Object.keys(D).forEach(function (k) { var m = /^([a-z\-]+)(?:@([^#]+))?(?:#(.*))?$/.exec(k); if (!m || m[1] !== K[0]) return; var rv = Object.keys(D[k].revisions || {}).filter(function (r) { return /^R\d+$/.test(r); }).sort(function (a, b) { return b.slice(1) - a.slice(1); }), use = rv.length ? rv.map(function (r) { return [r, ct(D[k].revisions[r])]; }).filter(function (x) { return x[1].f + x[1].a + (K[0] === 'label-spec' ? x[1].l.length : 0); })[0] : ['', ct(D[k])]; if (use && use[1].f + use[1].a + (K[0] === 'label-spec' ? use[1].l.length : 0)) R.push({ u: m[3] || '', r: m[2] || '', v: use[0], c: use[1] }); }); var any = R.some(function (x) { return x.u; }); return any ? R.filter(function (x) { return x.u; }) : R; };
         if (ns.length) return ns.slice(0, 4).map(function (n) { var s = g.srcs.filter(function (x) { return bare(x.file) === n; })[0], R = s ? of(s) : []; R.sort(function (a, b) { return a.r < b.r ? -1 : a.r > b.r ? 1 : a.u < b.u ? -1 : 1; }); return '📄 **' + n + ' — ' + lb + '**\n' + (R.length ? R.slice(0, 20).map(function (x) { return '- ' + [x.r, x.u, x.v].filter(Boolean).join(' · ') + ': 직접 적은 칸 ' + x.c.f + '개, 올린 파일 ' + x.c.a + '개' + (K[0] === 'label-spec' ? ', **라벨 ' + x.c.l.length + '장**' : ''); }).join('\n') : '- 아직 쓴 것이 없습니다'); }).join('\n\n') + '\n\n앱이 저절로 채우는 칸은 세지 않았습니다. 그래서 직접 적은 칸이 적어도 문서는 거의 차 있을 수 있습니다.' + T0;
-        var Y = [], N = []; g.srcs.forEach(function (s) { var n = bare(s.file), R = of(s), v = d.V.filter(function (x) { return x.name === n; })[0] || {}, o = { n: n, pm: v.pm || '-', nx: v.name ? nextTx(v) : '-', dl: v.dleft == null ? 1e9 : v.dleft, R: R }; (R.length ? Y : N).push(o); }); N.sort(function (a, b) { return a.dl - b.dl; }); var neg = /(안\s*(쓴|쓰|적|만든|올린)|미작성|없는|비어|아직)/.test(q), L = neg ? N : Y;
-        return '📄 **' + jo(lb, '을', '를') + (neg ? ' 아직 안 쓴' : ' 쓴') + ' 프로젝트 ' + L.length + '개** — 진행 중 ' + g.srcs.length + '개 중 (' + (neg ? '쓴 것 ' + Y.length : '안 쓴 것 ' + N.length) + '개)\n\n| 프로젝트 | ' + (neg ? '지금·다음 단계' : '쓴 모델') + ' | PM |\n|---|---|---|\n' + L.slice(0, 30).map(function (x) { return '| ' + [x.n, neg ? x.nx : x.R.map(function (r) { return [r.r, r.u || '공통', r.v].filter(Boolean).join(' '); }).slice(0, 4).join(', ') + (x.R.length > 4 ? ' 외 ' + (x.R.length - 4) : ''), x.pm].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 30 ? '\n\n외 ' + (L.length - 30) + '개' : '') + '\n\n이 앱의 문서 화면에 사람이 적거나 올린 것만 봤습니다. 다른 곳에서 만든 문서는 알 수 없습니다.' + T0;
+        var Y = [], N = []; g.srcs.forEach(function (s) { var n = bare(s.file), R = of(s), v = d.V.filter(function (x) { return x.name === n; })[0] || {}, o = { n: n, pm: v.pm || '-', nx: v.name ? nextTx(v) : '-', dl: v.dleft == null ? 1e9 : v.dleft, R: R }; if (pmIn(q) && o.pm !== pmIn(q)) return; (R.length ? Y : N).push(o); }); N.sort(function (a, b) { return a.dl - b.dl; }); var neg = /(안\s*(쓴|쓰|적|만든|올린)|미작성|없는|비어|아직)/.test(q), L = neg ? N : Y;
+        return '📄 **' + jo(lb, '을', '를') + (neg ? ' 아직 안 쓴' : ' 쓴') + ' 프로젝트 ' + L.length + '개**' + (pmIn(q) ? ' (' + pmIn(q) + ' PM 것만)' : '') + ' — 진행 중 ' + g.srcs.length + '개 중 (' + (neg ? '쓴 것 ' + Y.length : '안 쓴 것 ' + N.length) + '개)\n\n| 프로젝트 | ' + (neg ? '지금·다음 단계' : '쓴 모델') + ' | PM |\n|---|---|---|\n' + L.slice(0, 30).map(function (x) { return '| ' + [x.n, neg ? x.nx : x.R.map(function (r) { return [r.r, r.u || '공통', r.v].filter(Boolean).join(' '); }).slice(0, 4).join(', ') + (x.R.length > 4 ? ' 외 ' + (x.R.length - 4) : ''), x.pm].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 30 ? '\n\n외 ' + (L.length - 30) + '개' : '') + '\n\n이 앱의 문서 화면에 사람이 적거나 올린 것만 봤습니다. 다른 곳에서 만든 문서는 알 수 없습니다.' + T0;
     };
     // 🌙 시간대로 메일 — 어제 밤·오늘 아침·새벽
     window._qaMailTime = async function (q) {
@@ -3012,6 +3015,11 @@
     window._qaResOf = async function (q) {
         var d = await views(), ns = d ? await projNames(q, d.V) : [], n = ns[0] || bare(window.currentDriveFileName), g = await window._qaSourcesFor('모든 프로젝트 업무'), s = (g && g.srcs || []).filter(function (x) { return bare(x.file) === n; })[0]; if (!s) return null; var U = ((s.open ? window.tabData : s.td) || {}).resolutionSpecByUnit || {}, us = Object.keys(U).filter(function (u) { return Object.keys(U[u] || {}).length; }); if (!us.length) return '🖥 **' + n + '** 은 지원 해상도를 아직 고르지 않았습니다. 고객 사양 화면의 "지원 해상도" 에서 고를 수 있습니다.' + T0;
         return '🖥 **' + n + ' 지원 해상도**\n' + us.map(function (u) { var L = Object.keys(U[u]).map(function (k) { var m = /(\d{3,5})\s*[x×]\s*(\d{3,5})/i.exec(k) || [], hz = +((/@\s*(\d+)/.exec(k) || [])[1] || 0); return { l: U[u][k].label || k, a: (+m[1] || 0) * (+m[2] || 0), hz: hz, p: Object.keys(U[u][k].ports || {}) }; }).sort(function (a, b) { return b.a - a.a || b.hz - a.hz; }); return '\n**' + (u || '공통') + '** ' + L.length + '개 — 가장 높은 것 **' + L[0].l + '** (' + (L[0].p.join('·') || '포트 안 고름') + ')\n- 전부: ' + L.map(function (x) { return x.l; }).slice(0, 14).join(' · ') + (L.length > 14 ? ' 외 ' + (L.length - 14) : ''); }).join('\n') + T0;
+    };
+    // ✅ 앞 답에 나온 메일·업무의 '할 일' 만
+    window._qaPrevTodos = async function () {
+        var a = lastAnswer(), T9 = [], cur = '', n = 0; if (!a) return null; String(a.text || '').split('\n').forEach(function (l) { var b = /\*\*([^*]{3,})\*\*/.exec(l), m = /할\s*일:\s*(.+)$/.exec(l); if (/^\s*(?:[-*•]|\d{1,2}[.)])\s/.test(l) && !/^\s{2,}/.test(l)) { n++; cur = b ? b[1] : l.replace(/^\s*(?:[-*•]|\d{1,2}[.)])\s*/, '').split(' — ')[0]; } if (m && m[1].trim()) T9.push({ t: cut(cur.replace(/할\s*일:.*$/, ''), 60), d: m[1].trim() }); }); if (!T9.length) return null;
+        return '✅ **앞 답 ' + n + '건의 할 일만** — 할 일이 적힌 것 ' + T9.length + '건\n' + T9.map(function (x, i) { return (i + 1) + '. ' + x.d + (x.t ? '\n   - ' + x.t : ''); }).join('\n') + T0;
     };
     // 🕳 고객 사양·BOM·재료비가 빈 프로젝트
     window._qaEmptyDocs = async function (q) {
@@ -3769,6 +3777,7 @@
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (!/#G|[A-Z]{3,}-\d/.test(q)) {
             var iss9 = /이슈|jira|지라/i.test(q);
+            if (/^\s*(그|이|위|앞)\s*(메일|업무|것|거|답|목록)?(들)?/.test(q) && /할\s*일(들)?\s*만|할\s*일(만|을|들)?\s*(모아|뽑아|추려)/.test(q) && /할\s*일:/.test(String((lastAnswer() || {}).text || ''))) return '_qaPrevTodos';
             if (docWord(q) && !iss9 && !/메일|결재|ECO|기안|보냈|첨부|써\s*줘|작성해|만들어\s*줘|열어|#G|일정|언제|\d{1,2}\s*월/.test(q) && /(안\s*(쓴|쓰|적|만든|올린)|쓴|썼|작성|어디까지|얼마나|몇\s*(장|개)|없는|비어|아직|상태|진행)/.test(q)) return '_qaDocState';
             if (/라벨/.test(q) && /몇\s*(장|개|종)/.test(q) && !/샘플\s*라벨|메일|#G/.test(q)) return '_qaDocState';
             if (/메일/.test(q) && /(밤|새벽|아침|저녁|오전|오후|퇴근\s*(후|하고|이후))/.test(q) && /(온|왔|들어온|받은|도착)/.test(q) && !/써\s*줘|답장|초안|#G|알람|알림/.test(q)) return '_qaMailTime';
@@ -4077,7 +4086,16 @@
     ];
     var CTX = null, CTXN = null;
     function projStr(q) { var W = String(q).split(/\s+/), o = [], on = false; W.forEach(function (w) { var b = w.replace(/(에서|으로|이랑|하고|은|는|이|가|을|를|의|에|도|랑)$/, '').replace(/[?？,]/g, ''); if (/[A-Za-z]{2,}/.test(b) && (projIn(b) || custIn(b)) && !/^(JIRA|BOM|SAP|PM|E3|DVR|PP|MP|PO|FW|HW)$/i.test(b)) { o.push(w); on = true; } else if (on && (/^\d{1,2}(\.\d)?"?$/.test(b) || /^(FLAT|DB|MVD-?C?|BTN|iDeck|KGP-\d|PUB|DUAL|PROFILE)$/i.test(b))) o.push(w); else on = false; }); return { w: o, p: o.map(function (w) { return w.replace(/(에서|으로|이랑|하고|은|는|이|가|을|를|의|에|도|랑)$/, ''); }).join(' '), t: W.filter(function (w) { return o.indexOf(w) < 0; }).join(' ') }; }
+    // 🔁 "그럼 패널은?"·"그럼 TVD 는?"·"지난달은?" — 바로 앞 질문에서 같은 종류의 말만 바꿔 다시 묻는다. "그중에 BOE 거는?" 은 '것만' 으로
+    var LASTQ = null;
+    function swapSlot(s) {
+        var m = /^(?:(?:그럼|그러면|그리고|또)\s+)?(.{1,14}?)(?:은|는|도)?\s*(?:어때|요|알려줘|보여줘)?\s*[?？]*$/.exec(s), x = m && m[1].trim(); if (!x || !LASTQ || Date.now() - LASTQ.at > 12e5 || !(/^(그럼|그러면|그리고|또)\s/.test(s) || /(은|는)\s*[?？]*$/.test(s))) return null;
+        var sl = [[/(?:MVD|TVD|TPR|PTD|BTN)(?![A-Z])/i], [/(?:이번|지난|저번|다다음|다음)\s*(?:주|달)|오늘|어제|내일/]]; [window.QA_MAT_KINDS, window.QA_BOM_KINDS, window.QA_DOC_WORDS].forEach(function (L) { sl.push((L || []).map(function (k) { return k[1]; })); }); sl.push((window.QA_SPEC_FIELDS || []).map(function (f) { return f.ask; }));
+        for (var i = 0; i < sl.length; i++) { var b = sl[i].filter(function (r) { var h = r.exec(x); return h && x.replace(h[0], '').trim().length <= 2; })[0], a = b && sl[i].filter(function (r) { return r.test(LASTQ.q); })[0]; if (!a || !b) continue; var o = a.exec(LASTQ.q)[0]; if (o.toLowerCase() === x.toLowerCase()) return null; return LASTQ.q.replace(o.trim(), x); } return null;
+    }
+    function onlyRef(s) { var m = /^(?:그\s*중(?:에서|에)?|거기(?:서|에서)?|이\s*중(?:에서|에)?|위에서)\s*(.{1,16}?)\s*(?:거|것|건|꺼)(?:는|은|만)\s*(?:보여줘|알려줘|줘)?\s*[?？]*$/.exec(s); return m && !/(제일|가장|급한|중요|먼저|왜|누구|언제|할\s*일|많은|적은|큰|작은|오래|최근|늦은|빠른|끝난|열린|닫힌|안\s)/.test(m[1]) ? '그 중에 ' + m[1] + ' 것만' : null; }
     window._qaCtxFill = function (q) {
+        var s0 = String(q || '').trim(), z0 = onlyRef(s0) || swapSlot(s0); if (z0) return z0;
         var s = String(q || '').trim(), m; if (!s || s.length > 24 || /#G\d|\d{6}|[A-Z]{3,}-\d/.test(s)) return s; if (CTX && Date.now() - CTX.at > 12e5) CTX = null; if (CTXN && Date.now() - CTXN.at > 12e5) CTXN = null;
         s = s.replace(/^(그럼|그러면|그리고|또)\s+/, ''); m = /^(.{1,18}?)(은|는)(?:\s+(.{0,10}))?\s*[?？]*$/.exec(s); if (!m) return String(q); var x = m[1].replace(/^(그|거기|그\s*프로젝트)\s*/, '').trim(), tail = (m[3] || '').replace(/[?？]/g, '').trim();
         if (CTXN && !tail && namesIn(x).length === 1 && x.replace(namesIn(x)[0], '').replace(/\s*(님|책임|선임|매니저)?\s*/, '') === '') return CTXN.q.split(CTXN.n).join(namesIn(x)[0]);
@@ -4086,7 +4104,8 @@
         var h = window.QA_SHORT.filter(function (k) { var r = k[0].exec(x); return r && r[0].length === x.length; })[0]; return h ? CTX.p + ' ' + h[1] : String(q);
     };
     window._qaCtxNote = function (q) {
-        var s = String(q || '').trim(), n = namesIn(s); if (n.length === 1 && s.length > n[0].length + 4) CTXN = { n: n[0], q: s, at: Date.now() }; else if (!n.length && s.length >= 8) CTXN = null;
+        var sQ = String(q || '').trim(); if (sQ.length >= 8 && !/^\s*(그\s*중|그|이|거기|위|앞)/.test(sQ)) LASTQ = { q: sQ, at: Date.now() };
+        var s = sQ, n = namesIn(s); if (n.length === 1 && s.length > n[0].length + 4) CTXN = { n: n[0], q: s, at: Date.now() }; else if (!n.length && s.length >= 8) CTXN = null;
         var ps = projStr(s); if (ps.p) CTX = { p: ps.p, t: ps.t.replace(/^(에|의|은|는)\s+/, ''), at: Date.now() }; else if (s.length >= 8 && !/^\s*(그|이|거기|위|앞|첫|두|세|\d)/.test(s)) CTX = null; return CTX;
     };
     // 📊 "이거 엑셀로 줘" — 앞 답의 표를 그대로
