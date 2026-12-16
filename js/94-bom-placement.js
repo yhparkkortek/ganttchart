@@ -1394,6 +1394,16 @@
                 if (m && (!f.size || !+m[1] || +m[1] === +f.size)) return t0.slice(m[0].length);
             }
         } catch (e) { /* 저장본 없음 — 변환 */ }
+        // 🔓 [2026-12-17 사용자 요청] 앱이 이진 파일을 바로 읽는다(js/133 — PADS·라이선스·백엔드 변환 불필요). 모르는 형식이거나 검산에 걸리면 아래 PADS 변환으로
+        if (window._padsBinToAscii && localStorage.getItem('gantt_pads_bin_off') !== '1') {
+            try {
+                var rb = await fetch(fileUrl(f) + '&_cb=' + Date.now(), { cache: 'no-store' });
+                if (rb.ok) return window._padsBinToAscii(new Uint8Array(await rb.arrayBuffer()));
+            } catch (e1) {
+                console.warn('[PADS 직접 읽기] PADS 변환으로 넘어갑니다:', e1.message);
+                if (window._issueLog) try { window._issueLog({ domain: 'pcb', kind: 'pads_bin_fail', route: 'pads-bin', result: { ok: false, errorRaw: (e1.code || '') + ' ' + e1.message } }); } catch (e3) { /* 기록 실패는 무시 */ }
+            }
+        }
         var r = await fetch(fileUrl(f).replace('/doc/get?', '/doc/pads-asc?'));
         if (!r.ok) {
             var j = null; try { j = await r.json(); } catch (e2) { /* 본문 없음 */ }
@@ -2536,7 +2546,7 @@
             var fail = _fail[k] || _fail[k + '#' + p];
             return '<div style="flex:1; display:flex; align-items:center; justify-content:center; color:' + (fail ? '#c92a2a' : '#999') + '; font-size:12.5px; padding:20px; text-align:center;">'
                 + _esc(fail ? '⚠️ ' + _t('미리보기를 못 만들었습니다: ', 'Preview failed: ') + fail
-                    : (sh.kind === 'office' ? _t('오피스 문서를 PDF 로 바꾸는 중… (처음 한 번은 10~20초)', 'Converting the Office file…') : isPadsBin(sh.file) ? _t('PADS 원본을 여는 중… (처음 한 번만 약 30초 — PADS 가 잠깐 뜰 수 있습니다. 다음부터는 바로 열립니다)', 'Converting the PADS file… (about 30 s, first time only)') : _t('미리보기 준비 중…', 'Preparing preview…')))
+                    : (sh.kind === 'office' ? _t('오피스 문서를 PDF 로 바꾸는 중… (처음 한 번은 10~20초)', 'Converting the Office file…') : isPadsBin(sh.file) ? _t('PADS 원본을 여는 중…', 'Opening the PADS file…') : _t('미리보기 준비 중…', 'Preparing preview…')))
                 + (fail && (sh.kind === 'pcb' || sh.kind === 'dwg') ? '<div style="margin-left:10px; white-space:nowrap;"><button data-bp-act="cad-retry" style="' + BTN() + '">↻ ' + _esc(_t('다시 시도', 'Retry')) + '</button> <button data-bp-act="open" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '</button></div>' : '') + '</div>';
         }
         var codes = {}; level1().forEach(function (it) { codes[it.code] = it; });

@@ -518,7 +518,7 @@
         var num = Number;
         // *VIA* 패드 지름
         var viaSize = {};
-        (function () { var rr = range('VIA'); for (var q = 0; q < rr.length; q++) { var t = lines[rr[q]].trim(), mm = /^(\S+)\s+(\d+)\s+(\d+)\s*$/.exec(t); if (mm && isNaN(+mm[1])) { var lv = /^-?\d+\s+(\d+)/.exec((lines[rr[q] + 1] || '').trim()); if (lv) viaSize[mm[1].toUpperCase()] = +lv[1] * u; } } })();
+        (function () { var rr = range('VIA'); for (var q = 0; q < rr.length; q++) { var t = lines[rr[q]].trim(), mm = /^(\S+)\s+([\d.]+)\s+(\d+)(?:\s+\d+\s+\d+)?\s*$/.exec(t); if (mm && isNaN(+mm[1])) { var lv = /^-?\d+\s+([\d.]+)/.exec((lines[rr[q] + 1] || '').trim()); if (lv) viaSize[mm[1].toUpperCase()] = +lv[1] * u; } } })();
         var viaD = function (name, w) { return viaSize[String(name || '').toUpperCase()] || Math.max(w * 2, 0.5); };
         // 조각(piece) 읽기 — 머리 줄 다음 corners 줄
         var readPiece = function (k) {
@@ -571,7 +571,7 @@
                 var k = rr[q], tp = lines[k].trim().split(/\s+/);
                 if (tp.length >= 6 && !isNaN(+tp[0]) && !isNaN(+tp[1]) && k + 1 < lines.length) {
                     var tj = k + 1;
-                    if (/^\S+\s*<[^>]*>\s*$/.test(lines[tj].trim()) && tj + 1 < lines.length) tj++;   // 새 판: 글꼴 줄 다음이 글자
+                    if (/^\S+\s*<[^>]*>\s*$|^(Regular|Bold|Italic|Underline)\b.*,H=\d+,D=\d+\s/.test(lines[tj].trim()) && tj + 1 < lines.length) tj++;   // 새 판: 글꼴 줄 다음이 글자
                     var tx = +tp[0] * u, ty = +tp[1] * u, th = Math.max((+tp[4] || 50) * u, 0.3);
                     L('text', '글자', 'Text').prims.push({ t: 'text', x: tx, y: ty, h: th, txt: lines[tj].trim() }); ext(tx, ty, th);
                     while (q < rr.length && rr[q] <= tj) q++;
@@ -607,7 +607,12 @@
         })();
         // *PARTTYPE* — 부품 형식 → 데칼(대체 데칼은 ':' 로)
         var ptypes = {};
-        each('PARTTYPE', function (k) { var m = /^(\S+)\s+(\S+)\s+(?:[IMUN]\s+)?[A-Z]{3}\s+\d+\s+\d+\s+\d+\s+\d+/.exec(lines[k].trim()) || /^(\S+)\s+(\S+)\s+[IMUN]\s+\S+\s+\d+\s+\d+\s+\d+\s+\d+/.exec(lines[k].trim()); if (m) ptypes[m[1]] = m[2].split(':'); });
+        var pnames = {};
+        each('PARTTYPE', function (k) { var m = /^(\S+)\s+(\S+)\s+(?:[IMUN]\s+)?[A-Z]{3}\s+\d+\s+\d+\s+\d+\s+\d+/.exec(lines[k].trim()) || /^(\S+)\s+(\S+)\s+[IMUN]\s+\S+\s+\d+\s+\d+\s+\d+\s+\d+/.exec(lines[k].trim()); if (m) { ptypes[m[1]] = m[2].split(':');
+            // 핀 이름(+ − · A C · BGA 의 A1 …)은 데칼이 아니라 여기 있다 — "게이트 0 신호핀 0 이름 N" 인 형식만 이름 줄이 바로 온다
+            var pq = /\s(\d+)\s+(\d+)\s+(\d+)\s+\d+(?:\s+[YN])?\s*$/.exec(lines[k].trim());
+            if (pq && pq[1] === '0' && pq[2] === '0' && +pq[3] > 0) { var pl0 = []; for (var z = k + 1; z < lines.length && pl0.length < +pq[3]; z++) { var tz = lines[z].trim(); if (!tz || tz[0] === '*') break; pl0 = pl0.concat(tz.split(/\s+/)); } if (pl0.length === +pq[3]) pnames[m[1]] = pl0; }
+        } });
         // *ROUTE* — 넷별 핀쌍(핀 → 넷) · 배선 · 비아
         var pinNet = {}, nets = {};
         (function () {
@@ -720,7 +725,7 @@
             dc.pieces.forEach(function (pc) { pieceToPrims(pc, xf, pc.w * du, { ref: ref }).forEach(function (o) { ol.prims.push(o); }); });
             var pl = L('pd' + side, mir ? '패드 아랫면' : '패드 윗면', mir ? 'Pads bottom' : 'Pads top');
             dc.terms.forEach(function (tm, ti) {
-                var pno = String(ti + 1), pin = tm[2] || pno, net = pinNet[ref + '.' + pin] || '';
+                var pno = String(ti + 1), tn = pnames[p.type], pin = tn && tn.length === dc.terms.length ? tn[ti] : tm[2] || pno, net = pinNet[ref + '.' + pin] || '';
                 var c = xf(tm[0], tm[1]);
                 p.pins[pin] = { x: c[0], y: c[1], net: net };
                 var st = dc.stacks[pno] || dc.stacks['0'] || [];
@@ -728,7 +733,7 @@
                 if (!top) { pl.prims.push({ t: 'flash', x: c[0], y: c[1], a: { t: 'C', p: [0.5] }, net: net, ref: ref, pin: pin }); return; }
                 var sz = (+top[1] || 0) * du, shp = top[2] || 'R';
                 // 📏 구멍 지름 — 모양마다 자리가 다르다(실측): R 지름 [구멍] · S 지름 [모서리] [구멍] · OF 각도 길이 밀림 [구멍] · RF 각도 길이 밀림 모서리 [구멍]. 끝의 N = 도금 안 함
-                var dr = (+top[{ R: 3, S: 4, OF: 6, RF: 7 }[shp] || 3] || 0) * du; if (dr > 0) holes.push({ x: c[0], y: c[1], d: dr, np: top[top.length - 1] === 'N', ref: ref });
+                var dr = (+top[{ R: 3, S: 4, A: 4, OF: 6, RF: 7 }[shp] || 3] || 0) * du; if (dr > 0) holes.push({ x: c[0], y: c[1], d: dr, np: top[top.length - 1] === 'N', ref: ref });
                 if (!sz) return; var pin0 = p.pins[pin], box = function (q) { var xs = q.map(function (v) { return v[0]; }), ys = q.map(function (v) { return v[1]; }), a0 = Math.min.apply(0, xs), a1 = Math.max.apply(0, xs), b0 = Math.min.apply(0, ys), b1 = Math.max.apply(0, ys); pin0.b = [(a0 + a1) / 2, (b0 + b1) / 2, a1 - a0, b1 - b0]; };   // b = 패드 크기(3D 맞춤 js/131)
                 box([[c[0] - sz / 2, c[1] - sz / 2], [c[0] + sz / 2, c[1] + sz / 2]]);
                 if (shp === 'OF' || shp === 'RF') {
