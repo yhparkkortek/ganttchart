@@ -3337,7 +3337,7 @@
     window._qaAngry = async function (q) {
         var RX = /불만|클레임|컴플레인|항의|실망|강하게\s*요구|유감|재차\s*(요청|독촉)|독촉|심각한|unaccept|disappoint|frustrat|escalat|complain|concerned about|not\s*acceptable|serious(ly)?\s*(issue|concern)|asap|urgent/i, d = await views(), ns = d ? await projNames(q, d.V) : [];
         var L = await mailsOf('angry', ns.length ? ns : null, 60, function (o) { if (!/@/.test(o.se) || /kortek|no-?reply|jira/i.test(o.se)) return false; var m = RX.exec(o.n + ' ' + o.c) || RX.exec(String(o.body).slice(0, 700)); return m ? m[0] : false; });
-        return '😠 **고객·외부가 불만이나 재촉을 적은 메일** — 최근 60일 ' + L.length + '건' + (ns.length ? ' (' + ns.join(', ') + ')' : '') + (L.length ? '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, '"' + r.k + '" · ' + cut(r.se.replace(/\s*<.*$/, '').replace(/"/g, ''), 30) + ' — ' + r.c); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '\n\n그런 말이 든 메일을 찾지 못했습니다.') + '\n\n불만·재촉에 흔한 낱말로 찾은 것이라 말투까지 판단한 것은 아닙니다. "urgent" 는 그냥 급한 요청일 수도 있습니다.' + T0;
+        return '😠 **고객·외부가 불만이나 재촉을 적은 메일** — 최근 60일 ' + L.length + '건' + (ns.length ? ' (' + ns.join(', ') + ')' : '') + (L.length && !ns.length ? (function () { var c = {}; L.forEach(function (r) { c[r.ps[0]] = (c[r.ps[0]] || 0) + 1; }); return '\n- 많은 순: ' + Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }).slice(0, 6).map(function (k) { return k + ' ' + c[k]; }).join(' · '); })() : '') + (L.length ? '\n\n' + L.slice(0, 12).map(function (r) { return mline(r, '"' + r.k + '" · ' + cut(r.se.replace(/\s*<.*$/, '').replace(/"/g, ''), 30) + ' — ' + r.c); }).join('\n') + (L.length > 12 ? '\n- 외 ' + (L.length - 12) + '건' : '') : '\n\n그런 말이 든 메일을 찾지 못했습니다.') + '\n\n불만·재촉에 흔한 낱말로 찾은 것이라 말투까지 판단한 것은 아닙니다. "urgent" 는 그냥 급한 요청일 수도 있습니다.' + T0;
     };
     // 🚢 출하·선적 수량 — 글에 적힌 'N대/SET/pcs' 를 그대로
     window._qaShipQty = async function (q) {
@@ -3781,6 +3781,7 @@
         if (projIn(q) && /(어떤|무슨)\s*(프로젝트|모델|제품|과제)|뭐\s*하는\s*(프로젝트|과제)|프로젝트\s*(소개|설명)/.test(q) && q.length < 45 && !/#G|같은|비슷|쓰는/.test(q)) return '_qaProjIntro';
         if (/대체\s*(패널|판넬)/.test(q) && /후보|뭐|있어|어떤|검토/.test(q) && !/써\s*줘|#G|\d{6}/.test(q)) return '_qaTopicAll';
         if (projIn(q) && q.length < 45 && /(됐|했|나왔|끝났|왔|갔|보냈|받았|정해졌|결정됐|도착했|들어왔)(어|나|니|는지|습니까|나요|어요)?\s*\??\s*$/.test(q.trim()) && !/#G|[A-Z]{3,}-\d|\d{6}|sap|결재|재고|구매\s*오더|[가-힣]\s*누가/i.test(q) && askWords(q).length) return '_qaProjAsk';
+        if (/^\s*(이거|이\s*표|위\s*표|그\s*표|방금\s*(거|표)|그거|앞\s*표)?\s*(를|을)?\s*엑셀\s*(파일)?(로|으로)?\s*(줘|저장|뽑아|받|만들|정리|내려|변환)/.test(q) && !/BOM/i.test(q) && /\n\s*\|/.test(String((lastAnswer() || {}).text || ''))) return '_qaAnswerXlsx';
         if (projIn(q) && /\bPM\b/i.test(q) && /(누구|누가)/.test(q) && q.length < 40 && !/#G|메일|이슈/.test(q)) return '_qaPmWho';
         if (projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /언제/.test(q) && q.length < 34 && !/#G|메일|샘플|자재|왜|출고|\d{6}/.test(q)) return '_qaStageLeft';
         if (projIn(q) && /\s일정\s*(알려\s*줘|보여\s*줘|뭐야|어때)?\s*[?？]?$/.test(q) && q.length < 40 && !/(샘플|금형|납기|입고|출고|인증|시험|자재|발주|결재|회의|출장|양산|주차|이번|다음|내)\S*\s+일정/.test(q) && !/#G|메일/.test(q)) return '_qaProjSched';
@@ -3796,6 +3797,31 @@
     window._qaProjSched = async function (q) {
         var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var t = t00(), A = await mailsOf('psched', ns, 30, function (o) { return /일정|납기|출고|입고|양산|샘플/.test(o.n) ? 1 : 0; });
         return ns.slice(0, 3).map(function (n) { var v = d.V.filter(function (x) { return x.name === n; })[0] || {}, M = (v.ms || []).slice().sort(function (a, b) { return a.at - b.at; }), now = M.filter(function (m) { return m.at <= t && m.end >= t; }), nx = M.filter(function (m) { return m.at > t; }).slice(0, 8), L = A.filter(function (r) { return r.ps.indexOf(n) >= 0; }), row = function (m, s) { return '| ' + [s, m.name, ymd(m.at + 36e5), ymd(m.end + 36e5)].map(cell).join(' | ') + ' |'; }; return '🗓 **' + n + ' 일정** — PM ' + (v.pm || '-') + (now.length + nx.length ? '\n\n| | 단계 | 시작 | 끝 |\n|---|---|---|---|\n' + now.map(function (m) { return row(m, '진행 중'); }).concat(nx.map(function (m) { return row(m, Math.round((m.at - t) / DAY) + '일 뒤'); })).join('\n') : '\n\n간트에 앞으로 남은 단계가 없습니다.') + (L.length ? '\n\n**일정 이야기가 있는 최근 메일**\n' + L.slice(0, 4).map(function (r) { return mline(r, r.c); }).join('\n') : ''); }).join('\n\n---\n\n') + (ns.length > 3 ? '\n\n외 ' + (ns.length - 3) + '개: ' + ns.slice(3).join(', ') : '') + '\n\n간트 날짜는 계획입니다. 메일에 다른 날짜가 있으면 메일 쪽이 더 정확할 수 있습니다.' + T0;
+    };
+    // 🔗 [2026-12-16 실측] "지트로 아이코닉 어디까지 왔지" 다음의 "담당자는?"·"패널은 뭐 써?" 가 말없이 열린 STELLAR 로 답했다
+    //    → 방금 말한 프로젝트·묻던 말·사람을 잠깐 기억해 짧은 말을 온전한 질문으로 바꾼다. 낱말은 데이터, 20분 지나거나 다른 이야기를 하면 잊는다.
+    window.QA_SHORT = window.QA_SHORT || [
+        [/담당자?|PM|책임자/i, 'PM 누구야'], [/(열린\s*)?(이슈|JIRA|지라)/i, 'JIRA 열린 이슈 보여줘'], [/(최근\s*)?메일/, '최근 메일 보여줘'], [/패널|판넬/, '패널 뭐야'], [/A\/?D\s*(보드|BD)|보드/i, 'AD 보드 뭐 써'], [/컨버터/, '컨버터 뭐 써'], [/터치(\s*(컨트롤러|보드))?/, '터치 컨트롤러 뭐 써'],
+        [/일정|단계|스케줄/, '일정 알려줘'], [/양산(일|\s*일정)?|MP/i, '양산 언제야'], [/샘플/, '샘플 언제 나가'], [/막힌\s*(거|것|일|건)/, '막힌 일 뭐야'], [/재료비|원가/, '재료비 얼마야'], [/상태|현황|진행(\s*상황)?/, '지금 어디까지 왔어']
+    ];
+    var CTX = null, CTXN = null;
+    function projStr(q) { var W = String(q).split(/\s+/), o = [], on = false; W.forEach(function (w) { var b = w.replace(/(에서|으로|이랑|하고|은|는|이|가|을|를|의|에|도|랑)$/, '').replace(/[?？,]/g, ''); if (/[A-Za-z]{2,}/.test(b) && (projIn(b) || custIn(b)) && !/^(JIRA|BOM|SAP|PM|E3|DVR|PP|MP|PO|FW|HW)$/i.test(b)) { o.push(w); on = true; } else if (on && (/^\d{1,2}(\.\d)?"?$/.test(b) || /^(FLAT|DB|MVD-?C?|BTN|iDeck|KGP-\d|PUB|DUAL|PROFILE)$/i.test(b))) o.push(w); else on = false; }); return { w: o, p: o.map(function (w) { return w.replace(/(에서|으로|이랑|하고|은|는|이|가|을|를|의|에|도|랑)$/, ''); }).join(' '), t: W.filter(function (w) { return o.indexOf(w) < 0; }).join(' ') }; }
+    window._qaCtxFill = function (q) {
+        var s = String(q || '').trim(), m; if (!s || s.length > 24 || /#G\d|\d{6}|[A-Z]{3,}-\d/.test(s)) return s; if (CTX && Date.now() - CTX.at > 12e5) CTX = null; if (CTXN && Date.now() - CTXN.at > 12e5) CTXN = null;
+        s = s.replace(/^(그럼|그러면|그리고|또)\s+/, ''); m = /^(.{1,18}?)(은|는)(?:\s+(.{0,10}))?\s*[?？]*$/.exec(s); if (!m) return String(q); var x = m[1].replace(/^(그|거기|그\s*프로젝트)\s*/, '').trim(), tail = (m[3] || '').replace(/[?？]/g, '').trim();
+        if (CTXN && !tail && namesIn(x).length === 1 && x.replace(namesIn(x)[0], '').replace(/\s*(님|책임|선임|매니저)?\s*/, '') === '') return CTXN.q.split(CTXN.n).join(namesIn(x)[0]);
+        if (!CTX) return String(q); var ps = projStr(x); if (ps.p && !ps.t && !tail && CTX.t) return ps.p + ' ' + CTX.t;
+        if (ps.p || (tail && !/^(누구|뭐|무엇|언제|어디|얼마|몇|있|어때|어떻게|무슨)/.test(tail))) return String(q);
+        var h = window.QA_SHORT.filter(function (k) { var r = k[0].exec(x); return r && r[0].length === x.length; })[0]; return h ? CTX.p + ' ' + h[1] : String(q);
+    };
+    window._qaCtxNote = function (q) {
+        var s = String(q || '').trim(), n = namesIn(s); if (n.length === 1 && s.length > n[0].length + 4) CTXN = { n: n[0], q: s, at: Date.now() }; else if (!n.length && s.length >= 8) CTXN = null;
+        var ps = projStr(s); if (ps.p) CTX = { p: ps.p, t: ps.t.replace(/^(에|의|은|는)\s+/, ''), at: Date.now() }; else if (s.length >= 8 && !/^\s*(그|이|거기|위|앞|첫|두|세|\d)/.test(s)) CTX = null; return CTX;
+    };
+    // 📊 "이거 엑셀로 줘" — 앞 답의 표를 그대로
+    window._qaAnswerXlsx = async function () {
+        var t = String((lastAnswer() || {}).text || ''), S7 = [], cur = null; t.split('\n').forEach(function (l) { if (/^\s*\|.*\|\s*$/.test(l)) { if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) return; (cur = cur || []).push(l.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { c = c.replace(/\*\*/g, '').trim(); return /^-?\d{1,9}(\.\d+)?$/.test(c) ? +c : c; })); } else if (cur) { S7.push(cur); cur = null; } }); if (cur) S7.push(cur); if (!S7.length) return '📊 앞 답에 표가 없어 엑셀로 만들 것이 없습니다.'; if (window._tgqaRemote) return '📊 앞 답의 표 ' + S7.length + '개(' + (S7[0].length - 1) + '줄)를 엑셀로 만들 수 있지만, 파일은 PC 앱에서 물어봐야 저장됩니다.'; if (!window.XLSX) return null;
+        var wb = XLSX.utils.book_new(); S7.slice(0, 10).forEach(function (A, i) { var ws = XLSX.utils.aoa_to_sheet(A); ws['!cols'] = A[0].map(function (_, c) { return { wch: Math.min(60, Math.max.apply(null, A.map(function (r) { return String(r[c] == null ? '' : r[c]).replace(/[가-힣]/g, 'xx').length; })) + 2) }; }); XLSX.utils.book_append_sheet(wb, ws, '표' + (i + 1)); }); var fn = 'AI문답_' + ymd(Date.now()).replace(/-/g, '') + '_' + String(new Date().getHours() * 100 + new Date().getMinutes()).padStart(4, '0') + '.xlsx'; XLSX.writeFile(wb, fn); return '📊 앞 답의 표 ' + S7.length + '개를 **' + fn + '** 로 저장했습니다.';
     };
     // ✍️ [2026-12-16 실측] "스텔라 양산 언재야"·"셔플러4.3패널뭐야"·"kgi75 피엠 누구" — 한글 이름·오타·붙여 쓴 말은 만들어 둔 답을 하나도 못 썼다.
     //    질문을 먼저 다듬어 같은 길로 보낸다(낱말은 데이터, 답을 새로 만들지 않는다). 다듬은 글을 한 번 더 다듬어도 그대로여야 한다.
@@ -3815,8 +3841,9 @@
     };
     var o = window._qaFollowupResolve;
     if (typeof o === 'function' && !o._planner) {
-        var w = function (q) { var r = ''; var nq = String(q || '').trim(); try { nq = window._qaNorm(nq); } catch (e) { nq = String(q || '').trim(); }
+        var w = function (q) { var r = ''; var nq = String(q || '').trim(); try { nq = window._qaCtxFill(window._qaNorm(nq)); } catch (e) { nq = String(q || '').trim(); }
             if (nq && nq !== String(q || '').trim()) { var nx = w.call(this, nq); return nx ? (nx.q || nx.local || nx.detail ? nx : Object.assign({}, nx, { q: nq })) : { q: nq }; }
+            try { window._qaCtxNote(q); } catch (e) { /* 기억만 못 함 */ }
             try { r = route(String(q || '')); } catch (e) { r = ''; }
             // 답 글에 파일 이름이 안 적히는 일이 많아("POLED 21 프로젝트는 …") 질문이 말한 프로젝트를 기억해 둔다 — 꼬리 질문은 그대로 둔다
             try { if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(String(q || '')) && window._qaProjMentioned) window._qaProjMentioned(String(q || '')).then(function (m) { var E = (m && m.entries) || []; PREV = E.length === 1 ? bare(E[0].file_name) : ''; }, function () { PREV = ''; }); } catch (e) { PREV = ''; }
