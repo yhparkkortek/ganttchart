@@ -65,13 +65,14 @@
         return _fix;
     };
     // 하나를 고친다 — 쓰기 직전에 다시 읽어 남이 넣은 값을 안 지운다. 못 읽으면 안 쓴다
-    window._pcbDimsSave = async function (key, val, force, group) {   // group = 한 번에 되돌릴 묶음(같은 값끼리) · force = 3D 등록(js/124) — 그 밖은 등록된 3D 를 건드리지 않는다
+    window._pcbDimsSave = async function (key, val, force, group, refit) {   // group = 한 번에 되돌릴 묶음(같은 값끼리) · force = 3D 등록(js/124) — 그 밖은 등록된 3D 를 건드리지 않는다 · refit = 앱이 스스로 다시 맞춘 것(고치기 전 m3d) — 그 사이 남이 바꿨으면 안 쓰고, 되돌리면 다시 손대지 않게 표시를 남긴다
         if (!window.nasAppFile) throw new Error(_t('NAS 에 연결돼 있지 않습니다', 'NAS is not connected'));
         var j = await window.nasAppFile.get(D.store, { json: true });   // 없으면 null, 읽기 실패면 던진다
         var items = (j && j.items) || {};
         var has = !force && items[key] && items[key].m3d ? items[key] : null;
         if (has) val = Object.assign({}, val || {}, { m3d: has.m3d, prev: has.prev, src: 'm3d', l: has.l, w: has.w, h: has.h });
         var before = copy(items[key]);
+        if (refit) { if (!before || JSON.stringify(before.m3d) !== JSON.stringify(refit)) return false; before.m3d.fit = 'keep'; }
         if (val) items[key] = Object.assign({}, val, { by: window._appUserKey || window._nasAccount || '', at: new Date().toISOString() }); else delete items[key];
         await window.nasAppFile.put(D.store, { v: 1, savedAt: new Date().toISOString(), items: items });
         _fix = items; _fixAt = Date.now();

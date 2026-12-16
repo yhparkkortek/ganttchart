@@ -177,9 +177,9 @@
             var u = await window._dsPut(P.folder, new File([st.buf], f, { type: 'application/octet-stream' }), true); if (u && u.ok === false) throw new Error(u.error || 'NAS');
             try { await window._dsPut(P.folder, new File([await window._bp3dCodec.encode(st.model, size)], f + '.mesh.gz', { type: 'application/gzip' }), true); } catch (e3) { /* 저장본이 없으면 원본에서 다시 읽는다 */ }
         } else at = st.m3d.at;
-        var sz = fitOf(bboxOf(st.model), st.m3d.q).size, v = { l: r2(sz[0]), w: r2(sz[1]), h: r2(sz[2] + (st.m3d.off || [0, 0, 0])[2]), src: 'm3d', name: String(name || '').slice(0, 80), m3d: { file: f, orig: st.orig, size: size, at: at, q: st.m3d.q, off: st.m3d.off } };
+        var sz = fitOf(bboxOf(st.model), st.m3d.q).size, v = { l: r2(sz[0]), w: r2(sz[1]), h: r2(sz[2] + (st.m3d.off || [0, 0, 0])[2]), src: 'm3d', name: String(name || '').slice(0, 80), m3d: { file: f, orig: st.orig, size: size, at: at, q: st.m3d.q, off: st.m3d.off, fit: 1 } };   // fit = 지금 방식으로 맞췄거나 사람이 본 것 — 없는 것(옛 등록)만 _pcbM3dRefit 이 다시 맞춘다
         if (fx) { if (fx.m3d) v.prev = fx.prev || null; else v.prev = fx; ['doc', 'img', 'model'].forEach(function (k) { if (fx[k]) v[k] = fx[k]; }); }
-        await window._pcbDimsSave(key, v, true, st.group); models[key] = { at: at, model: st.model };
+        if (await window._pcbDimsSave(key, v, true, st.group, st.refit) === false) return null; models[key] = { at: at, model: st.model };
         return v;
     };
     var guessPose = function (model, p0) {   // 조립 자리를 모를 때 — 아는 치수와 가장 맞는 방향
@@ -187,6 +187,29 @@
         return { q: window._pcbM3dGuess(bboxOf(model), p0.dirLong === 'v' ? [p0.sizeW, p0.sizeL, want[2]] : want), off: (p0.off0 || [0, 0]).map(r2).concat([0]) };
     };
     window._pcbM3dSave = function (row, part, o) { var ps = o.pose || guessPose(o.model, part); return saveModel(row.key, row.p.desc || row.p.name, row.p.fix, { m3d: { q: ps.q, off: ps.off }, model: o.model, buf: o.buf, orig: o.orig, group: o.group }); };
+
+    /** 💡 이미 등록한 LED 를 파일을 다시 올리지 않고 새 방식(극·깎인 모서리·뒤집어 달기, js/131)으로 맞춘다 (2026-12-17 사용자 요청)
+     *  이 보드에서 확실할 때만 고친다. 건드리지 않는 것: 보드 조립 파일에서 떼어 온 것(설계자가 놓은 자리 — 이름에 ' ▸ '), 사람이 손으로 밀어 맞춘 것, 한 번 고쳤거나 되돌린 것(m3d.fit) */
+    window._pcbM3dRefit = async function (m) {
+        var out = { done: [], hand: [], ask: [] }; if (!window._pcbM3dAuto || !window._pcbDimsRows || !window._pcbIsLed) return out;
+        var R = window._pcbDimsRows(m).filter(function (r) { var d = r.p.fix && r.p.fix.m3d; return d && !d.fit && !/ ▸ /.test(d.orig || '') && models[r.key] && models[r.key].at === d.at && models[r.key].model && window._pcbIsLed(r.p); }), group = {};
+        var like = function (a, b) { return String(rotQ(a.q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })) === String(rotQ(b.q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })) && [0, 1, 2].every(function (i) { return Math.abs(((a.off || [])[i] || 0) - ((b.off || [])[i] || 0)) < 0.05; }); };
+        for (var i = 0; i < R.length; i++) {
+            var row = R[i], key = row.key, old = row.p.fix.m3d, model = models[key].model, r = window._pcbM3dAuto(m, row, model), re = false;
+            if (r && !r.sure && !model.reread && !/\.ig/i.test(old.file)) {   // 옛 저장본은 면 색이 없어 극 표시를 못 읽는다 — NAS 의 원본을 한 번 다시 읽는다
+                model.reread = true;
+                try { var s = await fetch(fileUrl(old.file) + '&_cb=' + encodeURIComponent(old.at)); if (s.ok) { var m2 = await window._bp3dParse(await s.arrayBuffer(), false); if (m2.meshes && m2.meshes.length) { m2.reread = true; var r2b = window._pcbM3dAuto(m, row, m2); if (r2b && r2b.sure) { r = r2b; model = m2; re = true; } } } } catch (e) { /* 원본을 못 읽으면 있는 것으로 */ }
+            }
+            if (!r || !r.sure) { out.ask.push(key); continue; }
+            if (like(old, r)) continue;
+            var o0 = row.p.off0 || [0, 0], of = old.off || [0, 0, 0], byApp = r.alts.some(function (a) { return like(old, a); }) || (!of[2] && [[0, 0], o0].some(function (z) { return Math.abs(of[0] - z[0]) < 0.05 && Math.abs(of[1] - z[1]) < 0.05; }));   // 앱이 놓던 자리(핀 맞춤의 후보 · 크기로 짐작한 가운데)인가
+            if (!byApp) { out.hand.push(key); continue; }
+            var v = await saveModel(key, row.p.desc || row.p.name, row.p.fix, { m3d: { q: r.q, off: r.off, file: old.file, at: old.at, size: old.size }, model: model, orig: old.orig, group: group, refit: old }); if (!v) continue;
+            if (re) { try { await window._dsPut(P.folder, new File([await window._bp3dCodec.encode(model, old.size)], old.file + '.mesh.gz', { type: 'application/gzip' }), true); } catch (e3) { /* 색은 다음에 */ } }
+            out.done.push(key);
+        }
+        return out;
+    };
 
     // ── 등록·맞추기 칸(📏 치수 칸 자리) ──
     window._pcbM3dPanel = function (el, m, row, ctx) {

@@ -372,7 +372,7 @@
                 var g = o.g, mk = o.mk; if (po.kind === 'diode' && mk.tall > P.pole.tall) { pole = false; return true; }   // 세워 꽂은 다이오드는 띠의 위아래로 갈린다 — 묻는다
                 var can = po.kind === 'cap' && mk.round, plus = mk.mark * (po.kind === 'diode' || can ? -1 : 1), cp = can ? mk.cut : 0;
                 if (po.kind === 'led') {   // 리드형은 테두리가 깎인 쪽(패드 가운데에서 몸통이 덜 나온 쪽)이 캐소드, 칩형은 바닥 화살표·딴 모서리·띠 쪽이 캐소드
-                    var bu = (g.mid[0] - (pads[0][0] + pads[1][0]) / 2) * dv[0] + (g.mid[1] - (pads[0][1] + pads[1][1]) / 2) * dv[1], tht = pads[0][2] !== false && !g.chip && !g.flat;
+                    var bu = (g.mid[0] - (pads[0][0] + pads[1][0]) / 2) * dv[0] + (g.mid[1] - (pads[0][1] + pads[1][1]) / 2) * dv[1], tht = (pads[0][2] || (pads[0][2] == null && g.z < -0.8)) && !g.chip && !g.flat;
                     plus = tht ? (Math.abs(bu) > P.pole.bulge ? (bu > 0 ? 1 : -1) : 0) : -(mk.arrow || mk.cut); cp = tht ? 0 : -mk.mark; if (!plus && cp) soft = true;
                 }
                 if (!plus && !cp) return false;
@@ -403,7 +403,7 @@
         }
         return out;
     };
-    var isLed = function (p) { return p.kind === 'LED' || (p.kind !== 'IC' && [p.desc, p.name].some(function (x) { return x && new RegExp(P.pole.led, 'i').test(x); })); };
+    var isLed = window._pcbIsLed = function (p) { return p.kind === 'LED' || (p.kind !== 'IC' && [p.desc, p.name].some(function (x) { return x && new RegExp(P.pole.led, 'i').test(x); })); };
     /** 💡 다리 셋~여덟인 LED — 모형의 깎인 모서리(테두리)가 가리킬 핀. → { pin: 핀 이름|null, sure, one } | null
      *  공개 부호·도면 실측: 전원과 GND 를 다 가진 네 발 LED(WS2812B·SK6812·IN-PI554FCH …)는 번호 매김이 제각각이어도 깎인 모서리가 늘 GND, 여섯 발과 꽂는 LED 는 1번. 제어칩이 없는 네 발 RGB 는 제조사마다 달라(3번인 것도 있다) 1번으로 놓고 묻는다 */
     window._pcbLedOf = function (parts, info, thru) {
