@@ -10324,21 +10324,54 @@ def doc_dwg_dxf():
 #    ⚠️ 원본은 임시 폴더 사본으로만 연다(NAS 원본·잠금 파일 안 건드림). 사람이 PADS 를 쓰는 중이면 시작하지 않는다(409).
 _PADS_ASC_DIR = os.path.join(os.environ.get('TEMP') or BASE_DIR, 'kortek_pads_asc')
 _PADS_ASC_LOCK = threading.Lock()
+_PADS_ASC_FMT = 'v2'      # 내보내는 구역(pads_to_asc.py SECTIONS)이 바뀌면 올린다 — 앱 저장본 머리글 v2 와 같은 번호
+
+
+def _pads_sibling_view(fp, size, digest):
+    """같은 폴더에 **내용이 똑같은** .pcb 가 이미 변환돼 있으면 그 ASCII 글(bytes), 없으면 None."""
+    folder, me = os.path.split(fp)
+    try:
+        names = [n for n in os.listdir(folder) if n.lower().endswith('.pcb.padsview.txt') and n != me + '.padsview.txt']
+    except OSError:
+        return None
+    for n in names:
+        src = os.path.join(folder, n[:-len('.padsview.txt')])
+        try:
+            if os.path.getsize(src) != size:
+                continue
+            with open(src, 'rb') as f:
+                if hashlib.sha1(f.read()).hexdigest() != digest:
+                    continue
+            with open(os.path.join(folder, n), 'rb') as f:
+                head, _, body = f.read().partition(b'\n')
+            if head.startswith(b'KORTEK_PADSVIEW v2 ') and body.startswith(b'!PADS-') and b'*END*' in body[-400:]:
+                return body
+        except OSError:
+            continue
+    return None
 
 
 def _pads_to_asc(fp):
-    """(.asc 경로, 오류 코드, 오류 글). 같은 원본(경로·크기·수정시각)은 다시 변환하지 않는다."""
+    """(.asc 경로, 오류 코드, 오류 글). 내용이 같은 원본은 다시 변환하지 않는다 — 전엔 이름·시각까지 봐서, 지웠다 다시 올리면
+    어제 바꿔 둔 파일도 PADS 를 또 켜야 했다(2026-12-16 실측)."""
     with open(fp, 'rb') as f:
         if f.read(6) == b'!PADS-':
             return fp, '', ''           # 확장자만 .pcb 인 ASCII
     st = os.stat(fp)
     script = os.path.join(BASE_DIR, 'pads_to_asc.py')
-    ver = int(os.path.getmtime(script)) if os.path.isfile(script) else 0      # 변환기가 바뀌면(내보내는 구역 등) 옛 결과를 안 쓴다
-    key = hashlib.sha1(f'{os.path.abspath(fp)}|{st.st_size}|{int(st.st_mtime)}|{ver}'.encode('utf-8')).hexdigest()[:20]
+    with open(fp, 'rb') as f:
+        digest = hashlib.sha1(f.read()).hexdigest()
+    key = digest[:20] + '_' + _PADS_ASC_FMT
     os.makedirs(_PADS_ASC_DIR, exist_ok=True)
     out = os.path.join(_PADS_ASC_DIR, key + '.asc')
     with _PADS_ASC_LOCK:
         if os.path.isfile(out) and os.path.getsize(out) > 0:
+            return out, '', ''
+        body = _pads_sibling_view(fp, st.st_size, digest)
+        if body:
+            with open(out + '.tmp', 'wb') as f:
+                f.write(body)
+            os.replace(out + '.tmp', out)
             return out, '', ''
         work = os.path.join(_PADS_ASC_DIR, key + '_work')
         shutil.rmtree(work, ignore_errors=True)

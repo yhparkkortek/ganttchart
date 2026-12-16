@@ -66,6 +66,11 @@ fake([{'ok': True}, {'ok': False, 'code': 'error'}], '!PADS-X!\n한글\n*END*'.e
 r = get('a.pcb'); t('성공(뒤에 오류 줄이 더 찍혀도) · 한글', r.status_code == 200 and '한글' in r.get_data(as_text=True))
 t('원본이 아니라 임시 사본을 넘긴다', tmp not in calls[-1][-2].replace(kb._PADS_ASC_DIR, '') and calls[-1][-2].endswith('board.pcb'))
 n = len(calls); get('a.pcb'); t('같은 파일은 다시 변환 안 함', len(calls) == n)
+put('a2.pcb', b'\x00\xff\x19\x20' + b'x' * 50); get('a2.pcb'); t('이름이 달라도 내용이 같으면 다시 변환 안 함', len(calls) == n)
+put('s1.pcb', b'\x00\xff\x20\x20' + b'y' * 50); put('s2.pcb', b'\x00\xff\x20\x20' + b'y' * 50); put('s3.pcb', b'\x00\xff\x20\x20' + b'z' * 50)
+put('s1.pcb.padsview.txt', b'KORTEK_PADSVIEW v2 size=54\n!PADS-SIB!\n*POUR*\n*END*')
+r = get('s2.pcb'); t('같은 폴더에 같은 내용의 변환본이 있으면 PADS 없이 그걸 쓴다', r.status_code == 200 and r.get_data(as_text=True).startswith('!PADS-SIB') and len(calls) == n)
+get('s3.pcb'); t('크기만 같고 내용이 다르면 안 쓴다(변환기를 부른다)', len(calls) == n + 1); n = len(calls)
 put('b.pcb', b'!PADS-POWERPCB-V9.5-MILS!\n*END*'); r = get('b.pcb')
 t('확장자만 .pcb 인 ASCII 는 그대로', r.status_code == 200 and len(calls) == n)
 kb.subprocess.run = real_run
