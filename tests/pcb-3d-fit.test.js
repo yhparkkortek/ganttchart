@@ -104,6 +104,10 @@ e = poses(plcc(1), LQ, { led: { at: LP[2], sure: true } }, (r, same) => !same ? 
 e = poses(plcc(1), LQ, { led: { at: LP[2], sure: false } }, (r, same) => !same ? '방향 틀림' : r.sure ? '안 물어봄' : ''); ok(!e, '관례로 짐작한 것이면 고르되 묻는다 ' + e);
 const T4 = [-1.905, -0.635, 0.635, 1.905].map(x => [x, 0, true]);
 e = poses([dome, ...T4.map(p => pin(p[0], 0, -3, 0.5, 0.2))], T4, { led: { at: [-1.905, 0], sure: true } }, (r, same) => !same ? '방향 틀림' : !r.sure ? '확신 못 함' : ''); ok(!e, '꽂는 네 발 RGB — 테두리가 깎인 쪽이 1번 ' + e);
+// 🕳 뒤집어 다는 LED — 다리가 몸통 중간 높이, 몸통은 보드 구멍 속으로. 깎인 다리가 GND
+const RL = [[-2.72, 0.75], [-2.72, -0.75], [2.72, -0.75], [2.72, 0.75]], RQ = RL.map(p => sq(p[0], p[1], 1.35, 0.82)), rev = [box(-1.6, -1.4, -0.84, 1.6, 1.4, 0), box(-1.5, -1.3, 0, 1.5, 1.3, 0.94), ...RL.filter((p, i) => i !== 2).map(p => box(Math.min(p[0] * 1.08, Math.sign(p[0]) * 1.6), p[1] - 0.34, 0, Math.max(p[0] * 1.08, Math.sign(p[0]) * 1.6), p[1] + 0.34, 0.15)), prism([[1.6, -1.09], [2.6, -1.09], [2.94, -0.75], [2.94, -0.41], [1.6, -0.41]], 0, 0.15)];
+e = poses(rev, RQ, { led: { at: RL[2], sure: true } }, (r, same) => !same ? '방향 틀림' : !r.sure || !r.sunk ? '확신 못 함' : Math.abs(r.off[2] + 0.84) > 0.02 ? '높이 ' + r.off[2] : ''); ok(!e, '뒤집어 다는 LED — 깎인 다리가 GND, 다리 아랫면이 판 면 ' + e);
+e = poses(rev, RQ, {}, r => r.sure ? '안 물어봄' : ''); ok(!e, '구멍에 들어가는 부품은 LED 표시로 못 정하면 묻는다 ' + e);
 // 면마다 색이 다른 한 덩어리 → 색마다 나눈다
 const fs1 = W._pcbFaceSplit({ meshes: [{ pos: Float32Array.from(sma[0].pos), nrm: null, idx: Uint32Array.from(sma[0].idx), color: [0, 0, 0], faces: [[0, 9, [0, 0, 0]], [10, 11, [1, 1, 1]]] }] }); ok(fs1.meshes.length === 2 && fs1.meshes[1].idx.length === 6 && fs1.meshes[1].pos.length === 12 && fs1.meshes[1].color[0] === 1, '면 색 나누기');
 console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);
