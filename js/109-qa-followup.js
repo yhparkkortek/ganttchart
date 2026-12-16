@@ -2579,7 +2579,7 @@
     // 🔎 프로젝트 이름 없이 물은 이야기 — 모든 진행 중 프로젝트의 메일에서 질문 낱말이 다 든 것(없으면 가장 많이 든 것)
     var ANY_SKIP = /^(어떻게|어때|됐어|되었|돼가|돼|있어|있나|있었|없어|뭐야|뭐가|뭐|무슨|어떤|어디|언제|누가|누구|알려|정리|우리|우리팀|팀|프로젝트|제일|가장|많이|많은|전부|전체|모든|요즘|최근|이번|지난|오늘|내일|어제|주|달|지금|현재|이야기|얘기|관련|대해|문제|이슈|상황|상태|진행|거|것|건|일|업무|메일|해줘|줘|보여|말해|요약|됐는지|됐나|어떻게됐어|그래서|혹시)$/;
     window._qaAnyTopic = async function (q) {
-        var W = askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && w.length >= 2; }).slice(0, 5); if (!W.length) return null; var G = W.map(synOf), cnt = function (h) { h = h.toLowerCase(); return G.filter(function (g) { return g.some(function (x) { return /^[a-z0-9]{1,3}$/.test(x) ? new RegExp('(^|[^a-z0-9])' + x + '([^a-z0-9]|$)').test(h) : h.indexOf(x) >= 0; }); }).length; };
+        var W = askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && w.length >= 2; }).map(function (w) { return w.replace(/(.{2,})(한|했던|하는|된)$/, '$1'); }).slice(0, 5); if (!W.length) return null; var G = W.map(synOf), cnt = function (h) { h = h.toLowerCase(); return G.filter(function (g) { return g.some(function (x) { return /^[a-z0-9]{1,3}$/.test(x) ? new RegExp('(^|[^a-z0-9])' + x + '([^a-z0-9]|$)').test(h) : h.indexOf(x) >= 0; }); }).length; };
         var L = await mailsOf('any:' + W.join(','), null, 90, function (o) { var n = cnt(o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b); return n >= Math.max(1, Math.ceil(G.length * 0.6)) ? String(n * 10 + (cnt(o.n) ? 1 : 0)) : false; }); if (!L.length) return null;
         L.sort(function (a, b) { return Math.floor(b.k / 10) - Math.floor(a.k / 10) || b.t - a.t; }); var top = Math.floor(L[0].k / 10), A = L.filter(function (r) { return Math.floor(r.k / 10) === top; }).sort(function (a, b) { return b.t - a.t; }), pj = {}; A.forEach(function (r) { r.ps.forEach(function (p) { pj[p] = (pj[p] || 0) + 1; }); });
         if (A.length > 150) return null;      /* 너무 흔한 말 하나로는 답이 되지 않는다 */
@@ -2871,6 +2871,7 @@
     function nameIn(q) { var p = person(q); return !!(p && p.name && String(q).indexOf(p.name) >= 0); }
     function route(q) {
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
+        if (/(어떻게\s*(됐|되|돼)|어디까지\s*(갔|왔|됐|진행)|결론\s*(났|나왔|뭐)|진행\s*상황|해결\s*됐)/.test(q) && !projIn(q) && !/^\s*(그|이|위|방금|앞)(\s|거|건)|jira|지라|카드|결재|근무|재고|sap|#G|[A-Z]{3,}-\d|\d{6}|회의실|노트|오늘|내일|이번\s*주|우리\s*팀/i.test(q) && !nameIn(q) && q.length < 50 && askWords(q).filter(function (w) { return !ANY_SKIP.test(w); }).length >= 2) return '_qaAnyTopic';
         if (/승인/.test(q) && /기다|대기|안\s*(난|나온|떨어)|받아야|못\s*받/.test(q) && !/결재|승인원|기안|#G|근무|휴가/.test(q)) return '_qaWaitApproval';
         if (/(시리즈|전체|모두|전부)/.test(q) && /(상태|현황|상황|어때)/.test(q) && /[A-Za-z]{3,}/.test(q) && !/jira|bom|메일|#G|[A-Z]{3,}-\d/i.test(q) && q.length < 35) return '_qaSeries';
         if (/프로젝트/.test(q) && /이름만|목록만/.test(q) && /[A-Za-z]{3,}/.test(q)) return '_qaSeries';
@@ -2938,7 +2939,7 @@
         if (projIn(q) && /원인|왜/.test(q) && /빛샘|들뜸|휨|파손|크랙|crack|깨|얼룩|멍|불량|현상|노이즈|떨어|무너|깜박|flicker|안\s*켜|오류|gap|유격|이물/i.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaTopicIssue';
         if (/어디까지\s*(왔|했|됐|진행)|얼마나\s*진행|진행\s*상황|무슨\s*상태|상태(야|가\s*어때|\s*어때|\s*알려)|잘\s*(되고|돼\s*가)|(진행|시작)해도\s*(돼|되|괜찮)/.test(q) && projIn(q) && !/이슈|문제|시험|인증|금형|자재|발주|#G|[A-Z]{3,}-\d/.test(q)) return '_qaProjStatusView';
         if (projIn(q) && !/#G|[A-Z]{3,}-\d|카드|작년|해결|닫힌|담당|(제일|가장)|같은|비슷|유사/.test(q) && (/(이슈|문제|jira|지라)\S*\s*(있|뭐|없|몇|알려|보여|목록)/i.test(q) && q.length < 40 || /막힌\s*(거|것|일|게|업무)|막혀/.test(q))) return '_qaProjIssues';
-        if (TOPIC_ALL.some(function (x) { return x[1].test(q); }) && /(이야기|얘기|아이디어|어느|어떤|있어|있나|있는지|안\s*(온|왔|된|한|받)|뭐\s*있|목록|전부|모두|해야|떨어|실패|fail|불합격|통과|걸린|나온|문제|준비)/i.test(q) && !projIn(q) && !/써\s*줘|초안|작성|결재|기안|#G|[A-Z]{3,}-\d|\d{6}|이\s*프로젝트/.test(q)) return '_qaTopicAll';
+        if (TOPIC_ALL.some(function (x) { return x[1].test(q); }) && /(이야기|얘기|아이디어|어느|어떤|프로젝트|있어|있나|있는지|안\s*(온|왔|된|한|받)|뭐\s*있|목록|전부|모두|해야|떨어|실패|fail|불합격|통과|걸린|나온|문제|준비)/i.test(q) && !projIn(q) && !/써\s*줘|초안|작성|결재|기안|#G|[A-Z]{3,}-\d|\d{6}|이\s*프로젝트/.test(q)) return '_qaTopicAll';
         if ((/(남았|남은|남아)/.test(q) || /(제일|가장|먼저)\s*(급|해야|할)|급(하게|한)\s*(할|볼|일|거)/.test(q)) && /일|업무|할\s*거/.test(q) && !/담당자?\s*별|누가|누구|까지|며칠|기간|휴가|연차/.test(q) && !projIn(q) && nameIn(q)) return '_qaPersonLeft';
         if (/(jira|지라|이슈)/i.test(q) && !/카드/.test(q) && /(이번|지난)\s*(달|주)|오늘/.test(q) && /새로|신규|생긴|등록된|올라온/.test(q) && !/누가|누구|만들어\s*줘|등록해/.test(q)) return '_qaJiraNew';
         if (/번째|\d\s*번/.test(q) && q.length < 30 && nreRow(q)) return '_qaNreItems';
