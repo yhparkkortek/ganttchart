@@ -15,7 +15,8 @@
 (function () {
     'use strict';
     var P = window.PCB_VIEWER = window.PCB_VIEWER || {
-        types: ['adbd', 'convbd', 'touchctrl', 'cat_LED_PCBA'],   // 헤더 단추를 다는 구분(보드류)
+        types: ['adbd', 'convbd', 'touchctrl', 'cat_LED_PCBA', 'cat_POWER'],   // 회로(거버·아트웍) 뷰어를 쓰는 구분 — 나머지 구분은 전부 기구 도면 뷰어(2026-12-16 사용자 결정)
+        names: { pcb: { ko: 'PCB 뷰어', en: 'PCB viewer' }, mech: { ko: '도면뷰어', en: 'Drawing viewer' } },   // 화면 이름 — 단추·창 제목이 같이 쓴다
         boardMinRefs: 3,   // BOM 에서 '보드' 로 보는 최소 — 설치지점이 적힌 바로 아래 부품 종류 수
         maxPx: 2400,                               // SVG 긴 변(px)
         arcSeg: 64,                                // 원호 한 바퀴 조각 수
@@ -1362,12 +1363,17 @@
     };
 
     // ───────────────────────── PARTS 입구 — js/94 부품배치(도면뷰어)로 ─────────────────────────
+    // 기구 도면 뷰어를 쓰는 구분인가 — 'pba'(BOM 의 보드)와 types 는 회로
+    window._pcbIsMech = function (type) { return !!type && type !== 'pba' && (P.types || []).indexOf(type) < 0; };
+    var MECH_EXT = /\.(dxf|dwg|stp|step|igs|iges|pdf|docx?|xlsx?|xlsm|pptx?|png|jpe?g|gif|bmp|webp)$/i;
+    var vName = function (type) { var x = P.names[window._pcbIsMech(type) ? 'mech' : 'pcb']; return _t(x.ko, x.en); };
     var isViewable = function (f) { var n = String((f && (f.name || f.nasName)) || ''); return VIEW_EXT.test(n) || NATIVE_ONLY.test(n) || /pick|place|centroid|\.net$/i.test(n); };
     window._pcbvIsViewable = isViewable;
     window._pcbvLinkHtml = function (type, i, f) {
         try { if (localStorage.getItem('gantt_pcbv_off') === '1') return ''; } catch (e) { /* 무시 */ }
-        if (!isViewable(f)) return '';
-        return ' <a href="javascript:void(0)" data-pcbv-open="' + _esc(type) + '|' + i + '|' + _esc(f.name || f.nasName || '') + '" title="' + _esc(_t('부품배치(도면뷰어)로 보기 — 거버·PADS·DXF, BOM 맞추기', 'Open in the drawing viewer')) + '" style="text-decoration:none;">🔍</a>';
+        var mech = window._pcbIsMech(type);
+        if (mech ? !MECH_EXT.test(String((f && (f.name || f.nasName)) || '')) : !isViewable(f)) return '';
+        return ' <a href="javascript:void(0)" data-pcbv-open="' + _esc(type) + '|' + i + '|' + _esc(f.name || f.nasName || '') + '" title="' + _esc(vName(type) + (mech ? _t('로 보기 — 2D·3D 도면, 치수 재기', ' — 2D/3D, measure') : _t('로 보기 — 거버·PADS·DXF, BOM 맞추기', ' — gerber, PADS, DXF'))) + '" style="text-decoration:none;">🔍</a>';
     };
     var partFiles = function (e) {
         return (e.files || []).concat(e.images || []).filter(function (f) { return f && f.nasFolder && f.nasName; })
@@ -1387,21 +1393,24 @@
                 || (td.projectModels || []).some(function (m) { return m && m.unitId === u && (m.materials || []).some(function (x) { return String((x && x.ktkPn) || '').trim().slice(0, 6) === code; }); });
         });
     };
-    window.pcbViewerBoards = async function () {
+    //    mech = true 면 기구·기타 구분의 부품(비교표에 고른 것)만. only = 그 구분 하나만
+    window.pcbViewerBoards = async function (mech, only) {
         var td = window.tabData || {}, out = [], have = {};
-        for (var i = 0; i < (P.types || []).length; i++) {
-            var type = P.types[i], cfg = (window.ELEC_PART_TYPES || {})[type] || {}, sel = (((td.elecCompare || {})[type] || {}).selectedModels || []), lib = null;
+        var types = only ? [only] : !mech ? (P.types || []) : (window._getElecDropdownOptions ? window._getElecDropdownOptions() : []).map(function (o) { return o.key; }).filter(window._pcbIsMech);
+        for (var i = 0; i < types.length; i++) {
+            var type = types[i], pnl = type === 'panel', cfg = (window.ELEC_PART_TYPES || {})[type] || (window.ELEC_VIEW_META || {})[type] || {}, sel = ((pnl ? td.panelCompare : (td.elecCompare || {})[type]) || {}).selectedModels || [], lib = null;
             if (!sel.length) continue;
-            try { lib = await window.loadElecPartLibrary(type); } catch (e) { /* 파일 없이 이름만 */ }
+            try { lib = pnl ? await window.loadPanelLibrary() : await window.loadElecPartLibrary(type); } catch (e) { /* 파일 없이 이름만 */ }
             sel.forEach(function (m) {
-                var e = (lib && window.findElecPartInLibrary && window.findElecPartInLibrary(lib, m)) || { model: m }, model = String(e.model || m);
+                if (!m) return;
+                var find = pnl ? window.findPanelInLibrary : window.findElecPartInLibrary, e = (lib && find && find(lib, m)) || { model: m }, model = String(e.model || m);
                 var code = String((e.specs && e.specs['Item Code']) || '').replace(/\D/g, '').slice(0, 6) || (/^\d{6}(?!\d)/.exec(model) || [''])[0];
                 if (have[model] || (code && have[code])) return;
                 have[model] = 1; if (code) have[code] = 1;
                 out.push({ id: type + '|' + model, label: model, sub: cfg.label || type, open: { type: type, model: model, code: code, files: partFiles(e) } });
             });
         }
-        var by = td.bomByUnit || {};
+        var by = mech || only ? {} : td.bomByUnit || {};
         Object.keys(by).forEach(function (u) {
             var st = by[u]; if (!st || !st.rows || (window._bomHierOk && !window._bomHierOk(st))) return;
             st.rows.forEach(function (r, i) {
@@ -1418,6 +1427,14 @@
     };
     // 헤더 단추 — 비교표에 고른 부품이 하나면 바로, 여럿이면 고르기
     window.pcbViewerOpenType = function (type, ev) {
+        if (type === 'panel') {   // PANEL 은 비교표 엔진이 따로라 라이브러리에서 바로
+            var at = ev && ev.currentTarget;
+            return window.pcbViewerBoards(true, 'panel').then(function (ls) {
+                if (!ls.length) { if (window.showToast) window.showToast(_t('비교표에 부품을 먼저 고르세요', 'Select a part in the table first'), 'warning'); return; }
+                if (ls.length === 1 || !window._pickDropdown) return window.bomPlacementOpenPart(ls[0].open);
+                window._pickDropdown(null, at, ls.map(function (x) { return { id: x.id, label: x.label, sub: x.open.code }; }), null, function (id) { window.bomPlacementOpenPart(ls.filter(function (x) { return x.id === id; })[0].open); });
+            });
+        }
         // 같은 보드가 두 칸(`코드_이름`·`이름`)에 있으면 하나로 — 그 부품의 도면 저장 파일도 하나다
         var seen = {};
         var es = ((window._epRenderedEntries || {})[type] || []).map(function (e, i) { return { e: e, i: i }; }).filter(function (x) {
@@ -1444,13 +1461,15 @@
     });
     var addHeaderBtns = function () {
         try { if (localStorage.getItem('gantt_pcbv_off') === '1') return; } catch (e) { /* 무시 */ }
-        (P.types || []).forEach(function (type) {
-            var span = document.getElementById('eh-' + type + '-btns'); if (!span || span.querySelector('[data-pcbv-hdr]')) return;
+        Array.prototype.forEach.call(document.querySelectorAll('[id^="eh-"][id$="-btns"]'), function (span) {
+            var type = span.id.slice(3, -5), mech = window._pcbIsMech(type);
+            if (!(window.ELEC_VIEW_META || {})[type] && type.indexOf('cat_') !== 0) return;   // BOM 묶음 등
+            if ( span.querySelector('[data-pcbv-hdr]')) return;
             var b = document.createElement('button');
             b.className = 'concept-add-row-btn'; b.setAttribute('data-pcbv-hdr', type);
             b.style.cssText = 'margin:0 0 0 6px; background:#e0f5f7; color:#00707d; border:none;';
-            b.title = _t('부품배치(도면뷰어)로 회로·PCB 파일 보기 — 거버·PADS·DXF, 넷·부품 고르기, BOM 설치지점 맞추기', 'Open circuit/PCB files in the drawing viewer');
-            b.textContent = '🧩 ' + _t('도면뷰어', 'Viewer');
+            b.title = mech ? _t('2D·3D 도면 보기 — DWG·DXF·STEP·PDF·사진, 치수 재기, 분해, NAS 사양서 자동', 'Open 2D/3D drawings (DWG, DXF, STEP, PDF)') : _t('회로·PCB 파일 보기 — 거버·PADS·DXF, 넷·부품 고르기, BOM 설치지점 맞추기, 3D', 'Open circuit/PCB files');
+            b.textContent = (mech ? '📐 ' : '🔌 ') + vName(type);
             b.onclick = function (ev) { window.pcbViewerOpenType(type, ev); };
             span.insertBefore(b, span.querySelector('.btn-group') || null);
         });
@@ -1692,7 +1711,7 @@
         fitView(opts.side || 'iso');
         var api = {
             kinds: kinds, conns: conns, ghosts: ghosts, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
-            view: fitView, select: select, net: setNet, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on) { meas.on = on; measClear(); draw(); }, redraw: draw,
+            view: fitView, select: select, net: setNet, netNow: function () { return netG; }, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on) { meas.on = on; measClear(); draw(); }, redraw: draw,
             // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)
             board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thick ? 'bom' : 'def', holes: M.holes || [] },
             bigHoles: function () {   // 나사·가이드 구멍만, 판 안에 온전히 든 것·겹치지 않는 것

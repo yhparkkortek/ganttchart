@@ -304,6 +304,14 @@ STELLAR32 ▸ AD BD ▸ ADONIS-QLW 를 저장 막은 탭(`?qabot=1` + `/doc/put`
 
 검증 `node tests/pcb-board-step.test.js` 14/14 · `node tests/pcb-gerber-parts.test.js` 49/49 · `tests/pcb-viewer.html` 174/174.
 
+## 🗂 주요부품 = 회로·기구·기타 묶음, 뷰어 두 가지 (2026-12-16 사용자 요청)
+
+- 사이드바 하위 메뉴와 헤더 드롭다운을 **회로(HW) · 기구(ME) · 기타(ETC)** 로 묶는다 — 묶음은 js/23 `ELEC_CATEGORY_META[].grp`(데이터, 안 적으면 ETC). 끌어서 바꾼 순서는 묶음 안에서만 지키고, 다른 묶음에 놓으면 되돌아간다.
+- 어느 뷰어인지는 묶음과 **따로**다: `PCB_VIEWER.types`(TOUCH CTRL·AD BD·CONV·LED PCBA·POWER)만 **PCB 뷰어**, 나머지(회로 묶음의 PANEL·SLIM/CUT·TSP/GLASS 포함, 기구·기타 전부)는 **도면뷰어**. 이름은 `PCB_VIEWER.names` 한 곳.
+- 도면뷰어 = BOM 부품배치와 같은 분류(사진·도면·분해도·3D·2D)와 도구(치수·각도·면적·레이어·인쇄·STEP 분해). js/94 부품 모드 `PART.mech` — 회로 전용 동작은 `CIR()` 일 때만 돈다. **새 회로 전용 코드는 `PART` 가 아니라 `CIR()` 로 가를 것.**
+- NAS `PARTS/<구분>` 에 이미 있는 사양서·도면(파일 이름에 코드나 부품명이 든 것, 최대 10개)은 열 때 저절로 자료로 들어온다. 목록에서 빼면 다시 안 들어온다(`pl.gone`). 저장은 `PARTS/<구분>/DRAWING VIEW/<부품>.json`(회로는 그대로 `BOARD VIEW`).
+- 하위 BOM 이 없는 단품이면 왼쪽 목록을 숨긴다. 검증 `node tests/parts-groups-viewer.cdp.mjs` 17/17.
+
 ## 🔗🧊 3D 에서 고른 넷 (js/127, 2026-12-16 사용자 요청)
 
 연결도·회로도·찾기 칸·도면에서 고른 넷, 또는 **3D 판 위의 배선·패드를 직접 누른** 넷을 판 위에 하늘색으로 그린다. 부품·판에 가린 곳(안쪽 층·반대 면)은 비쳐 보인다.

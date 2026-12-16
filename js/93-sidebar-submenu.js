@@ -36,7 +36,7 @@
 
     /**
      * 사이드바 항목(data-tab) → 하위 메뉴 정의. 새 페이지 드롭다운이 생기면 여기 한 줄.
-     *   items()  : [{ id, labelHtml }] — 헤더 드롭다운과 같은 원본·같은 순서
+     *   items()  : [{ id, labelHtml, group? }] — 헤더 드롭다운과 같은 원본·같은 순서
      *   current(): 지금 보고 있는 항목 id
      *   pick(id) : 그 화면으로 바꾸기 — 드롭다운이 부르는 함수 그대로
      */
@@ -55,9 +55,8 @@
         elecparts: {
             orderKey: 'gantt_elecview_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
             items: function () {
-                var opts = window._getElecDropdownOptions ? window._getElecDropdownOptions() : [];
-                return order('gantt_elecview_order_v1', opts, function (o) { return o.key; }).map(function (o) {
-                    return { id: o.key, labelHtml: (o.icon || '') + ' ' + esc(o.label) + (o.generic ? tag(_t('기본항목', 'basic')) : '') };
+                return (window._getElecMenuOptions ? window._getElecMenuOptions() : []).map(function (o) {
+                    return { id: o.key, group: window._elecGroupLabel(o.grp), labelHtml: (o.icon || '') + ' ' + esc(o.label) + (o.generic ? tag(_t('기본항목', 'basic')) : '') };
                 });
             },
             current: function () { return window._elecView; },
@@ -152,9 +151,11 @@
         if (!box) { box = document.createElement('div'); box.id = 'sb-sub'; box.className = 'sb-sub'; }
         if (box.previousElementSibling !== it) it.parentNode.insertBefore(box, it.nextSibling);
         box.setAttribute('data-sub-of', _openTab);
+        var lastG = '';
         box.innerHTML = items.length ? items.map(function (o) {
-            var on = o.id === cur;
-            return '<div class="sb-sub-item' + (on ? ' active' : '') + '" data-sub-id="' + esc(o.id) + '" title="' + esc(String(o.labelHtml).replace(/<[^>]*>/g, '').trim()) + '">'
+            var on = o.id === cur, gh = o.group && o.group !== lastG ? '<div class="sb-sub-grp">' + esc(o.group) + '</div>' : '';
+            lastG = o.group || '';
+            return gh + '<div class="sb-sub-item' + (on ? ' active' : '') + '" data-sub-id="' + esc(o.id) + '" title="' + esc(String(o.labelHtml).replace(/<[^>]*>/g, '').trim()) + '">'
                  + (def.orderKey ? '<span class="sb-sub-grip" title="' + esc(_t('끌어서 순서 바꾸기', 'drag to reorder')) + '">⠿</span>' : '')   // 순서를 저장하지 않는 메뉴(BOM)엔 끌기 표시 없음
                  + '<span class="sb-sub-label">' + o.labelHtml + '</span></div>';
         }).join('') : '<div class="sb-sub-empty">' + esc(_t('항목 없음', 'No items')) + '</div>';
@@ -259,7 +260,7 @@
 
     // 헤더 드롭다운에서 끌어 순서를 바꿨으면(같은 저장 키) 펼쳐 둔 하위 메뉴도 바로 그 순서로 — 저장은 dragend 에서 하므로 그 뒤에 다시 그린다
     document.addEventListener('dragend', function (e) {
-        if (!_openTab || (e.target && e.target.closest && e.target.closest('#sb-nav'))) return;
+        if (!_openTab || (e.target && e.target.closest && e.target.closest('#sb-nav') && !document.querySelector('#sb-sub .sb-sub-grp'))) return;   // 묶음이 있는 메뉴는 제 안에서 끌어도 다시 그린다(다른 묶음에 놓으면 되돌아가게)
         setTimeout(function () { try { render(); } catch (err) { /* 무시 */ } }, 0);
     }, true);
 

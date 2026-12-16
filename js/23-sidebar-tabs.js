@@ -302,26 +302,33 @@
     //                 ⚠️ PANEL은 데이터시트 198개가 든 기존 폴더를 쓴다 — 2026-10-22에 사람이
     //                 루트 `PANEL\` 을 `PARTS\PANEL\` 안으로 옮겼다. `_dsFindPanelSpec`(js/48)·
     //                 `PP_FOLDER`(js/49)도 같은 경로를 본다. 한 곳만 고치면 조용히 0건이 된다.
+    //      • `grp` — 메뉴 묶음(ELEC_GROUPS): HW 회로 · ME 기구 · ETC 기타. 안 적은 구분(사람이 더한 것)은 ETC. [2026-12-16 사용자 요청]
+    //        ⚠️ 어느 뷰어를 쓰는지는 묶음과 따로다 — 회로 묶음의 PANEL·SLIM/CUT·TSP/GLASS 는 기구 도면 뷰어(js/115 PCB_VIEWER.types).
+    window.ELEC_GROUPS = [
+        { k: 'HW',  ko: '회로', en: 'Circuit' },
+        { k: 'ME',  ko: '기구', en: 'Mechanical' },
+        { k: 'ETC', ko: '기타', en: 'Other' }
+    ];
     window.ELEC_CATEGORY_META = {
-        'PANEL':         { icon: '🖥️', view: 'panel',     nasFull: 'PARTS/PANEL' },
-        'SLIM/CUT':      { icon: '✂️',                     nas: 'SLIM CUT' },
+        'PANEL':         { grp: 'HW', icon: '🖥️', view: 'panel',     nasFull: 'PARTS/PANEL' },
+        'SLIM/CUT':      { grp: 'HW', icon: '✂️',                     nas: 'SLIM CUT' },
         // 💡 [2026-11-17, 사용자 지시로 통합] 터치센서패널(TSP PCT)과 커버글래스(GLASS
         //    TEMP/CHEM/SEMI/NON)를 "구분하지 말고" 하나로 — 드롭다운 1개·NAS 폴더 1개·
         //    라이브러리 1개(js/22d TSP_GLASS_SPEC_SCHEMA). 어느 쪽인지는 Item Description에
         //    원본 SAP 내역이 그대로 남아 있어 구분 칸 없이도 사람이 읽을 수 있다. 폴더명에
         //    `/` 를 못 써서 `nas` 는 `TSP_GLASS`.
-        'TSP/GLASS':     { icon: '🖐️', view: 'tspglass', nas: 'TSP_GLASS' },
-        'TOUCH CTRL':    { icon: '👆', view: 'touchctrl',  nas: 'TOUCH CTRL' },
-        'AD BOARD':      { icon: '🔲', view: 'adbd',       nas: 'AD BD' },
-        'CONVERTER':     { icon: '🔌', view: 'convbd',     nas: 'CONV' },
-        'LED PCBA':      { icon: '🔆',                     nas: 'LED PCBA' },   // [2026-12-15 사용자 요청] CONV 아래 신설
-        'BLU':           { icon: '💡',                     nas: 'BLU' },
-        'POWER':         { icon: '🔋',                     nas: 'POWER' },
-        'METAL':         { icon: '🔩',                     nas: 'METAL' },
-        'MOLD':          { icon: '🧱',                     nas: 'MOLD' },
-        'DIE CAST':      { icon: '⚙️',                     nas: 'DIE CAST' },
-        'PACKING':       { icon: '📦',                     nas: 'PACKING' },
-        'ETC':           { icon: '🗃️',                     nas: 'ETC' },
+        'TSP/GLASS':     { grp: 'HW', icon: '🖐️', view: 'tspglass', nas: 'TSP_GLASS' },
+        'TOUCH CTRL':    { grp: 'HW', icon: '👆', view: 'touchctrl',  nas: 'TOUCH CTRL' },
+        'AD BOARD':      { grp: 'HW', icon: '🔲', view: 'adbd',       nas: 'AD BD' },
+        'CONVERTER':     { grp: 'HW', icon: '🔌', view: 'convbd',     nas: 'CONV' },
+        'LED PCBA':      { grp: 'HW', icon: '🔆',                     nas: 'LED PCBA' },   // [2026-12-15 사용자 요청] CONV 아래 신설
+        'BLU':           { grp: 'ME', icon: '💡',                     nas: 'BLU' },
+        'POWER':         { grp: 'HW', icon: '🔋',                     nas: 'POWER' },
+        'METAL':         { grp: 'ME', icon: '🔩',                     nas: 'METAL' },
+        'MOLD':          { grp: 'ME', icon: '🧱',                     nas: 'MOLD' },
+        'DIE CAST':      { grp: 'ME', icon: '⚙️',                     nas: 'DIE CAST' },
+        'PACKING':       { grp: 'ME', icon: '📦',                     nas: 'PACKING' },
+        'ETC':           { grp: 'ETC', icon: '🗃️',                     nas: 'ETC' },
     };
     // 스펙 비교표가 있는 뷰의 표시 이름 — 비교표 코드(js/22d·22e·38)가 이 이름을 쓴다.
     window.ELEC_VIEW_META = {
@@ -386,7 +393,7 @@
             if (!vm && window._pcpRegisterType) window._pcpRegisterType(key, cat, icon, label);
             const pt = (window.ELEC_PART_TYPES || {})[key];
             out.push({
-                key: key, category: cat, icon: icon, label: label,
+                key: key, category: cat, icon: icon, label: label, grp: meta.grp || 'ETC',
                 // 비교표를 그릴 수 있는가 — PANEL은 전용 엔진, 나머지는 ELEC_PART_TYPES 등록 여부.
                 hasSchema: !!(vm || pt),
                 // 전용 항목이 아니라 **공용 기본 항목**을 쓰는 중이라는 표시(드롭다운 꼬리표).
@@ -394,6 +401,17 @@
             });
         });
         return out;
+    };
+    // 메뉴(헤더 드롭다운·사이드바 하위 메뉴)용 — 끌어서 바꾼 순서를 지키되 묶음(회로·기구·기타)끼리 모은다.
+    window._getElecMenuOptions = function() {
+        const opts = window._ddReorder ? window._ddReorder.order('gantt_elecview_order_v1', window._getElecDropdownOptions(), function(o) { return o.key; }) : window._getElecDropdownOptions();
+        const out = [];
+        window.ELEC_GROUPS.forEach(function(g) { opts.forEach(function(o) { if (o.grp === g.k) out.push(o); }); });
+        return out;
+    };
+    window._elecGroupLabel = function(k) {
+        const g = window.ELEC_GROUPS.filter(function(x) { return x.k === k; })[0];
+        return g ? (window._currentLang === 'en' ? g.en : g.ko) + ' (' + g.k + ')' : '';
     };
     window._elecOptionOf = function(view) {
         const opts = window._getElecDropdownOptions();
@@ -431,20 +449,27 @@
         if (!popup || !btn) return;
         if (popup.style.display === 'block') { popup.style.display = 'none'; return; }
         // 🖱️ [2026-11-25] 항목을 끌어 순서 바꾸기 — js/19b 공용 헬퍼. 순서는 이 PC 의 localStorage(구분이 새로 생기면 끝에 붙는다).
-        const options = window._ddReorder.order('gantt_elecview_order_v1', window._getElecDropdownOptions(), function(o) { return o.key; });
         const _ddEn = window._currentLang === 'en';
-        popup.innerHTML = options.map(function(o) {
+        const draw = function() {
+        let lastGrp = '';
+        popup.innerHTML = window._getElecMenuOptions().map(function(o) {
+            const head = o.grp === lastGrp ? '' : '<div class="dd-grp-head">' + window._elecGroupLabel(o.grp) + '</div>';
+            lastGrp = o.grp;
             // 전용 도표가 아니라 공용 기본 항목을 쓰는 구분은 꼬리표를 붙인다 — 항목이
             // 그 부품에 맞춰 설계된 게 아니라는 걸 눌러본 뒤에 알게 되면 안 된다.
             //   ⚠️ 중첩 템플릿 리터럴을 쓰지 않는다(백틱 하나로 파일 전체가 죽는 사고 이력).
             const mark = !o.generic ? '' :
                 '<span style="margin-left:6px; font-size:10px; font-weight:normal; opacity:.7;">'
                 + (_ddEn ? 'basic' : '기본항목') + '</span>';
-            return window._ddReorder.itemHtml({ id: o.key, active: o.key === window._elecView,
+            return head + window._ddReorder.itemHtml({ id: o.key, active: o.key === window._elecView,
                 onclick: "window._switchElecView('" + o.key + "'); document.getElementById('elec-view-dropdown').style.display='none';",
                 labelHtml: o.icon + ' ' + o.label + mark });
         }).join('');
         window._ddReorder.init(popup, 'gantt_elecview_order_v1');
+        };
+        draw();
+        // 다른 묶음으로 끌어 놓으면 제 묶음으로 되돌아가게 놓은 뒤 다시 그린다(저장은 js/19b 가 먼저 한다)
+        popup.ondragend = function() { setTimeout(draw, 0); };
         const rect = btn.getBoundingClientRect();
         popup.style.left = rect.left + 'px';
         popup.style.top = (rect.bottom + 4) + 'px';
