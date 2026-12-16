@@ -88,25 +88,30 @@ window.closeMailAnalyzer = function(e) {
 //    소진·쿨다운은 키마다 따로 센다 — 원장(exhausted)의 열쇠가 '제공사:모델#키지문'. 지문은 되돌릴 수 없는 짧은 해시라 키 글자는 기록에 안 남는다.
 //    키가 하나면 예전 동작 그대로다(키별 쿨다운은 키가 둘 이상일 때만 건다).
 window._AI_KEY_STATE_KEY = 'gantt_ai_key_state_v1'; // { 지문: {day, ok, fail, badUntil, badMsg, cool:{모델: 시각}} }
-window.AI_MULTI_KEY_POLICY = window.AI_MULTI_KEY_POLICY || { badKeyMin: 60, minuteCoolSec: 60, maxCoolSec: 86400, maxKeys: 10 };
+window.AI_MULTI_KEY_POLICY = window.AI_MULTI_KEY_POLICY || { badKeyMin: 60, monthRecheckHour: 24, minuteCoolSec: 60, maxCoolSec: 86400, maxKeys: 10 };
 window._aiKeyFp = function(key) {
     let h = 0x811c9dc5; const s = String(key || '');
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return h.toString(36);
 };
+// 🔍 [2026-12-16 사용자 요청] 웹검색(Tavily) 키도 같은 목록을 쓴다 — LLM 이 아니라 AI_PROVIDERS 에는 안 넣는다(모델 선택·폴백에 섞인다)
+window.AI_EXTRA_KEYS = window.AI_EXTRA_KEYS || { tavily: { label: 'Tavily', keyName: 'tavily_api_key', model: 'search', input: 'tavily-api-key', status: 'tavily-key-status', list: 'tavily-key-list' } };
+window._aiKeyCfg = function(pk) { return window.AI_PROVIDERS[pk] || window.AI_EXTRA_KEYS[pk] || null; };
+window._aiKeyUi = function(pk) { const x = window.AI_EXTRA_KEYS[pk]; return x || { input: 'mail-gemini-key', status: 'mail-key-status', list: 'mail-key-list', model: window.getActiveAiModel() }; };
+window._aiKeyPanelRefresh = function(pk) { if (window.AI_EXTRA_KEYS[pk]) window._refreshTavilyKeyPanel(); else window.refreshAiKeyPanel(); };
 window._aiKeysOf = function(pk) {
-    const cfg = window.AI_PROVIDERS[pk]; if (!cfg) return [];
+    const cfg = window._aiKeyCfg(pk); if (!cfg) return [];
     let more = [];
     try { more = JSON.parse(localStorage.getItem(cfg.keyName + '_more') || '[]'); } catch (e) { more = []; }
     return [localStorage.getItem(cfg.keyName)].concat(Array.isArray(more) ? more : [])
         .filter(function(k, i, a) { return k && typeof k === 'string' && a.indexOf(k) === i; });
 };
 window._aiKeysSave = function(pk, keys) {
-    const cfg = window.AI_PROVIDERS[pk]; if (!cfg) return;
+    const cfg = window._aiKeyCfg(pk); if (!cfg) return;
     if (keys.length) localStorage.setItem(cfg.keyName, keys[0]); else localStorage.removeItem(cfg.keyName);
     if (keys.length > 1) localStorage.setItem(cfg.keyName + '_more', JSON.stringify(keys.slice(1))); else localStorage.removeItem(cfg.keyName + '_more');
     const st = window._aiKeyState();   // 지운 키의 상태는 같이 버린다
-    const alive = {}; Object.keys(window.AI_PROVIDERS).forEach(function(p) { window._aiKeysOf(p).forEach(function(k) { alive[window._aiKeyFp(k)] = 1; }); });
+    const alive = {}; Object.keys(window.AI_PROVIDERS).concat(Object.keys(window.AI_EXTRA_KEYS)).forEach(function(p) { window._aiKeysOf(p).forEach(function(k) { alive[window._aiKeyFp(k)] = 1; }); });
     Object.keys(st).forEach(function(fp) { if (!alive[fp]) delete st[fp]; });
     window._aiKeyStateSave(st);
     window._aiClearProviderCooldown(pk);   // 새 키는 바로 써 볼 수 있어야 한다
@@ -133,6 +138,7 @@ window._aiKeyBlock = function(pk, model, key) {
     if (!window.getAiProviderCooldownMin()) return null;
     const fp = window._aiKeyFp(key), now = Date.now(), e = window._aiKeyState()[fp] || {};
     if (e.badUntil > now) return { kind: 'bad', until: e.badUntil };
+    if (e.monthUntil > now) return { kind: 'month', until: e.monthUntil };
     const ex = window._aiUsageLoad().exhausted[pk + ':' + model + '#' + fp];
     if (ex > now) return { kind: 'day', until: ex };
     const c = e.cool && e.cool[model];
@@ -149,17 +155,17 @@ window._aiModelFreeAt = function(pk, model) {
     return u.every(function(t) { return t > now; }) ? Math.min.apply(null, u) : 0;
 };
 
-window.saveGeminiKey = function() {
-    const inp = document.getElementById('mail-gemini-key'), status = document.getElementById('mail-key-status');
-    const pk = window.AI_PROVIDERS[window.getActiveAiProvider()] ? window.getActiveAiProvider() : 'gemini';
+window.saveGeminiKey = function() { window._aiKeyAddFromInput(window.AI_PROVIDERS[window.getActiveAiProvider()] ? window.getActiveAiProvider() : 'gemini'); };
+window._aiKeyAddFromInput = function(pk) {
+    const ui = window._aiKeyUi(pk), inp = document.getElementById(ui.input), status = document.getElementById(ui.status);
     const add = inp.value.split(/[\s,;]+/).filter(Boolean);   // 여러 개를 한 번에 붙여넣어도 된다
     if (!add.length) { alert(window._t('API 키를 입력해주세요.', 'Please enter the API key.')); return; }
     const keys = window._aiKeysOf(pk), fresh = add.filter(function(k, i) { return keys.indexOf(k) < 0 && add.indexOf(k) === i; });
     const room = Math.max(0, window.AI_MULTI_KEY_POLICY.maxKeys - keys.length), put = fresh.slice(0, room);
-    add.filter(function(k) { return keys.indexOf(k) >= 0; }).forEach(function(k) { window._aiKeyStateEdit(k, function(e) { delete e.badUntil; delete e.cool; }); }); // 다시 넣은 키는 바로 다시 시도
+    add.filter(function(k) { return keys.indexOf(k) >= 0; }).forEach(function(k) { window._aiKeyStateEdit(k, function(e) { delete e.badUntil; delete e.monthUntil; delete e.cool; }); }); // 다시 넣은 키는 바로 다시 시도
     window._aiKeysSave(pk, keys.concat(put));
     inp.value = '';
-    window.refreshAiKeyPanel();
+    window._aiKeyPanelRefresh(pk);
     const full = fresh.length > put.length;
     status.textContent = full ? window._t('⚠️ 키는 ' + window.AI_MULTI_KEY_POLICY.maxKeys + '개까지 등록할 수 있습니다.', '⚠️ Up to ' + window.AI_MULTI_KEY_POLICY.maxKeys + ' keys.')
         : put.length ? window._t('✅ 키를 저장했습니다 — 모두 ' + (keys.length + put.length) + '개', '✅ Saved — ' + (keys.length + put.length) + ' key(s)')
@@ -175,84 +181,100 @@ window.clearGeminiKey = function() {
 };
 
 /** 등록된 키 목록 — 번호를 누르면 ↑↓＋− (앱 공용 행 조작 팝업) */
-window._aiKeyListRender = function() {
-    const box = document.getElementById('mail-key-list'); if (!box) return;
-    const pk = window.getActiveAiProvider(), keys = window._aiKeysOf(pk), model = window.getActiveAiModel(), st = window._aiKeyState(), day = window._aiPacificDayKey();
+window._aiKeyListRender = function(which) {
+    const pk = which || window.getActiveAiProvider(), ui = window._aiKeyUi(pk), box = document.getElementById(ui.list); if (!box) return;
+    const keys = window._aiKeysOf(pk), model = ui.model, st = window._aiKeyState(), day = window._aiPacificDayKey();
     const T = window._t, left = function(u) { const s = Math.ceil((u - Date.now()) / 1000); return s < 120 ? T(s + '초', s + 's') : T(Math.ceil(s / 60) + '분', Math.ceil(s / 60) + ' min'); };
     const cur = keys.findIndex(function(k) { return !window._aiKeyBlock(pk, model, k); });
     box.innerHTML = keys.map(function(k, i) {
         const b = window._aiKeyBlock(pk, model, k), e = st[window._aiKeyFp(k)] || {}, today = e.day === day ? e : {};
         const s = b && b.kind === 'day' ? [T('⛔ 오늘 한도 소진 · ', '⛔ Daily quota used · ') + window._aiResetTimeLabel(b.until) + T(' 풀림', ''), '#c92a2a']
+            : b && b.kind === 'month' ? [T('⛔ 이번 달 한도 소진 · ', '⛔ Monthly quota used · ') + window._aiResetTimeLabel(b.until) + T(' 다시 확인', ' recheck'), '#c92a2a']
             : b && b.kind === 'bad' ? [T('⚠️ 키 오류 · ' + left(b.until) + ' 뒤 다시 시도', '⚠️ Key rejected · retry in ' + left(b.until)), '#c92a2a']
             : b ? [T('⏳ 잠깐 한도 · ' + left(b.until) + ' 뒤', '⏳ Rate limited · ' + left(b.until)), '#e67e22']
             : i === cur ? [T('✅ 사용 중', '✅ In use'), '#28a745'] : [T('대기', 'Standby'), '#888'];
         return '<div class="ai-key-row" style="display:flex; align-items:center; gap:6px; padding:3px 0; border-bottom:1px solid var(--ui-cell-line, #e0e0e0); font-size:11.5px;">'
-            + '<span data-rowops="1" data-ai-key-no="' + i + '" onclick="window._aiKeyOps(this,' + i + ')" title="' + T('누르면 순서 바꾸기(↑↓)·추가(＋)·삭제(−)', 'Click to move / add / delete') + '" style="width:24px; text-align:center; color:#888; cursor:pointer; flex-shrink:0;">' + (i + 1) + '</span>'
+            + '<span data-rowops="1" data-ai-key-no="' + i + '" onclick="window._aiKeyOps(this,' + i + ',\'' + pk + '\')" title="' + T('누르면 순서 바꾸기(↑↓)·추가(＋)·삭제(−)', 'Click to move / add / delete') + '" style="width:24px; text-align:center; color:#888; cursor:pointer; flex-shrink:0;">' + (i + 1) + '</span>'
             + '<span style="font-family:Consolas,monospace; color:#333; flex-shrink:0;">' + window._aiKeyMask(k).replace(/[<>&"]/g, '') + '</span>'
             + '<span style="color:' + s[1] + '; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + s[0] + (b && b.kind === 'bad' && e.badMsg ? ' — ' + String(e.badMsg).replace(/[<>&"]/g, '') : '') + '">' + s[0] + '</span>'
             + '<span style="color:#888; flex-shrink:0;">' + T('오늘 ', 'Today ') + (today.ok || 0) + (today.fail ? T(' · 실패 ', ' · fail ') + today.fail : '') + '</span></div>';
     }).join('');
 };
-window._aiKeyOpsOf = function(i) {
-    const pk = window.getActiveAiProvider(), keys = window._aiKeysOf(pk);
+window._aiKeyOpsOf = function(i, pk) {
+    const ui = window._aiKeyUi(pk), keys = window._aiKeysOf(pk);
     const move = function(d) { return function() {
-        const a = window._aiKeysOf(pk), t = a[i]; a[i] = a[i + d]; a[i + d] = t; window._aiKeysSave(pk, a); window.refreshAiKeyPanel();
-        return document.querySelector('[data-ai-key-no="' + (i + d) + '"]'); };   // 팝업이 옮긴 줄을 따라간다
+        const a = window._aiKeysOf(pk), t = a[i]; a[i] = a[i + d]; a[i + d] = t; window._aiKeysSave(pk, a); window._aiKeyPanelRefresh(pk);
+        return document.querySelector('#' + ui.list + ' [data-ai-key-no="' + (i + d) + '"]'); };   // 팝업이 옮긴 줄을 따라간다
     };
     return {
-        refresh: function(cell) { return window._aiKeyOpsOf(+cell.getAttribute('data-ai-key-no')); },
+        refresh: function(cell) { return window._aiKeyOpsOf(+cell.getAttribute('data-ai-key-no'), pk); },
         up: i > 0 ? move(-1) : null, down: i < keys.length - 1 ? move(1) : null,
-        add: function() { const inp = document.getElementById('mail-gemini-key'); if (inp) inp.focus(); },
+        add: function() { const inp = document.getElementById(ui.input); if (inp) inp.focus(); },
         del: function() {
             if (!confirm(window._t('이 API 키를 목록에서 지울까요?\n', 'Remove this API key?\n') + window._aiKeyMask(keys[i]))) return;
-            window._aiKeysSave(pk, window._aiKeysOf(pk).filter(function(k) { return k !== keys[i]; })); window.refreshAiKeyPanel();
+            window._aiKeysSave(pk, window._aiKeysOf(pk).filter(function(k) { return k !== keys[i]; })); window._aiKeyPanelRefresh(pk);
         }
     };
 };
-window._aiKeyOps = function(el, i) { if (window._rowOpsOpen && window._aiKeysOf(window.getActiveAiProvider())[i]) window._rowOpsOpen(el, window._aiKeyOpsOf(i)); };
+window._aiKeyOps = function(el, i, pk) { if (window._rowOpsOpen && window._aiKeysOf(pk)[i]) window._rowOpsOpen(el, window._aiKeyOpsOf(i, pk)); };
 
 // ─── 🔍 [2026-11-17 사용자 요청] 실시간 웹검색(Tavily) — LLM 자체 그라운딩은 전부 유료로
 //    확인됐다(docs/ai-qa.md) — 검색은 우리가 직접 하고(월 1,000회 무료, 카드 불필요로 알려짐)
 //    결과 텍스트만 프롬프트에 붙여 기존 무료 LLM한테 넘긴다(RAG, 기존 SAP 컨텍스트를 프롬프트에
 //    붙이는 방식과 동일) — AI_PROVIDERS 와 분리된 독립 키(검색 전용, LLM 아님). ───
-window.saveTavilyKey = function() {
-    const key = document.getElementById('tavily-api-key').value.trim();
-    if (!key) { alert(window._t('API 키를 입력해주세요.', 'Please enter the API key.')); return; }
-    localStorage.setItem('tavily_api_key', key);
-    window._refreshTavilyKeyPanel();
-};
-window.clearTavilyKey = function() {
-    localStorage.removeItem('tavily_api_key');
-    window._refreshTavilyKeyPanel();
-};
+window.saveTavilyKey = function() { window._aiKeyAddFromInput('tavily'); };
+window.clearTavilyKey = function() { window._aiKeysSave('tavily', []); window._refreshTavilyKeyPanel(); }; // 전부 지우기(하나씩은 목록 번호 ▸ −)
 window._refreshTavilyKeyPanel = function() {
     const input = document.getElementById('tavily-api-key');
     const status = document.getElementById('tavily-key-status');
-    if (input) input.value = localStorage.getItem('tavily_api_key') || '';
+    const n = window._aiKeysOf('tavily').length, _en = window._currentLang === 'en';
+    if (input) {
+        input.value = '';
+        input.placeholder = n ? window._t('다른 키 추가 (한도가 차면 자동으로 넘어감)', 'Add another key (used when a limit is hit)') : window._t('tvly-로 시작하는 Tavily API 키', 'Tavily API key starting with tvly-');
+    }
     if (status) {
-        const saved = localStorage.getItem('tavily_api_key');
-        const _en = window._currentLang === 'en';
-        if (saved) { status.textContent = _en ? '✅ Saved' : '✅ 저장됨'; status.style.color = '#28a745'; }
+        if (n) { status.textContent = _en ? `✅ ${n} key(s) saved` : `✅ 키 ${n}개 저장됨`; status.style.color = '#28a745'; }
         else { status.textContent = _en ? '(optional — leave blank to skip)' : '(선택 — 비워두면 안 씀)'; status.style.color = '#888'; }
     }
+    window._aiKeyListRender('tavily');
 };
 // 추론 모드 질문을 Tavily로 검색해 {ok, results:[{title,url,content}]} 또는 {ok:false, error} 반환.
 // gas/Code.gs의 같은 GAS_URL을 그대로 쓴다(action 필드로 AI 생성과 분기) — 새 배포/새 URL 불필요.
+// 🔑 [2026-12-16] 키가 여럿이면 막힌 키(한도·거절)만 건너뛰고 다음 키로. 검색어 문제·통신 오류는 키를 바꿔도 같으니 바로 실패로 돌려준다.
+//    Tavily 오류 번호: 429 잠깐 한도 · 432/433 요금제(월) 한도 · 401/403 거절된 키. 월 한도는 풀리는 때를 안 알려 줘 하루 한 번만 다시 확인한다.
 window._aiTavilySearch = async function(query) {
-    const apiKey = localStorage.getItem('tavily_api_key');
-    if (!apiKey) return { ok: false, error: 'no_key' };
-    try {
-        const res = await fetch(window._aiGasUrl(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ action: 'tavilySearch', tavilyKey: apiKey, query: query })
+    const pk = 'tavily', keys = window._aiKeysOf(pk), multi = keys.length > 1, P = window.AI_MULTI_KEY_POLICY;
+    if (!keys.length) return { ok: false, error: 'no_key' };
+    // 키가 하나면 예전처럼 늘 보낸다. 여럿인데 모두 막혀 있으면 가장 먼저 풀릴 키로 한 번은 보내 본다
+    let use = keys.filter(function(k) { return !multi || !window._aiKeyBlock(pk, 'search', k); });
+    if (!use.length) use = keys.slice().sort(function(a, b) { return window._aiKeyBlock(pk, 'search', a).until - window._aiKeyBlock(pk, 'search', b).until; }).slice(0, 1);
+    let err = 'search_failed';
+    for (const key of use) {
+        try {
+            const res = await fetch(window._aiGasUrl(), {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain' },
+                body: JSON.stringify({ action: 'tavilySearch', tavilyKey: key, query: query })
+            });
+            const data = await res.json();
+            if (data.status === 'success') {
+                window._aiKeyStateEdit(key, function(e) { e.ok++; delete e.badUntil; delete e.badMsg; delete e.monthUntil; delete e.cool; });
+                if (multi) window._aiKeySwitchNotice(pk, keys, key);
+                return { ok: true, results: data.results || [] };
+            }
+            err = data.message || 'search_failed';
+        } catch (e) { return { ok: false, error: e.message }; }
+        const month = /HTTP 43[23]\b|plan.{0,20}limit|usage limit/i.test(err), rate = !month && /HTTP 429\b|rate.?limit|excessive requests/i.test(err);
+        const bad = !month && !rate && /HTTP 40[13]\b|invalid api key|unauthorized/i.test(err);
+        window._aiKeyStateEdit(key, function(e) {
+            e.fail++;
+            if (month) e.monthUntil = Date.now() + P.monthRecheckHour * 3600000;
+            else if (rate) { e.cool = e.cool || {}; e.cool.search = Date.now() + (window._aiRetryAfterSec(err) || P.minuteCoolSec) * 1000; }
+            else if (bad) { e.badUntil = Date.now() + P.badKeyMin * 60000; e.badMsg = String(err).split('\n')[0].slice(0, 120); }
         });
-        const data = await res.json();
-        if (data.status !== 'success') return { ok: false, error: data.message || 'search_failed' };
-        return { ok: true, results: data.results || [] };
-    } catch (e) {
-        return { ok: false, error: e.message };
+        if (!month && !rate && !bad) break;
     }
+    return { ok: false, error: err };
 };
 
 // ─── 🤖 AI 제공사 설정 (Gemini / Groq / Mistral) ───
@@ -971,7 +993,7 @@ window._aiKeySwitchNotice = function(pk, keys, key) {
     const i = keys.indexOf(key), prev = window._aiLastKeyIdx[pk] || 0;
     window._aiLastKeyIdx[pk] = i;
     if (i <= prev || !window.showToast) return;
-    const label = ((window.AI_PROVIDERS[pk] || {}).label || pk).split(' (')[0];
+    const label = ((window._aiKeyCfg(pk) || {}).label || pk).split(' (')[0];
     window.showToast(window._t(`🔑 ${label} ${prev + 1}번 키 한도가 차서 ${i + 1}번 키로 바꿨습니다.`, `🔑 ${label}: key ${prev + 1} hit its limit — now using key ${i + 1}.`), 'info');
 };
 window._aiProviderFreeCandidates = function(providerKey) {

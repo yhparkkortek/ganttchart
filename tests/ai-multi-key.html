@@ -17,7 +17,9 @@
   const pre = W.fetch;
   W.fetch = function (u, o) {
     if (String(u).indexOf('script.google.com') < 0) return pre.apply(W, arguments);
-    const b = JSON.parse(o.body); calls.push(b.userApiKey + '|' + b.model);
+    const b = JSON.parse(o.body);
+    if (b.action === 'tavilySearch') { calls.push(b.tavilyKey); const t = rule(b); if (t === 'net') return Promise.reject(new Error('net')); return Promise.resolve(new W.Response(JSON.stringify(t === 'ok' ? { status: 'success', results: [{ title: b.tavilyKey, url: 'u', content: 'c' }] } : { status: 'error', message: t }))); }
+    calls.push(b.userApiKey + '|' + b.model);
     const r = rule(b);
     return Promise.resolve(new W.Response(JSON.stringify(r === 'ok' ? { status: 'success', result: { candidates: [{ content: { parts: [{ text: 'OK-' + b.userApiKey }] } }] } } : { status: 'error', message: r })));
   };
@@ -86,7 +88,27 @@
     ok(pop().style.display === 'block' && pop().querySelector('[data-op="up"]').style.pointerEvents === 'none', '팝업이 옮긴 줄을 따라가고 맨 위에선 ↑ 꺼짐');
     W._rowOpsClose(); no(1).click(); pop().querySelector('[data-op="del"]').click(); ok(rows().length === 2 && W._aiKeysOf('gemini').every(k => !/1111$/.test(k)), '− 로 하나만 삭제', rows());
     ok(JSON.stringify(W.localStorage.getItem('gantt_ai_usage_v1') + W.localStorage.getItem('gantt_ai_key_state_v1')).indexOf('AIzaSy') < 0, '기록에 키 글자가 안 남음');
-    if (/shot/.test(location.search)) { document.getElementById('o').style.display = 'none'; W._aiKeysSave('gemini', ['AIzaSyAAAAAAAAAAAA1111'].concat(W._aiKeysOf('gemini'))); W.refreshAiKeyPanel(); f.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0'; return; }
+    // 10 웹검색(Tavily)
+    const tv = ks => { reset(['K1']); W._aiKeysSave('tavily', ks); calls = []; }, find = () => W._aiTavilySearch('날씨');
+    tv([]); r = await find(); ok(!r.ok && r.error === 'no_key' && !calls.length, 'Tavily 키 없음 = 예전 그대로');
+    tv(['T1']); rule = () => '[HTTP 432] This request exceeds your plan usage limit'; await find(); calls = []; rule = () => 'ok'; r = await find(); ok(r.ok && calls.join() === 'T1' && W.localStorage.getItem('tavily_api_key') === 'T1', 'Tavily 키 하나면 막지 않고 늘 보냄', calls);
+    tv(['T1', 'T2']); rule = b => b.tavilyKey === 'T1' ? "[HTTP 432] This request exceeds your plan's set usage limit." : 'ok'; r = await find();
+    ok(r.ok && r.results[0].title === 'T2' && calls.join() === 'T1,T2' && /Tavily 1번 키 한도.*2번 키/.test(toasts.join()), '월 한도 → 다음 키로 검색 + 알림', [calls, toasts]);
+    calls = []; await find(); ok(calls.join() === 'T2', '그 뒤로는 바로 2번 키', calls);
+    tv(['T1', 'T2']); rule = b => b.tavilyKey === 'T1' ? '[HTTP 429] Your request has been blocked due to excessive requests.' : 'ok'; r = await find(); let tb = W._aiKeyBlock('tavily', 'search', 'T1'); ok(r.ok && tb.kind === 'minute' && tb.until - Date.now() <= 60000, '잠깐 한도는 1분만 쉼', tb);
+    tv(['T1', 'T2']); rule = b => b.tavilyKey === 'T1' ? '[HTTP 401] Unauthorized: missing or invalid API key.' : 'ok'; r = await find(); ok(r.ok && W._aiKeyBlock('tavily', 'search', 'T1').kind === 'bad', '거절된 키 → 다음 키');
+    tv(['T1', 'T2']); rule = () => '[HTTP 400] Query is too long'; r = await find(); ok(!r.ok && calls.join() === 'T1', '검색어 문제는 키를 안 바꿈', calls);
+    tv(['T1', 'T2']); rule = () => 'net'; r = await find(); ok(!r.ok && calls.join() === 'T1', '통신 오류도 키를 안 바꿈', calls);
+    tv(['T1', 'T2']); rule = () => '[HTTP 432] usage limit'; await find(); calls = []; r = await find(); ok(!r.ok && calls.length === 1, '모두 막히면 한 번만 확인', calls);
+    W._aiKeysSave('gemini', ['K1', 'K5']); ok(W._aiKeyBlock('tavily', 'search', 'T1'), 'AI 키를 고쳐도 검색 키 상태는 남음');
+    ok(!W.AI_PROVIDERS.tavily, 'AI 모델 목록에는 안 섞임');
+    tv(['tvly-AAAAAAAAAA1111']); W.refreshAiKeyPanel(); W._refreshTavilyKeyPanel(); W._toggleAlarmSection('ai-set-sec-tavily'); $('tavily-api-key').value = 'tvly-BBBBBBBBBB2222'; W.document.querySelector('#ai-set-sec-tavily button[onclick*="saveTavilyKey"]').click();
+    rule = b => /1111$/.test(b.tavilyKey) ? '[HTTP 432] usage limit' : 'ok'; await find(); W._refreshTavilyKeyPanel();
+    const tr = () => [...W.document.querySelectorAll('#tavily-key-list .ai-key-row')].map(x => x.textContent);
+    ok(tr().length === 2 && /이번 달 한도 소진/.test(tr()[0]) && /사용 중/.test(tr()[1]) && rows().length === 1, 'Tavily 목록 표시(AI 키 목록과 따로)', tr());
+    W.document.querySelector('#tavily-key-list [data-ai-key-no="1"]').click(); pop().querySelector('[data-op="up"]').click(); ok(W._aiKeysOf('tavily')[0] === 'tvly-BBBBBBBBBB2222' && W._aiKeysOf('gemini').join() === 'K1', '↑ 는 검색 키 순서만 바꿈');
+    pop().querySelector('[data-op="del"]').click(); ok(W._aiKeysOf('tavily').join() === 'tvly-AAAAAAAAAA1111' && W.localStorage.getItem('tavily_api_key') === 'tvly-AAAAAAAAAA1111', '− 로 하나 삭제', tr());
+    if (/shot/.test(location.search)) { document.getElementById('o').style.display = 'none'; W._aiKeysSave('gemini', ['AIzaSyAAAAAAAAAAAA1111', 'AIzaSyBBBBBBBBBBBB2222']); W.refreshAiKeyPanel(); W._aiKeysSave('tavily', ['tvly-AAAAAAAAAA1111', 'tvly-BBBBBBBBBB2222']); W._refreshTavilyKeyPanel(); f.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0'; return; }
   } catch (e) { out.push('FAIL 예외 ' + (e.stack || e)); }
   show();
 })();

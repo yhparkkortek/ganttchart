@@ -310,18 +310,13 @@
                                     style="flex:1; min-width:0; box-sizing:border-box; height:26px; padding:0 8px; border:1px solid #ddd; border-radius:4px; font-size:12px;">
                                 <button onclick="window.saveTavilyKey()"
                                         onmouseover="this.style.background='#cfe6fa'; this.style.borderColor='#7fb0dd';" onmouseout="this.style.background='#e8f4fd'; this.style.borderColor='#a5c8f0';"
-                                        title="API 키 저장" data-en-title="Save API key" data-en="💾 Save"
+                                        title="API 키 추가 저장" data-en-title="Save API key" data-en="➕ Add"
                                         style="height:26px; padding:0 10px; font-size:11px; font-weight:bold; background:#e8f4fd; color:#1a4f7a; border:1px solid #a5c8f0; border-radius:4px; cursor:pointer; white-space:nowrap; box-sizing:border-box; transition:background .15s, border-color .15s;">
-                                    💾 저장
-                                </button>
-                                <button onclick="window.clearTavilyKey()"
-                                        onmouseover="this.style.background='#f5c2bd'; this.style.borderColor='#e08f87';" onmouseout="this.style.background='#fbe4e2'; this.style.borderColor='#eeb0ac';"
-                                        title="API 키 삭제" data-en-title="Delete API key"
-                                        style="height:26px; padding:0 8px; font-size:11px; background:#fbe4e2; color:#b1432f; border:1px solid #eeb0ac; border-radius:4px; cursor:pointer; box-sizing:border-box; transition:background .15s, border-color .15s;">
-                                    🗑️
+                                    ➕ 추가
                                 </button>
                             </div>
                             <div id="tavily-key-status" style="font-size:11px; margin-top:3px; color:#888;"></div>
+                            <div id="tavily-key-list" style="margin-top:4px;"></div>
                         </div>
                     </div>
 
