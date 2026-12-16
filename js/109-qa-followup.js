@@ -3191,6 +3191,30 @@
         var R = []; Object.keys(G).forEach(function (k) { var w = null; G[k].sort(function (a, b) { return a.t - b.t; }).forEach(function (r) { if (r.se.toLowerCase().indexOf(mk + '@') >= 0) { if (w) R.push({ a: w, b: r, d: (r.t - w.t) / DAY }); w = null; } else if (!w) w = r; }); }); if (!R.length) return '🐢 최근 90일에 받은 메일과 내 답이 같은 제목으로 짝지어지는 것이 없어 걸린 날을 잴 수 없습니다.' + T0; R.sort(function (a, b) { return b.d - a.d; }); var mid = R[Math.floor(R.length / 2)].d;
         return '🐢 **내가 답하기까지 오래 걸린 메일** — 최근 90일에 짝지어진 ' + R.length + '건, 가운데 값 ' + (mid < 1 ? '같은 날' : Math.round(mid) + '일') + '\n\n| 걸린 날 | 받은 메일 | 보낸 사람 | 내 답 | 프로젝트 |\n|---|---|---|---|---|\n' + R.slice(0, 10).map(function (x) { return '| ' + [x.d < 1 ? '같은 날' : Math.round(x.d) + '일', md(x.a.t) + ' ' + cut(x.a.n, 34), cut(x.a.se.replace(/<.*$/, '').trim(), 22), md(x.b.t), cut(x.a.ps[0], 28)].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\n같은 제목에서 남의 메일 뒤 내가 처음 보낸 메일까지 쟀습니다. 주말이 들어 있고, 답이 필요 없던 메일도 섞일 수 있습니다.' + T0;
     };
+    // ⏭ 그 프로젝트의 다음 단계 — 간트의 단계 날짜
+    window._qaNextStage = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var V = d.V.filter(function (v) { return ns.indexOf(v.name) >= 0; }).slice(0, 8);
+        return '⏭ **다음 단계**\n\n| 프로젝트 | 지금 단계 | 다음 단계 | 시작 | 남은 날 | PM |\n|---|---|---|---|---|---|\n' + V.map(function (v) { var M = (v.ms || []).slice().sort(function (a, b) { return a.at - b.at; }), c = M.filter(function (m) { return m.at <= t00() && m.end >= t00(); }), n = M.filter(function (m) { return m.at > t00(); })[0]; return '| ' + [v.name, c.length ? c.slice(-2).map(function (m) { return m.name + ' (~' + md(m.end + 36e5) + ')'; }).join(', ') : '-', n ? n.name : '남은 단계 없음', n ? ymd(n.at + 36e5) : '-', n ? 'D-' + Math.round((n.at - t00()) / DAY) : '-', v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\n간트에 적힌 단계 날짜입니다.' + T0;
+    };
+    // 🪐 그 프로젝트에 최근 등록된 JIRA 이슈 N개
+    window._qaProjLatest = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : [], J = ns.length ? await teamJira('ORDER BY created DESC', 800) : null; if (!J) return null; var N = Math.min(20, +((/(\d{1,2})\s*(개|건)/.exec(q) || [])[1] || (/하나|한\s*개/.test(q) ? 1 : 5))), L = J.I.filter(function (i) { return ns.indexOf(J.own(i)) >= 0; }).sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); }), nk = d.V.filter(function (v) { return ns.indexOf(v.name) >= 0 && !(v.keys || []).length; }).map(function (v) { return v.name; });
+        return '🪐 **' + (ns.length > 2 ? ns.slice(0, 2).join(', ') + ' 외 ' + (ns.length - 2) : ns.join(', ')) + ' — 최근 등록된 JIRA 이슈 ' + Math.min(N, L.length) + '건**' + (L.length ? '\n\n| 이슈 | 제목 | 상태 | 담당 | 등록 | 프로젝트 |\n|---|---|---|---|---|---|\n' + L.slice(0, N).map(function (i) { return '| ' + [i.key, cut(i.summary, 60), i.resolution ? '끝남' : i.status || '-', i.assignee || '-', String(i.created).slice(0, 10), J.own(i)].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > N ? '\n\n모두 ' + L.length + '건입니다.' : '') : '') + (nk.length ? '\n\n개요에 JIRA 코드가 없어 볼 수 없는 프로젝트: ' + nk.join(', ') : '') + J9;
+    };
+    // 🚧 그 사람이 맡은 것 중 막힌 일 — PM 프로젝트의 막힌 일 + 담당 중인 오래된 JIRA
+    window._qaPersonBlocked = async function (q) {
+        var nm = namesIn(q)[0], d = nm && await views(); if (!d) return null; var P = d.V.filter(function (v) { return String(v.pm || '').indexOf(nm) >= 0; }), B = []; P.forEach(function (v) { (v.blocked || []).forEach(function (b) { B.push({ p: v.name, n: String(b.name || b.title || b.text || b.n || '') }); }); }); var J = null; try { J = await teamJira('AND resolution = Unresolved ORDER BY created ASC', 800); } catch (e) { J = null; } var I = J ? J.I.filter(function (i) { return String(i.assignee || '').indexOf(nm) >= 0; }) : [], M = (await mailsOf('pblk', null, 14, function (o) { return String(o.b || '').length > 8 ? 1 : 0; })).filter(function (r) { return String(r.d).indexOf(nm) >= 0; });
+        return '🚧 **' + nm + '** — 맡은 프로젝트 ' + P.length + '개의 막힌 일 ' + B.length + '건 · 담당 중인 안 끝난 JIRA ' + (J ? I.length + '건' : '확인 못 함') + (B.length ? '\n\n**막힌 일**\n' + B.slice(0, 10).map(function (b) { return '- ' + cut(b.n, 70) + ' — ' + b.p; }).join('\n') : '') + (I.length ? '\n\n**담당 중인 JIRA** (오래된 것부터)\n' + I.slice(0, 8).map(function (i) { return '- ' + i.key + ' ' + cut(i.summary, 65) + ' — ' + Math.round((t00() - +new Date(i.created)) / DAY) + '일째 · ' + J.own(i); }).join('\n') : '') + (M.length ? '\n\n**최근 2주 메일에서 ' + nm + ' 님이 풀어야 한다고 적힌 것** ' + M.length + '건\n' + M.slice(0, 5).map(function (r) { return mline(r, r.b + ' → ' + r.d); }).join('\n') : '') + T0;
+    };
+    // 🙋 그 프로젝트의 막힌 것을 누가 풀어야 하나
+    window._qaWhoUnblock = async function (q) {
+        var d = await views(), ns = d ? (await projNames(q, d.V)).slice(0, 3) : []; if (!ns.length) return null; var V = d.V.filter(function (v) { return ns.indexOf(v.name) >= 0; }), J = null; try { J = await teamJira('AND resolution = Unresolved ORDER BY created ASC', 800); } catch (e) { J = null; } var I = J ? J.I.filter(function (i) { return ns.indexOf(J.own(i)) >= 0; }) : [], M = await mailsOf('whoub', ns, 45, function (o) { return String(o.b || '').length > 8 && o.d ? 1 : 0; });
+        return '🙋 **' + ns.join(', ') + ' 의 막힌 것** — ' + V.map(function (v) { return (V.length > 1 ? v.name + ' ' : '') + 'PM 은 **' + (v.pm || '안 적힘') + '** 님'; }).join(', ') + (I.length ? '\n\n**안 끝난 JIRA 와 담당**\n' + I.slice(0, 8).map(function (i) { return '- ' + i.key + ' ' + cut(i.summary, 60) + ' — ' + (i.assignee || '담당 없음'); }).join('\n') + (I.length > 8 ? '\n- 외 ' + (I.length - 8) + '건' : '') : '') + (M.length ? '\n\n**메일에 적힌 막힌 일과 할 사람**\n' + M.slice(0, 5).map(function (r) { return mline(r, r.b + ' → ' + r.d); }).join('\n') : '') + (!I.length && !M.length ? '\n\n담당이 적힌 막힌 일은 없습니다. 최근 45일 메일과 JIRA 에서 봤습니다.' : '') + T0;
+    };
+    // 🤷 견줄 수가 없는 꼬리 질문 — 무엇을 견줄 수 있는지 말해 준다
+    window._qaNoCompare = async function () {
+        return '🤷 앞 답에는 작년과 견줄 숫자가 없습니다.\n\n견줄 수 있는 것은 이렇습니다.\n- **JIRA 이슈 수** — "작년보다 이슈 늘었어?"\n- **메일 수** — 앱에 메일이 쌓이기 시작한 뒤부터라 작년 것은 없습니다';
+    };
     // 🕳 고객 사양·BOM·재료비가 빈 프로젝트
     window._qaEmptyDocs = async function (q) {
         var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var kd = /BOM|비오엠/i.test(q) ? 'bom' : /재료비|M\.?C\b|원가/i.test(q) ? 'mc' : 'spec', A = [], Z = [];
@@ -3948,6 +3972,11 @@
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (!/#G|[A-Z]{3,}-\d/.test(q)) {
             var iss9 = /이슈|jira|지라/i.test(q);
+            if (projIn(q) && /다음\s*(단계|마일스톤)/.test(q) && /(언제|뭐|무엇|알려|보여|며칠)/.test(q) && !iss9 && !/전에|까지|남은\s*업무|#G|메일/.test(q)) return '_qaNextStage';
+            if (projIn(q) && iss9 && /(최근|최신|마지막|새로)/.test(q) && !namesIn(q).length && !/#G|[A-Z]{3,}-\d|닫힌|해결|끝난|많|비슷|작년|카드|왜|대책|원인/.test(q)) return '_qaProjLatest';
+            if (namesIn(q).length === 1 && /막힌|막혀|막힘/.test(q) && !iss9 && !/#G|노트|일일|보고|카드|(이번|지난)\s*(주|달)|간트|업무/.test(q)) return '_qaPersonBlocked';
+            if (projIn(q) && /막힌|막힘|막혀/.test(q) && /(누가|누구)/.test(q) && !/#G|카드/.test(q)) return '_qaWhoUnblock';
+            if (/^작년\s*(이맘때|같은\s*(때|기간))\S*\s*(비교|대비)/.test(q)) return '_qaNoCompare';
             if (/(proto|프로토|시제품|양산|(^|\s)(es|pp|mp))\s*[a-e]?/i.test(q) && /(문제|이슈|불량)/.test(q) && /(랑|와|과|하고|비교|달라|다른|차이|vs)/i.test(q) && /(때|단계|비교|차이|달라)/.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaStageTrouble';
             if (/같은\s*(부품|자재|스펙|내역)/.test(q) && /(공급사|공급업체|제조사|업체|메이커)/.test(q) && /(다른|다르|달라)/.test(q)) return '_qaSameSpecMaker';
             if (/(메일|첨부|자료)/.test(q) && /(빠뜨|누락|빼먹|깜빡|다시\s*보낸|재송부|재전송)/.test(q) && !/#G|써\s*줘|초안|보내\s*줘/.test(q) && !iss9) return '_qaResent';
@@ -4301,6 +4330,13 @@
     function onlyRef(s) { var m = /^(?:그\s*(?:[가-힣A-Za-z]{1,6}\s*(?:들\s*)?)?중(?:에서|에)?|거기(?:서|에서)?|이\s*중(?:에서|에)?|위에서)\s*(.{1,16}?)\s*(?:거|것|건|꺼)(?:는|은|만)\s*(?:보여줘|알려줘|줘)?\s*[?？]*$/.exec(s); return m && !/(제일|가장|급한|중요|먼저|왜|누구|언제|할\s*일|많은|적은|큰|작은|오래|최근|늦은|빠른|끝난|열린|닫힌|안\s)/.test(m[1]) ? '그 중에 ' + m[1] + ' 것만' : null; }
     window._qaCtxFill = function (q) {
         var s0 = String(q || '').trim(), z0 = onlyRef(s0) || swapSlot(s0); if (z0) return z0;
+        // 앞 답의 프로젝트·사람·이슈를 이어받는 꼬리말
+        var A0 = String((lastAnswer() || {}).text || ''), P0 = CTX && Date.now() - CTX.at < 12e5 ? CTX.p : '';
+        if (/^그\s*(사람|분|담당자?)(은|이|도|가)?\s/.test(s0)) { var N0 = namesIn(A0.split('\n')[0]); if (N0.length === 1 && /막힌|막혀/.test(s0)) return N0[0] + ' 막힌 일'; }
+        if (P0 && /^(그거|이거|그건|이건)?\s*(누가|누구)\S*\s*(풀|해결|처리|맡아|챙겨)/.test(s0)) return P0 + ' 막힌 일 누가 풀어야 해';
+        if (P0 && /^그\s*전(에|까지)\s*(끝내|해야|마쳐|할|해\s*둘|준비)/.test(s0)) return P0 + ' 다음 단계 전에 끝내야 할 일';
+        if (P0 && /^(그럼|그러면)?\s*(우리|나|난|내가|우린)?(는|은|가)?\s*(뭐|무엇)부터\s*(해|하|할|봐)/.test(s0) && /^(그럼|그러면)/.test(s0)) return P0 + ' 뭐부터 해야 돼';
+        if (/^(이거랑|그거랑|이것과|그것과)?\s*비슷한\s*(거|것|건|이슈|문제)?\s*(예전|전|과거)에/.test(s0) && s0.length < 30) { var K0 = /\b([A-Z]{3,6}-\d{1,4})\b/.exec(A0); if (K0) return K0[1] + ' 이랑 비슷한 이슈 예전에 어떻게 풀었어'; }
         var s = String(q || '').trim(), m; if (!s || s.length > 24 || /#G\d|\d{6}|[A-Z]{3,}-\d/.test(s)) return s; if (CTX && Date.now() - CTX.at > 12e5) CTX = null; if (CTXN && Date.now() - CTXN.at > 12e5) CTXN = null;
         s = s.replace(/^(그럼|그러면|그리고|또)\s+/, ''); m = /^(.{1,18}?)(은|는)(?:\s+(.{0,10}))?\s*[?？]*$/.exec(s); if (!m) return String(q); var x = m[1].replace(/^(그|거기|그\s*프로젝트)\s*/, '').trim(), tail = (m[3] || '').replace(/[?？]/g, '').trim();
         if (CTXN && !tail && namesIn(x).length === 1 && x.replace(namesIn(x)[0], '').replace(/\s*(님|책임|선임|매니저)?\s*/, '') === '') return CTXN.q.split(CTXN.n).join(namesIn(x)[0]);
