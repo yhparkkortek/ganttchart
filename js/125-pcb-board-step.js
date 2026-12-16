@@ -26,8 +26,8 @@
         return s && s.url ? { name: s.name, url: s.url.replace('{base}', encodeURIComponent(pn.split('-')[0])).replace('{pnl}', encodeURIComponent(pn.toLowerCase())).replace('{pn}', encodeURIComponent(pn)) } : null;
     };
     var sought = null;   // 마지막으로 [3D 찾기] 를 누른 자재 — 받은 파일 이름에 품번이 없어도 하나뿐이면 이 부품으로 묻는다
-    window._pcb3dFind = function (row) {
-        var it = window._pcbApvItem(row.p.code, row.p.desc, null), s = window._pcb3dSite(it.pn); if (!s) return null;
+    window._pcb3dFind = function (row, site) {   // site { name, url } 를 주면 그곳으로(js/130)
+        var it = window._pcbApvItem(row.p.code, row.p.desc, null), s = site || window._pcb3dSite(it.pn); if (!s) return null;
         sought = row.key; window.open(s.url, '_blank', 'noopener'); return Object.assign({ pn: it.pn }, s);
     };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
@@ -158,14 +158,15 @@
                     rows.forEach(function (r) { if (new RegExp(P.skip, 'i').test(r.p.desc)) return; var ref = r.refs.filter(function (x) { return found[x]; }).sort(function (a, b) { return al.err(a) - al.err(b); })[0]; if (ref) list.push({ row: r, part: parts[ref], occ: found[ref], asm: asm, al: al, orig: nm + ' ▸ ' + ref }); });
                 } else {   // 낱개 — 파일 이름에 자재코드나 품번
                     var N = norm(nm.replace(/\.[^.]+$/, '')), hit = rows.filter(function (r) { var it = window._pcbApvItem(r.p.code, r.p.desc, null), pn = norm(it.pn); return N.indexOf(r.p.code) >= 0 || (pn.length >= 5 && (N.indexOf(pn) >= 0 || (N.length >= 6 && pn.indexOf(N) === 0))); });
+                    if (ctx.only) hit = rows.filter(function (r) { return r.key === ctx.only; });   // 그 줄·그 부품 위에 놓았다
                     if (!hit.length && sought && files.length === 1) hit = rows.filter(function (r) { return r.key === sought; });
                     if (hit.length === 1) list.push({ row: hit[0], part: parts[hit[0].refs[0]], u8: f.u8, orig: nm }); else res.none.push(nm + (hit.length ? _t(' — 맞는 자재가 여럿', ' — several matches') : ''));
                 }
             }
             var seen = {}; list = list.filter(function (x) { var k = x.row.key; if (seen[k]) return false; seen[k] = 1; return true; });
-            var old = list.filter(function (x) { return x.row.p.fix && x.row.p.fix.m3d; }), fresh = list.filter(function (x) { return old.indexOf(x) < 0; }), name = function (x) { var it = window._pcbApvItem(x.row.p.code, x.row.p.desc, null); return x.row.key + ' ' + (it.pn || x.row.p.desc).slice(0, 26) + ' (' + x.row.refs.slice(0, 3).join(' ') + (x.row.refs.length > 3 ? '…' : '') + ')'; };
+            var old = list.filter(function (x) { return x.row.p.fix && x.row.p.fix.m3d && x.row.key !== ctx.only; }), fresh = list.filter(function (x) { return old.indexOf(x) < 0; }), name = function (x) { var it = window._pcbApvItem(x.row.p.code, x.row.p.desc, null); return x.row.key + ' ' + (it.pn || x.row.p.desc).slice(0, 26) + ' (' + x.row.refs.slice(0, 3).join(' ') + (x.row.refs.length > 3 ? '…' : '') + ')'; };
             if (!list.length) { ctx.toast('⚠️ ' + (res.bad[0] || (res.none.length ? _t('파일 이름에서 이 보드의 품번을 찾지 못했습니다: ', 'No match: ') + res.none[0] : _t('가져올 부품이 없습니다', 'Nothing to import'))), 'warning', 8000); return res; }
-            if (fresh.length && !window.confirm(_t('부품 3D ' + fresh.length + '종을 등록합니다.\n\n' + fresh.slice(0, 18).map(name).join('\n') + (fresh.length > 18 ? '\n…' : '') + (old.length ? '\n\n이미 등록된 ' + old.length + '종은 그대로 둡니다.' : '') + '\n\n같은 자재를 쓰는 다른 보드·다른 팀원에게도 적용됩니다.', 'Register 3D models of ' + fresh.length + ' parts for the whole team?'))) return null;
+            if (fresh.length && !window.confirm(_t('부품 3D ' + fresh.length + '종을 등록합니다.\n\n' + fresh.slice(0, 18).map(name).join('\n') + (ctx.only && fresh[0].row.p.fix && fresh[0].row.p.fix.m3d ? '\n(지금 등록된 3D 를 이 파일로 바꿉니다)' : '') + (fresh.length > 18 ? '\n…' : '') + (old.length ? '\n\n이미 등록된 ' + old.length + '종은 그대로 둡니다.' : '') + '\n\n같은 자재를 쓰는 다른 보드·다른 팀원에게도 적용됩니다.', 'Register 3D models of ' + fresh.length + ' parts for the whole team?'))) return null;
             old.forEach(function (x) { res.skip.push(x.row.key); });
             for (i = 0; i < fresh.length; i++) {
                 var x = fresh[i]; ctx.status(_t('등록 중 ', 'Saving ') + (i + 1) + '/' + fresh.length + ' · ' + x.row.key);

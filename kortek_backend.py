@@ -9953,6 +9953,108 @@ def doc_get():
     return send_file(fp, as_attachment=False, download_name=name)
 
 
+# ── 🧊 부품 3D 파일 줍기 (2026-12-16, js/130) — 읽기만 ──
+#   ① /doc/dl3d : 사람이 [3D 찾기] 를 누른 **뒤에** 다운로드 폴더에 생긴 STEP·IGES·zip 만. 그 전부터 있던 파일은 이름도 안 보여 준다.
+#   ② /doc/find3d : 자료실·이 PC 의 SAP 문서에서 파일 이름에 품번·자재코드가 든 STEP·IGES.
+_M3D_EXT = ('.stp', '.step', '.igs', '.iges')
+_M3D_FIND = {'seconds': 25, 'perKey': 5, 'maxKeys': 80, 'skip': {'3D MODEL', 'MailBodies', '#recycle', '@eaDir'}}
+_M3D_LOCAL = [r'C:\SAP_DMS']
+
+
+def _downloads_dir():
+    """이 PC 의 다운로드 폴더 — 사람이 다른 드라이브로 옮겨 둔 경우까지."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders') as k:
+            p = os.path.expandvars(winreg.QueryValueEx(k, '{374DE290-123F-4565-9164-39C4925E467B}')[0])
+            if os.path.isdir(p):
+                return p
+    except Exception:
+        pass
+    return _SAVE_OPEN_DIR
+
+
+@app.route('/doc/dl3d', methods=['GET'])
+def doc_dl3d():
+    """since(초) 뒤에 생긴 3D 파일 목록. name 을 주면 그 파일을 준다(같은 조건)."""
+    try:
+        since = float(request.args.get('since') or 0)
+    except ValueError:
+        since = 0
+    since = max(since, time.time() - 3600)   # 아무리 길어도 한 시간 전까지만
+    root, out = _downloads_dir(), []
+    try:
+        with os.scandir(root) as it:
+            for e in it:
+                if not e.name.lower().endswith(_M3D_EXT + ('.zip',)) or not e.is_file(follow_symlinks=False):
+                    continue
+                st = e.stat()
+                at = max(st.st_mtime, st.st_ctime)
+                if at >= since and 0 < st.st_size <= 200 * 1048576:
+                    out.append({'name': e.name, 'size': st.st_size, 'at': at})
+    except OSError as e:
+        return jsonify({'ok': False, 'error': f'다운로드 폴더를 읽지 못했습니다: {e}'}), 500
+    want = request.args.get('name')
+    if want is not None:
+        if not any(x['name'] == want for x in out):
+            return jsonify({'ok': False, 'error': '방금 받은 3D 파일이 아닙니다.'}), 404
+        return send_file(os.path.join(root, want), as_attachment=False, download_name=want)
+    return jsonify({'ok': True, 'files': sorted(out, key=lambda x: x['at'])})
+
+
+def _m3d_roots():
+    root = (_docstore_load().get('root') or '')
+    ok = bool(root) and _docstore_probe_root(root)[0]
+    return ([('nas', root)] if ok else []) + [('pc%d' % i, p) for i, p in enumerate(_M3D_LOCAL) if os.path.isdir(p)]
+
+
+@app.route('/doc/find3d', methods=['GET'])
+def doc_find3d():
+    """keys=품번,품번… → 파일 이름에 그 글자가 든 3D 파일. root+rel 을 주면 그 파일을 준다."""
+    roots = _m3d_roots()
+    rid, rel = request.args.get('root'), request.args.get('rel')
+    if rel is not None:
+        base = dict(roots).get(rid)
+        fp = os.path.realpath(os.path.join(base, rel)) if base else ''
+        try:
+            inside = bool(fp) and os.path.commonpath([fp, os.path.realpath(base)]) == os.path.realpath(base)
+        except ValueError:
+            inside = False
+        if not inside or not fp.lower().endswith(_M3D_EXT) or not os.path.isfile(fp):
+            return jsonify({'ok': False, 'error': '3D 파일이 없습니다.'}), 404
+        return send_file(fp, as_attachment=False, download_name=os.path.basename(fp))
+    norm = lambda s: re.sub(r'[^A-Z0-9]', '', str(s).upper())
+    keys = [k for k in {norm(x) for x in (request.args.get('keys') or '').split(',')} if len(k) >= 5][:_M3D_FIND['maxKeys']]
+    if not keys:
+        return jsonify({'ok': False, 'error': '찾을 품번이 없습니다.'}), 400
+    hits, n, partial, end = {}, 0, False, time.time() + _M3D_FIND['seconds']
+    for rid, base in roots:
+        for d, dirs, names in os.walk(base):
+            if time.time() > end:
+                partial = True
+                break
+            dirs[:] = [x for x in dirs if x not in _M3D_FIND['skip'] and not x.startswith('.')]
+            for nm in names:
+                if not nm.lower().endswith(_M3D_EXT):
+                    continue
+                n += 1
+                N = norm(os.path.splitext(nm)[0])
+                for k in keys:
+                    i = N.find(k)
+                    # 숫자로 시작·끝나는 품번은 더 긴 숫자의 일부면 남의 것이다(200-1 ⊂ 200-12)
+                    while i >= 0 and ((k[0].isdigit() and i and N[i - 1].isdigit()) or (k[-1].isdigit() and N[i + len(k):i + len(k) + 1].isdigit())):
+                        i = N.find(k, i + 1)
+                    if i >= 0 and len(hits.setdefault(k, [])) < _M3D_FIND['perKey']:
+                        fp = os.path.join(d, nm)
+                        try:
+                            hits[k].append({'root': rid, 'rel': os.path.relpath(fp, base), 'name': nm, 'size': os.path.getsize(fp)})
+                        except OSError:
+                            pass
+        if partial:
+            break
+    return jsonify({'ok': True, 'hits': {k: v for k, v in hits.items() if v}, 'scanned': n, 'partial': partial, 'nas': any(r[0] == 'nas' for r in roots)})
+
+
 @app.route('/doc/open-native', methods=['POST'])
 def doc_open_native():
     """NAS 원본을 **그 자리에서** 연결 프로그램(엑셀·PDF뷰어 등)으로 연다 — /doc/mail-launch와

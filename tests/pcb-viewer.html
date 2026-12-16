@@ -562,7 +562,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       back = 0; W._pcbM3dPanel(pel, m3, row(), ctx); pel.querySelector('[data-m3="del"]').click(); await until(function () { return back; }, 4000); ok(!lst('U1').m3d && !(st.items[key] || {}).m3d, '3D 등록 풀기 → 원래 모양');
       // 📦 한꺼번에(js/125) — 치수 칸의 글자 단추 · 파일 이름의 자재코드로 맞춤 · 3D 찾기
       var dx = Object.assign({ redo: function () { m3.redo(); }, pick: function () {}, close: function () {}, status: function () {} }, ctx); says.length = 0; W._pcbDimsPanel(pel, m3, dx);
-      ok(/부품 3D 파일 한꺼번에/.test(pel.textContent) && /3D 올리기/.test(pel.textContent), '📏 치수 칸에 글자 단추 — 파일 올리기 · 3D 올리기');
+      ok(/부품 3D 파일 넣기/.test(pel.textContent) && /3D 올리기/.test(pel.textContent), '📏 치수 칸에 글자 단추 — 파일 올리기 · 3D 올리기');
       var bf = pel.querySelector('[data-pd-bulkfile]'), hits = 0; bf.click = function () { hits++; }; pel.querySelector('[data-pd="bulk"]').click(); ok(hits === 1, '[파일 올리기] 를 누르면 파일 고르기');
       var r0 = W._pcb3dBulkTest = await W._pcbBulk3d(m3, [new File([fakeStep], 'NO_MATCH_ABCDE.step')], dx); ok(r0.none.length === 1 && !st.items[key], '품번을 못 찾은 파일은 등록하지 않고 알림');
       var keepO = W.open, opened = ''; W.open = function (u) { opened = u; }; var sRow = row(), keepA = W._pcbApvItem; W._pcbApvItem = function (c, d, p) { return Object.assign(keepA(c, d, p), c === sRow.p.code ? { pn: 'TSM-106-02-L-SH-A' } : {}); };

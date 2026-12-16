@@ -2612,7 +2612,7 @@
                 + B('pcb-3d-png', '🖼 ' + _esc(_t('그림 저장', 'Save PNG')), _t('지금 화면을 PNG 로', 'Save current view as PNG'))
                 + '<span id="bp-3d-note" style="flex:1 1 120px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#aaa; margin-left:6px;"></span>'
                 + '<button data-bp-act="pcb-3d" style="' + BTN() + '">✕ ' + _esc(_t('도면 보기', 'Drawing view')) + '</button></div>'
-                + '<div style="flex:1; min-height:0; display:flex;"><div id="bp-3d-body" style="flex:1; min-width:0; min-height:0; position:relative; color:#bbb; font-size:12.5px; display:flex; align-items:center; justify-content:center;">' + _esc(_t('3D 를 만드는 중… (처음엔 three.js 를 받습니다)', 'Building 3D…')) + '</div><div id="bp-3d-dims" style="display:none; width:min(330px, 46%); flex-shrink:0; background:#fff; border-left:1px solid #dee2e6; flex-direction:column; min-height:0;"></div></div>';
+                + '<div style="flex:1; min-height:0; display:flex;"><div id="bp-3d-body" style="flex:1; min-width:0; min-height:0; position:relative; color:#bbb; font-size:12.5px; display:flex; align-items:center; justify-content:center;">' + _esc(_t('3D 를 만드는 중… (처음엔 three.js 를 받습니다)', 'Building 3D…')) + '</div><div id="bp-3d-dims" style="display:none; width:min(330px, 46%); flex-shrink:0; background:#fff; border-left:1px solid #dee2e6; flex-direction:column; overflow-y:auto; min-height:0;"></div></div>';
             _p3d = { k: k, box: box, mount: null, parts: true, faces: true };
             var me = _p3d;
             if (info && G) {
@@ -2660,6 +2660,17 @@
             marked: p3dNowRefs, paint: function () { if (window._pcbDimsPaint) window._pcbDimsPaint(me.mount, me.mount._pdFlt || ''); p3dSel(); },
             peek: function (refs) { _p3dBk++; if (refs) me.mount.select(refs); else p3dSel(); },
             pick: function (refs, p) { pcbSel = p.code ? null : { sid: (activeSheet() || {}).id, net: '', ref: refs[0], pin: '', refs: refs }; ST.hlCode = p.code || ''; if (p.code) flashListItem(p.code); p3dShow(refs); } });
+    };
+    // 🧲 3D 의 부품 위에 STEP 을 놓거나(화면 자리 → 부품) 고른 채 붙여넣기 → 그 부품의 3D 파일로(js/130). 아니면 false = 예전처럼 자료로
+    var p3dRefAt = function (x, y) {
+        var m = _p3d && _p3d.mount, cv = m && m.renderer.domElement, b = cv && cv.getBoundingClientRect(); if (!b || x < b.left || x > b.right || y < b.top || y > b.bottom) return '';
+        var best = '', area = 1e12; m.meshes.forEach(function (o) { var u = o.userData, r = !u.mark && !u.ghost ? p3dBoxOf(u.part.ref) : null; if (!r || !r.front || r.behind) return; var px = x - b.left, py = y - b.top, a = (r.x1 - r.x0) * (r.y1 - r.y0); if (px >= r.x0 - 3 && px <= r.x1 + 3 && py >= r.y0 - 3 && py <= r.y1 + 3 && a < area) { area = a; best = u.part.ref; } });
+        return best;
+    };
+    var p3dTake = function (f, ref) {
+        if (!ref || !f || !/\.(stp|step|igs|iges)$/i.test(f.name) || !window._pcbDimsRows) return false;
+        var row = window._pcbDimsRows(_p3d.mount).filter(function (r) { return r.refs.indexOf(ref) >= 0; })[0]; if (!row || row.ghost || !row.p.code) return false;
+        _p3d.dims = true; p3dDims(); p3dShow([ref], true); window._pcb3dLive.run([f], row.key); return true;
     };
     var p3dMeasNote = function (r) {
         var nt = _p3d && _p3d.box.querySelector('#bp-3d-note'), f = function (v) { return (Math.round(v * 100) / 100).toFixed(2); }; if (!nt) return;
@@ -3421,6 +3432,7 @@
         box.addEventListener('drop', function (ev) {
             ev.preventDefault(); ev.stopPropagation();
             var fs = ev.dataTransfer && ev.dataTransfer.files;
+            if (fs && fs.length === 1 && p3dTake(fs[0], p3dRefAt(ev.clientX, ev.clientY))) return;
             if (fs && fs.length) addFiles(fs, {});
         });
     };
@@ -3680,6 +3692,7 @@
         var files = window._dzFilesFromClipboard ? window._dzFilesFromClipboard(e, 'bom_capture') : [];
         if (!files.length) return;
         e.preventDefault(); e.stopImmediatePropagation();
+        if (files.length === 1 && _p3d && _p3d.mount && p3dTake(files[0], p3dNowRefs()[0])) return;   // 3D 에서 부품을 고른 채 STEP 을 붙여넣음
         var sh = activeSheet();
         addFiles(files, (sh && (sh.kind === 'cad' || sh.kind === 'other')) ? { from: sh.title } : {});
     }, true);
