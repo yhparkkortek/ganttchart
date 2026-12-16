@@ -2854,7 +2854,7 @@
     };
     // 📐 고객 사양을 프로젝트끼리 견주기 — 항목은 데이터(묻는 말 → 줄 이름 → 크기로 볼 숫자)
     window.QA_SPEC_FIELDS = window.QA_SPEC_FIELDS || [
-        { n: '밝기', ask: /밝기|휘도|니트|nit/i, row: /^Brightness/i, unit: 'nit', max: true },
+        { n: '밝기', ask: /밝기|밝은|밝아|어두운|휘도|니트|nit/i, row: /^Brightness/i, unit: 'nit', max: true },
         { n: '해상도', ask: /해상도|4K|8K|UHD|QHD|FHD|resolution/i, row: /Number of Pixel|Native Resolution/i, px: true },
         { n: '명암비', ask: /명암비|contrast/i, row: /^Contrast/i },
         { n: '전원', ask: /전원|입력\s*전압|소비\s*전력|전력/i, row: /Input voltage|Power (rating|estimation)|^LCD Monitor$|^Light$|^Total$/i },
@@ -2865,7 +2865,7 @@
     function specField(q) { return window.QA_SPEC_FIELDS.filter(function (f) { return f.ask.test(q); })[0] || null; }
     async function specVals(q, ns, f) { var g = await window._qaSourcesFor(q), o = []; (g && g.srcs || []).forEach(function (s) { var n = bare(s.file); if (ns && ns.indexOf(n) < 0) return; var td = (s.open ? window.tabData : s.td) || {}, U = td.briefSpecByUnit || { '': td.briefSpec || [] }; Object.keys(U).forEach(function (u) { (U[u] || []).forEach(function (r) { if (!r) return; var nm = String(r.sub || r.type || r.category || ''), x = String(r.modelA || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); if (!f.row.test(nm) || !x || x === '-') return; var z = (x.replace(/,(?=\d{3})/g, '').match(/\d+(\.\d+)?/g) || []).map(Number); o.push({ n: n, u: u, r: nm, x: x, v: f.px ? Math.max.apply(null, z.concat([0])) : Math.max.apply(null, z.concat([0])) }); }); }); }); return o; }
     window._qaSpecRank = async function (q) {
-        var f = specField(q); if (!f) return null; var d = await views(), L = await specVals('모든 프로젝트 업무', null, f), low = /(낮|작|적|약)/.test(q), want = f.px ? (/4K|UHD|3840/i.test(q) ? 3840 : /QHD|2560/i.test(q) ? 2560 : /FHD|1920/i.test(q) ? 1920 : 0) : 0, G = {}; if (f.n === '전원') return null;
+        var f = specField(q); if (!f) return null; var d = await views(), L = await specVals('모든 프로젝트 업무', null, f), low = /(낮|작|적|약|어두)/.test(q), want = f.px ? (/4K|UHD|3840/i.test(q) ? 3840 : /QHD|2560/i.test(q) ? 2560 : /FHD|1920/i.test(q) ? 1920 : 0) : 0, G = {}; if (f.n === '전원') return null;
         L.forEach(function (x) { if (want && x.v !== want) return; var k = x.n + '|' + x.x; (G[k] = G[k] || { n: x.n, u: [], x: x.x, v: x.v }).u.push(x.u || '-'); }); var K = Object.keys(G).map(function (k) { return G[k]; }).sort(function (a, b) { return low ? a.v - b.v : b.v - a.v; }), has = {}; L.forEach(function (x) { has[x.n] = 1; }); if (!L.length) return '📐 고객 사양에 ' + jo(f.n, '을', '를') + ' 적은 프로젝트가 없습니다.' + T0;
         var PN = {}; K.forEach(function (x) { PN[x.n] = 1; }); return '📐 **' + (want ? f.n + ' ' + want + ' 급 프로젝트 ' + Object.keys(PN).length + '개' : jo(f.n, '이', '가') + ' 가장 ' + (low ? '낮은' : '높은') + ' 프로젝트는 ' + (K[0] ? K[0].n + ' (' + cut(K[0].x, 40) + ')' : '없습니다')) + '**' + (K.length ? '\n\n| 프로젝트 | 모델 | ' + f.n + ' | PM |\n|---|---|---|---|\n' + K.slice(0, 25).map(function (x) { var v = (d ? d.V : []).filter(function (y) { return y.name === x.n; })[0] || {}; return '| ' + [x.n, x.u.join(', '), cut(x.x, 50), v.pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') : '') + '\n\n고객 사양에 ' + jo(f.n, '을', '를') + ' 적은 프로젝트 ' + Object.keys(has).length + '개만 견줬습니다(진행 중 ' + (d ? d.V.length : '?') + '개). 나머지는 칸이 비어 있습니다.' + T0;
     };
@@ -3281,6 +3281,18 @@
     window._qaSolvedIn = async function (q) {
         var w = week(q), p = function (t) { return ymd(t + 36e5); }, J = await teamJira('AND resolved >= "' + p(w[0]) + '" AND resolved < "' + p(w[1] + 1) + '" ORDER BY updated DESC', 200); if (!J) return null; var L = J.I;
         return '✅ **' + w[2] + ' 우리 팀이 푼 문제 — JIRA 에서 해결된 이슈 ' + L.length + '건**' + (L.length ? '\n\n| 이슈 | 제목 | 담당 | 프로젝트 |\n|---|---|---|---|\n' + L.slice(0, 20).map(function (i) { return '| ' + [i.key, cut(i.summary, 65), i.assignee || '-', J.own(i)].map(cell).join(' | ') + ' |'; }).join('\n') : '') + '\n\nJIRA 에서 해결로 바뀐 것만 셌습니다. 메일이나 현장에서 풀고 JIRA 에 안 적은 것은 알 수 없습니다.' + J9;
+    };
+    // 🌊 왜 이 프로젝트는 이슈가 많나 — 이슈를 종류·단계·달로 나눠서
+    window.QA_ISSUE_KIND = window.QA_ISSUE_KIND || [['기구·조립', /간섭|조립|체결|screw|hole|bracket|bkt|cover|base|gap|유격|돌출|단차|케이블|cable|harness|배선|끼임/i], ['화면·광학', /빛샘|휘도|색|얼룩|무라|mura|잔상|noise|노이즈|flicker|멍|암점|시인|led/i], ['터치', /touch|터치|tsp/i], ['회로·펌웨어', /osd|f\/?w|firmware|전원|power|보드|board|ddc|edid|신호|발열|mode/i], ['시험·신뢰성', /시험|신뢰성|진동|낙하|고온|저온|고습|esd|emi|aging/i], ['포장·라벨', /포장|label|라벨|box|pallet|인쇄/i], ['문의·요청', /문의|요청|검토/]];
+    window._qaWhyMany = async function (q) {
+        var d = await views(), ns = d ? (await projNames(q, d.V)).slice(0, 3) : [], J = ns.length ? await teamJira('ORDER BY created DESC', 800) : null; if (!J) return null; var C = {}; J.I.forEach(function (i) { var n = J.own(i); C[n] = (C[n] || 0) + 1; }); var rk = Object.keys(C).sort(function (a, b) { return C[b] - C[a]; }), L = J.I.filter(function (i) { return ns.indexOf(J.own(i)) >= 0; }); if (!L.length) return '🌊 **' + ns.join(', ') + '** 은 JIRA 이슈를 셀 수 없습니다 — ' + (d.V.some(function (v) { return ns.indexOf(v.name) >= 0 && !(v.keys || []).length; }) ? '개요에 JIRA 코드가 비어 있습니다.' : '등록된 이슈가 없습니다.') + J9;
+        var K = {}, M = {}, S9 = {}; L.forEach(function (i) { var s = String(i.summary || ''), k = (window.QA_ISSUE_KIND.filter(function (x) { return x[1].test(s); })[0] || ['그 밖'])[0]; (K[k] = K[k] || []).push(i); M[String(i.created).slice(0, 7)] = (M[String(i.created).slice(0, 7)] || 0) + 1; var g = /^\s*\[\s*([^\]]{1,14})\]/.exec(s); if (g) S9[g[1].trim().toUpperCase()] = (S9[g[1].trim().toUpperCase()] || 0) + 1; }); var ks = Object.keys(K).sort(function (a, b) { return K[b].length - K[a].length; }), mm = Object.keys(M).sort(function (a, b) { return M[b] - M[a]; }), op = L.filter(function (i) { return !i.resolution; }).length, av = Math.round(J.I.length / Math.max(1, rk.length)), r1 = Math.min.apply(null, ns.map(function (n) { return rk.indexOf(n) < 0 ? 999 : rk.indexOf(n) + 1; }));
+        return '🌊 **' + ns.join(', ') + ' 이슈 ' + L.length + '건** (안 끝난 것 ' + op + ') — 코드가 있는 프로젝트 ' + rk.length + '개 중 ' + r1 + '번째로 많고, 평균은 ' + av + '건입니다' + (L.length <= av ? '. **많은 편은 아닙니다**' : '') + '\n\n| 종류 | 건수 | 안 끝난 것 | 예 |\n|---|---|---|---|\n' + ks.map(function (k) { var A = K[k]; return '| ' + [k, A.length, A.filter(function (i) { return !i.resolution; }).length, A[0].key + ' ' + cut(A[0].summary, 50)].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\n- 가장 많이 나온 달: ' + mm.slice(0, 3).map(function (m) { return m + ' ' + M[m] + '건'; }).join(', ') + (Object.keys(S9).length ? '\n- 제목에 적힌 단계: ' + Object.keys(S9).sort(function (a, b) { return S9[b] - S9[a]; }).slice(0, 4).map(function (s) { return s + ' ' + S9[s] + '건'; }).join(', ') : '') + '\n\n종류는 제목의 낱말로 나눈 것이고, 많은 이유 자체는 JIRA 에 적혀 있지 않습니다. 시험을 많이 한 프로젝트일수록 이슈도 많이 등록됩니다.' + J9;
+    };
+    // 📦 한 상자·팔레트에 몇 개 — 메일에 적힌 것
+    window._qaPackQty = async function (q) {
+        var d = await views(), ns = d && projIn(q) ? (await projNames(q, d.V)).slice(0, 3) : []; if (!ns.length) return null; var RX = /\d+\s*(개|대|EA|pcs|sets?|units?)\s*(씩|\/|per|당)\s*(1?\s*)?(box|carton|pallet|PLT|박스|파[레렛]트|팔[레렛]트)|(box|carton|pallet|PLT|박스|파[레렛]트|팔[레렛]트)\s*(당|에|per|\/|=|:)\s*\d+|\d+\s*(box(es)?|cartons?|박스)\s*[x×\/]\s*\d+|멀티\s*(포장|패킹)\s*\S{0,6}\d+|\d+\s*(입|in\s*1)\s*(포장|박스|box)?/i, L = await mailsOf('packq', ns, 400, function (o) { var z = (o.n + '. ' + o.c + '. ' + o.d).split(/(?<=[.。])\s+|\n/).filter(function (s) { return RX.test(s); })[0]; return z || 0; });
+        return '📦 **' + ns.join(', ') + ' — 한 상자·팔레트에 몇 개** ' + (L.length ? '라고 적힌 메일 ' + L.length + '건\n' + L.slice(0, 6).map(function (r) { return '- ' + md(r.t) + ' ' + (r.i >= 0 ? '#G' + r.i + ' ' : '') + '**' + (RX.exec(r.k) || [''])[0].trim() + '** — ' + cut(r.k, 140); }).join('\n') : '\n앱 메일에 적힌 것이 없습니다.') + '\n\n정확한 수량은 포장사양서나 모델명세서의 포장 쪽에서 확인해 주세요.' + T0;
     };
     // 🕳 고객 사양·BOM·재료비가 빈 프로젝트
     window._qaEmptyDocs = async function (q) {
@@ -4039,6 +4051,9 @@
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (!/#G|[A-Z]{3,}-\d/.test(q)) {
             var iss9 = /이슈|jira|지라/i.test(q);
+            if (termIn(q).length && /(뭐야|뭔가|무슨\s*뜻|뜻|약자|뭐\s*하는|무엇|뭔지|설명)/.test(q) && q.length < 34 && !projIn(q) && !/언제|누구|일정|가장|최근|메일|값|몇|얼마|\d{6}|#G|중에/.test(q)) return '_qaTerm';
+            if (projIn(q) && iss9 && /왜/.test(q) && /많/.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaWhyMany';
+            if (projIn(q) && /(포장|박스|파[레렛]트|팔[레렛]트|상자)/.test(q) && /몇\s*(개|대|세트)|들어가/.test(q) && !iss9 && !/#G|언제|이슈|시험/.test(q)) return '_qaPackQty';
             if (/생일/.test(q) && !/메일|#G|등록|알람/.test(q)) return '_qaBirthday';
             if (/(결재|기안|E\.?C\.?O|품의|의뢰서|신청서|결과서)/i.test(q) && /(제일|가장|많이|자주|순위|랭킹)/.test(q) && /(사람|누구|누가)/.test(q) && !/양식|오래|#G/.test(q)) return '_qaApprRank';
             if (/결재/.test(q) && /(누가|누구)/.test(q) && /(붙잡|잡고|갖고|멈춰|묶여)/.test(q) && !namesIn(q).length && !/#G/.test(q)) return '_qaMyOpenDraft';
