@@ -2416,7 +2416,7 @@
     };
     // 🏁 JIRA 를 많이 닫은 사람
     window._qaJiraCloser = async function (q) {
-        var d = await views(); if (!d) return null; var ks = [], own = {}; d.V.forEach(function (v) { (v.keys || []).forEach(function (k) { k = String(k).toUpperCase(); if (ks.indexOf(k) < 0) { ks.push(k); own[k] = v.name; } }); }); if (!ks.length) return null; var w = /지난\s*달/.test(q) ? (function () { var n = new Date(); return [+new Date(n.getFullYear(), n.getMonth() - 1, 1), +new Date(n.getFullYear(), n.getMonth(), 1) - 1, '지난달']; })() : week(q);
+        var d = await views(); if (!d) return null; var ks = [], own = {}; d.V.forEach(function (v) { (v.keys || []).forEach(function (k) { k = String(k).toUpperCase(); if (ks.indexOf(k) < 0) { ks.push(k); own[k] = v.name; } }); }); if (!ks.length) return null; var w = /올해|금년/.test(q) ? [+new Date(new Date().getFullYear(), 0, 1), t00() + DAY - 1, '올해'] : /지난\s*달/.test(q) ? (function () { var n = new Date(); return [+new Date(n.getFullYear(), n.getMonth() - 1, 1), +new Date(n.getFullYear(), n.getMonth(), 1) - 1, '지난달']; })() : week(q);
         var J = await jiraOpen('project in (' + ks.join(',') + ') AND resolved >= "' + ymd(w[0]) + '" AND resolved <= "' + ymd(w[1] + 1) + '" ORDER BY updated DESC', 300); if (!J) return null; var by = {}; J.issues.forEach(function (i) { var a = i.assignee || '담당 없음'; (by[a] = by[a] || []).push(i.key); }); var K = Object.keys(by).sort(function (a, b) { return by[b].length - by[a].length; });
         return '🏁 ' + w[2] + '에 해결된 JIRA 이슈 **' + J.issues.length + '건**' + (K.length ? ' — 담당자 기준으로 **' + K[0] + '** 이(가) ' + by[K[0]].length + '건으로 가장 많습니다\n\n| 담당 | 해결 | 이슈 |\n|---|---|---|\n' + K.slice(0, 15).map(function (k) { return '| ' + [k, by[k].length, by[k].slice(0, 6).join(', ') + (by[k].length > 6 ? ' 외' : '')].map(cell).join(' | ') + ' |'; }).join('\n') : '') + '\n\n우리 팀 진행 중 프로젝트의 이슈만, **담당자** 로 셌습니다. 해결 단추를 실제로 누른 사람(보통 등록한 품질 담당)은 다를 수 있습니다.\n\n_(JIRA 해결일 — AI 호출 0회)_';
     };
@@ -2660,6 +2660,40 @@
             var L = await mailsOf('pnl', [n], 365, function (r) { return /패널|panel|LCM|module/i.test(r.n + ' ' + r.c + ' ' + r.d) ? 1 : 0; }), C2 = {}; L.forEach(function (r) { mk(r.n + ' ' + r.c + ' ' + r.d + ' ' + r.b + ' ' + r.sj).forEach(function (m) { C2[m] = (C2[m] || 0) + 1; }); }); var K = Object.keys(C2).sort(function (a, b) { return C2[b] - C2[a]; });
             o.push('**' + n + '**\n' + (A.length ? A.slice(0, 6).join('\n') : '- 주요자재와 저장된 BOM 에는 패널이 적혀 있지 않습니다') + '\n- 패널 메일 ' + L.length + '건' + (K.length ? '에 나온 제조사: ' + K.map(function (k) { return k + ' ' + C2[k]; }).join(' · ') : '에서 아는 제조사 이름은 못 찾았습니다') + (L.length ? '\n' + L.slice(0, 4).map(function (r) { return mline(r, r.c); }).join('\n') : '')); }
         return '🖥 **패널 업체**\n\n' + o.join('\n\n') + T0;
+    };
+    // 🧪 프로젝트의 그 시험·검토 결과
+    window._qaProjResult = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var up = ns.join(' ').toUpperCase(), W = askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && w.length >= 2 && !/^(시험|테스트|검토|측정|분석|결과|인치)/.test(w) && up.indexOf(w.toUpperCase()) < 0 && !/^[A-Za-z0-9]+(인치)?$/.test(w); }).slice(0, 3), G = W.map(synOf);
+        var L = await mailsOf('pres:' + W.join(','), ns, 120, function (o) { var h = (o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b + ' ' + o.sj).toLowerCase(); return /결과|result|report|판정|합격|불합격|pass|fail/i.test(h) && G.every(function (g) { return g.some(function (x) { return h.indexOf(String(x).toLowerCase()) >= 0; }); }); }); if (!L.length) return null;
+        return '🧪 **' + ns.join(' · ') + (W.length ? ' ' + W.join(' ') : '') + ' 결과** — 메일 ' + L.length + '건, 최근 것부터\n\n' + L.slice(0, 8).map(function (r) { return mline(r, r.c) + (r.b ? '\n  - 문제점: ' + cut(r.b, 140) : ''); }).join('\n') + (L.length > 8 ? '\n- 외 ' + (L.length - 8) + '건' : '') + '\n\n수치와 합격 여부는 첨부 자료에 있는 경우가 많습니다. 메일 원문을 같이 확인해 주세요.' + T0;
+    };
+    /** 이 프로젝트들의 저장된 BOM 줄 — test(r) 이 참인 것, 같은 자재는 한 번 */
+    async function bomRows(q, ns, test) { var g = await window._qaSourcesFor(q), o = []; (g && g.srcs || []).forEach(function (s) { var n = bare(s.file); if (ns.indexOf(n) < 0) return; var B5 = ((s.open ? window.tabData : s.td) || {}).bomByUnit || {}; Object.keys(B5).forEach(function (u) { ((B5[u] || {}).rows || []).forEach(function (r) { if (!r || !r.IDNRK || !test(r)) return; var h = o.filter(function (x) { return x.n === n && x.c === r.IDNRK; })[0]; if (h) { if (h.u.indexOf(u) < 0) h.u.push(u); return; } o.push({ n: n, u: [u], c: r.IDNRK, d: r.OJTXP || '', d2: r.ZTEXT || '', m: r.MFRPN || '', q: r.MENGE || '', g: r.WGBEZ60 || '' }); }); }); }); return o; }
+    var DIM = /\d+(\.\d+)?\s*[xX×*]\s*\d+(\.\d+)?(\s*[xX×*]\s*\d+(\.\d+)?)?/;
+    // 📦 포장 박스 크기 — 저장된 BOM 의 포장자재 내역에 적힌 치수
+    window._qaBoxSize = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var R = await bomRows(q, ns, function (r) { return /포장|PACKING/i.test(r.WGBEZ60 || ''); }), A = R.filter(function (r) { return /BOX|박스|CARTON|PALLET|파렛트|팔레트/i.test(r.d + ' ' + r.d2); }).sort(function (a, b) { return (DIM.test(b.d + b.d2) ? 1 : 0) - (DIM.test(a.d + a.d2) ? 1 : 0); }); if (!R.length) return null;
+        var L = A.length ? A : R; return '📦 **' + ns.join(' · ') + ' 포장 ' + (A.length ? '박스·팔레트' : '자재') + '** — 저장된 BOM 에서 ' + L.length + '종\n\n| 자재 | 내역 | 치수 | 수량 | 모델 |\n|---|---|---|---|---|\n' + L.slice(0, 15).map(function (r) { return '| ' + [r.c, cut(r.d + (r.d2 ? ' / ' + r.d2 : ''), 70), (DIM.exec(r.d + ' ' + r.d2) || ['안 적힘'])[0], r.q, r.u.join(', ')].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\n치수는 SAP 자재내역에 적힌 글 그대로이고, 안쪽·바깥쪽 중 어느 치수인지는 포장 도면에서 확인해 주세요.' + T0;
+    };
+    // 🪟 커버글라스 두께 — 고객 사양 → 저장된 BOM 내역
+    window._qaGlassThick = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var g = await window._qaSourcesFor(q), o = [], B6 = await bomRows(q, ns, function (r) { return /GLASS|TSP/i.test(r.OJTXP || '') && !/TAPE|LABEL|CON>|BOX/i.test(r.OJTXP || ''); });
+        ns.slice(0, 5).forEach(function (n) { var s = (g && g.srcs || []).filter(function (x) { return bare(x.file) === n; })[0], td = (s && (s.open ? window.tabData : s.td)) || {}, U = td.briefSpecByUnit || { '': td.briefSpec || [] }, v = []; Object.keys(U).forEach(function (u) { (U[u] || []).forEach(function (r) { var nm = String(r.sub || r.type || r.category || ''); if (/Thickness of Glass|Cover Glass/i.test(nm)) { var x = String(r.modelA || '').replace(/<[^>]+>/g, ' ').trim(); if (x && x !== '-') v.push((u ? u + ': ' : '') + x); } }); }); var b = B6.filter(function (r) { return r.n === n; });
+            o.push('**' + n + '**\n- 고객 사양의 유리 두께: ' + (v.length ? '**' + v.join(' · ') + '**' : '비어 있습니다') + (b.length ? '\n' + b.slice(0, 4).map(function (r) { return '- BOM ' + r.u.join(', ') + ': ' + r.c + ' ' + cut(r.d + (r.d2 ? ' / ' + r.d2 : ''), 90); }).join('\n') : '\n- 저장된 BOM 에 유리·터치 자재가 없습니다')); });
+        return '🪟 **커버글라스 두께**\n\n' + o.join('\n\n') + T0;
+    };
+    // ↔️ 한 프로젝트 안 모델끼리의 일정 — 단계 날짜는 프로젝트에 하나뿐이라 모델 이름이 적힌 메일로
+    function unitsIn(q) { return (String(q).toUpperCase().match(/\b(TPR|MVD|TVD|BTN|PTD|UPPER|LOWER|TOPPER)\b|(^|[^A-Z])(TPR|MVD|TVD|BTN|PTD)(?![A-Z])/g) || []).map(function (x) { return x.replace(/[^A-Z]/g, ''); }).filter(function (x, i, a) { return a.indexOf(x) === i; }); }
+    window._qaUnitSched = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : [], U = unitsIn(q).slice(0, 2); if (!ns.length || U.length < 2) return null; var v = d.V.filter(function (x) { return x.name === ns[0]; })[0] || {};
+        var L = await mailsOf('us:' + U.join(), [ns[0]], 120, function (o) { var h = (o.n + ' ' + o.c + ' ' + o.sj).toUpperCase(), k = U.map(function (u) { return new RegExp('(^|[^A-Z])' + u + '([^A-Z]|$)').test(h) ? '1' : '0'; }).join(''); return /1/.test(k) && /(일정|출고|발송|납기|입고|지연|양산|까지|예정|완료|\d+\s*\/\s*\d+|\d+월)/.test(h) ? k : false; });
+        var both = L.filter(function (r) { return r.k === '11'; }), only = function (i) { return L.filter(function (r) { return r.k === (i ? '01' : '10'); }); }, df = both.filter(function (r) { return /지연|늦|먼저|별도|다르|차이|분리|만\s/.test(r.n + r.c); });
+        return '↔️ **' + ns[0] + ' — ' + U.join(' 와 ') + ' 일정**\n\n간트의 단계 날짜는 프로젝트에 하나뿐이라 두 모델이 같습니다' + (v.name ? ' (지금 ' + nextTx(v) + ')' : '') + '. 모델마다 다른 점은 메일에만 적혀 있습니다.' + (df.length ? '\n\n**두 모델을 갈라서 말한 메일** ' + df.length + '건\n' + df.slice(0, 5).map(function (r) { return mline(r, r.c); }).join('\n') : '') + U.map(function (u, i) { var A = only(i); return '\n\n**' + u + ' 만 나온 일정 메일** ' + A.length + '건' + (A.length ? '\n' + A.slice(0, 4).map(function (r) { return mline(r, r.c); }).join('\n') : ''); }).join('') + T0;
+    };
+    // ⚖️ 누구 책임인가 — JIRA 에 그 칸이 없다는 것을 먼저 말하고, 담당 쪽으로 나눠 보여 준다
+    window._qaFaultWhose = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : [], J = ns.length ? await teamJira('ORDER BY created DESC', 500) : null; if (!J) return null; var L = J.I.filter(function (i) { return ns.indexOf(J.own(i)) >= 0; }), G = {}; L.forEach(function (i) { var c = [].concat(i.components || []).map(function (x) { return x && x.name || x; }).filter(Boolean).join('·') || '구분 없음'; (G[c] = G[c] || []).push(i); });
+        return '⚖️ **' + ns.join(' · ') + ' 이슈의 책임 구분**\n\nJIRA 에는 누구 잘못인지 적는 칸이 없어 그것만 골라낼 수는 없습니다. 대신 이슈 ' + L.length + '건을 맡은 분야로 나눴습니다.' + Object.keys(G).sort(function (a, b) { return G[b].length - G[a].length; }).map(function (c) { return '\n\n**' + c + '** ' + G[c].length + '건 (열린 것 ' + G[c].filter(function (i) { return !i.resolution; }).length + ')\n' + G[c].slice(0, 6).map(function (i) { return '- ' + i.key + ' ' + cut(i.summary, 65) + ' — ' + (i.resolution ? '해결: ' + (i.resolution.name || i.resolution) : '열림') + ' · ' + (i.assignee || '-'); }).join('\n'); }).join('') + '\n\n원인은 각 이슈의 댓글에 적혀 있습니다. 이슈 번호로 물으면 댓글까지 보여 드립니다.\n\n_(JIRA 에서 지금 읽음 — AI 호출 0회)_';
     };
     // ⚠️ 한 사람(또는 나)의 프로젝트를 위험한 순서로 / 보고할 것 모으기
     function riskRows(V) { var O = { red: 0, yellow: 1 }; return V.slice().sort(function (a, b) { var x = O[a.lamp] === undefined ? 2 : O[a.lamp], y = O[b.lamp] === undefined ? 2 : O[b.lamp]; return x - y || (b.blocked || []).length - (a.blocked || []).length || (b.late || []).length - (a.late || []).length; }); }
@@ -3088,6 +3122,10 @@
         if (namesIn(q).length === 1 && /프로젝트/.test(q) && /(위험|위태|문제\s*있|걱정|안\s*좋)/.test(q) && !/#G/.test(q)) return '_qaPersonRisk';
         if (/(팀장|파트장|상사|소장|임원)\S*\s*(한테|에게|께)?/.test(q) && /보고/.test(q) && /(할|해야|정리|거리|내용|뭐)/.test(q) && !/메일|일일|주간|보냈|#G|써\s*줘/.test(q)) return '_qaReportPrep';
         if (projIn(q) && /메일/.test(q) && /(왜|이유|어째서)/.test(q) && /(없|안\s*(와|오|들어))/.test(q)) return '_qaNoMailWhy';
+        if (projIn(q) && /(포장|박스|팔레트|파렛트)/.test(q) && /(크기|사이즈|규격|치수)/.test(q) && !/#G|써\s*줘/.test(q)) return '_qaBoxSize';
+        if (projIn(q) && /(글라스|유리|glass)/i.test(q) && /(두께|thickness|몇\s*(mm|미리|티))/i.test(q) && !/#G/.test(q)) return '_qaGlassThick';
+        if (projIn(q) && unitsIn(q).length >= 2 && /일정/.test(q)) return '_qaUnitSched';
+        if (projIn(q) && /(잘못|책임|탓|귀책)/.test(q) && /이슈|문제|불량|jira/i.test(q) && !/책임매니저|#G|[A-Z]{3,}-\d/.test(q)) return '_qaFaultWhose';
         if (projIn(q) && /패널|panel|LCM/i.test(q) && /(업체|제조사|메이커|회사|어디\s*(거|꺼|제품)|maker)/i.test(q) && !/#G|\d{6}|등록|메일\s*써/.test(q)) return '_qaProjPanel';
         if (projIn(q) && /(포장|박스|팔레트|파렛트)/.test(q) && /(크기|사이즈|규격|치수|몇\s*(개|대)|수량)/.test(q) && !/#G|써\s*줘/.test(q)) return '_qaProjAsk';
         if (/결재|기안/.test(q) && /(우리\s*팀|개발\s*\d\s*팀|팀에서)/.test(q) && /(올라온|올린|올라간|상신|목록|것|거|뭐)/.test(q) && !/써\s*줘|작성해|밀린|막힌|기다|내\s*차례/.test(q)) return '_qaTeamApproval';
