@@ -42,4 +42,12 @@ ok(W._pcbPinFit({ meshes: [{ pos: Float32Array.from(c.m[0].pos), idx: c.m[0].idx
 ok(W._pcbPinFit({ meshes: c.m.map(b => ({ pos: Float32Array.from(b.pos), idx: b.idx })) }, [[-4.5, 0], [-1.5, 0], [1.5, 0], [4.5, 0]], {}) === null, '핀 간격이 다른 패드(3mm)에는 안 맞는다고 한다');
 const HD = [0, 1, 2].flatMap(r => [-4, -2, 0, 2, 4].map(x => [x + (r % 2) - 0.5, -r * 1.98, true])), hd = W._pcbPinFit({ meshes: [box(-7, -9, 0, 7, 2, 9), ...HD.map(p => pin(p[0], p[1] / 1.98 * 2.54, -3, 1, 0.15))].map(b => ({ pos: Float32Array.from(b.pos), idx: b.idx })) }, HD, { ctr: [0, -3.5] });
 ok(!hd || !hd.sure, '줄 간격이 다른 파일(2.54 ↔ 1.98)은 확신하지 않는다');
+// 📦 다리가 없는 작은 부품 — 돌려 놓아도 크기·자리가 맞고, 어느 쪽으로 놓아도 같은 모양이면 묻지 않는다
+const turn = (ms, q) => { const M = W._pcbM3dRot(q); return ms.map(b => { const p = new Float32Array(b.pos.length); for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) p[i + k] = M[k][0] * b.pos[i] + M[k][1] * b.pos[i + 1] + M[k][2] * b.pos[i + 2] + [7, -4, 11][k]; return { pos: p, idx: b.idx, color: b.color }; }); };
+const small = (ms, pads, want, sure, opt) => { for (let x = 0; x < 4; x++) for (const y of [0, 1, 3]) for (let z = 0; z < 4; z++) { const meshes = turn(ms, [x, y, z]), r = W._pcbPinFit({ meshes }, pads, opt || {}); if (!r || r.sure !== sure) return [x, y, z, r && r.sure].join(); const F = W._pcbM3dFit(W._pcbM3dBox({ meshes }), r.q), g = [...F.size, ...r.off]; if (want.some((v, i) => Math.abs(g[i] - v) > 0.12)) return [x, y, z, g.map(v => v.toFixed(2))].join(); } return ''; };
+const s2 = (x, w, h) => [-x, x].map(v => [v, 0, false, 0, [v, 0, w, h]]), s4 = [[-1.1, -0.8], [1.1, -0.8], [1.1, 0.8], [-1.1, 0.8]].map(p => [p[0], p[1], false, 0, [p[0], p[1], 1.4, 1.2]]);
+let e = small([box(-1.6, -1.25, 0, 1.6, 1.25, 0.65)], s4, [3.2, 2.5, 0.65, 0, 0, 0], true); ok(!e, '수정 진동자(다리 없는 상자) — 48가지로 돌려 놓아도 눕혀서 가운데, 안 묻는다 ' + e);
+e = small([box(-3, -3, 0, 3, 3, 2.5)], s2(2.75, 1.5, 2.2), [6, 6, 2.5, 0, 0, 0], true); ok(!e, '코일(패드 2개) — 옆으로 세우지 않는다 ' + e);
+e = small([box(-0.8, -0.4, 0, 0.8, 0.4, 0.5), { ...box(0.5, -0.4, 0.5, 0.7, 0.4, 0.52), color: [1, 0, 0] }], s2(0.8, 0.9, 1), [1.6, 0.8, 0.52, 0, 0, 0], false); ok(!e, '극 표시가 있는 칩 — 자리는 맞고 방향은 물어본다 ' + e);
+e = small([box(-3.8, -0.3, 0, -1, 0.3, 0.2), box(1, -0.3, 0, 3.8, 0.3, 0.2), box(-3.3, -3.3, 0.15, 3.3, 3.3, 1), box(-2.9, -2.9, 1, 2.9, 2.9, 8)], s2(2.7, 3, 1.6), [7.6, 6.6, 8, 0, 0, 0], true); ok(!e, '전해 콘덴서(가는 리드 위의 받침) — 눕히지 않는다 ' + e);
 console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);
