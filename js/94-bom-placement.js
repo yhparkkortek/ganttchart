@@ -571,6 +571,8 @@
         G.hid = hid; G.sig = cadSig(sh, G);
         var old = _prev[k + '#1'];
         var hideCss = css.length ? css.join(',') + '{display:none}' : '';
+        // 한 장만 볼 땐 또렷하게 — 겹쳐 볼 때 쓰는 투명도가 남아 솔더마스크·패드가 검은 바탕에 묻혔다(2026-12-16 실제 거버로 확인)
+        if (sh.kind === 'pcb' && soloOf(sh, G)) hideCss += 'g[data-l]{opacity:1}';
         var darkCss = cadDark() ? 'rect{fill:#1e1e1e}path[stroke="#222"]{stroke:#e9ecef}text[fill="#222"]{fill:#e9ecef}path[stroke="#1c56c9"]{stroke:#74a7ff}' : '';
         var hlCss = sh.kind === 'pcb' && window._pcbHlCss ? window._pcbHlCss(pcbSelOf(sh)) : hasParts(sh) ? dxfHlCss(sh) : '';   // 🔌 고른 넷·부품만 밝게
         // [2026-12-15 사용자 신고 "부품들이 다 확대되어 뭉쳐 보임"] DWG·DXF 선은 화면 px 로 일정하게 — 그림 폭 기준이면 본 그림으로 크게 맞출 때 선도 10배 굵어진다.

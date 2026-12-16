@@ -59,7 +59,7 @@ try {
     await drop(rowSel, 'download (3).step'); ok(await got() && await cf() === 1, '치수 줄 위에 놓기 → 이름이 안 맞아도 그 부품에 등록'); await shot('2');
     const key = async (k, code) => { const o = { key: k, code: 'Key' + k.toUpperCase(), windowsVirtualKeyCode: code, modifiers: 2 }; await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...o }); await send('Input.dispatchKeyEvent', { type: 'keyUp', ...o }); await sleep(900); };
     const at = (s) => ev(`var el=${s}; if (!el) return null; el.scrollIntoView({block:'nearest'}); var fr=f.getBoundingClientRect(), r=el.getBoundingClientRect(); return {x:fr.left+r.left+r.width/2,y:fr.top+r.top+r.height/2}`);
-    const click = async (s) => { const p = await at(s); if (!p) { ok(false, '누를 곳이 없음 ' + s.slice(0, 90)); return; } for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 }); await sleep(500); };
+    const click = async (s) => { /* 안내 글(토스트)이 단추를 덮고 있으면 걷힐 때까지 */ await until(`(function(){var el=${s}; if(!el) return 0; el.scrollIntoView({block:'nearest'}); var r=el.getBoundingClientRect(), t=D.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return t&&(el===t||el.contains(t))})()`, 15000); const p = await at(s); if (!p) { ok(false, '누를 곳이 없음 ' + s.slice(0, 90)); return; } for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 }); await sleep(500); };
     const store = () => ev(`return JSON.stringify(W.__box.items['${jc}']||null)`);
     const pose = () => ev(`var m=M().meshes.find(m=>m.userData.part.ref==='J1'); m.geometry.computeBoundingBox(); var b=m.geometry.boundingBox; return [b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z].map(v=>v.toFixed(2)).join(',')`);
     const s1 = await store(), p1 = await pose();
@@ -69,7 +69,7 @@ try {
     await key('z', 90); ok(await pose() === pa, 'Ctrl+Z — 한 걸음 전'); await key('z', 90); ok(await pose() === p1, 'Ctrl+Z 두 번 — 처음 자리'); await key('y', 89); ok(await pose() === pa, 'Ctrl+Y — 다시');
     await click(`$('[data-m3="redo"]')`); await click(`$('[data-m3="first"]')`); ok(await pose() === p1 && await ev(`return $('[data-m3="undo"]').disabled`), '[처음으로]'); ok(await store() === s1, '맞추는 동안 팀 공용 값은 그대로');
     // ② 잘못 맞춘 채 저장 → 되돌리기
-    await click(`$('[data-m3r="0"]')`); await click(`$('[data-m3="save"]')`); await sleep(800); const s2 = await store(), p2 = await pose(); ok(s2 !== s1 && p2 === pa, '잘못 맞춘 채 [이대로 등록]');
+    await click(`$('[data-m3r="0"]')`); await click(`$('[data-m3="save"]')`); await until(`!!$('[data-pd-list]') && JSON.stringify(W.__box.items['${jc}']||null)!==${JSON.stringify(s1)}`); await sleep(800); const s2 = await store(), p2 = await pose(); ok(s2 !== s1 && p2 === pa, '잘못 맞춘 채 [이대로 등록]');
     await key('z', 90); ok(await store() === s1 && await pose() === p1, 'Ctrl+Z — 저장한 배치도 되돌아감(저장값·모양)');
     await key('z', 90); ok(await store() === 'null' && !(await has()), 'Ctrl+Z — 3D 등록도 풀림'); await key('z', 90); ok(await store() === 'null', '더 없으면 그대로');
     await key('y', 89); await sleep(600); ok(await store() === s1 && await pose() === p1, 'Ctrl+Y — 등록이 돌아옴'); await click(`$('#bp-3d [data-bp-act="p3-redo"]')`); await sleep(500); ok(await store() === s2 && await pose() === p2, '[다시] 단추');
@@ -81,6 +81,7 @@ try {
     const saved = () => ev(`return JSON.stringify(W._bpPartState().pl.sheets.map(s=>s.layersOff||0))`), name = () => ev(`return $('#bp-solo-name').textContent`);
     const v0 = await vis(), sh0 = await saved();
     await click(`$('#bp-right [data-bp-act="layer-solo"]')`); const n1 = await name(), v1 = await vis(); ok(v0 > 2 && v1 === 2, `[하나씩] — 그 레이어 + 판 외곽만 ${v0} → ${v1} (${n1})`); await shot('5');
+    ok(await ev(`var t=await (await W.fetch($('#bp-canvas img.bp-img').src)).text(); return t.indexOf('g[data-l]{opacity:1}')>=0`), '하나만 볼 땐 투명도 없이 또렷하게');
     await click(`$('#bp-right [data-bp-act="layer-next"]')`); const n2 = await name(); ok(n2 !== n1 && await vis() <= 2, '다음 레이어 — ' + n2); await click(`$('#bp-right [data-bp-act="layer-prev"]')`); ok(await name() === n1, '앞 레이어');
     if (!(await ev(`return !!$('#bp-layers')`))) await click(`$('#bp-right [data-bp-act="layers"]')`);
     const lst = await ev(`return $$('#bp-layers [data-bp-layer]').map(b=>b.getAttribute('data-bp-layer'))`); await click(`$$('#bp-layers [data-bp-layer]')[${lst.length - 1}]`); ok((await ev(`return $('#bp-solo-name').title`)) === lst[lst.length - 1], '목록에서 누른 레이어만');
