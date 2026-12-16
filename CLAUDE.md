@@ -82,6 +82,7 @@ Telegram 알람 + 주간 업무 보고 + 캘린더 뷰를 하나의 페이지에
 - 파일을 쪼갤 때 **top-level statement 경계에서만** 자를 것 — 함수/블록 중간에서 자르면 문법 오류.
 - **✅ node 있음(2026-10-15 확인, `C:\Program Files\nodejs\node`) — 단 회사 PC 얘기다.** 1차 검증은 `node --check js/파일.js`가 가장 빠름. ⚠️ (2026-11-08 실측) **집 PC 엔 node·oxlint·NAS 설정이 전부 없다** — 거기선 브라우저 콘솔 파싱 명령(아래)이 유일한 문법 검사고 node 하네스는 회사 PC 에서 돌려야 한다.
 - **✅ (2026-10-19) 커밋 시 js/ 전체 문법 검증이 자동이다** — `.claude/settings.json` PreToolUse 훅이 `.claude/hooks/precommit-oxlint.ps1`을 돌려 63개 파일을 0.6초에 검사하고, **오류가 있으면 커밋을 차단**한다. 경고는 차단하지 않음(도입 당시 427건 중 328건이 전역 스코프 때문에 생긴 no-unused-vars 오탐 — `npm run lint`로 따로 봄). 규칙은 `.oxlintrc.json`. 새 PC는 `npm install` 1회 필요 — 미설치면 훅이 조용히 통과하므로 수동 `node --check`가 여전히 최후 방어선.
+- 🛟 **(2026-12-16) js 하나가 503 등으로 안 내려오면** 그 기능만 조용히 빠진 채 앱이 돌았다 → `kortek_pm.html` 맨 앞 가드가 그 자리에서 두 번까지 다시 받고(순서 유지), 끝내 실패하면 빨간 띠로 새로고침을 안내한다(`window._scriptLoadFailed`). 문답은 못 읽은 프로젝트 수를 답에 적는다(`_qaScanMiss`). 검증 `node tests/script-load-guard.cdp.mjs` 3/3
 - 전체 스크립트 일괄 파싱 검증은 브라우저 콘솔에서:
   ```
   for (const s of [...document.querySelectorAll('script[src^="js/"]')].map(e=>e.getAttribute('src'))) { try { new Function(await (await fetch(s)).text()); } catch(e) { console.error(s, e.message); } }
