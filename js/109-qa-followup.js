@@ -3781,7 +3781,7 @@
         if (projIn(q) && /(어떤|무슨)\s*(프로젝트|모델|제품|과제)|뭐\s*하는\s*(프로젝트|과제)|프로젝트\s*(소개|설명)/.test(q) && q.length < 45 && !/#G|같은|비슷|쓰는/.test(q)) return '_qaProjIntro';
         if (/대체\s*(패널|판넬)/.test(q) && /후보|뭐|있어|어떤|검토/.test(q) && !/써\s*줘|#G|\d{6}/.test(q)) return '_qaTopicAll';
         if (projIn(q) && q.length < 45 && /(됐|했|나왔|끝났|왔|갔|보냈|받았|정해졌|결정됐|도착했|들어왔)(어|나|니|는지|습니까|나요|어요)?\s*\??\s*$/.test(q.trim()) && !/#G|[A-Z]{3,}-\d|\d{6}|sap|결재|재고|구매\s*오더|[가-힣]\s*누가/i.test(q) && askWords(q).length) return '_qaProjAsk';
-        if (/^\s*(이거|이\s*표|위\s*표|그\s*표|방금\s*(거|표)|그거|앞\s*표)?\s*(를|을)?\s*엑셀\s*(파일)?(로|으로)?\s*(줘|저장|뽑아|받|만들|정리|내려|변환)/.test(q) && !/BOM/i.test(q) && /\n\s*\|/.test(String((lastAnswer() || {}).text || ''))) return '_qaAnswerXlsx';
+        if (/^\s*(이거|이\s*표|위\s*표|그\s*표|방금\s*(거|표)|그거|앞\s*표)?\s*(를|을)?\s*엑셀\s*(파일)?(로|으로)?\s*(줘|저장|뽑아|받|만들|정리|내려|변환)/.test(q) && !/BOM/i.test(q) && (/^\s*(이거|이\s*표|위\s*표|그\s*표|방금|그거|앞\s*표)/.test(q) || /\n\s*\|/.test(String((lastAnswer() || {}).text || ''))) && !window._lastBomFilteredData) return '_qaAnswerXlsx';
         if (projIn(q) && /\bPM\b/i.test(q) && /(누구|누가)/.test(q) && q.length < 40 && !/#G|메일|이슈/.test(q)) return '_qaPmWho';
         if (projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /언제/.test(q) && q.length < 34 && !/#G|메일|샘플|자재|왜|출고|\d{6}/.test(q)) return '_qaStageLeft';
         if (projIn(q) && /\s일정\s*(알려\s*줘|보여\s*줘|뭐야|어때)?\s*[?？]?$/.test(q) && q.length < 40 && !/(샘플|금형|납기|입고|출고|인증|시험|자재|발주|결재|회의|출장|양산|주차|이번|다음|내)\S*\s+일정/.test(q) && !/#G|메일/.test(q)) return '_qaProjSched';
