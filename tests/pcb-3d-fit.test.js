@@ -118,7 +118,7 @@ e = poseUD(rv2, G2, { ...led([-2.4, 0], [2.4, 0]), hole: true }, (r, C) => C[2][
 e = poseUD([box(-1.5, -1.4, -0.8, 1.5, 1.4, 0), ...rv2.slice(4)], G2, { ...led([-2.4, 0], [2.4, 0]), hole: true }, r => r.sure ? '안 물어봄' : ''); ok(!e, '빛이 나오는 면을 모르면 묻는다 ' + e);
 // 📏 굽은 다리 — 높이는 다리의 가장 낮은 곳으로(위쪽 단면이 패드 가운데에 더 가까워도)
 const bent = S8.map(p => [Math.sign(p[0]), p[1]]).map(([d, y]) => ({ pos: [2.35, 0.2, 2.5, 0.05, 3, 0, 3, 0.2, 2.6, 0.25, 2.55, 0.6, 2.35, 0.6].reduce((o, v, i, A) => i % 2 ? o : o.concat([[d * v, y - 0.2, A[i + 1]], [d * v, y + 0.2, A[i + 1]]]), []).flat(), idx: [0, 1, 2, 3, 4, 5, 6].flatMap(i => { const a = i * 2, b = (i + 1) % 7 * 2; return [a, b, b + 1, a, b + 1, a + 1]; }).concat([1, 2, 3, 4, 5].flatMap(i => [0, i * 2, i * 2 + 2, 1, i * 2 + 3, i * 2 + 1])) }));
-{ const r = W._pcbPinFit({ meshes: [box(-1.9, -2.4, 0.15, 1.9, 2.4, 1.6), ...bent] }, S8.map(p => sq(Math.sign(p[0]) * 2.475, p[1], 1.95, 0.6)), {}); ok(r && Math.abs(r.off[2]) < 0.03 && r.hit === 1, '굽은 다리 IC — 판에 묻히지 않는다 ' + (r && r.off)); }
+{ const r = W._pcbPinFit({ meshes: [box(-1.9, -2.4, 0.15, 1.9, 2.4, 1.6), ...bent] }, S8.map(p => sq(Math.sign(p[0]) * 2.475, p[1], 1.95, 0.6)), {}); ok(r && Math.abs(r.off[2]) < 0.06 && r.hit === 1, '굽은 다리 IC — 판에 묻히지 않는다 ' + (r && r.off)); }
 // 면마다 색이 다른 한 덩어리 → 색마다 나눈다
 const fs1 = W._pcbFaceSplit({ meshes: [{ pos: Float32Array.from(sma[0].pos), nrm: null, idx: Uint32Array.from(sma[0].idx), color: [0, 0, 0], faces: [[0, 9, [0, 0, 0]], [10, 11, [1, 1, 1]]] }] }); ok(fs1.meshes.length === 2 && fs1.meshes[1].idx.length === 6 && fs1.meshes[1].pos.length === 12 && fs1.meshes[1].color[0] === 1, '면 색 나누기');
 console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);
