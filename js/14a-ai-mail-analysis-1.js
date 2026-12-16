@@ -83,24 +83,133 @@ window.closeMailAnalyzer = function(e) {
     document.getElementById('mail-analyzer-overlay').style.display = 'none';
 };
 
-window.saveGeminiKey = function() {
-    const key = document.getElementById('mail-gemini-key').value.trim();
-    if (!key) { alert(window._t('API 키를 입력해주세요.', 'Please enter the API key.')); return; }
-    const cfg = window.AI_PROVIDERS[window.getActiveAiProvider()] || window.AI_PROVIDERS.gemini;
-    localStorage.setItem(cfg.keyName, key);
-    const status = document.getElementById('mail-key-status');
-    status.textContent = '✅ API 키가 저장되었습니다.';
-    status.style.color = '#28a745';
+// ─── 🔑 [2026-12-16 사용자 요청] 한 제공사에 API 키 여러 개 — 한도가 차면 같은 모델을 다음 키로 ───
+//    저장: 첫 키는 예전 그대로 `<제공사>_api_key`(이 이름을 직접 읽는 곳이 여럿이라 안 바꾼다), 나머지는 `<제공사>_api_key_more`(JSON 배열).
+//    소진·쿨다운은 키마다 따로 센다 — 원장(exhausted)의 열쇠가 '제공사:모델#키지문'. 지문은 되돌릴 수 없는 짧은 해시라 키 글자는 기록에 안 남는다.
+//    키가 하나면 예전 동작 그대로다(키별 쿨다운은 키가 둘 이상일 때만 건다).
+window._AI_KEY_STATE_KEY = 'gantt_ai_key_state_v1'; // { 지문: {day, ok, fail, badUntil, badMsg, cool:{모델: 시각}} }
+window.AI_MULTI_KEY_POLICY = window.AI_MULTI_KEY_POLICY || { badKeyMin: 60, minuteCoolSec: 60, maxCoolSec: 86400, maxKeys: 10 };
+window._aiKeyFp = function(key) {
+    let h = 0x811c9dc5; const s = String(key || '');
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(36);
+};
+window._aiKeysOf = function(pk) {
+    const cfg = window.AI_PROVIDERS[pk]; if (!cfg) return [];
+    let more = [];
+    try { more = JSON.parse(localStorage.getItem(cfg.keyName + '_more') || '[]'); } catch (e) { more = []; }
+    return [localStorage.getItem(cfg.keyName)].concat(Array.isArray(more) ? more : [])
+        .filter(function(k, i, a) { return k && typeof k === 'string' && a.indexOf(k) === i; });
+};
+window._aiKeysSave = function(pk, keys) {
+    const cfg = window.AI_PROVIDERS[pk]; if (!cfg) return;
+    if (keys.length) localStorage.setItem(cfg.keyName, keys[0]); else localStorage.removeItem(cfg.keyName);
+    if (keys.length > 1) localStorage.setItem(cfg.keyName + '_more', JSON.stringify(keys.slice(1))); else localStorage.removeItem(cfg.keyName + '_more');
+    const st = window._aiKeyState();   // 지운 키의 상태는 같이 버린다
+    const alive = {}; Object.keys(window.AI_PROVIDERS).forEach(function(p) { window._aiKeysOf(p).forEach(function(k) { alive[window._aiKeyFp(k)] = 1; }); });
+    Object.keys(st).forEach(function(fp) { if (!alive[fp]) delete st[fp]; });
+    window._aiKeyStateSave(st);
+    window._aiClearProviderCooldown(pk);   // 새 키는 바로 써 볼 수 있어야 한다
+};
+window._aiKeyMask = function(k) { k = String(k || ''); return k.length > 12 ? k.slice(0, 4) + '••••' + k.slice(-4) : '••••' + k.slice(-2); };
+window._aiKeyState = function() {
+    try { return JSON.parse(localStorage.getItem(window._AI_KEY_STATE_KEY) || '{}') || {}; } catch (e) { return {}; }
+};
+window._aiKeyStateSave = function(st) { try { localStorage.setItem(window._AI_KEY_STATE_KEY, JSON.stringify(st)); } catch (e) { /* 기록 실패가 호출을 막지 않게 */ } };
+window._aiKeyStateEdit = function(key, fn) {
+    const st = window._aiKeyState(), fp = window._aiKeyFp(key), day = window._aiPacificDayKey();
+    const e = st[fp] = st[fp] || {};
+    if (e.day !== day) { e.day = day; e.ok = 0; e.fail = 0; }
+    fn(e); window._aiKeyStateSave(st);
+};
+/** 오류 글의 "try again in 1h2m3.4s" → 초(없으면 null) */
+window._aiRetryAfterSec = function(msg) {
+    const m = /(?:retry|try again) in\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?!s))?\s*(?:([\d.]+)\s*s)?/i.exec(String(msg || ''));
+    if (!m || !(m[1] || m[2] || m[3])) return null;
+    return Math.ceil((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0));
+};
+/** 이 키로 이 모델을 지금 못 쓰는 이유 — {kind:'bad'|'day'|'minute', until} 또는 null. 쿨다운 설정 0(끔)이면 늘 null */
+window._aiKeyBlock = function(pk, model, key) {
+    if (!window.getAiProviderCooldownMin()) return null;
+    const fp = window._aiKeyFp(key), now = Date.now(), e = window._aiKeyState()[fp] || {};
+    if (e.badUntil > now) return { kind: 'bad', until: e.badUntil };
+    const ex = window._aiUsageLoad().exhausted[pk + ':' + model + '#' + fp];
+    if (ex > now) return { kind: 'day', until: ex };
+    const c = e.cool && e.cool[model];
+    return c > now ? { kind: 'minute', until: c } : null;
+};
+/** 모델 하나의 일일 소진이 풀리는 시각 — 모든 키가 소진됐을 때만(하나라도 쓸 수 있으면 0). 키 오류인 키는 셈에서 뺀다 */
+window._aiModelFreeAt = function(pk, model) {
+    const ex = window._aiUsageLoad().exhausted, pm = pk + ':' + model, now = Date.now(), st = window._aiKeyState();
+    let fps = window._aiKeysOf(pk).map(window._aiKeyFp);
+    const good = fps.filter(function(f) { return !(st[f] && st[f].badUntil > now); });
+    if (good.length) fps = good;
+    if (!fps.length) return ex[pm] > now ? ex[pm] : 0;
+    const u = fps.map(function(f) { return ex[pm + '#' + f] || 0; });
+    return u.every(function(t) { return t > now; }) ? Math.min.apply(null, u) : 0;
 };
 
-window.clearGeminiKey = function() {
-    const cfg = window.AI_PROVIDERS[window.getActiveAiProvider()] || window.AI_PROVIDERS.gemini;
-    localStorage.removeItem(cfg.keyName);
-    document.getElementById('mail-gemini-key').value = '';
-    const status = document.getElementById('mail-key-status');
-    status.textContent = '🗑️ API 키가 삭제되었습니다.';
-    status.style.color = '#dc3545';
+window.saveGeminiKey = function() {
+    const inp = document.getElementById('mail-gemini-key'), status = document.getElementById('mail-key-status');
+    const pk = window.AI_PROVIDERS[window.getActiveAiProvider()] ? window.getActiveAiProvider() : 'gemini';
+    const add = inp.value.split(/[\s,;]+/).filter(Boolean);   // 여러 개를 한 번에 붙여넣어도 된다
+    if (!add.length) { alert(window._t('API 키를 입력해주세요.', 'Please enter the API key.')); return; }
+    const keys = window._aiKeysOf(pk), fresh = add.filter(function(k, i) { return keys.indexOf(k) < 0 && add.indexOf(k) === i; });
+    const room = Math.max(0, window.AI_MULTI_KEY_POLICY.maxKeys - keys.length), put = fresh.slice(0, room);
+    add.filter(function(k) { return keys.indexOf(k) >= 0; }).forEach(function(k) { window._aiKeyStateEdit(k, function(e) { delete e.badUntil; delete e.cool; }); }); // 다시 넣은 키는 바로 다시 시도
+    window._aiKeysSave(pk, keys.concat(put));
+    inp.value = '';
+    window.refreshAiKeyPanel();
+    const full = fresh.length > put.length;
+    status.textContent = full ? window._t('⚠️ 키는 ' + window.AI_MULTI_KEY_POLICY.maxKeys + '개까지 등록할 수 있습니다.', '⚠️ Up to ' + window.AI_MULTI_KEY_POLICY.maxKeys + ' keys.')
+        : put.length ? window._t('✅ 키를 저장했습니다 — 모두 ' + (keys.length + put.length) + '개', '✅ Saved — ' + (keys.length + put.length) + ' key(s)')
+        : window._t('ℹ️ 이미 등록된 키입니다.', 'ℹ️ This key is already saved.');
+    status.style.color = full ? '#e67e22' : put.length ? '#28a745' : '#555';
 };
+
+// 지금 제공사의 키를 모두 지운다(키 하나씩은 목록의 번호를 눌러 −)
+window.clearGeminiKey = function() {
+    window._aiKeysSave(window.getActiveAiProvider(), []);
+    document.getElementById('mail-gemini-key').value = '';
+    window.refreshAiKeyPanel();
+};
+
+/** 등록된 키 목록 — 번호를 누르면 ↑↓＋− (앱 공용 행 조작 팝업) */
+window._aiKeyListRender = function() {
+    const box = document.getElementById('mail-key-list'); if (!box) return;
+    const pk = window.getActiveAiProvider(), keys = window._aiKeysOf(pk), model = window.getActiveAiModel(), st = window._aiKeyState(), day = window._aiPacificDayKey();
+    const T = window._t, left = function(u) { const s = Math.ceil((u - Date.now()) / 1000); return s < 120 ? T(s + '초', s + 's') : T(Math.ceil(s / 60) + '분', Math.ceil(s / 60) + ' min'); };
+    const cur = keys.findIndex(function(k) { return !window._aiKeyBlock(pk, model, k); });
+    box.innerHTML = keys.map(function(k, i) {
+        const b = window._aiKeyBlock(pk, model, k), e = st[window._aiKeyFp(k)] || {}, today = e.day === day ? e : {};
+        const s = b && b.kind === 'day' ? [T('⛔ 오늘 한도 소진 · ', '⛔ Daily quota used · ') + window._aiResetTimeLabel(b.until) + T(' 풀림', ''), '#c92a2a']
+            : b && b.kind === 'bad' ? [T('⚠️ 키 오류 · ' + left(b.until) + ' 뒤 다시 시도', '⚠️ Key rejected · retry in ' + left(b.until)), '#c92a2a']
+            : b ? [T('⏳ 잠깐 한도 · ' + left(b.until) + ' 뒤', '⏳ Rate limited · ' + left(b.until)), '#e67e22']
+            : i === cur ? [T('✅ 사용 중', '✅ In use'), '#28a745'] : [T('대기', 'Standby'), '#888'];
+        return '<div class="ai-key-row" style="display:flex; align-items:center; gap:6px; padding:3px 0; border-bottom:1px solid var(--ui-cell-line, #e0e0e0); font-size:11.5px;">'
+            + '<span data-rowops="1" data-ai-key-no="' + i + '" onclick="window._aiKeyOps(this,' + i + ')" title="' + T('누르면 순서 바꾸기(↑↓)·추가(＋)·삭제(−)', 'Click to move / add / delete') + '" style="width:24px; text-align:center; color:#888; cursor:pointer; flex-shrink:0;">' + (i + 1) + '</span>'
+            + '<span style="font-family:Consolas,monospace; color:#333; flex-shrink:0;">' + window._aiKeyMask(k).replace(/[<>&"]/g, '') + '</span>'
+            + '<span style="color:' + s[1] + '; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + s[0] + (b && b.kind === 'bad' && e.badMsg ? ' — ' + String(e.badMsg).replace(/[<>&"]/g, '') : '') + '">' + s[0] + '</span>'
+            + '<span style="color:#888; flex-shrink:0;">' + T('오늘 ', 'Today ') + (today.ok || 0) + (today.fail ? T(' · 실패 ', ' · fail ') + today.fail : '') + '</span></div>';
+    }).join('');
+};
+window._aiKeyOpsOf = function(i) {
+    const pk = window.getActiveAiProvider(), keys = window._aiKeysOf(pk);
+    const move = function(d) { return function() {
+        const a = window._aiKeysOf(pk), t = a[i]; a[i] = a[i + d]; a[i + d] = t; window._aiKeysSave(pk, a); window.refreshAiKeyPanel();
+        return document.querySelector('[data-ai-key-no="' + (i + d) + '"]'); };   // 팝업이 옮긴 줄을 따라간다
+    };
+    return {
+        refresh: function(cell) { return window._aiKeyOpsOf(+cell.getAttribute('data-ai-key-no')); },
+        up: i > 0 ? move(-1) : null, down: i < keys.length - 1 ? move(1) : null,
+        add: function() { const inp = document.getElementById('mail-gemini-key'); if (inp) inp.focus(); },
+        del: function() {
+            if (!confirm(window._t('이 API 키를 목록에서 지울까요?\n', 'Remove this API key?\n') + window._aiKeyMask(keys[i]))) return;
+            window._aiKeysSave(pk, window._aiKeysOf(pk).filter(function(k) { return k !== keys[i]; })); window.refreshAiKeyPanel();
+        }
+    };
+};
+window._aiKeyOps = function(el, i) { if (window._rowOpsOpen && window._aiKeysOf(window.getActiveAiProvider())[i]) window._rowOpsOpen(el, window._aiKeyOpsOf(i)); };
 
 // ─── 🔍 [2026-11-17 사용자 요청] 실시간 웹검색(Tavily) — LLM 자체 그라운딩은 전부 유료로
 //    확인됐다(docs/ai-qa.md) — 검색은 우리가 직접 하고(월 1,000회 무료, 카드 불필요로 알려짐)
@@ -382,13 +491,31 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
     const maxRetryPerModel = opts.maxRetryPerModel || 2;
     const retryDelayMs = opts.retryDelayMs != null ? opts.retryDelayMs : 3000;
     let lastErr = null;
+    // 🔑 [2026-12-16] 키가 여럿이면 같은 모델을 키만 바꿔 먼저 다 써 보고, 모든 키가 막힌 뒤에 다음 모델로. 저장 안 된 키를 직접 넘기면(시험) 그 키 하나만
+    const _saved = window._aiKeysOf(providerKey);
+    const keys = (!opts.onlyThisKey && _saved.indexOf(apiKey) >= 0) ? _saved : [apiKey];
+    const multi = keys.length > 1, badNow = {};
+    let minuteErr = null; // 잠깐 막힌 키가 있으면 마지막 안내는 '오늘 소진' 이 아니라 이것
 
     for (let ci = 0; ci < candidates.length; ci++) {
         const model = candidates[ci];
         let skipRemainingRetries = false; // 모델 사용중단 또는 할당량 초과 — 같은 모델로 더 재시도해도 소용없음
         // 💡 [2026-09-22] 오늘 일일 한도가 이미 소진된 모델은 호출하지 않고 다음 후보로(낭비 호출 0)
-        if (window._aiModelExhausted(providerKey, model)) {
-            const until = window._aiUsageLoad().exhausted[providerKey + ':' + model];
+        const blocks = keys.map(function(k) { return window._aiKeyBlock(providerKey, model, k); });
+        // 키 오류뿐이면 그래도 한 번은 보내 본다(그래야 왜 안 되는지 글이 나온다)
+        let usable = keys.filter(function(k, i) { return !badNow[k] && !(blocks[i] && (blocks[i].kind !== 'bad')) && !(multi && blocks[i]); });
+        if (!usable.length && blocks.every(function(b) { return b && b.kind === 'bad'; })) usable = keys.filter(function(k) { return !badNow[k]; });
+        const soon = blocks.filter(function(b) { return b && b.kind === 'minute'; }).map(function(b) { return b.until; });
+        if (!usable.length && soon.length) {
+            const sec = Math.max(1, Math.ceil((Math.min.apply(null, soon) - Date.now()) / 1000));
+            lastErr = minuteErr = new Error(window._t(`${model}: 등록된 키가 모두 잠깐 한도(rate limit)에 걸림 — retry in ${sec}s`, `${model}: all saved keys are rate limited — retry in ${sec}s`));
+            lastErr._quotaKind = 'minute';
+            continue;
+        }
+        if (!usable.length) {
+            const days = blocks.filter(function(b) { return b && b.kind === 'day'; }).map(function(b) { return b.until; });
+            if (!days.length) return { ok: false, error: lastErr || new Error(window._t('등록된 키가 모두 거절되었습니다', 'All saved keys were rejected')) };
+            const until = Math.min.apply(null, days);
             lastErr = new Error(window._t(`${model}: 오늘 무료 한도 소진 — ${window._aiResetTimeLabel(until)} 리셋까지 건너뜀`, `${model}: daily free quota used up — skipped until ${window._aiResetTimeLabel(until)}`));
             lastErr._quotaKind = 'day';
             continue;
@@ -407,16 +534,19 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
             lastErr = new Error(window._t(`${model}: 요청이 너무 큼(예상 ${_big.est.toLocaleString()} 토큰 > 요청당 한도 ${_big.cap.toLocaleString()}) — 호출 없이 건너뜀`, `${model}: request too large (est. ${_big.est.toLocaleString()} tokens > per-request cap ${_big.cap.toLocaleString()}) — skipped without calling`));
             continue;
         }
+        for (let ki = 0; ki < usable.length; ki++) {
+        const useKey = usable[ki], hasNextKey = ki < usable.length - 1;
+        let nextKey = false; // 이 키만 막혔다 — 같은 모델을 다음 키로
         for (let attempt = 1; attempt <= maxRetryPerModel; attempt++) {
             if (opts.isCancelled && opts.isCancelled()) return { ok: false, error: new Error('사용자가 중단함') };
             await window._aiThrottleGate();
             if (opts.isCancelled && opts.isCancelled()) return { ok: false, error: new Error('사용자가 중단함') };
-            window._aiUsageRecordAttempt(providerKey, model);
+            window._aiUsageRecordAttempt(providerKey, model, undefined, null, useKey);
             try {
                 const res = await fetch(GAS_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain' },
-                    body: JSON.stringify({ userApiKey: apiKey, prompt: promptUse, provider: providerKey, model, imageParts: opts.imageParts || null, search: !!opts.webSearch })
+                    body: JSON.stringify({ userApiKey: useKey, prompt: promptUse, provider: providerKey, model, imageParts: opts.imageParts || null, search: !!opts.webSearch })
                 });
                 const data = await res.json();
                 if (data.status !== 'success') throw new Error(data.message || '구글 서버 응답 오류');
@@ -445,7 +575,8 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                 if (_txt && !(data.result && data.result.candidates)) {
                     data.result = Object.assign({}, (data.result && typeof data.result === 'object') ? data.result : {}, { candidates: [{ content: { parts: [{ text: _txt }] } }] });
                 }
-                window._aiUsageRecordAttempt(providerKey, model, true);
+                window._aiUsageRecordAttempt(providerKey, model, true, null, useKey);
+                if (multi) window._aiKeySwitchNotice(providerKey, keys, useKey);
                 if (!_txt) window._aiUsageRecordAttempt(providerKey, model, false, window._t('성공 응답이지만 답변 텍스트가 비어 있음(응답 형식 확인 필요): ', 'success but empty text: ') + JSON.stringify(data).slice(0, 120));
                 if (model !== activeModel) {
                     console.warn(`[AI 모델 자동전환] "${activeModel}" 실패 → "${model}"로 전환 성공. 기본값을 갱신합니다.`);
@@ -454,19 +585,33 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                         window.showToast(window._t(`⚠️ AI 모델("${activeModel}")이 사용 중단되어 "${model}"로 자동 전환했습니다.`, `⚠️ AI model "${activeModel}" is unavailable — automatically switched to "${model}".`));
                     }
                 }
-                return { ok: true, data, modelUsed: model, providerUsed: providerKey, switched: model !== activeModel };
+                return { ok: true, data, modelUsed: model, providerUsed: providerKey, switched: model !== activeModel, keyIndex: keys.indexOf(useKey) };
             } catch (err) {
                 lastErr = err;
-                window._aiUsageRecordAttempt(providerKey, model, false, err.message);
+                window._aiUsageRecordAttempt(providerKey, model, false, err.message, useKey);
                 const isDeprecated = window._AI_MODEL_DEPRECATED_RE.test(err.message || '');
                 const isQuota = window._AI_QUOTA_EXCEEDED_RE.test(err.message || '');
                 if (isQuota) {
-                    err._quotaKind = window._aiClassifyQuotaError(providerKey, model, err.message);
+                    err._quotaKind = window._aiClassifyQuotaError(providerKey, model, err.message, useKey);
                     console.warn(`[AI 할당량] ${providerKey}:${model} 초과 — 판정: ${err._quotaKind === 'day' ? '일일 한도(리셋까지 이 모델 건너뜀)' : err._quotaKind === 'minute' ? '분당 한도' : '불명'}`);
                 }
                 const isTooLarge = window._AI_REQUEST_TOO_LARGE_RE.test(err.message || '');
                 if (isTooLarge) window._aiLearnSizeLimit(providerKey, model, err.message, (prompt || '').length);
                 const isInternal = window._AI_INTERNAL_ERROR_RE.test(err.message || '');
+                const isKeyBad = /HTTP 40[13]\b|invalid api key|api key not valid|unauthorized|permission denied/i.test(err.message || '');
+                if (multi && isKeyBad && !isQuota) {
+                    badNow[useKey] = 1;
+                    window._aiKeyStateEdit(useKey, function(e) { e.badUntil = Date.now() + window.AI_MULTI_KEY_POLICY.badKeyMin * 60000; e.badMsg = String(err.message || '').split('\n')[0].slice(0, 120); });
+                    if (hasNextKey) { nextKey = true; break; }
+                }
+                // "요청이 너무 큼" 은 어느 키로 보내도 같다 — 단 Groq 분당 토큰 한도(try again in …)는 키마다 따로라 다음 키로
+                if (multi && isQuota && (!isTooLarge || (/try again in/i.test(err.message || '') && !/request too large/i.test(err.message || '')))) {
+                    const _ra = window._aiRetryAfterSec(err.message), _P = window.AI_MULTI_KEY_POLICY;
+                    const _cool = err._quotaKind === 'day' ? Math.max(_ra || 0, window.getAiProviderCooldownMin() * 60) : _ra != null ? _ra + 2 : _P.minuteCoolSec;
+                    window._aiKeyStateEdit(useKey, function(e) { e.cool = e.cool || {}; e.cool[model] = Date.now() + Math.min(_P.maxCoolSec, _cool) * 1000; });
+                    if (err._quotaKind !== 'day') minuteErr = err;
+                    if (hasNextKey) { console.warn(`[AI 키 전환] ${providerKey}:${model} — ${keys.indexOf(useKey) + 1}번 키 한도 → 다음 키`); skipRemainingRetries = true; nextKey = true; break; }
+                }
                 // 💡 [2026-09-22] gas/Code.gs가 답변 텍스트가 비면 "빈 응답 (finish_reason=…)" 오류를 준다 — 그 모델 사정이므로 다음 후보로
                 const isEmpty = /빈 응답|empty response/i.test(err.message || '');
                 // ⏳ [2026-12-15 실측] Groq 분당 토큰 한도는 "try again in 9.44s" 처럼 기다릴 시간을 알려 준다 — 짧으면 한 번만 기다렸다 같은 모델로
@@ -478,11 +623,13 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
                 }
                 if (isDeprecated || isQuota || isTooLarge || isInternal || isEmpty) { skipRemainingRetries = true; break; } // 바로 다음 후보 모델로
                 // 💡 [2026-09-22] 키 오류(401/403)는 몇 번을 다시 보내도 같다 — 재시도 없이 즉시 실패(다른 제공사 폴백은 그대로)
-                if (/HTTP 40[13]\b|invalid api key|api key not valid|unauthorized|permission denied/i.test(err.message || '')) break;
+                if (isKeyBad) break;
                 if (attempt < maxRetryPerModel && !(opts.isCancelled && opts.isCancelled())) {
                     await new Promise(r => setTimeout(r, retryDelayMs));
                 }
             }
+        }
+        if (!nextKey) break;
         }
         // 💡 모델 자체가 죽거나(사용중단) 한도가 찬 게 아니라 키 오류/네트워크 등 다른 이유로 실패했다면,
         //    다른 모델로 바꿔봐야 소용없으므로 후보를 계속 순회하지 않고 여기서 바로 실패 처리
@@ -490,7 +637,7 @@ async function _aiTryProviderCandidates(providerKey, apiKey, prompt, opts, GAS_U
     }
     // 이 제공사의 후보 모델을 전부 시도했는데 전부 막힘(할당량/사용중단/요청크기/일시오류 등) —
     // 호출부(callAiBackend)가 이 신호로 "다른 제공사로 넘어갈지" 판단한다.
-    return { ok: false, error: lastErr || new Error('알 수 없는 오류'), allCandidatesFailed: true };
+    return { ok: false, error: (multi && minuteErr) || lastErr || new Error('알 수 없는 오류'), allCandidatesFailed: true };
 }
 
 // 💡 [2026-09-22 신규, 사용자 요청] 다른 무료 제공사로 자동 폴백 — 활성 제공사(예: Gemini)의 무료
@@ -557,7 +704,7 @@ window._aiMarkProviderCooldown = function(providerKey, err) {
     //    짧은 재시도 대기시간과 무관하게 가장 이른 리셋 시각(태평양시간 자정)까지 건너뛴다.
     const usage = window._aiUsageLoad && window._aiUsageLoad();
     if (usage) {
-        const untils = window._aiProviderFreeCandidates(providerKey).map(function(m) { return usage.exhausted[providerKey + ':' + m] || 0; });
+        const untils = window._aiProviderFreeCandidates(providerKey).map(function(m) { return window._aiModelFreeAt(providerKey, m); });
         if (untils.length && untils.every(function(u) { return u > Date.now(); })) {
             window._aiProviderCooldownUntil[providerKey] = Math.min.apply(null, untils);
             try { localStorage.setItem('ai_provider_cooldown_v1', JSON.stringify(window._aiProviderCooldownUntil)); } catch (e) { /* ignore */ }
@@ -577,7 +724,7 @@ window._aiMarkProviderCooldown = function(providerKey, err) {
         return window._aiProviderFreeCandidates(providerKey).some(function(m) {
             const pm = providerKey + ':' + m;
             // 일일 소진된 모델은 판단 근거에서 뺀다 — 그 모델은 어차피 _aiModelExhausted가 막는다
-            if ((usage.exhausted[pm] || 0) > Date.now()) return false;
+            if (window._aiModelFreeAt(providerKey, m)) return false;
             return (usage.limits[pm] || {}).kind === 'minute';
         });
     })();
@@ -665,9 +812,9 @@ window._aiUsageRecordRequest = function(feature) {
     window._aiUsageSave(s);
 };
 window._aiRecentAttemptTs = window._aiRecentAttemptTs || {}; // 'provider:model' → [최근 요청 시각] (분당 판정용, 메모리)
-window._aiUsageRecordAttempt = function(providerKey, model, ok, errMsg) {
-    const pm = providerKey + ':' + model;
-    const arr = window._aiRecentAttemptTs[pm] = (window._aiRecentAttemptTs[pm] || []).filter(function(t) { return Date.now() - t < 60000; });
+window._aiUsageRecordAttempt = function(providerKey, model, ok, errMsg, key) {
+    const pm = providerKey + ':' + model, pmk = pm + (key ? '#' + window._aiKeyFp(key) : ''); // 한도는 키마다라 최근 요청 수도 키마다 센다
+    const arr = window._aiRecentAttemptTs[pmk] = (window._aiRecentAttemptTs[pmk] || []).filter(function(t) { return Date.now() - t < 60000; });
     if (ok === undefined) { arr.push(Date.now()); return; }
     const s = window._aiUsageLoad(), day = window._aiPacificDayKey();
     const d = s.days[day] = s.days[day] || { models: {}, features: {} };
@@ -677,6 +824,7 @@ window._aiUsageRecordAttempt = function(providerKey, model, ok, errMsg) {
     if (!ok && errMsg) { m.lastError = String(errMsg).replace(/^Error:\s*/, '').split('\n')[0].slice(0, 160); m.lastErrorAt = new Date().toISOString(); }
     if (ok) m.lastOkAt = new Date().toISOString();
     window._aiUsageSave(s);
+    if (key) window._aiKeyStateEdit(key, function(e) { if (ok) { e.ok++; delete e.badUntil; delete e.badMsg; } else e.fail++; });
 };
 /** AI 응답에서 답변 텍스트 추출 — Gemini(candidates) / OpenAI 호환(Groq·Mistral의 choices) / 평문 모두 대응 */
 window._aiExtractText = function(data) {
@@ -793,30 +941,38 @@ window._aiDropUngroundedLines = function(answer, fullPrompt, question) {
     return { text: out.join('\n').trim(), cut: cut };
 };
 /** 할당량 오류 → 'day' | 'minute' | 'unknown' (위 판정 원칙 참고). 관측된 한도는 원장(limits)에 학습 저장. */
-window._aiClassifyQuotaError = function(providerKey, model, msg) {
+window._aiClassifyQuotaError = function(providerKey, model, msg, key) {
     msg = String(msg || '');
+    const pmk = providerKey + ':' + model + (key ? '#' + window._aiKeyFp(key) : '');
     let kind = 'unknown';
     const lim = /limit:\s*(\d+)/i.exec(msg);
     if (/PerDay/i.test(msg)) kind = 'day';
     else if (/PerMinute/i.test(msg)) kind = 'minute';
     else if (lim && /requests/i.test(msg)) {
         const limit = parseInt(lim[1], 10);
-        const recent = (window._aiRecentAttemptTs[providerKey + ':' + model] || []).filter(function(t) { return Date.now() - t < 60000; }).length;
+        const recent = (window._aiRecentAttemptTs[pmk] || []).filter(function(t) { return Date.now() - t < 60000; }).length;
         kind = (limit === 0 || recent < limit) ? 'day' : 'minute';
     } else if (lim) kind = 'minute'; // 토큰 수(TPM) 등 요청 횟수가 아닌 분당 한도
     if (lim) {
         const s = window._aiUsageLoad();
         s.limits[providerKey + ':' + model] = Object.assign({}, s.limits[providerKey + ':' + model] || {}, { limit: parseInt(lim[1], 10), kind: kind, seenAt: new Date().toISOString() });
-        if (kind === 'day') s.exhausted[providerKey + ':' + model] = window._aiNextPacificMidnight();
+        if (kind === 'day') s.exhausted[pmk] = window._aiNextPacificMidnight();
         window._aiUsageSave(s);
     }
     return kind;
 };
-/** 오늘(태평양시간 기준) 일일 한도가 소진된 모델인지 — 쿨다운 설정 0(끔)이면 항상 false */
+/** 오늘(태평양시간 기준) 일일 한도가 등록된 모든 키에서 소진된 모델인지 — 쿨다운 설정 0(끔)이면 항상 false */
 window._aiModelExhausted = function(providerKey, model) {
-    if (!window.getAiProviderCooldownMin()) return false;
-    const until = window._aiUsageLoad().exhausted[providerKey + ':' + model];
-    return !!(until && Date.now() < until);
+    return !!(window.getAiProviderCooldownMin() && window._aiModelFreeAt(providerKey, model));
+};
+/** 쓰는 키가 바뀌었을 때만 한 번 알린다 */
+window._aiLastKeyIdx = window._aiLastKeyIdx || {};
+window._aiKeySwitchNotice = function(pk, keys, key) {
+    const i = keys.indexOf(key), prev = window._aiLastKeyIdx[pk] || 0;
+    window._aiLastKeyIdx[pk] = i;
+    if (i <= prev || !window.showToast) return;
+    const label = ((window.AI_PROVIDERS[pk] || {}).label || pk).split(' (')[0];
+    window.showToast(window._t(`🔑 ${label} ${prev + 1}번 키 한도가 차서 ${i + 1}번 키로 바꿨습니다.`, `🔑 ${label}: key ${prev + 1} hit its limit — now using key ${i + 1}.`), 'info');
 };
 window._aiProviderFreeCandidates = function(providerKey) {
     const cfg = window.AI_PROVIDERS[providerKey] || window.AI_PROVIDERS.gemini;
@@ -833,7 +989,7 @@ window._aiUsageSummaryText = function() {
     if (!d) return window._t('오늘(태평양시간 기준) AI 호출 기록 없음', 'No AI calls recorded today (Pacific time)');
     const models = Object.keys(d.models).map(function(pm) {
         const m = d.models[pm], lim = s.limits[pm];
-        const ex = s.exhausted[pm] && s.exhausted[pm] > Date.now() ? ' ⛔' : '';
+        const ex = window._aiModelFreeAt(pm.split(':')[0], pm.split(':').slice(1).join(':')) ? ' ⛔' : '';
         return '  · ' + pm.split(':').slice(1).join(':') + ': ' + window._t('성공 ', 'ok ') + m.ok + ' / ' + window._t('실패 ', 'fail ') + m.fail +
             (lim && lim.limit != null ? window._t(' (관측 한도 ' + lim.limit + (lim.kind === 'day' ? '/일' : lim.kind === 'minute' ? '/분' : '') + ')', ' (observed limit ' + lim.limit + (lim.kind === 'day' ? '/day' : lim.kind === 'minute' ? '/min' : '') + ')') : '') +
             (lim && lim.tpm ? window._t(' (요청당 토큰 한도 ' + lim.tpm + ')', ' (per-request token cap ' + lim.tpm + ')') : '') + ex +
@@ -867,10 +1023,13 @@ window._aiTestProviders = async function(onProgress) {
         const key = cfg && localStorage.getItem(cfg.keyName);
         const label = cfg ? cfg.label.split(' (')[0] : pk;
         if (!key) { lines.push('⚪ ' + label + ': ' + window._t('키 없음(미등록)', 'no key saved')); if (onProgress) onProgress(lines); continue; }
+        const tKeys = window._aiKeysOf(pk), label0 = label;
+        for (let ti = 0; ti < tKeys.length; ti++) {
+        const label = label0 + (tKeys.length > 1 ? window._t(' ' + (ti + 1) + '번 키', ' key ' + (ti + 1)) : '');
         window._aiUsageRecordRequest('🧪 ' + window._t('연결 테스트', 'connection test'));
         const t0 = Date.now();
         let r;
-        try { r = await _aiTryProviderCandidates(pk, key, 'Reply with exactly one word: OK', { maxRetryPerModel: 1 }, GAS_URL); }
+        try { r = await _aiTryProviderCandidates(pk, tKeys[ti], 'Reply with exactly one word: OK', { maxRetryPerModel: 1, onlyThisKey: true }, GAS_URL); }
         catch (e) { r = { ok: false, error: e }; }
         const sec = ((Date.now() - t0) / 1000).toFixed(1);
         if (r.ok) {
@@ -883,7 +1042,9 @@ window._aiTestProviders = async function(onProgress) {
             lines.push('❌ ' + label + ' — ' + String((r.error && r.error.message) || r.error || '?').replace(/^Error:\s*/, '').split('\n')[0].slice(0, 200));
         }
         if (onProgress) onProgress(lines);
+        }
     }
+    if (window._aiKeyListRender) window._aiKeyListRender(); // 시험 결과(오늘 횟수·한도)를 키 목록에도
     return lines;
 };
 
@@ -1058,15 +1219,18 @@ window.refreshAiKeyPanel = function() {
     const keyInput = document.getElementById('mail-gemini-key');
     const keyStatus = document.getElementById('mail-key-status');
     if (keyInput) {
-        keyInput.placeholder = cfg.placeholder;
-        keyInput.value = localStorage.getItem(cfg.keyName) || '';
+        // 🔑 저장된 키는 아래 목록에 — 이 칸은 '추가' 칸이라 비워 둔다
+        const _has = window._aiKeysOf(provider).length;
+        keyInput.placeholder = _has ? window._t('다른 키 추가 (한도가 차면 자동으로 넘어감)', 'Add another key (used when a limit is hit)') : cfg.placeholder;
+        keyInput.value = '';
     }
     if (keyStatus) {
-        const savedKey = localStorage.getItem(cfg.keyName);
+        const _n = window._aiKeysOf(provider).length;
         const _ksEn = window._currentLang === 'en';
-        if (savedKey) { keyStatus.textContent = _ksEn ? '✅ Saved' : '✅ 저장됨'; keyStatus.style.color = '#28a745'; }
+        if (_n) { keyStatus.textContent = _ksEn ? `✅ ${_n} key(s) saved` : `✅ 키 ${_n}개 저장됨`; keyStatus.style.color = '#28a745'; }
         else { keyStatus.textContent = _ksEn ? '⚠️ Please enter your API key' : '⚠️ API 키를 입력해주세요'; keyStatus.style.color = '#e67e22'; }
     }
+    window._aiKeyListRender();
 };
 
 window.populateInsertPosition = function() {

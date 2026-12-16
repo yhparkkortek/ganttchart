@@ -1,0 +1,93 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>AI 키 여러 개</title></head><body>
+<!-- 🔑 한 제공사 키 여러 개 — 한도가 차면 같은 모델을 다음 키로(js/14a). headless 크롬(새 프로필)으로:
+     chrome --headless=new --user-data-dir=<새 폴더> --virtual-time-budget=120000 --dump-dom http://localhost:8934/tests/ai-multi-key.html
+     가짜는 AI 프록시(GAS) fetch·confirm·showToast 셋뿐, 키 저장·전환·쿨다운·목록 화면은 진짜. 사람이 쓰는 브라우저에서 열지 말 것(키를 시험값으로 바꾼다 — 키가 있으면 스스로 거절). -->
+<pre id="o">…</pre><iframe id="f" style="width:1300px;height:900px"></iframe>
+<script>
+(async function () {
+  const out = [], ok = (c, m, x) => out.push((c ? 'PASS ' : 'FAIL ') + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x)));
+  const show = () => { document.getElementById('o').textContent = out.join('\n') + '\n' + out.filter(x => /^PASS/.test(x)).length + '/' + out.length; };
+  if (Object.keys(localStorage).some(k => /_api_key/.test(k)) && !sessionStorage.getItem('amk')) { out.push('FAIL 이 브라우저에 AI 키가 있습니다 — 새 프로필로 여세요'); return show(); }
+  sessionStorage.setItem('amk', '1');
+  localStorage.setItem('gantt_storage_backend', 'drive'); localStorage.setItem('gantt_startup_prof_off', '1'); localStorage.setItem('mail_mode', 'off');
+  const f = document.getElementById('f'); f.src = '../kortek_pm.html';
+  await new Promise(r => f.onload = r); await new Promise(r => setTimeout(r, 4000));
+  const W = f.contentWindow, $ = id => W.document.getElementById(id);
+  let calls = [], rule = () => 'ok', toasts = [];
+  const pre = W.fetch;
+  W.fetch = function (u, o) {
+    if (String(u).indexOf('script.google.com') < 0) return pre.apply(W, arguments);
+    const b = JSON.parse(o.body); calls.push(b.userApiKey + '|' + b.model);
+    const r = rule(b);
+    return Promise.resolve(new W.Response(JSON.stringify(r === 'ok' ? { status: 'success', result: { candidates: [{ content: { parts: [{ text: 'OK-' + b.userApiKey }] } }] } } : { status: 'error', message: r })));
+  };
+  W.showToast = m => toasts.push(String(m)); W.confirm = () => true; W.alert = m => toasts.push('ALERT ' + m);
+  W._AI_MIN_CALL_GAP_MS = 0;
+  const DAY = 'Quota exceeded for metric generate_content_free_tier_requests, limit: 20, model: x PerDay. Please retry in 29s.';
+  const MIN = 'Quota exceeded for metric requests PerMinute limit: 15. Please retry in 20s.';
+  const reset = ks => { ['gantt_ai_usage_v1', 'gantt_ai_key_state_v1', 'ai_provider_cooldown_v1', 'ai_model_gemini', 'ai_model_groq', 'ai_provider', 'groq_api_key', 'groq_api_key_more', 'gantt_ai_provider_cooldown_min'].forEach(k => W.localStorage.removeItem(k)); W._aiProviderCooldownUntil = {}; W._aiRecentAttemptTs = {}; W._aiLastKeyIdx = {}; W._aiKeysSave('gemini', ks); calls = []; toasts = []; rule = () => 'ok'; };
+  const call = o => W.callAiBackend(W.getActiveAiKey(), '질문', Object.assign({ retryDelayMs: 0, feature: 't' }, o || {}));
+  const M = W.AI_PROVIDERS.gemini.defaultModel, free = W._aiProviderFreeCandidates('gemini').length;
+  try {
+    // 1 키 하나 — 예전 그대로
+    reset(['K1']); let r = await call(); ok(r.ok && calls.join() === 'K1|' + M, '키 하나: 한 번 부르고 끝', calls);
+    reset(['K1']); rule = () => DAY; r = await call(); ok(!r.ok && calls.length === free, '키 하나·일일 소진: 모델마다 한 번씩 뒤 실패', calls);
+    calls = []; r = await call(); ok(!r.ok && calls.length === 0 && /한도/.test(r.error.message), '키 하나·소진 뒤엔 호출 0');
+    ok(W.localStorage.getItem('gemini_api_key') === 'K1' && !W.localStorage.getItem('gemini_api_key_more'), '키 하나 저장 모양은 예전 그대로');
+    // 2 일일 한도 → 같은 모델 다음 키
+    reset(['K1', 'K2', 'K3']); rule = b => b.userApiKey === 'K1' ? DAY : 'ok';
+    r = await call(); ok(r.ok && calls.join() === 'K1|' + M + ',K2|' + M, '1번 키 소진 → 같은 모델을 2번 키로', calls);
+    ok(W._aiExtractText(r.data) === 'OK-K2' && r.keyIndex === 1, '답은 2번 키 것');
+    ok(toasts.length === 1 && /1번 키 한도.*2번 키/.test(toasts[0]), '바뀐 것을 한 번 알림', toasts);
+    ok(!W.localStorage.getItem('ai_model_gemini'), '모델 설정은 안 바뀜');
+    calls = []; await call(); ok(calls.join() === 'K2|' + M && toasts.length === 1, '다음 호출은 바로 2번 키(1번 낭비 0·토스트 0)', calls);
+    ok(!W._aiProviderInCooldown('gemini'), '제공사 쿨다운 안 걸림');
+    // 3 모든 키 소진 → 다음 모델
+    rule = b => b.model === M ? DAY : 'ok'; calls = []; r = await call();
+    ok(r.ok && calls.slice(0, 2).join() === 'K2|' + M + ',K3|' + M && calls[2].indexOf('|' + M) < 0, '세 키 다 소진되면 그때 다음 모델', calls);
+    ok(W._aiModelExhausted('gemini', M), '모든 키 소진 = 모델 소진');
+    // 4 전부 막힘 → 다른 제공사, 새 키를 넣으면 바로 다시
+    reset(['K1', 'K2']); W.localStorage.setItem('groq_api_key', 'G1'); rule = b => b.provider === 'gemini' ? DAY : 'ok'; r = await call();
+    ok(r.ok && r.crossProviderFallback && calls.length === free * 2 + 1, '키×모델 다 막힌 뒤에만 다른 제공사', calls);
+    ok(W._aiProviderInCooldown('gemini') && W._aiProviderCooldownUntil.gemini - Date.now() > 600000 || W._aiNextPacificMidnight() - Date.now() < 600000, '전부 일일 소진이면 리셋까지 쿨다운');
+    W._aiKeysSave('gemini', ['K1', 'K2', 'K9']); rule = b => b.userApiKey === 'K9' ? 'ok' : DAY; calls = []; r = await call();
+    ok(r.ok && calls.join() === 'K9|' + M, '새 키를 넣으면 쿨다운이 풀리고 그 키부터', calls);
+    // 5 분당 한도
+    reset(['K1', 'K2']); rule = b => b.userApiKey === 'K1' ? MIN : 'ok'; await call(); const bk = W._aiKeyBlock('gemini', M, 'K1');
+    ok(bk && bk.kind === 'minute' && bk.until - Date.now() < 30000, '분당 한도는 알려 준 시간만큼만 쉼', bk);
+    reset(['K1', 'K2']); rule = () => MIN; r = await call(); ok(!r.ok && !/하루 무료 한도/.test(r.error.message) && W._aiProviderCooldownUntil.gemini - Date.now() < 70000, '모두 분당 한도면 길게 막지 않음', r.error.message.slice(0, 200));
+    // 6 Groq 문구(분당 토큰·하루 토큰)
+    reset([]); W.localStorage.setItem('ai_provider', 'groq'); W._aiKeysSave('groq', ['G1', 'G2']); const gm = W.getActiveAiModel();
+    rule = b => b.userApiKey === 'G1' ? 'HTTP 429: Rate limit reached for model on tokens per minute (TPM): Limit 8000, Used 7000, Requested 3000. Please try again in 9.4s.' : 'ok';
+    r = await call(); ok(r.ok && calls.join() === 'G1|' + gm + ',G2|' + gm, 'Groq 분당 토큰 한도도 다음 키로', calls);
+    ok(W._aiRetryAfterSec('try again in 1h2m3.4s') === 3724 && W._aiRetryAfterSec('retry in 7m12s') === 432 && W._aiRetryAfterSec('x') === null, '기다릴 시간 읽기');
+    W._aiKeysSave('groq', ['G1', 'G2']); W.localStorage.removeItem('gantt_ai_key_state_v1'); calls = []; rule = () => 'HTTP 413: Request too large for model tokens per minute (TPM): Limit 8000, Requested 65649'; await call();
+    ok(calls.filter(c => c.indexOf('G2') === 0).length === 0, '요청이 너무 큰 것은 키를 바꿔도 같으니 다음 키로 안 보냄', calls);
+    // 7 키 오류
+    reset(['BAD', 'K2']); rule = b => b.userApiKey === 'BAD' ? 'HTTP 400: API key not valid. Please pass a valid API key.' : 'ok'; r = await call();
+    ok(r.ok && calls.join() === 'BAD|' + M + ',K2|' + M, '거절된 키는 건너뛰고 다음 키', calls);
+    calls = []; await call(); ok(calls.join() === 'K2|' + M, '거절된 키는 한동안 안 부름', calls);
+    // 8 저장 안 된 키·쿨다운 0·연결 시험
+    reset(['K1', 'K2']); rule = () => DAY; await W.callAiBackend('TEMP', 'q', { retryDelayMs: 0, feature: 't' }); ok(calls.every(c => c.indexOf('TEMP') === 0), '저장 안 된 키를 직접 넘기면 그 키만', calls);
+    reset(['K1', 'K2']); W.setAiProviderCooldownMin(0); rule = b => b.userApiKey === 'K1' ? DAY : 'ok'; await call(); calls = []; await call(); ok(calls.join() === 'K1|' + M + ',K2|' + M, '쿨다운 0 이면 매번 1번 키부터', calls);
+    reset(['K1', 'K2']); rule = b => b.userApiKey === 'K1' ? DAY : 'ok'; const L = await W._aiTestProviders(); ok(/❌ Gemini 1번 키/.test(L.join('\n')) && /✅ Gemini 2번 키/.test(L.join('\n')), '연결 시험은 키마다', L);
+    // 9 화면
+    reset(['AIzaSyAAAAAAAAAAAA1111']); rule = b => /1111$/.test(b.userApiKey) ? DAY : 'ok'; await W.openAiToolsSettingsModal(); W._toggleAlarmSection('ai-set-sec-model'); await new Promise(r => setTimeout(r, 300));
+    const rows = () => [...W.document.querySelectorAll('#mail-key-list .ai-key-row')].map(x => x.textContent);
+    ok(rows().length === 1 && /사용 중/.test(rows()[0]) && $('mail-gemini-key').value === '', '목록에 지금 키 · 입력칸은 빈 추가 칸', rows());
+    $('mail-gemini-key').value = 'AIzaSyBBBBBBBBBBBB2222, AIzaSyCCCCCCCCCCCC3333 AIzaSyAAAAAAAAAAAA1111'; $('mail-key-save-btn').click();
+    ok(rows().length === 3 && /모두 3개/.test($('mail-key-status').textContent) && W.document.getElementById('mail-key-list').innerHTML.indexOf('BBBB') < 0, '한 번에 둘 추가·중복 안 들어감·키는 가려 보임', rows());
+    await call(); W.refreshAiKeyPanel(); ok(/오늘 한도 소진/.test(rows()[0]) && /사용 중.*오늘 1/.test(rows()[1]) && /대기/.test(rows()[2]), '소진·사용 중·대기 표시', rows());
+    const no = i => W.document.querySelector('[data-ai-key-no="' + i + '"]'); const pop = () => W.document.getElementById('row-ops-popup');
+    no(1).click(); await new Promise(r => setTimeout(r, 100)); const up = pop().querySelector('[data-op="up"]'), q = up.getBoundingClientRect(), hit = W.document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+    ok(hit && up.contains(hit), '번호 팝업이 설정 창 위에 떠서 눌린다', hit && hit.outerHTML.slice(0, 120));
+    up.click(); ok(W._aiKeysOf('gemini')[0].slice(-4) === '2222' && W.getActiveAiKey().slice(-4) === '2222', '↑ 로 순서 바꾸기(첫 키 = 예전 저장 자리)');
+    ok(/소진/.test(rows()[1]), '순서를 바꿔도 소진 표시는 그 키를 따라감', rows());
+    ok(pop().style.display === 'block' && pop().querySelector('[data-op="up"]').style.pointerEvents === 'none', '팝업이 옮긴 줄을 따라가고 맨 위에선 ↑ 꺼짐');
+    W._rowOpsClose(); no(1).click(); pop().querySelector('[data-op="del"]').click(); ok(rows().length === 2 && W._aiKeysOf('gemini').every(k => !/1111$/.test(k)), '− 로 하나만 삭제', rows());
+    ok(JSON.stringify(W.localStorage.getItem('gantt_ai_usage_v1') + W.localStorage.getItem('gantt_ai_key_state_v1')).indexOf('AIzaSy') < 0, '기록에 키 글자가 안 남음');
+    if (/shot/.test(location.search)) { document.getElementById('o').style.display = 'none'; W._aiKeysSave('gemini', ['AIzaSyAAAAAAAAAAAA1111'].concat(W._aiKeysOf('gemini'))); W.refreshAiKeyPanel(); f.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0'; return; }
+  } catch (e) { out.push('FAIL 예외 ' + (e.stack || e)); }
+  show();
+})();
+</script></body></html>

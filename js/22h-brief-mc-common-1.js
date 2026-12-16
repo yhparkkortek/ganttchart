@@ -965,6 +965,10 @@ window.mcNormalizeAfterLoad = function() {
     var _place = function (popup, el) {
         var r = el.getBoundingClientRect();
         popup.style.display = 'block';
+        // [2026-12-16] 모달 안의 칸이면 그 모달보다 위로 — 설정 창(z-index 1만 이상)에선 팝업이 창 뒤에 가려 안 보였다
+        var z = 9999;
+        for (var n = el; n && n.nodeType === 1; n = n.parentElement) { var zi = parseInt(getComputedStyle(n).zIndex, 10); if (zi >= z) z = zi + 1; }
+        popup.style.zIndex = z;
         var w = popup.offsetWidth, h = popup.offsetHeight;
         var top = r.top + window.scrollY, left = r.right + window.scrollX + 5;
         if (left + w > window.innerWidth) left = r.left + window.scrollX - w - 5;

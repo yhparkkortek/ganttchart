@@ -24,6 +24,7 @@
         // 📍 [2026-11-23] 모달을 옮겨 둔 자리(js/19 _modalPosSave) — 지우면 모달이 다시 가운데서 열릴 뿐이다
         { key: 'gantt_modal_pos_v1',              label: '모달 위치 기억(옮겨 둔 자리)',      labelEn: 'Remembered modal positions', cls: 'cache', strategy: { type: 'drop' } },
         { key: 'gantt_ai_usage_v1',               label: 'AI 사용량 원장(최근 7일, 일일 한도 소진 표시)', labelEn: 'AI usage ledger (7 days)', cls: 'cache', strategy: { type: 'drop' } },
+        { key: 'gantt_ai_key_state_v1',           label: 'AI 키별 상태(오늘 횟수·잠깐 한도)', labelEn: 'AI per-key status', cls: 'cache', strategy: { type: 'drop' } },
         { key: 'gantt_qa_cluster_cache_v1',       label: '자주 묻는 질문 묶기 캐시',        labelEn: 'FAQ grouping cache',      cls: 'cache', strategy: { type: 'drop' } },
         { key: 'gantt_mailbody_batch_clean_v1',   label: '메일 원문 일괄 옮기기 — 다 줄인 프로젝트 기록', labelEn: 'Mail body batch offload — cleaned projects', cls: 'cache', strategy: { type: 'drop' } },
         // 🐛 [2026-09-23 누락 보완] "자주 쓰는 질문" 원본 기록은 프로젝트별로 최대 150건씩 무한 누적되는데

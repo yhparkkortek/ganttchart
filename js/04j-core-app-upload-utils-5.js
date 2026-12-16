@@ -1627,7 +1627,7 @@
             'mail-ai-model-label':    { ko:'🔧 모델 선택',            en:'🔧 Model' },
             'mail-cache-clear-btn':   { ko:'🗑️ 분석 캐시 초기화',    en:'🗑️ Clear Cache' },
             'mail-key-link-btn':      { ko:'🔗 발급받기',             en:'🔗 Get Key' },
-            'mail-key-save-btn':      { ko:'💾 저장',                  en:'💾 Save' },
+            'mail-key-save-btn':      { ko:'➕ 추가',                  en:'➕ Add' },
             'mail-analyze-btn':       { ko:'🤖 AI 분석',              en:'🤖 AI Analyze' },
             'mail-reset-btn':         { ko:'⏹ 중단/초기화',           en:'⏹ Stop/Reset' },
             'paste-batch-btn':        { ko:'⚡ 선택항목 연속등록',    en:'⚡ Batch Register' },
@@ -1771,6 +1771,10 @@
             'ai-sap-maxlen-desc': {
                 ko: 'AI 문답이 "SAP" 언급 시 조회해온 화면 데이터(BOM/ZMM009/사용처 등)를 프롬프트에 담을 때 최대 몇 자까지 포함할지 정합니다. BOM 전개나 다중 자재 조회처럼 결과가 크면 이 값이 커서 Groq 등 무료 등급의 요청 크기 한도를 넘기기 쉬우니, "Request too large"류 오류가 자주 나면 줄여보세요.',
                 en: 'Sets the max characters of SAP screen data (BOM/ZMM009/where-used, etc.) included in the AI Q&A prompt when "SAP" is mentioned. Large results (e.g. BOM explosions, multi-material lookups) can exceed free-tier request size limits (e.g. Groq) — lower this if you see frequent "request too large" errors.'
+            },
+            'mail-key-multi-desc': {
+                ko: '키를 여러 개 등록하면 위에서부터 쓰다가 한도가 차면 같은 모델을 다음 키로 이어서 부릅니다. 번호를 누르면 순서를 바꾸거나 지울 수 있습니다. 한도는 키가 아니라 계정·프로젝트마다 세므로, 같은 프로젝트에서 만든 키를 더 넣어도 한도는 늘지 않습니다.',
+                en: 'With several keys, they are used from the top; when one hits its limit the same model continues with the next key. Click a number to reorder or delete. Limits are counted per account/project, not per key — extra keys from the same project do not add quota.'
             },
             'ai-cooldown-min-desc': {
                 ko: '한 제공사(Gemini/Groq/Mistral)의 무료 후보 모델을 전부 시도했는데 할당량 등으로 다 막히면, 이 시간 동안은 그 제공사를 건너뛰고 바로 다음 제공사로 넘어갑니다(0번 낭비 호출). 시간이 지나면 자동으로 다시 한 번 시도해서 할당량이 풀렸는지 확인합니다 — 너무 짧으면 낭비 호출이 늘고, 너무 길면 할당량이 풀린 걸 늦게 알아챕니다.',
