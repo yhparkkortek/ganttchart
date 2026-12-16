@@ -3291,7 +3291,7 @@
     };
     // 📦 한 상자·팔레트에 몇 개 — 메일에 적힌 것
     window._qaPackQty = async function (q) {
-        var d = await views(), ns = d && projIn(q) ? (await projNames(q, d.V)).slice(0, 3) : []; if (!ns.length) return null; var RX = /\d+\s*(개|대|EA|pcs|sets?|units?)\s*(씩|\/|per|당)\s*(1?\s*)?(box|carton|pallet|PLT|박스|파[레렛]트|팔[레렛]트)|(box|carton|pallet|PLT|박스|파[레렛]트|팔[레렛]트)\s*(당|에|per|\/|=|:)\s*\d+|\d+\s*(box(es)?|cartons?|박스)\s*[x×\/]\s*\d+|멀티\s*(포장|패킹)\s*\S{0,6}\d+|\d+\s*(입|in\s*1)\s*(포장|박스|box)?/i, L = await mailsOf('packq', ns, 400, function (o) { var z = (o.n + '. ' + o.c + '. ' + o.d).split(/(?<=[.。])\s+|\n/).filter(function (s) { return RX.test(s); })[0]; return z || 0; });
+        var d = await views(), ns = d && projIn(q) ? (await projNames(q, d.V)).slice(0, 3) : []; if (!ns.length) return null; var RX = /\d+\s*(개|대|EA|pcs|sets?|units?)\s*(씩|\/|per|당)\s*(1?\s*)?(box|carton|pallet|PLT|박스|파[레렛]트|팔[레렛]트)|(box|carton|pallet|PLT|박스|파[레렛]트|팔[레렛]트)\s*(당|에|per|\/|=|:)\s*\d+|\d+\s*(box(es)?|cartons?|박스)\s*[x×\/]\s*\d+|멀티\s*(포장|패킹)\s*\S{0,6}\d+|\d+\s*입\s*(포장|박스|box)|\d+\s*in\s*1\b/i, L = await mailsOf('packq', ns, 400, function (o) { var z = (o.n + '. ' + o.c + '. ' + o.d).split(/(?<=[.。])\s+|\n/).filter(function (s) { return RX.test(s); })[0]; return z || 0; });
         return '📦 **' + ns.join(', ') + ' — 한 상자·팔레트에 몇 개** ' + (L.length ? '라고 적힌 메일 ' + L.length + '건\n' + L.slice(0, 6).map(function (r) { return '- ' + md(r.t) + ' ' + (r.i >= 0 ? '#G' + r.i + ' ' : '') + '**' + (RX.exec(r.k) || [''])[0].trim() + '** — ' + cut(r.k, 140); }).join('\n') : '\n앱 메일에 적힌 것이 없습니다.') + '\n\n정확한 수량은 포장사양서나 모델명세서의 포장 쪽에서 확인해 주세요.' + T0;
     };
     // 🕳 고객 사양·BOM·재료비가 빈 프로젝트
