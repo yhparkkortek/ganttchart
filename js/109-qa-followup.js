@@ -2864,6 +2864,17 @@
         var d = await views(), K = STG.filter(function (x) { return x[1].test(q); })[0]; if (!d || !K) return null; var w = week(q), L = []; d.V.forEach(function (v) { (v.ms || []).forEach(function (m) { if (K[2].test(m.name) && m.at <= w[1] && m.end >= w[0]) L.push([m.at, v, m]); }); }); L.sort(function (a, b) { return a[0] - b[0]; });
         return '🏗 **' + w[2] + '에 ' + K[0] + ' 단계인 프로젝트** — ' + L.length + '건' + (L.length ? '\n\n| 프로젝트 | 단계 | 기간 | PM |\n|---|---|---|---|\n' + L.slice(0, 30).map(function (x) { return '| ' + [x[1].name, x[2].name, md(x[2].at) + ' ~ ' + md(x[2].end) + (x[2].at >= w[0] ? ' (이때 시작)' : ''), x[1].pm || '-'].map(cell).join(' | ') + ' |'; }).join('\n') : '') + '\n\n간트의 단계 날짜 기준이라 실제 진행과 다를 수 있습니다.' + T0;
     };
+    // 🔄 그 부품이 바뀐 적 있나 — 그 프로젝트 메일에서
+    window._qaPartChanged = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : [], PT = [['패널', /패널|panel|LCM|O\/C/i], ['AD 보드', /AD\s*(보드|BD)|A\/D|스케일러|scaler/i], ['컨버터', /컨버터|converter/i], ['터치', /터치|TSP|touch/i], ['유리', /유리|글라스|glass/i], ['포장', /포장|박스|packing/i], ['라벨', /라벨|label/i], ['커넥터', /커넥터|connector/i], ['펌웨어', /펌웨어|F\/?W|firmware/i]], K = PT.filter(function (x) { return x[1].test(q); })[0]; if (!ns.length || !K) return null;
+        var L = await mailsOf('pch:' + K[0], ns, 365, function (o) { var h = o.n + ' ' + o.c; return K[1].test(h) && /변경|교체|대체|바꾸|바뀌|전환|수정|개선품|업그레이드/.test(h); });
+        return '🔄 **' + ns.join(' · ') + ' — ' + K[0] + ' 변경 이야기가 나온 메일** 최근 1년 ' + L.length + '건' + (L.length ? '\n\n' + L.slice(0, 10).map(function (r) { return mline(r, r.c); }).join('\n') + (L.length > 10 ? '\n- 외 ' + (L.length - 10) + '건' : '') : '\n\n메일에 없습니다. 앱에 들어오기 전의 일은 알 수 없습니다.') + '\n\n바꾸자는 검토만 한 것과 실제로 바뀐 것이 섞여 있습니다.' + T0;
+    };
+    // 🔢 "샘플 13대 만든 프로젝트" — 메일에 그 대수가 적힌 것
+    window._qaSampleQty = async function (q) {
+        var m = /(\d{1,4})\s*(대|ea|set|세트|pcs|개)/i.exec(q); if (!m) return null; var re = new RegExp('(^|[^\\d.,])' + m[1] + '\\s*(대|ea|set|세트|pcs|개)', 'i'), L = await mailsOf('sq:' + m[1], null, 180, function (o) { var h = o.n + ' ' + o.c + ' ' + o.d; return re.test(h) && /샘플|시제품|시료|sample|제작|출고|발주/i.test(h); }), P5 = {}; L.forEach(function (r) { r.ps.forEach(function (p) { P5[p] = (P5[p] || 0) + 1; }); }); var K = Object.keys(P5).sort(function (a, b) { return P5[b] - P5[a]; });
+        return '🔢 **샘플·제작 이야기에 "' + m[1] + m[2] + '" 이(가) 적힌 메일** — 최근 180일 ' + L.length + '건' + (K.length ? '\n- 프로젝트: ' + K.slice(0, 6).map(function (k) { return k + ' ' + P5[k]; }).join(' · ') + '\n\n' + L.slice(0, 8).map(function (r) { return mline(r, r.c); }).join('\n') : '') + '\n\n같은 숫자가 다른 뜻으로 적힌 메일도 섞일 수 있습니다.' + T0;
+    };
     // 🔥 지금 그 단계인 프로젝트를 열린 이슈 많은 순으로
     window._qaStageIssue = async function (q) {
         var d = await views(), K = STG.filter(function (x) { return x[1].test(q); })[0], J = await teamJira('AND resolution = Unresolved ORDER BY created DESC', 800); if (!d || !K || !J) return null; var t0 = t00(), L = []; d.V.forEach(function (v) { var m = (v.ms || []).filter(function (x) { return K[2].test(x.name) && x.at <= t0 && x.end >= t0; })[0]; if (m) L.push({ v: v, m: m, j: J.I.filter(function (i) { return J.own(i) === v.name; }) }); }); L.sort(function (a, b) { return b.j.length - a.j.length || a.m.end - b.m.end; });
@@ -3383,6 +3394,9 @@
         if (/(품질|제품\s*보증|QA|QC)/.test(q) && /(제일|가장|많이|자주)/.test(q) && /(지적|올리|문제|잡|걸리|나오)/.test(q) && !projIn(q) && !/#G|카드/.test(q)) return '_qaQcTop';
         if (namesIn(q).length === 1 && !projIn(q) && /(이번|지난|저번)\s*(주|달)|오늘/.test(q) && /(몇\s*건|얼마나)\S*\s*(처리|해결|닫|끝)|(처리|해결)(했|한)\S*\s*(건수|몇)/.test(q)) return '_qaPersonDone';
         if (projIn(q) && /(이번|지난|저번)\s*(주|달)/.test(q) && /(뭐|무슨\s*일|어떤\s*일|어떻게)\S*\s*(진행|있었|했|됐|돼|바뀌)/.test(q) && !/#G|jira|지라|일일|노트/i.test(q)) return '_qaProjPeriod';
+        if (/(할\s*일|업무|일)\S*\s*(제일|가장)?\s*많은\s*(사람|팀원|직원)/.test(q) && !projIn(q) && !/이슈|jira|메일|#G/i.test(q)) return '_qaTopWorker';
+        if (projIn(q) && /(바뀐|바뀌|바꾼|변경|교체)\S*\s*(적|일|거)\s*(이|가)?\s*(있|없)/.test(q) && /(패널|보드|컨버터|터치|유리|글라스|포장|라벨|커넥터|펌웨어|LCM|TSP)/i.test(q) && !/#G|사양\s*바뀐/.test(q)) return '_qaPartChanged';
+        if (!projIn(q) && /샘플|시제품|시료/.test(q) && /\d{1,4}\s*(대|ea|set|세트|pcs)/i.test(q) && /(어디|뭐|프로젝트|모델)/.test(q) && !/#G|메일\s*써/.test(q)) return '_qaSampleQty';
         if (!projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /(이슈|jira|지라)/i.test(q) && /(많은|순|많아|제일|가장)/.test(q) && !/#G|LNW|고객/i.test(q)) return '_qaStageIssue';
         if (/(이슈|jira|지라|불량)/i.test(q) && /(더\s*많|많아|비교|어디가)/.test(q) && (q.match(/[A-Za-z][A-Za-z0-9&]{2,}/g) || []).length >= 2 && !/#G|패널|보드/.test(q)) return '_qaCustJira';
         if (/프로젝트/.test(q) && !projIn(q) && /(비어|빈\s|안\s*(넣|적|올|채)|없는|미등록|아직)/.test(q) && /(고객\s*사양|스펙|BOM|비오엠|재료비|M\.C)/i.test(q) && !/#G/.test(q)) return '_qaEmptyDocs';
