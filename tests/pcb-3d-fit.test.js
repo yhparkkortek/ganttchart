@@ -85,7 +85,17 @@ e = poses([base, ...leg, rim(() => true, 1, 5.4, [0, 0, 0])].map(b => ({ pos: b.
 const nets = (a, b) => ({ pins: { 1: { x: 0, y: 0, net: a }, 2: { x: 1, y: 0, net: b } } }), pl = (d, kind, info) => { const r = W._pcbPoleOf(Object.keys(info).map(ref => ({ ref, desc: d, name: '', kind })), info); return r && [r.kind, r.plus, r.minus, r.sure].join(); };
 ok(pl('DIODE>SS14', '다이오드', { D1: nets('N1', 'GND') }) === 'diode,2,1,true' && pl('DIODE>SS14', '다이오드', { D1: nets('NETGND', 'N1'), D2: nets('N3', 'N4') }) === 'diode,1,2,true', '다이오드 — GND 에 물린 핀이 애노드(옆 부품에서 배운다)');
 ok(pl('DIODE>SS14', '다이오드', { D1: nets('N1', 'N2') }) === 'diode,,,false' && pl('CAP>S,POL,100uF', '커패시터', { C1: nets('+12V', 'GND') }) === 'cap,1,2,true' && pl('CAP>D,ELE,22UF', '전해 커패시터', { C1: nets('N1', 'N2') }) === 'cap,1,2,false', '네트로 못 정하면 확신하지 않는다 · 콘덴서는 GND 가 −');
-ok(pl('MLCC>105,16', '커패시터', { C1: nets('+5V', 'GND') }) === null && pl('LED>RED', 'LED', { D1: nets('N', 'GND') }) === null, '극이 없는 콘덴서·LED 는 손대지 않는다');
+ok(pl('MLCC>105,16', '커패시터', { C1: nets('+5V', 'GND') }) === null, '극이 없는 콘덴서는 손대지 않는다');
+ok(pl('LED>RED', 'LED', { D1: nets('GND', 'N') }) === 'led,2,1,true' && pl('LED>RED', 'LED', { D1: nets('N', '+3.3V') }) === 'led,2,1,true' && pl('LED>RED', 'LED', { D1: nets('N1', 'N2') }) === 'led,1,2,false', 'LED — GND 는 −, 전원 네트는 ＋, 둘 다 없으면 1번 = ＋(묻는다)');
+// 💡 LED — 칩형은 바닥 화살표의 꼭짓점이, 리드형은 테두리가 깎인 쪽이 캐소드. 색 띠만 있으면 고르되 묻는다
+const led = (plus, minus, sure = true) => ({ pole: { kind: 'led', plus, minus, sure } }), DL = s2(1.4, 1.1, 1.3), chip = [col(box(-1.6, -0.75, 0.02, 1.6, 0.75, 0.5), [1, 1, 1]), col(box(-1, -0.75, 0.5, 1, 0.75, 1.1), [0.9, 0.9, 0.6]), ...[-1, 1].map(v => col(box(v * 1.4 - 0.25, -0.75, 0, v * 1.4 + 0.25, 0.75, 0.1), [0.8, 0.7, 0.1]))];
+const tri = { pos: [-0.4, -0.4, 0, -0.4, 0.4, 0, 0.4, 0, 0], idx: [0, 1, 2], color: [0, 0.5, 0] };
+e = poses([...chip, tri], DL, led([-1.4, 0], [1.4, 0]), good); ok(!e, '칩 LED — 바닥 화살표가 캐소드 패드 쪽 ' + e);
+e = poses([...chip, col(box(0.7, -0.7, 1.1, 0.9, 0.7, 1.11), [0, 0.5, 0])], DL, led([-1.4, 0], [1.4, 0]), r => r.sure || r.pole !== true ? '안 물어봄' : ''); ok(!e, '칩 LED — 색 띠만 있으면 고르되 묻는다 ' + e);
+e = poses(chip, DL, led([-1.4, 0], [1.4, 0]), r => r.sure ? '안 물어봄' : ''); ok(!e, '표시가 없는 칩 LED 는 확신하지 않는다 ' + e);
+const T2 = [[-1.27, 0, true], [1.27, 0, true]], dome = prism([...Array(48)].map((_, i) => [2.9 * Math.cos(i / 48 * 2 * Math.PI), 2.9 * Math.sin(i / 48 * 2 * Math.PI)]).map(p => [Math.max(p[0], -2.3), p[1]]), 0, 8.6), tht = [dome, ...T2.map(p => pin(p[0], 0, -3, 0.5))];
+e = poses(tht, T2, led([1.27, 0], [-1.27, 0]), good); ok(!e, '리드형 LED — 테두리가 깎인 쪽이 캐소드 ' + e);
+e = poses(tht, T2, led([1.27, 0], [-1.27, 0], false), r => r.sure || r.pole !== true ? '안 물어봄' : ''); ok(!e, '보드의 ＋ 가 관례로 짐작한 것이면 묻는다 ' + e);
 // 면마다 색이 다른 한 덩어리 → 색마다 나눈다
 const fs1 = W._pcbFaceSplit({ meshes: [{ pos: Float32Array.from(sma[0].pos), nrm: null, idx: Uint32Array.from(sma[0].idx), color: [0, 0, 0], faces: [[0, 9, [0, 0, 0]], [10, 11, [1, 1, 1]]] }] }); ok(fs1.meshes.length === 2 && fs1.meshes[1].idx.length === 6 && fs1.meshes[1].pos.length === 12 && fs1.meshes[1].color[0] === 1, '면 색 나누기');
 console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);
