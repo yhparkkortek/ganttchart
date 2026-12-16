@@ -769,60 +769,73 @@
     //    ① 단추·입력칸이 없는 자리로 — 오른쪽 아래부터 위로, 다음은 그 왼쪽 줄 ② 떠 있는 동안 밑에 단추가 새로 생기면 옮긴다
     //    ③ 빈 자리가 없으면 덜 가리는 곳에 두되 누름은 밑으로 지나가고, 밑의 단추에 마우스가 가면 옅어진다.
     window.TOAST_POLICY = {
-        w: 320, gap: 8, right: 24, bottom: 24, columns: 2, recheckMs: 400, fade: 0.15, maxBoxH: 60,
+        w: 320, gap: 8, right: 24, bottom: 24, columns: 2, recheckMs: 400, budgetMs: 25, fade: 0.15, maxBoxH: 60,
         avoid: 'button,a,select,input,textarea,summary,[role="button"],[data-bp-act],div[onclick],span[onclick]'
     };
     window._toastTarget = function(el) { // 그 자리에 있는 누를 것 — 창 상자(누르면 앞으로)·캘린더 날짜 칸도 div[onclick] 이라 큰 상자는 빼야 한다, 안 그러면 빈자리가 없어 엉뚱한 곳으로 간다
         const P = window.TOAST_POLICY, t = (el && el.closest && el.closest(P.avoid)) || null;
         return t && /^(DIV|SPAN)$/.test(t.tagName) && t.offsetHeight > P.maxBoxH ? null : t;
     };
-    window._toastPlace = function(toast) { // 자리 정하기 — 자리마다 밑에 깔리는 누를 것의 수를 센다(안내 글 자신은 pointer-events:none 이라 안 잡힌다)
-        const P = window.TOAST_POLICY, H = window._toastH, vw = window.innerWidth, vh = window.innerHeight, pad = 4;
+    window._toastPlace = function(toast) { // 자리 정하기 — 밑에 누를 것이 없는 첫 자리
+        // ⚠️ elementFromPoint 는 큰 표에서 한 번에 3~6ms 다(실측: 프로젝트 목록에서 안내 하나에 1~3초) — 먼저 칸 크기로만 거르고, 진짜 보이는지는 budgetMs 안에서만 묻는다
+        const P = window.TOAST_POLICY, H = window._toastH, vw = window.innerWidth, vh = window.innerHeight, pad = 4, t0 = performance.now();
         const minX = vw - P.right - P.columns * (P.w + P.gap);
-        let list = null; // 안내가 올 수 있는 쪽의 누를 것들 — 한 번만 모은다
-        const hits = function(right, bottom) {
-            if (!list) list = [].slice.call(document.querySelectorAll(P.avoid)).map(function(el) { return { el: el, r: el.getBoundingClientRect() }; })
-                .filter(function(o) { return o.r.width && o.r.height && o.r.right > minX && o.r.top < vh && o.r.bottom > 0; });
-            const x0 = vw - right - P.w - pad, x1 = vw - right + pad, y0 = vh - bottom - H - pad, y1 = vh - bottom + pad;
-            return list.filter(function(o) {
+        const list = [];
+        document.querySelectorAll(P.avoid).forEach(function(el) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.right > minX && r.top < vh && r.bottom > 0 && window._toastTarget(el) === el) list.push({ el: el, r: r });
+        });
+        const under = function(right, bottom) { // 그 자리와 겹치는 것들(큰 것부터 — 가리는지 빨리 안다)
+            const x0 = vw - right - P.w - pad, x1 = vw - right + pad, y0 = vh - bottom - H - pad, y1 = vh - bottom + pad, out = [];
+            list.forEach(function(o) {
                 const l = Math.max(o.r.left, x0, 0), r = Math.min(o.r.right, x1, vw), t = Math.max(o.r.top, y0, 0), b = Math.min(o.r.bottom, y1, vh);
-                if (r - l < 1 || b - t < 1) return false;
-                // 스크롤에 잘렸거나 다른 창 밑에 깔린 것은 안 보이니 뺀다
-                const hit = window._toastTarget(document.elementFromPoint((l + r) / 2, (t + b) / 2));
-                return !!hit && (hit === o.el || o.el.contains(hit) || hit.contains(o.el));
-            }).length;
+                if (r - l >= 1 && b - t >= 1) out.push({ el: o.el, x: (l + r) / 2, y: (t + b) / 2, a: (r - l) * (b - t) });
+            });
+            return out.sort(function(m, n) { return n.a - m.a; });
         };
-        const others = window._toastStack.filter(function(t) { return t !== toast; }).map(function(t) { return t._pos; });
-        const free = function(right, bottom) {
-            return others.every(function(o) { return Math.abs(o.right - right) >= P.w || Math.abs(o.bottom - bottom) >= H + P.gap; });
+        const seen = function(o) { // 스크롤에 잘렸거나 다른 창 밑에 깔린 것은 안 보이니 뺀다
+            const hit = window._toastTarget(document.elementFromPoint(o.x, o.y));
+            return !!hit && (hit === o.el || o.el.contains(hit) || hit.contains(o.el));
         };
-        let best = null;
-        if (toast._pos) {
-            best = { right: toast._pos.right, bottom: toast._pos.bottom, n: hits(toast._pos.right, toast._pos.bottom) };
-            if (best.n <= toast._pos.n) { toast._pos.n = best.n; return; } // 더 가리게 됐을 때만 다시 훑는다(빈자리 없는 화면에서 계속 훑지 않게)
+        const start = performance.now(), inBudget = function() { return performance.now() - start < P.budgetMs; };
+        const done = function(right, bottom, els) {
+            toast._pos = { right: right, bottom: bottom };
+            toast._under = new Set(els.map(function(o) { return o.el; }));
+            toast.style.right = right + 'px';
+            toast.style.bottom = bottom + 'px';
+            window._toastCost = performance.now() - t0;
+        };
+        if (toast._pos) { // 떠 있는 동안 — 새로 깔린 것이 있을 때만 다시 찾는다
+            const fresh = under(toast._pos.right, toast._pos.bottom).filter(function(o) { return !toast._under.has(o.el); });
+            fresh.forEach(function(o) { toast._under.add(o.el); });
+            if (!fresh.some(function(o) { return inBudget() && seen(o); })) { window._toastCost = performance.now() - t0; return; }
         }
-        for (let c = 0; c < P.columns && !(best && best.n === 0); c++) {
+        const others = window._toastStack.filter(function(t) { return t !== toast; }).map(function(t) { return t._pos; });
+        let best = null;
+        for (let c = 0; c < P.columns; c++) {
             const right = P.right + c * (P.w + P.gap);
             if (c && vw - right - P.w < P.gap) break;
             for (let bottom = P.bottom; bottom + H + P.gap <= vh; bottom += P.gap) {
-                if (!free(right, bottom)) continue;
-                const n = hits(right, bottom);
-                if (!best || n < best.n) best = { right: right, bottom: bottom, n: n };
-                if (!n) break;
+                if (!others.every(function(o) { return Math.abs(o.right - right) >= P.w || Math.abs(o.bottom - bottom) >= H + P.gap; })) continue;
+                const els = under(right, bottom);
+                if (!els.length || (inBudget() && !els.some(seen))) { done(right, bottom, els); return; }
+                if (!best || els.length < best.els.length) best = { right: right, bottom: bottom, els: els };
             }
         }
-        if (!best) best = { right: P.right, bottom: P.bottom + window._toastStack.length * (H + P.gap) };
-        toast._pos = { right: best.right, bottom: best.bottom, n: best.n || 0 };
-        toast.style.right = best.right + 'px';
-        toast.style.bottom = best.bottom + 'px';
+        if (best) done(best.right, best.bottom, best.els);
+        else done(P.right, P.bottom + window._toastStack.length * (H + P.gap), []);
     };
-    window._toastWatch = function() { // 떠 있는 동안만 돈다
+    window._toastWatch = function() { // 떠 있는 동안만 돈다. 큰 화면에선 잰 시간만큼 드물게(전체의 3% 안)
         if (window._toastTimer) return;
-        window._toastTimer = setInterval(function() {
-            if (!window._toastStack.length) { clearInterval(window._toastTimer); window._toastTimer = null; return; }
+        window._toastTimer = setTimeout(function() {
+            window._toastTimer = null;
+            if (!window._toastStack.length) return;
+            let cost = 0;
             // 누르는 안내(pointer-events:auto, js/22a)는 자기 자신이 잡혀 밑을 볼 수 없으니 그대로 둔다
-            window._toastStack.forEach(function(t) { if (t.style.pointerEvents === 'none' && !t._closing) window._toastPlace(t); });
-        }, window.TOAST_POLICY.recheckMs);
+            window._toastStack.forEach(function(t) { if (t.style.pointerEvents === 'none' && !t._closing) { window._toastPlace(t); cost += window._toastCost; } });
+            window._toastLastCost = cost;
+            window._toastWatch();
+        }, Math.max(window.TOAST_POLICY.recheckMs, (window._toastLastCost || 0) * 30));
     };
     document.addEventListener('mousemove', function(e) {
         if (!window._toastStack.length) return;
