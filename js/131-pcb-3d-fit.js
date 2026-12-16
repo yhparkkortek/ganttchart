@@ -9,6 +9,7 @@
         longLeg: 2.4,      // 이보다 긴 다리는 양 끝도 본다(mm)
         maxDrop: 6,        // 핀이 몸통 아래로 이만큼까지(mm)
         tolAlong: 0.34, tolSide: 1.6,   // 패드와 다리의 어긋남 — 늘어선 방향은 간격의 비율, 옆은 mm
+        loose: 0.45,       // 구멍에 들어갈 핀 다섯에 하나가 이보다 어긋나면(mm) 확신하지 않는다 — 줄 간격이 다른 파일일 수 있다
         minHit: 0.6, sure: 0.07, maxIsl: 420,
         w: { miss: 3, off: 0.5, ctr: 0.7, size: 0.5, h: 0.4, extra: 0.35, drop: 0.04, bad: 0.5, turn: 0.002 }
     };
@@ -41,6 +42,8 @@
                 if (Math.max(s[2], s[3]) > L * P.body && Math.max(s[2], s[3]) > 1.5 && Math.min(s[2], s[3]) > 0.8) { big = true; return; }
                 if (Math.max(s[2], s[3]) < 0.08) return;
                 for (var j = 0; j < isl.length; j++) { var o = isl[j]; if (Math.abs(o.x - s[0]) < 0.12 && Math.abs(o.y - s[1]) < 0.12) { if (o.l2 == null || steps[i] - o.z > 0.5) o.l2 = s[2] * s[3]; o.z1 = steps[i]; return; } }
+                // 이미 찾은 다리에 붙은 더 작은 조각 — 모형의 면이 벌어져 생긴 부스러기(실측 D-SUB). 핀으로 짚으면 핀 끝 높이가 틀려 받침판을 놓친다
+                if (isl.some(function (o) { return steps[i] - o.z > 0.3 && s[2] * s[3] < o.a * 0.6 && Math.abs(o.x - s[0]) < (o.w + s[2]) / 2 + 0.08 && Math.abs(o.y - s[1]) < (o.h + s[3]) / 2 + 0.08; })) return;
                 isl.push({ x: s[0], y: s[1], w: s[2], h: s[3], a: s[2] * s[3], z: steps[i], z1: steps[i], l2: null });
             });
             if (big && zb === null) { // 몸통 바닥 — 앞 단면과의 사이를 좁힌다
@@ -99,7 +102,8 @@
                         if (zu === 99) bad = true;
                         if (flat) { if (zf > zu + 0.25) bad = true; } else { e += W.drop * Math.abs(drop - 2.5); if (drop < 0.8) bad = true; }
                         if (bad) e += W.bad;
-                        if (!best || e < best.e - 1e-6) best = { e: e, q: q, mid: mid, z: drop > 0.4 && !flat ? -zu : -zf, hit: r.n / n, err: r.e, bad: bad };
+                        var th = 0, lo = 0; r.on.forEach(function (i, x) { if (!pads[i][2] || pads[i][3]) return; th++; if (Math.hypot(r.du[x], r.dv[x]) > P.loose) lo++; });
+                        if (!best || e < best.e - 1e-6) best = { e: e, loose: lo > th * 0.2, q: q, mid: mid, z: drop > 0.4 && !flat ? -zu : -zf, hit: r.n / n, err: r.e, bad: bad };
                     }
                 });
                 if (best) found.push(best);
@@ -114,7 +118,7 @@
         if (!found.length) return null; found.sort(function (a, b) { return a.e - b.e; });
         var f = found[0], r3 = function (v) { return Math.round(v * 1000) / 1000 || 0; }, pose = function (g) { return { q: g.q, off: [r3(g.mid[0]), r3(g.mid[1]), r3(g.z)] }; };
         // alts = 핀이 맞는 다른 방향들(첫째가 고른 것) — 화면의 [다른 방향] 이 차례로 보여 준다
-        return { q: f.q, off: pose(f).off, alts: found.filter(function (g) { return g === f || (String(g.q) !== String(f.q) && !g.bad && g.hit >= f.hit - 0.1 && g.e < f.e + 0.8); }).slice(0, 4).map(pose), sure: f.hit >= 0.8 && !f.bad && !found.some(function (g) { return g !== f && String(g.q) !== String(f.q) && g.e - f.e < P.sure * (zig ? 3 : 1); }), hit: f.hit, err: f.err, cost: f.e, next: found[1] ? found[1].e : null };
+        return { q: f.q, off: pose(f).off, alts: found.filter(function (g) { return g === f || (String(g.q) !== String(f.q) && !g.bad && g.hit >= f.hit - 0.1 && g.e < f.e + 0.8); }).slice(0, 4).map(pose), sure: f.hit >= 0.8 && !f.bad && !f.loose && !found.some(function (g) { return g !== f && String(g.q) !== String(f.q) && g.e - f.e < P.sure * (zig ? 3 : 1); }), hit: f.hit, err: f.err, cost: f.e, next: found[1] ? found[1].e : null };
     };
     /** 3D 화면 m 의 자재 한 줄(row, js/122)에 모형을 맞춘다 → _pcbPinFit 결과 | null(패드 자리를 모르거나 안 맞음) */
     window._pcbM3dAuto = function (m, row, model) {
