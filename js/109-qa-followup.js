@@ -230,7 +230,7 @@
         if (window._ganttQaRecordQuestionFreq) { try { window._ganttQaRecordQuestionFreq(q); } catch (e) { /* 무시 */ } }
         if (inp) inp.value = '';
         H.push({ role: 'user', text: window._qaFuOrigQ || q }); window._qaFuOrigQ = null;
-        text = maskCard(text); H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
+        if (window._qaMaskCard) text = window._qaMaskCard(text); H.push({ role: 'ai', text: text, route: { cls: 'project', local: true } });
         if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e) { /* 화면 없음 */ } }
         if (inp) inp.focus();
     }
@@ -1951,7 +1951,7 @@
         var sys = /(^|[^A-Za-z])sap([^A-Za-z]|$)|연차|휴가|근태|근무\s*계획|급여|인사|그룹웨어|결재|메일함|쪽지|설문/i.test(q);      /* 다른 시스템에 물은 것 — 메일에서 찾으면 엉뚱한 글이 나온다 */
         var soft = /AI 요약은 실패했습니다/.test(m.text), pa = null; if (!sys) try { pa = window._qaProjAsk ? await window._qaProjAsk(q) : null; } catch (e0) { pa = null; } if (!pa && !sys && window._qaAnyTopic) { try { pa = await window._qaAnyTopic(q); } catch (e1) { pa = null; } } if (soft && !pa) return;      /* 조회한 원자료는 있으니 그대로 둔다 */ var until = Object.keys(window._aiProviderCooldownUntil || {}).map(function (k) { return window._aiProviderCooldownUntil[k]; }).filter(function (t) { return t > Date.now(); }).sort()[0], d = until ? new Date(until) : null;
         var r = null; if (sys) r = { count: 0 }; else if (pa) r = { count: 1, summary: pa.replace(/\n+_\([^\n]*\)_\s*$/, '') }; else try { r = await window._qaAppSearchTool({ q: q }); } catch (e) { r = null; }
-        var body = r && r.count ? String(r.summary || '').split('\n').filter(function (l) { return !/^(ℹ️|⚠️ 질문)/.test(l.trim()); }).join('\n').trim() : ''; body = maskCard(body);
+        var body = r && r.count ? String(r.summary || '').split('\n').filter(function (l) { return !/^(ℹ️|⚠️ 질문)/.test(l.trim()); }).join('\n').trim() : ''; if (window._qaMaskCard) body = window._qaMaskCard(body);
         if (window._qaAiBlockedForTest) m.text = '🧪 **이 창은 문답 시험 중이라 AI 를 잠시 막아 두었습니다** — 한도와는 상관없습니다. 새로고침하면 풀립니다.' + (body ? '\n\n질문과 말이 겹치는 앱 자료를 그대로 보여 드립니다. 정리된 답은 아닙니다.\n\n' + body : ''); else
         m.text = '🪫 **지금은 AI 를 쓸 수 없습니다** — 무료 한도를 다 썼습니다' + (d ? '(' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' 이후 다시 됩니다)' : '') + '. 등록된 다른 AI 로는 자동으로 넘어가 보았고 모두 막혀 있습니다. 설정에 다른 AI(Mistral·OpenRouter 등) 키를 하나 더 등록해 두면 자동으로 넘어갑니다.' + (body ? '\n\n질문과 말이 겹치는 앱 자료를 그대로 보여 드립니다. 정리된 답은 아닙니다.\n\n' + body : sys ? '\n\n이 질문은 SAP·그룹웨어·인사관리에서 읽어야 하는 것이라 앱 자료로는 대신 답할 수 없습니다.' : '\n\n앱 자료에서도 겹치는 글을 찾지 못했습니다.') + '\n\nAI 없이 되는 질문은 그대로 됩니다 — 예: "이번 주 마감 업무", "막힌 프로젝트", "공급사에 요청한 업무", "내 상황판".';
         if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e2) { /* 화면 없음 */ } }
@@ -2912,7 +2912,7 @@
         return '🆕 **' + w[2] + ' 메일에 처음 나온 자재 코드 ' + N.length + '개**' + (N.length ? '\n\n| 코드 | 이름 | 처음 나온 메일 | 날짜 | 프로젝트 |\n|---|---|---|---|---|\n' + N.slice(0, 30).map(function (x) { return '| ' + [x.c, cut(x.n || '-', 44), cut(x.r.n, 40), md(x.r.t), x.r.ps[0] + (x.r.ps.length > 1 ? ' 외 ' + (x.r.ps.length - 1) : '')].map(cell).join(' | ') + ' |'; }).join('\n') + (N.length > 30 ? '\n\n외 ' + (N.length - 30) + '개' : '') : '') + '\n\n이름은 앱에 저장된 BOM·주요자재에 같은 코드가 있을 때만 나옵니다. 앱에 있는 메일의 제목과 요약에서 6자리 숫자를 골랐습니다(날짜·수량처럼 보이는 것은 뺌). 자재가 아닌 번호가 섞일 수 있고, SAP 에 새로 등록된 날과는 다릅니다.' + T0;
     };
     // 🔒 메일에 적힌 카드번호 16자리는 가운데를 가린다 — 법인카드 전표 메일이 그대로 답에 나왔다(243차 실측)
-    function maskCard(t) { return String(t || '').replace(/(^|[^\d])(\d{4})([ \-])\d{4}\3\d{4}\3(\d{4})(?!\d)/g, '$1$2$3****$3****$3$4'); }
+    window._qaMaskCard = function (t) { return String(t || '').replace(/(^|[^\d])(\d{4})([ \-])\d{4}\3\d{4}\3(\d{4})(?!\d)/g, '$1$2$3****$3****$3$4'); };
     // 🎯 프로젝트(또는 팀원)의 이슈 카드 — 내 카드 + 팀원 카드(읽기만)
     window._qaCardsOf = async function (q) {
         await ident(); if (!window.wbSummaries) return null; var d = await views(), ns = d ? await projNames(q, d.V) : [], nm = namesIn(q)[0] || '', R = roster(), me9 = meKey(), my = R.filter(function (r) { return r.me || String(r.key || '').toLowerCase() === me9; })[0] || {}, P9 = R.filter(function (r) { return r.active !== false && r.key && (nm ? r.name === nm : (!my.team || r.team === my.team)); }), A = [], bad = []; if (nm && !P9.length) return '🎯 **' + nm + '** 님은 일일 노트 명단에 계정이 없어 이슈 카드를 찾을 수 없습니다.' + T0;
