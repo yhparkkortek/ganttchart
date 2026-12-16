@@ -1952,10 +1952,12 @@
         if (!m || !window._qaAppSearchTool) return;
         var sys = /(^|[^A-Za-z])sap([^A-Za-z]|$)|연차|휴가|근태|근무\s*계획|급여|인사|그룹웨어|결재|메일함|쪽지|설문/i.test(q);      /* 다른 시스템에 물은 것 — 메일에서 찾으면 엉뚱한 글이 나온다 */
         var soft = /AI 요약은 실패했습니다/.test(m.text), pa = null; if (!sys) try { pa = window._qaProjAsk ? await window._qaProjAsk(q) : null; } catch (e0) { pa = null; } if (!pa && !sys && window._qaAnyTopic) { try { pa = await window._qaAnyTopic(q); } catch (e1) { pa = null; } } if (soft && !pa) return;      /* 조회한 원자료는 있으니 그대로 둔다 */ var until = Object.keys(window._aiProviderCooldownUntil || {}).map(function (k) { return window._aiProviderCooldownUntil[k]; }).filter(function (t) { return t > Date.now(); }).sort()[0], d = until ? new Date(until) : null;
+        // 써 달라·잡아 달라는 말에 메일 검색 결과를 붙이면 엉뚱하다 — 지금 못 한다고만 말한다
+        var mk9 = /(써|적어|작성해|만들어|잡아|예약해|등록해|달아|번역해|보내)\s*(줘|주세요|달라)|초안|영어로/.test(q); if (mk9) { pa = null; sys = true; }
         var r = null; if (sys) r = { count: 0 }; else if (pa) r = { count: 1, summary: pa.replace(/\n+_\([^\n]*\)_\s*$/, '') }; else try { r = await window._qaAppSearchTool({ q: q }); } catch (e) { r = null; }
         var body = r && r.count ? String(r.summary || '').split('\n').filter(function (l) { return !/^(ℹ️|⚠️ 질문)/.test(l.trim()); }).join('\n').trim() : ''; if (window._qaMaskCard) body = window._qaMaskCard(body);
-        if (window._qaAiBlockedForTest) m.text = '🧪 **이 창은 문답 시험 중이라 AI 를 잠시 막아 두었습니다** — 한도와는 상관없습니다. 새로고침하면 풀립니다.' + (body ? '\n\n질문과 말이 겹치는 앱 자료를 그대로 보여 드립니다. 정리된 답은 아닙니다.\n\n' + body : ''); else
-        m.text = '🪫 **지금은 AI 를 쓸 수 없습니다** — 무료 한도를 다 썼습니다' + (d ? '(' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' 이후 다시 됩니다)' : '') + '. 등록된 다른 AI 로는 자동으로 넘어가 보았고 모두 막혀 있습니다. 설정에 다른 AI(Mistral·OpenRouter 등) 키를 하나 더 등록해 두면 자동으로 넘어갑니다.' + (body ? '\n\n질문과 말이 겹치는 앱 자료를 그대로 보여 드립니다. 정리된 답은 아닙니다.\n\n' + body : sys ? '\n\n이 질문은 SAP·그룹웨어·인사관리에서 읽어야 하는 것이라 앱 자료로는 대신 답할 수 없습니다.' : '\n\n앱 자료에서도 겹치는 글을 찾지 못했습니다.') + '\n\nAI 없이 되는 질문은 그대로 됩니다 — 예: "이번 주 마감 업무", "막힌 프로젝트", "공급사에 요청한 업무", "내 상황판".';
+        if (window._qaAiBlockedForTest) m.text = '🧪 **이 창은 문답 시험 중이라 AI 를 잠시 막아 두었습니다** — 한도와는 상관없습니다. 새로고침하면 풀립니다.' + (mk9 ? '\n\n글을 쓰거나 예약하는 일은 AI 가 있어야 해서 지금은 초안을 만들 수 없습니다.' : body ? '\n\n질문과 말이 겹치는 앱 자료를 그대로 보여 드립니다. 정리된 답은 아닙니다.\n\n' + body : ''); else
+        m.text = '🪫 **지금은 AI 를 쓸 수 없습니다** — 무료 한도를 다 썼습니다' + (d ? '(' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' 이후 다시 됩니다)' : '') + '. 등록된 다른 AI 로는 자동으로 넘어가 보았고 모두 막혀 있습니다. 설정에 다른 AI(Mistral·OpenRouter 등) 키를 하나 더 등록해 두면 자동으로 넘어갑니다.' + (body ? '\n\n질문과 말이 겹치는 앱 자료를 그대로 보여 드립니다. 정리된 답은 아닙니다.\n\n' + body : mk9 ? '\n\n글을 쓰거나 예약하는 일은 AI 가 있어야 해서 지금은 초안을 만들 수 없습니다.' : sys ? '\n\n이 질문은 SAP·그룹웨어·인사관리에서 읽어야 하는 것이라 앱 자료로는 대신 답할 수 없습니다.' : '\n\n앱 자료에서도 겹치는 글을 찾지 못했습니다.') + '\n\nAI 없이 되는 질문은 그대로 됩니다 — 예: "이번 주 마감 업무", "막힌 프로젝트", "공급사에 요청한 업무", "내 상황판".';
         if (window._renderGanttQaMessages) { try { window._renderGanttQaMessages(); } catch (e2) { /* 화면 없음 */ } }
     }
     // 다른 파일들이 load 뒤 1.5초 안팎에 감싼다 — 그 뒤에 가장 바깥에서 감싸고, 누가 다시 덮으면 한 번 더(1분까지)
@@ -3315,6 +3317,20 @@
         var d = await views(), ns = d && projIn(q) ? await projNames(q, d.V) : [], m = /(\d{1,3})\s*(일|주|달|개월)/.exec(q), dn = m ? +m[1] * (m[2] === '일' ? 1 : m[2] === '주' ? 7 : 30) : /두\s*달/.test(q) ? 60 : /한\s*주|일주일/.test(q) ? 7 : 30, J = await teamJira('AND resolution = Unresolved AND updated <= "-' + dn + 'd" ORDER BY updated ASC', 400); if (!J) return null; var L = J.I.filter(function (i) { return !ns.length || ns.indexOf(J.own(i)) >= 0; });
         return '💤 **' + dn + '일 넘게 아무 움직임이 없는 안 끝난 이슈 ' + L.length + '건**' + (ns.length ? ' — ' + ns.join(', ') : '') + (L.length ? '\n\n| 이슈 | 제목 | 마지막 움직임 | 담당 | 프로젝트 |\n|---|---|---|---|---|\n' + L.slice(0, 20).map(function (i) { var t = +new Date(i.updated); return '| ' + [i.key, cut(i.summary, 55), t ? md(t) + ' (' + Math.round((t00() - t) / DAY) + '일 전)' : '-', i.assignee || '담당 없음', J.own(i)].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 20 ? '\n\n외 ' + (L.length - 20) + '건' : '') : '') + '\n\nJIRA 에서 댓글·상태·내용이 바뀐 마지막 날로 봤습니다. 메일로만 진행된 것은 여기서 멈춘 것으로 보일 수 있습니다.' + J9;
     };
+    // 📣 "○○ 담당자한테 재촉 좀" — 보낼 글을 만들어 준다(보내지 않는다)
+    window._qaNudge = async function (q) {
+        var k = (/\b([A-Z]{3,6}-\d{1,4})\b/i.exec(q) || [])[1]; if (!k) return null; k = k.toUpperCase(); var X = await jiraOpen('key = ' + k, 1), i = X && X.issues && X.issues[0]; if (!i) return null; if (i.resolution) return '✅ **' + k + '** 는 이미 끝난 이슈입니다(' + (i.status || '') + '). 재촉할 필요가 없습니다.' + J9; var t = +new Date(i.created), u = +new Date(i.updated), dy = Math.round((t00() - t) / DAY), who = i.assignee || '담당자';
+        return '📣 **' + k + '** 담당은 **' + who + '** 님입니다. 이렇게 보내시면 됩니다.\n\n> ' + who + ' 님, 안녕하세요.\n> ' + k + ' (' + cut(i.summary, 70) + ') 건이 등록된 지 ' + dy + '일이 지나 진행 상황을 여쭙니다.\n> 현재 상태와 완료 예상일을 알려 주시면 감사하겠습니다. 막힌 점이 있으면 같이 풀어 보겠습니다.\n\n- 상태: ' + (i.status || '-') + ' · 우선순위: ' + (i.priority || '-') + ' · 마지막 움직임: ' + (u ? md(u) + ' (' + Math.round((t00() - u) / DAY) + '일 전)' : '-') + '\n\n**아직 아무에게도 보내지 않았습니다.** JIRA 댓글로 달려면 "' + k + ' 에 진행 상황 묻는 댓글 달아줘" 라고 해 주세요 — 확인을 받은 뒤에 답니다.' + J9;
+    };
+    // 🎯 이슈 카드는 문답에서 만들지 않는다 — 어디서 만드는지와 비슷한 카드
+    window._qaCardHow = async function (q) {
+        var s = null; try { s = await window.wbSummaries('all'); } catch (e) { s = null; } var W = askWords(q).filter(function (w) { return !/^(카드|하나|만들|추가|이슈)/.test(w); }), L = ((s && s.rows) || []).filter(function (c) { return W.some(function (w) { return String(c.title || '').toLowerCase().indexOf(w.toLowerCase()) >= 0; }); });
+        return '🎯 이슈 카드는 문답에서 만들 수 없고 화면에서 만듭니다.\n- **업무 플래너 ▸ 이슈 카드 ▸ 새 카드**\n- 이미 있는 업무로 만들려면 간트 업무명 칸을 눌러 나오는 메뉴의 **이슈 카드**' + (L.length ? '\n\n**비슷한 카드가 이미 있습니다**\n' + L.slice(0, 5).map(function (c) { return '- ' + c.title + ' — ' + c.status + ' ' + (c.statusDays || 0) + '일째 · 업무 ' + (c.count || 0) + '건'; }).join('\n') : '') + T0;
+    };
+    // 🗒 "이번 주 한 일로 주간보고 만들어줘" — 내 일일 노트를 모은다
+    window._qaMyWeekly = async function (q) {
+        await ident(); var me = (person('') || {}).name || ''; if (!me || !window._qaPersonReview) return null; var w = /지난|저번/.test(q) ? '지난주' : '이번 주', a = await window._qaPersonReview(me + ' ' + w + ' 업무 정리'); return a ? String(a) + '\n\n발표용 PPT 는 **업무 플래너 ▸ 주간 정리**에서 만듭니다.' : null;
+    };
     // 🕳 고객 사양·BOM·재료비가 빈 프로젝트
     window._qaEmptyDocs = async function (q) {
         var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var kd = /BOM|비오엠/i.test(q) ? 'bom' : /재료비|M\.?C\b|원가/i.test(q) ? 'mc' : 'spec', A = [], Z = [];
@@ -4071,6 +4087,9 @@
     function route(q) {
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (!/#G|[A-Z]{3,}-\d/.test(q)) {
+            if (/[A-Z]{3,6}-\d/i.test(q) && /(재촉|독촉|닦달|쪼아|푸시|빨리\s*하라)/.test(q)) return '_qaNudge';
+            if (/카드/.test(q) && /(만들|추가해|생성|등록해)/.test(q) && !/명함|신용|법인|#G|어떻게/.test(q)) return '_qaCardHow';
+            if (/주간\s*(보고|정리|업무\s*보고)/.test(q) && /(만들|써\s*줘|작성|뽑아)/.test(q) && !projIn(q) && !namesIn(q).length && !/메일|ppt|피피티|팀/i.test(q)) return '_qaMyWeekly';
             var iss9 = /이슈|jira|지라/i.test(q);
             if (/위험|리스크|걱정|불안/.test(q) && /(제일|가장|우리\s*팀)/.test(q) && /프로젝트/.test(q) && !projIn(q) && !namesIn(q).length && !/메일|카드|#G/.test(q)) return '_qaTeamRisk';
             if (namesIn(q).length === 1 && /프로젝트/.test(q) && /(괜찮|문제\s*없|위험|잘\s*(되|돼|가))/.test(q) && !/#G|메일/.test(q)) return '_qaPersonRisk';
@@ -4078,10 +4097,10 @@
             if (/(바쁠|바빠질|바쁜|일이?\s*많|몰릴|몰리)/.test(q) && /(이번|다음)\s*주/.test(q) && /(사람|누구|누가)/.test(q)) return '_qaBusyWhen';
             if (/승인\S*\s*(나면|되면|받으면|떨어지면)/.test(q) && /(끝|완료|진행|출고|양산)/.test(q) && !/결재|승인원|#G/.test(q)) return '_qaWaitApproval';
             if (/(간밤|밤새|퇴근)/.test(q) && /고객/.test(q) && /(온|왔|보낸)/.test(q) && !/#G/.test(q)) return '_qaMailTime';
-            if (/(진행\s*(상황|상태)|현황|상황|요약)/.test(q) && /한\s*줄/.test(q) && !iss9 && !namesIn(q).length && !/#G|팀|씩|마다|모든|전체|메일/.test(q)) return '_qaOneLine';
-            if (termIn(q) && /(뭐야|뭔가|무슨\s*뜻|뜻|약자|뭐\s*하는|무엇|뭔지|설명)/.test(q) && q.length < 34 && !projIn(q) && !/언제|누구|일정|가장|최근|메일|값|몇|얼마|\d{6}|#G|중에/.test(q)) return '_qaTerm';
+            if (/(진행\s*(상황|상태)|현황|상황|요약)/.test(q) && /한\s*줄/.test(q) && (projIn(q) || /프로젝트/.test(q)) && !iss9 && !namesIn(q).length && !/#G|팀|씩|마다|모든|전체|메일/.test(q)) return '_qaOneLine';
+            if (termIn(q) && /(뭐야|뭔가|무슨\s*뜻|뜻|약자|뭐\s*하는|무엇|뭔지|설명)/.test(q) && q.length < 34 && !projIn(q) && !/기준|레벨|등급|규격|방법|차이|언제|누구|일정|가장|최근|메일|값|몇|얼마|\d{6}|#G|중에/.test(q)) return '_qaTerm';
             if (projIn(q) && iss9 && /왜/.test(q) && /많/.test(q) && !/#G|[A-Z]{3,}-\d/.test(q)) return '_qaWhyMany';
-            if (projIn(q) && /(포장|박스|파[레렛]트|팔[레렛]트|상자)/.test(q) && /몇\s*(개|대|세트)|들어가/.test(q) && !iss9 && !/#G|언제|이슈|시험/.test(q)) return '_qaPackQty';
+            if (projIn(q) && /(포장|박스|파[레렛]트|팔[레렛]트|상자)/.test(q) && /몇\s*(개|대|세트)/.test(q) && !iss9 && !/#G|언제|이슈|시험|자재|뭐/.test(q)) return '_qaPackQty';
             if (/생일/.test(q) && !/메일|#G|등록|알람/.test(q)) return '_qaBirthday';
             if (/(결재|기안|E\.?C\.?O|품의|의뢰서|신청서|결과서)/i.test(q) && /(제일|가장|많이|자주|순위|랭킹)/.test(q) && /(사람|누구|누가)/.test(q) && !/양식|오래|#G/.test(q)) return '_qaApprRank';
             if (/결재/.test(q) && /(누가|누구)/.test(q) && /(붙잡|잡고|갖고|멈춰|묶여)/.test(q) && !namesIn(q).length && !/#G/.test(q)) return '_qaMyOpenDraft';
@@ -4089,7 +4108,7 @@
             if (/(내가|제가|내|나)\s/.test(q) && /(올린|기안|상신)/.test(q) && /(결재|기안|문서)/.test(q) && /(안\s*끝|진행\s*(중|상황|상태)|현황|미완|안\s*된|남은|덜\s*된)/.test(q) && !/#G|작성|써\s*줘/.test(q)) return '_qaMyOpenDraft';
             if (/출장/.test(q) && /(가는데|가기\s*전|가면|준비|챙길|갈\s*때)/.test(q) && /(확인|볼|챙|준비|체크|물어)/.test(q) && !namesIn(q).length && !/신청|기안|결재|비용|#G/.test(q)) return '_qaTripPrep';
             if (/(미팅|회의)/.test(q) && /(물어볼|질문할|확인할|준비할?|챙길|논의할)\s*(거|것|내용|사항|안건|게)?/.test(q) && !/회의록|메일|예약|회의실|#G|일정\s*잡/.test(q) && (projIn(q) || /LNW|고객/i.test(q))) return '_qaMeetPrep';
-            if (/(proto|프로토)\s*\.?\s*[a-e](?![a-z])|(^|\s)(ES|PP|E3)(\s|$)/i.test(q) && /몇\s*(대|개|세트|장)|수량/.test(q) && !iss9 && !/단계|프로젝트|#G|언제/.test(q)) return '_qaBuildQty';
+            if (/(proto|프로토)\s*\.?\s*[a-e](?![a-z])|(^|\s)(ES|PP|E3)(\s|$)/i.test(q) && /몇\s*(대|개|세트|장)|수량/.test(q) && !iss9 && !/단계|프로젝트|업무|남은|일\s|메일|#G|언제/.test(q)) return '_qaBuildQty';
             if (/리드\s*타임|lead\s*time|발주\S*\s*(하면|넣으면)?\s*(언제|며칠|얼마나|몇\s*주)|주문하면\s*(언제|며칠|얼마나)/i.test(q) && !/#G|\d{6}|sap/i.test(q)) return '_qaLeadTime';
             if (/(통관|서류|문서|도면|승인원|자재|부품|비용|예산|고객|답)\S*\s*(때문에|땜에|에)?\s*(멈춘|멈춰|막힌|막혀|걸린|걸려|못\s*하고|지연)/.test(q) && !iss9 && !/#G|몇|누구|누가|카드/.test(q)) return '_qaStuckBy';
             if (/(받아야|못\s*받은|받을)\s*(할\s*)?(돈|대금|금액|비용)|(돈|대금|미수금)\S*\s*(받아야|못\s*받|받을|남)/.test(q) && !/#G|답/.test(q)) return '_qaReceivable';
