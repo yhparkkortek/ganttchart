@@ -2634,6 +2634,9 @@
                 + B('pcb-3d-view', _esc(_t('앞', 'Front')), _t('앞에서 낮게', 'From front'), ' data-view="front"')
                 + B('pcb-3d-parts', '▣ ' + _esc(_t('부품', 'Parts')), _t('부품 상자 보이기/숨기기', 'Show/hide part boxes'))
                 + B('pcb-3d-faces', '🖼 ' + _esc(_t('면 그림', 'Faces')), _t('판 위·아래 그림 보이기/숨기기', 'Show/hide board artwork'))
+                + (G.layers && G.layers.length > 1 ? B('p3-layer', '🗂 ' + _esc(_t('레이어', 'Layers')), _t('레이어를 하나씩 따로 봅니다 — 판은 비치게, 부품은 잠시 숨기고(▣ 부품으로 다시 보임) ◀ ▶ 로 넘깁니다. 다시 누르면 끕니다', 'View one layer at a time; click again to turn off'))
+                    + '<span id="bp-3d-lay" style="display:none; align-items:center; gap:3px;">' + B('p3-layer-prev', '◀', _t('앞 레이어', 'Previous layer')) + '<select id="bp-3d-lay-sel" title="' + _esc(_t('볼 레이어 고르기', 'Pick a layer')) + '" style="height:24px; max-width:190px; font-size:11.5px; border:1px solid #777; border-radius:12px; background:#fff; color:#333; padding:0 6px;">'
+                        + G.layers.map(function (L, i) { return '<option value="' + i + '">' + (i + 1) + '/' + G.layers.length + ' ' + _esc(L.name) + '</option>'; }).join('') + '</select>' + B('p3-layer-next', '▶', _t('다음 레이어', 'Next layer')) + '</span>' : '')
                 + (window._pcbBulk3d ? B('p3-models', '🧊 ' + _esc(_t('부품 3D 파일 등록', 'Add part 3D files')), _t('제조사 STEP 이나 보드 조립 STEP 을 올려 부품을 진짜 모양으로 — 부품을 먼저 눌러 고르면 그 부품의 등록 칸이 바로 열립니다', 'Register STEP models; select a part first to open its form')) : '')
                 + (window._pcbDimsPanel ? B('p3-dims', '📏 ' + _esc(_t('치수', 'Sizes')), _t('부품마다 가로·세로·높이와 그 출처 — 승인원 치수를 넣어 확정', 'Part sizes and where they come from'))
                     + B('p3-meas', '📐 ' + _esc(_t('재기', 'Measure')), _t('두 곳을 눌러 거리·높이차 재기(꼭짓점에 붙습니다)', 'Click two points to measure'))
@@ -2645,7 +2648,7 @@
                 + '<button data-bp-act="pcb-3d" style="' + BTN() + '">✕ ' + _esc(_t('도면 보기', 'Drawing view')) + '</button></div>'
                 + '<div style="flex:1; min-height:0; display:flex;"><div id="bp-3d-body" style="flex:1; min-width:0; min-height:0; position:relative; color:#bbb; font-size:12.5px; display:flex; align-items:center; justify-content:center;">' + _esc(_t('3D 를 만드는 중… (처음엔 three.js 를 받습니다)', 'Building 3D…')) + '</div><div id="bp-3d-dims" style="display:none; width:min(330px, 46%); flex-shrink:0; background:#fff; border-left:1px solid #dee2e6; flex-direction:column; overflow-y:auto; min-height:0;"></div></div>';
             _p3d = { k: k, box: box, mount: null, parts: true, faces: true }; if (window._pcbDimsHistFor) window._pcbDimsHistFor(k);
-            var me = _p3d;
+            var me = _p3d, lsel = box.querySelector('#bp-3d-lay-sel'); if (lsel) lsel.addEventListener('change', function () { p3dLayer(+lsel.value); });
             if (info && G) {
                 window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, thick: window._pcbThickOf ? window._pcbThickOf(level1(bomStore())) : null, fixOf: function (ref) { return p3dFixOf(k, ref); }, onMeasure: p3dMeasNote, bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {
                     var s2 = activeSheet(); if (!s2) return;
@@ -2675,6 +2678,24 @@
         }
         if (_p3d.box.parentNode !== stg) stg.insertBefore(_p3d.box, stg.firstChild);
         if (_p3d.mount) { var fs = p3dFixSig(k); if (fs !== _p3d.fixSig) { _p3d.fixSig = fs; _p3d.mount.redo(); } p3dSel(); }
+    };
+    // 🗂 3D 레이어 하나씩 — 이 화면에서만(저장 안 함). i: 레이어 번호, -1 끄기
+    var p3dLayer = function (i) {
+        var me = _p3d, m = me && me.mount; if (!m || !m.layer) return;
+        var on = i >= 0, was = me.lay != null && me.lay >= 0, n = m.layers.length; i = on ? (i + n) % n : -1;
+        if (on && !was) { me.partsWas = me.parts; me.parts = false; m.set('parts', false); }   // 부품이 그 밑 배선을 가린다
+        if (!on && was) { me.parts = me.partsWas || me.parts; m.set('parts', me.parts); }
+        me.lay = i;
+        var bar = me.box.querySelector('#bp-3d-lay'), sel = me.box.querySelector('#bp-3d-lay-sel'), b0 = me.box.querySelector('[data-bp-act="p3-layer"]');
+        if (bar) bar.style.display = on ? 'inline-flex' : 'none'; if (sel && on) sel.value = String(i);
+        if (b0) { b0.style.background = on ? '#1a4f7a' : ''; b0.style.color = on ? '#fff' : ''; if (!on) b0.style.cssText = BTN(); }
+        return m.layer(i).catch(function (e) { if (window._issueLog) { try { window._issueLog({ domain: 'app', kind: 'pcb_3d_layer', msg: String((e && e.message) || e) }); } catch (e2) { /* 무시 */ } } _toast(_t('레이어 그림을 만들지 못했습니다', 'Could not draw the layer'), 'error'); });
+    };
+    var p3dLayerGo = function (d) {   // 0 켜기/끄기 · ±1
+        var m = _p3d && _p3d.mount; if (!m || !m.layers) return; var cur = _p3d.lay == null ? -1 : _p3d.lay, L = m.layers;
+        if (!d && cur >= 0) return p3dLayer(-1);
+        if (cur < 0) return p3dLayer(Math.max(0, _p3d.layLast != null ? _p3d.layLast : L.findIndex(function (x) { return !x.off && x.role !== 'outline'; })));
+        _p3d.layLast = (cur + d + L.length) % L.length; return p3dLayer(_p3d.layLast);
     };
     // 📍 사람이 다시 찍은 핀(re) → 도면 좌표
     var p3dFixOf = function (k, ref) {
@@ -3589,6 +3610,7 @@
             return;
         }
         if (a === 'p3-undo' || a === 'p3-redo') { p3dUndo(a === 'p3-undo' ? -1 : 1); return; }
+        if (a === 'p3-layer' || a === 'p3-layer-prev' || a === 'p3-layer-next') { p3dLayerGo(a === 'p3-layer' ? 0 : a === 'p3-layer-prev' ? -1 : 1); return; }
         if (a === 'p3-dims') { if (_p3d && _p3d.mount) { _p3d.dims = !_p3d.dims; p3dDims(); } return; }
         if (a === 'p3-meas') { if (_p3d && _p3d.mount) { _p3d.meas = !_p3d.meas; _p3d.mount.measure(_p3d.meas); p3dMeasNote(null); } return; }
         if (a === 'p3-step') {

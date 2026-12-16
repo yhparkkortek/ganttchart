@@ -63,6 +63,17 @@ try {
     const store = () => ev(`return JSON.stringify(W.__box.items['${jc}']||null)`);
     const pose = () => ev(`var m=M().meshes.find(m=>m.userData.part.ref==='J1'); m.geometry.computeBoundingBox(); var b=m.geometry.boundingBox; return [b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z].map(v=>v.toFixed(2)).join(',')`);
     const s1 = await store(), p1 = await pose();
+    // 🗂 3D 에서 레이어 하나씩 — 진짜 마우스로
+    const lz = () => ev(`var m=M(), q=m.layerMesh(); return {i:m.layerNow(), z:q&&+q.position.z.toFixed(2), nm:m.layerNow()>=0?m.layers[m.layerNow()].name:'', parts:m.vis.parts, n:m.layers.length, sel:$('#bp-3d-lay-sel').value}`);
+    const ink = () => ev(`var q=M().layerMesh(), c=q.material.map.image, d=c.getContext('2d').getImageData(0,0,c.width,c.height).data, n=0; for(var i=3;i<d.length;i+=4) if(d[i]>40) n++; return n`);
+    await click(`$('#bp-3d [data-bp-act="p3-layer"]')`); await until('M().layerNow()>=0', 8000); const l0 = await lz(), seenL = {}; seenL[l0.i] = await ink();
+    ok(l0.i >= 0 && !l0.parts && l0.sel === String(l0.i), '3D 레이어 — 하나만 켜지고 부품은 숨음 ' + JSON.stringify(l0)); await shot('lay3d');
+    for (let i = 1; i < l0.n; i++) { const was = (await lz()).i; await click(`$('#bp-3d [data-bp-act="p3-layer-next"]')`); await until(`M().layerNow()!==${was}`, 8000); const q = await lz(); seenL[q.i] = await ink(); }
+    ok(Object.keys(seenL).length === l0.n && Object.values(seenL).filter((v) => v > 20).length >= l0.n * 0.6, '▶ 로 모든 레이어를 한 번씩, 그림이 있음 ' + JSON.stringify(seenL));
+    const zs = await ev(`var m=M(), o=[]; for (var i=0;i<m.layers.length;i++){ await m.layer(i); o.push([m.layers[i].side, m.layerMesh().position.z]) } return o`);
+    ok(zs.filter((z) => z[0] === 't').every((z) => z[1] > 0) && zs.filter((z) => z[0] === 'b').every((z) => z[1] < 0) && zs.some((z) => z[0] === 'b'), '윗면 레이어는 위, 아랫면 레이어는 아래 높이');
+    await click(`$('#bp-3d [data-bp-act="p3-layer"]')`); await sleep(400); const l9 = await lz();
+    ok(l9.i === -1 && l9.parts && await ev(`var r=M().renderer, s=$('#bp-3d-lay'); return W.getComputedStyle(s).display==='none' && !M().layerMesh()`), '다시 누르면 원래 3D 로(부품도 다시)');
     // 🍞 안내 글이 단추를 가리지 않는지 — 늘 뜨던 자리(오른쪽 아래)에 단추를 놓고 진짜 마우스로
     const over = () => ev(`var b=[...D.querySelectorAll('button,a,select,input,textarea')].filter(e=>e.offsetWidth).map(e=>[e,e.getBoundingClientRect()]), n=0; W._toastStack.forEach(t=>{var r=t.getBoundingClientRect(); b.forEach(([e,q])=>{ if(q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top){var h=D.elementFromPoint((Math.max(q.left,r.left)+Math.min(q.right,r.right))/2,(Math.max(q.top,r.top)+Math.min(q.bottom,r.bottom))/2); if(h&&(h===e||e.contains(h))) n++;} })}); return n`);
     const rects = () => ev(`return W._toastStack.map(t=>{var r=t.getBoundingClientRect(); return [r.left,r.top,r.right,r.bottom].map(Math.round)})`);

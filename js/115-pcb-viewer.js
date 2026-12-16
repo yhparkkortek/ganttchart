@@ -1601,6 +1601,39 @@
         }
         // 부품 상자
         var partsG = new T.Group(); root.add(partsG);
+        // 🗂 레이어 하나씩 (2026-12-16 사용자 요청 "3D 에서는 레이어 별로 볼 수 없나") — 판을 유리처럼 비치게 하고 그 레이어 그림만 판 두께 안 제 높이에 놓는다
+        var vis = { parts: true, faces: true }, lay = { i: -1, mesh: null, seq: 0 }, lays = res.layers || [];
+        var layZ = function (i) {
+            var l = lays[i], e = 0.02; if (l.side === 't') return th / 2 + e; if (l.side === 'b') return -th / 2 - e;
+            // 안쪽 동박 — PADS 는 레이어 번호 순(배선·면이 같은 번호면 같은 높이), 거버는 파일 순
+            var key = function (k) { var x = lays[k], q = /\d+/.exec(x.name); return x.side ? null : /^(cu|pour)$/.test(x.role) ? (q ? +q[0] : k) : /안쪽|inner/i.test(x.name) ? 1000 + k : null; }, me2 = key(i);
+            if (me2 == null) return th / 2 + e;   // 면이 없는 것(외곽·드릴·도면 틀)은 윗면에
+            var ins = lays.map(function (x, k) { return key(k); }).filter(function (v, k, a) { return v != null && a.indexOf(v) === k; }).sort(function (p, q) { return p - q; });
+            return th / 2 - th * (ins.indexOf(me2) + 1) / (ins.length + 1);
+        };
+        var showVis = function () {
+            var on = lay.i >= 0; partsG.visible = vis.parts; Object.keys(faces).forEach(function (s) { faces[s].visible = vis.faces && !on; });
+            [].concat(boardMesh.material).forEach(function (m) { if (m.transparent !== on) { m.transparent = on; m.needsUpdate = true; } m.opacity = on ? (cfg.layerBoard || 0.22) : 1; m.depthWrite = !on; });
+        };
+        var layer = async function (i) {   // -1 = 끄기
+            var my = ++lay.seq, tx = null;
+            if (i >= 0) {   // 판 둘레만 잘라 굽는다 — 도면 틀이 크면 판이 흐려진다
+                var g = res.geo, mg = span * 0.04, bx = [b[0] - mg, b[1] - mg, b[2] + mg, b[3] + mg], hd = /<svg [^>]*width="([\d.]+)" height="([\d.]+)" viewBox="[^"]*"/.exec(res.svg), sw = +hd[1], sh = +hd[2];
+                var vx = (bx[0] - g.minX) / g.w * sw, vy = (g.minY + g.h - bx[3]) / g.h * sh, vw = (bx[2] - bx[0]) / g.w * sw, vh = (bx[3] - bx[1]) / g.h * sh, kk = (cfg.layerPx || 3000) / Math.max(vw, vh), css = 'g[data-l]{opacity:1}';
+                lays.forEach(function (l, k) { if (k !== i && l.role !== 'outline') css += 'g[data-l="' + k + '"]{display:none}'; });
+                var svg = res.svg.replace('/*LAYER-OFF*/', css).replace('<rect width="100%" height="100%" fill="#111"/>', '')
+                    .replace(hd[0], '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(vw * kk) + '" height="' + Math.round(vh * kk) + '" viewBox="' + [vx, vy, vw, vh].join(' ') + '"');
+                tx = new T.CanvasTexture(await svgToCanvas(svg, cfg.layerPx || 3000)); if (gone || my !== lay.seq) { tx.dispose(); return false; }
+                tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8;
+            }
+            if (lay.mesh) { root.remove(lay.mesh); lay.mesh.geometry.dispose(); lay.mesh.material.map.dispose(); lay.mesh.material.dispose(); lay.mesh = null; }
+            lay.i = i;
+            if (i >= 0) {
+                lay.mesh = new T.Mesh(new T.PlaneGeometry(bx[2] - bx[0], bx[3] - bx[1]), new T.MeshBasicMaterial({ map: tx, transparent: true, side: T.DoubleSide, depthWrite: false }));
+                lay.mesh.position.set((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2, layZ(i)); lay.mesh.renderOrder = 3; root.add(lay.mesh);
+            }
+            showVis(); draw(); return true;
+        };
         var gone = false, conns = 0, ghosts = 0, meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), geoCyl = null, mats = {}, kinds = {};
         var connMat = function (c) { var metal = window.PCB_CONN && (c === window.PCB_CONN.color.shell || c === window.PCB_CONN.color.gold || c === (window.PCB_CONN.color.can || '#c9ced4')); return mats['c' + c] || (mats['c' + c] = new T.MeshStandardMaterial({ color: c, roughness: metal ? 0.35 : 0.65, metalness: metal ? 0.35 : 0.03 })); };
         var buildParts = function () {
@@ -1746,6 +1779,11 @@
             if (!o) {   // 🔗 부품이 아닌 판 위 — 그 자리 배선·패드의 넷
                 if (!opts.onPickNet || !window._pcbNetAt3d) return;
                 var bh = ray.intersectObject(boardMesh, false)[0]; if (!bh) return;
+                if (lay.i >= 0) {   // 레이어 하나만 볼 때 — 보이는 그 레이어에서만
+                    var lh = ray.intersectObject(lay.mesh, false)[0], offL = {}; if (!lh || !window._pcbPick) return; lays.forEach(function (l, k) { if (k !== lay.i) offL[k] = 1; });
+                    var lt = 8 * Math.tan(camera.fov * Math.PI / 360) * camera.position.distanceTo(lh.point) / Math.max(1, renderer.domElement.clientHeight), ln2 = window._pcbPick(res.pcb, lh.point.x + cx, lh.point.y + cy, lt, offL);
+                    if (ln2 && ln2.net) opts.onPickNet(ln2); return;
+                }
                 var zl = bh.point.z, sd = zl > th / 2 - 0.05 ? 't' : zl < -th / 2 + 0.05 ? 'b' : ''; if (!sd) return;   // 판 옆면
                 var tol = 4 * 2 * Math.tan(camera.fov * Math.PI / 360) * camera.position.distanceTo(bh.point) / Math.max(1, renderer.domElement.clientHeight);
                 var nh = window._pcbNetAt3d(res, bh.point.x + cx, bh.point.y + cy, sd, tol); if (nh) opts.onPickNet(nh);
@@ -1793,7 +1831,7 @@
             },
             redo: function () { var rs = sel.map(function (m) { return m.userData.part.ref; }); sel = []; buildParts(); select(rs); this.conns = conns; this.ghosts = ghosts; },
             png: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
-            set: function (k, v) { if (k === 'parts') partsG.visible = !!v; if (k === 'faces') Object.keys(faces).forEach(function (s) { faces[s].visible = !!v; }); draw(); },
+            set: function (k, v) { vis[k] = !!v; showVis(); draw(); }, vis: vis, layer: layer, layers: lays, layerNow: function () { return lay.i; }, layerMesh: function () { return lay.mesh; },
             dispose: function () { gone = true; if (ro) ro.disconnect(); controls.dispose(); renderer.dispose(); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); host.innerHTML = ''; }
         };
         return api;
