@@ -36,11 +36,11 @@
         var n = pos.length / 3, V = new Float32Array(pos.length), b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
         for (var i = 0; i < n; i++) for (var k = 0; k < 3; k++) { var v = M[k][0] * pos[i * 3] + M[k][1] * pos[i * 3 + 1] + M[k][2] * pos[i * 3 + 2]; V[i * 3 + k] = v; if (v < b[k]) b[k] = v; if (v > b[k + 3]) b[k + 3] = v; }
         var T = I.length / 3, lo = new Float32Array(T), hi = new Float32Array(T); for (var t = 0; t < T; t++) { var z0 = V[I[t * 3] * 3 + 2], z1 = V[I[t * 3 + 1] * 3 + 2], z2 = V[I[t * 3 + 2] * 3 + 2]; lo[t] = Math.min(z0, z1, z2); hi[t] = Math.max(z0, z1, z2); }
-        var W = b[3] - b[0], H = b[4] - b[1], L = Math.max(W, H), zb = null, isl = [], z = b[2], steps = [0.03, 0.12, 0.25]; for (var q = 0.4; q <= P.maxDrop; q += 0.15) steps.push(q);
+        var W = b[3] - b[0], H = b[4] - b[1], L = Math.max(W, H), zb = null, bg = null, isl = [], z = b[2], steps = [0.03, 0.12, 0.25]; for (var q = 0.4; q <= P.maxDrop; q += 0.15) steps.push(q);
         for (i = 0; i < steps.length; i++) {
             if (steps[i] > (b[5] - b[2]) * 0.8 || (zb !== null && z + steps[i] > zb + 0.3)) break;
             var big = false; slice(V, I, lo, hi, z + steps[i]).forEach(function (s) {
-                if (Math.max(s[2], s[3]) > L * P.body && Math.max(s[2], s[3]) > 1.5 && Math.min(s[2], s[3]) > 0.8) { big = true; return; }
+                if (Math.max(s[2], s[3]) > L * P.body && Math.max(s[2], s[3]) > 1.5 && Math.min(s[2], s[3]) > 0.8) { big = true; if (zb === null) { var v = [s[0] - s[2] / 2, s[1] - s[3] / 2, s[0] + s[2] / 2, s[1] + s[3] / 2]; bg = bg ? [Math.min(bg[0], v[0]), Math.min(bg[1], v[1]), Math.max(bg[2], v[2]), Math.max(bg[3], v[3])] : v; } return; }
                 if (Math.max(s[2], s[3]) < 0.08) return;
                 for (var j = 0; j < isl.length; j++) { var o = isl[j]; if (Math.abs(o.x - s[0]) < 0.12 && Math.abs(o.y - s[1]) < 0.12) { if (o.l2 == null || steps[i] - o.z > 0.5) o.l2 = s[2] * s[3]; o.z1 = steps[i]; return; } }
                 // 이미 찾은 다리에 붙은 더 작은 조각 — 모형의 면이 벌어져 생긴 부스러기(실측 D-SUB). 핀으로 짚으면 핀 끝 높이가 틀려 받침판을 놓친다
@@ -53,7 +53,7 @@
             }
             if (isl.length > P.maxIsl) break;
         }
-        return { b: b, isl: isl, zb: zb === null ? null : zb - b[2] };
+        return { b: b, isl: isl, big: bg, zb: zb === null ? null : zb - b[2] };
     };
     // 🟦 다리가 몸통 바닥과 같은 높이에서 한 덩어리인 것(U.FL) — 바닥 단면을 칸으로 채우고, 큰 네모(몸통)가 들어가지 못하는 튀어나온 곳을 다리로 본다
     var flatFeet = function (pos, I, ends, M, want) {
@@ -115,6 +115,8 @@
                         t = [t[0] - med(r.du), t[1] - med(r.dv)]; r = test(C, t); t = [t[0] - med(r.du), t[1] - med(r.dv)]; r = test(C, t);
                         if (r.n < (n <= 3 ? n : n * P.minHit)) continue;
                         var mid = [t[0] - fit.t[0], t[1] - fit.t[1]], L = Math.max(fit.size[0], fit.size[1]), e = W.miss * (1 - r.n / n) + W.off * r.e + W.turn * (up[0] + up[1] + z);   // mid = 모형 가운데가 가는 자리
+                        // 다리가 안 보인 표면 실장 패드 — 그 자리에 몸통 바닥이 있으면 한 덩어리로 붙은 고정 다리(FFC), 없으면 반대로 놓은 것이다
+                        var un = 0; if (r.n < n && F.big && F.zb < 0.3) { var on = {}; r.on.forEach(function (i) { on[i] = 1; }); pads.forEach(function (p, i) { if (on[i] || p[2]) return; var x = p[0] - t[0], y = p[1] - t[1], ox = x * c + y * s, oy = y * c - x * s; if (ox > F.big[0] - 0.2 && ox < F.big[2] + 0.2 && oy > F.big[1] - 0.2 && oy < F.big[3] + 0.2) un++; }); e -= W.miss * 0.6 * un / n; }
                         if (opt.ctr) e += W.ctr * Math.min(1.5, Math.hypot(mid[0] - opt.ctr[0], mid[1] - opt.ctr[1]) / Math.max(2, L / 2));
                         if (opt.size) e += W.size * Math.min(1.5, Math.abs(fit.size[0] - opt.size[0]) / Math.max(1, opt.size[0]) + Math.abs(fit.size[1] - opt.size[1]) / Math.max(1, opt.size[1]));
                         if (opt.h) e += W.h * Math.min(1.5, Math.abs(F.b[5] - F.b[2] - (F.zb || 0) - opt.h) / opt.h);
@@ -131,7 +133,7 @@
                         if (flat) { if (zf > zu + 0.25 || (zf > zu + 0.05 && med(hs.map(function (o) { return o.z1 - o.z; })) < 0.02)) bad = true; } else { e += W.drop * Math.abs(drop - 2.5); if (drop < 0.8) bad = true; }
                         if (bad) e += W.bad;
                         var th = 0, lo = 0; r.on.forEach(function (i, x) { if (!pads[i][2] || pads[i][3]) return; th++; if (Math.hypot(r.du[x], r.dv[x]) > P.loose) lo++; });
-                        if (!best || e < best.e - 1e-6) best = { e: e, loose: lo > th * 0.2, q: q, mid: mid, z: drop > 0.4 && !flat ? -zu : -zf, hit: r.n / n, err: r.e, bad: bad };
+                        if (!best || e < best.e - 1e-6) best = { e: e, loose: lo > th * 0.2, q: q, mid: mid, z: drop > 0.4 && !flat ? -zu : -zf, hit: (r.n >= 4 ? r.n + un : r.n) / n, err: r.e, bad: bad };
                     }
                 });
                 if (best) found.push(best);
