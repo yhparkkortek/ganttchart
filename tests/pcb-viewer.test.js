@@ -216,6 +216,25 @@ ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어�
     ok(g.pcb.parts.R1.pins['2'].net === 'GND', '좌표 부품에 넷리스트 핀');
     let thr = ''; try { await ctx._pcbSheetToDxfLike([{ name: 'x.pcb', u8: ctx.PCB_FIX_BIN() }]); } catch (e) { thr = e.message; }
     ok(/연결 프로그램|Native/.test(thr), '이진 원본은 이유와 함께 오류');
-    console.log(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK'));
+    // 🔗 거버 동박 묶기 — 지우기(LPC)·음화 면·비스듬한 패드 (2026-12-16, 실제 보드의 ODB 넷리스트 66개와 맞춘 규칙)
+{
+    const H = ['%FSLAX33Y33*%', '%MOMM*%', '%ADD10C,0.3*%', '%ADD11C,1*%', '%ADD12R,4X0.6*%', '%ADD13C,2*%'], xy = (x, y, d) => `X${x * 1000}Y${y * 1000}D0${d}*`, box = (a, b, c, e) => ['G36*', xy(a, b, 2), 'G01' + xy(c, b, 1), xy(c, e, 1), xy(a, e, 1), xy(a, b, 1), 'G37*'];
+    const P = (neg, ...b) => { const r = ctx._pcbParseGerber([...H, ...(neg ? ['%TF.FilePolarity,Negative*%'] : []), '%LPD*%', ...b, 'M02*'].join('\n')); return { prims: r.prims, bbox: r.bbox, copper: true, neg: r.neg }; };
+    // 윗면: 면(0..40) − 틈(9..31 × 9..15) 안에 배선 A(10,12)→(30,12) · 면에 닿은 구멍 (5,30) / 안쪽: 음화 면 — A 구멍(20,12) 둘레는 비우고 (5,30) 은 그대로 / 아랫면: 배선 G(5,30)→(20,30), A(20,12)→(30,12)
+    const top = P(false, ...box(0, 0, 40, 40), '%LPC*%', ...box(9, 9, 31, 15), '%LPD*%', 'D10*', xy(10, 12, 2), 'G01' + xy(30, 12, 1), 'D12*', xy(20, 12, 3));
+    const inn = P(true, 'D10*', xy(0, 0, 2), 'G01' + xy(40, 0, 1), xy(40, 40, 1), xy(0, 40, 1), xy(0, 0, 1), 'D13*', xy(20, 12, 3));
+    const bot = P(false, 'D10*', xy(5, 30, 2), 'G01' + xy(20, 30, 1), 'D11*', xy(35, 35, 3), 'D10*', xy(20, 12, 2), 'G01' + xy(30, 12, 1));
+    const hole = (x, y) => ({ t: 'flash', x, y, a: { t: 'C', p: [0.4] }, hole: true }), dr = { kind: 'drill', prims: [hole(20, 12), hole(5, 30), hole(35, 35)] };
+    ok(inn.neg === true && !top.neg, '음화(FilePolarity,Negative) 알아봄');
+    const con = ctx._pcbConnectivity([top, inn, bot, dr]), pour = top.prims[0].net, A = top.prims[2].net;
+    ok(con.raster && A && pour && A !== pour, '틈으로 나뉜 배선과 면은 다른 넷');
+    ok(bot.prims[2].net === A && bot.prims[0].net === pour, '구멍으로 아랫면과 이어짐 · 음화 면의 빈 자리는 안 이어짐');
+    ok(bot.prims[1].net === pour, '음화 면이 떨어진 두 구멍을 잇는다');
+    ok(inn.plane && inn.plane.lab.indexOf(+pour.slice(1)) >= 0 && inn.plane.lab.indexOf(+A.slice(1)) < 0, '음화 면 그림(3D 용)에 그 넷');
+    const info = { hits: [], clears: [] }; top.prims.forEach(p => p.clear ? info.clears.push({ p, li: 0, at: info.hits.length }) : info.hits.push({ p, li: 0, l: 'top' }));
+    ok(ctx._pcbPick(info, 11, 14, 0.2) === null, '지운 자리는 안 골라짐'); ok(ctx._pcbPick(info, 35, 5, 0.2).net === pour && ctx._pcbPick(info, 11, 12, 0.2).net === A, '면·배선 고르기');
+    ok(ctx._pcbPick({ hits: [{ p: Object.assign({}, top.prims[3], { net: 'pad' }), li: 0 }] }, 20, 13.2, 0.2) === null, '긴 네모 패드를 원으로 보지 않음');
+}
+console.log(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK'));
     process.exit(fail ? 1 : 0);
 })();
