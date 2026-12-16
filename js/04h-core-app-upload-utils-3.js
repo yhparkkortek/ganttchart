@@ -9226,7 +9226,7 @@ ${docsJson}`;
 
         // 🗂 [2026-09-30 신규] SAP 저장 경로 폴더 닫기 로컬 명령(🚫🤖) ──────────────────────────────
         //    "폴더 닫아줘", "탐색기 닫아줘", "창 닫아줘" 등. 직전에 열었던 경로가 없으면 안내.
-        const _folderClosePatRe = /(?:폴더|탐색기|창)\s*(?:를|을)?\s*닫|닫\s*아\s*줘?\s*(?:폴더|탐색기|창)?/;
+        const _folderClosePatRe = /(?:폴더|탐색기|창)\s*(?:를|을)?\s*닫|^\s*닫\s*아\s*(?:줘|주세요)?\s*(?:폴더|탐색기|창)\s*$/;   // [2026-12-16] '양산 전에 꼭 닫아야 할 이슈' 가 폴더 닫기로 샜다
         const _folderCloseShortRe = /^닫아줘?$|^창\s*닫아줘?$/;
         const _isFolderCloseReq = _folderClosePatRe.test(question) ||
             (!!window._ganttQaLastOpenedFolderPath && _folderCloseShortRe.test(question.trim()));
