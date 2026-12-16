@@ -3781,21 +3781,35 @@
         if (projIn(q) && /(어떤|무슨)\s*(프로젝트|모델|제품|과제)|뭐\s*하는\s*(프로젝트|과제)|프로젝트\s*(소개|설명)/.test(q) && q.length < 45 && !/#G|같은|비슷|쓰는/.test(q)) return '_qaProjIntro';
         if (/대체\s*(패널|판넬)/.test(q) && /후보|뭐|있어|어떤|검토/.test(q) && !/써\s*줘|#G|\d{6}/.test(q)) return '_qaTopicAll';
         if (projIn(q) && q.length < 45 && /(됐|했|나왔|끝났|왔|갔|보냈|받았|정해졌|결정됐|도착했|들어왔)(어|나|니|는지|습니까|나요|어요)?\s*\??\s*$/.test(q.trim()) && !/#G|[A-Z]{3,}-\d|\d{6}|sap|결재|재고|구매\s*오더|[가-힣]\s*누가/i.test(q) && askWords(q).length) return '_qaProjAsk';
+        if (projIn(q) && /\bPM\b/i.test(q) && /(누구|누가)/.test(q) && q.length < 40 && !/#G|메일|이슈/.test(q)) return '_qaPmWho';
+        if (projIn(q) && STG.some(function (x) { return x[1].test(q); }) && /언제/.test(q) && q.length < 34 && !/#G|메일|샘플|자재|왜|출고|\d{6}/.test(q)) return '_qaStageLeft';
+        if (projIn(q) && /\s일정\s*(알려\s*줘|보여\s*줘|뭐야|어때)?\s*[?？]?$/.test(q) && q.length < 40 && !/(샘플|금형|납기|입고|출고|인증|시험|자재|발주|결재|회의|출장|양산|주차|이번|다음|내)\S*\s+일정/.test(q) && !/#G|메일/.test(q)) return '_qaProjSched';
         if (projIn(q) && /(이유|왜|원인|까닭|때문)/.test(q) && q.length < 50 && !/#G|[A-Z]{3,}-\d|\d{6}|sap|사양|추론|일반적/i.test(q)) return '_qaWhyAbout';
         return '';
     }
+    // 👤 "KGI 75 PM 누구야" — 개요의 담당자 칸
+    window._qaPmWho = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var R = ['H/W', 'F/W', '기구', 'TSP', '영업', '구매'];
+        return '👤 ' + ns.slice(0, 6).map(function (n) { var v = d.V.filter(function (x) { return x.name === n; })[0] || {}, m = v.meta || {}, K = Object.keys(m).filter(function (k) { return /담당자$/.test(k) && k !== '프로젝트담당자' && String(m[k] || '').trim(); }).slice(0, 6); return '**' + n + '** — PM **' + (v.pm || '안 적혀 있음') + '**' + (K.length ? '\n- ' + K.map(function (k) { return k.replace(/담당자$/, '') + ' ' + String(m[k]).trim(); }).join(' · ') : ''); }).join('\n\n') + T0;
+    };
+    // 🗓 "AMUSNET 55 FLAT 일정 알려줘" — 간트 단계 + 일정 이야기가 든 최근 메일
+    window._qaProjSched = async function (q) {
+        var d = await views(), ns = d ? await projNames(q, d.V) : []; if (!ns.length) return null; var t = t00(), A = await mailsOf('psched', ns, 30, function (o) { return /일정|납기|출고|입고|양산|샘플/.test(o.n) ? 1 : 0; });
+        return ns.slice(0, 3).map(function (n) { var v = d.V.filter(function (x) { return x.name === n; })[0] || {}, M = (v.ms || []).slice().sort(function (a, b) { return a.at - b.at; }), now = M.filter(function (m) { return m.at <= t && m.end >= t; }), nx = M.filter(function (m) { return m.at > t; }).slice(0, 8), L = A.filter(function (r) { return r.ps.indexOf(n) >= 0; }), row = function (m, s) { return '| ' + [s, m.name, ymd(m.at + 36e5), ymd(m.end + 36e5)].map(cell).join(' | ') + ' |'; }; return '🗓 **' + n + ' 일정** — PM ' + (v.pm || '-') + (now.length + nx.length ? '\n\n| | 단계 | 시작 | 끝 |\n|---|---|---|---|\n' + now.map(function (m) { return row(m, '진행 중'); }).concat(nx.map(function (m) { return row(m, Math.round((m.at - t) / DAY) + '일 뒤'); })).join('\n') : '\n\n간트에 앞으로 남은 단계가 없습니다.') + (L.length ? '\n\n**일정 이야기가 있는 최근 메일**\n' + L.slice(0, 4).map(function (r) { return mline(r, r.c); }).join('\n') : ''); }).join('\n\n---\n\n') + (ns.length > 3 ? '\n\n외 ' + (ns.length - 3) + '개: ' + ns.slice(3).join(', ') : '') + '\n\n간트 날짜는 계획입니다. 메일에 다른 날짜가 있으면 메일 쪽이 더 정확할 수 있습니다.' + T0;
+    };
     // ✍️ [2026-12-16 실측] "스텔라 양산 언재야"·"셔플러4.3패널뭐야"·"kgi75 피엠 누구" — 한글 이름·오타·붙여 쓴 말은 만들어 둔 답을 하나도 못 썼다.
     //    질문을 먼저 다듬어 같은 길로 보낸다(낱말은 데이터, 답을 새로 만들지 않는다). 다듬은 글을 한 번 더 다듬어도 그대로여야 한다.
     window.QA_NORM = window.QA_NORM || {
         names: { '아무스넷': 'AMUSNET', '아뮤스넷': 'AMUSNET', '아무즈넷': 'AMUSNET', '아무누스': 'AMUSNET', '셔풀러': 'SHUFFLER', '셔플라': 'SHUFFLER', '스텔러': 'STELLAR', '옵시디안': 'OBSIDIAN', '유니데사': 'UNIDESA', '유로코인': 'EUROCOIN', '스플렌디둠': 'SPLENDIDUM', '슬림슬롯': 'SLIM SLOT', '슬림 슬롯': 'SLIM SLOT', '호리즌': 'HORIZON', '찌트로': 'ZITRO' },
         words: [[/언재/g, '언제'], [/(^|\s)피엠(?=\s|$|은|이|을)/g, '$1PM'], [/비오엠/g, 'BOM'], [/(^|\s)(지라)(?=\s|$)/g, '$1JIRA'], [/몇일/g, '며칠'], [/몇개/g, '몇 개'], [/(열린|닫힌|막힌)(이슈|프로젝트|일)/g, '$1 $2'], [/([가-힣A-Za-z0-9])(뭐야|뭐임|누구야|언제야|어디야|얼마야)\s*[?？]?$/, '$1 $2'], [/뭐임/g, '뭐야'], [/(^|\s)(누구|언제|뭐)\s*[?？]?$/, '$1$2야']],
-        asks: [[/^(나\s*)?(지금|이제)?\s*(나\s*)?(뭐|무엇)부터\s*(해|하지|할까|하면\s*돼|해야\s*(해|돼|하지))\s*[?？]?$/, '오늘 할 일 우선순위 정해줘'], [/^((?:[A-Z][A-Z0-9.\-]*|\d[\d.]*)(?:\s+(?:[A-Z][A-Z0-9.\-]*|\d[\d.]*))*)\s+이슈\s*[?？]?$/, '$1 JIRA 열린 이슈 보여줘'], [/^((?:[A-Z][A-Z0-9.\-]*|\d[\d.]*)(?:\s+(?:[A-Z][A-Z0-9.\-]*|\d[\d.]*))*)\s+일정\s*[?？]?$/, '$1 일정 알려줘']]
+        asks: [[/^(나\s*)?(지금|이제)?\s*(나\s*)?(뭐|무엇)부터\s*(해|하지|할까|하면\s*돼|해야\s*(해|돼|하지))\s*[?？]?$/, '오늘 할 일 우선순위 정해줘'], [/^((?:[A-Z][A-Z0-9.\-]*|\d[\d.]*)(?:\s+(?:[A-Z][A-Z0-9.\-]*|\d[\d.]*))*)\s+이슈\s*[?？]?$/, function (m, a) { return a.replace(/\s*JIRA$/, '') + ' JIRA 열린 이슈 보여줘'; }], [/^((?:[A-Z][A-Z0-9.\-]*|\d[\d.]*)(?:\s+(?:[A-Z][A-Z0-9.\-]*|\d[\d.]*))*)\s+일정\s*[?？]?$/, '$1 일정 알려줘']]
     };
     var PTC = '(?!은|는|이(?![슈])|가|을|를|의|에|도|랑|와|과|로|으로|한테|쪽|만|까지|부터|보다|처럼|용|형|인치|번|차|월|일|주|년|개|건|대|시|분|호|팀)';
     window._qaNorm = function (q) {
         var s = String(q || ''), N = window.QA_NORM, A = Object.assign({}, window.QA_PROJ_KO_ALIAS || {}, N.names); if (!s || s.length > 120 || /#G\d|@|https?:|\n/.test(s)) return s;
         Object.keys(A).sort(function (a, b) { return b.length - a.length; }).forEach(function (k) { if (s.indexOf(k) >= 0) s = s.split(k).join(A[k]); });
-        if (custIn(s) || projIn(s)) s = s.replace(/([가-힣]\s+)플랫(?=\s|$)/g, '$1FLAT').replace(/(\d\s*)플랫/g, '$1 FLAT').replace(/\b(SHUFFLER|OBSIDIAN|KGI|KGP|AMUSNET|KONAMI|KASCADA|HORIZON|LANDMARK|ZITRO)(\d)/ig, '$1 $2').replace(new RegExp('((?:SHUFFLER|OBSIDIAN|KGI|AMUSNET|KONAMI|KASCADA|HORIZON|LANDMARK|ZITRO|STELLAR|COSMIC|ICONIC|FANTASY)\\s?(?:\\d{1,2}(?:\\.\\d)?)?|\\d\\.\\d)' + PTC + '(?=[가-힣])', 'ig'), '$1 ').replace(/[A-Za-z]{3,}/g, function (w) { return custIn(w) || projIn(w) ? w.toUpperCase() : w; });
+        s = s.replace(/\b(SHUFFLER|OBSIDIAN|KGI|AMUSNET|KONAMI|KASCADA|HORIZON|LANDMARK|ZITRO)(\d)/ig, '$1 $2');
+        if (custIn(s) || projIn(s)) s = s.replace(/([가-힣]\s+)플랫(?=\s|$)/g, '$1FLAT').replace(/(\d\s*)플랫/g, '$1 FLAT').replace(new RegExp('((?:SHUFFLER|OBSIDIAN|KGI|AMUSNET|KONAMI|KASCADA|HORIZON|LANDMARK|ZITRO|STELLAR|COSMIC|ICONIC|FANTASY)\\s?(?:\\d{1,2}(?:\\.\\d)?)?|\\d\\.\\d)' + PTC + '(?=[가-힣])', 'ig'), '$1 ').replace(/[A-Za-z]{3,}/g, function (w) { return custIn(w) || projIn(w) ? w.toUpperCase() : w; });
         N.words.concat(N.asks).forEach(function (x) { s = s.replace(x[0], x[1]); });
         return s.replace(/\s{2,}/g, ' ').trim();
     };
