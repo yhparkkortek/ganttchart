@@ -3258,6 +3258,25 @@
         var d = await views(); if (!d) return null; var ns = projIn(q) ? (await projNames(q, d.V)).slice(0, 4) : [], L = await mailsOf('recv', ns.length ? ns : null, 90, function (o) { var t = o.n + '. ' + o.c + '. ' + o.b + '. ' + o.d, m = /입금|미수|환불|remittance|wire\s*transfer|대금\s*(지급|결제|청구|수금)|(NRE|금형비|툴링비|개발비|샘플\s*비용?|인보이스|invoice)[^.]{0,40}(PO\b|청구|결제|지불|지급|납부|받|발행\s*요청|payment|paid|pay\b)|payment|unpaid/i.exec(t); return m && !/(세금계산서|마감\s*내역|계정대체|자재\s*청구|협력사\s*대금)/.test(t) ? m[0] : 0; });
         return '💵 **고객에게 받을 돈 이야기가 든 메일** — ' + (ns.length ? ns.join(', ') + ', ' : '') + '최근 90일 ' + L.length + '건' + (L.length ? '\n' + L.slice(0, 8).map(function (r) { return mline(r, r.c); }).join('\n') + (L.length > 8 ? '\n- 외 ' + (L.length - 8) + '건' : '') : '') + '\n\n**얼마를 아직 못 받았는지는 앱에 없습니다** — 매출·미수금은 영업이나 SAP 에서 확인해야 합니다.' + T0;
     };
+    // 🏢 그룹웨어 문서함 목록 — 여러 함을 합쳐 문서 번호로 한 번만
+    async function gwDocs(boxes, dur) {
+        if (window._gwEnsureLogin) { var g = await window._gwEnsureLogin(function () {}); if (g && g.ok === false) return { bad: '🏢 그룹웨어에 로그인되어 있지 않아 확인하지 못했습니다' + (g.message ? ' — ' + g.message : '.') }; }
+        var U = {}, full = []; for (var i = 0; i < boxes.length; i++) { try { var d = await (await fetch('http://127.0.0.1:5000/gw/approval/doclist?duration=' + (dur || 1) + '&limit=100&box=' + boxes[i])).json(), L = d.docs || d.items || []; if (L.length >= 100) full.push(+new Date(L[L.length - 1].draftedAt)); L.forEach(function (x) { U[x.id] = x; }); } catch (e) { return { bad: '🏢 그룹웨어 문서함을 읽지 못했습니다.' }; } }
+        return { L: Object.keys(U).map(function (k) { return U[k]; }).sort(function (a, b) { return String(b.draftedAt).localeCompare(String(a.draftedAt)); }), full: full.length ? Math.max.apply(null, full) : 0 };
+    }
+    function monthOf(q) { var n = new Date(), m = /(지난|저번)\s*달|전월/.test(q) ? -1 : /이번\s*달|이달|금월/.test(q) ? 0 : null; return m === null ? null : [+new Date(n.getFullYear(), n.getMonth() + m, 1), +new Date(n.getFullYear(), n.getMonth() + m + 1, 1) - 1, m ? '지난달' : '이번 달']; }
+    // 🧾 내가 올린 결재 중 아직 안 끝난 것 — 지금 누구 차례인지와 며칠째인지
+    window._qaMyOpenDraft = async function (q) {
+        var G = await gwDocs(['draft'], 3); if (G.bad) return G.bad; var w = monthOf(q) || (/주|오늘|어제/.test(q) ? week(q) : null), L = G.L.filter(function (x) { var t = +new Date(x.draftedAt); return !/완료|반려|취소|회수/.test(x.apprStatus || x.status || '') && (!w || (t >= w[0] && t <= w[1])); }).sort(function (a, b) { return String(a.draftedAt).localeCompare(String(b.draftedAt)); });
+        return '🧾 **내가 올린 결재 중 아직 안 끝난 것 — ' + (w ? w[2] + ' ' : '최근 3개월 ') + L.length + '건** (오래된 것부터)' + (L.length ? '\n\n| 올린 날 | 며칠째 | 제목 | 양식 | 지금 차례 |\n|---|---|---|---|---|\n' + L.slice(0, 25).map(function (x) { return '| ' + [String(x.draftedAt).slice(5, 10), Math.max(0, Math.round((t00() + DAY - +new Date(x.draftedAt)) / DAY)) + '일', cut(x.title, 60), x.formName || '-', String(x.currentUsers || '').trim() || '-'].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 25 ? '\n\n외 ' + (L.length - 25) + '건' : '') : '') + (G.full && (!w || G.full > w[0]) ? '\n\n기안 문서함의 최근 100건까지만 봤습니다(' + md(G.full) + ' 이후).' : '') + '\n\n_(그룹웨어에서 지금 읽음 — AI 호출 0회)_';
+    };
+    // 🏆 우리 팀에서 누가 결재를 많이 올렸나
+    window._qaApprRank = async function (q) {
+        var G = await gwDocs(['approve', 'draft', 'viewer', 'deptreceive'], 1); if (G.bad) return G.bad; var w = monthOf(q) || week(/주|오늘|어제/.test(q) ? q : '이번 주'), R = roster().map(function (r) { return r.name; }), P = {}, n = 0; G.L.forEach(function (x) { var t = +new Date(x.draftedAt), k = x.drafterName; if (!(t >= w[0] && t <= w[1]) || R.indexOf(k) < 0) return; n++; (P[k] = P[k] || []).push(x); }); var K = Object.keys(P).sort(function (a, b) { return P[b].length - P[a].length; });
+        return '🏆 **' + w[2] + ' 우리 팀에서 결재를 많이 올린 사람**' + (K.length ? ' — ' + K[0] + ' ' + P[K[0]].length + '건\n\n| | 이름 | 건수 | 많이 쓴 양식 |\n|---|---|---|---|\n' + K.map(function (k, i) { var F = {}; P[k].forEach(function (x) { F[x.formName || '-'] = (F[x.formName || '-'] || 0) + 1; }); return '| ' + [i + 1, k, P[k].length, Object.keys(F).sort(function (a, b) { return F[b] - F[a]; }).slice(0, 2).map(function (f) { return f + ' ' + F[f]; }).join(', ')].map(cell).join(' | ') + ' |'; }).join('\n') : '\n\n보이는 문서가 없습니다.') + '\n\n**내가 볼 수 있는 문서만 셌습니다** — 내가 올렸거나 결재·참조로 받은 것, 부서 수신함입니다. 내게 안 온 팀원의 결재는 빠집니다.' + (G.full > w[0] ? ' 문서함마다 최근 100건까지라 ' + md(G.full) + ' 이전 것이 빠졌을 수 있습니다.' : '') + '\n\n_(그룹웨어에서 지금 읽음 — AI 호출 0회)_';
+    };
+    // 🎂 생일은 앱에 없다
+    window._qaBirthday = async function () { return '🎂 생일은 앱에 없습니다. 주소록에 이름·부서·이메일·연락처만 있고, 일일 노트와 메일에서도 생일은 따로 모으지 않습니다. 그룹웨어 홈 화면에 생일 안내가 있는지 확인해 주세요.'; };
     // 🕳 고객 사양·BOM·재료비가 빈 프로젝트
     window._qaEmptyDocs = async function (q) {
         var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var kd = /BOM|비오엠/i.test(q) ? 'bom' : /재료비|M\.?C\b|원가/i.test(q) ? 'mc' : 'spec', A = [], Z = [];
@@ -4015,6 +4034,9 @@
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
         if (!/#G|[A-Z]{3,}-\d/.test(q)) {
             var iss9 = /이슈|jira|지라/i.test(q);
+            if (/생일/.test(q) && !/메일|#G|등록|알람/.test(q)) return '_qaBirthday';
+            if (/(결재|기안)/.test(q) && /(제일|가장|많이|순위|랭킹)/.test(q) && /(사람|누구|누가)/.test(q) && !/양식|오래|#G/.test(q)) return '_qaApprRank';
+            if (/(내가|제가|내|나)\s/.test(q) && /(올린|기안|상신)/.test(q) && /(결재|기안|문서)/.test(q) && /(안\s*끝|진행\s*중|미완|안\s*된|남은|덜\s*된)/.test(q) && !/#G|작성|써\s*줘/.test(q)) return '_qaMyOpenDraft';
             if (/출장/.test(q) && /(가는데|가기\s*전|가면|준비|챙길|갈\s*때)/.test(q) && /(확인|볼|챙|준비|체크|물어)/.test(q) && !namesIn(q).length && !/신청|기안|결재|비용|#G/.test(q)) return '_qaTripPrep';
             if (/(미팅|회의)/.test(q) && /(물어볼|질문할|확인할|준비할?|챙길|논의할)\s*(거|것|내용|사항|안건|게)?/.test(q) && !/회의록|메일|예약|회의실|#G|일정\s*잡/.test(q) && (projIn(q) || /LNW|고객/i.test(q))) return '_qaMeetPrep';
             if (/(proto|프로토)\s*\.?\s*[a-e](?![a-z])|(^|\s)(ES|PP|E3)(\s|$)/i.test(q) && /몇\s*(대|개|세트|장)|수량/.test(q) && !iss9 && !/단계|프로젝트|#G|언제/.test(q)) return '_qaBuildQty';
