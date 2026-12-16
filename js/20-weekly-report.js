@@ -815,7 +815,7 @@ ${issRaw}
               if (!result.ok) throw result.error || new Error(_en ? 'AI response error' : 'AI 응답 오류');
               const text = (result.data?.result?.candidates?.[0]?.content?.parts?.[0]?.text) || '';
               const parse = (tag1, tag2) => {
-                  const m = text.match(new RegExp(`===${tag1}===\\s*([\\s\\S]*?)(?===${tag2}===|===끝===)`, 'i'));
+                  const m = text.match(new RegExp(`===${tag1}===\\s*([\\s\\S]*?)(?====${tag2}===|===끝===)`, 'i'));
                   return m ? m[1].trim() : '';
               };
               const _parseErr = _en ? '(Could not parse AI response — please type manually)' : '(AI 응답을 파싱하지 못했습니다 — 직접 입력해주세요)';
