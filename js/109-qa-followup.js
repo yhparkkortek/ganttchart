@@ -2813,8 +2813,11 @@
     };
     // 📎 첨부가 없는 JIRA 이슈
     window._qaJiraNoFile = async function (q) {
-        var J = await teamJira('AND attachments is EMPTY' + (/닫|해결|전체|모두/.test(q) ? '' : ' AND resolution = Unresolved') + ' ORDER BY created DESC', 200); if (!J) return null; var ns = null; if (projIn(q)) { var d = await views(); ns = await projNames(q, d.V); } var L = J.I.filter(function (i) { return !ns || !ns.length || ns.indexOf(J.own(i)) >= 0; });
-        return '📎 **첨부 파일이 없는 ' + (/닫|해결|전체|모두/.test(q) ? '' : '미해결 ') + 'JIRA 이슈** — ' + L.length + '건' + (L.length ? '\n\n| 이슈 | 제목 | 담당 | 올린 사람 | 프로젝트 |\n|---|---|---|---|---|\n' + L.slice(0, 20).map(function (i) { return '| ' + [i.key, cut(i.summary, 50), i.assignee || '-', i.reporter || '-', J.own(i)].map(cell).join(' | ') + ' |'; }).join('\n') + (L.length > 20 ? '\n\n외 ' + (L.length - 20) + '건' : '') : '') + '\n\n_(JIRA 에서 지금 읽음 — AI 호출 0회)_';
+        // 이 JIRA(5.2) 는 첨부 유무로 검색이 안 된다(실측 400) → 미해결 이슈를 하나씩 열어 본다(최대 40건, 5건씩)
+        var J = await teamJira('AND resolution = Unresolved ORDER BY created DESC', 300); if (!J) return null; var ns = null; if (projIn(q)) { var d = await views(); ns = await projNames(q, d.V); } var A = J.I.filter(function (i) { return !ns || !ns.length || ns.indexOf(J.own(i)) >= 0; }), C0 = A.slice(0, 40), L = [], bad = 0;
+        for (var k = 0; k < C0.length; k += 5) await Promise.all(C0.slice(k, k + 5).map(async function (i) { try { var r = await (await fetch(B + '/jira/issue/' + encodeURIComponent(i.key))).json(), x = r && (r.issue || r); if (!x || !Array.isArray(x.attachments)) { bad++; return; } if (!x.attachments.length) L.push(i); } catch (e) { bad++; } }));
+        L.sort(function (a, b) { return a.created < b.created ? 1 : -1; });
+        return '📎 **첨부 파일이 없는 미해결 JIRA 이슈** — ' + (ns && ns.length ? ns.join(', ') + ' ' : '') + L.length + '건' + (L.length ? '\n\n| 이슈 | 제목 | 담당 | 올린 사람 | 프로젝트 |\n|---|---|---|---|---|\n' + L.slice(0, 25).map(function (i) { return '| ' + [i.key, cut(i.summary, 50), i.assignee || '-', i.reporter || '-', J.own(i)].map(cell).join(' | ') + ' |'; }).join('\n') : '') + '\n\n미해결 ' + A.length + '건 중 최근 ' + C0.length + '건을 열어 봤습니다' + (bad ? ' (' + bad + '건은 읽지 못했습니다)' : '') + '. 프로젝트 이름을 같이 적으면 그 프로젝트만 봅니다.\n\n_(JIRA 에서 지금 읽음 — AI 호출 0회)_';
     };
     // 🗣 그 사람에게 물어볼 것 — 내 프로젝트에서 그 사람 몫으로 남은 일
     window._qaAskPerson = async function (q) {
