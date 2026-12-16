@@ -2573,7 +2573,7 @@
     };
     /** 이름으로 고른 프로젝트들의 최근 메일 업무(중복 제목 하나로) */
     async function mailsOf(tag, ns, days, pickFn) {
-        var s = await scan('qa:mo:' + tag + ':' + (ns || []).join('|'), function (c) { var R = []; if (!ns || ns.indexOf(bare(c.project)) >= 0) (c.rows || []).forEach(function (r, i) { if (!i || !r || !r._mailRaw) return; var t = mailTs(r, c.ci); if (!t || t < t00() - days * DAY) return; var x = window._mailContentParse(r[c.ci.content]) || {}, o = { t: t, n: pName(r), c: x.core || '', d: x.todo || '', b: x.issue || '', st: String(r[c.ci.status] || '').trim(), se: String(r._mailRaw.sender || ''), w: rowWho(r, c.meta, c.members3), raw: r[c.ci.content] || '', body: r._mailRaw.body2000 || '', i: c.open ? i : -1 }; var k = pickFn(o); if (k) { delete o.raw; delete o.body; o.k = k === true ? '' : k; R.push(o); } }); return { project: bare(c.project), R: R }; });
+        var s = await scan('qa:mo:' + tag + ':' + (ns || []).join('|'), function (c) { var R = []; if (!ns || ns.indexOf(bare(c.project)) >= 0) (c.rows || []).forEach(function (r, i) { if (!i || !r || !r._mailRaw) return; var t = mailTs(r, c.ci); if (!t || t < t00() - days * DAY) return; var x = window._mailContentParse(r[c.ci.content]) || {}, o = { t: t, n: pName(r), c: x.core || '', d: x.todo || '', b: x.issue || '', st: String(r[c.ci.status] || '').trim(), se: String(r._mailRaw.sender || ''), sj: String(r._mailRaw.subject || ''), w: rowWho(r, c.meta, c.members3), raw: r[c.ci.content] || '', body: r._mailRaw.body2000 || '', i: c.open ? i : -1 }; var k = pickFn(o); if (k) { delete o.raw; delete o.body; o.k = k === true ? '' : k; R.push(o); } }); return { project: bare(c.project), R: R }; });
         var U = {}, L = []; s.list.forEach(function (p) { (p.R || []).forEach(function (r) { var k = r.n + md(r.t); if (U[k]) { if (U[k].ps.indexOf(p.project) < 0) U[k].ps.push(p.project); return; } L.push(U[k] = Object.assign({}, r, { ps: [p.project] })); }); }); return L.sort(function (a, b) { return b.t - a.t; });
     }
     function mline(r, sub) { return '- ' + md(r.t) + ' ' + (r.i >= 0 ? '#G' + r.i + ' ' : '') + '**' + cut(r.n, 48) + '** — ' + r.ps[0] + (r.ps.length > 1 ? ' 외 ' + (r.ps.length - 1) : '') + (sub ? '\n  - ' + cut(sub, 160) : ''); }
@@ -2587,7 +2587,7 @@
     var ANY_SKIP = /^(어떻게|어때|됐어|되었|돼가|돼|있어|있나|있었|없어|뭐야|뭐가|뭐|무슨|어떤|어디|언제|누가|누구|알려|정리|우리|우리팀|팀|프로젝트|제일|가장|많이|많은|전부|전체|모든|요즘|최근|이번|지난|오늘|내일|어제|주|달|지금|현재|이야기|얘기|관련|대해|문제|이슈|상황|상태|진행|거|것|건|일|업무|메일|해줘|줘|보여|말해|요약|됐는지|됐나|어떻게됐어|그래서|혹시)$/;
     window._qaAnyTopic = async function (q) {
         var W = askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && w.length >= 2; }).map(function (w) { return w.replace(/(.{2,})(한|했던|하는|된)$/, '$1'); }).slice(0, 5); if (!W.length) return null; var G = W.map(synOf), cnt = function (h) { h = h.toLowerCase(); return G.filter(function (g) { return g.some(function (x) { return /^[a-z0-9]{1,3}$/.test(x) ? new RegExp('(^|[^a-z0-9])' + x + '([^a-z0-9]|$)').test(h) : h.indexOf(x) >= 0; }); }).length; };
-        var L = await mailsOf('any:' + W.join(','), null, 90, function (o) { var n = cnt(o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b); return n >= Math.max(1, Math.ceil(G.length * 0.6)) ? String(n * 10 + (cnt(o.n) ? 1 : 0)) : false; }); if (!L.length) return null;
+        var L = await mailsOf('any:' + W.join(','), null, 90, function (o) { var n = cnt(o.n + ' ' + o.c + ' ' + o.d + ' ' + o.b + ' ' + o.sj); return n >= Math.max(1, Math.ceil(G.length * 0.6)) ? String(n * 10 + (cnt(o.n) ? 1 : 0)) : false; }); if (!L.length) return null;
         L.sort(function (a, b) { return Math.floor(b.k / 10) - Math.floor(a.k / 10) || b.t - a.t; }); var top = Math.floor(L[0].k / 10), A = L.filter(function (r) { return Math.floor(r.k / 10) === top; }).sort(function (a, b) { return b.t - a.t; }), pj = {}; A.forEach(function (r) { r.ps.forEach(function (p) { pj[p] = (pj[p] || 0) + 1; }); });
         if (A.length > 150) return null;      /* 너무 흔한 말 하나로는 답이 되지 않는다 */
         var one = A[0], keys = Object.keys(pj).sort(function (a, b) { return pj[b] - pj[a]; });
@@ -2878,6 +2878,7 @@
     function nameIn(q) { var p = person(q); return !!(p && p.name && String(q).indexOf(p.name) >= 0); }
     function route(q) {
         if (window._workMemMine && window._workMemMine(q)) return '';      // 요청한·요청받은 업무는 js/128
+        if (/(해결한|해결된|해결했|푼|닫은)\s*(문제|이슈|거|것|일)/.test(q) && /(이번|지난)\s*(주|달)|오늘|최근/.test(q) && !projIn(q) && !/#G|카드/.test(q)) return '_qaJiraClosed';
         if (/(약자|약어|줄임말|무슨\s*뜻|뜻이?\s*(뭐|무엇)|무슨\s*말)/.test(q) && termIn(q) && q.length < 35) return '_qaTerm';
         if (nameIn(q) && /출장/.test(q) && q.length < 30 && !/써\s*줘|작성|결재|메일|#G/.test(q)) return '_qaTrips';
         if (/견적/.test(q) && !projIn(q) && !/써\s*줘|초안|작성|#G|\d{6}/.test(q) && askWords(q).filter(function (w) { return !ANY_SKIP.test(w) && !/견적|받|온|보낸/.test(w); }).length >= 1 && /(있|받은|온|뭐|알려|어떻게)/.test(q)) return '_qaAnyTopic';
