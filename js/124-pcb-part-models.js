@@ -188,11 +188,12 @@
     };
     window._pcbM3dSave = function (row, part, o) { var ps = o.pose || guessPose(o.model, part); return saveModel(row.key, row.p.desc || row.p.name, row.p.fix, { m3d: { q: ps.q, off: ps.off }, model: o.model, buf: o.buf, orig: o.orig, group: o.group }); };
 
-    /** 💡 이미 등록한 LED 를 파일을 다시 올리지 않고 새 방식(극·깎인 모서리·뒤집어 달기, js/131)으로 맞춘다 (2026-12-17 사용자 요청)
+    /** 💡 이미 등록한 극 있는 부품(LED·다이오드·전해·탄탈 콘덴서)을 파일을 다시 올리지 않고 새 방식(극·깎인 모서리·뒤집어 달기, js/131)으로 맞춘다 (2026-12-17 사용자 요청)
      *  이 보드에서 확실할 때만 고친다. 건드리지 않는 것: 보드 조립 파일에서 떼어 온 것(설계자가 놓은 자리 — 이름에 ' ▸ '), 사람이 손으로 밀어 맞춘 것, 한 번 고쳤거나 되돌린 것(m3d.fit) */
     window._pcbM3dRefit = async function (m) {
         var out = { done: [], hand: [], ask: [] }; if (!window._pcbM3dAuto || !window._pcbDimsRows || !window._pcbIsLed) return out;
-        var R = window._pcbDimsRows(m).filter(function (r) { var d = r.p.fix && r.p.fix.m3d; return d && !d.fit && !/ ▸ /.test(d.orig || '') && models[r.key] && models[r.key].at === d.at && models[r.key].model && window._pcbIsLed(r.p); }), group = {};
+        var info = m.pcb && m.pcb.parts, L = info ? m.list() : [], turns = function (r) { if (window._pcbIsLed(r.p)) return true; var mine = L.filter(function (x) { return r.refs.indexOf(x.ref) >= 0 && !x.mark; }); return !!(mine.length && window._pcbPoleOf && window._pcbPoleOf(mine, info)); };
+        var R = window._pcbDimsRows(m).filter(function (r) { var d = r.p.fix && r.p.fix.m3d; return d && !d.fit && !/ ▸ /.test(d.orig || '') && models[r.key] && models[r.key].at === d.at && models[r.key].model && turns(r); }), group = {};
         var like = function (a, b) { return String(rotQ(a.q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })) === String(rotQ(b.q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })) && [0, 1, 2].every(function (i) { return Math.abs(((a.off || [])[i] || 0) - ((b.off || [])[i] || 0)) < 0.05; }); };
         for (var i = 0; i < R.length; i++) {
             var row = R[i], key = row.key, old = row.p.fix.m3d, model = models[key].model, r = window._pcbM3dAuto(m, row, model), re = false;

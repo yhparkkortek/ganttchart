@@ -444,14 +444,14 @@
             var H = m.board.holes || [], at = function (x, y) { return H.filter(function (h) { return Math.hypot(h.x - x, h.y - y) < 0.2; })[0]; };
             var posts = H.filter(function (h) { return h.np && h.ref === ref; }).map(function (h) { return uv(h.x, h.y); }), pads = xy.filter(function (a) { var h = at(a[0], a[1]); return !(h && h.np); }).map(function (a) { var c = uv(a[0], a[1]), b = a[2], q = b && uv(b[0], b[1]), sw = Math.abs(R[0][0]) < 0.5; return [c[0], c[1], H.length ? !!at(a[0], a[1]) : undefined, 0, b ? [q[0], q[1], sw ? b[3] : b[2], sw ? b[2] : b[3]] : null]; });
             var one = q.pins && ['1', 'A1', '01', 'P1', 'PIN1'].map(function (k) { return q.pins[k]; }).filter(function (z) { return z && z.x != null; })[0];
-            if (pads.length < 2) return false; var know = p.conn || !p.padsOnly, sz = p.dirLong === 'v' ? [p.sizeW, p.sizeL] : [p.sizeL, p.sizeW];
+            if (pads.length < 2) return false; var know = p.conn || !p.padsOnly, lw = p.m3d ? p.draw : [p.sizeL, p.sizeW], sz = !lw ? null : p.dirLong === 'v' ? [lw[1], lw[0]] : lw;   // 이미 3D 를 등록한 부품의 크기는 그 모형에서 온 것 — 도면 외형으로 본다
             var at2 = function (k) { var z = k && q.pins && q.pins[k]; return z && z.x != null ? uv(z.x, z.y) : null; };
             var hole = null; if (isLed(p) && pads.length <= P.led.pins[1]) {   // 빛 구멍은 고정 구멍이 아니다
                 var pb2 = pads.reduce(function (a, q) { return [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])]; }, [1e9, 1e9, -1e9, -1e9]), hm = [(pb2[0] + pb2[2]) / 2, (pb2[1] + pb2[3]) / 2], hs = Math.max(pb2[2] - pb2[0], pb2[3] - pb2[1]), mid2 = function (a) { return Math.hypot(a[0] - hm[0], a[1] - hm[1]) < hs * P.sunk.off; };
                 hole = H.concat(m.board.cuts || []).some(function (h) { return h.d >= P.sunk.hole && mid2(uv(h.x, h.y)); }) ? true : new RegExp(P.sunk.name, 'i').test([p.desc, p.name, q.decal, q.type, q.foot].join(' ')) ? 'name' : null; if (hole === true) posts = posts.filter(function (a) { return !mid2(a); });
             }
             var led = window._pcbLedOf(mine, info, pads.some(function (a) { return a[2]; }));
-            var r = window._pcbPinFit(model, pads, { posts: posts, hole: hole, pole: pol && pads.length === 2 ? { kind: pol.kind, sure: pol.sure, plus: at2(pol.plus), minus: at2(pol.minus) } : null, pin1: one ? uv(one.x, one.y) : null, led: led ? { at: at2(led.pin), sure: led.sure, one: led.one } : null, ctr: know ? p.off0 : null, size: know && !p.m3d ? sz : null, h: p.src !== 'est' && !p.m3d ? p.h : 0 });
+            var r = window._pcbPinFit(model, pads, { posts: posts, hole: hole, pole: pol && pads.length === 2 ? { kind: pol.kind, sure: pol.sure, plus: at2(pol.plus), minus: at2(pol.minus) } : null, pin1: one ? uv(one.x, one.y) : null, led: led ? { at: at2(led.pin), sure: led.sure, one: led.one } : null, ctr: know ? p.off0 : null, size: know ? sz : null, h: p.src !== 'est' && !p.m3d ? p.h : 0 });
             if (r && (!best || r.cost < best.cost - 0.05)) best = r; return !!(r && r.sure);
         });
         return best;

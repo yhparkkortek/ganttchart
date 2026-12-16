@@ -1697,8 +1697,8 @@
         buildParts();
         if (window._pcbM3dLoad) {   // 등록한 3D 는 받는 대로 바꿔 세운다(판·상자를 먼저 보여 준다)
             var seenK = {}, prs = []; meshes.forEach(function (m) { var d = m.userData.dim; if (d.fix && d.fix.m3d && !seenK[d.key]) { seenK[d.key] = 1; prs.push([d.key, d.fix]); } });
-            if (prs.length) window._pcbM3dLoad(prs).then(function (n) { if (n && !gone && api) api.redo(); return !gone && api && window._pcbM3dRefit ? window._pcbM3dRefit(api) : null; }).then(function (r) {   // 💡 옛 방식으로 등록한 LED 를 새 방식으로
-                if (!r || !r.done.length || gone || !api) return; api.redo(); if (window.showToast) window.showToast('🧭 ' + _t('이미 등록한 LED ' + r.done.length + '종의 방향을 새 방식으로 맞췄습니다 — ' + r.done.join(', ') + ' · 되돌리기 Ctrl+Z', 'Re-aligned ' + r.done.length + ' registered LED(s): ' + r.done.join(', ') + ' (Ctrl+Z to undo)'), 'success', 8000);
+            if (prs.length) window._pcbM3dLoad(prs).then(function (n) { if (n && !gone && api) api.redo(); return !gone && api && window._pcbM3dRefit ? window._pcbM3dRefit(api) : null; }).then(function (r) {   // 💡 옛 방식으로 등록한 LED·다이오드·콘덴서를 새 방식으로
+                if (!r || !r.done.length || gone || !api) return; api.redo(); if (window.showToast) window.showToast('🧭 ' + _t('이미 등록한 부품 ' + r.done.length + '종의 ＋/− 방향을 새 방식으로 맞췄습니다 — ' + r.done.join(', ') + ' · 되돌리기 Ctrl+Z', 'Re-aligned ' + r.done.length + ' registered part(s): ' + r.done.join(', ') + ' (Ctrl+Z to undo)'), 'success', 8000);
             }).catch(function (e) { if (window._issueLog) { try { window._issueLog({ kind: 'pcb-m3d', msg: 'refit ' + ((e && e.message) || e) }); } catch (e2) { /* 무시 */ } } });
         }
         // 🖱 (2026-12-15 사용자 신고 "마우스 3D 컨트롤 방향이 어색하다") OrbitControls 는 **만들 때의** camera.up 으로 회전축을 정한다.
@@ -1814,7 +1814,7 @@
                 return out;
             },
             list: function () {
-                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, padsOnly: !!u.part.padsOnly, approx: !!u.part.noRot, along: x.dir ? (x.dir[0] ? u.part.d : u.part.w) : 0, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, round: !!x.round, shape: x.shape || null, dir: x.dir, color: u.kind.c, m3d: !!x.m3d, ax: u.part.mx, ay: u.part.my, adir: u.adir, off0: u.anch.off0, dirLong: u.anch.longU ? 'u' : 'v' }; });
+                return meshes.map(function (m) { var u = m.userData, x = u.box, dm = u.dim; return { ref: u.part.ref, code: u.bom ? u.bom.code : '', desc: u.bom ? u.bom.desc : '', name: u.part.val || u.part.foot || '', kind: u.kind.label, key: dm.key || u.part.ref, fix: dm.fix || null, src: dm.src, xy: dm.xy, conn: !!u.conn, padsOnly: !!u.part.padsOnly, approx: !!u.part.noRot, along: x.dir ? (x.dir[0] ? u.part.d : u.part.w) : 0, ghost: !!u.ghost, mark: u.mark, side: u.part.side, x: x.x, y: x.y, sx: x.sx, sy: x.sy, rot: x.rot, h: x.h, sizeL: x.l, sizeW: x.w, draw: u.part.guess || u.part.padsOnly ? null : [Math.max(u.part.w, u.part.d), Math.min(u.part.w, u.part.d)], round: !!x.round, shape: x.shape || null, dir: x.dir, color: u.kind.c, m3d: !!x.m3d, ax: u.part.mx, ay: u.part.my, adir: u.adir, off0: u.anch.off0, dirLong: u.anch.longU ? 'u' : 'v' }; });
             },
             focus: function (refs) {   // 그 부품을 가까이
                 var o = meshes.filter(function (m) { return refs.indexOf(m.userData.part.ref) >= 0; })[0]; if (!o) return; var bx3 = o.userData.box, big = Math.max(bx3.l, bx3.w, bx3.h, 4) * 5, up3 = o.userData.part.side === 'b' ? -1 : 1;
