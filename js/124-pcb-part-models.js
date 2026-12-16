@@ -42,6 +42,18 @@
     // 부품 자리 a = { x, y, dir:[dx,dy](앞), side } → 부품 좌표 (u,v,z) 를 보드 좌표로. th2 = 판 두께 절반
     var place = window._pcbM3dPlace = function (a, th2) { var f = a.side === 'b' ? -1 : 1, d = a.dir; return { R: [[d[1] * f, d[0], 0], [-d[0] * f, d[1], 0], [0, 0, f]], o: [a.x, a.y, f * th2] }; };
 
+    /** 🎨 한 덩어리 안에서 면마다 색이 다른 모형(다이오드 띠·전해 콘덴서 검은 표시)을 색마다 나눈다 — 안 나누면 한 색으로 보이고 극 표시도 못 읽는다 */
+    window._pcbFaceSplit = function (d) {
+        var out = []; d.meshes.forEach(function (m) {
+            if (!m.faces) { out.push(m); return; } var by = {}; m.faces.forEach(function (f) { var k = String(f[2]); (by[k] = by[k] || { c: f[2], f: [] }).f.push(f); });
+            Object.keys(by).forEach(function (k) {
+                var at = {}, n = 0, idx = [], src = []; by[k].f.forEach(function (f) { for (var i = f[0] * 3; i < f[1] * 3 + 3; i++) { var v = m.idx[i]; if (at[v] === undefined) { at[v] = n++; src.push(v); } idx.push(at[v]); } });
+                var pick = function (a) { if (!a) return null; var o = new Float32Array(n * 3); src.forEach(function (v, i) { o[i * 3] = a[v * 3]; o[i * 3 + 1] = a[v * 3 + 1]; o[i * 3 + 2] = a[v * 3 + 2]; }); return o; };
+                out.push({ name: m.name, color: by[k].c, pos: pick(m.pos), nrm: pick(m.nrm), idx: Uint32Array.from(idx) });
+            });
+        });
+        d.meshes = out; return d;
+    };
     // ── 읽기(OpenCascade 워커는 js/95) · 보관 ──
     var models = {}, loading = {}, drafts = {};
     window._pcbM3dDraft = function (key, v) { if (v === undefined) return drafts[key] || null; if (v) drafts[key] = v; else delete drafts[key]; };
@@ -184,7 +196,7 @@
         var auto = '', alts = [], autoPose = function (model) {   // 핀을 패드에 맞댄다(js/131). 못 맞추면 크기로 짐작
             var r = window._pcbM3dAuto && window._pcbM3dAuto(m, row, model);
             alts = r ? r.alts : [];
-            auto = !r ? _t('핀과 패드를 맞추지 못했습니다 — 크기로 짐작한 방향이니 직접 맞춰 주세요', 'Could not match pins to pads — please align by hand') : r.sure ? (r.pin1 ? _t('✅ 핀을 패드에 맞췄습니다 — 1번 핀 표시도 맞췄습니다', 'Pins matched to pads, pin 1 mark included') : _t('✅ 핀을 패드에 맞췄습니다', 'Pins matched to pads')) : r.pin1 === false ? _t('핀은 패드에 맞지만 1번 핀이 어느 쪽인지 모릅니다 — 모형의 점 표시를 보고 틀리면 [다른 방향] 을 누르세요', 'Pins match, but pin 1 is unknown — check the dot and use [Other direction] if wrong') : _t('핀은 패드에 맞지만 방향이 둘 이상 가능합니다 — 앞뒤가 틀리면 [다른 방향] 을 누르세요', 'Pins match, but more than one direction fits — use [Other direction] if wrong');
+            auto = !r ? _t('핀과 패드를 맞추지 못했습니다 — 크기로 짐작한 방향이니 직접 맞춰 주세요', 'Could not match pins to pads — please align by hand') : r.pole === false ? _t('핀은 패드에 맞지만 ＋/− 가 어느 쪽인지 정하지 못했습니다 — 극 표시를 보고 틀리면 [다른 방향] 을 누르세요', 'Pins match, but the polarity could not be decided — check the mark and use [Other direction] if wrong') : r.pole && !r.sure ? _t('핀과 극 표시를 맞췄지만 확실하지 않습니다 — ＋/− 를 한 번 확인하세요', 'Pins and polarity matched, but please double-check + / −') : r.pole ? _t('✅ 핀을 패드에 맞췄습니다 — ＋/− 극도 맞췄습니다', 'Pins matched to pads, polarity included') : r.polar ? _t('핀은 패드에 맞습니다 — 모형에서 극 표시를 못 찾았으니 ＋/− 를 확인하세요', 'Pins match — no polarity mark found in the model, please check + / −') : r.sure ? (r.pin1 ? _t('✅ 핀을 패드에 맞췄습니다 — 1번 핀 표시도 맞췄습니다', 'Pins matched to pads, pin 1 mark included') : _t('✅ 핀을 패드에 맞췄습니다', 'Pins matched to pads')) : r.pin1 === false ? _t('핀은 패드에 맞지만 1번 핀이 어느 쪽인지 모릅니다 — 모형의 점 표시를 보고 틀리면 [다른 방향] 을 누르세요', 'Pins match, but pin 1 is unknown — check the dot and use [Other direction] if wrong') : _t('핀은 패드에 맞지만 방향이 둘 이상 가능합니다 — 앞뒤가 틀리면 [다른 방향] 을 누르세요', 'Pins match, but more than one direction fits — use [Other direction] if wrong');
             return r ? { q: r.q, off: r.off } : guessPose(model, p0);
         };
         var altNow = function () { var i = alts.map(function (x) { return String(x.q); }).indexOf(String(st.m3d.q)); return i < 0 ? 0 : i; };

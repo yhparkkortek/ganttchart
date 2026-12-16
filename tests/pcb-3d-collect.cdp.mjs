@@ -54,6 +54,9 @@ try {
     const forget = async () => { await ev(`await W._pcbDimsSave('${jc}', null, true); M().redo(); for (var i=0;i<2;i++) { if (i||$('[data-pd-list]')) $('#bp-3d [data-bp-act="p3-dims"]').click(); await new Promise(r=>setTimeout(r,200)); } return 1`); };
     const drop = (s, name, x, y) => ev(`var dt=new W.DataTransfer(); dt.items.add(new W.File([W.__step],'${name}')); var e=${s}, r=e.getBoundingClientRect(); e.dispatchEvent(new W.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:${x || 'r.left+9'},clientY:${y || 'r.top+9'}})); return 1`);
     await ev(`$('#bp-3d [data-bp-act="p3-dims"]').click(); return 1`); await sleep(400); ok(!(await has()), '처음엔 3D 없음'); await shot('1');
+    // 🎨 진짜 워커로 읽은 다이오드 STEP — 한 덩어리지만 면 색(몸통·띠·다리)대로 나뉜다(극 표시를 읽는 근거, js/131 poleMark)
+    const fc = await ev(`var b=await (await fetch('https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Diode_SMD.3dshapes/D_SMA.step')).arrayBuffer(), d=await W._bp3dParse(b,false); return { n:d.meshes.length, c:new Set(d.meshes.map(m=>String(m.color))).size, ok:d.meshes.every(m=>m.idx.every(i=>i<m.pos.length/3)&&(!m.nrm||m.nrm.length===m.pos.length)) }`);
+    ok(fc.n === 3 && fc.c === 3 && fc.ok, '다이오드 STEP 의 면 색 나누기 ' + JSON.stringify(fc));
     const rowSel = `[...D.querySelectorAll('[data-pd-row]')].find(w=>w.textContent.indexOf('${jc}')>=0)`;
     // ④ 줄 위에 놓기 — 파일 이름은 품번과 무관
     await drop(rowSel, 'download (3).step'); ok(await got() && await cf() === 1, '치수 줄 위에 놓기 → 이름이 안 맞아도 그 부품에 등록'); await shot('2');

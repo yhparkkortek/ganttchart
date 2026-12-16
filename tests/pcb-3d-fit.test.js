@@ -71,4 +71,21 @@ e = poses(so8, SP, { pin1: [-2.7, 1.9] }, (r, same) => !same ? '방향 틀림' :
 e = poses(so8, SP, {}, r => r.sure || r.pin1 !== false ? '안 물어봄' : ''); ok(!e, '1번 패드를 모르면(거버만 있는 보드) 앞뒤를 묻는다 ' + e);
 const Q = [-1, 0, 1].flatMap(v => [[-1.9, v], [1.9, v], [v, -1.9], [v, 1.9]]), qfn = [box(-2, -2, 0.02, 2, 2, 0.8), dot(-1.4, 1.4, 0.81, 0.2, [1, 1, 1]), ...Q.map(p => box(p[0] - 0.15, p[1] - 0.15, 0, p[0] + 0.15, p[1] + 0.15, 0.1))];
 e = poses(qfn, Q.map(p => sq(p[0], p[1], 0.5, 0.5)), { pin1: [-1.9, 1] }, (r, same) => !same ? '방향 틀림' : !r.sure ? '확신 못 함' : ''); ok(!e, '네 변이 같은 QFN — 네 방향 가운데 하나로 ' + e);
+// ⊖ 극 — 모형의 띠·검은 표시·딴 모서리를 보드의 ＋− 패드 쪽으로. 다이오드 띠 = 캐소드, 캔의 검은 표시 = −, 탄탈 띠 = ＋
+const col = (b, c) => ({ ...b, color: c }), D2 = s2(2, 2, 1.8), sma = [col(box(-2.2, -1.3, 0.1, 2.2, 1.3, 2.2), [0, 0, 0]), col(box(-1.9, -1.1, 2.2, -1.4, 1.1, 2.21), [1, 1, 1]), ...[-1, 1].map(v => col(box(v * 2.5 - 0.5, -0.7, 0, v * 2.5 + 0.5, 0.7, 0.2), [0.8, 0.8, 0.8]))];
+const L2 = [-2, 0], R2 = [2, 0], good = (r, same) => !same ? '극 틀림' : !r.sure || r.pole !== true ? '확신 못 함' : '';
+e = poses(sma, D2, { pole: { kind: 'diode', plus: R2, minus: L2, sure: true } }, good); ok(!e, '다이오드 — 띠가 캐소드 패드 쪽 ' + e);
+e = poses(sma, D2, { pole: { kind: 'tant', plus: L2, minus: R2, sure: true } }, good); ok(!e, '탄탈 — 같은 띠라도 ＋ 쪽 ' + e);
+e = poses(sma, D2, { pole: { kind: 'diode', plus: null, minus: null, sure: false } }, r => r.sure || r.pole !== false ? '안 물어봄' : ''); ok(!e, '보드에서 캐소드를 모르면 묻는다 ' + e);
+e = poses([sma[0], sma[2], sma[3]], D2, { pole: { kind: 'diode', plus: R2, minus: L2, sure: true } }, r => r.sure ? '안 물어봄' : ''); ok(!e, '띠가 없는 모형은 극을 확신하지 않는다 ' + e);
+const rim = (f, z0, z1, c) => { const N = 48, o = [...Array(N)].map((_, i) => [3 * Math.cos(i / N * 2 * Math.PI), 3 * Math.sin(i / N * 2 * Math.PI)]).filter(f); return col(prism(o, z0, z1), c); }, base = col(prism([[-3.2, -2.2], [-2.2, -3.2], [3.2, -3.2], [3.2, 3.2], [-2.2, 3.2], [-3.2, 2.2]], 0.1, 1), [0, 0, 0]), leg = [-1, 1].map(v => col(box(v * 2.8 - 1, -0.4, 0, v * 2.8 + 1, 0.4, 0.15), [0.8, 0.8, 0.8])), CP = s2(2.8, 3, 1.6), pc = { kind: 'cap', plus: [-2.8, 0], minus: [2.8, 0], sure: true };
+e = poses([base, ...leg, rim(() => true, 1, 5.4, [0.8, 0.8, 0.8]), rim(p => p[0] > 1.5, 5.4, 5.42, [0, 0, 0])], CP, { pole: pc }, good); ok(!e, '전해 콘덴서 — 검은 표시가 − 쪽 ' + e);
+e = poses([base, ...leg, rim(() => true, 1, 5.4, [0, 0, 0])].map(b => ({ pos: b.pos, idx: b.idx })), CP, { pole: pc }, good); ok(!e, '색이 없는 모형 — 받침의 딴 모서리가 ＋ 쪽 ' + e);
+// 보드에서 극 읽기 — 다이오드의 1번은 풋프린트마다 다르다
+const nets = (a, b) => ({ pins: { 1: { x: 0, y: 0, net: a }, 2: { x: 1, y: 0, net: b } } }), pl = (d, kind, info) => { const r = W._pcbPoleOf(Object.keys(info).map(ref => ({ ref, desc: d, name: '', kind })), info); return r && [r.kind, r.plus, r.minus, r.sure].join(); };
+ok(pl('DIODE>SS14', '다이오드', { D1: nets('N1', 'GND') }) === 'diode,2,1,true' && pl('DIODE>SS14', '다이오드', { D1: nets('NETGND', 'N1'), D2: nets('N3', 'N4') }) === 'diode,1,2,true', '다이오드 — GND 에 물린 핀이 애노드(옆 부품에서 배운다)');
+ok(pl('DIODE>SS14', '다이오드', { D1: nets('N1', 'N2') }) === 'diode,,,false' && pl('CAP>S,POL,100uF', '커패시터', { C1: nets('+12V', 'GND') }) === 'cap,1,2,true' && pl('CAP>D,ELE,22UF', '전해 커패시터', { C1: nets('N1', 'N2') }) === 'cap,1,2,false', '네트로 못 정하면 확신하지 않는다 · 콘덴서는 GND 가 −');
+ok(pl('MLCC>105,16', '커패시터', { C1: nets('+5V', 'GND') }) === null && pl('LED>RED', 'LED', { D1: nets('N', 'GND') }) === null, '극이 없는 콘덴서·LED 는 손대지 않는다');
+// 면마다 색이 다른 한 덩어리 → 색마다 나눈다
+const fs1 = W._pcbFaceSplit({ meshes: [{ pos: Float32Array.from(sma[0].pos), nrm: null, idx: Uint32Array.from(sma[0].idx), color: [0, 0, 0], faces: [[0, 9, [0, 0, 0]], [10, 11, [1, 1, 1]]] }] }); ok(fs1.meshes.length === 2 && fs1.meshes[1].idx.length === 6 && fs1.meshes[1].pos.length === 12 && fs1.meshes[1].color[0] === 1, '면 색 나누기');
 console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);

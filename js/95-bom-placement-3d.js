@@ -141,7 +141,8 @@
         '    var tr = [], meshes = r.meshes.map(function (m) {',
         '      var p = new Float32Array(m.attributes.position.array), n = m.attributes.normal ? new Float32Array(m.attributes.normal.array) : null, i = new Uint32Array(m.index.array);',
         '      tr.push(p.buffer, i.buffer); if (n) tr.push(n.buffer);',
-        '      return { name: m.name || "", color: m.color || null, pos: p, nrm: n, idx: i };',
+        '      var f = (m.brep_faces || []).map(function (b) { return [b.first, b.last, b.color || m.color || null]; });',
+        '      return { name: m.name || "", color: m.color || null, pos: p, nrm: n, idx: i, faces: f.some(function (b) { return String(b[2]) !== String(f[0][2]); }) ? f : null };',
         '    });',
         '    self.postMessage({ ok: true, root: r.root, meshes: meshes, ms: Date.now() - t0 }, tr);',
         '  } catch (err) { self.postMessage({ ok: false, error: String(err && err.message || err) }); }',
@@ -263,7 +264,7 @@
     var triCount = function (model) { var n = 0; (model.meshes || []).forEach(function (m) { n += (m.idx ? m.idx.length : 0) / 3; }); return n; };
     var _models = {};      // 파일열쇠 → { root, meshes, ms }   (이 탭 메모리)
     var _seedBuf = {};     // 파일열쇠 → 방금 올린 바이트(NAS 다시 받기 생략)
-    window._bp3dParse = function (buf, iges) { return parse({}, buf, iges); };   // 부품 3D 등록(js/124) 이 같은 읽기 엔진을 쓴다
+    window._bp3dParse = function (buf, iges) { return parse({}, buf, iges).then(function (d) { return window._pcbFaceSplit ? window._pcbFaceSplit(d) : d; }); };   // 부품 3D 등록(js/124) 이 같은 읽기 엔진을 쓴다
     window._bp3dSeed = function (key, buf) { _seedBuf[key] = buf; };
     var parse = function (v, buf, iges) {
         return new Promise(function (res, rej) {
