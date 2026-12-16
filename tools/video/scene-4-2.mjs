@@ -3,6 +3,8 @@ const sub = t => `#sb-sub *||${t}`, B = '#planner-board-page ', tile = k => `.pb
 const closeFixed = css => `document.querySelectorAll('${css}').forEach(e => { if (getComputedStyle(e).position === 'fixed') e.style.display = 'none'; }); void 0`;
 await runScene({
     no: '4-2',
+    // 주간 정리의 AI 초안 — 이번 주 데모 업무를 정리한 모양(js/20 이 읽는 구분자 그대로)
+    setup: S => S.ev(`window.__ai = p => /===주요실적===/.test(p) ? ${JSON.stringify('===주요실적===\n✓ 커넥터 변경 검토 회신 [김데모]\n  대체 커넥터 후보와 적용 일정 정리\n✓ 신뢰성 시험 계획 승인 [김데모]\n  시험 항목 결정 필요\n===추진계획===\n✓ AD 보드 2차 제작 [김데모]\n  부품 입고 후 조립 진행\n===문제점및이슈===\n커넥터 공급 일정 — 협력사 회신 대기\n===끝===')} : '(데모 화면입니다)'; void 0`),
     rest: { 2: .4, 4: .6, 7: 2, 8: 2.5, 9: 2 },   // 화면이 바뀌는 줄은 말이 끝난 뒤에도 잠깐 보여 준다
     acts: [
         [[.02, S => S.click('#app-sidebar .sb-item[data-tab="weekly"]')]],
