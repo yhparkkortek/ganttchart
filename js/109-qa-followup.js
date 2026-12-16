@@ -1487,11 +1487,17 @@
         if (!A.length && !M.length) t += '\n\n그 기간에 잡힌 업무가 없습니다. 메일에서 들어온 업무는 보통 받은 날 앞뒤 하루이틀로만 잡혀 있어, 다음 주 일이 있어도 여기 안 나올 수 있습니다.';
         return t + '\n\n_(간트 칸 그대로 — AI 호출 0회. 회의·휴가는 그룹웨어 캘린더를 봐야 합니다: "' + nm + ' 그룹웨어 일정")_';
     };
+    /** 없는 이슈 번호를 물었을 때 — 없다고 말하고 그 프로젝트에 있는 번호를 보여 준다(JIRA 가 답을 안 줬으면 null → 원래 길) */
+    window._qaJiraNoKey = async function (k) {
+        var p = String(k).split('-')[0], d = null; try { d = await (await fetch('http://127.0.0.1:5000/jira/search?maxResults=30&jql=' + encodeURIComponent('project = ' + p + ' ORDER BY key DESC'))).json(); } catch (e) { return null; }
+        if (!d || !Array.isArray(d.issues) || !d.issues.length) return null; var I = d.issues; if (I.some(function (x) { return x.key === k; })) return null;
+        return '🪐 **' + k + '** 는 JIRA 에 없는 번호입니다(지워졌거나 볼 권한이 없을 수 있습니다). ' + p + ' 에 있는 이슈 ' + (d.total || I.length) + '건 중 최근 것입니다.\n\n| 이슈 | 제목 | 상태 | 담당 |\n|---|---|---|---|\n' + I.slice(0, 12).map(function (x) { return '| ' + x.key + ' | ' + String(x.summary || '').replace(/[|\s]+/g, ' ').slice(0, 70) + ' | ' + (x.status || '') + ' | ' + (x.assignee || '-') + ' |'; }).join('\n');
+    };
     window._qaJiraSimilar = async function (q) {
         if (!window._jiraSimTerms || !window._jiraSimGroups) return null;
         if (window._jiraEnsureLogin) { var lg = await window._jiraEnsureLogin(function () {}); if (lg && lg.ok === false) return '🪐 JIRA 에 로그인되어 있지 않아 확인하지 못했습니다 — ' + (lg.message || ''); }
         var B = 'http://127.0.0.1:5000/jira', k = (/\b[A-Z]{3,}-\d+\b/.exec(q) || [])[0], gm = /#G(\d+)/.exec(q), base = '', head = '', mine = k ? k.split('-')[0] : '';
-        if (k) { var d0 = await (await fetch(B + '/issue/' + encodeURIComponent(k))).json(), it0 = d0.issue || d0; if (!it0 || !it0.summary) return null; base = it0.summary; head = '**' + k + ' ' + it0.summary + '**'; }
+        if (k) { var d0 = await (await fetch(B + '/issue/' + encodeURIComponent(k))).json(), it0 = d0.issue || d0; if (!it0 || !it0.summary) return await window._qaJiraNoKey(k); base = it0.summary; head = '**' + k + ' ' + it0.summary + '**'; }
         else { var row = gdRow(+gm[1]); if (!row) return null; var nm = String([row._origT4, row._origT3, row._origT2, row._origT1].filter(function (x) { return x && String(x).trim(); })[0] || '').replace(/\s*＊AI📧\s*$/, ''), ci = window.colIdx || {}; base = nm + ' ' + ((/\[핵심내용\]\s*([^\n]+)/.exec(String(row[ci.content] || '')) || [])[1] || ''); head = '**#G' + gm[1] + ' ' + nm + '**'; }
         var groups = window._jiraSimGroups(window._jiraSimTerms(base)).filter(function (g) { return g.length > 1 || !/^[a-z0-9]{1,2}$/.test(g[0]); }).slice(0, 10), words = []; if (!groups.length) return null;
         // 증상 말(온도·떨어짐·무라…)을 먼저 — 부품 이름(panel)이 든 최근 50건만 받아 온도 이슈를 놓쳤다(2026-12-15)

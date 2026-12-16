@@ -256,6 +256,7 @@
         }
         if (F && !alive()) drop();
         var pz = partyIn(q), dr2 = dirIn(q), team = /우리\s*팀|팀\s*전체|팀원/.test(q), bad = /써\s*줘|초안|보내\s*줘|메일\s*작성|#G\d|[A-Z]{3,}-\d|jira|지라|몇\s*시|구매\s*오더/i.test(q), W = extraOf(q);
+        if (/[A-Za-z]{3,}/.test(q) && !/업무/.test(q)) bad = true;      // "KGI 고객이 요청한 거" 는 프로젝트 질문(js/109)
         if (!bad && q.length <= 50 && ((pz && dr2 && /업무|일|거|것|목록|현황|요청|보여|정리/.test(q)))) {
             var C = await window._workReqCollect(team ? 'team' : 'mine'), all = /전부|모두|답\s*온|전체\s*보/.test(q); askWhich(q, listText(pz, dr2, narrow(C[pz][dr2], W), all, C.scope, dr2 === 'in' && !W.length ? C[pz].skip : 0, W)); LIST.items = LIST.items.map(function (x) { return Object.assign({ dir: dr2, kind: pz }, x); }); return true;
         }
@@ -275,7 +276,7 @@
         if (!ok && soft) return false; if (ok) ask(user); else say(user, '잘 알아듣지 못했습니다. 칩에서 골라 주시거나 다시 적어 주세요.'); return true;
     }
     /** js/109 가 나중에 더 바깥을 감싸므로, 내 질문이면 거기서 먼저 넘겨받는다 */
-    window._workMemMine = function (q) { q = String(q || '').trim(); return /^⏰/.test(q) || !!(q.length <= 50 && partyIn(q) && dirIn(q) && !/써\s*줘|초안|#G|[A-Z]{3,}-\d/.test(q)); };
+    window._workMemMine = function (q) { q = String(q || '').trim(); return /^⏰/.test(q) || !!(q.length <= 50 && partyIn(q) && dirIn(q) && !/써\s*줘|초안|#G|[A-Z]{3,}-\d/.test(q) && !(/[A-Za-z]{3,}/.test(q) && !/업무/.test(q))); };
     window._workMemState = function () { return { F: F, LIST: LIST }; };
 
     (function wrap() {

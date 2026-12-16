@@ -23,6 +23,9 @@ const ask=async q=>{const r=await w._workMemHandle(q);const l=w._ganttQaHistory[
  let a=await ask('공급사에 요청한 업무');t('공급사 요청한',a.r&&/1건 중 답이 안 온 것 1건/.test(a.t)&&/유리 납기/.test(a.t)&&/알람을 설정해 드릴까요/.test(a.t));
  t('팀 안 일은 안 섞임',!/팀 요청/.test(a.t));
  a=await ask('공급사에서 요청받은 업무');t('공급사 받은',/도면 확인/.test(a.t)&&/1건/.test(a.t));
+ a=await ask('타부서 구매팀에 요청한 업무 전부');t('부서로 거르기',/구매팀/.test(a.t)&&/1건 중/.test(a.t));
+ a=await ask('타부서 품질팀에 요청한 업무');t('없는 부서는 0건',/0건 중/.test(a.t));
+ a=await ask('ACME 고객사에서 요청받은 업무');t('프로젝트로 거르기',/로고 파일/.test(a.t));
  a=await ask('타부서에 요청한 업무');t('타부서 답 옴',/1건 중 답이 안 온 것 0건/.test(a.t));
  a=await ask('타부서에 요청한 업무 전부');t('전부 보기',/✅/.test(a.t));
  a=await ask('고객사에서 요청받은 업무');t('고객사 받은',/로고 파일/.test(a.t)&&/Vlad \(acmegames/.test(a.t));
