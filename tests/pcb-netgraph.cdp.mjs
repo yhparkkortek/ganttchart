@@ -111,5 +111,23 @@ try {
     const g3 = { x: host.l + host.w * .3, y: host.b - 40 }; await mouse('mousePressed', g3.x, g3.y); for (let i = 1; i <= 8; i++) await mouse('mouseMoved', g3.x + i * 6, g3.y); await mouse('mouseReleased', g3.x + 48, g3.y); await sleep(300);
     const c4 = await rect('#bp-swap-3d'); ok(inBox(c4, host) && Math.hypot(c4.l - c3.l, c4.t - c3.t) > 2, '3D 를 돌리면 칩도 따라 움직임'); await shot('10-chip-3d-rot');
     await click(c4); ok((await rect('#bp-ng')).vis && await ev(`W._bpNgState().pick.ref==='${p3.ref}'`) && await on('.ng-p.ng-on') + await on('.ng-c.ng-on') >= 1, '3D 칩 누르기 → 연결도의 그 부품으로');
+    // 🔗🧊 3D 에서 넷 — 연결도에서 고르기 · 찾기 칸 · 3D 판 위를 직접 누르기
+    const n3 = (js) => ev(`(function(){var m=W._bp3dState().mount, g=m.net ? m.net((W._bpNgState().pick||{}).net||'') : null; return ${js};})()`);
+    await btn('ng-fit'); const nn = await at('.ng-n'); await click(nn); await click(await rect('#bp-swap-ng')); await sleep(300);
+    const c6 = await rect('#bp-swap-3d');
+    ok(await n3(`!!g && g.net===${JSON.stringify(nn.net)} && g.group.parent!=null && g.group.children.length>=2`) && inBox(c6, host), `3D: 연결도에서 넷 ${nn.net} → 3D 에 그려지고 [연결도로] 칩 · 이어진 부품 ${await n3('g.refs.join(" ")')}`);
+    const dots = (hex) => ev(`(async function(){var m=W._bp3dState().mount,u=m.png(),i=new W.Image(); await new Promise(r=>{i.onload=r;i.src=u}); var c=D.createElement('canvas'); c.width=i.width;c.height=i.height; var x=c.getContext('2d'); x.drawImage(i,0,0); var d=x.getImageData(0,0,c.width,c.height).data,n=0,h=[${[1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16))}]; for(var k=0;k<d.length;k+=4) if(Math.abs(d[k]-h[0])<40&&Math.abs(d[k+1]-h[1])<40&&Math.abs(d[k+2]-h[2])<40) n++; return n;})()`);
+    await sleep(1700); const on3 = await dots('#00e5ff'); await shot('11-net-3d'); ok(on3 > 60, '화면에 넷 색이 실제로 찍힘 ' + on3 + '픽셀');
+    ok(await ev(`(function(){var m=W._bp3dState().mount,g=m.net(W._bpNgState().pick.net),r={}; g.refs.forEach(x=>r[x]=1); var a=m.meshes.filter(o=>r[o.userData.part.ref]); return a.length>0&&(g.refs.length>W.PCB_3D.netPartMax||a.every(o=>o.material!==o.userData.mat))&&m.meshes.filter(o=>!r[o.userData.part.ref]).every(o=>o.material===o.userData.mat);})()`), '이어진 부품만 칠해짐');
+    await ev("W._bp3dState().mount.view('bottom')"); await sleep(400); const onB = await ev("W._bp3dState().mount.netSpots().filter(p=>p.seen).length"); ok(onB > 0 && await dots('#00e5ff') + on3 > 0, '뒤집어도 넷 자리가 화면에 남음 ' + onB); await shot('12-net-3d-bottom');
+    await ev(`(function(){var q=$('#bp-pcb-q'); q.value='${REF}'; q.dispatchEvent(new W.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`); await sleep(1900);
+    ok(await ev("W._bp3dState().mount.net('')===null") && await dots('#00e5ff') < 5, '부품을 고르면 넷 표시는 사라짐');
+    // 판 위의 배선 자리를 화면 좌표로 구해 진짜 마우스로
+    await ev("W._bp3dState().mount.view('top')"); await sleep(500);
+    const hit = await ev(`(function(){var m=W._bp3dState().mount,inf=W._bpPcbInfo(),hs=inf.hits,host=$('#bp-3d-body').getBoundingClientRect(),B=m.board.bbox,v=m.camera.position.clone(),cx=(B[0]+B[2])/2,cy=(B[1]+B[3])/2; m.camera.updateMatrixWorld();
+        for (var h of hs) { var p=h.p; if(!p.net||p.t!=='path'||p.pour||p.pts.length<2||!/(레이어|Layer) 1$/i.test(h.l)) continue; for (var i=1;i<p.pts.length;i++){ var x=(p.pts[i][0]+p.pts[i-1][0])/2,y=(p.pts[i][1]+p.pts[i-1][1])/2; if (m.meshes.some(o=>{var b=o.userData.box,r=Math.max(b.sx,b.sy)/2+1;return Math.abs(b.x-x)<r&&Math.abs(b.y-y)<r})) continue; v.set(x-cx,y-cy,m.board.th/2).project(m.camera); var X=host.left+(v.x+1)/2*host.width,Y=host.top+(1-v.y)/2*host.height; if(D.elementFromPoint(X,Y)===m.renderer.domElement) return {x:X,y:Y,net:p.net}; } } return null;})()`);
+    if (!hit) ok(false, '누를 배선 자리를 못 찾음'); else { await click(hit); const got = await ev("(W._bpNgState().pick||{}).net"); ok(got === hit.net && await dots('#00e5ff') > 20 && inBox(await rect('#bp-swap-3d'), host), `3D 판 위 배선 누르기 → 넷 ${got}`); await shot('13-net-click-3d');
+        await ev("$('#bp-pcbsel [data-bp-act=\"pcb-clear\"]').click()"); await sleep(300); ok(await dots('#00e5ff') < 5, '✕ 풀기 → 3D 표시도 사라짐'); }
+    if (real) { const t = await ev(`(function(){var N=W._bpPcbInfo().nets,k=Object.keys(N).sort((a,b)=>N[b].pins.length-N[a].pins.length)[0],t=performance.now(); W._bp3dState().mount.net(k); return k+' 핀 '+N[k].pins.length+' · '+Math.round(performance.now()-t)+'ms';})()`); await sleep(300); console.log('     가장 큰 넷 ' + t); await shot('14-net-big-3d'); }
     console.log(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' OK'));
 } catch (e) { console.log('ERROR', e.message); fail++; } finally { ch.kill(); await sleep(500); try { rmSync(prof, { recursive: true, force: true }); } catch { /* 무시 */ } process.exit(fail ? 1 : 0); }

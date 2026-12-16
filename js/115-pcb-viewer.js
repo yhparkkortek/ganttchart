@@ -31,7 +31,8 @@
     //    foot: 좌표 파일뿐이라 모양이 없을 때 풋프린트 이름에서 크기(w×d mm).
     window.PCB_3D = window.PCB_3D || {
         paint: { pour: '#2a7233', cu: '#338a3e', pad: '#cfb069', via: '#b99a55', silk: '#f4f4f4' },   // 면 그림 색(PADS) — 마스크 덮인 동박·금도금 패드·실크
-        hi: '#ff2bd6', thick: 1.6, board: '#1d5a23', edge: '#c8b78a',
+        hi: '#ff2bd6', net: '#00e5ff', netPart: '#7fd6e0', netPartMax: 30, netMinW: 0.0015, thick: 1.6,   // net*: 고른 넷(js/127) — 이어진 부품은 netPartMax 개까지만 칠한다(전원·GND 는 판 전체가 물든다)
+        board: '#1d5a23', edge: '#c8b78a',
         sure: [   // 확실한 단서(위에서부터) — bom: 자재그룹(grp) 또는 내역 앞머리, ref: BOM 이 없을 때 부품 번호 앞글자
             { k: '커넥터', grp: 1, bom: 'CONNECTOR|JACK' }, { k: '크리스털', grp: 1, bom: 'X-?TAL|CRYSTAL' }, { k: '트랜스·코일', grp: 1, bom: 'INDUCTOR|BEAD|TRANS|COIL' }, { k: '스위치', grp: 1, bom: '/SWITCH' }, { k: '퓨즈', grp: 1, bom: 'FUSE' },
             { k: 'IC', grp: 1, bom: '/IC-|/TR$' }, { k: 'LED', grp: 1, bom: '/LED$' }, { k: '다이오드', grp: 1, bom: 'DIODE' }, { k: '저항', grp: 1, bom: 'RESISTOR' },
@@ -1456,7 +1457,7 @@
     };
 
     // ───────────────────────── 🧊 3D 보기 — host 안에 three.js 화면을 만든다 ─────────────────────────
-    // opts: { res(_pcbSheetToDxfLike 결과 — svg·geo·layers), bomOf(ref)→{code,desc,grp}|null, onPick(ref), side('top') }
+    // opts: { res(_pcbSheetToDxfLike 결과 — svg·geo·layers), bomOf(ref)→{code,desc,grp}|null, onPick(ref), onPickNet({net,ref,pin}), side('top') }
     // 위·아래 면 그림 = tracespace 실물(외곽 있는 거버) → 없으면 우리 도면에서 그 면 레이어만. 반환 { view(name), set(k,v), dispose }.
     var _three3d = null;
     var threeLib = function () {
@@ -1635,13 +1636,22 @@
             renderer.domElement.style.cursor = 'pointer';
         });
         renderer.domElement.addEventListener('pointerleave', function () { tip.style.display = 'none'; });
+        var netG = null, netMat = new T.MeshStandardMaterial({ color: cfg.netPart || '#7fd6e0', emissive: cfg.net || '#00e5ff', emissiveIntensity: 0.18, roughness: 0.5 });   // 🔗 고른 넷(js/127)
         var select = function (ref) {   // 번호 하나 또는 여럿
-            sel.forEach(function (m) { m.material = m.userData.mat; });
+            var nr = {}; if (netG && netG.refs.length <= (cfg.netPartMax || 30)) netG.refs.forEach(function (r) { nr[r] = 1; });
+            meshes.forEach(function (m) { m.material = nr[m.userData.part.ref] ? netMat : m.userData.mat; });
             var want = {}; [].concat(ref || []).forEach(function (r) { want[r] = 1; });
             sel = meshes.filter(function (m) { return want[m.userData.part.ref]; });
             sel.forEach(function (m) { m.material = hiMat; });
             draw();
             return !!sel.length;
+        };
+        var setNet = function (net) {   // 넷 이름('' = 풀기) → 그린 넷 또는 null
+            if (net ? netG && netG.net === net : !netG) return netG;
+            if (netG) { root.remove(netG.group); netG.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+            netG = net && window._pcbNet3d ? window._pcbNet3d(T, res, net, th, span) : null; if (netG) root.add(netG.group);
+            select(sel.map(function (m) { return m.userData.part.ref; }));
+            return netG;
         };
         // 📐 재기 — 두 곳을 누르면 거리·ΔX·ΔY·높이차. 모서리 꼭짓점 가까이(화면 12px)면 거기에 붙는다
         var meas = { on: false, a: null, g: new T.Group() }; scene.add(meas.g);
@@ -1665,7 +1675,15 @@
         renderer.domElement.addEventListener('click', function (ev) {
             if (down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4) return;   // 돌리기 끝은 고르기 아님
             if (meas.on) { measClick(ev); return; }
-            var o = hitAt(ev); if (!o) return;
+            var o = hitAt(ev);
+            if (!o) {   // 🔗 부품이 아닌 판 위 — 그 자리 배선·패드의 넷
+                if (!opts.onPickNet || !window._pcbNetAt3d) return;
+                var bh = ray.intersectObject(boardMesh, false)[0]; if (!bh) return;
+                var zl = bh.point.z, sd = zl > th / 2 - 0.05 ? 't' : zl < -th / 2 + 0.05 ? 'b' : ''; if (!sd) return;   // 판 옆면
+                var tol = 4 * 2 * Math.tan(camera.fov * Math.PI / 360) * camera.position.distanceTo(bh.point) / Math.max(1, renderer.domElement.clientHeight);
+                var nh = window._pcbNetAt3d(res, bh.point.x + cx, bh.point.y + cy, sd, tol); if (nh) opts.onPickNet(nh);
+                return;
+            }
             select(o.userData.part.ref);
             if (opts.onPick) opts.onPick(o.userData.part.ref);
         });
@@ -1674,7 +1692,7 @@
         fitView(opts.side || 'iso');
         var api = {
             kinds: kinds, conns: conns, ghosts: ghosts, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
-            view: fitView, select: select, measure: function (on) { meas.on = on; measClear(); draw(); }, redraw: draw,
+            view: fitView, select: select, net: setNet, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on) { meas.on = on; measClear(); draw(); }, redraw: draw,
             // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)
             board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thick ? 'bom' : 'def', holes: M.holes || [] },
             bigHoles: function () {   // 나사·가이드 구멍만, 판 안에 온전히 든 것·겹치지 않는 것
@@ -1693,6 +1711,18 @@
                 var o = meshes.filter(function (m) { return refs.indexOf(m.userData.part.ref) >= 0; })[0]; if (!o) return; var bx3 = o.userData.box, big = Math.max(bx3.l, bx3.w, bx3.h, 4) * 5, up3 = o.userData.part.side === 'b' ? -1 : 1;
                 if (controls.upright) controls.upright();
                 controls.target.set(bx3.x - cx, bx3.y - cy, up3 * th / 2); camera.position.set(bx3.x - cx + big * 0.2, bx3.y - cy - big * 0.45, up3 * big * 1.05); controls.update(); draw();
+            },
+            // 넷의 점들이 화면 어디에 있나 — [{x,y,seen,front}] (3D 칸 px)
+            netSpots: function () {
+                if (!netG) return []; var v = new T.Vector3(), w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight, up = camera.position.z >= 0 ? 't' : 'b'; camera.updateMatrixWorld();
+                return netG.pts.slice(0, 600).map(function (p) { v.set(p.x - cx, p.y - cy, p.side === 'b' ? -th / 2 : th / 2).project(camera); var x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h; return { x: x, y: y, seen: v.z < 1 && x > 8 && x < w - 8 && y > 8 && y < h - 8, front: p.side.indexOf(up) >= 0 || p.side === 'in' }; });
+            },
+            focusNet: function () {   // 넷 전체가 들어오게 · 그 넷이 있는 면에서
+                if (!netG || !netG.pts.length) return; var q = [1e9, 1e9, -1e9, -1e9]; netG.pts.forEach(function (p) { q[0] = Math.min(q[0], p.x); q[1] = Math.min(q[1], p.y); q[2] = Math.max(q[2], p.x); q[3] = Math.max(q[3], p.y); });
+                var mx = (q[0] + q[2]) / 2 - cx, my = (q[1] + q[3]) / 2 - cy, t = Math.tan(camera.fov * Math.PI / 360), big = Math.max((q[3] - q[1]) / 2 / t, (q[2] - q[0]) / 2 / t / Math.max(0.2, camera.aspect), 8) * 1.45, s = netG.sides, up3 = s.t || (s.in && !s.b) ? 1 : -1;
+                if (s.t && s.b && camera.position.z < 0) up3 = -1;
+                if (controls.upright) controls.upright();
+                controls.target.set(mx, my, up3 * th / 2); camera.position.set(mx, my - big * 0.35, up3 * big); controls.update(); draw();
             },
             redo: function () { var rs = sel.map(function (m) { return m.userData.part.ref; }); sel = []; buildParts(); select(rs); this.conns = conns; this.ghosts = ghosts; },
             png: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },

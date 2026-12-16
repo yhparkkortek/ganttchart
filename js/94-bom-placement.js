@@ -647,6 +647,7 @@
                 : '<span style="color:#888;">' + _esc(info.fromDxf ? _t('도면의 부품을 누르면 BOM 코드를, 왼쪽 BOM 코드를 고르면 그 설치지점 부품을 주황으로 보여 줍니다', 'Click a part for its BOM code; pick a BOM code to highlight its parts') : _t('도면을 누르면 넷(패드·배선)·부품(외형·번호)을 고릅니다 · 왼쪽 BOM 코드를 고르면 그 설치지점 부품이 밝아집니다', 'Click a pad/trace for its net, an outline/ref for the part')) + '</span>');
         }
         el.innerHTML = h;
+        if (is3dOn(sh)) p3dSel();   // 3D 도 같은 부품·넷을
         ngFollow(sh);
     };
     // 🔗 연결도(js/117) — 도면 아래 칸. 도면·목록·3D 에서 고른 부품(넷)을 따라 바뀌고, 연결도의 부품·넷을 누르면 도면도 따라간다 (2026-12-15 사용자 요청)
@@ -703,8 +704,8 @@
         if (!p) return;
         var mk = function (txt, tip) { var b = document.createElement('button'); b.className = 'bp-swap'; b.setAttribute('data-bp-act', 'ng-swap'); b.title = tip; b.textContent = txt; return b; }, nm = p.ref || p.net;
         if (NG.m && NG.m.main) { var c = mk(_t('도면에서 보기', 'Show on board'), _t(nm + ' 을(를) 도면에서 보기', 'Show ' + nm + ' on the board')); c.id = 'bp-swap-ng'; document.getElementById('bp-ng').appendChild(c); ngChipMove(); }
-        if (is3dOn(sh)) {   // 🧊 3D — 화면을 돌리면 칩도 부품을 따라간다(넷은 3D 에 표시가 없어 오른쪽 아래 단추로)
-            var bd3 = document.getElementById('bp-3d-body'); if (!p.ref || !bd3 || !p3dBoxOf(p.ref)) return;
+        if (is3dOn(sh)) {   // 🧊 3D — 화면을 돌리면 칩도 부품·넷을 따라간다
+            var bd3 = document.getElementById('bp-3d-body'); if (!bd3 || !(p.ref && p3dBoxOf(p.ref) || p3dNetBox())) return;
             var e3 = mk(ngBackName(), _t(nm + ' 을(를) 연결도에서 보기', 'Show ' + nm + ' in the connections')); e3.id = 'bp-swap-3d'; bd3.appendChild(e3); p3dChipMove(); return;
         }
         var cv = document.getElementById('bp-canvas'), img = cv && cv.querySelector('img.bp-img'); if (!img || !sh) return;
@@ -730,9 +731,14 @@
         r.seen = !r.behind && r.x1 > 8 && r.x0 < w - 8 && r.y1 > 8 && r.y0 < h - 8;
         return r;
     };
+    // 고른 넷 — 화면에 보이는 첫 점(패드·비아 먼저) 하나. 매번 같은 차례로 골라 돌려도 칩이 이리저리 튀지 않는다
+    var p3dNetBox = function () {
+        var m = _p3d && _p3d.mount, s = m && m.netSpots ? m.netSpots() : [], q = s.filter(function (a) { return a.seen && a.front; })[0] || s.filter(function (a) { return a.seen; })[0]; if (!s.length) return null;
+        var el = m.renderer.domElement; return q ? { x0: q.x - 4, x1: q.x + 4, y0: q.y - 8, y1: q.y + 8, w: el.clientWidth, h: el.clientHeight, seen: true, front: q.front } : { seen: false, front: false };
+    };
     var p3dChipMove = function () {
         var c = document.getElementById('bp-swap-3d'); if (!c) return;
-        var r = NG.pick && NG.pick.ref ? p3dBoxOf(NG.pick.ref) : null; if (!r || !r.seen) { c.style.display = 'none'; return; }
+        var r = NG.pick ? (NG.pick.ref && p3dBoxOf(NG.pick.ref)) || p3dNetBox() : null; if (!r || !r.seen) { c.style.display = 'none'; return; }
         c.style.display = ''; var cw = c.offsetWidth || 70, x = r.x1 + 10; if (x + cw > r.w - 4) x = r.x0 - cw - 10;
         c.style.left = Math.max(4, Math.min(r.w - cw - 4, x)) + 'px'; c.style.top = Math.max(4, Math.min(r.h - 28, r.y0 - 4)) + 'px';
     };
@@ -741,6 +747,12 @@
         var m = _p3d && _p3d.mount, r = m && p3dBoxOf(ref); if (!r) return;
         if (!r.seen || !r.front) m.focus([ref]);
         var my = ++_p3dBk, n = 0, step = function () { if (my !== _p3dBk || !_p3d || _p3d.mount !== m || !pcbSel || pcbSel.ref !== ref) return; m.select(n % 2 ? [] : [ref]); if (++n < 7) setTimeout(step, 220); }; step();
+    };
+    // 넷 깜박임 — 화면 밖이거나 반대 면에만 있으면 넷 전체가 보이게 먼저 옮긴다
+    var p3dBlinkNet = function (net) {
+        var m = _p3d && _p3d.mount; if (!m || !m.net || !m.net(net)) return;
+        var r = p3dNetBox(); if (!r || !r.seen || !r.front) m.focusNet();
+        var my = ++_p3dBk, n = 0, step = function () { if (!_p3d || _p3d.mount !== m) return; if (my !== _p3dBk) { m.netShow(true); return; } m.netShow(n % 2 === 0); if (++n < 7) setTimeout(step, 220); }; step();
     };
     var ngChipMove = function () {
         var c = document.getElementById('bp-swap-ng'), m = NG.m && NG.m.main, bd = document.getElementById('bp-ng-body'); if (!c) return;
@@ -758,7 +770,7 @@
         NG.side = NG.side === 'ng' ? 'board' : 'ng'; sp.setAttribute('data-side', NG.side);
         var p = NG.pick, sh = activeSheet();
         if (NG.side === 'ng') { if (p) ngMark({ blink: true, reveal: true }); }
-        else if (p && is3dOn(sh)) { if (p.ref) p3dBlink(p.ref); p3dChipMove(); }
+        else if (p && is3dOn(sh)) { if (p.ref) p3dBlink(p.ref); else p3dBlinkNet(p.net); p3dChipMove(); }
         else if (p) pcbBlink(sh, p.ref, p.ref ? '' : p.net);
     };
     var ngLayPick = function (btn) {
@@ -899,7 +911,7 @@
         pcbSel = { sid: sh.id, net: net || '', ref: ref || '', pin: '', refs: ref ? [ref] : [] };
         if (ref) { var it = pcbCodeOfRef(ref); if (it) flashListItem(it.code); }
         pcbRefresh(sh);
-        if (ref && _p3d && _p3d.mount && is3dOn(sh)) p3dBlink(ref);
+        if (_p3d && _p3d.mount && is3dOn(sh)) { if (ref) p3dBlink(ref); else if (net) p3dBlinkNet(net); }
         var pt = ref && info.parts ? info.parts[ref] : null;
         if (!pt && net) { var hh = (info.hits || []).filter(function (h2) { return h2.p.net === net && (h2.p.x != null || h2.p.pts); })[0]; if (hh) pt = hh.p.x != null ? hh.p : { x: hh.p.pts[0][0], y: hh.p.pts[0][1] }; }
         var img = document.querySelector('#bp-canvas img.bp-img'), st = document.getElementById('bp-stage');
@@ -2561,7 +2573,7 @@
                     _p3dBk++; pcbSel = { sid: s2.id, net: '', ref: ref, pin: '', refs: [ref] };
                     var it = pcbCodeOfRef(ref); if (it) flashListItem(it.code);
                     pcbInfoBar(s2);
-                } }).then(function (m) {
+                }, onPickNet: function (hit) { var s3 = activeSheet(); if (!s3) return; _p3dBk++; pcbSelect(s3, hit); } }).then(function (m) {
                     if (_p3d !== me) { m.dispose(); return; }
                     me.mount = m;
                     var rd0 = m.renderer.render; m.renderer.render = function () { rd0.apply(this, arguments); p3dChipMove(); };   // 돌리기·확대·크기 바뀜 — 그릴 때마다 칩 자리도
@@ -2590,7 +2602,7 @@
         return hit;
     };
     var p3dFixSig = function (k) { return data().sheets.filter(function (s) { return s.file && fkey(s.file) === k; }).map(function (s) { return (s.marks || []).filter(function (m) { return m.re; }).map(function (m) { return m.ref + m.x + ',' + m.y; }).join(';'); }).join('|'); };
-    var p3dSel = function () { if (_p3d && _p3d.mount) _p3d.mount.select(pcbSel && pcbSel.ref ? [pcbSel.ref] : ST.hlCode || ST.armed ? pcbRefsOfCode(ST.hlCode || ST.armed) : []); };
+    var p3dSel = function () { if (!_p3d || !_p3d.mount) return; if (_p3d.mount.net) { _p3d.mount.net((pcbSel && pcbSel.net) || ''); _p3d.mount.netShow(true); } _p3d.mount.select(pcbSel && pcbSel.ref ? [pcbSel.ref] : ST.hlCode || ST.armed ? pcbRefsOfCode(ST.hlCode || ST.armed) : []); };
     var p3dDims = function () {
         var me = _p3d, el = me && me.box.querySelector('#bp-3d-dims'); if (!el) return;
         el.style.display = me.dims ? 'flex' : 'none'; if (!me.dims) { el.innerHTML = ''; return; }
