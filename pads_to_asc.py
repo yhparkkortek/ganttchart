@@ -24,7 +24,7 @@ def pids():
 
 
 # 라이선스를 못 받으면 PADS 는 숨은 채로 안내 창(Licensing Note!)에서 멈춘다 — 전엔 2분 뒤 '시작 실패' 가 나고 화면은
-# 'PADS 가 없다' 고 잘못 말했다(2026-12-16 실측: 설치는 돼 있고 서버의 PADS 라이선스 프로그램이 안 떠 있었다).
+# 'PADS 가 없다' 고 잘못 말했다(2026-12-16 실측: 설치는 돼 있고 라이선스 개수가 모두 사용 중이었다).
 LICENSE_WORDS = ('licens', 'no license', '라이선스')
 LICENSE_HOLD_SEC = 4            # 잠깐 떴다 사라지는 창은 안 센다
 
@@ -116,7 +116,7 @@ def main():
                     held = 0
                 if held >= LICENSE_HOLD_SEC:
                     kill_ours()
-                    done(ok=False, code='license', error='PADS 는 설치돼 있지만 라이선스를 받지 못해 변환하지 못했습니다 — 라이선스 서버의 PADS 라이선스가 꺼졌거나 모두 쓰는 중일 수 있습니다(전산 담당자에게 확인). 되면 다시 열어 주세요.')
+                    done(ok=False, code='license', error='PADS 는 설치돼 있지만 라이선스를 받지 못해 변환하지 못했습니다 — 다른 PC 에 PADS Layout 이 켜져 있어 개수가 모두 사용 중이거나, 라이선스 서버에 연결되지 않은 것입니다. 안 쓰는 PC 의 PADS 를 닫은 뒤 다시 열어 주세요(안 되면 전산 담당자에게 확인).')
                     os._exit(8)
             if finished():
                 time.sleep(1)
