@@ -2074,3 +2074,7 @@ AI 문답 헤더의 **🐛 버그/문제 기록**과 답변 옆 **🚩 신고**�
 - 패널 업체별 문제(`_qaMakerIssue`, 업체 이름 `QA_PANEL_MAKERS` 데이터) · 다시 묻거나 재촉한 메일(`_qaRepeatAsk`) · 맡은 사람이 안 적힌 할 일(`_qaNoOwner`) · 지난주와 이번 주(`_qaWeekCompare`, 같은 요일까지도 같이) · 시험에서 떨어진 것(`_qaTestFail`) · PO 대기(`_qaNoPO`) · 내가 겪은 문제(`_qaMyIssues`) · VINA 에서 온 요청(`_qaVinaAsk`, kortek.vn) · "영업3팀이 바라는 거".
 - 시험용 탭은 AI 호출을 막아 두고 돌린다(그 탭 브라우저의 `ai_provider_cooldown_v1`) — 앱 사용자의 한도를 시험이 쓰지 않게. 실제 자료로 9문장 확인.
 - 이어서: 우리 팀 JIRA 전체에서 낱말로(`_qaJiraTopic` — '포장' 이 '비포장 진동' 에 걸리던 것 제외, 열린 프로젝트만 보던 것) · 이슈 많이 올린 사람(`_qaJiraReporter`) · 대신 알 만한 사람(`_qaBackup`) · 그 기간에 나간 샘플(`_qaSampleMonth` — "이번 달 몇 대" 에 전체 기간 37대를 답하던 것) · 바뀐 일정(`_qaSchedMoved`) · "언제 승인 났어". 7문장 확인.
+
+### 224차 (2026-12-16 점심) — JIRA·원가·안 움직인 것
+
+- JIRA 가 조용한 프로젝트(`_qaJiraQuiet`) · 한 사람이 올린 이슈·두 사람 담당 이슈(`_qaJiraBy` — "전찬호가 올린 이슈" 에 2014년 다른 팀 이슈 1건을 답하던 것) · 그 회사에 보낸 요청 중 답 없는 것(`_qaNoReplyFrom` — ZITRO 를 물었는데 다른 프로젝트 메일을 답하던 것) · VINA 생산 이야기(`_qaVinaPlan`) · 앞 리비전보다 비싸진 부품(`_qaMcUp`) · 한 달 넘게 안 움직인 프로젝트·JIRA(`_qaStale`) · 프로젝트 시험 문제에 JIRA 시험 이슈도 같이. 10문장 확인.
