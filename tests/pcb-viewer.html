@@ -405,7 +405,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     // ── 🔌 회로용 분류(2026-12-15 사용자 요청 "기구와 회로가 구분되어야") ──
     var catsNow = [].map.call(D.querySelectorAll('#bp-right [data-bp-cat-f]'), function (b) { return b.getAttribute('data-bp-cat-f'); }).join();
     ok(catsNow === 'all,sch,art,gerber,model3d,photo,etc' && !D.querySelector('#bp-right [data-bp-act="auto"]'), '회로 분류 = 회로도·ARTWORK·거버·3D·사진·기타, 자동 가져오기(기구용) 없음 — ' + catsNow);
-    ok(/PCB 뷰어/.test(D.getElementById('bomplace-title').textContent), '창 이름 = PCB 뷰어');
+    ok(/회로뷰어/.test(D.getElementById('bomplace-title').textContent), '창 이름 = 회로뷰어');
     var catOf = {}; W._bpPartState().pl.sheets.forEach(function (s) { catOf[s.file.orig] = s.cat; });
     ok(catOf['board.asc'] === 'art' && catOf['board.pcb'] === 'art' && catOf['outline.dxf'] === 'art' && catOf['ADB_gerber.zip'] === 'gerber' && catOf['OLD_pads.zip'] === 'gerber', '자동 분류 — ' + JSON.stringify(catOf));
     pz = W._bpPartState().pl.sheets.filter(function (s) { return /\.pcb$/i.test(s.file.orig); })[0];

@@ -48,7 +48,7 @@ try {
   chk(dr['기타 (ETC)'] && dr['기타 (ETC)'].includes('cat_ETC') && !dr['회로 (HW)'].includes('cat_ETC'), '다른 묶음에 놓으면 제 묶음으로 되돌아감', dr);
   const btn = await ev(`const o={}; for(const k of _getElecMenuOptions().map(x=>x.key)){_switchElecView(k); await W(120); const b=[...document.querySelectorAll('#eh-'+k+'-btns [data-pcbv-hdr]')]; o[k]=b.length+':'+(b[0]?b[0].textContent.replace(/[^가-힣A-Z ]/g,'').trim():'')} return o`);
   const pcb = ['touchctrl', 'adbd', 'convbd', 'cat_LED_PCBA', 'cat_POWER'];
-  chk(Object.keys(btn).length === 15 && Object.keys(btn).every(k => btn[k] === (pcb.includes(k) ? '1:PCB 뷰어' : '1:도면뷰어')), '단추: 회로 다섯은 PCB 뷰어, 나머지는 도면뷰어(하나씩)', btn);
+  chk(Object.keys(btn).length === 15 && Object.keys(btn).every(k => btn[k] === (pcb.includes(k) ? '1:회로뷰어' : '1:도면뷰어')), '단추: 회로 다섯은 회로뷰어, 나머지는 도면뷰어(하나씩)', btn);
   // PANEL — 비교표 엔진이 다른 구분
   const ST = `const R=()=>({p:(p=>p&&{type:p.type,mech:p.mech,code:p.code,folder:p.folder,sheets:p.pl.sheets.map(s=>s.kind+':'+s.cat+':'+s.title)})(_bpPartState()),title:document.getElementById('bomplace-title').innerText,cats:[...document.querySelectorAll('#bp-right [data-bp-cat-f]')].map(b=>b.getAttribute('data-bp-cat-f')).join(),left:getComputedStyle(document.getElementById('bp-left')).display,acts:[...document.querySelectorAll('#bp-right [data-bp-act]')].map(b=>b.getAttribute('data-bp-act'))});`;
   const pn = await ev(`_switchElecView('panel'); await W(300); document.querySelector('#eh-panel-btns [data-pcbv-hdr]').click(); await W(900); ${ST} return R()`);
@@ -63,7 +63,7 @@ try {
   const pk = await ev(`document.querySelector('#bomplace-title [data-bp-act="part-pick"]').click(); await W(500); const t=document.getElementById('pick-dd-pop').innerText; document.body.click(); return t`);
   chk(/A043FAN01/.test(pk) && /BRACKET/.test(pk) && /FOAM/.test(pk) && !/303411|SMPS/.test(pk), '제목에서 다른 기구·기타 부품만 고르기(보드는 안 섞임)', pk);
   const pw = await ev(`bomPlacementClose(); _switchElecView('cat_POWER'); for(let i=0;i<30&&!((_epRenderedEntries||{}).cat_POWER||[]).length;i++)await W(200); document.querySelector('#eh-cat_POWER-btns [data-pcbv-hdr]').click(); await W(900); ${ST} return R()`);
-  chk(pw.p && !pw.p.mech && /PCB 뷰어/.test(pw.title) && pw.cats === 'all,sch,art,gerber,model3d,photo,etc', 'POWER — 회로 분류의 PCB 뷰어', pw);
+  chk(pw.p && !pw.p.mech && /회로뷰어/.test(pw.title) && pw.cats === 'all,sch,art,gerber,model3d,photo,etc', 'POWER — 회로 분류의 회로뷰어', pw);
   const sv = await ev(`await W(1800); return __puts`);
   chk(sv.some(x => x === 'PARTS/METAL/DRAWING VIEW|133500_BRACKET.json') && !sv.some(x => /BOARD VIEW/.test(x)), '저장은 PARTS/<구분>/DRAWING VIEW(회로 BOARD VIEW 와 따로)', sv);
   const bm = await ev(`bomPlacementOpen(); await W(400); ${ST} return R()`);

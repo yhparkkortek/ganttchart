@@ -41,7 +41,7 @@ try {
   chk(p.disp !== 'none' && p.rows > 5 && p.dup === 0, '비교표가 그려짐(겹친 id 없음)', p);
   chk(p.ord[0] === 'AD BD' && p.ord[p.ord.indexOf('CONV') + 1] === 'LED PCBA', '메뉴 순서를 바꿔 둔 PC 에서도 CONV 바로 아래', p.ord);
   chk(p.nas === 'PARTS/LED PCBA', 'NAS 폴더', p.nas);
-  chk(p.vb === 1 && p.click, 'PCB 뷰어 단추 하나, 누를 수 있음', p);
+  chk(p.vb === 1 && p.click, '회로뷰어 단추 하나, 누를 수 있음', p);
   const f = await ev(`const v=document.getElementById('elec-view-cat_LED_PCBA'); for(let i=0;i<40&&!v.innerText.includes('LED Quantity');i++) await new Promise(r=>setTimeout(r,400)); const o=_getElecDropdownOptions().find(x=>x.key==='cat_LED_PCBA');
     let pr=''; try{ pr=String(_epBuildExtractPrompt('cat_LED_PCBA','x')) }catch(e){ pr='ERR '+e.message }
     return {txt:v.innerText,generic:o.generic,pr}`);
