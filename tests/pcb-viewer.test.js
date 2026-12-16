@@ -157,6 +157,9 @@ ok(L2.prims[1].net !== L1.prims[2].net, '구멍 없는 층끼리는 안 이어�
     ok(g3.pcb.parts && Object.keys(g3.pcb.parts).length === 2, '옛 좌표 파일이 묶음에 들어감');
     // 🧊 3D 모형 재료
     const m3p = ctx._pcb3dModel(await ctx._pcbSheetToDxfLike([{ name: 'board.asc', u8: Buffer.from(F['board.asc']) }]));
+    const gcut = '%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.100000*%\nD10*\n' + [[0, 0, 30, 20], [9, 9, 10.8, 11.4]].map(r => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]], [r[0], r[1]]].map((q, i) => 'X' + Math.round(q[0] * 1e6) + 'Y' + Math.round(q[1] * 1e6) + (i ? 'D01*' : 'D02*')).join('\n')).join('\n') + '\nM02*\n';
+    const m3c = ctx._pcb3dModel(await ctx._pcbSheetToDxfLike([{ name: 'board-F_Cu.gbr', u8: Buffer.from(F['board-F_Cu.gbr']) }, { name: 'board.gko', u8: Buffer.from(gcut) }]));
+    ok(m3c.cuts.length === 1 && Math.abs(m3c.cuts[0].x - 9.9) < 0.01 && Math.abs(m3c.cuts[0].y - 10.2) < 0.01 && Math.abs(m3c.cuts[0].d - 1.8) < 0.01, '외곽 안쪽의 네모 구멍(뒤집어 다는 LED 의 빛 구멍) ' + JSON.stringify(m3c.cuts));
     const u1 = m3p.parts.find(p => p.ref === 'U1'), r1 = m3p.parts.find(p => p.ref === 'R1');
     ok(m3p.outline.length === 4 && m3p.bbox[2] > 50 && u1 && Math.abs(u1.w - 5.334) < 0.01 && r1 && r1.side === 't', 'PADS 3D: 판 외곽 고리 + 데칼 크기 상자 ' + JSON.stringify(u1));
     const m3g = ctx._pcb3dModel(g3);

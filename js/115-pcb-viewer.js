@@ -1034,7 +1034,7 @@
     // ───────────────────────── 🧊 3D 모형 재료(판 모양·부품 상자) — 그리기는 _pcb3dMount ─────────────────────────
     // 판 = 외곽 선을 이어 만든 가장 큰 닫힌 고리(못 이으면 판 범위 사각형). 부품 = 그 부품 번호를 단 외형·패드의 범위(PADS),
     // 좌표 파일뿐이면 풋프린트 이름에서 크기(PCB_3D.foot, 데이터). 높이·색은 PCB_3D.kinds(부품 번호 앞글자·풋프린트·BOM 내역) — 진짜 부품 모양이 아니라 상자다.
-    var outlineLoop = function (prims) {
+    var outlineLoop = function (prims, cuts) {
         var segs = [];
         (prims || []).forEach(function (p) { if ((p.t === 'path' || p.t === 'fill') && p.pts && p.pts.length >= 2) segs.push(p.pts.slice()); });
         if (!segs.length || segs.length > 4000) return null;
@@ -1055,7 +1055,7 @@
                     used[k] = 1; grew = true; break;
                 }
             }
-            if (loop.length > 3 && near(loop[0], loop[loop.length - 1])) { var a = area(loop); if (a > bestA) { bestA = a; best = loop; } }
+            if (loop.length > 3 && near(loop[0], loop[loop.length - 1])) { var a = area(loop); if (cuts) cuts.push({ a: a, p: loop }); if (a > bestA) { bestA = a; best = loop; } }
         }
         return best ? best.slice(0, -1) : null;
     };
@@ -1067,7 +1067,7 @@
     var model3dOf = function (layers, info) {
         var bb = info.board, outline = null;
         var op = info.outlinePrims || []; layers.forEach(function (l) { if (l.kind === 'outline') op = op.concat(l.prims); });
-        outline = outlineLoop(op);
+        var cuts = []; outline = outlineLoop(op, cuts);
         if (outline) { var ob = [1e18, 1e18, -1e18, -1e18]; outline.forEach(function (q) { ob[0] = Math.min(ob[0], q[0]); ob[1] = Math.min(ob[1], q[1]); ob[2] = Math.max(ob[2], q[0]); ob[3] = Math.max(ob[3], q[1]); });
             if (bb && (ob[2] - ob[0]) * (ob[3] - ob[1]) < (bb[2] - bb[0]) * (bb[3] - bb[1]) * 0.4) outline = null; else bb = ob; }
         if (!bb) { var cb = null; layers.forEach(function (l) { if (l.copper && l.bbox) cb = cb ? [Math.min(cb[0], l.bbox[0]), Math.min(cb[1], l.bbox[1]), Math.max(cb[2], l.bbox[2]), Math.max(cb[3], l.bbox[3])] : l.bbox.slice(); }); bb = cb; }
@@ -1100,7 +1100,9 @@
         // 구멍 — PADS 는 패드 구멍, 거버는 드릴 층
         var holes = (info.holes || []).slice();
         if (!holes.length) layers.forEach(function (l) { if (l.kind === 'drill') l.prims.forEach(function (p) { if (p.t === 'flash' && p.a && p.a.p) holes.push({ x: p.x, y: p.y, d: p.a.p[0] }); }); });
-        return { outline: outline, bbox: bb, parts: parts, holes: holes };
+        // 외곽 안쪽의 작은 닫힌 선 = 판에 뚫은 네모 구멍(뒤집어 다는 LED 의 빛 구멍) — 가운데와 짧은 변만
+        cuts = cuts.map(function (c) { var b = c.p.reduce(function (a, q) { return [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])]; }, [1e18, 1e18, -1e18, -1e18]); return { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, d: Math.min(b[2] - b[0], b[3] - b[1]), w: Math.max(b[2] - b[0], b[3] - b[1]) }; }).filter(function (c) { return c.w < 8; });
+        return { outline: outline, bbox: bb, parts: parts, holes: holes, cuts: cuts };
     };
     // 부품 하나의 높이·색 — 규칙은 PCB_3D.kinds(위에서부터 처음 맞는 것). bom = { desc, grp } (js/94 가 BOM 설치지점으로 찾아 준다)
     window._pcb3dKindOf = function (part, bom) {
@@ -1799,7 +1801,7 @@
             kinds: kinds, conns: conns, ghosts: ghosts, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
             view: fitView, select: select, net: setNet, netNow: function () { return netG; }, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on) { meas.on = on; measClear(); draw(); }, redraw: draw,
             // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)
-            board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thick ? 'bom' : 'def', holes: M.holes || [] },
+            board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thick ? 'bom' : 'def', holes: M.holes || [], cuts: M.cuts || [] },
             bigHoles: function () {   // 나사·가이드 구멍만, 판 안에 온전히 든 것·겹치지 않는 것
                 var min = (window.PCB_DIMS || {}).holeMin || 2, O = M.outline, out = [];
                 (M.holes || []).slice().sort(function (p, q) { return q.d - p.d; }).forEach(function (h) {
