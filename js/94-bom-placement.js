@@ -554,7 +554,11 @@
     window._bpPcbInfo = function () { var sh = activeSheet(); return sh && sh.file ? _pcbInfo[fkey(sh.file)] || null : null; };
     // 🗂 [2026-12-07 사용자 요청 "DWG 에서 레이어 켜고 끄는 기능"] 꺼 둔 레이어 = sheet.layersOff({이름:1}, 저장 — 팀이 같이 본다).
     //    한 번도 안 고른 자료는 도면 파일에서 꺼짐·얼림인 레이어가 꺼진 채로. 그림은 다시 그리지 않고 SVG 의 <style> 한 줄만 바꾼다.
+    //    🔎 하나씩 보기(2026-12-16 사용자 요청 "Layer 별로 별도로") = 이 화면에서만(저장 안 함) 그 레이어 + 판 외곽. 끄면 원래 켜 둔 레이어 그대로.
+    var soloOf = function (sh, G) { var s = ST.solo; return s && sh && G && s.sid === sh.id && (G.layers || []).some(function (L) { return L.name === s.name; }) ? s.name : ''; };
     var layersOffOf = function (sh, G) {
+        var one = soloOf(sh, G);
+        if (one) { var so = {}; G.layers.forEach(function (L) { if (L.name !== one && L.role !== 'outline') so[L.name] = 1; }); return so; }
         if (sh && sh.layersOff) return sh.layersOff;
         var o = {}; (G && G.layers || []).forEach(function (L) { if (L.off) o[L.name] = 1; }); return o;
     };
@@ -1007,9 +1011,23 @@
         _toast(add ? '🎯 ' + _t('설치지점으로 핀 ' + add + '개를 찍었습니다', add + ' pins placed from install points') + (miss ? _t(' · 도면에 없는 번호 ' + miss, ' · ' + miss + ' refs not on board') : '')
             : _t('새로 찍을 설치지점이 없습니다', 'Nothing new to place') + (miss ? _t(' (도면에 없는 번호 ' + miss + ')', ' (' + miss + ' not on board)') : ''), add ? 'success' : 'info', 5000);
     };
+    var soloGo = function (d, name) {   // d: 0 켜기/끄기 · ±1 앞뒤 레이어 · name 이면 그 레이어
+        var sh = activeSheet(), G = sh && sh.file && _geo[fkey(sh.file)]; if (!G || !G.layers || !G.layers.length) return;
+        var cur = soloOf(sh, G), L = G.layers;
+        if (!name && !d && cur) ST.solo = null;
+        else {
+            var i = L.findIndex(function (x) { return x.name === (name || cur); });
+            if (i < 0) { var off = layersOffOf(sh, G); i = Math.max(0, L.findIndex(function (x) { return !off[x.name] && x.role !== 'outline'; })); }
+            else if (d) i = (i + d + L.length) % L.length;
+            ST.solo = { sid: sh.id, name: L[i].name };
+        }
+        if (!cur) { pcbSel = null; ST.hlCode = ''; }   // 고른 부품·넷이 있으면 나머지가 흐려져 그 레이어가 안 보인다
+        cadBlobApply(sh); renderRight();
+    };
     var layerToggle = function (name, on) {   // on: true 켜기 / false 끄기 / undefined 뒤집기 · name '*' = 전부
         var shw = activeSheet(dataW()); if (!shw || !shw.file) return;
         var G = _geo[fkey(shw.file)]; if (!G) return;
+        if (soloOf(shw, G)) { if (name !== '*') { soloGo(0, name); return; } ST.solo = null; }
         var off = Object.assign({}, layersOffOf(shw, G));
         (name === '*' ? G.layers.map(function (L) { return L.name; }) : [name]).forEach(function (nm) {
             var turnOn = on === undefined ? !!off[nm] : on;
@@ -1022,6 +1040,7 @@
     var layerSide = function (s) {
         var shw = activeSheet(dataW()); if (!shw || !shw.file) return;
         var G = _geo[fkey(shw.file)]; if (!G) return;
+        ST.solo = null;
         var off = {};
         G.layers.forEach(function (L) {
             if (L.side && L.side !== s && s !== 'all') off[L.name] = 1;
@@ -1053,10 +1072,16 @@
     var xyHtml = function () {
         return '<span id="bp-xy" title="' + _esc(_t('커서 자리 도면 좌표 (Shift+끌기 = 그 영역 확대)', 'Cursor coordinates (Shift+drag = zoom to area)')) + '" style="margin-left:auto; color:#888; font:11px/1 monospace; white-space:nowrap;"></span>';
     };
+    var soloBtnHtml = function (sh, G) {
+        var one = soloOf(sh, G), i = G.layers.findIndex(function (L) { return L.name === one; });
+        return '<button data-bp-act="layer-solo" title="' + _esc(one ? _t('하나씩 보기 끄기 — 원래 켜 둔 레이어로', 'Back to the layers that were on') : _t('레이어를 하나씩 따로 봅니다(판 외곽은 같이) — ◀ ▶ 로 넘기기', 'View one layer at a time')) + '" style="' + PILL(!!one) + '">' + _esc(_t('하나씩', 'One by one')) + '</button>'
+            + (one ? '<button data-bp-act="layer-prev" title="' + _esc(_t('앞 레이어', 'Previous layer')) + '" style="' + BTN() + '">◀</button><span id="bp-solo-name" title="' + _esc(one) + '" style="display:inline-block; width:150px; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#333;">'
+                + '<span style="display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; background:' + G.layers[i].color + ';"></span>' + (i + 1) + '/' + G.layers.length + ' ' + _esc(one) + '</span><button data-bp-act="layer-next" title="' + _esc(_t('다음 레이어', 'Next layer')) + '" style="' + BTN() + '">▶</button>' : '');
+    };
     var layersBtnHtml = function (sh, k) {
         var G = _geo[k]; if (!G || !G.layers || !G.layers.length) return '';
         var off0 = layersOffOf(sh, G), nOff = G.layers.filter(function (L) { return off0[L.name]; }).length;
-        return '<button data-bp-act="layers" title="' + _esc(_t('레이어 켜고 끄기', 'Layers on/off')) + '" style="' + PILL(!!ST.layerOpen) + '">🗂 ' + _esc(_t('레이어', 'Layers')) + ' ' + (G.layers.length - nOff) + '/' + G.layers.length + '</button>';
+        return '<button data-bp-act="layers" title="' + _esc(_t('레이어 켜고 끄기', 'Layers on/off')) + '" style="' + PILL(!!ST.layerOpen) + '">🗂 ' + _esc(_t('레이어', 'Layers')) + ' ' + (G.layers.length - nOff) + '/' + G.layers.length + '</button>' + soloBtnHtml(sh, G);
     };
     // 보드 보기 단추 — 윗면/아랫면/양면 · 실물 · 3D (기구 창에선 아래 회로 줄에, 회로 창에선 위 도구 줄에)
     var pcbViewBtnsHtml = function (sh, k) {
@@ -1823,7 +1848,11 @@
             '#bp-canvas .bp-pin-tools a{padding:0 4px;cursor:pointer;font-size:12px;line-height:20px;text-decoration:none;color:#333;}',
             '#bp-canvas .bp-pin-tools a:hover{background:var(--ui-zebra,#f1f3f5);border-radius:3px;}',
             '#bp-canvas .bp-pt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--gc,#e03131);border:1.5px solid #fff;box-shadow:0 0 0 1px var(--gc,#e03131);z-index:1;cursor:move;}',
-            '#bomplace-box .bp-tab{display:inline-flex;align-items:center;gap:4px;max-width:180px;}',
+            '#bomplace-box .bp-tab{display:inline-flex;align-items:center;gap:4px;max-width:210px;}',
+            '#bomplace-box .bp-tab-del{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:18px;margin:0 -6px 0 2px;border-radius:9px;color:#c92a2a;opacity:.75;}',
+            '#bomplace-box .bp-tab.on .bp-tab-del{color:#ffc9c9;opacity:1;}',
+            '#bomplace-box .bp-tab.on .bp-tab-del:hover{color:#c92a2a;}',
+            '#bomplace-box .bp-tab-del:hover{background:#fff0f0;opacity:1;}',
             '#bomplace-box .bp-tab span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
             '#bomplace-box .bp-chk-row{padding:6px 10px;border-bottom:1px solid var(--ui-cell-line,#e3e8ee);font-size:12.5px;}',
             '#bomplace-box .bp-drop{border:2px dashed var(--ui-cell-line,#cfd8e3);border-radius:8px;padding:28px 16px;text-align:center;color:#888;font-size:12.5px;line-height:1.8;}'
@@ -2341,8 +2370,9 @@
         visSheets(d).forEach(function (s) {
             var cm = catMeta(ST.cat === 'model3d' ? 'model3d' : s.cat), on = sh && s.id === sh.id;
             var n = (s.marks || []).length;
-            h += '<button class="bp-tab" data-bp-sheet="' + _esc(s.id) + '" title="' + _esc((s.file && s.file.orig) || s.title) + '\n' + _esc(_t('두 번 누르면 이름 바꾸기', 'Double-click to rename')) + '" style="' + PILL(on) + '">'
-                + cm.ic + ' <span class="t">' + _esc(s.title || '-') + '</span>' + (n ? ' <span style="opacity:.7;">' + n + '</span>' : '') + '</button>';
+            h += '<button class="bp-tab' + (on ? ' on' : '') + '" data-bp-sheet="' + _esc(s.id) + '" title="' + _esc((s.file && s.file.orig) || s.title) + '\n' + _esc(_t('두 번 누르면 이름 바꾸기', 'Double-click to rename')) + '" style="' + PILL(on) + '">'
+                + cm.ic + ' <span class="t">' + _esc(s.title || '-') + '</span>' + (n ? ' <span style="opacity:.7;">' + n + '</span>' : '')
+                + (EXT ? '' : '<span class="bp-tab-del" role="button" data-bp-act="sheet-del" data-sid="' + _esc(s.id) + '" title="' + _esc(_t('이 파일 삭제 — 그 위 표시도 같이. NAS 파일을 같이 지우는지는 확인창에 나옵니다', 'Delete this file and its marks — the dialog says whether the NAS file goes too')) + '">🗑️</span>') + '</button>';
         });
         h += '<button data-bp-act="upload" title="' + _esc(catNow ? _t(catNow.ko + ' 올리기 (끌어다 놓기·Ctrl+V 캡처도 ' + catNow.ko + '(으)로)', 'Upload ' + catNow.en) : CIR() ? _t('자료 올리기 — 회로도·ARTWORK·거버·3D·사진을 이름·형식으로 자동 구분 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload — auto-sorted') : _t('자료 올리기 — 사진·도면·분해도·3D 를 이름·형식으로 자동 구분 (끌어다 놓기·Ctrl+V 캡처도 됩니다)', 'Upload — auto-sorted into photo/drawing/3D')) + '" style="' + BTN('accent') + '">＋ ' + _esc(catNow ? _t(catNow.ko, catNow.en) : _t('자료', 'File')) + '</button>'
             + (PART ? '' : '<button data-bp-act="auto" title="' + _esc(_t('NAS 부품배치 폴더·Document 첨부에서 가져오기', 'Import from NAS folder / Document attachments')) + '" style="' + BTN() + '">🔄 ' + _esc(_t('자동 가져오기', 'Auto import')) + '</button>')
@@ -2369,8 +2399,6 @@
                 + (sh.from ? '<span style="color:#888;" title="' + _esc(_t('3D/CAD 파일 화면을 캡처한 도면', 'Capture of a 3D/CAD file')) + '">🧊 ' + _esc(sh.from) + '</span>' : '')
                 + (CIR() && !v3 && isCad2d(sh) && _geo[k] ? '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span>' + layersBtnHtml(sh, k) + pcbViewBtnsHtml(sh, k)
                     + '<button data-bp-act="tools" title="' + _esc(_t('치수·각도·면적 재기 · 문자 찾기 · 회전 · 배경 · 그림 저장 · 인쇄 — 펴기/접기(이 PC 에 기억)', 'Measure, find text, rotate, save, print')) + '" style="' + PILL(!!ST.toolsOpen) + '">🛠️ ' + _esc(_t('도구', 'Tools')) + ' ' + (tools ? '▾' : '▸') + '</button>' : '')
-                + '<span style="flex:1;"></span>'
-                + '<button data-bp-act="sheet-del" title="' + _esc(_t('이 자료와 그 위 표시를 삭제 — NAS 파일을 같이 지우는지는 확인창에 나옵니다', 'Delete this sheet and its marks — the dialog says whether the NAS file goes too')) + '" style="' + BTN('danger') + '">🗑️</button>'
                 + '</div>'
                 + (!v3 && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && _geo[k]
                     ? '<div id="bp-cadbar" style="flex-shrink:0; display:' + (tools ? 'flex' : 'none') + '; flex-wrap:wrap; gap:4px; align-items:center; padding:5px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">' + ''
@@ -2609,11 +2637,12 @@
                     + B('p3-meas', '📐 ' + _esc(_t('재기', 'Measure')), _t('두 곳을 눌러 거리·높이차 재기(꼭짓점에 붙습니다)', 'Click two points to measure'))
                     + B('p3-step', '📦 STEP', _t('기구 설계용 STEP 저장 — 판(외곽·나사 구멍)과 부품, 1:1 mm', 'Save a STEP file for mechanical CAD'))
                     + B('p3-xls', '📊 ' + _esc(_t('치수표', 'Size table')), _t('부품 자리·크기·높이·출처를 엑셀로', 'Export sizes to Excel')) : '')
+                + (window._pcbDimsUndo ? B('p3-undo', '↶ ' + _esc(_t('되돌리기', 'Undo')), _t('부품 3D 배치·등록·치수를 한 걸음 되돌리기 (Ctrl+Z) — 이 보드를 연 뒤에 바꾼 것만', 'Undo the last part 3D / size change (Ctrl+Z)')) + B('p3-redo', '↷', _t('다시 하기 (Ctrl+Y)', 'Redo (Ctrl+Y)')) : '')
                 + B('pcb-3d-png', '🖼 ' + _esc(_t('그림 저장', 'Save PNG')), _t('지금 화면을 PNG 로', 'Save current view as PNG'))
                 + '<span id="bp-3d-note" style="flex:1 1 120px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#aaa; margin-left:6px;"></span>'
                 + '<button data-bp-act="pcb-3d" style="' + BTN() + '">✕ ' + _esc(_t('도면 보기', 'Drawing view')) + '</button></div>'
                 + '<div style="flex:1; min-height:0; display:flex;"><div id="bp-3d-body" style="flex:1; min-width:0; min-height:0; position:relative; color:#bbb; font-size:12.5px; display:flex; align-items:center; justify-content:center;">' + _esc(_t('3D 를 만드는 중… (처음엔 three.js 를 받습니다)', 'Building 3D…')) + '</div><div id="bp-3d-dims" style="display:none; width:min(330px, 46%); flex-shrink:0; background:#fff; border-left:1px solid #dee2e6; flex-direction:column; overflow-y:auto; min-height:0;"></div></div>';
-            _p3d = { k: k, box: box, mount: null, parts: true, faces: true };
+            _p3d = { k: k, box: box, mount: null, parts: true, faces: true }; if (window._pcbDimsHistFor) window._pcbDimsHistFor(k);
             var me = _p3d;
             if (info && G) {
                 window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, thick: window._pcbThickOf ? window._pcbThickOf(level1(bomStore())) : null, fixOf: function (ref) { return p3dFixOf(k, ref); }, onMeasure: p3dMeasNote, bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {
@@ -2671,6 +2700,19 @@
         if (!ref || !f || !/\.(stp|step|igs|iges)$/i.test(f.name) || !window._pcbDimsRows) return false;
         var row = window._pcbDimsRows(_p3d.mount).filter(function (r) { return r.refs.indexOf(ref) >= 0; })[0]; if (!row || row.ghost || !row.p.code) return false;
         _p3d.dims = true; p3dDims(); p3dShow([ref], true); window._pcb3dLive.run([f], row.key); return true;
+    };
+    // ↶ [2026-12-16 사용자 요청 "3D 부품 배치를 잘못하면 원복·Ctrl+Z"] 맞추는 중이면 그 칸의 한 걸음(js/124), 아니면 저장한 치수·3D 등록(js/122 — 팀 공용)
+    var p3dUndo = async function (dir) {
+        var me = _p3d; if (!me || !me.mount || me.undoing) return;
+        var none = function () { _toast(dir < 0 ? _t('3D 배치에서 더 되돌릴 것이 없습니다.', 'Nothing to undo in 3D.') : _t('다시 할 것이 없습니다.', 'Nothing to redo.'), 'info', 1800); };
+        if (window._pcbM3dStep) { var s = me.dims ? window._pcbM3dStep(dir) : null; if (s !== null) { if (!s) none(); return; } }
+        if (!window._pcbDimsUndo) return;
+        me.undoing = true;
+        try {
+            var r = await window._pcbDimsUndo(dir); if (!r) { none(); return; }
+            if (_p3d === me) { me.mount.redo(); p3dAfter(); if (me.dims) p3dDims(); }
+            _toast((dir < 0 ? '↶ ' + _t('되돌림 — ', 'Undone — ') : '↷ ' + _t('다시 — ', 'Redone — ')) + r.keys.slice(0, 3).join(', ') + (r.keys.length > 3 ? _t(' 외 ' + (r.keys.length - 3) + '종', ' +' + (r.keys.length - 3)) : '') + _t(' 치수·3D (팀 공용)', ' (team)'), 'success', 3500);
+        } catch (e) { _toast('⚠️ ' + ((e && e.message) || e), 'warning', 7000); } finally { me.undoing = false; }
     };
     var p3dMeasNote = function (r) {
         var nt = _p3d && _p3d.box.querySelector('#bp-3d-note'), f = function (v) { return (Math.round(v * 100) / 100).toFixed(2); }; if (!nt) return;
@@ -3367,6 +3409,7 @@
             }
             if ((a = t.closest('[data-bp-cat-f]'))) { ST.cat = a.getAttribute('data-bp-cat-f'); ST.armPt = null; if (CIR()) { ST.p3d = null; ST.real = null; } if (ST.panel !== 'auto') ST.panel = ''; renderRight(); return; }
             if ((a = t.closest('[data-bp-filter]'))) { var fk = a.getAttribute('data-bp-filter'); if (fk === 'all') ST.filters = {}; else if (ST.filters[fk]) delete ST.filters[fk]; else ST.filters[fk] = 1; renderAll(); return; }
+            if ((a = t.closest('.bp-tab-del'))) { ev.stopPropagation(); _actEl = a; act('sheet-del'); _actEl = null; return; }
             if ((a = t.closest('[data-bp-sheet]'))) {
                 var d1 = dataW(); d1.active = a.getAttribute('data-bp-sheet'); ST.panel = ''; ST.armPt = null;
                 renderRight(); return;
@@ -3397,7 +3440,7 @@
         box.addEventListener('dblclick', function (ev) {
             if (ST.meas.on && ST.meas.mode === 'area' && ST.meas.pts.length && ev.target.closest('#bp-canvas')) { measAreaFinish(); return; }
             if (ev.target.closest('#bomplace-drag') && !ev.target.closest('button')) { window.bomPlacementMax(); return; }
-            var a = ev.target.closest('[data-bp-sheet]');
+            var a = ev.target.closest('.bp-tab-del') ? null : ev.target.closest('[data-bp-sheet]');
             if (a) {
                 var d = dataW(), sh = sheetById(d, a.getAttribute('data-bp-sheet'));
                 if (!sh) return;
@@ -3543,6 +3586,7 @@
             if (rw3) { var bi = _p3d.box.querySelectorAll('#bp-3d-dims [data-pd-row]')[window._pcbDimsRows(mt3).findIndex(function (r) { return r.key === rw3.key; })], mb = bi && bi.querySelector('[data-pd="m3d"]'); if (mb) mb.click(); }
             return;
         }
+        if (a === 'p3-undo' || a === 'p3-redo') { p3dUndo(a === 'p3-undo' ? -1 : 1); return; }
         if (a === 'p3-dims') { if (_p3d && _p3d.mount) { _p3d.dims = !_p3d.dims; p3dDims(); } return; }
         if (a === 'p3-meas') { if (_p3d && _p3d.mount) { _p3d.meas = !_p3d.meas; _p3d.mount.measure(_p3d.meas); p3dMeasNote(null); } return; }
         if (a === 'p3-step') {
@@ -3644,6 +3688,7 @@
             _dirty(); ST.fit = true; renderRight(); return;
         }
         if (a === 'layers') { ST.layerOpen = !ST.layerOpen; renderRight(); return; }
+        if (a === 'layer-solo' || a === 'layer-prev' || a === 'layer-next') { soloGo(a === 'layer-solo' ? 0 : a === 'layer-prev' ? -1 : 1); return; }
         if (a === 'layer-fold') {
             ST.layerFold = !ST.layerFold;
             try { localStorage.setItem('gantt_bomplace_layerfold', ST.layerFold ? '1' : '0'); } catch (e) { /* 이번 화면만 */ }
@@ -3651,7 +3696,7 @@
         }
         if (a === 'layer-default') {
             var shl = activeSheet(dataW()); if (!shl) return;
-            delete shl.layersOff; delete shl.pcbSide; _dirty(); cadBlobApply(shl); renderRight(); return;
+            ST.solo = null; delete shl.layersOff; delete shl.pcbSide; _dirty(); cadBlobApply(shl); renderRight(); return;
         }
         if (a === 'layer-all-on' || a === 'layer-all-off') { layerToggle('*', a === 'layer-all-on'); return; }
         if (a === 'measure' || a === 'angle' || a === 'radius' || a === 'area') {
@@ -3679,6 +3724,7 @@
             //    (라이브러리)에서도 뺀다(안 빼면 다시 열 때 또 들어온다). 다른 부품·자료·열린 프로젝트가 쓰면 NAS 파일만 남긴다.
             //    거버는 여러 파일이 한 장(sh.group) — 파일마다 따로 판정해 전부 지운다.
             if (ST.delBusy) return;
+            var dsid = _actEl && _actEl.getAttribute('data-sid'); if (dsid) sh = sheetById(data(), dsid) || sh;   // 누른 칩의 파일
             ST.delBusy = true;
             try { await sheetDelete(sh); } finally { ST.delBusy = false; }
         }
@@ -3704,6 +3750,7 @@
         var ae = document.activeElement;
         if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable)) return;
         e.preventDefault(); e.stopImmediatePropagation();
+        if (_p3d && _p3d.mount) { p3dUndo(k === 'z' && !e.shiftKey ? -1 : 1); return; }   // 회로 3D = 부품 3D 배치 되돌리기(안 보이는 2D 표시는 안 건드린다)
         if (k === 'z' && !e.shiftKey && window._bp3dDrawUndo && window._bp3dDrawUndo()) return;   // 하네스 그리는 중 = 마지막 점 취소
         uhGo(k === 'z' && !e.shiftKey ? -1 : 1);
     }, true);

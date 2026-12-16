@@ -1151,7 +1151,7 @@
         layers.forEach(function (l, li) { l.prims.forEach(function (p) { if (l.neg) return; if (p.clear) { if (l.copper) info.clears.push({ p: p, li: li, at: info.hits.length }); } else if (p.net || p.ref) info.hits.push({ p: p, l: l.name, li: li }); }); });
         return { svg: svg, n: n, skipped: {}, w: W, h: H, geo: { minX: minX, minY: minY, w: w, h: h, units: 'mm' },
             snap: new Float64Array(snapA), snapL: new Uint16Array(snapLA), circles: circles, closed: closed,
-            layers: layers.map(function (l) { return { name: l.name, n: l.prims.length, color: l.color, off: !!l.off, side: l.side || '', role: l.role || '', minor: !!l.minor }; }), texts: texts, pcb: info };
+            layers: layers.map(function (l) { return { name: l.name, n: l.prims.length, color: l.color, off: !!l.off, side: l.side || '', role: l.role || (l.kind === 'outline' ? 'outline' : ''), minor: !!l.minor }; }), texts: texts, pcb: info };
     };
     window._pcbBuildDxfLike = buildDxfLike;
 
@@ -1247,7 +1247,7 @@
                 var lnN = /^[lp](\d+)$/.exec(L.key), lmax = 0; pr.layers.forEach(function (x) { var m2 = /^[lp](\d+)$/.exec(x.key); if (m2 && +m2[1] < 20) lmax = Math.max(lmax, +m2[1]); });
                 var dl = PADS_LAYERS[(/^d(\d+)$/.exec(L.key) || [])[1]];
                 var side = dl ? dl[2] : /t$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 't' : /b$/.test(L.key) && /^(rf|ol|pd)/.test(L.key) ? 'b' : lnN ? (+lnN[1] === 1 ? 't' : +lnN[1] === lmax && lmax > 1 ? 'b' : '') : '';
-                return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, role: /^p\d/.test(L.key) ? 'pour' : /^l\d/.test(L.key) ? 'cu' : /^pd/.test(L.key) ? 'pad' : L.key === 'via' ? 'via' : /^d(26|29)$|^rf|^ol/.test(L.key) ? 'silk' : '', op: /^p\d/.test(L.key) ? 0.4 : /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: /^d(20|24|27|30)$/.test(L.key) || /^p(?!1$)\d+$/.test(L.key) || L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
+                return { name: _t(L.ko, L.en), color: col, prims: L.prims, bbox: pr.bbox, role: /^p\d/.test(L.key) ? 'pour' : /^l\d/.test(L.key) ? 'cu' : /^pd/.test(L.key) ? 'pad' : L.key === 'via' ? 'via' : L.key === 'board' ? 'outline' : /^d(26|29)$|^rf|^ol/.test(L.key) ? 'silk' : '', op: /^p\d/.test(L.key) ? 0.4 : /^pd|^l/.test(L.key) ? 0.8 : 0.9, off: /^d(20|24|27|30)$/.test(L.key) || /^p(?!1$)\d+$/.test(L.key) || L.key === 'pdb' || L.key === 'olb' || L.key === 'rfb', side: side };
             });
             var bL = padsBoard(pr);
             var res = buildDxfLike(ls, { src: 'pads', parts: pr.parts, holes: pr.holes, nets: pr.nets, board: bL ? primsBox(bL.prims) : null, outlinePrims: bL ? bL.prims : null });

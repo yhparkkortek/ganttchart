@@ -175,7 +175,7 @@
                     if (!md.meshes || !md.meshes.some(function (z) { return z.idx && z.idx.length; })) throw new Error(_t('3D 형상 없음', 'no solid'));
                     var bb = window._pcbM3dBox(md), ps = x.occ ? window._pcbAsmPose(x.occ, x.part, x.al, bb) : window._pcbM3dAuto ? window._pcbM3dAuto(m, x.row, md) : null;
                     if (!x.occ && (!ps || !ps.sure)) res.look.push(x.row.key);
-                    await window._pcbM3dSave(x.row, x.part, { model: md, buf: b.buffer, orig: x.orig, pose: ps });
+                    await window._pcbM3dSave(x.row, x.part, { model: md, buf: b.buffer, orig: x.orig, pose: ps, group: res });
                     res.ok.push(x.row.key);
                 } catch (e2) { res.bad.push(x.row.key + ' — ' + String((e2 && e2.message) || e2).slice(0, 80)); }
             }

@@ -383,7 +383,7 @@ function clickAt(W, el, fx, fy) {
     };
     W.confirm = function () { return true; };
     var byTitle = function (re) { return I.data().sheets.filter(function (s) { return re.test(s.title); })[0]; };
-    var delSheet = async function (s) { I.data().active = s.id; W.bomPlacementRender(); await sleep(80); D.querySelector('#bp-right [data-bp-act="sheet-del"]').click(); await sleep(150); };
+    var delSheet = async function (s) { I.data().active = s.id; W.bomPlacementRender(); await sleep(80); D.querySelector('#bp-right [data-bp-cat-f="all"]').click(); await sleep(60); D.querySelector('#bp-right [data-bp-act="sheet-del"][data-sid="' + s.id + '"]').click(); await sleep(150); };
     var sOwn = byTitle(/^조립 도면$/);
     await delSheet(sOwn);
     ok(dels.length === 1 && dels[0] === sOwn.file.folder + '|' + sOwn.file.name && !byTitle(/^조립 도면$/), '내가 올린 자료 삭제 → NAS 파일도 삭제 (' + dels.join(',') + ')');

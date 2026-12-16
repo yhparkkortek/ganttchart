@@ -581,7 +581,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     var PL = function () { return W._bpPartState().pl; };
     var inLib = function (n, k) { return (lib.items[k || 0].files || []).some(function (f) { return f.nasName === n; }); };
     var shOf = function (n) { return PL().sheets.filter(function (s) { return s.file.name === n; })[0]; };
-    var delS = async function (s) { dels = []; says = []; ups = []; PL().active = s.id; W.bomPlacementRender(); await sleep(150); D.querySelector('#bp-right [data-bp-act="sheet-del"]').click(); await sleep(500); };
+    var delS = async function (s) { dels = []; says = []; ups = []; PL().active = s.id; W.bomPlacementRender(); await sleep(150); D.querySelector('#bp-right [data-bp-act="sheet-del"][data-sid="' + s.id + '"]').click(); await sleep(500); };
     var nSh = PL().sheets.length;
     sayYes = false; await delS(shOf('x_stray.dxf'));
     ok(says.length === 1 && !dels.length && !ups.length && PL().sheets.length === nSh, '삭제 취소 → 아무것도 안 지움');

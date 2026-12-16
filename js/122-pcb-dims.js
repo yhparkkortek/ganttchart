@@ -65,15 +65,35 @@
         return _fix;
     };
     // 하나를 고친다 — 쓰기 직전에 다시 읽어 남이 넣은 값을 안 지운다. 못 읽으면 안 쓴다
-    window._pcbDimsSave = async function (key, val, force) {   // force = 3D 등록(js/124) — 그 밖은 등록된 3D 를 건드리지 않는다
+    window._pcbDimsSave = async function (key, val, force, group) {   // group = 한 번에 되돌릴 묶음(같은 값끼리) · force = 3D 등록(js/124) — 그 밖은 등록된 3D 를 건드리지 않는다
         if (!window.nasAppFile) throw new Error(_t('NAS 에 연결돼 있지 않습니다', 'NAS is not connected'));
         var j = await window.nasAppFile.get(D.store, { json: true });   // 없으면 null, 읽기 실패면 던진다
         var items = (j && j.items) || {};
         var has = !force && items[key] && items[key].m3d ? items[key] : null;
         if (has) val = Object.assign({}, val || {}, { m3d: has.m3d, prev: has.prev, src: 'm3d', l: has.l, w: has.w, h: has.h });
+        var before = copy(items[key]);
         if (val) items[key] = Object.assign({}, val, { by: window._appUserKey || window._nasAccount || '', at: new Date().toISOString() }); else delete items[key];
         await window.nasAppFile.put(D.store, { v: 1, savedAt: new Date().toISOString(), items: items });
         _fix = items; _fixAt = Date.now();
+        var ch = { key: key, a: before, b: copy(items[key]) }, top = H.list[H.i - 1];
+        if (group && top && H.i === H.list.length && top.g === group) top.ch.push(ch);
+        else { H.list = H.list.slice(0, H.i); H.list.push({ g: group || null, ch: [ch] }); if (H.list.length > 60) H.list.shift(); H.i = H.list.length; }
+    };
+    // ↶ 되돌리기 — 이 보드를 연 뒤 이 화면에서 저장한 것만. 그 사이 다른 사람이 바꾼 부품은 되돌리지 않는다(팀 공용 파일)
+    var H = { k: '', list: [], i: 0 }, copy = function (v) { return v ? JSON.parse(JSON.stringify(v)) : null; };
+    window._pcbDimsHistFor = function (k) { if (H.k !== k) H = { k: k, list: [], i: 0 }; };
+    window._pcbDimsHistHas = function (key) { return H.list.some(function (e) { return e.ch.some(function (c) { return c.key === key; }); }); };
+    window._pcbDimsUndo = async function (dir) {   // -1 되돌리기 · 1 다시 → { keys } · 없으면 null
+        var h = H, e = h.list[dir < 0 ? h.i - 1 : h.i]; if (!e) return null;
+        var j = await window.nasAppFile.get(D.store, { json: true }), items = (j && j.items) || {}, from = dir < 0 ? 'b' : 'a', to = dir < 0 ? 'a' : 'b', last = {};
+        (dir < 0 ? e.ch.slice().reverse() : e.ch).forEach(function (c) { if (!last[c.key]) last[c.key] = { now: c[from] }; last[c.key].to = c[to]; });
+        var keys = Object.keys(last), bad = keys.filter(function (k) { return JSON.stringify(items[k] || null) !== JSON.stringify(last[k].now); });
+        if (bad.length) { h.list.splice(dir < 0 ? h.i - 1 : h.i, 1); if (dir < 0) h.i--; throw new Error(_t(bad.join(', ') + ' 은(는) 그 사이 다른 곳에서 바뀌어 되돌리지 않았습니다', bad.join(', ') + ' was changed elsewhere — not undone')); }
+        keys.forEach(function (k) { if (last[k].to) items[k] = copy(last[k].to); else delete items[k]; });
+        await window.nasAppFile.put(D.store, { v: 1, savedAt: new Date().toISOString(), items: items });
+        _fix = items; _fixAt = Date.now(); h.i += dir;
+        if (window._pcbM3dLoad) await window._pcbM3dLoad(keys.map(function (k) { return [k, items[k]]; }));
+        return { keys: keys };
     };
 
     // 부품 하나의 치수 {l 긴 쪽, w 짧은 쪽, h 높이, dia, f 핀→앞면, src(높이의 출처), xy(가로세로의 출처)} — 모르는 칸은 null

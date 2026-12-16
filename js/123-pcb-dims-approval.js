@@ -182,7 +182,7 @@
         if (window._dsPut && r.cv) {   // 도면 그림은 NAS 에 — 다른 사람도 보고 확정할 수 있게
             try { var bl = await new Promise(function (ok) { r.cv.toBlob(ok, 'image/jpeg', 0.85); }); await window._dsPut(P.dwgFolder, new File([bl], r.item.code + '.jpg', { type: 'image/jpeg' }), true); v.img = P.dwgFolder + '/' + r.item.code + '.jpg'; } catch (e) { /* 그림이 없어도 치수는 쓴다 */ }
         }
-        await window._pcbDimsSave(r.item.code, v);
+        await window._pcbDimsSave(r.item.code, v, false, running);
         return true;
     };
 
