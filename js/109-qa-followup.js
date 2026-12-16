@@ -2525,6 +2525,11 @@
         var out = ns.map(function (n) { var R = ((s.list.filter(function (y) { return y.project === n; })[0] || {}).R || []), M = R.filter(function (x) { return x.ml; }).sort(function (a, b) { return b.b - a.b || (b.a ? 1 : 0) - (a.a ? 1 : 0) || b.t - a.t; }), T = R.filter(function (x) { return !x.ml; }); if (!R.length) return ''; return '🔎 **' + n + '** — "' + W.join(' ') + '"' + (M.length ? '\n\n**메일** ' + M.length + '건\n' + M.slice(0, 8).map(function (x) { return '- ' + md(x.t) + ' ' + (x.i >= 0 ? '#G' + x.i + ' ' : '') + '**' + cut(x.n, 45) + '** — ' + cut(x.c, 140) + (x.d ? '\n  - 할 일: ' + cut(x.d, 110) : ''); }).join('\n') + (M.length > 8 ? '\n- 외 ' + (M.length - 8) + '건' : '') : '') + (T.length ? '\n\n**간트 일정**\n' + T.slice(0, 5).map(function (x) { return '- ' + (x.i >= 0 ? '#G' + x.i + ' ' : '') + cell(x.n) + ': ' + ymd(x.t + 36e5) + ' ~ ' + ymd((x.e || x.t) + 36e5) + (x.s === '완료' ? ' · ✅ 완료 표시됨' : ' · 완료 표시 없음'); }).join('\n') : ''); }).filter(Boolean); if (!out.length) return null;
         return out.join('\n\n---\n\n') + '\n\n그 말이 든 줄을 찾은 것이고, 실제로 끝났는지는 가장 최근 메일로 판단해 주세요.\n\n_(AI 호출 0회)_';
     };
+    // 🪪 "NARROW C 는 어떤 프로젝트야" — 개요에 적힌 것 그대로
+    window._qaProjIntro = async function (q) {
+        var d = await views(), g = await window._qaSourcesFor(q), S1 = (g && g.srcs || []).slice(0, 3); if (!d || !S1.length) return null; var ns = await projNames(q, d.V); if (!ns.length) return null; S1 = S1.filter(function (s) { return ns.indexOf(bare(s.file)) >= 0; }); if (!S1.length) return null; var pt = function (h) { return String(h || '').replace(/<br\s*\/?>(?=.)/gi, ' / ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim(); };
+        return S1.map(function (s) { var v = d.V.filter(function (x) { return x.name === bare(s.file); })[0] || {}, m = v.meta || {}, td = (s.open ? window.tabData : s.td) || {}, u = td.summary || {}, L = [], add = function (k, x) { x = pt(x); if (x && !/^[-\s]*$/.test(x)) L.push('- ' + k + ': ' + cut(x, 260)); }; add('고객사', m.고객사); add('프로젝트 코드', m.프로젝트코드); add('PM', v.pm); (td.projectModels || []).slice(0, 6).forEach(function (o) { add('모델' + (o.unitId ? ' ' + o.unitId : ''), [o.KTKPN || o.ktkPn, o.KTK모델명 || o.ktkModel, o.고객모델명 || o.customerModel].filter(Boolean).join(' · ')); }); add('개발 목적', u.purpose); add('개발 배경', u.background); add('연간 수량', u.volume); add('목표 양산', u.mpDate); if (v.name) { add('지금 단계', nextTx(v)); add('간트 일정', v.pg ? ymd(v.pg.first + 36e5) + ' ~ ' + ymd(v.pg.last + 36e5) : ''); add('지금 상황', '막힌 일 ' + v.blocked.length + ' · 결정할 것 ' + v.decide.length + ' · 최근 메일 업무 ' + (v.mail || []).length); } return '🪪 **' + bare(s.file) + '**\n\n' + (L.join('\n') || '개요가 비어 있습니다.'); }).join('\n\n---\n\n') + '\n\n_(프로젝트 개요에 적힌 그대로 — AI 호출 0회)_\n\n💡 같이 보면 좋은 것\n- ' + bare(S1[0].file) + ' 프로젝트 현황';
+    };
     // 📆 작년·올해에 걸친 프로젝트 수
     window._qaYearProj = async function (q) {
         var d = await views(); if (!d) return null; var y = new Date().getFullYear() - (/재작년/.test(q) ? 2 : /작년|지난\s*해/.test(q) ? 1 : 0), a = +new Date(y, 0, 1), b = +new Date(y + 1, 0, 1) - 1, L = d.V.filter(function (v) { return v.pg && v.pg.first <= b && v.pg.last >= a; }), N = L.filter(function (v) { return v.pg.first >= a; }), no = d.V.filter(function (v) { return !v.pg; }).length; L.sort(function (x, z) { return x.pg.first - z.pg.first; });
@@ -2703,7 +2708,7 @@
         if (/어디\s*(에)?\s*(있|계|갔|가\s*있)/.test(q) && nameIn(q) && !/파일|문서|자료|메일|폴더|화면/.test(q)) return '_qaWhere';
         if (/(\d{1,2}\s*월|다음\s*달)/.test(q) && /바쁜|바쁠|몰리|일이?\s*많/.test(q) && /사람|누구|누가|담당/.test(q)) return '_qaBusyWhen';
         if (/신뢰성|인증/.test(q) && /결과|나왔|끝났|남았|몇\s*개/.test(q) && projIn(q) && !/#G|[A-Z]{3,}-\d|메일\s*원문/.test(q)) return '_qaStageWhen';
-        if (nameIn(q) && !projIn(q) && /(자주|많이|요즘|최근|이번\s*(주|달)).{0,10}(묻|물어|요청|문의|부탁)|(묻는|물어본|요청한|문의한|부탁한)\s*(게|거|것)/.test(q) && !/나한테|내게|써\s*줘|초안|#G/.test(q)) return '_qaDeptAsk';
+        if (nameIn(q) && !projIn(q) && /(자주|많이|요즘|최근|이번\s*(주|달)).{0,10}(묻|물어|요청|문의|부탁)|(묻는|물어본|요청한|문의한|부탁한)\s*(게|거|것)|보낸\s*(요청|문의|질문)/.test(q) && !/나한테|내게|써\s*줘|초안|#G/.test(q)) return '_qaDeptAsk';
         if (/(같은|비슷한|공통\S*|겹치는)\s*(문제|이슈|불량)/.test(q) && /(이랑|랑|하고|와|과|vs)\s/i.test(q) && /[A-Za-z]/.test(q)) return '_qaCommonIssue';
         if (/견적/.test(q) && projIn(q) && /냈|제출|나갔|보냈|언제|상태|됐|들어갔|받았/.test(q) && !/써\s*줘|초안|#G|\d{6}|얼마/.test(q)) return '_qaQuoteState';
         if (nameIn(q) && /재촉|독촉|채근/.test(q) && !projIn(q)) return '_qaDeptAsk';
@@ -2781,6 +2786,7 @@
         if (/(자주|많이|반복)/.test(q) && /문제|불량/.test(q) && /모든|전체|우리\s*팀|요즘|최근/.test(q) && !/jira|지라|#G/i.test(q)) return '_qaRisksAll';
         if (/출장/.test(q) && /누구|누가|사람|있어|갔|간/.test(q) && !/써\s*줘|작성|만들|결재|메일|#G/.test(q)) return '_qaTrips';
         if (/vina|비나|베트남/i.test(q) && /프로젝트/.test(q) && /생산|양산/.test(q) && !/project\s*list|제품\s*목록/i.test(q)) return '_qaVina';
+        if (projIn(q) && /(어떤|무슨)\s*(프로젝트|모델|제품|과제)|뭐\s*하는\s*(프로젝트|과제)|프로젝트\s*(소개|설명)/.test(q) && q.length < 45 && !/#G|같은|비슷|쓰는/.test(q)) return '_qaProjIntro';
         if (/대체\s*(패널|판넬)/.test(q) && /후보|뭐|있어|어떤|검토/.test(q) && !/써\s*줘|#G|\d{6}/.test(q)) return '_qaTopicAll';
         if (projIn(q) && q.length < 45 && /(됐|했|나왔|끝났|왔|갔|보냈|받았|정해졌|결정됐|도착했|들어왔)(어|나|니|는지|습니까|나요|어요)?\s*\??\s*$/.test(q.trim()) && !/#G|[A-Z]{3,}-\d|\d{6}|sap|결재|재고|구매\s*오더|[가-힣]\s*누가/i.test(q) && askWords(q).length) return '_qaProjAsk';
         return '';
