@@ -1542,6 +1542,7 @@
         var dupChips = window._fdup.chipsHtml('daily-cand');
         var barPre = doneChip + dupChips + noteTxt;   // 🗜 [2026-11-30 "1행으로"] 완료 숨김·🔗≈ 칩·훑는 중 안내를 열 필터와 **같은 줄**(엔진 cfg.barPre)
         var cfg = {
+            fixed: true,
             children: function (c) { return window._fdup.children('daily-cand', c); },
             childAttr: function (m) { return 'onclick="window._dailyAddC(' + m._cid + ')" title="' + esc(T('눌러서 이 프로젝트 것만 오늘 노트에 담기', 'Click to add only this project\'s task')) + '" style="cursor:pointer; background:#f6f9fb;"'; },
             // 기본 정렬 없음 — 내 일을 먼저 모은 순서(위에서 그렇게 합쳤다)를 깨지 않는다. 열 머리글을 눌렀을 때만 정렬한다.
@@ -1552,12 +1553,12 @@
             rowAttr: function (c, i) { return 'onclick="window._dailyAdd(' + i + ')" title="' + esc(T('눌러서 오늘 노트에 담기', 'Click to add to today\'s note')) + '" style="cursor:pointer;"'; },
             cols: [
                 // 🚩 붉은 바는 첫 칸(＋) 왼쪽 끝에 — 간트 No. 칸과 같은 구조(별도 칸·테두리 없이)
-                { id: 'add', label: '', w: '24px', align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
+                { id: 'add', label: '', w: DTW.pin, align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
                   thHtml: function (view) { return window._rr.headHtml([].concat.apply([], view.map(candRows))); },   // 🚩 머리글 전체 바(간트 머리글 막대와 같음)
                   html: function (c) { return window._rr.barHtml(candRows(c)) + '<span style="color:#2c5f8a; font-weight:bold;">+</span>'; } },
-                { id: 'cat', label: T('구분', 'Role'), w: '58px', nowrap: true, sort: function (c) { return c.cat || '~'; }, opt: function (c) { return c._g ? c._g.members.map(function (m) { return m.cat || ''; }) : (c.cat || ''); },
+                { id: 'cat', label: T('구분', 'Role'), w: DTW.cat, nowrap: true, sort: function (c) { return c.cat || '~'; }, opt: function (c) { return c._g ? c._g.members.map(function (m) { return m.cat || ''; }) : (c.cat || ''); },
                   html: function (c) { return catBadge(c.cat); } },
-                { id: 'proj', label: T('프로젝트', 'Project'), sort: function (c) { return String(c.project || '').trim(); }, opt: function (c) { return c._g ? c._g.projects : String(c.project || '').trim(); },
+                { id: 'proj', label: T('프로젝트', 'Project'), w: DTW.proj, sort: function (c) { return String(c.project || '').trim(); }, opt: function (c) { return c._g ? c._g.projects : String(c.project || '').trim(); },
                   html: function (c, i, isChild) {
                       var pj = String(c.project || '').trim();
                       // 📒 어느 프로젝트 것인지 **언제나** 적는다(2026-11-09 신고) — 열린 프로젝트는 📂 로 구분만 해 준다.
@@ -1565,29 +1566,29 @@
                       // 📂 = 지금 열린 프로젝트(프로젝트 리뷰 표의 📂 와 같은 말풍선) — 붉은 바·현황·삭제가 이 프로젝트 줄에서만 간트에 반영된다
                       return pj ? window._rr.projHtml(pj, pj === openName, T('지금 열린 프로젝트 — 붉은 바·현황·삭제가 간트에 바로 반영됩니다', 'Open project — red bar, status and delete apply to the Gantt right away'), more) : '';
                   } },
-                { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (c) { return c.name || ''; }, html: function (c, i, isChild) {
+                { id: 'task', label: T('업무', 'Task'), w: DTW.task, sort: function (c) { return c.name || ''; }, html: function (c, i, isChild) {
                     return (isChild ? window._fdup.childMark(c) : '') + '<b style="color:#2c5f8a;">' + esc(c.name) + '</b>' + window._fdup.cellHtml('daily-cand', c, isChild) +
                         (c.mailRaw
                             ? ' <span onclick="event.stopPropagation(); window._dailyCandShowMailRawC(' + c._cid + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>'
                             : (c.isMail ? ' <span title="' + esc(T('메일 분석에서 온 업무', 'From mail analysis')) + '">📧</span>' : '')) +
                         (c.late ? ' <span style="color:#b1432f; font-size:10.5px;">' + esc(T('지연', 'late')) + '</span>' : '');
                 } },
-                { id: 'text', label: T('내용', 'Content'), w: '40%', sort: function (c) { return c.core || c.todo || c.issue || ''; }, html: function (c) {
+                { id: 'text', label: T('내용', 'Content'), sort: function (c) { return c.core || c.todo || c.issue || ''; }, html: function (c) {
                     return (c.core ? '<div style="color:#222;">' + esc(c.core) + '</div>' : '') +
                            (c.todo ? '<div style="color:#1971c2; margin-top:2px;">To do: ' + esc(c.todo) + '</div>' : '') +
                            (c.issue ? '<div style="color:#b1432f; margin-top:2px;">⚠️ ' + esc(c.issue) + '</div>' : '');
                 } },
                 // 📅 [2026-11-17 요청] "왜 이 날짜에 이 업무가 뜨지?" — 기간이 겹치기만 해도 후보로 든다(진행 중인 일도 매일 다시 챙기라는 설계).
                 //    그 기간을 같이 보여 줘야 "오늘만의 일" 로 오인하지 않는다.
-                { id: 'when', label: T('기간', 'Period'), w: '84px', nowrap: true, firstDir: -1, sort: function (c) { return c.start || 0; },
+                { id: 'when', label: T('기간', 'Period'), w: DTW.when, nowrap: true, firstDir: -1, sort: function (c) { return c.start || 0; },
                   html: function (c) {
                       if (!c.start) return '';
-                      return (c.end && md(c.start) !== md(c.end)) ? esc(md(c.start)) + '~' + esc(md(c.end)) : esc(md(c.start));
+                      return (c.end && md(c.start) !== md(c.end)) ? esc(md(c.start)) + '<br>~' + esc(md(c.end)) : esc(md(c.start));
                   } },
-                { id: 'ops', label: T('현황·삭제', 'Status'), w: '88px', nowrap: true, align: 'center',
+                { id: 'ops', label: T('현황·삭제', 'Status'), w: DTW.stat, nowrap: true, align: 'center',
                   opt:  function (c) { return window._rr.statusLabel(candRows(c), c.status); },    // ▾ 상태 필터(간트와 같은 이름)
                   sort: function (c) { return window._rr.statusOrder(candRows(c), c.status); },
-                  html: function (c) { return window._rr.opsHtml(candRows(c), c.status, undefined, [c.project, c.name]); } }
+                  html: function (c) { return window._rr.opsHtml(candRows(c), c.status, undefined, [c.project, c.name], { cols2: true }); } }
             ]
         };
         cfg.barPre = barPre;
@@ -1680,6 +1681,9 @@
     //    쓰기 창이라 고칠 칸은 그대로 고칠 수 있다 — 구분(고르기) · 내용 칸 안의 오늘 한 일/해야 할 일/막힌 일 입력 · 첨부(사진 카드·고르기) · ✕ 빼기.
     //    ⚠️ 버튼·입력은 표의 정렬 순서가 아니라 **`_doc.items` 의 진짜 자리(r.i)** 로 부른다 — 정렬해도 엉뚱한 업무를 고치지 않게.
     //    ⚠️ 줄에 `data-daily-item` 을 단다 — 사진 끌어놓기가 이걸로 어느 업무인지 찾는다.
+    // 📐 [2026-12-17 사용자 요청 "양쪽 도표 열 폭을 맞춰줘 — 프로젝트·업무 폭 절반, 줄어든 만큼 내용에"] 담은 업무 표와 간트 후보 표가 **같은 열 폭**(고정 배치) — 내용 열만 남는 폭을 다 받는다.
+    //    ⚠️ 두 표의 열은 같은 일곱(＋/✕ · 구분 · 프로젝트 · 업무 · 내용 · 기간 · 현황) — 폭은 이 한 곳에서만 고친다.
+    var DTW = { pin: '30px', cat: '62px', proj: '92px', task: '100px', when: '56px', stat: '72px' };   // 기간은 두 줄(`12/17` · `~12/18`)이라 좁게
     function mineTableHtml(ganttNames) {
         var openName = projName(), gdNow = window.globalData || [];
         var rows = _doc.items.map(function (it, i) {
@@ -1691,25 +1695,26 @@
         });
         var inp = 'flex:1; min-width:0; padding:2px 6px; border:1px solid #e3e6ea; border-radius:4px; font-size:11.5px;';
         var cfg = {
+            fixed: true,
             repaint: paintMine,
             rowAttr: function (r) { return 'data-daily-item="' + r.i + '"'; },
             rowClass: function (r) { return r.rows.some(function (ri) { return gdNow[ri] && gdNow[ri]._알림; }) ? 'rp-on' : ''; },
             cols: [
                 // 후보 표 첫 칸의 + (담기) 자리에 ✕ (빼기) — 열 수를 후보 표와 같은 7칸으로
-                { id: 'pin', label: '', w: '30px', align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
+                { id: 'pin', label: '', w: DTW.pin, align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
                   thHtml: function (view) { return window._rr.headHtml([].concat.apply([], view.map(function (r) { return r.rows; }))); },
                   html: function (r) {
                       return window._rr.barHtml(r.rows) + '<button onclick="window._dailyDropItem(' + r.i + ')" title="' + esc(T('빼기', 'Remove')) + '" style="width:18px; height:18px; border:1px solid #eeb0ac; background:#fbe4e2; color:#b1432f; border-radius:4px; cursor:pointer; font-size:10px; line-height:1; padding:0;">✕</button>';
                   } },
-                { id: 'cat', label: T('구분', 'Role'), w: '64px', nowrap: true, sort: function (r) { return r.cat || '~'; }, opt: function (r) { return r.cat; },
+                { id: 'cat', label: T('구분', 'Role'), w: DTW.cat, nowrap: true, sort: function (r) { return r.cat || '~'; }, opt: function (r) { return r.cat; },
                   html: function (r) { return catSelect(r.i, r.cat); } },
-                { id: 'proj', label: T('프로젝트', 'Project'), sort: function (r) { return r.project; }, opt: function (r) { return r.project; },
+                { id: 'proj', label: T('프로젝트', 'Project'), w: DTW.proj, sort: function (r) { return r.project; }, opt: function (r) { return r.project; },
                   html: function (r) {
                       var also = r.it.alsoProjects && r.it.alsoProjects.length
                           ? ' <span title="' + esc(r.it.alsoProjects.join('\n')) + '" style="color:#888;">' + esc(T('외 ' + r.it.alsoProjects.length, '+' + r.it.alsoProjects.length)) + '</span>' : '';
                       return r.project ? window._rr.projHtml(r.project, r.project === openName, T('지금 열린 프로젝트 — 붉은 바가 간트에 바로 반영됩니다', 'Open project'), also) : '';
                   } },
-                { id: 'task', label: T('업무', 'Task'), w: '20%', sort: function (r) { return r.name; }, html: function (r) {
+                { id: 'task', label: T('업무', 'Task'), w: DTW.task, sort: function (r) { return r.name; }, html: function (r) {
                     var it = r.it;
                     return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' +
                         (it.mailRaw ? ' <span onclick="event.stopPropagation(); window._dailyShowMailRaw(' + r.i + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>' : '') +
@@ -1717,7 +1722,7 @@
                             ? ' <span title="' + esc(T('직접 추가한 업무 이름이 오늘 간트 일정 어디에도 없습니다 — 오타이거나 다른 프로젝트일 수 있습니다.', 'This manually-typed name does not match any task on today\'s Gantt schedule.')) +
                               '" style="color:#a23b2e; font-size:10.5px;">⚠️ ' + esc(T('간트에 없음', 'Not on Gantt')) + '</span>' : '');
                 } },
-                { id: 'text', label: T('내용', 'Content'), w: '50%', sort: function (r) { return r.it.core || r.it.note || ''; }, html: function (r) {
+                { id: 'text', label: T('내용', 'Content'), sort: function (r) { return r.it.core || r.it.note || ''; }, html: function (r) {
                     var it = r.it;
                     return (it.core ? '<div style="color:#222; margin-bottom:3px;">' + esc(it.core) + '</div>' : '') +
                         window.DAILY_FIELDS.map(function (f) {
@@ -1734,12 +1739,12 @@
                         }).join('') +
                         filesHtml(it.name, 'cards');   // 📎 첨부 사진 카드(있을 때만)는 내용 칸 아래 — 열을 늘리지 않는다
                 } },
-                { id: 'when', label: T('기간', 'Period'), w: '78px', nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
+                { id: 'when', label: T('기간', 'Period'), w: DTW.when, nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
                   html: function (r) {
                       if (!r.start) return '<span style="color:#ccc;">-</span>';
-                      return (r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '~' + esc(md(r.end)) : esc(md(r.start));
+                      return (r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '<br>~' + esc(md(r.end)) : esc(md(r.start));
                   } },
-                { id: 'stat', label: T('현황', 'Status'), w: '66px', nowrap: true, align: 'center',
+                { id: 'stat', label: T('현황', 'Status'), w: DTW.stat, nowrap: true, align: 'center',
                   sort: function (r) { return window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status; },
                   opt: function (r) { return r.status ? (window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status) : ''; },
                   html: function (r) { return (r.status && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(r.status) : '<span style="color:#ccc;">-</span>'; } },
@@ -1846,9 +1851,10 @@
     //    빈 칸을 늘 보여주면 "이게 뭐지"가 되므로 처음엔 비워 두고 뒤에서 채운다.
     '<div id="daily-jira-ref"></div>' +
     '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">' +
+      '<span style="display:flex; gap:4px; align-items:center;"><span style="font-size:11px; color:#555; white-space:nowrap;">' + esc(T('일 종류', 'Day type')) + '</span>' + types + '</span>' +
+      '<span style="display:inline-block; width:1px; height:16px; background:var(--ui-cell-line, #cfd8e3); margin:0 2px;"></span>' +
       '<input id="daily-manual" placeholder="' + esc(T('직접 추가 — 업무명', 'Add manually — task name')) + '" style="flex:1 1 120px; min-width:100px; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 8px; border:1px solid #ddd; border-radius:5px; font-size:12px;" onkeydown="if(event.key===\'Enter\'){window._dailyAddManual();}">' +
       '<button onclick="window._dailyAddManual()" style="height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer;">+ ' + esc(T('추가', 'Add')) + '</button>' +
-      '<span style="display:flex; gap:4px; align-items:center; margin-left:4px;"><span style="font-size:11px; color:#555; white-space:nowrap;">' + esc(T('일 종류', 'Day type')) + '</span>' + types + '</span>' +
       // 🔧 [2026-11-11 3차 요청] "저장" 버튼은 업무 목록 박스 밖 — 일 종류와 같은 줄, 오른쪽 끝.
       '<button id="daily-save-btn" onclick="window._dailySave()" style="margin-left:auto; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12.5px; font-weight:bold; cursor:pointer;">✅ ' + esc(T('저장', 'Save')) + '</button>' +
     '</div>' +

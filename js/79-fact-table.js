@@ -132,7 +132,7 @@
             }
             var more = (cfg.max && view.length > cfg.max)
                 ? '<div style="font-size:11px; color:#999; margin-top:4px;">' + esc(T('… 외 ' + (view.length - cfg.max) + '건 — 필터·검색으로 좁혀 보세요', '… and ' + (view.length - cfg.max) + ' more — narrow with filters/search')) + '</div>' : '';
-            var table = '<table class="ui-round-tbl" style="width:100%; border-collapse:separate; border-spacing:0; border-left:1px solid var(--ui-cell-line, #cfe3e5); border-top:1px solid var(--ui-cell-line, #cfe3e5); table-layout:auto; background:#fff;">' +
+            var table = '<table class="ui-round-tbl" style="width:100%; border-collapse:separate; border-spacing:0; border-left:1px solid var(--ui-cell-line, #cfe3e5); border-top:1px solid var(--ui-cell-line, #cfe3e5); table-layout:' + (cfg.fixed ? 'fixed' : 'auto') + '; background:#fff;">' +
                         '<thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>' + more;
             return { view: view, html: bar + table, bar: bar, table: table };   // bar·table 따로 — 위 줄을 고정하고 표만 스크롤하는 화면(js/62)
         },

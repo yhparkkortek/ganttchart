@@ -46,9 +46,41 @@ f.onload = async function () {
     chk(!!manual && !!save && manual.parentNode === save.parentNode, '일 종류 칩·저장이 `직접 추가` 줄과 같은 줄에 있다(따로 한 줄 차지 안 함)');
     chk(manual.parentNode.querySelectorAll('button[onclick*="_dailySetType"]').length === 5, '일 종류 칩 5개(근무·휴가·반차·출장·교육)가 그 줄에 있다');
     chk(Math.abs(manual.getBoundingClientRect().top - save.getBoundingClientRect().top) < 6, '같은 높이에 놓였다(줄 바꿈 없음) — ' + Math.round(manual.getBoundingClientRect().top) + '/' + Math.round(save.getBoundingClientRect().top) + ' boxW=' + Math.round(box().getBoundingClientRect().width));
+    var firstChip = manual.parentNode.querySelector('button[onclick*="_dailySetType"]');
+    chk(firstChip.getBoundingClientRect().left < manual.getBoundingClientRect().left, '일 종류 칩이 `직접 추가` 입력칸보다 앞(왼쪽)에 있다');
+    var mt = D.querySelector('#daily-mine-tbl table') || D.querySelector('#daily-box table');
+    var hdr = mt ? [].map.call(mt.querySelectorAll('thead th'), function (th) { return th.textContent.trim() + ':' + Math.round(th.getBoundingClientRect().width); }) : [];
+    out.push('info 열 폭 ' + hdr.join(' '));
     chk(/오늘 한 일/.test(box().textContent), '오늘이면 `오늘 한 일`');
 
     if (location.search.indexOf('shot') >= 0) { D.getElementById('daily-write-date').scrollIntoView(); out.push('FAIL-info SHOT ' + [].map.call(manual.parentNode.children, function (c) { var r = c.getBoundingClientRect(); return c.tagName + ':' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width); }).join(' | ')); }
+    // ── 1-b. 두 표의 열 폭 · 기간 두 줄 · 현황 아이콘 2열(2026-12-17 "양쪽 도표 열 폭을 맞춰줘") ──
+    var now = new Date(), gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
+    for (var gi = 0; gi < 3; gi++) {
+      var gr = ['', '', '[출처] 메일 _' + today + '_\n[핵심내용] 합성 핵심 ' + gi + '\n[To do] 할 일 ' + gi, '진행', ''];
+      gr._level = 4; gr._origT4 = '합성 업무 ' + gi; gr._calcStartTs = now.getTime(); gr._calcPlanTs = now.getTime() + 86400000; gr._담당구분 = ['HW', 'SW', 'ME'][gi];
+      gd.push(gr);
+    }
+    Object.assign(W.colIdx, { content: 2, status: 3, start: 4 });
+    var savedName = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    D.getElementById('daily-manual').value = '직접 담은 업무'; W._dailyAddManual(); await sleep(300);
+    W._dailyRepaint && W._dailyRepaint(); await sleep(500);
+    var tM = D.querySelector('#daily-mine-tbl table'), tC = D.querySelector('#daily-cand table');
+    var wid = function (tb) { return tb ? [].map.call(tb.querySelectorAll('thead th'), function (th) { return Math.round(th.getBoundingClientRect().width); }) : []; };
+    var wm = wid(tM), wc = wid(tC);
+    chk(wm.length === 7 && wc.length === 7, '(준비) 두 표 모두 7열 — ' + wm.length + '/' + wc.length);
+    chk(wm.length === 7 && wm.every(function (w, i) { return Math.abs(w - wc[i]) <= 1; }), '두 표의 열 폭이 같다 — ' + wm.join(',') + ' | ' + wc.join(','));
+    var pw = wm[2], tw = wm[3], cw = wm[4];
+    chk(pw <= 100 && tw <= 110 && cw > pw && cw > tw, '프로젝트·업무 열은 좁게 고정, 내용 열이 남는 폭을 받는다(창 폭 ' + Math.round(box().getBoundingClientRect().width) + ') — 프로젝트 ' + pw + ' 업무 ' + tw + ' 내용 ' + cw);
+    var opsTd = tC && tC.querySelector('tbody tr td:last-child');
+    var grid = opsTd && opsTd.querySelector('span[style*="inline-grid"]');
+    chk(!!grid && getComputedStyle(grid).gridTemplateColumns.split(' ').length === 2, '후보 표 현황·삭제 아이콘은 2열 배치');
+    var whenTd = tC && tC.querySelector('tbody tr td:nth-child(6)');
+    chk(!!whenTd && whenTd.innerHTML.indexOf('<br>~') >= 0, '기간은 두 줄(시작 / ~끝) — ' + (whenTd && whenTd.textContent.trim()));
+    W.currentDriveFileName = savedName; gd.length = 0;
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    await W.dailyOpenModal(today); await sleep(900);   // 담은 업무를 비운 처음 상태로 다시 연다
+
     // ── 2. ◀ 어제 ──
     loaded.length = 0;
     box().querySelector('button[onclick*="_dailyWriteShift(-1)"]').click(); await sleep(900);

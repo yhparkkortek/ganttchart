@@ -194,6 +194,16 @@ f.onload = async function () {
     chk(!!Q('#wb-board'), '닫았다 다시 열면 보드부터');
     W.wbClose();
     gd.length = 0;
+    // 🎨 [2026-12-17 사용자 요청 "프로젝트 마다 칩 색상 구분"] 프로젝트 칩 색은 처음 본 순서대로 서로 다르다(이름 해시로는 비슷한 색에 몰렸다)
+    try { W.localStorage.removeItem('gantt_proj_chip_v1'); } catch (e) {}
+    var pn = ['LNW_STELLAR32_32.0', 'LNW_SHUFFLER_03.0', 'LNW_SHUFFLER_04.3', 'KGI_75', 'ZITRO_A'];
+    var pc = pn.map(function (n) { return W._wbChipColor('proj:' + n).join('|'); });
+    chk(pc.filter(function (c, i) { return pc.indexOf(c) === i; }).length === pn.length, '서로 다른 프로젝트 다섯 개의 칩 색이 모두 다르다');
+    chk(W._wbChipColor('proj:LNW_SHUFFLER_03.0').join('|') === pc[1] && W._wbChipColor('proj:LNW_STELLAR32_32.0').join('|') === pc[0], '같은 프로젝트는 몇 번을 물어도 같은 색');
+    var many = []; for (var mi = 0; mi < 12; mi++) many.push(W._wbChipColor('proj:P' + mi).join('|'));
+    chk(many.filter(function (c, i) { return many.indexOf(c) === i; }).length === 12, '열두 프로젝트까지는 색이 겹치지 않는다');
+    chk(W._wbChipColor('who:홍길동').join('|') === W._wbChipColor('who:홍길동').join('|') && !!W.localStorage.getItem('gantt_proj_chip_v1'), '사람 칩은 예전대로, 프로젝트 칩 색은 이 PC 에 기억');
+    try { W.localStorage.removeItem('gantt_proj_chip_v1'); } catch (e) {}
   } catch (e) { if (e.message !== 'skip') { out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); fail++; } }
   if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; W.dailyScanMyProjects = saved.scan; }
   if (W.tabData) W.tabData.jiraLinksByUnit = saved.tab;

@@ -152,7 +152,7 @@
     /** 현황 상자 + 삭제 단추. 열린 프로젝트 행이 아니면(rows 비어 있음) 현황은 글자로만·삭제는 없다. */
     // 📦 [2026-12-02 사용자 요청 "첨부와 같이 배치하면 공간 활용도가 높을 것"] pn=[프로젝트, 업무명] 를 주면 핀·현황·🗑 옆에 업무 묶음 아이콘(js/88 wbBtnHtml)을 같이 둔다 —
     //    업무 칸 오른쪽 끝에 이름표가 붙어 업무 이름 자리를 잡아먹던 것을 이 칸으로 옮겼다. 열린 프로젝트가 아니어도 묶기는 되니 닫힌 줄에도 붙는다.
-    function opsHtml(rows, fallbackStatus, closedWhy, pn) {
+    function opsHtml(rows, fallbackStatus, closedWhy, pn, opts) {
         rows = rows || [];
         var wb = (pn && window.wbBtnHtml) ? window.wbBtnHtml(pn[0], pn[1]) : '';
         if (!rows.length) {
@@ -173,14 +173,15 @@
             (pinAll ? ' background:#fff5f5; border-color:#f5a3a3; color:#e03131;' : pinOn ? ' color:#f08c8c;' : '') + '"><i class="ti ti-pin" aria-hidden="true"></i></button>';
         // 📐 [2026-12-02 사용자 요청 "결정·요청 칩 아래로 핀셋·묶기·휴지통을 2행으로"] 1행 = 현황 칩, 2행 = 핀셋 · 묶기 · 휴지통(원문 단추는 원래 자리 그대로)
         return '<span style="display:inline-flex; flex-direction:column; align-items:center; gap:3px; white-space:nowrap;">' + sel +
-            '<span style="display:inline-flex; gap:3px; align-items:center;">' + pin + wb + del + '</span></span>';
+            // 📐 [2026-12-17 사용자 요청 "현황·삭제 아이콘은 2열 배치"] opts.cols2 = 아이콘을 두 칸씩(핀셋·묶기 / 휴지통) — 칸 폭을 줄여 내용에 준다
+            (opts && opts.cols2 ? '<span style="display:inline-grid; grid-template-columns:repeat(2, auto); gap:3px; justify-items:center;">' : '<span style="display:inline-flex; gap:3px; align-items:center;">') + pin + wb + del + '</span></span>';
     }
     /** 📁 [2026-11-30 사용자 요청 "프로젝트 폴더 아이콘 위치 통일"] 프로젝트 칸 한 벌 — 열린 프로젝트면 📂 를 **이름 앞 같은 줄**에(이름이 길어 줄이 넘어가도 아이콘은 왼쪽에 남는다).
      *  쓰는 곳: 일일보고 후보·쓰기·열람·하루/월 표(js/59) · 프로젝트 리뷰 근거 사실 표(js/62). moreHtml = '외 N' 같은 꼬리(이미 이스케이프된 HTML). */
     function projHtml(name, isOpen, tip, moreHtml) {
         return '<span style="display:inline-flex; align-items:flex-start; gap:3px; font-size:11.5px;">' +
             (isOpen ? '<span title="' + esc(tip || T('지금 열린 프로젝트', 'Open project')) + '" style="flex:0 0 auto;">📂</span>' : '') +
-            '<span style="min-width:0;">' + esc(name) + (moreHtml || '') + '</span></span>';
+            '<span style="min-width:0; overflow-wrap:anywhere;">' + esc(name) + (moreHtml || '') + '</span></span>';
     }
     function uniqStatuses(rows) {
         var o = {}; rows.forEach(function (ri) { o[rowStatus(ri)] = 1; });

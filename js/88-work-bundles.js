@@ -2182,7 +2182,19 @@
     var CHIP_COLORS = [['#e7f5ff', '#1864ab', '#a5d8ff'], ['#ebfbee', '#2b8a3e', '#b2f2bb'], ['#fff4e6', '#d9480f', '#ffd8a8'], ['#f3f0ff', '#5f3dc4', '#d0bfff'],
                        ['#fff0f6', '#a61e4d', '#fcc2d7'], ['#e3fafc', '#0b7285', '#99e9f2'], ['#fff9db', '#a86b00', '#ffe066'], ['#f8f0fc', '#862e9c', '#eebefa'],
                        ['#f4fce3', '#5c940d', '#d8f5a2'], ['#edf2ff', '#364fc7', '#bac8ff'], ['#e6fcf5', '#087f5b', '#96f2d7'], ['#f1f3f5', '#495057', '#ced4da']];
-    function chipColor(name) { var h = 2166136261, t = String(name || ''); for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return CHIP_COLORS[h % CHIP_COLORS.length]; }
+    // 🎨 [2026-12-17 사용자 요청 "프로젝트 마다 칩 색상 구분"] 프로젝트 칩(`proj:이름`)은 이름 해시가 아니라 **처음 본 순서대로 서로 다른 색**을 준다 —
+    //    해시였을 땐 세 프로젝트가 모두 초록·청록 계열로 걸려 한눈에 안 갈렸다(12색에 3개가 1/144 도 아니게 비슷한 색에 몰림). 순서는 파랑·주황·보라·분홍처럼 **이웃 색이 멀게** 늘어놓았다.
+    //    이 PC 에 기억(`gantt_proj_chip_v1`)해 새로고침해도 같은 프로젝트는 같은 색 — 상황판·이슈 카드가 같은 함수(`_wbChipColor`)라 어디서나 같다.
+    var PROJ_CHIP_ORDER = [0, 2, 3, 4, 1, 6, 5, 7, 9, 8, 10, 11], PROJ_CHIP_KEY = 'gantt_proj_chip_v1', _projReg = null;
+    function projChipColor(name) {
+        if (!_projReg) { try { _projReg = JSON.parse(localStorage.getItem(PROJ_CHIP_KEY) || '{}') || {}; } catch (e) { _projReg = {}; } }
+        if (!Object.prototype.hasOwnProperty.call(_projReg, name)) {
+            _projReg[name] = Object.keys(_projReg).length;
+            try { localStorage.setItem(PROJ_CHIP_KEY, JSON.stringify(_projReg)); } catch (e) { /* 용량 문제는 무시 */ }
+        }
+        return CHIP_COLORS[PROJ_CHIP_ORDER[_projReg[name] % PROJ_CHIP_ORDER.length]];
+    }
+    function chipColor(name) { var h = 2166136261, t = String(name || ''); if (t.indexOf('proj:') === 0) return projChipColor(t.slice(5)); for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return CHIP_COLORS[h % CHIP_COLORS.length]; }
     function chipHtml(text, tip, kind, onclick) {
         var c = chipColor(kind + ':' + text);
         return '<span data-wb-chip="' + kind + '" title="' + esc(tip) + '"' + (onclick ? ' onclick="event.stopPropagation(); ' + onclick + '"' : '') +

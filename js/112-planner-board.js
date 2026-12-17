@@ -684,7 +684,7 @@
     function more(n) { return n > 0 ? '<div class="pb-more">' + esc(T('외 ' + n + '건', '+' + n + ' more')) + '</div>' : ''; }
     function chip(name) {
         var c = window._wbChipColor ? window._wbChipColor('proj:' + name) : null;
-        return '<span class="pb-proj" title="' + esc(name) + '"' + (c ? ' style="color:' + c[1] + '; border-color:' + c[1] + ';"' : '') + '>' + esc(name) + '</span>';
+        return '<span class="pb-proj" title="' + esc(name) + '"' + (c ? ' style="color:' + c[1] + '; border-color:' + c[2] + '; background:' + c[0] + ';"' : '') + '>' + esc(name) + '</span>';
     }
     var _rows = [], _notes = [], _links = [];   // 누를 수 있는 업무 줄·노트 줄·이슈 카드와 JIRA 줄
     /** 이슈 카드·JIRA 줄을 누르면 하는 일 — 그 자리에서 제 창을 오른쪽 여백에.
@@ -704,7 +704,7 @@
             var arr = by[p], key = cardId + '|' + p, folded = !!_fold[key];
             var c = window._wbChipColor ? window._wbChipColor('proj:' + p) : null;
             h += '<button type="button" class="pb-grp' + (folded ? ' folded' : '') + '" data-pb-fold="' + esc(key) + '" onclick="window._pboardFold(this)" title="' + esc(p) + '"'
-                + (c ? ' style="color:' + c[1] + '; border-color:' + c[1] + ';"' : '') + '><span class="pb-grp-a">' + (folded ? '▸' : '▾') + '</span>'
+                + (c ? ' style="color:' + c[1] + '; border-color:' + c[2] + '; background:' + c[0] + ';"' : '') + '><span class="pb-grp-a">' + (folded ? '▸' : '▾') + '</span>'
                 + '<span class="pb-grp-n">' + esc(p) + '</span><b>' + arr.length + '</b></button>';
             if (folded) return;
             var take = arr.slice(0, Math.max(0, left)); left -= take.length;
