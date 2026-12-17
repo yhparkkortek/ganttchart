@@ -76,6 +76,7 @@
         if (val) items[key] = Object.assign({}, val, { by: window._appUserKey || window._nasAccount || '', at: new Date().toISOString() }); else delete items[key];
         await window.nasAppFile.put(D.store, { v: 1, savedAt: new Date().toISOString(), items: items });
         _fix = items; _fixAt = Date.now();
+        if (val && val.m3d && val.m3d.from && !(before && before.m3d)) before = Object.assign({}, before || {}, { novary: 1 });   // 🧬 자동으로 만든 것을 되돌리면 다시 만들지 않는다(js/134)
         var ch = { key: key, a: before, b: copy(items[key]) }, top = H.list[H.i - 1];
         if (group && top && H.i === H.list.length && top.g === group) top.ch.push(ch);
         else { H.list = H.list.slice(0, H.i); H.list.push({ g: group || null, ch: [ch] }); if (H.list.length > 60) H.list.shift(); H.i = H.list.length; }

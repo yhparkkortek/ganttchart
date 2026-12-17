@@ -160,11 +160,13 @@
                     var N = norm(nm.replace(/\.[^.]+$/, '')), hit = rows.filter(function (r) { var it = window._pcbApvItem(r.p.code, r.p.desc, null), pn = norm(it.pn); return N.indexOf(r.p.code) >= 0 || (pn.length >= 5 && (N.indexOf(pn) >= 0 || (N.length >= 6 && pn.indexOf(N) === 0))); });
                     if (ctx.only) hit = rows.filter(function (r) { return r.key === ctx.only; });   // 그 줄·그 부품 위에 놓았다
                     if (!hit.length && sought && files.length === 1) hit = rows.filter(function (r) { return r.key === sought; });
-                    if (hit.length === 1) list.push({ row: hit[0], part: parts[hit[0].refs[0]], u8: f.u8, orig: nm }); else res.none.push(nm + (hit.length ? _t(' — 맞는 자재가 여럿', ' — several matches') : ''));
+                    var fam = window._pcbFamilyFile && !/\.ig/i.test(nm) ? rows.filter(function (r) { return (!ctx.only || r.key === ctx.only) && hit.indexOf(r) < 0 && window._pcbFamilyFile(nm, window._pcbVarySpec(r)); }) : []; if (ctx.only && fam.length) hit = [];
+                    fam.forEach(function (r) { list.push({ row: r, part: parts[r.refs[0]], u8: f.u8, orig: nm, fam: window._pcbFamilyFile(nm, window._pcbVarySpec(r)) }); });   // 🧬 같은 계열의 다른 핀 수 — 이 파일에서 만든다(js/134)
+                    if (hit.length === 1) list.push({ row: hit[0], part: parts[hit[0].refs[0]], u8: f.u8, orig: nm }); else if (!fam.length) res.none.push(nm + (hit.length ? _t(' — 맞는 자재가 여럿', ' — several matches') : ''));
                 }
             }
-            var seen = {}; list = list.filter(function (x) { var k = x.row.key; if (seen[k]) return false; seen[k] = 1; return true; });
-            var old = list.filter(function (x) { return x.row.p.fix && x.row.p.fix.m3d && x.row.key !== ctx.only; }), fresh = list.filter(function (x) { return old.indexOf(x) < 0; }), name = function (x) { var it = window._pcbApvItem(x.row.p.code, x.row.p.desc, null); return x.row.key + ' ' + (it.pn || x.row.p.desc).slice(0, 26) + ' (' + x.row.refs.slice(0, 3).join(' ') + (x.row.refs.length > 3 ? '…' : '') + ')'; };
+            list.sort(function (x, y) { return (x.fam ? 1 : 0) - (y.fam ? 1 : 0); }); var kept = {}, seen = {}; list = list.filter(function (x) { var k = x.row.key; if (seen[k]) return false; seen[k] = 1; return true; });
+            var old = list.filter(function (x) { return x.row.p.fix && x.row.p.fix.m3d && (x.fam || !x.row.p.fix.m3d.from) && x.row.key !== ctx.only; }), fresh = list.filter(function (x) { return old.indexOf(x) < 0; }), name = function (x) { var it = window._pcbApvItem(x.row.p.code, x.row.p.desc, null); return x.row.key + ' ' + (it.pn || x.row.p.desc).slice(0, 26) + ' (' + x.row.refs.slice(0, 3).join(' ') + (x.row.refs.length > 3 ? '…' : '') + ')' + (x.fam ? _t(' ← ' + x.fam + '핀 파일에서 만듦', ' ← from ' + x.fam + '-pin file') : ''); };
             if (!list.length) { ctx.toast('⚠️ ' + (res.bad[0] || (res.none.length ? _t('파일 이름에서 이 보드의 품번을 찾지 못했습니다: ', 'No match: ') + res.none[0] : _t('가져올 부품이 없습니다', 'Nothing to import'))), 'warning', 8000); return res; }
             if (fresh.length && !window.confirm(_t('부품 3D ' + fresh.length + '종을 등록합니다.\n\n' + fresh.slice(0, 18).map(name).join('\n') + (ctx.only && fresh[0].row.p.fix && fresh[0].row.p.fix.m3d ? '\n(지금 등록된 3D 를 이 파일로 바꿉니다)' : '') + (fresh.length > 18 ? '\n…' : '') + (old.length ? '\n\n이미 등록된 ' + old.length + '종은 그대로 둡니다.' : '') + '\n\n같은 자재를 쓰는 다른 보드·다른 팀원에게도 적용됩니다.', 'Register 3D models of ' + fresh.length + ' parts for the whole team?'))) return null;
             old.forEach(function (x) { res.skip.push(x.row.key); });
@@ -174,11 +176,17 @@
                     var b = x.u8 ? x.u8.slice() : new TextEncoder().encode(window._pcbAsmCut(x.asm, x.occ.child)), md = await window._bp3dParse(b.slice().buffer, /\.ig/i.test(x.orig));
                     if (!md.meshes || !md.meshes.some(function (z) { return z.idx && z.idx.length; })) throw new Error(_t('3D 형상 없음', 'no solid'));
                     var bb = window._pcbM3dBox(md), ps = x.occ ? window._pcbAsmPose(x.occ, x.part, x.al, bb) : window._pcbM3dAuto ? window._pcbM3dAuto(m, x.row, md) : null;
+                    var from = null, sp = x.u8 && window._pcbVarySpec ? window._pcbVarySpec(x.row) : null;
+                    if (sp && ctx.only && !x.fam && !/\.ig/i.test(x.orig)) x.vn = window._pcbVaryCount(x.row, md, x.orig); if (x.fam || x.vn) {   // 🧬 핀 수가 다른 대표 파일 — 이 줄의 핀 수로
+                        var hv = window._pcbVaryFor(m, x.row, md, x.fam || x.vn); if (!hv && x.fam) throw new Error(_t(x.fam + '핀 파일에서 ' + sp.pins + '핀을 만들지 못함', 'could not generate ' + sp.pins + ' pins'));
+                        if (hv) { var ck = x.orig + x.u8.length; from = kept[ck] || (kept[ck] = await window._pcbVaryKeep(x.orig, x.u8.slice().buffer, hv.from)); md = hv.model; b = new Uint8Array(hv.buf); ps = hv.pose; x.orig = window._pcbVaryTitle(x.orig, sp.pins); }
+                    }
                     if (!x.occ && (!ps || !ps.sure)) res.look.push(x.row.key);
-                    await window._pcbM3dSave(x.row, x.part, { model: md, buf: b.buffer, orig: x.orig, pose: ps, group: res });
+                    await window._pcbM3dSave(x.row, x.part, { model: md, buf: b.buffer, orig: x.orig, pose: ps, group: res, from: from });
                     res.ok.push(x.row.key);
                 } catch (e2) { res.bad.push(x.row.key + ' — ' + String((e2 && e2.message) || e2).slice(0, 80)); }
             }
+            if (res.ok.length && window._pcbVaryFill) { ctx.status(_t('핀 수가 다른 커넥터를 만드는 중…', 'Generating other pin counts…')); var vf = await window._pcbVaryFill(m, res); vf.done.forEach(function (d) { res.ok.push(d[0]); }); }
             if (res.ok.length) ctx.redo();
             ctx.toast((res.ok.length ? '✅ ' : '⚠️ ') + _t('부품 3D ' + res.ok.length + '종 등록', res.ok.length + ' models saved') + (res.look.length ? _t(' · 방향을 확인해 주세요: ', ' · check the direction: ') + res.look.slice(0, 4).join(' ') + _t(' (그 줄의 [3D 등록됨])', '') : '') + (res.skip.length ? _t(' · 이미 있음 ', ' · existing ') + res.skip.length : '') + (res.none.length ? _t(' · 못 맞춘 파일 ', ' · unmatched ') + res.none.length : '') + (res.bad.length ? _t(' · 실패 ', ' · failed ') + res.bad.length + ' (' + res.bad[0] + ')' : ''), res.ok.length ? 'success' : 'warning', 9000);
             return res;

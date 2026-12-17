@@ -1713,7 +1713,7 @@
         buildParts();
         if (window._pcbM3dLoad) {   // 등록한 3D 는 받는 대로 바꿔 세운다(판·상자를 먼저 보여 준다)
             var seenK = {}, prs = []; meshes.forEach(function (m) { var d = m.userData.dim; if (d.fix && d.fix.m3d && !seenK[d.key]) { seenK[d.key] = 1; prs.push([d.key, d.fix]); } });
-            if (prs.length) window._pcbM3dLoad(prs).then(function (n) { if (n && !gone && api) api.redo(); return !gone && api && window._pcbM3dRefit ? window._pcbM3dRefit(api) : null; }).then(function (r) {   // 💡 옛 방식으로 등록한 부품을 새 방식으로
+            if (prs.length || window._pcbVaryFill) window._pcbM3dLoad(prs).then(function (n) { if (n && !gone && api) api.redo(); return !gone && api && window._pcbM3dRefit ? window._pcbM3dRefit(api) : null; }).then(function (r) {   // 💡 옛 방식으로 등록한 부품을 새 방식으로
                 if (!r || !r.done.length || gone || !api) return; api.redo(); if (window.showToast) window.showToast('🧭 ' + _t('이미 등록한 부품 ' + r.done.length + '종의 방향을 새 방식으로 맞췄습니다 — ' + r.done.join(', ') + ' · 되돌리기 Ctrl+Z', 'Re-aligned ' + r.done.length + ' registered part(s): ' + r.done.join(', ') + ' (Ctrl+Z to undo)'), 'success', 8000);
             }).catch(function (e) { if (window._issueLog) { try { window._issueLog({ kind: 'pcb-m3d', msg: 'refit ' + ((e && e.message) || e) }); } catch (e2) { /* 무시 */ } } });
         }

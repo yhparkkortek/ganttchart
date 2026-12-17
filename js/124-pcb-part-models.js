@@ -12,6 +12,7 @@
     var r2 = function (v) { return Math.round(v * 100) / 100; };
     var fileUrl = function (n) { return BACKEND + '/doc/get?folder=' + encodeURIComponent(P.folder) + '&name=' + encodeURIComponent(n); };
 
+    window._pcbM3dUrl = fileUrl;
     // ── 방향: q = [x,y,z] 90° 몇 번(X → Y → Z 차례) → 3×3 ──
     var mul = function (a, b) { return a.map(function (r) { return [0, 1, 2].map(function (j) { return r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]; }); }); };
     var rotQ = window._pcbM3dRot = function (q) {
@@ -44,12 +45,12 @@
 
     /** 🎨 한 덩어리 안에서 면마다 색이 다른 모형(다이오드 띠·전해 콘덴서 검은 표시)을 색마다 나눈다 — 안 나누면 한 색으로 보이고 극 표시도 못 읽는다 */
     window._pcbFaceSplit = function (d) {
-        var out = []; d.meshes.forEach(function (m) {
-            if (!m.faces) { out.push(m); return; } var by = {}; m.faces.forEach(function (f) { var k = String(f[2]); (by[k] = by[k] || { c: f[2], f: [] }).f.push(f); });
+        var out = []; d.meshes.forEach(function (m, sid) {
+            m.sid = sid; if (!m.faces) { out.push(m); return; } var by = {}; m.faces.forEach(function (f) { var k = String(f[2]); (by[k] = by[k] || { c: f[2], f: [] }).f.push(f); });
             Object.keys(by).forEach(function (k) {
                 var at = {}, n = 0, idx = [], src = []; by[k].f.forEach(function (f) { for (var i = f[0] * 3; i < f[1] * 3 + 3; i++) { var v = m.idx[i]; if (at[v] === undefined) { at[v] = n++; src.push(v); } idx.push(at[v]); } });
                 var pick = function (a) { if (!a) return null; var o = new Float32Array(n * 3); src.forEach(function (v, i) { o[i * 3] = a[v * 3]; o[i * 3 + 1] = a[v * 3 + 1]; o[i * 3 + 2] = a[v * 3 + 2]; }); return o; };
-                out.push({ name: m.name, color: by[k].c, pos: pick(m.pos), nrm: pick(m.nrm), idx: Uint32Array.from(idx) });
+                out.push({ sid: sid, name: m.name, color: by[k].c, pos: pick(m.pos), nrm: pick(m.nrm), idx: Uint32Array.from(idx) });
             });
         });
         d.meshes = out; return d;
@@ -177,7 +178,7 @@
             var u = await window._dsPut(P.folder, new File([st.buf], f, { type: 'application/octet-stream' }), true); if (u && u.ok === false) throw new Error(u.error || 'NAS');
             try { await window._dsPut(P.folder, new File([await window._bp3dCodec.encode(st.model, size)], f + '.mesh.gz', { type: 'application/gzip' }), true); } catch (e3) { /* 저장본이 없으면 원본에서 다시 읽는다 */ }
         } else at = st.m3d.at;
-        var sz = fitOf(bboxOf(st.model), st.m3d.q).size, v = { l: r2(sz[0]), w: r2(sz[1]), h: r2(sz[2] + (st.m3d.off || [0, 0, 0])[2]), src: 'm3d', name: String(name || '').slice(0, 80), m3d: { file: f, orig: st.orig, size: size, at: at, q: st.m3d.q, off: st.m3d.off, fit: 1 } };   // fit = 지금 방식으로 맞췄거나 사람이 본 것 — 없는 것(옛 등록)만 _pcbM3dRefit 이 다시 맞춘다
+        var sz = fitOf(bboxOf(st.model), st.m3d.q).size, v = { l: r2(sz[0]), w: r2(sz[1]), h: r2(sz[2] + (st.m3d.off || [0, 0, 0])[2]), src: 'm3d', name: String(name || '').slice(0, 80), m3d: { file: f, orig: st.orig, size: size, at: at, q: st.m3d.q, off: st.m3d.off, fit: 1 } }; if (st.m3d.from) v.m3d.from = st.m3d.from;   // fit = 지금 방식으로 맞췄거나 사람이 본 것 — 없는 것(옛 등록)만 _pcbM3dRefit 이 다시 맞춘다
         if (fx) { if (fx.m3d) v.prev = fx.prev || null; else v.prev = fx; ['doc', 'img', 'model'].forEach(function (k) { if (fx[k]) v[k] = fx[k]; }); }
         if (await window._pcbDimsSave(key, v, true, st.group, st.refit) === false) return null; models[key] = { at: at, model: st.model };
         return v;
@@ -186,7 +187,7 @@
         var want = p0.conn || p0.src !== 'est' ? [p0.sizeL, p0.sizeW, p0.h] : [p0.sizeL, p0.sizeW, 0];
         return { q: window._pcbM3dGuess(bboxOf(model), p0.dirLong === 'v' ? [p0.sizeW, p0.sizeL, want[2]] : want), off: (p0.off0 || [0, 0]).map(r2).concat([0]) };
     };
-    window._pcbM3dSave = function (row, part, o) { var ps = o.pose || guessPose(o.model, part); return saveModel(row.key, row.p.desc || row.p.name, row.p.fix, { m3d: { q: ps.q, off: ps.off }, model: o.model, buf: o.buf, orig: o.orig, group: o.group }); };
+    window._pcbM3dSave = function (row, part, o) { var ps = o.pose || guessPose(o.model, part); return saveModel(row.key, row.p.desc || row.p.name, row.p.fix, { m3d: { q: ps.q, off: ps.off, from: o.from }, model: o.model, buf: o.buf, orig: o.orig, group: o.group }); };
 
     /** 💡 이미 등록한 부품(LED·다이오드·콘덴서·커넥터·IC …)을 파일을 다시 올리지 않고 새 방식(극·깎인 모서리·뒤집어 달기, js/131)으로 맞춘다 (2026-12-17 사용자 요청)
      *  이 보드에서 확실할 때만 고친다. 극이 없는 부품은 지금 자세도 핀에 (거의) 똑같이 맞으면 1번 핀 표시가 다른 쪽을 가리킬 때만 — 사람이 [다른 방향] 으로 고른 것일 수 있다. 건드리지 않는 것: 보드 조립 파일에서 떼어 온 것(설계자가 놓은 자리 — 이름에 ' ▸ '), 사람이 손으로 밀어 맞춘 것, 한 번 고쳤거나 되돌린 것(m3d.fit) */
@@ -267,6 +268,9 @@
                 var keep = buf.slice(0), model = await window._bp3dParse(buf, /\.ig/i.test(name)); busy = '';
                 if (!model.meshes || !model.meshes.some(function (x) { return x.idx && x.idx.length; })) throw new Error(_t('파일에 3D 형상이 없습니다', 'No solid in file'));
                 st = { model: model, buf: keep, orig: name, m3d: autoPose(model) };
+                // 🧬 핀 수가 다른 대표 파일이면 이 부품의 핀 수로 바꾼다(js/134)
+                var sp = window._pcbVarySpec && window._pcbVarySpec(row), vn = sp && !/\.ig/i.test(name) ? window._pcbVaryCount(row, model, name) : 0, hv = vn ? window._pcbVaryFor(m, row, model, vn) : null;
+                if (hv) { st = { model: hv.model, buf: hv.buf, orig: window._pcbVaryTitle(name, sp.pins), m3d: autoPose(hv.model) }; st.m3d.from = { file: '', n: hv.from }; st.fam = keep; auto = '🧬 ' + _t(hv.from + '핀 파일에서 ' + sp.pins + '핀 모형을 만들었습니다. ', 'Generated ' + sp.pins + ' pins from a ' + hv.from + '-pin file. ') + auto; }
                 show();
             } catch (e) { busy = ''; draw(); ctx.toast('⚠️ ' + ((e && e.message) || e), 'error', 7000); }
         };
@@ -286,21 +290,22 @@
                 if (hit) st.m3d.q = hit; show(); return;
             }
             if (a === 'alt' && st) { var nx = alts[(altNow() + 1) % alts.length]; st.m3d.q = nx.q; st.m3d.off = nx.off.slice(); show(); return; }
-            if (a === 'auto' && st) { Object.assign(st.m3d, autoPose(st.model)); show(); return; }
+            if (a === 'auto' && st) { var fr = st.m3d.from; Object.assign(st.m3d, autoPose(st.model)); if (fr) st.m3d.from = fr; show(); return; }
             if (a === 'undo' || a === 'redo' || a === 'first') { go(a === 'undo' ? hi - 1 : a === 'redo' ? hi + 1 : 0); return; }
             if (a === 'back') { done(); return; }
             if (a === 'pick') { el.querySelector('[data-m3file]').click(); return; }
             if (a === 'web') { window.open(P.find + encodeURIComponent('"' + pn + '" STEP 3D model'), '_blank', 'noopener'); return; }
             if (a === 'del') {
                 if (!confirm(_t(key + ' 의 3D 등록을 풉니다(다른 보드에서도 상자·규격 모양으로 돌아갑니다). NAS 의 파일은 남습니다.', 'Remove the 3D model of ' + key + '?'))) return;
-                try { await window._pcbDimsSave(key, fx.prev || null, true); ctx.toast(_t('3D 등록을 풀었습니다', 'Removed'), 'success'); done(); } catch (e2) { ctx.toast('⚠️ ' + ((e2 && e2.message) || e2), 'error'); }
+                try { await window._pcbDimsSave(key, fx.m3d.from ? Object.assign({}, fx.prev || {}, { novary: 1 }) : fx.prev || null, true); ctx.toast(_t('3D 등록을 풀었습니다', 'Removed'), 'success'); done(); } catch (e2) { ctx.toast('⚠️ ' + ((e2 && e2.message) || e2), 'error'); }
                 return;
             }
             if (a === 'save' && st) {
                 busy = _t('저장하는 중…', 'Saving…'); draw();
                 try {
+                    if (st.m3d.from && st.fam) st.m3d.from = await window._pcbVaryKeep(st.orig, st.fam, st.m3d.from.n);   // 대표 원본도 남긴다 — 다른 핀 수는 여기서
                     await saveModel(key, p0.desc || p0.name, fx, st);
-                    ctx.toast('✅ ' + key + ' ' + _t('3D 를 등록했습니다 — 같은 자재는 다른 보드에도 적용됩니다', '3D model saved'), 'success'); busy = ''; done();
+                    ctx.toast('✅ ' + key + ' ' + _t('3D 를 등록했습니다 — 같은 자재는 다른 보드에도 적용됩니다', '3D model saved'), 'success'); busy = ''; done(); if (window._pcbVaryRun) window._pcbVaryRun(m);
                 } catch (e4) { busy = ''; draw(); ctx.toast('⚠️ ' + _t('저장하지 못했습니다: ', 'Save failed: ') + ((e4 && e4.message) || e4), 'error', 7000); }
             }
         };
