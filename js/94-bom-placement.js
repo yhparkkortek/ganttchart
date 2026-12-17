@@ -1926,6 +1926,7 @@
         bar.style.display = 'flex'; bar.style.background = '#e8f4fd'; bar.style.borderBottomColor = '#b6d4ef';
         var st = bomStore(), n = st && st.rows ? level1(st).length : 0;
         var from = PART.pl.bom ? _t('SAP 에서 받은 이 부품 BOM', 'BOM fetched from SAP') + (PART.pl.bom.fetchedAt ? ' (' + String(PART.pl.bom.fetchedAt).slice(0, 10) + ')' : '')
+            : PART.sub && PART.sub.own ? _t('주요부품에서 따로 받은 이 보드 BOM', 'This board\'s BOM from Parts') + (PART.sub.own.length > 9 ? ' (' + PART.sub.own.slice(0, 10) + ')' : '')
             : PART.sub ? _t('열린 프로젝트 BOM 안의 이 부품 아래 줄', 'Sub-BOM from the open project') : _t('BOM 없음', 'No BOM');
         bar.innerHTML = '<b style="flex-shrink:0;">' + (PART.mech ? '📐' : '🔌') + ' ' + _esc(_t('부품', 'Part')) + '</b><span style="flex-shrink:0;">' + _esc(PART.model) + '</span>'
             + '<span style="color:#555; overflow:hidden; text-overflow:ellipsis; min-width:0;" title="' + _esc(_t('왼쪽 목록 = 여기에 들어가는 부품(BOM 1레벨) — 고르고 도면을 눌러 핀을 찍습니다. 저장: NAS ', 'List = this board\'s BOM. Saved to NAS ') + PART.folder + partStore(PART.mech)) + '">· BOM: ' + _esc(from) + (n ? ' · ' + n + _t('종', ' items') : '') + '</span>'
@@ -1945,6 +1946,12 @@
             }
             return false;
         });
+        // 📍 설치지점 없는 레이아웃(/STD_MC)으로 받은 완제품 BOM 이면 부품 번호가 하나도 안 맞는다 → 주요부품 ▸ BOM 에서 이 보드만 따로 받은 것에 설치지점이 있으면 그것을(2026-12-17 실제 프로젝트)
+        var loc = function (st) { return !!st && st.rows.some(function (r) { return r.EBORT; }); };
+        if (!loc(out)) {
+            var el = (window.tabData && window.tabData.elecBomByType) || {}, own = Object.keys(el).map(function (k) { return el[k]; }).filter(function (st) { return st && st.rows && st.rows.length && String(st.material || '').trim() === code; });
+            own = own.filter(loc)[0] || (out ? null : own[0]); if (own) out = { rows: own.rows, material: code, hierarchyOk: own.hierarchyOk, sub: true, own: own.fetchedAt || '1' };
+        }
         return out;
     };
     var partSapBom = async function () {
@@ -2673,15 +2680,24 @@
     //    오른쪽을 다시 그려도 같은 상자를 옮겨 붙인다(다시 만들면 실물 그림을 또 굽는다).
     var _p3d = null;   // { k, box, mount, busy, err }
     window._bp3dState = function () { return _p3d; };   // 하네스용
+    // 🔎 BOM 에 설치지점이 없거나 BOM 이 없는 보드 — 도면 부품 이름에 든 품번으로 이 보드 BOM → 팀이 등록한 3D·치수 순서로 찾는다(하나로 정해질 때만)
+    var p3dByName = function (ref) {
+        var sh = activeSheet(), p = sh && sh.file && ((_pcbInfo[fkey(sh.file)] || {}).parts || {})[ref], mt = p && refMatch(sh); if (!p || !window._pcbCodeByName || (mt && mt.n >= 20 && !mt.low)) return null;
+        var nm = [p.decal, p.type, p.val, p.foot].filter(Boolean).join(' '), reg = window._pcbDimsNow();
+        return window._pcbCodeByName(nm, level1(bomStore()).map(function (it) { return { code: it.code, desc: [it.desc, it.desc2].filter(Boolean).join(' '), rows: it.rows }; }))
+            || window._pcbCodeByName(nm, Object.keys(reg).filter(function (k) { return /^\d{6}$/.test(k); }).map(function (k) { return { code: k, desc: reg[k].name, reg: 1 }; }));
+    };
+    var p3dBomSig = function () { var st = bomStore(); return st && st.rows ? [st.material || '', st.rows.length, st.rows.map(function (r) { return String(r.IDNRK || '') + (r.EBORT || ''); }).join('')].join('|') : ''; };
     var p3dBomOf = function (ref) {
-        var it = pcbCodeOfRef(ref); if (!it) return null;
+        var it = pcbCodeOfRef(ref) || p3dByName(ref); if (!it) return null; if (it.reg) return { code: it.code, desc: it.desc, grp: '' };
         return { code: it.code, desc: [it.desc, it.desc2].filter(Boolean).join(' '), grp: String(((it.rows || [])[0] || {}).WGBEZ60 || '') };
     };
     var p3dPaint = function () {
         var sh = activeSheet(), stg = document.getElementById('bp-stage'), cv = document.getElementById('bp-canvas');
         var on = is3dOn(sh);
         var k = on ? fkey(sh.file) : '';
-        if (_p3d && (!on || _p3d.k !== k)) { p3dViewSave(_p3d); try { if (_p3d.mount) _p3d.mount.dispose(); } catch (e) { /* 이미 떨어짐 */ } if (_p3d.box) _p3d.box.remove(); _p3d = null; }
+        var bsig = on ? p3dBomSig() : '';   // BOM 을 새로 받거나 다른 모델의 BOM 이면 다시 세운다(보던 시점은 그대로)
+        if (_p3d && (!on || _p3d.k !== k || _p3d.bsig !== bsig)) { p3dViewSave(_p3d); try { if (_p3d.mount) _p3d.mount.dispose(); } catch (e) { /* 이미 떨어짐 */ } if (_p3d.box) _p3d.box.remove(); _p3d = null; }
         if (!on || !stg) return;
         var info = _pcbInfo[k], G = _geo[k];
         if (!info || !G) return;   // 아직 읽는 중 — 다 읽으면 다시 그리며 3D 로
@@ -2709,7 +2725,7 @@
                 + '<span id="bp-3d-note" style="flex:1 1 120px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#aaa; margin-left:6px;"></span>'
                 + '<button data-bp-act="pcb-3d" style="' + BTN() + '">✕ ' + _esc(_t('도면 보기', 'Drawing view')) + '</button></div>'
                 + '<div style="flex:1; min-height:0; display:flex;"><div id="bp-3d-body" style="flex:1; min-width:0; min-height:0; position:relative; color:#bbb; font-size:12.5px; display:flex; align-items:center; justify-content:center;">' + _esc(_t('3D 를 만드는 중… (처음엔 three.js 를 받습니다)', 'Building 3D…')) + '</div><div id="bp-3d-dims" style="display:none; width:min(330px, 46%); flex-shrink:0; background:#fff; border-left:1px solid #dee2e6; flex-direction:column; overflow-y:auto; min-height:0;"></div></div>';
-            _p3d = { k: k, box: box, mount: null, parts: true, faces: true }; if (window._pcbDimsHistFor) window._pcbDimsHistFor(k);
+            _p3d = { k: k, bsig: bsig, box: box, mount: null, parts: true, faces: true }; if (window._pcbDimsHistFor) window._pcbDimsHistFor(k);
             var me = _p3d;
             if (info && G) {
                 window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, thick: window._pcbThickOf ? window._pcbThickOf(level1(bomStore())) : null, fixOf: function (ref) { return p3dFixOf(k, ref); }, onMeasure: p3dMeasNote, bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {

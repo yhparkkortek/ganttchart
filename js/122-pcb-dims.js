@@ -7,6 +7,8 @@
     'use strict';
     var D = window.PCB_DIMS = window.PCB_DIMS || {
         store: 'App_Config/PcbPartDims.json',
+        // 🔎 설치지점이 없는 BOM 에서 도면 부품 이름 ↔ 품번 잇기 — 품번으로 볼 최소 글자 수 · 품번이 아닌 말(포장 규격·정격 — 여러 부품이 같이 쓴다)
+        pnMin: 7, pnNot: '^(SOT|SOD|SOP|SOIC|SSOP|TSSOP|MSOP|HSOP|QSOP|DO\\d|DO-|DFN|QFN|LQFP|TQFP|QFP|BGA|SMD|SMT|TO\\d|TO-)|^[\\d./]+(V|A|MA|W|OHM|PF|NF|UF|UH|MHZ|MM)$',
         holeMin: 2.0,      // 이 지름(mm) 이상인 구멍만 판에 뚫는다(나사·가이드) — 비아·부품 다리 구멍은 뺀다
         src: {
             fix: { ko: '확정', en: 'Confirmed', c: '#2b8a3e', rgb: [0.35, 0.62, 0.38] }, bom: { ko: 'BOM 치수', en: 'BOM size', c: '#1971c2', rgb: [0.36, 0.5, 0.68] },
@@ -57,6 +59,15 @@
     // 부품의 확정값 열쇠 — 자재코드가 있으면 코드, 없으면 부품 이름(도면의 값)
     window._pcbDimKey = function (part, bom) { return bom && bom.code ? String(bom.code) : String(part.val || part.foot || '').trim().toUpperCase().slice(0, 60); };
     var _fix = null, _fixAt = 0;
+    window._pcbDimsNow = function () { return _fix || {}; };   // 지금 들고 있는 팀 공용 값(기다리지 않음)
+    // 🔎 도면 부품 이름에 품번이 들어 있는 자재 하나(둘 이상이면 null — 추측 안 함). list = [{ code, desc }] (2026-12-17 사용자 지적 "등록한 3D 를 다른 보드에서 못 가져온다")
+    window._pcbCodeByName = function (name, list) {
+        var flat = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }, nm = flat(name), no = new RegExp(D.pnNot, 'i'), hit = {}; if (nm.length < D.pnMin) return null;
+        (list || []).forEach(function (it) {
+            String(it.desc || '').replace(/=\s*/g, '').split(/[,>\s]+/).forEach(function (t) { var f = flat(t); if (f.length >= D.pnMin && /\d/.test(f) && /[A-Z]/.test(f) && !no.test(t) && nm.indexOf(f) >= 0) hit[it.code] = it; });
+        });
+        var k = Object.keys(hit); return k.length === 1 ? hit[k[0]] : null;
+    };
     window._pcbDimsLoad = async function (force) {
         if (_fix && !force && Date.now() - _fixAt < 60000) return _fix;
         if (!window.nasAppFile) return (_fix = _fix || {});
@@ -76,7 +87,6 @@
         if (val) items[key] = Object.assign({}, val, { by: window._appUserKey || window._nasAccount || '', at: new Date().toISOString() }); else delete items[key];
         await window.nasAppFile.put(D.store, { v: 1, savedAt: new Date().toISOString(), items: items });
         _fix = items; _fixAt = Date.now();
-        if (val && val.m3d && val.m3d.from && !(before && before.m3d)) before = Object.assign({}, before || {}, { novary: 1 });   // 🧬 자동으로 만든 것을 되돌리면 다시 만들지 않는다(js/134)
         var ch = { key: key, a: before, b: copy(items[key]) }, top = H.list[H.i - 1];
         if (group && top && H.i === H.list.length && top.g === group) top.ch.push(ch);
         else { H.list = H.list.slice(0, H.i); H.list.push({ g: group || null, ch: [ch] }); if (H.list.length > 60) H.list.shift(); H.i = H.list.length; }
