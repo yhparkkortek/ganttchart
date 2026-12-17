@@ -4877,6 +4877,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (/^자재 \d{6} (대체|승인원|이슈|단가|제조사|모델|사용처)/.test(q)) return '_qaPartAsk';
             if (/(?<!\d)\d{6}(?!\d)/.test(q) && q.length < 36 && !/#G|메일|[A-Z]{4,6}-\d/.test(q) && (/대체할|대체품|대체재/.test(q) || (/승인원/.test(q) && /언제|올라왔|올렸/.test(q)) || (/\d\s*(개|대|EA)/i.test(q) && /사면|얼마/.test(q) && !/BOM|견적/.test(q)))) return '_qaPartAsk';
             if (namesIn(q).length && !projIn(q) && q.length < 40 && !/써\s*줘|초안|보내\s*줘|#G/.test(q)) { if (/연락처|전화\s*번호|(메일|이메일)\s*주소/.test(q) && !/에게|한테|업체|고객/.test(q)) return '_qaPersonCard'; if (namesIn(q).length === 1 && /(맡은|담당하는|담당|하는|무슨)\s*프로젝트/.test(q) && !/비교|이슈|일정|지연|마감|주로|몇\s*개/.test(q)) return '_qaPersonProj'; if (namesIn(q).length === 1 && /(마지막|제일\s*최근|가장\s*최근).{0,10}메일|메일.{0,10}마지막/.test(q)) return '_qaPersonMail'; if (namesIn(q).length === 1 && /담당\s*이슈/.test(q) && /남은|뭐/.test(q)) return '_qaPersonIssues'; }
+            if (/^\s*보고할\s*거리/.test(q) && !projIn(q) && !namesIn(q).length) return '_qaReportPrep';
             if (/ECO\d{4}[A-Z]{2}\d{2}/i.test(q) && /(내용|뭐|무슨|어떤|알려|설명|요약)/.test(q) && !/어디까지|결재|#G|써\s*줘|초안/.test(q)) return '_qaEcoNo';
             if (/JIRA|지라/i.test(q) && /(해결|조치|처리|고쳤|고쳐)/.test(q) && /어떻게|뭐로|방법/.test(q) && !/[A-Z]{3,}-\d|#G|몇|평균|써\s*줘|초안/.test(q)) return '_qaJiraHow';
             if (/JIRA|지라/i.test(q) && /(우리|우리\s*팀)\S*\s*.{0,6}(답|대응|회신|댓글)/.test(q) && /(해야|할|안\s*한|차례|남은)/.test(q) && !/[A-Z]{3,}-\d|#G|써\s*줘|초안|몇/.test(q)) return '_qaJiraWait';
