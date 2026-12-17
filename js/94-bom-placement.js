@@ -2702,6 +2702,13 @@
         return window._pcbCodeByName(nm, level1(bomStore()).map(function (it) { return { code: it.code, desc: [it.desc, it.desc2].filter(Boolean).join(' '), rows: it.rows }; }))
             || window._pcbCodeByName(nm, Object.keys(reg).filter(function (k) { return /^\d{6}$/.test(k); }).map(function (k) { return { code: k, desc: reg[k].name, reg: 1 }; }));
     };
+    // 📐 판 총 두께 — 사람이 고른 값(sheet.thick, 이 보드에 저장) → BOM → 도면 글자 → 1.6 (2026-12-17 사용자 요청)
+    var p3dThick = function () {
+        var sh = activeSheet(), G = sh && sh.file && _geo[fkey(sh.file)], st = bomStore(), bom = window._pcbThickOf && st ? window._pcbThickOf(level1(st)) : null;
+        var dwg = G && window._pcbThickOfTexts ? (G.thDwg !== undefined ? G.thDwg : (G.thDwg = window._pcbThickOfTexts(G.texts))) : null, user = +(sh && sh.thick) || null, auto = bom || dwg || (window.PCB_3D || {}).thick || 1.6;
+        return { user: user, auto: auto, src: bom ? 'bom' : dwg ? 'dwg' : 'def', bom: bom, dwg: dwg, th: user || auto,
+            set: function (v) { var s2 = sheetById(dataW(), sh.id); if (!s2) return; if (v) s2.thick = v; else delete s2.thick; _dirty(); renderRight(); } };
+    };
     var p3dBomSig = function () { var st = bomStore(); return st && st.rows ? [st.material || '', st.rows.length, st.rows.map(function (r) { return String(r.IDNRK || '') + (r.EBORT || ''); }).join('')].join('|') : ''; };
     var p3dBomOf = function (ref) {
         var it = pcbCodeOfRef(ref) || p3dByName(ref); if (!it) return null; if (it.reg) return { code: it.code, desc: it.desc, grp: '' };
@@ -2711,7 +2718,7 @@
         var sh = activeSheet(), stg = document.getElementById('bp-stage'), cv = document.getElementById('bp-canvas');
         var on = is3dOn(sh);
         var k = on ? fkey(sh.file) : '';
-        var bsig = on ? p3dBomSig() : '';   // BOM 을 새로 받거나 다른 모델의 BOM 이면 다시 세운다(보던 시점은 그대로)
+        var bsig = on ? p3dBomSig() + '|' + p3dThick().th : '';   // BOM 을 새로 받거나 다른 모델의 BOM 이면 다시 세운다(보던 시점은 그대로)
         if (_p3d && (!on || _p3d.k !== k || _p3d.bsig !== bsig)) { p3dViewSave(_p3d); try { if (_p3d.mount) _p3d.mount.dispose(); } catch (e) { /* 이미 떨어짐 */ } if (_p3d.box) _p3d.box.remove(); _p3d = null; }
         if (!on || !stg) return;
         var info = _pcbInfo[k], G = _geo[k];
@@ -2743,7 +2750,7 @@
             _p3d = { k: k, bsig: bsig, box: box, mount: null, parts: true, faces: true }; if (window._pcbDimsHistFor) window._pcbDimsHistFor(k);
             var me = _p3d;
             if (info && G) {
-                window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, thick: window._pcbThickOf ? window._pcbThickOf(level1(bomStore())) : null, fixOf: function (ref) { return p3dFixOf(k, ref); }, onMeasure: p3dMeasNote, bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {
+                window._pcb3dMount(box.querySelector('#bp-3d-body'), { res: { svg: G.svg, geo: G.g, layers: G.layers, pcb: info }, bomOf: p3dBomOf, thick: p3dThick().th, thickSrc: p3dThick().user ? 'user' : p3dThick().src, fixOf: function (ref) { return p3dFixOf(k, ref); }, onMeasure: p3dMeasNote, bomKnown: (function (mt) { return !!mt && mt.n >= 20 && !mt.low; })(refMatch(sh)), onPick: function (ref) {
                     var s2 = activeSheet(); if (!s2) return;
                     _p3dBk++; pcbSel = { sid: s2.id, net: '', ref: ref, pin: '', refs: [ref] };
                     var it = pcbCodeOfRef(ref); if (it) flashListItem(it.code);
@@ -2826,7 +2833,7 @@
     var p3dDims = function () {
         var me = _p3d, el = me && me.box.querySelector('#bp-3d-dims'); if (!el) return;
         el.style.display = me.dims ? 'flex' : 'none'; if (!me.dims) { el.innerHTML = ''; return; }
-        window._pcbDimsPanel(el, me.mount, { toast: _toast, close: function () { me.dims = false; p3dDims(); }, redo: function () { me.mount.redo(); p3dSel(); p3dDims(); },
+        window._pcbDimsPanel(el, me.mount, { toast: _toast, thick: p3dThick(), close: function () { me.dims = false; p3dDims(); }, redo: function () { me.mount.redo(); p3dSel(); p3dDims(); },
             marked: p3dNowRefs, paint: function () { if (window._pcbDimsPaint) window._pcbDimsPaint(me.mount, me.mount._pdFlt || ''); p3dSel(); },
             peek: function (refs) { _p3dBk++; if (refs) me.mount.select(refs); else p3dSel(); },
             pick: function (refs, p) { pcbSel = p.code ? null : { sid: (activeSheet() || {}).id, net: '', ref: refs[0], pin: '', refs: refs }; ST.hlCode = p.code || ''; if (p.code) flashListItem(p.code); p3dShow(refs); } });

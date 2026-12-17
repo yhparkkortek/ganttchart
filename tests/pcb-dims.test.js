@@ -24,6 +24,10 @@ d = dim('IC_REG>S,STD,1CH,MP1,3A,0.8/14.4V,= 4.7/16V,6P,TSOT23-6'); ok(d.h === 1
 d = dim('TR>S,FET-N,150V/26A,20V,FDD,3P,T= O-252,AAA'); ok(d.h === 2.4, '이어진 내역의 TO-252 → 2.4');
 d = dim('CON>S,NOR,12507WR-06L,6P1MR,125', 'CON_SOT23'); ok(d.src === 'est' && d.h === null, '커넥터는 높이를 지어내지 않음(어림)');
 ok(W._pcbThickOf([{ desc: 'RES>S,CHP,1005' }, { desc: 'PCB SUB>A,FR-4,2L,1.2T,14=', desc2: '2X116' }]) === 1.2, '판 두께 = BOM');
+// 📐 도면 글자의 총 두께
+const TT = (...a) => W._pcbThickOfTexts(a.map(t => ({ t })));
+ok(TT('R12', 'SIZE : 147 X 122 / 4L / 1.4T') === 1.4 && TT('PCB THICKNESS : 1.2mm') === 1.2 && TT('FR-4, 2L, 1T') === 1, '도면 글자에서 두께');
+ok(TT('SW1 2T', 'J1', '1.6TX') === null, '두께가 아닌 글자는 안 읽는다'); ok(TT('SIZE : 10 X 10 / 4L / 1.6T', 'SIZE : 9 X 9 / 2L / 1.0T') === null, '서로 다르면 모르는 것으로');
 // 🔎 설치지점 없는 BOM — 도면 부품 이름의 품번으로 자재 찾기(하나로 정해질 때만)
 const L9 = [{ code: '111111', desc: 'JACK USB>M,3,C,SR,UX4191-24AB100A1,H,= 24P,PCB' }, { code: '222222', desc: 'DIODE TVS>S,SMAX12A-TR,2= P,DO-214AA-2,ST' }, { code: '333333', desc: 'DIODE>S,SMAX99Z-TR,DO-214AA-2,ST' }];
 ok((W._pcbCodeByName('J_UX4191-24AB100A1', L9) || {}).code === '111111', '품번이 든 이름 → 그 자재');
