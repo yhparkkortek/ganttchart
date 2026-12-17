@@ -10,10 +10,12 @@
         cut: [0.5, 0.42, 0.58, 0.35, 0.65],         // 핀 사이 어디를 자를까(간격의 몇 배)
         pitches: [0.5, 0.8, 1, 1.25, 1.5, 2, 2.5, 2.54, 3, 3.5, 3.96, 4.2, 5, 5.08],   // BOM 에 간격이 없을 때
         flip: 0.003,                                // 계열 대표(FAM:)는 이 풋프린트로 맞춘 적이 없다 — 반대쪽이 외형에 이만큼이라도 더 맞으면 그쪽으로
-        maxPins: 60, kinds: { wafer: 1, hdr: 1, ffc: 1 }
+        maxPins: 100, kinds: { wafer: 1, hdr: 1, ffc: 1 }
     };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
     var norm = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    // 품번 비교용 — 연호 FFC 의 무할로겐 표시 H(05002HR-H30J05 = 05002HR-30J05)와 끝의 도금 표시 (G) 는 같은 모양
+    var pnOf = function (s) { return norm(String(s || '').replace(/\([^)]*\)\s*$/, '')).replace(/(\d{5}H[RS])H(?=\d\d)/, '$1'); };
     var off = function () { try { return localStorage.getItem('gantt_pcb_vary_off') === '1'; } catch (e) { return false; } };
     var sub = function (p, q) { return [p[0] - q[0], p[1] - q[1], p[2] - q[2]]; }, cross = function (x, y) { return [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; }, dot = function (x, y) { return x[0] * y[0] + x[1] * y[1] + x[2] * y[2]; }, len3 = function (v) { return Math.hypot(v[0], v[1], v[2]); };
     var lerp = function (p, q, t) { return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; };
@@ -228,18 +230,18 @@
     var pad = function (n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; };
     // 품번에서 핀 수 자리를 # 로 — 20037WR-10A00 → 20037WR#A00 · 5023520500 → 502352#00 · S5B-PH-K → S#BPHK. 후보가 여럿일 수 있다
     var forms = function (S) {
-        var a = norm(S.pn), o = {}, put = function (i, w) { if (a.length - w >= 5) o[a.slice(0, i) + '#' + a.slice(i + w)] = [a.slice(0, i), a.slice(i + w)]; };
+        var a = pnOf(S.pn), o = {}, put = function (i, w) { if (a.length - w >= 5) o[a.slice(0, i) + '#' + a.slice(i + w)] = [a.slice(0, i), a.slice(i + w)]; };
         [2, 3].forEach(function (w) { var x = pad(S.pins, w); if (x.length === w) for (var i = 1; i + w <= a.length; i++) if (a.substr(i, w) === x) put(i, w); });
         if (S.pins < 10) a.replace(/\d+/g, function (x, i) { if (i && x === String(S.pins)) put(i, 1); return x; });
         return o;
     };
     window._pcbSameFamily = function (A, B, same) {   // same = 핀 수가 같아도 된다(계열 대표로만 올려 둔 것)
-        if (!A || !B || (!same && A.pins === B.pins) || A.rows !== B.rows || A.right !== B.right || A.male !== B.male || A.kind !== B.kind || Math.abs(A.pitch - B.pitch) > 0.001) return false;
+        if (!A || !B || (!same && A.pins === B.pins) || A.rows !== B.rows || A.right !== B.right || (A.male !== B.male && A.kind !== 'ffc') || A.kind !== B.kind || Math.abs(A.pitch - B.pitch) > 0.001) return false;
         var b = forms(B); return Object.keys(forms(A)).some(function (k) { return b[k]; });
     };
     // 파일 이름이 그 품번의 다른 핀 수인가 → 파일의 핀 수 | 0  (User Library-20037WR_10.STEP ↔ 20037WR-04A00 → 10). 앞부분이 짧은 품번은 뒤까지 맞아야 한다
     window._pcbFamilyFile = function (name, S) {
-        if (!S) return 0; var N = norm(String(name).replace(/\.[^.]+$/, '')), f = forms(S), hit = 0;
+        if (!S) return 0; var N = pnOf(String(name).replace(/\.[^.]+$/, '')), f = forms(S), hit = 0;
         Object.keys(f).forEach(function (k) { var m = new RegExp(f[k][0] + (f[k][0].length >= 5 ? '(\\d\\d)' : '(\\d{1,2})' + f[k][1])).exec(N); if (!hit && m && +m[1] >= 2 && +m[1] <= P.maxPins && +m[1] !== S.pins) hit = +m[1]; });
         return hit;
     };

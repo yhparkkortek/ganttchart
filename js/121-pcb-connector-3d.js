@@ -27,7 +27,8 @@
         series: [
             { re: /12505WR|12507WR|12517WR/i, pitch: 1.25, right: true }, { re: /12505WS|12507WS/i, pitch: 1.25, right: false }, { re: /2001[0-9]WR|2002[0-9]WR|20037WR|SMAW200|S\d+B-PH/i, pitch: 2, right: true }, { re: /SMW200|2001[0-9]WS|20037WS|B\d+B-PH|35362/i, pitch: 2, right: false },
             { re: /SMAW250|S\d+B-XH/i, pitch: 2.5, right: true }, { re: /SMW250|B\d+B-XH|35020/i, pitch: 2.5, right: false }, { re: /SMAW420|5569/i, pitch: 4.2, right: true, rows: 2 }, { re: /SMW420|5566/i, pitch: 4.2, right: false, rows: 2 }, { re: /43045/i, pitch: 3, right: true, rows: 2 },
-            { re: /05002HR|FW0500|FH\d\d|TF31|10003HR|DF19|\bFPC|\bFFC/i, pitch: 0.5, right: true, kind: 'ffc' }, { re: /HDR|HEADER|PIN_?HEAD|2\.54|SHF-|TSM-|TSW-/i, pitch: 2.54, right: false, kind: 'hdr' }
+            { re: /10005HS|10022HS/i, pitch: 1, right: false, kind: 'ffc' }, { re: /10003HR|10008HR/i, pitch: 1, right: true, kind: 'ffc' }, { re: /12511HR/i, pitch: 1.25, right: true, kind: 'ffc' }, { re: /05005HS/i, pitch: 0.5, right: false, kind: 'ffc' },
+            { re: /05002HR|05010HR|FW0500|FH\d\d|TF31|DF19|\bFPC|\bFFC/i, pitch: 0.5, right: true, kind: 'ffc' }, { re: /HDR|HEADER|PIN_?HEAD|2\.54|SHF-|TSM-|TSW-/i, pitch: 2.54, right: false, kind: 'hdr' }
         ],
         color: { body: '#efe8d6', dark: '#24272b', shell: '#c6cbd1', gold: '#d8b04c', cavity: '#15171a', lock: '#5b4636', nut: '#e2b84e' }
     };
@@ -38,7 +39,7 @@
         var desc = String(bom && bom.desc || ''), name = String(part.val || '') + ' ' + String(part.foot || ''), m;
         if ((m = /^\s*CON[A-Z ]*>([DS])?[^,]*,([^,]*),([^,]*),(\d+)P(\d)([MF])([RS])(?:,\s*(\d{2,3}))?/i.exec(desc))) {
             var ser = C.series.filter(function (s) { return s.re.test(m[3]); })[0];
-            return { src: 'bom', kind: /FFC|FPC/i.test(m[2]) || (+m[8] === 50 && m[6].toUpperCase() === 'F') ? 'ffc' : /HDR/i.test(m[2]) ? 'hdr' : 'wafer', pn: m[3], pins: +m[4], rows: Math.max(1, +m[5]), male: m[6].toUpperCase() === 'M', right: m[7].toUpperCase() === 'R', pitch: m[8] && m[8].length === 3 ? +m[8] / 100 : ser ? ser.pitch : +m[4] >= 20 ? 0.5 : 2, smd: /S/i.test(m[1] || '') };
+            return { src: 'bom', kind: /FFC|FPC/i.test(m[2]) || (ser && ser.kind === 'ffc') || (+m[8] === 50 && m[6].toUpperCase() === 'F') ? 'ffc' : /HDR/i.test(m[2]) ? 'hdr' : 'wafer', pn: m[3], pins: +m[4], rows: Math.max(1, +m[5]), male: m[6].toUpperCase() === 'M', right: m[7].toUpperCase() === 'R', pitch: m[8] && m[8].length === 3 ? +m[8] / 100 : ser ? ser.pitch : +m[4] >= 20 ? 0.5 : 2, smd: /S/i.test(m[1] || '') };
         }
         var isJack = /^\s*JACK\b/i.test(desc), txt = isJack ? desc : desc && /^\s*CON/i.test(desc) ? desc : name, jk = null;
         (txt === name ? [String(part.val || ''), String(part.foot || '')] : [txt]).some(function (z) { return C.jackRe.some(function (r) { if (r[1].test(z)) { jk = r[0]; return true; } return false; }); });   // 부품 이름 먼저, 데칼은 다른 부품 것을 빌려 쓰기도 한다(실측 DP 에 HDMI 데칼)
