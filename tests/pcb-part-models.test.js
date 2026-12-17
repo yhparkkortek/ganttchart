@@ -17,6 +17,12 @@ const d = (s) => W._pcbDimOf({ foot: '' }, { code: '1', desc: s, grp: '' });
 let a = d('CAP>S,POL,100uF,7V,7VS100MB6,20%,5.0X5.9'), b = d('CAP>D,ELE,22UF,100V,AAA100VB22M,20%,8X11.5');
 ok(a.can === 'smd' && a.l === 5.3 && a.h === 5.9, '표면실장 전해 — 받침 5.3 · 높이 5.9'); ok(b.can === 'radial' && b.l === 8, '리드형 전해 — 지름 8');
 const sh = W._pcbCapShape({ type: 'smd', dia: 5 }, 5.3, 5.3, 5.9); ok(sh.some(o => o.z && o.z[2] === 2.5 && o.z[4] === 5.9) && sh.some(o => o.b), '캔(원기둥) + 네모 받침');
+// 🛏 눕혀 단 콘덴서 — 리드가 구멍 위에서 꺾여 판을 지난다
+const li = W._pcbCapShape({ type: 'lie', dia: 8, len: 11.5, th: 1.6, pads: [[-1.75, -7], [1.75, -7]] }, 8, 18, 8), ld = li.filter(o => o.t);
+ok(ld.length === 2 && ld.every((o, i) => { const e = o.t[o.t.length - 1]; return o.t[0][2] === 4 && e[0] === (i ? 1.75 : -1.75) && e[1] === -7 && e[2] < -1.6; }), '리드 끝 = 패드 구멍, 판 밑까지');
+ok(ld.every(o => o.t.every((p, i) => !i || (p[2] <= o.t[i - 1][2] + 1e-9 && p[1] <= o.t[i - 1][1] + 1e-9))) && li.find(o => o.r).r[3] > -7 + 1, '되돌아가지 않고 몸통이 구멍을 안 덮음');
+const near2 = W._pcbCapShape({ type: 'lie', dia: 8, len: 17, th: 1.6, pads: [[-1.75, -7], [1.75, -7]] }, 8, 18, 8); ok(near2.find(o => o.r).r[3] >= -7 + 1, '몸통이 구멍까지 오면 물러난다');
+ok(!/NaN|undefined/.test(JSON.stringify(W._pcbCapShape({ type: 'lie', dia: 8, len: 11.5 }, 8, 18, 8))), '패드를 모르면 규격 간격으로');
 // STEP 합치기
 const mount = (parts, w, h) => ({ board: { outline: [[0, 0], [w, 0], [w, h], [0, h]], bbox: [0, 0, w, h], th: 1.6 }, bigHoles: () => [], list: () => parts });
 const P = (o) => Object.assign({ mark: false, ghost: false, src: 'bom', side: 't', rot: 0, name: 'C', code: '1', color: '#222222', dir: [0, 1] }, o);

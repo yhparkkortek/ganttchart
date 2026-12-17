@@ -149,7 +149,8 @@
         return out;
     };
     // 🥫 전해 콘덴서 (2026-12-15 사용자 요청 "알루미늄 전해 캡인데 사각형으로 표시") — 표면실장형(네모 받침 + 은색 캔) · 리드형(원통) · 눕힌 것(누운 원통 + 다리)
-    //   sx·sy = 판 위 크기, c = { type:'smd'|'radial'|'lie', dia, len(눕힌 것의 길이), dir(눕힌 것: 다리 → 몸통 쪽) }
+    //   sx·sy = 판 위 크기, c = { type:'smd'|'radial'|'lie', dia, len(눕힌 것의 길이), pads(패드 자리 [u,v] — 눕힌 것의 리드가 들어갈 구멍), th(판 두께) }
+    C.capLead = C.capLead || { dia: [[7, 0.5], [13, 0.6], [99, 0.8]], pitch: [[5.1, 2], [6.5, 2.5], [8.5, 3.5], [13, 5], [99, 7.5]], bend: 1, tail: 1.2 };   // 지름별 리드 굵기·간격(알루미늄 전해 일반 규격), 꺾는 반지름, 판 밑으로 나오는 길이
     window._pcbCapShape = function (c, sx, sy, h) {
         var K = C.color, out = [], R = Math.min(c.dia || Math.min(sx, sy), Math.min(sx, sy)) / 2, al = K.can || '#c9ced4', dk = K.dark;
         if (c.type === 'smd') {
@@ -158,9 +159,16 @@
             out.push({ b: [-0.4, -B - 0.4, 0, 0.4, -B, 0.3], c: K.gold }, { b: [-0.4, B, 0, 0.4, B + 0.4, 0.3], c: K.gold });
             out.push({ z: [0, 0, R, hb, h], c: al }, { b: [-R * 0.62, -R * 0.75, h, R * 0.62, -R * 0.42, h + 0.02], c: dk });
         } else if (c.type === 'lie') {
-            var v1 = sy / 2, v0 = v1 - Math.min(c.len || sy, sy);
+            // 리드는 몸통 끝에서 눕혀 나와 패드 구멍 위에서 아래로 꺾여 판을 지난다 (2026-12-17 사용자 요청)
+            var L = C.capLead, by = function (t) { return t.filter(function (x) { return R * 2 <= x[0]; })[0][1]; }, lr = by(L.dia) / 2, lp = by(L.pitch) / 2, br = Math.min(L.bend, R * 0.7);
+            var v1 = sy / 2, v0 = v1 - Math.min(c.len || sy, sy), P = (c.pads || []).length === 2 ? c.pads.slice().sort(function (a, b) { return a[0] - b[0]; }) : [[-lp, -sy / 2 + 0.8], [lp, -sy / 2 + 0.8]];
+            var need = Math.max(P[0][1], P[1][1]) + br + 0.3; if (v0 < need && need < v1 - R) v0 = need;   // 몸통이 구멍을 덮지 않게
             out.push({ r: [0, R, R, v0, v1], c: dk });
-            if (v0 > -sy / 2 + 0.3) [-1, 1].forEach(function (s) { out.push({ b: [s * R * 0.45 - 0.3, -sy / 2, R - 0.3, s * R * 0.45 + 0.3, v0, R + 0.3], c: K.gold }); });
+            P.forEach(function (p, i) {
+                var u0 = P[1][0] - P[0][0] > 1 && Math.abs(p[0]) < R * 0.8 ? p[0] : (i ? lp : -lp), q = [[u0, v0 + 0.2, R], [u0, Math.max(v0 - 0.4, p[1] + br), R], [p[0], p[1] + br, R]], k;
+                for (k = 1; k <= 5; k++) { var t = k / 5 * Math.PI / 2; q.push([p[0], p[1] + br * (1 - Math.sin(t)), R - br * (1 - Math.cos(t))]); }
+                q.push([p[0], p[1], -(c.th || 1.6) - L.tail]); out.push({ t: q, w: lr, c: K.can || al });
+            });
         } else out.push({ z: [0, 0, R, 0, h - 0.02], c: dk }, { z: [0, 0, R * 0.86, h - 0.02, h], c: al });
         return out;
     };
@@ -176,6 +184,15 @@
                 quad(g, [a, b, f], [d, b, f], [d, e, f], [a, e, f], [0, 0, 1]); quad(g, [a, e, c], [d, e, c], [d, b, c], [a, b, c], [0, 0, -1]);
                 quad(g, [a, b, c], [d, b, c], [d, b, f], [a, b, f], [0, -1, 0]); quad(g, [d, e, c], [a, e, c], [a, e, f], [d, e, f], [0, 1, 0]);
                 quad(g, [d, b, c], [d, e, c], [d, e, f], [d, b, f], [1, 0, 0]); quad(g, [a, e, c], [a, b, c], [a, b, f], [a, e, f], [-1, 0, 0]);
+            } else if (o.t) {   // 굽은 철사 — 점 줄 [u, v, z], 반지름 w
+                var tp = o.t.filter(function (a, i) { var b = o.t[i - 1]; return !i || Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 1e-6; }), Nt = 10, nz = function (a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+                var dr = function (i) { var a = tp[Math.max(0, i - 1)], b = tp[Math.min(tp.length - 1, i + 1)]; return nz([b[0] - a[0], b[1] - a[1], b[2] - a[2]]); };
+                var ringAt = tp.map(function (p0, i) {   // 철사가 u 쪽으로 가지 않으므로 u 축을 기준으로 둘레를 잡는다
+                    var d = dr(i), e1 = nz([1 - d[0] * d[0], -d[0] * d[1], -d[0] * d[2]]), e2 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]];
+                    return function (k) { var t = k / Nt * Math.PI * 2, n = [0, 1, 2].map(function (j) { return e1[j] * Math.cos(t) + e2[j] * Math.sin(t); }); return { n: n, p: [0, 1, 2].map(function (j) { return p0[j] + n[j] * o.w; }) }; };
+                });
+                for (var ti = 1; ti < tp.length; ti++) for (var tk = 0; tk < Nt; tk++) quad(g, ringAt[ti - 1](tk).p, ringAt[ti - 1](tk + 1).p, ringAt[ti](tk + 1).p, ringAt[ti](tk).p, ringAt[ti](tk + 0.5).n);
+                var te = tp.length - 1; for (tk = 0; tk < Nt; tk++) quad(g, tp[te], ringAt[te](tk).p, ringAt[te](tk + 1).p, tp[te], dr(te));
             } else if (o.z) {   // 세운 원기둥 [u, v, 반지름, z0, z1]
                 var zc = o.z, Nz = 28, Q = function (k, z) { var t = k / Nz * Math.PI * 2; return [zc[0] + zc[2] * Math.cos(t), zc[1] + zc[2] * Math.sin(t), z]; };
                 for (var kz = 0; kz < Nz; kz++) { var mz = (kz + 0.5) / Nz * Math.PI * 2; quad(g, Q(kz, zc[3]), Q(kz + 1, zc[3]), Q(kz + 1, zc[4]), Q(kz, zc[4]), [Math.cos(mz), Math.sin(mz), 0]); quad(g, [zc[0], zc[1], zc[4]], Q(kz, zc[4]), Q(kz + 1, zc[4]), [zc[0], zc[1], zc[4]], [0, 0, 1]); }

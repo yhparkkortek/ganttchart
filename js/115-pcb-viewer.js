@@ -1099,8 +1099,8 @@
             var pb = null; (q.padList || []).forEach(function (p) { var v = [p[0] - p[2] / 2, p[1] - p[3] / 2, p[0] + p[2] / 2, p[1] + p[3] / 2]; pb = pb ? [Math.min(pb[0], v[0]), Math.min(pb[1], v[1]), Math.max(pb[2], v[2]), Math.max(pb[3], v[3])] : v; });
             // 📍 3D 파일의 기준점 = 패드 가운데들이 차지하는 범위의 가운데 — 거버·ODB·PADS 어디서 읽어도 같다(외형은 자료마다 다르다)
             var ac = null, acx = function (x, y) { ac = ac ? [Math.min(ac[0], x), Math.min(ac[1], y), Math.max(ac[2], x), Math.max(ac[3], y)] : [x, y, x, y]; };
-            if (q.padList) q.padList.forEach(function (p) { acx(p[0], p[1]); }); else Object.keys(q.pins || {}).forEach(function (k) { var z = q.pins[k]; if (z && z.x != null) acx(z.x, z.y); });
-            parts.push({ ref: ref, span: ac && [ac[2] - ac[0], ac[3] - ac[1]], mx: ac ? (ac[0] + ac[2]) / 2 : cx, my: ac ? (ac[1] + ac[3]) / 2 : cy, pw: pb ? pb[2] - pb[0] : 0, pd: pb ? pb[3] - pb[1] : 0, pinC: pc, mouth: !pc && q.padList && window._pcbConnMouth ? window._pcbConnMouth(q.padList) : null, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList && !q.pinC, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), noRot: !!q.approx, guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
+            var pads = []; if (q.padList) q.padList.forEach(function (p) { pads.push([p[0], p[1]]); }); else Object.keys(q.pins || {}).forEach(function (k) { var z = q.pins[k]; if (z && z.x != null) pads.push([z.x, z.y]); }); pads.forEach(function (p) { acx(p[0], p[1]); });
+            parts.push({ ref: ref, pads: pads, span: ac && [ac[2] - ac[0], ac[3] - ac[1]], mx: ac ? (ac[0] + ac[2]) / 2 : cx, my: ac ? (ac[1] + ac[3]) / 2 : cy, pw: pb ? pb[2] - pb[0] : 0, pd: pb ? pb[3] - pb[1] : 0, pinC: pc, mouth: !pc && q.padList && window._pcbConnMouth ? window._pcbConnMouth(q.padList) : null, pins: Object.keys(q.pins || {}).length || q.npin || 0, padsOnly: !!q.padList && !q.pinC, ori: q.ori || 0, hasRot: !!(q.foot || q.decal), noRot: !!q.approx, guess: !!guess, x: cx, y: cy, w: Math.max(0.3, w), d: Math.max(0.3, dd), rot: rot, side: side, foot: q.foot || q.decal || '', val: q.val || q.type || '' });
         });
         // 구멍 — PADS 는 패드 구멍, 거버는 드릴 층
         var holes = (info.holes || []).slice();
@@ -1681,7 +1681,7 @@
         meshes.length = 0; conns = 0; ghosts = []; screws = []; Object.keys(kinds).forEach(function (x) { delete kinds[x]; });
         partsG.children.slice().forEach(function (m) { partsG.remove(m); if (m.geometry !== geoBox && m.geometry !== geoCyl) m.geometry.dispose(); });
         M.parts.forEach(function (pt) {
-            var mv = opts.fixOf ? opts.fixOf(pt.ref) : null; if (mv) pt = Object.assign({}, pt, { x: mv.x, y: mv.y, pinC: pt.pinC ? [pt.pinC[0] + mv.x - pt.x, pt.pinC[1] + mv.y - pt.y] : null });   // 📍 사람이 다시 찍은 자리
+            var mv = opts.fixOf ? opts.fixOf(pt.ref) : null; if (mv) pt = Object.assign({}, pt, { x: mv.x, y: mv.y, pads: (pt.pads || []).map(function (q) { return [q[0] + mv.x - pt.x, q[1] + mv.y - pt.y]; }), pinC: pt.pinC ? [pt.pinC[0] + mv.x - pt.x, pt.pinC[1] + mv.y - pt.y] : null });   // 📍 사람이 다시 찍은 자리
             var bom = opts.bomOf ? opts.bomOf(pt.ref) : null, k = window._pcb3dKindOf(pt, bom), h = Math.min(k.h, Math.max(pt.guess && k.w ? k.w : pt.w, pt.d) * 1.2);   // 작은 부품이 기둥처럼 서지 않게
             var dm = window._pcbDimOf ? window._pcbDimOf(pt, bom) : { src: 'est' }, mark = pt.pins === 1 && !bom, box;
             if (pt.pins === 1 && (pt.x < b[0] - 0.5 || pt.x > b[2] + 0.5 || pt.y < b[1] - 0.5 || pt.y > b[3] + 0.5)) return;   // 판 밖 기준 표시(작업 여백) — 허공에 뜬다
@@ -1708,7 +1708,7 @@
                 if (can && window._pcbCapShape) {
                     if (can === 'lie') { var lx = sx >= sy, sg = pt.pinC ? (lx ? pt.x - pt.pinC[0] : pt.y - pt.pinC[1]) : 1; sg = sg < 0 ? -1 : 1; capD = lx ? [sg, 0] : [0, sg]; }
                     else if (pt.hasRot && pt.ori) { var ao = (pt.side === 'b' ? -pt.ori : pt.ori) * Math.PI / 180; capD = [Math.round(-Math.sin(ao) * 1e6) / 1e6, Math.round(Math.cos(ao) * 1e6) / 1e6]; }
-                    var cu = can === 'lie' && sx >= sy ? sy : sx, cv = can === 'lie' && sx >= sy ? sx : sy, csh = window._pcbCapShape({ type: can, dia: dm.dia, len: dm.len }, cu, cv, h), cgg = window._pcbConnGeo(T, csh, capD, pt.side);
+                    var cu = can === 'lie' && sx >= sy ? sy : sx, cv = can === 'lie' && sx >= sy ? sx : sy, csh = window._pcbCapShape({ type: can, dia: dm.dia, len: dm.len, th: th, pads: (pt.pads || []).map(function (q) { var ex = q[0] - pt.x, ey = q[1] - pt.y; return [ex * capD[1] - ey * capD[0], ex * capD[0] + ey * capD[1]]; }) }, cu, cv, h), cgg = window._pcbConnGeo(T, csh, capD, pt.side);
                     mat = cgg.colors.map(connMat); m = new T.Mesh(cgg.geo, mat); m.position.set(pt.x, pt.y, pt.side === 'b' ? -th / 2 : th / 2);
                     box = { x: pt.x, y: pt.y, sx: cu, sy: cv, rot: Math.atan2(-capD[0], capD[1]), h: h, l: Math.max(sx, sy), w: Math.min(sx, sy), round: can === 'radial', shape: csh, dir: capD, cap: 1 };
                 } else {

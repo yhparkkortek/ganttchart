@@ -232,6 +232,10 @@
                         var t0 = o.t[0], t1 = o.t[o.t.length - 1], ta = at(t0[0], t0[1]), tb = at(t1[0], t1[1]), tn = Math.hypot(tb[0] - ta[0], tb[1] - ta[1]), zt = [flat(t1[2]), flat(t0[2])].sort(function (x, y) { return x - y; });
                         solids.push({ name: nmN(), rgb: hex(o.c), rod: { o: [ta[0], ta[1], flat(t0[2])], a: [(tb[0] - ta[0]) / tn, (tb[1] - ta[1]) / tn, 0], r: o.w, n: tn } }, { name: nmN(), rgb: hex(o.c), cyl: { x: tb[0], y: tb[1], r: o.w }, z0: zt[0], z1: zt[1] }); return;
                     }
+                    if (o.t) {   // 굽은 리드 — 눕힌 막대 + 세운 막대
+                        var t0 = o.t[0], t1 = o.t[o.t.length - 1], ta = at(t0[0], t0[1]), tb = at(t1[0], t1[1]), tn = Math.hypot(tb[0] - ta[0], tb[1] - ta[1]), zt = [flat(t1[2]), flat(t0[2])].sort(function (x, y) { return x - y; });
+                        solids.push({ name: nmN(), rgb: hex(o.c), rod: { o: [ta[0], ta[1], flat(t0[2])], a: [(tb[0] - ta[0]) / tn, (tb[1] - ta[1]) / tn, 0], r: o.w, n: tn } }, { name: nmN(), rgb: hex(o.c), cyl: { x: tb[0], y: tb[1], r: o.w }, z0: zt[0], z1: zt[1] }); return;
+                    }
                     if (o.z) { var zc = at(o.z[0], o.z[1]), zs = [flat(o.z[3]), flat(o.z[4])].sort(function (x, y) { return x - y; }); if (o.z[4] - o.z[3] > 0.05) solids.push({ name: nmN(), rgb: hex(o.c), cyl: { x: zc[0], y: zc[1], r: o.z[2] }, z0: zs[0], z1: zs[1] }); return; }
                     if (o.r) { if (o.r[4] - o.r[3] > 0.6) { var rc = at(o.r[0], o.r[3]); solids.push({ name: nmN(), rgb: hex(o.c), rod: { o: [rc[0], rc[1], flat(o.r[1])], a: [p.dir[0], p.dir[1], 0], r: o.r[2], n: o.r[4] - o.r[3] } }); } return; }
                     var b0 = o.b, z1 = Math.min(b0[5], p.h), zz = [flat(b0[2]), flat(z1)].sort(function (x, y) { return x - y; }); if (z1 - b0[2] < 0.05) return;
