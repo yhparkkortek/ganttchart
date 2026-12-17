@@ -1307,6 +1307,35 @@
         } catch (e) { /* 저장소가 꽉 찬 건 js/34 🧹 가 다룬다 */ }
     }
 
+    // 📅 [2026-12-17 사용자 요청 "어제 깜박했거나 출장으로 못 쓴 날을 쓸 수 있어야"] 쓰기 창 제목에 ◀ 날짜 ▶ + 달력.
+    //    날짜를 옮기면 같은 열기 경로(`dailyOpenModal`)를 다시 탄다 — 그 날 파일 읽기·초안 합치기·후보 훑기가 전부 그대로 돈다.
+    //    ⚠️ 초안(localStorage)은 한 벌뿐이라, 저장 안 한 변경이 있는 채로 옮기면 그 날 초안이 사라진다 → 그때만 한 번 묻는다.
+    //       "저장 안 했는가" 는 NAS 에서 읽은 직후(또는 저장 직후) 모습(`_sig`)과 지금 모습을 글로 견줘 판정한다.
+    var _sig = '';
+    function sigOf(doc) {
+        if (!doc) return '';
+        try { return JSON.stringify({ t: doc.dayType, i: doc.items, f: doc.files, n: doc.next, s: doc.issue, a: doc.aiDone }); }
+        catch (e) { return ''; }
+    }
+    window._dailyWriteGo = function (dateStr) {
+        dateStr = String(dateStr || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || isNaN(Date.parse(dateStr + 'T00:00:00'))) return;
+        if (dateStr === _date) return;
+        if (_doc && _sig && sigOf(_doc) !== _sig &&
+            !confirm(T('저장하지 않은 변경이 있습니다. ' + dateStr + ' 로 옮기면 지금 적은 내용이 사라집니다. 옮길까요?',
+                       'You have unsaved changes. Moving to ' + dateStr + ' will discard them. Continue?'))) {
+            render();   // 달력이 바꿔 둔 입력칸 값을 원래 날짜로 되돌린다
+            return;
+        }
+        try { localStorage.removeItem(window.DAILY_POLICY.draftKey); } catch (e) { /* 용량 문제는 무시 */ }
+        return window.dailyOpenModal(dateStr);
+    };
+    window._dailyWriteShift = function (n) {
+        var d = new Date(_date + 'T00:00:00');
+        d.setDate(d.getDate() + (+n || 0));
+        return window._dailyWriteGo(ymd(d));
+    };
+
     window.dailyOpenModal = async function (dateStr) {
         if (!storageReady()) {
             toast(storageWhyBlocked(), 'warning', 7000);
@@ -1334,6 +1363,7 @@
             toast('⚠️ ' + e.message, 'error', 8000);
             return;
         }
+        var nasSig = sigOf(_doc);   // 초안을 합치기 **전** 모습 — 이것과 달라지면 "저장 안 한 변경"
         // 로컬 초안이 더 최근이면 그걸 되살린다(창이 닫혀도 글이 안 날아가게)
         try {
             var d = JSON.parse(localStorage.getItem(window.DAILY_POLICY.draftKey) || 'null');
@@ -1358,6 +1388,7 @@
             }
         } catch (e) { /* 초안이 깨졌으면 무시 */ }
         await markMissing(_doc);   // 📎 참조가 가리키는 파일이 정말 있는가 (목록 1콜)
+        _sig = nasSig;
         render();
         // 🗂 내가 맡은 **다른** 프로젝트는 뒤에서 채운다 — 기다리게 하지 않는다(await 안 함).
         //    끝날 때마다 후보 목록만 다시 그린다.
@@ -1678,7 +1709,7 @@
                           ? ' <span title="' + esc(r.it.alsoProjects.join('\n')) + '" style="color:#888;">' + esc(T('외 ' + r.it.alsoProjects.length, '+' + r.it.alsoProjects.length)) + '</span>' : '';
                       return r.project ? window._rr.projHtml(r.project, r.project === openName, T('지금 열린 프로젝트 — 붉은 바가 간트에 바로 반영됩니다', 'Open project'), also) : '';
                   } },
-                { id: 'task', label: T('업무', 'Task'), w: '26%', sort: function (r) { return r.name; }, html: function (r) {
+                { id: 'task', label: T('업무', 'Task'), w: '20%', sort: function (r) { return r.name; }, html: function (r) {
                     var it = r.it;
                     return '<b style="color:#2c5f8a;">' + esc(it.name) + '</b>' +
                         (it.mailRaw ? ' <span onclick="event.stopPropagation(); window._dailyShowMailRaw(' + r.i + ')" title="' + esc(T('메일 원문 보기 · 아웃룩으로 열기', 'View mail source · Open in Outlook')) + '" class="mail-chip">📧</span>' : '') +
@@ -1686,21 +1717,22 @@
                             ? ' <span title="' + esc(T('직접 추가한 업무 이름이 오늘 간트 일정 어디에도 없습니다 — 오타이거나 다른 프로젝트일 수 있습니다.', 'This manually-typed name does not match any task on today\'s Gantt schedule.')) +
                               '" style="color:#a23b2e; font-size:10.5px;">⚠️ ' + esc(T('간트에 없음', 'Not on Gantt')) + '</span>' : '');
                 } },
-                { id: 'text', label: T('내용', 'Content'), w: '40%', sort: function (r) { return r.it.core || r.it.note || ''; }, html: function (r) {
+                { id: 'text', label: T('내용', 'Content'), w: '50%', sort: function (r) { return r.it.core || r.it.note || ''; }, html: function (r) {
                     var it = r.it;
                     return (it.core ? '<div style="color:#222; margin-bottom:3px;">' + esc(it.core) + '</div>' : '') +
                         window.DAILY_FIELDS.map(function (f) {
                             return '<div style="display:flex; align-items:center; gap:5px; margin-top:2px;">' +
-                                '<span style="flex-shrink:0; width:52px; font-size:10.5px; text-align:right; color:' + (f.key === 'issue' ? '#b1432f' : (f.key === 'next' ? '#1971c2' : '#8a8a8a')) + ';">' +
+                                '<span style="flex-shrink:0; width:40px; font-size:10.5px; text-align:right; white-space:nowrap; color:' + (f.key === 'issue' ? '#b1432f' : (f.key === 'next' ? '#1971c2' : '#8a8a8a')) + ';">' +
                                   esc(window._currentLang === 'en' ? f.en : f.ko) + '</span>' +
                                 '<input size="1" value="' + esc(it[f.itemKey] || '') + '" oninput="window._dailyItemField(' + r.i + ', \'' + f.itemKey + '\', this.value)" style="' + inp + '">' +
+                                // 📐 [2026-12-17] ↗️ 와 📎 사진·파일 은 막힌 일 줄 오른쪽 끝에 — 전엔 사진·파일 버튼이 따로 한 줄을 차지했다
                                 (f.key === 'issue'
                                     ? '<button onclick="window.dailyPromoteIssue(' + r.i + ')" title="' + esc(T('이 막힌 일을 그 업무의 [문제점] 줄로 넣습니다 — 주간 정리 문제점 표에 올라옵니다', 'Writes this blocker into the task as a [문제점] line')) +
-                                      '" style="flex-shrink:0; padding:1px 6px; border:1px solid #cfe3e5; background:#eef6f7; color:#2c5f8a; border-radius:4px; font-size:10.5px; cursor:pointer;">↗️</button>'
+                                      '" style="flex-shrink:0; padding:1px 6px; border:1px solid #cfe3e5; background:#eef6f7; color:#2c5f8a; border-radius:4px; font-size:10.5px; cursor:pointer;">↗️</button>' + pickBtn(String(it.name || ''), true)
                                     : '') +
                                 '</div>';
                         }).join('') +
-                        filesHtml(it.name, true);   // 📎 첨부(사진 카드·고르기)는 내용 칸 아래 — 열을 늘리지 않는다
+                        filesHtml(it.name, 'cards');   // 📎 첨부 사진 카드(있을 때만)는 내용 칸 아래 — 열을 늘리지 않는다
                 } },
                 { id: 'when', label: T('기간', 'Period'), w: '78px', nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
                   html: function (r) {
@@ -1742,6 +1774,8 @@
         }).join('');
 
         var exempt = (window.DAILY_DAY_TYPES.filter(function (t) { return t.key === _doc.dayType; })[0] || {}).exempt;
+        var wNavBtn = 'width:24px; height:24px; padding:0; border:1px solid #a5c8f0; border-radius:5px; background:#fff; color:#1971c2; font-size:11px; cursor:pointer;';
+        var isToday = _date === ymd();
 
         // 📌 [2026-11-11 요청] "직접 추가" 로 적은 업무명이 오늘 간트 일정 어디에도 없으면
         //    배지로 알려준다 — 저장을 막지 않는다(오타일 수도, 그냥 간트에 없는 업무일 수도 있다).
@@ -1755,7 +1789,16 @@
         wrap.innerHTML =
 '<div id="daily-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(900px,94vw); max-height:90vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
   '<div id="daily-drag" style="flex-shrink:0; padding:12px 17px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; cursor:grab; user-select:none;">' +
-    '<span>📔 ' + esc(T('일일 노트', 'Daily Notes')) + ' — ' + esc(dayLabel(_date)) +
+    // 📅 [2026-12-17 사용자 요청 "달력으로 선택"] 날짜를 누르면 공용 달력(`showGenericCalendar`)이 뜨고, 고르면 그 날 노트로 옮긴다. ◀ ▶ 는 하루씩.
+    //    지난 날짜를 쓰는 중이면 `오늘` 칩이 생긴다. 입력칸은 읽기 전용 — 직접 치지 않고 달력으로만 고른다.
+    '<span style="display:flex; align-items:center; gap:4px;">📔 ' + esc(T('일일 노트', 'Daily Notes')) + ' — ' +
+      '<button onclick="window._dailyWriteShift(-1)" title="' + esc(T('하루 전', 'Previous day')) + '" style="' + wNavBtn + '">◀</button>' +
+      '<input id="daily-write-date" readonly value="' + esc(_date) + '" onclick="window.showGenericCalendar(this)" onchange="window._dailyWriteGo(this.value)" ' +
+        'title="' + esc(T('눌러서 달력으로 날짜 고르기', 'Click to pick a date')) + '" ' +
+        'style="width:' + (window._currentLang === 'en' ? 104 : 112) + 'px; height:24px; box-sizing:border-box; padding:0 6px; text-align:center; border:1px solid #a5c8f0; border-radius:5px; background:#fff; color:#1971c2; font-size:12.5px; font-weight:bold; cursor:pointer;">' +
+      '<span style="font-weight:normal; font-size:11.5px; color:#5a8ab5;">' + esc(DAY_NAMES[window._currentLang === 'en' ? 'en' : 'ko'][new Date(_date + 'T00:00:00').getDay()]) + '</span>' +
+      '<button onclick="window._dailyWriteShift(1)" title="' + esc(T('하루 뒤', 'Next day')) + '" style="' + wNavBtn + '">▶</button>' +
+      (_date !== ymd() ? '<button onclick="window._dailyWriteGo(\'' + ymd() + '\')" title="' + esc(T('오늘 노트로', 'Back to today')) + '" style="' + wNavBtn + ' width:auto; padding:0 8px; font-size:11px;">' + esc(T('오늘', 'Today')) + '</button>' : '') +
       (me().name ? ' <span style="font-weight:normal; font-size:11.5px; color:#5a8ab5;">' + esc(me().name) + '</span>' : '') + '</span>' +
     // 🔧 [2026-11-11 요청] "AI로 정리" 를 헤더로 — 팔레트 공식(bg #e0f5f7 · 테두리 #a3d9e0 ·
     //    글자 #00707d, "+추가"/"저장" 버튼과 같은 조합)이라 테마를 바꾸면 같이 바뀐다.
@@ -1774,18 +1817,13 @@
   '</div>' +
   '<div style="flex:1; min-height:0; overflow-y:auto; padding:14px 17px; display:flex; flex-direction:column;">' +
     '<div style="flex-shrink:0;">' + deletedBandHtml() +
-    '<div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">' +   // 📐 2026-11-30 칩 사이 4px(다른 표 위 줄과 같다, 전엔 6px)
-      '<span style="font-size:11px; color:#555;">' + esc(T('일 종류', 'Day type')) + '</span>' + types +   // 📐 2026-11-30 이름표 11px(전엔 12px — Review '프로젝트 담당자' 이름표와 같게)
-      // 🔧 [2026-11-11 3차 요청] "저장" 버튼을 "오늘 한 일" 박스 밖 — 이 줄로, 오른쪽 정렬.
-      // 크기는 일 종류 버튼과 통일(padding:5px 12px; font-size:12.5px; border-radius:6px).
-      '<button id="daily-save-btn" onclick="window._dailySave()" style="margin-left:auto; padding:5px 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12.5px; font-weight:bold; cursor:pointer;">✅ ' + esc(T('저장', 'Save')) + '</button>' +
-    '</div>' +
+    // 📐 [2026-12-17 사용자 요청 "일 종류가 한 줄을 차지하지 않게"] 일 종류 칩 + 저장은 아래 `직접 추가` 줄 오른쪽으로 옮겼다(전엔 따로 한 줄).
     (exempt
       ? '<div style="padding:9px 12px; background:#f4f8fb; border:1px solid #d6e6f2; border-radius:7px; font-size:12px; color:#2c5f8a; margin-bottom:10px;">' +
         esc(T('이 날은 노트가 필수는 아닙니다 — 그래도 사유가 있으면 아래에서 업무로 등록할 수 있습니다.',
               'A report is optional for this day — but if there is something to note, you can still add it as a task below.')) + '</div>'
       : '') +
-    (_doc.items.length ? '' : '<div style="font-size:12.5px; font-weight:bold; color:#333; margin-bottom:4px;">' + esc(T('오늘 한 일', 'Done today')) + '</div>') +   // 업무가 있으면 표의 거르기 줄에 같이(barPre)
+    (_doc.items.length ? '' : '<div style="font-size:12.5px; font-weight:bold; color:#333; margin-bottom:4px;">' + esc(isToday ? T('오늘 한 일', 'Done today') : T('이 날 한 일', 'Done on this day')) + '</div>') +   // 업무가 있으면 표의 거르기 줄에 같이(barPre)
     // 🔧 [2026-11-11 요청] 담은 업무가 많으면 이 목록이 끝없이 늘어나 아래(직접 추가·간트
     //    불러오기·후보 목록·저장 버튼)가 전부 멀리 밀렸다 — 3개 정도 보이는 높이로 고정하고
     //    그 안에서만 스크롤한다(모달 전체 스크롤과 별개). 카드 하나 125px(실측, 글 길이와
@@ -1805,9 +1843,12 @@
     //    아무것도 안 그린다, 아래 `_dailyFillJiraRef`). 연결 안 된 프로젝트가 대부분이라
     //    빈 칸을 늘 보여주면 "이게 뭐지"가 되므로 처음엔 비워 두고 뒤에서 채운다.
     '<div id="daily-jira-ref"></div>' +
-    '<div style="display:flex; gap:6px; margin-bottom:12px;">' +
-      '<input id="daily-manual" placeholder="' + esc(T('직접 추가 — 업무명', 'Add manually — task name')) + '" style="flex:1; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 8px; border:1px solid #ddd; border-radius:5px; font-size:12px;" onkeydown="if(event.key===\'Enter\'){window._dailyAddManual();}">' +
+    '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">' +
+      '<input id="daily-manual" placeholder="' + esc(T('직접 추가 — 업무명', 'Add manually — task name')) + '" style="flex:1 1 120px; min-width:100px; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 8px; border:1px solid #ddd; border-radius:5px; font-size:12px;" onkeydown="if(event.key===\'Enter\'){window._dailyAddManual();}">' +
       '<button onclick="window._dailyAddManual()" style="height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer;">+ ' + esc(T('추가', 'Add')) + '</button>' +
+      '<span style="display:flex; gap:4px; align-items:center; margin-left:4px;"><span style="font-size:11px; color:#555; white-space:nowrap;">' + esc(T('일 종류', 'Day type')) + '</span>' + types + '</span>' +
+      // 🔧 [2026-11-11 3차 요청] "저장" 버튼은 업무 목록 박스 밖 — 일 종류와 같은 줄, 오른쪽 끝.
+      '<button id="daily-save-btn" onclick="window._dailySave()" style="margin-left:auto; height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 12px; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:6px; font-size:12.5px; font-weight:bold; cursor:pointer;">✅ ' + esc(T('저장', 'Save')) + '</button>' +
     '</div>' +
     // 🗜 [2026-11-30 사용자 요청 "한 줄 띄고" — 두 줄: ① 간트에서 불러오기 | 기간 칩 | 업무 검색 🔍 ↺ ② 완료 숨김 · ≈ 비슷 · 훑는 중 · 열 필터 · 건수(#daily-cand-bar 가 한 줄을 다 쓴다)] 예전 '한 줄' — 이름표 · 기간 칩 · 업무 검색 · 🔍 ↺ (여기까지 정적: 타이핑이 안 날아간다)
     //    + #daily-cand-bar(배경 훑기가 다시 그리는 부분: 완료 숨김 · 🔗≈ 칩 · 훑는 중 안내 · 열 필터 · 건수). 폭이 모자라면 줄이 넘어간다(flex-wrap).
@@ -1976,11 +2017,13 @@
                 _deleted = res.prev;
                 _doc = emptyDoc(_date);
                 _emptiedByUser = false;
-                toast('🗑️ ' + T('오늘 노트를 지웠습니다.', 'Deleted today\'s note.'), 'info', 6000);
+                _sig = sigOf(_doc);
+                toast('🗑️ ' + T(_date === ymd() ? '오늘 노트를 지웠습니다.' : _date + ' 노트를 지웠습니다.', 'Deleted the note for ' + _date + '.'), 'info', 6000);
             } else {
                 _doc = res;
                 _deleted = null;
                 _emptiedByUser = false;
+                _sig = sigOf(_doc);
                 toast('✅ ' + T('일일 노트를 저장했습니다.', 'Daily notes saved.'), 'success');
             }
             render();
@@ -2776,6 +2819,11 @@
      * ⚠️ 카드의 인덱스는 **`_doc.files` 안의 진짜 자리**여야 한다 — 걸러 낸 목록의 번호를 쓰면
      *    두 번째 업무의 사진을 지울 때 **첫 번째 업무의 사진이 지워진다.**
      */
+    function pickBtn(only, compact) {
+        return '<button onclick="window._dailyPickFiles(' + JSON.stringify(only).replace(/"/g, '&quot;') + ')" ' +
+               'style="flex-shrink:0; padding:' + (compact ? '1px 7px' : '4px 11px') + '; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:' + (compact ? '10.5px' : '11.5px') + '; font-weight:bold; cursor:pointer;">📎 ' +
+               esc(compact ? T('사진·파일', 'Files') : T('파일 고르기', 'Add files')) + '</button>';
+    }
     function filesHtml(task, compact) {
         var only = String(task || '');
         var all = _doc.files || [];
@@ -2801,9 +2849,13 @@
                      taskSelect(gi, f.task) +
                    '</div>';
         }).join('');
-        var pick = '<button onclick="window._dailyPickFiles(' + JSON.stringify(only).replace(/"/g, '&quot;') + ')" ' +
-                   'style="padding:' + (compact ? '1px 7px' : '4px 11px') + '; border:1px solid #a3d9e0; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:' + (compact ? '10.5px' : '11.5px') + '; font-weight:bold; cursor:pointer;">📎 ' +
-                   esc(compact ? T('사진·파일', 'Files') : T('파일 고르기', 'Add files')) + '</button>';
+        var pick = pickBtn(only, compact);
+        // 📐 [2026-12-17 사용자 요청 "여기도 공간 활용해서 컴팩트하게"] 'cards' = 고르기 버튼은 부르는 쪽이 다른 줄에 달았다(막힌 일 줄 끝) — 사진이 있을 때만 카드 줄을 그린다.
+        if (compact === 'cards') {
+            return cards
+                ? '<div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:3px 0 0 45px;">' + cards + '</div>'
+                : '';
+        }
         if (compact) {
             // 업무 카드 안 — 머리글·안내문 없이 한 줄로(카드가 길어지면 읽기 어렵다)
             return '<div style="display:flex; align-items:flex-start; gap:6px; margin-top:4px;">' +

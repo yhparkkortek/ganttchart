@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📅 내 노트 쓰기 창 — 날짜 고르기(지난 날 쓰기)</title></head><body style="margin:0">
+<!-- 📅 [2026-12-17] 사용자 요청 "어제 깜박했거나 출장으로 못 쓴 날도 쓸 수 있어야 — 달력으로 선택" + "일 종류가 한 줄을 차지하지 않게".
+     진짜 kortek_pm.html·진짜 쓰기 창·진짜 공용 달력·진짜 dailySave. 가짜는 NAS 경계(`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoadDay`·`dailyLoad`·`nasAppFile.get/put`)와 confirm 뿐.
+     ⚠️ 빈 앱 전용. 실행: bash run.sh daily-write-date.html  (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dwdate=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument;
+  var saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko'; W._appUserKey = 'me1'; W.DAILY_SCAN.otherProjects = false;
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    var today = W._dailyYmd();
+    var shift = function (s, n) { var d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return W._dailyYmd(d); };
+    var yest = shift(today, -1);
+    var loaded = [], puts = [], asked = [];
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.confirm = W.confirm;
+    W.nasAppFile.get = async function () { return null; };
+    W.nasAppFile.put = async function (rel, doc) { puts.push({ rel: rel, date: doc && doc.date }); return { ok: true }; };
+    var answer = false;
+    W.confirm = function (m) { asked.push(m); return answer; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function (d) { loaded.push(d); return null; };
+    W.switchTab('daily'); await sleep(400);
+    await W.dailyOpenModal(today); await sleep(900);
+    var box = function () { return D.getElementById('daily-box'); };
+    var dateIn = function () { return D.getElementById('daily-write-date'); };
+    var title = function () { return box().firstElementChild.textContent; };
+
+    // ── 1. 처음 모습 ──
+    chk(!!dateIn() && dateIn().value === today, '제목에 날짜 입력칸(읽기 전용)이 있다 — ' + (dateIn() && dateIn().value));
+    chk(dateIn().readOnly, '직접 치지 않고 달력으로만 고른다(readonly)');
+    chk(!/오늘$|오늘\s/.test(title().replace('오늘 한 일', '')) || !box().querySelector('button[onclick*="_dailyWriteGo"]'), '오늘을 쓰는 중이면 `오늘` 칩이 없다');
+    var manual = D.getElementById('daily-manual'), save = D.getElementById('daily-save-btn');
+    chk(!!manual && !!save && manual.parentNode === save.parentNode, '일 종류 칩·저장이 `직접 추가` 줄과 같은 줄에 있다(따로 한 줄 차지 안 함)');
+    chk(manual.parentNode.querySelectorAll('button[onclick*="_dailySetType"]').length === 5, '일 종류 칩 5개(근무·휴가·반차·출장·교육)가 그 줄에 있다');
+    chk(Math.abs(manual.getBoundingClientRect().top - save.getBoundingClientRect().top) < 6, '같은 높이에 놓였다(줄 바꿈 없음) — ' + Math.round(manual.getBoundingClientRect().top) + '/' + Math.round(save.getBoundingClientRect().top) + ' boxW=' + Math.round(box().getBoundingClientRect().width));
+    chk(/오늘 한 일/.test(box().textContent), '오늘이면 `오늘 한 일`');
+
+    if (location.search.indexOf('shot') >= 0) { D.getElementById('daily-write-date').scrollIntoView(); out.push('FAIL-info SHOT ' + [].map.call(manual.parentNode.children, function (c) { var r = c.getBoundingClientRect(); return c.tagName + ':' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width); }).join(' | ')); }
+    // ── 2. ◀ 어제 ──
+    loaded.length = 0;
+    box().querySelector('button[onclick*="_dailyWriteShift(-1)"]').click(); await sleep(900);
+    chk(loaded[0] === yest, '◀ 를 누르면 어제 파일을 읽는다 — ' + loaded[0]);
+    chk(dateIn().value === yest, '입력칸이 어제로 — ' + dateIn().value);
+    chk(!!box().querySelector('button[onclick*="_dailyWriteGo(\'' + today + '\')"]'), '지난 날짜를 쓰는 중이면 `오늘` 칩이 생긴다');
+    chk(/이 날 한 일/.test(box().textContent) && !/오늘 한 일/.test(box().textContent), '문구가 `이 날 한 일` 로');
+
+    // ── 3. 달력 ──
+    dateIn().click(); await sleep(300);
+    var pop = D.getElementById('calendar-popup');
+    chk(!!pop && W.getComputedStyle(pop).display !== 'none', '날짜 칸을 누르면 공용 달력이 뜬다');
+    chk((+W.getComputedStyle(pop).zIndex) > (+W.getComputedStyle(D.getElementById('daily-modal')).zIndex), '달력이 쓰기 창 위에 뜬다');
+    var target = shift(today, -6);
+    loaded.length = 0;
+    dateIn().value = target; dateIn().dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(900);
+    chk(loaded[0] === target && D.getElementById('daily-write-date').value === target, '달력에서 고른 날로 옮긴다 — ' + target);
+
+    // ── 4. 저장 안 한 변경 보호 ──
+    D.getElementById('daily-manual').value = '출장 업무 정리'; W._dailyAddManual(); await sleep(300);
+    chk(/출장 업무 정리/.test(box().textContent), '(준비) 지난 날짜에 업무를 하나 담았다');
+    loaded.length = 0; asked.length = 0; answer = false;
+    box().querySelector('button[onclick*="_dailyWriteShift(1)"]').click(); await sleep(700);
+    chk(asked.length === 1 && loaded.length === 0 && D.getElementById('daily-write-date').value === target, '저장 안 한 채 옮기면 한 번 묻고, 아니오면 그 자리에 남는다');
+    chk(/출장 업무 정리/.test(box().textContent), '남았을 때 적은 내용도 그대로');
+
+    // ── 5. 저장은 그 날짜 파일로 ──
+    await W._dailySave(); await sleep(500);
+    var mine = puts.filter(function (p) { return /DailyReport\/.*__me1\.json$/.test(p.rel); });
+    chk(mine.length === 1 && mine[0].rel.indexOf(target) >= 0 && mine[0].date === target, '저장하면 고른 날(' + target + ') 파일에 쓴다 — ' + puts.map(function (p) { return p.rel; }).join(' , '));
+    asked.length = 0;
+    loaded.length = 0;
+    box().querySelector('button[onclick*="_dailyWriteShift(1)"]').click(); await sleep(700);
+    chk(asked.length === 0 && loaded[0] === shift(target, 1), '저장한 뒤에는 묻지 않고 옮긴다');
+
+    // ── 6. 오늘로 ──
+    loaded.length = 0;
+    var back = box().querySelector('button[onclick*="_dailyWriteGo(\'' + today + '\')"]');
+    if (back) { back.click(); await sleep(800); }
+    chk(!!back && dateIn().value === today && !box().querySelector('button[onclick*="_dailyWriteGo(\'' + today + '\')"]'), '`오늘` 칩으로 돌아오면 칩이 사라진다');
+
+    // ── 7. 엉뚱한 값은 무시 ──
+    loaded.length = 0;
+    W._dailyWriteGo('abc'); W._dailyWriteGo(''); W._dailyWriteGo('2026-13-45'); await sleep(200);
+    chk(loaded.length === 0, '날짜가 아닌 값은 무시한다');
+    W.dailyCloseModal && W.dailyCloseModal();
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  try { if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.confirm = saved.confirm; } } catch (e) { /* 무시 */ }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>
