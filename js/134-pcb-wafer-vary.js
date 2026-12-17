@@ -10,6 +10,7 @@
         cut: [0.5, 0.42, 0.58, 0.35, 0.65],         // 핀 사이 어디를 자를까(간격의 몇 배)
         pitches: [0.5, 0.8, 1, 1.25, 1.5, 2, 2.5, 2.54, 3, 3.5, 3.96, 4.2, 5, 5.08],   // BOM 에 간격이 없을 때
         flip: 0.003,                                // 계열 대표(FAM:)는 이 풋프린트로 맞춘 적이 없다 — 반대쪽이 외형에 이만큼이라도 더 맞으면 그쪽으로
+        spare: 0.06,                                // 신호 핀이 다 맞으면 고정 패드는 이 비율까지 달라도 된다(다른 회사의 호환 커넥터 모형을 올린 것)
         maxPins: 100, kinds: { wafer: 1, hdr: 1, ffc: 1 }
     };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
@@ -84,11 +85,41 @@
         return out;
     };
     var flat = function (T, a, c) { return T.some(function (t) { return t.v.every(function (v) { return Math.abs(v[a] - c) < 0.01; }); }); };   // 자르는 자리에 이미 면이 있다(두 토막이 맞닿은 곳)
-    var same = function (A, B) {
+    var same = function (A, B, tol) {
         var len = function (S) { return S.reduce(function (s, x) { return s + Math.hypot(x.p[0] - x.q[0], x.p[1] - x.q[1]); }, 0); }, la = len(A), lb = len(B); if (!A.length || !B.length || Math.abs(la - lb) > Math.max(0.05, la * 0.01)) return false;
-        var near = function (x, y, S) { return S.some(function (s) { var ux = s.q[0] - s.p[0], uy = s.q[1] - s.p[1], t = Math.max(0, Math.min(1, ((x - s.p[0]) * ux + (y - s.p[1]) * uy) / (ux * ux + uy * uy))); return Math.hypot(s.p[0] + ux * t - x, s.p[1] + uy * t - y) < P.tol; }); };
+        var near = function (x, y, S) { return S.some(function (s) { var ux = s.q[0] - s.p[0], uy = s.q[1] - s.p[1], t = Math.max(0, Math.min(1, ((x - s.p[0]) * ux + (y - s.p[1]) * uy) / (ux * ux + uy * uy))); return Math.hypot(s.p[0] + ux * t - x, s.p[1] + uy * t - y) < (tol || P.tol); }); };
         var all = function (S, R) { return S.every(function (s) { return [0, 0.5, 1].every(function (f) { return near(s.p[0] + (s.q[0] - s.p[0]) * f, s.p[1] + (s.q[1] - s.p[1]) * f, R); }); }); };
         return all(A, B) && all(B, A);
+    };
+    // 핀보다 넓은 간격으로 되풀이되는 것(접지 스프링·창) → [{ m: 핀 몇 칸마다, g: 몇 개, x0: 첫 자리 }…]. 핀 줄과 같은 가운데에 있는 것만
+    var wide = function (model, C) {
+        var V = points(model), at = finder(V), a = C.a, p = C.p, all = [], mid = C.x0 + (C.k - 1) * p / 2, go = function (v, d) { var q = v.slice(); q[a] += d; return at(q[0], q[1], q[2]); };
+        var O = V.filter(function (v) { return !go(v, p) && !go(v, -p); }); if (O.length < P.minVerts * 3 || O.length > 20000) return all; at = finder(O);
+        for (var m = 2; m <= C.k / 2; m++) {
+            var by = {}; O.forEach(function (v) { if (go(v, -m * p)) return; var n = 1; while (n < C.k && go(v, n * m * p)) n++; if (n > 2 && Math.abs(v[a] + (n - 1) * m * p / 2 - mid) < p * 2) (by[n] = by[n] || []).push(v[a]); });
+            Object.keys(by).forEach(function (n) { var x = by[n]; n = +n; if (x.length < P.minVerts) return; var lo = Math.min.apply(null, x), hi = Math.max.apply(null, x), s = x.length * n; if ((n - 1) * m > C.k + 1 || hi - lo > m * p) return; all.push({ s: s, m: m, g: n, x0: (lo + hi) / 2 }); });
+        }
+        return all.sort(function (x, y) { return y.s - x.s; });
+    };
+    // 넓은 간격마다 똑같이 늘리거나 줄이는 방법들(많이 되풀이되는 것부터) — 41핀의 스프링 6개(4mm 간격) → 51핀도 6개(5mm 간격)
+    var spread = function (model, C, n) {
+        var d = n - C.k; if (!d || n < 2 || n > P.maxPins) return []; return wide(model, C).filter(function (W) { return !(d % (W.g - 1)); }).sort(function (x, y) { return y.g - x.g || y.s - x.s; }).slice(0, 4).map(function (W) { return function () { return spreadBy(model, C, d, W); }; });
+    };
+    var spreadBy = function (model, C, d, W) {
+        var T = tris(model), a = C.a, p = C.p, per = d / (W.g - 1), w = Math.abs(per) * p, secs = {}, V = points(model), look = finder(V), sec = function (c) { var k = c.toFixed(4); return secs[k] || (secs[k] = flat(T, a, c) ? [] : section(T, a, c)); }; if (per < 0 && -per >= W.m - 1) return null;
+        var odd = function (c0, c1) { var o = 0; V.forEach(function (v) { if (v[a] <= c0 || v[a] >= c1) return; var u = v.slice(), q = v.slice(); u[a] += p; q[a] -= p; if (!look(u[0], u[1], u[2]) && !look(q[0], q[1], q[2])) o++; }); return o; };
+        var J = [], step = per < 0 ? w : p; for (var i = 0; i < W.g - 1; i++) {
+            var A = W.x0 + i * W.m * p, B = A + W.m * p, L = [], pick = null;
+            for (var j = 0; j < C.k; j++) P.cut.forEach(function (f) { var c = C.x0 + (j + f) * p; if (c > A && c + step < B) L.push([c, Math.abs(c + step / 2 - (A + B) / 2)]); });
+            L.sort(function (x, y) { return x[1] - y[1]; }).some(function (x) { if (!same(sec(x[0]), sec(x[0] + step))) return false; var o = odd(x[0], x[0] + step) + (same(sec(x[0]), sec(x[0] + step), 0.0015) ? 0 : 1000); if (!pick || o < pick.o) pick = { c: x[0], o: o }; return !o; });
+            if (!pick) return null; J.push(pick.c);
+        }
+        var out = [], cuts = [], sh = 0, lo = null; J.concat([null]).forEach(function (c, i) {
+            var t = lo === null ? T : half(T, a, lo, true); if (c !== null) t = half(t, a, c, false); out = out.concat(move(t, a, sh, 'W' + i)); if (c === null) return; cuts.push(c + sh);
+            if (per < 0) { lo = c + w; sh -= w; return; }
+            var slab = half(half(T, a, c, true), a, c + p, false); for (var q = 0; q < per; q++) { out = out.concat(move(slab, a, sh + q * p, 'S' + i + '_' + q)); cuts.push(c + sh + (q + 1) * p); } lo = c; sh += per * p;
+        });
+        return { tris: out, meshes: model.meshes, cuts: cuts, a: a, how: 'spread' };
     };
     /** 대표 모형(핀 줄 C) → 한 줄 n 핀짜리. 만들 수 없으면 null. 반환 { tris, meshes, cuts:[이어 붙인 자리], a, how } */
     var vary = function (model, C, n) {
@@ -140,13 +171,13 @@
 
     // ── STEP 쓰기 — 같은 평면의 삼각형은 한 면으로 합쳐 입체(MANIFOLD_SOLID_BREP)로. 다 닫히지 않은 덩어리는 면 묶음으로 ──
     window._pcbVaryStep = function (title, r) {   // 같은 점으로 볼 거리는 모형마다 다르다 — 다 닫히는 것을 쓴다
-        var best = null; [0.002, 0.005, 0.0035, 0.001].some(function (c) { var x = writeStep(title, r, c); if (!best || x.open < best.open) best = x; return !x.open; }); return best;
+        var best = null; (r.tris.length > 20000 ? [0.002, 0.001] : [0.002, 0.005, 0.0035, 0.001]).some(function (c) { var x = writeStep(title, r, c); if (!best || x.open < best.open) best = x; return !x.open; }); return best;
     };
     var writeStep = function (title, r, cell) {
-        var a = r.a, G = {}, V = [], vid = function (v) {
+        var a = r.a, G = new Map(), K = function (x, y, z) { return (x * 200000 + y) * 200000 + z; }, V = [], vid = function (v) {
             var q = v.map(function (x) { return Math.round(x / cell); });
-            for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) for (var k = -1; k <= 1; k++) { var g = G[(q[0] + i) + ',' + (q[1] + j) + ',' + (q[2] + k)]; if (g !== undefined && len3(sub(V[g], v)) < cell) return g; }
-            G[q.join()] = V.length; V.push(v.slice()); return V.length - 1;
+            for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) for (var k = -1; k <= 1; k++) { var g = G.get(K(q[0] + i, q[1] + j, q[2] + k)); if (g !== undefined && len3(sub(V[g], v)) < cell) return g; }
+            G.set(K(q[0], q[1], q[2]), V.length); V.push(v.slice()); return V.length - 1;
         };
         // 잘라 이어 붙인 덩어리들은 한 몸, 나머지는 원래 덩어리마다
         var onC = {}; r.tris.forEach(function (t) { if (t.v.some(function (v) { return r.cuts.some(function (c) { return Math.abs(v[a] - c) < 1e-4; }); })) onC[t.s + '|' + t.i] = 1; });
@@ -217,12 +248,13 @@
         if (st.length) put("MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(" + st.join(',') + '),' + ctx + ')');
         return { solids: solids.length, open: opens.length, text: "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('" + nm + ".stp','" + new Date().toISOString().slice(0, 19) + "',(''),(''),'','KORTEK PM','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n" + out.join('\n') + '\nENDSEC;\nEND-ISO-10303-21;\n' };
     };
-    /** 대표 모형 → 핀 수가 다른 모형. o = { pins, rows, pitch, have: 대표의 핀 수(알면) } → { model, from, how, step(title) } | null */
+    /** 대표 모형 → 핀 수가 다른 모형. o = { pins, rows, pitch, have: 대표의 핀 수(알면), accept(모형) → 보드에 맞나(없으면 첫 번째) } → { model, from, how, step(title) } | null */
     window._pcbVaryModel = function (model, o) {
         var rows = o.rows || 1; if (o.pins % rows || (o.have && o.have % rows)) return null;
         var C = columns(model, o.pitch); if (!C || C.k * rows === o.pins || (o.have && C.k * rows !== o.have)) return null;   // 파일 이름·BOM 의 핀 수와 모형의 핀 수가 다르면 믿지 않는다
-        var r = vary(model, C, o.pins / rows); if (!r) return null;
-        return { model: toModel(r), from: C.k * rows, how: r.how, step: function (t) { return window._pcbVaryStep(t, r); } };
+        var n = o.pins / rows, res = null, way = spread(model, C, n), one = function () { return vary(model, C, n); }; way = o.accept ? way.concat([one]) : [one].concat(way);   // 보드가 없으면 한 곳에서, 있으면 고르게부터 대 본다
+        way.some(function (f) { var r = f(); if (!r) return false; var md = toModel(r), x = { model: md, from: C.k * rows, how: r.how, step: function (t) { return window._pcbVaryStep(t, r); } }; if (o.accept && !o.accept(md)) return false; res = x; return true; });
+        return res;
     };
 
     // ── 같은 계열 ──
@@ -252,11 +284,16 @@
         var C = columns(model, S.pitch); return C && C.k * S.rows !== S.pins ? C.k * S.rows : 0;
     };
     var key24 = function (q) { return String(window._pcbM3dRot(q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })); };
+    // 안 맞은 패드가 고정 패드 몇 개뿐인가 — 핀 간격으로 늘어선 패드는 하나도 빠지면 안 된다
+    var signal = function (r, S) {
+        if (!r.miss || !r.n || r.miss.length > r.n * P.spare) return false; var w = r.pads || [];
+        return !r.miss.some(function (p) { return w.some(function (q) { return q !== p && Math.abs(Math.hypot(q[0] - p[0], q[1] - p[1]) - S.pitch) < 0.03; }); });
+    };
     /** 이 줄에 맞는 핀 수로 바꿔 본다 — 패드에 핀이 다 맞을 때만. like = 대표를 등록한 방향 → { model, pose, buf, from } | null */
     var fitRow = window._pcbVaryFor = function (m, row, model, have, like, raw, fam) {   // raw = 대표 원본 바이트 — 그 핀 수가 바로 이 부품이면 원본 그대로
         var S = specOf(row.p.desc); if (!S || off() || !window._pcbM3dAuto) return null;
-        var v = raw && have === S.pins ? { model: model, from: have } : window._pcbVaryModel(model, { pins: S.pins, rows: S.rows, pitch: S.pitch, have: have }); if (!v) return null;
-        var r = window._pcbM3dAuto(m, row, v.model); if (!r || r.hit < 1) return null;
+        var r = null, good = function (x) { return !!x && (x.hit >= 1 || signal(x, S)); }, fits = function (md) { r = window._pcbM3dAuto(m, row, md); return good(r); };
+        var v = raw && have === S.pins ? (fits(model) ? { model: model, from: have } : null) : window._pcbVaryModel(model, { pins: S.pins, rows: S.rows, pitch: S.pitch, have: have, accept: fits }); if (!v) return null;
         if (!r.sure && like) { var b = (r.alts || []).filter(function (x) { return key24(x.q) === key24(like); })[0]; if (b && fam && b.e - r.alts[0].e > P.flip) b = r.alts[0]; if (b) r = { q: b.q, off: b.off, sure: true, hit: r.hit, alts: r.alts }; }   // 앞뒤가 똑같이 맞으면 대표와 같은 쪽
         if (!v.step) return { model: model, pose: r, buf: raw.slice(0), from: have };
         var s = v.step(S.pn); return { model: v.model, pose: r, buf: new TextEncoder().encode(s.text).buffer, from: v.from, solids: s.solids, open: s.open };

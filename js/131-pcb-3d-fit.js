@@ -244,7 +244,7 @@
                         if (flat) e += Math.min(0.3, Math.max(0, zf - zu - 0.05));   // 몸통이 다리보다 먼저 판에 닿는다 — 뒤집힌 것
                         if (bad) e += W.bad;
                         var th = 0, lo = 0; r.on.forEach(function (i, x) { if (!pads[i][2] || pads[i][3]) return; th++; if (Math.hypot(r.du[x], r.dv[x]) > P.loose) lo++; });
-                        if (!best || e < best.e - 1e-6) best = { e: e, loose: lo > th * 0.2 || (!flat && drop > P.stand), q: q, mid: mid, z: drop > 0.4 && !flat ? -zu : -zf, hit: (r.n >= 4 ? r.n + un : r.n) / n, err: r.e, bad: bad };
+                        if (!best || e < best.e - 1e-6) best = { e: e, loose: lo > th * 0.2 || (!flat && drop > P.stand), q: q, mid: mid, z: drop > 0.4 && !flat ? -zu : -zf, hit: (r.n >= 4 ? r.n + un : r.n) / n, err: r.e, bad: bad, on: r.on };
                     }
                 });
                 if (best) found.push(best);
@@ -391,7 +391,7 @@
             if (pin1 !== null && turns.indexOf(g) >= 0) return !pin1 || n <= P.chip.weak;   // 네 발 부품은 표시가 1번이 아닌 것도 있다(LED·수정) — 고르되 묻는다
              return g.e - f.e < tie && !same(g); };
         // alts = 핀이 맞는 다른 방향들(첫째가 고른 것) — 화면의 [다른 방향] 이 차례로 보여 준다
-        var out = { q: f.q, off: pose(f).off, alts: alts.slice(0, 4).map(function (g) { var v = pose(g); v.e = g.e; return v; }), sure: f.hit >= 0.8 && !(f.sunk && !led && !(pole && poleUp)) && !f.bad && !f.loose && !(po && n === 2 && pole === null) && !found.some(rival), pin1: led === null ? pin1 : led, led: led, sunk: !!f.sunk, pole: pole, polar: !!po, hit: f.hit, err: f.err, cost: f.e, next: found[1] ? found[1].e : null };
+        var out = { q: f.q, off: pose(f).off, alts: alts.slice(0, 4).map(function (g) { var v = pose(g); v.e = g.e; return v; }), sure: f.hit >= 0.8 && !(f.sunk && !led && !(pole && poleUp)) && !f.bad && !f.loose && !(po && n === 2 && pole === null) && !found.some(rival), pin1: led === null ? pin1 : led, led: led, sunk: !!f.sunk, pole: pole, polar: !!po, hit: f.hit, miss: f.on ? pads.filter(function (p, i) { return f.on.indexOf(i) < 0; }) : null, pads: pads, n: n, err: f.err, cost: f.e, next: found[1] ? found[1].e : null };
         // 🕳 두 발 LED 의 두 패드 사이에 빛 구멍이 있다 — 렌즈를 아래(구멍 속)로 뒤집는다. 패드 축을 중심으로 돌리면 ＋− 는 그대로다. 단자의 렌즈 쪽 면이 판에 닿는다
         if (opt.hole && n === 2 && !f.sunk && po && po.kind === 'led') {
             var kx = Math.abs(pads[1][0] - pads[0][0]) >= Math.abs(pads[1][1] - pads[0][1]) ? 0 : 1, ko = 1 - kx, pm = (pads[0][ko] + pads[1][ko]) / 2, sg = [-1, -1, -1]; sg[kx] = 1;
