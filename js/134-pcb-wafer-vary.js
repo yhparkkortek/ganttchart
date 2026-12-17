@@ -106,6 +106,12 @@
             else { var slab = half(half(T, a, best.c0, true), a, best.c1, false); for (i = 0; i <= d; i++) { out = out.concat(move(slab, a, i * p, 'S' + i)); cuts.push(best.c0 + (i + 1) * p); } out = out.concat(move(half(T, a, best.c1, true), a, d * p, 'R')); }
             return { tris: out, meshes: model.meshes, cuts: cuts, a: a, how: d < 0 ? 'cut' : 'repeat' };
         }
+        // 두 핀짜리 — 되풀이할 칸이 없으니 핀의 안쪽 절반을 거울처럼 접어 가운데 칸을 만든다(핀 하나의 양옆은 대칭)
+        if (d > 0 && k === 2 && !flat(T, a, at(0, 0.5))) {
+            var c2 = at(0, 0.5), px = at(1, 0), H = half(half(T, a, c2, true), a, px, false), cs = [c2], M = H.map(function (t) { var fl = function (v, w) { var q = v.slice(); q[a] = w - q[a]; return q; }; return { v: [t.v[0], t.v[2], t.v[1]].map(function (v) { return fl(v, 2 * px); }), n: t.n ? [t.n[0], t.n[2], t.n[1]].map(function (v) { return fl(v, 0); }) : null, m: t.m, s: t.s }; }), cellT = H.concat(M);
+            out = move(half(T, a, c2, false), a, 0, 'L'); for (i = 0; i < d; i++) { out = out.concat(move(cellT, a, i * p, 'S' + i)); cs.push(c2 + (i + 0.5) * p, c2 + (i + 1) * p); }
+            return { tris: out.concat(move(half(T, a, c2, true), a, d * p, 'R')), meshes: model.meshes, cuts: cs, a: a, how: 'mirror' };
+        }
         if (d < 0 || !sep) return null;
         // 되풀이할 칸이 없다(두 핀짜리 등) — 몸체는 그 단면 그대로 늘이고 핀만 복사한다
         var b = (a + 1) % 3, e = (a + 2) % 3, P3 = function (q, x) { var r = [0, 0, 0]; r[a] = x; r[b] = q[0]; r[e] = q[1]; return r; };
@@ -130,8 +136,11 @@
     };
 
     // ── STEP 쓰기 — 같은 평면의 삼각형은 한 면으로 합쳐 입체(MANIFOLD_SOLID_BREP)로. 다 닫히지 않은 덩어리는 면 묶음으로 ──
-    window._pcbVaryStep = function (title, r) {
-        var a = r.a, cell = 0.002, G = {}, V = [], vid = function (v) {
+    window._pcbVaryStep = function (title, r) {   // 같은 점으로 볼 거리는 모형마다 다르다 — 다 닫히는 것을 쓴다
+        var best = null; [0.002, 0.005, 0.0035, 0.001].some(function (c) { var x = writeStep(title, r, c); if (!best || x.open < best.open) best = x; return !x.open; }); return best;
+    };
+    var writeStep = function (title, r, cell) {
+        var a = r.a, G = {}, V = [], vid = function (v) {
             var q = v.map(function (x) { return Math.round(x / cell); });
             for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) for (var k = -1; k <= 1; k++) { var g = G[(q[0] + i) + ',' + (q[1] + j) + ',' + (q[2] + k)]; if (g !== undefined && len3(sub(V[g], v)) < cell) return g; }
             G[q.join()] = V.length; V.push(v.slice()); return V.length - 1;
@@ -223,8 +232,8 @@
         if (S.pins < 10) a.replace(/\d+/g, function (x, i) { if (i && x === String(S.pins)) put(i, 1); return x; });
         return o;
     };
-    window._pcbSameFamily = function (A, B) {
-        if (!A || !B || A.pins === B.pins || A.rows !== B.rows || A.right !== B.right || A.male !== B.male || A.kind !== B.kind || Math.abs(A.pitch - B.pitch) > 0.001) return false;
+    window._pcbSameFamily = function (A, B, same) {   // same = 핀 수가 같아도 된다(계열 대표로만 올려 둔 것)
+        if (!A || !B || (!same && A.pins === B.pins) || A.rows !== B.rows || A.right !== B.right || A.male !== B.male || A.kind !== B.kind || Math.abs(A.pitch - B.pitch) > 0.001) return false;
         var b = forms(B); return Object.keys(forms(A)).some(function (k) { return b[k]; });
     };
     // 파일 이름이 그 품번의 다른 핀 수인가 → 파일의 핀 수 | 0  (User Library-20037WR_10.STEP ↔ 20037WR-04A00 → 10). 앞부분이 짧은 품번은 뒤까지 맞아야 한다
@@ -256,13 +265,13 @@
     window._pcbVaryFill = async function (m, group) {
         var res = { done: [], miss: [] }; if (busy || off() || !window._pcbDimsRows || !window._pcbM3dSave) return res; busy = true;
         try {
-            var items = await window._pcbDimsLoad() || {}, src = [];
+            var items = await window._pcbDimsLoad() || {}, src = [];   // 자재코드가 아닌 'FAM:<품번>' 항목 = 보드 없이 올려 둔 계열 대표
             Object.keys(items).forEach(function (k) { var d = items[k].m3d, s = d && specOf(items[k].name); if (s && !/\.ig/i.test(d.file)) src.push({ key: k, d: d, s: s, file: d.from ? d.from.file : d.file, n: d.from ? d.from.n : s.pins }); });
             if (!src.length) return res;
             var rows = window._pcbDimsRows(m).filter(function (r) { return !r.ghost && /^\d{6}$/.test(r.key) && !(r.p.fix && (r.p.fix.m3d || r.p.fix.novary)); }), spot = JSON.stringify(m.board.bbox); group = group || {};
             for (var i = 0; i < rows.length; i++) {
                 var row = rows[i], S = specOf(row.p.desc); if (!S) continue;
-                var c = src.filter(function (x) { return window._pcbSameFamily(x.s, S); }).sort(function (a, b) { return ((b.n === S.pins) - (a.n === S.pins)) || (!!a.d.from - !!b.d.from) || ((b.n > 2 * S.rows) - (a.n > 2 * S.rows)) || Math.abs(a.n - S.pins) - Math.abs(b.n - S.pins); })[0]; if (!c) continue;
+                var c = src.filter(function (x) { return window._pcbSameFamily(x.s, S, /^FAM:/.test(x.key)); }).sort(function (a, b) { return ((b.n === S.pins) - (a.n === S.pins)) || (!!a.d.from - !!b.d.from) || ((b.n > 2 * S.rows) - (a.n > 2 * S.rows)) || Math.abs(a.n - S.pins) - Math.abs(b.n - S.pins); })[0]; if (!c) continue;
                 var tag = row.key + spot + c.file; if (missed[tag]) continue;   // 이 보드에서 이미 안 맞은 짝
                 await new Promise(function (ok) { setTimeout(ok, 0); });
                 try {
