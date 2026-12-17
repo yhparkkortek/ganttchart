@@ -428,7 +428,7 @@
         if (!v) return '<div class="' + cls + '">' + lb + '</div>';
         const on = window.bomPlacementMode && window.bomPlacementMode() === v;
         return '<div class="' + cls + ' grp-viewer' + (on ? ' active' : '') + '" data-grp-viewer="' + v + '" onclick="event.stopPropagation(); window._openViewer(\'' + v + '\')" title="'
-            + (v === 'pcb' ? (en ? 'Open the circuit viewer' : '회로뷰어 열기') : (en ? 'Open the mechanical viewer (BOM)' : '기구뷰어 열기 — BOM 페이지에서 열립니다')) + '">' + lb + '<i class="ti ti-chevron-right"></i></div>';
+            + (v === 'pcb' ? (en ? 'Open the circuit viewer' : '회로뷰어 열기') : (en ? 'Open the mechanical viewer' : '기구뷰어 열기')) + '">' + lb + '<i class="ti ti-chevron-right"></i></div>';
     };
     window._openViewer = function(v) {
         const dd = document.getElementById('elec-view-dropdown');

@@ -1698,7 +1698,11 @@
         if (CIR()) { pcbShowCode(code); return; }
         if (EXT || PART) { flashListItem(code); return; }   // 보기 전용 — 열린 프로젝트의 BOM 표는 다른 프로젝트라 건드리지 않는다(목록만 깜박)
         var tab = document.getElementById('tab-bom');
-        if (tab && !tab.classList.contains('active') && window.switchTab) window.switchTab('bom');
+        if (tab && !tab.classList.contains('active')) {   // 다른 페이지 위에 띄워 보는 중 — 그 페이지를 떠나지 않고 창 안에서만 강조(다시 누르면 끔)
+            if (!ST.armed) { ST.hlCode = ST.hlCode === code ? '' : code; paintHl(); renderLeft(); }
+            flashListItem(code);
+            return;
+        }
         var sc = document.getElementById('bom-table-scroll');
         var canScroll = sc && sc.scrollHeight > sc.clientHeight + 2;
         if (ST.jump && ST.jump.code === code) {          // 같은 코드 다시 = 원래 자리
@@ -3927,12 +3931,10 @@
     } catch (e) { /* 무시 */ }
 
     // 🧩 [2026-12-07 사용자 요청 "부품배치(도면뷰어) 를 모달 카드 하단에 — AI 업무분석 자리에"] 하단 고정 칩.
-    //    다른 페이지에서 누르면 BOM 으로 넘어가 연다(창은 BOM 페이지 모달 — 다른 페이지로 가면 js/82 가 숨긴다).
+    //    [2026-12-17 사용자 요청 "BOM 으로 점프하지 말고 회로뷰어처럼"] 보던 페이지 오른쪽에 그대로 띄운다(다른 페이지로 가면 js/82 가 숨긴다).
     window.bomPlacementToggle = function () {
         if (window.bomPlacementMode() === 'mech') { window.bomPlacementClose(); return; }
-        var tb = document.getElementById('tab-bom');
-        if (window.switchTab && !(tb && tb.classList.contains('active'))) window.switchTab('bom');
-        setTimeout(function () { if (window.bomPlacementMode() !== 'mech') window.bomPlacementOpen(); viewChips(); }, 60);
+        window.bomPlacementOpen();
     };
     var _launch = function () {
         if (!window._taskbarLauncher) return;

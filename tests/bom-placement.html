@@ -804,7 +804,7 @@ function clickAt(W, el, fx, fy) {
     ok(typeof W._defaultPromptTemplate === 'string' && W._defaultPromptTemplate.length > 100, '메일 분석 기본 프롬프트 틀은 시작할 때 그대로 만들어짐');
     W.bomPlacementClose(); W.switchTab('gantt'); await sleep(200);
     D.getElementById('mtl-bomplace').click(); await sleep(500);
-    ok(D.getElementById('tab-bom').classList.contains('active') && W.bomPlacementIsOpen(), '다른 페이지에서 카드 누르면 BOM 으로 가서 열림');
+    ok(D.getElementById('tab-gantt').classList.contains('active') && W.bomPlacementIsOpen(), '다른 페이지에서 카드 누르면 그 자리에서 열림');
     // 눈으로 볼 화면: 첫 도면 + 찍기 준비 상태로 끝낸다
     I.data().active = I.data().sheets[0].id; I.state.armed = '666666'; W.bomPlacementRender();
   } catch (e) { fail++; out.push('ERROR ' + (e && e.stack || e)); }
