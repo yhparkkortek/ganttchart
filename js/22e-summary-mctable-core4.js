@@ -123,15 +123,13 @@ window.renderElecCompareTab = async function(type) {
                 ? ` <a href="javascript:void(0)" onclick="window._epOpenNasSpec(${escapeHtml(JSON.stringify(type))}, ${escapeHtml(JSON.stringify(m))})" title="${_en ? `NAS spec files: ${_nasCnt}` : `NAS 사양서 ${_nasCnt}개 — 골라서 열기`}" style="font-size:9.5px; color:#1f7a3d; font-weight:bold; text-decoration:underline;">📜${_nasCnt}</a>`
                 : '';
             headHtml += `<th style="min-width:130px; padding-left:6px; padding-right:6px; padding-top:4px !important; padding-bottom:4px !important;">
-                <span style="color:#2c5f8a; font-weight:bold; word-break:break-all;">${escapeHtml(displayName)}</span>${specBadge}
-                ${(projParts.byLib[m] || []).length
-                    ? `<div style="margin-top:2px; display:flex; gap:3px; justify-content:center; flex-wrap:wrap;">`
-                      + (projParts.byLib[m] || []).map(function(b) {
+                <div style="display:flex; gap:2px 4px; justify-content:center; align-items:center; flex-wrap:wrap;">
+                    <span style="color:#2c5f8a; font-weight:bold; word-break:break-all;">${escapeHtml(displayName)}</span>${specBadge}
+                    ${(projParts.byLib[m] || []).map(function(b) {
                             // 같은 부품을 여러 모델이 쓰면 열을 늘리지 않고 배지만 여러 개 붙는다.
-                            return `<span title="${escapeHtml(b.title)}" style="font-size:9.5px; font-weight:bold; color:#00707d; background:#e8f6f7; border:1px solid #a3d9e0; border-radius:8px; padding:0 5px; line-height:1.55; white-space:nowrap;">${escapeHtml(b.label)}</span>`;
-                        }).join('')
-                      + `</div>`
-                    : ''}
+                            return `<span data-ep-unit title="${escapeHtml(b.title)}" style="font-size:9.5px; font-weight:bold; color:#00707d; background:#e8f6f7; border:1px solid #a3d9e0; border-radius:8px; padding:0 5px; line-height:1.55; white-space:nowrap;">${escapeHtml(b.label)}</span>`;
+                        }).join('')}
+                </div>
                 <div style="margin-top:2px; display:flex; gap:4px; justify-content:center; align-items:center; flex-wrap:wrap;">
                     ${has ? `<button data-ep-edit="${escapeHtml(type)}|${escapeHtml(m)}" title="${_en ? 'Edit spec' : '스펙 수정'}" onmouseover="this.style.background='#f4d9b3'; this.style.borderColor='#dba354';" onmouseout="this.style.background='#fbead9'; this.style.borderColor='#edbf85';" style="background:#fbead9; border:1px solid #edbf85; border-radius:3px; color:#a85d0a; font-size:10px; cursor:pointer; padding:0 3px; line-height:1.6; transition:background .15s, border-color .15s;">✏️</button>` : ''}
                     <button data-ep-reextract="${escapeHtml(type)}|${escapeHtml(m)}" title="${_en ? 'Re-extract / refresh' : '다시 추출/갱신'}" onmouseover="this.style.background='#cfe6fa'; this.style.borderColor='#7fb0dd';" onmouseout="this.style.background='#e8f4fd'; this.style.borderColor='#a5c8f0';" style="background:#e8f4fd; border:1px solid #a5c8f0; border-radius:3px; color:#1a4f7a; font-size:10px; cursor:pointer; padding:0 3px; line-height:1.6; transition:background .15s, border-color .15s;">🔄</button>
@@ -160,7 +158,7 @@ window.renderElecCompareTab = async function(type) {
             for (let i = 0; i < slotCount; i++) {
                 const entry = entries[i];
                 const v = entry && entry.specs && entry.specs[label] != null && entry.specs[label] !== '' ? entry.specs[label] : '-';
-                html += `<td style="border:1px solid #e9ecef; padding:3px 6px; font-size:12px;">${selected[i] ? escapeHtml(String(v)) : ''}</td>`;
+                html += `<td${selected[i] && entry ? window._spCellAttr(type, selected[i], label) : ''} style="border:1px solid #e9ecef; padding:3px 6px; font-size:12px;">${selected[i] ? escapeHtml(String(v)) : ''}</td>`;
             }
             const noteVal = ec.notes[label] || '';
             html += `<td style="border:1px solid #e9ecef; padding:2px 4px; font-size:12px;"><input type="text" value="${escapeHtml(noteVal)}" onchange="window.elecCompareSetNote(${escapeHtml(JSON.stringify(type))}, ${escapeHtml(JSON.stringify(label))}, this.value)" style="width:100%; box-sizing:border-box; border:none; font-size:11.5px; padding:2px 4px; background:transparent; text-align:center;"></td>`;
@@ -217,6 +215,7 @@ window.renderElecCompareTab = async function(type) {
     window._epFillPdfThumbs(tbodyEl);
     window._epRenderedEntries[type] = entries; // showElecPhotoLightbox가 재조회 없이 바로 참조하도록 캐시
     window._epApplyZebra(type);
+    if (window._elecBomType === type && window._elecBomRenderParts) window._elecBomRenderParts();   // 부품을 더하고 빼면 BOM 창의 부품 칩도
 
     const toggleBtn = document.getElementById('ep-' + type + '-toggle-btn');
     if (toggleBtn) toggleBtn.textContent = window._epExpanded[type] ? (_en ? '🔼 Collapse' : '🔼 접기') : (_en ? '🔽 Expand' : '🔽 펼치기');
@@ -392,7 +391,7 @@ window._epProjectModelParts = async function(type) {
         } catch (e) { rows = []; }
         if (!rows.length) rows = m.materials || [];
 
-        const label = '#' + (i + 1);
+        const label = String(m.unitId || '').trim() || ('#' + (i + 1));   // 개요 모델 카드의 제품군 이름(TPR…), 없을 때만 번호
         const title = (_en ? 'Model #' : '모델 #') + (i + 1)
             + (m.unitId ? ' · ' + m.unitId : '')
             + (m['고객모델명'] ? ' (' + m['고객모델명'] + ')' : '');
@@ -1500,3 +1499,73 @@ window.deleteSumHistoryByDateRange = function() { return window.deleteHistoryByS
     });
 })();
 
+
+// ✏️ [2026-12-17 사용자 요청 "연필을 안 누르고 SPEC 칸에서 바로"] 비교표 값 칸을 누르면 그 자리에서 고친다(PANEL 포함 전 구분).
+//   Enter·다른 곳 누르기 = 저장, Shift+Enter = 줄바꿈, Esc = 취소. 글자를 끌어 고르면 안 열린다.
+//   ⚠️ 값은 이 프로젝트 것이 아니라 **팀 공용 라이브러리**라, 쓰기 직전에 최신본을 다시 읽어 그 항목 하나만 바꾸고,
+//      그 사이 남이 같은 칸을 바꿨으면 덮지 않는다. 저장은 차례로(연달아 고쳐도 서로 안 덮게).
+window.SPEC_CELL_EDIT = { locked: ['Item Code', 'Part Name', 'PBA Name', 'Panel Model'] };   // 부품을 찾는 열쇠가 되는 항목 — ✏️ 창에서만
+(function () { const st = document.createElement('style'); st.textContent = 'td[data-sp-cell]{cursor:text} td[data-sp-cell]:hover{box-shadow:inset 0 0 0 1px var(--ui-accent, #00707d)} @media print{td[data-sp-cell]{box-shadow:none!important}}'; document.head.appendChild(st); })();
+window._spCellAttr = function (type, model, field) {
+    const en = window._currentLang === 'en', lock = window.SPEC_CELL_EDIT.locked.indexOf(field) !== -1;
+    return ' ' + (lock ? 'data-sp-lock' : 'data-sp-cell') + '="' + escapeHtml(JSON.stringify([type, model, field])) + '" title="'
+        + (lock ? (en ? 'Identifies the part — change it with ✏️' : '부품을 찾는 기준 값이라 ✏️ 창에서만 고칩니다')
+                : (en ? 'Click to edit — shared with the whole team' : '누르면 바로 수정 — 팀 공용 값이라 다른 프로젝트에도 보입니다')) + '"';
+};
+window._spSaveCell = function (type, model, field, shown, value) {
+    const run = async function () {
+        const en = window._currentLang === 'en', panel = type === 'panel', cache = window._epLibCache = window._epLibCache || {}, old = cache[type];
+        const load = panel ? window.loadPanelLibrary : function () { return window.loadElecPartLibrary(type); };
+        delete cache[type];
+        const lib = await load(), e = panel ? window.findPanelInLibrary(lib, model) : window.findElecPartInLibrary(lib, model);
+        if (!e) { if (old) cache[type] = old; return { ok: false, msg: en ? 'Could not read the latest library — not saved.' : '최신 공용 자료를 읽지 못해 저장하지 않았습니다.' }; }
+        const cur = String(e.specs && e.specs[field] != null && e.specs[field] !== '' ? e.specs[field] : '-');
+        if (cur.replace(/\r/g, '').trim() !== shown.trim()) return { ok: false, now: cur, msg: en ? 'Someone changed this value meanwhile — showing the latest. Please edit again.' : '그 사이 다른 사람이 이 값을 바꿨습니다. 최신 값을 보여 드리니 확인하고 다시 고쳐 주세요.' };
+        const ne = Object.assign({}, e, { specs: Object.assign({}, e.specs) });
+        ne.specs[field] = value;
+        if (panel && field === 'Panel Brand') ne.brand = value === '-' ? '' : value;
+        const ok = await (panel ? window.upsertPanelLibraryEntry(ne) : window.upsertElecPartLibraryEntry(type, ne));
+        if (!ok) return { ok: false, msg: '' };   // 이유는 저장 함수가 이미 알렸다
+        // 저장 함수는 쓰기 응답을 안 본다 — 다시 읽어 정말 바뀌었을 때만 저장됐다고 한다
+        const lib2 = await load(), e2 = panel ? window.findPanelInLibrary(lib2, model) : window.findElecPartInLibrary(lib2, model);
+        if (!e2 || String((e2.specs || {})[field]) !== value) return { ok: false, now: e2 ? String((e2.specs || {})[field] || '-') : cur, msg: en ? 'The value was not saved.' : '값이 저장되지 않았습니다. 잠시 뒤 다시 해 주세요.' };
+        if (panel) window.pcLogChange(model, field, shown, value); else window.epLogChange(type, model, field, shown, value);
+        if (window._markNonGanttDirty) window._markNonGanttDirty();
+        return { ok: true };
+    };
+    return (window._spChain = (window._spChain || Promise.resolve()).then(run, run));
+};
+document.addEventListener('click', function (ev) {
+    const td = ev.target.closest && ev.target.closest('td[data-sp-cell]');
+    if (!td || td.querySelector('textarea') || td.dataset.spBusy) return;
+    if (String(window.getSelection && window.getSelection() || '').trim()) return;
+    const k = JSON.parse(td.getAttribute('data-sp-cell')), shown = td.textContent, ta = document.createElement('textarea');
+    let done = false;
+    ta.value = shown === '-' ? '' : shown;
+    ta.style.cssText = 'display:block; width:100%; box-sizing:border-box; margin:0; padding:1px 3px; border:1px solid var(--ui-accent, #00707d); border-radius:4px; font:inherit; color:inherit; text-align:inherit; resize:none; overflow:hidden;';
+    const fit = function () { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
+    td.style.minWidth = td.offsetWidth + 'px';
+    td.textContent = ''; td.appendChild(ta); fit(); ta.focus(); ta.select();
+    const close = function (save) {
+        if (done) return;
+        done = true;
+        const v = ta.value.trim() || '-';
+        td.style.minWidth = '';
+        td.textContent = save ? v : shown;
+        if (!save || v === shown) { td.textContent = shown; return; }
+        td.dataset.spBusy = '1'; td.style.opacity = '0.5';
+        window._spSaveCell(k[0], k[1], k[2], shown, v).catch(function (e) { return { ok: false, msg: String(e && e.message || e) }; }).then(function (r) {
+            delete td.dataset.spBusy; td.style.opacity = '';
+            if (!r.ok) { td.textContent = r.now != null ? r.now : shown; if (r.msg && window.showToast) window.showToast('⚠️ ' + r.msg, 'warning', 6000); return; }
+            if (window.showToast) window.showToast(window._currentLang === 'en' ? 'Saved to the shared library (' + k[2] + ')' : '팀 공용 값에 저장했습니다 (' + k[2] + ')', 'success');
+            if (!td.isConnected) { if (k[0] === 'panel') window.renderPanelCompareTab(); else window.renderElecCompareTab(k[0]); }
+        });
+    };
+    ta.addEventListener('input', fit);
+    ta.addEventListener('blur', function () { close(true); });
+    ta.addEventListener('keydown', function (e) {
+        e.stopPropagation();
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); close(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(false); }
+    });
+});

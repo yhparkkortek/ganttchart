@@ -1341,13 +1341,99 @@
 
     // ─── Elec Parts 내장 BOM ─────────────────────────────────────────
     // Panel/AD BD/CONV BD/Touch Ctrl 뷰의 "BOM" 버튼 → 해당 타입 BOM 서브뷰로 전환.
-    // 저장: tabData.elecBomByType[type]. 재조회 시 locations/notes 보존.
+    // 저장: tabData.elecBomByType['<구분>@<자재번호>'] — 부품마다 하나. 재조회 시 locations/notes 보존.
+    //   [2026-12-17 사용자 요청 "등록 부품이 여러 개면 BOM 도 여러 개"] 전엔 구분마다 하나('<구분>')라 다른 부품을 조회하면 덮였다.
+    //   옛 열쇠는 처음 읽을 때 옮긴다. 이 표를 통째로 훑는 곳(js/75·94·109)은 값의 material·rows 만 보므로 그대로 돈다.
+    //   지금 보는 부품 = tabData.elecBomPick[구분].
     window._elecBomType = null;
 
+    var _elecBomBag = function (type) {
+        var td = window.tabData = window.tabData || {}, bag = td.elecBomByType = td.elecBomByType || {};
+        var pick = td.elecBomPick = td.elecBomPick || {}, old = type && bag[type];
+        if (old) {
+            var mat = String(old.material || '').trim(), key = type + '@' + mat, cur = bag[key];
+            if (!cur || String(cur.fetchedAt || '') < String(old.fetchedAt || '')) bag[key] = old;
+            delete bag[type];
+            // 옛 자동입력값(모델 완제품 코드)으로 받은 것은 사람이 고른 부품이 아니다 — 칩으로만 남긴다
+            if (mat && !pick[type] && mat !== (window._bomDefaultMaterial() || '')) pick[type] = mat;
+        }
+        return bag;
+    };
     window._elecBomGetStore = function (type) {
-        window.tabData = window.tabData || {};
-        window.tabData.elecBomByType = window.tabData.elecBomByType || {};
-        return window.tabData.elecBomByType[type] || null;
+        var bag = _elecBomBag(type);
+        return bag[type + '@' + (window.tabData.elecBomPick[type] || '')] || null;
+    };
+
+    // 이 구분에서 BOM 을 볼 수 있는 부품 — 비교표의 부품 순서대로, 그 뒤에 비교표엔 없지만 조회해 둔 것
+    window._elecBomParts = function (type) {
+        var bag = _elecBomBag(type), td = window.tabData, out = [], seen = {}, panel = type === 'panel';
+        var sel = ((panel ? td.panelCompare : (td.elecCompare || {})[type]) || {}).selectedModels || [];
+        var lib = panel ? window._panelCompareLibCache : (window._epLibCache || {})[type];
+        sel.forEach(function (m) {
+            var e = null;
+            try { e = lib ? (panel ? window.findPanelInLibrary(lib, m) : window.findElecPartInLibrary(lib, m)) : null; } catch (x) { e = null; }
+            var sp = (e && e.specs) || {}, name = String(m);
+            var code = (name.match(/^\s*(\d{6})(?!\d)/) || String(sp['Item Code'] || '').match(/(?:^|\D)(\d{6})(?!\d)/) || [])[1] || '';
+            if (!code || seen[code]) return;
+            seen[code] = 1;
+            name = (window._epPartNameOf && e && !panel && window._epPartNameOf(sp)) || name.replace(/^\s*\d{6}[_\s]*/, '');
+            out.push({ code: code, name: name === code ? '' : name, st: bag[type + '@' + code] || null, listed: true });
+        });
+        Object.keys(bag).forEach(function (k) {
+            var code = k.indexOf(type + '@') === 0 ? k.slice(type.length + 1) : '';
+            if (!code || seen[code]) return;
+            out.push({ code: code, name: ((bag[k].parent || {}).OJTXP) || '', st: bag[k], listed: false });
+        });
+        return out;
+    };
+    window._elecBomPickPart = function (code) {
+        var type = window._elecBomType;
+        if (!type) return;
+        _elecBomBag(type);
+        window.tabData.elecBomPick[type] = code;
+        var matEl = document.getElementById('ep-bom-material');
+        if (matEl) matEl.value = code;
+        window._elecBomSetStatus('', '');
+        window._elecBomRender();
+        window._elecBomSyncToggleBtn();
+    };
+    window._elecBomDropPart = function (code) {
+        var type = window._elecBomType;
+        if (!type || !confirm(_t('조회해 둔 ' + code + ' BOM 을 지울까요? (비고·Loc. 도 같이 지워집니다)', 'Delete the saved BOM of ' + code + '? (notes and Loc. too)'))) return;
+        delete _elecBomBag(type)[type + '@' + code];
+        if (window._markNonGanttDirty) window._markNonGanttDirty();
+        if (window.tabData.elecBomPick[type] !== code) { window._elecBomRenderParts(); return; }
+        var first = window._elecBomParts(type)[0];
+        window._elecBomPickPart(first ? first.code : '');
+    };
+    // 표 위 부품 칩 줄 — 채움 = 지금 보는 부품, 흐림 = 아직 조회 안 함
+    window._elecBomRenderParts = function () {
+        var view = document.getElementById('elec-view-bom'), type = window._elecBomType;
+        if (!view || !type) return;
+        var box = document.getElementById('ep-bom-parts');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'ep-bom-parts';
+            box.onclick = function (e) {
+                var x = e.target.closest('[data-bom-drop]'), b = e.target.closest('[data-bom-part]');
+                if (x) window._elecBomDropPart(x.getAttribute('data-bom-drop'));
+                else if (b) window._elecBomPickPart(b.getAttribute('data-bom-part'));
+            };
+            view.insertBefore(box, view.firstChild);
+        }
+        var now = (window.tabData.elecBomPick || {})[type] || '', parts = window._elecBomParts(type);
+        box.style.cssText = 'flex-shrink:0; flex-wrap:wrap; gap:4px; align-items:center; display:' + (parts.length ? 'flex' : 'none') + ';';
+        box.innerHTML = parts.map(function (p) {
+            var when = '';
+            if (p.st) { try { when = new Date(p.st.fetchedAt).toLocaleString(window._currentLang === 'en' ? 'en-US' : 'ko-KR'); } catch (e) { when = ''; } }
+            var tip = p.code + (p.name ? ' · ' + p.name : '') + '\n' + (p.st ? (p.st.rows || []).length + _t('건 · ', ' rows · ') + when
+                : _t('아직 조회하지 않았습니다 — 고른 뒤 [SAP 조회]', 'Not fetched yet — pick it, then [Fetch from SAP]'));
+            return '<button type="button" data-bom-part="' + _esc(p.code) + '" title="' + _esc(tip) + '" style="' + window._uiPillStyle(p.code === now)
+                + ' font-family:inherit; max-width:240px; overflow:hidden; text-overflow:ellipsis;' + (p.st ? '' : ' border-style:dashed; font-weight:normal;') + '">'
+                + _esc(p.code + (p.name ? ' ' + p.name : '')) + (p.st ? '' : ' · ' + _t('미조회', 'not fetched'))
+                + (p.listed ? '' : ' <span data-bom-drop="' + _esc(p.code) + '" title="' + _esc(_t('비교표에 없는 부품 — 조회해 둔 BOM 지우기', 'Not in the table — delete this saved BOM')) + '" style="margin-left:4px;">✕</span>')
+                + '</button>';
+        }).join('');
     };
 
     // 🆕 [2026-10-20] 이 부품 타입의 item code — Summary '주요자재' 표에서 가져온다.
@@ -1470,8 +1556,8 @@
         if (tEl) tEl.textContent = '🧱 BOM — ' + (meta ? (meta.icon + ' ' + meta.label) : String(type || '').toUpperCase());
         var matEl = document.getElementById('ep-bom-material');
         if (matEl) {
-            var st = window._elecBomGetStore(type);
-            var saved     = (st && st.material) || '';   // 전에 조회해 둔 값
+            var parts = window._elecBomParts(type), pk = window.tabData.elecBomPick;
+            var saved = parts.some(function (p) { return p.code === pk[type]; }) ? pk[type] : '';   // 마지막에 보던 부품
             var itemCode  = window._elecBomItemCode(type) || '';
             var legacyAuto = window._bomDefaultMaterial() || '';  // 옛 자동입력값(= 모델 완제품 코드)
 
@@ -1483,7 +1569,9 @@
             //    (완제품 코드를 일부러 보려던 경우는 칸을 직접 고치면 그 값이 유지된다.)
             if (saved && itemCode && saved === legacyAuto && itemCode !== saved) saved = '';
 
-            matEl.value = saved || itemCode || legacyAuto || '';
+            matEl.value = saved || itemCode || (parts[0] && parts[0].code) || legacyAuto || '';
+            pk[type] = matEl.value;
+            window._elecBomSetStatus('', '');
         }
         ov.classList.remove('page-parked');
         ov.style.display = 'block';
@@ -1665,7 +1753,13 @@
             + '&plant=1000&explosion=' + encodeURIComponent(explosion)
             + '&show_location=1&layout=' + encodeURIComponent(_ELEC_BOM_LAYOUT);
         setBusy(true);
-        window._elecBomSetStatus(_t('SAP에서 BOM을 전개하는 중입니다…', 'Exploding BOM in SAP…'), 'busy');
+        // 조회하는 부품으로 화면을 먼저 옮긴다. 받는 동안 다른 부품을 골라도 결과는 조회한 부품 자리에 들어간다.
+        _elecBomBag(type);
+        window.tabData.elecBomPick[type] = material;
+        window._elecBomRender();
+        var mine = function () { return window._elecBomType === type && window.tabData.elecBomPick[type] === material; };
+        var say = function (msg, kind) { if (mine()) window._elecBomSetStatus(msg, kind); };
+        say(_t('SAP에서 BOM을 전개하는 중입니다…', 'Exploding BOM in SAP…'), 'busy');
         try {
             var data = null, parsed = null, attempt = 0;
             while (attempt < 2) {
@@ -1674,14 +1768,14 @@
                 data = await res.json();
                 if (!data || !data.ok) throw new Error((data && data.error) || _t('조회 실패', 'Lookup failed'));
                 if (data.source === 'grid') { parsed = window._bomParseSapText(data.text); if (parsed) break; }
-                if (attempt < 2) window._elecBomSetStatus(_t('결과 화면을 못 읽어 재시도합니다…', 'Retrying…'), 'busy');
+                if (attempt < 2) say(_t('결과 화면을 못 읽어 재시도합니다…', 'Retrying…'), 'busy');
             }
             if (!parsed) {
                 throw new Error(_t('SAP가 BOM 결과 표 대신 다른 화면을 돌려줬습니다(source: ' + (data && data.source) + ').', 'SAP returned a non-table screen (source: ' + (data && data.source) + ').'));
             }
-            window._elecBomSetStatus(_t('구성품 정보를 ZMM009로 보강하는 중입니다…', 'Enriching via ZMM009…'), 'busy');
+            say(_t('구성품 정보를 ZMM009로 보강하는 중입니다…', 'Enriching via ZMM009…'), 'busy');
             var enrich = await window._bomEnrichFromZmm009(parsed.rows, function (done, total) {
-                window._elecBomSetStatus(_t('구성품 정보 보강 중… ' + done + '/' + total, 'Enriching… ' + done + '/' + total), 'busy');
+                say(_t('구성품 정보 보강 중… ' + done + '/' + total, 'Enriching… ' + done + '/' + total), 'busy');
             });
             var initCollapsed = {};
             if (explosion === 'multi' && parsed.hierarchyOk) {
@@ -1691,9 +1785,8 @@
                 });
             }
             window.tabData = window.tabData || {};
-            window.tabData.elecBomByType = window.tabData.elecBomByType || {};
-            var prev = window._elecBomGetStore(type) || {};
-            window.tabData.elecBomByType[type] = {
+            var bag = _elecBomBag(type), prev = bag[type + '@' + material] || {};
+            bag[type + '@' + material] = {
                 enrich: enrich, _collapsed: initCollapsed,
                 material: material, plant: '1000', explosion: explosion,
                 tcode: data.tcode || '', fetchedAt: new Date().toISOString(),
@@ -1713,11 +1806,11 @@
                 locations: prev.locations || {}
             };
             if (window._markNonGanttDirty) window._markNonGanttDirty();
-            window._elecBomSetStatus('', '');
-            window._elecBomRender();
-            if (window.showToast) window.showToast(_t('BOM ' + parsed.rows.length + '건을 가져왔습니다.', 'Fetched ' + parsed.rows.length + ' BOM rows.'), 'success');
+            say('', '');
+            if (mine()) { window._elecBomRender(); window._elecBomSyncToggleBtn(); } else window._elecBomRenderParts();
+            if (window.showToast) window.showToast(_t(material + ' BOM ' + parsed.rows.length + '건을 가져왔습니다.', 'Fetched ' + parsed.rows.length + ' BOM rows of ' + material + '.'), 'success');
         } catch (e) {
-            window._elecBomSetStatus('⚠️ ' + (e && e.message ? e.message : String(e)), 'error');
+            say('⚠️ ' + (e && e.message ? e.message : String(e)), 'error');
             if (window.showToast) window.showToast('⚠️ ' + (e && e.message ? e.message : String(e)), 'error');
         } finally {
             setBusy(false);
@@ -1732,6 +1825,7 @@
         var type = window._elecBomType;
         if (!type) return;
         var st = window._elecBomGetStore(type);
+        window._elecBomRenderParts();
 
         var ROW_H = '24px';
         var zebraClass = function (level, pos) {
@@ -1782,6 +1876,8 @@
             + '</tr>';
 
         if (!st || !st.rows || !st.rows.length) {
+            var mEl = document.getElementById('ep-bom-meta');
+            if (mEl) mEl.innerHTML = '';   // 앞에 보던 부품의 자재번호·건수가 남지 않게
             tbody.innerHTML = '<tr><td colspan="' + colCount + '" style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px; border:1px solid #cfe3e5;">'
                 + _esc(_t('아직 조회한 BOM이 없습니다. 위에서 자재번호를 확인하고 "SAP 조회"를 누르세요.', 'No BOM yet. Enter a material number and press "Fetch from SAP".'))
                 + '</td></tr>';
