@@ -194,6 +194,11 @@
                 });
                 for (var ti = 1; ti < tp.length; ti++) for (var tk = 0; tk < Nt; tk++) quad(g, ringAt[ti - 1](tk).p, ringAt[ti - 1](tk + 1).p, ringAt[ti](tk + 1).p, ringAt[ti](tk).p, ringAt[ti](tk + 0.5).n);
                 var te = tp.length - 1; for (tk = 0; tk < Nt; tk++) quad(g, tp[te], ringAt[te](tk).p, ringAt[te](tk + 1).p, tp[te], dr(te));
+            } else if (o.g) {   // 세운 다각 기둥 — g = 반시계 방향 꼭짓점 [u, v], z = [z0, z1] (js/138)
+                var gp = o.g, gz = o.z, gn = gp.length; for (var gk = 0; gk < gn; gk++) {
+                    var g0 = gp[gk], g1 = gp[(gk + 1) % gn], gl = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]) || 1; quad(g, [g0[0], g0[1], gz[0]], [g1[0], g1[1], gz[0]], [g1[0], g1[1], gz[1]], [g0[0], g0[1], gz[1]], [(g1[1] - g0[1]) / gl, -(g1[0] - g0[0]) / gl, 0]);
+                    if (gk > 0 && gk < gn - 1) quad(g, [gp[0][0], gp[0][1], gz[1]], [g0[0], g0[1], gz[1]], [g1[0], g1[1], gz[1]], [gp[0][0], gp[0][1], gz[1]], [0, 0, 1]);
+                }
             } else if (o.z) {   // 세운 원기둥 [u, v, 반지름, z0, z1]
                 var zc = o.z, Nz = 28, Q = function (k, z) { var t = k / Nz * Math.PI * 2; return [zc[0] + zc[2] * Math.cos(t), zc[1] + zc[2] * Math.sin(t), z]; };
                 for (var kz = 0; kz < Nz; kz++) { var mz = (kz + 0.5) / Nz * Math.PI * 2; quad(g, Q(kz, zc[3]), Q(kz + 1, zc[3]), Q(kz + 1, zc[4]), Q(kz, zc[4]), [Math.cos(mz), Math.sin(mz), 0]); quad(g, [zc[0], zc[1], zc[4]], Q(kz, zc[4]), Q(kz + 1, zc[4]), [zc[0], zc[1], zc[4]], [0, 0, 1]); }

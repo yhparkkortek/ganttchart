@@ -123,6 +123,9 @@
             if (!h && !(bom && /^\s*(CON|JACK)/i.test(bom.desc || ''))) h = pkgH(txt);
             if (h) { out.h = h; out.src = 'pkg'; }
         }
+        if (out.src === 'est' && window._pcbGenDims && part.kind3d) {   // 🧲 인덕터·크리스탈 — 품번·규격 크기(js/138)
+            var gd = window._pcbGenDims(part.kind3d, (bom ? String(bom.desc || '').replace(/=\s*/g, '') : '') + ' ' + String(part.foot || '') + ' ' + String(part.val || ''), out.l || part.w, out.w || part.d); if (gd) { out.h = gd.h; out.src = 'pkg'; if (!out.l) { out.l = gd.l; out.w = gd.w; } }
+        }
         var lv = fx && (fx.src === 'apv' || fx.src === 'm3d') ? fx.src : 'fix';
         if (fx) { if (fx.l > 0 && fx.w > 0) { out.l = fx.l; out.w = fx.w; out.xy = lv; out.round = out.round && fx.l === fx.w; } if (fx.h > 0) { out.h = fx.h; out.src = lv; } if (fx.f > 0) out.f = fx.f; }
         return out;
@@ -232,6 +235,7 @@
                         var t0 = o.t[0], t1 = o.t[o.t.length - 1], ta = at(t0[0], t0[1]), tb = at(t1[0], t1[1]), tn = Math.hypot(tb[0] - ta[0], tb[1] - ta[1]), zt = [flat(t1[2]), flat(t0[2])].sort(function (x, y) { return x - y; });
                         solids.push({ name: nmN(), rgb: hex(o.c), rod: { o: [ta[0], ta[1], flat(t0[2])], a: [(tb[0] - ta[0]) / tn, (tb[1] - ta[1]) / tn, 0], r: o.w, n: tn } }, { name: nmN(), rgb: hex(o.c), cyl: { x: tb[0], y: tb[1], r: o.w }, z0: zt[0], z1: zt[1] }); return;
                     }
+                    if (o.g) { var gq = [flat(o.z[0]), flat(o.z[1])].sort(function (x, y) { return x - y; }); if (o.z[1] - o.z[0] > 0.03) solids.push({ name: nmN(), rgb: hex(o.c), z0: gq[0], z1: gq[1], pts: o.g.map(function (q) { return at(q[0], q[1]); }) }); return; }
                     if (o.z) { var zc = at(o.z[0], o.z[1]), zs = [flat(o.z[3]), flat(o.z[4])].sort(function (x, y) { return x - y; }); if (o.z[4] - o.z[3] > 0.05) solids.push({ name: nmN(), rgb: hex(o.c), cyl: { x: zc[0], y: zc[1], r: o.z[2] }, z0: zs[0], z1: zs[1] }); return; }
                     if (o.r) { if (o.r[4] - o.r[3] > 0.6) { var rc = at(o.r[0], o.r[3]); solids.push({ name: nmN(), rgb: hex(o.c), rod: { o: [rc[0], rc[1], flat(o.r[1])], a: [p.dir[0], p.dir[1], 0], r: o.r[2], n: o.r[4] - o.r[3] } }); } return; }
                     var b0 = o.b, z1 = Math.min(b0[5], p.h), zz = [flat(b0[2]), flat(z1)].sort(function (x, y) { return x - y; }); if (z1 - b0[2] < 0.05) return;

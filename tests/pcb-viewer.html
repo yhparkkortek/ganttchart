@@ -521,7 +521,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       m3.view('bottom'); m3.camera.updateMatrixWorld(); ok(m3.camera.position.z < 0, '아랫면 = 아래에서');
       // 📏 치수 — BOM 치수·확정·재기·STEP
       var lst = function (r) { return m3.list().filter(function (p) { return p.ref === r; })[0]; };
-      ok(lst('U1').src === 'bom' && lst('U1').h === 8 && lst('U1').sizeL === 15 && m3.meshes.filter(function (m) { return m.userData.part.ref === 'U1'; })[0].scale.z === 8 && m3.board.th === 1.2, '코일 15X15X8 이 3D 크기로 · 판 두께 1.2');
+      ok(lst('U1').src === 'bom' && lst('U1').h === 8 && lst('U1').sizeL === 15 && m3.meshes.filter(function (m) { return m.userData.part.ref === 'U1'; })[0].userData.box.gen === 'multi' && m3.board.th === 1.2, '코일 15X15X8 이 3D 크기·범용 모양으로 · 판 두께 1.2');
       ok(lst('J2').src === 'est' && lst('J2').conn, '커넥터 높이는 어림으로 표시');
       var pdEl = D.createElement('div'); D.body.appendChild(pdEl); var dimStore = null, keepN = W.nasAppFile; W.nasAppFile = { get: async function () { return dimStore; }, put: async function (r, o) { dimStore = o; } };
       var redone = 0; W._pcbDimsPanel(pdEl, m3, { toast: function () {}, close: function () {}, pick: function () {}, redo: function () { m3.redo(); redone++; } });

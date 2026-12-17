@@ -37,7 +37,7 @@
         sure: [   // 확실한 단서(위에서부터) — bom: 자재그룹(grp) 또는 내역 앞머리, ref: BOM 이 없을 때 부품 번호 앞글자
             { k: '커넥터', grp: 1, bom: 'CONNECTOR|JACK' }, { k: '크리스털', grp: 1, bom: 'X-?TAL|CRYSTAL' }, { k: '트랜스·코일', grp: 1, bom: 'INDUCTOR|BEAD|TRANS|COIL' }, { k: '스위치', grp: 1, bom: '/SWITCH' }, { k: '퓨즈', grp: 1, bom: 'FUSE' },
             { k: 'IC', grp: 1, bom: '/IC-|/TR$' }, { k: 'LED', grp: 1, bom: '/LED$' }, { k: '다이오드', grp: 1, bom: 'DIODE' }, { k: '저항', grp: 1, bom: 'RESISTOR' },
-            { k: '커넥터', bom: '^(CON|JACK)[ >]' }, { k: 'IC', bom: '^IC[_ >]' },
+            { k: '트랜스·코일', bom: '^\s*(INDU|COIL)\w*\s*>' }, { k: '크리스털', bom: '^\s*(X-?TAL|CRYSTAL)\s*>' }, { k: '커넥터', bom: '^(CON|JACK)[ >]' }, { k: 'IC', bom: '^IC[_ >]' },
             { k: 'IC', ref: 'U|IC|Q' }, { k: '커넥터', ref: 'J|CN|CON|JP' }
         ],
         kinds: [
@@ -1683,7 +1683,7 @@
         M.parts.forEach(function (pt) {
             var mv = opts.fixOf ? opts.fixOf(pt.ref) : null; if (mv) pt = Object.assign({}, pt, { x: mv.x, y: mv.y, pads: (pt.pads || []).map(function (q) { return [q[0] + mv.x - pt.x, q[1] + mv.y - pt.y]; }), pinC: pt.pinC ? [pt.pinC[0] + mv.x - pt.x, pt.pinC[1] + mv.y - pt.y] : null });   // 📍 사람이 다시 찍은 자리
             var bom = opts.bomOf ? opts.bomOf(pt.ref) : null, k = window._pcb3dKindOf(pt, bom), h = Math.min(k.h, Math.max(pt.guess && k.w ? k.w : pt.w, pt.d) * 1.2);   // 작은 부품이 기둥처럼 서지 않게
-            var dm = window._pcbDimOf ? window._pcbDimOf(pt, bom) : { src: 'est' }, mark = pt.pins === 1 && !bom, box;
+            var dm = window._pcbDimOf ? window._pcbDimOf(pt.guess ? pt : Object.assign({ kind3d: k.label }, pt), bom) : { src: 'est' }, mark = pt.pins === 1 && !bom, box;
             if (pt.pins === 1 && (pt.x < b[0] - 0.5 || pt.x > b[2] + 0.5 || pt.y < b[1] - 0.5 || pt.y > b[3] + 0.5)) return;   // 판 밖 기준 표시(작업 여백) — 허공에 뜬다
             // 🚫 이 보드의 BOM 이 있는데 설치지점에 없는 부품 = 안 다는 부품 → 세우지 않는다(2026-12-17 사용자 결정, 전엔 흐리게). 이름은 아래 줄 말풍선에
             if (pt.screw && !bom) { screws.push(pt.ref); return; }   // 나사 구멍은 판의 구멍으로만 — BOM 을 모르는 보드에서도
@@ -1704,13 +1704,19 @@
                 if (dm.l && !mark) { if (sx >= sy) { sx = dm.l; sy = dm.w; } else { sx = dm.w; sy = dm.l; } }   // 📏 BOM·확정 치수 — 긴 쪽은 도면의 긴 쪽으로
                 if (dm.h && !mark) h = dm.h;
                 // 🥫 전해 콘덴서 — BOM 에 지름이 있거나(위 can) 종류가 전해면 캔 모양으로(js/121)
-                var can = dm.can || (k.label === '전해 커패시터' && !mark && Math.min(sx, sy) > 2.5 ? (pt.padsOnly ? 'smd' : 'radial') : ''), capD = [0, 1];
+                var gen = null, gdir = null, can = dm.can || (k.label === '전해 커패시터' && !mark && Math.min(sx, sy) > 2.5 ? (pt.padsOnly ? 'smd' : 'radial') : ''), capD = [0, 1];
                 if (can && window._pcbCapShape) {
                     if (can === 'lie') { var lx = sx >= sy, sg = pt.pinC ? (lx ? pt.x - pt.pinC[0] : pt.y - pt.pinC[1]) : 1; sg = sg < 0 ? -1 : 1; capD = lx ? [sg, 0] : [0, sg]; }
                     else if (pt.hasRot && pt.ori) { var ao = (pt.side === 'b' ? -pt.ori : pt.ori) * Math.PI / 180; capD = [Math.round(-Math.sin(ao) * 1e6) / 1e6, Math.round(Math.cos(ao) * 1e6) / 1e6]; }
                     var cu = can === 'lie' && sx >= sy ? sy : sx, cv = can === 'lie' && sx >= sy ? sx : sy, csh = window._pcbCapShape({ type: can, dia: dm.dia, len: dm.len, th: th, pads: (pt.pads || []).map(function (q) { var ex = q[0] - pt.x, ey = q[1] - pt.y; return [ex * capD[1] - ey * capD[0], ex * capD[0] + ey * capD[1]]; }) }, cu, cv, h), cgg = window._pcbConnGeo(T, csh, capD, pt.side);
                     mat = cgg.colors.map(connMat); m = new T.Mesh(cgg.geo, mat); m.position.set(pt.x, pt.y, pt.side === 'b' ? -th / 2 : th / 2);
                     box = { x: pt.x, y: pt.y, sx: cu, sy: cv, rot: Math.atan2(-capD[0], capD[1]), h: h, l: Math.max(sx, sy), w: Math.min(sx, sy), round: can === 'radial', shape: csh, dir: capD, cap: 1 };
+                } else if (!mark && !dm.round && window._pcbGenShape && (gen = (function () {   // 🧲 인덕터·크리스탈은 그 종류의 흔한 모양으로(js/138)
+                    var r0 = (pt.rot || 0) * Math.PI / 180; gdir = [Math.round(-Math.sin(r0) * 1e6) / 1e6, Math.round(Math.cos(r0) * 1e6) / 1e6];
+                    return window._pcbGenShape({ label: k.label, desc: bom ? bom.desc : '', name: [pt.foot, pt.val].join(' '), pads: (pt.pads || []).map(function (q) { var ex = q[0] - pt.x, ey = q[1] - pt.y; return [ex * gdir[1] - ey * gdir[0], ex * gdir[0] + ey * gdir[1]]; }) }, sx, sy, h);
+                })())) {
+                    var ggg = window._pcbConnGeo(T, gen.shape, gdir, pt.side); mat = ggg.colors.map(connMat); m = new T.Mesh(ggg.geo, mat); m.position.set(pt.x, pt.y, pt.side === 'b' ? -th / 2 : th / 2);
+                    box = { x: pt.x, y: pt.y, sx: sx, sy: sy, rot: (pt.rot || 0) * Math.PI / 180, h: h, l: Math.max(sx, sy), w: Math.min(sx, sy), shape: gen.shape, dir: gdir, gen: gen.type };
                 } else {
                 m = new T.Mesh(dm.round ? (geoCyl || (geoCyl = new T.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2))) : geoBox, mat);
                 m.scale.set(sx, sy, h);
