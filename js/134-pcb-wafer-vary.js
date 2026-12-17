@@ -266,7 +266,7 @@
         var res = { done: [], miss: [] }; if (busy || off() || !window._pcbDimsRows || !window._pcbM3dSave) return res; busy = true;
         try {
             var items = await window._pcbDimsLoad() || {}, src = [];   // 자재코드가 아닌 'FAM:<품번>' 항목 = 보드 없이 올려 둔 계열 대표
-            Object.keys(items).forEach(function (k) { var d = items[k].m3d, s = d && specOf(items[k].name); if (s && !/\.ig/i.test(d.file)) src.push({ key: k, d: d, s: s, file: d.from ? d.from.file : d.file, n: d.from ? d.from.n : s.pins }); });
+            Object.keys(items).forEach(function (k) { var d = items[k].m3d, s = d && !d.sub && specOf(items[k].name); if (s && !/\.ig/i.test(d.file)) src.push({ key: k, d: d, s: s, file: d.from ? d.from.file : d.file, n: d.from ? d.from.n : s.pins }); });
             if (!src.length) return res;
             var rows = window._pcbDimsRows(m).filter(function (r) { return !r.ghost && /^\d{6}$/.test(r.key) && !(r.p.fix && (r.p.fix.m3d || r.p.fix.novary)); }), spot = JSON.stringify(m.board.bbox); group = group || {};
             for (var i = 0; i < rows.length; i++) {

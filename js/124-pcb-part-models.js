@@ -158,7 +158,7 @@
                 var r = await fetch(fileUrl(g.m.file) + '&_cb=' + encodeURIComponent(g.m.at)); if (!r.ok) throw new Error('HTTP ' + r.status);
                 var t = new TextDecoder('latin1').decode(await r.arrayBuffer()); if (!rootsOf(parse(t)).length) throw new Error('root');
                 var f = fitOf(bboxOf(md), g.m.q), off = g.m.off || [0, 0, 0];
-                subs.push({ text: t, at: g.ps.map(function (p) { var pl = place({ x: p.ax - ox, y: p.ay - oy, dir: p.adir, side: p.side }, th / 2), R = mul(pl.R, f.M), s = ap(pl.R, [f.t[0] + off[0], f.t[1] + off[1], f.t[2] + off[2]]); return { name: p.ref + ' ' + p.code, o: [pl.o[0] + s[0], pl.o[1] + s[1], pl.o[2] + s[2] + th / 2], x: R.map(function (q) { return q[0]; }), z: R.map(function (q) { return q[2]; }) }; }) });
+                subs.push({ text: t, at: g.ps.map(function (p) { var pl = place({ x: p.ax - ox, y: p.ay - oy, dir: p.adir, side: p.side }, th / 2), R = mul(pl.R, f.M), s = ap(pl.R, [f.t[0] + off[0], f.t[1] + off[1], f.t[2] + off[2]]); return { name: p.ref + ' ' + p.code + (g.m.sub ? ' SUB-' + g.m.sub : ''), o: [pl.o[0] + s[0], pl.o[1] + s[1], pl.o[2] + s[2] + th / 2], x: R.map(function (q) { return q[0]; }), z: R.map(function (q) { return q[2]; }) }; }) });
                 omit[k] = 1;
             } catch (e) { fail.push(k + ' (' + ((e && e.message) || e) + ')'); }
         }));
@@ -178,7 +178,7 @@
             var u = await window._dsPut(P.folder, new File([st.buf], f, { type: 'application/octet-stream' }), true); if (u && u.ok === false) throw new Error(u.error || 'NAS');
             try { await window._dsPut(P.folder, new File([await window._bp3dCodec.encode(st.model, size)], f + '.mesh.gz', { type: 'application/gzip' }), true); } catch (e3) { /* 저장본이 없으면 원본에서 다시 읽는다 */ }
         } else at = st.m3d.at;
-        var sz = fitOf(bboxOf(st.model), st.m3d.q).size, v = { l: r2(sz[0]), w: r2(sz[1]), h: r2(sz[2] + (st.m3d.off || [0, 0, 0])[2]), src: 'm3d', name: String(name || '').slice(0, 80), m3d: { file: f, orig: st.orig, size: size, at: at, q: st.m3d.q, off: st.m3d.off, fit: 1 } }; if (st.m3d.from) v.m3d.from = st.m3d.from;   // fit = 지금 방식으로 맞췄거나 사람이 본 것 — 없는 것(옛 등록)만 _pcbM3dRefit 이 다시 맞춘다
+        var sz = fitOf(bboxOf(st.model), st.m3d.q).size, v = { l: r2(sz[0]), w: r2(sz[1]), h: r2(sz[2] + (st.m3d.off || [0, 0, 0])[2]), src: 'm3d', name: String(name || '').slice(0, 80), m3d: { file: f, orig: st.orig, size: size, at: at, q: st.m3d.q, off: st.m3d.off, fit: 1 } }; if (st.m3d.from) v.m3d.from = st.m3d.from; if (st.m3d.sub) v.m3d.sub = st.m3d.sub;   // fit = 지금 방식으로 맞췄거나 사람이 본 것 — 없는 것(옛 등록)만 _pcbM3dRefit 이 다시 맞춘다
         if (fx) { if (fx.m3d) v.prev = fx.prev || null; else v.prev = fx; ['doc', 'img', 'model'].forEach(function (k) { if (fx[k]) v[k] = fx[k]; }); }
         if (await window._pcbDimsSave(key, v, true, st.group, st.refit) === false) return null; models[key] = { at: at, model: st.model };
         return v;
@@ -221,9 +221,10 @@
         var key = row.key, fx = row.p.fix, p0 = row.p, cur = of(key, fx), st = cur ? { m3d: JSON.parse(JSON.stringify(cur.m3d)), model: cur.model, buf: null, orig: cur.m3d.orig || cur.m3d.file } : null, pn = window._pcbApvItem ? window._pcbApvItem(key, p0.desc, null).pn : '';
         var BT = 'height:26px; padding:0 9px; border:1px solid #ced4da; border-radius:6px; background:#fff; cursor:pointer; font-size:12px; white-space:nowrap;', busy = '';
         m.focus(row.refs);
-        var auto = '', alts = [], autoPose = function (model) {   // 핀을 패드에 맞댄다(js/131). 못 맞추면 크기로 짐작
+        var pt0 = ((m.pcb && m.pcb.parts) || {})[row.refs[0]] || {}, sub = { open: !(fx && fx.m3d), q: '', pads: Object.keys(pt0.pins || {}).length || pt0.npin || 0 };   // 🔁 등록된 3D 에서 고르기(js/135)
+        var auto = '', alts = [], sure = false, autoPose = function (model) {   // 핀을 패드에 맞댄다(js/131). 못 맞추면 크기로 짐작
             var r = window._pcbM3dAuto && window._pcbM3dAuto(m, row, model);
-            alts = r ? r.alts : [];
+            alts = r ? r.alts : []; sure = !!(r && r.sure);
             auto = !r ? _t('핀과 패드를 맞추지 못했습니다 — 크기로 짐작한 방향이니 직접 맞춰 주세요', 'Could not match pins to pads — please align by hand') : r.led === true && r.sure ? _t('✅ 핀을 패드에 맞췄습니다 — LED 의 깎인 모서리도 맞췄습니다', 'Pins matched to pads, the LED corner mark included') : r.led != null ? _t('핀은 패드에 맞지만 확실하지 않습니다 — LED 의 깎인 모서리(테두리)가 보드의 GND·1번 핀 쪽인지 보고 틀리면 [다른 방향] 을 누르세요', 'Pins match, but please check the LED corner mark (GND / pin 1) and use [Other direction] if wrong') : r.pole === false ? _t('핀은 패드에 맞지만 ＋/− 가 어느 쪽인지 정하지 못했습니다 — 극 표시를 보고 틀리면 [다른 방향] 을 누르세요', 'Pins match, but the polarity could not be decided — check the mark and use [Other direction] if wrong') : r.pole && !r.sure ? _t('핀과 극 표시를 맞췄지만 확실하지 않습니다 — ＋/− 를 한 번 확인하세요', 'Pins and polarity matched, but please double-check + / −') : r.pole ? _t('✅ 핀을 패드에 맞췄습니다 — ＋/− 극도 맞췄습니다', 'Pins matched to pads, polarity included') : r.polar ? _t('핀은 패드에 맞습니다 — 모형에서 극 표시를 못 찾았으니 ＋/− 를 확인하세요', 'Pins match — no polarity mark found in the model, please check + / −') : r.sure ? (r.pin1 ? _t('✅ 핀을 패드에 맞췄습니다 — 1번 핀 표시도 맞췄습니다', 'Pins matched to pads, pin 1 mark included') : _t('✅ 핀을 패드에 맞췄습니다', 'Pins matched to pads')) : r.pin1 === false ? _t('핀은 패드에 맞지만 1번 핀이 어느 쪽인지 모릅니다 — 모형의 점 표시를 보고 틀리면 [다른 방향] 을 누르세요', 'Pins match, but pin 1 is unknown — check the dot and use [Other direction] if wrong') : _t('핀은 패드에 맞지만 방향이 둘 이상 가능합니다 — 앞뒤가 틀리면 [다른 방향] 을 누르세요', 'Pins match, but more than one direction fits — use [Other direction] if wrong');
             return r ? { q: r.q, off: r.off } : guessPose(model, p0);
         };
@@ -243,19 +244,22 @@
         };
         var num = function (i, lbl, tip) { return '<label title="' + _esc(tip) + '" style="display:flex; align-items:center; gap:3px;">' + _esc(lbl) + '<input data-m3o="' + i + '" type="number" step="0.1" value="' + r2((st.m3d.off || [0, 0, 0])[i]) + '" style="width:62px; height:24px; box-sizing:border-box; border:1px solid #ced4da; border-radius:4px; text-align:right;"></label>'; };
         var draw = function () {
+            var ls = el.querySelector('[data-m3slist]'), lt = ls ? ls.scrollTop : 0, pg = el.firstChild && el.querySelector('[data-m3="back"]') ? el.firstChild.scrollTop : 0;
             var sz = st ? fitOf(bboxOf(st.model), st.m3d.q).size : null;
             el.innerHTML = '<div style="padding:8px 10px; font-size:12px; color:#333; line-height:1.7; overflow:auto; flex:1;">'
                 + '<div style="display:flex; align-items:center; gap:6px;"><button data-m3="back" title="' + _esc(_t('치수 목록으로', 'Back')) + '" style="' + BT + '">←</button><b style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🧊 ' + _esc(_t('부품 3D — ', 'Part 3D — ') + key) + '</b></div>'
                 + '<div style="color:#555; margin:4px 0;" title="' + _esc(p0.desc) + '">' + _esc(p0.desc || p0.name) + '<br>' + _esc(row.refs.slice(0, 8).join(' ') + (row.refs.length > 8 ? ' …' : '')) + '</div>'
                 + '<div data-m3drop style="border:1.5px dashed #adb5bd; border-radius:8px; padding:14px 8px; text-align:center; color:#555; background:#f8f9fa;">' + (busy ? '⏳ ' + _esc(busy) : _esc(_t('제조사 STEP 파일을 여기에 끌어 놓거나', 'Drop the maker STEP file here or')) + '<br><button data-m3="pick" style="' + BT + ' margin-top:5px;">📎 ' + _esc(_t('파일 올리기', 'Choose file')) + '</button> ' + (pn ? '<button data-m3="web" title="' + _esc(_t('브라우저 새 탭에서 이 품번의 STEP 을 찾습니다(제조사·SnapEDA·3DContentCentral 등 — 내려받기는 직접)', 'Search the web for this part number')) + '" style="' + BT + '">🔍 ' + _esc(_t('웹에서 찾기', 'Find online')) + '</button>' : '')) + '<input type="file" data-m3file accept=".stp,.step,.igs,.iges,.zip" style="display:none;"></div>'
+                + (window._pcbSubHtml && !busy ? window._pcbSubHtml(row, sub, st && st.m3d.sub) : '')
                 + (hs.length > 1 ? '<div style="display:flex; gap:5px; margin-top:8px;">' + [['undo', '↶ ' + _t('되돌리기', 'Undo'), hi > 0, 'Ctrl+Z'], ['redo', '↷ ' + _t('다시', 'Redo'), hi < hs.length - 1, 'Ctrl+Y'], ['first', '↺ ' + _t('처음으로', 'Reset'), hi > 0, _t('이 칸을 열었을 때로', 'As when opened')]].map(function (x) { return '<button data-m3="' + x[0] + '"' + (x[2] ? '' : ' disabled') + ' title="' + _esc(x[3]) + '" style="' + BT + '">' + _esc(x[1]) + '</button>'; }).join('') + '</div>' : '')
                 + (st ? '<div style="margin-top:8px; border-top:1px solid #eef1f4; padding-top:6px;"><div style="color:#555;">' + _esc(st.orig) + '</div><div>' + _esc(_t('크기 ', 'Size ')) + '<b>' + sz.map(r2).join(' × ') + '</b> <span style="color:#888;">' + _esc(_t('(폭 × 깊이 × 높이)', '(W × D × H)')) + '</span></div>'
                     + (auto ? '<div data-m3auto style="color:#333; line-height:1.4; margin-top:2px;">' + _esc(auto) + '</div>' : '') + '<button data-m3="auto" title="' + _esc(_t('모형의 핀을 이 보드의 패드에 맞대어 방향·자리·높이를 정합니다', 'Match pins to pads')) + '" style="' + BT + ' margin-top:4px;">🧭 ' + _esc(_t('자동 맞춤', 'Auto align')) + '</button>' + (alts.length > 1 ? ' <button data-m3="alt" title="' + _esc(_t('핀이 패드에 맞는 다른 방향을 차례로 보여 줍니다', 'Next direction that also fits')) + '" style="' + BT + ' margin-top:4px;">🔄 ' + _esc(_t('다른 방향 ', 'Other direction ') + (altNow() + 1) + '/' + alts.length) + '</button>' : '')
                     + '<div style="margin-top:4px;">' + _esc(_t('돌리기 90°', 'Rotate 90°')) + ' <button data-m3r="0" style="' + BT + '">↕ ' + _esc(_t('앞뒤로 굴리기', 'Tip')) + '</button> <button data-m3r="1" style="' + BT + '">↔ ' + _esc(_t('옆으로 굴리기', 'Roll')) + '</button> <button data-m3r="2" style="' + BT + '">⟳ ' + _esc(_t('제자리 돌리기', 'Spin')) + '</button></div>'
                     + '<div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">' + num(0, _t('좌우', 'X'), _t('핀이 늘어선 방향(mm)', 'Along pins')) + num(1, _t('앞뒤', 'Y'), _t('꽂는 방향(mm) — 앞이 +', 'Toward front')) + num(2, _t('높이', 'Z'), _t('판 면에서 위로(mm) — 핀이 판을 뚫고 내려가면 −', 'Up from board (− when pins go through)')) + '</div>'
                     + '<div style="color:#888; line-height:1.4; margin-top:5px;">' + _esc(_t('왼쪽 3D 를 보며 패드와 핀이 맞게 하세요. 모든 ' + row.refs.length + '곳에 같이 적용됩니다.', 'Align pins with pads in the 3D view; applies to all places.')) + '</div>'
-                    + '<div style="display:flex; gap:6px; margin-top:8px;"><button data-m3="save" style="height:30px; padding:0 14px; border:none; border-radius:6px; background:#2b8a3e; color:#fff; font-weight:600; cursor:pointer;">' + _esc(_t('이대로 등록', 'Save')) + '</button>' + (fx && fx.m3d ? '<button data-m3="del" style="' + BT + ' color:#c92a2a;">🗑️ ' + _esc(_t('3D 등록 풀기', 'Remove')) + '</button>' : '') + '</div></div>' : '')
+                    + '<div style="display:flex; gap:6px; margin-top:8px;"><button data-m3="save" style="height:30px; padding:0 14px; border:none; border-radius:6px; background:#2b8a3e; color:#fff; font-weight:600; cursor:pointer;">' + _esc(st.m3d.sub ? _t('대체품으로 등록', 'Save as substitute') : _t('이대로 등록', 'Save')) + '</button>' + (fx && fx.m3d ? '<button data-m3="del" style="' + BT + ' color:#c92a2a;">🗑️ ' + _esc(_t('3D 등록 풀기', 'Remove')) + '</button>' : '') + '</div></div>' : '')
                 + '<div style="color:#888; line-height:1.4; margin-top:10px;">' + _esc(_t('자재코드 ' + key + ' 를 쓰는 다른 보드에도 적용됩니다. STEP(.stp .step)·IGES 를 읽습니다 — SolidWorks·STL 은 STEP 으로 저장해 올리세요. 📦 STEP 저장에는 STEP 원본이 그대로 들어갑니다(IGES 는 상자).', 'Applies to every board using this code. STEP/IGES only.')) + '</div></div>';
+            ls = el.querySelector('[data-m3slist]'); if (ls) ls.scrollTop = lt; if (pg) el.firstChild.scrollTop = pg;
         };
         var take = async function (file) {
             if (!file || busy) return;
@@ -274,8 +278,23 @@
                 show();
             } catch (e) { busy = ''; draw(); ctx.toast('⚠️ ' + ((e && e.message) || e), 'error', 7000); }
         };
+        var takeSub = async function (k) {   // 등록된 3D 를 이 보드에 얹어 본다 — 저장은 사람이 [대체품으로 등록]
+            var it = (window._pcbDimsNow() || {})[k], d = it && it.m3d; if (!d || busy) return;
+            try {
+                busy = _t('3D 를 불러오는 중…', 'Loading 3D…'); draw(); await window._pcbM3dLoad([[k, it]]); busy = ''; if (!el.isConnected || !el.querySelector('[data-m3="back"]')) return;
+                var md = models[k] && models[k].at === d.at && models[k].model; if (!md) throw new Error(_t('3D 파일을 읽지 못했습니다', 'Could not read the 3D file'));
+                var ps = autoPose(md), same = function (q) { return String(rotQ(q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })); };
+                if (!alts.length) ps = { q: d.q.slice(), off: (d.off || [0, 0, 0]).slice() };   // 핀이 안 맞으면 원래 자재에서 맞춰 둔 방향·자리로
+                else if (!sure) { var b = alts.filter(function (x) { return same(x.q) === same(d.q); })[0]; if (b) ps = { q: b.q, off: b.off.slice() }; }
+                if (!alts.length) auto = _t('⚠️ 핀이 이 보드의 패드와 맞지 않습니다 — 모양만 빌리는 것이니 크기와 자리를 보고 정하세요', 'Pins do not match these pads — check size and position');
+                auto = window._pcbSubWarn(row, k, sub.pads) + auto;
+                st = { model: md, buf: null, orig: _t('대체 ', 'Substitute ') + k.replace(/^FAM:/, '') + ' — ' + (d.orig || d.file), m3d: Object.assign(ps, { file: d.file, at: d.at, size: d.size, sub: k }) };
+                show();
+            } catch (e) { busy = ''; draw(); ctx.toast('⚠️ ' + ((e && e.message) || e), 'error', 7000); }
+        };
         draw();
         el.onkeydown = null;
+        el.oninput = function (e) { if (!e.target.matches || !e.target.matches('[data-m3sq]')) return; sub.q = e.target.value; el.querySelector('[data-m3slist]').innerHTML = window._pcbSubRows(row, sub, st && st.m3d.sub); };
         el.ondragover = function (e) { e.preventDefault(); e.stopPropagation(); };
         el.ondrop = function (e) { e.preventDefault(); e.stopPropagation(); take(e.dataTransfer.files[0]); };
         el.onchange = function (e) {
@@ -283,6 +302,7 @@
             var i = e.target.getAttribute('data-m3o'); if (i != null && st) { st.m3d.off = st.m3d.off || [0, 0, 0]; st.m3d.off[+i] = parseFloat(e.target.value) || 0; show(); }
         };
         el.onclick = async function (e) {
+            var sr = e.target.closest('[data-m3sub]'), so = e.target.closest('[data-m3="subopen"]'); if ((sr || so) && !busy) { if (so) { sub.open = !sub.open; draw(); } else takeSub(sr.getAttribute('data-m3sub')); return; }
             var b = e.target.closest('button'); if (!b || busy) return; var a = b.getAttribute('data-m3'), r = b.getAttribute('data-m3r');
             if (r != null) {   // 지금 보이는 축으로 돌린다 — 돌린 결과와 같은 q 를 24방향에서 찾는다
                 var want = mul(rotQ([r === '0' ? 1 : 0, r === '1' ? 1 : 0, r === '2' ? 1 : 0]), rotQ(st.m3d.q)), hit = null;
@@ -305,7 +325,7 @@
                 try {
                     if (st.m3d.from && st.fam) st.m3d.from = await window._pcbVaryKeep(st.orig, st.fam, st.m3d.from.n);   // 대표 원본도 남긴다 — 다른 핀 수는 여기서
                     await saveModel(key, p0.desc || p0.name, fx, st);
-                    ctx.toast('✅ ' + key + ' ' + _t('3D 를 등록했습니다 — 같은 자재는 다른 보드에도 적용됩니다', '3D model saved'), 'success'); busy = ''; done(); if (window._pcbVaryRun) window._pcbVaryRun(m);
+                    ctx.toast('✅ ' + key + ' ' + (st.m3d.sub ? _t('유사 대체 3D 를 등록했습니다 — 진짜 파일을 올리면 바뀝니다', 'substitute 3D saved') : _t('3D 를 등록했습니다 — 같은 자재는 다른 보드에도 적용됩니다', '3D model saved')), 'success'); busy = ''; done(); if (window._pcbVaryRun) window._pcbVaryRun(m);
                 } catch (e4) { busy = ''; draw(); ctx.toast('⚠️ ' + _t('저장하지 못했습니다: ', 'Save failed: ') + ((e4 && e4.message) || e4), 'error', 7000); }
             }
         };
