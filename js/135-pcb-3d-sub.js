@@ -35,7 +35,7 @@
             return { key: k, it: it, score: s, why: why, pins: B.pins, want: A.pins || (byPad ? pads : 0), off: !!B.pins && (A.pins ? A.pins !== B.pins : byPad && (pads < B.pins || pads - B.pins > P.tabs)) };
         }).filter(function (x) {
             if (!tk.length) return x.score >= P.min;
-            var hay = [x.key, clean(x.it.name), x.it.m3d.orig, x.it.l + 'x' + x.it.w + 'x' + x.it.h].join(' '); return window._searchMatchAll(hay, tk);
+            var hay = window._pcbLibHay ? window._pcbLibHay(x.key, x.it) : [x.key, clean(x.it.name), x.it.m3d.orig, x.it.l + 'x' + x.it.w + 'x' + x.it.h].join(' '); return window._searchMatchAll(hay, tk);
         }).sort(function (a, b) { return b.score - a.score || (a.key < b.key ? -1 : 1); }).filter(function (x) { if (seen[x.it.m3d.file]) return false; seen[x.it.m3d.file] = 1; return true; });
     };
     // 핀 수가 다르면 할 말 — 자동 맞춤은 '패드마다 핀이 있나' 만 봐서 핀이 남아도 맞았다고 한다

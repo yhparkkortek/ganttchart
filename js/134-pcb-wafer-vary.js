@@ -9,6 +9,7 @@
         minVerts: 8,                                // 핀 하나의 점이 이보다 적으면 핀 줄로 안 본다
         cut: [0.5, 0.42, 0.58, 0.35, 0.65],         // 핀 사이 어디를 자를까(간격의 몇 배)
         pitches: [0.5, 0.8, 1, 1.25, 1.5, 2, 2.5, 2.54, 3, 3.5, 3.96, 4.2, 5, 5.08],   // BOM 에 간격이 없을 때
+        flip: 0.003,                                // 계열 대표(FAM:)는 이 풋프린트로 맞춘 적이 없다 — 반대쪽이 외형에 이만큼이라도 더 맞으면 그쪽으로
         maxPins: 60, kinds: { wafer: 1, hdr: 1, ffc: 1 }
     };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
@@ -250,11 +251,11 @@
     };
     var key24 = function (q) { return String(window._pcbM3dRot(q).map(function (r) { return r.map(function (v) { return v + 0 || 0; }); })); };
     /** 이 줄에 맞는 핀 수로 바꿔 본다 — 패드에 핀이 다 맞을 때만. like = 대표를 등록한 방향 → { model, pose, buf, from } | null */
-    var fitRow = window._pcbVaryFor = function (m, row, model, have, like, raw) {   // raw = 대표 원본 바이트 — 그 핀 수가 바로 이 부품이면 원본 그대로
+    var fitRow = window._pcbVaryFor = function (m, row, model, have, like, raw, fam) {   // raw = 대표 원본 바이트 — 그 핀 수가 바로 이 부품이면 원본 그대로
         var S = specOf(row.p.desc); if (!S || off() || !window._pcbM3dAuto) return null;
         var v = raw && have === S.pins ? { model: model, from: have } : window._pcbVaryModel(model, { pins: S.pins, rows: S.rows, pitch: S.pitch, have: have }); if (!v) return null;
         var r = window._pcbM3dAuto(m, row, v.model); if (!r || r.hit < 1) return null;
-        if (!r.sure && like) { var b = (r.alts || []).filter(function (x) { return key24(x.q) === key24(like); })[0]; if (b) r = { q: b.q, off: b.off, sure: true, hit: r.hit, alts: r.alts }; }   // 앞뒤가 똑같이 맞으면 대표와 같은 쪽
+        if (!r.sure && like) { var b = (r.alts || []).filter(function (x) { return key24(x.q) === key24(like); })[0]; if (b && fam && b.e - r.alts[0].e > P.flip) b = r.alts[0]; if (b) r = { q: b.q, off: b.off, sure: true, hit: r.hit, alts: r.alts }; }   // 앞뒤가 똑같이 맞으면 대표와 같은 쪽
         if (!v.step) return { model: model, pose: r, buf: raw.slice(0), from: have };
         var s = v.step(S.pn); return { model: v.model, pose: r, buf: new TextEncoder().encode(s.text).buffer, from: v.from, solids: s.solids, open: s.open };
     };
@@ -276,7 +277,7 @@
                 await new Promise(function (ok) { setTimeout(ok, 0); });
                 try {
                     var md = parsed[c.file]; if (!md) { var f = await fetch(window._pcbM3dUrl(c.file)); if (!f.ok) throw new Error('HTTP ' + f.status); var bf = await f.arrayBuffer(); md = parsed[c.file] = await window._bp3dParse(bf.slice(0), false); md.raw = bf; }
-                    var v = fitRow(m, row, md, c.n, c.d.q, md.raw); if (!v || !v.pose.sure) { missed[tag] = 1; res.miss.push(row.key); continue; }
+                    var v = fitRow(m, row, md, c.n, c.d.q, md.raw, /^FAM:/.test(c.key)); if (!v || !v.pose.sure) { missed[tag] = 1; res.miss.push(row.key); continue; }
                     if (await window._pcbM3dSave(row, row.p, { model: v.model, buf: v.buf, orig: c.n === S.pins ? String(c.d.orig || '').replace(/ → \d+핀$/, '') : window._pcbVaryTitle(c.d.orig, S.pins), pose: v.pose, group: group, from: { file: c.file, n: c.n, key: c.key } })) res.done.push([row.key, S.pins]);
                 } catch (e) { missed[tag] = 1; res.miss.push(row.key); if (window._issueLog) { try { window._issueLog({ kind: 'pcb-vary', msg: row.key + ' ' + ((e && e.message) || e) }); } catch (e2) { /* 무시 */ } } }
             }

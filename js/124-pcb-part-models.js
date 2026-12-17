@@ -279,7 +279,7 @@
             } catch (e) { busy = ''; draw(); ctx.toast('⚠️ ' + ((e && e.message) || e), 'error', 7000); }
         };
         var takeSub = async function (k) {   // 등록된 3D 를 이 보드에 얹어 본다 — 저장은 사람이 [대체품으로 등록]
-            var it = (window._pcbDimsNow() || {})[k], d = it && it.m3d; if (!d || busy) return;
+            var it = (window._pcbDimsNow() || {})[k], d = it && it.m3d; if (!d || busy) return; if (!d.q) d = Object.assign({ q: [0, 0, 0] }, d);   // 계열 대표는 방향을 모를 수 있다
             try {
                 busy = _t('3D 를 불러오는 중…', 'Loading 3D…'); draw(); await window._pcbM3dLoad([[k, it]]); busy = ''; if (!el.isConnected || !el.querySelector('[data-m3="back"]')) return;
                 var md = models[k] && models[k].at === d.at && models[k].model; if (!md) throw new Error(_t('3D 파일을 읽지 못했습니다', 'Could not read the 3D file'));

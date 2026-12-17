@@ -2402,7 +2402,7 @@
             + catsOf().map(function (c) {
                 return '<button data-bp-cat-f="' + c.k + '" title="' + _esc(CIR() && c.k === 'model3d' ? _t('ARTWORK·거버에서 만든 3D 와 올린 STEP 보기', '3D built from artwork/gerber, and uploaded STEP') : _t(c.ko + ' 자료만 보기 — 이 상태에서 올리면 ' + c.ko + '(으)로 등록', 'Show ' + c.en + ' only — uploads go to ' + c.en)) + '" style="' + PILL(ST.cat === c.k) + '">'
                     + c.ic + ' ' + _esc(_t(c.ko, c.en)) + (cc[c.k] ? ' ' + cc[c.k] : '') + '</button>';
-            }).join('') + '</div>';
+            }).join('') + (CIR() && window.pcb3dLibOpen ? '<button data-bp-act="p3-lib" title="' + _esc(_t('팀에 등록된 부품 3D 찾기·돌려 보기 — 품번·제조사·자재코드로', 'Find and view registered part 3D models')) + '" style="' + PILL(false) + ' margin-left:auto;">📚 ' + _esc(_t('3D 자료실', '3D library')) + '</button>' : '') + '</div>';
         h += '<div style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:4px 10px 8px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee);">';
         var catNow = ST.cat !== 'all' ? catMeta(ST.cat) : null;
         visSheets(d).forEach(function (s) {
@@ -3721,10 +3721,11 @@
             if (ST.cat === 'model3d') ST.cat = 'all'; ST.p3d = null; ST.real = null;   // 도면 위에서 찍는다
             ST.meas.on = false; ST.armed = cd; ST.armRef = { code: cd, ref: rf }; ST.armPt = null; renderAll(); return;
         }
+        if (a === 'p3-lib') { if (window.pcb3dLibOpen) window.pcb3dLibOpen(); return; }
         if (a === 'p3-models') {
             if (!_p3d || !_p3d.mount) return; var mt3 = _p3d.mount, rf = pcbSel && pcbSel.ref, rw3 = rf && window._pcbDimsRows(mt3).filter(function (r) { return !r.ghost && r.refs.indexOf(rf) >= 0; })[0];
             _p3d.dims = true; p3dDims();
-            if (rw3) { var bi = _p3d.box.querySelectorAll('#bp-3d-dims [data-pd-row]')[window._pcbDimsRows(mt3).findIndex(function (r) { return r.key === rw3.key; })], mb = bi && bi.querySelector('[data-pd="m3d"]'); if (mb) mb.click(); }
+            if (rw3) { var bi = [].filter.call(_p3d.box.querySelectorAll('#bp-3d-dims [data-pd-row]'), function (w) { return (w.getAttribute('data-pd-refs') || '').split(' ').indexOf(rf) >= 0; })[0], mb = bi && bi.querySelector('[data-pd="m3d"]'); if (mb) mb.click(); }
             return;
         }
         if (a === 'p3-undo' || a === 'p3-redo') { p3dUndo(a === 'p3-undo' ? -1 : 1); return; }
