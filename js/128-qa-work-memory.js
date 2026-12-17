@@ -137,7 +137,7 @@
     /** 질문에 남은 말(부서·사람·회사·프로젝트·업무 낱말)로 거른다 */
     function extraOf(q) {
         return (String(q).match(/[가-힣]{2,}|[A-Za-z][A-Za-z0-9\-]+|\d{5,}/g) || []).map(function (w) { return w.replace(/(.{2,}?)(에게서|한테서|에게|한테|에서|으로|은|는|이|가|을|를|의|에|만|랑|과|와|께)$/, '$1').replace(/(님|쪽|측)$/, ''); }).filter(function (w) {
-            return w.length >= 2 && !/^(공급|협력|업체|벤더|supplier|vendor|customer|타부서|다른|부서|사내|유관|고객|거래선|요청|문의|부탁|업무|목록|현황|정리|보여|알려|내가|우리|팀이|팀원|전체|전부|모두|답|최근|이번|지난|오늘|우리팀|받은|한테|나한|것만|중에|있어|해줘|해둔|보낸|했던|거만|확인|쪽만|부터|까지|기다|나를|나한|뭐야|뭐가|있나)/i.test(w);
+            return w.length >= 2 && !/^(공급|협력|업체|벤더|supplier|vendor|customer|타부서|다른|부서|사내|유관|고객|거래선|요청|문의|부탁|업무|목록|현황|정리|보여|알려|내가|우리|팀이|팀원|전체|전부|모두|답|최근|이번|지난|오늘|우리팀|받은|한테|나한|것만|중에|있어|해줘|해둔|보낸|했던|거만|확인|쪽만|부터|까지|기다|나를|나한|뭐야|뭐가|있나|휴무|휴가|연휴|명절|연말|동안|기간|쉬는|크리스마스|설날)/i.test(w);
         });
     }
     function narrow(L, W) { if (!W.length) return L; return L.filter(function (x) { var h = (x.who + ' ' + x.name + ' ' + x.project + ' ' + x.ask + ' ' + x.subject).toLowerCase(); return W.every(function (w) { return h.indexOf(w.toLowerCase()) >= 0; }); }); }
