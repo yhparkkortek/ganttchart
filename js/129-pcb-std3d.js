@@ -19,6 +19,7 @@
         sot: { 3: ['SOT-23', 'SOT-323_SC-70', 'SC-59', 'TO-252-2', 'TO-263-2'], 4: ['SOT-223', 'SOT-143', 'SOT-89-3'], 5: ['SOT-23-5', 'SOT-353_SC-70-5', 'SOT-553'], 6: ['SOT-23-6', 'SOT-363_SC-70-6', 'SOT-563', 'SOT-666'], 8: ['SOT-23-8'] },
         // 이름에 핀 수·몸체·간격이 적힌 것 — over: 몸체 폭보다 패드 줄 사이가 얼마나 넓은가(대략)
         fam: [{ d: 'Package_SO', re: 'SOIC|SOP|\\bSO-?\\d', over: 1.5, so: 1 }, { d: 'Package_QFP', re: 'QFP', over: 1.5 }, { d: 'Package_DFN_QFN', re: 'QFN|DFN|MLF|LCC', over: -0.2 }, { d: 'Package_SON', re: 'SON', over: -0.2 }],
+        dot: '#b9b8ae',      // 1번 핀 점 색
         not: '^\\s*(CON|JACK|SWC|SW\\b|X-?TAL|PCB|SOCKET)'
     };
     var _t = function (ko, en) { return window._currentLang === 'en' ? en : ko; };
@@ -123,6 +124,17 @@
         }); });
         return { mm: [['#26272a', new Float32Array(body)], ['#d2d1c7', new Float32Array(lead)]], feet: [], h: H };
     };
+    // ● 1번 핀 점 — 모형에 표시가 없을 때(앱이 세운 IC·SOT 류) 윗면의 1번 핀 쪽에 찍는다. x,y = 모형 좌표의 1번 핀
+    window._pcbPin1Dot = function (md, x, y) {
+        var b = [1e9, 1e9, -1e9, -1e9], has = false; md.mm.forEach(function (q) {
+            var v = q[1], c = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (var i = 0; i < v.length; i++) { c[i % 3] = Math.min(c[i % 3], v[i]); c[i % 3 + 3] = Math.max(c[i % 3 + 3], v[i]); if (i % 3 === 2 && v[i] > md.h - 0.02) { b = [Math.min(b[0], v[i - 2]), Math.min(b[1], v[i - 1]), Math.max(b[2], v[i - 2]), Math.max(b[3], v[i - 1])]; } }
+            if (c[2] > md.h * 0.6 && Math.max(c[3] - c[0], c[4] - c[1]) < (md.l || 1e9) * 0.45) has = true;   // 이미 점이 있다
+        });
+        var w = b[2] - b[0], h = b[3] - b[1], s = Math.min(w, h); if (has || !(s > 0.5)) return md;
+        var r = Math.max(0.1, Math.min(0.5, s * 0.06)), g = Math.min(s * 0.3, r * 2.2), px = Math.max(b[0] + g, Math.min(b[2] - g, x)), py = Math.max(b[1] + g, Math.min(b[3] - g, y)), z = md.h + 0.01, a = [];
+        for (var k = 0; k < 20; k++) { var t = k * Math.PI / 10, u = (k + 1) * Math.PI / 10; a.push(px, py, z, px + r * Math.cos(t), py + r * Math.sin(t), z, px + r * Math.cos(u), py + r * Math.sin(u), z); }
+        var o = {}; Object.keys(md).forEach(function (n) { if (n !== 'geo') o[n] = md[n]; }); o.mm = md.mm.concat([[P.dot, new Float32Array(a)]]); return o;
+    };
     var model = function (name) {
         if (models[name] === undefined) models[name] = (async function () { try { var i = name.indexOf('/'); return window._pcbWrlParse(await getText(P.raw + idx.sha + '/' + name.slice(0, i) + '.3dshapes/' + encodeURIComponent(name.slice(i + 1)) + '.wrl')); } catch (e) { return null; } })();
         return models[name];
@@ -148,6 +160,12 @@
         }));
         // 규격 모형이 없는 IC(핀 수가 특이한 QFP 등) — 이 보드의 패드 자리마다 다리를 세우고 몸체를 그 안에
         m.meshes.forEach(function (o) { var u = o.userData, p = u.part, q = (info.parts || {})[p.ref]; if (got[p.ref] || !q || u.conn || u.mark || (u.box && u.box.m3d) || !/^(IC|U)/i.test((u.bom && u.bom.desc) || p.ref)) return; var md = window._pcbLeadBody(q, p, u.box && u.box.h); if (md) got[p.ref] = { name: '', md: md, a: 0, part: { mx: p.mx, my: p.my, side: p.side } }; });
+        // ● 1번 핀을 아는 IC 에 점 — 다리 5개부터(넷 아래 SOT 는 모양이 짝짝이라 방향이 보인다). 1번을 모르는 자료(거버만)는 짐작하지 않는다
+        var dots = {}; Object.keys(got).forEach(function (ref) {
+            var g = got[ref], q = info.parts[ref] || {}, K = Object.keys(q.pins || {}).filter(function (k) { return q.pins[k] && q.pins[k].x != null; }), one = ['1', '01', 'P1', 'PIN1'].filter(function (k) { return K.indexOf(k) >= 0; })[0]; if (!one || K.length < 5 || (g.name && !/^Package_TO_SOT/.test(g.name))) return;
+            var b = basis(g.a, g.part.side), dx = q.pins[one].x - g.part.mx, dy = q.pins[one].y - g.part.my, x = dx * b.x[0] + dy * b.x[1], y = dx * b.y[0] + dy * b.y[1], k = g.name ? g.name + Math.round(x * 5) + ',' + Math.round(y * 5) : ref;
+            g.md = dots[k] || (dots[k] = window._pcbPin1Dot(g.md, x, y));
+        });
         var mats = {}, apply = m.stdApply = function () {
             m.meshes.forEach(function (o) {
                 var u = o.userData, s = got[u.part.ref]; if (!s || (u.box && u.box.m3d)) return; var G = THREE_OF().Geo, base = Array.isArray(u.mat) ? u.mat[0] : u.mat;

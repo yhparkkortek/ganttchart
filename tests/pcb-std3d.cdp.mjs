@@ -12,10 +12,13 @@ const [board, shots] = process.argv.slice(2), here = dirname(fileURLToPath(impor
 const synth = () => {
     const decal = (n, pads, w, h) => `${n} M 0 0 1 ${pads.length} ${pads.length} 0 0\nCLOSED 5 0.1 26 -1\n${-w} ${-h}\n${w} ${-h}\n${w} ${h}\n${-w} ${h}\n${-w} ${-h}\n` + pads.map((p, i) => `T${p[0]} ${p[1]} ${p[0]} ${p[1]} ${i + 1}`).join('\n') + `\nPAD 0 3\n-2 ${pads[0][2] || 0.6} R\n-1 0 R\n0 0 R\n`;
     const so = []; for (let i = 0; i < 8; i++) so.push([i < 4 ? -2.7 : 2.7, (i < 4 ? 1.905 - i * 1.27 : -1.905 + (i - 4) * 1.27)]);
-    const D = { R1005: [[-0.45, 0], [0.45, 0]], SOT23: [[-1, 0.95], [-1, -0.95], [1, 0]], SOIC8: so, J_X04: [[-3, 0], [-1, 0], [1, 0], [3, 0]] };
-    const P = [['R1', 'R1005', 10, 10, 90, 'N'], ['R2', 'R1005', 14, 10, 0, 'M'], ['Q1', 'SOT23', 20, 10, 270, 'N'], ['U1', 'SOIC8', 30, 12, 0, 'N'], ['J1', 'J_X04', 30, 25, 0, 'N']];
+    // 규격 목록에 없는 직사각 QFP(한 변 8·12핀, 간격 0.7) — 앱이 다리를 세운다. 1번 = 왼쪽 위, 반시계
+    const uq = [...[...Array(8)].map((_, i) => [-5.6, 2.45 - i * 0.7, 0.35]), ...[...Array(12)].map((_, i) => [-3.85 + i * 0.7, -4.2]), ...[...Array(8)].map((_, i) => [5.6, -2.45 + i * 0.7]), ...[...Array(12)].map((_, i) => [3.85 - i * 0.7, 4.2])];
+    const s6 = [[-1.3, 0.95], [-1.3, 0], [-1.3, -0.95], [1.3, -0.95], [1.3, 0], [1.3, 0.95]];
+    const D = { UQX: uq, SOT236: s6, R1005: [[-0.45, 0], [0.45, 0]], SOT23: [[-1, 0.95], [-1, -0.95], [1, 0]], SOIC8: so, J_X04: [[-3, 0], [-1, 0], [1, 0], [3, 0]] };
+    const P = [['R1', 'R1005', 10, 10, 90, 'N'], ['R2', 'R1005', 14, 10, 0, 'M'], ['Q1', 'SOT23', 20, 10, 270, 'N'], ['U1', 'SOIC8', 30, 12, 0, 'N'], ['J1', 'J_X04', 30, 25, 0, 'N'], ['U2', 'UQX', 10, 24, 90, 'N'], ['U3', 'UQX', 55, 20, 0, 'M'], ['Q6', 'SOT236', 42, 8, 180, 'N']];
     const pins = P.flatMap(p => D[p[1]].map((_, i) => `${p[0]}.${i + 1}`));
-    return '!PADS-POWERPCB-V9.0-METRIC! DESIGN DATABASE ASCII FILE 1.0\n*PCB* GENERAL\n\nUNITS 1\n\n*PARTDECAL* ITEMS\n\n' + Object.keys(D).map(k => decal(k, D[k], k === 'J_X04' ? 5 : 2.5, 2.5)).join('\n') + '\n*PARTTYPE* ITEMS\n\n' + Object.keys(D).map(k => `${k} ${k} UND 0 0 0 0 Y\n`).join('\n') + '\n*PART* ITEMS\n\n' + P.map(p => `${p[0]} ${p[1]}@${p[1]} ${p[2]} ${p[3]} ${p[4]} U ${p[5]} 0 -1 0 -1 0\n`).join('\n') + '\n*ROUTE*\n\n*SIGNAL* N1\n' + pins.slice(0, 2).join(' ') + '\n\n*LINES* LINES ITEMS\n\nBRD BOARD 0 0 1 5\nCLOSED 5 0.1 0\n0 0\n45 0\n45 35\n0 35\n0 0\n\n*END*\n';
+    return '!PADS-POWERPCB-V9.0-METRIC! DESIGN DATABASE ASCII FILE 1.0\n*PCB* GENERAL\n\nUNITS 1\n\n*PARTDECAL* ITEMS\n\n' + Object.keys(D).map(k => decal(k, D[k], k === 'J_X04' ? 5 : 2.5, 2.5)).join('\n') + '\n*PARTTYPE* ITEMS\n\n' + Object.keys(D).map(k => `${k} ${k} UND 0 0 0 0 Y\n`).join('\n') + '\n*PART* ITEMS\n\n' + P.map(p => `${p[0]} ${p[1]}@${p[1]} ${p[2]} ${p[3]} ${p[4]} U ${p[5]} 0 -1 0 -1 0\n`).join('\n') + '\n*ROUTE*\n\n*SIGNAL* N1\n' + pins.slice(0, 2).join(' ') + '\n\n*LINES* LINES ITEMS\n\nBRD BOARD 0 0 1 5\nCLOSED 5 0.1 0\n0 0\n65 0\n65 35\n0 35\n0 0\n\n*END*\n';
 };
 const extra = { 'x_real.asc': Buffer.from(board ? readFileSync(board) : synth()).toString('base64') };
 const ch = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--allow-file-access-from-files', '--window-size=1500,950', '--user-data-dir=' + mkdtempSync(join(tmpdir(), 'std3d-')), '--remote-debugging-port=' + PORT, 'about:blank'], { stdio: 'ignore' });
@@ -48,6 +51,10 @@ try {
         ok(/R_0402/.test(sd.o.R1005) && /SOT-23$/.test(sd.o.SOT23) && /SOIC-8_3.9/.test(sd.o.SOIC8) && !sd.o.J_X04, '칩·SOT-23·SOIC-8 은 제 모양, 커넥터는 안 건드림 ' + JSON.stringify(sd.o));
         const fit = await ev(`var I=W._bpPcbInfo().parts; return ['Q1','R2','U1'].map(r=>{var m=M().meshes.find(m=>m.userData.part.ref===r); m.updateMatrixWorld(); var s=M().std[r]; var e=m.matrix.elements, z=[1e9,-1e9]; var far=0; Object.values(I[r].pins).forEach(p=>{var d=1e9; s.md.feet.forEach(q=>{var x=e[0]*q[0]+e[4]*q[1]+e[12],y=e[1]*q[0]+e[5]*q[1]+e[13]; d=Math.min(d,Math.hypot(x-p.x,y-p.y))}); far=Math.max(far,d)}); return [r,far,e[10],e[14]]})`);
         ok(fit.every(f => f[1] < 0.75), '세운 다리가 패드 위에 앉음(가장 먼 것 mm) ' + fit.map(f => f[0] + ' ' + f[1].toFixed(2)).join(' · ')); ok(fit[1][2] === -1 && fit[1][3] < 0 && fit[0][3] > 0, '아랫면 부품은 뒤집혀 아래에');
+    }
+    if (!board) {   // ● 1번 핀 점 — 앱이 세운 IC 와 SOT-23-6 에도, 돌리거나 아랫면이어도 1번 핀 쪽에. 원래 점이 있는 SOIC 에는 더 찍지 않는다
+        const dot = await ev(`var I=W._bpPcbInfo().parts; return ['U2','U3','Q6','U1','Q1'].map(r=>{var m=M().meshes.find(m=>m.userData.part.ref===r), s=M().std[r], g=s&&s.md.mm.filter(x=>x[0]===W.PCB_STD3D.dot)[0]; if(!g) return [r,null]; m.updateMatrixWorld(); var e=m.matrix.elements,x=g[1][0],y=g[1][1],X=e[0]*x+e[4]*y+e[12],Y=e[1]*x+e[5]*y+e[13], d=Object.keys(I[r].pins).map(k=>[k,Math.hypot(I[r].pins[k].x-X,I[r].pins[k].y-Y)]).sort((a,b)=>a[1]-b[1]); return [r,d.slice(0,2).map(v=>v[0]),s.name]})`);
+        ok(dot.slice(0, 3).every(d => d[1] && d[1].includes('1')) && !dot[3][1] && !dot[4][1], '1번 핀 점 — 가장 가까운 핀 ' + JSON.stringify(dot)); await ev(`M().view('top'); return 1`); await sleep(500); await shot('1b-dot');
     }
     const jk = Object.keys(codes).find(k => /^J_X04|62U020S/.test(k)), rk = Object.keys(codes).find(k => /SOIC8|AT24C/.test(k)), jc = codes[jk], rc = codes[rk];
     const sel = `(()=>M().meshes.filter(m=>m.material!==m.userData.mat).map(m=>m.userData.part.ref))()`;
