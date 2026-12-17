@@ -507,7 +507,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
     try {
       var m3 = await W._pcb3dMount(host3, { res: await W._pcbSheetToDxfLike([{ name: 'only.zip', u8: bytes['x_only.zip'] }, { name: 'a_좌표.xlsx', u8: xb }]), bomKnown: true, thick: 1.2, onMeasure: function (r) { measR = r; }, bomOf: function (r) { return r === 'U1' ? { code: '3', desc: 'INDU>S,WIR,47UH,5A,AA,15X15= X8', grp: '회로자재/INDUCTOR' } : r === 'J2' ? { code: '1', desc: 'CON>D,NOR,SMAW200-04,4P1MR,200', grp: '회로자재/CONNECTOR' } : r === 'C8' ? null : { code: '2', desc: 'RES', grp: '회로자재/RESISTOR' }; } });
       var J2 = m3.meshes.filter(function (m) { return m.userData.part.ref === 'J2'; })[0];
-      ok(m3.conns === 1 && J2.userData.conn.pins === 4 && Array.isArray(J2.material) && m3.ghosts === 1, '3D 커넥터 = 4핀 모양 · BOM 에 없는 부품 1개 흐리게');
+      ok(m3.conns === 1 && J2.userData.conn.pins === 4 && Array.isArray(J2.material) && m3.ghosts.join() === 'C8' && !m3.meshes.some(function (m) { return m.userData.part.ref === 'C8'; }), '3D 커넥터 = 4핀 모양 · BOM 에 없는 부품은 안 세움');
       // 🖱 끌기 — 어떤 보기에서 끌어도 판의 위(Z)가 화면에서 똑바로 서 있어야 한다(옆으로 구르지 않는다)
       var el3 = m3.renderer.domElement; el3.setPointerCapture = el3.releasePointerCapture = function () {}; el3.hasPointerCapture = function () { return false; };
       var dragBy = function (dx, dy) { var pe = function (t, x, y) { (t === 'pointerdown' ? el3 : el3.ownerDocument).dispatchEvent(new W.PointerEvent(t, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: y })); el3.dispatchEvent(new W.PointerEvent(t === 'pointerdown' ? 'x' : t, { bubbles: false, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: x, clientY: y })); }; pe('pointerdown', 300, 200); pe('pointermove', 300 + dx, 200 + dy); pe('pointerup', 300 + dx, 200 + dy); };
@@ -533,7 +533,7 @@ async function until(fn, ms) { var t = Date.now(); while (Date.now() - t < (ms |
       var clickAt = function (fx, fy) { var r = el3.getBoundingClientRect(), o = { bubbles: true, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy }; el3.dispatchEvent(new W.PointerEvent('pointerdown', Object.assign({ pointerId: 1, pointerType: 'mouse', button: 2 }, o))); el3.dispatchEvent(new W.MouseEvent('click', o)); };
       clickAt(0.45, 0.5); clickAt(0.55, 0.5); ok(measR && measR.d > 1 && measR.dx > 0.5, '📐 두 곳을 누르면 거리 — ' + JSON.stringify(measR)); m3.measure(false);
       var sl = W._pcbStepOfMount('T', m3); ok(sl.parts === m3.list().filter(function (p) { return !p.mark && !p.ghost; }).length && sl.solids > sl.parts + 1 && /#2'/.test(sl.text) && !/NaN/.test(sl.text), 'STEP(화면과 같은 모양) — 커넥터가 몸체 조각으로 · 솔리드 ' + sl.solids);
-      var st = W._pcbStepOfMount('T', m3, 'src'); ok(st.solids === 1 + m3.list().filter(function (p) { return !p.mark && !p.ghost; }).length && /\[FIX H6\.3\]/.test(st.text) && st.skip === 1 && !/NaN/.test(st.text), 'STEP — 부품 ' + (st.solids - 1) + ' · BOM 에 없는 1개 뺌');
+      var st = W._pcbStepOfMount('T', m3, 'src'); ok(st.solids === 1 + m3.list().filter(function (p) { return !p.mark && !p.ghost; }).length && /\[FIX H6\.3\]/.test(st.text) && !/\bC8\b/.test(st.text) && !/NaN/.test(st.text), 'STEP — 부품 ' + (st.solids - 1) + ' · BOM 에 없는 1개 뺌');
       ok(m3.select('J2') && !Array.isArray(J2.material) && m3.select('R1') && Array.isArray(J2.material), '커넥터 고르기·풀기 색'); m3.dispose();
     } catch (e3) { ok(/fetch|import/i.test(String(e3)), '3D 라이브러리를 못 받음(인터넷) — ' + e3); }
     // 🧊 부품 3D 파일 등록 — 올리기 → 방향 고르기 → 돌리기 → 저장 → 3D·STEP → 풀기 (가짜: NAS 쓰기·읽기, 3D 읽기 엔진 결과)

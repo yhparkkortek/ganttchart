@@ -229,7 +229,7 @@ STELLAR32 ▸ AD BD ▸ ADONIS-QLW 를 저장 막은 탭(`?qabot=1` + `/doc/put`
 - 사내 자재 내역은 형식이 있다: `CON>D,NOR,SMW200-05,5P1MS,200` = DIP·품번·5핀 1열·세움(S)/옆꽂이(R)·간격 2.00, `JACK HDMI>…`. 그걸로 하네스 커넥터·FFC·핀 헤더·HDMI·DP·DVI·USB·RJ45·DIN/DC 잭 모양을 그린다. BOM 이 없으면 부품·데칼 이름으로. 대표 치수는 `PCB_CONN`(데이터) — **제조사 STEP 이 아니다**.
 - 바라보는 쪽: 외형 가운데 − 핀 가운데(핀은 뒤쪽) → 없으면 가까운 판 가장자리.
 - 종류 판정은 BOM 자재그룹 먼저(`PCB_3D.sure`) — 내역에 HDMI 가 있는 스케일러 IC 가 커넥터 상자로 나왔다.
-- 👻 그 보드의 BOM 과 90% 넘게 맞을 때, 설치지점에 없는 부품은 흐리게(미실장일 수 있음). 실측 ADONIS-QLW: DVI·HDMI 가 BOM 에 없다.
+- 👻 그 보드의 BOM 과 90% 넘게 맞을 때, 설치지점에 없는 부품은 **3D 에 안 세운다**(2026-12-17 사용자 결정 "BOM 에 없으면 없어야" — 전엔 흐리게). 개수는 아래 줄, 이름은 그 말풍선. 실측 ADONIS-QLW: DVI·HDMI 가 BOM 에 없다.
 - 🖱 (같은 날 신고 "3D 컨트롤 방향이 어색") OrbitControls 는 만들 때의 `camera.up` 으로 회전축을 정한다 — 만든 뒤 바꿔서 판이 옆으로 굴렀다. Z 를 먼저 정하고 만든다. 휠은 커서 자리로 확대.
 - 검증 `node tests/pcb-gerber-parts.test.js` 37/37 · `tests/pcb-viewer.html` 129/129.
 

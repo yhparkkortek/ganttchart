@@ -2675,9 +2675,9 @@
                     var ks = Object.keys(m.kinds).sort(function (a, b) { return m.kinds[b] - m.kinds[a]; });
                     var nt = box.querySelector('#bp-3d-note');
                     if (nt) {
-                        nt.textContent = (m.parts ? _t('부품 ' + m.parts + '개(상자 — 치수 출처는 📏' + (m.conns ? ' · 커넥터 ' + m.conns + '개는 규격 모양' : '') + ')', m.parts + ' parts (boxes' + (m.conns ? ', ' + m.conns + ' connectors shaped' : '') + ')') + (m.ghosts ? _t(' · 흐린 ' + m.ghosts + '개 = BOM 에 없음', ' · ' + m.ghosts + ' faded = not in BOM') : '') + ' · ' + ks.slice(0, 5).map(function (x) { return x + ' ' + m.kinds[x]; }).join(' · ') : _t('부품 위치 없음 — PADS ASCII 이거나 좌표 파일(Pick Place)을 같이 올리면 부품이 서요', 'No part positions'))
+                        nt.textContent = (m.parts ? _t('부품 ' + (m.parts - m.ghosts.length) + '개(상자 — 치수 출처는 📏' + (m.conns ? ' · 커넥터 ' + m.conns + '개는 규격 모양' : '') + ')', (m.parts - m.ghosts.length) + ' parts (boxes' + (m.conns ? ', ' + m.conns + ' connectors shaped' : '') + ')') + (m.ghosts.length ? _t(' · BOM 에 없는 ' + m.ghosts.length + '개는 안 세움', ' · ' + m.ghosts.length + ' not in BOM (hidden)') : '') + ' · ' + ks.slice(0, 5).map(function (x) { return x + ' ' + m.kinds[x]; }).join(' · ') : _t('부품 위치 없음 — PADS ASCII 이거나 좌표 파일(Pick Place)을 같이 올리면 부품이 서요', 'No part positions'))
                             + (m.real ? _t(' · 면 그림 tracespace', ' · faces: tracespace') : _t(' · 면 그림 = 도면', ' · faces: drawing'));
-                        nt.title = nt.textContent;
+                        nt.title = nt.textContent + (m.ghosts.length ? '\n' + _t('BOM 설치지점에 없는 부품: ', 'Not in BOM: ') + m.ghosts.join(' ') : '');
                     }
                     me.fixSig = p3dFixSig(k); p3dSel(); p3dNeedTags();
                 }, function (e) {

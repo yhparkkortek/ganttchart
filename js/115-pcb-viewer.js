@@ -1641,16 +1641,18 @@
             }
             showVis(); draw(); return true;
         };
-        var gone = false, conns = 0, ghosts = 0, meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), geoCyl = null, mats = {}, kinds = {};
+        var gone = false, conns = 0, ghosts = [], meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), geoCyl = null, mats = {}, kinds = {};
         var connMat = function (c) { var metal = window.PCB_CONN && (c === window.PCB_CONN.color.shell || c === window.PCB_CONN.color.gold || c === (window.PCB_CONN.color.can || '#c9ced4')); return mats['c' + c] || (mats['c' + c] = new T.MeshStandardMaterial({ color: c, roughness: metal ? 0.35 : 0.65, metalness: metal ? 0.35 : 0.03 })); };
         var buildParts = function () {
-        meshes.length = 0; conns = 0; ghosts = 0; Object.keys(kinds).forEach(function (x) { delete kinds[x]; });
+        meshes.length = 0; conns = 0; ghosts = []; Object.keys(kinds).forEach(function (x) { delete kinds[x]; });
         partsG.children.slice().forEach(function (m) { partsG.remove(m); if (m.geometry !== geoBox && m.geometry !== geoCyl) m.geometry.dispose(); });
         M.parts.forEach(function (pt) {
             var mv = opts.fixOf ? opts.fixOf(pt.ref) : null; if (mv) pt = Object.assign({}, pt, { x: mv.x, y: mv.y, pinC: pt.pinC ? [pt.pinC[0] + mv.x - pt.x, pt.pinC[1] + mv.y - pt.y] : null });   // 📍 사람이 다시 찍은 자리
             var bom = opts.bomOf ? opts.bomOf(pt.ref) : null, k = window._pcb3dKindOf(pt, bom), h = Math.min(k.h, Math.max(pt.guess && k.w ? k.w : pt.w, pt.d) * 1.2);   // 작은 부품이 기둥처럼 서지 않게
             var dm = window._pcbDimOf ? window._pcbDimOf(pt, bom) : { src: 'est' }, mark = pt.pins === 1 && !bom, box;
             if (pt.pins === 1 && (pt.x < b[0] - 0.5 || pt.x > b[2] + 0.5 || pt.y < b[1] - 0.5 || pt.y > b[3] + 0.5)) return;   // 판 밖 기준 표시(작업 여백) — 허공에 뜬다
+            // 🚫 이 보드의 BOM 이 있는데 설치지점에 없는 부품 = 안 다는 부품 → 세우지 않는다(2026-12-17 사용자 결정, 전엔 흐리게). 이름은 아래 줄 말풍선에
+            if (opts.bomKnown && !bom && pt.pins >= 2) { ghosts.push(pt.ref); return; }
             kinds[k.label] = (kinds[k.label] || 0) + 1;
             var mat = mats[k.c] || (mats[k.c] = new T.MeshStandardMaterial({ color: k.c, roughness: 0.6, metalness: 0.05 }));
             // 🔌 커넥터는 BOM 내역(없으면 부품 이름)의 종류·핀 수·간격·방향으로 모양을 만든다(js/121)
@@ -1692,10 +1694,7 @@
                 if (m.geometry !== geoBox && m.geometry !== geoCyl) m.geometry.dispose();
                 mat = md3.colors.map(connMat); m = new T.Mesh(md3.geo, mat); m.position.set(md3.o[0], md3.o[1], md3.o[2]); box = md3.box;
             }
-            // 👻 이 보드의 BOM 이 있는데 설치지점에 없는 부품 = 미실장일 수 있다 → 흐리게
-            var gh = opts.bomKnown && !bom && pt.pins >= 2;
-            if (gh) { ghosts++; mat = (Array.isArray(mat) ? mat : [mat]).map(function (x) { var gk = 'g' + x.uuid; if (!mats[gk]) { mats[gk] = x.clone(); mats[gk].transparent = true; mats[gk].opacity = 0.28; mats[gk].depthWrite = false; } return mats[gk]; }); if (!spec) mat = mat[0]; m.material = mat; }
-            m.userData = { part: pt, kind: k, bom: bom, mat: mat, conn: spec, ghost: gh, mark: mark, dim: dm, box: box, adir: adir, anch: anch };
+            m.userData = { part: pt, kind: k, bom: bom, mat: mat, conn: spec, ghost: false, mark: mark, dim: dm, box: box, adir: adir, anch: anch };
             partsG.add(m); meshes.push(m);
         });
         };
