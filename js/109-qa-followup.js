@@ -4516,7 +4516,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     };
     function planTail9(s, aL) {
         if (s.length > 34) return ''; if (STG9 && Date.now() - STG9.at < 12e5 && /^(⏭|🏁|⏮|⏳ \*\*[^\n]*다른 프로젝트는|🧮)/.test(aL) && !projIn(s)) { if (/비슷한|다른\s*프로젝트|보통|평균/.test(s)) return '단계하나 ▸비교'; if (/맞출|맞춰|가능|될까|하루에|충분/.test(s)) return '단계하나 ▸여유'; if (/앞\s*단계|지난\s*단계|전\s*단계|제때|늦었/.test(s)) return '단계하나 ▸지난'; if (/(그|거기)\s*전에|끝내야|정리|준비|해야/.test(s)) return STG9.p + ' 다음 단계 전에 정리할 것'; }
-        var m = /^📔 \*\*(\d\d-\d\d) (우리 팀이 한 일|팀 노트)/.exec(aL); if (m && !(TMD9 && TMD9.d.slice(5) === m[1])) TMD9 = { d: new Date().getFullYear() + '-' + m[1], at: Date.now() }; if (m && !projIn(s) && !namesIn(s).length) { if (/안\s*(쓴|적|낸)|빠진/.test(s)) { var df = Math.round((t00() - +new Date(TMD9.d + 'T00:00:00')) / DAY); return df === 1 ? '어제 일일보고 안 쓴 사람 누구야' : df === 0 ? '오늘 일일보고 안 쓴 사람 누구야' : ''; } if (/막힌|막혔|문제/.test(s)) return '노트하나 ▸막힘'; if (/내\s*(프로젝트|거|것|일)|나랑|나와/.test(s)) return '노트하나 ▸내것'; if (/할\s*일|하기로|예정/.test(s)) return '노트하나 ▸할일'; } return '';
+        var m = noteDay9(aL); if (m && !(TMD9 && TMD9.d.slice(5) === m)) TMD9 = { d: new Date().getFullYear() + '-' + m, at: Date.now() }; if (m && !projIn(s) && !namesIn(s).length) { if (/안\s*(쓴|적|낸)|빠진/.test(s)) { var df = Math.round((t00() - +new Date(TMD9.d + 'T00:00:00')) / DAY); return df === 1 ? '어제 일일보고 안 쓴 사람 누구야' : df === 0 ? '오늘 일일보고 안 쓴 사람 누구야' : ''; } if (/막힌|막혔|문제/.test(s)) return '노트하나 ▸막힘'; if (/내\s*(프로젝트|거|것|일)|나랑|나와/.test(s)) return '노트하나 ▸내것'; if (/할\s*일|하기로|예정/.test(s)) return '노트하나 ▸할일'; } return '';
     }
     // 🎯 [2026-12-17] 목록의 "첫 번째 거" 를 집은 뒤로는 그 프로젝트 이야기로 이어 간다(10분) — "송장 번호 나왔어?"·"그 고객이 또 부탁한 거"
     var FOC = null; function focTail(s, aL) {
@@ -4527,8 +4527,10 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     // 바로 앞 질문이 답을 못 받았으면(AI 막힘·오류) 그보다 앞의 답으로 이어 붙이지 않는다
     function failLast9() { var H = window._ganttQaHistory || []; for (var i = H.length - 1; i >= 0; i--) { var m = H[i]; if (!m || m.role !== 'ai' || m.viz || m.tgResult || m.pending) continue; return !!m.error; } return false; }
     // 새로 꺼낸 질문인가 — 그 말만으로 답할 곳이 정해지면 앞 대화에 붙이지 않는다. 지시어로 시작하거나 앞 얘기 없이는 뜻이 모자란 넷은 예외
+    // 앞 답이 '하루치 팀 노트' 면 그 날(MM-DD) — 한 일 · 골라 본 것 · 안 쓴 사람 세 모양
+    function noteDay9(a) { var m = /^📔 \*\*(?:(\d\d-\d\d) (?:우리 팀이 한 일|팀 노트)|일일 노트\*\* (\d\d-\d\d)(?!\s*~))/.exec(a || ''); return m ? m[1] || m[2] : ''; }
     function freshAsk9(s, aL) {
-        if (/^📔 \*\*\d\d-\d\d (우리 팀이 한 일|팀 노트)/.test(aL || '') && /막힌|막혔/.test(s) && !/(주|달|월)(\s|에|$)/.test(s) && !projIn(s) && !namesIn(s).length) return false;      // 그 날 노트를 보던 중이면 그 날 것
+        if (noteDay9(aL) && /막힌|막혔/.test(s) && !/(주|달|월)(\s|에|$)/.test(s) && !projIn(s) && !namesIn(s).length) return false;      // 그 날 노트를 보던 중이면 그 날 것
         if (/^(그|거기|이거|이\s*중|위|방금|첫|두|세|네|\d{1,2}\s*번)/.test(s)) return false; var r = ''; try { r = route(s) || ''; } catch (e) { r = ''; } r = typeof r === 'string' ? r : (r && r.direct) || 'x'; if (r) return !/^_qa(DoneYet|Term|WhoDoing|WhyChange|WhenTopic|MinutesTalk|MailOne)$/.test(r) || /[A-Za-z가-힣]{2,}\S*\s+\S+\s+\S+\s+\S+\s+\S+/.test(s);
         return /(오늘|어제|내일|이번\s*(주|달)|지난\s*(주|달)|다음\s*(주|달)|최근)/.test(s) && /(메일|회의|결재|휴가|일일\s*보고|노트|날씨|환율)/.test(s);
     }
