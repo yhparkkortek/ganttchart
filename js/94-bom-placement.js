@@ -1186,7 +1186,7 @@
     var drawScaleBar = function () {
         var el = document.getElementById('bp-sbar'); if (!el) return;
         var sh = activeSheet(), G = measGeo(sh), img = document.querySelector('#bp-canvas img.bp-img');
-        if (!G || !img || !sbarOn()) { el.style.display = 'none'; return; }
+        if (!G || !img || !sbarOn() || (G.flat && !G.cal)) { el.style.display = 'none'; return; }
         var px = imgPx(img).w / G.g.w;   // 화면 px / 도면 단위
         if (!(px > 0)) { el.style.display = 'none'; return; }
         var cv = measConv(G.g), pxD = px / cv.f, v = sbarNice(130 / pxD);
@@ -2428,7 +2428,7 @@
                       + '<button data-bp-act="zoom-" title="' + _esc(_t('축소', 'Zoom out')) + '" style="' + BTN() + '">－</button>'
                       + '<span id="bp-zoom-lbl" style="color:#555; min-width:38px; text-align:center;">' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 100) + '%</span>'
                       + '<button data-bp-act="zoom+" title="' + _esc(_t('확대', 'Zoom in')) + '" style="' + BTN() + '">＋</button>'
-                      + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠(DWG·DXF) 또는 Ctrl+휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
+                      + '<button data-bp-act="zoom0" title="' + _esc(_t('창에 맞춤 — 휠 = 커서 자리 확대 · 끌기 = 이동 · 가운데 버튼 두 번 = 맞춤', 'Fit — wheel (DWG/DXF) or Ctrl+wheel = zoom at cursor · drag = pan · middle double-click = fit')) + '" style="' + BTN() + '">' + _esc(_t('맞춤', 'Fit')) + '</button>'
                     : '')
                 + '<button data-bp-act="open" title="' + _esc(_t('연결 프로그램으로 열기', 'Open with the local app')) + '" style="' + BTN() + '">🖥 ' + _esc(_t('연결 프로그램', 'Local app')) + '</button>'
                 + (sh.kind !== 'step' && sh.kind !== 'cad' && (!CIR() || (!v3 && (sh.marks || []).length)) ? chipBtnHtml() : '')
@@ -2455,6 +2455,7 @@
                     : '')
                       + cadExtraHtml(sh, k) + '</div>'
                     : '')
+                + (!v3 && isFlat(sh) && srcOf(sh) ? flatBarHtml(sh) : '')
                 + (CIR() && hasParts(sh) && _geo[k] ? '<div style="flex-shrink:0; padding:0 10px 5px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">' + pcbBarHtml(sh, k) + '</div>' : '')   // 찾기·고른 넷/부품 — 3D 에서도
                 + (v3 ? '' : layerPanelHtml(sh, k)) + (!v3 && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && _geo[k] ? printPanelHtml(sh) : '');
         }
@@ -2583,7 +2584,7 @@
                 + '" stroke="' + ((codes[o.m.code] && codes[o.m.code].grp && codes[o.m.code].grp.c) || '#e03131') + '" stroke-width="1.6" vector-effect="non-scaling-stroke"></line>';
         }).join('');
         var hh2 = '<div id="bp-stage" style="flex:1; min-height:0; overflow:auto; background:#f4f6f8; padding:10px;">'
-            + '<div id="bp-canvas" data-rot="' + rotOf(sh) + '" class="' + (ST.armed || ST.armPt ? 'armed' : '') + (ST.meas.on && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') ? ' measuring' : '') + '" style="width:' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 1000) / 10 + '%;">'
+            + '<div id="bp-canvas" data-rot="' + rotOf(sh) + '" class="' + (ST.armed || ST.armPt ? 'armed' : '') + (ST.meas.on && (isCad2d(sh) || isFlat(sh)) ? ' measuring' : '') + '" style="width:' + Math.round((ST.fit ? ST.fitZoom : ST.zoom) * 1000) / 10 + '%;">'
             + '<div id="bp-rot">'   // ⟳ 회전 보기 — 그림·핀·표시를 통째로 돌리는 틀(rotLayout)
             + '<img class="bp-img" data-bp-img src="' + _esc(src) + '" draggable="false" ondragstart="return false;">'
             + (lines ? '<svg style="position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none;" viewBox="0 0 100 100" preserveAspectRatio="none">' + lines + '</svg>' : '');
@@ -2601,7 +2602,7 @@
             if (m.pt && (chipShown(m.code, sh) || ST.armed === m.code)) hh2 += '<div class="bp-pt" data-bp-pt="' + o.i + '" style="left:' + (m.pt.x * 100) + '%; top:' + (m.pt.y * 100) + '%;' + (it && it.grp ? ' --gc:' + it.grp.c + ';' : '') + '" title="' + _esc(m.code + ' — ' + _t('끌어서 지점 이동', 'drag to move')) + '"></div>';
         });
         hh2 += '</div></div>';
-        if (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') hh2 += '<div id="bp-sbar" class="bp-sbar" style="display:none;"></div>';
+        if (isCad2d(sh) || (isFlat(sh) && (sh.cal || {})[p])) hh2 += '<div id="bp-sbar" class="bp-sbar" style="display:none;"></div>';
         return hh2 + '</div>';
     };
 
@@ -2683,6 +2684,7 @@
         var newIm = ns && ns.querySelector('img.bp-img');
         if (!vwPlace(newIm, sh) && keep && newIm && !newIm.naturalWidth) newIm.addEventListener('load', function () { if (ns.isConnected) { ns.scrollLeft = keep[0]; ns.scrollTop = keep[1]; } }, { once: true });
         drawMeasure();
+        if (isFlat(sh) && newIm && !newIm.naturalWidth) newIm.addEventListener('load', function () { drawMeasure(); drawScaleBar(); }, { once: true });
         if (ST.find && ST.find.q && sh && ST.find.sid === sh.id) { var Gf = measGeo(sh); ST.find.hits = findHits(sh, Gf); if (ST.find.idx >= ST.find.hits.length) ST.find.idx = ST.find.hits.length - 1; }
         drawFind();
         sbarWatch();
@@ -3029,7 +3031,7 @@
         renderAll();
     };
     // ⟳ [2026-12-07 사용자 요청 "DWG 회전 보기"] 화면 좌표 ↔ 그림 비율(돌리기 전 그림 기준). 핀·치수·찾기 좌표는 늘 돌리기 전 기준으로 저장된다.
-    var rotOf = function (sh) { var r = sh && +sh.rot || 0; return (sh && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb')) && [90, 180, 270].indexOf(r) >= 0 ? r : 0; };
+    var rotOf = function (sh) { var r = sh && +sh.rot || 0; return (isCad2d(sh) || isFlat(sh)) && [90, 180, 270].indexOf(r) >= 0 ? r : 0; };
     var curRot = function () { var cv = document.getElementById('bp-canvas'); return cv ? +cv.getAttribute('data-rot') || 0 : 0; };
     var imgFrac = function (img, cx, cy) {
         var r = img.getBoundingClientRect(), u = (cx - r.left) / r.width, v = (cy - r.top) / r.height, ro = curRot();
@@ -3148,7 +3150,7 @@
     };
 
     // 🔍 [2026-12-07 사용자 요청 "DWG 뷰어 기본 기능이 동작되도록"] 도면 보기 기본 조작 — 휠 확대(커서 자리 고정)·끌어서 이동·
-    //    가운데 버튼 두 번 = 맞춤. DWG·DXF 는 CAD 처럼 휠만으로 확대, 다른 자료는 Ctrl+휠(그냥 휠은 스크롤 그대로).
+    //    가운데 버튼 두 번 = 맞춤. 모든 도면이 CAD 처럼 휠만으로 확대(2026-12-17 — 전엔 PDF·사진만 Ctrl+휠).
     //    벡터 도면은 크게 키워도 선이 깨지지 않아 상한을 크게(P.cadZoomMax).
     var isCad2d = function (sh) { return !!sh && (sh.kind === 'dwg' || sh.kind === 'dxf' || sh.kind === 'pcb'); };
     // 본 그림 맞춤(mainBox)이 16배를 넘으면 거기서 4배 더까지 — 상한이 맞춤보다 작으면 + 를 누를 때 오히려 작아진다
@@ -3173,7 +3175,39 @@
     // 📏 [2026-12-07 사용자 요청 "DWG 에서 치수 재기 기능도"] 두 점을 누르면 도면 좌표 거리(js/97 이 준 변환값 geo).
     //    선 꼭짓점에 붙고(화면 12px 안, 격자 색인으로 찾음) Shift 면 수평/수직, Esc 로 취소. 잰 치수는 이 탭 메모리에만(저장 안 함).
     //    ⚠️ 거리는 도면 좌표 그대로다 — 상세도처럼 축척을 바꿔 그린 부분은 CAD 의 거리 재기와 같은 값(축척 반영 안 됨).
-    var measGeo = function (sh) { return sh && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && sh.file ? _geo[fkey(sh.file)] : null; };
+    var measGeo = function (sh) { return sh && (sh.kind === 'dxf' || sh.kind === 'dwg' || sh.kind === 'pcb') && sh.file ? _geo[fkey(sh.file)] : flatGeo(sh); };
+    // 📐 PDF·사진·오피스 도면 (2026-12-17 사용자 요청 "2D 도 훑어줘" — 치수 재기가 DWG·DXF 에만 있었다)
+    //    그림에는 실제 크기가 없으므로 **치수를 아는 두 점**을 한 번 눌러 기준을 정한다(sh.cal[쪽] = 그림 1단위의 mm). 가로 = 1000 단위라 해상도와 무관.
+    var isFlat = function (sh) { return !!sh && (sh.kind === 'image' || sh.kind === 'pdf' || sh.kind === 'office'); };
+    var flatGeo = function (sh) {
+        var img = isFlat(sh) && document.querySelector('#bp-canvas img.bp-img'); if (!img || !img.naturalWidth) return null;
+        var mm = (sh.cal || {})[pageOf(sh)] || 0;
+        return { flat: true, cal: mm, g: { minX: 0, minY: 0, w: 1000, h: 1000 * img.naturalHeight / img.naturalWidth, units: 'mm', f: mm || 1, noUnit: !mm }, snap: [], circles: [], closed: [], hid: {} };
+    };
+    var measAdd = function (sh, m) { if (isFlat(sh) && pageOf(sh) > 1) m.pg = pageOf(sh); (sh.meas || (sh.meas = [])).push(m); };
+    var flatCal = function (a, b) {   // 두 점 사이 실제 치수를 받아 기준으로
+        var d = Math.hypot(b.x - a.x, b.y - a.y); if (!d) return false;
+        var t = prompt(_t('두 점 사이의 실제 치수는? (단위를 안 적으면 mm — 예: 120, 4.7in)', 'Real distance between the two points? (mm unless given, e.g. 120, 4.7in)'), '');
+        var m = /^\s*([0-9][0-9.,]*)\s*(mm|cm|m|in|ft|")?\s*$/i.exec(String(t || '')), v = m ? parseFloat(m[1].replace(/,/g, '')) : 0;
+        if (!(v > 0)) { if (t != null && window.showToast) window.showToast(_t('숫자로 적어 주세요 — 기준은 바뀌지 않았습니다', 'Enter a number — scale unchanged'), 'warning'); return false; }
+        var u = (m[2] || 'mm').toLowerCase(), shc = activeSheet(dataW()); if (!shc) return false;
+        (shc.cal || (shc.cal = {}))[pageOf(shc)] = v * (UNIT_MM[u === '"' ? 'in' : u] || 1) / d; _dirty();
+        if (window.showToast) window.showToast(_t('기준을 맞췄습니다 — 이제 이 쪽에서 치수를 잴 수 있습니다', 'Scale set for this page'), 'success');
+        return true;
+    };
+    var flatBarHtml = function (sh) {
+        var cal = (sh.cal || {})[pageOf(sh)], M = ST.meas, n = (sh.meas || []).filter(function (m) { return (m.pg || 1) === pageOf(sh); }).length;
+        var b = function (a, md, lb, tip) { return '<button data-bp-act="' + a + '" title="' + _esc(tip) + '" style="' + PILL(M.on && M.mode === md) + '">' + lb + '</button>'; };
+        var first = cal ? '' : _t(' — 처음 한 번은 치수를 아는 두 점으로 기준을 맞춥니다', ' — set the scale first');
+        return '<div id="bp-flatbar" style="flex-shrink:0; display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:5px 10px; border-bottom:1px solid var(--ui-cell-line,#e3e8ee); font-size:12px;">'
+            + b('measure', 'dist', '📏 ' + _esc(_t('치수', 'Measure')), _t('두 점 사이 거리(Shift = 수평/수직)', 'Distance (Shift = horizontal/vertical)') + first) + b('angle', 'ang', '∠ ' + _esc(_t('각도', 'Angle')), _t('① 꼭짓점 ② 한쪽 팔 ③ 다른 쪽 팔', 'Vertex, then two arms'))
+            + b('radius', 'rad', '⌀ ' + _esc(_t('지름', 'Diameter')), _t('원 둘레 위 세 점', 'Three points on the rim') + first) + b('area', 'area', '▱ ' + _esc(_t('면적', 'Area')), _t('꼭짓점을 차례로, 첫 점이나 Enter 로 끝', 'Click vertices; Enter to finish') + first)
+            + b('flat-cal', 'cal', '📐 ' + _esc(cal ? _t('기준 다시 맞추기', 'Reset scale') : _t('기준 맞추기', 'Set scale')), _t('도면에 치수가 적힌 두 점을 누르고 그 값을 적으면 나머지를 잴 수 있습니다', 'Click two points of a known dimension and type it'))
+            + (cal ? '<select data-bp-measunit title="' + _esc(_t('치수 표시 단위', 'Measurement unit')) + '" style="' + (window._uiSelectStyle ? window._uiSelectStyle(!!measUnitPick()) : '') + '"><option value="">mm</option>' + MEAS_UNITS.slice(1).map(function (x) { return '<option' + (measUnitPick() === x.k ? ' selected' : '') + '>' + x.k + '</option>'; }).join('') + '</select>' : '')
+            + (n ? '<button data-bp-act="meas-clear" style="' + BTN() + '">✕ ' + _esc(_t('치수 ' + n + ' 지우기', 'Clear ' + n)) + '</button>' : '')
+            + '<span style="display:inline-block; width:1px; height:14px; background:#ddd; margin:0 4px;"></span><button data-bp-act="rot-l" title="' + _esc(_t('왼쪽으로 90° 돌려 보기', 'Rotate left')) + '" style="' + BTN() + '">⟲</button><button data-bp-act="rot-r" title="' + _esc(_t('오른쪽으로 90° 돌려 보기', 'Rotate right')) + '" style="' + BTN() + '">⟳</button>'
+            + (M.on && M.mode === 'cal' ? '<span style="color:#7a5200;">' + _esc(_t('도면에 치수가 적힌 두 점을 차례로 누르세요 · Esc 취소', 'Click two points of a known dimension · Esc')) + '</span>' : '') + '</div>';
+    };
     var measGrid = function (G) {
         if (G.grid) return G.grid;
         var g = G.g, n = 256, cs = Math.max(g.w, g.h) / n || 1, cells = {}, sn = G.snap;
@@ -3214,6 +3248,7 @@
     var measUnitPick = function () { try { return localStorage.getItem('gantt_bomplace_measunit') || ''; } catch (e) { return ''; } };
     var measConv = function (g) {   // → { f: 도면 값에 곱할 수, u: 보여 줄 단위 }
         var want = measUnitPick(), from = g.units || 'mm';
+        if (g.f) { var w1 = UNIT_MM[want] ? want : 'mm'; return { f: g.f / UNIT_MM[w1], u: g.noUnit ? '?' : w1 }; }   // 그림 도면 — 맞춘 기준으로
         if (!want || !UNIT_MM[want] || !UNIT_MM[from]) return { f: 1, u: g.units || '' };
         return { f: UNIT_MM[from] / UNIT_MM[want], u: want };
     };
@@ -3271,7 +3306,8 @@
         if (!M.on && !list.length) return;
         var g = G.g, cvt = measConv(g), u = cvt.u, kf = cvt.f;
         var fx = function (p) { return (p.x - g.minX) / g.w * 100; }, fy = function (p) { return (g.minY + g.h - p.y) / g.h * 100; };
-        var segs = list.map(function (m) { return { t: m.t, o: m.o, a: m.a, b: m.b, c: m.c, r: m.r, p: m.p, pts: m.pts, live: false }; });
+        var pgNow = pageOf(sh);
+        var segs = list.map(function (m, i) { return { si: i, pg: m.pg || 1, t: m.t, o: m.o, a: m.a, b: m.b, c: m.c, r: m.r, p: m.p, pts: m.pts, live: false }; }).filter(function (m) { return !G.flat || m.pg === pgNow; });
         if (M.on && M.mode === 'area') {
             if (M.pts.length) segs.push({ t: 'area', pts: M.pts.concat(M.hover ? [M.hover] : []), live: true, open: M.pts.length + (M.hover ? 1 : 0) < 3 });
             else if (M.hoverRegion) segs.push(M.hoverRegion.c ? { t: 'area', c: M.hoverRegion.c, r: M.hoverRegion.c.r, live: true } : { t: 'area', pts: faPts(M.hoverRegion.fa), live: true });
@@ -3291,7 +3327,7 @@
         var svg = '', h = '';
         var ptHtml = function (q) { return '<div class="bm-pt" style="left:' + fx(q) + '%;top:' + fy(q) + '%;"></div>'; };
         var lineHtml = function (q1, q2, live) { return '<line x1="' + fx(q1) + '" y1="' + fy(q1) + '" x2="' + fx(q2) + '" y2="' + fy(q2) + '" stroke="' + (live ? '#495057' : '#1c7ed6') + '" stroke-width="1.6"' + (live ? ' stroke-dasharray="5 4"' : '') + ' vector-effect="non-scaling-stroke"/>'; };
-        var delHtml = function (s0, si) { return s0.live ? '' : '<a data-bm-del="' + si + '" title="' + _esc(_t('이 치수 지우기', 'Delete this measurement')) + '">✕</a>'; };
+        var delHtml = function (s0) { return s0.live ? '' : '<a data-bm-del="' + s0.si + '" title="' + _esc(_t('이 치수 지우기', 'Delete this measurement')) + '">✕</a>'; };
         segs.forEach(function (s0, si) {
             if (s0.t === 'area') {   // ▱ 채운 도형 + 넓이·둘레
                 var col = s0.live ? '#2b8a3e' : '#1c7ed6', A, Pm, ctr, shape = '';
@@ -3363,7 +3399,7 @@
                 if (reg) {
                     var shP = activeSheet(dataW());
                     if (shP) {
-                        (shP.meas || (shP.meas = [])).push(reg.c ? { t: 'area', c: rd(reg.c), r: Math.round(reg.c.r * 1e6) / 1e6 } : { t: 'area', pts: faPts(reg.fa).map(rd) });
+                        measAdd(shP, reg.c ? { t: 'area', c: rd(reg.c), r: Math.round(reg.c.r * 1e6) / 1e6 } : { t: 'area', pts: faPts(reg.fa).map(rd) });
                         _dirty();
                     }
                     M.hoverRegion = null; M.hover = p; renderRight(); return;
@@ -3386,7 +3422,7 @@
             }
             var an2 = Math.atan2(p.y - circ.y, p.x - circ.x), shR = activeSheet(dataW());
             if (shR) {
-                (shR.meas || (shR.meas = [])).push({ t: 'rad', c: rd(circ), r: Math.round(circ.r * 1e6) / 1e6, p: rd({ x: circ.x + circ.r * Math.cos(an2), y: circ.y + circ.r * Math.sin(an2) }), by: hit ? 'pick' : '3pt' });
+                measAdd(shR, { t: 'rad', c: rd(circ), r: Math.round(circ.r * 1e6) / 1e6, p: rd({ x: circ.x + circ.r * Math.cos(an2), y: circ.y + circ.r * Math.sin(an2) }), by: hit ? 'pick' : '3pt' });
                 _dirty();
             }
             M.a = null; M.b = null; M.hover = p; M.hoverCirc = null; renderRight(); return;
@@ -3397,17 +3433,22 @@
             else {
                 if (p.x !== M.a.x || p.y !== M.a.y) {
                     var shA = activeSheet(dataW());
-                    if (shA) { (shA.meas || (shA.meas = [])).push({ t: 'ang', o: rd(M.a), a: rd(M.b), b: rd(p) }); _dirty(); }
+                    if (shA) { measAdd(shA, { t: 'ang', o: rd(M.a), a: rd(M.b), b: rd(p) }); _dirty(); }
                     M.a = null; M.b = null; M.hover = p; renderRight(); return;
                 }
             }
             M.hover = p; drawMeasure(); return;
         }
+        if (M.mode === 'cal' && M.a) {
+            var okc = flatCal(M.a, p); M.a = null; M.hover = null;
+            if (okc) { M.mode = M.next || 'dist'; M.next = ''; }
+            renderRight(); return;
+        }
         if (!M.a) { M.a = p; M.hover = p; }
         else {
             if (p.x !== M.a.x || p.y !== M.a.y) {   // 💾 [2026-12-07 사용자 요청 "잰 치수 저장되게"] 자료에 저장 — 도면 좌표라 확대·창 크기와 무관, Ctrl+Z 로 되돌림
                 var shw = activeSheet(dataW());
-                if (shw) { (shw.meas || (shw.meas = [])).push({ a: rd(M.a), b: rd(p) }); _dirty(); }
+                if (shw) { measAdd(shw, { a: rd(M.a), b: rd(p) }); _dirty(); }
             }
             M.a = null; M.hover = p; renderRight(); return;
         }
@@ -3418,7 +3459,7 @@
         if (M.pts.length >= 3) {
             var rd2 = function (q) { return { x: Math.round(q.x * 1e6) / 1e6, y: Math.round(q.y * 1e6) / 1e6 }; };
             var shQ = activeSheet(dataW());
-            if (shQ) { (shQ.meas || (shQ.meas = [])).push({ t: 'area', pts: M.pts.map(rd2) }); _dirty(); }
+            if (shQ) { measAdd(shQ, { t: 'area', pts: M.pts.map(rd2) }); _dirty(); }
         }
         M.pts = []; renderRight();
     };
@@ -3486,7 +3527,7 @@
         box.addEventListener('wheel', function (ev) {
             var st = ev.target.closest && ev.target.closest('#bp-stage');
             if (!st || !document.getElementById('bp-canvas')) return;
-            if (!isCad2d(activeSheet()) && !ev.ctrlKey) return;
+            if (!isCad2d(activeSheet()) && !isFlat(activeSheet()) && !ev.ctrlKey) return;
             ev.preventDefault();
             zoomAt(ev.deltaY < 0 ? 1.2 : 1 / 1.2, ev.clientX, ev.clientY);
         }, { passive: false });
@@ -3850,15 +3891,16 @@
             ST.solo = null; delete shl.layersOff; delete shl.pcbSide; _dirty(); cadBlobApply(shl); renderRight(); return;
         }
         if (a === 'layer-all-on' || a === 'layer-all-off') { layerToggle('*', a === 'layer-all-on'); return; }
-        if (a === 'measure' || a === 'angle' || a === 'radius' || a === 'area') {
-            var md = a === 'angle' ? 'ang' : a === 'radius' ? 'rad' : a === 'area' ? 'area' : 'dist';
+        if (a === 'measure' || a === 'angle' || a === 'radius' || a === 'area' || a === 'flat-cal') {
+            var md = a === 'flat-cal' ? 'cal' : a === 'angle' ? 'ang' : a === 'radius' ? 'rad' : a === 'area' ? 'area' : 'dist', shF = activeSheet();
+            if (isFlat(shF) && md !== 'ang' && md !== 'cal' && !(shF.cal || {})[pageOf(shF)]) { ST.meas.next = md; md = 'cal'; }   // 기준이 없으면 그것부터
             ST.meas.pts = []; ST.meas.hoverRegion = null;
             ST.meas.on = !(ST.meas.on && ST.meas.mode === md); ST.meas.mode = md;
             ST.meas.a = null; ST.meas.b = null; ST.meas.hover = null;
             if (ST.meas.on) { ST.armed = ''; ST.armPt = null; }
             renderAll(); return;
         }
-        if (a === 'meas-clear') { var shm = activeSheet(dataW()); if (shm && shm.meas) { delete shm.meas; _dirty(); } ST.meas.a = null; ST.meas.b = null; renderRight(); return; }
+        if (a === 'meas-clear') { var shm = activeSheet(dataW()); if (shm && shm.meas) { var pgm = pageOf(shm), left = isFlat(shm) ? shm.meas.filter(function (m) { return (m.pg || 1) !== pgm; }) : []; if (left.length) shm.meas = left; else delete shm.meas; _dirty(); } ST.meas.a = null; ST.meas.b = null; renderRight(); return; }
         if (a === 'cad-retry') { var kr = fkey(sh.file); delete _fail[kr]; delete _noConv[kr]; renderRight(); return; }
         if (a === 'unhide') { var swu = activeSheet(dataW()); if (swu) { delete swu.hideCodes; _dirty(); renderAll(); paintHl(); } return; }
         if (a === 'open') {

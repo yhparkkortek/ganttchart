@@ -283,7 +283,8 @@
         var B = function (a, label, tip) { return '<button data-b3="' + a + '" title="' + _esc(tip || label) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + '">' + label + '</button>'; };
         return '<div class="b3-bar" style="position:absolute; left:8px; top:8px; right:8px; z-index:3; display:flex; flex-wrap:wrap; gap:4px; align-items:center; pointer-events:none;">'
             + '<span style="display:flex; flex-wrap:wrap; gap:4px; pointer-events:auto;">'
-            + B('fit', _t('맞춤', 'Fit')) + B('front', _t('정면', 'Front')) + B('top', _t('위', 'Top')) + B('right', _t('옆', 'Side')) + B('iso', _t('등각', 'Iso'))
+            + B('fit', _t('맞춤', 'Fit')) + [['front', '전면', 'Front'], ['back', '후면', 'Back'], ['top', '위', 'Top'], ['bottom', '아래', 'Bottom'], ['left', '왼쪽', 'Left'], ['right', '오른쪽', 'Right']].map(function (d) { return B(d[0], _t(d[1], d[2])); }).join('') + B('iso', _t('등각', 'Iso'))
+            + (window._b3t ? window._b3t.barHtml(B) : '')   // 🎥 보기 · ✂ 단면 · 📏 재기(js/137)
             + B('ghost', '🎨 ' + _t('미지정', 'Unassigned'), _t('코드가 아직 안 붙은 부품을 주황으로 — ⊘ 배치 안 함으로 뺀 부품은 옅게', 'Color unassigned parts orange; excluded parts faded')) + B('showall', '👁', _t('숨긴 부품 모두 보이기', 'Show hidden parts'))
             + B('edges', _t('외곽선', 'Edges'), _t('외곽선 보이기/숨기기', 'Toggle edges'))
             + '<span title="' + _esc(_t('분해 — 부품을 중심에서 바깥으로 벌린다', 'Explode')) + '" style="display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid #cfd8e3; border-radius:6px; padding:0 6px; height:22px; font-size:11.5px; color:#555;">'
@@ -298,7 +299,7 @@
             + B('tree', '🔍 ' + _t('부품 목록', 'Parts'), _t('부품 이름으로 찾아 고르기 — 안쪽에 가려 누를 수 없는 부품(보드 등)도', 'Find parts by name — even hidden inside'))
             + B('anim', '🎬 ' + _t('조립 순서', 'Assembly'), _t('조립 순서 애니메이션 — 축 방향 층 순서로 하나씩 들어와 앉는다 · 정방향/역방향 · 한 단계씩 · 연속 · 작은 부품 빼기', 'Assembly sequence animation'))
             + B('shot', '📸 ' + _t('도면으로', 'To drawing'), _t('지금 화면을 2D 도면으로 등록(그 위에 지시선 핀)', 'Save this view as a 2D drawing'))
-            + (window._bpChipBtnHtml ? window._bpChipBtnHtml() : '') + '</span></div>'
+            + (window._bpChipBtnHtml ? window._bpChipBtnHtml() : '') + '</span>' + (window._b3t ? window._b3t.panelHtml() : '') + '</div>'
             + '<div class="b3-tree" style="display:none; position:absolute; left:8px; top:40px; bottom:30px; width:300px; z-index:5; background:#fff; border:1px solid #cfd8e3; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.15); flex-direction:column; overflow:hidden;">'
             + '<div style="display:flex; gap:4px; padding:6px; border-bottom:1px solid #e3e8ee;"><input data-b3tq placeholder="' + _esc(_t('부품 이름·코드 찾기 (예: ADB)', 'Find part (e.g. ADB)')) + '" style="flex:1; min-width:0; height:24px; border:1px solid #cfd8e3; border-radius:6px; padding:0 8px; font-size:12px;">'
             + '<button data-b3="tree" title="' + _esc(_t('닫기', 'Close')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + '">✕</button></div>'
@@ -481,7 +482,7 @@
         var THREE = lib.THREE;
         v.THREE = THREE;
         var w = Math.max(10, v.host.clientWidth), h = Math.max(10, v.host.clientHeight);
-        var renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
+        var renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true, stencil: true });
         renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
         renderer.setSize(w, h);
         renderer.setClearColor(0x000000, 0);   // 배경은 보기 상자의 그라디언트
@@ -542,7 +543,9 @@
         regroupCalc(sh, v);
         var controls = new lib.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = false;
+        controls.zoomToCursor = true;   // 휠 = 커서 자리로 확대(2D 도면과 같게)
         controls.addEventListener('change', function () { render(v); });
+        v.redraw = function () { render(v); };   // js/137 이 부른다
         window._orbitFree(THREE, controls, camera, renderer.domElement);
         v.controls = controls;
         var box = new THREE.Box3().setFromObject(group);
@@ -954,7 +957,7 @@
         if (!box || box.isEmpty()) return;
         var c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
         var r = Math.max(size.x, size.y, size.z) || 1;
-        var dir = { front: [0, 0, 1], top: [0, 1, 0.0001], right: [1, 0, 0], iso: [1, 0.8, 1.2] }[kind] || null;
+        var dir = { front: [0, 0, 1], top: [0, 1, 0.0001], right: [1, 0, 0], iso: [1, 0.8, 1.2], back: [0, 0, -1], bottom: [0, -1, 0.0001], left: [-1, 0, 0] }[kind] || null;
         var d = r / (2 * Math.tan(v.camera.fov * Math.PI / 360)) * 1.35;
         if (!dir) {   // 맞춤 — 지금 방향 그대로 거리만
             var cur = v.camera.position.clone().sub(v.controls.target).normalize();
@@ -977,13 +980,18 @@
         v.camera.aspect = w / h; v.camera.updateProjectionMatrix();
         render(v);
     };
+    var drawNow = function (v) { if (window._b3t) window._b3t.draw(v); else v.renderer.render(v.scene, v.camera); };
+    var hitsOf = function (v, rc) {   // 보이는 부품만 · 단면으로 잘려 나간 쪽은 빼고
+        var h = rc.intersectObjects(v.parts.filter(function (p) { return p.visible && p.material.opacity > 0.5; }), false);
+        return window._b3t ? window._b3t.filter(v, h, rc) : h;
+    };
     var render = function (v) {
         if (!v.renderer || v.pending) return;
         v.pending = true;
         requestAnimationFrame(function () {
             v.pending = false;
             if (!v.renderer) return;
-            v.renderer.render(v.scene, v.camera);
+            drawNow(v);
             labels(v);
         });
     };
@@ -1004,6 +1012,7 @@
         });
         v.sheet = sh;
         buildHarness(v);
+        if (window._b3t) window._b3t.sync(v);
         render(v);
     };
     // 🏷 [2026-12-04 사용자 요청 "코드 칩 ×수량 · 선으로 부품에 연결"] 코드마다 칩 하나('117451 ×28') —
@@ -1105,7 +1114,7 @@
         var m = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
         var rc = new THREE.Raycaster();
         rc.setFromCamera(m, v.camera);
-        var hits = rc.intersectObjects(v.parts.filter(function (p) { return p.visible && p.material.opacity > 0.5; }), false);
+        var hits = hitsOf(v, rc);
         return hits.length ? hits[0].object : null;
     };
     var wirePointer = function (sh, v) {
@@ -1113,6 +1122,7 @@
         cv.addEventListener('pointerdown', function (ev) {
             live(v);
             down = { x: ev.clientX, y: ev.clientY, b: ev.button };
+            if (ev.button === 2) v._rd = down;
             if (ev.button === 0 && !v.hDraw) {   // ⌐ 노란 조절점 끌기 — 꺾이는 자리를 그 축으로 옮긴다
                 var hb = hHandlePick(v, ev);
                 if (hb) {
@@ -1144,12 +1154,14 @@
         cv.addEventListener('dblclick', function (ev) {
             live(v);
             if (v.hDraw) { ev.preventDefault(); if (v.hDraw.pts.length > 2) v.hDraw.pts.pop(); hFinish(v); return; }
-            if (v.dragMode || hPick(v, ev)) return;
+            if (v.dragMode || (window._b3t && window._b3t.busy(v)) || hPick(v, ev)) return;
             var p = pick(v, ev);
             if (p) { ev.preventDefault(); renameGroup(v, p.userData.grp); }
         });
         cv.addEventListener('contextmenu', function (ev) {
             ev.preventDefault();
+            // 오른쪽 버튼으로 끌어 화면을 옮긴 뒤 놓으면 그 자리 부품이 사라졌다(2026-12-17 훑다가 발견)
+            if (v._rd && Math.abs(ev.clientX - v._rd.x) + Math.abs(ev.clientY - v._rd.y) > 4) return;
             var hid0 = hPick(v, ev);
             if (hid0) { hDelete(v, hid0); return; }
             var p = pick(v, ev);
@@ -1174,10 +1186,11 @@
             var moved = Math.abs(ev.clientX - down.x) + Math.abs(ev.clientY - down.y) > 4;
             down = null;
             if (moved) return;
+            if (window._b3t && window._b3t.click(v, ev)) return;   // ✂ 면 고르기 · 📏 재기
             if (v.hDraw) {   // 🔌 그리는 중 — 부품 표면을 누른 자리(표면에서 굵기만큼 띄운 점)를 그 부품에 붙여 둔다
                 var THREE = v.THREE, rr = v.renderer.domElement.getBoundingClientRect(), rc0 = new THREE.Raycaster();
                 rc0.setFromCamera(new THREE.Vector2(((ev.clientX - rr.left) / rr.width) * 2 - 1, -((ev.clientY - rr.top) / rr.height) * 2 + 1), v.camera);
-                var hs = rc0.intersectObjects(v.parts.filter(function (q) { return q.visible && q.material.opacity > 0.5; }), false);
+                var hs = hitsOf(v, rc0);
                 if (!hs.length) { status(v, _t('🔌 부품 위를 누르세요', '🔌 Click on a part')); return; }
                 var hh = hs[0], nrm = hh.face ? hh.face.normal.clone().transformDirection(hh.object.matrixWorld) : new THREE.Vector3();
                 if (nrm.dot(rc0.ray.direction) > 0) nrm.negate();
@@ -1228,6 +1241,7 @@
             var now = Date.now();
             if (now - lastHover < C.hoverMs) return;
             lastHover = now;
+            if (window._b3t && window._b3t.hover(v, ev)) return;
             var p = pick(v, ev);
             if (p === v.hover) return;
             v.hover = p;
@@ -1243,7 +1257,7 @@
         var rc = new THREE.Raycaster();
         rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), v.camera);
         if (plane) return rc.ray.intersectPlane(plane, new THREE.Vector3());
-        var hits = rc.intersectObjects(v.parts.filter(function (p) { return p.visible && p.material.opacity > 0.5; }), false);
+        var hits = hitsOf(v, rc);
         return hits.length ? hits[0].point : null;
     };
     // 부품(그룹) 하나를 코드로 지정/해제 — 그룹 안 메시 전부, 수량은 그룹 하나 = 1
@@ -1512,6 +1526,8 @@
         if (a === 'retry') { if (v.sheet) load(v.sheet, v); return; }
         if (a === 'install') { backendInstall(v); return; }
         if (!v.ready) return;
+        if ((a === 'harness' || a === 'drag' || a === 'anim') && v.meas && v.meas.on) btn(v, 'measure');   // 누르기가 겹치지 않게
+        if (window._b3t && window._b3t.btn(v, a)) return;
         if (a === 'ghost') {
             v.ghost = !v.ghost; paintToggles(v); refresh(v.sheet, v);
             if (v.ghost) status(v, unassignedMsg(v));
@@ -1574,11 +1590,12 @@
             applyPos(v.sheet, v); return;
         }
         if (a === 'shot') {
-            v.renderer.render(v.scene, v.camera);
+            drawNow(v);
             // 배경이 투명이라 흰 바탕에 얹어 캡처(도면으로 쓸 그림)
             var src = v.renderer.domElement, cap = document.createElement('canvas');
             cap.width = src.width; cap.height = src.height;
             var cx2 = cap.getContext('2d'); cx2.fillStyle = '#ffffff'; cx2.fillRect(0, 0, cap.width, cap.height); cx2.drawImage(src, 0, 0);
+            if (window._b3t) window._b3t.compose(v, cx2);   // 잰 치수도 같이
             cap.toBlob(function (b) {
                 if (!b) { _toast(_t('화면을 그림으로 만들지 못했습니다.', 'Could not capture.'), 'error'); return; }
                 var f = new File([b], 'step_view_' + Date.now() + '.png', { type: 'image/png' });
@@ -1915,7 +1932,7 @@
     var recFrame = function (v) {
         var r = v.anim && v.anim.rec; if (!r) return;
         var src = v.renderer.domElement;
-        v.renderer.render(v.scene, v.camera);   // 같은 순간에 옮겨야 WebGL 버퍼가 비어 있지 않다
+        drawNow(v);   // 같은 순간에 옮겨야 WebGL 버퍼가 비어 있지 않다
         var c = r.ctx, W = r.cv.width, H = r.cv.height;
         c.fillStyle = '#eef1f4'; c.fillRect(0, 0, W, H);
         c.drawImage(src, 0, 0, W, H);
@@ -2169,6 +2186,7 @@
             // 🐞 [2026-12-04 사용자 신고 "3D 변환 도구 설치 누르면 아무 동작 없음"] 이 연결이 3D 를 그릴 때(build)만 붙어서
             //    그리기 전에 뜨는 버튼(설치·취소·다시 시도)은 죽어 있었다 — 보기를 만들 때 한 번만 붙인다(다시 그려도 겹치지 않게).
             (function (vv) {
+                if (window._b3t) window._b3t.wire(vv);
                 host.addEventListener('input', function (ev) {
                     if (ev.target.matches && ev.target.matches('[data-b3ex]') && vv.ready) { vv.explode = +ev.target.value / 100; applyPos(vv.sheet, vv); }
                     if (ev.target.matches && ev.target.matches('[data-b3tq]')) treeRender(vv);
