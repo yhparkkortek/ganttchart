@@ -4424,7 +4424,6 @@
             if (/^자재 \d{6} (대체|승인원|이슈|단가|제조사|모델|사용처)/.test(q)) return '_qaPartAsk';
             if (/(?<!\d)\d{6}(?!\d)/.test(q) && q.length < 36 && !/#G|메일|[A-Z]{4,6}-\d/.test(q) && (/대체할|대체품|대체재/.test(q) || (/승인원/.test(q) && /언제|올라왔|올렸/.test(q)) || (/\d\s*(개|대|EA)/i.test(q) && /사면|얼마/.test(q) && !/BOM|견적/.test(q)))) return '_qaPartAsk';
             if (namesIn(q).length && !projIn(q) && q.length < 40 && !/써\s*줘|초안|보내\s*줘|#G/.test(q)) { if (/연락처|전화\s*번호|(메일|이메일)\s*주소/.test(q) && !/에게|한테|업체|고객/.test(q)) return '_qaPersonCard'; if (namesIn(q).length === 1 && /(맡은|담당하는|담당|하는|무슨)\s*프로젝트/.test(q) && !/비교|이슈|일정|지연|마감|주로|몇\s*개/.test(q)) return '_qaPersonProj'; if (namesIn(q).length === 1 && /(마지막|제일\s*최근|가장\s*최근).{0,10}메일|메일.{0,10}마지막/.test(q)) return '_qaPersonMail'; if (namesIn(q).length === 1 && /담당\s*이슈/.test(q) && /남은|뭐/.test(q)) return '_qaPersonIssues'; }
-            if (/^이슈 [A-Z]{3,7}-\d+ (왜|댓글|기간|재시험|메일|비슷|첨부|보고자)$/.test(q)) return '_qaIssueAsk';
             if (window._qaHowToHit(q) && !projIn(q) && !/(?<!\d)\d{6}(?!\d)/.test(q)) return '_qaHowTo';
             var iss9 = /이슈|jira|지라/i.test(q);
             if (!iss9 && q.length < 45 && !/#G|메일|써\s*줘|초안|연락|시험|불량/.test(q) && !/(?<!\d)\d{6}(?!\d)/.test(q)) {
@@ -4972,6 +4971,8 @@
             if (r) return { direct: r };
             /* 'SAP 에서 MV315 패널 종류 몇 개' — 자재 찾기(js/33)가 알아듣는 말로 바꿔 넘긴다 */
             var sq = String(q || ''), st = /sap/i.test(sq) && /(종류|몇\s*(개|가지)|뭐\s*있|목록)/.test(sq) && !/\d{6}|재고|가격|발주|오더|BOM/i.test(sq) ? (sq.replace(/sap/ig, '').match(/[A-Za-z][A-Za-z0-9\-]{3,}/) || [])[0] : ''; if (st) return { q: 'SAP *' + st.toUpperCase() + '* 자재 조회' };
+            // 이어 묻기로 만든 안쪽 문장("이슈 GABJO-9 왜" · "자재 303033 단가")은 옛 규칙보다 먼저
+            var in1 = String(q || '').trim(), in9 = window._qaCtxFill ? window._qaCtxFill(in1) : in1; if (typeof in9 === 'string' && /^이슈 [A-Z]{3,7}-\d+ (왜|댓글|기간|재시험|메일|비슷|첨부|보고자)$/.test(in9)) return { direct: '_qaIssueAsk', q: in9 };
             var x = o.apply(this, arguments); if (x) { try { var p0 = x.q ? lastProj(String(q || '')) : ''; if (p0 && String(x.q).indexOf(p0) < 0 && !/#G\d|[A-Z]{3,}-\d|\d{6}/.test(x.q)) x.q = p0 + ' ' + x.q; } catch (e) { /* 그대로 */ } return x; }
             // 앞 답이 다른 프로젝트 하나를 다뤘으면 "그 중 …" 도 그 프로젝트 얘기다 — 안 적으면 열린 프로젝트(STELLAR32)로 샜다(2026-12-16 실측)
             try { var pn = lastProj(String(q || '')); if (pn) return { q: pn + ' ' + String(q).trim() }; } catch (e) { /* 원래 길 */ }
