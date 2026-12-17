@@ -119,6 +119,10 @@ e = poseUD([box(-1.5, -1.4, -0.8, 1.5, 1.4, 0), ...rv2.slice(4)], G2, { ...led([
 // 📏 굽은 다리 — 높이는 다리의 가장 낮은 곳으로(위쪽 단면이 패드 가운데에 더 가까워도)
 const bent = S8.map(p => [Math.sign(p[0]), p[1]]).map(([d, y]) => ({ pos: [2.35, 0.2, 2.5, 0.05, 3, 0, 3, 0.2, 2.6, 0.25, 2.55, 0.6, 2.35, 0.6].reduce((o, v, i, A) => i % 2 ? o : o.concat([[d * v, y - 0.2, A[i + 1]], [d * v, y + 0.2, A[i + 1]]]), []).flat(), idx: [0, 1, 2, 3, 4, 5, 6].flatMap(i => { const a = i * 2, b = (i + 1) % 7 * 2; return [a, b, b + 1, a, b + 1, a + 1]; }).concat([1, 2, 3, 4, 5].flatMap(i => [0, i * 2, i * 2 + 2, 1, i * 2 + 3, i * 2 + 1])) }));
 { const r = W._pcbPinFit({ meshes: [box(-1.9, -2.4, 0.15, 1.9, 2.4, 1.6), ...bent] }, S8.map(p => sq(Math.sign(p[0]) * 2.475, p[1], 1.95, 0.6)), {}); ok(r && Math.abs(r.off[2]) < 0.06 && r.hit === 1, '굽은 다리 IC — 판에 묻히지 않는다 ' + (r && r.off)); }
+// 🔌 신호 다리가 고정 다리보다 0.2 떠 있고 몸통 받침 넷이 먼저 닿는 커넥터(연호 12505WR 모양) — 앱의 구멍 없는 패드는 null 로 온다
+const WX = [-1.875, -0.625, 0.625, 1.875], WP = h => [...WX.map(x => [x, -1.45, h, 0, [x, -1.45, 0.8, 1.6]]), ...[-4.425, 4.425].map(x => [x, 1.45, h, 0, [x, 1.45, 2.1, 3]])];
+const wr = [box(-4.9, -1.55, 0.25, 4.9, 2.65, 3.4), ...[-3.5, 2.5].flatMap(x => [-1.55, 1.4].map(y => box(x, y, 0, x + 1, y + 1.25, 0.3))), ...[-4.34, 3.9].map(x => box(x, -0.2, 0, x + 0.44, 2.45, 0.5)), ...WX.map(x => box(x - 0.15, -2.65, 0.2, x + 0.15, -1.4, 0.6))];
+[false, null].forEach(h => { const r = W._pcbPinFit({ meshes: wr }, WP(h), { ctr: [0, 0.35], size: [11.05, 5.3] }); ok(r && String(r.q) === '0,0,0' && r.sure && r.hit === 1 && Math.abs(r.off[2]) < 0.03, '신호 다리가 뜬 커넥터 — 안 뒤집히고 안 묻힌다(구멍 값 ' + h + ') ' + (r && JSON.stringify([r.q, r.off, r.sure]))); });
 // 면마다 색이 다른 한 덩어리 → 색마다 나눈다
 const fs1 = W._pcbFaceSplit({ meshes: [{ pos: Float32Array.from(sma[0].pos), nrm: null, idx: Uint32Array.from(sma[0].idx), color: [0, 0, 0], faces: [[0, 9, [0, 0, 0]], [10, 11, [1, 1, 1]]] }] }); ok(fs1.meshes.length === 2 && fs1.meshes[1].idx.length === 6 && fs1.meshes[1].pos.length === 12 && fs1.meshes[1].color[0] === 1, '면 색 나누기');
 console.log(`${pass}/${pass + fail} ${fail ? 'FAIL' : 'OK'}`); process.exit(fail ? 1 : 0);

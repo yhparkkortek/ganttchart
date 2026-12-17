@@ -8,7 +8,7 @@
         body: 0.45,        // 전체 길이의 이만큼 넘는 단면 = 몸통
         longLeg: 2.4,      // 이보다 긴 다리는 양 끝도 본다(mm)
         flat: { max: 15, pads: 12, cell: 0.05, at: 0.05, body: [0.7, 0.55, 0.85], cover: 0.35, sure: 0.15 },   // 다리가 몸통 바닥과 한 덩어리인 작은 부품(U.FL) — 크기·패드 수 상한, 칸, 자르는 높이, 몸통으로 볼 네모(바닥 폭의 비율)
-        chip: { max: 26, pads: 1300, out: [1, 0.25], ant: 0.7, down: 0.4, again: 0.7, enough: 0.5, weak: 4, none: 0.3, fill: 0.12, base: 0.3, touch: 0.12, sure: 0.18 },   // 다리가 없는 상자(코일·수정·칩) — 크기·패드 수 상한, 패드가 이만큼 이하면 다리로 맞춘 것도 바닥으로 다시 따진다, 다리가 안 보인 것의 벌점, 바닥이 찬 비율, 패드가 바닥과 겹쳐야 하는 비율, 바닥이 패드 묶음보다 이만큼(mm, 비율) 더 나오면 도면 외형의 가운데로 · 키 큰 쪽이 패드 쪽에서 먼 벌점(안테나 쪽은 낮다) · 바닥에 단자가 안 보이는 쪽의 벌점, 다리로 맞춘 점수가 이보다 나쁘면 바닥으로 다시 따진다, 패드가 이만큼 덮이면 다 덮인 것으로(패드는 부품보다 크게 그린다)
+        chip: { legs: 6, max: 26, pads: 1300, out: [1, 0.25], ant: 0.7, down: 0.4, again: 0.7, enough: 0.5, weak: 4, none: 0.3, fill: 0.12, base: 0.3, touch: 0.12, sure: 0.18 },   // 다리가 없는 상자(코일·수정·칩) — 크기·패드 수 상한, 패드가 이만큼 이하면 다리로 맞춘 것도 바닥으로 다시 따진다, 다리가 안 보인 것의 벌점, 바닥이 찬 비율, 패드가 바닥과 겹쳐야 하는 비율, 바닥이 패드 묶음보다 이만큼(mm, 비율) 더 나오면 도면 외형의 가운데로 · 키 큰 쪽이 패드 쪽에서 먼 벌점(안테나 쪽은 낮다) · 바닥에 단자가 안 보이는 쪽의 벌점, 다리로 맞춘 점수가 이보다 나쁘면 바닥으로 다시 따진다, 패드가 이만큼 덮이면 다 덮인 것으로(패드는 부품보다 크게 그린다)
         face: { z: 0.12, tall: 0.02, body: 0.7 },   // 바닥과 같은 높이에 붙은 단자(무선 모듈·QFN) — 바닥에서 이만큼 안(mm), 가로·세로 모두 전체의 이 비율을 넘으면 몸통
         mark: { pins: 4, up: 0.9, bend: 0.8, size: [0.015, 0.4], round: 0.5, away: 0.25, tol: 0.12, z: 0.4, win: 0.3, near: 0.3 },   // 1번 핀 표시(윗면의 작은 점·홈) — 패드 수 하한, 위를 보는 면, 한 면으로 잇는 꺾임, 몸통 짧은 변에 대한 크기, 둥근 정도, 가운데에서 떨어진 정도, 돌린 자리에 같은 것이 있다고 볼 거리, 이 높이(비율) 위만, 방향 점수 차이, 맞춘 점수가 이만큼 안이면 함께 겨룬다(LED)
         pole: {   // ＋− 극 — 무엇이 극이 있는 부품인가(BOM 내역·자재그룹·풋프린트 / 부품 번호), 음극으로 볼 네트, 모형의 표시로 볼 조건
@@ -191,8 +191,10 @@
     };
     /** 모형 {meshes:[{pos,idx}]} 를 패드 [[u,v,구멍?]…](부품 좌표 mm, 구멍 true=뚫는 핀 · false=표면 실장 · 없으면 모름. 패드 크기를 알면 [4]=[가운데u, 가운데v, 폭, 깊이])에 맞춘다.
      *  opt: { pin1:[u,v] 1번 패드, posts:[[u,v]…] 패드 없는 고정 구멍, ctr:[u,v] 외형 가운데, size:[U,V] 외형 크기, h 높이 } — 아는 것만. → { q, off:[u,v,z], sure, alts, hit, err, pin1: true 1번 표시로 골랐다 · false 표시는 있는데 못 골랐다 · null 표시 없음 } | null */
-    window._pcbPinFit = function (model, pads, opt) {
-        opt = opt || {}; if (pads.length < 2) return null; pads = mergePads(pads).concat((opt.posts || []).map(function (p) { return [p[0], p[1], true, 1]; })); var n = pads.length;
+    // 표면 실장은 가장 낮은 다리가 판에 닿는다 — 모형에서 신호 다리가 고정 다리보다 조금 떠 있으면(0.3 안) 낮은 쪽(둘 이상)의 높이로 앉힌다
+    var seat = function (a) { var lo = Math.min.apply(null, a), l = a.filter(function (z) { return z < lo + 0.05; }); return l.length > 1 && l.length < a.length && a.every(function (z) { return z < lo + 0.3; }) ? l : a; };
+    window._pcbPinFit = function (model, pads, opt) {   // 구멍 없는 패드는 앱에서 null 로 온다 — false 로 맞춰 표면 실장으로 본다
+        opt = opt || {}; if (pads.length < 2) return null; pads = mergePads(pads.map(function (p) { return p[2] === null || p[2] === undefined ? [p[0], p[1], false].concat(p.slice(3)) : p; })).concat((opt.posts || []).map(function (p) { return [p[0], p[1], true, 1]; })); var n = pads.length;
         var np = 0, ni = 0; model.meshes.forEach(function (m) { np += m.pos.length; ni += m.idx.length; }); if (!ni) return null;
         var pos = new Float32Array(np), I = new Uint32Array(ni), at = 0, ai = 0, ends = []; model.meshes.forEach(function (m) { pos.set(m.pos, at); for (var i = 0; i < m.idx.length; i++) I[ai + i] = m.idx[i] + at / 3; at += m.pos.length; ai += m.idx.length; ends.push(ai); });
         // 패드마다 가장 가까운 이웃 — 늘어선 방향과 간격
@@ -231,7 +233,7 @@
                         // 맞은 다리와 같은 크기인데 패드가 없는 것 — 꽂는 쪽 핀이나 다른 핀 수
                         var use = {}; r.hit.forEach(function (x) { use[x] = 1; }); var hs = Object.keys(use).map(function (x) { return F.isl[x]; }), ma = med(hs.map(function (o) { return o.a; })), ex = F.isl.filter(function (o, x) { return !use[x] && o.z < 0.2 && Math.abs(o.a - ma) < ma * 0.25; }).length; e += W.extra * Math.min(1, ex / n);
                         var pz = function (th) { var a = []; r.on.forEach(function (i, x) { if (pads[i][3] || !(th == null || pads[i][2] === th)) return; var o = F.isl[r.hit[x]], zm = o.z; if (!pads[i][2]) F.isl.forEach(function (j) { if (j.z < zm && Math.abs(j.x - o.x) < (j.w + o.w) / 2 && Math.abs(j.y - o.y) < (j.h + o.h) / 2) zm = j.z; }); a.push(zm); }); return a; };   // 굽은 다리는 위로 갈수록 가운데가 옮겨 가 윗단면이 패드에 더 가깝게 맞는다 — 높이는 같은 다리의 가장 낮은 단면으로
-                        var zs = pz(false), zt = pz(true), zf = med(zs.length ? zs : pz(null)) - 0.03, zu = F.zb === null ? 99 : F.zb;
+                        var zs = pz(false), zt = pz(true), zf = med(seat(zs.length ? zs : pz(null))) - 0.03, zu = F.zb === null ? 99 : F.zb;
                         // 판에 앉는 면 — 몸통 바닥이나, 구멍이 없는 자리에 닿는 받침 가운데 가장 낮은 것
                         if (zt.length) F.isl.forEach(function (o, x) { if (use[x] || o.z > zu) return; var cx = o.x * c - o.y * s + t[0], cy = o.x * s + o.y * c + t[1]; if (!pads.some(function (p) { return Math.hypot(p[0] - cx, p[1] - cy) < (p[3] ? 3.2 : 1.1); })) zu = o.z - 0.03; });
                         if (zt.length && !zs.length && zu - zf < 0.8 && F.zb !== null && F.zb - zf > 1 && F.zb - zf < 5.5) zu = F.zb;   // 맞지 않은 것이 핀 끝 높이까지 내려온 것은 받침이 아니다
@@ -314,7 +316,8 @@
                 });
                 // 패드가 적으면 다리 자리만으로는 옆으로 세운 것도 맞는다 — 다리로 맞춘 결과에 같은 방향의 바닥 점수와 가운데 차이를 더해 함께 겨룬다
                 if (ch.length) {
-                    if (none()) found = []; found.forEach(function (g) { var k = ch.filter(function (o) { return String(o.q) === String(g.q); })[0]; g.e += k ? k.e + 2 * Math.hypot(k.mid[0] - g.mid[0], k.mid[1] - g.mid[1]) / Math.max(1, Math.min(pb[2] - pb[0], pb[3] - pb[1])) : 1; });
+                    if (none()) found = []; if (n === 4 && big > P.chip.legs) ch.forEach(function (o) { var g = found.filter(function (x) { return String(x.q) === String(o.q) && !x.bad && x.hit === 1 && x.err < 0.3; })[0]; if (g) { o.mid = g.mid; o.z = g.z; } });   // 2핀 커넥터 — 방향은 바닥으로 고르되 다리가 다 맞은 자리가 있으면 그 자리로
+                    found.forEach(function (g) { var k = ch.filter(function (o) { return String(o.q) === String(g.q); })[0]; g.e += k ? k.e + 2 * Math.hypot(k.mid[0] - g.mid[0], k.mid[1] - g.mid[1]) / Math.max(1, Math.min(pb[2] - pb[0], pb[3] - pb[1])) : 1; });
                     ch.forEach(function (o) { o.e += P.chip.none; }); found = found.concat(ch); found.sort(function (a, b) { return a.e - b.e; }); var dup = {}; found = found.filter(function (g) { var k = String(g.q); return dup[k] ? false : dup[k] = true; });
                 }
             }
