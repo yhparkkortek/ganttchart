@@ -164,17 +164,12 @@
             (cur ? '' : '<option value="" selected>' + esc(T('혼합', 'Mixed')) + '</option>') +
             STATUSES.map(function (s) { return '<option value="' + s + '"' + (s === cur ? ' selected' : '') + ' style="background:#fff; color:#333; font-weight:normal;">' + esc(stLabel(s)) + '</option>'; }).join('') + '</select>';
         var del = '<button onclick="event.stopPropagation(); window._rrDelete(' + id + ')" title="' + esc(T('간트 행까지 삭제 (Ctrl+Z 로 되돌리기)', 'Delete the Gantt row (Ctrl+Z to undo)')) + '" style="' + (window._uiBtnStyle ? window._uiBtnStyle('danger') : '') + ' height:20px; padding:0 5px; line-height:18px;">🗑️</button>';
-        // 📌 [2026-11-30 사용자 요청 "핀셋 걸 수 있는 아이콘 — 첫 열 붉은 바와 동일 기능"] 같은 _rrPin(간트 `_알림`) — 켜지면 붉은 바와 같은 색
-        var g = gd(), pinOn = rows.filter(function (ri) { return g[ri] && g[ri]._알림; }).length, pinAll = pinOn === rows.length;
-        var pin = '<button class="rr-pin-btn' + (pinAll ? ' on' : pinOn ? ' some' : '') + '" onclick="event.stopPropagation(); window._rrPin(' + id + ')" title="' +
-            esc(pinAll ? T('🚩 핀셋(하이라이트) 켜짐 — 누르면 끄기 (첫 칸 붉은 바와 같음)', 'Pinned — click to unpin (same as the red bar)')
-                       : T('눌러서 핀셋(하이라이트) 켜기 — 첫 칸 붉은 바·간트 No. 칸 막대와 같음', 'Click to pin (same as the red bar)')) +
-            '" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : '') + ' height:20px; padding:0 5px; line-height:18px;' +
-            (pinAll ? ' background:#fff5f5; border-color:#f5a3a3; color:#e03131;' : pinOn ? ' color:#f08c8c;' : '') + '"><i class="ti ti-pin" aria-hidden="true"></i></button>';
+        // 📌 [2026-12-17 사용자 요청 "핀셋 아이콘이 첫 열 붉은 바와 같은 역할이면 삭제"] 핀셋 아이콘은 뺐다 — 같은 `_rrPin`(간트 `_알림`)을 첫 칸 붉은 바가 이미 한다(`barHtml`).
+        //    (2026-11-30 에 요청으로 넣었던 것 — 두 곳이 같은 동작이라 바 하나로 정리. `_rrPin`·`.rr-pin-btn` 스타일은 붉은 바 쪽이 쓰니 남겨 둔다.)
         // 📐 [2026-12-02 사용자 요청 "결정·요청 칩 아래로 핀셋·묶기·휴지통을 2행으로"] 1행 = 현황 칩, 2행 = 핀셋 · 묶기 · 휴지통(원문 단추는 원래 자리 그대로)
         return '<span style="display:inline-flex; flex-direction:column; align-items:center; gap:3px; white-space:nowrap;">' + sel +
             // 📐 [2026-12-17 사용자 요청 "현황·삭제 아이콘은 2열 배치"] opts.cols2 = 아이콘을 두 칸씩(핀셋·묶기 / 휴지통) — 칸 폭을 줄여 내용에 준다
-            (opts && opts.cols2 ? '<span style="display:inline-grid; grid-template-columns:repeat(2, auto); gap:3px; justify-items:center;">' : '<span style="display:inline-flex; gap:3px; align-items:center;">') + pin + wb + del + '</span></span>';
+            (opts && opts.cols2 ? '<span style="display:inline-grid; grid-template-columns:repeat(2, auto); gap:3px; justify-items:center;">' : '<span style="display:inline-flex; gap:3px; align-items:center;">') + wb + del + '</span></span>';
     }
     /** 📁 [2026-11-30 사용자 요청 "프로젝트 폴더 아이콘 위치 통일"] 프로젝트 칸 한 벌 — 열린 프로젝트면 📂 를 **이름 앞 같은 줄**에(이름이 길어 줄이 넘어가도 아이콘은 왼쪽에 남는다).
      *  쓰는 곳: 일일보고 후보·쓰기·열람·하루/월 표(js/59) · 프로젝트 리뷰 근거 사실 표(js/62). moreHtml = '외 N' 같은 꼬리(이미 이스케이프된 HTML). */

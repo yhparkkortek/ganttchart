@@ -48,15 +48,16 @@ f.onload = async function () {
     var heads = [].slice.call(D.querySelectorAll('#ps-facts-body thead th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
     var projCellR = cells[heads.indexOf('프로젝트')], opsCellR = cells[heads.indexOf('현황·삭제')];
     chk(iconBefore(projCellR) === 'ok', '리뷰: 📂 가 프로젝트 이름 앞·같은 줄 — ' + iconBefore(projCellR));
-    var pinR = opsCellR && opsCellR.querySelector('.rr-pin-btn');
-    chk(!!pinR && !!opsCellR.querySelector('select') && !!opsCellR.querySelector('button[onclick*="_rrDelete"]'), '리뷰: 현황·삭제 칸에 핀셋 아이콘(현황·삭제와 같이)');
+    chk(!!opsCellR && !!opsCellR.querySelector('select') && !!opsCellR.querySelector('button[onclick*="_rrDelete"]') && !opsCellR.querySelector('.rr-pin-btn'), '리뷰: 현황·삭제 칸엔 현황·삭제만 — 핀셋 아이콘은 없다(첫 칸 붉은 바가 같은 일)');
     var rowIdxOf = function () { for (var k = 1; k < gd.length; k++) if (gd[k]._알림) return k; return -1; };
-    pinR.click(); await sleep(500);
+    var barR = rowR && rowR.querySelector('td.rp-cell .rp-bar');
+    chk(!!barR, '리뷰: 첫 칸에 붉은 바가 있다');
+    barR.click(); await sleep(500);
     var on1 = rowIdxOf();
-    chk(on1 > 0, '리뷰: 핀셋 아이콘을 누르면 간트 행 핀셋(_알림)이 켜진다 — 행 ' + on1);
-    var pinR2 = D.querySelector('#ps-facts-body .rr-pin-btn.on');
-    chk(!!pinR2, '리뷰: 다시 그린 뒤 그 아이콘이 켜진 모양(붉은색)');
-    pinR2.click(); await sleep(500);
+    chk(on1 > 0, '리뷰: 붉은 바를 누르면 간트 행 핀셋(_알림)이 켜진다 — 행 ' + on1);
+    var barR2 = D.querySelector('#ps-facts-body td.rp-cell .rp-bar.on');
+    chk(!!barR2, '리뷰: 다시 그린 뒤 그 바가 켜진 모양');
+    barR2.click(); await sleep(500);
     chk(rowIdxOf() < 0, '리뷰: 다시 누르면 꺼진다');
     // ② 일일보고 후보 표 — 첫 칸 붉은 바와 같은 동작
     W.dailyEnsureIdentity = async function () { return true; };
@@ -70,14 +71,12 @@ f.onload = async function () {
     var dheads = [].slice.call(D.querySelectorAll('#daily-cand thead th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
     var dproj = tr && tr.cells[dheads.indexOf('프로젝트')], dops = tr && tr.cells[dheads.indexOf('현황·삭제')];
     chk(iconBefore(dproj) === 'ok', '일일보고: 📂 가 프로젝트 이름 앞·같은 줄(리뷰와 같다) — ' + iconBefore(dproj));
-    var dpin = dops && dops.querySelector('.rr-pin-btn');
-    chk(!!dpin, '일일보고: 현황·삭제 칸에 핀셋 아이콘');
-    dpin.click(); await sleep(500);
+    chk(!!dops && !dops.querySelector('.rr-pin-btn') && !!dops.querySelector('button[onclick*="_rrDelete"]'), '일일보고: 현황·삭제 칸에 핀셋 아이콘은 없고 삭제는 있다');
+    tr.querySelector('td.rp-cell .rp-bar').click(); await sleep(500);
     var tr2 = D.querySelector('#daily-cand tbody tr');
-    chk(rowIdxOf() > 0 && !!tr2.querySelector('td.rp-cell .rp-bar.on') && !!tr2.querySelector('.rr-pin-btn.on'), '일일보고: 아이콘을 누르면 첫 칸 붉은 바도 켜진다(같은 동작)');
+    chk(rowIdxOf() > 0 && !!tr2.querySelector('td.rp-cell .rp-bar.on'), '일일보고: 첫 칸 붉은 바를 누르면 핀셋이 켜진다');
     tr2.querySelector('td.rp-cell .rp-bar').click(); await sleep(500);
-    var tr3 = D.querySelector('#daily-cand tbody tr');
-    chk(rowIdxOf() < 0 && !tr3.querySelector('.rr-pin-btn.on'), '첫 칸 붉은 바로 끄면 아이콘도 꺼진다');
+    chk(rowIdxOf() < 0 && !D.querySelector('#daily-cand tbody tr td.rp-cell .rp-bar.on'), '붉은 바를 다시 누르면 꺼진다');
     W.dailyCloseModal();
     gd.length = 0;
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
