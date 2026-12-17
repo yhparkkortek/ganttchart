@@ -13,4 +13,5 @@ ok(F('CON>S,FFC,05002HR-H40J05,40P1FR,050', J), '핀 수만 다른 같은 계열
 ok(!F('CON>S,FFC,05002HR-H30G5,30P1FR,050', J, true), '뒤 글자(모양)가 다르면 다른 부품');
 ok(F('CON>S,FFC,05002HR-H96G4,96P1FR,050', 'CON>S,FFC,05002HR-H80G4,80P1FR,050'), '60핀이 넘는 것도');
 ok(!F('CON>D,NOR,SMW200-04,4P1MS,200', 'CON>D,NOR,SMW200-04,4P1FS,200', true), '하네스 커넥터는 암수를 그대로 가린다');
+ok(S('CON>S,FFC,0.5K-AS-30PWB,30P1FR,050').pitch === .5 && nm('J_0.5K-AS-30PWB').kind === 'ffc' && F('CON>S,FFC,0.5K-AS-24PWB,24P1FR,050', 'CON>S,FFC,0.5K-AS-30PWB,30P1FR,050'), 'HDGC 0.5K-AS — 품번 앞 숫자와 안 섞이고 같은 계열');
 const bad = res.filter(r => !r[0]); bad.forEach(r => console.log('FAIL ' + r[1])); console.log((res.length - bad.length) + '/' + res.length + (bad.length ? ' 실패' : ' OK')); process.exit(bad.length ? 1 : 0);
