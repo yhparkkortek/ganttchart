@@ -1683,7 +1683,8 @@
     //    ⚠️ 줄에 `data-daily-item` 을 단다 — 사진 끌어놓기가 이걸로 어느 업무인지 찾는다.
     // 📐 [2026-12-17 사용자 요청 "양쪽 도표 열 폭을 맞춰줘 — 프로젝트·업무 폭 절반, 줄어든 만큼 내용에"] 담은 업무 표와 간트 후보 표가 **같은 열 폭**(고정 배치) — 내용 열만 남는 폭을 다 받는다.
     //    ⚠️ 두 표의 열은 같은 일곱(＋/✕ · 구분 · 프로젝트 · 업무 · 내용 · 기간 · 현황) — 폭은 이 한 곳에서만 고친다.
-    var DTW = { pin: '30px', cat: '62px', proj: '92px', task: '100px', when: '56px', stat: '72px' };   // 기간은 두 줄(`12/17` · `~12/18`)이라 좁게
+    //    ⚠️ 첫 칸은 `rp-pad`(왼쪽 18px, 붉은 바 자리) + ✕ 18px + 오른쪽 여백이라 48px 아래로 줄이면 ✕ 가 옆 칸으로 넘친다, 구분 칸은 선택상자(≈60px)+여백이라 78px(2026-12-17 실측).
+    var DTW = { pin: '48px', cat: '78px', proj: '92px', task: '100px', when: '56px', stat: '72px' };   // 기간은 두 줄(`12/17` · `~12/18`)이라 좁게
     function mineTableHtml(ganttNames) {
         var openName = projName(), gdNow = window.globalData || [];
         var rows = _doc.items.map(function (it, i) {

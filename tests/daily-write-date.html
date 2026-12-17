@@ -70,6 +70,10 @@ f.onload = async function () {
     var wm = wid(tM), wc = wid(tC);
     chk(wm.length === 7 && wc.length === 7, '(준비) 두 표 모두 7열 — ' + wm.length + '/' + wc.length);
     chk(wm.length === 7 && wm.every(function (w, i) { return Math.abs(w - wc[i]) <= 1; }), '두 표의 열 폭이 같다 — ' + wm.join(',') + ' | ' + wc.join(','));
+    var tr0 = tM && tM.querySelector('tbody tr'), xB = tr0 && tr0.querySelector('button[onclick*="_dailyDropItem"]'), cS = tr0 && tr0.querySelector('select');
+    var fit = function (el) { var td = el && el.closest('td'); return !!td && el.getBoundingClientRect().right <= td.getBoundingClientRect().right - 2 && el.getBoundingClientRect().left >= td.getBoundingClientRect().left; };
+    chk(fit(xB), '✕(빼기) 단추가 자기 칸 안에 들어간다(옆 구분 칸으로 안 넘침)');
+    chk(fit(cS), '구분 선택상자가 자기 칸 안에 들어간다(오른쪽 선을 안 넘음)');
     var pw = wm[2], tw = wm[3], cw = wm[4];
     chk(pw <= 100 && tw <= 110 && cw > pw && cw > tw, '프로젝트·업무 열은 좁게 고정, 내용 열이 남는 폭을 받는다(창 폭 ' + Math.round(box().getBoundingClientRect().width) + ') — 프로젝트 ' + pw + ' 업무 ' + tw + ' 내용 ' + cw);
     var opsTd = tC && tC.querySelector('tbody tr td:last-child');
