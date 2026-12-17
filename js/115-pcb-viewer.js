@@ -1107,6 +1107,12 @@
         if (!holes.length) layers.forEach(function (l) { if (l.kind === 'drill') l.prims.forEach(function (p) { if (p.t === 'flash' && p.a && p.a.p) holes.push({ x: p.x, y: p.y, d: p.a.p[0] }); }); });
         // 외곽 안쪽의 작은 닫힌 선 = 판에 뚫은 네모 구멍(뒤집어 다는 LED 의 빛 구멍) — 가운데와 짧은 변만
         cuts = cuts.map(function (c) { var b = c.p.reduce(function (a, q) { return [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[0]), Math.max(a[3], q[1])]; }, [1e18, 1e18, -1e18, -1e18]); return { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, d: Math.min(b[2] - b[0], b[3] - b[1]), w: Math.max(b[2] - b[0], b[3] - b[1]) }; }).filter(function (c) { return c.w < 8; });
+        // 🔩 나사 구멍 — PADS 는 나사 자리도 부품(SCH6 등, 구멍 둘레 동박 핀 여럿)으로 적어 상자로 섰다: 가운데에 큰 구멍이 있고 넷이 하나 이하(2026-12-17 사용자 지적)
+        var big = {}; holes.forEach(function (h) { if (h.ref && h.d >= ((window.PCB_DIMS || {}).holeMin || 2)) (big[h.ref] = big[h.ref] || []).push(h); });
+        parts.forEach(function (p) {
+            var q = (info.parts || {})[p.ref], nets = {}; if (!q || !big[p.ref]) return; Object.keys(q.pins || {}).forEach(function (k) { var n = q.pins[k] && q.pins[k].net; if (n) nets[n] = 1; });
+            p.screw = Object.keys(nets).length <= 1 && big[p.ref].length === 1 && big[p.ref].some(function (h) { return Math.hypot(h.x - p.x, h.y - p.y) < h.d / 2; });
+        });
         return { outline: outline, bbox: bb, parts: parts, holes: holes, cuts: cuts };
     };
     // 부품 하나의 높이·색 — 규칙은 PCB_3D.kinds(위에서부터 처음 맞는 것). bom = { desc, grp } (js/94 가 BOM 설치지점으로 찾아 준다)
@@ -1646,10 +1652,10 @@
             lay.on = on; lay.i = on && on.length === 1 ? on[0] : -1;
             showVis(); draw(); return true;
         };
-        var gone = false, conns = 0, ghosts = [], meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), geoCyl = null, mats = {}, kinds = {};
+        var gone = false, conns = 0, ghosts = [], screws = [], meshes = [], geoBox = new T.BoxGeometry(1, 1, 1), geoCyl = null, mats = {}, kinds = {};
         var connMat = function (c) { var metal = window.PCB_CONN && (c === window.PCB_CONN.color.shell || c === window.PCB_CONN.color.gold || c === (window.PCB_CONN.color.can || '#c9ced4')); return mats['c' + c] || (mats['c' + c] = new T.MeshStandardMaterial({ color: c, roughness: metal ? 0.35 : 0.65, metalness: metal ? 0.35 : 0.03 })); };
         var buildParts = function () {
-        meshes.length = 0; conns = 0; ghosts = []; Object.keys(kinds).forEach(function (x) { delete kinds[x]; });
+        meshes.length = 0; conns = 0; ghosts = []; screws = []; Object.keys(kinds).forEach(function (x) { delete kinds[x]; });
         partsG.children.slice().forEach(function (m) { partsG.remove(m); if (m.geometry !== geoBox && m.geometry !== geoCyl) m.geometry.dispose(); });
         M.parts.forEach(function (pt) {
             var mv = opts.fixOf ? opts.fixOf(pt.ref) : null; if (mv) pt = Object.assign({}, pt, { x: mv.x, y: mv.y, pinC: pt.pinC ? [pt.pinC[0] + mv.x - pt.x, pt.pinC[1] + mv.y - pt.y] : null });   // 📍 사람이 다시 찍은 자리
@@ -1657,6 +1663,7 @@
             var dm = window._pcbDimOf ? window._pcbDimOf(pt, bom) : { src: 'est' }, mark = pt.pins === 1 && !bom, box;
             if (pt.pins === 1 && (pt.x < b[0] - 0.5 || pt.x > b[2] + 0.5 || pt.y < b[1] - 0.5 || pt.y > b[3] + 0.5)) return;   // 판 밖 기준 표시(작업 여백) — 허공에 뜬다
             // 🚫 이 보드의 BOM 이 있는데 설치지점에 없는 부품 = 안 다는 부품 → 세우지 않는다(2026-12-17 사용자 결정, 전엔 흐리게). 이름은 아래 줄 말풍선에
+            if (pt.screw && !bom) { screws.push(pt.ref); return; }   // 나사 구멍은 판의 구멍으로만 — BOM 을 모르는 보드에서도
             if (opts.bomKnown && !bom && pt.pins >= 2) { ghosts.push(pt.ref); return; }
             kinds[k.label] = (kinds[k.label] || 0) + 1;
             var mat = mats[k.c] || (mats[k.c] = new T.MeshStandardMaterial({ color: k.c, roughness: 0.6, metalness: 0.05 }));
@@ -1812,7 +1819,7 @@
         if (ro) ro.observe(host);
         fitView(opts.side || 'iso');
         var api = {
-            kinds: kinds, conns: conns, ghosts: ghosts, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
+            kinds: kinds, conns: conns, ghosts: ghosts, screws: screws, parts: M.parts.length, real: !!real, renderer: renderer, camera: camera, controls: controls, meshes: meshes,
             view: fitView, select: select, net: setNet, netNow: function () { return netG; }, netShow: function (v) { if (netG) { netG.group.visible = !!v; draw(); } }, measure: function (on) { meas.on = on; measClear(); draw(); }, redraw: draw,
             // 📏 치수(js/122) — 부품 목록·판. 자리는 도면 좌표(mm)
             board: { bbox: b, outline: M.outline, th: th, thSrc: opts.thick ? 'bom' : 'def', holes: M.holes || [], cuts: M.cuts || [] },
@@ -1845,7 +1852,7 @@
                 if (controls.upright) controls.upright();
                 controls.target.set(mx, my, up3 * th / 2); camera.position.set(mx, my - big * 0.35, up3 * big); controls.update(); draw();
             },
-            redo: function () { var rs = sel.map(function (m) { return m.userData.part.ref; }); sel = []; buildParts(); select(rs); this.conns = conns; this.ghosts = ghosts; },
+            redo: function () { var rs = sel.map(function (m) { return m.userData.part.ref; }); sel = []; buildParts(); select(rs); this.conns = conns; this.ghosts = ghosts; this.screws = screws; },
             camState: function (s) {   // 보던 시점 읽기(값 없이)·되돌리기
                 if (!s) return { p: camera.position.toArray(), t: controls.target.toArray(), u: camera.up.toArray() };
                 camera.up.fromArray(s.u); camera.position.fromArray(s.p); controls.target.fromArray(s.t); camera.lookAt(controls.target); controls.update(); draw();
