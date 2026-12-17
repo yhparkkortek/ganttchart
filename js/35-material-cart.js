@@ -282,7 +282,8 @@
         if (!bar) {
             bar = document.createElement('div');
             bar.id = 'matcart-chipbar';
-            bar.style.cssText = 'position:fixed; right:18px; bottom:76px; z-index:9000; display:flex; gap:6px;';
+            // z-index: 창(10000~)·하단 바(99999)보다 위 — 늘 보이게(2026-12-17 사용자 요청, 전엔 9000 이라 하단 칩에 가렸다)
+            bar.style.cssText = 'position:fixed; right:18px; bottom:76px; z-index:100000; display:flex; gap:6px;';
             document.body.appendChild(bar);
         }
         bar.style.display = 'flex';

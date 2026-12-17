@@ -1899,7 +1899,7 @@
             + ' padding:13px 18px; background:#e0f5f7; border-bottom:1px solid #a3d9e0; color:#00707d; font-weight:bold; font-size:15px; cursor:grab;">'
             + '<span id="bomplace-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>'
             + '<span style="display:flex; gap:6px; flex-shrink:0;">'
-            + '<button data-bp-act="ext-pick" id="bomplace-ext" title="' + _esc(_t('다른 프로젝트의 부품배치 자료 보기(보기 전용 — 저장 안 됨)', 'View another project (view only — nothing is saved)')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
+            + '<button data-bp-act="ext-pick" id="bomplace-ext" title="' + _esc(_t('다른 프로젝트의 기구뷰어 자료 보기(보기 전용 — 저장 안 됨)', 'View another project (view only — nothing is saved)')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
             + ' color:var(--modal-icon-text); border-radius:6px; font-size:12.5px; cursor:pointer; height:28px; padding:0 10px; white-space:nowrap; font-weight:600;">📂 ' + _esc(_t('다른 프로젝트', 'Other project')) + '</button>'
             + '<button id="bomplace-max" onclick="window.bomPlacementMax()" title="' + _esc(_t('창 전체 크기 ↔ 원래 크기 (머리 줄 두 번 누르기도 됩니다)', 'Full size ↔ normal size (or double-click the header)')) + '" style="background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border);'
             + ' color:var(--modal-icon-text); border-radius:6px; font-size:15px; cursor:pointer; width:28px; height:28px;">⛶</button>'
@@ -1921,6 +1921,14 @@
         return !!(ov && ov.style.display !== 'none' && !ov.classList.contains('page-parked'));
     };
     window.bomPlacementIsOpen = isOpen;
+    // 지금 열린 뷰어 — '' 닫힘 · 'pcb' 회로뷰어 · 'mech' 기구뷰어(BOM·기구 부품). 창은 하나라 둘이 같이 열리지 않는다
+    window.bomPlacementMode = function () { return !isOpen() ? '' : CIR() ? 'pcb' : 'mech'; };
+    window._bpProjKey = function () { return projKey(); };
+    // 하단 칩 화살표·사이드바 강조를 지금 열린 뷰어에 맞춘다(같은 창에서 회로 ↔ 기구로 바뀌면 창 모양은 그대로라 따로 부른다)
+    var viewChips = function () {
+        ['mtl-bomplace', 'mtl-pcbv'].forEach(function (id) { var c = document.getElementById(id); if (c && c._mtlRefresh) c._mtlRefresh(); });
+        if (window._sbSubRefresh) try { window._sbSubRefresh(); } catch (e) { /* 강조만 */ }
+    };
     // ── 🔌 부품(PARTS) 모드 ─────────────────────────────────────────
     var partBar = function (bar) {
         bar.style.display = 'flex'; bar.style.background = '#e8f4fd'; bar.style.borderBottomColor = '#b6d4ef';
@@ -2022,6 +2030,8 @@
         uhReset();
         if (added) partSaveSoon();
         renderAll();
+        if (!mech && window._pcbvRemember) window._pcbvRemember(PART.proj, opts.model);
+        viewChips();
         return PART;
     };
     window._bpPartState = function () { return PART; };
@@ -2056,6 +2066,7 @@
         if (window.bringModalToFront) { try { window.bringModalToFront(OV); } catch (e) { /* 무시 */ } }
         uhReset();
         renderAll();
+        viewChips();
     };
     // ⛶ [2026-12-04 사용자 요청 "모달 크기를 전체로 보고 다시 원래 크기로 왔다 갔다"] — 원래 자리·크기를 기억했다가 되돌린다.
     var _maxPrev = null;
@@ -2172,7 +2183,7 @@
         if (!td) { _toast('⚠️ ' + _t('그 프로젝트 파일이 비어 있습니다.', 'That project file is empty.'), 'error'); return; }
         var bp = td.bomPlacementByUnit || {};
         var units = Object.keys(bp).filter(function (k) { return (bp[k].sheets || []).length; });
-        if (!units.length) { _toast('👁 ' + _t('그 프로젝트에는 부품배치 자료가 없습니다.', 'No placement material in that project.'), 'warning', 3500); return; }
+        if (!units.length) { _toast('👁 ' + _t('그 프로젝트에는 기구뷰어 자료가 없습니다.', 'No placement material in that project.'), 'warning', 3500); return; }
         // 모델 순서는 그 프로젝트의 모델 목록(mcUnits) 순서대로
         var order = (td.mcUnits || []).slice();
         units.sort(function (a, b) { var ia = order.indexOf(a), ib = order.indexOf(b); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib); });
@@ -2219,7 +2230,7 @@
     var extPick = async function () {
         extPickClose();
         var btn = document.getElementById('bomplace-ext');
-        _toast(_t('부품배치 자료가 있는 프로젝트를 찾는 중…', 'Finding projects with placement material…'), 'info', 1500);
+        _toast(_t('기구뷰어 자료가 있는 프로젝트를 찾는 중…', 'Finding projects with placement material…'), 'info', 1500);
         var list = window._loadProjectIndexForModal ? await window._loadProjectIndexForModal() : [];
         var cur = window.currentDriveFileId || '';
         var avail;
@@ -2243,9 +2254,9 @@
                 var hay = [o.p.file_name, o.p.customer, o.p.model, o.p.assignee, o.p.team].join(' ');
                 return (window._searchMatchAll && window._searchTokens) ? window._searchMatchAll(hay, window._searchTokens(q)) : hay.toLowerCase().indexOf(q.toLowerCase()) >= 0;
             });
-            box.innerHTML = shown.length ? shown.map(function (o) { return row(o.p, o.i); }).join('') : '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(list.length ? _t('일치하는 프로젝트 없음', 'No matching project') : _t('부품배치 자료(도면)가 등록된 다른 프로젝트가 없습니다', 'No other project has placement material')) + '</div>';
+            box.innerHTML = shown.length ? shown.map(function (o) { return row(o.p, o.i); }).join('') : '<div style="padding:24px 10px; text-align:center; color:#999; font-size:12.5px;">' + _esc(list.length ? _t('일치하는 프로젝트 없음', 'No matching project') : _t('기구뷰어 자료(도면)가 등록된 다른 프로젝트가 없습니다', 'No other project has placement material')) + '</div>';
         };
-        pop.innerHTML = '<div style="padding:4px 4px 6px; font-size:12px; color:#555;">👁 ' + _esc(_t('부품배치 자료(도면)가 등록된 프로젝트 ' + list.length + '곳 — 보기 전용(저장·변경 안 됨)', list.length + ' projects with placement material — view only')) + '</div>'
+        pop.innerHTML = '<div style="padding:4px 4px 6px; font-size:12px; color:#555;">👁 ' + _esc(_t('기구뷰어 자료(도면)가 등록된 프로젝트 ' + list.length + '곳 — 보기 전용(저장·변경 안 됨)', list.length + ' projects with placement material — view only')) + '</div>'
             + '<input data-bp-ext-q placeholder="' + _esc(_t('프로젝트·고객·모델·담당자', 'project, customer, model, owner')) + '" style="width:100%; box-sizing:border-box; margin-bottom:4px; ' + (window._uiInputStyle ? window._uiInputStyle() : 'padding:4px 8px;') + '">'
             + '<div data-bp-ext-list></div>';
         document.body.appendChild(pop);
@@ -2275,7 +2286,7 @@
             if (u && _uList.length > 1) _uHtml = ' — <button type="button" class="unit-cycle-btn" data-bp-act="unit-pick" title="' + _esc(_t('모델(제품구분자) 바꾸기 — 그 모델의 도면을 봅니다', 'Change model — view its drawings')) + '" style="vertical-align:middle;">' + _esc(u) + ' ▾</button>';
             else if (u) _uHtml = ' — ' + _esc(u);
             if (PART) { tEl.innerHTML = (PART.mech ? '📐 ' : '🔌 ') + _esc(viewName()) + ' — ' + (partUnits().length > 1 ? '<button type="button" class="unit-cycle-btn" data-bp-act="part-unit" title="' + _esc(_t('모델 고르기 — 그 모델에 쓰는 것만 보입니다', 'Choose model — only its parts are listed')) + '" style="vertical-align:middle;">' + _esc(PART.unit || _t('모델 미정', 'No model')) + ' ▾</button> ' : '') + '<button type="button" class="unit-cycle-btn" data-bp-act="part-pick" title="' + _esc(PART.mech ? _t('다른 부품 보기 — 비교표에 고른 기구·기타 부품', 'Open another part') : _t('다른 보드 보기 — AD BD · CONV · TOUCH CTRL · LED PCBA · POWER · BOM 의 다른 보드', 'Open another board')) + '" style="vertical-align:middle; max-width:420px; overflow:hidden; text-overflow:ellipsis;">' + _esc(PART.model) + ' ▾</button>' + (st && st.material ? ' · BOM ' + _esc(st.material) : ''); }
-            else tEl.innerHTML = '🧩 ' + _esc(_t('부품배치(도면뷰어)', 'Part placement (viewer)')) + (EXT ? ' — 👁 ' + _esc(EXT.name) : '') + _uHtml + (st && st.material ? ' · ' + _esc(st.material) : '');
+            else tEl.innerHTML = '🧩 ' + _esc(_t('기구뷰어', 'Mechanical viewer')) + (EXT ? ' — 👁 ' + _esc(EXT.name) : '') + _uHtml + (st && st.material ? ' · ' + _esc(st.material) : '');
         }
         extBar();
         renderLeft(); renderRight();
@@ -3918,19 +3929,23 @@
     // 🧩 [2026-12-07 사용자 요청 "부품배치(도면뷰어) 를 모달 카드 하단에 — AI 업무분석 자리에"] 하단 고정 칩.
     //    다른 페이지에서 누르면 BOM 으로 넘어가 연다(창은 BOM 페이지 모달 — 다른 페이지로 가면 js/82 가 숨긴다).
     window.bomPlacementToggle = function () {
-        if (isOpen()) { window.bomPlacementClose(); return; }
+        if (window.bomPlacementMode() === 'mech') { window.bomPlacementClose(); return; }
         var tb = document.getElementById('tab-bom');
         if (window.switchTab && !(tb && tb.classList.contains('active'))) window.switchTab('bom');
-        setTimeout(function () { if (!isOpen()) window.bomPlacementOpen(); var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); }, 60);
+        setTimeout(function () { if (window.bomPlacementMode() !== 'mech') window.bomPlacementOpen(); viewChips(); }, 60);
     };
     var _launch = function () {
         if (!window._taskbarLauncher) return;
         if ((function () { try { return localStorage.getItem('gantt_bomplace_off') === '1'; } catch (e) { return false; } })()) return;
-        window._taskbarLauncher({ id: 'bomplace', label: _t('부품배치(도면뷰어)', 'Part placement'), ti: 'puzzle', afterHandle: 'gantt-qa-drag',
-            isOpen: isOpen, toggle: function () { window.bomPlacementToggle(); } });
+        window._taskbarLauncher({ id: 'bomplace', label: _t('기구뷰어', 'Mechanical viewer'), ti: 'puzzle', afterHandle: 'gantt-qa-drag',
+            isOpen: function () { return window.bomPlacementMode() === 'mech'; }, toggle: function () { window.bomPlacementToggle(); } });
+        // 🔌 [2026-12-17 사용자 요청] 회로뷰어 바로가기 — 기구뷰어와 AI 업무 보관함 사이
+        var pcbOff = false; try { pcbOff = localStorage.getItem('gantt_pcbv_off') === '1'; } catch (e) { /* 무시 */ }
+        if (window.pcbViewerToggle && !pcbOff) window._taskbarLauncher({ id: 'pcbv', label: _t('회로뷰어', 'Circuit viewer'), ti: 'plug', afterId: 'mtl-bomplace',
+            isOpen: function () { return window.bomPlacementMode() === 'pcb'; }, toggle: function () { return window.pcbViewerToggle(); } });
         var ov = ensureModal();
         if (!ov._mtlObs) {
-            ov._mtlObs = new MutationObserver(function () { var c = document.getElementById('mtl-bomplace'); if (c && c._mtlRefresh) c._mtlRefresh(); if (window._sbSubRefresh) try { window._sbSubRefresh(); } catch (e) { /* 강조만 */ } });   // 사이드 하위 메뉴(BOM 표/부품배치) 강조도 같이
+            ov._mtlObs = new MutationObserver(viewChips);   // 사이드 하위 메뉴(BOM 표/부품배치) 강조도 같이
             ov._mtlObs.observe(ov, { attributes: true, attributeFilter: ['style', 'class'] });
         }
     };
@@ -3944,7 +3959,7 @@
         var td = window.tabData || {}, want = String((args && args.unit) || '').trim().toUpperCase();
         var units = Object.keys(td.bomByUnit || {}).concat(Object.keys(td.bomPlacementByUnit || {})).filter(function (u, i, a) { return a.indexOf(u) === i; });
         if (want) units = units.filter(function (u) { return String(u).toUpperCase() === want || String(u).toUpperCase().indexOf(want) >= 0; });
-        if (!units.length) return { summary: want ? '열린 프로젝트에 ' + want + ' 모델의 BOM·부품배치 자료가 없다.' : '열린 프로젝트에 BOM·부품배치 자료가 없다(BOM ▸ 부품배치(도면뷰어)에서 만든다).' };
+        if (!units.length) return { summary: want ? '열린 프로젝트에 ' + want + ' 모델의 BOM·부품배치 자료가 없다.' : '열린 프로젝트에 BOM·부품배치 자료가 없다(BOM ▸ 기구뷰어에서 만든다).' };
         var out = [], rowsAll = [];
         units.forEach(function (u) {
             var st = window._bomStore ? window._bomStore(u) : ((td.bomByUnit || {})[u] || null);
@@ -3958,7 +3973,7 @@
             if (miss.length) out.push('  안 찍었거나 덜 찍은 부품(찍은 수/BOM 수량): ' + miss.slice(0, 25).join(' · ') + (miss.length > 25 ? ' … 외 ' + (miss.length - 25) : ''));
             rowsAll.push({ unit: u, total: items.length, done: c.done, part: c.part, miss: c.miss, skip: c.skip, sheets: d.sheets.length });
         });
-        out.push('', '(BOM ▸ 부품배치(도면뷰어) 화면의 왼쪽 목록과 같은 계산 — 열린 프로젝트만. 📦 = 포장자재)');
+        out.push('', '(BOM ▸ 기구뷰어 화면의 왼쪽 목록과 같은 계산 — 열린 프로젝트만. 📦 = 포장자재)');
         return { summary: out.join('\n'), rows: rowsAll };
     };
     window._bomPlacementInternals = { imgClient: function (img, x, y) { return imgClient(img, x, y); }, imgFrac: function (img, x, y) { return imgFrac(img, x, y); }, measGeo: function (sh) { return measGeo(sh || activeSheet()); }, measSnap: function (G, X, Y, r) { return measSnap(G, X, Y, r); }, locatePin: function (c) { return locatePin(c); }, applyFit: function () { applyFit(); }, leftOf: leftOf, fullMsg: fullMsg, flashListItem: function (c) { flashListItem(c); }, level1: level1, groupOf: groupOf, needOf: needOf, placedMap: placedMap, statusOf: statusOf, checkBom: checkBom,

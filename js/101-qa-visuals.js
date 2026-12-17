@@ -281,7 +281,7 @@
         { id: 'custdrawing', re: /고객\s*도면|customer\s*drawing|도면/i, ko: '고객 도면 · 파일' },
         { id: 'product', re: /제품\s*사진|사진|photo|외관/i, ko: '제품 사진' },
         { id: 'label', re: /라벨|label|도안/i, ko: '라벨 도안' },
-        { id: 'placement', re: /부품\s*배치|배치|도면|분해도|drawing|3d/i, ko: '부품배치 자료' },
+        { id: 'placement', re: /부품\s*배치|배치|기구\s*뷰어|도면|분해도|drawing|3d/i, ko: '부품배치 자료' },
         { id: 'doc', re: /첨부|문서|샘플|sample|모델\s*명세|document/i, ko: 'Document 첨부' }
     ];
     window._qaImages = async function (args) {
@@ -373,7 +373,7 @@
         if (cnt.labelNoArt) sum.push('  (라벨 코드 중 도안이 아직 없는 것 ' + cnt.labelNoArt + '개)');
         out.slice(0, 30).forEach(function (x) { sum.push('  · ' + x.title + (x.sub ? ' (' + x.sub + ')' : '')); });
         sum.push((out.length || cnt.custFiles) ? '(그림은 답 아래 그림 말풍선으로 따로 보인다 — 답에는 개수와 무엇인지만 짧게 적어라.)'
-            : '앱에 저장된 해당 그림이 없습니다. 올리는 곳: 고객 도면 = 고객 사양 화면 맨 아래 \'고객 도면 · 파일\' 상자, 제품 사진 = 프로젝트 개요, 라벨 도안 = 문서 ▸ 라벨사양서, 부품배치 = BOM ▸ 부품배치(도면뷰어).');
+            : '앱에 저장된 해당 그림이 없습니다. 올리는 곳: 고객 도면 = 고객 사양 화면 맨 아래 \'고객 도면 · 파일\' 상자, 제품 사진 = 프로젝트 개요, 라벨 도안 = 문서 ▸ 라벨사양서, 부품배치 = BOM ▸ 기구뷰어.');
         var html = images({ title: src.label + ' — ' + kinds.map(function (k) { return k.ko; }).join(' · '), list: out });
         return { count: out.length + ((cnt.custFiles || []).length), summary: sum.join('\n'), visual: html ? { html: html } : null };
     };

@@ -1258,7 +1258,7 @@ Sample Report **원본저장** 구간이 옛 `/doc/docx` 한 길만 기대해서
   열려 있지 않은 페이지를 누르면 예전처럼 이동만. 다른 페이지로 가면 접힌다. 한 번에 하나만.
 - 적용: 문서(`_docVisibleForms` — 숨긴 서식 제외) · 주요부품(`_getElecDropdownOptions`) · 알람/공지(`ALARM_VIEW_META`) · 보고/리뷰(weekly·psummary).
   정의는 `SB_SUBMENUS`(데이터: items·current·pick) — 새 페이지 드롭다운이 생기면 한 줄.
-- ⚠️ 목록을 새로 만들지 않는다 — 순서는 **그 드롭다운의 `_ddReorder` 저장 키**로 읽어 드롭다운에서 끌어 바꾼 순서를 그대로 따른다. 꼬리표(PPT·기본항목)도 같이.
+- ⚠️ 목록을 새로 만들지 않는다 — 순서는 **그 드롭다운의 `_ddReorder` 저장 키**로 읽어 드롭다운에서 끌어 바꾼 순서를 그대로 따른다. 꼬리표(PPT·준비중 — 전용 SPEC 항목표가 아직 없는 부품 구분, 2026-12-17 전 이름 기본항목)도 같이.
 - 동기화: `_docPick`·`_switchElecView`·`_switchAlarmView`·`switchTab` 을 감싸 어느 쪽에서 고르든 하위 메뉴 강조를 다시 칠한다.
 - 사이드바 끌기와 안 부딪치게: 하위 메뉴는 `.sb-item` 이 아닌 형제 div(`#sb-sub`, `data-tab` 없음 → 저장 순서에 안 섞임), 끌기가 시작되면 접는다.
   가로채기는 `#sb-nav` capture 단계 click 한 곳(항목 HTML·onclick 은 그대로).

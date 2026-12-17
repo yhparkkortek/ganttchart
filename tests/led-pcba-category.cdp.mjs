@@ -45,10 +45,10 @@ try {
   const f = await ev(`const v=document.getElementById('elec-view-cat_LED_PCBA'); for(let i=0;i<40&&!v.innerText.includes('LED Quantity');i++) await new Promise(r=>setTimeout(r,400)); const o=_getElecDropdownOptions().find(x=>x.key==='cat_LED_PCBA');
     let pr=''; try{ pr=String(_epBuildExtractPrompt('cat_LED_PCBA','x')) }catch(e){ pr='ERR '+e.message }
     return {txt:v.innerText,generic:o.generic,pr}`);
-  chk(['LED Quantity', 'LED Driver IC (Model/Qty)', 'PCB Code', 'Control Interface', 'Pin map'].every(x => f.txt.includes(x)) && !f.txt.includes('Key Spec') && !f.generic, '전용 항목으로 그려지고 "기본항목" 꼬리표가 없음', f);
+  chk(['LED Quantity', 'LED Driver IC (Model/Qty)', 'PCB Code', 'Control Interface', 'Pin map'].every(x => f.txt.includes(x)) && !f.txt.includes('Key Spec') && !f.generic, '전용 항목으로 그려지고 "준비중" 꼬리표가 없음', f);
   chk(f.pr.includes('LED Driver IC (Model/Qty)') && f.pr.includes('Customer P/N'), 'AI 추출 요청에도 그 항목이 들어감', f.pr.slice(0, 300));
   const k = await ev(`_switchElecView('tspglass'); await new Promise(r=>setTimeout(r,800)); const b=[...document.querySelectorAll('#eh-tspglass-btns [data-pcbv-hdr]')]; return {n:b.length,t:b[0]&&b[0].textContent,c:!!(b[0]&&b[0].onclick)}`);
-  chk(k.n === 1 && /도면뷰어/.test(k.t) && k.c, '기구 구분엔 도면뷰어 단추 하나(누를 수 있음)', k);
+  chk(k.n === 1 && /기구뷰어/.test(k.t) && k.c, '기구 구분엔 기구뷰어 단추 하나(누를 수 있음)', k);
   await ev(`_switchElecView('cat_LED_PCBA'); await new Promise(r=>setTimeout(r,800))`); await shot('parts');
   // ── 여러 줄(같은 날 "LED PCBA 줄에 4종 다 적을 수 있게") — 진짜 칸에 적고 change 를 보낸다
   const IN = `const led=()=>[...document.querySelectorAll('#sum-materials-rows-a-0 tr')].filter(t=>/^LED PCBA/.test(t.cells[0].innerText.trim()));

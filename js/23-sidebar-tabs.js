@@ -305,8 +305,9 @@
     //      • `grp` — 메뉴 묶음(ELEC_GROUPS): HW 회로 · ME 기구 · ETC 기타. 안 적은 구분(사람이 더한 것)은 ETC. [2026-12-16 사용자 요청]
     //        ⚠️ 어느 뷰어를 쓰는지는 묶음과 따로다 — 회로 묶음의 PANEL·SLIM/CUT·TSP/GLASS 는 기구 도면 뷰어(js/115 PCB_VIEWER.types).
     window.ELEC_GROUPS = [
-        { k: 'HW',  ko: '회로', en: 'Circuit' },
-        { k: 'ME',  ko: '기구', en: 'Mechanical' },
+        // viewer — 묶음 제목을 누르면 열리는 뷰어(2026-12-17 사용자 요청): pcb 회로뷰어(js/115) · mech 기구뷰어(js/94, BOM)
+        { k: 'HW',  ko: '회로', en: 'Circuit', viewer: 'pcb' },
+        { k: 'ME',  ko: '기구', en: 'Mechanical', viewer: 'mech' },
         { k: 'ETC', ko: '기타', en: 'Other' }
     ];
     window.ELEC_CATEGORY_META = {
@@ -411,7 +412,29 @@
     };
     window._elecGroupLabel = function(k) {
         const g = window.ELEC_GROUPS.filter(function(x) { return x.k === k; })[0];
-        return g ? (window._currentLang === 'en' ? g.en : g.ko) + ' (' + g.k + ')' : '';
+        if (!g) return '';
+        const en = window._currentLang === 'en';
+        return (en ? g.en : g.ko) + ' (' + g.k + ')' + (window._elecGroupViewer(k) ? (en ? ' - Viewer' : ' - 뷰어') : '');
+    };
+    // 그 묶음의 뷰어('pcb'|'mech'|'') — 뷰어를 꺼 둔 PC 에서는 ''
+    window._elecGroupViewer = function(k) {
+        const g = window.ELEC_GROUPS.filter(function(x) { return x.k === k; })[0], v = (g && g.viewer) || '';
+        try { if (v && localStorage.getItem(v === 'pcb' ? 'gantt_pcbv_off' : 'gantt_bomplace_off') === '1') return ''; } catch (e) { /* 무시 */ }
+        return v;
+    };
+    // 묶음 제목 한 줄 — 사이드바 하위 메뉴와 헤더 드롭다운이 같이 쓴다
+    window._elecGroupHeadHtml = function(k, cls) {
+        const v = window._elecGroupViewer(k), lb = window._elecGroupLabel(k), en = window._currentLang === 'en';
+        if (!v) return '<div class="' + cls + '">' + lb + '</div>';
+        const on = window.bomPlacementMode && window.bomPlacementMode() === v;
+        return '<div class="' + cls + ' grp-viewer' + (on ? ' active' : '') + '" data-grp-viewer="' + v + '" onclick="event.stopPropagation(); window._openViewer(\'' + v + '\')" title="'
+            + (v === 'pcb' ? (en ? 'Open the circuit viewer' : '회로뷰어 열기') : (en ? 'Open the mechanical viewer (BOM)' : '기구뷰어 열기 — BOM 페이지에서 열립니다')) + '">' + lb + '<i class="ti ti-chevron-right"></i></div>';
+    };
+    window._openViewer = function(v) {
+        const dd = document.getElementById('elec-view-dropdown');
+        if (dd) dd.style.display = 'none';
+        if (v === 'pcb') { if (window.pcbViewerToggle) window.pcbViewerToggle(); }
+        else if (window.bomPlacementToggle) window.bomPlacementToggle();
     };
     window._elecOptionOf = function(view) {
         const opts = window._getElecDropdownOptions();
@@ -453,14 +476,14 @@
         const draw = function() {
         let lastGrp = '';
         popup.innerHTML = window._getElecMenuOptions().map(function(o) {
-            const head = o.grp === lastGrp ? '' : '<div class="dd-grp-head">' + window._elecGroupLabel(o.grp) + '</div>';
+            const head = o.grp === lastGrp ? '' : window._elecGroupHeadHtml(o.grp, 'dd-grp-head');
             lastGrp = o.grp;
             // 전용 도표가 아니라 공용 기본 항목을 쓰는 구분은 꼬리표를 붙인다 — 항목이
             // 그 부품에 맞춰 설계된 게 아니라는 걸 눌러본 뒤에 알게 되면 안 된다.
             //   ⚠️ 중첩 템플릿 리터럴을 쓰지 않는다(백틱 하나로 파일 전체가 죽는 사고 이력).
             const mark = !o.generic ? '' :
                 '<span style="margin-left:6px; font-size:10px; font-weight:normal; opacity:.7;">'
-                + (_ddEn ? 'basic' : '기본항목') + '</span>';
+                + (_ddEn ? 'coming soon' : '준비중') + '</span>';
             return head + window._ddReorder.itemHtml({ id: o.key, active: o.key === window._elecView,
                 onclick: "window._switchElecView('" + o.key + "'); document.getElementById('elec-view-dropdown').style.display='none';",
                 labelHtml: o.icon + ' ' + o.label + mark });

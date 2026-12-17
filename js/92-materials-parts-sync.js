@@ -211,7 +211,7 @@
             if (old) old.remove();
             var ov = document.createElement('div');
             ov.id = 'mps-ask-overlay';
-            ov.style.cssText = 'position:fixed; inset:0; z-index:10050; background:rgba(0,0,0,0.25); display:flex; align-items:center; justify-content:center;';
+            ov.style.cssText = 'position:fixed; inset:0; z-index:10050; pointer-events:none; background:none; display:flex; align-items:center; justify-content:center;';
             var partTxt = (vals.ktkPn ? vals.ktkPn + ' · ' : '') + (vals.description || key);
             var rowHtml = lines.map(function (l) {
                 var curTxt = l.state === 'empty' ? '<span style="color:#999;">' + _t('(비어 있음)', '(empty)') + '</span>' : esc(l.cur);
@@ -227,23 +227,25 @@
                     + '<td style="padding:6px 8px;">' + curTxt + (l.state === 'diff' ? ' <span style="color:#e67e22; font-size:11px;">⚠ ' + _t('다름', 'differs') + '</span>' : '') + '</td>'
                     + '<td style="padding:6px 8px; text-align:center;">' + ctl + '</td></tr>';
             }).join('');
-            ov.innerHTML = '<div id="mps-ask-box" style="background:#fff; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.22); width:min(640px, 94vw); max-height:86vh; display:flex; flex-direction:column; overflow:hidden;">'
-                + '<div id="mps-ask-drag" style="padding:13px 18px; cursor:grab; font-weight:bold; display:flex; align-items:center; gap:8px;">'
-                + '📋 ' + _t('개요 주요자재에도 넣을까요?', 'Also add to Summary materials?')
-                + '<button type="button" data-mps-act="cancel" title="' + _t('닫기', 'Close') + '" style="margin-left:auto; width:28px; height:28px; font-size:16px; border:none; background:transparent; cursor:pointer;">✕</button></div>'
+            ov.innerHTML = '<div id="mps-ask-box" style="pointer-events:all; background:#fff; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18); width:min(760px, 94vw); max-height:86vh; display:flex; flex-direction:column; overflow:hidden;">'
+                + '<div id="mps-ask-drag" style="flex-shrink:0; padding:13px 18px; cursor:grab; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px;">'
+                + '<span>📋 ' + _t('개요 주요자재에도 넣을까요?', 'Also add to Summary materials?') + '</span>'
+                + '<button type="button" data-mps-act="cancel" title="' + _t('닫기', 'Close') + '" style="width:28px; height:28px; font-size:16px; line-height:1; background:var(--modal-icon-bg); border:1px solid var(--modal-icon-border); border-radius:6px; color:var(--modal-icon-text); cursor:pointer;">✕</button></div>'
                 + '<div style="padding:12px 18px; overflow:auto; font-size:12.5px;">'
                 + '<div style="margin-bottom:8px;">' + _t('주요부품 비교표에 넣은 부품', 'Part added to the parts table') + ' — <b>' + esc(cat) + '</b> <span style="color:var(--ui-accent, #00707d); font-weight:600;">' + esc(partTxt) + '</span></div>'
                 + '<div style="margin-bottom:8px; color:#888;">' + _t('비교표는 후보도 올리는 표라 자동으로 쓰지 않습니다. 모델마다 정해 주세요.', 'The parts table also holds candidates, so nothing is written without your choice. Decide per model.') + '</div>'
                 + '<table class="concept-table" style="width:100%;"><thead><tr><th>' + _t('모델', 'Model') + '</th><th>' + _t('지금 주요자재', 'Current material') + '</th><th>' + _t('처리', 'Action') + '</th></tr></thead><tbody>' + rowHtml + '</tbody></table>'
                 + '</div>'
-                + '<div style="padding:10px 18px; display:flex; gap:8px; justify-content:flex-end; border-top:1px solid var(--ui-cell-line, #e3e6ea);">'
-                + '<button type="button" data-mps-act="cancel" style="' + (window._uiBtnStyle ? window._uiBtnStyle() : 'padding:6px 12px;') + '">' + _t('주요자재엔 안 넣음 (후보만)', 'Candidate only — don\'t add') + '</button>'
-                + '<button type="button" data-mps-act="apply" class="concept-add-row-btn" style="padding:6px 14px;">' + _t('적용', 'Apply') + '</button>'
+                + '<div style="padding:10px 18px; display:flex; gap:8px; justify-content:flex-end; align-items:center; border-top:1px solid var(--ui-cell-line, #e3e6ea);">'
+                + '<button type="button" data-mps-act="cancel" style="height:31px; padding:0 14px; border:1px solid var(--ui-cell-line, #cfd8e3); border-radius:6px; background:#fff; color:#333; font-size:12.5px; cursor:pointer;">' + _t('주요자재엔 안 넣음 (후보만)', 'Candidate only — don\'t add') + '</button>'
+                + '<button type="button" data-mps-act="apply" class="concept-add-row-btn" style="margin:0; height:31px; padding:0 18px; font-size:12.5px;">' + _t('적용', 'Apply') + '</button>'
                 + '</div></div>';
             document.body.appendChild(ov);
             if (window._makeDraggable) { try { window._makeDraggable('mps-ask-box', 'mps-ask-drag'); } catch (er) { /* 모양만 */ } }
+            if (window._bindClickToFront) window._bindClickToFront('mps-ask-overlay');
             if (window.bringModalToFront) { try { window.bringModalToFront('mps-ask-overlay'); } catch (er) { /* 모양만 */ } }
-            var done = function () { ov.remove(); resolve(); };
+            // 닫힘(display:none)을 먼저 알려야 최소화했다 편 창의 하단 칩이 같이 사라진다(js/19 감시) — 바로 지우면 칩만 남았다
+            var done = function () { ov.style.display = 'none'; setTimeout(function () { ov.remove(); }, 0); resolve(); };
             ov.addEventListener('click', function (ev) {
                 var b = ev.target.closest('[data-mps-act]');
                 if (!b) return;

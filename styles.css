@@ -990,6 +990,13 @@ select.sel-ico-on[style*="text-align-last: center"] + .sel-ico-face { justify-co
 #app-sidebar .sb-sub-grp { padding: 7px 10px 2px 34px; font-size: 11px; font-weight: 600; opacity: 0.65; cursor: default; }
 #app-sidebar .sb-sub-grp:not(:first-child) { margin-top: 4px; border-top: 1px solid rgba(0,0,0,0.12); }
 .dd-grp-head { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; color: #888; cursor: default; }
+/* 누르면 뷰어가 열리는 묶음 제목(회로·기구, 2026-12-17) */
+.grp-viewer { display: flex; align-items: center; gap: 4px; }
+#app-sidebar .sb-sub-grp.grp-viewer, .dd-grp-head.grp-viewer { cursor: pointer; opacity: 1; padding-top: 6px; padding-bottom: 6px; }
+#app-sidebar .sb-sub-grp.grp-viewer { border-left: 3px solid transparent; padding-left: 31px; }
+#app-sidebar .sb-sub-grp.grp-viewer:hover { background: rgba(255,255,255,0.35); }
+#app-sidebar .sb-sub-grp.grp-viewer.active { background: rgba(255,255,255,0.45); border-left-color: #e67e22; }
+.dd-grp-head.grp-viewer:hover, .dd-grp-head.grp-viewer.active { background: var(--ui-head-tint, #eef6f7); color: var(--ui-accent, #00707d); }
 .dd-grp-head:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--ui-cell-line, #e3e8ee); }
 #app-sidebar .sb-sub-empty { padding: 6px 10px 6px 52px; font-size: 12px; opacity: 0.6; color: #00636e; }
 /* 🏷 [2026-11-30] 사이드바 맨 아래 버전 표시(js/23 APP_VERSION) — 메뉴와 같은 색을 흐리게, 접히면 짧은 글자만 */

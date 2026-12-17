@@ -1318,7 +1318,8 @@ function _mtcSetLabel(label, handle, modalId) {
 }
 function _modalTitleFor(handle, modalId) {
     if (!handle) return modalId;
-    const cand = handle.querySelector('span, h3, strong');
+    // [2026-12-17 사용자 신고 "mps-ask-box ??"] 제목이 맨 글자인 헤더에선 최소화·✕ 를 묶은 span 이 첫 span 이라 제목이 빈 값 → 창 id 가 칩에 찍혔다. 단추 묶음은 제목 후보에서 뺀다.
+    const cand = Array.prototype.filter.call(handle.querySelectorAll('span, h3, strong'), function (c) { return !c.closest('button') && !c.querySelector('.modal-min-btn'); })[0];
     let text = '';
     if (cand) {
         var clone = cand.cloneNode(true);
@@ -1327,8 +1328,11 @@ function _modalTitleFor(handle, modalId) {
             if (removeEls[ri].parentNode) removeEls[ri].parentNode.removeChild(removeEls[ri]);
         }
         text = clone.textContent;
-    } else {
-        text = handle.textContent;
+    }
+    if (!String(text).trim()) {
+        const hc = handle.cloneNode(true);
+        Array.prototype.forEach.call(hc.querySelectorAll('button'), function (b) { b.remove(); });
+        text = hc.textContent;
     }
     text = text.replace(/\s+/g, ' ').trim();
     return text ? text.slice(0, 20) : modalId;
@@ -1645,6 +1649,8 @@ window._makeMinimizable = function(modalId, handleId) {
     //    바로 옆에 붙어 있도록 한다.
     const group = document.createElement('span');
     group.style.cssText = 'display:inline-flex; align-items:center; gap:6px; flex-shrink:0;';
+    // ✕ 를 오른쪽 끝으로 밀던 margin-left:auto 는 묶음이 이어받는다 — 안 그러면 묶음 안에서만 밀려 ✕ 가 제목 바로 옆에 붙는다(2026-12-17 신고)
+    if (closeBtn.style.marginLeft === 'auto') { group.style.marginLeft = 'auto'; closeBtn.style.marginLeft = ''; minBtn.style.marginLeft = ''; }
     closeBtn.parentNode.insertBefore(group, closeBtn);
     group.appendChild(minBtn);
     group.appendChild(closeBtn);
@@ -1973,9 +1979,10 @@ window._taskbarLauncher = function (o) {
         };
         bar.appendChild(chip);
         // 📍 [2026-12-07] o.afterHandle — 그 헤더(handle id)의 최소화 칩 바로 뒤에 처음 자리를 잡는다(사람이 옮긴 순서가 있으면 그 안에 끼운다)
-        if (o.afterHandle) {
-            let aid = '';
-            Object.keys(window._modalMinimized || {}).forEach(function (k) { const inf = window._modalMinimized[k]; if (inf && inf.handle && inf.handle.id === o.afterHandle) aid = k; });
+        //    o.afterId — 다른 고정 칩(`mtl-…`) 바로 뒤
+        if (o.afterHandle || o.afterId) {
+            let aid = o.afterId || '';
+            if (!aid) Object.keys(window._modalMinimized || {}).forEach(function (k) { const inf = window._modalMinimized[k]; if (inf && inf.handle && inf.handle.id === o.afterHandle) aid = k; });
             if (aid) {
                 let saved = null;
                 try { saved = JSON.parse(localStorage.getItem(MT_ORDER_KEY) || 'null'); } catch (e) { saved = null; }

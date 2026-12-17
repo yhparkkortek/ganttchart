@@ -16,7 +16,7 @@
     'use strict';
     var P = window.PCB_VIEWER = window.PCB_VIEWER || {
         types: ['adbd', 'convbd', 'touchctrl', 'cat_LED_PCBA', 'cat_POWER'],   // 회로(거버·아트웍) 뷰어를 쓰는 구분 — 나머지 구분은 전부 기구 도면 뷰어(2026-12-16 사용자 결정)
-        names: { pcb: { ko: '회로뷰어', en: 'Circuit viewer' }, mech: { ko: '도면뷰어', en: 'Drawing viewer' } },   // 화면 이름 — 단추·창 제목이 같이 쓴다
+        names: { pcb: { ko: '회로뷰어', en: 'Circuit viewer' }, mech: { ko: '기구뷰어', en: 'Mechanical viewer' } },   // 화면 이름 — 단추·창 제목이 같이 쓴다
         boardMinRefs: 3,   // BOM 에서 '보드' 로 보는 최소 — 설치지점이 적힌 바로 아래 부품 종류 수
         maxPx: 2400,                               // SVG 긴 변(px)
         arcSeg: 64,                                // 원호 한 바퀴 조각 수
@@ -1510,6 +1510,29 @@
         window._pickDropdown(ev || window.event, ev && ev.currentTarget, es.map(function (x) {
             return { id: x.i, label: x.e.model, sub: (x.e.specs && x.e.specs['Item Code']) || '' };
         }), null, function (i) { window.pcbViewerOpenPart(type, i); });
+    };
+    // 🔌 [2026-12-17 사용자 요청 "하단 바로가기 · 사이드바 회로(HW) 에서 회로뷰어 실행"] 구분을 안 고르고 바로 연다.
+    //    여는 보드: 이 프로젝트에서 마지막에 본 것 → 주요부품에서 보고 있는 구분 → 지금 모델의 보드 → 파일이 있는 보드 → 첫 보드. 다른 보드는 창 제목에서 고른다.
+    var LAST_KEY = 'gantt_pcbv_last_v1', _tgBusy = false;
+    var lastMap = function () { try { return JSON.parse(localStorage.getItem(LAST_KEY) || '{}') || {}; } catch (e) { return {}; } };
+    window._pcbvRemember = function (proj, model) {
+        if (!proj || !model) return;
+        var m = lastMap(); delete m[proj]; m[proj] = model;
+        Object.keys(m).slice(0, -30).forEach(function (k) { delete m[k]; });
+        try { localStorage.setItem(LAST_KEY, JSON.stringify(m)); } catch (e) { /* 다음엔 첫 보드 */ }
+    };
+    window.pcbViewerToggle = async function () {
+        if (window.bomPlacementMode && window.bomPlacementMode() === 'pcb') { window.bomPlacementClose(); return null; }
+        if (_tgBusy || !window.bomPlacementOpenPart) return null;
+        _tgBusy = true;
+        try {
+            var ls = await window.pcbViewerBoards(false);
+            if (!ls.length) { if (window.showToast) window.showToast(_t('이 프로젝트에 회로 보드가 없습니다 — 주요부품(AD BD·CONV·TOUCH CTRL…) 비교표에 부품을 먼저 추가하세요', 'No circuit boards yet — add a part in Parts first'), 'warning', 4500); return null; }
+            var last = lastMap()[window._bpProjKey ? window._bpProjKey() : ''], tab = document.getElementById('tab-elecparts'), view = tab && tab.classList.contains('active') ? window._elecView : '', u = window.mcActiveUnit || '';
+            var score = function (x) { return (x.open.model === last ? 8 : 0) + (view && x.open.type === view ? 4 : 0) + (u && (x.units || []).indexOf(u) >= 0 ? 2 : 0) + ((x.open.files || []).length ? 1 : 0); };
+            var to = ls.reduce(function (a, b) { return score(b) > score(a) ? b : a; });
+            return await window.bomPlacementOpenPart(to.open);
+        } finally { _tgBusy = false; }
     };
     // 파일 이름을 눌러도 도면뷰어로(2026-12-15 — 이름 링크는 새 탭/연결 프로그램으로 가서 "앱에서 안 열린다"고 보였다). 이름 링크 = 🔍 바로 앞의 <a>
     document.addEventListener('click', function (e) {

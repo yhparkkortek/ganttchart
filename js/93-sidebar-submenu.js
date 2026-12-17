@@ -36,7 +36,7 @@
 
     /**
      * 사이드바 항목(data-tab) → 하위 메뉴 정의. 새 페이지 드롭다운이 생기면 여기 한 줄.
-     *   items()  : [{ id, labelHtml, group? }] — 헤더 드롭다운과 같은 원본·같은 순서
+     *   items()  : [{ id, labelHtml, group?, groupHtml? }] — 헤더 드롭다운과 같은 원본·같은 순서
      *   current(): 지금 보고 있는 항목 id
      *   pick(id) : 그 화면으로 바꾸기 — 드롭다운이 부르는 함수 그대로
      */
@@ -56,7 +56,7 @@
             orderKey: 'gantt_elecview_order_v1',   // 헤더 드롭다운과 같은 저장 키 — 어느 쪽에서 끌어도 둘 다 바뀐다
             items: function () {
                 return (window._getElecMenuOptions ? window._getElecMenuOptions() : []).map(function (o) {
-                    return { id: o.key, group: window._elecGroupLabel(o.grp), labelHtml: (o.icon || '') + ' ' + esc(o.label) + (o.generic ? tag(_t('기본항목', 'basic')) : '') };
+                    return { id: o.key, group: o.grp, groupHtml: window._elecGroupHeadHtml(o.grp, 'sb-sub-grp'), labelHtml: (o.icon || '') + ' ' + esc(o.label) + (o.generic ? tag(_t('준비중', 'coming soon')) : '') };
                 });
             },
             current: function () { return window._elecView; },
@@ -74,19 +74,19 @@
             current: function () { return window._alarmView; },
             pick: function (id) { if (window._switchAlarmView) window._switchAlarmView(id); }
         },
-        // 🧩 BOM — BOM 표 / 부품배치(도면뷰어) [2026-12-08 사용자 결정 "사이드 메뉴는 BOM 하위 메뉴로"]
+        // 🧩 BOM — BOM 표 / 기구뷰어(옛 이름 부품배치) [2026-12-08 사용자 결정 "사이드 메뉴는 BOM 하위 메뉴로"]
         //    부품배치는 페이지가 아니라 BOM 페이지 위 창(js/94)이라 메뉴 하나 = 페이지 하나 규칙을 깨지 않게 하위 항목으로만.
         //    순서는 고정(둘뿐) — orderKey 없음.
         bom: {
             items: function () {
                 return [
                     { id: 'table', labelHtml: '📋 ' + esc(_t('BOM 표', 'BOM table')) },
-                    { id: 'place', labelHtml: '🧩 ' + esc(_t('부품배치(도면뷰어)', 'Part placement')) }
+                    { id: 'place', labelHtml: '🧩 ' + esc(_t('기구뷰어', 'Mechanical viewer')) }
                 ];
             },
-            current: function () { return window.bomPlacementIsOpen && window.bomPlacementIsOpen() ? 'place' : 'table'; },
+            current: function () { return window.bomPlacementMode && window.bomPlacementMode() === 'mech' ? 'place' : 'table'; },
             pick: function (id) {
-                var open = window.bomPlacementIsOpen && window.bomPlacementIsOpen();
+                var open = window.bomPlacementMode && window.bomPlacementMode() === 'mech';
                 if (id === 'place' && !open && window.bomPlacementOpen) window.bomPlacementOpen();
                 if (id === 'table' && open && window.bomPlacementClose) window.bomPlacementClose();
             }
@@ -153,7 +153,7 @@
         box.setAttribute('data-sub-of', _openTab);
         var lastG = '';
         box.innerHTML = items.length ? items.map(function (o) {
-            var on = o.id === cur, gh = o.group && o.group !== lastG ? '<div class="sb-sub-grp">' + esc(o.group) + '</div>' : '';
+            var on = o.id === cur, gh = o.group && o.group !== lastG ? o.groupHtml : '';
             lastG = o.group || '';
             return gh + '<div class="sb-sub-item' + (on ? ' active' : '') + '" data-sub-id="' + esc(o.id) + '" title="' + esc(String(o.labelHtml).replace(/<[^>]*>/g, '').trim()) + '">'
                  + (def.orderKey ? '<span class="sb-sub-grip" title="' + esc(_t('끌어서 순서 바꾸기', 'drag to reorder')) + '">⠿</span>' : '')   // 순서를 저장하지 않는 메뉴(BOM)엔 끌기 표시 없음

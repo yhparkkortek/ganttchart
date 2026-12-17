@@ -739,7 +739,7 @@ function clickAt(W, el, fx, fy) {
     ok(D.querySelectorAll('#bp-meas .bm-lbl').length === 2, 'Ctrl+Z 로 지운 치수 되살림');
     D.querySelector('#bp-right [data-bp-act="meas-clear"]').click(); await sleep(60);
     ok(!D.getElementById('bp-meas') && !I.data().sheets.filter(function (s0) { return s0.id === sDxf.id; })[0].meas, '치수 지우기(저장에서도)');
-    ok(/부품배치\(도면뷰어\)/.test((D.getElementById('bom-place-btn') || {}).textContent || ''), 'BOM 헤더 버튼 이름 = 부품배치(도면뷰어)');
+    ok(/기구뷰어/.test((D.getElementById('bom-place-btn') || {}).textContent || ''), 'BOM 헤더 버튼 이름 = 기구뷰어');
     var dwgMode = 'none', fetch0 = W.fetch, viewStore = {}, up0 = W._dgUploadBlob, convCalls = 0;
     W._dgUploadBlob = async function (folder, name, blob, opts) {
       if (/\.dwgview\.txt$/.test(name)) { viewStore[folder + '|' + name] = await blob.text(); return { ok: true, name: name }; }
@@ -794,13 +794,13 @@ function clickAt(W, el, fx, fy) {
     ok(D.getElementById('bp-left').getBoundingClientRect().width < 40, '◀ 목록 접기');
     D.querySelector('#bp-left [data-bp-act="left-fold"]').click(); await sleep(120);
     ok(!!D.getElementById('bp-list'), '다시 펼치기');
-    // 🧩 하단 카드 — AI 업무 분석 자리(AI 문답 바로 뒤)에 부품배치(도면뷰어), AI 업무 분석 카드는 없다
+    // 🧩 하단 카드 — AI 업무 분석 자리(AI 문답 바로 뒤)에 기구뷰어, AI 업무 분석 카드는 없다
     var bar = D.querySelector('#mt-chip-bar, .modal-taskbar') || (D.getElementById('mtl-bomplace') && D.getElementById('mtl-bomplace').parentNode);
     var ids = bar ? Array.prototype.map.call(bar.children, function (c) { return c.getAttribute('data-mt-id') || ''; }) : [];
     var qi = ids.findIndex(function (x) { var inf = W._modalMinimized[x]; return inf && inf.handle && inf.handle.id === 'gantt-qa-drag'; });
     ok(ids.indexOf('mtl-bomplace') >= 0 && ids.indexOf('mtl-bomplace') === qi + 1, '하단 카드: AI 문답 바로 뒤에 부품배치 (' + ids.join(',') + ')');
     ok(!Object.keys(W._modalMinimized).some(function (k) { var inf = W._modalMinimized[k]; return inf && inf.handle && inf.handle.id === 'mail-drag-handle'; }), 'AI 업무 분석 카드 없음');
-    ok(/부품배치\(도면뷰어\)/.test(D.getElementById('mtl-bomplace').textContent) && /부품배치\(도면뷰어\)/.test(D.getElementById('bomplace-title').textContent), '이름 = 부품배치(도면뷰어)');
+    ok(/기구뷰어/.test(D.getElementById('mtl-bomplace').textContent) && /기구뷰어/.test(D.getElementById('bomplace-title').textContent), '이름 = 기구뷰어');
     ok(typeof W._defaultPromptTemplate === 'string' && W._defaultPromptTemplate.length > 100, '메일 분석 기본 프롬프트 틀은 시작할 때 그대로 만들어짐');
     W.bomPlacementClose(); W.switchTab('gantt'); await sleep(200);
     D.getElementById('mtl-bomplace').click(); await sleep(500);
