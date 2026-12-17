@@ -4018,7 +4018,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     };
     // 🧾 [2026-12-17] EORI·HS 코드 — 메일에서 값과 그 문장을 최근 것부터. 값이 여럿이면 다 보여 주고 "쓰기로 했다" 는 문장을 앞에
     window._qaTradeCode = async function (q) {
-        var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var ns = projIn(q) || custIn(q) ? await projNames(q, d.V) : [], all = !ns.length, KD = []; if (/EORI/i.test(q)) KD.push(['EORI 번호', /\b[A-Z]{2}[A-Z]?\d{8,15}\b/g, /EORI/i]); if (/HS\s*-?\s*(code|코드|번호)|세번/i.test(q)) KD.push(['HS 코드', /\b\d{4}\.\d{2}(?:\.\d{2,4})?\b/g, /HS\s*-?\s*(code|코드|번호)|세번/i]); if (!KD.length) return null;
+        var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var ns = projIn(q) || custIn(q) ? await projNames(q, d.V) : [], all = !ns.length, KD = [], tc = /통관|세번/.test(q); if (tc || /EORI|이오리/i.test(q)) KD.push(['EORI 번호', /\b[A-Z]{2}[A-Z]?\d{8,15}\b/g, /EORI/i]); if (tc || /HS\s*-?\s*(code|코드|번호)/i.test(q)) KD.push(['HS 코드', /\b\d{4}\.\d{2}(?:\.\d{2,4})?\b/g, /HS\s*-?\s*(code|코드|번호)|세번/i]); if (!KD.length) return null;
         var O = KD.map(function (k) { return { n: k[0], V: {} }; }); (g.srcs || []).forEach(function (s) { var nm = bare(s.file); if (!all && ns.indexOf(nm) < 0) return; (s.gd || []).forEach(function (r, i) { var m = r && r._mailRaw; if (!m || m.approval) return; var t0 = +hdDate(String(m.date || '')) || mailTs(r, s.ci); if (!t0) return; var raw = String((s.ci ? r[s.ci.content] : '') || ''), core = cell((/\[핵심내용\]\s*([\s\S]*?)(?=\n\s*\[|$)/.exec(raw) || [])[1] || plain9(raw)); [{ t: t0, se: String(m.sender || ''), L: [core] }].concat(mailSplit(m.body2000, { se: String(m.sender || ''), to: '', t: t0 })).forEach(function (u) { u.L.forEach(function (l, n) { l = String(l).replace(/\s+/g, ' '); var cx = l + ' ' + (u.L[n - 1] || ''); KD.forEach(function (k, j) { if (!k[2].test(cx)) return; (l.match(k[1]) || []).forEach(function (v) { var o = O[j].V[v] = O[j].V[v] || { v: v, t: 0, n: {} }; o.n[md(u.t || t0)] = 1; var fx = /확정|사용하기로|will use|we will|is correct|code is|회신/i.test(l); if (!o.s || (fx && !o.fx) || (fx === o.fx && (u.t || t0) > o.t)) { o.t = u.t || t0; o.s = l; o.w = who9(String(u.se).replace(/\[?mailto:/i, '<')).replace(/[\s\[<]+$/, ''); o.i = s.open ? i : -1; o.p = nm; o.fx = fx; } }); }); }); }); }); });
         var lb = all ? '모든 프로젝트' : cut(ns.join(', '), 60); return '🧾 **' + lb + '**\n\n' + O.map(function (o) { var V = Object.keys(o.V).map(function (k) { return o.V[k]; }).sort(function (a, b) { return (b.fx - a.fx) || b.t - a.t; }); return '**' + o.n + '**' + (V.length ? (V.length > 1 ? ' — 값이 ' + V.length + '가지 적혀 있습니다' : '') + '\n' + V.slice(0, 5).map(function (x) { return '- **' + x.v + '** — ' + md(x.t) + ' ' + x.w + (x.i >= 0 ? ' #G' + x.i : '') + (all ? ' _(' + x.p + ')_' : '') + (x.fx ? ' ✅ 쓰기로 하거나 답한 글' : '') + '\n  - "' + cut(x.s, 190) + '"'; }).join('\n') : ' — 메일에 적힌 값을 찾지 못했습니다'); }).join('\n\n') + '\n\n통관에 쓰기 전에 원문을 한 번 확인해 주세요.' + T0;
     };
@@ -4123,6 +4123,29 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (!window._qaDailyMine) return null; var w = /주|달|월/.test(q) ? (monthOf(q) || week(q)) : /그저께|그제/.test(q) ? [t00() - 2 * DAY, t00() - 2 * DAY, '그저께'] : /어제/.test(q) ? [t00() - DAY, t00() - DAY, '어제'] : [t00(), t00(), '오늘'], r; try { r = await window._qaDailyMine({ from: ymd(w[0]), to: ymd(Math.min(w[1], t00())) }); } catch (e) { r = null; } if (!r || !r.days) return '📔 일일 노트를 읽지 못했습니다. 잠시 뒤 다시 물어봐 주세요.'; var bk = /막힌|막힘/.test(q), D = r.days.filter(function (d) { return d.written; }).map(function (d) { return bk ? Object.assign({}, d, { items: (d.items || []).filter(function (x) { return x.issue; }) }) : d; }).filter(function (d) { return !bk || d.items.length; }), miss = r.missingDays || [];
         return '📔 **' + w[2] + ' 내 일일 노트' + (bk ? '에 적은 막힌 일** — ' : '** — 쓴 날 ') + D.length + '일' + (miss.length ? ' · 안 쓴 근무일 ' + miss.length + '일 (' + miss.slice(0, 7).map(function (x) { return String(x).slice(5); }).join(', ') + ')' : '') + (D.length ? '\n\n' + D.map(function (d) { return '**' + String(d.date).slice(5).replace('-', '/') + '(' + d.dow + ')**\n' + ((d.items || []).length ? d.items.map(function (x) { return '- ' + cut(x.name || '(제목 없음)', 60) + (x.project ? ' _(' + cut(x.project, 30) + ')_' : '') + (x.note ? '\n  - 한 일: ' + cut(x.note, 200) : '') + (x.next ? '\n  - 할 일: ' + cut(x.next, 150) : '') + (x.issue ? '\n  - ⚠️ 막힌 일: ' + cut(x.issue, 150) : ''); }).join('\n') : '- ' + (d.dayType && d.dayType !== 'work' ? d.dayType : '적힌 업무 없음')); }).join('\n\n') : (bk ? '\n\n그 기간의 노트에 막힌 일로 적은 것이 없습니다.' : '\n\n그 기간에 쓴 노트가 없습니다.')) + T0;
     };
+    // 🗣 [2026-12-17] 말투 표 — 만들어 둔 답이 있는데 말이 조금 달라 못 찾은 질문을 잇는다. 원래 길이 못 찾았거나 낱말 찾기로 빠질 때만 본다.
+    //    p: 프로젝트(고객) 이름이 있어야 함(1)·없어야 함(0) · n: 사람 이름이 하나 있어야 함 · no: 이 말이 있으면 아님
+    window.QA_SAYS = window.QA_SAYS || [
+        { f: '_qaCertStage', p: 1, re: /(인증|성적서|\b(UL|CE|CB|FCC|CCC)\b).*(어때|어디쯤|시작했|시작\s*했|다\s*나왔|끝난\s*거|어디\s*까지|얼마나)/i, no: /비용|얼마야|번호|라벨|파일/ },
+        { f: '_qaSlip', re: /(입고|자재|납품|협력사|공급사|업체).*(밀린|밀렸|늦|안\s*들어온|못\s*받은)/, no: /왜|언제|업무|\d{6}|메일|답/ },
+        { f: '_qaTripWhen', p: 0, re: /(베트남|비나|VINA|중국|미국|해외)\S*\s*(에\s*)?(지금\s*)?(누구|누가)|누가\s*.{0,8}(베트남|비나|VINA|해외)\S*\s*(가|있|나가)/i, no: /요청|물어|담당|보냈|문의/ },
+        { f: '_qaTripDid', n: 1, re: /(베트남|비나|VINA|현지|출장)\S*\s*.{0,6}(뭐|무슨\s*일)\S*\s*(했|하고|한)/i },
+        { f: '_qaHotTopic', p: 1, re: /(뭐가|무엇이|어떤\s*게|무슨\s*일이)\s*(제일|가장)\s*(바쁘|바빠|문제|급|심각|많)/, no: /누가|누구|담당|부품|자재|비싸/ },
+        { f: '_qaTopicChg', p: 1, re: /(뭐가|어디가|무엇이|어떻게)\s*(바뀐|바뀌|달라졌|달라진|변했)/, t: 1, no: /오늘|어제|이번|지난|담당|사양\s*(이|은)?\s*뭐|재료비|원가|일정|리비전|R\d/ },
+        { f: '_qaFlow', p: 1, s: 1, re: /(어떻게\s*(됐|되)|풀렸|언제|어디까지|끝났|했나|왔어|됐나)/, no: /이슈|히스토리|JIRA|몇|얼마|비용/i },
+        { f: '_qaTradeCode', re: /이오리|통관\s*(코드|번호)|세번\s*부호/, no: /써\s*줘|초안|뜻/ },
+        { f: '_qaPersonAsk', n: 1, re: /(뭐|무엇|뭘)\S*\s*(해\s*달래|해\s*달라|부탁했|부탁했어|시켰|요청했|요청한)/, no: /누가|한테|에게/ },
+        { f: '_qaPersonPend', n: 1, re: /(없을\s*때|없으면|없는\s*동안|자리\s*비우|쉬는\s*동안|휴가\s*(가면|중에|동안)).*(뭐|무엇|봐|챙|대신)/, no: /누가|누구|연락/ },
+        { f: '_qaOutDay', re: /(오늘|어제|이번\s*주|지난\s*주|그저께).*((고객|LNW|AMUSNET|ZITRO|KONAMI)\S*).*(나갔|나간|보냈|보낸)/i, no: /샘플|제품|출하|선적|파일|첨부|답|견적|자재|부품|내가/ },
+        { f: '_qaDayDiff', p: 1, re: /오늘.*(새로\s*(생긴|온|들어온|나온)|바뀌었|바뀐|달라진|업데이트|무슨\s*일\s*있|뭐\s*있었)/, no: /고객\s*사양|BOM|간트|일정|담당|결재|JIRA|메일만/i },
+        { f: '_qaShipOn', re: /(오늘|내일|모레|이번\s*주|다음\s*주|다다음\s*주|요일).*(선적|픽업|출하)\S*\s*(해|하나|하는|있|뭐|되|할)|(오늘|내일|모레|다음\s*주).*뭐\s*.{0,4}(선적|출하|나가)/, no: /왜|준비|서류|검사|담당|누가|몇/ },
+        { f: '_qaVinaProb', re: /(\bE3\b|비나|VINA|베트남).*(문제|불량|이슈|사고).*(뭐|나왔|있었|있어|정리|알려)/i, no: /JIRA|지라|히스토리|육하|몇|수율|해결|왜|담당|언제/i },
+        { f: '_qaJiraWait', re: /(JIRA|지라).*((내가|우리가|나한테|우리\s*팀).*(답|댓글|대응|회신)|(답|댓글)\S*\s*안\s*(단|한))/i, no: /[A-Z]{3,}-\d|몇|써\s*줘/ },
+        { f: '_qaApprReject', re: /(결재|기안|품의).*(반려|빠꾸|퇴짜|거절)/, no: /왜|사유|누가|써\s*줘|#G/ },
+        { f: '_qaEcoNo', re: /ECO\d{4}[A-Z]{2}\d{2}/i, no: /결재|어디까지|써\s*줘|초안/ },
+        { f: '_qaThreeLines', p: 0, re: /(회의|미팅|조회|스탠드업).*((뭐|무슨\s*말|할\s*말).*(말하|해야|하지|세\s*줄)|할\s*말)/, no: /회의록|예약|회의실|고객|써\s*줘|언제|어디/ }
+    ];
+    function saysOf(q) { q = String(q || ''); if (q.length > 60 || /#G\d|←/.test(q)) return ''; var pj = projIn(q) || custIn(q), nm = null, i, x; for (i = 0; i < window.QA_SAYS.length; i++) { x = window.QA_SAYS[i]; if (!x.re.test(q) || (x.no && x.no.test(q)) || (x.p === 1 && !pj) || (x.p === 0 && pj)) continue; if (x.n) { if (nm === null) nm = namesIn(q).length; if (nm !== 1) continue; } if (x.t && !window.QA_TOPIC_SYN.some(function (y) { return y[0].test(q); })) continue; if (x.s && !window.QA_FLOW.some(function (y) { return y[0].test(q); })) continue; return x.f; } return ''; }
     // 🕳 고객 사양·BOM·재료비가 빈 프로젝트
     window._qaEmptyDocs = async function (q) {
         var d = await views(), g = await window._qaSourcesFor('모든 프로젝트 업무'); if (!d || !g) return null; var kd = /BOM|비오엠/i.test(q) ? 'bom' : /재료비|M\.?C\b|원가/i.test(q) ? 'mc' : 'spec', A = [], Z = [];
@@ -5484,6 +5507,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
             if (nq && nq !== String(q || '').trim()) { var nx = w.call(this, nq); return nx ? (nx.q || nx.local || nx.detail ? nx : Object.assign({}, nx, { q: nq })) : { q: nq }; }
             try { window._qaCtxNote(q); } catch (e) { /* 기억만 못 함 */ }
             try { r = noProj(String(q || '')) ? '_qaNoProj' : route(String(q || '')); } catch (e) { r = ''; window._qaRouteErr = (window._qaRouteErr || 0) + 1; window._qaRouteErrMsg = String(e && e.message || e); try { console.error('[qa route]', e); } catch (e2) { /* 기록만 못 함 */ } }
+            if (!r || /^_qa(ProjAsk|AnyTopic)$/.test(r)) { try { r = saysOf(q) || r; } catch (e) { /* 말투 표 없이 원래 길 */ } }
             // 답 글에 파일 이름이 안 적히는 일이 많아("POLED 21 프로젝트는 …") 질문이 말한 프로젝트를 기억해 둔다 — 꼬리 질문은 그대로 둔다
             try { if (!/^\s*(그|거기|이거|이\s*중|위|방금|앞)/.test(String(q || '')) && window._qaProjMentioned) window._qaProjMentioned(String(q || '')).then(function (m) { var E = (m && m.entries) || []; PREV = E.length === 1 ? bare(E[0].file_name) : ''; }, function () { PREV = ''; }); } catch (e) { PREV = ''; }
             if (/^메일목록 ▸/.test(String(q || '').trim()) && (window._qaSaidList || window._qaLine9)) return { direct: '_qaSaidPick', q: String(q).trim() };
