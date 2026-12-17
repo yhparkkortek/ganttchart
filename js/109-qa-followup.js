@@ -4723,7 +4723,8 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     function noteDay9(a) { var m = /^📔 \*\*(?:(\d\d-\d\d) (?:우리 팀이 한 일|팀 노트)|일일 노트\*\* (\d\d-\d\d)(?!\s*~))/.exec(a || ''); return m ? m[1] || m[2] : ''; }
     function freshAsk9(s, aL) {
         if (noteDay9(aL) && /막힌|막혔/.test(s) && !/(주|달|월)(\s|에|$)/.test(s) && !projIn(s) && !namesIn(s).length) return false;      // 그 날 노트를 보던 중이면 그 날 것
-        if (/^(그|거기|이거|이\s*중|위|방금|첫|두|세|네|\d{1,2}\s*번)/.test(s)) return false; var r = ''; try { r = route(s) || ''; } catch (e) { r = ''; } r = typeof r === 'string' ? r : (r && r.direct) || 'x'; if (r) return !/^_qa(DoneYet|Term|WhoDoing|WhyChange|WhenTopic|MinutesTalk|MailOne)$/.test(r) || /[A-Za-z가-힣]{2,}\S*\s+\S+\s+\S+\s+\S+\s+\S+/.test(s);
+        if (/^(그|거기|이거|이\s*중|위|방금|첫|두|세|네|\d{1,2}\s*번)/.test(s) || String(s).replace(/\s+/g, '').length <= 10) return false;      // 아주 짧은 말("좋다고 한 거만")은 앞 대화에 붙인다
+ var r = ''; try { r = route(s) || ''; } catch (e) { r = ''; } r = typeof r === 'string' ? r : (r && r.direct) || 'x'; if (r) return !/^_qa(DoneYet|Term|WhoDoing|WhyChange|WhenTopic|MinutesTalk|MailOne)$/.test(r) || /[A-Za-z가-힣]{2,}\S*\s+\S+\s+\S+\s+\S+\s+\S+/.test(s);
         return /(오늘|어제|내일|이번\s*(주|달)|지난\s*(주|달)|다음\s*(주|달)|최근)/.test(s) && /(메일|회의|결재|휴가|일일\s*보고|노트|날씨|환율)/.test(s);
     }
     var PP9 = []; function tail10(q) {
