@@ -1774,7 +1774,9 @@
         }).join('');
 
         var exempt = (window.DAILY_DAY_TYPES.filter(function (t) { return t.key === _doc.dayType; })[0] || {}).exempt;
-        var wNavBtn = 'width:24px; height:24px; padding:0; border:1px solid #a5c8f0; border-radius:5px; background:#fff; color:#1971c2; font-size:11px; cursor:pointer;';
+        // 🪟 [2026-12-17 "헤더 모달 통일성"] 헤더 안 버튼은 'AI로 정리' 와 같은 팔레트 hex(#e0f5f7/#00707d, 호버 #a3d9e0 — js/21 이 테마색으로 바꿔 읽는다). 고정 파랑 금지.
+        var wNavBtn = 'width:24px; height:24px; padding:0; border:none; border-radius:6px; background:#e0f5f7; color:#00707d; font-size:11px; cursor:pointer; transition:background .15s;';
+        var wNavHov = ' onmouseover="this.style.background=\'#a3d9e0\';" onmouseout="this.style.background=\'#e0f5f7\';"';
         var isToday = _date === ymd();
 
         // 📌 [2026-11-11 요청] "직접 추가" 로 적은 업무명이 오늘 간트 일정 어디에도 없으면
@@ -1788,18 +1790,18 @@
 
         wrap.innerHTML =
 '<div id="daily-box" onclick="event.stopPropagation()" style="pointer-events:all; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(900px,94vw); max-height:90vh; display:flex; flex-direction:column; background:#fff; border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,.22); overflow:hidden;">' +
-  '<div id="daily-drag" style="flex-shrink:0; padding:12px 17px; background:#e7f3ff; border-bottom:1px solid #a5c8f0; color:#1971c2; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; cursor:grab; user-select:none;">' +
+  '<div id="daily-drag" style="flex-shrink:0; padding:13px 18px; font-weight:bold; font-size:14px; display:flex; justify-content:space-between; align-items:center; cursor:grab; user-select:none;">' +
     // 📅 [2026-12-17 사용자 요청 "달력으로 선택"] 날짜를 누르면 공용 달력(`showGenericCalendar`)이 뜨고, 고르면 그 날 노트로 옮긴다. ◀ ▶ 는 하루씩.
     //    지난 날짜를 쓰는 중이면 `오늘` 칩이 생긴다. 입력칸은 읽기 전용 — 직접 치지 않고 달력으로만 고른다.
     '<span style="display:flex; align-items:center; gap:4px;">📔 ' + esc(T('일일 노트', 'Daily Notes')) + ' — ' +
-      '<button onclick="window._dailyWriteShift(-1)" title="' + esc(T('하루 전', 'Previous day')) + '" style="' + wNavBtn + '">◀</button>' +
+      '<button onclick="window._dailyWriteShift(-1)" title="' + esc(T('하루 전', 'Previous day')) + '"' + wNavHov + ' style="' + wNavBtn + '">◀</button>' +
       '<input id="daily-write-date" readonly value="' + esc(_date) + '" onclick="window.showGenericCalendar(this)" onchange="window._dailyWriteGo(this.value)" ' +
         'title="' + esc(T('눌러서 달력으로 날짜 고르기', 'Click to pick a date')) + '" ' +
-        'style="width:' + (window._currentLang === 'en' ? 104 : 112) + 'px; height:24px; box-sizing:border-box; padding:0 6px; text-align:center; border:1px solid #a5c8f0; border-radius:5px; background:#fff; color:#1971c2; font-size:12.5px; font-weight:bold; cursor:pointer;">' +
-      '<span style="font-weight:normal; font-size:11.5px; color:#5a8ab5;">' + esc(DAY_NAMES[window._currentLang === 'en' ? 'en' : 'ko'][new Date(_date + 'T00:00:00').getDay()]) + '</span>' +
-      '<button onclick="window._dailyWriteShift(1)" title="' + esc(T('하루 뒤', 'Next day')) + '" style="' + wNavBtn + '">▶</button>' +
-      (_date !== ymd() ? '<button onclick="window._dailyWriteGo(\'' + ymd() + '\')" title="' + esc(T('오늘 노트로', 'Back to today')) + '" style="' + wNavBtn + ' width:auto; padding:0 8px; font-size:11px;">' + esc(T('오늘', 'Today')) + '</button>' : '') +
-      (me().name ? ' <span style="font-weight:normal; font-size:11.5px; color:#5a8ab5;">' + esc(me().name) + '</span>' : '') + '</span>' +
+        'style="width:' + (window._currentLang === 'en' ? 104 : 112) + 'px; height:24px; box-sizing:border-box; padding:0 6px; text-align:center; border:1px solid #a3d9e0; border-radius:6px; background:#fff; color:#00707d; font-size:12.5px; font-weight:bold; cursor:pointer;">' +
+      '<span style="font-weight:normal; font-size:11.5px; opacity:.8;">' + esc(DAY_NAMES[window._currentLang === 'en' ? 'en' : 'ko'][new Date(_date + 'T00:00:00').getDay()]) + '</span>' +
+      '<button onclick="window._dailyWriteShift(1)" title="' + esc(T('하루 뒤', 'Next day')) + '"' + wNavHov + ' style="' + wNavBtn + '">▶</button>' +
+      (_date !== ymd() ? '<button onclick="window._dailyWriteGo(\'' + ymd() + '\')" title="' + esc(T('오늘 노트로', 'Back to today')) + '"' + wNavHov + ' style="' + wNavBtn + ' width:auto; padding:0 8px; font-size:11px;">' + esc(T('오늘', 'Today')) + '</button>' : '') +
+      (me().name ? ' <span style="font-weight:normal; font-size:11.5px; opacity:.8;">' + esc(me().name) + '</span>' : '') + '</span>' +
     // 🔧 [2026-11-11 요청] "AI로 정리" 를 헤더로 — 팔레트 공식(bg #e0f5f7 · 테두리 #a3d9e0 ·
     //    글자 #00707d, "+추가"/"저장" 버튼과 같은 조합)이라 테마를 바꾸면 같이 바뀐다.
     // 🐛 [2026-11-17] "테두리 없이"(border:none) + onmouseover/onmouseout 조합에서 한 번
