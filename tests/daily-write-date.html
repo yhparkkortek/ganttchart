@@ -74,6 +74,12 @@ f.onload = async function () {
     var fit = function (el) { var td = el && el.closest('td'); return !!td && el.getBoundingClientRect().right <= td.getBoundingClientRect().right - 2 && el.getBoundingClientRect().left >= td.getBoundingClientRect().left; };
     chk(fit(xB), '✕(빼기) 단추가 자기 칸 안에 들어간다(옆 구분 칸으로 안 넘침)');
     chk(fit(cS), '구분 선택상자가 자기 칸 안에 들어간다(오른쪽 선을 안 넘음)');
+    var optL = cS ? [].map.call(cS.options, function (o) { return o.label || o.text; }) : [];
+    chk(optL.length >= 12 && optL.every(function (l) { return l.length <= 2; }), '구분 목록에 보이는 글자는 모두 두 글자 이하 — ' + optL.join(','));
+    var tool = cS && [].filter.call(cS.options, function (o) { return o.value === 'TOOL'; })[0];
+    chk(!!tool && tool.label === 'TL' && tool.text === 'TOOL', 'TOOL 은 `TL` 로 보이고 값(전체 이름)은 그대로 TOOL');
+    chk(!!cS && cS.getBoundingClientRect().width <= 50, '구분 선택상자 너비가 좁다 — ' + (cS && Math.round(cS.getBoundingClientRect().width)) + 'px');
+    out.push('info 구분 칸 폭 ' + (wm[1]));
     var pw = wm[2], tw = wm[3], cw = wm[4];
     chk(pw <= 100 && tw <= 110 && cw > pw && cw > tw, '프로젝트·업무 열은 좁게 고정, 내용 열이 남는 폭을 받는다(창 폭 ' + Math.round(box().getBoundingClientRect().width) + ') — 프로젝트 ' + pw + ' 업무 ' + tw + ' 내용 ' + cw);
     var opsTd = tC && tC.querySelector('tbody tr td:last-child');

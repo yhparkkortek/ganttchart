@@ -1683,8 +1683,8 @@
     //    ⚠️ 줄에 `data-daily-item` 을 단다 — 사진 끌어놓기가 이걸로 어느 업무인지 찾는다.
     // 📐 [2026-12-17 사용자 요청 "양쪽 도표 열 폭을 맞춰줘 — 프로젝트·업무 폭 절반, 줄어든 만큼 내용에"] 담은 업무 표와 간트 후보 표가 **같은 열 폭**(고정 배치) — 내용 열만 남는 폭을 다 받는다.
     //    ⚠️ 두 표의 열은 같은 일곱(＋/✕ · 구분 · 프로젝트 · 업무 · 내용 · 기간 · 현황) — 폭은 이 한 곳에서만 고친다.
-    //    ⚠️ 첫 칸은 `rp-pad`(왼쪽 18px, 붉은 바 자리) + ✕ 18px + 오른쪽 여백이라 48px 아래로 줄이면 ✕ 가 옆 칸으로 넘친다, 구분 칸은 선택상자(≈60px)+여백이라 78px(2026-12-17 실측).
-    var DTW = { pin: '48px', cat: '78px', proj: '92px', task: '100px', when: '56px', stat: '72px' };   // 기간은 두 줄(`12/17` · `~12/18`)이라 좁게
+    //    ⚠️ 첫 칸은 `rp-pad`(왼쪽 18px, 붉은 바 자리) + ✕ 18px + 오른쪽 여백이라 48px 아래로 줄이면 ✕ 가 옆 칸으로 넘친다, 구분 칸은 두 글자 선택상자(46px)+여백이라 62px(2026-12-17 실측, 전엔 TOOL 4글자 때문에 78px).
+    var DTW = { pin: '48px', cat: '62px', proj: '92px', task: '100px', when: '56px', stat: '72px' };   // 기간은 두 줄(`12/17` · `~12/18`)이라 좁게
     function mineTableHtml(ganttNames) {
         var openName = projName(), gdNow = window.globalData || [];
         var rows = _doc.items.map(function (it, i) {
@@ -2178,21 +2178,30 @@
         if (c && base.indexOf(c) < 0) base.push(c);
         return base;
     }
+    // 🔤 [2026-12-17 사용자 요청 "구분 드롭다운은 두 글자만 — TOOL 4글자 때문에 너비를 못 줄인다"] 표에는 **두 글자 약칭**만 보인다(전체 이름은 말풍선).
+    //    약칭은 데이터 — 목록에 없는 긴 값(옛 데이터·AI 가 적은 값)은 앞 두 글자로. 저장값은 그대로(간트 담당구분과 같은 전체 이름).
+    window.DAILY_CAT_SHORT = window.DAILY_CAT_SHORT || { TOOL: 'TL', BLU: 'BL', TSP: 'TS', LCM: 'LC', SAL: 'SA', ETC: 'ET' };
+    function catShort(c) {
+        c = String(c || '').trim();
+        if (c.length <= 2) return c;
+        return (window.DAILY_CAT_SHORT && window.DAILY_CAT_SHORT[c]) || c.slice(0, 2);
+    }
     function catBadge(cat) {
         cat = String(cat || '').trim();
         if (!cat) return '';
-        return '<span style="display:inline-block; padding:0 5px; margin-right:4px; border-radius:3px; '
+        return '<span title="' + esc(cat) + '" style="display:inline-block; padding:0 5px; margin-right:4px; border-radius:3px; '
              + 'background:#eef2f6; color:#50616f; font-size:10px; font-weight:bold; vertical-align:middle;">'
-             + esc(cat) + '</span>';
+             + esc(catShort(cat)) + '</span>';
     }
     function catSelect(i, cur) {
-        var opts = ['<option value="">' + esc(T('구분', 'Cat.')) + '</option>'];
+        var opts = ['<option value="" label="' + esc(T('구분', 'Cat.')) + '">' + esc(T('구분', 'Cat.')) + '</option>'];
         catList(cur).forEach(function (c) {
-            opts.push('<option value="' + esc(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>');
+            // label = 닫힌 상자·목록에 보이는 글자(두 글자), 본문 = 전체 이름 — 상자 너비가 가장 긴 **보이는 글자**로 정해지므로 TOOL 이 너비를 잡아먹지 않는다
+            opts.push('<option value="' + esc(c) + '" label="' + esc(catShort(c)) + '" title="' + esc(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>');
         });
         return '<select onchange="window._dailyItemCat(' + i + ', this.value)" '
-             + 'title="' + esc(T('업무 구분 — 간트차트의 담당구분과 같은 값입니다', 'Discipline — same values as the Gantt chart')) + '" '
-             + 'style="padding:1px 3px; border:1px solid ' + (cur ? '#a5c8f0' : '#ddd') + '; border-radius:4px; '
+             + 'title="' + esc(T('업무 구분 — 간트차트의 담당구분과 같은 값입니다', 'Discipline — same values as the Gantt chart') + (cur ? ' · ' + cur : '')) + '" '
+             + 'style="width:46px; padding:1px 0 1px 2px; border:1px solid ' + (cur ? '#a5c8f0' : '#ddd') + '; border-radius:4px; '
              + 'background:' + (cur ? '#eef6ff' : '#fff') + '; color:#50616f; font-size:10.5px;">'
              + opts.join('') + '</select>';
     }
