@@ -106,7 +106,7 @@ f.onload = async function () {
     chk(side.classList.contains('active'), '상황판이 열려 있어도 플래너 항목이 켜짐');
     var subs = Array.prototype.map.call(D.querySelectorAll('#sb-sub .sb-sub-label'), function (x) { return x.textContent.trim(); });
     chk(subs.join('|') === '상황판|일일 노트|주간 정리|캘린더|프로젝트 리뷰|JIRA|이슈 카드', '하위 메뉴 — ' + subs.join('|'));
-    chk(D.querySelectorAll('.pb-card').length === 6, '카드 6장(오늘 노트·이슈 카드·이번 주 마감·지연·메일 업무·내 JIRA)');
+    chk(D.querySelectorAll('.pb-card').length === 7, '카드 7장(오늘 노트·이슈 카드·지속 업무·이번 주 마감·지연·메일 업무·내 JIRA)');
     var jkeys = function () { return Array.prototype.map.call(D.querySelectorAll('#pb-jira [data-pb-jira]'), function (x) { return x.getAttribute('data-pb-jira'); }); };
     chk(tile('jira') === '10' && jkeys().length === 10 && jkeys()[0] === 'GAB-2' && jkeys()[1] === 'GAB-1', '크게 볼 땐 내 JIRA 10건을 모두(칸 안 스크롤) — ' + tile('jira') + ' ' + jkeys().length);
     chk(/assignee = currentUser\(\) AND resolution = Unresolved/.test(jqls[0] || ''), '내 담당 미해결만 묻는다 — ' + jqls[0]);
@@ -163,7 +163,7 @@ f.onload = async function () {
     // 다시 들어오면 그 자리에서 (60초 안엔 다시 읽지 않음)
     var scans = 0, tags = [], _s = W.dailyScanMyProjects; W.dailyScanMyProjects = function (tag) { tags.push(tag); if (tag === 'planner') scans++; return _s.apply(this, arguments); };
     W.switchTab('planner'); await sleep(300);
-    chk(scans === 0 && D.querySelectorAll('.pb-card').length === 6, '다시 들어오면 바로 보임(다시 안 읽음) — ' + tags.join(',') + ' ' + D.querySelectorAll('.pb-card').length);
+    chk(scans === 0 && D.querySelectorAll('.pb-card').length === 7, '다시 들어오면 바로 보임(다시 안 읽음) — ' + tags.join(',') + ' ' + D.querySelectorAll('.pb-card').length);
     D.getElementById('pb-refresh-btn').click(); await sleep(900);
     chk(scans >= 1, '↺ 새로 읽기');
 
@@ -198,7 +198,7 @@ f.onload = async function () {
     W.PLANNER_BOARD.cardsAutoMin = 99999; W.switchTab('gantt'); await sleep(100); W.switchTab('planner'); await sleep(500);
     chk(!wm(), '좁은 화면에선 이슈 카드 창을 저절로 안 연다');
     W.PLANNER_BOARD.cardsAutoMin = 900; W.switchTab('gantt'); await sleep(100); W.switchTab('planner'); await sleep(900);
-    chk(wm() && D.querySelector('.tab-panel.active').id === 'tab-planner' && D.querySelectorAll('#planner-board-page .pb-card').length === 6, '넓은 화면에선 상황판 + 이슈 카드 창');
+    chk(wm() && D.querySelector('.tab-panel.active').id === 'tab-planner' && D.querySelectorAll('#planner-board-page .pb-card').length === 7, '넓은 화면에선 상황판 + 이슈 카드 창');
     var openedDaily = [], _dm = W.dailyOpenModal; W.dailyOpenModal = function (d) { openedDaily.push(d); };
     D.querySelector('#pb-note .pb-btn').click(); await sleep(200);
     chk(openedDaily.length === 1 && D.querySelector('.tab-panel.active').id === 'tab-planner', '내 노트 쓰기 — 화면은 상황판 그대로, 창만');
@@ -233,7 +233,7 @@ f.onload = async function () {
       W.switchTab(v); await sleep(1500);
       var box = D.getElementById('pv-box'), br = rect(box), panel = D.getElementById('tab-' + v);
       var board = rect(D.querySelector('#tab-planner > .concept-tab-wrap'));
-      chk(winShown() && box.contains(panel) && boardShown() && D.querySelectorAll('#planner-board-page .pb-card').length === 6 && sheet.offsetHeight > 0 && !box.contains(sheet), v + ': 창으로 열리고 뒤는 상황판');
+      chk(winShown() && box.contains(panel) && boardShown() && D.querySelectorAll('#planner-board-page .pb-card').length === 7 && sheet.offsetHeight > 0 && !box.contains(sheet), v + ': 창으로 열리고 뒤는 상황판');
       chk(D.getElementById('pv-title').textContent.indexOf(names[vi]) >= 0 && !!box.querySelector('#pv-drag .modal-min-btn') && box.dataset.fitDocked === '1', v + ': 창 제목·최소화·여백 맞춤 — ' + D.getElementById('pv-title').textContent.trim());
       chk(br.right <= VW + 1 && br.bottom <= barTop2 + 1 && br.left >= board.right - 2 && br.width >= 420,
           v + ': 오른쪽에 붙고 상황판을 안 가림 — 창 ' + Math.round(br.left) + '~' + Math.round(br.right) + ' 상황판 끝 ' + Math.round(board.right));
@@ -893,6 +893,42 @@ f.onload = async function () {
       Array.prototype.forEach.call(D.body.children, function (el) { if (/사내 NAS 에 연결하지 못했습니다/.test(el.textContent || '') && el.textContent.length < 300) el.style.display = 'none'; });
       document.getElementById('out').style.display = 'none';
     }
+    // ── 📒 지속 업무 카드(2026-12-18 사용자 요청 — 일일 노트 원장을 상황판이 모니터링) ──
+    // 가짜는 원장 읽기 경계(`_dailyLedgerGet`)와 쓰기 창 열기(`dailyOpenTask`)뿐 — 계산(`_dailyLedgerOpen`)·카드·타일은 진짜
+    var ledDoc = W._dailyLedgerMerge(null, { key: 'me1', date: ymd(day(-9)), items: [{ name: '샘플 입고 확인', project: 'LNW_ALPHA_27.0.json', status: '진행', next: '업체 일정 확인' }] });
+    ledDoc = W._dailyLedgerMerge(ledDoc, { key: 'me1', date: ymd(day(-2)), items: [{ name: '금형 도면 미수령', project: 'LNW_ALPHA_27.0.json', status: '지연', issue: '도면 미수령' }, { name: '승인 결정 요청', project: 'ZIT_BETA_32.0.json', status: '대기', next: '승인 필요' }, { name: '끝난 업무', project: 'ZIT_BETA_32.0.json', status: '완료', note: '끝' }] });
+    ledDoc = W._dailyLedgerMerge(ledDoc, { key: 'me1', date: ymd(day(0)), items: [{ name: '오늘 적은 할 일', project: 'ZIT_BETA_32.0.json', status: '진행' }] });
+    var ledGets = [], ledTasks = [];
+    var realLedGet = W._dailyLedgerGet, realOpenTask = W.dailyOpenTask;
+    W._dailyLedgerGet = async function (force, key) { ledGets.push(key || ''); return key === 'kim2' ? W._dailyLedgerMerge(null, { key: 'kim2', date: ymd(day(-3)), items: [{ name: '김 지속 업무', project: 'ZIT_BETA_32.0.json', status: '지연' }] }) : JSON.parse(JSON.stringify(ledDoc)); };
+    W.dailyOpenTask = function (k) { ledTasks.push(k); };
+    W._pboardSetWho(''); await sleep(300); await W.plannerBoardRefresh(); await sleep(800);
+    var lrows = [].slice.call(D.querySelectorAll('#pb-ledger .pb-row'));
+    chk(!!D.getElementById('pb-ledger') && lrows.length === 4, '지속 업무 카드 — 한 일은 빼고 4건(막힘·결정·할 일 둘) — ' + lrows.length);
+    chk(/막힌 일 1 · 결정·요청 1 · 할 일 2/.test(txt('#pb-ledger .pb-sec')) && /정체 1/.test(txt('#pb-ledger .pb-sec')), '요약 줄: 막힌 일 1 · 결정·요청 1 · 할 일 2 · 정체 1 — ' + txt('#pb-ledger .pb-sec'));
+    chk(tile('ledger') === '4', '타일 `지속 업무` 4 — ' + tile('ledger'));
+    var order = lrows.map(function (r) { return r.querySelector('.pb-name').textContent; });
+    chk(/금형 도면 미수령/.test(order.join()) && /샘플 입고 확인/.test(order.join()) && !/끝난 업무/.test(order.join()), '업무 이름이 보인다 — ' + order.join(' / '));
+    var stl = [].slice.call(D.querySelectorAll('#pb-ledger .pb-row')).filter(function (r) { return /샘플 입고 확인/.test(r.textContent); })[0];
+    chk(!!stl && /10일째/.test(stl.textContent) && /9일 정체/.test(stl.textContent), '샘플 입고 확인: 10일째(시작일 포함) · 9일 정체(할 일인데 기록 없음) — ' + (stl && stl.textContent.replace(/\s+/g, ' ')));
+    var cl = [].slice.call(D.querySelectorAll('#pb-ledger .pb-row')).filter(function (r) { return /금형 도면 미수령/.test(r.textContent); })[0];
+    chk(!!cl && !/정체/.test(cl.textContent), '막힌 일은 정체 표시 없이 상태로 말한다');
+    cl.click(); await sleep(200);
+    chk(ledTasks.length === 1 && /금형 도면 미수령/.test(String(ledTasks[0]).toLowerCase()) || ledTasks[0] === 'lnw_alpha_27.0|금형 도면 미수령', '줄을 누르면 오늘 노트로 — dailyOpenTask(업무 열쇠) — ' + ledTasks[0]);
+    var gn = D.querySelectorAll('#pb-ledger .pb-group, #pb-ledger .pb-grp').length;
+    chk(gn >= 2, '프로젝트별로 묶인다 — 묶음 ' + gn);
+    // 다른 사람 상황판 — 그 사람 원장, 누를 수 없다
+    W._pboardSetWho('kim2'); await sleep(1800);
+    var krows = [].slice.call(D.querySelectorAll('#pb-ledger .pb-row'));
+    chk(ledGets.indexOf('kim2') >= 0 && krows.length === 1 && /김 지속 업무/.test(krows[0].textContent), '다른 사람을 고르면 그 사람의 원장 — ' + krows.length);
+    chk(!!krows[0] && !krows[0].classList.contains('pb-click') && !krows[0].getAttribute('onclick'), '다른 사람 줄은 누를 수 없다(보기만)');
+    W._pboardSetWho(''); await sleep(1500);
+    // 원장이 저장되면(app:stored) 카드만 다시 읽는다
+    ledGets.length = 0;
+    ledDoc = W._dailyLedgerMerge(ledDoc, { key: 'me1', date: ymd(day(0)), items: [{ name: '금형 도면 미수령', project: 'LNW_ALPHA_27.0.json', status: '완료' }, { name: '오늘 적은 할 일', project: 'ZIT_BETA_32.0.json', status: '진행' }] });
+    W.dispatchEvent(new W.CustomEvent('app:stored', { detail: { rel: 'App_Config/DailyLedger/me1.json' } })); await sleep(4200);
+    chk(ledGets.length >= 1 && D.querySelectorAll('#pb-ledger .pb-row').length === 3, '원장 저장 알림이 오면 지속 업무만 다시 읽어 종료된 업무가 빠진다 — ' + D.querySelectorAll('#pb-ledger .pb-row').length);
+    W._dailyLedgerGet = realLedGet; W.dailyOpenTask = realOpenTask;
   } catch (e) { if (e.message !== 'skip') { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); } }
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');

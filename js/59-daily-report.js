@@ -951,6 +951,7 @@
         histMax: 60,                               // 업무 하나의 이력 상한
         memoMax: 80,                               // 이력 한 줄의 글자 상한
         showMax: 6,                                // 쓰기 창에 처음 보이는 개수
+        staleDays: 5,                              // 할 일(진행)인데 이만큼 기록이 없으면 '정체'(상황판)
         cacheMs: 120000
     };
     function ledgerRel(k) { return window.DAILY_LEDGER.dir + '/' + k + '.json'; }
@@ -1004,22 +1005,25 @@
         if (r && r.ok === false) throw new Error(r.message || '원장 쓰기 실패');
         _ledger = { key: k, at: Date.now(), doc: next };
     }
-    /** 내 원장(읽기만). 2분간 기억한다. 못 읽으면 null. */
-    window._dailyLedgerGet = async function (force) {
-        var k = myKey(); if (!k || !window.DAILY_LEDGER.enabled) return null;
-        if (!force && _ledger && _ledger.key === k && Date.now() - _ledger.at < window.DAILY_LEDGER.cacheMs) return _ledger.doc;
+    /** 원장 읽기(읽기만). key 를 안 주면 내 것(2분 기억), 주면 그 사람 것(기억 안 함 — 상황판이 남의 상황판을 볼 때). 못 읽으면 null. */
+    window._dailyLedgerGet = async function (force, key) {
+        var me = myKey(); if (!me || !window.DAILY_LEDGER.enabled) return null;
+        var k = key || me;
+        if (k === me && !force && _ledger && _ledger.key === me && Date.now() - _ledger.at < window.DAILY_LEDGER.cacheMs) return _ledger.doc;
         try {
             var d = await window.nasAppFile.get(ledgerRel(k), { json: true });
-            _ledger = { key: k, at: Date.now(), doc: (d && d.tasks) ? d : { key: k, rev: 0, tasks: {} } };
-            return _ledger.doc;
+            var doc = (d && d.tasks) ? d : { key: k, rev: 0, tasks: {} };
+            if (k === me) _ledger = { key: me, at: Date.now(), doc: doc };
+            return doc;
         } catch (e) { return null; }
     };
     /** 그 날 **이전**의 마지막 상태가 한 일이 아닌 업무(= 이어지는 업무). skip = 이미 그 날 노트에 있는 업무 열쇠. 막힘·결정 먼저, 오래된 것 먼저. */
-    window._dailyLedgerOpen = function (led, date, skip) {
+    window._dailyLedgerOpen = function (led, date, skip, inclusive) {
+        // inclusive = true 면 그 날 줄도 포함해 **그 날 기준 지금 상태**(상황판) — 아니면 그 날 **이전** 기준(쓰기 창의 이어지는 업무)
         var out = [], order = { '지연': 0, '대기': 1, '진행': 2 };
         Object.keys((led && led.tasks) || {}).forEach(function (k) {
             if (skip && skip[k]) return;
-            var e = led.tasks[k], hs = (e.hist || []).filter(function (h) { return h.d < date; });
+            var e = led.tasks[k], hs = (e.hist || []).filter(function (h) { return inclusive ? h.d <= date : h.d < date; });
             if (!hs.length) return;
             var l = hs[hs.length - 1]; if (l.st === '완료') return;
             var from = hs.length - 1;                   // 이번 열린 구간의 시작 — 마지막 '한 일' 뒤부터
@@ -1071,6 +1075,23 @@
         if (o.memo && st !== '완료') { if (o.st === '지연') it.issue = o.memo; else it.next = o.memo; }   // 어제 적은 글을 이어서 — 고쳐 쓰면 된다
         _doc.items.push(it);
         saveDraftLocal(); render();
+    };
+    window._dailyTkey = tkeyOf;
+    /** 📒 상황판의 지속 업무를 누르면 — 오늘 노트 쓰기 창을 열고 그 업무를 (없으면 마지막 상태로) 담아 그 줄을 깜박인다. 거기서 현황 상자로 상태를 바꾸면 된다. */
+    window.dailyOpenTask = async function (tkey) {
+        var today = ymd(), m = document.getElementById('daily-modal');
+        var shown = !!m && getComputedStyle(m).display !== 'none';
+        if (shown && _date !== today) { await window._dailyWriteGo(today); if (_date !== today) return; }   // 저장 안 한 변경이 있으면 묻는다 — 아니오면 그대로
+        else if (!shown) await window.dailyOpenModal(today);
+        var led = await window._dailyLedgerGet(true), e = led && led.tasks && led.tasks[tkey];
+        if (!e || !_doc) return;
+        var at = -1; _doc.items.forEach(function (it, i) { if (at < 0 && tkeyOf(it) === tkey) at = i; });
+        if (at < 0) {
+            var l = e.hist[e.hist.length - 1], it2 = { name: e.name, project: e.project || '', cat: e.cat || '', note: '', status: l.st, carriedOver: true };
+            if (l.m && l.st !== '완료') { if (l.st === '지연') it2.issue = l.m; else it2.next = l.m; }
+            _doc.items.push(it2); at = _doc.items.length - 1; saveDraftLocal(); render();
+        }
+        if (window._uiBlink) window._uiBlink(function () { return document.querySelector('#daily-mine-tbl tr[data-daily-item="' + at + '"]'); });
     };
     /** 쓰기 창 표의 현황 상자 — 이 업무의 상태를 바꾼다. 열린 프로젝트의 간트 행이면 간트 상태도 같이(되돌리기 Ctrl+Z). */
     window._dailyItemStatus = function (i, v) {

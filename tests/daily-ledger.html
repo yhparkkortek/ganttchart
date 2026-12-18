@@ -8,6 +8,7 @@
 <script>
 var out = [], pass = 0, fail = 0;
 function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function shiftDay(d, n) { var x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 var f = document.getElementById('f');
 f.onload = async function () {
@@ -129,6 +130,29 @@ f.onload = async function () {
     // 노트를 지우면 그 날 원장 줄도 지워진다
     var rawLedgerBefore = JSON.stringify(Object.keys(NAS[LED].tasks).filter(function (k) { return NAS[LED].tasks[k].hist.some(function (h) { return h.d === DATE; }); }));
     chk(rawLedgerBefore.length > 2, '(준비) 원장에 오늘 줄이 있다');
+    // ── F. 상황판 → 쓰기 창(dailyOpenTask) ──
+    W.dailyCloseModal && W.dailyCloseModal();
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    NAS[LED] = seed; delete NAS['App_Config/DailyReport/2026_12/' + DATE + '__me1.json'];
+    var today = W._dailyYmd();
+    await W.dailyOpenTask('p|막힌 업무'); await sleep(1500);
+    var t1 = [].slice.call(D.querySelectorAll('#daily-mine-tbl tbody tr')).filter(function (r) { return /막힌 업무/.test(r.textContent); });
+    chk(t1.length === 1 && t1[0].querySelector('select[onchange*="_dailyItemStatus"]').value === '지연', '상황판에서 누르면 오늘 노트 쓰기 창이 열리고 그 업무가 마지막 상태(막힌 일)로 담긴다');
+    var ii = t1[0] && t1[0].querySelector('input[oninput*="issue"]');
+    chk(!!ii && ii.value === '도면 미수령', '어제 적은 막힌 일 글이 이어서 채워진다');
+    chk(D.getElementById('daily-write-date').value === today, '오늘 날짜로 열린다');
+    chk(t1[0].classList.contains('ui-picked') || t1[0].classList.contains('ui-blink'), '그 줄이 깜박인다(누른 항목 표시)');
+    await W.dailyOpenTask('p|막힌 업무'); await sleep(600);
+    chk([].slice.call(D.querySelectorAll('#daily-mine-tbl tbody tr')).filter(function (r) { return /막힌 업무/.test(r.textContent); }).length === 1, '이미 담긴 업무를 다시 눌러도 두 번 담기지 않는다');
+    // 다른 날짜를 쓰던 중에 누르면 오늘로 — 저장 안 한 변경이 있으면 묻는다(아니오면 그대로)
+    await W._dailyWriteGo(shiftDay(today, -3)); await sleep(900);
+    W._dailyAddManual && (D.getElementById('daily-manual').value = '지난 날 적던 글', W._dailyAddManual()); await sleep(300);
+    var asked = 0; W.confirm = function () { asked++; return false; };
+    await W.dailyOpenTask('p|결정 업무'); await sleep(600);
+    chk(asked === 1 && D.getElementById('daily-write-date').value === shiftDay(today, -3), '저장 안 한 변경이 있는 채로 누르면 한 번 묻고, 아니오면 그 날짜에 그대로 남는다');
+    W.confirm = function () { return true; };
+    await W.dailyOpenTask('p|결정 업무'); await sleep(1200);
+    chk(D.getElementById('daily-write-date').value === today && /결정 업무/.test(D.getElementById('daily-mine-tbl').textContent), '예 하면 오늘 노트로 옮겨 그 업무를 담는다');
     W.dailyCloseModal && W.dailyCloseModal();
     try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }

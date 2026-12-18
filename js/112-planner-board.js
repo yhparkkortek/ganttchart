@@ -82,7 +82,7 @@
     function setPeriod(next) {
         closePop();
         _period = next;
-        S.note = null; S.week = null; S.sel = ''; S.selDoc = null; S.jira = null; S.jiraTotal = 0; S.jiraAll = false; S.jp = null;
+        S.note = null; S.ledger = null; S.week = null; S.sel = ''; S.selDoc = null; S.jira = null; S.jiraTotal = 0; S.jiraAll = false; S.jp = null;
         paintPeriod();
         window.plannerBoardRefresh();
     }
@@ -215,7 +215,7 @@
         if (key === S.who) return;
         S.who = key;
         S.note = null; S.week = null; S.sel = ''; S.selDoc = null; S.tasks = null; S.cards = null; S.jira = null; S.jiraTotal = 0; S.jiraAll = false; S.jp = null;
-        S.noteErr = ''; S.taskErr = ''; S.cardErr = ''; S.jiraErr = '';
+        S.noteErr = ''; S.taskErr = ''; S.cardErr = ''; S.jiraErr = ''; S.ledgerErr = '';
         paintWho();
         window.plannerBoardRefresh();
         if (activeName() === 'daily') { defaultWho(); if (window.dailyRenderTab) window.dailyRenderTab(); }
@@ -508,6 +508,19 @@
         S.note = { period: true, docs: docs, total: days.length, date: ymd(new Date()), doc: null, last: null };
     }
 
+    /** 📒 지속 업무 원장(js/59 `_dailyLedgerGet`) — 읽기만. 못 읽으면(NAS·계정) 빈 원장 + 안내 */
+    async function loadLedger(gen) {
+        S.ledgerErr = '';
+        try {
+            var led = window._dailyLedgerGet ? await window._dailyLedgerGet(true, S.who || undefined) : null;
+            if (gen !== S.gen) return;
+            if (!led) { S.ledgerErr = T('지속 업무 이력을 읽지 못했습니다.', 'Could not read the continuing-task ledger.'); S.ledger = { tasks: {} }; }
+            else S.ledger = led;
+        } catch (e) {
+            if (gen === S.gen) { S.ledgerErr = String((e && e.message) || e); S.ledger = S.ledger || { tasks: {} }; }
+        }
+        if (gen === S.gen) paint();
+    }
     async function loadCards(gen) {
         S.cardErr = '';
         try {
@@ -647,7 +660,7 @@
         paint();
         // 🚦 프로젝트 현황은 팀 프로젝트만 읽는다(내 노트·업무·JIRA 는 상황판으로 돌아갈 때) — 큰 파일을 두 번 안 읽게
         if (_view === 'proj') { if (!keep) S.tasks = null; await Promise.all([loadStatus(gen).then(function () { return loadPjJira(gen); }), loadCards(gen)]); }
-        else { if (!keep) S.team = null; await Promise.all([loadNote(gen), loadCards(gen), Promise.all([loadTasks(gen), loadJira(gen)]).then(function () { return loadJiraProj(gen); })]); }
+        else { if (!keep) S.team = null; await Promise.all([loadNote(gen), loadLedger(gen), loadCards(gen), Promise.all([loadTasks(gen), loadJira(gen)]).then(function () { return loadJiraProj(gen); })]); }
         if (gen === S.gen) { S.busy = false; paint(); }
     };
 
@@ -1263,6 +1276,45 @@
     }
     window._pboardJiraAll = function () { S.jiraAll = !S.jiraAll; paint(); };
 
+    // 📒 [2026-12-18 사용자 요청 "지속 업무가 관리되지 못한다 — 상황판에서 모니터링하고 일일 노트에서 상태를 바꿔 종료"] 지속 업무 = 일일 노트 원장(js/59)에서
+    //    마지막 상태가 한 일이 아닌 업무. 막힘 → 결정·요청 → 할 일 순, 할 일인데 기록이 며칠째 없으면 정체. 누르면 오늘 노트 쓰기 창에 그 업무가 담긴 채 열린다(현황 상자로 상태 변경·종료).
+    //    판정(상태·N일째·정체)은 코드 — AI 0회. 다른 사람 상황판에선 보기만.
+    var _ledgerRows = [];
+    function ledgerList() {
+        if (!S.ledger || !window._dailyLedgerOpen) return null;
+        var stale = (window.DAILY_LEDGER || {}).staleDays || 5;
+        return window._dailyLedgerOpen(S.ledger, ymd(today0()), null, true).filter(function (o) { return !filtered() || inScope(o.e.project); }).map(function (o) {
+            o.stale = o.st === '진행' && o.ago >= stale; return o;
+        });
+    }
+    function ledgerRowHtml(o) {
+        var n = _ledgerRows.push(o) - 1, lab = window._ganttStatusLabel ? window._ganttStatusLabel(o.st) : o.st;
+        var chip = '<span style="' + (window._ganttStatusChipStyle ? window._ganttStatusChipStyle(o.st) : '') + ' flex-shrink:0;">' + esc(lab) + '</span>';
+        var tip = o.hist.map(function (h) { return h.d.slice(5) + ' ' + (window._ganttStatusLabel ? window._ganttStatusLabel(h.st) : h.st) + (h.m ? ' — ' + h.m : ''); }).join('\n');
+        return '<div class="pb-row' + (S.who ? '' : ' pb-click') + '" data-pb-ledger="' + n + '"' + (S.who ? '' : ' onclick="window._pboardLedgerOpen(' + n + ')"') + ' title="' + esc(tip + (S.who ? '' : '\n' + T('누르면 오늘 일일 노트에 담겨 열립니다 — 현황 상자로 상태 변경·종료', 'Opens today\'s note with this task'))) + '">' + chip +
+            '<span class="pb-name">' + esc(o.e.name) + '</span>' +
+            '<span class="pb-date pb-red">' + esc(T(o.days + '일째', 'Day ' + o.days)) + '</span>' +
+            (o.stale ? '<span class="pb-date" style="color:#e8590c; font-weight:bold;" title="' + esc(T('할 일인데 기록이 ' + o.ago + '일째 없습니다', 'No entry for ' + o.ago + ' days')) + '">⏳' + esc(T(o.ago + '일 정체', o.ago + 'd idle')) + '</span>' : '') +
+            '</div>';
+    }
+    function ledgerCard() {
+        var list = ledgerList();
+        var go = S.who ? '' : 'window._pboardWrite()';
+        if (list === null) return card('ledger', 'repeat', T('지속 업무', 'Continuing'), null, empty(T('불러오는 중…', 'Loading…')), '', go);
+        _ledgerRows = [];
+        var cnt = { '지연': 0, '대기': 0, '진행': 0 }, stale = 0;
+        list.forEach(function (o) { cnt[o.st]++; if (o.stale) stale++; });
+        var sum = list.length ? '<div class="pb-sec">' + esc(T('막힌 일 ' + cnt['지연'] + ' · 결정·요청 ' + cnt['대기'] + ' · 할 일 ' + cnt['진행'] + (stale ? ' · 정체 ' + stale : ''), 'Blocked ' + cnt['지연'] + ' · Decision ' + cnt['대기'] + ' · To do ' + cnt['진행'] + (stale ? ' · Idle ' + stale : ''))) + '</div>' : '';
+        var body = list.length ? sum + grouped('ledger', list.slice(0, 40), function (o) { return String(o.e.project || '').replace(/\.json$/i, ''); }, ledgerRowHtml, 40)
+                               : empty(S.ledgerErr || T('끝나지 않은 지속 업무가 없습니다. 일일 노트에서 업무의 현황을 한 일로 바꾸면 종료됩니다.', 'No open continuing tasks.'));
+        var err = S.ledgerErr && list.length ? '<div class="pb-err">' + esc(S.ledgerErr) + '</div>' : '';
+        return card('ledger', 'repeat', T('지속 업무', 'Continuing'), list.length, err + body, '', go);
+    }
+    window._pboardLedgerOpen = function (n) {
+        var o = _ledgerRows[n]; if (!o || S.who) return;
+        if (window.dailyOpenTask) window.dailyOpenTask(o.key);
+    };
+
     function tiles(b) {
         var blocked = openCards().filter(function (c) { return c.status === '막힘'; }).length
             + noteLines(S.note && S.note.doc, 'issue').length;
@@ -1277,6 +1329,7 @@
         return '<div class="pb-tiles">'
             + tile('blocked', T('막힌 것', 'Blocked'), S.cards === null && !S.note ? null : blocked, 'bad', blocked && openCards().some(function (c) { return c.status === '막힘'; }) ? 'cards' : 'note')
             + tile('decide', T('결정·요청', 'Decisions'), S.cards === null ? null : decide, 'ask', 'cards')
+            + tile('ledger', T('지속 업무', 'Continuing'), (S.ledger === null || !ledgerList()) ? null : ledgerList().length, 'ask', 'ledger')
             + tile('due', isWeek() ? T('이번 주 마감', 'Due this week') : T('기간 마감', 'Due'), ready ? b.due.length : null, 'info', 'due')
             + tile('late', T('지연', 'Overdue'), ready ? b.late.length : null, 'bad', 'late')
             + tile('mail', T('메일 업무', 'Mail'), ready ? b.mail.length : null, 'info', 'mail')
@@ -1324,6 +1377,7 @@
             + '<div class="pb-grid">'
             + noteCard()
             + cardsCard()
+            + ledgerCard()
             + card('due', 'calendar-due', isWeek() ? T('이번 주 마감', 'Due this week') : T('기간 마감', 'Due in period'), S.tasks === null ? null : b.due.length, taskRows('due', b.due, function (x) { return md(x.end); }), '', mineOnly("window.switchTab('weekly')"))
             + card('late', 'alarm', T('지연', 'Overdue'), S.tasks === null ? null : b.late.length,
                    taskRows('late', b.late.slice().reverse(), function (x) { return md(x.end); }, true), lateFoot, '')
@@ -1586,6 +1640,7 @@
     function partOf(rel) {
         if (/^App_Config\/DailyReport\/.+__[^\/]+\.json$/.test(rel)) return 'note';
         if (/^App_Config\/WorkBundles\/[^\/]+\.json$/.test(rel)) return 'cards';
+        if (/^App_Config\/DailyLedger\/[^\/]+\.json$/.test(rel)) return 'ledger';   // 📒 내 노트를 저장하면 원장이 바뀐다
         if (rel === 'App_Config/project_index.json') return 'tasks';   // 새 프로젝트·지움·담당자 바뀜
         var seg = String(rel).split('/');
         if (seg.length > 2 || !/\.json$/i.test(rel)) return '';
@@ -1611,6 +1666,7 @@
             if (p.note && window._projStatus) window._projStatus.stale();
             if (p.tasks) S.team = null;     // 프로젝트 현황으로 가면 다시 읽는다
             if (p.note) jobs.push(loadNote(gen));
+            if (p.ledger) jobs.push(loadLedger(gen));
             if (p.tasks) jobs.push(loadTasks(gen).then(function () { if (jiraCodes().join() !== S.jpCodes.join()) return loadJiraProj(gen); }));   // JIRA 코드가 바뀐 때만 다시 묻는다
             if (p.cards) jobs.push(loadCards(gen));
         }
