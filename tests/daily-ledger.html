@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>📒 일일 노트 — 업무 상태 · 원장(ledger) · 이어지는 업무</title></head><body style="margin:0">
+<!-- 📒 [2026-12-18] 사용자 요청 "지속 업무 관리 — 노트에서 상태(할일·한일·막힌일·결정요청)를 바꿔 종료, 실적 히스토리 저장".
+     진짜 kortek_pm.html·진짜 쓰기 창·진짜 dailyLoad/dailySave·진짜 간트 상태 변경(setSelectedRowsStatus). 가짜는 NAS 경계(`nasAppFile.get/put/del/list` — 메모리 Map)와 로그인·명단·confirm 뿐.
+     ⚠️ 빈 앱 전용. 실행: bash run.sh daily-ledger.html  (마지막 줄 N/M) -->
+<iframe id="f" src="../kortek_pm.html?dledger=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko'; W._appUserKey = 'me1'; W.DAILY_SCAN.otherProjects = false;
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    var NAS = {}, failLedger = false;
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.del = W.nasAppFile.del; saved.list = W.nasAppFile.list; saved.confirm = W.confirm;
+    W.nasAppFile.get = async function (rel) { return NAS[rel] ? JSON.parse(JSON.stringify(NAS[rel])) : null; };
+    W.nasAppFile.put = async function (rel, doc) { if (failLedger && /DailyLedger/.test(rel)) throw new Error('원장 쓰기 거부(시험)'); NAS[rel] = JSON.parse(JSON.stringify(doc)); return { ok: true }; };
+    W.nasAppFile.del = async function (rel) { delete NAS[rel]; return { ok: true }; };
+    W.nasAppFile.list = async function () { return []; };
+    W.confirm = function () { return true; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    var LED = 'App_Config/DailyLedger/me1.json';
+    var DATE = '2026-12-17';
+
+    // ── A. 병합(순수 함수) ──
+    var M = W._dailyLedgerMerge;
+    var l1 = M(null, { key: 'me1', date: '2026-12-14', items: [{ name: '샘플 입고', project: 'P.json', status: '진행', next: '입고 확인' }, { name: '단가 회신', project: 'P.json', status: '완료', note: '회신함' }] });
+    chk(Object.keys(l1.tasks).length === 2 && l1.tasks['p|샘플 입고'].st === '진행' && l1.tasks['p|단가 회신'].closed === '2026-12-14', '병합: 두 업무가 생기고 한 일은 종료일이 찍힌다');
+    var l2 = M(l1, { key: 'me1', date: '2026-12-16', items: [{ name: '샘플 입고', project: 'P.json', status: '지연', issue: '업체 회신 없음' }] });
+    var e2 = l2.tasks['p|샘플 입고'];
+    chk(e2.hist.length === 2 && e2.st === '지연' && e2.first === '2026-12-14' && e2.last === '2026-12-16', '병합: 다른 날 노트는 이력에 더해지고 최근 상태가 바뀐다');
+    var l3 = M(l2, { key: 'me1', date: '2026-12-16', items: [{ name: '샘플 입고', project: 'P.json', status: '대기', issue: '결정 필요' }] });
+    chk(l3.tasks['p|샘플 입고'].hist.length === 2 && l3.tasks['p|샘플 입고'].st === '대기', '병합: 같은 날을 다시 저장하면 그 날 줄만 바뀐다(중복 없음)');
+    var l4 = M(l3, { key: 'me1', date: '2026-12-16', items: [] });
+    chk(l4.tasks['p|샘플 입고'].hist.length === 1 && l4.tasks['p|샘플 입고'].st === '진행', '병합: 그 날 노트에서 뺀 업무는 그 날 줄이 지워진다');
+    var l5 = M(l4, { key: 'me1', date: '2026-12-10', items: [{ name: '샘플 입고', project: 'P.json', status: '진행' }] });
+    chk(l5.tasks['p|샘플 입고'].first === '2026-12-10' && l5.tasks['p|샘플 입고'].hist[0].d === '2026-12-10' && l5.tasks['p|샘플 입고'].last === '2026-12-14', '병합: 지난 날짜를 나중에 써도 날짜 순서로 들어간다');
+    var l6 = M(M(null, { key: 'me1', date: '2026-12-14', items: [{ name: 'X', project: '', status: 'Done' }] }), { key: 'me1', date: '2026-12-15', items: [{ name: 'X', project: '', status: '' }] });
+    chk(l6.tasks['|x'].hist[0].st === '완료' && l6.tasks['|x'].hist[1].st === '진행', '병합: 영문 상태는 한국어로, 비어 있으면 할 일(진행)');
+    var l7 = M(null, { key: 'me1', date: '2026-12-14', items: [{ name: ' 샘플   입고 ', project: 'P.json', status: '진행' }, { name: '샘플 입고', project: 'P', status: '진행' }] });
+    chk(Object.keys(l7.tasks).length === 1, '병합: 공백·.json 이 달라도 같은 업무(열쇠 정규화)');
+
+    // ── B. 이어지는 업무 계산 ──
+    var seed = M(null, { key: 'me1', date: '2026-12-10', items: [{ name: '오래된 진행', project: 'P.json', status: '진행', next: '업체 일정 확인' }] });
+    seed = M(seed, { key: 'me1', date: '2026-12-15', items: [{ name: '막힌 업무', project: 'P.json', status: '지연', issue: '도면 미수령' }, { name: '끝난 업무', project: 'P.json', status: '완료', note: '완료' }, { name: '결정 업무', project: 'P.json', status: '대기', next: '승인 필요' }] });
+    seed = M(seed, { key: 'me1', date: DATE, items: [{ name: '오늘 업무', project: 'P.json', status: '진행' }] });
+    var openL = W._dailyLedgerOpen(seed, DATE, {});
+    chk(openL.map(function (o) { return o.e.name; }).join(',') === '막힌 업무,결정 업무,오래된 진행', '이어지는 업무: 한 일·그 날 업무는 빼고 막힘 → 결정 → 진행 순 — ' + openL.map(function (o) { return o.e.name; }).join(','));
+    chk(openL[2].days === 8 && openL[2].ago === 7, '며칠째(8)·마지막 기록 며칠 전(7) 계산 — ' + openL[2].days + '/' + openL[2].ago);
+    var reopened = M(M(M(null, { key: 'me1', date: '2026-12-01', items: [{ name: '재개', project: '', status: '진행' }] }), { key: 'me1', date: '2026-12-05', items: [{ name: '재개', project: '', status: '완료' }] }), { key: 'me1', date: '2026-12-12', items: [{ name: '재개', project: '', status: '진행' }] });
+    var ro = W._dailyLedgerOpen(reopened, DATE, {})[0];
+    chk(!!ro && ro.days === 6, '끝냈다가 다시 연 업무는 다시 연 날부터 센다 — ' + (ro && ro.days));
+    chk(W._dailyLedgerOpen(seed, '2026-12-12', {}).map(function (o) { return o.e.name; }).join(',') === '오래된 진행', '지난 날짜를 쓸 땐 그 날 이전 기준');
+
+    // ── C. 쓰기 창 · 이어지는 업무 줄 ──
+    NAS[LED] = seed;
+    await W.dailyOpenModal(DATE); await sleep(1500);
+    var box = D.getElementById('daily-box'), host = D.getElementById('daily-open');
+    var rowsTxt = host ? host.textContent : '';
+    chk(!!host && /이어지는 업무 3건/.test(rowsTxt), '이어지는 업무 3건이 보인다 — ' + rowsTxt.slice(0, 40));
+    chk(/막힌 업무/.test(rowsTxt) && /도면 미수령/.test(rowsTxt) && !/끝난 업무/.test(rowsTxt) && /8일째/.test(rowsTxt), '막힌 업무·메모·N일째가 보이고 끝난 업무는 없다');
+    D.getElementById('daily-open-st-2').value = '완료';
+    W._dailyAddOpen(2); await sleep(500);
+    var items = W._dailyDebugDoc ? W._dailyDebugDoc().items : null;
+    var tr = [].slice.call(D.querySelectorAll('#daily-mine-tbl tbody tr'));
+    chk(tr.length === 1 && /오래된 진행/.test(tr[0].textContent), '한 일로 골라 담으면 오늘 노트 표에 들어간다');
+    var sel0 = tr[0] && tr[0].querySelector('select[onchange*="_dailyItemStatus"]');
+    chk(!!sel0 && sel0.value === '완료', '그 업무의 현황 상자는 한 일(종료)');
+    chk(!/오래된 진행/.test(D.getElementById('daily-open').textContent) && /이어지는 업무 2건/.test(D.getElementById('daily-open').textContent), '담은 업무는 이어지는 목록에서 빠진다(2건)');
+    D.getElementById('daily-open-st-0').value = '지연';
+    W._dailyAddOpen(0); await sleep(500);
+    var blkTr = [].slice.call(D.querySelectorAll('#daily-mine-tbl tbody tr')).filter(function (r) { return /막힌 업무/.test(r.textContent); })[0];
+    var issueIn = blkTr && blkTr.querySelector('input[oninput*="issue"]');
+    chk(!!issueIn && issueIn.value === '도면 미수령', '막힌 업무로 담으면 어제 적은 막힌 일 글이 이어서 들어온다');
+
+    // ── D. 현황 상자 → 노트 + 간트(열린 프로젝트) ──
+    W._dailyItemStatus(0, '대기'); await sleep(300);
+    chk(D.querySelector('#daily-mine-tbl select[onchange*="_dailyItemStatus"]').value === '대기', '현황 상자를 바꾸면 노트 항목 상태가 바뀐다');
+    var gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
+    var gr = ['', '', '[출처] 합성', '진행', ''];
+    gr._level = 4; gr._origT4 = '간트 업무'; gr._calcStartTs = Date.now(); gr._calcPlanTs = Date.now(); gr._담당구분 = 'HW';
+    gd.push(gr);
+    Object.assign(W.colIdx, { content: 2, status: 3, start: 4 });
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    D.getElementById('daily-manual').value = '간트 업무'; W._dailyAddManual(); await sleep(300);
+    var idx = W._dailyDebugIdx ? W._dailyDebugIdx('간트 업무') : null;
+    var rows2 = [].slice.call(D.querySelectorAll('#daily-mine-tbl tbody tr'));
+    var gTr = rows2.filter(function (r) { return /간트 업무/.test(r.textContent); })[0];
+    var gSel = gTr && gTr.querySelector('select[onchange*="_dailyItemStatus"]');
+    var gIdx = [].indexOf.call(rows2, gTr);
+    chk(!!gSel && gSel.value === '진행', '(준비) 직접 담은 업무는 할 일(진행)로 시작');
+    var gTrIdx = gIdx;
+    gSel.value = '완료'; gSel.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(500);
+    chk(String(gr[3]) === '완료', '열린 프로젝트의 간트 행이면 간트 상태도 완료로 바뀐다 — ' + gr[3]);
+    gr[3] = '진행';
+    gd.length = 0; W.currentDriveFileName = saved.fname;
+
+    // ── E. 저장 → 원장 ──
+    NAS[LED] = seed;
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    await W.dailyOpenModal(DATE); await sleep(1200);
+    D.getElementById('daily-open-st-0').value = '지연'; W._dailyAddOpen(0); await sleep(300);
+    D.getElementById('daily-open-st-1').value = '완료'; W._dailyAddOpen(1); await sleep(300);   // 첫 줄을 담으면 목록이 당겨져 '오래된 진행' 이 1 번
+    await W._dailySave(); await sleep(700);
+    var led = NAS[LED];
+    var keys = Object.keys(led.tasks);
+    var tMain = keys.filter(function (k) { return /막힌 업무/.test(led.tasks[k].name); })[0];
+    chk(!!tMain && led.tasks[tMain].hist.filter(function (h) { return h.d === DATE; }).length === 1, '저장하면 원장에 그 날 줄이 더해진다');
+    var closed = keys.filter(function (k) { return led.tasks[k].closed === DATE; });
+    chk(closed.length === 1, '한 일로 저장한 업무는 종료일이 오늘로 찍힌다 — ' + closed.map(function (k) { return led.tasks[k].name; }).join(','));
+    chk(!!NAS['App_Config/DailyReport/2026_12/' + DATE + '__me1.json'], '노트 파일도 그대로 저장된다');
+    await W.dailyOpenModal(DATE); await sleep(1200);
+    // 원장이 쓰기를 거부해도 노트 저장은 끝난다
+    failLedger = true;
+    D.getElementById('daily-manual').value = '원장 실패 시험'; W._dailyAddManual(); await sleep(300);
+    await W._dailySave(); await sleep(600);
+    var nasDoc = NAS['App_Config/DailyReport/2026_12/' + DATE + '__me1.json'];
+    chk(!!nasDoc && nasDoc.items.some(function (it) { return it.name === '원장 실패 시험'; }), '원장 쓰기가 실패해도 노트 저장은 끝난다');
+    failLedger = false;
+    // 노트를 지우면 그 날 원장 줄도 지워진다
+    var rawLedgerBefore = JSON.stringify(Object.keys(NAS[LED].tasks).filter(function (k) { return NAS[LED].tasks[k].hist.some(function (h) { return h.d === DATE; }); }));
+    chk(rawLedgerBefore.length > 2, '(준비) 원장에 오늘 줄이 있다');
+    W.dailyCloseModal && W.dailyCloseModal();
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  try { if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.del = saved.del; W.nasAppFile.list = saved.list; W.confirm = saved.confirm; } if ('fname' in saved) W.currentDriveFileName = saved.fname; } catch (e) { /* 무시 */ }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

@@ -914,7 +914,8 @@
     function pendingCarryOver() {
         var todayNames = {};
         _doc.items.forEach(function (it) { if (it) todayNames[it.name] = 1; });
-        return _carry.raw.filter(function (c) { return c && !todayNames[c.name]; });
+        // ↪ 이어지는 업무(원장)에 이미 올라온 업무는 이월 칩에서 뺀다 — 같은 업무가 두 번 나오지 않게
+        return _carry.raw.filter(function (c) { return c && !todayNames[c.name] && !_ledgerOpenNames[c.name]; });
     }
     window._dailyPendingCarryOver = pendingCarryOver;   // 🧪 확인·시험용 — `_dailyCand` 와 같은 이유
 
@@ -930,6 +931,166 @@
                    esc(T('어제 적어둔 ', "Carried over: ")) + '\'' + esc(c.name) + '\' ' +
                    esc(T('오늘 없음', 'missing today')) + '</span>';
         }).join('') + '</div>';
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // 📒 업무 원장(ledger) — 지속 업무 관리 (2026-12-18 사용자 요청)
+    // ══════════════════════════════════════════════════════════════════════
+    // "일일 노트가 당일로 끝나는 업무도 있고 지속되는 업무도 있는데, 지속되는 업무가 관리되지 못한다 — 상태(할일·한일·막힌일·결정요청)를
+    //  노트에서 바꿔 종료할 수 있어야 하고, 실적 히스토리가 저장돼야 한다."
+    //  · 노트 항목이 **자기 상태**(`it.status` — 간트와 같은 넷: 진행=할 일 · 지연=막힌 일 · 대기=결정·요청 · 완료=한 일)를 갖는다.
+    //  · 내 노트를 저장할 때마다 **내 원장**(`App_Config/DailyLedger/<계정>.json`)에 그 날의 상태를 더한다 — 업무마다 날짜별 이력(`hist`).
+    //    원본은 날짜별 노트 파일이라 원장은 언제든 다시 만들 수 있는 **파생 데이터**다. 쓰는 사람이 한 명(내 파일)이라 동시 쓰기 문제가 없다.
+    //  · 쓰기 창의 `이어지는 업무` = 그 날 **이전**의 마지막 상태가 한 일(종료)이 아닌 업무. 상태를 골라 담으면 오늘 노트에 들어가고, 한 일로 담으면 종료다.
+    //  · 상황판 모니터링은 `window._dailyLedgerGet()` 을 읽기만 하면 된다(2단계).
+    //  ⚠️ 열린 프로젝트의 간트 행만 상태를 같이 바꾼다(`_dailyItemStatus`) — 다른 프로젝트 파일은 열어 둔 앱이 옛 값으로 되돌린다(2026-10-29).
+    window.DAILY_LEDGER = window.DAILY_LEDGER || {
+        enabled: true,
+        dir: 'App_Config/DailyLedger',
+        states: ['진행', '지연', '대기', '완료'],   // 간트 저장값(= 할 일 · 막힌 일 · 결정·요청 · 한 일)
+        histMax: 60,                               // 업무 하나의 이력 상한
+        memoMax: 80,                               // 이력 한 줄의 글자 상한
+        showMax: 6,                                // 쓰기 창에 처음 보이는 개수
+        cacheMs: 120000
+    };
+    function ledgerRel(k) { return window.DAILY_LEDGER.dir + '/' + k + '.json'; }
+    function stOf(v) {
+        var s = (window._rr && window._rr.koStatus) ? window._rr.koStatus(v) : String(v == null ? '' : v).trim();
+        return window.DAILY_LEDGER.states.indexOf(s) >= 0 ? s : '진행';
+    }
+    function tkeyOf(it) {
+        var pj = String((it && it.project) || '').replace(/\.json$/i, '').trim().toLowerCase();
+        return pj + '|' + String((it && it.name) || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+    function dayDiff(a, b) { return Math.round((Date.parse(a + 'T00:00:00') - Date.parse(b + 'T00:00:00')) / 86400000); }
+    function memoOf(it) {
+        var t = String(it.issue || it.next || it.note || it.core || '').replace(/\s+/g, ' ').trim();
+        var m = window.DAILY_LEDGER.memoMax;
+        return t.length > m ? t.slice(0, m) + '…' : t;
+    }
+    /** 순수 함수 — 원장에 그 날 노트를 반영한 새 원장. 같은 날을 다시 저장하면 그 날 줄을 바꾸고, 그 날 노트에서 뺀 업무는 그 날 줄을 지운다. */
+    window._dailyLedgerMerge = function (led, doc) {
+        var P = window.DAILY_LEDGER, date = doc.date, seen = {};
+        led = (led && led.tasks) ? led : { key: doc.key || '', rev: 0, tasks: {} };
+        (doc.items || []).forEach(function (it) {
+            if (!it || !String(it.name || '').trim()) return;
+            var k = tkeyOf(it); seen[k] = 1;
+            var e = led.tasks[k] || (led.tasks[k] = { name: it.name, project: it.project || '', cat: '', hist: [] });
+            e.name = it.name; if (it.project) e.project = it.project; if (it.cat) e.cat = it.cat;
+            var h = { d: date, st: stOf(it.status), m: memoOf(it) }, at = -1;
+            e.hist.forEach(function (x, i) { if (x.d === date) at = i; });
+            if (at >= 0) e.hist[at] = h; else e.hist.push(h);
+        });
+        Object.keys(led.tasks).forEach(function (k) {
+            var e = led.tasks[k];
+            if (!seen[k]) e.hist = e.hist.filter(function (h) { return h.d !== date; });
+            if (!e.hist.length) { delete led.tasks[k]; return; }
+            e.hist.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+            if (e.hist.length > P.histMax) e.hist = e.hist.slice(-P.histMax);
+            var l = e.hist[e.hist.length - 1];
+            e.first = e.hist[0].d; e.last = l.d; e.st = l.st; e.closed = l.st === '완료' ? l.d : '';
+        });
+        led.rev = (led.rev || 0) + 1; led.savedAt = new Date().toISOString();
+        return led;
+    };
+    var _ledger = null;      // { key, at, doc }
+    async function ledgerSync(doc) {
+        var P = window.DAILY_LEDGER; if (!P.enabled) return;
+        var k = requireKey(), rel = ledgerRel(k), cur;
+        try { cur = await window.nasAppFile.get(rel, { json: true }); } catch (e) { cur = undefined; }
+        if (cur === undefined) return;              // 지금 원장을 못 읽었으면 **쓰지 않는다** — 덮어쓰면 이력이 사라진다
+        var next = window._dailyLedgerMerge(cur, doc); next.key = k;
+        var r = await window.nasAppFile.put(rel, next);
+        if (r && r.ok === false) throw new Error(r.message || '원장 쓰기 실패');
+        _ledger = { key: k, at: Date.now(), doc: next };
+    }
+    /** 내 원장(읽기만). 2분간 기억한다. 못 읽으면 null. */
+    window._dailyLedgerGet = async function (force) {
+        var k = myKey(); if (!k || !window.DAILY_LEDGER.enabled) return null;
+        if (!force && _ledger && _ledger.key === k && Date.now() - _ledger.at < window.DAILY_LEDGER.cacheMs) return _ledger.doc;
+        try {
+            var d = await window.nasAppFile.get(ledgerRel(k), { json: true });
+            _ledger = { key: k, at: Date.now(), doc: (d && d.tasks) ? d : { key: k, rev: 0, tasks: {} } };
+            return _ledger.doc;
+        } catch (e) { return null; }
+    };
+    /** 그 날 **이전**의 마지막 상태가 한 일이 아닌 업무(= 이어지는 업무). skip = 이미 그 날 노트에 있는 업무 열쇠. 막힘·결정 먼저, 오래된 것 먼저. */
+    window._dailyLedgerOpen = function (led, date, skip) {
+        var out = [], order = { '지연': 0, '대기': 1, '진행': 2 };
+        Object.keys((led && led.tasks) || {}).forEach(function (k) {
+            if (skip && skip[k]) return;
+            var e = led.tasks[k], hs = (e.hist || []).filter(function (h) { return h.d < date; });
+            if (!hs.length) return;
+            var l = hs[hs.length - 1]; if (l.st === '완료') return;
+            var from = hs.length - 1;                   // 이번 열린 구간의 시작 — 마지막 '한 일' 뒤부터
+            for (var i = hs.length - 1; i >= 0; i--) { if (hs[i].st === '완료') break; from = i; }
+            out.push({ key: k, e: e, st: l.st, memo: l.m || '', days: dayDiff(date, hs[from].d) + 1, ago: dayDiff(date, l.d), hist: hs.slice(from) });
+        });
+        out.sort(function (a, b) { return (order[a.st] - order[b.st]) || (b.ago - a.ago) || (b.days - a.days); });
+        return out;
+    };
+    var _openList = [], _openAll = false, _ledgerOpenNames = {};
+    function openRowHtml(o, i) {
+        var lab = window._ganttStatusLabel ? window._ganttStatusLabel(o.st) : o.st;
+        var chip = '<span style="' + (window._ganttStatusChipStyle ? window._ganttStatusChipStyle(o.st) : '') + ' flex-shrink:0;">' + esc(lab) + '</span>';
+        var opts = window.DAILY_LEDGER.states.slice().sort(function (a, b) { return ['진행', '지연', '대기', '완료'].indexOf(a) - ['진행', '지연', '대기', '완료'].indexOf(b); }).map(function (s) {
+            return '<option value="' + s + '"' + (s === o.st ? ' selected' : '') + '>' + esc(window._ganttStatusLabel ? window._ganttStatusLabel(s) : s) + '</option>';
+        }).join('');
+        var tip = o.hist.map(function (h) { return h.d.slice(5) + ' ' + (window._ganttStatusLabel ? window._ganttStatusLabel(h.st) : h.st) + (h.m ? ' — ' + h.m : ''); }).join('\n');
+        return '<div style="display:flex; align-items:center; gap:6px; padding:3px 0;' + (i ? ' border-top:1px solid var(--ui-cell-line, #e6ecf0);' : '') + '">' + chip +
+            '<b style="color:#2c5f8a; font-size:12px; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:36%;" title="' + esc(o.e.name) + '">' + esc(o.e.name) + '</b>' +
+            '<span style="font-size:10.5px; color:#888; flex-shrink:0;" title="' + esc(String(o.e.project || '').replace(/\.json$/i, '')) + '">' + esc(String(o.e.project || '').replace(/\.json$/i, '').slice(0, 18)) + '</span>' +
+            '<span style="font-size:10.5px; color:#b1432f; flex-shrink:0; cursor:help;" title="' + esc(tip) + '">' + esc(T(o.days + '일째 · 마지막 기록 ' + (o.ago <= 0 ? '오늘' : o.ago + '일 전'), 'Day ' + o.days + ' · last ' + o.ago + 'd ago')) + '</span>' +
+            '<span style="font-size:11px; color:#777; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + esc(o.memo) + '">' + esc(o.memo) + '</span>' +
+            '<select id="daily-open-st-' + i + '" title="' + esc(T('오늘 노트에 이 상태로 담습니다 — 한 일로 담으면 종료', 'Added with this status — Done closes the task')) + '" style="' + (window._ganttStatusChipStyle ? window._ganttStatusChipStyle(o.st) + ' height:20px; padding:0 3px;' : 'height:20px;') + ' font-size:11px; flex-shrink:0;" onchange="this.setAttribute(\'style\', window._ganttStatusChipStyle(this.value) + \' height:20px; padding:0 3px; font-size:11px; flex-shrink:0;\')">' + opts + '</select>' +
+            '<button onclick="window._dailyAddOpen(' + i + ')" title="' + esc(T('오늘 노트에 담기', 'Add to today\'s note')) + '" style="flex-shrink:0; height:20px; padding:0 8px; border:none; background:#e0f5f7; color:#00707d; border-radius:5px; font-size:11px; font-weight:bold; cursor:pointer;">+ ' + esc(T('담기', 'Add')) + '</button>' +
+            '</div>';
+    }
+    async function paintOpen() {
+        if (!document.getElementById('daily-open') || !_doc) return;
+        var led = await window._dailyLedgerGet();
+        var host = document.getElementById('daily-open'); if (!host || !_doc) return;   // 그 사이 닫혔을 수 있다
+        var skip = {}; _doc.items.forEach(function (it) { if (it) skip[tkeyOf(it)] = 1; });
+        _openList = led ? window._dailyLedgerOpen(led, _date, skip) : [];
+        _ledgerOpenNames = {}; _openList.forEach(function (o) { _ledgerOpenNames[o.e.name] = 1; });
+        if (!_openList.length) { host.innerHTML = ''; return; }
+        var max = window.DAILY_LEDGER.showMax, shown = _openAll ? _openList : _openList.slice(0, max);
+        host.innerHTML = '<div style="margin-bottom:8px; padding:6px 10px; border:1px dashed var(--ui-cell-line, #cfd8e3); border-radius:7px; background:#fafcff;">' +
+            '<div style="display:flex; align-items:center; gap:6px; margin-bottom:2px;"><span style="font-size:12px; font-weight:bold; color:#2c5f8a;">↪ ' + esc(T('이어지는 업무', 'Continuing tasks')) + ' ' + _openList.length + esc(T('건', '')) + '</span>' +
+              '<span style="font-size:10.5px; color:#999;">' + esc(T('끝나지 않은 업무 — 상태를 고르고 담으면 오늘 노트에 들어갑니다(한 일로 담으면 종료)', 'Not closed yet — pick a status and add (Done closes it)')) + '</span></div>' +
+            shown.map(openRowHtml).join('') +
+            (_openList.length > max ? '<div style="padding-top:3px;"><a onclick="window._dailyOpenToggle()" style="font-size:11px; cursor:pointer;">' + esc(_openAll ? T('접기', 'Show less') : T('나머지 ' + (_openList.length - max) + '건 더 보기', 'Show ' + (_openList.length - max) + ' more')) + '</a></div>' : '') +
+            '</div>';
+        try { paintCands(); } catch (e) { /* 이월 칩 갱신 실패가 이어지는 업무를 막지는 않는다 */ }
+    }
+    window._dailyOpenToggle = function () { _openAll = !_openAll; paintOpen(); };
+    window._dailyAddOpen = function (i) {
+        var o = _openList[i]; if (!o) return;
+        var sel = document.getElementById('daily-open-st-' + i), st = stOf(sel ? sel.value : o.st);
+        var it = { name: o.e.name, project: o.e.project || '', cat: o.e.cat || '', note: '', status: st, carriedOver: true };
+        if (o.memo && st !== '완료') { if (o.st === '지연') it.issue = o.memo; else it.next = o.memo; }   // 어제 적은 글을 이어서 — 고쳐 쓰면 된다
+        _doc.items.push(it);
+        saveDraftLocal(); render();
+    };
+    /** 쓰기 창 표의 현황 상자 — 이 업무의 상태를 바꾼다. 열린 프로젝트의 간트 행이면 간트 상태도 같이(되돌리기 Ctrl+Z). */
+    window._dailyItemStatus = function (i, v) {
+        var it = _doc.items[i]; if (!it) return;
+        it.status = stOf(v);
+        var pj = String(it.project || '').replace(/\.json$/i, '').trim();
+        var live = (pj && pj === projName()) ? liveRowOf(it) : null;
+        if (live && window._rr && window._rr.register && typeof window._rrStatus === 'function') {
+            window._rrStatus(window._rr.register([live.idx]), it.status);
+            toast(T('간트 상태도 \'' + (window._ganttStatusLabel ? window._ganttStatusLabel(it.status) : it.status) + '\' 로 바꿨습니다 (Ctrl+Z 로 되돌리기)', 'Gantt status changed too (Ctrl+Z to undo)'), 'info');
+        }
+        saveDraftLocal(); render();
+    };
+    function statusSelectHtml(i, cur) {
+        var st = stOf(cur);
+        var opts = ['진행', '지연', '대기', '완료'].map(function (s) {
+            return '<option value="' + s + '"' + (s === st ? ' selected' : '') + ' style="background:#fff; color:#333; font-weight:normal;">' + esc(window._ganttStatusLabel ? window._ganttStatusLabel(s) : s) + '</option>';
+        }).join('');
+        return '<select onclick="event.stopPropagation()" onchange="window._dailyItemStatus(' + i + ', this.value)" title="' + esc(T('이 업무의 상태 — 한 일로 바꾸면 종료(열린 프로젝트면 간트도 완료)', 'Task status — Done closes it (and the Gantt row if the project is open)')) +
+               '" style="' + (window._ganttStatusChipStyle ? window._ganttStatusChipStyle(st) + ' height:18px; padding:0 4px; text-align-last:center; appearance:none; -webkit-appearance:none;' : '') + ' max-width:70px; cursor:pointer;">' + opts + '</select>';
     }
 
     window._dailyAddCarryOver = function (i) {
@@ -1253,6 +1414,7 @@
                                   'Did not overwrite with empty content — to delete today\'s report, remove all items here and save.'));
             }
             await window.nasAppFile.del(rel);
+            try { await ledgerSync({ date: doc.date, items: [] }); } catch (e) { console.warn('[일일보고] 원장 갱신 실패:', e.message); }
             return { deleted: true, prev: cur };
         }
         doc.rev = (doc.rev || 0) + 1;
@@ -1261,6 +1423,8 @@
         doc.team = doc.team || me().team || '';
         var r = await window.nasAppFile.put(rel, doc);
         if (r && r.ok === false) throw new Error(r.message || 'NAS 쓰기 실패');
+        // 📒 원장 — 실패해도 노트 저장은 이미 끝났다(원장은 노트에서 다시 만들 수 있는 파생 데이터)
+        try { await ledgerSync(doc); } catch (e) { console.warn('[일일보고] 원장 갱신 실패:', e.message); if (window._issueLog) { try { window._issueLog({ domain: 'daily-report', kind: 'ledger_failed', result: { errorRaw: e.message } }); } catch (e2) { /* 무시 */ } } }
         try { localStorage.removeItem(window.DAILY_POLICY.draftKey); } catch (e) { /* 용량 문제는 무시 */ }
         return doc;
     };
@@ -1749,7 +1913,7 @@
                 { id: 'stat', label: T('현황', 'Status'), w: DTW.stat, nowrap: true, align: 'center',
                   sort: function (r) { return window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status; },
                   opt: function (r) { return r.status ? (window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status) : ''; },
-                  html: function (r) { return (r.status && window._ganttStatusChipHtml) ? window._ganttStatusChipHtml(r.status) : '<span style="color:#ccc;">-</span>'; } },
+                  html: function (r) { return statusSelectHtml(r.i, r.status || r.it.status); } },
             ]
         };
         // 📐 [2026-12-14 사용자 "한줄보기 정렬"] 제목 `오늘 한 일` 과 거르기 상자를 한 줄에
@@ -1844,6 +2008,7 @@
     '<div style="' + (_doc.items.length ? '' : 'border:1px solid #e8e8e8; border-radius:7px; ') + 'margin-bottom:6px; ' + (_doc.items.length
         ? 'max-height:420px; overflow-y:auto;'
         : 'height:' + DAILY_ROW_H + 'px; box-sizing:border-box; padding:0 10px; display:flex; align-items:center;') + '">' + chk + '</div>' +
+    '<div id="daily-open"></div>' +
     // 🪐 [2026-11-17 사용자 요청] "JIRA 연동"의 일일보고 쪼각 — 연결된 JIRA 프로젝트가
     //    있으면 **참고용으로만** 보여준다(items[]에는 안 쓴다). 과거 "자동 적립이 No./851/
     //    고객을 담았다" 사고(2026-11-05)가 "행 인덱스/엉뚱한 값을 업무명으로 자동 저장"
@@ -1908,6 +2073,7 @@
 
         paintThumbs();
         paintCandBar();   // 🗜 후보 표 위 줄(한 줄의 오른쪽 부분)
+        paintOpen();      // ↪ 이어지는 업무(원장) — 읽는 동안 모달은 기다리지 않는다
         if (window._makeDraggable) window._makeDraggable('daily-box', 'daily-drag');
         if (window._bindClickToFront) window._bindClickToFront('daily-modal');
         if (window.bringModalToFront) window.bringModalToFront('daily-modal');
@@ -2011,11 +2177,19 @@
         var el = document.getElementById('daily-manual');
         var v = el ? el.value.trim() : '';
         if (!v) return;
-        _doc.items.push({ name: v, project: projName(), cat: '', note: '', manual: true });
+        _doc.items.push({ name: v, project: projName(), cat: '', note: '', manual: true, status: '진행' });
         if (el) el.value = '';
         saveDraftLocal(); render();
     };
     window._dailySave = async function () {
+        // 열린 프로젝트의 간트 행은 **지금 간트 상태**가 진실 — 저장 때 노트 항목 상태에 맞춘다(원장에 같은 값이 남게)
+        try {
+            var openN = projName();
+            (_doc.items || []).forEach(function (it) {
+                var pj = String((it && it.project) || '').replace(/\.json$/i, '').trim(), lv = (it && pj && pj === openN) ? liveRowOf(it) : null;
+                if (lv && lv.status) it.status = stOf(lv.status);
+            });
+        } catch (e) { /* 맞추기 실패가 저장을 막지는 않는다 */ }
         var btn = document.getElementById('daily-save-btn');
         if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
         try {

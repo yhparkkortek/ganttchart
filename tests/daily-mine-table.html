@@ -46,7 +46,7 @@ f.onload = async function () {
     chk(!!tbl.querySelector('th .rp-bar-head') && tbl.querySelectorAll('td.rp-cell .rp-bar').length === 2, '첫 칸 붉은 바(줄마다) + 머리글 전체 바');
     var trs = [].slice.call(tbl.querySelectorAll('tbody tr'));
     chk(trs.length === 2 && trs[0].getAttribute('data-daily-item') === '0' && trs[1].getAttribute('data-daily-item') === '1', '줄마다 data-daily-item(사진 끌어놓기가 업무를 찾는 열쇠)');
-    chk(/핵심내용 가/.test(trs[0].textContent) && /11\/27~11\/29/.test(trs[0].textContent) && !!trs[0].querySelector('.gantt-status-chip'), '내용(핵심내용)·기간·현황 칩이 보인다');
+    chk(/핵심내용 가/.test(trs[0].textContent) && /11\/27~11\/29/.test(trs[0].textContent) && !!trs[0].querySelector('select[onchange*="_dailyItemStatus"]'), '내용(핵심내용)·기간·현황 상자가 보인다(2026-12-18 현황은 고르는 상자)');
     chk(!!trs[0].querySelector('span[onclick*="_dailyShowMailRaw(0)"]'), '메일에서 온 업무엔 📧 원문 보기');
     chk(!!trs[0].querySelector('select') && trs[0].querySelectorAll('input').length === 3, '구분 고르기 + 세 칸 입력이 표 안에 있다(쓰기 창)');
     chk(!!trs[0].querySelector('button[onclick*="_dailyPickFiles"]'), '첨부(파일 고르기)는 내용 칸 안에');
