@@ -29,6 +29,8 @@
         '#qa-wait-note .qa-wait-dots span{display:inline-block;width:5px;height:5px;margin:0 1px;border-radius:50%;background:var(--ui-accent,#00707d);animation:qaWaitDot 1.2s infinite ease-in-out}',
         '#qa-wait-note .qa-wait-dots span:nth-child(2){animation-delay:.2s}#qa-wait-note .qa-wait-dots span:nth-child(3){animation-delay:.4s}',
         '@keyframes qaWaitDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}',
+        '#gantt-qa-send-btn.qa-waiting{cursor:progress;animation:qaWaitBtn 1.1s infinite ease-in-out}#gantt-qa-send-btn.qa-waiting::after{content:"⏳";display:block;font-size:11px;font-weight:normal}',
+        '@keyframes qaWaitBtn{0%,100%{opacity:1}50%{opacity:.6}}',
         'tr.qa-pick-row{cursor:pointer}tr.qa-pick-row:hover td{background:var(--modal-hdr-bg,#e0f5f7)!important}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(css);
@@ -44,7 +46,8 @@
         box.parentNode.insertBefore(n, box.nextSibling);   // 대화 영역 밖 — 대화가 다시 그려져도 안 지워진다
         return n;
     }
-    function stop() { if (!wait) return; clearInterval(wait.timer); wait = null; var n = document.getElementById('qa-wait-note'); if (n) n.style.display = 'none'; }
+    function btnWait(on) { var b = document.getElementById('gantt-qa-send-btn'); if (!b) return; if (on && !btnBusy()) { b.classList.add('qa-waiting'); b.title = '답을 찾는 중입니다'; } else { b.classList.remove('qa-waiting'); if (b.title === '답을 찾는 중입니다') b.title = ''; } }
+    function stop() { if (!wait) return; clearInterval(wait.timer); wait = null; btnWait(false); var n = document.getElementById('qa-wait-note'); if (n) n.style.display = 'none'; }
     function answered() {
         var H = hist(); for (var i = wait.len; i < H.length; i++) { var m = H[i]; if (m && m.role !== 'user' && !m.pending && !/텔레그램에서 온 질문/.test(String(m.text || ''))) return true; } return false;
     }
@@ -55,6 +58,7 @@
         if (el > 1500 && hist().length === wait.len && !btnBusy() && !wait.seen) return stop();   // 보낸 게 없었다(빈 입력 등)
         if (hist().length > wait.len || btnBusy()) wait.seen = true;
         var n = note(); if (!n) return;
+        btnWait(el >= SHOW_AFTER_MS && !btnBusy());   // 앱 자료로 바로 답하는 길은 본래 '⏳ 취소' 로 안 바뀐다 — 그동안 버튼도 기다리는 모양으로
         if (el < SHOW_AFTER_MS || pendingShown()) { n.style.display = 'none'; return; }   // 본래 '⏳ …중' 말풍선이 있으면 겹쳐 띄우지 않는다
         var S = window.QA_WAIT_STEPS, t = S[0][1]; for (var i = 0; i < S.length; i++) if (el / 1000 >= S[i][0]) t = S[i][1];
         n.querySelector('.qa-wait-t').textContent = t + ' · ' + Math.floor(el / 1000) + '초';
@@ -102,5 +106,5 @@
         if (window.getSelection && String(window.getSelection()).length > 2) return;   // 글을 고르는 중이면 보내지 않는다
         inp.value = r.no; b.click();
         if (window._uiBlink) try { window._uiBlink(function () { return r.tr; }); } catch (x) { }
-    });
+    }, true);   // 대화 영역 안의 다른 클릭 처리가 전파를 막아서 capture 로 받는다(일반 단계에선 안 왔다)
 })();
