@@ -636,11 +636,11 @@ nas[win.DAILY_PATHS.roster] = JSON.stringify({ members: [
 
     // ══ 칸 이름 · 프로젝트 · 업무 구분 (2026-11-05 요청) ═══════════════════
     console.log('\n■ 칸 이름은 데이터 한 곳 — 표 머리글·엑셀이 여기서 읽는다');
-    ok('해야 할 일 / 막힌 일 로 바뀌었다',
-        win.DAILY_FIELDS.map((f) => f.ko).join(',') === '오늘 한 일,해야 할 일,막힌 일',
+    ok('한일 / 할일 / 막힌 일 로 바뀌었다',
+        win.DAILY_FIELDS.map((f) => f.ko).join(',') === '한일,할일,막힌 일',
         win.DAILY_FIELDS.map((f) => f.ko).join(','));
     ok('영문도 같이 바뀌었다',
-        win.DAILY_FIELDS.map((f) => f.en).join(',') === 'Done today,To do,Blockers',
+        win.DAILY_FIELDS.map((f) => f.en).join(',') === 'Done,To do,Blockers',
         win.DAILY_FIELDS.map((f) => f.en).join(','));
 
     console.log('\n■ 업무 구분(HW·FW·ME…)은 간트에서 따라온다');

@@ -58,7 +58,7 @@ f.onload = async function () {
     var trow = vb.querySelector('#daily-view-tbl tbody tr');
     var heads = [].slice.call(vb.querySelectorAll('#daily-view-tbl th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
     chk(heads.filter(Boolean).join('|') === '구분|프로젝트|업무|내용|기간|현황', '열은 쓰기 창 표와 같다(첨부는 내용 칸 안 사진 카드) — ' + heads.join('|'));
-    chk(['한 일', '해야 할 일', '막힌 일'].every(function (l) { return trow.textContent.indexOf(l) !== -1 || vb.querySelector('#daily-view-tbl').textContent.indexOf(l) !== -1; }), '쓰기 창처럼 한 일·해야 할 일·막힌 일 이름표 줄');
+    chk(['한일', '할일', '막힌 일'].every(function (l) { return trow.textContent.indexOf(l) !== -1 || vb.querySelector('#daily-view-tbl').textContent.indexOf(l) !== -1; }), '쓰기 창처럼 한일·할일·막힌 일 이름표 줄');
     chk(!!vb.querySelector('#daily-view-tbl [data-vth]') && !vb.querySelector('#daily-view-tbl button[onclick*="dailyDropFile"], #daily-view-tbl button[onclick*="_dailyPickFiles"], #daily-view-tbl button[onclick*="_dailyDropItem"]'), '첨부는 사진 카드(썸네일 자리) — 지우기·고르기·빼기 버튼은 없다');
     chk(/11\/27~11\/28/.test(trow.textContent), '기간이 후보 표처럼 M/D~M/D — ' + trow.textContent.slice(0, 120));
     var chipEl = trow.querySelector('.gantt-status-chip');

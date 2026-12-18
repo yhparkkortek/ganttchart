@@ -44,8 +44,9 @@
         // `itemKey` = **업무 하나**에서 쓰는 칸 이름(2026-11-05: 보고는 업무별로 쪼갰다).
         //  ⚠️ `done` 만 이름이 다르다 — 항목에 이미 `note` 로 들어가 있던 칸이라
         //     이름을 바꾸면 **옛 보고의 글이 통째로 안 보인다.**
-        { key: 'done',  itemKey: 'note',  ko: '오늘 한 일',   en: 'Done today',  src: 'auto',  rows: 3 },
-        { key: 'next',  itemKey: 'next',  ko: '해야 할 일',   en: 'To do',       src: 'human', rows: 2 },
+        // 🔤 [2026-12-18 사용자 요청 "오늘 한 일 = 한일, 해야 할 일 = 할일 — 가려지지 않게"] 칸 이름을 짧게(쓰기 창 라벨 칸이 좁아 5글자가 잘렸다). 저장 열쇠(`itemKey`)는 그대로.
+        { key: 'done',  itemKey: 'note',  ko: '한일',   en: 'Done',  src: 'auto',  rows: 3 },
+        { key: 'next',  itemKey: 'next',  ko: '할일',   en: 'To do',       src: 'human', rows: 2 },
         { key: 'issue', itemKey: 'issue', ko: '막힌 일',      en: 'Blockers',    src: 'human', rows: 2 }
     ];
 
