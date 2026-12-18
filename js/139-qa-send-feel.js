@@ -108,3 +108,51 @@
         if (window._uiBlink) try { window._uiBlink(function () { return r.tr; }); } catch (x) { }
     }, true);   // 대화 영역 안의 다른 클릭 처리가 전파를 막아서 capture 로 받는다(일반 단계에선 안 왔다)
 })();
+
+// ============================================================
+// 🌐 [2026-12-18 사용자 요청] 답 속 영문 문장 번역 — "영문인 경우 한글 동시 표시 또는 필요한 경우 번역을 볼 수 있게"
+//   영문 문장(인용)이 든 답에 [🌐 영문 번역] 단추 → 누를 때만 AI 1회(그 답의 영문 문장만), 번역은 원문 바로 뒤에 한글로.
+//   번역은 이 PC 에 기억(gantt_qa_tr_v1) — 다시 그려져도 AI 를 다시 부르지 않는다. 다시 누르면 숨김.
+// ============================================================
+(function () {
+    'use strict';
+    if (window._qaTrOn) return; window._qaTrOn = true;
+    var KEY = 'gantt_qa_tr_v1', MAXN = 600, cache = {}, shown = {};
+    try { cache = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { cache = {}; }
+    function save() { try { var k = Object.keys(cache); if (k.length > MAXN) k.slice(0, k.length - MAXN).forEach(function (x) { delete cache[x]; }); localStorage.setItem(KEY, JSON.stringify(cache)); } catch (e) { } }
+    var css = document.createElement('style');
+    css.textContent = '.qa-tr-btn{display:inline-block;margin:6px 0 0;padding:2px 9px;border:1px solid var(--ui-cell-line,#cfd8e3);border-radius:11px;background:#fff;color:var(--ui-accent,#00707d);font-size:11.5px;cursor:pointer;user-select:none}.qa-tr-btn:hover{background:var(--modal-hdr-bg,#e0f5f7)}.qa-tr-ko{display:block;margin:2px 0 4px;padding-left:8px;border-left:2px solid var(--ui-accent,#00707d);color:#2b5f8a;font-size:12px}';
+    (document.head || document.documentElement).appendChild(css);
+    // 영문 문장 — 따옴표 안이거나 줄 전체가 영어인 것(라틴 글자가 대부분, 낱말 5개 이상)
+    function isEn(s) { var t = String(s).trim(), L = (t.match(/[A-Za-z]/g) || []).length, H = (t.match(/[가-힣]/g) || []).length; return t.length >= 25 && L > t.length * 0.5 && H < 3 && t.split(/\s+/).length >= 5; }
+    function segs(root) {
+        var out = [], seen = {}, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n;
+        while ((n = w.nextNode())) { if (n.parentNode && n.parentNode.closest && n.parentNode.closest('.qa-tr-ko,.qa-tr-btn,button,textarea,input')) continue; var tx = n.nodeValue || '', m, re = /"([^"]{25,500})"/g, hit = false;
+            while ((m = re.exec(tx))) if (isEn(m[1])) { hit = true; if (!seen[m[1]]) { seen[m[1]] = 1; out.push({ n: n, s: m[1] }); } }
+            if (!hit && isEn(tx) && !seen[tx.trim()]) { seen[tx.trim()] = 1; out.push({ n: n, s: tx.trim() }); } }
+        return out;
+    }
+    function bubbleOf(wrap) { var best = null, bl = 0; [].forEach.call(wrap.children, function (c) { var l = (c.textContent || '').length; if (l > bl) { bl = l; best = c; } }); return best; }
+    function paint(b, S) { S.forEach(function (x) { var ko = cache[x.s]; if (!ko || !x.n.parentNode) return; var host = x.n.parentNode, nx = host.nextSibling; if (nx && nx.classList && nx.classList.contains('qa-tr-ko') && nx.getAttribute('data-s') === x.s.slice(0, 60)) return; var d = document.createElement('span'); d.className = 'qa-tr-ko'; d.setAttribute('data-s', x.s.slice(0, 60)); d.textContent = '🌐 ' + ko; if (/^(TD|TH)$/.test(host.tagName)) host.appendChild(d); else host.parentNode.insertBefore(d, host.nextSibling); }); }
+    function unpaint(b) { [].forEach.call(b.querySelectorAll('.qa-tr-ko'), function (d) { d.remove(); }); }
+    async function translate(S) {
+        var need = S.map(function (x) { return x.s; }).filter(function (s, i, a) { return !cache[s] && a.indexOf(s) === i; }); if (!need.length) return true;
+        var key = window.getActiveAiKey ? window.getActiveAiKey() : null; if (!key || !window.callAiBackend) { if (window.showToast) window.showToast('AI 키가 없어 번역할 수 없습니다 — 설정에서 AI 키를 넣어 주세요.', 'warning'); return false; }
+        var prompt = '다음 영어 문장들을 자연스러운 한국어로 번역하세요. 제품·부품 이름, 숫자, 단위, 코드는 그대로 두세요. 설명 없이 JSON 배열 하나로만 답하세요: [{"i":0,"ko":"번역"}, ...]\n\n' + need.map(function (s, i) { return i + ': ' + s; }).join('\n');
+        try { var r = await window.callAiBackend(key, prompt, {}); if (!r || !r.ok) throw (r && r.error) || new Error('번역 실패'); var tx = window._extractGanttQaAiText ? window._extractGanttQaAiText(r) : String(r.text || ''), m = String(tx).replace(/```json|```/gi, '').match(/\[[\s\S]*\]/); if (!m) throw new Error('번역 응답을 읽지 못했습니다');
+            JSON.parse(m[0]).forEach(function (o) { if (o && need[o.i] != null && o.ko) cache[need[o.i]] = String(o.ko).trim(); }); save(); return true;
+        } catch (e) { if (window.showToast) window.showToast('번역하지 못했습니다 — ' + (e.message || e), 'warning'); if (window._issueLog) try { window._issueLog('qa-translate-fail', { msg: String(e.message || e) }); } catch (x) { } return false; }
+    }
+    function scan() {
+        var box = document.getElementById('gantt-qa-messages'); if (!box) return;
+        [].forEach.call(box.children, function (wrap) { var b = bubbleOf(wrap); if (!b) return; var S = segs(b); if (!S.length) return; var id = S.map(function (x) { return x.s.slice(0, 30); }).join('|');
+            if (shown[id]) paint(b, S);
+            if (b.querySelector('.qa-tr-btn')) return; var btn = document.createElement('span'); btn.className = 'qa-tr-btn'; btn.textContent = shown[id] ? '🌐 번역 숨기기' : '🌐 영문 번역 (' + S.length + ')'; btn.title = '이 답의 영문 문장을 한국어로 — 처음 한 번만 AI 를 부르고 그 뒤로는 기억해 둔 번역을 씁니다';
+            btn.onclick = async function (e) { e.stopPropagation(); if (shown[id]) { shown[id] = false; unpaint(b); btn.textContent = '🌐 영문 번역 (' + S.length + ')'; return; } btn.textContent = '🌐 번역하는 중…'; var ok = await translate(segs(b)); if (!ok) { btn.textContent = '🌐 영문 번역 (' + S.length + ')'; return; } shown[id] = true; paint(b, segs(b)); btn.textContent = '🌐 번역 숨기기'; };
+            b.appendChild(btn); });
+    }
+    var tmr = 0; function later() { clearTimeout(tmr); tmr = setTimeout(scan, 250); }
+    var mo = new MutationObserver(function (L) { if (L.some(function (r) { return !(r.target.closest && r.target.closest('.qa-tr-ko,.qa-tr-btn')) && [].some.call(r.addedNodes, function (n) { return !(n.classList && (n.classList.contains('qa-tr-ko') || n.classList.contains('qa-tr-btn'))); }); })) later(); });
+    (function hook() { var box = document.getElementById('gantt-qa-messages'); if (box && !box._qaTrObs) { box._qaTrObs = 1; mo.observe(box, { childList: true, subtree: true }); later(); } setTimeout(hook, 2000); })();
+    window._qaTrScan = scan;
+})();
