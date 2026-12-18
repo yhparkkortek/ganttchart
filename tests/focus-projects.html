@@ -10,11 +10,11 @@ function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l);
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 // 앱 껍데기는 tests/focus-projects-shell.html (document.write 로 만든 about:blank iframe 은 부모의 sessionStorage 를
 // 같이 안 써서 '새로고침' 을 흉내 내지 못했다 — 진짜 주소로 띄운다)
-function frame(user) {
+function frame(user, extra) {
   return new Promise(function (res) {
     var f = document.createElement('iframe'); f.style.cssText = 'width:600px;height:400px';
     f.onload = function () { res(f); };
-    f.src = 'focus-projects-shell.html?user=' + encodeURIComponent(user || 'me');
+    f.src = 'focus-projects-shell.html?user=' + encodeURIComponent(user || 'me') + (extra || '');
     document.body.appendChild(f);
   });
 }
@@ -92,6 +92,45 @@ function newSession() { sessionStorage.removeItem('gantt_focus_session_v1'); }
     chk(opens(W7) === '', '⑦ 끄기 스위치면 자동 열기 안 함');
     f7.remove();
     localStorage.removeItem('gantt_focus_autoopen_off');
+
+    // ── NAS 사본 ─────────────────────────────────────────
+    var REL = 'App_Config/FocusProjects/me.json';
+    function nasSet(o) { var m = {}; if (o) m[REL] = JSON.stringify(o); localStorage.setItem('fake_nas', JSON.stringify(m)); }
+    function nasGet() { var v = JSON.parse(localStorage.getItem('fake_nas') || '{}')[REL]; return v ? JSON.parse(v) : null; }
+    function clearLocal() { localStorage.removeItem('gantt_focus_projects_v1'); localStorage.removeItem('gantt_focus_projects_at_v1'); localStorage.removeItem('gantt_resume_v1'); }
+    // ⑧ 새 PC — 이 PC 엔 없고 NAS 에 있음 → NAS 것을 받아 엶
+    clearLocal(); nasSet({ account: 'me', list: [{ id: 'F9', name: 'f9.json' }], savedAt: 1000 }); newSession();
+    var f8 = await frame('me', '&nas=1'), W8 = f8.contentWindow;
+    await sleep(1500);
+    chk(opens(W8) === 'open:F9', '⑧ 새 PC — NAS 의 중점을 받아 엶 — ' + W8._log.join(','));
+    chk(W8._focusHas({ id: 'F9' }), '⑧ 이 PC 사본에도 들어옴');
+    // ⑨ 체크를 바꾸면 NAS 에 올라감
+    W8._focusSet({ id: 'F10', name: 'f10.json' }, true);
+    await sleep(1600);
+    var n9 = nasGet();
+    chk(n9 && n9.list.length === 2 && n9.savedAt > 1000, '⑨ 체크 바꾸면 NAS 에 올라감 — ' + JSON.stringify(n9 && n9.list.map(function (x) { return x.id; })));
+    f8.remove();
+    localStorage.removeItem('gantt_resume_v1');
+    // ⑩ 이 PC 가 더 최근(올리지 못하고 꺼졌음) → 켤 때 NAS 로 올림
+    setFocus({ me: [{ id: 'F1', name: 'f1.json' }] }); localStorage.setItem('gantt_focus_projects_at_v1', JSON.stringify({ me: 5000 }));
+    nasSet({ account: 'me', list: [{ id: 'OLD', name: 'old.json' }], savedAt: 2000 }); newSession();
+    var f10 = await frame('me', '&nas=1'), W10 = f10.contentWindow;
+    await sleep(1500);
+    chk(opens(W10) === 'open:F1' && nasGet().list[0].id === 'F1', '⑩ 이 PC 가 최근이면 NAS 로 올리고 이 PC 것을 엶 — ' + W10._log.join(','));
+    f10.remove(); localStorage.removeItem('gantt_resume_v1');
+    // ⑪ NAS 를 못 읽으면 이 PC 사본으로, NAS 는 안 덮음
+    nasSet({ account: 'me', list: [{ id: 'KEEP', name: 'k.json' }], savedAt: 9000 }); newSession();
+    var f11 = await frame('me', '&nas=1&nasfail=1'), W11 = f11.contentWindow;
+    await sleep(1500);
+    chk(opens(W11) === 'open:F1' && W11._log.join(',').indexOf('nasput') < 0 && nasGet().list[0].id === 'KEEP', '⑪ NAS 읽기 실패 — 이 PC 것으로 열고 NAS 는 그대로 — ' + W11._log.join(','));
+    f11.remove(); localStorage.removeItem('gantt_resume_v1');
+    // ⑫ NAS 모드, 어디에도 중점 없음 → 목록 창
+    clearLocal(); nasSet(null); newSession();
+    var f12 = await frame('me', '&nas=1'), W12 = f12.contentWindow;
+    await sleep(1500);
+    chk(opens(W12) === '' && W12._log.indexOf('list') >= 0 && W12._log.join(',').indexOf('nasput') < 0, '⑫ 중점이 어디에도 없으면 목록 창(빈 것을 NAS 에 쓰지 않음) — ' + W12._log.join(','));
+    f12.remove();
+    localStorage.removeItem('fake_nas'); localStorage.removeItem('gantt_focus_projects_at_v1');
   } catch (e) { chk(false, '예외: ' + (e && e.stack || e)); }
   localStorage.removeItem('gantt_focus_projects_v1'); localStorage.removeItem('gantt_resume_v1');
   out.unshift(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' PASS'));

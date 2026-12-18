@@ -13,6 +13,16 @@ window.switchToSheetWithSave = async function (k) { window._log.push('switch:' +
 window.loadFromGoogleDrive = function () { window._log.push('list'); };
 window.gapi = { client: { drive: { files: {} } } };
 var __user = new URLSearchParams(location.search).get('user') || 'me';
+// ?nas=1 → 저장소 NAS 모드 + 가짜 NAS 파일(부모와 같이 쓰는 localStorage 'fake_nas' 에 둔다). ?nasfail=1 → 읽기 실패
+if (/[?&]nas=1/.test(location.search)) {
+  window._storageMode = function () { return 'nas'; };
+  var nasFail = /[?&]nasfail=1/.test(location.search);
+  function fs() { try { return JSON.parse(localStorage.getItem('fake_nas') || '{}'); } catch (e) { return {}; } }
+  window.nasAppFile = {
+    get: async function (rel) { if (nasFail) throw new Error('HTTP 503'); var v = fs()[rel]; return v == null ? null : JSON.parse(v); },
+    put: async function (rel, body) { var m = fs(); m[rel] = typeof body === 'string' ? body : JSON.stringify(body); localStorage.setItem('fake_nas', JSON.stringify(m)); window._log.push('nasput:' + rel); return { ok: true }; }
+  };
+}
 setTimeout(function () { window._appUserKey = __user; window.isDriveConnected = true; }, 300);
 </script>
 <script src="../js/106-session-resume.js"></script>

@@ -8,7 +8,10 @@
 //       - 이어서 시작(js/106)이 있으면 그게 끝난 뒤, 아직 안 열린 중점 프로젝트만 더 열고 보던 시트로 돌아간다.
 //       - 이어서 시작할 기록이 없으면 '프로젝트 불러오기' 창 대신 중점 프로젝트를 연다.
 //    그 뒤 사람이 여는 것은 예전과 똑같다(이 파일은 열기 경로를 바꾸지 않는다 — executeLoadFile 그대로).
-//    저장: localStorage `gantt_focus_projects_v1` = { <계정>: [{id, name, at}] }  (팀 공용 아님)
+//    저장: localStorage `gantt_focus_projects_v1` = { <계정>: [{id, name, at}] }  (이 PC 사본)
+//          + NAS `App_Config/FocusProjects/<계정>.json` = { list, savedAt }  (2026-12-18 사용자 요청 — 다른 PC 에서도 같게)
+//          고친 시각(`gantt_focus_projects_at_v1` = {계정: ms})이 늦은 쪽이 이긴다 — 쓰는 사람은 한 명(본인)이라 합치지 않는다.
+//          NAS 를 못 읽으면 이 PC 사본으로 그대로 돈다(못 읽었는데 빈 목록으로 덮어쓰지 않는다).
 //    끄기(시작 때 자동 열기만): localStorage.gantt_focus_autoopen_off = '1'
 (function () {
     'use strict';
@@ -23,6 +26,42 @@
     function readAll() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } }
     function writeAll(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
     function listOf(acct) { var o = readAll(); var l = o[acct == null ? who() : acct]; return Array.isArray(l) ? l : []; }
+    var AKEY = 'gantt_focus_projects_at_v1';
+    function atOf(acct) { try { return +((JSON.parse(localStorage.getItem(AKEY) || '{}') || {})[acct] || 0); } catch (e) { return 0; } }
+    function setAt(acct, t) { try { var m = JSON.parse(localStorage.getItem(AKEY) || '{}') || {}; m[acct] = t; localStorage.setItem(AKEY, JSON.stringify(m)); } catch (e) {} }
+
+    // ── NAS 사본 ─────────────────────────────────────────────
+    function nasOk() { return !!(window.nasAppFile && window._storageMode && window._storageMode() === 'nas' && who()); }
+    function relOf(acct) { return 'App_Config/FocusProjects/' + String(acct).replace(/[^A-Za-z0-9._-]/g, '_') + '.json'; }
+    var _putTimer = null;
+    function pushSoon() {
+        if (!nasOk()) return;
+        clearTimeout(_putTimer);
+        var a = who();
+        _putTimer = setTimeout(function () {
+            window.nasAppFile.put(relOf(a), { account: a, list: listOf(a), savedAt: atOf(a) })
+                .catch(function (e) { console.warn('[중점 관리] NAS 저장 실패 — 이 PC 에는 남아 있다', e); });
+        }, 1200);
+    }
+    /** NAS 와 맞춘다 — 늦게 고친 쪽이 이긴다. 결과: 'nas'(NAS 것을 받음)·'pushed'·'same'·'skip'·'fail' */
+    window._focusSync = async function () {
+        if (!nasOk()) return 'skip';
+        var a = who(), d;
+        try { d = await window.nasAppFile.get(relOf(a), { json: true }); }
+        catch (e) { console.warn('[중점 관리] NAS 읽기 실패 — 이 PC 사본으로', e); return 'fail'; }
+        var localAt = atOf(a);
+        var nasAt = d ? +(d.savedAt || 0) : 0;
+        if (d && Array.isArray(d.list) && nasAt > localAt) {
+            var o = readAll(); o[a] = d.list; writeAll(o); setAt(a, nasAt);
+            return 'nas';
+        }
+        if (localAt > nasAt || (!d && listOf(a).length)) {
+            if (!localAt) setAt(a, Date.now());
+            try { await window.nasAppFile.put(relOf(a), { account: a, list: listOf(a), savedAt: atOf(a) }); return 'pushed'; }
+            catch (e) { console.warn('[중점 관리] NAS 저장 실패', e); return 'fail'; }
+        }
+        return 'same';
+    };
 
     window._focusList = function () { return listOf().slice(); };
     window._focusHas = function (file) {
@@ -35,6 +74,8 @@
         var l = (o[a] || []).filter(function (x) { return x.id !== file.id && !(x.name && x.name === file.name); });
         if (on) l.push({ id: file.id, name: file.name || '', at: Date.now() });
         o[a] = l; writeAll(o);
+        setAt(a, Date.now());
+        pushSoon();
     };
 
     /** 체크 칸 html 대신 요소를 만든다(파일 줄 맨 앞) — js/04c _makeFileRow 가 부른다 */
@@ -106,17 +147,21 @@
     var qabot = /[?&]qabot=1/.test(location.search);
     if (!first || off || qabot) return;
     var any = readAll();
-    if (!Object.keys(any).some(function (k) { return Array.isArray(any[k]) && any[k].length; })) return;
+    var anyLocal = Object.keys(any).some(function (k) { return Array.isArray(any[k]) && any[k].length; });
+    // NAS 모드면 이 PC 에 기록이 없어도 NAS 에 있을 수 있다(새 PC) — 계정을 알 때까지 목록 창을 미룬다
+    var nasMode = !!(window._storageMode && window._storageMode() === 'nas');
+    if (!anyLocal && !nasMode) return;
     var resumed = !!window._sessionResumePending;   // js/106 은 이 파일보다 먼저 로드된다
     window._projectListAutoOpened = true;           // 목록 자동 창 대신 중점 프로젝트를 연다
 
     async function run() {
+        try { await window._focusSync(); } catch (e) {}
         var mine = listOf();
         var openIds = {};
         (window._sheets || []).forEach(function (s) { if (s && s.fileId) openIds[s.fileId] = 1; });
         var todo = mine.filter(function (x) { return x.id && !openIds[x.id]; }).slice(0, POLICY.maxAutoOpen);
         if (!mine.length) {
-            if (!window.currentDriveFileId && typeof window.loadFromGoogleDrive === 'function') { try { window.loadFromGoogleDrive(); } catch (e) {} }
+            if (!resumed && !window.currentDriveFileId && typeof window.loadFromGoogleDrive === 'function') { try { window.loadFromGoogleDrive(); } catch (e) {} }
             return;
         }
         if (!todo.length) return;

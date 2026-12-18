@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>중점 관리 — 진짜 프로젝트 불러오기 창</title></head><body style="margin:0">
-<!-- ⭐ [2026-12-18] 진짜 앱(kortek_pm.html)의 진짜 showDriveFileModal 에 합성 파일 목록을 넣어
+<!-- ⭐ [2026-12-18] (nasAppFile 도 가짜 — 체크가 진짜 NAS 에 쓰지 않게) 진짜 앱(kortek_pm.html)의 진짜 showDriveFileModal 에 합성 파일 목록을 넣어
      체크 칸·PM 이름 클릭 묻기를 본다. 가짜는 executeLoadFile(여는 경계) 하나 — 저장소에는 아무 요청도 안 간다.
      ⚠️ 새 프로필(user-data-dir)로 돌릴 것 — 실제 로그인·프로젝트가 있는 브라우저에서 돌리지 않는다.
      ?shot=1 이면 창을 띄운 채로 둔다(스크린샷용). -->
@@ -18,6 +18,7 @@ document.getElementById('app').onload = async function () {
     if (W.localStorage.getItem('gantt_focus_projects_v1')) throw new Error('이 브라우저에 중점 관리 기록이 있다 — 새 프로필로 돌릴 것');
     ['app-user-gate', 'storage-nas-offline-banner'].forEach(function (id) { var e = D.getElementById(id); if (e) e.remove(); });
     W._appUserKey = 'tester';
+    var nasPuts = []; W.nasAppFile = { get: async function () { return null; }, put: async function (rel) { nasPuts.push(rel); return { ok: true }; } };   // 진짜 NAS 에 쓰지 않는다
     var opened = [];
     W.executeLoadFile = async function (id) { opened.push(id); };
     function f(id, name, pm) { return { id: id, name: name, modifiedTime: '2026-12-18T01:00:00Z', appProperties: { pm: pm, team: '개발3팀' } }; }
@@ -37,6 +38,8 @@ document.getElementById('app').onload = async function () {
     rowsOf('a3').querySelector('.focus-proj-cb').click();
     chk(opened.length === 0, '체크 칸을 눌러도 프로젝트는 안 열림');
     chk(/중점 2/.test(hdrs[0].parentNode.textContent), 'PM 줄에 중점 개수 — ' + hdrs[0].parentNode.textContent.trim());
+    await sleep(1500);
+    chk(nasPuts.length === 1 && /FocusProjects\/tester\.json$/.test(nasPuts[0]), 'NAS 사본 저장(가짜) — ' + nasPuts.join(','));
     var st = JSON.parse(W.localStorage.getItem('gantt_focus_projects_v1'));
     chk(st.tester && st.tester.length === 2, '내 계정으로 저장');
     if (shot) { ['app-user-gate', 'storage-nas-offline-banner'].forEach(function (id) { var e = D.getElementById(id); if (e) e.remove(); });
