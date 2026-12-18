@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>중점 관리 — 진짜 프로젝트 불러오기 창</title></head><body style="margin:0">
+<!-- ⭐ [2026-12-18] 진짜 앱(kortek_pm.html)의 진짜 showDriveFileModal 에 합성 파일 목록을 넣어
+     체크 칸·PM 이름 클릭 묻기를 본다. 가짜는 executeLoadFile(여는 경계) 하나 — 저장소에는 아무 요청도 안 간다.
+     ⚠️ 새 프로필(user-data-dir)로 돌릴 것 — 실제 로그인·프로젝트가 있는 브라우저에서 돌리지 않는다.
+     ?shot=1 이면 창을 띄운 채로 둔다(스크린샷용). -->
+<pre id="out" style="position:fixed;right:0;bottom:0;z-index:2147483647;background:#fff;margin:0;font-size:11px;max-width:600px">running…</pre>
+<iframe id="app" src="../kortek_pm.html" style="width:1366px;height:860px;border:0"></iframe>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var shot = /shot=1/.test(location.search);
+document.getElementById('app').onload = async function () {
+  var W = this.contentWindow, D = W.document;
+  try {
+    await sleep(2500);
+    if (W.localStorage.getItem('gantt_focus_projects_v1')) throw new Error('이 브라우저에 중점 관리 기록이 있다 — 새 프로필로 돌릴 것');
+    ['app-user-gate', 'storage-nas-offline-banner'].forEach(function (id) { var e = D.getElementById(id); if (e) e.remove(); });
+    W._appUserKey = 'tester';
+    var opened = [];
+    W.executeLoadFile = async function (id) { opened.push(id); };
+    function f(id, name, pm) { return { id: id, name: name, modifiedTime: '2026-12-18T01:00:00Z', appProperties: { pm: pm, team: '개발3팀' } }; }
+    var files = [f('a1', 'LNW_STELLAR32_32.0.json', '박용훈'), f('a2', 'LNW_SHUFFLER_03.0.json', '박용훈'), f('a3', 'LNW_NARROW C.json', '박용훈'), f('b1', 'KONAMI_KGP-4_55.0.json', '권혁성')];
+    W.showDriveFileModal(files, 'open', []);
+    await sleep(200);
+    var cbs = D.querySelectorAll('#drive-file-modal-overlay .focus-proj-cb');
+    chk(cbs.length === 4, '파일 줄마다 체크 칸 — ' + cbs.length);
+    // 박용훈 펼치기
+    var hdrs = Array.prototype.slice.call(D.querySelectorAll('#drive-file-modal-overlay span')).filter(function (s) { return /박용훈 \(3\)\s*$/.test(s.textContent) && s.title; });
+    chk(hdrs.length === 1, 'PM 이름 찾음');
+    hdrs[0].parentNode.click();
+    await sleep(100);
+    // 두 개 체크
+    var rowsOf = function (name) { return Array.prototype.slice.call(D.querySelectorAll('#drive-file-modal-overlay [data-file-id]')).filter(function (r) { return r.dataset.fileId === name; })[0]; };
+    rowsOf('a1').querySelector('.focus-proj-cb').click();
+    rowsOf('a3').querySelector('.focus-proj-cb').click();
+    chk(opened.length === 0, '체크 칸을 눌러도 프로젝트는 안 열림');
+    chk(/중점 2/.test(hdrs[0].parentNode.textContent), 'PM 줄에 중점 개수 — ' + hdrs[0].parentNode.textContent.trim());
+    var st = JSON.parse(W.localStorage.getItem('gantt_focus_projects_v1'));
+    chk(st.tester && st.tester.length === 2, '내 계정으로 저장');
+    if (shot) { ['app-user-gate', 'storage-nas-offline-banner'].forEach(function (id) { var e = D.getElementById(id); if (e) e.remove(); });
+      document.getElementById('out').textContent = pass + '/' + (pass + fail) + '\n' + out.join('\n'); return; }
+    // PM 이름 클릭 → 묻기 → 중점
+    hdrs[0].click();
+    await sleep(100);
+    var ask = D.getElementById('focus-ask-overlay');
+    chk(!!ask && /전체 3개/.test(ask.textContent) && /중점 2개/.test(ask.textContent), '묻는 창 — 전체 3·중점 2');
+    ask.querySelector('button[data-k="focus"]').click();
+    await sleep(200);
+    chk(opened.join(',') === 'a1,a3', '중점만 엶 — ' + opened.join(','));
+    chk(D.getElementById('drive-file-modal-overlay').style.display === 'none', '불러오기 창 닫힘');
+  } catch (e) { chk(false, '예외: ' + (e && e.stack || e)); }
+  W.localStorage.removeItem('gantt_focus_projects_v1');
+  out.unshift(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' PASS'));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
+</body></html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>중점 관리 프로젝트(js/139) 시험</title></head><body>
+<!-- ⭐ [2026-12-18] js/139 중점 관리 — 진짜 js/106 + js/139, 가짜는 앱 경계(executeLoadFile·switchToSheetWithSave·저장소 연결·목록 열기·confirm)뿐.
+     sessionStorage 는 iframe 이 부모와 같이 쓰므로 표시를 지우면 "처음 열기", 남기면 "새로고침" 이다.
+     실행: python -m http.server 8961 → chrome --headless=new --virtual-time-budget=60000 --dump-dom http://localhost:8961/tests/focus-projects.html -->
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+// 앱 껍데기는 tests/focus-projects-shell.html (document.write 로 만든 about:blank iframe 은 부모의 sessionStorage 를
+// 같이 안 써서 '새로고침' 을 흉내 내지 못했다 — 진짜 주소로 띄운다)
+function frame(user) {
+  return new Promise(function (res) {
+    var f = document.createElement('iframe'); f.style.cssText = 'width:600px;height:400px';
+    f.onload = function () { res(f); };
+    f.src = 'focus-projects-shell.html?user=' + encodeURIComponent(user || 'me');
+    document.body.appendChild(f);
+  });
+}
+function opens(W) { return W._log.filter(function (x) { return x.indexOf('open:') === 0; }).join(','); }
+function setFocus(o) { localStorage.setItem('gantt_focus_projects_v1', JSON.stringify(o)); }
+function newSession() { sessionStorage.removeItem('gantt_focus_session_v1'); }
+(async function () {
+  try {
+    localStorage.removeItem('gantt_resume_v1'); localStorage.removeItem('gantt_focus_autoopen_off');
+    // ① 처음 열기 · 이어서 시작 기록 없음 · 중점 F1·F2 → 목록 창 대신 둘을 연다
+    setFocus({ me: [{ id: 'F1', name: 'f1.json' }, { id: 'F2', name: 'f2.json' }] });
+    newSession();
+    var f = await frame('me'), W = f.contentWindow;
+    chk(W._projectListAutoOpened === true, '① 목록 자동 창을 미룸');
+    await sleep(1500);
+    chk(opens(W) === 'open:F1,open:F2' && W._log.indexOf('list') < 0, '① 중점 프로젝트를 묻지 않고 엶 — ' + W._log.join(','));
+    f.remove();
+
+    // ② 새로고침(같은 탭 표시 남음) → js/139 는 아무것도 안 함
+    localStorage.removeItem('gantt_resume_v1');   // ① 을 닫을 때 js/106 이 남긴 기억 — 그건 js/106 몫이라 뺀다
+    var f2 = await frame('me'), W2 = f2.contentWindow;
+    await sleep(1200);
+    chk(opens(W2) === '' && !W2._projectListAutoOpened, '② 새로고침이면 중점 자동 열기 안 함 — ' + W2._log.join(','));
+    f2.remove();
+
+    // ③ 처음 열기 + 이어서 시작 기록(보던 A, 다른 B) + 중점 F1·A → B,A(이어서) 뒤 F1 만 더 열고 A 로 돌아감
+    localStorage.setItem('gantt_resume_v1', JSON.stringify({ at: Date.now(), user: 'me', tab: 'gantt', scroll: {}, active: { fileId: 'A', fileName: 'a.json' }, sheets: [{ fileId: 'B', fileName: 'b.json' }], order: [] }));
+    setFocus({ me: [{ id: 'F1', name: 'f1.json' }, { id: 'A', name: 'a.json' }] });
+    newSession();
+    var f3 = await frame('me'), W3 = f3.contentWindow;
+    await sleep(7000);
+    chk(opens(W3) === 'open:B,open:A,open:F1', '③ 이어서 시작 먼저, 안 열린 중점만 뒤에 — ' + opens(W3));
+    chk(W3._activeSheetKey === 'kA' && W3._log.indexOf('switch:kA') >= 0, '③ 보던 프로젝트로 돌아감 — ' + W3._log.join(','));
+    f3.remove();
+    localStorage.removeItem('gantt_resume_v1');
+
+    // ④ 중점은 다른 계정 것뿐 → 내 것 없으니 목록 창
+    setFocus({ other: [{ id: 'X', name: 'x.json' }] });
+    newSession();
+    var f4 = await frame('me'), W4 = f4.contentWindow;
+    await sleep(1500);
+    chk(opens(W4) === '' && W4._log.indexOf('list') >= 0, '④ 내 중점이 없으면 목록 창 — ' + W4._log.join(','));
+
+    // ⑤ 체크·고르기 함수 — 체크 칸 켜고 끄기
+    W4._appUserKey = 'me'; setFocus({});
+    var cb = W4._focusCheckEl({ id: 'P1', name: 'p1.json' });
+    chk(!cb.checked, '⑤ 처음엔 꺼짐');
+    cb.checked = true; cb.dispatchEvent(new Event('change'));
+    chk(W4._focusHas({ id: 'P1' }) && JSON.parse(localStorage.getItem('gantt_focus_projects_v1')).me.length === 1, '⑤ 켜면 내 계정에 저장');
+    var row = W4.document.createElement('div'); var clicked = 0; row.onclick = function () { clicked++; }; row.appendChild(cb);
+    W4.document.body.appendChild(row); cb.click();
+    chk(clicked === 0 && !W4._focusHas({ id: 'P1' }), '⑤ 체크 칸을 눌러도 줄(프로젝트 열기)은 안 눌림 + 꺼짐');
+
+    // ⑥ PM 묶음 열기 — 중점이 섞이면 묻기(중점/전체/취소), 없으면 confirm
+    var files = [{ id: 'P1', name: 'p1' }, { id: 'P2', name: 'p2' }, { id: 'P3', name: 'p3' }];
+    W4._focusSet(files[1], true);
+    function answer(k) { setTimeout(function () { var b = W4.document.querySelector('#focus-ask-overlay button[data-k="' + k + '"]'); b && b.click(); }, 50); }
+    answer('focus'); var r1 = await W4._focusPickFiles('박용훈', files);
+    chk(r1 && r1.length === 1 && r1[0].id === 'P2', '⑥ 중점 고르면 중점만');
+    answer('all'); var r2 = await W4._focusPickFiles('박용훈', files);
+    chk(r2 && r2.length === 3, '⑥ 전체 고르면 전부');
+    answer(''); var r3 = await W4._focusPickFiles('박용훈', files);
+    chk(r3 === null && !W4.document.getElementById('focus-ask-overlay'), '⑥ 취소면 null, 창 닫힘');
+    var asked = 0; W4.confirm = function () { asked++; return true; };
+    W4._focusSet(files[1], false);
+    var r4 = await W4._focusPickFiles('박용훈', files);
+    chk(asked === 1 && r4.length === 3 && !W4.document.getElementById('focus-ask-overlay'), '⑥ 중점이 없으면 예전 확인창');
+    f4.remove();
+
+    // ⑦ 끄기 스위치
+    setFocus({ me: [{ id: 'F1', name: 'f1.json' }] });
+    localStorage.setItem('gantt_focus_autoopen_off', '1'); newSession();
+    var f7 = await frame('me'), W7 = f7.contentWindow;
+    await sleep(1200);
+    chk(opens(W7) === '', '⑦ 끄기 스위치면 자동 열기 안 함');
+    f7.remove();
+    localStorage.removeItem('gantt_focus_autoopen_off');
+  } catch (e) { chk(false, '예외: ' + (e && e.stack || e)); }
+  localStorage.removeItem('gantt_focus_projects_v1'); localStorage.removeItem('gantt_resume_v1');
+  out.unshift(pass + '/' + (pass + fail) + (fail ? ' FAIL' : ' PASS'));
+  document.getElementById('out').textContent = out.join('\n');
+})();
+</script>
+</body></html>

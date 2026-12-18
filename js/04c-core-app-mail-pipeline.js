@@ -2733,6 +2733,12 @@
                 fileBtn.innerHTML = '<div style="min-width:0;"><div style="font-weight:bold; color:' + (isCompleted ? '#868e96' : '#333') + '; font-size:14px;">📜 ' + escapeHtml(file.name) + doneBadge + '</div>' + _searchInfoHtml(file) + '</div>' +
                     '<div style="display:flex; align-items:center; gap:7px; flex-shrink:0;">' + meInline +
                     '<div style="font-size:12px; color:#868e96; white-space:nowrap;">' + dateStr + '</div></div>';
+                // ⭐ [2026-12-18] 중점 관리 체크 칸(js/139) — 줄 맨 앞
+                if (window._focusCheckEl) {
+                    fileBtn.style.justifyContent = 'flex-start';
+                    fileBtn.firstChild.style.flex = '1';
+                    fileBtn.insertBefore(window._focusCheckEl(file, function () { if (window._focusPmRefresh) window._focusPmRefresh(); }), fileBtn.firstChild);
+                }
             }
             return fileBtn;
         }
@@ -2804,8 +2810,11 @@
         // ── 팀 아코디온 렌더링 ─────────────────────────────────────────────────────────
         // 팀이 1개(또는 모두 미지정)이면 팀 헤더를 열어서 보여줌, 여러 팀이면 기본 열림(▾)
         const expandTeam = true; // 기본 펼침 — 팀 목록 스캔이 더 직관적임
+        const _pmFocusPainters = [];
+        window._focusPmRefresh = function () { _pmFocusPainters.forEach(function (f) { try { f(); } catch (e) {} }); };
         function _renderList() {
         listContainer.innerHTML = '';
+        _pmFocusPainters.length = 0;
         const _searching = !!String(_st.q || '').trim();
         const _visible = {};
         let _nVisible = 0;
@@ -2855,10 +2864,13 @@
                 tBtn.onmouseout  = function() { this.style.opacity = '0.75'; };
                 tBtn.onclick = async function(e) {
                     e.stopPropagation();
-                    if (!confirm(_dmEn ? 'Open all ' + teamFiles.length + ' project(s) in [' + teamName + '] as separate sheets?' : '[' + teamName + '] 전체 프로젝트 ' + teamFiles.length + '개를 모두 새 시트로 여시겠습니까?')) return;
+                    // ⭐ 중점 관리 프로젝트가 섞여 있으면 전체/중점을 묻는다(js/139)
+                    const pick = window._focusPickFiles ? await window._focusPickFiles(teamName, teamFiles)
+                        : (confirm(_dmEn ? 'Open all ' + teamFiles.length + ' project(s) in [' + teamName + '] as separate sheets?' : '[' + teamName + '] 전체 프로젝트 ' + teamFiles.length + '개를 모두 새 시트로 여시겠습니까?') ? teamFiles : null);
+                    if (!pick) return;
                     window.closeDriveModal();
-                    for (const f of teamFiles) { await window.executeLoadFile(f.id, f.name, true); }
-                    if (window.showToast) window.showToast(_dmEn ? '✅ Opened all ' + teamFiles.length + ' project(s) in ' + teamName : '✅ [' + teamName + '] 프로젝트 ' + teamFiles.length + '개 열기 완료', 'info');
+                    for (const f of pick) { await window.executeLoadFile(f.id, f.name, true); }
+                    if (window.showToast) window.showToast(_dmEn ? '✅ Opened ' + pick.length + ' project(s) in ' + teamName : '✅ [' + teamName + '] 프로젝트 ' + pick.length + '개 열기 완료', 'info');
                 };
                 teamHdr.appendChild(tBtn);
             }
@@ -2895,19 +2907,31 @@
                 pmArrow.textContent = _searching ? '▾' : '▸';
                 const pmLbl = document.createElement('span');
                 pmLbl.textContent = '👤 ' + pmName + ' (' + pmFiles.length + ')';
+                // ⭐ 중점 관리 개수 — 체크를 바꾸면 그 자리에서 다시 센다
+                const pmFocus = document.createElement('span');
+                pmFocus.style.cssText = 'font-size:11px; font-weight:normal; color:var(--ui-accent,#00707d);';
+                const _pmFocusPaint = function () {
+                    const n = window._focusHas ? pmFiles.filter(window._focusHas).length : 0;
+                    pmFocus.textContent = n ? (_dmEn ? '⭐ ' + n + ' focus' : '⭐ 중점 ' + n) : '';
+                };
+                _pmFocusPaint();
+                _pmFocusPainters.push(_pmFocusPaint);
                 // PM 이름 클릭 → PM 전체 열기 (open 모드, 미지정 아닐 때)
                 if (pmName !== UNASSIGNED_PM && mode === 'open') {
                     pmLbl.style.cssText = 'text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; cursor:pointer;';
                     pmLbl.title = _dmEn ? 'Open all ' + pmFiles.length + ' project(s) for ' + pmName : '[' + pmName + '] 담당 프로젝트 ' + pmFiles.length + '개를 한 번에 엽니다';
                     pmLbl.onclick = async function(e) {
                         e.stopPropagation();
-                        if (!confirm(_dmEn ? 'Open all ' + pmFiles.length + ' project(s) for [' + pmName + ']?' : '[' + pmName + '] 담당 프로젝트 ' + pmFiles.length + '개를 전부 새 시트로 여시겠습니까?')) return;
+                        // ⭐ [2026-12-18 사용자 요청] 중점 관리 프로젝트가 있으면 "전체 / 중점" 을 묻는다(js/139)
+                        const pick = window._focusPickFiles ? await window._focusPickFiles(pmName, pmFiles)
+                            : (confirm(_dmEn ? 'Open all ' + pmFiles.length + ' project(s) for [' + pmName + ']?' : '[' + pmName + '] 담당 프로젝트 ' + pmFiles.length + '개를 전부 새 시트로 여시겠습니까?') ? pmFiles : null);
+                        if (!pick) return;
                         window.closeDriveModal();
-                        for (const f of pmFiles) { await window.executeLoadFile(f.id, f.name, true); }
-                        if (window.showToast) window.showToast(_dmEn ? '✅ Opened ' + pmFiles.length + ' project(s) for ' + pmName : '✅ [' + pmName + '] 프로젝트 ' + pmFiles.length + '개 열기 완료', 'info');
+                        for (const f of pick) { await window.executeLoadFile(f.id, f.name, true); }
+                        if (window.showToast) window.showToast(_dmEn ? '✅ Opened ' + pick.length + ' project(s) for ' + pmName : '✅ [' + pmName + '] 프로젝트 ' + pick.length + '개 열기 완료', 'info');
                     };
                 }
-                pmHdr.appendChild(pmArrow); pmHdr.appendChild(pmLbl);
+                pmHdr.appendChild(pmArrow); pmHdr.appendChild(pmLbl); pmHdr.appendChild(pmFocus);
                 const pmBody = document.createElement('div');
                 pmBody.style.cssText = 'display:' + (_searching ? 'flex' : 'none') + '; flex-direction:column; gap:8px; padding:8px;'; // 기본 접힘, 검색 중엔 펼침
                 pmHdr.onclick = function() {

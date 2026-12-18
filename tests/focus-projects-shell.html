@@ -1,0 +1,20 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0">
+<!-- tests/focus-projects.html 이 띄우는 앱 껍데기 — 가짜는 앱 경계뿐, js/106·js/139 는 진짜 -->
+<div id="tab-gantt" class="tab-panel active"></div>
+<script>
+window._log = []; window._sheets = []; window.currentDriveFileId = null; window._activeSheetKey = null;
+window.switchTab = function () {};
+window.executeLoadFile = async function (id, name) {
+  window._log.push('open:' + id); await new Promise(function (r) { setTimeout(r, 30); });
+  if (!window._sheets.some(function (s) { return s.fileId === id; })) window._sheets.push({ key: 'k' + id, fileId: id, fileName: name });
+  window.currentDriveFileId = id; window._activeSheetKey = 'k' + id;
+};
+window.switchToSheetWithSave = async function (k) { window._log.push('switch:' + k); window._activeSheetKey = k; window.currentDriveFileId = k.slice(1); };
+window.loadFromGoogleDrive = function () { window._log.push('list'); };
+window.gapi = { client: { drive: { files: {} } } };
+var __user = new URLSearchParams(location.search).get('user') || 'me';
+setTimeout(function () { window._appUserKey = __user; window.isDriveConnected = true; }, 300);
+</script>
+<script src="../js/106-session-resume.js"></script>
+<script src="../js/139-focus-projects.js"></script>
+</body></html>
