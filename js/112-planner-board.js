@@ -684,8 +684,9 @@
         return out;
     }
     function card(id, icon, title, count, body, foot, go, tool) {
-        return '<section class="pb-card" id="pb-' + id + '">'
+        return '<section class="pb-card" id="pb-' + id + '" data-pb-card="' + id + '">'
             + '<header class="pb-card-h"' + (go ? ' onclick="' + go + '" title="' + esc(T('눌러서 열기', 'Open')) + '"' : '') + '>'
+            + '<span class="pb-card-grip" title="' + esc(T('머리를 잡고 끌어서 카드 위치 바꾸기', 'Drag the header to move the card')) + '">⠿</span>'
             + '<i class="ti ti-' + icon + '" aria-hidden="true"></i><span class="pb-card-t">' + esc(title) + '</span>' + (tool || '')
             + (count != null ? '<span class="pb-card-n">' + count + '</span>' : '')
             + (go ? '<i class="ti ti-chevron-right pb-card-go" aria-hidden="true"></i>' : '') + '</header>'
@@ -1357,6 +1358,43 @@
     }
     function paintHead() { var el = document.getElementById('pb-date-label'); if (el) el.textContent = headText(); }
 
+    // 🖱 [2026-12-18 사용자 요청 "각 박스를 마우스로 잡아서 위치 이동 · 마지막 줄 빈 공간은 길게 채워서"] 카드 위치 바꾸기 + 마지막 줄 채우기.
+    //    끌기는 공용 `_ddReorder`(js/19b, 'grid' = 읽는 순서)에 맡기고 카드 머리를 잡을 때만 끈다. 순서는 이 PC 에 기억(`gantt_pb_card_order_v1`, 새 카드는 기본 순서 자리에).
+    //    마지막 줄이 모자라면 그 줄의 카드들이 남는 칸까지 나눠 가진다(`fillLastRow` — 화면 폭이 바뀔 때마다 다시).
+    var CARD_ORDER_KEY = 'gantt_pb_card_order_v1';
+    function orderedCards(pairs) {
+        var list = window._ddReorder ? window._ddReorder.order(CARD_ORDER_KEY, pairs, function (x) { return x[0]; }) : pairs;
+        return list.map(function (x) { return x[1]; }).join('');
+    }
+    function cardOrderBar() {
+        var custom = false; try { custom = !!localStorage.getItem(CARD_ORDER_KEY); } catch (e) { /* 무시 */ }
+        return custom ? '<div class="pb-order-bar"><button type="button" class="pb-btn" onclick="window._pboardCardReset()" title="' + esc(T('카드 위치를 처음 순서로 되돌립니다', 'Restore the default card order')) + '">↺ ' + esc(T('카드 위치 초기화', 'Reset card order')) + '</button></div>' : '';
+    }
+    window._pboardCardReset = function () { if (window._ddReorder) window._ddReorder.reset(CARD_ORDER_KEY); paint(); };
+    function fillLastRow() {
+        var grid = document.querySelector('#planner-board-page .pb-grid'); if (!grid) return;
+        var cards = [].slice.call(grid.children).filter(function (el) { return el.classList && el.classList.contains('pb-card'); });
+        cards.forEach(function (el) { el.style.gridColumn = ''; });
+        var cols = String(getComputedStyle(grid).gridTemplateColumns || '').split(/\s+/).filter(function (x) { return /\d/.test(x); }).length;
+        if (cols < 2 || cards.length < 2) return;
+        var r = cards.length % cols; if (!r) return;          // 마지막 줄이 꽉 찼다
+        var base = Math.floor(cols / r), extra = cols % r;
+        cards.slice(-r).forEach(function (el, i) { el.style.gridColumn = 'span ' + (base + (i < extra ? 1 : 0)); });
+    }
+    window._pboardFillLastRow = fillLastRow;
+    var _fillRO = null, _fillT = 0;
+    function wireCards(page) {
+        var grid = page.querySelector('.pb-grid'); if (!grid) return;
+        if (window._ddReorder) window._ddReorder.init(grid, CARD_ORDER_KEY, 'data-pb-card', 'pb-dragging', {
+            axis: 'grid', handle: '.pb-card-h',
+            onSave: function (order) { try { localStorage.setItem(CARD_ORDER_KEY, JSON.stringify(order)); } catch (e) { /* 이번 화면 순서만 바뀐 채 */ } fillLastRow(); var bar = page.querySelector('.pb-order-bar'); if (!bar) { var d = document.createElement('div'); d.innerHTML = cardOrderBar(); if (d.firstChild) page.insertBefore(d.firstChild, grid); } }
+        });
+        fillLastRow();
+        if (!_fillRO && window.ResizeObserver) {   // 여백 창이 열리고 닫혀 폭이 바뀌면 줄 수가 달라진다
+            _fillRO = new ResizeObserver(function () { cancelAnimationFrame(_fillT); _fillT = requestAnimationFrame(fillLastRow); });
+            _fillRO.observe(page);
+        }
+    }
     function paint() {
         paintHead();
         paintWho();
@@ -1374,17 +1412,21 @@
         var lateFoot = (b.late.length && !S.who) ? '<button class="pb-btn" onclick="window.openOverdueCleanup()">🧹 ' + esc(T('밀린 업무 정리', 'Clean up')) + '</button>' : '';
         page.innerHTML = tiles(b)
             + (S.taskErr ? '<div class="pb-err">⚠️ ' + esc(S.taskErr) + '</div>' : '')
+            + cardOrderBar()
             + '<div class="pb-grid">'
-            + noteCard()
-            + cardsCard()
-            + ledgerCard()
-            + card('due', 'calendar-due', isWeek() ? T('이번 주 마감', 'Due this week') : T('기간 마감', 'Due in period'), S.tasks === null ? null : b.due.length, taskRows('due', b.due, function (x) { return md(x.end); }), '', mineOnly("window.switchTab('weekly')"))
-            + card('late', 'alarm', T('지연', 'Overdue'), S.tasks === null ? null : b.late.length,
-                   taskRows('late', b.late.slice().reverse(), function (x) { return md(x.end); }, true), lateFoot, '')
-            + card('mail', 'mail', isWeek() ? T('이번 주 들어온 메일 업무', 'Mail tasks this week') : T('기간에 들어온 메일 업무', 'Mail tasks in period'), S.tasks === null ? null : b.mail.length,
-                   taskRows('mail', b.mail, function (x) { return md(x.start); }), '', mineOnly("window.switchTab('psummary')"))
-            + jiraCard()
+            + orderedCards([
+                ['note', noteCard()],
+                ['cards', cardsCard()],
+                ['ledger', ledgerCard()],
+                ['due', card('due', 'calendar-due', isWeek() ? T('이번 주 마감', 'Due this week') : T('기간 마감', 'Due in period'), S.tasks === null ? null : b.due.length, taskRows('due', b.due, function (x) { return md(x.end); }), '', mineOnly("window.switchTab('weekly')"))],
+                ['late', card('late', 'alarm', T('지연', 'Overdue'), S.tasks === null ? null : b.late.length,
+                   taskRows('late', b.late.slice().reverse(), function (x) { return md(x.end); }, true), lateFoot, '')],
+                ['mail', card('mail', 'mail', isWeek() ? T('이번 주 들어온 메일 업무', 'Mail tasks this week') : T('기간에 들어온 메일 업무', 'Mail tasks in period'), S.tasks === null ? null : b.mail.length,
+                   taskRows('mail', b.mail, function (x) { return md(x.start); }), '', mineOnly("window.switchTab('psummary')"))],
+                ['jira', jiraCard()]
+            ])
             + '</div>';
+        wireCards(page);
         page.scrollTop = top;
     }
     window._pboardPaint = paint;

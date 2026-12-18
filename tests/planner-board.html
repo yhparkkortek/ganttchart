@@ -929,6 +929,54 @@ f.onload = async function () {
     W.dispatchEvent(new W.CustomEvent('app:stored', { detail: { rel: 'App_Config/DailyLedger/me1.json' } })); await sleep(4200);
     chk(ledGets.length >= 1 && D.querySelectorAll('#pb-ledger .pb-row').length === 3, '원장 저장 알림이 오면 지속 업무만 다시 읽어 종료된 업무가 빠진다 — ' + D.querySelectorAll('#pb-ledger .pb-row').length);
     W._dailyLedgerGet = realLedGet; W.dailyOpenTask = realOpenTask;
+    // ── 🖱 카드 위치 바꾸기 + 마지막 줄 채우기(2026-12-18 사용자 요청) ──
+    // 진짜 상황판·진짜 _ddReorder(js/19b)에 실제 마우스 순서(mousedown → dragstart → dragover → drop → dragend)의 이벤트를 보낸다.
+    var CK = 'gantt_pb_card_order_v1';
+    var ids = function () { return [].slice.call(D.querySelectorAll('#planner-board-page .pb-grid > .pb-card')).map(function (c) { return c.getAttribute('data-pb-card'); }); };
+    var colsOf = function () { return getComputedStyle(D.querySelector('#planner-board-page .pb-grid')).gridTemplateColumns.split(/\s+/).filter(function (x) { return /\d/.test(x); }).length; };
+    var spanOf = function (el) { var m = /span (\d+)/.exec(el.style.gridColumn || ''); return m ? +m[1] : 1; };
+    var dnd = function (fromId, toId, xFrac) {
+      var from = D.getElementById('pb-' + fromId), to = D.getElementById('pb-' + toId), dt = new W.DataTransfer();
+      var hd = from.querySelector('.pb-card-h'); hd.dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true }));
+      from.dispatchEvent(new W.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      var r = to.getBoundingClientRect(), x = r.left + r.width * xFrac;
+      to.dispatchEvent(new W.DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: r.top + 20 }));
+      to.dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: r.top + 20 }));
+      from.dispatchEvent(new W.DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    };
+    W.localStorage.removeItem(CK); await W.plannerBoardRefresh(); await sleep(600);
+    var def = ids().join(',');
+    chk(def === 'note,cards,ledger,due,late,mail,jira', '기본 카드 순서 — ' + def);
+    chk(D.querySelectorAll('#planner-board-page .pb-card-grip').length === 7 && !D.querySelector('.pb-order-bar'), '카드 머리마다 ⠿ 손잡이, 아직 순서를 안 바꿨으니 초기화 단추 없음');
+    // 헤더가 아닌 곳을 잡으면 끌리지 않는다
+    var ldg = D.getElementById('pb-ledger'), dtx = new W.DataTransfer();
+    ldg.querySelector('.pb-card-b').dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true }));
+    var ds = new W.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dtx }); ldg.dispatchEvent(ds);
+    chk(ds.defaultPrevented, '카드 본문을 잡으면 끌기가 시작되지 않는다(머리만)');
+    dnd('ledger', 'note', 0.2); await sleep(200);
+    chk(ids().join(',') === 'ledger,note,cards,due,late,mail,jira', '지속 업무 머리를 잡아 첫 카드의 왼쪽에 놓으면 맨 앞으로 — ' + ids().join(','));
+    chk(JSON.stringify(JSON.parse(W.localStorage.getItem(CK) || 'null')) === JSON.stringify(ids()), '순서가 이 PC 에 저장된다');
+    chk(!!D.querySelector('.pb-order-bar .pb-btn'), '바꾸고 나면 `카드 위치 초기화` 단추가 나온다');
+    dnd('ledger', 'jira', 0.8); await sleep(200);
+    chk(ids().join(',') === 'note,cards,due,late,mail,jira,ledger', '마지막 카드의 오른쪽에 놓으면 맨 뒤로 — ' + ids().join(','));
+    await W.plannerBoardRefresh(); await sleep(700);
+    chk(ids().join(',') === 'note,cards,due,late,mail,jira,ledger', '새로 읽어 다시 그려도 순서가 그대로');
+    chk(D.querySelectorAll('#planner-board-page .pb-card .pb-card-h').length === 7 && D.getElementById('pb-ledger').querySelector('.pb-row, .pb-empty'), '다시 그려도 카드 내용이 그대로 들어 있다');
+    // 마지막 줄 채우기
+    var cols = colsOf(), cardsEl = [].slice.call(D.querySelectorAll('#planner-board-page .pb-grid > .pb-card')), r = cardsEl.length % cols;
+    var lastSpan = cardsEl.slice(-(r || cols)).reduce(function (a, el) { return a + spanOf(el); }, 0);
+    chk(cols >= 2 && (r === 0 ? lastSpan === cols : lastSpan === cols), '마지막 줄의 카드들이 남는 칸까지 채운다 — 칸 ' + cols + ' · 마지막 줄 ' + (r || cols) + '장 · 차지한 칸 ' + lastSpan);
+    chk(cardsEl.slice(0, cardsEl.length - (r || cols)).every(function (el) { return spanOf(el) === 1; }), '앞 줄 카드는 그대로 한 칸');
+    var lastEl = cardsEl[cardsEl.length - 1], gr = D.querySelector('#planner-board-page .pb-grid').getBoundingClientRect();
+    var rowRight = Math.max.apply(null, cardsEl.slice(-(r || cols)).map(function (el) { return el.getBoundingClientRect().right; }));
+    chk(Math.abs(rowRight - gr.right) < 2, '마지막 줄이 격자 오른쪽 끝까지 닿는다 — ' + Math.round(rowRight) + ' / ' + Math.round(gr.right));
+    D.getElementById('pb-note').querySelector('.pb-card-h'); // (유지)
+    D.querySelector('.pb-order-bar .pb-btn').click(); await sleep(300);
+    chk(ids().join(',') === def && !W.localStorage.getItem(CK) && !D.querySelector('.pb-order-bar'), '`카드 위치 초기화` 를 누르면 처음 순서로 돌아가고 저장도 지워진다');
+    // 카드 머리를 눌러 이동하는 동작(원래 기능)이 그대로인가 — 끌지 않고 누르면 열린다
+    var gos = []; var swt = W.switchTab; W.switchTab = function (t) { gos.push(t); };
+    D.getElementById('pb-due').querySelector('.pb-card-h').click(); W.switchTab = swt;
+    chk(gos.length === 1 && gos[0] === 'weekly', '카드 머리를 그냥 누르면 원래대로 그 화면으로 간다 — ' + gos.join(','));
   } catch (e) { if (e.message !== 'skip') { fail++; out.push('FAIL 예외 ' + (e.stack || e.message)); } }
   out.push(pass + '/' + (pass + fail));
   document.getElementById('out').textContent = out.join('\n');

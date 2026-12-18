@@ -73,7 +73,7 @@
          * dragClass(선택): 끄는 동안 항목에 붙일 클래스 — 안 주면 인라인 투명도 0.4. 사이드바는 제 CSS(`.sb-dragging`: 투명도+grabbing 커서)를 쓴다.
          */
         //   opts.onStart()/onSave(order) — 저장을 localStorage 대신 부르는 쪽이 맡는다(프로젝트 시트 탭 js/04c, 이때 key 는 null)
-        //   opts(선택): { axis:'x' — 가로로 늘어선 목록(상단바), handle:'선택자' — 그 안에서 잡을 때만 끈다(열린 메뉴 항목을 잡아도 통째로 안 끌리게) }
+        //   opts(선택): { axis:'x' — 가로로 늘어선 목록(상단바) · 'grid' — 여러 줄 격자(상황판 카드, 읽는 순서), handle:'선택자' — 그 안에서 잡을 때만 끈다(열린 메뉴 항목을 잡아도 통째로 안 끌리게) }
         init: function (pop, key, attr, dragClass, opts) {
             attr = attr || ATTR;
             opts = opts || {};
@@ -81,7 +81,8 @@
             // handle: dragstart 의 target 은 끌리는 요소 자신이라 어디를 잡았는지 모른다 — 누른 자리(mousedown)를 따로 기억한다.
             var downAt = null;
             if (opts.handle && !pop._ddDownBound) { pop._ddDownBound = true; pop.addEventListener('mousedown', function (e) { pop._ddDownAt = e.target; }, true); }
-            var isBefore = function (e, rect) { return horiz ? (e.clientX - rect.left) < rect.width / 2 : (e.clientY - rect.top) < rect.height / 2; };
+            var byX = horiz || opts.axis === 'grid';   // 'grid' — 칸이 여러 줄로 늘어선 격자(상황판 카드): 읽는 순서(왼쪽→오른쪽, 위→아래)대로 좌우 절반으로 가른다
+            var isBefore = function (e, rect) { return byX ? (e.clientX - rect.left) < rect.width / 2 : (e.clientY - rect.top) < rect.height / 2; };
             var dragEl = null;
             var save = function () {
                 var order = Array.prototype.map.call(pop.querySelectorAll('[' + attr + ']'), function (el) { return el.getAttribute(attr); });
