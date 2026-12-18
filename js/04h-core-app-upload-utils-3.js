@@ -6460,8 +6460,10 @@ ${docsJson}`;
                 //   백엔드가 제 사유를 돌려주므로, 여기서 조용히 막는 것보다 낫다.
                 const _gwM = window._gwEnsureLogin ? await window._gwEnsureLogin(_gwStepM) : { ok: true };
                 if (!_gwM.ok) throw new Error(_gwM.message);
+                // 📏 [2026-12-18] 한 달처럼 긴 기간은 80통 상한에 걸려 '80건' 이라고 잘못 셌다 — 7일 넘으면 200통, 상한에 닿으면 그렇다고 적는다
+                const _mLim = (_mPer.from && (Date.parse(_mPer.to || new Date().toISOString().slice(0, 10)) - Date.parse(_mPer.from)) > 7 * 864e5) ? 200 : 80;
                 const res = await window._withTimeout(
-                    fetch('http://127.0.0.1:5000/gw/mail/recent?limit=80&folder=' + _folder
+                    fetch('http://127.0.0.1:5000/gw/mail/recent?limit=' + _mLim + '&folder=' + _folder
                           + (_unread ? '&unread=1' : '')
                           + (_mPer.from ? '&from=' + _mPer.from : '')
                           + (_mPer.to ? '&to=' + _mPer.to : '')),
@@ -6491,7 +6493,7 @@ ${docsJson}`;
                     //    (칩 목록은 js/40 QA_ROW_CHIP_KINDS.gwmail, 데이터).
                     _mTableRows = mails;
                     _mHeader = '📧 **' + _mPer.label + ' ' + _scopeTxt + window._t('메일', 'mail') + ' '
-                            + mails.length + window._t('건**', '')
+                            + mails.length + window._t('건**', '') + ((d.mails || []).length >= _mLim ? window._t(' (목록 상한 ' + _mLim + '통까지 읽음 — 실제로는 더 있을 수 있습니다)', ' (list cap ' + _mLim + ' reached)') : '')
                             + (_mKw ? window._t(' / 전체 ', ' of ') + _mAll + window._t('건 중', '') : '')
                             + ' (' + d.from + (d.to ? ' ~ ' + d.to : '') + ')'
                             + (d.unreadTotal ? '  ·  ' + window._t('메일함 안읽음 총 ', 'unread in folder: ') + d.unreadTotal + window._t('건', '') : '');
