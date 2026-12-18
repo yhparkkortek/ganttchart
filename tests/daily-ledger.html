@@ -105,6 +105,34 @@ f.onload = async function () {
     gr[3] = '진행';
     gd.length = 0; W.currentDriveFileName = saved.fname;
 
+    // ── D2. 간트에서 불러온 업무(후보)도 원장에 들어간다 · 직접 추가한 업무에 기간을 적는다 ──
+    NAS[LED] = seed;
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    await W.dailyOpenModal(DATE); await sleep(1200);
+    W._dailyCandAll = [{ name: '간트 후보 업무', project: 'LNW_ZZ_1.0', cat: 'ME', status: '지연', start: Date.parse(DATE + 'T00:00:00'), end: Date.parse(DATE + 'T00:00:00') + 86400000, isMail: false, idx: 3 }];
+    W._dailyAddC(0); await sleep(300);
+    var cTr = [].slice.call(D.querySelectorAll('#daily-mine-tbl tbody tr')).filter(function (r) { return /간트 후보 업무/.test(r.textContent); })[0];
+    chk(!!cTr && cTr.querySelector('select[onchange*="_dailyItemStatus"]').value === '지연' && !cTr.querySelector('.daily-per-btn'), '간트에서 담은 업무는 간트 상태(막힌 일)로 담기고 기간은 간트 것(고르는 단추 없음)');
+    D.getElementById('daily-manual').value = '기간 시험'; W._dailyAddManual(); await sleep(300);
+    var pBtn = D.querySelector('#daily-mine-tbl .daily-per-btn');
+    chk(!!pBtn, '직접 추가한 업무의 기간 칸에는 📅 단추가 있다');
+    var shown = []; var realCal = W.showGenericCalendar; W.showGenericCalendar = function (el) { shown.push(el); };
+    var pi = +pBtn.getAttribute('data-i'); pBtn.click(); await sleep(50);
+    pBtn.value = '2026-12-20'; pBtn.onchange && pBtn.onchange(); await sleep(60);
+    chk(shown.length === 2, '시작을 고르면 달력이 한 번 더 열린다(끝 날짜)');
+    pBtn.value = '2026-12-19'; pBtn.onchange && pBtn.onchange(); await sleep(300);
+    var pit = W._dailyDebugItems ? W._dailyDebugItems()[pi] : null;
+    W.showGenericCalendar = realCal;
+    var pRow = [].slice.call(D.querySelectorAll('#daily-mine-tbl tbody tr')).filter(function (r) { return /기간 시험/.test(r.textContent); })[0];
+    chk(!!pRow && /12\/19/.test(pRow.textContent) && /12\/20/.test(pRow.textContent), '끝을 고르면 기간이 표에 나온다(거꾸로 골라도 순서대로) — ' + (pRow && pRow.textContent.replace(/\s+/g, ' ').slice(0, 80)));
+    await W._dailySave(); await sleep(700);
+    var led2 = NAS[LED], kc = Object.keys(led2.tasks).filter(function (k) { return /간트 후보 업무/.test(led2.tasks[k].name); })[0];
+    chk(!!kc && led2.tasks[kc].st === '지연' && led2.tasks[kc].hist[led2.tasks[kc].hist.length - 1].d === DATE, '저장하면 간트에서 담은 업무도 원장에 막힌 일로 들어간다');
+    var nd = NAS['App_Config/DailyReport/2026_12/' + DATE + '__me1.json'], pd = nd && nd.items.filter(function (it) { return it.name === '기간 시험'; })[0];
+    chk(!!pd && pd.start === Date.parse('2026-12-19T00:00:00') && pd.end === Date.parse('2026-12-20T00:00:00'), '기간은 노트 파일에 저장된다');
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    delete NAS['App_Config/DailyReport/2026_12/' + DATE + '__me1.json'];
+
     // ── E. 저장 → 원장 ──
     NAS[LED] = seed;
     try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }

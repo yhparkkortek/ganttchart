@@ -1928,8 +1928,11 @@
                 } },
                 { id: 'when', label: T('기간', 'Period'), w: DTW.when, nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
                   html: function (r) {
-                      if (!r.start) return '<span style="color:#ccc;">-</span>';
-                      return (r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '<br>~' + esc(md(r.end)) : esc(md(r.start));
+                      var txt = !r.start ? '<span style="color:#ccc;">-</span>'
+                          : ((r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '<br>~' + esc(md(r.end)) : esc(md(r.start)));
+                      // 📅 [2026-12-18 사용자 "직접 입력할 때 일정을 적는 란이 없네"] 간트 행이 없는 업무(직접 추가·기간 없는 업무)는 눌러서 기간을 적는다
+                      if (r.rows.length || (r.it.start && !r.it.manual)) return txt;
+                      return '<button type="button" class="daily-per-btn" data-i="' + r.i + '" onclick="window._dailyPickPeriod(' + r.i + ', this)" title="' + esc(T('눌러서 기간 고르기 — 시작 → 끝(하루면 같은 날을 두 번)', 'Pick a period — start, then end (same day twice for one day)')) + '" style="border:none; background:none; padding:0; font:inherit; color:inherit; cursor:pointer; text-align:center; line-height:1.3;">' + (r.start ? txt : '<span style="color:var(--ui-accent, #00707d);">📅</span>') + '</button>';
                   } },
                 { id: 'stat', label: T('현황', 'Status'), w: DTW.stat, nowrap: true, align: 'center',
                   sort: function (r) { return window._ganttStatusLabel ? window._ganttStatusLabel(r.status) : r.status; },
@@ -2193,6 +2196,29 @@
     window._dailyCandShowMailRaw = function (i) {
         var c = (window._dailyCand || [])[i];
         if (c && c.mailRaw && window.showMailRawModal) window.showMailRawModal(c.mailRaw);
+    };
+    /** 📅 직접 추가한 업무의 기간 — 달력을 두 번 띄운다(시작 → 끝). 같은 날을 두 번 고르면 하루. 기간 없이 닫으면 그대로. */
+    window._dailyPickPeriod = function (i, btn) {
+        var it = _doc && _doc.items[i]; if (!it || !btn) return;
+        btn.removeAttribute('data-start'); btn.value = '';
+        btn.onchange = function () {
+            var v = btn.value; if (!v) return;
+            var a = btn.getAttribute('data-start');
+            if (!a) {
+                btn.setAttribute('data-start', v);
+                setTimeout(function () {   // 달력이 이 change 뒤에 스스로 닫히므로 한 틱 뒤에 다시 연다
+                    if (window.showGenericCalendar) window.showGenericCalendar(btn);
+                    if (window.showToast) window.showToast(T('이제 끝 날짜를 고르세요 (하루면 같은 날)', 'Now pick the END date (same day for one day)'), 'info');
+                }, 0);
+                return;
+            }
+            btn.removeAttribute('data-start'); btn.onchange = null;
+            var b = v; if (b < a) { var x = a; a = b; b = x; }
+            it.start = Date.parse(a + 'T00:00:00'); it.end = Date.parse(b + 'T00:00:00');
+            saveDraftLocal(); render();
+        };
+        if (window.showGenericCalendar) window.showGenericCalendar(btn);
+        if (window.showToast) window.showToast(T('시작 날짜를 고르세요', 'Pick the START date'), 'info');
     };
     window._dailyAddManual = function () {
         var el = document.getElementById('daily-manual');
