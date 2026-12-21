@@ -420,7 +420,7 @@
         if (M) {
             if (h) h += '<div style="border-top:1px solid #e3e8ee;"></div>';
             var list = (v.sheet && v.sheet.meas3) || [], units = window.BOMPLACE_MEAS_UNITS || [{ k: 'mm' }];
-            h += row('<b style="margin-right:2px;">📏 ' + _t('재기', 'Measure') + '</b><select data-b3tu style="' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + '">' + units.map(function (q) { return '<option' + (q.k === u.k ? ' selected' : '') + '>' + q.k + '</option>'; }).join('') + '</select>'
+            h += row('<b style="margin-right:2px;">📏 ' + _t('측정', 'Measure') + '</b><select data-b3tu style="' + (window._uiSelectStyle ? window._uiSelectStyle(false) : '') + '">' + units.map(function (q) { return '<option' + (q.k === u.k ? ' selected' : '') + '>' + q.k + '</option>'; }).join('') + '</select>'
                 // 누를 때마다 줄 수가 바뀌면 3D 화면이 위아래로 튄다 → 단추는 늘 두고 쓸 수 없을 때만 흐리게
                 + B('meas-keep', '📌 ' + _t('이 값 남기기', 'Keep'), _t('고른 하나의 값(지름·길이·넓이)을 남기기', 'Keep this value'), false, !M.sel) + B('meas-esc', _t('고른 것 취소', 'Clear pick'), 'Esc', false, !M.sel)
                 + (B('meas-list', _t('남긴 치수 ', 'Kept ') + list.length + (M.list ? ' ▾' : ' ▸'), _t('목록 펴기/접기', 'Show list'), M.list, !list.length) + B('meas-clear', '✕ ' + _t('모두 지우기', 'Clear all'), '', false, !list.length)) + B('meas', _t('닫기', 'Close'), _t('재기 끄기(남긴 치수는 그대로 보임)', 'Stop measuring')));
@@ -491,7 +491,7 @@
         // 도구 줄에 넣을 단추 · 판 자리(js/95 hostHtml)
         barHtml: function (Btn) {
             return Btn('views', '🎥 ' + _t('보기', 'View') + ' ▾', _t('평행 투영 · 고른 부품에 맞춤 · 고른 부품만 보기', 'Projection, isolate'))
-                + Btn('section', '✂ ' + _t('단면', 'Section'), _t('단면 보기 — 축·화면 방향·누른 면으로 잘라 속을 본다', 'Section view')) + Btn('measure', '📏 ' + _t('재기', 'Measure'), _t('치수 재기 — 거리·각도·지름·길이·넓이', 'Measure'));
+                + Btn('section', '✂ ' + _t('단면', 'Section'), _t('단면 보기 — 축·화면 방향·누른 면으로 잘라 속을 본다', 'Section view')) + Btn('measure', '📏 ' + _t('측정', 'Measure'), _t('치수 측정 — 거리·각도·지름·길이·넓이', 'Measure'));
         },
         panelHtml: function () { return '<div class="b3t-panel" style="display:none; flex-direction:column; gap:5px; pointer-events:auto; border-top:1px solid #e3e8ee; padding-top:6px; margin-top:2px; font-size:12px; color:#333; width:100%; box-sizing:border-box;"></div>'; },
         draw: draw, filter: filter,
