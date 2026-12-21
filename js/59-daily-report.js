@@ -1164,8 +1164,9 @@
         //    **다른** 기간이면 busy 여도 새로 시작하고, 끝난 뒤엔 `_other.at` 로 더 새 기간으로
         //    안 바뀌었는지 확인해서 — 바뀌었으면 그 결과로 지금 것을 덮지 않는다(늦게 끝난
         //    옛 스캔이 방금 시작한 새 스캔을 조용히 되돌리는 사고 방지).
-        if (!force && _other.at === cacheKey && (_other.busy || (_other.total && _other.done >= _other.total))) return _other;
-        _other = { at: cacheKey, mine: [], others: [], done: 0, total: 0, kept: 0, busy: true, errs: [] };
+        // ⚡ 끝난 훑기도 45초가 지나면 다시 훑는다 — 바뀐 파일만 읽으므로 거의 공짜다(파일 수정 시각 열쇠). 전엔 한 번 훑으면 새로고침 전까지 그대로였다.
+        if (!force && _other.at === cacheKey && (_other.busy || (_other.total && _other.done >= _other.total && Date.now() - (_other.doneAt || 0) < 45000))) return _other;
+        _other = { at: cacheKey, mine: [], others: [], done: 0, total: 0, kept: 0, busy: true, errs: [], t0: performance.now() };
         window._dailyOtherScan = _other;
         var r = await window.dailyScanMyProjects('draft|' + cacheKey, function (ctx) {
             var g = scanOne(ctx, date, endDate);
@@ -1189,6 +1190,8 @@
             _other.others = _other.others.concat(g.others);
         });
         _other.total = r.total; _other.kept = r.kept; _other.errs = r.errs;
+        _other.ms = r.ms; _other.reads = r.reads; _other.hits = r.hits; _other.listMs = r.listMs; _other.doneAt = Date.now();
+        window._dailyScanLast = { ms: r.ms, reads: r.reads, hits: r.hits, listMs: r.listMs, total: r.total, at: new Date().toISOString() };   // 콘솔에서 `_dailyScanLast` 로 확인
         _other.busy = false;
         paintCands();
         return _other;
@@ -1213,7 +1216,8 @@
         var S = window.DAILY_SCAN || {};
         var ov = opts || {};
         var onlyMyProjects = (ov.onlyMyProjects != null) ? ov.onlyMyProjects : S.onlyMyProjects;
-        var st = { results: [], total: 0, kept: 0, errs: [], entries: [] };
+        var st = { results: [], total: 0, kept: 0, errs: [], entries: [], reads: 0, hits: 0, listMs: 0, ms: 0 };
+        var _tAll = performance.now();
         // 🪪 ⚠️ 명단을 먼저 들인다. 없으면 `myNames()` 에 **계정id 하나**만 들어 있어서
         //    `iAmIn` 이 '박용훈' 같은 실명과 못 맞물리고 **모든 프로젝트를 건너뛴다**(실측:
         //    js/62 가 명단 없이 불렀더니 13개 전부 skip, 오류는 한 줄도 안 났다).
@@ -1260,9 +1264,22 @@
             todo = todo.filter(mineP).concat(todo.filter(function (p) { return !mineP(p); })).slice(0, +S.maxProjects || 30);
             st.total = todo.length;
             if (onStep) onStep({ done: 0, total: st.total, kept: 0 });
+            // ⚡ 팀 폴더 목록 1번으로 파일 수정 시각을 받는다 — 읽은 뒤 바뀐 파일만 다시 읽게 열쇠에 싣는다.
+            var _tL = performance.now(), mt = {};
+            try {
+                var teamsSeen = {};
+                todo.forEach(function (p) { teamsSeen[p.team || ''] = 1; });
+                for (var tk in teamsSeen) {
+                    var lst = await window.nasAppFile.list(tk);
+                    (lst || []).forEach(function (it) { if (it && !it.isdir && it.mtime) mt[tk + '/' + it.name] = it.mtime + '.' + (it.size || 0); });
+                }
+            } catch (eL) { mt = {}; }
+            st.listMs = Math.round(performance.now() - _tL);
+            todo = todo.map(function (p) { var v = mt[(p.team || '') + '/' + p.file_name]; return v ? Object.assign({}, p, { _mt: v }) : p; });
             for (var i = 0; i < todo.length; i++) {
                 var p = todo[i];
                 try {
+                    if (_projCache[scanKey(p, tag, onlyMyProjects)]) st.hits++; else st.reads++;
                     var got = await scanProjectFile(p, tag, collect, onlyMyProjects);
                     if (!got || !got._skipped) {
                         st.kept++;
@@ -1284,6 +1301,7 @@
         } catch (e) {
             st.errs.push(T('프로젝트 목록을 못 읽었습니다: ', 'Could not read the project index: ') + e.message);
         }
+        st.ms = Math.round(performance.now() - _tAll);
         return st;
     };
 
@@ -1297,10 +1315,17 @@
     // ⏱ [2026-11-30 시작 측정] 다른 프로젝트 훑기 안쪽 단계 시간(행 복원·수집·화면 갱신) — 재기만 한다. 측정기(js/85)가 보고서에 싣는다.
     //    첫 30초 0.7~7초 멈춤이 이 훑기 중에 나는데 감싼 함수들(_mailContentParse·_deserialize…)은 합쳐도 1초 남짓이라 어디인지 몰랐다.
     function _dailyScanTime(o) { var a = window._dailyScanTimings = window._dailyScanTimings || []; if (a.length < 200) { o.at = Math.round(performance.now() / 100) / 10; a.push(o); } }
+    // ⚡ [2026-12-21 사용자 신고 "보관함엔 보이는데 일일 노트엔 한참 뒤에야 들어온다"] 캐시 열쇠의 '바뀜' 표시를 **파일 수정 시각**으로.
+    //    색인의 `updated_at` 은 앱에서 프로젝트를 **저장할 때만** 바뀐다 — 메일이 닫힌 프로젝트에 자동 배치될 때(헤드리스 쓰기)는 안 바뀌어서
+    //    새로 들어온 업무가 있는데도 옛 훑기 결과를 계속 썼다. 폴더 목록 1번(수정 시각·크기)으로 바뀐 파일만 다시 읽는다.
+    //    목록을 못 받으면 `_mt` 가 비어 예전 열쇠(updated_at) 그대로다.
+    function scanKey(entry, tag, onlyMine) {
+        // ⚠️ [2026-11-26] 후보 기준(`matchBy`)도 열쇠에 — 설정(js/84)에서 바꿨을 때 옛 기준으로 모은 후보를 재사용하면 안 된다.
+        return tag + '|' + entry.file_name + '|' + (entry.updated_at || '') + '|' + (entry._mt || '') + '|' + (onlyMine ? '1' : '0') + '|' + ((window.DAILY_SCAN || {}).matchBy || 'start');
+    }
     async function scanProjectFile(entry, tag, collect, onlyMyProjectsOverride) {
         var onlyMine = (onlyMyProjectsOverride != null) ? onlyMyProjectsOverride : (window.DAILY_SCAN || {}).onlyMyProjects;
-        // ⚠️ [2026-11-26] 후보 기준(`matchBy`)도 열쇠에 — 설정(js/84)에서 바꿨을 때 옛 기준으로 모은 후보를 재사용하면 안 된다.
-        var key = tag + '|' + entry.file_name + '|' + (entry.updated_at || '') + '|' + (onlyMine ? '1' : '0') + '|' + ((window.DAILY_SCAN || {}).matchBy || 'start');
+        var key = scanKey(entry, tag, onlyMine);
         if (_projCache[key]) return _projCache[key];
         // ⚡ [2026-12-02 시작 측정] 같은 열쇠의 훑기가 **동시에** 두 번 돌았다(사람 전환 등으로 Project Review 훑기가 다시 시작되면
         //    앞의 것이 버려진 채 끝까지 돈다) — STELLAR32 사실 모으기 564ms 가 두 번씩, 첫 30초 멈춤 6.4초의 큰 몫.
@@ -1681,12 +1706,14 @@
         //    ⚠️ `_dailyAdd(i)` 는 **화면에 그린 순서(정렬·필터 뒤)** 의 자리로 집는다 → `_dailyCand` = 엔진이 돌려준 view.
         var note = '';
         if (o.busy) {
-            note = T('다른 프로젝트에서도 찾는 중… ', 'Scanning other projects… ') + o.done + ' / ' + o.total;
+            note = T('다른 프로젝트에서도 찾는 중… ', 'Scanning other projects… ') + o.done + ' / ' + o.total +
+                   (o.t0 ? ' · ' + ((performance.now() - o.t0) / 1000).toFixed(1) + T('초', 's') : '');
         } else if (o.total) {
             // ⚠️ 열린 프로젝트가 **없을 수도 있다** — 무턱대고 +1 하면 안 본 것까지 셌다고 말한다.
             var n = (o.kept || 0) + (openName ? 1 : 0);
             note = T('내 프로젝트 ', 'Scanned ') + n + T('개에서 모았습니다 (팀 ', ' of my projects (team has ') +
-                   o.total + T('개 확인)', ')');
+                   o.total + T('개 확인)', ')') +
+                   (o.ms != null ? ' · ' + (o.ms / 1000).toFixed(1) + T('초 (새로 읽음 ', 's (read ') + (o.reads || 0) + T(' · 그대로 ', ' · cached ') + (o.hits || 0) + ')' : '');
         }
         var errTxt = (o.errs && o.errs.length)
             ? '<div style="font-size:11px; color:#b1432f; margin-bottom:4px;">⚠️ ' +
@@ -1699,7 +1726,7 @@
             window._dailyCand = [];
             _candBarHtml = noteTxt ? '<div style="display:flex; gap:4px; align-items:center;">' + noteTxt + '</div>' : '';
             return carryTxt + errTxt + '<div style="color:#aaa; font-size:11.5px;">' +
-                   esc(T('오늘 날짜가 걸린 업무가 없습니다.', 'No tasks dated today.')) + '</div>';
+                   esc(T('오늘 날짜가 걸린 업무가 없습니다.', 'No tasks dated today.')) + pendingInboxHint() + '</div>';
         }
         var max = +(window.DAILY_SCAN || {}).maxCandidates || 80;
         // 🚩 [2026-11-26 사용자 요청 "회의하면서 정리된·관련 없는 업무를 숨김·삭제, 중요한 건 하이라이트, 간트에도 반영"]
@@ -1786,6 +1813,43 @@
         _candBarHtml = built.bar;   // 표 위 줄은 정적 줄 끝의 #daily-cand-bar 로(paintCandBar)
         return carryTxt + errTxt + built.table;
     }
+
+    /** 📥 보관함에 아직 프로젝트에 **배치 안 된** 업무 수 — 간트 행이 되기 전이라 후보에 없다(2026-12-21 사용자 질문의 가장 큰 이유). 못 세면 0. */
+    function pendingInboxCount() {
+        try {
+            if (!window.TaskInbox || typeof window.TaskInbox.load !== 'function') return 0;
+            return (window.TaskInbox.load() || []).filter(function (it) { return it && it.status === '대기'; }).length;
+        } catch (e) { return 0; }
+    }
+    function pendingInboxHint() {
+        var n = pendingInboxCount();
+        if (!n) return '';
+        return ' · <span style="color:#b36b00;">' + esc(T('📥 보관함에 아직 프로젝트에 배치 안 된 업무 ', '📥 Task inbox has not-yet-placed tasks: ') + n + T('건 — 배치되면 여기에 나옵니다', '')) + '</span>' +
+               ' <a href="javascript:void(0)" onclick="window.openTaskInbox && window.openTaskInbox()">' + esc(T('보관함 열기', 'Open inbox')) + '</a>';
+    }
+    var _quickBusy = false;
+    /** ⚡ 최신 업무 받기 — 후보를 **지금 파일 기준으로** 다시 훑는다(색인 5분 캐시 버리고, 수정 시각이 바뀐 프로젝트만 다시 읽음). 시간·건수를 알린다. */
+    window._dailyQuickFetch = async function (btn) {
+        if (_quickBusy) return;
+        if (_other && _other.busy) { toast(T('⏳ 이미 훑는 중입니다 — ', '⏳ Already scanning — ') + _other.done + ' / ' + _other.total, 'info'); return; }
+        _quickBusy = true;
+        var label = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.textContent = T('⚡ 받는 중…', '⚡ Fetching…'); }
+        try {
+            window._projectIndexCache = { data: null, at: 0 };       // 색인 5분 캐시 — 방금 만든 프로젝트·바뀐 담당자도 보이게
+            var rg = candRange();
+            var o = await window.dailyScanOtherProjects(rg.start, true, rg.end);
+            var n = (window._dailyCandAll || []).length, pend = pendingInboxCount();
+            toast(T('⚡ 프로젝트 ', '⚡ ') + (o.total || 0) + T('개 확인 — 새로 읽음 ', ' projects — read ') + (o.reads || 0) + T(' · 그대로 ', ' · cached ') + (o.hits || 0) +
+                  ' · ' + ((o.ms || 0) / 1000).toFixed(1) + T('초 · 후보 ', 's · candidates ') + n + T('건', '') +
+                  (pend ? T(' · 보관함 배치 전 ', ' · inbox pending ') + pend + T('건', '') : ''), 'success', 6000);
+        } catch (e) {
+            toast(T('⚠️ 받기 실패: ', '⚠️ Fetch failed: ') + (e && e.message), 'error');
+        } finally {
+            _quickBusy = false;
+            if (btn) { btn.disabled = false; btn.innerHTML = label; }
+        }
+    };
 
     var _candBarHtml = '';
     /** 후보 표 위 줄(완료 숨김·🔗≈·훑는 중·열 필터·건수)을 정적 줄 끝 #daily-cand-bar 에 — candHtml() 이 _candBarHtml 을 채운 뒤에 부른다. */
@@ -2072,6 +2136,7 @@
       '<button onclick="window._dailyApplyCandSearch()" title="' + esc(T('지금 검색', 'Search now')) + '" style="' + window._uiBtnStyle('accent', true) + '">🔍</button>' +
       // 🐛 [2026-11-30] ↺ 는 늘 그려 두고 검색어 유무로 보이기만 바꾼다(syncCandReset)
       '<button id="daily-cand-search-reset" onclick="window._dailyClearCandSearch()" title="' + esc(T('검색 초기화', 'Reset search')) + '" style="' + window._uiBtnStyle('danger', true) + (_candQuery ? '' : ' display:none;') + '">↺</button>' +
+      '<button id="daily-quick-btn" onclick="window._dailyQuickFetch(this)" title="' + esc(T('색인·프로젝트 파일을 지금 기준으로 다시 훑어 오늘 후보를 최신으로 받습니다. 바뀐 프로젝트만 다시 읽어 보통 몇 초면 끝납니다. (새 메일을 받아 분석하는 것은 업무 보관함의 📬 받기)', 'Re-scan the project files now so today\'s candidates are up to date. Only changed projects are re-read. (Fetching new mail is the 📬 button in the task inbox.)')) + '" style="' + window._uiBtnStyle('accent') + ' margin-left:auto;">' + esc(T('⚡ 최신 업무 받기', '⚡ Fetch latest')) + '</button>' +
       '<div id="daily-cand-bar" style="flex:1 1 100%; min-width:0; margin-top:2px;"></div>' +
     '</div>' +
     '</div>' +

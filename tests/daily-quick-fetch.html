@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>⚡ 일일 노트 최신 업무 받기 — 파일 수정 시각 열쇠·45초 재훑기·버튼</title></head><body style="margin:0">
+<!-- ⚡ [2026-12-21] 사용자 신고 "보관함엔 보이는데 일일 노트엔 한참 뒤에야 들어온다". 메일이 닫힌 프로젝트에 자동 배치될 때(헤드리스 쓰기)는
+     색인 updated_at 이 안 바뀌어 옛 훑기 결과를 계속 썼다 → 폴더 목록 1번(수정 시각)을 캐시 열쇠에 넣는다.
+     진짜 kortek_pm.html·진짜 훑기(dailyScanMyProjects→scanProjectFile)·진짜 쓰기 창·진짜 버튼.
+     가짜는 NAS 경계뿐(`nasAppFile.list/get/put`·`_msLoadProjectIndex`·`dailyEnsureIdentity`·`dailyLoadRoster`·`dailyLoad(Day)`).
+     ⚠️ 빈 앱 전용. 실행: tests/run — chrome --headless=new --allow-file-access-from-files --virtual-time-budget=40000 --dump-dom .../tests/daily-quick-fetch.html → <pre id="out"> -->
+<iframe id="f" src="../kortek_pm.html?dquick=1" style="border:0;width:1500px;height:880px;"></iframe>
+<pre id="out">running…</pre>
+<script>
+var out = [], pass = 0, fail = 0;
+function chk(c, l) { c ? pass++ : fail++; out.push((c ? 'ok   ' : 'FAIL ') + l); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var f = document.getElementById('f');
+f.onload = async function () {
+  await sleep(2500);
+  var W = f.contentWindow, D = f.contentDocument, saved = {};
+  try {
+    if (W.currentDriveFileId) { out.push('SKIP 프로젝트가 열려 있다'); throw new Error('skip'); }
+    D.querySelectorAll('[id$="-overlay"],[id$="-modal"]').forEach(function (x) { if (x.style) x.style.display = 'none'; });
+    W._currentLang = 'ko'; W._appUserKey = 'me1';
+    var DATE = '2026-11-27';
+    var rowOf = function (txt) { return { data: ['', '', '[출처] 메일\n[핵심내용] ' + txt + '\n[To do] 회신', '진행'], _level: 4, _origT4: '업무 ' + txt,
+        _calcStartTs: new Date(2026, 10, 27).getTime(), _calcPlanTs: new Date(2026, 10, 28).getTime(), _mailRaw: { subject: txt } }; };
+    var PROJ = { colIdx: { content: 2, status: 3 }, projectMeta: {}, globalData: [{ data: ['h', 'h', 'h', 'h'] }, rowOf('처음 업무')] };
+    var MT = 1000, LISTFAIL = false, gets = [], lists = 0, puts = [];
+    saved.get = W.nasAppFile.get; saved.put = W.nasAppFile.put; saved.list = W.nasAppFile.list; saved.idx = W._msLoadProjectIndex;
+    W.nasAppFile.get = async function (rel) { gets.push(rel); return rel === '개발3팀/P_Q.json' ? JSON.parse(JSON.stringify(PROJ)) : null; };
+    W.nasAppFile.put = async function (rel) { puts.push(rel); return { ok: true }; };
+    W.nasAppFile.list = async function (rel) { lists++; if (LISTFAIL) throw new Error('목록 실패'); return rel === '개발3팀' ? [{ name: 'P_Q.json', isdir: false, mtime: MT, size: 100 + PROJ.globalData.length }] : []; };
+    // 색인은 늘 같은 updated_at — 헤드리스 배치는 이걸 안 바꾼다(사고 재현 조건)
+    W._msLoadProjectIndex = async function () { return [{ file_name: 'P_Q.json', team: '개발3팀', updated_at: 'u1', assignee: '나' }]; };
+    W.dailyEnsureIdentity = async function () { return true; };
+    W.dailyRosterSyncIfNotifier = function () {};
+    W.dailyLoadRoster = async function () { return [{ key: 'me1', name: '나', team: '개발3팀' }]; };
+    W.dailyLoadDay = async function () { return []; };
+    W.dailyLoad = async function () { return { key: 'me1', date: DATE, dayType: 'work', files: [], items: [] }; };
+    W.DAILY_SCAN.otherProjects = true; W.DAILY_SCAN.onlyMyProjects = false; W.DAILY_SCAN.matchBy = 'overlap';
+    var scan = function () { return W.dailyScanMyProjects('qf|1', function (ctx) { return { n: (ctx.rows || ctx.gd || []).length }; }, null, {}); };
+
+    var r1 = await scan();
+    chk(r1.total === 1 && r1.reads === 1 && r1.hits === 0, '처음 훑기: 읽음 1 · 그대로 0 (' + r1.reads + '/' + r1.hits + ')');
+    chk(lists === 1 && r1.listMs >= 0 && r1.ms >= 0, '폴더 목록은 팀마다 1번만 · 시간이 잰다(' + r1.ms + 'ms)');
+    var g1 = gets.length;
+    var r2 = await scan();
+    chk(r2.hits === 1 && r2.reads === 0 && gets.length === g1, '파일이 그대로면 다시 안 읽는다(색인 updated_at 도 같다)');
+    // 헤드리스 배치 흉내: 색인은 그대로, 파일만 바뀜(수정 시각·크기)
+    PROJ.globalData.push(rowOf('새로 배치된 업무')); MT = 2000;
+    var r3 = await scan();
+    chk(r3.reads === 1 && r3.hits === 0 && gets.length === g1 + 1, '색인은 그대로여도 파일 수정 시각이 바뀌면 그 파일만 다시 읽는다(옛 규칙이면 영영 안 읽음)');
+    LISTFAIL = true;
+    var r4 = await scan();
+    chk(r4.errs.length === 0 && r4.total === 1, '폴더 목록을 못 받아도 훑기는 돈다(예전 열쇠로)');
+    LISTFAIL = false;
+    chk(puts.length === 0, '훑기는 아무것도 안 쓴다');
+
+    // 쓰기 창의 ⚡ 버튼
+    W.switchTab('daily'); await sleep(400);
+    W._dailyTabDate = DATE;
+    await W.dailyOpenModal(DATE); await sleep(1500);
+    var btn = D.getElementById('daily-quick-btn');
+    chk(!!btn && /최신 업무 받기/.test(btn.textContent), '쓰기 창에 ⚡ 최신 업무 받기 버튼');
+    var toasts = [], st = W.showToast; W.showToast = function (m) { toasts.push(String(m)); };
+    var gBefore = gets.length; MT = 3000; PROJ.globalData.push(rowOf('또 새 업무'));
+    btn.click(); await sleep(1500);
+    chk(gets.length > gBefore, '버튼을 누르면 바뀐 파일을 지금 읽는다');
+    chk(toasts.some(function (m) { return /새로 읽음 1/.test(m) && /초/.test(m); }), '결과를 알린다(확인·새로 읽음·초) — ' + (toasts[toasts.length - 1] || '없음'));
+    W.showToast = st;
+    chk(!btn.disabled, '끝나면 버튼이 다시 눌린다');
+    W.dailyCloseModal && W.dailyCloseModal();
+  } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+  if (saved.get) { W.nasAppFile.get = saved.get; W.nasAppFile.put = saved.put; W.nasAppFile.list = saved.list; W._msLoadProjectIndex = saved.idx; }
+  out.push(pass + '/' + (pass + fail));
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script></body></html>

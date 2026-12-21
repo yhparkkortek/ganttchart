@@ -1372,14 +1372,15 @@
     }
     window._pboardCardReset = function () { if (window._ddReorder) window._ddReorder.reset(CARD_ORDER_KEY); paint(); };
     function fillLastRow() {
+        // 마지막 줄이 덜 찼으면, 그 빈 칸 바로 위 카드를 아래로 한 줄 더 길게(grid-row: span 2) 늘려 빈 자리를 채운다.
         var grid = document.querySelector('#planner-board-page .pb-grid'); if (!grid) return;
         var cards = [].slice.call(grid.children).filter(function (el) { return el.classList && el.classList.contains('pb-card'); });
-        cards.forEach(function (el) { el.style.gridColumn = ''; });
+        cards.forEach(function (el) { el.style.gridColumn = ''; el.style.gridRow = ''; });
         var cols = String(getComputedStyle(grid).gridTemplateColumns || '').split(/\s+/).filter(function (x) { return /\d/.test(x); }).length;
-        if (cols < 2 || cards.length < 2) return;
-        var r = cards.length % cols; if (!r) return;          // 마지막 줄이 꽉 찼다
-        var base = Math.floor(cols / r), extra = cols % r;
-        cards.slice(-r).forEach(function (el, i) { el.style.gridColumn = 'span ' + (base + (i < extra ? 1 : 0)); });
+        if (cols < 2 || cards.length <= cols) return;           // 한 줄뿐이면 늘릴 위쪽 카드가 없다
+        var r = cards.length % cols; if (!r) return;            // 마지막 줄이 꽉 찼다
+        var rows = Math.ceil(cards.length / cols), prev = (rows - 2) * cols;
+        for (var c = r; c < cols; c++) cards[prev + c].style.gridRow = 'span 2';
     }
     window._pboardFillLastRow = fillLastRow;
     var _fillRO = null, _fillT = 0;

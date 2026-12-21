@@ -934,13 +934,14 @@ f.onload = async function () {
     var CK = 'gantt_pb_card_order_v1';
     var ids = function () { return [].slice.call(D.querySelectorAll('#planner-board-page .pb-grid > .pb-card')).map(function (c) { return c.getAttribute('data-pb-card'); }); };
     var colsOf = function () { return getComputedStyle(D.querySelector('#planner-board-page .pb-grid')).gridTemplateColumns.split(/\s+/).filter(function (x) { return /\d/.test(x); }).length; };
-    var spanOf = function (el) { var m = /span (\d+)/.exec(el.style.gridColumn || ''); return m ? +m[1] : 1; };
+    var rowSpanOf = function (el) { var m = /span (\d+)/.exec(el.style.gridRow || ''); return m ? +m[1] : 1; };
     var dnd = function (fromId, toId, xFrac) {
       var from = D.getElementById('pb-' + fromId), to = D.getElementById('pb-' + toId), dt = new W.DataTransfer();
       var hd = from.querySelector('.pb-card-h'); hd.dispatchEvent(new W.MouseEvent('mousedown', { bubbles: true }));
       from.dispatchEvent(new W.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
       var r = to.getBoundingClientRect(), x = r.left + r.width * xFrac;
       to.dispatchEvent(new W.DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: r.top + 20 }));
+      r = to.getBoundingClientRect(); x = r.left + r.width * xFrac;   // 끌다가 카드가 밀려 자리가 바뀌므로 놓을 때 다시 잰다(마우스는 그 카드 위에 그대로)
       to.dispatchEvent(new W.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: r.top + 20 }));
       from.dispatchEvent(new W.DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
     };
@@ -962,14 +963,23 @@ f.onload = async function () {
     await W.plannerBoardRefresh(); await sleep(700);
     chk(ids().join(',') === 'note,cards,due,late,mail,jira,ledger', '새로 읽어 다시 그려도 순서가 그대로');
     chk(D.querySelectorAll('#planner-board-page .pb-card .pb-card-h').length === 7 && D.getElementById('pb-ledger').querySelector('.pb-row, .pb-empty'), '다시 그려도 카드 내용이 그대로 들어 있다');
-    // 마지막 줄 채우기
+    // 마지막 줄 채우기 — 옆이 아니라 아래로 길게
     var cols = colsOf(), cardsEl = [].slice.call(D.querySelectorAll('#planner-board-page .pb-grid > .pb-card')), r = cardsEl.length % cols;
-    var lastSpan = cardsEl.slice(-(r || cols)).reduce(function (a, el) { return a + spanOf(el); }, 0);
-    chk(cols >= 2 && (r === 0 ? lastSpan === cols : lastSpan === cols), '마지막 줄의 카드들이 남는 칸까지 채운다 — 칸 ' + cols + ' · 마지막 줄 ' + (r || cols) + '장 · 차지한 칸 ' + lastSpan);
-    chk(cardsEl.slice(0, cardsEl.length - (r || cols)).every(function (el) { return spanOf(el) === 1; }), '앞 줄 카드는 그대로 한 칸');
-    var lastEl = cardsEl[cardsEl.length - 1], gr = D.querySelector('#planner-board-page .pb-grid').getBoundingClientRect();
-    var rowRight = Math.max.apply(null, cardsEl.slice(-(r || cols)).map(function (el) { return el.getBoundingClientRect().right; }));
-    chk(Math.abs(rowRight - gr.right) < 2, '마지막 줄이 격자 오른쪽 끝까지 닿는다 — ' + Math.round(rowRight) + ' / ' + Math.round(gr.right));
+    var gEl = D.querySelector('#planner-board-page .pb-grid'), gr = gEl.getBoundingClientRect();
+    var lastN = r || cols, lastRow = cardsEl.slice(-lastN), prevRow = cardsEl.slice(-lastN - cols, -lastN);
+    chk(cols >= 2, '격자 칸 수 ' + cols);
+    chk(cardsEl.every(function (el) { return !/span/.test(el.style.gridColumn || ''); }), '카드는 옆으로 늘어나지 않는다(가로 span 없음)');
+    if (r) {
+      var stretched = prevRow.slice(r), plain = prevRow.slice(0, r);
+      chk(stretched.length === cols - r && stretched.every(function (el) { return rowSpanOf(el) === 2; }), '빈 칸 위 카드 ' + stretched.length + '장은 아래로 두 줄 길이 — ' + prevRow.map(rowSpanOf).join(','));
+      chk(plain.every(function (el) { return rowSpanOf(el) === 1; }) && lastRow.every(function (el) { return rowSpanOf(el) === 1; }), '나머지 카드는 한 줄 그대로');
+      var botLast = Math.max.apply(null, lastRow.map(function (el) { return el.getBoundingClientRect().bottom; }));
+      chk(stretched.every(function (el) { return Math.abs(el.getBoundingClientRect().bottom - botLast) < 2; }), '늘어난 카드의 아래 끝이 마지막 줄 카드 아래 끝과 맞는다 — ' + Math.round(botLast));
+      var wLast = lastRow[0].getBoundingClientRect().width, wPrev = plain[0].getBoundingClientRect().width;
+      chk(Math.abs(wLast - wPrev) < 2, '마지막 줄 카드는 옆으로 넓어지지 않고 한 칸 폭 그대로 — ' + Math.round(wLast) + ' / ' + Math.round(wPrev));
+    } else {
+      chk(cardsEl.every(function (el) { return rowSpanOf(el) === 1; }), '마지막 줄이 꽉 찼으니 늘어나는 카드 없음');
+    }
     D.getElementById('pb-note').querySelector('.pb-card-h'); // (유지)
     D.querySelector('.pb-order-bar .pb-btn').click(); await sleep(300);
     chk(ids().join(',') === def && !W.localStorage.getItem(CK) && !D.querySelector('.pb-order-bar'), '`카드 위치 초기화` 를 누르면 처음 순서로 돌아가고 저장도 지워진다');
