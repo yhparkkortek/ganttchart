@@ -4951,7 +4951,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         return ''; };
     // 🔁 [2026-12-21 337차] 바뀐 JIRA 표 뒤 꼬리 — "그 중 KGI 것만"·"닫힌 건"·"누가 제일 많이" 를 그 표에서(AI 0회)
     function jupdTail9(s, aL) {
-        var o = window._qaJUPD9; if (!o || !o.rows || Date.now() - o.at > 30 * 60000 || !/^🔁 \*\*[^\n]*JIRA\*\*/.test(aL)) return '';
+        var o = window._qaJUPD9; if (!o || !o.rows || Date.now() - o.at > 30 * 60000 || !/^🔁 \*\*[^\n]*JIRA/.test(aL)) return '';
         if (/누가|누구|담당별|사람별|제일\s*많이|가장\s*많이/.test(s)) return '바뀐JIRA ▸누가';
         if (/닫힌|닫혔|해결된|해결\s*된|완료된|끝난|close|resolved/i.test(s)) return '바뀐JIRA ▸닫힘';
         if (/열린|안\s*닫힌|미해결|진행\s*중|남은|open/i.test(s)) return '바뀐JIRA ▸열림';
@@ -4964,7 +4964,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     window._qaJiraUpdOne = function (q) {
         var o = window._qaJUPD9; if (!o || !o.rows) return '🔁 앞의 바뀐 JIRA 표를 찾지 못했습니다 — "오늘 바뀐 JIRA" 처럼 다시 물어 주세요.' + T0;
         if (!o.rows.length) return '🔁 앞 표(' + o.lab + ')에 바뀐 JIRA 가 0건이라 거를 것이 없습니다 — "지난 주 바뀐 JIRA" 처럼 기간을 넓혀 물어 주세요.' + T0;
-        var t = String(q || '').replace(/^바뀐JIRA ▸/, ''), R = o.rows, head = '🔁 **' + o.lab + ' 바뀐 JIRA ' + R.length + '건** 중 ', tbl = function (A) { return A.length ? '\n\n| 바뀐 날 | 이슈 | 제목 | 상태 | 담당 | 프로젝트 |\n|---|---|---|---|---|---|\n' + A.slice(0, 30).map(function (i) { return '| ' + [i.upd || '-', i.key, cut(i.sum, 55), i.st || '-', i.who || '-', i.proj || '-'].map(cell).join(' | ') + ' |'; }).join('\n') : ''; };
+        var t = String(q || '').replace(/^바뀐JIRA ▸/, ''), R = o.cur || o.rows, head = '🔁 **' + o.lab + ' 바뀐 JIRA ' + R.length + '건**' + (o.curLab ? ' (' + o.curLab + ')' : '') + ' 중 ', tbl = function (A) { return A.length ? '\n\n| 바뀐 날 | 이슈 | 제목 | 상태 | 담당 | 프로젝트 |\n|---|---|---|---|---|---|\n' + A.slice(0, 30).map(function (i) { return '| ' + [i.upd || '-', i.key, cut(i.sum, 55), i.st || '-', i.who || '-', i.proj || '-'].map(cell).join(' | ') + ' |'; }).join('\n') : ''; };
         var closed = function (i) { return /닫|해결|완료|close|resolv|done/i.test(i.st); };
         if (t === '누가') { var by = {}; R.forEach(function (i) { var k = i.who || '(담당 없음)'; by[k] = (by[k] || 0) + 1; }); var K = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }); return head + '**담당자별**\n\n| 담당 | 건수 | 이슈 |\n|---|---|---|\n' + K.map(function (k) { return '| ' + [k, by[k] + '건', R.filter(function (i) { return (i.who || '(담당 없음)') === k; }).slice(0, 6).map(function (i) { return i.key; }).join(', ')].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\nJIRA 목록은 누가 고쳤는지(수정한 사람)를 주지 않아 **담당자** 기준으로 셌습니다.' + T0; }
         var A, lab;
@@ -4972,6 +4972,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         else if (t === '열림') { A = R.filter(function (i) { return !closed(i); }); lab = '아직 열린 것'; }
         else if (t === '새것') return '🔁 새로 생긴 것은 앞 표에서 🆕 가 붙은 줄입니다 — "' + o.lab.replace(/\(.*$/, '') + ' 새로 생긴 JIRA" 로 물으면 그것만 보여 드립니다.' + T0;
         else { var w = t.replace(/^거르기:/, '').toLowerCase(); A = R.filter(function (i) { return [i.key, i.proj, i.who, i.st, i.sum].join(' ').toLowerCase().indexOf(w) >= 0; }); lab = "'" + t.replace(/^거르기:/, '') + "' 가 든 것"; }
+        if (A.length) { o.cur = A; o.curLab = (o.curLab ? o.curLab + ' · ' : '') + lab; }
         return head + '**' + lab + ' ' + A.length + '건**' + (A.length ? tbl(A) : '\n\n앞 표에 해당하는 줄이 없습니다.') + T0;
     };
     // 🎯 [2026-12-17] 목록의 "첫 번째 거" 를 집은 뒤로는 그 프로젝트 이야기로 이어 간다(10분) — "송장 번호 나왔어?"·"그 고객이 또 부탁한 거"
