@@ -4952,6 +4952,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
     // 🔁 [2026-12-21 337차] 바뀐 JIRA 표 뒤 꼬리 — "그 중 KGI 것만"·"닫힌 건"·"누가 제일 많이" 를 그 표에서(AI 0회)
     function jupdTail9(s, aL) {
         var o = window._qaJUPD9; if (!o || !o.rows || Date.now() - o.at > 30 * 60000 || !/^🔁 \*\*[^\n]*JIRA/.test(aL)) return '';
+        if (/jira|지라|지난\s*(주|달)|이번\s*(주|달)|저번\s*(주|달)|오늘|어제|\d+\s*월/i.test(s)) return '';   // 새 기간·JIRA 를 말하면 새 질문(338차)
         if (/누가|누구|담당별|사람별|제일\s*많이|가장\s*많이/.test(s)) return '바뀐JIRA ▸누가';
         if (/닫힌|닫혔|해결된|해결\s*된|완료된|끝난|close|resolved/i.test(s)) return '바뀐JIRA ▸닫힘';
         if (/열린|안\s*닫힌|미해결|진행\s*중|남은|open/i.test(s)) return '바뀐JIRA ▸열림';
