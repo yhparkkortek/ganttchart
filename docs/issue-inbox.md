@@ -2912,3 +2912,10 @@ AI 문답 헤더의 **🐛 버그/문제 기록**과 답변 옆 **🚩 신고**�
 ## 362차 (2026-12-21) — "이번 주 내 일정" 이 오늘 하루만 찾던 것
 
 - 그룹웨어 일정 미리 조회(js/40 `gw_calendar`)가 지난 일용 기간 풀이(`_gwPeriodRange` — 끝이 늘 오늘)를 써서, 월요일에 "이번 주 내 일정" 을 12/21~12/21 로 찾았다 → 일정은 이번 주 = 월~일(12/21~12/27), 다음 주 = 12/28~1/3, 이번 달·다음 달 = 그 달 전부, 내일·모레 = 그 날. 지난주 등은 예전대로
+
+## 363차 (2026-12-21) — JIRA 해시태그로 묻기 (사용자 요청 "JIRA 훑어서 해시태그 작성해서 질문해줘")
+
+- 팀 JIRA 86건 제목에서 많이 나온 말로 해시태그 36개: #빛샘 #포장 #TSP #FactoryMode #방치 #TAIL #Glass #일반성능 #BK #Aging #양면테이프 #떨어짐 #Cover #간섭 #Contrast #고온고습 #휘도 #Touch #ESD #OSD #Base #GMN #Mount #뉴턴링 #저장시험 #BurnIn #운송시험 #진동 #EMI #체결불량 #Gap #단차 #SPCB #PEBox #수축 #BLU
+- 말투 5가지(#X · #X 이슈 확인해줘 · #X 이슈 있어? · #STELLAR #X · #X #TSP 이슈 정리해줘) × 36 = 180문장 → 고치기 전 **#만 있는 질문은 전부 실패**(앱 자료 찾기·AI), 말을 붙여도 18개 낱말을 모름
+- 고침: ① 해시태그는 # 를 떼고(붙여 쓴 영어는 띄움 FactoryMode→Factory Mode), 다른 말이 없으면 "… 이슈 히스토리 정리해줘" 로(#G12·#3 같은 번호는 그대로) ② JIRA 낱말 18묶음을 이슈 주제로 — TSP · Factory Mode · Tail · Aging · Cover · Base · GMN · Mount · 방치·저장 시험 · 운송 시험 · Gap · S-PCB · PE Box · 수축 · 일반 성능 · BK · 양면테이프 · 떨어짐, contrast 만 적어도 명암비, burn in(띄어 씀)도 잔상
+- 다시: 180문장 중 180 이 앱 자료 답 · #빛샘 → 12곳 고르기 · #STELLAR #TSP #Tail → 이슈 2건 고르기(GABJO-1 TSP Tail 접촉 Risk) · #FactoryMode 이슈 있어? → 2곳(AMUSNET Burn-in mode 전원 off/on 후 Factory mode)
