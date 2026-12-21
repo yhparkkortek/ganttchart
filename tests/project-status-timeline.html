@@ -102,6 +102,8 @@ f.onload = async function () {
     ev(page, 'mouseover', 10); await sleep(50);
     chk(!D.querySelector('.pj-hot'), '벗어나면 꺼짐');
     var lm = mk('left')[0]; ev(lm, 'mouseover', 10); await sleep(50);
+    var colH = D.querySelector('.pj-tl-detail .pj-col-h'), nTip = D.querySelector('.pj-tl-detail .pj-n'), nmTip = (row('LNW_ALPHA_27.0').querySelector('.pj-tl-name') || {}).title || '';
+    chk(/지금 막힌 것 =/.test(colH && colH.title || '') && /막힌 것 =|막힘/.test(nTip && nTip.title || '') && /상태등/.test(nmTip) && /회색 판단 못 함/.test(nmTip), '말풍선 — 세 칸 머리·숫자 칩·프로젝트 이름(상태등)');
     chk(lm.classList.contains('pj-blink') && D.querySelectorAll('.pj-tl-detail .pj-item.pj-blink').length >= 1, '점에 올려도 아래 항목이 깜박임');
     var far = mk('decide').filter(function (m) { return m.getAttribute('data-ns').split(',').some(function (n) { return +n >= 3; }); })[0];
     ev(far, 'click', 10); await sleep(150);

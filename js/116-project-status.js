@@ -257,6 +257,24 @@
             .concat(v.late.length ? [{ k: 'late', list: v.late, t: T('마감 지난 것', 'Overdue'), empty: '' }] : [])
             .concat(v.link.length ? [{ k: 'link', list: v.link, t: T('진행 중 카드 · JIRA', 'Active cards · JIRA') + (v.linkCut ? T(' (JIRA 는 최근 것만)', ' (latest JIRA only)') : ''), empty: '' }] : []);
     }
+    // 💬 [2026-12-22 사용자 요청] 무엇을 세는지 말풍선 — 판정(build·digest)을 바꾸면 이 글도 같이
+    function lampTip(v) {
+        var L = LAMP[v.lamp];
+        return T('상태등: ' + L[0], 'Status: ' + L[1]) + '\n'
+            + T('· 빨강 막힘 있음 = 막힌 것이 하나라도 있음\n· 노랑 주의 = 결정할 것이나 마감 지난 업무가 있음(마감이 최근 ' + P.recentDays + '일 안인 것만)\n· 초록 순조 = 둘 다 없음\n· 회색 판단 못 함 = 다음 단계(간트 0레벨) 날짜가 없음',
+                '· Red = something blocked\n· Yellow = decisions or overdue (last ' + P.recentDays + ' days)\n· Green = neither\n· Grey = no next stage date');
+    }
+    function laneTip(k, v) {
+        var nx = v && v.next ? v.next.name : T('다음 단계', 'next stage');
+        var m = {
+            blocked: T('지금 막힌 것 = 이 프로젝트가 든 이슈 카드 중 막힘 + 팀 일일 노트의 막힌 일(업무마다 가장 최근 노트) + 간트 업무 중 현황이 막힌 일(옛 보류 포함)', 'Blocked = blocked issue cards + blockers in team notes + Gantt tasks marked Blocked'),
+            decide: T('결정할 것 = 이슈 카드 중 결정·요청 + 간트 업무 중 현황이 결정·요청 — 마감이 최근 ' + P.recentDays + '일 안이거나 날짜 없는 것만(그보다 오래된 것은 \'이전 N\')', 'To decide = cards and Gantt tasks marked Decision (last ' + P.recentDays + ' days)'),
+            left: T(nx + ' 까지 남은 일 = 아직 한 일이 아니고 마감이 오늘부터 ' + nx + ' 끝 날짜 사이인 간트 업무(핀셋 안 켠 메일 업무는 빼고)', 'Left = open Gantt tasks due from today to the end of ' + nx),
+            late: T('마감 지난 것 = 완료일이 지났는데 한 일이 아닌 간트 업무 — 마감이 최근 ' + P.recentDays + '일 안인 것만(핀셋 안 켠 메일 업무는 빼고)', 'Overdue = past due and not Done (last ' + P.recentDays + ' days, unpinned mail tasks skipped)'),
+            link: T('진행 중 카드 · JIRA = 막힘·결정이 아닌 진행 중 이슈 카드 + 이 프로젝트에 등록된 JIRA 코드의 미해결 이슈(미응답 오래된 것 먼저)', 'Active cards + unresolved JIRA of this project\'s codes')
+        };
+        return (m[k] || '') + '\n' + T('· 모든 사람의 업무 — 하위 업무가 없는 끝 업무만, 줄을 누르면 원문', '· Everyone\'s tasks, end tasks only; click for the source');
+    }
     var _more = {};   // '외 N건' 을 펼친 묶음
     function itemRow(x, project, lane, n) {
         var i = target(Object.assign(ref(x, project), { lane: lane }));
@@ -272,7 +290,7 @@
     }
     function column(l, project) {
         var all = !!_more[project + '|' + l.k], over = l.list.length - P.top;
-        return '<div class="pj-col"><div class="pj-col-h"><span class="pj-dot pj-l-' + l.k + '"></span>' + esc(l.t) + ' <b>' + l.list.length + '</b></div>'
+        return '<div class="pj-col"><div class="pj-col-h" title="' + esc(laneTip(l.k, _vmap[project])) + '"><span class="pj-dot pj-l-' + l.k + '"></span>' + esc(l.t) + ' <b>' + l.list.length + '</b></div>'
             + (l.list.length ? l.list.slice(0, all ? l.list.length : P.top).map(function (x, n) { return itemRow(x, project, l.k, n); }).join('')
                 + (over > 0 ? '<button type="button" class="pj-more" onclick="window._pjMore(' + target({ more: project + '|' + l.k }) + ')">' + esc(all ? T('접기', 'Fold') : T('외 ' + over + '건', '+' + over)) + '</button>' : '')
                 : '<div class="pj-more">' + esc(l.empty) + '</div>')
@@ -282,7 +300,7 @@
         var lamp = LAMP[v.lamp], open = !!_open[v.name];
         var stage = v.next ? v.next.name + (v.dleft > 0 ? ' D-' + v.dleft : v.dleft === 0 ? ' D-Day' : ' ' + T('진행 중', 'now')) : T('다음 단계 날짜 없음', 'No stage date');
         var h = '<section class="pb-card pj-card pj-' + v.lamp + '" id="pj-' + k + '">'
-            + '<div class="pj-head" onclick="window._pjOpen(' + target({ project: v.name }) + ')" title="' + esc(open ? T('접기', 'Fold') : T('세 칸 펼치기', 'Show details')) + '">'
+            + '<div class="pj-head" onclick="window._pjOpen(' + target({ project: v.name }) + ')" title="' + esc(lampTip(v) + '\n' + (open ? T('누르면 접기', 'Click to fold') : T('누르면 펼치기', 'Click to show details'))) + '">'
             + '<span class="pj-lamp"></span><b class="pj-name">' + esc(v.name) + '</b><span class="pj-stage">' + esc(stage) + '</span>'
             + (by !== 'pm' && v.pm ? '<span class="pj-who" title="' + esc(T('담당자(PM)', 'Owner')) + '">👤 ' + esc(v.pm) + '</span>' : '')
             + '<span class="pj-lamp-t">' + esc(T(lamp[0], lamp[1])) + '</span><span class="pj-arrow">' + (open ? '▾' : '▸') + '</span></div>';
@@ -291,8 +309,8 @@
             return '<div>' + esc(l.t) + ' ' + l.refs.map(function (r, j) { return '<button type="button" class="pj-ref" onclick="window._pjGo(' + target(r) + ')" title="' + esc(r.name) + '">' + esc(T('근거', 'src')) + (l.refs.length > 1 ? j + 1 : '') + '</button>'; }).join('') + '</div>';
         }).join('') + '<div class="pj-ai-at">' + esc(T('AI 요약 · ', 'AI · ') + when(Date.parse(sum.at))) + '</div></div>';
         h += '<div class="pj-counts">'
-            + [[T('막힘', 'Blocked'), v.blocked.length, 'red'], [T('결정 필요', 'Decide'), v.decide.length, 'violet', v.oldDecide], [T('지연', 'Late'), v.late.length, 'red', v.oldLate], [T('단계까지 남은 일', 'Left'), v.next ? v.left.length : '–', '']]
-                .map(function (c) { return '<span class="pj-n' + (c[1] > 0 && c[2] ? ' pj-n-' + c[2] : '') + '">' + esc(c[0]) + ' <b>' + c[1] + '</b>'
+            + [[T('막힘', 'Blocked'), v.blocked.length, 'red', 0, 'blocked'], [T('결정 필요', 'Decide'), v.decide.length, 'violet', v.oldDecide, 'decide'], [T('지연', 'Late'), v.late.length, 'red', v.oldLate, 'late'], [T('단계까지 남은 일', 'Left'), v.next ? v.left.length : '–', '', 0, 'left']]
+                .map(function (c) { return '<span class="pj-n' + (c[1] > 0 && c[2] ? ' pj-n-' + c[2] : '') + '" title="' + esc(laneTip(c[4], v)) + '">' + esc(c[0]) + ' <b>' + c[1] + '</b>'
                     + (c[3] ? '<span class="pj-old" title="' + esc(T('마감이 ' + P.recentDays + '일 넘게 지난 것 — 상태등에는 안 셉니다', 'Older than ' + P.recentDays + ' days — not counted')) + '"> ' + esc(T('(이전 ' + c[3] + ')', '(+' + c[3] + ' older)')) + '</span>' : '') + '</span>'; }).join('')
             + '<button type="button" class="pj-ref pj-ai-btn" onclick="window._pjAi(' + target({ project: v.name }) + ')"' + (_ai.busy ? ' disabled' : '') + ' title="' + esc(T('누를 때 이 프로젝트만 AI 로 1~2문장 요약합니다', 'Summarize this project only')) + '">✨ '
             + esc(_ai.busy === v.name ? T('요약하는 중…', 'Working…') : sum ? T('다시 요약', 'Refresh') : T('AI 요약', 'AI summary')) + '</button>'
@@ -526,7 +544,7 @@
             : v.late.length ? '<b class="red">' + esc(T('지연 ', 'Late ') + v.late.length) + '</b>' : '';
         var tip = pg ? T('전체 일정 ', 'Schedule ') + ymd(pg.first) + ' ~ ' + ymd(pg.last) + '\n' + T('오늘까지 ' + pg.pct + '% 지남 · 단계 ' + pg.all + '개 중 ' + pg.done + '개 지남', pg.pct + '% elapsed, ' + pg.done + '/' + pg.all + ' stages past') : '';
         return '<div class="pj-tl-row pj-' + v.lamp + (_open[v.name] ? ' open' : '') + '" data-pj="' + esc(v.name) + '" onclick="window._pjOpen(' + target({ project: v.name }) + ')">'
-            + '<span class="pj-tl-name" title="' + esc(v.name + ' — ' + T('누르면 자세히', 'Click for details')) + '"><span class="pj-lamp"></span><b class="pj-name">' + esc(v.name) + '</b>' + (by !== 'pm' && v.pm ? '<span class="pj-who">' + esc(v.pm) + '</span>' : '') + '</span>'
+            + '<span class="pj-tl-name" title="' + esc(v.name + '\n' + lampTip(v) + '\n' + T('누르면 자세히', 'Click for details')) + '"><span class="pj-lamp"></span><b class="pj-name">' + esc(v.name) + '</b>' + (by !== 'pm' && v.pm ? '<span class="pj-who">' + esc(v.pm) + '</span>' : '') + '</span>'
             + '<div class="pj-tl-track" data-pj="' + esc(v.name) + '" style="height:' + trackH(v) + 'px"></div>'
             + '<span class="pj-tl-side" title="' + esc(tip + (stage ? '\n' + stage : '')) + '"><span class="pj-tl-side1">' + (pg ? '<b class="pj-pct">' + pg.pct + '%</b> <span class="pj-sub">' + esc(T('단계 ', '') + pg.done + '/' + pg.all) + '</span> ' : '') + warn + '</span><span class="pj-tl-side2">' + esc(stage) + '</span></span></div>';
     }
