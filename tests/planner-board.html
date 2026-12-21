@@ -933,7 +933,16 @@ f.onload = async function () {
     W._pboardSetWho('kim2'); await sleep(1800);
     var krows = [].slice.call(D.querySelectorAll('#pb-ledger .pb-row'));
     chk(ledGets.indexOf('kim2') >= 0 && krows.length === 1 && /김 지속 업무/.test(krows[0].textContent), '다른 사람을 고르면 그 사람의 원장 — ' + krows.length);
-    chk(!!krows[0] && !krows[0].classList.contains('pb-click') && !krows[0].getAttribute('onclick'), '다른 사람 줄은 누를 수 없다(보기만)');
+    views2.length = 0; ledTasks.length = 0; if (krows[0]) krows[0].click(); await sleep(300);
+    chk(ledTasks.length === 0 && views2.join() === 'kim2 ' + ymd(day(-3)), '다른 사람 줄을 누르면 그 업무를 마지막으로 적은 날 그 사람 노트(보기 전용) — ' + views2);
+    // 전체 — 나와 김철수 원장을 합쳐 이름표, 누르면 일일 노트 화면의 그 날
+    W._pboardSetWho('*'); await sleep(1800);
+    var arows = [].slice.call(D.querySelectorAll('#pb-ledger .pb-row'));
+    chk(arows.some(function (r) { return /김 지속 업무/.test(r.textContent) && /김철수/.test(r.textContent); }) && arows.some(function (r) { return /금형 도면 미수령/.test(r.textContent); }), '전체 — 모두의 지속 업무 + 이름표 — ' + arows.length);
+    var ka = arows.filter(function (r) { return /김 지속 업무/.test(r.textContent); })[0];
+    views2.length = 0; ledTasks.length = 0; if (ka) ka.click(); await sleep(500);
+    chk(ledTasks.length === 0 && D.querySelector('.tab-panel.active').id === 'tab-daily' && W._dailyTabDate === ymd(day(-3)), '전체 — 누르면 일일 노트 그 날로 — ' + D.querySelector('.tab-panel.active').id + ' ' + W._dailyTabDate);
+    W.switchTab('planner'); await sleep(500);
     W._pboardSetWho(''); await sleep(1500);
     // 원장이 저장되면(app:stored) 카드만 다시 읽는다
     ledGets.length = 0;

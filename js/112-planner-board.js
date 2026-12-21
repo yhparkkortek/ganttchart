@@ -1340,7 +1340,7 @@
         var n = _ledgerRows.push(o) - 1, lab = window._ganttStatusLabel ? window._ganttStatusLabel(o.st) : o.st;
         var chip = '<span style="' + (window._ganttStatusChipStyle ? window._ganttStatusChipStyle(o.st) : '') + ' flex-shrink:0;">' + esc(lab) + '</span>';
         var tip = o.hist.map(function (h) { return h.d.slice(5) + ' ' + (window._ganttStatusLabel ? window._ganttStatusLabel(h.st) : h.st) + (h.m ? ' — ' + h.m : ''); }).join('\n');
-        return '<div class="pb-row' + (S.who ? '' : ' pb-click') + '" data-pb-ledger="' + n + '"' + (S.who ? '' : ' onclick="window._pboardLedgerOpen(' + n + ')"') + ' title="' + esc(tip + (S.who ? '' : '\n' + T('누르면 오늘 일일 노트에 담겨 열립니다 — 현황 상자로 상태 변경·종료', 'Opens today\'s note with this task'))) + '">' + chip +
+        return '<div class="pb-row pb-click" data-pb-ledger="' + n + '" onclick="window._pboardLedgerOpen(' + n + ')" title="' + esc(tip + '\n' + (S.who ? T('누르면 마지막으로 적은 날의 일일 노트(보기 전용)', 'Opens the last note with this task') : T('누르면 오늘 일일 노트에 담겨 열립니다 — 현황 상자로 상태 변경·종료', 'Opens today\'s note with this task'))) + '">' + chip +
             byTag(o.e) + '<span class="pb-name">' + esc(o.e.name) + '</span>' +
             '<span class="pb-date pb-red">' + esc(T(o.days + '일째', 'Day ' + o.days)) + '</span>' +
             (o.stale ? '<span class="pb-date" style="color:#e8590c; font-weight:bold;" title="' + esc(T('할 일인데 기록이 ' + o.ago + '일째 없습니다', 'No entry for ' + o.ago + ' days')) + '">⏳' + esc(T(o.ago + '일 정체', o.ago + 'd idle')) + '</span>' : '') +
@@ -1360,8 +1360,14 @@
         return card('ledger', 'repeat', T('지속 업무', 'Continuing'), list.length, err + body, '', go);
     }
     window._pboardLedgerOpen = function (n) {
-        var o = _ledgerRows[n]; if (!o || S.who) return;
-        if (window.dailyOpenTask) window.dailyOpenTask(o.key);
+        var o = _ledgerRows[n]; if (!o) return;
+        if (!S.who) { if (window.dailyOpenTask) window.dailyOpenTask(o.key); return; }
+        // 👀 [2026-12-21 사용자 지적 "지속 업무 행을 눌러도 상세로 안 감"] 남·전체 상황판은 그 업무를 마지막으로 적은 날의 노트를 연다(보기 전용) + 그 줄 깜박임
+        var last = (o.hist || [])[o.hist.length - 1], d = last && last.d;
+        if (!d) { if (window.showToast) window.showToast(T('이 업무가 적힌 노트 날짜를 모릅니다.', 'No note date for this task.'), 'info'); return; }
+        var F = window._dailyFilter; if (F && isAll()) { F.proj = ''; F.cat = ''; F.q = ''; }
+        window._pboardDay(d);
+        if (window._uiBlink) window._uiBlink(function () { return noteTarget({ name: o.e.name, project: o.e.project }); });
     };
 
     function tiles(b) {
