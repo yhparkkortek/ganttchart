@@ -763,7 +763,16 @@
             + '\n' + T('· 손대지 않은 JIRA 자동 카드는 JIRA 카드에 있어 여기선 뺍니다', '· Untouched JIRA auto cards are in the JIRA card')
             + '\n' + T('· N일째 = 지금 상태가 된 뒤 지난 날수', '· N d = days in the current status');
     }
-    function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : id === 'mail' ? mailTip() : id === 'jira' ? jiraTip() : ''; }
+    function ledgerTip() {
+        var stale = (window.DAILY_LEDGER || {}).staleDays || 5;
+        return T('지속 업무 = ' + (S.who ? (isAll() ? '팀 전원이' : '그 사람이') : '내가') + ' 일일 노트에 적은 업무 중 마지막 현황이 한 일(완료)이 아닌 것', 'Continuing = tasks in the daily notes whose last status is not Done')
+            + '\n' + T('· 막힌 일 → 결정·요청 → 할 일 순, 프로젝트별로 묶음', '· Blocked → Decision → To do, grouped by project')
+            + '\n' + T('· 날짜 = 시작일(이번에 열린 첫 기록) ~ 마지막 기록, N일째 = 시작부터 오늘까지', '· Dates = started ~ last entry, Day N = since started')
+            + '\n' + T('· ⏳ 정체 = 할 일인데 ' + stale + '일 넘게 기록이 없음', '· ⏳ Idle = To do with no entry for over ' + stale + ' days')
+            + '\n' + T('· 노트에서 현황을 한 일로 바꾸면 끝나서 빠집니다', '· Switch to Done in the note to close it')
+            + '\n' + (S.who ? T('· 누르면 마지막으로 적은 날의 노트(보기 전용)', '· Click to see the last note') : T('· 줄을 누르면 오늘 노트에 담겨 열립니다', '· Click a row to open it in today\'s note'));
+    }
+    function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : id === 'mail' ? mailTip() : id === 'jira' ? jiraTip() : id === 'ledger' ? ledgerTip() : ''; }
     function card(id, icon, title, count, body, foot, go, tool, tip) {
         var htip = [tip || '', go ? T('눌러서 열기', 'Open') : ''].filter(Boolean).join('\n');
         return '<section class="pb-card" id="pb-' + id + '" data-pb-card="' + id + '">'
@@ -1387,7 +1396,7 @@
     function ledgerCard() {
         var list = ledgerList();
         var go = S.who ? '' : 'window._pboardWrite()';
-        if (list === null) return card('ledger', 'repeat', T('지속 업무', 'Continuing'), null, empty(T('불러오는 중…', 'Loading…')), '', go);
+        if (list === null) return card('ledger', 'repeat', T('지속 업무', 'Continuing'), null, empty(T('불러오는 중…', 'Loading…')), '', go, '', ledgerTip());
         _ledgerRows = [];
         var cnt = { '지연': 0, '대기': 0, '진행': 0 }, stale = 0;
         list.forEach(function (o) { cnt[o.st]++; if (o.stale) stale++; });
@@ -1395,7 +1404,7 @@
         var body = list.length ? sum + grouped('ledger', list.slice(0, 40), function (o) { return String(o.e.project || '').replace(/\.json$/i, ''); }, ledgerRowHtml, 40)
                                : empty(S.ledgerErr || T('끝나지 않은 지속 업무가 없습니다. 일일 노트에서 업무의 현황을 한 일로 바꾸면 종료됩니다.', 'No open continuing tasks.'));
         var err = S.ledgerErr && list.length ? '<div class="pb-err">' + esc(S.ledgerErr) + '</div>' : '';
-        return card('ledger', 'repeat', T('지속 업무', 'Continuing'), list.length, err + body, '', go);
+        return card('ledger', 'repeat', T('지속 업무', 'Continuing'), list.length, err + body, '', go, '', ledgerTip());
     }
     window._pboardLedgerOpen = function (n) {
         var o = _ledgerRows[n]; if (!o) return;
