@@ -1067,16 +1067,30 @@
             '</div>';
         try { paintCands(); } catch (e) { /* 이월 칩 갱신 실패가 이어지는 업무를 막지는 않는다 */ }
     }
+    // 📅 [2026-12-21 사용자 요청] 지속 업무를 노트에 담으면 기간 시작 = 지속 업무 시작일(이번 열린 구간의 첫 기록), 한 일로 담거나 바꾸면 끝 = 그 노트 날짜
+    function ledgerStartD(hist, upto) {
+        var hs = (hist || []).filter(function (h) { return !upto || h.d <= upto; }), from = '';
+        for (var i = hs.length - 1; i >= 0; i--) { if (hs[i].st === '완료' && i < hs.length - 1) break; from = hs[i].d; }
+        return from;
+    }
+    function dayTs(d) { return d ? Date.parse(d + 'T00:00:00') : 0; }
+    function applyContPeriod(it, startD) {
+        if (startD && !it.start) { it.start = dayTs(startD); it._contStart = true; }
+        if (it.status === '완료') { if (it.start && (!it.end || it._endAuto)) { it.end = dayTs(_date); it._endAuto = true; } }
+        else if (it._endAuto) { delete it.end; delete it._endAuto; }
+    }
     window._dailyOpenToggle = function () { _openAll = !_openAll; paintOpen(); };
     window._dailyAddOpen = function (i) {
         var o = _openList[i]; if (!o) return;
         var sel = document.getElementById('daily-open-st-' + i), st = stOf(sel ? sel.value : o.st);
         var it = { name: o.e.name, project: o.e.project || '', cat: o.e.cat || '', note: '', status: st, carriedOver: true };
         if (o.memo && st !== '완료') { if (o.st === '지연') it.issue = o.memo; else it.next = o.memo; }   // 어제 적은 글을 이어서 — 고쳐 쓰면 된다
+        applyContPeriod(it, (o.hist && o.hist[0] && o.hist[0].d) || '');
         _doc.items.push(it);
         saveDraftLocal(); render();
     };
     window._dailyTkey = tkeyOf;
+    window._dailyDebugDoc = function () { return _doc; };   // 시험용 — 지금 쓰기 창의 노트(읽기만)
     /** 📒 상황판의 지속 업무를 누르면 — 오늘 노트 쓰기 창을 열고 그 업무를 (없으면 마지막 상태로) 담아 그 줄을 깜박인다. 거기서 현황 상자로 상태를 바꾸면 된다. */
     window.dailyOpenTask = async function (tkey) {
         var today = ymd(), m = document.getElementById('daily-modal');
@@ -1089,6 +1103,7 @@
         if (at < 0) {
             var l = e.hist[e.hist.length - 1], it2 = { name: e.name, project: e.project || '', cat: e.cat || '', note: '', status: l.st, carriedOver: true };
             if (l.m && l.st !== '완료') { if (l.st === '지연') it2.issue = l.m; else it2.next = l.m; }
+            applyContPeriod(it2, ledgerStartD(e.hist, today));
             _doc.items.push(it2); at = _doc.items.length - 1; saveDraftLocal(); render();
         }
         if (window._uiBlink) window._uiBlink(function () { return document.querySelector('#daily-mine-tbl tr[data-daily-item="' + at + '"]'); });
@@ -1099,6 +1114,7 @@
         it.status = stOf(v);
         var pj = String(it.project || '').replace(/\.json$/i, '').trim();
         var live = (pj && pj === projName()) ? liveRowOf(it) : null;
+        if (!live) applyContPeriod(it, '');   // 간트 행이면 기간은 간트 것
         if (live && window._rr && window._rr.register && typeof window._rrStatus === 'function') {
             window._rrStatus(window._rr.register([live.idx]), it.status);
             toast(T('간트 상태도 \'' + (window._ganttStatusLabel ? window._ganttStatusLabel(it.status) : it.status) + '\' 로 바꿨습니다 (Ctrl+Z 로 되돌리기)', 'Gantt status changed too (Ctrl+Z to undo)'), 'info');
@@ -2050,7 +2066,7 @@
                 { id: 'when', label: T('기간', 'Period'), w: DTW.when, nowrap: true, firstDir: -1, sort: function (r) { return r.start || 0; },
                   html: function (r) {
                       var txt = !r.start ? '<span style="color:#ccc;">-</span>'
-                          : ((r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '<br>~' + esc(md(r.end)) : esc(md(r.start)));
+                          : ((r.end && md(r.start) !== md(r.end)) ? esc(md(r.start)) + '<br>~' + esc(md(r.end)) : esc(md(r.start)) + (!r.end && r.it._contStart ? '<br>~' : ''));   // 지속 업무가 아직 진행 중이면 끝이 열려 있다
                       // 📅 [2026-12-18 사용자 "직접 입력할 때 일정을 적는 란이 없네"] 간트 행이 없는 업무(직접 추가·기간 없는 업무)는 눌러서 기간을 적는다
                       if (r.rows.length || (r.it.start && !r.it.manual)) return txt;
                       return '<button type="button" class="daily-per-btn" data-i="' + r.i + '" onclick="window._dailyPickPeriod(' + r.i + ', this)" title="' + esc(T('눌러서 기간 고르기 — 시작 → 끝(하루면 같은 날을 두 번)', 'Pick a period — start, then end (same day twice for one day)')) + '" style="border:none; background:none; padding:0; font:inherit; color:inherit; cursor:pointer; text-align:center; line-height:1.3;">' + (r.start ? txt : '<span style="color:var(--ui-accent, #00707d);">📅</span>') + '</button>';
@@ -2337,7 +2353,7 @@
             }
             btn.removeAttribute('data-start'); btn.onchange = null;
             var b = v; if (b < a) { var x = a; a = b; b = x; }
-            it.start = Date.parse(a + 'T00:00:00'); it.end = Date.parse(b + 'T00:00:00');
+            it.start = Date.parse(a + 'T00:00:00'); it.end = Date.parse(b + 'T00:00:00'); delete it._endAuto; delete it._contStart;   // 사람이 고른 기간이 이긴다
             saveDraftLocal(); render();
         };
         if (window.showGenericCalendar) window.showGenericCalendar(btn);

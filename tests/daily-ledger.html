@@ -76,15 +76,23 @@ f.onload = async function () {
     chk(tr.length === 1 && /오래된 진행/.test(tr[0].textContent), '한 일로 골라 담으면 오늘 노트 표에 들어간다');
     var sel0 = tr[0] && tr[0].querySelector('select[onchange*="_dailyItemStatus"]');
     chk(!!sel0 && sel0.value === '완료', '그 업무의 현황 상자는 한 일(종료)');
+    var it0 = W._dailyDebugDoc().items[0], dts = Date.parse(DATE + 'T00:00:00');
+    chk(!!it0.start && it0.start < dts && it0.end === dts, '한 일로 담은 지속 업무 기간 = 지속 업무 시작일 ~ 오늘 — ' + new Date(it0.start).toISOString().slice(0, 10) + '~' + (it0.end && new Date(it0.end).toISOString().slice(0, 10)));
     chk(!/오래된 진행/.test(D.getElementById('daily-open').textContent) && /이어지는 업무 2건/.test(D.getElementById('daily-open').textContent), '담은 업무는 이어지는 목록에서 빠진다(2건)');
     D.getElementById('daily-open-st-0').value = '지연';
     W._dailyAddOpen(0); await sleep(500);
     var blkTr = [].slice.call(D.querySelectorAll('#daily-mine-tbl tbody tr')).filter(function (r) { return /막힌 업무/.test(r.textContent); })[0];
     var issueIn = blkTr && blkTr.querySelector('input[oninput*="issue"]');
     chk(!!issueIn && issueIn.value === '도면 미수령', '막힌 업무로 담으면 어제 적은 막힌 일 글이 이어서 들어온다');
+    var it1 = W._dailyDebugDoc().items[1];
+    chk(!!it1.start && !it1.end && /\d+\/\d+~(?!\d)/.test(blkTr.textContent), '진행 중으로 담은 지속 업무는 시작일만 · 끝은 열림(~) — ' + blkTr.textContent.replace(/\s+/g, ' ').slice(0, 80));
 
     // ── D. 현황 상자 → 노트 + 간트(열린 프로젝트) ──
     W._dailyItemStatus(0, '대기'); await sleep(300);
+    chk(!W._dailyDebugDoc().items[0].end && !!W._dailyDebugDoc().items[0].start, '한 일에서 다른 상태로 바꾸면 끝 날짜가 빠진다(시작은 그대로)');
+    W._dailyItemStatus(1, '완료'); await sleep(200);
+    chk(W._dailyDebugDoc().items[1].end === dts, '진행 중이던 지속 업무를 한 일로 바꾸면 끝 = 그 노트 날짜');
+    W._dailyItemStatus(1, '지연'); await sleep(200);
     chk(D.querySelector('#daily-mine-tbl select[onchange*="_dailyItemStatus"]').value === '대기', '현황 상자를 바꾸면 노트 항목 상태가 바뀐다');
     var gd = W.globalData; gd.length = 0; gd.push(['h', 'h', 'h', 'h', 'h']);
     var gr = ['', '', '[출처] 합성', '진행', ''];

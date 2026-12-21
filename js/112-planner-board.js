@@ -1342,6 +1342,7 @@
         var tip = o.hist.map(function (h) { return h.d.slice(5) + ' ' + (window._ganttStatusLabel ? window._ganttStatusLabel(h.st) : h.st) + (h.m ? ' — ' + h.m : ''); }).join('\n');
         return '<div class="pb-row pb-click" data-pb-ledger="' + n + '" onclick="window._pboardLedgerOpen(' + n + ')" title="' + esc(tip + '\n' + (S.who ? T('누르면 마지막으로 적은 날의 일일 노트(보기 전용)', 'Opens the last note with this task') : T('누르면 오늘 일일 노트에 담겨 열립니다 — 현황 상자로 상태 변경·종료', 'Opens today\'s note with this task'))) + '">' + chip +
             byTag(o.e) + '<span class="pb-name">' + esc(o.e.name) + '</span>' +
+            '<span class="pb-date" title="' + esc(T('시작일 ~ 마지막 기록', 'Started ~ last entry')) + '">' + esc(sm(Date.parse(o.hist[0].d + 'T00:00:00')) + '~' + (o.ago > 0 ? sm(Date.parse(o.hist[o.hist.length - 1].d + 'T00:00:00')) : '')) + '</span>' +
             '<span class="pb-date pb-red">' + esc(T(o.days + '일째', 'Day ' + o.days)) + '</span>' +
             (o.stale ? '<span class="pb-date" style="color:#e8590c; font-weight:bold;" title="' + esc(T('할 일인데 기록이 ' + o.ago + '일째 없습니다', 'No entry for ' + o.ago + ' days')) + '">⏳' + esc(T(o.ago + '일 정체', o.ago + 'd idle')) + '</span>' : '') +
             '</div>';
