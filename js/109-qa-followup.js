@@ -2671,7 +2671,12 @@
     };
     // 🧱 저장된 BOM 의 부품 수
     window._qaBomCount = async function (q) {
-        var c = (/\d{6}/.exec(q) || [])[0]; if (!c) return null; var g = await window._qaSourcesFor('모든 프로젝트 업무'), H = null; (g && g.srcs || []).forEach(function (s) { var B3 = ((s.open ? window.tabData : s.td) || {}).bomByUnit || {}; Object.keys(B3).forEach(function (u) { var b = B3[u]; if (b && String(b.material || '').indexOf(c) >= 0 && (b.rows || []).length && !H) H = { s: s, u: u, b: b }; }); }); if (!H) return '🧱 **' + c + '** 의 BOM 이 앱에 저장돼 있지 않아 부품 수를 셀 수 없습니다. "' + c + ' BOM 조회" 로 SAP 에서 받을 수 있습니다.';
+        var c = (/\d{6}/.exec(q) || [])[0];
+        // 📁 [2026-12-21 실측] "STELLAR 32 BOM 자재 몇 개야" — 자재 코드 없이 프로젝트만 말하면 메일 찾기로 빠졌다 → 그 프로젝트에 저장된 모델별 BOM 을 센다
+        if (!c && projIn(q)) { var d9 = await views(), ns9 = d9 ? await projNames(q, d9.V) : []; if (!ns9.length) return null; var g9 = await window._qaSourcesFor('모든 프로젝트 업무'), s9 = ((g9 && g9.srcs) || []).filter(function (x) { return bare(x.file) === ns9[0]; })[0]; if (!s9) return null; var B9 = ((s9.open ? window.tabData : s9.td) || {}).bomByUnit || {}, K9 = Object.keys(B9).filter(function (u) { return B9[u] && (B9[u].rows || []).length; });
+            if (!K9.length) return '🧱 **' + ns9[0] + '** — 앱에 저장된 BOM 이 없습니다. BOM 화면에서 SAP 로 받으면 셀 수 있습니다(제품 코드를 알면 "<코드> BOM 조회").' + T0;
+            return '🧱 **' + ns9[0] + ' BOM 부품 수** (모델별, 저장된 BOM 기준)\n\n| 모델 | 제품 코드 | 서로 다른 부품 | BOM 줄 | 1단계 줄 |\n|---|---|---|---|---|\n' + K9.map(function (u) { var b = B9[u], R = (b.rows || []).filter(function (r) { return r && r.IDNRK; }), U = {}; R.forEach(function (r) { U[r.IDNRK] = 1; }); return '| ' + [u, String(b.material || '-'), Object.keys(U).length + '종', R.length, R.filter(function (r) { return r._level === 1; }).length].map(cell).join(' | ') + ' |'; }).join('\n') + '\n\nSAP 에서 다시 받은 것은 아닙니다. 자재그룹별로 보려면 "<제품 코드> 부품 몇 개야" 로 물어 주세요.' + T0; }
+        if (!c) return null; var g = await window._qaSourcesFor('모든 프로젝트 업무'), H = null; (g && g.srcs || []).forEach(function (s) { var B3 = ((s.open ? window.tabData : s.td) || {}).bomByUnit || {}; Object.keys(B3).forEach(function (u) { var b = B3[u]; if (b && String(b.material || '').indexOf(c) >= 0 && (b.rows || []).length && !H) H = { s: s, u: u, b: b }; }); }); if (!H) return '🧱 **' + c + '** 의 BOM 이 앱에 저장돼 있지 않아 부품 수를 셀 수 없습니다. "' + c + ' BOM 조회" 로 SAP 에서 받을 수 있습니다.';
         var R = H.b.rows.filter(function (r) { return r && r.IDNRK; }), U = {}, G2 = {}; R.forEach(function (r) { U[r.IDNRK] = 1; var k = String(r.WGBEZ60 || '(그룹 없음)').split('/')[0]; G2[k] = (G2[k] || 0) + 1; });
         return '🧱 **' + c + ' 부품 수** — 서로 다른 부품 **' + Object.keys(U).length + '종** (BOM 줄 ' + R.length + '줄, 1단계 부품 ' + R.filter(function (r) { return r._level === 1; }).length + '줄)\n- 자재그룹별 줄 수: ' + Object.keys(G2).sort(function (a, b) { return G2[b] - G2[a]; }).slice(0, 8).map(function (k) { return k + ' ' + G2[k]; }).join(' · ') + '\n\n' + bare(H.s.file) + ' ' + H.u + ' 에 저장된 BOM 기준이고, SAP 에서 다시 받은 것은 아닙니다.' + T0;
     };
@@ -6116,7 +6121,7 @@ if (Jx0.length) Jx = '\n- JIRA 상태: ' + Jx0.join(' · ');
         if (/그룹웨어/.test(q) && /알림/.test(q) && !/설정|켜|꺼/.test(q)) return '_qaGwNoti';
         if (namesIn(q).length === 1 && /(일일\s*(보고|노트|업무)|노트)/.test(q) && /(최근|마지막|보여|뭐|알려|내용)/.test(q) && !/써\s*줘|작성|안\s*쓴|막힌|이번\s*주|지난|초안/.test(q)) return '_qaPersonNote';
         if (/오늘/.test(q) && /(골라|추려|먼저|우선|중요한)/.test(q) && /(할\s*일|할\s*거|업무|일)/.test(q) && !projIn(q) && !nameIn(q)) return '_qaPickToday';
-        if (/\d{6}/.test(q) && /(부품|자재|품목)\S*\s*(개수|수|몇)|몇\s*(개|종)\S*\s*(부품|자재)/.test(q) && !/재고|수량\s*\d/.test(q)) return '_qaBomCount';
+        if ((/\d{6}/.test(q) || projIn(q) && /\bBOM\b/i.test(q)) && /(부품|자재|품목|BOM)\S*\s*(개수|수|몇)|몇\s*(개|종)\S*\s*(부품|자재)/i.test(q) && !/재고|수량\s*\d/.test(q)) return '_qaBomCount';
         if (/jira|지라|이슈/i.test(q) && /조용|뜸|적은|움직임\s*(없|적)|안\s*움직/.test(q) && /프로젝트|어디|곳/.test(q)) return '_qaJiraQuiet';
         if (/(안\s*움직|멈춰|방치|손\s*안\s*댄|진척\s*(없|이\s*없))/.test(q) && /(한\s*달|오래|\d+\s*(일|주|달)|동안|넘게|업무|프로젝트)/.test(q) && !projIn(q) && !/시험|#G/.test(q)) return '_qaStale';
         if (namesIn(q).length >= 2 && /이슈|jira|지라/i.test(q) && /더|많|비교|중에/.test(q)) return '_qaJiraBy';
