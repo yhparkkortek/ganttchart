@@ -615,9 +615,10 @@
         }
         return { v: _fUsd(_costG(ctx, col, r)), src: _t('합계', 'sum') };
     };
+    var COST_COLGROUP = '<colgroup><col style="width:70px"><col style="width:40px"><col style="width:150px"><col style="width:120px"><col style="width:100px"><col style="width:100px"><col></colgroup>';
     var _costRender = function (api) {
         var e = api.esc, h = '<table class="doc-t doc-xl" style="table-layout:fixed; width:100%;">'
-            + '<colgroup><col style="width:70px"><col style="width:40px"><col style="width:150px"><col style="width:120px"><col style="width:100px"><col style="width:100px"><col></colgroup>';
+            + COST_COLGROUP;
         h += '<tr><td colspan="3" class="doc-lab" style="text-align:right;">' + e(_t('환율 (원/$)', 'Rate (KRW/$)')) + '</td>'
            + api.inp('환율 (원/$)', { align: 'right' }) + '<td colspan="3" style="border:none;"></td></tr>';
         h += '<tr><th>' + e(_t('구분', 'Group')) + '</th><th>No</th><th>' + e(_t('항목', 'Item')) + '</th><th>'
@@ -627,7 +628,8 @@
            + '<th>' + e(_t('비고', 'Note')) + '</th></tr>';
         var line = function (r) { return api.calc('dp:cc:F:' + r) + api.inp('cost|' + r + '|G', { align: 'right' }) + api.inp('cost|' + r + '|H', { align: 'right' }) + api.inp('cost|' + r + '|I'); };
         COST_LAYOUT.forEach(function (L) {
-            if (L.gap) { h += '<tr><td colspan="7" style="border:none; height:12px;"></td></tr>'; return; }
+            // 원본 시트처럼 금형비는 따로 떨어진 표 — 한 표 안의 빈 줄로 두면 바깥 테두리가 빈 줄을 지나 이어져 깨져 보였다(2026-12-21 사용자 신고 "영업판가 아래는 버그")
+            if (L.gap) { h += '</table><table class="doc-t doc-xl" style="table-layout:fixed; width:100%; margin-top:14px;">' + COST_COLGROUP; return; }
             if (L.grp) {
                 L.rows.forEach(function (r, i) {
                     h += '<tr>' + (i ? '' : '<td class="doc-lab" rowspan="' + L.rows.length + '" style="text-align:center;">' + e(L.grp) + '</td>')

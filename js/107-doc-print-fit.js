@@ -336,6 +336,12 @@
             + '   border:1px solid #e8590c; background:#fff; color:#c2410c; cursor:pointer; vertical-align:middle; }'
             + ' #doc-page-body .doc-pf-or.on { background:#c2410c; color:#fff; }'
             + ' #doc-page-body .doc-pf-tagw { white-space:nowrap; }'
+            + ' @media screen { #tab-document .doc-land-sheet { zoom:var(--lk); width:var(--lw); min-height:var(--lh); box-sizing:border-box; position:relative; overflow-x:auto;'
+            + '   margin:28px 0 22px; padding:26px 34px 30px; background:#fff; border:1px solid #ced4da; box-shadow:0 2px 10px rgba(0,0,0,.12); }'
+            + ' #tab-document .doc-land-sheet::before { content:attr(data-land-label); position:absolute; top:-1px; right:-1px; padding:3px 12px;'
+            + '   font-size:15px; font-weight:600; color:#c2410c; background:#fff4e6; border:1px solid #e8590c; border-radius:0 0 0 8px; }'
+            + ' #tab-document .doc-land-sheet > .doc-sec:first-child { margin-top:4px; } }'
+            + ' @media print { .doc-land-sheet { display:contents !important; } }'
             + ' @page docLandPage { size: A4 landscape; margin: 15mm; }'
             + ' @media print { #tab-print-area .doc-pf-land { page: docLandPage; }'
             // 가로 구역은 세로 종이 폭보다 넓게 깔리는데 문서 상자(overflow:auto)가 그 폭에서 잘랐다(실측: 가로 쪽 오른쪽 1/3 잘림)
@@ -589,10 +595,61 @@
             + '<span style="flex:1"></span>'
             + '<button onclick="window._docPrintPreview(false)">' + _t('끄기', 'Off') + '</button>';
     };
+    // 🔄 [2026-12-21 사용자 요청 "가로 페이지로 변경하면 가로 형태로 보여주면 좋겠어"] 화면에서도 가로 구역을 가로 종이로 —
+    //  가로 구역(다음 새 쪽·세로 구역 앞까지)을 틀(.doc-land-sheet) 하나로 묶어 **인쇄와 같은 비율**로 보인다:
+    //  가로 종이 안쪽 폭(267mm)으로 깔고 세로 종이 폭(180mm)에 맞게 줄인다(zoom 180/267) — 표가 가로로 넓게 펼쳐지고 글은 그만큼 작다.
+    //  틀은 화면 전용(@media screen, #tab-document 안에서만) — 인쇄 사본에선 display:contents 로 없는 것과 같다.
+    var LAND_K = (POLICY.pageMm.w - 2 * POLICY.pageMm.margin) / (POLICY.pageMm.h - 2 * POLICY.pageMm.margin);
+    var landVars = function (paper) {
+        var cs = getComputedStyle(paper);
+        var W = paper.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        if (!(W > 100)) return;
+        paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
+            w.style.setProperty('--lk', String(LAND_K));
+            w.style.setProperty('--lw', (W / LAND_K) + 'px');   // 줄이기 전 폭(가로 종이 폭)
+            w.style.setProperty('--lh', W + 'px');               // 가로 종이 한 장 높이(줄이기 전) = W × (180/267) ÷ (180/267)
+        });
+    };
+    var _landRO = null;
+    var landView = function () {
+        var paper = document.querySelector('#tab-document #doc-page-body .doc-paper');
+        if (!paper) return;
+        ensureStyle();
+        paper.querySelectorAll(':scope > .doc-land-sheet').forEach(function (w) {
+            while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
+            w.remove();
+        });
+        var land = landOf(), br = breaksOf();
+        if (!Object.keys(land).length) return;
+        var cur = null;
+        [].slice.call(paper.children).forEach(function (el) {
+            if (el.classList.contains('doc-sec')) {
+                var k = secKey(el);
+                if (land[k] && !el.classList.contains('doc-chapter')) {
+                    if (!cur || br[k]) {   // 새 쪽에서 시작하는 가로 구역은 새 종이
+                        cur = document.createElement('div');
+                        cur.className = 'doc-land-sheet';
+                        cur.setAttribute('data-land-label', _t('⟲ 가로 쪽', '⟲ Landscape page'));
+                        paper.insertBefore(cur, el);
+                    }
+                } else cur = null;
+            }
+            if (cur && el !== cur) cur.appendChild(el);
+        });
+        landVars(paper);
+        if (window.ResizeObserver) {
+            if (_landRO) _landRO.disconnect();
+            _landRO = new ResizeObserver(function () { landVars(paper); });
+            _landRO.observe(paper);
+        }
+    };
+    window._docLandView = landView;   // 하네스용
+
     var paint = function () {
         var body = document.getElementById('doc-page-body');
         var paper = body && body.querySelector('.doc-paper');
         if (!paper) return;
+        landView();
         clearMarks(paper);
         if (!isOn()) return;
         var r = measure(scaleOf(), fitPhotosOn());
@@ -851,7 +908,7 @@
     var hook = function () {
         if (!window._docRender || window._docRender._pfWrapped) return false;
         var orig = window._docRender;
-        var wrapped = function () { var r = orig.apply(this, arguments); if (isOn()) schedule(); return r; };
+        var wrapped = function () { var r = orig.apply(this, arguments); try { landView(); } catch (e) { console.warn('[doc-print-fit] 가로 보기', e); } if (isOn()) schedule(); return r; };
         wrapped._pfWrapped = true;
         window._docRender = wrapped;
         return true;
