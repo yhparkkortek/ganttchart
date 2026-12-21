@@ -39,7 +39,7 @@ f.onload = async function () {
     chk(!!tbl && !!tbl.querySelector('table'), '담은 업무가 카드가 아니라 표로 그려진다');
     var mt0 = D.querySelector('[data-mine-title]'), bar0 = mt0 && mt0.parentNode, last0 = bar0 && bar0.lastElementChild;
     var mid0 = function (el) { var r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-    chk(!!mt0 && mt0.textContent === '오늘 한 일' && !!last0 && /건/.test(last0.textContent) && Math.abs(mid0(mt0) - mid0(last0)) < 5 && [].slice.call(bar0.children).every(function (c) { return Math.abs(mid0(c) - mid0(mt0)) < 6; }), '제목·거르기·건수가 한 줄');
+    chk(!!mt0 && mt0.textContent === '오늘 한 일' && !!last0 && /건/.test(last0.textContent) && Math.abs(mid0(mt0) - mid0(last0)) < 5 && [].slice.call(bar0.children).filter(function (c) { return c.getBoundingClientRect().height > 0; }).every(function (c) { return Math.abs(mid0(c) - mid0(mt0)) < 6; }), '제목·거르기·건수가 한 줄');
     var heads = [].slice.call(tbl.querySelectorAll('th')).map(function (t) { return t.textContent.replace(/[▾▲▼\s]+/g, ''); });
     chk(heads.length === 7 && ['구분', '프로젝트', '업무', '내용', '기간', '현황'].every(function (h) { return heads.indexOf(h) !== -1; }), '열은 후보 표와 같은 7칸(첫 칸 바·✕ · 구분·프로젝트·업무·내용·기간·현황) — ' + heads.join('|'));
     chk(!!tbl.querySelector('tbody tr td.rp-cell button[onclick*="_dailyDropItem"]'), '후보 표 첫 칸의 + 자리에 ✕(빼기)');
@@ -48,10 +48,10 @@ f.onload = async function () {
     chk(trs.length === 2 && trs[0].getAttribute('data-daily-item') === '0' && trs[1].getAttribute('data-daily-item') === '1', '줄마다 data-daily-item(사진 끌어놓기가 업무를 찾는 열쇠)');
     chk(/핵심내용 가/.test(trs[0].textContent) && /11\/27~11\/29/.test(trs[0].textContent) && !!trs[0].querySelector('select[onchange*="_dailyItemStatus"]'), '내용(핵심내용)·기간·현황 상자가 보인다(2026-12-18 현황은 고르는 상자)');
     chk(!!trs[0].querySelector('span[onclick*="_dailyShowMailRaw(0)"]'), '메일에서 온 업무엔 📧 원문 보기');
-    chk(!!trs[0].querySelector('select') && trs[0].querySelectorAll('input').length === 3, '구분 고르기 + 세 칸 입력이 표 안에 있다(쓰기 창)');
+    chk(!!trs[0].querySelector('select') && trs[0].querySelectorAll('input:not([type=checkbox])').length === 3, '구분 고르기 + 세 칸 입력이 표 안에 있다(쓰기 창)');
     chk(!!trs[0].querySelector('button[onclick*="_dailyPickFiles"]'), '첨부(파일 고르기)는 내용 칸 안에');
     // 세 칸 입력 → 초안에 저장(_doc 은 닫힌 스코프라 초안으로 본다)
-    var inp1 = trs[1].querySelectorAll('input')[0];
+    var inp1 = trs[1].querySelectorAll('input:not([type=checkbox])')[0];
     inp1.value = '새로 적은 한 일'; inp1.dispatchEvent(new W.Event('input', { bubbles: true })); await sleep(200);
     var draft = W.localStorage.getItem(W.DAILY_POLICY.draftKey) || '';
     chk(/새로 적은 한 일/.test(draft), '표 안 입력이 그 업무(두 번째)의 값으로 저장된다');

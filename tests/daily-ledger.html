@@ -181,6 +181,27 @@ f.onload = async function () {
     W.confirm = function () { return true; };
     await W.dailyOpenTask('p|결정 업무'); await sleep(1200);
     chk(D.getElementById('daily-write-date').value === today && /결정 업무/.test(D.getElementById('daily-mine-tbl').textContent), '예 하면 오늘 노트로 옮겨 그 업무를 담는다');
+    // ── E. [2026-12-21 사용자 질문 "지속 업무에 42개가 올라온 이유"] 상태를 안 고른 업무는 화면에 보이는 현황(간트 행)대로 원장에 들어간다 ──
+    //    간트에서 이미 끝난(완료) 업무를 현황 칸을 안 만지고 담아 저장하면 예전엔 '진행'(할 일)으로 읽혀 지속 업무에 열려 있었다.
+    W.dailyCloseModal && W.dailyCloseModal();
+    NAS[LED] = seed;
+    try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
+    await W._dailyWriteGo(today); await sleep(900);
+    var gd2 = W.globalData; gd2.length = 0; gd2.push(['h', 'h', 'h', 'h', 'h']);
+    ['끝난 간트 업무', '진행 간트 업무'].forEach(function (n, k) {
+      var r = ['', '', '[출처] 합성', k ? '진행' : '완료', '']; r._level = 4; r._origT4 = n; r._calcStartTs = Date.now(); r._calcPlanTs = Date.now(); gd2.push(r);
+    });
+    saved.fname = W.currentDriveFileName; W.currentDriveFileName = 'PX.json';
+    W._dailyCandAll = [{ name: '끝난 간트 업무', project: 'PX', cat: '', start: Date.now(), end: Date.now(), isMail: false, idx: 1 },
+                       { name: '진행 간트 업무', project: 'PX', cat: '', start: Date.now(), end: Date.now(), isMail: false, idx: 2 },
+                       { name: '다른 프로젝트 업무', project: 'PY', cat: '', start: Date.now(), end: Date.now(), isMail: false, idx: 3 }];
+    W._dailyAddC(0); W._dailyAddC(1); W._dailyAddC(2); await sleep(300);
+    await W._dailySave(); await sleep(700);
+    var led3 = NAS[LED], st3 = function (n) { var k = Object.keys(led3.tasks).filter(function (x) { return led3.tasks[x].name === n; })[0]; return k ? led3.tasks[k].st : '(없음)'; };
+    chk(st3('끝난 간트 업무') === '완료', '현황 칸을 안 만져도 간트에서 끝난(한 일) 업무는 원장에 한 일로 — ' + st3('끝난 간트 업무'));
+    chk(st3('진행 간트 업무') === '진행', '간트에서 진행 중인 업무는 할 일 그대로 — ' + st3('진행 간트 업무'));
+    chk(st3('다른 프로젝트 업무') === '진행', '열린 프로젝트가 아니면 화면 기본값(할 일)과 같게 — ' + st3('다른 프로젝트 업무'));
+    gd2.length = 0; W.currentDriveFileName = saved.fname;
     W.dailyCloseModal && W.dailyCloseModal();
     try { W.localStorage.removeItem(W.DAILY_POLICY.draftKey); } catch (e) { /* 무시 */ }
   } catch (e) { if (e.message !== 'skip') out.push('SETUP ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }

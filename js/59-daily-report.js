@@ -1463,6 +1463,17 @@
             try { await ledgerSync({ date: doc.date, items: [] }); } catch (e) { console.warn('[일일보고] 원장 갱신 실패:', e.message); }
             return { deleted: true, prev: cur };
         }
+        // 📒 [2026-12-21 사용자 질문 "지속 업무에 42개가 올라온 이유"] 화면에 보이는 현황을 **그대로 저장**한다.
+        //    상태를 안 고른 업무는 화면엔 간트 행의 현황(예: 한 일)이 보이는데 저장엔 아무것도 안 적혀, 원장이 그걸 '진행'(할 일)으로 읽었다 —
+        //    간트에서 이미 끝난 업무 40건이 지속 업무에 열려 있었다. 열린 프로젝트의 간트 행이 있으면 그 현황, 없으면 화면 기본값('진행')과 같은 값.
+        try {
+            (doc.items || []).forEach(function (it) {
+                if (!it || it.status) return;
+                var pj = String(it.project || '').replace(/\.json$/i, '').trim();
+                var live = (pj && pj === projName()) ? liveRowOf(it) : null;
+                it.status = stOf(live ? live.status : '');
+            });
+        } catch (eSt) { /* 현황 채우기가 저장을 막지 않는다 */ }
         doc.rev = (doc.rev || 0) + 1;
         doc.savedAt = new Date().toISOString();
         doc.name = doc.name || me().name || '';
@@ -1935,7 +1946,44 @@
     //    ⚠️ 두 표의 열은 같은 일곱(＋/✕ · 구분 · 프로젝트 · 업무 · 내용 · 기간 · 현황) — 폭은 이 한 곳에서만 고친다.
     //    ⚠️ 첫 칸은 `rp-pad`(왼쪽 18px, 붉은 바 자리) + ✕ 18px + 오른쪽 여백이라 48px 아래로 줄이면 ✕ 가 옆 칸으로 넘친다, 구분 칸은 두 글자 선택상자(46px)+여백이라 62px(2026-12-17 실측, 전엔 TOOL 4글자 때문에 78px).
     var DTW = { pin: '48px', cat: '62px', proj: '92px', task: '100px', when: '56px', stat: '72px' };   // 기간은 두 줄(`12/17` · `~12/18`)이라 좁게
+    // ☑ [2026-12-21 사용자 요청 "선택 삭제(선택 후 일괄 삭제) 기능이 필요한데"] 담은 업무 표의 줄 선택 → 한 번에 빼기.
+    //    선택은 **항목 객체 참조**로 든다 — 번호로 들면 하나 빼는 순간 뒤 번호가 밀려 엉뚱한 줄이 선택된다. 새 문서를 읽으면 참조가 사라져 저절로 비워진다.
+    var _mineSel = [], _mineView = [];
+    function mineSelPrune() { _mineSel = _mineSel.filter(function (it) { return _doc && _doc.items.indexOf(it) >= 0; }); }
+    function mineSelSync() {
+        mineSelPrune();
+        var b = document.getElementById('daily-mine-bulk'), n = _mineSel.length;
+        if (b) { b.style.display = n ? '' : 'none'; b.textContent = '🗑️ ' + T('선택 삭제 ', 'Delete selected ') + n; }
+        var all = document.getElementById('daily-mine-all');
+        if (all) {
+            var inView = _mineView.filter(function (i) { return _mineSel.indexOf(_doc.items[i]) >= 0; }).length;
+            all.checked = !!_mineView.length && inView === _mineView.length;
+            all.indeterminate = inView > 0 && inView < _mineView.length;
+        }
+    }
+    window._dailyMineSel = function (i, on) {
+        var it = _doc && _doc.items[i]; if (!it) return;
+        var at = _mineSel.indexOf(it);
+        if (on && at < 0) _mineSel.push(it); else if (!on && at >= 0) _mineSel.splice(at, 1);
+        mineSelSync();
+    };
+    window._dailyMineAll = function (on) {      // 거르기·정렬로 지금 **보이는** 줄만
+        _mineView.forEach(function (i) { var it = _doc.items[i]; if (!it) return; var at = _mineSel.indexOf(it); if (on && at < 0) _mineSel.push(it); else if (!on && at >= 0) _mineSel.splice(at, 1); });
+        var tb = document.getElementById('daily-mine-tbl');
+        if (tb) [].slice.call(tb.querySelectorAll('input[data-mine-sel]')).forEach(function (c) { c.checked = _mineSel.indexOf(_doc.items[+c.getAttribute('data-mine-sel')]) >= 0; });
+        mineSelSync();
+    };
+    window._dailyMineBulkDrop = function () {
+        mineSelPrune();
+        var n = _mineSel.length; if (!n) return;
+        if (n > 1 && !window.confirm(T('선택한 업무 ' + n + '건을 이 노트에서 뺍니다.\n(간트 일정·프로젝트 파일은 그대로입니다)', 'Remove ' + n + ' selected tasks from this note?\n(The Gantt and project files stay as they are)'))) return;
+        _mineSel.forEach(function (it) { if (it && it.auto) dismissAuto(_date, it); });
+        _doc.items = _doc.items.filter(function (it) { return _mineSel.indexOf(it) < 0; });
+        _mineSel = []; _emptiedByUser = true; saveDraftLocal(); render();
+        if (window.showToast) window.showToast(T('🗑️ ' + n + '건을 노트에서 뺐습니다', '🗑️ Removed ' + n + ' tasks from the note'), 'success');
+    };
     function mineTableHtml(ganttNames) {
+        mineSelPrune();
         var openName = projName(), gdNow = window.globalData || [];
         var rows = _doc.items.map(function (it, i) {
             var pj = String(it.project || '').replace(/\.json$/i, '').trim();
@@ -1953,9 +2001,18 @@
             cols: [
                 // 후보 표 첫 칸의 + (담기) 자리에 ✕ (빼기) — 열 수를 후보 표와 같은 7칸으로
                 { id: 'pin', label: '', w: DTW.pin, align: 'center', tdCls: function () { return 'rp-cell rp-pad'; },
-                  thHtml: function (view) { return window._rr.headHtml([].concat.apply([], view.map(function (r) { return r.rows; }))); },
+                  thHtml: function (view) {
+                      _mineView = view.map(function (r) { return r.i; });
+                      var inV = view.filter(function (r) { return _mineSel.indexOf(r.it) >= 0; }).length;
+                      return window._rr.headHtml([].concat.apply([], view.map(function (r) { return r.rows; }))) +
+                          '<div style="text-align:center; margin-top:4px;"><input type="checkbox" id="daily-mine-all" onchange="window._dailyMineAll(this.checked)" title="' + esc(T('보이는 줄 전체 선택·해제', 'Select / clear all shown rows')) + '"' +
+                          (view.length && inV === view.length ? ' checked' : '') + ' style="width:14px; height:14px; margin:0; cursor:pointer;"></div>';
+                  },
                   html: function (r) {
-                      return window._rr.barHtml(r.rows) + '<button onclick="window._dailyDropItem(' + r.i + ')" title="' + esc(T('빼기', 'Remove')) + '" style="width:18px; height:18px; border:1px solid #eeb0ac; background:#fbe4e2; color:#b1432f; border-radius:4px; cursor:pointer; font-size:10px; line-height:1; padding:0;">✕</button>';
+                      return window._rr.barHtml(r.rows) + '<div style="display:flex; flex-direction:column; align-items:center; gap:6px;">' +
+                          '<input type="checkbox" data-mine-sel="' + r.i + '" onchange="window._dailyMineSel(' + r.i + ', this.checked)"' + (_mineSel.indexOf(r.it) >= 0 ? ' checked' : '') +
+                          ' title="' + esc(T('선택(여러 줄 골라 한 번에 빼기)', 'Select (remove several at once)')) + '" style="width:14px; height:14px; margin:0; cursor:pointer;">' +
+                          '<button onclick="window._dailyDropItem(' + r.i + ')" title="' + esc(T('빼기', 'Remove')) + '" style="width:18px; height:18px; border:1px solid #eeb0ac; background:#fbe4e2; color:#b1432f; border-radius:4px; cursor:pointer; font-size:10px; line-height:1; padding:0;">✕</button></div>';
                   } },
                 { id: 'cat', label: T('구분', 'Role'), w: DTW.cat, nowrap: true, sort: function (r) { return r.cat || '~'; }, opt: function (r) { return r.cat; },
                   html: function (r) { return catSelect(r.i, r.cat); } },
@@ -2005,7 +2062,8 @@
             ]
         };
         // 📐 [2026-12-14 사용자 "한줄보기 정렬"] 제목 `오늘 한 일` 과 거르기 상자를 한 줄에
-        cfg.barPre = '<span data-mine-title style="font-size:12.5px; font-weight:bold; color:#333; margin-right:6px;">' + esc(T('오늘 한 일', 'Done today')) + '</span>';
+        cfg.barPre = '<span data-mine-title style="font-size:12.5px; font-weight:bold; color:#333; margin-right:6px;">' + esc(T('오늘 한 일', 'Done today')) + '</span>' +
+            '<button id="daily-mine-bulk" onclick="window._dailyMineBulkDrop()" style="' + window._uiBtnStyle('danger') + ' margin-right:6px;' + (_mineSel.length ? '' : ' display:none;') + '">🗑️ ' + esc(T('선택 삭제 ', 'Delete selected ')) + _mineSel.length + '</button>';
         return window._ft.build('daily-mine', cfg, rows).html;
     }
     function paintMine() {
