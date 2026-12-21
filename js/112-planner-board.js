@@ -1420,11 +1420,12 @@
                 ['cards', cardsCard()],
                 ['ledger', ledgerCard()],
                 ['due', card('due', 'calendar-due', isWeek() ? T('이번 주 마감', 'Due this week') : T('기간 마감', 'Due in period'), S.tasks === null ? null : b.due.length, taskRows('due', b.due, function (x) { return md(x.end); }), '', mineOnly("window.switchTab('weekly')"))],
-                ['late', card('late', 'alarm', T('지연', 'Overdue'), S.tasks === null ? null : b.late.length,
-                   taskRows('late', b.late.slice().reverse(), function (x) { return md(x.end); }, true), lateFoot, '')],
                 ['mail', card('mail', 'mail', isWeek() ? T('이번 주 들어온 메일 업무', 'Mail tasks this week') : T('기간에 들어온 메일 업무', 'Mail tasks in period'), S.tasks === null ? null : b.mail.length,
                    taskRows('mail', b.mail, function (x) { return md(x.start); }), '', mineOnly("window.switchTab('psummary')"))],
-                ['jira', jiraCard()]
+                ['jira', jiraCard()],
+                // 🔖 [2026-12-21 사용자 요청 "카드 위치 초기화는 이 배치(첨부)로"] 기본 순서 = 노트·이슈 카드·지속 업무 / 마감·메일 업무·JIRA / 지연(맨 끝)
+                ['late', card('late', 'alarm', T('지연', 'Overdue'), S.tasks === null ? null : b.late.length,
+                   taskRows('late', b.late.slice().reverse(), function (x) { return md(x.end); }, true), lateFoot, '')]
             ])
             + '</div>';
         wireCards(page);

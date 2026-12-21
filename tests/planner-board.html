@@ -947,7 +947,7 @@ f.onload = async function () {
     };
     W.localStorage.removeItem(CK); await W.plannerBoardRefresh(); await sleep(600);
     var def = ids().join(',');
-    chk(def === 'note,cards,ledger,due,late,mail,jira', '기본 카드 순서 — ' + def);
+    chk(def === 'note,cards,ledger,due,mail,jira,late', '기본 카드 순서 — ' + def);
     chk(D.querySelectorAll('#planner-board-page .pb-card-grip').length === 7 && !D.querySelector('.pb-order-bar'), '카드 머리마다 ⠿ 손잡이, 아직 순서를 안 바꿨으니 초기화 단추 없음');
     // 헤더가 아닌 곳을 잡으면 끌리지 않는다
     var ldg = D.getElementById('pb-ledger'), dtx = new W.DataTransfer();
@@ -955,13 +955,13 @@ f.onload = async function () {
     var ds = new W.DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dtx }); ldg.dispatchEvent(ds);
     chk(ds.defaultPrevented, '카드 본문을 잡으면 끌기가 시작되지 않는다(머리만)');
     dnd('ledger', 'note', 0.2); await sleep(200);
-    chk(ids().join(',') === 'ledger,note,cards,due,late,mail,jira', '지속 업무 머리를 잡아 첫 카드의 왼쪽에 놓으면 맨 앞으로 — ' + ids().join(','));
+    chk(ids().join(',') === 'ledger,note,cards,due,mail,jira,late', '지속 업무 머리를 잡아 첫 카드의 왼쪽에 놓으면 맨 앞으로 — ' + ids().join(','));
     chk(JSON.stringify(JSON.parse(W.localStorage.getItem(CK) || 'null')) === JSON.stringify(ids()), '순서가 이 PC 에 저장된다');
     chk(!!D.querySelector('.pb-order-bar .pb-btn'), '바꾸고 나면 `카드 위치 초기화` 단추가 나온다');
-    dnd('ledger', 'jira', 0.8); await sleep(200);
-    chk(ids().join(',') === 'note,cards,due,late,mail,jira,ledger', '마지막 카드의 오른쪽에 놓으면 맨 뒤로 — ' + ids().join(','));
+    dnd('ledger', 'late', 0.8); await sleep(200);
+    chk(ids().join(',') === 'note,cards,due,mail,jira,late,ledger', '마지막 카드의 오른쪽에 놓으면 맨 뒤로 — ' + ids().join(','));
     await W.plannerBoardRefresh(); await sleep(700);
-    chk(ids().join(',') === 'note,cards,due,late,mail,jira,ledger', '새로 읽어 다시 그려도 순서가 그대로');
+    chk(ids().join(',') === 'note,cards,due,mail,jira,late,ledger', '새로 읽어 다시 그려도 순서가 그대로');
     chk(D.querySelectorAll('#planner-board-page .pb-card .pb-card-h').length === 7 && D.getElementById('pb-ledger').querySelector('.pb-row, .pb-empty'), '다시 그려도 카드 내용이 그대로 들어 있다');
     // 마지막 줄 채우기 — 옆이 아니라 아래로 길게
     var cols = colsOf(), cardsEl = [].slice.call(D.querySelectorAll('#planner-board-page .pb-grid > .pb-card')), r = cardsEl.length % cols;
