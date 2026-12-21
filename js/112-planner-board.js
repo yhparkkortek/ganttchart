@@ -756,6 +756,13 @@
             + (S.who ? '' : '\n' + T('· 카드 머리의 거르기로 프로젝트 전체 / 내 담당을 바꿉니다', '· Switch Project / Mine with the filter on the card'))
             + '\n' + T('· JIRA 에 로그인돼 있고 그 계정이 앱 로그인 계정과 같을 때만 읽습니다', '· Read only when JIRA is logged in with the same account');
     }
+    function cardsTip() {
+        return T((S.who ? (isAll() ? '팀 전원의' : '그 사람의') : '내') + ' 이슈 카드 중 아직 해결하지 않은 것(막힘 → 결정·요청 → 진행 중 순, 같은 상태면 오래된 것 먼저)', 'Unresolved issue cards (Blocked → Decision → In progress, oldest first)')
+            + (isWeek() ? '' : '\n' + T('· 기간을 고르면 그 안에 해결한 카드도', '· With a period, cards resolved in it too'))
+            + '\n' + T('· 프로젝트 범위를 고르면 그 프로젝트 업무가 든 카드만(프로젝트 없는 카드는 모든 프로젝트에서)', '· With a project scope, only cards holding its tasks')
+            + '\n' + T('· 손대지 않은 JIRA 자동 카드는 JIRA 카드에 있어 여기선 뺍니다', '· Untouched JIRA auto cards are in the JIRA card')
+            + '\n' + T('· N일째 = 지금 상태가 된 뒤 지난 날수', '· N d = days in the current status');
+    }
     function tileTip(id) { return id === 'late' ? lateTip() : id === 'due' ? dueTip() : id === 'mail' ? mailTip() : id === 'jira' ? jiraTip() : ''; }
     function card(id, icon, title, count, body, foot, go, tool, tip) {
         var htip = [tip || '', go ? T('눌러서 열기', 'Open') : ''].filter(Boolean).join('\n');
@@ -1298,7 +1305,7 @@
             if (out) body += '<div class="pb-more">' + esc(T('다른 프로젝트·프로젝트 없는 카드 ' + out + '건은 ‘모든 프로젝트’에서', out + ' card(s) outside this scope')) + '</div>';
             if (hid) body += '<div class="pb-more pb-hid">' + esc(T('손대지 않은 JIRA 자동 카드 ' + hid + '건은 ‘' + jiraTitle() + '’에 있습니다.', hid + ' untouched JIRA card(s) are under ' + jiraTitle() + '.')) + '</div>';
         }
-        return card('cards', 'target', T('이슈 카드', 'Issue cards'), S.cards ? openCards().length : null, body, '', S.who ? 'window._pboardCards()' : 'window.wbOpen()');
+        return card('cards', 'target', T('이슈 카드', 'Issue cards'), S.cards ? openCards().length : null, body, '', S.who ? 'window._pboardCards()' : 'window.wbOpen()', '', cardsTip());
     }
 
     window._pboardCards = async function () { if (window._wbWho) await window._wbWho(isAll() ? '' : S.who); window.wbOpen(); };
