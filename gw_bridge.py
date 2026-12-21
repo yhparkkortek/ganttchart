@@ -1044,9 +1044,26 @@ _DRAFT_JS = r"""
     el.dispatchEvent(new Event('change', { bubbles:true }));
     el.dispatchEvent(new Event('blur',   { bubbles:true }));
   };
+  // ⌨️ [2026-12-21 사용자 요청 "글자를 한번에 채워주니까 작성하는 게 느껴지지 않아 — TXT 를 쓰는 것처럼"] 칸마다 글자가 차례로 써지게.
+  //   전체 시간은 cfg.typeMs(기본 15초) 안 — 칸이 많으면 칸마다 빨라진다. 창이 가려져 있으면(타이머가 1초씩 늘어진다) 예전처럼 한 번에.
+  //   글자를 넣는 동안엔 input 만 보내고, 끝에 한 번 change·blur(양식의 계산·검사는 예전과 같은 때에 돈다).
+  const TY = { ms: (cfg.typeMs == null ? 15000 : +cfg.typeMs), left: 0, n: 0, t0: Date.now() };
+  TY.n = Object.values(cfg.idVals || {}).filter(v => String(v || '').trim()).length + Object.keys(cfg.fields || {}).length + (cfg.subject ? 1 : 0);
+  const typeVal = async (el, v) => {
+    v = String(v == null ? '' : v);
+    const left = TY.ms - (Date.now() - TY.t0);
+    if (cfg.dryRun || !v || TY.ms <= 0 || left <= 0 || document.visibilityState === 'hidden' || !el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) { setVal(el, v); return; }
+    const per = Math.max(40, Math.min(500, left / Math.max(1, TY.n--)));
+    const steps = Math.max(1, Math.min(v.length, 12)), gap = per / steps;
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, put = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    try { el.scrollIntoView({ block: 'center' }); } catch (e) { }
+    const ol = el.style.outline; el.style.outline = '2px solid #f59f00';
+    for (let i = 1; i <= steps; i++) { put.call(el, v.slice(0, Math.ceil(v.length * i / steps))); el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(gap); }
+    el.style.outline = ol; setVal(el, v);
+  };
 
   // 3) 제목
-  if (cfg.subject) { setVal(document.getElementById('subject'), cfg.subject); log.push({ field:'제목', id:'subject', ok:true, val:cfg.subject }); }
+  if (cfg.subject) { await typeVal(document.getElementById('subject'), cfg.subject); log.push({ field:'제목', id:'subject', ok:true, val:cfg.subject }); }
 
   // 3-b) 체크박스 — 양식의 id가 `editorForm_28_정식승인`처럼 **값이 뒤에 붙어** 있어서
   //      라벨로 바로 찾을 수 있다(실측). cfg.checks = ['정식승인','P1','New'] 형태.
@@ -1148,7 +1165,7 @@ _DRAFT_JS = r"""
     const el = document.getElementById(id) || document.querySelector('[name="' + id + '"]');
     if (!el || el.type === 'checkbox') continue;
     if (el.tagName === 'SELECT') { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
-    else setVal(el, v);
+    else await typeVal(el, v);
   }
 
   // 4) 나머지 칸 — 열 머리글 우선, 없으면 행 라벨로 찾는다(텍스트 칸만)
@@ -1159,7 +1176,7 @@ _DRAFT_JS = r"""
            || map.find(m => m.type === 'text' && m.header.indexOf(want) === 0 && !m.used);
     if (!hit) { log.push({ field: label, ok:false, why:'해당 칸 없음' }); continue; }
     hit.used = true;
-    setVal(hit.el, value);
+    await typeVal(hit.el, value);
     log.push({ field: label, id: hit.id, ok: hit.el.value === value, val: hit.el.value });
   }
 
