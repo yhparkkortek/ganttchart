@@ -99,7 +99,7 @@
                 var by = {}; o.to.forEach(function (e) { var z = kindOf(e, stems, my); if (KIND[z]) (by[z] = by[z] || []).push(e); });
                 Object.keys(by).forEach(function (z) { var a = th.filter(function (y) { return y.t > o.t && kindOf(y.se, stems, my) === z; }).sort(function (p, q2) { return p.t - q2.t; })[0]; out[z].out.push(item(o, by[z].map(function (e) { return who(e, my); }).filter(function (v, i, A) { return A.indexOf(v) === i; }).join(', '), a)); });
             } else if (KIND[sk]) {                                // 상대가 보낸 요청 — 나(우리 팀)에게 온 것만
-                var tome = o.to.some(ours) || (my.name && (o.todo + o.core).indexOf(my.name) >= 0); if (!tome) return;
+                var tome = o.to.some(ours) || (my.name && (o.todo + o.core).indexOf(my.name) >= 0); if (!tome) { if (o.cc.some(ours)) out[sk].cc = (out[sk].cc || 0) + 1; return; }   /* [2026-12-21] 참조로만 받은 것은 세어서 밝힌다 — 고객 메일은 PM 이 참조인 경우가 많아 '0건' 만 보였다 */
                 // 할 일에 내 이름이 있으면 나에게 온 것. 없으면 — 참고용·전체 공지·다른 사람 이름이 적힌 것은 뺀다(뺀 수는 밝힌다)
                 var named = scope === 'team' ? teamNames(my) : [my.name], hitMe = named.some(function (n) { return n && o.todo.indexOf(n) >= 0; });
                 var only = o.to.filter(isOurs).length === 1 && o.to.some(ours);      /* 우리 쪽 받는 사람이 나 하나면 '수신자' 는 나다 */
@@ -259,7 +259,7 @@
         var pz = partyIn(q), dr2 = dirIn(q), team = /우리\s*팀|팀\s*전체|팀원/.test(q), bad = /밤\s*사이|간밤|퇴근|승인\S*\s*(을|를|이)?\s*기다|써\s*줘|초안|보내\s*줘|메일\s*작성|#G\d|[A-Z]{3,}-\d|jira|지라|몇\s*시|구매\s*오더/i.test(q), W = extraOf(q);
         if (/[A-Za-z]{3,}/.test(q) && !/업무/.test(q)) bad = true;      // "KGI 고객이 요청한 거" 는 프로젝트 질문(js/109)
         if (!bad && q.length <= 50 && ((pz && dr2 && /업무|일|거|것|목록|현황|요청|보여|정리|기다/.test(q)))) {
-            var C = await window._workReqCollect(team ? 'team' : 'mine'), all = /전부|모두|답\s*온|전체\s*보/.test(q); askWhich(q, listText(pz, dr2, narrow(C[pz][dr2], W), all, C.scope, dr2 === 'in' && !W.length ? C[pz].skip : 0, W)); LIST.items = LIST.items.map(function (x) { return Object.assign({ dir: dr2, kind: pz }, x); }); return true;
+            var C = await window._workReqCollect(team ? 'team' : 'mine'), all = /전부|모두|답\s*온|전체\s*보/.test(q); askWhich(q, listText(pz, dr2, narrow(C[pz][dr2], W), all, C.scope, dr2 === 'in' && !W.length ? C[pz].skip : 0, W) + (dr2 === 'in' && C[pz].cc ? '\n\n' + (team ? '우리 팀이' : '내가') + ' **참조(CC)로만** 받은 ' + KIND[pz] + ' 요청 메일 ' + C[pz].cc + '건은 세지 않았습니다.' + (team ? '' : ' 팀 전체로 보려면 "' + KIND[pz].split('·')[0] + '에서 우리 팀이 요청받은 업무" 라고 물어보세요.') : '')); LIST.items = LIST.items.map(function (x) { return Object.assign({ dir: dr2, kind: pz }, x); }); return true;
         }
         if (!bad && q.length <= 40 && (/(요청|부탁)\s*(한|받은)?\s*(업무|일|거|것)?\s*(관리|챙겨|정리|현황|모아)/.test(q) && !/[A-Za-z]{3,}|[가-힣]{3}(책임|매니저|팀장|이|가)\s/.test(q) || /(업무|일)\s*(좀\s*)?(챙겨|관리해|기억해|대신\s*(기억|관리))\s*(줘|주)/.test(q) || /^(업무\s*비서|요청\s*업무|요청\s*현황)/.test(q))) {
             drop(); var C2 = await window._workReqCollect(team ? 'team' : 'mine'), n2 = function (z, d) { var L = C2[z][d]; return L.filter(function (x) { return !x.done; }).length + ' / ' + L.length; };
