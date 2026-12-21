@@ -154,7 +154,7 @@
             var poll = setInterval(function () {
                 var now = topIds(), nid = Object.keys(now).find(function (k) { return !before[k] && QA_IDS.indexOf(k) < 0 && k !== 'qa-return-chip' && k !== 'nav-return-chip' && !/toast|tooltip|app-tip|popup|-pop$/i.test(k); });
                 if (nid) { clearInterval(poll); qaChip(ctx, nid); }
-                else if (Date.now() - t0 > 1500) clearInterval(poll);
+                else if (Date.now() - t0 > (ev.target.closest && ev.target.closest('.qa-src') ? 15000 : 1500)) clearInterval(poll);   // 답의 출처 링크(js/109)는 다른 프로젝트를 읽느라 몇 초 걸린다
             }, 120);
         } catch (e) { /* 돌아가기 칩은 덤 — 실패해도 원래 동작은 그대로 */ }
     }, true);
