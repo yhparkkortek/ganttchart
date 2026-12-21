@@ -251,6 +251,18 @@
             if (p.mark) return;
             if (p.ghost) { skip++; return; }
             n[p.src]++; if (omit && (omit[p.key] || omit['@' + p.ref])) { parts++; return; }
+            // 🦵 규격 모형이 없는 IC 를 3D 에서 패드 자리마다 다리 세워 그린 것(js/129 _pcbLeadBody) — STEP 에도 같은 몸체·다리로(2026-12-21 사용자 "스케일러 IC 가 리드 없이 사각형")
+            var lb = look !== 'src' && m.std && m.std[p.ref] && !m.std[p.ref].name && m.std[p.ref].md && m.std[p.ref].md.boxes;
+            if (lb && lb.length) {
+                var lp = m.std[p.ref].part, lf = lp.side === 'b' ? -1 : 1, nmL = [p.ref, p.code, p.name].filter(Boolean).join(' ');
+                lb.forEach(function (q, i) {   // 모형 좌표 → 판 좌표(아랫면이면 x·z 를 뒤집는다 — js/129 basis 와 같다)
+                    var xa = lp.mx - ox + q[0] * lf, xb = lp.mx - ox + q[3] * lf, ya = lp.my - oy + q[1], yb = lp.my - oy + q[4], za = lf > 0 ? th + q[2] : -q[5], zb = lf > 0 ? th + q[5] : -q[2];
+                    if (Math.abs(xb - xa) < 0.01 || Math.abs(yb - ya) < 0.01 || zb - za < 0.01) return;
+                    var x0 = Math.min(xa, xb), x1 = Math.max(xa, xb), y0 = Math.min(ya, yb), y1 = Math.max(ya, yb);
+                    solids.push({ name: nmL + (q[6] ? ' lead ' + i : ' [PADS H' + mm(m.std[p.ref].md.h) + ']'), rgb: hex(q[6] ? '#d2d1c7' : '#26272a'), z0: za, z1: zb, pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
+                });
+                parts++; return;
+            }
             var s = { name: [p.ref, p.code, p.name, '[' + p.src.toUpperCase() + ' H' + mm(p.h) + ']'].filter(Boolean).join(' '), rgb: look === 'src' ? D.src[p.src].rgb : hex(p.color), z0: p.side === 'b' ? -p.h : th, z1: p.side === 'b' ? 0 : th + p.h };
             if (p.shape && look !== 'src') {
                 var K = (window.PCB_CONN || {}).color || {}, nth = 0, flat = p.side === 'b' ? function (z) { return -z; } : function (z) { return th + z; };

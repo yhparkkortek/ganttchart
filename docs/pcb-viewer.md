@@ -476,3 +476,4 @@ STELLAR32 ▸ AD BD ▸ ADONIS-QLW 를 저장 막은 탭(`?qabot=1` + `/doc/put`
   - `node tests/pcb-step-copper.test.js` 6/6 — 다각형 구멍·아랫면·면 모델 문법.
   - `tests/pcb-viewer.html` 176/176 — 거버 자료로 'cu' 저장.
   - 3D 화면 객체에 `stepInfo`(도면 정보)를 실었다. `m.pcb` 를 쓰지 않은 이유: 그걸 달면 부품 자동 맞춤(js/124·131)이 켜져 동작이 바뀐다.
+- 🦵 (같은 날 사용자 신고 "스케일러 IC 가 리드 없이 사각형") 규격 모형이 없는 IC(핀 수가 특이한 QFP 등)는 3D 화면에서 앱이 패드 자리마다 다리를 세워 그리는데(js/129 `_pcbLeadBody`), STEP 저장은 KiCad 모형이 있는 부품만 모양을 넣고 나머지는 상자로 냈다 → `_pcbLeadBody` 가 만든 몸체·다리 상자(`md.boxes`)를 STEP 에도 같은 자리에 솔리드로 넣는다(js/122, 아랫면 부품은 뒤집어서, 치수 출처 보기 `src` 는 예전처럼 상자). 다리 하나 = 상자 셋이라 80핀이면 솔리드 240개. 검증 `node tests/pcb-step-leadbody.test.js` 9/9 + OpenCascade 로 솔리드 242개 전부 유효. ⚠️ 실제 보드 파일로는 사람이 eDrawings 로 확인
