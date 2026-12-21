@@ -115,14 +115,14 @@
         var L = [], R = [], T0 = [], B = [], odd = 0; P0.forEach(function (v) { var a = X - Math.abs(v[0]), b = Y - Math.abs(v[1]); if (a < 0.4 && a <= b) (v[0] > 0 ? R : L).push(v); else if (b < 0.4) (v[1] > 0 ? T0 : B).push(v); else odd++; }); if (odd > 1) return null;   // BGA 등은 그대로
         var sx = L.length && R.length, sy = T0.length && B.length; if (!sx && !sy) return null;
         var pit = 9; [L, R, T0, B].forEach(function (s, i) { var c = s.map(function (v) { return v[i < 2 ? 1 : 0]; }).sort(function (a, b) { return a - b; }); for (var k = 1; k < c.length; k++) if (c[k] - c[k - 1] > 0.1) pit = Math.min(pit, c[k] - c[k - 1]); }); if (pit > 1.5) return null;
-        var H = h > 0.6 ? h : 1.6, bx = sx ? X - 0.85 : X + pit, by = sy ? Y - 0.85 : Y + pit, w = pit * 0.28, f = p.side === 'b' ? -1 : 1, body = [], lead = [];
-        var box = function (A, x0, y0, z0, x1, y1, z1) { var v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(function (t) { t.forEach(function (i) { A.push(v[i][0], v[i][1], v[i][2]); }); }); };
+        var H = h > 0.6 ? h : 1.6, bx = sx ? X - 0.85 : X + pit, by = sy ? Y - 0.85 : Y + pit, w = pit * 0.28, f = p.side === 'b' ? -1 : 1, body = [], lead = [], boxes = [];   // boxes = 📦 STEP 용 상자(모형 좌표) [x0,y0,z0,x1,y1,z1,다리?]
+        var box = function (A, x0, y0, z0, x1, y1, z1) { boxes.push([x0, y0, z0, x1, y1, z1, A === lead ? 1 : 0]); var v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(function (t) { t.forEach(function (i) { A.push(v[i][0], v[i][1], v[i][2]); }); }); };
         box(body, -bx, -by, 0.1, bx, by, H);
         [[L, 0, -1], [R, 0, 1], [B, 1, -1], [T0, 1, 1]].forEach(function (s) { s[0].forEach(function (v) {
             var c = v[1 - s[1]] * (s[1] ? f : 1), e = s[1] ? by : bx, o = (s[1] ? Y : X) + 0.25, u = function (a0, a1, z0, z1) { var lo = Math.min(a0 * s[2], a1 * s[2]), hi = Math.max(a0 * s[2], a1 * s[2]); if (s[1]) box(lead, c - w, lo, z0, c + w, hi, z1); else box(lead, lo, c - w, z0, hi, c + w, z1); };
             u(e, e + 0.3, H * 0.45, H * 0.45 + 0.13); u(e + 0.2, e + 0.33, 0, H * 0.45 + 0.13); u(e + 0.2, o, 0, 0.13);
         }); });
-        return { mm: [['#26272a', new Float32Array(body)], ['#d2d1c7', new Float32Array(lead)]], feet: [], h: H };
+        return { mm: [['#26272a', new Float32Array(body)], ['#d2d1c7', new Float32Array(lead)]], feet: [], h: H, boxes: boxes };
     };
     // ● 1번 핀 점 — 모형에 표시가 없을 때(앱이 세운 IC·SOT 류) 윗면의 1번 핀 쪽에 찍는다. x,y = 모형 좌표의 1번 핀
     window._pcbPin1Dot = function (md, x, y) {
